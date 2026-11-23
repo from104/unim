@@ -130,5 +130,31 @@
         }
       }
     ]
+  },
+  {
+    "name": "voice-serve-e2e",
+    "desc": "unim-voice --serve 상주 모드 — Toggle → 가짜 마이크(공개 FLEURS 표본) → 쉼에서 커밋 → 저절로 끔",
+    "layout": "ko_2bulstd",
+    "korean": true,
+    "field": "core.plain",
+    "requires_env": [
+      "UNIM_VOICE_BIN",
+      "UNIM_VOICE_MODEL",
+      "UNIM_VOICE_SAMPLE_WAV"
+    ],
+    "steps": [
+      {
+        "voice_serve": {
+          "wav": "$UNIM_VOICE_SAMPLE_WAV",
+          "idle_secs": 3
+        },
+        "expect": {
+          "preedit": "",
+          "committed": {
+            "contains": "2011년 8월"
+          }
+        }
+      }
+    ]
   }
 ]

@@ -62,7 +62,7 @@ endef
         check-gnome-api test-gnome-logic test-gtk-logic smoke-gnome-extension check-compat \
         _check-build \
         install install-core install-frontends install-icons \
-        install-indicator install-settings-gtk install-settings install-popup-service \
+        install-indicator install-settings-gtk install-settings install-popup-service install-voice uninstall-voice \
         install-keymap-studio install-typing-practice \
         install-gnome-extension install-extension install-systemd \
         uninstall uninstall-core uninstall-frontends uninstall-icons \
@@ -271,6 +271,16 @@ install-popup-service:
 	# .xdg/autostart 의존 race(daemon 미준비 시 register_frontend NoReply 에서 stuck)
 	# 를 회피한다. unim-daemon InputMethod.service 와 동일 패턴.
 	sed "s|@BINDIR@|$(BINDIR)|g" scripts/org.atit.unim.PopupService.service > $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.PopupService.service && chmod 644 $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.PopupService.service
+
+# 음성 입력(unim-voice) — 3단계 시험용. 아직 `install` 에 묶지 않는다(패키징은 5단계).
+# 모델(~/.local/share/unim/models/ 등)은 따로 받아야 한다. Toggle 첫 호출 때 D-Bus 가 띄운다.
+install-voice:
+	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DBUS_SERVICES_DIR)
+	install -m 755 target/release/unim-voice $(DESTDIR)$(BINDIR)/
+	sed "s|@BINDIR@|$(BINDIR)|g" scripts/org.atit.unim.Voice.service > $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service && chmod 644 $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service
+
+uninstall-voice:
+	rm -f $(DESTDIR)$(BINDIR)/unim-voice $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service
 
 install-keymap-studio:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps $(DESTDIR)$(PREFIX)/share/man/man1

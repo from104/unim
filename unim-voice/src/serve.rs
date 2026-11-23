@@ -1,0 +1,326 @@
+//! 상주 모드 — D-Bus 서비스 `org.atit.unim.Voice` (3단계).
+//!
+//! 상태: `loading`(모델 올리는 중) → `idle` ⇄ `listening`(마이크 열림) → `processing`(마지막 구간 인식).
+//! - `Toggle()`: 꺼져 있으면 켜고, 듣는 중이면 끈다(남은 말은 인식해 커밋).
+//! - `Start()`·`Stop()`: 켜기·끄기. `Cancel()`: 남은 말을 버리고 끈다.
+//! - 듣는 중 짧게 쉬면 그 구간을 인식해 바로 커밋하고(`Result` 시그널), 오래 조용하면 저절로 끈다.
+//! - 시그널 `StateChanged(state)` 로 상태를 알린다 — 마이크 막대·트레이가 구독한다.
+//!
+//! 이름은 먼저 잡고 모델은 그 뒤에 올린다. D-Bus 자동 기동은 이름이 잡힐 때까지 기다리는데
+//! Vulkan 첫 로드(셰이더 컴파일)가 수 초 걸려서다. 올리는 동안 온 명령은 줄 서 있다가 처리된다.
+//!
+//! 로그에는 글 내용을 남기지 않는다(글자 수만).
+
+use std::path::PathBuf;
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+
+use zbus::{interface, SignalContext};
+
+use crate::asr::{Asr, BackendChoice};
+use crate::audio::SpeechGate;
+use crate::capture::Capture;
+use crate::pipeline;
+use crate::vad::{Segmenter, VadConfig, VadEvent};
+
+pub const BUS_NAME: &str = "org.atit.unim.Voice";
+pub const OBJECT_PATH: &str = "/org/atit/unim/Voice";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VoiceState {
+    Loading,
+    Idle,
+    Listening,
+    Processing,
+}
+
+impl VoiceState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Loading => "loading",
+            Self::Idle => "idle",
+            Self::Listening => "listening",
+            Self::Processing => "processing",
+        }
+    }
+}
+
+#[derive(Debug)]
+enum Cmd {
+    Toggle,
+    Start,
+    Stop,
+    Cancel,
+}
+
+enum Msg {
+    Cmd(Cmd),
+    Audio { session: u64, pcm: Vec<f32> },
+    CaptureEnded { session: u64 },
+}
+
+struct VoiceIface {
+    tx: Mutex<Sender<Msg>>,
+    state: Arc<Mutex<VoiceState>>,
+}
+
+impl VoiceIface {
+    fn send(&self, cmd: Cmd) {
+        if let Ok(tx) = self.tx.lock() {
+            let _ = tx.send(Msg::Cmd(cmd));
+        }
+    }
+}
+
+#[interface(name = "org.atit.unim.Voice")]
+impl VoiceIface {
+    /// 꺼져 있으면 켜고, 듣는 중이면 끈다.
+    fn toggle(&self) {
+        self.send(Cmd::Toggle);
+    }
+    fn start(&self) {
+        self.send(Cmd::Start);
+    }
+    /// 끈다. 말하던 중이면 그 구간은 인식해 커밋한다.
+    fn stop(&self) {
+        self.send(Cmd::Stop);
+    }
+    /// 끈다. 말하던 구간은 버린다.
+    fn cancel(&self) {
+        self.send(Cmd::Cancel);
+    }
+
+    /// `loading` · `idle` · `listening` · `processing`
+    #[zbus(property)]
+    fn state(&self) -> String {
+        self.state.lock().map(|s| s.as_str()).unwrap_or("idle").to_string()
+    }
+
+    #[zbus(signal, name = "StateChanged")]
+    async fn notify_state(ctxt: &SignalContext<'_>, state: &str) -> zbus::Result<()>;
+
+    /// 커밋을 시도한 글(데몬이 거부했어도 보낸다).
+    #[zbus(signal, name = "Result")]
+    async fn notify_result(ctxt: &SignalContext<'_>, text: &str) -> zbus::Result<()>;
+}
+
+pub struct ServeOptions {
+    pub model: PathBuf,
+    pub backend: BackendChoice,
+    pub prompt: Option<String>,
+    pub vad: VadConfig,
+    pub verbose: bool,
+}
+
+struct Listening {
+    capture: Capture,
+    segmenter: Segmenter,
+    /// 이번 켜기에서 커밋한 글 — 비어 있지 않으면 다음 구간 앞에 띄어쓰기를 붙인다.
+    /// (앞 글을 whisper 프롬프트 문맥으로 넘기는 건 실측에서 되읊음이 늘어 쓰지 않는다.)
+    said: String,
+}
+
+struct Worker {
+    rt: tokio::runtime::Runtime,
+    ctxt: SignalContext<'static>,
+    state: Arc<Mutex<VoiceState>>,
+    tx: Sender<Msg>,
+    asr: Option<Asr>,
+    gate: SpeechGate,
+    vad: VadConfig,
+    session: u64,
+    listening: Option<Listening>,
+    client: Option<unim_dbus::client::UnimClient>,
+}
+
+pub fn run(opts: ServeOptions) -> Result<(), String> {
+    let rt = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build()
+        .map_err(|e| format!("tokio 런타임 생성 실패: {e}"))?;
+    let (tx, rx) = mpsc::channel::<Msg>();
+    let state = Arc::new(Mutex::new(VoiceState::Loading));
+    let iface = VoiceIface { tx: Mutex::new(tx.clone()), state: state.clone() };
+    let conn = rt
+        .block_on(async {
+            zbus::connection::Builder::session()?
+                .name(BUS_NAME)?
+                .serve_at(OBJECT_PATH, iface)?
+                .build()
+                .await
+        })
+        .map_err(|e| format!("D-Bus 이름 {BUS_NAME} 을 잡지 못함(이미 실행 중?): {e}"))?;
+    let ctxt = SignalContext::new(&conn, OBJECT_PATH)
+        .map_err(|e| format!("시그널 컨텍스트 실패: {e}"))?
+        .into_owned();
+    eprintln!("unim-voice: {BUS_NAME} 등록, 모델 {} 로드 중…", opts.model.display());
+
+    let mut w = Worker {
+        rt,
+        ctxt,
+        state,
+        tx,
+        asr: None,
+        gate: SpeechGate::default(),
+        vad: opts.vad,
+        session: 0,
+        listening: None,
+        client: None,
+    };
+    w.set_state(VoiceState::Loading);
+    if !opts.verbose {
+        transcribe_cpp::disable_logging();
+    }
+    let asr = Asr::load(&opts.model, opts.backend, opts.prompt)?;
+    eprintln!("unim-voice: 준비됨 (backend={})", asr.backend_name);
+    w.asr = Some(asr);
+    w.set_state(VoiceState::Idle);
+    w.serve(rx);
+    drop(conn);
+    Ok(())
+}
+
+impl Worker {
+    fn set_state(&mut self, s: VoiceState) {
+        if let Ok(mut cur) = self.state.lock() {
+            *cur = s;
+        }
+        let ctxt = &self.ctxt;
+        if let Err(e) = self.rt.block_on(VoiceIface::notify_state(ctxt, s.as_str())) {
+            eprintln!("unim-voice: StateChanged 발신 실패: {e}");
+        }
+    }
+
+    fn serve(&mut self, rx: Receiver<Msg>) {
+        while let Ok(msg) = rx.recv() {
+            match msg {
+                Msg::Cmd(cmd) => self.on_cmd(cmd),
+                Msg::Audio { session, pcm } if session == self.session => self.on_audio(&pcm),
+                Msg::CaptureEnded { session } if session == self.session && self.listening.is_some() => {
+                    eprintln!("unim-voice: 녹음이 끊김 — 끕니다");
+                    self.stop(true);
+                }
+                _ => {} // 이미 끈 녹음의 늦은 조각
+            }
+        }
+    }
+
+    fn on_cmd(&mut self, cmd: Cmd) {
+        let on = self.listening.is_some();
+        match (cmd, on) {
+            (Cmd::Toggle, false) | (Cmd::Start, false) => self.start(),
+            (Cmd::Toggle, true) | (Cmd::Stop, true) => self.stop(true),
+            (Cmd::Cancel, true) => self.stop(false),
+            _ => {}
+        }
+    }
+
+    fn start(&mut self) {
+        self.session += 1;
+        let session = self.session;
+        let tx = self.tx.clone();
+        let capture = Capture::start(move |chunk| {
+            let _ = tx.send(match chunk {
+                Some(pcm) => Msg::Audio { session, pcm },
+                None => Msg::CaptureEnded { session },
+            });
+        });
+        match capture {
+            Ok(capture) => {
+                eprintln!("unim-voice: 듣는 중 ({})", capture.program);
+                self.listening = Some(Listening {
+                    capture,
+                    segmenter: Segmenter::new(self.vad),
+                    said: String::new(),
+                });
+                self.set_state(VoiceState::Listening);
+            }
+            Err(e) => eprintln!("unim-voice: 마이크를 열지 못함: {e}"),
+        }
+    }
+
+    fn stop(&mut self, keep_last: bool) {
+        let Some(mut l) = self.listening.take() else { return };
+        l.capture.stop();
+        self.session += 1; // 남은 조각 무시
+        if let (true, Some(last)) = (keep_last, l.segmenter.finish()) {
+            self.set_state(VoiceState::Processing);
+            self.process(&last, &mut l.said);
+        }
+        eprintln!("unim-voice: 끔");
+        self.set_state(VoiceState::Idle);
+    }
+
+    fn on_audio(&mut self, pcm: &[f32]) {
+        let Some(l) = self.listening.as_mut() else { return };
+        let events = l.segmenter.push(pcm);
+        for ev in events {
+            match ev {
+                VadEvent::Segment(seg) => {
+                    let mut said = self.listening.as_mut().map(|l| std::mem::take(&mut l.said)).unwrap_or_default();
+                    self.process(&seg, &mut said);
+                    if let Some(l) = self.listening.as_mut() {
+                        l.said = said;
+                    }
+                }
+                VadEvent::IdleTimeout => {
+                    eprintln!("unim-voice: 오래 조용해서 저절로 끔");
+                    self.stop(true);
+                    return;
+                }
+            }
+        }
+    }
+
+    /// 한 구간을 인식해 커밋한다.
+    fn process(&mut self, seg: &[f32], said: &mut String) {
+        let Some(asr) = self.asr.as_mut() else { return };
+        let t = match pipeline::transcribe(asr, &self.gate, seg) {
+            Ok(t) => t,
+            Err(e) => {
+                eprintln!("unim-voice: 인식 실패: {e}");
+                return;
+            }
+        };
+        if let Some(why) = t.dropped {
+            eprintln!("unim-voice: {why}");
+            return;
+        }
+        if t.text.is_empty() {
+            return;
+        }
+        let text = if said.is_empty() { t.text } else { format!(" {}", t.text) };
+        let n = text.chars().count();
+        match self.commit(&text) {
+            Ok(true) => {
+                said.push_str(&text);
+                eprintln!("unim-voice: 커밋함 ({n}자, RTF {:.3})", t.rtf);
+            }
+            Ok(false) => eprintln!("unim-voice: 데몬이 커밋을 거부함 ({n}자) — 포커스된 입력칸 없음·비밀번호 칸 등"),
+            Err(e) => eprintln!("unim-voice: 커밋 실패: {e}"),
+        }
+        let ctxt = &self.ctxt;
+        let _ = self.rt.block_on(VoiceIface::notify_result(ctxt, &text));
+    }
+
+    fn commit(&mut self, text: &str) -> Result<bool, String> {
+        if self.client.is_none() {
+            let c = self
+                .rt
+                .block_on(unim_dbus::client::UnimClient::connect())
+                .map_err(|e| format!("데몬에 연결하지 못함: {e}"))?;
+            self.client = Some(c);
+        }
+        let client = self.client.as_ref().expect("방금 채움");
+        let r = self.rt.block_on(async {
+            let im = client.input_method().await?;
+            im.commit_external_text(text, "voice").await
+        });
+        r.map_err(|e| {
+            // 연결이 끊겼을 수 있으니 다음엔 다시 붙는다.
+            self.client = None;
+            format!("CommitExternalText 실패: {e}")
+        })
+    }
+}

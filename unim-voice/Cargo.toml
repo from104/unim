@@ -29,5 +29,5 @@ clap = { version = "4.5.1", features = ["derive"] }
 hound = "3"
 serde_yaml = "0.9"
 dirs = "5.0"
-tokio = { version = "1", features = ["macros", "rt"] }
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
 zbus = { version = "4", default-features = false, features = ["tokio"] }

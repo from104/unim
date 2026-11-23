@@ -1,0 +1,3 @@
+[D-BUS Service]
+Name=org.atit.unim.Voice
+Exec=@BINDIR@/unim-voice --serve

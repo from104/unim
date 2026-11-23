@@ -1,15 +1,22 @@
 //! unim-voice — UNIM 온디바이스 음성 입력.
 //!
-//! 2단계(최소판): wav 파일 → 인식 → (선택) 포커스된 입력칸에 커밋.
-//! 마이크 캡처·`org.atit.unim.Voice` D-Bus 서비스·단축키는 3~4단계(voice-input-plan.md §3).
+//! - 파일 모드(`--wav`): wav 파일 → 인식 → (선택) 포커스된 입력칸에 커밋. `--segment` 면 말 구간으로
+//!   나눠 하나씩 인식한다(상주 모드와 같은 방식 — 짧은 구간 정확도 측정용).
+//! - 상주 모드(`--serve`): D-Bus 서비스 `org.atit.unim.Voice` — 마이크로 듣고 쉼마다 커밋(serve.rs).
+//!
+//! 단축키·트레이·설정은 4단계(voice-input-plan.md §3).
 //!
 //! **커밋은 `--commit` 을 줄 때만 한다.** 채점처럼 여러 파일을 돌릴 때 그때 쓰던 입력칸에
 //! 문장이 줄줄이 들어가지 않게 하려는 기본값이다.
 
 mod asr;
 mod audio;
+mod capture;
 mod model_path;
+mod pipeline;
 mod postprocess;
+mod serve;
+mod vad;
 mod vocab;
 
 use std::path::PathBuf;
@@ -18,14 +25,28 @@ use std::process::ExitCode;
 use clap::Parser;
 
 use asr::{Asr, BackendChoice};
-use audio::{GateVerdict, SpeechGate, SAMPLE_RATE};
+use audio::{SpeechGate, SAMPLE_RATE};
+use vad::VadConfig;
 
 #[derive(Parser, Debug)]
 #[command(name = "unim-voice", version, about = "UNIM on-device voice input")]
 struct Cli {
     /// 인식할 16 kHz mono wav (여러 개 가능)
-    #[arg(long = "wav", required = true)]
+    #[arg(long = "wav", num_args = 1.., required_unless_present = "serve", conflicts_with = "serve")]
     wavs: Vec<PathBuf>,
+    /// 상주 모드: D-Bus 서비스 org.atit.unim.Voice 로 마이크 입력을 받는다
+    #[arg(long)]
+    serve: bool,
+    /// (파일 모드) 말 구간으로 나눠 하나씩 인식한다
+    #[arg(long)]
+    segment: bool,
+    /// 이만큼(ms) 쉬면 구간을 끊는다. 짧으면 문장 중간에서 끊겨 정확도가 크게 떨어진다
+    /// (실측: 0.8초 18.6~19.3% / 1.2초 5.8%, voice-input-plan.md §5.4)
+    #[arg(long, default_value_t = 1200)]
+    pause_ms: u32,
+    /// (상주 모드) 마지막 말 뒤로 이만큼(초) 조용하면 저절로 끈다
+    #[arg(long, default_value_t = 10.0)]
+    idle_secs: f32,
     /// 모델 파일 (기본: ~/.local/share/unim/models/ → /usr/share/unim/models/ 에서 찾음)
     #[arg(long)]
     model: Option<PathBuf>,
@@ -72,6 +93,20 @@ fn run(cli: Cli) -> Result<(), String> {
         model.display(),
         prompt.as_deref().map_or(0, |p| p.chars().count())
     );
+    let vad_cfg = VadConfig {
+        pause_secs: cli.pause_ms as f32 / 1000.0,
+        idle_secs: cli.idle_secs,
+        ..VadConfig::default()
+    };
+    if cli.serve {
+        return serve::run(serve::ServeOptions {
+            model,
+            backend: cli.backend,
+            prompt,
+            vad: vad_cfg,
+            verbose: cli.verbose,
+        });
+    }
     if !cli.verbose {
         transcribe_cpp::disable_logging();
     }
@@ -95,23 +130,24 @@ fn run(cli: Cli) -> Result<(), String> {
         let secs = pcm.len() as f32 / SAMPLE_RATE as f32;
         let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into());
 
-        let (text, rtf) = match gate.check(&pcm) {
-            GateVerdict::Pass => {
-                let r = asr.recognize(&pcm)?;
-                let text = postprocess::clean(&r.text);
-                let text = if postprocess::is_hallucination(&text) {
-                    eprintln!("unim-voice: {name}: 지어낸 문장으로 보고 버림 ({}자)", text.chars().count());
-                    String::new()
-                } else {
-                    text
-                };
-                (text, r.compute_ms / 1000.0 / secs.max(f32::EPSILON))
+        let pieces = if cli.segment { vad::split(&pcm, vad_cfg) } else { vec![pcm] };
+        let mut texts = Vec::new();
+        let mut compute = 0.0f32;
+        for piece in &pieces {
+            let t = pipeline::transcribe(&mut asr, &gate, piece)?;
+            if let Some(why) = &t.dropped {
+                eprintln!("unim-voice: {name}: {why}");
             }
-            v => {
-                eprintln!("unim-voice: {name}: 소리 게이트에서 버림 ({v:?}, {secs:.2}초)");
-                (String::new(), 0.0)
+            compute += t.rtf * piece.len() as f32 / SAMPLE_RATE as f32;
+            if !t.text.is_empty() {
+                texts.push(t.text);
             }
-        };
+        }
+        if cli.segment {
+            eprintln!("unim-voice: {name}: 구간 {}개", pieces.len());
+        }
+        let text = texts.join(" ");
+        let rtf = compute / secs.max(f32::EPSILON);
 
         if cli.tsv {
             println!("{name}\t{rtf:.4}\t{text}");

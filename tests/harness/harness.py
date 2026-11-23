@@ -110,6 +110,21 @@ def _gdbus(method: str, *args: str) -> str:
     return r.stdout.strip()
 
 
+VOICE_DBUS_ARGS = ["--session", "-d", "org.atit.unim.Voice", "-o", "/org/atit/unim/Voice"]
+
+
+def _voice_call(method: str) -> None:
+    subprocess.run(["gdbus", "call", *VOICE_DBUS_ARGS, "-m", f"org.atit.unim.Voice.{method}"],
+                   capture_output=True, text=True, check=True)
+
+
+def _voice_state() -> str:
+    r = subprocess.run(["gdbus", "call", *VOICE_DBUS_ARGS, "-m", "org.freedesktop.DBus.Properties.Get",
+                        "org.atit.unim.Voice", "State"], capture_output=True, text=True)
+    m = re.search(r"'(\w+)'", r.stdout)
+    return m.group(1) if (r.returncode == 0 and m) else "-"
+
+
 def daemon_alive() -> bool:
     try:
         _gdbus("GetGlobalMode")
@@ -712,9 +727,55 @@ def run_scenario(app_name: str, sc: dict, *,
                                                 {"rc": r.returncode}, 0))
                     all_ok = False
                     break
+            elif "voice_serve" in step:
+                # 상주 모드 e2e: unim-voice --serve 를 띄우고 가짜 마이크(feed_wav.py)로 wav 를
+                # 실시간 속도로 흘린다 → Toggle → 쉼에서 커밋 → 오래 조용해 저절로 꺼질 때까지
+                # State 를 지켜본다. 기대 상태 흐름: loading → idle → listening → … → idle.
+                vs = step["voice_serve"]
+                wav = os.path.expandvars(vs["wav"])
+                feeder = f"python3 {REPO / 'tests/harness/feed_wav.py'} {wav}"
+                env = dict(os.environ, UNIM_VOICE_CAPTURE_CMD=feeder)
+                vlog = OUT_DIR / f"{app_name}-{sc['name']}-voice.log"
+                with open(vlog, "w") as lf:
+                    proc = subprocess.Popen(
+                        [os.environ.get("UNIM_VOICE_BIN", "unim-voice"), "--serve",
+                         "--model", os.environ["UNIM_VOICE_MODEL"],
+                         "--backend", os.environ.get("UNIM_VOICE_BACKEND", "cpu"),
+                         "--idle-secs", str(vs.get("idle_secs", 3))],
+                        env=env, stdout=subprocess.DEVNULL, stderr=lf)
+                seen: list[str] = []
+                try:
+                    deadline = time.time() + 300
+                    while time.time() < deadline and proc.poll() is None and _voice_state() != "idle":
+                        time.sleep(0.5)
+                    seen.append(_voice_state())
+                    if seen[-1] == "idle":
+                        _voice_call("Toggle")
+                        deadline = time.time() + vs.get("timeout", 120)
+                        while time.time() < deadline:
+                            st = _voice_state()
+                            if st != seen[-1]:
+                                seen.append(st)
+                            if "listening" in seen and st == "idle":
+                                break
+                            time.sleep(0.1)
+                finally:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                want = vs.get("states", ["idle", "listening", "idle"])
+                got_ok = all(w in seen for w in want) and seen[-1] == want[-1]
+                action = f"voice_serve states={'>'.join(seen)} (log {vlog.name})"
+                if not got_ok:
+                    res.steps.append(StepResult(i, action, False, {"states": want},
+                                                {"states": seen}, 0))
+                    all_ok = False
+                    break
             else:
                 raise RuntimeError(
-                    f"스텝 {i}: key/keys/click/mode/wait/trigger/external/voice_wav 중 하나가 필요하다")
+                    f"스텝 {i}: key/keys/click/mode/wait/trigger/external/voice_wav/voice_serve 중 하나가 필요하다")
 
             expect = step.get("expect")
             check_field = step.get("field", field)
