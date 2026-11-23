@@ -2,7 +2,7 @@
 
 > **이 포크는 일시적이다. 상류가 고쳐지면 지운다.**
 
-`third_party/xim` 은 crates.io 의 `xim 0.5.0` **원본 그대로**에 최소 패치 두 건을
+`third_party/xim` 은 crates.io 의 `xim 0.5.0` **원본 그대로**에 최소 패치 세 건을
 얹은 것이다. 루트 `Cargo.toml` 의 `[patch.crates-io]` 로 물려 있다.
 
 ## 상류 복귀 (되돌리는 법)
@@ -48,6 +48,15 @@ Request::PreeditStartReply { .. } => {}
 |---|---|
 | `src/server/connection.rs` | `InputContext` 에 `preedit_start_pending` · `pending_preedit` · `pending_sync_reply` 추가. `PreeditStartReply` 수신 시 보류분을 흘려보내고, 미뤄 둔 `SyncReply` 를 그때 발사 |
 | `src/server.rs` | ① `preedit_draw()` 가 `PreeditStart` 를 보낸 뒤 응답 전까지 `PreeditDraw` 를 보내지 않고 보류 ② `preedit_clear_keep_session()` 신설 — preedit 내용만 비우고 `PreeditDone` 은 보내지 않는다 |
+
+`unim-patches/0002-input-contexts-iter.patch`(2026-11-23, 음성 입력) — **순수 추가 2개**:
+`XimConnections::input_contexts_mut()`(살아 있는 연결의 IC 전부를 돈다)와 그 밑의
+`ImVec::iter_mut()`. 핸들러 콜백 밖(데몬이 보낸 외부 확정 `CommitText`)에서 살아 있는 IC 를
+찾아 조합창을 지우는 데 쓴다. `InputContext::new` 로 다시 만든 IC 는 preedit 상태가 없어
+지울 수 없고, `connections`·`input_methods`·`input_contexts` 는 모두 `pub(crate)` 라 밖에서
+닿지 않는다. 처음엔 `client_win`·IM id·IC id 로 찾게 했으나 Xvfb 가 끊긴 클라이언트의 XID 를
+다시 내줘 남은 연결과 겹쳤다(L3 실측) — 그래서 고르는 기준은 호출자의 `user_data` 에 맡긴다.
+기존 동작 영향 없음 — 상류에 그대로 낼 수 있다.
 
 동작은 그대로 하위 호환이다 — `PreeditStart` 를 쓰지 않는 OVER-THE-SPOT
 (`PREEDIT_POSITION`) 경로는 이 코드에 닿지 않는다.

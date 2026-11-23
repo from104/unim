@@ -467,6 +467,19 @@ on_commit_text(const gchar *text, gpointer user_data)
     GtkIMContext *context = GTK_IM_CONTEXT(user_data);
     if (text && text[0] != '\0') {
         UNIM_DEBUG("CommitText 시그널 수신: %s", unim_mask(unim, text));
+        /* 데몬이 지금 보이는 조합 글자를 그대로 확정해 보낸 경우(외부 입력원
+         * CommitExternalText 의 조합분 flush·모아치기 유휴 확정)에만 조합창을 비운다.
+         * 비우지 않으면 확정된 글자가 조합창에 한 번 더 보이고, FocusOut 로컬 폴백이
+         * 중복 커밋할 수 있다. 글자가 다르면(이모지·한자 팝업 클릭, 늦게 온 Reset 메아리)
+         * 조합창을 건드리지 않는다 — 기존 동작 그대로. */
+        if (unim->dbus_ctx && unim_dbus_is_composing(unim->dbus_ctx)) {
+            gchar *shown = unim_dbus_get_preedit(unim->dbus_ctx);
+            if (g_strcmp0(shown, text) == 0) {
+                unim_dbus_set_preedit_cache(unim->dbus_ctx, "");
+                unim_emit_preedit(unim, "");
+            }
+            g_free(shown);
+        }
         g_signal_emit_by_name(context, "commit", text);
     }
 }
