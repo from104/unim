@@ -22,6 +22,7 @@ import { UnimInputMethod } from './unim_input_method.js';
 import { KeyHandler } from './key_handler.js';
 import { NotifyBridge, NOTIFY_BRIDGE_NAME, notifyAllowed } from './notify_bridge.js';
 import { PreeditOverlay } from './preedit_overlay.js';
+import { VoiceBar } from './voice_bar.js';
 // 한자/특수문자/이모지 popup 은 unim-popup-service (GTK4) 가 전담.
 // GNOME extension 은 popup show/hide signal 만 PopupView 에 중계하고(preedit 불변),
 // commit/cancel 결과는 daemon CommitText 시그널로 InputMethod 에 반영된다.
@@ -63,6 +64,7 @@ export default class UnimExtension extends Extension {
         this._inputMethod = null;
         this._keyHandler = null;
         this._preeditOverlay = null;
+        this._voiceBar = null;
         // popup 자체는 unim-popup-service 가 표시한다. 이모지 팝업용 ZWSP preedit 우회책은
         // v3.5 에서 제거됨(GTK4 선택 삭제 원인) — _clearStaleZwspPreedit 만 방어로 남김.
 
@@ -88,6 +90,10 @@ export default class UnimExtension extends Extension {
 
             // 패널 인디케이터 — 항상 표시 (show-panel-indicator 설정 키 deprecated)
             this._addIndicator();
+
+            // 음성 입력 막대 — unim-voice 상태 시그널 구독 (IME 모드 무관)
+            this._voiceBar = new VoiceBar();
+            this._voiceBar.enable();
 
             // TypeFIX 단축키
             this._bindAllShortcuts();
@@ -164,6 +170,11 @@ export default class UnimExtension extends Extension {
         if (this._notifyBridge) {
             this._notifyBridge.destroy();
             this._notifyBridge = null;
+        }
+
+        if (this._voiceBar) {
+            this._voiceBar.disable();
+            this._voiceBar = null;
         }
 
         // TypeFIX 단축키 해제

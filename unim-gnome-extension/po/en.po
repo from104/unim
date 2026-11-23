@@ -208,3 +208,12 @@ msgstr "Conversion complete"
 #: extension.js
 msgid "Registered to the reverse auto-correction dictionary."
 msgstr "Registered to the reverse auto-correction dictionary."
+
+msgid "음성 입력 준비 중…"
+msgstr "Preparing voice input…"
+
+msgid "듣는 중…"
+msgstr "Listening…"
+
+msgid "인식 중…"
+msgstr "Recognizing…"

@@ -177,6 +177,11 @@ whisper 는 무음·아주 짧은 소리에서 없는 말("시청해 주셔서 �
   낮아 아무것도 막지 못한다 — 게이트를 VAD 잡음 바닥 기준으로 바꾸는 걸 다음에 검토.
 - L3 e2e: `voice-serve-e2e`(가짜 마이크에 공개 FLEURS 표본) — Toggle → listening → 커밋 → 저절로 끔, gtk3 통과.
 - D-Bus 자동 기동: `scripts/org.atit.unim.Voice.service` + `make install-voice`(아직 `install` 에 묶지 않음). 자동 기동 자체는 미실측.
+- 실마이크(gofu, 2026-11-24): Vulkan 로드 약 3초, `pw-record` 로 열림, 말 없이 4초 뒤 저절로 끔 — 방 잡음을 말로 잡지 않음.
+  꺼진 뒤 `pw-record` 남지 않음. (호스트 데몬이 옛 버전이라 커밋 경로는 미확인 — 데몬 교체 보류 중.)
+- 3b 마이크 막대: GNOME 확장 `voice_bar.js` — `StateChanged` 구독, 화면 아래 가운데, `reactive: false`(포커스 안 뺏음),
+  unim-voice 이름이 사라지면 숨김. headless GNOME Shell 스모크(`scripts/smoke-gnome-extension.sh`)에 가짜 시그널을 흘려
+  표시 경로 실행 확인. **화면 모양은 미확인**(실세션 확인 때). X11·다른 데스크톱용 막대는 아직 없다.
 
 ### 5.3 L3 샌드박스 (docker `unim-l3:base`, 2026-11-23)
 

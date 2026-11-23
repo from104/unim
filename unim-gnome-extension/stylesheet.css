@@ -396,3 +396,20 @@
 
 /* ============================================ */
 /* IME: 이모지 팝업 — 한자 popup 과 함께 GENERATED-POPUP-CSS 영역에서 자동 생성. */
+
+/* 음성 입력 막대 (voice_bar.js) — 화면 아래 가운데, 포커스 안 가져감 */
+.unim-voice-bar {
+    background-color: rgba(30, 30, 46, 0.95);
+    color: #cdd6f4;
+    border: 1px solid #89b4fa;
+    border-radius: 18px;
+    padding: 6px 14px;
+    spacing: 8px;
+}
+.unim-voice-bar-icon {
+    icon-size: 18px;
+    color: #89b4fa;
+}
+.unim-voice-bar-label {
+    font-size: 14px;
+}
