@@ -1,0 +1,33 @@
+[package]
+name = "unim-voice"
+version.workspace = true
+edition = "2021"
+description = "UNIM on-device voice input (speech-to-text) service"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "unim-voice"
+path = "src/main.rs"
+
+[features]
+# 기본은 CPU 빌드 — glslc 가 없는 CI·배포판 컨테이너에서도 빌드된다.
+# Vulkan 가속은 `--features vulkan` (glslc·SPIR-V 헤더 필요, voice-input-plan.md §4).
+default = []
+vulkan = ["transcribe-cpp/vulkan"]
+
+[dependencies]
+unim = { path = ".." }
+unim-dbus = { path = "../unim-dbus" }
+# 평가(2026-11-08 보고서)와 같은 transcribe.cpp 5700f12 = 0.4.1 로 고정.
+# default-features=false: macOS 용 metal 기본 기능을 끈다.
+transcribe-cpp = { version = "=0.4.1", default-features = false }
+# 바인딩이 -sys 를 `^0.4.1` 로 물어 0.4.2 가 풀리면 "native library version mismatch" — 함께 고정한다.
+transcribe-cpp-sys = { version = "=0.4.1", default-features = false }
+clap = { version = "4.5.1", features = ["derive"] }
+hound = "3"
+serde_yaml = "0.9"
+dirs = "5.0"
+tokio = { version = "1", features = ["macros", "rt"] }
+zbus = { version = "4", default-features = false, features = ["tokio"] }

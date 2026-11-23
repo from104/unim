@@ -48,6 +48,7 @@ members = [
     "unim-keymap-studio",
     "unim-typing-practice",
     "unim-dbus",
+    "unim-voice",
     "unim-tsf",
     "unim-imm32",
     "unim-settings",
