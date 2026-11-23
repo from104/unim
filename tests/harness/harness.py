@@ -481,7 +481,11 @@ class ScenarioResult:
 def _match(expect: dict, render: dict | None) -> bool:
     if render is None:
         return False
-    return all(render.get(k) == v for k, v in expect.items())
+    # 값이 {"contains": "..."} 이면 부분 일치(인식 결과처럼 앞뒤가 흔들리는 텍스트용).
+    return all(
+        (v["contains"] in (render.get(k) or ""))
+        if isinstance(v, dict) and "contains" in v else render.get(k) == v
+        for k, v in expect.items())
 
 
 def _wait_for(app: RunningApp, field: str, expect: dict,
@@ -520,6 +524,11 @@ def run_scenario(app_name: str, sc: dict, *,
     skip_reason = (sc.get("skip_apps") or {}).get(app_name, "")
     if skip_reason:
         res.skipped = skip_reason
+        return res
+    # 실행 환경이 갖춰야 하는 환경변수(예: 음성 모델 경로) — 없으면 건너뛴다(CI 기본 경로 무영향).
+    missing = [v for v in sc.get("requires_env", []) if not os.environ.get(v)]
+    if missing:
+        res.skipped = "환경변수 없음: " + ", ".join(missing)
         return res
 
     spec = APPS[app_name]
@@ -672,9 +681,40 @@ def run_scenario(app_name: str, sc: dict, *,
                 _gdbus("TriggerAction", step["trigger"])
                 action = f"trigger {step['trigger']}"
                 time.sleep(0.3)
+            elif "external" in step:
+                # 외부 입력원 커밋(음성 입력 경로) — 데몬 반환값(bool)도 단언한다.
+                want = bool(step.get("returns", True))
+                out = _gdbus("CommitExternalText", step["external"], "harness")
+                got = "true" in out
+                action = f"external {step['external']!r} → {got}"
+                if got != want:
+                    action += f" (기대 {want})"
+                    res.steps.append(StepResult(i, action, False, {"returns": want},
+                                                {"returns": got}, 0))
+                    all_ok = False
+                    break
+                time.sleep(0.2)
+            elif "voice_wav" in step:
+                # 실제 unim-voice 로 wav 를 인식해 커밋한다. 모델·바이너리는 환경변수
+                # (UNIM_VOICE_MODEL·UNIM_VOICE_BIN) — 시나리오의 requires_env 로 게이트.
+                cmd = [os.environ.get("UNIM_VOICE_BIN", "unim-voice"),
+                       "--wav", os.path.expandvars(step["voice_wav"]),
+                       "--model", os.environ["UNIM_VOICE_MODEL"],
+                       "--backend", os.environ.get("UNIM_VOICE_BACKEND", "cpu"),
+                       "--commit"]
+                if "prompt" in step:
+                    cmd += ["--prompt", step["prompt"]]
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+                action = f"voice_wav {Path(step['voice_wav']).name} rc={r.returncode}"
+                if r.returncode != 0:
+                    action += " " + r.stderr.strip().splitlines()[-1:][0] if r.stderr.strip() else ""
+                    res.steps.append(StepResult(i, action, False, {"rc": 0},
+                                                {"rc": r.returncode}, 0))
+                    all_ok = False
+                    break
             else:
                 raise RuntimeError(
-                    f"스텝 {i}: key/keys/click/mode/wait 중 하나가 필요하다")
+                    f"스텝 {i}: key/keys/click/mode/wait/trigger/external/voice_wav 중 하나가 필요하다")
 
             expect = step.get("expect")
             check_field = step.get("field", field)
