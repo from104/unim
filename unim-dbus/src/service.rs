@@ -51,6 +51,27 @@ pub struct ReplaceSurrounding {
     pub expect_text: String,
 }
 
+/// 외부 입력원 커밋 준비(`EngineRequest::PrepareExternalCommit`) 결과.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExternalCommitPrep {
+    /// 대상 컨텍스트가 워커에 없다(이미 파괴됨 등) — 커밋하지 않는다.
+    NoContext,
+    /// 대상 컨텍스트가 지금 포커스를 갖고 있지 않다(FocusOut 이후) — 커밋하지 않는다.
+    /// `last_active` 캐시는 FocusOut 에서 비워지지 않아서, 이 판정이 없으면 UNIM 을 쓰지 않는
+    /// 창으로 옮긴 뒤 받아쓴 글이 직전 창(대화방 등)에 조용히 들어갈 수 있다.
+    NotFocused,
+    /// 비밀번호·PIN 필드 — 커밋하지 않는다. 조합도 건드리지 않는다.
+    Blocked,
+    /// 커밋 가능. `context_id` 는 실제 대상(요청과 다르면 지금 포커스 중인 컨텍스트로 대체됨),
+    /// `flushed` 는 먼저 확정한 조합 중 글자(없으면 None).
+    Ready { context_id: u32, flushed: Option<String> },
+}
+
+/// 인스턴스 경로(`/org/atit/unim/InputContext_5`)에서 context_id(5)를 뽑는다.
+pub(crate) fn context_id_from_path(path: &str) -> Option<u32> {
+    path.rsplit('_').next().and_then(|s| s.parse::<u32>().ok())
+}
+
 /// 엔진에 보내는 요청
 #[derive(Debug)]
 pub enum EngineRequest {
@@ -89,6 +110,13 @@ pub enum EngineRequest {
     Reset {
         context_id: u32,
         response: oneshot::Sender<Option<String>>,
+    },
+    /// 외부 입력원(음성 등) 커밋 준비 — 비밀번호 게이트 판정과 조합 flush 를 **한 요청**으로
+    /// 처리한다. 둘을 나누면 그 사이에 `SetContentType(Password)` 가 끼어들 수 있다.
+    /// 차단이면 flush 도 하지 않는다. flush 는 `Reset` 과 같은 경로(팝업 취소 + 조합 커밋).
+    PrepareExternalCommit {
+        context_id: u32,
+        response: oneshot::Sender<ExternalCommitPrep>,
     },
     /// 전역 모드 설정 (모든 컨텍스트에 적용)
     SetGlobalMode { is_korean: bool },
@@ -1912,11 +1940,7 @@ impl InputMethodService {
 
         // last_active path → context_id 추출 (e.g., "/org/atit/unim/InputContext_5" → 5).
         // 추출 실패해도 cleanup 은 popup-owner 라우팅으로 fallback.
-        let caller_id = target_path_str
-            .rsplit('_')
-            .next()
-            .and_then(|s| s.parse::<u32>().ok())
-            .unwrap_or(0);
+        let caller_id = context_id_from_path(&target_path_str).unwrap_or(0);
 
         // engine popup_state 정리 — 키보드 엔터(SelectAtIndex) 와 동일하게
         // cancel_emoji_popup() 호출. popup-owner 라우팅으로 popup 살아있는 context 처리.
@@ -2016,6 +2040,146 @@ impl InputMethodService {
             target_path_str
         );
         Ok(())
+    }
+
+    /// 외부 입력원(음성 등)의 텍스트를 마지막 활성 입력 컨텍스트에 커밋한다.
+    ///
+    /// 반환: 실제로 커밋했으면 true. false 사유(빈 텍스트·활성 컨텍스트 없음·포커스 빠짐·
+    /// 비밀번호/PIN 필드·잘못된 path)는 로그로 남긴다. 받아쓴 본문은 민감정보라 로그에 글자 수만 남긴다.
+    ///
+    /// 조합 중인 글자가 있으면 `Reset` 과 같은 순서로 먼저 확정한다:
+    /// `HidePopup` → `CommitText(조합분)` → `UpdatePreeditText("")` → `CommitText(text)`.
+    /// 비밀번호 게이트와 flush 는 엔진 워커가 한 요청(`PrepareExternalCommit`)으로 처리한다.
+    async fn commit_external_text(&self, text: &str, source: &str) -> zbus::fdo::Result<bool> {
+        if text.is_empty() {
+            unim_log!("DBUS", "[DBus] CommitExternalText: 빈 텍스트 — skip (source={})", source);
+            return Ok(false);
+        }
+        let Some(target_path_str) = self.last_active_input_context_path.lock().unwrap().clone()
+        else {
+            unim_log!(
+                "DBUS",
+                "[DBus] CommitExternalText: 활성 컨텍스트 없음 — skip (source={}, {}자)",
+                source,
+                text.chars().count()
+            );
+            return Ok(false);
+        };
+        let (Some(context_id), Ok(_)) = (
+            context_id_from_path(&target_path_str),
+            zbus::zvariant::ObjectPath::try_from(target_path_str.as_str()),
+        ) else {
+            unim_log!(
+                "DBUS",
+                "[DBus] CommitExternalText: 잘못된 path '{}' — skip (source={})",
+                target_path_str,
+                source
+            );
+            return Ok(false);
+        };
+
+        let (tx, rx) = oneshot::channel();
+        if self
+            .engine_tx
+            .send(EngineRequest::PrepareExternalCommit { context_id, response: tx })
+            .await
+            .is_err()
+        {
+            unim_log!("DBUS", "[DBus] CommitExternalText: 엔진 송신 실패 — skip");
+            return Ok(false);
+        }
+        let (target_id, flushed) = match rx.await {
+            Ok(ExternalCommitPrep::Ready { context_id: t, flushed }) => (t, flushed.unwrap_or_default()),
+            Ok(ExternalCommitPrep::Blocked) => {
+                unim_log!(
+                    "DBUS",
+                    "[DBus] CommitExternalText: 비밀번호/PIN 필드 — 거부 (context_id={}, source={})",
+                    context_id,
+                    source
+                );
+                return Ok(false);
+            }
+            Ok(ExternalCommitPrep::NotFocused) => {
+                unim_log!(
+                    "DBUS",
+                    "[DBus] CommitExternalText: 포커스 빠진 컨텍스트 — 거부 (context_id={}, source={})",
+                    context_id,
+                    source
+                );
+                return Ok(false);
+            }
+            Ok(ExternalCommitPrep::NoContext) | Err(_) => {
+                unim_log!(
+                    "DBUS",
+                    "[DBus] CommitExternalText: 엔진에 컨텍스트 없음 — skip (context_id={}, source={})",
+                    context_id,
+                    source
+                );
+                return Ok(false);
+            }
+        };
+        // 워커가 지금 포커스 중인 다른 컨텍스트로 대체했으면 그 경로로 보낸다.
+        let target_path_str = if target_id == context_id {
+            target_path_str
+        } else {
+            let p = format!("{}{}", crate::INPUT_CONTEXT_PATH_PREFIX, target_id);
+            unim_log!(
+                "DBUS",
+                "[DBus] CommitExternalText: last_active(context_id={}) 는 포커스 없음 → 포커스 중인 context_id={} 로 대체",
+                context_id,
+                target_id
+            );
+            p
+        };
+        let Ok(path) = zbus::zvariant::ObjectPath::try_from(target_path_str.as_str()) else {
+            return Ok(false);
+        };
+
+        const IFACE: &str = "org.atit.unim.InputContext";
+        let conn = &self.connection;
+        let emit_failed = |what: &str, e: zbus::Error| {
+            unim_log!(
+                "DBUS",
+                "[DBus] CommitExternalText {} 발행 실패: {} (path={})",
+                what,
+                e,
+                target_path_str
+            );
+        };
+        if let Err(e) = conn.emit_signal(None::<&str>, &path, IFACE, "HidePopup", &()).await {
+            emit_failed("HidePopup", e);
+        }
+        if !flushed.is_empty() {
+            if let Err(e) = conn
+                .emit_signal(None::<&str>, &path, IFACE, "CommitText", &(flushed.clone(),))
+                .await
+            {
+                emit_failed("CommitText(flush)", e);
+            }
+        }
+        if let Err(e) = conn
+            .emit_signal(None::<&str>, &path, IFACE, "UpdatePreeditText", &(String::new(), 0u32, false))
+            .await
+        {
+            emit_failed("UpdatePreeditText", e);
+        }
+        if let Err(e) = conn
+            .emit_signal(None::<&str>, &path, IFACE, "CommitText", &(text.to_string(),))
+            .await
+        {
+            emit_failed("CommitText", e);
+            return Ok(false);
+        }
+
+        unim_log!(
+            "DBUS",
+            "[DBus] CommitExternalText: source={}, {}자, flush={}자, context_id={}",
+            source,
+            text.chars().count(),
+            flushed.chars().count(),
+            target_id
+        );
+        Ok(true)
     }
 }
 

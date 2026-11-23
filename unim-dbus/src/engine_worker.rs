@@ -14,7 +14,7 @@ use crate::notify_task::{build_notify_outs, detect_auto_lang, NotifyOut};
 use crate::replace_verify::ReplaceVerifier;
 use crate::service::{
     popup_render_flags, DeferOutcome, DeferredPopup, EmojiShowPayload, EngineRequest, EngineResponse,
-    PopupRenderPayload,
+    ExternalCommitPrep, PopupRenderPayload,
 };
 use unim::auto_typefix::{self, KeystrokeBuffer};
 use unim::config::{CommitUnit, Config, ContentPurpose, EnglishLayout, KoreanLayout};
@@ -566,6 +566,11 @@ fn undo_delete_chars(corrected_is_live: bool, corrected: &str) -> u32 {
 /// 복원 없음). 이 게이트로 비번 키스트로크가 keystroke_buffer 에 push 되는 지점 자체가
 /// 차단되어 undo_states/recent_corrections/blacklist 학습·dev 로그로 새어 나갈 경로가
 /// 원천 봉쇄된다. 필드를 벗어나면(SetContentType Normal) 즉시 정상 관찰이 재개된다.
+/// 외부 입력원(음성 등) 커밋을 막을 필드인가 — 비밀번호·PIN 칸에 받아쓴 글이 들어가면 안 된다.
+fn external_commit_blocked(purpose: ContentPurpose) -> bool {
+    purpose.should_block_hangul()
+}
+
 fn atf_active_for_field(atf_enabled: bool, purpose: ContentPurpose) -> bool {
     atf_enabled && !purpose.should_block_hangul()
 }
@@ -1333,6 +1338,11 @@ fn run_engine_worker(
     let mut context_windows: HashMap<u32, String> = HashMap::new();
     // 마지막 포커스된 컨텍스트 ID (글로벌 TypeFix용)
     let mut last_focused_context_id: Option<u32> = None;
+    // 지금 포커스를 가진 컨텍스트들 — FocusOut·Destroy 에서 뺀다(`last_focused_context_id` 와 달리).
+    // 외부 입력원(음성) 커밋이 포커스가 빠진 직전 창으로 새지 않게 하는 게이트.
+    // 집합인 이유: GNOME 에서는 확장의 컨텍스트와 앱 IM 모듈의 컨텍스트가 함께 포커스를 가질 수
+    // 있고, 서비스의 `last_active` 는 `ReportCursorRect` 로도 바뀌어 단일 값과 어긋난다.
+    let mut focused_now: HashSet<u32> = HashSet::new();
     // AutoTypeFix: 컨텍스트별 키스트로크 버퍼
     let mut keystroke_buffers: HashMap<u32, KeystrokeBuffer> = HashMap::new();
     // AutoTypeFix: Ctrl+Z 되돌리기 전용 상태
@@ -1544,6 +1554,7 @@ fn run_engine_worker(
                 if last_focused_context_id == Some(id) {
                     last_focused_context_id = None;
                 }
+                focused_now.remove(&id);
                 unim_log!(
                     "ENGINE_WORKER",
                     "[Engine Worker] 컨텍스트 파괴: id={}, popup={}",
@@ -2474,6 +2485,7 @@ fn run_engine_worker(
                     .filter(|p| *p != context_id)
                     .and_then(|p| contexts.get(&p).map(|e| (p, e.content_purpose())));
                 last_focused_context_id = Some(context_id);
+                focused_now.insert(context_id);
 
                 let is_korean = handle_focus_in(
                     &mut contexts,
@@ -2515,6 +2527,7 @@ fn run_engine_worker(
                 keystroke_buffers.remove(&context_id);
                 undo_states.remove(&context_id);
                 recent_corrections.remove(&context_id);
+                focused_now.remove(&context_id);
                 // 알림 규칙 2(컨텍스트당 1회) 리셋 — 규칙 4(비밀번호 칸 기록)는 건드리지 않는다.
                 notify.gate.on_focus_out(context_id);
 
@@ -2564,6 +2577,58 @@ fn run_engine_worker(
                     reset_engine_and_capture_commit(engine, &config, true, desired_word, window_id)
                 });
                 let _ = response.send(commit);
+            }
+
+            EngineRequest::PrepareExternalCommit {
+                context_id,
+                response,
+            } => {
+                // 대상: 서비스가 기억한 last_active 가 지금 포커스 중이면 그것, 아니면 마지막으로
+                // FocusIn 한 컨텍스트(아직 포커스 중일 때만). GTK4 는 포커스 없는 입력칸도
+                // set_cursor_location → ReportCursorRect 를 보내 last_active 를 덮어쓴다(L3 실측).
+                // 대체 대상은 네이티브 컨텍스트(NoteFrontend 를 보낸 것)만 — 경로를
+                // `INPUT_CONTEXT_PATH_PREFIX` 로 다시 만들기 때문이다(IBus 호환 경로는 다르다).
+                let context_id = if focused_now.contains(&context_id) {
+                    context_id
+                } else {
+                    last_focused_context_id
+                        .filter(|id| focused_now.contains(id) && context_frontends.contains_key(id))
+                        .unwrap_or(context_id)
+                };
+                let desired_word =
+                    context_desired_word_mode(&config, &context_windows, context_id);
+                let window_id = context_windows
+                    .get(&context_id)
+                    .map(String::as_str)
+                    .unwrap_or("");
+                let prep = match contexts.get_mut(&context_id) {
+                    None => ExternalCommitPrep::NoContext,
+                    Some(_) if !focused_now.contains(&context_id) => ExternalCommitPrep::NotFocused,
+                    Some(engine) if external_commit_blocked(engine.content_purpose()) => {
+                        ExternalCommitPrep::Blocked
+                    }
+                    // Reset 과 같은 flush — 현재 입력 모드 유지, word 게이트 재적용.
+                    Some(engine) => {
+                        let flushed = reset_engine_and_capture_commit(
+                            engine,
+                            &config,
+                            true,
+                            desired_word,
+                            window_id,
+                        );
+                        // 받아쓴 글이 문서에 들어간다 — surrounding 낡음 표시(대상③ 신선도).
+                        engine.note_surrounding_commit();
+                        ExternalCommitPrep::Ready { context_id, flushed }
+                    }
+                };
+                if matches!(prep, ExternalCommitPrep::Ready { .. }) {
+                    // 음성 앞의 타이핑이 남긴 ATF 상태를 버린다 — 이어 친 글자의 교정이나
+                    // Ctrl+Z 되돌리기가 받아쓴 글을 건너 지우지 않게(SetContentType 비번 진입 선례).
+                    keystroke_buffers.remove(&context_id);
+                    undo_states.remove(&context_id);
+                    recent_corrections.remove(&context_id);
+                }
+                let _ = response.send(prep);
             }
 
             EngineRequest::SetGlobalMode { is_korean } => {
@@ -3590,6 +3655,21 @@ mod tests {
 
     /// ATF 게이트: 비밀번호/PIN 필드에서는 `enabled` 와 무관하게 항상 비활성,
     /// 그 외 목적에서는 `enabled` 를 그대로 따른다(런타임 AND-게이트, config 불변).
+    /// 외부 입력원(음성) 커밋은 비밀번호·PIN 필드에서만 막는다.
+    #[test]
+    fn external_commit_blocks_password_and_pin_only() {
+        assert!(external_commit_blocked(ContentPurpose::Password));
+        assert!(external_commit_blocked(ContentPurpose::Pin));
+        for p in [
+            ContentPurpose::Normal,
+            ContentPurpose::Email,
+            ContentPurpose::Number,
+            ContentPurpose::Url,
+        ] {
+            assert!(!external_commit_blocked(p), "{p:?}");
+        }
+    }
+
     #[test]
     fn atf_gate_blocks_password_and_pin_only() {
         // 비번/PIN: enabled 든 아니든 차단.

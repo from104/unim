@@ -171,6 +171,20 @@ enum Commands {
         )]
         action: String,
     },
+    /// Commit text through the daemon (placeholder; overridden)
+    #[command(
+        name = "commit-text",
+        about = h("help_cmd_commit_text_about"),
+        long_about = h("help_cmd_commit_text_long"),
+    )]
+    CommitText {
+        #[arg(help = h("help_arg_commit_text_text"))]
+        text: String,
+        #[arg(long, default_value_t = 0, help = h("help_arg_commit_text_delay"))]
+        delay: u64,
+        #[arg(long, default_value = "cli", help = h("help_arg_commit_text_source"))]
+        source: String,
+    },
     /// Query daemon runtime state
     #[command(about = h("help_cmd_daemon_about"))]
     Daemon {
@@ -3067,6 +3081,25 @@ async fn run_trigger(action: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// 데몬의 `org.atit.unim.InputMethod.CommitExternalText` RPC 호출 — 음성 입력과 같은 경로의
+/// 수동 확인용. 반환: 실제 커밋 여부.
+async fn run_commit_text(text: &str, delay: u64, source: &str) -> Result<bool, String> {
+    let client = unim_dbus::client::UnimClient::connect()
+        .await
+        .map_err(|e| t!("trigger_error_daemon_unreachable", err = e.to_string()).to_string())?;
+    let im = client
+        .input_method()
+        .await
+        .map_err(|e| t!("trigger_error_daemon_unreachable", err = e.to_string()).to_string())?;
+    if delay > 0 {
+        println!("{}", t!("commit_text_waiting", secs = delay));
+        tokio::time::sleep(std::time::Duration::from_secs(delay)).await;
+    }
+    im.commit_external_text(text, source)
+        .await
+        .map_err(|e| t!("commit_text_error_failed", err = e.to_string()).to_string())
+}
+
 fn main() -> io::Result<()> {
     let locale = std::env::var("LANG")
         .or_else(|_| std::env::var("LC_ALL"))
@@ -3093,6 +3126,30 @@ fn main() -> io::Result<()> {
                 process::exit(1);
             }
             Ok(())
+        }
+        Some(Commands::CommitText {
+            text,
+            delay,
+            source,
+        }) => {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|e| io::Error::other(format!("tokio runtime build failed: {}", e)))?;
+            match runtime.block_on(run_commit_text(&text, delay, &source)) {
+                Ok(true) => {
+                    println!("{}", t!("commit_text_success", chars = text.chars().count()));
+                    Ok(())
+                }
+                Ok(false) => {
+                    eprintln!("{}", t!("commit_text_refused"));
+                    process::exit(2);
+                }
+                Err(e) => {
+                    eprintln!("{}", t!("execution_error", error = e));
+                    process::exit(1);
+                }
+            }
         }
         Some(Commands::Daemon { command }) => {
             let runtime = tokio::runtime::Builder::new_current_thread()

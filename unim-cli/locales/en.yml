@@ -212,6 +212,10 @@ layout_validate_unknown_set: "Name not defined in active_rule_sets: '%{name}'"
 trigger_success: "Triggered '%{action}' action on the daemon."
 trigger_error_daemon_unreachable: "Cannot reach the daemon (org.atit.unim session bus): %{err}"
 trigger_error_action_failed: "Failed to trigger '%{action}': %{err}"
+commit_text_waiting: "Committing in %{secs}s — focus the target input field now."
+commit_text_success: "Committed %{chars} characters to the active input field."
+commit_text_refused: "Not committed (empty text, no focused input field, or a password/PIN field). See the daemon log."
+commit_text_error_failed: "CommitExternalText failed: %{err}"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Help text — clap derive about/long_about/help/long_help
@@ -266,6 +270,20 @@ help_cmd_trigger_about: "Trigger an action on the daemon (universal entry point 
 help_cmd_trigger_long: "Entry point for OS shortcut tools (KDE global shortcuts, Hyprland binds, Sway,\nxbindkeys, AutoHotkey, etc.). It calls the daemon's\norg.atit.unim.InputMethod.TriggerAction RPC, which dispatches the action to the\ncurrently active InputContext.\n\nSupported actions:\n  emoji_popup    Show the emoji popup at the cursor\n  (planned: hanja_popup, special_char_popup, ...)\n\nExample:\n  unim-cli trigger emoji_popup\n\nSee docs/user/keyboard-shortcuts/README.md for per-environment setup\n(KDE / Hyprland / Sway / X11 xbindkeys all covered)."
 
 help_arg_trigger_action_short: "Action identifier to trigger (e.g. emoji_popup)"
+help_cmd_commit_text_about: "Commit text to the focused input field through the daemon (debugging)"
+help_cmd_commit_text_long: "Calls org.atit.unim.InputMethod.CommitExternalText — the same path voice input uses.
+The text goes to the input field that currently has focus. It is refused for
+password/PIN fields and when no UNIM input field has focus. Any syllable being
+composed is committed first.
+
+Running it straight from a terminal commits into that terminal. To test another
+app, use --delay and switch focus while it waits.
+
+Example:
+  unim-cli commit-text --delay 3 \"안녕하세요.\""
+help_arg_commit_text_text: "Text to commit"
+help_arg_commit_text_delay: "Seconds to wait before committing (to switch focus to the target app)"
+help_arg_commit_text_source: "Source name recorded in the daemon log"
 help_arg_trigger_action_long: "Action identifier sent to the daemon.\nCurrently supported: emoji_popup\nFuture: hanja_popup, special_char_popup, etc.\nUnknown actions are rejected by the daemon and a non-zero exit code is returned."
 
 # ── daemon subcommand ───────────────────────────────────────────────────────

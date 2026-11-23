@@ -213,6 +213,10 @@ layout_validate_unknown_set: "active_rule_sets에 정의되지 않은 이름: '%
 trigger_success: "데몬에 '%{action}' 액션을 트리거했습니다."
 trigger_error_daemon_unreachable: "데몬에 연결할 수 없습니다 (org.atit.unim 세션 버스): %{err}"
 trigger_error_action_failed: "'%{action}' 트리거 실패: %{err}"
+commit_text_waiting: "%{secs}초 뒤 커밋합니다 — 지금 대상 입력칸으로 포커스를 옮기세요."
+commit_text_success: "활성 입력칸에 %{chars}자를 커밋했습니다."
+commit_text_refused: "커밋하지 않았습니다(빈 텍스트, 포커스된 입력칸 없음, 또는 비밀번호/PIN 칸). 데몬 로그를 확인하세요."
+commit_text_error_failed: "CommitExternalText 실패: %{err}"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Help text — clap derive about/long_about/help/long_help
@@ -266,6 +270,19 @@ help_cmd_trigger_about: "데몬에 액션 트리거 (외부 단축키 도구용 
 help_cmd_trigger_long: "OS 단축키 도구(KDE 글로벌 단축키, Hyprland binds, Sway, xbindkeys, AutoHotkey 등)에서\n호출하기 위한 진입점입니다. 데몬의 org.atit.unim.InputMethod.TriggerAction RPC를\n호출해 현재 활성 InputContext에 액션을 발사시킵니다.\n\n지원 액션:\n  emoji_popup    이모지 팝업 표시 (현재 커서 위치)\n  (향후 hanja_popup, special_char_popup 등 확장 예정)\n\n예시:\n  unim-cli trigger emoji_popup\n\n환경별 설정 예시는 docs/user/keyboard-shortcuts/README-ko.md 참고\n(KDE/Hyprland/Sway/X11 xbindkeys 모두 정리되어 있음)."
 
 help_arg_trigger_action_short: "트리거할 액션 이름 (예: emoji_popup)"
+help_cmd_commit_text_about: "데몬을 거쳐 포커스된 입력칸에 텍스트를 커밋 (디버그용)"
+help_cmd_commit_text_long: "org.atit.unim.InputMethod.CommitExternalText 를 호출합니다 — 음성 입력과 같은 경로입니다.
+텍스트는 지금 포커스를 가진 입력칸으로 갑니다. 비밀번호/PIN 칸이거나 포커스된
+UNIM 입력칸이 없으면 거부됩니다. 조합 중인 글자는 먼저 확정합니다.
+
+터미널에서 바로 실행하면 그 터미널에 들어갑니다. 다른 앱을 시험하려면
+--delay 를 주고 기다리는 동안 포커스를 옮기세요.
+
+예:
+  unim-cli commit-text --delay 3 \"안녕하세요.\""
+help_arg_commit_text_text: "커밋할 텍스트"
+help_arg_commit_text_delay: "커밋 전 대기 시간(초) — 그동안 대상 앱으로 포커스를 옮긴다"
+help_arg_commit_text_source: "데몬 로그에 남길 출처 이름"
 help_arg_trigger_action_long: "데몬에 전달할 액션 식별자.\n현재 지원: emoji_popup\n향후 hanja_popup, special_char_popup 등이 추가될 예정입니다.\n알 수 없는 액션을 보내면 데몬이 거부하고 비-0 종료 코드를 반환합니다."
 
 # ── daemon 서브커맨드 ────────────────────────────────────────────────────────
