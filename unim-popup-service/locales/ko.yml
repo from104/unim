@@ -219,3 +219,16 @@ emoji_tab_flags: "국기"
 # 팝업 페이지 이동 (한자/특수문자/이모지 공통)
 popup_previous_page: "이전 페이지"
 popup_next_page: "다음 페이지"
+
+# 음성 입력 막대 (GNOME 확장 voice_bar.js 와 같은 글)
+voice_loading: "준비 중"
+voice_loading_sub: "음성 모델을 올리고 있어요"
+voice_listening: "말씀하세요"
+voice_listening_sub: "듣고 있어요"
+voice_speaking: "듣는 중"
+voice_speaking_sub: "말을 멈추면 입력해요"
+voice_processing: "인식 중"
+voice_processing_sub: "글로 바꾸고 있어요"
+voice_done: "입력함 ✓"
+voice_refused: "입력 못 함"
+voice_refused_sub: "입력칸을 눌러 주세요"

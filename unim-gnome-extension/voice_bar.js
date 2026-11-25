@@ -14,6 +14,10 @@
  * | 입력 못 함(Result false) | 주황 | 숨김 | 입력칸을 눌러 주세요 (잠깐) |
  * | 꺼짐(idle) | 막대 숨김 | | |
  *
+ * **GNOME Wayland 전용 렌더러**다. X11(GNOME 포함)·다른 Wayland 컴포지터에서는 popup-service
+ * (`unim-popup-service/src/popup/voice.rs`)가 같은 시그널로 같은 막대를 그린다 — 한자·이모지
+ * 팝업과 같은 분기(POPUP_SPEC §12.3). 모양·글·색을 바꾸면 그쪽도 함께 바꾼다.
+ *
  * unim-voice 의 D-Bus 시그널 `org.atit.unim.Voice.{StateChanged, Level, Result}` 를 구독한다.
  * **포커스를 가져가지 않는다**(reactive: false) — 막대가 포커스를 뺏으면 데몬의 포커스 게이트가
  * 음성 글 커밋을 거부한다. unim-voice 가 죽으면(이름 소실) 막대를 숨긴다.

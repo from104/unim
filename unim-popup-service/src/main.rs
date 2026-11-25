@@ -11,6 +11,7 @@ mod dbus_server;
 mod gtk_ui;
 mod popup;
 mod single_instance;
+mod voice_listener;
 
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, RwLock};
@@ -57,6 +58,9 @@ fn main() {
 
     // popup channel — DBus watcher → GTK 메인 루프
     let (popup_tx, popup_rx) = mpsc::channel::<GuiAction>();
+    // 음성 입력 막대 — unim-voice 시그널 → GTK 스레드. GNOME Wayland 는 확장이 그리므로 듣지 않는다.
+    let (voice_tx, voice_rx) = mpsc::channel::<popup::voice::VoiceEvent>();
+    let voice_enabled = !unim_gui_common::popup_position::is_gnome_wayland();
     let popup_rx = Arc::new(Mutex::new(popup_rx));
 
     // popup_dbus.rs 의 fetch_bookmark_states_async / cancel 등 fire-and-forget
@@ -126,6 +130,13 @@ fn main() {
                     dbus_server::forward_daemon_popup_signals(conn_for_forward).await;
                 });
 
+                if voice_enabled {
+                    let conn_for_voice = conn.clone();
+                    tokio::spawn(async move {
+                        voice_listener::run(conn_for_voice, voice_tx).await;
+                    });
+                }
+
                 // ──────────────────────────────────────────────────────────
                 // 2) register_frontend 는 fire-and-forget — 응답 안 와도 무관.
                 //
@@ -157,5 +168,5 @@ fn main() {
     });
 
     // GTK4/libadwaita 앱 시작 (메인 스레드)
-    gtk_ui::run_gtk_app(state, popup_rx);
+    gtk_ui::run_gtk_app(state, popup_rx, voice_enabled.then_some(voice_rx));
 }

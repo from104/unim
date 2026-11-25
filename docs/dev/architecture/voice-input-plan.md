@@ -214,3 +214,28 @@ whisper 는 무음·아주 짧은 소리에서 없는 말("시청해 주셔서 �
   L3 xim 전체 23 통과·실패 0.
 - 시험 밖 경로: GNOME 확장은 CommitText·UpdatePreeditText 둘 다 처리하고 FocusIn/Out 을 보낸다(코드 확인, 실세션 미확인).
   Wayland 프런트엔드(wlroots)는 CommitText 시그널을 구독하지 않아 **음성 글이 도착하지 않는다** — 미지원.
+
+### 5.6 마이크 막대를 팝업처럼 — 환경별 렌더러 (2026-11-25, 기현님 "기존 한자나 이모지 팝업처럼")
+
+한자·이모지 팝업의 "단일 SoT, 다중 렌더러"(POPUP_SPEC §12.3)를 그대로 따른다. 상태의 출처는 unim-voice 의
+D-Bus 시그널(`StateChanged`·`Level`·`Result`) 하나이고, 그리는 곳만 환경별로 나뉜다. 데몬은 거치지 않는다.
+
+| 환경 | 렌더러 | 포커스를 안 뺏는 방법 |
+|---|---|---|
+| X11 (GNOME·KDE·XFCE 등) | popup-service `popup/voice.rs` (GTK4) | override-redirect + 포커스 불가 창, 바깥 클릭 감시 없음 |
+| Wayland — layer-shell 컴포지터(KWin·wlroots) | popup-service `popup/voice.rs` | layer-shell Overlay, `KeyboardMode::None` (기능 `wayland-backend` 빌드 때만) |
+| Wayland — GNOME | 확장 `voice_bar.js` | Chrome actor, `reactive: false` |
+| Wayland — layer-shell 없음 | 그리지 않음 | 일반 창으로 떨어지면 포커스를 뺏으므로 |
+
+- 확장은 `isWaylandCompositor()` 일 때만 막대를 만든다(PopupView 와 같은 분기) — GNOME X11 에서 막대가 두 개 뜨지 않게.
+- popup-service 는 GNOME Wayland(`is_gnome_wayland()`)에서는 시그널을 아예 듣지 않는다.
+- popup-service 가 **unim-voice 를 깨우지 않는다**: 시그널은 match rule 로만 받고, 처음 상태는 이름에 주인이 이미 있을 때만
+  그 고유 이름으로 `Properties.Get` 한다. 가짜 `org.atit.unim.Voice` 활성 파일을 둔 격리 세션에서 popup-service 를 띄워도
+  활성되지 않음을 확인했다.
+- 모양·글·색은 확장과 같다(6상태, 결과 1.8초, 28자). 막대 너비는 460 px 로 고정한다 — override-redirect 창은 크기가
+  바뀌어도 다시 가운데로 오지 않아서, 긴 입력 글은 말줄임으로 자른다.
+- 시험: `scripts/ci/functional-test.sh` 에 `UNIM_POPUP_SERVICE_BIN` 을 주면 세션 안에 popup-service 를 띄우고,
+  harness `voice_serve` 가 듣는 동안 막대 창(제목 `unim-voice-bar`)이 보이는지까지 본다. 막대가 뜬 채 글이 들어가면
+  포커스를 안 뺏은 것이다.
+- 미검증: KWin·wlroots Wayland 실기. 그리고 Wayland 프런트엔드가 CommitText 를 받지 않아 그쪽은 글 입력 자체가 아직 안 된다.
+- POPUP_SPEC §12.3.1 에 음성 막대 표를 더했다(기현님 승인 2026-11-26).

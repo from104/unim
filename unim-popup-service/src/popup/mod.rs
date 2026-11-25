@@ -3,3 +3,4 @@
 pub mod hanja;
 pub mod special;
 pub mod emoji;
+pub mod voice;

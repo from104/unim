@@ -91,9 +91,14 @@ export default class UnimExtension extends Extension {
             // 패널 인디케이터 — 항상 표시 (show-panel-indicator 설정 키 deprecated)
             this._addIndicator();
 
-            // 음성 입력 막대 — unim-voice 상태 시그널 구독 (IME 모드 무관)
-            this._voiceBar = new VoiceBar();
-            this._voiceBar.enable();
+            // 음성 입력 막대 — unim-voice 상태 시그널 구독 (IME 모드 무관).
+            //    한자·이모지 PopupView 와 같은 분기: **GNOME Wayland 에서만** 확장이 그린다.
+            //    X11 에서는 popup-service(GTK4) 가 같은 시그널로 막대를 그리므로, 여기서도
+            //    그리면 막대가 두 개 뜬다.
+            if (isWaylandCompositor()) {
+                this._voiceBar = new VoiceBar();
+                this._voiceBar.enable();
+            }
 
             // TypeFIX 단축키
             this._bindAllShortcuts();

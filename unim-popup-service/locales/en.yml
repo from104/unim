@@ -219,3 +219,16 @@ emoji_tab_flags: "Flags"
 # Popup page navigation (shared by hanja/special/emoji popups)
 popup_previous_page: "Previous page"
 popup_next_page: "Next page"
+
+# Voice input bar (same strings as the GNOME extension voice_bar.js)
+voice_loading: "Preparing"
+voice_loading_sub: "Loading the speech model"
+voice_listening: "Speak now"
+voice_listening_sub: "Listening for speech"
+voice_speaking: "Listening"
+voice_speaking_sub: "Pause to enter it"
+voice_processing: "Recognizing"
+voice_processing_sub: "Turning speech into text"
+voice_done: "Entered ✓"
+voice_refused: "Not entered"
+voice_refused_sub: "Click a text field"

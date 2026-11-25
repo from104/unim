@@ -125,6 +125,19 @@ def _voice_state() -> str:
     return m.group(1) if (r.returncode == 0 and m) else "-"
 
 
+def _voice_bar_viewable(shot: Path | None = None) -> bool:
+    """popup-service 음성 막대 창(제목 unim-voice-bar)이 화면에 보이는가. 보이면 화면 전체를 찍는다."""
+    r = subprocess.run(["xdotool", "search", "--name", "^unim-voice-bar$"],
+                       capture_output=True, text=True)
+    for wid in r.stdout.split():
+        info = subprocess.run(["xwininfo", "-id", wid], capture_output=True, text=True).stdout
+        if "IsViewable" in info:
+            if shot is not None and shutil.which("import"):
+                subprocess.run(["import", "-window", "root", str(shot)], capture_output=True)
+            return True
+    return False
+
+
 def daemon_alive() -> bool:
     try:
         _gdbus("GetGlobalMode")
@@ -744,6 +757,10 @@ def run_scenario(app_name: str, sc: dict, *,
                          "--idle-secs", str(vs.get("idle_secs", 3))],
                         env=env, stdout=subprocess.DEVNULL, stderr=lf)
                 seen: list[str] = []
+                # popup-service 를 함께 띄운 L3(UNIM_EXPECT_VOICE_BAR=1)에서는 듣는 동안 음성 막대
+                # 창이 보이는지도 본다. 막대가 떠 있는데 글이 그대로 들어가면 포커스를 안 뺏은 것이다.
+                want_bar = os.environ.get("UNIM_EXPECT_VOICE_BAR") == "1"
+                bar_seen = False
                 try:
                     deadline = time.time() + 300
                     while time.time() < deadline and proc.poll() is None and _voice_state() != "idle":
@@ -756,6 +773,9 @@ def run_scenario(app_name: str, sc: dict, *,
                             st = _voice_state()
                             if st != seen[-1]:
                                 seen.append(st)
+                            if want_bar and not bar_seen and st in ("listening", "processing"):
+                                bar_seen = _voice_bar_viewable(
+                                    OUT_DIR / f"{app_name}-{sc['name']}-voice-bar.png")
                             if "listening" in seen and st == "idle":
                                 break
                             time.sleep(0.1)
@@ -768,6 +788,9 @@ def run_scenario(app_name: str, sc: dict, *,
                 want = vs.get("states", ["idle", "listening", "idle"])
                 got_ok = all(w in seen for w in want) and seen[-1] == want[-1]
                 action = f"voice_serve states={'>'.join(seen)} (log {vlog.name})"
+                if want_bar:
+                    action += f" bar={'보임' if bar_seen else '안 보임'}"
+                    got_ok = got_ok and bar_seen
                 if not got_ok:
                     res.steps.append(StepResult(i, action, False, {"states": want},
                                                 {"states": seen}, 0))

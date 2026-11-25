@@ -791,6 +791,21 @@ popup-service 는 더 이상 `/etc/xdg/autostart/unim-popup-service.desktop` 으
 **공통 SoT**: 모든 환경에서 daemon `PopupRender` payload 가 단일 view-model. 렌더러
 구현이 다를 뿐 셀·헤더·푸터·탭·하이라이트 모두 daemon 산출 그대로.
 
+#### 12.3.1 음성 입력 막대 — 같은 분기, SoT 는 unim-voice
+
+| 환경 | 음성 막대 렌더러 | 비고 |
+|---|---|---|
+| X11 (GNOME / KWin / etc) | popup-service `popup/voice.rs` (override-redirect, `focusable(false)`, 화면 아래 가운데) | ext VoiceBar 는 `isWaylandCompositor()=false` 라 미생성 — 두 개 뜨지 않는다. |
+| Wayland — KWin / wlroots | popup-service `popup/voice.rs` (gtk4-layer-shell Overlay, `KeyboardMode::None`, feature `wayland-backend`) | 미검증. layer-shell 없이 빌드되면 **그리지 않는다**(일반 창은 포커스를 뺏어 데몬 포커스 게이트가 커밋을 거부). |
+| **Wayland — GNOME (Mutter)** | **extension `voice_bar.js` (St 위젯, reactive: false)** | popup-service 는 GNOME Wayland 에서 음성 구독 자체를 하지 않는다. |
+
+- **SoT**: daemon 이 아니라 unim-voice 의 `org.atit.unim.Voice` 시그널(`StateChanged`·`Level`·`Result`)과
+  `State` 속성. 두 렌더러가 같은 시그널을 받아 같은 상태 6가지·색·글·결과 1.8초 표시를 그린다 — 한쪽을 바꾸면 다른 쪽도 바꾼다.
+- **포커스 불변식**: 막대는 어떤 환경에서도 포커스를 가져가지 않는다(바깥 클릭 처리도 없음).
+- **자동 기동 금지**: popup-service 는 unim-voice 를 D-Bus activation 으로 깨우지 않는다 — 시그널은 match rule 로만 받고,
+  처음 상태는 이름 주인이 이미 있을 때 그 고유 이름으로만 묻는다.
+- 상세 설계·검증 기록: `docs/dev/architecture/voice-input-plan.md` §5.6.
+
 ### 12.4 dismiss / cleanup 정책 (ext + GTK 공통)
 
 | trigger | GTK popup-service | extension PopupView |
