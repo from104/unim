@@ -121,11 +121,13 @@ if [ -n "${UNIM_SMOKE_DAEMON_BIN:-}" ] && [ -x "$UNIM_SMOKE_DAEMON_BIN" ]; then
     done
 fi
 gsettings set org.gnome.shell enabled-extensions "[\"$UNIM_SMOKE_UUID\"]"
-# 음성 막대(voice_bar.js): unim-voice 대신 StateChanged 시그널을 매초 흘려 구독·표시 경로를 태운다.
+# 음성 막대(voice_bar.js): unim-voice 대신 StateChanged·Level·Result 시그널을 매초 흘려 구독·표시·애니메이션 경로를 태운다.
 ( for _ in $(seq 1 120); do
       sleep 1
       gdbus emit --session -o /org/atit/unim/Voice -s org.atit.unim.Voice.StateChanged "'listening'" \
           >/dev/null 2>&1
+      gdbus emit --session -o /org/atit/unim/Voice -s org.atit.unim.Voice.Level 0.6 true >/dev/null 2>&1
+      gdbus emit --session -o /org/atit/unim/Voice -s org.atit.unim.Voice.Result "'시험'" true >/dev/null 2>&1
   done ) &
 dconf write /org/gnome/shell/extensions/unim/enable-ime true
 exec gnome-shell --wayland --headless --no-x11 --virtual-monitor 800x600 \
@@ -175,7 +177,8 @@ fi
 for marker in '\[unim-extension\] Extension 활성화 시작' \
               '\[unim-ime\] IME 활성화' \
               '\[unim-extension\] Extension 활성화 완료' \
-              '\[unim-voice\] 음성 막대 상태 listening'; do
+              '\[unim-voice\] 음성 막대 상태 listening' \
+              '\[unim-voice\] 음성 막대 결과 입력함'; do
     if ! grep -qE "$marker" "$LOG"; then
         echo "❌ 로그에 없어야 할 공백: ${marker//\\/}"
         fail=1
@@ -193,6 +196,13 @@ if grep -E 'CRITICAL' "$LOG" | grep -E "$UUID|\[unim-[a-z_]+\]" | grep -qv 'Coul
 fi
 
 # 옛 UNIM 확장 잔재는 실패가 아니라 안내다 — 지우면 로그가 조용해진다.
+# 콜백(시그널·타이머) 안 예외는 enable() 마커를 깨지 않고 "JS ERROR" 로만 남는다 — 스택에 이 확장 경로가 있으면 실패.
+if grep -A6 'JS ERROR' "$LOG" | grep -q "$UUID"; then
+    echo "❌ 확장 JS 예외:"
+    grep -A6 'JS ERROR' "$LOG" | grep -B3 -m2 "$UUID" | cut -c1-160 | sed 's/^/   /'
+    fail=1
+fi
+
 if grep -q 'Could not load extension unim-' "$LOG"; then
     stale=$(grep -oE 'Could not load extension unim-[^:]+' "$LOG" |
             sed 's/Could not load extension //' | sort -u | paste -sd' ')

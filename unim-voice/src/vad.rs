@@ -38,7 +38,7 @@ pub struct VadConfig {
 
 impl Default for VadConfig {
     fn default() -> Self {
-        Self { pause_secs: 1.2, idle_secs: 10.0, max_segment_secs: 25.0 }
+        Self { pause_secs: 2.0, idle_secs: 10.0, max_segment_secs: 25.0 }
     }
 }
 
@@ -101,6 +101,11 @@ impl Segmenter {
             }
         }
         out
+    }
+
+    /// 지금 말하는 중으로 보고 있는가(막대 표시용).
+    pub fn in_speech(&self) -> bool {
+        self.in_speech
     }
 
     /// 끝낼 때(사용자가 끔) 말하던 중이면 그 구간을 낸다.
@@ -211,6 +216,10 @@ mod tests {
         let n = (secs * SAMPLE_RATE as f32) as usize;
         (0..n).map(|i| 0.001 * ((i * 7919 % 13) as f32 / 13.0 - 0.5)).collect()
     }
+    /// 시험은 기본값과 무관하게 쉼 0.8초로 본다.
+    fn cfg() -> VadConfig {
+        VadConfig { pause_secs: 0.8, ..Default::default() }
+    }
     fn secs(s: &[f32]) -> f32 {
         s.len() as f32 / SAMPLE_RATE as f32
     }
@@ -222,7 +231,7 @@ mod tests {
         pcm.extend(quiet(1.5));
         pcm.extend(tone(1.5, 0.2));
         pcm.extend(quiet(1.5));
-        let segs = split(&pcm, VadConfig::default());
+        let segs = split(&pcm, cfg());
         assert_eq!(segs.len(), 2, "{:?}", segs.iter().map(|s| secs(s)).collect::<Vec<_>>());
         // 말 1.0초 + 앞 여유 ≤0.3 + 뒤 여유 0.2
         assert!((1.0..=1.6).contains(&secs(&segs[0])), "{}", secs(&segs[0]));
@@ -238,17 +247,17 @@ mod tests {
         pcm.extend(hum(1.5));
         pcm.extend(tone(1.0, 0.2));
         pcm.extend(hum(1.5));
-        assert_eq!(split(&pcm, VadConfig::default()).len(), 2);
+        assert_eq!(split(&pcm, cfg()).len(), 2);
     }
 
     #[test]
     fn short_pause_keeps_one_segment() {
         let mut pcm = quiet(0.3);
         pcm.extend(tone(1.0, 0.2));
-        pcm.extend(quiet(0.6)); // 쉼 0.6 < 1.2
+        pcm.extend(quiet(0.6)); // 쉼 0.6 < 0.8
         pcm.extend(tone(1.0, 0.2));
         pcm.extend(quiet(1.0));
-        assert_eq!(split(&pcm, VadConfig::default()).len(), 1);
+        assert_eq!(split(&pcm, cfg()).len(), 1);
     }
 
     #[test]

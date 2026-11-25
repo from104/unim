@@ -41,8 +41,8 @@ struct Cli {
     #[arg(long)]
     segment: bool,
     /// 이만큼(ms) 쉬면 구간을 끊는다. 짧으면 문장 중간에서 끊겨 정확도가 크게 떨어진다
-    /// (실측: 0.8초 18.6~19.3% / 1.2초 5.8%, voice-input-plan.md §5.4)
-    #[arg(long, default_value_t = 1200)]
+    /// (녹음 실측: 0.8초 약 19% / 1.2초 5.8%. 실발화에선 1.2초도 말 중간에 끊겨 2초로 — §5.4)
+    #[arg(long, default_value_t = 2000)]
     pause_ms: u32,
     /// (상주 모드) 마지막 말 뒤로 이만큼(초) 조용하면 저절로 끈다
     #[arg(long, default_value_t = 10.0)]

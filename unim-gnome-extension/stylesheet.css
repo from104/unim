@@ -397,19 +397,55 @@
 /* ============================================ */
 /* IME: 이모지 팝업 — 한자 popup 과 함께 GENERATED-POPUP-CSS 영역에서 자동 생성. */
 
-/* 음성 입력 막대 (voice_bar.js) — 화면 아래 가운데, 포커스 안 가져감 */
+/* 음성 입력 막대 (voice_bar.js) — 화면 아래 가운데, 포커스 안 가져감.
+   상태마다 동그라미 색이 바뀐다: 준비 회색 · 대기 파랑 · 말함 빨강 · 인식 노랑 · 입력 초록 · 실패 주황 */
 .unim-voice-bar {
-    background-color: rgba(30, 30, 46, 0.95);
+    background-color: rgba(24, 24, 37, 0.96);
     color: #cdd6f4;
-    border: 1px solid #89b4fa;
-    border-radius: 18px;
-    padding: 6px 14px;
-    spacing: 8px;
+    border: 2px solid #45475a;
+    border-radius: 40px;
+    padding: 12px 28px 12px 14px;
+    spacing: 18px;
+    min-width: 340px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
 }
-.unim-voice-bar-icon {
-    icon-size: 18px;
-    color: #89b4fa;
+.unim-voice-dot {
+    width: 56px;
+    height: 56px;
+    border-radius: 28px;
+    background-color: #6c7086;
 }
-.unim-voice-bar-label {
-    font-size: 14px;
+.unim-voice-dot-icon {
+    icon-size: 30px;
+    color: #11111b;
 }
+.unim-voice-meter {
+    spacing: 5px;
+    height: 40px;
+}
+.unim-voice-meter-bar {
+    width: 7px;
+    border-radius: 4px;
+    background-color: #89b4fa;
+}
+.unim-voice-title {
+    font-size: 22px;
+    font-weight: bold;
+}
+.unim-voice-sub {
+    font-size: 15px;
+    color: #a6adc8;
+}
+.unim-voice-loading    { border-color: #6c7086; }
+.unim-voice-listening  { border-color: #89b4fa; }
+.unim-voice-speaking   { border-color: #f38ba8; }
+.unim-voice-processing { border-color: #f9e2af; }
+.unim-voice-done       { border-color: #a6e3a1; }
+.unim-voice-refused    { border-color: #fab387; }
+.unim-voice-listening  .unim-voice-dot { background-color: #89b4fa; }
+.unim-voice-speaking   .unim-voice-dot { background-color: #f38ba8; }
+.unim-voice-processing .unim-voice-dot { background-color: #f9e2af; }
+.unim-voice-done       .unim-voice-dot { background-color: #a6e3a1; }
+.unim-voice-refused    .unim-voice-dot { background-color: #fab387; }
+.unim-voice-speaking   .unim-voice-meter-bar { background-color: #f38ba8; }
+.unim-voice-processing .unim-voice-meter-bar { background-color: #f9e2af; }

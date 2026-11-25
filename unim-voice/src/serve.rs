@@ -99,9 +99,13 @@ impl VoiceIface {
     #[zbus(signal, name = "StateChanged")]
     async fn notify_state(ctxt: &SignalContext<'_>, state: &str) -> zbus::Result<()>;
 
-    /// 커밋을 시도한 글(데몬이 거부했어도 보낸다).
+    /// 인식한 글과 실제로 입력됐는지(`false`: 데몬 거부 — 포커스된 입력칸 없음·비밀번호 칸 등).
     #[zbus(signal, name = "Result")]
-    async fn notify_result(ctxt: &SignalContext<'_>, text: &str) -> zbus::Result<()>;
+    async fn notify_result(ctxt: &SignalContext<'_>, text: &str, committed: bool) -> zbus::Result<()>;
+
+    /// 듣는 중 마이크 소리 크기(0~1, 약 0.1초마다)와 말로 보고 있는지 — 막대의 소리 막대용.
+    #[zbus(signal, name = "Level")]
+    async fn notify_level(ctxt: &SignalContext<'_>, level: f64, speaking: bool) -> zbus::Result<()>;
 }
 
 pub struct ServeOptions {
@@ -255,13 +259,19 @@ impl Worker {
     fn on_audio(&mut self, pcm: &[f32]) {
         let Some(l) = self.listening.as_mut() else { return };
         let events = l.segmenter.push(pcm);
+        let speaking = l.segmenter.in_speech();
+        let ctxt = &self.ctxt;
+        let _ = self.rt.block_on(VoiceIface::notify_level(ctxt, level_of(pcm), speaking));
         for ev in events {
             match ev {
                 VadEvent::Segment(seg) => {
                     let mut said = self.listening.as_mut().map(|l| std::mem::take(&mut l.said)).unwrap_or_default();
+                    // 듣기는 계속하되 막대에는 인식 중을 보인다.
+                    self.set_state(VoiceState::Processing);
                     self.process(&seg, &mut said);
                     if let Some(l) = self.listening.as_mut() {
                         l.said = said;
+                        self.set_state(VoiceState::Listening);
                     }
                 }
                 VadEvent::IdleTimeout => {
@@ -292,16 +302,23 @@ impl Worker {
         }
         let text = if said.is_empty() { t.text } else { format!(" {}", t.text) };
         let n = text.chars().count();
-        match self.commit(&text) {
+        let committed = match self.commit(&text) {
             Ok(true) => {
                 said.push_str(&text);
                 eprintln!("unim-voice: 커밋함 ({n}자, RTF {:.3})", t.rtf);
+                true
             }
-            Ok(false) => eprintln!("unim-voice: 데몬이 커밋을 거부함 ({n}자) — 포커스된 입력칸 없음·비밀번호 칸 등"),
-            Err(e) => eprintln!("unim-voice: 커밋 실패: {e}"),
-        }
+            Ok(false) => {
+                eprintln!("unim-voice: 데몬이 커밋을 거부함 ({n}자) — 포커스된 입력칸 없음·비밀번호 칸 등");
+                false
+            }
+            Err(e) => {
+                eprintln!("unim-voice: 커밋 실패: {e}");
+                false
+            }
+        };
         let ctxt = &self.ctxt;
-        let _ = self.rt.block_on(VoiceIface::notify_result(ctxt, &text));
+        let _ = self.rt.block_on(VoiceIface::notify_result(ctxt, text.trim_start(), committed));
     }
 
     fn commit(&mut self, text: &str) -> Result<bool, String> {
@@ -323,4 +340,13 @@ impl Worker {
             format!("CommitExternalText 실패: {e}")
         })
     }
+}
+
+/// 소리 크기(RMS)를 막대 높이(0~1)로: -60 dBFS → 0, -10 dBFS → 1.
+fn level_of(pcm: &[f32]) -> f64 {
+    if pcm.is_empty() {
+        return 0.0;
+    }
+    let rms = (pcm.iter().map(|s| s * s).sum::<f32>() / pcm.len() as f32).sqrt().max(1e-6);
+    ((20.0 * rms.log10() as f64 + 60.0) / 50.0).clamp(0.0, 1.0)
 }
