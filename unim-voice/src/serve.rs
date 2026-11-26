@@ -179,7 +179,16 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
     let asr = Asr::load(&opts.model, opts.backend, opts.prompt)?;
     eprintln!("unim-voice: 준비됨 (backend={})", asr.backend_name);
     w.asr = Some(asr);
-    w.set_state(VoiceState::Idle);
+    // 켜 달라는 요청(자동 기동을 부른 Toggle 등)이 이미 와 있으면 idle 을 거치지 않고 바로 듣는다 —
+    // loading→idle→listening 이면 막대가 아주 잠깐 꺼졌다 켜진다.
+    match rx.try_recv() {
+        Ok(Msg::Cmd(cmd @ (Cmd::Toggle | Cmd::Start))) => w.on_cmd(cmd),
+        Ok(other) => {
+            w.set_state(VoiceState::Idle);
+            w.handle(other);
+        }
+        Err(_) => w.set_state(VoiceState::Idle),
+    }
     w.serve(rx);
     drop(conn);
     Ok(())
@@ -198,15 +207,19 @@ impl Worker {
 
     fn serve(&mut self, rx: Receiver<Msg>) {
         while let Ok(msg) = rx.recv() {
-            match msg {
-                Msg::Cmd(cmd) => self.on_cmd(cmd),
-                Msg::Audio { session, pcm } if session == self.session => self.on_audio(&pcm),
-                Msg::CaptureEnded { session } if session == self.session && self.listening.is_some() => {
-                    eprintln!("unim-voice: 녹음이 끊김 — 끕니다");
-                    self.stop(true);
-                }
-                _ => {} // 이미 끈 녹음의 늦은 조각
+            self.handle(msg);
+        }
+    }
+
+    fn handle(&mut self, msg: Msg) {
+        match msg {
+            Msg::Cmd(cmd) => self.on_cmd(cmd),
+            Msg::Audio { session, pcm } if session == self.session => self.on_audio(&pcm),
+            Msg::CaptureEnded { session } if session == self.session && self.listening.is_some() => {
+                eprintln!("unim-voice: 녹음이 끊김 — 끕니다");
+                self.stop(true);
             }
+            _ => {} // 이미 끈 녹음의 늦은 조각
         }
     }
 
@@ -240,7 +253,11 @@ impl Worker {
                 });
                 self.set_state(VoiceState::Listening);
             }
-            Err(e) => eprintln!("unim-voice: 마이크를 열지 못함: {e}"),
+            Err(e) => {
+                eprintln!("unim-voice: 마이크를 열지 못함: {e}");
+                // 준비 직후 바로 켜다 실패하면 아직 loading 이라 막대가 남는다 — idle 로 내린다.
+                self.set_state(VoiceState::Idle);
+            }
         }
     }
 
