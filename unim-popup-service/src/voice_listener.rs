@@ -79,6 +79,7 @@ pub async fn run(conn: Connection, tx: Sender<VoiceEvent>) {
                 .deserialize::<(String, bool)>()
                 .ok()
                 .map(|(text, committed)| VoiceEvent::Result { text, committed }),
+            "Unrecognized" => Some(VoiceEvent::Unrecognized),
             "NameOwnerChanged" => msg
                 .body()
                 .deserialize::<(String, String, String)>()

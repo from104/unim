@@ -218,6 +218,12 @@ msgstr "Not entered"
 msgid "입력칸을 눌러 주세요"
 msgstr "Click a text field"
 
+msgid "못 알아들었어요"
+msgstr "Didn't catch that"
+
+msgid "다시 말해 주세요"
+msgstr "Please say it again"
+
 msgid "준비 중"
 msgstr "Preparing"
 

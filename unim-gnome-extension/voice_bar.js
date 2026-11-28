@@ -12,13 +12,14 @@
  * | 인식 중(processing) | 노랑 | 물결 | 인식 중 |
  * | 입력함(Result true) | 초록 | 숨김 | 입력함 + 들어간 글 (잠깐) |
  * | 입력 못 함(Result false) | 주황 | 숨김 | 입력칸을 눌러 주세요 (잠깐) |
+ * | 못 알아들음(Unrecognized) | 주황 | 숨김 | 다시 말해 주세요 (잠깐) |
  * | 꺼짐(idle) | 막대 숨김 | | |
  *
  * **GNOME Wayland 전용 렌더러**다. X11(GNOME 포함)·다른 Wayland 컴포지터에서는 popup-service
  * (`unim-popup-service/src/popup/voice.rs`)가 같은 시그널로 같은 막대를 그린다 — 한자·이모지
  * 팝업과 같은 분기(POPUP_SPEC §12.3). 모양·글·색을 바꾸면 그쪽도 함께 바꾼다.
  *
- * unim-voice 의 D-Bus 시그널 `org.atit.unim.Voice.{StateChanged, Level, Result}` 를 구독한다.
+ * unim-voice 의 D-Bus 시그널 `org.atit.unim.Voice.{StateChanged, Level, Result, Unrecognized}` 를 구독한다.
  * **포커스를 가져가지 않는다**(reactive: false) — 막대가 포커스를 뺏으면 데몬의 포커스 게이트가
  * 음성 글 커밋을 거부한다. unim-voice 가 죽으면(이름 소실) 막대를 숨긴다.
  *
@@ -134,16 +135,28 @@ export class VoiceBar {
         } else if (signal === 'Result') {
             const [text, committed] = params.deep_unpack();
             unimLog('VOICE', `음성 막대 결과 ${committed ? '입력함' : '입력 못 함'} (${text.length}자)`);
-            this._result = { text, committed };
-            if (this._resultId) GLib.source_remove(this._resultId);
-            this._resultId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RESULT_HOLD_MS, () => {
-                this._resultId = 0;
-                this._result = null;
-                this._render();
-                return GLib.SOURCE_REMOVE;
-            });
-            this._render();
+            this._showResult(committed ? 'done' : 'refused', text);
+        } else if (signal === 'Unrecognized') {
+            unimLog('VOICE', '음성 막대 결과 못 알아들음');
+            this._showResult('unclear', '');
         }
+    }
+
+    /**
+     * 입력 결과를 잠깐 보인다.
+     * @param {string} kind - done · refused · unclear
+     * @param {string} text - 들어간 글(done 에서만 보인다)
+     */
+    _showResult(kind, text) {
+        this._result = { kind, text };
+        if (this._resultId) GLib.source_remove(this._resultId);
+        this._resultId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RESULT_HOLD_MS, () => {
+            this._resultId = 0;
+            this._result = null;
+            this._render();
+            return GLib.SOURCE_REMOVE;
+        });
+        this._render();
     }
 
     /** @param {string} state - loading · idle · listening · processing */
@@ -169,9 +182,11 @@ export class VoiceBar {
         if (this._result) {
             const t = this._result.text;
             const short = t.length > RESULT_MAX_CHARS ? `${t.slice(0, RESULT_MAX_CHARS)}…` : t;
-            [look, title, sub, meter] = this._result.committed
-                ? ['done', _('입력함 ✓'), short, false]
-                : ['refused', _('입력 못 함'), _('입력칸을 눌러 주세요'), false];
+            [look, title, sub, meter] = {
+                done: ['done', _('입력함 ✓'), short, false],
+                refused: ['refused', _('입력 못 함'), _('입력칸을 눌러 주세요'), false],
+                unclear: ['unclear', _('못 알아들었어요'), _('다시 말해 주세요'), false],
+            }[this._result.kind];
         } else if (this._state === 'loading') {
             [look, title, sub, meter] = ['loading', _('준비 중'), _('음성 모델을 올리고 있어요'), false];
         } else if (this._state === 'processing') {
@@ -182,12 +197,12 @@ export class VoiceBar {
             [look, title, sub, meter] = ['listening', _('말씀하세요'), _('듣고 있어요'), true];
         }
 
-        for (const s of ['loading', 'listening', 'speaking', 'processing', 'done', 'refused'])
+        for (const s of ['loading', 'listening', 'speaking', 'processing', 'done', 'refused', 'unclear'])
             this._bar.remove_style_class_name(`unim-voice-${s}`);
         this._bar.add_style_class_name(`unim-voice-${look}`);
         this._look = look;
         this._dotIcon.icon_name = look === 'done' ? 'object-select-symbolic'
-            : look === 'refused' ? 'dialog-warning-symbolic'
+            : look === 'refused' || look === 'unclear' ? 'dialog-warning-symbolic'
                 : 'audio-input-microphone-symbolic';
         this._title.set_text(title);
         this._sub.set_text(sub);

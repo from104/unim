@@ -121,13 +121,14 @@ if [ -n "${UNIM_SMOKE_DAEMON_BIN:-}" ] && [ -x "$UNIM_SMOKE_DAEMON_BIN" ]; then
     done
 fi
 gsettings set org.gnome.shell enabled-extensions "[\"$UNIM_SMOKE_UUID\"]"
-# 음성 막대(voice_bar.js): unim-voice 대신 StateChanged·Level·Result 시그널을 매초 흘려 구독·표시·애니메이션 경로를 태운다.
+# 음성 막대(voice_bar.js): unim-voice 대신 StateChanged·Level·Result·Unrecognized 시그널을 매초 흘려 구독·표시·애니메이션 경로를 태운다.
 ( for _ in $(seq 1 120); do
       sleep 1
       gdbus emit --session -o /org/atit/unim/Voice -s org.atit.unim.Voice.StateChanged "'listening'" \
           >/dev/null 2>&1
       gdbus emit --session -o /org/atit/unim/Voice -s org.atit.unim.Voice.Level 0.6 true >/dev/null 2>&1
       gdbus emit --session -o /org/atit/unim/Voice -s org.atit.unim.Voice.Result "'시험'" true >/dev/null 2>&1
+      gdbus emit --session -o /org/atit/unim/Voice -s org.atit.unim.Voice.Unrecognized >/dev/null 2>&1
   done ) &
 dconf write /org/gnome/shell/extensions/unim/enable-ime true
 exec gnome-shell --wayland --headless --no-x11 --virtual-monitor 800x600 \

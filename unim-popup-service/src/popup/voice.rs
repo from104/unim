@@ -1,7 +1,7 @@
 //! 음성 입력 막대 — popup-service(GTK4) 렌더러.
 //!
 //! 한자·이모지 팝업과 같은 "단일 SoT, 다중 렌더러" 분기(POPUP_SPEC §12.3)를 따른다.
-//! 상태의 출처는 unim-voice 의 D-Bus 시그널 `org.atit.unim.Voice.{StateChanged, Level, Result}`
+//! 상태의 출처는 unim-voice 의 D-Bus 시그널 `org.atit.unim.Voice.{StateChanged, Level, Result, Unrecognized}`
 //! 하나뿐이고, 그리는 곳만 환경별로 다르다.
 //!
 //! | 환경 | 렌더러 |
@@ -10,7 +10,7 @@
 //! | Wayland — layer-shell 지원 컴포지터(KWin·wlroots) | 이 모듈 — layer-shell Overlay, 키보드 없음 |
 //! | Wayland — GNOME | GNOME 확장 `voice_bar.js` (Mutter 가 layer-shell 미지원) |
 //!
-//! 모양·글·색은 확장 `voice_bar.js` 와 똑같이 맞춘다(상태 6가지, 입력 결과 1.8초 유지).
+//! 모양·글·색은 확장 `voice_bar.js` 와 똑같이 맞춘다(상태 7가지, 입력 결과 1.8초 유지).
 //!
 //! **포커스를 절대 가져가지 않는다** — 막대가 포커스를 뺏으면 데몬의 포커스 게이트가 음성 글
 //! 커밋을 거부한다. X11 은 override-redirect·focusable(false), Wayland 는 `KeyboardMode::None`.
@@ -38,11 +38,13 @@ pub enum VoiceEvent {
     Level(f64, bool),
     /// 인식 글과 입력칸에 들어갔는지
     Result { text: String, committed: bool },
+    /// 말은 들었는데 알아듣지 못해 입력하지 않음
+    Unrecognized,
     /// unim-voice 가 버스에서 사라짐 — 막대를 숨긴다
     Vanished,
 }
 
-/// 막대 모양 6가지. 확장 `unim-voice-{loading,…}` 스타일 클래스와 1:1.
+/// 막대 모양 7가지. 확장 `unim-voice-{loading,…}` 스타일 클래스와 1:1.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Look {
     Loading,
@@ -51,6 +53,8 @@ pub enum Look {
     Processing,
     Done,
     Refused,
+    /// 못 알아들음 — 입력 못 함과 같은 주황, 글만 다르다.
+    Unclear,
 }
 
 impl Look {
@@ -62,6 +66,7 @@ impl Look {
             Look::Processing => "unim-voice-processing",
             Look::Done => "unim-voice-done",
             Look::Refused => "unim-voice-refused",
+            Look::Unclear => "unim-voice-unclear",
         }
     }
 
@@ -73,7 +78,7 @@ impl Look {
             Look::Speaking => 0xf38ba8,
             Look::Processing => 0xf9e2af,
             Look::Done => 0xa6e3a1,
-            Look::Refused => 0xfab387,
+            Look::Refused | Look::Unclear => 0xfab387,
         };
         (
             ((hex >> 16) & 0xff) as f64 / 255.0,
@@ -89,7 +94,7 @@ impl Look {
     fn icon(self) -> &'static str {
         match self {
             Look::Done => "object-select-symbolic",
-            Look::Refused => "dialog-warning-symbolic",
+            Look::Refused | Look::Unclear => "dialog-warning-symbolic",
             _ => "audio-input-microphone-symbolic",
         }
     }
@@ -98,11 +103,10 @@ impl Look {
 /// 지금 보일 모양. `None` 이면 막대를 숨긴다(꺼짐이고 보일 결과도 없음).
 ///
 /// 입력 결과(`result`)가 있으면 상태보다 먼저 보인다 — 마지막 결과를 마저 보이고 숨기려고.
-pub fn look_for(state: &str, speaking: bool, result: Option<bool>) -> Option<Look> {
-    match result {
-        Some(true) => return Some(Look::Done),
-        Some(false) => return Some(Look::Refused),
-        None => {}
+/// `result` 는 Done·Refused·Unclear 중 하나.
+pub fn look_for(state: &str, speaking: bool, result: Option<Look>) -> Option<Look> {
+    if result.is_some() {
+        return result;
     }
     match state {
         "loading" => Some(Look::Loading),
@@ -157,8 +161,8 @@ struct Model {
     state: String,
     speaking: bool,
     level: f64,
-    /// 보이는 중인 입력 결과 (글, 입력됨)
-    result: Option<(String, bool)>,
+    /// 보이는 중인 입력 결과 (Done·Refused·Unclear, 들어간 글 — Done 에서만 채움)
+    result: Option<(Look, String)>,
     /// 결과 유지 타이머 세대 — 새 결과가 오면 옛 타이머는 아무 일도 안 한다
     result_gen: u64,
     look: Option<Look>,
@@ -303,29 +307,14 @@ impl VoiceBar {
                     if committed { "입력함" } else { "입력 못 함" },
                     text.chars().count()
                 );
-                let generation = {
-                    let mut m = self.inner.model.borrow_mut();
-                    m.result = Some((text, committed));
-                    m.result_gen += 1;
-                    m.result_gen
-                };
-                let this = self.clone();
-                glib::timeout_add_local_once(RESULT_HOLD, move || {
-                    let expired = {
-                        let mut m = this.inner.model.borrow_mut();
-                        if m.result_gen == generation {
-                            m.result = None;
-                            true
-                        } else {
-                            false
-                        }
-                    };
-                    if expired {
-                        this.render();
-                    }
-                });
-                self.render();
+                let shown = if committed { (Look::Done, text) } else { (Look::Refused, String::new()) };
+                self.show_result(shown);
             }
+            VoiceEvent::Unrecognized => {
+                unim_log!("INDICATOR", "[VoiceBar] 못 알아들음");
+                self.show_result((Look::Unclear, String::new()));
+            }
+
             VoiceEvent::Vanished => {
                 unim_log!("INDICATOR", "[VoiceBar] unim-voice 사라짐 — 숨김");
                 {
@@ -339,12 +328,38 @@ impl VoiceBar {
         }
     }
 
+    /// 입력 결과를 `RESULT_HOLD` 동안 보인다.
+    fn show_result(&self, shown: (Look, String)) {
+        let generation = {
+            let mut m = self.inner.model.borrow_mut();
+            m.result = Some(shown);
+            m.result_gen += 1;
+            m.result_gen
+        };
+        let this = self.clone();
+        glib::timeout_add_local_once(RESULT_HOLD, move || {
+            let expired = {
+                let mut m = this.inner.model.borrow_mut();
+                if m.result_gen == generation {
+                    m.result = None;
+                    true
+                } else {
+                    false
+                }
+            };
+            if expired {
+                this.render();
+            }
+        });
+        self.render();
+    }
+
     /// 지금 상태로 막대를 다시 그린다.
     fn render(&self) {
         let inner = &self.inner;
         let look = {
             let m = inner.model.borrow();
-            look_for(&m.state, m.speaking, m.result.as_ref().map(|r| r.1))
+            look_for(&m.state, m.speaking, m.result.as_ref().map(|r| r.0))
         };
         inner.model.borrow_mut().look = look;
 
@@ -355,16 +370,17 @@ impl VoiceBar {
 
         let (title, sub) = match look {
             Look::Done => {
-                let text = inner.model.borrow().result.as_ref().map(|r| shorten(&r.0)).unwrap_or_default();
+                let text = inner.model.borrow().result.as_ref().map(|r| shorten(&r.1)).unwrap_or_default();
                 (t!("voice_done").to_string(), text)
             }
             Look::Refused => (t!("voice_refused").to_string(), t!("voice_refused_sub").to_string()),
+            Look::Unclear => (t!("voice_unclear").to_string(), t!("voice_unclear_sub").to_string()),
             Look::Loading => (t!("voice_loading").to_string(), t!("voice_loading_sub").to_string()),
             Look::Processing => (t!("voice_processing").to_string(), t!("voice_processing_sub").to_string()),
             Look::Speaking => (t!("voice_speaking").to_string(), t!("voice_speaking_sub").to_string()),
             Look::Listening => (t!("voice_listening").to_string(), t!("voice_listening_sub").to_string()),
         };
-        for l in [Look::Loading, Look::Listening, Look::Speaking, Look::Processing, Look::Done, Look::Refused] {
+        for l in [Look::Loading, Look::Listening, Look::Speaking, Look::Processing, Look::Done, Look::Refused, Look::Unclear] {
             inner.bar.remove_css_class(l.class());
         }
         inner.bar.add_css_class(look.class());
@@ -525,6 +541,7 @@ window.unim-voice-window {
 .unim-voice-processing { border-color: #f9e2af; }
 .unim-voice-done       { border-color: #a6e3a1; }
 .unim-voice-refused    { border-color: #fab387; }
+.unim-voice-unclear    { border-color: #fab387; }
 "#
 }
 
@@ -540,8 +557,9 @@ mod tests {
         assert_eq!(look_for("listening", true, None), Some(Look::Speaking));
         assert_eq!(look_for("processing", true, None), Some(Look::Processing));
         // 결과는 상태보다 먼저 — 꺼진 뒤에도 마지막 결과를 마저 보인다.
-        assert_eq!(look_for("idle", false, Some(true)), Some(Look::Done));
-        assert_eq!(look_for("listening", true, Some(false)), Some(Look::Refused));
+        assert_eq!(look_for("idle", false, Some(Look::Done)), Some(Look::Done));
+        assert_eq!(look_for("listening", true, Some(Look::Refused)), Some(Look::Refused));
+        assert_eq!(look_for("listening", false, Some(Look::Unclear)), Some(Look::Unclear));
         assert_eq!(look_for("엉뚱함", false, None), None);
     }
 
@@ -562,5 +580,6 @@ mod tests {
         assert!(!Look::Loading.shows_meter());
         assert!(!Look::Done.shows_meter());
         assert!(!Look::Refused.shows_meter());
+        assert!(!Look::Unclear.shows_meter());
     }
 }
