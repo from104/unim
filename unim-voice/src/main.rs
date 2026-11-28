@@ -135,7 +135,7 @@ fn run(cli: Cli) -> Result<(), String> {
         let mut compute = 0.0f32;
         for piece in &pieces {
             let t = pipeline::transcribe(&mut asr, &gate, piece)?;
-            if let Some(why) = &t.dropped {
+            if let Some(why) = t.retried.iter().chain(&t.dropped).next() {
                 eprintln!("unim-voice: {name}: {why}");
             }
             compute += t.rtf * piece.len() as f32 / SAMPLE_RATE as f32;

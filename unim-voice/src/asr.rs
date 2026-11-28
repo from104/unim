@@ -1,6 +1,9 @@
 //! 음성 인식기 — transcribe.cpp(whisper-large-v3-turbo) 래퍼.
 //!
 //! 언어는 한국어 고정(자동 판별 모델이 외국어를 지어냈다), 단어목록은 whisper `initial_prompt`.
+//! 결과가 이상하면(`postprocess::suspicion`) 단어목록 없이·온도 0 으로 한 번 더 푼다
+//! (`recognize_plain`). 엔진의 온도 단계 올림은 모든 단계가 기준을 못 넘으면 **마지막(온도 1.0)
+//! 결과를 그대로 내보내서** 여러 나라 글이 섞인 문장이 나왔다(2026-11-27 실측).
 //! 모델을 올린 직후 0.5초 무음으로 한 번 돌려 예열한다 — Vulkan 첫 실행은 셰이더 컴파일로
 //! 약 9초가 걸린다(실측). 무음 예열의 결과 텍스트는 버린다.
 
@@ -41,6 +44,10 @@ pub struct Asr {
     _model: Model,
     session: Session,
     options: RunOptions,
+    /// 다시 풀 때 — 단어목록 없음, 온도 0 만(단계 올림 없음).
+    plain: RunOptions,
+    /// 단어목록 낱말(단어목록을 흉내 낸 결과를 알아보는 데 쓴다).
+    terms: Vec<String>,
     /// 실제로 올라간 백엔드 이름(로그용).
     pub backend_name: String,
 }
@@ -55,14 +62,17 @@ impl Asr {
         let backend_name = model.backend().to_string();
         let session = model.session().map_err(|e| format!("세션 생성 실패: {e}"))?;
 
-        let whisper = WhisperRunOptions { initial_prompt: prompt, ..Default::default() };
-        let options = RunOptions {
+        // vocab::build_prompt 가 ", " 로 잇는다.
+        let terms = prompt.as_deref().map(|p| p.split(", ").map(str::to_string).collect()).unwrap_or_default();
+        let run = |whisper: WhisperRunOptions| RunOptions {
             language: Some("ko".to_string()),
             family: Some(RunExtension::Whisper(whisper)),
             ..Default::default()
         };
+        let options = run(WhisperRunOptions { initial_prompt: prompt, ..Default::default() });
+        let plain = run(WhisperRunOptions { temperature: Some(0.0), temperature_inc: Some(0.0), ..Default::default() });
 
-        let mut asr = Self { _model: model, session, options, backend_name };
+        let mut asr = Self { _model: model, session, options, plain, terms, backend_name };
         asr.warm_up()?;
         Ok(asr)
     }
@@ -75,10 +85,24 @@ impl Asr {
             .map_err(|e| format!("예열 실패: {e}"))
     }
 
+    /// 단어목록 낱말.
+    pub fn terms(&self) -> &[String] {
+        &self.terms
+    }
+
     /// 16 kHz mono f32 를 인식한다.
     pub fn recognize(&mut self, pcm: &[f32]) -> Result<Recognized, String> {
+        Self::run(&mut self.session, &self.options, pcm)
+    }
+
+    /// 단어목록 없이·온도 0 으로 다시 인식한다.
+    pub fn recognize_plain(&mut self, pcm: &[f32]) -> Result<Recognized, String> {
+        Self::run(&mut self.session, &self.plain, pcm)
+    }
+
+    fn run(session: &mut Session, options: &RunOptions, pcm: &[f32]) -> Result<Recognized, String> {
         let t0 = Instant::now();
-        let r = self.session.run(pcm, &self.options).map_err(|e| format!("인식 실패: {e}"))?;
+        let r = session.run(pcm, options).map_err(|e| format!("인식 실패: {e}"))?;
         let mut compute_ms = r.timings.encode_ms + r.timings.decode_ms;
         if compute_ms <= 0.0 {
             compute_ms = t0.elapsed().as_secs_f32() * 1000.0;

@@ -3,7 +3,7 @@
 //! 상태: `loading`(모델 올리는 중) → `idle` ⇄ `listening`(마이크 열림) → `processing`(마지막 구간 인식).
 //! - `Toggle()`: 꺼져 있으면 켜고, 듣는 중이면 끈다(남은 말은 인식해 커밋).
 //! - `Start()`·`Stop()`: 켜기·끄기. `Cancel()`: 남은 말을 버리고 끈다.
-//! - 듣는 중 짧게 쉬면 그 구간을 인식해 바로 커밋하고(`Result` 시그널), 오래 조용하면 저절로 끈다.
+//! - 듣는 중 짧게 쉬면 그 구간을 인식해 바로 커밋하고(`Result` 시그널; 못 알아들으면 `Unrecognized`), 오래 조용하면 저절로 끈다.
 //! - 시그널 `StateChanged(state)` 로 상태를 알린다 — 마이크 막대·트레이가 구독한다.
 //!
 //! 이름은 먼저 잡고 모델은 그 뒤에 올린다. D-Bus 자동 기동은 이름이 잡힐 때까지 기다리는데
@@ -102,6 +102,11 @@ impl VoiceIface {
     /// 인식한 글과 실제로 입력됐는지(`false`: 데몬 거부 — 포커스된 입력칸 없음·비밀번호 칸 등).
     #[zbus(signal, name = "Result")]
     async fn notify_result(ctxt: &SignalContext<'_>, text: &str, committed: bool) -> zbus::Result<()>;
+
+    /// 말은 들었는데 알아듣지 못해 입력하지 않음 — 막대가 "다시 말해 주세요"를 보인다.
+    /// 소리 게이트·알려진 무음 환각으로 버린 구간에는 보내지 않는다(조용히 버린다).
+    #[zbus(signal, name = "Unrecognized")]
+    async fn notify_unrecognized(ctxt: &SignalContext<'_>) -> zbus::Result<()>;
 
     /// 듣는 중 마이크 소리 크기(0~1, 약 0.1초마다)와 말로 보고 있는지 — 막대의 소리 막대용.
     #[zbus(signal, name = "Level")]
@@ -310,8 +315,14 @@ impl Worker {
                 return;
             }
         };
+        if let Some(why) = &t.retried {
+            eprintln!("unim-voice: {why}");
+        }
         if let Some(why) = t.dropped {
             eprintln!("unim-voice: {why}");
+            if t.unclear {
+                let _ = self.rt.block_on(VoiceIface::notify_unrecognized(&self.ctxt));
+            }
             return;
         }
         if t.text.is_empty() {
