@@ -73,7 +73,7 @@ endef
         gnome-extension pack enable-gnome-extension disable-gnome-extension log-gnome-extension \
         deb clean-deb rpm clean-rpm test test-dbus dev-restart \
         dev-gtk3 dev-gtk4 dev-qt5 dev-qt6 dev-core dev-daemon dev-xim dev-wayland \
-        dev-indicator dev-settings dev-popup-service dev-extension \
+        dev-indicator dev-settings dev-popup-service dev-extension dev-extension-hot \
         dev-keymap-studio dev-typing-practice \
         build-keymap-studio build-typing-practice \
         check-windows build-windows clean-windows
@@ -94,7 +94,7 @@ help:
 	@echo "  test-{gtk3,gtk4,qt5,qt6,xim,gnome,wayland,dbus}"
 	@echo "  sandbox-{gtk3,gtk4,qt5,qt6,xim,indicator}"
 	@echo ""
-	@echo "  dev-{gtk3,gtk4,qt5,qt6,core,daemon,xim,wayland,indicator,settings,popup-service,extension,restart}"
+	@echo "  dev-{gtk3,gtk4,qt5,qt6,core,daemon,xim,wayland,indicator,settings,popup-service,extension,extension-hot,restart}"
 	@echo ""
 	@echo "  check-windows / build-windows / clean-windows  (WIN_TARGET=...)"
 	@echo "  install-gnome-extension / uninstall-gnome-extension / pack"
@@ -846,6 +846,9 @@ dev-extension:
 	@glib-compile-schemas ~/.local/share/gnome-shell/extensions/$(UUID)/schemas 2>/dev/null || true
 	@echo "✅ Extension 배포 완료! GNOME Shell 재시작 필요 (로그아웃→로그인)."
 	@echo "⚠️  이 사본은 같은 UUID 의 시스템 설치본(deb/make install)을 가린다. 개발이 끝나면 지울 것: rm -r ~/.local/share/gnome-shell/extensions/$(UUID)"
+
+dev-extension-hot:
+	@scripts/dev-extension-reload.sh
 
 dev-restart:
 	@pkill -9 -x unim-daemon 2>/dev/null; pkill -9 -x unim-xim 2>/dev/null; \
