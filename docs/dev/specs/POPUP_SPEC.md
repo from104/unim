@@ -802,6 +802,7 @@ popup-service 는 더 이상 `/etc/xdg/autostart/unim-popup-service.desktop` 으
 - **SoT**: daemon 이 아니라 unim-voice 의 `org.atit.unim.Voice` 시그널(`StateChanged`·`Level`·`Result`·`Unrecognized`)과
   `State` 속성. 두 렌더러가 같은 시그널을 받아 같은 상태 7가지·색·글·결과 1.8초 표시를 그린다 — 한쪽을 바꾸면 다른 쪽도 바꾼다.
 - **포커스 불변식**: 막대는 어떤 환경에서도 포커스를 가져가지 않는다(바깥 클릭 처리도 없음).
+- **반투명 막대**: 막대 **전체**(바탕·동그라미·글)를 불투명도 0.6 으로 그린다 — 막대 뒤의 글이 비쳐 보이게(기현님 2026-11-30). 바탕색은 `rgba(24, 24, 37, 0.85)`. 두 렌더러가 같은 값(확장 `BAR_OPACITY`, popup-service `set_opacity`).
 - **자동 기동 금지**: popup-service 는 unim-voice 를 D-Bus activation 으로 깨우지 않는다 — 시그널은 match rule 로만 받고,
   처음 상태는 이름 주인이 이미 있을 때 그 고유 이름으로만 묻는다.
 - 상세 설계·검증 기록: `docs/dev/architecture/voice-input-plan.md` §5.6.

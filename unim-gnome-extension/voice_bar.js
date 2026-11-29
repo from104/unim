@@ -52,6 +52,9 @@ const RESULT_MAX_CHARS = 28;
 /** 애니메이션 틱(ms) */
 const TICK_MS = 80;
 
+/** 막대 전체(바탕·동그라미·글) 불투명도 — 뒤의 글이 비쳐 보이게 (기현님 2026-11-30). popup-service 와 같은 값. */
+const BAR_OPACITY = Math.round(255 * 0.6);
+
 export class VoiceBar {
     constructor() {
         this._bar = null;
@@ -102,6 +105,7 @@ export class VoiceBar {
 
         this._bar = new St.BoxLayout({
             style_class: 'unim-voice-bar',
+            opacity: BAR_OPACITY,
             reactive: false,
             can_focus: false,
             track_hover: false,

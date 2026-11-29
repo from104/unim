@@ -400,7 +400,7 @@
 /* 음성 입력 막대 (voice_bar.js) — 화면 아래 가운데, 포커스 안 가져감.
    상태마다 동그라미 색이 바뀐다: 준비 회색 · 대기 파랑 · 말함 빨강 · 인식 노랑 · 입력 초록 · 실패 주황 */
 .unim-voice-bar {
-    background-color: rgba(24, 24, 37, 0.96);
+    background-color: rgba(24, 24, 37, 0.85); /* 막대 전체가 0.6 으로 비친다(voice_bar.js BAR_OPACITY) */
     color: #cdd6f4;
     border: 2px solid #45475a;
     border-radius: 40px;

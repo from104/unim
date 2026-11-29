@@ -200,6 +200,8 @@ impl VoiceBar {
             .can_focus(false)
             .build();
         window.add_css_class("unim-voice-window");
+        // 막대 전체(바탕·동그라미·글) 반투명 — 뒤의 글이 비쳐 보이게. 확장 BAR_OPACITY 와 같은 값.
+        window.set_opacity(0.6);
         // L3 시험(harness voice_serve)이 이 이름으로 막대 창을 찾는다 — 화면에는 안 보인다.
         window.set_title(Some("unim-voice-bar"));
 
@@ -526,7 +528,7 @@ window.unim-voice-window {
     box-shadow: none;
 }
 .unim-voice-bar {
-    background-color: rgba(24, 24, 37, 0.96);
+    background-color: rgba(24, 24, 37, 0.85); /* 막대 전체가 0.6 으로 비친다(voice_bar.js BAR_OPACITY) */
     color: #cdd6f4;
     border: 2px solid #45475a;
     border-radius: 40px;

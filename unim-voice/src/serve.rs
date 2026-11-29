@@ -246,17 +246,19 @@ impl Worker {
             (Cmd::Toggle, true) | (Cmd::Stop, true) => self.stop(true),
             (Cmd::Cancel, true) => self.stop(false),
             (Cmd::Quit, _) => {
+                self.quit = true; // 먼저 세운다 — stop 이 끝 신호음을 내지 않게(설정 변경 재시작은 조용히)
                 if on {
                     self.stop(false);
                 }
                 eprintln!("unim-voice: 종료 요청 — 끝냅니다");
-                self.quit = true;
             }
             _ => {}
         }
     }
 
     fn start(&mut self) {
+        // 시작 신호음(Windows Win+H 처럼) — 마이크를 열기 전에 다 울려야 녹음에 안 섞인다.
+        unim_dbus::beep::announce_voice(true, true);
         self.session += 1;
         let session = self.session;
         let tx = self.tx.clone();
@@ -287,6 +289,9 @@ impl Worker {
     fn stop(&mut self, keep_last: bool) {
         let Some(mut l) = self.listening.take() else { return };
         l.capture.stop();
+        if !self.quit {
+            unim_dbus::beep::announce_voice(false, false); // 끝 신호음 — 마이크를 닫은 뒤
+        }
         self.session += 1; // 남은 조각 무시
         if let (true, Some(last)) = (keep_last, l.segmenter.finish()) {
             self.set_state(VoiceState::Processing);

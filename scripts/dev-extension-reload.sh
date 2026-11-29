@@ -38,8 +38,27 @@ if [ ! -f "$ROOT/.dev-loader" ]; then
     exit 0
 fi
 
-gnome-extensions disable "$UUID"
-gnome-extensions enable "$UUID"
+# 끄고 바로 켜면 실세션 셸이 켜기를 놓쳐 INACTIVE(2)로 남는 일이 있었다(2026-11-30) —
+# 꺼진 뒤 잠깐 기다렸다 켜고, ACTIVE(1)가 될 때까지 확인해 안 되면 한 번 더 시도한다.
+ext_state() {
+    gdbus call --session --dest org.gnome.Shell.Extensions --object-path /org/gnome/Shell/Extensions \
+        --method org.gnome.Shell.Extensions.GetExtensionInfo "$UUID" 2>/dev/null \
+        | grep -oE "'state': <[0-9.]+>" | grep -oE '[0-9]+' | head -1
+}
+for attempt in 1 2 3; do
+    gnome-extensions disable "$UUID"
+    sleep 1.5
+    gnome-extensions enable "$UUID"
+    for _ in 1 2 3 4 5 6; do
+        sleep 0.5
+        [ "$(ext_state)" = 1 ] && break 2
+    done
+    echo "⚠️  확장이 켜지지 않았습니다(state=$(ext_state)) — 다시 시도 ($attempt/3)"
+done
+if [ "$(ext_state)" != 1 ]; then
+    echo "❌ 확장을 켜지 못했습니다. 직접 켜 주세요: gnome-extensions enable $UUID" >&2
+    exit 1
+fi
 
 # 오래된 판 정리 (현재 판은 지우지 않는다 — 실행 중 코드가 지연 import 할 수 있음)
 find "$ROOT" -maxdepth 1 -type d -name 'r[0-9]*' -printf '%f\n' | sed 's/^r//' | sort -n \
