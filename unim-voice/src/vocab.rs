@@ -25,33 +25,57 @@ pub fn load_voice_vocabulary(path: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// 단어들을 우선순위 순서대로 중복 없이 `, ` 로 잇되, 상한을 넘는 단어부터는 버린다.
-pub fn build_prompt<I, S>(terms: I, max_chars: usize) -> Option<String>
+/// whisper 에 넘길 단어목록 프롬프트와, 그 낱말들(지어낸 글 거르기용).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Prompt {
+    pub text: String,
+    pub terms: Vec<String>,
+}
+
+impl Prompt {
+    /// 사용자가 `--prompt` 로 준 글 그대로. 낱말은 쉼표·공백으로 나눈다.
+    pub fn from_text(text: String) -> Self {
+        let terms = text
+            .split(|c: char| c == ',' || c.is_whitespace())
+            .filter(|t| !t.is_empty())
+            .map(str::to_string)
+            .collect();
+        Self { text, terms }
+    }
+}
+
+/// 단어들을 우선순위 순서대로 중복 없이 **띄어쓰기**로 잇되, 상한을 넘는 단어부터는 버린다.
+///
+/// 쉼표로 이으면 whisper 가 그 문체를 따라 말 사이 쉬는 곳마다 쉼표를 찍는다
+/// (2026-11-29 실측, 육성 11개: 쉼표 목록 → 쉼표 2~3개, 띄어쓰기 목록 → 0개, 낱말 맞은 수 10 → 11).
+pub fn build_prompt<I, S>(terms: I, max_chars: usize) -> Option<Prompt>
 where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
-    let mut out = String::new();
+    let mut text = String::new();
+    let mut kept = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for t in terms {
         let t = t.as_ref().trim();
         if t.is_empty() || !seen.insert(t.to_lowercase()) {
             continue;
         }
-        let add = if out.is_empty() { t.chars().count() } else { t.chars().count() + 2 };
-        if out.chars().count() + add > max_chars {
+        let add = if text.is_empty() { t.chars().count() } else { t.chars().count() + 1 };
+        if text.chars().count() + add > max_chars {
             break;
         }
-        if !out.is_empty() {
-            out.push_str(", ");
+        if !text.is_empty() {
+            text.push(' ');
         }
-        out.push_str(t);
+        text.push_str(t);
+        kept.push(t.to_string());
     }
-    (!out.is_empty()).then_some(out)
+    (!text.is_empty()).then_some(Prompt { text, terms: kept })
 }
 
 /// 기본 출처에서 프롬프트를 만든다.
-pub fn default_prompt() -> Option<String> {
+pub fn default_prompt() -> Option<Prompt> {
     let voice = voice_vocabulary_path().map(|p| load_voice_vocabulary(&p)).unwrap_or_default();
     build_prompt(voice, PROMPT_MAX_CHARS)
 }
@@ -62,16 +86,23 @@ mod tests {
 
     #[test]
     fn joins_dedupes_and_keeps_order() {
-        let p = build_prompt(["가치이룸센터", "unim", " UNIM ", "", "D-Bus"], 200).unwrap();
-        assert_eq!(p, "가치이룸센터, unim, D-Bus");
+        let p = build_prompt(["가치이룸센터", "unim", " UNIM ", "", "음성 입력"], 200).unwrap();
+        assert_eq!(p.text, "가치이룸센터 unim 음성 입력");
+        assert_eq!(p.terms, ["가치이룸센터", "unim", "음성 입력"]);
     }
 
     #[test]
     fn stops_at_cap_without_cutting_a_word() {
-        // "가나다"(3) + ", 라마"(4) = 7 ≤ 8, ", 바사아"(5) 는 넘친다.
-        assert_eq!(build_prompt(["가나다", "라마", "바사아"], 8).unwrap(), "가나다, 라마");
+        // "가나다"(3) + " 라마"(3) = 6 ≤ 8, " 바사아"(4) 는 넘친다.
+        assert_eq!(build_prompt(["가나다", "라마", "바사아"], 8).unwrap().text, "가나다 라마");
         assert_eq!(build_prompt(["아주긴단어입니다"], 3), None);
         assert_eq!(build_prompt(Vec::<String>::new(), 200), None);
+    }
+
+    #[test]
+    fn user_prompt_terms_split_on_commas_and_spaces() {
+        let p = Prompt::from_text("UNIM, 가치이룸센터 D-Bus".to_string());
+        assert_eq!(p.terms, ["UNIM", "가치이룸센터", "D-Bus"]);
     }
 
     #[test]

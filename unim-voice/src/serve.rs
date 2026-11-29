@@ -116,7 +116,7 @@ impl VoiceIface {
 pub struct ServeOptions {
     pub model: PathBuf,
     pub backend: BackendChoice,
-    pub prompt: Option<String>,
+    pub prompt: Option<crate::vocab::Prompt>,
     pub vad: VadConfig,
     pub verbose: bool,
 }

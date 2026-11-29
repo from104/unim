@@ -54,7 +54,7 @@ pub struct Asr {
 
 impl Asr {
     /// 모델을 올리고 예열까지 마친다.
-    pub fn load(model_path: &Path, backend: BackendChoice, prompt: Option<String>) -> Result<Self, String> {
+    pub fn load(model_path: &Path, backend: BackendChoice, prompt: Option<crate::vocab::Prompt>) -> Result<Self, String> {
         transcribe_cpp::init_backends_default().map_err(|e| format!("백엔드 초기화 실패: {e}"))?;
         let mopts = ModelOptions { backend: backend.into(), ..Default::default() };
         let model = Model::load_with(model_path, &mopts)
@@ -62,8 +62,10 @@ impl Asr {
         let backend_name = model.backend().to_string();
         let session = model.session().map_err(|e| format!("세션 생성 실패: {e}"))?;
 
-        // vocab::build_prompt 가 ", " 로 잇는다.
-        let terms = prompt.as_deref().map(|p| p.split(", ").map(str::to_string).collect()).unwrap_or_default();
+        let (prompt, terms) = match prompt {
+            Some(p) => (Some(p.text), p.terms),
+            None => (None, Vec::new()),
+        };
         let run = |whisper: WhisperRunOptions| RunOptions {
             language: Some("ko".to_string()),
             family: Some(RunExtension::Whisper(whisper)),

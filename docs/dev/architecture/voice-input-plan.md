@@ -84,7 +84,7 @@ async fn commit_external_text(&self, text: &str, source: &str) -> zbus::fdo::Res
   2. `~/.local/share/unim/models/`
   3. `/usr/share/unim/models/`
   - 모델이 없으면 알림으로 다운로드 방법을 안내한다. 자동 다운로드는 하지 않는다. 할 거면 설정에서 명시적으로 동의받은 경우만.
-- 단어목록: 음성 사전 `~/.config/unim/voice-vocabulary.yaml`(YAML 문자열 목록)만 쓴다 — unim 사용자 사전(영어 ATF 화이트리스트)은 섞어도 이득이 없었다(§5.2). 쉼표로 이어 initial_prompt로 넘긴다. 너무 길면 whisper가 프롬프트를 출력에 섞을 수 있으니 상한을 둔다(예: 200자, 우선순위순).
+- 단어목록: 음성 사전 `~/.config/unim/voice-vocabulary.yaml`(YAML 문자열 목록)만 쓴다 — unim 사용자 사전(영어 ATF 화이트리스트)은 섞어도 이득이 없었다(§5.2). 띄어쓰기로 이어 initial_prompt로 넘긴다 — 쉼표로 이으면 whisper가 그 문체를 따라 쉬는 곳마다 쉼표를 찍었다(2026-11-29 실측, 육성 11개: 쉼표 2~3개 → 0개, 낱말 맞은 수 10 → 11). 너무 길면 whisper가 프롬프트를 출력에 섞을 수 있으니 상한을 둔다(예: 200자, 우선순위순).
 - 최대 녹음 길이: 30초 정도로 상한을 둔다. whisper 한 창이 30초다. 더 길면 VAD로 쪼개서 이어 붙인다(2차).
 - 마이크 점유: 녹음 중일 때만 연다. 상시 대기와 핫워드는 범위 밖이다(ROADMAP ④ 난점).
 

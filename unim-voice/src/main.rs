@@ -85,13 +85,13 @@ fn run(cli: Cli) -> Result<(), String> {
     let model = model_path::resolve(cli.model.as_deref())?;
     let prompt = match (cli.no_vocab, cli.prompt) {
         (true, _) => None,
-        (false, Some(p)) => Some(p),
+        (false, Some(p)) => Some(vocab::Prompt::from_text(p)),
         (false, None) => vocab::default_prompt(),
     };
     eprintln!(
         "unim-voice: 모델 {} 로드 중 (단어목록 {}자)…",
         model.display(),
-        prompt.as_deref().map_or(0, |p| p.chars().count())
+        prompt.as_ref().map_or(0, |p| p.text.chars().count())
     );
     let vad_cfg = VadConfig {
         pause_secs: cli.pause_ms as f32 / 1000.0,
