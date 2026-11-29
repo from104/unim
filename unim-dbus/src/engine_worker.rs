@@ -1071,9 +1071,20 @@ fn popup_open(engine: &InputEngine) -> bool {
 /// `auto_typefix` 를 버리므로, 켜 두면 교체 확정 시 preedit 만 지워지고 한자는 삽입되지
 /// 않는다(데이터 유실). 끄면 단음절 확정(`commit`)으로 퇴화한다 — `word_gate_verdict`
 /// 의 프런트 제외 접두와 같은 기준.
+/// 음성 입력 서비스가 있을 때만 음성 단축키를 켠다(없으면 그 조합을 앱에 넘긴다).
+fn apply_voice_hotkeys(engine: &mut InputEngine, config: &Config) {
+    if crate::voice_client::is_available() {
+        engine.set_voice_hotkeys(config);
+    } else {
+        engine.clear_voice_hotkeys();
+    }
+}
+
 fn new_daemon_engine(config: &Config, window_id: &str) -> InputEngine {
     let mut engine = InputEngine::new(config);
     engine.set_hanja_word_replace_capable(host_emits_hanja_replacement(window_id));
+    // 데몬은 음성 입력 토글 단축키를 처리하는 호스트다 — 켜지 않은 엔진은 그 조합을 소비하지 않는다.
+    apply_voice_hotkeys(&mut engine, config);
     engine.set_client_tag(client_tag_from_window_id(window_id));
     engine
 }
@@ -1276,7 +1287,35 @@ const REPEAT_INFER_WINDOW: Duration = Duration::from_millis(80);
 /// 안이면 자동반복으로 추정한다. release 미전달 한계로 "눌린 키 집합"은 못 쓰므로
 /// per-context `(keycode, Instant)` 만 본다. 실패 모드는 항상 미억제(현행 유지) 방향(fail-safe).
 fn infer_repeat_fallback(last: Option<&(u32, Instant)>, keycode: u32, now: Instant) -> bool {
-    matches!(last, Some(&(k, at)) if k == keycode && now.duration_since(at) < REPEAT_INFER_WINDOW)
+    infer_repeat_within(last, keycode, now, REPEAT_INFER_WINDOW)
+}
+
+/// [`infer_repeat_fallback`] 의 창을 지정하는 일반형.
+fn infer_repeat_within(
+    last: Option<&(u32, Instant)>,
+    keycode: u32,
+    now: Instant,
+    window: Duration,
+) -> bool {
+    matches!(last, Some(&(k, at)) if k == keycode && now.duration_since(at) < window)
+}
+
+/// 음성 입력 단축키 반복 추정 창 (unaware 프런트: GTK3/4·XIM·ibus_compat 용).
+///
+/// 80ms(`REPEAT_INFER_WINDOW`)는 반복 **간격**(30~40ms)만 잡는다. 홀드의 첫 반복은 최초 눌림
+/// 뒤 반복 지연(GNOME 500ms·X11 기본 660ms, 사용자 설정 최대 약 1초) 뒤에 오므로 그 창으로는
+/// 첫 반복이 새 눌림으로 오인돼 `Toggle` 이 두 번 불린다. 음성 단축키는 눌러서 켠 직후 1초 안에
+/// 다시 끄는 일이 없으므로 넉넉히 1초로 잡고, 매 이벤트마다 시각을 갱신해 홀드 내내 유지한다.
+/// (unaware 프런트는 릴리스를 못 알려 줘서, 떼었다 1초 안에 다시 누르면 반복으로 간주된다.)
+const VOICE_REPEAT_INFER_WINDOW: Duration = Duration::from_millis(1000);
+
+/// 음성 입력 단축키 눌림이 자동반복인가 — aware 프런트는 `state` 의 반복 비트, 그 외는 추정값.
+fn voice_key_is_repeat(state: u32, inferred: bool) -> bool {
+    if state & UNIM_REPEAT_AWARE_MASK != 0 {
+        state & UNIM_KEY_REPEAT_MASK != 0
+    } else {
+        inferred
+    }
 }
 
 /// ignore_key_repeat 억제 여부 판정 — 순수 함수(단위테스트 대상). Windows
@@ -1332,6 +1371,8 @@ fn run_engine_worker(
     notify_tx: mpsc::Sender<NotifyOut>,
 ) {
     let mut contexts: HashMap<u32, InputEngine> = HashMap::new();
+    // 음성 입력 서비스 유무 — 없으면 음성 단축키를 켜지 않는다(설정 리로드 때 다시 본다).
+    crate::voice_client::refresh_available();
     // 앱별 모드 저장: app_id -> InputCategory (PerApp 모드용)
     let mut app_modes: HashMap<String, unim::config::InputCategory> = HashMap::new();
     // 컨텍스트 -> 창 ID 매핑
@@ -1352,6 +1393,8 @@ fn run_engine_worker(
     // ignore_key_repeat 폴백: unaware 프런트(GTK3/4·XIM·ibus_compat)용 per-context (keycode, 시각).
     // 설정 off 시 미갱신(오버헤드 0). AWARE 비트가 있으면 판정에 미사용.
     let mut last_key_presses: HashMap<u32, (u32, std::time::Instant)> = HashMap::new();
+    // 음성 입력 단축키 반복 추정용 per-context (keycode, 시각) — 음성 핫키 눌림일 때만 갱신한다.
+    let mut last_voice_presses: HashMap<u32, (u32, std::time::Instant)> = HashMap::new();
     // AutoTypeFix: 학습형 억제 단어 목록 (파일 기반, mtime 감지 reload)
     let mut blacklist = Blacklist::load_from_default_path();
     // AutoTypeFix: 역방향 사용자 사전 (파일 기반, mtime 감지 reload)
@@ -1412,6 +1455,7 @@ fn run_engine_worker(
             let new_fp = korean_context_fingerprint(&config);
             let korean_changed = new_fp != korean_fp;
             korean_fp = new_fp;
+            crate::voice_client::refresh_available();
             unim_log!(
                 "ENGINE_WORKER",
                 "[Engine Worker] 설정 파일 변경 감지 - 리로드 완료 (한국어 컨텍스트 재구성 {})",
@@ -1424,6 +1468,8 @@ fn run_engine_worker(
                 // 컨텍스트에 즉시 반영한다.
                 // (로그 중복 억제는 엔진 파서 쪽 `log_state_changed` 게이트가 담당 — word_gate 와 같은 결.)
                 engine.set_atf_hotkeys(&config);
+                // 음성 입력 토글 단축키도 같은 방식으로 즉시 재적용한다(서비스가 있을 때만).
+                apply_voice_hotkeys(engine, &config);
                 // 한/영 전환키·한자키 재적용: 종전엔 toggle_keys/hanja_keys 가 이 리로드
                 // 루프에서 재파싱되지 않아, GUI/CLI 로 전환·한자 키를 편집해도 재로그인
                 // 전까지 옛 키가 살아있는 live-reload 갭이 있었다(F4). set_switch_keys 로
@@ -1545,6 +1591,7 @@ fn run_engine_worker(
                 undo_states.remove(&id);
                 recent_corrections.remove(&id);
                 last_key_presses.remove(&id);
+                last_voice_presses.remove(&id);
                 if let Some(line) = replace_verify.cancel(id) {
                     unim_log!("ENGINE_WORKER", "{}", line);
                 }
@@ -1629,6 +1676,27 @@ fn run_engine_worker(
                     // keycode를 KeyCode로 변환
                     let key = KeyCode::from_evdev_keycode(keycode as u16);
                     let modifier = ModifierState::from_x11_mask(state);
+
+                    // 음성 입력 단축키 자동반복 판정 — 홀드 한 번에 Toggle 이 두 번 불리지 않게 엔진에
+                    // 알린다(반복은 소비만 하고 신호 없음). ignore_key_repeat 설정과 무관하게 항상 동작.
+                    // aware 프런트(Qt/GNOME/Wayland)는 state 비트, unaware(GTK3/4·XIM)는 시간창 추정.
+                    let voice_repeat = if engine.is_voice_hotkey(key, modifier) {
+                        let now = std::time::Instant::now();
+                        let inferred = infer_repeat_within(
+                            last_voice_presses.get(&context_id),
+                            keycode,
+                            now,
+                            VOICE_REPEAT_INFER_WINDOW,
+                        );
+                        last_voice_presses.insert(context_id, (keycode, now));
+                        voice_key_is_repeat(state, inferred)
+                    } else {
+                        false
+                    };
+                    engine.set_voice_key_repeat(voice_repeat);
+                    // 음성 입력이 듣는 중이면 맨 Esc 는 엔진이 소비하고 중지 신호를 세운다.
+                    // 키마다 갱신하므로 컨텍스트가 몇 개든(살아 있는 전부) 값이 항상 같다.
+                    engine.set_voice_active(crate::voice_client::is_active());
 
                     // [P0] ignore_key_repeat 집행 — Windows text_service.rs:914-927 이식.
                     // (ATF 갈래는 press_key 의 ATF_HOTKEY_DEBOUNCE 가 기존 커버 → 제외해
@@ -1748,6 +1816,34 @@ fn run_engine_worker(
                     // ATF 토글 단축키 드레인: press_key 가 매칭 시 pending 에 적재한다.
                     // 매칭이 없으면 None. config 반전은 atf_config 불변 대여 종료 후 수행.
                     atf_toggle_pending = engine.take_atf_toggle();
+
+                    // 음성 입력 토글 단축키 드레인: 키는 이미 엔진이 소비했다. 서비스는 D-Bus
+                    // 활성화에 수 초 걸릴 수 있으므로 **기다리지 않고** 별도 스레드에서 호출한다
+                    // (실패는 그쪽에서 경고 로그만 — 키 처리 경로는 절대 막지 않는다).
+                    if engine.take_voice_toggle() {
+                        // 비밀번호/PIN 칸에서는 음성 입력을 켜지 않는다(말한 내용이 입력될 수 있는
+                        // 민감 칸). 키는 이미 소비됐고 로그만 남긴다 — ATF 비번 차단과 같은 판정.
+                        if atf_password_block {
+                            unim_log!(
+                                "ENGINE_WORKER",
+                                "[Engine Worker] 음성 입력 토글 단축키 — 비밀번호/PIN 칸이라 Toggle 호출 생략"
+                            );
+                        } else {
+                            unim_log!("ENGINE_WORKER", "[Engine Worker] 음성 입력 토글 단축키 → Voice.Toggle");
+                            if crate::voice_client::is_active() {
+                                crate::voice_client::note_stop_requested(); // 켜진 상태의 Toggle = 끄기
+                            }
+                            crate::voice_client::call_detached("Toggle");
+                        }
+                    }
+
+                    // 음성 입력 중 Esc 드레인: 엔진이 이미 소비했다(조합·팝업·비밀번호 칸이면 신호 없음).
+                    // 지금까지 말한 글은 유지하고 끈다 — Toggle 로 끄는 것과 같다(Cancel 아님).
+                    if engine.take_voice_stop() {
+                        unim_log!("ENGINE_WORKER", "[Engine Worker] 음성 입력 중 Esc → Voice.Stop");
+                        crate::voice_client::note_stop_requested();
+                        crate::voice_client::call_detached("Stop");
+                    }
 
                     // 모드 변경 감지
                     let current_mode = engine.input_category();
@@ -3064,6 +3160,14 @@ fn run_engine_worker(
                 if let Some(engine) = contexts.get_mut(&context_id) {
                     engine.set_now_ms(mono_ms());
                     engine.surrounding_hint(kind, keyval, state);
+                    // GNOME 확장은 필드 포커스 아웃에 FocusOut 을 보내지만, 같은 창 안의
+                    // 필드 포커스 인에는 FocusIn 대신 이 FIELD_FOCUS 힌트만 보낸다(창 FocusIn 은
+                    // 창이 바뀔 때만). 여기서 다시 포커스로 표시하지 않으면 셸 패널·다른 칸을
+                    // 다녀온 뒤 음성 입력 같은 외부 확정이 "포커스 빠짐"으로 거부된다.
+                    if kind == unim::input_engine::SURROUNDING_HINT_FIELD_FOCUS {
+                        focused_now.insert(context_id);
+                        last_focused_context_id = Some(context_id);
+                    }
                 }
             }
 
@@ -3741,6 +3845,31 @@ mod tests {
             false,
             false
         ));
+    }
+
+    /// 음성 단축키 반복 판정: aware 는 비트가 결정(추정 무시), unaware 는 추정값.
+    #[test]
+    fn voice_key_repeat_aware_bit_wins_unaware_uses_inference() {
+        const AWARE: u32 = UNIM_REPEAT_AWARE_MASK;
+        const REPEAT: u32 = UNIM_KEY_REPEAT_MASK;
+        assert!(voice_key_is_repeat(AWARE | REPEAT, false));
+        assert!(!voice_key_is_repeat(AWARE, true));
+        assert!(!voice_key_is_repeat(0, false));
+        assert!(voice_key_is_repeat(0, true));
+    }
+
+    /// 홀드의 첫 반복은 500ms 이상 뒤에 온다 — 음성 창(1초)은 잡고 80ms 창은 놓친다.
+    #[test]
+    fn voice_repeat_window_covers_first_repeat_delay() {
+        let t0 = Instant::now();
+        let last = (28u32, t0);
+        let first_repeat = t0 + Duration::from_millis(660);
+        assert!(infer_repeat_within(Some(&last), 28, first_repeat, VOICE_REPEAT_INFER_WINDOW));
+        assert!(!infer_repeat_fallback(Some(&last), 28, first_repeat));
+        // 다른 키·창 밖은 새 눌림.
+        assert!(!infer_repeat_within(Some(&last), 29, first_repeat, VOICE_REPEAT_INFER_WINDOW));
+        let later = t0 + Duration::from_millis(1500);
+        assert!(!infer_repeat_within(Some(&last), 28, later, VOICE_REPEAT_INFER_WINDOW));
     }
 
     /// ignore_key_repeat 시간창 폴백: 동일 keycode 가 80ms 미만이면 반복 추정,

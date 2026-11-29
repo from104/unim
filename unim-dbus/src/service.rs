@@ -626,6 +626,8 @@ impl InputMethodService {
             self.engine_tx.clone(),
             Arc::clone(&self.last_active_input_context_path),
         );
+        // 음성 입력 상태 감시 — 듣는 중일 때만 엔진이 Esc 를 중지 키로 쓴다.
+        crate::voice_client::spawn_state_watcher(self.connection.clone());
         self.notify_tx = Some(notify_tx);
         self
     }
@@ -1101,6 +1103,12 @@ impl InputMethodService {
             "auto_typefix_toggle_reverse_keys" => {
                 config.engine.auto_typefix.toggle_reverse_keys.join(",")
             }
+            // 음성 입력 토글 단축키 (쉼표 구분, ATF 토글키와 같은 표기).
+            "voice_toggle_keys" => config.engine.voice.toggle_keys.join(","),
+            // 설정이 아니라 런타임 상태: 음성 입력이 듣는 중이면 "true". 프런트가 "조합 없을 때
+            // Esc 바이패스"를 데몬 전달로 바꿀지 컨텍스트 생성 때 한 번 읽는 용도(이후는
+            // 음성 서비스 `StateChanged` 를 직접 구독).
+            "voice_active" => crate::voice_client::is_active().to_string(),
             "auto_english" => config.engine.auto_english.enabled.to_string(),
             "auto_english_keys" => config.engine.auto_english.trigger_keys.join(","),
             "toggle_announce_beep" => config.engine.toggle_announce_beep.to_string(),
@@ -1355,6 +1363,18 @@ impl InputMethodService {
                     });
                     config.engine.auto_typefix.toggle_enabled_keys = keys;
                 }
+                // 음성 입력 토글 단축키: 빈 값 유효(단축키 끄기). 표기·검증은 ATF 토글키와 동일.
+                "voice_toggle_keys" => {
+                    let keys: Vec<String> = value
+                        .split(',')
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .collect();
+                    warn_invalid_keys("voice_toggle_keys", &keys, |k| {
+                        InputEngine::parse_atf_hotkey(k).is_some()
+                    });
+                    config.engine.voice.toggle_keys = keys;
+                }
                 "auto_typefix_toggle_forward_keys" => {
                     let keys: Vec<String> = value
                         .split(',')
@@ -1600,6 +1620,8 @@ impl InputMethodService {
             warn_invalid_keys("auto_typefix_toggle_enabled_keys", &atf.toggle_enabled_keys, is_atf);
             warn_invalid_keys("auto_typefix_toggle_forward_keys", &atf.toggle_forward_keys, is_atf);
             warn_invalid_keys("auto_typefix_toggle_reverse_keys", &atf.toggle_reverse_keys, is_atf);
+            // 음성 입력 토글 단축키도 빈 목록이 정상 옵트아웃 — 경고만.
+            warn_invalid_keys("voice_toggle_keys", &eng.voice.toggle_keys, is_atf);
         }
 
         // 3. 파일 저장

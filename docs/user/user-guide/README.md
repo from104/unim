@@ -792,6 +792,17 @@ In the Slint settings app (`unim-settings`, including Windows) the three fields 
 > - Toggling only forward on while the master switch is off flips the flag but produces no correction until the master switch is on again (the master gates everything). The forward/reverse toggles change only each direction's flag.
 > - Accessibility note: with `toggle-announce-beep` enabled, this toggle also announces its state with a differential beep (two high beeps = on / one low beep = off), just like the Korean/English switch sound — **on both Windows and Linux** (on Linux the daemon plays the tone via whichever of `paplay`/`pw-cat`/`aplay` it finds on PATH; if none exist, it's a silent no-op). Default is off — see the accessibility note in [4.1](#41-koreanenglish-mode-toggle).
 
+<!-- @platform:linux -->
+##### Voice input toggle hotkey (Linux)
+
+Press **`Super+Shift+A`** to turn voice input on, and press it again to turn it off (works in both Korean and English mode; the key is not passed on to the app). The voice input service (`unim-voice`) must be installed, and the hotkey does nothing in password/PIN fields. Change the key in the settings app's "Voice Input" group or from the CLI (comma-separated for several keys, empty = disabled). Scripts can do the same with `unim-cli voice toggle` (`start` and `stop` also exist). While voice input is listening, pressing **`Esc`** also stops it (what you already said is kept). If you are mid-composition or a Hanja/special-character popup is open, Esc closes that first and voice keeps listening.
+
+```bash
+unim-cli config set voice-toggle-keys "Super+Shift+A,Super+F10"
+unim-cli voice toggle
+```
+<!-- @endplatform -->
+
 #### Password-field auto-protection
 
 In password and PIN fields, AutoTypeFix **turns off automatically.** When the app reports "this field is a password" (`content_purpose`), UNIM stops both forward and reverse correction while you are in that field, and also clears any keystroke-observation buffer and undo history already accumulated. This keeps a password typed like `dkssud` from being auto-corrected into Korean and corrupted.

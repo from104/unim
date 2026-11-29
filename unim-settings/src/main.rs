@@ -67,7 +67,7 @@ struct InvalidKeys {
     toggle: Vec<String>,
     hanja: Vec<String>,
     auto_english: Vec<String>,
-    /// ATF 토글 3필드(전체·정방향·역방향) 합산 — 종전 단일 경고 문구를 유지한다.
+    /// ATF 토글 3필드(전체·정방향·역방향)와 음성 입력 토글 합산 — 종전 단일 경고 문구를 유지한다.
     atf: Vec<String>,
 }
 
@@ -121,6 +121,8 @@ pub(crate) fn collect_invalid_keys(cfg: &Config) -> InvalidKeys {
             .iter()
             .chain(&e.auto_typefix.toggle_forward_keys)
             .chain(&e.auto_typefix.toggle_reverse_keys)
+            // 음성 입력 토글 단축키도 같은 표기·같은 파서 — 무효 표기는 같은 경고 묶음에 합산한다.
+            .chain(&e.voice.toggle_keys)
             .filter(|k| InputEngine::parse_atf_hotkey(k).is_none())
             .cloned()
             .collect(),
@@ -674,6 +676,8 @@ fn merge_ui_owned(disk: &mut Config, ui: &Config) {
     merge_field(&mut d.english.layout, be.map(|e| &e.english.layout), &u.english.layout);
     // ignore_key_repeat: 양 플랫폼 UI-소유 (Linux 데몬 집행 + UI 노출과 정합).
     merge_field(&mut d.ignore_key_repeat, be.map(|e| &e.ignore_key_repeat), &u.ignore_key_repeat);
+    // 음성 입력 토글 단축키: Linux UI 소유(GTK 설정창과 같은 필드).
+    merge_field(&mut d.voice, be.map(|e| &e.voice), &u.voice);
 }
 
 /// config `AppRule` → Slint `AppRuleItem` (category-index: 0=영문, 1=한글).
@@ -1314,6 +1318,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.set_toggle_announce_beep(e.toggle_announce_beep);
         // 조합키 자동반복 억제 (접근성, 지체장애) — Windows·Linux 양 플랫폼 노출.
         ui.set_ignore_key_repeat(e.ignore_key_repeat);
+        // 음성 입력 토글 단축키 — Linux 전용 카드(voice-supported)에서만 보인다.
+        ui.set_voice_supported(cfg!(target_os = "linux"));
+        ui.set_voice_toggle_keys(e.voice.toggle_keys.join(", ").into());
         // 상황 알림(토스트) — engine.notify.
         push_notify_to_ui(&ui, &e.notify);
         // 앱별 강제 모드 콤보 옵션(0=영문, 1=한글).
@@ -1406,6 +1413,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             e.toggle_announce_beep = ui.get_toggle_announce_beep();
             // 조합키 자동반복 억제 (접근성, 지체장애).
             e.ignore_key_repeat = ui.get_ignore_key_repeat();
+            // 음성 입력 토글 단축키 — 빈 목록 허용(비우면 사용 안 함).
+            e.voice.toggle_keys = split_keys(&ui.get_voice_toggle_keys());
             // 상황 알림(토스트).
             pull_notify_from_ui(&ui, &mut e.notify);
 
@@ -2420,6 +2429,15 @@ mod tests {
 
     /// F7: 저장 병합이 UI-소유 필드는 in-memory 값으로 덮어쓰고, 비-UI 필드는
     /// disk 값을 보존한다(ignore_key_repeat 는 양 플랫폼 UI-소유).
+    #[test]
+    fn merge_ui_owned_carries_voice_toggle_keys() {
+        let mut disk = Config::default();
+        let mut ui = Config::default();
+        ui.engine.voice.toggle_keys = vec!["Super+F10".to_string()];
+        merge_ui_owned(&mut disk, &ui);
+        assert_eq!(disk.engine.voice.toggle_keys, vec!["Super+F10"]);
+    }
+
     #[test]
     fn merge_ui_owned_overwrites_ui_and_preserves_non_ui() {
         let mut disk = Config::default();

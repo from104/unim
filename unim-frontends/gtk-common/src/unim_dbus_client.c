@@ -193,7 +193,42 @@ struct _UnimDbusContext {
     UnimHidePopupCallback hide_popup_callback;
     gpointer hide_popup_user_data;
     guint hide_popup_signal_id;
+    /* 음성 입력이 듣는 중인가 (음성 서비스 StateChanged 구독 + 생성 시 데몬에서 1회 조회).
+     * 프런트가 "조합 없을 때 Esc 바이패스"를 데몬 전달로 바꿀지 정하는 데만 쓴다. */
+    gboolean voice_active;
+    guint voice_state_signal_id;
 };
+
+/* 음성 입력 서비스(org.atit.unim.Voice) — unim-dbus/src/voice_client.rs 와 같은 이름 */
+#define UNIM_VOICE_SERVICE   "org.atit.unim.Voice"
+#define UNIM_VOICE_PATH      "/org/atit/unim/Voice"
+#define UNIM_VOICE_INTERFACE "org.atit.unim.Voice"
+
+/* StateChanged(s): "듣는 중"(listening·processing)이면 TRUE. loading 은 마이크가 아직 안 열려
+ * Stop 이 무동작이라 제외(데몬 voice_client::is_active 와 같은 기준). */
+static void
+on_voice_state_signal(GDBusConnection *connection G_GNUC_UNUSED,
+                      const gchar *sender_name G_GNUC_UNUSED,
+                      const gchar *object_path G_GNUC_UNUSED,
+                      const gchar *interface_name G_GNUC_UNUSED,
+                      const gchar *signal_name G_GNUC_UNUSED,
+                      GVariant *parameters,
+                      gpointer user_data)
+{
+    UnimDbusContext *ctx = (UnimDbusContext *)user_data;
+    const gchar *state = NULL;
+    if (!ctx) return;
+    if (!g_variant_is_of_type(parameters, G_VARIANT_TYPE("(s)"))) return;
+    g_variant_get(parameters, "(&s)", &state);
+    ctx->voice_active = (g_strcmp0(state, "listening") == 0 ||
+                         g_strcmp0(state, "processing") == 0);
+}
+
+gboolean
+unim_dbus_voice_active(UnimDbusContext *ctx)
+{
+    return ctx && ctx->voice_active;
+}
 
 UnimDbusContext*
 unim_dbus_context_new(const gchar *client_name, const gchar *window_id)
@@ -251,6 +286,19 @@ unim_dbus_context_new(const gchar *client_name, const gchar *window_id)
     ctx->pending_skip_commit = NULL;
 
     UNIM_DBUS_DEBUG("InputContext 생성: %s (window_id: %s)", ctx->context_path, effective_window_id);
+
+    /* 음성 입력 상태 — 구독을 먼저 걸고 현재 값을 읽는다(읽는 사이의 변화를 놓치지 않게).
+     * 서비스를 깨우지 않으려고 서비스에 직접 묻지 않고 데몬(GetConfig "voice_active")에 묻는다.
+     * 낡은 TRUE 는 무해하다(Esc 가 데몬까지 갔다가 미소비로 앱에 돌아온다). */
+    ctx->voice_state_signal_id = g_dbus_connection_signal_subscribe(
+        ctx->connection, UNIM_VOICE_SERVICE, UNIM_VOICE_INTERFACE, "StateChanged",
+        UNIM_VOICE_PATH, NULL, G_DBUS_SIGNAL_FLAGS_NONE,
+        on_voice_state_signal, ctx, NULL);
+    {
+        gchar *active = unim_dbus_get_config(ctx, "voice_active");
+        if (g_strcmp0(active, "true") == 0) ctx->voice_active = TRUE;
+        g_free(active);
+    }
 
     return ctx;
 }
@@ -310,6 +358,10 @@ unim_dbus_context_free(UnimDbusContext *ctx)
     /* PopupNavigate 시그널 구독 해제 (PR #4) */
     if (ctx->popup_navigate_signal_id > 0 && ctx->connection) {
         g_dbus_connection_signal_unsubscribe(ctx->connection, ctx->popup_navigate_signal_id);
+    }
+    /* 음성 상태 시그널 구독 해제 */
+    if (ctx->voice_state_signal_id > 0 && ctx->connection) {
+        g_dbus_connection_signal_unsubscribe(ctx->connection, ctx->voice_state_signal_id);
     }
     /* HidePopup 시그널 구독 해제 (PR #4) */
     if (ctx->hide_popup_signal_id > 0 && ctx->connection) {
@@ -1129,6 +1181,7 @@ unim_keycode_name_to_gdk_keyval(const gchar *name)
         { "LeftShift",    0xffe1 },   /* GDK_KEY_Shift_L */
         { "Space",        0x0020 },
         { "Escape",       0xff1b },
+        { "Enter",        0xff0d },   /* GDK_KEY_Return */
         { "CapsLock",     0xffe5 },
         { NULL, 0 }
     };
@@ -1137,6 +1190,14 @@ unim_keycode_name_to_gdk_keyval(const gchar *name)
         if (g_strcmp0(name, map[i].name) == 0) {
             return map[i].keyval;
         }
+    }
+
+    /* 글자 키 A~Z — 정식 이름은 대문자 한 글자(엔진 KeyCode::from_name). 소문자 keyval 로 돌려준다:
+     * GDK 의 keyval 은 Shift·CapsLock 에 따라 'a'/'A' 로 바뀌므로 호출부(immodule)가
+     * gdk_keyval_to_lower() 로 이벤트 keyval 을 소문자로 낮춰 비교한다. Shift 포함 여부는
+     * 수정자 비트가 따로 정확 일치로 가린다. */
+    if (name[0] >= 'A' && name[0] <= 'Z' && name[1] == '\0') {
+        return (guint)(name[0] - 'A' + 'a');
     }
     return 0;
 }

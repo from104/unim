@@ -688,6 +688,36 @@ impl NotifyCorner {
     }
 }
 
+fn default_voice_toggle_keys() -> Vec<String> {
+    // A 는 평소 글자 키이지만 Super+Shift 를 함께 눌러야만 매칭하는 정확-일치 규칙이라
+    // 맨 A·Shift+A(한글 모드의 자모)·Super+A 같은 일반 입력과 앱 단축키는 그대로 통과한다.
+    vec!["Super+Shift+A".to_string()]
+}
+
+/// 음성 입력 설정 — `engine.voice`
+///
+/// 음성 입력 서비스(`org.atit.unim.Voice`)는 별도 프로세스다. 데몬은 단축키를 감지해
+/// 그 서비스의 `Toggle` 을 비차단으로 호출할 뿐이다. Linux 전용(Windows 는 아직 미지원).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VoiceConfig {
+    /// 음성 입력 시작/중지 토글 단축키 목록 (기본 `["Super+Shift+A"]`).
+    ///
+    /// 표기 문법·정확-일치 매칭 규칙은 `engine.auto_typefix.toggle_enabled_keys` 와
+    /// 같다(`[수정자+]* <KeyName>`, 예: `Super+Shift+A`, `Super+F10`). 한/영 모드와
+    /// 무관하게 언제나 키를 소비한다. 비어 있으면 단축키를 쓰지 않는다.
+    #[serde(default = "default_voice_toggle_keys")]
+    pub toggle_keys: Vec<String>,
+}
+
+impl Default for VoiceConfig {
+    fn default() -> Self {
+        Self {
+            toggle_keys: default_voice_toggle_keys(),
+        }
+    }
+}
+
 /// 상황 알림(토스트) 설정 — `engine.notify` (NOTIFY_SPEC §5)
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -1214,6 +1244,8 @@ pub struct EngineConfig {
     pub auto_english: AutoEnglishConfig,
     /// 상황 알림(토스트) 설정 (NOTIFY_SPEC)
     pub notify: NotifyConfig,
+    /// 음성 입력 설정 (단축키)
+    pub voice: VoiceConfig,
     /// 한/영 전환 시 짧은 비프음으로 현재 모드를 알린다 (접근성, 기본 false).
     ///
     /// 시각장애 사용자가 화면 없이도 토글 후 현재 모드(한글/영문)를 소리 높낮이와
@@ -1250,6 +1282,7 @@ impl Default for EngineConfig {
             auto_typefix: AutoTypeFixConfig::default(),
             auto_english: AutoEnglishConfig::default(),
             notify: NotifyConfig::default(),
+            voice: VoiceConfig::default(),
             toggle_announce_beep: false,
             ignore_key_repeat: false,
         }
@@ -2235,6 +2268,58 @@ engine:
             config.engine.auto_typefix.toggle_enabled_keys.is_empty(),
             "명시적 빈 목록은 기본값으로 덮이면 안 됨"
         );
+    }
+
+    // ─────────────────────────────────────────────
+    // 음성 입력 토글 단축키 — 기본값 + 라운드트립 + 레거시 호환
+    // ─────────────────────────────────────────────
+
+    /// 기본값은 `Super+Shift+A` 이고, 엔진 파서가 그 표기를 받아들인다(Super+Shift, Ctrl·Alt 없음).
+    #[test]
+    fn voice_toggle_keys_default_is_super_shift_a() {
+        assert_eq!(VoiceConfig::default().toggle_keys, vec!["Super+Shift+A"]);
+        assert_eq!(
+            Config::default().engine.voice.toggle_keys,
+            vec!["Super+Shift+A"]
+        );
+        let hk = crate::input_engine::InputEngine::parse_atf_hotkey("Super+Shift+A")
+            .expect("기본 표기는 파싱돼야 함");
+        assert!(hk.super_key && hk.shift && !hk.ctrl && !hk.alt);
+        assert_eq!(hk.code, crate::keycode::KeyCode::A);
+    }
+
+    /// 값 설정이 직렬화/역직렬화 라운드트립을 통과한다.
+    #[test]
+    fn voice_toggle_keys_serde_roundtrips() {
+        let mut config = Config::default();
+        config.engine.voice.toggle_keys = vec!["Super+F10".to_string(), "Ctrl+Alt+V".to_string()];
+        let yaml = serde_yaml::to_string(&config).unwrap();
+        let back: Config = serde_yaml::from_str(&yaml).unwrap();
+        assert_eq!(back.engine.voice.toggle_keys, vec!["Super+F10", "Ctrl+Alt+V"]);
+    }
+
+    /// 레거시 YAML(`voice` 섹션 부재, 또는 섹션만 있고 필드 부재)도 기본값으로 로드된다.
+    #[test]
+    fn voice_toggle_keys_legacy_missing_field_uses_default() {
+        let yaml = r#"
+engine:
+  auto_typefix:
+    enabled: true
+"#;
+        let config: Config = serde_yaml::from_str(yaml).unwrap();
+        assert_eq!(config.engine.voice.toggle_keys, vec!["Super+Shift+A"]);
+
+        let yaml = "engine:\n  voice: {}\n";
+        let config: Config = serde_yaml::from_str(yaml).unwrap();
+        assert_eq!(config.engine.voice.toggle_keys, vec!["Super+Shift+A"]);
+    }
+
+    /// 명시적 빈 목록은 존중된다 — 단축키를 완전히 끄는 opt-out 경로.
+    #[test]
+    fn voice_toggle_keys_explicit_empty_is_respected() {
+        let yaml = "engine:\n  voice:\n    toggle_keys: []\n";
+        let config: Config = serde_yaml::from_str(yaml).unwrap();
+        assert!(config.engine.voice.toggle_keys.is_empty());
     }
 
     // ─────────────────────────────────────────────

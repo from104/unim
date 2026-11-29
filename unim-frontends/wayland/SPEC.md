@@ -189,7 +189,7 @@ keyboard_grab → Modifiers { mods_depressed, mods_latched, mods_locked, group }
 | `0x01` | `GDK_SHIFT_MASK` (1 << 0) | Shift |
 | `0x04` | `GDK_CONTROL_MASK` (1 << 2) | Control |
 | `0x08` | `GDK_MOD1_MASK` (1 << 3) | Alt |
-| `0x40` | `GDK_SUPER_MASK` (1 << 26) | Super |
+| `0x40` | Mod4 (1 << 6) — 데몬 `from_x11_mask` 정렬 | Super |
 
 ### 4.3 키 처리 흐름 (`Key` 이벤트)
 

@@ -86,6 +86,50 @@ impl InputEngine {
         r
     }
 
+    /// 음성 입력 토글 단축키 매칭 — 매칭하면 키를 소비하고(`Some`), 아니면 `None`.
+    ///
+    /// 신호(`pending_voice_toggle`)는 호스트가 `set_voice_key_repeat(false)` 로 알린 **새 눌림**에만
+    /// 세운다. 반복(홀드) 눌림은 소비만 하고 신호는 생략한다 — 엔진은 반복 여부를 모르므로
+    /// (프런트가 `state` 비트로 알려 주거나 호스트가 추정한다) 시간창 디바운스를 두지 않는다.
+    /// 반복 여부를 알리지 않은 호스트의 기본값은 "새 눌림"이다.
+    fn try_voice_hotkey(&mut self, keycode: KeyCode, modifier: ModifierState) -> Option<InputResult> {
+        if !self.is_voice_hotkey(keycode, modifier) {
+            return None;
+        }
+        if !self.voice_key_repeat {
+            self.pending_voice_toggle = true;
+        }
+        Some(InputResult::consumed())
+    }
+
+    /// 음성 입력이 듣는 중일 때 맨 Esc 를 소비하고 중지 신호를 세운다. 해당 없으면 `None`.
+    ///
+    /// 조건(전부): 호스트가 `set_voice_active(true)` · 수정자 전무(Shift 포함) · 조합 중 아님
+    /// (한글 조합·chord 버퍼·preedit 캐시) · 팝업(한자·특수문자·이모지) 닫힘 · 비밀번호/PIN 칸
+    /// 아님(토글과 같은 차단 — 민감 칸에서 Esc 를 먹고 아무 일도 안 하면 앱이 키를 잃는다).
+    /// 자동반복(홀드)도 소비하며 신호를 다시 세운다 — 서비스 `Stop` 은 멱등이고, 호스트의
+    /// `voice_active` 가 내려가기 전까지 반복 Esc 가 앱에 새는 것보다 낫다.
+    fn try_voice_stop(&mut self, keycode: KeyCode, modifier: ModifierState) -> Option<InputResult> {
+        if !self.voice_active
+            || keycode != KeyCode::Escape
+            || modifier.shift
+            || modifier.control
+            || modifier.alt
+            || modifier.super_key
+            || self.popup_state.is_some()
+            || self.hanja_mode
+            || self.special_char_mode
+            || self.korean_context.is_composing()
+            || self.chord_buffer.has_pending()
+            || !self.preedit_cache.is_empty()
+            || self.content_purpose().should_block_hangul()
+        {
+            return None;
+        }
+        self.pending_voice_stop = true;
+        Some(InputResult::consumed())
+    }
+
     /// `press_key` 의 본 처리 (래퍼 없이). 팝업 미지원 키 재처리 재귀가 이것을 부른다.
     pub(super) fn press_key_inner(
         &mut self,
@@ -111,6 +155,23 @@ impl InputEngine {
         // 수정자 키만 누른 경우 무시 — 단, 토글키(RightAlt 등)는 아래에서 처리.
         if keycode.is_modifier() && !is_toggle_key {
             return InputResult::not_consumed();
+        }
+
+        // 음성 입력 토글 단축키 중 **수정자 조합**은 팝업 분기보다 먼저 본다. 팝업은 모르는 키를
+        // 닫고 재처리하거나(미지원 키 재귀) 글자 키를 후보 선택·검색에 쓰므로, 앞서지 않으면
+        // Super+Shift+A 같은 조합이 팝업을 닫거나 입력으로 새 버려 토글이 안 된다. 수정자 없는
+        // 표기는 팝업 키(숫자·방향·Enter 등)와 겹칠 수 있어 종전처럼 팝업이 우선한다 — 조합
+        // 표기만 앞세우므로 기존 팝업 키는 영향이 없다. 팝업은 그대로 열려 있고 키만 소비된다.
+        if modifier.control || modifier.alt || modifier.super_key {
+            if let Some(r) = self.try_voice_hotkey(keycode, modifier) {
+                return r;
+            }
+        }
+
+        // 음성 입력 중 맨 Esc = 음성 중지(Win+H 와 같은 UX). 조합 중(preedit·chord)이거나 팝업이
+        // 열려 있으면 `try_voice_stop` 이 None 을 돌려줘 Esc 는 종전대로(조합 커밋·팝업 닫기) 간다.
+        if let Some(r) = self.try_voice_stop(keycode, modifier) {
+            return r;
         }
 
         // 팝업(한자/특수문자/이모지) 활성 상태에서 키 인터셉트.
@@ -214,6 +275,12 @@ impl InputEngine {
                 self.pending_atf_toggle = Some(kind);
             }
             return InputResult::consumed();
+        }
+
+        // 음성 입력 토글 단축키: 수정자 없는 표기(맨 키)는 여기서 처리한다. 수정자 조합은
+        // 팝업 분기 앞에서 이미 처리돼 도달하지 않는다(`try_voice_hotkey`).
+        if let Some(r) = self.try_voice_hotkey(keycode, modifier) {
+            return r;
         }
 
         // Control/Alt가 눌린 경우 (단축키) 무시

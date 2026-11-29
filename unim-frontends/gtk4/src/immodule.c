@@ -667,7 +667,8 @@ on_hide_popup(gpointer user_data)
     unim->popup_active = FALSE;
 }
 
-/* AutoTypeFix 토글 핫키 3목록을 DBus 설정에서 읽어 캐시에 채운다.
+/* AutoTypeFix 토글 핫키 3목록과 음성 입력 토글 핫키를 DBus 설정에서 읽어 캐시에 채운다.
+ * (음성 입력 핫키도 같은 이유로 같은 캐시를 쓴다 — 실제 처리는 데몬이 한다.)
  *
  * 프런트가 이 목록을 아는 이유는 오직 하나 — idle 상태의 F키 바이패스에
  * 걸려 데몬까지 가지 못하는 것을 막기 위해서다. 실제 토글 처리는 데몬이 한다.
@@ -682,6 +683,7 @@ unim_load_atf_hotkeys(UnimIMContext *context)
         "auto_typefix_toggle_enabled_keys",
         "auto_typefix_toggle_forward_keys",
         "auto_typefix_toggle_reverse_keys",
+        "voice_toggle_keys",
     };
 
     context->atf_hotkeys = NULL;
@@ -723,7 +725,8 @@ static gboolean
 unim_is_atf_hotkey(UnimIMContext *context, guint keyval, guint mod_bits)
 {
     for (gsize i = 0; i < context->n_atf_hotkeys; i++) {
-        if (context->atf_hotkeys[i].keyval == keyval &&
+        /* 글자 핫키는 소문자 keyval 로 저장돼 있다(Shift·CapsLock 으로 대소문자가 바뀜) */
+        if (context->atf_hotkeys[i].keyval == gdk_keyval_to_lower(keyval) &&
             context->atf_hotkeys[i].mods == mod_bits) {
             return TRUE;
         }
@@ -1136,8 +1139,10 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
             keyval == GDK_KEY_Insert || keyval == GDK_KEY_Delete) {
             return FALSE;
         }
-        /* Escape (조합 중이 아니면 앱으로) */
-        if (keyval == GDK_KEY_Escape) {
+        /* Escape (조합 중이 아니면 앱으로) — 단, 음성 입력이 듣는 중이면 데몬에 보낸다:
+         * 맨 Esc 는 음성 중지 키라 엔진이 소비한다(조합·팝업 없을 때만; 아니면 미소비로 돌아와
+         * 종전대로 앱에 간다). 듣는 중이 아니면 종전과 똑같이 바이패스한다. */
+        if (keyval == GDK_KEY_Escape && !unim_dbus_voice_active(unim->dbus_ctx)) {
             return FALSE;
         }
         /* 편집/제어 키: 조합 중이 아니면 IM 우회

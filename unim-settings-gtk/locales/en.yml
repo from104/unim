@@ -47,6 +47,13 @@ row_auto_english_enable: "Enable Auto English Mode"
 row_auto_english_triggers: "Trigger Keys"
 row_auto_english_triggers_subtitle: "Comma separated. Use key:<Name> for keycode match or char:<chr> for layout-aware character match. Ctrl/Alt/Super combos like key:Ctrl+B also work (the key still passes through to the app). e.g. key:Escape, char:/, key:Ctrl+B"
 
+# Voice input (Linux only)
+group_voice: "Voice Input"
+group_voice_desc: "Type by speaking. Press the shortcut to start listening and press it again to stop."
+row_voice_toggle_keys: "Voice input toggle shortcut"
+row_voice_toggle_keys_subtitle: "Comma-separated (e.g. Super+Shift+A, Super+F10 — leave empty to disable)"
+row_voice_toggle_keys_tooltip: "Pressing the assigned key turns voice input on or off. It works in both Korean and English mode and the key is not passed on to the app. You may list several keys separated by commas; each entry may be a single key or a modifier combination such as Super+Shift+A (it fires only when exactly the listed modifiers are held). Default is Super+Shift+A; leave empty to disable this shortcut. The voice input service (unim-voice) must be installed. Pressing Esc while voice input is listening also stops it (unless you are mid-composition or a popup is open, which take Esc first)."
+
 # Accessibility (I7 active toggle announcement)
 group_accessibility: "Accessibility"
 row_toggle_announce_beep: "Korean/English Toggle Beep"

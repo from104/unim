@@ -104,6 +104,7 @@ pub fn show_settings_dialog(app: &adw::Application) {
     page_general.add(&moachigi_handle.group);
     page_general.add(&build_input_mode_group(&state));
     page_general.add(&build_auto_english_group(&state));
+    page_general.add(&build_voice_group(&state));
     page_general.add(&build_accessibility_group(&state));
     window.add(&page_general);
 
@@ -834,6 +835,28 @@ fn build_auto_english_group(state: &State) -> adw::PreferencesGroup {
 /// 시각장애 사용자가 화면 없이도 한/영 토글 후 현재 모드를 소리 높낮이와 횟수
 /// (한글=높은 음 2번, 영문=낮은 음 1번)로 확인할 수 있게 한다. Windows TSF 전용 기능이지만 설정은
 /// 단일 config.yaml 을 공유하므로 모든 프런트엔드에서 편집 가능하게 노출한다.
+/// 음성 입력 그룹 — 시작/중지 토글 단축키 (Linux 전용 기능).
+///
+/// 단축키 목록은 ATF 토글 단축키와 같은 EntryRow(쉼표 구분)·같은 표기를 쓴다. 비우면 사용 안 함.
+fn build_voice_group(state: &State) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder()
+        .title(t!("group_voice"))
+        .description(t!("group_voice_desc"))
+        .build();
+
+    group.add(&build_string_list_row(
+        state,
+        &t!("row_voice_toggle_keys"),
+        Some(t!("row_voice_toggle_keys_subtitle").as_ref()),
+        Some(t!("row_voice_toggle_keys_tooltip").as_ref()),
+        |cfg| cfg.engine.voice.toggle_keys.join(", "),
+        |cfg, v| cfg.engine.voice.toggle_keys = v,
+        "voice_toggle_keys",
+    ));
+
+    group
+}
+
 fn build_accessibility_group(state: &State) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder()
         .title(t!("group_accessibility"))

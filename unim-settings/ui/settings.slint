@@ -379,6 +379,9 @@ export component SettingsWindow inherits Window {
     in-out property <string> auto-english-keys;
     in-out property <bool> toggle-announce-beep;
     in-out property <bool> ignore-key-repeat;
+    // 음성 입력 토글 단축키 (Linux 전용 기능 — voice-supported 일 때만 카드 노출, 비우면 사용 안 함).
+    in-out property <string> voice-toggle-keys;
+    in property <bool> voice-supported: false;
     // ── 상황 알림(토스트) — config engine.notify (NOTIFY_SPEC §5) ──
     in-out property <bool> notify-enabled;
     // 표시 시간(ms) 슬라이더(float) — Rust 가 반올림해 500~5000 으로 clamp 저장.
@@ -1058,6 +1061,28 @@ export component SettingsWindow inherits Window {
                                 checked <=> root.ignore-key-repeat;
                                 accessible-label: @tr("조합키 자동반복 억제");
                                 toggled => { root.auto-save(); }
+                            }
+                        }
+                    }
+
+                    // ── 음성 입력 (Linux 전용) — 토글 단축키 ──
+                    if root.current-page == 0 && root.voice-supported: Card {
+                        title: @tr("음성 입력");
+                        Text {
+                            text: @tr("지정한 키를 누르면 음성 입력을 켜거나 끕니다. 비워 두면 사용하지 않습니다. Super+Shift+A 처럼 수정자 조합도 쓸 수 있으며, 한글·영문 모드와 관계없이 동작하고 이 키는 앱으로 전달되지 않습니다.");
+                            font-size: Tokens.font-caption;
+                            wrap: word-wrap;
+                            color: Tokens.caption-color;
+                        }
+                        SettingRow {
+                            title: @tr("음성 입력 토글 단축키");
+                            description: @tr("기본값은 Super+Shift+A 입니다. 음성 입력 서비스(unim-voice)가 설치돼 있어야 합니다. 음성 입력 중에 Esc 를 눌러도 멈춥니다.");
+                            LineEdit {
+                                min-width: 220px;
+                                text <=> root.voice-toggle-keys;
+                                placeholder-text: @tr("예: Super+Shift+A, Super+F10");
+                                accessible-label: @tr("음성 입력 토글 단축키");
+                                edited => { root.auto-save(); }
                             }
                         }
                     }

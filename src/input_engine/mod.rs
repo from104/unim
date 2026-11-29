@@ -55,6 +55,8 @@ mod tests_toggle;
 #[cfg(test)]
 mod tests_atf_hotkey;
 #[cfg(test)]
+mod tests_voice_hotkey;
+#[cfg(test)]
 mod tests_hanja_word;
 #[cfg(test)]
 mod tests_hanja_userdict;

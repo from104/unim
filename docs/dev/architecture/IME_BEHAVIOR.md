@@ -148,6 +148,80 @@ vi/vim 명령 모드 진입(`Esc`), CLI 도구의 슬래시 명령(`/`) 등을
 - **의미론**: `enabled`가 마스터 게이트. forward/reverse 토글은 각 방향 플래그만
   반전하며, 실제 교정은 `enabled`가 켜졌을 때만 발동한다(현행 시멘틱 유지).
 
+### 3.13 음성 입력 토글 단축키 (Linux 전용)
+
+단축키 하나로 음성 입력(`org.atit.unim.Voice` 서비스)을 켜고 끈다. 설정
+`engine.voice.toggle_keys`(`Vec<String>`, **기본 `["Super+Shift+A"]`**, CLI/D-Bus 키
+`voice_toggle_keys`, GUI 일반 페이지 "음성 입력"). 표기·**수정자 정확 일치** 규약은 §3.12
+ATF 토글 단축키와 같다(`InputEngine::parse_atf_hotkey` 공유 — Enter 의 정식 이름은 `Enter`,
+`Return` 아님. 기본값의 `A` 는 글자 키라 Shift 도 정확 일치에 포함된다: Super+Shift+A 만 매칭하고
+A·Shift+A·Super+A·Super+Shift+Alt+A 는 통과한다). 비우면 단축키를 쓰지 않는다. 구설정(필드 부재)은 기본값으로 로드된다.
+
+- **매칭 위치**: 입력 모드(한글/영문)와 무관하게 **항상 키를 소비**한다(앱에 전달 안 됨).
+  수정자 조합 표기(기본값 포함)는 **팝업 분기보다 먼저** 본다 — 팝업이 모르는 키를 닫고
+  재처리하거나 글자 키를 입력으로 돌려 Super+Shift+A 같은 조합이 새 버리기 때문이다(팝업은
+  그대로 열려 있고 키만 소비). 수정자 없는 표기는 팝업 키와 겹칠 수 있어 종전처럼 팝업이 우선하며,
+  ATF 핫키 분기 바로 뒤·Ctrl/Alt/Super 단축키 가드 앞에서 매칭한다.
+- **호스트 옵트인**: `InputEngine::new` 는 음성 핫키 목록이 비어 있다. Linux 데몬만
+  `set_voice_hotkeys(config)`(엔진 생성 직후·설정 리로드마다)로 켠다 — Windows
+  TSF/IMM32·capi 가 Super+Shift+A 를 엔진에서 조용히 삼키지 않게 하는 장치다.
+  데몬도 **음성 입력 서비스가 이 세션에 있을 때만** 켠다 — 엔진 워커 시작과 설정 리로드 때
+  `voice_client::refresh_available()` 가 세션 버스의 `NameHasOwner`·`ListActivatableNames` 로
+  확인하고, 없으면 `clear_voice_hotkeys()` 로 꺼서 조합을 앱에 넘긴다(서비스가 없는 PC 에서
+  키만 먹고 아무 일도 안 일어나는 것 방지). 서비스를 나중에 설치하면 데몬 재시작이나 설정
+  저장 뒤부터 켜진다.
+- **드레인 패턴**: ATF 와 같다. 매칭 시 `pending_voice_toggle` 만 세우고 `consumed()` 를
+  반환하며, 데몬 `engine_worker` 가 `press_key` 직후 `take_voice_toggle()` 로 1회 드레인한다.
+  **키 반복(홀드)에서는 신호를 세우지 않는다**(소비는 유지): 호스트가 키마다
+  `set_voice_key_repeat(bool)` 로 알린다. 데몬은 반복 비트를 보내는 프런트(Qt·GNOME·Wayland)는
+  `state` 의 `UNIM_KEY_REPEAT_MASK` 를, 보내지 않는 프런트(GTK3/4·XIM)는 같은 keycode 가 1초
+  안에 다시 온 것을 반복으로 추정한다(첫 반복이 500~660ms 뒤라 80ms 창으로는 못 잡는다).
+  시간창 디바운스를 엔진에 두지 않으므로 눌렀다 떼고 다시 누르면(aware 프런트) 두 번 신호가 간다.
+- **비밀번호/PIN 칸**: 키는 소비하되 `Toggle` 은 부르지 않는다(로그만).
+- **D-Bus 호출 (비차단)**: `unim_dbus::voice_client::call_detached("Toggle")` 가 별도
+  스레드에서 세션 버스의 `org.atit.unim.Voice` / `/org/atit/unim/Voice` /
+  `org.atit.unim.Voice.Toggle` 을 부른다. 서비스는 D-Bus 활성화형이라 첫 호출에 수 초
+  걸릴 수 있으므로 키 처리는 절대 기다리지 않는다. 실패(미설치 등)는 `unim_log!` 경고만
+  남기고 키는 이미 소비된 상태다. 스크립트용: `unim-cli voice toggle|start|stop`.
+- **프런트엔드 도달성**: Qt5/6·XIM·Wayland 프런트는 모든 키를 데몬에 보내므로 수정 불필요.
+  GTK3/4 IM 모듈은 ATF 핫키 캐시(`unim_load_atf_hotkeys`)에 `voice_toggle_keys` 도 읽어
+  idle 상태의 F 키 등 우회 경로에서 데몬으로 보낸다. GNOME 확장은 Ctrl/Alt/Super 조합을
+  기본 우회(`_bypassCombo`)하므로 `_matchesAtfHotkey` 가 `engine.voice.toggle_keys` 도 보고
+  우회를 건너뛰어 일반 ProcessKeyEvent 경로로 보낸다(캐시된 config 의 JSON 필드 사용).
+  Wayland 프런트는 Super 를 X11 Mod4(`1 << 6`)로 보낸다(종전 `1 << 26` 은 데몬이 못 읽어
+  Super 조합이 전혀 안 먹었다). GTK3/4 의 글자 핫키(`Super+Shift+A`)는 소문자 keyval 로 저장하고
+  이벤트 keyval 도 `gdk_keyval_to_lower` 로 낮춰 비교한다(Shift·CapsLock 에 keyval 대소문자가 바뀜).
+- **Windows**: 미구현. 엔진이 핫키를 켜지 않으므로 해당 조합은 종전대로 앱에 통과한다.
+
+#### 음성 입력 중 Esc = 중지 (Windows Win+H 와 같은 UX)
+
+음성 입력이 **듣는 중**일 때 수정자 없는 `Esc` 를 누르면 엔진이 키를 소비(앱에 전달 안 됨)하고
+데몬이 `Voice.Stop` 을 부른다. 이미 말한 글은 살리고 끈다(`Toggle` 로 끄는 것과 같다 —
+`Cancel` 아님). 음성 입력이 꺼져 있으면 Esc 는 종전 그대로 앱에 간다.
+
+- **조건(전부)**: 듣는 중 · Shift/Ctrl/Alt/Super 전무 · 조합 중 아님(한글 조합·chord 버퍼·preedit)
+  · 한자/특수문자/이모지 팝업 닫힘 · 비밀번호/PIN 칸 아님. 조합이나 팝업이 있으면 Esc 는
+  종전대로(조합 커밋·팝업 닫기)가 먼저고 음성은 계속 듣는다. 팝업이 닫힌 뒤의 다음 Esc 가 멈춘다.
+- **"듣는 중"의 정의**: 서비스 상태 `listening`·`processing`. `loading`(모델 로딩 중)은 마이크가
+  아직 안 열려 `Stop` 이 무동작이라 제외한다 — 그때 Esc 를 먹으면 앱이 키만 잃는다.
+  데몬이 `Stop`(Esc)이나 켜진 상태의 `Toggle` 을 보낸 뒤에는 다음 `listening` 이 올 때까지
+  `processing`(마지막 구간 마무리)도 거짓으로 친다 — 끈 직후 누른 Esc(vim normal 모드 등)가
+  앱에 가야 하기 때문이다. 상태 감시는 `NameOwnerChanged` 를 음성 서비스 이름으로 거르고
+  `State` 읽기에 500 ms 제한을 둔다(zbus 4 는 호출 제한이 없어, 응답을 기다리는 동안 구독
+  대기열이 차면 데몬 연결 전체가 교착할 수 있다).
+- **엔진은 D-Bus 를 모른다**: 호스트가 `set_voice_active(bool)` 로 알리고(데몬은 키마다 갱신 —
+  컨텍스트가 몇 개든 값이 같다), `press_key` 가 세운 `pending_voice_stop` 을 `take_voice_stop()`
+  으로 드레인한다(`take_voice_toggle` 과 같은 out-of-band 채널). 호스트가 안 켜면(Windows 등)
+  영구히 거짓이다. 키 반복(홀드)도 소비하고 신호를 세운다(`Stop` 은 멱등).
+- **상태 공급**: 데몬 `voice_client::spawn_state_watcher` 가 서비스의 `StateChanged` 와
+  `NameOwnerChanged` 를 구독해 전역 플래그(`voice_client::is_active`)를 갱신한다. 시작 시 소유자가
+  있으면 `State` 를 한 번 읽고, 서비스가 사라지면 거짓으로 내린다. 서비스를 활성화하지 않는다.
+  `GetConfig("voice_active")` 로 프런트가 현재 값을 읽을 수 있다(설정 키 아님, 런타임 상태).
+- **프런트엔드 도달성**: GTK3/4 IM 모듈만 "조합 중이 아니면 Esc 는 앱으로" 바이패스를 가졌다 —
+  컨텍스트가 음성 서비스 `StateChanged` 를 구독(생성 때 `voice_active` 한 번 조회)하고, 듣는 중일
+  때만 Esc 를 데몬에 보낸다(낡은 참값은 무해: 데몬이 미소비로 돌려주면 앱에 간다). GNOME 확장·
+  Qt5/6·XIM·Wayland 는 조합과 무관하게 Esc 를 데몬에 보내므로 수정이 없다.
+
 ---
 
 ## 4. 팝업 동작

@@ -926,7 +926,7 @@ export class KeyHandler {
     }
 
     /**
-     * ATF 토글 단축키(Ctrl/Alt/Super 조합)인지 판정한다 — auto_english divert 와
+     * ATF·음성 입력 토글 단축키(Ctrl/Alt/Super 조합)인지 판정한다 — auto_english divert 와
      * 같은 selective-bypass 예외. true 면 호출부가 blanket bypass 를 건너뛰어 키가
      * 일반 ProcessKeyEvent 경로로 가고, 최종 판정은 engine 의 정확-일치
      * (`atf_hotkey_kind`)가 내린다: engine 매칭 시 consumed=true 로 키 소비(앱
@@ -947,7 +947,8 @@ export class KeyHandler {
         try {
             const cfg = this._dbusIME ? this._dbusIME.getCachedConfig() : null;
             const atf = cfg && cfg.engine ? cfg.engine.auto_typefix : null;
-            if (!atf) return false;
+            const voice = cfg && cfg.engine ? cfg.engine.voice : null;
+            if (!atf && !voice) return false;
             const name = EVDEV_TO_KEYNAME.get(evdevKeycode);
             if (!name) return false;
             const ctrl = (state & X11_CONTROL_MASK) !== 0;
@@ -956,10 +957,13 @@ export class KeyHandler {
             const shift = (state & X11_SHIFT_MASK) !== 0;
             // Ctrl/Alt/Super 전무 → bypass 분기 자체에 안 들어오지만 방어적으로.
             if (!ctrl && !alt && !superKey) return false;
+            // 음성 입력 토글 단축키(`engine.voice.toggle_keys`, 기본 Super+Shift+A)도
+            // 같은 문법·같은 우회 예외다 — 엔진이 소비하고 데몬이 Voice.Toggle 을 부른다.
             const lists = [
-                atf.toggle_enabled_keys,
-                atf.toggle_forward_keys,
-                atf.toggle_reverse_keys,
+                atf ? atf.toggle_enabled_keys : null,
+                atf ? atf.toggle_forward_keys : null,
+                atf ? atf.toggle_reverse_keys : null,
+                voice ? voice.toggle_keys : null,
             ];
             for (const list of lists) {
                 if (!Array.isArray(list)) continue;

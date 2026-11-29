@@ -751,6 +751,11 @@ unim-cli config set auto-typefix-toggle-keys ""
 <li>Accessibility note: with <code>toggle-announce-beep</code> enabled, this toggle also announces its state with a differential beep (two high beeps = on / one low beep = off), just like the Korean/English switch sound — <strong>on both Windows and Linux</strong> (on Linux the daemon plays the tone via whichever of <code>paplay</code>/<code>pw-cat</code>/<code>aplay</code> it finds on PATH; if none exist, it's a silent no-op). Default is off — see the accessibility note in <a href="#user-guide--41-koreanenglish-mode-toggle">4.1</a>.</li>
 </ul>
 </blockquote>
+<h6 id="user-guide--voice-input-toggle-hotkey-linux">Voice input toggle hotkey (Linux)</h6>
+<p>Press <strong><code>Super+Shift+A</code></strong> to turn voice input on, and press it again to turn it off (works in both Korean and English mode; the key is not passed on to the app). The voice input service (<code>unim-voice</code>) must be installed, and the hotkey does nothing in password/PIN fields. Change the key in the settings app's "Voice Input" group or from the CLI (comma-separated for several keys, empty = disabled). Scripts can do the same with <code>unim-cli voice toggle</code> (<code>start</code> and <code>stop</code> also exist). While voice input is listening, pressing <strong><code>Esc</code></strong> also stops it (what you already said is kept). If you are mid-composition or a Hanja/special-character popup is open, Esc closes that first and voice keeps listening.</p>
+<pre><code class="language-bash">unim-cli config set voice-toggle-keys "Super+Shift+A,Super+F10"
+unim-cli voice toggle
+</code></pre>
 <h5 id="user-guide--password-field-auto-protection">Password-field auto-protection</h5>
 <p>In password and PIN fields, AutoTypeFix <strong>turns off automatically.</strong> When the app reports "this field is a password" (<code>content_purpose</code>), UNIM stops both forward and reverse correction while you are in that field, and also clears any keystroke-observation buffer and undo history already accumulated. This keeps a password typed like <code>dkssud</code> from being auto-corrected into Korean and corrupted.</p>
 <ul>

@@ -718,6 +718,23 @@ msgstr "Toggles reverse (KO→EN) correction only."
 msgid "역방향 토글 단축키"
 msgstr "Reverse toggle shortcut"
 
+# ── 음성 입력 (Linux 전용) ──
+
+msgid "음성 입력"
+msgstr "Voice Input"
+
+msgid "지정한 키를 누르면 음성 입력을 켜거나 끕니다. 비워 두면 사용하지 않습니다. Super+Shift+A 처럼 수정자 조합도 쓸 수 있으며, 한글·영문 모드와 관계없이 동작하고 이 키는 앱으로 전달되지 않습니다."
+msgstr "Pressing the assigned key turns voice input on or off. Leave empty to disable. Modifier combos such as Super+Shift+A are supported; it works in both Korean and English mode and the key is not passed on to the app."
+
+msgid "음성 입력 토글 단축키"
+msgstr "Voice input toggle shortcut"
+
+msgid "기본값은 Super+Shift+A 입니다. 음성 입력 서비스(unim-voice)가 설치돼 있어야 합니다. 음성 입력 중에 Esc 를 눌러도 멈춥니다."
+msgstr "Default is Super+Shift+A. The voice input service (unim-voice) must be installed. Pressing Esc while voice input is listening also stops it."
+
+msgid "예: Super+Shift+A, Super+F10"
+msgstr "e.g. Super+Shift+A, Super+F10"
+
 # ── 앱별 강제 모드 (F1) ──
 
 msgid "영문"

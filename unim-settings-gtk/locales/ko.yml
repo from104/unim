@@ -47,6 +47,13 @@ row_auto_english_enable: "자동 영문 전환 사용"
 row_auto_english_triggers: "트리거 키"
 row_auto_english_triggers_subtitle: "쉼표 구분. key:<이름> 은 KeyCode 비교, char:<문자> 는 키맵 산출 문자 비교 (비-QWERTY 안전). key:Ctrl+B 처럼 Ctrl/Alt/Super 조합도 가능(키는 앱으로 통과). 예: key:Escape, char:/, key:Ctrl+B"
 
+# 음성 입력 (Linux 전용)
+group_voice: "음성 입력"
+group_voice_desc: "말로 입력합니다. 단축키를 누르면 듣기를 시작하고, 다시 누르면 멈춥니다."
+row_voice_toggle_keys: "음성 입력 토글 단축키"
+row_voice_toggle_keys_subtitle: "쉼표로 구분 (예: Super+Shift+A, Super+F10 — 비워두면 사용 안 함)"
+row_voice_toggle_keys_tooltip: "지정한 키를 누르면 음성 입력을 켜거나 끕니다. 한글·영문 모드와 상관없이 항상 동작하며, 이 키는 앱으로 전달되지 않습니다. 쉼표로 여러 개를 지정할 수 있고, 각 항목은 단일 키 또는 Super+Shift+A 같은 수정자 조합이 가능합니다(지정한 수정자만 정확히 눌렸을 때 동작). 기본값은 Super+Shift+A 이며, 비워두면 이 단축키는 동작하지 않습니다. 음성 입력 서비스(unim-voice)가 설치돼 있어야 합니다. 음성 입력 중에 Esc 를 눌러도 멈춥니다(조합 중이거나 팝업이 열려 있으면 그쪽이 먼저)."
+
 # 접근성 (I7 한/영 전환 능동 통지)
 group_accessibility: "접근성"
 row_toggle_announce_beep: "한/영 전환 소리 알림"

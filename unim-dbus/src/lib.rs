@@ -17,6 +17,7 @@ pub mod interfaces;
 pub mod notify_task;
 pub mod replace_verify;
 pub mod service;
+pub mod voice_client;
 
 /// DBus 버스 이름
 pub const BUS_NAME: &str = "org.atit.unim.InputMethod";

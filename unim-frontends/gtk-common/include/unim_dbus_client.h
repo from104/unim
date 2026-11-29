@@ -111,6 +111,15 @@ gchar* unim_dbus_get_preedit(UnimDbusContext *ctx);
 gboolean unim_dbus_is_composing(UnimDbusContext *ctx);
 
 /**
+ * 음성 입력이 듣는 중인지 (음성 서비스 StateChanged 구독값).
+ * 프런트가 조합 없을 때 Esc 를 앱으로 바이패스하지 않고 데몬에 보낼지 정하는 데 쓴다.
+ *
+ * @param ctx 컨텍스트
+ * @return 듣는 중(listening·processing)이면 TRUE
+ */
+gboolean unim_dbus_voice_active(UnimDbusContext *ctx);
+
+/**
  * 커서 위치 보고 (팝업 포지셔닝용)
  * 
  * @param ctx 컨텍스트
