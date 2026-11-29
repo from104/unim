@@ -41,6 +41,9 @@ DEB_DIR := $(CURDIR)/debs
 # Cargo: sudo 실행 시에도 원래 유저의 rustup cargo를 사용
 _REAL_HOME := $(or $(shell [ -n "$$SUDO_USER" ] && eval echo ~$$SUDO_USER),$(HOME))
 CARGO ?= $(or $(shell which cargo 2>/dev/null),$(wildcard $(_REAL_HOME)/.cargo/bin/cargo),cargo)
+# build-rust 에 덧붙일 cargo 인자. deb/rpm 은 unim-voice 를 따로(Vulkan) 빌드하므로
+# 중복 컴파일을 피하려고 `CARGO_WS_EXTRA="--exclude unim-voice"` 를 넘긴다.
+CARGO_WS_EXTRA ?=
 export RUSTUP_HOME ?= $(_REAL_HOME)/.rustup
 export CARGO_HOME ?= $(_REAL_HOME)/.cargo
 
@@ -55,7 +58,7 @@ endef
 
 # ─── Phony ───────────────────────────────────────────────────────────────────
 
-.PHONY: all help build build-rust build-frontends build-tests clean clean-all xim-fork-diff \
+.PHONY: all help build build-rust build-voice build-frontends build-tests clean clean-all xim-fork-diff \
         test-apps test-app test-apps-list check-runtime-x11 \
         gen-popup-css gen-popup-css-check \
         help-html check-help-html \
@@ -180,7 +183,15 @@ build-rust:
 	# 이름으로** 해석한다(`No rule to make target '-j'`). 2026-08-10 v0.4.0 에서
 	# linux-rpm 잡이 이것으로 깨져 릴리스에 rpm 이 빠졌다. deb 는 `%make_build` 를
 	# 안 거쳐 무사했다. cargo 는 자체 병렬성을 쓰므로 잃는 것이 없다.
-	@UNIM_DATADIR=$(DATADIR) MAKEFLAGS= $(CARGO) build --release --workspace
+	@UNIM_DATADIR=$(DATADIR) MAKEFLAGS= $(CARGO) build --release --workspace $(CARGO_WS_EXTRA)
+
+# 음성 입력(unim-voice) 배포용 빌드 — Vulkan(GPU) 켬. 빌드에 glslc·SPIR-V 헤더·
+# libvulkan-dev 필요(voice-input-plan.md §4). GPU 가 없는 기계에서는 런타임에 CPU 로
+# 내려가므로 한 바이너리로 둘 다 된다. 일반 `make build` 는 개발 편의상 GPU 없이
+# 빌드한다(unim-voice 도 기본 기능으로 함께 빌드). 패키지(deb/rpm)는 반드시 이쪽.
+build-voice:
+	@echo "🔨 Building unim-voice (Vulkan)..."
+	@MAKEFLAGS= $(CARGO) build --release -p unim-voice --features vulkan
 
 build-frontends: build-rust
 	@echo "🔨 Building IM Frontends..."
@@ -272,8 +283,9 @@ install-popup-service:
 	# 를 회피한다. unim-daemon InputMethod.service 와 동일 패턴.
 	sed "s|@BINDIR@|$(BINDIR)|g" scripts/org.atit.unim.PopupService.service > $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.PopupService.service && chmod 644 $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.PopupService.service
 
-# 음성 입력(unim-voice) — 3단계 시험용. 아직 `install` 에 묶지 않는다(패키징은 5단계).
-# 모델(~/.local/share/unim/models/ 등)은 따로 받아야 한다. Toggle 첫 호출 때 D-Bus 가 띄운다.
+# 음성 입력(unim-voice) — 별도 선택 설치 패키지(`unim-voice`). `install` 에는 묶지 않는다.
+# 먼저 `make build-voice`(Vulkan). 모델(~886MB)은 포함하지 않는다 — 따로 받아
+# ~/.local/share/unim/models/ 등에 둔다. Toggle 첫 호출 때 D-Bus 가 띄운다.
 install-voice:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DBUS_SERVICES_DIR)
 	install -m 755 target/release/unim-voice $(DESTDIR)$(BINDIR)/

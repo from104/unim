@@ -191,11 +191,11 @@ jobs:
         run: |
           set -euo pipefail
           ls -la debs/
-          # 레그당 11개 × 3 레그 = 33. 매트릭스 구성 변경 시 이 수와
+          # 레그당 12개 × 3 레그 = 36. 매트릭스 구성 변경 시 이 수와
           # scripts/build-linux-matrix.sh 의 표를 함께 갱신할 것.
           count=$(ls debs/*.deb | wc -l)
-          if [[ "$count" -ne 33 ]]; then
-            echo "::error::팬인된 .deb 가 33개가 아닙니다 (실제 $count) — 누락 레그 의심"
+          if [[ "$count" -ne 36 ]]; then
+            echo "::error::팬인된 .deb 가 36개가 아닙니다 (실제 $count) — 누락 레그 의심"
             exit 1
           fi
           for t in ubuntu24.04 ubuntu26.04 debian13; do
@@ -216,7 +216,7 @@ jobs:
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           name: UNIM ${{ steps.ver.outputs.version }}
-          # 33개 .deb + 배포판별 매니페스트 3종 + 레거시 별칭 1종.
+          # 36개 .deb + 배포판별 매니페스트 3종 + 레거시 별칭 1종.
           # ddeb/buildinfo/changes 는 첨부하지 않음.
           files: |
             debs/*.deb

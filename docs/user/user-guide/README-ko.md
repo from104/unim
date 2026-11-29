@@ -64,8 +64,9 @@ less install.sh && bash install.sh
 [Releases](https://github.com/from104/unim/releases) 에서 `unim*_<버전>-1_{amd64,all}.deb` 전부와 `SHA256SUMS` 를 같은 디렉토리에 받아 검증 후 설치한다.
 
 ```bash
-# 체크섬 검증 (예: 0.4.0-1 — 11개 패키지)
-sha256sum -c SHA256SUMS
+# 체크섬 검증 (11개 패키지, 선택 설치인 음성 입력 unim-voice 까지 12개)
+# --ignore-missing: 받지 않은 패키지(예: unim-voice)는 건너뛴다
+sha256sum -c --ignore-missing SHA256SUMS
 
 # 패키지 설치 (apt 가 의존성을 자동 해결)
 sudo apt install ./unim*.deb
@@ -797,7 +798,9 @@ unim-cli config set auto-typefix-toggle-keys ""
 <!-- @platform:linux -->
 ##### 음성 입력 토글 단축키 (리눅스)
 
-**`Super+Shift+A`** 를 누르면 음성 입력을 켜고, 다시 누르면 끈다(한글·영문 모드와 무관, 이 키는 앱으로 전달되지 않는다). 음성 입력 서비스(`unim-voice`)가 설치돼 있어야 하고, 비밀번호·PIN 칸에서는 동작하지 않는다. 키는 설정 앱의 「음성 입력」 그룹이나 CLI로 바꾼다(쉼표로 여러 개, 비우면 사용 안 함). 스크립트에서는 `unim-cli voice toggle` (`start`·`stop` 도 있음)로 같은 동작을 부를 수 있다. 음성 입력 중에는 **`Esc`** 를 눌러도 멈춘다(말한 글은 그대로 남는다). 글자를 조합 중이거나 한자·특수문자 팝업이 열려 있으면 Esc 가 먼저 그것을 닫고 음성은 계속 듣는다.
+**`Super+Shift+A`** 를 누르면 음성 입력을 켜고, 다시 누르면 끈다(한글·영문 모드와 무관, 이 키는 앱으로 전달되지 않는다). 음성 입력은 **`unim-voice` 패키지를 따로 설치**해야 하고(기본 설치에는 들어 있지 않다. `install.sh --with-voice`, 또는 Releases 에서 `unim-voice_*.deb`·`unim-voice-*.rpm` 을 받아 `sudo apt install ./unim-voice_*.deb`·`sudo dnf install ./unim-voice-*.rpm`), 음성 모델(약 886MB)은 패키지에 없으니 따로 받아 둬야 한다. 또 비밀번호·PIN 칸에서는 동작하지 않는다. 키는 설정 앱의 「음성 입력」 그룹이나 CLI로 바꾼다(쉼표로 여러 개, 비우면 사용 안 함). 스크립트에서는 `unim-cli voice toggle` (`start`·`stop` 도 있음)로 같은 동작을 부를 수 있다. 음성 입력 중에는 **`Esc`** 를 눌러도 멈춘다(말한 글은 그대로 남는다). 글자를 조합 중이거나 한자·특수문자 팝업이 열려 있으면 Esc 가 먼저 그것을 닫고 음성은 계속 듣는다.
+
+연산 장치(음성 인식을 돌리는 곳)는 설정 앱의 「음성 입력 → 연산 장치」나 `unim-cli config set voice-backend auto|gpu|cpu` 로 고른다. 기본 `auto` 는 GPU 가 있으면 GPU 를, 없으면 CPU 를 쓴다. CPU 도 정확도는 GPU 와 같지만 훨씬 느리다(10초 말에 몇 초). GPU 를 쓸 수 없으면(GPU 가 없거나, 설치된 unim-voice 가 GPU 없이 빌드됐으면) 설정 앱이 이 항목을 잠그고 CPU 로 받아쓴다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
 
 ```bash
 unim-cli config set voice-toggle-keys "Super+Shift+A,Super+F10"

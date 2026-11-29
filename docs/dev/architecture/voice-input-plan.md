@@ -109,8 +109,8 @@ async fn commit_external_text(&self, text: &str, source: &str) -> zbus::fdo::Res
    - 채점: `python3 -I ~/work/vibevoice-eval/results/cer2.py <tsv> ~/work/vibevoice-eval/audio/my_refs.json`
 3. **마이크 캡처 + Toggle D-Bus + auto-activation**, 녹음 중 인디케이터 표시.
 4. **단축키·트레이·CLI 트리거**, 설정 항목(모델 경로, 백엔드 auto/vulkan/cpu, 단어목록, 최대 길이).
-5. **패키징**: deb/rpm에 바이너리와 D-Bus service 파일. 모델은 패키지에 넣지 않는다(886MB). 별도 다운로드 스크립트나 안내를 둔다.
-6. 2차: 부분 결과 preedit, 편집 명령, 치환표, Windows(TSF) 이식. transcribe.cpp가 Windows Vulkan을 지원한다.
+5. **패키징** (2026-11-29 결정·구현, §5.7): **별도 선택 설치 패키지 `unim-voice`**(deb/rpm). 배포 빌드는 Vulkan(GPU) 켬 — `make build-voice`. 모델은 패키지에 넣지 않는다(886MB). 별도 다운로드 스크립트나 안내를 둔다.
+6. 2차: 부분 결과 preedit, 편집 명령, 치환표, Windows(TSF) 이식(별도 선택 모듈 — §5.7). transcribe.cpp가 Windows Vulkan을 지원한다.
 
 ## 4. 빌드 환경 메모 (gofu에서 확인됨)
 
@@ -249,3 +249,21 @@ D-Bus 시그널(`StateChanged`·`Level`·`Result`·`Unrecognized`) 하나이고,
   포커스를 안 뺏은 것이다.
 - 미검증: KWin·wlroots Wayland 실기. 그리고 Wayland 프런트엔드가 CommitText 를 받지 않아 그쪽은 글 입력 자체가 아직 안 된다.
 - POPUP_SPEC §12.3.1 에 음성 막대 표를 더했다(기현님 승인 2026-11-26).
+- 연산 장치 설정(`engine.voice.backend` = auto|gpu|cpu, 2026-11-29): CPU(Ryzen 5 5600T) CER 3.73% 로 GPU 와 같고 처리 시간은 말한 길이의 평균 0.57배(최대 0.88배, 육성 10개) vs Vulkan(RTX 5060 Ti) 0.010배. GPU 없는 PC 에서도 쓸 만하다고 보고 설정으로 고르게 했다. 동작·GPU 감지(`--list-devices`)는 IME_BEHAVIOR §3.13.
+
+### 5.7 패키징 결정 — 별도 선택 모듈 (2026-11-29, 기현님 "별도의 unim-voice 패키지로 분리해라. 윈도우도 모듈처럼.")
+
+- **Linux**: 바이너리 패키지 `unim-voice`(deb·rpm 각 1개, 배포판 6종 모두)로 분리한다. `unim` 메타 패키지는 끌어오지
+  않고 `Suggests` 만 건다. 내용물은 `/usr/bin/unim-voice` 와 D-Bus 서비스 `org.atit.unim.Voice.service`
+  (`Exec=/usr/bin/unim-voice --serve`). Depends 는 `unim-common (= 같은 버전)` + 공유 라이브러리(libvulkan1 은 shlibs),
+  Recommends 는 Vulkan 드라이버(`mesa-vulkan-drivers | vulkan-icd`).
+- **Vulkan 빌드가 배포 기본**: `make build-voice` = `cargo build --release -p unim-voice --features vulkan`.
+  GPU 가 없으면 런타임에 CPU 로 내려가므로 한 패키지로 둘 다 된다. 빌드 의존성은 `glslc`·`spirv-headers`·`libvulkan-dev`
+  (Fedora/EL: `glslc`·`spirv-headers-devel`·`vulkan-loader-devel`). 일반 `make build` 는 개발 편의상 GPU 없이 함께 빌드하되,
+  패키지 빌드(debian/rules·spec)는 워크스페이스 빌드에서 unim-voice 를 빼고(`CARGO_WS_EXTRA="--exclude unim-voice"`)
+  Vulkan 으로 따로 빌드한다(whisper.cpp 이중 컴파일 방지).
+- **모델은 패키지 밖**(약 886MB): 사용자가 받아 `~/.local/share/unim/models/` 에 둔다.
+- **`install.sh`**: 기본은 unim-voice 제외, `--with-voice` 로 포함(이미 설치돼 있으면 업데이트에 함께 올림).
+  릴리스 자산 개수 기대치: 레그당 .deb·.rpm 11→12, 팬인 합계 33→36.
+- **Windows**: 아직 미구현(코드 이식 없음). 이식 때도 **본 MSI 와 분리된 선택 구성요소**로 낸다 — 별도 MSI 또는 MSI 의
+  기본 꺼진 Feature 중 하나(방식은 이식 때 정한다). 현재 windows-msi.yml·WiX 는 unim-voice 를 끌어들이지 않는다(확인함).

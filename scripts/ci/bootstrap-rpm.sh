@@ -9,7 +9,7 @@
 #   - CRB   : libadwaita-devel, qt6-qtbase-private-devel (2026-08 실측)
 #   - EPEL  : qt5-qtbase-devel/-private-devel(5.15.18), rpmlint
 #     → RHEL 10 본체는 Qt5 를 제거했지만 EPEL 이 패키징하므로 spec 조건 분기
-#       없이 Fedora 와 같은 11개 구성을 유지한다. 런타임에도 EPEL 필요
+#       없이 Fedora 와 같은 12개 구성을 유지한다. 런타임에도 EPEL 필요
 #       (unim-im-qt 의 Qt5 절반) — install.sh 가 안내한다.
 
 set -euo pipefail

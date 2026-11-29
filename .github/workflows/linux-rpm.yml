@@ -44,7 +44,7 @@ jobs:
           - { image: 'fedora:44',    tag: fedora44 }
           # el10 은 CRB(qt6 private/libadwaita devel) + EPEL(Qt5) 을 쓴다 —
           # bootstrap-rpm.sh 가 활성화. RHEL 본체는 Qt5 를 제거했지만 EPEL 이
-          # 패키징하므로 Fedora 와 같은 11개 구성이 유지된다.
+          # 패키징하므로 Fedora 와 같은 12개 구성이 유지된다.
           - { image: 'almalinux:10', tag: el10 }
 
     steps:
@@ -173,10 +173,10 @@ jobs:
         run: |
           set -euo pipefail
           ls -la rpms/
-          # 레그당 11개 × 3 레그 = 33. 매트릭스 변경 시 이 수도 함께 갱신.
+          # 레그당 12개 × 3 레그 = 36. 매트릭스 변경 시 이 수도 함께 갱신.
           count=$(ls rpms/*.rpm | wc -l)
-          if [[ "$count" -ne 33 ]]; then
-            echo "::error::팬인된 .rpm 이 33개가 아닙니다 (실제 $count) — 누락 레그 의심"
+          if [[ "$count" -ne 36 ]]; then
+            echo "::error::팬인된 .rpm 이 36개가 아닙니다 (실제 $count) — 누락 레그 의심"
             exit 1
           fi
           for t in fedora43 fedora44 el10; do

@@ -329,8 +329,9 @@ less install.sh &amp;&amp; bash install.sh
 </code></pre>
 <h5 id="user-guide--method-2--manual-download-from-releases">Method 2 — manual download from Releases</h5>
 <p>Grab every <code>unim*_&lt;version&gt;-1_{amd64,all}.deb</code> plus <code>SHA256SUMS</code> from <a href="https://github.com/from104/unim/releases">Releases</a> into the same directory, verify, and install.</p>
-<pre><code class="language-bash"># Verify checksums (e.g. 0.4.0-1 — 11 packages)
-sha256sum -c SHA256SUMS
+<pre><code class="language-bash"># Verify checksums (11 packages; 12 with the optional voice input package unim-voice)
+# --ignore-missing: skip packages you did not download (e.g. unim-voice)
+sha256sum -c --ignore-missing SHA256SUMS
 
 # Install (apt resolves dependencies automatically)
 sudo apt install ./unim*.deb
@@ -752,7 +753,8 @@ unim-cli config set auto-typefix-toggle-keys ""
 </ul>
 </blockquote>
 <h6 id="user-guide--voice-input-toggle-hotkey-linux">Voice input toggle hotkey (Linux)</h6>
-<p>Press <strong><code>Super+Shift+A</code></strong> to turn voice input on, and press it again to turn it off (works in both Korean and English mode; the key is not passed on to the app). The voice input service (<code>unim-voice</code>) must be installed, and the hotkey does nothing in password/PIN fields. Change the key in the settings app's "Voice Input" group or from the CLI (comma-separated for several keys, empty = disabled). Scripts can do the same with <code>unim-cli voice toggle</code> (<code>start</code> and <code>stop</code> also exist). While voice input is listening, pressing <strong><code>Esc</code></strong> also stops it (what you already said is kept). If you are mid-composition or a Hanja/special-character popup is open, Esc closes that first and voice keeps listening.</p>
+<p>Press <strong><code>Super+Shift+A</code></strong> to turn voice input on, and press it again to turn it off (works in both Korean and English mode; the key is not passed on to the app). Voice input needs the <strong><code>unim-voice</code> package, installed separately</strong> (it is not part of the default install: use <code>install.sh --with-voice</code>, or download <code>unim-voice_*.deb</code> / <code>unim-voice-*.rpm</code> from Releases and run <code>sudo apt install ./unim-voice_*.deb</code> / <code>sudo dnf install ./unim-voice-*.rpm</code>), and the speech model (about 886 MB) is not in the package and must be downloaded separately. Also, the hotkey does nothing in password/PIN fields. Change the key in the settings app's "Voice Input" group or from the CLI (comma-separated for several keys, empty = disabled). Scripts can do the same with <code>unim-cli voice toggle</code> (<code>start</code> and <code>stop</code> also exist). While voice input is listening, pressing <strong><code>Esc</code></strong> also stops it (what you already said is kept). If you are mid-composition or a Hanja/special-character popup is open, Esc closes that first and voice keeps listening.</p>
+<p>The compute device that runs speech recognition is set in the settings app (Voice input, Compute device) or with <code>unim-cli config set voice-backend auto|gpu|cpu</code>. The default, <code>auto</code>, uses the GPU when there is one and the CPU otherwise. The CPU is just as accurate as the GPU but much slower (a few seconds for 10 seconds of speech). If the GPU cannot be used (no GPU, or the installed unim-voice was built without GPU support), the settings app locks this item and the CPU is used. A change takes effect the next time you turn voice input on.</p>
 <pre><code class="language-bash">unim-cli config set voice-toggle-keys "Super+Shift+A,Super+F10"
 unim-cli voice toggle
 </code></pre>

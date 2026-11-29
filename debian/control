@@ -20,7 +20,10 @@ Build-Depends: debhelper-compat (= 13),
                libwayland-dev,
                libxkbcommon-dev,
                libx11-dev,
-               libxcb1-dev
+               libxcb1-dev,
+               glslc,
+               spirv-headers,
+               libvulkan-dev
 Standards-Version: 4.7.0
 Homepage: https://github.com/from104/unim
 Vcs-Git: https://github.com/from104/unim.git
@@ -190,6 +193,23 @@ Description: UNIM Typing Practice — WPM/accuracy/heatmap on any Hangul keymap
  error rate. After each session the per-key error heatmap is
  painted on top of the keyboard.
 
+Package: unim-voice
+Architecture: any
+Depends: unim-common (= ${binary:Version}),
+         ${shlibs:Depends},
+         ${misc:Depends}
+Recommends: mesa-vulkan-drivers | vulkan-icd
+Description: UNIM voice input — offline speech-to-text typing (optional)
+ Optional voice input for UNIM: press the voice hotkey, speak, and the
+ recognized Korean text is typed into the focused field. Recognition runs
+ entirely on this machine (no network) and uses the GPU through Vulkan when
+ one is available, falling back to the CPU otherwise.
+ .
+ The speech model (about 886 MB) is NOT included in this package. Download
+ it separately and place it under ~/.local/share/unim/models/ — see the
+ voice input section of the UNIM user guide. The `unim` meta-package does
+ not install this package; install it explicitly.
+
 # GAP-dpkg-02: unim-gnome·unim(메타) 는 Architecture: all 이라 ${source:Version}
 # 를 쓴다 — Debian 정책상 arch:all 패키지가 같은 소스에서 나온 arch:any 패키지에
 # 의존할 때는 ${binary:Version}(빌드 아키텍처별로 값이 달라질 수 있음) 대신
@@ -226,6 +246,7 @@ Depends: unim-common (= ${source:Version}),
          unim-typing-practice (= ${source:Version}),
          unim-gnome (= ${source:Version}),
          ${misc:Depends}
+Suggests: unim-voice
 Description: Korean Input Method Engine — full stack (meta-package)
  Meta-package that pulls in the complete UNIM Korean Input Method
  Engine: core engine, every IM module, every protocol frontend,
