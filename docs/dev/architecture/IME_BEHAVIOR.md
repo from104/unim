@@ -193,6 +193,32 @@ A·Shift+A·Super+A·Super+Shift+Alt+A 는 통과한다). 비우면 단축키를
   이벤트 keyval 도 `gdk_keyval_to_lower` 로 낮춰 비교한다(Shift·CapsLock 에 keyval 대소문자가 바뀜).
 - **Windows**: 미구현. 엔진이 핫키를 켜지 않으므로 해당 조합은 종전대로 앱에 통과한다.
 
+#### 음성 입력 연산 장치 (`engine.voice.backend`)
+
+`auto`(기본) · `gpu` · `cpu` (CLI 키 `voice-backend`, GUI "연산 장치"). `auto` 는 Vulkan GPU 를 우선
+쓰고 없으면 CPU, `gpu` 는 Vulkan 강제, `cpu` 는 CPU 강제다. 필드 부재(구설정)·알 수 없는 값은 `auto`
+(오타 하나로 config.yaml 전체가 손상 판정되지 않게 `#[serde(other)]`). 실측(2026-11-29, 육성 10개): CPU
+(Ryzen 5 5600T) CER 3.73% 로 GPU 와 같고, 처리 시간은 말한 길이의 평균 0.57배(최대 0.88배)인 반면
+Vulkan(RTX 5060 Ti)은 0.010배 — CPU 도 쓸 만하지만 훨씬 느리다.
+
+- **서비스가 읽는 시점**: `unim-voice` 는 시작할 때 `--backend` 가 없으면 config.yaml 의 값을 읽는다
+  (파일 없음·깨짐 → `auto`; 읽기 전용이라 손상 복구를 일으키지 않는다).
+- **바꾸면 즉시 반영**: 데몬이 설정 리로드에서 값 변화를 보면 **떠 있는 서비스에만** `Quit` 을 보낸다
+  (`NameHasOwner` 확인 — 안 떠 있으면 아무것도 안 하고, D-Bus 활성화로 모델을 새로 올리지 않는다).
+  `Quit` 은 듣는 중이면 글 확정 없이 버리고 프로세스를 끝내며, 다음 `Toggle` 때 새 설정으로 다시 뜬다.
+  데몬의 음성 호출(`Toggle`·`Stop`·`Quit`)은 **한 전용 스레드가 차례대로** 보낸다 — `Quit` 뒤에는 옛 프로세스가
+  버스 이름을 놓을 때까지(최대 3초) 기다렸다가 다음 호출을 보내므로, 설정을 바꾼 직후 누른 단축키가 끝나가는
+  옛 프로세스에 닿아 사라지지 않는다.
+- **GPU 확인**: 설정 화면(GTK·Slint)과 CLI 는 `unim-voice --list-devices`(GPU 줄 `gpu\t<종류>\t<이름>`,
+  소프트웨어 Vulkan 은 CPU 형이라 제외, 약 3초 제한)로 이 컴퓨터의 GPU 를 백그라운드에서 조사한다.
+  **GPU 가 있으면** "GPU (장치 이름)" 으로 표시한다. **없음이 확인되면** 설정 화면은 행을 비활성으로 두고
+  부제로 알린다(저장된 값은 그대로 — 나중에 GPU 가 생기면 원래대로). CLI `config set voice-backend gpu` 는
+  경고 한 줄만 낸다(막지 않음). 확인 중·알 수 없음(바이너리 없음·시간 초과)은 막지 않는다.
+- **런타임 폴백**: 설정이 `gpu` 인데 GPU 가 없으면 서비스는 실패하지 않고 CPU 로 내려가며 경고 로그를 남긴다.
+  ⚠️ `--list-devices` 는 Vulkan 으로 빌드된 `unim-voice`(`--features vulkan`)에서만 GPU 를 본다. GPU 없이 빌드된
+  `unim-voice` 는 GPU 가 있어도 빈 출력 → 설정 화면이 행을 잠근다(그 바이너리는 실제로 GPU 를 못 쓰므로 맞는 동작,
+  부제도 "GPU 가 없거나 GPU 를 지원하지 않는 unim-voice" 로 둘 다 말한다). 배포 패키지는 Vulkan 빌드여야 한다.
+
 #### 음성 입력 중 Esc = 중지 (Windows Win+H 와 같은 UX)
 
 음성 입력이 **듣는 중**일 때 수정자 없는 `Esc` 를 누르면 엔진이 키를 소비(앱에 전달 안 됨)하고

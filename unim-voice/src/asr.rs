@@ -32,6 +32,25 @@ impl From<BackendChoice> for Backend {
     }
 }
 
+/// 이 컴퓨터에서 쓸 수 있는 GPU 한 대 (`--list-devices` 출력 한 줄).
+pub struct GpuDevice {
+    pub kind: String,
+    pub description: String,
+}
+
+/// 백엔드를 초기화하고 GPU(`Gpu`·`Igpu`)만 돌려준다. 소프트웨어 Vulkan(lavapipe 등)은
+/// CPU 형으로 보고돼 자연히 빠진다. 이 빌드에 Vulkan 이 없으면 항상 빈 목록이다.
+pub fn gpu_devices() -> Vec<GpuDevice> {
+    if transcribe_cpp::init_backends_default().is_err() {
+        return Vec::new();
+    }
+    transcribe_cpp::devices()
+        .into_iter()
+        .filter(|d| matches!(d.device_type, transcribe_cpp::DeviceType::Gpu | transcribe_cpp::DeviceType::Igpu))
+        .map(|d| GpuDevice { kind: d.kind, description: d.description })
+        .collect()
+}
+
 /// 한 번 인식한 결과.
 pub struct Recognized {
     pub text: String,
@@ -56,6 +75,13 @@ impl Asr {
     /// 모델을 올리고 예열까지 마친다.
     pub fn load(model_path: &Path, backend: BackendChoice, prompt: Option<crate::vocab::Prompt>) -> Result<Self, String> {
         transcribe_cpp::init_backends_default().map_err(|e| format!("백엔드 초기화 실패: {e}"))?;
+        // GPU 를 못 박았는데 이 컴퓨터에 GPU 가 없으면 실패하지 않고 CPU 로 내려간다.
+        let backend = if backend == BackendChoice::Vulkan && gpu_devices().is_empty() {
+            eprintln!("unim-voice: 경고: GPU 를 찾지 못해 CPU 로 받아씁니다");
+            BackendChoice::Cpu
+        } else {
+            backend
+        };
         let mopts = ModelOptions { backend: backend.into(), ..Default::default() };
         let model = Model::load_with(model_path, &mopts)
             .map_err(|e| format!("모델 로드 실패({}): {e}", model_path.display()))?;

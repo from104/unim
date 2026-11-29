@@ -14,6 +14,8 @@ path = "src/main.rs"
 [dependencies]
 unim = { path = ".." }
 unim-dbus = { path = "../unim-dbus" }
+# GPU 조사 헬퍼(voice_devices)만 쓴다 — 트레이(ksni)는 끈다.
+unim-gui-common = { path = "../unim-gui-common", default-features = false }
 clap = { version = "4.5.1", features = ["derive"] }
 rust-i18n = "3"
 dialoguer = "0.11"

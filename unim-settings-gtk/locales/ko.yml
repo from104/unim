@@ -53,6 +53,14 @@ group_voice_desc: "말로 입력합니다. 단축키를 누르면 듣기를 시�
 row_voice_toggle_keys: "음성 입력 토글 단축키"
 row_voice_toggle_keys_subtitle: "쉼표로 구분 (예: Super+Shift+A, Super+F10 — 비워두면 사용 안 함)"
 row_voice_toggle_keys_tooltip: "지정한 키를 누르면 음성 입력을 켜거나 끕니다. 한글·영문 모드와 상관없이 항상 동작하며, 이 키는 앱으로 전달되지 않습니다. 쉼표로 여러 개를 지정할 수 있고, 각 항목은 단일 키 또는 Super+Shift+A 같은 수정자 조합이 가능합니다(지정한 수정자만 정확히 눌렸을 때 동작). 기본값은 Super+Shift+A 이며, 비워두면 이 단축키는 동작하지 않습니다. 음성 입력 서비스(unim-voice)가 설치돼 있어야 합니다. 음성 입력 중에 Esc 를 눌러도 멈춥니다(조합 중이거나 팝업이 열려 있으면 그쪽이 먼저)."
+row_voice_backend: "연산 장치"
+row_voice_backend_subtitle: "GPU 가 없으면 CPU 로 받아씁니다. CPU 는 훨씬 느립니다(10초 말에 몇 초)."
+row_voice_backend_no_gpu: "GPU 를 쓸 수 없어 CPU 로 받아씁니다 (GPU 가 없거나, 설치된 unim-voice 가 GPU 를 지원하지 않음)."
+row_voice_backend_tooltip: "음성 인식을 돌릴 장치입니다. 자동은 GPU(Vulkan)를 먼저 쓰고 없으면 CPU 를 씁니다. CPU 도 정확도는 GPU 와 같고 시간만 더 걸립니다. 바꾸면 음성 입력 서비스가 다시 시작되어 다음에 켤 때 새 설정이 적용됩니다."
+voice_backend_auto: "자동 (GPU 우선)"
+voice_backend_gpu: "GPU"
+voice_backend_gpu_named: "GPU (%{name})"
+voice_backend_cpu: "CPU"
 
 # 접근성 (I7 한/영 전환 능동 통지)
 group_accessibility: "접근성"

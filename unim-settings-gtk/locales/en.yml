@@ -53,6 +53,14 @@ group_voice_desc: "Type by speaking. Press the shortcut to start listening and p
 row_voice_toggle_keys: "Voice input toggle shortcut"
 row_voice_toggle_keys_subtitle: "Comma-separated (e.g. Super+Shift+A, Super+F10 — leave empty to disable)"
 row_voice_toggle_keys_tooltip: "Pressing the assigned key turns voice input on or off. It works in both Korean and English mode and the key is not passed on to the app. You may list several keys separated by commas; each entry may be a single key or a modifier combination such as Super+Shift+A (it fires only when exactly the listed modifiers are held). Default is Super+Shift+A; leave empty to disable this shortcut. The voice input service (unim-voice) must be installed. Pressing Esc while voice input is listening also stops it (unless you are mid-composition or a popup is open, which take Esc first)."
+row_voice_backend: "Compute device"
+row_voice_backend_subtitle: "Falls back to the CPU when there is no GPU. The CPU is much slower (a few seconds for 10 seconds of speech)."
+row_voice_backend_no_gpu: "The GPU cannot be used (no GPU, or this unim-voice build has no GPU support), so the CPU is used."
+row_voice_backend_tooltip: "The device that runs speech recognition. Auto uses the GPU (Vulkan) first and falls back to the CPU. The CPU is just as accurate as the GPU, only slower. Changing it restarts the voice input service; the new setting applies the next time you turn it on."
+voice_backend_auto: "Auto (GPU first)"
+voice_backend_gpu: "GPU"
+voice_backend_gpu_named: "GPU (%{name})"
+voice_backend_cpu: "CPU"
 
 # Accessibility (I7 active toggle announcement)
 group_accessibility: "Accessibility"

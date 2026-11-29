@@ -771,6 +771,9 @@ enum ConfigKey {
         help = h("help_ck_voice_toggle_keys")
     )]
     VoiceToggleKeys,
+    /// 음성 입력 연산 장치 (auto, gpu, cpu)
+    #[value(name = "voice-backend", help = h("help_ck_voice_backend"))]
+    VoiceBackend,
     /// 자동 영문 모드 전환 활성화 (true, false)
     #[value(name = "auto-english", help = h("help_ck_auto_english"))]
     AutoEnglish,
@@ -1127,6 +1130,11 @@ fn config_show() {
         "{}: {}",
         t!("voice_toggle_keys_label"),
         display_keys(&config.engine.voice.toggle_keys)
+    );
+    println!(
+        "{}: {}",
+        t!("voice_backend_label"),
+        config.engine.voice.backend.as_str()
     );
     if config.engine.auto_typefix.enabled {
         let atf = &config.engine.auto_typefix;
@@ -1937,6 +1945,19 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
                     display_keys(&config.engine.voice.toggle_keys)
                 );
             }
+        }
+        // 음성 입력 연산 장치 — 값 검증 후 저장. GPU 를 골랐는데 이 컴퓨터에서 GPU 가 확인되지
+        // 않으면 경고만 한다(막지 않음 — 서비스가 CPU 로 내려간다).
+        ConfigKey::VoiceBackend => {
+            let backend = unim::config::VoiceBackend::parse(value)
+                .ok_or_else(|| t!("voice_backend_invalid", value = value).to_string())?;
+            config.engine.voice.backend = backend;
+            if backend == unim::config::VoiceBackend::Gpu
+                && unim_gui_common::voice_devices::probe().blocks_setting()
+            {
+                eprintln!("{}", t!("voice_backend_no_gpu_warn"));
+            }
+            println!("{}: {}", t!("voice_backend_label"), backend.as_str());
         }
         ConfigKey::AutoEnglish => {
             let enabled = match value.to_lowercase().as_str() {

@@ -1077,3 +1077,21 @@ msgstr "The word file is unreadable (corrupt or a newer version). Saving is bloc
 
 msgid "단어 파일을 읽을 수 없습니다"
 msgstr "The word file is unreadable"
+
+msgid "자동 (GPU 우선)"
+msgstr "Auto (GPU first)"
+
+msgid "GPU"
+msgstr "GPU"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "GPU 가 없으면 CPU 로 받아씁니다. CPU 는 훨씬 느립니다(10초 말에 몇 초)."
+msgstr "Falls back to the CPU when there is no GPU. The CPU is much slower (a few seconds for 10 seconds of speech)."
+
+msgid "GPU 를 쓸 수 없어 CPU 로 받아씁니다 (GPU 가 없거나, 설치된 unim-voice 가 GPU 를 지원하지 않음)."
+msgstr "The GPU cannot be used (no GPU, or this unim-voice build has no GPU support), so the CPU is used."
+
+msgid "연산 장치"
+msgstr "Compute device"

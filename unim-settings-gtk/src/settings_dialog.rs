@@ -854,7 +854,87 @@ fn build_voice_group(state: &State) -> adw::PreferencesGroup {
         "voice_toggle_keys",
     ));
 
+    group.add(&build_voice_backend_row(state));
+
     group
+}
+
+/// 음성 입력 연산 장치 콤보 행 (자동 / GPU / CPU).
+///
+/// 이 컴퓨터의 GPU 를 백그라운드에서 조사해(`unim-voice --list-devices`, UI 를 막지 않음) 결과가 오면
+/// 행을 갱신한다. GPU 가 있으면 "GPU" 선택지에 장치 이름을 붙이고, **없음이 확인되면** 행 전체를
+/// 비활성으로 두고 부제로 이유를 알린다(저장된 값은 건드리지 않는다). 확인 중·알 수 없음은 평소대로 쓴다.
+fn build_voice_backend_row(state: &State) -> adw::ComboRow {
+    use unim::config::VoiceBackend;
+    use unim_gui_common::voice_devices::{probe_async, GpuProbe};
+
+    let row = adw::ComboRow::builder()
+        .title(t!("row_voice_backend"))
+        .subtitle(t!("row_voice_backend_subtitle"))
+        .build();
+    row.set_tooltip_text(Some(t!("row_voice_backend_tooltip").as_ref()));
+    let list = gtk4::StringList::new(&[
+        t!("voice_backend_auto").as_ref(),
+        t!("voice_backend_gpu").as_ref(),
+        t!("voice_backend_cpu").as_ref(),
+    ]);
+    row.set_model(Some(&list));
+    {
+        let s = state.borrow();
+        row.set_selected(match s.config.engine.voice.backend {
+            VoiceBackend::Auto => 0,
+            VoiceBackend::Gpu => 1,
+            VoiceBackend::Cpu => 2,
+        });
+    }
+    {
+        let state_c = state.clone();
+        row.connect_selected_notify(move |row| {
+            let mut s = state_c.borrow_mut();
+            if s.updating {
+                return;
+            }
+            s.config.engine.voice.backend = match row.selected() {
+                1 => VoiceBackend::Gpu,
+                2 => VoiceBackend::Cpu,
+                _ => VoiceBackend::Auto,
+            };
+            save_and_notify(&s.config, "voice_backend");
+        });
+    }
+
+    // GPU 조사 — 결과는 채널로 받아 메인 스레드 타이머에서 행에 반영한다.
+    let (tx, rx) = std::sync::mpsc::channel::<GpuProbe>();
+    probe_async(move |r| {
+        let _ = tx.send(r);
+    });
+    let row_weak = row.downgrade();
+    let list_c = list.clone();
+    let state_c = state.clone();
+    glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
+        let Some(row) = row_weak.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        match rx.try_recv() {
+            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(_) => glib::ControlFlow::Break,
+            Ok(probe) => {
+                if let Some(name) = probe.first_name() {
+                    // 항목을 바꾸면 선택이 흔들리므로 저장 신호를 막고 선택을 복원한다.
+                    let sel = row.selected();
+                    state_c.borrow_mut().updating = true;
+                    list_c.splice(1, 1, &[t!("voice_backend_gpu_named", name = name).as_ref()]);
+                    row.set_selected(sel);
+                    state_c.borrow_mut().updating = false;
+                } else if probe.blocks_setting() {
+                    row.set_sensitive(false);
+                    row.set_subtitle(&t!("row_voice_backend_no_gpu"));
+                }
+                glib::ControlFlow::Break
+            }
+        }
+    });
+    row
 }
 
 fn build_accessibility_group(state: &State) -> adw::PreferencesGroup {

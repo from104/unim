@@ -32,8 +32,11 @@ use vad::VadConfig;
 #[command(name = "unim-voice", version, about = "UNIM on-device voice input")]
 struct Cli {
     /// 인식할 16 kHz mono wav (여러 개 가능)
-    #[arg(long = "wav", num_args = 1.., required_unless_present = "serve", conflicts_with = "serve")]
+    #[arg(long = "wav", num_args = 1.., required_unless_present_any = ["serve", "list_devices"], conflicts_with_all = ["serve", "list_devices"])]
     wavs: Vec<PathBuf>,
+    /// 이 컴퓨터의 GPU 를 한 줄씩(`gpu\t<종류>\t<이름>`) 출력하고 끝낸다 (설정 화면용; 없으면 빈 출력)
+    #[arg(long, conflicts_with = "serve")]
+    list_devices: bool,
     /// 상주 모드: D-Bus 서비스 org.atit.unim.Voice 로 마이크 입력을 받는다
     #[arg(long)]
     serve: bool,
@@ -50,9 +53,9 @@ struct Cli {
     /// 모델 파일 (기본: ~/.local/share/unim/models/ → /usr/share/unim/models/ 에서 찾음)
     #[arg(long)]
     model: Option<PathBuf>,
-    /// 연산 장치
-    #[arg(long, value_enum, default_value_t = BackendChoice::Auto)]
-    backend: BackendChoice,
+    /// 연산 장치 (기본: 설정 `engine.voice.backend`, 설정이 없거나 깨졌으면 auto)
+    #[arg(long, value_enum)]
+    backend: Option<BackendChoice>,
     /// 단어목록 프롬프트를 직접 준다 (기본: ~/.config/unim/voice-vocabulary.yaml)
     #[arg(long, conflicts_with = "no_vocab")]
     prompt: Option<String>,
@@ -81,8 +84,36 @@ fn main() -> ExitCode {
     }
 }
 
+/// 설정 파일의 `engine.voice.backend` 를 읽는다. 읽기 전용(손상 복구를 일으키지 않음) —
+/// 파일이 없거나 읽지 못하면 `Auto`.
+fn configured_backend() -> BackendChoice {
+    use unim::config::{Config, VoiceBackend};
+    let backend = Config::default_config_path()
+        .and_then(|p| Config::load_from_path(&p).ok())
+        .map(|c| c.engine.voice.backend)
+        .unwrap_or_default();
+    match backend {
+        VoiceBackend::Auto => BackendChoice::Auto,
+        VoiceBackend::Gpu => BackendChoice::Vulkan,
+        VoiceBackend::Cpu => BackendChoice::Cpu,
+    }
+}
+
 fn run(cli: Cli) -> Result<(), String> {
+    if cli.list_devices {
+        // transcribe 로깅은 stderr 로 가거나 끈다 — stdout 은 장치 줄만.
+        if !cli.verbose {
+            transcribe_cpp::disable_logging();
+        }
+        for d in asr::gpu_devices() {
+            // 탭·줄바꿈이 섞이면 파싱이 깨지므로 공백으로 바꾼다.
+            let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
+            println!("gpu\t{}\t{}", clean(&d.kind), clean(&d.description));
+        }
+        return Ok(());
+    }
     let model = model_path::resolve(cli.model.as_deref())?;
+    let backend = cli.backend.unwrap_or_else(configured_backend);
     let prompt = match (cli.no_vocab, cli.prompt) {
         (true, _) => None,
         (false, Some(p)) => Some(vocab::Prompt::from_text(p)),
@@ -101,7 +132,7 @@ fn run(cli: Cli) -> Result<(), String> {
     if cli.serve {
         return serve::run(serve::ServeOptions {
             model,
-            backend: cli.backend,
+            backend,
             prompt,
             vad: vad_cfg,
             verbose: cli.verbose,
@@ -110,7 +141,7 @@ fn run(cli: Cli) -> Result<(), String> {
     if !cli.verbose {
         transcribe_cpp::disable_logging();
     }
-    let mut asr = Asr::load(&model, cli.backend, prompt)?;
+    let mut asr = Asr::load(&model, backend, prompt)?;
     eprintln!("unim-voice: 준비됨 (backend={})", asr.backend_name);
 
     let gate = SpeechGate::default();

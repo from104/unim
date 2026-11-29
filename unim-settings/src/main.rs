@@ -325,6 +325,42 @@ fn build_layout_lists_from_pairs(
     (canon, display, index)
 }
 
+/// 이 컴퓨터 GPU 조사 결과 — 로더(`push_voice_backend_to_ui`)가 다시 불려도 이름·잠금이 유지되게 보관한다.
+static GPU_PROBE: std::sync::Mutex<Option<unim_gui_common::voice_devices::GpuProbe>> =
+    std::sync::Mutex::new(None);
+
+/// `engine.voice.backend` → 연산 장치 콤보(순서: 자동/GPU/CPU). GPU 이름·잠금은 조사 결과를 따른다.
+fn push_voice_backend_to_ui(ui: &SettingsWindow, backend: unim::config::VoiceBackend) {
+    use unim::config::VoiceBackend;
+    let tr = ui.global::<Tr>();
+    let probe = GPU_PROBE.lock().ok().and_then(|g| g.clone());
+    let gpu_label = match probe.as_ref().and_then(|p| p.first_name()) {
+        Some(name) => format!("{} ({})", tr.get_voice_backend_gpu(), name).into(),
+        None => tr.get_voice_backend_gpu(),
+    };
+    ui.set_voice_backend_options(string_model(vec![
+        tr.get_voice_backend_auto(),
+        gpu_label,
+        tr.get_voice_backend_cpu(),
+    ]));
+    ui.set_voice_backend_index(match backend {
+        VoiceBackend::Auto => 0,
+        VoiceBackend::Gpu => 1,
+        VoiceBackend::Cpu => 2,
+    });
+    ui.set_voice_backend_locked(probe.is_some_and(|p| p.blocks_setting()));
+}
+
+/// 연산 장치 콤보 인덱스 → 설정 값.
+fn voice_backend_from_index(i: i32) -> unim::config::VoiceBackend {
+    use unim::config::VoiceBackend;
+    match i {
+        1 => VoiceBackend::Gpu,
+        2 => VoiceBackend::Cpu,
+        _ => VoiceBackend::Auto,
+    }
+}
+
 /// `engine.notify` → 알림 페이지 컨트롤.
 fn push_notify_to_ui(ui: &SettingsWindow, n: &NotifyConfig) {
     let tr = ui.global::<Tr>();
@@ -1321,6 +1357,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // 음성 입력 토글 단축키 — Linux 전용 카드(voice-supported)에서만 보인다.
         ui.set_voice_supported(cfg!(target_os = "linux"));
         ui.set_voice_toggle_keys(e.voice.toggle_keys.join(", ").into());
+        push_voice_backend_to_ui(&ui, e.voice.backend);
         // 상황 알림(토스트) — engine.notify.
         push_notify_to_ui(&ui, &e.notify);
         // 앱별 강제 모드 콤보 옵션(0=영문, 1=한글).
@@ -1415,6 +1452,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             e.ignore_key_repeat = ui.get_ignore_key_repeat();
             // 음성 입력 토글 단축키 — 빈 목록 허용(비우면 사용 안 함).
             e.voice.toggle_keys = split_keys(&ui.get_voice_toggle_keys());
+            e.voice.backend = voice_backend_from_index(ui.get_voice_backend_index());
             // 상황 알림(토스트).
             pull_notify_from_ui(&ui, &mut e.notify);
 
@@ -2261,6 +2299,20 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 인자가 없으면 통째로 건너뛰고 기존 일반 설정 모드로 동작(무회귀).
     wizard::wire(&ui, &config);
 
+    // 이 컴퓨터의 GPU 조사(Linux 음성 입력 카드) — 백그라운드로 돌려 UI 를 막지 않고, 결과가 오면
+    // 연산 장치 콤보에 GPU 이름을 붙이거나(없음이 확인되면) 잠근다. 저장된 값은 건드리지 않는다.
+    if cfg!(target_os = "linux") {
+        let ui_weak = ui.as_weak();
+        unim_gui_common::voice_devices::probe_async(move |probe| {
+            if let Ok(mut g) = GPU_PROBE.lock() {
+                *g = Some(probe);
+            }
+            let _ = ui_weak.upgrade_in_event_loop(|ui| {
+                let current = voice_backend_from_index(ui.get_voice_backend_index());
+                push_voice_backend_to_ui(&ui, current);
+            });
+        });
+    }
     ui.run()?;
     drop(hanja_timer);
     Ok(())
@@ -2429,6 +2481,20 @@ mod tests {
 
     /// F7: 저장 병합이 UI-소유 필드는 in-memory 값으로 덮어쓰고, 비-UI 필드는
     /// disk 값을 보존한다(ignore_key_repeat 는 양 플랫폼 UI-소유).
+    #[test]
+    fn voice_backend_index_maps_and_merges() {
+        use unim::config::VoiceBackend;
+        assert_eq!(voice_backend_from_index(0), VoiceBackend::Auto);
+        assert_eq!(voice_backend_from_index(1), VoiceBackend::Gpu);
+        assert_eq!(voice_backend_from_index(2), VoiceBackend::Cpu);
+        assert_eq!(voice_backend_from_index(-1), VoiceBackend::Auto);
+        let mut disk = Config::default();
+        let mut ui = Config::default();
+        ui.engine.voice.backend = VoiceBackend::Cpu;
+        merge_ui_owned(&mut disk, &ui);
+        assert_eq!(disk.engine.voice.backend, VoiceBackend::Cpu);
+    }
+
     #[test]
     fn merge_ui_owned_carries_voice_toggle_keys() {
         let mut disk = Config::default();

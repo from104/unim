@@ -3,6 +3,8 @@
 //! 상태: `loading`(모델 올리는 중) → `idle` ⇄ `listening`(마이크 열림) → `processing`(마지막 구간 인식).
 //! - `Toggle()`: 꺼져 있으면 켜고, 듣는 중이면 끈다(남은 말은 인식해 커밋).
 //! - `Start()`·`Stop()`: 켜기·끄기. `Cancel()`: 남은 말을 버리고 끈다.
+//! - `Quit()`: 듣는 중이면 버리고(글 확정 안 함) 프로세스를 끝낸다 — 연산 장치 같은 설정이 바뀌면 데몬이 부르고,
+//!   D-Bus 활성화라 다음 `Toggle` 때 새 설정으로 다시 뜬다.
 //! - 듣는 중 짧게 쉬면 그 구간을 인식해 바로 커밋하고(`Result` 시그널; 못 알아들으면 `Unrecognized`), 오래 조용하면 저절로 끈다.
 //! - 시그널 `StateChanged(state)` 로 상태를 알린다 — 마이크 막대·트레이가 구독한다.
 //!
@@ -51,6 +53,7 @@ enum Cmd {
     Start,
     Stop,
     Cancel,
+    Quit,
 }
 
 enum Msg {
@@ -88,6 +91,10 @@ impl VoiceIface {
     /// 끈다. 말하던 구간은 버린다.
     fn cancel(&self) {
         self.send(Cmd::Cancel);
+    }
+    /// 듣는 중이면 버리고 서비스를 끝낸다. 다음 `Toggle` 때 D-Bus 활성화로 다시 뜬다.
+    fn quit(&self) {
+        self.send(Cmd::Quit);
     }
 
     /// `loading` · `idle` · `listening` · `processing`
@@ -139,6 +146,8 @@ struct Worker {
     vad: VadConfig,
     session: u64,
     listening: Option<Listening>,
+    /// `Quit` 을 받았다 — 서비스 루프를 끝낸다.
+    quit: bool,
     client: Option<unim_dbus::client::UnimClient>,
 }
 
@@ -175,6 +184,7 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
         vad: opts.vad,
         session: 0,
         listening: None,
+        quit: false,
         client: None,
     };
     w.set_state(VoiceState::Loading);
@@ -211,7 +221,8 @@ impl Worker {
     }
 
     fn serve(&mut self, rx: Receiver<Msg>) {
-        while let Ok(msg) = rx.recv() {
+        while !self.quit {
+            let Ok(msg) = rx.recv() else { break };
             self.handle(msg);
         }
     }
@@ -234,6 +245,13 @@ impl Worker {
             (Cmd::Toggle, false) | (Cmd::Start, false) => self.start(),
             (Cmd::Toggle, true) | (Cmd::Stop, true) => self.stop(true),
             (Cmd::Cancel, true) => self.stop(false),
+            (Cmd::Quit, _) => {
+                if on {
+                    self.stop(false);
+                }
+                eprintln!("unim-voice: 종료 요청 — 끝냅니다");
+                self.quit = true;
+            }
             _ => {}
         }
     }

@@ -1402,6 +1402,8 @@ fn run_engine_worker(
     // 설정 리로드 시 한국어 컨텍스트를 정말 다시 지어야 하는지 판정하는 지문.
     // (필드 목록·제외 근거는 `korean_context_fingerprint` 문서 주석)
     let mut korean_fp = korean_context_fingerprint(&config);
+    // 음성 입력 연산 장치 — 바뀌면 떠 있는 음성 서비스를 내려 다음 토글 때 새 설정으로 뜨게 한다.
+    let mut voice_backend = config.engine.voice.backend;
     // 조합 중이라 재구성을 미뤄둔 컨텍스트. 조합이 끝나는 즉시(다음 요청 진입 시)
     // 적용한다 — 자세한 근거는 리로드 블록 주석 참조.
     let mut pending_korean_rebuild: HashSet<u32> = HashSet::new();
@@ -1456,6 +1458,16 @@ fn run_engine_worker(
             let korean_changed = new_fp != korean_fp;
             korean_fp = new_fp;
             crate::voice_client::refresh_available();
+            if config.engine.voice.backend != voice_backend {
+                unim_log!(
+                    "ENGINE_WORKER",
+                    "[Engine Worker] 음성 연산 장치 {} → {} — 음성 서비스 종료 요청",
+                    voice_backend.as_str(),
+                    config.engine.voice.backend.as_str()
+                );
+                voice_backend = config.engine.voice.backend;
+                crate::voice_client::call_detached_if_running("Quit");
+            }
             unim_log!(
                 "ENGINE_WORKER",
                 "[Engine Worker] 설정 파일 변경 감지 - 리로드 완료 (한국어 컨텍스트 재구성 {})",

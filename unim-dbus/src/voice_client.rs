@@ -89,38 +89,102 @@ async fn probe() -> Option<bool> {
     Some(names.iter().any(|n| n.as_str() == VOICE_BUS_NAME))
 }
 
-/// [`call`] 을 호출자를 막지 않고 실행한다 (fire-and-forget).
+/// 음성 서비스 호출 한 건 — [`call_detached`]·[`call_detached_if_running`] 이 큐에 넣는다.
+struct Job {
+    method: &'static str,
+    /// 서비스가 이미 떠 있을 때만 부른다(D-Bus 활성화로 새로 띄우지 않음).
+    only_if_running: bool,
+}
+
+/// 호출을 **한 줄로 세워** 차례대로 보내는 전용 스레드.
 ///
-/// 호출마다 짧은 스레드 하나와 current-thread 런타임을 쓴다 — 사람이 누르는 단축키 빈도
-/// (엔진이 오토리핏을 디바운스한다)라 풀을 둘 이유가 없고, 데몬 런타임·워커 스레드와
-/// 완전히 분리된다. 실패는 경고 로그만 남긴다.
-pub fn call_detached(method: &'static str) {
-    let spawned = std::thread::Builder::new()
-        .name("unim-voice-call".into())
-        .spawn(move || {
-            let runtime = match tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-            {
+/// 호출마다 스레드를 따로 띄우면 순서가 보장되지 않는다 — 설정 리로드의 `Quit` 과 같은 요청에서
+/// 눌린 음성 단축키의 `Toggle` 이 경합해, Toggle 이 끝나가는 옛 프로세스에 닿아 버려지거나
+/// 옛 설정으로 켜졌다가 Quit 에 꺼진다. 한 스레드가 차례대로 보내고, `Quit` 뒤에는 옛 프로세스가
+/// 버스 이름을 놓을 때까지(최대 [`QUIT_WAIT`]) 기다렸다가 다음 호출(→ 새 설정으로 재기동)을 보낸다.
+/// 사람이 누르는 빈도라 큐가 쌓일 일은 없다. 데몬 런타임·워커 스레드와는 완전히 분리된다.
+fn queue() -> Option<&'static std::sync::mpsc::Sender<Job>> {
+    static TX: std::sync::OnceLock<Option<std::sync::mpsc::Sender<Job>>> = std::sync::OnceLock::new();
+    TX.get_or_init(|| {
+        let (tx, rx) = std::sync::mpsc::channel::<Job>();
+        let spawned = std::thread::Builder::new().name("unim-voice-call".into()).spawn(move || {
+            let runtime = match tokio::runtime::Builder::new_current_thread().enable_all().build() {
                 Ok(rt) => rt,
                 Err(e) => {
-                    unim_log!("VOICE", "[Voice] 런타임 생성 실패 — {} 호출 포기: {}", method, e);
+                    unim_log!("VOICE", "[Voice] 런타임 생성 실패 — 음성 호출 포기: {}", e);
                     return;
                 }
             };
-            match runtime.block_on(call(method)) {
-                Ok(()) => unim_log!("VOICE", "[Voice] {} 호출 완료", method),
-                Err(e) => unim_log!(
-                    "VOICE",
-                    "[Voice] 경고: {} 호출 실패 (음성 입력 서비스 미설치·미기동?): {}",
-                    method,
-                    e
-                ),
+            for job in rx {
+                runtime.block_on(run_job(job));
             }
         });
-    if let Err(e) = spawned {
-        unim_log!("VOICE", "[Voice] 호출 스레드 생성 실패: {}", e);
+        match spawned {
+            Ok(_) => Some(tx),
+            Err(e) => {
+                unim_log!("VOICE", "[Voice] 호출 스레드 생성 실패: {}", e);
+                None
+            }
+        }
+    })
+    .as_ref()
+}
+
+/// `Quit` 뒤 옛 프로세스가 버스 이름을 놓기를 기다리는 최대 시간.
+const QUIT_WAIT: Duration = Duration::from_secs(3);
+
+async fn has_owner() -> Option<bool> {
+    let connection = zbus::Connection::session().await.ok()?;
+    let dbus = zbus::fdo::DBusProxy::new(&connection).await.ok()?;
+    let name = zbus::names::BusName::try_from(VOICE_BUS_NAME).ok()?;
+    dbus.name_has_owner(name).await.ok()
+}
+
+async fn run_job(job: Job) {
+    if job.only_if_running && has_owner().await != Some(true) {
+        return;
     }
+    match call(job.method).await {
+        Ok(()) => unim_log!("VOICE", "[Voice] {} 호출 완료", job.method),
+        Err(e) => {
+            unim_log!(
+                "VOICE",
+                "[Voice] 경고: {} 호출 실패 (음성 입력 서비스 미설치·미기동?): {}",
+                job.method,
+                e
+            );
+            return;
+        }
+    }
+    if job.method == "Quit" {
+        let deadline = tokio::time::Instant::now() + QUIT_WAIT;
+        while has_owner().await == Some(true) && tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+    }
+}
+
+fn enqueue(method: &'static str, only_if_running: bool) {
+    if let Some(tx) = queue() {
+        if tx.send(Job { method, only_if_running }).is_err() {
+            unim_log!("VOICE", "[Voice] 호출 스레드가 없어 {} 호출 포기", method);
+        }
+    }
+}
+
+/// [`call`] 을 호출자를 막지 않고 실행한다 (fire-and-forget, 호출 순서 보존).
+/// 실패는 경고 로그만 남긴다. 안 떠 있던 서비스는 D-Bus 활성화로 뜬다.
+pub fn call_detached(method: &'static str) {
+    enqueue(method, false);
+}
+
+/// 서비스가 **이미 떠 있을 때만** `method` 를 호출한다 (fire-and-forget, 호출 순서 보존).
+///
+/// 설정이 바뀌었다고 알리는 `Quit` 같은 호출이 모델을 올리는 서비스를 새로 띄우면 낭비라,
+/// 큐 차례가 왔을 때 `NameHasOwner` 로 확인하고 없으면 조용히 건너뛴다. 서비스는 스스로
+/// 끝나지 않고 `Quit` 도 이 큐로만 나가므로, 확인과 호출 사이에 서비스가 사라지는 경합은 없다.
+pub fn call_detached_if_running(method: &'static str) {
+    enqueue(method, true);
 }
 
 /// 음성 입력이 지금 듣는 중인가 — [`spawn_state_watcher`] 가 `StateChanged` 로 채운다.
