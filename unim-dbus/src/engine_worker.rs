@@ -2891,6 +2891,7 @@ fn run_engine_worker(
                     }
                     // Reset 과 같은 flush — 현재 입력 모드 유지, word 게이트 재적용.
                     Some(engine) => {
+                        let before_cursor = engine.char_before_cursor();
                         let flushed = reset_engine_and_capture_commit(
                             engine,
                             &config,
@@ -2900,7 +2901,8 @@ fn run_engine_worker(
                         );
                         // 받아쓴 글이 문서에 들어간다 — surrounding 낡음 표시(대상③ 신선도).
                         engine.note_surrounding_commit();
-                        ExternalCommitPrep::Ready { context_id, flushed }
+                        let before = flushed.as_deref().and_then(|f| f.chars().last()).or(before_cursor);
+                        ExternalCommitPrep::Ready { context_id, flushed, before }
                     }
                 };
                 if matches!(prep, ExternalCommitPrep::Ready { .. }) {
