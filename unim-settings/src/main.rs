@@ -351,6 +351,41 @@ fn push_voice_backend_to_ui(ui: &SettingsWindow, backend: unim::config::VoiceBac
     ui.set_voice_backend_locked(probe.is_some_and(|p| p.blocks_setting()));
 }
 
+/// 마이크 조사 결과 — 목록(이름, 0 번 = 시스템 기본 = 빈 문자열). 콤보 번호 → 저장할 이름 변환에 쓴다.
+static MIC_NAMES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+/// pactl 조사로 얻은 마이크 목록(조사 전에는 비어 있다).
+static MIC_DEVICES: std::sync::Mutex<Vec<unim_gui_common::audio_devices::AudioSource>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// `engine.voice.microphone` → 마이크 콤보. 목록은 조사 결과(`MIC_DEVICES`)를 쓰고, 조사 전·실패 때는
+/// "시스템 기본" + 저장된 값만 보인다(값을 잃지 않는다).
+fn push_voice_microphone_to_ui(ui: &SettingsWindow, saved: &str) {
+    use unim_gui_common::audio_devices::mic_choices;
+    let tr = ui.global::<Tr>();
+    let devices = MIC_DEVICES.lock().map(|g| g.clone()).unwrap_or_default();
+    let missing = if saved.is_empty() {
+        String::new()
+    } else {
+        format!("{} {}", saved, tr.get_voice_microphone_missing())
+    };
+    let c = mic_choices(&devices, saved, tr.get_voice_microphone_default().as_str(), &missing);
+    // 조사 전(목록 비어 있음)에 저장값이 없으면 "기본" 한 항목뿐이다 — mic_choices 가 이미 그렇게 만든다.
+    if let Ok(mut g) = MIC_NAMES.lock() {
+        *g = c.names.clone();
+    }
+    ui.set_voice_microphone_options(string_model(c.labels.iter().map(|s| s.as_str().into()).collect()));
+    ui.set_voice_microphone_index(c.selected as i32);
+}
+
+/// 마이크 콤보 번호 → 저장할 장치 이름 (범위 밖·미조사는 `fallback` 그대로).
+fn voice_microphone_from_index(i: i32, fallback: &str) -> String {
+    MIC_NAMES
+        .lock()
+        .ok()
+        .and_then(|g| usize::try_from(i).ok().and_then(|i| g.get(i).cloned()))
+        .unwrap_or_else(|| fallback.to_string())
+}
+
 /// 연산 장치 콤보 인덱스 → 설정 값.
 fn voice_backend_from_index(i: i32) -> unim::config::VoiceBackend {
     use unim::config::VoiceBackend;
@@ -1358,6 +1393,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.set_voice_supported(cfg!(target_os = "linux"));
         ui.set_voice_toggle_keys(e.voice.toggle_keys.join(", ").into());
         push_voice_backend_to_ui(&ui, e.voice.backend);
+        ui.set_voice_bar_visible(e.voice.bar_visible);
+        ui.set_voice_beep(e.voice.beep);
+        push_voice_microphone_to_ui(&ui, &e.voice.microphone);
         // 상황 알림(토스트) — engine.notify.
         push_notify_to_ui(&ui, &e.notify);
         // 앱별 강제 모드 콤보 옵션(0=영문, 1=한글).
@@ -1453,6 +1491,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // 음성 입력 토글 단축키 — 빈 목록 허용(비우면 사용 안 함).
             e.voice.toggle_keys = split_keys(&ui.get_voice_toggle_keys());
             e.voice.backend = voice_backend_from_index(ui.get_voice_backend_index());
+            e.voice.bar_visible = ui.get_voice_bar_visible();
+            e.voice.beep = ui.get_voice_beep();
+            e.voice.microphone =
+                voice_microphone_from_index(ui.get_voice_microphone_index(), &e.voice.microphone);
             // 상황 알림(토스트).
             pull_notify_from_ui(&ui, &mut e.notify);
 
@@ -2313,6 +2355,27 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             });
         });
     }
+    // 마이크 목록 조사(pactl, 2초 제한) — 백그라운드로 돌려 UI 를 막지 않는다. 결과가 오면 콤보를 다시 채운다.
+    if cfg!(target_os = "linux") {
+        let ui_weak = ui.as_weak();
+        unim_gui_common::audio_devices::run_async(
+            unim_gui_common::audio_devices::list_sources,
+            move |devices| {
+                if devices.is_empty() {
+                    return; // 목록을 못 얻음 — 저장된 값만 둔다
+                }
+                if let Ok(mut g) = MIC_DEVICES.lock() {
+                    *g = devices;
+                }
+                let _ = ui_weak.upgrade_in_event_loop(|ui| {
+                    // 현재 콤보 선택(사용자가 조사 중에 바꿨을 수도 있다)을 이름으로 바꿔 유지한다.
+                    let current =
+                        voice_microphone_from_index(ui.get_voice_microphone_index(), "");
+                    push_voice_microphone_to_ui(&ui, &current);
+                });
+            },
+        );
+    }
     ui.run()?;
     drop(hanja_timer);
     Ok(())
@@ -2493,6 +2556,22 @@ mod tests {
         ui.engine.voice.backend = VoiceBackend::Cpu;
         merge_ui_owned(&mut disk, &ui);
         assert_eq!(disk.engine.voice.backend, VoiceBackend::Cpu);
+    }
+
+    #[test]
+    fn voice_microphone_index_maps_and_merge_carries_bar_beep_mic() {
+        // 조사 전: 번호가 목록 밖이면 fallback 을 그대로 쓴다.
+        assert_eq!(voice_microphone_from_index(99, "keep"), "keep");
+        assert_eq!(voice_microphone_from_index(-1, "keep"), "keep");
+        let mut disk = Config::default();
+        let mut ui = Config::default();
+        ui.engine.voice.bar_visible = false;
+        ui.engine.voice.beep = false;
+        ui.engine.voice.microphone = "alsa_input.usb-Mic".to_string();
+        merge_ui_owned(&mut disk, &ui);
+        assert!(!disk.engine.voice.bar_visible);
+        assert!(!disk.engine.voice.beep);
+        assert_eq!(disk.engine.voice.microphone, "alsa_input.usb-Mic");
     }
 
     #[test]

@@ -267,6 +267,8 @@ export global Tr {
     out property <string> voice-backend-auto: @tr("자동 (GPU 우선)");
     out property <string> voice-backend-gpu: @tr("GPU");
     out property <string> voice-backend-cpu: @tr("CPU");
+    out property <string> voice-microphone-default: @tr("시스템 기본");
+    out property <string> voice-microphone-missing: @tr("(연결 안 됨)");
     out property <string> voice-backend-desc: @tr("GPU 가 없으면 CPU 로 받아씁니다. CPU 는 훨씬 느립니다(10초 말에 몇 초).");
     out property <string> voice-backend-no-gpu: @tr("GPU 를 쓸 수 없어 CPU 로 받아씁니다 (GPU 가 없거나, 설치된 unim-voice 가 GPU 를 지원하지 않음).");
     out property <string> notify-lang-auto: @tr("자동");
@@ -392,6 +394,12 @@ export component SettingsWindow inherits Window {
     in-out property <int> voice-backend-index;
     in-out property <[string]> voice-backend-options;
     in property <bool> voice-backend-locked: false;
+    // 화면의 작은 음성 막대(engine.voice.bar_visible)·켜고 끌 때 신호음(engine.voice.beep).
+    in-out property <bool> voice-bar-visible;
+    in-out property <bool> voice-beep;
+    // 마이크(engine.voice.microphone): 0=시스템 기본. 목록은 main.rs 가 pactl 조사 후 주입한다.
+    in-out property <int> voice-microphone-index;
+    in-out property <[string]> voice-microphone-options;
     // ── 상황 알림(토스트) — config engine.notify (NOTIFY_SPEC §5) ──
     in-out property <bool> notify-enabled;
     // 표시 시간(ms) 슬라이더(float) — Rust 가 반올림해 500~5000 으로 clamp 저장.
@@ -1093,6 +1101,35 @@ export component SettingsWindow inherits Window {
                                 placeholder-text: @tr("예: Super+Shift+A, Super+F10");
                                 accessible-label: @tr("음성 입력 토글 단축키");
                                 edited => { root.auto-save(); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("화면에 음성 막대 띄우기");
+                            description: @tr("마이크·톱니 버튼이 있는 작은 막대를 화면에 늘 띄웁니다. 끌어서 옮길 수 있습니다. 끄면 듣는 동안의 큰 막대만 뜹니다.");
+                            Switch {
+                                checked <=> root.voice-bar-visible;
+                                accessible-label: @tr("화면에 음성 막대 띄우기");
+                                toggled => { root.auto-save(); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("켜고 끌 때 신호음");
+                            description: @tr("음성 입력을 켤 때와 끌 때 소리로 알립니다. 다음에 켤 때부터 적용됩니다.");
+                            Switch {
+                                checked <=> root.voice-beep;
+                                accessible-label: @tr("켜고 끌 때 신호음");
+                                toggled => { root.auto-save(); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("마이크");
+                            description: @tr("음성 입력에 쓸 마이크입니다. 고른 마이크가 없어지면 시스템 기본으로 받습니다. 다음에 켤 때부터 적용됩니다.");
+                            ComboBox {
+                                min-width: 240px;
+                                model: root.voice-microphone-options;
+                                current-index <=> root.voice-microphone-index;
+                                accessible-label: @tr("마이크");
+                                selected => { root.auto-save(); }
                             }
                         }
                         SettingRow {

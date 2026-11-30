@@ -219,6 +219,33 @@ Vulkan(RTX 5060 Ti)은 0.010배 — CPU 도 쓸 만하지만 훨씬 느리다.
   `unim-voice` 는 GPU 가 있어도 빈 출력 → 설정 화면이 행을 잠근다(그 바이너리는 실제로 GPU 를 못 쓰므로 맞는 동작,
   부제도 "GPU 가 없거나 GPU 를 지원하지 않는 unim-voice" 로 둘 다 말한다). 배포 패키지는 Vulkan 빌드여야 한다.
 
+#### 늘 떠 있는 음성 막대 · 마이크 · 신호음 (`engine.voice.bar_visible`·`beep`·`microphone`)
+
+세 설정 모두 3지점(엔진·GTK/Slint 설정·CLI)과 D-Bus `GetConfig`/`SetConfig` 에 같은 이름으로 있다.
+구설정(필드 부재)은 기본값, 모르는 키는 무시(`config.yaml` 전체가 손상 판정되지 않게 한다).
+
+| 설정 | 형 · 기본 | CLI·D-Bus 키 | 의미 |
+|---|---|---|---|
+| `engine.voice.bar_visible` | bool · true | `voice-bar-visible` · `voice_bar_visible` | 화면에 늘 떠 있는 **작은 막대**를 띄울지. false 면 작은 막대는 안 뜨고, 듣는 동안의 큰 막대만 뜬다 |
+| `engine.voice.beep` | bool · true | `voice-beep` · `voice_beep` | 음성 입력을 켜고 끌 때 신호음. false 면 `unim_dbus::beep::announce_voice` 를 부르지 않는다 |
+| `engine.voice.microphone` | 문자열 · 빈 값 | `voice-microphone` · `voice_microphone` | 받아쓸 마이크의 PipeWire·Pulse 소스 이름. 빈 값 = 시스템 기본 |
+
+- **막대**: 대기(idle)에는 작은 막대(마이크 버튼 + 톱니 버튼, 각 지름 48px 이상), 듣는 중·인식 중·결과 표시에는 큰 막대(작은 막대 자리에서 커짐),
+  끝나면 작은 막대로 돌아온다. 끌어서 옮기고(끌기 임계값 8px, 그 미만은 클릭) 위치를 기억한다(확장=gsettings, popup-service=`$XDG_STATE_HOME/unim/voice-bar.json`).
+  화면 밖으로 나가지 않게 고정하고 모니터가 바뀌면 안쪽으로 당긴다. 마이크 버튼 = 서비스 `Toggle`(서비스가 없으면 D-Bus 활성화로 뜬다).
+  **포커스 불변식**: 누르거나 끌어도 앱 칸의 키보드 포커스는 빠지지 않는다(POPUP_SPEC §12.3.1).
+- **톱니 창**(포커스를 안 뺏는 자체 패널): ① 마이크 고르기 ② 마이크 볼륨 슬라이더(**시스템 입력 장치 음량 자체**를 바꾼다. 듣는 중이면 지금 소리 크기를 `Level` 로 보여 준다)
+  ③ 신호음 켜기/끄기 ④ 연산 장치(`backend`; GPU 없음이 확인되면 GPU 항목 잠금, 규칙은 위와 같다). 바꾼 값은 **데몬의 `SetConfig`** 로 써서
+  설정 앱·CLI 와 같은 `config.yaml` 이 된다(막대가 직접 파일을 쓰지 않는다).
+- **서비스가 읽는 시점**: `unim-voice` 는 **듣기를 시작할 때마다** config.yaml 을 읽기 전용으로 다시 읽어 마이크·신호음을 반영한다(재시작 불필요).
+  끌 때의 신호음은 시작 때의 값을 쓴다(한 쌍).
+- **마이크 적용**: 녹음 프로그램에 장치를 넘긴다 — `pw-record --target <이름>`, `parecord -d <이름>`. `arecord` 는 ALSA 이름을 쓰므로
+  지정하지 않고 기본 장치로 받는다(경고 로그). 지정한 마이크가 `pactl list short sources` 에 없으면(뽑힘 등) **시스템 기본으로 내려가고 경고를 남긴다**.
+- **장치 목록·음량**: `unim-gui-common::audio_devices`(`pactl list sources`·`get-source-volume`·`set-source-volume`, 호출마다 2초 제한, UI 스레드 밖에서).
+  모니터 소스(`.monitor`, 스피커 소리를 되받는 가상 입력)는 목록에서 뺀다. GNOME 확장은 같은 목록·음량을 Gvc(`MixerControl`)로 얻는다.
+  설정 앱·막대는 `pactl` 이 없거나 실패하면 목록을 비워 두고 저장된 값만 보인다(값은 잃지 않는다: 저장된 마이크가 목록에 없으면 "(연결 안 됨)" 으로 남긴다).
+
+
 #### 음성 입력 시작·끝 신호음 (Windows Win+H 와 같은 UX)
 
 unim-voice 가 듣기 시작할 때 **낮은→높은 두 음**(G5 784Hz → D6 1175Hz, 80ms씩), 끝날 때 **높은→낮은 두 음**을 낸다

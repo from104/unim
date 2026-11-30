@@ -20,8 +20,10 @@
  * 팝업과 같은 분기(POPUP_SPEC §12.3). 모양·글·색을 바꾸면 그쪽도 함께 바꾼다.
  *
  * unim-voice 의 D-Bus 시그널 `org.atit.unim.Voice.{StateChanged, Level, Result, Unrecognized}` 를 구독한다.
- * **포커스를 가져가지 않는다**(reactive: false) — 막대가 포커스를 뺏으면 데몬의 포커스 게이트가
- * 음성 글 커밋을 거부한다. unim-voice 가 죽으면(이름 소실) 막대를 숨긴다.
+ * 작은 막대(마이크+톱니)는 idle 때 늘 떠 있고, 그 밖 상태에선 큰 막대가 같은 중심에서 커진다.
+ * 끌어서 옮기면 중심 좌표를 gsettings(voice-bar-x/y)에 기억한다.
+ * **키 포커스를 가져가지 않는다**(can_focus false·key focus 불변·stage grab 없음 — 누른 동안 global.get_pointer() 폴링으로 끌기·뗌을 판단) — 막대가 포커스를
+ * 뺏으면 데몬의 포커스 게이트가 음성 글 커밋을 거부한다. unim-voice 가 죽으면(이름 소실) 막대를 숨긴다.
  *
  * @module voice_bar
  */
@@ -33,6 +35,9 @@ import Clutter from 'gi://Clutter';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
 import { unimLog } from './logging.js';
+import { attachPointer, cancelPointerGesture } from './voice_pointer.js';
+import { VoiceSettings, voiceToggle } from './voice_settings.js';
+import { VoicePanel } from './voice_panel.js';
 
 const VOICE_NAME = 'org.atit.unim.Voice';
 const VOICE_PATH = '/org/atit/unim/Voice';
@@ -52,11 +57,27 @@ const RESULT_MAX_CHARS = 28;
 /** 애니메이션 틱(ms) */
 const TICK_MS = 80;
 
+/** 작은 막대 버튼 지름(px) — 기현님 발 마우스용 48 이상 */
+const MINI_BTN = 48;
+
 /** 막대 전체(바탕·동그라미·글) 불투명도 — 뒤의 글이 비쳐 보이게 (기현님 2026-11-30). popup-service 와 같은 값. */
 const BAR_OPACITY = Math.round(255 * 0.6);
 
 export class VoiceBar {
-    constructor() {
+    /** @param {Gio.Settings} [settings] - 확장 gsettings (voice-bar-x/y 에 위치를 기억) */
+    constructor(settings = null) {
+        this._gsettings = settings;
+        this._settingsLoaded = false;
+        this._mini = null;
+        this._miniMic = null;
+        this._gear = null;
+        this._vs = null;
+        this._panel = null;
+        this._monId = 0;
+        /** 막대 중심 좌표(스테이지). null 이면 화면 아래 가운데 기본 위치 */
+        this._cx = null;
+        this._cy = null;
+        this._dragStart = null;
         this._bar = null;
         this._dot = null;
         this._meter = null;
@@ -106,7 +127,7 @@ export class VoiceBar {
         this._bar = new St.BoxLayout({
             style_class: 'unim-voice-bar',
             opacity: BAR_OPACITY,
-            reactive: false,
+            reactive: true,     // 눌러서 끄기·끌기 — 키 포커스는 가져가지 않는다(can_focus false·grab 없음)
             can_focus: false,
             track_hover: false,
             visible: false,
@@ -115,6 +136,16 @@ export class VoiceBar {
         this._bar.add_child(this._meter);
         this._bar.add_child(texts);
         Main.layoutManager.addChrome(this._bar, { affectsStruts: false, trackFullscreen: false });
+        attachPointer(this._bar, { onClick: () => voiceToggle(), ...this._dragHandlers(() => this._bar) });
+
+        this._loadPosition();
+        this._buildMini();
+        this._monId = Main.layoutManager.connect('monitors-changed', () => this._place());
+        this._vs = new VoiceSettings(() => this._onSettings());
+        this._panel = new VoicePanel(this._vs);
+        this._panel.setAnchor(this._mini, this._gear);
+        this._vs.start();
+        this._vs.refresh();
 
         this._signalId = Gio.DBus.session.signal_subscribe(
             null, VOICE_IFACE, null, VOICE_PATH, null, Gio.DBusSignalFlags.NONE,
@@ -179,8 +210,12 @@ export class VoiceBar {
         if (this._state === 'idle' && !this._result) {
             this._bar.hide();
             this._stopTick();
+            this._renderMini();
             return;
         }
+        // 듣는 동안은 큰 막대가 작은 막대 자리에서 커진다.
+        this._mini?.hide();
+        this._panel?.close();
 
         let look, title, sub, meter;
         if (this._result) {
@@ -274,18 +309,160 @@ export class VoiceBar {
         }
     }
 
-    _place() {
+    // ── 작은 막대 · 위치 ────────────────────────────────────────────────
+
+    _buildMini() {
+        const mkBtn = (cls, icon) => {
+            const b = new St.Widget({
+                style_class: `unim-voice-mini-btn ${cls}`, reactive: true, can_focus: false, track_hover: true,
+                layout_manager: new Clutter.BinLayout(),
+            });
+            b.add_child(new St.Icon({ icon_name: icon, style_class: 'unim-voice-mini-icon' }));
+            return b;
+        };
+        this._miniMic = mkBtn('unim-voice-mini-mic', 'audio-input-microphone-symbolic');
+        this._gear = mkBtn('unim-voice-mini-gear', 'emblem-system-symbolic');
+        this._mini = new St.BoxLayout({
+            style_class: 'unim-voice-mini', opacity: BAR_OPACITY, reactive: true,
+            can_focus: false, track_hover: false, visible: false,
+        });
+        this._mini.add_child(this._miniMic);
+        this._mini.add_child(this._gear);
+        Main.layoutManager.addChrome(this._mini, { affectsStruts: false, trackFullscreen: false });
+
+        const drag = () => this._dragHandlers(() => this._mini);
+        attachPointer(this._miniMic, { onClick: () => voiceToggle(), ...drag() });
+        attachPointer(this._gear, { onClick: () => this._panel?.toggle(), ...drag() });
+        attachPointer(this._mini, drag());
+    }
+
+    /** 설정을 읽었거나 바뀌었을 때. */
+    _onSettings() {
+        this._settingsLoaded = true;
+        this._panel?.onSettingsChanged();
+        if (this._bar && this._state === 'idle' && !this._result) this._renderMini();
+    }
+
+    /** 꺼짐 상태의 작은 막대: bar_visible 이 참이고 설정을 읽은 뒤에만 보인다. */
+    _renderMini() {
+        if (!this._mini) return;
+        if (this._settingsLoaded && this._vs.barVisible) {
+            this._mini.show();
+            this._place();
+        } else {
+            this._mini.hide();
+            this._panel?.close();
+        }
+    }
+
+    _loadPosition() {
+        try {
+            const x = this._gsettings?.get_int('voice-bar-x') ?? -1;
+            const y = this._gsettings?.get_int('voice-bar-y') ?? -1;
+            if (x >= 0 && y >= 0) {
+                this._cx = x;
+                this._cy = y;
+            }
+        } catch (e) {
+            unimLog('VOICE', `막대 위치 읽기 실패: ${e.message}`);
+        }
+    }
+
+    _savePosition() {
+        try {
+            this._gsettings?.set_int('voice-bar-x', Math.round(this._cx));
+            this._gsettings?.set_int('voice-bar-y', Math.round(this._cy));
+        } catch (e) {
+            unimLog('VOICE', `막대 위치 저장 실패: ${e.message}`);
+        }
+    }
+
+    /** 점이 속한 모니터(없으면 기본 모니터). */
+    _monitorAt(x, y) {
+        const lm = Main.layoutManager;
+        return lm.monitors.find(m => x >= m.x && x < m.x + m.width && y >= m.y && y < m.y + m.height)
+            ?? lm.primaryMonitor;
+    }
+
+    /** 기본 중심: 기본 모니터 아래 가운데, 작은 막대 높이 기준. */
+    _defaultCenter() {
         const mon = Main.layoutManager.primaryMonitor;
-        if (!mon) return;
-        const [, natW] = this._bar.get_preferred_width(-1);
-        const [, natH] = this._bar.get_preferred_height(natW);
-        this._bar.set_position(
-            Math.round(mon.x + (mon.width - natW) / 2),
-            Math.round(mon.y + mon.height - natH - BOTTOM_MARGIN));
+        const [, h] = this._mini.get_preferred_height(-1);
+        return [mon.x + mon.width / 2, mon.y + mon.height - BOTTOM_MARGIN - h / 2];
+    }
+
+    /** 중심 (cx,cy) 에 크기 (w,h) 를 놓았을 때 화면 안에 들어오도록 당긴 중심. */
+    _clampCenter(cx, cy, w, h) {
+        const mon = this._monitorAt(cx, cy);
+        if (!mon) return [cx, cy];
+        return [
+            Math.min(Math.max(cx, mon.x + w / 2), mon.x + mon.width - w / 2),
+            Math.min(Math.max(cy, mon.y + h / 2), mon.y + mon.height - h / 2),
+        ];
+    }
+
+    _placeActor(actor) {
+        const [, w] = actor.get_preferred_width(-1);
+        const [, h] = actor.get_preferred_height(w);
+        const [cx0, cy0] = this._cx === null ? this._defaultCenter() : [this._cx, this._cy];
+        const [cx, cy] = this._clampCenter(cx0, cy0, w, h);
+        actor.set_position(Math.round(cx - w / 2), Math.round(cy - h / 2));
+    }
+
+    /** 보이는 막대(작은 것·큰 것)를 중심 기준으로 놓는다. */
+    _place() {
+        if (!Main.layoutManager.primaryMonitor) return;
+        if (this._mini?.visible) this._placeActor(this._mini);
+        if (this._bar?.visible) this._placeActor(this._bar);
+        if (this._panel?.isOpen) this._panel.place();
+    }
+
+    /** 끌기 처리 — 큰·작은 막대 공용. 임계값 미만은 attachPointer 가 클릭으로 처리한다. */
+    _dragHandlers(getActor) {
+        return {
+            onDragStart: () => {
+                const a = getActor();
+                const [x, y] = a.get_transformed_position();
+                const [w, h] = a.get_transformed_size();
+                this._dragStart = [x + w / 2, y + h / 2];
+                this._panel?.close();
+            },
+            onDrag: (x, y, sx, sy) => {
+                if (!this._dragStart) return;
+                this._cx = this._dragStart[0] + (x - sx);
+                this._cy = this._dragStart[1] + (y - sy);
+                this._place();
+            },
+            onDragEnd: () => {
+                if (this._cx === null) return;
+                // 저장할 중심은 작은 막대 크기로 화면 안에 당긴 값(큰 막대에서 끌어도 같은 자리).
+                const [, mw] = this._mini.get_preferred_width(-1);
+                const [, mh] = this._mini.get_preferred_height(mw);
+                [this._cx, this._cy] = this._clampCenter(this._cx, this._cy, mw, mh);
+                this._dragStart = null;
+                this._place();
+                this._savePosition();
+                unimLog('VOICE', `막대 위치 저장 (${Math.round(this._cx)},${Math.round(this._cy)})`);
+            },
+        };
     }
 
     disable() {
+        cancelPointerGesture();
         this._stopTick();
+        if (this._monId) {
+            Main.layoutManager.disconnect(this._monId);
+            this._monId = 0;
+        }
+        this._panel?.destroy();
+        this._panel = null;
+        this._vs?.destroy();
+        this._vs = null;
+        if (this._mini) {
+            Main.layoutManager.removeChrome(this._mini);
+            this._mini.destroy();
+            this._mini = null;
+        }
         if (this._resultId) {
             GLib.source_remove(this._resultId);
             this._resultId = 0;

@@ -451,3 +451,61 @@
 .unim-voice-unclear    .unim-voice-dot { background-color: #fab387; }
 .unim-voice-speaking   .unim-voice-meter-bar { background-color: #f38ba8; }
 .unim-voice-processing .unim-voice-meter-bar { background-color: #f9e2af; }
+
+/* 작은 음성 막대(마이크+톱니) — 늘 떠 있다. 전체가 0.6 으로 비친다(voice_bar.js BAR_OPACITY). */
+.unim-voice-mini {
+    background-color: rgba(24, 24, 37, 0.85);
+    border: 2px solid #45475a;
+    border-radius: 36px;
+    padding: 6px;
+    spacing: 8px;
+    box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+}
+.unim-voice-mini-btn {
+    width: 48px;
+    height: 48px;
+    border-radius: 24px;
+    background-color: #313244;
+}
+.unim-voice-mini-btn:hover { background-color: #45475a; }
+.unim-voice-mini-mic { background-color: #6c7086; }
+.unim-voice-mini-mic:hover { background-color: #89b4fa; }
+.unim-voice-mini-icon {
+    icon-size: 26px;
+    color: #cdd6f4;
+}
+.unim-voice-mini-mic .unim-voice-mini-icon { color: #11111b; }
+
+/* 톱니 창 — 포커스를 안 가져가는 자체 패널. 행 높이 48px 이상. */
+.unim-voice-panel {
+    background-color: rgba(24, 24, 37, 0.96);
+    color: #cdd6f4;
+    border: 2px solid #45475a;
+    border-radius: 20px;
+    padding: 8px;
+    width: 400px;
+    box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+.unim-voice-panel-head {
+    font-size: 13px;
+    font-weight: bold;
+    color: #a6adc8;
+    padding: 8px 12px 2px 12px;
+}
+.unim-voice-row {
+    font-size: 16px;
+    padding: 0 12px;
+    border-radius: 12px;
+    spacing: 12px;
+}
+.unim-voice-row:hover { background-color: rgba(137, 180, 250, 0.18); }
+.unim-voice-slider {
+    background-color: #45475a;
+    border-radius: 14px;
+    min-width: 200px;
+}
+.unim-voice-slider-fill {
+    background-color: #89b4fa;
+    border-radius: 14px;
+}
+.unim-voice-vol { min-width: 48px; text-align: right; }

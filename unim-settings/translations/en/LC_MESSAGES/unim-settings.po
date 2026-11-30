@@ -1095,3 +1095,27 @@ msgstr "The GPU cannot be used (no GPU, or this unim-voice build has no GPU supp
 
 msgid "연산 장치"
 msgstr "Compute device"
+
+msgid "시스템 기본"
+msgstr "System default"
+
+msgid "(연결 안 됨)"
+msgstr "(not connected)"
+
+msgid "화면에 음성 막대 띄우기"
+msgstr "Show the voice bar on screen"
+
+msgid "마이크·톱니 버튼이 있는 작은 막대를 화면에 늘 띄웁니다. 끌어서 옮길 수 있습니다. 끄면 듣는 동안의 큰 막대만 뜹니다."
+msgstr "Keeps a small bar with microphone and gear buttons on screen. You can drag it. When off, only the big bar shown while listening appears."
+
+msgid "켜고 끌 때 신호음"
+msgstr "Beep on start and stop"
+
+msgid "음성 입력을 켤 때와 끌 때 소리로 알립니다. 다음에 켤 때부터 적용됩니다."
+msgstr "Plays a sound when voice input turns on and off. Applies from the next time you start."
+
+msgid "마이크"
+msgstr "Microphone"
+
+msgid "음성 입력에 쓸 마이크입니다. 고른 마이크가 없어지면 시스템 기본으로 받습니다. 다음에 켤 때부터 적용됩니다."
+msgstr "The microphone used for voice input. If it disappears, the system default is used. Applies from the next time you start."

@@ -26,10 +26,10 @@ use crate::popup::special::SpecialPopup;
 pub fn run_gtk_app(
     state: Arc<RwLock<IndicatorState>>,
     popup_rx: Arc<Mutex<Receiver<GuiAction>>>,
-    voice_rx: Option<Receiver<crate::popup::voice::VoiceEvent>>,
+    voice: Option<crate::popup::voice::VoiceWiring>,
 ) {
     // connect_activate 는 Fn 이라 수신자를 한 번만 꺼내 쓰도록 감싼다.
-    let voice_rx = Rc::new(RefCell::new(voice_rx));
+    let voice = Rc::new(RefCell::new(voice));
     let app = adw::Application::builder()
         .application_id("io.github.from104.unim.popup")
         .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
@@ -48,8 +48,9 @@ pub fn run_gtk_app(
         let emoji_popup = Rc::new(RefCell::new(EmojiPopup::new(app)));
 
         // 음성 입력 막대 — 자체 채널을 따로 돌린다(공유 GuiAction 을 늘리지 않으려고).
-        if let Some(rx) = voice_rx.borrow_mut().take() {
-            let voice_bar = crate::popup::voice::VoiceBar::new(app);
+        if let Some(wiring) = voice.borrow_mut().take() {
+            let crate::popup::voice::VoiceWiring { rx, ev_tx, cmd_tx } = wiring;
+            let voice_bar = crate::popup::voice::VoiceBar::new(app, ev_tx, cmd_tx);
             glib::timeout_add_local(Duration::from_millis(30), move || {
                 loop {
                     match rx.try_recv() {

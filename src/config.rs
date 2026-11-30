@@ -754,6 +754,28 @@ pub struct VoiceConfig {
     /// 다시 뜬다. 필드 부재(레거시 YAML)는 `auto`.
     #[serde(default)]
     pub backend: VoiceBackend,
+
+    /// 화면에 늘 떠 있는 작은 음성 막대를 띄울지 (기본 true). false 면 작은 막대는 안 뜨고,
+    /// 듣는 동안의 큰 막대만 뜬다. 필드 부재(레거시 YAML)는 true.
+    #[serde(default = "default_voice_bar_visible")]
+    pub bar_visible: bool,
+
+    /// 음성 입력을 켜고 끌 때의 신호음 (기본 true). 필드 부재(레거시 YAML)는 true.
+    #[serde(default = "default_voice_beep")]
+    pub beep: bool,
+
+    /// 받아쓰기에 쓸 마이크 장치 이름(PipeWire/PulseAudio 소스 이름). 비어 있으면 시스템 기본.
+    /// unim-voice 가 듣기 시작할 때마다 읽는다. 장치가 없어졌으면 기본으로 내려간다.
+    #[serde(default)]
+    pub microphone: String,
+}
+
+fn default_voice_bar_visible() -> bool {
+    true
+}
+
+fn default_voice_beep() -> bool {
+    true
 }
 
 impl Default for VoiceConfig {
@@ -761,6 +783,9 @@ impl Default for VoiceConfig {
         Self {
             toggle_keys: default_voice_toggle_keys(),
             backend: VoiceBackend::default(),
+            bar_visible: default_voice_bar_visible(),
+            beep: default_voice_beep(),
+            microphone: String::new(),
         }
     }
 }
@@ -2393,6 +2418,37 @@ engine:
         // 알 수 없는 값은 오류가 아니라 Auto — 설정 전체가 손상 판정되지 않게 한다.
         let c: Config = serde_yaml::from_str("engine:\n  voice:\n    backend: npu\n").unwrap();
         assert_eq!(c.engine.voice.backend, VoiceBackend::Auto);
+    }
+
+    /// 막대 표시·신호음·마이크: 기본값, 레거시(필드 없음)→기본, 라운드트립, 알 수 없는 값 무시.
+    #[test]
+    fn voice_bar_beep_microphone_default_legacy_roundtrip() {
+        let d = VoiceConfig::default();
+        assert!(d.bar_visible);
+        assert!(d.beep);
+        assert!(d.microphone.is_empty());
+        let c: Config = serde_yaml::from_str("engine:\n  voice: {}\n").unwrap();
+        assert!(c.engine.voice.bar_visible && c.engine.voice.beep);
+        assert!(c.engine.voice.microphone.is_empty());
+        let c: Config =
+            serde_yaml::from_str("engine:\n  voice:\n    backend: gpu\n").unwrap();
+        assert!(c.engine.voice.bar_visible && c.engine.voice.beep);
+
+        let mut c = Config::default();
+        c.engine.voice.bar_visible = false;
+        c.engine.voice.beep = false;
+        c.engine.voice.microphone = "alsa_input.usb-Mic.analog-stereo".to_string();
+        let yaml = serde_yaml::to_string(&c).unwrap();
+        let back: Config = serde_yaml::from_str(&yaml).unwrap();
+        assert!(!back.engine.voice.bar_visible);
+        assert!(!back.engine.voice.beep);
+        assert_eq!(back.engine.voice.microphone, "alsa_input.usb-Mic.analog-stereo");
+        // 모르는 키(미래 버전)가 있어도 읽힌다 — 손상 판정으로 초기화되지 않게.
+        let c: Config = serde_yaml::from_str(
+            "engine:\n  voice:\n    future_key: 1\n    beep: false\n",
+        )
+        .unwrap();
+        assert!(!c.engine.voice.beep);
     }
 
     // ─────────────────────────────────────────────

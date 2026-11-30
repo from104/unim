@@ -854,9 +854,136 @@ fn build_voice_group(state: &State) -> adw::PreferencesGroup {
         "voice_toggle_keys",
     ));
 
+    group.add(&build_voice_switch_row(
+        state,
+        "row_voice_bar_visible",
+        |c| c.engine.voice.bar_visible,
+        |c, v| c.engine.voice.bar_visible = v,
+        "voice_bar_visible",
+    ));
+    group.add(&build_voice_switch_row(
+        state,
+        "row_voice_beep",
+        |c| c.engine.voice.beep,
+        |c, v| c.engine.voice.beep = v,
+        "voice_beep",
+    ));
+    group.add(&build_voice_microphone_row(state));
     group.add(&build_voice_backend_row(state));
 
     group
+}
+
+/// 음성 입력 그룹의 켜기/끄기 스위치 행. 제목·부제·툴팁 키는 `<base>`·`<base>_subtitle`·`<base>_tooltip`.
+fn build_voice_switch_row(
+    state: &State,
+    base: &'static str,
+    get: fn(&unim::config::Config) -> bool,
+    set: fn(&mut unim::config::Config, bool),
+    notify_key: &'static str,
+) -> adw::SwitchRow {
+    let row = adw::SwitchRow::builder()
+        .title(t!(base))
+        .subtitle(t!(format!("{base}_subtitle")))
+        .build();
+    row.set_tooltip_text(Some(t!(format!("{base}_tooltip")).as_ref()));
+    row.set_active(get(&state.borrow().config));
+    let state_c = state.clone();
+    row.connect_active_notify(move |row| {
+        let mut s = state_c.borrow_mut();
+        if s.updating {
+            return;
+        }
+        set(&mut s.config, row.is_active());
+        save_and_notify(&s.config, notify_key);
+    });
+    row
+}
+
+/// 음성 입력 마이크 콤보 행. 첫 항목은 "시스템 기본"(빈 값).
+///
+/// 장치 목록(`pactl list sources`)은 백그라운드로 읽는다(UI 를 막지 않음). 읽는 동안·`pactl` 이 없을 때는
+/// 저장된 값만 보여 준다. 저장된 마이크가 지금 목록에 없으면 "이름 (연결 안 됨)" 으로 남겨 값을 잃지 않는다.
+fn build_voice_microphone_row(state: &State) -> adw::ComboRow {
+    use unim_gui_common::audio_devices::{list_sources, run_async, AudioSource};
+
+    let row = adw::ComboRow::builder()
+        .title(t!("row_voice_microphone"))
+        .subtitle(t!("row_voice_microphone_subtitle"))
+        .build();
+    row.set_tooltip_text(Some(t!("row_voice_microphone_tooltip").as_ref()));
+    let saved = state.borrow().config.engine.voice.microphone.clone();
+    // names[i] = i 번째 항목의 장치 이름 (0 = 시스템 기본 = 빈 문자열)
+    let names: std::rc::Rc<std::cell::RefCell<Vec<String>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(vec![String::new()]));
+    let list = gtk4::StringList::new(&[t!("voice_microphone_default").as_ref()]);
+    if !saved.is_empty() {
+        list.append(&saved);
+        names.borrow_mut().push(saved.clone());
+    }
+    row.set_model(Some(&list));
+    row.set_selected(if saved.is_empty() { 0 } else { 1 });
+    {
+        let state_c = state.clone();
+        let names_c = names.clone();
+        row.connect_selected_notify(move |row| {
+            let mut s = state_c.borrow_mut();
+            if s.updating {
+                return;
+            }
+            let Some(name) = names_c.borrow().get(row.selected() as usize).cloned() else {
+                return;
+            };
+            s.config.engine.voice.microphone = name;
+            save_and_notify(&s.config, "voice_microphone");
+        });
+    }
+
+    let (tx, rx) = std::sync::mpsc::channel::<Vec<AudioSource>>();
+    run_async(list_sources, move |v| {
+        let _ = tx.send(v);
+    });
+    let row_weak = row.downgrade();
+    let state_c = state.clone();
+    glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
+        let Some(row) = row_weak.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        match rx.try_recv() {
+            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(_) => glib::ControlFlow::Break,
+            Ok(devices) => {
+                if devices.is_empty() {
+                    return glib::ControlFlow::Break; // 목록을 못 얻음 — 저장된 값만 둔다
+                }
+                // 목록이 오기 전에 사용자가 고른 값이 있으면 그것을 유지한다(옛 saved 로 되돌리지 않음).
+                let saved = state_c.borrow().config.engine.voice.microphone.clone();
+                // 항목을 바꾸면 선택 알림이 나오므로 저장 신호를 막고 한꺼번에 다시 채운다.
+                state_c.borrow_mut().updating = true;
+                let mut labels: Vec<String> = vec![t!("voice_microphone_default").to_string()];
+                let mut ids: Vec<String> = vec![String::new()];
+                for d in &devices {
+                    labels.push(d.description.clone());
+                    ids.push(d.name.clone());
+                }
+                let mut sel = 0;
+                if let Some(i) = ids.iter().position(|n| *n == saved) {
+                    sel = i;
+                } else if !saved.is_empty() {
+                    labels.push(t!("voice_microphone_missing", name = saved.as_str()).to_string());
+                    ids.push(saved.clone());
+                    sel = ids.len() - 1;
+                }
+                let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+                list.splice(0, list.n_items(), &refs);
+                *names.borrow_mut() = ids;
+                row.set_selected(sel as u32);
+                state_c.borrow_mut().updating = false;
+                glib::ControlFlow::Break
+            }
+        }
+    });
+    row
 }
 
 /// 음성 입력 연산 장치 콤보 행 (자동 / GPU / CPU).

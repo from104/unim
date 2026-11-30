@@ -60,6 +60,8 @@ fn main() {
     let (popup_tx, popup_rx) = mpsc::channel::<GuiAction>();
     // 음성 입력 막대 — unim-voice 시그널 → GTK 스레드. GNOME Wayland 는 확장이 그리므로 듣지 않는다.
     let (voice_tx, voice_rx) = mpsc::channel::<popup::voice::VoiceEvent>();
+    let (voice_cmd_tx, voice_cmd_rx) = tokio::sync::mpsc::unbounded_channel::<voice_listener::VoiceCmd>();
+    let voice_ev_tx = voice_tx.clone();
     let voice_enabled = !unim_gui_common::popup_position::is_gnome_wayland();
     let popup_rx = Arc::new(Mutex::new(popup_rx));
 
@@ -133,7 +135,7 @@ fn main() {
                 if voice_enabled {
                     let conn_for_voice = conn.clone();
                     tokio::spawn(async move {
-                        voice_listener::run(conn_for_voice, voice_tx).await;
+                        voice_listener::run(conn_for_voice, voice_tx, voice_cmd_rx).await;
                     });
                 }
 
@@ -168,5 +170,13 @@ fn main() {
     });
 
     // GTK4/libadwaita 앱 시작 (메인 스레드)
-    gtk_ui::run_gtk_app(state, popup_rx, voice_enabled.then_some(voice_rx));
+    gtk_ui::run_gtk_app(
+        state,
+        popup_rx,
+        voice_enabled.then_some(popup::voice::VoiceWiring {
+            rx: voice_rx,
+            ev_tx: voice_ev_tx,
+            cmd_tx: voice_cmd_tx,
+        }),
+    );
 }

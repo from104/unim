@@ -126,12 +126,15 @@ def _voice_state() -> str:
 
 
 def _voice_bar_viewable(shot: Path | None = None) -> bool:
-    """popup-service 음성 막대 창(제목 unim-voice-bar)이 화면에 보이는가. 보이면 화면 전체를 찍는다."""
+    """popup-service **큰** 음성 막대(제목 unim-voice-bar, 너비 400px 이상)가 화면에 보이는가. 보이면 화면 전체를 찍는다.
+
+    작은 막대(너비 약 120px)는 대기 중에도 늘 떠 있으므로 너비로 구분한다."""
     r = subprocess.run(["xdotool", "search", "--name", "^unim-voice-bar$"],
                        capture_output=True, text=True)
     for wid in r.stdout.split():
         info = subprocess.run(["xwininfo", "-id", wid], capture_output=True, text=True).stdout
-        if "IsViewable" in info:
+        m = re.search(r"Width:\s*(\d+)", info)
+        if "IsViewable" in info and m and int(m.group(1)) >= 400:
             if shot is not None and shutil.which("import"):
                 subprocess.run(["import", "-window", "root", str(shot)], capture_output=True)
             return True

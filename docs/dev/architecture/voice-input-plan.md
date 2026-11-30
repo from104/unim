@@ -267,3 +267,72 @@ D-Bus 시그널(`StateChanged`·`Level`·`Result`·`Unrecognized`) 하나이고,
   릴리스 자산 개수 기대치: 레그당 .deb·.rpm 11→12, 팬인 합계 33→36.
 - **Windows**: 아직 미구현(코드 이식 없음). 이식 때도 **본 MSI 와 분리된 선택 구성요소**로 낸다 — 별도 MSI 또는 MSI 의
   기본 꺼진 Feature 중 하나(방식은 이식 때 정한다). 현재 windows-msi.yml·WiX 는 unim-voice 를 끌어들이지 않는다(확인함).
+
+### 5.8 늘 떠 있는 음성 막대 — 작은 막대 ↔ 큰 막대 (2026-11-30, 기현님 결정, **구현됨** — 아래 "구현됨" 절)
+
+Windows 음성 입력 막대처럼 화면에 **작은 막대를 늘 띄워 두고**, 그 마이크 버튼을 눌러 음성 입력을 켜고 끈다.
+
+- **보이는 때**: 늘 보임. 설정으로 끌 수 있다(`engine.voice.bar_visible`, 기본 true — 3지점 동기화).
+- **모양**: 대기 중에는 **작은 막대**(마이크 버튼 + 톱니). 듣는 중·인식 중·결과 표시 동안은 **지금의 큰 막대**(동그라미·소리 막대·글)로
+  커졌다가, 끝나면 작은 막대로 돌아온다. 큰 막대는 작은 막대 자리에서 커진다. 반투명(전체 0.6)은 두 모양 모두 같다.
+- **위치**: 마우스로 끌어 옮기고 자리를 기억한다(렌더러별 저장 — 확장은 gsettings, popup-service 는 상태 파일).
+- **포커스 불변식 유지**: 막대를 누르거나 끌어도 쓰던 칸의 포커스는 빠지지 않는다(§5.6·POPUP_SPEC §12.3.1). 막대는 이제
+  클릭을 받는다(`reactive`) — 명세 갱신 필요(기현님 승인 대상).
+- **톱니 창**: ① 마이크 고르기(`engine.voice.microphone`, 빈 값 = 시스템 기본) ② 마이크 볼륨(시스템 입력 장치 음량을 직접 바꿈,
+  지금 소리 크기 표시) ③ 신호음 켜기/끄기(`engine.voice.beep`, 기본 true) ④ 연산 장치(`engine.voice.backend`).
+  설정 값은 데몬을 거쳐 config.yaml 에 쓰고(설정 앱·CLI 와 같은 값), 설정 앱·CLI 에도 같은 항목을 둔다.
+- **마이크 선택의 적용**: unim-voice 가 녹음 프로그램에 장치를 넘긴다(`pw-record --target`, `parecord -d`, `arecord -D`).
+  설정은 듣기 시작할 때마다 다시 읽는다(재시작 불필요).
+- **렌더러**: GNOME Wayland = 확장 `voice_bar.js`(St, 마이크 목록·음량은 Gvc), X11·layer-shell = popup-service `popup/voice.rs`
+  (장치 목록·음량은 `pactl`/`wpctl`). 두 렌더러가 같은 모양·동작.
+- **Windows**: 이식 때 같은 UX(별도 선택 모듈, §5.7).
+
+### 5.9 음성 모델 받기 — 처음 켤 때 동의 후 내려받기 (2026-11-30, 기현님 승인, 계획)
+
+`unim-voice` 패키지에는 모델이 없다(§5.7). 모델이 없으면 지금은 "모델을 찾지 못했다" 오류뿐이라, 처음 쓸 때 받게 한다.
+
+- **언제**: 음성 입력을 켰는데(막대 마이크 버튼·단축키·CLI) 모델이 없을 때. 자동 다운로드는 하지 않는다 — 반드시 동의 후.
+- **동의창**: 음성 막대가 "음성 모델(약 886MB)을 받을까요? [받기] [나중에]" 를 보인다(막대가 클릭을 받으므로 막대 안에서 처리,
+  포커스 불변식 유지). 설정 앱 음성 카드에도 "모델 받기" 버튼과 상태(없음·받는 중 n%·있음)를 둔다.
+- **받을 곳(고정)**: `https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf/resolve/main/whisper-large-v3-turbo-Q8_0.gguf`
+  (라이선스 MIT). 크기 886,381,728 바이트, **SHA-256 `257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220`**
+  (2026-11-30 Hugging Face `x-linked-etag` 와 gofu 의 평가용 사본이 일치함을 확인). 체크섬이 다르면 버린다.
+- **어디에**: `~/.local/share/unim/models/` 에 `.part` 로 받다가 체크섬 확인 뒤 이름을 바꾼다(이어받기 지원).
+- **누가**: unim-voice 가 받는다(D-Bus `DownloadModel`·`CancelDownload`, 진행 시그널). 모델 없이도 `--serve` 는 떠서 상태
+  `no-model` 을 알린다. 받는 동안 막대는 진행률, 끝나면 모델을 올려 바로 쓸 수 있게 한다.
+- **개인정보·네트워크**: 외부 접속은 이 내려받기 하나뿐(온디바이스 원칙 유지 — 음성은 밖으로 안 나감). 사용자 안내서에 명시.
+
+### 5.10 모델 바꾸기 쉽게 — 모델 목록(카탈로그) (2026-11-30, 기현님 "음성인식 모델을 바꾸기 쉽도록", 계획)
+
+모델을 바꾸는 데 코드 수정이 필요 없게 한다. §5.9 내려받기와 한 몸으로 만든다.
+
+- **카탈로그 파일**: 모델 정보는 코드가 아니라 데이터 파일에 둔다 — 패키지 기본 `/usr/share/unim/voice-models.json`
+  (저장소 `data/voice-models.json`) + 사용자 추가분 `~/.config/unim/voice-models.json`(같은 id 면 사용자 것이 이김).
+  모델 하나 추가 = 항목 하나 추가.
+- **항목 필드**: `id`, 표시 이름 ko/en, `family`(지금은 `whisper` 만 구현 — 다른 값은 "아직 지원 안 함"으로 거절),
+  `file`, `url`, `size`, `sha256`, 설명(크기·속도·정확도 메모), 단어목록 방식(`initial_prompt` 등 family 기본값).
+- **설정**: `engine.voice.model` = 카탈로그 id(기본 `whisper-large-v3-turbo-q8`) 또는 파일 절대 경로(직접 지정).
+  3지점 동기화 — 설정 앱(모델 고르기 목록: 이름·크기·설치됨/안 됨, [받기] 버튼, "다른 파일…"), CLI(`voice-model <id|경로>`,
+  `unim-cli voice models` 로 목록), 막대 톱니 창은 넣지 않는다(설정 앱으로 연결). 바꾸면 연산 장치처럼 떠 있는 서비스에 `Quit`
+  → 다음 켤 때 새 모델로 뜬다. 고른 모델이 없으면 §5.9 동의창으로 그 모델을 받는다.
+- **첫 카탈로그**(Hugging Face `handy-computer/whisper-large-v3-turbo-gguf`, MIT, 2026-11-30 `x-linked-etag` 로 확인):
+
+| id | 파일 | 크기(바이트) | SHA-256 | 비고 |
+|---|---|---|---|---|
+| whisper-large-v3-turbo-q8 (기본) | whisper-large-v3-turbo-Q8_0.gguf | 886381728 | 257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220 | 실측 CER 3.73%(육성 10개) |
+| whisper-large-v3-turbo-q6 | whisper-large-v3-turbo-Q6_K.gguf | 692536896 | b8b4d57e1a6fc49bcd7843faadf224c27cb27707e13db7e6dbfbfffe39878103 | 미측정 |
+| whisper-large-v3-turbo-q5 | whisper-large-v3-turbo-Q5_K_M.gguf | 619628096 | 06fc9923c09fb3ae878ea12c34d1be3ed18fad039ab14b4b045c7b6c40af56b2 | 미측정 |
+| whisper-large-v3-turbo-q4 | whisper-large-v3-turbo-Q4_K_M.gguf | 536069696 | c6e172d0074f0fa9440b88247854b50643cd4bb58b8515c797bbed16d858c7df | 미측정, 가장 작음 |
+| whisper-large-v3-turbo-f16 | whisper-large-v3-turbo-F16.gguf | 1625935488 | c8506ddfa3d4eb9279170d722a75422db00dbdbd7618531bbb81926e0598eb8f | 미측정, 가장 큼 |
+
+- **다른 계열(Qwen3-ASR 등)**: 평가(§6차)에서 whisper 보다 못했고 단어목록 방식이 달라 지금은 안 넣는다. family 필드와
+  asr.rs 의 계열별 실행 옵션 분기 자리만 만들어 두어 나중에 항목+분기 하나로 붙일 수 있게 한다.
+
+#### 구현됨 (2026-11-30) — 계획과 달라진 점
+
+- 설정 3키(`bar_visible`·`beep`·`microphone`)는 엔진·GTK·Slint·CLI·D-Bus `GetConfig`/`SetConfig`(`voice_bar_visible`·`voice_beep`·`voice_microphone`, 그리고 이전엔 없던 `voice_backend`)에 함께 들어갔다. 동작 규약은 IME_BEHAVIOR §3.13, 렌더러 표·포커스 불변식은 POPUP_SPEC §12.3.1.
+- 마이크 목록·음량은 `unim-gui-common::audio_devices`(pactl, 호출당 2초 제한)로 공용화했다. GNOME 확장은 Gvc, 설정 앱·popup-service 는 이 헬퍼.
+- unim-voice: 듣기 시작할 때마다 config 를 읽어(`read_voice_settings`) 마이크·신호음을 반영한다. 지정한 마이크가 `pactl list short sources` 에 없으면 기본으로 내려가고 경고 로그. `arecord` 는 ALSA 이름이라 마이크 지정을 지원하지 않는다(경고만).
+- 톱니 창은 키 grab 을 하는 위젯(GNOME `PopupMenu`, GTK `Popover`)을 쓰지 않고 **grab 없는 자체 패널**로 만들었다.
+- 시험 결과·남은 위험은 해당 커밋 메시지와 일지에 적는다.
+

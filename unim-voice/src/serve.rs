@@ -134,6 +134,18 @@ struct Listening {
     /// 이번 켜기에서 커밋한 글 — 비어 있지 않으면 다음 구간 앞에 띄어쓰기를 붙인다.
     /// (앞 글을 whisper 프롬프트 문맥으로 넘기는 건 실측에서 되읊음이 늘어 쓰지 않는다.)
     said: String,
+    /// 이 켜기를 시작할 때의 신호음 설정 — 끌 때도 같은 값을 쓴다(중간에 바뀌어도 한 쌍으로).
+    beep: bool,
+}
+
+/// 설정 파일의 `engine.voice` 에서 (마이크 이름, 신호음 여부)를 읽는다. 읽기 전용(손상 복구를
+/// 일으키지 않음) — 파일이 없거나 읽지 못하면 (기본 마이크, 신호음 켬).
+fn read_voice_settings() -> (String, bool) {
+    use unim::config::Config;
+    Config::default_config_path()
+        .and_then(|p| Config::load_from_path(&p).ok())
+        .map(|c| (c.engine.voice.microphone, c.engine.voice.beep))
+        .unwrap_or_else(|| (String::new(), true))
 }
 
 struct Worker {
@@ -258,11 +270,15 @@ impl Worker {
 
     fn start(&mut self) {
         // 시작 신호음(Windows Win+H 처럼) — 마이크를 열기 전에 다 울려야 녹음에 안 섞인다.
-        unim_dbus::beep::announce_voice(true, true);
+        // 설정(마이크·신호음)은 듣기 시작할 때마다 다시 읽는다 — 재시작 없이 바뀐다.
+        let (mic, beep) = read_voice_settings();
+        if beep {
+            unim_dbus::beep::announce_voice(true, true);
+        }
         self.session += 1;
         let session = self.session;
         let tx = self.tx.clone();
-        let capture = Capture::start(move |chunk| {
+        let capture = Capture::start(&mic, move |chunk| {
             let _ = tx.send(match chunk {
                 Some(pcm) => Msg::Audio { session, pcm },
                 None => Msg::CaptureEnded { session },
@@ -275,6 +291,7 @@ impl Worker {
                     capture,
                     segmenter: Segmenter::new(self.vad),
                     said: String::new(),
+                    beep,
                 });
                 self.set_state(VoiceState::Listening);
             }
@@ -289,7 +306,7 @@ impl Worker {
     fn stop(&mut self, keep_last: bool) {
         let Some(mut l) = self.listening.take() else { return };
         l.capture.stop();
-        if !self.quit {
+        if !self.quit && l.beep {
             unim_dbus::beep::announce_voice(false, false); // 끝 신호음 — 마이크를 닫은 뒤
         }
         self.session += 1; // 남은 조각 무시

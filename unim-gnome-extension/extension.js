@@ -96,7 +96,7 @@ export default class UnimExtension extends Extension {
             //    X11 에서는 popup-service(GTK4) 가 같은 시그널로 막대를 그리므로, 여기서도
             //    그리면 막대가 두 개 뜬다.
             if (isWaylandCompositor()) {
-                this._voiceBar = new VoiceBar();
+                this._voiceBar = new VoiceBar(this._settings);
                 this._voiceBar.enable();
             }
 

@@ -47,73 +47,6 @@ pub fn position_popup(
     }
 }
 
-/// 창을 화면 아래 가운데에 놓는다 (음성 입력 막대용).
-///
-/// - X11: 기본 모니터 기준, 아래 가장자리에서 `bottom_margin` 만큼 띄운다. 처음 그릴 때
-///   override-redirect 팝업 타입도 함께 건다(포커스를 가져가지 않게).
-/// - Wayland layer-shell: 창을 만들 때 아래 고정 anchor 를 걸어 두었으므로 할 일이 없다.
-/// - GNOME Wayland: 확장이 그리므로 할 일이 없다.
-pub fn position_bottom_center(window: &gtk4::Window, bottom_margin: i32, display_server: DisplayServer) {
-    if display_server != DisplayServer::X11 {
-        return;
-    }
-    let display = gtk4::gdk::Display::default().expect("No display");
-    let monitor = {
-        #[cfg(feature = "x11-backend")]
-        {
-            display
-                .downcast_ref::<gdk4_x11::X11Display>()
-                .map(|d| d.primary_monitor().upcast::<gtk4::gdk::Monitor>())
-        }
-        #[cfg(not(feature = "x11-backend"))]
-        {
-            None::<gtk4::gdk::Monitor>
-        }
-    }
-    .or_else(|| display.monitors().item(0).and_downcast::<gtk4::gdk::Monitor>());
-    let (mx, my, mw, mh, scale) = match monitor {
-        Some(m) => {
-            let g = m.geometry();
-            (g.x(), g.y(), g.width(), g.height(), m.scale_factor().max(1))
-        }
-        None => (0, 0, 1920, 1080, 1),
-    };
-    let (_, nat_w, _, _) = window.measure(gtk4::Orientation::Horizontal, -1);
-    let (_, nat_h, _, _) = window.measure(gtk4::Orientation::Vertical, nat_w);
-    let x = (mx + (mw - nat_w) / 2) * scale;
-    let y = (my + mh - nat_h - bottom_margin) * scale;
-    unim_log!(
-        "INDICATOR",
-        "[Popup] position_bottom_center: pos=({},{}) size=({}x{}) scale={}",
-        x,
-        y,
-        nat_w,
-        nat_h,
-        scale
-    );
-
-    #[cfg(feature = "x11-backend")]
-    {
-        if window.is_realized() {
-            if let Some(surface) = window.surface() {
-                if let Some(x11_surface) = surface.downcast_ref::<gdk4_x11::X11Surface>() {
-                    x11_move_window(&surface.display(), x11_surface, x, y);
-                }
-            }
-            return;
-        }
-        window.connect_realize(move |win| {
-            if let Some(surface) = win.surface() {
-                if let Some(x11_surface) = surface.downcast_ref::<gdk4_x11::X11Surface>() {
-                    let display = surface.display();
-                    x11_set_popup_type(&display, x11_surface);
-                    x11_move_window(&display, x11_surface, x, y);
-                }
-            }
-        });
-    }
-}
-
 /// X11: 팝업 타입 설정 + 화면 정중앙 배치 (실시간 산출)
 ///
 /// 사용자(기현) 정책: cursor 위치 추적 시 fractional scaling·multi-monitor·CSD
@@ -602,3 +535,45 @@ fn position_popup_wayland(window: &gtk4::Window, cursor_x: i32, cursor_y: i32, c
 }
 
 // clamp_to_screen_x11 제거됨 — popup 이 항상 화면 정중앙에 고정되어 화면 경계 보정 불필요.
+
+/// X11 루트 창 기준 포인터 좌표(장치 px). 끌기에서 창이 움직이는 중에도 흔들리지 않게
+/// 창 상대 좌표 대신 이것을 쓴다. X11 이 아니면 None.
+#[cfg(feature = "x11-backend")]
+pub(crate) fn x11_pointer_root(display: &gtk4::gdk::Display) -> Option<(i32, i32)> {
+    let x11_display = display.downcast_ref::<gdk4_x11::X11Display>()?;
+    unsafe {
+        let xdisplay = gdk4_x11::ffi::gdk_x11_display_get_xdisplay(
+            gtk4::glib::translate::ToGlibPtr::to_glib_none(x11_display).0,
+        );
+        extern "C" {
+            fn XDefaultRootWindow(display: *mut std::ffi::c_void) -> std::ffi::c_ulong;
+            fn XQueryPointer(
+                display: *mut std::ffi::c_void,
+                w: std::ffi::c_ulong,
+                root_return: *mut std::ffi::c_ulong,
+                child_return: *mut std::ffi::c_ulong,
+                root_x: *mut std::ffi::c_int,
+                root_y: *mut std::ffi::c_int,
+                win_x: *mut std::ffi::c_int,
+                win_y: *mut std::ffi::c_int,
+                mask: *mut std::ffi::c_uint,
+            ) -> std::ffi::c_int;
+        }
+        let root = XDefaultRootWindow(xdisplay as *mut _);
+        let (mut rr, mut cr) = (0 as std::ffi::c_ulong, 0 as std::ffi::c_ulong);
+        let (mut rx, mut ry, mut wx, mut wy) = (0, 0, 0, 0);
+        let mut mask: std::ffi::c_uint = 0;
+        let ok = XQueryPointer(
+            xdisplay as *mut _,
+            root,
+            &mut rr,
+            &mut cr,
+            &mut rx,
+            &mut ry,
+            &mut wx,
+            &mut wy,
+            &mut mask,
+        );
+        (ok != 0).then_some((rx, ry))
+    }
+}

@@ -774,6 +774,15 @@ enum ConfigKey {
     /// 음성 입력 연산 장치 (auto, gpu, cpu)
     #[value(name = "voice-backend", help = h("help_ck_voice_backend"))]
     VoiceBackend,
+    /// 화면에 늘 떠 있는 작은 음성 막대 표시 (true, false)
+    #[value(name = "voice-bar-visible", help = h("help_ck_voice_bar_visible"))]
+    VoiceBarVisible,
+    /// 음성 입력 켜고 끌 때 신호음 (true, false)
+    #[value(name = "voice-beep", help = h("help_ck_voice_beep"))]
+    VoiceBeep,
+    /// 음성 입력 마이크 장치 이름 (비우면 시스템 기본)
+    #[value(name = "voice-microphone", help = h("help_ck_voice_microphone"))]
+    VoiceMicrophone,
     /// 자동 영문 모드 전환 활성화 (true, false)
     #[value(name = "auto-english", help = h("help_ck_auto_english"))]
     AutoEnglish,
@@ -1135,6 +1144,25 @@ fn config_show() {
         "{}: {}",
         t!("voice_backend_label"),
         config.engine.voice.backend.as_str()
+    );
+    println!(
+        "{}: {}",
+        t!("voice_bar_visible_label"),
+        if config.engine.voice.bar_visible { t!("enabled") } else { t!("disabled") }
+    );
+    println!(
+        "{}: {}",
+        t!("voice_beep_label"),
+        if config.engine.voice.beep { t!("enabled") } else { t!("disabled") }
+    );
+    println!(
+        "{}: {}",
+        t!("voice_microphone_label"),
+        if config.engine.voice.microphone.is_empty() {
+            t!("voice_microphone_default").to_string()
+        } else {
+            config.engine.voice.microphone.clone()
+        }
     );
     if config.engine.auto_typefix.enabled {
         let atf = &config.engine.auto_typefix;
@@ -1958,6 +1986,41 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
                 eprintln!("{}", t!("voice_backend_no_gpu_warn"));
             }
             println!("{}: {}", t!("voice_backend_label"), backend.as_str());
+        }
+        ConfigKey::VoiceBarVisible | ConfigKey::VoiceBeep => {
+            let enabled = match value.to_lowercase().as_str() {
+                "true" | "on" | "1" | "yes" => true,
+                "false" | "off" | "0" | "no" => false,
+                _ => return Err(format!("Invalid bool: {}", value)),
+            };
+            let label = if matches!(key, ConfigKey::VoiceBeep) {
+                config.engine.voice.beep = enabled;
+                t!("voice_beep_label")
+            } else {
+                config.engine.voice.bar_visible = enabled;
+                t!("voice_bar_visible_label")
+            };
+            println!("{}: {}", label, if enabled { t!("enabled") } else { t!("disabled") });
+        }
+        // 마이크 장치 이름 — 빈 값 = 시스템 기본. 목록에 없으면 경고만(저장은 한다: 꽂기 전에 미리 쓸 수 있고,
+        // 듣기 시작 때 없으면 서비스가 기본으로 내려간다).
+        ConfigKey::VoiceMicrophone => {
+            let v = value.trim();
+            if v.chars().any(|c| c.is_control()) || v.len() > 256 {
+                return Err(t!("voice_microphone_invalid").to_string());
+            }
+            if !v.is_empty() {
+                let list = unim_gui_common::audio_devices::list_sources();
+                if !list.is_empty() && !list.iter().any(|d| d.name == v) {
+                    eprintln!("{}", t!("voice_microphone_unknown_warn", value = v));
+                }
+            }
+            config.engine.voice.microphone = v.to_string();
+            println!(
+                "{}: {}",
+                t!("voice_microphone_label"),
+                if v.is_empty() { t!("voice_microphone_default").to_string() } else { v.to_string() }
+            );
         }
         ConfigKey::AutoEnglish => {
             let enabled = match value.to_lowercase().as_str() {

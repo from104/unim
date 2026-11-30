@@ -247,3 +247,43 @@ msgstr "Speak now"
 
 msgid "듣고 있어요"
 msgstr "Listening for speech"
+
+#: voice_panel.js
+msgid "마이크"
+msgstr "Microphone"
+
+#: voice_panel.js
+msgid "마이크 볼륨"
+msgstr "Microphone volume"
+
+#: voice_panel.js
+msgid "신호음"
+msgstr "Beep"
+
+#: voice_panel.js
+msgid "신호음 켜기"
+msgstr "Beep on"
+
+#: voice_panel.js
+msgid "연산 장치"
+msgstr "Compute device"
+
+#: voice_panel.js
+msgid "자동"
+msgstr "Auto"
+
+#: voice_panel.js
+msgid "GPU"
+msgstr "GPU"
+
+#: voice_panel.js
+msgid "CPU"
+msgstr "CPU"
+
+#: voice_panel.js
+msgid "GPU 없음"
+msgstr "No GPU"
+
+#: voice_panel.js
+msgid "시스템 기본"
+msgstr "System default"

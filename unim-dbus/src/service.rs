@@ -1105,6 +1105,11 @@ impl InputMethodService {
             }
             // 음성 입력 토글 단축키 (쉼표 구분, ATF 토글키와 같은 표기).
             "voice_toggle_keys" => config.engine.voice.toggle_keys.join(","),
+            // 음성 막대·톱니 창이 읽고 쓰는 값 (확장 `voice_bar.js`·popup-service).
+            "voice_backend" => config.engine.voice.backend.as_str().to_string(),
+            "voice_bar_visible" => config.engine.voice.bar_visible.to_string(),
+            "voice_beep" => config.engine.voice.beep.to_string(),
+            "voice_microphone" => config.engine.voice.microphone.clone(),
             // 설정이 아니라 런타임 상태: 음성 입력이 듣는 중이면 "true". 프런트가 "조합 없을 때
             // Esc 바이패스"를 데몬 전달로 바꿀지 컨텍스트 생성 때 한 번 읽는 용도(이후는
             // 음성 서비스 `StateChanged` 를 직접 구독).
@@ -1375,6 +1380,32 @@ impl InputMethodService {
                     });
                     config.engine.voice.toggle_keys = keys;
                 }
+                "voice_backend" => {
+                    config.engine.voice.backend = unim::config::VoiceBackend::parse(value)
+                        .ok_or_else(|| {
+                            zbus::fdo::Error::InvalidArgs("Invalid voice backend".to_string())
+                        })?;
+                }
+                "voice_bar_visible" => {
+                    config.engine.voice.bar_visible = value
+                        .parse()
+                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
+                }
+                "voice_beep" => {
+                    config.engine.voice.beep = value
+                        .parse()
+                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
+                }
+                // 마이크 장치 이름. 빈 값 = 시스템 기본. 제어 문자는 거른다(녹음 프로그램 인자로 넘어감).
+                "voice_microphone" => {
+                    let v = value.trim();
+                    if v.chars().any(|c| c.is_control()) || v.len() > 256 {
+                        return Err(zbus::fdo::Error::InvalidArgs(
+                            "Invalid microphone name".to_string(),
+                        ));
+                    }
+                    config.engine.voice.microphone = v.to_string();
+                }
                 "auto_typefix_toggle_forward_keys" => {
                     let keys: Vec<String> = value
                         .split(',')
@@ -1537,6 +1568,8 @@ impl InputMethodService {
         }
 
         // 시그널 브로드캐스트
+        // voice_microphone 은 저장된 값이 trim 된 값이므로 신호도 같은 값으로 보낸다.
+        let value = if key == "voice_microphone" { value.trim() } else { value };
         Self::config_changed(&signal_ctx, key, value).await?;
         unim_log!("DBUS", "[DBus] Config changed: {} = {}", key, value);
         Ok(())
