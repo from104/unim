@@ -733,6 +733,41 @@ impl VoiceBackend {
     }
 }
 
+/// 음성 입력 중 키를 쳤을 때 — `engine.voice.key_interrupt`
+///
+/// `Stop`(기본)은 글자·Space·Backspace·Enter·화살표 등 본문이나 커서를 바꾸는 키(와 Ctrl/Alt/Super
+/// 조합 단축키)를 치면 음성 입력을 멈추고 아직 커밋하지 않은 구간을 버린다(키는 평소대로 앱에 간다).
+/// `Continue` 는 키를 쳐도 계속 듣는다. Esc·음성 토글 단축키는 이 설정과 무관하게 지금 그대로다.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VoiceKeyInterrupt {
+    /// 키를 쳐도 계속 듣기
+    Continue,
+    /// 키를 치면 멈춤. 알 수 없는 값도 여기로 읽는다(`other` 는 마지막 변형이어야 한다).
+    #[default]
+    #[serde(other)]
+    Stop,
+}
+
+impl VoiceKeyInterrupt {
+    /// 설정 파일·CLI 표기 문자열
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Stop => "stop",
+            Self::Continue => "continue",
+        }
+    }
+
+    /// 표기 문자열 → 값 (대소문자 무시). 알 수 없으면 `None`.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "stop" => Some(Self::Stop),
+            "continue" => Some(Self::Continue),
+            _ => None,
+        }
+    }
+}
+
 /// 음성 입력 설정 — `engine.voice`
 ///
 /// 음성 입력 서비스(`org.atit.unim.Voice`)는 별도 프로세스다. 데몬은 단축키를 감지해
@@ -768,6 +803,10 @@ pub struct VoiceConfig {
     /// unim-voice 가 듣기 시작할 때마다 읽는다. 장치가 없어졌으면 기본으로 내려간다.
     #[serde(default)]
     pub microphone: String,
+
+    /// 음성 입력 중 키를 쳤을 때 (기본 `stop`). 필드 부재(레거시 YAML)·알 수 없는 값은 `stop`.
+    #[serde(default)]
+    pub key_interrupt: VoiceKeyInterrupt,
 }
 
 fn default_voice_bar_visible() -> bool {
@@ -786,6 +825,7 @@ impl Default for VoiceConfig {
             bar_visible: default_voice_bar_visible(),
             beep: default_voice_beep(),
             microphone: String::new(),
+            key_interrupt: VoiceKeyInterrupt::default(),
         }
     }
 }
@@ -2418,6 +2458,31 @@ engine:
         // 알 수 없는 값은 오류가 아니라 Auto — 설정 전체가 손상 판정되지 않게 한다.
         let c: Config = serde_yaml::from_str("engine:\n  voice:\n    backend: npu\n").unwrap();
         assert_eq!(c.engine.voice.backend, VoiceBackend::Auto);
+    }
+
+    /// 키 입력 시 동작: 기본 Stop, 레거시→Stop, 라운드트립, 알 수 없는 값은 Stop.
+    #[test]
+    fn voice_key_interrupt_default_legacy_roundtrip_and_unknown() {
+        assert_eq!(VoiceConfig::default().key_interrupt, VoiceKeyInterrupt::Stop);
+        let c: Config = serde_yaml::from_str("engine:\n  voice: {}\n").unwrap();
+        assert_eq!(c.engine.voice.key_interrupt, VoiceKeyInterrupt::Stop);
+        for k in [VoiceKeyInterrupt::Stop, VoiceKeyInterrupt::Continue] {
+            let mut c = Config::default();
+            c.engine.voice.key_interrupt = k;
+            let yaml = serde_yaml::to_string(&c).unwrap();
+            assert!(yaml.contains(&format!("key_interrupt: {}", k.as_str())), "{yaml}");
+            let back: Config = serde_yaml::from_str(&yaml).unwrap();
+            assert_eq!(back.engine.voice.key_interrupt, k);
+            assert_eq!(VoiceKeyInterrupt::parse(k.as_str()), Some(k));
+        }
+        assert_eq!(VoiceKeyInterrupt::parse(" Continue "), Some(VoiceKeyInterrupt::Continue));
+        assert_eq!(VoiceKeyInterrupt::parse("pause"), None);
+        let c: Config =
+            serde_yaml::from_str("engine:\n  voice:\n    key_interrupt: pause\n").unwrap();
+        assert_eq!(c.engine.voice.key_interrupt, VoiceKeyInterrupt::Stop);
+        let c: Config =
+            serde_yaml::from_str("engine:\n  voice:\n    key_interrupt: continue\n").unwrap();
+        assert_eq!(c.engine.voice.key_interrupt, VoiceKeyInterrupt::Continue);
     }
 
     /// 막대 표시·신호음·마이크: 기본값, 레거시(필드 없음)→기본, 라운드트립, 알 수 없는 값 무시.

@@ -868,10 +868,44 @@ fn build_voice_group(state: &State) -> adw::PreferencesGroup {
         |c, v| c.engine.voice.beep = v,
         "voice_beep",
     ));
+    group.add(&build_voice_key_interrupt_row(state));
     group.add(&build_voice_microphone_row(state));
     group.add(&build_voice_backend_row(state));
 
     group
+}
+
+/// 음성 입력 중 키를 쳤을 때의 동작 콤보 행 (`engine.voice.key_interrupt`: 멈춤 / 계속 듣기).
+fn build_voice_key_interrupt_row(state: &State) -> adw::ComboRow {
+    use unim::config::VoiceKeyInterrupt;
+
+    let row = adw::ComboRow::builder()
+        .title(t!("row_voice_key_interrupt"))
+        .subtitle(t!("row_voice_key_interrupt_subtitle"))
+        .build();
+    row.set_tooltip_text(Some(t!("row_voice_key_interrupt_tooltip").as_ref()));
+    let list = gtk4::StringList::new(&[
+        t!("voice_key_interrupt_stop").as_ref(),
+        t!("voice_key_interrupt_continue").as_ref(),
+    ]);
+    row.set_model(Some(&list));
+    row.set_selected(u32::from(
+        state.borrow().config.engine.voice.key_interrupt == VoiceKeyInterrupt::Continue,
+    ));
+    let state_c = state.clone();
+    row.connect_selected_notify(move |row| {
+        let mut s = state_c.borrow_mut();
+        if s.updating {
+            return;
+        }
+        s.config.engine.voice.key_interrupt = if row.selected() == 1 {
+            VoiceKeyInterrupt::Continue
+        } else {
+            VoiceKeyInterrupt::Stop
+        };
+        save_and_notify(&s.config, "voice_key_interrupt");
+    });
+    row
 }
 
 /// 음성 입력 그룹의 켜기/끄기 스위치 행. 제목·부제·툴팁 키는 `<base>`·`<base>_subtitle`·`<base>_tooltip`.

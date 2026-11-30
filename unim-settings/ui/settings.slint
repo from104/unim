@@ -397,6 +397,8 @@ export component SettingsWindow inherits Window {
     // 화면의 작은 음성 막대(engine.voice.bar_visible)·켜고 끌 때 신호음(engine.voice.beep).
     in-out property <bool> voice-bar-visible;
     in-out property <bool> voice-beep;
+    // 음성 입력 중 키를 쳤을 때(engine.voice.key_interrupt): 0=멈춤 1=계속 듣기.
+    in-out property <int> voice-key-interrupt-index;
     // 마이크(engine.voice.microphone): 0=시스템 기본. 목록은 main.rs 가 pactl 조사 후 주입한다.
     in-out property <int> voice-microphone-index;
     in-out property <[string]> voice-microphone-options;
@@ -1119,6 +1121,17 @@ export component SettingsWindow inherits Window {
                                 checked <=> root.voice-beep;
                                 accessible-label: @tr("켜고 끌 때 신호음");
                                 toggled => { root.auto-save(); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("음성 중 키를 치면");
+                            description: @tr("글자·Space·Backspace·Enter·화살표 같은 키(와 Ctrl/Alt/Super 단축키)를 치면 음성 입력을 멈추고, 아직 입력되지 않은 마지막 구간은 버립니다. 이미 입력된 글은 그대로이고 키는 평소처럼 처리됩니다. 다른 칸이나 창으로 옮겨도 멈춥니다. Shift·한/영·한자·F1~F12 키는 무시하고 계속 듣습니다.");
+                            ComboBox {
+                                min-width: 200px;
+                                model: [@tr("멈춤"), @tr("계속 듣기")];
+                                current-index <=> root.voice-key-interrupt-index;
+                                accessible-label: @tr("음성 중 키를 치면");
+                                selected => { root.auto-save(); }
                             }
                         }
                         SettingRow {

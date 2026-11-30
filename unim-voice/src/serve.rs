@@ -2,7 +2,9 @@
 //!
 //! 상태: `loading`(모델 올리는 중) → `idle` ⇄ `listening`(마이크 열림) → `processing`(마지막 구간 인식).
 //! - `Toggle()`: 꺼져 있으면 켜고, 듣는 중이면 끈다(남은 말은 인식해 커밋).
-//! - `Start()`·`Stop()`: 켜기·끄기. `Cancel()`: 남은 말을 버리고 끈다.
+//! - `Start()`·`Stop()`: 켜기·끄기(말한 글은 유지). `Cancel()`: 남은 말을 버리고 끈다 — 인식·처리 중인 구간도
+//!   (처리 중에는 메시지 루프가 막혀 있어 D-Bus 핸들러가 공유 `cancel` 플래그를 즉시 세우고, 커밋 직전에 확인한다).
+//!   이미 커밋된 글은 그대로다. 키 입력·포커스 이탈로 데몬이 이것을 부른다(`engine.voice.key_interrupt`).
 //! - `Quit()`: 듣는 중이면 버리고(글 확정 안 함) 프로세스를 끝낸다 — 연산 장치 같은 설정이 바뀌면 데몬이 부르고,
 //!   D-Bus 활성화라 다음 `Toggle` 때 새 설정으로 다시 뜬다.
 //! - 듣는 중 짧게 쉬면 그 구간을 인식해 바로 커밋하고(`Result` 시그널; 못 알아들으면 `Unrecognized`), 오래 조용하면 저절로 끈다.
@@ -15,6 +17,7 @@
 
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use zbus::{interface, SignalContext};
@@ -65,6 +68,8 @@ enum Msg {
 struct VoiceIface {
     tx: Mutex<Sender<Msg>>,
     state: Arc<Mutex<VoiceState>>,
+    /// `Cancel` 요청 — 서비스 루프가 `process()` 로 막혀 있어도 핸들러가 즉시 세운다.
+    cancel: Arc<AtomicBool>,
 }
 
 impl VoiceIface {
@@ -90,6 +95,8 @@ impl VoiceIface {
     }
     /// 끈다. 말하던 구간은 버린다.
     fn cancel(&self) {
+        // 메시지보다 먼저 세운다 — 지금 인식·처리 중인 구간이 커밋 직전에 이것을 보고 버린다.
+        self.cancel.store(true, Ordering::SeqCst);
         self.send(Cmd::Cancel);
     }
     /// 듣는 중이면 버리고 서비스를 끝낸다. 다음 `Toggle` 때 D-Bus 활성화로 다시 뜬다.
@@ -152,6 +159,8 @@ struct Worker {
     rt: tokio::runtime::Runtime,
     ctxt: SignalContext<'static>,
     state: Arc<Mutex<VoiceState>>,
+    /// `Cancel` 이 세운 "버려라" 플래그 — 새 켜기(`start`)에서 내린다.
+    cancel: Arc<AtomicBool>,
     tx: Sender<Msg>,
     asr: Option<Asr>,
     gate: SpeechGate,
@@ -171,7 +180,8 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
         .map_err(|e| format!("tokio 런타임 생성 실패: {e}"))?;
     let (tx, rx) = mpsc::channel::<Msg>();
     let state = Arc::new(Mutex::new(VoiceState::Loading));
-    let iface = VoiceIface { tx: Mutex::new(tx.clone()), state: state.clone() };
+    let cancel = Arc::new(AtomicBool::new(false));
+    let iface = VoiceIface { tx: Mutex::new(tx.clone()), state: state.clone(), cancel: cancel.clone() };
     let conn = rt
         .block_on(async {
             zbus::connection::Builder::session()?
@@ -190,6 +200,7 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
         rt,
         ctxt,
         state,
+        cancel,
         tx,
         asr: None,
         gate: SpeechGate::default(),
@@ -275,6 +286,7 @@ impl Worker {
         if beep {
             unim_dbus::beep::announce_voice(true, true);
         }
+        self.cancel.store(false, Ordering::SeqCst); // 지난 켜기의 버림 요청이 새 켜기에 남지 않게
         self.session += 1;
         let session = self.session;
         let tx = self.tx.clone();
@@ -347,6 +359,11 @@ impl Worker {
 
     /// 한 구간을 인식해 커밋한다.
     fn process(&mut self, seg: &[f32], said: &mut String) {
+        // 취소가 이미 와 있으면 인식도 하지 않는다(시간 절약).
+        if self.cancel.load(Ordering::SeqCst) {
+            eprintln!("unim-voice: 취소 요청 — 이 구간을 버림");
+            return;
+        }
         let Some(asr) = self.asr.as_mut() else { return };
         let t = match pipeline::transcribe(asr, &self.gate, seg) {
             Ok(t) => t,
@@ -366,6 +383,11 @@ impl Worker {
             return;
         }
         if t.text.is_empty() {
+            return;
+        }
+        // 인식하는 동안 `Cancel` 이 왔으면(키 입력·포커스 이탈) 커서가 이미 옮겨졌을 수 있다 — 커밋하지 않고 버린다.
+        if self.cancel.load(Ordering::SeqCst) {
+            eprintln!("unim-voice: 인식 중 취소 요청 — 이 구간을 버림 ({}자)", t.text.chars().count());
             return;
         }
         let text = if said.is_empty() { t.text } else { format!(" {}", t.text) };
@@ -417,4 +439,37 @@ fn level_of(pcm: &[f32]) -> f64 {
     }
     let rms = (pcm.iter().map(|s| s * s).sum::<f32>() / pcm.len() as f32).sqrt().max(1e-6);
     ((20.0 * rms.log10() as f64 + 60.0) / 50.0).clamp(0.0, 1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn iface() -> (VoiceIface, Receiver<Msg>, Arc<AtomicBool>) {
+        let (tx, rx) = mpsc::channel::<Msg>();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let iface = VoiceIface {
+            tx: Mutex::new(tx),
+            state: Arc::new(Mutex::new(VoiceState::Listening)),
+            cancel: cancel.clone(),
+        };
+        (iface, rx, cancel)
+    }
+
+    /// `Cancel` 만 버림 플래그를 세운다 — Toggle/Stop(말한 글 유지)과 의미가 섞이지 않는다.
+    #[test]
+    fn only_cancel_raises_the_discard_flag() {
+        let (iface, rx, cancel) = iface();
+        iface.toggle();
+        iface.start();
+        iface.stop();
+        assert!(!cancel.load(Ordering::SeqCst), "Toggle/Start/Stop 은 버림 요청이 아니다");
+        iface.cancel();
+        assert!(cancel.load(Ordering::SeqCst), "Cancel 은 메시지 루프를 기다리지 않고 즉시 세운다");
+        let cmds: Vec<String> = rx.try_iter().map(|m| match m {
+            Msg::Cmd(c) => format!("{c:?}"),
+            _ => "other".into(),
+        }).collect();
+        assert_eq!(cmds, ["Toggle", "Start", "Stop", "Cancel"], "차례 보존");
+    }
 }

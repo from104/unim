@@ -22,6 +22,37 @@ use crate::unim_log;
 /// 넉넉히 크되, 의도적 재토글을 방해하지 않을 만큼 짧게 잡는다.
 const ATF_HOTKEY_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(300);
 
+/// 음성 입력 중 이 키(+수정자)가 "멈춤" 키인지 — 순수 분류(설정·토글키 예외는 호출 쪽).
+pub(super) fn voice_interrupt_key(keycode: KeyCode, modifier: ModifierState) -> bool {
+    if keycode.is_modifier()
+        || matches!(keycode, KeyCode::Korean | KeyCode::Hanja | KeyCode::Unknown)
+    {
+        return false;
+    }
+    // Ctrl/Alt/Super 조합 단축키는 키 종류와 무관하게 멈춤(Esc·F 키 포함).
+    if modifier.control || modifier.alt || modifier.super_key {
+        return true;
+    }
+    !matches!(
+        keycode,
+        KeyCode::Escape
+            | KeyCode::CapsLock
+            | KeyCode::Insert
+            | KeyCode::F1
+            | KeyCode::F2
+            | KeyCode::F3
+            | KeyCode::F4
+            | KeyCode::F5
+            | KeyCode::F6
+            | KeyCode::F7
+            | KeyCode::F8
+            | KeyCode::F9
+            | KeyCode::F10
+            | KeyCode::F11
+            | KeyCode::F12
+    )
+}
+
 impl InputEngine {
     /// 키 코드를 처리합니다.
     ///
@@ -130,6 +161,27 @@ impl InputEngine {
         Some(InputResult::consumed())
     }
 
+    /// 음성 입력 중 이 키가 "멈춤" 키인지 — 맞으면 `pending_voice_interrupt` 를 세운다(키는 소비하지 않음).
+    ///
+    /// 멈춤: 글자·숫자·기호·Space·Backspace/Delete·Enter·Tab·화살표·Home/End·PgUp/PgDn(본문·커서를
+    /// 바꾸는 키)과 Ctrl/Alt/Super 와 함께 누른 모든 키(조합 단축키). 무시: 수정자 단독·Esc(별도 규칙:
+    /// `try_voice_stop`)·한/영·한자(설정된 `toggle_keys`·`hanja_keys` 포함)·F1~F12·CapsLock·Insert·
+    /// 미디어 등 알 수 없는 키·음성 토글 단축키. 눌림 기준이라 키 릴리스는 엔진에 오지 않고, 홀드 반복은
+    /// 호스트가 첫 신호에서 `voice_active` 를 내려 한 번만 처리된다.
+    fn note_voice_interrupt(&mut self, keycode: KeyCode, modifier: ModifierState) {
+        if !self.voice_active
+            || !self.voice_key_interrupt
+            || self.toggle_keys.contains(&keycode)
+            || self.hanja_keys.contains(&keycode)
+            || self.is_voice_hotkey(keycode, modifier)
+        {
+            return;
+        }
+        if voice_interrupt_key(keycode, modifier) {
+            self.pending_voice_interrupt = true;
+        }
+    }
+
     /// `press_key` 의 본 처리 (래퍼 없이). 팝업 미지원 키 재처리 재귀가 이것을 부른다.
     pub(super) fn press_key_inner(
         &mut self,
@@ -167,6 +219,9 @@ impl InputEngine {
                 return r;
             }
         }
+
+        // 음성 입력 중 본문·커서를 바꾸는 키 = 음성 중단(키는 그대로 아래 경로로 처리된다).
+        self.note_voice_interrupt(keycode, modifier);
 
         // 음성 입력 중 맨 Esc = 음성 중지(Win+H 와 같은 UX). 조합 중(preedit·chord)이거나 팝업이
         // 열려 있으면 `try_voice_stop` 이 None 을 돌려줘 Esc 는 종전대로(조합 커밋·팝업 닫기) 간다.

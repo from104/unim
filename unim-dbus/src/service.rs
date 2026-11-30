@@ -1110,6 +1110,7 @@ impl InputMethodService {
             "voice_bar_visible" => config.engine.voice.bar_visible.to_string(),
             "voice_beep" => config.engine.voice.beep.to_string(),
             "voice_microphone" => config.engine.voice.microphone.clone(),
+            "voice_key_interrupt" => config.engine.voice.key_interrupt.as_str().to_string(),
             // 설정이 아니라 런타임 상태: 음성 입력이 듣는 중이면 "true". 프런트가 "조합 없을 때
             // Esc 바이패스"를 데몬 전달로 바꿀지 컨텍스트 생성 때 한 번 읽는 용도(이후는
             // 음성 서비스 `StateChanged` 를 직접 구독).
@@ -1384,6 +1385,12 @@ impl InputMethodService {
                     config.engine.voice.backend = unim::config::VoiceBackend::parse(value)
                         .ok_or_else(|| {
                             zbus::fdo::Error::InvalidArgs("Invalid voice backend".to_string())
+                        })?;
+                }
+                "voice_key_interrupt" => {
+                    config.engine.voice.key_interrupt = unim::config::VoiceKeyInterrupt::parse(value)
+                        .ok_or_else(|| {
+                            zbus::fdo::Error::InvalidArgs("Invalid voice key interrupt".to_string())
                         })?;
                 }
                 "voice_bar_visible" => {

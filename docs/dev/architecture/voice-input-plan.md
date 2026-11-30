@@ -336,3 +336,12 @@ Windows 음성 입력 막대처럼 화면에 **작은 막대를 늘 띄워 두�
 - 톱니 창은 키 grab 을 하는 위젯(GNOME `PopupMenu`, GTK `Popover`)을 쓰지 않고 **grab 없는 자체 패널**로 만들었다.
 - 시험 결과·남은 위험은 해당 커밋 메시지와 일지에 적는다.
 
+### 5.11 음성 중 키 입력 → 멈춤 (2026-12-01, 기현님 결정, **구현됨**)
+
+듣는 중 본문·커서를 바꾸는 키(글자·숫자·기호·Space·Backspace/Delete·Enter·Tab·방향·Home/End/PgUp/PgDn, Ctrl/Alt/Super 조합)를
+치면 음성을 멈춘다: 이미 커밋된 글은 두고 인식·처리 중인 마지막 구간은 **버리며**(서비스 `Cancel`, D-Bus 핸들러가 즉시 세우는 공유
+취소 플래그를 `process()` 가 커밋 직전에 확인), 그 키는 소비하지 않고 평소대로 처리한다. Esc(말한 글 유지)·음성 토글·수정자 단독·한/영·한자·F 키·미디어 키는
+종전/무시다. 마우스 클릭은 포커스 이탈(`FocusOut` — 300ms 유예 안에 같은 칸으로 `FocusIn` 이 돌아오면 취소, 다른 칸이면 즉시)과 GNOME 확장의 앱 창 안 클릭 힌트(`POINTER_APP` 만, 셸 요소 클릭은 제외)로 대신하고, GTK3/4 IM 모듈은 우회 키를 그대로 앱에 넘기며 비동기 `SurroundingHint(KEY)` 로 알리고, GNOME 이외 프런트의 같은 칸 안 커서
+이동 클릭은 못 잡는다(한계). 설정 `engine.voice.key_interrupt` = `stop`(기본)|`continue`, 3지점 동기화(config·GTK/Slint 설정·CLI
+`voice-key-interrupt`·D-Bus `voice_key_interrupt`), 막대 톱니 패널에는 넣지 않는다. 조사 노트의 "Win+H Esc 는 글을 지운다"는 미확인이라
+Esc 는 바꾸지 않았다. 상세: IME_BEHAVIOR.md §3.13 「음성 입력 중 키 입력 → 멈춤」, 조사 `docs/dev/research/2026-12-01-voice-key-interrupt.md`.

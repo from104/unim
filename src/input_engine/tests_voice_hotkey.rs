@@ -299,3 +299,216 @@ fn host_that_never_sets_voice_active_is_unaffected() {
     assert!(!r.consumed);
     assert!(!engine.take_voice_stop());
 }
+
+// ── 음성 중 키 입력 → 멈춤 (`engine.voice.key_interrupt`) ──────────────────────────────────
+
+fn ctrl() -> ModifierState {
+    ModifierState { control: true, ..ModifierState::default() }
+}
+
+fn shift_only() -> ModifierState {
+    ModifierState { shift: true, ..ModifierState::default() }
+}
+
+/// 듣는 중으로 만든 엔진에 키를 눌러 (키 소비 여부, 중단 신호)를 돌려준다.
+fn press_while_listening(keycode: KeyCode, modifier: ModifierState, config: &Config) -> (bool, bool) {
+    let mut engine = voice_engine(config);
+    engine.set_voice_active(true);
+    let r = engine.press_key(keycode, modifier, config);
+    let interrupted = engine.take_voice_interrupt();
+    assert!(!engine.take_voice_interrupt(), "드레인은 1회성");
+    (r.consumed, interrupted)
+}
+
+#[test]
+fn interrupt_keys_signal_and_are_not_consumed_by_the_signal() {
+    let config = Config::default();
+    let keys = [
+        KeyCode::A, KeyCode::Z, KeyCode::Num0, KeyCode::Num5, KeyCode::Minus, KeyCode::Slash,
+        KeyCode::Space, KeyCode::Backspace, KeyCode::Delete, KeyCode::Enter, KeyCode::Tab,
+        KeyCode::Left, KeyCode::Right, KeyCode::Up, KeyCode::Down, KeyCode::Home, KeyCode::End,
+        KeyCode::PageUp, KeyCode::PageDown,
+    ];
+    for k in keys {
+        let (_, interrupted) = press_while_listening(k, bare(), &config);
+        assert!(interrupted, "{k:?}: 멈춤 신호");
+        let (_, interrupted) = press_while_listening(k, shift_only(), &config);
+        assert!(interrupted, "Shift+{k:?}: 멈춤 신호");
+    }
+    // 신호를 세운 키는 평소 처리 — 한글 모드의 글자 키는 조합으로 들어가 소비된다(앱으로 가는 글 유지).
+    let mut engine = voice_engine(&config);
+    engine.set_input_category(InputCategory::Korean);
+    engine.set_voice_active(true);
+    let r = engine.press_key(KeyCode::R, bare(), &config);
+    assert!(engine.take_voice_interrupt());
+    assert!(r.consumed && r.preedit_changed, "조합이 끊기지 않는다");
+    assert!(!engine.take_voice_stop(), "Esc 중지 신호와 섞이지 않는다");
+    // 영문 모드의 글자 키는 그대로 앱으로(소비하지 않음).
+    let mut engine = voice_engine(&config);
+    engine.set_input_category(InputCategory::English);
+    engine.set_voice_active(true);
+    let r = engine.press_key(KeyCode::Enter, bare(), &config);
+    assert!(engine.take_voice_interrupt());
+    assert!(!r.consumed, "Enter 는 앱으로 통과");
+}
+
+#[test]
+fn interrupt_ctrl_alt_super_combos_signal() {
+    let config = Config::default();
+    let alt = ModifierState { alt: true, ..ModifierState::default() };
+    let sup = ModifierState { super_key: true, ..ModifierState::default() };
+    for m in [ctrl(), alt, sup] {
+        for k in [KeyCode::C, KeyCode::V, KeyCode::Tab, KeyCode::F4, KeyCode::Space] {
+            let (_, interrupted) = press_while_listening(k, m, &config);
+            assert!(interrupted, "{m:?}+{k:?}: 조합 단축키는 멈춤");
+        }
+    }
+    // 기본 토글(Super+Shift+A) 은 멈춤이 아니라 토글이다.
+    let (consumed, interrupted) = press_while_listening(KeyCode::A, super_shift(), &config);
+    assert!(consumed && !interrupted, "음성 토글 단축키는 멈춤 신호가 아니다");
+    let mut engine = voice_engine(&config);
+    engine.set_voice_active(true);
+    engine.press_key(KeyCode::A, super_shift(), &config);
+    assert!(engine.take_voice_toggle());
+}
+
+#[test]
+fn interrupt_ignored_keys_do_not_signal() {
+    let config = Config::default();
+    let ignored = [
+        KeyCode::LeftShift, KeyCode::RightShift, KeyCode::LeftControl, KeyCode::RightControl,
+        KeyCode::LeftAlt, KeyCode::RightAlt, KeyCode::LeftSuper, KeyCode::RightSuper,
+        KeyCode::Korean, KeyCode::Hanja, KeyCode::F1, KeyCode::F5, KeyCode::F12,
+        KeyCode::CapsLock, KeyCode::Insert, KeyCode::Unknown,
+    ];
+    for k in ignored {
+        let (_, interrupted) = press_while_listening(k, bare(), &config);
+        assert!(!interrupted, "{k:?}: 무시");
+    }
+    // 수정자를 누른 채 수정자 키 / 수정자 조합의 한/영·한자 도 무시.
+    let (_, i) = press_while_listening(KeyCode::LeftControl, ctrl(), &config);
+    assert!(!i);
+    let (_, i) = press_while_listening(KeyCode::Korean, ctrl(), &config);
+    assert!(!i);
+}
+
+#[test]
+fn interrupt_escape_keeps_existing_stop_behaviour() {
+    let config = Config::default();
+    let mut engine = voice_engine(&config);
+    engine.set_voice_active(true);
+    let r = engine.press_key(KeyCode::Escape, bare(), &config);
+    assert!(r.consumed);
+    assert!(engine.take_voice_stop());
+    assert!(!engine.take_voice_interrupt(), "Esc 는 중단(버림)이 아니라 중지(유지)");
+}
+
+#[test]
+fn interrupt_respects_configured_toggle_and_hanja_keys() {
+    let mut config = Config::default();
+    config.engine.toggle_keys = vec!["RightAlt".to_string(), "F9".to_string()];
+    config.engine.hanja_keys = vec!["F10".to_string(), "RightControl".to_string()];
+    for k in [KeyCode::F9, KeyCode::F10, KeyCode::RightAlt, KeyCode::RightControl] {
+        let (_, i) = press_while_listening(k, bare(), &config);
+        assert!(!i, "{k:?}: 설정된 한/영·한자 키는 무시");
+    }
+    // 토글키로 지정한 글자 키(예: Space)도 한/영 전환이므로 멈춤이 아니다.
+    config.engine.toggle_keys = vec!["Space".to_string()];
+    let (_, i) = press_while_listening(KeyCode::Space, bare(), &config);
+    assert!(!i);
+    let (_, i) = press_while_listening(KeyCode::A, bare(), &config);
+    assert!(i, "그 밖의 글자 키는 여전히 멈춤");
+}
+
+#[test]
+fn interrupt_off_when_inactive_or_continue_or_unset() {
+    let config = Config::default();
+    // 듣는 중이 아니면(호스트가 알리지 않았거나 false) 신호 없음.
+    let mut engine = voice_engine(&config);
+    engine.press_key(KeyCode::A, bare(), &config);
+    assert!(!engine.take_voice_interrupt());
+    engine.set_voice_active(true);
+    engine.set_voice_active(false);
+    engine.press_key(KeyCode::A, bare(), &config);
+    assert!(!engine.take_voice_interrupt());
+    // continue 면 키를 쳐도 계속 듣는다.
+    let mut cont = Config::default();
+    cont.engine.voice.key_interrupt = crate::config::VoiceKeyInterrupt::Continue;
+    for k in [KeyCode::A, KeyCode::Enter, KeyCode::Left] {
+        let (_, i) = press_while_listening(k, bare(), &cont);
+        assert!(!i, "{k:?}: continue 에서는 신호 없음");
+    }
+    let (_, i) = press_while_listening(KeyCode::C, ctrl(), &cont);
+    assert!(!i);
+}
+
+#[test]
+fn interrupt_also_signals_while_composing_or_popup_open() {
+    let config = Config::default();
+    let mut engine = voice_engine(&config);
+    engine.set_input_category(InputCategory::Korean);
+    engine.press_key(KeyCode::R, bare(), &config); // 조합 시작(듣는 중 아님)
+    engine.set_voice_active(true);
+    engine.press_key(KeyCode::K, bare(), &config); // 조합 중 글자 → 멈춤, 조합은 계속
+    assert!(engine.take_voice_interrupt());
+    // 조합 중 Esc 는 조합 쪽이 우선(음성 중지도 중단도 아님).
+    engine.press_key(KeyCode::Escape, bare(), &config);
+    assert!(!engine.take_voice_stop());
+    assert!(!engine.take_voice_interrupt());
+}
+
+// ── 프런트 힌트(우회 키·포인터) 로 본 멈춤 ────────────────────────────────────────────────
+
+use super::{
+    SURROUNDING_HINT_FIELD_FOCUS, SURROUNDING_HINT_KEY, SURROUNDING_HINT_POINTER_APP,
+    SURROUNDING_HINT_POINTER_PLAIN, SURROUNDING_HINT_POINTER_SELECT, SURROUNDING_HINT_PRIMARY_CHANGED,
+};
+
+fn hint_interrupts(config: &Config, active: bool, kind: u32, keyval: u32, state: u32) -> bool {
+    let mut engine = voice_engine(config);
+    engine.set_voice_active(active);
+    engine.surrounding_hint(kind, keyval, state);
+    engine.take_voice_interrupt()
+}
+
+#[test]
+fn hint_pointer_events_interrupt_only_while_listening() {
+    let config = Config::default();
+    // 앱 창 안 클릭(POINTER_APP)만 멈춤. PLAIN/SELECT 는 셸 화면 요소(막대·패널·팝업) 클릭도 와서 제외.
+    let kind = SURROUNDING_HINT_POINTER_APP;
+    assert!(hint_interrupts(&config, true, kind, 0, 0), "앱 창 안 클릭 = 멈춤");
+    assert!(!hint_interrupts(&config, false, kind, 0, 0), "듣는 중 아니면 무시");
+    for kind in [SURROUNDING_HINT_POINTER_PLAIN, SURROUNDING_HINT_POINTER_SELECT] {
+        assert!(!hint_interrupts(&config, true, kind, 0, 0), "kind={kind}: 셸 요소 클릭 포함 → 세지 않음");
+    }
+    // 클릭이 아닌 힌트(포커스·PRIMARY 변화)는 멈춤이 아니다.
+    for kind in [SURROUNDING_HINT_FIELD_FOCUS, SURROUNDING_HINT_PRIMARY_CHANGED] {
+        assert!(!hint_interrupts(&config, true, kind, 0, 0), "kind={kind}");
+    }
+}
+
+#[test]
+fn hint_bypassed_keys_follow_the_same_table() {
+    let config = Config::default();
+    let ctrl_mask = 1 << 2;
+    let super_mask = 1 << 6;
+    // Ctrl/Super 조합(GNOME 이 우회시키는 키) = 멈춤 — F 키·알 수 없는 keysym 도 조합이면.
+    assert!(hint_interrupts(&config, true, SURROUNDING_HINT_KEY, 0x63, ctrl_mask)); // Ctrl+C
+    assert!(hint_interrupts(&config, true, SURROUNDING_HINT_KEY, 0xffc2, ctrl_mask)); // Ctrl+F5
+    assert!(hint_interrupts(&config, true, SURROUNDING_HINT_KEY, 0xff09, 1 << 3)); // Alt+Tab
+    assert!(hint_interrupts(&config, true, SURROUNDING_HINT_KEY, 0xff51, super_mask)); // Super+Left
+    // 맨 방향키·글자·Space
+    assert!(hint_interrupts(&config, true, SURROUNDING_HINT_KEY, 0xff51, 0));
+    assert!(hint_interrupts(&config, true, SURROUNDING_HINT_KEY, 0x61, 0));
+    assert!(hint_interrupts(&config, true, SURROUNDING_HINT_KEY, 0x20, 0));
+    // 무시: 수정자 단독·Esc·한/영·한자·F 키·Insert·미디어 키
+    for keyval in [0xffe1, 0xffe3, 0xffe9, 0xff1b, 0xff31, 0xff34, 0xffbe, 0xffc9, 0xff63, 0x1008_ff13, 0] {
+        assert!(!hint_interrupts(&config, true, SURROUNDING_HINT_KEY, keyval, 0), "keyval=0x{keyval:x}");
+    }
+    // 듣는 중이 아니거나 continue 면 무시.
+    assert!(!hint_interrupts(&config, false, SURROUNDING_HINT_KEY, 0x63, ctrl_mask));
+    let mut cont = Config::default();
+    cont.engine.voice.key_interrupt = crate::config::VoiceKeyInterrupt::Continue;
+    assert!(!hint_interrupts(&cont, true, SURROUNDING_HINT_KEY, 0x63, ctrl_mask));
+    assert!(!hint_interrupts(&cont, true, SURROUNDING_HINT_POINTER_APP, 0, 0));
+}

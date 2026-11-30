@@ -637,6 +637,166 @@ fn try_autotypefix_undo(
     })
 }
 
+/// 포커스 이탈 뒤 같은 컨텍스트로 FocusIn 이 돌아오기를 기다리는 유예(ms). 창을 다시 activate 하면
+/// 같은 컨텍스트에 FocusOut→FocusIn 한 쌍이 오는데, 그건 클릭·이동이 아니라서 멈추지 않는다.
+const VOICE_FOCUS_OUT_GRACE_MS: u64 = 300;
+
+/// 유예 중인 포커스 이탈 — `(순번, 컨텍스트)`. 순번은 타이머 스레드가 자기 후보가 아직 유효한지 본다.
+#[derive(Debug, Default)]
+struct FocusOutGrace {
+    seq: u64,
+    pending: Option<(u64, u32, String)>,
+}
+
+impl FocusOutGrace {
+    /// 이탈을 후보로 올린다(앞선 후보는 대체). 반환값이 이 후보의 순번.
+    fn on_focus_out(&mut self, context_id: u32, window_id: &str) -> u64 {
+        self.seq += 1;
+        self.pending = Some((self.seq, context_id, window_id.to_string()));
+        self.seq
+    }
+
+    /// FocusIn 도착. 같은 컨텍스트·같은 창이면 후보를 지우고 `false`(멈추지 않음), 다른 컨텍스트이거나
+    /// 다른 창이면(GNOME 은 확장의 컨텍스트 하나를 창마다 재사용한다) 후보를 지우고 `true`(즉시 멈춤).
+    /// 후보가 없으면 `false`.
+    ///
+    /// 창 id 가 창마다 고유하지 않은 프런트(unim-wayland 는 늘 `"unim-wayland"`, 컨텍스트도 하나)는
+    /// "같은 창 복귀"를 가릴 수 없다 — 그 경우 FocusIn 은 곧 다른 칸·창으로의 이동으로 보고 멈춘다
+    /// (그 프런트는 클릭 힌트가 없어 포커스 변경이 클릭을 대신하는 유일한 신호다).
+    fn on_focus_in(&mut self, context_id: u32, window_id: &str) -> bool {
+        match self.pending.take() {
+            Some((_, ctx, win)) => {
+                ctx != context_id || win != window_id || !window_id_identifies_window(window_id)
+            }
+            None => false,
+        }
+    }
+
+    /// 유예가 끝났다. 후보가 아직 `seq` 그대로면 비우고 `true`(멈춤).
+    fn on_deadline(&mut self, seq: u64) -> bool {
+        if self.pending.as_ref().is_some_and(|(s, _, _)| *s == seq) {
+            self.pending = None;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// 창 id 로 창을 가릴 수 있는가 — 빈 값, 프런트 상수(`unim-wayland`), 고유성을 모르는 ibus 호환 id 는 아니다.
+fn window_id_identifies_window(window_id: &str) -> bool {
+    !window_id.is_empty() && window_id != "unim-wayland" && !window_id.starts_with("ibus-")
+}
+
+static FOCUS_OUT_GRACE: std::sync::Mutex<FocusOutGrace> =
+    std::sync::Mutex::new(FocusOutGrace { seq: 0, pending: None });
+
+fn voice_stop_for_focus_change(why: &str) {
+    if crate::voice_client::is_active() {
+        unim_log!("ENGINE_WORKER", "[Engine Worker] 음성 입력 중 {} → Voice.Cancel", why);
+        crate::voice_client::note_stop_requested();
+        crate::voice_client::call_detached_if_running("Cancel");
+    }
+}
+
+/// 듣는 중 포커스가 빠졌을 때의 음성 멈춤 후보 — 입력기는 마우스 클릭을 직접 못 보므로 포커스 변경이
+/// "클릭" 신호의 대용이다. 곧바로 멈추지 않고 [`VOICE_FOCUS_OUT_GRACE_MS`] 동안 같은 컨텍스트의
+/// FocusIn 을 기다린다(워커는 막지 않고 타이머 스레드가 판정). 다른 컨텍스트 FocusIn 은 즉시 멈춤
+/// ([`voice_interrupt_on_focus_in`]). `engine.voice.key_interrupt = continue` 면 아무것도 하지 않는다.
+fn voice_interrupt_on_focus_out(config: &unim::config::Config, context_id: u32, window_id: &str) {
+    if config.engine.voice.key_interrupt != unim::config::VoiceKeyInterrupt::Stop
+        || !crate::voice_client::is_active()
+    {
+        return;
+    }
+    let seq = match FOCUS_OUT_GRACE.lock() {
+        Ok(mut g) => g.on_focus_out(context_id, window_id),
+        Err(_) => return,
+    };
+    let spawned = thread::Builder::new().name("unim-voice-focus-grace".into()).spawn(move || {
+        thread::sleep(Duration::from_millis(VOICE_FOCUS_OUT_GRACE_MS));
+        let fire = FOCUS_OUT_GRACE.lock().map(|mut g| g.on_deadline(seq)).unwrap_or(false);
+        if fire {
+            voice_stop_for_focus_change("포커스 이탈");
+        }
+    });
+    if spawned.is_err() {
+        // 스레드를 못 만들면 유예 없이 멈춘다.
+        if FOCUS_OUT_GRACE.lock().map(|mut g| g.on_deadline(seq)).unwrap_or(false) {
+            voice_stop_for_focus_change("포커스 이탈");
+        }
+    }
+}
+
+/// FocusIn 도착 — 유예 중인 이탈과 같은 컨텍스트면 취소, 다른 컨텍스트면 즉시 멈춤.
+fn voice_interrupt_on_focus_in(context_id: u32, window_id: &str) {
+    let stop = FOCUS_OUT_GRACE.lock().map(|mut g| g.on_focus_in(context_id, window_id)).unwrap_or(false);
+    if stop {
+        voice_stop_for_focus_change("다른 칸·창으로 포커스 이동");
+    }
+}
+
+#[cfg(test)]
+mod focus_grace_tests {
+    use super::FocusOutGrace;
+
+    #[test]
+    fn same_context_focus_in_cancels_candidate() {
+        let mut g = FocusOutGrace::default();
+        let s = g.on_focus_out(7, "w");
+        assert!(!g.on_focus_in(7, "w"), "같은 칸 재진입은 멈추지 않는다");
+        assert!(!g.on_deadline(s), "후보가 지워져 기한이 와도 멈추지 않는다");
+    }
+
+    #[test]
+    fn other_context_focus_in_stops_immediately() {
+        let mut g = FocusOutGrace::default();
+        let s = g.on_focus_out(7, "w");
+        assert!(g.on_focus_in(8, "w"));
+        assert!(!g.on_deadline(s), "이미 멈췄으니 기한에서 또 멈추지 않는다");
+    }
+
+    #[test]
+    fn same_context_other_window_stops_immediately() {
+        let mut g = FocusOutGrace::default();
+        g.on_focus_out(7, "a");
+        assert!(g.on_focus_in(7, "b"), "GNOME 은 컨텍스트 하나를 창마다 쓴다 — 다른 창 = 이동");
+    }
+
+    #[test]
+    fn deadline_without_focus_in_stops_once() {
+        let mut g = FocusOutGrace::default();
+        let s = g.on_focus_out(7, "w");
+        assert!(g.on_deadline(s));
+        assert!(!g.on_deadline(s));
+    }
+
+    #[test]
+    fn stale_deadline_is_ignored_after_newer_candidate() {
+        let mut g = FocusOutGrace::default();
+        let old = g.on_focus_out(7, "w");
+        let new = g.on_focus_out(9, "w");
+        assert!(!g.on_deadline(old));
+        assert!(g.on_deadline(new));
+    }
+
+    #[test]
+    fn non_identifying_window_id_refocus_stops() {
+        // unim-wayland: 컨텍스트 하나·창 id 상수 → Deactivate→Activate 가 같은 값으로 와도 이동이다.
+        let mut g = FocusOutGrace::default();
+        g.on_focus_out(1, "unim-wayland");
+        assert!(g.on_focus_in(1, "unim-wayland"));
+        let mut g = FocusOutGrace::default();
+        g.on_focus_out(1, "");
+        assert!(g.on_focus_in(1, ""));
+    }
+
+    #[test]
+    fn focus_in_without_candidate_is_noop() {
+        assert!(!FocusOutGrace::default().on_focus_in(1, "w"));
+    }
+}
+
 /// FocusIn 처리: AutoTypeFix 상태 초기화 + window_id 매핑 + PerApp/app_rules 기반 모드 적용.
 /// 반환값: 해당 컨텍스트의 현재 입력 모드가 한국어인지 여부(UI 동기화용).
 #[allow(clippy::too_many_arguments)]
@@ -1857,6 +2017,14 @@ fn run_engine_worker(
                         crate::voice_client::call_detached("Stop");
                     }
 
+                    // 음성 입력 중 본문·커서를 바꾸는 키: 이미 커밋된 글은 두고 인식·처리 중인 마지막
+                    // 구간은 버리며 끈다(Cancel). 키는 엔진이 소비하지 않았고 평소처럼 처리됐다.
+                    if engine.take_voice_interrupt() {
+                        unim_log!("ENGINE_WORKER", "[Engine Worker] 음성 입력 중 키 입력 → Voice.Cancel");
+                        crate::voice_client::note_stop_requested();
+                        crate::voice_client::call_detached_if_running("Cancel");
+                    }
+
                     // 모드 변경 감지
                     let current_mode = engine.input_category();
                     let mut mode_changed = if prev_mode != current_mode {
@@ -2594,6 +2762,7 @@ fn run_engine_worker(
                     .and_then(|p| contexts.get(&p).map(|e| (p, e.content_purpose())));
                 last_focused_context_id = Some(context_id);
                 focused_now.insert(context_id);
+                voice_interrupt_on_focus_in(context_id, &window_id);
 
                 let is_korean = handle_focus_in(
                     &mut contexts,
@@ -2635,7 +2804,12 @@ fn run_engine_worker(
                 keystroke_buffers.remove(&context_id);
                 undo_states.remove(&context_id);
                 recent_corrections.remove(&context_id);
-                focused_now.remove(&context_id);
+                // 실제로 포커스를 가졌던 컨텍스트의 이탈만 멈춤 후보다(짧은 유예 안에 같은 컨텍스트로
+                // FocusIn 이 돌아오면 취소 — 창 재activate).
+                if focused_now.remove(&context_id) {
+                    let win = context_windows.get(&context_id).map(String::as_str).unwrap_or("");
+                    voice_interrupt_on_focus_out(&config, context_id, win);
+                }
                 // 알림 규칙 2(컨텍스트당 1회) 리셋 — 규칙 4(비밀번호 칸 기록)는 건드리지 않는다.
                 notify.gate.on_focus_out(context_id);
 
@@ -3171,7 +3345,14 @@ fn run_engine_worker(
                 // 로그는 엔진이 남긴다(키 이름만, 글자 평문 금지).
                 if let Some(engine) = contexts.get_mut(&context_id) {
                     engine.set_now_ms(mono_ms());
+                    engine.set_voice_active(crate::voice_client::is_active());
                     engine.surrounding_hint(kind, keyval, state);
+                    // 프런트가 우회시킨 키(GNOME 의 Ctrl/Alt/Super 조합)·마우스 눌림 = 음성 멈춤.
+                    if engine.take_voice_interrupt() {
+                        unim_log!("ENGINE_WORKER", "[Engine Worker] 음성 입력 중 우회 키·마우스 힌트 → Voice.Cancel");
+                        crate::voice_client::note_stop_requested();
+                        crate::voice_client::call_detached_if_running("Cancel");
+                    }
                     // GNOME 확장은 필드 포커스 아웃에 FocusOut 을 보내지만, 같은 창 안의
                     // 필드 포커스 인에는 FocusIn 대신 이 FIELD_FOCUS 힌트만 보낸다(창 FocusIn 은
                     // 창이 바뀔 때만). 여기서 다시 포커스로 표시하지 않으면 셸 패널·다른 칸을

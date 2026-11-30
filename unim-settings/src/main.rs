@@ -386,6 +386,20 @@ fn voice_microphone_from_index(i: i32, fallback: &str) -> String {
         .unwrap_or_else(|| fallback.to_string())
 }
 
+/// 음성 중 키 입력 콤보 인덱스(0=멈춤 1=계속 듣기) ↔ 설정 값.
+fn voice_key_interrupt_from_index(i: i32) -> unim::config::VoiceKeyInterrupt {
+    use unim::config::VoiceKeyInterrupt;
+    if i == 1 {
+        VoiceKeyInterrupt::Continue
+    } else {
+        VoiceKeyInterrupt::Stop
+    }
+}
+
+fn voice_key_interrupt_to_index(k: unim::config::VoiceKeyInterrupt) -> i32 {
+    i32::from(k == unim::config::VoiceKeyInterrupt::Continue)
+}
+
 /// 연산 장치 콤보 인덱스 → 설정 값.
 fn voice_backend_from_index(i: i32) -> unim::config::VoiceBackend {
     use unim::config::VoiceBackend;
@@ -1395,6 +1409,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         push_voice_backend_to_ui(&ui, e.voice.backend);
         ui.set_voice_bar_visible(e.voice.bar_visible);
         ui.set_voice_beep(e.voice.beep);
+        ui.set_voice_key_interrupt_index(voice_key_interrupt_to_index(e.voice.key_interrupt));
         push_voice_microphone_to_ui(&ui, &e.voice.microphone);
         // 상황 알림(토스트) — engine.notify.
         push_notify_to_ui(&ui, &e.notify);
@@ -1493,6 +1508,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             e.voice.backend = voice_backend_from_index(ui.get_voice_backend_index());
             e.voice.bar_visible = ui.get_voice_bar_visible();
             e.voice.beep = ui.get_voice_beep();
+            e.voice.key_interrupt = voice_key_interrupt_from_index(ui.get_voice_key_interrupt_index());
             e.voice.microphone =
                 voice_microphone_from_index(ui.get_voice_microphone_index(), &e.voice.microphone);
             // 상황 알림(토스트).
@@ -2556,6 +2572,21 @@ mod tests {
         ui.engine.voice.backend = VoiceBackend::Cpu;
         merge_ui_owned(&mut disk, &ui);
         assert_eq!(disk.engine.voice.backend, VoiceBackend::Cpu);
+    }
+
+    #[test]
+    fn voice_key_interrupt_index_maps_and_merges() {
+        use unim::config::VoiceKeyInterrupt;
+        assert_eq!(voice_key_interrupt_from_index(0), VoiceKeyInterrupt::Stop);
+        assert_eq!(voice_key_interrupt_from_index(1), VoiceKeyInterrupt::Continue);
+        assert_eq!(voice_key_interrupt_from_index(-1), VoiceKeyInterrupt::Stop);
+        assert_eq!(voice_key_interrupt_to_index(VoiceKeyInterrupt::Stop), 0);
+        assert_eq!(voice_key_interrupt_to_index(VoiceKeyInterrupt::Continue), 1);
+        let mut disk = Config::default();
+        let mut ui = Config::default();
+        ui.engine.voice.key_interrupt = VoiceKeyInterrupt::Continue;
+        merge_ui_owned(&mut disk, &ui);
+        assert_eq!(disk.engine.voice.key_interrupt, VoiceKeyInterrupt::Continue);
     }
 
     #[test]

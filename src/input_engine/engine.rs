@@ -292,6 +292,12 @@ pub struct InputEngine {
     pub(super) voice_active: bool,
     /// `press_key` 에서 Esc 로 세운 음성 중지 요청 — 호스트가 `take_voice_stop()` 으로 드레인.
     pub(super) pending_voice_stop: bool,
+    /// `press_key` 에서 "본문·커서를 바꾸는 키"로 세운 음성 중단 요청 — 호스트가
+    /// `take_voice_interrupt()` 로 드레인. Esc 중지와 달리 키는 소비하지 않는다.
+    pub(super) pending_voice_interrupt: bool,
+    /// `engine.voice.key_interrupt == stop` 캐시 — `new`·`set_voice_hotkeys` 가 갱신(기본 true).
+    /// 키뿐 아니라 프런트의 `SurroundingHint`(우회 키·포인터)도 같은 값을 본다.
+    pub(super) voice_key_interrupt: bool,
     /// 자동 영문 전환 활성화 여부 (설정 캐시)
     pub(super) auto_english_enabled: bool,
     /// 자동 영문 전환 트리거 (파싱된 카테고리별 캐시)
@@ -478,6 +484,9 @@ impl InputEngine {
             voice_key_repeat: false,
             voice_active: false,
             pending_voice_stop: false,
+            pending_voice_interrupt: false,
+            voice_key_interrupt: config.engine.voice.key_interrupt
+                == crate::config::VoiceKeyInterrupt::Stop,
             last_toggle_blocked: false,
             last_atf_hotkey: None,
             auto_english_enabled: config.engine.auto_english.enabled,
@@ -850,6 +859,8 @@ impl InputEngine {
     /// 호출하지 않은 엔진은 음성 핫키를 전혀 소비하지 않는다. 파싱 실패한 표기는 제외하고
     /// 데몬 로그에 남긴다(`parse_atf_hotkeys` 와 같은 규칙·문법).
     pub fn set_voice_hotkeys(&mut self, config: &Config) {
+        self.voice_key_interrupt =
+            config.engine.voice.key_interrupt == crate::config::VoiceKeyInterrupt::Stop;
         self.voice_hotkeys =
             Self::parse_atf_hotkeys(&config.engine.voice.toggle_keys, "음성 입력 토글 단축키");
     }
@@ -882,6 +893,13 @@ impl InputEngine {
     /// `press_key` 에서 Esc 로 세운 음성 입력 중지 요청을 드레인한다(1회성, `take_voice_toggle` 선례).
     pub fn take_voice_stop(&mut self) -> bool {
         std::mem::take(&mut self.pending_voice_stop)
+    }
+
+    /// 음성 입력 중 "멈춤" 키가 눌려 세운 중단 요청을 드레인한다(1회성). Esc 중지(`take_voice_stop`)와
+    /// 달리 그 키는 소비되지 않고 평소대로 처리됐다 — 호스트는 이미 커밋된 글은 두고 인식·처리 중인
+    /// 마지막 구간만 버리면 된다(서비스 `Cancel`). `engine.voice.key_interrupt = continue` 면 세우지 않는다.
+    pub fn take_voice_interrupt(&mut self) -> bool {
+        std::mem::take(&mut self.pending_voice_interrupt)
     }
 
     /// 주어진 키코드+수정자 조합이 음성 입력 토글 단축키와 **정확 일치**하는지.

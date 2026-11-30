@@ -197,6 +197,7 @@ struct _UnimDbusContext {
      * 프런트가 "조합 없을 때 Esc 바이패스"를 데몬 전달로 바꿀지 정하는 데만 쓴다. */
     gboolean voice_active;
     guint voice_state_signal_id;
+    guint voice_owner_signal_id;
 };
 
 /* 음성 입력 서비스(org.atit.unim.Voice) — unim-dbus/src/voice_client.rs 와 같은 이름 */
@@ -224,10 +225,38 @@ on_voice_state_signal(GDBusConnection *connection G_GNUC_UNUSED,
                          g_strcmp0(state, "processing") == 0);
 }
 
+/* NameOwnerChanged(name, old, new) — 서비스가 비정상 종료해 StateChanged 를 못 보내고 사라지면
+ * 낡은 TRUE 가 남는다. 이름 주인이 없어지면(new == "") 거짓으로 내린다. */
+static void
+on_voice_owner_changed(GDBusConnection *connection G_GNUC_UNUSED,
+                       const gchar *sender_name G_GNUC_UNUSED,
+                       const gchar *object_path G_GNUC_UNUSED,
+                       const gchar *interface_name G_GNUC_UNUSED,
+                       const gchar *signal_name G_GNUC_UNUSED,
+                       GVariant *parameters,
+                       gpointer user_data)
+{
+    UnimDbusContext *ctx = (UnimDbusContext *)user_data;
+    const gchar *name = NULL, *old_owner = NULL, *new_owner = NULL;
+    if (!ctx) return;
+    if (!g_variant_is_of_type(parameters, G_VARIANT_TYPE("(sss)"))) return;
+    g_variant_get(parameters, "(&s&s&s)", &name, &old_owner, &new_owner);
+    if (g_strcmp0(name, UNIM_VOICE_SERVICE) == 0 && (!new_owner || new_owner[0] == '\0')) {
+        ctx->voice_active = FALSE;
+    }
+}
+
 gboolean
 unim_dbus_voice_active(UnimDbusContext *ctx)
 {
     return ctx && ctx->voice_active;
+}
+
+void
+unim_dbus_voice_key_hint(UnimDbusContext *ctx, guint32 keyval, guint32 mod_state)
+{
+    if (!ctx || !ctx->voice_active) return;
+    unim_dbus_surrounding_hint(ctx, UNIM_HINT_KEY, keyval, mod_state);
 }
 
 UnimDbusContext*
@@ -294,6 +323,10 @@ unim_dbus_context_new(const gchar *client_name, const gchar *window_id)
         ctx->connection, UNIM_VOICE_SERVICE, UNIM_VOICE_INTERFACE, "StateChanged",
         UNIM_VOICE_PATH, NULL, G_DBUS_SIGNAL_FLAGS_NONE,
         on_voice_state_signal, ctx, NULL);
+    ctx->voice_owner_signal_id = g_dbus_connection_signal_subscribe(
+        ctx->connection, "org.freedesktop.DBus", "org.freedesktop.DBus", "NameOwnerChanged",
+        "/org/freedesktop/DBus", UNIM_VOICE_SERVICE, G_DBUS_SIGNAL_FLAGS_NONE,
+        on_voice_owner_changed, ctx, NULL);
     {
         gchar *active = unim_dbus_get_config(ctx, "voice_active");
         if (g_strcmp0(active, "true") == 0) ctx->voice_active = TRUE;
@@ -362,6 +395,9 @@ unim_dbus_context_free(UnimDbusContext *ctx)
     /* 음성 상태 시그널 구독 해제 */
     if (ctx->voice_state_signal_id > 0 && ctx->connection) {
         g_dbus_connection_signal_unsubscribe(ctx->connection, ctx->voice_state_signal_id);
+    }
+    if (ctx->voice_owner_signal_id > 0 && ctx->connection) {
+        g_dbus_connection_signal_unsubscribe(ctx->connection, ctx->voice_owner_signal_id);
     }
     /* HidePopup 시그널 구독 해제 (PR #4) */
     if (ctx->hide_popup_signal_id > 0 && ctx->connection) {

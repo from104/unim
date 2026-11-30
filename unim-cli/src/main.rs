@@ -783,6 +783,9 @@ enum ConfigKey {
     /// 음성 입력 마이크 장치 이름 (비우면 시스템 기본)
     #[value(name = "voice-microphone", help = h("help_ck_voice_microphone"))]
     VoiceMicrophone,
+    /// 음성 입력 중 키를 쳤을 때 (stop = 멈춤, continue = 계속 듣기)
+    #[value(name = "voice-key-interrupt", help = h("help_ck_voice_key_interrupt"))]
+    VoiceKeyInterrupt,
     /// 자동 영문 모드 전환 활성화 (true, false)
     #[value(name = "auto-english", help = h("help_ck_auto_english"))]
     AutoEnglish,
@@ -1163,6 +1166,11 @@ fn config_show() {
         } else {
             config.engine.voice.microphone.clone()
         }
+    );
+    println!(
+        "{}: {}",
+        t!("voice_key_interrupt_label"),
+        config.engine.voice.key_interrupt.as_str()
     );
     if config.engine.auto_typefix.enabled {
         let atf = &config.engine.auto_typefix;
@@ -2001,6 +2009,12 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
                 t!("voice_bar_visible_label")
             };
             println!("{}: {}", label, if enabled { t!("enabled") } else { t!("disabled") });
+        }
+        ConfigKey::VoiceKeyInterrupt => {
+            let k = unim::config::VoiceKeyInterrupt::parse(value)
+                .ok_or_else(|| t!("voice_key_interrupt_invalid", value = value).to_string())?;
+            config.engine.voice.key_interrupt = k;
+            println!("{}: {}", t!("voice_key_interrupt_label"), k.as_str());
         }
         // 마이크 장치 이름 — 빈 값 = 시스템 기본. 목록에 없으면 경고만(저장은 한다: 꽂기 전에 미리 쓸 수 있고,
         // 듣기 시작 때 없으면 서비스가 기본으로 내려간다).

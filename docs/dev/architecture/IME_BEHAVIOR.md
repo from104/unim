@@ -285,6 +285,52 @@ ATF 비프와 겹치지 않게 높이가 다른 두 음이다. 시작음은 **�
 
 ---
 
+#### 음성 입력 중 키 입력 → 멈춤 (`engine.voice.key_interrupt`)
+
+설정 `engine.voice.key_interrupt` = `stop`(기본) | `continue`(키를 쳐도 계속 듣기). CLI `voice-key-interrupt`,
+D-Bus `voice_key_interrupt`, 설정 앱(GTK·Slint) 「음성 입력 → 음성 중 키를 치면」. 막대 톱니 패널에는 없다.
+필드 부재(구설정)·알 수 없는 값은 `stop`(`#[serde(other)]`). 근거: `docs/dev/research/2026-12-01-voice-key-interrupt.md`.
+
+**"멈춤"의 뜻** — 서비스 `Cancel`: 이미 커밋된 글은 그대로 두고, 인식·처리 중이거나 말하던 마지막 구간은 **버리고**
+끈다(끝 신호음 규칙은 그대로). 그 키는 **소비하지 않고** 평소대로 처리한다(한글 조합도 끊기지 않는다). `Stop`(말한 글 유지,
+Esc·토글)과 의미가 다르다. 서비스는 인식 중에 메시지 루프가 막히므로 `Cancel` D-Bus 핸들러가 공유 취소 플래그를 즉시 세우고,
+`process()` 가 인식 전·커밋 직전에 확인해 세워져 있으면 커밋하지 않는다(플래그는 새 켜기에서 내린다).
+
+| 키 | 동작 |
+|---|---|
+| 글자·숫자·기호, Space, Backspace/Delete, Enter, Tab, 방향키, Home/End, PgUp/PgDn (Shift 와 함께여도) | **멈춤** (키는 통과) |
+| Ctrl/Alt/Super 와 함께 누른 모든 키(조합 단축키; 음성 토글 단축키 제외) | **멈춤** (키는 통과) |
+| Esc | 종전 그대로 — 조합·팝업이 없으면 `Stop`(말한 글 유지, 키 소비), 있으면 그쪽이 먼저. **이 기능이 바꾸지 않았다.** |
+| Shift/Ctrl/Alt/Super 단독, 한/영·한자 키(설정된 `toggle_keys`·`hanja_keys` 포함), F1~F12, CapsLock, Insert, 미디어·볼륨 키 | 무시(계속 듣기) |
+| 음성 토글 단축키(`engine.voice.toggle_keys`) | 종전 그대로 토글 |
+| 키 릴리스·오토리핏 | 누름 기준, 한 번만 — 첫 신호에서 `voice_active` 를 내려 반복 눌림은 다시 세지 않는다 |
+
+비밀번호/PIN 칸의 음성 게이트는 그대로다(그곳에서는 음성이 켜지지도, 입력되지도 않는다).
+
+**신호 경로**: 엔진은 `set_voice_active(true)` 일 때 `press_key` 에서 위 표를 분류해 `pending_voice_interrupt` 를 세우고(키는
+그대로 처리), 데몬 `engine_worker` 가 `take_voice_interrupt()` 로 드레인해 `voice_client::note_stop_requested()` →
+`call_detached_if_running("Cancel")`(차례 큐 그대로, 서비스를 새로 띄우지 않는다)을 보낸다. 엔진을 거치지 않고 앱으로 가는 키도 같은 표로 센다: GNOME 확장은
+Ctrl/Alt/Super 조합을 우회시키며 `SurroundingHint(KEY)` 로 알리고, GTK3/4 IM 모듈은 조기 바이패스(방향키·Home/End/PgUp/PgDn/Delete,
+GTK4 는 BackSpace·Enter·Tab 도 — ghostty 키 유실 때문에 일부러 우회시킨 키들)를 **그대로 두고**, 듣는 중에만 그 키를 앱에 넘기면서
+비동기 `SurroundingHint(KEY)`(`unim_dbus_voice_key_hint`)를 따로 보낸다(GNOME 과 같은 방식·데몬 왕복 없음; 듣는 중이 아니면 종전과 바이트 단위로 같다).
+듣는 중 표시는 `StateChanged` 와 `org.atit.unim.Voice` 이름 주인 변화(`NameOwnerChanged`)로 갱신해, 서비스가 비정상 종료하면 거짓으로 내린다.
+Qt·XIM·Wayland 는 원래 모든 키를 데몬에 보낸다.
+
+**마우스 클릭** — 입력기는 클릭을 직접 못 본다. 쓰는 신호는 둘이다. (1) **포커스 이탈**: 듣는 중 실제로 포커스를 가졌던 컨텍스트에
+`FocusOut` 이 오면 멈춤 후보로 삼되, **300ms 유예** 안에 **같은 컨텍스트로 `FocusIn`** 이 돌아오면(창 재activate) 취소한다. 유예 안에
+**다른 컨텍스트로 `FocusIn`** 이 오면 즉시, 아무것도 안 오면 유예가 끝날 때(타이머 스레드 — 워커는 막지 않는다) `Cancel`. 같은 창 판정은 창 id 로 한다 — 창 id 가 창마다 고유하지 않은 프런트(unim-wayland 의 상수 `"unim-wayland"`, 빈 값, ibus 호환)는 같은 컨텍스트 `FocusIn` 도 이동으로 보고 바로 멈춘다(그 프런트는 클릭 힌트가 없어 포커스 변경이 클릭의 유일한 대용). (2) **프런트의 포인터 힌트**:
+GNOME 확장이 보내는 `SurroundingHint` 중 **`POINTER_APP`(앱 창 안 눌림)만** 클릭으로 센다 — `POINTER_PLAIN`·`POINTER_SELECT` 는 셸 화면
+요소(음성 막대·톱니 패널·한자 팝업) 클릭까지 와서, 세면 막대 마이크 클릭이 `Cancel` 을 일으켜 곧 이어지는 `Toggle` 로 음성이 다시 켜진다.
+같은 칸 안의 커서 이동 클릭도 잡는다. unim-voice 자신의 `CommitExternalText` 는 키·포인터 사건이 아니고 포커스도 바꾸지 않으므로 이
+신호들을 일으키지 않는다(커밋 뒤 surrounding 변화에는 반응하지 않는다). **한계**: GTK3/4·Qt·XIM·Wayland(wlroots) 프런트는 포인터 힌트를
+보내지 않아, 거기서는 **같은 칸 안에서 커서만 옮기는 클릭은 멈추지 못한다**(포커스가 바뀌는 클릭만 멈춘다). GNOME 에서는 앱 표면 눌림이
+스크롤바·헤더바여도 멈춘다(어디를 눌렀는지 모른다).
+
+**Windows**: 엔진은 공유하지만 호스트(TSF/IMM32)가 `set_voice_active` 를 부르지 않으므로(음성 미지원) 영향 없다.
+
+**Win+H Esc 에 대하여**: 조사 노트에 "Win+H 의 Esc 는 방금 말한 글을 지운다"는 사용자 보고가 있으나 직접 확인하지 못한 **미확인**
+정보다. 그래서 Esc 는 바꾸지 않았다(말한 글 유지). 실기(VM) 확인 뒤 필요하면 다시 정한다.
+
 ## 4. 팝업 동작
 
 ### 4.0 팝업 렌더링 아키텍처 (0.3.0+)

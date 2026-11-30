@@ -1144,12 +1144,16 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEventKey *event)
         }
         /* 방향키 */
         if (event->keyval >= GDK_KEY_Left && event->keyval <= GDK_KEY_Down) {
+            unim_dbus_voice_key_hint(unim->dbus_ctx, event->keyval, mod_state);
             return FALSE;
         }
         /* 네비게이션 키 */
         if (event->keyval == GDK_KEY_Home || event->keyval == GDK_KEY_End ||
             event->keyval == GDK_KEY_Page_Up || event->keyval == GDK_KEY_Page_Down ||
             event->keyval == GDK_KEY_Insert || event->keyval == GDK_KEY_Delete) {
+            if (event->keyval != GDK_KEY_Insert) {
+                unim_dbus_voice_key_hint(unim->dbus_ctx, event->keyval, mod_state);
+            }
             return FALSE;
         }
         /* Escape (조합 중이 아니면 앱으로) — 단, 음성 입력이 듣는 중이면 데몬에 보낸다:
