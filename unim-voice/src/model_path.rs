@@ -1,4 +1,5 @@
 //! 모델 파일 찾기 — 인자 → `~/.local/share/unim/models/` → `/usr/share/unim/models/`.
+//! Windows: 인자 → `%LOCALAPPDATA%\unim\models\` → exe 옆 `models\`.
 //! 모델은 패키지에 넣지 않는다(886MB). 없으면 안내만 한다(다운로드 동의창은 3~4단계).
 
 use std::path::{Path, PathBuf};
@@ -9,10 +10,21 @@ pub const DEFAULT_MODEL: &str = "whisper-large-v3-turbo-Q8_0.gguf";
 /// 탐색 후보 디렉터리 (우선순위 순).
 pub fn search_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
-    if let Some(d) = dirs::data_dir() {
+    // Windows 는 로밍(%APPDATA%)이 아닌 로컬(%LOCALAPPDATA%) — 886MB 모델이 로밍에 실리지 않게.
+    #[cfg(windows)]
+    let data = dirs::data_local_dir();
+    #[cfg(not(windows))]
+    let data = dirs::data_dir();
+    if let Some(d) = data {
         dirs.push(d.join("unim").join("models"));
     }
+    #[cfg(not(windows))]
     dirs.push(PathBuf::from("/usr/share/unim/models"));
+    // Windows: 압축을 푼 폴더(exe 옆) 의 models\
+    #[cfg(windows)]
+    if let Some(d) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("models"))) {
+        dirs.push(d);
+    }
     dirs
 }
 

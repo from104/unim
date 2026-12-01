@@ -8,13 +8,24 @@
 //!
 //! **커밋은 `--commit` 을 줄 때만 한다.** 채점처럼 여러 파일을 돌릴 때 그때 쓰던 입력칸에
 //! 문장이 줄줄이 들어가지 않게 하려는 기본값이다.
+//!
+//! **Windows(S0 탐침)**: `--wav`·`--list-devices`·`--probe-hotkey` 만 된다. 상주 모드·마이크·D-Bus 커밋은
+//! `cfg(unix)` (docs/dev/architecture/voice-windows-port-plan.md §3.2). Windows `--wav` 는 결과를 표준 출력으로만 낸다.
+
+// Windows 탐침 빌드에서는 상주 모드·마이크 캡처가 빠져, 그쪽에서만 쓰는 항목이 안 쓰인 채 남는다.
+// Linux 빌드에는 적용되지 않아 그대로 엄격하다.
+#![cfg_attr(windows, allow(dead_code))]
 
 mod asr;
 mod audio;
+#[cfg(unix)]
 mod capture;
+#[cfg(windows)]
+mod hotkey;
 mod model_path;
 mod pipeline;
 mod postprocess;
+#[cfg(unix)]
 mod serve;
 mod vad;
 mod vocab;
@@ -32,11 +43,14 @@ use vad::VadConfig;
 #[command(name = "unim-voice", version, about = "UNIM on-device voice input")]
 struct Cli {
     /// 인식할 16 kHz mono wav (여러 개 가능)
-    #[arg(long = "wav", num_args = 1.., required_unless_present_any = ["serve", "list_devices"], conflicts_with_all = ["serve", "list_devices"])]
+    #[arg(long = "wav", num_args = 1.., required_unless_present_any = ["serve", "list_devices", "probe_hotkey"], conflicts_with_all = ["serve", "list_devices", "probe_hotkey"])]
     wavs: Vec<PathBuf>,
     /// 이 컴퓨터의 GPU 를 한 줄씩(`gpu\t<종류>\t<이름>`) 출력하고 끝낸다 (설정 화면용; 없으면 빈 출력)
     #[arg(long, conflicts_with = "serve")]
     list_devices: bool,
+    /// (Windows 전용) 전역 단축키 Ctrl+Alt+Space 를 등록해 보고 곧 해제한다 — 다른 앱과 겹치는지 시험
+    #[arg(long, conflicts_with = "serve")]
+    probe_hotkey: bool,
     /// 상주 모드: D-Bus 서비스 org.atit.unim.Voice 로 마이크 입력을 받는다
     #[arg(long)]
     serve: bool,
@@ -112,6 +126,16 @@ fn run(cli: Cli) -> Result<(), String> {
         }
         return Ok(());
     }
+    if cli.probe_hotkey {
+        #[cfg(windows)]
+        return hotkey::probe();
+        #[cfg(not(windows))]
+        return Err("--probe-hotkey 는 Windows 전용이다".to_string());
+    }
+    #[cfg(windows)]
+    if cli.serve || cli.commit {
+        return Err("--serve·--commit 은 아직 Windows 에서 지원하지 않는다 (--wav·--list-devices·--probe-hotkey 만)".to_string());
+    }
     let model = model_path::resolve(cli.model.as_deref())?;
     let backend = cli.backend.unwrap_or_else(configured_backend);
     let prompt = match (cli.no_vocab, cli.prompt) {
@@ -129,6 +153,7 @@ fn run(cli: Cli) -> Result<(), String> {
         idle_secs: cli.idle_secs,
         ..VadConfig::default()
     };
+    #[cfg(unix)]
     if cli.serve {
         return serve::run(serve::ServeOptions {
             model,
@@ -145,6 +170,7 @@ fn run(cli: Cli) -> Result<(), String> {
     eprintln!("unim-voice: 준비됨 (backend={})", asr.backend_name);
 
     let gate = SpeechGate::default();
+    #[cfg(unix)]
     let runtime = if cli.commit {
         Some(
             tokio::runtime::Builder::new_current_thread()
@@ -186,6 +212,7 @@ fn run(cli: Cli) -> Result<(), String> {
             println!("{text}");
         }
 
+        #[cfg(unix)]
         if let (Some(rt), false) = (&runtime, text.is_empty()) {
             match rt.block_on(commit(&text)) {
                 Ok(true) => eprintln!("unim-voice: {name}: 커밋함 ({}자)", text.chars().count()),
@@ -199,6 +226,7 @@ fn run(cli: Cli) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(unix)]
 async fn commit(text: &str) -> Result<bool, String> {
     let client = unim_dbus::client::UnimClient::connect()
         .await
