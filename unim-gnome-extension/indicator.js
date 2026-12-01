@@ -43,9 +43,10 @@ class UnimIndicator extends PanelMenu.Button {
         // GNOME 50+: PanelMenu.Button 이 vfunc_event 대신 ClickGesture(누를 때 menu.toggle)로
         // 메뉴를 연다 — super.vfunc_event 가 없어 매 이벤트 JS ERROR, 왼쪽 클릭 한/영 전환도
         // 메뉴와 같이 열렸다. 그 제스처를 끄고, 버튼을 보고 전환/메뉴를 고르는 제스처로 바꾼다.
-        if (this._clickGesture) {
+        const ClickGesture = Clutter.ClickGesture; // api-check: allow — GNOME 50+ 전용, 아래에서 존재 확인
+        if (this._clickGesture && ClickGesture) {
             this._clickGesture.set_enabled(false);
-            this._panelGesture = new Clutter.ClickGesture();
+            this._panelGesture = new ClickGesture();
             this._panelGesture.set_recognize_on_press(true);
             this._panelGesture.connect('recognize', gesture => {
                 if (this._isToggleClick(gesture.get_button())) {

@@ -60,6 +60,20 @@ jobs:
           Write-Host "VULKAN_SDK=$env:VULKAN_SDK"
           & "$env:VULKAN_SDK\Bin\glslc.exe" --version
 
+      - name: Install SPIRV-Headers (ggml-vulkan find_package)
+        # ggml-vulkan 은 find_package(SPIRV-Headers CONFIG) 를 부른다. 줄인(stripdown) SDK 에는
+        # 그 CMake 설정 파일이 없어(첫 CI 실측) SDK 와 같은 태그의 헤더를 받아 설치하고
+        # CMAKE_PREFIX_PATH(환경 변수 — CMake 가 직접 읽는다)에 더한다. 헤더 전용이라 몇 초.
+        shell: pwsh
+        run: |
+          $src = "$env:RUNNER_TEMP\spirv-headers-src"
+          $dst = "$env:RUNNER_TEMP\spirv-headers"
+          git clone --depth 1 --branch "vulkan-sdk-$env:VULKAN_SDK_VERSION" https://github.com/KhronosGroup/SPIRV-Headers.git $src
+          cmake -S $src -B "$src\build" -DCMAKE_INSTALL_PREFIX="$dst" -DSPIRV_HEADERS_ENABLE_TESTS=OFF -DSPIRV_HEADERS_ENABLE_INSTALL=ON
+          cmake --install "$src\build"
+          if (-not (Get-ChildItem -Recurse $dst -Filter 'SPIRV-HeadersConfig.cmake')) { throw 'SPIRV-HeadersConfig.cmake 없음' }
+          "CMAKE_PREFIX_PATH=$dst" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
       - name: cargo build (release, vulkan + dynamic-backends)
         run: cargo build --release -p unim-voice --features vulkan,dynamic-backends --locked
 

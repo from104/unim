@@ -43,6 +43,7 @@ use unim::typefix_userdict::{ReverseWord, UserDictionary};
 slint::include_modules!();
 
 mod platform;
+mod voice_probe;
 mod wizard;
 
 /// "a, b, c" → ["a","b","c"] (공백 trim, 빈 항목 제거).
@@ -326,7 +327,7 @@ fn build_layout_lists_from_pairs(
 }
 
 /// 이 컴퓨터 GPU 조사 결과 — 로더(`push_voice_backend_to_ui`)가 다시 불려도 이름·잠금이 유지되게 보관한다.
-static GPU_PROBE: std::sync::Mutex<Option<unim_gui_common::voice_devices::GpuProbe>> =
+static GPU_PROBE: std::sync::Mutex<Option<voice_probe::GpuProbe>> =
     std::sync::Mutex::new(None);
 
 /// `engine.voice.backend` → 연산 장치 콤보(순서: 자동/GPU/CPU). GPU 이름·잠금은 조사 결과를 따른다.
@@ -354,13 +355,13 @@ fn push_voice_backend_to_ui(ui: &SettingsWindow, backend: unim::config::VoiceBac
 /// 마이크 조사 결과 — 목록(이름, 0 번 = 시스템 기본 = 빈 문자열). 콤보 번호 → 저장할 이름 변환에 쓴다.
 static MIC_NAMES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 /// pactl 조사로 얻은 마이크 목록(조사 전에는 비어 있다).
-static MIC_DEVICES: std::sync::Mutex<Vec<unim_gui_common::audio_devices::AudioSource>> =
+static MIC_DEVICES: std::sync::Mutex<Vec<voice_probe::AudioSource>> =
     std::sync::Mutex::new(Vec::new());
 
 /// `engine.voice.microphone` → 마이크 콤보. 목록은 조사 결과(`MIC_DEVICES`)를 쓰고, 조사 전·실패 때는
 /// "시스템 기본" + 저장된 값만 보인다(값을 잃지 않는다).
 fn push_voice_microphone_to_ui(ui: &SettingsWindow, saved: &str) {
-    use unim_gui_common::audio_devices::mic_choices;
+    use voice_probe::mic_choices;
     let tr = ui.global::<Tr>();
     let devices = MIC_DEVICES.lock().map(|g| g.clone()).unwrap_or_default();
     let missing = if saved.is_empty() {
@@ -2359,7 +2360,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // 이 컴퓨터의 GPU 조사(Linux 음성 입력 카드) — 백그라운드로 돌려 UI 를 막지 않고, 결과가 오면
     // 연산 장치 콤보에 GPU 이름을 붙이거나(없음이 확인되면) 잠근다. 저장된 값은 건드리지 않는다.
-    if cfg!(target_os = "linux") {
+    #[cfg(target_os = "linux")]
+    {
         let ui_weak = ui.as_weak();
         unim_gui_common::voice_devices::probe_async(move |probe| {
             if let Ok(mut g) = GPU_PROBE.lock() {
@@ -2372,7 +2374,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     // 마이크 목록 조사(pactl, 2초 제한) — 백그라운드로 돌려 UI 를 막지 않는다. 결과가 오면 콤보를 다시 채운다.
-    if cfg!(target_os = "linux") {
+    #[cfg(target_os = "linux")]
+    {
         let ui_weak = ui.as_weak();
         unim_gui_common::audio_devices::run_async(
             unim_gui_common::audio_devices::list_sources,
