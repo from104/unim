@@ -88,12 +88,23 @@ jobs:
           Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
           New-Item -ItemType Directory $stage | Out-Null
           Copy-Item "$rel/unim-voice.exe" $stage
-          # -sys build.rs(stage_windows_dlls)가 target/release 에 복사해 둔 DLL 들.
-          $dlls = Get-ChildItem "$rel/*.dll"
-          $dlls | ForEach-Object { Copy-Item $_.FullName $stage }
+          # -sys build.rs(stage_windows_dlls)는 target/release 에 DLL 을 복사해 두지만 실패해도
+          # 경고만 남긴다(레지스트리 크레이트 경고는 cargo 가 숨긴다 — 첫 CI 에서 비어 있었음).
+          # 그래서 -sys 설치 위치(OUT_DIR 의 bin·lib — 중간 빌드 폴더는 제외)도 함께 찾는다. 이름이 같으면 하나만.
+          Write-Host "--- DLL 후보 ---"
+          $cands = @(Get-ChildItem "$rel/*.dll" -ErrorAction SilentlyContinue) +
+                   @(Get-ChildItem "$rel/build" -Directory -Filter 'transcribe-cpp-sys-*' |
+                       ForEach-Object { Get-ChildItem "$($_.FullName)/out" -Recurse -Filter *.dll -ErrorAction SilentlyContinue } |
+                       Where-Object { $_.FullName -match '\\out\\(bin|lib)\\[^\\]+\.dll$' })
+          $cands | ForEach-Object { Write-Host $_.FullName }
+          $cands | Group-Object Name | ForEach-Object { Copy-Item $_.Group[0].FullName $stage }
           Write-Host "--- 산출물 ---"
           Get-ChildItem $stage | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
-          if (-not (Test-Path "$stage/transcribe.dll")) { throw "transcribe.dll 이 산출물에 없다 (dynamic-backends 가 적용되지 않음)" }
+          if (-not (Test-Path "$stage/transcribe.dll")) {
+            Write-Host "--- 진단: target/release 아래 모든 DLL ---"
+            Get-ChildItem $rel -Recurse -Filter *.dll -ErrorAction SilentlyContinue | Select-Object -First 60 | ForEach-Object { Write-Host $_.FullName }
+            throw "transcribe.dll 이 산출물에 없다 (dynamic-backends 가 적용되지 않음)"
+          }
           if (-not (Get-ChildItem "$stage/ggml-*.dll")) { throw "ggml-*.dll 이 산출물에 없다" }
           Copy-Item scripts/ci/voice-probe-README.txt "$stage/README.txt"
           $sha = "${{ github.sha }}".Substring(0, 7)
