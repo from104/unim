@@ -1,4 +1,4 @@
-//! 음성 인식기 — transcribe.cpp(whisper-large-v3-turbo) 래퍼.
+//! 음성 인식기 — transcribe.cpp 래퍼(기본 whisper-large-v3-turbo, Qwen3-ASR 계열도 받는다).
 //!
 //! 언어는 한국어 고정(자동 판별 모델이 외국어를 지어냈다), 단어목록은 whisper `initial_prompt`.
 //! 결과가 이상하면(`postprocess::suspicion`) 단어목록 없이·온도 0 으로 한 번 더 푼다
@@ -92,13 +92,21 @@ impl Asr {
             Some(p) => (Some(p.text), p.terms),
             None => (None, Vec::new()),
         };
-        let run = |whisper: WhisperRunOptions| RunOptions {
-            language: Some("ko".to_string()),
-            family: Some(RunExtension::Whisper(whisper)),
-            ..Default::default()
+        // whisper 가 아닌 모델(Qwen3-ASR 등)은 whisper 확장 옵션을 받으면 "invalid argument" 로
+        // 거부한다(2026-12-03 실측). 그쪽은 엔진 공통 `vocabulary`(낱말 목록)로 단어목록을 넘긴다.
+        let arch = model.arch();
+        let is_whisper = arch.starts_with("whisper");
+        eprintln!("unim-voice: 모델 구조 {arch}");
+        let base = || RunOptions { language: Some("ko".to_string()), ..Default::default() };
+        let (options, plain) = if is_whisper {
+            let run = |whisper: WhisperRunOptions| RunOptions { family: Some(RunExtension::Whisper(whisper)), ..base() };
+            (
+                run(WhisperRunOptions { initial_prompt: prompt, ..Default::default() }),
+                run(WhisperRunOptions { temperature: Some(0.0), temperature_inc: Some(0.0), ..Default::default() }),
+            )
+        } else {
+            (RunOptions { vocabulary: terms.clone(), ..base() }, base())
         };
-        let options = run(WhisperRunOptions { initial_prompt: prompt, ..Default::default() });
-        let plain = run(WhisperRunOptions { temperature: Some(0.0), temperature_inc: Some(0.0), ..Default::default() });
 
         let mut asr = Self { _model: model, session, options, plain, terms, backend_name };
         asr.warm_up()?;
