@@ -42,6 +42,11 @@ BuildRequires:  wayland-devel
 BuildRequires:  libxkbcommon-devel
 BuildRequires:  libX11-devel
 BuildRequires:  libxcb-devel
+# unim-voice(별도 선택 패키지)의 Vulkan 빌드 — debian/control 의 glslc·
+# spirv-headers·libvulkan-dev 미러.
+BuildRequires:  glslc
+BuildRequires:  spirv-headers-devel
+BuildRequires:  vulkan-loader-devel
 
 # ─── Meta-package Requires (main `unim` rpm is the meta) ─────────────────────
 # debian/control:210-219 미러 (indicator/popup-service → desktop 통합,
@@ -56,6 +61,8 @@ Requires:       %{name}-settings = %{version}-%{release}
 Requires:       %{name}-keymap-studio = %{version}-%{release}
 Requires:       %{name}-typing-practice = %{version}-%{release}
 Requires:       %{name}-gnome = %{version}-%{release}
+# 음성 입력은 선택 설치 — 메타 패키지가 끌어오지 않는다.
+Suggests:       %{name}-voice = %{version}-%{release}
 
 %description
 UNIM (Universal Next-generation Input Method) is a modular Korean Input Method
@@ -216,6 +223,26 @@ keymap: live WPM, CPM, accuracy, error rate and a per-key error heatmap.
 %description typing-practice -l ko
 현재 선택된 UNIM 한글 키맵으로 타자 연습: WPM/CPM/정확도/오타율/히트맵.
 
+%package voice
+Summary:        UNIM voice input — offline speech-to-text typing (optional)
+Summary(ko):    UNIM 음성 입력 — 오프라인 받아쓰기 (선택 설치)
+Requires:       %{name}-common = %{version}-%{release}
+# debian/control 의 'mesa-vulkan-drivers | vulkan-icd' 미러. GPU 가 없으면 CPU.
+Recommends:     mesa-vulkan-drivers
+
+%description voice
+Optional voice input for UNIM: press the voice hotkey, speak, and the recognized
+Korean text is typed into the focused field. Recognition runs entirely on this
+machine and uses the GPU through Vulkan when available, falling back to the CPU.
+The speech model (about 886 MB) is NOT included — download it separately into
+~/.local/share/unim/models/. The main `unim` package does not install this one.
+
+%description voice -l ko
+UNIM 음성 입력(선택 설치): 단축키를 누르고 말하면 인식된 한국어가 입력창에
+입력됩니다. 인식은 전부 이 기기에서 하며 GPU(Vulkan)가 있으면 쓰고 없으면
+CPU 로 내려갑니다. 음성 모델(약 886MB)은 포함하지 않습니다 — 따로 받아
+~/.local/share/unim/models/ 에 두세요. `unim` 메타 패키지는 이것을 설치하지 않습니다.
+
 %package gnome
 Summary:        UNIM Korean IME — GNOME Shell extension
 Summary(ko):    UNIM 한글 입력기 — GNOME Shell 확장
@@ -250,7 +277,10 @@ per-app input-mode rules, and virtual keyboard / preedit overlay on Wayland.
             DATADIR=%{_datadir} \
             SYSCONFDIR=%{_sysconfdir} \
             INCLUDEDIR=%{_includedir} \
+            CARGO_WS_EXTRA="--exclude unim-voice" \
             build gnome-extension
+# unim-voice 는 별도 패키지 — Vulkan(GPU) 으로 따로 빌드한다 (debian/rules 미러).
+%make_build MULTIARCH= build-voice
 
 %install
 %make_install MULTIARCH= \
@@ -261,6 +291,8 @@ per-app input-mode rules, and virtual keyboard / preedit overlay on Wayland.
               DATADIR=%{_datadir} \
               SYSCONFDIR=%{_sysconfdir} \
               INCLUDEDIR=%{_includedir}
+make install-voice DESTDIR=%{buildroot} MULTIARCH= PREFIX=%{_prefix} \
+     BINDIR=%{_bindir} DATADIR=%{_datadir}
 # debian/rules:71-76 미러 — 잔존 RUNPATH 제거 (check-rpaths 방어).
 find %{buildroot} -type f \( -name '*.so' -o -name '*.so.*' \) \
      -exec chrpath -d {} + 2>/dev/null || :
@@ -409,6 +441,10 @@ fi
 %{_datadir}/applications/io.github.from104.unim.TypingPractice.desktop
 %{_datadir}/icons/hicolor/scalable/apps/io.github.from104.unim.TypingPractice.svg
 %{_mandir}/man1/unim-typing-practice.1*
+
+%files voice
+%{_bindir}/unim-voice
+%{_datadir}/dbus-1/services/org.atit.unim.Voice.service
 
 %files gnome
 %{_datadir}/gnome-shell/extensions/unim-gnome@from104.github.io/

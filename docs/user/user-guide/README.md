@@ -64,8 +64,9 @@ less install.sh && bash install.sh
 Grab every `unim*_<version>-1_{amd64,all}.deb` plus `SHA256SUMS` from [Releases](https://github.com/from104/unim/releases) into the same directory, verify, and install.
 
 ```bash
-# Verify checksums (e.g. 0.4.0-1 — 11 packages)
-sha256sum -c SHA256SUMS
+# Verify checksums (11 packages; 12 with the optional voice input package unim-voice)
+# --ignore-missing: skip packages you did not download (e.g. unim-voice)
+sha256sum -c --ignore-missing SHA256SUMS
 
 # Install (apt resolves dependencies automatically)
 sudo apt install ./unim*.deb
@@ -791,6 +792,23 @@ In the Slint settings app (`unim-settings`, including Windows) the three fields 
 > - On Windows (TSF), combination specs behave exactly as on Linux — the default `Shift+F8` works as-is.
 > - Toggling only forward on while the master switch is off flips the flag but produces no correction until the master switch is on again (the master gates everything). The forward/reverse toggles change only each direction's flag.
 > - Accessibility note: with `toggle-announce-beep` enabled, this toggle also announces its state with a differential beep (two high beeps = on / one low beep = off), just like the Korean/English switch sound — **on both Windows and Linux** (on Linux the daemon plays the tone via whichever of `paplay`/`pw-cat`/`aplay` it finds on PATH; if none exist, it's a silent no-op). Default is off — see the accessibility note in [4.1](#41-koreanenglish-mode-toggle).
+
+<!-- @platform:linux -->
+##### Voice input toggle hotkey (Linux)
+
+Press **`Super+Shift+A`** to turn voice input on, and press it again to turn it off (works in both Korean and English mode; the key is not passed on to the app). Voice input needs the **`unim-voice` package, installed separately** (it is not part of the default install: use `install.sh --with-voice`, or download `unim-voice_*.deb` / `unim-voice-*.rpm` from Releases and run `sudo apt install ./unim-voice_*.deb` / `sudo dnf install ./unim-voice-*.rpm`), and the speech model (about 886 MB) is not in the package and must be downloaded separately. Also, the hotkey does nothing in password/PIN fields. Change the key in the settings app's "Voice Input" group or from the CLI (comma-separated for several keys, empty = disabled). Scripts can do the same with `unim-cli voice toggle` (`start` and `stop` also exist). While voice input is listening, pressing **`Esc`** also stops it (what you already said is kept). If you are mid-composition or a Hanja/special-character popup is open, Esc closes that first and voice keeps listening.
+
+**Typing a key stops voice input**: pressing a letter, number, symbol, Space, Backspace/Delete, Enter, Tab, an arrow key, Home/End, PageUp/PageDown, or a Ctrl/Alt/Super shortcut turns listening off. Text already entered stays, but the last part that has not been entered yet (speech still being recognised) is dropped. The key itself works as usual in the app and Korean composition is not interrupted. Moving to another input field or window also stops it. A lone Shift/Ctrl/Alt/Super, the Han/Eng and Hanja keys, F1-F12 and media/volume keys are ignored and it keeps listening. Mouse clicks: on GNOME (with the extension) a click inside the same field also stops it; on other setups only a click that moves to another field or window stops it (a click that merely moves the cursor inside the same field cannot be detected). To keep listening while you type, set "Voice Input -> When you type during voice input" to "Keep listening" in the settings app, or run `unim-cli config set voice-key-interrupt continue` (default `stop`).
+
+The compute device that runs speech recognition is set in the settings app (Voice input, Compute device) or with `unim-cli config set voice-backend auto|gpu|cpu`. The default, `auto`, uses the GPU when there is one and the CPU otherwise. The CPU is just as accurate as the GPU but much slower (a few seconds for 10 seconds of speech). If the GPU cannot be used (no GPU, or the installed unim-voice was built without GPU support), the settings app locks this item and the CPU is used. A change takes effect the next time you turn voice input on.
+
+A small **voice bar** (a microphone button and a gear button) stays on screen. The microphone button turns voice input on and off just like the hotkey; while listening, the bar grows into the big bar (sound level and recognized text) and shrinks back when done. You can drag the bar and it remembers its spot (pressing or dragging it never takes keyboard focus away from the field you are typing in). The gear button opens a small window where you can switch the **microphone**, the **microphone volume** (this changes the computer's input device volume itself), the **start/stop beep**, and the **compute device** right away. If you do not want the small bar, turn off the settings app's "Voice input, Show the voice bar on screen" (the big bar still appears while listening). The same items are available from the CLI: `unim-cli config set voice-bar-visible true|false`, `voice-beep true|false` (beep when voice input starts and stops), and `voice-microphone <device name>` (empty = system default; list names with `pactl list short sources`). If the chosen microphone is unplugged, the system default microphone is used. The microphone and beep settings are re-read every time voice input starts.
+
+```bash
+unim-cli config set voice-toggle-keys "Super+Shift+A,Super+F10"
+unim-cli voice toggle
+```
+<!-- @endplatform -->
 
 #### Password-field auto-protection
 

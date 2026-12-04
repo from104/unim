@@ -155,7 +155,7 @@ fn merge_field<T: Clone + std::fmt::Debug>(dst: &mut T, baseline: Option<&T>, ui
 ///
 /// GTK-소유 필드: `engine.{default_category, mode_sharing, toggle_keys,
 /// hanja_keys, toggle_announce_beep, ignore_key_repeat, auto_typefix,
-/// auto_english, notify}`, `engine.korean.{layout, active_rule_sets,
+/// auto_english, notify, voice}`, `engine.korean.{layout, active_rule_sets,
 /// layout_rule_sets, bidirectional_combine, chord_window_ms, commit_unit,
 /// hanja_output_format}`, `engine.english.layout`.
 ///
@@ -189,6 +189,7 @@ pub fn merge_gtk_ui_owned(disk: &mut Config, ui: &Config) {
     merge_field(&mut d.auto_typefix, be.map(|e| &e.auto_typefix), &u.auto_typefix);
     merge_field(&mut d.auto_english, be.map(|e| &e.auto_english), &u.auto_english);
     merge_field(&mut d.notify, be.map(|e| &e.notify), &u.notify);
+    merge_field(&mut d.voice, be.map(|e| &e.voice), &u.voice);
     merge_field(&mut d.korean.layout, bk.map(|k| &k.layout), &u.korean.layout);
     merge_field(
         &mut d.korean.active_rule_sets,
@@ -213,4 +214,19 @@ pub fn merge_gtk_ui_owned(disk: &mut Config, ui: &Config) {
         &u.korean.hanja_output_format,
     );
     merge_field(&mut d.english.layout, be.map(|e| &e.english.layout), &u.english.layout);
+}
+
+#[cfg(test)]
+mod voice_merge_tests {
+    use super::*;
+
+    /// 음성 입력 토글 단축키는 GTK-소유 필드 — baseline 이 없으면 UI 값이 디스크 값을 덮는다.
+    #[test]
+    fn merge_gtk_ui_owned_carries_voice_toggle_keys() {
+        let mut disk = Config::default();
+        let mut ui = Config::default();
+        ui.engine.voice.toggle_keys = vec!["Super+F10".to_string()];
+        merge_gtk_ui_owned(&mut disk, &ui);
+        assert_eq!(disk.engine.voice.toggle_keys, vec!["Super+F10"]);
+    }
 }

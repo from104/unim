@@ -171,6 +171,26 @@ enum Commands {
         )]
         action: String,
     },
+    /// Commit text through the daemon (placeholder; overridden)
+    #[command(
+        name = "commit-text",
+        about = h("help_cmd_commit_text_about"),
+        long_about = h("help_cmd_commit_text_long"),
+    )]
+    CommitText {
+        #[arg(help = h("help_arg_commit_text_text"))]
+        text: String,
+        #[arg(long, default_value_t = 0, help = h("help_arg_commit_text_delay"))]
+        delay: u64,
+        #[arg(long, default_value = "cli", help = h("help_arg_commit_text_source"))]
+        source: String,
+    },
+    /// Control the voice input service (toggle/start/stop)
+    #[command(about = h("help_cmd_voice_about"))]
+    Voice {
+        #[command(subcommand)]
+        command: VoiceCommands,
+    },
     /// Query daemon runtime state
     #[command(about = h("help_cmd_daemon_about"))]
     Daemon {
@@ -186,6 +206,20 @@ enum Commands {
         #[command(subcommand)]
         command: Option<DictCommands>,
     },
+}
+
+/// 음성 입력 서비스(`org.atit.unim.Voice`) 제어 — 스크립트·외부 단축키 도구용.
+#[derive(Subcommand, Debug)]
+enum VoiceCommands {
+    /// Toggle voice input (start if off, stop if on)
+    #[command(about = h("help_voice_toggle_about"))]
+    Toggle,
+    /// Start voice input
+    #[command(about = h("help_voice_start_about"))]
+    Start,
+    /// Stop voice input
+    #[command(about = h("help_voice_stop_about"))]
+    Stop,
 }
 
 #[derive(Subcommand, Debug)]
@@ -731,6 +765,27 @@ enum ConfigKey {
         help = h("help_ck_auto_typefix_reverse_toggle_keys")
     )]
     AutoTypeFixReverseToggleKeys,
+    /// 음성 입력 토글 단축키 (쉼표 구분, 비우면 사용 안 함. 기본 Super+Shift+A)
+    #[value(
+        name = "voice-toggle-keys",
+        help = h("help_ck_voice_toggle_keys")
+    )]
+    VoiceToggleKeys,
+    /// 음성 입력 연산 장치 (auto, gpu, cpu)
+    #[value(name = "voice-backend", help = h("help_ck_voice_backend"))]
+    VoiceBackend,
+    /// 화면에 늘 떠 있는 작은 음성 막대 표시 (true, false)
+    #[value(name = "voice-bar-visible", help = h("help_ck_voice_bar_visible"))]
+    VoiceBarVisible,
+    /// 음성 입력 켜고 끌 때 신호음 (true, false)
+    #[value(name = "voice-beep", help = h("help_ck_voice_beep"))]
+    VoiceBeep,
+    /// 음성 입력 마이크 장치 이름 (비우면 시스템 기본)
+    #[value(name = "voice-microphone", help = h("help_ck_voice_microphone"))]
+    VoiceMicrophone,
+    /// 음성 입력 중 키를 쳤을 때 (stop = 멈춤, continue = 계속 듣기)
+    #[value(name = "voice-key-interrupt", help = h("help_ck_voice_key_interrupt"))]
+    VoiceKeyInterrupt,
     /// 자동 영문 모드 전환 활성화 (true, false)
     #[value(name = "auto-english", help = h("help_ck_auto_english"))]
     AutoEnglish,
@@ -1083,6 +1138,40 @@ fn config_show() {
             )
         );
     }
+    println!(
+        "{}: {}",
+        t!("voice_toggle_keys_label"),
+        display_keys(&config.engine.voice.toggle_keys)
+    );
+    println!(
+        "{}: {}",
+        t!("voice_backend_label"),
+        config.engine.voice.backend.as_str()
+    );
+    println!(
+        "{}: {}",
+        t!("voice_bar_visible_label"),
+        if config.engine.voice.bar_visible { t!("enabled") } else { t!("disabled") }
+    );
+    println!(
+        "{}: {}",
+        t!("voice_beep_label"),
+        if config.engine.voice.beep { t!("enabled") } else { t!("disabled") }
+    );
+    println!(
+        "{}: {}",
+        t!("voice_microphone_label"),
+        if config.engine.voice.microphone.is_empty() {
+            t!("voice_microphone_default").to_string()
+        } else {
+            config.engine.voice.microphone.clone()
+        }
+    );
+    println!(
+        "{}: {}",
+        t!("voice_key_interrupt_label"),
+        config.engine.voice.key_interrupt.as_str()
+    );
     if config.engine.auto_typefix.enabled {
         let atf = &config.engine.auto_typefix;
         println!(
@@ -1243,8 +1332,46 @@ fn display_keys(keys: &[String]) -> String {
 /// 엔진이 받아들이는 표기를 CLI 가 오탐하는 어긋남이 생긴다(실제로 `Shift+F9` 가
 /// Unknown 으로 보고되던 버그의 원인).
 fn atf_hotkey_warnings(keys: &[String], config: &UnimConfig) -> (Vec<String>, bool) {
+    // 오타 교정 키를 지정할 때: 음성 입력 토글 단축키와의 충돌을 본다(ATF 3목록끼리는 종전대로 안 본다).
+    hotkey_warnings_impl(keys, config, HotkeyRole::Atf)
+}
+
+/// 음성 입력 토글 단축키 값을 검증한다 — `atf_hotkey_warnings` 와 같은 표기·풋건·중복 규칙에
+/// 더해, 오타 교정 토글 단축키 3종과 같은 조합이면 충돌 경고를 낸다.
+fn voice_hotkey_warnings(keys: &[String], config: &UnimConfig) -> (Vec<String>, bool) {
+    hotkey_warnings_impl(keys, config, HotkeyRole::Voice)
+}
+
+/// 토글형 단축키(오타 교정·음성 입력)가 지정될 역할 — 충돌 대상 선택에 쓴다.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HotkeyRole {
+    Atf,
+    Voice,
+}
+
+fn hotkey_warnings_impl(
+    keys: &[String],
+    config: &UnimConfig,
+    role: HotkeyRole,
+) -> (Vec<String>, bool) {
     use unim::input_engine::InputEngine;
     use unim::keycode::KeyCode;
+    // 같은 조합(수정자까지 정확 일치)이 이미 지정된 **다른 기능**의 토글 단축키 목록.
+    // 지금 교체되는 같은 역할의 목록은 제외한다(호출부는 대입 **전**에 부른다).
+    let other_hotkeys: Vec<_> = match role {
+        HotkeyRole::Atf => config.engine.voice.toggle_keys.iter().collect::<Vec<_>>(),
+        HotkeyRole::Voice => config
+            .engine
+            .auto_typefix
+            .toggle_enabled_keys
+            .iter()
+            .chain(config.engine.auto_typefix.toggle_forward_keys.iter())
+            .chain(config.engine.auto_typefix.toggle_reverse_keys.iter())
+            .collect(),
+    }
+    .into_iter()
+    .filter_map(|k| InputEngine::parse_atf_hotkey(k))
+    .collect();
     let mut warnings = Vec::new();
     let mut any_unknown = false;
     for name in keys {
@@ -1273,6 +1400,9 @@ fn atf_hotkey_warnings(keys: &[String], config: &UnimConfig) -> (Vec<String>, bo
                 .any(|k| KeyCode::from_name(k) == kc);
         if dup {
             warnings.push(t!("atf_hotkey_warn_duplicate", key = name.clone()).to_string());
+        }
+        if other_hotkeys.contains(&hotkey) {
+            warnings.push(t!("hotkey_warn_duplicate_toggle", key = name.clone()).to_string());
         }
     }
     (warnings, any_unknown)
@@ -1337,7 +1467,7 @@ fn switch_key_warnings(
         let dup_switch = other_switch
             .iter()
             .any(|k| InputEngine::parse_switch_key(k) == Some(code));
-        // ATF 토글 핫키와의 중복 — 수정자가 붙은 조합(`Shift+F9`)은 맨 키와 갈리므로 제외.
+        // ATF·음성 입력 토글 핫키와의 중복 — 수정자가 붙은 조합(`Shift+F9`)은 맨 키와 갈리므로 제외.
         let dup_atf = config
             .engine
             .auto_typefix
@@ -1345,6 +1475,7 @@ fn switch_key_warnings(
             .iter()
             .chain(config.engine.auto_typefix.toggle_forward_keys.iter())
             .chain(config.engine.auto_typefix.toggle_reverse_keys.iter())
+            .chain(config.engine.voice.toggle_keys.iter())
             .filter_map(|k| InputEngine::parse_atf_hotkey(k))
             .any(|h| {
                 h.code == code && !(h.ctrl || h.alt || h.super_key || h.shift)
@@ -1830,6 +1961,80 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
                     display_keys(&config.engine.auto_typefix.toggle_reverse_keys)
                 );
             }
+        }
+        // 음성 입력 토글 단축키 — ATF 토글 단축키와 같은 표기·검증, 빈 목록 허용(사용 안 함).
+        ConfigKey::VoiceToggleKeys => {
+            let keys: Vec<String> = value
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            let (warnings, any_unknown) = voice_hotkey_warnings(&keys, &config);
+            config.engine.voice.toggle_keys = keys;
+            for w in &warnings {
+                eprintln!("{}", w);
+            }
+            if !any_unknown {
+                println!(
+                    "{}: {}",
+                    t!("voice_toggle_keys_label"),
+                    display_keys(&config.engine.voice.toggle_keys)
+                );
+            }
+        }
+        // 음성 입력 연산 장치 — 값 검증 후 저장. GPU 를 골랐는데 이 컴퓨터에서 GPU 가 확인되지
+        // 않으면 경고만 한다(막지 않음 — 서비스가 CPU 로 내려간다).
+        ConfigKey::VoiceBackend => {
+            let backend = unim::config::VoiceBackend::parse(value)
+                .ok_or_else(|| t!("voice_backend_invalid", value = value).to_string())?;
+            config.engine.voice.backend = backend;
+            if backend == unim::config::VoiceBackend::Gpu
+                && unim_gui_common::voice_devices::probe().blocks_setting()
+            {
+                eprintln!("{}", t!("voice_backend_no_gpu_warn"));
+            }
+            println!("{}: {}", t!("voice_backend_label"), backend.as_str());
+        }
+        ConfigKey::VoiceBarVisible | ConfigKey::VoiceBeep => {
+            let enabled = match value.to_lowercase().as_str() {
+                "true" | "on" | "1" | "yes" => true,
+                "false" | "off" | "0" | "no" => false,
+                _ => return Err(format!("Invalid bool: {}", value)),
+            };
+            let label = if matches!(key, ConfigKey::VoiceBeep) {
+                config.engine.voice.beep = enabled;
+                t!("voice_beep_label")
+            } else {
+                config.engine.voice.bar_visible = enabled;
+                t!("voice_bar_visible_label")
+            };
+            println!("{}: {}", label, if enabled { t!("enabled") } else { t!("disabled") });
+        }
+        ConfigKey::VoiceKeyInterrupt => {
+            let k = unim::config::VoiceKeyInterrupt::parse(value)
+                .ok_or_else(|| t!("voice_key_interrupt_invalid", value = value).to_string())?;
+            config.engine.voice.key_interrupt = k;
+            println!("{}: {}", t!("voice_key_interrupt_label"), k.as_str());
+        }
+        // 마이크 장치 이름 — 빈 값 = 시스템 기본. 목록에 없으면 경고만(저장은 한다: 꽂기 전에 미리 쓸 수 있고,
+        // 듣기 시작 때 없으면 서비스가 기본으로 내려간다).
+        ConfigKey::VoiceMicrophone => {
+            let v = value.trim();
+            if v.chars().any(|c| c.is_control()) || v.len() > 256 {
+                return Err(t!("voice_microphone_invalid").to_string());
+            }
+            if !v.is_empty() {
+                let list = unim_gui_common::audio_devices::list_sources();
+                if !list.is_empty() && !list.iter().any(|d| d.name == v) {
+                    eprintln!("{}", t!("voice_microphone_unknown_warn", value = v));
+                }
+            }
+            config.engine.voice.microphone = v.to_string();
+            println!(
+                "{}: {}",
+                t!("voice_microphone_label"),
+                if v.is_empty() { t!("voice_microphone_default").to_string() } else { v.to_string() }
+            );
         }
         ConfigKey::AutoEnglish => {
             let enabled = match value.to_lowercase().as_str() {
@@ -3067,6 +3272,25 @@ async fn run_trigger(action: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// 데몬의 `org.atit.unim.InputMethod.CommitExternalText` RPC 호출 — 음성 입력과 같은 경로의
+/// 수동 확인용. 반환: 실제 커밋 여부.
+async fn run_commit_text(text: &str, delay: u64, source: &str) -> Result<bool, String> {
+    let client = unim_dbus::client::UnimClient::connect()
+        .await
+        .map_err(|e| t!("trigger_error_daemon_unreachable", err = e.to_string()).to_string())?;
+    let im = client
+        .input_method()
+        .await
+        .map_err(|e| t!("trigger_error_daemon_unreachable", err = e.to_string()).to_string())?;
+    if delay > 0 {
+        println!("{}", t!("commit_text_waiting", secs = delay));
+        tokio::time::sleep(std::time::Duration::from_secs(delay)).await;
+    }
+    im.commit_external_text(text, source)
+        .await
+        .map_err(|e| t!("commit_text_error_failed", err = e.to_string()).to_string())
+}
+
 fn main() -> io::Result<()> {
     let locale = std::env::var("LANG")
         .or_else(|_| std::env::var("LC_ALL"))
@@ -3091,6 +3315,49 @@ fn main() -> io::Result<()> {
             if let Err(e) = runtime.block_on(run_trigger(&action)) {
                 eprintln!("{}", t!("execution_error", error = e));
                 process::exit(1);
+            }
+            Ok(())
+        }
+        Some(Commands::CommitText {
+            text,
+            delay,
+            source,
+        }) => {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|e| io::Error::other(format!("tokio runtime build failed: {}", e)))?;
+            match runtime.block_on(run_commit_text(&text, delay, &source)) {
+                Ok(true) => {
+                    println!("{}", t!("commit_text_success", chars = text.chars().count()));
+                    Ok(())
+                }
+                Ok(false) => {
+                    eprintln!("{}", t!("commit_text_refused"));
+                    process::exit(2);
+                }
+                Err(e) => {
+                    eprintln!("{}", t!("execution_error", error = e));
+                    process::exit(1);
+                }
+            }
+        }
+        Some(Commands::Voice { command }) => {
+            let method = match command {
+                VoiceCommands::Toggle => "Toggle",
+                VoiceCommands::Start => "Start",
+                VoiceCommands::Stop => "Stop",
+            };
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|e| io::Error::other(format!("tokio runtime build failed: {}", e)))?;
+            match runtime.block_on(unim_dbus::voice_client::call(method)) {
+                Ok(()) => println!("{}", t!("voice_call_success", method = method)),
+                Err(e) => {
+                    eprintln!("{}", t!("voice_call_failed", method = method, err = e));
+                    process::exit(1);
+                }
             }
             Ok(())
         }
@@ -3297,6 +3564,39 @@ mod tests {
         let (w, unknown) = atf_hotkey_warnings(&keys(&["ScrollLock"]), &config);
         assert_eq!(w.len(), 1, "존재하지 않는 키 이름은 미지 경고: {w:?}");
         assert!(unknown);
+    }
+
+    #[test]
+    fn voice_toggle_keys_default_clean_and_return_is_unknown() {
+        // 음성 입력 토글 단축키는 ATF 와 같은 검증을 쓴다 — 기본값은 무경고,
+        // 정식 이름이 아닌 `Return` 은 미지 경고(성공 에코 억제 대상).
+        let config = UnimConfig::default();
+        let (w, unknown) = voice_hotkey_warnings(&config.engine.voice.toggle_keys, &config);
+        assert!(w.is_empty() && !unknown, "기본 Super+Shift+A 는 무경고: {w:?}");
+        let (w, unknown) = voice_hotkey_warnings(&keys(&["Ctrl+Alt+Return"]), &config);
+        assert_eq!(w.len(), 1, "{w:?}");
+        assert!(unknown);
+    }
+
+    #[test]
+    fn voice_and_atf_hotkeys_warn_on_collision_but_not_on_different_combo() {
+        let mut config = UnimConfig::default();
+        // 음성 키를 ATF 기본(Shift+F8)과 같게 → 충돌 경고.
+        let (w, unknown) = voice_hotkey_warnings(&keys(&["Shift+F8"]), &config);
+        assert!(!unknown);
+        assert_eq!(w.len(), 1, "ATF 키와 같은 조합: {w:?}");
+        // 수정자가 다르면 충돌 아님.
+        let (w, _) = voice_hotkey_warnings(&keys(&["Ctrl+Shift+F8"]), &config);
+        assert!(w.is_empty(), "{w:?}");
+        // 반대 방향: ATF 키를 음성 기본(Super+Shift+A)과 같게 → 충돌 경고.
+        let (w, _) = atf_hotkey_warnings(&keys(&["Super+Shift+A"]), &config);
+        assert_eq!(w.len(), 1, "음성 키와 같은 조합: {w:?}");
+        // 맨 한자키(F9)를 음성 키로 → Han/Eng·Hanja 중복 경고, 그 한자키 쪽에서도 음성 키 중복을 본다.
+        let (w, _) = voice_hotkey_warnings(&keys(&["F9"]), &config);
+        assert!(!w.is_empty(), "한자키와 중복: {w:?}");
+        config.engine.voice.toggle_keys = keys(&["F10"]);
+        let (w, _) = switch_key_warnings(&keys(&["F10"]), SwitchKeyRole::Hanja, &config);
+        assert!(!w.is_empty(), "한자키가 음성 키와 중복: {w:?}");
     }
 
     // ── dict user-dict / dict blacklist 다건 add/remove 파싱 (2026-09-07) ──────

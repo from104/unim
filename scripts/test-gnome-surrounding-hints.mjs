@@ -681,7 +681,10 @@ eq('창 FocusIn 직후 재송신(extension.js)',
     eq('updatePreedit: 취소는 _poke 가 있을 때만 + preedit 사유', /if \(this\._poke\) \{[^]*?_cancelPoke\('preedit'\)/.test(upd), true);
     eq('updatePreedit: 빈 갱신은 취소 호출 앞에서 반환(null 미전송)',
         upd.indexOf('return;') > 0 && upd.indexOf('return;') < upd.indexOf("_cancelPoke('preedit')"), true);
-    eq('updatePreedit: 빈 갱신 반환이 set_preedit_text 보다 앞', upd.indexOf('return;') < upd.indexOf('set_preedit_text'), true);
+    // 실제 전송(set_preedit_text)은 _sendPreedit 에 있다 — Chromium 같은 글자 재조합 때 다음 주기로 미루려고 분리(c750c45)
+    eq('updatePreedit: 빈 갱신 반환이 preedit 전송(_sendPreedit)보다 앞',
+        upd.indexOf('return;') > 0 && upd.indexOf('return;') < upd.indexOf('this._sendPreedit()'), true);
+    eq('_sendPreedit: set_preedit_text 로 세운다', (bodyOf(imSrc, '_sendPreedit() {') ?? '').includes('set_preedit_text'), true);
     eq('vfunc_set_surrounding: 보고를 데몬에 전달한 뒤 왕복 보고 처리',
         /setSurroundingText\(text \|\| '', cursor \|\| 0, anchor \|\| 0\);\s*\}\s*[^]*?this\._onPokeReport\(\);/.test(bodyOf(imSrc, 'vfunc_set_surrounding(text, cursor, anchor) {') ?? ''), true);
     // 한자키 직전 호출 3곳 + develop 게이트

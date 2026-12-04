@@ -187,6 +187,8 @@ $XDG_RUNTIME_DIR/unim-daemon.pid
 
 폴백: `/tmp/unim-daemon.pid`
 
+세션 버스마다 따로 둔다. 기본 버스(`$XDG_RUNTIME_DIR/bus`)는 위 이름, 다른 버스(dbus-run-session 으로 띄운 시험용 셸·헤드리스 합성기 등)는 `unim-daemon-<주소 FNV-1a 64 해시 16자리>.pid` 다. 하나뿐이면 다른 버스에서 활성화된 데몬의 `--replace` 가 실제 데스크톱 데몬을 SIGTERM 으로 끈다(2026-12 실측).
+
 ### 6.2 생명주기
 
 | 단계 | 동작 |

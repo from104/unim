@@ -17,7 +17,7 @@ use unim::unim_log;
 
 use xim::{
     x11rb::{HasConnection, X11rbServer},
-    InputContext, InputStyle, Server, ServerError, ServerHandler, UserInputContext,
+    InputContext, InputStyle, Server, ServerError, ServerHandler, UserInputContext, XimConnections,
 };
 
 use crate::dbus_client::{DbusRequest, DbusResponse, PopupEvent};
@@ -557,6 +557,8 @@ impl UnimHandler {
         &mut self,
         event: PopupEvent,
         server: &mut X11rbServer<C>,
+        connections: &mut XimConnections<UnimInputContext>,
+        popup_rx: &std::sync::mpsc::Receiver<PopupEvent>,
     ) -> Result<(), ServerError> {
         match event {
             PopupEvent::Navigate { .. } => {
@@ -631,6 +633,48 @@ impl UnimHandler {
                 // 호출. server.commit 내부는 client_win + im_id + ic_id만 사용하므로
                 // locale은 빈 문자열로 충분.
                 if let Some((cw, im_id, ic_id)) = self.last_focused_ic_info {
+                    // 외부 입력원(음성 등) 커밋: 데몬은 조합 글자를 먼저 확정해
+                    // `CommitText(조합 글자)` 로 보낸다. 그 글자가 지금 그려 둔 조합과
+                    // 똑같으면 조합창을 지우고 커밋한다 — 안 지우면 남은 조합이 다음
+                    // Reset 때 한 번 더 커밋돼 글자 순서가 틀어진다(" 음성한").
+                    // 껍데기 IC 로는 조합창을 못 지우므로 살아 있는 IC 를 찾는다.
+                    let live_ic = self.last_focused_context_path.as_deref().and_then(|path| {
+                        connections
+                            .input_contexts_mut()
+                            .find(|u| u.user_data.context_path == path)
+                    });
+                    if let Some(user_ic) = live_ic {
+                        if !user_ic.user_data.preedit_cache.is_empty()
+                            && user_ic.user_data.preedit_cache == text
+                        {
+                            // 확정을 두 번 연달아 보내면 앱에서 순서가 뒤집힌다 — libX11 은
+                            // 아직 읽지 않은 XIM_COMMIT 을 목록 앞에 끼워 쌓는다(LIFO,
+                            // imDefLkup.c `_XimRegCommitInfo`). 그래서 데몬이 곧바로 이어
+                            // 보내는 외부 글자를 잠깐 기다려 한 번에 커밋한다.
+                            let mut combined = text.clone();
+                            let mut leftover = None;
+                            match popup_rx.recv_timeout(std::time::Duration::from_millis(80)) {
+                                Ok(PopupEvent::CommitText { text: next }) => {
+                                    if !self.take_pending_skip_commit(&next) {
+                                        combined.push_str(&next);
+                                    }
+                                }
+                                Ok(other) => leftover = Some(other),
+                                Err(_) => {}
+                            }
+                            unim_log!(
+                                "XIM_HANDLER",
+                                "CommitText: 조합 글자와 같음 → 조합창 지우고 한 번에 커밋 ({}자 + {}자)",
+                                text.chars().count(),
+                                combined.chars().count() - text.chars().count()
+                            );
+                            self.commit_then_preedit(server, user_ic, &combined, "")?;
+                            if let Some(ev) = leftover {
+                                return self.handle_popup_event(ev, server, connections, popup_rx);
+                            }
+                            return Ok(());
+                        }
+                    }
                     let ic = InputContext::new(cw, im_id, ic_id, String::new());
                     match server.commit(&ic, &text) {
                         Ok(()) => {

@@ -14,7 +14,7 @@ use crate::notify_task::{build_notify_outs, detect_auto_lang, NotifyOut};
 use crate::replace_verify::ReplaceVerifier;
 use crate::service::{
     popup_render_flags, DeferOutcome, DeferredPopup, EmojiShowPayload, EngineRequest, EngineResponse,
-    PopupRenderPayload,
+    ExternalCommitPrep, PopupRenderPayload,
 };
 use unim::auto_typefix::{self, KeystrokeBuffer};
 use unim::config::{CommitUnit, Config, ContentPurpose, EnglishLayout, KoreanLayout};
@@ -566,6 +566,11 @@ fn undo_delete_chars(corrected_is_live: bool, corrected: &str) -> u32 {
 /// 복원 없음). 이 게이트로 비번 키스트로크가 keystroke_buffer 에 push 되는 지점 자체가
 /// 차단되어 undo_states/recent_corrections/blacklist 학습·dev 로그로 새어 나갈 경로가
 /// 원천 봉쇄된다. 필드를 벗어나면(SetContentType Normal) 즉시 정상 관찰이 재개된다.
+/// 외부 입력원(음성 등) 커밋을 막을 필드인가 — 비밀번호·PIN 칸에 받아쓴 글이 들어가면 안 된다.
+fn external_commit_blocked(purpose: ContentPurpose) -> bool {
+    purpose.should_block_hangul()
+}
+
 fn atf_active_for_field(atf_enabled: bool, purpose: ContentPurpose) -> bool {
     atf_enabled && !purpose.should_block_hangul()
 }
@@ -630,6 +635,166 @@ fn try_autotypefix_undo(
         replace_surrounding: None,
         deferred_hanja: None,
     })
+}
+
+/// 포커스 이탈 뒤 같은 컨텍스트로 FocusIn 이 돌아오기를 기다리는 유예(ms). 창을 다시 activate 하면
+/// 같은 컨텍스트에 FocusOut→FocusIn 한 쌍이 오는데, 그건 클릭·이동이 아니라서 멈추지 않는다.
+const VOICE_FOCUS_OUT_GRACE_MS: u64 = 300;
+
+/// 유예 중인 포커스 이탈 — `(순번, 컨텍스트)`. 순번은 타이머 스레드가 자기 후보가 아직 유효한지 본다.
+#[derive(Debug, Default)]
+struct FocusOutGrace {
+    seq: u64,
+    pending: Option<(u64, u32, String)>,
+}
+
+impl FocusOutGrace {
+    /// 이탈을 후보로 올린다(앞선 후보는 대체). 반환값이 이 후보의 순번.
+    fn on_focus_out(&mut self, context_id: u32, window_id: &str) -> u64 {
+        self.seq += 1;
+        self.pending = Some((self.seq, context_id, window_id.to_string()));
+        self.seq
+    }
+
+    /// FocusIn 도착. 같은 컨텍스트·같은 창이면 후보를 지우고 `false`(멈추지 않음), 다른 컨텍스트이거나
+    /// 다른 창이면(GNOME 은 확장의 컨텍스트 하나를 창마다 재사용한다) 후보를 지우고 `true`(즉시 멈춤).
+    /// 후보가 없으면 `false`.
+    ///
+    /// 창 id 가 창마다 고유하지 않은 프런트(unim-wayland 는 늘 `"unim-wayland"`, 컨텍스트도 하나)는
+    /// "같은 창 복귀"를 가릴 수 없다 — 그 경우 FocusIn 은 곧 다른 칸·창으로의 이동으로 보고 멈춘다
+    /// (그 프런트는 클릭 힌트가 없어 포커스 변경이 클릭을 대신하는 유일한 신호다).
+    fn on_focus_in(&mut self, context_id: u32, window_id: &str) -> bool {
+        match self.pending.take() {
+            Some((_, ctx, win)) => {
+                ctx != context_id || win != window_id || !window_id_identifies_window(window_id)
+            }
+            None => false,
+        }
+    }
+
+    /// 유예가 끝났다. 후보가 아직 `seq` 그대로면 비우고 `true`(멈춤).
+    fn on_deadline(&mut self, seq: u64) -> bool {
+        if self.pending.as_ref().is_some_and(|(s, _, _)| *s == seq) {
+            self.pending = None;
+            true
+        } else {
+            false
+        }
+    }
+}
+
+/// 창 id 로 창을 가릴 수 있는가 — 빈 값, 프런트 상수(`unim-wayland`), 고유성을 모르는 ibus 호환 id 는 아니다.
+fn window_id_identifies_window(window_id: &str) -> bool {
+    !window_id.is_empty() && window_id != "unim-wayland" && !window_id.starts_with("ibus-")
+}
+
+static FOCUS_OUT_GRACE: std::sync::Mutex<FocusOutGrace> =
+    std::sync::Mutex::new(FocusOutGrace { seq: 0, pending: None });
+
+fn voice_stop_for_focus_change(why: &str) {
+    if crate::voice_client::is_active() {
+        unim_log!("ENGINE_WORKER", "[Engine Worker] 음성 입력 중 {} → Voice.Cancel", why);
+        crate::voice_client::note_stop_requested();
+        crate::voice_client::call_detached_if_running("Cancel");
+    }
+}
+
+/// 듣는 중 포커스가 빠졌을 때의 음성 멈춤 후보 — 입력기는 마우스 클릭을 직접 못 보므로 포커스 변경이
+/// "클릭" 신호의 대용이다. 곧바로 멈추지 않고 [`VOICE_FOCUS_OUT_GRACE_MS`] 동안 같은 컨텍스트의
+/// FocusIn 을 기다린다(워커는 막지 않고 타이머 스레드가 판정). 다른 컨텍스트 FocusIn 은 즉시 멈춤
+/// ([`voice_interrupt_on_focus_in`]). `engine.voice.key_interrupt = continue` 면 아무것도 하지 않는다.
+fn voice_interrupt_on_focus_out(config: &unim::config::Config, context_id: u32, window_id: &str) {
+    if config.engine.voice.key_interrupt != unim::config::VoiceKeyInterrupt::Stop
+        || !crate::voice_client::is_active()
+    {
+        return;
+    }
+    let seq = match FOCUS_OUT_GRACE.lock() {
+        Ok(mut g) => g.on_focus_out(context_id, window_id),
+        Err(_) => return,
+    };
+    let spawned = thread::Builder::new().name("unim-voice-focus-grace".into()).spawn(move || {
+        thread::sleep(Duration::from_millis(VOICE_FOCUS_OUT_GRACE_MS));
+        let fire = FOCUS_OUT_GRACE.lock().map(|mut g| g.on_deadline(seq)).unwrap_or(false);
+        if fire {
+            voice_stop_for_focus_change("포커스 이탈");
+        }
+    });
+    if spawned.is_err() {
+        // 스레드를 못 만들면 유예 없이 멈춘다.
+        if FOCUS_OUT_GRACE.lock().map(|mut g| g.on_deadline(seq)).unwrap_or(false) {
+            voice_stop_for_focus_change("포커스 이탈");
+        }
+    }
+}
+
+/// FocusIn 도착 — 유예 중인 이탈과 같은 컨텍스트면 취소, 다른 컨텍스트면 즉시 멈춤.
+fn voice_interrupt_on_focus_in(context_id: u32, window_id: &str) {
+    let stop = FOCUS_OUT_GRACE.lock().map(|mut g| g.on_focus_in(context_id, window_id)).unwrap_or(false);
+    if stop {
+        voice_stop_for_focus_change("다른 칸·창으로 포커스 이동");
+    }
+}
+
+#[cfg(test)]
+mod focus_grace_tests {
+    use super::FocusOutGrace;
+
+    #[test]
+    fn same_context_focus_in_cancels_candidate() {
+        let mut g = FocusOutGrace::default();
+        let s = g.on_focus_out(7, "w");
+        assert!(!g.on_focus_in(7, "w"), "같은 칸 재진입은 멈추지 않는다");
+        assert!(!g.on_deadline(s), "후보가 지워져 기한이 와도 멈추지 않는다");
+    }
+
+    #[test]
+    fn other_context_focus_in_stops_immediately() {
+        let mut g = FocusOutGrace::default();
+        let s = g.on_focus_out(7, "w");
+        assert!(g.on_focus_in(8, "w"));
+        assert!(!g.on_deadline(s), "이미 멈췄으니 기한에서 또 멈추지 않는다");
+    }
+
+    #[test]
+    fn same_context_other_window_stops_immediately() {
+        let mut g = FocusOutGrace::default();
+        g.on_focus_out(7, "a");
+        assert!(g.on_focus_in(7, "b"), "GNOME 은 컨텍스트 하나를 창마다 쓴다 — 다른 창 = 이동");
+    }
+
+    #[test]
+    fn deadline_without_focus_in_stops_once() {
+        let mut g = FocusOutGrace::default();
+        let s = g.on_focus_out(7, "w");
+        assert!(g.on_deadline(s));
+        assert!(!g.on_deadline(s));
+    }
+
+    #[test]
+    fn stale_deadline_is_ignored_after_newer_candidate() {
+        let mut g = FocusOutGrace::default();
+        let old = g.on_focus_out(7, "w");
+        let new = g.on_focus_out(9, "w");
+        assert!(!g.on_deadline(old));
+        assert!(g.on_deadline(new));
+    }
+
+    #[test]
+    fn non_identifying_window_id_refocus_stops() {
+        // unim-wayland: 컨텍스트 하나·창 id 상수 → Deactivate→Activate 가 같은 값으로 와도 이동이다.
+        let mut g = FocusOutGrace::default();
+        g.on_focus_out(1, "unim-wayland");
+        assert!(g.on_focus_in(1, "unim-wayland"));
+        let mut g = FocusOutGrace::default();
+        g.on_focus_out(1, "");
+        assert!(g.on_focus_in(1, ""));
+    }
+
+    #[test]
+    fn focus_in_without_candidate_is_noop() {
+        assert!(!FocusOutGrace::default().on_focus_in(1, "w"));
+    }
 }
 
 /// FocusIn 처리: AutoTypeFix 상태 초기화 + window_id 매핑 + PerApp/app_rules 기반 모드 적용.
@@ -1066,9 +1231,20 @@ fn popup_open(engine: &InputEngine) -> bool {
 /// `auto_typefix` 를 버리므로, 켜 두면 교체 확정 시 preedit 만 지워지고 한자는 삽입되지
 /// 않는다(데이터 유실). 끄면 단음절 확정(`commit`)으로 퇴화한다 — `word_gate_verdict`
 /// 의 프런트 제외 접두와 같은 기준.
+/// 음성 입력 서비스가 있을 때만 음성 단축키를 켠다(없으면 그 조합을 앱에 넘긴다).
+fn apply_voice_hotkeys(engine: &mut InputEngine, config: &Config) {
+    if crate::voice_client::is_available() {
+        engine.set_voice_hotkeys(config);
+    } else {
+        engine.clear_voice_hotkeys();
+    }
+}
+
 fn new_daemon_engine(config: &Config, window_id: &str) -> InputEngine {
     let mut engine = InputEngine::new(config);
     engine.set_hanja_word_replace_capable(host_emits_hanja_replacement(window_id));
+    // 데몬은 음성 입력 토글 단축키를 처리하는 호스트다 — 켜지 않은 엔진은 그 조합을 소비하지 않는다.
+    apply_voice_hotkeys(&mut engine, config);
     engine.set_client_tag(client_tag_from_window_id(window_id));
     engine
 }
@@ -1271,7 +1447,35 @@ const REPEAT_INFER_WINDOW: Duration = Duration::from_millis(80);
 /// 안이면 자동반복으로 추정한다. release 미전달 한계로 "눌린 키 집합"은 못 쓰므로
 /// per-context `(keycode, Instant)` 만 본다. 실패 모드는 항상 미억제(현행 유지) 방향(fail-safe).
 fn infer_repeat_fallback(last: Option<&(u32, Instant)>, keycode: u32, now: Instant) -> bool {
-    matches!(last, Some(&(k, at)) if k == keycode && now.duration_since(at) < REPEAT_INFER_WINDOW)
+    infer_repeat_within(last, keycode, now, REPEAT_INFER_WINDOW)
+}
+
+/// [`infer_repeat_fallback`] 의 창을 지정하는 일반형.
+fn infer_repeat_within(
+    last: Option<&(u32, Instant)>,
+    keycode: u32,
+    now: Instant,
+    window: Duration,
+) -> bool {
+    matches!(last, Some(&(k, at)) if k == keycode && now.duration_since(at) < window)
+}
+
+/// 음성 입력 단축키 반복 추정 창 (unaware 프런트: GTK3/4·XIM·ibus_compat 용).
+///
+/// 80ms(`REPEAT_INFER_WINDOW`)는 반복 **간격**(30~40ms)만 잡는다. 홀드의 첫 반복은 최초 눌림
+/// 뒤 반복 지연(GNOME 500ms·X11 기본 660ms, 사용자 설정 최대 약 1초) 뒤에 오므로 그 창으로는
+/// 첫 반복이 새 눌림으로 오인돼 `Toggle` 이 두 번 불린다. 음성 단축키는 눌러서 켠 직후 1초 안에
+/// 다시 끄는 일이 없으므로 넉넉히 1초로 잡고, 매 이벤트마다 시각을 갱신해 홀드 내내 유지한다.
+/// (unaware 프런트는 릴리스를 못 알려 줘서, 떼었다 1초 안에 다시 누르면 반복으로 간주된다.)
+const VOICE_REPEAT_INFER_WINDOW: Duration = Duration::from_millis(1000);
+
+/// 음성 입력 단축키 눌림이 자동반복인가 — aware 프런트는 `state` 의 반복 비트, 그 외는 추정값.
+fn voice_key_is_repeat(state: u32, inferred: bool) -> bool {
+    if state & UNIM_REPEAT_AWARE_MASK != 0 {
+        state & UNIM_KEY_REPEAT_MASK != 0
+    } else {
+        inferred
+    }
 }
 
 /// ignore_key_repeat 억제 여부 판정 — 순수 함수(단위테스트 대상). Windows
@@ -1327,12 +1531,19 @@ fn run_engine_worker(
     notify_tx: mpsc::Sender<NotifyOut>,
 ) {
     let mut contexts: HashMap<u32, InputEngine> = HashMap::new();
+    // 음성 입력 서비스 유무 — 없으면 음성 단축키를 켜지 않는다(설정 리로드 때 다시 본다).
+    crate::voice_client::refresh_available();
     // 앱별 모드 저장: app_id -> InputCategory (PerApp 모드용)
     let mut app_modes: HashMap<String, unim::config::InputCategory> = HashMap::new();
     // 컨텍스트 -> 창 ID 매핑
     let mut context_windows: HashMap<u32, String> = HashMap::new();
     // 마지막 포커스된 컨텍스트 ID (글로벌 TypeFix용)
     let mut last_focused_context_id: Option<u32> = None;
+    // 지금 포커스를 가진 컨텍스트들 — FocusOut·Destroy 에서 뺀다(`last_focused_context_id` 와 달리).
+    // 외부 입력원(음성) 커밋이 포커스가 빠진 직전 창으로 새지 않게 하는 게이트.
+    // 집합인 이유: GNOME 에서는 확장의 컨텍스트와 앱 IM 모듈의 컨텍스트가 함께 포커스를 가질 수
+    // 있고, 서비스의 `last_active` 는 `ReportCursorRect` 로도 바뀌어 단일 값과 어긋난다.
+    let mut focused_now: HashSet<u32> = HashSet::new();
     // AutoTypeFix: 컨텍스트별 키스트로크 버퍼
     let mut keystroke_buffers: HashMap<u32, KeystrokeBuffer> = HashMap::new();
     // AutoTypeFix: Ctrl+Z 되돌리기 전용 상태
@@ -1342,6 +1553,8 @@ fn run_engine_worker(
     // ignore_key_repeat 폴백: unaware 프런트(GTK3/4·XIM·ibus_compat)용 per-context (keycode, 시각).
     // 설정 off 시 미갱신(오버헤드 0). AWARE 비트가 있으면 판정에 미사용.
     let mut last_key_presses: HashMap<u32, (u32, std::time::Instant)> = HashMap::new();
+    // 음성 입력 단축키 반복 추정용 per-context (keycode, 시각) — 음성 핫키 눌림일 때만 갱신한다.
+    let mut last_voice_presses: HashMap<u32, (u32, std::time::Instant)> = HashMap::new();
     // AutoTypeFix: 학습형 억제 단어 목록 (파일 기반, mtime 감지 reload)
     let mut blacklist = Blacklist::load_from_default_path();
     // AutoTypeFix: 역방향 사용자 사전 (파일 기반, mtime 감지 reload)
@@ -1349,6 +1562,8 @@ fn run_engine_worker(
     // 설정 리로드 시 한국어 컨텍스트를 정말 다시 지어야 하는지 판정하는 지문.
     // (필드 목록·제외 근거는 `korean_context_fingerprint` 문서 주석)
     let mut korean_fp = korean_context_fingerprint(&config);
+    // 음성 입력 연산 장치 — 바뀌면 떠 있는 음성 서비스를 내려 다음 토글 때 새 설정으로 뜨게 한다.
+    let mut voice_backend = config.engine.voice.backend;
     // 조합 중이라 재구성을 미뤄둔 컨텍스트. 조합이 끝나는 즉시(다음 요청 진입 시)
     // 적용한다 — 자세한 근거는 리로드 블록 주석 참조.
     let mut pending_korean_rebuild: HashSet<u32> = HashSet::new();
@@ -1402,6 +1617,17 @@ fn run_engine_worker(
             let new_fp = korean_context_fingerprint(&config);
             let korean_changed = new_fp != korean_fp;
             korean_fp = new_fp;
+            crate::voice_client::refresh_available();
+            if config.engine.voice.backend != voice_backend {
+                unim_log!(
+                    "ENGINE_WORKER",
+                    "[Engine Worker] 음성 연산 장치 {} → {} — 음성 서비스 종료 요청",
+                    voice_backend.as_str(),
+                    config.engine.voice.backend.as_str()
+                );
+                voice_backend = config.engine.voice.backend;
+                crate::voice_client::call_detached_if_running("Quit");
+            }
             unim_log!(
                 "ENGINE_WORKER",
                 "[Engine Worker] 설정 파일 변경 감지 - 리로드 완료 (한국어 컨텍스트 재구성 {})",
@@ -1414,6 +1640,8 @@ fn run_engine_worker(
                 // 컨텍스트에 즉시 반영한다.
                 // (로그 중복 억제는 엔진 파서 쪽 `log_state_changed` 게이트가 담당 — word_gate 와 같은 결.)
                 engine.set_atf_hotkeys(&config);
+                // 음성 입력 토글 단축키도 같은 방식으로 즉시 재적용한다(서비스가 있을 때만).
+                apply_voice_hotkeys(engine, &config);
                 // 한/영 전환키·한자키 재적용: 종전엔 toggle_keys/hanja_keys 가 이 리로드
                 // 루프에서 재파싱되지 않아, GUI/CLI 로 전환·한자 키를 편집해도 재로그인
                 // 전까지 옛 키가 살아있는 live-reload 갭이 있었다(F4). set_switch_keys 로
@@ -1535,6 +1763,7 @@ fn run_engine_worker(
                 undo_states.remove(&id);
                 recent_corrections.remove(&id);
                 last_key_presses.remove(&id);
+                last_voice_presses.remove(&id);
                 if let Some(line) = replace_verify.cancel(id) {
                     unim_log!("ENGINE_WORKER", "{}", line);
                 }
@@ -1544,6 +1773,7 @@ fn run_engine_worker(
                 if last_focused_context_id == Some(id) {
                     last_focused_context_id = None;
                 }
+                focused_now.remove(&id);
                 unim_log!(
                     "ENGINE_WORKER",
                     "[Engine Worker] 컨텍스트 파괴: id={}, popup={}",
@@ -1618,6 +1848,27 @@ fn run_engine_worker(
                     // keycode를 KeyCode로 변환
                     let key = KeyCode::from_evdev_keycode(keycode as u16);
                     let modifier = ModifierState::from_x11_mask(state);
+
+                    // 음성 입력 단축키 자동반복 판정 — 홀드 한 번에 Toggle 이 두 번 불리지 않게 엔진에
+                    // 알린다(반복은 소비만 하고 신호 없음). ignore_key_repeat 설정과 무관하게 항상 동작.
+                    // aware 프런트(Qt/GNOME/Wayland)는 state 비트, unaware(GTK3/4·XIM)는 시간창 추정.
+                    let voice_repeat = if engine.is_voice_hotkey(key, modifier) {
+                        let now = std::time::Instant::now();
+                        let inferred = infer_repeat_within(
+                            last_voice_presses.get(&context_id),
+                            keycode,
+                            now,
+                            VOICE_REPEAT_INFER_WINDOW,
+                        );
+                        last_voice_presses.insert(context_id, (keycode, now));
+                        voice_key_is_repeat(state, inferred)
+                    } else {
+                        false
+                    };
+                    engine.set_voice_key_repeat(voice_repeat);
+                    // 음성 입력이 듣는 중이면 맨 Esc 는 엔진이 소비하고 중지 신호를 세운다.
+                    // 키마다 갱신하므로 컨텍스트가 몇 개든(살아 있는 전부) 값이 항상 같다.
+                    engine.set_voice_active(crate::voice_client::is_active());
 
                     // [P0] ignore_key_repeat 집행 — Windows text_service.rs:914-927 이식.
                     // (ATF 갈래는 press_key 의 ATF_HOTKEY_DEBOUNCE 가 기존 커버 → 제외해
@@ -1737,6 +1988,42 @@ fn run_engine_worker(
                     // ATF 토글 단축키 드레인: press_key 가 매칭 시 pending 에 적재한다.
                     // 매칭이 없으면 None. config 반전은 atf_config 불변 대여 종료 후 수행.
                     atf_toggle_pending = engine.take_atf_toggle();
+
+                    // 음성 입력 토글 단축키 드레인: 키는 이미 엔진이 소비했다. 서비스는 D-Bus
+                    // 활성화에 수 초 걸릴 수 있으므로 **기다리지 않고** 별도 스레드에서 호출한다
+                    // (실패는 그쪽에서 경고 로그만 — 키 처리 경로는 절대 막지 않는다).
+                    if engine.take_voice_toggle() {
+                        // 비밀번호/PIN 칸에서는 음성 입력을 켜지 않는다(말한 내용이 입력될 수 있는
+                        // 민감 칸). 키는 이미 소비됐고 로그만 남긴다 — ATF 비번 차단과 같은 판정.
+                        if atf_password_block {
+                            unim_log!(
+                                "ENGINE_WORKER",
+                                "[Engine Worker] 음성 입력 토글 단축키 — 비밀번호/PIN 칸이라 Toggle 호출 생략"
+                            );
+                        } else {
+                            unim_log!("ENGINE_WORKER", "[Engine Worker] 음성 입력 토글 단축키 → Voice.Toggle");
+                            if crate::voice_client::is_active() {
+                                crate::voice_client::note_stop_requested(); // 켜진 상태의 Toggle = 끄기
+                            }
+                            crate::voice_client::call_detached("Toggle");
+                        }
+                    }
+
+                    // 음성 입력 중 Esc 드레인: 엔진이 이미 소비했다(조합·팝업·비밀번호 칸이면 신호 없음).
+                    // 지금까지 말한 글은 유지하고 끈다 — Toggle 로 끄는 것과 같다(Cancel 아님).
+                    if engine.take_voice_stop() {
+                        unim_log!("ENGINE_WORKER", "[Engine Worker] 음성 입력 중 Esc → Voice.Stop");
+                        crate::voice_client::note_stop_requested();
+                        crate::voice_client::call_detached("Stop");
+                    }
+
+                    // 음성 입력 중 본문·커서를 바꾸는 키: 이미 커밋된 글은 두고 인식·처리 중인 마지막
+                    // 구간은 버리며 끈다(Cancel). 키는 엔진이 소비하지 않았고 평소처럼 처리됐다.
+                    if engine.take_voice_interrupt() {
+                        unim_log!("ENGINE_WORKER", "[Engine Worker] 음성 입력 중 키 입력 → Voice.Cancel");
+                        crate::voice_client::note_stop_requested();
+                        crate::voice_client::call_detached_if_running("Cancel");
+                    }
 
                     // 모드 변경 감지
                     let current_mode = engine.input_category();
@@ -2474,6 +2761,8 @@ fn run_engine_worker(
                     .filter(|p| *p != context_id)
                     .and_then(|p| contexts.get(&p).map(|e| (p, e.content_purpose())));
                 last_focused_context_id = Some(context_id);
+                focused_now.insert(context_id);
+                voice_interrupt_on_focus_in(context_id, &window_id);
 
                 let is_korean = handle_focus_in(
                     &mut contexts,
@@ -2515,6 +2804,12 @@ fn run_engine_worker(
                 keystroke_buffers.remove(&context_id);
                 undo_states.remove(&context_id);
                 recent_corrections.remove(&context_id);
+                // 실제로 포커스를 가졌던 컨텍스트의 이탈만 멈춤 후보다(짧은 유예 안에 같은 컨텍스트로
+                // FocusIn 이 돌아오면 취소 — 창 재activate).
+                if focused_now.remove(&context_id) {
+                    let win = context_windows.get(&context_id).map(String::as_str).unwrap_or("");
+                    voice_interrupt_on_focus_out(&config, context_id, win);
+                }
                 // 알림 규칙 2(컨텍스트당 1회) 리셋 — 규칙 4(비밀번호 칸 기록)는 건드리지 않는다.
                 notify.gate.on_focus_out(context_id);
 
@@ -2564,6 +2859,60 @@ fn run_engine_worker(
                     reset_engine_and_capture_commit(engine, &config, true, desired_word, window_id)
                 });
                 let _ = response.send(commit);
+            }
+
+            EngineRequest::PrepareExternalCommit {
+                context_id,
+                response,
+            } => {
+                // 대상: 서비스가 기억한 last_active 가 지금 포커스 중이면 그것, 아니면 마지막으로
+                // FocusIn 한 컨텍스트(아직 포커스 중일 때만). GTK4 는 포커스 없는 입력칸도
+                // set_cursor_location → ReportCursorRect 를 보내 last_active 를 덮어쓴다(L3 실측).
+                // 대체 대상은 네이티브 컨텍스트(NoteFrontend 를 보낸 것)만 — 경로를
+                // `INPUT_CONTEXT_PATH_PREFIX` 로 다시 만들기 때문이다(IBus 호환 경로는 다르다).
+                let context_id = if focused_now.contains(&context_id) {
+                    context_id
+                } else {
+                    last_focused_context_id
+                        .filter(|id| focused_now.contains(id) && context_frontends.contains_key(id))
+                        .unwrap_or(context_id)
+                };
+                let desired_word =
+                    context_desired_word_mode(&config, &context_windows, context_id);
+                let window_id = context_windows
+                    .get(&context_id)
+                    .map(String::as_str)
+                    .unwrap_or("");
+                let prep = match contexts.get_mut(&context_id) {
+                    None => ExternalCommitPrep::NoContext,
+                    Some(_) if !focused_now.contains(&context_id) => ExternalCommitPrep::NotFocused,
+                    Some(engine) if external_commit_blocked(engine.content_purpose()) => {
+                        ExternalCommitPrep::Blocked
+                    }
+                    // Reset 과 같은 flush — 현재 입력 모드 유지, word 게이트 재적용.
+                    Some(engine) => {
+                        let before_cursor = engine.char_before_cursor();
+                        let flushed = reset_engine_and_capture_commit(
+                            engine,
+                            &config,
+                            true,
+                            desired_word,
+                            window_id,
+                        );
+                        // 받아쓴 글이 문서에 들어간다 — surrounding 낡음 표시(대상③ 신선도).
+                        engine.note_surrounding_commit();
+                        let before = flushed.as_deref().and_then(|f| f.chars().last()).or(before_cursor);
+                        ExternalCommitPrep::Ready { context_id, flushed, before }
+                    }
+                };
+                if matches!(prep, ExternalCommitPrep::Ready { .. }) {
+                    // 음성 앞의 타이핑이 남긴 ATF 상태를 버린다 — 이어 친 글자의 교정이나
+                    // Ctrl+Z 되돌리기가 받아쓴 글을 건너 지우지 않게(SetContentType 비번 진입 선례).
+                    keystroke_buffers.remove(&context_id);
+                    undo_states.remove(&context_id);
+                    recent_corrections.remove(&context_id);
+                }
+                let _ = response.send(prep);
             }
 
             EngineRequest::SetGlobalMode { is_korean } => {
@@ -2998,7 +3347,22 @@ fn run_engine_worker(
                 // 로그는 엔진이 남긴다(키 이름만, 글자 평문 금지).
                 if let Some(engine) = contexts.get_mut(&context_id) {
                     engine.set_now_ms(mono_ms());
+                    engine.set_voice_active(crate::voice_client::is_active());
                     engine.surrounding_hint(kind, keyval, state);
+                    // 프런트가 우회시킨 키(GNOME 의 Ctrl/Alt/Super 조합)·마우스 눌림 = 음성 멈춤.
+                    if engine.take_voice_interrupt() {
+                        unim_log!("ENGINE_WORKER", "[Engine Worker] 음성 입력 중 우회 키·마우스 힌트 → Voice.Cancel");
+                        crate::voice_client::note_stop_requested();
+                        crate::voice_client::call_detached_if_running("Cancel");
+                    }
+                    // GNOME 확장은 필드 포커스 아웃에 FocusOut 을 보내지만, 같은 창 안의
+                    // 필드 포커스 인에는 FocusIn 대신 이 FIELD_FOCUS 힌트만 보낸다(창 FocusIn 은
+                    // 창이 바뀔 때만). 여기서 다시 포커스로 표시하지 않으면 셸 패널·다른 칸을
+                    // 다녀온 뒤 음성 입력 같은 외부 확정이 "포커스 빠짐"으로 거부된다.
+                    if kind == unim::input_engine::SURROUNDING_HINT_FIELD_FOCUS {
+                        focused_now.insert(context_id);
+                        last_focused_context_id = Some(context_id);
+                    }
                 }
             }
 
@@ -3590,6 +3954,21 @@ mod tests {
 
     /// ATF 게이트: 비밀번호/PIN 필드에서는 `enabled` 와 무관하게 항상 비활성,
     /// 그 외 목적에서는 `enabled` 를 그대로 따른다(런타임 AND-게이트, config 불변).
+    /// 외부 입력원(음성) 커밋은 비밀번호·PIN 필드에서만 막는다.
+    #[test]
+    fn external_commit_blocks_password_and_pin_only() {
+        assert!(external_commit_blocked(ContentPurpose::Password));
+        assert!(external_commit_blocked(ContentPurpose::Pin));
+        for p in [
+            ContentPurpose::Normal,
+            ContentPurpose::Email,
+            ContentPurpose::Number,
+            ContentPurpose::Url,
+        ] {
+            assert!(!external_commit_blocked(p), "{p:?}");
+        }
+    }
+
     #[test]
     fn atf_gate_blocks_password_and_pin_only() {
         // 비번/PIN: enabled 든 아니든 차단.
@@ -3661,6 +4040,31 @@ mod tests {
             false,
             false
         ));
+    }
+
+    /// 음성 단축키 반복 판정: aware 는 비트가 결정(추정 무시), unaware 는 추정값.
+    #[test]
+    fn voice_key_repeat_aware_bit_wins_unaware_uses_inference() {
+        const AWARE: u32 = UNIM_REPEAT_AWARE_MASK;
+        const REPEAT: u32 = UNIM_KEY_REPEAT_MASK;
+        assert!(voice_key_is_repeat(AWARE | REPEAT, false));
+        assert!(!voice_key_is_repeat(AWARE, true));
+        assert!(!voice_key_is_repeat(0, false));
+        assert!(voice_key_is_repeat(0, true));
+    }
+
+    /// 홀드의 첫 반복은 500ms 이상 뒤에 온다 — 음성 창(1초)은 잡고 80ms 창은 놓친다.
+    #[test]
+    fn voice_repeat_window_covers_first_repeat_delay() {
+        let t0 = Instant::now();
+        let last = (28u32, t0);
+        let first_repeat = t0 + Duration::from_millis(660);
+        assert!(infer_repeat_within(Some(&last), 28, first_repeat, VOICE_REPEAT_INFER_WINDOW));
+        assert!(!infer_repeat_fallback(Some(&last), 28, first_repeat));
+        // 다른 키·창 밖은 새 눌림.
+        assert!(!infer_repeat_within(Some(&last), 29, first_repeat, VOICE_REPEAT_INFER_WINDOW));
+        let later = t0 + Duration::from_millis(1500);
+        assert!(!infer_repeat_within(Some(&last), 28, later, VOICE_REPEAT_INFER_WINDOW));
     }
 
     /// ignore_key_repeat 시간창 폴백: 동일 keycode 가 80ms 미만이면 반복 추정,

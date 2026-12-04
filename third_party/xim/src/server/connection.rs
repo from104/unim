@@ -698,4 +698,19 @@ impl<T> XimConnections<T> {
     pub fn remove_connection(&mut self, com_win: u32) -> Option<XimConnection<T>> {
         self.connections.remove(&com_win)
     }
+
+    /// UNIM patch: 연결이 살아 있는 모든 입력 컨텍스트를 돈다(순서 없음).
+    ///
+    /// 핸들러 콜백 밖(예: 다른 프로세스가 보낸 확정 요청)에서 IC 의 preedit 을
+    /// 지워야 할 때 쓴다. `InputContext::new` 로 다시 만든 IC 는 preedit 진행
+    /// 상태가 없는 껍데기라 `preedit_draw` 가 아무것도 지우지 못한다. 찾는 기준은
+    /// 호출자가 `user_data` 로 고른다 — `client_win` 은 X 서버가 끊긴 클라이언트의
+    /// XID 를 다시 내주므로 혼자서는 IC 를 가려내지 못한다.
+    pub fn input_contexts_mut(&mut self) -> impl Iterator<Item = &mut UserInputContext<T>> + '_ {
+        self.connections
+            .values_mut()
+            .filter(|c| !c.disconnected)
+            .flat_map(|c| c.input_methods.iter_mut())
+            .flat_map(|im| im.input_contexts.iter_mut())
+    }
 }

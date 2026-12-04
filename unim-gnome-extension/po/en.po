@@ -208,3 +208,82 @@ msgstr "Conversion complete"
 #: extension.js
 msgid "Registered to the reverse auto-correction dictionary."
 msgstr "Registered to the reverse auto-correction dictionary."
+
+msgid "입력함 ✓"
+msgstr "Entered ✓"
+
+msgid "입력 못 함"
+msgstr "Not entered"
+
+msgid "입력칸을 눌러 주세요"
+msgstr "Click a text field"
+
+msgid "못 알아들었어요"
+msgstr "Didn't catch that"
+
+msgid "다시 말해 주세요"
+msgstr "Please say it again"
+
+msgid "준비 중"
+msgstr "Preparing"
+
+msgid "음성 모델을 올리고 있어요"
+msgstr "Loading the speech model"
+
+msgid "인식 중"
+msgstr "Recognizing"
+
+msgid "글로 바꾸고 있어요"
+msgstr "Turning speech into text"
+
+msgid "듣는 중"
+msgstr "Listening"
+
+msgid "말을 멈추면 입력해요"
+msgstr "Pause to enter it"
+
+msgid "말씀하세요"
+msgstr "Speak now"
+
+msgid "듣고 있어요"
+msgstr "Listening for speech"
+
+#: voice_panel.js
+msgid "마이크"
+msgstr "Microphone"
+
+#: voice_panel.js
+msgid "마이크 볼륨"
+msgstr "Microphone volume"
+
+#: voice_panel.js
+msgid "신호음"
+msgstr "Beep"
+
+#: voice_panel.js
+msgid "신호음 켜기"
+msgstr "Beep on"
+
+#: voice_panel.js
+msgid "연산 장치"
+msgstr "Compute device"
+
+#: voice_panel.js
+msgid "자동"
+msgstr "Auto"
+
+#: voice_panel.js
+msgid "GPU"
+msgstr "GPU"
+
+#: voice_panel.js
+msgid "CPU"
+msgstr "CPU"
+
+#: voice_panel.js
+msgid "GPU 없음"
+msgstr "No GPU"
+
+#: voice_panel.js
+msgid "시스템 기본"
+msgstr "System default"

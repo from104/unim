@@ -130,6 +130,13 @@ fn ms_to_samples(ms: u32) -> u32 {
 /// 둔다. 각 음은 앞뒤 약 5ms 선형 페이드로 시작·끝 클릭음을 없앤다. 반환값은 완전한
 /// RIFF/WAVE 스트림(44바이트 헤더 + PCM 데이터)이다.
 fn synth_wav(freq_hz: f32, tone_ms: u32, count: u32, gap_ms: u32) -> Vec<u8> {
+    let freqs = vec![freq_hz; count as usize];
+    synth_seq(&freqs, tone_ms, gap_ms)
+}
+
+/// [`synth_wav`] 의 일반형: `freqs` 의 음을 차례로 `tone_ms` 씩 울리고 사이에 `gap_ms` 무음.
+fn synth_seq(freqs: &[f32], tone_ms: u32, gap_ms: u32) -> Vec<u8> {
+    let count = freqs.len() as u32;
     let tone_samples = ms_to_samples(tone_ms);
     let gap_samples = ms_to_samples(gap_ms);
     let num_samples = tone_samples * count + gap_samples * count.saturating_sub(1);
@@ -158,8 +165,8 @@ fn synth_wav(freq_hz: f32, tone_ms: u32, count: u32, gap_ms: u32) -> Vec<u8> {
     buf.extend_from_slice(&data_bytes.to_le_bytes());
 
     // ---- 샘플 ----
-    let omega = std::f32::consts::TAU * freq_hz;
-    for i in 0..count {
+    for (i, &freq_hz) in freqs.iter().enumerate() {
+        let omega = std::f32::consts::TAU * freq_hz;
         if i > 0 {
             // 음 사이 무음
             buf.resize(buf.len() + gap_samples as usize * 2, 0);
@@ -208,6 +215,61 @@ pub fn announce_mode(is_korean: bool) {
 pub fn announce_atf_toggle(on: bool) {
     let (freq, count) = if on { (1318.0, 2) } else { (659.0, 1) };
     play(synth_wav(freq, ATF_TONE_MS, count, ATF_GAP_MS));
+}
+
+/// 음성 입력 신호음 1음 길이 (ms).
+const VOICE_TONE_MS: u32 = 80;
+/// 음성 입력 신호음 음 사이 무음 (ms).
+const VOICE_GAP_MS: u32 = 25;
+/// 음성 입력 신호음 두 음 (G5·D6). 한/영(880·440 반복)·ATF(1318·659 반복)와 달리 **높이가 다른 두 음**이라 구별된다.
+const VOICE_LOW_HZ: f32 = 784.0;
+const VOICE_HIGH_HZ: f32 = 1175.0;
+
+/// 음성 입력 시작·끝 신호음 (Windows Win+H 처럼). 시작=낮은→높은 음, 끝=높은→낮은 음.
+///
+/// `wait_done` 이면 재생이 끝날 때까지(최대 약 0.6초) 기다린다 — 시작음은 마이크를 열기 **전에**
+/// 다 울려야 신호음이 녹음돼 말로 잘못 잡히지 않는다. 재생기가 없으면 조용히 넘어간다.
+pub fn announce_voice(start: bool, wait_done: bool) {
+    let freqs = if start { [VOICE_LOW_HZ, VOICE_HIGH_HZ] } else { [VOICE_HIGH_HZ, VOICE_LOW_HZ] };
+    let wav = synth_seq(&freqs, VOICE_TONE_MS, VOICE_GAP_MS);
+    if wait_done {
+        play_and_wait(wav, std::time::Duration::from_millis(600));
+    } else {
+        play(wav);
+    }
+}
+
+/// [`play`] 와 같되 재생기가 끝날 때까지 최대 `limit` 만큼 기다린다. 넘으면 회수는 스레드에 맡긴다.
+fn play_and_wait(wav: Vec<u8>, limit: std::time::Duration) {
+    let Some(p) = player() else {
+        return;
+    };
+    let Ok(mut child) = Command::new(p.program)
+        .args(p.args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return;
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        // 신호음 WAV 는 약 16KB — 파이프 버퍼(64KB)보다 작아 쓰기가 막히지 않는다.
+        let _ = stdin.write_all(&wav);
+    }
+    let start = std::time::Instant::now();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) | Err(_) => return,
+            Ok(None) if start.elapsed() < limit => std::thread::sleep(std::time::Duration::from_millis(15)),
+            Ok(None) => {
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+                return;
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -273,5 +335,12 @@ mod tests {
         let start = 44 + ms_to_samples(MODE_TONE_MS) as usize * 2;
         let end = start + ms_to_samples(MODE_GAP_MS) as usize * 2;
         assert!(wav[start..end].iter().all(|&b| b == 0));
+    }
+
+    #[test]
+    fn voice_seq_is_two_tones_plus_gap() {
+        let wav = synth_seq(&[VOICE_LOW_HZ, VOICE_HIGH_HZ], VOICE_TONE_MS, VOICE_GAP_MS);
+        let expect = (ms_to_samples(VOICE_TONE_MS) * 2 + ms_to_samples(VOICE_GAP_MS)) * 2;
+        assert_eq!(wav.len() as u32, 44 + expect);
     }
 }

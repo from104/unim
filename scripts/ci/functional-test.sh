@@ -22,6 +22,7 @@
 #   UNIM_XIM_BIN              unim-xim 바이너리 경로 (기본 /usr/libexec/unim-xim)
 #   (알림 단언) python3-gi 가 있으면 tests/harness/mock_notifyd.py 가 세션 버스에서 가짜
 #                org.freedesktop.Notifications 를 맡아 harness 가 알림을 단언한다. 없으면 건너뜀.
+#   UNIM_POPUP_SERVICE_BIN    (선택) 세션 안에 popup-service 를 띄워 음성 막대까지 시험
 #   UNIM_FUNCTEST_ARTIFACT_DIR 로그·스크린샷 상위 디렉터리
 #                              (기본: 저장소 루트/functional-logs)
 #   UNIM_HARNESS_READY_TIMEOUT / UNIM_HARNESS_WINDOW_TIMEOUT
@@ -290,6 +291,21 @@ if ! gdbus call --session -d org.atit.unim.InputMethod \
 fi
 echo "✅ unim-daemon 기동 확인"
 
+# (선택) popup-service — 음성 막대(voice-serve-e2e)를 X11 렌더러로 함께 시험할 때.
+# 막대가 떠 있는 채로 글이 들어가면 포커스를 안 뺏은 것이다.
+if [ -n "${UNIM_POPUP_SERVICE_BIN:-}" ]; then
+    XDG_SESSION_TYPE=x11 "$UNIM_POPUP_SERVICE_BIN" >"$WORK/popup-service.log" 2>&1 &
+    echo $! >"$WORK/popup.pid"
+    for i in $(seq 1 40); do
+        gdbus call --session -d org.freedesktop.DBus -o /org/freedesktop/DBus \
+            -m org.freedesktop.DBus.NameHasOwner org.atit.unim.PopupService 2>/dev/null \
+            | grep -q true && break
+        sleep 0.25
+    done
+    export UNIM_EXPECT_VOICE_BAR=1
+    echo "✅ popup-service 기동 (음성 막대 확인 켬)"
+fi
+
 if [ "$NEED_XIM" = "1" ]; then
     if [ ! -x "$XIM_BIN" ]; then
         echo "❌ unim-xim 바이너리가 없다: $XIM_BIN"
@@ -306,6 +322,7 @@ rc=$?
 kill "$(cat "$WORK/daemon.pid" 2>/dev/null)" 2>/dev/null || true
 [ -f "$WORK/xim.pid" ] && kill "$(cat "$WORK/xim.pid" 2>/dev/null)" 2>/dev/null || true
 [ -f "$WORK/mock.pid" ] && kill "$(cat "$WORK/mock.pid" 2>/dev/null)" 2>/dev/null || true
+[ -f "$WORK/popup.pid" ] && kill "$(cat "$WORK/popup.pid" 2>/dev/null)" 2>/dev/null || true
 exit "$rc"
 INNER
 chmod +x "$RUN_SCRIPT"
@@ -355,6 +372,7 @@ cat "$HARNESS_LOG"
 [ -f "$WORK/unim-xim.log" ] && cp "$WORK/unim-xim.log" "$OUT_DIR/unim-xim.log"
 [ -f "$WORK/notify.jsonl" ] && cp "$WORK/notify.jsonl" "$OUT_DIR/notify.jsonl"
 [ -f "$WORK/mock-notifyd.log" ] && cp "$WORK/mock-notifyd.log" "$OUT_DIR/mock-notifyd.log"
+[ -f "$WORK/popup-service.log" ] && cp "$WORK/popup-service.log" "$OUT_DIR/popup-service.log"
 if command -v xwd >/dev/null 2>&1 && [ "$HARNESS_RC" -ne 0 ]; then
     xwd -root -display "$XVFB_DISPLAY" -out "$OUT_DIR/screen-final.xwd" 2>/dev/null || true
 fi

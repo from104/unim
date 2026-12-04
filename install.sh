@@ -95,6 +95,7 @@ RPM_ASSET_RE='^unim[A-Za-z0-9._+~-]*\.rpm$'
 #   INSTALL_MODE apt | dnf | rpm-ostree — 실제 설치 명령
 #   MANIFEST / ASSET_RE                — 종류별 체크섬 매니페스트·파일명 규칙
 PKG_KIND=""
+WITH_VOICE=0   # 1 이면 음성 입력 패키지(unim-voice)도 설치 — 기본은 제외(선택 설치)
 INSTALL_MODE=""
 MANIFEST=""
 ASSET_RE=""
@@ -498,6 +499,10 @@ download_assets() {
 			err "매니페스트에 예상치 못한 자산명이 있습니다 (거부): ${name}" \
 			    "Manifest contains an unexpected asset name (rejected): ${name}"
 		fi
+		# 음성 입력(unim-voice)은 선택 설치 — 요청했거나 이미 설치돼 있을 때만.
+		if [[ $name == unim-voice[_-]* && $WITH_VOICE -ne 1 ]]; then
+			continue
+		fi
 		names+=("$name")
 	done < <(awk '{print $2}' "${workdir}/${MANIFEST}")
 
@@ -520,7 +525,8 @@ download_assets() {
 verify_checksums() {
 	local workdir="$1"
 	info "SHA256 체크섬 검증 중..." "Verifying SHA256 checksums..."
-	if ! ( cd "$workdir" && sha256sum -c "$MANIFEST" ); then
+	# --ignore-missing: 선택 설치라 내려받지 않은 패키지(unim-voice)는 건너뛴다.
+	if ! ( cd "$workdir" && sha256sum --ignore-missing -c "$MANIFEST" ); then
 		err "체크섬 불일치 — 다운로드 손상 또는 변조 의심. 재시도하거나 이슈로 제보하세요. (아무것도 설치되지 않았습니다.)" \
 		    "Checksum mismatch — download corruption or tampering suspected. Retry or report an issue. (Nothing was installed.)"
 	fi
@@ -659,6 +665,8 @@ usage() {
 	echo
 	msg "옵션:" "Options:"
 	msg "  --force     이미 최신이어도 다시 설치" "  --force     reinstall even if already up to date"
+	msg "  --with-voice  음성 입력 패키지(unim-voice)도 설치 (기본 제외, 설치돼 있으면 업데이트; 이미 최신이면 --force 와 함께)" \
+	    "  --with-voice  also install the voice-input package unim-voice (skipped by default; kept up to date if already installed; add --force if already up to date)"
 	msg "  -h, --help  이 도움말" "  -h, --help  show this help"
 	echo
 	msg "환경변수: UNIM_VERSION=vX.Y.Z (버전 고정), UNIM_BASE_URL (미러)" \
@@ -673,6 +681,7 @@ parse_args() {
 			--check|check)     ACTION="check" ;;
 			--install|install) ACTION="install" ;;
 			--force|-f)        FORCE=1 ;;
+			--with-voice)      WITH_VOICE=1 ;;
 			-h|--help|help)    usage; exit 0 ;;
 			*)
 				usage >&2
@@ -687,6 +696,13 @@ parse_args() {
 main() {
 	parse_args "$@"
 	guard_environment
+	# 이미 unim-voice 가 깔려 있으면 업데이트에서도 함께 올린다.
+	if [[ $WITH_VOICE -ne 1 ]]; then
+		if { command -v dpkg-query >/dev/null 2>&1 && dpkg-query -W -f='${Status}' unim-voice 2>/dev/null | grep -q 'install ok installed'; } ||
+		   { command -v rpm >/dev/null 2>&1 && rpm -q unim-voice >/dev/null 2>&1; }; then
+			WITH_VOICE=1
+		fi
+	fi
 
 	local installed
 	installed="$(installed_version)"

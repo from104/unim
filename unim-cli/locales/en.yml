@@ -67,12 +67,25 @@ auto_typefix_reverse_time_window_ms_label: "Reverse time window (ms)"
 auto_typefix_toggle_keys_label: "Typo-fix overall toggle shortcut"
 auto_typefix_forward_toggle_keys_label: "Typo-fix forward toggle shortcut"
 auto_typefix_reverse_toggle_keys_label: "Typo-fix reverse toggle shortcut"
+voice_toggle_keys_label: "Voice input toggle shortcut"
+voice_bar_visible_label: "On-screen voice bar"
+voice_beep_label: "Voice input beep"
+voice_microphone_label: "Voice input microphone"
+voice_microphone_default: "system default"
+voice_microphone_invalid: "Invalid microphone name (no control characters, up to 256 characters)."
+voice_microphone_unknown_warn: "Warning: no microphone named '%{value}' was found — saved anyway. If it is missing when listening starts, the system default microphone is used. See names with `pactl list short sources`."
+voice_backend_label: "Voice input compute device"
+voice_key_interrupt_label: "Voice input when a key is typed"
+voice_key_interrupt_invalid: "Invalid value for voice-key-interrupt: %{value} (one of stop, continue)"
+voice_backend_invalid: "Invalid voice input compute device: %{value} (one of auto, gpu, cpu)"
+voice_backend_no_gpu_warn: "Warning: the GPU cannot be used (no GPU, or this unim-voice build has no GPU support) — voice input will use the CPU (the setting was saved)."
 atf_hotkey_warn_unknown: "Warning: '%{key}' is an unknown key name — it will be ignored. Check the list of valid key names."
 atf_hotkey_warn_input_key: "Warning: '%{key}' is a character/editing key — assigning it as a shortcut makes that key unusable for input. Prefer function keys (F1–F12) or a modifier combo such as Shift+F8."
 atf_hotkey_warn_duplicate: "Warning: '%{key}' is also assigned to the Han/Eng or Hanja key — the roles may conflict."
+hotkey_warn_duplicate_toggle: "Warning: '%{key}' is the same combo as another toggle shortcut (AutoTypeFix or voice input) — only one may work, or they may conflict."
 switch_key_warn_unknown: "Warning: '%{key}' is an unknown key name — it will be ignored. Han/Eng and Hanja keys do not support modifier combos (Ctrl+X). e.g. Korean, RightAlt, Hanja, F9"
 switch_key_warn_input_key: "Warning: '%{key}' is a character/editing key — assigning it as a Han/Eng or Hanja key makes that key unusable for input. Prefer Korean, Hanja, RightAlt, or a function key (F1–F12) that is not already assigned to another role."
-switch_key_warn_duplicate: "Warning: '%{key}' is also assigned to another role (Han/Eng, Hanja, or AutoTypeFix toggle) — the roles may conflict."
+switch_key_warn_duplicate: "Warning: '%{key}' is also assigned to another role (Han/Eng, Hanja, AutoTypeFix toggle, or voice input toggle) — the roles may conflict."
 auto_english_key_warn_unknown: "Warning: '%{key}' is an unknown auto-English trigger spec — it will be ignored. e.g. key:Escape, char:/, key:Ctrl+B"
 keys_unset: "(disabled)"
 unit_hours: "hours"
@@ -212,6 +225,10 @@ layout_validate_unknown_set: "Name not defined in active_rule_sets: '%{name}'"
 trigger_success: "Triggered '%{action}' action on the daemon."
 trigger_error_daemon_unreachable: "Cannot reach the daemon (org.atit.unim session bus): %{err}"
 trigger_error_action_failed: "Failed to trigger '%{action}': %{err}"
+commit_text_waiting: "Committing in %{secs}s — focus the target input field now."
+commit_text_success: "Committed %{chars} characters to the active input field."
+commit_text_refused: "Not committed (empty text, no focused input field, or a password/PIN field). See the daemon log."
+commit_text_error_failed: "CommitExternalText failed: %{err}"
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Help text — clap derive about/long_about/help/long_help
@@ -266,11 +283,31 @@ help_cmd_trigger_about: "Trigger an action on the daemon (universal entry point 
 help_cmd_trigger_long: "Entry point for OS shortcut tools (KDE global shortcuts, Hyprland binds, Sway,\nxbindkeys, AutoHotkey, etc.). It calls the daemon's\norg.atit.unim.InputMethod.TriggerAction RPC, which dispatches the action to the\ncurrently active InputContext.\n\nSupported actions:\n  emoji_popup    Show the emoji popup at the cursor\n  (planned: hanja_popup, special_char_popup, ...)\n\nExample:\n  unim-cli trigger emoji_popup\n\nSee docs/user/keyboard-shortcuts/README.md for per-environment setup\n(KDE / Hyprland / Sway / X11 xbindkeys all covered)."
 
 help_arg_trigger_action_short: "Action identifier to trigger (e.g. emoji_popup)"
+help_cmd_commit_text_about: "Commit text to the focused input field through the daemon (debugging)"
+help_cmd_commit_text_long: "Calls org.atit.unim.InputMethod.CommitExternalText — the same path voice input uses.
+The text goes to the input field that currently has focus. It is refused for
+password/PIN fields and when no UNIM input field has focus. Any syllable being
+composed is committed first.
+
+Running it straight from a terminal commits into that terminal. To test another
+app, use --delay and switch focus while it waits.
+
+Example:
+  unim-cli commit-text --delay 3 \"안녕하세요.\""
+help_arg_commit_text_text: "Text to commit"
+help_arg_commit_text_delay: "Seconds to wait before committing (to switch focus to the target app)"
+help_arg_commit_text_source: "Source name recorded in the daemon log"
 help_arg_trigger_action_long: "Action identifier sent to the daemon.\nCurrently supported: emoji_popup\nFuture: hanja_popup, special_char_popup, etc.\nUnknown actions are rejected by the daemon and a non-zero exit code is returned."
 
 # ── daemon subcommand ───────────────────────────────────────────────────────
 help_cmd_daemon_about: "Query daemon runtime state"
 help_daemon_frontends_about: "List currently registered frontends"
+help_cmd_voice_about: "Control the voice input service (toggle / start / stop)"
+help_voice_toggle_about: "Toggle voice input (start if off, stop if listening)"
+help_voice_start_about: "Start voice input"
+help_voice_stop_about: "Stop voice input"
+voice_call_success: "Sent %{method} to the voice input service."
+voice_call_failed: "Voice input service call %{method} failed (is it installed and running?): %{err}"
 
 # ── config children ─────────────────────────────────────────────────────────
 help_cfg_show_about: "Show a summary of current settings"
@@ -387,6 +424,12 @@ help_ck_auto_typefix_user_dict: "AutoTypeFix: enable reverse auto-correction dic
 help_ck_auto_typefix_toggle_keys: "AutoTypeFix: overall toggle shortcut (comma-separated single key, empty = disabled. e.g. F10, Shift+F9)"
 help_ck_auto_typefix_forward_toggle_keys: "AutoTypeFix: forward (EN->KO) toggle shortcut (comma-separated single key, empty = disabled)"
 help_ck_auto_typefix_reverse_toggle_keys: "AutoTypeFix: reverse (KO->EN) toggle shortcut (comma-separated single key, empty = disabled)"
+help_ck_voice_toggle_keys: "Voice input start/stop toggle shortcut (comma-separated, empty = disabled. Default Super+Shift+A. e.g. Super+Shift+A, Super+F10)"
+help_ck_voice_bar_visible: "Show the small always-on voice bar (true, false. Default true. When false only the big bar shown while listening appears)"
+help_ck_voice_beep: "Beep when voice input starts/stops (true, false. Default true)"
+help_ck_voice_microphone: "Voice input microphone device name (empty = system default; names from pactl list short sources)"
+help_ck_voice_backend: "Voice input compute device (auto = GPU first, CPU if none / gpu / cpu. Default auto)"
+help_ck_voice_key_interrupt: "Behaviour when you type a key while voice input is listening (stop = stop and drop the unfinished part, continue = keep listening. Default stop)"
 help_ck_auto_english: "Enable auto English mode (true, false)"
 help_ck_auto_english_keys: "Auto English trigger keys (e.g. key:Escape,char:/,char:,)"
 help_ck_app_rules: "Per-app mode rules (JSON format)"

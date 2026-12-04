@@ -21,7 +21,10 @@ pub struct KeymapHandler {
 const GDK_SHIFT_MASK: u32 = 1 << 0;
 const GDK_CONTROL_MASK: u32 = 1 << 2;
 const GDK_MOD1_MASK: u32 = 1 << 3; // Alt
-const GDK_SUPER_MASK: u32 = 1 << 26;
+// Super 는 GDK 가 아니라 X11 Mod4(1 << 6) 비트로 보낸다 — 데몬 `ModifierState::from_x11_mask`
+// 가 이 비트만 Super 로 읽는다(GTK·Qt 모듈도 같은 정렬). 종전 1 << 26 은 데몬이 못 읽어
+// Super 조합 단축키(음성 입력 기본 Super+Shift+A 등)가 Wayland 프런트에서 전혀 안 먹었다.
+const GDK_SUPER_MASK: u32 = 1 << 6;
 
 impl KeymapHandler {
     pub fn new() -> Self {

@@ -40,6 +40,25 @@ class UnimIndicator extends PanelMenu.Button {
         this._connected = false;
         this._inputActive = false;
 
+        // GNOME 50+: PanelMenu.Button 이 vfunc_event 대신 ClickGesture(누를 때 menu.toggle)로
+        // 메뉴를 연다 — super.vfunc_event 가 없어 매 이벤트 JS ERROR, 왼쪽 클릭 한/영 전환도
+        // 메뉴와 같이 열렸다. 그 제스처를 끄고, 버튼을 보고 전환/메뉴를 고르는 제스처로 바꾼다.
+        const ClickGesture = Clutter.ClickGesture; // api-check: allow — GNOME 50+ 전용, 아래에서 존재 확인
+        if (this._clickGesture && ClickGesture) {
+            this._clickGesture.set_enabled(false);
+            this._panelGesture = new ClickGesture();
+            this._panelGesture.set_recognize_on_press(true);
+            this._panelGesture.connect('recognize', gesture => {
+                if (this._isToggleClick(gesture.get_button())) {
+                    if (this._connected)
+                        this._setMode(!this._isKorean);
+                } else {
+                    this.menu?.toggle();
+                }
+            });
+            this.add_action(this._panelGesture);
+        }
+
         // 확장 디렉토리 경로 (아이콘 로드용)
         this._extensionPath = extension.path;
         
@@ -74,16 +93,22 @@ class UnimIndicator extends PanelMenu.Button {
      * 'menu' 설정이면 GNOME 기본 동작(왼쪽 클릭도 메뉴).
      */
     vfunc_event(event) {
-        if (event.type() === Clutter.EventType.BUTTON_PRESS) {
-            const action = this._settings.get_string('panel-click-action');
-            if (action === 'toggle-mode' && event.get_button() === Clutter.BUTTON_PRIMARY) {
-                if (this._connected) {
-                    this._setMode(!this._isKorean);
-                }
-                return Clutter.EVENT_STOP;
+        // GNOME 50+ 는 _panelGesture 가 처리한다(위 _init). 부모에 vfunc_event 가 없다.
+        if (this._panelGesture)
+            return Clutter.EVENT_PROPAGATE;
+        if (event.type() === Clutter.EventType.BUTTON_PRESS && this._isToggleClick(event.get_button())) {
+            if (this._connected) {
+                this._setMode(!this._isKorean);
             }
+            return Clutter.EVENT_STOP;
         }
         return super.vfunc_event(event);
+    }
+
+    /** panel-click-action = 'toggle-mode' 에서 왼쪽 버튼이면 한/영 전환 클릭이다. */
+    _isToggleClick(button) {
+        return this._settings.get_string('panel-click-action') === 'toggle-mode'
+            && button === Clutter.BUTTON_PRIMARY;
     }
 
     _buildMenu() {

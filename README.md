@@ -216,10 +216,12 @@ powershell -ExecutionPolicy Bypass -File install.ps1
 
 ```bash
 # Ubuntu / Debian
-sha256sum -c SHA256SUMS && sudo apt install ./unim*.deb
+sha256sum -c --ignore-missing SHA256SUMS && sudo apt install ./unim*.deb
 
 # Fedora
-sha256sum -c SHA256SUMS-rpm && sudo dnf install ./unim*.rpm
+sha256sum -c --ignore-missing SHA256SUMS-rpm && sudo dnf install ./unim*.rpm
+
+# 음성 입력(unim-voice)은 선택 설치 — 필요 없으면 unim-voice 패키지는 받지 않아도 됩니다
 ```
 
 ```powershell

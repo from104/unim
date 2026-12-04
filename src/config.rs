@@ -688,6 +688,148 @@ impl NotifyCorner {
     }
 }
 
+fn default_voice_toggle_keys() -> Vec<String> {
+    // A 는 평소 글자 키이지만 Super+Shift 를 함께 눌러야만 매칭하는 정확-일치 규칙이라
+    // 맨 A·Shift+A(한글 모드의 자모)·Super+A 같은 일반 입력과 앱 단축키는 그대로 통과한다.
+    vec!["Super+Shift+A".to_string()]
+}
+
+/// 음성 입력 연산 장치 — `engine.voice.backend`
+///
+/// `Auto`(기본)는 Vulkan GPU 를 우선 쓰고 없으면 CPU 로 받아쓴다. `Gpu` 는 Vulkan 강제,
+/// `Cpu` 는 CPU 강제. CPU 도 정확도(CER)는 GPU 와 같고 시간만 더 든다. Linux 전용.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VoiceBackend {
+    /// GPU(Vulkan) 강제
+    Gpu,
+    /// CPU 강제
+    Cpu,
+    /// GPU(Vulkan) 우선, 없으면 CPU. 알 수 없는 값도 여기로 읽는다 — 오타 하나로
+    /// config.yaml 전체가 손상 판정돼 초기화되는 일을 막는다. (`other` 는 마지막 변형이어야 한다)
+    #[default]
+    #[serde(other)]
+    Auto,
+}
+
+impl VoiceBackend {
+    /// 설정 파일·CLI 표기 문자열
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Gpu => "gpu",
+            Self::Cpu => "cpu",
+        }
+    }
+
+    /// 표기 문자열 → 값 (대소문자 무시). 알 수 없으면 `None`.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "auto" => Some(Self::Auto),
+            "gpu" => Some(Self::Gpu),
+            "cpu" => Some(Self::Cpu),
+            _ => None,
+        }
+    }
+}
+
+/// 음성 입력 중 키를 쳤을 때 — `engine.voice.key_interrupt`
+///
+/// `Stop`(기본)은 글자·Space·Backspace·Enter·화살표 등 본문이나 커서를 바꾸는 키(와 Ctrl/Alt/Super
+/// 조합 단축키)를 치면 음성 입력을 멈추고 아직 커밋하지 않은 구간을 버린다(키는 평소대로 앱에 간다).
+/// `Continue` 는 키를 쳐도 계속 듣는다. Esc·음성 토글 단축키는 이 설정과 무관하게 지금 그대로다.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VoiceKeyInterrupt {
+    /// 키를 쳐도 계속 듣기
+    Continue,
+    /// 키를 치면 멈춤. 알 수 없는 값도 여기로 읽는다(`other` 는 마지막 변형이어야 한다).
+    #[default]
+    #[serde(other)]
+    Stop,
+}
+
+impl VoiceKeyInterrupt {
+    /// 설정 파일·CLI 표기 문자열
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Stop => "stop",
+            Self::Continue => "continue",
+        }
+    }
+
+    /// 표기 문자열 → 값 (대소문자 무시). 알 수 없으면 `None`.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "stop" => Some(Self::Stop),
+            "continue" => Some(Self::Continue),
+            _ => None,
+        }
+    }
+}
+
+/// 음성 입력 설정 — `engine.voice`
+///
+/// 음성 입력 서비스(`org.atit.unim.Voice`)는 별도 프로세스다. 데몬은 단축키를 감지해
+/// 그 서비스의 `Toggle` 을 비차단으로 호출할 뿐이다. Linux 전용(Windows 는 아직 미지원).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VoiceConfig {
+    /// 음성 입력 시작/중지 토글 단축키 목록 (기본 `["Super+Shift+A"]`).
+    ///
+    /// 표기 문법·정확-일치 매칭 규칙은 `engine.auto_typefix.toggle_enabled_keys` 와
+    /// 같다(`[수정자+]* <KeyName>`, 예: `Super+Shift+A`, `Super+F10`). 한/영 모드와
+    /// 무관하게 언제나 키를 소비한다. 비어 있으면 단축키를 쓰지 않는다.
+    #[serde(default = "default_voice_toggle_keys")]
+    pub toggle_keys: Vec<String>,
+
+    /// 음성 인식 연산 장치 (기본 `auto` = Vulkan GPU 우선, 없으면 CPU).
+    ///
+    /// 값이 바뀌면 데몬이 떠 있는 음성 서비스에 `Quit` 을 보내, 다음 토글 때 새 설정으로
+    /// 다시 뜬다. 필드 부재(레거시 YAML)는 `auto`.
+    #[serde(default)]
+    pub backend: VoiceBackend,
+
+    /// 화면에 늘 떠 있는 작은 음성 막대를 띄울지 (기본 true). false 면 작은 막대는 안 뜨고,
+    /// 듣는 동안의 큰 막대만 뜬다. 필드 부재(레거시 YAML)는 true.
+    #[serde(default = "default_voice_bar_visible")]
+    pub bar_visible: bool,
+
+    /// 음성 입력을 켜고 끌 때의 신호음 (기본 true). 필드 부재(레거시 YAML)는 true.
+    #[serde(default = "default_voice_beep")]
+    pub beep: bool,
+
+    /// 받아쓰기에 쓸 마이크 장치 이름(PipeWire/PulseAudio 소스 이름). 비어 있으면 시스템 기본.
+    /// unim-voice 가 듣기 시작할 때마다 읽는다. 장치가 없어졌으면 기본으로 내려간다.
+    #[serde(default)]
+    pub microphone: String,
+
+    /// 음성 입력 중 키를 쳤을 때 (기본 `stop`). 필드 부재(레거시 YAML)·알 수 없는 값은 `stop`.
+    #[serde(default)]
+    pub key_interrupt: VoiceKeyInterrupt,
+}
+
+fn default_voice_bar_visible() -> bool {
+    true
+}
+
+fn default_voice_beep() -> bool {
+    true
+}
+
+impl Default for VoiceConfig {
+    fn default() -> Self {
+        Self {
+            toggle_keys: default_voice_toggle_keys(),
+            backend: VoiceBackend::default(),
+            bar_visible: default_voice_bar_visible(),
+            beep: default_voice_beep(),
+            microphone: String::new(),
+            key_interrupt: VoiceKeyInterrupt::default(),
+        }
+    }
+}
+
 /// 상황 알림(토스트) 설정 — `engine.notify` (NOTIFY_SPEC §5)
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -1214,6 +1356,8 @@ pub struct EngineConfig {
     pub auto_english: AutoEnglishConfig,
     /// 상황 알림(토스트) 설정 (NOTIFY_SPEC)
     pub notify: NotifyConfig,
+    /// 음성 입력 설정 (단축키)
+    pub voice: VoiceConfig,
     /// 한/영 전환 시 짧은 비프음으로 현재 모드를 알린다 (접근성, 기본 false).
     ///
     /// 시각장애 사용자가 화면 없이도 토글 후 현재 모드(한글/영문)를 소리 높낮이와
@@ -1250,6 +1394,7 @@ impl Default for EngineConfig {
             auto_typefix: AutoTypeFixConfig::default(),
             auto_english: AutoEnglishConfig::default(),
             notify: NotifyConfig::default(),
+            voice: VoiceConfig::default(),
             toggle_announce_beep: false,
             ignore_key_repeat: false,
         }
@@ -2235,6 +2380,140 @@ engine:
             config.engine.auto_typefix.toggle_enabled_keys.is_empty(),
             "명시적 빈 목록은 기본값으로 덮이면 안 됨"
         );
+    }
+
+    // ─────────────────────────────────────────────
+    // 음성 입력 토글 단축키 — 기본값 + 라운드트립 + 레거시 호환
+    // ─────────────────────────────────────────────
+
+    /// 기본값은 `Super+Shift+A` 이고, 엔진 파서가 그 표기를 받아들인다(Super+Shift, Ctrl·Alt 없음).
+    #[test]
+    fn voice_toggle_keys_default_is_super_shift_a() {
+        assert_eq!(VoiceConfig::default().toggle_keys, vec!["Super+Shift+A"]);
+        assert_eq!(
+            Config::default().engine.voice.toggle_keys,
+            vec!["Super+Shift+A"]
+        );
+        let hk = crate::input_engine::InputEngine::parse_atf_hotkey("Super+Shift+A")
+            .expect("기본 표기는 파싱돼야 함");
+        assert!(hk.super_key && hk.shift && !hk.ctrl && !hk.alt);
+        assert_eq!(hk.code, crate::keycode::KeyCode::A);
+    }
+
+    /// 값 설정이 직렬화/역직렬화 라운드트립을 통과한다.
+    #[test]
+    fn voice_toggle_keys_serde_roundtrips() {
+        let mut config = Config::default();
+        config.engine.voice.toggle_keys = vec!["Super+F10".to_string(), "Ctrl+Alt+V".to_string()];
+        let yaml = serde_yaml::to_string(&config).unwrap();
+        let back: Config = serde_yaml::from_str(&yaml).unwrap();
+        assert_eq!(back.engine.voice.toggle_keys, vec!["Super+F10", "Ctrl+Alt+V"]);
+    }
+
+    /// 레거시 YAML(`voice` 섹션 부재, 또는 섹션만 있고 필드 부재)도 기본값으로 로드된다.
+    #[test]
+    fn voice_toggle_keys_legacy_missing_field_uses_default() {
+        let yaml = r#"
+engine:
+  auto_typefix:
+    enabled: true
+"#;
+        let config: Config = serde_yaml::from_str(yaml).unwrap();
+        assert_eq!(config.engine.voice.toggle_keys, vec!["Super+Shift+A"]);
+
+        let yaml = "engine:\n  voice: {}\n";
+        let config: Config = serde_yaml::from_str(yaml).unwrap();
+        assert_eq!(config.engine.voice.toggle_keys, vec!["Super+Shift+A"]);
+    }
+
+    /// 명시적 빈 목록은 존중된다 — 단축키를 완전히 끄는 opt-out 경로.
+    #[test]
+    fn voice_toggle_keys_explicit_empty_is_respected() {
+        let yaml = "engine:\n  voice:\n    toggle_keys: []\n";
+        let config: Config = serde_yaml::from_str(yaml).unwrap();
+        assert!(config.engine.voice.toggle_keys.is_empty());
+    }
+
+    /// 연산 장치: 기본 Auto, 레거시(필드 없음)→Auto, 라운드트립, 알 수 없는 값은 Auto.
+    #[test]
+    fn voice_backend_default_legacy_roundtrip_and_unknown() {
+        assert_eq!(VoiceConfig::default().backend, VoiceBackend::Auto);
+        let config: Config = serde_yaml::from_str("engine:\n  voice: {}\n").unwrap();
+        assert_eq!(config.engine.voice.backend, VoiceBackend::Auto);
+        let config: Config =
+            serde_yaml::from_str("engine:\n  voice:\n    toggle_keys: []\n").unwrap();
+        assert_eq!(config.engine.voice.backend, VoiceBackend::Auto);
+
+        for b in [VoiceBackend::Auto, VoiceBackend::Gpu, VoiceBackend::Cpu] {
+            let mut c = Config::default();
+            c.engine.voice.backend = b;
+            let yaml = serde_yaml::to_string(&c).unwrap();
+            assert!(yaml.contains(&format!("backend: {}", b.as_str())), "{yaml}");
+            let back: Config = serde_yaml::from_str(&yaml).unwrap();
+            assert_eq!(back.engine.voice.backend, b);
+            assert_eq!(VoiceBackend::parse(b.as_str()), Some(b));
+        }
+        assert_eq!(VoiceBackend::parse(" GPU "), Some(VoiceBackend::Gpu));
+        assert_eq!(VoiceBackend::parse("npu"), None);
+        // 알 수 없는 값은 오류가 아니라 Auto — 설정 전체가 손상 판정되지 않게 한다.
+        let c: Config = serde_yaml::from_str("engine:\n  voice:\n    backend: npu\n").unwrap();
+        assert_eq!(c.engine.voice.backend, VoiceBackend::Auto);
+    }
+
+    /// 키 입력 시 동작: 기본 Stop, 레거시→Stop, 라운드트립, 알 수 없는 값은 Stop.
+    #[test]
+    fn voice_key_interrupt_default_legacy_roundtrip_and_unknown() {
+        assert_eq!(VoiceConfig::default().key_interrupt, VoiceKeyInterrupt::Stop);
+        let c: Config = serde_yaml::from_str("engine:\n  voice: {}\n").unwrap();
+        assert_eq!(c.engine.voice.key_interrupt, VoiceKeyInterrupt::Stop);
+        for k in [VoiceKeyInterrupt::Stop, VoiceKeyInterrupt::Continue] {
+            let mut c = Config::default();
+            c.engine.voice.key_interrupt = k;
+            let yaml = serde_yaml::to_string(&c).unwrap();
+            assert!(yaml.contains(&format!("key_interrupt: {}", k.as_str())), "{yaml}");
+            let back: Config = serde_yaml::from_str(&yaml).unwrap();
+            assert_eq!(back.engine.voice.key_interrupt, k);
+            assert_eq!(VoiceKeyInterrupt::parse(k.as_str()), Some(k));
+        }
+        assert_eq!(VoiceKeyInterrupt::parse(" Continue "), Some(VoiceKeyInterrupt::Continue));
+        assert_eq!(VoiceKeyInterrupt::parse("pause"), None);
+        let c: Config =
+            serde_yaml::from_str("engine:\n  voice:\n    key_interrupt: pause\n").unwrap();
+        assert_eq!(c.engine.voice.key_interrupt, VoiceKeyInterrupt::Stop);
+        let c: Config =
+            serde_yaml::from_str("engine:\n  voice:\n    key_interrupt: continue\n").unwrap();
+        assert_eq!(c.engine.voice.key_interrupt, VoiceKeyInterrupt::Continue);
+    }
+
+    /// 막대 표시·신호음·마이크: 기본값, 레거시(필드 없음)→기본, 라운드트립, 알 수 없는 값 무시.
+    #[test]
+    fn voice_bar_beep_microphone_default_legacy_roundtrip() {
+        let d = VoiceConfig::default();
+        assert!(d.bar_visible);
+        assert!(d.beep);
+        assert!(d.microphone.is_empty());
+        let c: Config = serde_yaml::from_str("engine:\n  voice: {}\n").unwrap();
+        assert!(c.engine.voice.bar_visible && c.engine.voice.beep);
+        assert!(c.engine.voice.microphone.is_empty());
+        let c: Config =
+            serde_yaml::from_str("engine:\n  voice:\n    backend: gpu\n").unwrap();
+        assert!(c.engine.voice.bar_visible && c.engine.voice.beep);
+
+        let mut c = Config::default();
+        c.engine.voice.bar_visible = false;
+        c.engine.voice.beep = false;
+        c.engine.voice.microphone = "alsa_input.usb-Mic.analog-stereo".to_string();
+        let yaml = serde_yaml::to_string(&c).unwrap();
+        let back: Config = serde_yaml::from_str(&yaml).unwrap();
+        assert!(!back.engine.voice.bar_visible);
+        assert!(!back.engine.voice.beep);
+        assert_eq!(back.engine.voice.microphone, "alsa_input.usb-Mic.analog-stereo");
+        // 모르는 키(미래 버전)가 있어도 읽힌다 — 손상 판정으로 초기화되지 않게.
+        let c: Config = serde_yaml::from_str(
+            "engine:\n  voice:\n    future_key: 1\n    beep: false\n",
+        )
+        .unwrap();
+        assert!(!c.engine.voice.beep);
     }
 
     // ─────────────────────────────────────────────

@@ -69,7 +69,7 @@ make deb
 # dpkg --contents 로 설치 경로 확인
 ```
 
-현재 11개 deb 패키지(`debian/control` 기준):
+현재 12개 deb 패키지(`debian/control` 기준):
 - `unim-common` — 데몬 + 공통 데이터(자판 프로필, 한자 데이터)
 - `unim-im-gtk` — GTK3/4 IM 모듈
 - `unim-im-qt` — Qt5/6 IM 플러그인
@@ -79,6 +79,7 @@ make deb
 - `unim-settings` — Slint 기반 정식 설정 앱
 - `unim-keymap-studio` — 자판 스튜디오
 - `unim-typing-practice` — 타자 연습
+- `unim-voice` — 음성 입력(선택 설치, Vulkan 빌드, 모델 별도)
 - `unim-gnome` — GNOME Shell 확장(`unim-gnome-extension`)
 - `unim` — 메타패키지(전체 의존)
 
@@ -168,7 +169,7 @@ git push origin main --tags
 
 ## 6. GitHub Release 생성
 
-**GitHub Release 자체는 태그 push 시 `linux-deb.yml` 의 `publish-deb` 잡이 자동 생성한다.** 두 워크플로가 배포판 매트릭스로 돈다 — deb 는 ubuntu24.04·ubuntu26.04·debian13, rpm 은 fedora43·fedora44·el10 컨테이너에서 각각 빌드된다(사유와 구조는 `docs/dev/linux/os-compatibility.md` 의 "배포판 매트릭스 빌드" 절). 매트릭스 레그는 아티팩트만 올리고, 릴리스 생성·자산 첨부는 팬인 잡(`publish-deb`/`publish-rpm`)이 전 레그 성공 후에만 한다 — **부분 릴리스는 없다.** 첨부물은 deb 33종(11×3) + 매니페스트 4종, rpm 33종 + 매니페스트 4종. **이 단계에서 수동으로 릴리스를 만들거나 본문을 붙여넣지 않는다.**
+**GitHub Release 자체는 태그 push 시 `linux-deb.yml` 의 `publish-deb` 잡이 자동 생성한다.** 두 워크플로가 배포판 매트릭스로 돈다 — deb 는 ubuntu24.04·ubuntu26.04·debian13, rpm 은 fedora43·fedora44·el10 컨테이너에서 각각 빌드된다(사유와 구조는 `docs/dev/linux/os-compatibility.md` 의 "배포판 매트릭스 빌드" 절). 매트릭스 레그는 아티팩트만 올리고, 릴리스 생성·자산 첨부는 팬인 잡(`publish-deb`/`publish-rpm`)이 전 레그 성공 후에만 한다 — **부분 릴리스는 없다.** 첨부물은 deb 36종(12×3) + 매니페스트 4종, rpm 36종 + 매니페스트 4종. **이 단계에서 수동으로 릴리스를 만들거나 본문을 붙여넣지 않는다.**
 
 deb 파일명에는 배포판 접미사가 붙는다(`unim-common_X.Y.Z-1~ubuntu24.04_amd64.deb`) — `scripts/ci/build-deb.sh` 가 빌드 시점에 changelog 에 주입하며 저장소에는 커밋되지 않는다. rpm 은 `%{?dist}`(`.fc43`/`.el10`)가 같은 역할을 한다.
 

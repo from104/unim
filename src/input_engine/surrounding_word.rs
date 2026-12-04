@@ -205,6 +205,59 @@ pub(super) fn classify_sel_keysym(keyval: u32, state: u32) -> (bool, SelKeyEffec
     (false, SelKeyEffect::Keep)
 }
 
+/// 프런트가 엔진을 거치지 않고 앱으로 보낸 키(KEY 힌트: 예 GNOME 의 Ctrl/Alt/Super 조합)가
+/// 음성 입력 중 "멈춤" 키인지 — `press_key` 분류(`voice_interrupt_key`)와 같은 규칙을 keysym 으로 푼다.
+fn voice_interrupt_keysym(keyval: u32, state: u32) -> bool {
+    // 수정자 단독(Shift_L..Hyper_R)·ISO_Level3_Shift·Num/Scroll Lock 은 무시.
+    if (0xffe1..=0xffee).contains(&keyval) || matches!(keyval, 0xfe03 | 0xff7f | 0xff14 | 0) {
+        return false;
+    }
+    // 한/영(Hangul 0xff31)·한자(Hangul_Hanja 0xff34)·Escape(0xff1b)는 별도 규칙이라 힌트로는 안 센다.
+    if matches!(keyval, 0xff31 | 0xff34 | 0xff1b) {
+        return false;
+    }
+    let m = ModifierState::from_x11_mask(state);
+    // Ctrl/Alt/Super 조합 단축키는 키 종류와 무관하게 멈춤(미디어 키 제외 — 위에서 걸러지지 않은
+    // 알 수 없는 keysym 도 조합이면 단축키로 본다).
+    if m.control || m.alt || m.super_key {
+        return true;
+    }
+    // F1~F12·Insert·미디어(XF86) 키는 무시.
+    if (0xffbe..=0xffc9).contains(&keyval) || keyval == 0xff63 || (0x1008_ff00..=0x1008_ffff).contains(&keyval) {
+        return false;
+    }
+    keysym_to_keycode(keyval).is_some_and(|k| !k.is_alpha())
+        || (0x20..=0x7e).contains(&keyval)
+        || (0xa0..=0xff).contains(&keyval)
+        || (0x0100_0000..0x1008_0000).contains(&keyval)
+        || (0xff80..=0xffb9).contains(&keyval) // 키패드
+        || matches!(keyval, 0xff0d | 0xff09 | 0xff08 | 0xffff | 0xff50..=0xff57)
+}
+
+impl InputEngine {
+    /// 음성 입력 중이면 프런트 힌트로 본 키·마우스 눌림을 "멈춤"으로 센다(키는 이미 앱으로 갔다).
+    ///
+    /// KEY 는 `voice_interrupt_keysym`, 포인터는 앱 창 안 눌림(`POINTER_APP`)만 멈춤이다 —
+    /// 입력기가 클릭을 직접 못 봐서 프런트(GNOME 확장)의 포인터 힌트가 클릭의 유일한 직접 신호다.
+    /// `POINTER_PLAIN`/`SELECT` 는 셸 화면 요소 클릭도 포함하므로 세지 않는다.
+    /// unim-voice 의 `CommitExternalText` 는 키·포인터 사건이 아니라 이 경로를 일으키지 않는다.
+    pub(super) fn note_voice_interrupt_hint(&mut self, kind: u32, keyval: u32, state: u32) {
+        if !self.voice_active || !self.voice_key_interrupt {
+            return;
+        }
+        let interrupt = match kind {
+            SURROUNDING_HINT_KEY => voice_interrupt_keysym(keyval, state),
+            // 앱 창 안 클릭만 센다. PLAIN/SELECT 는 셸 화면 요소(음성 막대·패널·팝업) 클릭까지 와서,
+            // 막대 마이크 클릭이 Cancel 을 일으켜 음성이 다시 켜진다.
+            SURROUNDING_HINT_POINTER_APP => true,
+            _ => false,
+        };
+        if interrupt {
+            self.pending_voice_interrupt = true;
+        }
+    }
+}
+
 /// KEY 힌트 로그용 이름 — 탐색·편집 키만 이름을 내고 나머지는 글자를 숨긴다(§2.8).
 pub(super) fn hint_key_log_name(keyval: u32) -> &'static str {
     match keyval {
@@ -272,6 +325,7 @@ impl InputEngine {
 
     /// 프런트가 엔진 밖에서 관측한 사건을 보고한다(`SurroundingHint`).
     pub fn surrounding_hint(&mut self, kind: u32, keyval: u32, state: u32) {
+        self.note_voice_interrupt_hint(kind, keyval, state);
         match kind {
             SURROUNDING_HINT_KEY => {
                 let (is_mod, effect) = classify_sel_keysym(keyval, state);
