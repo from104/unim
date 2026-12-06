@@ -311,7 +311,8 @@ if [ "$NEED_XIM" = "1" ]; then
         echo "❌ unim-xim 바이너리가 없다: $XIM_BIN"
         exit 3
     fi
-    XMODIFIERS=@im=unim "$XIM_BIN" >"$WORK/unim-xim.log" 2>&1 &
+    # UNIM_DEVELOP=1: XIM 처리 로그(unim_log)도 stderr 로 남겨 실패 원인을 아티팩트에서 바로 본다.
+    UNIM_DEVELOP=1 XMODIFIERS=@im=unim "$XIM_BIN" >"$WORK/unim-xim.log" 2>&1 &
     echo $! >"$WORK/xim.pid"
     sleep 1
 fi

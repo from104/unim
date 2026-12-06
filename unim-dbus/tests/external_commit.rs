@@ -205,14 +205,15 @@ async fn composing_syllable_is_flushed_first() {
 
     assert!(h.commit_external(" 음성").await);
     let ev = events_on(&h.drain_signals().await, &path);
-    let commit_flush = ev.iter().position(|e| e == &("CommitText".into(), "한".into()));
+    // 조합 글자와 외부 글자를 **한 번에** 확정한다 — 둘로 나누면 XIM(libX11)이 읽지 않은 확정을
+    // 거꾸로 쌓아 " 음성한" 이 된다. 조합창 비우기는 그 뒤.
+    let commit = ev.iter().position(|e| e == &("CommitText".into(), "한 음성".into()));
     let preedit_clear = ev.iter().position(|e| e == &("UpdatePreeditText".into(), String::new()));
-    let commit_voice = ev.iter().position(|e| e == &("CommitText".into(), " 음성".into()));
-    match (commit_flush, preedit_clear, commit_voice) {
-        (Some(a), Some(b), Some(c)) => assert!(a < b && b < c, "순서 위반: {ev:?}"),
+    match (commit, preedit_clear) {
+        (Some(a), Some(b)) => assert!(a < b, "순서 위반: {ev:?}"),
         _ => panic!("필요한 시그널 누락: {ev:?}"),
     }
-    assert_eq!(ev.iter().filter(|e| e.0 == "CommitText").count(), 2, "{ev:?}");
+    assert_eq!(ev.iter().filter(|e| e.0 == "CommitText").count(), 1, "{ev:?}");
 }
 
 /// FocusOut 뒤(UNIM 을 쓰지 않는 창으로 옮김)에는 last_active 가 남아 있어도 커밋하지 않는다.
