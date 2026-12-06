@@ -204,3 +204,43 @@ msgstr "변환 완료"
 #: extension.js
 msgid "Registered to the reverse auto-correction dictionary."
 msgstr "역방향 자동 교정 사전에 등록했습니다."
+
+#: voice_panel.js
+msgid "마이크"
+msgstr "마이크"
+
+#: voice_panel.js
+msgid "마이크 볼륨"
+msgstr "마이크 볼륨"
+
+#: voice_panel.js
+msgid "신호음"
+msgstr "신호음"
+
+#: voice_panel.js
+msgid "신호음 켜기"
+msgstr "신호음 켜기"
+
+#: voice_panel.js
+msgid "연산 장치"
+msgstr "연산 장치"
+
+#: voice_panel.js
+msgid "자동"
+msgstr "자동"
+
+#: voice_panel.js
+msgid "GPU"
+msgstr "GPU"
+
+#: voice_panel.js
+msgid "CPU"
+msgstr "CPU"
+
+#: voice_panel.js
+msgid "GPU 없음"
+msgstr "GPU 없음"
+
+#: voice_panel.js
+msgid "시스템 기본"
+msgstr "시스템 기본"

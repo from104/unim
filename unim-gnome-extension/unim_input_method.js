@@ -174,6 +174,14 @@ class UnimInputMethod extends Clutter.InputMethod {
          * @type {{atMs: number, reported: boolean, timeoutId: number, idleId: number}|null}
          */
         this._poke = null;
+        /**
+         * 커밋하며 지운 preedit 글자 — 바로 다음 preedit 이 이것과 같으면 다음 주기로 미룬다
+         * (Chromium 반복 자모 preedit 실종, `_setPreeditDeferred` 참조).
+         * @type {string|null}
+         */
+        this._preeditClearedByCommit = null;
+        /** 다음 주기로 미룬 preedit 의 idle id (없으면 0) */
+        this._deferredPreeditId = 0;
         /** @type {Function|null} 앱 창 눌림 콜백 (KeyHandler 가 설정, S4) */
         this._appPressHandler = null;
         /** 직전에 보낸 앱 눌림의 버튼 마스크·시각 — 같은 눌림의 중복 reset 거르기 */
@@ -487,6 +495,7 @@ class UnimInputMethod extends Clutter.InputMethod {
         unimProbe('focus_out', `gen=${this._facts.fieldGen}`);
         this._ffHoldUntilMs = 0;
         this._cancelPoke('focus_out');
+        this._cancelDeferredPreedit();
         // 1. 커밋 최우선: 로컬 preedit 백업
         // ZWSP 잔재(구버전 이모지 우회책)는 커밋 대상이 아니다.
         const localPreedit = this._preeditText === ZWSP ? '' : this._preeditText;
@@ -547,6 +556,7 @@ class UnimInputMethod extends Clutter.InputMethod {
 
     vfunc_reset() {
         this._cancelPoke('reset');
+        this._cancelDeferredPreedit();
         this._probeReset(false);
         this._noteAppPress();
         // content purpose 는 건드리지 않는다 — reset 은 필드 "내부" 조합 취소(예:
@@ -1186,8 +1196,11 @@ class UnimInputMethod extends Clutter.InputMethod {
         this._cancelPoke('commit');
         unimLog('IME', `commitText: len=${Array.from(String(text ?? '')).length}, _hasFocus=${this._hasFocus}, preeditLen=${Array.from(this._preeditText ?? '').length}`); // 평문 금지(HANJA_WORD_SPEC §2.8)
 
+        this._cancelDeferredPreedit();
         // preedit이 남아있으면 먼저 클리어
+        this._preeditClearedByCommit = null;
         if (this._preeditText.length > 0) {
+            this._preeditClearedByCommit = this._preeditText;
             this.clearPreedit();
         }
 
@@ -1216,8 +1229,45 @@ class UnimInputMethod extends Clutter.InputMethod {
             }
             this._cancelPoke('preedit');   // 실제 preedit 이 "" 를 덮어쓴다 — null 을 따로 보내지 않는다
         }
+        this._cancelDeferredPreedit();
+        const cleared = this._preeditClearedByCommit;
+        this._preeditClearedByCommit = null;
         this._preeditText = t;
+        if (t.length > 0 && t !== ZWSP && t === cleared) {
+            this._setPreeditDeferred(t);
+            return;
+        }
+        this._sendPreedit();
+    }
 
+    /**
+     * 커밋과 같은 주기에 "방금 지운 preedit 과 같은 글자"를 다시 세우면 Chromium(Chrome·Electron,
+     * text-input-v3)이 그 preedit 을 그리지 않는다 — ㅋ 뒤에 ㅋ 를 치면 커밋된 ㅋ 만 보이고 새 ㅋ 가
+     * 사라진다. mutter 는 `preedit_string(nil) commit_string("ㅋ") preedit_string("ㅋ") done` 을
+     * 제대로 보낸다(2026-11-29 WAYLAND_DEBUG 실측). GTK 앱은 멀쩡하다.
+     * 그래서 이 경우만 preedit 을 **다음 주기**(GLib.idle)에 보내 done 을 둘로 나눈다 —
+     * 같은 idle 안의 done 은 mutter 가 병합한다(빈 preedit 왕복과 같은 까닭).
+     * @param {string} text - 세울 preedit
+     */
+    _setPreeditDeferred(text) {
+        const id = GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, () => {
+            if (this._deferredPreeditId !== id) return GLib.SOURCE_REMOVE;
+            this._deferredPreeditId = 0;
+            if (this._preeditText === text) this._sendPreedit();
+            return GLib.SOURCE_REMOVE;
+        });
+        this._deferredPreeditId = id;
+    }
+
+    /** 미뤄 둔 preedit 을 버린다 — 새 preedit·커밋·reset·포커스 아웃이 덮어쓴다. */
+    _cancelDeferredPreedit() {
+        if (!this._deferredPreeditId) return;
+        GLib.source_remove(this._deferredPreeditId);
+        this._deferredPreeditId = 0;
+    }
+
+    /** `_preeditText` 를 mutter 에 세운다. */
+    _sendPreedit() {
         try {
             if (this._preeditText === ZWSP) {
                 // ZWSP 는 COMMIT 모드로 세우지 않는다 — mutter reset(클릭 등)이 ZWSP 를

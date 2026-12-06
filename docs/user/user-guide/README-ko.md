@@ -64,8 +64,9 @@ less install.sh && bash install.sh
 [Releases](https://github.com/from104/unim/releases) 에서 `unim*_<버전>-1_{amd64,all}.deb` 전부와 `SHA256SUMS` 를 같은 디렉토리에 받아 검증 후 설치한다.
 
 ```bash
-# 체크섬 검증 (예: 0.4.0-1 — 11개 패키지)
-sha256sum -c SHA256SUMS
+# 체크섬 검증 (11개 패키지, 선택 설치인 음성 입력 unim-voice 까지 12개)
+# --ignore-missing: 받지 않은 패키지(예: unim-voice)는 건너뛴다
+sha256sum -c --ignore-missing SHA256SUMS
 
 # 패키지 설치 (apt 가 의존성을 자동 해결)
 sudo apt install ./unim*.deb
@@ -793,6 +794,25 @@ unim-cli config set auto-typefix-toggle-keys ""
 > - Windows(TSF)에서도 조합 표기가 리눅스와 동일하게 동작한다 — 기본값 `Shift+F8` 그대로 쓰면 된다.
 > - 전체가 꺼진 상태에서 순방향만 토글로 켜도 실제 교정은 전체를 다시 켜야 발동한다(전체가 마스터 스위치). 순방향/역방향 토글은 각 방향의 플래그만 바꾼다.
 > - 접근성 참고: `toggle-announce-beep` 설정을 켜면 이 토글도 한/영 전환과 같은 차등 비프(켜짐=높은 음 2번/꺼짐=낮은 음 1번)로 상태를 알려 준다 — **Windows·Linux 공통**이다(리눅스는 daemon 이 `paplay`/`pw-cat`/`aplay` 중 PATH 에서 찾은 재생기로 소리를 낸다. 셋 다 없으면 무음 no-op). 기본값은 꺼짐 — [4.1 접근성 안내](#41-한영-모드-전환) 참고.
+
+<!-- @platform:linux -->
+##### 음성 입력 토글 단축키 (리눅스)
+
+**`Super+Shift+A`** 를 누르면 음성 입력을 켜고, 다시 누르면 끈다(한글·영문 모드와 무관, 이 키는 앱으로 전달되지 않는다). 음성 입력은 **`unim-voice` 패키지를 따로 설치**해야 하고(기본 설치에는 들어 있지 않다. `install.sh --with-voice`, 또는 Releases 에서 `unim-voice_*.deb`·`unim-voice-*.rpm` 을 받아 `sudo apt install ./unim-voice_*.deb`·`sudo dnf install ./unim-voice-*.rpm`), 음성 모델(약 886MB)은 패키지에 없으니 따로 받아 둬야 한다. 또 비밀번호·PIN 칸에서는 동작하지 않는다. 키는 설정 앱의 「음성 입력」 그룹이나 CLI로 바꾼다(쉼표로 여러 개, 비우면 사용 안 함). 스크립트에서는 `unim-cli voice toggle` (`start`·`stop` 도 있음)로 같은 동작을 부를 수 있다. 음성 입력 중에는 **`Esc`** 를 눌러도 멈춘다(말한 글은 그대로 남는다). 글자를 조합 중이거나 한자·특수문자 팝업이 열려 있으면 Esc 가 먼저 그것을 닫고 음성은 계속 듣는다.
+
+음성 입력 중에 **키를 치면 멈춘다**: 글자·숫자·기호, Space, Backspace/Delete, Enter, Tab, 방향키, Home/End, PageUp/PageDown, Ctrl/Alt/Super 와 함께 누르는 단축키를 치면 듣기를 끄고, 이미 입력된 글은 그대로 두되 아직 입력되지 않은 마지막 구간(인식 중인 말)은 버린다. 누른 키는 평소처럼 앱에 전달되고 한글 조합도 끊기지 않는다. 다른 입력칸이나 창으로 옮겨도 멈춘다. Shift·Ctrl·Alt·Super 단독, 한/영·한자 키, F1~F12, 미디어·볼륨 키는 무시하고 계속 듣는다. 마우스 클릭은 GNOME(확장)에서는 칸 안의 클릭도 멈추지만, 다른 환경에서는 다른 칸·창으로 옮기는 클릭만 멈춘다(같은 칸 안에서 커서만 옮기는 클릭은 감지하지 못한다). 키를 쳐도 계속 듣고 싶으면 설정 앱의 「음성 입력 → 음성 중 키를 치면」을 「계속 듣기」로 바꾸거나 `unim-cli config set voice-key-interrupt continue` 를 쓴다(기본 `stop`).
+
+연산 장치(음성 인식을 돌리는 곳)는 설정 앱의 「음성 입력 → 연산 장치」나 `unim-cli config set voice-backend auto|gpu|cpu` 로 고른다. 기본 `auto` 는 별도 그래픽카드가 있으면 GPU 를, 없거나 내장 그래픽뿐이면 CPU 를 쓴다(내장 그래픽은 CPU 보다 느리다. 그래도 쓰려면 `gpu` 로 고른다). CPU 도 정확도는 GPU 와 같지만 훨씬 느리다(10초 말에 몇 초). GPU 를 쓸 수 없으면(GPU 가 없거나, 설치된 unim-voice 가 GPU 없이 빌드됐으면) 설정 앱이 이 항목을 잠그고 CPU 로 받아쓴다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
+
+인식 모델은 설정 앱의 「음성 입력 → 인식 모델」이나 `unim-cli config set voice-model auto|whisper-turbo|whisper-turbo-ko-dys|qwen3-asr-0.6b-ko-dys` 로 고른다. 기본 `auto` 는 실제로 쓰는 연산 장치를 보고 고른다 — 별도 그래픽카드가 있으면 whisper 구음장애 학습판, CPU(내장 그래픽만 있는 PC 포함)면 가볍고 빠른 Qwen 구음장애 학습판을 쓰고, 그 파일이 없으면 있는 모델 중에서 고른다. 모델 파일은 `~/.local/share/unim/models/` 에 둔다. 고른 모델 파일이 없으면 자동 선택으로 내려간다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
+
+화면에는 **작은 음성 막대**(마이크 버튼과 톱니 버튼)가 늘 떠 있다. 마이크 버튼을 누르면 단축키와 같이 음성 입력이 켜지고 꺼지며, 듣는 동안에는 큰 막대(소리 크기와 알아들은 글)로 커졌다가 끝나면 작은 막대로 돌아온다. 막대는 끌어서 옮길 수 있고 자리를 기억한다(버튼을 누르거나 끌어도 쓰던 칸의 키보드 포커스는 빠지지 않는다). 톱니 버튼을 누르면 작은 창이 열려 **마이크 고르기**, **마이크 볼륨**(컴퓨터의 입력 장치 음량 자체를 바꾼다), **신호음 켜고 끄기**, **연산 장치**를 바로 바꿀 수 있다. 작은 막대가 필요 없으면 설정 앱의 「음성 입력 → 화면에 음성 막대 띄우기」를 끄면 된다(듣는 동안의 큰 막대는 그대로 뜬다). 같은 항목은 CLI 로도 바꾼다: `unim-cli config set voice-bar-visible true|false`, `voice-beep true|false`(켜고 끌 때 신호음), `voice-microphone <장치 이름>`(비우면 시스템 기본, 이름은 `pactl list short sources` 로 본다). 고른 마이크가 뽑히면 시스템 기본 마이크로 받는다. 마이크·신호음은 다음에 음성 입력을 켤 때마다 다시 읽는다.
+
+```bash
+unim-cli config set voice-toggle-keys "Super+Shift+A,Super+F10"
+unim-cli voice toggle
+```
+<!-- @endplatform -->
 
 #### 비밀번호 필드 자동 보호
 

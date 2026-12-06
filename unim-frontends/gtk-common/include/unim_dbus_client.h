@@ -111,6 +111,22 @@ gchar* unim_dbus_get_preedit(UnimDbusContext *ctx);
 gboolean unim_dbus_is_composing(UnimDbusContext *ctx);
 
 /**
+ * 음성 입력이 듣는 중인지 (음성 서비스 StateChanged 구독값).
+ * 프런트가 조합 없을 때 Esc 를 앱으로 바이패스하지 않고 데몬에 보낼지 정하는 데 쓴다.
+ *
+ * @param ctx 컨텍스트
+ * @return 듣는 중(listening·processing)이면 TRUE
+ */
+gboolean unim_dbus_voice_active(UnimDbusContext *ctx);
+
+/**
+ * 음성 입력이 듣는 중일 때만 IM 우회로 앱에 그대로 넘기는 키를 데몬에 비동기로 알린다
+ * (`SurroundingHint(KEY)` — GNOME 확장이 우회 키를 알리는 것과 같은 방식). 데몬 왕복은 만들지
+ * 않는다. 듣는 중이 아니면 아무것도 하지 않는다. mod_state 는 엔진 수정자 비트.
+ */
+void unim_dbus_voice_key_hint(UnimDbusContext *ctx, guint32 keyval, guint32 mod_state);
+
+/**
  * 커서 위치 보고 (팝업 포지셔닝용)
  * 
  * @param ctx 컨텍스트
@@ -161,7 +177,8 @@ gboolean unim_dbus_set_surrounding_text_sync(UnimDbusContext *ctx,
 #define UNIM_CAP_SELECTION_RELIABLE  0x2u
 #define UNIM_CAP_POINTER_HINTS       0x4u
 
-/* SurroundingHint kind — GTK 프런트는 SELECTION_UNKNOWN 만 보낸다 */
+/* SurroundingHint kind — GTK 프런트는 SELECTION_UNKNOWN 과, 음성 듣는 중 우회시킨 키(KEY)만 보낸다 */
+#define UNIM_HINT_KEY                1u
 #define UNIM_HINT_SELECTION_UNKNOWN  5u
 
 /**

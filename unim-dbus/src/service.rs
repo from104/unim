@@ -51,6 +51,47 @@ pub struct ReplaceSurrounding {
     pub expect_text: String,
 }
 
+/// 외부 입력원 커밋 준비(`EngineRequest::PrepareExternalCommit`) 결과.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExternalCommitPrep {
+    /// 대상 컨텍스트가 워커에 없다(이미 파괴됨 등) — 커밋하지 않는다.
+    NoContext,
+    /// 대상 컨텍스트가 지금 포커스를 갖고 있지 않다(FocusOut 이후) — 커밋하지 않는다.
+    /// `last_active` 캐시는 FocusOut 에서 비워지지 않아서, 이 판정이 없으면 UNIM 을 쓰지 않는
+    /// 창으로 옮긴 뒤 받아쓴 글이 직전 창(대화방 등)에 조용히 들어갈 수 있다.
+    NotFocused,
+    /// 비밀번호·PIN 필드 — 커밋하지 않는다. 조합도 건드리지 않는다.
+    Blocked,
+    /// 커밋 가능. `context_id` 는 실제 대상(요청과 다르면 지금 포커스 중인 컨텍스트로 대체됨),
+    /// `flushed` 는 먼저 확정한 조합 중 글자(없으면 None), `before` 는 받아쓴 글이 들어갈 자리 바로 앞 글자
+    /// (flushed 가 있으면 그 마지막 글자, 아니면 앱이 알려 준 커서 앞 글자 — 모르면 None).
+    Ready { context_id: u32, flushed: Option<String>, before: Option<char> },
+}
+
+/// 받아쓴 글(음성) 앞 띄어쓰기 — 앞 글자가 글자·숫자·닫는 부호처럼 붙어 있는 것이면 공백 하나를 붙인다.
+///
+/// 받아쓰기 모델이 문장 끝에 띄어쓰기·마침표를 안 남기면, 음성 입력을 끄고 다시 켰을 때(또는 친 글 뒤에 말했을 때)
+/// 새 글이 앞 글에 붙어 버린다. 커서 앞 글자를 모르면(앱이 surrounding 을 안 주거나 낡음) 건드리지 않는다.
+/// 음성 외 입력원은 그대로.
+pub(crate) fn voice_leading_space(source: &str, text: &str, before: Option<char>) -> String {
+    let starts_ok = text.chars().next().is_some_and(|c| {
+        !c.is_whitespace() && !matches!(c, '.' | ',' | '!' | '?' | ';' | ':' | ')' | ']' | '}' | '…' | '。' | '、' | '」' | '』' | '”' | '’')
+    });
+    let before_needs = before.is_some_and(|c| {
+        !c.is_whitespace() && !matches!(c, '(' | '[' | '{' | '"' | '\'' | '“' | '‘' | '「' | '『' | '/' | '-')
+    });
+    if source == "voice" && starts_ok && before_needs {
+        format!(" {text}")
+    } else {
+        text.to_string()
+    }
+}
+
+/// 인스턴스 경로(`/org/atit/unim/InputContext_5`)에서 context_id(5)를 뽑는다.
+pub(crate) fn context_id_from_path(path: &str) -> Option<u32> {
+    path.rsplit('_').next().and_then(|s| s.parse::<u32>().ok())
+}
+
 /// 엔진에 보내는 요청
 #[derive(Debug)]
 pub enum EngineRequest {
@@ -89,6 +130,13 @@ pub enum EngineRequest {
     Reset {
         context_id: u32,
         response: oneshot::Sender<Option<String>>,
+    },
+    /// 외부 입력원(음성 등) 커밋 준비 — 비밀번호 게이트 판정과 조합 flush 를 **한 요청**으로
+    /// 처리한다. 둘을 나누면 그 사이에 `SetContentType(Password)` 가 끼어들 수 있다.
+    /// 차단이면 flush 도 하지 않는다. flush 는 `Reset` 과 같은 경로(팝업 취소 + 조합 커밋).
+    PrepareExternalCommit {
+        context_id: u32,
+        response: oneshot::Sender<ExternalCommitPrep>,
     },
     /// 전역 모드 설정 (모든 컨텍스트에 적용)
     SetGlobalMode { is_korean: bool },
@@ -598,6 +646,8 @@ impl InputMethodService {
             self.engine_tx.clone(),
             Arc::clone(&self.last_active_input_context_path),
         );
+        // 음성 입력 상태 감시 — 듣는 중일 때만 엔진이 Esc 를 중지 키로 쓴다.
+        crate::voice_client::spawn_state_watcher(self.connection.clone());
         self.notify_tx = Some(notify_tx);
         self
     }
@@ -1073,6 +1123,19 @@ impl InputMethodService {
             "auto_typefix_toggle_reverse_keys" => {
                 config.engine.auto_typefix.toggle_reverse_keys.join(",")
             }
+            // 음성 입력 토글 단축키 (쉼표 구분, ATF 토글키와 같은 표기).
+            "voice_toggle_keys" => config.engine.voice.toggle_keys.join(","),
+            // 음성 막대·톱니 창이 읽고 쓰는 값 (확장 `voice_bar.js`·popup-service).
+            "voice_backend" => config.engine.voice.backend.as_str().to_string(),
+            "voice_model" => config.engine.voice.model.as_str().to_string(),
+            "voice_bar_visible" => config.engine.voice.bar_visible.to_string(),
+            "voice_beep" => config.engine.voice.beep.to_string(),
+            "voice_microphone" => config.engine.voice.microphone.clone(),
+            "voice_key_interrupt" => config.engine.voice.key_interrupt.as_str().to_string(),
+            // 설정이 아니라 런타임 상태: 음성 입력이 듣는 중이면 "true". 프런트가 "조합 없을 때
+            // Esc 바이패스"를 데몬 전달로 바꿀지 컨텍스트 생성 때 한 번 읽는 용도(이후는
+            // 음성 서비스 `StateChanged` 를 직접 구독).
+            "voice_active" => crate::voice_client::is_active().to_string(),
             "auto_english" => config.engine.auto_english.enabled.to_string(),
             "auto_english_keys" => config.engine.auto_english.trigger_keys.join(","),
             "toggle_announce_beep" => config.engine.toggle_announce_beep.to_string(),
@@ -1327,6 +1390,56 @@ impl InputMethodService {
                     });
                     config.engine.auto_typefix.toggle_enabled_keys = keys;
                 }
+                // 음성 입력 토글 단축키: 빈 값 유효(단축키 끄기). 표기·검증은 ATF 토글키와 동일.
+                "voice_toggle_keys" => {
+                    let keys: Vec<String> = value
+                        .split(',')
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .collect();
+                    warn_invalid_keys("voice_toggle_keys", &keys, |k| {
+                        InputEngine::parse_atf_hotkey(k).is_some()
+                    });
+                    config.engine.voice.toggle_keys = keys;
+                }
+                "voice_backend" => {
+                    config.engine.voice.backend = unim::config::VoiceBackend::parse(value)
+                        .ok_or_else(|| {
+                            zbus::fdo::Error::InvalidArgs("Invalid voice backend".to_string())
+                        })?;
+                }
+                "voice_model" => {
+                    config.engine.voice.model = unim::config::VoiceModel::parse(value)
+                        .ok_or_else(|| {
+                            zbus::fdo::Error::InvalidArgs("Invalid voice model".to_string())
+                        })?;
+                }
+                "voice_key_interrupt" => {
+                    config.engine.voice.key_interrupt = unim::config::VoiceKeyInterrupt::parse(value)
+                        .ok_or_else(|| {
+                            zbus::fdo::Error::InvalidArgs("Invalid voice key interrupt".to_string())
+                        })?;
+                }
+                "voice_bar_visible" => {
+                    config.engine.voice.bar_visible = value
+                        .parse()
+                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
+                }
+                "voice_beep" => {
+                    config.engine.voice.beep = value
+                        .parse()
+                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
+                }
+                // 마이크 장치 이름. 빈 값 = 시스템 기본. 제어 문자는 거른다(녹음 프로그램 인자로 넘어감).
+                "voice_microphone" => {
+                    let v = value.trim();
+                    if v.chars().any(|c| c.is_control()) || v.len() > 256 {
+                        return Err(zbus::fdo::Error::InvalidArgs(
+                            "Invalid microphone name".to_string(),
+                        ));
+                    }
+                    config.engine.voice.microphone = v.to_string();
+                }
                 "auto_typefix_toggle_forward_keys" => {
                     let keys: Vec<String> = value
                         .split(',')
@@ -1489,6 +1602,8 @@ impl InputMethodService {
         }
 
         // 시그널 브로드캐스트
+        // voice_microphone 은 저장된 값이 trim 된 값이므로 신호도 같은 값으로 보낸다.
+        let value = if key == "voice_microphone" { value.trim() } else { value };
         Self::config_changed(&signal_ctx, key, value).await?;
         unim_log!("DBUS", "[DBus] Config changed: {} = {}", key, value);
         Ok(())
@@ -1572,6 +1687,8 @@ impl InputMethodService {
             warn_invalid_keys("auto_typefix_toggle_enabled_keys", &atf.toggle_enabled_keys, is_atf);
             warn_invalid_keys("auto_typefix_toggle_forward_keys", &atf.toggle_forward_keys, is_atf);
             warn_invalid_keys("auto_typefix_toggle_reverse_keys", &atf.toggle_reverse_keys, is_atf);
+            // 음성 입력 토글 단축키도 빈 목록이 정상 옵트아웃 — 경고만.
+            warn_invalid_keys("voice_toggle_keys", &eng.voice.toggle_keys, is_atf);
         }
 
         // 3. 파일 저장
@@ -1912,11 +2029,7 @@ impl InputMethodService {
 
         // last_active path → context_id 추출 (e.g., "/org/atit/unim/InputContext_5" → 5).
         // 추출 실패해도 cleanup 은 popup-owner 라우팅으로 fallback.
-        let caller_id = target_path_str
-            .rsplit('_')
-            .next()
-            .and_then(|s| s.parse::<u32>().ok())
-            .unwrap_or(0);
+        let caller_id = context_id_from_path(&target_path_str).unwrap_or(0);
 
         // engine popup_state 정리 — 키보드 엔터(SelectAtIndex) 와 동일하게
         // cancel_emoji_popup() 호출. popup-owner 라우팅으로 popup 살아있는 context 처리.
@@ -2016,6 +2129,149 @@ impl InputMethodService {
             target_path_str
         );
         Ok(())
+    }
+
+    /// 외부 입력원(음성 등)의 텍스트를 마지막 활성 입력 컨텍스트에 커밋한다.
+    ///
+    /// 반환: 실제로 커밋했으면 true. false 사유(빈 텍스트·활성 컨텍스트 없음·포커스 빠짐·
+    /// 비밀번호/PIN 필드·잘못된 path)는 로그로 남긴다. 받아쓴 본문은 민감정보라 로그에 글자 수만 남긴다.
+    ///
+    /// 조합 중인 글자가 있으면 `Reset` 과 같은 순서로 먼저 확정한다:
+    /// `HidePopup` → `CommitText(조합분)` → `UpdatePreeditText("")` → `CommitText(text)`.
+    /// 비밀번호 게이트와 flush 는 엔진 워커가 한 요청(`PrepareExternalCommit`)으로 처리한다.
+    async fn commit_external_text(&self, text: &str, source: &str) -> zbus::fdo::Result<bool> {
+        if text.is_empty() {
+            unim_log!("DBUS", "[DBus] CommitExternalText: 빈 텍스트 — skip (source={})", source);
+            return Ok(false);
+        }
+        let Some(target_path_str) = self.last_active_input_context_path.lock().unwrap().clone()
+        else {
+            unim_log!(
+                "DBUS",
+                "[DBus] CommitExternalText: 활성 컨텍스트 없음 — skip (source={}, {}자)",
+                source,
+                text.chars().count()
+            );
+            return Ok(false);
+        };
+        let (Some(context_id), Ok(_)) = (
+            context_id_from_path(&target_path_str),
+            zbus::zvariant::ObjectPath::try_from(target_path_str.as_str()),
+        ) else {
+            unim_log!(
+                "DBUS",
+                "[DBus] CommitExternalText: 잘못된 path '{}' — skip (source={})",
+                target_path_str,
+                source
+            );
+            return Ok(false);
+        };
+
+        let (tx, rx) = oneshot::channel();
+        if self
+            .engine_tx
+            .send(EngineRequest::PrepareExternalCommit { context_id, response: tx })
+            .await
+            .is_err()
+        {
+            unim_log!("DBUS", "[DBus] CommitExternalText: 엔진 송신 실패 — skip");
+            return Ok(false);
+        }
+        let (target_id, flushed, text) = match rx.await {
+            Ok(ExternalCommitPrep::Ready { context_id: t, flushed, before }) => {
+                let text = voice_leading_space(source, text, before);
+                (t, flushed.unwrap_or_default(), text)
+            }
+            Ok(ExternalCommitPrep::Blocked) => {
+                unim_log!(
+                    "DBUS",
+                    "[DBus] CommitExternalText: 비밀번호/PIN 필드 — 거부 (context_id={}, source={})",
+                    context_id,
+                    source
+                );
+                return Ok(false);
+            }
+            Ok(ExternalCommitPrep::NotFocused) => {
+                unim_log!(
+                    "DBUS",
+                    "[DBus] CommitExternalText: 포커스 빠진 컨텍스트 — 거부 (context_id={}, source={})",
+                    context_id,
+                    source
+                );
+                return Ok(false);
+            }
+            Ok(ExternalCommitPrep::NoContext) | Err(_) => {
+                unim_log!(
+                    "DBUS",
+                    "[DBus] CommitExternalText: 엔진에 컨텍스트 없음 — skip (context_id={}, source={})",
+                    context_id,
+                    source
+                );
+                return Ok(false);
+            }
+        };
+        // 워커가 지금 포커스 중인 다른 컨텍스트로 대체했으면 그 경로로 보낸다.
+        let target_path_str = if target_id == context_id {
+            target_path_str
+        } else {
+            let p = format!("{}{}", crate::INPUT_CONTEXT_PATH_PREFIX, target_id);
+            unim_log!(
+                "DBUS",
+                "[DBus] CommitExternalText: last_active(context_id={}) 는 포커스 없음 → 포커스 중인 context_id={} 로 대체",
+                context_id,
+                target_id
+            );
+            p
+        };
+        let Ok(path) = zbus::zvariant::ObjectPath::try_from(target_path_str.as_str()) else {
+            return Ok(false);
+        };
+
+        const IFACE: &str = "org.atit.unim.InputContext";
+        let conn = &self.connection;
+        let emit_failed = |what: &str, e: zbus::Error| {
+            unim_log!(
+                "DBUS",
+                "[DBus] CommitExternalText {} 발행 실패: {} (path={})",
+                what,
+                e,
+                target_path_str
+            );
+        };
+        if let Err(e) = conn.emit_signal(None::<&str>, &path, IFACE, "HidePopup", &()).await {
+            emit_failed("HidePopup", e);
+        }
+        if !flushed.is_empty() {
+            if let Err(e) = conn
+                .emit_signal(None::<&str>, &path, IFACE, "CommitText", &(flushed.clone(),))
+                .await
+            {
+                emit_failed("CommitText(flush)", e);
+            }
+        }
+        if let Err(e) = conn
+            .emit_signal(None::<&str>, &path, IFACE, "UpdatePreeditText", &(String::new(), 0u32, false))
+            .await
+        {
+            emit_failed("UpdatePreeditText", e);
+        }
+        if let Err(e) = conn
+            .emit_signal(None::<&str>, &path, IFACE, "CommitText", &(text.clone(),))
+            .await
+        {
+            emit_failed("CommitText", e);
+            return Ok(false);
+        }
+
+        unim_log!(
+            "DBUS",
+            "[DBus] CommitExternalText: source={}, {}자, flush={}자, context_id={}",
+            source,
+            text.chars().count(),
+            flushed.chars().count(),
+            target_id
+        );
+        Ok(true)
     }
 }
 
@@ -4354,5 +4610,28 @@ mod defer_gate_tests {
         assert!(gate.is_armed());
         gate.disarm();
         assert!(!gate.is_armed());
+    }
+}
+
+#[cfg(test)]
+mod voice_leading_space_tests {
+    use super::voice_leading_space as f;
+
+    #[test]
+    fn adds_space_after_glued_text() {
+        assert_eq!(f("voice", "반갑습니다", Some('요')), " 반갑습니다");
+        assert_eq!(f("voice", "next", Some('5')), " next");
+        assert_eq!(f("voice", "다음", Some('.')), " 다음");
+    }
+
+    #[test]
+    fn no_space_when_not_needed() {
+        assert_eq!(f("voice", "안녕", None), "안녕", "커서 앞을 모르거나 칸 맨 앞");
+        assert_eq!(f("voice", "안녕", Some(' ')), "안녕");
+        assert_eq!(f("voice", "안녕", Some('\n')), "안녕");
+        assert_eq!(f("voice", "안녕", Some('(')), "안녕");
+        assert_eq!(f("voice", " 안녕", Some('요')), " 안녕", "이미 공백으로 시작");
+        assert_eq!(f("voice", ", 그리고", Some('요')), ", 그리고", "닫는·이어 쓰는 부호로 시작");
+        assert_eq!(f("cli", "안녕", Some('요')), "안녕", "음성 외 입력원은 그대로");
     }
 }

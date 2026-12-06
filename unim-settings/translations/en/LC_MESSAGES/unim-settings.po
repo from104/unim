@@ -718,6 +718,23 @@ msgstr "Toggles reverse (KO→EN) correction only."
 msgid "역방향 토글 단축키"
 msgstr "Reverse toggle shortcut"
 
+# ── 음성 입력 (Linux 전용) ──
+
+msgid "음성 입력"
+msgstr "Voice Input"
+
+msgid "지정한 키를 누르면 음성 입력을 켜거나 끕니다. 비워 두면 사용하지 않습니다. Super+Shift+A 처럼 수정자 조합도 쓸 수 있으며, 한글·영문 모드와 관계없이 동작하고 이 키는 앱으로 전달되지 않습니다."
+msgstr "Pressing the assigned key turns voice input on or off. Leave empty to disable. Modifier combos such as Super+Shift+A are supported; it works in both Korean and English mode and the key is not passed on to the app."
+
+msgid "음성 입력 토글 단축키"
+msgstr "Voice input toggle shortcut"
+
+msgid "기본값은 Super+Shift+A 입니다. 음성 입력 서비스(unim-voice)가 설치돼 있어야 합니다. 음성 입력 중에 Esc 를 눌러도 멈춥니다."
+msgstr "Default is Super+Shift+A. The voice input service (unim-voice) must be installed. Pressing Esc while voice input is listening also stops it."
+
+msgid "예: Super+Shift+A, Super+F10"
+msgstr "e.g. Super+Shift+A, Super+F10"
+
 # ── 앱별 강제 모드 (F1) ──
 
 msgid "영문"
@@ -1060,3 +1077,75 @@ msgstr "The word file is unreadable (corrupt or a newer version). Saving is bloc
 
 msgid "단어 파일을 읽을 수 없습니다"
 msgstr "The word file is unreadable"
+
+msgid "자동 (GPU 우선)"
+msgstr "Auto (GPU first)"
+
+msgid "GPU"
+msgstr "GPU"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "GPU 가 없거나 내장 그래픽뿐이면 CPU 로 받아씁니다. CPU 는 훨씬 느립니다(10초 말에 몇 초)."
+msgstr "Falls back to the CPU when there is no GPU or only integrated graphics. The CPU is much slower (a few seconds for 10 seconds of speech)."
+
+msgid "GPU 를 쓸 수 없어 CPU 로 받아씁니다 (GPU 가 없거나, 설치된 unim-voice 가 GPU 를 지원하지 않음)."
+msgstr "The GPU cannot be used (no GPU, or this unim-voice build has no GPU support), so the CPU is used."
+
+msgid "인식 모델"
+msgstr "Recognition model"
+
+msgid "자동 (GPU: whisper 구음장애 학습판 · CPU: Qwen 구음장애 학습판)"
+msgstr "Auto (GPU: dysarthria-tuned whisper, CPU: dysarthria-tuned Qwen)"
+
+msgid "whisper 기본"
+msgstr "whisper (base)"
+
+msgid "whisper 구음장애 학습판"
+msgstr "whisper, dysarthria-tuned"
+
+msgid "Qwen 구음장애 학습판"
+msgstr "Qwen, dysarthria-tuned"
+
+msgid "모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 자동으로 받아씁니다."
+msgstr "Models are files in ~/.local/share/unim/models/ (Windows: %LOCALAPPDATA%\\unim\\models\\). If the chosen file is missing, auto is used."
+
+msgid "연산 장치"
+msgstr "Compute device"
+
+msgid "시스템 기본"
+msgstr "System default"
+
+msgid "(연결 안 됨)"
+msgstr "(not connected)"
+
+msgid "화면에 음성 막대 띄우기"
+msgstr "Show the voice bar on screen"
+
+msgid "마이크·톱니 버튼이 있는 작은 막대를 화면에 늘 띄웁니다. 끌어서 옮길 수 있습니다. 끄면 듣는 동안의 큰 막대만 뜹니다."
+msgstr "Keeps a small bar with microphone and gear buttons on screen. You can drag it. When off, only the big bar shown while listening appears."
+
+msgid "켜고 끌 때 신호음"
+msgstr "Beep on start and stop"
+
+msgid "음성 입력을 켤 때와 끌 때 소리로 알립니다. 다음에 켤 때부터 적용됩니다."
+msgstr "Plays a sound when voice input turns on and off. Applies from the next time you start."
+
+msgid "마이크"
+msgstr "Microphone"
+
+msgid "음성 입력에 쓸 마이크입니다. 고른 마이크가 없어지면 시스템 기본으로 받습니다. 다음에 켤 때부터 적용됩니다."
+msgstr "The microphone used for voice input. If it disappears, the system default is used. Applies from the next time you start."
+
+msgid "음성 중 키를 치면"
+msgstr "When you type during voice input"
+
+msgid "글자·Space·Backspace·Enter·화살표 같은 키(와 Ctrl/Alt/Super 단축키)를 치면 음성 입력을 멈추고, 아직 입력되지 않은 마지막 구간은 버립니다. 이미 입력된 글은 그대로이고 키는 평소처럼 처리됩니다. 다른 칸이나 창으로 옮겨도 멈춥니다. Shift·한/영·한자·F1~F12 키는 무시하고 계속 듣습니다."
+msgstr "Typing a letter, Space, Backspace, Enter, an arrow key (or a Ctrl/Alt/Super shortcut) stops voice input and drops the last part that has not been typed in yet. Text already entered stays and the key works as usual. Moving to another field or window also stops it. Shift, the Han/Eng and Hanja keys and F1-F12 are ignored and it keeps listening."
+
+msgid "멈춤"
+msgstr "Stop"
+
+msgid "계속 듣기"
+msgstr "Keep listening"

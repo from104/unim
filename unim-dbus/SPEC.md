@@ -182,6 +182,7 @@ pub struct EngineResponse {
 | `TriggerAction` | `action: s` | — | 글로벌 트리거(InputContext 비보유, KDE/Hyprland 단축키 도구·`unim-cli trigger` 등). 지원: `"emoji_popup"`, `"notify_test"` — §5.6 참조 |
 | `SetEmojiCategory` | `idx: u` | — | **internal-only** — popup-service forward 전용. 외부 frontend는 `org.atit.unim.Popup::SetEmojiCategory` 사용 |
 | `CommitEmoji` | `emoji: s` | — | 글로벌 이모지 커밋 (InputContext 비보유 경로) |
+| `CommitExternalText` | `text: s, source: s` | `b` | 외부 입력원(음성 등) 텍스트를 **지금 포커스된** 마지막 활성 컨텍스트에 커밋. 비밀번호/PIN 필드·FocusOut 뒤·컨텍스트 없음·빈 텍스트면 `false`. 조합 중 글자는 먼저 확정 — 순서 `HidePopup` → `CommitText(조합분)` → `UpdatePreeditText("")` → `CommitText(text)`. 로그에는 본문 대신 글자 수만 |
 
 ### 5.2 시그널
 

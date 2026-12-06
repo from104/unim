@@ -322,7 +322,7 @@ pub fn x11_install_outside_click_handler(
 
 /// X11 윈도우 이동
 #[cfg(feature = "x11-backend")]
-fn x11_move_window(
+pub(crate) fn x11_move_window(
     display: &gtk4::gdk::Display,
     x11_surface: &gdk4_x11::X11Surface,
     x: i32,
@@ -385,7 +385,7 @@ struct XSetWindowAttributes {
 
 /// X11 윈도우를 override-redirect 팝업으로 설정 (WM 우회 + 포커스 방지)
 #[cfg(feature = "x11-backend")]
-fn x11_set_popup_type(display: &gtk4::gdk::Display, x11_surface: &gdk4_x11::X11Surface) {
+pub(crate) fn x11_set_popup_type(display: &gtk4::gdk::Display, x11_surface: &gdk4_x11::X11Surface) {
     unsafe {
         let x11_display = display.downcast_ref::<gdk4_x11::X11Display>().unwrap();
         let xdisplay = gdk4_x11::ffi::gdk_x11_display_get_xdisplay(
@@ -535,3 +535,45 @@ fn position_popup_wayland(window: &gtk4::Window, cursor_x: i32, cursor_y: i32, c
 }
 
 // clamp_to_screen_x11 제거됨 — popup 이 항상 화면 정중앙에 고정되어 화면 경계 보정 불필요.
+
+/// X11 루트 창 기준 포인터 좌표(장치 px). 끌기에서 창이 움직이는 중에도 흔들리지 않게
+/// 창 상대 좌표 대신 이것을 쓴다. X11 이 아니면 None.
+#[cfg(feature = "x11-backend")]
+pub(crate) fn x11_pointer_root(display: &gtk4::gdk::Display) -> Option<(i32, i32)> {
+    let x11_display = display.downcast_ref::<gdk4_x11::X11Display>()?;
+    unsafe {
+        let xdisplay = gdk4_x11::ffi::gdk_x11_display_get_xdisplay(
+            gtk4::glib::translate::ToGlibPtr::to_glib_none(x11_display).0,
+        );
+        extern "C" {
+            fn XDefaultRootWindow(display: *mut std::ffi::c_void) -> std::ffi::c_ulong;
+            fn XQueryPointer(
+                display: *mut std::ffi::c_void,
+                w: std::ffi::c_ulong,
+                root_return: *mut std::ffi::c_ulong,
+                child_return: *mut std::ffi::c_ulong,
+                root_x: *mut std::ffi::c_int,
+                root_y: *mut std::ffi::c_int,
+                win_x: *mut std::ffi::c_int,
+                win_y: *mut std::ffi::c_int,
+                mask: *mut std::ffi::c_uint,
+            ) -> std::ffi::c_int;
+        }
+        let root = XDefaultRootWindow(xdisplay as *mut _);
+        let (mut rr, mut cr) = (0 as std::ffi::c_ulong, 0 as std::ffi::c_ulong);
+        let (mut rx, mut ry, mut wx, mut wy) = (0, 0, 0, 0);
+        let mut mask: std::ffi::c_uint = 0;
+        let ok = XQueryPointer(
+            xdisplay as *mut _,
+            root,
+            &mut rr,
+            &mut cr,
+            &mut rx,
+            &mut ry,
+            &mut wx,
+            &mut wy,
+            &mut mask,
+        );
+        (ok != 0).then_some((rx, ry))
+    }
+}

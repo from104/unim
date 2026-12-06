@@ -1,0 +1,40 @@
+diff --git a/src/server/connection.rs b/src/server/connection.rs
+index f0ebf26..8abe969 100644
+--- a/src/server/connection.rs
++++ b/src/server/connection.rs
+@@ -698,4 +698,19 @@ impl<T> XimConnections<T> {
+     pub fn remove_connection(&mut self, com_win: u32) -> Option<XimConnection<T>> {
+         self.connections.remove(&com_win)
+     }
++
++    /// UNIM patch: 연결이 살아 있는 모든 입력 컨텍스트를 돈다(순서 없음).
++    ///
++    /// 핸들러 콜백 밖(예: 다른 프로세스가 보낸 확정 요청)에서 IC 의 preedit 을
++    /// 지워야 할 때 쓴다. `InputContext::new` 로 다시 만든 IC 는 preedit 진행
++    /// 상태가 없는 껍데기라 `preedit_draw` 가 아무것도 지우지 못한다. 찾는 기준은
++    /// 호출자가 `user_data` 로 고른다 — `client_win` 은 X 서버가 끊긴 클라이언트의
++    /// XID 를 다시 내주므로 혼자서는 IC 를 가려내지 못한다.
++    pub fn input_contexts_mut(&mut self) -> impl Iterator<Item = &mut UserInputContext<T>> + '_ {
++        self.connections
++            .values_mut()
++            .filter(|c| !c.disconnected)
++            .flat_map(|c| c.input_methods.iter_mut())
++            .flat_map(|im| im.input_contexts.iter_mut())
++    }
+ }
+diff --git a/src/server/connection/im_vec.rs b/src/server/connection/im_vec.rs
+index c6ce80b..2176252 100644
+--- a/src/server/connection/im_vec.rs
++++ b/src/server/connection/im_vec.rs
+@@ -40,6 +40,11 @@ impl<T> ImVec<T> {
+         self.inner.remove(&NonZeroU16::new(idx)?)
+     }
+ 
++    /// UNIM patch: 모든 항목을 가변으로 돈다(순서 없음).
++    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut T> + '_ {
++        self.inner.values_mut()
++    }
++
+     pub fn get_item(&mut self, idx: u16) -> Option<&mut T> {
+         self.inner.get_mut(&NonZeroU16::new(idx)?)
+     }

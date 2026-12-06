@@ -104,6 +104,7 @@ pub fn show_settings_dialog(app: &adw::Application) {
     page_general.add(&moachigi_handle.group);
     page_general.add(&build_input_mode_group(&state));
     page_general.add(&build_auto_english_group(&state));
+    page_general.add(&build_voice_group(&state));
     page_general.add(&build_accessibility_group(&state));
     window.add(&page_general);
 
@@ -834,6 +835,313 @@ fn build_auto_english_group(state: &State) -> adw::PreferencesGroup {
 /// 시각장애 사용자가 화면 없이도 한/영 토글 후 현재 모드를 소리 높낮이와 횟수
 /// (한글=높은 음 2번, 영문=낮은 음 1번)로 확인할 수 있게 한다. Windows TSF 전용 기능이지만 설정은
 /// 단일 config.yaml 을 공유하므로 모든 프런트엔드에서 편집 가능하게 노출한다.
+/// 음성 입력 그룹 — 시작/중지 토글 단축키 (Linux 전용 기능).
+///
+/// 단축키 목록은 ATF 토글 단축키와 같은 EntryRow(쉼표 구분)·같은 표기를 쓴다. 비우면 사용 안 함.
+fn build_voice_group(state: &State) -> adw::PreferencesGroup {
+    let group = adw::PreferencesGroup::builder()
+        .title(t!("group_voice"))
+        .description(t!("group_voice_desc"))
+        .build();
+
+    group.add(&build_string_list_row(
+        state,
+        &t!("row_voice_toggle_keys"),
+        Some(t!("row_voice_toggle_keys_subtitle").as_ref()),
+        Some(t!("row_voice_toggle_keys_tooltip").as_ref()),
+        |cfg| cfg.engine.voice.toggle_keys.join(", "),
+        |cfg, v| cfg.engine.voice.toggle_keys = v,
+        "voice_toggle_keys",
+    ));
+
+    group.add(&build_voice_switch_row(
+        state,
+        "row_voice_bar_visible",
+        |c| c.engine.voice.bar_visible,
+        |c, v| c.engine.voice.bar_visible = v,
+        "voice_bar_visible",
+    ));
+    group.add(&build_voice_switch_row(
+        state,
+        "row_voice_beep",
+        |c| c.engine.voice.beep,
+        |c, v| c.engine.voice.beep = v,
+        "voice_beep",
+    ));
+    group.add(&build_voice_key_interrupt_row(state));
+    group.add(&build_voice_microphone_row(state));
+    group.add(&build_voice_backend_row(state));
+    group.add(&build_voice_model_row(state));
+
+    group
+}
+
+/// 음성 입력 중 키를 쳤을 때의 동작 콤보 행 (`engine.voice.key_interrupt`: 멈춤 / 계속 듣기).
+fn build_voice_key_interrupt_row(state: &State) -> adw::ComboRow {
+    use unim::config::VoiceKeyInterrupt;
+
+    let row = adw::ComboRow::builder()
+        .title(t!("row_voice_key_interrupt"))
+        .subtitle(t!("row_voice_key_interrupt_subtitle"))
+        .build();
+    row.set_tooltip_text(Some(t!("row_voice_key_interrupt_tooltip").as_ref()));
+    let list = gtk4::StringList::new(&[
+        t!("voice_key_interrupt_stop").as_ref(),
+        t!("voice_key_interrupt_continue").as_ref(),
+    ]);
+    row.set_model(Some(&list));
+    row.set_selected(u32::from(
+        state.borrow().config.engine.voice.key_interrupt == VoiceKeyInterrupt::Continue,
+    ));
+    let state_c = state.clone();
+    row.connect_selected_notify(move |row| {
+        let mut s = state_c.borrow_mut();
+        if s.updating {
+            return;
+        }
+        s.config.engine.voice.key_interrupt = if row.selected() == 1 {
+            VoiceKeyInterrupt::Continue
+        } else {
+            VoiceKeyInterrupt::Stop
+        };
+        save_and_notify(&s.config, "voice_key_interrupt");
+    });
+    row
+}
+
+/// 음성 입력 그룹의 켜기/끄기 스위치 행. 제목·부제·툴팁 키는 `<base>`·`<base>_subtitle`·`<base>_tooltip`.
+fn build_voice_switch_row(
+    state: &State,
+    base: &'static str,
+    get: fn(&unim::config::Config) -> bool,
+    set: fn(&mut unim::config::Config, bool),
+    notify_key: &'static str,
+) -> adw::SwitchRow {
+    let row = adw::SwitchRow::builder()
+        .title(t!(base))
+        .subtitle(t!(format!("{base}_subtitle")))
+        .build();
+    row.set_tooltip_text(Some(t!(format!("{base}_tooltip")).as_ref()));
+    row.set_active(get(&state.borrow().config));
+    let state_c = state.clone();
+    row.connect_active_notify(move |row| {
+        let mut s = state_c.borrow_mut();
+        if s.updating {
+            return;
+        }
+        set(&mut s.config, row.is_active());
+        save_and_notify(&s.config, notify_key);
+    });
+    row
+}
+
+/// 음성 입력 마이크 콤보 행. 첫 항목은 "시스템 기본"(빈 값).
+///
+/// 장치 목록(`pactl list sources`)은 백그라운드로 읽는다(UI 를 막지 않음). 읽는 동안·`pactl` 이 없을 때는
+/// 저장된 값만 보여 준다. 저장된 마이크가 지금 목록에 없으면 "이름 (연결 안 됨)" 으로 남겨 값을 잃지 않는다.
+fn build_voice_microphone_row(state: &State) -> adw::ComboRow {
+    use unim_gui_common::audio_devices::{list_sources, run_async, AudioSource};
+
+    let row = adw::ComboRow::builder()
+        .title(t!("row_voice_microphone"))
+        .subtitle(t!("row_voice_microphone_subtitle"))
+        .build();
+    row.set_tooltip_text(Some(t!("row_voice_microphone_tooltip").as_ref()));
+    let saved = state.borrow().config.engine.voice.microphone.clone();
+    // names[i] = i 번째 항목의 장치 이름 (0 = 시스템 기본 = 빈 문자열)
+    let names: std::rc::Rc<std::cell::RefCell<Vec<String>>> =
+        std::rc::Rc::new(std::cell::RefCell::new(vec![String::new()]));
+    let list = gtk4::StringList::new(&[t!("voice_microphone_default").as_ref()]);
+    if !saved.is_empty() {
+        list.append(&saved);
+        names.borrow_mut().push(saved.clone());
+    }
+    row.set_model(Some(&list));
+    row.set_selected(if saved.is_empty() { 0 } else { 1 });
+    {
+        let state_c = state.clone();
+        let names_c = names.clone();
+        row.connect_selected_notify(move |row| {
+            let mut s = state_c.borrow_mut();
+            if s.updating {
+                return;
+            }
+            let Some(name) = names_c.borrow().get(row.selected() as usize).cloned() else {
+                return;
+            };
+            s.config.engine.voice.microphone = name;
+            save_and_notify(&s.config, "voice_microphone");
+        });
+    }
+
+    let (tx, rx) = std::sync::mpsc::channel::<Vec<AudioSource>>();
+    run_async(list_sources, move |v| {
+        let _ = tx.send(v);
+    });
+    let row_weak = row.downgrade();
+    let state_c = state.clone();
+    glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
+        let Some(row) = row_weak.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        match rx.try_recv() {
+            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(_) => glib::ControlFlow::Break,
+            Ok(devices) => {
+                if devices.is_empty() {
+                    return glib::ControlFlow::Break; // 목록을 못 얻음 — 저장된 값만 둔다
+                }
+                // 목록이 오기 전에 사용자가 고른 값이 있으면 그것을 유지한다(옛 saved 로 되돌리지 않음).
+                let saved = state_c.borrow().config.engine.voice.microphone.clone();
+                // 항목을 바꾸면 선택 알림이 나오므로 저장 신호를 막고 한꺼번에 다시 채운다.
+                state_c.borrow_mut().updating = true;
+                let mut labels: Vec<String> = vec![t!("voice_microphone_default").to_string()];
+                let mut ids: Vec<String> = vec![String::new()];
+                for d in &devices {
+                    labels.push(d.description.clone());
+                    ids.push(d.name.clone());
+                }
+                let mut sel = 0;
+                if let Some(i) = ids.iter().position(|n| *n == saved) {
+                    sel = i;
+                } else if !saved.is_empty() {
+                    labels.push(t!("voice_microphone_missing", name = saved.as_str()).to_string());
+                    ids.push(saved.clone());
+                    sel = ids.len() - 1;
+                }
+                let refs: Vec<&str> = labels.iter().map(|s| s.as_str()).collect();
+                list.splice(0, list.n_items(), &refs);
+                *names.borrow_mut() = ids;
+                row.set_selected(sel as u32);
+                state_c.borrow_mut().updating = false;
+                glib::ControlFlow::Break
+            }
+        }
+    });
+    row
+}
+
+/// 음성 입력 연산 장치 콤보 행 (자동 / GPU / CPU).
+///
+/// 이 컴퓨터의 GPU 를 백그라운드에서 조사해(`unim-voice --list-devices`, UI 를 막지 않음) 결과가 오면
+/// 행을 갱신한다. GPU 가 있으면 "GPU" 선택지에 장치 이름을 붙이고, **없음이 확인되면** 행 전체를
+/// 비활성으로 두고 부제로 이유를 알린다(저장된 값은 건드리지 않는다). 확인 중·알 수 없음은 평소대로 쓴다.
+fn build_voice_backend_row(state: &State) -> adw::ComboRow {
+    use unim::config::VoiceBackend;
+    use unim_gui_common::voice_devices::{probe_async, GpuProbe};
+
+    let row = adw::ComboRow::builder()
+        .title(t!("row_voice_backend"))
+        .subtitle(t!("row_voice_backend_subtitle"))
+        .build();
+    row.set_tooltip_text(Some(t!("row_voice_backend_tooltip").as_ref()));
+    let list = gtk4::StringList::new(&[
+        t!("voice_backend_auto").as_ref(),
+        t!("voice_backend_gpu").as_ref(),
+        t!("voice_backend_cpu").as_ref(),
+    ]);
+    row.set_model(Some(&list));
+    {
+        let s = state.borrow();
+        row.set_selected(match s.config.engine.voice.backend {
+            VoiceBackend::Auto => 0,
+            VoiceBackend::Gpu => 1,
+            VoiceBackend::Cpu => 2,
+        });
+    }
+    {
+        let state_c = state.clone();
+        row.connect_selected_notify(move |row| {
+            let mut s = state_c.borrow_mut();
+            if s.updating {
+                return;
+            }
+            s.config.engine.voice.backend = match row.selected() {
+                1 => VoiceBackend::Gpu,
+                2 => VoiceBackend::Cpu,
+                _ => VoiceBackend::Auto,
+            };
+            save_and_notify(&s.config, "voice_backend");
+        });
+    }
+
+    // GPU 조사 — 결과는 채널로 받아 메인 스레드 타이머에서 행에 반영한다.
+    let (tx, rx) = std::sync::mpsc::channel::<GpuProbe>();
+    probe_async(move |r| {
+        let _ = tx.send(r);
+    });
+    let row_weak = row.downgrade();
+    let list_c = list.clone();
+    let state_c = state.clone();
+    glib::timeout_add_local(std::time::Duration::from_millis(150), move || {
+        let Some(row) = row_weak.upgrade() else {
+            return glib::ControlFlow::Break;
+        };
+        match rx.try_recv() {
+            Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
+            Err(_) => glib::ControlFlow::Break,
+            Ok(probe) => {
+                if let Some(name) = probe.first_name() {
+                    // 항목을 바꾸면 선택이 흔들리므로 저장 신호를 막고 선택을 복원한다.
+                    let sel = row.selected();
+                    state_c.borrow_mut().updating = true;
+                    list_c.splice(1, 1, &[t!("voice_backend_gpu_named", name = name).as_ref()]);
+                    row.set_selected(sel);
+                    state_c.borrow_mut().updating = false;
+                } else if probe.blocks_setting() {
+                    row.set_sensitive(false);
+                    row.set_subtitle(&t!("row_voice_backend_no_gpu"));
+                }
+                glib::ControlFlow::Break
+            }
+        }
+    });
+    row
+}
+
+/// 음성 인식 모델 콤보 — 연산 장치 행 바로 아래. 모델은 파일이라 없을 수 있으므로 부제로
+/// 위치와 "없으면 자동" 을 알린다.
+fn build_voice_model_row(state: &State) -> adw::ComboRow {
+    use unim::config::VoiceModel;
+
+    let row = adw::ComboRow::builder()
+        .title(t!("row_voice_model"))
+        .subtitle(t!("row_voice_model_subtitle"))
+        .build();
+    row.set_tooltip_text(Some(t!("row_voice_model_tooltip").as_ref()));
+    let list = gtk4::StringList::new(&[
+        t!("voice_model_auto").as_ref(),
+        t!("voice_model_whisper_turbo").as_ref(),
+        t!("voice_model_whisper_ko_dys").as_ref(),
+        t!("voice_model_qwen_ko_dys").as_ref(),
+    ]);
+    row.set_model(Some(&list));
+    {
+        let s = state.borrow();
+        row.set_selected(match s.config.engine.voice.model {
+            VoiceModel::Auto => 0,
+            VoiceModel::WhisperTurbo => 1,
+            VoiceModel::WhisperTurboKoDys => 2,
+            VoiceModel::Qwen3Asr06bKoDys => 3,
+        });
+    }
+    let state_c = state.clone();
+    row.connect_selected_notify(move |row| {
+        let mut s = state_c.borrow_mut();
+        if s.updating {
+            return;
+        }
+        s.config.engine.voice.model = match row.selected() {
+            1 => VoiceModel::WhisperTurbo,
+            2 => VoiceModel::WhisperTurboKoDys,
+            3 => VoiceModel::Qwen3Asr06bKoDys,
+            _ => VoiceModel::Auto,
+        };
+        save_and_notify(&s.config, "voice_model");
+    });
+    row
+}
+
 fn build_accessibility_group(state: &State) -> adw::PreferencesGroup {
     let group = adw::PreferencesGroup::builder()
         .title(t!("group_accessibility"))

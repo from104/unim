@@ -186,6 +186,17 @@ impl InputEngine {
         self.learn_obs = Some(super::engine::PreeditLearnObs { head, tail });
     }
 
+    /// 커서 바로 앞 글자 — 앱이 surrounding 을 알려 줬고 낡지 않았을 때만. 칸 맨 앞이면 `None`.
+    /// 외부 입력원(음성) 커밋 앞에 띄어쓰기를 넣을지 정하는 데 쓴다.
+    pub fn char_before_cursor(&self) -> Option<char> {
+        if !self.surrounding_seen || self.surrounding_stale || self.surrounding_cursor == 0 {
+            return None;
+        }
+        self.surrounding_text
+            .chars()
+            .nth(self.surrounding_cursor as usize - 1)
+    }
+
     /// Surrounding text를 반환합니다.
     pub fn surrounding_text(&self) -> (&str, u32, u32) {
         (

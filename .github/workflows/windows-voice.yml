@@ -1,0 +1,132 @@
+name: Windows Voice Probe
+
+# 음성 입력 Windows 이식 S0 탐침 (docs/dev/architecture/voice-windows-port-plan.md §4).
+# unim-voice.exe + transcribe.dll + ggml-*.dll 을 zip 으로 묶어 아티팩트로 올린다.
+# ggml Vulkan 셰이더 빌드가 무거워 본 MSI 워크플로(windows-msi.yml)와 분리했다.
+on:
+  pull_request:
+    paths:
+      - 'unim-voice/**'
+      - 'Cargo.lock'
+      - '.github/workflows/windows-voice.yml'
+  push:
+    branches: ['from104/feat-voice-*']
+  workflow_dispatch:
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: '-Dwarnings'
+  # 고정 — 바꾸면 캐시 키도 같이 바뀐다.
+  VULKAN_SDK_VERSION: '1.4.309.0'
+
+concurrency:
+  group: windows-voice-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-voice:
+    name: Build unim-voice (MSVC, Vulkan, dynamic backends)
+    runs-on: windows-2022
+    timeout-minutes: 90
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain (stable, MSVC)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cargo cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: windows-voice-msvc
+          cache-targets: true
+          cache-on-failure: true
+
+      - name: Install Vulkan SDK (glslc 포함)
+        # LunarG SDK 를 설치하고 VULKAN_SDK 를 설정한다. SDK 는 캐시한다.
+        uses: jakoch/install-vulkan-sdk-action@v1.2.5
+        with:
+          vulkan_version: ${{ env.VULKAN_SDK_VERSION }}
+          install_runtime: false
+          install_swiftshader: false
+          cache: true
+          stripdown: true
+
+      - name: Check glslc
+        shell: pwsh
+        run: |
+          Write-Host "VULKAN_SDK=$env:VULKAN_SDK"
+          & "$env:VULKAN_SDK\Bin\glslc.exe" --version
+
+      - name: Install SPIRV-Headers (ggml-vulkan find_package)
+        # ggml-vulkan 은 find_package(SPIRV-Headers CONFIG) 를 부른다. 줄인(stripdown) SDK 에는
+        # 그 CMake 설정 파일이 없어(첫 CI 실측) SDK 와 같은 태그의 헤더를 받아 설치하고
+        # CMAKE_PREFIX_PATH(환경 변수 — CMake 가 직접 읽는다)에 더한다. 헤더 전용이라 몇 초.
+        shell: pwsh
+        run: |
+          $src = "$env:RUNNER_TEMP\spirv-headers-src"
+          $dst = "$env:RUNNER_TEMP\spirv-headers"
+          git clone --depth 1 --branch "vulkan-sdk-$env:VULKAN_SDK_VERSION" https://github.com/KhronosGroup/SPIRV-Headers.git $src
+          cmake -S $src -B "$src\build" -DCMAKE_INSTALL_PREFIX="$dst" -DSPIRV_HEADERS_ENABLE_TESTS=OFF -DSPIRV_HEADERS_ENABLE_INSTALL=ON
+          cmake --install "$src\build"
+          if (-not (Get-ChildItem -Recurse $dst -Filter 'SPIRV-HeadersConfig.cmake')) { throw 'SPIRV-HeadersConfig.cmake 없음' }
+          "CMAKE_PREFIX_PATH=$dst" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: cargo build (release, vulkan + dynamic-backends)
+        run: cargo build --release -p unim-voice --features vulkan,dynamic-backends --locked
+
+      - name: Cargo test (unim-voice)
+        run: cargo test --release -p unim-voice --features vulkan,dynamic-backends --locked
+
+      - name: Package zip
+        shell: pwsh
+        run: |
+          $rel = "target/release"
+          $stage = "unim-voice-windows-probe"
+          Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory $stage | Out-Null
+          Copy-Item "$rel/unim-voice.exe" $stage
+          # -sys build.rs(stage_windows_dlls)는 OUT_DIR 의 4 단계 위를 "프로필 폴더"로 보고 DLL 을
+          # 복사한다. 새 cargo 의 build 폴더 배치(build/<crate>/<hash>/out)에서는 그 자리가
+          # target/release/build 라 DLL 이 거기 떨어진다(CI 실측). 그런데 rust-cache 가 완전히
+          # 맞으면 build.rs 가 다시 돌지 않아 그 복사본이 없다(2026-12-04 a3a25aa 실측) — 그래서
+          # -sys 의 설치 위치(out/bin, 캐시에 남는다)를 먼저 보고, 해시 폴더가 여럿이면 최신 것을 쓴다.
+          Write-Host "--- DLL 후보 ---"
+          $bins = @(Get-ChildItem "$rel/build/transcribe-cpp-sys/*/out/bin" -Directory -ErrorAction SilentlyContinue |
+                    Sort-Object LastWriteTime -Descending | Select-Object -First 1 | ForEach-Object { "$($_.FullName)/*.dll" })
+          $cands = @(Get-ChildItem @($bins + "$rel/*.dll", "$rel/build/*.dll") -ErrorAction SilentlyContinue |
+                     Where-Object { $_.Name -match '^(transcribe|ggml.*)\.dll$' })
+          $cands | ForEach-Object { Write-Host $_.FullName }
+          $cands | Group-Object Name | ForEach-Object { Copy-Item $_.Group[0].FullName $stage }
+          Write-Host "--- 산출물 ---"
+          Get-ChildItem $stage | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
+          if (-not (Test-Path "$stage/transcribe.dll")) {
+            Write-Host "--- 진단: target/release 아래 모든 DLL ---"
+            Get-ChildItem $rel -Recurse -Filter *.dll -ErrorAction SilentlyContinue | Select-Object -First 60 | ForEach-Object { Write-Host $_.FullName }
+            throw "transcribe.dll 이 산출물에 없다 (dynamic-backends 가 적용되지 않음)"
+          }
+          if (-not (Get-ChildItem "$stage/ggml-*.dll")) { throw "ggml-*.dll 이 산출물에 없다" }
+          Copy-Item scripts/ci/voice-probe-README.txt "$stage/README.txt"
+          $sha = "${{ github.sha }}".Substring(0, 7)
+          $zip = "unim-voice-windows-probe-$sha.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zip
+          "ZIP_NAME=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Get-Item $zip | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+
+      - name: Smoke test (--help, --list-devices)
+        shell: pwsh
+        run: |
+          # 러너에는 GPU 가 없으므로 장치 목록은 비어도 된다 — 뜨고 끝나는지만 본다.
+          .\unim-voice-windows-probe\unim-voice.exe --help
+          .\unim-voice-windows-probe\unim-voice.exe --list-devices
+          if ($LASTEXITCODE -ne 0) { throw "--list-devices 종료 코드 $LASTEXITCODE" }
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ZIP_NAME }}
+          path: ${{ env.ZIP_NAME }}
+          if-no-files-found: error
+          retention-days: 14

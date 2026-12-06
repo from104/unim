@@ -7,7 +7,7 @@
 #   tag    : fedora43 | fedora44 | el10  (매니페스트 접미사)
 #   --smoke: dnf 실설치 + %preun 실행(제거) 검증까지
 #
-# 게이트는 linux-rpm.yml 의 것을 그대로 옮겼다: 정확히 11개(10 x86_64 +
+# 게이트는 linux-rpm.yml 의 것을 그대로 옮겼다: 정확히 12개(11 x86_64 +
 # 1 noarch), %{_libdir} 경로, GNOME 확장 .mo, (스모크 시) Recommends 실재.
 
 set -euo pipefail
@@ -64,8 +64,8 @@ for f in "${rpms[@]}"; do
     fi
     echo "  ok  $base ($size bytes)"
 done
-if [ "$count" -ne 11 ]; then
-    echo "❌ .rpm 개수가 11이 아니다 (실제 $count) — 구성 변경 또는 debuginfo 누출 의심"
+if [ "$count" -ne 12 ]; then
+    echo "❌ .rpm 개수가 12가 아니다 (실제 $count) — 구성 변경 또는 debuginfo 누출 의심"
     exit 1
 fi
 
@@ -98,7 +98,7 @@ if [ "$SMOKE" = "--smoke" ]; then
         echo "⚠️  gtk3 immodules 파일트리거 미확인 — unim-im-gtk %post/%postun 검토 신호"
     fi
     # Recommends(약한 의존)는 설치 실패를 안 내므로 이름 실재를 별도 게이트.
-    for p in google-noto-sans-cjk-fonts pulseaudio-utils alsa-utils fontconfig gnome-shell; do
+    for p in google-noto-sans-cjk-fonts pulseaudio-utils alsa-utils fontconfig gnome-shell mesa-vulkan-drivers; do
         if ! dnf repoquery --whatprovides "$p" | grep -q .; then
             echo "❌ 의존 대상 '$p' 를 저장소에서 찾지 못했다"
             exit 1
@@ -132,4 +132,4 @@ if [ "$SMOKE" = "--smoke" ]; then
 fi
 
 rpmlint rpms/*.rpm || true
-echo "✅ build-rpm ${TAG}: ${CARGO_VER}-${SPEC_REL} — 11개 .rpm + SHA256SUMS-${TAG}"
+echo "✅ build-rpm ${TAG}: ${CARGO_VER}-${SPEC_REL} — 12개 .rpm + SHA256SUMS-${TAG}"

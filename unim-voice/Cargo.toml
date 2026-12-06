@@ -1,0 +1,45 @@
+[package]
+name = "unim-voice"
+version.workspace = true
+edition = "2021"
+description = "UNIM on-device voice input (speech-to-text) service"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "unim-voice"
+path = "src/main.rs"
+
+[features]
+# 기본은 CPU 빌드 — glslc 가 없는 CI·배포판 컨테이너에서도 빌드된다.
+# Vulkan 가속은 `--features vulkan` (glslc·SPIR-V 헤더 필요, voice-input-plan.md §4).
+default = []
+vulkan = ["transcribe-cpp/vulkan"]
+# Windows 배포용: transcribe.dll·ggml-*.dll(ISA 별 CPU 변형·Vulkan)을 exe 옆에 두고 실행 때 고른다.
+# 정적 빌드는 CI CPU 에 맞춰 컴파일돼 다른 PC 에서 잘못된 명령(SIGILL)이 날 수 있고,
+# Vulkan 정적 링크는 vulkan-1.dll 이 없는 PC 에서 exe 가 아예 뜨지 않는다(voice-windows-port-plan.md §3.1).
+# Windows 에서는 -sys 의 build.rs(stage_windows_dlls)가 DLL 을 target/<profile>/ 에 복사한다.
+dynamic-backends = ["transcribe-cpp/dynamic-backends"]
+
+[dependencies]
+unim = { path = ".." }
+# 평가(2026-11-08 보고서)와 같은 transcribe.cpp 5700f12 = 0.4.1 로 고정.
+# default-features=false: macOS 용 metal 기본 기능을 끈다.
+transcribe-cpp = { version = "=0.4.1", default-features = false }
+# 바인딩이 -sys 를 `^0.4.1` 로 물어 0.4.2 가 풀리면 "native library version mismatch" — 함께 고정한다.
+transcribe-cpp-sys = { version = "=0.4.1", default-features = false }
+clap = { version = "4.5.1", features = ["derive"] }
+hound = "3"
+serde_yaml = "0.9"
+dirs = "5.0"
+
+# 서비스 모드(--serve)·마이크 캡처·D-Bus 커밋은 Unix 전용. Windows 는 S0 에서 --wav·--list-devices 만(plan §3.2).
+[target.'cfg(unix)'.dependencies]
+unim-dbus = { path = "../unim-dbus" }
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
+zbus = { version = "4", default-features = false, features = ["tokio"] }
+
+# --probe-hotkey (RegisterHotKey). popup-win 과 같은 windows 0.62.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }

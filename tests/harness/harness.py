@@ -110,6 +110,37 @@ def _gdbus(method: str, *args: str) -> str:
     return r.stdout.strip()
 
 
+VOICE_DBUS_ARGS = ["--session", "-d", "org.atit.unim.Voice", "-o", "/org/atit/unim/Voice"]
+
+
+def _voice_call(method: str) -> None:
+    subprocess.run(["gdbus", "call", *VOICE_DBUS_ARGS, "-m", f"org.atit.unim.Voice.{method}"],
+                   capture_output=True, text=True, check=True)
+
+
+def _voice_state() -> str:
+    r = subprocess.run(["gdbus", "call", *VOICE_DBUS_ARGS, "-m", "org.freedesktop.DBus.Properties.Get",
+                        "org.atit.unim.Voice", "State"], capture_output=True, text=True)
+    m = re.search(r"'(\w+)'", r.stdout)
+    return m.group(1) if (r.returncode == 0 and m) else "-"
+
+
+def _voice_bar_viewable(shot: Path | None = None) -> bool:
+    """popup-service **큰** 음성 막대(제목 unim-voice-bar, 너비 400px 이상)가 화면에 보이는가. 보이면 화면 전체를 찍는다.
+
+    작은 막대(너비 약 120px)는 대기 중에도 늘 떠 있으므로 너비로 구분한다."""
+    r = subprocess.run(["xdotool", "search", "--name", "^unim-voice-bar$"],
+                       capture_output=True, text=True)
+    for wid in r.stdout.split():
+        info = subprocess.run(["xwininfo", "-id", wid], capture_output=True, text=True).stdout
+        m = re.search(r"Width:\s*(\d+)", info)
+        if "IsViewable" in info and m and int(m.group(1)) >= 400:
+            if shot is not None and shutil.which("import"):
+                subprocess.run(["import", "-window", "root", str(shot)], capture_output=True)
+            return True
+    return False
+
+
 def daemon_alive() -> bool:
     try:
         _gdbus("GetGlobalMode")
@@ -481,7 +512,11 @@ class ScenarioResult:
 def _match(expect: dict, render: dict | None) -> bool:
     if render is None:
         return False
-    return all(render.get(k) == v for k, v in expect.items())
+    # 값이 {"contains": "..."} 이면 부분 일치(인식 결과처럼 앞뒤가 흔들리는 텍스트용).
+    return all(
+        (v["contains"] in (render.get(k) or ""))
+        if isinstance(v, dict) and "contains" in v else render.get(k) == v
+        for k, v in expect.items())
 
 
 def _wait_for(app: RunningApp, field: str, expect: dict,
@@ -520,6 +555,11 @@ def run_scenario(app_name: str, sc: dict, *,
     skip_reason = (sc.get("skip_apps") or {}).get(app_name, "")
     if skip_reason:
         res.skipped = skip_reason
+        return res
+    # 실행 환경이 갖춰야 하는 환경변수(예: 음성 모델 경로) — 없으면 건너뛴다(CI 기본 경로 무영향).
+    missing = [v for v in sc.get("requires_env", []) if not os.environ.get(v)]
+    if missing:
+        res.skipped = "환경변수 없음: " + ", ".join(missing)
         return res
 
     spec = APPS[app_name]
@@ -672,9 +712,96 @@ def run_scenario(app_name: str, sc: dict, *,
                 _gdbus("TriggerAction", step["trigger"])
                 action = f"trigger {step['trigger']}"
                 time.sleep(0.3)
+            elif "external" in step:
+                # 외부 입력원 커밋(음성 입력 경로) — 데몬 반환값(bool)도 단언한다.
+                want = bool(step.get("returns", True))
+                out = _gdbus("CommitExternalText", step["external"], "harness")
+                got = "true" in out
+                action = f"external {step['external']!r} → {got}"
+                if got != want:
+                    action += f" (기대 {want})"
+                    res.steps.append(StepResult(i, action, False, {"returns": want},
+                                                {"returns": got}, 0))
+                    all_ok = False
+                    break
+                time.sleep(0.2)
+            elif "voice_wav" in step:
+                # 실제 unim-voice 로 wav 를 인식해 커밋한다. 모델·바이너리는 환경변수
+                # (UNIM_VOICE_MODEL·UNIM_VOICE_BIN) — 시나리오의 requires_env 로 게이트.
+                cmd = [os.environ.get("UNIM_VOICE_BIN", "unim-voice"),
+                       "--wav", os.path.expandvars(step["voice_wav"]),
+                       "--model", os.environ["UNIM_VOICE_MODEL"],
+                       "--backend", os.environ.get("UNIM_VOICE_BACKEND", "cpu"),
+                       "--commit"]
+                if "prompt" in step:
+                    cmd += ["--prompt", step["prompt"]]
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+                action = f"voice_wav {Path(step['voice_wav']).name} rc={r.returncode}"
+                if r.returncode != 0:
+                    action += " " + r.stderr.strip().splitlines()[-1:][0] if r.stderr.strip() else ""
+                    res.steps.append(StepResult(i, action, False, {"rc": 0},
+                                                {"rc": r.returncode}, 0))
+                    all_ok = False
+                    break
+            elif "voice_serve" in step:
+                # 상주 모드 e2e: unim-voice --serve 를 띄우고 가짜 마이크(feed_wav.py)로 wav 를
+                # 실시간 속도로 흘린다 → Toggle → 쉼에서 커밋 → 오래 조용해 저절로 꺼질 때까지
+                # State 를 지켜본다. 기대 상태 흐름: loading → idle → listening → … → idle.
+                vs = step["voice_serve"]
+                wav = os.path.expandvars(vs["wav"])
+                feeder = f"python3 {REPO / 'tests/harness/feed_wav.py'} {wav}"
+                env = dict(os.environ, UNIM_VOICE_CAPTURE_CMD=feeder)
+                vlog = OUT_DIR / f"{app_name}-{sc['name']}-voice.log"
+                with open(vlog, "w") as lf:
+                    proc = subprocess.Popen(
+                        [os.environ.get("UNIM_VOICE_BIN", "unim-voice"), "--serve",
+                         "--model", os.environ["UNIM_VOICE_MODEL"],
+                         "--backend", os.environ.get("UNIM_VOICE_BACKEND", "cpu"),
+                         "--idle-secs", str(vs.get("idle_secs", 3))],
+                        env=env, stdout=subprocess.DEVNULL, stderr=lf)
+                seen: list[str] = []
+                # popup-service 를 함께 띄운 L3(UNIM_EXPECT_VOICE_BAR=1)에서는 듣는 동안 음성 막대
+                # 창이 보이는지도 본다. 막대가 떠 있는데 글이 그대로 들어가면 포커스를 안 뺏은 것이다.
+                want_bar = os.environ.get("UNIM_EXPECT_VOICE_BAR") == "1"
+                bar_seen = False
+                try:
+                    deadline = time.time() + 300
+                    while time.time() < deadline and proc.poll() is None and _voice_state() != "idle":
+                        time.sleep(0.5)
+                    seen.append(_voice_state())
+                    if seen[-1] == "idle":
+                        _voice_call("Toggle")
+                        deadline = time.time() + vs.get("timeout", 120)
+                        while time.time() < deadline:
+                            st = _voice_state()
+                            if st != seen[-1]:
+                                seen.append(st)
+                            if want_bar and not bar_seen and st in ("listening", "processing"):
+                                bar_seen = _voice_bar_viewable(
+                                    OUT_DIR / f"{app_name}-{sc['name']}-voice-bar.png")
+                            if "listening" in seen and st == "idle":
+                                break
+                            time.sleep(0.1)
+                finally:
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=10)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                want = vs.get("states", ["idle", "listening", "idle"])
+                got_ok = all(w in seen for w in want) and seen[-1] == want[-1]
+                action = f"voice_serve states={'>'.join(seen)} (log {vlog.name})"
+                if want_bar:
+                    action += f" bar={'보임' if bar_seen else '안 보임'}"
+                    got_ok = got_ok and bar_seen
+                if not got_ok:
+                    res.steps.append(StepResult(i, action, False, {"states": want},
+                                                {"states": seen}, 0))
+                    all_ok = False
+                    break
             else:
                 raise RuntimeError(
-                    f"스텝 {i}: key/keys/click/mode/wait 중 하나가 필요하다")
+                    f"스텝 {i}: key/keys/click/mode/wait/trigger/external/voice_wav/voice_serve 중 하나가 필요하다")
 
             expect = step.get("expect")
             check_field = step.get("field", field)
