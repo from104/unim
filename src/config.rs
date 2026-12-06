@@ -737,7 +737,7 @@ impl VoiceBackend {
 /// 음성 인식 모델 — `engine.voice.model`
 ///
 /// `Auto`(기본)는 실제로 쓰는 연산 장치에 따라 고른다: GPU 면 whisper 구음장애 학습판, CPU 면
-/// Qwen3-ASR 0.6B 구음장애 학습판. 나머지는 그 모델을 못 박는다(파일이 없으면 자동으로 내려간다).
+/// Qwen3-ASR 0.6B(구음장애 학습판 → 기본판). 나머지는 그 모델을 못 박는다(파일이 없으면 자동으로 내려간다).
 /// 모델 파일은 `~/.local/share/unim/models/`(Windows `%LOCALAPPDATA%\unim\models\`)에 둔다.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum VoiceModel {
@@ -750,6 +750,9 @@ pub enum VoiceModel {
     /// Qwen3-ASR 0.6B 구음장애 학습판
     #[serde(rename = "qwen3-asr-0.6b-ko-dys")]
     Qwen3Asr06bKoDys,
+    /// Qwen3-ASR 0.6B 기본판
+    #[serde(rename = "qwen3-asr-0.6b")]
+    Qwen3Asr06b,
     /// 장치별 자동. 알 수 없는 값도 여기로 읽는다(`other` 는 마지막 변형이어야 한다).
     #[default]
     #[serde(rename = "auto", other)]
@@ -764,6 +767,7 @@ impl VoiceModel {
             Self::WhisperTurbo => "whisper-turbo",
             Self::WhisperTurboKoDys => "whisper-turbo-ko-dys",
             Self::Qwen3Asr06bKoDys => "qwen3-asr-0.6b-ko-dys",
+            Self::Qwen3Asr06b => "qwen3-asr-0.6b",
         }
     }
 
@@ -774,6 +778,7 @@ impl VoiceModel {
             "whisper-turbo" => Some(Self::WhisperTurbo),
             "whisper-turbo-ko-dys" => Some(Self::WhisperTurboKoDys),
             "qwen3-asr-0.6b-ko-dys" => Some(Self::Qwen3Asr06bKoDys),
+            "qwen3-asr-0.6b" => Some(Self::Qwen3Asr06b),
             _ => None,
         }
     }
@@ -2526,6 +2531,7 @@ engine:
             VoiceModel::WhisperTurbo,
             VoiceModel::WhisperTurboKoDys,
             VoiceModel::Qwen3Asr06bKoDys,
+            VoiceModel::Qwen3Asr06b,
         ] {
             let mut c = Config::default();
             c.engine.voice.model = m;

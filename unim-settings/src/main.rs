@@ -352,7 +352,7 @@ fn push_voice_backend_to_ui(ui: &SettingsWindow, backend: unim::config::VoiceBac
     ui.set_voice_backend_locked(probe.is_some_and(|p| p.blocks_setting()));
 }
 
-/// `engine.voice.model` → 인식 모델 콤보(순서: 자동/whisper 기본/whisper 구음장애/Qwen 구음장애).
+/// `engine.voice.model` → 인식 모델 콤보(순서: 자동/whisper 기본/whisper 구음장애/Qwen 기본/Qwen 구음장애).
 fn push_voice_model_to_ui(ui: &SettingsWindow, model: unim::config::VoiceModel) {
     use unim::config::VoiceModel;
     let tr = ui.global::<Tr>();
@@ -360,13 +360,15 @@ fn push_voice_model_to_ui(ui: &SettingsWindow, model: unim::config::VoiceModel) 
         tr.get_voice_model_auto(),
         tr.get_voice_model_whisper_turbo(),
         tr.get_voice_model_whisper_ko_dys(),
+        tr.get_voice_model_qwen(),
         tr.get_voice_model_qwen_ko_dys(),
     ]));
     ui.set_voice_model_index(match model {
         VoiceModel::Auto => 0,
         VoiceModel::WhisperTurbo => 1,
         VoiceModel::WhisperTurboKoDys => 2,
-        VoiceModel::Qwen3Asr06bKoDys => 3,
+        VoiceModel::Qwen3Asr06b => 3,
+        VoiceModel::Qwen3Asr06bKoDys => 4,
     });
 }
 
@@ -376,7 +378,8 @@ fn voice_model_from_index(i: i32) -> unim::config::VoiceModel {
     match i {
         1 => VoiceModel::WhisperTurbo,
         2 => VoiceModel::WhisperTurboKoDys,
-        3 => VoiceModel::Qwen3Asr06bKoDys,
+        3 => VoiceModel::Qwen3Asr06b,
+        4 => VoiceModel::Qwen3Asr06bKoDys,
         _ => VoiceModel::Auto,
     }
 }
@@ -2614,7 +2617,8 @@ mod tests {
         assert_eq!(voice_model_from_index(0), VoiceModel::Auto);
         assert_eq!(voice_model_from_index(1), VoiceModel::WhisperTurbo);
         assert_eq!(voice_model_from_index(2), VoiceModel::WhisperTurboKoDys);
-        assert_eq!(voice_model_from_index(3), VoiceModel::Qwen3Asr06bKoDys);
+        assert_eq!(voice_model_from_index(3), VoiceModel::Qwen3Asr06b);
+        assert_eq!(voice_model_from_index(4), VoiceModel::Qwen3Asr06bKoDys);
         assert_eq!(voice_model_from_index(-1), VoiceModel::Auto);
         let mut disk = Config::default();
         let mut ui = Config::default();

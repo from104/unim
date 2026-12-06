@@ -1113,6 +1113,7 @@ fn build_voice_model_row(state: &State) -> adw::ComboRow {
         t!("voice_model_auto").as_ref(),
         t!("voice_model_whisper_turbo").as_ref(),
         t!("voice_model_whisper_ko_dys").as_ref(),
+        t!("voice_model_qwen").as_ref(),
         t!("voice_model_qwen_ko_dys").as_ref(),
     ]);
     row.set_model(Some(&list));
@@ -1122,7 +1123,8 @@ fn build_voice_model_row(state: &State) -> adw::ComboRow {
             VoiceModel::Auto => 0,
             VoiceModel::WhisperTurbo => 1,
             VoiceModel::WhisperTurboKoDys => 2,
-            VoiceModel::Qwen3Asr06bKoDys => 3,
+            VoiceModel::Qwen3Asr06b => 3,
+            VoiceModel::Qwen3Asr06bKoDys => 4,
         });
     }
     let state_c = state.clone();
@@ -1134,7 +1136,8 @@ fn build_voice_model_row(state: &State) -> adw::ComboRow {
         s.config.engine.voice.model = match row.selected() {
             1 => VoiceModel::WhisperTurbo,
             2 => VoiceModel::WhisperTurboKoDys,
-            3 => VoiceModel::Qwen3Asr06bKoDys,
+            3 => VoiceModel::Qwen3Asr06b,
+            4 => VoiceModel::Qwen3Asr06bKoDys,
             _ => VoiceModel::Auto,
         };
         save_and_notify(&s.config, "voice_model");

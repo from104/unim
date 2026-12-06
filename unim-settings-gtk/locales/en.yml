@@ -79,10 +79,11 @@ voice_backend_gpu_named: "GPU (%{name})"
 voice_backend_cpu: "CPU"
 row_voice_model: "Recognition model"
 row_voice_model_subtitle: "Models are files in ~/.local/share/unim/models/. If the chosen file is missing, auto is used."
-row_voice_model_tooltip: "The model used for speech recognition. Auto uses the dysarthria-tuned whisper on a GPU and the dysarthria-tuned Qwen on the CPU. Model files live in ~/.local/share/unim/models/ (Windows: %LOCALAPPDATA%\\unim\\models\\); if the chosen file is missing, auto is used."
-voice_model_auto: "Auto (GPU: dysarthria-tuned whisper, CPU: dysarthria-tuned Qwen)"
+row_voice_model_tooltip: "The model used for speech recognition. Auto uses whisper on a GPU and Qwen on the CPU, preferring the dysarthria-tuned version when its file is present. Model files live in ~/.local/share/unim/models/ (Windows: %LOCALAPPDATA%\\unim\\models\\); if the chosen file is missing, auto is used."
+voice_model_auto: "Auto (GPU: whisper, CPU: Qwen; dysarthria-tuned first)"
 voice_model_whisper_turbo: "whisper (base)"
 voice_model_whisper_ko_dys: "whisper, dysarthria-tuned"
+voice_model_qwen: "Qwen (base)"
 voice_model_qwen_ko_dys: "Qwen, dysarthria-tuned"
 
 # Accessibility (I7 active toggle announcement)

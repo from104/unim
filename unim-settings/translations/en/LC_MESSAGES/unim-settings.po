@@ -1096,11 +1096,14 @@ msgstr "The GPU cannot be used (no GPU, or this unim-voice build has no GPU supp
 msgid "인식 모델"
 msgstr "Recognition model"
 
-msgid "자동 (GPU: whisper 구음장애 학습판 · CPU: Qwen 구음장애 학습판)"
-msgstr "Auto (GPU: dysarthria-tuned whisper, CPU: dysarthria-tuned Qwen)"
+msgid "자동 (GPU: whisper · CPU: Qwen, 구음장애 학습판 먼저)"
+msgstr "Auto (GPU: whisper, CPU: Qwen; dysarthria-tuned first)"
 
 msgid "whisper 기본"
 msgstr "whisper (base)"
+
+msgid "Qwen 기본"
+msgstr "Qwen (base)"
 
 msgid "whisper 구음장애 학습판"
 msgstr "whisper, dysarthria-tuned"

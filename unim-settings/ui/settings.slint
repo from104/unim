@@ -268,9 +268,10 @@ export global Tr {
     out property <string> voice-backend-gpu: @tr("GPU");
     out property <string> voice-backend-cpu: @tr("CPU");
     // 음성 인식 모델 콤보 — main.rs 가 voice-model-options 모델로 주입.
-    out property <string> voice-model-auto: @tr("자동 (GPU: whisper 구음장애 학습판 · CPU: Qwen 구음장애 학습판)");
+    out property <string> voice-model-auto: @tr("자동 (GPU: whisper · CPU: Qwen, 구음장애 학습판 먼저)");
     out property <string> voice-model-whisper-turbo: @tr("whisper 기본");
     out property <string> voice-model-whisper-ko-dys: @tr("whisper 구음장애 학습판");
+    out property <string> voice-model-qwen: @tr("Qwen 기본");
     out property <string> voice-model-qwen-ko-dys: @tr("Qwen 구음장애 학습판");
     out property <string> voice-model-desc: @tr("모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 자동으로 받아씁니다.");
     out property <string> voice-microphone-default: @tr("시스템 기본");

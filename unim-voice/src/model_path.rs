@@ -12,6 +12,8 @@ pub const DEFAULT_MODEL: &str = "whisper-large-v3-turbo-Q8_0.gguf";
 pub const WHISPER_KO_DYS_MODEL: &str = "whisper-turbo-ko-dys-Q8_0.gguf";
 /// Qwen3-ASR 0.6B 구음장애 학습판.
 pub const QWEN_KO_DYS_MODEL: &str = "qwen3-asr-0.6b-ko-dys-Q8_0.gguf";
+/// Qwen3-ASR 0.6B 기본판(Apache-2.0).
+pub const QWEN_MODEL: &str = "qwen3-asr-0.6b-Q8_0.gguf";
 
 /// 구체적 모델 → 파일 이름. `Auto` 는 파일이 없다.
 pub fn file_name(m: VoiceModel) -> Option<&'static str> {
@@ -20,16 +22,27 @@ pub fn file_name(m: VoiceModel) -> Option<&'static str> {
         VoiceModel::WhisperTurbo => Some(DEFAULT_MODEL),
         VoiceModel::WhisperTurboKoDys => Some(WHISPER_KO_DYS_MODEL),
         VoiceModel::Qwen3Asr06bKoDys => Some(QWEN_KO_DYS_MODEL),
+        VoiceModel::Qwen3Asr06b => Some(QWEN_MODEL),
     }
 }
 
-/// 자동 선택의 후보 순서. GPU 면 whisper 구음장애 → whisper 기본 → Qwen,
-/// CPU 면 Qwen → whisper 구음장애 → whisper 기본.
-fn auto_order(gpu: bool) -> [VoiceModel; 3] {
+/// 자동 선택의 후보 순서. GPU 면 whisper 구음장애 → whisper 기본 → Qwen 구음장애 → Qwen 기본,
+/// CPU 면 Qwen 구음장애 → Qwen 기본 → whisper 구음장애 → whisper 기본.
+fn auto_order(gpu: bool) -> [VoiceModel; 4] {
     if gpu {
-        [VoiceModel::WhisperTurboKoDys, VoiceModel::WhisperTurbo, VoiceModel::Qwen3Asr06bKoDys]
+        [
+            VoiceModel::WhisperTurboKoDys,
+            VoiceModel::WhisperTurbo,
+            VoiceModel::Qwen3Asr06bKoDys,
+            VoiceModel::Qwen3Asr06b,
+        ]
     } else {
-        [VoiceModel::Qwen3Asr06bKoDys, VoiceModel::WhisperTurboKoDys, VoiceModel::WhisperTurbo]
+        [
+            VoiceModel::Qwen3Asr06bKoDys,
+            VoiceModel::Qwen3Asr06b,
+            VoiceModel::WhisperTurboKoDys,
+            VoiceModel::WhisperTurbo,
+        ]
     }
 }
 
@@ -160,6 +173,8 @@ mod tests {
     fn auto_gpu_order() {
         let d = tmp("auto-gpu");
         let dirs = vec![d.clone()];
+        touch(&d, QWEN_MODEL);
+        assert_eq!(resolve_for_in(None, VoiceModel::Auto, true, &dirs).unwrap().1, VoiceModel::Qwen3Asr06b);
         touch(&d, QWEN_KO_DYS_MODEL);
         assert_eq!(resolve_for_in(None, VoiceModel::Auto, true, &dirs).unwrap().1, VoiceModel::Qwen3Asr06bKoDys);
         touch(&d, DEFAULT_MODEL);
@@ -177,6 +192,8 @@ mod tests {
         assert_eq!(resolve_for_in(None, VoiceModel::Auto, false, &dirs).unwrap().1, VoiceModel::WhisperTurbo);
         touch(&d, WHISPER_KO_DYS_MODEL);
         assert_eq!(resolve_for_in(None, VoiceModel::Auto, false, &dirs).unwrap().1, VoiceModel::WhisperTurboKoDys);
+        touch(&d, QWEN_MODEL);
+        assert_eq!(resolve_for_in(None, VoiceModel::Auto, false, &dirs).unwrap().1, VoiceModel::Qwen3Asr06b);
         touch(&d, QWEN_KO_DYS_MODEL);
         assert_eq!(resolve_for_in(None, VoiceModel::Auto, false, &dirs).unwrap().1, VoiceModel::Qwen3Asr06bKoDys);
         let _ = std::fs::remove_dir_all(&d);
@@ -187,7 +204,7 @@ mod tests {
         let d = tmp("none");
         let dirs = vec![d.clone()];
         let e = resolve_for_in(None, VoiceModel::Auto, true, &dirs).unwrap_err();
-        assert!(e.contains(QWEN_KO_DYS_MODEL) && e.contains(DEFAULT_MODEL) && e.contains(&d.display().to_string()), "{e}");
+        assert!(e.contains(QWEN_KO_DYS_MODEL) && e.contains(QWEN_MODEL) && e.contains(DEFAULT_MODEL) && e.contains(&d.display().to_string()), "{e}");
         let _ = std::fs::remove_dir_all(&d);
     }
 }
