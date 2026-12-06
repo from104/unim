@@ -90,9 +90,13 @@ jobs:
           Copy-Item "$rel/unim-voice.exe" $stage
           # -sys build.rs(stage_windows_dlls)는 OUT_DIR 의 4 단계 위를 "프로필 폴더"로 보고 DLL 을
           # 복사한다. 새 cargo 의 build 폴더 배치(build/<crate>/<hash>/out)에서는 그 자리가
-          # target/release/build 라 DLL 이 거기 떨어진다(CI 실측). 두 자리 다 본다.
+          # target/release/build 라 DLL 이 거기 떨어진다(CI 실측). 그런데 rust-cache 가 완전히
+          # 맞으면 build.rs 가 다시 돌지 않아 그 복사본이 없다(2026-12-04 a3a25aa 실측) — 그래서
+          # -sys 의 설치 위치(out/bin, 캐시에 남는다)를 먼저 보고, 해시 폴더가 여럿이면 최신 것을 쓴다.
           Write-Host "--- DLL 후보 ---"
-          $cands = @(Get-ChildItem "$rel/*.dll", "$rel/build/*.dll" -ErrorAction SilentlyContinue |
+          $bins = @(Get-ChildItem "$rel/build/transcribe-cpp-sys/*/out/bin" -Directory -ErrorAction SilentlyContinue |
+                    Sort-Object LastWriteTime -Descending | Select-Object -First 1 | ForEach-Object { "$($_.FullName)/*.dll" })
+          $cands = @(Get-ChildItem @($bins + "$rel/*.dll", "$rel/build/*.dll") -ErrorAction SilentlyContinue |
                      Where-Object { $_.Name -match '^(transcribe|ggml.*)\.dll$' })
           $cands | ForEach-Object { Write-Host $_.FullName }
           $cands | Group-Object Name | ForEach-Object { Copy-Item $_.Group[0].FullName $stage }
