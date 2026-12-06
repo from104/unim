@@ -2136,8 +2136,10 @@ impl InputMethodService {
     /// 반환: 실제로 커밋했으면 true. false 사유(빈 텍스트·활성 컨텍스트 없음·포커스 빠짐·
     /// 비밀번호/PIN 필드·잘못된 path)는 로그로 남긴다. 받아쓴 본문은 민감정보라 로그에 글자 수만 남긴다.
     ///
-    /// 조합 중인 글자가 있으면 `Reset` 과 같은 순서로 먼저 확정한다:
-    /// `HidePopup` → `CommitText(조합분)` → `UpdatePreeditText("")` → `CommitText(text)`.
+    /// 조합 중인 글자가 있으면 그 글자를 앞에 붙여 **한 번에** 확정한다:
+    /// `HidePopup` → `CommitText(조합분 + text)` → `UpdatePreeditText("")`.
+    /// 조합이 없으면 `HidePopup` → `UpdatePreeditText("")` → `CommitText(text)`.
+    /// (둘로 나누면 XIM 에서 순서가 뒤집힌다 — 본문 주석 참조.)
     /// 비밀번호 게이트와 flush 는 엔진 워커가 한 요청(`PrepareExternalCommit`)으로 처리한다.
     async fn commit_external_text(&self, text: &str, source: &str) -> zbus::fdo::Result<bool> {
         if text.is_empty() {
@@ -2241,26 +2243,36 @@ impl InputMethodService {
         if let Err(e) = conn.emit_signal(None::<&str>, &path, IFACE, "HidePopup", &()).await {
             emit_failed("HidePopup", e);
         }
-        if !flushed.is_empty() {
+        // 조합 글자와 외부 글자를 **한 번의** CommitText 로 보낸다. 둘로 나눠 보내면 XIM 에서
+        // 순서가 뒤집힌다 — libX11 은 아직 읽지 않은 XIM_COMMIT 을 목록 앞에 끼워 쌓는다(LIFO,
+        // imDefLkup.c `_XimRegCommitInfo`). XIM 이 둘째 신호를 잠깐 기다려 합치던 방식은 바쁜
+        // 기계에서 기다림을 넘겨 " 음성한" 이 됐다(CI 2026-12-06 2회). 프런트엔드는 받은 글이
+        // 보이는 조합 글자로 시작하면 조합창을 비운다(GTK3·GTK4·XIM). GNOME 확장·Qt 는 확정이
+        // 오면 조합을 늘 비운다.
+        let combined_flush = !flushed.is_empty();
+        if !combined_flush {
             if let Err(e) = conn
-                .emit_signal(None::<&str>, &path, IFACE, "CommitText", &(flushed.clone(),))
+                .emit_signal(None::<&str>, &path, IFACE, "UpdatePreeditText", &(String::new(), 0u32, false))
                 .await
             {
-                emit_failed("CommitText(flush)", e);
+                emit_failed("UpdatePreeditText", e);
             }
         }
+        let commit = if combined_flush { format!("{flushed}{text}") } else { text.clone() };
         if let Err(e) = conn
-            .emit_signal(None::<&str>, &path, IFACE, "UpdatePreeditText", &(String::new(), 0u32, false))
-            .await
-        {
-            emit_failed("UpdatePreeditText", e);
-        }
-        if let Err(e) = conn
-            .emit_signal(None::<&str>, &path, IFACE, "CommitText", &(text.clone(),))
+            .emit_signal(None::<&str>, &path, IFACE, "CommitText", &(commit,))
             .await
         {
             emit_failed("CommitText", e);
             return Ok(false);
+        }
+        if combined_flush {
+            if let Err(e) = conn
+                .emit_signal(None::<&str>, &path, IFACE, "UpdatePreeditText", &(String::new(), 0u32, false))
+                .await
+            {
+                emit_failed("UpdatePreeditText", e);
+            }
         }
 
         unim_log!(
