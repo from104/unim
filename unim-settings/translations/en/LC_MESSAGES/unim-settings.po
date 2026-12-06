@@ -1087,11 +1087,29 @@ msgstr "GPU"
 msgid "CPU"
 msgstr "CPU"
 
-msgid "GPU 가 없으면 CPU 로 받아씁니다. CPU 는 훨씬 느립니다(10초 말에 몇 초)."
-msgstr "Falls back to the CPU when there is no GPU. The CPU is much slower (a few seconds for 10 seconds of speech)."
+msgid "GPU 가 없거나 내장 그래픽뿐이면 CPU 로 받아씁니다. CPU 는 훨씬 느립니다(10초 말에 몇 초)."
+msgstr "Falls back to the CPU when there is no GPU or only integrated graphics. The CPU is much slower (a few seconds for 10 seconds of speech)."
 
 msgid "GPU 를 쓸 수 없어 CPU 로 받아씁니다 (GPU 가 없거나, 설치된 unim-voice 가 GPU 를 지원하지 않음)."
 msgstr "The GPU cannot be used (no GPU, or this unim-voice build has no GPU support), so the CPU is used."
+
+msgid "인식 모델"
+msgstr "Recognition model"
+
+msgid "자동 (GPU: whisper 구음장애 학습판 · CPU: Qwen 구음장애 학습판)"
+msgstr "Auto (GPU: dysarthria-tuned whisper, CPU: dysarthria-tuned Qwen)"
+
+msgid "whisper 기본"
+msgstr "whisper (base)"
+
+msgid "whisper 구음장애 학습판"
+msgstr "whisper, dysarthria-tuned"
+
+msgid "Qwen 구음장애 학습판"
+msgstr "Qwen, dysarthria-tuned"
+
+msgid "모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 자동으로 받아씁니다."
+msgstr "Models are files in ~/.local/share/unim/models/ (Windows: %LOCALAPPDATA%\\unim\\models\\). If the chosen file is missing, auto is used."
 
 msgid "연산 장치"
 msgstr "Compute device"

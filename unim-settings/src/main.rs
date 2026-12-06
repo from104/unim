@@ -352,6 +352,35 @@ fn push_voice_backend_to_ui(ui: &SettingsWindow, backend: unim::config::VoiceBac
     ui.set_voice_backend_locked(probe.is_some_and(|p| p.blocks_setting()));
 }
 
+/// `engine.voice.model` → 인식 모델 콤보(순서: 자동/whisper 기본/whisper 구음장애/Qwen 구음장애).
+fn push_voice_model_to_ui(ui: &SettingsWindow, model: unim::config::VoiceModel) {
+    use unim::config::VoiceModel;
+    let tr = ui.global::<Tr>();
+    ui.set_voice_model_options(string_model(vec![
+        tr.get_voice_model_auto(),
+        tr.get_voice_model_whisper_turbo(),
+        tr.get_voice_model_whisper_ko_dys(),
+        tr.get_voice_model_qwen_ko_dys(),
+    ]));
+    ui.set_voice_model_index(match model {
+        VoiceModel::Auto => 0,
+        VoiceModel::WhisperTurbo => 1,
+        VoiceModel::WhisperTurboKoDys => 2,
+        VoiceModel::Qwen3Asr06bKoDys => 3,
+    });
+}
+
+/// 인식 모델 콤보 인덱스 → 설정 값.
+fn voice_model_from_index(i: i32) -> unim::config::VoiceModel {
+    use unim::config::VoiceModel;
+    match i {
+        1 => VoiceModel::WhisperTurbo,
+        2 => VoiceModel::WhisperTurboKoDys,
+        3 => VoiceModel::Qwen3Asr06bKoDys,
+        _ => VoiceModel::Auto,
+    }
+}
+
 /// 마이크 조사 결과 — 목록(이름, 0 번 = 시스템 기본 = 빈 문자열). 콤보 번호 → 저장할 이름 변환에 쓴다.
 static MIC_NAMES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 /// pactl 조사로 얻은 마이크 목록(조사 전에는 비어 있다).
@@ -1408,6 +1437,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.set_voice_supported(cfg!(target_os = "linux"));
         ui.set_voice_toggle_keys(e.voice.toggle_keys.join(", ").into());
         push_voice_backend_to_ui(&ui, e.voice.backend);
+        push_voice_model_to_ui(&ui, e.voice.model);
         ui.set_voice_bar_visible(e.voice.bar_visible);
         ui.set_voice_beep(e.voice.beep);
         ui.set_voice_key_interrupt_index(voice_key_interrupt_to_index(e.voice.key_interrupt));
@@ -1507,6 +1537,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // 음성 입력 토글 단축키 — 빈 목록 허용(비우면 사용 안 함).
             e.voice.toggle_keys = split_keys(&ui.get_voice_toggle_keys());
             e.voice.backend = voice_backend_from_index(ui.get_voice_backend_index());
+            e.voice.model = voice_model_from_index(ui.get_voice_model_index());
             e.voice.bar_visible = ui.get_voice_bar_visible();
             e.voice.beep = ui.get_voice_beep();
             e.voice.key_interrupt = voice_key_interrupt_from_index(ui.get_voice_key_interrupt_index());
@@ -2575,6 +2606,21 @@ mod tests {
         ui.engine.voice.backend = VoiceBackend::Cpu;
         merge_ui_owned(&mut disk, &ui);
         assert_eq!(disk.engine.voice.backend, VoiceBackend::Cpu);
+    }
+
+    #[test]
+    fn voice_model_index_maps_and_merges() {
+        use unim::config::VoiceModel;
+        assert_eq!(voice_model_from_index(0), VoiceModel::Auto);
+        assert_eq!(voice_model_from_index(1), VoiceModel::WhisperTurbo);
+        assert_eq!(voice_model_from_index(2), VoiceModel::WhisperTurboKoDys);
+        assert_eq!(voice_model_from_index(3), VoiceModel::Qwen3Asr06bKoDys);
+        assert_eq!(voice_model_from_index(-1), VoiceModel::Auto);
+        let mut disk = Config::default();
+        let mut ui = Config::default();
+        ui.engine.voice.model = VoiceModel::Qwen3Asr06bKoDys;
+        merge_ui_owned(&mut disk, &ui);
+        assert_eq!(disk.engine.voice.model, VoiceModel::Qwen3Asr06bKoDys);
     }
 
     #[test]

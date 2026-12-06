@@ -1564,6 +1564,7 @@ fn run_engine_worker(
     let mut korean_fp = korean_context_fingerprint(&config);
     // 음성 입력 연산 장치 — 바뀌면 떠 있는 음성 서비스를 내려 다음 토글 때 새 설정으로 뜨게 한다.
     let mut voice_backend = config.engine.voice.backend;
+    let mut voice_model = config.engine.voice.model;
     // 조합 중이라 재구성을 미뤄둔 컨텍스트. 조합이 끝나는 즉시(다음 요청 진입 시)
     // 적용한다 — 자세한 근거는 리로드 블록 주석 참조.
     let mut pending_korean_rebuild: HashSet<u32> = HashSet::new();
@@ -1626,6 +1627,16 @@ fn run_engine_worker(
                     config.engine.voice.backend.as_str()
                 );
                 voice_backend = config.engine.voice.backend;
+                crate::voice_client::call_detached_if_running("Quit");
+            }
+            if config.engine.voice.model != voice_model {
+                unim_log!(
+                    "ENGINE_WORKER",
+                    "[Engine Worker] 음성 인식 모델 {} → {} — 음성 서비스 종료 요청",
+                    voice_model.as_str(),
+                    config.engine.voice.model.as_str()
+                );
+                voice_model = config.engine.voice.model;
                 crate::voice_client::call_detached_if_running("Quit");
             }
             unim_log!(

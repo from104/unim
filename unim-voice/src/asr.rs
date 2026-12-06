@@ -36,6 +36,8 @@ impl From<BackendChoice> for Backend {
 pub struct GpuDevice {
     pub kind: String,
     pub description: String,
+    /// CPU 에 붙은 내장 그래픽(`Igpu`). 회사 PC UHD 630 실측에서 CPU 보다 약 2배 느렸다(2026-12-02).
+    pub integrated: bool,
 }
 
 /// 백엔드를 초기화하고 GPU(`Gpu`·`Igpu`)만 돌려준다. 소프트웨어 Vulkan(lavapipe 등)은
@@ -47,7 +49,11 @@ pub fn gpu_devices() -> Vec<GpuDevice> {
     transcribe_cpp::devices()
         .into_iter()
         .filter(|d| matches!(d.device_type, transcribe_cpp::DeviceType::Gpu | transcribe_cpp::DeviceType::Igpu))
-        .map(|d| GpuDevice { kind: d.kind, description: d.description })
+        .map(|d| GpuDevice {
+            integrated: matches!(d.device_type, transcribe_cpp::DeviceType::Igpu),
+            kind: d.kind,
+            description: d.description,
+        })
         .collect()
 }
 

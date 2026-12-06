@@ -1127,6 +1127,7 @@ impl InputMethodService {
             "voice_toggle_keys" => config.engine.voice.toggle_keys.join(","),
             // 음성 막대·톱니 창이 읽고 쓰는 값 (확장 `voice_bar.js`·popup-service).
             "voice_backend" => config.engine.voice.backend.as_str().to_string(),
+            "voice_model" => config.engine.voice.model.as_str().to_string(),
             "voice_bar_visible" => config.engine.voice.bar_visible.to_string(),
             "voice_beep" => config.engine.voice.beep.to_string(),
             "voice_microphone" => config.engine.voice.microphone.clone(),
@@ -1405,6 +1406,12 @@ impl InputMethodService {
                     config.engine.voice.backend = unim::config::VoiceBackend::parse(value)
                         .ok_or_else(|| {
                             zbus::fdo::Error::InvalidArgs("Invalid voice backend".to_string())
+                        })?;
+                }
+                "voice_model" => {
+                    config.engine.voice.model = unim::config::VoiceModel::parse(value)
+                        .ok_or_else(|| {
+                            zbus::fdo::Error::InvalidArgs("Invalid voice model".to_string())
                         })?;
                 }
                 "voice_key_interrupt" => {

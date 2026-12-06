@@ -774,6 +774,9 @@ enum ConfigKey {
     /// 음성 입력 연산 장치 (auto, gpu, cpu)
     #[value(name = "voice-backend", help = h("help_ck_voice_backend"))]
     VoiceBackend,
+    /// 음성 인식 모델 (auto, whisper-turbo, whisper-turbo-ko-dys, qwen3-asr-0.6b-ko-dys)
+    #[value(name = "voice-model", help = h("help_ck_voice_model"))]
+    VoiceModel,
     /// 화면에 늘 떠 있는 작은 음성 막대 표시 (true, false)
     #[value(name = "voice-bar-visible", help = h("help_ck_voice_bar_visible"))]
     VoiceBarVisible,
@@ -1147,6 +1150,11 @@ fn config_show() {
         "{}: {}",
         t!("voice_backend_label"),
         config.engine.voice.backend.as_str()
+    );
+    println!(
+        "{}: {}",
+        t!("voice_model_label"),
+        config.engine.voice.model.as_str()
     );
     println!(
         "{}: {}",
@@ -1994,6 +2002,13 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
                 eprintln!("{}", t!("voice_backend_no_gpu_warn"));
             }
             println!("{}: {}", t!("voice_backend_label"), backend.as_str());
+        }
+        // 음성 인식 모델 — 값 검증 후 저장. 고른 파일이 없으면 음성 서비스가 auto 로 내려간다.
+        ConfigKey::VoiceModel => {
+            let model = unim::config::VoiceModel::parse(value)
+                .ok_or_else(|| t!("voice_model_invalid", value = value).to_string())?;
+            config.engine.voice.model = model;
+            println!("{}: {}", t!("voice_model_label"), model.as_str());
         }
         ConfigKey::VoiceBarVisible | ConfigKey::VoiceBeep => {
             let enabled = match value.to_lowercase().as_str() {

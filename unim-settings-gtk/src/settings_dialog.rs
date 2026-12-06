@@ -871,6 +871,7 @@ fn build_voice_group(state: &State) -> adw::PreferencesGroup {
     group.add(&build_voice_key_interrupt_row(state));
     group.add(&build_voice_microphone_row(state));
     group.add(&build_voice_backend_row(state));
+    group.add(&build_voice_model_row(state));
 
     group
 }
@@ -1094,6 +1095,49 @@ fn build_voice_backend_row(state: &State) -> adw::ComboRow {
                 glib::ControlFlow::Break
             }
         }
+    });
+    row
+}
+
+/// 음성 인식 모델 콤보 — 연산 장치 행 바로 아래. 모델은 파일이라 없을 수 있으므로 부제로
+/// 위치와 "없으면 자동" 을 알린다.
+fn build_voice_model_row(state: &State) -> adw::ComboRow {
+    use unim::config::VoiceModel;
+
+    let row = adw::ComboRow::builder()
+        .title(t!("row_voice_model"))
+        .subtitle(t!("row_voice_model_subtitle"))
+        .build();
+    row.set_tooltip_text(Some(t!("row_voice_model_tooltip").as_ref()));
+    let list = gtk4::StringList::new(&[
+        t!("voice_model_auto").as_ref(),
+        t!("voice_model_whisper_turbo").as_ref(),
+        t!("voice_model_whisper_ko_dys").as_ref(),
+        t!("voice_model_qwen_ko_dys").as_ref(),
+    ]);
+    row.set_model(Some(&list));
+    {
+        let s = state.borrow();
+        row.set_selected(match s.config.engine.voice.model {
+            VoiceModel::Auto => 0,
+            VoiceModel::WhisperTurbo => 1,
+            VoiceModel::WhisperTurboKoDys => 2,
+            VoiceModel::Qwen3Asr06bKoDys => 3,
+        });
+    }
+    let state_c = state.clone();
+    row.connect_selected_notify(move |row| {
+        let mut s = state_c.borrow_mut();
+        if s.updating {
+            return;
+        }
+        s.config.engine.voice.model = match row.selected() {
+            1 => VoiceModel::WhisperTurbo,
+            2 => VoiceModel::WhisperTurboKoDys,
+            3 => VoiceModel::Qwen3Asr06bKoDys,
+            _ => VoiceModel::Auto,
+        };
+        save_and_notify(&s.config, "voice_model");
     });
     row
 }

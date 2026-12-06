@@ -696,7 +696,8 @@ fn default_voice_toggle_keys() -> Vec<String> {
 
 /// 음성 입력 연산 장치 — `engine.voice.backend`
 ///
-/// `Auto`(기본)는 Vulkan GPU 를 우선 쓰고 없으면 CPU 로 받아쓴다. `Gpu` 는 Vulkan 강제,
+/// `Auto`(기본)는 별도 그래픽카드(Vulkan)를 우선 쓰고, 없거나 내장 그래픽뿐이면 CPU 로 받아쓴다
+/// (내장 그래픽은 CPU 보다 느렸다). `Gpu` 는 Vulkan 강제,
 /// `Cpu` 는 CPU 강제. CPU 도 정확도(CER)는 GPU 와 같고 시간만 더 든다. Linux 전용.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -728,6 +729,51 @@ impl VoiceBackend {
             "auto" => Some(Self::Auto),
             "gpu" => Some(Self::Gpu),
             "cpu" => Some(Self::Cpu),
+            _ => None,
+        }
+    }
+}
+
+/// 음성 인식 모델 — `engine.voice.model`
+///
+/// `Auto`(기본)는 실제로 쓰는 연산 장치에 따라 고른다: GPU 면 whisper 구음장애 학습판, CPU 면
+/// Qwen3-ASR 0.6B 구음장애 학습판. 나머지는 그 모델을 못 박는다(파일이 없으면 자동으로 내려간다).
+/// 모델 파일은 `~/.local/share/unim/models/`(Windows `%LOCALAPPDATA%\unim\models\`)에 둔다.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum VoiceModel {
+    /// whisper-large-v3-turbo 기본판
+    #[serde(rename = "whisper-turbo")]
+    WhisperTurbo,
+    /// whisper-large-v3-turbo 구음장애 학습판
+    #[serde(rename = "whisper-turbo-ko-dys")]
+    WhisperTurboKoDys,
+    /// Qwen3-ASR 0.6B 구음장애 학습판
+    #[serde(rename = "qwen3-asr-0.6b-ko-dys")]
+    Qwen3Asr06bKoDys,
+    /// 장치별 자동. 알 수 없는 값도 여기로 읽는다(`other` 는 마지막 변형이어야 한다).
+    #[default]
+    #[serde(rename = "auto", other)]
+    Auto,
+}
+
+impl VoiceModel {
+    /// 설정 파일·CLI 표기 문자열
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::WhisperTurbo => "whisper-turbo",
+            Self::WhisperTurboKoDys => "whisper-turbo-ko-dys",
+            Self::Qwen3Asr06bKoDys => "qwen3-asr-0.6b-ko-dys",
+        }
+    }
+
+    /// 표기 문자열 → 값 (대소문자 무시). 알 수 없으면 `None`.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "auto" => Some(Self::Auto),
+            "whisper-turbo" => Some(Self::WhisperTurbo),
+            "whisper-turbo-ko-dys" => Some(Self::WhisperTurboKoDys),
+            "qwen3-asr-0.6b-ko-dys" => Some(Self::Qwen3Asr06bKoDys),
             _ => None,
         }
     }
@@ -790,6 +836,13 @@ pub struct VoiceConfig {
     #[serde(default)]
     pub backend: VoiceBackend,
 
+    /// 음성 인식 모델 (기본 `auto` = GPU 면 whisper 구음장애 학습판, CPU 면 Qwen 구음장애 학습판).
+    ///
+    /// 값이 바뀌면 `backend` 와 같이 데몬이 음성 서비스에 `Quit` 을 보낸다. 고른 모델 파일이
+    /// 없으면 auto 로 내려간다. 필드 부재(레거시 YAML)·알 수 없는 값은 `auto`.
+    #[serde(default)]
+    pub model: VoiceModel,
+
     /// 화면에 늘 떠 있는 작은 음성 막대를 띄울지 (기본 true). false 면 작은 막대는 안 뜨고,
     /// 듣는 동안의 큰 막대만 뜬다. 필드 부재(레거시 YAML)는 true.
     #[serde(default = "default_voice_bar_visible")]
@@ -822,6 +875,7 @@ impl Default for VoiceConfig {
         Self {
             toggle_keys: default_voice_toggle_keys(),
             backend: VoiceBackend::default(),
+            model: VoiceModel::default(),
             bar_visible: default_voice_bar_visible(),
             beep: default_voice_beep(),
             microphone: String::new(),
@@ -2458,6 +2512,33 @@ engine:
         // 알 수 없는 값은 오류가 아니라 Auto — 설정 전체가 손상 판정되지 않게 한다.
         let c: Config = serde_yaml::from_str("engine:\n  voice:\n    backend: npu\n").unwrap();
         assert_eq!(c.engine.voice.backend, VoiceBackend::Auto);
+    }
+
+    /// 인식 모델: 기본 Auto, 레거시→Auto, 라운드트립(`.` 든 id 포함), 알 수 없는 값은 Auto.
+    #[test]
+    fn voice_model_default_legacy_roundtrip_and_unknown() {
+        assert_eq!(VoiceConfig::default().model, VoiceModel::Auto);
+        let config: Config = serde_yaml::from_str("engine:\n  voice: {}\n").unwrap();
+        assert_eq!(config.engine.voice.model, VoiceModel::Auto);
+
+        for m in [
+            VoiceModel::Auto,
+            VoiceModel::WhisperTurbo,
+            VoiceModel::WhisperTurboKoDys,
+            VoiceModel::Qwen3Asr06bKoDys,
+        ] {
+            let mut c = Config::default();
+            c.engine.voice.model = m;
+            let yaml = serde_yaml::to_string(&c).unwrap();
+            assert!(yaml.contains(&format!("model: {}", m.as_str())), "{yaml}");
+            let back: Config = serde_yaml::from_str(&yaml).unwrap();
+            assert_eq!(back.engine.voice.model, m);
+            assert_eq!(VoiceModel::parse(m.as_str()), Some(m));
+        }
+        assert_eq!(VoiceModel::parse(" Whisper-Turbo "), Some(VoiceModel::WhisperTurbo));
+        assert_eq!(VoiceModel::parse("gpt"), None);
+        let c: Config = serde_yaml::from_str("engine:\n  voice:\n    model: gpt\n").unwrap();
+        assert_eq!(c.engine.voice.model, VoiceModel::Auto);
     }
 
     /// 키 입력 시 동작: 기본 Stop, 레거시→Stop, 라운드트립, 알 수 없는 값은 Stop.

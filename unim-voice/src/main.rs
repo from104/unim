@@ -37,6 +37,7 @@ use clap::Parser;
 
 use asr::{Asr, BackendChoice};
 use audio::{SpeechGate, SAMPLE_RATE};
+use unim::config::VoiceModel;
 use vad::VadConfig;
 
 #[derive(Parser, Debug)]
@@ -67,6 +68,10 @@ struct Cli {
     /// 모델 파일 (기본: ~/.local/share/unim/models/ → /usr/share/unim/models/ 에서 찾음)
     #[arg(long)]
     model: Option<PathBuf>,
+    /// 인식 모델 id: auto · whisper-turbo · whisper-turbo-ko-dys · qwen3-asr-0.6b-ko-dys
+    /// (기본: 설정 `engine.voice.model`, 없으면 auto). `--model` 이 있으면 그쪽이 이긴다.
+    #[arg(long = "voice-model", value_parser = parse_voice_model)]
+    voice_model: Option<VoiceModel>,
     /// 연산 장치 (기본: 설정 `engine.voice.backend`, 설정이 없거나 깨졌으면 auto)
     #[arg(long, value_enum)]
     backend: Option<BackendChoice>,
@@ -113,6 +118,22 @@ fn configured_backend() -> BackendChoice {
     }
 }
 
+fn parse_voice_model(s: &str) -> Result<VoiceModel, String> {
+    VoiceModel::parse(s).ok_or_else(|| {
+        format!("알 수 없는 모델 {s:?} (auto, whisper-turbo, whisper-turbo-ko-dys, qwen3-asr-0.6b-ko-dys 중 하나)")
+    })
+}
+
+/// 설정 파일의 `engine.voice.model` 을 읽는다. `configured_backend` 와 같이 읽기 전용 —
+/// 파일이 없거나 읽지 못하면 `Auto`.
+fn configured_model() -> VoiceModel {
+    use unim::config::Config;
+    Config::default_config_path()
+        .and_then(|p| Config::load_from_path(&p).ok())
+        .map(|c| c.engine.voice.model)
+        .unwrap_or_default()
+}
+
 fn run(cli: Cli) -> Result<(), String> {
     if cli.list_devices {
         // transcribe 로깅은 stderr 로 가거나 끈다 — stdout 은 장치 줄만.
@@ -136,8 +157,33 @@ fn run(cli: Cli) -> Result<(), String> {
     if cli.serve || cli.commit {
         return Err("--serve·--commit 은 아직 Windows 에서 지원하지 않는다 (--wav·--list-devices·--probe-hotkey 만)".to_string());
     }
-    let model = model_path::resolve(cli.model.as_deref())?;
-    let backend = cli.backend.unwrap_or_else(configured_backend);
+    let configured = cli.backend.unwrap_or_else(configured_backend);
+    // 모델을 고르기 전에 실제로 쓸 장치를 정한다 — Asr::load 가 GPU 없음을 CPU 로 내리는 것과 같은 판정.
+    if !cli.verbose {
+        transcribe_cpp::disable_logging();
+    }
+    let devices = asr::gpu_devices();
+    // 자동이면 별도 그래픽카드가 있을 때만 GPU 를 쓴다. 내장 그래픽은 CPU 보다 느렸다(회사 PC UHD 630,
+    // whisper RTF CPU 0.89~1.30 대 Vulkan 1.84~2.87, 2026-12-02). GPU 로 못 박았으면 내장 그래픽도 쓴다.
+    let backend = match configured {
+        BackendChoice::Auto if !devices.iter().any(|d| !d.integrated) => {
+            if !devices.is_empty() {
+                eprintln!("unim-voice: 내장 그래픽만 있어 CPU 로 받아씁니다 (GPU 를 쓰려면 연산 장치를 gpu 로)");
+            }
+            BackendChoice::Cpu
+        }
+        other => other,
+    };
+    let gpu = backend != BackendChoice::Cpu && !devices.is_empty();
+    let choice = cli.voice_model.unwrap_or_else(configured_model);
+    let (model, picked) = model_path::resolve_for(cli.model.as_deref(), choice, gpu)?;
+    eprintln!(
+        "unim-voice: 모델 선택 {} (설정 {}, 장치 {}) — {}",
+        if cli.model.is_some() { "(--model)" } else { picked.as_str() },
+        choice.as_str(),
+        if gpu { "gpu" } else { "cpu" },
+        model.display()
+    );
     let prompt = match (cli.no_vocab, cli.prompt) {
         (true, _) => None,
         (false, Some(p)) => Some(vocab::Prompt::from_text(p)),
@@ -162,9 +208,6 @@ fn run(cli: Cli) -> Result<(), String> {
             vad: vad_cfg,
             verbose: cli.verbose,
         });
-    }
-    if !cli.verbose {
-        transcribe_cpp::disable_logging();
     }
     let mut asr = Asr::load(&model, backend, prompt)?;
     eprintln!("unim-voice: 준비됨 (backend={})", asr.backend_name);

@@ -193,10 +193,18 @@ A·Shift+A·Super+A·Super+Shift+Alt+A 는 통과한다). 비우면 단축키를
   이벤트 keyval 도 `gdk_keyval_to_lower` 로 낮춰 비교한다(Shift·CapsLock 에 keyval 대소문자가 바뀜).
 - **Windows**: 미구현. 엔진이 핫키를 켜지 않으므로 해당 조합은 종전대로 앱에 통과한다.
 
+#### 음성 인식 모델 (`engine.voice.model`)
+
+`auto`(기본) · `whisper-turbo` · `whisper-turbo-ko-dys` · `qwen3-asr-0.6b-ko-dys` (CLI 키 `voice-model`, GUI "인식 모델").
+`auto` 는 실제 연산 장치가 GPU 면 whisper 구음장애 학습판, CPU 면 Qwen 구음장애 학습판을 쓴다. 연산 장치가
+`auto` 일 때 내장 그래픽(`Igpu`)만 있으면 CPU 로 친다(내장 그래픽의 whisper 가 CPU 보다 느렸다). `gpu` 로 못 박으면 내장 그래픽도 GPU 다. 고른 모델 파일이
+`~/.local/share/unim/models/`(Windows `%LOCALAPPDATA%\unim\models\`)에 없으면 자동으로 내려간다. 값이 바뀌면
+`backend` 처럼 음성 서비스가 `Quit` 후 다음 토글에 다시 뜬다. 자세히는 `voice-knowhow.md` §7.
+
 #### 음성 입력 연산 장치 (`engine.voice.backend`)
 
-`auto`(기본) · `gpu` · `cpu` (CLI 키 `voice-backend`, GUI "연산 장치"). `auto` 는 Vulkan GPU 를 우선
-쓰고 없으면 CPU, `gpu` 는 Vulkan 강제, `cpu` 는 CPU 강제다. 필드 부재(구설정)·알 수 없는 값은 `auto`
+`auto`(기본) · `gpu` · `cpu` (CLI 키 `voice-backend`, GUI "연산 장치"). `auto` 는 별도 그래픽카드(Vulkan)를 우선
+쓰고 없거나 내장 그래픽(`Igpu`)뿐이면 CPU, `gpu` 는 Vulkan 강제, `cpu` 는 CPU 강제다. 필드 부재(구설정)·알 수 없는 값은 `auto`
 (오타 하나로 config.yaml 전체가 손상 판정되지 않게 `#[serde(other)]`). 실측(2026-11-29, 육성 10개): CPU
 (Ryzen 5 5600T) CER 3.73% 로 GPU 와 같고, 처리 시간은 말한 길이의 평균 0.57배(최대 0.88배)인 반면
 Vulkan(RTX 5060 Ti)은 0.010배 — CPU 도 쓸 만하지만 훨씬 느리다.
