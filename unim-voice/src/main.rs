@@ -68,7 +68,7 @@ struct Cli {
     /// 모델 파일 (기본: ~/.local/share/unim/models/ → /usr/share/unim/models/ 에서 찾음)
     #[arg(long)]
     model: Option<PathBuf>,
-    /// 인식 모델 id: auto · whisper-turbo · whisper-turbo-ko-dys · qwen3-asr-0.6b-ko-dys
+    /// 인식 모델 id: auto · whisper-turbo · whisper-turbo-ko-dys · qwen3-asr-0.6b-ko-dys · qwen3-asr-0.6b
     /// (기본: 설정 `engine.voice.model`, 없으면 auto). `--model` 이 있으면 그쪽이 이긴다.
     #[arg(long = "voice-model", value_parser = parse_voice_model)]
     voice_model: Option<VoiceModel>,
@@ -120,7 +120,7 @@ fn configured_backend() -> BackendChoice {
 
 fn parse_voice_model(s: &str) -> Result<VoiceModel, String> {
     VoiceModel::parse(s).ok_or_else(|| {
-        format!("알 수 없는 모델 {s:?} (auto, whisper-turbo, whisper-turbo-ko-dys, qwen3-asr-0.6b-ko-dys 중 하나)")
+        format!("알 수 없는 모델 {s:?} (auto, whisper-turbo, whisper-turbo-ko-dys, qwen3-asr-0.6b-ko-dys, qwen3-asr-0.6b 중 하나)")
     })
 }
 

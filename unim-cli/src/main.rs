@@ -774,7 +774,7 @@ enum ConfigKey {
     /// 음성 입력 연산 장치 (auto, gpu, cpu)
     #[value(name = "voice-backend", help = h("help_ck_voice_backend"))]
     VoiceBackend,
-    /// 음성 인식 모델 (auto, whisper-turbo, whisper-turbo-ko-dys, qwen3-asr-0.6b-ko-dys)
+    /// 음성 인식 모델 (auto, whisper-turbo, whisper-turbo-ko-dys, qwen3-asr-0.6b-ko-dys, qwen3-asr-0.6b)
     #[value(name = "voice-model", help = h("help_ck_voice_model"))]
     VoiceModel,
     /// 화면에 늘 떠 있는 작은 음성 막대 표시 (true, false)

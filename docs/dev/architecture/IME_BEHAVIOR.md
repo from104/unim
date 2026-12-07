@@ -195,8 +195,8 @@ A·Shift+A·Super+A·Super+Shift+Alt+A 는 통과한다). 비우면 단축키를
 
 #### 음성 인식 모델 (`engine.voice.model`)
 
-`auto`(기본) · `whisper-turbo` · `whisper-turbo-ko-dys` · `qwen3-asr-0.6b-ko-dys` (CLI 키 `voice-model`, GUI "인식 모델").
-`auto` 는 실제 연산 장치가 GPU 면 whisper 구음장애 학습판, CPU 면 Qwen 구음장애 학습판을 쓴다. 연산 장치가
+`auto`(기본) · `whisper-turbo` · `whisper-turbo-ko-dys` · `qwen3-asr-0.6b-ko-dys` · `qwen3-asr-0.6b` (CLI 키 `voice-model`, GUI "인식 모델").
+`auto` 는 실제 연산 장치가 GPU 면 whisper, CPU 면 Qwen 을 쓰고, 각각 구음장애 학습판 → 기본판 순으로 찾는다(둘 다 없으면 다른 계열로 내려간다). 연산 장치가
 `auto` 일 때 내장 그래픽(`Igpu`)만 있으면 CPU 로 친다(내장 그래픽의 whisper 가 CPU 보다 느렸다). `gpu` 로 못 박으면 내장 그래픽도 GPU 다. 고른 모델 파일이
 `~/.local/share/unim/models/`(Windows `%LOCALAPPDATA%\unim\models\`)에 없으면 자동으로 내려간다. 값이 바뀌면
 `backend` 처럼 음성 서비스가 `Quit` 후 다음 토글에 다시 뜬다. 자세히는 `voice-knowhow.md` §7.

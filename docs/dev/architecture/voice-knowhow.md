@@ -129,9 +129,10 @@
 
 ## 7. 인식 모델 선택 (`engine.voice.model`)
 
-- 값: `auto`(기본) · `whisper-turbo` · `whisper-turbo-ko-dys` · `qwen3-asr-0.6b-ko-dys`. 필드 부재·알 수 없는 값은 `auto`. CLI `unim-cli config set voice-model <값>`, 설정 앱 "인식 모델" 콤보(GTK·Slint), D-Bus `GetConfig`/`SetConfig` 키 `voice_model`, `unim-voice --voice-model <값>`.
-- 파일 이름: `whisper-large-v3-turbo-Q8_0.gguf` · `whisper-turbo-ko-dys-Q8_0.gguf` · `qwen3-asr-0.6b-ko-dys-Q8_0.gguf`. `~/.local/share/unim/models/`(Windows `%LOCALAPPDATA%\unim\models\`) → `/usr/share/unim/models/` 순으로 찾는다.
-- 자동: **실제로 쓰는 장치**로 정한다. 연산 장치가 `cpu` 면 CPU, `gpu` 면 GPU(내장 그래픽 포함)가 있을 때 GPU, `auto` 면 **별도 그래픽카드**가 있을 때만 GPU다(Vulkan 이 빠진 빌드는 GPU 없음 → CPU). GPU 면 whisper 구음장애 → whisper 기본 → Qwen, CPU 면 Qwen → whisper 구음장애 → whisper 기본 중 처음 있는 파일.
+- 값: `auto`(기본) · `whisper-turbo` · `whisper-turbo-ko-dys` · `qwen3-asr-0.6b-ko-dys` · `qwen3-asr-0.6b`. 필드 부재·알 수 없는 값은 `auto`. CLI `unim-cli config set voice-model <값>`, 설정 앱 "인식 모델" 콤보(GTK·Slint), D-Bus `GetConfig`/`SetConfig` 키 `voice_model`, `unim-voice --voice-model <값>`.
+- 파일 이름: `whisper-large-v3-turbo-Q8_0.gguf` · `whisper-turbo-ko-dys-Q8_0.gguf` · `qwen3-asr-0.6b-ko-dys-Q8_0.gguf` · `qwen3-asr-0.6b-Q8_0.gguf`. `~/.local/share/unim/models/`(Windows `%LOCALAPPDATA%\unim\models\`) → `/usr/share/unim/models/` 순으로 찾는다.
+- 자동: **실제로 쓰는 장치**로 정한다. 연산 장치가 `cpu` 면 CPU, `gpu` 면 GPU(내장 그래픽 포함)가 있을 때 GPU, `auto` 면 **별도 그래픽카드**가 있을 때만 GPU다(Vulkan 이 빠진 빌드는 GPU 없음 → CPU). GPU 면 whisper 구음장애 → whisper 기본 → Qwen 구음장애 → Qwen 기본, CPU 면 Qwen 구음장애 → Qwen 기본 → whisper 구음장애 → whisper 기본 중 처음 있는 파일.
+  - Qwen 기본판(`Qwen/Qwen3-ASR-0.6B`, Apache-2.0)은 구음장애판과 구조가 같아 속도가 같고, 2026-12-07 측정(FLEURS·육성 각 10문장, CER)에서 구음장애판과 같거나 조금 나았다: FLEURS 11.8~12.3% 대 13.6~14.1%, 육성 24.4~26.4% 대 25.1~26.8%. 구음장애판 배포가 막혀도 CPU 기본 모델로 쓸 수 있다.
   - 내장 그래픽만 있으면 `auto` 는 모델만이 아니라 **실행도 CPU** 로 한다(`main.rs` 가 `Asr::load` 에 `Cpu` 를 넘긴다). 까닭: 회사 PC UHD 630 에서 whisper 가 CPU 보다 약 2배 느렸다(RTF CPU 0.89~1.30, Vulkan 1.84~2.87). 내장 그래픽을 쓰려면 연산 장치를 `gpu` 로 못 박는다.
 - 특정 모델을 골랐는데 파일이 없으면 stderr 경고 후 자동으로 내려간다. `--model <경로>` 는 항상 이긴다. 시작 로그에 고른 id·장치·경로를 찍는다(`unim-voice: 모델 선택 …`).
 - 반영: 데몬 엔진 워커가 설정 파일 변경을 감지해 `backend` 와 똑같이 `model` 이 바뀌면 떠 있는 음성 서비스에 `Quit` 을 보낸다. 다음 토글 때 새 설정으로 다시 뜬다(`unim-voice --serve` 는 시작 때 한 번만 설정을 읽는다). 코드: `unim-dbus/src/engine_worker.rs`, `unim-voice/src/model_path.rs`(`resolve_for`).
