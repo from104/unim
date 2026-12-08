@@ -443,12 +443,14 @@
 .unim-voice-done       { border-color: #a6e3a1; }
 .unim-voice-refused    { border-color: #fab387; }
 .unim-voice-unclear    { border-color: #fab387; }
+.unim-voice-nomodel    { border-color: #fab387; }
 .unim-voice-listening  .unim-voice-dot { background-color: #89b4fa; }
 .unim-voice-speaking   .unim-voice-dot { background-color: #f38ba8; }
 .unim-voice-processing .unim-voice-dot { background-color: #f9e2af; }
 .unim-voice-done       .unim-voice-dot { background-color: #a6e3a1; }
 .unim-voice-refused    .unim-voice-dot { background-color: #fab387; }
 .unim-voice-unclear    .unim-voice-dot { background-color: #fab387; }
+.unim-voice-nomodel    .unim-voice-dot { background-color: #fab387; }
 .unim-voice-speaking   .unim-voice-meter-bar { background-color: #f38ba8; }
 .unim-voice-processing .unim-voice-meter-bar { background-color: #f9e2af; }
 

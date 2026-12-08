@@ -798,13 +798,13 @@ unim-cli config set auto-typefix-toggle-keys ""
 <!-- @platform:linux -->
 ##### 음성 입력 토글 단축키 (리눅스)
 
-**`Super+Shift+A`** 를 누르면 음성 입력을 켜고, 다시 누르면 끈다(한글·영문 모드와 무관, 이 키는 앱으로 전달되지 않는다). 음성 입력은 **`unim-voice` 패키지를 따로 설치**해야 하고(기본 설치에는 들어 있지 않다. `install.sh --with-voice`, 또는 Releases 에서 `unim-voice_*.deb`·`unim-voice-*.rpm` 을 받아 `sudo apt install ./unim-voice_*.deb`·`sudo dnf install ./unim-voice-*.rpm`), 음성 모델(약 886MB)은 패키지에 없으니 따로 받아 둬야 한다. 또 비밀번호·PIN 칸에서는 동작하지 않는다. 키는 설정 앱의 「음성 입력」 그룹이나 CLI로 바꾼다(쉼표로 여러 개, 비우면 사용 안 함). 스크립트에서는 `unim-cli voice toggle` (`start`·`stop` 도 있음)로 같은 동작을 부를 수 있다. 음성 입력 중에는 **`Esc`** 를 눌러도 멈춘다(말한 글은 그대로 남는다). 글자를 조합 중이거나 한자·특수문자 팝업이 열려 있으면 Esc 가 먼저 그것을 닫고 음성은 계속 듣는다.
+**`Super+Shift+A`** 를 누르면 음성 입력을 켜고, 다시 누르면 끈다(한글·영문 모드와 무관, 이 키는 앱으로 전달되지 않는다). 음성 입력은 **`unim-voice` 패키지를 따로 설치**해야 하고(기본 설치에는 들어 있지 않다. `install.sh --with-voice`, 또는 Releases 에서 `unim-voice_*.deb`·`unim-voice-*.rpm` 을 받아 `sudo apt install ./unim-voice_*.deb`·`sudo dnf install ./unim-voice-*.rpm`), 인식 모델 파일은 패키지에 들어 있지 않으니 처음 한 번 받아야 한다(아래 「인식 모델 받기」). 또 비밀번호·PIN 칸에서는 동작하지 않는다. 키는 설정 앱의 「음성 입력」 그룹이나 CLI로 바꾼다(쉼표로 여러 개, 비우면 사용 안 함). 스크립트에서는 `unim-cli voice toggle` (`start`·`stop` 도 있음)로 같은 동작을 부를 수 있다. 음성 입력 중에는 **`Esc`** 를 눌러도 멈춘다(말한 글은 그대로 남는다). 글자를 조합 중이거나 한자·특수문자 팝업이 열려 있으면 Esc 가 먼저 그것을 닫고 음성은 계속 듣는다.
 
 음성 입력 중에 **키를 치면 멈춘다**: 글자·숫자·기호, Space, Backspace/Delete, Enter, Tab, 방향키, Home/End, PageUp/PageDown, Ctrl/Alt/Super 와 함께 누르는 단축키를 치면 듣기를 끄고, 이미 입력된 글은 그대로 두되 아직 입력되지 않은 마지막 구간(인식 중인 말)은 버린다. 누른 키는 평소처럼 앱에 전달되고 한글 조합도 끊기지 않는다. 다른 입력칸이나 창으로 옮겨도 멈춘다. Shift·Ctrl·Alt·Super 단독, 한/영·한자 키, F1~F12, 미디어·볼륨 키는 무시하고 계속 듣는다. 마우스 클릭은 GNOME(확장)에서는 칸 안의 클릭도 멈추지만, 다른 환경에서는 다른 칸·창으로 옮기는 클릭만 멈춘다(같은 칸 안에서 커서만 옮기는 클릭은 감지하지 못한다). 키를 쳐도 계속 듣고 싶으면 설정 앱의 「음성 입력 → 음성 중 키를 치면」을 「계속 듣기」로 바꾸거나 `unim-cli config set voice-key-interrupt continue` 를 쓴다(기본 `stop`).
 
 연산 장치(음성 인식을 돌리는 곳)는 설정 앱의 「음성 입력 → 연산 장치」나 `unim-cli config set voice-backend auto|gpu|cpu` 로 고른다. 기본 `auto` 는 별도 그래픽카드가 있으면 GPU 를, 없거나 내장 그래픽뿐이면 CPU 를 쓴다(내장 그래픽은 CPU 보다 느리다. 그래도 쓰려면 `gpu` 로 고른다). CPU 도 정확도는 GPU 와 같지만 훨씬 느리다(10초 말에 몇 초). GPU 를 쓸 수 없으면(GPU 가 없거나, 설치된 unim-voice 가 GPU 없이 빌드됐으면) 설정 앱이 이 항목을 잠그고 CPU 로 받아쓴다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
 
-인식 모델은 설정 앱의 「음성 입력 → 인식 모델」이나 `unim-cli config set voice-model auto|whisper-turbo|whisper-turbo-ko-dys|qwen3-asr-0.6b-ko-dys|qwen3-asr-0.6b` 로 고른다. 기본 `auto` 는 실제로 쓰는 연산 장치를 보고 고른다 — 별도 그래픽카드가 있으면 whisper 구음장애 학습판, CPU(내장 그래픽만 있는 PC 포함)면 가볍고 빠른 Qwen 구음장애 학습판(없으면 Qwen 기본판)을 쓰고, 그 파일이 없으면 있는 모델 중에서 고른다. 모델 파일은 `~/.local/share/unim/models/` 에 둔다. 고른 모델 파일이 없으면 자동 선택으로 내려간다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
+인식 모델은 설정 앱의 「음성 입력 → 인식 모델」이나 `unim-cli config set voice-model auto|whisper-turbo|qwen3-asr-0.6b` 로 고른다. 기본 `auto` 는 실제로 쓰는 연산 장치를 보고 고른다 — 별도 그래픽카드가 있으면 whisper, CPU(내장 그래픽만 있는 PC 포함)면 Qwen3-ASR 0.6B 를 쓰고, 그 파일이 없으면 받아 둔 모델 중에서 고른다. 고른 모델 파일이 없으면 자동 선택으로 내려간다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
 
 화면에는 **작은 음성 막대**(마이크 버튼과 톱니 버튼)가 늘 떠 있다. 마이크 버튼을 누르면 단축키와 같이 음성 입력이 켜지고 꺼지며, 듣는 동안에는 큰 막대(소리 크기와 알아들은 글)로 커졌다가 끝나면 작은 막대로 돌아온다. 막대는 끌어서 옮길 수 있고 자리를 기억한다(버튼을 누르거나 끌어도 쓰던 칸의 키보드 포커스는 빠지지 않는다). 톱니 버튼을 누르면 작은 창이 열려 **마이크 고르기**, **마이크 볼륨**(컴퓨터의 입력 장치 음량 자체를 바꾼다), **신호음 켜고 끄기**, **연산 장치**를 바로 바꿀 수 있다. 작은 막대가 필요 없으면 설정 앱의 「음성 입력 → 화면에 음성 막대 띄우기」를 끄면 된다(듣는 동안의 큰 막대는 그대로 뜬다). 같은 항목은 CLI 로도 바꾼다: `unim-cli config set voice-bar-visible true|false`, `voice-beep true|false`(켜고 끌 때 신호음), `voice-microphone <장치 이름>`(비우면 시스템 기본, 이름은 `pactl list short sources` 로 본다). 고른 마이크가 뽑히면 시스템 기본 마이크로 받는다. 마이크·신호음은 다음에 음성 입력을 켤 때마다 다시 읽는다.
 
@@ -812,6 +812,33 @@ unim-cli config set auto-typefix-toggle-keys ""
 unim-cli config set voice-toggle-keys "Super+Shift+A,Super+F10"
 unim-cli voice toggle
 ```
+
+##### 인식 모델 받기
+
+음성 인식은 **이 컴퓨터 안에서만** 돌아간다. 말소리도, 받아 적은 글도 밖으로 나가지 않는다. 인터넷은 모델 파일을 처음 받을 때 한 번만 쓴다. 모델이 하나도 없는 채로 음성 입력을 켜면 음성 막대에 「음성 모델이 없어요 / 눌러서 설정에서 받기」가 뜨고, 그 막대를 누르면 설정 앱이 열린다.
+
+| 모델 | 이런 컴퓨터에 | 크기 | 라이선스 |
+|---|---|---|---|
+| **whisper large-v3-turbo** (`whisper-turbo`) | 별도 그래픽카드가 있을 때 권장 | 약 886MB | MIT |
+| **Qwen3-ASR 0.6B** (`qwen3-asr-0.6b`) | CPU 만 있거나 내장 그래픽뿐일 때 권장 | 약 850MB | Apache-2.0 |
+
+둘 다 Hugging Face 의 `handy-computer` 저장소에서 받는다. 받을 때마다 파일 버전을 고정해 두었고, 다 받으면 체크섬(sha256)으로 파일이 온전한지 확인한다. 하나만 받아도 되고, 둘 다 받아 두고 `auto` 에 맡겨도 된다.
+
+- **설정 앱**: 「음성 입력」 아래 「인식 모델 파일」에서 모델 옆 **「받기…」** 를 누른다. 동의창에 모델 이름·출처·라이선스·크기·저장 위치가 뜬다. 읽어 보고 「받기 (크기)」 를 누르면 시작한다. 이 컴퓨터에 알맞은 모델에는 「권장」 표시가 붙는다.
+- **CLI**: `unim-cli voice model list` 로 목록과 상태(받지 않음 / 받다 멈춤 / 설치됨)를 보고, `unim-cli voice model download <id>` 로 받는다. 터미널에서는 같은 내용을 보여 주고 「받을까요?」 하고 묻는다. 스크립트처럼 물어볼 수 없을 때는 내용을 확인했다는 뜻으로 `--yes` 를 붙인다.
+- **저장 위치**는 `~/.local/share/unim/models/` 다. 이 폴더에 같은 이름의 파일을 직접 넣어 둬도 되고, 시스템 폴더에 설치된 모델은 「설치됨 (시스템)」 으로 보인다.
+- **이어 받기**: 받다가 취소하거나 끊겨도 받은 만큼은 남는다. 다시 「이어 받기…」 (CLI 는 같은 명령 재실행)를 누르면 이어서 받는다.
+- **지우기**: 설정 앱의 「지우기」, 또는 `unim-cli voice model remove <id>` (물어보지 않으려면 `--yes`). 지운 뒤 다시 쓰려면 다시 받아야 한다. 받거나 지우면 음성 서비스가 알아서 다시 시작되니 따로 할 일은 없다.
+- **프록시**를 쓰는 환경이면 `HTTPS_PROXY` 환경변수를 설정한 터미널(또는 그 설정이 적용된 세션)에서 받는다.
+- 데이터 요금제(모바일 핫스팟 등)라면 약 0.9GB 가 든다는 점을 기억해 두자. 받다 말고 멈추는 건 괜찮다.
+
+```bash
+unim-cli voice model list
+unim-cli voice model download whisper-turbo      # 또는 qwen3-asr-0.6b
+unim-cli voice model remove whisper-turbo --yes
+```
+
+받는 데 실패하면 [트러블슈팅 — 음성 모델](../troubleshooting/README-ko.md#15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다)을 본다.
 <!-- @endplatform -->
 
 #### 비밀번호 필드 자동 보호

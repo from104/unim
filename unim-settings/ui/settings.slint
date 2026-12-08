@@ -19,7 +19,7 @@
 
 import {
     ComboBox, LineEdit, Button, Switch, Slider, CheckBox,
-    ScrollView, StandardListView, Palette
+    ScrollView, StandardListView, Palette, ProgressIndicator
 } from "std-widgets.slint";
 
 // ── 디자인 토큰(global) — 4px 그리드 기반 간격·폰트·radius 중앙화 ──
@@ -213,6 +213,23 @@ export struct RuleSetItem {
     active: bool,
 }
 
+// ── 음성 인식 모델 파일 한 줄(Linux 음성 카드) — Rust(voice_models_ui)가 만든다 ──
+export struct VoiceModelRow {
+    id: string,
+    title: string,
+    detail: string,
+    status: string,
+    progress: float,
+    show-progress: bool,
+    indeterminate: bool,
+    status-error: bool,
+    recommended: bool,
+    can-download: bool,
+    download-label: string,
+    can-cancel: bool,
+    can-remove: bool,
+}
+
 // ── 앱별 강제 모드 규칙 항목 — Rust(config.engine.app_rules)와 양방향 ──
 // category-index: 0=영문, 1=한글 (app-rule-category-options 순서).
 export struct AppRuleItem {
@@ -273,7 +290,49 @@ export global Tr {
     out property <string> voice-model-whisper-ko-dys: @tr("whisper 구음장애 학습판");
     out property <string> voice-model-qwen: @tr("Qwen 기본");
     out property <string> voice-model-qwen-ko-dys: @tr("Qwen 구음장애 학습판");
-    out property <string> voice-model-desc: @tr("모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 자동으로 받아씁니다.");
+    out property <string> voice-model-desc: @tr("모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 있는 모델 중에서 고릅니다. 모델은 아래에서 받을 수 있어요.");
+    // ── 음성 인식 모델 파일 받기 — {0}·{1} 은 Rust 가 채우는 자리표시(번역에서도 그대로 둔다) ──
+    out property <string> voice-models-title: @tr("인식 모델 파일");
+    out property <string> voice-models-desc: @tr("음성 인식은 이 컴퓨터 안에서만 합니다. 처음 한 번 모델을 받아야 해요.");
+    out property <string> voice-models-banner: @tr("아직 음성 모델이 없어요. 이 컴퓨터에는 {0} 을(를) 권장해요.", "{0}");
+    out property <string> voice-models-need-package: @tr("음성 입력 패키지(unim-voice)를 설치하면 받을 수 있어요.");
+    out property <string> voice-model-chip: @tr("권장");
+    out property <string> voice-model-fit-gpu: @tr("GPU 에 알맞음");
+    out property <string> voice-model-fit-cpu: @tr("CPU 에 알맞음");
+    out property <string> voice-state-missing: @tr("받지 않음");
+    out property <string> voice-state-partial: @tr("받다 멈춤 ({0}%)", "{0}");
+    out property <string> voice-state-downloading: @tr("{0}% · {1} / {2}", "{0}", "{1}", "{2}");
+    out property <string> voice-state-verifying: @tr("확인 중…");
+    out property <string> voice-state-installed: @tr("설치됨 ✓");
+    out property <string> voice-state-system: @tr("설치됨 (시스템)");
+    out property <string> voice-btn-download: @tr("받기…");
+    out property <string> voice-btn-resume: @tr("이어 받기…");
+    out property <string> voice-btn-cancel: @tr("취소");
+    out property <string> voice-btn-remove: @tr("지우기");
+    out property <string> voice-btn-retry: @tr("다시 시도…");
+    out property <string> voice-consent-title: @tr("음성 인식 모델 받기");
+    out property <string> voice-consent-body: @tr("음성 입력에 쓸 인식 모델을 인터넷에서 받습니다. 받은 뒤에는 인터넷 없이 이 컴퓨터 안에서만 인식합니다.");
+    out property <string> voice-consent-model: @tr("모델: {0} ({1})", "{0}", "{1}");
+    out property <string> voice-consent-source: @tr("출처: Hugging Face · {0}", "{0}");
+    out property <string> voice-consent-license: @tr("라이선스: {0}", "{0}");
+    out property <string> voice-consent-size: @tr("크기: {0}", "{0}");
+    out property <string> voice-consent-dest: @tr("저장 위치: {0}", "{0}");
+    out property <string> voice-consent-note: @tr("데이터 요금제라면 요금이 들 수 있어요. 받는 중에 취소해도 다음에 이어 받을 수 있어요.");
+    out property <string> voice-consent-ok: @tr("받기 ({0})", "{0}");
+    out property <string> voice-remove-title: @tr("모델 파일 지우기");
+    out property <string> voice-remove-body: @tr("{0} 모델 파일({1})을 지웁니다. 다시 쓰려면 다시 받아야 해요.", "{0}", "{1}");
+    out property <string> voice-remove-failed: @tr("모델 파일을 지우지 못했어요");
+    out property <string> voice-dl-err-network: @tr("인터넷에 연결하지 못했어요 (프록시를 쓰면 HTTPS_PROXY 를 확인하세요)");
+    out property <string> voice-dl-err-http: @tr("서버가 거절했어요 (HTTP {0})", "{0}");
+    out property <string> voice-dl-err-no-space: @tr("디스크 공간이 모자라요 ({0} 필요)", "{0}");
+    out property <string> voice-dl-err-no-space-unknown: @tr("디스크 공간이 모자라요");
+    out property <string> voice-dl-err-checksum: @tr("받은 파일이 손상됐어요 — 다시 받아 주세요");
+    out property <string> voice-dl-err-busy: @tr("다른 창에서 받는 중이에요");
+    out property <string> voice-dl-err-io: @tr("파일을 쓰지 못했어요");
+    out property <string> voice-dl-err-missing-binary: @tr("음성 입력 패키지(unim-voice)가 없어요 — 설치한 뒤 다시 시도하세요");
+    out property <string> voice-dl-err-outdated: @tr("설치된 unim-voice 가 오래돼 받을 수 없어요 — 새 버전으로 업데이트해 주세요");
+    out property <string> voice-dl-err-other: @tr("받지 못했어요: {0}", "{0}");
+    out property <string> voice-dl-interrupted: @tr("받기가 중간에 멈췄어요. 이어 받을 수 있어요.");
     out property <string> voice-microphone-default: @tr("시스템 기본");
     out property <string> voice-microphone-missing: @tr("(연결 안 됨)");
     out property <string> voice-backend-desc: @tr("GPU 가 없거나 내장 그래픽뿐이면 CPU 로 받아씁니다. CPU 는 훨씬 느립니다(10초 말에 몇 초).");
@@ -403,6 +462,22 @@ export component SettingsWindow inherits Window {
     in property <bool> voice-backend-locked: false;
     in-out property <int> voice-model-index;
     in-out property <[string]> voice-model-options;
+    // 음성 인식 모델 파일(받기·지우기) — Linux 음성 카드. 행·배너·안내는 voice_models_ui.rs 가 채운다.
+    in property <[VoiceModelRow]> voice-model-rows;
+    in property <string> voice-models-banner;
+    in property <string> voice-models-banner-id;
+    in property <string> voice-models-note;
+    // 동의·삭제 확인 오버레이(공용). 확인하면 Rust 가 보류해 둔 동작을 실행한다.
+    in-out property <bool> voice-dialog-visible: false;
+    in property <string> voice-dialog-title;
+    in property <string> voice-dialog-text;
+    in property <string> voice-dialog-ok-label;
+    callback voice-model-download(string);
+    callback voice-model-cancel(string);
+    callback voice-model-remove(string);
+    callback voice-models-refresh();
+    callback voice-dialog-confirm();
+    callback voice-dialog-dismiss();
     // 화면의 작은 음성 막대(engine.voice.bar_visible)·켜고 끌 때 신호음(engine.voice.beep).
     in-out property <bool> voice-bar-visible;
     in-out property <bool> voice-beep;
@@ -1163,7 +1238,7 @@ export component SettingsWindow inherits Window {
                                 model: root.voice-backend-options;
                                 current-index <=> root.voice-backend-index;
                                 accessible-label: @tr("연산 장치");
-                                selected => { root.auto-save(); }
+                                selected => { root.auto-save(); root.voice-models-refresh(); }
                             }
                         }
                         SettingRow {
@@ -1175,6 +1250,121 @@ export component SettingsWindow inherits Window {
                                 current-index <=> root.voice-model-index;
                                 accessible-label: @tr("인식 모델");
                                 selected => { root.auto-save(); }
+                            }
+                        }
+                        // ── 인식 모델 파일 받기·지우기 (동의 후에만 받는다) ──
+                        Text {
+                            text: Tr.voice-models-title;
+                            font-size: Tokens.font-body;
+                            font-weight: 600;
+                            color: Palette.foreground;
+                        }
+                        Text {
+                            text: Tr.voice-models-desc;
+                            font-size: Tokens.font-caption;
+                            wrap: word-wrap;
+                            color: Tokens.caption-color;
+                        }
+                        if root.voice-models-note != "": Text {
+                            text: root.voice-models-note;
+                            font-size: Tokens.font-caption;
+                            wrap: word-wrap;
+                            color: Tokens.caption-color;
+                        }
+                        if root.voice-models-banner != "": Rectangle {
+                            background: Palette.alternate-background;
+                            border-radius: Tokens.radius-nav;
+                            min-height: banner-hl.preferred-height;
+                            banner-hl := HorizontalLayout {
+                                padding: Tokens.space-3;
+                                spacing: Tokens.space-3;
+                                Text {
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                    text: root.voice-models-banner;
+                                    font-size: Tokens.font-body;
+                                    wrap: word-wrap;
+                                    color: Palette.foreground;
+                                }
+                                Button {
+                                    text: Tr.voice-btn-download;
+                                    primary: true;
+                                    accessible-label: root.voice-models-banner;
+                                    clicked => { root.voice-model-download(root.voice-models-banner-id); }
+                                }
+                            }
+                        }
+                        for row in root.voice-model-rows: Rectangle {
+                            min-height: vm-hl.preferred-height;
+                            vm-hl := HorizontalLayout {
+                                padding-top: Tokens.space-2;
+                                padding-bottom: Tokens.space-2;
+                                spacing: Tokens.space-3;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    alignment: center;
+                                    spacing: Tokens.space-xs;
+                                    HorizontalLayout {
+                                        spacing: Tokens.space-2;
+                                        alignment: start;
+                                        Text {
+                                            text: row.title;
+                                            font-size: Tokens.font-body;
+                                            font-weight: 500;
+                                            color: Palette.foreground;
+                                        }
+                                        if row.recommended: Rectangle {
+                                            background: Palette.accent-background;
+                                            border-radius: Tokens.radius-chip;
+                                            width: chip-t.preferred-width + 12px;
+                                            height: chip-t.preferred-height + 2px;
+                                            chip-t := Text {
+                                                text: Tr.voice-model-chip;
+                                                font-size: Tokens.font-caption;
+                                                color: Palette.accent-foreground;
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        text: row.detail;
+                                        font-size: Tokens.font-caption;
+                                        wrap: word-wrap;
+                                        color: Tokens.caption-color;
+                                    }
+                                    Text {
+                                        text: row.status;
+                                        font-size: Tokens.font-caption;
+                                        wrap: word-wrap;
+                                        color: row.status-error ? #d9534f : Palette.foreground;
+                                    }
+                                    // 진행 막대 — 자리를 늘 차지해 받기 시작·끝에 행이 출렁이지 않는다.
+                                    ProgressIndicator {
+                                        height: 6px;
+                                        opacity: row.show-progress ? 1 : 0;
+                                        indeterminate: row.indeterminate;
+                                        progress: row.progress;
+                                    }
+                                }
+                                HorizontalLayout {
+                                    alignment: end;
+                                    spacing: Tokens.space-2;
+                                    if row.can-download: Button {
+                                        text: row.download-label;
+                                        primary: row.recommended;
+                                        accessible-label: row.title + " " + row.download-label;
+                                        clicked => { root.voice-model-download(row.id); }
+                                    }
+                                    if row.can-cancel: Button {
+                                        text: Tr.voice-btn-cancel;
+                                        accessible-label: row.title + " " + Tr.voice-btn-cancel;
+                                        clicked => { root.voice-model-cancel(row.id); }
+                                    }
+                                    if row.can-remove: Button {
+                                        text: Tr.voice-btn-remove;
+                                        accessible-label: row.title + " " + Tr.voice-btn-remove;
+                                        clicked => { root.voice-model-remove(row.id); }
+                                    }
+                                }
                             }
                         }
                     }
@@ -2433,6 +2623,73 @@ export component SettingsWindow inherits Window {
                                 root.confirm-visible = false;
                                 root.blacklist-clear();
                             }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ── 음성 모델 받기 동의 / 지우기 확인 (모달). 동의 전에는 아무것도 받지 않는다. Esc = 취소 ──
+    if root.voice-dialog-visible: Rectangle {
+        width: 100%;
+        height: 100%;
+        background: #00000066;
+        TouchArea {
+            clicked => { root.voice-dialog-visible = false; root.voice-dialog-dismiss(); }
+        }
+        vdlg-fs := FocusScope {
+            init => { vdlg-fs.focus(); }
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.voice-dialog-visible = false;
+                    root.voice-dialog-dismiss();
+                    accept
+                } else {
+                    reject
+                }
+            }
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: Math.min(480px, parent.width - 48px);
+                height: vdlg-vl.preferred-height;
+                background: Palette.control-background;
+                border-radius: Tokens.radius-card;
+                border-width: 1px;
+                border-color: Palette.border;
+                drop-shadow-blur: 24px;
+                drop-shadow-color: #00000040;
+                drop-shadow-offset-y: 4px;
+                TouchArea {}
+                vdlg-vl := VerticalLayout {
+                    padding: Tokens.space-6;
+                    spacing: Tokens.space-4;
+                    Text {
+                        text: root.voice-dialog-title;
+                        font-size: Tokens.font-title;
+                        font-weight: 700;
+                        color: Palette.foreground;
+                    }
+                    Text {
+                        text: root.voice-dialog-text;
+                        font-size: Tokens.font-body;
+                        wrap: word-wrap;
+                        color: Palette.foreground;
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: Tokens.space-2;
+                        Button {
+                            text: Tr.voice-btn-cancel;
+                            accessible-label: Tr.voice-btn-cancel;
+                            clicked => { root.voice-dialog-visible = false; root.voice-dialog-dismiss(); }
+                        }
+                        Button {
+                            text: root.voice-dialog-ok-label;
+                            primary: true;
+                            accessible-label: root.voice-dialog-ok-label;
+                            clicked => { root.voice-dialog-visible = false; root.voice-dialog-confirm(); }
                         }
                     }
                 }

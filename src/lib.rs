@@ -16,3 +16,4 @@ pub mod status;
 pub mod typefix;
 pub mod typefix_blacklist;
 pub mod typefix_userdict;
+pub mod voice_models;

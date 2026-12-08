@@ -1,70 +1,16 @@
 //! 모델 파일 찾기 — 인자 → `~/.local/share/unim/models/` → `/usr/share/unim/models/`.
 //! Windows: 인자 → `%LOCALAPPDATA%\unim\models\` → exe 옆 `models\`.
-//! 모델은 패키지에 넣지 않는다(886MB). 없으면 안내만 한다(다운로드 동의창은 3~4단계).
+//! 모델은 패키지에 넣지 않는다(수백 MB) — 없으면 설정 앱·`unim-cli voice model download` 로 받는다
+//! (동의 뒤 `unim-voice --download-model`, download.rs). 이름·폴더·순서는 `unim::voice_models` 가 정한다.
 
 use std::path::{Path, PathBuf};
 
 use unim::config::VoiceModel;
-
-/// 기본 모델 파일 이름(평가 2026-11-08 결정).
-pub const DEFAULT_MODEL: &str = "whisper-large-v3-turbo-Q8_0.gguf";
-/// whisper 구음장애 학습판.
-pub const WHISPER_KO_DYS_MODEL: &str = "whisper-turbo-ko-dys-Q8_0.gguf";
-/// Qwen3-ASR 0.6B 구음장애 학습판.
-pub const QWEN_KO_DYS_MODEL: &str = "qwen3-asr-0.6b-ko-dys-Q8_0.gguf";
-/// Qwen3-ASR 0.6B 기본판(Apache-2.0).
-pub const QWEN_MODEL: &str = "qwen3-asr-0.6b-Q8_0.gguf";
-
-/// 구체적 모델 → 파일 이름. `Auto` 는 파일이 없다.
-pub fn file_name(m: VoiceModel) -> Option<&'static str> {
-    match m {
-        VoiceModel::Auto => None,
-        VoiceModel::WhisperTurbo => Some(DEFAULT_MODEL),
-        VoiceModel::WhisperTurboKoDys => Some(WHISPER_KO_DYS_MODEL),
-        VoiceModel::Qwen3Asr06bKoDys => Some(QWEN_KO_DYS_MODEL),
-        VoiceModel::Qwen3Asr06b => Some(QWEN_MODEL),
-    }
-}
-
-/// 자동 선택의 후보 순서. GPU 면 whisper 구음장애 → whisper 기본 → Qwen 구음장애 → Qwen 기본,
-/// CPU 면 Qwen 구음장애 → Qwen 기본 → whisper 구음장애 → whisper 기본.
-fn auto_order(gpu: bool) -> [VoiceModel; 4] {
-    if gpu {
-        [
-            VoiceModel::WhisperTurboKoDys,
-            VoiceModel::WhisperTurbo,
-            VoiceModel::Qwen3Asr06bKoDys,
-            VoiceModel::Qwen3Asr06b,
-        ]
-    } else {
-        [
-            VoiceModel::Qwen3Asr06bKoDys,
-            VoiceModel::Qwen3Asr06b,
-            VoiceModel::WhisperTurboKoDys,
-            VoiceModel::WhisperTurbo,
-        ]
-    }
-}
+use unim::voice_models::{auto_order, file_names};
 
 /// 탐색 후보 디렉터리 (우선순위 순).
 pub fn search_dirs() -> Vec<PathBuf> {
-    let mut dirs = Vec::new();
-    // Windows 는 로밍(%APPDATA%)이 아닌 로컬(%LOCALAPPDATA%) — 886MB 모델이 로밍에 실리지 않게.
-    #[cfg(windows)]
-    let data = dirs::data_local_dir();
-    #[cfg(not(windows))]
-    let data = dirs::data_dir();
-    if let Some(d) = data {
-        dirs.push(d.join("unim").join("models"));
-    }
-    #[cfg(not(windows))]
-    dirs.push(PathBuf::from("/usr/share/unim/models"));
-    // Windows: 압축을 푼 폴더(exe 옆) 의 models\
-    #[cfg(windows)]
-    if let Some(d) = std::env::current_exe().ok().and_then(|p| p.parent().map(|d| d.join("models"))) {
-        dirs.push(d);
-    }
-    dirs
+    unim::voice_models::search_dirs()
 }
 
 /// 고른 모델 + 연산 장치로 모델 경로를 정한다. 돌려주는 `VoiceModel` 은 실제로 고른 구체적 모델.
@@ -73,8 +19,9 @@ pub fn resolve_for(explicit: Option<&Path>, choice: VoiceModel, gpu: bool) -> Re
     resolve_for_in(explicit, choice, gpu, &search_dirs())
 }
 
-fn find(dirs: &[PathBuf], name: &str) -> Option<PathBuf> {
-    dirs.iter().map(|d| d.join(name)).find(|p| p.is_file())
+/// 모델의 파일 이름들(옛 이름 포함)을 폴더 순서대로 찾는다.
+fn find(dirs: &[PathBuf], m: VoiceModel) -> Option<PathBuf> {
+    dirs.iter().find_map(|d| file_names(m).iter().map(|n| d.join(n)).find(|p| p.is_file()))
 }
 
 fn resolve_for_in(
@@ -90,8 +37,8 @@ fn resolve_for_in(
             Err(format!("모델 파일이 없다: {}", p.display()))
         };
     }
-    if let Some(name) = file_name(choice) {
-        if let Some(p) = find(dirs, name) {
+    if let Some(name) = file_names(choice).first() {
+        if let Some(p) = find(dirs, choice) {
             return Ok((p, choice));
         }
         eprintln!(
@@ -101,16 +48,15 @@ fn resolve_for_in(
     }
     let order = auto_order(gpu);
     for m in order {
-        if let Some(p) = file_name(m).and_then(|n| find(dirs, n)) {
+        if let Some(p) = find(dirs, m) {
             return Ok((p, m));
         }
     }
-    let names: Vec<&str> = order.iter().filter_map(|m| file_name(*m)).collect();
+    let names: Vec<&str> = order.iter().filter_map(|m| file_names(*m).first().copied()).collect();
     let tried: Vec<String> = dirs.iter().map(|d| d.display().to_string()).collect();
     Err(format!(
-        "음성 모델을 찾지 못했다 (찾아본 파일 이름: {}; 찾아본 곳: {}). \
-         Hugging Face handy-computer/whisper-large-v3-turbo-gguf 에서 {DEFAULT_MODEL} 를 받아 \
-         첫 번째 경로에 두거나 --model 로 지정한다.",
+        "음성 모델이 없다 — 설정 앱 「음성 입력 → 인식 모델 받기」나 `unim-cli voice model download <id>` 로 받는다 \
+         (찾아본 파일 이름: {}; 찾아본 곳: {})",
         names.join(", "),
         tried.join(", ")
     ))
@@ -119,6 +65,11 @@ fn resolve_for_in(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const DEFAULT_MODEL: &str = "whisper-large-v3-turbo-Q8_0.gguf";
+    const WHISPER_KO_DYS_MODEL: &str = "whisper-turbo-ko-dys-Q8_0.gguf";
+    const QWEN_KO_DYS_MODEL: &str = "qwen3-asr-0.6b-ko-dys-Q8_0.gguf";
+    const QWEN_MODEL: &str = "Qwen3-ASR-0.6B-Q8_0.gguf";
 
     fn tmp(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("unim-voice-model-{tag}-{}", std::process::id()));
@@ -196,6 +147,19 @@ mod tests {
         assert_eq!(resolve_for_in(None, VoiceModel::Auto, false, &dirs).unwrap().1, VoiceModel::Qwen3Asr06b);
         touch(&d, QWEN_KO_DYS_MODEL);
         assert_eq!(resolve_for_in(None, VoiceModel::Auto, false, &dirs).unwrap().1, VoiceModel::Qwen3Asr06bKoDys);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn legacy_lowercase_qwen_name_still_found() {
+        let d = tmp("legacy");
+        let dirs = vec![d.clone()];
+        touch(&d, "qwen3-asr-0.6b-Q8_0.gguf");
+        let (path, model) = resolve_for_in(None, VoiceModel::Qwen3Asr06b, false, &dirs).unwrap();
+        assert_eq!(model, VoiceModel::Qwen3Asr06b);
+        // Windows 는 파일 이름 대소문자를 가리지 않아 정식 이름(대문자)으로 같은 파일을 찾는다.
+        assert!(path.is_file(), "{path:?}");
+        assert!(path.to_string_lossy().eq_ignore_ascii_case(&d.join("qwen3-asr-0.6b-Q8_0.gguf").to_string_lossy()));
         let _ = std::fs::remove_dir_all(&d);
     }
 

@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
-  <img alt="version 0.4.5" src="https://img.shields.io/badge/version-0.4.5-informational">
+  <img alt="version 0.5.0" src="https://img.shields.io/badge/version-0.5.0-informational">
   <img alt="Rust 1.78+" src="https://img.shields.io/badge/rust-1.78%2B-orange">
   <img alt="Linux · Windows" src="https://img.shields.io/badge/platform-Linux%20(deb%2Frpm)%20%C2%B7%20Windows%20(MSI)-success">
   <a href="CONTRIBUTING.md"><img alt="contributions welcome" src="https://img.shields.io/badge/contributions-welcome-brightgreen"></a>
@@ -36,6 +36,12 @@ Linux (GTK3/4, Qt5/6, XIM, Wayland, GNOME Shell) and Windows 10/11 (TSF).
   word too, not just a single syllable, and on a word you already wrote: just put the
   cursor on it — no selection needed (in apps that report the surrounding text to the
   input method — see the limits below).
+- **Voice input (new in 0.5.0, Linux, optional `unim-voice` package)** — press
+  `Super+Shift+A` and speak; the text is typed into the focused field. Recognition runs
+  **entirely on your computer**: nothing is sent anywhere. The speech model (about 0.9 GB)
+  is not bundled; you download it once from the settings app or with
+  `unim-cli voice model download`, after a consent dialog that shows the source, license
+  and size.
 - Designed around minimizing keystrokes and letting the software fix mistakes
   instead of the user.
 
@@ -123,6 +129,7 @@ UNIM은 바로 거기에서 출발했습니다. 잘못 친 것을 알아서 되�
 | **단어 단위 입력** | 조합 확정을 음절 대신 단어 단위로 합니다. 터미널처럼 위험한 곳에서는 자동으로 음절 단위로 돌아갑니다. **한글 조합에만 적용됩니다** — 영문은 조합할 것이 없어 밑줄 없이 바로 확정됩니다 |
 | **자동 반복 무시** | 키를 오래 눌러 생기는 auto-repeat을 무시합니다. 손을 빨리 떼기 어려운 분들을 위한 기능입니다 |
 | **전환 소리 알림** | 모드가 바뀔 때 짧게 울립니다(한글 880Hz 2번·영문 440Hz 1번). 화면을 보지 않아도 현재 모드를 아실 수 있습니다 |
+| **음성 입력 (리눅스, 선택 설치)** | `Super+Shift+A` 를 누르고 말하면 받아 적어 줍니다. 인식은 **이 컴퓨터 안에서만** 하므로 목소리도 글도 밖으로 나가지 않습니다. 인식 모델(약 0.9GB)은 처음 한 번 설정 앱이나 `unim-cli voice model download` 로 받으시며, 출처·라이선스·크기를 확인하고 동의한 뒤에만 받습니다. [사용자 매뉴얼](docs/user/user-guide/README-ko.md#인식-모델-받기)을 참고해 주세요 |
 | **자판** | 2벌식, 3벌식 390/391/순아래, QWERTY/Dvorak/Colemak/Workman을 지원합니다. 자판 편집기와 타자 연습 도구도 함께 드립니다(리눅스) |
 
 ## 설치
@@ -158,7 +165,7 @@ curl -fsSL .../install.sh | bash -s -- --update
 curl -fsSL .../install.sh | bash -s -- --check
 
 # 버전 고정
-UNIM_VERSION=v0.4.5 curl -fsSL .../install.sh | bash
+UNIM_VERSION=v0.5.0 curl -fsSL .../install.sh | bash
 ```
 
 `curl | bash`가 내키지 않으시면 받아서 읽어 보신 뒤 실행하셔도 됩니다.
@@ -196,7 +203,7 @@ MSI는 SHA256(`SHA256SUMS-msi`)으로 검증하며, 관리자로 승격된 프�
 & ([scriptblock]::Create((irm .../install.ps1))) -Check
 
 # 버전 고정 (해당 릴리스에 SHA256SUMS-msi가 있어야 합니다)
-$env:UNIM_VERSION='v0.4.5'; irm .../install.ps1 | iex
+$env:UNIM_VERSION='v0.5.0'; irm .../install.ps1 | iex
 ```
 
 받아서 읽어 보신 뒤 실행하시려면 이렇게 하시면 됩니다.
@@ -499,7 +506,7 @@ Wayland surrounding-text / content-type 활용, 문서 정비.
 그리고 엔진 재설계 — 낱자 provenance 태깅, 문맥 의존 키 해석, 모아치기 stroke replay,
 복벌식, 옛한글.
 
-**구상 단계** — macOS(InputMethodKit), 모바일, 음성 입력,
+**구상 단계** — macOS(InputMethodKit), 모바일,
 경량 LLM 기반 단어·문장 예측, 한손 자판(천지인·나랏글).
 
 ## 문서

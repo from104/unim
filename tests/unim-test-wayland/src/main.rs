@@ -24,6 +24,8 @@
 //! `tests/harness` 의 자동시험 대상이 아니다(`harness.py` 의 `xtest: False`).
 //! 대신 로그를 과하게 남겨 **사람이 눈으로 보는 검증**을 돕는다.
 
+// as_chunks 는 Rust 1.88 부터라 MSRV(1.78) 에선 chunks_exact 를 쓴다.
+#![allow(clippy::chunks_exact_to_as_chunks)]
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, c_void};
@@ -1334,12 +1336,12 @@ impl PointerHandler for App {
             let (x, y) = (e.position.0 as i32, e.position.1 as i32);
             // BTN_LEFT = 0x110
             match e.kind {
-                PointerEventKind::Press { button, serial, time } if button == 0x110 => {
+                PointerEventKind::Press { button: 0x110, serial, time } => {
                     self.input_serial = serial;
                     self.on_click(x, y, time);
                 }
                 PointerEventKind::Motion { .. } if self.drag => self.on_drag(x),
-                PointerEventKind::Release { button, serial, .. } if button == 0x110 => {
+                PointerEventKind::Release { button: 0x110, serial, .. } => {
                     self.input_serial = serial;
                     self.on_release();
                 }

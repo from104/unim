@@ -1,6 +1,6 @@
 # UNIM FAQ (한국어)
 
-> UNIM 0.4.5에 대해 사람들이 정말 자주 묻는 질문 모음.
+> UNIM 0.5.0에 대해 사람들이 정말 자주 묻는 질문 모음.
 > 답에는 항상 「왜 그렇게 동작하는지」를 한 줄 이상 곁들여, 단순 사실 전달이 아니라 다음 결정에 도움이 되도록 했다.
 
 ---
@@ -34,7 +34,7 @@
 | 항목 | UNIM | Microsoft 한국어 IME | 날개셋 한글 입력기 | 새나루 |
 |------|------|----------------------|--------------------|--------|
 | 배포 | MSI 설치본 | Windows 기본 내장 | MSI 설치본 | 설치본 |
-| 최근 판 | 0.4.5 (2026) | Windows 와 함께 갱신 | 11.01 (2026-10) | 1.1.0-p1 (2010) — 이후 새 판 없음 |
+| 최근 판 | 0.5.0 (2026) | Windows 와 함께 갱신 | 11.01 (2026-10) | 1.1.0-p1 (2010) — 이후 새 판 없음 |
 | 소스 공개 | ✅ MIT, Rust | ✗ | — | ✅ |
 | 입력 규격 | TSF | — | TSF | — |
 | 64비트 / 32비트 앱 | ✅ / ✅ (`unim_tsf32.dll`, Q30) | ✅ / ✅ (OS 내장) | x64·x86·ARM64 설치본 | — |
@@ -630,7 +630,7 @@ sudo apt remove 'unim*'
 - 그때까지 무결성 확인은 **SHA256 대조**로 한다. 릴리스에 함께 올라오는 `SHA256SUMS-msi` 의 값과 비교하면 된다.
 
   ```powershell
-  Get-FileHash .\unim-0.4.5-x64.msi -Algorithm SHA256
+  Get-FileHash .\unim-0.5.0-x64.msi -Algorithm SHA256
   ```
 
 - `install.ps1` 로 설치하면 이 대조를 스크립트가 자동으로, 그것도 두 번 해 준다(Q26).
@@ -650,7 +650,7 @@ sudo apt remove 'unim*'
    # 먼저 내려받아 읽어 본 뒤 실행
    powershell -ExecutionPolicy Bypass -File .\install.ps1 -Check
    # 특정 버전 고정
-   $env:UNIM_VERSION='v0.4.5'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+   $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
    ```
 
 `-Check`(설치 버전과 최신 버전만 보고, 아무것도 안 바꿈) · `-Update`(최신으로 갱신) · `-Force` 옵션이 있다.
@@ -828,6 +828,20 @@ sudo apt remove 'unim*'
 3. 리눅스라면 그 앱을 UNIM 입력기 모듈로 연결할 수 있는지 본다(XIM 대신 GTK·Qt 모듈 — [사용자 매뉴얼 §3](../user-guide/README-ko.md#3-환경별-설정-가이드)). 모듈로 연결되면 대부분 세 방식이 모두 된다(예외는 매뉴얼 §4.2 표).
 
 앱별로 되는 것과 안 되는 것은 [사용자 매뉴얼 §4.2 "앱별 차이"](../user-guide/README-ko.md#앱별-차이)에 표로 있다. 이 한계를 넘는 일(새 요청 방식 실측, 업스트림 패치 등)을 도울 수 있다면 [README — 알려진 한계와 도움 요청](https://github.com/from104/unim#알려진-한계와-도움-요청)을 본다.
+
+---
+
+## Q38. 음성 입력은 내 목소리를 어딘가로 보내나요? 모델은 왜 따로 받나요?
+
+<!-- @platform:linux -->
+**아무것도 보내지 않는다.** 음성 인식은 이 컴퓨터 안에서만 돌아간다. 말소리도, 받아 적은 글도 인터넷으로 나가지 않는다. 클라우드 인식 서비스를 쓰지 않으므로 계정도 필요 없다. 그래서 인식에 쓰는 모델 파일(약 0.9GB)을 컴퓨터에 두어야 하고, 이 파일이 패키지에 들어 있지 않아 **처음 한 번만** 인터넷에서 받는다. 받은 뒤에는 인터넷 없이도 된다.
+
+- **어떤 모델을 받나**: 별도 그래픽카드가 있으면 whisper-turbo(약 886MB, MIT), CPU 나 내장 그래픽뿐이면 Qwen3-ASR 0.6B(약 850MB, Apache-2.0)가 권장이다. 설정 앱이 알맞은 쪽에 「권장」 표시를 붙인다.
+- **어디서 받나**: Hugging Face 의 `handy-computer` 저장소다. 받기 전에 동의창(CLI 는 확인 질문)에서 출처·라이선스·크기·저장 위치를 보여 주고, 동의해야만 받는다. 받은 파일은 체크섬으로 확인한다.
+- **어떻게 받나**: 설정 앱의 「음성 입력 → 인식 모델 파일 → 받기…」 또는 `unim-cli voice model download <id>`. 도중에 멈춰도 이어 받을 수 있고, `unim-cli voice model remove <id>` 로 언제든 지울 수 있다.
+
+자세한 절차는 [사용자 매뉴얼 — 인식 모델 받기](../user-guide/README-ko.md#인식-모델-받기), 문제가 생기면 [트러블슈팅 15-1](../troubleshooting/README-ko.md#15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다)을 본다.
+<!-- @endplatform -->
 
 ---
 

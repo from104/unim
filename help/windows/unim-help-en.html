@@ -191,7 +191,7 @@ li { margin: 0.35rem 0; }
 <body>
 <div class="wrap">
 <header class="topbar">
-  <span class="brand">UNIM Help <span class="ver">v0.4.5</span></span>
+  <span class="brand">UNIM Help <span class="ver">v0.5.0</span></span>
   <a class="langswitch" href="unim-help-ko.html">한국어</a>
 </header>
 
@@ -257,6 +257,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#faq--q35-how-do-i-convert-a-word-with-a-particle-attached-대한민국은">Q35. How do I convert a word with a particle attached? (대한민국은)</a></li>
 <li><a href="#faq--q36-the-word-of-the-length-i-want-is-not-the-first-candidate">Q36. The word of the length I want is not the first candidate.</a></li>
 <li><a href="#faq--q37-some-apps-cannot-convert-words-i-already-typed">Q37. Some apps cannot convert words I already typed.</a></li>
+<li><a href="#faq--q38-does-voice-input-send-my-voice-anywhere-why-is-the-model-downloaded-separately">Q38. Does voice input send my voice anywhere? Why is the model downloaded separately?</a></li>
 <li><a href="#faq--read-more">Read more</a></li>
 </ol>
 </li>
@@ -275,6 +276,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#troubleshooting--10-settings-wont-save--changes-dont-take-effect">10. &quot;Settings won't save / changes don't take effect&quot;</a></li>
 <li><a href="#troubleshooting--14-w-reinstall--repair--uninstall">14-W. Reinstall · Repair · Uninstall</a></li>
 <li><a href="#troubleshooting--15-moachigi-chord-not-recognized-correctly">15. &quot;Moachigi (chord) not recognized correctly&quot;</a></li>
+<li><a href="#troubleshooting--15-1-no-voice-model-yet-appears-or-the-model-download-fails">15-1. &quot;No voice model yet&quot; appears, or the model download fails</a></li>
 <li><a href="#troubleshooting--build-failure">Build failure</a></li>
 <li><a href="#troubleshooting--diagnostic-bundle-for-issue-reports">Diagnostic bundle (for issue reports)</a></li>
 <li><a href="#troubleshooting--read-more">Read more</a></li>
@@ -1046,7 +1048,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <section class="doc" id="faq">
 <h2 id="faq--unim-faq-english">UNIM FAQ (English)</h2>
 <blockquote>
-<p>The questions people actually ask about UNIM 0.4.5.
+<p>The questions people actually ask about UNIM 0.5.0.
 Each answer carries at least one line of "why it works that way" so you can use it for your next decision, not just as a fact lookup.</p>
 </blockquote>
 <hr />
@@ -1054,7 +1056,7 @@ Each answer carries at least one line of "why it works that way" so you can use 
 <p><strong>🪟 Windows</strong> — compared with Microsoft Korean IME, Nalgaeset, Saenaru</p>
 <div class="tablewrap"><table><thead><tr><th>Item</th><th>UNIM</th><th>Microsoft Korean IME</th><th>Nalgaeset (날개셋)</th><th>Saenaru (새나루)</th></tr></thead><tbody>
 <tr><td>Distribution</td><td>MSI installer</td><td>Built into Windows</td><td>MSI installer</td><td>Installer</td></tr>
-<tr><td>Latest release</td><td>0.4.5 (2026)</td><td>Updated with Windows</td><td>11.01 (2026-10)</td><td>1.1.0-p1 (2010) — none since</td></tr>
+<tr><td>Latest release</td><td>0.5.0 (2026)</td><td>Updated with Windows</td><td>11.01 (2026-10)</td><td>1.1.0-p1 (2010) — none since</td></tr>
 <tr><td>Open source</td><td>✅ MIT, Rust</td><td>✗</td><td>—</td><td>✅</td></tr>
 <tr><td>Input framework</td><td>TSF</td><td>—</td><td>TSF</td><td>—</td></tr>
 <tr><td>64-bit / 32-bit apps</td><td>✅ / ✅ (<code>unim_tsf32.dll</code>, Q30)</td><td>✅ / ✅ (built in)</td><td>x64, x86, ARM64 installers</td><td>—</td></tr>
@@ -1277,7 +1279,7 @@ cargo --version              # 1.95.0+
 </li>
 <li>
 <p>Until then, verify integrity by <strong>comparing the SHA256 hash</strong> against <code>SHA256SUMS-msi</code>, which is published alongside the MSI in the release.</p>
-<pre><code class="language-powershell">Get-FileHash .\unim-0.4.5-x64.msi -Algorithm SHA256
+<pre><code class="language-powershell">Get-FileHash .\unim-0.5.0-x64.msi -Algorithm SHA256
 </code></pre>
 </li>
 <li>
@@ -1302,7 +1304,7 @@ cargo --version              # 1.95.0+
 <pre><code class="language-powershell"># Inspect first, then run
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Check
 # Pin a specific version
-$env:UNIM_VERSION='v0.4.5'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+$env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 </code></pre>
 </li>
 </ol>
@@ -1438,6 +1440,8 @@ $env:UNIM_VERSION='v0.4.5'; irm https://raw.githubusercontent.com/from104/unim/m
 <li>On Linux, check whether the app can be connected through a UNIM input-method module instead of XIM (GTK/Qt modules — <a href="#user-guide--3-per-environment-setup">user manual §3</a>). With a module all three forms usually work (exceptions are in the §4.2 table).</li>
 </ol>
 <p>What works in which app is tabulated in <a href="#user-guide--differences-by-app">user manual §4.2 "Differences by app"</a>. If you can help push past these limits (measuring other request methods, upstream patches, etc.), see <a href="https://github.com/from104/unim#known-limitations-and-help-wanted">README — Known limitations and help wanted</a>.</p>
+<hr />
+<h3 id="faq--q38-does-voice-input-send-my-voice-anywhere-why-is-the-model-downloaded-separately">Q38. Does voice input send my voice anywhere? Why is the model downloaded separately?</h3>
 <hr />
 <h3 id="faq--read-more">Read more</h3>
 <ul>
@@ -1757,6 +1761,8 @@ taskkill /f /im ctfmon.exe
 <li>Raise <code>chord_window_ms</code> to <strong>60 ms or higher</strong> to accommodate polling latency.</li>
 <li>Switch to a 1000 Hz gaming keyboard, or try a different USB port.</li>
 </ul>
+<hr />
+<h3 id="troubleshooting--15-1-no-voice-model-yet-appears-or-the-model-download-fails">15-1. "No voice model yet" appears, or the model download fails</h3>
 <hr />
 <h3 id="troubleshooting--build-failure">Build failure</h3>
 <p><strong>🪟 Windows</strong> — UNIM for Windows is distributed <strong>only as an MSI installer</strong>; there is no reason for an end user to build from source. If the installation itself failed, see "Reinstall · Repair · Uninstall" above. Developers building from source should refer to the <code>docs/dev/windows/</code> documents in the repository.</p>

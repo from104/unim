@@ -137,3 +137,31 @@
 - 특정 모델을 골랐는데 파일이 없으면 stderr 경고 후 자동으로 내려간다. `--model <경로>` 는 항상 이긴다. 시작 로그에 고른 id·장치·경로를 찍는다(`unim-voice: 모델 선택 …`).
 - 반영: 데몬 엔진 워커가 설정 파일 변경을 감지해 `backend` 와 똑같이 `model` 이 바뀌면 떠 있는 음성 서비스에 `Quit` 을 보낸다. 다음 토글 때 새 설정으로 다시 뜬다(`unim-voice --serve` 는 시작 때 한 번만 설정을 읽는다). 코드: `unim-dbus/src/engine_worker.rs`, `unim-voice/src/model_path.rs`(`resolve_for`).
 - 아직 안 한 곳: 트레이 팝업 메뉴(`unim-popup-service` voice_menu)·GNOME 확장 패널은 `backend` 만 노출한다.
+
+### 7.1 받을 수 있는 모델(카탈로그)과 고정 커밋 (0.5.0)
+
+`unim::voice_models::CATALOG`(`src/voice_models.rs`)가 단일 출처다. 받기 주소는 `https://huggingface.co/<repo>/resolve/<커밋>/<파일>` — **`main` 이 아니라 40자 커밋 해시로 고정**하고, 크기·sha256 도 같이 박는다(저장소가 바뀌어도 같은 바이트만 받는다).
+
+| id | repo | 커밋 | 파일 | 크기(바이트) | 라이선스 |
+|---|---|---|---|---|---|
+| `whisper-turbo` | `handy-computer/whisper-large-v3-turbo-gguf` | `18ada752005f5fddef499256f9a458d0b37a203a` | `whisper-large-v3-turbo-Q8_0.gguf` | 886,381,728 | MIT |
+| `qwen3-asr-0.6b` | `handy-computer/Qwen3-ASR-0.6B-gguf` | `7e7c69a577fa2725dfedbe34b5e999336e30a19b` | `Qwen3-ASR-0.6B-Q8_0.gguf` | 850,423,456 | Apache-2.0 |
+
+sha256 은 각각 `257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220`, `f081b2d5e23bd669d92cc331d722a8a0681943b8e6f34b48996fd5c319b5acd8`. 권장은 `recommended(gpu)`: GPU 면 whisper-turbo, CPU 면 Qwen3-ASR 0.6B.
+
+- **Qwen 파일 이름 바꿈**: 받는 이름은 `Qwen3-ASR-0.6B-Q8_0.gguf` 다. 예전 소문자 이름 `qwen3-asr-0.6b-Q8_0.gguf` 도 **계속 인식한다**(`file_names(m)` 가 후보 목록을 돌려주고 첫 항목이 새 이름). 찾기·지우기·"설치됨" 판정이 모두 이 목록을 쓴다. 이름 규칙을 건드릴 때는 `model_path.rs`(unim-voice)가 아니라 `voice_models.rs` 를 고친다.
+- **구음장애판은 받을 수 없다**: `whisper-turbo-ko-dys`·`qwen3-asr-0.6b-ko-dys` 는 코드(설정값·`auto` 순서·모델 경로)에는 남아 있지만 **카탈로그에 없다.** `--download-model` 은 `unknown-model` 로 거절하고, 설정 앱·CLI 는 목록에 올리지 않으며, `remove_user_copy` 도 카탈로그 밖 id 는 오류다. **받을 곳(URL·저장소)을 사용자 문서·도움말·코드 어디에도 적지 않는다**(배포 조건 문의 답장 전까지 §1.2). 사용자 문서(`docs/user/**`, README, 도움말, CHANGELOG)에도 이 모델을 언급하지 않는다.
+- **`--download-model <id>` 줄 규약**(`unim-voice/src/download.rs` 머리말, 표준 출력의 탭 구분 줄 하나가 이벤트 하나): `start<TAB>id<TAB>전체<TAB>이어받기시작`, `progress<TAB>받은<TAB>전체`(250ms 에 한 번 이하), `verify`, `done<TAB>경로`, `error<TAB>code[<TAB>상세]`(code: `unknown-model`·`busy`·`no-space`·`network`·`http`·`checksum`·`io`). 종료 코드 0 완료 · 1 오류 · 2 알 수 없는 id · 3 표준 출력 닫힘(`.part` 는 남김). 파서는 `unim_gui_common::voice_model_download::parse_line`, 설정 앱(GTK·Slint)과 `unim-cli voice model` 이 같이 쓴다. 이어받기·잠금은 항상 `<파일>.<sha256 앞 8자>.part` 에만 쓰고(핀이 바뀌면 옛 조각을 이어 받지 않게. 옛 이름 `<파일>.part` 는 받기 시작·지우기 때 치운다) sha256 이 맞을 때만 이름을 바꾼다. 프록시는 `HTTPS_PROXY`. 동의는 호출한 쪽(설정 앱 동의창·CLI 확인 질문)이 받는다 — 받는 쪽은 묻지 않는다.
+
+### 7.2 모델 없음·받기 뒤의 서비스 동작
+
+`unim-voice --serve` 는 모델 없이도 뜨고, 켜 달라는 요청에서 모델이 없으면 D-Bus 시그널 `ModelMissing()` 을 낸다(막대는 "눌러서 설정에서 받기"). 받기가 끝나거나 파일을 지워도 서비스를 내리지 않는다. 쉬는 동안 켜 달라는 요청마다 모델 경로를 다시 풀어, 바뀌었으면 다시 올린다(`--voice-model` 로 못 박지 않았으면 설정의 모델도 다시 읽는다). 받는 중(조각 파일이 잠겨 있으면) 지우기는 거절한다. 규약: `IME_BEHAVIOR.md` §3.13.1.
+
+### 7.3 고정 커밋 올리는 법
+
+모델 저장소에 새 판이 나와 올릴 때는 **커밋·sha256·크기 셋을 반드시 함께** 바꾼다(`CATALOG` 의 한 항목).
+
+1. 새 커밋 해시를 정한다(HF 저장소의 커밋 목록). 파일 이름이 바뀌면 `file` 을 고치고, 옛 이름이 이미 배포됐다면 `file_names()` 에 후보로 남긴다.
+2. 그 커밋의 파일을 받아 `sha256sum`·`stat -c %s` 로 크기와 해시를 구한다(HF 의 `x-linked-etag` 와도 맞춘다).
+3. `CATALOG` 항목 셋을 고치고 `cargo test -p unim voice_models`(`urls_pin_commit` 이 40자 hex 커밋·64자 소문자 sha256·이름 후보를 검사한다)를 돌린다.
+4. 사용자 문서의 크기(약 886MB·850MB)가 달라지면 `docs/user/**` 와 도움말을 고치고 `make help-html` 을 돌린다.

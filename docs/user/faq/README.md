@@ -1,6 +1,6 @@
 # UNIM FAQ (English)
 
-> The questions people actually ask about UNIM 0.4.5.
+> The questions people actually ask about UNIM 0.5.0.
 > Each answer carries at least one line of "why it works that way" so you can use it for your next decision, not just as a fact lookup.
 
 ---
@@ -34,7 +34,7 @@
 | Item | UNIM | Microsoft Korean IME | Nalgaeset (날개셋) | Saenaru (새나루) |
 |------|------|----------------------|--------------------|------------------|
 | Distribution | MSI installer | Built into Windows | MSI installer | Installer |
-| Latest release | 0.4.5 (2026) | Updated with Windows | 11.01 (2026-10) | 1.1.0-p1 (2010) — none since |
+| Latest release | 0.5.0 (2026) | Updated with Windows | 11.01 (2026-10) | 1.1.0-p1 (2010) — none since |
 | Open source | ✅ MIT, Rust | ✗ | — | ✅ |
 | Input framework | TSF | — | TSF | — |
 | 64-bit / 32-bit apps | ✅ / ✅ (`unim_tsf32.dll`, Q30) | ✅ / ✅ (built in) | x64, x86, ARM64 installers | — |
@@ -634,7 +634,7 @@ If it is still missing after signing back in, work down this list.
 - Until then, verify integrity by **comparing the SHA256 hash** against `SHA256SUMS-msi`, which is published alongside the MSI in the release.
 
   ```powershell
-  Get-FileHash .\unim-0.4.5-x64.msi -Algorithm SHA256
+  Get-FileHash .\unim-0.5.0-x64.msi -Algorithm SHA256
   ```
 
 - If you install with `install.ps1`, the script does this comparison for you — twice (Q26).
@@ -654,7 +654,7 @@ If it is still missing after signing back in, work down this list.
    # Inspect first, then run
    powershell -ExecutionPolicy Bypass -File .\install.ps1 -Check
    # Pin a specific version
-   $env:UNIM_VERSION='v0.4.5'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+   $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
    ```
 
 `-Check` (report installed vs latest version, change nothing), `-Update`, and `-Force` are available.
@@ -832,6 +832,20 @@ Modern input method protocols (Windows TSF, the Linux GTK/Qt input-method module
 3. On Linux, check whether the app can be connected through a UNIM input-method module instead of XIM (GTK/Qt modules — [user manual §3](../user-guide/README.md#3-per-environment-setup)). With a module all three forms usually work (exceptions are in the §4.2 table).
 
 What works in which app is tabulated in [user manual §4.2 "Differences by app"](../user-guide/README.md#differences-by-app). If you can help push past these limits (measuring other request methods, upstream patches, etc.), see [README — Known limitations and help wanted](https://github.com/from104/unim#known-limitations-and-help-wanted).
+
+---
+
+## Q38. Does voice input send my voice anywhere? Why is the model downloaded separately?
+
+<!-- @platform:linux -->
+**It sends nothing.** Speech recognition runs only on your computer: neither your voice nor the recognized text goes out over the internet. No cloud recognition service is involved, so no account is needed. That is also why the model file (about 0.9 GB) has to live on your computer; it is not in the package, so you download it **once**. After that, voice input works offline.
+
+- **Which model**: with a dedicated graphics card, whisper-turbo (about 886 MB, MIT); with only a CPU or integrated graphics, Qwen3-ASR 0.6B (about 850 MB, Apache-2.0). The settings app marks the better fit "Recommended".
+- **From where**: the `handy-computer` repositories on Hugging Face. Before downloading, a consent dialog (a confirmation question in the CLI) shows the source, license, size and destination folder, and nothing is downloaded without your consent. The file is verified against a checksum.
+- **How**: settings app, "Voice input", "Recognition model files", "Download…", or `unim-cli voice model download <id>`. If it stops midway it resumes, and `unim-cli voice model remove <id>` deletes it any time.
+
+Step by step: [user guide: Getting a recognition model](../user-guide/README.md#getting-a-recognition-model). If something goes wrong: [troubleshooting 15-1](../troubleshooting/README.md#15-1-no-voice-model-yet-appears-or-the-model-download-fails).
+<!-- @endplatform -->
 
 ---
 

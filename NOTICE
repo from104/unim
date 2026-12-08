@@ -43,8 +43,28 @@ their own licenses. The full license texts are kept in the LICENSES/ directory.
 
 ────────────────────────────────────────────────────────────────────────────
 
+4. transcribe.cpp speech-recognition runtime (unim-voice package only)
+   Used by:     unim-voice (statically linked on Linux; transcribe.dll and
+                ggml-*.dll next to unim-voice.exe on Windows)
+   Source:      https://github.com/handy-computer/transcribe.cpp
+                (crates transcribe-cpp / transcribe-cpp-sys 0.4.1)
+   Copyright:   Copyright (c) 2026 The transcribe.cpp authors
+   License:     MIT
+   Full text:   LICENSES/transcribe-cpp.LICENSE
+   Bundled:     ggml (MIT, Copyright (c) 2023-2026 The ggml authors),
+                Silero VAD (MIT, Copyright (c) 2020-present Silero Team),
+                miniz (MIT, RAD Game Tools / Rich Geldreich)
+                — full texts in LICENSES/transcribe-cpp-THIRD-PARTY.md
+   Notes:       Speech-recognition model files are not part of UNIM. They are
+                downloaded separately and carry their own licenses (shown
+                before download).
+
+────────────────────────────────────────────────────────────────────────────
+
 Rust crate dependencies are tracked in Cargo.lock. All transitive dependencies
-are MIT, Apache-2.0, BSD, or Unicode-license compatible. Run
+are MIT, Apache-2.0, BSD, ISC, or Unicode-license compatible. unim-voice also
+links ring (Apache-2.0 AND ISC) and webpki-roots (CDLA-Permissive-2.0, Mozilla
+root certificate list) for downloading recognition models over HTTPS. Run
 `cargo metadata --format-version 1` for the full machine-readable list.
 
 System libraries (GTK3/4, Qt5/6, libwayland, libX11, libxkbcommon, glib, etc.)

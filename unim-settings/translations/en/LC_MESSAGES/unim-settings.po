@@ -1111,8 +1111,8 @@ msgstr "whisper, dysarthria-tuned"
 msgid "Qwen 구음장애 학습판"
 msgstr "Qwen, dysarthria-tuned"
 
-msgid "모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 자동으로 받아씁니다."
-msgstr "Models are files in ~/.local/share/unim/models/ (Windows: %LOCALAPPDATA%\\unim\\models\\). If the chosen file is missing, auto is used."
+msgid "모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 있는 모델 중에서 고릅니다. 모델은 아래에서 받을 수 있어요."
+msgstr "Models are files in ~/.local/share/unim/models/ (Windows: %LOCALAPPDATA%\\unim\\models\\). If the chosen file is missing, one of the available models is picked. You can download models below."
 
 msgid "연산 장치"
 msgstr "Compute device"
@@ -1152,3 +1152,123 @@ msgstr "Stop"
 
 msgid "계속 듣기"
 msgstr "Keep listening"
+
+msgid "인식 모델 파일"
+msgstr "Recognition model files"
+
+msgid "음성 인식은 이 컴퓨터 안에서만 합니다. 처음 한 번 모델을 받아야 해요."
+msgstr "Speech recognition runs only on this computer. You need to download a model once, the first time."
+
+msgid "아직 음성 모델이 없어요. 이 컴퓨터에는 {0} 을(를) 권장해요."
+msgstr "No voice model yet. We recommend {0} for this computer."
+
+msgid "음성 입력 패키지(unim-voice)를 설치하면 받을 수 있어요."
+msgstr "Install the voice input package (unim-voice) to download models."
+
+msgid "권장"
+msgstr "Recommended"
+
+msgid "GPU 에 알맞음"
+msgstr "Suited to GPU"
+
+msgid "CPU 에 알맞음"
+msgstr "Suited to CPU"
+
+msgid "받지 않음"
+msgstr "Not downloaded"
+
+msgid "받다 멈춤 ({0}%)"
+msgstr "Paused ({0}%)"
+
+msgid "{0}% · {1} / {2}"
+msgstr "{0}% · {1} / {2}"
+
+msgid "확인 중…"
+msgstr "Checking…"
+
+msgid "설치됨 ✓"
+msgstr "Installed ✓"
+
+msgid "설치됨 (시스템)"
+msgstr "Installed (system)"
+
+msgid "받기…"
+msgstr "Download…"
+
+msgid "이어 받기…"
+msgstr "Resume…"
+
+msgid "지우기"
+msgstr "Delete"
+
+msgid "다시 시도…"
+msgstr "Try again…"
+
+msgid "음성 인식 모델 받기"
+msgstr "Download speech recognition model"
+
+msgid "음성 입력에 쓸 인식 모델을 인터넷에서 받습니다. 받은 뒤에는 인터넷 없이 이 컴퓨터 안에서만 인식합니다."
+msgstr "This downloads the speech recognition model for voice input from the internet. After that, recognition runs only on this computer, with no internet."
+
+msgid "모델: {0} ({1})"
+msgstr "Model: {0} ({1})"
+
+msgid "출처: Hugging Face · {0}"
+msgstr "Source: Hugging Face · {0}"
+
+msgid "라이선스: {0}"
+msgstr "License: {0}"
+
+msgid "크기: {0}"
+msgstr "Size: {0}"
+
+msgid "저장 위치: {0}"
+msgstr "Saved to: {0}"
+
+msgid "데이터 요금제라면 요금이 들 수 있어요. 받는 중에 취소해도 다음에 이어 받을 수 있어요."
+msgstr "On a metered connection this may cost data. If you cancel while downloading, you can resume next time."
+
+msgid "받기 ({0})"
+msgstr "Download ({0})"
+
+msgid "모델 파일 지우기"
+msgstr "Delete model file"
+
+msgid "{0} 모델 파일({1})을 지웁니다. 다시 쓰려면 다시 받아야 해요."
+msgstr "This deletes the {0} model file ({1}). You will need to download it again to use it."
+
+msgid "모델 파일을 지우지 못했어요"
+msgstr "Could not delete the model file"
+
+msgid "인터넷에 연결하지 못했어요 (프록시를 쓰면 HTTPS_PROXY 를 확인하세요)"
+msgstr "Could not reach the internet (behind a proxy, check HTTPS_PROXY)"
+
+msgid "서버가 거절했어요 (HTTP {0})"
+msgstr "The server refused the request (HTTP {0})"
+
+msgid "디스크 공간이 모자라요 ({0} 필요)"
+msgstr "Not enough disk space ({0} needed)"
+
+msgid "디스크 공간이 모자라요"
+msgstr "Not enough disk space"
+
+msgid "받은 파일이 손상됐어요 — 다시 받아 주세요"
+msgstr "The downloaded file is damaged. Please download it again."
+
+msgid "다른 창에서 받는 중이에요"
+msgstr "Another window is already downloading it"
+
+msgid "파일을 쓰지 못했어요"
+msgstr "Could not write the file"
+
+msgid "음성 입력 패키지(unim-voice)가 없어요 — 설치한 뒤 다시 시도하세요"
+msgstr "The voice input package (unim-voice) is not installed. Install it and try again."
+
+msgid "설치된 unim-voice 가 오래돼 받을 수 없어요 — 새 버전으로 업데이트해 주세요"
+msgstr "The installed unim-voice is too old to download. Please update it."
+
+msgid "받지 못했어요: {0}"
+msgstr "Download failed: {0}"
+
+msgid "받기가 중간에 멈췄어요. 이어 받을 수 있어요."
+msgstr "The download stopped partway. You can resume it."

@@ -109,6 +109,9 @@ jobs:
           }
           if (-not (Get-ChildItem "$stage/ggml-*.dll")) { throw "ggml-*.dll 이 산출물에 없다" }
           Copy-Item scripts/ci/voice-probe-README.txt "$stage/README.txt"
+          Copy-Item NOTICE "$stage/NOTICE.txt"
+          Copy-Item LICENSES/transcribe-cpp.LICENSE "$stage/LICENSE-transcribe-cpp.txt"
+          Copy-Item LICENSES/transcribe-cpp-THIRD-PARTY.md "$stage/THIRD-PARTY-LICENSES.md"
           $sha = "${{ github.sha }}".Substring(0, 7)
           $zip = "unim-voice-windows-probe-$sha.zip"
           Compress-Archive -Path "$stage/*" -DestinationPath $zip

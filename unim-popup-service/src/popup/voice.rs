@@ -1,7 +1,7 @@
 //! 음성 입력 막대 — popup-service(GTK4) 렌더러.
 //!
 //! 한자·이모지 팝업과 같은 "단일 SoT, 다중 렌더러" 분기(POPUP_SPEC §12.3)를 따른다.
-//! 상태의 출처는 unim-voice 의 D-Bus 시그널 `org.atit.unim.Voice.{StateChanged, Level, Result, Unrecognized}`
+//! 상태의 출처는 unim-voice 의 D-Bus 시그널 `org.atit.unim.Voice.{StateChanged, Level, Result, Unrecognized, ModelMissing}`
 //! 하나뿐이고, 그리는 곳만 환경별로 다르다.
 //!
 //! | 환경 | 렌더러 |
@@ -57,6 +57,8 @@ pub enum VoiceEvent {
     Result { text: String, committed: bool },
     /// 말은 들었는데 알아듣지 못해 입력하지 않음
     Unrecognized,
+    /// 켰는데 인식 모델 파일이 없음 — 설정에서 받도록 안내한다
+    ModelMissing,
     /// unim-voice 가 버스에서 사라짐 — 큰 막대를 접는다(작은 막대는 설정대로)
     Vanished,
     /// 데몬 설정 값(`voice_bar_visible`·`voice_microphone`·`voice_beep`·`voice_backend`)
@@ -88,6 +90,8 @@ pub enum Look {
     Refused,
     /// 못 알아들음 — 입력 못 함과 같은 주황, 글만 다르다.
     Unclear,
+    /// 인식 모델 없음 — 같은 주황, 누르면 설정 열기
+    NoModel,
 }
 
 impl Look {
@@ -100,6 +104,7 @@ impl Look {
             Look::Done => "unim-voice-done",
             Look::Refused => "unim-voice-refused",
             Look::Unclear => "unim-voice-unclear",
+            Look::NoModel => "unim-voice-nomodel",
         }
     }
 
@@ -111,7 +116,7 @@ impl Look {
             Look::Speaking => 0xf38ba8,
             Look::Processing => 0xf9e2af,
             Look::Done => 0xa6e3a1,
-            Look::Refused | Look::Unclear => 0xfab387,
+            Look::Refused | Look::Unclear | Look::NoModel => 0xfab387,
         };
         (
             ((hex >> 16) & 0xff) as f64 / 255.0,
@@ -127,7 +132,7 @@ impl Look {
     fn icon(self) -> &'static str {
         match self {
             Look::Done => "object-select-symbolic",
-            Look::Refused | Look::Unclear => "dialog-warning-symbolic",
+            Look::Refused | Look::Unclear | Look::NoModel => "dialog-warning-symbolic",
             _ => "audio-input-microphone-symbolic",
         }
     }
@@ -164,6 +169,8 @@ pub fn shorten(text: &str) -> String {
 const BOTTOM_MARGIN: i32 = 72;
 /// 입력함·입력 못 함 표시 유지 시간
 const RESULT_HOLD: Duration = Duration::from_millis(1800);
+/// 모델 없음 안내 유지 시간 — 읽고 누를 틈을 준다
+const NOMODEL_HOLD: Duration = Duration::from_millis(6000);
 const RESULT_MAX_CHARS: usize = 28;
 /// 애니메이션 틱
 const TICK: Duration = Duration::from_millis(80);
@@ -377,7 +384,7 @@ struct Model {
     state: String,
     speaking: bool,
     level: f64,
-    /// 보이는 중인 입력 결과 (Done·Refused·Unclear, 들어간 글 — Done 에서만 채움)
+    /// 보이는 중인 입력 결과 (Done·Refused·Unclear·NoModel, 들어간 글 — Done 에서만 채움)
     result: Option<(Look, String)>,
     /// 결과 유지 타이머 세대 — 새 결과가 오면 옛 타이머는 아무 일도 안 한다
     result_gen: u64,
@@ -644,6 +651,10 @@ impl VoiceBar {
                 unim_log!("INDICATOR", "[VoiceBar] 못 알아들음");
                 self.show_result((Look::Unclear, String::new()));
             }
+            VoiceEvent::ModelMissing => {
+                unim_log!("INDICATOR", "[VoiceBar] 음성 모델 없음");
+                self.show_result((Look::NoModel, String::new()));
+            }
 
             VoiceEvent::Vanished => {
                 unim_log!("INDICATOR", "[VoiceBar] unim-voice 사라짐 — 큰 막대 접음");
@@ -681,14 +692,16 @@ impl VoiceBar {
 
     /// 입력 결과를 `RESULT_HOLD` 동안 보인다.
     fn show_result(&self, shown: (Look, String)) {
+        let shown_look = shown.0;
         let generation = {
             let mut m = self.inner.model.borrow_mut();
             m.result = Some(shown);
             m.result_gen += 1;
             m.result_gen
         };
+        let hold = if shown_look == Look::NoModel { NOMODEL_HOLD } else { RESULT_HOLD };
         let this = self.clone();
-        glib::timeout_add_local_once(RESULT_HOLD, move || {
+        glib::timeout_add_local_once(hold, move || {
             let expired = {
                 let mut m = this.inner.model.borrow_mut();
                 if m.result_gen == generation {
@@ -737,6 +750,7 @@ impl VoiceBar {
                     }
                     Look::Refused => (t!("voice_refused").to_string(), t!("voice_refused_sub").to_string()),
                     Look::Unclear => (t!("voice_unclear").to_string(), t!("voice_unclear_sub").to_string()),
+                    Look::NoModel => (t!("voice_nomodel").to_string(), t!("voice_nomodel_sub").to_string()),
                     Look::Loading => (t!("voice_loading").to_string(), t!("voice_loading_sub").to_string()),
                     Look::Processing => (t!("voice_processing").to_string(), t!("voice_processing_sub").to_string()),
                     Look::Speaking => (t!("voice_speaking").to_string(), t!("voice_speaking_sub").to_string()),
@@ -750,6 +764,7 @@ impl VoiceBar {
                     Look::Done,
                     Look::Refused,
                     Look::Unclear,
+                    Look::NoModel,
                 ] {
                     inner.bar.remove_css_class(l.class());
                 }
@@ -986,6 +1001,18 @@ impl VoiceBar {
         if !completed {
             return;
         }
+        // 모델 없음 안내가 떠 있으면 톱니 말고 어디를 눌러도 설정을 연다.
+        let nomodel = inner.model.borrow().result.as_ref().is_some_and(|r| r.0 == Look::NoModel);
+        if nomodel && s.hit != Hit::Gear {
+            open_settings();
+            {
+                let mut m = inner.model.borrow_mut();
+                m.result = None;
+                m.result_gen += 1;
+            }
+            self.render();
+            return;
+        }
         match s.hit {
             Hit::Mic | Hit::BigDot => {
                 let _ = inner.cmd_tx.send(VoiceCmd::Toggle);
@@ -1052,6 +1079,22 @@ impl VoiceBar {
             }
             glib::ControlFlow::Continue
         });
+    }
+}
+
+/// 설정 앱을 띄운다 — `unim-settings`, 없으면 `unim-settings-gtk`.
+fn open_settings() {
+    for bin in ["unim-settings", "unim-settings-gtk"] {
+        match std::process::Command::new(bin).spawn() {
+            Ok(mut child) => {
+                // 끝난 뒤 좀비로 남지 않게 따로 거둔다.
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+                return;
+            }
+            Err(e) => unim_log!("INDICATOR", "[VoiceBar] {} 실행 실패: {}", bin, e),
+        }
     }
 }
 
@@ -1146,6 +1189,7 @@ window.unim-voice-window {
 .unim-voice-done       { border-color: #a6e3a1; }
 .unim-voice-refused    { border-color: #fab387; }
 .unim-voice-unclear    { border-color: #fab387; }
+.unim-voice-nomodel    { border-color: #fab387; }
 
 /* 작은 막대 — 마이크·톱니 둥근 버튼 둘(48px, 간격 8px) */
 .unim-voice-small {
@@ -1202,6 +1246,8 @@ mod tests {
         assert_eq!(look_for("idle", false, Some(Look::Done)), Some(Look::Done));
         assert_eq!(look_for("listening", true, Some(Look::Refused)), Some(Look::Refused));
         assert_eq!(look_for("listening", false, Some(Look::Unclear)), Some(Look::Unclear));
+        assert_eq!(look_for("idle", false, Some(Look::NoModel)), Some(Look::NoModel));
+        assert_eq!(Look::NoModel.class(), "unim-voice-nomodel");
         assert_eq!(look_for("엉뚱함", false, None), None);
     }
 
@@ -1223,5 +1269,6 @@ mod tests {
         assert!(!Look::Done.shows_meter());
         assert!(!Look::Refused.shows_meter());
         assert!(!Look::Unclear.shows_meter());
+        assert!(!Look::NoModel.shows_meter());
     }
 }

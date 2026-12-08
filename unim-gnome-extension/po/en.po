@@ -224,6 +224,12 @@ msgstr "Didn't catch that"
 msgid "다시 말해 주세요"
 msgstr "Please say it again"
 
+msgid "음성 모델이 없어요"
+msgstr "No voice model yet"
+
+msgid "눌러서 설정에서 받기"
+msgstr "Click to download in Settings"
+
 msgid "준비 중"
 msgstr "Preparing"
 

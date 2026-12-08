@@ -40,3 +40,7 @@ serde_yaml = "0.9"
 
 # i18n (locales/{ko,en}.yml; LANG/LC_ALL 자동 감지)
 rust-i18n = "3"
+
+# 받는 중인 `.part` 잠금 검사(voice_model_download::part_locked) — unim-voice 의 flock 과 짝. Windows 는 share_mode(0) 이라 필요 없다.
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "0.38", default-features = false, features = ["std", "fs"] }

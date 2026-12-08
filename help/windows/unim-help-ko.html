@@ -191,7 +191,7 @@ li { margin: 0.35rem 0; }
 <body>
 <div class="wrap">
 <header class="topbar">
-  <span class="brand">UNIM 도움말 <span class="ver">v0.4.5</span></span>
+  <span class="brand">UNIM 도움말 <span class="ver">v0.5.0</span></span>
   <a class="langswitch" href="unim-help-en.html">English</a>
 </header>
 
@@ -257,6 +257,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#faq--q35-조사가-붙은-단어는-어떻게-바꾸나요-대한민국은">Q35. 조사가 붙은 단어는 어떻게 바꾸나요? (대한민국은)</a></li>
 <li><a href="#faq--q36-원하는-길이의-단어가-첫-후보로-안-뜹니다">Q36. 원하는 길이의 단어가 첫 후보로 안 뜹니다.</a></li>
 <li><a href="#faq--q37-이미-쓴-단어가-한자로-안-바뀌는-앱이-있습니다">Q37. 이미 쓴 단어가 한자로 안 바뀌는 앱이 있습니다.</a></li>
+<li><a href="#faq--q38-음성-입력은-내-목소리를-어딘가로-보내나요-모델은-왜-따로-받나요">Q38. 음성 입력은 내 목소리를 어딘가로 보내나요? 모델은 왜 따로 받나요?</a></li>
 <li><a href="#faq--더-읽을-거리">더 읽을 거리</a></li>
 </ol>
 </li>
@@ -275,6 +276,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#troubleshooting--10-설정이-저장-안-됨--변경이-안-먹힘">10. &quot;설정이 저장 안 됨 / 변경이 안 먹힘&quot;</a></li>
 <li><a href="#troubleshooting--14-w-재설치--복구--제거">14-W. 재설치 · 복구 · 제거</a></li>
 <li><a href="#troubleshooting--15-모아치기chord가-제대로-인식-안-됨">15. &quot;모아치기(chord)가 제대로 인식 안 됨&quot;</a></li>
+<li><a href="#troubleshooting--15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다">15-1. &quot;음성 모델이 없어요&quot;가 뜨거나 모델 받기가 실패한다</a></li>
 <li><a href="#troubleshooting--빌드-실패">빌드 실패</a></li>
 <li><a href="#troubleshooting--진단-데이터-수집-이슈-보고-시-필수">진단 데이터 수집 (이슈 보고 시 필수)</a></li>
 <li><a href="#troubleshooting--더-읽을-거리">더 읽을 거리</a></li>
@@ -1045,7 +1047,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <section class="doc" id="faq">
 <h2 id="faq--unim-faq-한국어">UNIM FAQ (한국어)</h2>
 <blockquote>
-<p>UNIM 0.4.5에 대해 사람들이 정말 자주 묻는 질문 모음.
+<p>UNIM 0.5.0에 대해 사람들이 정말 자주 묻는 질문 모음.
 답에는 항상 「왜 그렇게 동작하는지」를 한 줄 이상 곁들여, 단순 사실 전달이 아니라 다음 결정에 도움이 되도록 했다.</p>
 </blockquote>
 <hr />
@@ -1053,7 +1055,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <p><strong>🪟 Windows</strong> — Microsoft 한국어 IME, 날개셋, 새나루와 비교</p>
 <div class="tablewrap"><table><thead><tr><th>항목</th><th>UNIM</th><th>Microsoft 한국어 IME</th><th>날개셋 한글 입력기</th><th>새나루</th></tr></thead><tbody>
 <tr><td>배포</td><td>MSI 설치본</td><td>Windows 기본 내장</td><td>MSI 설치본</td><td>설치본</td></tr>
-<tr><td>최근 판</td><td>0.4.5 (2026)</td><td>Windows 와 함께 갱신</td><td>11.01 (2026-10)</td><td>1.1.0-p1 (2010) — 이후 새 판 없음</td></tr>
+<tr><td>최근 판</td><td>0.5.0 (2026)</td><td>Windows 와 함께 갱신</td><td>11.01 (2026-10)</td><td>1.1.0-p1 (2010) — 이후 새 판 없음</td></tr>
 <tr><td>소스 공개</td><td>✅ MIT, Rust</td><td>✗</td><td>—</td><td>✅</td></tr>
 <tr><td>입력 규격</td><td>TSF</td><td>—</td><td>TSF</td><td>—</td></tr>
 <tr><td>64비트 / 32비트 앱</td><td>✅ / ✅ (<code>unim_tsf32.dll</code>, Q30)</td><td>✅ / ✅ (OS 내장)</td><td>x64·x86·ARM64 설치본</td><td>—</td></tr>
@@ -1276,7 +1278,7 @@ cargo --version              # 1.95.0 이상
 </li>
 <li>
 <p>그때까지 무결성 확인은 <strong>SHA256 대조</strong>로 한다. 릴리스에 함께 올라오는 <code>SHA256SUMS-msi</code> 의 값과 비교하면 된다.</p>
-<pre><code class="language-powershell">Get-FileHash .\unim-0.4.5-x64.msi -Algorithm SHA256
+<pre><code class="language-powershell">Get-FileHash .\unim-0.5.0-x64.msi -Algorithm SHA256
 </code></pre>
 </li>
 <li>
@@ -1301,7 +1303,7 @@ cargo --version              # 1.95.0 이상
 <pre><code class="language-powershell"># 먼저 내려받아 읽어 본 뒤 실행
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Check
 # 특정 버전 고정
-$env:UNIM_VERSION='v0.4.5'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+$env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 </code></pre>
 </li>
 </ol>
@@ -1437,6 +1439,8 @@ $env:UNIM_VERSION='v0.4.5'; irm https://raw.githubusercontent.com/from104/unim/m
 <li>리눅스라면 그 앱을 UNIM 입력기 모듈로 연결할 수 있는지 본다(XIM 대신 GTK·Qt 모듈 — <a href="#user-guide--3-환경별-설정-가이드">사용자 매뉴얼 §3</a>). 모듈로 연결되면 대부분 세 방식이 모두 된다(예외는 매뉴얼 §4.2 표).</li>
 </ol>
 <p>앱별로 되는 것과 안 되는 것은 <a href="#user-guide--앱별-차이">사용자 매뉴얼 §4.2 "앱별 차이"</a>에 표로 있다. 이 한계를 넘는 일(새 요청 방식 실측, 업스트림 패치 등)을 도울 수 있다면 <a href="https://github.com/from104/unim#%EC%95%8C%EB%A0%A4%EC%A7%84-%ED%95%9C%EA%B3%84%EC%99%80-%EB%8F%84%EC%9B%80-%EC%9A%94%EC%B2%AD">README — 알려진 한계와 도움 요청</a>을 본다.</p>
+<hr />
+<h3 id="faq--q38-음성-입력은-내-목소리를-어딘가로-보내나요-모델은-왜-따로-받나요">Q38. 음성 입력은 내 목소리를 어딘가로 보내나요? 모델은 왜 따로 받나요?</h3>
 <hr />
 <h3 id="faq--더-읽을-거리">더 읽을 거리</h3>
 <ul>
@@ -1756,6 +1760,8 @@ taskkill /f /im ctfmon.exe
 <li><code>chord_window_ms</code>를 <strong>60ms 이상</strong>으로 올려 폴링 지연 여유분 확보.</li>
 <li>1000Hz 폴링 지원 게이밍 키보드 사용, 또는 USB 포트 변경.</li>
 </ul>
+<hr />
+<h3 id="troubleshooting--15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다">15-1. "음성 모델이 없어요"가 뜨거나 모델 받기가 실패한다</h3>
 <hr />
 <h3 id="troubleshooting--빌드-실패">빌드 실패</h3>
 <p><strong>🪟 Windows</strong> — Windows용 UNIM은 <strong>MSI 설치 관리자로만</strong> 배포된다. 일반 사용자가 소스를 빌드할 일은 없다. 설치 자체가 실패했다면 위 「재설치 · 복구 · 제거」 절을 본다. 소스에서 빌드하려는 개발자는 저장소의 <code>docs/dev/windows/</code> 문서를 참고한다.</p>

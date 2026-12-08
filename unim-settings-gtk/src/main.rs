@@ -6,6 +6,7 @@
 
 mod hanja_dict_page;
 mod settings_dialog;
+mod voice_models_ui;
 
 use gtk4::prelude::*;
 use libadwaita as adw;

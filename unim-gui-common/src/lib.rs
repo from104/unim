@@ -21,6 +21,7 @@ pub mod settings_helpers;
 pub mod tray;
 pub mod types;
 pub mod voice_devices;
+pub mod voice_model_download;
 
 /// LANG/LC_ALL 환경 변수 기반으로 로케일을 결정해 `rust_i18n::set_locale`을 호출한다.
 ///

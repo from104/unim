@@ -15,11 +15,14 @@
 // Windows 탐침 빌드에서는 상주 모드·마이크 캡처가 빠져, 그쪽에서만 쓰는 항목이 안 쓰인 채 남는다.
 // Linux 빌드에는 적용되지 않아 그대로 엄격하다.
 #![cfg_attr(windows, allow(dead_code))]
+// as_chunks 는 Rust 1.88 부터라 MSRV(1.78) 에선 chunks_exact 를 쓴다.
+#![allow(clippy::chunks_exact_to_as_chunks)]
 
 mod asr;
 mod audio;
 #[cfg(unix)]
 mod capture;
+mod download;
 #[cfg(windows)]
 mod hotkey;
 mod model_path;
@@ -37,18 +40,25 @@ use clap::Parser;
 
 use asr::{Asr, BackendChoice};
 use audio::{SpeechGate, SAMPLE_RATE};
-use unim::config::VoiceModel;
+use unim::config::{VoiceBackend, VoiceModel};
+use unim::voice_models::uses_gpu;
 use vad::VadConfig;
 
 #[derive(Parser, Debug)]
 #[command(name = "unim-voice", version, about = "UNIM on-device voice input")]
 struct Cli {
     /// 인식할 16 kHz mono wav (여러 개 가능)
-    #[arg(long = "wav", num_args = 1.., required_unless_present_any = ["serve", "list_devices", "probe_hotkey"], conflicts_with_all = ["serve", "list_devices", "probe_hotkey"])]
+    #[arg(long = "wav", num_args = 1.., required_unless_present_any = ["serve", "list_devices", "probe_hotkey", "download_model"], conflicts_with_all = ["serve", "list_devices", "probe_hotkey", "download_model"])]
     wavs: Vec<PathBuf>,
-    /// 이 컴퓨터의 GPU 를 한 줄씩(`gpu\t<종류>\t<이름>`) 출력하고 끝낸다 (설정 화면용; 없으면 빈 출력)
+    /// 이 컴퓨터의 GPU 를 한 줄씩(`gpu\t<종류>\t<이름>`) 내고, 마지막에 자동일 때 쓸 장치(`auto\tgpu|cpu`)를
+    /// 출력하고 끝낸다 (설정 화면용; GPU 가 없으면 `auto\tcpu` 한 줄)
     #[arg(long, conflicts_with = "serve")]
     list_devices: bool,
+    /// 받을 수 있는 모델(whisper-turbo · qwen3-asr-0.6b)을 내려받는다. 진행은 표준 출력의 탭 구분 줄
+    /// (`start`·`progress`·`verify`·`done`·`error`)로 알린다 — 설정 앱·`unim-cli voice model download` 가 읽는다.
+    /// 동의는 호출한 쪽이 받는다. 중단된 `.part` 는 이어 받는다.
+    #[arg(long = "download-model", value_name = "ID", conflicts_with_all = ["serve", "probe_hotkey"])]
+    download_model: Option<String>,
     /// (Windows 전용) 전역 단축키 Ctrl+Alt+Space 를 등록해 보고 곧 해제한다 — 다른 앱과 겹치는지 시험
     #[arg(long, conflicts_with = "serve")]
     probe_hotkey: bool,
@@ -94,6 +104,10 @@ struct Cli {
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
+    if let Some(id) = &cli.download_model {
+        // 모델·장치 판정보다 먼저 — 받기만 하고 끝낸다. 표준 출력 규약·종료 코드는 download.rs.
+        return download::run_cli(id);
+    }
     match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -140,11 +154,15 @@ fn run(cli: Cli) -> Result<(), String> {
         if !cli.verbose {
             transcribe_cpp::disable_logging();
         }
-        for d in asr::gpu_devices() {
+        let devices = asr::gpu_devices();
+        for d in &devices {
             // 탭·줄바꿈이 섞이면 파싱이 깨지므로 공백으로 바꾼다.
             let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
             println!("gpu\t{}\t{}", clean(&d.kind), clean(&d.description));
         }
+        // 연산 장치가 자동일 때 실제로 쓸 장치 — 설정 화면이 권장 모델을 고르는 데 쓴다.
+        let auto_gpu = uses_gpu(VoiceBackend::Auto, !devices.is_empty(), devices.iter().any(|d| !d.integrated));
+        println!("auto\t{}", if auto_gpu { "gpu" } else { "cpu" });
         return Ok(());
     }
     if cli.probe_hotkey {
@@ -165,8 +183,14 @@ fn run(cli: Cli) -> Result<(), String> {
     let devices = asr::gpu_devices();
     // 자동이면 별도 그래픽카드가 있을 때만 GPU 를 쓴다. 내장 그래픽은 CPU 보다 느렸다(회사 PC UHD 630,
     // whisper RTF CPU 0.89~1.30 대 Vulkan 1.84~2.87, 2026-12-02). GPU 로 못 박았으면 내장 그래픽도 쓴다.
+    let policy = match configured {
+        BackendChoice::Auto => VoiceBackend::Auto,
+        BackendChoice::Vulkan => VoiceBackend::Gpu,
+        BackendChoice::Cpu => VoiceBackend::Cpu,
+    };
+    let gpu = uses_gpu(policy, !devices.is_empty(), devices.iter().any(|d| !d.integrated));
     let backend = match configured {
-        BackendChoice::Auto if !devices.iter().any(|d| !d.integrated) => {
+        BackendChoice::Auto if !gpu => {
             if !devices.is_empty() {
                 eprintln!("unim-voice: 내장 그래픽만 있어 CPU 로 받아씁니다 (GPU 를 쓰려면 연산 장치를 gpu 로)");
             }
@@ -174,26 +198,42 @@ fn run(cli: Cli) -> Result<(), String> {
         }
         other => other,
     };
-    let gpu = backend != BackendChoice::Cpu && !devices.is_empty();
     let choice = cli.voice_model.unwrap_or_else(configured_model);
-    let (model, picked) = model_path::resolve_for(cli.model.as_deref(), choice, gpu)?;
-    eprintln!(
-        "unim-voice: 모델 선택 {} (설정 {}, 장치 {}) — {}",
-        if cli.model.is_some() { "(--model)" } else { picked.as_str() },
-        choice.as_str(),
-        if gpu { "gpu" } else { "cpu" },
-        model.display()
-    );
+    let resolved = model_path::resolve_for(cli.model.as_deref(), choice, gpu);
+    // 상주 모드는 모델이 없어도 이름을 잡고 뜬다 — 눌렀을 때 막대가 "모델 없음"을 알리고, 나중에 받으면 다시 찾는다.
+    #[cfg(unix)]
+    let serving = cli.serve;
+    #[cfg(not(unix))]
+    let serving = false;
+    let (model, picked) = match resolved {
+        Ok((m, p)) => (Some(m), Some(p)),
+        Err(e) if serving => {
+            eprintln!("unim-voice: {e}");
+            (None, None)
+        }
+        Err(e) => return Err(e),
+    };
+    if let (Some(model), Some(picked)) = (&model, picked) {
+        eprintln!(
+            "unim-voice: 모델 선택 {} (설정 {}, 장치 {}) — {}",
+            if cli.model.is_some() { "(--model)" } else { picked.as_str() },
+            choice.as_str(),
+            if gpu { "gpu" } else { "cpu" },
+            model.display()
+        );
+    }
     let prompt = match (cli.no_vocab, cli.prompt) {
         (true, _) => None,
         (false, Some(p)) => Some(vocab::Prompt::from_text(p)),
         (false, None) => vocab::default_prompt(),
     };
-    eprintln!(
-        "unim-voice: 모델 {} 로드 중 (단어목록 {}자)…",
-        model.display(),
-        prompt.as_ref().map_or(0, |p| p.text.chars().count())
-    );
+    if let Some(model) = &model {
+        eprintln!(
+            "unim-voice: 모델 {} 로드 중 (단어목록 {}자)…",
+            model.display(),
+            prompt.as_ref().map_or(0, |p| p.text.chars().count())
+        );
+    }
     let vad_cfg = VadConfig {
         pause_secs: cli.pause_ms as f32 / 1000.0,
         idle_secs: cli.idle_secs,
@@ -203,12 +243,17 @@ fn run(cli: Cli) -> Result<(), String> {
     if cli.serve {
         return serve::run(serve::ServeOptions {
             model,
+            choice,
+            choice_pinned: cli.voice_model.is_some(),
+            gpu,
+            explicit: cli.model.clone(),
             backend,
             prompt,
             vad: vad_cfg,
             verbose: cli.verbose,
         });
     }
+    let Some(model) = model else { return Err("음성 모델이 없다".to_string()) };
     let mut asr = Asr::load(&model, backend, prompt)?;
     eprintln!("unim-voice: 준비됨 (backend={})", asr.backend_name);
 
