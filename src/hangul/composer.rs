@@ -641,11 +641,7 @@ impl HangulComposer for BaseHangulComposer {
             "  -> current_korean"
         );
 
-        if !cho_ok || !jung_ok || !jong_ok {
-            return false;
-        }
-
-        true
+        cho_ok && jung_ok && jong_ok
     }
 
     /// 현재까지 입력된 자모들을 강제로 조합하여 완성된 한국어 음절을 반환하고, 조합 상태를 초기화합니다.

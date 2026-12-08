@@ -6,6 +6,37 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+## [0.5.0] 2026-12-08
+
+### Added
+
+- Voice input (Linux) — speech is recognized on this computer only and typed into the focused field; audio is never sent to the internet. Optional package `unim-voice` (uses the GPU through Vulkan)
+  - Toggle with `Super+Shift+A`, stop with `Esc` while listening (`unim-cli voice toggle|start|stop`)
+  - An always-on small voice bar (microphone and gear buttons) that grows into a large bar with the sound level and the recognized text while listening. Drawn by the GNOME extension on GNOME and by the popup service on other X11/Wayland desktops
+  - The gear window switches the microphone, microphone volume, start/stop beep and compute device right away
+  - Recognition model download — from Settings › Voice input or `unim-cli voice model download`, after you review the source, license and size and agree. The model that fits this computer is recommended (graphics card: whisper large-v3-turbo, CPU: Qwen3-ASR 0.6B)
+  - Recognition model choice (`unim-cli config set voice-model`) and compute device choice (auto, GPU, CPU; `voice-backend`) — auto runs on the CPU when only integrated graphics are present
+  - Typing or moving to another field while listening stops voice input and drops the segment still being processed (`voice-key-interrupt continue` keeps listening)
+  - Looks at the character before the cursor so dictated text is not glued to the previous word
+  - Does not work in password and PIN fields
+- D-Bus method `CommitExternalText` for external input sources (commits the composing syllable first)
+
+### Fixed
+
+- XIM: composing text was invisible in apps with transparent windows
+- XIM: text inserted by another input source during composition came out in the wrong order (e.g. "한 음성" became " 음성한")
+- The composition window stayed open after an external commit during composition (GTK, XIM)
+- GNOME: composing text was invisible in Chromium-based apps when the same jamo was repeated (ㅋㅋ, ㅠㅠ)
+- GNOME 50: the panel icon logged an error on every event, and a left click to switch Korean/English also opened the menu
+- Running `unim-daemon --replace` on a different session bus stopped the real session's daemon
+
+### Known issues
+
+- Voice input works on Linux only; there is no Windows version yet
+- Voice input needs a one-time recognition model download (about 850–890 MB)
+- The Qwen3-ASR model sometimes writes clock times with Sino-Korean numerals ("세 시" → "삼 시")
+- The recognition model can only be changed in Settings and the CLI (not in the tray menu or the GNOME extension's gear window)
+
 ## [0.4.5] 2026-11-20
 
 ### Added

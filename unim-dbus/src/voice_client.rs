@@ -187,6 +187,15 @@ pub fn call_detached_if_running(method: &'static str) {
     enqueue(method, true);
 }
 
+/// 서비스가 **이미 떠 있으면** `Quit` 을 보내고 옛 프로세스가 이름을 놓을 때까지 기다린다(최대 약 3초).
+///
+/// [`call_detached_if_running`] 은 큐 스레드가 하는 일이라 CLI 처럼 곧 끝나는 프로세스에선 일이 끝나기 전에
+/// 사라진다 — 모델을 받거나 지운 직후 서비스를 새 모델로 다시 뜨게 하려면 이쪽을 `await` 한다.
+/// 서비스가 없으면 조용히 돌아온다(새로 띄우지 않는다).
+pub async fn quit_if_running() {
+    run_job(Job { method: "Quit", only_if_running: true }).await;
+}
+
 /// 음성 입력이 지금 듣는 중인가 — [`spawn_state_watcher`] 가 `StateChanged` 로 채운다.
 static ACTIVE: AtomicBool = AtomicBool::new(false);
 

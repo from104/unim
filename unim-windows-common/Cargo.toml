@@ -11,10 +11,8 @@ authors.workspace = true
 # 일반 rlib (기본). cdylib 아님 — unim-tsf / unim-imm32 가 의존하는 보통 라이브러리.
 name = "unim_windows_common"
 
-[dependencies]
-unim = { path = ".." }
-
 [target.'cfg(windows)'.dependencies]
+unim = { path = ".." }
 windows-core = "0.62"
 windows = { version = "0.62", features = [
     "Win32_Foundation",

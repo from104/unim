@@ -44,6 +44,8 @@ slint::include_modules!();
 
 mod platform;
 mod voice_probe;
+#[cfg(target_os = "linux")]
+mod voice_models_ui;
 mod wizard;
 
 /// "a, b, c" → ["a","b","c"] (공백 trim, 빈 항목 제거).
@@ -1834,8 +1836,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let ui = ui_weak.unwrap();
             let tr = ui.global::<Tr>();
             let mut cfg = config.borrow_mut();
-            let status: SharedString;
-            if preset == 0 {
+            let status: SharedString = if preset == 0 {
                 // 한 손 사용: 순아래 자판 + 비수정자 토글 + 모아치기 OFF + 자동반복 억제.
                 let new_kor = KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT;
                 let changed = cfg.engine.korean.effective_layout_name() != new_kor;
@@ -1868,7 +1869,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ui.set_ignore_key_repeat(true);
                 ui.set_korean_noshift_selected(is_noshift_layout(&cfg));
                 push_moachigi_to_ui(&ui, &cfg, new_profile.as_ref());
-                status = tr.get_preset_onehand();
+                tr.get_preset_onehand()
             } else {
                 // 넉넉한 타이밍: 자동반복 억제(양 플랫폼) + 오타 교정 판정 시간 확대 +
                 // (지원 자판) 모아치기 조합창을 넉넉하게.
@@ -1887,8 +1888,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ui.set_ignore_key_repeat(true);
                 push_atf_to_ui(&ui, &cfg.engine.auto_typefix);
                 push_moachigi_to_ui(&ui, &cfg, prof.as_ref());
-                status = tr.get_preset_relaxed();
-            }
+                tr.get_preset_relaxed()
+            };
             // 프리셋도 config 를 통째로 저장하므로 같은 검증을 태운다 — 죽은 키가
             // 남아 있다는 정보가 프리셋 적용 안내보다 우선한다(상태줄은 "이 저장의 결과").
             persist_and_report(&ui, &cfg, "accessibility_preset", status);
@@ -2407,6 +2408,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             });
         });
     }
+    // 음성 모델 파일 받기·지우기 구역(동의 후에만 받는다) — 행·배너·콜백 배선.
+    #[cfg(target_os = "linux")]
+    voice_models_ui::wire(&ui);
     // 마이크 목록 조사(pactl, 2초 제한) — 백그라운드로 돌려 UI 를 막지 않는다. 결과가 오면 콤보를 다시 채운다.
     #[cfg(target_os = "linux")]
     {

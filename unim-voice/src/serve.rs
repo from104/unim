@@ -10,6 +10,10 @@
 //! - 듣는 중 짧게 쉬면 그 구간을 인식해 바로 커밋하고(`Result` 시그널; 못 알아들으면 `Unrecognized`), 오래 조용하면 저절로 끈다.
 //! - 시그널 `StateChanged(state)` 로 상태를 알린다 — 마이크 막대·트레이가 구독한다.
 //!
+//! - 시그널 `ModelMissing()`: 켜 달라는 요청이 왔는데 모델 파일이 없다 — 막대가 "모델 없음"을 보이고 설정을 안내한다.
+//!   모델이 없어도 이름은 잡고 뜨며(`idle`), 켜기(`Toggle`·`Start`)마다 모델을 다시 찾는다 — 나중에 받은 모델은
+//!   재시작 없이 쓴다. 소리(신호음)는 내지 않는다.
+//!
 //! 이름은 먼저 잡고 모델은 그 뒤에 올린다. D-Bus 자동 기동은 이름이 잡힐 때까지 기다리는데
 //! Vulkan 첫 로드(셰이더 컴파일)가 수 초 걸려서다. 올리는 동안 온 명령은 줄 서 있다가 처리된다.
 //!
@@ -125,10 +129,21 @@ impl VoiceIface {
     /// 듣는 중 마이크 소리 크기(0~1, 약 0.1초마다)와 말로 보고 있는지 — 막대의 소리 막대용.
     #[zbus(signal, name = "Level")]
     async fn notify_level(ctxt: &SignalContext<'_>, level: f64, speaking: bool) -> zbus::Result<()>;
+
+    /// 켜 달라고 했는데 인식 모델 파일이 없다 — 막대가 "모델 없음"과 설정 안내를 보인다.
+    #[zbus(signal, name = "ModelMissing")]
+    async fn notify_model_missing(ctxt: &SignalContext<'_>) -> zbus::Result<()>;
 }
 
 pub struct ServeOptions {
-    pub model: PathBuf,
+    /// 시작할 때 찾은 모델. 없으면 `None` — 켤 때마다 다시 찾는다.
+    pub model: Option<PathBuf>,
+    /// 설정의 모델 선택·실제 연산 장치·`--model` — 다시 찾을 때 쓴다.
+    pub choice: unim::config::VoiceModel,
+    /// 명령행으로 모델을 못 박았는가(참이면 켤 때 설정의 모델 선택을 다시 읽지 않는다)
+    pub choice_pinned: bool,
+    pub gpu: bool,
+    pub explicit: Option<PathBuf>,
     pub backend: BackendChoice,
     pub prompt: Option<crate::vocab::Prompt>,
     pub vad: VadConfig,
@@ -155,6 +170,39 @@ fn read_voice_settings() -> (String, bool) {
         .unwrap_or_else(|| (String::new(), true))
 }
 
+/// 모델을 뒤늦게 올리는 데 필요한 값.
+struct Reload {
+    choice: unim::config::VoiceModel,
+    /// 명령행(`--voice-model`)으로 못 박았다 — 설정을 다시 읽지 않는다
+    choice_pinned: bool,
+    gpu: bool,
+    explicit: Option<PathBuf>,
+    backend: BackendChoice,
+    prompt: Option<crate::vocab::Prompt>,
+}
+
+/// 켜기 요청 때 모델 상태에 따라 할 일.
+#[derive(Debug, PartialEq, Eq)]
+enum ModelAction {
+    /// 올라 있는 모델 그대로 켠다
+    Ready,
+    /// 새로 찾았다(처음이거나 다른 파일로 바뀜) — 올린 뒤 켠다
+    Load(PathBuf),
+    /// 아직 없다 — `ModelMissing` 을 알리고 꺼 둔 채로 둔다
+    Missing,
+}
+
+/// 올라 있는 모델 경로와 다시 찾은 결과로 할 일을 정한다(순수 함수 — 시험용).
+/// 쉬는 중에만 부른다 — 듣는 중에는 모델을 바꾸지 않는다. 올린 파일이 지워져 못 찾으면 메모리의 모델을 계속 쓴다.
+fn need_model<E>(loaded: Option<&std::path::Path>, resolved: Result<PathBuf, E>) -> ModelAction {
+    match (loaded, resolved) {
+        (Some(l), Ok(p)) if l == p => ModelAction::Ready,
+        (_, Ok(p)) => ModelAction::Load(p),
+        (Some(_), Err(_)) => ModelAction::Ready,
+        (None, Err(_)) => ModelAction::Missing,
+    }
+}
+
 struct Worker {
     rt: tokio::runtime::Runtime,
     ctxt: SignalContext<'static>,
@@ -163,6 +211,10 @@ struct Worker {
     cancel: Arc<AtomicBool>,
     tx: Sender<Msg>,
     asr: Option<Asr>,
+    /// `asr` 가 읽어 온 파일 경로 — 켤 때마다 다시 찾은 경로와 견줘 바뀌었으면 다시 올린다.
+    loaded: Option<PathBuf>,
+    /// 모델을 나중에 올릴 때 쓰는 값들(시작할 때 모델이 없었던 경우)
+    reload: Reload,
     gate: SpeechGate,
     vad: VadConfig,
     session: u64,
@@ -194,7 +246,10 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
     let ctxt = SignalContext::new(&conn, OBJECT_PATH)
         .map_err(|e| format!("시그널 컨텍스트 실패: {e}"))?
         .into_owned();
-    eprintln!("unim-voice: {BUS_NAME} 등록, 모델 {} 로드 중…", opts.model.display());
+    match &opts.model {
+        Some(m) => eprintln!("unim-voice: {BUS_NAME} 등록, 모델 {} 로드 중…", m.display()),
+        None => eprintln!("unim-voice: {BUS_NAME} 등록, 모델 파일이 없어 켤 때 다시 찾는다"),
+    }
 
     let mut w = Worker {
         rt,
@@ -203,6 +258,15 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
         cancel,
         tx,
         asr: None,
+        loaded: None,
+        reload: Reload {
+            choice: opts.choice,
+            choice_pinned: opts.choice_pinned,
+            gpu: opts.gpu,
+            explicit: opts.explicit,
+            backend: opts.backend,
+            prompt: opts.prompt,
+        },
         gate: SpeechGate::default(),
         vad: opts.vad,
         session: 0,
@@ -210,13 +274,13 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
         quit: false,
         client: None,
     };
-    w.set_state(VoiceState::Loading);
     if !opts.verbose {
         transcribe_cpp::disable_logging();
     }
-    let asr = Asr::load(&opts.model, opts.backend, opts.prompt)?;
-    eprintln!("unim-voice: 준비됨 (backend={})", asr.backend_name);
-    w.asr = Some(asr);
+    if let Some(model) = &opts.model {
+        w.set_state(VoiceState::Loading);
+        w.load_model(model)?;
+    }
     // 켜 달라는 요청(자동 기동을 부른 Toggle 등)이 이미 와 있으면 idle 을 거치지 않고 바로 듣는다 —
     // loading→idle→listening 이면 막대가 아주 잠깐 꺼졌다 켜진다.
     match rx.try_recv() {
@@ -241,6 +305,18 @@ impl Worker {
         if let Err(e) = self.rt.block_on(VoiceIface::notify_state(ctxt, s.as_str())) {
             eprintln!("unim-voice: StateChanged 발신 실패: {e}");
         }
+    }
+
+    /// 모델을 올린다(실패하면 오류).
+    fn load_model(&mut self, model: &std::path::Path) -> Result<(), String> {
+        // 바꿔 올릴 때 옛 모델(수백 MB)을 먼저 놓는다 — 둘이 동시에 메모리에 있지 않게.
+        self.asr = None;
+        self.loaded = None;
+        let asr = Asr::load(model, self.reload.backend, self.reload.prompt.clone())?;
+        eprintln!("unim-voice: 준비됨 (backend={})", asr.backend_name);
+        self.asr = Some(asr);
+        self.loaded = Some(model.to_path_buf());
+        Ok(())
     }
 
     fn serve(&mut self, rx: Receiver<Msg>) {
@@ -280,6 +356,32 @@ impl Worker {
     }
 
     fn start(&mut self) {
+        // 켤 때마다 모델을 다시 찾는다 — 그 사이 설정 앱이 받거나 지웠거나 다른 모델로 골랐을 수 있다.
+        // (듣는 중에는 여기 오지 않는다. 그래서 설정을 바꿔도 서비스를 끌 필요가 없다.)
+        if !self.reload.choice_pinned {
+            self.reload.choice = crate::configured_model();
+        }
+        let resolved =
+            crate::model_path::resolve_for(self.reload.explicit.as_deref(), self.reload.choice, self.reload.gpu)
+                .map(|(p, _)| p)
+                .map_err(|_| ());
+        match need_model(self.loaded.as_deref(), resolved) {
+            ModelAction::Ready => {}
+            ModelAction::Missing => {
+                eprintln!("unim-voice: 모델 파일이 없어 켜지 않는다 (ModelMissing 알림)");
+                let _ = self.rt.block_on(VoiceIface::notify_model_missing(&self.ctxt));
+                self.set_state(VoiceState::Idle);
+                return;
+            }
+            ModelAction::Load(path) => {
+                self.set_state(VoiceState::Loading);
+                if let Err(e) = self.load_model(&path) {
+                    eprintln!("unim-voice: 모델을 올리지 못함: {e}");
+                    self.set_state(VoiceState::Idle);
+                    return;
+                }
+            }
+        }
         // 시작 신호음(Windows Win+H 처럼) — 마이크를 열기 전에 다 울려야 녹음에 안 섞인다.
         // 설정(마이크·신호음)은 듣기 시작할 때마다 다시 읽는다 — 재시작 없이 바뀐다.
         let (mic, beep) = read_voice_settings();
@@ -471,5 +573,22 @@ mod tests {
             _ => "other".into(),
         }).collect();
         assert_eq!(cmds, ["Toggle", "Start", "Stop", "Cancel"], "차례 보존");
+    }
+
+    /// 올라 있는 경로와 다시 찾은 경로를 견줘 유지·다시 올리기·없음을 정한다.
+    #[test]
+    fn need_model_decisions() {
+        use std::path::Path;
+        let (a, b) = (PathBuf::from("/a.gguf"), PathBuf::from("/b.gguf"));
+        // 같은 파일 — 유지
+        assert_eq!(need_model(Some(a.as_path()), Ok::<_, ()>(a.clone())), ModelAction::Ready);
+        // 다른 파일(다른 모델을 골랐거나 새로 받음) — 다시 올림
+        assert_eq!(need_model(Some(a.as_path()), Ok::<_, ()>(b.clone())), ModelAction::Load(b.clone()));
+        // 처음 찾음
+        assert_eq!(need_model(None::<&Path>, Ok::<_, ()>(b.clone())), ModelAction::Load(b));
+        // 올린 파일을 지워 못 찾음 — 메모리의 모델을 계속 쓴다
+        assert_eq!(need_model(Some(a.as_path()), Err::<PathBuf, _>("없음")), ModelAction::Ready);
+        // 아무것도 없음
+        assert_eq!(need_model(None::<&Path>, Err::<PathBuf, _>("없음")), ModelAction::Missing);
     }
 }

@@ -33,6 +33,7 @@ use unim::unim_log;
 rust_i18n::i18n!("locales");
 
 mod hanja_dict;
+mod voice_model;
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Help text helpers (i18n via rust-i18n)
@@ -220,6 +221,12 @@ enum VoiceCommands {
     /// Stop voice input
     #[command(about = h("help_voice_stop_about"))]
     Stop,
+    /// Download or remove the speech recognition model files
+    #[command(about = h("help_voice_model_about"))]
+    Model {
+        #[command(subcommand)]
+        command: voice_model::VoiceModelCommands,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -3362,6 +3369,10 @@ fn main() -> io::Result<()> {
                 VoiceCommands::Toggle => "Toggle",
                 VoiceCommands::Start => "Start",
                 VoiceCommands::Stop => "Stop",
+                VoiceCommands::Model { command } => {
+                    voice_model::handle(command);
+                    return Ok(());
+                }
             };
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -3718,5 +3729,20 @@ mod tests {
             },
             other => panic!("Config 서브커맨드 기대, 실제: {other:?}"),
         }
+    }
+
+    #[test]
+    fn voice_model_subcommands_parse() {
+        use clap::Parser;
+        let cli = Cli::try_parse_from(["unim-cli", "voice", "model", "download", "qwen3-asr-0.6b", "--yes"]).unwrap();
+        match cli.command {
+            Some(Commands::Voice {
+                command: VoiceCommands::Model { command: voice_model::VoiceModelCommands::Download { id, yes } },
+            }) => assert!(id == "qwen3-asr-0.6b" && yes),
+            other => panic!("{other:?}"),
+        }
+        assert!(Cli::try_parse_from(["unim-cli", "voice", "model", "list"]).is_ok());
+        assert!(Cli::try_parse_from(["unim-cli", "voice", "model", "remove", "whisper-turbo"]).is_ok());
+        assert!(Cli::try_parse_from(["unim-cli", "voice", "model", "download"]).is_err());
     }
 }

@@ -221,7 +221,7 @@ fn save_and_notify(config: &Config, label: &str) {
     show_toast(&t!("settings_toast_saved"));
 }
 
-fn show_toast(text: &str) {
+pub(crate) fn show_toast(text: &str) {
     ACTIVE_WINDOW.with(|w| {
         if let Some(window) = w.borrow().as_ref() {
             let toast = adw::Toast::builder()
@@ -870,8 +870,11 @@ fn build_voice_group(state: &State) -> adw::PreferencesGroup {
     ));
     group.add(&build_voice_key_interrupt_row(state));
     group.add(&build_voice_microphone_row(state));
-    group.add(&build_voice_backend_row(state));
+    let backend_row = build_voice_backend_row(state);
+    group.add(&backend_row);
     group.add(&build_voice_model_row(state));
+    // 인식 모델 파일 구역 — 받기·지우기 (동의 대화상자를 거쳐야만 받는다)
+    crate::voice_models_ui::add_to_group(&group, &backend_row);
 
     group
 }

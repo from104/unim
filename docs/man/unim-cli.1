@@ -1,4 +1,4 @@
-.TH UNIM-CLI 1 "November 2026" "UNIM 0.4.5" "User Commands"
+.TH UNIM-CLI 1 "December 2026" "UNIM 0.5.0" "User Commands"
 .SH NAME
 unim\-cli \- Korean/English keyboard converter and UNIM settings manager
 .SH SYNOPSIS
@@ -12,6 +12,10 @@ unim\-cli \- Korean/English keyboard converter and UNIM settings manager
 .br
 .B unim\-cli dict
 .IR user\-dict | blacklist | hanja
+.RI [ ARGS ...]
+.br
+.B unim\-cli voice
+.IR toggle | start | stop | model
 .RI [ ARGS ...]
 .SH DESCRIPTION
 .B unim\-cli
@@ -175,6 +179,37 @@ Print the file path
 .RB ( hanja\-userdict.yaml ).
 .PP
 The exit status is 0 on success and 1 if any operation failed.
+.SH VOICE SUBCOMMANDS
+The
+.B voice
+group controls the optional voice input service (package
+.BR unim\-voice ,
+Linux only). Speech recognition runs entirely on this computer.
+.TP
+.B voice toggle
+Turn voice input on if it is off, or off if it is listening.
+.TP
+.B voice start
+Start voice input.
+.TP
+.B voice stop
+Stop voice input.
+.TP
+.B voice model list
+List the recognition models that can be downloaded, whether each is installed,
+and which one is recommended for this computer.
+.TP
+.BI "voice model download " ID " [\-\-yes]"
+Download a recognition model (\fBwhisper\-turbo\fR, about 886 MB, MIT; or
+\fBqwen3\-asr\-0.6b\fR, about 850 MB, Apache\-2.0) from Hugging Face. The
+source, license, size and destination folder are shown and confirmation is
+asked first; \fB\-\-yes\fR skips the question (use it in scripts). The
+download is checked against a checksum and resumes if run again after an
+interruption. Set \fBHTTPS_PROXY\fR to download through a proxy.
+.TP
+.BI "voice model remove " ID " [\-\-yes]"
+Delete a downloaded model file. Models are stored in
+.BR ~/.local/share/unim/models/ .
 .SH EXAMPLES
 .PP
 Convert a stream of QWERTY keystrokes to Hangul:
@@ -210,7 +245,20 @@ unim\-cli dict hanja add 서기현 徐基鉉 \-\-meaning "my name"
 unim\-cli dict hanja list
 .fi
 .RE
+.PP
+Download a speech model and turn voice input on:
+.PP
+.RS
+.nf
+unim\-cli voice model list
+unim\-cli voice model download whisper\-turbo
+unim\-cli voice toggle
+.fi
+.RE
 .SH FILES
+.TP
+.B ~/.local/share/unim/models/
+Speech recognition model files downloaded by \fBvoice model download\fR.
 .TP
 .B ~/.config/unim/config.yaml
 The configuration file managed by the \fBconfig\fR subcommand.

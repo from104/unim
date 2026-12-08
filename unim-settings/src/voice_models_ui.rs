@@ -1,0 +1,714 @@
+//! 음성 입력 카드의 "인식 모델 파일" 구역(Linux 전용) — 받기·이어 받기·취소·지우기.
+//!
+//! 규칙: 사용자가 동의 창에서 **받기**를 누르기 전에는 아무것도 받지 않는다. 받기 자체는
+//! `unim_gui_common::voice_model_download` 가 `unim-voice --download-model` 자식 프로세스로 한다.
+//! 이 파일은 (1) 행·문구를 만드는 **순수 함수**(테스트 대상)와 (2) Slint 배선(UI 스레드 전용 상태)으로 나뉜다.
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use unim::config::VoiceModel;
+use unim::voice_models::{self, CatalogEntry, InstallState, CATALOG};
+use unim_gui_common::voice_devices::{DeviceProbe, GpuProbe};
+use unim_gui_common::voice_model_download::{
+    format_size, is_busy, percent, remove_model as remove_files, DlErrorCode, DlEvent, DownloadJob,
+};
+
+use crate::{voice_backend_from_index, SettingsWindow, Tr, VoiceModelRow};
+
+// ───────────────────────── 순수 부분 ─────────────────────────
+
+/// `{0}`·`{1}`… 자리표시를 채운다(번역문에서도 같은 표기를 쓴다).
+pub fn fill(tpl: &str, args: &[&str]) -> String {
+    let mut out = tpl.to_string();
+    for (i, a) in args.iter().enumerate() {
+        out = out.replace(&format!("{{{i}}}"), a);
+    }
+    out
+}
+
+/// 화면 문구 모음 — 실행 중에는 `Tr` 전역(@tr 번역)에서 읽는다.
+#[derive(Clone, Debug, Default)]
+pub struct Labels {
+    pub banner: String,
+    pub fit_gpu: String,
+    pub fit_cpu: String,
+    pub missing: String,
+    pub partial: String,
+    pub downloading: String,
+    pub verifying: String,
+    pub installed: String,
+    pub system: String,
+    pub btn_download: String,
+    pub btn_resume: String,
+    pub btn_retry: String,
+    pub btn_remove: String,
+    pub need_package: String,
+    pub consent_title: String,
+    pub consent_body: String,
+    pub consent_model: String,
+    pub consent_source: String,
+    pub consent_license: String,
+    pub consent_size: String,
+    pub consent_dest: String,
+    pub consent_note: String,
+    pub consent_ok: String,
+    pub remove_title: String,
+    pub remove_body: String,
+    pub remove_failed: String,
+    pub interrupted: String,
+    pub err_network: String,
+    pub err_http: String,
+    pub err_no_space: String,
+    /// 필요한 크기를 모를 때(받는 도중 가득 참)
+    pub err_no_space_unknown: String,
+    pub err_checksum: String,
+    pub err_busy: String,
+    pub err_io: String,
+    pub err_missing_binary: String,
+    pub err_outdated: String,
+    pub err_other: String,
+}
+
+impl Labels {
+    fn from_ui(ui: &SettingsWindow) -> Self {
+        let t = ui.global::<Tr>();
+        let s = |v: SharedString| v.to_string();
+        Self {
+            banner: s(t.get_voice_models_banner()),
+            fit_gpu: s(t.get_voice_model_fit_gpu()),
+            fit_cpu: s(t.get_voice_model_fit_cpu()),
+            missing: s(t.get_voice_state_missing()),
+            partial: s(t.get_voice_state_partial()),
+            downloading: s(t.get_voice_state_downloading()),
+            verifying: s(t.get_voice_state_verifying()),
+            installed: s(t.get_voice_state_installed()),
+            system: s(t.get_voice_state_system()),
+            btn_download: s(t.get_voice_btn_download()),
+            btn_resume: s(t.get_voice_btn_resume()),
+            btn_retry: s(t.get_voice_btn_retry()),
+            btn_remove: s(t.get_voice_btn_remove()),
+            need_package: s(t.get_voice_models_need_package()),
+            consent_title: s(t.get_voice_consent_title()),
+            consent_body: s(t.get_voice_consent_body()),
+            consent_model: s(t.get_voice_consent_model()),
+            consent_source: s(t.get_voice_consent_source()),
+            consent_license: s(t.get_voice_consent_license()),
+            consent_size: s(t.get_voice_consent_size()),
+            consent_dest: s(t.get_voice_consent_dest()),
+            consent_note: s(t.get_voice_consent_note()),
+            consent_ok: s(t.get_voice_consent_ok()),
+            remove_title: s(t.get_voice_remove_title()),
+            remove_body: s(t.get_voice_remove_body()),
+            remove_failed: s(t.get_voice_remove_failed()),
+            interrupted: s(t.get_voice_dl_interrupted()),
+            err_network: s(t.get_voice_dl_err_network()),
+            err_http: s(t.get_voice_dl_err_http()),
+            err_no_space: s(t.get_voice_dl_err_no_space()),
+            err_no_space_unknown: s(t.get_voice_dl_err_no_space_unknown()),
+            err_checksum: s(t.get_voice_dl_err_checksum()),
+            err_busy: s(t.get_voice_dl_err_busy()),
+            err_io: s(t.get_voice_dl_err_io()),
+            err_missing_binary: s(t.get_voice_dl_err_missing_binary()),
+            err_outdated: s(t.get_voice_dl_err_outdated()),
+            err_other: s(t.get_voice_dl_err_other()),
+        }
+    }
+}
+
+/// 한 모델의 실행 중 상태(디스크 상태와는 따로 — 받는 중·오류는 파일만 봐서는 모른다).
+#[derive(Clone, Debug, PartialEq, Default)]
+pub enum Runtime {
+    #[default]
+    Idle,
+    Downloading { done: u64, total: u64 },
+    Verifying,
+    Error(String),
+}
+
+/// 한 줄의 화면 내용(Slint `VoiceModelRow` 로 옮기기 전의 순수 값).
+#[derive(Clone, Debug, PartialEq)]
+pub struct RowView {
+    pub id: String,
+    pub title: String,
+    pub detail: String,
+    pub status: String,
+    pub progress: f32,
+    pub show_progress: bool,
+    pub indeterminate: bool,
+    pub status_error: bool,
+    pub recommended: bool,
+    pub can_download: bool,
+    pub download_label: String,
+    pub can_cancel: bool,
+    pub can_remove: bool,
+}
+
+/// 오류 코드 → 번역된 문장 (CLI 의 `voice_dl_err_*` 와 같은 문구).
+pub fn error_message(code: &DlErrorCode, detail: &str, l: &Labels) -> String {
+    match code {
+        DlErrorCode::Network => l.err_network.clone(),
+        DlErrorCode::Http(c) => fill(&l.err_http, &[&c.to_string()]),
+        DlErrorCode::NoSpace { need: 0, .. } => l.err_no_space_unknown.clone(),
+        DlErrorCode::NoSpace { need, .. } => fill(&l.err_no_space, &[&format_size(*need)]),
+        DlErrorCode::Checksum => l.err_checksum.clone(),
+        DlErrorCode::Busy => l.err_busy.clone(),
+        DlErrorCode::Io => l.err_io.clone(),
+        DlErrorCode::Outdated => l.err_outdated.clone(),
+        DlErrorCode::UnknownModel | DlErrorCode::Other(_) => {
+            let d = match code {
+                DlErrorCode::Other(s) if !s.is_empty() => s.as_str(),
+                _ => detail,
+            };
+            fill(&l.err_other, &[d])
+        }
+    }
+}
+
+/// 이 모델이 GPU 용 권장 모델(Whisper)이면 "GPU 에 알맞음", 아니면 "CPU 에 알맞음".
+fn fit_label<'a>(entry: &CatalogEntry, l: &'a Labels) -> &'a str {
+    if entry.id == voice_models::recommended(true) {
+        &l.fit_gpu
+    } else {
+        &l.fit_cpu
+    }
+}
+
+/// 한 줄을 만든다. `pkg_ok` = unim-voice 가 설치돼 받기를 시작할 수 있는가(아니면 읽기 전용).
+pub fn build_row(
+    entry: &CatalogEntry,
+    install: &InstallState,
+    rt: &Runtime,
+    recommended: bool,
+    pkg_ok: bool,
+    l: &Labels,
+) -> RowView {
+    let mut v = RowView {
+        id: entry.id.as_str().to_string(),
+        title: entry.title.to_string(),
+        detail: format!("{} · {} · {}", fit_label(entry, l), format_size(entry.size), entry.license),
+        status: String::new(),
+        progress: 0.0,
+        show_progress: false,
+        indeterminate: false,
+        status_error: false,
+        recommended,
+        can_download: false,
+        download_label: String::new(),
+        can_cancel: false,
+        can_remove: false,
+    };
+    let removable = matches!(install, InstallState::Partial(_) | InstallState::InUserDir(_));
+    match rt {
+        Runtime::Downloading { done, total } => {
+            v.show_progress = true;
+            v.can_cancel = true;
+            if *total == 0 {
+                v.indeterminate = true;
+                v.status = fill(&l.downloading, &["0", &format_size(*done), "?"]);
+            } else {
+                v.progress = (*done as f64 / *total as f64).clamp(0.0, 1.0) as f32;
+                v.status = fill(
+                    &l.downloading,
+                    &[&percent(*done, *total).to_string(), &format_size(*done), &format_size(*total)],
+                );
+            }
+        }
+        Runtime::Verifying => {
+            v.show_progress = true;
+            v.indeterminate = true;
+            v.status = l.verifying.clone();
+        }
+        Runtime::Error(msg) => {
+            v.status = msg.clone();
+            v.status_error = true;
+            v.can_download = pkg_ok;
+            v.download_label = l.btn_retry.clone();
+            v.can_remove = removable;
+        }
+        Runtime::Idle => match install {
+            InstallState::Missing => {
+                v.status = l.missing.clone();
+                v.can_download = pkg_ok;
+                v.download_label = l.btn_download.clone();
+            }
+            InstallState::Partial(n) => {
+                v.status = fill(&l.partial, &[&percent(*n, entry.size).to_string()]);
+                v.can_download = pkg_ok;
+                v.download_label = l.btn_resume.clone();
+                v.can_remove = true;
+            }
+            InstallState::InUserDir(_) => {
+                v.status = l.installed.clone();
+                v.can_remove = true;
+            }
+            InstallState::InSystemDir(_) => v.status = l.system.clone(),
+        },
+    }
+    v
+}
+
+/// 배너 문구 — 모델이 하나도 없고, 받을 수 있고, 지금 받는 중이 아닐 때만. 빈 문자열이면 숨김.
+pub fn banner_text(any_installed: bool, pkg_ok: bool, downloading: bool, rec_title: &str, l: &Labels) -> String {
+    if any_installed || !pkg_ok || downloading {
+        String::new()
+    } else {
+        fill(&l.banner, &[rec_title])
+    }
+}
+
+/// 동의 창 본문 — 모델·출처·라이선스·크기·저장 위치와 데이터 요금 안내.
+pub fn consent_text(entry: &CatalogEntry, dest: &str, l: &Labels) -> String {
+    [
+        l.consent_body.clone(),
+        String::new(),
+        fill(&l.consent_model, &[entry.title, entry.file]),
+        fill(&l.consent_source, &[entry.repo]),
+        fill(&l.consent_license, &[entry.license]),
+        fill(&l.consent_size, &[&format_size(entry.size)]),
+        fill(&l.consent_dest, &[dest]),
+        String::new(),
+        l.consent_note.clone(),
+    ]
+    .join("\n")
+}
+
+/// unim-voice 가 PATH 에 있는가(`DownloadJob::spawn` 이 PATH 로 찾는다).
+fn voice_package_installed() -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    std::env::var_os("PATH").is_some_and(|p| {
+        std::env::split_paths(&p).any(|d| {
+            std::fs::metadata(d.join("unim-voice")).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+        })
+    })
+}
+
+// ───────────────────────── Slint 배선 (UI 스레드 전용) ─────────────────────────
+
+enum Pending {
+    Download(VoiceModel),
+    Remove(VoiceModel),
+}
+
+struct State {
+    rt: Vec<Runtime>,
+    /// (모델, 세대, 작업). 세대가 다른 늦은 이벤트(취소 직후 등)는 무시한다.
+    jobs: Vec<(VoiceModel, u64, DownloadJob)>,
+    next_gen: u64,
+    pending: Option<Pending>,
+    probe: Option<DeviceProbe>,
+    pkg_ok: bool,
+    rows: Rc<VecModel<VoiceModelRow>>,
+    /// 진행 표시를 퍼센트가 바뀔 때만 갱신하기 위한 마지막 값.
+    last_pct: Vec<Option<u32>>,
+}
+
+thread_local! {
+    static STATE: RefCell<Option<State>> = const { RefCell::new(None) };
+}
+
+fn with_state<R>(f: impl FnOnce(&mut State) -> R) -> Option<R> {
+    STATE.with(|s| s.borrow_mut().as_mut().map(f))
+}
+
+fn index_of(m: VoiceModel) -> Option<usize> {
+    CATALOG.iter().position(|e| e.id == m)
+}
+
+fn to_slint(v: RowView) -> VoiceModelRow {
+    VoiceModelRow {
+        id: v.id.into(),
+        title: v.title.into(),
+        detail: v.detail.into(),
+        status: v.status.into(),
+        progress: v.progress,
+        show_progress: v.show_progress,
+        indeterminate: v.indeterminate,
+        status_error: v.status_error,
+        recommended: v.recommended,
+        can_download: v.can_download,
+        download_label: v.download_label.into(),
+        can_cancel: v.can_cancel,
+        can_remove: v.can_remove,
+    }
+}
+
+/// 지금 연산 장치 설정·조사 결과로 이 컴퓨터에 권장하는 모델.
+fn recommended_now(ui: &SettingsWindow, probe: Option<&DeviceProbe>) -> VoiceModel {
+    let backend = voice_backend_from_index(ui.get_voice_backend_index());
+    let (any_gpu, any_discrete) = match probe {
+        Some(p) => (matches!(p.gpu, GpuProbe::Found(_)), p.auto_uses_gpu()),
+        None => (false, false), // 조사 전: 안전하게 CPU 용
+    };
+    voice_models::recommended(voice_models::uses_gpu(backend, any_gpu, any_discrete))
+}
+
+/// 행·배너·안내를 다시 그린다. 행은 같은 모델 객체를 제자리에서 고쳐 스크롤 위치가 그대로 남는다.
+fn refresh(ui: &SettingsWindow) {
+    let l = Labels::from_ui(ui);
+    let Some((views, banner, banner_id, note)) = with_state(|st| {
+        let rec = recommended_now(ui, st.probe.as_ref());
+        let views: Vec<RowView> = CATALOG
+            .iter()
+            .enumerate()
+            .map(|(i, e)| {
+                build_row(e, &voice_models::install_state_default(e.id), &st.rt[i], e.id == rec, st.pkg_ok, &l)
+            })
+            .collect();
+        let rec_title = voice_models::catalog_entry(rec).map(|e| e.title).unwrap_or_default();
+        let downloading = !st.jobs.is_empty();
+        let banner = banner_text(voice_models::any_model_installed(), st.pkg_ok, downloading, rec_title, &l);
+        let note = if st.pkg_ok { String::new() } else { l.need_package.clone() };
+        (views, banner, rec.as_str().to_string(), note)
+    }) else {
+        return;
+    };
+    let rows = with_state(|st| st.rows.clone()).expect("state");
+    for (i, v) in views.into_iter().enumerate() {
+        let row = to_slint(v);
+        if i < rows.row_count() {
+            rows.set_row_data(i, row);
+        } else {
+            rows.push(row);
+        }
+    }
+    ui.set_voice_models_banner(banner.into());
+    ui.set_voice_models_banner_id(banner_id.into());
+    ui.set_voice_models_note(note.into());
+}
+
+fn handle_event(ui: &SettingsWindow, model: VoiceModel, generation: u64, ev: DlEvent) {
+    let l = Labels::from_ui(ui);
+    let Some(i) = index_of(model) else { return };
+    let mut need_refresh = true;
+    let ok = with_state(|st| {
+        if !st.jobs.iter().any(|(m, g, _)| *m == model && *g == generation) {
+            return false; // 취소했거나 새 작업으로 바뀐 뒤의 늦은 이벤트
+        }
+        match ev {
+            DlEvent::Start { total, from, .. } => st.rt[i] = Runtime::Downloading { done: from, total },
+            DlEvent::Progress { done, total } => {
+                let pct = percent(done, total);
+                if st.last_pct[i] == Some(pct) {
+                    need_refresh = false; // 퍼센트가 같으면 다시 그릴 필요 없다
+                }
+                st.last_pct[i] = Some(pct);
+                st.rt[i] = Runtime::Downloading { done, total };
+            }
+            DlEvent::Verifying => st.rt[i] = Runtime::Verifying,
+            DlEvent::Done(_) => {
+                st.rt[i] = Runtime::Idle; // 음성 서비스는 켤 때 새 파일을 스스로 찾는다
+            }
+            DlEvent::Error { code, detail } => {
+                st.rt[i] = Runtime::Error(error_message(&code, &detail, &l));
+            }
+            DlEvent::Exited(code) => {
+                st.jobs.retain(|(m, g, _)| !(*m == model && *g == generation));
+                st.last_pct[i] = None;
+                if matches!(st.rt[i], Runtime::Downloading { .. } | Runtime::Verifying) {
+                    // 결과 없이 끝남(죽음·끊김) — 이어 받을 수 있다고 알린다
+                    st.rt[i] = if code == 0 { Runtime::Idle } else { Runtime::Error(l.interrupted.clone()) };
+                }
+            }
+        }
+        true
+    })
+    .unwrap_or(false);
+    if !ok {
+        return;
+    }
+    if need_refresh {
+        refresh(ui);
+    }
+}
+
+fn start_download(ui: &SettingsWindow, model: VoiceModel) {
+    let Some(i) = index_of(model) else { return };
+    let l = Labels::from_ui(ui);
+    let weak = ui.as_weak();
+    let generation = with_state(|st| {
+        st.next_gen += 1;
+        st.next_gen
+    })
+    .unwrap_or(0);
+    let result = DownloadJob::spawn(model, move |ev| {
+        let _ = weak.upgrade_in_event_loop(move |ui| handle_event(&ui, model, generation, ev));
+    });
+    with_state(|st| match result {
+        Ok(job) => {
+            st.rt[i] = Runtime::Downloading { done: 0, total: 0 };
+            st.last_pct[i] = None;
+            st.jobs.push((model, generation, job));
+        }
+        Err(e) => {
+            if e.kind() == std::io::ErrorKind::NotFound {
+                st.pkg_ok = false;
+                st.rt[i] = Runtime::Error(l.err_missing_binary.clone());
+            } else {
+                st.rt[i] = Runtime::Error(l.err_io.clone());
+            }
+        }
+    });
+    refresh(ui);
+}
+
+fn remove_model(ui: &SettingsWindow, model: VoiceModel) {
+    let Some(i) = index_of(model) else { return };
+    let l = Labels::from_ui(ui);
+    match remove_files(model) {
+        Ok(_) => {
+            with_state(|st| st.rt[i] = Runtime::Idle);
+        }
+        Err(e) => {
+            // 다른 창이 받는 중이면 그렇게 알린다
+            let msg = if is_busy(&e) { l.err_busy.clone() } else { l.remove_failed.clone() };
+            with_state(|st| st.rt[i] = Runtime::Error(msg));
+        }
+    }
+    refresh(ui);
+}
+
+/// 설정 창에 배선한다 — 창을 만든 직후 한 번(Linux).
+pub fn wire(ui: &SettingsWindow) {
+    let rows = Rc::new(VecModel::<VoiceModelRow>::default());
+    ui.set_voice_model_rows(ModelRc::from(rows.clone()));
+    STATE.with(|s| {
+        *s.borrow_mut() = Some(State {
+            rt: vec![Runtime::Idle; CATALOG.len()],
+            jobs: Vec::new(),
+            next_gen: 0,
+            pending: None,
+            probe: None,
+            pkg_ok: voice_package_installed(),
+            rows,
+            last_pct: vec![None; CATALOG.len()],
+        });
+    });
+
+    ui.on_voice_model_download({
+        let weak = ui.as_weak();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(m) = VoiceModel::parse(id.as_str()) else { return };
+            let Some(entry) = voice_models::catalog_entry(m) else { return };
+            // 이미 받는 중이면 무시, 아니면 동의 창부터 — 동의 전에는 아무것도 받지 않는다.
+            if with_state(|st| st.jobs.iter().any(|(jm, _, _)| *jm == m)).unwrap_or(true) {
+                return;
+            }
+            let l = Labels::from_ui(&ui);
+            let dest = voice_models::user_dir().map(|p| p.display().to_string()).unwrap_or_default();
+            ui.set_voice_dialog_title(l.consent_title.clone().into());
+            ui.set_voice_dialog_text(consent_text(entry, &dest, &l).into());
+            ui.set_voice_dialog_ok_label(fill(&l.consent_ok, &[&format_size(entry.size)]).into());
+            with_state(|st| st.pending = Some(Pending::Download(m)));
+            ui.set_voice_dialog_visible(true);
+        }
+    });
+    ui.on_voice_model_remove({
+        let weak = ui.as_weak();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(m) = VoiceModel::parse(id.as_str()) else { return };
+            let Some(entry) = voice_models::catalog_entry(m) else { return };
+            let l = Labels::from_ui(&ui);
+            ui.set_voice_dialog_title(l.remove_title.clone().into());
+            ui.set_voice_dialog_text(fill(&l.remove_body, &[entry.title, &format_size(entry.size)]).into());
+            ui.set_voice_dialog_ok_label(l.btn_remove.clone().into());
+            with_state(|st| st.pending = Some(Pending::Remove(m)));
+            ui.set_voice_dialog_visible(true);
+        }
+    });
+    ui.on_voice_model_cancel({
+        let weak = ui.as_weak();
+        move |id| {
+            let Some(ui) = weak.upgrade() else { return };
+            let Some(m) = VoiceModel::parse(id.as_str()) else { return };
+            let Some(i) = index_of(m) else { return };
+            with_state(|st| {
+                // 세대를 버려 늦게 오는 이벤트를 무시하고, .part 는 남아 다음에 이어 받는다.
+                if let Some(pos) = st.jobs.iter().position(|(jm, _, _)| *jm == m) {
+                    let (_, _, job) = st.jobs.remove(pos);
+                    job.cancel();
+                }
+                st.rt[i] = Runtime::Idle;
+                st.last_pct[i] = None;
+            });
+            refresh(&ui);
+        }
+    });
+    ui.on_voice_dialog_confirm({
+        let weak = ui.as_weak();
+        move || {
+            let Some(ui) = weak.upgrade() else { return };
+            match with_state(|st| st.pending.take()).flatten() {
+                Some(Pending::Download(m)) => start_download(&ui, m),
+                Some(Pending::Remove(m)) => remove_model(&ui, m),
+                None => {}
+            }
+        }
+    });
+    ui.on_voice_dialog_dismiss(|| {
+        with_state(|st| st.pending = None);
+    });
+    ui.on_voice_models_refresh({
+        let weak = ui.as_weak();
+        move || {
+            if let Some(ui) = weak.upgrade() {
+                refresh(&ui);
+            }
+        }
+    });
+
+    refresh(ui);
+    // 이 컴퓨터의 GPU 조사 — 끝나면 권장 모델을 다시 계산한다(백그라운드, UI 를 막지 않음).
+    let weak = ui.as_weak();
+    unim_gui_common::voice_devices::probe_full_async(move |probe| {
+        let _ = weak.upgrade_in_event_loop(move |ui| {
+            with_state(|st| st.probe = Some(probe));
+            refresh(&ui);
+        });
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn labels() -> Labels {
+        Labels {
+            banner: "no model; {0} recommended".into(),
+            fit_gpu: "GPU fit".into(),
+            fit_cpu: "CPU fit".into(),
+            missing: "missing".into(),
+            partial: "paused ({0}%)".into(),
+            downloading: "{0}% · {1} / {2}".into(),
+            verifying: "checking".into(),
+            installed: "installed".into(),
+            system: "system".into(),
+            btn_download: "get".into(),
+            btn_resume: "resume".into(),
+            btn_retry: "retry".into(),
+            btn_remove: "delete".into(),
+            need_package: "need pkg".into(),
+            consent_body: "body".into(),
+            consent_model: "Model: {0} ({1})".into(),
+            consent_source: "Source: Hugging Face · {0}".into(),
+            consent_license: "License: {0}".into(),
+            consent_size: "Size: {0}".into(),
+            consent_dest: "To: {0}".into(),
+            consent_note: "note".into(),
+            err_http: "HTTP {0}".into(),
+            err_no_space: "need {0}".into(),
+            err_no_space_unknown: "no space".into(),
+            err_network: "net".into(),
+            err_other: "other {0}".into(),
+            interrupted: "stopped".into(),
+            ..Default::default()
+        }
+    }
+
+    fn entry() -> &'static CatalogEntry {
+        &CATALOG[0]
+    }
+
+    #[test]
+    fn fill_replaces_positions() {
+        assert_eq!(fill("{1}-{0}", &["a", "b"]), "b-a");
+    }
+
+    #[test]
+    fn missing_row_offers_download() {
+        let v = build_row(entry(), &InstallState::Missing, &Runtime::Idle, true, true, &labels());
+        assert!(v.can_download && !v.can_remove && !v.can_cancel);
+        assert_eq!(v.download_label, "get");
+        assert_eq!(v.status, "missing");
+        assert!(v.recommended);
+        assert!(v.detail.contains("MB") && v.detail.contains(entry().license));
+    }
+
+    #[test]
+    fn read_only_without_package() {
+        let v = build_row(entry(), &InstallState::Missing, &Runtime::Idle, false, false, &labels());
+        assert!(!v.can_download);
+        let p = build_row(entry(), &InstallState::Partial(1), &Runtime::Idle, false, false, &labels());
+        assert!(!p.can_download && p.can_remove);
+    }
+
+    #[test]
+    fn partial_offers_resume_and_remove() {
+        let half = entry().size / 2;
+        let v = build_row(entry(), &InstallState::Partial(half), &Runtime::Idle, false, true, &labels());
+        assert_eq!(v.status, "paused (50%)");
+        assert_eq!(v.download_label, "resume");
+        assert!(v.can_download && v.can_remove);
+    }
+
+    #[test]
+    fn downloading_shows_progress_and_cancel_only() {
+        let rt = Runtime::Downloading { done: entry().size / 4, total: entry().size };
+        let v = build_row(entry(), &InstallState::Partial(0), &rt, false, true, &labels());
+        assert!(v.show_progress && v.can_cancel && !v.can_download && !v.can_remove);
+        assert!((v.progress - 0.25).abs() < 1e-3);
+        assert!(v.status.starts_with("25% · "));
+        let unknown = Runtime::Downloading { done: 0, total: 0 };
+        assert!(build_row(entry(), &InstallState::Missing, &unknown, false, true, &labels()).indeterminate);
+    }
+
+    #[test]
+    fn verifying_has_no_buttons() {
+        let v = build_row(entry(), &InstallState::Partial(1), &Runtime::Verifying, false, true, &labels());
+        assert!(v.indeterminate && !v.can_cancel && !v.can_download && !v.can_remove);
+    }
+
+    #[test]
+    fn installed_states() {
+        let u = build_row(entry(), &InstallState::InUserDir("/x".into()), &Runtime::Idle, false, true, &labels());
+        assert!(u.can_remove && !u.can_download);
+        let s = build_row(entry(), &InstallState::InSystemDir("/x".into()), &Runtime::Idle, false, true, &labels());
+        assert!(!s.can_remove && !s.can_download && s.status == "system");
+    }
+
+    #[test]
+    fn error_row_offers_retry() {
+        let rt = Runtime::Error("boom".into());
+        let v = build_row(entry(), &InstallState::Partial(1), &rt, false, true, &labels());
+        assert!(v.status_error && v.can_download && v.can_remove);
+        assert_eq!(v.download_label, "retry");
+        assert_eq!(v.status, "boom");
+    }
+
+    #[test]
+    fn error_codes_map_to_messages() {
+        let l = labels();
+        assert_eq!(error_message(&DlErrorCode::Network, "", &l), "net");
+        assert_eq!(error_message(&DlErrorCode::Http(403), "", &l), "HTTP 403");
+        assert_eq!(error_message(&DlErrorCode::NoSpace { need: 886_381_728, avail: 0 }, "", &l), "need 886 MB");
+        assert_eq!(error_message(&DlErrorCode::Other("x".into()), "d", &l), "other x");
+        assert_eq!(error_message(&DlErrorCode::UnknownModel, "d", &l), "other d");
+    }
+
+    #[test]
+    fn banner_only_when_nothing_installed_and_idle() {
+        let l = labels();
+        assert_eq!(banner_text(false, true, false, "Qwen", &l), "no model; Qwen recommended");
+        assert_eq!(banner_text(true, true, false, "Qwen", &l), "");
+        assert_eq!(banner_text(false, false, false, "Qwen", &l), "");
+        assert_eq!(banner_text(false, true, true, "Qwen", &l), "");
+    }
+
+    #[test]
+    fn consent_lists_every_required_fact() {
+        let t = consent_text(entry(), "/home/u/.local/share/unim/models", &labels());
+        for needle in [entry().title, entry().repo, entry().license, "MB", "/home/u/.local/share/unim/models", "note"] {
+            assert!(t.contains(needle), "missing {needle}");
+        }
+    }
+
+    #[test]
+    fn catalog_never_offers_dys_models() {
+        for e in CATALOG.iter() {
+            assert!(!e.id.as_str().contains("ko-dys"));
+        }
+    }
+}

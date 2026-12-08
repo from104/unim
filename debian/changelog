@@ -1,3 +1,16 @@
+unim (0.5.0-1) unstable; urgency=medium
+
+  * Voice input (Linux, optional unim-voice package): on-device speech
+    recognition typed into the focused field, Super+Shift+A toggle,
+    always-on voice bar, model download with consent in Settings and
+    unim-cli, model and compute device choice.
+  * New D-Bus method CommitExternalText for external input sources.
+  * Fixes: XIM composing text in transparent windows and commit order
+    during external input, GNOME Chromium repeated-jamo preedit, GNOME 50
+    panel icon errors, daemon --replace on another session bus.
+
+ -- Seo Kihyun <from104@gmail.com>  Tue, 08 Dec 2026 09:00:00 +0900
+
 unim (0.4.5-1) unstable; urgency=medium
 
   * Hanja: convert the word just typed, a selected Hangul word, or the word

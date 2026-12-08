@@ -234,6 +234,8 @@ voice_refused: "입력 못 함"
 voice_refused_sub: "입력칸을 눌러 주세요"
 voice_unclear: "못 알아들었어요"
 voice_unclear_sub: "다시 말해 주세요"
+voice_nomodel: "음성 모델이 없어요"
+voice_nomodel_sub: "눌러서 설정에서 받기"
 
 # 음성 막대 톱니 창
 voice_menu_mic: "마이크"

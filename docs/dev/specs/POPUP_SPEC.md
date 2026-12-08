@@ -799,13 +799,14 @@ popup-service 는 더 이상 `/etc/xdg/autostart/unim-popup-service.desktop` 으
 | Wayland — KWin / wlroots | popup-service `popup/voice.rs` (gtk4-layer-shell Overlay, `KeyboardMode::None`, feature `wayland-backend`) | 미검증. layer-shell 없이 빌드되면 **그리지 않는다**(일반 창은 포커스를 뺏어 데몬 포커스 게이트가 커밋을 거부). |
 | **Wayland — GNOME (Mutter)** | **extension `voice_bar.js` (St 위젯, `reactive: true` 이되 키 포커스·stage grab 안 함)** | popup-service 는 GNOME Wayland 에서 음성 구독 자체를 하지 않는다. |
 
-- **SoT**: daemon 이 아니라 unim-voice 의 `org.atit.unim.Voice` 시그널(`StateChanged`·`Level`·`Result`·`Unrecognized`)과
+- **SoT**: daemon 이 아니라 unim-voice 의 `org.atit.unim.Voice` 시그널(`StateChanged`·`Level`·`Result`·`Unrecognized`·`ModelMissing`)과
   `State` 속성. 두 렌더러가 같은 시그널을 받아 같은 상태 7가지·색·글·결과 1.8초 표시를 그린다 — 한쪽을 바꾸면 다른 쪽도 바꾼다.
 - **두 모양 (기현님 승인 2026-11-30)**: 대기(idle)에는 **작은 막대**(마이크 버튼 + 톱니 버튼, 각 지름 48px 이상, 간격 8px), 듣는 중·인식 중·결과 표시에는 **큰 막대**(위의 7상태)로 작은 막대 자리에서 커지고, 끝나면 작은 막대로 돌아온다. 반투명(0.6)은 두 모양 모두. 설정 `engine.voice.bar_visible=false` 면 작은 막대는 안 뜬다(큰 막대는 듣는 동안 그대로).
 - **클릭·끌기**: 막대는 이제 클릭을 받는다. 마이크 버튼 = 서비스 `Toggle`, 톱니 버튼 = 톱니 창 열기/닫기. 눌린 채 8px 이상 움직이면 끌기(그 미만은 클릭)로, 놓은 자리를 기억한다(확장 gsettings, popup-service `$XDG_STATE_HOME/unim/voice-bar.json`). 화면 밖으로 나가지 않게 고정하고 모니터가 바뀌면 안쪽으로 당긴다.
 - **톱니 창**: 마이크 고르기·마이크 볼륨·신호음·연산 장치를 담은 작은 패널(항목 높이 48px 이상). 설정은 데몬 `SetConfig` 로 쓴다. 키보드 grab 을 하는 위젯(GNOME `PopupMenu`, GTK `Popover`)은 쓰지 않는다.
 - **포커스 불변식**: 막대(작은·큰 모양, 톱니 창 포함)는 클릭·끌기를 받아도 **키보드 포커스를 가져가지 않는다**(키 grab·키 포커스 요청 없음). X11 은 override-redirect·`focusable(false)`, layer-shell 은 `KeyboardMode::None`, GNOME 확장은 `reactive: true` 이되 `set_key_focus`·`pushModal`·`global.stage.grab` 을 부르지 않는다(grab 을 걸면 Mutter 가 앱의 Wayland 키보드 포커스를 떼어 조합 중 글자가 유실된다 — 끌기·슬라이더는 누른 동안 `global.get_pointer()` 를 약 16ms 주기로 읽어 처리한다).
 - **반투명 막대**: 막대 **전체**(바탕·동그라미·글)를 불투명도 0.6 으로 그린다 — 막대 뒤의 글이 비쳐 보이게(기현님 2026-11-30). 바탕색은 `rgba(24, 24, 37, 0.85)`. 두 렌더러가 같은 값(확장 `BAR_OPACITY`, popup-service `set_opacity`).
+- **모델 없음 안내 (기현님 승인 2026-12-08)**: 음성 입력을 켰는데 인식 모델이 없으면 unim-voice 가 `ModelMissing()` 을 보낸다. 두 렌더러는 큰 막대를 **주황색**으로 바꿔 "음성 모델이 없어요 / 눌러서 설정에서 받기" 를 6초 보여 준 뒤 작은 막대로 돌아간다. 이 막대를 누르면 설정 앱(`unim-settings`, 없으면 `unim-settings-gtk`)을 연다. 두 렌더러가 같은 색·글·시간을 쓴다.
 - **자동 기동 금지**: popup-service 는 unim-voice 를 D-Bus activation 으로 깨우지 않는다 — 시그널은 match rule 로만 받고,
   처음 상태는 이름 주인이 이미 있을 때 그 고유 이름으로만 묻는다.
 - 상세 설계·검증 기록: `docs/dev/architecture/voice-input-plan.md` §5.6.

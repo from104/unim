@@ -13,13 +13,14 @@
  * | 입력함(Result true) | 초록 | 숨김 | 입력함 + 들어간 글 (잠깐) |
  * | 입력 못 함(Result false) | 주황 | 숨김 | 입력칸을 눌러 주세요 (잠깐) |
  * | 못 알아들음(Unrecognized) | 주황 | 숨김 | 다시 말해 주세요 (잠깐) |
+ * | 모델 없음(ModelMissing) | 주황 | 숨김 | 눌러서 설정에서 받기 (6초, 누르면 설정 앱) |
  * | 꺼짐(idle) | 막대 숨김 | | |
  *
  * **GNOME Wayland 전용 렌더러**다. X11(GNOME 포함)·다른 Wayland 컴포지터에서는 popup-service
  * (`unim-popup-service/src/popup/voice.rs`)가 같은 시그널로 같은 막대를 그린다 — 한자·이모지
  * 팝업과 같은 분기(POPUP_SPEC §12.3). 모양·글·색을 바꾸면 그쪽도 함께 바꾼다.
  *
- * unim-voice 의 D-Bus 시그널 `org.atit.unim.Voice.{StateChanged, Level, Result, Unrecognized}` 를 구독한다.
+ * unim-voice 의 D-Bus 시그널 `org.atit.unim.Voice.{StateChanged, Level, Result, Unrecognized, ModelMissing}` 를 구독한다.
  * 작은 막대(마이크+톱니)는 idle 때 늘 떠 있고, 그 밖 상태에선 큰 막대가 같은 중심에서 커진다.
  * 끌어서 옮기면 중심 좌표를 gsettings(voice-bar-x/y)에 기억한다.
  * **키 포커스를 가져가지 않는다**(can_focus false·key focus 불변·stage grab 없음 — 누른 동안 global.get_pointer() 폴링으로 끌기·뗌을 판단) — 막대가 포커스를
@@ -52,6 +53,8 @@ const METER_MAX = 36;
 const METER_SHAPE = [0.45, 0.7, 0.9, 1.0, 0.9, 0.7, 0.45];
 /** 입력함·입력 못 함 표시를 유지할 시간(ms) */
 const RESULT_HOLD_MS = 1800;
+// 모델 없음 안내는 읽고 누를 틈을 더 준다
+const NOMODEL_HOLD_MS = 6000;
 /** 막대에 보일 입력 글 최대 글자 수 */
 const RESULT_MAX_CHARS = 28;
 /** 애니메이션 틱(ms) */
@@ -136,7 +139,7 @@ export class VoiceBar {
         this._bar.add_child(this._meter);
         this._bar.add_child(texts);
         Main.layoutManager.addChrome(this._bar, { affectsStruts: false, trackFullscreen: false });
-        attachPointer(this._bar, { onClick: () => voiceToggle(), ...this._dragHandlers(() => this._bar) });
+        attachPointer(this._bar, { onClick: () => this._onBarClick(), ...this._dragHandlers(() => this._bar) });
 
         this._loadPosition();
         this._buildMini();
@@ -174,18 +177,48 @@ export class VoiceBar {
         } else if (signal === 'Unrecognized') {
             unimLog('VOICE', '음성 막대 결과 못 알아들음');
             this._showResult('unclear', '');
+        } else if (signal === 'ModelMissing') {
+            unimLog('VOICE', '음성 막대 결과 음성 모델 없음');
+            this._showResult('nomodel', '');
+        }
+    }
+
+    /** 큰 막대 클릭 — 모델 없음 안내가 떠 있으면 설정 앱을 열고 막대를 접는다, 아니면 켜고 끈다. */
+    _onBarClick() {
+        if (this._result?.kind !== 'nomodel') {
+            voiceToggle();
+            return;
+        }
+        this._openSettings();
+        if (this._resultId) {
+            GLib.source_remove(this._resultId);
+            this._resultId = 0;
+        }
+        this._result = null;
+        this._render();
+    }
+
+    /** UNIM 설정 앱을 띄운다(indicator.js 와 같은 방식). 없으면 GTK 설정 앱으로. */
+    _openSettings() {
+        for (const bin of ['unim-settings', 'unim-settings-gtk']) {
+            try {
+                GLib.spawn_async(null, [bin], null, GLib.SpawnFlags.SEARCH_PATH, null);
+                return;
+            } catch (e) {
+                unimLog('VOICE', `${bin} 실행 실패: ${e.message}`);
+            }
         }
     }
 
     /**
      * 입력 결과를 잠깐 보인다.
-     * @param {string} kind - done · refused · unclear
+     * @param {string} kind - done · refused · unclear · nomodel
      * @param {string} text - 들어간 글(done 에서만 보인다)
      */
     _showResult(kind, text) {
         this._result = { kind, text };
         if (this._resultId) GLib.source_remove(this._resultId);
-        this._resultId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, RESULT_HOLD_MS, () => {
+        this._resultId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, kind === 'nomodel' ? NOMODEL_HOLD_MS : RESULT_HOLD_MS, () => {
             this._resultId = 0;
             this._result = null;
             this._render();
@@ -225,6 +258,7 @@ export class VoiceBar {
                 done: ['done', _('입력함 ✓'), short, false],
                 refused: ['refused', _('입력 못 함'), _('입력칸을 눌러 주세요'), false],
                 unclear: ['unclear', _('못 알아들었어요'), _('다시 말해 주세요'), false],
+                nomodel: ['nomodel', _('음성 모델이 없어요'), _('눌러서 설정에서 받기'), false],
             }[this._result.kind];
         } else if (this._state === 'loading') {
             [look, title, sub, meter] = ['loading', _('준비 중'), _('음성 모델을 올리고 있어요'), false];
@@ -236,12 +270,12 @@ export class VoiceBar {
             [look, title, sub, meter] = ['listening', _('말씀하세요'), _('듣고 있어요'), true];
         }
 
-        for (const s of ['loading', 'listening', 'speaking', 'processing', 'done', 'refused', 'unclear'])
+        for (const s of ['loading', 'listening', 'speaking', 'processing', 'done', 'refused', 'unclear', 'nomodel'])
             this._bar.remove_style_class_name(`unim-voice-${s}`);
         this._bar.add_style_class_name(`unim-voice-${look}`);
         this._look = look;
         this._dotIcon.icon_name = look === 'done' ? 'object-select-symbolic'
-            : look === 'refused' || look === 'unclear' ? 'dialog-warning-symbolic'
+            : look === 'refused' || look === 'unclear' || look === 'nomodel' ? 'dialog-warning-symbolic'
                 : 'audio-input-microphone-symbolic';
         this._title.set_text(title);
         this._sub.set_text(sub);

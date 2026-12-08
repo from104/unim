@@ -126,6 +126,7 @@ pub async fn run(conn: Connection, tx: Sender<VoiceEvent>, cmd_rx: UnboundedRece
                 .ok()
                 .map(|(text, committed)| VoiceEvent::Result { text, committed }),
             "Unrecognized" => Some(VoiceEvent::Unrecognized),
+            "ModelMissing" => Some(VoiceEvent::ModelMissing),
             "NameOwnerChanged" => msg
                 .body()
                 .deserialize::<(String, String, String)>()

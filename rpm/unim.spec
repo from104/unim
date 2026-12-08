@@ -1,5 +1,5 @@
 Name:           unim
-Version:        0.4.5
+Version:        0.5.0
 Release:        1%{?dist}
 Summary:        Universal Next-generation Input Method Engine (Korean IME)
 Summary(ko):    범용 차세대 한글 입력기 엔진
@@ -443,6 +443,7 @@ fi
 %{_mandir}/man1/unim-typing-practice.1*
 
 %files voice
+%license NOTICE LICENSES/transcribe-cpp.LICENSE LICENSES/transcribe-cpp-THIRD-PARTY.md
 %{_bindir}/unim-voice
 %{_datadir}/dbus-1/services/org.atit.unim.Voice.service
 
@@ -456,6 +457,16 @@ fi
 # ─── Changelog ───────────────────────────────────────────────────────────────
 
 %changelog
+* Tue Dec 08 2026 from104 <from104@gmail.com> - 0.5.0-1
+- Voice input (Linux, optional unim-voice package): on-device speech
+  recognition typed into the focused field, Super+Shift+A toggle, always-on
+  voice bar, model download with consent in Settings and unim-cli, model and
+  compute device choice.
+- New D-Bus method CommitExternalText for external input sources.
+- Fixes: XIM composing text in transparent windows and commit order during
+  external input, GNOME Chromium repeated-jamo preedit, GNOME 50 panel icon
+  errors, daemon --replace on another session bus.
+
 * Fri Nov 20 2026 from104 <from104@gmail.com> - 0.4.5-1
 - Hanja: convert the word just typed, a selected Hangul word, or the word under
   the cursor in one step; hanja output format setting; per-character meanings.

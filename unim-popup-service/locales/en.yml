@@ -234,6 +234,8 @@ voice_refused: "Not entered"
 voice_refused_sub: "Click a text field"
 voice_unclear: "Didn't catch that"
 voice_unclear_sub: "Please say it again"
+voice_nomodel: "No voice model yet"
+voice_nomodel_sub: "Click to download in Settings"
 
 # 음성 막대 톱니 창
 voice_menu_mic: "Microphone"
