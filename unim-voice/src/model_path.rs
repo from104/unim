@@ -155,8 +155,11 @@ mod tests {
         let d = tmp("legacy");
         let dirs = vec![d.clone()];
         touch(&d, "qwen3-asr-0.6b-Q8_0.gguf");
-        let r = resolve_for_in(None, VoiceModel::Qwen3Asr06b, false, &dirs).unwrap();
-        assert_eq!(r, (d.join("qwen3-asr-0.6b-Q8_0.gguf"), VoiceModel::Qwen3Asr06b));
+        let (path, model) = resolve_for_in(None, VoiceModel::Qwen3Asr06b, false, &dirs).unwrap();
+        assert_eq!(model, VoiceModel::Qwen3Asr06b);
+        // Windows 는 파일 이름 대소문자를 가리지 않아 정식 이름(대문자)으로 같은 파일을 찾는다.
+        assert!(path.is_file(), "{path:?}");
+        assert!(path.to_string_lossy().eq_ignore_ascii_case(&d.join("qwen3-asr-0.6b-Q8_0.gguf").to_string_lossy()));
         let _ = std::fs::remove_dir_all(&d);
     }
 

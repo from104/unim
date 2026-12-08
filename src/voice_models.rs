@@ -302,10 +302,14 @@ mod tests {
         let d = tmp("legacy");
         let dirs = vec![d.clone()];
         std::fs::write(d.join("qwen3-asr-0.6b-Q8_0.gguf"), b"x").unwrap();
-        assert_eq!(
-            install_state(VoiceModel::Qwen3Asr06b, &dirs),
-            InstallState::InUserDir(d.join("qwen3-asr-0.6b-Q8_0.gguf"))
-        );
+        // Windows 는 파일 이름 대소문자를 가리지 않아 정식 이름(대문자)으로 같은 파일을 찾는다.
+        match install_state(VoiceModel::Qwen3Asr06b, &dirs) {
+            InstallState::InUserDir(p) => {
+                assert!(p.is_file(), "{p:?}");
+                assert!(p.to_string_lossy().eq_ignore_ascii_case(&d.join("qwen3-asr-0.6b-Q8_0.gguf").to_string_lossy()));
+            }
+            other => panic!("{other:?}"),
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 
