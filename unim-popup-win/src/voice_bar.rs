@@ -739,7 +739,7 @@ unsafe fn paint_big(
         Look::Done => GLYPH_CHECK,
         Look::Refused | Look::Unclear | Look::NoModel | Look::Notice | Look::MicPermission => {
             GLYPH_WARN
-        },
+        }
         _ => GLYPH_MIC,
     };
     let ir = RECT {
@@ -890,7 +890,10 @@ unsafe fn on_lbutton_down(hwnd: HWND, lp: LPARAM) {
     let mut cur = POINT::default();
     let _ = GetCursorPos(&mut cur);
     let nomodel = matches!(BAR.with(|b| b.borrow().mode), BarMode::Big(Look::NoModel));
-    let micperm = matches!(BAR.with(|b| b.borrow().mode), BarMode::Big(Look::MicPermission));
+    let micperm = matches!(
+        BAR.with(|b| b.borrow().mode),
+        BarMode::Big(Look::MicPermission)
+    );
     BAR.with(|b| {
         let mut b = b.borrow_mut();
         let start_center = b
@@ -945,12 +948,15 @@ unsafe fn on_mouse_move(hwnd: HWND) {
 }
 
 unsafe fn on_lbutton_up(hwnd: HWND) {
-    let _ = ReleaseCapture();
-    let Some(d) = BAR.with(|b| {
+    // drag 를 먼저 꺼낸 뒤 캡처를 푼다 — ReleaseCapture 가 곧바로 WM_CAPTURECHANGED 를 보내
+    // 그 처리기가 drag 를 비우므로, 순서가 바뀌면 클릭·끌기 저장이 모두 사라진다(VM 실측).
+    let taken = BAR.with(|b| {
         let mut b = b.borrow_mut();
         b.pressed = None;
         b.drag.take()
-    }) else {
+    });
+    let _ = ReleaseCapture();
+    let Some(d) = taken else {
         return;
     };
     let _ = InvalidateRect(Some(hwnd), None, false);

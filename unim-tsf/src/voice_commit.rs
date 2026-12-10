@@ -112,7 +112,11 @@ pub fn handle_commit(env: &CommitEnv<'_>, id: u64, text: &str) {
             .unwrap()
             .content_purpose()
             .should_block_hangul();
-        cached || crate::input_scope::focus_is_password(doc.as_ref(), env.tid)
+        // Chromium 계열은 비밀번호 칸에 IS_PASSWORD 입력 범위를 주지 않고 컨텍스트를
+        // keyboard-disabled 로 표시한다(VM 실측). 키를 통과시키는 칸이면 음성 글도 넣지 않는다.
+        cached
+            || crate::input_scope::focus_is_password(doc.as_ref(), env.tid)
+            || crate::compartment::context_keyboard_disabled(context.as_ref())
     } else {
         false
     };
@@ -294,7 +298,9 @@ struct VoiceInsertSession {
 impl VoiceInsertSession_Impl {
     unsafe fn run(&self, ec: u32) -> (bool, &'static str) {
         // 게이트 재검사(READ 세션 이후 InputScope 가 바뀌었을 수 있다).
-        if crate::input_scope::context_is_password(&self.context, ec) {
+        if crate::input_scope::context_is_password(&self.context, ec)
+            || crate::compartment::context_keyboard_disabled(Some(&self.context))
+        {
             return (false, "password");
         }
         let before = char_before_cursor(&self.context, ec);

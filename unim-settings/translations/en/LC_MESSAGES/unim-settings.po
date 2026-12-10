@@ -729,8 +729,8 @@ msgstr "Pressing the assigned key turns voice input on or off. Leave empty to di
 msgid "음성 입력 토글 단축키"
 msgstr "Voice input toggle shortcut"
 
-msgid "기본값은 Super+Shift+A 입니다. 음성 입력 서비스(unim-voice)가 설치돼 있어야 합니다. 음성 입력 중에 Esc 를 눌러도 멈춥니다."
-msgstr "Default is Super+Shift+A. The voice input service (unim-voice) must be installed. Pressing Esc while voice input is listening also stops it."
+msgid "음성 입력 서비스(unim-voice)가 설치돼 있어야 합니다. 음성 입력 중에 Esc 를 눌러도 멈춥니다."
+msgstr "The voice input service (unim-voice) must be installed. Pressing Esc while voice input is listening also stops it."
 
 msgid "예: Super+Shift+A, Super+F10"
 msgstr "e.g. Super+Shift+A, Super+F10"
