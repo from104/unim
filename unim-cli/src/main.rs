@@ -781,7 +781,7 @@ enum ConfigKey {
     /// 음성 입력 연산 장치 (auto, gpu, cpu)
     #[value(name = "voice-backend", help = h("help_ck_voice_backend"))]
     VoiceBackend,
-    /// 음성 인식 모델 (auto, whisper-turbo, whisper-turbo-ko-dys, qwen3-asr-0.6b-ko-dys, qwen3-asr-0.6b)
+    /// 음성 인식 모델 (auto, cohere-transcribe-2.0, cohere-transcribe-2.0-nano)
     #[value(name = "voice-model", help = h("help_ck_voice_model"))]
     VoiceModel,
     /// 화면에 늘 떠 있는 작은 음성 막대 표시 (true, false)
@@ -3734,15 +3734,15 @@ mod tests {
     #[test]
     fn voice_model_subcommands_parse() {
         use clap::Parser;
-        let cli = Cli::try_parse_from(["unim-cli", "voice", "model", "download", "qwen3-asr-0.6b", "--yes"]).unwrap();
+        let cli = Cli::try_parse_from(["unim-cli", "voice", "model", "download", "cohere-transcribe-2.0", "--yes"]).unwrap();
         match cli.command {
             Some(Commands::Voice {
                 command: VoiceCommands::Model { command: voice_model::VoiceModelCommands::Download { id, yes } },
-            }) => assert!(id == "qwen3-asr-0.6b" && yes),
+            }) => assert!(id == "cohere-transcribe-2.0" && yes),
             other => panic!("{other:?}"),
         }
         assert!(Cli::try_parse_from(["unim-cli", "voice", "model", "list"]).is_ok());
-        assert!(Cli::try_parse_from(["unim-cli", "voice", "model", "remove", "whisper-turbo"]).is_ok());
+        assert!(Cli::try_parse_from(["unim-cli", "voice", "model", "remove", "cohere-transcribe-2.0-nano"]).is_ok());
         assert!(Cli::try_parse_from(["unim-cli", "voice", "model", "download"]).is_err());
     }
 }

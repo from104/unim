@@ -285,11 +285,9 @@ export global Tr {
     out property <string> voice-backend-gpu: @tr("GPU");
     out property <string> voice-backend-cpu: @tr("CPU");
     // 음성 인식 모델 콤보 — main.rs 가 voice-model-options 모델로 주입.
-    out property <string> voice-model-auto: @tr("자동 (GPU: whisper · CPU: Qwen, 구음장애 학습판 먼저)");
-    out property <string> voice-model-whisper-turbo: @tr("whisper 기본");
-    out property <string> voice-model-whisper-ko-dys: @tr("whisper 구음장애 학습판");
-    out property <string> voice-model-qwen: @tr("Qwen 기본");
-    out property <string> voice-model-qwen-ko-dys: @tr("Qwen 구음장애 학습판");
+    out property <string> voice-model-auto: @tr("자동 (GPU: Cohere 2.0 · CPU: Cohere Nano)");
+    out property <string> voice-model-cohere2: @tr("Cohere 2.0 (GPU 권장 · 정확도 우선)");
+    out property <string> voice-model-cohere: @tr("Cohere Nano (CPU 권장 · 가볍고 빠름)");
     out property <string> voice-model-desc: @tr("모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 있는 모델 중에서 고릅니다. 모델은 아래에서 받을 수 있어요.");
     // ── 음성 인식 모델 파일 받기 — {0}·{1} 은 Rust 가 채우는 자리표시(번역에서도 그대로 둔다) ──
     out property <string> voice-models-title: @tr("인식 모델 파일");
@@ -297,8 +295,8 @@ export global Tr {
     out property <string> voice-models-banner: @tr("아직 음성 모델이 없어요. 이 컴퓨터에는 {0} 을(를) 권장해요.", "{0}");
     out property <string> voice-models-need-package: @tr("음성 입력 패키지(unim-voice)를 설치하면 받을 수 있어요.");
     out property <string> voice-model-chip: @tr("권장");
-    out property <string> voice-model-fit-gpu: @tr("GPU 에 알맞음");
-    out property <string> voice-model-fit-cpu: @tr("CPU 에 알맞음");
+    out property <string> voice-model-fit-gpu: @tr("GPU 권장 · 정확도 우선");
+    out property <string> voice-model-fit-cpu: @tr("CPU 권장 · 가볍고 빠름");
     out property <string> voice-state-missing: @tr("받지 않음");
     out property <string> voice-state-partial: @tr("받다 멈춤 ({0}%)", "{0}");
     out property <string> voice-state-downloading: @tr("{0}% · {1} / {2}", "{0}", "{1}", "{2}");

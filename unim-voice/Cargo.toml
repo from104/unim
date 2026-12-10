@@ -1,6 +1,8 @@
 [package]
 name = "unim-voice"
 version.workspace = true
+# transcribe-cpp 0.6.0 이 Rust 1.82 를 요구해 워크스페이스(1.78)와 따로 올린다.
+rust-version = "1.82"
 edition = "2021"
 description = "UNIM on-device voice input (speech-to-text) service"
 license.workspace = true
@@ -24,16 +26,16 @@ dynamic-backends = ["transcribe-cpp/dynamic-backends"]
 
 [dependencies]
 unim = { path = ".." }
-# 평가(2026-11-08 보고서)와 같은 transcribe.cpp 5700f12 = 0.4.1 로 고정.
+# transcribe.cpp 0.6.0 으로 고정 — Cohere Transcribe 2.0(`cohere_v2` 구조)을 읽으려면 0.6.0 이상이 필요하다(0.4.1 은 못 읽는다).
 # default-features=false: macOS 용 metal 기본 기능을 끈다.
-transcribe-cpp = { version = "=0.4.1", default-features = false }
-# 바인딩이 -sys 를 `^0.4.1` 로 물어 0.4.2 가 풀리면 "native library version mismatch" — 함께 고정한다.
-transcribe-cpp-sys = { version = "=0.4.1", default-features = false }
+transcribe-cpp = { version = "=0.6.0", default-features = false }
+# 바인딩이 -sys 를 `^0.6.0` 으로 물어 다른 버전이 풀리면 "native library version mismatch" — 함께 고정한다.
+transcribe-cpp-sys = { version = "=0.6.0", default-features = false }
 clap = { version = "4.5.1", features = ["derive"] }
 hound = "3"
 serde_yaml = "0.9"
 dirs = "5.0"
-# 모델 내려받기(download.rs). ureq 3 은 MSRV 1.85(우리 1.78)이고 rustls 기본 공급자가 aws-lc-rs(Windows CI 에 NASM 없음)라
+# 모델 내려받기(download.rs). ureq 3 은 MSRV 1.85(우리 1.82)이고 rustls 기본 공급자가 aws-lc-rs(Windows CI 에 NASM 없음)라
 # MSRV 1.71·ring 공급자인 ureq 2 를 쓴다. gzip 은 끈다 — 모델 파일은 압축 전송이 아니고 Range 와도 섞이지 않게.
 ureq = { version = "2.12", default-features = false, features = ["tls"] }
 # 신뢰 루트: 시스템 저장소(회사 TLS 검사 CA 포함)를 먼저 쓰고, 하나도 못 읽으면 내장 webpki 루트로 되돌아간다.

@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-/// 인식기가 받는 표본율(whisper 고정).
+/// 인식기가 받는 표본율(고정).
 pub const SAMPLE_RATE: u32 = 16_000;
 
 /// 16 kHz mono wav 를 [-1, 1] f32 로 읽는다. 다른 형식은 오류(리샘플은 마이크 캡처 단계에서).
@@ -33,7 +33,7 @@ pub fn load_wav_16k_mono(path: &Path) -> Result<Vec<f32>, String> {
 
 /// 인식 전 소리 게이트 기준.
 ///
-/// whisper 는 무음·아주 짧은 소리를 받으면 없는 말("시청해 주셔서 감사합니다" 등)을 지어낸다.
+/// 인식 모델은 무음·아주 짧은 소리를 받으면 없는 말("시청해 주셔서 감사합니다" 등)을 지어낸다.
 /// 그런 구간은 인식기에 넣기 전에 버린다.
 #[derive(Debug, Clone, Copy)]
 pub struct SpeechGate {

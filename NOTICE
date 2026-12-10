@@ -47,7 +47,7 @@ their own licenses. The full license texts are kept in the LICENSES/ directory.
    Used by:     unim-voice (statically linked on Linux; transcribe.dll and
                 ggml-*.dll next to unim-voice.exe on Windows)
    Source:      https://github.com/handy-computer/transcribe.cpp
-                (crates transcribe-cpp / transcribe-cpp-sys 0.4.1)
+                (crates transcribe-cpp / transcribe-cpp-sys 0.6.0)
    Copyright:   Copyright (c) 2026 The transcribe.cpp authors
    License:     MIT
    Full text:   LICENSES/transcribe-cpp.LICENSE
@@ -57,7 +57,9 @@ their own licenses. The full license texts are kept in the LICENSES/ directory.
                 — full texts in LICENSES/transcribe-cpp-THIRD-PARTY.md
    Notes:       Speech-recognition model files are not part of UNIM. They are
                 downloaded separately and carry their own licenses (shown
-                before download).
+                before download): Cohere Transcribe 2.0 and Cohere Transcribe
+                2.0 Nano (GGUF Q4_K_M conversions by handy-computer on Hugging
+                Face), both Apache-2.0.
 
 ────────────────────────────────────────────────────────────────────────────
 

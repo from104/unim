@@ -802,7 +802,7 @@ Press **`Super+Shift+A`** to turn voice input on, and press it again to turn it 
 
 The compute device that runs speech recognition is set in the settings app (Voice input, Compute device) or with `unim-cli config set voice-backend auto|gpu|cpu`. The default, `auto`, uses the GPU when there is a dedicated graphics card and the CPU otherwise, including on PCs with only integrated graphics (which are slower than the CPU; choose `gpu` to use them anyway). The CPU is just as accurate as the GPU but much slower (a few seconds for 10 seconds of speech). If the GPU cannot be used (no GPU, or the installed unim-voice was built without GPU support), the settings app locks this item and the CPU is used. A change takes effect the next time you turn voice input on.
 
-The recognition model is chosen in the settings app (Voice input, Recognition model) or with `unim-cli config set voice-model auto|whisper-turbo|qwen3-asr-0.6b`. The default, `auto`, picks by the compute device actually used: whisper on a dedicated graphics card, Qwen3-ASR 0.6B on a CPU (including PCs with only integrated graphics), and otherwise whichever downloaded model it finds. If the chosen model file is missing, automatic selection is used. A change takes effect the next time you turn voice input on.
+The recognition model is chosen in the settings app (Voice input, Recognition model) or with `unim-cli config set voice-model auto|cohere-transcribe-2.0|cohere-transcribe-2.0-nano`. The default, `auto`, picks by the compute device actually used: Cohere Transcribe 2.0 on a dedicated graphics card, Cohere Transcribe 2.0 Nano on a CPU (including PCs with only integrated graphics), and otherwise whichever downloaded model it finds. If the chosen model file is missing, automatic selection is used. A change takes effect the next time you turn voice input on.
 
 A small **voice bar** (a microphone button and a gear button) stays on screen. The microphone button turns voice input on and off just like the hotkey; while listening, the bar grows into the big bar (sound level and recognized text) and shrinks back when done. You can drag the bar and it remembers its spot (pressing or dragging it never takes keyboard focus away from the field you are typing in). The gear button opens a small window where you can switch the **microphone**, the **microphone volume** (this changes the computer's input device volume itself), the **start/stop beep**, and the **compute device** right away. If you do not want the small bar, turn off the settings app's "Voice input, Show the voice bar on screen" (the big bar still appears while listening). The same items are available from the CLI: `unim-cli config set voice-bar-visible true|false`, `voice-beep true|false` (beep when voice input starts and stops), and `voice-microphone <device name>` (empty = system default; list names with `pactl list short sources`). If the chosen microphone is unplugged, the system default microphone is used. The microphone and beep settings are re-read every time voice input starts.
 
@@ -817,10 +817,12 @@ Speech recognition runs **only on your computer**: neither your voice nor the re
 
 | Model | Recommended for | Size | License |
 |---|---|---|---|
-| **whisper large-v3-turbo** (`whisper-turbo`) | PCs with a dedicated graphics card | about 886 MB | MIT |
-| **Qwen3-ASR 0.6B** (`qwen3-asr-0.6b`) | CPU only, or integrated graphics only | about 850 MB | Apache-2.0 |
+| **Cohere Transcribe 2.0** (`cohere-transcribe-2.0`, Q4_K_M) | PCs with a dedicated graphics card (recommended; most accurate) | about 1.4 GB | Apache-2.0 |
+| **Cohere Transcribe 2.0 Nano** (`cohere-transcribe-2.0-nano`, Q4_K_M) | CPU only, or integrated graphics only (recommended; light and fast) | about 335 MB | Apache-2.0 |
 
-Both come from the `handy-computer` repositories on Hugging Face. The file version is pinned, and after the download the file is checked against its checksum (sha256). You can download just one, or both and let `auto` choose.
+All come from the `handy-computer` repositories on Hugging Face. The file version is pinned, and after the download the file is checked against its checksum (sha256). You can download just one, or several and let `auto` choose.
+
+It tends to write numbers as digits.
 
 - **Settings app**: under "Voice input", in "Recognition model files", press **"Download…"** next to a model. A consent dialog shows the model name, source, license, size and destination folder. Read it and press the "Download (size)" button to start. The model that suits this computer is marked "Recommended".
 - **CLI**: `unim-cli voice model list` shows the models and their state (not downloaded / interrupted / installed); `unim-cli voice model download <id>` downloads one. In a terminal it prints the same details and asks "download?"; where it cannot ask (scripts), add `--yes` to say you have read them.
@@ -828,12 +830,12 @@ Both come from the `handy-computer` repositories on Hugging Face. The file versi
 - **Resuming**: if you cancel or the connection drops, the part already downloaded is kept. Press "Resume…" (in the CLI, run the same command again) to continue.
 - **Deleting**: "Delete" in the settings app, or `unim-cli voice model remove <id>` (add `--yes` to skip the question). To use it again you must download it again. The voice service restarts by itself after a download or removal, so there is nothing else to do.
 - **Proxy**: if you are behind one, set the `HTTPS_PROXY` environment variable in the terminal (or session) you download from.
-- On a metered connection (mobile hotspot, etc.), remember it is about 0.9 GB. Stopping halfway is fine.
+- On a metered connection (mobile hotspot, etc.), remember it is about 335 MB to 1.4 GB. Stopping halfway is fine.
 
 ```bash
 unim-cli voice model list
-unim-cli voice model download whisper-turbo      # or qwen3-asr-0.6b
-unim-cli voice model remove whisper-turbo --yes
+unim-cli voice model download cohere-transcribe-2.0-nano      # or cohere-transcribe-2.0
+unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 ```
 
 If the download fails, see [Troubleshooting: voice model](../troubleshooting/README.md#15-1-no-voice-model-yet-appears-or-the-model-download-fails).

@@ -47,20 +47,20 @@ override_dh_auto_build:
 	# `cargo`/`rustc` are intentionally NOT in Build-Depends: this project
 	# expects a rustup-managed toolchain (~/.cargo/bin or any PATH cargo),
 	# which dpkg-checkbuilddeps cannot see (apt-only). Cargo.lock v4 still
-	# requires Rust 1.78+ — verified at runtime here.
+	# requires Rust 1.78+ and unim-voice (transcribe-cpp 0.6.0) requires 1.82+ — verified at runtime here.
 	@cargo_ver=$$(cargo --version 2>/dev/null | awk '{print $$2}'); \
 	 if [ -z "$$cargo_ver" ]; then \
 	   echo "❌ cargo not found on PATH ($$PATH)"; exit 1; \
 	 fi; \
 	 major=$$(echo $$cargo_ver | cut -d. -f1); \
 	 minor=$$(echo $$cargo_ver | cut -d. -f2); \
-	 if [ $$major -lt 1 ] || { [ $$major -eq 1 ] && [ $$minor -lt 78 ]; }; then \
-	   echo "❌ cargo $$cargo_ver < 1.78 (Cargo.lock v4 requires 1.78+)"; \
+	 if [ $$major -lt 1 ] || { [ $$major -eq 1 ] && [ $$minor -lt 82 ]; }; then \
+	   echo "❌ cargo $$cargo_ver < 1.82 (unim-voice requires 1.82+)"; \
 	   echo "   Install rustup stable: rustup default stable"; exit 1; \
 	 fi; \
 	 echo "✅ cargo $$cargo_ver"
 	# unim-voice 는 별도 패키지이고 Vulkan 으로 따로 빌드한다 — 워크스페이스
-	# 빌드에서는 빼서 whisper.cpp 를 두 번 컴파일하지 않는다.
+	# 빌드에서는 빼서 transcribe.cpp 를 두 번 컴파일하지 않는다.
 	$(MAKE) build CARGO_WS_EXTRA="--exclude unim-voice"
 	$(MAKE) build-voice
 	$(MAKE) gnome-extension

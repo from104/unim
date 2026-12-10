@@ -4,6 +4,8 @@
 모델 조사는 [../research/2026-11-30-korean-asr-models.md](../research/2026-11-30-korean-asr-models.md)에 있다.
 이 문서에는 그 문서들에 없는 **해 보고 나서 알게 된 것**을 모은다.
 
+> **2026-12-10 정정 (0.5.0)**: 배포하는 인식 모델은 Cohere Transcribe 2.0 / 2.0 Nano(Q4_K_M)뿐이다. whisper·Qwen 계열 모델과 단어목록(vocabulary) 기능은 제품에서 뺐다(Cohere 가 단어목록을 무시한다). 아래는 그 전에 실측한 기록으로, 그대로 둔다. `unim-voice --model <경로>` 로는 다른 GGUF 도 여전히 올린다.
+
 - 기현님 육성 녹음(`~/work/vibevoice-eval/audio/my*.wav`)은 개인정보다.
   - 시험에 쓰더라도 **숫자(CER·RTF)만** 남긴다. 전사한 글은 저장소·문서·외부 어디에도 남기지 않는다.
   - CI와 zip에도 넣지 않는다.
@@ -129,10 +131,11 @@
 
 ## 7. 인식 모델 선택 (`engine.voice.model`)
 
-- 값: `auto`(기본) · `whisper-turbo` · `whisper-turbo-ko-dys` · `qwen3-asr-0.6b-ko-dys` · `qwen3-asr-0.6b`. 필드 부재·알 수 없는 값은 `auto`. CLI `unim-cli config set voice-model <값>`, 설정 앱 "인식 모델" 콤보(GTK·Slint), D-Bus `GetConfig`/`SetConfig` 키 `voice_model`, `unim-voice --voice-model <값>`.
-- 파일 이름: `whisper-large-v3-turbo-Q8_0.gguf` · `whisper-turbo-ko-dys-Q8_0.gguf` · `qwen3-asr-0.6b-ko-dys-Q8_0.gguf` · `qwen3-asr-0.6b-Q8_0.gguf`. `~/.local/share/unim/models/`(Windows `%LOCALAPPDATA%\unim\models\`) → `/usr/share/unim/models/` 순으로 찾는다.
-- 자동: **실제로 쓰는 장치**로 정한다. 연산 장치가 `cpu` 면 CPU, `gpu` 면 GPU(내장 그래픽 포함)가 있을 때 GPU, `auto` 면 **별도 그래픽카드**가 있을 때만 GPU다(Vulkan 이 빠진 빌드는 GPU 없음 → CPU). GPU 면 whisper 구음장애 → whisper 기본 → Qwen 구음장애 → Qwen 기본, CPU 면 Qwen 구음장애 → Qwen 기본 → whisper 구음장애 → whisper 기본 중 처음 있는 파일.
+- 값: `auto`(기본) · `whisper-turbo` · `whisper-turbo-ko-dys` · `qwen3-asr-0.6b-ko-dys` · `qwen3-asr-0.6b` · `cohere-transcribe-2.0-nano`. 필드 부재·알 수 없는 값은 `auto`. CLI `unim-cli config set voice-model <값>`, 설정 앱 "인식 모델" 콤보(GTK·Slint), D-Bus `GetConfig`/`SetConfig` 키 `voice_model`, `unim-voice --voice-model <값>`.
+- 파일 이름: `whisper-large-v3-turbo-Q8_0.gguf` · `whisper-turbo-ko-dys-Q8_0.gguf` · `qwen3-asr-0.6b-ko-dys-Q8_0.gguf` · `qwen3-asr-0.6b-Q8_0.gguf` · `cohere-transcribe-2.0-nano-Q8_0.gguf`. `~/.local/share/unim/models/`(Windows `%LOCALAPPDATA%\unim\models\`) → `/usr/share/unim/models/` 순으로 찾는다.
+- 자동: **실제로 쓰는 장치**로 정한다. 연산 장치가 `cpu` 면 CPU, `gpu` 면 GPU(내장 그래픽 포함)가 있을 때 GPU, `auto` 면 **별도 그래픽카드**가 있을 때만 GPU다(Vulkan 이 빠진 빌드는 GPU 없음 → CPU). GPU 면 whisper 구음장애 → whisper 기본 → Cohere Nano → Qwen 구음장애 → Qwen 기본, CPU 면 Qwen 구음장애 → Cohere Nano → Qwen 기본 → whisper 구음장애 → whisper 기본 중 처음 있는 파일.
   - Qwen 기본판(`Qwen/Qwen3-ASR-0.6B`, Apache-2.0)은 구음장애판과 구조가 같아 속도가 같고, 2026-12-07 측정(FLEURS·육성 각 10문장, CER)에서 구음장애판과 같거나 조금 나았다: FLEURS 11.8~12.3% 대 13.6~14.1%, 육성 24.4~26.4% 대 25.1~26.8%. 구음장애판 배포가 막혀도 CPU 기본 모델로 쓸 수 있다.
+  - Cohere Transcribe 2.0 Nano(`handy-computer/cohere-transcribe-2.0-nano-gguf`, Apache-2.0, 구조 `cohere_v2`, transcribe.cpp 0.6.0 이상 필요)는 2026-12-08 로컬 시험(FLEURS ko 10문장)에서 CER 10.0%(Qwen 11.8%, whisper 10.7%), CPU 가 Qwen 보다 3~4배 빠르고 528MB 라서 CPU 기본 권장이 되었다. 숫자는 아라비아 숫자로 적고, 공통 `vocabulary`(단어목록)는 무시한다. `unim-voice` 는 0.6.0 때문에 Rust 1.82 가 필요하다(`rust-version` 을 이 패키지만 올림).
   - 내장 그래픽만 있으면 `auto` 는 모델만이 아니라 **실행도 CPU** 로 한다(`main.rs` 가 `Asr::load` 에 `Cpu` 를 넘긴다). 까닭: 회사 PC UHD 630 에서 whisper 가 CPU 보다 약 2배 느렸다(RTF CPU 0.89~1.30, Vulkan 1.84~2.87). 내장 그래픽을 쓰려면 연산 장치를 `gpu` 로 못 박는다.
 - 특정 모델을 골랐는데 파일이 없으면 stderr 경고 후 자동으로 내려간다. `--model <경로>` 는 항상 이긴다. 시작 로그에 고른 id·장치·경로를 찍는다(`unim-voice: 모델 선택 …`).
 - 반영: 데몬 엔진 워커가 설정 파일 변경을 감지해 `backend` 와 똑같이 `model` 이 바뀌면 떠 있는 음성 서비스에 `Quit` 을 보낸다. 다음 토글 때 새 설정으로 다시 뜬다(`unim-voice --serve` 는 시작 때 한 번만 설정을 읽는다). 코드: `unim-dbus/src/engine_worker.rs`, `unim-voice/src/model_path.rs`(`resolve_for`).
@@ -146,8 +149,9 @@
 |---|---|---|---|---|---|
 | `whisper-turbo` | `handy-computer/whisper-large-v3-turbo-gguf` | `18ada752005f5fddef499256f9a458d0b37a203a` | `whisper-large-v3-turbo-Q8_0.gguf` | 886,381,728 | MIT |
 | `qwen3-asr-0.6b` | `handy-computer/Qwen3-ASR-0.6B-gguf` | `7e7c69a577fa2725dfedbe34b5e999336e30a19b` | `Qwen3-ASR-0.6B-Q8_0.gguf` | 850,423,456 | Apache-2.0 |
+| `cohere-transcribe-2.0-nano` | `handy-computer/cohere-transcribe-2.0-nano-gguf` | `e964315c3683c5c767418452ccce0819f455ac11` | `cohere-transcribe-2.0-nano-Q8_0.gguf` | 527,797,280 | Apache-2.0 |
 
-sha256 은 각각 `257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220`, `f081b2d5e23bd669d92cc331d722a8a0681943b8e6f34b48996fd5c319b5acd8`. 권장은 `recommended(gpu)`: GPU 면 whisper-turbo, CPU 면 Qwen3-ASR 0.6B.
+sha256 은 각각 `257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220`, `f081b2d5e23bd669d92cc331d722a8a0681943b8e6f34b48996fd5c319b5acd8`, `2afb16bce03e75f2c25aefc3dbc0eaba8734a98a6ddb3bba50147d6b6fcbcd89`. 권장은 `recommended(gpu)`: GPU 면 whisper-turbo, CPU 면 Cohere Transcribe 2.0 Nano.
 
 - **Qwen 파일 이름 바꿈**: 받는 이름은 `Qwen3-ASR-0.6B-Q8_0.gguf` 다. 예전 소문자 이름 `qwen3-asr-0.6b-Q8_0.gguf` 도 **계속 인식한다**(`file_names(m)` 가 후보 목록을 돌려주고 첫 항목이 새 이름). 찾기·지우기·"설치됨" 판정이 모두 이 목록을 쓴다. 이름 규칙을 건드릴 때는 `model_path.rs`(unim-voice)가 아니라 `voice_models.rs` 를 고친다.
 - **구음장애판은 받을 수 없다**: `whisper-turbo-ko-dys`·`qwen3-asr-0.6b-ko-dys` 는 코드(설정값·`auto` 순서·모델 경로)에는 남아 있지만 **카탈로그에 없다.** `--download-model` 은 `unknown-model` 로 거절하고, 설정 앱·CLI 는 목록에 올리지 않으며, `remove_user_copy` 도 카탈로그 밖 id 는 오류다. **받을 곳(URL·저장소)을 사용자 문서·도움말·코드 어디에도 적지 않는다**(배포 조건 문의 답장 전까지 §1.2). 사용자 문서(`docs/user/**`, README, 도움말, CHANGELOG)에도 이 모델을 언급하지 않는다.

@@ -3,7 +3,7 @@
 transcribe.cpp is MIT-licensed (see transcribe-cpp.LICENSE next to this file). It vendors and links
 the third-party components below, each under its own permissive license. The
 authoritative license text for each ships in the transcribe.cpp source tree
-(https://github.com/handy-computer/transcribe.cpp, crate transcribe-cpp-sys 0.4.1) at the path noted; copies are
+(https://github.com/handy-computer/transcribe.cpp, crate transcribe-cpp-sys 0.6.0) at the path noted; copies are
 reproduced here for convenience.
 
 | Component | License | Vendored at | Pin |

@@ -19,7 +19,7 @@ pub fn resolve_for(explicit: Option<&Path>, choice: VoiceModel, gpu: bool) -> Re
     resolve_for_in(explicit, choice, gpu, &search_dirs())
 }
 
-/// 모델의 파일 이름들(옛 이름 포함)을 폴더 순서대로 찾는다.
+/// 모델의 파일 이름들을 폴더 순서대로 찾는다.
 fn find(dirs: &[PathBuf], m: VoiceModel) -> Option<PathBuf> {
     dirs.iter().find_map(|d| file_names(m).iter().map(|n| d.join(n)).find(|p| p.is_file()))
 }
@@ -66,10 +66,8 @@ fn resolve_for_in(
 mod tests {
     use super::*;
 
-    const DEFAULT_MODEL: &str = "whisper-large-v3-turbo-Q8_0.gguf";
-    const WHISPER_KO_DYS_MODEL: &str = "whisper-turbo-ko-dys-Q8_0.gguf";
-    const QWEN_KO_DYS_MODEL: &str = "qwen3-asr-0.6b-ko-dys-Q8_0.gguf";
-    const QWEN_MODEL: &str = "Qwen3-ASR-0.6B-Q8_0.gguf";
+    const COHERE_MODEL: &str = "cohere-transcribe-2.0-Q4_K_M.gguf";
+    const NANO_MODEL: &str = "cohere-transcribe-2.0-nano-Q4_K_M.gguf";
 
     fn tmp(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("unim-voice-model-{tag}-{}", std::process::id()));
@@ -86,11 +84,11 @@ mod tests {
     fn explicit_wins_and_must_exist() {
         let d = tmp("explicit");
         let dirs = vec![d.clone()];
-        touch(&d, QWEN_KO_DYS_MODEL);
+        touch(&d, NANO_MODEL);
         let custom = d.join("custom.gguf");
         assert!(resolve_for_in(Some(&custom), VoiceModel::Auto, true, &dirs).is_err());
         touch(&d, "custom.gguf");
-        let (p, _) = resolve_for_in(Some(&custom), VoiceModel::WhisperTurbo, false, &dirs).unwrap();
+        let (p, _) = resolve_for_in(Some(&custom), VoiceModel::CohereTranscribe2, false, &dirs).unwrap();
         assert_eq!(p, custom);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -99,12 +97,12 @@ mod tests {
     fn specific_choice_found_in_search_order() {
         let (a, b) = (tmp("spec-a"), tmp("spec-b"));
         let dirs = vec![a.clone(), b.clone()];
-        touch(&b, WHISPER_KO_DYS_MODEL);
-        let r = resolve_for_in(None, VoiceModel::WhisperTurboKoDys, false, &dirs).unwrap();
-        assert_eq!(r, (b.join(WHISPER_KO_DYS_MODEL), VoiceModel::WhisperTurboKoDys));
-        touch(&a, WHISPER_KO_DYS_MODEL);
-        let r = resolve_for_in(None, VoiceModel::WhisperTurboKoDys, true, &dirs).unwrap();
-        assert_eq!(r.0, a.join(WHISPER_KO_DYS_MODEL));
+        touch(&b, COHERE_MODEL);
+        let r = resolve_for_in(None, VoiceModel::CohereTranscribe2, false, &dirs).unwrap();
+        assert_eq!(r, (b.join(COHERE_MODEL), VoiceModel::CohereTranscribe2));
+        touch(&a, COHERE_MODEL);
+        let r = resolve_for_in(None, VoiceModel::CohereTranscribe2, true, &dirs).unwrap();
+        assert_eq!(r.0, a.join(COHERE_MODEL));
         let _ = std::fs::remove_dir_all(&a);
         let _ = std::fs::remove_dir_all(&b);
     }
@@ -113,53 +111,23 @@ mod tests {
     fn missing_specific_choice_falls_back_to_auto() {
         let d = tmp("fallback");
         let dirs = vec![d.clone()];
-        touch(&d, DEFAULT_MODEL);
-        // Qwen 을 골랐지만 없음 → CPU 자동 순서에서 whisper 기본이 잡힌다.
-        let r = resolve_for_in(None, VoiceModel::Qwen3Asr06bKoDys, false, &dirs).unwrap();
-        assert_eq!(r, (d.join(DEFAULT_MODEL), VoiceModel::WhisperTurbo));
+        touch(&d, NANO_MODEL);
+        // Cohere 2.0 을 골랐지만 없음 → 자동 순서에서 Nano 가 잡힌다.
+        let r = resolve_for_in(None, VoiceModel::CohereTranscribe2, true, &dirs).unwrap();
+        assert_eq!(r, (d.join(NANO_MODEL), VoiceModel::CohereTranscribe2Nano));
         let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
-    fn auto_gpu_order() {
-        let d = tmp("auto-gpu");
+    fn auto_orders() {
+        let d = tmp("auto");
         let dirs = vec![d.clone()];
-        touch(&d, QWEN_MODEL);
-        assert_eq!(resolve_for_in(None, VoiceModel::Auto, true, &dirs).unwrap().1, VoiceModel::Qwen3Asr06b);
-        touch(&d, QWEN_KO_DYS_MODEL);
-        assert_eq!(resolve_for_in(None, VoiceModel::Auto, true, &dirs).unwrap().1, VoiceModel::Qwen3Asr06bKoDys);
-        touch(&d, DEFAULT_MODEL);
-        assert_eq!(resolve_for_in(None, VoiceModel::Auto, true, &dirs).unwrap().1, VoiceModel::WhisperTurbo);
-        touch(&d, WHISPER_KO_DYS_MODEL);
-        assert_eq!(resolve_for_in(None, VoiceModel::Auto, true, &dirs).unwrap().1, VoiceModel::WhisperTurboKoDys);
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn auto_cpu_order() {
-        let d = tmp("auto-cpu");
-        let dirs = vec![d.clone()];
-        touch(&d, DEFAULT_MODEL);
-        assert_eq!(resolve_for_in(None, VoiceModel::Auto, false, &dirs).unwrap().1, VoiceModel::WhisperTurbo);
-        touch(&d, WHISPER_KO_DYS_MODEL);
-        assert_eq!(resolve_for_in(None, VoiceModel::Auto, false, &dirs).unwrap().1, VoiceModel::WhisperTurboKoDys);
-        touch(&d, QWEN_MODEL);
-        assert_eq!(resolve_for_in(None, VoiceModel::Auto, false, &dirs).unwrap().1, VoiceModel::Qwen3Asr06b);
-        touch(&d, QWEN_KO_DYS_MODEL);
-        assert_eq!(resolve_for_in(None, VoiceModel::Auto, false, &dirs).unwrap().1, VoiceModel::Qwen3Asr06bKoDys);
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn legacy_lowercase_qwen_name_still_found() {
-        let d = tmp("legacy");
-        let dirs = vec![d.clone()];
-        touch(&d, "qwen3-asr-0.6b-Q8_0.gguf");
-        let (path, model) = resolve_for_in(None, VoiceModel::Qwen3Asr06b, false, &dirs).unwrap();
-        assert_eq!(model, VoiceModel::Qwen3Asr06b);
-        // Windows 는 파일 이름 대소문자를 가리지 않아 정식 이름(대문자)으로 같은 파일을 찾는다.
-        assert!(path.is_file(), "{path:?}");
-        assert!(path.to_string_lossy().eq_ignore_ascii_case(&d.join("qwen3-asr-0.6b-Q8_0.gguf").to_string_lossy()));
+        touch(&d, COHERE_MODEL);
+        assert_eq!(resolve_for_in(None, VoiceModel::Auto, true, &dirs).unwrap().1, VoiceModel::CohereTranscribe2);
+        assert_eq!(resolve_for_in(None, VoiceModel::Auto, false, &dirs).unwrap().1, VoiceModel::CohereTranscribe2);
+        touch(&d, NANO_MODEL);
+        assert_eq!(resolve_for_in(None, VoiceModel::Auto, true, &dirs).unwrap().1, VoiceModel::CohereTranscribe2);
+        assert_eq!(resolve_for_in(None, VoiceModel::Auto, false, &dirs).unwrap().1, VoiceModel::CohereTranscribe2Nano);
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -168,7 +136,7 @@ mod tests {
         let d = tmp("none");
         let dirs = vec![d.clone()];
         let e = resolve_for_in(None, VoiceModel::Auto, true, &dirs).unwrap_err();
-        assert!(e.contains(QWEN_KO_DYS_MODEL) && e.contains(QWEN_MODEL) && e.contains(DEFAULT_MODEL) && e.contains(&d.display().to_string()), "{e}");
+        assert!(e.contains(COHERE_MODEL) && e.contains(NANO_MODEL) && e.contains(&d.display().to_string()), "{e}");
         let _ = std::fs::remove_dir_all(&d);
     }
 }

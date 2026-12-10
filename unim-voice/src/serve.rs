@@ -145,7 +145,6 @@ pub struct ServeOptions {
     pub gpu: bool,
     pub explicit: Option<PathBuf>,
     pub backend: BackendChoice,
-    pub prompt: Option<crate::vocab::Prompt>,
     pub vad: VadConfig,
     pub verbose: bool,
 }
@@ -154,7 +153,7 @@ struct Listening {
     capture: Capture,
     segmenter: Segmenter,
     /// 이번 켜기에서 커밋한 글 — 비어 있지 않으면 다음 구간 앞에 띄어쓰기를 붙인다.
-    /// (앞 글을 whisper 프롬프트 문맥으로 넘기는 건 실측에서 되읊음이 늘어 쓰지 않는다.)
+    /// (앞 글을 프롬프트 문맥으로 넘기는 건 실측에서 되읊음이 늘어 쓰지 않는다.)
     said: String,
     /// 이 켜기를 시작할 때의 신호음 설정 — 끌 때도 같은 값을 쓴다(중간에 바뀌어도 한 쌍으로).
     beep: bool,
@@ -178,7 +177,6 @@ struct Reload {
     gpu: bool,
     explicit: Option<PathBuf>,
     backend: BackendChoice,
-    prompt: Option<crate::vocab::Prompt>,
 }
 
 /// 켜기 요청 때 모델 상태에 따라 할 일.
@@ -265,7 +263,6 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
             gpu: opts.gpu,
             explicit: opts.explicit,
             backend: opts.backend,
-            prompt: opts.prompt,
         },
         gate: SpeechGate::default(),
         vad: opts.vad,
@@ -312,7 +309,7 @@ impl Worker {
         // 바꿔 올릴 때 옛 모델(수백 MB)을 먼저 놓는다 — 둘이 동시에 메모리에 있지 않게.
         self.asr = None;
         self.loaded = None;
-        let asr = Asr::load(model, self.reload.backend, self.reload.prompt.clone())?;
+        let asr = Asr::load(model, self.reload.backend)?;
         eprintln!("unim-voice: 준비됨 (backend={})", asr.backend_name);
         self.asr = Some(asr);
         self.loaded = Some(model.to_path_buf());
@@ -474,9 +471,6 @@ impl Worker {
                 return;
             }
         };
-        if let Some(why) = &t.retried {
-            eprintln!("unim-voice: {why}");
-        }
         if let Some(why) = t.dropped {
             eprintln!("unim-voice: {why}");
             if t.unclear {

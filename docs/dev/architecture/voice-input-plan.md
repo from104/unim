@@ -1,5 +1,7 @@
 # 음성 입력(unim-voice) 구현 계획 — Claude Code 인계용
 
+> **2026-12-10 정정 (0.5.0)**: 배포하는 인식 모델은 Cohere Transcribe 2.0 / 2.0 Nano(Q4_K_M)뿐이다. whisper·Qwen 계열 모델과 단어목록(vocabulary) 기능은 제품에서 뺐다(Cohere 가 단어목록을 무시한다). 아래는 그 전에 실측한 기록으로, 그대로 둔다. `unim-voice --model <경로>` 로는 다른 GGUF 도 여전히 올린다.
+
 - 작성: 2026-11-09, 헤라 (조사·실험 담당). **구현은 Claude Code가 한다.**
 - 근거 보고서: `docs/references/research/2026-11-08-voice-input-asr-evaluation.md` (반드시 먼저 읽을 것)
 - 로드맵 항목: `ROADMAP.md` ④ 음성 입력
@@ -17,7 +19,7 @@
 
 | 항목 | 결정 | 근거 |
 |---|---|---|
-| ASR 엔진 | `transcribe-cpp` crate (transcribe.cpp 공식 Rust 바인딩, MIT, 검증 커밋 `5700f12`) | 단일 ggml 엔진으로 whisper·Qwen3 등 교체 가능. Vulkan/CUDA/ROCm 지원 |
+| ASR 엔진 | `transcribe-cpp` crate (transcribe.cpp 공식 Rust 바인딩, MIT, 검증 커밋 `5700f12`; 2026-12 현재 0.6.0 으로 올림 — Cohere `cohere_v2` 지원, Rust 1.82) | 단일 ggml 엔진으로 whisper·Qwen3 등 교체 가능. Vulkan/CUDA/ROCm 지원 |
 | 기본 모델 | `whisper-large-v3-turbo-Q8_0.gguf` (886MB, HF `handy-computer/whisper-large-v3-turbo-gguf`) | 육성 CER 6.4%(채점 문장 속 단어목록 — 낙관치), RTF 0.011 |
 | 언어 | `RunOptions.language = Some("ko")` 고정 | 자동판별 모델(VibeVoice)이 외국어를 지어냈다 |
 | 단어목록 | `RunOptions.family = Whisper(WhisperRunOptions{ initial_prompt })` | 14.9% → 6.4%(목록이 채점 문장 단어라 상한). Qwen3 계열은 `vocabulary`(효과 미미) |

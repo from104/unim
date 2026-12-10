@@ -26,9 +26,9 @@ BuildRequires:  python3
 # msgfmt — make gnome-extension 의 .po → .mo 컴파일. 부재 시 Makefile 가드가
 # 무음 스킵하여 unim-gnome 이 번역 없이 포장되므로 반드시 명시한다.
 BuildRequires:  gettext
-# Cargo.lock v4 → Rust 1.78+ (Cargo.toml rust-version). Fedora 43 stable 충족.
-BuildRequires:  rust >= 1.78
-BuildRequires:  cargo >= 1.78
+# Cargo.lock v4 → Rust 1.78+, unim-voice(transcribe-cpp 0.6.0)는 Rust 1.82+ (Cargo.toml rust-version). Fedora 43 stable 충족.
+BuildRequires:  rust >= 1.82
+BuildRequires:  cargo >= 1.82
 BuildRequires:  glib2-devel
 BuildRequires:  dbus-devel
 BuildRequires:  gtk3-devel
@@ -234,13 +234,13 @@ Recommends:     mesa-vulkan-drivers
 Optional voice input for UNIM: press the voice hotkey, speak, and the recognized
 Korean text is typed into the focused field. Recognition runs entirely on this
 machine and uses the GPU through Vulkan when available, falling back to the CPU.
-The speech model (about 886 MB) is NOT included — download it separately into
+The speech models (about 335 MB to 1.4 GB) are NOT included — download it separately into
 ~/.local/share/unim/models/. The main `unim` package does not install this one.
 
 %description voice -l ko
 UNIM 음성 입력(선택 설치): 단축키를 누르고 말하면 인식된 한국어가 입력창에
 입력됩니다. 인식은 전부 이 기기에서 하며 GPU(Vulkan)가 있으면 쓰고 없으면
-CPU 로 내려갑니다. 음성 모델(약 886MB)은 포함하지 않습니다 — 따로 받아
+CPU 로 내려갑니다. 음성 모델(약 335MB~1.4GB)은 포함하지 않습니다 — 따로 받아
 ~/.local/share/unim/models/ 에 두세요. `unim` 메타 패키지는 이것을 설치하지 않습니다.
 
 %package gnome

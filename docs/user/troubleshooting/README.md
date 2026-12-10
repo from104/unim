@@ -834,7 +834,7 @@ unim-cli voice model list     # not downloaded / interrupted / installed
 ls -lh ~/.local/share/unim/models/
 ```
 
-**Fix**: clicking the bar opens the settings app (or open it and go to "Voice input", "Recognition model files"). Press "Download…" on whisper-turbo if you have a graphics card, or qwen3-asr-0.6b if you only have a CPU or integrated graphics, read the consent dialog, and confirm. In a terminal, use `unim-cli voice model download <id>`. Details are in the [user guide: Getting a recognition model](../user-guide/README.md#getting-a-recognition-model). When the download finishes the voice service restarts by itself, so just turn voice input on again.
+**Fix**: clicking the bar opens the settings app (or open it and go to "Voice input", "Recognition model files"). Press "Download…" on cohere-transcribe-2.0 if you have a graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics, read the consent dialog, and confirm. In a terminal, use `unim-cli voice model download <id>`. Details are in the [user guide: Getting a recognition model](../user-guide/README.md#getting-a-recognition-model). When the download finishes the voice service restarts by itself, so just turn voice input on again.
 
 If the download fails, match the error message:
 
@@ -842,7 +842,7 @@ If the download fails, match the error message:
 |---|---|---|
 | Could not connect to the internet | Network is down, or a proxy is not configured | Check the connection. Behind a proxy, set `HTTPS_PROXY` in the terminal and run `unim-cli voice model download <id>` there (open the settings app from a session that has the variable). Downloading again resumes |
 | The server refused (HTTP …) | A temporary problem or rate limit on Hugging Face's side | Try again later. If it keeps happening, tell us on [GitHub Issues](https://github.com/from104/unim/issues) |
-| Not enough disk space | Not enough free space in your home folder (a model is about 0.9 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
+| Not enough disk space | Not enough free space in your home folder (a model is about 335 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
 | The downloaded file is damaged | The file got corrupted and its checksum does not match | Run `unim-cli voice model remove <id> --yes`, then download again |
 | Downloading in another window | The settings app or a terminal is already downloading that model | Wait for it. If it looks stuck, close that window and try again |
 | Could not write the file | No write permission on `~/.local/share/unim/models/` | Check the folder's owner and permissions |

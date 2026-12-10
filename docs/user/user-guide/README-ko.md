@@ -804,7 +804,7 @@ unim-cli config set auto-typefix-toggle-keys ""
 
 연산 장치(음성 인식을 돌리는 곳)는 설정 앱의 「음성 입력 → 연산 장치」나 `unim-cli config set voice-backend auto|gpu|cpu` 로 고른다. 기본 `auto` 는 별도 그래픽카드가 있으면 GPU 를, 없거나 내장 그래픽뿐이면 CPU 를 쓴다(내장 그래픽은 CPU 보다 느리다. 그래도 쓰려면 `gpu` 로 고른다). CPU 도 정확도는 GPU 와 같지만 훨씬 느리다(10초 말에 몇 초). GPU 를 쓸 수 없으면(GPU 가 없거나, 설치된 unim-voice 가 GPU 없이 빌드됐으면) 설정 앱이 이 항목을 잠그고 CPU 로 받아쓴다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
 
-인식 모델은 설정 앱의 「음성 입력 → 인식 모델」이나 `unim-cli config set voice-model auto|whisper-turbo|qwen3-asr-0.6b` 로 고른다. 기본 `auto` 는 실제로 쓰는 연산 장치를 보고 고른다 — 별도 그래픽카드가 있으면 whisper, CPU(내장 그래픽만 있는 PC 포함)면 Qwen3-ASR 0.6B 를 쓰고, 그 파일이 없으면 받아 둔 모델 중에서 고른다. 고른 모델 파일이 없으면 자동 선택으로 내려간다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
+인식 모델은 설정 앱의 「음성 입력 → 인식 모델」이나 `unim-cli config set voice-model auto|cohere-transcribe-2.0|cohere-transcribe-2.0-nano` 로 고른다. 기본 `auto` 는 실제로 쓰는 연산 장치를 보고 고른다 — 별도 그래픽카드가 있으면 Cohere Transcribe 2.0, CPU(내장 그래픽만 있는 PC 포함)면 Cohere Transcribe 2.0 Nano 를 쓰고, 그 파일이 없으면 받아 둔 모델 중에서 고른다. 고른 모델 파일이 없으면 자동 선택으로 내려간다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
 
 화면에는 **작은 음성 막대**(마이크 버튼과 톱니 버튼)가 늘 떠 있다. 마이크 버튼을 누르면 단축키와 같이 음성 입력이 켜지고 꺼지며, 듣는 동안에는 큰 막대(소리 크기와 알아들은 글)로 커졌다가 끝나면 작은 막대로 돌아온다. 막대는 끌어서 옮길 수 있고 자리를 기억한다(버튼을 누르거나 끌어도 쓰던 칸의 키보드 포커스는 빠지지 않는다). 톱니 버튼을 누르면 작은 창이 열려 **마이크 고르기**, **마이크 볼륨**(컴퓨터의 입력 장치 음량 자체를 바꾼다), **신호음 켜고 끄기**, **연산 장치**를 바로 바꿀 수 있다. 작은 막대가 필요 없으면 설정 앱의 「음성 입력 → 화면에 음성 막대 띄우기」를 끄면 된다(듣는 동안의 큰 막대는 그대로 뜬다). 같은 항목은 CLI 로도 바꾼다: `unim-cli config set voice-bar-visible true|false`, `voice-beep true|false`(켜고 끌 때 신호음), `voice-microphone <장치 이름>`(비우면 시스템 기본, 이름은 `pactl list short sources` 로 본다). 고른 마이크가 뽑히면 시스템 기본 마이크로 받는다. 마이크·신호음은 다음에 음성 입력을 켤 때마다 다시 읽는다.
 
@@ -819,10 +819,12 @@ unim-cli voice toggle
 
 | 모델 | 이런 컴퓨터에 | 크기 | 라이선스 |
 |---|---|---|---|
-| **whisper large-v3-turbo** (`whisper-turbo`) | 별도 그래픽카드가 있을 때 권장 | 약 886MB | MIT |
-| **Qwen3-ASR 0.6B** (`qwen3-asr-0.6b`) | CPU 만 있거나 내장 그래픽뿐일 때 권장 | 약 850MB | Apache-2.0 |
+| **Cohere Transcribe 2.0** (`cohere-transcribe-2.0`, Q4_K_M) | 별도 그래픽카드가 있을 때 권장 · 정확도 우선 | 약 1.4GB | Apache-2.0 |
+| **Cohere Transcribe 2.0 Nano** (`cohere-transcribe-2.0-nano`, Q4_K_M) | CPU 만 있거나 내장 그래픽뿐일 때 권장 · 가볍고 빠름 | 약 335MB | Apache-2.0 |
 
-둘 다 Hugging Face 의 `handy-computer` 저장소에서 받는다. 받을 때마다 파일 버전을 고정해 두었고, 다 받으면 체크섬(sha256)으로 파일이 온전한지 확인한다. 하나만 받아도 되고, 둘 다 받아 두고 `auto` 에 맡겨도 된다.
+모두 Hugging Face 의 `handy-computer` 저장소에서 받는다. 받을 때마다 파일 버전을 고정해 두었고, 다 받으면 체크섬(sha256)으로 파일이 온전한지 확인한다. 하나만 받아도 되고, 여러 개를 받아 두고 `auto` 에 맡겨도 된다.
+
+숫자는 아라비아 숫자로 적는 경향이 있다.
 
 - **설정 앱**: 「음성 입력」 아래 「인식 모델 파일」에서 모델 옆 **「받기…」** 를 누른다. 동의창에 모델 이름·출처·라이선스·크기·저장 위치가 뜬다. 읽어 보고 「받기 (크기)」 를 누르면 시작한다. 이 컴퓨터에 알맞은 모델에는 「권장」 표시가 붙는다.
 - **CLI**: `unim-cli voice model list` 로 목록과 상태(받지 않음 / 받다 멈춤 / 설치됨)를 보고, `unim-cli voice model download <id>` 로 받는다. 터미널에서는 같은 내용을 보여 주고 「받을까요?」 하고 묻는다. 스크립트처럼 물어볼 수 없을 때는 내용을 확인했다는 뜻으로 `--yes` 를 붙인다.
@@ -830,12 +832,12 @@ unim-cli voice toggle
 - **이어 받기**: 받다가 취소하거나 끊겨도 받은 만큼은 남는다. 다시 「이어 받기…」 (CLI 는 같은 명령 재실행)를 누르면 이어서 받는다.
 - **지우기**: 설정 앱의 「지우기」, 또는 `unim-cli voice model remove <id>` (물어보지 않으려면 `--yes`). 지운 뒤 다시 쓰려면 다시 받아야 한다. 받거나 지우면 음성 서비스가 알아서 다시 시작되니 따로 할 일은 없다.
 - **프록시**를 쓰는 환경이면 `HTTPS_PROXY` 환경변수를 설정한 터미널(또는 그 설정이 적용된 세션)에서 받는다.
-- 데이터 요금제(모바일 핫스팟 등)라면 약 0.9GB 가 든다는 점을 기억해 두자. 받다 말고 멈추는 건 괜찮다.
+- 데이터 요금제(모바일 핫스팟 등)라면 약 335MB~1.4GB 가 든다는 점을 기억해 두자. 받다 말고 멈추는 건 괜찮다.
 
 ```bash
 unim-cli voice model list
-unim-cli voice model download whisper-turbo      # 또는 qwen3-asr-0.6b
-unim-cli voice model remove whisper-turbo --yes
+unim-cli voice model download cohere-transcribe-2.0-nano      # 또는 cohere-transcribe-2.0
+unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 ```
 
 받는 데 실패하면 [트러블슈팅 — 음성 모델](../troubleshooting/README-ko.md#15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다)을 본다.

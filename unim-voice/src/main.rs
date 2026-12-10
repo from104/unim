@@ -31,7 +31,6 @@ mod postprocess;
 #[cfg(unix)]
 mod serve;
 mod vad;
-mod vocab;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -54,7 +53,7 @@ struct Cli {
     /// 출력하고 끝낸다 (설정 화면용; GPU 가 없으면 `auto\tcpu` 한 줄)
     #[arg(long, conflicts_with = "serve")]
     list_devices: bool,
-    /// 받을 수 있는 모델(whisper-turbo · qwen3-asr-0.6b)을 내려받는다. 진행은 표준 출력의 탭 구분 줄
+    /// 받을 수 있는 모델(cohere-transcribe-2.0 · cohere-transcribe-2.0-nano)을 내려받는다. 진행은 표준 출력의 탭 구분 줄
     /// (`start`·`progress`·`verify`·`done`·`error`)로 알린다 — 설정 앱·`unim-cli voice model download` 가 읽는다.
     /// 동의는 호출한 쪽이 받는다. 중단된 `.part` 는 이어 받는다.
     #[arg(long = "download-model", value_name = "ID", conflicts_with_all = ["serve", "probe_hotkey"])]
@@ -78,18 +77,16 @@ struct Cli {
     /// 모델 파일 (기본: ~/.local/share/unim/models/ → /usr/share/unim/models/ 에서 찾음)
     #[arg(long)]
     model: Option<PathBuf>,
-    /// 인식 모델 id: auto · whisper-turbo · whisper-turbo-ko-dys · qwen3-asr-0.6b-ko-dys · qwen3-asr-0.6b
+    /// 인식 모델 id: auto · cohere-transcribe-2.0 · cohere-transcribe-2.0-nano
     /// (기본: 설정 `engine.voice.model`, 없으면 auto). `--model` 이 있으면 그쪽이 이긴다.
     #[arg(long = "voice-model", value_parser = parse_voice_model)]
     voice_model: Option<VoiceModel>,
     /// 연산 장치 (기본: 설정 `engine.voice.backend`, 설정이 없거나 깨졌으면 auto)
     #[arg(long, value_enum)]
     backend: Option<BackendChoice>,
-    /// 단어목록 프롬프트를 직접 준다 (기본: ~/.config/unim/voice-vocabulary.yaml)
-    #[arg(long, conflicts_with = "no_vocab")]
-    prompt: Option<String>,
-    /// 단어목록을 쓰지 않는다
-    #[arg(long)]
+    /// (호환용·무시) 예전 평가 스크립트가 넘기던 플래그 — 단어목록 기능은 없어졌다.
+    #[arg(long, hide = true)]
+    #[allow(dead_code)]
     no_vocab: bool,
     /// 채점용 TSV(`파일\tRTF\t결과`)로 출력한다 (results/cer2.py 입력 형식)
     #[arg(long)]
@@ -134,7 +131,7 @@ fn configured_backend() -> BackendChoice {
 
 fn parse_voice_model(s: &str) -> Result<VoiceModel, String> {
     VoiceModel::parse(s).ok_or_else(|| {
-        format!("알 수 없는 모델 {s:?} (auto, whisper-turbo, whisper-turbo-ko-dys, qwen3-asr-0.6b-ko-dys, qwen3-asr-0.6b 중 하나)")
+        format!("알 수 없는 모델 {s:?} (auto, cohere-transcribe-2.0, cohere-transcribe-2.0-nano 중 하나)")
     })
 }
 
@@ -182,7 +179,7 @@ fn run(cli: Cli) -> Result<(), String> {
     }
     let devices = asr::gpu_devices();
     // 자동이면 별도 그래픽카드가 있을 때만 GPU 를 쓴다. 내장 그래픽은 CPU 보다 느렸다(회사 PC UHD 630,
-    // whisper RTF CPU 0.89~1.30 대 Vulkan 1.84~2.87, 2026-12-02). GPU 로 못 박았으면 내장 그래픽도 쓴다.
+    // 인식 RTF CPU 0.89~1.30 대 Vulkan 1.84~2.87, 2026-12-02). GPU 로 못 박았으면 내장 그래픽도 쓴다.
     let policy = match configured {
         BackendChoice::Auto => VoiceBackend::Auto,
         BackendChoice::Vulkan => VoiceBackend::Gpu,
@@ -222,17 +219,8 @@ fn run(cli: Cli) -> Result<(), String> {
             model.display()
         );
     }
-    let prompt = match (cli.no_vocab, cli.prompt) {
-        (true, _) => None,
-        (false, Some(p)) => Some(vocab::Prompt::from_text(p)),
-        (false, None) => vocab::default_prompt(),
-    };
     if let Some(model) = &model {
-        eprintln!(
-            "unim-voice: 모델 {} 로드 중 (단어목록 {}자)…",
-            model.display(),
-            prompt.as_ref().map_or(0, |p| p.text.chars().count())
-        );
+        eprintln!("unim-voice: 모델 {} 로드 중…", model.display());
     }
     let vad_cfg = VadConfig {
         pause_secs: cli.pause_ms as f32 / 1000.0,
@@ -248,13 +236,12 @@ fn run(cli: Cli) -> Result<(), String> {
             gpu,
             explicit: cli.model.clone(),
             backend,
-            prompt,
             vad: vad_cfg,
             verbose: cli.verbose,
         });
     }
     let Some(model) = model else { return Err("음성 모델이 없다".to_string()) };
-    let mut asr = Asr::load(&model, backend, prompt)?;
+    let mut asr = Asr::load(&model, backend)?;
     eprintln!("unim-voice: 준비됨 (backend={})", asr.backend_name);
 
     let gate = SpeechGate::default();
@@ -280,7 +267,7 @@ fn run(cli: Cli) -> Result<(), String> {
         let mut compute = 0.0f32;
         for piece in &pieces {
             let t = pipeline::transcribe(&mut asr, &gate, piece)?;
-            if let Some(why) = t.retried.iter().chain(&t.dropped).next() {
+            if let Some(why) = &t.dropped {
                 eprintln!("unim-voice: {name}: {why}");
             }
             compute += t.rtf * piece.len() as f32 / SAMPLE_RATE as f32;

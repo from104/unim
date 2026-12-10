@@ -234,8 +234,8 @@ mod tests {
     #[test]
     fn parses_every_protocol_line() {
         assert_eq!(
-            parse_line("start\tqwen3-asr-0.6b\t850423456\t100"),
-            Some(DlEvent::Start { id: "qwen3-asr-0.6b".into(), total: 850_423_456, from: 100 })
+            parse_line("start\tcohere-transcribe-2.0\t1404711296\t100"),
+            Some(DlEvent::Start { id: "cohere-transcribe-2.0".into(), total: 1_404_711_296, from: 100 })
         );
         assert_eq!(parse_line("progress\t5\t10\n"), Some(DlEvent::Progress { done: 5, total: 10 }));
         assert_eq!(parse_line("verify"), Some(DlEvent::Verifying));
@@ -265,7 +265,7 @@ mod tests {
         assert_eq!(percent(50, 200), 25);
         assert_eq!(percent(300, 200), 100);
         assert_eq!(format_size(886_381_728), "886 MB");
-        assert_eq!(format_size(850_423_456), "850 MB");
+        assert_eq!(format_size(1_404_711_296), "1.4 GB");
         assert_eq!(format_size(1_500_000_000), "1.5 GB");
     }
 
@@ -274,7 +274,7 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         let mut cmd = Command::new("sh");
         cmd.arg("-c").arg(script);
-        let _job = DownloadJob::spawn_command(VoiceModel::Qwen3Asr06b, cmd, move |e| {
+        let _job = DownloadJob::spawn_command(VoiceModel::CohereTranscribe2, cmd, move |e| {
             let _ = tx.send(e);
         })
         .unwrap();
@@ -317,7 +317,7 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         let mut cmd = Command::new("sh");
         cmd.arg("-c").arg("printf 'verify\\n'; exec sleep 30");
-        let job = DownloadJob::spawn_command(VoiceModel::Qwen3Asr06b, cmd, move |e| {
+        let job = DownloadJob::spawn_command(VoiceModel::CohereTranscribe2, cmd, move |e| {
             let _ = tx.send(e);
         })
         .unwrap();
@@ -329,7 +329,7 @@ mod tests {
     #[test]
     fn missing_binary_is_not_found() {
         let cmd = Command::new("unim-voice-definitely-not-installed");
-        let r = DownloadJob::spawn_command(VoiceModel::Qwen3Asr06b, cmd, |_| {});
+        let r = DownloadJob::spawn_command(VoiceModel::CohereTranscribe2, cmd, |_| {});
         assert_eq!(r.err().map(|e| e.kind()), Some(io::ErrorKind::NotFound));
     }
 }
