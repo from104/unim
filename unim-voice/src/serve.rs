@@ -1,4 +1,7 @@
-//! 상주 모드 — D-Bus 서비스 `org.atit.unim.Voice` (3단계).
+//! 상주 모드의 상태 기계 — 전송 방식(D-Bus·Windows 파이프)을 모른다.
+//!
+//! 바깥으로 알리는 일은 [`VoiceLink`], 마이크·신호음·모델 찾기 같은 플랫폼 일은 [`Host`] 로 뺐다.
+//! Linux 의 D-Bus 서비스 `org.atit.unim.Voice` 는 `serve_dbus.rs` 가 이 루프에 붙인다. 아래 설명은 그 D-Bus 이름 기준이다.
 //!
 //! 상태: `loading`(모델 올리는 중) → `idle` ⇄ `listening`(마이크 열림) → `processing`(마지막 구간 인식).
 //! - `Toggle()`: 꺼져 있으면 켜고, 듣는 중이면 끈다(남은 말은 인식해 커밋).
@@ -19,21 +22,16 @@
 //!
 //! 로그에는 글 내용을 남기지 않는다(글자 수만).
 
-use std::path::PathBuf;
-use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 
-use zbus::{interface, SignalContext};
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender};
+use std::sync::Arc;
 
 use crate::asr::{Asr, BackendChoice};
 use crate::audio::SpeechGate;
-use crate::capture::Capture;
-use crate::pipeline;
+use crate::pipeline::{self, Transcript};
 use crate::vad::{Segmenter, VadConfig, VadEvent};
-
-pub const BUS_NAME: &str = "org.atit.unim.Voice";
-pub const OBJECT_PATH: &str = "/org/atit/unim/Voice";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VoiceState {
@@ -55,7 +53,7 @@ impl VoiceState {
 }
 
 #[derive(Debug)]
-enum Cmd {
+pub enum Cmd {
     Toggle,
     Start,
     Stop,
@@ -63,76 +61,108 @@ enum Cmd {
     Quit,
 }
 
-enum Msg {
+pub enum Msg {
     Cmd(Cmd),
     Audio { session: u64, pcm: Vec<f32> },
     CaptureEnded { session: u64 },
 }
 
-struct VoiceIface {
-    tx: Mutex<Sender<Msg>>,
-    state: Arc<Mutex<VoiceState>>,
-    /// `Cancel` 요청 — 서비스 루프가 `process()` 로 막혀 있어도 핸들러가 즉시 세운다.
-    cancel: Arc<AtomicBool>,
+/// 상태 기계가 바깥(막대·트레이·데몬)에 알리는 통로. 구현은 전송 방식마다 하나다
+/// (Linux: D-Bus 시그널 + `CommitExternalText`, Windows: 허브 파이프).
+/// 알림은 실패해도 상태 기계를 멈추지 않는다 — 구현이 로그만 남기고 삼킨다.
+pub trait VoiceLink: Send {
+    /// 상태가 바뀌었다(`loading`·`idle`·`listening`·`processing`).
+    fn state(&self, s: VoiceState);
+    /// 듣는 중 마이크 소리 크기(0~1)와 말로 보고 있는지.
+    fn level(&self, level: f64, speaking: bool);
+    /// 인식한 글과 실제로 입력됐는지.
+    fn result(&self, text: &str, committed: bool);
+    /// 말은 들었는데 알아듣지 못해 입력하지 않음.
+    fn unrecognized(&self);
+    /// 켜 달라고 했는데 인식 모델 파일이 없다.
+    fn model_missing(&self);
+    /// 글을 입력칸에 넣어 달라고 한다. `Ok(true)` 입력됨, `Ok(false)` 거부(입력칸 없음·비밀번호 칸 등).
+    /// 응답(Windows 는 `commit_ack`)을 기다려 돌려준다.
+    fn commit(&self, text: &str) -> Result<bool, String>;
 }
 
-impl VoiceIface {
-    fn send(&self, cmd: Cmd) {
-        if let Ok(tx) = self.tx.lock() {
-            let _ = tx.send(Msg::Cmd(cmd));
+/// 한 번 열린 녹음. `stop` 으로 닫는다.
+pub trait Recording {
+    /// 로그용 이름(녹음 프로그램 등)
+    fn label(&self) -> String;
+    fn stop(self: Box<Self>);
+}
+
+/// 인식기(모델이 올라 있는 상태). 시험에서 가짜로 바꿔 끼운다.
+pub trait Recognizer {
+    fn transcribe(&mut self, gate: &SpeechGate, seg: &[f32]) -> Result<Transcript, String>;
+    fn backend_name(&self) -> String;
+}
+
+impl Recognizer for Asr {
+    fn transcribe(&mut self, gate: &SpeechGate, seg: &[f32]) -> Result<Transcript, String> {
+        pipeline::transcribe(self, gate, seg)
+    }
+    fn backend_name(&self) -> String {
+        self.backend_name.to_string()
+    }
+}
+
+/// 마이크 조각 수신 콜백: `Some(표본)` 은 약 0.1초마다, 끝나면 `None` 한 번.
+pub type AudioSink = Box<dyn Fn(Option<Vec<f32>>) + Send + 'static>;
+
+/// 플랫폼이 다른 부분 — 마이크·신호음·설정·모델 찾기/올리기.
+pub trait Host {
+    fn open_mic(&self, mic: &str, sink: AudioSink) -> Result<Box<dyn Recording>, String>;
+    /// 신호음. `true` 는 시작음(끝까지 울린 뒤 돌아온다), `false` 는 끝음.
+    fn beep(&self, start: bool);
+    /// (마이크 이름, 신호음 여부) — 듣기 시작할 때마다 읽는다.
+    fn voice_settings(&self) -> (String, bool);
+    /// 켤 때마다 모델을 다시 찾는다.
+    fn resolve_model(&self, reload: &mut Reload) -> Result<PathBuf, ()>;
+    fn load_model(&self, path: &std::path::Path, backend: BackendChoice) -> Result<Box<dyn Recognizer>, String>;
+}
+
+/// 실제 플랫폼(마이크: Unix 만 — Windows 캡처는 W3).
+pub struct SystemHost;
+
+impl Host for SystemHost {
+    #[cfg(unix)]
+    fn open_mic(&self, mic: &str, sink: AudioSink) -> Result<Box<dyn Recording>, String> {
+        let c = crate::capture::Capture::start(mic, sink)?;
+        Ok(Box::new(c))
+    }
+    #[cfg(not(unix))]
+    fn open_mic(&self, _mic: &str, _sink: AudioSink) -> Result<Box<dyn Recording>, String> {
+        Err("이 플랫폼의 마이크 캡처는 아직 없다".to_string())
+    }
+    fn beep(&self, start: bool) {
+        crate::beep::announce_voice(start, start);
+    }
+    fn voice_settings(&self) -> (String, bool) {
+        read_voice_settings()
+    }
+    fn resolve_model(&self, reload: &mut Reload) -> Result<PathBuf, ()> {
+        if !reload.choice_pinned {
+            reload.choice = crate::configured_model();
         }
+        crate::model_path::resolve_for(reload.explicit.as_deref(), reload.choice, reload.gpu)
+            .map(|(p, _)| p)
+            .map_err(|_| ())
+    }
+    fn load_model(&self, path: &std::path::Path, backend: BackendChoice) -> Result<Box<dyn Recognizer>, String> {
+        Ok(Box::new(Asr::load(path, backend)?))
     }
 }
 
-#[interface(name = "org.atit.unim.Voice")]
-impl VoiceIface {
-    /// 꺼져 있으면 켜고, 듣는 중이면 끈다.
-    fn toggle(&self) {
-        self.send(Cmd::Toggle);
+#[cfg(unix)]
+impl Recording for crate::capture::Capture {
+    fn label(&self) -> String {
+        self.program.clone()
     }
-    fn start(&self) {
-        self.send(Cmd::Start);
+    fn stop(self: Box<Self>) {
+        (*self).stop()
     }
-    /// 끈다. 말하던 중이면 그 구간은 인식해 커밋한다.
-    fn stop(&self) {
-        self.send(Cmd::Stop);
-    }
-    /// 끈다. 말하던 구간은 버린다.
-    fn cancel(&self) {
-        // 메시지보다 먼저 세운다 — 지금 인식·처리 중인 구간이 커밋 직전에 이것을 보고 버린다.
-        self.cancel.store(true, Ordering::SeqCst);
-        self.send(Cmd::Cancel);
-    }
-    /// 듣는 중이면 버리고 서비스를 끝낸다. 다음 `Toggle` 때 D-Bus 활성화로 다시 뜬다.
-    fn quit(&self) {
-        self.send(Cmd::Quit);
-    }
-
-    /// `loading` · `idle` · `listening` · `processing`
-    #[zbus(property)]
-    fn state(&self) -> String {
-        self.state.lock().map(|s| s.as_str()).unwrap_or("idle").to_string()
-    }
-
-    #[zbus(signal, name = "StateChanged")]
-    async fn notify_state(ctxt: &SignalContext<'_>, state: &str) -> zbus::Result<()>;
-
-    /// 인식한 글과 실제로 입력됐는지(`false`: 데몬 거부 — 포커스된 입력칸 없음·비밀번호 칸 등).
-    #[zbus(signal, name = "Result")]
-    async fn notify_result(ctxt: &SignalContext<'_>, text: &str, committed: bool) -> zbus::Result<()>;
-
-    /// 말은 들었는데 알아듣지 못해 입력하지 않음 — 막대가 "다시 말해 주세요"를 보인다.
-    /// 소리 게이트·알려진 무음 환각으로 버린 구간에는 보내지 않는다(조용히 버린다).
-    #[zbus(signal, name = "Unrecognized")]
-    async fn notify_unrecognized(ctxt: &SignalContext<'_>) -> zbus::Result<()>;
-
-    /// 듣는 중 마이크 소리 크기(0~1, 약 0.1초마다)와 말로 보고 있는지 — 막대의 소리 막대용.
-    #[zbus(signal, name = "Level")]
-    async fn notify_level(ctxt: &SignalContext<'_>, level: f64, speaking: bool) -> zbus::Result<()>;
-
-    /// 켜 달라고 했는데 인식 모델 파일이 없다 — 막대가 "모델 없음"과 설정 안내를 보인다.
-    #[zbus(signal, name = "ModelMissing")]
-    async fn notify_model_missing(ctxt: &SignalContext<'_>) -> zbus::Result<()>;
 }
 
 pub struct ServeOptions {
@@ -150,7 +180,7 @@ pub struct ServeOptions {
 }
 
 struct Listening {
-    capture: Capture,
+    capture: Box<dyn Recording>,
     segmenter: Segmenter,
     /// 이번 켜기에서 커밋한 글 — 비어 있지 않으면 다음 구간 앞에 띄어쓰기를 붙인다.
     /// (앞 글을 프롬프트 문맥으로 넘기는 건 실측에서 되읊음이 늘어 쓰지 않는다.)
@@ -170,13 +200,13 @@ fn read_voice_settings() -> (String, bool) {
 }
 
 /// 모델을 뒤늦게 올리는 데 필요한 값.
-struct Reload {
-    choice: unim::config::VoiceModel,
+pub struct Reload {
+    pub choice: unim::config::VoiceModel,
     /// 명령행(`--voice-model`)으로 못 박았다 — 설정을 다시 읽지 않는다
-    choice_pinned: bool,
-    gpu: bool,
-    explicit: Option<PathBuf>,
-    backend: BackendChoice,
+    pub choice_pinned: bool,
+    pub gpu: bool,
+    pub explicit: Option<PathBuf>,
+    pub backend: BackendChoice,
 }
 
 /// 켜기 요청 때 모델 상태에 따라 할 일.
@@ -202,13 +232,13 @@ fn need_model<E>(loaded: Option<&std::path::Path>, resolved: Result<PathBuf, E>)
 }
 
 struct Worker {
-    rt: tokio::runtime::Runtime,
-    ctxt: SignalContext<'static>,
-    state: Arc<Mutex<VoiceState>>,
+    link: Box<dyn VoiceLink>,
+    host: Box<dyn Host>,
     /// `Cancel` 이 세운 "버려라" 플래그 — 새 켜기(`start`)에서 내린다.
+    /// 전송 쪽이 `Cmd::Cancel` 을 보내기 전에 먼저 세운다(처리 중에는 루프가 막혀 있어서).
     cancel: Arc<AtomicBool>,
     tx: Sender<Msg>,
-    asr: Option<Asr>,
+    asr: Option<Box<dyn Recognizer>>,
     /// `asr` 가 읽어 온 파일 경로 — 켤 때마다 다시 찾은 경로와 견줘 바뀌었으면 다시 올린다.
     loaded: Option<PathBuf>,
     /// 모델을 나중에 올릴 때 쓰는 값들(시작할 때 모델이 없었던 경우)
@@ -219,40 +249,20 @@ struct Worker {
     listening: Option<Listening>,
     /// `Quit` 을 받았다 — 서비스 루프를 끝낸다.
     quit: bool,
-    client: Option<unim_dbus::client::UnimClient>,
 }
 
-pub fn run(opts: ServeOptions) -> Result<(), String> {
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(1)
-        .enable_all()
-        .build()
-        .map_err(|e| format!("tokio 런타임 생성 실패: {e}"))?;
-    let (tx, rx) = mpsc::channel::<Msg>();
-    let state = Arc::new(Mutex::new(VoiceState::Loading));
-    let cancel = Arc::new(AtomicBool::new(false));
-    let iface = VoiceIface { tx: Mutex::new(tx.clone()), state: state.clone(), cancel: cancel.clone() };
-    let conn = rt
-        .block_on(async {
-            zbus::connection::Builder::session()?
-                .name(BUS_NAME)?
-                .serve_at(OBJECT_PATH, iface)?
-                .build()
-                .await
-        })
-        .map_err(|e| format!("D-Bus 이름 {BUS_NAME} 을 잡지 못함(이미 실행 중?): {e}"))?;
-    let ctxt = SignalContext::new(&conn, OBJECT_PATH)
-        .map_err(|e| format!("시그널 컨텍스트 실패: {e}"))?
-        .into_owned();
-    match &opts.model {
-        Some(m) => eprintln!("unim-voice: {BUS_NAME} 등록, 모델 {} 로드 중…", m.display()),
-        None => eprintln!("unim-voice: {BUS_NAME} 등록, 모델 파일이 없어 켤 때 다시 찾는다"),
-    }
-
+/// 상태 기계를 돌린다. `cmds` 는 명령·마이크 조각이 모이는 채널의 수신단, `tx` 는 그 송신단(마이크 콜백용).
+pub fn run(
+    link: Box<dyn VoiceLink>,
+    host: Box<dyn Host>,
+    cmds: Receiver<Msg>,
+    tx: Sender<Msg>,
+    cancel: Arc<AtomicBool>,
+    opts: ServeOptions,
+) -> Result<(), String> {
     let mut w = Worker {
-        rt,
-        ctxt,
-        state,
+        link,
+        host,
         cancel,
         tx,
         asr: None,
@@ -269,7 +279,6 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
         session: 0,
         listening: None,
         quit: false,
-        client: None,
     };
     if !opts.verbose {
         transcribe_cpp::disable_logging();
@@ -280,7 +289,7 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
     }
     // 켜 달라는 요청(자동 기동을 부른 Toggle 등)이 이미 와 있으면 idle 을 거치지 않고 바로 듣는다 —
     // loading→idle→listening 이면 막대가 아주 잠깐 꺼졌다 켜진다.
-    match rx.try_recv() {
+    match cmds.try_recv() {
         Ok(Msg::Cmd(cmd @ (Cmd::Toggle | Cmd::Start))) => w.on_cmd(cmd),
         Ok(other) => {
             w.set_state(VoiceState::Idle);
@@ -288,20 +297,13 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
         }
         Err(_) => w.set_state(VoiceState::Idle),
     }
-    w.serve(rx);
-    drop(conn);
+    w.serve(cmds);
     Ok(())
 }
 
 impl Worker {
     fn set_state(&mut self, s: VoiceState) {
-        if let Ok(mut cur) = self.state.lock() {
-            *cur = s;
-        }
-        let ctxt = &self.ctxt;
-        if let Err(e) = self.rt.block_on(VoiceIface::notify_state(ctxt, s.as_str())) {
-            eprintln!("unim-voice: StateChanged 발신 실패: {e}");
-        }
+        self.link.state(s);
     }
 
     /// 모델을 올린다(실패하면 오류).
@@ -309,8 +311,8 @@ impl Worker {
         // 바꿔 올릴 때 옛 모델(수백 MB)을 먼저 놓는다 — 둘이 동시에 메모리에 있지 않게.
         self.asr = None;
         self.loaded = None;
-        let asr = Asr::load(model, self.reload.backend)?;
-        eprintln!("unim-voice: 준비됨 (backend={})", asr.backend_name);
+        let asr = self.host.load_model(model, self.reload.backend)?;
+        eprintln!("unim-voice: 준비됨 (backend={})", asr.backend_name());
         self.asr = Some(asr);
         self.loaded = Some(model.to_path_buf());
         Ok(())
@@ -355,18 +357,12 @@ impl Worker {
     fn start(&mut self) {
         // 켤 때마다 모델을 다시 찾는다 — 그 사이 설정 앱이 받거나 지웠거나 다른 모델로 골랐을 수 있다.
         // (듣는 중에는 여기 오지 않는다. 그래서 설정을 바꿔도 서비스를 끌 필요가 없다.)
-        if !self.reload.choice_pinned {
-            self.reload.choice = crate::configured_model();
-        }
-        let resolved =
-            crate::model_path::resolve_for(self.reload.explicit.as_deref(), self.reload.choice, self.reload.gpu)
-                .map(|(p, _)| p)
-                .map_err(|_| ());
+        let resolved = self.host.resolve_model(&mut self.reload);
         match need_model(self.loaded.as_deref(), resolved) {
             ModelAction::Ready => {}
             ModelAction::Missing => {
                 eprintln!("unim-voice: 모델 파일이 없어 켜지 않는다 (ModelMissing 알림)");
-                let _ = self.rt.block_on(VoiceIface::notify_model_missing(&self.ctxt));
+                self.link.model_missing();
                 self.set_state(VoiceState::Idle);
                 return;
             }
@@ -381,23 +377,23 @@ impl Worker {
         }
         // 시작 신호음(Windows Win+H 처럼) — 마이크를 열기 전에 다 울려야 녹음에 안 섞인다.
         // 설정(마이크·신호음)은 듣기 시작할 때마다 다시 읽는다 — 재시작 없이 바뀐다.
-        let (mic, beep) = read_voice_settings();
+        let (mic, beep) = self.host.voice_settings();
         if beep {
-            unim_dbus::beep::announce_voice(true, true);
+            self.host.beep(true);
         }
         self.cancel.store(false, Ordering::SeqCst); // 지난 켜기의 버림 요청이 새 켜기에 남지 않게
         self.session += 1;
         let session = self.session;
         let tx = self.tx.clone();
-        let capture = Capture::start(&mic, move |chunk| {
+        let capture = self.host.open_mic(&mic, Box::new(move |chunk| {
             let _ = tx.send(match chunk {
                 Some(pcm) => Msg::Audio { session, pcm },
                 None => Msg::CaptureEnded { session },
             });
-        });
+        }));
         match capture {
             Ok(capture) => {
-                eprintln!("unim-voice: 듣는 중 ({})", capture.program);
+                eprintln!("unim-voice: 듣는 중 ({})", capture.label());
                 self.listening = Some(Listening {
                     capture,
                     segmenter: Segmenter::new(self.vad),
@@ -418,7 +414,7 @@ impl Worker {
         let Some(mut l) = self.listening.take() else { return };
         l.capture.stop();
         if !self.quit && l.beep {
-            unim_dbus::beep::announce_voice(false, false); // 끝 신호음 — 마이크를 닫은 뒤
+            self.host.beep(false); // 끝 신호음 — 마이크를 닫은 뒤
         }
         self.session += 1; // 남은 조각 무시
         if let (true, Some(last)) = (keep_last, l.segmenter.finish()) {
@@ -433,8 +429,7 @@ impl Worker {
         let Some(l) = self.listening.as_mut() else { return };
         let events = l.segmenter.push(pcm);
         let speaking = l.segmenter.in_speech();
-        let ctxt = &self.ctxt;
-        let _ = self.rt.block_on(VoiceIface::notify_level(ctxt, level_of(pcm), speaking));
+        self.link.level(level_of(pcm), speaking);
         for ev in events {
             match ev {
                 VadEvent::Segment(seg) => {
@@ -464,7 +459,7 @@ impl Worker {
             return;
         }
         let Some(asr) = self.asr.as_mut() else { return };
-        let t = match pipeline::transcribe(asr, &self.gate, seg) {
+        let t = match asr.transcribe(&self.gate, seg) {
             Ok(t) => t,
             Err(e) => {
                 eprintln!("unim-voice: 인식 실패: {e}");
@@ -474,7 +469,7 @@ impl Worker {
         if let Some(why) = t.dropped {
             eprintln!("unim-voice: {why}");
             if t.unclear {
-                let _ = self.rt.block_on(VoiceIface::notify_unrecognized(&self.ctxt));
+                self.link.unrecognized();
             }
             return;
         }
@@ -488,7 +483,7 @@ impl Worker {
         }
         let text = if said.is_empty() { t.text } else { format!(" {}", t.text) };
         let n = text.chars().count();
-        let committed = match self.commit(&text) {
+        let committed = match self.link.commit(&text) {
             Ok(true) => {
                 said.push_str(&text);
                 eprintln!("unim-voice: 커밋함 ({n}자, RTF {:.3})", t.rtf);
@@ -503,28 +498,7 @@ impl Worker {
                 false
             }
         };
-        let ctxt = &self.ctxt;
-        let _ = self.rt.block_on(VoiceIface::notify_result(ctxt, text.trim_start(), committed));
-    }
-
-    fn commit(&mut self, text: &str) -> Result<bool, String> {
-        if self.client.is_none() {
-            let c = self
-                .rt
-                .block_on(unim_dbus::client::UnimClient::connect())
-                .map_err(|e| format!("데몬에 연결하지 못함: {e}"))?;
-            self.client = Some(c);
-        }
-        let client = self.client.as_ref().expect("방금 채움");
-        let r = self.rt.block_on(async {
-            let im = client.input_method().await?;
-            im.commit_external_text(text, "voice").await
-        });
-        r.map_err(|e| {
-            // 연결이 끊겼을 수 있으니 다음엔 다시 붙는다.
-            self.client = None;
-            format!("CommitExternalText 실패: {e}")
-        })
+        self.link.result(text.trim_start(), committed);
     }
 }
 
@@ -540,33 +514,164 @@ fn level_of(pcm: &[f32]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::mpsc;
+    use std::sync::Mutex;
 
-    fn iface() -> (VoiceIface, Receiver<Msg>, Arc<AtomicBool>) {
-        let (tx, rx) = mpsc::channel::<Msg>();
-        let cancel = Arc::new(AtomicBool::new(false));
-        let iface = VoiceIface {
-            tx: Mutex::new(tx),
-            state: Arc::new(Mutex::new(VoiceState::Listening)),
-            cancel: cancel.clone(),
-        };
-        (iface, rx, cancel)
+    type Log = Arc<Mutex<Vec<String>>>;
+
+    struct FakeLink {
+        log: Log,
+        commit_result: Result<bool, String>,
+    }
+    impl VoiceLink for FakeLink {
+        fn state(&self, s: VoiceState) {
+            self.log.lock().unwrap().push(format!("state:{}", s.as_str()));
+        }
+        fn level(&self, _: f64, _: bool) {} // 소리 막대는 개수가 들쭉날쭉해 기록하지 않는다
+        fn result(&self, text: &str, committed: bool) {
+            self.log.lock().unwrap().push(format!("result:{text}:{committed}"));
+        }
+        fn unrecognized(&self) {
+            self.log.lock().unwrap().push("unrecognized".into());
+        }
+        fn model_missing(&self) {
+            self.log.lock().unwrap().push("model_missing".into());
+        }
+        fn commit(&self, text: &str) -> Result<bool, String> {
+            self.log.lock().unwrap().push(format!("commit:{text}"));
+            self.commit_result.clone()
+        }
     }
 
-    /// `Cancel` 만 버림 플래그를 세운다 — Toggle/Stop(말한 글 유지)과 의미가 섞이지 않는다.
+    struct FakeRec;
+    impl Recording for FakeRec {
+        fn label(&self) -> String {
+            "fake".into()
+        }
+        fn stop(self: Box<Self>) {}
+    }
+
+    struct FakeRecognizer(&'static str);
+    impl Recognizer for FakeRecognizer {
+        fn transcribe(&mut self, _: &SpeechGate, _: &[f32]) -> Result<Transcript, String> {
+            Ok(Transcript { text: self.0.to_string(), rtf: 0.1, dropped: None, unclear: false })
+        }
+        fn backend_name(&self) -> String {
+            "fake".into()
+        }
+    }
+
+    struct FakeHost {
+        log: Log,
+        has_model: bool,
+        /// 마이크를 여는 순간 `Cancel` 이 도착한 것처럼 버림 플래그를 세운다.
+        cancel_on_open: Option<Arc<AtomicBool>>,
+    }
+    impl Host for FakeHost {
+        fn open_mic(&self, _: &str, _: AudioSink) -> Result<Box<dyn Recording>, String> {
+            self.log.lock().unwrap().push("mic:open".into());
+            if let Some(c) = &self.cancel_on_open {
+                c.store(true, Ordering::SeqCst);
+            }
+            Ok(Box::new(FakeRec))
+        }
+        fn beep(&self, start: bool) {
+            self.log.lock().unwrap().push(format!("beep:{}", if start { "start" } else { "end" }));
+        }
+        fn voice_settings(&self) -> (String, bool) {
+            (String::new(), true)
+        }
+        fn resolve_model(&self, _: &mut Reload) -> Result<PathBuf, ()> {
+            if self.has_model { Ok(PathBuf::from("/fake.gguf")) } else { Err(()) }
+        }
+        fn load_model(&self, _: &std::path::Path, _: BackendChoice) -> Result<Box<dyn Recognizer>, String> {
+            Ok(Box::new(FakeRecognizer("안녕하세요")))
+        }
+    }
+
+    fn tone(secs: f32, amp: f32) -> Vec<f32> {
+        (0..(secs * 16000.0) as usize).map(|i| amp * (i as f32 * 0.07).sin()).collect()
+    }
+
+    fn opts(model: Option<&str>) -> ServeOptions {
+        ServeOptions {
+            model: model.map(PathBuf::from),
+            choice: Default::default(),
+            choice_pinned: true,
+            gpu: false,
+            explicit: None,
+            backend: BackendChoice::Cpu,
+            vad: VadConfig { pause_secs: 0.2, idle_secs: 1.0, max_segment_secs: 25.0 },
+            verbose: true,
+        }
+    }
+
+    /// 켜기 → 말 한 구간 → 쉼에서 인식·커밋 → 오래 조용해 저절로 꺼짐 → 종료. 시그널 순서까지 본다.
+    fn run_scenario(commit_result: Result<bool, String>, cancel_on_open: bool, model: Option<&str>, has_model: bool) -> Vec<String> {
+        let log: Log = Arc::default();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = mpsc::channel::<Msg>();
+        tx.send(Msg::Cmd(Cmd::Start)).unwrap();
+        // 첫 켜기라 세션 번호는 1. 약한 잡음 → 말 → 쉼 → 오래 조용.
+        let mut chunks = vec![tone(0.2, 0.0005), tone(0.5, 0.3), tone(2.5, 0.0005)];
+        for c in chunks.drain(..) {
+            for piece in c.chunks(1600) {
+                tx.send(Msg::Audio { session: 1, pcm: piece.to_vec() }).unwrap();
+            }
+        }
+        tx.send(Msg::Cmd(Cmd::Quit)).unwrap();
+        let link = FakeLink { log: log.clone(), commit_result };
+        let host = FakeHost { log: log.clone(), has_model, cancel_on_open: cancel_on_open.then(|| cancel.clone()) };
+        run(Box::new(link), Box::new(host), rx, tx, cancel, opts(model)).unwrap();
+        let v = log.lock().unwrap().clone();
+        v
+    }
+
+    fn strs(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
     #[test]
-    fn only_cancel_raises_the_discard_flag() {
-        let (iface, rx, cancel) = iface();
-        iface.toggle();
-        iface.start();
-        iface.stop();
-        assert!(!cancel.load(Ordering::SeqCst), "Toggle/Start/Stop 은 버림 요청이 아니다");
-        iface.cancel();
-        assert!(cancel.load(Ordering::SeqCst), "Cancel 은 메시지 루프를 기다리지 않고 즉시 세운다");
-        let cmds: Vec<String> = rx.try_iter().map(|m| match m {
-            Msg::Cmd(c) => format!("{c:?}"),
-            _ => "other".into(),
-        }).collect();
-        assert_eq!(cmds, ["Toggle", "Start", "Stop", "Cancel"], "차례 보존");
+    fn scripted_session_commits_then_idles_out() {
+        let got = run_scenario(Ok(true), false, Some("/fake.gguf"), true);
+        assert_eq!(
+            got,
+            strs(&[
+                "state:loading", "beep:start", "mic:open", "state:listening",
+                "state:processing", "commit:안녕하세요", "result:안녕하세요:true", "state:listening",
+                "beep:end", "state:idle",
+            ])
+        );
+    }
+
+    /// 데몬이 거부하면(`Ok(false)`)·커밋이 실패하면 `Result` 는 committed=false 로 나간다.
+    #[test]
+    fn rejected_or_failed_commit_reports_uncommitted() {
+        for r in [Ok(false), Err("끊김".to_string())] {
+            let got = run_scenario(r, false, Some("/fake.gguf"), true);
+            assert!(got.contains(&"result:안녕하세요:false".to_string()), "{got:?}");
+        }
+    }
+
+    /// 인식 직전에 취소가 와 있으면 커밋도 `Result` 도 없다.
+    #[test]
+    fn cancel_before_commit_discards_the_segment() {
+        let got = run_scenario(Ok(true), true, Some("/fake.gguf"), true);
+        assert!(!got.iter().any(|e| e.starts_with("commit:") || e.starts_with("result:")), "{got:?}");
+        assert_eq!(got.last().map(String::as_str), Some("state:idle"));
+    }
+
+    /// 모델이 없으면 켜지 않고 `ModelMissing` 만 — 마이크도 신호음도 없다.
+    #[test]
+    fn start_without_model_reports_missing() {
+        let log: Log = Arc::default();
+        let (tx, rx) = mpsc::channel::<Msg>();
+        tx.send(Msg::Cmd(Cmd::Start)).unwrap();
+        tx.send(Msg::Cmd(Cmd::Quit)).unwrap();
+        let link = FakeLink { log: log.clone(), commit_result: Ok(true) };
+        let host = FakeHost { log: log.clone(), has_model: false, cancel_on_open: None };
+        run(Box::new(link), Box::new(host), rx, tx, Arc::new(AtomicBool::new(false)), opts(None)).unwrap();
+        assert_eq!(*log.lock().unwrap(), strs(&["model_missing", "state:idle"]));
     }
 
     /// 올라 있는 경로와 다시 찾은 경로를 견줘 유지·다시 올리기·없음을 정한다.

@@ -28,8 +28,10 @@ mod hotkey;
 mod model_path;
 mod pipeline;
 mod postprocess;
-#[cfg(unix)]
+mod beep;
 mod serve;
+#[cfg(unix)]
+mod serve_dbus;
 mod vad;
 
 use std::path::PathBuf;
@@ -230,7 +232,7 @@ fn run(cli: Cli) -> Result<(), String> {
     };
     #[cfg(unix)]
     if cli.serve {
-        return serve::run(serve::ServeOptions {
+        return serve_dbus::run(serve::ServeOptions {
             model,
             choice,
             choice_pinned: cli.voice_model.is_some(),
