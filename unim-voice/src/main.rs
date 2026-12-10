@@ -78,10 +78,10 @@ struct Cli {
     #[arg(long = "download-model", value_name = "ID", conflicts_with_all = ["serve", "probe_hotkey"])]
     download_model: Option<String>,
     /// (Windows 전용) 전역 단축키 조합(예: Ctrl+Alt+Insert)을 하나씩 등록해 보고 곧 해제한다 — 다른 앱과 겹치는지 시험.
-    /// 조합을 안 주면 후보 5개 전체
+    /// 조합을 안 주면 기본 후보 전체
     #[arg(long, conflicts_with = "serve", num_args = 0.., value_name = "COMBO")]
     probe_hotkey: Option<Vec<String>>,
-    /// 상주 모드: D-Bus 서비스 org.atit.unim.Voice 로 마이크 입력을 받는다
+    /// 상주 모드: 마이크 입력을 받는다 (Linux 는 D-Bus 서비스 org.atit.unim.Voice, Windows 는 허브 named pipe)
     #[arg(long)]
     serve: bool,
     /// (파일 모드) 말 구간으로 나눠 하나씩 인식한다
