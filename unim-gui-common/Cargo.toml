@@ -44,3 +44,7 @@ rust-i18n = "3"
 # 받는 중인 `.part` 잠금 검사(voice_model_download::part_locked) — unim-voice 의 flock 과 짝. Windows 는 share_mode(0) 이라 필요 없다.
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "0.38", default-features = false, features = ["std", "fs"] }
+
+# Windows: 음성 MSI 설치 위치(HKLM\SOFTWARE\atit.org\UNIM\Voice\InstallDir) 조회.
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Registry"] }

@@ -44,7 +44,7 @@ slint::include_modules!();
 
 mod platform;
 mod voice_probe;
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 mod voice_models_ui;
 mod wizard;
 
@@ -1432,8 +1432,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.set_toggle_announce_beep(e.toggle_announce_beep);
         // 조합키 자동반복 억제 (접근성, 지체장애) — Windows·Linux 양 플랫폼 노출.
         ui.set_ignore_key_repeat(e.ignore_key_repeat);
-        // 음성 입력 토글 단축키 — Linux 전용 카드(voice-supported)에서만 보인다.
-        ui.set_voice_supported(cfg!(target_os = "linux"));
+        // 음성 입력 카드(voice-supported) — Linux·Windows. Windows 는 음성 모듈(unim-voice MSI)이 없으면 조작을 막는다.
+        ui.set_voice_supported(cfg!(any(target_os = "linux", windows)));
+        #[cfg(windows)]
+        ui.set_voice_module_missing(!voice_models_ui::voice_package_installed());
         ui.set_voice_toggle_keys(e.voice.toggle_keys.join(", ").into());
         push_voice_backend_to_ui(&ui, e.voice.backend);
         push_voice_model_to_ui(&ui, e.voice.model);
@@ -2389,7 +2391,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // 이 컴퓨터의 GPU 조사(Linux 음성 입력 카드) — 백그라운드로 돌려 UI 를 막지 않고, 결과가 오면
     // 연산 장치 콤보에 GPU 이름을 붙이거나(없음이 확인되면) 잠근다. 저장된 값은 건드리지 않는다.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     {
         let ui_weak = ui.as_weak();
         unim_gui_common::voice_devices::probe_async(move |probe| {
@@ -2403,9 +2405,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
     // 음성 모델 파일 받기·지우기 구역(동의 후에만 받는다) — 행·배너·콜백 배선.
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", windows))]
     voice_models_ui::wire(&ui);
-    // 마이크 목록 조사(pactl, 2초 제한) — 백그라운드로 돌려 UI 를 막지 않는다. 결과가 오면 콤보를 다시 채운다.
+    // 마이크 목록 조사(Linux pactl 2초 제한 / Windows unim-voice --list-mics) — 백그라운드로 돌려 UI 를 막지 않는다. 결과가 오면 콤보를 다시 채운다.
+    #[cfg(windows)]
+    {
+        // Windows: `unim-voice --list-mics`(id<TAB>이름<TAB>기본) — 저장값은 장치 ID, 시스템 기본 = 빈 값.
+        let ui_weak = ui.as_weak();
+        unim_gui_common::voice_devices::list_mics_async(move |mics| {
+            if mics.is_empty() {
+                return; // 목록을 못 얻음 — 저장된 값만 둔다
+            }
+            let devices: Vec<voice_probe::AudioSource> = mics
+                .into_iter()
+                .map(|m| voice_probe::AudioSource {
+                    name: m.id,
+                    description: m.name,
+                })
+                .collect();
+            if let Ok(mut g) = MIC_DEVICES.lock() {
+                *g = devices;
+            }
+            let _ = ui_weak.upgrade_in_event_loop(|ui| {
+                let current = voice_microphone_from_index(ui.get_voice_microphone_index(), "");
+                push_voice_microphone_to_ui(&ui, &current);
+            });
+        });
+    }
     #[cfg(target_os = "linux")]
     {
         let ui_weak = ui.as_weak();

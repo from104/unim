@@ -274,14 +274,9 @@ pub fn consent_text(entry: &CatalogEntry, dest: &str, l: &Labels) -> String {
     .join("\n")
 }
 
-/// unim-voice 가 PATH 에 있는가(`DownloadJob::spawn` 이 PATH 로 찾는다).
-fn voice_package_installed() -> bool {
-    use std::os::unix::fs::PermissionsExt;
-    std::env::var_os("PATH").is_some_and(|p| {
-        std::env::split_paths(&p).any(|d| {
-            std::fs::metadata(d.join("unim-voice")).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
-        })
-    })
+/// unim-voice 가 설치돼 있는가(`DownloadJob::spawn` 이 같은 규칙으로 찾는다 — Unix 는 PATH, Windows 는 MSI 위치·`voice\`·PATH).
+pub fn voice_package_installed() -> bool {
+    unim_gui_common::voice_devices::voice_exe_path().is_some()
 }
 
 // ───────────────────────── Slint 배선 (UI 스레드 전용) ─────────────────────────

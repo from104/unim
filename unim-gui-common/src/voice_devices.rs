@@ -100,7 +100,7 @@ pub fn probe() -> GpuProbe {
 /// [`probe`] 와 같되 `auto` 줄도 돌려준다. 막는 조사 — UI 스레드에서 부르지 말 것.
 pub fn probe_full() -> DeviceProbe {
     let unknown = DeviceProbe { gpu: GpuProbe::Unknown, auto_gpu: None };
-    let Ok(mut child) = Command::new("unim-voice")
+    let Ok(mut child) = voice_command()
         .arg("--list-devices")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -149,6 +149,185 @@ pub fn probe_async(done: impl FnOnce(GpuProbe) + Send + 'static) {
         .name("unim-voice-probe-gpu".into())
         .spawn(move || done(probe()));
 }
+
+// ───────────────────────── unim-voice 실행 파일 찾기 ─────────────────────────
+
+/// `unim-voice` 실행 파일의 위치. 못 찾으면 `None`(음성 모듈이 설치돼 있지 않다).
+///
+/// - Unix: `PATH` 의 실행 권한이 있는 `unim-voice`.
+/// - Windows: ① HKLM `SOFTWARE\atit.org\UNIM\Voice\InstallDir`(음성 MSI 가 기록; 64·32비트 보기 둘 다)
+///   ② 이 실행 파일 옆 `voice\` ③ `PATH`.
+pub fn voice_exe_path() -> Option<std::path::PathBuf> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::env::var_os("PATH").and_then(|p| {
+            std::env::split_paths(&p)
+                .map(|d| d.join("unim-voice"))
+                .find(|f| {
+                    std::fs::metadata(f)
+                        .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+                })
+        })
+    }
+    #[cfg(windows)]
+    {
+        let exe = "unim-voice.exe";
+        let mut cands = Vec::new();
+        if let Some(dir) = win::voice_install_dir() {
+            cands.push(dir.join(exe));
+        }
+        if let Some(dir) = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        {
+            cands.push(dir.join("voice").join(exe));
+        }
+        if let Some(found) = cands.into_iter().find(|c| c.is_file()) {
+            return Some(found);
+        }
+        std::env::var_os("PATH").and_then(|p| {
+            std::env::split_paths(&p)
+                .map(|d| d.join(exe))
+                .find(|f| f.is_file())
+        })
+    }
+}
+
+/// `unim-voice` 를 띄울 [`Command`]. 못 찾아도 PATH 이름으로 만든다(띄우면 `NotFound` 로 실패 — 기존 동작).
+/// Windows 에서는 콘솔 창이 깜빡이지 않게 `CREATE_NO_WINDOW` 를 건다.
+pub fn voice_command() -> Command {
+    let cmd = match voice_exe_path() {
+        Some(p) => Command::new(p),
+        None => Command::new(if cfg!(windows) {
+            "unim-voice.exe"
+        } else {
+            "unim-voice"
+        }),
+    };
+    #[cfg(windows)]
+    let mut cmd = cmd;
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    cmd
+}
+
+#[cfg(windows)]
+mod win {
+    use windows::core::w;
+    use windows::Win32::System::Registry::{
+        RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6432KEY,
+        RRF_SUBKEY_WOW6464KEY,
+    };
+
+    /// HKLM `SOFTWARE\atit.org\UNIM\Voice` 의 `InstallDir`. 64비트 보기를 먼저, 없으면 32비트 보기.
+    pub fn voice_install_dir() -> Option<std::path::PathBuf> {
+        for view in [RRF_SUBKEY_WOW6464KEY, RRF_SUBKEY_WOW6432KEY] {
+            let mut buf = [0u16; 520];
+            let mut size: u32 = (buf.len() * std::mem::size_of::<u16>()) as u32;
+            // SAFETY: 읽기 전용 조회. 버퍼 크기는 바이트 단위로 정확히 넘긴다.
+            let rc = unsafe {
+                RegGetValueW(
+                    HKEY_LOCAL_MACHINE,
+                    w!("SOFTWARE\\atit.org\\UNIM\\Voice"),
+                    w!("InstallDir"),
+                    RRF_RT_REG_SZ | view,
+                    None,
+                    Some(buf.as_mut_ptr() as *mut core::ffi::c_void),
+                    Some(&mut size),
+                )
+            };
+            if rc.is_ok() {
+                let n = (size as usize / 2).saturating_sub(1);
+                let s = String::from_utf16_lossy(&buf[..n]);
+                if !s.is_empty() {
+                    return Some(std::path::PathBuf::from(s));
+                }
+            }
+        }
+        None
+    }
+}
+
+// ───────────────────────── 마이크 목록(Windows) ─────────────────────────
+
+/// `unim-voice --list-mics` 의 마이크 한 대.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MicDevice {
+    /// `engine.voice.microphone` 에 저장되는 값(장치 ID).
+    pub id: String,
+    /// 사용자에게 보이는 이름.
+    pub name: String,
+    /// 시스템 기본 장치인가.
+    pub is_default: bool,
+}
+
+/// `id<TAB>name<TAB>default(0|1)` 줄들을 읽는다. 열이 모자란 줄·빈 id 는 건너뛴다.
+pub fn parse_mic_lines(out: &str) -> Vec<MicDevice> {
+    out.lines()
+        .filter_map(|l| {
+            let mut it = l.trim_end_matches('\r').split('\t');
+            let id = it.next()?.trim();
+            let name = it.next()?.trim();
+            if id.is_empty() {
+                return None;
+            }
+            let is_default = it.next().is_some_and(|d| d.trim() == "1");
+            Some(MicDevice {
+                id: id.to_string(),
+                name: if name.is_empty() {
+                    id.to_string()
+                } else {
+                    name.to_string()
+                },
+                is_default,
+            })
+        })
+        .collect()
+}
+
+/// `unim-voice --list-mics` 를 돌려 마이크 목록을 얻는다(최대 약 3초). 못 얻으면 빈 목록. UI 스레드에서 부르지 말 것.
+pub fn list_mics() -> Vec<MicDevice> {
+    let Ok(mut child) = voice_command()
+        .arg("--list-mics")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return Vec::new();
+    };
+    let start = Instant::now();
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) if start.elapsed() < TIMEOUT => std::thread::sleep(Duration::from_millis(30)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Vec::new();
+            }
+        }
+    };
+    let mut out = String::new();
+    if let Some(mut so) = child.stdout.take() {
+        if !status.success() || so.read_to_string(&mut out).is_err() {
+            return Vec::new();
+        }
+    }
+    parse_mic_lines(&out)
+}
+
+/// 백그라운드 스레드에서 [`list_mics`] 를 돌리고 `done` 을 **그 스레드에서** 부른다.
+pub fn list_mics_async(done: impl FnOnce(Vec<MicDevice>) + Send + 'static) {
+    let _ = std::thread::Builder::new()
+        .name("unim-voice-list-mics".into())
+        .spawn(move || done(list_mics()));
+}
+
 
 #[cfg(test)]
 mod tests {

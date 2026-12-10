@@ -117,7 +117,7 @@ impl DownloadJob {
     ///
     /// 바이너리가 없으면 `Err`(`ErrorKind::NotFound`) — UI 는 "음성 입력 패키지(unim-voice)가 필요하다"를 안내한다.
     pub fn spawn(id: VoiceModel, on_event: impl FnMut(DlEvent) + Send + 'static) -> io::Result<Self> {
-        let mut cmd = Command::new("unim-voice");
+        let mut cmd = crate::voice_devices::voice_command();
         cmd.arg("--download-model").arg(id.as_str());
         Self::spawn_command(id, cmd, on_event)
     }
