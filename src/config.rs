@@ -736,24 +736,19 @@ impl VoiceBackend {
 
 /// 음성 인식 모델 — `engine.voice.model`
 ///
-/// `Auto`(기본)는 실제로 쓰는 연산 장치에 따라 고른다: GPU 면 whisper 구음장애 학습판, CPU 면
-/// Qwen3-ASR 0.6B(구음장애 학습판 → 기본판). 나머지는 그 모델을 못 박는다(파일이 없으면 자동으로 내려간다).
+/// `Auto`(기본)는 실제로 쓰는 연산 장치에 따라 고른다: GPU 면 Cohere Transcribe 2.0, CPU 면
+/// Cohere Transcribe 2.0 Nano 를 먼저 쓰고, 없으면 다른 쪽으로 내려간다. 나머지는 그 모델을 못 박는다
+/// (파일이 없으면 자동으로 내려간다). 옛 값(whisper·Qwen 등)은 `auto` 로 읽는다.
 /// 모델 파일은 `~/.local/share/unim/models/`(Windows `%LOCALAPPDATA%\unim\models\`)에 둔다.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum VoiceModel {
-    /// whisper-large-v3-turbo 기본판
-    #[serde(rename = "whisper-turbo")]
-    WhisperTurbo,
-    /// whisper-large-v3-turbo 구음장애 학습판
-    #[serde(rename = "whisper-turbo-ko-dys")]
-    WhisperTurboKoDys,
-    /// Qwen3-ASR 0.6B 구음장애 학습판
-    #[serde(rename = "qwen3-asr-0.6b-ko-dys")]
-    Qwen3Asr06bKoDys,
-    /// Qwen3-ASR 0.6B 기본판
-    #[serde(rename = "qwen3-asr-0.6b")]
-    Qwen3Asr06b,
-    /// 장치별 자동. 알 수 없는 값도 여기로 읽는다(`other` 는 마지막 변형이어야 한다).
+    /// Cohere Transcribe 2.0 (Q4_K_M)
+    #[serde(rename = "cohere-transcribe-2.0")]
+    CohereTranscribe2,
+    /// Cohere Transcribe 2.0 Nano (Q4_K_M)
+    #[serde(rename = "cohere-transcribe-2.0-nano")]
+    CohereTranscribe2Nano,
+    /// 장치별 자동. 알 수 없는 값(옛 모델 id 포함)도 여기로 읽는다(`other` 는 마지막 변형이어야 한다).
     #[default]
     #[serde(rename = "auto", other)]
     Auto,
@@ -764,10 +759,8 @@ impl VoiceModel {
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Auto => "auto",
-            Self::WhisperTurbo => "whisper-turbo",
-            Self::WhisperTurboKoDys => "whisper-turbo-ko-dys",
-            Self::Qwen3Asr06bKoDys => "qwen3-asr-0.6b-ko-dys",
-            Self::Qwen3Asr06b => "qwen3-asr-0.6b",
+            Self::CohereTranscribe2 => "cohere-transcribe-2.0",
+            Self::CohereTranscribe2Nano => "cohere-transcribe-2.0-nano",
         }
     }
 
@@ -775,10 +768,8 @@ impl VoiceModel {
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
             "auto" => Some(Self::Auto),
-            "whisper-turbo" => Some(Self::WhisperTurbo),
-            "whisper-turbo-ko-dys" => Some(Self::WhisperTurboKoDys),
-            "qwen3-asr-0.6b-ko-dys" => Some(Self::Qwen3Asr06bKoDys),
-            "qwen3-asr-0.6b" => Some(Self::Qwen3Asr06b),
+            "cohere-transcribe-2.0" => Some(Self::CohereTranscribe2),
+            "cohere-transcribe-2.0-nano" => Some(Self::CohereTranscribe2Nano),
             _ => None,
         }
     }
@@ -841,7 +832,7 @@ pub struct VoiceConfig {
     #[serde(default)]
     pub backend: VoiceBackend,
 
-    /// 음성 인식 모델 (기본 `auto` = GPU 면 whisper 구음장애 학습판, CPU 면 Qwen 구음장애 학습판).
+    /// 음성 인식 모델 (기본 `auto` = GPU 면 Cohere Transcribe 2.0, CPU 면 Cohere Nano).
     ///
     /// 값이 바뀌면 `backend` 와 같이 데몬이 음성 서비스에 `Quit` 을 보낸다. 고른 모델 파일이
     /// 없으면 auto 로 내려간다. 필드 부재(레거시 YAML)·알 수 없는 값은 `auto`.
@@ -2528,10 +2519,8 @@ engine:
 
         for m in [
             VoiceModel::Auto,
-            VoiceModel::WhisperTurbo,
-            VoiceModel::WhisperTurboKoDys,
-            VoiceModel::Qwen3Asr06bKoDys,
-            VoiceModel::Qwen3Asr06b,
+            VoiceModel::CohereTranscribe2,
+            VoiceModel::CohereTranscribe2Nano,
         ] {
             let mut c = Config::default();
             c.engine.voice.model = m;
@@ -2541,10 +2530,27 @@ engine:
             assert_eq!(back.engine.voice.model, m);
             assert_eq!(VoiceModel::parse(m.as_str()), Some(m));
         }
-        assert_eq!(VoiceModel::parse(" Whisper-Turbo "), Some(VoiceModel::WhisperTurbo));
+        assert_eq!(VoiceModel::parse(" Cohere-Transcribe-2.0 "), Some(VoiceModel::CohereTranscribe2));
         assert_eq!(VoiceModel::parse("gpt"), None);
+        assert_eq!(VoiceModel::parse("whisper-turbo"), None);
         let c: Config = serde_yaml::from_str("engine:\n  voice:\n    model: gpt\n").unwrap();
         assert_eq!(c.engine.voice.model, VoiceModel::Auto);
+    }
+
+    /// 옛 모델 id 는 `auto` 로 읽고, 설정의 다른 값은 그대로 남는다(잘못된 모델 값이 설정 전체를 초기화하면 안 된다).
+    #[test]
+    fn voice_model_old_ids_load_as_auto_keeping_other_keys() {
+        for old in ["whisper-turbo", "qwen3-asr-0.6b", "whisper-turbo-ko-dys", "qwen3-asr-0.6b-ko-dys"] {
+            let y = format!(
+                "engine:\n  voice:\n    model: {old}\n    backend: cpu\n    bar_visible: false\n    key_interrupt: continue\n    toggle_keys: [\"Super+F10\"]\n"
+            );
+            let c: Config = serde_yaml::from_str(&y).unwrap();
+            assert_eq!(c.engine.voice.model, VoiceModel::Auto, "{old}");
+            assert_eq!(c.engine.voice.backend, VoiceBackend::Cpu, "{old}");
+            assert!(!c.engine.voice.bar_visible, "{old}");
+            assert_eq!(c.engine.voice.key_interrupt, VoiceKeyInterrupt::Continue, "{old}");
+            assert_eq!(c.engine.voice.toggle_keys, vec!["Super+F10".to_string()], "{old}");
+        }
     }
 
     /// 키 입력 시 동작: 기본 Stop, 레거시→Stop, 라운드트립, 알 수 없는 값은 Stop.

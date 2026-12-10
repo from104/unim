@@ -205,7 +205,7 @@ Description: UNIM voice input — offline speech-to-text typing (optional)
  entirely on this machine (no network) and uses the GPU through Vulkan when
  one is available, falling back to the CPU otherwise.
  .
- The speech model (about 886 MB) is NOT included in this package. Download
+ The speech models (about 335 MB to 1.4 GB) are NOT included in this package. Download
  it separately and place it under ~/.local/share/unim/models/ — see the
  voice input section of the UNIM user guide. The `unim` meta-package does
  not install this package; install it explicitly.

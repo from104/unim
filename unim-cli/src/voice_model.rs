@@ -46,7 +46,7 @@ pub enum VoiceModelCommands {
 }
 
 /// 받을 수 있는 모델 id 인가 — 카탈로그(공개 모델)에 있는 것만.
-/// 구음장애 학습판·`auto`·모르는 이름은 받을 수 없다(이유나 출처는 말하지 않는다).
+/// `auto`·모르는 이름은 받을 수 없다(이유나 출처는 말하지 않는다).
 pub fn downloadable_id(id: &str) -> Option<&'static CatalogEntry> {
     VoiceModel::parse(id).and_then(catalog_entry)
 }
@@ -88,9 +88,12 @@ pub fn handle(cmd: VoiceModelCommands) {
 
 fn list() {
     let rec = recommended_here();
+    // 칸 너비는 목록에서 가장 긴 값에 맞춘다(id·이름은 모두 ASCII).
+    let id_w = CATALOG.iter().map(|e| e.id.as_str().len()).max().unwrap_or(0);
+    let title_w = CATALOG.iter().map(|e| e.title.len()).max().unwrap_or(0);
     for e in &CATALOG {
         println!(
-            "{:<16} {:<24} {:>8}  {:<11} {}{}",
+            "{:<id_w$} {:<title_w$} {:>8}  {:<11} {}{}",
             e.id.as_str(),
             e.title,
             format_size(e.size),
@@ -290,9 +293,10 @@ mod tests {
 
     #[test]
     fn only_catalog_ids_are_downloadable() {
-        assert!(downloadable_id("qwen3-asr-0.6b").is_some());
-        assert!(downloadable_id("Whisper-Turbo").is_some());
-        for bad in ["auto", "", "whisper-turbo-ko-dys", "qwen3-asr-0.6b-ko-dys", "nope"] {
+        assert!(downloadable_id("cohere-transcribe-2.0").is_some());
+        assert!(downloadable_id("cohere-transcribe-2.0-nano").is_some());
+        assert!(downloadable_id("Cohere-Transcribe-2.0").is_some());
+        for bad in ["auto", "", "whisper-turbo", "qwen3-asr-0.6b", "nope"] {
             assert!(downloadable_id(bad).is_none(), "{bad}");
         }
     }

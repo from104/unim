@@ -1096,20 +1096,14 @@ msgstr "The GPU cannot be used (no GPU, or this unim-voice build has no GPU supp
 msgid "인식 모델"
 msgstr "Recognition model"
 
-msgid "자동 (GPU: whisper · CPU: Qwen, 구음장애 학습판 먼저)"
-msgstr "Auto (GPU: whisper, CPU: Qwen; dysarthria-tuned first)"
+msgid "자동 (GPU: Cohere 2.0 · CPU: Cohere Nano)"
+msgstr "Auto (GPU: Cohere 2.0, CPU: Cohere Nano)"
 
-msgid "whisper 기본"
-msgstr "whisper (base)"
+msgid "Cohere 2.0 (GPU 권장 · 정확도 우선)"
+msgstr "Cohere 2.0 (recommended for GPU · most accurate)"
 
-msgid "Qwen 기본"
-msgstr "Qwen (base)"
-
-msgid "whisper 구음장애 학습판"
-msgstr "whisper, dysarthria-tuned"
-
-msgid "Qwen 구음장애 학습판"
-msgstr "Qwen, dysarthria-tuned"
+msgid "Cohere Nano (CPU 권장 · 가볍고 빠름)"
+msgstr "Cohere Nano (recommended for CPU · light and fast)"
 
 msgid "모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 있는 모델 중에서 고릅니다. 모델은 아래에서 받을 수 있어요."
 msgstr "Models are files in ~/.local/share/unim/models/ (Windows: %LOCALAPPDATA%\\unim\\models\\). If the chosen file is missing, one of the available models is picked. You can download models below."
@@ -1168,11 +1162,11 @@ msgstr "Install the voice input package (unim-voice) to download models."
 msgid "권장"
 msgstr "Recommended"
 
-msgid "GPU 에 알맞음"
-msgstr "Suited to GPU"
+msgid "GPU 권장 · 정확도 우선"
+msgstr "Recommended for GPU · most accurate"
 
-msgid "CPU 에 알맞음"
-msgstr "Suited to CPU"
+msgid "CPU 권장 · 가볍고 빠름"
+msgstr "Recommended for CPU · light and fast"
 
 msgid "받지 않음"
 msgstr "Not downloaded"

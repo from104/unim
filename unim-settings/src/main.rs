@@ -354,23 +354,19 @@ fn push_voice_backend_to_ui(ui: &SettingsWindow, backend: unim::config::VoiceBac
     ui.set_voice_backend_locked(probe.is_some_and(|p| p.blocks_setting()));
 }
 
-/// `engine.voice.model` → 인식 모델 콤보(순서: 자동/whisper 기본/whisper 구음장애/Qwen 기본/Qwen 구음장애).
+/// `engine.voice.model` → 인식 모델 콤보(순서: 자동/Cohere 2.0/Cohere Nano).
 fn push_voice_model_to_ui(ui: &SettingsWindow, model: unim::config::VoiceModel) {
     use unim::config::VoiceModel;
     let tr = ui.global::<Tr>();
     ui.set_voice_model_options(string_model(vec![
         tr.get_voice_model_auto(),
-        tr.get_voice_model_whisper_turbo(),
-        tr.get_voice_model_whisper_ko_dys(),
-        tr.get_voice_model_qwen(),
-        tr.get_voice_model_qwen_ko_dys(),
+        tr.get_voice_model_cohere2(),
+        tr.get_voice_model_cohere(),
     ]));
     ui.set_voice_model_index(match model {
         VoiceModel::Auto => 0,
-        VoiceModel::WhisperTurbo => 1,
-        VoiceModel::WhisperTurboKoDys => 2,
-        VoiceModel::Qwen3Asr06b => 3,
-        VoiceModel::Qwen3Asr06bKoDys => 4,
+        VoiceModel::CohereTranscribe2 => 1,
+        VoiceModel::CohereTranscribe2Nano => 2,
     });
 }
 
@@ -378,10 +374,8 @@ fn push_voice_model_to_ui(ui: &SettingsWindow, model: unim::config::VoiceModel) 
 fn voice_model_from_index(i: i32) -> unim::config::VoiceModel {
     use unim::config::VoiceModel;
     match i {
-        1 => VoiceModel::WhisperTurbo,
-        2 => VoiceModel::WhisperTurboKoDys,
-        3 => VoiceModel::Qwen3Asr06b,
-        4 => VoiceModel::Qwen3Asr06bKoDys,
+        1 => VoiceModel::CohereTranscribe2,
+        2 => VoiceModel::CohereTranscribe2Nano,
         _ => VoiceModel::Auto,
     }
 }
@@ -2619,16 +2613,14 @@ mod tests {
     fn voice_model_index_maps_and_merges() {
         use unim::config::VoiceModel;
         assert_eq!(voice_model_from_index(0), VoiceModel::Auto);
-        assert_eq!(voice_model_from_index(1), VoiceModel::WhisperTurbo);
-        assert_eq!(voice_model_from_index(2), VoiceModel::WhisperTurboKoDys);
-        assert_eq!(voice_model_from_index(3), VoiceModel::Qwen3Asr06b);
-        assert_eq!(voice_model_from_index(4), VoiceModel::Qwen3Asr06bKoDys);
+        assert_eq!(voice_model_from_index(1), VoiceModel::CohereTranscribe2);
+        assert_eq!(voice_model_from_index(2), VoiceModel::CohereTranscribe2Nano);
         assert_eq!(voice_model_from_index(-1), VoiceModel::Auto);
         let mut disk = Config::default();
         let mut ui = Config::default();
-        ui.engine.voice.model = VoiceModel::Qwen3Asr06bKoDys;
+        ui.engine.voice.model = VoiceModel::CohereTranscribe2Nano;
         merge_ui_owned(&mut disk, &ui);
-        assert_eq!(disk.engine.voice.model, VoiceModel::Qwen3Asr06bKoDys);
+        assert_eq!(disk.engine.voice.model, VoiceModel::CohereTranscribe2Nano);
     }
 
     #[test]

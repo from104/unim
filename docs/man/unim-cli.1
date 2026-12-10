@@ -200,8 +200,8 @@ List the recognition models that can be downloaded, whether each is installed,
 and which one is recommended for this computer.
 .TP
 .BI "voice model download " ID " [\-\-yes]"
-Download a recognition model (\fBwhisper\-turbo\fR, about 886 MB, MIT; or
-\fBqwen3\-asr\-0.6b\fR, about 850 MB, Apache\-2.0) from Hugging Face. The
+Download a recognition model (\fBcohere\-transcribe\-2.0\fR, about 1.4 GB, Apache\-2.0; or
+\fBcohere\-transcribe\-2.0\-nano\fR, about 335 MB, Apache\-2.0) from Hugging Face. The
 source, license, size and destination folder are shown and confirmation is
 asked first; \fB\-\-yes\fR skips the question (use it in scripts). The
 download is checked against a checksum and resumes if run again after an
@@ -251,7 +251,7 @@ Download a speech model and turn voice input on:
 .RS
 .nf
 unim\-cli voice model list
-unim\-cli voice model download whisper\-turbo
+unim\-cli voice model download cohere\-transcribe\-2.0\-nano
 unim\-cli voice toggle
 .fi
 .RE

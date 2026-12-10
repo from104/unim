@@ -1,15 +1,13 @@
-//! 음성 인식기 — transcribe.cpp 래퍼(기본 whisper-large-v3-turbo, Qwen3-ASR 계열도 받는다).
+//! 음성 인식기 — transcribe.cpp 래퍼(Cohere Transcribe 2.0 / Nano. `--model` 로는 다른 GGUF 도 올린다).
 //!
-//! 언어는 한국어 고정(자동 판별 모델이 외국어를 지어냈다), 단어목록은 whisper `initial_prompt`.
-//! 결과가 이상하면(`postprocess::suspicion`) 단어목록 없이·온도 0 으로 한 번 더 푼다
-//! (`recognize_plain`). 엔진의 온도 단계 올림은 모든 단계가 기준을 못 넘으면 **마지막(온도 1.0)
-//! 결과를 그대로 내보내서** 여러 나라 글이 섞인 문장이 나왔다(2026-11-27 실측).
+//! 언어는 한국어 고정(자동 판별 모델이 외국어를 지어냈다). 결과가 이상하면(`postprocess::suspicion`)
+//! 파이프라인이 그 구간을 버린다.
 //! 모델을 올린 직후 0.5초 무음으로 한 번 돌려 예열한다 — Vulkan 첫 실행은 셰이더 컴파일로
 //! 약 9초가 걸린다(실측). 무음 예열의 결과 텍스트는 버린다.
 
 use std::path::Path;
 use std::time::Instant;
-use transcribe_cpp::{Backend, Model, ModelOptions, RunExtension, RunOptions, Session, WhisperRunOptions};
+use transcribe_cpp::{Backend, Model, ModelOptions, RunOptions, Session};
 
 use crate::audio::SAMPLE_RATE;
 
@@ -69,17 +67,13 @@ pub struct Asr {
     _model: Model,
     session: Session,
     options: RunOptions,
-    /// 다시 풀 때 — 단어목록 없음, 온도 0 만(단계 올림 없음).
-    plain: RunOptions,
-    /// 단어목록 낱말(단어목록을 흉내 낸 결과를 알아보는 데 쓴다).
-    terms: Vec<String>,
     /// 실제로 올라간 백엔드 이름(로그용).
     pub backend_name: String,
 }
 
 impl Asr {
     /// 모델을 올리고 예열까지 마친다.
-    pub fn load(model_path: &Path, backend: BackendChoice, prompt: Option<crate::vocab::Prompt>) -> Result<Self, String> {
+    pub fn load(model_path: &Path, backend: BackendChoice) -> Result<Self, String> {
         transcribe_cpp::init_backends_default().map_err(|e| format!("백엔드 초기화 실패: {e}"))?;
         // GPU 를 못 박았는데 이 컴퓨터에 GPU 가 없으면 실패하지 않고 CPU 로 내려간다.
         let backend = if backend == BackendChoice::Vulkan && gpu_devices().is_empty() {
@@ -94,27 +88,10 @@ impl Asr {
         let backend_name = model.backend().to_string();
         let session = model.session().map_err(|e| format!("세션 생성 실패: {e}"))?;
 
-        let (prompt, terms) = match prompt {
-            Some(p) => (Some(p.text), p.terms),
-            None => (None, Vec::new()),
-        };
-        // whisper 가 아닌 모델(Qwen3-ASR 등)은 whisper 확장 옵션을 받으면 "invalid argument" 로
-        // 거부한다(2026-12-03 실측). 그쪽은 엔진 공통 `vocabulary`(낱말 목록)로 단어목록을 넘긴다.
-        let arch = model.arch();
-        let is_whisper = arch.starts_with("whisper");
-        eprintln!("unim-voice: 모델 구조 {arch}");
-        let base = || RunOptions { language: Some("ko".to_string()), ..Default::default() };
-        let (options, plain) = if is_whisper {
-            let run = |whisper: WhisperRunOptions| RunOptions { family: Some(RunExtension::Whisper(whisper)), ..base() };
-            (
-                run(WhisperRunOptions { initial_prompt: prompt, ..Default::default() }),
-                run(WhisperRunOptions { temperature: Some(0.0), temperature_inc: Some(0.0), ..Default::default() }),
-            )
-        } else {
-            (RunOptions { vocabulary: terms.clone(), ..base() }, base())
-        };
+        eprintln!("unim-voice: 모델 구조 {}", model.arch());
+        let options = RunOptions { language: Some("ko".to_string()), ..Default::default() };
 
-        let mut asr = Self { _model: model, session, options, plain, terms, backend_name };
+        let mut asr = Self { _model: model, session, options, backend_name };
         asr.warm_up()?;
         Ok(asr)
     }
@@ -127,19 +104,9 @@ impl Asr {
             .map_err(|e| format!("예열 실패: {e}"))
     }
 
-    /// 단어목록 낱말.
-    pub fn terms(&self) -> &[String] {
-        &self.terms
-    }
-
     /// 16 kHz mono f32 를 인식한다.
     pub fn recognize(&mut self, pcm: &[f32]) -> Result<Recognized, String> {
         Self::run(&mut self.session, &self.options, pcm)
-    }
-
-    /// 단어목록 없이·온도 0 으로 다시 인식한다.
-    pub fn recognize_plain(&mut self, pcm: &[f32]) -> Result<Recognized, String> {
-        Self::run(&mut self.session, &self.plain, pcm)
     }
 
     fn run(session: &mut Session, options: &RunOptions, pcm: &[f32]) -> Result<Recognized, String> {

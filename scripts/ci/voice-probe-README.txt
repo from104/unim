@@ -5,16 +5,16 @@ unim-voice Windows 시험판 (S0 탐침) — 압축을 풀고 PowerShell 에서 
      .\unim-voice.exe --list-devices
    "gpu<탭>종류<탭>이름" 줄이 나오면 GPU 를 쓸 수 있다. 빈 출력이면 CPU 로만 돈다.
 
-2) 모델 받기 (약 886MB, 한 번만)
-   Hugging Face "handy-computer/whisper-large-v3-turbo-gguf" 의
-   whisper-large-v3-turbo-Q8_0.gguf 를 받아 아래 둘 중 한 곳에 둔다.
+2) 모델 받기 (약 335MB, 한 번만)
+   Hugging Face "handy-computer/cohere-transcribe-2.0-nano-gguf" 의
+   cohere-transcribe-2.0-nano-Q4_K_M.gguf 를 받아 아래 둘 중 한 곳에 둔다.
      %LOCALAPPDATA%\unim\models\
      또는 이 폴더의 models\
    (다른 곳에 두면 --model 로 경로를 준다.)
 
 3) 파일 받아쓰기 (16 kHz 모노 wav)
      .\unim-voice.exe --wav sample.wav
-     .\unim-voice.exe --wav sample.wav --model D:\models\whisper-large-v3-turbo-Q8_0.gguf
+     .\unim-voice.exe --wav sample.wav --model D:\models\cohere-transcribe-2.0-nano-Q4_K_M.gguf
      .\unim-voice.exe --wav sample.wav --backend cpu     # CPU 만
      .\unim-voice.exe --wav sample.wav --backend vulkan  # GPU 만
      .\unim-voice.exe --wav sample.wav --tsv             # 파일, 처리속도(RTF), 결과

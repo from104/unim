@@ -201,12 +201,10 @@ fn voice_package_installed() -> bool {
         .unwrap_or(false)
 }
 
-/// 이 모델은 GPU 용(whisper)인가 CPU 용(Qwen)인가 — 행 부제의 "알맞음" 문구.
+/// 이 모델은 GPU 용(Cohere 2.0)인가 CPU 용(Nano)인가 — 행 부제의 "권장" 문구.
 fn fit_text(e: &CatalogEntry) -> String {
     match e.id {
-        unim::config::VoiceModel::WhisperTurbo | unim::config::VoiceModel::WhisperTurboKoDys => {
-            t!("voice_model_fit_gpu").to_string()
-        }
+        unim::config::VoiceModel::CohereTranscribe2 => t!("voice_model_fit_gpu").to_string(),
         _ => t!("voice_model_fit_cpu").to_string(),
     }
 }
@@ -771,16 +769,16 @@ mod tests {
         let idx = |id| CATALOG.iter().position(|e| e.id == id);
         assert_eq!(
             recommended_index(VoiceBackend::Auto, Some(&gpu)),
-            idx(unim::config::VoiceModel::WhisperTurbo)
+            idx(unim::config::VoiceModel::CohereTranscribe2)
         );
         assert_eq!(
             recommended_index(VoiceBackend::Auto, Some(&cpu)),
-            idx(unim::config::VoiceModel::Qwen3Asr06b)
+            idx(unim::config::VoiceModel::CohereTranscribe2Nano)
         );
-        // GPU 가 있어도 CPU 로 못 박으면 Qwen
+        // GPU 가 있어도 CPU 로 못 박으면 Cohere Nano
         assert_eq!(
             recommended_index(VoiceBackend::Cpu, Some(&gpu)),
-            idx(unim::config::VoiceModel::Qwen3Asr06b)
+            idx(unim::config::VoiceModel::CohereTranscribe2Nano)
         );
     }
 
@@ -789,12 +787,5 @@ mod tests {
         assert_eq!(backend_from_index(0), VoiceBackend::Auto);
         assert_eq!(backend_from_index(1), VoiceBackend::Gpu);
         assert_eq!(backend_from_index(2), VoiceBackend::Cpu);
-    }
-
-    #[test]
-    fn catalog_never_offers_dysarthria_models() {
-        for e in CATALOG.iter() {
-            assert!(!format!("{:?}", e.id).contains("KoDys"));
-        }
     }
 }

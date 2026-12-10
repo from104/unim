@@ -1114,20 +1114,16 @@ fn build_voice_model_row(state: &State) -> adw::ComboRow {
     row.set_tooltip_text(Some(t!("row_voice_model_tooltip").as_ref()));
     let list = gtk4::StringList::new(&[
         t!("voice_model_auto").as_ref(),
-        t!("voice_model_whisper_turbo").as_ref(),
-        t!("voice_model_whisper_ko_dys").as_ref(),
-        t!("voice_model_qwen").as_ref(),
-        t!("voice_model_qwen_ko_dys").as_ref(),
+        t!("voice_model_cohere2").as_ref(),
+        t!("voice_model_cohere").as_ref(),
     ]);
     row.set_model(Some(&list));
     {
         let s = state.borrow();
         row.set_selected(match s.config.engine.voice.model {
             VoiceModel::Auto => 0,
-            VoiceModel::WhisperTurbo => 1,
-            VoiceModel::WhisperTurboKoDys => 2,
-            VoiceModel::Qwen3Asr06b => 3,
-            VoiceModel::Qwen3Asr06bKoDys => 4,
+            VoiceModel::CohereTranscribe2 => 1,
+            VoiceModel::CohereTranscribe2Nano => 2,
         });
     }
     let state_c = state.clone();
@@ -1137,10 +1133,8 @@ fn build_voice_model_row(state: &State) -> adw::ComboRow {
             return;
         }
         s.config.engine.voice.model = match row.selected() {
-            1 => VoiceModel::WhisperTurbo,
-            2 => VoiceModel::WhisperTurboKoDys,
-            3 => VoiceModel::Qwen3Asr06b,
-            4 => VoiceModel::Qwen3Asr06bKoDys,
+            1 => VoiceModel::CohereTranscribe2,
+            2 => VoiceModel::CohereTranscribe2Nano,
             _ => VoiceModel::Auto,
         };
         save_and_notify(&s.config, "voice_model");

@@ -14,11 +14,12 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
   - Toggle with `Super+Shift+A`, stop with `Esc` while listening (`unim-cli voice toggle|start|stop`)
   - An always-on small voice bar (microphone and gear buttons) that grows into a large bar with the sound level and the recognized text while listening. Drawn by the GNOME extension on GNOME and by the popup service on other X11/Wayland desktops
   - The gear window switches the microphone, microphone volume, start/stop beep and compute device right away
-  - Recognition model download — from Settings › Voice input or `unim-cli voice model download`, after you review the source, license and size and agree. The model that fits this computer is recommended (graphics card: whisper large-v3-turbo, CPU: Qwen3-ASR 0.6B)
-  - Recognition model choice (`unim-cli config set voice-model`) and compute device choice (auto, GPU, CPU; `voice-backend`) — auto runs on the CPU when only integrated graphics are present
+  - Recognition models — Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB, for a graphics card) and Cohere Transcribe 2.0 Nano (Q4_K_M, about 335 MB, for the CPU), both Apache-2.0. Download from Settings › Voice input or `unim-cli voice model download`, after you review the source, license and size and agree. The model that fits this computer is recommended. Numbers are written as digits
+  - Recognition model choice (`unim-cli config set voice-model`: auto, `cohere-transcribe-2.0`, `cohere-transcribe-2.0-nano`; an unknown or old value is read as auto) and compute device choice (auto, GPU, CPU; `voice-backend`) — auto runs on the CPU when only integrated graphics are present
   - Typing or moving to another field while listening stops voice input and drops the segment still being processed (`voice-key-interrupt continue` keeps listening)
   - Looks at the character before the cursor so dictated text is not glued to the previous word
   - Does not work in password and PIN fields
+- Voice input runs on transcribe.cpp 0.6.0; building `unim-voice` needs Rust 1.82 or newer (the rest of the workspace still builds with 1.78)
 - D-Bus method `CommitExternalText` for external input sources (commits the composing syllable first)
 
 ### Fixed
@@ -33,8 +34,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 ### Known issues
 
 - Voice input works on Linux only; there is no Windows version yet
-- Voice input needs a one-time recognition model download (about 850–890 MB)
-- The Qwen3-ASR model sometimes writes clock times with Sino-Korean numerals ("세 시" → "삼 시")
+- Voice input needs a one-time recognition model download (about 335 MB or 1.4 GB)
 - The recognition model can only be changed in Settings and the CLI (not in the tray menu or the GNOME extension's gear window)
 
 ## [0.4.5] 2026-11-20

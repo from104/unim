@@ -166,7 +166,7 @@ pub fn error_message(code: &DlErrorCode, detail: &str, l: &Labels) -> String {
     }
 }
 
-/// 이 모델이 GPU 용 권장 모델(Whisper)이면 "GPU 에 알맞음", 아니면 "CPU 에 알맞음".
+/// 이 모델이 GPU 용 권장 모델(Cohere 2.0)이면 "GPU 권장", 아니면 "CPU 권장".
 fn fit_label<'a>(entry: &CatalogEntry, l: &'a Labels) -> &'a str {
     if entry.id == voice_models::recommended(true) {
         &l.fit_gpu
@@ -609,7 +609,7 @@ mod tests {
     }
 
     fn entry() -> &'static CatalogEntry {
-        &CATALOG[0]
+        &CATALOG[1]
     }
 
     #[test]
@@ -691,10 +691,10 @@ mod tests {
     #[test]
     fn banner_only_when_nothing_installed_and_idle() {
         let l = labels();
-        assert_eq!(banner_text(false, true, false, "Qwen", &l), "no model; Qwen recommended");
-        assert_eq!(banner_text(true, true, false, "Qwen", &l), "");
-        assert_eq!(banner_text(false, false, false, "Qwen", &l), "");
-        assert_eq!(banner_text(false, true, true, "Qwen", &l), "");
+        assert_eq!(banner_text(false, true, false, "Nano", &l), "no model; Nano recommended");
+        assert_eq!(banner_text(true, true, false, "Nano", &l), "");
+        assert_eq!(banner_text(false, false, false, "Nano", &l), "");
+        assert_eq!(banner_text(false, true, true, "Nano", &l), "");
     }
 
     #[test]
@@ -702,13 +702,6 @@ mod tests {
         let t = consent_text(entry(), "/home/u/.local/share/unim/models", &labels());
         for needle in [entry().title, entry().repo, entry().license, "MB", "/home/u/.local/share/unim/models", "note"] {
             assert!(t.contains(needle), "missing {needle}");
-        }
-    }
-
-    #[test]
-    fn catalog_never_offers_dys_models() {
-        for e in CATALOG.iter() {
-            assert!(!e.id.as_str().contains("ko-dys"));
         }
     }
 }

@@ -3,8 +3,7 @@
 //! 모델 파일은 패키지에 넣지 않고(수백 MB) 사용자가 동의한 뒤 받는다(`unim-voice --download-model`).
 //! 이 모듈은 std + `dirs` 만 쓴다 — HTTP·해시는 unim-voice 의 download.rs 에 있다.
 //!
-//! **받을 수 있는 모델은 [`CATALOG`] 의 공개 모델 둘뿐이다.** 구음장애 학습판(`*-ko-dys`)은 배포 보류
-//! 중이라 카탈로그에도, 링크에도, 지우기 대상에도 넣지 않는다(`catalog_is_public_only` 시험이 지킨다).
+//! **받을 수 있는 모델은 [`CATALOG`] 의 Cohere Transcribe 2.0 두 가지(Q4_K_M)뿐이다.**
 //! 고정한 커밋·sha256·크기를 바꿀 때는 셋을 함께 갱신한다.
 
 use std::io;
@@ -33,33 +32,33 @@ pub struct CatalogEntry {
     pub page_url: &'static str,
 }
 
-/// 받을 수 있는 공개 모델(2026-12-08 Hugging Face API 로 확인한 값).
+/// 받을 수 있는 모델(2026-12-10 Hugging Face API 로 확인한 값).
 pub const CATALOG: [CatalogEntry; 2] = [
     CatalogEntry {
-        id: VoiceModel::WhisperTurbo,
-        title: "Whisper large-v3-turbo",
-        repo: "handy-computer/whisper-large-v3-turbo-gguf",
-        commit: "18ada752005f5fddef499256f9a458d0b37a203a",
-        file: "whisper-large-v3-turbo-Q8_0.gguf",
-        size: 886_381_728,
-        sha256: "257aa7ec9121c22c167d5e2c49e3e76b4ba0e6e27ebc13074eba0a80f8190220",
-        license: "MIT",
-        page_url: "https://huggingface.co/handy-computer/whisper-large-v3-turbo-gguf",
+        id: VoiceModel::CohereTranscribe2,
+        title: "Cohere Transcribe 2.0",
+        repo: "handy-computer/cohere-transcribe-2.0-gguf",
+        commit: "c5ee570b152bafdede71a08da15a10526d889209",
+        file: "cohere-transcribe-2.0-Q4_K_M.gguf",
+        size: 1_404_711_296,
+        sha256: "27ce7f9d9a69bf00353e8d69a17a4a79f070fad993a3e836ab76514589da8890",
+        license: "Apache-2.0",
+        page_url: "https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf",
     },
     CatalogEntry {
-        id: VoiceModel::Qwen3Asr06b,
-        title: "Qwen3-ASR 0.6B",
-        repo: "handy-computer/Qwen3-ASR-0.6B-gguf",
-        commit: "7e7c69a577fa2725dfedbe34b5e999336e30a19b",
-        file: "Qwen3-ASR-0.6B-Q8_0.gguf",
-        size: 850_423_456,
-        sha256: "f081b2d5e23bd669d92cc331d722a8a0681943b8e6f34b48996fd5c319b5acd8",
+        id: VoiceModel::CohereTranscribe2Nano,
+        title: "Cohere Transcribe 2.0 Nano",
+        repo: "handy-computer/cohere-transcribe-2.0-nano-gguf",
+        commit: "e964315c3683c5c767418452ccce0819f455ac11",
+        file: "cohere-transcribe-2.0-nano-Q4_K_M.gguf",
+        size: 334_728_224,
+        sha256: "96685bb54510d43e6cd7c729d02931a232466721cc4de3cec5d5d4f3438bcf81",
         license: "Apache-2.0",
-        page_url: "https://huggingface.co/handy-computer/Qwen3-ASR-0.6B-gguf",
+        page_url: "https://huggingface.co/handy-computer/cohere-transcribe-2.0-nano-gguf",
     },
 ];
 
-/// 받을 수 있는 모델이면 그 항목. `Auto`·구음장애 학습판은 `None`.
+/// 받을 수 있는 모델이면 그 항목. `Auto` 는 `None`.
 pub fn catalog_entry(m: VoiceModel) -> Option<&'static CatalogEntry> {
     CATALOG.iter().find(|e| e.id == m)
 }
@@ -70,34 +69,20 @@ pub fn download_url(e: &CatalogEntry) -> String {
 }
 
 /// 모델 → 찾아볼 파일 이름들(첫째가 기본 이름). `Auto` 는 빈 목록.
-/// Qwen 기본판은 예전 개발용 소문자 이름도 받아준다(NTFS 에서는 어차피 같은 파일).
 pub fn file_names(m: VoiceModel) -> &'static [&'static str] {
     match m {
         VoiceModel::Auto => &[],
-        VoiceModel::WhisperTurbo => &["whisper-large-v3-turbo-Q8_0.gguf"],
-        VoiceModel::WhisperTurboKoDys => &["whisper-turbo-ko-dys-Q8_0.gguf"],
-        VoiceModel::Qwen3Asr06bKoDys => &["qwen3-asr-0.6b-ko-dys-Q8_0.gguf"],
-        VoiceModel::Qwen3Asr06b => &["Qwen3-ASR-0.6B-Q8_0.gguf", "qwen3-asr-0.6b-Q8_0.gguf"],
+        VoiceModel::CohereTranscribe2 => &["cohere-transcribe-2.0-Q4_K_M.gguf"],
+        VoiceModel::CohereTranscribe2Nano => &["cohere-transcribe-2.0-nano-Q4_K_M.gguf"],
     }
 }
 
-/// 자동 선택의 후보 순서. GPU 면 whisper 구음장애 → whisper 기본 → Qwen 구음장애 → Qwen 기본,
-/// CPU 면 Qwen 구음장애 → Qwen 기본 → whisper 구음장애 → whisper 기본.
-pub fn auto_order(gpu: bool) -> [VoiceModel; 4] {
+/// 자동 선택의 후보 순서. GPU 면 Cohere 2.0 → Nano, CPU 면 Nano → Cohere 2.0.
+pub fn auto_order(gpu: bool) -> [VoiceModel; 2] {
     if gpu {
-        [
-            VoiceModel::WhisperTurboKoDys,
-            VoiceModel::WhisperTurbo,
-            VoiceModel::Qwen3Asr06bKoDys,
-            VoiceModel::Qwen3Asr06b,
-        ]
+        [VoiceModel::CohereTranscribe2, VoiceModel::CohereTranscribe2Nano]
     } else {
-        [
-            VoiceModel::Qwen3Asr06bKoDys,
-            VoiceModel::Qwen3Asr06b,
-            VoiceModel::WhisperTurboKoDys,
-            VoiceModel::WhisperTurbo,
-        ]
+        [VoiceModel::CohereTranscribe2Nano, VoiceModel::CohereTranscribe2]
     }
 }
 
@@ -113,12 +98,12 @@ pub fn uses_gpu(backend: VoiceBackend, any_gpu: bool, any_discrete: bool) -> boo
 }
 
 /// 이 장치에 권장하는 받을 수 있는 모델 — `auto_order` 에서 카탈로그에 있는 첫 항목
-/// (GPU: Whisper, CPU: Qwen).
+/// (GPU: Cohere 2.0, CPU: Cohere Nano).
 pub fn recommended(gpu: bool) -> VoiceModel {
     auto_order(gpu)
         .into_iter()
         .find(|m| catalog_entry(*m).is_some())
-        .unwrap_or(VoiceModel::WhisperTurbo)
+        .unwrap_or(VoiceModel::CohereTranscribe2)
 }
 
 /// 사용자 모델 폴더 — Linux `~/.local/share/unim/models`, Windows `%LOCALAPPDATA%\unim\models`
@@ -208,21 +193,16 @@ pub fn install_state_default(m: VoiceModel) -> InstallState {
     install_state(m, &search_dirs())
 }
 
-/// 어느 모델이든(구음장애 학습판 파일 포함) 하나라도 설치돼 있는가 — "모델이 없다" 안내 판정용.
+/// 어느 모델이든 하나라도 설치돼 있는가 — "모델이 없다" 안내 판정용.
 pub fn any_model_installed() -> bool {
     let dirs = search_dirs();
-    [
-        VoiceModel::WhisperTurbo,
-        VoiceModel::WhisperTurboKoDys,
-        VoiceModel::Qwen3Asr06bKoDys,
-        VoiceModel::Qwen3Asr06b,
-    ]
-    .into_iter()
-    .any(|m| file_names(m).iter().any(|n| dirs.iter().any(|d| d.join(n).is_file())))
+    CATALOG
+        .iter()
+        .any(|e| file_names(e.id).iter().any(|n| dirs.iter().any(|d| d.join(n).is_file())))
 }
 
 /// 사용자 폴더의 모델 파일과 `.part` 를 지운다. 지운 게 있으면 `true`.
-/// 카탈로그에 없는 모델(`Auto`·구음장애 학습판)은 거부한다 — 시스템 폴더는 건드리지 않는다.
+/// 카탈로그에 없는 모델(`Auto`)은 거부한다 — 시스템 폴더는 건드리지 않는다.
 /// `busy(part)` 가 `true` 인 `.part`(다른 프로세스가 받는 중)가 하나라도 있으면 아무것도 지우지 않고
 /// `ErrorKind::WouldBlock` 으로 거절한다. 잠금 검사는 코어에 의존성을 늘리지 않으려고 부르는 쪽이 넘긴다
 /// (`unim_gui_common::voice_model_download::remove_model`).
@@ -271,16 +251,15 @@ mod tests {
     }
 
     #[test]
-    fn catalog_is_public_only() {
-        for e in &CATALOG {
-            for s in [e.title, e.repo, e.file, e.page_url, e.id.as_str(), &download_url(e)] {
-                assert!(!s.contains("ko-dys"), "{s}");
-            }
-        }
-        assert!(catalog_entry(VoiceModel::WhisperTurboKoDys).is_none());
-        assert!(catalog_entry(VoiceModel::Qwen3Asr06bKoDys).is_none());
-        assert!(catalog_entry(VoiceModel::Auto).is_none());
+    fn catalog_has_two_cohere_entries() {
         assert_eq!(CATALOG.len(), 2);
+        assert!(catalog_entry(VoiceModel::Auto).is_none());
+        assert_eq!(CATALOG[0].size, 1_404_711_296);
+        assert_eq!(CATALOG[1].size, 334_728_224);
+        for e in &CATALOG {
+            assert!(e.file.ends_with("-Q4_K_M.gguf"), "{}", e.file);
+            assert_eq!(e.license, "Apache-2.0");
+        }
     }
 
     #[test]
@@ -298,26 +277,10 @@ mod tests {
     }
 
     #[test]
-    fn qwen_legacy_name_accepted() {
-        let d = tmp("legacy");
-        let dirs = vec![d.clone()];
-        std::fs::write(d.join("qwen3-asr-0.6b-Q8_0.gguf"), b"x").unwrap();
-        // Windows 는 파일 이름 대소문자를 가리지 않아 정식 이름(대문자)으로 같은 파일을 찾는다.
-        match install_state(VoiceModel::Qwen3Asr06b, &dirs) {
-            InstallState::InUserDir(p) => {
-                assert!(p.is_file(), "{p:?}");
-                assert!(p.to_string_lossy().eq_ignore_ascii_case(&d.join("qwen3-asr-0.6b-Q8_0.gguf").to_string_lossy()));
-            }
-            other => panic!("{other:?}"),
-        }
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
     fn install_state_partial_vs_full() {
         let (u, s) = (tmp("st-u"), tmp("st-s"));
         let dirs = vec![u.clone(), s.clone()];
-        let m = VoiceModel::WhisperTurbo;
+        let m = VoiceModel::CohereTranscribe2Nano;
         let name = file_names(m)[0];
         assert_eq!(install_state(m, &dirs), InstallState::Missing);
         std::fs::write(part_path(&u.join(name), catalog_entry(m).unwrap().sha256), b"12345").unwrap();
@@ -334,29 +297,27 @@ mod tests {
     fn remove_only_touches_user_dir_and_catalog() {
         let d = tmp("rm");
         let never = |_: &Path| false;
-        let q = file_names(VoiceModel::Qwen3Asr06b);
-        let sha = catalog_entry(VoiceModel::Qwen3Asr06b).unwrap().sha256;
-        std::fs::write(d.join(q[0]), b"x").unwrap();
-        std::fs::write(part_path(&d.join(q[1]), sha), b"x").unwrap();
-        std::fs::write(legacy_part_path(&d.join(q[0])), b"x").unwrap();
-        let dys = file_names(VoiceModel::Qwen3Asr06bKoDys)[0];
-        std::fs::write(d.join(dys), b"x").unwrap();
+        let m = VoiceModel::CohereTranscribe2;
+        let name = file_names(m)[0];
+        let sha = catalog_entry(m).unwrap().sha256;
+        std::fs::write(d.join(name), b"x").unwrap();
+        std::fs::write(part_path(&d.join(name), sha), b"x").unwrap();
+        std::fs::write(legacy_part_path(&d.join(name)), b"x").unwrap();
         std::fs::write(d.join("other.gguf"), b"x").unwrap();
-        assert!(remove_user_copy_in(VoiceModel::Qwen3Asr06b, &d, &never).unwrap());
-        assert!(!d.join(q[0]).exists() && !part_path(&d.join(q[1]), sha).exists());
-        assert!(!legacy_part_path(&d.join(q[0])).exists());
-        assert!(!remove_user_copy_in(VoiceModel::Qwen3Asr06b, &d, &never).unwrap());
-        // 구음장애 학습판·Auto 는 거부하고 파일도 그대로.
-        assert!(remove_user_copy_in(VoiceModel::Qwen3Asr06bKoDys, &d, &never).is_err());
+        assert!(remove_user_copy_in(m, &d, &never).unwrap());
+        assert!(!d.join(name).exists() && !part_path(&d.join(name), sha).exists());
+        assert!(!legacy_part_path(&d.join(name)).exists());
+        assert!(!remove_user_copy_in(m, &d, &never).unwrap());
+        // Auto 는 거부하고 다른 파일도 그대로.
         assert!(remove_user_copy_in(VoiceModel::Auto, &d, &never).is_err());
-        assert!(d.join(dys).exists() && d.join("other.gguf").exists());
+        assert!(d.join("other.gguf").exists());
         let _ = std::fs::remove_dir_all(&d);
     }
 
     #[test]
     fn remove_refuses_while_part_locked() {
         let d = tmp("rm-busy");
-        let m = VoiceModel::WhisperTurbo;
+        let m = VoiceModel::CohereTranscribe2Nano;
         let name = file_names(m)[0];
         let part = part_path(&d.join(name), catalog_entry(m).unwrap().sha256);
         std::fs::write(d.join(name), b"x").unwrap();
@@ -376,9 +337,11 @@ mod tests {
     }
 
     #[test]
-    fn recommended_gpu_whisper_cpu_qwen() {
-        assert_eq!(recommended(true), VoiceModel::WhisperTurbo);
-        assert_eq!(recommended(false), VoiceModel::Qwen3Asr06b);
+    fn recommended_gpu_cohere2_cpu_nano() {
+        assert_eq!(recommended(true), VoiceModel::CohereTranscribe2);
+        assert_eq!(auto_order(true), [VoiceModel::CohereTranscribe2, VoiceModel::CohereTranscribe2Nano]);
+        assert_eq!(auto_order(false), [VoiceModel::CohereTranscribe2Nano, VoiceModel::CohereTranscribe2]);
+        assert_eq!(recommended(false), VoiceModel::CohereTranscribe2Nano);
     }
 
     #[test]

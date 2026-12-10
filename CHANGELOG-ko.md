@@ -16,11 +16,12 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
   - 단축키 `Super+Shift+A` 로 켜고 끄기, 듣는 중 `Esc` 로 멈춤 (`unim-cli voice toggle|start|stop`)
   - 늘 떠 있는 작은 음성 막대(마이크·톱니 버튼) — 듣는 동안 소리 크기와 알아들은 글을 보여 주는 큰 막대로 커진다. GNOME 은 확장, 그 밖의 X11·Wayland 는 팝업 서비스가 그린다
   - 톱니 창에서 마이크·마이크 음량·켜고 끌 때 신호음·연산 장치를 바로 바꾼다
-  - 인식 모델 받기 — 설정 앱 「음성 입력」이나 `unim-cli voice model download` 에서 출처·라이선스·크기를 확인하고 동의한 뒤 받는다. 이 컴퓨터에 맞는 모델을 권장한다 (그래픽카드: whisper large-v3-turbo, CPU: Qwen3-ASR 0.6B)
-  - 인식 모델 선택 (`unim-cli config set voice-model`)과 연산 장치 선택 (자동·GPU·CPU, `voice-backend`) — 자동은 내장 그래픽만 있으면 CPU 로 돌린다
+  - 인식 모델 — Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB, 그래픽카드용)과 Cohere Transcribe 2.0 Nano(Q4_K_M, 약 335MB, CPU용), 둘 다 Apache-2.0. 설정 앱 「음성 입력」이나 `unim-cli voice model download` 에서 출처·라이선스·크기를 확인하고 동의한 뒤 받는다. 이 컴퓨터에 맞는 모델을 권장한다. 숫자는 아라비아 숫자로 적는다
+  - 인식 모델 선택 (`unim-cli config set voice-model`: auto·`cohere-transcribe-2.0`·`cohere-transcribe-2.0-nano`, 알 수 없는 옛 값은 auto 로 읽는다)과 연산 장치 선택 (자동·GPU·CPU, `voice-backend`) — 자동은 내장 그래픽만 있으면 CPU 로 돌린다
   - 듣는 중 글자를 치거나 다른 칸으로 옮기면 멈추고 처리 중인 마지막 구간은 버린다 (`voice-key-interrupt continue` 로 계속 듣기)
   - 받아쓴 글이 앞 글에 붙지 않게 커서 앞 글자를 보고 띄어 쓴다
   - 비밀번호·PIN 칸에서는 동작하지 않는다
+- 음성 입력이 transcribe.cpp 0.6.0 을 쓴다. `unim-voice` 를 빌드하려면 Rust 1.82 이상이 필요하다(나머지 워크스페이스는 1.78 로 빌드된다)
 - 외부 입력원이 글자를 확정하는 D-Bus 메서드 `CommitExternalText` (조합 중인 글자를 먼저 확정한 뒤 넣는다)
 
 ### 수정됨
@@ -35,8 +36,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 ### 알려진 문제
 
 - 음성 입력은 리눅스에서만 된다. Windows 판은 아직 없다
-- 음성 입력은 처음 한 번 인식 모델(약 850~890MB)을 받아야 한다
-- Qwen3-ASR 모델은 시각을 한자어로 적을 때가 있다 (「세 시」→「삼 시」)
+- 음성 입력은 처음 한 번 인식 모델(약 335MB 또는 1.4GB)을 받아야 한다
 - 인식 모델은 설정 앱과 CLI 에서만 바꿀 수 있다 (트레이 메뉴·GNOME 확장의 톱니 창에는 없다)
 
 ## [0.4.5] 2026-11-20

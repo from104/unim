@@ -748,8 +748,8 @@ mod tests {
     }
 
     #[test]
-    fn unknown_and_dys_ids_are_not_downloadable() {
-        for id in ["auto", "nope", "whisper-turbo-ko-dys", "qwen3-asr-0.6b-ko-dys"] {
+    fn unknown_and_old_ids_are_not_downloadable() {
+        for id in ["auto", "nope", "whisper-turbo", "qwen3-asr-0.6b"] {
             assert!(VoiceModel::parse(id).and_then(catalog_entry).is_none(), "{id}");
         }
     }
