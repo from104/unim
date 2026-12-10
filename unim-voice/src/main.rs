@@ -58,9 +58,10 @@ struct Cli {
     /// 동의는 호출한 쪽이 받는다. 중단된 `.part` 는 이어 받는다.
     #[arg(long = "download-model", value_name = "ID", conflicts_with_all = ["serve", "probe_hotkey"])]
     download_model: Option<String>,
-    /// (Windows 전용) 전역 단축키 Ctrl+Alt+Space 를 등록해 보고 곧 해제한다 — 다른 앱과 겹치는지 시험
-    #[arg(long, conflicts_with = "serve")]
-    probe_hotkey: bool,
+    /// (Windows 전용) 전역 단축키 조합(예: Ctrl+Alt+Insert)을 하나씩 등록해 보고 곧 해제한다 — 다른 앱과 겹치는지 시험.
+    /// 조합을 안 주면 후보 5개 전체
+    #[arg(long, conflicts_with = "serve", num_args = 0.., value_name = "COMBO")]
+    probe_hotkey: Option<Vec<String>>,
     /// 상주 모드: D-Bus 서비스 org.atit.unim.Voice 로 마이크 입력을 받는다
     #[arg(long)]
     serve: bool,
@@ -162,9 +163,9 @@ fn run(cli: Cli) -> Result<(), String> {
         println!("auto\t{}", if auto_gpu { "gpu" } else { "cpu" });
         return Ok(());
     }
-    if cli.probe_hotkey {
+    if let Some(_combos) = &cli.probe_hotkey {
         #[cfg(windows)]
-        return hotkey::probe();
+        return hotkey::probe(_combos);
         #[cfg(not(windows))]
         return Err("--probe-hotkey 는 Windows 전용이다".to_string());
     }

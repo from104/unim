@@ -109,6 +109,8 @@ jobs:
           }
           if (-not (Get-ChildItem "$stage/ggml-*.dll")) { throw "ggml-*.dll 이 산출물에 없다" }
           Copy-Item scripts/ci/voice-probe-README.txt "$stage/README.txt"
+          Copy-Item scripts/ci/voice-pc-check.cmd, scripts/ci/voice-pc-check.ps1 $stage
+          Copy-Item scripts/ci/voice-probe-samples "$stage/voice-probe-samples" -Recurse
           Copy-Item NOTICE "$stage/NOTICE.txt"
           Copy-Item LICENSES/transcribe-cpp.LICENSE "$stage/LICENSE-transcribe-cpp.txt"
           Copy-Item LICENSES/transcribe-cpp-THIRD-PARTY.md "$stage/THIRD-PARTY-LICENSES.md"

@@ -17,6 +17,198 @@ pub mod cell_flags {
     pub const BOOKMARKED: u32 = 0x10;
 }
 
+/// 음성 입력(Windows) 와이어 확장 — `docs/dev/architecture/voice-windows-wire.md` 동결.
+///
+/// 기존 `WireMsg`(팝업·토스트)는 건드리지 않는다. 새 메시지는 별도 봉투 `VoiceFrame` 이고
+/// 같은 파이프·같은 줄 JSON·같은 `v`(=1)를 쓴다. 수신 쪽은 먼저 `WireMsg` 로 읽어 `cmd` 를
+/// 보고, `voice_wire::is_voice_cmd(cmd)` 이면 같은 줄을 `VoiceFrame` 으로 다시 읽는다.
+/// 옛 수신자는 모르는 `cmd` 를 무시하므로(기존 규칙) 음성 미설치·구버전 조합에서도 안전하다.
+/// 필드 추가는 반드시 `#[serde(default)]` + 설계서 갱신 + `WIRE_VERSION` 유지.
+/// unim-tsf/src/popup_ipc.rs 와 unim-popup-win/src/protocol.rs 양쪽에 동일 사본(드리프트 시험).
+#[allow(dead_code)] // 사용처는 허브(W4)·음성(W3) 구현 단계에서 붙는다.
+pub mod voice_wire {
+    use serde::{Deserialize, Serialize};
+
+    /// 음성 상태 문자열 — Linux D-Bus `org.atit.unim.Voice` 의 `State`/`StateChanged` 와 동일.
+    pub mod state {
+        pub const LOADING: &str = "loading";
+        pub const IDLE: &str = "idle";
+        pub const LISTENING: &str = "listening";
+        pub const PROCESSING: &str = "processing";
+    }
+
+    /// `voice_cmd.action` 값 — D-Bus 메서드 `Toggle`/`Start`/`Stop`/`Cancel` 과 같은 뜻.
+    /// `interrupt` 는 키 입력 멈춤(`take_voice_interrupt`)으로 Linux 에서는 `Cancel` 로 보낸다.
+    pub mod action {
+        pub const TOGGLE: &str = "toggle";
+        pub const START: &str = "start";
+        pub const STOP: &str = "stop";
+        pub const CANCEL: &str = "cancel";
+        pub const INTERRUPT: &str = "interrupt";
+    }
+
+    /// `commit_ack.reason` 값. 성공이면 빈 문자열.
+    pub mod reason {
+        pub const PASSWORD: &str = "password";
+        pub const STALE: &str = "stale";
+        pub const EDIT_FAILED: &str = "edit_failed";
+        pub const NO_CONTEXT: &str = "no_context";
+        pub const NO_FOCUS: &str = "no_focus";
+        pub const TIMEOUT: &str = "timeout";
+    }
+
+    /// `hello.role` 값.
+    pub const ROLE_VOICE: &str = "voice";
+
+    /// 모든 음성 확장 `cmd` 이름(수신 분기용). `VoiceMsg` 의 태그와 같아야 한다(시험으로 고정).
+    pub const VOICE_CMDS: [&str; 17] = [
+        "focus",
+        "blur",
+        "commit_ack",
+        "voice_stop",
+        "voice_interrupt",
+        "commit_text",
+        "voice_active",
+        "hello",
+        "voice_state",
+        "voice_level",
+        "voice_result",
+        "voice_unrecognized",
+        "voice_model_missing",
+        "voice_commit",
+        "hotkey_status",
+        "voice_cmd",
+        "reload_config",
+    ];
+
+    pub fn is_voice_cmd(cmd: &str) -> bool {
+        VOICE_CMDS.contains(&cmd)
+    }
+
+    /// 등록하지 못한 단축키 1건. `code` 는 `GetLastError`(예: 1409 = 이미 등록됨), 파싱 실패는 0.
+    #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+    pub struct HotkeyFailure {
+        #[serde(default)]
+        pub combo: String,
+        #[serde(default)]
+        pub code: u32,
+    }
+
+    /// 음성 확장 메시지 본체(`cmd` 가 태그). 방향은 설계서 표 참조.
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    #[serde(tag = "cmd", rename_all = "snake_case")]
+    pub enum VoiceMsg {
+        /// TSF→허브: 포커스 획득. `hwnd`=최상위 창, `password`=비밀번호/PIN 칸 여부.
+        Focus {
+            #[serde(default)]
+            hwnd: u64,
+            #[serde(default)]
+            password: bool,
+        },
+        /// TSF→허브: 포커스가 문서 없음으로 감.
+        Blur,
+        /// TSF→허브 / 허브→음성: 삽입 결과.
+        CommitAck {
+            #[serde(default)]
+            id: u64,
+            #[serde(default)]
+            committed: bool,
+            #[serde(default)]
+            reason: String,
+        },
+        /// TSF→허브: 듣는 중 Esc (`take_voice_stop`) → 음성 `Stop`.
+        VoiceStop,
+        /// TSF→허브: 듣는 중 본문·커서 키 (`take_voice_interrupt`) → 음성 `Cancel`.
+        VoiceInterrupt,
+        /// 허브→TSF: 포커스 주인에게 받아쓴 글을 넣으라고 함.
+        CommitText {
+            #[serde(default)]
+            id: u64,
+            #[serde(default)]
+            text: String,
+        },
+        /// 허브→TSF: 듣는 중 여부(`listening`·`processing`) — 엔진 `set_voice_active` 용.
+        VoiceActive {
+            #[serde(default)]
+            active: bool,
+        },
+        /// 음성→허브: 연결 직후 자기소개. `version` = unim-voice 앱 버전 문자열.
+        Hello {
+            #[serde(default)]
+            role: String,
+            #[serde(default)]
+            version: String,
+        },
+        /// 음성→허브: `state::*` 문자열.
+        VoiceState {
+            #[serde(default)]
+            state: String,
+        },
+        /// 음성→허브: 소리 크기(0~1, 약 0.1초마다)와 말 여부.
+        VoiceLevel {
+            #[serde(default)]
+            level: f64,
+            #[serde(default)]
+            speaking: bool,
+        },
+        /// 음성→허브: 인식한 글과 실제 입력 여부(D-Bus `Result`).
+        VoiceResult {
+            #[serde(default)]
+            text: String,
+            #[serde(default)]
+            committed: bool,
+        },
+        /// 음성→허브: 알아듣지 못함(D-Bus `Unrecognized`).
+        VoiceUnrecognized,
+        /// 음성→허브: 인식 모델 파일 없음(D-Bus `ModelMissing`).
+        VoiceModelMissing,
+        /// 음성→허브: 구간 인식 끝, 포커스 칸에 넣어 달라고 요청.
+        VoiceCommit {
+            #[serde(default)]
+            id: u64,
+            #[serde(default)]
+            text: String,
+        },
+        /// 음성→허브: 전역 단축키 등록 결과(실패가 있으면 토스트).
+        HotkeyStatus {
+            #[serde(default)]
+            ok: Vec<String>,
+            #[serde(default)]
+            failed: Vec<HotkeyFailure>,
+        },
+        /// 허브→음성: 작은 막대 마이크 버튼·Esc·키 입력 멈춤. `action::*`.
+        VoiceCmd {
+            #[serde(default)]
+            action: String,
+        },
+        /// 허브→음성: 설정 파일을 지금 다시 읽으라(톱니 패널·설정 앱이 바꾼 직후). 2초 mtime 확인의 보강.
+        ReloadConfig,
+    }
+
+    /// 줄 JSON 1건 = 공통 머리 + `VoiceMsg`. `pid` 는 로그용 — 신원은 연결의 커널 pid 로만 판단한다.
+    #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+    pub struct VoiceFrame {
+        pub v: u32,
+        #[serde(default)]
+        pub pid: u32,
+        #[serde(default)]
+        pub seq: u64,
+        #[serde(flatten)]
+        pub msg: VoiceMsg,
+    }
+
+    impl VoiceFrame {
+        pub fn new(pid: u32, seq: u64, msg: VoiceMsg) -> Self {
+            Self { v: super::WIRE_VERSION, pid, seq, msg }
+        }
+
+        /// 줄 끝 개행 없이 직렬화(전송 쪽이 `\n` 을 붙인다).
+        pub fn to_line(&self) -> String {
+            serde_json::to_string(self).unwrap_or_default()
+        }
+    }
+}
+
 /// 역방향(렌더러→TSF) 이벤트 서브타입 상수 — 설계서 §11.D 동결. 양 크레이트 동일.
 pub mod evt_kind {
     pub const CELL_CLICK: &str = "cell_click";
@@ -554,5 +746,152 @@ mod tests {
         assert_eq!(line, GOLDEN_RENDER_LINE);
         assert!(!line.contains("\"evt\""));
         assert!(!line.contains("\"row\""));
+    }
+
+    // ─── 음성 확장(voice_wire) — 골든 줄·왕복·드리프트 ─────────────────────────
+    use super::voice_wire::{self, HotkeyFailure, VoiceFrame, VoiceMsg};
+
+    fn voice_cases() -> Vec<(VoiceMsg, &'static str)> {
+        vec![
+            (
+                VoiceMsg::Focus { hwnd: 123456, password: false },
+                r#"{"v":1,"pid":4242,"seq":3,"cmd":"focus","hwnd":123456,"password":false}"#,
+            ),
+            (VoiceMsg::Blur, r#"{"v":1,"pid":4242,"seq":3,"cmd":"blur"}"#),
+            (
+                VoiceMsg::CommitAck { id: 17, committed: false, reason: "password".into() },
+                r#"{"v":1,"pid":4242,"seq":3,"cmd":"commit_ack","id":17,"committed":false,"reason":"password"}"#,
+            ),
+            (VoiceMsg::VoiceStop, r#"{"v":1,"pid":4242,"seq":3,"cmd":"voice_stop"}"#),
+            (VoiceMsg::VoiceInterrupt, r#"{"v":1,"pid":4242,"seq":3,"cmd":"voice_interrupt"}"#),
+            (
+                VoiceMsg::CommitText { id: 17, text: "안녕하세요".into() },
+                r#"{"v":1,"pid":4242,"seq":3,"cmd":"commit_text","id":17,"text":"안녕하세요"}"#,
+            ),
+            (
+                VoiceMsg::VoiceActive { active: true },
+                r#"{"v":1,"pid":4242,"seq":3,"cmd":"voice_active","active":true}"#,
+            ),
+            (
+                VoiceMsg::Hello { role: voice_wire::ROLE_VOICE.into(), version: "0.5.0".into() },
+                r#"{"v":1,"pid":4242,"seq":3,"cmd":"hello","role":"voice","version":"0.5.0"}"#,
+            ),
+            (
+                VoiceMsg::VoiceState { state: voice_wire::state::LISTENING.into() },
+                r#"{"v":1,"pid":4242,"seq":3,"cmd":"voice_state","state":"listening"}"#,
+            ),
+            (
+                VoiceMsg::VoiceLevel { level: 0.5, speaking: true },
+                r#"{"v":1,"pid":4242,"seq":3,"cmd":"voice_level","level":0.5,"speaking":true}"#,
+            ),
+            (
+                VoiceMsg::VoiceResult { text: "안녕".into(), committed: true },
+                r#"{"v":1,"pid":4242,"seq":3,"cmd":"voice_result","text":"안녕","committed":true}"#,
+            ),
+            (
+                VoiceMsg::VoiceUnrecognized,
+                r#"{"v":1,"pid":4242,"seq":3,"cmd":"voice_unrecognized"}"#,
+            ),
+            (
+                VoiceMsg::VoiceModelMissing,
+                r#"{"v":1,"pid":4242,"seq":3,"cmd":"voice_model_missing"}"#,
+            ),
+            (
+                VoiceMsg::VoiceCommit { id: 17, text: "안녕하세요".into() },
+                r#"{"v":1,"pid":4242,"seq":3,"cmd":"voice_commit","id":17,"text":"안녕하세요"}"#,
+            ),
+            (
+                VoiceMsg::HotkeyStatus {
+                    ok: vec!["Shift+F8".into()],
+                    failed: vec![HotkeyFailure { combo: "F9".into(), code: 1409 }],
+                },
+                r#"{"v":1,"pid":4242,"seq":3,"cmd":"hotkey_status","ok":["Shift+F8"],"failed":[{"combo":"F9","code":1409}]}"#,
+            ),
+            (
+                VoiceMsg::VoiceCmd { action: voice_wire::action::TOGGLE.into() },
+                r#"{"v":1,"pid":4242,"seq":3,"cmd":"voice_cmd","action":"toggle"}"#,
+            ),
+            (VoiceMsg::ReloadConfig, r#"{"v":1,"pid":4242,"seq":3,"cmd":"reload_config"}"#),
+        ]
+    }
+
+    #[test]
+    fn voice_golden_lines_byte_equal_and_roundtrip() {
+        for (msg, golden) in voice_cases() {
+            let frame = VoiceFrame::new(4242, 3, msg.clone());
+            let line = frame.to_line();
+            assert_eq!(line, golden, "voice wire serialization drifted: {msg:?}");
+            assert!(!line.contains('\n'));
+            let parsed: VoiceFrame = serde_json::from_str(golden).unwrap();
+            assert_eq!(parsed, frame, "{golden}");
+            // 옛 봉투(WireMsg)로도 읽혀 cmd 분기가 가능해야 한다.
+            let envelope: WireMsg = serde_json::from_str(golden).unwrap();
+            assert!(voice_wire::is_voice_cmd(&envelope.cmd), "{}", envelope.cmd);
+        }
+    }
+
+    #[test]
+    fn voice_cmds_list_matches_enum_tags() {
+        let cases = voice_cases();
+        assert_eq!(cases.len(), voice_wire::VOICE_CMDS.len());
+        for (msg, _) in &cases {
+            let line = VoiceFrame::new(0, 0, msg.clone()).to_line();
+            let envelope: WireMsg = serde_json::from_str(&line).unwrap();
+            assert!(voice_wire::is_voice_cmd(&envelope.cmd), "{}", envelope.cmd);
+        }
+        for cmd in ["render", "hide", "ping", "shutdown", "toast", "evt", "nope"] {
+            assert!(!voice_wire::is_voice_cmd(cmd), "{cmd}");
+        }
+    }
+
+    #[test]
+    fn voice_missing_fields_default_and_unknown_ignored() {
+        let f: VoiceFrame =
+            serde_json::from_str(r#"{"v":1,"cmd":"commit_ack","id":5,"future":[1]}"#).unwrap();
+        assert_eq!(
+            f.msg,
+            VoiceMsg::CommitAck { id: 5, committed: false, reason: String::new() }
+        );
+        assert_eq!((f.pid, f.seq), (0, 0));
+        let f: VoiceFrame = serde_json::from_str(r#"{"v":1,"cmd":"hotkey_status"}"#).unwrap();
+        assert_eq!(f.msg, VoiceMsg::HotkeyStatus { ok: vec![], failed: vec![] });
+        let f: VoiceFrame =
+            serde_json::from_str(r#"{"v":1,"cmd":"blur","pid":1,"seq":2,"extra":1}"#).unwrap();
+        assert_eq!(f.msg, VoiceMsg::Blur);
+    }
+
+    #[test]
+    fn voice_unknown_cmd_is_not_a_voice_frame_but_parses_as_wiremsg() {
+        let line = r#"{"v":1,"cmd":"future_thing","pid":1,"seq":2}"#;
+        assert!(serde_json::from_str::<VoiceFrame>(line).is_err());
+        let m: WireMsg = serde_json::from_str(line).unwrap();
+        assert!(!voice_wire::is_voice_cmd(&m.cmd));
+    }
+
+    #[test]
+    fn voice_state_strings_match_dbus_interface() {
+        assert_eq!(voice_wire::state::LOADING, "loading");
+        assert_eq!(voice_wire::state::IDLE, "idle");
+        assert_eq!(voice_wire::state::LISTENING, "listening");
+        assert_eq!(voice_wire::state::PROCESSING, "processing");
+        let src = include_str!("../../unim-voice/src/serve.rs");
+        for s in ["\"loading\"", "\"idle\"", "\"listening\"", "\"processing\""] {
+            assert!(src.contains(s), "serve.rs 상태 문자열 {s} 가 바뀜 — voice_wire::state 갱신");
+        }
+    }
+
+    #[test]
+    fn voice_wire_module_matches_tsf_copy() {
+        let a = normalized_block(THIS_SRC, "pub mod voice_wire {");
+        let b = normalized_block(TSF_POPUP_IPC_SRC, "pub mod voice_wire {");
+        assert_eq!(a, b, "voice_wire drifted between unim-popup-win/protocol.rs and unim-tsf/popup_ipc.rs");
+        assert!(a.contains("pub enum VoiceMsg"));
+    }
+
+    #[test]
+    fn voice_does_not_change_existing_wiremsg_or_goldens() {
+        assert_eq!(wire_msg_field_names(THIS_SRC).last().map(String::as_str), Some("toast"));
+        assert_eq!(serde_json::to_string(&golden_msg()).unwrap(), GOLDEN_RENDER_LINE);
+        assert_eq!(WIRE_VERSION, 1);
     }
 }
