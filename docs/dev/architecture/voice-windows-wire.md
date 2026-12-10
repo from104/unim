@@ -43,6 +43,7 @@
 | `voice_result` | V→H | `text`, `committed` | 구간 처리 끝 (D-Bus `Result`) |
 | `voice_unrecognized` | V→H | — | 알아듣지 못함 (D-Bus `Unrecognized`) |
 | `voice_model_missing` | V→H | — | 켜 달라는데 모델 없음 (D-Bus `ModelMissing`) |
+| `voice_error` | V→H | `kind`, `message` | 마이크를 열지 못함. `kind` = `mic_permission`·`mic_busy`·`mic_missing`·`mic_other`(모르는 값은 `mic_other` 로 취급), `message` = 로그용 한 줄. Linux D-Bus 에는 대응 신호 없음. 옛 허브는 모르는 `cmd` 라 무시 |
 | `voice_commit` | V→H | `id`, `text` | 구간 인식 끝, 입력 요청. `id` 는 음성이 올리는 번호 |
 | `hotkey_status` | V→H | `ok:[combo]`, `failed:[{combo,code}]` | 시작·설정 다시 읽기 후 단축키 등록 결과. `code`=GetLastError(1409=이미 등록됨), 파싱 실패 0 |
 | `voice_cmd` | H→V | `action` = `toggle`·`start`·`stop`·`cancel`·`interrupt` | 막대 마이크 버튼(`toggle`), Esc(`stop`), 키 입력 멈춤(`interrupt`) |
@@ -113,6 +114,14 @@ H──voice_active{false}──▶T
 (단축키/버튼) V: 모델 없음 → voice_model_missing──▶H
 H: 막대 "모델 없음 — 눌러서 설정" 표시 (voice_state 는 idle 유지)
 사용자 클릭 → 허브가 설정 앱을 음성 카드로 연다(허브 내부 처리, 와이어 없음)
+```
+
+### 4.6.1 마이크 열기 실패
+
+```
+(단축키/버튼) V: 마이크 열기 실패 → voice_error{kind,message}──▶H;  V: idle 로 돌아감(voice_state)
+H: 큰 막대를 주황 안내 모양으로 6초, 두 줄 글(kind 별). mic_permission 만 클릭 가능 →
+   `ms-settings:privacy-microphone` 을 ShellExecute(막대는 포커스를 받지 않음). 나머지는 클릭 투과.
 ```
 
 ### 4.7 단축키 등록 실패 토스트

@@ -56,11 +56,19 @@ pub mod voice_wire {
         pub const TIMEOUT: &str = "timeout";
     }
 
+    /// `voice_error.kind` 값. 모르는 값은 수신 쪽이 `MIC_OTHER` 처럼 다룬다.
+    pub mod error_kind {
+        pub const MIC_PERMISSION: &str = "mic_permission";
+        pub const MIC_BUSY: &str = "mic_busy";
+        pub const MIC_MISSING: &str = "mic_missing";
+        pub const MIC_OTHER: &str = "mic_other";
+    }
+
     /// `hello.role` 값.
     pub const ROLE_VOICE: &str = "voice";
 
     /// 모든 음성 확장 `cmd` 이름(수신 분기용). `VoiceMsg` 의 태그와 같아야 한다(시험으로 고정).
-    pub const VOICE_CMDS: [&str; 17] = [
+    pub const VOICE_CMDS: [&str; 18] = [
         "focus",
         "blur",
         "commit_ack",
@@ -74,6 +82,7 @@ pub mod voice_wire {
         "voice_result",
         "voice_unrecognized",
         "voice_model_missing",
+        "voice_error",
         "voice_commit",
         "hotkey_status",
         "voice_cmd",
@@ -161,6 +170,13 @@ pub mod voice_wire {
         VoiceUnrecognized,
         /// 음성→허브: 인식 모델 파일 없음(D-Bus `ModelMissing`).
         VoiceModelMissing,
+        /// 음성→허브: 마이크를 열지 못함. `kind` = `error_kind::*`, `message` = 사람이 읽는 한 줄(로그용).
+        VoiceError {
+            #[serde(default)]
+            kind: String,
+            #[serde(default)]
+            message: String,
+        },
         /// 음성→허브: 구간 인식 끝, 포커스 칸에 넣어 달라고 요청.
         VoiceCommit {
             #[serde(default)]
@@ -794,6 +810,10 @@ mod tests {
             (
                 VoiceMsg::VoiceModelMissing,
                 r#"{"v":1,"pid":4242,"seq":3,"cmd":"voice_model_missing"}"#,
+            ),
+            (
+                VoiceMsg::VoiceError { kind: "mic_permission".into(), message: "거부".into() },
+                r#"{"v":1,"pid":4242,"seq":3,"cmd":"voice_error","kind":"mic_permission","message":"거부"}"#,
             ),
             (
                 VoiceMsg::VoiceCommit { id: 17, text: "안녕하세요".into() },

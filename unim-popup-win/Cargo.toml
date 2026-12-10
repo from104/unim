@@ -34,6 +34,8 @@ windows = { version = "0.62", features = [
     "Win32_Graphics_DirectWrite",
     "Win32_Graphics_Dxgi_Common",
     "Win32_UI_WindowsAndMessaging",
+    # 마이크 권한 안내 막대가 ms-settings: 를 연다(voice_bar::open_mic_privacy).
+    "Win32_UI_Shell",
     "Win32_UI_Accessibility",
     "Win32_UI_HiDpi",
     # I11: 후보 팝업 UIA 제공자(IRawElementProviderSimple) — VARIANT 반환 메서드가

@@ -171,6 +171,13 @@ impl VoiceLink for PipeLink {
         self.0.send(VoiceMsg::VoiceModelMissing);
     }
 
+    fn error(&self, kind: &str, message: &str) {
+        self.0.send(VoiceMsg::VoiceError {
+            kind: kind.to_string(),
+            message: message.to_string(),
+        });
+    }
+
     fn commit(&self, text: &str) -> Result<bool, String> {
         let sh = &self.0;
         if !sh.connected() {

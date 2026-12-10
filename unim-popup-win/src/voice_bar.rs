@@ -75,6 +75,7 @@ struct Drag {
     start_cursor: POINT,
     start_center: (i32, i32),
     nomodel: bool,
+    micperm: bool,
 }
 
 struct Bar {
@@ -253,6 +254,27 @@ pub(crate) unsafe fn draw_glyph(hdc: HDC, glyph: &str, r: &RECT, color: u32, px:
     );
     SelectObject(hdc, old);
     let _ = DeleteObject(f.into());
+}
+
+/// Windows 설정 > 개인 정보 > 마이크를 연다. 막대는 포커스를 받지 않고(NOACTIVATE) 설정 창만 앞에 온다.
+pub(crate) fn open_mic_privacy() {
+    use windows::core::HSTRING;
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    // SAFETY: 널이 아닌 UTF-16 문자열 포인터만 전달하는 셸 호출.
+    let ok = unsafe {
+        let op: HSTRING = "open".into();
+        let file: HSTRING = logic::MIC_PRIVACY_URI.into();
+        let h = ShellExecuteW(
+            None,
+            PCWSTR(op.as_ptr()),
+            PCWSTR(file.as_ptr()),
+            PCWSTR::null(),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        );
+        h.0 as usize > 32
+    };
+    logln!("voice_bar: open ms-settings mic privacy ok={ok}");
 }
 
 /// 설정 앱을 띄운다 — 허브와 같은 폴더의 `unim-settings.exe`, 없으면 PATH.
@@ -454,7 +476,10 @@ fn refresh() {
         },
         BarMode::Small | BarMode::Big(_) => unsafe {
             // 클릭을 받는 모양: 작은 막대·모델 없음 안내. 나머지 큰 막대는 투과.
-            let clickable = matches!(mode, BarMode::Small | BarMode::Big(Look::NoModel));
+            let clickable = matches!(
+                mode,
+                BarMode::Small | BarMode::Big(Look::NoModel | Look::MicPermission)
+            );
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let want = if clickable {
                 ex & !(WS_EX_TRANSPARENT.0 as isize)
@@ -712,7 +737,9 @@ unsafe fn paint_big(
     fill_circle(hdc, dot_cx, cy, sf(DOT_RADIUS * grow), dot_color);
     let glyph = match look {
         Look::Done => GLYPH_CHECK,
-        Look::Refused | Look::Unclear | Look::NoModel | Look::Notice => GLYPH_WARN,
+        Look::Refused | Look::Unclear | Look::NoModel | Look::Notice | Look::MicPermission => {
+            GLYPH_WARN
+        },
         _ => GLYPH_MIC,
     };
     let ir = RECT {
@@ -763,7 +790,7 @@ unsafe fn paint_big(
     // 글: 제목(22px bold) + 부제(15px).
     let (title, sub) = match look {
         Look::Done => (look.texts().0.to_string(), logic::shorten(&result_text)),
-        Look::Notice => {
+        Look::Notice | Look::MicPermission => {
             let mut it = result_text.splitn(2, '\n');
             (
                 it.next().unwrap_or("").to_string(),
@@ -863,6 +890,7 @@ unsafe fn on_lbutton_down(hwnd: HWND, lp: LPARAM) {
     let mut cur = POINT::default();
     let _ = GetCursorPos(&mut cur);
     let nomodel = matches!(BAR.with(|b| b.borrow().mode), BarMode::Big(Look::NoModel));
+    let micperm = matches!(BAR.with(|b| b.borrow().mode), BarMode::Big(Look::MicPermission));
     BAR.with(|b| {
         let mut b = b.borrow_mut();
         let start_center = b
@@ -875,6 +903,7 @@ unsafe fn on_lbutton_down(hwnd: HWND, lp: LPARAM) {
             start_cursor: cur,
             start_center,
             nomodel,
+            micperm,
         });
         b.pressed = Some(hit);
     });
@@ -927,6 +956,14 @@ unsafe fn on_lbutton_up(hwnd: HWND) {
     let _ = InvalidateRect(Some(hwnd), None, false);
     if d.tracker.is_dragging() {
         save_position();
+        return;
+    }
+    // 마이크 권한 안내: 어디를 눌러도 Windows 마이크 개인 정보 설정을 연다.
+    if d.micperm {
+        open_mic_privacy();
+        BAR.with(|b| b.borrow_mut().result = None);
+        let _ = KillTimer(Some(hwnd), TIMER_RESULT);
+        refresh();
         return;
     }
     // 모델 없음 안내: 어디를 눌러도 설정을 연다.

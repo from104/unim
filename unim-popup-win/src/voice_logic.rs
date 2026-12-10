@@ -24,6 +24,8 @@ pub enum Look {
     NoModel,
     /// 허브 안내(단축키 전부 실패·음성 프로그램 꺼짐 등). 글은 결과 문자열에 `제목\n부제`.
     Notice,
+    /// 마이크 권한 꺼짐 안내 — `Notice` 와 같은 모양, 누르면 Windows 개인 정보 > 마이크 설정을 연다.
+    MicPermission,
 }
 
 impl Look {
@@ -35,7 +37,7 @@ impl Look {
             Look::Speaking => 0xf38ba8,
             Look::Processing => 0xf9e2af,
             Look::Done => 0xa6e3a1,
-            Look::Refused | Look::Unclear | Look::NoModel | Look::Notice => 0xfab387,
+            Look::Refused | Look::Unclear | Look::NoModel | Look::Notice | Look::MicPermission => 0xfab387,
         }
     }
 
@@ -54,7 +56,7 @@ impl Look {
             Look::Refused => ("입력 못 함", "입력칸을 눌러 주세요"),
             Look::Unclear => ("못 알아들었어요", "다시 말해 주세요"),
             Look::NoModel => ("음성 모델이 없어요", "눌러서 설정에서 받기"),
-            Look::Notice => ("", ""),
+            Look::Notice | Look::MicPermission => ("", ""),
         }
     }
 }
@@ -92,6 +94,12 @@ pub fn known_reason(r: &str) -> bool {
     r.is_empty() || [PASSWORD, STALE, EDIT_FAILED, NO_CONTEXT, NO_FOCUS, TIMEOUT].contains(&r)
 }
 
+/// 와이어 계약이 정한 `voice_error.kind` 인가.
+pub fn known_error_kind(k: &str) -> bool {
+    use voice_wire::error_kind::*;
+    [MIC_PERMISSION, MIC_BUSY, MIC_MISSING, MIC_OTHER].contains(&k)
+}
+
 /// 와이어 계약이 정한 `voice_cmd.action` 인가.
 pub fn known_action(a: &str) -> bool {
     use voice_wire::action::*;
@@ -100,8 +108,28 @@ pub fn known_action(a: &str) -> bool {
 
 pub fn hold_for(look: Look) -> Duration {
     match look {
-        Look::NoModel | Look::Notice => NOMODEL_HOLD,
+        Look::NoModel | Look::Notice | Look::MicPermission => NOMODEL_HOLD,
         _ => RESULT_HOLD,
+    }
+}
+
+/// 마이크 권한 안내를 누르면 여는 Windows 설정 주소.
+pub const MIC_PRIVACY_URI: &str = "ms-settings:privacy-microphone";
+
+/// `voice_error.kind` → 큰 막대 모양과 두 줄 글(`제목\n부제`). 모르는 kind 는 `mic_other`.
+pub fn mic_error_notice(kind: &str) -> (Look, &'static str) {
+    use voice_wire::error_kind::*;
+    match kind {
+        MIC_PERMISSION => (
+            Look::MicPermission,
+            "마이크를 쓸 수 없어요\nWindows 설정 → 개인 정보 → 마이크에서 허용해 주세요",
+        ),
+        MIC_BUSY => (
+            Look::Notice,
+            "마이크를 다른 앱이 쓰고 있어요\n잠시 뒤 다시 해 주세요",
+        ),
+        MIC_MISSING => (Look::Notice, "마이크가 없어요\n마이크를 연결해 주세요"),
+        _ => (Look::Notice, "마이크를 열지 못했어요\n로그를 확인해 주세요"),
     }
 }
 
@@ -647,6 +675,26 @@ mod tests {
         let bar = Rect::new(900, 980, 120, 64);
         let (x, y) = menu_origin(&bar, (300, 400), &mons, 8);
         assert!(!overlaps(&Rect::new(x, y, 300, 400), &bar));
+    }
+
+    #[test]
+    fn mic_error_notice_mapping() {
+        use voice_wire::error_kind::*;
+        let (l, t) = mic_error_notice(MIC_PERMISSION);
+        assert_eq!(l, Look::MicPermission);
+        assert!(t.starts_with("마이크를 쓸 수 없어요\n"));
+        assert_eq!(mic_error_notice(MIC_BUSY).0, Look::Notice);
+        assert!(mic_error_notice(MIC_BUSY).1.contains("다른 앱"));
+        assert!(mic_error_notice(MIC_MISSING).1.starts_with("마이크가 없어요\n"));
+        // 모르는 kind 는 mic_other 와 같다.
+        assert_eq!(mic_error_notice("zzz"), mic_error_notice(MIC_OTHER));
+        assert!(mic_error_notice(MIC_OTHER).1.starts_with("마이크를 열지 못했어요\n"));
+        for k in [MIC_PERMISSION, MIC_BUSY, MIC_MISSING, MIC_OTHER, "x"] {
+            assert_eq!(mic_error_notice(k).1.lines().count(), 2, "{k}");
+            assert_eq!(hold_for(mic_error_notice(k).0), Duration::from_secs(6));
+        }
+        assert!(known_error_kind(MIC_OTHER) && !known_error_kind("zzz"));
+        assert_eq!(MIC_PRIVACY_URI, "ms-settings:privacy-microphone");
     }
 
     #[test]

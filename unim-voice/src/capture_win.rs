@@ -33,6 +33,8 @@ const CHUNK: usize = 1600;
 /// 이만큼 계속 무음(전부 0)이면 경고 로그 — 음소거·권한·잘못 고른 장치.
 const DEAD_AIR_WARN: Duration = Duration::from_secs(3);
 const E_ACCESSDENIED: i32 = 0x8007_0005_u32 as i32;
+/// 기본 마이크가 아예 없을 때 `GetDefaultAudioEndpoint` 가 내는 `HRESULT_FROM_WIN32(ERROR_NOT_FOUND)`.
+const E_NOTFOUND: i32 = 0x8007_0490_u32 as i32;
 const AUDCLNT_E_DEVICE_INVALIDATED: i32 = 0x8889_0004_u32 as i32;
 const AUDCLNT_E_DEVICE_IN_USE: i32 = 0x8889_000A_u32 as i32;
 
@@ -68,6 +70,22 @@ fn describe(e: &windows::core::Error, what: &str) -> String {
         AUDCLNT_E_DEVICE_INVALIDATED => format!("{what}: 마이크가 빠졌거나 바뀌었어요"),
         c => format!("{what}: {} (0x{:08X})", e.message().trim(), c as u32),
     }
+}
+
+/// 열기 실패의 종류 — `voice_error.kind`. 허브 막대가 이걸로 안내 글을 고른다.
+fn classify(e: &windows::core::Error) -> &'static str {
+    use crate::wire::voice_wire::error_kind::*;
+    match e.code().0 {
+        E_ACCESSDENIED => MIC_PERMISSION,
+        AUDCLNT_E_DEVICE_IN_USE => MIC_BUSY,
+        AUDCLNT_E_DEVICE_INVALIDATED | E_NOTFOUND => MIC_MISSING,
+        _ => MIC_OTHER,
+    }
+}
+
+/// `describe` 에 종류 꼬리표를 붙인다(`serve::split_mic_error` 가 떼어 간다) — 마이크 열기 경로 전용.
+fn open_err(e: &windows::core::Error, what: &str) -> String {
+    crate::serve::tag_mic_error(classify(e), &describe(e, what))
 }
 
 fn pwstr_to_string(p: PWSTR) -> String {
@@ -185,7 +203,7 @@ pub fn open(mic: &str, sink: AudioSink) -> Result<Box<dyn Recording>, String> {
     }
     let stop = Arc::new(AtomicBool::new(false));
     let stop_event = unsafe { CreateEventW(None, true, false, PCWSTR::null()) }
-        .map_err(|e| describe(&e, "이벤트를 만들지 못함"))?;
+        .map_err(|e| open_err(&e, "이벤트를 만들지 못함"))?;
     let stop_raw = stop_event.0 as isize;
     let (ready_tx, ready_rx) = mpsc::channel::<Result<String, String>>();
     let (mic_s, flag) = (mic.to_string(), stop.clone());
@@ -227,11 +245,11 @@ struct Opened {
 }
 
 fn open_device(mic: &str) -> Result<Opened, String> {
-    let en = enumerator().map_err(|e| describe(&e, "마이크 목록을 열지 못함"))?;
+    let en = enumerator().map_err(|e| open_err(&e, "마이크 목록을 열지 못함"))?;
     let default = || unsafe { en.GetDefaultAudioEndpoint(eCapture, eConsole) };
     let (dev, named) = if mic.is_empty() {
         (
-            default().map_err(|e| describe(&e, "기본 마이크를 찾지 못함"))?,
+            default().map_err(|e| open_err(&e, "기본 마이크를 찾지 못함"))?,
             false,
         )
     } else {
@@ -242,7 +260,7 @@ fn open_device(mic: &str) -> Result<Opened, String> {
             _ => {
                 eprintln!("unim-voice: 고른 마이크를 쓸 수 없어 기본 마이크로 듣습니다");
                 (
-                    default().map_err(|e| describe(&e, "기본 마이크를 찾지 못함"))?,
+                    default().map_err(|e| open_err(&e, "기본 마이크를 찾지 못함"))?,
                     false,
                 )
             }
@@ -250,7 +268,7 @@ fn open_device(mic: &str) -> Result<Opened, String> {
     };
     let name = friendly_name(&dev);
     let client: IAudioClient = unsafe { dev.Activate(CLSCTX_ALL, None) }
-        .map_err(|e| describe(&e, "마이크를 열지 못함"))?;
+        .map_err(|e| open_err(&e, "마이크를 열지 못함"))?;
     // 16 kHz mono f32 — 포맷을 OS 가 장치 포맷에서 변환해 준다.
     let fmt = WAVEFORMATEX {
         wFormatTag: 3, // WAVE_FORMAT_IEEE_FLOAT
@@ -266,9 +284,9 @@ fn open_device(mic: &str) -> Result<Opened, String> {
         | AUDCLNT_STREAMFLAGS_EVENTCALLBACK;
     // 버퍼 0.2초(100 ns 단위). 이벤트 구동 공유 모드는 주기 0.
     unsafe { client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 2_000_000, 0, &fmt, None) }
-        .map_err(|e| describe(&e, "마이크를 열지 못함"))?;
+        .map_err(|e| open_err(&e, "마이크를 열지 못함"))?;
     let event = unsafe { CreateEventW(None, false, false, PCWSTR::null()) }
-        .map_err(|e| describe(&e, "이벤트를 만들지 못함"))?;
+        .map_err(|e| open_err(&e, "이벤트를 만들지 못함"))?;
     let setup = (|| -> Result<IAudioCaptureClient, windows::core::Error> {
         unsafe { client.SetEventHandle(event)? };
         unsafe { client.GetService::<IAudioCaptureClient>() }
@@ -279,7 +297,7 @@ fn open_device(mic: &str) -> Result<Opened, String> {
             unsafe {
                 let _ = CloseHandle(event);
             }
-            return Err(describe(&e, "마이크를 열지 못함"));
+            return Err(open_err(&e, "마이크를 열지 못함"));
         }
     };
     let label = match (named, name.is_empty()) {
@@ -314,7 +332,7 @@ fn capture_thread(
         unsafe {
             let _ = CloseHandle(opened.event);
         }
-        let _ = ready.send(Err(describe(&e, "녹음을 시작하지 못함")));
+        let _ = ready.send(Err(open_err(&e, "녹음을 시작하지 못함")));
         return;
     }
     let _ = ready.send(Ok(opened.label.clone()));

@@ -82,9 +82,33 @@ pub trait VoiceLink: Send {
     fn unrecognized(&self);
     /// 켜 달라고 했는데 인식 모델 파일이 없다.
     fn model_missing(&self);
+    /// 마이크를 열지 못했다. `kind` 는 `voice_wire::error_kind::*` 문자열. 기본은 아무것도 안 한다
+    /// (Linux D-Bus 에는 이 신호가 없다 — Windows 파이프 링크만 허브에 알린다).
+    fn error(&self, _kind: &str, _message: &str) {}
     /// 글을 입력칸에 넣어 달라고 한다. `Ok(true)` 입력됨, `Ok(false)` 거부(입력칸 없음·비밀번호 칸 등).
     /// 응답(Windows 는 `commit_ack`)을 기다려 돌려준다.
     fn commit(&self, text: &str) -> Result<bool, String>;
+}
+
+/// 마이크 열기 실패 글에 붙이는 분류 꼬리표 `[mic_permission] 글` — 문자열 경로(`Host::open_mic` 의
+/// `Err(String)`)를 바꾸지 않고 종류를 실어 나른다. 꼬리표가 없으면(Linux 등) `mic_other`.
+#[cfg(any(windows, test))]
+pub fn tag_mic_error(kind: &str, message: &str) -> String {
+    format!("[{kind}] {message}")
+}
+
+/// [`tag_mic_error`] 의 역. 모르는 꼬리표·꼬리표 없음은 `(MIC_OTHER, 원문)` — 원문은 그대로 돌려준다.
+pub fn split_mic_error(e: &str) -> (&'static str, &str) {
+    // 와이어 모듈은 Linux 비시험 빌드에 없어 문자열을 여기에 둔다 — 시험이 `voice_wire::error_kind` 와 같은지 본다.
+    const MIC_OTHER: &str = "mic_other";
+    for kind in ["mic_permission", "mic_busy", "mic_missing", MIC_OTHER] {
+        if let Some(rest) = e.strip_prefix('[').and_then(|r| r.strip_prefix(kind)) {
+            if let Some(msg) = rest.strip_prefix("] ") {
+                return (kind, msg);
+            }
+        }
+    }
+    (MIC_OTHER, e)
 }
 
 /// 한 번 열린 녹음. `stop` 으로 닫는다.
@@ -458,7 +482,9 @@ impl Worker {
                 self.set_state(VoiceState::Listening);
             }
             Err(e) => {
-                eprintln!("unim-voice: 마이크를 열지 못함: {e}");
+                let (kind, msg) = split_mic_error(&e);
+                eprintln!("unim-voice: 마이크를 열지 못함: {msg}");
+                self.link.error(kind, msg);
                 // 준비 직후 바로 켜다 실패하면 아직 loading 이라 막대가 남는다 — idle 로 내린다.
                 self.set_state(VoiceState::Idle);
             }
@@ -615,6 +641,12 @@ mod tests {
         fn model_missing(&self) {
             self.log.lock().unwrap().push("model_missing".into());
         }
+        fn error(&self, kind: &str, message: &str) {
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("error:{kind}:{message}"));
+        }
         fn commit(&self, text: &str) -> Result<bool, String> {
             self.log.lock().unwrap().push(format!("commit:{text}"));
             self.commit_result.clone()
@@ -668,10 +700,15 @@ mod tests {
         cancel_in_transcribe: Option<Arc<AtomicBool>>,
         /// 마이크를 여는 순간 `Cancel` 이 도착한 것처럼 버림 플래그를 세운다.
         cancel_on_open: Option<Arc<AtomicBool>>,
+        /// 있으면 마이크 열기가 이 글로 실패한다.
+        open_error: Option<String>,
     }
     impl Host for FakeHost {
         fn open_mic(&self, _: &str, _: AudioSink) -> Result<Box<dyn Recording>, String> {
             self.log.lock().unwrap().push("mic:open".into());
+            if let Some(e) = &self.open_error {
+                return Err(e.clone());
+            }
             if let Some(c) = &self.cancel_on_open {
                 c.store(true, Ordering::SeqCst);
             }
@@ -772,6 +809,7 @@ mod tests {
             has_model,
             cancel_in_transcribe: cancel_in_transcribe.then(|| cancel.clone()),
             cancel_on_open: cancel_on_open.then(|| cancel.clone()),
+            open_error: None,
         };
         run(Box::new(link), Box::new(host), rx, tx, cancel, opts(model)).unwrap();
         let v = log.lock().unwrap().clone();
@@ -859,6 +897,7 @@ mod tests {
             has_model: false,
             cancel_in_transcribe: None,
             cancel_on_open: None,
+            open_error: None,
         };
         run(
             Box::new(link),
@@ -870,6 +909,56 @@ mod tests {
         )
         .unwrap();
         assert_eq!(*log.lock().unwrap(), strs(&["model_missing", "state:idle"]));
+    }
+
+    /// 마이크 열기 실패의 꼬리표 왕복 — 꼬리표 없는 글(Linux)은 `mic_other`·원문 그대로.
+    #[test]
+    fn mic_error_tag_roundtrip() {
+        use crate::wire::voice_wire::error_kind::*;
+        // serve.rs 안 문자열이 와이어 상수와 같다.
+        assert_eq!(split_mic_error("[mic_permission] x").0, MIC_PERMISSION);
+        assert_eq!(split_mic_error("[mic_busy] x").0, MIC_BUSY);
+        assert_eq!(split_mic_error("[mic_missing] x").0, MIC_MISSING);
+        assert_eq!(split_mic_error("[mic_other] x").0, MIC_OTHER);
+        for k in [MIC_PERMISSION, MIC_BUSY, MIC_MISSING, MIC_OTHER] {
+            assert_eq!(split_mic_error(&tag_mic_error(k, "글 [a] b")), (k, "글 [a] b"));
+        }
+        assert_eq!(split_mic_error("arecord 실패"), (MIC_OTHER, "arecord 실패"));
+        assert_eq!(split_mic_error("[mic_zzz] x"), (MIC_OTHER, "[mic_zzz] x"));
+        assert_eq!(split_mic_error("[mic_busy]x"), (MIC_OTHER, "[mic_busy]x"));
+    }
+
+    /// 마이크를 못 열면 링크에 `error` 가 한 번 가고 idle 로 돌아간다.
+    #[test]
+    fn open_mic_failure_reports_error() {
+        let log: Log = Arc::default();
+        let (tx, rx) = mpsc::channel::<Msg>();
+        tx.send(Msg::Cmd(Cmd::Start)).unwrap();
+        tx.send(Msg::Cmd(Cmd::Quit)).unwrap();
+        let link = FakeLink {
+            log: log.clone(),
+            commit_result: Ok(true),
+        };
+        let host = FakeHost {
+            log: log.clone(),
+            has_model: true,
+            cancel_in_transcribe: None,
+            cancel_on_open: None,
+            open_error: Some(tag_mic_error("mic_permission", "권한 꺼짐")),
+        };
+        run(
+            Box::new(link),
+            Box::new(host),
+            rx,
+            tx,
+            Arc::new(AtomicBool::new(false)),
+            opts(Some("/fake.gguf")),
+        )
+        .unwrap();
+        let l = log.lock().unwrap().clone();
+        assert!(l.contains(&"error:mic_permission:권한 꺼짐".to_string()), "{l:?}");
+        assert_eq!(l.iter().filter(|x| x.starts_with("error:")).count(), 1);
+        assert_eq!(l.last().map(String::as_str), Some("state:idle"), "{l:?}");
     }
 
     /// 올라 있는 경로와 다시 찾은 경로를 견줘 유지·다시 올리기·없음을 정한다.

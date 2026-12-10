@@ -357,6 +357,7 @@ impl VoiceHub {
             | VoiceMsg::VoiceResult { .. }
             | VoiceMsg::VoiceUnrecognized
             | VoiceMsg::VoiceModelMissing
+            | VoiceMsg::VoiceError { .. }
             | VoiceMsg::VoiceCommit { .. }
             | VoiceMsg::HotkeyStatus { .. } => {
                 if !is_voice_conn {
@@ -506,6 +507,12 @@ impl VoiceHub {
             }
             VoiceMsg::VoiceUnrecognized => voice_bar::show_result(Look::Unclear, String::new()),
             VoiceMsg::VoiceModelMissing => voice_bar::show_result(Look::NoModel, String::new()),
+            VoiceMsg::VoiceError { kind, message } => {
+                let known = logic::known_error_kind(&kind);
+                logln!("hub: voice_error kind={kind} (known={known}) message={message}");
+                let (look, text) = logic::mic_error_notice(&kind);
+                voice_bar::show_result(look, text.to_string());
+            }
             VoiceMsg::VoiceCommit { id, text } => self.on_commit(id, text),
             VoiceMsg::HotkeyStatus { ok, failed } => {
                 logln!("hub: hotkey_status ok={} failed={}", ok.len(), failed.len());
