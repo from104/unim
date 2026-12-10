@@ -21,8 +21,6 @@
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
      xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
 
-  <?include $(var.VoiceDllsWxi) ?>
-
   <Product Id="*"
            Name="UNIM Voice Input"
            Language="1033"
@@ -144,5 +142,7 @@
                            RebootPrompt="no" />
 
     <Property Id="ARPCOMMENTS" Value="UNIM on-device voice input add-on" />
+    <!-- DLL 컴포넌트: CI 가 gen-voice-wxi.ps1 로 만든 조각 (DirectoryRef + ComponentGroup) -->
+    <?include $(var.VoiceDllsWxi) ?>
   </Product>
 </Wix>

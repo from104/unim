@@ -21,7 +21,6 @@ if (-not ($dlls | Where-Object { $_.Name -like 'ggml*.dll' })) { throw "ggml*.dl
 $sb = New-Object System.Text.StringBuilder
 [void]$sb.AppendLine('<?xml version="1.0" encoding="UTF-8"?>')
 [void]$sb.AppendLine('<Include xmlns="http://schemas.microsoft.com/wix/2006/wi">')
-[void]$sb.AppendLine('  <Fragment>')
 [void]$sb.AppendLine('    <DirectoryRef Id="VOICEDIR">')
 foreach ($d in $dlls) {
     $id = 'voice_dll_' + ($d.BaseName -replace '[^A-Za-z0-9_]', '_')
@@ -31,15 +30,12 @@ foreach ($d in $dlls) {
     [void]$sb.AppendLine('      </Component>')
 }
 [void]$sb.AppendLine('    </DirectoryRef>')
-[void]$sb.AppendLine('  </Fragment>')
-[void]$sb.AppendLine('  <Fragment>')
 [void]$sb.AppendLine('    <ComponentGroup Id="VoiceDlls">')
 foreach ($d in $dlls) {
     $id = 'voice_dll_' + ($d.BaseName -replace '[^A-Za-z0-9_]', '_')
     [void]$sb.AppendLine("      <ComponentRef Id=`"c_$id`" />")
 }
 [void]$sb.AppendLine('    </ComponentGroup>')
-[void]$sb.AppendLine('  </Fragment>')
 [void]$sb.AppendLine('</Include>')
 [System.IO.File]::WriteAllText($Out, $sb.ToString(), (New-Object System.Text.UTF8Encoding($false)))
 Write-Host "gen-voice-wxi: DLL $($dlls.Count)개 -> $Out"
