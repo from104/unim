@@ -119,7 +119,7 @@ unsafe fn set_composition_reading(context: &ITfContext, ec: u32, range: &ITfRang
 /// TSF 는 `ITfRange::SetText` 만으로는 문서의 caret 을 옮기지 않는다. 옮기지 않으면
 /// 다음 `InsertTextAtSelection` 이 직전 텍스트 "앞"에서 일어나 음절이 거꾸로 쌓인다
 /// ("안녕" → "녕안"). 매 SetText 직후 호출해 방지한다.
-unsafe fn move_caret_to_end(context: &ITfContext, ec: u32, range: &ITfRange) -> Result<()> {
+pub(crate) unsafe fn move_caret_to_end(context: &ITfContext, ec: u32, range: &ITfRange) -> Result<()> {
     let end = range.Clone()?;
     end.Collapse(ec, TF_ANCHOR_END)?;
     let mut sel = TF_SELECTION {
@@ -200,7 +200,7 @@ unsafe fn select_composition(
 /// 있는데, 교체 range 를 selection 으로 명시하면 그 영역이 reconversion 대상으로
 /// 확정돼 result-string 까지 안전히 덮어쓴다. 조합용(interim-char) selection 과
 /// 달리 fInterimChar=FALSE 로 둔다(미확정 표시 불필요, 즉시 교체 확정).
-unsafe fn select_replacement_range(context: &ITfContext, ec: u32, range: &ITfRange) -> Result<()> {
+pub(crate) unsafe fn select_replacement_range(context: &ITfContext, ec: u32, range: &ITfRange) -> Result<()> {
     let r = range.Clone()?;
     let mut sel = TF_SELECTION {
         range: ManuallyDrop::new(Some(r)),
@@ -222,7 +222,7 @@ unsafe fn select_replacement_range(context: &ITfContext, ec: u32, range: &ITfRan
 /// TF_E_DISCONNECTED 를 돌려주는 경우가 많은데, 폴백이 없으면 조합 자체가
 /// 조용히 실패한다(= wezterm 에서 한글 입력 안 됨). GUI 클라이언트는 1순위
 /// 경로를 그대로 타므로 동작 변화 없음. (SampleIME `_InsertAtSelection` 패턴)
-unsafe fn acquire_insert_range(context: &ITfContext, ec: u32) -> Result<ITfRange> {
+pub(crate) unsafe fn acquire_insert_range(context: &ITfContext, ec: u32) -> Result<ITfRange> {
     match context.cast::<ITfInsertAtSelection>() {
         Ok(insert) => match insert.InsertTextAtSelection(ec, TF_IAS_QUERYONLY, &[]) {
             Ok(range) => {

@@ -385,6 +385,21 @@ pub enum RevEvent {
     ExpandToggle,
     /// 팝업 밖 클릭 → 취소.
     OutsideCancel,
+    /// 음성(Windows): 허브가 포커스 앱에 받아쓴 글을 넣으라고 함(`commit_text`).
+    /// 팝업 stale 판정을 타지 않고 `rev_drain_and_apply` 가 apply 앞에서 따로 처리한다.
+    VoiceCommit { id: u64, text: VoiceText },
+    /// 음성(Windows): 듣는 중 여부 변경(`voice_active`) — 엔진 `set_voice_active` 용.
+    VoiceActive { active: bool },
+}
+
+/// 받아쓴 글 — `Debug` 로 평문이 로그에 새지 않게 길이만 찍는다.
+#[derive(Clone)]
+pub struct VoiceText(pub String);
+
+impl std::fmt::Debug for VoiceText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "<{} chars>", self.0.chars().count())
+    }
 }
 
 /// 마샬링된 역이벤트 1건 (식별 메타데이터 포함).
@@ -562,6 +577,8 @@ enum Cmd {
         msg: WireMsg,
         queued_at: std::time::Instant,
     },
+    /// 음성(Windows) 확장 프레임 — 음성 설치 시에만 만들어진다.
+    Voice { frame: voice_wire::VoiceFrame },
 }
 
 /// 팝업 IPC 클라이언트. worker 스레드를 소유하며 비차단 큐로 통신한다.
@@ -776,6 +793,97 @@ impl PopupClient {
     }
 }
 
+// ── 음성(Windows) 송신 — 음성 미설치면 전부 no-op(파이프 트래픽 0) ──────────────
+
+impl PopupClient {
+    /// 음성 확장 프레임 1건을 worker 로 보낸다. **키 경로 비차단**: `try_send` 만, 가득 차면 폐기.
+    /// 음성이 설치돼 있지 않으면 아무것도 하지 않는다(종전과 비트 단위 동일 동작).
+    fn send_voice(&mut self, msg: voice_wire::VoiceMsg, tag: &str) {
+        if !voice_installed() {
+            return;
+        }
+        self.seq += 1;
+        let frame = voice_wire::VoiceFrame::new(std::process::id(), self.seq, msg);
+        dbg_log(&format!("popup_ipc: send voice cmd={tag} seq={}", self.seq));
+        match self.tx.try_send(Cmd::Voice { frame }) {
+            Ok(()) => {}
+            Err(TrySendError::Full(_)) => {
+                dbg_log(&format!("popup_ipc: queue full, dropped voice cmd={tag}"));
+            }
+            Err(TrySendError::Disconnected(_)) => {
+                dbg_log(&format!("popup_ipc: worker disconnected, dropped voice cmd={tag}"));
+            }
+        }
+    }
+
+    /// 포커스 획득 — `hwnd`=최상위 창, `password`=비밀번호/PIN 칸 여부.
+    pub fn send_focus(&mut self, hwnd: u64, password: bool) {
+        self.send_voice(voice_wire::VoiceMsg::Focus { hwnd, password }, "focus");
+    }
+
+    /// 포커스가 문서 없음으로 감.
+    pub fn send_blur(&mut self) {
+        self.send_voice(voice_wire::VoiceMsg::Blur, "blur");
+    }
+
+    /// `commit_text` 처리 결과. 성공이면 `reason` 은 빈 문자열.
+    pub fn send_commit_ack(&mut self, id: u64, committed: bool, reason: &str) {
+        self.send_voice(
+            voice_wire::VoiceMsg::CommitAck { id, committed, reason: reason.to_string() },
+            "commit_ack",
+        );
+    }
+
+    /// 듣는 중 Esc(`take_voice_stop`).
+    pub fn send_voice_stop(&mut self) {
+        self.send_voice(voice_wire::VoiceMsg::VoiceStop, "voice_stop");
+    }
+
+    /// 듣는 중 본문·커서 키(`take_voice_interrupt`).
+    pub fn send_voice_interrupt(&mut self) {
+        self.send_voice(voice_wire::VoiceMsg::VoiceInterrupt, "voice_interrupt");
+    }
+}
+
+/// 음성 입력이 설치돼 있는가 — `HKLM\SOFTWARE\atit.org\UNIM\Voice\InstallDir`(64비트 보기)를
+/// **프로세스당 한 번** 읽어 캐시한다(32비트 DLL 은 `RRF_SUBKEY_WOW6464KEY`). 거짓이면 이 모듈의 음성
+/// 송신·수신과 TSF 의 음성 후크는 전부 꺼져 종전 동작과 같다.
+pub fn voice_installed() -> bool {
+    static CACHE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *CACHE.get_or_init(|| {
+        let installed = read_voice_install_dir().is_some_and(|d| !d.is_empty());
+        dbg_log(&format!("voice: installed={installed} (HKLM Voice\\InstallDir, 프로세스당 1회)"));
+        installed
+    })
+}
+
+fn read_voice_install_dir() -> Option<String> {
+    use windows::core::{HSTRING, PCWSTR};
+    use windows::Win32::System::Registry::{
+        RegGetValueW, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RRF_SUBKEY_WOW6464KEY,
+    };
+    unsafe {
+        let subkey: HSTRING = "SOFTWARE\\atit.org\\UNIM\\Voice".into();
+        let value: HSTRING = "InstallDir".into();
+        let mut buf = [0u16; 520];
+        let mut size: u32 = (buf.len() * std::mem::size_of::<u16>()) as u32;
+        let rc = RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            PCWSTR(subkey.as_ptr()),
+            PCWSTR(value.as_ptr()),
+            RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
+            None,
+            Some(buf.as_mut_ptr() as *mut core::ffi::c_void),
+            Some(&mut size),
+        );
+        if rc.is_err() {
+            return None;
+        }
+        let nchars = (size as usize / std::mem::size_of::<u16>()).saturating_sub(1);
+        Some(String::from_utf16_lossy(&buf[..nchars.min(buf.len())]))
+    }
+}
+
 impl Default for PopupClient {
     fn default() -> Self {
         Self::new()
@@ -803,6 +911,8 @@ mod worker {
 
     /// 보류 토스트가 있을 때 연결을 다시 시도하는 주기.
     const PENDING_RETRY_INTERVAL: Duration = Duration::from_millis(200);
+    /// 음성 포커스 보유 중 연결 상태를 점검하는 주기.
+    const VOICE_RETRY_INTERVAL: Duration = Duration::from_millis(1000);
 
     use windows::core::PCWSTR;
     use windows::Win32::Foundation::{
@@ -925,6 +1035,11 @@ mod worker {
         /// 현재 연결에 대한 reader 서브스레드 세대 토큰. close 시 증가해 옛 reader
         /// 가 push 못 하도록 무효화한다 (핸들 재사용 race 방지).
         reader_gen: Arc<std::sync::atomic::AtomicU64>,
+        /// 마지막으로 보낸 음성 `focus` 프레임 — 재연결 때 다시 보내 허브가 포커스 주인을 알게 한다.
+        /// `blur` 면 비운다. 음성 미설치면 항상 None.
+        last_focus: Option<voice_wire::VoiceFrame>,
+        /// reader 가 (세대 변경 없이) 종료했는지 — 허브가 죽은 연결. worker 틱이 보고 닫는다.
+        dead: Arc<AtomicBool>,
     }
 
     impl PipeConn {
@@ -939,6 +1054,8 @@ mod worker {
                 last_spawn: None,
                 rev,
                 reader_gen: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+                last_focus: None,
+                dead: Arc::new(AtomicBool::new(false)),
             }
         }
 
@@ -997,6 +1114,7 @@ mod worker {
                 ) {
                     Ok(h) => {
                         self.handle = Some(h);
+                        self.dead.store(false, Ordering::SeqCst);
                         dbg_log("popup_ipc: connect success (duplex read|write)");
                         // 이 연결 전용 reader 서브스레드 기동 (역채널 ReadFile 블로킹).
                         self.spawn_reader(h);
@@ -1029,13 +1147,14 @@ mod worker {
         fn spawn_reader(&self, handle: HANDLE) {
             let rev = Arc::clone(&self.rev);
             let gen_arc = Arc::clone(&self.reader_gen);
+            let dead = Arc::clone(&self.dead);
             let my_gen = gen_arc.load(Ordering::SeqCst);
             // HANDLE 은 Send 아님 → raw isize 로 넘긴다.
             let raw: isize = handle.0 as isize;
             let spawn_res = std::thread::Builder::new()
                 .name("unim-popup-rev".to_string())
                 .spawn(move || {
-                    reader_loop(raw, rev, gen_arc, my_gen);
+                    reader_loop(raw, rev, gen_arc, my_gen, dead);
                 });
             if spawn_res.is_err() {
                 dbg_log("popup_ipc: reader thread spawn failed (reverse channel disabled)");
@@ -1044,6 +1163,10 @@ mod worker {
 
         /// 연결 직후 캐시 재전송 (렌더러 재시작/크래시 복원).
         fn on_connected(&mut self) {
+            if let Some(frame) = self.last_focus.clone() {
+                dbg_log("popup_ipc: reconnect → resend last voice focus");
+                self.write_msg(&frame);
+            }
             if let Some(msg) = self.last_render.clone() {
                 dbg_log(&format!(
                     "popup_ipc: reconnect → resend cached render seq={}",
@@ -1057,7 +1180,7 @@ mod worker {
         ///
         /// 반환: `true` = 처리 끝(전송 성공 또는 영구 폐기 — 직렬화 실패·과대 라인),
         /// `false` = 렌더러에 연결·전송하지 못함(보류 후 재시도할 가치가 있다).
-        fn write_msg(&mut self, msg: &WireMsg) -> bool {
+        fn write_msg<T: Serialize>(&mut self, msg: &T) -> bool {
             if !self.ensure() {
                 return false;
             }
@@ -1145,6 +1268,50 @@ mod worker {
             }
         }
 
+        /// 음성 프레임 1건 전송. `focus` 만 연결을 만든다(필요 시 허브 기동 폴백 포함). 그 밖
+        /// (`blur`·`commit_ack`·`voice_stop`·`voice_interrupt`)은 이미 연결돼 있을 때만 보낸다.
+        /// 실패해도 보류·재시도하지 않는다(재연결 시 마지막 `focus` 만 다시 보낸다).
+        fn send_voice(&mut self, frame: voice_wire::VoiceFrame) {
+            use voice_wire::VoiceMsg;
+            match &frame.msg {
+                VoiceMsg::Focus { .. } => {
+                    self.last_focus = Some(frame.clone());
+                    // ensure() 가 연결 직후 on_connected() 로 last_focus(=이 프레임)를 보내므로
+                    // 여기서 또 쓰면 중복이다 — 새로 연결됐는지 보려고 연결 여부를 먼저 본다.
+                    if self.handle.is_none() {
+                        let _ = self.ensure();
+                        return;
+                    }
+                    self.write_msg(&frame);
+                }
+                VoiceMsg::Blur => {
+                    self.last_focus = None;
+                    if self.handle.is_some() {
+                        self.write_msg(&frame);
+                    }
+                }
+                _ => {
+                    if self.handle.is_some() {
+                        self.write_msg(&frame);
+                    }
+                }
+            }
+        }
+
+        /// 1초 틱 — 죽은 연결을 닫고, 연결이 없으면(스폰 없이) 다시 잇는다. 연결되면 마지막 focus 재전송.
+        fn voice_tick(&mut self) {
+            if self.last_focus.is_none() {
+                return;
+            }
+            if self.dead.load(Ordering::SeqCst) {
+                dbg_log("popup_ipc: voice reader ended (hub gone) → close");
+                self.close();
+            }
+            if self.handle.is_none() && self.try_connect() {
+                self.on_connected();
+            }
+        }
+
         /// 단일 overlapped WriteFile. 성공 true. 실패 시 close 하고 false.
         /// B4-2: overlapped 라 reader 의 ReadFile 진행 중에도 즉시 시작된다(직렬화 없음).
         fn do_write(&mut self, bytes: &[u8]) -> bool {
@@ -1193,6 +1360,20 @@ mod worker {
         raw_handle: isize,
         rev: Arc<RevChannel>,
         gen_arc: Arc<std::sync::atomic::AtomicU64>,
+        my_gen: u64,
+        dead: Arc<AtomicBool>,
+    ) {
+        reader_loop_inner(raw_handle, rev, &gen_arc, my_gen);
+        // 세대가 그대로인데 끝났다면 상대(허브)가 연결을 끊은 것 — worker 가 닫고 다시 잇게 알린다.
+        if gen_arc.load(Ordering::SeqCst) == my_gen {
+            dead.store(true, Ordering::SeqCst);
+        }
+    }
+
+    fn reader_loop_inner(
+        raw_handle: isize,
+        rev: Arc<RevChannel>,
+        gen_arc: &Arc<std::sync::atomic::AtomicU64>,
         my_gen: u64,
     ) {
         let handle = HANDLE(raw_handle as *mut core::ffi::c_void);
@@ -1255,6 +1436,10 @@ mod worker {
             dbg_log(&format!("popup_rev: version mismatch v={} → ignore", msg.v));
             return;
         }
+        if voice_wire::is_voice_cmd(&msg.cmd) {
+            parse_voice_and_push(line, &msg.cmd, rev);
+            return;
+        }
         if msg.cmd != "evt" {
             dbg_log(&format!("popup_rev: non-evt cmd='{}' → ignore", msg.cmd));
             return;
@@ -1293,6 +1478,34 @@ mod worker {
         });
     }
 
+    /// 허브→TSF 음성 프레임(`commit_text`·`voice_active`)을 RevEvent 로 마샬링한다.
+    /// 음성 미설치면 무시한다. 받아쓴 글은 로그에 남기지 않는다(길이만).
+    fn parse_voice_and_push(line: &str, cmd: &str, rev: &Arc<RevChannel>) {
+        if !voice_installed() {
+            dbg_log(&format!("popup_rev: voice cmd='{cmd}' but voice not installed → ignore"));
+            return;
+        }
+        let frame: voice_wire::VoiceFrame = match serde_json::from_str(line) {
+            Ok(f) => f,
+            Err(e) => {
+                dbg_log(&format!("popup_rev: voice parse failed cmd='{cmd}': {e}"));
+                return;
+            }
+        };
+        let event = match frame.msg {
+            voice_wire::VoiceMsg::CommitText { id, text } => {
+                RevEvent::VoiceCommit { id, text: VoiceText(text) }
+            }
+            voice_wire::VoiceMsg::VoiceActive { active } => RevEvent::VoiceActive { active },
+            _ => {
+                dbg_log(&format!("popup_rev: voice cmd='{cmd}' not for TSF → ignore"));
+                return;
+            }
+        };
+        dbg_log(&format!("popup_rev: recv voice cmd='{cmd}' → marshal"));
+        rev.push(RevEnvelope { owner_hwnd: 0, seq: frame.seq, event });
+    }
+
     /// worker 메인 루프. 채널이 닫히면 종료.
     pub fn run(rx: Receiver<Cmd>, active: Arc<AtomicBool>, rev: Arc<RevChannel>) {
         dbg_log("popup_ipc: worker started");
@@ -1302,6 +1515,13 @@ mod worker {
         loop {
             let cmd = if pending.is_pending() {
                 match rx.recv_timeout(PENDING_RETRY_INTERVAL) {
+                    Ok(c) => Some(c),
+                    Err(RecvTimeoutError::Timeout) => None,
+                    Err(RecvTimeoutError::Disconnected) => break,
+                }
+            } else if conn.last_focus.is_some() {
+                // 음성 설치 + 포커스 보유 중: 허브가 늦게 떴거나 죽은 연결을 1초 틱으로 잇는다.
+                match rx.recv_timeout(VOICE_RETRY_INTERVAL) {
                     Ok(c) => Some(c),
                     Err(RecvTimeoutError::Timeout) => None,
                     Err(RecvTimeoutError::Disconnected) => break,
@@ -1328,8 +1548,12 @@ mod worker {
                 Some(Cmd::Toast { msg, queued_at }) => {
                     conn.send_toast(msg, queued_at, &mut pending);
                 }
+                Some(Cmd::Voice { frame }) => conn.send_voice(frame),
                 // 재시도 틱 — 보류 토스트가 있고 수명이 남았으면 연결을 다시 시도한다.
-                None => conn.flush_pending(&mut pending, true),
+                None => {
+                    conn.flush_pending(&mut pending, true);
+                    conn.voice_tick();
+                }
             }
         }
         conn.close();

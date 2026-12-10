@@ -21,7 +21,7 @@ use crate::compartment;
 use crate::composition::CompositionManager;
 use crate::key_handler;
 use crate::lang_bar::{LangBarState, UnimLangBarButton};
-use crate::popup_ipc::{PopupClient, RevChannel, WM_UNIM_REV};
+use crate::popup_ipc::{PopupClient, RevChannel, RevEvent, WM_UNIM_REV};
 use crate::preedit_window::PreeditWindow;
 use crate::toast_bridge::{doc_id_from_ptr, ToastOut, TsfNotify};
 use crate::ui_element::{CandidateSnapshot, UiElements};
@@ -163,6 +163,70 @@ pub struct UnimTextService {
     /// `OnSetFocus` 에서 학습된 프로세스면 `cuas_windows` 를 선제 주입 → 재기동 후
     /// 첫 단어가 실험 대상이 되지 않는다. 힌트일 뿐이라 오학습해도 비파괴적.
     pub(crate) app_tiers: Mutex<crate::app_tiers::AppTierCache>,
+
+    /// 음성(Windows) — 마지막 `OnSetFocus` 의 포커스 문서. 허브가 보낸 `commit_text` 의 대상 문맥·
+    /// 낡음 판정에 쓴다. 음성 미설치면 항상 None(채우지 않는다). 역채널 wndproc 과 공유.
+    pub(crate) voice_doc: Arc<Mutex<Option<ITfDocumentMgr>>>,
+}
+
+fn dbg_log_voice(msg: &str) {
+    crate::register::dbg_log(&format!("voice: {msg}"));
+}
+
+/// 음성 `focus.hwnd` — 포커스 창의 최상위 창(허브가 `GetForegroundWindow()` 와 비교한다). 못 얻으면 전경 창.
+fn voice_focus_hwnd(focus_win: HWND) -> u64 {
+    use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GetForegroundWindow, GA_ROOT};
+    unsafe {
+        let root = if focus_win.0.is_null() { HWND::default() } else { GetAncestor(focus_win, GA_ROOT) };
+        if !root.0.is_null() {
+            root.0 as u64
+        } else {
+            GetForegroundWindow().0 as u64
+        }
+    }
+}
+
+/// 조합 중 글자를 확정하고 정리한다(`commit_for_passthrough` 본체 — 음성 커밋과 공유하는 자유 함수).
+///
+/// comp_mgr 가 활성이면 preedit 으로 확정 종료, 비활성이지만 preedit 이 남아 있으면(오버레이 폴백
+/// 모드) 문서에 직접 insert 한다. 이후 오버레이 창 숨김 + 엔진 preedit 제거 + ATF 키 버퍼 비움.
+/// 락은 comp → preedit → atf 순으로 **차례로** 짧게 잡는다(호출자가 engine 을 보유).
+pub(crate) fn finalize_composition(
+    engine: &mut InputEngine,
+    composition_mgr: &Mutex<CompositionManager>,
+    preedit_window: &Mutex<Option<PreeditWindow>>,
+    atf_state: &Mutex<AutoTypeFixState>,
+    tid: u32,
+    context: &ITfContext,
+) {
+    let preedit = engine.preedit_str().to_string();
+    {
+        let mut comp_mgr = composition_mgr.lock().unwrap();
+        if comp_mgr.english_hold_active() {
+            // Phase 4 — 보유 영문 라이브 조합(영문은 engine preedit 없음)을 영문 그대로 확정.
+            // end_composition(None)으로 종료하면 range 텍스트가 비워져 보유 영문이 사라지므로,
+            // 반드시 보유 문자열로 확정한다.
+            comp_mgr.confirm_english_hold(context, tid);
+        } else if comp_mgr.is_active() {
+            if preedit.is_empty() {
+                comp_mgr.end_composition(context, tid);
+            } else {
+                comp_mgr.end_composition_with_text(context, tid, &preedit);
+            }
+        } else if !preedit.is_empty() {
+            // 오버레이 폴백 모드: 조합 글자를 문서에 직접 확정.
+            comp_mgr.insert_text(context, tid, &preedit);
+        }
+    }
+    if let Some(w) = preedit_window.lock().unwrap().as_mut() {
+        w.hide();
+    }
+    engine.remove_preedit();
+    // 패스쓰루 키(Ctrl+A·화살표 등)는 앱이 캐럿·선택을 옮긴다 — ATF 키 버퍼에 남은 직전 단어가
+    // 다음 단어 판정에 섞이지 않게 비운다(Word 「x」 Ctrl+A Delete 「mfxk4」 미교정, VM 실측).
+    // 키 버퍼만 — undo 는 남겨 교정 직후 Ctrl+Z(이 분기를 탄다)가 되돌릴 수 있게 한다.
+    // 락 순서: engine(호출자 보유) → atf_state, OnKeyDown 과 같다.
+    atf_state.lock().unwrap().clear_keystrokes();
 }
 
 /// b1 Phase2 — SetTimer one-shot 식별자.
@@ -224,6 +288,8 @@ impl UnimTextService {
         engine.set_surrounding_word_caps(SURROUNDING_CAP_REPLACE | SURROUNDING_CAP_SELECTION_RELIABLE);
         // 대상③ 판정 로그 `client=` 꼬리표(동작 무관) — 재생성 지점마다 다시 넣는다.
         engine.set_client_tag("tsf");
+        // 음성(Windows): 설치된 경우에만 키 후크(Esc 멈춤·키 입력 멈춤)를 켠다. 토글 핫키는 비운다.
+        crate::voice_commit::setup_engine(&mut engine, &config);
         // 초기 한/영 모드 (기본 카테고리 기준)
         let is_korean = engine.input_category() == InputCategory::Korean;
         Self {
@@ -259,6 +325,7 @@ impl UnimTextService {
             last_key_proc: Mutex::new(None),
             ui_elements: Mutex::new(UiElements::new()),
             app_tiers: Mutex::new(crate::app_tiers::AppTierCache::load()),
+            voice_doc: Arc::new(Mutex::new(None)),
         }
     }
 
@@ -299,6 +366,43 @@ impl UnimTextService {
         let mut popup = self.popup_ipc.lock().unwrap();
         for o in outs {
             popup.send_toast(o);
+        }
+    }
+
+    /// 음성(Windows) — 포커스 변경을 허브에 알린다. 문서가 있으면 `focus{hwnd,password}`, 없으면 `blur`.
+    /// 포커스가 옮겨 가면 듣는 중 표시는 일단 끄고 허브가 `focus` 응답(`voice_active`)으로 다시 준다.
+    fn voice_on_focus(&self, doc: Option<&ITfDocumentMgr>, focus_win: HWND, is_password: bool) {
+        if !crate::voice_commit::enabled() {
+            return;
+        }
+        crate::voice_commit::set_active(false);
+        self.engine.lock().unwrap().set_voice_active(false);
+        *self.voice_doc.lock().unwrap() = doc.cloned();
+        let mut popup = self.popup_ipc.lock().unwrap();
+        if doc.is_some() {
+            popup.send_focus(voice_focus_hwnd(focus_win), is_password);
+        } else {
+            popup.send_blur();
+        }
+    }
+
+    /// 음성(Windows) — 엔진이 먹지 않고 앱으로 넘어가는 키가 "멈춤" 키면 `voice_interrupt` 를 보낸다.
+    /// 분류는 엔진 `press_key` 와 같고(`voice_gate::interrupt_hint` + 코어 `surrounding_hint`),
+    /// `key_interrupt = continue` 면 엔진이 신호를 세우지 않는다.
+    fn voice_passthrough_key_hint(&self, wparam: WPARAM) {
+        let kc = unim::keycode::KeyCode::from_win32_vk(wparam.0 as u16);
+        let mods = key_handler::get_modifier_state();
+        let Some((keyval, state)) = crate::voice_gate::interrupt_hint(kc, mods) else {
+            return;
+        };
+        let mut engine = self.engine.lock().unwrap();
+        engine.set_voice_active(true);
+        engine.surrounding_hint(unim::input_engine::SURROUNDING_HINT_KEY, keyval, state);
+        if engine.take_voice_interrupt() {
+            drop(engine);
+            dbg_log_voice("앱으로 넘어간 키 → voice_interrupt");
+            self.popup_ipc.lock().unwrap().send_voice_interrupt();
+            crate::voice_commit::set_active(false);
         }
     }
 
@@ -353,35 +457,14 @@ impl UnimTextService {
     /// 있으면(오버레이 폴백 모드) 문서에 직접 insert 한다. 이후 오버레이 창 숨김 +
     /// 엔진 preedit 제거.
     fn commit_for_passthrough(&self, engine: &mut InputEngine, context: &ITfContext) {
-        let tid = self.client_id();
-        let preedit = engine.preedit_str().to_string();
-        {
-            let mut comp_mgr = self.composition_mgr.lock().unwrap();
-            if comp_mgr.english_hold_active() {
-                // Phase 4 — 보유 영문 라이브 조합(영문은 engine preedit 없음)을 영문 그대로 확정.
-                // end_composition(None)으로 종료하면 range 텍스트가 비워져 보유 영문이 사라지므로,
-                // 반드시 보유 문자열로 확정한다.
-                comp_mgr.confirm_english_hold(context, tid);
-            } else if comp_mgr.is_active() {
-                if preedit.is_empty() {
-                    comp_mgr.end_composition(context, tid);
-                } else {
-                    comp_mgr.end_composition_with_text(context, tid, &preedit);
-                }
-            } else if !preedit.is_empty() {
-                // 오버레이 폴백 모드: 조합 글자를 문서에 직접 확정.
-                comp_mgr.insert_text(context, tid, &preedit);
-            }
-        }
-        if let Some(w) = self.preedit_window.lock().unwrap().as_mut() {
-            w.hide();
-        }
-        engine.remove_preedit();
-        // 패스쓰루 키(Ctrl+A·화살표 등)는 앱이 캐럿·선택을 옮긴다 — ATF 키 버퍼에 남은 직전 단어가
-        // 다음 단어 판정에 섞이지 않게 비운다(Word 「x」 Ctrl+A Delete 「mfxk4」 미교정, VM 실측).
-        // 키 버퍼만 — undo 는 남겨 교정 직후 Ctrl+Z(이 분기를 탄다)가 되돌릴 수 있게 한다.
-        // 락 순서: engine(호출자 보유) → atf_state, OnKeyDown 과 같다.
-        self.atf_state.lock().unwrap().clear_keystrokes();
+        finalize_composition(
+            engine,
+            &self.composition_mgr,
+            &self.preedit_window,
+            &self.atf_state,
+            self.client_id(),
+            context,
+        );
     }
 
     /// 한자 재변환 프로브(HANJA_WORD_SPEC §2.4c) — CUAS 학습 창에서 조합 없이 한자키를 누를
@@ -624,6 +707,8 @@ impl UnimTextService {
                 SURROUNDING_CAP_REPLACE | SURROUNDING_CAP_SELECTION_RELIABLE,
             );
             new_engine.set_client_tag("tsf");
+            // 음성 후크도 같은 이유로 다시 켠다(리로드로 key_interrupt 설정이 바뀔 수 있다).
+            crate::voice_commit::setup_engine(&mut new_engine, &new_config);
             // engine → config → composition → popup → atf 순(다른 경로와 동일).
             let mut engine_guard = self.engine.lock().unwrap();
             let mut config_guard = self.config.lock().unwrap();
@@ -908,6 +993,11 @@ impl UnimTextService_Impl {
         ));
         // 상황 알림: 비밀번호 칸 진입/이탈 전이(엔진 락은 위에서 이미 놓았다).
         self.notify_purpose_change(purpose);
+        // 음성(Windows): 비밀번호 여부가 재포커스 없이 바뀌었으니 허브의 빠른 거절 캐시를 갱신한다.
+        if crate::voice_commit::enabled() && self.voice_doc.lock().unwrap().is_some() {
+            let hwnd = voice_focus_hwnd(unsafe { GetFocus() });
+            self.popup_ipc.lock().unwrap().send_focus(hwnd, is_password);
+        }
     }
 }
 
@@ -1008,6 +1098,8 @@ impl ITfTextInputProcessorEx_Impl for UnimTextService_Impl {
                 preedit_window: Arc::clone(&self.preedit_window),
                 fallback_pending: Arc::clone(&self.fallback_pending),
                 atf_state: Arc::clone(&self.atf_state),
+                voice_doc: Arc::clone(&self.voice_doc),
+                thread_mgr: thread_mgr.clone(),
             });
             match RevWindow::create(ctx) {
                 Some(w) => {
@@ -1037,6 +1129,12 @@ impl ITfTextInputProcessor_Impl for UnimTextService_Impl {
         // ITfThreadMgrEventSink::OnSetFocus 는 TIP 전환 시 보장되지 않으므로
         // Deactivate 진입부에서 명시적으로 Hide 를 송신한다.
         self.popup_ipc.lock().unwrap().hide();
+        // 음성(Windows): 이 스레드는 더 이상 포커스 주인이 아니다.
+        if crate::voice_commit::enabled() {
+            *self.voice_doc.lock().unwrap() = None;
+            crate::voice_commit::set_active(false);
+            self.popup_ipc.lock().unwrap().send_blur();
+        }
         // I8 — 접근성 UI element 도 함께 종료(thread_mgr 아직 유효한 이 시점에).
         self.end_ui_elements();
 
@@ -1141,6 +1239,9 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         // R6b: 합성 echo 가 아닌 실제 사용자 키 관찰 시점 → fragile 라이브 꼬리 가드
         // 해제(M-3). 연장(update_composition)·passthrough-commit(navkey)·무관키 전부 공통 통과.
         crate::synth_input::clear_tail_live();
+        // 클로저로 감싸 모든 반환 경로를 한 곳에서 본다 — 음성 듣는 중에 앱으로 넘어가는(미소비) 키를
+        // "키 입력 멈춤"으로 센다(엔진 press_key 는 소비된 키만 본다). 락은 클로저가 끝나며 풀린다.
+        let eaten_res: Result<BOOL> = (|| {
         let mut engine = self.engine.lock().unwrap();
         let config = self.config.lock().unwrap();
         let popup_active = self.popup_ipc.lock().unwrap().is_active();
@@ -1347,6 +1448,15 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         let eaten =
             key_handler::test_key_down(&mut engine, &config, wparam, pic.as_ref(), popup_active);
         Ok(BOOL::from(eaten))
+        })();
+        if crate::voice_commit::active() {
+            if let Ok(b) = &eaten_res {
+                if !b.as_bool() {
+                    self.voice_passthrough_key_hint(wparam);
+                }
+            }
+        }
+        eaten_res
     }
 
     fn OnKeyDown(&self, pic: Ref<'_, ITfContext>, wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
@@ -1539,6 +1649,11 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         // 이 키의 나머지 알림 이벤트(기능 토글·모드 변경) — 끝에서 ATF 쪽 이벤트와 한 묶음으로 심사한다.
         let mut notify_evs: Vec<NotifyEvent> = Vec::new();
 
+        // 음성(Windows): 듣는 중 여부를 엔진에 알린다(리로드로 엔진이 새로 만들어졌어도 정확).
+        let voice_on = crate::voice_commit::enabled();
+        if voice_on {
+            engine.set_voice_active(crate::voice_commit::active());
+        }
         let outcome = key_handler::handle_key_down(
             &mut engine,
             &config,
@@ -1556,6 +1671,25 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
             reconv,
             &mut self.reconv_live.lock().unwrap(),
         );
+
+        // 음성(Windows) 신호 드레인 — Linux engine_worker 와 같은 규칙. Esc 멈춤(`take_voice_stop`,
+        // 키는 엔진이 소비)·키 입력 멈춤(`take_voice_interrupt`, 키는 평소대로 처리 — 설정이 continue 면 안 선다).
+        // 보낸 직후 듣는 중 표시를 내려(Linux `note_stop_requested`) 반복 Esc 가 앱에 새지 않게 하고,
+        // 같은 키의 중복 신호를 막는다. 허브가 다음 `voice_active` 로 확정한다.
+        if voice_on {
+            if engine.take_voice_stop() {
+                dbg_log_voice("Esc → voice_stop");
+                popup_ipc.send_voice_stop();
+                crate::voice_commit::set_active(false);
+                engine.set_voice_active(false);
+            }
+            if engine.take_voice_interrupt() {
+                dbg_log_voice("키 입력 → voice_interrupt");
+                popup_ipc.send_voice_interrupt();
+                crate::voice_commit::set_active(false);
+                engine.set_voice_active(false);
+            }
+        }
 
         // ── ATF 토글 핫키 드레인 (press_key 매칭분 소비) ──
         // press_key 가 매칭한 ATF 토글을 여기서 소비해 config 반전·persist·비프한다.
@@ -1983,7 +2117,7 @@ pub(crate) const DOC_CHROMIUM: u8 = 2;
 /// TRANSITORY(0x4)만 있고 NOHIDDENTEXT(0x8)가 없으면 CUAS, 둘 다 있으면 Chromium(자체 스토어가
 /// 두 비트를 함께 켠다). 그 밖·조회 실패는 모름 — 호출부는 종전 동작을 유지한다(hwp·카톡 미실측).
 /// dynamic 상위 비트는 문서화되지 않은 값이라 쓰지 않는다.
-fn classify_doc(context: &ITfContext) -> u8 {
+pub(crate) fn classify_doc(context: &ITfContext) -> u8 {
     match unsafe { context.GetStatus() } {
         Ok(st) => doc_kind_from_static(st.dwStaticFlags),
         Err(_) => DOC_UNKNOWN,
@@ -2395,6 +2529,8 @@ impl ITfThreadMgrEventSink_Impl for UnimTextService_Impl {
         } else if !self.atf_reset_should_skip(fg_name.as_deref()) {
             self.atf_state.lock().unwrap().reset_on_focus();
         }
+        // 음성(Windows): 포커스 주인 알림. 설치돼 있지 않으면 아무것도 하지 않는다(파이프 트래픽 0).
+        self.voice_on_focus(pdimfocus.as_ref(), focus_win, is_password);
         Ok(())
     }
     fn OnPushContext(&self, _pic: Ref<'_, ITfContext>) -> Result<()> {
@@ -2582,6 +2718,9 @@ struct RevWndContext {
     preedit_window: Arc<Mutex<Option<PreeditWindow>>>,
     fallback_pending: Arc<AtomicUsize>,
     atf_state: Arc<Mutex<AutoTypeFixState>>,
+    /// 음성(Windows) `commit_text` 처리용 — 포커스 문서 기록과 스레드 매니저(낡음 판정).
+    voice_doc: Arc<Mutex<Option<ITfDocumentMgr>>>,
+    thread_mgr: ITfThreadMgr,
 }
 
 /// 역채널 message-only 창 핸들 래퍼. Drop 시 창 파괴 + Box 회수.
@@ -2927,6 +3066,32 @@ fn rev_drain_and_apply(ctx: &RevWndContext) {
     };
 
     for env in events {
+        // 음성(Windows): 팝업 stale 판정(owner/seq)을 타지 않게 apply 앞에서 따로 처리한다.
+        // 락을 하나도 쥐지 않은 상태에서 부른다(내부에서 필요한 락을 차례로 잡는다).
+        match &env.event {
+            RevEvent::VoiceCommit { id, text } => {
+                let voice_env = crate::voice_commit::CommitEnv {
+                    engine: &ctx.engine,
+                    composition_mgr: &ctx.composition_mgr,
+                    preedit_window: &ctx.preedit_window,
+                    atf_state: &ctx.atf_state,
+                    popup_ipc: &ctx.popup_ipc,
+                    voice_doc: &ctx.voice_doc,
+                    thread_mgr: &ctx.thread_mgr,
+                    comp_sink: &ctx.comp_sink,
+                    tid: ctx.tid,
+                };
+                crate::voice_commit::handle_commit(&voice_env, *id, &text.0);
+                continue;
+            }
+            RevEvent::VoiceActive { active } => {
+                crate::voice_commit::set_active(*active);
+                ctx.engine.lock().unwrap().set_voice_active(*active);
+                crate::register::dbg_log(&format!("voice: voice_active={active}"));
+                continue;
+            }
+            _ => {}
+        }
         // 락 순서: engine → config → composition → popup_ipc (다른 경로와 동일).
         let mut engine = ctx.engine.lock().unwrap();
         let config = ctx.config.lock().unwrap();

@@ -240,7 +240,10 @@ pub fn test_key_down(
                 | KeyCode::Down
         )
     } else {
-        false
+        // 음성(Windows): 듣는 중 맨 Esc 는 엔진이 소비하고 멈춤 신호를 세우므로(`try_voice_stop`)
+        // OnKeyDown 이 불리게 먹는다. 조합·팝업 중이면 위에서 이미 갈렸고, 비밀번호 칸은 엔진이 안 먹는다.
+        crate::voice_gate::voice_stop_key(crate::voice_commit::active(), keycode, modifiers)
+            && !engine.content_purpose().should_block_hangul()
     }
 }
 
@@ -1602,6 +1605,8 @@ pub fn apply_reverse_event(
             // 키보드 Escape 와 동일 경로 → popup_cancel (원본 한글 커밋 + HidePopup).
             let _ = engine.press_key(KeyCode::Escape, modifiers, config);
         }
+        // 음성 이벤트는 `rev_drain_and_apply` 가 앞에서 처리해 여기 오지 않는다(방어).
+        RevEvent::VoiceCommit { .. } | RevEvent::VoiceActive { .. } => {}
     }
 
     // ── 적용 후 재렌더/확정 처리 ──
