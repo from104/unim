@@ -22,7 +22,6 @@
 //!
 //! 로그에는 글 내용을 남기지 않는다(글자 수만).
 
-
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
@@ -58,6 +57,8 @@ pub enum Cmd {
     Start,
     Stop,
     Cancel,
+    /// Linux 데몬이 설정 변경 때 보낸다. Windows 는 보낼 주체가 없다(설정은 켤 때마다 다시 읽음).
+    #[cfg_attr(windows, allow(dead_code))]
     Quit,
 }
 
@@ -120,10 +121,14 @@ pub trait Host {
     fn voice_settings(&self) -> (String, bool);
     /// 켤 때마다 모델을 다시 찾는다.
     fn resolve_model(&self, reload: &mut Reload) -> Result<PathBuf, ()>;
-    fn load_model(&self, path: &std::path::Path, backend: BackendChoice) -> Result<Box<dyn Recognizer>, String>;
+    fn load_model(
+        &self,
+        path: &std::path::Path,
+        backend: BackendChoice,
+    ) -> Result<Box<dyn Recognizer>, String>;
 }
 
-/// 실제 플랫폼(마이크: Unix 만 — Windows 캡처는 W3).
+/// 실제 플랫폼(마이크: Linux 는 `capture.rs`, Windows 는 `capture_win.rs`).
 pub struct SystemHost;
 
 impl Host for SystemHost {
@@ -132,7 +137,11 @@ impl Host for SystemHost {
         let c = crate::capture::Capture::start(mic, sink)?;
         Ok(Box::new(c))
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    fn open_mic(&self, mic: &str, sink: AudioSink) -> Result<Box<dyn Recording>, String> {
+        crate::capture_win::open(mic, sink)
+    }
+    #[cfg(not(any(unix, windows)))]
     fn open_mic(&self, _mic: &str, _sink: AudioSink) -> Result<Box<dyn Recording>, String> {
         Err("이 플랫폼의 마이크 캡처는 아직 없다".to_string())
     }
@@ -146,11 +155,28 @@ impl Host for SystemHost {
         if !reload.choice_pinned {
             reload.choice = crate::configured_model();
         }
+        // Windows 는 데몬이 `Quit` 으로 재시작시켜 주지 않으므로 연산 장치 설정도 켤 때마다 다시 읽는다
+        // (Linux 는 지금까지처럼 재시작으로 바뀐다 — 동작 불변).
+        #[cfg(windows)]
+        if !reload.backend_pinned {
+            let configured = crate::configured_backend();
+            if configured != reload.configured {
+                let (backend, gpu) = crate::decide_backend(configured);
+                eprintln!("unim-voice: 연산 장치 설정이 바뀜 → 모델을 다시 올린다");
+                reload.configured = configured;
+                reload.backend = backend;
+                reload.gpu = gpu;
+            }
+        }
         crate::model_path::resolve_for(reload.explicit.as_deref(), reload.choice, reload.gpu)
             .map(|(p, _)| p)
             .map_err(|_| ())
     }
-    fn load_model(&self, path: &std::path::Path, backend: BackendChoice) -> Result<Box<dyn Recognizer>, String> {
+    fn load_model(
+        &self,
+        path: &std::path::Path,
+        backend: BackendChoice,
+    ) -> Result<Box<dyn Recognizer>, String> {
         Ok(Box::new(Asr::load(path, backend)?))
     }
 }
@@ -175,6 +201,10 @@ pub struct ServeOptions {
     pub gpu: bool,
     pub explicit: Option<PathBuf>,
     pub backend: BackendChoice,
+    /// 설정·명령행이 고른 연산 장치(자동 → CPU 같은 판정 전의 값) — 바뀌었는지 견주는 기준.
+    pub configured_backend: BackendChoice,
+    /// 명령행(`--backend`)으로 못 박았다 — 켤 때 설정을 다시 읽지 않는다
+    pub backend_pinned: bool,
     pub vad: VadConfig,
     pub verbose: bool,
 }
@@ -207,6 +237,11 @@ pub struct Reload {
     pub gpu: bool,
     pub explicit: Option<PathBuf>,
     pub backend: BackendChoice,
+    /// Windows 만 켤 때마다 설정을 다시 읽어 견준다.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub configured: BackendChoice,
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub backend_pinned: bool,
 }
 
 /// 켜기 요청 때 모델 상태에 따라 할 일.
@@ -241,6 +276,8 @@ struct Worker {
     asr: Option<Box<dyn Recognizer>>,
     /// `asr` 가 읽어 온 파일 경로 — 켤 때마다 다시 찾은 경로와 견줘 바뀌었으면 다시 올린다.
     loaded: Option<PathBuf>,
+    /// `asr` 를 올릴 때의 연산 장치 — 다시 찾은 `reload.backend` 와 다르면 같은 파일이라도 다시 올린다.
+    loaded_backend: Option<BackendChoice>,
     /// 모델을 나중에 올릴 때 쓰는 값들(시작할 때 모델이 없었던 경우)
     reload: Reload,
     gate: SpeechGate,
@@ -267,12 +304,15 @@ pub fn run(
         tx,
         asr: None,
         loaded: None,
+        loaded_backend: None,
         reload: Reload {
             choice: opts.choice,
             choice_pinned: opts.choice_pinned,
             gpu: opts.gpu,
             explicit: opts.explicit,
             backend: opts.backend,
+            configured: opts.configured_backend,
+            backend_pinned: opts.backend_pinned,
         },
         gate: SpeechGate::default(),
         vad: opts.vad,
@@ -311,10 +351,12 @@ impl Worker {
         // 바꿔 올릴 때 옛 모델(수백 MB)을 먼저 놓는다 — 둘이 동시에 메모리에 있지 않게.
         self.asr = None;
         self.loaded = None;
+        self.loaded_backend = None;
         let asr = self.host.load_model(model, self.reload.backend)?;
         eprintln!("unim-voice: 준비됨 (backend={})", asr.backend_name());
         self.asr = Some(asr);
         self.loaded = Some(model.to_path_buf());
+        self.loaded_backend = Some(self.reload.backend);
         Ok(())
     }
 
@@ -329,7 +371,9 @@ impl Worker {
         match msg {
             Msg::Cmd(cmd) => self.on_cmd(cmd),
             Msg::Audio { session, pcm } if session == self.session => self.on_audio(&pcm),
-            Msg::CaptureEnded { session } if session == self.session && self.listening.is_some() => {
+            Msg::CaptureEnded { session }
+                if session == self.session && self.listening.is_some() =>
+            {
                 eprintln!("unim-voice: 녹음이 끊김 — 끕니다");
                 self.stop(true);
             }
@@ -358,7 +402,15 @@ impl Worker {
         // 켤 때마다 모델을 다시 찾는다 — 그 사이 설정 앱이 받거나 지웠거나 다른 모델로 골랐을 수 있다.
         // (듣는 중에는 여기 오지 않는다. 그래서 설정을 바꿔도 서비스를 끌 필요가 없다.)
         let resolved = self.host.resolve_model(&mut self.reload);
-        match need_model(self.loaded.as_deref(), resolved) {
+        let mut action = need_model(self.loaded.as_deref(), resolved);
+        // 같은 파일이어도 연산 장치가 바뀌었으면(Windows 설정 반영) 새 장치로 다시 올린다.
+        if let (ModelAction::Ready, Some(l), Some(b)) = (&action, &self.loaded, self.loaded_backend)
+        {
+            if b != self.reload.backend {
+                action = ModelAction::Load(l.clone());
+            }
+        }
+        match action {
             ModelAction::Ready => {}
             ModelAction::Missing => {
                 eprintln!("unim-voice: 모델 파일이 없어 켜지 않는다 (ModelMissing 알림)");
@@ -385,12 +437,15 @@ impl Worker {
         self.session += 1;
         let session = self.session;
         let tx = self.tx.clone();
-        let capture = self.host.open_mic(&mic, Box::new(move |chunk| {
-            let _ = tx.send(match chunk {
-                Some(pcm) => Msg::Audio { session, pcm },
-                None => Msg::CaptureEnded { session },
-            });
-        }));
+        let capture = self.host.open_mic(
+            &mic,
+            Box::new(move |chunk| {
+                let _ = tx.send(match chunk {
+                    Some(pcm) => Msg::Audio { session, pcm },
+                    None => Msg::CaptureEnded { session },
+                });
+            }),
+        );
         match capture {
             Ok(capture) => {
                 eprintln!("unim-voice: 듣는 중 ({})", capture.label());
@@ -411,7 +466,9 @@ impl Worker {
     }
 
     fn stop(&mut self, keep_last: bool) {
-        let Some(mut l) = self.listening.take() else { return };
+        let Some(mut l) = self.listening.take() else {
+            return;
+        };
         l.capture.stop();
         if !self.quit && l.beep {
             self.host.beep(false); // 끝 신호음 — 마이크를 닫은 뒤
@@ -426,14 +483,20 @@ impl Worker {
     }
 
     fn on_audio(&mut self, pcm: &[f32]) {
-        let Some(l) = self.listening.as_mut() else { return };
+        let Some(l) = self.listening.as_mut() else {
+            return;
+        };
         let events = l.segmenter.push(pcm);
         let speaking = l.segmenter.in_speech();
         self.link.level(level_of(pcm), speaking);
         for ev in events {
             match ev {
                 VadEvent::Segment(seg) => {
-                    let mut said = self.listening.as_mut().map(|l| std::mem::take(&mut l.said)).unwrap_or_default();
+                    let mut said = self
+                        .listening
+                        .as_mut()
+                        .map(|l| std::mem::take(&mut l.said))
+                        .unwrap_or_default();
                     // 듣기는 계속하되 막대에는 인식 중을 보인다.
                     self.set_state(VoiceState::Processing);
                     self.process(&seg, &mut said);
@@ -478,10 +541,17 @@ impl Worker {
         }
         // 인식하는 동안 `Cancel` 이 왔으면(키 입력·포커스 이탈) 커서가 이미 옮겨졌을 수 있다 — 커밋하지 않고 버린다.
         if self.cancel.load(Ordering::SeqCst) {
-            eprintln!("unim-voice: 인식 중 취소 요청 — 이 구간을 버림 ({}자)", t.text.chars().count());
+            eprintln!(
+                "unim-voice: 인식 중 취소 요청 — 이 구간을 버림 ({}자)",
+                t.text.chars().count()
+            );
             return;
         }
-        let text = if said.is_empty() { t.text } else { format!(" {}", t.text) };
+        let text = if said.is_empty() {
+            t.text
+        } else {
+            format!(" {}", t.text)
+        };
         let n = text.chars().count();
         let committed = match self.link.commit(&text) {
             Ok(true) => {
@@ -507,7 +577,9 @@ fn level_of(pcm: &[f32]) -> f64 {
     if pcm.is_empty() {
         return 0.0;
     }
-    let rms = (pcm.iter().map(|s| s * s).sum::<f32>() / pcm.len() as f32).sqrt().max(1e-6);
+    let rms = (pcm.iter().map(|s| s * s).sum::<f32>() / pcm.len() as f32)
+        .sqrt()
+        .max(1e-6);
     ((20.0 * rms.log10() as f64 + 60.0) / 50.0).clamp(0.0, 1.0)
 }
 
@@ -525,11 +597,17 @@ mod tests {
     }
     impl VoiceLink for FakeLink {
         fn state(&self, s: VoiceState) {
-            self.log.lock().unwrap().push(format!("state:{}", s.as_str()));
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("state:{}", s.as_str()));
         }
         fn level(&self, _: f64, _: bool) {} // 소리 막대는 개수가 들쭉날쭉해 기록하지 않는다
         fn result(&self, text: &str, committed: bool) {
-            self.log.lock().unwrap().push(format!("result:{text}:{committed}"));
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("result:{text}:{committed}"));
         }
         fn unrecognized(&self) {
             self.log.lock().unwrap().push("unrecognized".into());
@@ -554,16 +632,40 @@ mod tests {
     struct FakeRecognizer(&'static str);
     impl Recognizer for FakeRecognizer {
         fn transcribe(&mut self, _: &SpeechGate, _: &[f32]) -> Result<Transcript, String> {
-            Ok(Transcript { text: self.0.to_string(), rtf: 0.1, dropped: None, unclear: false })
+            Ok(Transcript {
+                text: self.0.to_string(),
+                rtf: 0.1,
+                dropped: None,
+                unclear: false,
+            })
         }
         fn backend_name(&self) -> String {
             "fake".into()
         }
     }
 
+    /// 인식하는 도중(`transcribe` 안)에 `Cancel` 이 도착한 것처럼 버림 플래그를 세운다.
+    struct CancellingRecognizer(Arc<AtomicBool>);
+    impl Recognizer for CancellingRecognizer {
+        fn transcribe(&mut self, _: &SpeechGate, _: &[f32]) -> Result<Transcript, String> {
+            self.0.store(true, Ordering::SeqCst);
+            Ok(Transcript {
+                text: "안녕하세요".to_string(),
+                rtf: 0.1,
+                dropped: None,
+                unclear: false,
+            })
+        }
+        fn backend_name(&self) -> String {
+            "fake-cancelling".into()
+        }
+    }
+
     struct FakeHost {
         log: Log,
         has_model: bool,
+        /// 참이면 인식기가 `transcribe` 안에서 버림 플래그를 세운다(커밋 직전 확인 시험).
+        cancel_in_transcribe: Option<Arc<AtomicBool>>,
         /// 마이크를 여는 순간 `Cancel` 이 도착한 것처럼 버림 플래그를 세운다.
         cancel_on_open: Option<Arc<AtomicBool>>,
     }
@@ -576,21 +678,37 @@ mod tests {
             Ok(Box::new(FakeRec))
         }
         fn beep(&self, start: bool) {
-            self.log.lock().unwrap().push(format!("beep:{}", if start { "start" } else { "end" }));
+            self.log
+                .lock()
+                .unwrap()
+                .push(format!("beep:{}", if start { "start" } else { "end" }));
         }
         fn voice_settings(&self) -> (String, bool) {
             (String::new(), true)
         }
         fn resolve_model(&self, _: &mut Reload) -> Result<PathBuf, ()> {
-            if self.has_model { Ok(PathBuf::from("/fake.gguf")) } else { Err(()) }
+            if self.has_model {
+                Ok(PathBuf::from("/fake.gguf"))
+            } else {
+                Err(())
+            }
         }
-        fn load_model(&self, _: &std::path::Path, _: BackendChoice) -> Result<Box<dyn Recognizer>, String> {
+        fn load_model(
+            &self,
+            _: &std::path::Path,
+            _: BackendChoice,
+        ) -> Result<Box<dyn Recognizer>, String> {
+            if let Some(c) = &self.cancel_in_transcribe {
+                return Ok(Box::new(CancellingRecognizer(c.clone())));
+            }
             Ok(Box::new(FakeRecognizer("안녕하세요")))
         }
     }
 
     fn tone(secs: f32, amp: f32) -> Vec<f32> {
-        (0..(secs * 16000.0) as usize).map(|i| amp * (i as f32 * 0.07).sin()).collect()
+        (0..(secs * 16000.0) as usize)
+            .map(|i| amp * (i as f32 * 0.07).sin())
+            .collect()
     }
 
     fn opts(model: Option<&str>) -> ServeOptions {
@@ -601,13 +719,34 @@ mod tests {
             gpu: false,
             explicit: None,
             backend: BackendChoice::Cpu,
-            vad: VadConfig { pause_secs: 0.2, idle_secs: 1.0, max_segment_secs: 25.0 },
+            configured_backend: BackendChoice::Cpu,
+            backend_pinned: true,
+            vad: VadConfig {
+                pause_secs: 0.2,
+                idle_secs: 1.0,
+                max_segment_secs: 25.0,
+            },
             verbose: true,
         }
     }
 
     /// 켜기 → 말 한 구간 → 쉼에서 인식·커밋 → 오래 조용해 저절로 꺼짐 → 종료. 시그널 순서까지 본다.
-    fn run_scenario(commit_result: Result<bool, String>, cancel_on_open: bool, model: Option<&str>, has_model: bool) -> Vec<String> {
+    fn run_scenario(
+        commit_result: Result<bool, String>,
+        cancel_on_open: bool,
+        model: Option<&str>,
+        has_model: bool,
+    ) -> Vec<String> {
+        run_scenario_with(commit_result, cancel_on_open, false, model, has_model)
+    }
+
+    fn run_scenario_with(
+        commit_result: Result<bool, String>,
+        cancel_on_open: bool,
+        cancel_in_transcribe: bool,
+        model: Option<&str>,
+        has_model: bool,
+    ) -> Vec<String> {
         let log: Log = Arc::default();
         let cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = mpsc::channel::<Msg>();
@@ -616,12 +755,24 @@ mod tests {
         let mut chunks = vec![tone(0.2, 0.0005), tone(0.5, 0.3), tone(2.5, 0.0005)];
         for c in chunks.drain(..) {
             for piece in c.chunks(1600) {
-                tx.send(Msg::Audio { session: 1, pcm: piece.to_vec() }).unwrap();
+                tx.send(Msg::Audio {
+                    session: 1,
+                    pcm: piece.to_vec(),
+                })
+                .unwrap();
             }
         }
         tx.send(Msg::Cmd(Cmd::Quit)).unwrap();
-        let link = FakeLink { log: log.clone(), commit_result };
-        let host = FakeHost { log: log.clone(), has_model, cancel_on_open: cancel_on_open.then(|| cancel.clone()) };
+        let link = FakeLink {
+            log: log.clone(),
+            commit_result,
+        };
+        let host = FakeHost {
+            log: log.clone(),
+            has_model,
+            cancel_in_transcribe: cancel_in_transcribe.then(|| cancel.clone()),
+            cancel_on_open: cancel_on_open.then(|| cancel.clone()),
+        };
         run(Box::new(link), Box::new(host), rx, tx, cancel, opts(model)).unwrap();
         let v = log.lock().unwrap().clone();
         v
@@ -637,9 +788,16 @@ mod tests {
         assert_eq!(
             got,
             strs(&[
-                "state:loading", "beep:start", "mic:open", "state:listening",
-                "state:processing", "commit:안녕하세요", "result:안녕하세요:true", "state:listening",
-                "beep:end", "state:idle",
+                "state:loading",
+                "beep:start",
+                "mic:open",
+                "state:listening",
+                "state:processing",
+                "commit:안녕하세요",
+                "result:안녕하세요:true",
+                "state:listening",
+                "beep:end",
+                "state:idle",
             ])
         );
     }
@@ -649,7 +807,10 @@ mod tests {
     fn rejected_or_failed_commit_reports_uncommitted() {
         for r in [Ok(false), Err("끊김".to_string())] {
             let got = run_scenario(r, false, Some("/fake.gguf"), true);
-            assert!(got.contains(&"result:안녕하세요:false".to_string()), "{got:?}");
+            assert!(
+                got.contains(&"result:안녕하세요:false".to_string()),
+                "{got:?}"
+            );
         }
     }
 
@@ -657,7 +818,28 @@ mod tests {
     #[test]
     fn cancel_before_commit_discards_the_segment() {
         let got = run_scenario(Ok(true), true, Some("/fake.gguf"), true);
-        assert!(!got.iter().any(|e| e.starts_with("commit:") || e.starts_with("result:")), "{got:?}");
+        assert!(
+            !got.iter()
+                .any(|e| e.starts_with("commit:") || e.starts_with("result:")),
+            "{got:?}"
+        );
+        assert_eq!(got.last().map(String::as_str), Some("state:idle"));
+    }
+
+    /// 인식하는 **도중**에 취소가 오면(커서가 이미 옮겨졌을 수 있다) 인식은 끝났어도 커밋도 `Result` 도 없다 —
+    /// 커밋 직전의 두 번째 취소 확인을 덮는다.
+    #[test]
+    fn cancel_during_transcribe_discards_before_commit() {
+        let got = run_scenario_with(Ok(true), false, true, Some("/fake.gguf"), true);
+        assert!(
+            got.contains(&"state:processing".to_string()),
+            "구간은 인식까지 갔다: {got:?}"
+        );
+        assert!(
+            !got.iter()
+                .any(|e| e.starts_with("commit:") || e.starts_with("result:")),
+            "{got:?}"
+        );
         assert_eq!(got.last().map(String::as_str), Some("state:idle"));
     }
 
@@ -668,9 +850,25 @@ mod tests {
         let (tx, rx) = mpsc::channel::<Msg>();
         tx.send(Msg::Cmd(Cmd::Start)).unwrap();
         tx.send(Msg::Cmd(Cmd::Quit)).unwrap();
-        let link = FakeLink { log: log.clone(), commit_result: Ok(true) };
-        let host = FakeHost { log: log.clone(), has_model: false, cancel_on_open: None };
-        run(Box::new(link), Box::new(host), rx, tx, Arc::new(AtomicBool::new(false)), opts(None)).unwrap();
+        let link = FakeLink {
+            log: log.clone(),
+            commit_result: Ok(true),
+        };
+        let host = FakeHost {
+            log: log.clone(),
+            has_model: false,
+            cancel_in_transcribe: None,
+            cancel_on_open: None,
+        };
+        run(
+            Box::new(link),
+            Box::new(host),
+            rx,
+            tx,
+            Arc::new(AtomicBool::new(false)),
+            opts(None),
+        )
+        .unwrap();
         assert_eq!(*log.lock().unwrap(), strs(&["model_missing", "state:idle"]));
     }
 
@@ -680,14 +878,29 @@ mod tests {
         use std::path::Path;
         let (a, b) = (PathBuf::from("/a.gguf"), PathBuf::from("/b.gguf"));
         // 같은 파일 — 유지
-        assert_eq!(need_model(Some(a.as_path()), Ok::<_, ()>(a.clone())), ModelAction::Ready);
+        assert_eq!(
+            need_model(Some(a.as_path()), Ok::<_, ()>(a.clone())),
+            ModelAction::Ready
+        );
         // 다른 파일(다른 모델을 골랐거나 새로 받음) — 다시 올림
-        assert_eq!(need_model(Some(a.as_path()), Ok::<_, ()>(b.clone())), ModelAction::Load(b.clone()));
+        assert_eq!(
+            need_model(Some(a.as_path()), Ok::<_, ()>(b.clone())),
+            ModelAction::Load(b.clone())
+        );
         // 처음 찾음
-        assert_eq!(need_model(None::<&Path>, Ok::<_, ()>(b.clone())), ModelAction::Load(b));
+        assert_eq!(
+            need_model(None::<&Path>, Ok::<_, ()>(b.clone())),
+            ModelAction::Load(b)
+        );
         // 올린 파일을 지워 못 찾음 — 메모리의 모델을 계속 쓴다
-        assert_eq!(need_model(Some(a.as_path()), Err::<PathBuf, _>("없음")), ModelAction::Ready);
+        assert_eq!(
+            need_model(Some(a.as_path()), Err::<PathBuf, _>("없음")),
+            ModelAction::Ready
+        );
         // 아무것도 없음
-        assert_eq!(need_model(None::<&Path>, Err::<PathBuf, _>("없음")), ModelAction::Missing);
+        assert_eq!(
+            need_model(None::<&Path>, Err::<PathBuf, _>("없음")),
+            ModelAction::Missing
+        );
     }
 }

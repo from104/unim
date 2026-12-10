@@ -691,7 +691,13 @@ impl NotifyCorner {
 fn default_voice_toggle_keys() -> Vec<String> {
     // A 는 평소 글자 키이지만 Super+Shift 를 함께 눌러야만 매칭하는 정확-일치 규칙이라
     // 맨 A·Shift+A(한글 모드의 자모)·Super+A 같은 일반 입력과 앱 단축키는 그대로 통과한다.
-    vec!["Super+Shift+A".to_string()]
+    // Windows 는 Win 조합 대부분을 셸이 쓰고 Ctrl+Alt+글자는 Word 단축키와 겹쳐 Ctrl+Alt+Insert 를 기본으로 한다
+    // (자리표시자 — 기현님 PC 탐침 `unim-voice --probe-hotkey` 결과로 확정).
+    if cfg!(windows) {
+        vec!["Ctrl+Alt+Insert".to_string()]
+    } else {
+        vec!["Super+Shift+A".to_string()]
+    }
 }
 
 /// 음성 입력 연산 장치 — `engine.voice.backend`
@@ -2439,15 +2445,18 @@ engine:
     /// 기본값은 `Super+Shift+A` 이고, 엔진 파서가 그 표기를 받아들인다(Super+Shift, Ctrl·Alt 없음).
     #[test]
     fn voice_toggle_keys_default_is_super_shift_a() {
-        assert_eq!(VoiceConfig::default().toggle_keys, vec!["Super+Shift+A"]);
-        assert_eq!(
-            Config::default().engine.voice.toggle_keys,
-            vec!["Super+Shift+A"]
-        );
-        let hk = crate::input_engine::InputEngine::parse_atf_hotkey("Super+Shift+A")
-            .expect("기본 표기는 파싱돼야 함");
-        assert!(hk.super_key && hk.shift && !hk.ctrl && !hk.alt);
-        assert_eq!(hk.code, crate::keycode::KeyCode::A);
+        // Windows 기본은 Ctrl+Alt+Insert(자리표시자), 그 밖은 Super+Shift+A.
+        let want = if cfg!(windows) { "Ctrl+Alt+Insert" } else { "Super+Shift+A" };
+        assert_eq!(VoiceConfig::default().toggle_keys, vec![want]);
+        assert_eq!(Config::default().engine.voice.toggle_keys, vec![want]);
+        let hk = crate::input_engine::InputEngine::parse_atf_hotkey(want).expect("기본 표기는 파싱돼야 함");
+        if cfg!(windows) {
+            assert!(hk.ctrl && hk.alt && !hk.shift && !hk.super_key);
+            assert_eq!(hk.code, crate::keycode::KeyCode::Insert);
+        } else {
+            assert!(hk.super_key && hk.shift && !hk.ctrl && !hk.alt);
+            assert_eq!(hk.code, crate::keycode::KeyCode::A);
+        }
     }
 
     /// 값 설정이 직렬화/역직렬화 라운드트립을 통과한다.
@@ -2468,12 +2477,13 @@ engine:
   auto_typefix:
     enabled: true
 "#;
+        let want = if cfg!(windows) { "Ctrl+Alt+Insert" } else { "Super+Shift+A" };
         let config: Config = serde_yaml::from_str(yaml).unwrap();
-        assert_eq!(config.engine.voice.toggle_keys, vec!["Super+Shift+A"]);
+        assert_eq!(config.engine.voice.toggle_keys, vec![want]);
 
         let yaml = "engine:\n  voice: {}\n";
         let config: Config = serde_yaml::from_str(yaml).unwrap();
-        assert_eq!(config.engine.voice.toggle_keys, vec!["Super+Shift+A"]);
+        assert_eq!(config.engine.voice.toggle_keys, vec![want]);
     }
 
     /// 명시적 빈 목록은 존중된다 — 단축키를 완전히 끄는 opt-out 경로.

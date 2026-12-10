@@ -2,37 +2,47 @@
 //!
 //! - 파일 모드(`--wav`): wav 파일 → 인식 → (선택) 포커스된 입력칸에 커밋. `--segment` 면 말 구간으로
 //!   나눠 하나씩 인식한다(상주 모드와 같은 방식 — 짧은 구간 정확도 측정용).
-//! - 상주 모드(`--serve`): D-Bus 서비스 `org.atit.unim.Voice` — 마이크로 듣고 쉼마다 커밋(serve.rs).
+//! - 상주 모드(`--serve`): 마이크로 듣고 쉼마다 커밋(serve.rs). Linux 는 D-Bus 서비스 `org.atit.unim.Voice`
+//!   (serve_dbus.rs), Windows 는 허브(`unim-popup-win.exe`)의 명명 파이프 클라이언트(serve_pipe.rs) + 전역 단축키(hotkey.rs).
 //!
 //! 단축키·트레이·설정은 4단계(voice-input-plan.md §3).
 //!
 //! **커밋은 `--commit` 을 줄 때만 한다.** 채점처럼 여러 파일을 돌릴 때 그때 쓰던 입력칸에
 //! 문장이 줄줄이 들어가지 않게 하려는 기본값이다.
 //!
-//! **Windows(S0 탐침)**: `--wav`·`--list-devices`·`--probe-hotkey` 만 된다. 상주 모드·마이크·D-Bus 커밋은
-//! `cfg(unix)` (docs/dev/architecture/voice-windows-port-plan.md §3.2). Windows `--wav` 는 결과를 표준 출력으로만 낸다.
+//! **Windows**: `--serve`(허브 파이프)·`--wav`·`--list-devices`·`--list-mics`·`--probe-hotkey`·`--log-file` 이 된다.
+//! `--commit`(D-Bus 커밋)만 Linux 전용이다. Windows `--wav` 는 결과를 표준 출력으로만 낸다.
 
-// Windows 탐침 빌드에서는 상주 모드·마이크 캡처가 빠져, 그쪽에서만 쓰는 항목이 안 쓰인 채 남는다.
-// Linux 빌드에는 적용되지 않아 그대로 엄격하다.
-#![cfg_attr(windows, allow(dead_code))]
 // as_chunks 는 Rust 1.88 부터라 MSRV(1.78) 에선 chunks_exact 를 쓴다.
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
 mod asr;
 mod audio;
+mod beep;
 #[cfg(unix)]
 mod capture;
+#[cfg(any(windows, test))]
+mod capture_fake;
+#[cfg(windows)]
+mod capture_win;
 mod download;
 #[cfg(windows)]
 mod hotkey;
+#[cfg(windows)]
+mod logfile;
 mod model_path;
+#[cfg(any(windows, test))]
+mod pipe_logic;
 mod pipeline;
 mod postprocess;
-mod beep;
 mod serve;
 #[cfg(unix)]
 mod serve_dbus;
+#[cfg(windows)]
+mod serve_pipe;
 mod vad;
+#[cfg(any(windows, test))]
+mod wire;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -49,12 +59,19 @@ use vad::VadConfig;
 #[command(name = "unim-voice", version, about = "UNIM on-device voice input")]
 struct Cli {
     /// 인식할 16 kHz mono wav (여러 개 가능)
-    #[arg(long = "wav", num_args = 1.., required_unless_present_any = ["serve", "list_devices", "probe_hotkey", "download_model"], conflicts_with_all = ["serve", "list_devices", "probe_hotkey", "download_model"])]
+    #[arg(long = "wav", num_args = 1.., required_unless_present_any = ["serve", "list_devices", "list_mics", "probe_hotkey", "download_model"], conflicts_with_all = ["serve", "list_devices", "list_mics", "probe_hotkey", "download_model"])]
     wavs: Vec<PathBuf>,
     /// 이 컴퓨터의 GPU 를 한 줄씩(`gpu\t<종류>\t<이름>`) 내고, 마지막에 자동일 때 쓸 장치(`auto\tgpu|cpu`)를
     /// 출력하고 끝낸다 (설정 화면용; GPU 가 없으면 `auto\tcpu` 한 줄)
     #[arg(long, conflicts_with = "serve")]
     list_devices: bool,
+    /// (Windows 전용) 쓸 수 있는 마이크(활성 녹음 장치)를 한 줄씩(`장치ID\t이름\t기본(0|1)`, UTF-8) 내고 끝낸다.
+    /// 장치 ID 가 `engine.voice.microphone` 에 저장되는 값이다 (설정 화면·막대 톱니 패널용)
+    #[arg(long, conflicts_with = "serve")]
+    list_mics: bool,
+    /// (상주 모드, Windows) 표준 오류 로그를 이 파일로 돌린다. 1 MB 를 넘으면 `<파일>.1` 로 넘긴다
+    #[arg(long, value_name = "FILE")]
+    log_file: Option<PathBuf>,
     /// 받을 수 있는 모델(cohere-transcribe-2.0 · cohere-transcribe-2.0-nano)을 내려받는다. 진행은 표준 출력의 탭 구분 줄
     /// (`start`·`progress`·`verify`·`done`·`error`)로 알린다 — 설정 앱·`unim-cli voice model download` 가 읽는다.
     /// 동의는 호출한 쪽이 받는다. 중단된 `.part` 는 이어 받는다.
@@ -108,6 +125,17 @@ fn main() -> ExitCode {
         // 모델·장치 판정보다 먼저 — 받기만 하고 끝낸다. 표준 출력 규약·종료 코드는 download.rs.
         return download::run_cli(id);
     }
+    if let Some(path) = &cli.log_file {
+        #[cfg(windows)]
+        if let Err(e) = logfile::init(path) {
+            eprintln!("unim-voice: {e}");
+        }
+        #[cfg(not(windows))]
+        eprintln!(
+            "unim-voice: --log-file 은 Windows 전용이라 무시한다 ({})",
+            path.display()
+        );
+    }
     match run(cli) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
@@ -130,6 +158,34 @@ fn configured_backend() -> BackendChoice {
         VoiceBackend::Gpu => BackendChoice::Vulkan,
         VoiceBackend::Cpu => BackendChoice::Cpu,
     }
+}
+
+/// 설정·명령행이 고른 연산 장치로 (실제로 모델을 올릴 장치, GPU 사용 여부)를 정한다.
+/// 자동이면 별도 그래픽카드가 있을 때만 GPU 를 쓴다. 내장 그래픽은 CPU 보다 느렸다(회사 PC UHD 630,
+/// 인식 RTF CPU 0.89~1.30 대 Vulkan 1.84~2.87, 2026-12-02). GPU 로 못 박았으면 내장 그래픽도 쓴다.
+/// 모델을 고르기 전에 부른다 — Asr::load 가 GPU 없음을 CPU 로 내리는 것과 같은 판정.
+fn decide_backend(configured: BackendChoice) -> (BackendChoice, bool) {
+    let devices = asr::gpu_devices();
+    let policy = match configured {
+        BackendChoice::Auto => VoiceBackend::Auto,
+        BackendChoice::Vulkan => VoiceBackend::Gpu,
+        BackendChoice::Cpu => VoiceBackend::Cpu,
+    };
+    let gpu = uses_gpu(
+        policy,
+        !devices.is_empty(),
+        devices.iter().any(|d| !d.integrated),
+    );
+    let backend = match configured {
+        BackendChoice::Auto if !gpu => {
+            if !devices.is_empty() {
+                eprintln!("unim-voice: 내장 그래픽만 있어 CPU 로 받아씁니다 (GPU 를 쓰려면 연산 장치를 gpu 로)");
+            }
+            BackendChoice::Cpu
+        }
+        other => other,
+    };
+    (backend, gpu)
 }
 
 fn parse_voice_model(s: &str) -> Result<VoiceModel, String> {
@@ -161,9 +217,29 @@ fn run(cli: Cli) -> Result<(), String> {
             println!("gpu\t{}\t{}", clean(&d.kind), clean(&d.description));
         }
         // 연산 장치가 자동일 때 실제로 쓸 장치 — 설정 화면이 권장 모델을 고르는 데 쓴다.
-        let auto_gpu = uses_gpu(VoiceBackend::Auto, !devices.is_empty(), devices.iter().any(|d| !d.integrated));
+        let auto_gpu = uses_gpu(
+            VoiceBackend::Auto,
+            !devices.is_empty(),
+            devices.iter().any(|d| !d.integrated),
+        );
         println!("auto\t{}", if auto_gpu { "gpu" } else { "cpu" });
         return Ok(());
+    }
+    if cli.list_mics {
+        #[cfg(windows)]
+        {
+            for m in capture_win::list_mics()? {
+                println!(
+                    "{}\t{}\t{}",
+                    capture_win::one_line(&m.id),
+                    capture_win::one_line(&m.name),
+                    u8::from(m.is_default)
+                );
+            }
+            return Ok(());
+        }
+        #[cfg(not(windows))]
+        return Err("--list-mics 는 Windows 전용이다".to_string());
     }
     if let Some(_combos) = &cli.probe_hotkey {
         #[cfg(windows)]
@@ -172,39 +248,28 @@ fn run(cli: Cli) -> Result<(), String> {
         return Err("--probe-hotkey 는 Windows 전용이다".to_string());
     }
     #[cfg(windows)]
-    if cli.serve || cli.commit {
-        return Err("--serve·--commit 은 아직 Windows 에서 지원하지 않는다 (--wav·--list-devices·--probe-hotkey 만)".to_string());
+    if cli.commit {
+        return Err(
+            "--commit 은 Windows 에서 지원하지 않는다 (--serve 가 허브를 거쳐 커밋한다)"
+                .to_string(),
+        );
     }
+    // 같은 세션에 하나만 — Linux 는 D-Bus 이름이 이 일을 한다. 끝날 때까지 쥐고 있는다.
+    #[cfg(windows)]
+    let _singleton = if cli.serve {
+        Some(serve_pipe::single_instance()?)
+    } else {
+        None
+    };
     let configured = cli.backend.unwrap_or_else(configured_backend);
-    // 모델을 고르기 전에 실제로 쓸 장치를 정한다 — Asr::load 가 GPU 없음을 CPU 로 내리는 것과 같은 판정.
     if !cli.verbose {
         transcribe_cpp::disable_logging();
     }
-    let devices = asr::gpu_devices();
-    // 자동이면 별도 그래픽카드가 있을 때만 GPU 를 쓴다. 내장 그래픽은 CPU 보다 느렸다(회사 PC UHD 630,
-    // 인식 RTF CPU 0.89~1.30 대 Vulkan 1.84~2.87, 2026-12-02). GPU 로 못 박았으면 내장 그래픽도 쓴다.
-    let policy = match configured {
-        BackendChoice::Auto => VoiceBackend::Auto,
-        BackendChoice::Vulkan => VoiceBackend::Gpu,
-        BackendChoice::Cpu => VoiceBackend::Cpu,
-    };
-    let gpu = uses_gpu(policy, !devices.is_empty(), devices.iter().any(|d| !d.integrated));
-    let backend = match configured {
-        BackendChoice::Auto if !gpu => {
-            if !devices.is_empty() {
-                eprintln!("unim-voice: 내장 그래픽만 있어 CPU 로 받아씁니다 (GPU 를 쓰려면 연산 장치를 gpu 로)");
-            }
-            BackendChoice::Cpu
-        }
-        other => other,
-    };
+    let (backend, gpu) = decide_backend(configured);
     let choice = cli.voice_model.unwrap_or_else(configured_model);
     let resolved = model_path::resolve_for(cli.model.as_deref(), choice, gpu);
     // 상주 모드는 모델이 없어도 이름을 잡고 뜬다 — 눌렀을 때 막대가 "모델 없음"을 알리고, 나중에 받으면 다시 찾는다.
-    #[cfg(unix)]
     let serving = cli.serve;
-    #[cfg(not(unix))]
-    let serving = false;
     let (model, picked) = match resolved {
         Ok((m, p)) => (Some(m), Some(p)),
         Err(e) if serving => {
@@ -216,7 +281,11 @@ fn run(cli: Cli) -> Result<(), String> {
     if let (Some(model), Some(picked)) = (&model, picked) {
         eprintln!(
             "unim-voice: 모델 선택 {} (설정 {}, 장치 {}) — {}",
-            if cli.model.is_some() { "(--model)" } else { picked.as_str() },
+            if cli.model.is_some() {
+                "(--model)"
+            } else {
+                picked.as_str()
+            },
             choice.as_str(),
             if gpu { "gpu" } else { "cpu" },
             model.display()
@@ -230,20 +299,27 @@ fn run(cli: Cli) -> Result<(), String> {
         idle_secs: cli.idle_secs,
         ..VadConfig::default()
     };
-    #[cfg(unix)]
     if cli.serve {
-        return serve_dbus::run(serve::ServeOptions {
+        let opts = serve::ServeOptions {
             model,
             choice,
             choice_pinned: cli.voice_model.is_some(),
             gpu,
             explicit: cli.model.clone(),
             backend,
+            configured_backend: configured,
+            backend_pinned: cli.backend.is_some(),
             vad: vad_cfg,
             verbose: cli.verbose,
-        });
+        };
+        #[cfg(unix)]
+        return serve_dbus::run(opts);
+        #[cfg(windows)]
+        return serve_pipe::run(opts);
     }
-    let Some(model) = model else { return Err("음성 모델이 없다".to_string()) };
+    let Some(model) = model else {
+        return Err("음성 모델이 없다".to_string());
+    };
     let mut asr = Asr::load(&model, backend)?;
     eprintln!("unim-voice: 준비됨 (backend={})", asr.backend_name);
 
@@ -263,9 +339,16 @@ fn run(cli: Cli) -> Result<(), String> {
     for path in &cli.wavs {
         let pcm = audio::load_wav_16k_mono(path)?;
         let secs = pcm.len() as f32 / SAMPLE_RATE as f32;
-        let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into());
+        let name = path.file_name().map_or_else(
+            || path.display().to_string(),
+            |n| n.to_string_lossy().into(),
+        );
 
-        let pieces = if cli.segment { vad::split(&pcm, vad_cfg) } else { vec![pcm] };
+        let pieces = if cli.segment {
+            vad::split(&pcm, vad_cfg)
+        } else {
+            vec![pcm]
+        };
         let mut texts = Vec::new();
         let mut compute = 0.0f32;
         for piece in &pieces {
@@ -309,10 +392,14 @@ async fn commit(text: &str) -> Result<bool, String> {
     let client = unim_dbus::client::UnimClient::connect()
         .await
         .map_err(|e| format!("데몬에 연결하지 못함: {e}"))?;
-    let im = client.input_method().await.map_err(|e| format!("데몬에 연결하지 못함: {e}"))?;
+    let im = client
+        .input_method()
+        .await
+        .map_err(|e| format!("데몬에 연결하지 못함: {e}"))?;
     im.commit_external_text(text, "voice").await.map_err(|e| {
         if e.to_string().contains("UnknownMethod") {
-            "실행 중인 UNIM 데몬이 CommitExternalText 를 모른다 — 데몬을 새 버전으로 바꿔야 한다".to_string()
+            "실행 중인 UNIM 데몬이 CommitExternalText 를 모른다 — 데몬을 새 버전으로 바꿔야 한다"
+                .to_string()
         } else {
             format!("CommitExternalText 실패: {e}")
         }

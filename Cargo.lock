@@ -6085,6 +6085,7 @@ dependencies = [
  "tokio",
  "unim",
  "unim-dbus",
+ "windows 0.62.2",
  "zbus 4.4.0",
 ]
 
@@ -6179,6 +6180,7 @@ dependencies = [
  "embed-resource",
  "serde",
  "serde_json",
+ "unim",
  "unim-windows-common",
  "windows 0.62.2",
  "windows-core 0.62.2",
@@ -6279,10 +6281,13 @@ version = "0.5.0"
 dependencies = [
  "clap",
  "dirs",
+ "embed-resource",
  "hound",
  "rustix 0.38.44",
  "rustls",
  "rustls-native-certs",
+ "serde",
+ "serde_json",
  "serde_yaml",
  "sha2",
  "tokio",
