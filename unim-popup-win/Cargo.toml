@@ -18,6 +18,9 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 # IMM32 IME 사용자 활성화(ensure_imm32_active) — 진단 보고서 §2-A 대응.
 unim-windows-common = { path = "../unim-windows-common" }
+# 음성 톱니 패널이 설정 파일(engine.voice.*)을 읽고 쓴다(Config::load/save_to_default_path).
+# unim-windows-common 이 이미 끌어오는 크레이트라 의존 그래프는 늘지 않는다.
+unim = { path = ".." }
 windows-core = "0.62"
 windows = { version = "0.62", features = [
     "Win32_Foundation",
@@ -48,6 +51,12 @@ windows = { version = "0.62", features = [
     "Win32_Storage_FileSystem",
     "Win32_System_LibraryLoader",
     "Win32_System_RemoteDesktop",
+    # 음성: 작업 객체(자식 정리), 마이크 볼륨(IAudioEndpointVolume).
+    "Win32_System_JobObjects",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_UI_Input_KeyboardAndMouse",
 ] }
 
 # protocol.rs 는 cfg(any(windows, test)) — 리눅스 단위 테스트에도 serde 가 필요하다.

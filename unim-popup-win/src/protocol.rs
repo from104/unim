@@ -25,7 +25,6 @@ pub mod cell_flags {
 /// 옛 수신자는 모르는 `cmd` 를 무시하므로(기존 규칙) 음성 미설치·구버전 조합에서도 안전하다.
 /// 필드 추가는 반드시 `#[serde(default)]` + 설계서 갱신 + `WIRE_VERSION` 유지.
 /// unim-tsf/src/popup_ipc.rs 와 unim-popup-win/src/protocol.rs 양쪽에 동일 사본(드리프트 시험).
-#[allow(dead_code)] // 사용처는 허브(W4)·음성(W3) 구현 단계에서 붙는다.
 pub mod voice_wire {
     use serde::{Deserialize, Serialize};
 

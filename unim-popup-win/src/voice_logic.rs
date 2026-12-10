@@ -1,0 +1,659 @@
+//! 음성 막대·허브의 순수 로직 — Win32 를 만지지 않아 Linux `cargo test` 로 검증한다.
+//!
+//! Linux `unim-popup-service/src/popup/voice.rs`·`voice_logic.rs` 와 같은 값·규칙을 쓴다
+//! (POPUP_SPEC §12.3.1). 한쪽을 바꾸면 다른 쪽도 바꾼다.
+
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use crate::protocol::voice_wire::{self, HotkeyFailure};
+
+// ── 막대 모양 ────────────────────────────────────────────────────────
+
+/// 막대 모양 8가지(Linux `Look` 과 1:1) + 허브가 직접 띄우는 안내 하나.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Look {
+    Loading,
+    Listening,
+    Speaking,
+    Processing,
+    Done,
+    Refused,
+    Unclear,
+    /// 인식 모델 없음 — 누르면 설정 열기
+    NoModel,
+    /// 허브 안내(단축키 전부 실패·음성 프로그램 꺼짐 등). 글은 결과 문자열에 `제목\n부제`.
+    Notice,
+}
+
+impl Look {
+    /// 동그라미·소리 막대·테두리 색 0xRRGGBB (Catppuccin Mocha, Linux 와 같음).
+    pub fn color(self) -> u32 {
+        match self {
+            Look::Loading => 0x6c7086,
+            Look::Listening => 0x89b4fa,
+            Look::Speaking => 0xf38ba8,
+            Look::Processing => 0xf9e2af,
+            Look::Done => 0xa6e3a1,
+            Look::Refused | Look::Unclear | Look::NoModel | Look::Notice => 0xfab387,
+        }
+    }
+
+    pub fn shows_meter(self) -> bool {
+        matches!(self, Look::Listening | Look::Speaking | Look::Processing)
+    }
+
+    /// 제목·부제(결과 글 제외). Done 의 부제는 호출자가 입력 글로 채운다.
+    pub fn texts(self) -> (&'static str, &'static str) {
+        match self {
+            Look::Loading => ("준비 중", "음성 모델을 올리고 있어요"),
+            Look::Listening => ("말씀하세요", "듣고 있어요"),
+            Look::Speaking => ("듣는 중", "말을 멈추면 입력해요"),
+            Look::Processing => ("인식 중", "글로 바꾸고 있어요"),
+            Look::Done => ("입력함 ✓", ""),
+            Look::Refused => ("입력 못 함", "입력칸을 눌러 주세요"),
+            Look::Unclear => ("못 알아들었어요", "다시 말해 주세요"),
+            Look::NoModel => ("음성 모델이 없어요", "눌러서 설정에서 받기"),
+            Look::Notice => ("", ""),
+        }
+    }
+}
+
+/// 지금 보일 모양. `None` 이면 큰 막대 없음. 결과가 있으면 상태보다 먼저 보인다.
+pub fn look_for(state: &str, speaking: bool, result: Option<Look>) -> Option<Look> {
+    if result.is_some() {
+        return result;
+    }
+    match state {
+        voice_wire::state::LOADING => Some(Look::Loading),
+        voice_wire::state::PROCESSING => Some(Look::Processing),
+        voice_wire::state::LISTENING if speaking => Some(Look::Speaking),
+        voice_wire::state::LISTENING => Some(Look::Listening),
+        _ => None,
+    }
+}
+
+pub const RESULT_MAX_CHARS: usize = 28;
+pub const RESULT_HOLD: Duration = Duration::from_millis(1800);
+pub const NOMODEL_HOLD: Duration = Duration::from_millis(6000);
+/// 막대 투명도 0.6 (0..=255).
+pub const BAR_ALPHA: u8 = 153;
+pub const BAR_WIDTH: i32 = 460;
+pub const BUTTON_SIZE: i32 = 48;
+pub const BUTTON_GAP: i32 = 8;
+pub const BOTTOM_MARGIN: i32 = 72;
+pub const DRAG_THRESHOLD: f64 = 8.0;
+pub const MENU_IDLE_CLOSE_SECS: u64 = 8;
+pub const SMALL_BAR_H: i32 = BUTTON_SIZE + 16;
+
+/// 와이어 계약이 정한 `commit_ack.reason` 인가(빈 문자열 = 성공).
+pub fn known_reason(r: &str) -> bool {
+    use voice_wire::reason::*;
+    r.is_empty() || [PASSWORD, STALE, EDIT_FAILED, NO_CONTEXT, NO_FOCUS, TIMEOUT].contains(&r)
+}
+
+/// 와이어 계약이 정한 `voice_cmd.action` 인가.
+pub fn known_action(a: &str) -> bool {
+    use voice_wire::action::*;
+    [TOGGLE, START, STOP, CANCEL, INTERRUPT].contains(&a)
+}
+
+pub fn hold_for(look: Look) -> Duration {
+    match look {
+        Look::NoModel | Look::Notice => NOMODEL_HOLD,
+        _ => RESULT_HOLD,
+    }
+}
+
+/// 막대에 보일 입력 글 — 최대 28자, 넘치면 말줄임표.
+pub fn shorten(text: &str) -> String {
+    if text.chars().count() > RESULT_MAX_CHARS {
+        let head: String = text.chars().take(RESULT_MAX_CHARS).collect();
+        format!("{head}…")
+    } else {
+        text.to_string()
+    }
+}
+
+pub fn level_value(level: f64) -> f64 {
+    if level.is_finite() {
+        level.clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BarMode {
+    Hidden,
+    Small,
+    Big(Look),
+}
+
+pub fn mode_for(look: Option<Look>, small_visible: bool) -> BarMode {
+    match look {
+        Some(l) => BarMode::Big(l),
+        None if small_visible => BarMode::Small,
+        None => BarMode::Hidden,
+    }
+}
+
+// ── 위치 ─────────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Rect {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+}
+
+impl Rect {
+    pub fn new(x: i32, y: i32, w: i32, h: i32) -> Self {
+        Self { x, y, w, h }
+    }
+    pub fn contains(&self, px: i32, py: i32) -> bool {
+        px >= self.x && px < self.x + self.w && py >= self.y && py < self.y + self.h
+    }
+    fn dist2(&self, px: i32, py: i32) -> i64 {
+        let dx = (self.x - px).max(0).max(px - (self.x + self.w - 1)) as i64;
+        let dy = (self.y - py).max(0).max(py - (self.y + self.h - 1)) as i64;
+        dx * dx + dy * dy
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MonitorInfo {
+    pub name: Option<String>,
+    pub rect: Rect,
+}
+
+/// 기억하는 자리 — 막대 중심의, 모니터 왼쪽 위 기준 좌표(물리 px).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SavedPos {
+    pub x: i32,
+    pub y: i32,
+    pub monitor: Option<String>,
+}
+
+pub fn parse_saved_pos(text: &str) -> Option<SavedPos> {
+    let v: serde_json::Value = serde_json::from_str(text).ok()?;
+    let obj = v.as_object()?;
+    let coord = |k: &str| -> Option<i32> {
+        let f = obj.get(k)?.as_f64()?;
+        (f.is_finite() && f.abs() < 1.0e6).then_some(f.round() as i32)
+    };
+    let monitor = obj
+        .get("monitor")
+        .and_then(|m| m.as_str())
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
+    Some(SavedPos {
+        x: coord("x")?,
+        y: coord("y")?,
+        monitor,
+    })
+}
+
+pub fn serialize_saved_pos(p: &SavedPos) -> String {
+    let mut v = serde_json::json!({ "x": p.x, "y": p.y });
+    if let Some(m) = &p.monitor {
+        v["monitor"] = serde_json::Value::String(m.clone());
+    }
+    v.to_string()
+}
+
+/// Windows 의 위치 상태 파일 — `%LOCALAPPDATA%\unim\voice-bar.json` (Linux 의 `$XDG_STATE_HOME/unim/voice-bar.json` 대응).
+pub fn state_file_path(local_app_data: Option<&Path>) -> Option<PathBuf> {
+    Some(local_app_data?.join("unim").join("voice-bar.json"))
+}
+
+pub fn load_pos(path: &Path) -> Option<SavedPos> {
+    parse_saved_pos(&std::fs::read_to_string(path).ok()?)
+}
+
+pub fn save_pos(path: &Path, pos: &SavedPos) -> std::io::Result<()> {
+    use std::io::Write;
+    let dir = path
+        .parent()
+        .ok_or_else(|| std::io::Error::other("상위 폴더 없음"))?;
+    std::fs::create_dir_all(dir)?;
+    let tmp = dir.join(format!(".voice-bar.json.tmp.{}", std::process::id()));
+    let result = (|| {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(serialize_saved_pos(pos).as_bytes())?;
+        f.sync_all()?;
+        std::fs::rename(&tmp, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    result
+}
+
+pub fn pick_monitor<'a>(mons: &'a [MonitorInfo], wanted: Option<&str>) -> Option<&'a MonitorInfo> {
+    wanted
+        .and_then(|w| mons.iter().find(|m| m.name.as_deref() == Some(w)))
+        .or_else(|| mons.first())
+}
+
+pub fn monitor_index_at(mons: &[MonitorInfo], px: i32, py: i32) -> Option<usize> {
+    mons.iter()
+        .position(|m| m.rect.contains(px, py))
+        .or_else(|| (0..mons.len()).min_by_key(|&i| mons[i].rect.dist2(px, py)))
+}
+
+pub fn clamp_origin(origin: (i32, i32), size: (i32, i32), area: &Rect) -> (i32, i32) {
+    let max_x = (area.x + area.w - size.0).max(area.x);
+    let max_y = (area.y + area.h - size.1).max(area.y);
+    (origin.0.clamp(area.x, max_x), origin.1.clamp(area.y, max_y))
+}
+
+pub fn global_center(
+    saved: Option<&SavedPos>,
+    mons: &[MonitorInfo],
+    bar_h: i32,
+    bottom_margin: i32,
+) -> Option<(i32, i32)> {
+    let mon = pick_monitor(mons, saved.and_then(|s| s.monitor.as_deref()))?;
+    let (rx, ry) = match saved {
+        Some(s) => (s.x, s.y),
+        None => (mon.rect.w / 2, mon.rect.h - bottom_margin - bar_h / 2),
+    };
+    Some((mon.rect.x + rx, mon.rect.y + ry))
+}
+
+pub fn place_origin(center: (i32, i32), size: (i32, i32), mons: &[MonitorInfo]) -> (i32, i32) {
+    let origin = (center.0 - size.0 / 2, center.1 - size.1 / 2);
+    match monitor_index_at(mons, center.0, center.1) {
+        Some(i) => clamp_origin(origin, size, &mons[i].rect),
+        None => origin,
+    }
+}
+
+pub fn to_saved(center: (i32, i32), mons: &[MonitorInfo]) -> Option<SavedPos> {
+    let m = &mons[monitor_index_at(mons, center.0, center.1)?];
+    Some(SavedPos {
+        x: center.0 - m.rect.x,
+        y: center.1 - m.rect.y,
+        monitor: m.name.clone(),
+    })
+}
+
+fn overlaps(a: &Rect, b: &Rect) -> bool {
+    a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+}
+
+/// 톱니 패널을 놓을 왼쪽 위 — 막대 위 → 아래 → 오른쪽 → 왼쪽 순으로 막대를 가리지 않는 곳.
+pub fn menu_origin(bar: &Rect, menu: (i32, i32), mons: &[MonitorInfo], gap: i32) -> (i32, i32) {
+    let cx = bar.x + bar.w / 2;
+    let cy = bar.y + bar.h / 2;
+    let candidates = [
+        (cx - menu.0 / 2, bar.y - gap - menu.1),
+        (cx - menu.0 / 2, bar.y + bar.h + gap),
+        (bar.x + bar.w + gap, cy - menu.1 / 2),
+        (bar.x - gap - menu.0, cy - menu.1 / 2),
+    ];
+    let Some(i) = monitor_index_at(mons, cx, cy) else {
+        return candidates[0];
+    };
+    let area = mons[i].rect;
+    let placed: Vec<(i32, i32)> = candidates
+        .iter()
+        .map(|&c| clamp_origin(c, menu, &area))
+        .collect();
+    placed
+        .iter()
+        .copied()
+        .find(|&(x, y)| !overlaps(&Rect::new(x, y, menu.0, menu.1), bar))
+        .unwrap_or(placed[0])
+}
+
+/// 눌렀다 뗄 때까지 클릭인지 끌기인지 판정(임계값은 논리 8px — 호출자가 DPI 를 곱해 넘긴다).
+#[derive(Debug, Default)]
+pub struct DragTracker {
+    dragging: bool,
+}
+
+impl DragTracker {
+    pub fn update(&mut self, dx: f64, dy: f64, threshold: f64) -> bool {
+        if !self.dragging && dx.hypot(dy) >= threshold {
+            self.dragging = true;
+        }
+        self.dragging
+    }
+    pub fn is_dragging(&self) -> bool {
+        self.dragging
+    }
+}
+
+// ── 허브 규칙 ─────────────────────────────────────────────────────────
+
+/// `voice_active` 값 — Linux `voice_client::is_active()` 와 같은 규칙.
+/// `listening`·`processing` 이 참, 허브가 정지를 넘긴 직후(`stopping`)는 거짓.
+pub fn voice_active(state: &str, stopping: bool) -> bool {
+    !stopping
+        && matches!(
+            state,
+            voice_wire::state::LISTENING | voice_wire::state::PROCESSING
+        )
+}
+
+/// 커밋 게이트 판정 입력.
+pub struct GateInput {
+    pub has_focus: bool,
+    pub password: bool,
+    pub focus_is_foreground: bool,
+    /// 포커스 창의 소유 pid 가 TSF 연결 pid 와 같거나, UWP 프레임 호스트 예외인가.
+    pub owner_ok: bool,
+    pub text_chars: usize,
+}
+
+pub const MAX_COMMIT_CHARS: usize = 4096;
+
+/// `Ok(())` 이면 `commit_text` 를 보낸다. 아니면 `commit_ack` 의 reason.
+pub fn commit_gate(g: &GateInput) -> Result<(), &'static str> {
+    if !g.has_focus {
+        return Err(voice_wire::reason::NO_FOCUS);
+    }
+    if g.password {
+        return Err(voice_wire::reason::PASSWORD);
+    }
+    if !g.focus_is_foreground || !g.owner_ok {
+        return Err(voice_wire::reason::NO_FOCUS);
+    }
+    if g.text_chars > MAX_COMMIT_CHARS {
+        return Err(voice_wire::reason::EDIT_FAILED);
+    }
+    Ok(())
+}
+
+/// 단축키 등록 실패 토스트 본문. 실패가 없으면 None.
+pub fn hotkey_toast_text(failed: &[HotkeyFailure]) -> Option<String> {
+    if failed.is_empty() {
+        return None;
+    }
+    let list: Vec<&str> = failed.iter().map(|f| f.combo.as_str()).collect();
+    Some(format!(
+        "단축키 {} 를 다른 프로그램이 쓰고 있어요 — 설정 → 음성 입력에서 바꾸세요",
+        list.join(", ")
+    ))
+}
+
+// ── 다시 띄우기 정책 ────────────────────────────────────────────────────
+
+/// 상주 음성 프로세스가 예상치 않게 끝났을 때의 간격 정책: 1s → 5s → 30s, 5번 연속 실패면 멈춤.
+/// 오래(`HEALTHY_AFTER`) 산 뒤의 종료는 연속 실패로 세지 않고 횟수를 되돌린다.
+#[derive(Debug, Default)]
+pub struct RestartPolicy {
+    consecutive: u32,
+}
+
+pub const HEALTHY_AFTER: Duration = Duration::from_secs(60);
+pub const MAX_CONSECUTIVE_FAILURES: u32 = 5;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum RestartDecision {
+    After(Duration),
+    GiveUp,
+}
+
+impl RestartPolicy {
+    pub fn on_unexpected_exit(&mut self, ran_for: Duration) -> RestartDecision {
+        if ran_for >= HEALTHY_AFTER {
+            self.consecutive = 0;
+        }
+        self.consecutive += 1;
+        if self.consecutive >= MAX_CONSECUTIVE_FAILURES {
+            return RestartDecision::GiveUp;
+        }
+        RestartDecision::After(match self.consecutive {
+            1 => Duration::from_secs(1),
+            2 => Duration::from_secs(5),
+            _ => Duration::from_secs(30),
+        })
+    }
+    /// 설치 프로그램이 닫은 종료·정상 종료 등 실패로 세지 않을 때.
+    pub fn reset(&mut self) {
+        self.consecutive = 0;
+    }
+}
+
+// ── 마이크 목록 ────────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MicEntry {
+    pub id: String,
+    pub name: String,
+    pub is_default: bool,
+}
+
+/// `unim-voice --list-mics` 출력: 줄마다 `id<TAB>name<TAB>default(0|1)`. 형식이 틀린 줄은 건너뛴다.
+pub fn parse_mic_list(out: &str) -> Vec<MicEntry> {
+    out.lines()
+        .filter_map(|line| {
+            let mut it = line.trim_end_matches('\r').split('\t');
+            let id = it.next()?.trim();
+            let name = it.next()?.trim();
+            if id.is_empty() || name.is_empty() {
+                return None;
+            }
+            let is_default = it.next().map(|d| d.trim() == "1").unwrap_or(false);
+            Some(MicEntry {
+                id: id.to_string(),
+                name: name.to_string(),
+                is_default,
+            })
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mon(name: &str, x: i32, y: i32, w: i32, h: i32) -> MonitorInfo {
+        MonitorInfo {
+            name: Some(name.into()),
+            rect: Rect::new(x, y, w, h),
+        }
+    }
+
+    #[test]
+    fn look_follows_state_and_result() {
+        assert_eq!(look_for("idle", false, None), None);
+        assert_eq!(look_for("loading", false, None), Some(Look::Loading));
+        assert_eq!(look_for("listening", false, None), Some(Look::Listening));
+        assert_eq!(look_for("listening", true, None), Some(Look::Speaking));
+        assert_eq!(look_for("processing", true, None), Some(Look::Processing));
+        assert_eq!(look_for("idle", false, Some(Look::Done)), Some(Look::Done));
+        assert_eq!(
+            look_for("listening", true, Some(Look::NoModel)),
+            Some(Look::NoModel)
+        );
+    }
+
+    #[test]
+    fn shorten_cuts_by_chars() {
+        assert_eq!(shorten("가나다"), "가나다");
+        let long: String = "가".repeat(40);
+        let s = shorten(&long);
+        assert_eq!(s.chars().count(), RESULT_MAX_CHARS + 1);
+        assert!(s.ends_with('…'));
+    }
+
+    #[test]
+    fn mode_hides_small_bar_when_not_visible() {
+        assert_eq!(mode_for(None, true), BarMode::Small);
+        assert_eq!(mode_for(None, false), BarMode::Hidden);
+        assert_eq!(mode_for(Some(Look::Done), false), BarMode::Big(Look::Done));
+    }
+
+    #[test]
+    fn colors_match_linux() {
+        assert_eq!(Look::Listening.color(), 0x89b4fa);
+        assert_eq!(Look::Speaking.color(), 0xf38ba8);
+        assert_eq!(Look::NoModel.color(), 0xfab387);
+        assert_eq!(
+            Look::NoModel.texts(),
+            ("음성 모델이 없어요", "눌러서 설정에서 받기")
+        );
+    }
+
+    #[test]
+    fn active_rule_matches_wire_doc() {
+        assert!(voice_active("listening", false));
+        assert!(voice_active("processing", false));
+        assert!(!voice_active("loading", false));
+        assert!(!voice_active("idle", false));
+        assert!(!voice_active("listening", true));
+    }
+
+    #[test]
+    fn known_names() {
+        assert!(known_reason("") && known_reason("stale") && known_reason("no_context"));
+        assert!(!known_reason("bogus"));
+        assert!(known_action("start") && known_action("cancel") && !known_action("bogus"));
+    }
+
+    #[test]
+    fn gate_order() {
+        let ok = GateInput {
+            has_focus: true,
+            password: false,
+            focus_is_foreground: true,
+            owner_ok: true,
+            text_chars: 3,
+        };
+        assert_eq!(commit_gate(&ok), Ok(()));
+        let no_focus = GateInput {
+            has_focus: false,
+            ..ok_clone(&ok)
+        };
+        assert_eq!(commit_gate(&no_focus), Err("no_focus"));
+        let pw = GateInput {
+            password: true,
+            ..ok_clone(&ok)
+        };
+        assert_eq!(commit_gate(&pw), Err("password"));
+        let bg = GateInput {
+            focus_is_foreground: false,
+            ..ok_clone(&ok)
+        };
+        assert_eq!(commit_gate(&bg), Err("no_focus"));
+        let other_owner = GateInput {
+            owner_ok: false,
+            ..ok_clone(&ok)
+        };
+        assert_eq!(commit_gate(&other_owner), Err("no_focus"));
+        let long = GateInput {
+            text_chars: MAX_COMMIT_CHARS + 1,
+            ..ok_clone(&ok)
+        };
+        assert_eq!(commit_gate(&long), Err("edit_failed"));
+    }
+
+    fn ok_clone(g: &GateInput) -> GateInput {
+        GateInput {
+            has_focus: g.has_focus,
+            password: g.password,
+            focus_is_foreground: g.focus_is_foreground,
+            owner_ok: g.owner_ok,
+            text_chars: g.text_chars,
+        }
+    }
+
+    #[test]
+    fn restart_backoff_then_give_up() {
+        let mut p = RestartPolicy::default();
+        let short = Duration::from_secs(2);
+        assert_eq!(
+            p.on_unexpected_exit(short),
+            RestartDecision::After(Duration::from_secs(1))
+        );
+        assert_eq!(
+            p.on_unexpected_exit(short),
+            RestartDecision::After(Duration::from_secs(5))
+        );
+        assert_eq!(
+            p.on_unexpected_exit(short),
+            RestartDecision::After(Duration::from_secs(30))
+        );
+        assert_eq!(
+            p.on_unexpected_exit(short),
+            RestartDecision::After(Duration::from_secs(30))
+        );
+        assert_eq!(p.on_unexpected_exit(short), RestartDecision::GiveUp);
+    }
+
+    #[test]
+    fn restart_healthy_run_resets() {
+        let mut p = RestartPolicy::default();
+        for _ in 0..4 {
+            let _ = p.on_unexpected_exit(Duration::from_secs(1));
+        }
+        assert_eq!(
+            p.on_unexpected_exit(HEALTHY_AFTER),
+            RestartDecision::After(Duration::from_secs(1))
+        );
+    }
+
+    #[test]
+    fn hotkey_toast() {
+        assert_eq!(hotkey_toast_text(&[]), None);
+        let t = hotkey_toast_text(&[HotkeyFailure {
+            combo: "Ctrl+Alt+Space".into(),
+            code: 1409,
+        }])
+        .unwrap();
+        assert!(t.contains("Ctrl+Alt+Space") && t.contains("설정 → 음성 입력"));
+    }
+
+    #[test]
+    fn mic_list_parsing() {
+        let v = parse_mic_list("{0.0.1}.abc\t마이크 (Realtek)\t1\r\nbad line\n{x}\tUSB\t0\n\t\t\n");
+        assert_eq!(v.len(), 2);
+        assert!(v[0].is_default && v[0].name == "마이크 (Realtek)");
+        assert!(!v[1].is_default && v[1].id == "{x}");
+    }
+
+    #[test]
+    fn saved_pos_roundtrip_and_corrupt() {
+        let p = SavedPos {
+            x: 960,
+            y: 1000,
+            monitor: Some("\\\\.\\DISPLAY1".into()),
+        };
+        assert_eq!(parse_saved_pos(&serialize_saved_pos(&p)), Some(p));
+        assert_eq!(parse_saved_pos("not json"), None);
+        assert_eq!(parse_saved_pos(r#"{"x":1}"#), None);
+    }
+
+    #[test]
+    fn default_center_is_bottom_middle_and_clamped() {
+        let mons = [mon("A", 0, 0, 1920, 1080)];
+        let c = global_center(None, &mons, SMALL_BAR_H, BOTTOM_MARGIN).unwrap();
+        assert_eq!(c, (960, 1080 - 72 - 32));
+        // 화면 밖으로 끌어도 안쪽으로 고정
+        let o = place_origin((5000, 5000), (200, 60), &mons);
+        assert_eq!(o, (1720, 1020));
+        let saved = to_saved((1000, 500), &mons).unwrap();
+        assert_eq!((saved.x, saved.y), (1000, 500));
+    }
+
+    #[test]
+    fn menu_avoids_covering_bar() {
+        let mons = [mon("A", 0, 0, 1920, 1080)];
+        let bar = Rect::new(900, 980, 120, 64);
+        let (x, y) = menu_origin(&bar, (300, 400), &mons, 8);
+        assert!(!overlaps(&Rect::new(x, y, 300, 400), &bar));
+    }
+
+    #[test]
+    fn drag_threshold() {
+        let mut d = DragTracker::default();
+        assert!(!d.update(3.0, 3.0, 8.0));
+        assert!(d.update(8.0, 0.0, 8.0));
+        assert!(d.update(0.0, 0.0, 8.0));
+    }
+}
