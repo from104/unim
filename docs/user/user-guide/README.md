@@ -967,7 +967,7 @@ korean:
 unim-settings &
 ```
 
-> **About the legacy GTK dialog (`unim-settings-gtk`)**: the old GTK4+libadwaita settings window is still shipped in the package, but it is **no longer exposed in the app menu** (`NoDisplay=true` in its `.desktop` file). You can still launch it directly with `unim-settings-gtk &`, but new settings may not be reflected there — treat `unim-settings` above as the source of truth. The Qt dialog (`unim-gui-qt`) has already been retired; the tray icon is now owned by `unim-indicator`, and the hanja/special-char/emoji popups are owned by `unim-popup-service`, each running as its own process (see §2.5).
+> **About the legacy GTK dialog**: the old GTK4+libadwaita settings window (`unim-settings-gtk`) was removed in 0.5.0 — `unim-settings` above is the only settings app. The Qt dialog (`unim-gui-qt`) has already been retired; the tray icon is now owned by `unim-indicator`, and the hanja/special-char/emoji popups are owned by `unim-popup-service`, each running as its own process (see §2.5).
 <!-- @endplatform -->
 
 <!-- @platform:windows -->

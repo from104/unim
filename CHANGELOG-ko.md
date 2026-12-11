@@ -26,6 +26,10 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 - 음성 입력이 transcribe.cpp 0.6.0 을 쓴다. `unim-voice` 를 빌드하려면 Rust 1.82 이상이 필요하다(나머지 워크스페이스는 1.78 로 빌드된다)
 - 외부 입력원이 글자를 확정하는 D-Bus 메서드 `CommitExternalText` (조합 중인 글자를 먼저 확정한 뒤 넣는다)
 
+### 제거됨
+
+- 구 GTK 설정앱 `unim-settings-gtk` 를 제거했다. 이제 Linux·Windows 모두 `unim-settings`(Slint)가 유일한 설정앱이다.
+
 ### 수정됨
 
 - XIM: 투명한 창을 쓰는 앱에서 조합 중인 글자가 보이지 않던 문제 수정

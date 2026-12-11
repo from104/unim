@@ -854,7 +854,7 @@ unim-cli config set hanja-output-format hangul-hanja
 <pre><code class="language-bash">unim-settings &amp;
 </code></pre>
 <blockquote>
-<p><strong>레거시 GTK 다이얼로그(<code>unim-settings-gtk</code>)에 관해</strong>: GTK4+libadwaita로 짠 예전 설정창은 계속 패키지에 포함되지만 <strong>앱 메뉴에는 더 이상 노출되지 않는다</strong>(<code>.desktop</code> 파일에 <code>NoDisplay=true</code>). 직접 <code>unim-settings-gtk &amp;</code>로 띄울 수는 있으나 신규 설정 항목이 이쪽에는 반영되지 않을 수 있다 — 위 <code>unim-settings</code>를 기준으로 삼는다. Qt 다이얼로그(<code>unim-gui-qt</code>)는 이미 폐기됐고, 트레이 아이콘은 <code>unim-indicator</code>, 한자·특수문자·이모지 팝업은 <code>unim-popup-service</code>가 각각 별도 프로세스로 담당한다(§2.5 참고).</p>
+<p><strong>레거시 GTK 다이얼로그에 관해</strong>: GTK4+libadwaita로 짠 예전 설정창(<code>unim-settings-gtk</code>)은 0.5.0에서 제거됐다 — 설정앱은 위 <code>unim-settings</code> 하나뿐이다. Qt 다이얼로그(<code>unim-gui-qt</code>)는 이미 폐기됐고, 트레이 아이콘은 <code>unim-indicator</code>, 한자·특수문자·이모지 팝업은 <code>unim-popup-service</code>가 각각 별도 프로세스로 담당한다(§2.5 참고).</p>
 </blockquote>
 <p>페이지 구성 (좌측 내비게이션 5개):</p>
 <h4 id="user-guide--51-페이지-1--일반">5.1 페이지 1 — 일반</h4>

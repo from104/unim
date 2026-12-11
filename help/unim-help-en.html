@@ -852,7 +852,7 @@ unim-cli config set hanja-output-format hangul-hanja
 <pre><code class="language-bash">unim-settings &amp;
 </code></pre>
 <blockquote>
-<p><strong>About the legacy GTK dialog (<code>unim-settings-gtk</code>)</strong>: the old GTK4+libadwaita settings window is still shipped in the package, but it is <strong>no longer exposed in the app menu</strong> (<code>NoDisplay=true</code> in its <code>.desktop</code> file). You can still launch it directly with <code>unim-settings-gtk &amp;</code>, but new settings may not be reflected there — treat <code>unim-settings</code> above as the source of truth. The Qt dialog (<code>unim-gui-qt</code>) has already been retired; the tray icon is now owned by <code>unim-indicator</code>, and the hanja/special-char/emoji popups are owned by <code>unim-popup-service</code>, each running as its own process (see §2.5).</p>
+<p><strong>About the legacy GTK dialog</strong>: the old GTK4+libadwaita settings window (<code>unim-settings-gtk</code>) was removed in 0.5.0 — <code>unim-settings</code> above is the only settings app. The Qt dialog (<code>unim-gui-qt</code>) has already been retired; the tray icon is now owned by <code>unim-indicator</code>, and the hanja/special-char/emoji popups are owned by <code>unim-popup-service</code>, each running as its own process (see §2.5).</p>
 </blockquote>
 <p>Five pages (left-hand navigation):</p>
 <h4 id="user-guide--51-page-1--general">5.1 Page 1 — General</h4>

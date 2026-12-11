@@ -75,7 +75,7 @@ make deb
 - `unim-im-qt` — Qt5/6 IM 플러그인
 - `unim-xim` — XIM 프런트엔드
 - `unim-wayland` — 순수 Wayland 프런트엔드
-- `unim-desktop` — 트레이 인디케이터 + popup-service + 레거시 GTK 설정 창(`unim-settings-gtk`)
+- `unim-desktop` — 트레이 인디케이터 + popup-service
 - `unim-settings` — Slint 기반 정식 설정 앱
 - `unim-keymap-studio` — 자판 스튜디오
 - `unim-typing-practice` — 타자 연습
@@ -113,7 +113,7 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/Popup
 - [ ] `docs/user/user-guide/` — 신기능 반영 완료
 - [ ] `docs/user/troubleshooting/` — 신규 Known Issue 반영
 - [ ] `docs/user/faq/` — 버전별 신규 Q&A 추가
-- [ ] `docs/man/` man 8종 전부 `.TH` **버전과 날짜(월)** 업데이트 — `unim.1`, `unim-cli.1`, `unim-indicator.1`, `unim-settings.1`, `unim-settings-gtk.1`, `unim-keymap-studio.1`, `unim-typing-practice.1`, `unim-popup-service.1`
+- [ ] `docs/man/` man 8종 전부 `.TH` **버전과 날짜(월)** 업데이트 — `unim.1`, `unim-cli.1`, `unim-indicator.1`, `unim-settings.1`, `unim-keymap-studio.1`, `unim-typing-practice.1`, `unim-popup-service.1`
 - [ ] **날짜 정합**: CHANGELOG 두 벌 · `debian/changelog` 의 `--` 줄 ·
       `rpm/unim.spec` 의 `%changelog` 날짜(요일 일치) · man `.TH` 가 모두 같은 릴리스 날짜
 - [ ] 깨진 링크 0 — 아래 한 줄로 전수 검사(`%20` 인코딩과 `debian/` 빌드 산출물은 오탐)

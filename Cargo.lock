@@ -6203,22 +6203,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "unim-settings-gtk"
-version = "0.5.0"
-dependencies = [
- "dirs",
- "gtk4",
- "libadwaita",
- "rust-i18n",
- "serde_yaml",
- "tokio",
- "unim",
- "unim-dbus",
- "unim-gui-common",
- "zbus 4.4.0",
-]
-
-[[package]]
 name = "unim-test-common"
 version = "0.5.0"
 dependencies = [

@@ -658,7 +658,7 @@ fn apply_atf_preset(a: &mut AutoTypeFixConfig, preset: i32) {
 
 /// config.yaml 저장 + (Linux) 데몬 통지를 한 곳으로 수렴하는 헬퍼.
 ///
-/// GTK unim-settings-gtk 의 `save_and_notify`(settings_dialog.rs) 와 동일 계약:
+/// 기존 GTK 설정창의 `save_and_notify` 와 동일했던 계약:
 ///   ① `Config::save_to_default_path()` 로 파일 선저장
 ///   ② 성공 시에만 `platform::notify_config_saved` 로 데몬에 통지
 ///      (Linux = DBus `SetConfigYaml` fire-and-forget → 데몬이 저장 +

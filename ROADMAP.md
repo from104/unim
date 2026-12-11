@@ -61,7 +61,7 @@
 
 - [x] **unim-gui 모듈 분리**: DBus, 트레이, UI 모듈 분리 완료.
 - [x] **unim-gui-common 크레이트**: DBus 통신 + 트레이 등 공통 로직 추출 완료.
-- [x] **설정 앱 통합 (Slint)**: GTK4 판(`unim-settings-gtk`)과 cxx-qt 기반 Qt6 판을 각각 두던 구조를 접고, **Slint 기반 `unim-settings` 한 벌로 통합**했습니다. 리눅스와 Windows 가 같은 설정 화면을 씁니다. 구 GTK4 판은 `unim-settings-gtk` 로 개명해 당분간 함께 배포하며 추후 퇴역합니다.
+- [x] **설정 앱 통합 (Slint)**: GTK4 판(`unim-settings-gtk`)과 cxx-qt 기반 Qt6 판을 각각 두던 구조를 접고, **Slint 기반 `unim-settings` 한 벌로 통합**했습니다. 리눅스와 Windows 가 같은 설정 화면을 씁니다. 구 GTK4 판(`unim-settings-gtk`)은 0.5.0 에서 퇴역·제거했습니다.
 - [x] **Debian 패키지 재구성**: **11개 바이너리 패키지**로 분할 — `unim-common` / `unim-im-gtk` / `unim-im-qt` / `unim-xim` / `unim-wayland` / `unim-desktop` / `unim-settings` / `unim-keymap-studio` / `unim-typing-practice` / `unim-gnome` / `unim`(메타). 인디케이터·팝업 서비스·레거시 GTK 다이얼로그는 `unim-desktop` 에 묶었고, `apt install unim` 한 줄로 full stack 이 설치됩니다.
 
 ### 3.7단계: 자판 프로필 v1 → v3 (완료)

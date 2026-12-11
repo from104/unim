@@ -1812,9 +1812,6 @@ fn run_engine_worker(
                 }) && context_windows
                     .get(&context_id)
                     .map(|wid| {
-                        // 'unim-settings' 프리픽스는 GTK 판(unim-settings-gtk)과 Slint 판
-                        // (unim-settings) 양쪽을 함께 커버한다. (크레이트 개명 f9aabd8 이후
-                        // /usr/bin/unim-settings 가 Slint 앱이 됨.)
                         wid.starts_with("unim-indicator")
                             || wid.starts_with("unim-settings")
                             || wid.starts_with("unim-popup-service")

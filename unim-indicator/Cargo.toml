@@ -2,7 +2,7 @@
 name = "unim-indicator"
 version.workspace = true
 edition = "2021"
-description = "UNIM tray indicator (GTK4 + StatusNotifierItem). 트레이 책임 전용 프로세스 — 설정 GUI는 unim-settings-gtk, popup은 unim-popup-service가 담당."
+description = "UNIM tray indicator (GTK4 + StatusNotifierItem). 트레이 책임 전용 프로세스 — 설정 GUI는 unim-settings, popup은 unim-popup-service가 담당."
 license.workspace = true
 repository.workspace = true
 authors.workspace = true

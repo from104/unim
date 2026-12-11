@@ -969,7 +969,7 @@ korean:
 unim-settings &
 ```
 
-> **레거시 GTK 다이얼로그(`unim-settings-gtk`)에 관해**: GTK4+libadwaita로 짠 예전 설정창은 계속 패키지에 포함되지만 **앱 메뉴에는 더 이상 노출되지 않는다**(`.desktop` 파일에 `NoDisplay=true`). 직접 `unim-settings-gtk &`로 띄울 수는 있으나 신규 설정 항목이 이쪽에는 반영되지 않을 수 있다 — 위 `unim-settings`를 기준으로 삼는다. Qt 다이얼로그(`unim-gui-qt`)는 이미 폐기됐고, 트레이 아이콘은 `unim-indicator`, 한자·특수문자·이모지 팝업은 `unim-popup-service`가 각각 별도 프로세스로 담당한다(§2.5 참고).
+> **레거시 GTK 다이얼로그에 관해**: GTK4+libadwaita로 짠 예전 설정창(`unim-settings-gtk`)은 0.5.0에서 제거됐다 — 설정앱은 위 `unim-settings` 하나뿐이다. Qt 다이얼로그(`unim-gui-qt`)는 이미 폐기됐고, 트레이 아이콘은 `unim-indicator`, 한자·특수문자·이모지 팝업은 `unim-popup-service`가 각각 별도 프로세스로 담당한다(§2.5 참고).
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
