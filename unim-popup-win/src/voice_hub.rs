@@ -125,6 +125,16 @@ fn verify_voice_pid(client_pid: u32) -> bool {
 }
 
 /// 전경 창이 소유 프로세스(pid)로 보아 TSF 연결과 한 몸인가. UWP 프레임 호스트만 예외.
+/// 로그용 실행 파일 이름(경로 끝). 못 얻으면 "?".
+fn exe_name(pid: u32) -> String {
+    if pid == 0 {
+        return "-".into();
+    }
+    process_image_path(pid)
+        .and_then(|p| p.rsplit('\\').next().map(str::to_string))
+        .unwrap_or_else(|| "?".into())
+}
+
 fn foreground_owner_ok(hwnd: HWND, conn_pid: u32) -> bool {
     let mut pid = 0u32;
     unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
@@ -256,6 +266,7 @@ impl VoiceHub {
             self.sync_active();
         }
         if self.focus.as_ref().is_some_and(|f| f.conn.id == conn_id) {
+            logln!("hub: focus cleared (conn_id={conn_id} closed)");
             self.focus = None;
         }
         if self.active_to.as_ref().is_some_and(|c| c.id == conn_id) {
@@ -374,7 +385,9 @@ impl VoiceHub {
                 self.on_focus(conn_id, conn_handle, client_pid, hwnd, password);
             }
             VoiceMsg::Blur => {
-                if self.focus.as_ref().is_some_and(|f| f.conn.id == conn_id) {
+                let mine = self.focus.as_ref().is_some_and(|f| f.conn.id == conn_id);
+                logln!("hub: blur conn_id={conn_id} pid={client_pid} cleared={mine}");
+                if mine {
                     self.focus = None;
                     if self.active_to.as_ref().is_some_and(|c| c.id == conn_id) {
                         self.send_to(conn_handle, VoiceMsg::VoiceActive { active: false });
@@ -439,6 +452,10 @@ impl VoiceHub {
     }
 
     fn on_focus(&mut self, conn_id: u64, handle: isize, pid: u32, hwnd: u64, password: bool) {
+        logln!(
+            "hub: focus conn_id={conn_id} pid={pid} exe={} hwnd={hwnd:#x} password={password}",
+            exe_name(pid)
+        );
         // 이전 주인이 다른 연결이고 true 를 받았다면 false 를 보낸다.
         if let Some(prev) = self.active_to.take() {
             if prev.id != conn_id {
@@ -555,6 +572,16 @@ impl VoiceHub {
         match logic::commit_gate(&gate) {
             Err(reason) => {
                 logln!("hub: commit rejected id={id} reason={reason} chars={chars}");
+                // 진단: 어느 조건에서 걸렸는지(포커스 앱·전경 창이 서로 어떤 프로세스인지).
+                let fg = unsafe { GetForegroundWindow() };
+                let mut fg_pid = 0u32;
+                unsafe { GetWindowThreadProcessId(fg, Some(&mut fg_pid)) };
+                logln!(
+                    "hub:   gate has_focus={has_focus} focus_pid={fpid}({}) focus_hwnd={hwnd_raw:#x} fg={:#x} fg_pid={fg_pid}({}) is_fg={is_fg} owner_ok={owner_ok}",
+                    exe_name(fpid),
+                    fg.0 as usize,
+                    exe_name(fg_pid)
+                );
                 self.ack_voice(id, false, reason);
             }
             Ok(()) => {
