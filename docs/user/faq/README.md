@@ -837,14 +837,25 @@ What works in which app is tabulated in [user manual §4.2 "Differences by app"]
 
 ## Q38. Does voice input send my voice anywhere? Why is the model downloaded separately?
 
-<!-- @platform:linux -->
 **It sends nothing.** Speech recognition runs only on your computer: neither your voice nor the recognized text goes out over the internet. No cloud recognition service is involved, so no account is needed. That is also why the model file (about 335 MB to 1.4 GB) has to live on your computer; it is not in the package, so you download it **once**. After that, voice input works offline.
 
-- **Which model**: with a dedicated graphics card, Cohere Transcribe 2.0 (about 1.4 GB, Apache-2.0); with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (about 335 MB, Apache-2.0). The settings app marks the better fit "Recommended".
-- **From where**: the `handy-computer` repositories on Hugging Face. Before downloading, a consent dialog (a confirmation question in the CLI) shows the source, license, size and destination folder, and nothing is downloaded without your consent. The file is verified against a checksum.
+- **Which model**: with a dedicated (non-integrated) graphics card, Cohere Transcribe 2.0 (about 1.4 GB, Apache-2.0); with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (about 335 MB, Apache-2.0). The settings app marks the better fit "Recommended".
+- **From where**: the `handy-computer` repositories on Hugging Face. Before downloading, a consent dialog shows the source, license, size and destination folder, and nothing is downloaded without your consent. The file is verified against a checksum.
+
+<!-- @platform:linux -->
 - **How**: settings app, "Voice input", "Recognition model files", "Download…", or `unim-cli voice model download <id>`. If it stops midway it resumes, and `unim-cli voice model remove <id>` deletes it any time.
 
 Step by step: [user guide: Getting a recognition model](../user-guide/README.md#getting-a-recognition-model). If something goes wrong: [troubleshooting 15-1](../troubleshooting/README.md#15-1-no-voice-model-yet-appears-or-the-model-download-fails).
+<!-- @endplatform -->
+
+<!-- @platform:windows -->
+- **How**: settings app, Voice Input card, "Recognition model files", "Download…". If it stops midway it resumes, and the same card can delete a model any time. Files are stored in `%LOCALAPPDATA%\unim\models\`.
+
+Step by step: [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). If something goes wrong: [troubleshooting 15-1](../troubleshooting/README.md#15-1-no-voice-model-yet-appears-or-the-model-download-fails).
+<!-- @endplatform -->
+
+<!-- @platform:windows -->
+**Does it work on Windows?** Yes. Install the separate, optional `unim-voice-<version>-x64.msi` after the main UNIM (checksum `SHA256SUMS-voice-msi`, or run `install.ps1` with `$env:UNIM_VOICE='1'`). The default hotkey is `Ctrl+Shift+Insert`; change it in the settings app. It is for x64 (AMD64) Windows only. Apps that were already running when you first installed it do not receive the text until you **restart them (or sign out and back in, or reboot)**. Recognition stays on this computer, as on Linux. It is intentionally not entered into password fields. If it does not work, see [Troubleshooting](../troubleshooting/README.md#15-2-windows--voice-input-does-not-work).
 <!-- @endplatform -->
 
 ---

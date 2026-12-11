@@ -96,7 +96,7 @@ Source builds need `cargo` 1.95+, GTK4/libadwaita headers, and Qt5/Qt6 dev packa
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-> **🪟 Windows** — supported: **Windows 10 / 11 (64-bit).** A single administrator (UAC) approval is needed at install time.
+> **🪟 Windows** — supported: **Windows 10 / 11 (64-bit x64/AMD64 only; Windows on ARM and 32-bit Windows are not supported).** A single administrator (UAC) approval is needed at install time (a second one if you also install voice input with `UNIM_VOICE`).
 >
 > Windows support grew substantially in 0.4.0 on top of TSF, and it is used daily on the maintainer's own machine. It has not, however, been through the same breadth of hardware and application combinations as the Linux side. Please report anything you run into on [GitHub Issues](https://github.com/from104/unim/issues).
 
@@ -164,6 +164,8 @@ Any of these three works; each removes the files, the Start-menu entries, and th
 - **Settings → Apps → Installed apps**, then remove UNIM
 - Start menu → **UNIM → Uninstall UNIM**
 - `msiexec /x` from an elevated PowerShell (rarely needed — the two options above figure out the product code for you)
+
+> **Voice input is a separate product.** If you installed it, remove **UNIM Voice Input** separately under **Settings → Apps → Installed apps** — uninstalling UNIM does not remove it. Downloaded recognition models stay in `%LOCALAPPDATA%\unim\models\` (335 MB to 1.4 GB); delete that folder yourself if you no longer need them.
 
 > `unregister-tsf.bat` is **not an uninstaller.** It only unregisters the input method's COM entries; your files and settings stay put. For full removal, use one of the three methods above.
 <!-- @endplatform -->
@@ -839,6 +841,25 @@ unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 ```
 
 If the download fails, see [Troubleshooting: voice model](../troubleshooting/README.md#15-1-no-voice-model-yet-appears-or-the-model-download-fails).
+<!-- @endplatform -->
+
+<!-- @platform:windows -->
+##### Voice input (Windows)
+
+Windows has the same voice input as Linux. Speech is recognized **only on this computer** and typed into the focused field; audio is never sent to the internet. It is a **separate, optional installer** from the main UNIM, for **x64 (AMD64) Windows 10/11 only** (Windows on ARM and 32-bit Windows are not supported). Linux-only tools such as `unim-cli` are not included on Windows; use the settings app instead.
+
+1. **Install UNIM first.** Without the main UNIM, the voice installer shows a notice and does not install.
+2. Download `unim-voice-<version>-x64.msi` (Vulkan build) and `SHA256SUMS-voice-msi` from [Releases](https://github.com/from104/unim/releases), check the checksum, and run the MSI. To do it in one go, run `$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex` in PowerShell (it installs the main UNIM, then the voice MSI after the same verification; one more UAC prompt appears; if you decline it, the main UNIM stays installed and only voice input is skipped).
+3. **Restart apps that were already running** (or sign out and back in, or reboot). After the voice MSI is installed for the first time, running apps still remember "voice not installed", so they do not receive dictated text until they are restarted. (After updating the main UNIM MSI, running apps likewise keep the old input-method DLL until restarted.)
+4. In the settings app, on the General page, in the Voice Input card, press **Download…** next to a model under **Recognition model files** to download a recognition model once. It is downloaded only after you review the name, source, license and size and agree, and it is stored in `%LOCALAPPDATA%\unim\models\`. The model that fits this computer is recommended: Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB) is chosen automatically only when the computer has a dedicated (non-integrated) Vulkan graphics card; with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (Q4_K_M, about 335 MB) is used. You can change the model later in the same card under "Recognition model" (the gear panel on the voice bar does not have it).
+
+**Using it**: toggle it with the default hotkey **`Ctrl+Shift+Insert`** (works in Korean and English mode). `Esc` also stops it while listening. If another app already uses that key, change it in the Voice Input card under "Voice input toggle shortcut". A small voice bar (microphone and gear buttons) stays on screen and grows into a large bar showing the sound level and recognized text while listening. The gear button switches the microphone, microphone volume, beep and compute device right away; the small bar can be hidden with "Show the voice bar on screen". Typing or moving to another field while listening stops it (this can be changed under "When you type during voice input").
+
+- **Dictated text is not entered into password fields**, including Chromium password fields. This is intended.
+- Text is also not entered when no text field is focused, when the foreground window has changed, or when a single result is longer than 4096 characters.
+- If the microphone is blocked by Windows privacy settings, the voice bar shows a notice. Click it to open the Windows microphone privacy settings and allow microphone access.
+- The voice bar, gear panel and notices are currently shown in Korean only, even on an English system. For example: "마이크를 쓸 수 없어요" (can't use the microphone), "마이크를 다른 앱이 쓰고 있어요" (another app is using the microphone), "마이크가 없어요" (no microphone), "음성 모델이 없어요" (no voice model yet).
+- If voice input does not work, see [Troubleshooting — Voice input (Windows)](../troubleshooting/README.md#15-2-windows--voice-input-does-not-work).
 <!-- @endplatform -->
 
 #### Password-field auto-protection

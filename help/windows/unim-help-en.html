@@ -277,6 +277,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#troubleshooting--14-w-reinstall--repair--uninstall">14-W. Reinstall · Repair · Uninstall</a></li>
 <li><a href="#troubleshooting--15-moachigi-chord-not-recognized-correctly">15. &quot;Moachigi (chord) not recognized correctly&quot;</a></li>
 <li><a href="#troubleshooting--15-1-no-voice-model-yet-appears-or-the-model-download-fails">15-1. &quot;No voice model yet&quot; appears, or the model download fails</a></li>
+<li><a href="#troubleshooting--15-2-windows--voice-input-does-not-work">15-2. Windows — voice input does not work</a></li>
 <li><a href="#troubleshooting--build-failure">Build failure</a></li>
 <li><a href="#troubleshooting--diagnostic-bundle-for-issue-reports">Diagnostic bundle (for issue reports)</a></li>
 <li><a href="#troubleshooting--read-more">Read more</a></li>
@@ -308,7 +309,7 @@ Goal of this document: get a first-time user to type one Korean syllable within 
 <h3 id="user-guide--2-quick-start-5-minutes">2. Quick Start (5 minutes)</h3>
 <h4 id="user-guide--21-install">2.1 Install</h4>
 <blockquote>
-<p><strong>🪟 Windows</strong> — supported: <strong>Windows 10 / 11 (64-bit).</strong> A single administrator (UAC) approval is needed at install time.</p>
+<p><strong>🪟 Windows</strong> — supported: <strong>Windows 10 / 11 (64-bit x64/AMD64 only; Windows on ARM and 32-bit Windows are not supported).</strong> A single administrator (UAC) approval is needed at install time (a second one if you also install voice input with <code>UNIM_VOICE</code>).</p>
 <p>Windows support grew substantially in 0.4.0 on top of TSF, and it is used daily on the maintainer's own machine. It has not, however, been through the same breadth of hardware and application combinations as the Linux side. Please report anything you run into on <a href="https://github.com/from104/unim/issues">GitHub Issues</a>.</p>
 </blockquote>
 <h5 id="user-guide--method-a--install-script-recommended">Method A — install script (recommended)</h5>
@@ -360,6 +361,9 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <li>Start menu → <strong>UNIM → Uninstall UNIM</strong></li>
 <li><code>msiexec /x</code> from an elevated PowerShell (rarely needed — the two options above figure out the product code for you)</li>
 </ul>
+<blockquote>
+<p><strong>Voice input is a separate product.</strong> If you installed it, remove <strong>UNIM Voice Input</strong> separately under <strong>Settings → Apps → Installed apps</strong> — uninstalling UNIM does not remove it. Downloaded recognition models stay in <code>%LOCALAPPDATA%\unim\models\</code> (335 MB to 1.4 GB); delete that folder yourself if you no longer need them.</p>
+</blockquote>
 <blockquote>
 <p><code>unregister-tsf.bat</code> is <strong>not an uninstaller.</strong> It only unregisters the input method's COM entries; your files and settings stay put. For full removal, use one of the three methods above.</p>
 </blockquote>
@@ -749,6 +753,22 @@ Digit 1   만세 大韓民國| 만만세
 <li>Accessibility note: with <code>toggle-announce-beep</code> enabled, this toggle also announces its state with a differential beep (two high beeps = on / one low beep = off), just like the Korean/English switch sound — <strong>on both Windows and Linux</strong> (on Linux the daemon plays the tone via whichever of <code>paplay</code>/<code>pw-cat</code>/<code>aplay</code> it finds on PATH; if none exist, it's a silent no-op). Default is off — see the accessibility note in <a href="#user-guide--41-koreanenglish-mode-toggle">4.1</a>.</li>
 </ul>
 </blockquote>
+<h6 id="user-guide--voice-input-windows">Voice input (Windows)</h6>
+<p>Windows has the same voice input as Linux. Speech is recognized <strong>only on this computer</strong> and typed into the focused field; audio is never sent to the internet. It is a <strong>separate, optional installer</strong> from the main UNIM, for <strong>x64 (AMD64) Windows 10/11 only</strong> (Windows on ARM and 32-bit Windows are not supported). Linux-only tools such as <code>unim-cli</code> are not included on Windows; use the settings app instead.</p>
+<ol>
+<li><strong>Install UNIM first.</strong> Without the main UNIM, the voice installer shows a notice and does not install.</li>
+<li>Download <code>unim-voice-&lt;version&gt;-x64.msi</code> (Vulkan build) and <code>SHA256SUMS-voice-msi</code> from <a href="https://github.com/from104/unim/releases">Releases</a>, check the checksum, and run the MSI. To do it in one go, run <code>$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex</code> in PowerShell (it installs the main UNIM, then the voice MSI after the same verification; one more UAC prompt appears; if you decline it, the main UNIM stays installed and only voice input is skipped).</li>
+<li><strong>Restart apps that were already running</strong> (or sign out and back in, or reboot). After the voice MSI is installed for the first time, running apps still remember "voice not installed", so they do not receive dictated text until they are restarted. (After updating the main UNIM MSI, running apps likewise keep the old input-method DLL until restarted.)</li>
+<li>In the settings app, on the General page, in the Voice Input card, press <strong>Download…</strong> next to a model under <strong>Recognition model files</strong> to download a recognition model once. It is downloaded only after you review the name, source, license and size and agree, and it is stored in <code>%LOCALAPPDATA%\unim\models\</code>. The model that fits this computer is recommended: Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB) is chosen automatically only when the computer has a dedicated (non-integrated) Vulkan graphics card; with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (Q4_K_M, about 335 MB) is used. You can change the model later in the same card under "Recognition model" (the gear panel on the voice bar does not have it).</li>
+</ol>
+<p><strong>Using it</strong>: toggle it with the default hotkey <strong><code>Ctrl+Shift+Insert</code></strong> (works in Korean and English mode). <code>Esc</code> also stops it while listening. If another app already uses that key, change it in the Voice Input card under "Voice input toggle shortcut". A small voice bar (microphone and gear buttons) stays on screen and grows into a large bar showing the sound level and recognized text while listening. The gear button switches the microphone, microphone volume, beep and compute device right away; the small bar can be hidden with "Show the voice bar on screen". Typing or moving to another field while listening stops it (this can be changed under "When you type during voice input").</p>
+<ul>
+<li><strong>Dictated text is not entered into password fields</strong>, including Chromium password fields. This is intended.</li>
+<li>Text is also not entered when no text field is focused, when the foreground window has changed, or when a single result is longer than 4096 characters.</li>
+<li>If the microphone is blocked by Windows privacy settings, the voice bar shows a notice. Click it to open the Windows microphone privacy settings and allow microphone access.</li>
+<li>The voice bar, gear panel and notices are currently shown in Korean only, even on an English system. For example: "마이크를 쓸 수 없어요" (can't use the microphone), "마이크를 다른 앱이 쓰고 있어요" (another app is using the microphone), "마이크가 없어요" (no microphone), "음성 모델이 없어요" (no voice model yet).</li>
+<li>If voice input does not work, see <a href="#troubleshooting--15-2-windows--voice-input-does-not-work">Troubleshooting — Voice input (Windows)</a>.</li>
+</ul>
 <h5 id="user-guide--password-field-auto-protection">Password-field auto-protection</h5>
 <p>In password and PIN fields, AutoTypeFix <strong>turns off automatically.</strong> When the app reports "this field is a password" (<code>content_purpose</code>), UNIM stops both forward and reverse correction while you are in that field, and also clears any keystroke-observation buffer and undo history already accumulated. This keeps a password typed like <code>dkssud</code> from being auto-corrected into Korean and corrupted.</p>
 <ul>
@@ -978,7 +998,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <section class="doc" id="keyboard-shortcuts">
 <h2 id="keyboard-shortcuts--keyboard-shortcuts-guide">Keyboard Shortcuts Guide</h2>
 <p><strong>🪟 Windows</strong></p>
-<p>On Windows, UNIM runs as a <strong>TSF</strong> (Text Services Framework — the standard Windows mechanism for plugging an input method into applications) input method. There is no step for registering a desktop-wide shortcut the way Linux compositors require. Instead UNIM intercepts keys <strong>inside the application you are typing in</strong>, or you drive it from the language bar in the taskbar. This document covers only the parts that <strong>differ on Windows</strong>.</p>
+<p>On Windows, UNIM runs as a <strong>TSF</strong> (Text Services Framework — the standard Windows mechanism for plugging an input method into applications) input method. There is no step for registering a desktop-wide shortcut the way Linux compositors require (the one exception is the optional voice input hotkey, which you can change in the settings app). Instead UNIM intercepts keys <strong>inside the application you are typing in</strong>, or you drive it from the language bar in the taskbar. This document covers only the parts that <strong>differ on Windows</strong>.</p>
 <p>Keys handled by the input engine itself — popup navigation, commit, cancel, backspace during composition — are <strong>identical to Linux</strong>. See <a href="#user-guide--6-key-cheat-sheet">user manual §6 Key cheat sheet</a> for that list.</p>
 <blockquote>
 <p>Korean original: <a href="unim-help-ko.html#keyboard-shortcuts"><code>README-ko.md</code></a></p>
@@ -995,6 +1015,8 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <blockquote>
 <p>This key only works inside an app where UNIM is the active input method. If another input method is selected, the key goes to that one first.</p>
 </blockquote>
+<h4 id="keyboard-shortcuts--voice-input-hotkey-ctrl--shift--insert--the-one-global-hotkey">Voice input hotkey (<code>Ctrl + Shift + Insert</code>) — the one global hotkey</h4>
+<p>If you installed the optional voice input (<code>unim-voice-&lt;version&gt;-x64.msi</code>), <strong><code>Ctrl + Shift + Insert</code></strong> turns voice input on and off from any app, in Korean or English mode; while listening, <code>Esc</code> also stops it. Unlike the key above, this one is a <strong>desktop-wide hotkey</strong> registered by the voice program itself (Windows <code>RegisterHotKey</code>), so it works wherever you are. If another program already uses it, a notice appears; change the combination in the settings app, Voice Input card, "Voice input toggle shortcut". See the <a href="#user-guide--voice-input-windows">user guide: Voice input (Windows)</a>. (On Linux the default is <code>Super+Shift+A</code>.)</p>
 <hr />
 <h3 id="keyboard-shortcuts--windows--using-the-language-bar-tray-indicator">Windows — using the language bar (tray indicator)</h3>
 <p>The Korean/English indicator next to the taskbar clock (<code>한</code> / <code>A</code>) is UNIM's language bar. It is not a keyboard shortcut, but it is the always-available route to settings and help, so it belongs here.</p>
@@ -1442,6 +1464,20 @@ $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/m
 <p>What works in which app is tabulated in <a href="#user-guide--differences-by-app">user manual §4.2 "Differences by app"</a>. If you can help push past these limits (measuring other request methods, upstream patches, etc.), see <a href="https://github.com/from104/unim#known-limitations-and-help-wanted">README — Known limitations and help wanted</a>.</p>
 <hr />
 <h3 id="faq--q38-does-voice-input-send-my-voice-anywhere-why-is-the-model-downloaded-separately">Q38. Does voice input send my voice anywhere? Why is the model downloaded separately?</h3>
+<p><strong>It sends nothing.</strong> Speech recognition runs only on your computer: neither your voice nor the recognized text goes out over the internet. No cloud recognition service is involved, so no account is needed. That is also why the model file (about 335 MB to 1.4 GB) has to live on your computer; it is not in the package, so you download it <strong>once</strong>. After that, voice input works offline.</p>
+<ul>
+<li>
+<p><strong>Which model</strong>: with a dedicated (non-integrated) graphics card, Cohere Transcribe 2.0 (about 1.4 GB, Apache-2.0); with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (about 335 MB, Apache-2.0). The settings app marks the better fit "Recommended".</p>
+</li>
+<li>
+<p><strong>From where</strong>: the <code>handy-computer</code> repositories on Hugging Face. Before downloading, a consent dialog shows the source, license, size and destination folder, and nothing is downloaded without your consent. The file is verified against a checksum.</p>
+</li>
+<li>
+<p><strong>How</strong>: settings app, Voice Input card, "Recognition model files", "Download…". If it stops midway it resumes, and the same card can delete a model any time. Files are stored in <code>%LOCALAPPDATA%\unim\models\</code>.</p>
+</li>
+</ul>
+<p>Step by step: <a href="#user-guide--voice-input-windows">user guide: Voice input (Windows)</a>. If something goes wrong: <a href="#troubleshooting--15-1-no-voice-model-yet-appears-or-the-model-download-fails">troubleshooting 15-1</a>.</p>
+<p><strong>Does it work on Windows?</strong> Yes. Install the separate, optional <code>unim-voice-&lt;version&gt;-x64.msi</code> after the main UNIM (checksum <code>SHA256SUMS-voice-msi</code>, or run <code>install.ps1</code> with <code>$env:UNIM_VOICE='1'</code>). The default hotkey is <code>Ctrl+Shift+Insert</code>; change it in the settings app. It is for x64 (AMD64) Windows only. Apps that were already running when you first installed it do not receive the text until you <strong>restart them (or sign out and back in, or reboot)</strong>. Recognition stays on this computer, as on Linux. It is intentionally not entered into password fields. If it does not work, see <a href="#troubleshooting--15-2-windows--voice-input-does-not-work">Troubleshooting</a>.</p>
 <hr />
 <h3 id="faq--read-more">Read more</h3>
 <ul>
@@ -1763,7 +1799,32 @@ taskkill /f /im ctfmon.exe
 </ul>
 <hr />
 <h3 id="troubleshooting--15-1-no-voice-model-yet-appears-or-the-model-download-fails">15-1. "No voice model yet" appears, or the model download fails</h3>
+<p><strong>🪟 Windows</strong> (needs the separate voice MSI, <code>unim-voice-&lt;version&gt;-x64.msi</code>)</p>
+<p><strong>Symptom</strong>: you turn voice input on and the voice bar says "음성 모델이 없어요 / 눌러서 설정에서 받기" (No voice model yet / Click to download in Settings). Or a model download ends with an error. (The voice bar and its notices are currently shown in Korean only.)</p>
+<p><strong>Fix</strong>: click the bar to open the settings app (or open it yourself), go to the General page, the Voice Input card, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the <a href="#user-guide--voice-input-windows">user guide: Voice input (Windows)</a>. The <code>unim-cli</code> commands do not exist on Windows; use the settings app.</p>
+<p>If the download fails, the settings app shows one of the messages below. They mean the same as on Linux.</p>
+<div class="tablewrap"><table><thead><tr><th>Message</th><th>Cause</th><th>Fix</th></tr></thead><tbody>
+<tr><td>Could not connect to the internet</td><td>Network is down</td><td>Check the connection and press "Download…" again; it resumes</td></tr>
+<tr><td>The server refused (HTTP …)</td><td>A temporary problem or rate limit on Hugging Face's side</td><td>Try again later. If it keeps happening, tell us on <a href="https://github.com/from104/unim/issues">GitHub Issues</a></td></tr>
+<tr><td>Not enough disk space</td><td>Not enough free space on the drive that holds <code>%LOCALAPPDATA%</code> (a model is about 335 MB to 1.4 GB)</td><td>Free the amount shown, then download again; what was already downloaded is kept and resumed</td></tr>
+<tr><td>The downloaded file is damaged</td><td>The checksum does not match</td><td>Delete that model in the same card, then download again</td></tr>
+<tr><td>Downloading in another window</td><td>The settings app is already downloading that model</td><td>Wait for it, or close that window and try again</td></tr>
+</tbody></table>
+</div>
+<p>Note: downloaded files live in <code>%LOCALAPPDATA%\unim\models\</code>, and a file with the same name that you put there yourself is recognized too. If the voice bar still complains although the card says the model is installed, turn voice input off and on again, then sign out and back in.</p>
 <hr />
+<h3 id="troubleshooting--15-2-windows--voice-input-does-not-work">15-2. Windows — voice input does not work</h3>
+<p><strong>🪟 Windows</strong></p>
+<p>Voice input is a separate installer (<code>unim-voice-&lt;version&gt;-x64.msi</code>) from the main UNIM. Check the symptoms in order.</p>
+<ol>
+<li><strong>The voice bar does not appear or the hotkey does nothing</strong> — check that the main UNIM and then the voice MSI are installed (if the Voice Input card in the settings app says the voice input module is not installed (unim-voice MSI), the voice MSI is missing). The voice MSI refuses to install without the main UNIM.</li>
+<li><strong>Speech seems recognized but no text reaches the app</strong> — apps that were <strong>already running</strong> when you first installed the voice MSI still remember "voice not installed" (it is checked once per app). <strong>Restart those apps, or sign out and back in, or reboot.</strong> The same applies after updating the main UNIM MSI: running apps keep the old input-method DLL until restarted. If it still fails, click the text field in that app to focus it and turn voice input on again. Text is intentionally not entered into password fields, outside text fields, or after the foreground window changed.</li>
+<li><strong>A "마이크를 쓸 수 없어요" (can't use the microphone) notice appears</strong> — these notices are currently shown in Korean only — the microphone is blocked in Windows privacy settings. Click the notice to open the microphone privacy settings, then turn on Microphone access and "Let apps access your microphone" (including desktop apps). If the notice says "마이크를 다른 앱이 쓰고 있어요" (another app is using the microphone), close that app; if it says "마이크가 없어요" (no microphone), plug one in.</li>
+<li><strong>The hotkey (<code>Ctrl+Shift+Insert</code>) does nothing</strong> — another program may use the same key. If registration fails a notice appears; change it to another combination under "Voice input toggle shortcut" in the Voice Input card of the settings app.</li>
+<li><strong>It does not work in a password field</strong> — intended. Dictated text is never entered into password fields, including Chromium password fields.</li>
+<li><strong>"음성 모델이 없어요" (No voice model yet) / model download fails</strong> — download the model in the settings app (see the Windows part of <a href="#troubleshooting--15-1-no-voice-model-yet-appears-or-the-model-download-fails">15-1</a>). Model files live in <code>%LOCALAPPDATA%\unim\models\</code>.</li>
+</ol>
+<p>When reporting an issue, attach <code>%TEMP%\unim-popup-win.log</code> and <code>%TEMP%\unim-voice.log</code> (recognition, model, hotkey and microphone errors are logged there). For a problem while installing voice input with <code>install.ps1</code>, also attach <code>%TEMP%\unim-voice-install.log</code>.</p>
 <h3 id="troubleshooting--build-failure">Build failure</h3>
 <p><strong>🪟 Windows</strong> — UNIM for Windows is distributed <strong>only as an MSI installer</strong>; there is no reason for an end user to build from source. If the installation itself failed, see "Reinstall · Repair · Uninstall" above. Developers building from source should refer to the <code>docs/dev/windows/</code> documents in the repository.</p>
 <hr />

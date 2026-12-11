@@ -10,15 +10,17 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Added
 
-- Voice input (Linux) — speech is recognized on this computer only and typed into the focused field; audio is never sent to the internet. Optional package `unim-voice` (uses the GPU through Vulkan)
-  - Toggle with `Super+Shift+A`, stop with `Esc` while listening (`unim-cli voice toggle|start|stop`)
-  - An always-on small voice bar (microphone and gear buttons) that grows into a large bar with the sound level and the recognized text while listening. Drawn by the GNOME extension on GNOME and by the popup service on other X11/Wayland desktops
+- Voice input (Linux and Windows) — speech is recognized on this computer only and typed into the focused field; audio is never sent to the internet. Optional package `unim-voice` (uses the GPU through Vulkan)
+  - Toggle with a hotkey (default `Super+Shift+A` on Linux, `Ctrl+Shift+Insert` on Windows; changeable in Settings), stop with `Esc` while listening (Linux: `unim-cli voice toggle|start|stop`; `unim-cli` is not shipped on Windows)
+  - An always-on small voice bar (microphone and gear buttons) that grows into a large bar with the sound level and the recognized text while listening. Drawn by the GNOME extension on GNOME, by the popup service on other X11/Wayland desktops, and by the popup renderer (`unim-popup-win`) on Windows with the same layout
   - The gear window switches the microphone, microphone volume, start/stop beep and compute device right away
-  - Recognition models — Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB, for a graphics card) and Cohere Transcribe 2.0 Nano (Q4_K_M, about 335 MB, for the CPU), both Apache-2.0. Download from Settings › Voice input or `unim-cli voice model download`, after you review the source, license and size and agree. The model that fits this computer is recommended. Numbers are written as digits
-  - Recognition model choice (`unim-cli config set voice-model`: auto, `cohere-transcribe-2.0`, `cohere-transcribe-2.0-nano`; an unknown or old value is read as auto) and compute device choice (auto, GPU, CPU; `voice-backend`) — auto runs on the CPU when only integrated graphics are present
-  - Typing or moving to another field while listening stops voice input and drops the segment still being processed (`voice-key-interrupt continue` keeps listening)
+  - Recognition models — Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB, for a graphics card) and Cohere Transcribe 2.0 Nano (Q4_K_M, about 335 MB, for the CPU), both Apache-2.0. Download from Settings › Voice input (or `unim-cli voice model download` on Linux), after you review the source, license and size and agree. The model that fits this computer is recommended. Numbers are written as digits
+  - Recognition model choice (Linux: `unim-cli config set voice-model`; on Windows use the settings app. Values: auto, `cohere-transcribe-2.0`, `cohere-transcribe-2.0-nano`; an unknown or old value is read as auto) and compute device choice (auto, GPU, CPU; `voice-backend`) — auto runs on the CPU when only integrated graphics are present
+  - Typing or moving to another field while listening stops voice input and drops the segment still being processed (the "When you type during voice input" setting, or `voice-key-interrupt continue` on Linux, keeps listening)
   - Looks at the character before the cursor so dictated text is not glued to the previous word
-  - Does not work in password and PIN fields
+  - Does not work in password and PIN fields (including Chromium password fields on Windows)
+  - On Windows it ships as a separate optional installer, `unim-voice-<ver>-x64.msi` (Vulkan build); the main UNIM MSI must be installed first, and the checksum is `SHA256SUMS-voice-msi`. `install.ps1` installs both with `$env:UNIM_VOICE='1'`
+  - On Windows, when the microphone is blocked by Windows privacy settings, the voice bar shows a notice, and clicking it opens the Windows microphone privacy settings
 - Voice input runs on transcribe.cpp 0.6.0; building `unim-voice` needs Rust 1.82 or newer (the rest of the workspace still builds with 1.78)
 - D-Bus method `CommitExternalText` for external input sources (commits the composing syllable first)
 
@@ -33,9 +35,10 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Known issues
 
-- Voice input works on Linux only; there is no Windows version yet
-- Voice input needs a one-time recognition model download (about 335 MB or 1.4 GB)
-- The recognition model can only be changed in Settings and the CLI (not in the tray menu or the GNOME extension's gear window)
+- Windows: apps that were already running when you first installed the voice MSI do not receive dictated text (they remember "voice not installed" until restarted), and after updating the main UNIM MSI, running apps keep the old TSF DLL. Restart those apps, or sign out and back in, or reboot
+- Windows: the voice bar, settings panel and toast notices are currently shown in Korean only, even with an English system (e.g. "마이크를 쓸 수 없어요" = "can't use the microphone", "음성 모델이 없어요" = "no voice model yet")
+- Voice input needs a one-time recognition model download (about 335 MB or 1.4 GB; stored in `%LOCALAPPDATA%\unim\models\` on Windows)
+- The recognition model can only be changed in Settings and the CLI (not in the tray menu, the GNOME extension's gear window, or the Windows voice bar's gear panel; on Windows use the settings app's Voice Input card)
 
 ## [0.4.5] 2026-11-20
 

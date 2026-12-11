@@ -46,17 +46,32 @@
     특정 버전 고정 / pin a specific version.
 
 .EXAMPLE
+    $env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+    음성 입력 MSI 도 함께 설치 / also install the optional voice-input MSI.
+
+.EXAMPLE
     powershell -ExecutionPolicy Bypass -File .\install.ps1 -Check
     스크립트를 먼저 내려받아 읽은 뒤 실행 / inspect first, then run.
 
 .NOTES
     안전 / Safety: MSI 는 SHA256 로 2회(다운로드 직후 + 승격 후 실행 직전)
-    검증되며, 불일치 시 아무것도 설치하지 않고 중단한다. UAC 는 1회만 뜬다.
+    검증되며, 불일치 시 아무것도 설치하지 않고 중단한다. UAC 는 1회 뜬다
+    (UNIM_VOICE=1 이면 음성 MSI 설치 때 한 번 더, 총 2회).
     미서명 MSI 는 SmartScreen 경고가 나타날 수 있다.
 
     환경변수 / Environment:
       UNIM_VERSION   설치할 태그 (예: v0.4.0 또는 0.4.0). 미설정 시 최신 릴리스.
       UNIM_BASE_URL  릴리스 자산 베이스 URL 오버라이드 (테스트/미러 전용).
+      UNIM_VOICE     '1' 이면 본 MSI 설치 뒤 음성 입력 MSI(unim-voice-<버전>-x64.msi)도
+                     같은 릴리스에서 받아 SHA256SUMS-voice-msi 로 검증한 뒤 설치한다
+                     (UAC 가 한 번 더 뜬다). 미설정이면 설치하지 않는다(기본).
+                     음성 MSI 설치가 실패해도 본 UNIM 설치는 그대로 유지된다.
+                     이미 최신이라 건너뛰는 경우에는 -Force 와 함께 쓴다.
+      UNIM_VOICE     If '1', after the main MSI also download the voice-input MSI
+                     (unim-voice-<ver>-x64.msi) from the same release, verify it with
+                     SHA256SUMS-voice-msi and install it (one more UAC prompt). Off by
+                     default. A failed voice install does not undo the main install.
+                     Combine with -Force when the main install is skipped as up to date.
 #>
 
 # 인코딩: 이 파일은 UTF-8, **BOM 없이** 저장한다. 주 설치 경로가
@@ -336,7 +351,7 @@ function Test-Checksums {
 #   승격된 powershell 안에서 실행 직전 재해시(2차 검증) 후에만 msiexec 실행.
 #   스텁은 고정 템플릿 + Base64(-EncodedCommand) 로 전달 → 셸 재파싱 인젝션 원천 차단.
 function Invoke-ElevatedInstall {
-    param([string]$MsiPath, [string]$ExpectedHash)
+    param([string]$MsiPath, [string]$ExpectedHash, [string]$LogFile = $LogPath, [switch]$NoStep, [switch]$SoftFail)
 
     # 보간 전 기대 해시 형식 검증 (인젝션 방어의 최후 게이트).
     if ($ExpectedHash -notmatch '^[0-9A-Fa-f]{64}$') {
@@ -348,7 +363,7 @@ function Invoke-ElevatedInstall {
 
     # 단일 인용부호 이스케이프 (사용자명에 ' 가 있어도 안전 — 경로는 %TEMP% 유래).
     $msiEsc  = $MsiPath -replace "'", "''"
-    $logEsc  = $LogPath -replace "'", "''"
+    $logEsc  = $LogFile -replace "'", "''"
     $hashEsc = $ExpectedHash.ToLowerInvariant()
 
     # 승격 프로세스가 실행할 고정 스텁. `$… 는 스텁 내부에서 평가되도록 이스케이프,
@@ -360,13 +375,15 @@ function Invoke-ElevatedInstall {
 `$log = '$logEsc'
 `$got = (Get-FileHash -LiteralPath `$msi -Algorithm SHA256).Hash
 if (`$got.ToLowerInvariant() -ne `$want) { exit 100 }
-`$p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', `$msi, '/qn', '/norestart', '/l*v', `$log) -Wait -PassThru
+`$p = Start-Process -FilePath 'msiexec.exe' -ArgumentList @('/i', ('"' + `$msi + '"'), '/qn', '/norestart', '/l*v', ('"' + `$log + '"')) -Wait -PassThru
 exit `$p.ExitCode
 "@
     $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($stub))
 
-    Step 3 3 "설치 중 (관리자 권한 승격 — UAC 승인 필요)..." `
-             "Installing (elevating — UAC approval required)..."
+    if (-not $NoStep) {
+        Step 3 3 "설치 중 (관리자 권한 승격 — UAC 승인 필요)..." `
+                 "Installing (elevating — UAC approval required)..."
+    }
     try {
         # 호스트는 powershell.exe(5.1)로 고정 — 모든 Windows 에 존재, 부모가 pwsh 7 이어도 동일.
         $proc = Start-Process -FilePath 'powershell.exe' -Verb RunAs -Wait -PassThru `
@@ -377,12 +394,114 @@ exit `$p.ExitCode
         $inner = $_.Exception.InnerException
         if ( ($inner -is [System.ComponentModel.Win32Exception] -and $inner.NativeErrorCode -eq 1223) -or `
              ($_.Exception -is [System.ComponentModel.Win32Exception] -and $_.Exception.NativeErrorCode -eq 1223) ) {
+            if ($SoftFail) { return 1223 }   # 음성 MSI: 호출자가 경고만 하고 계속한다
             Die "설치가 취소되었습니다 (UAC 권한 상승 거부). 아무것도 설치되지 않았습니다." `
                 "Installation was cancelled (UAC elevation declined). Nothing was installed."
         }
         throw   # 그 외 예외는 그대로 전파 (fail-closed)
     }
     return $proc.ExitCode
+}
+
+# ── 6a. 음성 입력 MSI (선택, UNIM_VOICE=1) ─────────────────────────────────
+#   본 MSI 설치가 끝난 뒤에만 호출한다(음성 MSI 는 본 UNIM 이 먼저 깔려 있어야 설치된다).
+#   매니페스트(SHA256SUMS-voice-msi) 해시 대조 → 승격 후 재해시 → msiexec, 본 MSI 와 같은 방식.
+#   실패해도 본 설치는 이미 끝났으므로 Die 로 종료하지 않고 안내만 한 뒤 돌아간다.
+function Install-VoiceMsi {
+    param([string]$Tag, [string]$WorkDir)
+
+    $voiceManifest = 'SHA256SUMS-voice-msi'
+    $voiceRe = '^unim-voice-[A-Za-z0-9._+~-]*\.msi$'
+    $voiceLog = Join-Path $env:TEMP 'unim-voice-install.log'
+    $base = "$ReleaseBase/$Tag"
+    $manifestPath = Join-Path $WorkDir $voiceManifest
+
+    Write-Host ''
+    Info "음성 입력 MSI 를 설치합니다 (UNIM_VOICE=1)..." "Installing the voice-input MSI (UNIM_VOICE=1)..."
+    $prev = $ProgressPreference
+    $ProgressPreference = 'SilentlyContinue'
+    try {
+        try {
+            Invoke-WebRequest -Uri "$base/$voiceManifest" -OutFile $manifestPath -UseBasicParsing
+        } catch {
+            Write-Host (Msg "[unim-install] $voiceManifest 를 받지 못해 음성 입력을 설치하지 않았습니다 (태그 '$Tag' 릴리스에 음성 MSI 가 아직 없을 수 있습니다)." `
+                            "[unim-install] Could not download $voiceManifest, so voice input was not installed (the '$Tag' release may not have the voice MSI yet).") -ForegroundColor Yellow
+            return
+        }
+        $entry = $null
+        foreach ($line in (Get-Content -LiteralPath $manifestPath)) {
+            if ($line -match '^([0-9a-fA-F]{64})\s+\*?(.+)$') {
+                # -match 가 $Matches 를 덮어쓰므로 해시·이름을 먼저 꺼내 둔다.
+                $hash = $Matches[1]
+                $name = $Matches[2].Trim()
+                if ($name -notmatch '[\\/]' -and $name -match $voiceRe) {
+                    $entry = [pscustomobject]@{ Hash = $hash; Name = $name }
+                    break
+                }
+            }
+        }
+        if ($null -eq $entry) {
+            Write-Host (Msg "[unim-install] $voiceManifest 에서 유효한 음성 MSI 를 찾지 못해 설치하지 않았습니다." `
+                            "[unim-install] No valid voice MSI in $voiceManifest; voice input was not installed.") -ForegroundColor Yellow
+            return
+        }
+        $msiPath = Join-Path $WorkDir $entry.Name
+        try {
+            Invoke-WebRequest -Uri "$base/$($entry.Name)" -OutFile $msiPath -UseBasicParsing
+        } catch {
+            Write-Host (Msg "[unim-install] 음성 MSI 다운로드 실패: $($entry.Name). 음성 입력을 설치하지 않았습니다." `
+                            "[unim-install] Voice MSI download failed: $($entry.Name). Voice input was not installed.") -ForegroundColor Yellow
+            return
+        }
+    } finally {
+        $ProgressPreference = $prev
+    }
+
+    try {
+    Info "음성 MSI SHA256 체크섬 검증 중..." "Verifying the voice MSI SHA256 checksum..."
+    $got = (Get-FileHash -LiteralPath $msiPath -Algorithm SHA256).Hash
+    if ($got.ToLowerInvariant() -ne $entry.Hash.ToLowerInvariant()) {
+        Write-Host (Msg "[unim-install] 음성 MSI 체크섬 불일치 — 다운로드 손상 또는 변조 의심. 음성 입력을 설치하지 않았습니다 (본 UNIM 설치는 그대로입니다)." `
+                        "[unim-install] Voice MSI checksum mismatch — corruption or tampering suspected. Voice input was not installed (the main UNIM install is unaffected).") -ForegroundColor Red
+        return
+    }
+
+    Info "음성 입력 설치 중 (관리자 권한 승격 — UAC 를 한 번 더 승인해야 합니다)..." `
+         "Installing voice input (elevating — a second UAC approval is required)..."
+    $code = Invoke-ElevatedInstall $msiPath $entry.Hash $voiceLog -NoStep -SoftFail
+    switch ($code) {
+        1223 {
+            Write-Host (Msg "[unim-install] 음성 입력 설치가 취소되었습니다 (UAC 거부). 본 UNIM 설치는 그대로입니다." `
+                            "[unim-install] Voice input install was cancelled (UAC declined). The main UNIM install is unaffected.") -ForegroundColor Yellow
+        }
+        { $_ -eq 0 -or $_ -eq 3010 } {
+            Info "음성 입력 설치 완료." "Voice input installed."
+            Write-Host (Msg "  · 이미 켜져 있던 앱은 '음성 입력 미설치' 로 기억하고 있어 음성 글자가 들어가지 않을 수 있습니다. 그 앱을 다시 켜거나 로그아웃 후 다시 로그인(또는 재부팅)하세요." `
+                            "  · Apps that were already running still remember 'voice not installed' and may not receive dictated text. Restart them, or sign out and back in (or reboot).")
+        }
+        100 {
+            Write-Host (Msg "[unim-install] 음성 MSI 무결성 재검증 실패 — 설치하지 않았습니다." `
+                            "[unim-install] Voice MSI integrity re-verification failed — not installed.") -ForegroundColor Red
+        }
+        default {
+            Write-Host (Msg "[unim-install] 음성 입력 설치에 실패했습니다 (msiexec 코드 $code). 로그: $voiceLog. 본 UNIM 설치는 그대로입니다." `
+                            "[unim-install] Voice input install failed (msiexec code $code). Log: $voiceLog. The main UNIM install is unaffected.") -ForegroundColor Red
+        }
+    }
+    } catch {
+        Write-Host (Msg "[unim-install] 음성 입력 설치 중 오류가 나 건너뜁니다: $($_.Exception.Message). 본 UNIM 설치는 그대로입니다." `
+                        "[unim-install] Voice input install hit an error and was skipped: $($_.Exception.Message). The main UNIM install is unaffected.") -ForegroundColor Yellow
+    }
+}
+
+# 음성 MSI 단계의 어떤 예외도 본 설치·후속 단계(렌더러/마법사)를 막지 않게 한다.
+function Install-VoiceMsiSafe {
+    param([string]$Tag, [string]$WorkDir)
+    try { Install-VoiceMsi $Tag $WorkDir }
+    catch {
+        Write-Host (Msg "[unim-install] 음성 입력 설치를 건너뜁니다: $($_.Exception.Message). 본 UNIM 설치는 그대로입니다." `
+                        "[unim-install] Voice input install skipped: $($_.Exception.Message). The main UNIM install is unaffected.") -ForegroundColor Yellow
+    }
 }
 
 # ── 성공/보고 안내 ──────────────────────────────────────────────────────────
@@ -458,8 +577,8 @@ function Show-Usage {
                     "  -Force   proceed even if up to date or downgrading")
     Write-Host (Msg "  -Help    이 도움말" "  -Help    show this help")
     Write-Host ''
-    Write-Host (Msg "환경변수: UNIM_VERSION=vX.Y.Z (버전 고정), UNIM_BASE_URL (미러)" `
-                    "Environment: UNIM_VERSION=vX.Y.Z (pin a version), UNIM_BASE_URL (mirror)")
+    Write-Host (Msg "환경변수: UNIM_VERSION=vX.Y.Z (버전 고정), UNIM_BASE_URL (미러), UNIM_VOICE=1 (음성 입력 MSI 도 설치)" `
+                    "Environment: UNIM_VERSION=vX.Y.Z (pin a version), UNIM_BASE_URL (mirror), UNIM_VOICE=1 (also install the voice-input MSI)")
 }
 
 # ── main: 파이프 절단 가드 (마지막 줄에서만 호출) ───────────────────────────
@@ -528,12 +647,14 @@ function Main {
             0 {
                 if ($isUpdate) { Show-UpdateSuccess $inst.Version $latest $false }
                 else           { Show-Success $tag $false }
+                if ($env:UNIM_VOICE -eq '1') { Install-VoiceMsiSafe $tag $workDir }
                 Invoke-PostInstallRenderer
                 Invoke-PostInstallWizard $isUpdate
             }
             3010 {   # 성공 + 재부팅 필요 (실패 아님)
                 if ($isUpdate) { Show-UpdateSuccess $inst.Version $latest $true }
                 else           { Show-Success $tag $true }
+                if ($env:UNIM_VOICE -eq '1') { Install-VoiceMsiSafe $tag $workDir }
                 Invoke-PostInstallRenderer
                 Invoke-PostInstallWizard $isUpdate
             }

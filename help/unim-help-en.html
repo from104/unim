@@ -1635,9 +1635,15 @@ sudo apt remove 'unim*'
 <h3 id="faq--q38-does-voice-input-send-my-voice-anywhere-why-is-the-model-downloaded-separately">Q38. Does voice input send my voice anywhere? Why is the model downloaded separately?</h3>
 <p><strong>It sends nothing.</strong> Speech recognition runs only on your computer: neither your voice nor the recognized text goes out over the internet. No cloud recognition service is involved, so no account is needed. That is also why the model file (about 335 MB to 1.4 GB) has to live on your computer; it is not in the package, so you download it <strong>once</strong>. After that, voice input works offline.</p>
 <ul>
-<li><strong>Which model</strong>: with a dedicated graphics card, Cohere Transcribe 2.0 (about 1.4 GB, Apache-2.0); with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (about 335 MB, Apache-2.0). The settings app marks the better fit "Recommended".</li>
-<li><strong>From where</strong>: the <code>handy-computer</code> repositories on Hugging Face. Before downloading, a consent dialog (a confirmation question in the CLI) shows the source, license, size and destination folder, and nothing is downloaded without your consent. The file is verified against a checksum.</li>
-<li><strong>How</strong>: settings app, "Voice input", "Recognition model files", "Download…", or <code>unim-cli voice model download &lt;id&gt;</code>. If it stops midway it resumes, and <code>unim-cli voice model remove &lt;id&gt;</code> deletes it any time.</li>
+<li>
+<p><strong>Which model</strong>: with a dedicated (non-integrated) graphics card, Cohere Transcribe 2.0 (about 1.4 GB, Apache-2.0); with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (about 335 MB, Apache-2.0). The settings app marks the better fit "Recommended".</p>
+</li>
+<li>
+<p><strong>From where</strong>: the <code>handy-computer</code> repositories on Hugging Face. Before downloading, a consent dialog shows the source, license, size and destination folder, and nothing is downloaded without your consent. The file is verified against a checksum.</p>
+</li>
+<li>
+<p><strong>How</strong>: settings app, "Voice input", "Recognition model files", "Download…", or <code>unim-cli voice model download &lt;id&gt;</code>. If it stops midway it resumes, and <code>unim-cli voice model remove &lt;id&gt;</code> deletes it any time.</p>
+</li>
 </ul>
 <p>Step by step: <a href="#user-guide--getting-a-recognition-model">user guide: Getting a recognition model</a>. If something goes wrong: <a href="#troubleshooting--15-1-no-voice-model-yet-appears-or-the-model-download-fails">troubleshooting 15-1</a>.</p>
 <hr />
@@ -2017,7 +2023,6 @@ ls -lh ~/.local/share/unim/models/
 </tbody></table>
 </div>
 <p>Note: downloaded files live in <code>~/.local/share/unim/models/</code>, and a file with the same name that you put there yourself is recognized too. If the bar still complains although <code>unim-cli voice model list</code> says "installed", turn voice input off and on again, and if that does not help, log out and back in.</p>
-<hr />
 <h3 id="troubleshooting--build-failure">Build failure</h3>
 <p><strong>🐧 Linux</strong></p>
 <pre><code class="language-bash">make clean

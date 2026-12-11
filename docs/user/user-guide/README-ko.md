@@ -96,7 +96,7 @@ systemctl --user enable --now unim-daemon.service
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-> **🪟 Windows** 지원 환경: **Windows 10 / 11 (64비트).** 설치 시 관리자 권한(UAC) 승인이 한 번 필요하다.
+> **🪟 Windows** 지원 환경: **Windows 10 / 11 (64비트 x64/AMD64 전용, ARM 용 Windows 와 32비트 Windows 는 지원하지 않는다).** 설치 시 관리자 권한(UAC) 승인이 한 번 필요하다(`UNIM_VOICE` 로 음성 입력까지 함께 설치하면 한 번 더).
 >
 > Windows 지원은 0.4.0에서 TSF 기반으로 크게 확장됐고, 개발자 상용 환경에서 매일 쓰이며 다듬어지고 있다. 다만 리눅스만큼 다양한 하드웨어·앱 조합을 거치지는 못했다. 문제를 겪으면 [GitHub Issues](https://github.com/from104/unim/issues)로 제보해 주기 바란다.
 
@@ -164,6 +164,8 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 - **설정 → 앱 → 설치된 앱** 목록에서 UNIM 제거
 - 시작 메뉴 → **UNIM → Uninstall UNIM**
 - 관리자 PowerShell 에서 `msiexec /x` (제품 코드는 위 두 방법이 알아서 처리하므로 보통 필요 없다)
+
+> **음성 입력은 별도 제품이다.** 설치했다면 **설정 → 앱 → 설치된 앱** 에서 **UNIM Voice Input** 을 따로 제거한다. UNIM 을 제거해도 함께 지워지지 않는다. 받아 둔 인식 모델(335MB~1.4GB)은 `%LOCALAPPDATA%\unim\models\` 에 남으니, 필요 없으면 그 폴더를 직접 지운다.
 
 > `unregister-tsf.bat` 은 **제거 도구가 아니다.** 입력기 COM 등록만 해제하는 보조 스크립트라 파일과 설정은 그대로 남는다. 완전 제거는 위 세 방법을 쓴다.
 <!-- @endplatform -->
@@ -841,6 +843,25 @@ unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 ```
 
 받는 데 실패하면 [트러블슈팅 — 음성 모델](../troubleshooting/README-ko.md#15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다)을 본다.
+<!-- @endplatform -->
+
+<!-- @platform:windows -->
+##### 음성 입력 (Windows)
+
+Windows 에서도 리눅스와 같은 기능이다. 말한 내용을 **이 컴퓨터 안에서만** 인식해 입력 중인 칸에 넣고, 소리를 인터넷으로 보내지 않는다. 단, **본 UNIM 과 별도의 선택 설치 파일**이며 **x64(AMD64) Windows 10/11 전용**이다(ARM 용 Windows·32비트 Windows 는 지원하지 않는다). `unim-cli` 같은 리눅스 전용 도구는 Windows 에 없으니 설정 앱을 쓴다.
+
+1. **UNIM 을 먼저 설치한다.** 본 UNIM 이 없으면 음성 설치 파일은 안내만 띄우고 설치되지 않는다.
+2. [Releases](https://github.com/from104/unim/releases) 에서 `unim-voice-<버전>-x64.msi`(Vulkan 빌드)와 `SHA256SUMS-voice-msi` 를 받아 체크섬을 확인하고 MSI 를 실행한다. 한 번에 하려면 PowerShell 에서 `$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex` 를 쓴다(본 UNIM 을 설치한 뒤 같은 검증을 거쳐 음성 MSI 도 설치하며, UAC 승인이 한 번 더 뜨며, 거부해도 본 UNIM 은 그대로 설치돼 있고 음성 입력만 건너뛴다).
+3. **이미 켜져 있던 앱은 다시 켠다**(또는 로그아웃 후 다시 로그인하거나 재부팅한다). 음성 MSI 를 처음 설치한 뒤에도 실행 중이던 앱은 "음성 입력 미설치" 로 기억하고 있어, 다시 켜기 전에는 그 앱에 음성 글자가 들어가지 않는다. (본 UNIM MSI 를 업데이트했을 때도 실행 중이던 앱은 다시 켜기 전까지 옛 입력기 DLL 을 쓴다.)
+4. 설정 앱의 「일반」 페이지 「음성 입력」 카드에서 **「인식 모델 파일」** 의 모델 옆 **「받기…」** 를 눌러 인식 모델을 한 번 받는다. 모델 이름·출처·라이선스·크기를 확인하고 동의한 뒤에만 받으며, 파일은 `%LOCALAPPDATA%\unim\models\` 에 저장된다. 이 컴퓨터에 맞는 모델이 권장되고, 별도 그래픽카드(Vulkan)가 있을 때만 Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB)이 자동으로 고른 기본이고, CPU 만 있거나 내장 그래픽뿐이면 Cohere Transcribe 2.0 Nano(Q4_K_M, 약 335MB)를 쓴다. 나중에 같은 카드의 「인식 모델」에서 바꿀 수 있다(음성 막대의 톱니 패널에는 없다).
+
+**쓰는 법**: 기본 단축키 **`Ctrl+Shift+Insert`** 로 켜고 끈다(한글·영문 모드와 무관). 듣는 중 `Esc` 로도 멈춘다. 다른 키가 이미 쓰고 있다면 설정 앱의 「음성 입력」 카드 「음성 입력 토글 단축키」 에서 바꾼다. 화면에는 작은 음성 막대(마이크·톱니 버튼)가 떠 있고, 듣는 동안은 소리 크기와 알아들은 글을 보여 주는 큰 막대로 커진다. 톱니 버튼으로 마이크·마이크 볼륨·신호음·연산 장치를 바로 바꿀 수 있고, 작은 막대는 「화면에 음성 막대 띄우기」 로 끌 수 있다. 듣는 중 글자를 치거나 다른 칸으로 옮기면 멈춘다(「음성 중 키를 치면」 에서 계속 듣게 바꿀 수 있다).
+
+- **비밀번호 칸에는 넣지 않는다.** 크로미엄 계열 앱의 비밀번호 칸도 마찬가지이며, 의도된 동작이다.
+- 입력 중인 칸이 없거나 앞 창이 바뀐 경우, 한 번에 4096 글자를 넘는 경우에도 글을 넣지 않는다.
+- 마이크가 Windows 개인 정보 설정으로 막혀 있으면 음성 막대에 안내가 뜬다. 안내를 누르면 Windows 의 마이크 개인 정보 설정이 열리니 앱의 마이크 접근을 허용한다.
+- 음성 막대·톱니 패널·알림 문구는 지금은 한국어로만 나온다(영어 Windows 도 마찬가지).
+- 음성 입력이 안 될 때는 [트러블슈팅 — 음성 입력(Windows)](../troubleshooting/README-ko.md#15-2-windows--음성-입력이-안-된다)을 본다.
 <!-- @endplatform -->
 
 #### 비밀번호 필드 자동 보호
