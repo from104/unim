@@ -185,15 +185,17 @@ A·Shift+A·Super+A·Super+Shift+Alt+A 는 통과한다). 비우면 단축키를
   기본 토글 키는 Windows 가 `Ctrl+Shift+Insert`(`src/config.rs` 의 플랫폼 분기 — Win 조합은 셸이,
   Ctrl+Alt+글자는 Word 단축키가 쓰므로 피했다), Linux 가 `Super+Shift+A` 이다. Windows 의 토글은 엔진이 아니라 `unim-voice` 의 전역 `RegisterHotKey` 가 맡는다 — TSF 는 `voice_commit::setup_engine` 에서 `set_voice_hotkeys`(키 중단 설정 반영) 뒤 곧바로 `clear_voice_hotkeys` 를 불러, 엔진이 토글 조합을 소비하지 않게 한다. 마이크가 Windows 개인 정보 설정으로
   막혀 있으면 음성 막대가 안내를 띄우고 누르면 `ms-settings:privacy-microphone` 을 연다.
-  **듣는 중 포커스 이동 멈춤**(`key_interrupt = stop` 일 때, Linux 와 같은 규칙): 허브 혼자 판정한다
+  **듣는 중 포커스 이동 멈춤**(듣는 중에는 `key_interrupt = stop` 일 때, 처리 중에는 늘 — Linux 와 같은 규칙): 허브 혼자 판정한다
   (`voice_logic::FocusMoveGuard`). 포커스 주인은 `(연결, 최상위 창 hwnd, 문서 doc)` — `doc` 은 TSF 가 `focus` 에
   싣는 `ITfDocumentMgr` 식별값이라 같은 창 안의 다른 칸 이동도 가린다(Linux `(context_id, window_id)` 대응).
   주인과 다른 focus 는 곧바로, 주인의 blur(또는 blur 없는 연결 끊김) 뒤 300ms(`FOCUS_OUT_GRACE`) 안에 같은 주인으로
   돌아오지 않으면 `interrupt` 를 보낸다(점검은 500ms tick, 유예가 지난 뒤 온 focus 도 멈춤). 주인은 연결 id 가 아니라
   커널 pid 로 가린다(TSF 가 파이프를 다시 이어도 같은 칸). `doc` 에는 포커스 자식 창도 섞는다 — CUAS(일반 Win32
   컨트롤)는 여러 EDIT 이 문서 하나를 같이 쓰기 때문이다. 음성 상태가 `listening`·`processing` 이 아니게 되거나 음성
-  프로세스가 다시 붙으면 후보를 지운다(지난 세션의 이탈이 다음 세션을 멈추지 않게). Esc 로 멈춘 뒤 마지막 구간을
-  처리하는 동안의 포커스 이동은 Linux 와 같이 멈춤 대상이 아니다(그 글은 커밋 게이트를 통과한 새 포커스에 들어간다).
+  프로세스가 다시 붙으면 후보를 지운다(지난 세션의 이탈이 다음 세션을 멈추지 않게). **처리 중**(`processing` — 듣는 중 한 구간
+  인식이든 Esc·단축키·막대로 끈 뒤의 마무리든)에는 `key_interrupt` 와 무관하게 늘 지켜, 앞 칸에서 한 말이 새로 누른
+  칸에 들어가지 않게 그 구간을 버린다(`voice_logic::focus_move_should_stop`, Linux `voice_client::focus_move_should_stop`
+  과 같은 규칙 — `stopping` 은 보지 않는다).
 
 #### 3.13.1 모델이 없을 때와 모델 받기 (0.5.0)
 

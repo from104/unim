@@ -18,7 +18,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
   - 톱니 창에서 마이크·마이크 음량·켜고 끌 때 신호음·연산 장치를 바로 바꾼다
   - 인식 모델 — Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB, 그래픽카드용)과 Cohere Transcribe 2.0 Nano(Q4_K_M, 약 335MB, CPU용), 둘 다 Apache-2.0. 설정 앱 「음성 입력」(리눅스는 `unim-cli voice model download` 도)에서 출처·라이선스·크기를 확인하고 동의한 뒤 받는다. 이 컴퓨터에 맞는 모델을 권장한다. 숫자는 아라비아 숫자로 적는다
   - 인식 모델 선택 (리눅스 `unim-cli config set voice-model`, Windows 는 설정 앱: auto·`cohere-transcribe-2.0`·`cohere-transcribe-2.0-nano`, 알 수 없는 옛 값은 auto 로 읽는다)과 연산 장치 선택 (자동·GPU·CPU, `voice-backend`) — 자동은 내장 그래픽만 있으면 CPU 로 돌린다
-  - 듣는 중 글자를 치거나 다른 칸으로 옮기면 멈추고 처리 중인 마지막 구간은 버린다 (설정 「음성 중 키를 치면」 또는 리눅스 `voice-key-interrupt continue` 로 계속 듣기)
+  - 듣는 중 글자를 치거나 다른 칸으로 옮기면 멈추고 처리 중인 마지막 구간은 버린다 (설정 「음성 중 키를 치면」 또는 리눅스 `voice-key-interrupt continue` 로 계속 듣기). Esc·단축키로 끈 뒤 마지막 구간을 인식하는 동안 다른 칸으로 옮겨도 그 구간은 새 칸에 들어가지 않고 버려진다
   - 받아쓴 글이 앞 글에 붙지 않게 커서 앞 글자를 보고 띄어 쓴다
   - 비밀번호·PIN 칸에서는 동작하지 않는다 (Windows 의 크로미엄 계열 비밀번호 칸 포함)
   - Windows 는 본 UNIM 과 별도의 선택 설치 파일 `unim-voice-<버전>-x64.msi`(Vulkan 빌드)로 제공한다. 본 UNIM MSI 를 먼저 설치해야 하며 체크섬은 `SHA256SUMS-voice-msi`. `install.ps1` 은 `$env:UNIM_VOICE='1'` 로 함께 설치한다

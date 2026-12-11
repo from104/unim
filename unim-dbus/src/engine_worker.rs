@@ -692,7 +692,10 @@ static FOCUS_OUT_GRACE: std::sync::Mutex<FocusOutGrace> =
     std::sync::Mutex::new(FocusOutGrace { seq: 0, pending: None });
 
 fn voice_stop_for_focus_change(why: &str) {
-    if crate::voice_client::is_active() {
+    // `is_active` 가 아니라 실제 세션 단계로 본다 — Esc·토글로 끈 뒤 마지막 구간을 인식하는 동안에도
+    // 다른 칸으로 옮기면 그 구간을 버려야 한다(안 그러면 앞 칸에서 한 말이 새 칸에 들어간다).
+    // 듣는 중 단계의 `key_interrupt` 판정은 이탈 시점([`voice_interrupt_on_focus_out`])에서 이미 했다.
+    if crate::voice_client::focus_move_should_stop(true) {
         unim_log!("ENGINE_WORKER", "[Engine Worker] 음성 입력 중 {} → Voice.Cancel", why);
         crate::voice_client::note_stop_requested();
         crate::voice_client::call_detached_if_running("Cancel");
@@ -702,11 +705,11 @@ fn voice_stop_for_focus_change(why: &str) {
 /// 듣는 중 포커스가 빠졌을 때의 음성 멈춤 후보 — 입력기는 마우스 클릭을 직접 못 보므로 포커스 변경이
 /// "클릭" 신호의 대용이다. 곧바로 멈추지 않고 [`VOICE_FOCUS_OUT_GRACE_MS`] 동안 같은 컨텍스트의
 /// FocusIn 을 기다린다(워커는 막지 않고 타이머 스레드가 판정). 다른 컨텍스트 FocusIn 은 즉시 멈춤
-/// ([`voice_interrupt_on_focus_in`]). `engine.voice.key_interrupt = continue` 면 아무것도 하지 않는다.
+/// ([`voice_interrupt_on_focus_in`]). 듣는 중에는 `engine.voice.key_interrupt = stop` 일 때만, 인식
+/// 처리 중(끈 뒤의 마무리 포함)에는 설정과 무관하게 본다([`crate::voice_client::focus_move_should_stop`]).
 fn voice_interrupt_on_focus_out(config: &unim::config::Config, context_id: u32, window_id: &str) {
-    if config.engine.voice.key_interrupt != unim::config::VoiceKeyInterrupt::Stop
-        || !crate::voice_client::is_active()
-    {
+    let stop_mode = config.engine.voice.key_interrupt == unim::config::VoiceKeyInterrupt::Stop;
+    if !crate::voice_client::focus_move_should_stop(stop_mode) {
         return;
     }
     let seq = match FOCUS_OUT_GRACE.lock() {

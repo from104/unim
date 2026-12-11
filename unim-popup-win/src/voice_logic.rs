@@ -367,6 +367,18 @@ pub fn voice_active(state: &str, stopping: bool) -> bool {
         )
 }
 
+/// 포커스가 다른 칸·창으로 옮겨 갈 때 음성을 멈춰야(마지막 구간을 버려야) 하는가 — Linux
+/// `voice_client::focus_move_should_stop` 과 같은 규칙. `processing`(듣는 중 한 구간 인식이든, Esc·단축키로
+/// 끈 뒤의 마무리든)은 늘 참이라 앞 칸에서 한 말이 새 칸에 들어가지 않는다(`key_interrupt = continue`
+/// 여도). `listening` 은 멈춤 설정(`key_interrupt_stop`)일 때만 참.
+pub fn focus_move_should_stop(state: &str, key_interrupt_stop: bool) -> bool {
+    match state {
+        voice_wire::state::PROCESSING => true,
+        voice_wire::state::LISTENING => key_interrupt_stop,
+        _ => false,
+    }
+}
+
 /// 포커스 이탈 뒤 같은 창으로 포커스가 돌아오기를 기다리는 유예 — Linux
 /// `engine_worker::VOICE_FOCUS_OUT_GRACE_MS`(300ms)와 같은 값. 창을 다시 활성화하면 같은 창에
 /// blur→focus 한 쌍이 오는데, 그건 다른 칸으로의 이동이 아니라서 멈추지 않는다.
@@ -528,6 +540,17 @@ pub fn parse_mic_list(out: &str) -> Vec<MicEntry> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn focus_move_should_stop_covers_final_processing() {
+        use voice_wire::state;
+        assert!(focus_move_should_stop(state::PROCESSING, true));
+        assert!(focus_move_should_stop(state::PROCESSING, false), "끈 뒤 마무리·계속 듣기여도 처리 중 구간은 버림");
+        assert!(focus_move_should_stop(state::LISTENING, true));
+        assert!(!focus_move_should_stop(state::LISTENING, false));
+        assert!(!focus_move_should_stop(state::IDLE, true));
+        assert!(!focus_move_should_stop(state::LOADING, true));
+    }
+
     #[test]
     fn focus_move_guard_follows_linux_rules() {
         let t0 = Instant::now();

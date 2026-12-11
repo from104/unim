@@ -256,9 +256,12 @@ impl VoiceHub {
             cfg.engine.voice.key_interrupt == unim::config::VoiceKeyInterrupt::Stop;
     }
 
-    /// 포커스 이동 멈춤을 볼 때인가 — 듣는(또는 처리 중) 상태이고 멈춤 설정이 켜져 있을 때.
+    /// 포커스 이동 멈춤을 볼 때인가 — [`logic::focus_move_should_stop`] (처리 중이면 늘, 듣는 중이면
+    /// 멈춤 설정일 때). `stopping`(Esc 로 끈 직후)은 보지 않는다 — 끈 뒤 마지막 구간을 인식하는 동안
+    /// 다른 칸으로 옮기면 그 구간을 버려야 앞 칸에서 한 말이 새 칸에 들어가지 않는다.
     fn focus_guard_armed(&mut self) -> bool {
-        let armed = self.key_interrupt_stop && self.desired_active();
+        let armed =
+            self.voice.is_some() && logic::focus_move_should_stop(&self.state, self.key_interrupt_stop);
         if !armed {
             self.focus_guard.clear();
         }
