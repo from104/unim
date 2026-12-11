@@ -1,8 +1,8 @@
 //! 순방향 (영어모드 → 한글) 오타 감지
 
-use crate::config::AutoTypeFixConfig;
+use crate::config::{AutoTypeFixConfig, Config};
 use crate::keycode::{KeyCode, ModifierState};
-use crate::typefix;
+use crate::typefix::KoreanSimulator;
 use crate::typefix_blacklist::{BlacklistGate, Direction};
 
 use super::buffer::KeystrokeBuffer;
@@ -13,12 +13,52 @@ use super::{AtfOutcome, AtfSuppressReason, AutoTypeFixResult, DICTIONARY};
 ///
 /// keycode 버퍼 → 한글 조합 시뮬레이션 → 완성 음절 수가 임계값 이상이면 트리거.
 /// 초성+중성 이상이면 1음절로 카운트.
+///
+/// 한글 조합 시뮬레이션은 자판 프로필의 기본 활성 규칙을 쓴다. 사용자 설정(`active_rule_sets`
+/// override 등)까지 엔진과 똑같이 반영하려면 [`check_forward_outcome_for_config`] 를 쓴다.
 pub fn check_forward_outcome(
     buffer: &KeystrokeBuffer,
     config: &AutoTypeFixConfig,
     korean_layout: &str,
     english_layout: &str,
     blacklist: &dyn BlacklistGate,
+) -> AtfOutcome {
+    check_forward_outcome_impl(
+        buffer,
+        config,
+        korean_layout,
+        english_layout,
+        blacklist,
+        || Box::new(KoreanSimulator::from_layouts(korean_layout, english_layout)),
+    )
+}
+
+/// [`check_forward_outcome`] 과 같되, 한글 조합 시뮬레이션을 **엔진과 같은 설정**
+/// (`engine.korean.layout`·`active_rule_sets`·`bidirectional_combine`, 자판 `key_meta`)으로 돌린다.
+/// 프런트엔드는 이쪽을 써야 실제 한글 모드 입력과 같은 결과로 교정한다.
+pub fn check_forward_outcome_for_config(
+    buffer: &KeystrokeBuffer,
+    atf_config: &AutoTypeFixConfig,
+    config: &Config,
+    blacklist: &dyn BlacklistGate,
+) -> AtfOutcome {
+    check_forward_outcome_impl(
+        buffer,
+        atf_config,
+        &config.engine.korean.layout,
+        &config.engine.english.layout,
+        blacklist,
+        || KoreanSimulator::cached(config),
+    )
+}
+
+fn check_forward_outcome_impl<S: std::ops::DerefMut<Target = KoreanSimulator>>(
+    buffer: &KeystrokeBuffer,
+    config: &AutoTypeFixConfig,
+    korean_layout: &str,
+    english_layout: &str,
+    blacklist: &dyn BlacklistGate,
+    make_sim: impl FnOnce() -> S,
 ) -> AtfOutcome {
     if !config.forward || buffer.len() < 2 {
         return AtfOutcome::NoMatch;
@@ -45,7 +85,8 @@ pub fn check_forward_outcome(
     }
 
     // 한글 조합 시뮬레이션
-    let converted = typefix::eng_to_kor(&ascii, korean_layout, english_layout);
+    let mut sim = make_sim();
+    let converted = sim.convert(&ascii);
 
     // 완성 음절 수 카운트 (초성+중성 이상 = 1음절)
     let syllable_count = count_korean_syllables(&converted);
@@ -94,7 +135,7 @@ pub fn check_forward_outcome(
         if partial_ascii.is_empty() {
             continue;
         }
-        let partial_kor = typefix::eng_to_kor(&partial_ascii, korean_layout, english_layout);
+        let partial_kor = sim.convert(&partial_ascii);
         if partial_kor == target_prefix {
             last_syllable_start = i;
             break;
@@ -144,4 +185,14 @@ pub fn check_forward(
     blacklist: &dyn BlacklistGate,
 ) -> Option<AutoTypeFixResult> {
     check_forward_outcome(buffer, config, korean_layout, english_layout, blacklist).into_fix()
+}
+
+/// [`check_forward_outcome_for_config`] 의 `Fix` 만 반환하는 래퍼.
+pub fn check_forward_for_config(
+    buffer: &KeystrokeBuffer,
+    atf_config: &AutoTypeFixConfig,
+    config: &Config,
+    blacklist: &dyn BlacklistGate,
+) -> Option<AutoTypeFixResult> {
+    check_forward_outcome_for_config(buffer, atf_config, config, blacklist).into_fix()
 }

@@ -342,11 +342,10 @@ pub fn process_after_key(
         // 방향별 check — 3분 판정(교정/억제/미해당). 억제 사유는 상황 알림 대상이다.
         let (outcome, direction) = match current_mode {
             InputCategory::English => (
-                auto_typefix::check_forward_outcome(
+                auto_typefix::check_forward_outcome_for_config(
                     &state.buf,
                     atf_config,
-                    &config.engine.korean.layout,
-                    &config.engine.english.layout,
+                    config,
                     &state.blacklist,
                 ),
                 Direction::Forward,
@@ -496,11 +495,8 @@ pub fn process_after_key(
             // 한글 환산(화면 글자의 근사치)으로 만든다. 버퍼를 비우기 전에 캡처한다.
             let notify_before = match direction {
                 Direction::Forward => fix.original.clone(),
-                Direction::Reverse => unim::typefix::eng_to_kor(
-                    &state.buf.to_ascii_string(&config.engine.english.layout),
-                    &config.engine.korean.layout,
-                    &config.engine.english.layout,
-                ),
+                Direction::Reverse => unim::typefix::KoreanSimulator::cached(config)
+                    .convert(&state.buf.to_ascii_string(&config.engine.english.layout)),
             };
             state.notify_events.push(NotifyEvent::atf_corrected(
                 direction,

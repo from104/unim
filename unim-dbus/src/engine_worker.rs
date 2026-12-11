@@ -2166,11 +2166,10 @@ fn run_engine_worker(
                             // 방향에 따라 감지 (blacklist 억제 게이트 포함)
                             let (outcome, direction) = match current_mode {
                                 unim::config::InputCategory::English => (
-                                    auto_typefix::check_forward_outcome(
+                                    auto_typefix::check_forward_outcome_for_config(
                                         buf,
                                         atf_config,
-                                        &config.engine.korean.layout,
-                                        &config.engine.english.layout,
+                                        &config,
                                         &blacklist,
                                     ),
                                     Direction::Forward,
@@ -2332,11 +2331,10 @@ fn run_engine_worker(
                                 // before 를 버퍼 ASCII 의 한글 환산(화면 글자의 근사치)으로 만든다.
                                 let notify_before = match direction {
                                     Direction::Forward => fix.original.clone(),
-                                    Direction::Reverse => unim::typefix::eng_to_kor(
-                                        &buf_ascii,
-                                        &config.engine.korean.layout,
-                                        &config.engine.english.layout,
-                                    ),
+                                    Direction::Reverse => {
+                                        unim::typefix::KoreanSimulator::cached(&config)
+                                            .convert(&buf_ascii)
+                                    }
                                 };
                                 notify_events.push(NotifyEvent::atf_corrected(
                                     direction,
@@ -2458,11 +2456,8 @@ fn run_engine_worker(
                                     // 따라서 trigger 전까지의 키스트로크만 시뮬하여 글자 수 산출.
                                     let ascii_before_trigger =
                                         &buf_ascii[..buf_ascii.len().saturating_sub(1)];
-                                    let kor_sim = unim::typefix::eng_to_kor(
-                                        ascii_before_trigger,
-                                        &config.engine.korean.layout,
-                                        &config.engine.english.layout,
-                                    );
+                                    let kor_sim = unim::typefix::KoreanSimulator::cached(&config)
+                                        .convert(ascii_before_trigger);
                                     // trigger 키 제외 시뮬 결과에서 마지막 글자는 preedit(조합 중).
                                     // trigger 키의 ProcessKeyEvent 응답이 preedit을 clear하므로
                                     // 그 글자는 화면에서 사라짐 → 추가로 1개 차감.

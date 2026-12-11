@@ -23,7 +23,9 @@ mod tests;
 
 pub use buffer::{KeystrokeBuffer, KeystrokeEntry};
 pub use dictionary::{count_korean_syllables, dictionary_contains};
-pub use forward::{check_forward, check_forward_outcome};
+pub use forward::{
+    check_forward, check_forward_for_config, check_forward_outcome, check_forward_outcome_for_config,
+};
 pub use reverse::{check_reverse, check_reverse_outcome};
 
 /// 영어 사전 (include_str! 임베드)
