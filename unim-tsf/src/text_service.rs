@@ -1129,6 +1129,18 @@ impl ITfTextInputProcessorEx_Impl for UnimTextService_Impl {
             }
         }
 
+        // ── 음성(Windows): 활성화 시점에 이미 포커스된 문서 ─────────────────────
+        // CUAS(일반 Win32·WinForms) 앱은 첫 칸에 포커스가 간 뒤에야 입력기가 활성화되기도 해서 그 칸의
+        // OnSetFocus 가 오지 않는다 → 허브가 포커스 주인을 모른 채 다른 칸 클릭을 "첫 주인"으로 받아
+        // 칸 이동 멈춤이 빠지고 첫 칸 받아쓰기는 no_focus 로 거절됐다(VM 실측 2026-12-12).
+        // SampleIME `_InitFocus` 처럼 지금 포커스 문서를 한 번 알린다(음성 미설치면 no-op).
+        if crate::voice_commit::enabled() {
+            if let Ok(doc) = unsafe { thread_mgr.GetFocus() } {
+                let is_password = crate::input_scope::focus_is_password(Some(&doc), tid);
+                self.voice_on_focus(Some(&doc), unsafe { GetFocus() }, is_password);
+            }
+        }
+
         crate::dll_add_ref();
         Ok(())
     }

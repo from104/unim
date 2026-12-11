@@ -271,7 +271,7 @@ impl VoiceHub {
     /// 듣는 중 포커스가 다른 칸·창으로 옮겨 갔다 — 키 멈춤과 같은 `interrupt` 를 보낸다.
     fn interrupt_for_focus_change(&mut self, why: &str) {
         let Some(v) = &self.voice else { return };
-        logln!("hub: {why} while listening -> interrupt");
+        logln!("hub: {why} while voice {} -> interrupt", self.state);
         self.send_to(
             v.handle,
             VoiceMsg::VoiceCmd {
