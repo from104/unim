@@ -116,6 +116,7 @@ pub fn set_level(level: f64) {
 }
 
 pub fn toggle() {
+    logln!("voice_panel: toggle open={}", is_open());
     if is_open() {
         close();
     } else {

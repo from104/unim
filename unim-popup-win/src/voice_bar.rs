@@ -980,6 +980,7 @@ unsafe fn on_lbutton_up(hwnd: HWND) {
         refresh();
         return;
     }
+    logln!("voice_bar: up hit={:?} panel_open={}", d.hit, crate::voice_panel::is_open());
     match d.hit {
         Hit::Mic => {
             if !crate::voice_hub::send_voice_cmd(crate::protocol::voice_wire::action::TOGGLE) {
