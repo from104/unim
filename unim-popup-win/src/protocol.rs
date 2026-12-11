@@ -106,12 +106,15 @@ pub mod voice_wire {
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
     #[serde(tag = "cmd", rename_all = "snake_case")]
     pub enum VoiceMsg {
-        /// TSF→허브: 포커스 획득. `hwnd`=최상위 창, `password`=비밀번호/PIN 칸 여부.
+        /// TSF→허브: 포커스 획득. `hwnd`=최상위 창, `password`=비밀번호/PIN 칸 여부,
+        /// `doc`=문서(칸) 식별값(`ITfDocumentMgr` 포인터, 0=모름 — 같은 창 안의 칸 이동 판별용).
         Focus {
             #[serde(default)]
             hwnd: u64,
             #[serde(default)]
             password: bool,
+            #[serde(default)]
+            doc: u64,
         },
         /// TSF→허브: 포커스가 문서 없음으로 감.
         Blur,
@@ -769,8 +772,8 @@ mod tests {
     fn voice_cases() -> Vec<(VoiceMsg, &'static str)> {
         vec![
             (
-                VoiceMsg::Focus { hwnd: 123456, password: false },
-                r#"{"v":1,"pid":4242,"seq":3,"cmd":"focus","hwnd":123456,"password":false}"#,
+                VoiceMsg::Focus { hwnd: 123456, password: false, doc: 77 },
+                r#"{"v":1,"pid":4242,"seq":3,"cmd":"focus","hwnd":123456,"password":false,"doc":77}"#,
             ),
             (VoiceMsg::Blur, r#"{"v":1,"pid":4242,"seq":3,"cmd":"blur"}"#),
             (

@@ -4,7 +4,7 @@
 //! (POPUP_SPEC §12.3.1). 한쪽을 바꾸면 다른 쪽도 바꾼다.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::protocol::voice_wire::{self, HotkeyFailure};
 
@@ -367,6 +367,56 @@ pub fn voice_active(state: &str, stopping: bool) -> bool {
         )
 }
 
+/// 포커스 이탈 뒤 같은 창으로 포커스가 돌아오기를 기다리는 유예 — Linux
+/// `engine_worker::VOICE_FOCUS_OUT_GRACE_MS`(300ms)와 같은 값. 창을 다시 활성화하면 같은 창에
+/// blur→focus 한 쌍이 오는데, 그건 다른 칸으로의 이동이 아니라서 멈추지 않는다.
+pub const FOCUS_OUT_GRACE: Duration = Duration::from_millis(300);
+
+/// 듣는 중 포커스가 다른 칸·창으로 옮겨 가면 멈춤(interrupt) — Linux `FocusOutGrace` 와 같은 규칙.
+/// 포커스 주인은 [`FocusOwner`] `(커널 pid, 최상위 창 hwnd, 문서 id)` 로 가린다 — 문서 id 는 TSF 가
+/// `focus` 에 실어 보내는 `ITfDocumentMgr`·포커스 자식 창 식별값이라 같은 창 안의 다른 칸으로의 이동도
+/// 잡힌다(Linux 의 `(context_id, window_id)` 대응). 연결 id 가 아니라 pid 인 까닭: TSF 가 파이프를 다시
+/// 이으면 같은 칸이어도 연결 id 가 바뀐다. 판정은 허브 혼자 한다.
+#[derive(Debug, Default)]
+pub struct FocusMoveGuard {
+    pending: Option<(FocusOwner, Instant)>,
+}
+
+/// `(커널 pid, 최상위 창 hwnd, 문서 id)`.
+pub type FocusOwner = (u64, u64, u64);
+
+impl FocusMoveGuard {
+    /// 포커스 주인의 blur — 유예 후보로 올린다(앞선 후보는 대체).
+    pub fn on_blur(&mut self, owner: FocusOwner, now: Instant) {
+        self.pending = Some((owner, now + FOCUS_OUT_GRACE));
+    }
+
+    /// focus 도착. `prev` 는 blur 없이 남아 있던 이전 주인. 멈춰야 하면 `true`.
+    /// 유예 후보가 있으면 그것과, 없으면 `prev` 와 비교한다 — 연결·창·문서 중 하나라도 다르면 멈춤.
+    /// 유예가 이미 지난 후보는(주기 점검보다 focus 가 먼저 와도) 같은 주인이어도 멈춘다.
+    pub fn on_focus(&mut self, prev: Option<FocusOwner>, new: FocusOwner, now: Instant) -> bool {
+        match self.pending.take() {
+            Some((owner, deadline)) => owner != new || now >= deadline,
+            None => prev.is_some_and(|p| p != new),
+        }
+    }
+
+    /// 주기 점검 — 유예가 끝난 후보가 있으면 비우고 `true`(멈춤).
+    pub fn on_tick(&mut self, now: Instant) -> bool {
+        if self.pending.is_some_and(|(_, deadline)| now >= deadline) {
+            self.pending = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// 듣지 않게 됐거나 멈춤 설정이 꺼졌을 때.
+    pub fn clear(&mut self) {
+        self.pending = None;
+    }
+}
+
 /// 커밋 게이트 판정 입력.
 pub struct GateInput {
     pub has_focus: bool,
@@ -478,6 +528,42 @@ pub fn parse_mic_list(out: &str) -> Vec<MicEntry> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn focus_move_guard_follows_linux_rules() {
+        let t0 = Instant::now();
+        let a = (1, 0x10, 0xd0c);
+        let mut g = FocusMoveGuard::default();
+        // 같은 창으로 돌아오면 멈추지 않는다.
+        g.on_blur(a, t0);
+        assert!(!g.on_focus(None, a, t0 + Duration::from_millis(50)));
+        assert!(!g.on_tick(t0 + FOCUS_OUT_GRACE));
+        // 같은 창이어도 유예가 지난 뒤 돌아온 것은 멈춘다(주기 점검보다 focus 가 먼저 온 경우).
+        g.on_blur(a, t0);
+        assert!(g.on_focus(None, a, t0 + FOCUS_OUT_GRACE));
+        // 다른 연결·다른 창이면 곧바로 멈춘다.
+        g.on_blur(a, t0);
+        assert!(g.on_focus(None, (2, 0x10, 0xd0c), t0));
+        g.on_blur(a, t0);
+        assert!(g.on_focus(None, (1, 0x20, 0xd0c), t0));
+        // 같은 창 안의 다른 칸(문서) — blur 를 거쳐도, 바로 바뀌어도 멈춘다.
+        g.on_blur(a, t0);
+        assert!(g.on_focus(None, (1, 0x10, 0xe0e), t0));
+        assert!(g.on_focus(Some(a), (1, 0x10, 0xe0e), t0));
+        // blur 없이 다른 주인으로 바로 바뀌어도 멈춘다(프로세스 사이 순서는 보장되지 않는다).
+        assert!(g.on_focus(Some(a), (2, 0x30, 0xd0c), t0));
+        assert!(!g.on_focus(Some(a), a, t0));
+        assert!(!g.on_focus(None, a, t0));
+        // 아무 데로도 돌아오지 않으면 유예 뒤 멈춘다.
+        g.on_blur(a, t0);
+        assert!(!g.on_tick(t0 + Duration::from_millis(100)));
+        assert!(g.on_tick(t0 + FOCUS_OUT_GRACE));
+        assert!(!g.on_tick(t0 + FOCUS_OUT_GRACE * 2));
+        // clear 뒤에는 아무것도 하지 않는다.
+        g.on_blur(a, t0);
+        g.clear();
+        assert!(!g.on_tick(t0 + FOCUS_OUT_GRACE));
+    }
+
     use super::*;
 
     fn mon(name: &str, x: i32, y: i32, w: i32, h: i32) -> MonitorInfo {

@@ -18,7 +18,7 @@ fn super_shift() -> ModifierState {
 
 /// 음성 핫키를 켠 엔진 (데몬과 같은 경로).
 /// 이 시험들은 Linux 기본값 `Super+Shift+A` 를 전제로 한다. Windows 기본값은 다르므로
-/// (`Ctrl+Alt+Insert`) 플랫폼과 무관하게 명시적으로 넣는다.
+/// (`Ctrl+Shift+Insert`) 플랫폼과 무관하게 명시적으로 넣는다.
 fn sa_config() -> Config {
     let mut config = Config::default();
     config.engine.voice.toggle_keys = vec!["Super+Shift+A".to_string()];

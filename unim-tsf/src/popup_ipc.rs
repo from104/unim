@@ -248,12 +248,15 @@ pub mod voice_wire {
     #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
     #[serde(tag = "cmd", rename_all = "snake_case")]
     pub enum VoiceMsg {
-        /// TSF→허브: 포커스 획득. `hwnd`=최상위 창, `password`=비밀번호/PIN 칸 여부.
+        /// TSF→허브: 포커스 획득. `hwnd`=최상위 창, `password`=비밀번호/PIN 칸 여부,
+        /// `doc`=문서(칸) 식별값(`ITfDocumentMgr` 포인터, 0=모름 — 같은 창 안의 칸 이동 판별용).
         Focus {
             #[serde(default)]
             hwnd: u64,
             #[serde(default)]
             password: bool,
+            #[serde(default)]
+            doc: u64,
         },
         /// TSF→허브: 포커스가 문서 없음으로 감.
         Blur,
@@ -833,8 +836,8 @@ impl PopupClient {
     }
 
     /// 포커스 획득 — `hwnd`=최상위 창, `password`=비밀번호/PIN 칸 여부.
-    pub fn send_focus(&mut self, hwnd: u64, password: bool) {
-        self.send_voice(voice_wire::VoiceMsg::Focus { hwnd, password }, "focus");
+    pub fn send_focus(&mut self, hwnd: u64, password: bool, doc: u64) {
+        self.send_voice(voice_wire::VoiceMsg::Focus { hwnd, password, doc }, "focus");
     }
 
     /// 포커스가 문서 없음으로 감.

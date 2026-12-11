@@ -32,9 +32,10 @@ use crate::wire::voice_wire::HotkeyFailure;
 
 const HOTKEY_ID: i32 = 0x554E; // "UN"
 
-/// 인자가 없을 때 시험하는 후보 (계획 §5 P3: 1순위 Ctrl+Alt+Insert).
+/// 인자가 없을 때 시험하는 후보 (Windows 기본값 Ctrl+Shift+Insert 를 먼저).
 /// `Korean` = 한/영 키(VK_HANGUL) — 기현님 요청으로 Alt+한/영 계열도 시험한다.
-const CANDIDATES: [&str; 7] = [
+const CANDIDATES: [&str; 8] = [
+    "Ctrl+Shift+Insert",
     "Alt+Korean",
     "Shift+Korean",
     "Ctrl+Alt+Insert",

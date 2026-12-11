@@ -1266,3 +1266,6 @@ msgstr "Download failed: {0}"
 
 msgid "받기가 중간에 멈췄어요. 이어 받을 수 있어요."
 msgstr "The download stopped partway. You can resume it."
+
+msgid "음성 입력 모듈이 설치돼 있지 않아요 (unim-voice MSI)"
+msgstr "The voice input module is not installed (unim-voice MSI)"

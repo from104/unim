@@ -451,7 +451,7 @@ export component SettingsWindow inherits Window {
     in-out property <string> auto-english-keys;
     in-out property <bool> toggle-announce-beep;
     in-out property <bool> ignore-key-repeat;
-    // 음성 입력 토글 단축키 (Linux 전용 기능 — voice-supported 일 때만 카드 노출, 비우면 사용 안 함).
+    // 음성 입력 토글 단축키 (voice-supported 일 때만 카드 노출, 비우면 사용 안 함).
     in-out property <string> voice-toggle-keys;
     in property <bool> voice-supported: false;
     // Windows: 음성 입력 모듈(unim-voice MSI)이 없으면 카드의 조작을 막고 안내 문구를 보인다.
@@ -1169,7 +1169,7 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
-                    // ── 음성 입력 (Linux 전용) — 토글 단축키 ──
+                    // ── 음성 입력 — 토글 단축키 ──
                     if root.current-page == 0 && root.voice-supported: Card {
                         title: @tr("음성 입력");
                         Text {

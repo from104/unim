@@ -30,7 +30,7 @@
 
 | cmd | 방향 | 필드 | 언제 |
 |---|---|---|---|
-| `focus` | T→H | `hwnd`(최상위 창), `password` | OnSetFocus (음성 설치 시에만) |
+| `focus` | T→H | `hwnd`(최상위 창), `password`, `doc`(문서 식별값 — `ITfDocumentMgr` 포인터와 포커스 자식 창을 섞은 값, 없으면 0. 0.5.0 추가, `#[serde(default)]`) | OnSetFocus (음성 설치 시에만) · 재포커스 없이 비밀번호 여부가 바뀔 때(같은 `doc`) |
 | `blur` | T→H | — | 포커스가 문서 없음으로 갈 때 |
 | `commit_ack` | T→H, H→V | `id`, `committed`, `reason` | `commit_text` 처리 직후. H→V 는 T 응답 전달 또는 허브가 직접 거절/시간 초과 |
 | `voice_stop` | T→H | — | 듣는 중 Esc(`take_voice_stop`) |

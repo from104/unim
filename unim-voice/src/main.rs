@@ -77,7 +77,7 @@ struct Cli {
     /// 동의는 호출한 쪽이 받는다. 중단된 `.part` 는 이어 받는다.
     #[arg(long = "download-model", value_name = "ID", conflicts_with_all = ["serve", "probe_hotkey"])]
     download_model: Option<String>,
-    /// (Windows 전용) 전역 단축키 조합(예: Ctrl+Alt+Insert)을 하나씩 등록해 보고 곧 해제한다 — 다른 앱과 겹치는지 시험.
+    /// (Windows 전용) 전역 단축키 조합(예: Ctrl+Shift+Insert)을 하나씩 등록해 보고 곧 해제한다 — 다른 앱과 겹치는지 시험.
     /// 조합을 안 주면 기본 후보 전체
     #[arg(long, conflicts_with = "serve", num_args = 0.., value_name = "COMBO")]
     probe_hotkey: Option<Vec<String>>,

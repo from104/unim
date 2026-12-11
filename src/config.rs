@@ -691,10 +691,10 @@ impl NotifyCorner {
 fn default_voice_toggle_keys() -> Vec<String> {
     // A 는 평소 글자 키이지만 Super+Shift 를 함께 눌러야만 매칭하는 정확-일치 규칙이라
     // 맨 A·Shift+A(한글 모드의 자모)·Super+A 같은 일반 입력과 앱 단축키는 그대로 통과한다.
-    // Windows 는 Win 조합 대부분을 셸이 쓰고 Ctrl+Alt+글자는 Word 단축키와 겹쳐 Ctrl+Alt+Insert 를 기본으로 한다
-    // (자리표시자 — 기현님 PC 탐침 `unim-voice --probe-hotkey` 결과로 확정).
+    // Windows 는 Win 조합 대부분을 셸이 쓰고 Ctrl+Alt+글자는 Word 단축키와 겹쳐 Ctrl+Shift+Insert 를 기본으로 한다
+    // (2026-12-12 기현님 실사용 뒤 결정).
     if cfg!(windows) {
-        vec!["Ctrl+Alt+Insert".to_string()]
+        vec!["Ctrl+Shift+Insert".to_string()]
     } else {
         vec!["Super+Shift+A".to_string()]
     }
@@ -2445,13 +2445,13 @@ engine:
     /// 기본값은 `Super+Shift+A` 이고, 엔진 파서가 그 표기를 받아들인다(Super+Shift, Ctrl·Alt 없음).
     #[test]
     fn voice_toggle_keys_default_is_super_shift_a() {
-        // Windows 기본은 Ctrl+Alt+Insert(자리표시자), 그 밖은 Super+Shift+A.
-        let want = if cfg!(windows) { "Ctrl+Alt+Insert" } else { "Super+Shift+A" };
+        // Windows 기본은 Ctrl+Shift+Insert, 그 밖은 Super+Shift+A.
+        let want = if cfg!(windows) { "Ctrl+Shift+Insert" } else { "Super+Shift+A" };
         assert_eq!(VoiceConfig::default().toggle_keys, vec![want]);
         assert_eq!(Config::default().engine.voice.toggle_keys, vec![want]);
         let hk = crate::input_engine::InputEngine::parse_atf_hotkey(want).expect("기본 표기는 파싱돼야 함");
         if cfg!(windows) {
-            assert!(hk.ctrl && hk.alt && !hk.shift && !hk.super_key);
+            assert!(hk.ctrl && hk.shift && !hk.alt && !hk.super_key);
             assert_eq!(hk.code, crate::keycode::KeyCode::Insert);
         } else {
             assert!(hk.super_key && hk.shift && !hk.ctrl && !hk.alt);
@@ -2477,7 +2477,7 @@ engine:
   auto_typefix:
     enabled: true
 "#;
-        let want = if cfg!(windows) { "Ctrl+Alt+Insert" } else { "Super+Shift+A" };
+        let want = if cfg!(windows) { "Ctrl+Shift+Insert" } else { "Super+Shift+A" };
         let config: Config = serde_yaml::from_str(yaml).unwrap();
         assert_eq!(config.engine.voice.toggle_keys, vec![want]);
 

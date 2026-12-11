@@ -165,6 +165,8 @@ struct Focus {
     pid: u32,
     hwnd: u64,
     password: bool,
+    /// TSF 문서 식별값(0=모름) — 같은 창 안의 칸 이동 판별용.
+    doc: u64,
 }
 
 struct Pending {
@@ -187,6 +189,10 @@ pub struct VoiceHub {
     tick_count: u32,
     config_mtime: Option<std::time::SystemTime>,
     bar_visible_cfg: bool,
+    /// `engine.voice.key_interrupt == stop` — 포커스 이동 멈춤도 이 설정을 따른다(Linux 와 같다).
+    key_interrupt_stop: bool,
+    /// 듣는 중 다른 칸·창으로 옮기면 멈춤.
+    focus_guard: logic::FocusMoveGuard,
 }
 
 impl VoiceHub {
@@ -205,6 +211,8 @@ impl VoiceHub {
             tick_count: 0,
             config_mtime: None,
             bar_visible_cfg: true,
+            key_interrupt_stop: true,
+            focus_guard: logic::FocusMoveGuard::default(),
         };
         hub.reload_bar_config();
         hub.refresh_small_bar();
@@ -244,6 +252,31 @@ impl VoiceHub {
         self.config_mtime = mtime;
         let cfg = unim::config::Config::load_from_default_path();
         self.bar_visible_cfg = cfg.engine.voice.bar_visible;
+        self.key_interrupt_stop =
+            cfg.engine.voice.key_interrupt == unim::config::VoiceKeyInterrupt::Stop;
+    }
+
+    /// 포커스 이동 멈춤을 볼 때인가 — 듣는(또는 처리 중) 상태이고 멈춤 설정이 켜져 있을 때.
+    fn focus_guard_armed(&mut self) -> bool {
+        let armed = self.key_interrupt_stop && self.desired_active();
+        if !armed {
+            self.focus_guard.clear();
+        }
+        armed
+    }
+
+    /// 듣는 중 포커스가 다른 칸·창으로 옮겨 갔다 — 키 멈춤과 같은 `interrupt` 를 보낸다.
+    fn interrupt_for_focus_change(&mut self, why: &str) {
+        let Some(v) = &self.voice else { return };
+        logln!("hub: {why} while listening -> interrupt");
+        self.send_to(
+            v.handle,
+            VoiceMsg::VoiceCmd {
+                action: voice_wire::action::INTERRUPT.to_string(),
+            },
+        );
+        self.stopping = true;
+        self.sync_active();
     }
 
     fn refresh_small_bar(&self) {
@@ -261,12 +294,19 @@ impl VoiceHub {
             LINK.with(|l| l.borrow_mut().voice_handle = 0);
             self.state = voice_wire::state::IDLE.to_string();
             self.stopping = false;
+            self.focus_guard.clear();
             self.pending.clear();
             voice_bar::voice_vanished();
             self.sync_active();
         }
         if self.focus.as_ref().is_some_and(|f| f.conn.id == conn_id) {
             logln!("hub: focus cleared (conn_id={conn_id} closed)");
+            // 앱이 blur 없이 닫혀도(충돌·강제 종료) 포커스 이탈로 본다.
+            if self.focus_guard_armed() {
+                if let Some(f) = &self.focus {
+                    self.focus_guard.on_blur((u64::from(f.pid), f.hwnd, f.doc), Instant::now());
+                }
+            }
             self.focus = None;
         }
         if self.active_to.as_ref().is_some_and(|c| c.id == conn_id) {
@@ -313,6 +353,9 @@ impl VoiceHub {
             logln!("hub: commit_ack timeout id={id}");
             self.ack_voice(id, false, voice_wire::reason::TIMEOUT);
         }
+        if self.focus_guard_armed() && self.focus_guard.on_tick(now) {
+            self.interrupt_for_focus_change("focus left (grace expired)");
+        }
         self.tick_count = self.tick_count.wrapping_add(1);
         if self.tick_count.is_multiple_of(CONFIG_CHECK_EVERY) && voice_proc::is_installed() {
             let before = self.bar_visible_cfg;
@@ -350,6 +393,7 @@ impl VoiceHub {
                 LINK.with(|l| l.borrow_mut().voice_handle = conn_handle);
                 self.state = voice_wire::state::IDLE.to_string();
                 self.stopping = false;
+                self.focus_guard.clear();
                 if version != env!("CARGO_PKG_VERSION") && !self.version_warned {
                     self.version_warned = true;
                     logln!(
@@ -378,16 +422,21 @@ impl VoiceHub {
                 self.on_from_voice(frame.msg);
             }
             // ─ 포커스 앱(TSF) 전용 ─
-            VoiceMsg::Focus { hwnd, password } => {
+            VoiceMsg::Focus { hwnd, password, doc } => {
                 if is_voice_conn {
                     return;
                 }
-                self.on_focus(conn_id, conn_handle, client_pid, hwnd, password);
+                self.on_focus(conn_id, conn_handle, client_pid, hwnd, password, doc);
             }
             VoiceMsg::Blur => {
                 let mine = self.focus.as_ref().is_some_and(|f| f.conn.id == conn_id);
                 logln!("hub: blur conn_id={conn_id} pid={client_pid} cleared={mine}");
                 if mine {
+                    if self.focus_guard_armed() {
+                        if let Some(f) = &self.focus {
+                            self.focus_guard.on_blur((u64::from(f.pid), f.hwnd, f.doc), Instant::now());
+                        }
+                    }
                     self.focus = None;
                     if self.active_to.as_ref().is_some_and(|c| c.id == conn_id) {
                         self.send_to(conn_handle, VoiceMsg::VoiceActive { active: false });
@@ -451,11 +500,27 @@ impl VoiceHub {
         self.sync_active();
     }
 
-    fn on_focus(&mut self, conn_id: u64, handle: isize, pid: u32, hwnd: u64, password: bool) {
+    fn on_focus(
+        &mut self,
+        conn_id: u64,
+        handle: isize,
+        pid: u32,
+        hwnd: u64,
+        password: bool,
+        doc: u64,
+    ) {
         logln!(
             "hub: focus conn_id={conn_id} pid={pid} exe={} hwnd={hwnd:#x} password={password}",
             exe_name(pid)
         );
+        let prev_owner = self.focus.as_ref().map(|f| (u64::from(f.pid), f.hwnd, f.doc));
+        let moved = self.focus_guard_armed()
+            && self
+                .focus_guard
+                .on_focus(prev_owner, (u64::from(pid), hwnd, doc), Instant::now());
+        if moved {
+            self.interrupt_for_focus_change("focus moved to another field/window");
+        }
         // 이전 주인이 다른 연결이고 true 를 받았다면 false 를 보낸다.
         if let Some(prev) = self.active_to.take() {
             if prev.id != conn_id {
@@ -470,6 +535,7 @@ impl VoiceHub {
             pid,
             hwnd,
             password,
+            doc,
         });
         let d = self.desired_active();
         self.send_to(handle, VoiceMsg::VoiceActive { active: d });
@@ -503,6 +569,10 @@ impl VoiceHub {
     fn on_from_voice(&mut self, msg: VoiceMsg) {
         match msg {
             VoiceMsg::VoiceState { state } => {
+                if state != voice_wire::state::LISTENING && state != voice_wire::state::PROCESSING {
+                    // 세션이 끝났거나 아직 안 열렸다 — 지난 세션의 이탈 후보가 다음 세션을 멈추지 않게.
+                    self.focus_guard.clear();
+                }
                 if state == voice_wire::state::LISTENING || state == voice_wire::state::IDLE {
                     self.stopping = false;
                 }

@@ -167,6 +167,8 @@ pub struct UnimTextService {
     /// 음성(Windows) — 마지막 `OnSetFocus` 의 포커스 문서. 허브가 보낸 `commit_text` 의 대상 문맥·
     /// 낡음 판정에 쓴다. 음성 미설치면 항상 None(채우지 않는다). 역채널 wndproc 과 공유.
     pub(crate) voice_doc: Arc<Mutex<Option<ITfDocumentMgr>>>,
+    /// 음성 — 마지막으로 허브에 보낸 `focus` 의 `(hwnd, doc)`. 재포커스 없는 비밀번호 갱신 때 그대로 다시 쓴다.
+    voice_focus_sent: Mutex<(u64, u64)>,
 }
 
 fn dbg_log_voice(msg: &str) {
@@ -184,6 +186,14 @@ fn voice_focus_hwnd(focus_win: HWND) -> u64 {
             GetForegroundWindow().0 as u64
         }
     }
+}
+
+/// 음성 `focus.doc` — 문서(칸) 식별값. `ITfDocumentMgr` 포인터에 포커스 자식 창을 섞는다: CUAS(일반
+/// Win32 컨트롤)는 스레드의 문서 하나를 여러 EDIT 이 같이 쓰므로 포인터만으로는 칸 이동을 못 가린다.
+fn voice_doc_id(doc: &ITfDocumentMgr, focus_win: HWND) -> u64 {
+    let ptr = doc.as_raw() as usize as u64;
+    let win = focus_win.0 as usize as u64;
+    ptr ^ win.rotate_left(32)
 }
 
 /// 조합 중 글자를 확정하고 정리한다(`commit_for_passthrough` 본체 — 음성 커밋과 공유하는 자유 함수).
@@ -326,6 +336,7 @@ impl UnimTextService {
             ui_elements: Mutex::new(UiElements::new()),
             app_tiers: Mutex::new(crate::app_tiers::AppTierCache::load()),
             voice_doc: Arc::new(Mutex::new(None)),
+            voice_focus_sent: Mutex::new((0, 0)),
         }
     }
 
@@ -380,7 +391,10 @@ impl UnimTextService {
         *self.voice_doc.lock().unwrap() = doc.cloned();
         let mut popup = self.popup_ipc.lock().unwrap();
         if doc.is_some() {
-            popup.send_focus(voice_focus_hwnd(focus_win), is_password);
+            let hwnd = voice_focus_hwnd(focus_win);
+            let doc_id = doc.map(|d| voice_doc_id(d, focus_win)).unwrap_or(0);
+            *self.voice_focus_sent.lock().unwrap() = (hwnd, doc_id);
+            popup.send_focus(hwnd, is_password, doc_id);
         } else {
             popup.send_blur();
         }
@@ -994,9 +1008,10 @@ impl UnimTextService_Impl {
         // 상황 알림: 비밀번호 칸 진입/이탈 전이(엔진 락은 위에서 이미 놓았다).
         self.notify_purpose_change(purpose);
         // 음성(Windows): 비밀번호 여부가 재포커스 없이 바뀌었으니 허브의 빠른 거절 캐시를 갱신한다.
+        // 마지막으로 보낸 `(hwnd, doc)` 를 그대로 실어 허브가 칸 이동으로 오인하지 않게 한다.
         if crate::voice_commit::enabled() && self.voice_doc.lock().unwrap().is_some() {
-            let hwnd = voice_focus_hwnd(unsafe { GetFocus() });
-            self.popup_ipc.lock().unwrap().send_focus(hwnd, is_password);
+            let (hwnd, doc_id) = *self.voice_focus_sent.lock().unwrap();
+            self.popup_ipc.lock().unwrap().send_focus(hwnd, is_password, doc_id);
         }
     }
 }
