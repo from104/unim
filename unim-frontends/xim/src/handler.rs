@@ -23,6 +23,35 @@ use xim::{
 use crate::dbus_client::{DbusRequest, DbusResponse, PopupEvent};
 use crate::pe_window::PeWindow;
 
+/// 단독으로 눌렸을 때 조합에 영향을 줄 수 없는 수식키 keysym 인가.
+///
+/// Shift/Control/Alt/Meta/Super/Hyper/AltGr(ISO_Level3_Shift)/Mode_switch/
+/// CapsLock/NumLock 등. 이 키들은 눌림만으로는 글자도 조합 변화도 만들지
+/// 않는다(조합에 반영되는 건 *다음* 글자키의 state 비트다).
+fn is_pure_modifier_keysym(keysym: u32) -> bool {
+    matches!(
+        keysym,
+        0xffe1..=0xffee // Shift_L..Hyper_R (Shift/Control/Caps/ShiftLock/Meta/Alt/Super/Hyper)
+            | 0xfe03 // ISO_Level3_Shift (AltGr)
+            | 0xff7e // Mode_switch
+            | 0xff7f // Num_Lock
+    )
+}
+
+/// 엔진 응답이 "수식키 단독 눌림에 변화 없음" 이면 true — 이때 preedit 을
+/// 건드리지 말고 키만 앱으로 통과시켜야 한다.
+///
+/// 데몬은 수식키 단독 눌림에 `(consumed=false, preedit="", commit="")` 를
+/// 돌려준다. 빈 preedit 은 "변화 없음" 이지 "조합 종료" 가 아니므로, 이를
+/// 그대로 그리면 조합 중이던 preedit 이 지워지고(`preedit_cache` 가 비어
+/// idle 로 오인) 뒤이어 앱이 보내는 스팟 갱신이 "기대되지 않은 점프" 로
+/// 판정돼 Reset 이 조합(ㄱ·가)을 조기 확정한다 — rkT␣ 가 "갔" 이 아니라
+/// "가ㅆ" 가 되던 원인. 스팟 판정 쪽에서 시간창으로 걸러내는 대신 원인
+/// (빈 preedit 오해석)을 막으므로 진짜 클릭 점프 판정은 그대로 유지된다.
+fn is_modifier_noop(keysym: u32, consumed: bool, commit: &str, preedit: &str) -> bool {
+    !consumed && commit.is_empty() && preedit.is_empty() && is_pure_modifier_keysym(keysym)
+}
+
 /// KeyCode 이름에서 X11 keysym으로 변환
 fn keycode_name_to_keysym(name: &str) -> Option<u32> {
     match name {
@@ -1450,6 +1479,11 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
         let commit_text = commit.unwrap_or_default();
         let preedit_text = preedit.unwrap_or_default();
 
+        // 수식키 단독 눌림 — 엔진 응답이 빈손이면 preedit 을 그대로 두고 키만 통과.
+        if is_modifier_noop(keysym, consumed, &commit_text, &preedit_text) {
+            return Ok(false);
+        }
+
         if !commit_text.is_empty() {
             unim_log!("XIM_HANDLER", "커밋: {}자", commit_text.chars().count());
         }
@@ -1571,4 +1605,39 @@ unsafe extern "C" fn ignore_x_error(
 ) -> c_int {
     X_ERROR_SEEN.store(true, Ordering::SeqCst);
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 수식키_keysym_판정() {
+        for ks in [0xffe1, 0xffe2, 0xffe3, 0xffe4, 0xffe5, 0xffe9, 0xffeb, 0xfe03, 0xff7e] {
+            assert!(is_pure_modifier_keysym(ks), "{ks:#x}");
+        }
+        // 'a', Space, Enter, BackSpace, 한영(Hangul 0xff31), F9
+        for ks in [0x61, 0x20, 0xff0d, 0xff08, 0xff31, 0xffc6] {
+            assert!(!is_pure_modifier_keysym(ks), "{ks:#x}");
+        }
+    }
+
+    #[test]
+    fn 수식키_단독_변화없음은_preedit_유지() {
+        assert!(is_modifier_noop(0xffe1, false, "", ""));
+    }
+
+    #[test]
+    fn 수식키라도_엔진이_뭔가_돌려주면_정상_경로() {
+        assert!(!is_modifier_noop(0xffe1, false, "", "가"));
+        assert!(!is_modifier_noop(0xffe1, false, "가", ""));
+        assert!(!is_modifier_noop(0xffe1, true, "", ""));
+    }
+
+    #[test]
+    fn 일반키의_빈_preedit은_조합_종료로_해석() {
+        // 예: 조합 중 BackSpace 로 마지막 자모를 지움 — 빈 preedit 이 정당한 종료
+        assert!(!is_modifier_noop(0xff08, false, "", ""));
+        assert!(!is_modifier_noop(0x61, false, "", ""));
+    }
 }

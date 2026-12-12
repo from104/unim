@@ -32,6 +32,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 - XIM: composing text was invisible in apps with transparent windows
 - XIM: text inserted by another input source during composition came out in the wrong order (e.g. "한 음성" became " 음성한")
+- XIM: pressing Shift on its own mid-composition broke the syllable (e.g. "갔" came out as "가ㅆ")
 - The composition window stayed open after an external commit during composition (GTK, XIM)
 - GNOME: composing text was invisible in Chromium-based apps when the same jamo was repeated (ㅋㅋ, ㅠㅠ)
 - GNOME 50: the panel icon logged an error on every event, and a left click to switch Korean/English also opened the menu
