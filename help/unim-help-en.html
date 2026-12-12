@@ -702,7 +702,7 @@ unim-cli dict hanja path                                   # file location
 <p>Auto-recovers text typed in the wrong mode. Two directions:</p>
 <ul>
 <li><strong>Forward (English→Korean)</strong>: you thought you were in Korean mode but were actually in English, so <code>gksrmf</code> came out — replaced with <code>한글</code> at word boundaries (space/punctuation).</li>
-<li><strong>Reverse (Korean→English)</strong>: opposite — <code>ㅈㅐㅍㅁ</code> becomes <code>wave</code>.</li>
+<li><strong>Reverse (Korean→English)</strong>: opposite — <code>ㅈㅁㅍㄷ</code> becomes <code>wave</code>.</li>
 </ul>
 <h5 id="user-guide--suppression-dictionary-blacklist--user-learning">Suppression dictionary (Blacklist) — user learning</h5>
 <p>When a particular word keeps getting corrected against your wishes:</p>
@@ -860,7 +860,7 @@ unim-cli config set hanja-output-format hangul-hanja
 </blockquote>
 <h4 id="user-guide--54-page-4--auto-correction-dictionary-reverse-whitelist">5.4 Page 4 — Auto-correction Dictionary (reverse whitelist)</h4>
 <!-- screenshot: settings-userdict -->
-<p>Enter a <strong>word</strong> and an optional <strong>note</strong>, then <strong>Add</strong>, to register an English ↔ Korean-jamo-sequence mapping. E.g. <code>wave</code> ↔ <code>ㅈㅐㅍㅁ</code>. Select an entry below and <strong>Delete</strong> to remove it. Reverse correction prefers auto-correction dictionary entries.</p>
+<p>Enter a <strong>word</strong> and an optional <strong>note</strong>, then <strong>Add</strong>, to register an English ↔ Korean-jamo-sequence mapping. E.g. <code>wave</code> ↔ <code>ㅈㅁㅍㄷ</code>. Select an entry below and <strong>Delete</strong> to remove it. Reverse correction prefers auto-correction dictionary entries.</p>
 <h4 id="user-guide--541-page-5--hanja-user-dictionary">5.4.1 Page 5 — Hanja User Dictionary</h4>
 <!-- screenshot: settings-hanja-userdict -->
 <p>The dictionary used for hanja conversion (§4.2 "Hanja User Dictionary"). It is the fifth item in the sidebar, right after "Auto-correction Dictionary". Type the hangul, hanja and an optional meaning and press Enter to add; while you type, anything that breaks the rules is explained under the field. Click a row to load it into the form and edit it; <strong>Delete selected</strong> can be undone for 5 seconds. If the file is unreadable, the list is replaced by the error and its path, and only "Archive and start fresh" is available. Changes made with <code>unim-cli</code> show up in the list within a few seconds.</p>
@@ -1241,7 +1241,7 @@ Each answer carries at least one line of "why it works that way" so you can use 
 <p>At a word boundary (space, punctuation, Enter), if the <em>other</em> track has produced a meaningful word, propose a correction.</p>
 <ul>
 <li>forward: in English mode, Korean track formed letters → <code>gksrmf</code> → <code>한글</code>.</li>
-<li>reverse: in Korean mode, English track formed a word → <code>ㅈㅐㅍㅁ</code> → <code>wave</code>.</li>
+<li>reverse: in Korean mode, English track formed a word → <code>ㅈㅁㅍㄷ</code> → <code>wave</code>.</li>
 </ul>
 <h4 id="faq--learning-suppression-dictionary">Learning (suppression dictionary)</h4>
 <p>If the user rejects a correction with BS+mode-switch → marked Pending. The <em>next</em> time the same word triggers, the engine suppresses that attempt <strong>and</strong> registers it as Tentative. Pressing Confirm in the GUI promotes it to Confirmed (permanent).</p>

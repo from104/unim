@@ -82,7 +82,7 @@
 ### 4단계: 자동 상태 전환 (지능화) — 진행 중
 
 - [ ] **문맥 감지**: 입력 필드 상태나 언어 문맥을 보고 한/영을 **자동으로 전환**하는 것. 이 프로젝트의 원래 목표이며, 다음 큰 걸음입니다. `surrounding_text`(3단계 완료)가 기반 자산이 됩니다.
-- [x] **자동 교정 엔진 (AutoTypeFix)**: 실시간 오타 감지 구현. forward(영→한: `gksrmf` → `한글`), reverse(한→영: `ㅈㅐㅍㅁ` → `wave`) 양방향 지원. XIM·GTK3/4·Qt5/6·Wayland·GNOME Shell·Windows(TSF·IMM32) 전 프론트엔드 통합. 전체 / 순방향 / 역방향 토글 단축키를 각각 지정할 수 있습니다(전체 기본값 `Shift+F8`). (`src/auto_typefix/`)
+- [x] **자동 교정 엔진 (AutoTypeFix)**: 실시간 오타 감지 구현. forward(영→한: `gksrmf` → `한글`), reverse(한→영: `ㅈㅁㅍㄷ` → `wave`) 양방향 지원. XIM·GTK3/4·Qt5/6·Wayland·GNOME Shell·Windows(TSF·IMM32) 전 프론트엔드 통합. 전체 / 순방향 / 역방향 토글 단축키를 각각 지정할 수 있습니다(전체 기본값 `Shift+F8`). (`src/auto_typefix/`)
 - [x] **사용자 학습 — 억제 사전(Blacklist)**: 롤백 관측(BS + 모드 전환) + 재시도 시점 자동 등록 방식으로 "원치 않는 교정" 단어를 Tentative로 학습. GUI에서 Confirm 시 Confirmed, 시간 만료 시 Inactive. `~/.config/unim/typefix-blacklist.yaml`에 저장, 데몬 mtime 핫리로드. (`src/typefix_blacklist.rs`)
 - [x] **비밀번호 필드 보호**: `content_purpose` 를 근거로 비밀번호 칸에서 영문 모드로 강제 전환하고, 그동안의 키를 버퍼·실행취소·학습 사전 어디에도 남기지 않습니다. 리눅스 전 경로 + Windows TSF 는 배선 완료, IMM32 는 최선노력 수준입니다.
 - [ ] **사용자 학습 — 양성 사전**: 사용자별 타이핑 패턴 기반의 *긍정적* 로컬 사전(오타 교정 promotion)은 미구현입니다. 현재 Blacklist는 교정 제외만 담당합니다.

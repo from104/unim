@@ -27,7 +27,7 @@ A Korean input method (IME) written in Rust, with one identical engine on
 Linux (GTK3/4, Qt5/6, XIM, Wayland, GNOME Shell) and Windows 10/11 (TSF).
 
 - **Automatic Hangul↔English typo correction** — a mistyped `dkssud` becomes `안녕`,
-  a mistyped `ㅈㅐㅍㅁ` becomes `wave`. Both directions are corrected, no retyping needed.
+  a mistyped `ㅈㅁㅍㄷ` becomes `wave`. Both directions are corrected, no retyping needed.
 - **One engine, one set of settings, two platforms** — composition rules, keyboard
   layouts, and typo-correction behavior are identical on Linux and Windows.
 - **Hanja, symbols, and emoji from a single key** — one key (the Hanja key or `F9`)
@@ -86,7 +86,7 @@ Korean documentation follows below.
 UNIM이 다른 입력기와 다른 점을 먼저 말씀드리겠습니다.
 
 **1. 한/영을 잘못 쳐도 알아서 되돌립니다.**
-`dkssud`라고 쳤으면 `안녕`으로, `ㅈㅐㅍㅁ`라고 쳤으면 `wave`로 바꿔 드립니다.
+`dkssud`라고 쳤으면 `안녕`으로, `ㅈㅁㅍㄷ`라고 쳤으면 `wave`로 바꿔 드립니다.
 지우고 다시 칠 필요가 없습니다. 양방향 모두 지원하며, 각각 따로 켜고 끌 수 있습니다.
 
 **2. 리눅스와 Windows를 같은 엔진으로 지원합니다.**
@@ -114,7 +114,7 @@ UNIM은 바로 거기에서 출발했습니다. 잘못 친 것을 알아서 되�
 
 | 기능 | 내용 |
 |------|------|
-| **자동 오타 교정 (AutoTypeFix)** | 모드를 잘못 두고 친 글자를 되돌려 드립니다. `dkssud` → `안녕`, `ㅈㅐㅍㅁ` → `wave`. 양방향을 각각 켜고 끌 수 있습니다. [아래 절을 참고해 주세요](#자동-오타-교정) |
+| **자동 오타 교정 (AutoTypeFix)** | 모드를 잘못 두고 친 글자를 되돌려 드립니다. `dkssud` → `안녕`, `ㅈㅁㅍㄷ` → `wave`. 양방향을 각각 켜고 끌 수 있습니다. [아래 절을 참고해 주세요](#자동-오타-교정) |
 | **자동 영문 전환** | 지정하신 키나 문자를 만나면 영문 모드로 넘어갑니다. `Ctrl+B` 같은 수정자 조합도 지정할 수 있고, 그 키는 앱에 그대로 전달됩니다 |
 | **한/영 전환** | 한/영 키, `Shift+Space`, 오른쪽 Alt(설정 시)를 씁니다. 프론트엔드가 달라도 같은 키가 같게 동작합니다 |
 | **한자·특수문자·이모지** | 키 하나로 세 가지가 자동 전환됩니다. 9칸/81칸 격자 팝업, 즐겨찾기, 마우스 페이지 이동을 지원합니다. [아래 절을 참고해 주세요](#한자특수문자이모지-입력) |
@@ -301,7 +301,7 @@ UNIM에서 손이 가장 많이 가는 기능이라 따로 적어 두었습니�
 두 방향이 있으며, 각각 따로 켜고 끄실 수 있습니다.
 
 - **순방향 (영→한)**: 영문 모드에서 한글 자판대로 친 것을 한글로 되돌립니다. `dkssud` → `안녕`
-- **역방향 (한→영)**: 한글 모드에서 영어를 치려다 나온 자모를 영어로 되돌립니다. `ㅈㅐㅍㅁ` → `wave`
+- **역방향 (한→영)**: 한글 모드에서 영어를 치려다 나온 자모를 영어로 되돌립니다. `ㅈㅁㅍㄷ` → `wave`
 
 교정은 단어 경계(스페이스·구두점)에서 판정합니다. 판정에 쓰는 값은 전부 설정으로
 조절하실 수 있습니다 — 변환 결과의 한글 음절 수 임계값, 영어 단어 최소 길이,
