@@ -13,6 +13,7 @@ use libadwaita::prelude::*;
 use libadwaita::{self as adw};
 
 use crate::dialogs::{combo_edit, key_meta_edit, rule_set_edit};
+use crate::helpers::config_override::settings_override_for;
 use crate::state::SharedAppState;
 
 type Rebuild = Rc<dyn Fn()>;
@@ -91,6 +92,24 @@ pub fn build(state: SharedAppState) -> gtk::Widget {
                 .map(|e| e.rule_set_names())
                 .unwrap_or_default();
 
+            // 설정 앱의 규칙 선택이 이 자판의 프로필 설정을 덮는 경우 — 읽기 전용 안내.
+            let overridden = state
+                .editor
+                .borrow()
+                .as_ref()
+                .map(|e| settings_override_for(&e.buf.name))
+                .unwrap_or(false);
+            if overridden {
+                let note = adw::ActionRow::builder()
+                    .title(rust_i18n::t!("extended_settings_override_title"))
+                    .subtitle(rust_i18n::t!("extended_settings_override_desc"))
+                    .css_classes(["dim-label"])
+                    .build();
+                note.add_prefix(&gtk::Image::from_icon_name("dialog-information-symbolic"));
+                rs_group.add(&note);
+                rs_rows.borrow_mut().push(note.upcast());
+            }
+
             if names.is_empty() {
                 let empty = adw::ActionRow::builder()
                     .title(rust_i18n::t!("extended_rule_sets_empty"))
@@ -104,18 +123,13 @@ pub fn build(state: SharedAppState) -> gtk::Widget {
                 let (active, combos) = {
                     let editor = state.editor.borrow();
                     let ed = editor.as_ref().unwrap();
-                    let active = ed.rule_sets().get(&name).map(|r| r.active).unwrap_or(false);
-                    (active, ed.rule_set_combos(&name))
+                    // 프로필의 active_rule_sets 목록이 있으면 그것이 우선 — 엔진과 같은 판정.
+                    (ed.rule_set_effective_active(&name), ed.rule_set_combos(&name))
                 };
 
-                let subtitle = if active {
-                    rust_i18n::t!("badge_active").to_string()
-                } else {
-                    rust_i18n::t!("badge_inactive").to_string()
-                };
                 let expander = adw::ExpanderRow::builder()
                     .title(glib::markup_escape_text(&name))
-                    .subtitle(&subtitle)
+                    .subtitle(active_badge(active))
                     .build();
 
                 // 헤더 suffix: 메타 편집 + 삭제.
@@ -149,14 +163,20 @@ pub fn build(state: SharedAppState) -> gtk::Widget {
                     .active(active)
                     .build();
                 {
+                    // 제자리 갱신 — 목록 전체를 다시 만들면 키보드 포커스가 사라진다.
                     let state = state.clone();
-                    let trigger = trigger.clone();
                     let name = name.clone();
+                    let expander_weak = expander.downgrade();
                     active_row.connect_active_notify(move |s| {
-                        if let Some(ed) = state.editor.borrow_mut().as_mut() {
+                        let now = {
+                            let mut editor = state.editor.borrow_mut();
+                            let Some(ed) = editor.as_mut() else { return };
                             ed.toggle_rule_set(&name, s.is_active());
+                            ed.rule_set_effective_active(&name)
+                        };
+                        if let Some(e) = expander_weak.upgrade() {
+                            e.set_subtitle(&active_badge(now));
                         }
-                        trigger();
                     });
                 }
                 expander.add_row(&active_row);
@@ -416,9 +436,23 @@ fn meta_summary(meta: &unim::keystroke::profile::KeyMeta) -> String {
         parts.push(format!("vowel_combine_head={v}"));
     }
     if let Some(ca) = &meta.context_alt {
-        parts.push(format!("context_alt({:?}→{}/{})", ca.when, ca.to, ca.fallback));
+        parts.push(format!(
+            "context_alt({}→{}/{})",
+            key_meta_edit::when_label(&ca.when),
+            ca.to,
+            ca.fallback
+        ));
     }
     parts.join("  ·  ")
+}
+
+/// 활성 배지 문구.
+fn active_badge(active: bool) -> String {
+    if active {
+        rust_i18n::t!("badge_active").to_string()
+    } else {
+        rust_i18n::t!("badge_inactive").to_string()
+    }
 }
 
 fn icon_btn(icon: &str, tooltip_key: &str) -> gtk::Button {

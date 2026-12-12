@@ -80,7 +80,11 @@ impl CorpusEntry {
     pub fn text(&self) -> String {
         match self {
             CorpusEntry::Builtin(k) => load(*k),
-            CorpusEntry::User(u) => fs::read_to_string(&u.path).unwrap_or_default(),
+            // 이전 버전·외부에서 넣은 파일도 칠 수 있는 글자로 정리해 연다.
+            CorpusEntry::User(u) => {
+                let raw = fs::read_to_string(&u.path).unwrap_or_default();
+                crate::text_norm::sanitize_for_typing(&raw).0
+            }
         }
     }
 }
@@ -143,6 +147,11 @@ fn save_user_corpus_in(dir: &Path, name: &str, text: &str) -> Result<UserCorpus,
     // 줄바꿈을 \n 으로 통일: Windows(\r\n), Classic Mac(\r) → Unix(\n).
     // 이래야 start_session 의 split('\n') 이 모든 환경에서 의도대로 동작.
     let normalized = text.replace("\r\n", "\n").replace('\r', "\n");
+    // NFC 합성 + 칠 수 없는 기호 치환/제거(제거분은 경고) — 입력기가 만드는 NFC 와 맞춘다.
+    let (normalized, dropped) = crate::text_norm::sanitize_for_typing(&normalized);
+    if dropped > 0 {
+        eprintln!("unim-typing-practice: 자판으로 칠 수 없는 글자 {dropped}개를 연습 문장에서 제외했습니다");
+    }
     if normalized.trim().is_empty() {
         return Err("empty text".into());
     }
@@ -282,6 +291,15 @@ mod tests {
         let t = TmpDir::new("big");
         let big = "가".repeat(USER_CORPUS_MAX_BYTES); // '가' = 3 byte → 6000 byte.
         assert!(save_user_corpus_in(&t.0, "oversize_test", &big).is_err());
+    }
+
+    #[test]
+    fn save_normalizes_nfc_and_drops_untypeable() {
+        let t = TmpDir::new("nfc");
+        // 조합형 자모 + 엠대시 + 이모지.
+        let c = save_user_corpus_in(&t.0, "n", "\u{1112}\u{1161}\u{11AB} \u{2014} x😀").unwrap();
+        let body = fs::read_to_string(&c.path).unwrap();
+        assert_eq!(body, "한 - x");
     }
 
     #[test]

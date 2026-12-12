@@ -29,6 +29,41 @@ const ROW_HEIGHT: f32 = 54.0;
 /// 키 사이 시각 간격(px).
 const KEY_GAP: f32 = 5.0;
 
+/// 히트맵 정규화 기준.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum HeatMode {
+    /// 오류 횟수.
+    Count,
+    /// 오류율(오류 / 누른 수).
+    Rate,
+}
+
+/// 오류율 — 누른 수 0 이면 0.
+fn rate_of(s: &KeyStat) -> f64 {
+    if s.attempts == 0 {
+        0.0
+    } else {
+        (s.errors as f64 / s.attempts as f64).min(1.0)
+    }
+}
+
+/// 히트맵 단계(1..=5). 색을 칠하지 않는 셀은 `None`.
+fn heat_level(mode: HeatMode, s: &KeyStat, max_errors: u32, max_rate: f64) -> Option<usize> {
+    if s.errors == 0 {
+        return None;
+    }
+    let ratio = match mode {
+        HeatMode::Count => s.errors as f64 / max_errors.max(1) as f64,
+        HeatMode::Rate => {
+            if max_rate <= 0.0 {
+                return None;
+            }
+            rate_of(s) / max_rate
+        }
+    };
+    Some(((ratio * HEAT_LEVELS.len() as f64).ceil() as usize).clamp(1, HEAT_LEVELS.len()))
+}
+
 const HEAT_LEVELS: [&str; 5] = [
     "kbv-heat-1",
     "kbv-heat-2",
@@ -176,9 +211,9 @@ fn build_layout() -> Vec<(f32, Vec<KeyDef>)> {
                 kd(Some(Key::Control_L.into_glib()), "", "", 1.5, None, Some("Ctrl")),
                 kd(None, "", "", 1.25, None, Some("Meta")),
                 kd(Some(Key::Alt_L.into_glib()), "", "", 1.5, None, Some("Alt")),
-                kd(Some(Key::Hangul_Hanja.into_glib()), "", "", 1.25, None, Some("한자")),
+                kd(Some(Key::Hangul_Hanja.into_glib()), "", "", 1.25, None, Some("@hanja")),
                 kd(Some(Key::space.into_glib()), "", "", 4.0, None, Some("Space")),
-                kd(Some(Key::Hangul.into_glib()), "", "", 1.25, None, Some("한/영")),
+                kd(Some(Key::Hangul.into_glib()), "", "", 1.25, None, Some("@hangul")),
                 kd(Some(Key::Alt_R.into_glib()), "", "", 1.5, None, Some("Alt")),
                 kd(None, "", "", 1.25, None, Some("Menu")),
                 kd(Some(Key::Control_R.into_glib()), "", "", 1.5, None, Some("Ctrl")),
@@ -410,6 +445,20 @@ impl KeyboardView {
             self.focus_cell_at(2, 10);
             return;
         }
+        // `\`(0,13)에서 ←: 물리적으로 바로 왼쪽은 `]`(1,11)(일반 클램프는 `=` 로 튄다).
+        if r == 0 && c == 13 && dr == 0 && dc == -1 {
+            self.focus_cell_at(1, 11);
+            return;
+        }
+        // `\`(0,13)에서 ↑: 윗줄이 없다 — 이동 없음.
+        if r == 0 && c == 13 && dr == -1 && dc == 0 {
+            return;
+        }
+        // `]`(1,11)에서 ↑: 물리적으로 바로 위는 `=`(0,12)(일반 클램프는 `-` 로 비껴간다).
+        if r == 1 && c == 11 && dr == -1 && dc == 0 {
+            self.focus_cell_at(0, 12);
+            return;
+        }
         // `]`(1,11)에서 →: 물리적으로 바로 오른쪽은 `\`(0,13).
         if r == 1 && c == 11 && dr == 0 && dc == 1 {
             self.focus_cell_at(0, 13);
@@ -456,11 +505,19 @@ impl KeyboardView {
         }
     }
 
-    /// 히트맵 색 오버레이 (typing) — QWERTY 셀별 오타 빈도를 5단계로 토글.
-    /// `stats` 의 max errors 를 1.0 으로 정규화. errors==0 셀은 색 없음.
-    /// 색만으로 전달하지 않도록 셀에 오류 수 배지를 병기하고 접근성 설명을 붙인다(A11Y-05).
+    /// 히트맵 색 오버레이 (typing) — 오류 **횟수** 기준(최악 키를 1.0 으로 정규화).
+    /// 오류율 기준은 [`Self::set_heatmap_mode`] 에 [`HeatMode::Rate`].
     pub fn set_heatmap(&self, stats: HashMap<(u8, u8), KeyStat>) {
+        self.set_heatmap_mode(stats, HeatMode::Count);
+    }
+
+    /// 히트맵 색 오버레이 (typing) — QWERTY 셀별 오타를 5단계로 토글.
+    /// - `Count`: 오류 수를 최대 오류 수로 정규화(많이 누른 키가 유리하게 눈에 띈다).
+    /// - `Rate` : 오류 수 / 누른 수 를 키별 최대 오류율로 정규화(적게 눌러도 자주 틀리는 키가 드러난다).
+    ///   errors==0 셀은 색 없음. 색만으로 전달하지 않도록 배지(횟수 또는 %)와 접근성 설명을 병기한다(A11Y-05).
+    pub fn set_heatmap_mode(&self, stats: HashMap<(u8, u8), KeyStat>, mode: HeatMode) {
         let max_errors = stats.values().map(|s| s.errors).max().unwrap_or(0).max(1);
+        let max_rate = stats.values().map(rate_of).fold(0.0_f64, f64::max);
         let map = self.by_cell.borrow();
         let badges = self.by_badge.borrow();
         for (cell_key, frame) in map.iter() {
@@ -469,21 +526,20 @@ impl KeyboardView {
             }
             let badge = badges.get(cell_key);
             let stat = stats.get(cell_key);
-            let errors = stat.map(|s| s.errors).unwrap_or(0);
-            if errors == 0 {
+            let Some(idx) = stat.and_then(|s| heat_level(mode, s, max_errors, max_rate)) else {
                 if let Some(b) = badge {
                     b.set_visible(false);
                 }
                 frame.reset_property(gtk::AccessibleProperty::Description);
                 continue;
-            }
-            let stat = stat.expect("errors > 0 implies stat present");
-            let ratio = (stat.errors as f64) / (max_errors as f64);
-            let idx =
-                ((ratio * HEAT_LEVELS.len() as f64).ceil() as usize).clamp(1, HEAT_LEVELS.len());
+            };
+            let stat = stat.expect("level present implies stat present");
             frame.add_css_class(HEAT_LEVELS[idx - 1]);
             if let Some(b) = badge {
-                b.set_text(&stat.errors.to_string());
+                match mode {
+                    HeatMode::Count => b.set_text(&stat.errors.to_string()),
+                    HeatMode::Rate => b.set_text(&format!("{:.0}%", rate_of(stat) * 100.0)),
+                }
                 b.set_visible(true);
             }
             let desc = rust_i18n::t!(
@@ -527,8 +583,14 @@ fn build_key_cell(
 
     // 특수키 — 가운데 라벨. 히트맵 대상이 아니라 배지 없음.
     if let Some(name) = key.special_name {
+        // `@` 로 시작하는 이름은 로케일 키 — 한자·한/영 키 라벨을 번역한다.
+        let text: String = match name {
+            "@hanja" => rust_i18n::t!("kbv_key_hanja").to_string(),
+            "@hangul" => rust_i18n::t!("kbv_key_hangul").to_string(),
+            other => other.to_string(),
+        };
         let lab = gtk::Label::builder()
-            .label(name)
+            .label(text)
             .css_classes(["kbv-special-label"])
             .single_line_mode(true)
             .halign(gtk::Align::Center)
@@ -735,3 +797,32 @@ pub const KEYBOARD_CSS: &str = r#"
 .kbv-key.kbv-heat-4 { background: alpha(#ef4444, 0.42); border-color: alpha(#ef4444, 0.7); }
 .kbv-key.kbv-heat-5 { background: alpha(#dc2626, 0.55); border-color: alpha(#dc2626, 0.85); }
 "#;
+
+#[cfg(test)]
+mod heat_tests {
+    use super::*;
+
+    fn st(attempts: u32, errors: u32) -> KeyStat {
+        KeyStat { attempts, errors }
+    }
+
+    #[test]
+    fn count_mode_scales_by_worst_error_count() {
+        // 10/100 번 틀린 키가 최악(횟수 기준) → 5단계, 2회는 1단계.
+        assert_eq!(heat_level(HeatMode::Count, &st(100, 10), 10, 0.5), Some(5));
+        assert_eq!(heat_level(HeatMode::Count, &st(4, 2), 10, 0.5), Some(1));
+        assert_eq!(heat_level(HeatMode::Count, &st(9, 0), 10, 0.5), None);
+    }
+
+    #[test]
+    fn rate_mode_surfaces_rarely_pressed_but_error_prone_keys() {
+        // 오류율: 2/4=50%(최악) vs 10/100=10%.
+        let (a, b) = (st(4, 2), st(100, 10));
+        let max_rate = rate_of(&a).max(rate_of(&b));
+        assert_eq!(heat_level(HeatMode::Rate, &a, 10, max_rate), Some(5));
+        assert_eq!(heat_level(HeatMode::Rate, &b, 10, max_rate), Some(1));
+        // 오류가 없으면 색 없음, 누른 수 0 은 율 0.
+        assert_eq!(heat_level(HeatMode::Rate, &st(50, 0), 10, max_rate), None);
+        assert_eq!(rate_of(&st(0, 0)), 0.0);
+    }
+}

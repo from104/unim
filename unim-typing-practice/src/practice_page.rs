@@ -23,7 +23,7 @@ use unim_keymap_common::keyboard_view::KeyboardView;
 
 use crate::active_layout;
 use crate::corpus::{self, CorpusEntry, CorpusKind, USER_CORPUS_MAX_BYTES};
-use crate::practice_engine::{align_input_to_target, PracticeSession};
+use crate::practice_engine::{target_char_marks, CharMark, PracticeSession};
 use crate::segmented_progress::SegmentedProgress;
 use crate::triangle_spinner::TriangleSpinner;
 
@@ -35,11 +35,41 @@ const LATE_COMMIT_SWALLOW_MS: u64 = 500;
 /// 한 TargetLine 의 최대 글자 수 — 이보다 길면 띄어쓰기 단위로 잘라 별도 줄로.
 const MAX_CHARS_PER_LINE: usize = 30;
 
-// 라이트 토큰. 다크 자동 분기는 미해결 (design-brief.md §16).
-const COLOR_CORRECT: &str = "#1c66c9";
-const COLOR_WRONG: &str = "#d24e15";
-const COLOR_DIM: &str = "#b6b6b2";
-const COLOR_ACCENT_F: (f64, f64, f64) = (0.11, 0.40, 0.79); // #1c66c9
+/// 목표 문장 마크업·스파크라인 색 — Pango 마크업은 CSS 클래스를 못 쓰므로 라이트/다크
+/// 팔레트를 한곳에 모아 두고 현재 스타일(`adw::StyleManager`)에 맞춰 고른다.
+#[derive(Clone, Copy)]
+struct Palette {
+    correct: &'static str,
+    wrong: &'static str,
+    dim: &'static str,
+    accent: (f64, f64, f64),
+}
+
+const PALETTE_LIGHT: Palette = Palette {
+    correct: "#1c66c9",
+    wrong: "#d24e15",
+    dim: "#b6b6b2",
+    accent: (0.11, 0.40, 0.79),
+};
+const PALETTE_DARK: Palette = Palette {
+    correct: "#78aeed",
+    wrong: "#ff8a5c",
+    dim: "#77767b",
+    accent: (0.47, 0.68, 0.93),
+};
+
+fn palette(dark: bool) -> Palette {
+    if dark {
+        PALETTE_DARK
+    } else {
+        PALETTE_LIGHT
+    }
+}
+
+/// 지금 앱이 다크 스타일인지 (GTK 미초기화 환경에서는 라이트).
+fn current_palette() -> Palette {
+    palette(gtk::is_initialized() && adw::StyleManager::default().is_dark())
+}
 
 /// 메인 빌더 — 헤더바 위젯을 부착한 뒤 본문 위젯을 반환.
 pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
@@ -53,21 +83,13 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
     let en_code_slot: Rc<RefCell<String>> = Rc::new(RefCell::new(en_code_initial));
     let en_profile_slot: Rc<RefCell<Option<unim::keystroke::profile::LayoutProfile>>> =
         Rc::new(RefCell::new(en_profile_initial));
-    let display_name = profile_display_name(&profile, &layout_code);
-    let ko_part = if display_name == layout_code {
-        layout_code.clone()
-    } else {
-        format!("{} · {}", display_name, layout_code)
-    };
     let en_code = en_code_slot.borrow().clone();
-    let en_label = active_layout::english_layout_label(&en_code);
-    let en_part = if en_label == en_code {
-        en_code.clone()
-    } else {
-        format!("{} · {}", en_label, en_code)
-    };
-    // 한·영 자판 모두 표시 — 예: "두벌식 표준 · ko_2bulstd / QWERTY · en_qwerty".
-    let subtitle = format!("{ko_part} / {en_part}");
+    let subtitle = layout_subtitle(
+        &layout_code,
+        &profile,
+        &en_code,
+        en_profile_slot.borrow().as_ref(),
+    );
     let title_widget = adw::WindowTitle::new(&rust_i18n::t!("app_title"), &subtitle);
     header.set_title_widget(Some(&title_widget));
 
@@ -122,6 +144,21 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
         Some("win.import-corpus-clipboard"),
     );
     menu_model.append_section(None, &import_section);
+    // 선택한 사용자 지문 관리 — 키보드로 닿도록 메뉴·F2·단축키에도 둔다(행 아이콘은 보조).
+    let manage_section = gio::Menu::new();
+    let mi_rename = gio::MenuItem::new(
+        Some(&rust_i18n::t!("menu_rename_corpus")),
+        Some("win.rename-corpus"),
+    );
+    mi_rename.set_attribute_value("accel", Some(&"F2".to_variant()));
+    manage_section.append_item(&mi_rename);
+    let mi_delete = gio::MenuItem::new(
+        Some(&rust_i18n::t!("menu_delete_corpus")),
+        Some("win.delete-corpus"),
+    );
+    mi_delete.set_attribute_value("accel", Some(&"<Primary><Shift>Delete".to_variant()));
+    manage_section.append_item(&mi_delete);
+    menu_model.append_section(None, &manage_section);
     // 이름 변경/삭제는 코퍼스 드롭다운의 행 호버 시 우측 아이콘으로 노출 (set_list_factory).
 
     let popover_menu = gtk::PopoverMenu::from_model(Some(&menu_model));
@@ -568,18 +605,52 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
     key_ctrl.set_propagation_phase(gtk::PropagationPhase::Capture);
     {
         let slot = kbd_view_slot.clone();
-        key_ctrl.connect_key_pressed(move |_, key, _, _| {
-            slot.borrow().flash_key(key.into_glib());
+        // 누르는 순간 깜빡이고, 물리 키 위치로 칸을 찾는다(Shift 기호·비 QWERTY 영문 자판도 맞게).
+        key_ctrl.connect_key_pressed(move |_, key, keycode, _| {
+            let kv = crate::physical_key::qwerty_keyval_for_keycode(keycode)
+                .unwrap_or_else(|| key.into_glib());
+            slot.borrow().flash_key(kv);
             glib::Propagation::Proceed
         });
     }
+    body.add_controller(key_ctrl);
+
+    // 라이트/다크 전환을 따라 목표 문장·스파크라인 색을 다시 칠한다.
+    // 스타일 매니저는 앱 전역이므로 페이지(body)는 약한 참조로만 잡고, 사라지면 아무것도 안 한다.
     {
-        let slot = kbd_view_slot.clone();
-        key_ctrl.connect_key_released(move |_, key, _, _| {
-            slot.borrow().flash_key(key.into_glib());
+        let body_weak = body.downgrade();
+        let session = session.clone();
+        let lines = lines.clone();
+        let line_idx = line_idx.clone();
+        let widgets = target_line_widgets.clone();
+        let sw = target_scroll.clone();
+        let spark = spark_area.clone();
+        let finished = last_finished.clone();
+        let handler = adw::StyleManager::default().connect_dark_notify(move |_| {
+            if body_weak.upgrade().is_none() {
+                return;
+            }
+            if let Some(sess) = session.borrow().as_ref() {
+                paint_target_lines(
+                    &widgets.borrow(),
+                    sess,
+                    &lines.borrow(),
+                    *line_idx.borrow(),
+                    *finished.borrow(),
+                    &sw,
+                );
+            }
+            spark.queue_draw();
+        });
+        // 앱 전역 스타일 매니저에 붙인 핸들러는 페이지가 사라질 때 떼어야 한다 — 안 그러면 클로저가
+        // 쥔 위젯이 창이 닫힌 뒤에도 남는다(두 번째 창을 열수록 쌓인다).
+        let handler = std::cell::RefCell::new(Some(handler));
+        body.connect_destroy(move |_| {
+            if let Some(h) = handler.borrow_mut().take() {
+                adw::StyleManager::default().disconnect(h);
+            }
         });
     }
-    body.add_controller(key_ctrl);
 
     // ── finalize_line ─────────────────────────────────────────────────────
     let finalize_line = {
@@ -662,14 +733,16 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
                     &target_scroll_c2,
                 );
                 let stats_map: HashMap<(u8, u8), _> = sess.key_stats.clone();
-                heat_view_c.borrow().set_heatmap(stats_map);
+                heat_view_c
+                    .borrow()
+                    .set_heatmap_mode(stats_map, unim_keymap_common::keyboard_view::HeatMode::Rate);
 
                 big_wpm_c.set_text(&wpm_s);
                 big_cpm_c.set_text(&cpm_s);
                 big_acc_c.set_text(&acc_s);
                 big_err_c.set_text(&err_s);
 
-                kc_typed_c.set_text(&format!("{}", sess.stats.total_input_chars));
+                kc_typed_c.set_text(&format!("{}", sess.stats.typed_chars));
                 kc_errors_c.set_text(&format!("{}", sess.stats.error_chars));
                 kc_bs_c.set_text(&format!("{}", sess.backspace_count));
                 kc_time_c.set_text(&format_duration(sess.stats.elapsed_secs));
@@ -814,6 +887,18 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
             // (컨텍스트 메뉴의 "붙여넣기" 항목이 dim 처리됨).
             text_widget.action_set_enabled("clipboard.paste", false);
         }
+    }
+    // 중간 클릭 primary-selection 붙여넣기는 GtkText 가 paste-clipboard 신호 없이 직접
+    // 처리한다 — 캡처 단계에서 가운데 버튼 눌림을 먼저 가로채 통계를 속이는 입력을 막는다.
+    {
+        let middle = gtk::GestureClick::builder()
+            .button(2)
+            .propagation_phase(gtk::PropagationPhase::Capture)
+            .build();
+        middle.connect_pressed(|g, _, _, _| {
+            g.set_state(gtk::EventSequenceState::Claimed);
+        });
+        input_entry.add_controller(middle);
     }
 
     // Enter — 강제 다음 줄 (force=true).
@@ -1079,14 +1164,15 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
                 return;
             }
             if let Some(s) = session.borrow().as_ref() {
-                let report = format!(
-                    "WPM {:.0} / CPM {:.0} / accuracy {:.1}% / errors {} / time {:.1}s",
-                    s.stats.wpm(),
-                    s.stats.cpm(),
-                    s.stats.accuracy(),
-                    s.stats.error_chars,
-                    s.stats.elapsed_secs
-                );
+                let report = rust_i18n::t!(
+                    "result_copy_report",
+                    wpm = format!("{:.0}", s.stats.wpm()),
+                    cpm = format!("{:.0}", s.stats.cpm()),
+                    acc = format!("{:.1}", s.stats.accuracy()),
+                    errors = s.stats.error_chars,
+                    secs = format!("{:.1}", s.stats.elapsed_secs)
+                )
+                .to_string();
                 if let Some(display) = gdk::Display::default() {
                     display.clipboard().set_text(&report);
                 }
@@ -1177,7 +1263,47 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
     }
     action_group.add_action(&act_import_clip);
 
-    // 이름 변경/삭제 액션 제거 — 드롭다운 호버 아이콘으로 직접 다이얼로그 호출.
+    // 이름 변경/삭제 — 지금 선택된 사용자 지문에 대해(빌트인이 선택되면 비활성).
+    let act_rename = gio::SimpleAction::new("rename-corpus", None);
+    let act_delete = gio::SimpleAction::new("delete-corpus", None);
+    {
+        let dropdown = corpus_dropdown.clone();
+        let entries = corpus_entries.clone();
+        let toast_c = toast.clone();
+        act_rename.connect_activate(move |_, _| {
+            if let Some(u) = selected_user_corpus(&dropdown, &entries) {
+                show_rename_dialog(&dropdown, u, dropdown.clone(), entries.clone(), toast_c.clone());
+            }
+        });
+    }
+    {
+        let dropdown = corpus_dropdown.clone();
+        let entries = corpus_entries.clone();
+        let toast_c = toast.clone();
+        act_delete.connect_activate(move |_, _| {
+            if let Some(u) = selected_user_corpus(&dropdown, &entries) {
+                show_delete_dialog(&dropdown, u, dropdown.clone(), entries.clone(), toast_c.clone());
+            }
+        });
+    }
+    action_group.add_action(&act_rename);
+    action_group.add_action(&act_delete);
+    {
+        // 선택이 바뀌거나 목록이 다시 만들어질 때마다 활성 상태를 맞춘다.
+        let entries = corpus_entries.clone();
+        let (ar, ad) = (act_rename.clone(), act_delete.clone());
+        let sync = move |dd: &gtk::DropDown| {
+            let user = matches!(
+                entries.borrow().get(dd.selected() as usize),
+                Some(CorpusEntry::User(_))
+            );
+            ar.set_enabled(user);
+            ad.set_enabled(user);
+        };
+        sync(&corpus_dropdown);
+        corpus_dropdown.connect_selected_notify(sync.clone());
+        corpus_dropdown.connect_model_notify(sync);
+    }
 
     body.insert_action_group("win", Some(&action_group));
     // 헤더는 body 외부 위젯이라 별도 등록 — 안 하면 헤더의 메뉴/버튼이 비활성화.
@@ -1194,6 +1320,8 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
             ("<Primary>1", "win.show-practice"),
             ("<Primary>2", "win.show-result"),
             ("<Primary>o", "win.import-corpus-file"),
+            ("F2", "win.rename-corpus"),
+            ("<Primary><Shift>Delete", "win.delete-corpus"),
             ("<Primary><Shift>v", "win.import-corpus-clipboard"),
         ];
         for (trigger, action) in bindings {
@@ -1237,25 +1365,14 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
         Rc::new(move || {
             let (real_ko, new_profile) = active_layout::load_active_profile();
             let new_en = active_layout::read_english_layout_name();
-            let display_name = profile_display_name(&new_profile, &real_ko);
-            let ko_part = if display_name == real_ko {
-                real_ko.clone()
-            } else {
-                format!("{} · {}", display_name, real_ko)
-            };
-            let en_label = active_layout::english_layout_label(&new_en);
-            let en_part = if en_label == new_en {
-                new_en.clone()
-            } else {
-                format!("{} · {}", en_label, new_en)
-            };
-            let subtitle = format!("{ko_part} / {en_part}");
+            // 새 영문 profile 도 함께 로드 (자판 변경된 한·영 모두 반영).
+            let (_, new_en_profile) = active_layout::load_active_english_profile();
+            let subtitle =
+                layout_subtitle(&real_ko, &new_profile, &new_en, new_en_profile.as_ref());
 
             title_widget.set_subtitle(&subtitle);
             res_title.set_text(&subtitle);
 
-            // 새 영문 profile 도 함께 로드 (자판 변경된 한·영 모두 반영).
-            let (_, new_en_profile) = active_layout::load_active_english_profile();
             let new_kbd = KeyboardView::with_profiles(Some(&new_profile), new_en_profile.as_ref());
             {
                 let old = kbd_view_slot.borrow();
@@ -1290,6 +1407,7 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
         let layout_code_slot = layout_code_slot.clone();
         let en_code_slot = en_code_slot.clone();
         let do_reload = do_reload_layout.clone();
+        let toast = toast.clone();
         glib::timeout_add_seconds_local(2, move || {
             let new_ko = active_layout::read_korean_layout_name();
             let new_en = active_layout::read_english_layout_name();
@@ -1297,6 +1415,13 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
             let cur_en = en_code_slot.borrow().clone();
             if new_ko != cur_ko || new_en != cur_en {
                 do_reload();
+            }
+            // 설정된 자판을 못 찾아 내장으로 폴백했으면 처음 한 번만 알린다.
+            if let Some(name) = active_layout::take_fallback_notice() {
+                toast.add_toast(adw::Toast::new(&rust_i18n::t!(
+                    "toast_layout_fallback",
+                    name = name
+                )));
             }
             glib::ControlFlow::Continue
         });
@@ -1323,11 +1448,13 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
 // =====================================================================
 
 fn format_stats(s: &PracticeSession) -> (String, String, String, String) {
+    // 진행 중인 줄까지 센 값 — 줄을 끝내기 전에도 패널이 움직인다.
+    let st = s.live_stats();
     (
-        format!("{:.0}", s.stats.wpm()),
-        format!("{:.0}", s.stats.cpm()),
-        format!("{:.0}", s.stats.accuracy()),
-        format!("{:.0}", s.stats.error_rate()),
+        format!("{:.0}", st.wpm()),
+        format!("{:.0}", st.cpm()),
+        format!("{:.0}", st.accuracy()),
+        format!("{:.0}", st.error_rate()),
     )
 }
 
@@ -1417,15 +1544,49 @@ fn split_long_line(line: &str, max_chars: usize) -> Vec<String> {
     out
 }
 
+/// 프로필 메타데이터의 `display_name` (현재 로케일) → 없으면 `name` → 없으면 `fallback`.
 fn profile_display_name(
     profile: &unim::keystroke::profile::LayoutProfile,
     fallback: &str,
 ) -> String {
+    let locale = unim_keymap_common::detect_locale();
+    if let Some(dn) = profile.metadata.display_name.as_ref() {
+        let t = dn.resolve(locale).trim();
+        if !t.is_empty() {
+            return t.to_string();
+        }
+    }
     let n = profile.name.trim();
     if !n.is_empty() {
         return n.to_string();
     }
     fallback.to_string()
+}
+
+/// 헤더 부제 — 예: "두벌식 표준 · ko_2bulstd / QWERTY · en_qwerty".
+/// 영문 자판 이름도 프로필 메타데이터(현지화)가 우선이고, 없으면 내장 짧은 라벨.
+fn layout_subtitle(
+    ko_code: &str,
+    ko_profile: &unim::keystroke::profile::LayoutProfile,
+    en_code: &str,
+    en_profile: Option<&unim::keystroke::profile::LayoutProfile>,
+) -> String {
+    let ko_name = profile_display_name(ko_profile, ko_code);
+    let ko_part = if ko_name == ko_code {
+        ko_code.to_string()
+    } else {
+        format!("{ko_name} · {ko_code}")
+    };
+    let en_label = en_profile
+        .map(|p| profile_display_name(p, ""))
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| active_layout::english_layout_label(en_code));
+    let en_part = if en_label == en_code {
+        en_code.to_string()
+    } else {
+        format!("{en_label} · {en_code}")
+    };
+    format!("{ko_part} / {en_part}")
 }
 
 /// `.typing-card` 카드 + 내부 padding (좌우 14, 상하 vp).
@@ -1631,14 +1792,14 @@ fn paint_target_lines(
             w.row.remove_css_class("typing-line-current");
             let final_input = sess.line_inputs.get(i).map(String::as_str).unwrap_or("");
             w.label
-                .set_markup(&build_word_aware_markup(line_text, final_input));
+                .set_markup(&build_word_aware_markup(line_text, final_input, true));
             w.spinner.root().set_visible(false);
             w.spinner.stop();
             w.check.set_visible(true);
         } else if i == cur_line {
             w.row.add_css_class("typing-line-current");
             w.label
-                .set_markup(&build_word_aware_markup(line_text, sess.last_input()));
+                .set_markup(&build_word_aware_markup(line_text, sess.last_input(), false));
             w.spinner.root().set_visible(true);
             w.spinner.start();
             w.check.set_visible(false);
@@ -1647,7 +1808,7 @@ fn paint_target_lines(
             w.row.remove_css_class("typing-line-current");
             w.label.set_markup(&format!(
                 "<span line_height='1.3' foreground='{}'>{}</span>",
-                COLOR_DIM, esc
+                current_palette().dim, esc
             ));
             w.spinner.root().set_visible(false);
             w.spinner.stop();
@@ -1697,83 +1858,32 @@ fn ensure_visible(sw: &gtk::ScrolledWindow, cur_row: &gtk::Box, next_row: &gtk::
     }
 }
 
-/// 단어 단위 + greedy 매칭 markup.
+/// 목표 문장 markup — 글자 판정은 통계와 같은 정렬(`target_char_marks`)을 쓴다.
 ///
-/// target/input 둘 다 띄어쓰기 단위 split → i-th input word 를 i-th target word 에
-/// greedy subsequence 매칭 (`align_input_to_target`). 각 target 글자별:
-/// - 매칭됨 → 파랑(600w)
-/// - 매칭 안 됨 + 해당 input word 가 입력됨 → 주황 wavy(600w)
-/// - 해당 input word 미입력 → dim
-///
-/// 띄어쓰기 자체는 dim.
-fn build_word_aware_markup(target_text: &str, input_text: &str) -> String {
-    let target_words: Vec<&str> = target_text.split_whitespace().collect();
-    let input_words: Vec<&str> = input_text.split_whitespace().collect();
-
-    // 각 target 단어에 대해 char-level matched 결과 미리 계산.
-    let word_matches: Vec<Vec<bool>> = target_words
-        .iter()
-        .enumerate()
-        .map(|(i, tw)| {
-            let target_chars: Vec<char> = tw.chars().collect();
-            match input_words.get(i).filter(|w| !w.is_empty()) {
-                Some(iw) => {
-                    let input_chars: Vec<char> = iw.chars().collect();
-                    align_input_to_target(&target_chars, &input_chars)
-                }
-                None => vec![false; target_chars.len()],
-            }
-        })
-        .collect();
+/// - 맞음 → 파랑(600w)
+/// - 틀림 → 빨강 물결(600w)
+/// - 아직 안 침(진행 중인 줄의 뒷부분)·공백 → dim
+fn build_word_aware_markup(target_text: &str, input_text: &str, done: bool) -> String {
+    let pal = current_palette();
+    let marks = target_char_marks(target_text, input_text, done);
 
     let mut out = String::with_capacity(target_text.len() * 5 + 32);
     out.push_str("<span line_height='1.3'>");
-
-    let mut word_idx: usize = 0;
-    let mut char_in_word: usize = 0;
-    let mut in_word = false;
-
-    for ch in target_text.chars() {
-        let s = ch.to_string();
-        let esc = glib::markup_escape_text(&s);
-        if ch.is_whitespace() {
-            if in_word {
-                word_idx += 1;
-                char_in_word = 0;
-                in_word = false;
+    for (ch, mark) in target_text.chars().zip(marks) {
+        let esc = glib::markup_escape_text(&ch.to_string());
+        match mark {
+            CharMark::Space | CharMark::Pending => {
+                out.push_str(&format!("<span foreground='{}'>{}</span>", pal.dim, esc));
             }
-            out.push_str(&format!(
-                "<span foreground='{}'>{}</span>",
-                COLOR_DIM, esc
-            ));
-            continue;
-        }
-        in_word = true;
-        let iw_present = input_words
-            .get(word_idx)
-            .map(|w| !w.is_empty())
-            .unwrap_or(false);
-        let markup = if !iw_present {
-            // 단어 미입력 → dim.
-            format!("<span foreground='{}'>{}</span>", COLOR_DIM, esc)
-        } else if word_matches
-            .get(word_idx)
-            .and_then(|m| m.get(char_in_word))
-            .copied()
-            .unwrap_or(false)
-        {
-            format!(
+            CharMark::Correct => out.push_str(&format!(
                 "<span foreground='{}' weight='600'>{}</span>",
-                COLOR_CORRECT, esc
-            )
-        } else {
-            format!(
+                pal.correct, esc
+            )),
+            CharMark::Wrong => out.push_str(&format!(
                 "<span foreground='{}' weight='600' underline='error' underline_color='{}'>{}</span>",
-                COLOR_WRONG, COLOR_WRONG, esc
-            )
-        };
-        out.push_str(&markup);
-        char_in_word += 1;
+                pal.wrong, pal.wrong, esc
+            )),
+        }
     }
     out.push_str("</span>");
     out
@@ -1784,6 +1894,7 @@ fn build_word_aware_markup(target_text: &str, input_text: &str) -> String {
 // =====================================================================
 
 fn draw_sparkline(cr: &gtk::cairo::Context, w: f64, h: f64, data: &[f64]) {
+    let accent = current_palette().accent;
     if data.len() < 2 {
         return;
     }
@@ -1802,7 +1913,7 @@ fn draw_sparkline(cr: &gtk::cairo::Context, w: f64, h: f64, data: &[f64]) {
     }
     cr.line_to(pad + cw, pad + ch);
     cr.close_path();
-    cr.set_source_rgba(COLOR_ACCENT_F.0, COLOR_ACCENT_F.1, COLOR_ACCENT_F.2, 0.25);
+    cr.set_source_rgba(accent.0, accent.1, accent.2, 0.25);
     let _ = cr.fill();
 
     // 라인.
@@ -1810,7 +1921,7 @@ fn draw_sparkline(cr: &gtk::cairo::Context, w: f64, h: f64, data: &[f64]) {
     for (i, v) in data.iter().enumerate().skip(1) {
         cr.line_to(pad + i as f64 * dx, yof(*v));
     }
-    cr.set_source_rgba(COLOR_ACCENT_F.0, COLOR_ACCENT_F.1, COLOR_ACCENT_F.2, 1.0);
+    cr.set_source_rgba(accent.0, accent.1, accent.2, 1.0);
     cr.set_line_width(1.5);
     let _ = cr.stroke();
 
@@ -1818,7 +1929,7 @@ fn draw_sparkline(cr: &gtk::cairo::Context, w: f64, h: f64, data: &[f64]) {
     let last = *data.last().unwrap();
     let lx = pad + (data.len() - 1) as f64 * dx;
     cr.arc(lx, yof(last), 1.8, 0.0, 2.0 * PI);
-    cr.set_source_rgba(COLOR_ACCENT_F.0, COLOR_ACCENT_F.1, COLOR_ACCENT_F.2, 1.0);
+    cr.set_source_rgba(accent.0, accent.1, accent.2, 1.0);
     let _ = cr.fill();
 }
 
@@ -1848,7 +1959,7 @@ pub(crate) fn show_help_dialog(parent: &impl IsA<gtk::Widget>) -> adw::MessageDi
         .row_spacing(8)
         .column_spacing(18)
         .build();
-    let shortcuts: [(&str, &str); 7] = [
+    let shortcuts: [(&str, &str); 9] = [
         ("F1", "help_shortcut_help"),
         ("Ctrl + R", "help_shortcut_restart"),
         ("Ctrl + Shift + C", "help_shortcut_copy"),
@@ -1856,6 +1967,8 @@ pub(crate) fn show_help_dialog(parent: &impl IsA<gtk::Widget>) -> adw::MessageDi
         ("Ctrl + 2", "help_shortcut_result"),
         ("Ctrl + O", "help_shortcut_import_file"),
         ("Ctrl + Shift + V", "help_shortcut_import_clip"),
+        ("F2", "help_shortcut_rename_corpus"),
+        ("Ctrl + Shift + Del", "help_shortcut_delete_corpus"),
     ];
     for (i, (key, label_key)) in shortcuts.iter().enumerate() {
         let chip = gtk::Label::builder()
@@ -1963,7 +2076,7 @@ fn pick_corpus_file(
     toast: adw::ToastOverlay,
 ) {
     let filter = gtk::FileFilter::new();
-    filter.set_name(Some("Text files (*.txt)"));
+    filter.set_name(Some(&rust_i18n::t!("file_filter_text")));
     filter.add_pattern("*.txt");
     let filters = gio::ListStore::new::<gtk::FileFilter>();
     filters.append(&filter);
@@ -1986,10 +2099,10 @@ fn pick_corpus_file(
             if meta.len() > USER_CORPUS_MAX_BYTES as u64 {
                 toast_c.add_toast(adw::Toast::new(&rust_i18n::t!(
                     "toast_corpus_import_failed",
-                    reason = format!(
-                        "size {} bytes exceeds limit {}",
-                        meta.len(),
-                        USER_CORPUS_MAX_BYTES
+                    reason = rust_i18n::t!(
+                        "reason_corpus_too_large",
+                        size = meta.len(),
+                        limit = USER_CORPUS_MAX_BYTES
                     )
                 )));
                 return;
@@ -2031,7 +2144,7 @@ fn import_corpus_from_clipboard(
             _ => {
                 toast_c.add_toast(adw::Toast::new(&rust_i18n::t!(
                     "toast_corpus_import_failed",
-                    reason = format!("empty clipboard (limit {} bytes)", USER_CORPUS_MAX_BYTES)
+                    reason = rust_i18n::t!("reason_clipboard_empty", limit = USER_CORPUS_MAX_BYTES)
                 )));
                 return;
             }
@@ -2044,6 +2157,17 @@ fn import_corpus_from_clipboard(
         let name = format!("clipboard_{}", now);
         ingest_user_text(&name, &text, &dropdown, &entries, &toast_c);
     });
+}
+
+/// 드롭다운에서 지금 선택된 사용자 지문 (빌트인이면 None).
+fn selected_user_corpus(
+    dropdown: &gtk::DropDown,
+    entries: &Rc<RefCell<Vec<CorpusEntry>>>,
+) -> Option<corpus::UserCorpus> {
+    match entries.borrow().get(dropdown.selected() as usize) {
+        Some(CorpusEntry::User(u)) => Some(u.clone()),
+        _ => None,
+    }
 }
 
 /// 현재 선택된 사용자 corpus 이름 변경 다이얼로그.
@@ -2198,7 +2322,12 @@ fn make_corpus_list_factory(
     toast: adw::ToastOverlay,
 ) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
+    // 드롭다운이 팩토리를 쥐므로 팩토리는 약한 참조만 — 순환 참조로 위젯이 안 지워지는 것을 막는다.
+    let dropdown = dropdown.downgrade();
     factory.connect_bind(move |_, list_item| {
+        let Some(dropdown) = dropdown.upgrade() else {
+            return;
+        };
         let li = list_item.downcast_ref::<gtk::ListItem>().unwrap();
         let pos = li.position() as usize;
         let entry = entries.borrow().get(pos).cloned();
@@ -2227,10 +2356,10 @@ fn make_corpus_list_factory(
                 let entries = entries.clone();
                 let toast = toast.clone();
                 let u = u.clone();
-                btn_rename.connect_clicked(move |btn| {
+                btn_rename.connect_clicked(move |_| {
                     close_dropdown_popover(&dropdown);
                     show_rename_dialog(
-                        btn,
+                        &dropdown,
                         u.clone(),
                         dropdown.clone(),
                         entries.clone(),
@@ -2249,10 +2378,10 @@ fn make_corpus_list_factory(
                 let dropdown = dropdown.clone();
                 let entries = entries.clone();
                 let toast = toast.clone();
-                btn_delete.connect_clicked(move |btn| {
+                btn_delete.connect_clicked(move |_| {
                     close_dropdown_popover(&dropdown);
                     show_delete_dialog(
-                        btn,
+                        &dropdown,
                         u.clone(),
                         dropdown.clone(),
                         entries.clone(),

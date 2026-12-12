@@ -74,6 +74,8 @@ pub fn open(parent: &impl IsA<gtk::Widget>, state: SharedAppState) {
     let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
     body.append(&list);
     dialog.set_extra_child(Some(&body));
+    super::submit_on_enter(&name_entry, &dialog, "ok");
+    super::submit_on_enter(&type_entry, &dialog, "ok");
 
     {
         let state = state.clone();

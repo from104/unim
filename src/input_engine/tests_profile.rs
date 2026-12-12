@@ -297,3 +297,227 @@ fn test_rule_a_v_key_3bul391_does_not_combine() {
     );
     assert_eq!(engine.preedit_str(), "\u{314F}"); // ㅏ
 }
+
+/// 룰 B 의 `to` 는 프로필이 정한 자모로 쓰인다 — 사용자 자판이 `to` 를 바꾸면 따라간다.
+#[test]
+fn test_context_alt_to_jamo_is_used_by_engine() {
+    use crate::keystroke::profile::KeyMeta;
+    let mut config = Config::default();
+    config.engine.korean.layout = "ko_3bul390".to_string();
+    let type_keys = |engine: &mut InputEngine, keys: &str| {
+        for c in keys.chars() {
+            engine.press_key(tkc(c), ModifierState::default(), &config);
+        }
+    };
+
+    // 내장: `to` 가 ㅗ — 초성 뒤 `/` 는 "고".
+    let mut engine = InputEngine::new(&config);
+    engine.set_input_category(InputCategory::Korean);
+    type_keys(&mut engine, "k/");
+    assert_eq!(engine.preedit_str(), "고");
+
+    // `to` 를 ㅜ 로 바꾼 key_meta → "구".
+    let mut engine = InputEngine::new(&config);
+    engine.set_input_category(InputCategory::Korean);
+    let meta: &mut KeyMeta = engine.key_meta_map.get_mut(&'/').expect("/ key_meta");
+    meta.context_alt.as_mut().expect("context_alt").to = "ㅜ".to_string();
+    type_keys(&mut engine, "k/");
+    assert_eq!(engine.preedit_str(), "구");
+}
+
+/// `active_rule_sets` override 는 key_meta 에도 같은 해석으로 적용된다.
+#[test]
+fn test_active_rule_sets_override_applies_to_key_meta() {
+    let run = |sets: Option<Vec<String>>| {
+        let mut config = Config::default();
+        config.engine.korean.layout = "ko_3bul390".to_string();
+        config.engine.korean.active_rule_sets = sets;
+        let mut engine = InputEngine::new(&config);
+        engine.set_input_category(InputCategory::Korean);
+        let mut out = String::new();
+        for c in "kvf".chars() {
+            engine.press_key(tkc(c), ModifierState::default(), &config);
+            out.push_str(engine.commit_str());
+            engine.clear_commit();
+        }
+        out.push_str(engine.preedit_str());
+        out
+    };
+    assert_eq!(run(Some(vec![])), "과");
+    assert_eq!(run(Some(vec!["vowel_strict".to_string()])), "고ㅏ");
+    // None 은 프로필 기본값(390 은 vowel_strict 기본 ON).
+    assert_eq!(run(None), "고ㅏ");
+}
+
+fn tkc(c: char) -> KeyCode {
+    match c {
+        'k' => KeyCode::K,
+        'v' => KeyCode::V,
+        'f' => KeyCode::F,
+        '/' => KeyCode::Slash,
+        _ => panic!("테스트 키 아님: {c}"),
+    }
+}
+
+/// 완성 음절이 못 되는 자모열 조합("ㅋㅋ")이 Space 확정에서 사라지지 않는다 (두벌식·세벌식).
+#[test]
+fn test_space_commits_whole_standalone_jamo_preedit() {
+    let run = |layout: &str, keys: &str| {
+        let mut config = Config::default();
+        config.engine.korean.layout = layout.to_string();
+        let mut engine = InputEngine::new(&config);
+        engine.set_input_category(InputCategory::Korean);
+        let mut out = String::new();
+        for c in keys.chars() {
+            let k = match c {
+                'g' => KeyCode::G,
+                'k' => KeyCode::K,
+                's' => KeyCode::S,
+                'z' => KeyCode::Z,
+                _ => KeyCode::Space,
+            };
+            engine.press_key(k, ModifierState::default(), &config);
+            out.push_str(engine.commit_str());
+            engine.clear_commit();
+        }
+        out.push_str(engine.preedit_str());
+        out
+    };
+    assert_eq!(run("ko_2bulstd", "gkskzzz "), "하낰ㅋㅋ ");
+    assert_eq!(run("ko_2bulstd", "zz "), "ㅋㅋ ");
+    assert_eq!(run("ko_2bulstd", "gks "), "한 ");
+    // 세벌식에서도 자모열이 사라지지 않는다 (같은 키열이 무엇을 내든 Space 앞뒤 글자 수가 같아야 함).
+    let before = run("ko_3bul390", "zzz");
+    let after = run("ko_3bul390", "zzz ");
+    assert_eq!(after, format!("{before} "));
+}
+
+/// 두벌식: 받침 뒤 안 붙는 자음 연타는 입력 순서대로 보이고, Space·Enter·한/영 전환·리셋 어느
+/// 경로로 확정돼도 같은 순서·같은 글자로 나간다. 뒤따르는 모음은 바로 앞 자음에 붙는다.
+#[test]
+fn test_two_bul_standalone_jamo_run_keeps_typed_order_on_every_commit_path() {
+    use crate::config::CommitUnit;
+    let new_engine = |unit: CommitUnit| {
+        let mut config = Config::default();
+        config.engine.korean.layout = "ko_2bulstd".to_string();
+        config.engine.korean.commit_unit = unit;
+        let mut engine = InputEngine::new(&config);
+        engine.set_input_category(InputCategory::Korean);
+        (engine, config)
+    };
+    let feed = |engine: &mut InputEngine, config: &Config, keys: &[(KeyCode, bool)]| {
+        let mut out = String::new();
+        for &(k, shift) in keys {
+            let mods = ModifierState { shift, ..ModifierState::default() };
+            engine.press_key(k, mods, config);
+            out.push_str(engine.commit_str());
+            engine.clear_commit();
+        }
+        out
+    };
+    use KeyCode::*;
+    let gksfx = [(G, false), (K, false), (S, false), (F, false), (X, false)];
+    let cprrf = [(C, false), (P, false), (R, false), (R, true), (F, false)];
+    let wqkqgt = [(W, true), (Q, false), (K, false), (Q, false), (G, false), (T, true)];
+    for unit in [CommitUnit::Syllable, CommitUnit::Word] {
+        for (keys, want) in [(&gksfx[..], "한ㄹㅌ"), (&cprrf[..], "첵ㄲㄹ"), (&wqkqgt[..], "ㅉ밥ㅎㅆ")] {
+            // Space / Enter
+            for tail in [Space, Enter] {
+                let (mut e, c) = new_engine(unit);
+                let mut out = feed(&mut e, &c, keys);
+                out += &feed(&mut e, &c, &[(tail, false)]);
+                out += e.preedit_str();
+                let suffix = if tail == Space { " " } else { "" };
+                assert!(out.starts_with(want) && out.len() >= want.len() + suffix.len(),
+                    "{unit:?} {tail:?}: {out:?} != {want:?}+tail");
+                assert_eq!(out.chars().take(want.chars().count()).collect::<String>(), want);
+            }
+            // 한/영 전환(flush_preedit)
+            let (mut e, c) = new_engine(unit);
+            let mut out = feed(&mut e, &c, keys);
+            e.set_input_category(InputCategory::English);
+            out += e.commit_str();
+            assert_eq!(out, want, "{unit:?} 모드 전환");
+            // reset(포커스 아웃): 조합 포기 — 미리보기는 순서대로였어야 한다.
+            let (mut e, c) = new_engine(unit);
+            let _ = feed(&mut e, &c, keys);
+            let shown = e.preedit_str().to_string();
+            assert!(want.ends_with(&shown), "{unit:?} 미리보기 {shown:?} / {want:?}");
+        }
+        // 뒤따르는 모음은 바로 앞 자음에 붙는다: 한ㄹ + ㅌㅏ.
+        let (mut e, c) = new_engine(unit);
+        let mut out = feed(&mut e, &c, &[(G, false), (K, false), (S, false), (F, false), (X, false), (K, false)]);
+        out += &feed(&mut e, &c, &[(Space, false)]);
+        out += e.preedit_str();
+        assert_eq!(out.trim_end(), "한ㄹ타", "{unit:?}");
+    }
+}
+
+/// 룰 B `to` 의 자모 역할은 자판 종류와 키의 평소 자모로 정해진다.
+#[test]
+fn test_resolve_context_alt_jamo_role_follows_layout_and_key_class() {
+    use super::resolve_context_alt_jamo as r;
+    use crate::hangul::input_context::ComposerType::{ThreeBul, TwoBul};
+    use crate::hangul::jamo::{Cho, JamoEnum as J, Jong, Jung};
+    // 두벌식: 자음은 늘 초성(명시 종성 자모도 초성으로).
+    assert_eq!(r("ㅅ", TwoBul, None), Some(J::Cho(Cho::S)));
+    assert_eq!(r("\u{11A8}", TwoBul, Some(J::Jung(Jung::A))), Some(J::Cho(Cho::G)));
+    // 세벌식: 평소 종성을 내는 키의 호환 자음은 종성.
+    assert_eq!(r("ㅅ", ThreeBul, Some(J::Jong(Jong::G))), Some(J::Jong(Jong::S)));
+    // 평소 초성·중성 키면 호환 자음은 초성, 명시 종성 자모는 종성.
+    assert_eq!(r("ㅅ", ThreeBul, Some(J::Cho(Cho::G))), Some(J::Cho(Cho::S)));
+    assert_eq!(r("ㅅ", ThreeBul, Some(J::Jung(Jung::A))), Some(J::Cho(Cho::S)));
+    assert_eq!(r("ㅅ", ThreeBul, None), Some(J::Cho(Cho::S)));
+    assert_eq!(r("\u{11A8}", ThreeBul, Some(J::Cho(Cho::G))), Some(J::Jong(Jong::G)));
+    // 모음은 어느 쪽이든 중성, 한 글자가 아니거나 자모가 아니면 None.
+    assert_eq!(r("ㅗ", TwoBul, None), Some(J::Jung(Jung::O)));
+    assert_eq!(r("ㅗ", ThreeBul, Some(J::Jong(Jong::G))), Some(J::Jung(Jung::O)));
+    assert_eq!(r("ㅗㅏ", ThreeBul, None), None);
+    assert_eq!(r("", TwoBul, None), None);
+    assert_eq!(r("가", TwoBul, None), None);
+}
+
+/// 사용자 자판 변형: 세벌식 종성 키(`x`=ㄱ 받침)의 `to` 가 호환 자음 `ㅅ` 이면 받침 ㅅ 이 된다
+/// ("각" 자리에 "갓"). 엔진과 자동 교정 시뮬레이터가 같은 결과를 낸다.
+#[test]
+fn test_context_alt_consonant_to_follows_final_key_class_in_3bul() {
+    use crate::keystroke::profile::{ContextAlt, ContextCondition, KeyMeta};
+    let mut config = Config::default();
+    config.engine.korean.layout = "ko_3bul390".to_string();
+    let alt = ContextAlt {
+        when: ContextCondition::ChoJungFilled,
+        to: "ㅅ".to_string(),
+        fallback: "x".to_string(),
+    };
+
+    let mut engine = InputEngine::new(&config);
+    engine.set_input_category(InputCategory::Korean);
+    // 기준: 사용자 변형 전에는 x = 받침 ㄱ.
+    for c in "kfx".chars() {
+        engine.press_key(tkc2(c), ModifierState::default(), &config);
+    }
+    assert_eq!(engine.preedit_str(), "각");
+    engine.reset();
+    engine.set_input_category(InputCategory::Korean);
+    engine.key_meta_map.insert(
+        'x',
+        KeyMeta { vowel_combine_head: None, context_alt: Some(alt) },
+    );
+    let mut out = String::new();
+    for c in "kfx".chars() {
+        engine.press_key(tkc2(c), ModifierState::default(), &config);
+        out.push_str(engine.commit_str());
+        engine.clear_commit();
+    }
+    out.push_str(engine.preedit_str());
+    assert_eq!(out, "갓", "받침 키의 `to` 호환 자음은 받침이어야 한다(가+ㅅ 로 갈라지면 안 됨)");
+}
+
+fn tkc2(c: char) -> KeyCode {
+    match c {
+        'k' => KeyCode::K,
+        'f' => KeyCode::F,
+        'x' => KeyCode::X,
+        _ => panic!("테스트 키 아님: {c}"),
+    }
+}

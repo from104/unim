@@ -569,7 +569,9 @@ impl InputEngine {
             unim_log!("ENGINE", "문자 키");
 
             // 룰 B (schema v2 `key_meta.context_alt`) — 한글 모드 + 팝업 비활성에서만.
-            // 조건이 맞으면 정상 jamo 흐름으로 진입하고, 불충족이면 fallback 리터럴 commit.
+            // 조건이 맞으면 `to` 자모로 정상 jamo 흐름에 진입하고, 불충족이면 fallback 리터럴 commit.
+            // `to` 가 단일 자모가 아니면(해석 불가) 자판 키맵의 자모를 그대로 쓴다.
+            let mut alt_jamo: Option<JamoEnum> = None;
             if matches!(self.input_category, InputCategory::Korean)
                 && self.popup_state.is_none()
                 && !self.hanja_mode
@@ -598,13 +600,20 @@ impl InputEngine {
                             self.commit_buffer.push_str(&alt.fallback);
                             return InputResult::committed();
                         }
+                        let normal = self.keyboard_map.as_ref().and_then(|m| m.get(&c).copied());
+                        alt_jamo = super::resolve_context_alt_jamo(
+                            &alt.to,
+                            self.korean_context.get_composer_type(),
+                            normal,
+                        );
                     }
                 }
             }
 
             // 키보드 맵에서 자모 찾기
             if let Some(ref keyboard_map) = self.keyboard_map {
-                if let Some(jamo) = keyboard_map.get(&c) {
+                let mapped = alt_jamo.or_else(|| keyboard_map.get(&c).copied());
+                if let Some(ref jamo) = mapped {
                     unim_log!("ENGINE", "자모 매핑");
 
                     // Special 자모는 비-한국어 문자이므로 별도 처리.

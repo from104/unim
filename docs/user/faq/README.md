@@ -133,7 +133,7 @@ The engine simulates two virtual tracks (Korean track, English track) for every 
 
 ### Stage 2 — trigger
 
-At a word boundary (space, punctuation, Enter), if the *other* track has produced a meaningful word, propose a correction.
+As soon as the *other* track has produced a meaningful word, propose a correction. Keys that also look like the start of an English word (`thro` for "throw") wait for the next key, and Space is the last chance to correct them (`thro␣` → `소개 `); complete English words are left alone, and Enter/Tab do not trigger it.
 
 - forward: in English mode, Korean track formed letters → `gksrmf` → `한글`.
 - reverse: in Korean mode, English track formed a word → `ㅈㅐㅍㅁ` → `wave`.

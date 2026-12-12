@@ -383,7 +383,12 @@ impl InputEngine {
         };
 
         let (keyboard_map, key_meta_map) =
-            Self::create_keymaps_with(&registry, &config.engine.korean.layout, &config.engine.english.layout);
+            Self::create_keymaps_with(
+                &registry,
+                &config.engine.korean.layout,
+                &config.engine.english.layout,
+                config.engine.korean.active_rule_sets.as_deref(),
+            );
 
         let english_keymap = Self::create_english_keymap(&config.engine.english.layout);
 
@@ -581,6 +586,7 @@ impl InputEngine {
             &crate::keystroke::profile::ProfileRegistry::new(),
             korean_layout,
             english_layout,
+            None,
         )
     }
 
@@ -589,12 +595,18 @@ impl InputEngine {
         registry: &crate::keystroke::profile::ProfileRegistry,
         korean_layout: &KoreanLayout,
         english_layout: &EnglishLayout,
+        active_rule_sets: Option<&[String]>,
     ) -> (
         HashMap<char, JamoEnum>,
         HashMap<char, crate::keystroke::profile::KeyMeta>,
     ) {
         let en_keymap = crate::config::english_layout_keymap_name(english_layout);
-        let r = crate::keystroke::resolve_korean_keymap_with(registry, korean_layout, &en_keymap);
+        let r = crate::keystroke::resolve_korean_keymap_with_rules(
+            registry,
+            korean_layout,
+            &en_keymap,
+            active_rule_sets,
+        );
         (r.keyboard_map, r.key_meta)
     }
 
@@ -1317,7 +1329,7 @@ impl InputEngine {
             // 키보드 맵 업데이트
             let registry = crate::keystroke::profile::ProfileRegistry::new();
             let (keyboard_map, key_meta_map) =
-                Self::create_keymaps_with(&registry, &layout, &self.english_layout);
+                Self::create_keymaps_with(&registry, &layout, &self.english_layout, None);
             self.keyboard_map = Some(keyboard_map);
             self.key_meta_map = key_meta_map;
 
@@ -1364,7 +1376,12 @@ impl InputEngine {
 
         // 키맵 갱신 (layout 동일이어도 영어 레이아웃과 짝이 맞도록 안전하게 재생성)
         let (keyboard_map, key_meta_map) =
-            Self::create_keymaps_with(&registry, &new_layout, &self.english_layout);
+            Self::create_keymaps_with(
+                &registry,
+                &new_layout,
+                &self.english_layout,
+                config.engine.korean.active_rule_sets.as_deref(),
+            );
         self.keyboard_map = Some(keyboard_map);
         self.key_meta_map = key_meta_map;
 

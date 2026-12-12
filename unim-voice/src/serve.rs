@@ -526,6 +526,12 @@ impl Worker {
                     // 듣기는 계속하되 막대에는 인식 중을 보인다.
                     self.set_state(VoiceState::Processing);
                     self.process(&seg, &mut said);
+                    // 인식하는 동안 `Cancel` 이 왔으면 "listening" 을 거치지 않고 바로 끈다 —
+                    // 안 그러면 막대가 잠깐 듣는 중으로 돌아갔다가 꺼진다. 뒤따르는 `Cmd::Cancel` 은 이미 꺼져 있어 무해.
+                    if self.cancel.load(Ordering::SeqCst) {
+                        self.stop(false);
+                        return;
+                    }
                     if let Some(l) = self.listening.as_mut() {
                         l.said = said;
                         self.set_state(VoiceState::Listening);
@@ -879,6 +885,23 @@ mod tests {
             "{got:?}"
         );
         assert_eq!(got.last().map(String::as_str), Some("state:idle"));
+    }
+
+    /// 인식 도중 취소가 오면 "processing" 다음에 "listening" 을 거치지 않고 곧바로 "idle" 로 간다
+    /// (막대가 잠깐 듣는 중으로 돌아갔다 꺼지는 깜박임 방지).
+    #[test]
+    fn cancel_after_segment_goes_straight_to_idle() {
+        let got = run_scenario_with(Ok(true), false, true, Some("/fake.gguf"), true);
+        let p = got
+            .iter()
+            .position(|e| e == "state:processing")
+            .unwrap_or_else(|| panic!("processing 없음: {got:?}"));
+        let after: Vec<&str> = got[p + 1..]
+            .iter()
+            .filter(|e| e.starts_with("state:"))
+            .map(String::as_str)
+            .collect();
+        assert_eq!(after, ["state:idle"], "{got:?}");
     }
 
     /// 모델이 없으면 켜지 않고 `ModelMissing` 만 — 마이크도 신호음도 없다.

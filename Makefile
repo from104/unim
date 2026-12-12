@@ -252,7 +252,7 @@ install-frontends:
 install-icons:
 	install -d $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps
 	install -m 644 data/icons/unim-korean.svg data/icons/unim-english.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
-	install -m 644 data/icons/io.github.from104.unim.Settings.svg data/icons/io.github.from104.unim.Indicator.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
+	install -m 644 data/icons/io.github.from104.unim.Indicator.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
 
 install-indicator:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(SYSCONFDIR)/xdg/autostart
@@ -260,7 +260,7 @@ install-indicator:
 	install -m 644 unim-indicator/data/io.github.from104.unim.Indicator.desktop $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/
 
 # Slint 크로스플랫폼 설정앱 + 첫 실행 마법사 autostart (unim-settings 패키지).
-# 아이콘은 동일 아트웍(Settings.svg)을 SettingsSlint app-id 로 복제.
+# 아이콘은 원본 아트웍(data/icons/…Settings.svg, 단독 설치는 안 함)을 SettingsSlint app-id 로 복제.
 install-settings:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications \
 	           $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps \

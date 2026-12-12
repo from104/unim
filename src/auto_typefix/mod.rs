@@ -24,7 +24,8 @@ mod tests;
 pub use buffer::{KeystrokeBuffer, KeystrokeEntry};
 pub use dictionary::{count_korean_syllables, dictionary_contains};
 pub use forward::{
-    check_forward, check_forward_for_config, check_forward_outcome, check_forward_outcome_for_config,
+    check_forward, check_forward_boundary_outcome, check_forward_boundary_outcome_for_config,
+    check_forward_for_config, check_forward_outcome, check_forward_outcome_for_config,
 };
 pub use reverse::{check_reverse, check_reverse_outcome};
 
@@ -67,6 +68,10 @@ pub struct AutoTypeFixResult {
     /// 대신 조합 SetText(`update_composition`/`end_composition_with_text`)로 치환한다.
     /// `false`(음절 모드/committed 섞임)면 기존 삭제 경로와 바이트 동일 — 무회귀 불변식.
     pub replace_composition: bool,
+    /// 단어 경계(Space) 판정이 낸 교정인지. `true` 면 `commit_text == corrected`(단어 전체)이고
+    /// `replay_keys` 는 비어 있다 — 마지막 음절을 조합으로 이어 가지 않고 확정한다. 경계 키
+    /// (공백)는 이 결과에 들어 있지 않으므로 호출자가 교정 텍스트 뒤에 붙여야 한다.
+    pub at_boundary: bool,
 }
 
 impl std::fmt::Debug for AutoTypeFixResult {
@@ -79,6 +84,7 @@ impl std::fmt::Debug for AutoTypeFixResult {
             .field("clear_preedit", &self.clear_preedit)
             .field("replay_keys_len", &self.replay_keys.len())
             .field("replace_composition", &self.replace_composition)
+            .field("at_boundary", &self.at_boundary)
             .finish()
     }
 }

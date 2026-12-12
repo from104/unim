@@ -5,7 +5,7 @@
 use std::rc::Rc;
 
 use gtk4::prelude::*;
-use gtk4::gio;
+use gtk4::{self as gtk, gio};
 use libadwaita as adw;
 
 use unim_keymap_common::layout_user_path;
@@ -95,16 +95,27 @@ pub fn register(
     // 사용자 자판 폴더 열기.
     {
         let state = state.clone();
+        let window = window.clone();
         add(
             "open-user-folder",
             Box::new(move || {
-                if let Some(dir) = layout_user_path("_").and_then(|p| p.parent().map(|d| d.to_path_buf()))
-                {
-                    let _ = std::fs::create_dir_all(&dir);
-                    if std::process::Command::new("xdg-open").arg(&dir).spawn().is_err() {
+                let Some(dir) = layout_user_path("_").and_then(|p| p.parent().map(|d| d.to_path_buf()))
+                else {
+                    state.toast(&rust_i18n::t!("toast_open_folder_failed"));
+                    return;
+                };
+                if std::fs::create_dir_all(&dir).is_err() {
+                    state.toast(&rust_i18n::t!("toast_open_folder_failed"));
+                    return;
+                }
+                // 플랫폼 중립 — xdg-open 직접 호출 대신 GTK 런처(포털·기본 파일 관리자).
+                let uri = gio::File::for_path(&dir).uri();
+                let state = state.clone();
+                gtk::UriLauncher::new(&uri).launch(Some(&window), gio::Cancellable::NONE, move |res| {
+                    if res.is_err() {
                         state.toast(&rust_i18n::t!("toast_open_folder_failed"));
                     }
-                }
+                });
             }),
         );
     }

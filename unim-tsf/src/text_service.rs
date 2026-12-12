@@ -180,16 +180,58 @@ fn dbg_log_voice(msg: &str) {
     crate::register::dbg_log(&format!("voice: {msg}"));
 }
 
-/// 음성 `focus.hwnd` — 포커스 창의 최상위 창(허브가 `GetForegroundWindow()` 와 비교한다). 못 얻으면 전경 창.
+/// 음성 `focus.hwnd` — 포커스 창의 최상위 창(허브가 `GetForegroundWindow()` 와 비교한다).
+/// 포커스 창을 못 얻으면 전경 창을 쓰되, 허브(`voice_hub::foreground_owner_ok`)와 같은 기준으로
+/// 이 TSF 연결의 창일 때만이다 — 같은 스레드, 같은 프로세스, 또는 UWP 프레임 호스트
+/// (`ApplicationFrameHost.exe`)가 소유한 전경 창. 남의 창이면 엉뚱한 창을 알리게 되므로 0(모름)을
+/// 보낸다. 허브는 0 을 "포커스 모름"으로 보고 커밋하지 않는다.
 fn voice_focus_hwnd(focus_win: HWND) -> u64 {
-    use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GetForegroundWindow, GA_ROOT};
+    use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetAncestor, GetForegroundWindow, GetWindowThreadProcessId, GA_ROOT,
+    };
     unsafe {
         let root = if focus_win.0.is_null() { HWND::default() } else { GetAncestor(focus_win, GA_ROOT) };
         if !root.0.is_null() {
-            root.0 as u64
-        } else {
-            GetForegroundWindow().0 as u64
+            return root.0 as u64;
         }
+        let fg = GetForegroundWindow();
+        if fg.0.is_null() {
+            return 0;
+        }
+        let mut fg_pid = 0u32;
+        let fg_tid = GetWindowThreadProcessId(fg, Some(&mut fg_pid));
+        let same_thread = fg_tid == GetCurrentThreadId();
+        let same_process = fg_pid != 0 && fg_pid == GetCurrentProcessId();
+        // 프로세스 이름 조회(OpenProcess)는 앞의 두 조건이 모두 아닐 때만 한다.
+        let base = if same_thread || same_process { None } else { process_basename_for_hwnd(fg) };
+        if voice_fg_owner_ok(same_thread, same_process, base.as_deref()) {
+            fg.0 as u64
+        } else {
+            0
+        }
+    }
+}
+
+/// 전경 창을 음성 `focus.hwnd` 로 받아들일지의 순수 판정 — 같은 스레드·같은 프로세스·UWP 프레임
+/// 호스트(소문자 basename) 중 하나면 true.
+fn voice_fg_owner_ok(same_thread: bool, same_process: bool, owner_basename: Option<&str>) -> bool {
+    same_thread
+        || same_process
+        || owner_basename.is_some_and(|n| n.eq_ignore_ascii_case("applicationframehost.exe"))
+}
+
+#[cfg(test)]
+mod voice_fg_owner_tests {
+    use super::voice_fg_owner_ok;
+
+    #[test]
+    fn accepts_same_thread_process_or_uwp_frame_host() {
+        assert!(voice_fg_owner_ok(true, false, None));
+        assert!(voice_fg_owner_ok(false, true, None));
+        assert!(voice_fg_owner_ok(false, false, Some("applicationframehost.exe")));
+        assert!(!voice_fg_owner_ok(false, false, Some("notepad.exe")));
+        assert!(!voice_fg_owner_ok(false, false, None));
     }
 }
 
@@ -1293,6 +1335,10 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         // R6b: 합성 echo 가 아닌 실제 사용자 키 관찰 시점 → fragile 라이브 꼬리 가드
         // 해제(M-3). 연장(update_composition)·passthrough-commit(navkey)·무관키 전부 공통 통과.
         crate::synth_input::clear_tail_live();
+        // 설정·자판 파일 변경 확인 — 영문 모드에서는 키가 소비되지 않아 OnKeyDown 이 안 오므로
+        // (예: ATF 를 막 켠 뒤 첫 영문 단어) 키 검사마다 점검한다. 300ms 스로틀은 OnKeyDown 과
+        // 공유하므로 디스크 접근은 늘지 않는다. 락을 잡기 전에 호출해야 한다.
+        self.maybe_reload_config(true);
         // 클로저로 감싸 모든 반환 경로를 한 곳에서 본다 — 음성 듣는 중에 앱으로 넘어가는(미소비) 키를
         // "키 입력 멈춤"으로 센다(엔진 press_key 는 소비된 키만 본다). 락은 클로저가 끝나며 풀린다.
         let eaten_res: Result<BOOL> = (|| {

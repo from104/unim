@@ -333,10 +333,7 @@ impl VoiceHub {
             HubEvent::VoiceGaveUp => {
                 if !self.gave_up_notified {
                     self.gave_up_notified = true;
-                    toast(
-                        "voice_proc",
-                        "음성 입력 프로그램이 계속 꺼져요 — 다시 설치하거나 로그(%TEMP%\\unim-voice.log)를 확인해 주세요",
-                    );
+                    toast("voice_proc", logic::gave_up_text());
                 }
             }
         }
@@ -403,10 +400,7 @@ impl VoiceHub {
                         "hub: voice version {version} != hub {}",
                         env!("CARGO_PKG_VERSION")
                     );
-                    toast(
-                        "voice_version",
-                        "음성 입력과 UNIM 의 버전이 달라요 — 둘 다 같은 버전으로 다시 설치해 주세요",
-                    );
+                    toast("voice_version", logic::version_mismatch_text());
                 }
             }
             // ─ 음성 프로세스 전용 ─
@@ -611,7 +605,7 @@ impl VoiceHub {
                     if ok.is_empty() {
                         voice_bar::show_result(
                             Look::Notice,
-                            "단축키를 쓸 수 없어요\n설정 → 음성 입력에서 바꾸세요".to_string(),
+                            logic::hotkey_unusable_notice().to_string(),
                         );
                     }
                 }
@@ -678,7 +672,7 @@ fn toast(kind: &str, body: &str) {
     let p = ToastPayload {
         kind: kind.to_string(),
         key_hash,
-        title: "음성 입력".to_string(),
+        title: logic::toast_title().to_string(),
         body: body.to_string(),
         duration_ms: 6000,
         corner: String::new(),

@@ -194,4 +194,37 @@ mod tests {
         }
         assert_eq!(validate_new_name("my390", &reg(), None), NameConflict::None);
     }
+
+    #[test]
+    fn existing_user_profile_is_reported_unless_it_is_self() {
+        use crate::helpers::test_env::with_temp_config;
+        with_temp_config(|_, layouts| {
+            let json = unim::keystroke::get_keymap_json("ko_3bul390")
+                .replacen("\"name\": \"3bul390\"", "\"name\": \"mine\"", 1);
+            std::fs::write(layouts.join("mine.json"), json).unwrap();
+            let mut r = ProfileRegistry::with_user_dir(layouts.to_path_buf());
+            r.scan();
+            assert!(r.is_user_override("mine"), "사전 조건");
+            assert_eq!(validate_new_name("mine", &r, None), NameConflict::UserExists);
+            assert_eq!(validate_new_name("mine", &r, Some("other")), NameConflict::UserExists);
+            // 자기 자신 이름은 허용.
+            assert_eq!(validate_new_name("mine", &r, Some("mine")), NameConflict::None);
+            assert_eq!(validate_save_name("mine", &r, "mine"), NameConflict::None);
+            // 다른 이름으로 바꾸다 기존 사용자 자판과 겹치면 거부.
+            assert_eq!(validate_save_name("mine", &r, "orig"), NameConflict::UserExists);
+            // 앞뒤 공백은 잘라서 본다.
+            assert_eq!(validate_new_name("  mine ", &r, None), NameConflict::UserExists);
+        });
+    }
+
+    #[test]
+    fn aliases_in_every_spelling_shadow_builtins() {
+        for alias in ["Dubeolsik", "2bulstd", "3bul390", "Sebeolsik391", "ko_3bul_anmatae", "Qwerty"] {
+            let c = validate_new_name(alias, &reg(), None);
+            // 별칭 판정은 엔진 정규화에 따른다 — 최소한 정식 이름·알려진 별칭은 막혀야 한다.
+            if matches!(alias, "Dubeolsik" | "2bulstd" | "3bul390" | "Sebeolsik391" | "ko_3bul_anmatae") {
+                assert_eq!(c, NameConflict::BuiltinExists, "{alias}");
+            }
+        }
+    }
 }

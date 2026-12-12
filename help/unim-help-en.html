@@ -704,7 +704,7 @@ unim-cli dict hanja path                                   # file location
 <h4 id="user-guide--44-autotypefix">4.4 AutoTypeFix</h4>
 <p>Auto-recovers text typed in the wrong mode. Two directions:</p>
 <ul>
-<li><strong>Forward (English→Korean)</strong>: you thought you were in Korean mode but were actually in English, so <code>gksrmf</code> came out — replaced with <code>한글</code> at word boundaries (space/punctuation).</li>
+<li><strong>Forward (English→Korean)</strong>: you thought you were in Korean mode but were actually in English, so <code>gksrmf</code> came out — replaced with <code>한글</code> as soon as the keys clearly read as Korean, usually while you are still typing the word. If the keys also look like the beginning of an English word (e.g. <code>thro</code>, as in "throw"), UNIM waits for the next key; when you then press Space it corrects the word at that point (<code>thro␣</code> → <code>소개 </code>). Complete English words such as <code>the</code> are never touched. Enter and Tab do not trigger a correction.</li>
 <li><strong>Reverse (Korean→English)</strong>: opposite — <code>ㅈㅐㅍㅁ</code> becomes <code>wave</code>.</li>
 </ul>
 <h5 id="user-guide--suppression-dictionary-blacklist--user-learning">Suppression dictionary (Blacklist) — user learning</h5>
@@ -1273,7 +1273,7 @@ Each answer carries at least one line of "why it works that way" so you can use 
 <h4 id="faq--stage-1--observation">Stage 1 — observation</h4>
 <p>The engine simulates two virtual tracks (Korean track, English track) for every keystroke regardless of mode. So in English mode, while <code>gksrmf</code> arrives, the Korean track is also producing <code>한글</code> in parallel.</p>
 <h4 id="faq--stage-2--trigger">Stage 2 — trigger</h4>
-<p>At a word boundary (space, punctuation, Enter), if the <em>other</em> track has produced a meaningful word, propose a correction.</p>
+<p>As soon as the <em>other</em> track has produced a meaningful word, propose a correction. Keys that also look like the start of an English word (<code>thro</code> for "throw") wait for the next key, and Space is the last chance to correct them (<code>thro␣</code> → <code>소개 </code>); complete English words are left alone, and Enter/Tab do not trigger it.</p>
 <ul>
 <li>forward: in English mode, Korean track formed letters → <code>gksrmf</code> → <code>한글</code>.</li>
 <li>reverse: in Korean mode, English track formed a word → <code>ㅈㅐㅍㅁ</code> → <code>wave</code>.</li>

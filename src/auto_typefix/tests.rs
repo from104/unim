@@ -1318,6 +1318,7 @@ fn debug_of_result_and_outcome_never_prints_text() {
         clear_preedit: true,
         replay_keys: vec![(KeyCode::A, ModifierState::default())],
         replace_composition: false,
+        at_boundary: false,
     };
     for d in [format!("{fix:?}"), format!("{:?}", AtfOutcome::Fix(fix.clone()))] {
         for secret in ["비밀", "COMMIT", "CORRECTED", "ORIGINAL", "xyz"] {
@@ -1498,4 +1499,83 @@ fn test_cached_simulator_follows_config_changes() {
     let off_cached = crate::typefix::KoreanSimulator::cached(&config).convert("ufssuf");
     assert_eq!(off_cached, off_fresh);
     assert_ne!(off_cached, fresh, "규칙을 끄면 ㄴ+ㄴ 받침 결합이 사라져야 한다");
+}
+
+/// 영어 단어를 치는 도중(사전에 아직 없는 앞부분)에는 한글로 고치지 않는다.
+#[test]
+fn test_forward_skips_english_word_prefix() {
+    let cfg = atf_forward_config();
+    // "auth" = 며쇼(2음절)지만 "author" 의 앞부분이다.
+    assert!(check_forward(&forward_buffer("auth"), &cfg, "ko_2bulstd", "qwerty", &empty_bl()).is_none());
+    assert!(check_forward(&forward_buffer("author"), &cfg, "ko_2bulstd", "qwerty", &empty_bl()).is_none());
+    // 사전 접두 판정.
+    assert!(super::dictionary::is_english_word_prefix("auth"));
+    assert!(super::dictionary::is_english_word_prefix("thi"));
+    assert!(!super::dictionary::is_english_word_prefix("author_x"));
+    assert!(!super::dictionary::is_english_word_prefix("dkssudgktpdy"));
+    // 진짜 한글 오타는 그대로 교정된다.
+    for (keys, expect) in [("dkssudgktpdy", "안녕하세요"), ("gksrmf", "한글"), ("tjrl", "서기")] {
+        let r = check_forward(&forward_buffer(keys), &cfg, "ko_2bulstd", "qwerty", &empty_bl())
+            .unwrap_or_else(|| panic!("{keys}: 교정이 발동해야 함"));
+        assert_eq!(r.corrected, expect, "{keys}");
+    }
+    // 끄면(skip_on_english_word=false) 예전처럼 접두도 교정 대상.
+    let mut off = atf_forward_config();
+    off.skip_on_english_word = false;
+    assert!(check_forward(&forward_buffer("auth"), &off, "ko_2bulstd", "qwerty", &empty_bl()).is_some());
+}
+
+/// 영어 단어의 앞부분과 겹치는 오타(thro=소개, antl=무시, rheo=고대)는 글자 키 판정이 기다리지만,
+/// 단어 경계(Space) 판정에서는 기다리지 않고 교정한다.
+#[test]
+fn test_forward_boundary_ignores_english_prefix_wait() {
+    let cfg = atf_forward_config();
+    for (keys, expect) in [("thro", "소개"), ("antl", "무시"), ("rheo", "고대")] {
+        assert!(super::dictionary::is_english_word_prefix(keys), "{keys} 는 영어 단어 앞부분");
+        let buf = forward_buffer(keys);
+        // 글자 키 판정은 계속 기다린다.
+        assert!(check_forward(&buf, &cfg, "ko_2bulstd", "qwerty", &empty_bl()).is_none(), "{keys}");
+        // 경계 판정은 교정한다 — 단어 전체 확정, 이어 쓸 조합 없음.
+        let r = check_forward_boundary_outcome(&buf, &cfg, "ko_2bulstd", "qwerty", &empty_bl())
+            .into_fix()
+            .unwrap_or_else(|| panic!("{keys}: 경계에서 교정이 발동해야 함"));
+        assert_eq!(r.corrected, expect, "{keys}");
+        assert_eq!(r.commit_text, expect, "{keys}");
+        assert_eq!(r.delete_chars, 4, "{keys}");
+        assert!(r.replay_keys.is_empty() && r.at_boundary, "{keys}");
+    }
+}
+
+/// 경계 판정도 사전의 완전한 영어 단어·블랙리스트·임계값·꺼진 방향·불완전 음절 끝을 존중한다.
+#[test]
+fn test_forward_boundary_still_respects_guards() {
+    let cfg = atf_forward_config();
+    let bl = empty_bl();
+    let boundary = |keys: &str, cfg: &AutoTypeFixConfig, bl: &Blacklist| {
+        check_forward_boundary_outcome(&forward_buffer(keys), cfg, "ko_2bulstd", "qwerty", bl)
+    };
+    // 사전에 있는 완전한 단어("hello", "then" 등)는 그대로 둔다.
+    for word in ["hello", "then", "the", "world"] {
+        assert!(matches!(boundary(word, &cfg, &bl), AtfOutcome::NoMatch), "{word}");
+    }
+    // 블랙리스트.
+    let mut tent = Blacklist::default();
+    tent.add_or_hit_tentative("thro", Direction::Forward, "ko_2bulstd", "qwerty");
+    assert_eq!(
+        boundary("thro", &cfg, &tent).suppressed(),
+        Some(AtfSuppressReason::Blacklist)
+    );
+    // 음절 임계값(기본 2): 1음절 "rk"=가 는 교정하지 않는다.
+    assert!(matches!(boundary("rk", &cfg, &bl), AtfOutcome::NoMatch));
+    // forward 꺼짐.
+    let mut off = atf_forward_config();
+    off.forward = false;
+    assert!(matches!(boundary("thro", &off, &bl), AtfOutcome::NoMatch));
+    // skip_on_english_word=false 면 사전 단어 검사 자체를 안 하므로(기존 규칙) 접두도 교정 대상.
+    let mut skip_off = atf_forward_config();
+    skip_off.skip_on_english_word = false;
+    assert!(boundary("thro", &skip_off, &bl).into_fix().is_some());
+    // 마지막이 독립 자모로 끝나는 열("gksrm"=한그)은 단어 전체 확정에 쓰지 않는다.
+    assert!(matches!(boundary("gksrmf", &cfg, &bl), AtfOutcome::Fix(_)));
+    assert!(matches!(boundary("gksr", &cfg, &bl), AtfOutcome::NoMatch));
 }

@@ -933,6 +933,8 @@ unsafe fn on_mouse_move(hwnd: HWND) {
         }
     });
     if let Some(wanted) = moved {
+        // 끄는 동안 패널이 입력 없음으로 닫히지 않게 한다(끌기 중 닫힘 → 캡처 해제 → 제스처 소실 방지).
+        crate::voice_panel::touch();
         // 화면 밖으로 못 나가게 고정한 결과를 중심으로 되돌려 둔다.
         let mons = monitors();
         let (mode, scale) = BAR.with(|b| {
@@ -986,7 +988,7 @@ unsafe fn on_lbutton_up(hwnd: HWND) {
             if !crate::voice_hub::send_voice_cmd(crate::protocol::voice_wire::action::TOGGLE) {
                 show_result(
                     Look::Notice,
-                    "음성 입력을 쓸 수 없어요\n잠시 뒤 다시 시도해 주세요".to_string(),
+                    logic::voice_unavailable_notice().to_string(),
                 );
             }
         }

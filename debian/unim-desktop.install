@@ -10,8 +10,6 @@ debian/tmp/usr/share/icons/hicolor/scalable/apps/io.github.from104.unim.Indicato
 debian/tmp/usr/share/man/man1/unim-indicator.1
 
 # 설정앱은 Slint unim-settings 패키지가 제공한다(GTK 설정앱은 0.5.0 에서 제거).
-# 아이콘 Settings.svg 는 `make install-icons` 산출물이라 계속 싣는다.
-debian/tmp/usr/share/icons/hicolor/scalable/apps/io.github.from104.unim.Settings.svg
 
 # popup & tray service — D-Bus auto-activation (daemon 이 PopupService 호출 시 launching)
 debian/tmp/usr/bin/unim-popup-service

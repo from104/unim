@@ -223,7 +223,7 @@ impl KeyboardMap {
     /// * 변환된 `JamoEnum`을 `Some`으로 감싸 반환합니다.
     /// * 매핑되는 자모가 없거나, 2벌식에서 3벌식 전용 자모가 입력된 경우 `None`을 반환합니다.
     /// * `is_3bul`이 `true`이고 자모가 아닌 문자가 들어오면 `JamoEnum::Special(c)`를 반환합니다.
-    fn char_to_jamo(c: char, is_3bul: bool) -> Option<JamoEnum> {
+    pub(crate) fn char_to_jamo(c: char, is_3bul: bool) -> Option<JamoEnum> {
         match c {
             // 초성 (Cho)
             'ㄱ' => Some(JamoEnum::Cho(Cho::G)),

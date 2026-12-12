@@ -125,6 +125,26 @@ pub fn resolve_korean_keymap_with(
     korean_layout: &str,
     english_keymap_name: &str,
 ) -> ResolvedKoreanKeymap {
+    resolve_korean_keymap_with_rules(registry, korean_layout, english_keymap_name, None)
+}
+
+/// [`resolve_korean_keymap_with`] 에 설정의 `active_rule_sets` override 를 더한 판.
+/// `Some(list)` 면 프로필 기본값 대신 그 목록으로 `key_meta` 를 만든다 — `build_korean_context` 와
+/// 같은 해석(없으면 `None` = 프로필 기본값)이라 엔진 조합과 `key_meta` 가 어긋나지 않는다.
+pub fn resolve_korean_keymap_with_rules(
+    registry: &profile::ProfileRegistry,
+    korean_layout: &str,
+    english_keymap_name: &str,
+    active_override: Option<&[String]>,
+) -> ResolvedKoreanKeymap {
+    let key_meta_of = |p: &profile::LayoutProfile| match active_override {
+        Some(list) => {
+            let mut p = p.clone();
+            p.active_rule_sets = Some(list.to_vec());
+            profile::build_key_meta_char_map(&p)
+        }
+        None => profile::build_key_meta_char_map(p),
+    };
     let ko_user = resolve_user_profile(registry, korean_layout);
     let en_user = resolve_user_profile(registry, english_keymap_name);
 
@@ -132,7 +152,7 @@ pub fn resolve_korean_keymap_with(
         Some(p) => (
             profile_is_three_bul(p),
             layout_doc(p),
-            profile::build_key_meta_char_map(p),
+            key_meta_of(p),
             collect_combos(p),
         ),
         None => {
@@ -140,7 +160,7 @@ pub fn resolve_korean_keymap_with(
             let doc = serde_json::from_str(json).unwrap_or_default();
             let parsed = profile::parse_profile_str(json).ok();
             let meta = match &parsed {
-                Some(p) => profile::build_key_meta_char_map(p),
+                Some(p) => key_meta_of(p),
                 None => std::collections::HashMap::new(),
             };
             let combos = parsed.as_ref().map(collect_combos).unwrap_or_default();

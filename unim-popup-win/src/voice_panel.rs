@@ -19,7 +19,7 @@ use windows::Win32::Media::Audio::{eCapture, eConsole, IMMDeviceEnumerator, MMDe
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, SetCapture};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 use crate::logln;
@@ -88,6 +88,15 @@ thread_local! {
 
 const BACKENDS: [(&str, &str); 3] = [("auto", "자동"), ("gpu", "GPU"), ("cpu", "CPU")];
 
+/// 연산 장치 버튼 글 — 자동만 UI 언어 따라 바뀐다(Linux `voice_backend_auto` 와 같음).
+fn backend_label(i: usize) -> &'static str {
+    if i == 0 {
+        logic::pick(logic::ui_ko(), "자동", "Auto")
+    } else {
+        BACKENDS[i].1
+    }
+}
+
 // ── 입구 ───────────────────────────────────────────────────────────────
 
 pub fn is_open() -> bool {
@@ -138,7 +147,11 @@ pub fn close() {
     if let Some(h) = hwnd {
         unsafe {
             let _ = KillTimer(Some(h), TIMER_IDLE);
-            let _ = ReleaseCapture();
+            // ReleaseCapture 는 스레드 전체의 캡처를 푼다 — 막대가 누른 채 끌기·클릭 중이면(캡처 주인이 막대)
+            // 그 제스처가 통째로 날아가 다음 클릭이 어긋난다. 패널이 쥔 캡처만 푼다.
+            if GetCapture() == h {
+                let _ = ReleaseCapture();
+            }
             let _ = ShowWindow(h, SW_HIDE);
         }
         crate::voice_bar::set_panel_open(false);
@@ -321,7 +334,7 @@ fn write_volume(id: &str, pct: u32) {
 
 /// 마이크 행 목록(0 = 시스템 기본). 고른 장치가 목록에 없으면(뽑힘) 한 줄 더한다.
 fn mic_rows(p: &Panel) -> Vec<(String, String)> {
-    let mut rows = vec![(String::new(), "시스템 기본".to_string())];
+    let mut rows = vec![(String::new(), logic::pick(logic::ui_ko(), "시스템 기본", "System default").to_string())];
     for m in p.mics.iter().take(MAX_MIC_ROWS - 1) {
         rows.push((m.id.clone(), m.name.clone()));
     }
@@ -358,7 +371,7 @@ fn layout(p: &Panel) -> Layout {
         ));
         *y += s(CAP_H);
     };
-    cap("마이크", &mut y);
+    cap(logic::pick(logic::ui_ko(), "마이크", "Microphone"), &mut y);
     for i in 0..mic_rows(p).len() {
         items.push(Item {
             kind: Kind::Mic(i),
@@ -371,7 +384,7 @@ fn layout(p: &Panel) -> Layout {
         });
         y += s(ROW_H);
     }
-    cap("마이크 볼륨", &mut y);
+    cap(logic::pick(logic::ui_ko(), "마이크 볼륨", "Microphone volume"), &mut y);
     items.push(Item {
         kind: Kind::Slider,
         rect: RECT {
@@ -382,7 +395,7 @@ fn layout(p: &Panel) -> Layout {
         },
     });
     y += s(ROW_H);
-    cap("지금 소리 크기", &mut y);
+    cap(logic::pick(logic::ui_ko(), "지금 소리 크기", "Current sound level"), &mut y);
     let level_rect = RECT {
         left: x0,
         top: y + s(8),
@@ -400,7 +413,7 @@ fn layout(p: &Panel) -> Layout {
         },
     });
     y += s(ROW_H);
-    cap("연산 장치", &mut y);
+    cap(logic::pick(logic::ui_ko(), "연산 장치", "Compute device"), &mut y);
     let seg_w = (x1 - x0 - s(GAP) * 2) / 3;
     for i in 0..3 {
         let l = x0 + i as i32 * (seg_w + s(GAP));
@@ -565,7 +578,7 @@ unsafe fn paint(hdc: HDC, w: i32, h: i32) {
                     };
                     render::draw_text(
                         hdc,
-                        "신호음",
+                        logic::pick(logic::ui_ko(), "신호음", "Beep sounds"),
                         &tr,
                         rgb(COL_TEXT),
                         DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
@@ -598,7 +611,8 @@ unsafe fn paint(hdc: HDC, w: i32, h: i32) {
                     );
                 }
                 Kind::Backend(i) => {
-                    let (value, label) = BACKENDS[i];
+                    let value = BACKENDS[i].0;
+                    let label = backend_label(i);
                     let sel = p.backend == value;
                     let rr = RECT {
                         left: r.left,

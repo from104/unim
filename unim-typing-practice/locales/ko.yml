@@ -17,6 +17,7 @@ btn_other_corpus: 다른 지문
 btn_copy_result: 결과 복사
 toast_practice_done: 연습 완료 — WPM %{wpm}, 정확도 %{acc}%
 toast_copied: 결과 복사됨
+toast_layout_fallback: "자판 '%{name}' 을(를) 찾지 못해 기본 두벌식으로 표시합니다"
 hint_ime_warning: IME 가 켜져 있어도 키맵에는 영문 키만 표시됩니다.
 hint_select_profile: 좌측에서 자판을 선택하세요
 heatmap_title: 키 오타 히트맵
@@ -114,3 +115,13 @@ toast_corpus_deleted: '"%{name}" 지문을 삭제했습니다'
 toast_not_user_corpus: 빌트인 지문은 변경할 수 없습니다 — 사용자 지문을 선택하세요
 toast_corpus_rename_failed: '이름 변경 실패 — %{reason}'
 toast_corpus_delete_failed: '삭제 실패 — %{reason}'
+
+# 선택한 지문 관리 (메뉴·단축키) · 결과 복사 · 파일 선택기 · 가져오기 실패 사유.
+menu_rename_corpus: 선택한 지문 이름 변경…
+menu_delete_corpus: 선택한 지문 삭제…
+help_shortcut_rename_corpus: 선택한 지문 이름 변경
+help_shortcut_delete_corpus: 선택한 지문 삭제
+result_copy_report: 'WPM %{wpm} / CPM %{cpm} / 정확도 %{acc}% / 오타 %{errors} / 시간 %{secs}초'
+file_filter_text: 텍스트 파일 (*.txt)
+reason_corpus_too_large: '크기 %{size}바이트가 한도 %{limit}바이트를 넘습니다'
+reason_clipboard_empty: '클립보드가 비어 있습니다 (한도 %{limit}바이트)'

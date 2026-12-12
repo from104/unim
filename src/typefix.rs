@@ -99,7 +99,12 @@ impl KoreanSimulator {
         // 사용자 자판도 내장과 똑같이 시뮬레이션되어야 ATF 가 맞는다.
         let en_keymap = crate::config::english_layout_keymap_name(&config.engine.english.layout);
         let registry = crate::keystroke::profile::ProfileRegistry::new();
-        let resolved = crate::keystroke::resolve_korean_keymap_with(&registry, korean_layout, &en_keymap);
+        let resolved = crate::keystroke::resolve_korean_keymap_with_rules(
+            &registry,
+            korean_layout,
+            &en_keymap,
+            config.engine.korean.active_rule_sets.as_deref(),
+        );
         let composer_type = if resolved.is_three_bul {
             ComposerType::ThreeBul
         } else {
@@ -151,6 +156,7 @@ impl KoreanSimulator {
         self.context.clear();
 
         for c in text.chars() {
+            let mut alt_jamo: Option<JamoEnum> = None;
             // 엔진 룰 B (`key_meta.context_alt`): 조건 불충족이면 조합을 닫고 리터럴 commit.
             if let Some(alt) = self.key_meta.get(&c).and_then(|m| m.context_alt.clone()) {
                 let ctx = &mut self.context;
@@ -172,9 +178,15 @@ impl KoreanSimulator {
                     }
                     continue;
                 }
+                // 엔진과 같이 `to` 단일 자모가 있으면 그 자모로 처리한다.
+                alt_jamo = crate::input_engine::resolve_context_alt_jamo(
+                    &alt.to,
+                    self.context.get_composer_type(),
+                    self.keyboard_map.get(&c).copied(),
+                );
             }
 
-            match self.keyboard_map.get(&c).copied() {
+            match alt_jamo.or_else(|| self.keyboard_map.get(&c).copied()) {
                 Some(JamoEnum::Special(special)) => {
                     self.context.commit();
                     self.context.append_to_committed(special);
@@ -567,5 +579,28 @@ mod tests {
         // 영문+숫자 혼합: 숫자는 그대로
         let result = eng_to_kor("gksrmf123", "ko_2bulstd", "qwerty");
         assert_eq!(result, "한글123");
+    }
+
+    /// 자동 교정 시뮬레이터도 엔진과 같게 룰 B `to` 의 역할을 정한다 — 세벌식 받침 키의 호환 자음
+    /// `to` 는 받침이다(`kfx` → "갓").
+    #[test]
+    fn simulator_context_alt_consonant_to_follows_final_key_class() {
+        use crate::keystroke::profile::{ContextAlt, ContextCondition, KeyMeta};
+        let mut config = crate::config::Config::default();
+        config.engine.korean.layout = "ko_3bul390".to_string();
+        let mut sim = super::KoreanSimulator::new(&config);
+        assert_eq!(sim.convert("kfx"), "각");
+        sim.key_meta.insert(
+            'x',
+            KeyMeta {
+                vowel_combine_head: None,
+                context_alt: Some(ContextAlt {
+                    when: ContextCondition::ChoJungFilled,
+                    to: "ㅅ".to_string(),
+                    fallback: "x".to_string(),
+                }),
+            },
+        );
+        assert_eq!(sim.convert("kfx"), "갓");
     }
 }

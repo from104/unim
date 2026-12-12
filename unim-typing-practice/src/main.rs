@@ -8,8 +8,10 @@ mod app;
 mod corpus;
 mod daemon_check;
 mod practice_engine;
+mod physical_key;
 mod practice_page;
 mod segmented_progress;
+mod text_norm;
 mod triangle_spinner;
 
 use gtk4::prelude::*;

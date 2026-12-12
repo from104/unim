@@ -5,12 +5,12 @@
 //! 클라이언트 쪽 `MessageStream` 으로 데몬이 내는 시그널(`ReplaceSurroundingText` 등)을 수집한다.
 
 use futures_util::StreamExt;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio::net::UnixStream;
 use tokio::sync::mpsc;
 use unim::config::Config;
-use unim_dbus::engine_worker::spawn_engine_worker;
+use unim_dbus::engine_worker::{spawn_engine_worker_with_clock, TestClock};
 use unim_dbus::service::InputMethodService;
 use unim_dbus::INPUT_METHOD_PATH;
 use zbus::connection::Builder;
@@ -47,6 +47,8 @@ struct Harness {
     path: String,
     /// 시그널 수집용 스트림. 읽지 않는 시험은 `None`(zbus 수신 큐가 차면 연결이 멈춘다).
     signals: Option<MessageStream>,
+    /// 가상 시계(`setup_virtual`) — 한자키 보류 기한·클릭 안정 창을 실시간 sleep 없이 결정적으로 시험한다.
+    clock: Option<Arc<TestClock>>,
 }
 
 async fn setup() -> zbus::Result<Harness> {
@@ -54,6 +56,17 @@ async fn setup() -> zbus::Result<Harness> {
 }
 
 async fn setup_with(collect_signals: bool) -> zbus::Result<Harness> {
+    setup_full(collect_signals, false).await
+}
+
+/// 가상 시계 하네스 — 시계는 `Harness::advance` 로만 흐른다(워커·보류 타이머가 같은 시계를 본다).
+/// 150ms 기한·300ms 안정 창이 판정을 가르는 시험은 실시간 sleep 대신 이쪽을 쓴다 — 실시계는 CPU 가
+/// 붐비면 스케줄이 밀려 기한이 먼저 지나 이모지 폴백으로 떨어지는 간헐 실패를 냈다.
+async fn setup_virtual() -> zbus::Result<Harness> {
+    setup_full(true, true).await
+}
+
+async fn setup_full(collect_signals: bool, virtual_clock: bool) -> zbus::Result<Harness> {
     // 호스트 설정·데이터 디렉터리 격리 — 프로세스 전체에서 한 번만 (edition 2021 — set_var 는 안전 함수)
     let tmp = HOME.get_or_init(|| {
         let tmp = tempfile::tempdir().expect("tempdir");
@@ -81,8 +94,12 @@ async fn setup_with(collect_signals: bool) -> zbus::Result<Harness> {
     )?;
 
     let (notify_tx, _notify_rx) = mpsc::channel(16);
-    let engine_tx = spawn_engine_worker(Config::default(), notify_tx);
-    let svc = InputMethodService::new(Config::default(), engine_tx, server.clone());
+    let clock = virtual_clock.then(TestClock::new);
+    let engine_tx = spawn_engine_worker_with_clock(Config::default(), notify_tx, clock.clone());
+    let mut svc = InputMethodService::new(Config::default(), engine_tx, server.clone());
+    if let Some(c) = &clock {
+        svc = svc.with_test_clock(c.clone());
+    }
     server.object_server().at(INPUT_METHOD_PATH, svc).await?;
 
     // 시그널 수신은 호출 전에 구독해 둔다.
@@ -97,7 +114,7 @@ async fn setup_with(collect_signals: bool) -> zbus::Result<Harness> {
         )
         .await?;
     let path: String = reply.body().deserialize()?;
-    Ok(Harness { server, client, path, signals })
+    Ok(Harness { server, client, path, signals, clock })
 }
 
 impl Harness {
@@ -171,6 +188,42 @@ impl Harness {
                 out.push(msg);
             }
         }
+        out
+    }
+
+    /// 앞서 보낸 응답 없는 호출(`surrounding`·`hint`·`caps`)을 워커가 모두 처리했음을 보장한다.
+    /// 가상 시계는 호출 순서와 무관하게 즉시 움직이므로, 시계를 보내기 전에 이것으로 순서를 고정한다.
+    /// `SetContentType(Normal)` 은 워커를 거치는 응답 있는 호출이고 상태를 바꾸지 않는다(멱등) — 한자키
+    /// 보류를 취소하는 키 입력과 달리 보류 중에도 쓸 수 있다.
+    async fn barrier(&self) -> zbus::Result<()> {
+        self.client
+            .call_method(None::<&str>, self.path.as_str(), Some(IC_IFACE), "SetContentType", &(0u32,))
+            .await?;
+        Ok(())
+    }
+
+    /// 가상 시계를 `ms` 만큼 보낸다(`setup_virtual` 하네스 전용).
+    fn advance(&self, ms: u64) {
+        self.clock.as_ref().expect("가상 시계 하네스 아님").advance(ms);
+    }
+
+    /// 팝업 시그널이 처음 도착할 때까지(넉넉한 상한 10초) 기다린 뒤, 그 묶음의 나머지를 유휴까지 수집한다.
+    /// 가상 시계로 기한을 넘긴 직후 "곧 오는" 팝업을 부하와 무관하게 받는다 — 고정 창 수집은 스케줄이
+    /// 밀리면 놓친다.
+    async fn wait_popup(&mut self) -> Vec<Message> {
+        let mut out = vec![];
+        let stream = self.signals.as_mut().expect("시그널 수집이 꺼진 하네스");
+        let end = tokio::time::Instant::now() + Duration::from_secs(10);
+        while let Ok(Some(Ok(msg))) = tokio::time::timeout_at(end, stream.next()).await {
+            if msg.message_type() == Type::Signal {
+                let popup = is_popup_signal(&msg);
+                out.push(msg);
+                if popup {
+                    break;
+                }
+            }
+        }
+        out.extend(self.drain_signals().await);
         out
     }
 
@@ -341,19 +394,20 @@ fn is_popup_signal(m: &Message) -> bool {
 /// 재판정해 같은 InputContext path 로 한자 팝업을 낸다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn defer_stale_then_report_opens_hanja() -> zbus::Result<()> {
-    let mut h = setup().await?;
+    let mut h = setup_virtual().await?;
     h.caps(0x5).await?;
     h.surrounding("국어교육", 4).await?;
     h.hint(2, 0, 0).await?; // POINTER_PLAIN — 플래그 해제 + 낡음
     let (consumed, preedit, commit) = h.process_key(KEY_HANJA).await?;
     assert!(consumed && preedit.is_empty() && commit.is_empty(), "보류 응답은 consumed·빈 결과");
-    let early = h.collect_for(100).await;
+    // 가상 시계는 흐르지 않으므로 기한(150ms)은 오지 않는다 — 보류 중에는 팝업이 없고, 보고가 재판정한다.
+    let early = h.collect_for(50).await;
     assert!(!early.iter().any(is_popup_signal), "보류 중에는 팝업 없음: {:?}", members(&early));
-
     h.surrounding("국어교육", 4).await?;
     let sigs = h.drain_signals().await;
     assert_eq!(hanja_popup_targets(&sigs), vec!["국어교육"], "{:?}", members(&sigs));
     assert!(!has_emoji_popup(&sigs), "{:?}", members(&sigs));
+    assert_eq!(sigs.iter().filter(|m| is_popup_signal(m)).count(), 1, "팝업은 한 번만: {:?}", members(&sigs));
     // 늦게 열린 팝업도 평소 팝업처럼 확정된다.
     assert_eq!(h.select_hanja(0).await?, "國語敎育");
     Ok(())
@@ -362,13 +416,18 @@ async fn defer_stale_then_report_opens_hanja() -> zbus::Result<()> {
 /// 보고가 오지 않으면 기한(150ms)에 이모지 폴백.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn defer_stale_deadline_opens_emoji() -> zbus::Result<()> {
-    let mut h = setup().await?;
+    let mut h = setup_virtual().await?;
     h.caps(0x5).await?;
     h.surrounding("국어교육", 4).await?;
     h.hint(2, 0, 0).await?;
     let (consumed, _p, _c) = h.process_key(KEY_HANJA).await?;
     assert!(consumed);
-    let sigs = h.drain_signals().await;
+    // 기한 직전(149ms)까지는 폴백이 없다 — 가상 시계라 부하와 무관하게 결정적.
+    h.advance(149);
+    let early = h.collect_for(50).await;
+    assert!(!early.iter().any(is_popup_signal), "기한 전에는 팝업 없음: {:?}", members(&early));
+    h.advance(1);
+    let sigs = h.wait_popup().await;
     assert!(hanja_popup_targets(&sigs).is_empty(), "{:?}", members(&sigs));
     assert!(has_emoji_popup(&sigs), "{:?}", members(&sigs));
     Ok(())
@@ -377,7 +436,7 @@ async fn defer_stale_deadline_opens_emoji() -> zbus::Result<()> {
 /// R10: 보류 중 다른 키가 오면 보류가 취소된다 — 팝업은 나오지 않고 그 키는 정상 처리된다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn defer_cancelled_by_other_key() -> zbus::Result<()> {
-    let mut h = setup().await?;
+    let mut h = setup_virtual().await?;
     h.caps(0x5).await?;
     h.surrounding("국어교육", 4).await?;
     h.hint(2, 0, 0).await?;
@@ -391,6 +450,7 @@ async fn defer_cancelled_by_other_key() -> zbus::Result<()> {
         commit.chars().count()
     );
     // 보류 기한(150ms)과 늦은 보고가 지나가도 팝업은 없다.
+    h.advance(200);
     h.surrounding("국어교육", 4).await?;
     let sigs = h.drain_signals().await;
     assert!(!sigs.iter().any(is_popup_signal), "{:?}", members(&sigs));
@@ -401,17 +461,23 @@ async fn defer_cancelled_by_other_key() -> zbus::Result<()> {
 /// 보류 중 같은 커서의 재송신(이동 아님)이 와도 일찍 이모지로 떨어지지 않고 안정 시각까지 기다린다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn defer_settle_after_click_then_hanja() -> zbus::Result<()> {
-    let mut h = setup().await?;
+    let mut h = setup_virtual().await?;
     h.caps(0x5).await?;
     h.hint(6, 0, 0).await?; // FIELD_FOCUS
     h.surrounding("국어교육", 0).await?; // 기준점
-    let _ = h.collect_for(330).await; // 포커스 뒤 SETTLE 이 지나야 이동이 클릭으로 센다
+    h.barrier().await?;
+    h.advance(330); // 포커스 뒤 SETTLE 이 지나야 이동이 클릭으로 센다
     h.surrounding("국어교육", 4).await?; // 키 없는 커서 이동(클릭)
     assert!(h.process_key(KEY_HANJA).await?.0);
-    let early = h.collect_for(100).await;
+    h.advance(100);
+    let early = h.collect_for(50).await;
     assert!(!early.iter().any(is_popup_signal), "안정 대기 중 팝업 없음: {:?}", members(&early));
     h.surrounding("국어교육", 4).await?; // 재송신 — 이동 아님, 계속 대기
-    let sigs = h.drain_signals().await;
+    let still = h.collect_for(50).await;
+    assert!(!still.iter().any(is_popup_signal), "재송신으로 일찍 열리면 안 됨: {:?}", members(&still));
+    h.barrier().await?;
+    h.advance(200); // 안정 시각(이동 + 300ms) 도달
+    let sigs = h.wait_popup().await;
     assert_eq!(hanja_popup_targets(&sigs), vec!["국어교육"], "{:?}", members(&sigs));
     assert!(!has_emoji_popup(&sigs), "{:?}", members(&sigs));
     Ok(())
@@ -421,19 +487,23 @@ async fn defer_settle_after_click_then_hanja() -> zbus::Result<()> {
 /// 깨어 새 기한까지 다시 잔다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn defer_settle_second_move_extends_deadline() -> zbus::Result<()> {
-    let mut h = setup().await?;
+    let mut h = setup_virtual().await?;
     h.caps(0x5).await?;
     h.hint(6, 0, 0).await?;
     h.surrounding("국어교육", 0).await?;
-    let _ = h.collect_for(330).await;
-    h.surrounding("국어교육", 4).await?; // 이동 1
+    h.barrier().await?;
+    h.advance(330);
+    h.surrounding("국어교육", 4).await?; // 이동 1 (기한 = +300)
     assert!(h.process_key(KEY_HANJA).await?.0);
-    let _ = h.collect_for(100).await;
-    h.surrounding("국어교육", 3).await?; // 이동 2 — 안정 시각이 +300 뒤로
-    // 옛 기한(이동 1 + 300ms)이 지나도 아직 팝업이 없어야 한다.
-    let mid = h.collect_for(230).await;
+    h.advance(100);
+    h.surrounding("국어교육", 3).await?; // 이동 2 — 안정 시각이 +300 뒤로 (이동 1 기준 +400)
+    h.barrier().await?;
+    // 옛 기한(이동 1 + 300ms)을 넘겨도 아직 팝업이 없어야 한다.
+    h.advance(230);
+    let mid = h.collect_for(150).await;
     assert!(!mid.iter().any(is_popup_signal), "연장된 기한 전에는 팝업 없음: {:?}", members(&mid));
-    let sigs = h.drain_signals().await;
+    h.advance(70); // 연장된 기한(이동 1 + 400) 도달
+    let sigs = h.wait_popup().await;
     assert_eq!(hanja_popup_targets(&sigs).len(), 1, "{:?}", members(&sigs));
     assert!(!has_emoji_popup(&sigs), "{:?}", members(&sigs));
     Ok(())
@@ -443,7 +513,7 @@ async fn defer_settle_second_move_extends_deadline() -> zbus::Result<()> {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn defer_cancelled_by_reset_destroy_and_pointer() -> zbus::Result<()> {
     for how in ["Reset", "Destroy", "Pointer"] {
-        let mut h = setup().await?;
+        let mut h = setup_virtual().await?;
         h.caps(0x5).await?;
         h.surrounding("국어교육", 4).await?;
         h.hint(2, 0, 0).await?;
@@ -454,6 +524,10 @@ async fn defer_cancelled_by_reset_destroy_and_pointer() -> zbus::Result<()> {
                 h.call0(m).await?;
             }
         }
+        if how == "Pointer" {
+            h.barrier().await?; // 응답 없는 힌트가 처리된 뒤에 시계를 보낸다(Reset·Destroy 는 응답 있는 호출)
+        }
+        h.advance(200); // 기한이 지나도 취소된 보류는 되살아나지 않는다
         h.surrounding("국어교육", 4).await?; // 늦은 보고도 팝업을 만들지 못한다
         let sigs = h.drain_signals().await;
         assert!(!sigs.iter().any(is_popup_signal), "{how}: {:?}", members(&sigs));

@@ -457,6 +457,8 @@ pub struct InputMethodService {
     contexts: ContextRegistry,
     /// 알림 채널 송신 측 (`TriggerAction("notify_test")` 용). `with_notify` 로 주입.
     notify_tx: Option<mpsc::Sender<NotifyOut>>,
+    /// 시험 전용 가상 시계(`with_test_clock`) — 한자키 판정 보류 타이머가 실시간 대신 쓴다. 실서비스는 `None`.
+    test_clock: Option<Arc<crate::engine_worker::TestClock>>,
 }
 
 /// 프런트엔드 이름 → 등록자(호출자 unique name) 집합.
@@ -602,7 +604,15 @@ impl InputMethodService {
             active_frontends: Arc::new(RwLock::new(FrontendMap::new())),
             contexts: ContextRegistry::new(),
             notify_tx: None,
+            test_clock: None,
         }
+    }
+
+    /// 시험 전용: 한자키 판정 보류 타이머가 `clock`(워커와 같은 인스턴스)을 보게 한다.
+    /// 실시간 sleep 없이 기한·안정 창을 결정적으로 시험하기 위한 것이며 데몬은 쓰지 않는다.
+    pub fn with_test_clock(mut self, clock: Arc<crate::engine_worker::TestClock>) -> Self {
+        self.test_clock = Some(clock);
+        self
     }
 
     /// 알림 채널을 연결하고 백그라운드 태스크 2개를 띄운다 (데몬 기동 시 한 번).
@@ -709,7 +719,7 @@ impl InputMethodService {
             .ok();
 
         // InputContext 핸들러를 DBus에 등록
-        let handler = InputContextHandler::new(
+        let mut handler = InputContextHandler::new(
             id,
             client_name.to_string(),
             self.engine_tx.clone(),
@@ -718,6 +728,7 @@ impl InputMethodService {
             Arc::clone(&self.last_active_input_context_path),
             self.contexts.clone(),
         );
+        handler.test_clock = self.test_clock.clone();
         let obj_path = zbus::zvariant::ObjectPath::try_from(path.as_str())
             .map_err(|e| zbus::fdo::Error::Failed(format!("Invalid path: {}", e)))?;
         self.connection
@@ -2360,6 +2371,8 @@ pub struct InputContextHandler {
     last_active_input_context_path: Arc<std::sync::Mutex<Option<String>>>,
     /// 컨텍스트 소유자 레지스트리 (`InputMethodService` 와 동일 핸들). `destroy` 가 제거한다.
     contexts: ContextRegistry,
+    /// 시험 전용 가상 시계 (`InputMethodService::with_test_clock`). 실서비스는 `None`.
+    test_clock: Option<Arc<crate::engine_worker::TestClock>>,
 }
 
 /// `SetConfig` 로 들어온 키 목록 중 엔진이 버릴 표기를 데몬 로그에 남긴다.
@@ -2466,6 +2479,7 @@ impl InputContextHandler {
             last_cursor_rect,
             last_active_input_context_path,
             contexts,
+            test_clock: None,
         }
     }
 
@@ -2897,13 +2911,11 @@ impl InputContextHandler {
         let cursor_rect = Arc::clone(&self.cursor_rect);
         let gate = Arc::clone(&self.defer);
         let context_id = self.id;
+        let clock = self.test_clock.clone();
         tokio::spawn(async move {
             let mut deadline = deadline_ms;
             loop {
-                let now = crate::engine_worker::mono_ms();
-                if deadline > now {
-                    tokio::time::sleep(tokio::time::Duration::from_millis(deadline - now)).await;
-                }
+                crate::engine_worker::sleep_until_ms(clock.as_ref(), deadline).await;
                 // 재판정 한 번(요청~시그널 발행)을 발행 순서 잠금 안에서 한다 — `DeferGate` 주석 참조.
                 let order = gate.exclusive().await;
                 let (tx, rx) = oneshot::channel();
@@ -3214,7 +3226,7 @@ impl InputContextHandler {
                 "DBUS",
                 "[DBus] 한자키 판정 보류: context_id={}, wait_ms={}",
                 self.id,
-                deadline_ms.saturating_sub(crate::engine_worker::mono_ms())
+                deadline_ms.saturating_sub(crate::engine_worker::mono_ms_with(self.test_clock.as_ref()))
             );
             self.arm_defer(deadline_ms);
         }

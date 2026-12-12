@@ -17,6 +17,7 @@ btn_other_corpus: Other corpus
 btn_copy_result: Copy result
 toast_practice_done: Done — WPM %{wpm}, accuracy %{acc}%
 toast_copied: Result copied
+toast_layout_fallback: "Layout '%{name}' not found; showing the default 2-set layout"
 hint_ime_warning: Even with an IME enabled, the keymap shows ASCII keys only.
 hint_select_profile: Pick a profile on the left
 heatmap_title: Key error heatmap
@@ -114,3 +115,13 @@ toast_corpus_deleted: 'Deleted "%{name}"'
 toast_not_user_corpus: Built-in corpora cannot be changed — pick a user corpus
 toast_corpus_rename_failed: 'Rename failed — %{reason}'
 toast_corpus_delete_failed: 'Delete failed — %{reason}'
+
+# Selected-corpus management (menu, shortcuts), result copy, file picker, import failure reasons.
+menu_rename_corpus: Rename selected corpus…
+menu_delete_corpus: Delete selected corpus…
+help_shortcut_rename_corpus: Rename selected corpus
+help_shortcut_delete_corpus: Delete selected corpus
+result_copy_report: 'WPM %{wpm} / CPM %{cpm} / accuracy %{acc}% / errors %{errors} / time %{secs}s'
+file_filter_text: Text files (*.txt)
+reason_corpus_too_large: 'size %{size} bytes exceeds limit %{limit}'
+reason_clipboard_empty: 'empty clipboard (limit %{limit} bytes)'

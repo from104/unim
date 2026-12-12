@@ -68,9 +68,20 @@ pub fn build_window(app: &adw::Application) {
         .icon_name("preferences-system-symbolic")
         .tooltip_text(rust_i18n::t!("header_settings_tooltip"))
         .build();
-    btn_settings.connect_clicked(|_| {
-        let _ = std::process::Command::new("unim-settings").spawn();
-    });
+    {
+        // 토스트 오버레이는 약한 참조로 — 버튼 → 클로저 → 오버레이 순환을 피한다.
+        let toast_weak = toast.downgrade();
+        btn_settings.connect_clicked(move |_| {
+            if let Err(e) = std::process::Command::new("unim-settings").spawn() {
+                if let Some(toast) = toast_weak.upgrade() {
+                    toast.add_toast(adw::Toast::new(&rust_i18n::t!(
+                        "toast_settings_launch_failed",
+                        err = e.to_string()
+                    )));
+                }
+            }
+        });
+    }
     header.pack_end(&btn_settings);
 
     let btn_help = gtk::Button::builder()
@@ -224,10 +235,14 @@ pub fn build_window(app: &adw::Application) {
                 ));
                 return false;
             }
-            let res = state.editor.borrow_mut().as_mut().map(|e| e.save());
+            let res = {
+                let reg = state.registry.borrow();
+                state.editor.borrow_mut().as_mut().map(|e| e.save(&reg))
+            };
             match res {
                 Some(Ok(path)) => {
                     state.toast(&rust_i18n::t!("toast_saved", path = path.to_string_lossy()));
+                    warn_ignored_row1(&state);
                     *state.current_name.borrow_mut() =
                         state.editor.borrow().as_ref().map(|e| e.buf.name.clone());
                     state.registry.borrow_mut().scan();
@@ -238,7 +253,7 @@ pub fn build_window(app: &adw::Application) {
                     true
                 }
                 Some(Err(e)) => {
-                    state.toast(&rust_i18n::t!("toast_save_failed", err = e.to_string()));
+                    state.toast(&save_error_text(&e));
                     false
                 }
                 None => false,
@@ -338,6 +353,15 @@ pub fn build_window(app: &adw::Application) {
         }));
     }
 
+    // 단축키가 찾는 `win.*` 액션은 창 자신의 액션 맵에 있어야 한다. 위의 insert_action_group 은
+    // 헤더·본문 위젯에만 걸려 있어 창에 붙은 ShortcutController 가 액션을 못 찾았다(Ctrl+N·F1 등
+    // 전부 무반응). 같은 액션 객체를 창에도 등록한다 — 활성/비활성 상태는 공유된다.
+    for name in state.action_group.list_actions() {
+        if let Some(action) = state.action_group.lookup_action(&name) {
+            window.add_action(&action);
+        }
+    }
+
     // 단축키 컨트롤러.
     install_shortcuts(&window);
 
@@ -391,6 +415,15 @@ pub fn build_window(app: &adw::Application) {
 
     apply_css();
 
+    // 자판 목록(ProfileDropdown)의 강한 참조는 창이 쥔다 — 위 콜백들은 순환을 피하려고 약한
+    // 참조만 잡으므로, 여기서 쥐지 않으면 build_window 가 끝날 때 해제돼 선택·갱신이 모두 멎는다.
+    {
+        let keep_dropdown = dropdown.clone();
+        window.connect_destroy(move |_| {
+            let _ = &keep_dropdown;
+        });
+    }
+
     // 첫 자판 자동 선택.
     if let Some(first) = dropdown.first_selectable() {
         apply_profile_selection(state.clone(), &first);
@@ -401,14 +434,64 @@ pub fn build_window(app: &adw::Application) {
 
 /// 자판 선택 적용 — registry 에서 editor 재생성 + is_builtin 갱신 + UI 갱신.
 fn apply_profile_selection(state: SharedAppState, name: &str) {
-    let profile = state.registry.borrow().find_raw(name);
+    // inherits 가 있으면 상속 대상까지 해석해 연다(안 그러면 빈 자판으로 보이고 키 편집이 사라진다).
+    let (editor, inherit_err) = match state.registry.borrow().find_raw(name) {
+        Some(profile) => {
+            let (ed, err) = EditorState::with_registry(profile, &state.registry.borrow());
+            (Some(ed), err)
+        }
+        None => (None, None),
+    };
     *state.current_name.borrow_mut() = Some(name.to_string());
-    *state.editor.borrow_mut() = profile.map(EditorState::new);
+    *state.editor.borrow_mut() = editor;
+    if let Some(err) = inherit_err {
+        state.toast(&rust_i18n::t!("toast_inherits_unresolved", err = err));
+    }
 
     let is_builtin = is_builtin_selection(name, &state.registry.borrow());
     state.is_builtin.set(is_builtin);
 
     state.run_ui_refresh();
+}
+
+/// 두벌식 자판 1행에 한글이 적혀 있으면(엔진이 무시) 저장 뒤 경고 토스트.
+pub fn warn_ignored_row1(state: &SharedAppState) {
+    let warn = state
+        .editor
+        .borrow()
+        .as_ref()
+        .map(|e| unim_keymap_common::has_ignored_row1_hangul(&e.buf))
+        .unwrap_or(false);
+    if warn {
+        state.toast(&rust_i18n::t!("toast_row1_ignored"));
+    }
+    // 저장이 남긴 안내(상속 끊김·꺼진 규칙 세트 경고).
+    let notes = state
+        .editor
+        .borrow_mut()
+        .as_mut()
+        .map(|e| e.take_save_notes())
+        .unwrap_or_default();
+    for note in notes {
+        match note {
+            crate::state::editor_state::SaveNote::InheritanceBroken => {
+                state.toast(&rust_i18n::t!("toast_inheritance_broken"))
+            }
+            crate::state::editor_state::SaveNote::InactiveBroken(why) => {
+                state.toast(&rust_i18n::t!("toast_inactive_set_broken", err = why))
+            }
+        }
+    }
+}
+
+/// 저장 오류를 사용자 문장으로 — 엔진 거부는 별도 문구.
+pub fn save_error_text(e: &unim_keymap_common::SaveError) -> String {
+    match e {
+        unim_keymap_common::SaveError::Invalid(why) => {
+            rust_i18n::t!("toast_save_invalid", err = why.clone()).to_string()
+        }
+        other => rust_i18n::t!("toast_save_failed", err = other.to_string()).to_string(),
+    }
 }
 
 /// 윈도우에 단축키 컨트롤러 설치 (win.* 액션 트리거).

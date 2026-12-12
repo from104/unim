@@ -5,6 +5,7 @@
 //! 이 모듈은 엔진 스레드 실행 및 요청 처리를 담당합니다.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -1099,9 +1100,80 @@ fn cancel_hanja_if_active(engine: &mut InputEngine) -> Option<String> {
 }
 
 /// 코어에 넘기는 단조 ms — 프로세스 시작 기준(`Instant`). 코어는 시계를 읽지 않는다.
+///
+/// 가상 시계([`TestClock`])를 단 워커 스레드에서는 그 시계 값을 돌려준다(시험 전용 — 실서비스는 항상 실시계).
 pub(crate) fn mono_ms() -> u64 {
+    if let Some(ms) = WORKER_CLOCK.with(|c| c.borrow().as_ref().map(|c| c.now_ms())) {
+        return ms;
+    }
     static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
     START.get_or_init(Instant::now).elapsed().as_millis() as u64
+}
+
+/// 시험 전용 가상 시계. 한자키 판정 보류(150ms)·클릭 안정(300ms)처럼 **시간 창이 판정을 가르는**
+/// 경로를 실시간 sleep 없이 결정적으로 시험하려는 것이다 — 실시계 시험은 CPU 가 붐비면 스케줄이
+/// 밀려 기한이 먼저 지나 간헐 실패했다.
+///
+/// 시계는 스스로 흐르지 않는다. [`TestClock::advance`] 로만 앞으로 가며, 워커(`mono_ms`)와 서비스의
+/// 보류 타이머(`arm_defer`)가 같은 시계를 본다. `spawn_engine_worker_with_clock` 과
+/// `InputMethodService::with_test_clock` 에 같은 인스턴스를 넘겨 쓴다.
+pub struct TestClock {
+    now: std::sync::atomic::AtomicU64,
+    tick: tokio::sync::watch::Sender<u64>,
+}
+
+impl TestClock {
+    /// 새 가상 시계. 0 이 아닌 값에서 시작해 `saturating_sub` 류 경계가 0 에 붙지 않게 한다.
+    pub fn new() -> Arc<Self> {
+        const START_MS: u64 = 1_000_000;
+        let (tick, _) = tokio::sync::watch::channel(START_MS);
+        Arc::new(Self { now: std::sync::atomic::AtomicU64::new(START_MS), tick })
+    }
+
+    /// 현재 가상 시각(ms).
+    pub fn now_ms(&self) -> u64 {
+        self.now.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// 시계를 `ms` 만큼 앞으로 보내고, 기한을 기다리던 타이머를 깨운다.
+    pub fn advance(&self, ms: u64) {
+        let v = self.now.fetch_add(ms, std::sync::atomic::Ordering::SeqCst) + ms;
+        let _ = self.tick.send(v);
+    }
+}
+
+thread_local! {
+    /// 이 스레드(엔진 워커)가 쓰는 가상 시계. 없으면 실시계.
+    static WORKER_CLOCK: std::cell::RefCell<Option<Arc<TestClock>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// 단조 ms `deadline_ms` 가 될 때까지 잔다. 가상 시계가 있으면 시계가 그 시각까지 `advance` 될 때만
+/// 깨어난다(실시간으로는 흐르지 않음). 없으면 실시계 남은 시간만큼 `tokio::time::sleep`.
+pub(crate) async fn sleep_until_ms(clock: Option<&Arc<TestClock>>, deadline_ms: u64) {
+    match clock {
+        None => {
+            let now = mono_ms();
+            if deadline_ms > now {
+                tokio::time::sleep(Duration::from_millis(deadline_ms - now)).await;
+            }
+        }
+        Some(c) => loop {
+            // 구독 뒤에 시각을 다시 본다 — 그 사이 `advance` 가 와도 `changed()` 가 즉시 돌아온다.
+            let mut rx = c.tick.subscribe();
+            if c.now_ms() >= deadline_ms {
+                return;
+            }
+            if rx.changed().await.is_err() {
+                return;
+            }
+        },
+    }
+}
+
+/// 서비스 쪽에서 쓰는 현재 단조 ms — 가상 시계가 있으면 그 값.
+pub(crate) fn mono_ms_with(clock: Option<&Arc<TestClock>>) -> u64 {
+    clock.map_or_else(mono_ms, |c| c.now_ms())
 }
 
 /// pull 경로(`GetHanjaCandidates`)의 한자 변환 시작. 열려 있던 한자 팝업이 이 호출로
@@ -1378,6 +1450,28 @@ fn rollback_threshold_met(r: &RecentCorrection) -> bool {
     }
 }
 
+/// 영문 모드의 단어 경계 키(순방향 ATF 의 마지막 판정 기회)인가.
+///
+/// 맨 Space 가 영문 모드에서 소비되고 공백 하나를 확정 버퍼에 남긴 경우만이다. Enter·Tab 은
+/// 소비되지 않고 앱으로 그대로 전달되는 키라, 비동기로 도착하는 교정 시그널이 그 키 뒤에 적용돼
+/// 삭제가 어긋난다 — 경계로 보지 않는다(종전처럼 버퍼만 비운다). 수식 키(Ctrl/Alt/Super)가 붙은
+/// Space 는 단축키라 제외한다.
+fn is_forward_boundary_key(
+    key: KeyCode,
+    modifier: ModifierState,
+    mode: unim::config::InputCategory,
+    consumed: bool,
+    commit: Option<&str>,
+) -> bool {
+    key == KeyCode::Space
+        && mode == unim::config::InputCategory::English
+        && consumed
+        && !modifier.control
+        && !modifier.alt
+        && !modifier.super_key
+        && commit == Some(" ")
+}
+
 /// 역방향 AutoTypeFix의 최종 삭제 글자 수를 결정한다 — **P0 데이터 손실 가드**.
 ///
 /// word(라이브 조합) 모드에서는 한글 전체가 preedit(문서에 확정된 글자 0자)이므로
@@ -1518,9 +1612,21 @@ pub fn spawn_engine_worker(
     config: Config,
     notify_tx: mpsc::Sender<NotifyOut>,
 ) -> mpsc::Sender<EngineRequest> {
+    spawn_engine_worker_with_clock(config, notify_tx, None)
+}
+
+/// [`spawn_engine_worker`] 에 시험용 가상 시계를 다는 판(`None` 이면 실시계 — 실서비스 경로).
+pub fn spawn_engine_worker_with_clock(
+    config: Config,
+    notify_tx: mpsc::Sender<NotifyOut>,
+    clock: Option<Arc<TestClock>>,
+) -> mpsc::Sender<EngineRequest> {
     let (tx, rx) = mpsc::channel::<EngineRequest>(256);
 
     thread::spawn(move || {
+        if clock.is_some() {
+            WORKER_CLOCK.with(|c| *c.borrow_mut() = clock);
+        }
         run_engine_worker(rx, config, notify_tx);
     });
 
@@ -2136,7 +2242,19 @@ fn run_engine_worker(
                             .or_default();
 
                         // 알파벳 키면 버퍼에 추가
-                        if buf.push(key, modifier) {
+                        let pushed = buf.push(key, modifier);
+                        // 영문 모드의 단어 경계(Space) — 버퍼에 들어가지 않아 글자 키 판정이 못 본
+                        // 마지막 기회라 영어 단어 앞부분 대기 없이 한 번 더 판정한다
+                        // (thro=소개·antl=무시·rheo=고대). 교정이 없으면 종전처럼 버퍼를 비운다.
+                        let at_boundary = !pushed
+                            && is_forward_boundary_key(
+                                key,
+                                modifier,
+                                current_mode,
+                                result.consumed,
+                                commit.as_deref(),
+                            );
+                        if pushed || at_boundary {
                             // 시간 윈도우 밖 엔트리 제거 (방향별 독립 윈도우)
                             let window_ms = match current_mode {
                                 unim::config::InputCategory::English => {
@@ -2165,14 +2283,16 @@ fn run_engine_worker(
                             //     어긋나 역방향 교정이 엉뚱한 결과를 낸다.
                             // 리로드 직후 한 번 ATF 갱신을 건너뛰는 플래그는 이 어긋남
                             // 위험 때문에 채택하지 않았다.
-                            if let Some(ref c) = commit {
-                                buf.update_on_commit(c);
-                            }
-                            if let Some(ref p) = preedit {
-                                buf.update_on_preedit(p);
-                            } else if commit.is_some() {
-                                // commit은 있지만 preedit 변경 없음
-                                // (preedit이 이전 값 유지 — 변경 없으므로 건드리지 않음)
+                            if pushed {
+                                if let Some(ref c) = commit {
+                                    buf.update_on_commit(c);
+                                }
+                                if let Some(ref p) = preedit {
+                                    buf.update_on_preedit(p);
+                                } else if commit.is_some() {
+                                    // commit은 있지만 preedit 변경 없음
+                                    // (preedit이 이전 값 유지 — 변경 없으므로 건드리지 않음)
+                                }
                             }
 
                             // 라이브 조합(word 모드) 반영 — 코어가 이 값으로
@@ -2181,6 +2301,15 @@ fn run_engine_worker(
 
                             // 방향에 따라 감지 (blacklist 억제 게이트 포함)
                             let (outcome, direction) = match current_mode {
+                                unim::config::InputCategory::English if at_boundary => (
+                                    auto_typefix::check_forward_boundary_outcome_for_config(
+                                        buf,
+                                        atf_config,
+                                        &config,
+                                        &blacklist,
+                                    ),
+                                    Direction::Forward,
+                                ),
                                 unim::config::InputCategory::English => (
                                     auto_typefix::check_forward_outcome_for_config(
                                         buf,
@@ -2277,13 +2406,21 @@ fn run_engine_worker(
                                 // Ctrl+Z 되돌리기용 상태 저장.
                                 // 순방향 word 교정만 corrected 가 라이브 조합(문서 미확정)이다.
                                 // 역방향 word 는 corrected(영문)가 실제 커밋되므로 라이브가 아니다.
-                                let corrected_is_live =
-                                    fix.replace_composition && direction == Direction::Forward;
+                                // 단어 경계 교정은 단어 전체가 이미 문서에 확정(공백 포함)되므로 라이브가
+                                // 아니고, 되돌리기는 뒤따른 공백까지 함께 지우고 되살려야 한다.
+                                let boundary_tail = if fix.at_boundary {
+                                    commit.clone().unwrap_or_default()
+                                } else {
+                                    String::new()
+                                };
+                                let corrected_is_live = !fix.at_boundary
+                                    && fix.replace_composition
+                                    && direction == Direction::Forward;
                                 undo_states.insert(
                                     context_id,
                                     UndoState {
-                                        corrected: fix.corrected.clone(),
-                                        original: fix.original.clone(),
+                                        corrected: format!("{}{}", fix.corrected, boundary_tail),
+                                        original: format!("{}{}", fix.original, boundary_tail),
                                         observed_at: Instant::now(),
                                         corrected_is_live,
                                     },
@@ -2373,8 +2510,29 @@ fn run_engine_worker(
                                 // 교정 후 버퍼 초기화
                                 buf.clear();
 
-                                // 순방향: 엔진에 replay하여 preedit 상태 생성
-                                if !fix.replay_keys.is_empty() {
+                                if fix.at_boundary {
+                                    // 단어 경계 교정: 앱에는 입력한 영문 N자가 그대로 있고(경계 키의
+                                    // 공백은 억제돼 아직 없다) 조합은 남기지 않는다. N자를 지우고
+                                    // 교정 단어 + 경계 키(공백)를 한 번에 확정한다 — 공백이 교정
+                                    // 앞서 앱에 닿아 삭제에 휘말리지 않는다. 엔진은 영문 조합이
+                                    // 없으므로 reset 후 카테고리·word 게이트만 재동기한다.
+                                    let current_category = engine.input_category();
+                                    engine.reset();
+                                    engine.set_input_category(current_category);
+                                    let desired = context_desired_word_mode(
+                                        &config,
+                                        &context_windows,
+                                        context_id,
+                                    );
+                                    engine.set_word_mode(desired);
+                                    preedit = Some(String::new());
+                                    Some((
+                                        fix.delete_chars,
+                                        format!("{}{}", fix.commit_text, boundary_tail),
+                                        String::new(),
+                                    ))
+                                } else if !fix.replay_keys.is_empty() {
+                                    // 순방향: 엔진에 replay하여 preedit 상태 생성
                                     // 엔진 리셋 (조합 상태 초기화). InputEngine::new 재생성
                                     // (≈6.45MB 한자사전 재파싱) 대신 reset()+카테고리·word 재동기.
                                     // reset 은 accumulate_word 를 보존하므로(engine.rs) word
@@ -2506,6 +2664,10 @@ fn run_engine_worker(
                                 // 교정 안 됨 → 사용자가 다른 알파벳 키를 계속 입력한 상황.
                                 // 직전 교정에 대한 Ctrl+Z 되돌리기 여지는 사라졌으므로 undo 상태 폐기.
                                 undo_states.remove(&context_id);
+                                // 경계 키는 단어를 끝낸 것이므로 버퍼도 비운다(비알파벳 키와 동일).
+                                if at_boundary {
+                                    buf.clear();
+                                }
                                 None
                             }
                         } else {

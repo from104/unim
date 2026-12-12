@@ -8,6 +8,31 @@ use std::time::{Duration, Instant};
 
 use crate::protocol::voice_wire::{self, HotkeyFailure};
 
+// ── UI 언어 ──────────────────────────────────────────────────────────
+
+/// OS UI 언어가 한국어인가 — 처음 한 번만 조회해 캐시한다(막대 글이 프레임마다 묻는다).
+/// Windows 가 아니면(Linux 테스트) 한국어로 본다. 글 선택 자체는 `*_in(ko)` 순수 함수가 맡는다.
+pub fn ui_ko() -> bool {
+    #[cfg(windows)]
+    {
+        static KO: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        *KO.get_or_init(unim_windows_common::help::ui_language_is_korean)
+    }
+    #[cfg(not(windows))]
+    {
+        true
+    }
+}
+
+/// 한국어/영어 글 고르기.
+pub fn pick(ko: bool, ko_text: &'static str, en_text: &'static str) -> &'static str {
+    if ko {
+        ko_text
+    } else {
+        en_text
+    }
+}
+
 // ── 막대 모양 ────────────────────────────────────────────────────────
 
 /// 막대 모양 8가지(Linux `Look` 과 1:1) + 허브가 직접 띄우는 안내 하나.
@@ -45,17 +70,26 @@ impl Look {
         matches!(self, Look::Listening | Look::Speaking | Look::Processing)
     }
 
-    /// 제목·부제(결과 글 제외). Done 의 부제는 호출자가 입력 글로 채운다.
+    /// 제목·부제(결과 글 제외). Done 의 부제는 호출자가 입력 글로 채운다. 현재 UI 언어 기준.
     pub fn texts(self) -> (&'static str, &'static str) {
+        self.texts_in(ui_ko())
+    }
+
+    /// `texts` 의 언어 지정판. 영문은 Linux 확장·팝업 서비스(en.po/en.yml)와 같은 문구다.
+    pub fn texts_in(self, ko: bool) -> (&'static str, &'static str) {
+        let p = |k, e| pick(ko, k, e);
         match self {
-            Look::Loading => ("준비 중", "음성 모델을 올리고 있어요"),
-            Look::Listening => ("말씀하세요", "듣고 있어요"),
-            Look::Speaking => ("듣는 중", "말을 멈추면 입력해요"),
-            Look::Processing => ("인식 중", "글로 바꾸고 있어요"),
-            Look::Done => ("입력함 ✓", ""),
-            Look::Refused => ("입력 못 함", "입력칸을 눌러 주세요"),
-            Look::Unclear => ("못 알아들었어요", "다시 말해 주세요"),
-            Look::NoModel => ("음성 모델이 없어요", "눌러서 설정에서 받기"),
+            Look::Loading => (p("준비 중", "Preparing"), p("음성 모델을 올리고 있어요", "Loading the speech model")),
+            Look::Listening => (p("말씀하세요", "Speak now"), p("듣고 있어요", "Listening for speech")),
+            Look::Speaking => (p("듣는 중", "Listening"), p("말을 멈추면 입력해요", "Pause to enter it")),
+            Look::Processing => (p("인식 중", "Recognizing"), p("글로 바꾸고 있어요", "Turning speech into text")),
+            Look::Done => (p("입력함 ✓", "Entered ✓"), ""),
+            Look::Refused => (p("입력 못 함", "Not entered"), p("입력칸을 눌러 주세요", "Click a text field")),
+            Look::Unclear => (p("못 알아들었어요", "Didn't catch that"), p("다시 말해 주세요", "Please say it again")),
+            Look::NoModel => (
+                p("음성 모델이 없어요", "No voice model yet"),
+                p("눌러서 설정에서 받기", "Click to download in Settings"),
+            ),
             Look::Notice | Look::MicPermission => ("", ""),
         }
     }
@@ -118,18 +152,37 @@ pub const MIC_PRIVACY_URI: &str = "ms-settings:privacy-microphone";
 
 /// `voice_error.kind` → 큰 막대 모양과 두 줄 글(`제목\n부제`). 모르는 kind 는 `mic_other`.
 pub fn mic_error_notice(kind: &str) -> (Look, &'static str) {
+    mic_error_notice_in(kind, ui_ko())
+}
+
+/// `mic_error_notice` 의 언어 지정판.
+pub fn mic_error_notice_in(kind: &str, ko: bool) -> (Look, &'static str) {
     use voice_wire::error_kind::*;
     match kind {
         MIC_PERMISSION => (
             Look::MicPermission,
-            "마이크를 쓸 수 없어요\nWindows 설정 → 개인 정보 → 마이크에서 허용해 주세요",
+            pick(
+                ko,
+                "마이크를 쓸 수 없어요\nWindows 설정 → 개인 정보 → 마이크에서 허용해 주세요",
+                "Can't use the microphone\nAllow it in Windows Settings → Privacy → Microphone",
+            ),
         ),
         MIC_BUSY => (
             Look::Notice,
-            "마이크를 다른 앱이 쓰고 있어요\n잠시 뒤 다시 해 주세요",
+            pick(
+                ko,
+                "마이크를 다른 앱이 쓰고 있어요\n잠시 뒤 다시 해 주세요",
+                "Another app is using the microphone\nPlease try again shortly",
+            ),
         ),
-        MIC_MISSING => (Look::Notice, "마이크가 없어요\n마이크를 연결해 주세요"),
-        _ => (Look::Notice, "마이크를 열지 못했어요\n로그를 확인해 주세요"),
+        MIC_MISSING => (
+            Look::Notice,
+            pick(ko, "마이크가 없어요\n마이크를 연결해 주세요", "No microphone found\nPlease connect a microphone"),
+        ),
+        _ => (
+            Look::Notice,
+            pick(ko, "마이크를 열지 못했어요\n로그를 확인해 주세요", "Couldn't open the microphone\nPlease check the log"),
+        ),
     }
 }
 
@@ -460,14 +513,64 @@ pub fn commit_gate(g: &GateInput) -> Result<(), &'static str> {
 
 /// 단축키 등록 실패 토스트 본문. 실패가 없으면 None.
 pub fn hotkey_toast_text(failed: &[HotkeyFailure]) -> Option<String> {
+    hotkey_toast_text_in(failed, ui_ko())
+}
+
+/// `hotkey_toast_text` 의 언어 지정판.
+pub fn hotkey_toast_text_in(failed: &[HotkeyFailure], ko: bool) -> Option<String> {
     if failed.is_empty() {
         return None;
     }
     let list: Vec<&str> = failed.iter().map(|f| f.combo.as_str()).collect();
-    Some(format!(
-        "단축키 {} 를 다른 프로그램이 쓰고 있어요 — 설정 → 음성 입력에서 바꾸세요",
-        list.join(", ")
-    ))
+    let list = list.join(", ");
+    Some(if ko {
+        format!("단축키 {list} 를 다른 프로그램이 쓰고 있어요 — 설정 → 음성 입력에서 바꾸세요")
+    } else {
+        format!("Hotkey {list} is used by another program — change it in Settings → Voice input")
+    })
+}
+
+// ── 허브·막대가 직접 띄우는 안내 글 (UI 언어 따라) ──────────────────────
+
+/// 토스트·알림 제목.
+pub fn toast_title() -> &'static str {
+    pick(ui_ko(), "음성 입력", "Voice input")
+}
+
+/// 음성 프로그램이 계속 꺼져 포기했을 때의 토스트 본문.
+pub fn gave_up_text() -> &'static str {
+    pick(
+        ui_ko(),
+        "음성 입력 프로그램이 계속 꺼져요 — 다시 설치하거나 로그(%TEMP%\\unim-voice.log)를 확인해 주세요",
+        "The voice input program keeps stopping — reinstall it or check the log (%TEMP%\\unim-voice.log)",
+    )
+}
+
+/// 음성 프로그램과 UNIM 버전이 다를 때의 토스트 본문.
+pub fn version_mismatch_text() -> &'static str {
+    pick(
+        ui_ko(),
+        "음성 입력과 UNIM 의 버전이 달라요 — 둘 다 같은 버전으로 다시 설치해 주세요",
+        "Voice input and UNIM versions differ — reinstall both at the same version",
+    )
+}
+
+/// 단축키가 하나도 등록되지 않았을 때 큰 막대 안내(`제목\n부제`).
+pub fn hotkey_unusable_notice() -> &'static str {
+    pick(
+        ui_ko(),
+        "단축키를 쓸 수 없어요\n설정 → 음성 입력에서 바꾸세요",
+        "Can't use the hotkey\nChange it in Settings → Voice input",
+    )
+}
+
+/// 막대의 켜기 명령을 보내지 못했을 때 큰 막대 안내(`제목\n부제`).
+pub fn voice_unavailable_notice() -> &'static str {
+    pick(
+        ui_ko(),
+        "음성 입력을 쓸 수 없어요\n잠시 뒤 다시 시도해 주세요",
+        "Voice input is unavailable\nPlease try again shortly",
+    )
 }
 
 // ── 다시 띄우기 정책 ────────────────────────────────────────────────────
@@ -784,6 +887,56 @@ mod tests {
         let bar = Rect::new(900, 980, 120, 64);
         let (x, y) = menu_origin(&bar, (300, 400), &mons, 8);
         assert!(!overlaps(&Rect::new(x, y, 300, 400), &bar));
+    }
+
+    /// B2 — 끌기가 끝난 뒤 새로 누르면 판정이 처음부터 다시 시작해야 한다(끌기 상태가 새지 않음).
+    /// 톱니 위에서 끌기를 놓았다면 그 한 번은 토글이 아니고, 다음 누름은 보통 클릭으로 토글된다.
+    #[test]
+    fn drag_tracker_latches_and_fresh_press_is_click() {
+        let th = 8.0;
+        let mut t = DragTracker::default();
+        assert!(!t.update(3.0, 4.0, th), "임계값 미만은 클릭");
+        assert!(!t.is_dragging());
+        assert!(t.update(6.0, 8.0, th), "10px >= 8px 이면 끌기");
+        // 끌기는 한 번 시작되면 되돌아와도 유지된다(놓은 자리가 톱니 위여도 클릭이 아니다).
+        assert!(t.update(0.0, 0.0, th));
+        assert!(t.is_dragging());
+        // 다음 누름은 새 추적기 — 첫 클릭이 토글로 이어진다.
+        let mut next = DragTracker::default();
+        assert!(!next.is_dragging());
+        assert!(!next.update(0.0, 0.0, th));
+        assert!(!next.is_dragging());
+        // 임계값 경계: 정확히 8px 은 끌기.
+        assert!(DragTracker::default().update(8.0, 0.0, th));
+    }
+
+    #[test]
+    fn english_texts_match_linux_wording() {
+        assert_eq!(Look::Loading.texts_in(false), ("Preparing", "Loading the speech model"));
+        assert_eq!(Look::Listening.texts_in(false), ("Speak now", "Listening for speech"));
+        assert_eq!(Look::Speaking.texts_in(false), ("Listening", "Pause to enter it"));
+        assert_eq!(Look::Processing.texts_in(false), ("Recognizing", "Turning speech into text"));
+        assert_eq!(Look::Done.texts_in(false), ("Entered ✓", ""));
+        assert_eq!(Look::Refused.texts_in(false), ("Not entered", "Click a text field"));
+        assert_eq!(Look::Unclear.texts_in(false), ("Didn't catch that", "Please say it again"));
+        assert_eq!(Look::NoModel.texts_in(false), ("No voice model yet", "Click to download in Settings"));
+        assert_eq!(Look::Loading.texts_in(true).0, "준비 중");
+    }
+
+    #[test]
+    fn english_notices_keep_two_line_shape() {
+        use voice_wire::error_kind::*;
+        for k in [MIC_PERMISSION, MIC_BUSY, MIC_MISSING, MIC_OTHER] {
+            let (lk, en) = mic_error_notice_in(k, false);
+            let (lk_ko, ko) = mic_error_notice_in(k, true);
+            assert_eq!(lk, lk_ko, "{k}: 언어가 달라도 모양은 같다");
+            assert_eq!(en.lines().count(), 2, "{k}");
+            assert_ne!(en, ko, "{k}");
+            assert!(en.is_ascii() || en.contains('→'), "{k}: 영문에 한글 없음");
+        }
+        let f = [HotkeyFailure { combo: "Ctrl+Alt+Space".into(), ..Default::default() }];
+        let t = hotkey_toast_text_in(&f, false).unwrap();
+        assert!(t.starts_with("Hotkey Ctrl+Alt+Space ") && t.contains("Settings → Voice input"));
     }
 
     #[test]

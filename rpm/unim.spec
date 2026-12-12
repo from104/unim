@@ -413,7 +413,6 @@ fi
 %{_sysconfdir}/xdg/autostart/io.github.from104.unim.Indicator.desktop
 %{_datadir}/icons/hicolor/scalable/apps/io.github.from104.unim.Indicator.svg
 %{_mandir}/man1/unim-indicator.1*
-%{_datadir}/icons/hicolor/scalable/apps/io.github.from104.unim.Settings.svg
 %{_bindir}/unim-popup-service
 %{_datadir}/dbus-1/services/org.atit.unim.PopupService.service
 %{_mandir}/man1/unim-popup-service.1*

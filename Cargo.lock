@@ -6136,6 +6136,7 @@ dependencies = [
  "gtk4",
  "libadwaita",
  "rust-i18n",
+ "serde",
  "serde_json",
  "unim",
  "unim-keymap-common",

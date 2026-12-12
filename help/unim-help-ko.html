@@ -704,7 +704,7 @@ unim-cli dict hanja path                                   # 파일 위치
 <h4 id="user-guide--44-자동-오타-교정-autotypefix">4.4 자동 오타 교정 (AutoTypeFix)</h4>
 <p>타자가 모드를 잘못 둔 채 친 글을 자동으로 되살리는 기능. 두 방향이 있다.</p>
 <ul>
-<li><strong>Forward (영→한)</strong>: 한글 모드인 줄 알았는데 영문 모드라 <code>gksrmf</code>이 그대로 나가버린 경우 → 단어 경계(스페이스/구두점) 시점에 자동으로 <code>한글</code>로 교체.</li>
+<li><strong>Forward (영→한)</strong>: 한글 모드인 줄 알았는데 영문 모드라 <code>gksrmf</code>이 그대로 나가버린 경우 → 키가 분명히 한글로 읽히는 순간(보통 단어를 치는 도중) 자동으로 <code>한글</code>로 교체. 영어 단어의 앞부분처럼도 보이는 입력(예: <code>thro</code> — throw 의 앞부분)은 다음 키를 기다리고, 이어서 스페이스를 누르면 그 시점에 교정한다(<code>thro␣</code> → <code>소개 </code>). <code>the</code> 같은 완전한 영어 단어는 건드리지 않는다. Enter·Tab 은 교정을 일으키지 않는다.</li>
 <li><strong>Reverse (한→영)</strong>: 반대로 <code>ㅈㅐㅍㅁ</code>처럼 한글로 영타를 친 경우 → <code>wave</code>로 교체.</li>
 </ul>
 <h5 id="user-guide--억제-사전-blacklist--사용자-학습">억제 사전 (Blacklist) — 사용자 학습</h5>
@@ -1283,7 +1283,7 @@ xbindkeys      # 다시 시작
 <h4 id="faq--단계-1--관측">단계 1 — 관측</h4>
 <p>엔진은 사용자 키 입력을 모드별로 동시에 두 개의 가상 트랙(한글 트랙, 영어 트랙)으로 시뮬레이션한다. 예: 영문 모드에서 <code>gksrmf</code>이 들어오면 한글 트랙은 동시에 <code>한글</code>을 만든다.</p>
 <h4 id="faq--단계-2--트리거">단계 2 — 트리거</h4>
-<p>단어 경계(스페이스/구두점/Enter)가 들어왔을 때, 현재 모드와 다른 트랙이 「의미 있는 단어」를 만들었으면 교정 제안.</p>
+<p>현재 모드와 다른 트랙이 「의미 있는 단어」를 만든 순간 교정 제안. 영어 단어의 앞부분처럼도 보이는 입력(<code>thro</code> 는 throw 의 앞부분)은 다음 키를 기다리고, 스페이스가 마지막 기회다(<code>thro␣</code> → <code>소개 </code>). 완전한 영어 단어는 그대로 두며, Enter·Tab 은 교정을 일으키지 않는다.</p>
 <ul>
 <li>forward: 영문 모드인데 한글 트랙이 글자 만듦 → <code>gksrmf</code> → <code>한글</code></li>
 <li>reverse: 한글 모드인데 영어 트랙이 단어 만듦 → <code>ㅈㅐㅍㅁ</code> → <code>wave</code></li>

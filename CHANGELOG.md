@@ -37,6 +37,14 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - GNOME 50: the panel icon logged an error on every event, and a left click to switch Korean/English also opened the menu
 - Running `unim-daemon --replace` on a different session bus stopped the real session's daemon
 - Custom layouts (`~/.config/unim/layouts/`) typed with 2-beolsik keys instead of their own key map; the key map, per-key rules and 3-beolsik flag now come from the layout file (including `inherits`)
+- Space, Enter, language switch and focus changes dropped part of an uncombinable run of standalone jamo being composed (e.g. "ㅋㅋ", or "ㅏㄱ" on 3-beolsik); the whole run is now committed as shown. Applies to every layout, in both syllable and word modes
+- 2-beolsik: standalone consonants typed after a final consonant were shown and committed in reverse order and the next vowel attached to the wrong one (`gksfx␣` gave "한ㅌㄹ", and `gksfxk` gave "한탈" instead of "한ㄹ타"); they now appear in typed order
+- 3-beolsik: an uncombinable vowel+final run (e.g. "ㅏㅅ") was silently dropped when the next key started a new syllable; it is now kept
+- Auto-correct switched English words to Korean while they were still being typed (e.g. "auth" of "author"); it now waits for the next key when the input looks like the start of an English word, and corrects it when you press Space if it still reads as Korean (e.g. `thro␣` → `소개 `). Complete English words are left alone, and Enter/Tab do not trigger a correction
+- Turning off a layout rule set (such as vowel_strict) in the settings did not affect per-key rules; the engine now also follows a layout's `/` key replacement (`context_alt.to`)
+- GTK3/GTK4: apps logged a Pango warning every time a composing syllable was committed
+- Windows: settings changed while in English mode did not apply until a later key; the voice bar and gear panel are shown in English on non-Korean systems
+- Cancelling voice input briefly showed "listening"
 - Windows: changing the settings or a layout file switched the current Korean mode back to English
 - Auto-correct failed with 3-beolsik extended combinations (layout rule sets such as two-key final consonants); auto-correct now uses the same composition rules as typing
 - Keymap Studio: saved layouts apply immediately without restarting the daemon; it no longer overwrites other or built-in layout names, and asks before closing or switching with unsaved edits
