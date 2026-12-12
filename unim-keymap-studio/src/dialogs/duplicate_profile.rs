@@ -7,6 +7,7 @@ use gtk4::{self as gtk};
 use libadwaita::prelude::*;
 use libadwaita::{self as adw};
 
+use crate::helpers::name_validator::{conflict_message_key, validate_new_name, NameConflict};
 use crate::state::{EditorState, SharedAppState};
 
 pub fn open(parent: &impl IsA<gtk::Widget>, state: SharedAppState) {
@@ -41,6 +42,7 @@ pub fn open(parent: &impl IsA<gtk::Widget>, state: SharedAppState) {
     let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
     body.append(&list);
     dialog.set_extra_child(Some(&body));
+    super::submit_on_enter(&name_entry, &dialog, "ok");
 
     {
         let state = state.clone();
@@ -52,6 +54,17 @@ pub fn open(parent: &impl IsA<gtk::Widget>, state: SharedAppState) {
             if name.is_empty() {
                 state.toast(&rust_i18n::t!("rule_set_name_required"));
                 return;
+            }
+            let name = name.trim().to_string();
+            {
+                let conflict = validate_new_name(&name, &state.registry.borrow(), None);
+                if conflict != NameConflict::None {
+                    state.toast(&rust_i18n::t!(
+                        "toast_name_conflict",
+                        reason = rust_i18n::t!(conflict_message_key(conflict))
+                    ));
+                    return;
+                }
             }
             let mut copy = base.clone();
             copy.name = name.clone();

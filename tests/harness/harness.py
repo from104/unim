@@ -181,7 +181,7 @@ FDO_EXPECT = {
     "hints": {
         "transient": True,
         "urgency": 1,
-        "desktop-entry": "io.github.from104.unim.Settings",
+        "desktop-entry": "io.github.from104.unim.SettingsSlint",
         "category": "x-unim.input",
     },
 }

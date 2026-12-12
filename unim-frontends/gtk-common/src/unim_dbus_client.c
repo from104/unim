@@ -1219,6 +1219,13 @@ unim_keycode_name_to_gdk_keyval(const gchar *name)
         { "Escape",       0xff1b },
         { "Enter",        0xff0d },   /* GDK_KEY_Return */
         { "CapsLock",     0xffe5 },
+        /* 편집·이동 키 — 음성 입력 기본 단축키 Ctrl+Shift+Insert 가 이 표를 거친다. 빠지면 파싱이
+         * 실패해 immodule 의 idle 네비게이션 바이패스(Insert 포함)가 단축키를 데몬에 못 보낸다. */
+        { "Insert",       0xff63 },
+        { "Home",         0xff50 },
+        { "End",          0xff57 },
+        { "PageUp",       0xff55 },
+        { "PageDown",     0xff56 },
         { NULL, 0 }
     };
 

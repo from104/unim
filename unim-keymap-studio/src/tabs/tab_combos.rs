@@ -90,7 +90,10 @@ pub fn build(state: SharedAppState) -> gtk::Widget {
 
                 for (idx, t) in combos.iter().enumerate() {
                     let row = adw::ActionRow::builder()
-                        .title(format!("{} + {} → {}", t.first, t.second, t.result))
+                        .title(gtk::glib::markup_escape_text(&format!(
+                            "{} + {} → {}",
+                            t.first, t.second, t.result
+                        )))
                         .subtitle(format!("#{idx}"))
                         .build();
 

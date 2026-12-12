@@ -1322,11 +1322,13 @@ unim_im_context_get_preedit_string(GtkIMContext *context, char **str,
 {
     UnimIMContext *unim = UNIM_IM_CONTEXT(context);
 
-    if (unim->dbus_ctx) {
-        *str = unim_dbus_get_preedit(unim->dbus_ctx);
-    } else {
-        *str = g_strdup("");
-    }
+    /* 위젯에 마지막으로 알린 preedit(last_preedit)을 돌려준다 — DBus 캐시가 아니다.
+     * 캐시는 ProcessKeyEvent 응답 직후(commit 발사 전)에 이미 새 값으로 바뀐다.
+     * GtkText 는 commit 처리 중에 레이아웃을 다시 만들며 이 함수를 부르는데, 그때
+     * 새 캐시를 주면 위젯이 preedit-changed 로 받아 둔 옛 preedit 길이·커서와 어긋나
+     * pango_layout_get_cursor_pos 범위 초과(Pango-CRITICAL)가 난다. preedit-changed
+     * 를 쏘는 unim_emit_preedit 만 last_preedit 을 바꾸므로 둘은 항상 일치한다. */
+    *str = g_strdup(unim->last_preedit ? unim->last_preedit : "");
 
     if (attrs) {
         *attrs = pango_attr_list_new();

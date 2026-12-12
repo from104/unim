@@ -198,15 +198,12 @@ export class VoiceBar {
         this._render();
     }
 
-    /** UNIM 설정 앱을 띄운다(indicator.js 와 같은 방식). 없으면 GTK 설정 앱으로. */
+    /** UNIM 설정 앱을 띄운다(indicator.js 와 같은 방식). */
     _openSettings() {
-        for (const bin of ['unim-settings', 'unim-settings-gtk']) {
-            try {
-                GLib.spawn_async(null, [bin], null, GLib.SpawnFlags.SEARCH_PATH, null);
-                return;
-            } catch (e) {
-                unimLog('VOICE', `${bin} 실행 실패: ${e.message}`);
-            }
+        try {
+            GLib.spawn_async(null, ['unim-settings'], null, GLib.SpawnFlags.SEARCH_PATH, null);
+        } catch (e) {
+            unimLog('VOICE', `unim-settings 실행 실패: ${e.message}`);
         }
     }
 

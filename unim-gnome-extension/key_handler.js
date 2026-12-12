@@ -957,7 +957,7 @@ export class KeyHandler {
             const shift = (state & X11_SHIFT_MASK) !== 0;
             // Ctrl/Alt/Super 전무 → bypass 분기 자체에 안 들어오지만 방어적으로.
             if (!ctrl && !alt && !superKey) return false;
-            // 음성 입력 토글 단축키(`engine.voice.toggle_keys`, 기본 Super+Shift+A)도
+            // 음성 입력 토글 단축키(`engine.voice.toggle_keys`, 기본 Ctrl+Shift+Insert)도
             // 같은 문법·같은 우회 예외다 — 엔진이 소비하고 데몬이 Voice.Toggle 을 부른다.
             const lists = [
                 atf ? atf.toggle_enabled_keys : null,

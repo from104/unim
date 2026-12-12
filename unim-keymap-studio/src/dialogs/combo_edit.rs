@@ -6,7 +6,7 @@
 //!
 //! 저장 문자는 `jamo_catalog::combo_char` 규약(초·중성=호환, 종성=첫가끝).
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gtk4::prelude::*;
@@ -125,6 +125,8 @@ pub fn open(
         None
     };
 
+    // 카탈로그에 없는 글자(옛한글 등)는 편집 중에도 잃지 않도록 목록 끝에 그대로 덧붙인다.
+    let extras: Rc<RefCell<[Option<char>; 3]>> = Rc::new(RefCell::new([None; 3]));
     let make_dd = |scope: Scope| {
         let dd = gtk::DropDown::new(
             Some(jamo_catalog::combo_string_list(scope)),
@@ -137,25 +139,25 @@ pub fn open(
     let dd_second = make_dd(initial_scope);
     let dd_result = make_dd(initial_scope);
 
-    let preselect = |t: &RawTriple, scope: Scope, a: &gtk::DropDown, b: &gtk::DropDown, c: &gtk::DropDown| {
-        if let Some(ch) = t.first.chars().next() {
-            if let Some(i) = jamo_catalog::index_of_combo_char(scope, ch) {
-                a.set_selected(i);
-            }
-        }
-        if let Some(ch) = t.second.chars().next() {
-            if let Some(i) = jamo_catalog::index_of_combo_char(scope, ch) {
-                b.set_selected(i);
-            }
-        }
-        if let Some(ch) = t.result.chars().next() {
-            if let Some(i) = jamo_catalog::index_of_combo_char(scope, ch) {
-                c.set_selected(i);
-            }
-        }
-    };
     if let Some(t) = &existing {
-        preselect(t, initial_scope, &dd_first, &dd_second, &dd_result);
+        for (slot, (text, dd)) in [(&t.first, &dd_first), (&t.second, &dd_second), (&t.result, &dd_result)]
+            .into_iter()
+            .enumerate()
+        {
+            let Some(ch) = text.chars().next() else { continue };
+            match jamo_catalog::index_of_combo_char(initial_scope, ch) {
+                Some(i) => dd.set_selected(i),
+                None => {
+                    // 못 찾는 글자 — 끝에 덧붙여 고르고, 사용자가 바꾸지 않으면 그대로 저장된다.
+                    let model = jamo_catalog::combo_string_list(initial_scope);
+                    let at = model.n_items();
+                    model.append(&ch.to_string());
+                    dd.set_model(Some(&model));
+                    dd.set_selected(at);
+                    extras.borrow_mut()[slot] = Some(ch);
+                }
+            }
+        }
     }
 
     let row_first = adw::ActionRow::builder()
@@ -180,9 +182,11 @@ pub fn open(
         let dd_first = dd_first.clone();
         let dd_second = dd_second.clone();
         let dd_result = dd_result.clone();
+        let extras = extras.clone();
         combo.connect_selected_notify(move |c| {
             let s = scope_from_index(c.selected());
             scope.set(s);
+            *extras.borrow_mut() = [None; 3];
             dd_first.set_model(Some(&jamo_catalog::combo_string_list(s)));
             dd_second.set_model(Some(&jamo_catalog::combo_string_list(s)));
             dd_result.set_model(Some(&jamo_catalog::combo_string_list(s)));
@@ -204,16 +208,20 @@ pub fn open(
     {
         let state = state.clone();
         let scope = scope.clone();
+        let extras = extras.clone();
         dialog.connect_response(None, move |_, resp| {
             if resp != "ok" {
                 return;
             }
             let s = scope.get();
-            let pick = |dd: &gtk::DropDown| -> Option<char> {
-                jamo_catalog::entry_at(s, dd.selected()).map(|e| jamo_catalog::combo_char(s, &e))
+            let extras = extras.borrow();
+            let pick = |dd: &gtk::DropDown, slot: usize| -> Option<char> {
+                jamo_catalog::entry_at(s, dd.selected())
+                    .map(|e| jamo_catalog::combo_char(s, &e))
+                    .or(extras[slot])
             };
             let (Some(f), Some(sec), Some(r)) =
-                (pick(&dd_first), pick(&dd_second), pick(&dd_result))
+                (pick(&dd_first, 0), pick(&dd_second, 1), pick(&dd_result, 2))
             else {
                 return;
             };

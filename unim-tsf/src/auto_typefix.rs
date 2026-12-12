@@ -318,7 +318,14 @@ pub fn process_after_key(
     }
 
     // buf.push: 비알파벳 키면 false
-    if buf_push_key(&mut state.buf, keycode, modifier) {
+    let pushed = buf_push_key(&mut state.buf, keycode, modifier);
+    // 영문 모드의 단어 경계(Space) — 버퍼에 들어가지 않아 글자 키 판정이 못 본 마지막 기회라
+    // 영어 단어 앞부분 대기 없이 한 번 더 판정한다(thro=소개·antl=무시·rheo=고대). 교정이 없으면
+    // 종전처럼 버퍼를 비운다. 맨 Space 가 영문 모드에서 공백 하나를 확정한 경우만 해당한다
+    // (Enter·Tab 은 앱으로 그대로 전달되는 키라 제외 — Linux 데몬과 같은 정의).
+    let at_boundary = !pushed
+        && is_forward_boundary_key(keycode, modifier, current_mode, commit_str);
+    if pushed || at_boundary {
         // 시간 윈도우 expire
         let window_ms = match current_mode {
             InputCategory::English => atf_config.forward_time_window_ms,
@@ -326,12 +333,14 @@ pub fn process_after_key(
         };
         state.buf.expire(window_ms);
 
-        // commit/preedit 추적 (역방향용)
-        if let Some(c) = commit_str {
-            state.buf.update_on_commit(c);
-        }
-        if let Some(p) = preedit_str {
-            state.buf.update_on_preedit(p);
+        // commit/preedit 추적 (역방향용) — 경계 키(공백)는 추적 대상이 아니다.
+        if pushed {
+            if let Some(c) = commit_str {
+                state.buf.update_on_commit(c);
+            }
+            if let Some(p) = preedit_str {
+                state.buf.update_on_preedit(p);
+            }
         }
 
         // 라이브 조합(word 모드) 반영 — 코어 check_forward/check_reverse 가 이 값으로
@@ -341,12 +350,20 @@ pub fn process_after_key(
 
         // 방향별 check — 3분 판정(교정/억제/미해당). 억제 사유는 상황 알림 대상이다.
         let (outcome, direction) = match current_mode {
-            InputCategory::English => (
-                auto_typefix::check_forward_outcome(
+            InputCategory::English if at_boundary => (
+                auto_typefix::check_forward_boundary_outcome_for_config(
                     &state.buf,
                     atf_config,
-                    &config.engine.korean.layout,
-                    &config.engine.english.layout,
+                    config,
+                    &state.blacklist,
+                ),
+                Direction::Forward,
+            ),
+            InputCategory::English => (
+                auto_typefix::check_forward_outcome_for_config(
+                    &state.buf,
+                    atf_config,
+                    config,
                     &state.blacklist,
                 ),
                 Direction::Forward,
@@ -436,6 +453,10 @@ pub fn process_after_key(
         } else {
             // 교정 안 됨 → undo 상태 폐기
             state.undo = None;
+            // 경계 키는 단어를 끝낸 것이므로 버퍼도 비운다(비알파벳 키와 동일).
+            if at_boundary {
+                state.buf.clear();
+            }
             None
         };
 
@@ -452,10 +473,14 @@ pub fn process_after_key(
                 .map(|e| (e.keycode, e.modifier))
                 .collect();
 
+            // 경계 교정은 이 키의 공백이 이미 문서에 들어간 뒤라, 지우는 글자 수·되돌리기 문자열에
+            // 공백을 함께 센다.
+            let boundary_tail = if fix.at_boundary { commit_str.unwrap_or("") } else { "" };
+
             // undo 상태 저장 (engine_worker:782-789)
             state.undo = Some(UndoState {
-                corrected: fix.corrected.clone(),
-                original: fix.original.clone(),
+                corrected: format!("{}{}", fix.corrected, boundary_tail),
+                original: format!("{}{}", fix.original, boundary_tail),
                 observed_at: Instant::now(),
             });
 
@@ -496,11 +521,8 @@ pub fn process_after_key(
             // 한글 환산(화면 글자의 근사치)으로 만든다. 버퍼를 비우기 전에 캡처한다.
             let notify_before = match direction {
                 Direction::Forward => fix.original.clone(),
-                Direction::Reverse => unim::typefix::eng_to_kor(
-                    &state.buf.to_ascii_string(&config.engine.english.layout),
-                    &config.engine.korean.layout,
-                    &config.engine.english.layout,
-                ),
+                Direction::Reverse => unim::typefix::KoreanSimulator::cached(config)
+                    .convert(&state.buf.to_ascii_string(&config.engine.english.layout)),
             };
             state.notify_events.push(NotifyEvent::atf_corrected(
                 direction,
@@ -512,7 +534,24 @@ pub fn process_after_key(
             // 버퍼 초기화
             state.buf.clear();
 
-            if fix_has_replay {
+            if fix.at_boundary {
+                // 단어 경계(Space) 교정: 문서에는 영문 N자 + 방금 확정된 공백이 있고 조합은 없다.
+                // 둘을 지우고 교정 단어 + 공백을 확정한다. 엔진은 영문 조합이 없으므로 reset 뒤
+                // (교정 후 모드 = 한글) 카테고리·word 게이트만 재동기한다. 확정 문서 텍스트를
+                // 지우는 경로라 라이브 조합 치환(replace_composition)은 쓰지 않는다 — 삭제가
+                // 막힌 앱(Word 보유 영문 등)은 편집 실패 처리로 교정이 철회되고 영문이 남는다.
+                let current_cat = engine.input_category();
+                engine.reset();
+                engine.set_input_category(current_cat);
+                engine.set_word_mode(config.engine.korean.commit_unit == unim::config::CommitUnit::Word);
+                Some(AutoFixApply {
+                    delete_chars: fix.delete_chars + boundary_tail.chars().count() as u32,
+                    commit_text: format!("{}{}", fix.commit_text, boundary_tail),
+                    replay_preedit: String::new(),
+                    end_composition: false,
+                    replace_composition: false,
+                })
+            } else if fix_has_replay {
                 // 순방향 (영→한): 엔진 리셋 후 replay 재생 (engine_worker:849-880).
                 //
                 // Phase 4(word 모드 분기): 코어 word 모드(winword 게이트)였으면, 리셋한 엔진을
@@ -644,6 +683,24 @@ pub fn process_after_key(
 }
 
 // ── 내부 헬퍼 ─────────────────────────────────────────────────────────────────
+
+/// 영문 모드의 단어 경계 키(순방향 ATF 의 마지막 판정 기회)인가.
+///
+/// 맨 Space 가 영문 모드에서 공백 하나를 확정한 경우만이다(`commit_str == " "`). 수식 키
+/// (Ctrl/Alt/Super)가 붙은 Space 는 단축키라 제외한다.
+fn is_forward_boundary_key(
+    keycode: KeyCode,
+    modifier: ModifierState,
+    mode: InputCategory,
+    commit_str: Option<&str>,
+) -> bool {
+    keycode == KeyCode::Space
+        && mode == InputCategory::English
+        && !modifier.control
+        && !modifier.alt
+        && !modifier.super_key
+        && commit_str == Some(" ")
+}
 
 /// buf.push 래퍼: Space 는 KeystrokeBuffer 내부에서 이미 걸러지므로 그대로 위임.
 fn buf_push_key(buf: &mut KeystrokeBuffer, keycode: KeyCode, modifier: ModifierState) -> bool {

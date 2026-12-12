@@ -1,12 +1,12 @@
 //! 음성 입력 카드가 쓰는 기기 조사(GPU·마이크).
 //!
-//! Linux 는 `unim-gui-common` 의 조사기를 그대로 쓴다. 다른 OS 에는 그 크레이트가
-//! 없으므로(`Cargo.toml` 의 linux 전용 의존) 같은 이름의 자리표시를 둔다 — 조사를
-//! 하지 않으니 GPU 는 "확인 못 함"(설정을 막지 않음), 마이크는 시스템 기본 + 저장값뿐이다.
+//! Linux 는 `unim-gui-common` 의 조사기(pactl)를 그대로 쓴다. Windows 는 GPU 조사를 같은 크레이트의
+//! `unim-voice --list-devices` 로 하고, 마이크는 `unim-voice --list-mics`(`MicDevice`)를 [`AudioSource`]
+//! 로 옮겨 같은 `mic_choices` 규칙을 쓴다. 그 밖의 OS 는 조사하지 않는 자리표시다.
 
 #[cfg(target_os = "linux")]
 pub use unim_gui_common::audio_devices::{mic_choices, AudioSource};
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", windows))]
 pub use unim_gui_common::voice_devices::GpuProbe;
 
 #[cfg(not(target_os = "linux"))]
@@ -20,9 +20,11 @@ mod fallback {
     }
 
     /// GPU 조사 결과 — 이 OS 에서는 조사하지 않는다.
+    #[cfg(not(windows))]
     #[derive(Debug, Clone)]
     pub enum GpuProbe {}
 
+    #[cfg(not(windows))]
     impl GpuProbe {
         pub fn blocks_setting(&self) -> bool {
             match *self {}
@@ -59,9 +61,15 @@ mod fallback {
                 names.len() - 1
             }
         };
-        MicChoices { labels, names, selected }
+        MicChoices {
+            labels,
+            names,
+            selected,
+        }
     }
 }
 
+#[cfg(not(any(target_os = "linux", windows)))]
+pub use fallback::GpuProbe;
 #[cfg(not(target_os = "linux"))]
-pub use fallback::{mic_choices, AudioSource, GpuProbe};
+pub use fallback::{mic_choices, AudioSource};

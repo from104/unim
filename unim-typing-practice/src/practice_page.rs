@@ -23,19 +23,53 @@ use unim_keymap_common::keyboard_view::KeyboardView;
 
 use crate::active_layout;
 use crate::corpus::{self, CorpusEntry, CorpusKind, USER_CORPUS_MAX_BYTES};
-use crate::practice_engine::{align_input_to_target, PracticeSession};
+use crate::practice_engine::{target_char_marks, CharMark, PracticeSession};
 use crate::segmented_progress::SegmentedProgress;
 use crate::triangle_spinner::TriangleSpinner;
 
 const TICK_INTERVAL_MS: u32 = 100;
+/// Tab 으로 줄을 닫을 때, 입력기의 preedit 확정이 도착하길 기다리는 시간(ms).
+const TAB_COMMIT_WAIT_MS: u64 = 40;
+/// Tab 대체 경로가 조합 중 글자를 직접 덧붙인 뒤, 늦게 도착하는 같은 확정을 삼키는 최대 시간.
+const LATE_COMMIT_SWALLOW_MS: u64 = 500;
 /// 한 TargetLine 의 최대 글자 수 — 이보다 길면 띄어쓰기 단위로 잘라 별도 줄로.
 const MAX_CHARS_PER_LINE: usize = 30;
 
-// 라이트 토큰. 다크 자동 분기는 미해결 (design-brief.md §16).
-const COLOR_CORRECT: &str = "#1c66c9";
-const COLOR_WRONG: &str = "#d24e15";
-const COLOR_DIM: &str = "#b6b6b2";
-const COLOR_ACCENT_F: (f64, f64, f64) = (0.11, 0.40, 0.79); // #1c66c9
+/// 목표 문장 마크업·스파크라인 색 — Pango 마크업은 CSS 클래스를 못 쓰므로 라이트/다크
+/// 팔레트를 한곳에 모아 두고 현재 스타일(`adw::StyleManager`)에 맞춰 고른다.
+#[derive(Clone, Copy)]
+struct Palette {
+    correct: &'static str,
+    wrong: &'static str,
+    dim: &'static str,
+    accent: (f64, f64, f64),
+}
+
+const PALETTE_LIGHT: Palette = Palette {
+    correct: "#1c66c9",
+    wrong: "#d24e15",
+    dim: "#b6b6b2",
+    accent: (0.11, 0.40, 0.79),
+};
+const PALETTE_DARK: Palette = Palette {
+    correct: "#78aeed",
+    wrong: "#ff8a5c",
+    dim: "#77767b",
+    accent: (0.47, 0.68, 0.93),
+};
+
+fn palette(dark: bool) -> Palette {
+    if dark {
+        PALETTE_DARK
+    } else {
+        PALETTE_LIGHT
+    }
+}
+
+/// 지금 앱이 다크 스타일인지 (GTK 미초기화 환경에서는 라이트).
+fn current_palette() -> Palette {
+    palette(gtk::is_initialized() && adw::StyleManager::default().is_dark())
+}
 
 /// 메인 빌더 — 헤더바 위젯을 부착한 뒤 본문 위젯을 반환.
 pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
@@ -49,21 +83,13 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
     let en_code_slot: Rc<RefCell<String>> = Rc::new(RefCell::new(en_code_initial));
     let en_profile_slot: Rc<RefCell<Option<unim::keystroke::profile::LayoutProfile>>> =
         Rc::new(RefCell::new(en_profile_initial));
-    let display_name = profile_display_name(&profile, &layout_code);
-    let ko_part = if display_name == layout_code {
-        layout_code.clone()
-    } else {
-        format!("{} · {}", display_name, layout_code)
-    };
     let en_code = en_code_slot.borrow().clone();
-    let en_label = active_layout::english_layout_label(&en_code);
-    let en_part = if en_label == en_code {
-        en_code.clone()
-    } else {
-        format!("{} · {}", en_label, en_code)
-    };
-    // 한·영 자판 모두 표시 — 예: "두벌식 표준 · ko_2bulstd / QWERTY · en_qwerty".
-    let subtitle = format!("{ko_part} / {en_part}");
+    let subtitle = layout_subtitle(
+        &layout_code,
+        &profile,
+        &en_code,
+        en_profile_slot.borrow().as_ref(),
+    );
     let title_widget = adw::WindowTitle::new(&rust_i18n::t!("app_title"), &subtitle);
     header.set_title_widget(Some(&title_widget));
 
@@ -118,6 +144,21 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
         Some("win.import-corpus-clipboard"),
     );
     menu_model.append_section(None, &import_section);
+    // 선택한 사용자 지문 관리 — 키보드로 닿도록 메뉴·F2·단축키에도 둔다(행 아이콘은 보조).
+    let manage_section = gio::Menu::new();
+    let mi_rename = gio::MenuItem::new(
+        Some(&rust_i18n::t!("menu_rename_corpus")),
+        Some("win.rename-corpus"),
+    );
+    mi_rename.set_attribute_value("accel", Some(&"F2".to_variant()));
+    manage_section.append_item(&mi_rename);
+    let mi_delete = gio::MenuItem::new(
+        Some(&rust_i18n::t!("menu_delete_corpus")),
+        Some("win.delete-corpus"),
+    );
+    mi_delete.set_attribute_value("accel", Some(&"<Primary><Shift>Delete".to_variant()));
+    manage_section.append_item(&mi_delete);
+    menu_model.append_section(None, &manage_section);
     // 이름 변경/삭제는 코퍼스 드롭다운의 행 호버 시 우측 아이콘으로 노출 (set_list_factory).
 
     let popover_menu = gtk::PopoverMenu::from_model(Some(&menu_model));
@@ -190,23 +231,17 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
     let target_line_widgets: Rc<RefCell<Vec<TargetLineWidget>>> =
         Rc::new(RefCell::new(Vec::new()));
 
-    // InputField — 컨테이너 카드 + Entry(frame 없음) + IME 칩.
+    // InputField — 컨테이너 카드 + Entry(frame 없음). (IME 상태 칩은 갱신 경로가 없어 제거)
     let input_entry = gtk::Entry::builder()
         .placeholder_text(rust_i18n::t!("input_placeholder"))
         .hexpand(true)
         .has_frame(false)
         .build();
     input_entry.add_css_class("typing-input");
-    let ime_chip = gtk::Label::builder()
-        .label(rust_i18n::t!("ime_chip_hangul"))
-        .css_classes(["typing-ime-chip"])
-        .valign(gtk::Align::Center)
-        .build();
     let input_card = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     input_card.add_css_class("typing-input-card");
     input_card.set_hexpand(true);
     input_card.append(&input_entry);
-    input_card.append(&ime_chip);
 
     // 좌/우 컬럼 vbox 폐기 — 2×2 Grid 로 직접 attach (아래 columns 참조).
     // target_scroll, input_card, line_pos_card, stats_card, progress_card 는
@@ -570,18 +605,52 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
     key_ctrl.set_propagation_phase(gtk::PropagationPhase::Capture);
     {
         let slot = kbd_view_slot.clone();
-        key_ctrl.connect_key_pressed(move |_, key, _, _| {
-            slot.borrow().flash_key(key.into_glib());
+        // 누르는 순간 깜빡이고, 물리 키 위치로 칸을 찾는다(Shift 기호·비 QWERTY 영문 자판도 맞게).
+        key_ctrl.connect_key_pressed(move |_, key, keycode, _| {
+            let kv = crate::physical_key::qwerty_keyval_for_keycode(keycode)
+                .unwrap_or_else(|| key.into_glib());
+            slot.borrow().flash_key(kv);
             glib::Propagation::Proceed
         });
     }
+    body.add_controller(key_ctrl);
+
+    // 라이트/다크 전환을 따라 목표 문장·스파크라인 색을 다시 칠한다.
+    // 스타일 매니저는 앱 전역이므로 페이지(body)는 약한 참조로만 잡고, 사라지면 아무것도 안 한다.
     {
-        let slot = kbd_view_slot.clone();
-        key_ctrl.connect_key_released(move |_, key, _, _| {
-            slot.borrow().flash_key(key.into_glib());
+        let body_weak = body.downgrade();
+        let session = session.clone();
+        let lines = lines.clone();
+        let line_idx = line_idx.clone();
+        let widgets = target_line_widgets.clone();
+        let sw = target_scroll.clone();
+        let spark = spark_area.clone();
+        let finished = last_finished.clone();
+        let handler = adw::StyleManager::default().connect_dark_notify(move |_| {
+            if body_weak.upgrade().is_none() {
+                return;
+            }
+            if let Some(sess) = session.borrow().as_ref() {
+                paint_target_lines(
+                    &widgets.borrow(),
+                    sess,
+                    &lines.borrow(),
+                    *line_idx.borrow(),
+                    *finished.borrow(),
+                    &sw,
+                );
+            }
+            spark.queue_draw();
+        });
+        // 앱 전역 스타일 매니저에 붙인 핸들러는 페이지가 사라질 때 떼어야 한다 — 안 그러면 클로저가
+        // 쥔 위젯이 창이 닫힌 뒤에도 남는다(두 번째 창을 열수록 쌓인다).
+        let handler = std::cell::RefCell::new(Some(handler));
+        body.connect_destroy(move |_| {
+            if let Some(h) = handler.borrow_mut().take() {
+                adw::StyleManager::default().disconnect(h);
+            }
         });
     }
-    body.add_controller(key_ctrl);
 
     // ── finalize_line ─────────────────────────────────────────────────────
     let finalize_line = {
@@ -615,6 +684,11 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
         let spark_area_c = spark_area.clone();
         let preedit_for_finalize = preedit_text.clone();
         Rc::new(move |text: &str| {
+            // 이미 끝난 세션이면 무시 — Ctrl+1 로 돌아와 Enter 를 눌러도
+            // 마지막 줄이 두 번 집계되지 않게 한다 (줄 완료의 멱등성).
+            if *last_finished_c.borrow() {
+                return;
+            }
             let mut sess_ref = session.borrow_mut();
             let Some(sess) = sess_ref.as_mut() else {
                 return;
@@ -659,14 +733,16 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
                     &target_scroll_c2,
                 );
                 let stats_map: HashMap<(u8, u8), _> = sess.key_stats.clone();
-                heat_view_c.borrow().set_heatmap(stats_map);
+                heat_view_c
+                    .borrow()
+                    .set_heatmap_mode(stats_map, unim_keymap_common::keyboard_view::HeatMode::Rate);
 
                 big_wpm_c.set_text(&wpm_s);
                 big_cpm_c.set_text(&cpm_s);
                 big_acc_c.set_text(&acc_s);
                 big_err_c.set_text(&err_s);
 
-                kc_typed_c.set_text(&format!("{}", sess.stats.total_input_chars));
+                kc_typed_c.set_text(&format!("{}", sess.stats.typed_chars));
                 kc_errors_c.set_text(&format!("{}", sess.stats.error_chars));
                 kc_bs_c.set_text(&format!("{}", sess.backspace_count));
                 kc_time_c.set_text(&format_duration(sess.stats.elapsed_secs));
@@ -676,6 +752,7 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
 
                 result_inner_stack_c.set_visible_child_name("data");
                 view_stack_c.set_visible_child_name("result");
+                // 종료 표시 — 이후 시계 타이머가 멈추고 통계가 고정된다.
                 *last_finished_c.borrow_mut() = true;
 
                 let stats = sess.stats;
@@ -700,7 +777,11 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
         let started_pressed_c = started_pressed.clone();
         let finalize_line_c = finalize_line.clone();
         let preedit_c = preedit_text.clone();
+        let last_finished_c = last_finished.clone();
         Rc::new(move |committed: &str, allow_complete: bool| {
+            if *last_finished_c.borrow() {
+                return;
+            }
             let pre = preedit_c.borrow().clone();
             let combined = format!("{}{}", committed, pre);
             let mut sess_ref = session.borrow_mut();
@@ -767,6 +848,11 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
         });
     }
 
+    // Tab 대체 경로가 덧붙인 조합 글자(`.0`)와 그 시각(`.1`). 입력기가 같은 글자를 뒤늦게
+    // 확정하면 다음 줄 맨 앞에 들어가 이중 집계되므로 한 번 삼킨다.
+    let late_commit: Rc<RefCell<Option<(String, std::time::Instant)>>> =
+        Rc::new(RefCell::new(None));
+
     // preedit_changed + 붙여넣기 차단.
     // 타자 연습은 직접 키 입력만 측정해야 하므로 Ctrl+V / 컨텍스트 메뉴 / 중간 클릭
     // primary-selection paste 를 전부 차단한다.
@@ -780,6 +866,19 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
                 let committed = input_entry_c.text().to_string();
                 do_evaluate_c(&committed, false);
             });
+            let late_commit_c = late_commit.clone();
+            text_widget.connect_insert_text(move |t, text, _| {
+                let mut slot = late_commit_c.borrow_mut();
+                if let Some((appended, at)) = slot.as_ref() {
+                    let age = at.elapsed();
+                    if should_swallow_late_commit(appended, age, text) {
+                        *slot = None;
+                        t.stop_signal_emission_by_name("insert-text");
+                    } else if age >= std::time::Duration::from_millis(LATE_COMMIT_SWALLOW_MS) {
+                        *slot = None;
+                    }
+                }
+            });
             // Ctrl+V·중간 클릭 paste 등 GtkText 가 발화하는 모든 paste 액션을 막는다.
             text_widget.connect_paste_clipboard(|t| {
                 t.stop_signal_emission_by_name("paste-clipboard");
@@ -788,6 +887,18 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
             // (컨텍스트 메뉴의 "붙여넣기" 항목이 dim 처리됨).
             text_widget.action_set_enabled("clipboard.paste", false);
         }
+    }
+    // 중간 클릭 primary-selection 붙여넣기는 GtkText 가 paste-clipboard 신호 없이 직접
+    // 처리한다 — 캡처 단계에서 가운데 버튼 눌림을 먼저 가로채 통계를 속이는 입력을 막는다.
+    {
+        let middle = gtk::GestureClick::builder()
+            .button(2)
+            .propagation_phase(gtk::PropagationPhase::Capture)
+            .build();
+        middle.connect_pressed(|g, _, _, _| {
+            g.set_state(gtk::EventSequenceState::Claimed);
+        });
+        input_entry.add_controller(middle);
     }
 
     // Enter — 강제 다음 줄 (force=true).
@@ -799,46 +910,126 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
         });
     }
 
-    // Tab — entry capture phase 에서 키 직접 잡아 강제 진행 (포커스 이동 차단).
+    // Tab / Shift+Tab / Backspace — entry capture phase 에서 키 직접 잡음.
+    //  - Tab: 다음 줄로 강제 진행 (포커스 이동 차단). 입력기가 아직 조합 중인
+    //    글자(preedit)를 잃지 않도록 먼저 입력기를 reset 해 확정시킨 뒤, 확정이 도착할
+    //    짧은 시간(TAB_COMMIT_WAIT_MS) 뒤에 줄을 닫는다. 확정이 오지 않으면(입력기가
+    //    preedit 를 버린 경우) 조합 중이던 글자를 직접 덧붙여 센다.
+    //  - Shift+Tab: 가로채지 않는다 — 포커스를 입력칸 밖으로 옮길 수 있는 탈출구
+    //    (키보드 함정 방지). 이때 조합 중 글자는 GTK 의 focus-out 처리에 맡긴다.
+    //  - Backspace: 지우개 횟수 집계 (결과 화면 "백스페이스").
     {
         let try_advance_c = try_advance.clone();
         let input_entry_c = input_entry.clone();
+        let preedit_c = preedit_text.clone();
+        let session_c = session.clone();
+        let line_idx_c = line_idx.clone();
+        let tab_pending: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+        let late_commit_k = late_commit.clone();
         let ke = gtk::EventControllerKey::new();
         ke.set_propagation_phase(gtk::PropagationPhase::Capture);
-        ke.connect_key_pressed(move |_, key, _, _| {
-            if key == gdk::Key::Tab || key == gdk::Key::ISO_Left_Tab {
-                let text = input_entry_c.text().to_string();
-                if try_advance_c(&text, true) {
+        ke.connect_key_pressed(move |_, key, _, state| {
+            if key == gdk::Key::BackSpace {
+                let has_text =
+                    !input_entry_c.text().is_empty() || !preedit_c.borrow().is_empty();
+                if has_text {
+                    if let Some(s) = session_c.borrow_mut().as_mut() {
+                        s.backspace_count += 1;
+                    }
+                }
+                return glib::Propagation::Proceed;
+            }
+            let is_tab = key == gdk::Key::Tab;
+            let is_shift_tab =
+                key == gdk::Key::ISO_Left_Tab || (is_tab && state.contains(gdk::ModifierType::SHIFT_MASK));
+            if is_shift_tab || !is_tab {
+                return glib::Propagation::Proceed;
+            }
+            if tab_pending.get() {
+                return glib::Propagation::Stop;
+            }
+            let before = input_entry_c.text().to_string();
+            let pre = preedit_c.borrow().clone();
+            if pre.is_empty() {
+                if try_advance_c(&before, true) {
                     return glib::Propagation::Stop;
                 }
+                return glib::Propagation::Proceed;
             }
-            glib::Propagation::Proceed
+            // 조합 중 — 입력기에 확정을 요청하고 잠시 기다렸다가 닫는다.
+            tab_pending.set(true);
+            let idx_at_press = *line_idx_c.borrow();
+            input_entry_c.reset_im_context();
+            let entry = input_entry_c.clone();
+            let try_advance = try_advance_c.clone();
+            let pending = tab_pending.clone();
+            let line_idx = line_idx_c.clone();
+            let late_commit = late_commit_k.clone();
+            glib::timeout_add_local_once(
+                std::time::Duration::from_millis(TAB_COMMIT_WAIT_MS),
+                move || {
+                    pending.set(false);
+                    // 그 사이 줄이 바뀌었으면(자동 진행 등) 아무것도 하지 않는다.
+                    if *line_idx.borrow() != idx_at_press {
+                        return;
+                    }
+                    let after = entry.text().to_string();
+                    let text = resolve_tab_text(&before, &after, &pre);
+                    // 직접 덧붙였다면 입력기의 뒤늦은 같은 확정을 한 번 삼킨다.
+                    if tab_appended_preedit(&before, &after) {
+                        *late_commit.borrow_mut() = Some((pre.clone(), std::time::Instant::now()));
+                    }
+                    try_advance(&text, true);
+                },
+            );
+            glib::Propagation::Stop
         });
         input_entry.add_controller(ke);
     }
 
-    // 100ms tick — 누적 stat 갱신.
-    {
+    // 100ms tick — 누적 stat 갱신. 세션이 끝나면 스스로 멈춰(소스 제거) 통계가 고정되고,
+    // 새 세션이 시작될 때 `start_tick` 이 다시 건다.
+    let tick_armed: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+    let start_tick: Rc<dyn Fn()> = {
         let session = session.clone();
+        let last_finished = last_finished.clone();
+        let tick_armed = tick_armed.clone();
         let stat_wpm_c = stat_wpm.1.clone();
         let stat_cpm_c = stat_cpm.1.clone();
         let stat_acc_c = stat_acc.1.clone();
         let stat_err_c = stat_err.1.clone();
-        glib::timeout_add_local(
-            std::time::Duration::from_millis(TICK_INTERVAL_MS as u64),
-            move || {
-                if let Some(s) = session.borrow_mut().as_mut() {
-                    s.tick();
-                    let (wpm_s, cpm_s, acc_s, err_s) = format_stats(s);
-                    stat_wpm_c.set_text(&wpm_s);
-                    stat_cpm_c.set_text(&cpm_s);
-                    stat_acc_c.set_text(&acc_s);
-                    stat_err_c.set_text(&err_s);
-                }
-                glib::ControlFlow::Continue
-            },
-        );
-    }
+        Rc::new(move || {
+            if tick_armed.get() {
+                return;
+            }
+            tick_armed.set(true);
+            let session = session.clone();
+            let last_finished = last_finished.clone();
+            let tick_armed = tick_armed.clone();
+            let stat_wpm_c = stat_wpm_c.clone();
+            let stat_cpm_c = stat_cpm_c.clone();
+            let stat_acc_c = stat_acc_c.clone();
+            let stat_err_c = stat_err_c.clone();
+            glib::timeout_add_local(
+                std::time::Duration::from_millis(TICK_INTERVAL_MS as u64),
+                move || {
+                    if *last_finished.borrow() {
+                        tick_armed.set(false);
+                        return glib::ControlFlow::Break;
+                    }
+                    if let Some(s) = session.borrow_mut().as_mut() {
+                        s.tick();
+                        let (wpm_s, cpm_s, acc_s, err_s) = format_stats(s);
+                        stat_wpm_c.set_text(&wpm_s);
+                        stat_cpm_c.set_text(&cpm_s);
+                        stat_acc_c.set_text(&acc_s);
+                        stat_err_c.set_text(&err_s);
+                    }
+                    glib::ControlFlow::Continue
+                },
+            );
+        })
+    };
 
     // ── start_session ─────────────────────────────────────────────────────
     let session_for_start = session.clone();
@@ -863,6 +1054,21 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
     let target_line_widgets_for_start = target_line_widgets.clone();
     let target_scroll_for_start = target_scroll.clone();
     let preedit_for_start = preedit_text.clone();
+    let start_tick_for_start = start_tick.clone();
+    let result_inner_stack_for_start = result_inner_stack.clone();
+    let heat_view_for_start = heat_view_slot.clone();
+    let sparkline_for_start = sparkline_data.clone();
+    let spark_area_for_start = spark_area.clone();
+    let big_labels_for_start = [
+        big_wpm.1.clone(),
+        big_cpm.1.clone(),
+        big_acc.1.clone(),
+        big_err.1.clone(),
+        kc_typed.1.clone(),
+        kc_errors.1.clone(),
+        kc_bs.1.clone(),
+        kc_time.1.clone(),
+    ];
 
     let start_session = Rc::new(move || {
         let idx = corpus_dropdown_for_start.selected() as usize;
@@ -919,6 +1125,15 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
         stat_err_for_start.set_text("0");
         *session_for_start.borrow_mut() = Some(new_sess);
         *last_finished_for_start.borrow_mut() = false;
+        // 이전 결과 상태 전부 초기화 — 재시작·지문 전환 뒤에 옛 결과가 새어 보이지 않게.
+        for l in &big_labels_for_start {
+            l.set_text("");
+        }
+        sparkline_for_start.borrow_mut().clear();
+        spark_area_for_start.queue_draw();
+        heat_view_for_start.borrow().set_heatmap(HashMap::new());
+        result_inner_stack_for_start.set_visible_child_name("empty");
+        start_tick_for_start();
         view_stack_for_start.set_visible_child_name("practice");
         input_entry_for_start.grab_focus();
     });
@@ -949,14 +1164,15 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
                 return;
             }
             if let Some(s) = session.borrow().as_ref() {
-                let report = format!(
-                    "WPM {:.0} / CPM {:.0} / accuracy {:.1}% / errors {} / time {:.1}s",
-                    s.stats.wpm(),
-                    s.stats.cpm(),
-                    s.stats.accuracy(),
-                    s.stats.error_chars,
-                    s.stats.elapsed_secs
-                );
+                let report = rust_i18n::t!(
+                    "result_copy_report",
+                    wpm = format!("{:.0}", s.stats.wpm()),
+                    cpm = format!("{:.0}", s.stats.cpm()),
+                    acc = format!("{:.1}", s.stats.accuracy()),
+                    errors = s.stats.error_chars,
+                    secs = format!("{:.1}", s.stats.elapsed_secs)
+                )
+                .to_string();
                 if let Some(display) = gdk::Display::default() {
                     display.clipboard().set_text(&report);
                 }
@@ -1047,7 +1263,47 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
     }
     action_group.add_action(&act_import_clip);
 
-    // 이름 변경/삭제 액션 제거 — 드롭다운 호버 아이콘으로 직접 다이얼로그 호출.
+    // 이름 변경/삭제 — 지금 선택된 사용자 지문에 대해(빌트인이 선택되면 비활성).
+    let act_rename = gio::SimpleAction::new("rename-corpus", None);
+    let act_delete = gio::SimpleAction::new("delete-corpus", None);
+    {
+        let dropdown = corpus_dropdown.clone();
+        let entries = corpus_entries.clone();
+        let toast_c = toast.clone();
+        act_rename.connect_activate(move |_, _| {
+            if let Some(u) = selected_user_corpus(&dropdown, &entries) {
+                show_rename_dialog(&dropdown, u, dropdown.clone(), entries.clone(), toast_c.clone());
+            }
+        });
+    }
+    {
+        let dropdown = corpus_dropdown.clone();
+        let entries = corpus_entries.clone();
+        let toast_c = toast.clone();
+        act_delete.connect_activate(move |_, _| {
+            if let Some(u) = selected_user_corpus(&dropdown, &entries) {
+                show_delete_dialog(&dropdown, u, dropdown.clone(), entries.clone(), toast_c.clone());
+            }
+        });
+    }
+    action_group.add_action(&act_rename);
+    action_group.add_action(&act_delete);
+    {
+        // 선택이 바뀌거나 목록이 다시 만들어질 때마다 활성 상태를 맞춘다.
+        let entries = corpus_entries.clone();
+        let (ar, ad) = (act_rename.clone(), act_delete.clone());
+        let sync = move |dd: &gtk::DropDown| {
+            let user = matches!(
+                entries.borrow().get(dd.selected() as usize),
+                Some(CorpusEntry::User(_))
+            );
+            ar.set_enabled(user);
+            ad.set_enabled(user);
+        };
+        sync(&corpus_dropdown);
+        corpus_dropdown.connect_selected_notify(sync.clone());
+        corpus_dropdown.connect_model_notify(sync);
+    }
 
     body.insert_action_group("win", Some(&action_group));
     // 헤더는 body 외부 위젯이라 별도 등록 — 안 하면 헤더의 메뉴/버튼이 비활성화.
@@ -1064,6 +1320,8 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
             ("<Primary>1", "win.show-practice"),
             ("<Primary>2", "win.show-result"),
             ("<Primary>o", "win.import-corpus-file"),
+            ("F2", "win.rename-corpus"),
+            ("<Primary><Shift>Delete", "win.delete-corpus"),
             ("<Primary><Shift>v", "win.import-corpus-clipboard"),
         ];
         for (trigger, action) in bindings {
@@ -1107,25 +1365,14 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
         Rc::new(move || {
             let (real_ko, new_profile) = active_layout::load_active_profile();
             let new_en = active_layout::read_english_layout_name();
-            let display_name = profile_display_name(&new_profile, &real_ko);
-            let ko_part = if display_name == real_ko {
-                real_ko.clone()
-            } else {
-                format!("{} · {}", display_name, real_ko)
-            };
-            let en_label = active_layout::english_layout_label(&new_en);
-            let en_part = if en_label == new_en {
-                new_en.clone()
-            } else {
-                format!("{} · {}", en_label, new_en)
-            };
-            let subtitle = format!("{ko_part} / {en_part}");
+            // 새 영문 profile 도 함께 로드 (자판 변경된 한·영 모두 반영).
+            let (_, new_en_profile) = active_layout::load_active_english_profile();
+            let subtitle =
+                layout_subtitle(&real_ko, &new_profile, &new_en, new_en_profile.as_ref());
 
             title_widget.set_subtitle(&subtitle);
             res_title.set_text(&subtitle);
 
-            // 새 영문 profile 도 함께 로드 (자판 변경된 한·영 모두 반영).
-            let (_, new_en_profile) = active_layout::load_active_english_profile();
             let new_kbd = KeyboardView::with_profiles(Some(&new_profile), new_en_profile.as_ref());
             {
                 let old = kbd_view_slot.borrow();
@@ -1160,6 +1407,7 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
         let layout_code_slot = layout_code_slot.clone();
         let en_code_slot = en_code_slot.clone();
         let do_reload = do_reload_layout.clone();
+        let toast = toast.clone();
         glib::timeout_add_seconds_local(2, move || {
             let new_ko = active_layout::read_korean_layout_name();
             let new_en = active_layout::read_english_layout_name();
@@ -1167,6 +1415,13 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
             let cur_en = en_code_slot.borrow().clone();
             if new_ko != cur_ko || new_en != cur_en {
                 do_reload();
+            }
+            // 설정된 자판을 못 찾아 내장으로 폴백했으면 처음 한 번만 알린다.
+            if let Some(name) = active_layout::take_fallback_notice() {
+                toast.add_toast(adw::Toast::new(&rust_i18n::t!(
+                    "toast_layout_fallback",
+                    name = name
+                )));
             }
             glib::ControlFlow::Continue
         });
@@ -1193,11 +1448,13 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
 // =====================================================================
 
 fn format_stats(s: &PracticeSession) -> (String, String, String, String) {
+    // 진행 중인 줄까지 센 값 — 줄을 끝내기 전에도 패널이 움직인다.
+    let st = s.live_stats();
     (
-        format!("{:.0}", s.stats.wpm()),
-        format!("{:.0}", s.stats.cpm()),
-        format!("{:.0}", s.stats.accuracy()),
-        format!("{:.0}", s.stats.error_rate()),
+        format!("{:.0}", st.wpm()),
+        format!("{:.0}", st.cpm()),
+        format!("{:.0}", st.accuracy()),
+        format!("{:.0}", st.error_rate()),
     )
 }
 
@@ -1215,6 +1472,29 @@ fn line_position_text(idx: usize, total: usize) -> String {
 /// 자동: `input == target` (정확 일치) 또는
 ///   `input` 단어 개수 ≥ `target` 단어 개수이고 `input` 이 whitespace 로 끝남 (Space 트리거).
 /// 강제: 무조건 true (Enter/Tab 명시 종료).
+/// Tab 으로 줄을 닫을 때 최종 텍스트 결정.
+/// - 입력기가 preedit 를 확정해 입력칸 글이 늘었다면 그대로 (`after`).
+/// - 확정이 없었다면(버려짐) 눌렀던 시점의 글(`before`) 뒤에 조합 중이던 글(`pre`)을 덧붙인다.
+fn resolve_tab_text(before: &str, after: &str, pre: &str) -> String {
+    if tab_appended_preedit(before, after) {
+        format!("{after}{pre}")
+    } else {
+        after.to_string()
+    }
+}
+
+/// Tab 대체 경로가 조합 중이던 글자를 직접 덧붙여야 했는지(= 입력기가 확정하지 않았는지).
+fn tab_appended_preedit(before: &str, after: &str) -> bool {
+    after.chars().count() <= before.chars().count()
+}
+
+/// 직접 덧붙인 조합 글자(`appended`)와 같은 확정이 `age` 안에 뒤늦게 들어왔으면 삼켜야 하는지.
+fn should_swallow_late_commit(appended: &str, age: std::time::Duration, incoming: &str) -> bool {
+    !appended.is_empty()
+        && incoming == appended
+        && age < std::time::Duration::from_millis(LATE_COMMIT_SWALLOW_MS)
+}
+
 fn check_line_done(target: &str, input: &str, force: bool) -> bool {
     if force {
         return true;
@@ -1264,15 +1544,49 @@ fn split_long_line(line: &str, max_chars: usize) -> Vec<String> {
     out
 }
 
+/// 프로필 메타데이터의 `display_name` (현재 로케일) → 없으면 `name` → 없으면 `fallback`.
 fn profile_display_name(
     profile: &unim::keystroke::profile::LayoutProfile,
     fallback: &str,
 ) -> String {
+    let locale = unim_keymap_common::detect_locale();
+    if let Some(dn) = profile.metadata.display_name.as_ref() {
+        let t = dn.resolve(locale).trim();
+        if !t.is_empty() {
+            return t.to_string();
+        }
+    }
     let n = profile.name.trim();
     if !n.is_empty() {
         return n.to_string();
     }
     fallback.to_string()
+}
+
+/// 헤더 부제 — 예: "두벌식 표준 · ko_2bulstd / QWERTY · en_qwerty".
+/// 영문 자판 이름도 프로필 메타데이터(현지화)가 우선이고, 없으면 내장 짧은 라벨.
+fn layout_subtitle(
+    ko_code: &str,
+    ko_profile: &unim::keystroke::profile::LayoutProfile,
+    en_code: &str,
+    en_profile: Option<&unim::keystroke::profile::LayoutProfile>,
+) -> String {
+    let ko_name = profile_display_name(ko_profile, ko_code);
+    let ko_part = if ko_name == ko_code {
+        ko_code.to_string()
+    } else {
+        format!("{ko_name} · {ko_code}")
+    };
+    let en_label = en_profile
+        .map(|p| profile_display_name(p, ""))
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| active_layout::english_layout_label(en_code));
+    let en_part = if en_label == en_code {
+        en_code.to_string()
+    } else {
+        format!("{en_label} · {en_code}")
+    };
+    format!("{ko_part} / {en_part}")
 }
 
 /// `.typing-card` 카드 + 내부 padding (좌우 14, 상하 vp).
@@ -1478,14 +1792,14 @@ fn paint_target_lines(
             w.row.remove_css_class("typing-line-current");
             let final_input = sess.line_inputs.get(i).map(String::as_str).unwrap_or("");
             w.label
-                .set_markup(&build_word_aware_markup(line_text, final_input));
+                .set_markup(&build_word_aware_markup(line_text, final_input, true));
             w.spinner.root().set_visible(false);
             w.spinner.stop();
             w.check.set_visible(true);
         } else if i == cur_line {
             w.row.add_css_class("typing-line-current");
             w.label
-                .set_markup(&build_word_aware_markup(line_text, sess.last_input()));
+                .set_markup(&build_word_aware_markup(line_text, sess.last_input(), false));
             w.spinner.root().set_visible(true);
             w.spinner.start();
             w.check.set_visible(false);
@@ -1494,7 +1808,7 @@ fn paint_target_lines(
             w.row.remove_css_class("typing-line-current");
             w.label.set_markup(&format!(
                 "<span line_height='1.3' foreground='{}'>{}</span>",
-                COLOR_DIM, esc
+                current_palette().dim, esc
             ));
             w.spinner.root().set_visible(false);
             w.spinner.stop();
@@ -1544,83 +1858,32 @@ fn ensure_visible(sw: &gtk::ScrolledWindow, cur_row: &gtk::Box, next_row: &gtk::
     }
 }
 
-/// 단어 단위 + greedy 매칭 markup.
+/// 목표 문장 markup — 글자 판정은 통계와 같은 정렬(`target_char_marks`)을 쓴다.
 ///
-/// target/input 둘 다 띄어쓰기 단위 split → i-th input word 를 i-th target word 에
-/// greedy subsequence 매칭 (`align_input_to_target`). 각 target 글자별:
-/// - 매칭됨 → 파랑(600w)
-/// - 매칭 안 됨 + 해당 input word 가 입력됨 → 주황 wavy(600w)
-/// - 해당 input word 미입력 → dim
-///
-/// 띄어쓰기 자체는 dim.
-fn build_word_aware_markup(target_text: &str, input_text: &str) -> String {
-    let target_words: Vec<&str> = target_text.split_whitespace().collect();
-    let input_words: Vec<&str> = input_text.split_whitespace().collect();
-
-    // 각 target 단어에 대해 char-level matched 결과 미리 계산.
-    let word_matches: Vec<Vec<bool>> = target_words
-        .iter()
-        .enumerate()
-        .map(|(i, tw)| {
-            let target_chars: Vec<char> = tw.chars().collect();
-            match input_words.get(i).filter(|w| !w.is_empty()) {
-                Some(iw) => {
-                    let input_chars: Vec<char> = iw.chars().collect();
-                    align_input_to_target(&target_chars, &input_chars)
-                }
-                None => vec![false; target_chars.len()],
-            }
-        })
-        .collect();
+/// - 맞음 → 파랑(600w)
+/// - 틀림 → 빨강 물결(600w)
+/// - 아직 안 침(진행 중인 줄의 뒷부분)·공백 → dim
+fn build_word_aware_markup(target_text: &str, input_text: &str, done: bool) -> String {
+    let pal = current_palette();
+    let marks = target_char_marks(target_text, input_text, done);
 
     let mut out = String::with_capacity(target_text.len() * 5 + 32);
     out.push_str("<span line_height='1.3'>");
-
-    let mut word_idx: usize = 0;
-    let mut char_in_word: usize = 0;
-    let mut in_word = false;
-
-    for ch in target_text.chars() {
-        let s = ch.to_string();
-        let esc = glib::markup_escape_text(&s);
-        if ch.is_whitespace() {
-            if in_word {
-                word_idx += 1;
-                char_in_word = 0;
-                in_word = false;
+    for (ch, mark) in target_text.chars().zip(marks) {
+        let esc = glib::markup_escape_text(&ch.to_string());
+        match mark {
+            CharMark::Space | CharMark::Pending => {
+                out.push_str(&format!("<span foreground='{}'>{}</span>", pal.dim, esc));
             }
-            out.push_str(&format!(
-                "<span foreground='{}'>{}</span>",
-                COLOR_DIM, esc
-            ));
-            continue;
-        }
-        in_word = true;
-        let iw_present = input_words
-            .get(word_idx)
-            .map(|w| !w.is_empty())
-            .unwrap_or(false);
-        let markup = if !iw_present {
-            // 단어 미입력 → dim.
-            format!("<span foreground='{}'>{}</span>", COLOR_DIM, esc)
-        } else if word_matches
-            .get(word_idx)
-            .and_then(|m| m.get(char_in_word))
-            .copied()
-            .unwrap_or(false)
-        {
-            format!(
+            CharMark::Correct => out.push_str(&format!(
                 "<span foreground='{}' weight='600'>{}</span>",
-                COLOR_CORRECT, esc
-            )
-        } else {
-            format!(
+                pal.correct, esc
+            )),
+            CharMark::Wrong => out.push_str(&format!(
                 "<span foreground='{}' weight='600' underline='error' underline_color='{}'>{}</span>",
-                COLOR_WRONG, COLOR_WRONG, esc
-            )
-        };
-        out.push_str(&markup);
-        char_in_word += 1;
+                pal.wrong, pal.wrong, esc
+            )),
+        }
     }
     out.push_str("</span>");
     out
@@ -1631,6 +1894,7 @@ fn build_word_aware_markup(target_text: &str, input_text: &str) -> String {
 // =====================================================================
 
 fn draw_sparkline(cr: &gtk::cairo::Context, w: f64, h: f64, data: &[f64]) {
+    let accent = current_palette().accent;
     if data.len() < 2 {
         return;
     }
@@ -1649,7 +1913,7 @@ fn draw_sparkline(cr: &gtk::cairo::Context, w: f64, h: f64, data: &[f64]) {
     }
     cr.line_to(pad + cw, pad + ch);
     cr.close_path();
-    cr.set_source_rgba(COLOR_ACCENT_F.0, COLOR_ACCENT_F.1, COLOR_ACCENT_F.2, 0.25);
+    cr.set_source_rgba(accent.0, accent.1, accent.2, 0.25);
     let _ = cr.fill();
 
     // 라인.
@@ -1657,7 +1921,7 @@ fn draw_sparkline(cr: &gtk::cairo::Context, w: f64, h: f64, data: &[f64]) {
     for (i, v) in data.iter().enumerate().skip(1) {
         cr.line_to(pad + i as f64 * dx, yof(*v));
     }
-    cr.set_source_rgba(COLOR_ACCENT_F.0, COLOR_ACCENT_F.1, COLOR_ACCENT_F.2, 1.0);
+    cr.set_source_rgba(accent.0, accent.1, accent.2, 1.0);
     cr.set_line_width(1.5);
     let _ = cr.stroke();
 
@@ -1665,7 +1929,7 @@ fn draw_sparkline(cr: &gtk::cairo::Context, w: f64, h: f64, data: &[f64]) {
     let last = *data.last().unwrap();
     let lx = pad + (data.len() - 1) as f64 * dx;
     cr.arc(lx, yof(last), 1.8, 0.0, 2.0 * PI);
-    cr.set_source_rgba(COLOR_ACCENT_F.0, COLOR_ACCENT_F.1, COLOR_ACCENT_F.2, 1.0);
+    cr.set_source_rgba(accent.0, accent.1, accent.2, 1.0);
     let _ = cr.fill();
 }
 
@@ -1673,7 +1937,7 @@ fn draw_sparkline(cr: &gtk::cairo::Context, w: f64, h: f64, data: &[f64]) {
 // 도움말 다이얼로그 (F1 또는 헤더 ?)
 // =====================================================================
 
-fn show_help_dialog(parent: &impl IsA<gtk::Widget>) {
+pub(crate) fn show_help_dialog(parent: &impl IsA<gtk::Widget>) -> adw::MessageDialog {
     let dialog = adw::MessageDialog::builder()
         .heading(&*rust_i18n::t!("help_dialog_title"))
         .body(&*rust_i18n::t!("help_dialog_intro"))
@@ -1695,7 +1959,7 @@ fn show_help_dialog(parent: &impl IsA<gtk::Widget>) {
         .row_spacing(8)
         .column_spacing(18)
         .build();
-    let shortcuts: [(&str, &str); 7] = [
+    let shortcuts: [(&str, &str); 9] = [
         ("F1", "help_shortcut_help"),
         ("Ctrl + R", "help_shortcut_restart"),
         ("Ctrl + Shift + C", "help_shortcut_copy"),
@@ -1703,6 +1967,8 @@ fn show_help_dialog(parent: &impl IsA<gtk::Widget>) {
         ("Ctrl + 2", "help_shortcut_result"),
         ("Ctrl + O", "help_shortcut_import_file"),
         ("Ctrl + Shift + V", "help_shortcut_import_clip"),
+        ("F2", "help_shortcut_rename_corpus"),
+        ("Ctrl + Shift + Del", "help_shortcut_delete_corpus"),
     ];
     for (i, (key, label_key)) in shortcuts.iter().enumerate() {
         let chip = gtk::Label::builder()
@@ -1730,6 +1996,7 @@ fn show_help_dialog(parent: &impl IsA<gtk::Widget>) {
     dialog.set_close_response("close");
     dialog.connect_response(None, |dlg, _| dlg.close());
     dialog.present();
+    dialog
 }
 
 // =====================================================================
@@ -1809,7 +2076,7 @@ fn pick_corpus_file(
     toast: adw::ToastOverlay,
 ) {
     let filter = gtk::FileFilter::new();
-    filter.set_name(Some("Text files (*.txt)"));
+    filter.set_name(Some(&rust_i18n::t!("file_filter_text")));
     filter.add_pattern("*.txt");
     let filters = gio::ListStore::new::<gtk::FileFilter>();
     filters.append(&filter);
@@ -1827,6 +2094,20 @@ fn pick_corpus_file(
     dialog.open(parent_window.as_ref(), gio::Cancellable::NONE, move |res| {
         let Ok(file) = res else { return };
         let Some(path) = file.path() else { return };
+        // 전체를 읽기 전에 크기부터 확인 — 거대한 파일을 메모리에 올리지 않는다.
+        if let Ok(meta) = std::fs::metadata(&path) {
+            if meta.len() > USER_CORPUS_MAX_BYTES as u64 {
+                toast_c.add_toast(adw::Toast::new(&rust_i18n::t!(
+                    "toast_corpus_import_failed",
+                    reason = rust_i18n::t!(
+                        "reason_corpus_too_large",
+                        size = meta.len(),
+                        limit = USER_CORPUS_MAX_BYTES
+                    )
+                )));
+                return;
+            }
+        }
         let raw = match std::fs::read_to_string(&path) {
             Ok(s) => s,
             Err(e) => {
@@ -1863,7 +2144,7 @@ fn import_corpus_from_clipboard(
             _ => {
                 toast_c.add_toast(adw::Toast::new(&rust_i18n::t!(
                     "toast_corpus_import_failed",
-                    reason = format!("empty clipboard (limit {} bytes)", USER_CORPUS_MAX_BYTES)
+                    reason = rust_i18n::t!("reason_clipboard_empty", limit = USER_CORPUS_MAX_BYTES)
                 )));
                 return;
             }
@@ -1876,6 +2157,17 @@ fn import_corpus_from_clipboard(
         let name = format!("clipboard_{}", now);
         ingest_user_text(&name, &text, &dropdown, &entries, &toast_c);
     });
+}
+
+/// 드롭다운에서 지금 선택된 사용자 지문 (빌트인이면 None).
+fn selected_user_corpus(
+    dropdown: &gtk::DropDown,
+    entries: &Rc<RefCell<Vec<CorpusEntry>>>,
+) -> Option<corpus::UserCorpus> {
+    match entries.borrow().get(dropdown.selected() as usize) {
+        Some(CorpusEntry::User(u)) => Some(u.clone()),
+        _ => None,
+    }
 }
 
 /// 현재 선택된 사용자 corpus 이름 변경 다이얼로그.
@@ -2030,7 +2322,12 @@ fn make_corpus_list_factory(
     toast: adw::ToastOverlay,
 ) -> gtk::SignalListItemFactory {
     let factory = gtk::SignalListItemFactory::new();
+    // 드롭다운이 팩토리를 쥐므로 팩토리는 약한 참조만 — 순환 참조로 위젯이 안 지워지는 것을 막는다.
+    let dropdown = dropdown.downgrade();
     factory.connect_bind(move |_, list_item| {
+        let Some(dropdown) = dropdown.upgrade() else {
+            return;
+        };
         let li = list_item.downcast_ref::<gtk::ListItem>().unwrap();
         let pos = li.position() as usize;
         let entry = entries.borrow().get(pos).cloned();
@@ -2059,10 +2356,10 @@ fn make_corpus_list_factory(
                 let entries = entries.clone();
                 let toast = toast.clone();
                 let u = u.clone();
-                btn_rename.connect_clicked(move |btn| {
+                btn_rename.connect_clicked(move |_| {
                     close_dropdown_popover(&dropdown);
                     show_rename_dialog(
-                        btn,
+                        &dropdown,
                         u.clone(),
                         dropdown.clone(),
                         entries.clone(),
@@ -2081,10 +2378,10 @@ fn make_corpus_list_factory(
                 let dropdown = dropdown.clone();
                 let entries = entries.clone();
                 let toast = toast.clone();
-                btn_delete.connect_clicked(move |btn| {
+                btn_delete.connect_clicked(move |_| {
                     close_dropdown_popover(&dropdown);
                     show_delete_dialog(
-                        btn,
+                        &dropdown,
                         u.clone(),
                         dropdown.clone(),
                         entries.clone(),
@@ -2121,4 +2418,40 @@ fn find_first_popover(w: &gtk::Widget) -> Option<gtk::Popover> {
         child = c.next_sibling();
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tab_text_uses_committed_when_im_committed() {
+        assert_eq!(resolve_tab_text("안녕", "안녕하", "하"), "안녕하");
+    }
+
+    #[test]
+    fn tab_text_appends_preedit_when_im_dropped_it() {
+        assert_eq!(resolve_tab_text("안녕", "안녕", "하"), "안녕하");
+    }
+
+    #[test]
+    fn late_commit_swallowed_only_when_same_text_and_in_time() {
+        use std::time::Duration;
+        let ms = Duration::from_millis;
+        assert!(should_swallow_late_commit("하", ms(100), "하"));
+        assert!(!should_swallow_late_commit("하", ms(100), "가"), "다른 글자는 통과");
+        assert!(!should_swallow_late_commit("하", ms(600), "하"), "시간이 지나면 통과");
+        assert!(!should_swallow_late_commit("", ms(0), ""), "빈 글자는 삼키지 않음");
+    }
+
+    #[test]
+    fn tab_appended_flag_matches_resolve() {
+        assert!(tab_appended_preedit("안녕", "안녕"));
+        assert!(!tab_appended_preedit("안녕", "안녕하"));
+    }
+
+    #[test]
+    fn tab_text_without_preedit_is_unchanged() {
+        assert_eq!(resolve_tab_text("abc", "abc", ""), "abc");
+    }
 }

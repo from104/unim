@@ -413,6 +413,15 @@
                            TerminateProcess="0"
                            RebootPrompt="no" />
 
+    <!-- 음성 입력 애드온(별도 MSI)의 unim-voice.exe 는 허브(unim-popup-win)가 띄운 자식이다.
+         본 MSI 를 업그레이드하거나 제거할 때 같이 끝내 파일 점유와 고아 프로세스를 막는다.
+         애드온이 없으면 대상 프로세스가 없어 무해하다. -->
+    <util:CloseApplication Id="CloseUnimVoice"
+                           Target="unim-voice.exe"
+                           CloseMessage="no"
+                           TerminateProcess="0"
+                           RebootPrompt="no" />
+
     <!--
       설치/복구 직후 팝업 렌더러를 즉시 기동(재로그인 불필요).
       asyncNoWait + impersonate 로 사용자 컨텍스트에서 비동기 실행한다.

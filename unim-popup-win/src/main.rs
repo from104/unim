@@ -40,6 +40,17 @@ mod toast;
 mod toast_logic;
 #[cfg(windows)]
 mod window;
+// 음성 입력(Windows): 순수 로직은 Linux 테스트에도 포함한다.
+#[cfg(any(windows, test))]
+mod voice_logic;
+#[cfg(windows)]
+mod voice_bar;
+#[cfg(windows)]
+mod voice_hub;
+#[cfg(windows)]
+mod voice_panel;
+#[cfg(windows)]
+mod voice_proc;
 
 #[cfg(windows)]
 use std::collections::VecDeque;
@@ -72,6 +83,9 @@ use protocol::{RenderState, WireMsg};
 const SINGLETON_MUTEX: &str = r"Local\unim-popup-win-singleton";
 #[cfg(windows)]
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+/// 음성 허브 타이머(메인 창에 건다) — 창 프로시저는 모르는 타이머 ID 를 무시한다.
+#[cfg(windows)]
+const HUB_TIMER_ID: usize = 0x7701_0001;
 
 #[cfg(windows)]
 fn to_wide(s: &str) -> Vec<u16> {
@@ -143,19 +157,32 @@ fn main() {
         logln!("toast: create failed ({e}) — notifications disabled");
     }
 
+    // 음성 막대(큰·작은) 창 1회 생성 — 실패해도 팝업·토스트는 정상(음성 막대만 비활성).
+    if let Err(e) = voice_bar::create() {
+        logln!("voice_bar: create failed ({e}) — voice bar disabled");
+    }
+
     // 역방향 송신 writer 스레드 1회 기동 + 송신 채널을 UI 스레드 상태에 등록(B4).
     // 클릭/외부클릭 역IPC 를 UI 스레드 블로킹 WriteFile → 비차단 try_send 로 전환해
     // 팝업 freeze 를 차단한다.
     let rev_tx = pipe_server::spawn_reverse_writer();
+    let hub = voice_hub::VoiceHub::new(rev_tx.clone());
     window::set_rev_sender(rev_tx);
 
     // 파이프 서버 (accept 스레드 + 연결당 reader 스레드).
     let queue: IncomingQueue = Arc::new(Mutex::new(VecDeque::new()));
     pipe_server::spawn_server(hwnd, Arc::clone(&queue));
 
+    // 음성 프로세스 감독(설치돼 있을 때만 띄운다) + 허브 타이머(ack 시간 초과·설정 변경 확인).
+    voice_proc::start(Arc::clone(&queue), hwnd.0 as isize);
+    unsafe {
+        SetTimer(Some(hwnd), HUB_TIMER_ID, voice_hub::TICK_MS, None);
+    }
+
     // 메시지 루프.
     logln!("entering message loop");
-    run_message_loop(hwnd, queue);
+    run_message_loop(hwnd, queue, hub);
+    voice_proc::shutdown();
     logln!("=== unim-popup-win exit ===");
 }
 
@@ -186,7 +213,7 @@ struct OwnerState {
 }
 
 #[cfg(windows)]
-fn run_message_loop(hwnd: HWND, queue: IncomingQueue) {
+fn run_message_loop(hwnd: HWND, queue: IncomingQueue, mut hub: voice_hub::VoiceHub) {
     let mut owner = OwnerState {
         current_owner_pid: None,
         current_owner_conn: None,
@@ -202,7 +229,11 @@ fn run_message_loop(hwnd: HWND, queue: IncomingQueue) {
             }
             // WM_APP_CMD: reader 스레드가 큐를 채우고 깨운 신호.
             if msg.hwnd == hwnd && msg.message == WM_APP_CMD {
-                drain_queue(&queue, &mut owner);
+                drain_queue(&queue, &mut owner, &mut hub);
+                continue;
+            }
+            if msg.hwnd == hwnd && msg.message == WM_TIMER && msg.wParam.0 == HUB_TIMER_ID {
+                hub.tick();
                 continue;
             }
             // WM_ENDSESSION 은 sent message 라 GetMessageW 큐에 나타나지 않는다 —
@@ -215,7 +246,7 @@ fn run_message_loop(hwnd: HWND, queue: IncomingQueue) {
 }
 
 #[cfg(windows)]
-fn drain_queue(queue: &IncomingQueue, owner: &mut OwnerState) {
+fn drain_queue(queue: &IncomingQueue, owner: &mut OwnerState, hub: &mut voice_hub::VoiceHub) {
     loop {
         let item = {
             let Ok(mut q) = queue.lock() else { return };
@@ -224,7 +255,12 @@ fn drain_queue(queue: &IncomingQueue, owner: &mut OwnerState) {
         let Some(item) = item else { return };
         match item {
             Incoming::Msg { conn_id, conn_handle, msg } => handle_msg(conn_id, conn_handle, *msg, owner),
+            Incoming::Voice { conn_id, conn_handle, client_pid, frame } => {
+                hub.on_voice_msg(conn_id, conn_handle, client_pid, *frame);
+            }
+            Incoming::Hub(ev) => hub.on_hub_event(ev),
             Incoming::Disconnected { conn_id, pid } => {
+                hub.on_disconnect(conn_id);
                 // owner 연결 단절 → 즉시 숨김 (§3.4-3).
                 if owner.current_owner_conn == Some(conn_id) {
                     logln!("owner disconnected conn_id={conn_id} pid={pid} — hiding popup");

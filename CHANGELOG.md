@@ -10,32 +10,57 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Added
 
-- Voice input (Linux) — speech is recognized on this computer only and typed into the focused field; audio is never sent to the internet. Optional package `unim-voice` (uses the GPU through Vulkan)
-  - Toggle with `Super+Shift+A`, stop with `Esc` while listening (`unim-cli voice toggle|start|stop`)
-  - An always-on small voice bar (microphone and gear buttons) that grows into a large bar with the sound level and the recognized text while listening. Drawn by the GNOME extension on GNOME and by the popup service on other X11/Wayland desktops
+- Voice input (Linux and Windows) — speech is recognized on this computer only and typed into the focused field; audio is never sent to the internet. Optional package `unim-voice` (uses the GPU through Vulkan)
+  - Toggle with a hotkey (default `Super+Shift+A` on Linux, `Ctrl+Shift+Insert` on Windows; changeable in Settings), stop with `Esc` while listening (Linux: `unim-cli voice toggle|start|stop`; `unim-cli` is not shipped on Windows)
+  - An always-on small voice bar (microphone and gear buttons) that grows into a large bar with the sound level and the recognized text while listening. Drawn by the GNOME extension on GNOME, by the popup service on other X11/Wayland desktops, and by the popup renderer (`unim-popup-win`) on Windows with the same layout
   - The gear window switches the microphone, microphone volume, start/stop beep and compute device right away
-  - Recognition models — Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB, for a graphics card) and Cohere Transcribe 2.0 Nano (Q4_K_M, about 335 MB, for the CPU), both Apache-2.0. Download from Settings › Voice input or `unim-cli voice model download`, after you review the source, license and size and agree. The model that fits this computer is recommended. Numbers are written as digits
-  - Recognition model choice (`unim-cli config set voice-model`: auto, `cohere-transcribe-2.0`, `cohere-transcribe-2.0-nano`; an unknown or old value is read as auto) and compute device choice (auto, GPU, CPU; `voice-backend`) — auto runs on the CPU when only integrated graphics are present
-  - Typing or moving to another field while listening stops voice input and drops the segment still being processed (`voice-key-interrupt continue` keeps listening)
+  - Recognition models — Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB, for a graphics card) and Cohere Transcribe 2.0 Nano (Q4_K_M, about 335 MB, for the CPU), both Apache-2.0. Download from Settings › Voice input (or `unim-cli voice model download` on Linux), after you review the source, license and size and agree. The model that fits this computer is recommended. Numbers are written as digits
+  - Recognition model choice (Linux: `unim-cli config set voice-model`; on Windows use the settings app. Values: auto, `cohere-transcribe-2.0`, `cohere-transcribe-2.0-nano`; an unknown or old value is read as auto) and compute device choice (auto, GPU, CPU; `voice-backend`) — auto runs on the CPU when only integrated graphics are present
+  - Typing or moving to another field while listening stops voice input and drops the segment still being processed (the "When you type during voice input" setting, or `voice-key-interrupt continue` on Linux, keeps listening). If you stop with Esc or the hotkey and then move to another field while the last segment is still being recognized, that segment is dropped instead of landing in the new field
   - Looks at the character before the cursor so dictated text is not glued to the previous word
-  - Does not work in password and PIN fields
+  - Does not work in password and PIN fields (including Chromium password fields on Windows)
+  - On Windows it ships as a separate optional installer, `unim-voice-<ver>-x64.msi` (Vulkan build); the main UNIM MSI must be installed first, and the checksum is `SHA256SUMS-voice-msi`. `install.ps1` installs both with `$env:UNIM_VOICE='1'`
+  - On Windows, when the microphone is blocked by Windows privacy settings, the voice bar shows a notice, and clicking it opens the Windows microphone privacy settings
 - Voice input runs on transcribe.cpp 0.6.0; building `unim-voice` needs Rust 1.82 or newer (the rest of the workspace still builds with 1.78)
 - D-Bus method `CommitExternalText` for external input sources (commits the composing syllable first)
+
+### Changed
+
+- The Linux default voice-input toggle hotkey is now `Ctrl+Shift+Insert`, the same as Windows (was `Super+Shift+A`). Settings that already have an explicit hotkey are kept.
+
+### Removed
+
+- The legacy GTK settings app `unim-settings-gtk` is removed. `unim-settings` (Slint) is now the only settings app on Linux and Windows.
 
 ### Fixed
 
 - XIM: composing text was invisible in apps with transparent windows
 - XIM: text inserted by another input source during composition came out in the wrong order (e.g. "한 음성" became " 음성한")
+- XIM: pressing Shift on its own mid-composition broke the syllable (e.g. "갔" came out as "가ㅆ")
 - The composition window stayed open after an external commit during composition (GTK, XIM)
 - GNOME: composing text was invisible in Chromium-based apps when the same jamo was repeated (ㅋㅋ, ㅠㅠ)
 - GNOME 50: the panel icon logged an error on every event, and a left click to switch Korean/English also opened the menu
 - Running `unim-daemon --replace` on a different session bus stopped the real session's daemon
+- Custom layouts (`~/.config/unim/layouts/`) typed with 2-beolsik keys instead of their own key map; the key map, per-key rules and 3-beolsik flag now come from the layout file (including `inherits`)
+- Space, Enter, language switch and focus changes dropped part of an uncombinable run of standalone jamo being composed (e.g. "ㅋㅋ", or "ㅏㄱ" on 3-beolsik); the whole run is now committed as shown. Applies to every layout, in both syllable and word modes
+- 2-beolsik: standalone consonants typed after a final consonant were shown and committed in reverse order and the next vowel attached to the wrong one (`gksfx␣` gave "한ㅌㄹ", and `gksfxk` gave "한탈" instead of "한ㄹ타"); they now appear in typed order
+- 3-beolsik: an uncombinable vowel+final run (e.g. "ㅏㅅ") was silently dropped when the next key started a new syllable; it is now kept
+- Auto-correct switched English words to Korean while they were still being typed (e.g. "auth" of "author"); it now waits for the next key when the input looks like the start of an English word, and corrects it when you press Space if it still reads as Korean (e.g. `thro␣` → `소개 `). Complete English words are left alone, and Enter/Tab do not trigger a correction
+- Turning off a layout rule set (such as vowel_strict) in the settings did not affect per-key rules; the engine now also follows a layout's `/` key replacement (`context_alt.to`)
+- GTK3/GTK4: apps logged a Pango warning every time a composing syllable was committed
+- Windows: settings changed while in English mode did not apply until a later key; the voice bar and gear panel are shown in English on non-Korean systems
+- Cancelling voice input briefly showed "listening"
+- Windows: changing the settings or a layout file switched the current Korean mode back to English
+- Auto-correct failed with 3-beolsik extended combinations (layout rule sets such as two-key final consonants); auto-correct now uses the same composition rules as typing
+- Keymap Studio: saved layouts apply immediately without restarting the daemon; it no longer overwrites other or built-in layout names, and asks before closing or switching with unsaved edits
+- Typing practice: correct keystroke counts for 3-beolsik Shift finals, Anmatae, 390 compound vowels (과 = `k/f`) and Latin letters; it no longer quits silently when the daemon is off, the clock stops when a session ends, and Tab no longer drops the syllable being composed
 
 ### Known issues
 
-- Voice input works on Linux only; there is no Windows version yet
-- Voice input needs a one-time recognition model download (about 335 MB or 1.4 GB)
-- The recognition model can only be changed in Settings and the CLI (not in the tray menu or the GNOME extension's gear window)
+- Windows: apps that were already running when you first installed the voice MSI do not receive dictated text (they remember "voice not installed" until restarted), and after updating the main UNIM MSI, running apps keep the old TSF DLL. Restart those apps, or sign out and back in, or reboot
+- Windows: the voice bar, settings panel and toast notices are currently shown in Korean only, even with an English system (e.g. "마이크를 쓸 수 없어요" = "can't use the microphone", "음성 모델이 없어요" = "no voice model yet")
+- Voice input needs a one-time recognition model download (about 335 MB or 1.4 GB; stored in `%LOCALAPPDATA%\unim\models\` on Windows)
+- The recognition model can only be changed in Settings and the CLI (not in the tray menu, the GNOME extension's gear window, or the Windows voice bar's gear panel; on Windows use the settings app's Voice Input card)
 
 ## [0.4.5] 2026-11-20
 

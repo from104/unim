@@ -1318,6 +1318,7 @@ fn debug_of_result_and_outcome_never_prints_text() {
         clear_preedit: true,
         replay_keys: vec![(KeyCode::A, ModifierState::default())],
         replace_composition: false,
+        at_boundary: false,
     };
     for d in [format!("{fix:?}"), format!("{:?}", AtfOutcome::Fix(fix.clone()))] {
         for secret in ["비밀", "COMMIT", "CORRECTED", "ORIGINAL", "xyz"] {
@@ -1326,4 +1327,255 @@ fn debug_of_result_and_outcome_never_prints_text() {
         assert!(d.contains("corrected_chars: 11") && d.contains("replay_keys_len: 1"), "{d}");
     }
     assert!(format!("{:?}", AtfOutcome::NoMatch).contains("NoMatch"));
+}
+
+// === 확장 조합(rule_sets / key_meta) 3벌식 순방향 ATF — 엔진과 같은 조합으로 시뮬레이션 ===
+
+/// 테스트용: 문자 → 물리 키 (QWERTY 위치).
+fn kc(c: char) -> KeyCode {
+    match c {
+        'a' => KeyCode::A,
+        'b' => KeyCode::B,
+        'c' => KeyCode::C,
+        'd' => KeyCode::D,
+        'e' => KeyCode::E,
+        'f' => KeyCode::F,
+        'g' => KeyCode::G,
+        'h' => KeyCode::H,
+        'i' => KeyCode::I,
+        'j' => KeyCode::J,
+        'k' => KeyCode::K,
+        'l' => KeyCode::L,
+        'm' => KeyCode::M,
+        'n' => KeyCode::N,
+        'o' => KeyCode::O,
+        'p' => KeyCode::P,
+        'q' => KeyCode::Q,
+        'r' => KeyCode::R,
+        's' => KeyCode::S,
+        't' => KeyCode::T,
+        'u' => KeyCode::U,
+        'v' => KeyCode::V,
+        'w' => KeyCode::W,
+        'x' => KeyCode::X,
+        'y' => KeyCode::Y,
+        'z' => KeyCode::Z,
+        '/' => KeyCode::Slash,
+        '1' => KeyCode::Num1,
+        other => panic!("테스트 키 매핑 없음: {other}"),
+    }
+}
+
+/// 사용자 설정 재현: 390 + [vowel_strict, sun_arae_batchim] + bidirectional_combine.
+fn config_390_ext() -> crate::config::Config {
+    let mut config = crate::config::Config::default();
+    config.engine.korean.layout = "ko_3bul390".to_string();
+    config.engine.korean.active_rule_sets =
+        Some(vec!["vowel_strict".to_string(), "sun_arae_batchim".to_string()]);
+    config.engine.korean.bidirectional_combine = Some(true);
+    config.engine.auto_english.enabled = false;
+    config
+}
+
+/// 같은 키열을 한글 모드 엔진에 넣었을 때 화면에 남는 글자(commit + 마지막 preedit).
+fn engine_korean_text(config: &crate::config::Config, keys: &str) -> String {
+    use crate::config::InputCategory;
+    let mut engine = crate::input_engine::InputEngine::new(config);
+    engine.set_input_category(InputCategory::Korean);
+    let mut out = String::new();
+    for c in keys.chars() {
+        engine.press_key(kc(c), ModifierState::default(), config);
+        out.push_str(engine.commit_str());
+        engine.clear_commit();
+    }
+    out.push_str(engine.preedit_str());
+    out
+}
+
+fn forward_buffer(keys: &str) -> KeystrokeBuffer {
+    let mut buf = KeystrokeBuffer::new();
+    for c in keys.chars() {
+        assert!(buf.push(kc(c), ModifierState::default()));
+    }
+    buf
+}
+
+fn atf_forward_config() -> AutoTypeFixConfig {
+    AutoTypeFixConfig {
+        enabled: true,
+        kor_syllable_threshold: 2,
+        forward: true,
+        ..AutoTypeFixConfig::default()
+    }
+}
+
+/// 순방향 ATF 교정 결과가 한글 모드 엔진의 실제 출력과 같아야 한다 (선-아래 받침 조합).
+/// ㄴ+ㄴ→ㄷ("ss"), ㄴ+ㅅ→ㅈ("sq"), ㄷ+ㅎ→ㅌ("ss1") 은 `sun_arae_batchim` 이 켜져야 결합한다.
+#[test]
+fn test_forward_ext_sun_arae_batchim_matches_engine() {
+    let config = config_390_ext();
+    for (keys, expect) in [("ufssuf", "닫다"), ("hfsquf", "낮다"), ("kfss1uf", "같다")] {
+        assert_eq!(engine_korean_text(&config, keys), expect, "엔진 기준 {keys}");
+        let r = check_forward_for_config(
+            &forward_buffer(keys),
+            &atf_forward_config(),
+            &config,
+            &empty_bl(),
+        )
+        .unwrap_or_else(|| panic!("{keys}: 교정이 발동해야 함"));
+        assert_eq!(r.corrected, expect, "{keys}");
+        assert_eq!(r.delete_chars as usize, keys.chars().count());
+    }
+}
+
+/// 규칙 집합을 껐을 때는 결합하지 않아야 한다 (config override 가 시뮬레이션에도 반영).
+#[test]
+fn test_forward_ext_rule_set_off_does_not_combine() {
+    let mut config = config_390_ext();
+    config.engine.korean.active_rule_sets = Some(Vec::new());
+    let sim = crate::typefix::KoreanSimulator::new(&config).convert("ufssuf");
+    assert_eq!(sim, engine_korean_text(&config, "ufssuf"));
+    assert_ne!(sim, "닫다");
+}
+
+/// `vowel_strict`: v/b 키의 ㅗ·ㅜ 는 뒤따르는 모음과 합쳐지지 않는다 (시뮬레이션도 엔진과 동일).
+/// `/` 키(context_alt → ㅗ)는 초성 뒤에서 ㅏ 와 합쳐져 "과".
+#[test]
+fn test_forward_ext_vowel_strict_matches_engine() {
+    let config = config_390_ext();
+    let mut sim = crate::typefix::KoreanSimulator::new(&config);
+    for keys in ["kvf", "k/f", "kbk", "jvfkf", "ufssk/f"] {
+        assert_eq!(sim.convert(keys), engine_korean_text(&config, keys), "{keys}");
+    }
+    assert_eq!(sim.convert("kvf"), "고ㅏ");
+    assert_eq!(sim.convert("k/f"), "과");
+}
+
+/// 부분 접두 탐색(replay_keys)도 같은 조합을 쓴다: "닫다" 의 마지막 음절 "다" 는 "uf" 재생.
+#[test]
+fn test_forward_ext_replay_keys_use_engine_composition() {
+    let config = config_390_ext();
+    let r = check_forward_for_config(
+        &forward_buffer("ufssuf"),
+        &atf_forward_config(),
+        &config,
+        &empty_bl(),
+    )
+    .unwrap();
+    assert_eq!(r.commit_text, "닫");
+    assert_eq!(r.replay_keys.len(), 2);
+}
+
+/// 규칙 집합이 없는 자판(두벌식)의 순방향 ATF 는 기존과 동일.
+#[test]
+fn test_forward_for_config_two_bul_unchanged() {
+    let mut config = crate::config::Config::default();
+    config.engine.korean.layout = "ko_2bulstd".to_string();
+    let r = check_forward_for_config(
+        &forward_buffer("gksrmf"),
+        &atf_forward_config(),
+        &config,
+        &empty_bl(),
+    )
+    .unwrap();
+    assert_eq!(r.corrected, "한글");
+}
+
+/// 캐시된 시뮬레이터는 설정이 같으면 새 것과 같은 결과를, 설정이 바뀌면 새 설정의 결과를 낸다.
+#[test]
+fn test_cached_simulator_follows_config_changes() {
+    let mut config = crate::config::Config::default();
+    config.engine.korean.layout = "ko_3bul390".into();
+    config.engine.korean.active_rule_sets =
+        Some(vec!["vowel_strict".into(), "sun_arae_batchim".into()]);
+    let fresh = crate::typefix::KoreanSimulator::new(&config).convert("ufssuf");
+    let first = crate::typefix::KoreanSimulator::cached(&config).convert("ufssuf");
+    let again = crate::typefix::KoreanSimulator::cached(&config).convert("ufssuf");
+    assert_eq!(first, fresh);
+    assert_eq!(again, fresh);
+
+    config.engine.korean.active_rule_sets = Some(vec![]);
+    let off_fresh = crate::typefix::KoreanSimulator::new(&config).convert("ufssuf");
+    let off_cached = crate::typefix::KoreanSimulator::cached(&config).convert("ufssuf");
+    assert_eq!(off_cached, off_fresh);
+    assert_ne!(off_cached, fresh, "규칙을 끄면 ㄴ+ㄴ 받침 결합이 사라져야 한다");
+}
+
+/// 영어 단어를 치는 도중(사전에 아직 없는 앞부분)에는 한글로 고치지 않는다.
+#[test]
+fn test_forward_skips_english_word_prefix() {
+    let cfg = atf_forward_config();
+    // "auth" = 며쇼(2음절)지만 "author" 의 앞부분이다.
+    assert!(check_forward(&forward_buffer("auth"), &cfg, "ko_2bulstd", "qwerty", &empty_bl()).is_none());
+    assert!(check_forward(&forward_buffer("author"), &cfg, "ko_2bulstd", "qwerty", &empty_bl()).is_none());
+    // 사전 접두 판정.
+    assert!(super::dictionary::is_english_word_prefix("auth"));
+    assert!(super::dictionary::is_english_word_prefix("thi"));
+    assert!(!super::dictionary::is_english_word_prefix("author_x"));
+    assert!(!super::dictionary::is_english_word_prefix("dkssudgktpdy"));
+    // 진짜 한글 오타는 그대로 교정된다.
+    for (keys, expect) in [("dkssudgktpdy", "안녕하세요"), ("gksrmf", "한글"), ("tjrl", "서기")] {
+        let r = check_forward(&forward_buffer(keys), &cfg, "ko_2bulstd", "qwerty", &empty_bl())
+            .unwrap_or_else(|| panic!("{keys}: 교정이 발동해야 함"));
+        assert_eq!(r.corrected, expect, "{keys}");
+    }
+    // 끄면(skip_on_english_word=false) 예전처럼 접두도 교정 대상.
+    let mut off = atf_forward_config();
+    off.skip_on_english_word = false;
+    assert!(check_forward(&forward_buffer("auth"), &off, "ko_2bulstd", "qwerty", &empty_bl()).is_some());
+}
+
+/// 영어 단어의 앞부분과 겹치는 오타(thro=소개, antl=무시, rheo=고대)는 글자 키 판정이 기다리지만,
+/// 단어 경계(Space) 판정에서는 기다리지 않고 교정한다.
+#[test]
+fn test_forward_boundary_ignores_english_prefix_wait() {
+    let cfg = atf_forward_config();
+    for (keys, expect) in [("thro", "소개"), ("antl", "무시"), ("rheo", "고대")] {
+        assert!(super::dictionary::is_english_word_prefix(keys), "{keys} 는 영어 단어 앞부분");
+        let buf = forward_buffer(keys);
+        // 글자 키 판정은 계속 기다린다.
+        assert!(check_forward(&buf, &cfg, "ko_2bulstd", "qwerty", &empty_bl()).is_none(), "{keys}");
+        // 경계 판정은 교정한다 — 단어 전체 확정, 이어 쓸 조합 없음.
+        let r = check_forward_boundary_outcome(&buf, &cfg, "ko_2bulstd", "qwerty", &empty_bl())
+            .into_fix()
+            .unwrap_or_else(|| panic!("{keys}: 경계에서 교정이 발동해야 함"));
+        assert_eq!(r.corrected, expect, "{keys}");
+        assert_eq!(r.commit_text, expect, "{keys}");
+        assert_eq!(r.delete_chars, 4, "{keys}");
+        assert!(r.replay_keys.is_empty() && r.at_boundary, "{keys}");
+    }
+}
+
+/// 경계 판정도 사전의 완전한 영어 단어·블랙리스트·임계값·꺼진 방향·불완전 음절 끝을 존중한다.
+#[test]
+fn test_forward_boundary_still_respects_guards() {
+    let cfg = atf_forward_config();
+    let bl = empty_bl();
+    let boundary = |keys: &str, cfg: &AutoTypeFixConfig, bl: &Blacklist| {
+        check_forward_boundary_outcome(&forward_buffer(keys), cfg, "ko_2bulstd", "qwerty", bl)
+    };
+    // 사전에 있는 완전한 단어("hello", "then" 등)는 그대로 둔다.
+    for word in ["hello", "then", "the", "world"] {
+        assert!(matches!(boundary(word, &cfg, &bl), AtfOutcome::NoMatch), "{word}");
+    }
+    // 블랙리스트.
+    let mut tent = Blacklist::default();
+    tent.add_or_hit_tentative("thro", Direction::Forward, "ko_2bulstd", "qwerty");
+    assert_eq!(
+        boundary("thro", &cfg, &tent).suppressed(),
+        Some(AtfSuppressReason::Blacklist)
+    );
+    // 음절 임계값(기본 2): 1음절 "rk"=가 는 교정하지 않는다.
+    assert!(matches!(boundary("rk", &cfg, &bl), AtfOutcome::NoMatch));
+    // forward 꺼짐.
+    let mut off = atf_forward_config();
+    off.forward = false;
+    assert!(matches!(boundary("thro", &off, &bl), AtfOutcome::NoMatch));
+    // skip_on_english_word=false 면 사전 단어 검사 자체를 안 하므로(기존 규칙) 접두도 교정 대상.
+    let mut skip_off = atf_forward_config();
+    skip_off.skip_on_english_word = false;
+    assert!(boundary("thro", &skip_off, &bl).into_fix().is_some());
+    // 마지막이 독립 자모로 끝나는 열("gksrm"=한그)은 단어 전체 확정에 쓰지 않는다.
+    assert!(matches!(boundary("gksrmf", &cfg, &bl), AtfOutcome::Fix(_)));
+    assert!(matches!(boundary("gksr", &cfg, &bl), AtfOutcome::NoMatch));
 }

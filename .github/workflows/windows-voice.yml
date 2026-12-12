@@ -3,14 +3,21 @@ name: Windows Voice Probe
 # 음성 입력 Windows 이식 S0 탐침 (docs/dev/architecture/voice-windows-port-plan.md §4).
 # unim-voice.exe + transcribe.dll + ggml-*.dll 을 zip 으로 묶어 아티팩트로 올린다.
 # ggml Vulkan 셰이더 빌드가 무거워 본 MSI 워크플로(windows-msi.yml)와 분리했다.
+# 같은 산출물로 별도 음성 MSI(installer/wix/unim-voice.wxs, W7)도 만든다. 태그(v*) 빌드는
+# 그 MSI 를 릴리스 페이지에 덧붙인다(릴리스 본문의 단일 작성자는 linux-deb.yml).
 on:
   pull_request:
     paths:
       - 'unim-voice/**'
       - 'Cargo.lock'
+      - 'build-support/**'
+      - 'installer/wix/unim-voice.wxs'
+      - 'scripts/ci/gen-voice-wxi.ps1'
+      - 'scripts/ci/verify-msi.ps1'
       - '.github/workflows/windows-voice.yml'
   push:
     branches: ['from104/feat-voice-*']
+    tags: ['v*']
   workflow_dispatch:
 
 env:
@@ -28,6 +35,8 @@ jobs:
     name: Build unim-voice (MSVC, Vulkan, dynamic backends)
     runs-on: windows-2022
     timeout-minutes: 90
+    permissions:
+      contents: write  # 태그 빌드에서 softprops/action-gh-release 가 자산 첨부에 사용
 
     steps:
       - uses: actions/checkout@v4
@@ -109,6 +118,8 @@ jobs:
           }
           if (-not (Get-ChildItem "$stage/ggml-*.dll")) { throw "ggml-*.dll 이 산출물에 없다" }
           Copy-Item scripts/ci/voice-probe-README.txt "$stage/README.txt"
+          Copy-Item scripts/ci/voice-pc-check.cmd, scripts/ci/voice-pc-check.ps1 $stage
+          Copy-Item scripts/ci/voice-probe-samples "$stage/voice-probe-samples" -Recurse
           Copy-Item NOTICE "$stage/NOTICE.txt"
           Copy-Item LICENSES/transcribe-cpp.LICENSE "$stage/LICENSE-transcribe-cpp.txt"
           Copy-Item LICENSES/transcribe-cpp-THIRD-PARTY.md "$stage/THIRD-PARTY-LICENSES.md"
@@ -117,6 +128,103 @@ jobs:
           Compress-Archive -Path "$stage/*" -DestinationPath $zip
           "ZIP_NAME=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
           Get-Item $zip | Select-Object Name, Length | Format-Table | Out-String | Write-Host
+
+      # ── 별도 음성 MSI (installer/wix/unim-voice.wxs) ───────────────────────
+      # 위 zip 의 스테이지 폴더(unim-voice.exe + transcribe.dll + ggml-*.dll)를 그대로 담는다.
+      # 본 MSI(windows-msi.yml)와 같은 방식으로 candle/light 를 쓴다(WiX 3, 러너에 설치돼 있음).
+      - name: Read workspace version
+        id: version
+        shell: bash
+        run: |
+          v=$(grep -E '^version *= *"' Cargo.toml | head -1 | sed -E 's/.*"([0-9.]+)".*/\1/')
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "UNIM version: $v"
+
+      - name: Build voice MSI (candle + light)
+        shell: pwsh
+        run: |
+          $candle = (Get-Command candle.exe -ErrorAction SilentlyContinue)?.Source
+          if (-not $candle -and $env:WIX) { $candle = Join-Path $env:WIX 'bin\candle.exe' }
+          if (-not $candle -or -not (Test-Path $candle)) { throw "candle.exe 없음 (WiX 3 필요)" }
+          $bin = Split-Path $candle -Parent
+          $stage = (Resolve-Path "unim-voice-windows-probe").Path
+          $ver = "${{ steps.version.outputs.version }}"
+          New-Item -ItemType Directory -Path dist -Force | Out-Null
+          $wxi = Join-Path $env:RUNNER_TEMP "voice-dlls.wxi"
+          & scripts\ci\gen-voice-wxi.ps1 -DllDir $stage -Out $wxi
+          & "$bin\candle.exe" -arch x64 -ext WixUtilExtension `
+            -dVoiceVersion="$ver" -dVOICE_STAGE="$stage" -dVoiceDllsWxi="$wxi" `
+            -out "installer\wix\unim-voice.wixobj" "installer\wix\unim-voice.wxs"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $msi = "dist\unim-voice-$ver-x64.msi"
+          & "$bin\light.exe" -sval -ext WixUtilExtension -out "$msi" "installer\wix\unim-voice.wixobj"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $size = (Get-Item $msi).Length
+          Write-Host "Built: $msi ($size bytes)"
+          if ($size -lt 100000) { throw "음성 MSI 가 너무 작다: $size" }
+
+      - name: Voice MSI admin-install check (파일 배치 검증)
+        shell: pwsh
+        run: |
+          $msi = (Resolve-Path "dist\unim-voice-${{ steps.version.outputs.version }}-x64.msi").Path
+          $tgt = Join-Path $env:RUNNER_TEMP "voice-admin"
+          Remove-Item -Recurse -Force $tgt -ErrorAction SilentlyContinue
+          # 러너에는 본 UNIM 이 없어 LaunchCondition 이 막는다 - 공개 속성으로 통과시킨다.
+          $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @('/a', "`"$msi`"", '/qn', "TARGETDIR=`"$tgt`"", 'UNIM_MAIN_DIR=x', '/l*v', "`"$env:RUNNER_TEMP\voice-admin.log`"")
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\voice-admin.log" -Tail 40; throw "msiexec /a 종료 코드 $($p.ExitCode)" }
+          $dir = Get-ChildItem $tgt -Recurse -Directory -Filter voice | Select-Object -First 1
+          if (-not $dir) { throw "관리 설치 결과에 UNIM\voice 폴더 없음" }
+          Get-ChildItem $dir.FullName | Select-Object Name, Length | Format-Table -AutoSize | Out-String | Write-Host
+          $must = @('unim-voice.exe', 'transcribe.dll', 'NOTICE.txt', 'LICENSE-transcribe-cpp.txt', 'THIRD-PARTY-LICENSES.md')
+          foreach ($f in $must) { if (-not (Test-Path (Join-Path $dir.FullName $f))) { throw "MSI 에 $f 없음" } }
+          if (-not (Get-ChildItem $dir.FullName -Filter 'ggml*.dll')) { throw "MSI 에 ggml*.dll 없음" }
+          # zip 스테이지의 DLL 이 모두 MSI 에 들어갔는지(개수 대조)
+          $want = @(Get-ChildItem "unim-voice-windows-probe" -Filter *.dll | Where-Object { $_.Name -match '^(transcribe|ggml.*)\.dll$' }).Count
+          $got = @(Get-ChildItem $dir.FullName -Filter *.dll).Count
+          if ($got -ne $want) { throw "DLL 개수 불일치: 스테이지 $want, MSI $got" }
+          Write-Host "관리 설치 검증 통과 (DLL $got개)"
+
+      - name: Voice MSI install/uninstall check (가짜 본 UNIM 키)
+        # 본 UNIM 이 없는 러너에서 LaunchCondition 을 통과시키려 키만 흉내 낸다. 실제 설치, 양쪽
+        # 레지스트리 보기, 제거 뒤 잔존을 본다. 처음 도는 단계라 승격 전까지 비필수.
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $msi = (Resolve-Path "dist\unim-voice-${{ steps.version.outputs.version }}-x64.msi").Path
+          $main = 'HKLM:\SOFTWARE\atit.org\UNIM'
+          New-Item -Path $main -Force | Out-Null
+          Set-ItemProperty -Path $main -Name InstallDir -Value 'C:\Program Files\UNIM\'
+          $inst = 'C:\Program Files\UNIM\voice'
+          $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @('/i', "`"$msi`"", '/qn', '/l*v', "`"$env:RUNNER_TEMP\voice-install.log`"")
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\voice-install.log" -Tail 60; throw "설치 종료 코드 $($p.ExitCode)" }
+          if (-not (Test-Path "$inst\unim-voice.exe")) { throw "설치 뒤 unim-voice.exe 없음" }
+          $v64 = (Get-ItemProperty 'HKLM:\SOFTWARE\atit.org\UNIM\Voice').InstallDir
+          $v32 = (Get-ItemProperty 'HKLM:\SOFTWARE\WOW6432Node\atit.org\UNIM\Voice').InstallDir
+          Write-Host "InstallDir 64=$v64 32=$v32"
+          if (-not $v64 -or -not $v32) { throw "레지스트리 두 보기 중 하나가 비었다" }
+          & "$inst\unim-voice.exe" --help | Out-Null
+          if ($LASTEXITCODE -ne 0) { throw "설치본 --help 실패 $LASTEXITCODE" }
+          $p = Start-Process msiexec.exe -Wait -PassThru -ArgumentList @('/x', "`"$msi`"", '/qn', '/l*v', "`"$env:RUNNER_TEMP\voice-uninstall.log`"")
+          if ($p.ExitCode -ne 0) { throw "제거 종료 코드 $($p.ExitCode)" }
+          if (Test-Path "$inst\unim-voice.exe") { throw "제거 뒤 unim-voice.exe 잔존" }
+          if (Test-Path 'HKLM:\SOFTWARE\atit.org\UNIM\Voice') { throw "제거 뒤 64비트 Voice 키 잔존" }
+          if (Test-Path 'HKLM:\SOFTWARE\WOW6432Node\atit.org\UNIM\Voice') { throw "제거 뒤 WOW6432Node Voice 키 잔존" }
+          Remove-Item -Path $main -Recurse -Force
+          Write-Host "설치/제거 검증 통과"
+
+      - name: Defender scan gate (verify-msi.ps1 -Phase scan, 음성 MSI)
+        # 서명 없는 exe + DLL 이 많아 오탐 위험이 크다(plan R4). windows-msi.yml 과 같은 게이트이고
+        # 마찬가지로 승격 전까지 비필수.
+        continue-on-error: true
+        timeout-minutes: 10
+        shell: powershell
+        run: |
+          $msi = "dist\unim-voice-${{ steps.version.outputs.version }}-x64.msi"
+          $ps  = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+          & $ps -NoProfile -ExecutionPolicy Bypass -File "scripts\ci\verify-msi.ps1" `
+                -MsiPath $msi -Phase scan -ArtifactDir "msi-verify-voice" `
+                -ScanPaths "unim-voice-windows-probe"
+          exit $LASTEXITCODE
 
       - name: Smoke test (--help, --list-devices)
         shell: pwsh
@@ -133,3 +241,53 @@ jobs:
           path: ${{ env.ZIP_NAME }}
           if-no-files-found: error
           retention-days: 14
+
+      - name: Upload voice MSI artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: unim-voice-${{ steps.version.outputs.version }}-x64.msi
+          path: dist/unim-voice-${{ steps.version.outputs.version }}-x64.msi
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Defender scan logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unim-voice-msi-verification
+          path: msi-verify-voice/**
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # ── 릴리스 첨부 (태그 빌드 전용) ──────────────────────────────────────
+      # 본 MSI 와 같은 릴리스에 음성 MSI 를 덧붙인다(자산은 파일명 단위로 추가된다).
+      # 체크섬은 본 MSI 의 SHA256SUMS-msi 와 이름이 겹치지 않게 따로 둔다.
+      - name: Verify tag matches workspace version
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          VER="${{ steps.version.outputs.version }}"
+          if [[ "${TAG#v}" != "$VER" ]]; then
+            echo "::error::태그($TAG) 와 워크스페이스 버전($VER) 불일치."
+            exit 1
+          fi
+
+      - name: Generate SHA256SUMS-voice-msi
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          set -euo pipefail
+          ( cd dist && sha256sum -b "unim-voice-${{ steps.version.outputs.version }}-x64.msi" > SHA256SUMS-voice-msi )
+          cat dist/SHA256SUMS-voice-msi
+
+      - name: Attach voice MSI to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          # body / name / make_latest 미지정 - 릴리스 본문의 단일 작성자는 linux-deb.yml.
+          files: |
+            dist/unim-voice-${{ steps.version.outputs.version }}-x64.msi
+            dist/SHA256SUMS-voice-msi

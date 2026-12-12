@@ -34,6 +34,158 @@ pub fn get_keymap_json(name: &str) -> &'static str {
 
 use crate::hangul::input_context::{ComposerType, HangulInputContext};
 
+// ── 사용자 자판 해석 ─────────────────────────────────────────────────────────
+//
+// `get_keymap_json` 은 내장 이름만 알고 모르는 이름은 두벌식으로 떨어뜨린다. 사용자가
+// `~/.config/unim/layouts/` 에 만든 자판(`my390` 등)은 한글 컨텍스트(`build_korean_context`)
+// 에서는 레지스트리로 제대로 해석되지만, 키→자모 맵·key_meta·3벌식 여부는 이 함수로
+// 같은 프로필에서 나와야 한다. 내장 이름(사용자 덮어쓰기 없음)은 기존 정적 JSON 경로를
+// 그대로 타서 바이트 동일하다.
+
+/// 한 자판 이름을 해석한 결과 — 키→자모 맵, key_meta 맵, 3벌식 여부.
+pub struct ResolvedKoreanKeymap {
+    pub keyboard_map: std::collections::HashMap<char, crate::hangul::jamo::JamoEnum>,
+    pub key_meta: std::collections::HashMap<char, profile::KeyMeta>,
+    pub is_three_bul: bool,
+    /// 조합 규칙 `(앞, 뒤, 결과)` 전부 — 기본 `combinations` + 모든 규칙세트의 조합·재해석.
+    /// 키열 탐색(`typefix::syllable_keystrokes`)의 가지치기용이라 비활성 규칙세트도 포함한다.
+    pub combos: Vec<(String, String, String)>,
+}
+
+fn collect_combos(p: &profile::LayoutProfile) -> Vec<(String, String, String)> {
+    let mut v: Vec<(String, String, String)> = Vec::new();
+    let mut push = |t: &profile::RawTriple| {
+        v.push((t.first.clone(), t.second.clone(), t.result.clone()));
+    };
+    if let Some(c) = &p.combinations {
+        c.cho.iter().chain(&c.jung).chain(&c.jong).for_each(&mut push);
+    }
+    for rs in p.rule_sets.values() {
+        rs.combinations.iter().for_each(&mut push);
+    }
+    for rs in p.rule_sets.values() {
+        for r in &rs.reinterpret {
+            v.push((r.from.clone(), r.input.clone(), r.to.clone()));
+        }
+    }
+    v
+}
+
+/// 사용자 디렉토리에 같은 이름의 프로필이 있으면 `inherits` 를 해석한 프로필을 돌려준다.
+/// 내장 이름이거나 없는 이름이면 `None`(= 정적 내장 경로).
+fn resolve_user_profile(
+    registry: &profile::ProfileRegistry,
+    name: &str,
+) -> Option<profile::LayoutProfile> {
+    let normalized = crate::config::normalize_korean_layout_name(name);
+    // 컨텍스트 구성(`build_korean_context`)과 같게 정규화한 이름만 조회한다 —
+    // 날 별칭(`3bul390`)으로 키맵은 사용자 파일, 조합은 내장이 되는 어긋남을 막는다.
+    let found = normalized.as_str();
+    if !registry.is_user_override(found) {
+        return None;
+    }
+    let raw = registry.find_raw(found)?;
+    match profile::resolve_inherits(&raw, registry) {
+        Ok(p) => Some(p),
+        Err(e) => {
+            eprintln!("[UNIM] 프로필 '{found}' inherits 해석 실패: {e} → 상속 없이 사용");
+            Some(raw)
+        }
+    }
+}
+
+/// `{"layout": ...}` 문서 — 자판 맵 생성기가 읽는 최소 형태.
+fn layout_doc(p: &profile::LayoutProfile) -> serde_json::Value {
+    serde_json::json!({ "layout": serde_json::to_value(&p.layout).unwrap_or_default() })
+}
+
+/// 프로필의 `type` 이 세벌식 계열인지.
+fn profile_is_three_bul(p: &profile::LayoutProfile) -> bool {
+    let t = p.layout_type.as_str();
+    t.starts_with("3bul") || t.contains("3bul") || t.contains("anmatae")
+}
+
+/// 한국어 자판 이름이 3벌식인지 — 사용자 프로필은 `type`, 내장은 기존 이름 규칙.
+pub fn korean_is_three_bul_with(registry: &profile::ProfileRegistry, korean_layout: &str) -> bool {
+    match resolve_user_profile(registry, korean_layout) {
+        Some(p) => profile_is_three_bul(&p),
+        None => crate::config::is_sebeolsik_layout(korean_layout),
+    }
+}
+
+/// [`korean_is_three_bul_with`] 의 기본 레지스트리 버전.
+pub fn korean_is_three_bul(korean_layout: &str) -> bool {
+    korean_is_three_bul_with(&profile::ProfileRegistry::new(), korean_layout)
+}
+
+/// 한국어 자판·영문 자판 키맵 이름으로 키→자모 맵과 key_meta·3벌식 여부를 만든다.
+/// `english_keymap_name` 은 `config::english_layout_keymap_name` 의 결과.
+pub fn resolve_korean_keymap_with(
+    registry: &profile::ProfileRegistry,
+    korean_layout: &str,
+    english_keymap_name: &str,
+) -> ResolvedKoreanKeymap {
+    resolve_korean_keymap_with_rules(registry, korean_layout, english_keymap_name, None)
+}
+
+/// [`resolve_korean_keymap_with`] 에 설정의 `active_rule_sets` override 를 더한 판.
+/// `Some(list)` 면 프로필 기본값 대신 그 목록으로 `key_meta` 를 만든다 — `build_korean_context` 와
+/// 같은 해석(없으면 `None` = 프로필 기본값)이라 엔진 조합과 `key_meta` 가 어긋나지 않는다.
+pub fn resolve_korean_keymap_with_rules(
+    registry: &profile::ProfileRegistry,
+    korean_layout: &str,
+    english_keymap_name: &str,
+    active_override: Option<&[String]>,
+) -> ResolvedKoreanKeymap {
+    let key_meta_of = |p: &profile::LayoutProfile| match active_override {
+        Some(list) => {
+            let mut p = p.clone();
+            p.active_rule_sets = Some(list.to_vec());
+            profile::build_key_meta_char_map(&p)
+        }
+        None => profile::build_key_meta_char_map(p),
+    };
+    let ko_user = resolve_user_profile(registry, korean_layout);
+    let en_user = resolve_user_profile(registry, english_keymap_name);
+
+    let (is_three_bul, ko_doc, key_meta, combos) = match &ko_user {
+        Some(p) => (
+            profile_is_three_bul(p),
+            layout_doc(p),
+            key_meta_of(p),
+            collect_combos(p),
+        ),
+        None => {
+            let json = get_keymap_json(korean_layout);
+            let doc = serde_json::from_str(json).unwrap_or_default();
+            let parsed = profile::parse_profile_str(json).ok();
+            let meta = match &parsed {
+                Some(p) => key_meta_of(p),
+                None => std::collections::HashMap::new(),
+            };
+            let combos = parsed.as_ref().map(collect_combos).unwrap_or_default();
+            (crate::config::is_sebeolsik_layout(korean_layout), doc, meta, combos)
+        }
+    };
+    let en_doc = match &en_user {
+        Some(p) => layout_doc(p),
+        None => serde_json::from_str(get_keymap_json(english_keymap_name)).unwrap_or_default(),
+    };
+
+    ResolvedKoreanKeymap {
+        keyboard_map: KeyboardMap::create_keyboard_map_from_values(&en_doc, &ko_doc, is_three_bul),
+        key_meta,
+        is_three_bul,
+        combos,
+    }
+}
+
+/// [`resolve_korean_keymap_with`] 의 기본 레지스트리(`~/.config/unim/layouts/`) 버전.
+pub fn resolve_korean_keymap(korean_layout: &str, english_keymap_name: &str) -> ResolvedKoreanKeymap {
+    resolve_korean_keymap_with(&profile::ProfileRegistry::new(), korean_layout, english_keymap_name)
+}
+
+
 /// Converts a string to a vector of `Keystroke`s based on a given keyboard layout.
 pub fn string_to_keystrokes(s: &str, _layout: &str) -> Vec<Keystroke> {
     // This is a simplified version. For now, we assume standard mapping or raw chars.
@@ -85,6 +237,31 @@ pub fn keystrokes_to_string(keystrokes: &[Keystroke], layout: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    /// 사용자 폴더의 내장 복사본은 내장과 같은 키 맵·key_meta·3벌식 판정을 낸다.
+    /// (레지스트리를 직접 지정해 환경변수 경합 없이 검증)
+    #[test]
+    fn user_copy_resolves_same_as_builtin() {
+        let dir = std::env::temp_dir().join(format!("unim-ks-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let json = KO_3BUL390.replacen("\"name\": \"3bul390\"", "\"name\": \"my390\"", 1);
+        assert!(json.contains("my390"));
+        std::fs::write(dir.join("my390.json"), json).unwrap();
+        let reg = profile::ProfileRegistry::with_user_dir(dir.clone());
+
+        let b = resolve_korean_keymap_with(&reg, "ko_3bul390", "en_qwerty");
+        let u = resolve_korean_keymap_with(&reg, "my390", "en_qwerty");
+        assert!(b.is_three_bul && u.is_three_bul);
+        assert_eq!(b.keyboard_map, u.keyboard_map);
+        assert_eq!(b.key_meta.len(), u.key_meta.len());
+        assert!(!u.key_meta.is_empty(), "vowel_strict 등 key_meta 가 있어야 함");
+        // 2벌식 사용자 자판은 3벌식으로 오판되지 않는다.
+        let two = KO_2BULSTD.replacen("\"name\": \"2bulstd\"", "\"name\": \"my2bul\"", 1);
+        std::fs::write(dir.join("my2bul.json"), two).unwrap();
+        let reg = profile::ProfileRegistry::with_user_dir(dir.clone());
+        assert!(!korean_is_three_bul_with(&reg, "my2bul"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     use super::*;
     use crate::keystroke::profile::builtin::BUILTIN_NAMES;
 

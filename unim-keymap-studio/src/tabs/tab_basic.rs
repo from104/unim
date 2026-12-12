@@ -159,10 +159,30 @@ pub fn build(state: SharedAppState) -> gtk::Widget {
         &display_en,
         Rc::new(|ed, v| ed.set_display_name_en(Some(v))),
     );
-    bind_text(
-        &inherits_entry,
-        Rc::new(|ed, v| ed.set_inherits(Some(v))),
-    );
+    // inherits — 이름을 바꾸면 상속 대상도 다시 해석해 저장 때 자기 필드만 쓰게 한다.
+    {
+        let state = state.clone();
+        let loading = loading.clone();
+        inherits_entry.connect_changed(move |row| {
+            if loading.get() {
+                return;
+            }
+            let v = row.text().to_string();
+            let base = {
+                let reg = state.registry.borrow();
+                if v.is_empty() {
+                    None
+                } else {
+                    reg.find_raw(&v)
+                        .and_then(|b| unim::keystroke::profile::resolve_inherits(&b, &reg).ok())
+                }
+            };
+            if let Some(ed) = state.editor.borrow_mut().as_mut() {
+                ed.set_inherits(Some(v));
+                ed.set_base(base);
+            }
+        });
+    }
     bind_text(
         &author_entry,
         Rc::new(|ed, v| ed.set_metadata_author(Some(v).filter(|s| !s.is_empty()))),

@@ -75,7 +75,7 @@ make deb
 - `unim-im-qt` — Qt5/6 IM 플러그인
 - `unim-xim` — XIM 프런트엔드
 - `unim-wayland` — 순수 Wayland 프런트엔드
-- `unim-desktop` — 트레이 인디케이터 + popup-service + 레거시 GTK 설정 창(`unim-settings-gtk`)
+- `unim-desktop` — 트레이 인디케이터 + popup-service
 - `unim-settings` — Slint 기반 정식 설정 앱
 - `unim-keymap-studio` — 자판 스튜디오
 - `unim-typing-practice` — 타자 연습
@@ -113,7 +113,7 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/Popup
 - [ ] `docs/user/user-guide/` — 신기능 반영 완료
 - [ ] `docs/user/troubleshooting/` — 신규 Known Issue 반영
 - [ ] `docs/user/faq/` — 버전별 신규 Q&A 추가
-- [ ] `docs/man/` man 8종 전부 `.TH` **버전과 날짜(월)** 업데이트 — `unim.1`, `unim-cli.1`, `unim-indicator.1`, `unim-settings.1`, `unim-settings-gtk.1`, `unim-keymap-studio.1`, `unim-typing-practice.1`, `unim-popup-service.1`
+- [ ] `docs/man/` man 8종 전부 `.TH` **버전과 날짜(월)** 업데이트 — `unim.1`, `unim-cli.1`, `unim-indicator.1`, `unim-settings.1`, `unim-keymap-studio.1`, `unim-typing-practice.1`, `unim-popup-service.1`
 - [ ] **날짜 정합**: CHANGELOG 두 벌 · `debian/changelog` 의 `--` 줄 ·
       `rpm/unim.spec` 의 `%changelog` 날짜(요일 일치) · man `.TH` 가 모두 같은 릴리스 날짜
 - [ ] 깨진 링크 0 — 아래 한 줄로 전수 검사(`%20` 인코딩과 `debian/` 빌드 산출물은 오탐)
@@ -186,14 +186,16 @@ deb 파일명에는 배포판 접미사가 붙는다(`unim-common_X.Y.Z-1~ubuntu
 
 compare 링크가 이전 태그를 찾아야 하므로 `linux-deb.yml` 의 checkout 은 `fetch-depth: 0` 이다. 얕게 받으면 태그가 없어 **오류 없이 그 줄만 빠진다** — 릴리스 후 본문에 그 줄이 있는지 눈으로 볼 것.
 
-- [ ] 태그 push 후 Actions 에서 두 워크플로의 **전 매트릭스 레그 + publish 잡** 성공 확인 (한 레그라도 실패하면 릴리스가 만들어지지 않는다)
+- [ ] 태그 push 후 Actions 에서 `linux-deb.yml`·`linux-rpm.yml` 의 **전 매트릭스 레그 + publish 잡** 성공 확인 (한 레그라도 실패하면 릴리스가 만들어지지 않는다). `windows-msi.yml`·`windows-voice.yml` 은 매트릭스·publish 잡 없이 각자 따로 릴리스에 자산을 붙이므로 릴리스 생성을 막지도 않고 자산 이름 자동 검증도 없다 — 두 워크플로 성공 여부와 첨부된 자산 이름을 손으로 확인한다
 - [ ] 릴리스 본문에 CHANGELOG 절과 `Full Changelog` compare 링크가 다 들어갔는지 확인
-- [ ] 자산 이름 대조는 `scripts/ci/verify-release-assets.sh` 가 두 publish 잡에서 자동으로 한다 —
+- [ ] 자산 이름 대조는 `scripts/ci/verify-release-assets.sh` 가 deb·rpm 의 publish 잡(`linux-deb.yml`·`linux-rpm.yml`)에서 자동으로 한다 — Windows MSI 두 종은 이 검증이 없다 —
       매니페스트가 가리키는 이름이 릴리스에 없으면 거기서 실패한다. GitHub 이 자산 이름의
       `~` 를 `.` 로 바꾸는 탓에 v0.4.2 deb 3배포판이 전부 404 였다(빌드는 그린이었다).
       `scripts/ci/build-deb.sh` 가 업로드 전에 파일명을 미리 정규화한다.
 - [ ] 릴리스 전 리허설: `workflow_dispatch`(tag 미입력) 또는 로컬 `scripts/build-linux-matrix.sh` 로 6레그 그린 확인
 - [ ] (Windows MSI가 별도 워크플로에서 첨부되는 동안 시간차가 있을 수 있음 — 본문의 ⏳ 안내가 이를 고지한다)
+- [ ] **Windows 음성 MSI** — `windows-voice.yml` 이 `v*` 태그에서 `unim-voice-<버전>-x64.msi` 와 `SHA256SUMS-voice-msi` 를 같은 릴리스에 첨부한다(본 MSI 의 `SHA256SUMS-msi` 와 이름이 겹치지 않는다). 릴리스 자산에 두 파일이 다 있는지 확인하고, `SHA256SUMS-voice-msi` 의 해시가 내려받은 MSI 와 맞는지 대조한다. 이 워크플로는 Vulkan 셰이더 빌드가 무거워 본 MSI 보다 늦게 끝날 수 있다
+- [ ] `UNIM_VOICE='1'` 로 `install.ps1` 을 돌려 두 MSI 가 이어서 설치되는지(본 MSI 먼저) VM 에서 1회 확인 — [`SMOKE_TEST.md`](../windows/SMOKE_TEST.md) 의 음성 절
 
 ---
 

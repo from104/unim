@@ -456,7 +456,7 @@ To look at the configuration files directly, paste this into the Explorer addres
 
 - Master toggle off → flip ON in the GUI.
 - Particular word always blacklisted → "Suppression Words" page, mark as Inactive or remove.
-- No word boundary yet → the correction only fires after a space/punctuation. Type one more char then space — corrects immediately.
+- Forward (English→Korean) corrects as soon as the keys clearly read as Korean. Input that also looks like the start of an English word (e.g. `thro`) waits and is corrected when you press Space — press Space and it flips then. Enter and Tab never trigger a correction.
 - "Skip in English mode" is ON by intent (default).
 
 ---
@@ -851,7 +851,44 @@ If the download fails, match the error message:
 Note: downloaded files live in `~/.local/share/unim/models/`, and a file with the same name that you put there yourself is recognized too. If the bar still complains although `unim-cli voice model list` says "installed", turn voice input off and on again, and if that does not help, log out and back in.
 <!-- @endplatform -->
 
+<!-- @platform:windows -->
+**🪟 Windows** (needs the separate voice MSI, `unim-voice-<version>-x64.msi`)
+
+**Symptom**: you turn voice input on and the voice bar says "음성 모델이 없어요 / 눌러서 설정에서 받기" (No voice model yet / Click to download in Settings). Or a model download ends with an error. (The voice bar and its notices are currently shown in Korean only.)
+
+**Fix**: click the bar to open the settings app (or open it yourself), go to the General page, the Voice Input card, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). The `unim-cli` commands do not exist on Windows; use the settings app.
+
+If the download fails, the settings app shows one of the messages below. They mean the same as on Linux.
+
+| Message | Cause | Fix |
+|---|---|---|
+| Could not connect to the internet | Network is down | Check the connection and press "Download…" again; it resumes |
+| The server refused (HTTP …) | A temporary problem or rate limit on Hugging Face's side | Try again later. If it keeps happening, tell us on [GitHub Issues](https://github.com/from104/unim/issues) |
+| Not enough disk space | Not enough free space on the drive that holds `%LOCALAPPDATA%` (a model is about 335 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
+| The downloaded file is damaged | The checksum does not match | Delete that model in the same card, then download again |
+| Downloading in another window | The settings app is already downloading that model | Wait for it, or close that window and try again |
+
+Note: downloaded files live in `%LOCALAPPDATA%\unim\models\`, and a file with the same name that you put there yourself is recognized too. If the voice bar still complains although the card says the model is installed, turn voice input off and on again, then sign out and back in.
+<!-- @endplatform -->
+
+<!-- @platform:windows -->
 ---
+
+## 15-2. Windows — voice input does not work
+
+**🪟 Windows**
+
+Voice input is a separate installer (`unim-voice-<version>-x64.msi`) from the main UNIM. Check the symptoms in order.
+
+1. **The voice bar does not appear or the hotkey does nothing** — check that the main UNIM and then the voice MSI are installed (if the Voice Input card in the settings app says the voice input module is not installed (unim-voice MSI), the voice MSI is missing). The voice MSI refuses to install without the main UNIM.
+2. **Speech seems recognized but no text reaches the app** — apps that were **already running** when you first installed the voice MSI still remember "voice not installed" (it is checked once per app). **Restart those apps, or sign out and back in, or reboot.** The same applies after updating the main UNIM MSI: running apps keep the old input-method DLL until restarted. If it still fails, click the text field in that app to focus it and turn voice input on again. Text is intentionally not entered into password fields, outside text fields, or after the foreground window changed.
+3. **A "마이크를 쓸 수 없어요" (can't use the microphone) notice appears** — these notices are currently shown in Korean only — the microphone is blocked in Windows privacy settings. Click the notice to open the microphone privacy settings, then turn on Microphone access and "Let apps access your microphone" (including desktop apps). If the notice says "마이크를 다른 앱이 쓰고 있어요" (another app is using the microphone), close that app; if it says "마이크가 없어요" (no microphone), plug one in.
+4. **The hotkey (`Ctrl+Shift+Insert`) does nothing** — another program may use the same key. If registration fails a notice appears; change it to another combination under "Voice input toggle shortcut" in the Voice Input card of the settings app.
+5. **It does not work in a password field** — intended. Dictated text is never entered into password fields, including Chromium password fields.
+6. **"음성 모델이 없어요" (No voice model yet) / model download fails** — download the model in the settings app (see the Windows part of [15-1](#15-1-no-voice-model-yet-appears-or-the-model-download-fails)). Model files live in `%LOCALAPPDATA%\unim\models\`.
+
+When reporting an issue, attach `%TEMP%\unim-popup-win.log` and `%TEMP%\unim-voice.log` (recognition, model, hotkey and microphone errors are logged there). For a problem while installing voice input with `install.ps1`, also attach `%TEMP%\unim-voice-install.log`.
+<!-- @endplatform -->
 
 ## Build failure
 

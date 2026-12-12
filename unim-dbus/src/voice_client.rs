@@ -4,7 +4,7 @@
 //! 그래서 키 처리 경로(엔진 워커)는 [`call_detached`] 로 **기다리지 않고** 별도 스레드에서
 //! 호출한다. 실패(서비스 미설치 등)는 경고 로그만 남기고 삼킨다 — 키는 이미 소비됐다.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::time::Duration;
 
 use unim::unim_log;
@@ -44,7 +44,7 @@ static AVAILABLE: AtomicBool = AtomicBool::new(false);
 /// 마지막으로 확인한 음성 입력 서비스 유무.
 ///
 /// 없으면 데몬은 음성 단축키를 켜지 않는다 — 서비스가 없는 PC 에서 그 조합(기본
-/// Super+Shift+A)을 먹고 아무 일도 안 하면 앱이 키를 잃는다.
+/// Ctrl+Shift+Insert)을 먹고 아무 일도 안 하면 앱이 키를 잃는다.
 pub fn is_available() -> bool {
     AVAILABLE.load(Ordering::Relaxed)
 }
@@ -220,8 +220,35 @@ pub fn note_stop_requested() {
     set_active(false);
 }
 
+/// 서비스의 실제 세션 단계 — 0=그 밖(idle·loading·없음), 1=listening, 2=processing.
+/// [`is_active`] 와 달리 끈 뒤의 마무리 인식(`processing`)도 그대로 2 다 — 포커스 이동 판정용.
+static PHASE: AtomicU8 = AtomicU8::new(0);
+const PHASE_LISTENING: u8 = 1;
+const PHASE_PROCESSING: u8 = 2;
+
+/// 포커스가 다른 칸·창으로 옮겨 갈 때 음성을 멈춰야(마지막 구간을 버려야) 하는가.
+///
+/// - `processing`(듣는 중 한 구간 인식이든, Esc·토글로 끈 뒤의 마무리든): 늘 참 — 앞 칸에서 한 말이
+///   새로 누른 칸에 들어가지 않게 한다. `key_interrupt = continue` 여도 마찬가지다.
+/// - `listening`: `key_interrupt = stop` 일 때만 참(종전 규칙).
+pub fn focus_move_should_stop(key_interrupt_stop: bool) -> bool {
+    match PHASE.load(Ordering::Relaxed) {
+        PHASE_PROCESSING => true,
+        PHASE_LISTENING => key_interrupt_stop,
+        _ => false,
+    }
+}
+
 /// `StateChanged` 상태 문자열 반영 (`STOPPING` 과 함께 판정).
 fn apply_state(state: &str) {
+    PHASE.store(
+        match state {
+            "listening" => PHASE_LISTENING,
+            "processing" => PHASE_PROCESSING,
+            _ => 0,
+        },
+        Ordering::Relaxed,
+    );
     match state {
         "listening" => {
             STOPPING.store(false, Ordering::Relaxed);
@@ -251,6 +278,7 @@ pub fn spawn_state_watcher(connection: zbus::Connection) {
     tokio::spawn(async move {
         if let Err(e) = watch_state(connection).await {
             unim_log!("VOICE", "[Voice] 상태 감시 종료: {}", e);
+            PHASE.store(0, Ordering::Relaxed);
             set_active(false);
         }
     });
@@ -309,6 +337,7 @@ async fn watch_state(connection: zbus::Connection) -> zbus::Result<()> {
                 }
             }
             else => {
+                PHASE.store(0, Ordering::Relaxed);
                 set_active(false); // 구독이 끊겼다 — 낡은 참값으로 Esc 를 먹지 않게
                 return Ok(());
             }
@@ -339,5 +368,19 @@ mod tests {
         apply_state("listening");
         assert!(is_active());
         apply_state("idle");
+
+        // 포커스 이동 멈춤: 처리 중(끈 뒤의 마무리 포함)은 설정과 무관하게 참, 듣는 중은 stop 일 때만.
+        assert!(!focus_move_should_stop(true));
+        apply_state("listening");
+        assert!(focus_move_should_stop(true));
+        assert!(!focus_move_should_stop(false));
+        note_stop_requested();
+        apply_state("processing");
+        assert!(!is_active());
+        assert!(focus_move_should_stop(true), "Esc 뒤 마무리 인식 중 포커스 이동은 멈춤");
+        assert!(focus_move_should_stop(false), "계속 듣기 설정이어도 처리 중 구간은 버림");
+        apply_state("idle");
+        assert!(!focus_move_should_stop(true));
+        assert!(!focus_move_should_stop(false));
     }
 }

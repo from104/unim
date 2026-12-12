@@ -117,7 +117,7 @@ impl DownloadJob {
     ///
     /// 바이너리가 없으면 `Err`(`ErrorKind::NotFound`) — UI 는 "음성 입력 패키지(unim-voice)가 필요하다"를 안내한다.
     pub fn spawn(id: VoiceModel, on_event: impl FnMut(DlEvent) + Send + 'static) -> io::Result<Self> {
-        let mut cmd = Command::new("unim-voice");
+        let mut cmd = crate::voice_devices::voice_command();
         cmd.arg("--download-model").arg(id.as_str());
         Self::spawn_command(id, cmd, on_event)
     }
@@ -212,9 +212,20 @@ mod tests {
         use rustix::fs::{flock, FlockOperation};
         let p = std::env::temp_dir().join(format!("unim-gc-lock-{}", std::process::id()));
         std::fs::write(&p, b"x").unwrap();
-        assert!(!part_locked(&p));
+        // 같은 시험 프로세스의 다른 시험이 자식 프로세스를 띄우면, fork 와 exec 사이 잠깐 동안 자식이
+        // 열린 fd(잠금 포함)를 복제해 쥔다. flock 은 열린 파일 단위라 그동안 잠금 상태가 어긋나 보인다 —
+        // 기대 상태가 될 때까지 잠깐 기다려 판정한다(실제 결함이면 2초 안에 바뀌지 않는다).
+        let eventually = |want: bool, path: &std::path::Path| {
+            (0..100).any(|_| {
+                let ok = part_locked(path) == want;
+                if !ok {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                ok
+            })
+        };
+        assert!(eventually(false, &p));
         let held = std::fs::File::open(&p).unwrap();
-        // 다른 시험이 동시에 프로세스를 띄우면 잠깐 fd 가 복제돼 잠금이 안 잡힐 수 있다 — 몇 번 다시 한다.
         let mut got = false;
         for _ in 0..100 {
             if flock(&held, FlockOperation::NonBlockingLockExclusive).is_ok() {
@@ -226,7 +237,7 @@ mod tests {
         assert!(got);
         assert!(part_locked(&p));
         drop(held);
-        assert!(!part_locked(&p));
+        assert!(eventually(false, &p));
         assert!(!part_locked(&p.with_extension("none")));
         let _ = std::fs::remove_file(&p);
     }

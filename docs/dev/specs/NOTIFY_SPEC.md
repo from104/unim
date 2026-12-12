@@ -225,7 +225,7 @@ pub fn check_reverse(...) -> Option<AutoTypeFixResult>;
 
   세션 버스 시그널은 같은 사용자 프로세스가 볼 수 있다 — 기존 `AutoTypefixApply` 와 같은 노출 수준이며, 기본(가림)에서는 입력 텍스트가 없다.
 - fdo 직접 호출(D3): 데몬은 이미 세션 버스에 연결돼 있다(`unim-daemon/src/main.rs:387 Connection::session()`) → zbus 프록시로 `org.freedesktop.Notifications.Notify(app_name="UNIM", replaces_id=last_id, app_icon="unim-korean"(P2 확정: `unim-common` 이 항상 설치하는 hicolor 아이콘 — 트레이용 `…Indicator` 는 `unim-desktop` 에만 있어 제외), summary=title, body, actions=[], hints, expire_timeout=duration_ms)`.
-  - hints: `transient: true`(D4), `urgency: byte 1(normal)` — GNOME Shell 은 low 긴급도를 배너로 띄우지 않는 것으로 알려져 있어 low 를 쓰지 않는다(P2 실기 확인), `desktop-entry` 는 `io.github.from104.unim.Settings`(P2 확정: `unim-desktop` 이 설치하는 desktop 파일 — 없으면 서버가 `app_name` 으로 폴백), `category` 는 `x-unim.input`(표준 목록에 입력기 상태가 없어 vendor 형식). 서버 오류 시 `last_id` 는 0 으로 초기화.
+  - hints: `transient: true`(D4), `urgency: byte 1(normal)` — GNOME Shell 은 low 긴급도를 배너로 띄우지 않는 것으로 알려져 있어 low 를 쓰지 않는다(P2 실기 확인), `desktop-entry` 는 `io.github.from104.unim.SettingsSlint`(0.5.0 부터 — `unim-settings` 가 설치하는 desktop 파일. 0.4.x 까지는 GTK 설정의 `…Settings`. 없으면 서버가 `app_name` 으로 폴백), `category` 는 `x-unim.input`(표준 목록에 입력기 상태가 없어 vendor 형식). 서버 오류 시 `last_id` 는 0 으로 초기화.
   - 반환 id 를 전담 태스크의 지역 상태 `last_id: u32` 에 보관해 다음 호출의 `replaces_id` 로 써 최신 1장 규칙(§2.2-3)을 서버에 위임(호출이 직렬이므로 잠금 불필요).
   - 서버 부재(`ServiceUnknown`)·거부 시: 로그 1회, 60초 백오프(전담 태스크의 `retry_after`; 그동안 도착한 알림은 폐기) 후 재시도. 재시도 없는 영구 차단은 하지 않는다(알림 데몬 늦은 기동 대비).
   - GNOME Shell 은 `expire_timeout` 을 무시(고정 배너 시간)한다 — `duration_ms` 는 KDE 등에서만 유효. GNOME 확장 P2(MessageTray transient)도 배너 시간을 제어하지 못하므로 무시, P3 St 토스트부터 적용 → 설정 UI 표기(§5).
@@ -295,7 +295,7 @@ engine:
 | CLI | `unim-cli/src/main.rs` `ConfigKey`(kebab-case, 선례 `:636 toggle-announce-beep`, 리스트 키 `:633 word-mode-apps`·처리 `:1768`) | `notify-enabled`, `notify-duration-ms`, `notify-language`, `notify-show-text`, `notify-corner`, `notify-events`(쉼표 리스트) |
 | CLI 로케일 | `unim-cli/locales/{ko,en}.yml` | `help_ck_notify_*` |
 | 데몬 레거시 키 | `unim-dbus/src/service.rs:811`(get)·`:1104`(set) 디스패치 | `notify_enabled` … `notify_events`(snake_case) |
-| GTK 설정 | `unim-settings-gtk/src/settings_dialog.rs` + `unim-gui-common/src/settings_helpers.rs` + `unim-settings-gtk/locales/{ko,en}.yml` | "알림" 그룹: 전역 스위치, `gtk::Scale`(duration, tick), 언어 콤보, `show_text` 스위치(경고 문구), 이벤트별 스위치 9개(리스트로 직렬화), corner 는 "(Windows)" 표기 |
+| GTK 설정 (0.5.0 에서 제거) | `unim-settings-gtk/src/settings_dialog.rs` + `unim-gui-common/src/settings_helpers.rs` + `unim-settings-gtk/locales/{ko,en}.yml` | "알림" 그룹: 전역 스위치, `gtk::Scale`(duration, tick), 언어 콤보, `show_text` 스위치(경고 문구), 이벤트별 스위치 9개(리스트로 직렬화), corner 는 "(Windows)" 표기 |
 | Slint 설정(크로스 플랫폼) | `unim-settings/src/main.rs` + `unim-settings/ui/settings.slint` (Linux `platform/linux.rs` 도 존재 — Windows 전용 아님) | 동일 항목 |
 | 잔존 TSF 탭 | `unim-tsf/src/settings_dialog.rs` | 동일 항목(해당 탭이 살아 있는 동안) |
 | 도움말 | `help/unim-help-{ko,en}.html`, `help/windows/unim-help-{ko,en}.html`, `docs/user/user-guide/README{,-ko}.md` | 알림 절·설정 표 |

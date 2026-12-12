@@ -13,6 +13,7 @@ use libadwaita::{self as adw};
 
 use unim::keystroke::profile::{ContextAlt, ContextCondition, KeyMeta};
 
+use crate::state::editor_state::{validate_key_id, KeyIdError};
 use crate::state::SharedAppState;
 
 const WHEN_VARIANTS: [ContextCondition; 9] = [
@@ -39,8 +40,36 @@ const WHEN_KEYS: [&str; 9] = [
     "key_meta_when_last_is_jong",
 ];
 
+/// 조건의 사람용 이름(ko/en) — `Debug` 표기(`ChoseongOnly`)를 화면에 내지 않는다.
+pub fn when_label(c: &ContextCondition) -> String {
+    rust_i18n::t!(WHEN_KEYS[when_index(c) as usize]).to_string()
+}
+
 fn when_index(c: &ContextCondition) -> u32 {
     WHEN_VARIANTS.iter().position(|v| v == c).unwrap_or(0) as u32
+}
+
+/// 입력 전체 검증 — 문제가 있으면 안내 문구의 i18n 키. 키 식별자·context_alt 의 `to`/`fallback`.
+pub fn input_problem(
+    key: &str,
+    existing: &[String],
+    editing: Option<&str>,
+    context_alt_on: bool,
+    to: &str,
+    fallback: &str,
+) -> Option<&'static str> {
+    if let Err(e) = validate_key_id(key, existing, editing) {
+        return Some(match e {
+            KeyIdError::Empty => "key_meta_key_required",
+            KeyIdError::NotSingleChar => "key_meta_err_not_single",
+            KeyIdError::Unusable => "key_meta_err_unusable",
+            KeyIdError::Duplicate => "key_meta_err_duplicate",
+        });
+    }
+    if context_alt_on && (to.is_empty() || fallback.is_empty()) {
+        return Some("key_meta_err_context_empty");
+    }
+    None
 }
 
 /// key_meta 편집 대상 — 전역 또는 특정 rule_set.
@@ -50,6 +79,19 @@ pub enum Target {
 }
 
 impl Target {
+    /// 이 대상에 이미 등록된 키 식별자들.
+    fn keys(&self, state: &SharedAppState) -> Vec<String> {
+        let editor = state.editor.borrow();
+        let Some(ed) = editor.as_ref() else {
+            return Vec::new();
+        };
+        let list = match self {
+            Target::Global => ed.key_meta_iter(),
+            Target::RuleSet(n) => ed.rule_set_key_meta_iter(n),
+        };
+        list.into_iter().map(|(k, _)| k).collect()
+    }
+
     fn read(&self, state: &SharedAppState, key: &str) -> Option<KeyMeta> {
         let editor = state.editor.borrow();
         let ed = editor.as_ref()?;
@@ -150,11 +192,74 @@ pub fn open(
     group2.append(&when_combo);
     group2.append(&to_entry);
     group2.append(&fallback_entry);
+    // 컨텍스트 분기를 끄면 조건·to·fallback 입력도 잠근다.
+    for w in [
+        when_combo.upcast_ref::<gtk::Widget>(),
+        to_entry.upcast_ref::<gtk::Widget>(),
+        fallback_entry.upcast_ref::<gtk::Widget>(),
+    ] {
+        ca_switch.bind_property("active", w, "sensitive").sync_create().build();
+    }
+
+    let ca_hint = gtk::Label::builder()
+        .label(rust_i18n::t!("key_meta_context_hint"))
+        .halign(gtk::Align::Start)
+        .wrap(true)
+        .css_classes(["caption", "dim-label"])
+        .build();
+    // 입력 문제 안내 — 문제가 있으면 확인을 막는다.
+    let problem = gtk::Label::builder()
+        .halign(gtk::Align::Start)
+        .wrap(true)
+        .css_classes(["caption", "error"])
+        .build();
 
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
     body.append(&group1);
+    body.append(&problem);
     body.append(&group2);
+    body.append(&ca_hint);
     dialog.set_extra_child(Some(&body));
+
+    let existing_keys = target.keys(&state);
+    let validate = {
+        let key_entry = key_entry.clone();
+        let ca_switch = ca_switch.clone();
+        let to_entry = to_entry.clone();
+        let fallback_entry = fallback_entry.clone();
+        let problem = problem.clone();
+        let edit_key = edit_key.clone();
+        let dialog = dialog.downgrade();
+        Rc::new(move || {
+            let why = input_problem(
+                key_entry.text().as_str(),
+                &existing_keys,
+                edit_key.as_deref(),
+                ca_switch.is_active(),
+                to_entry.text().as_str(),
+                fallback_entry.text().as_str(),
+            );
+            problem.set_label(&why.map(|k| rust_i18n::t!(k).to_string()).unwrap_or_default());
+            problem.set_visible(why.is_some());
+            if let Some(d) = dialog.upgrade() {
+                d.set_response_enabled("ok", why.is_none());
+            }
+        })
+    };
+    {
+        let v = validate.clone();
+        key_entry.connect_changed(move |_| v());
+        let v = validate.clone();
+        to_entry.connect_changed(move |_| v());
+        let v = validate.clone();
+        fallback_entry.connect_changed(move |_| v());
+        let v = validate.clone();
+        ca_switch.connect_active_notify(move |_| v());
+    }
+    super::submit_on_enter(&key_entry, &dialog, "ok");
+    super::submit_on_enter(&to_entry, &dialog, "ok");
+    super::submit_on_enter(&fallback_entry, &dialog, "ok");
+    validate(); // 초기 1회.
 
     {
         let state = state.clone();
@@ -164,8 +269,17 @@ pub fn open(
                 return;
             }
             let key = key_entry.text().to_string();
-            if key.is_empty() {
-                state.toast(&rust_i18n::t!("key_meta_key_required"));
+            // 확인 버튼은 검증 통과 때만 켜지지만, 응답 경로가 더 있어도 한 번 더 막는다.
+            if let Some(why) = input_problem(
+                &key,
+                &target.keys(&state),
+                edit_key.as_deref(),
+                ca_switch.is_active(),
+                to_entry.text().as_str(),
+                fallback_entry.text().as_str(),
+            ) {
+                // 검증 줄과 같은 사유를 그대로 보여 준다.
+                state.toast(&rust_i18n::t!(why));
                 return;
             }
             let vowel_combine_head = match vch_combo.selected() {
@@ -175,7 +289,10 @@ pub fn open(
             };
             let context_alt = if ca_switch.is_active() {
                 Some(ContextAlt {
-                    when: WHEN_VARIANTS[when_combo.selected() as usize].clone(),
+                    when: WHEN_VARIANTS
+                        .get(when_combo.selected() as usize)
+                        .cloned()
+                        .unwrap_or(ContextCondition::Empty),
                     to: to_entry.text().to_string(),
                     fallback: fallback_entry.text().to_string(),
                 })

@@ -20,6 +20,7 @@ use crate::notify_task::NotifyOut;
 use unim::config::{Config, InputCategory, KoreanConfig};
 use unim::input_engine::{AtfToggleKind, InputEngine, PopupAction};
 use unim::unim_log;
+use unim::voice_text::voice_leading_space;
 
 // PopupAction은 unim::input_engine에서 정의됨 (re-export)
 
@@ -66,25 +67,6 @@ pub enum ExternalCommitPrep {
     /// `flushed` 는 먼저 확정한 조합 중 글자(없으면 None), `before` 는 받아쓴 글이 들어갈 자리 바로 앞 글자
     /// (flushed 가 있으면 그 마지막 글자, 아니면 앱이 알려 준 커서 앞 글자 — 모르면 None).
     Ready { context_id: u32, flushed: Option<String>, before: Option<char> },
-}
-
-/// 받아쓴 글(음성) 앞 띄어쓰기 — 앞 글자가 글자·숫자·닫는 부호처럼 붙어 있는 것이면 공백 하나를 붙인다.
-///
-/// 받아쓰기 모델이 문장 끝에 띄어쓰기·마침표를 안 남기면, 음성 입력을 끄고 다시 켰을 때(또는 친 글 뒤에 말했을 때)
-/// 새 글이 앞 글에 붙어 버린다. 커서 앞 글자를 모르면(앱이 surrounding 을 안 주거나 낡음) 건드리지 않는다.
-/// 음성 외 입력원은 그대로.
-pub(crate) fn voice_leading_space(source: &str, text: &str, before: Option<char>) -> String {
-    let starts_ok = text.chars().next().is_some_and(|c| {
-        !c.is_whitespace() && !matches!(c, '.' | ',' | '!' | '?' | ';' | ':' | ')' | ']' | '}' | '…' | '。' | '、' | '」' | '』' | '”' | '’')
-    });
-    let before_needs = before.is_some_and(|c| {
-        !c.is_whitespace() && !matches!(c, '(' | '[' | '{' | '"' | '\'' | '“' | '‘' | '「' | '『' | '/' | '-')
-    });
-    if source == "voice" && starts_ok && before_needs {
-        format!(" {text}")
-    } else {
-        text.to_string()
-    }
 }
 
 /// 인스턴스 경로(`/org/atit/unim/InputContext_5`)에서 context_id(5)를 뽑는다.
@@ -475,6 +457,8 @@ pub struct InputMethodService {
     contexts: ContextRegistry,
     /// 알림 채널 송신 측 (`TriggerAction("notify_test")` 용). `with_notify` 로 주입.
     notify_tx: Option<mpsc::Sender<NotifyOut>>,
+    /// 시험 전용 가상 시계(`with_test_clock`) — 한자키 판정 보류 타이머가 실시간 대신 쓴다. 실서비스는 `None`.
+    test_clock: Option<Arc<crate::engine_worker::TestClock>>,
 }
 
 /// 프런트엔드 이름 → 등록자(호출자 unique name) 집합.
@@ -620,7 +604,15 @@ impl InputMethodService {
             active_frontends: Arc::new(RwLock::new(FrontendMap::new())),
             contexts: ContextRegistry::new(),
             notify_tx: None,
+            test_clock: None,
         }
+    }
+
+    /// 시험 전용: 한자키 판정 보류 타이머가 `clock`(워커와 같은 인스턴스)을 보게 한다.
+    /// 실시간 sleep 없이 기한·안정 창을 결정적으로 시험하기 위한 것이며 데몬은 쓰지 않는다.
+    pub fn with_test_clock(mut self, clock: Arc<crate::engine_worker::TestClock>) -> Self {
+        self.test_clock = Some(clock);
+        self
     }
 
     /// 알림 채널을 연결하고 백그라운드 태스크 2개를 띄운다 (데몬 기동 시 한 번).
@@ -727,7 +719,7 @@ impl InputMethodService {
             .ok();
 
         // InputContext 핸들러를 DBus에 등록
-        let handler = InputContextHandler::new(
+        let mut handler = InputContextHandler::new(
             id,
             client_name.to_string(),
             self.engine_tx.clone(),
@@ -736,6 +728,7 @@ impl InputMethodService {
             Arc::clone(&self.last_active_input_context_path),
             self.contexts.clone(),
         );
+        handler.test_clock = self.test_clock.clone();
         let obj_path = zbus::zvariant::ObjectPath::try_from(path.as_str())
             .map_err(|e| zbus::fdo::Error::Failed(format!("Invalid path: {}", e)))?;
         self.connection
@@ -2378,6 +2371,8 @@ pub struct InputContextHandler {
     last_active_input_context_path: Arc<std::sync::Mutex<Option<String>>>,
     /// 컨텍스트 소유자 레지스트리 (`InputMethodService` 와 동일 핸들). `destroy` 가 제거한다.
     contexts: ContextRegistry,
+    /// 시험 전용 가상 시계 (`InputMethodService::with_test_clock`). 실서비스는 `None`.
+    test_clock: Option<Arc<crate::engine_worker::TestClock>>,
 }
 
 /// `SetConfig` 로 들어온 키 목록 중 엔진이 버릴 표기를 데몬 로그에 남긴다.
@@ -2484,6 +2479,7 @@ impl InputContextHandler {
             last_cursor_rect,
             last_active_input_context_path,
             contexts,
+            test_clock: None,
         }
     }
 
@@ -2915,13 +2911,11 @@ impl InputContextHandler {
         let cursor_rect = Arc::clone(&self.cursor_rect);
         let gate = Arc::clone(&self.defer);
         let context_id = self.id;
+        let clock = self.test_clock.clone();
         tokio::spawn(async move {
             let mut deadline = deadline_ms;
             loop {
-                let now = crate::engine_worker::mono_ms();
-                if deadline > now {
-                    tokio::time::sleep(tokio::time::Duration::from_millis(deadline - now)).await;
-                }
+                crate::engine_worker::sleep_until_ms(clock.as_ref(), deadline).await;
                 // 재판정 한 번(요청~시그널 발행)을 발행 순서 잠금 안에서 한다 — `DeferGate` 주석 참조.
                 let order = gate.exclusive().await;
                 let (tx, rx) = oneshot::channel();
@@ -3232,7 +3226,7 @@ impl InputContextHandler {
                 "DBUS",
                 "[DBus] 한자키 판정 보류: context_id={}, wait_ms={}",
                 self.id,
-                deadline_ms.saturating_sub(crate::engine_worker::mono_ms())
+                deadline_ms.saturating_sub(crate::engine_worker::mono_ms_with(self.test_clock.as_ref()))
             );
             self.arm_defer(deadline_ms);
         }
@@ -4622,28 +4616,5 @@ mod defer_gate_tests {
         assert!(gate.is_armed());
         gate.disarm();
         assert!(!gate.is_armed());
-    }
-}
-
-#[cfg(test)]
-mod voice_leading_space_tests {
-    use super::voice_leading_space as f;
-
-    #[test]
-    fn adds_space_after_glued_text() {
-        assert_eq!(f("voice", "반갑습니다", Some('요')), " 반갑습니다");
-        assert_eq!(f("voice", "next", Some('5')), " next");
-        assert_eq!(f("voice", "다음", Some('.')), " 다음");
-    }
-
-    #[test]
-    fn no_space_when_not_needed() {
-        assert_eq!(f("voice", "안녕", None), "안녕", "커서 앞을 모르거나 칸 맨 앞");
-        assert_eq!(f("voice", "안녕", Some(' ')), "안녕");
-        assert_eq!(f("voice", "안녕", Some('\n')), "안녕");
-        assert_eq!(f("voice", "안녕", Some('(')), "안녕");
-        assert_eq!(f("voice", " 안녕", Some('요')), " 안녕", "이미 공백으로 시작");
-        assert_eq!(f("voice", ", 그리고", Some('요')), ", 그리고", "닫는·이어 쓰는 부호로 시작");
-        assert_eq!(f("cli", "안녕", Some('요')), "안녕", "음성 외 입력원은 그대로");
     }
 }

@@ -1,24 +1,120 @@
 //! 순방향 (영어모드 → 한글) 오타 감지
 
-use crate::config::AutoTypeFixConfig;
+use crate::config::{AutoTypeFixConfig, Config};
 use crate::keycode::{KeyCode, ModifierState};
-use crate::typefix;
+use crate::typefix::KoreanSimulator;
 use crate::typefix_blacklist::{BlacklistGate, Direction};
 
 use super::buffer::KeystrokeBuffer;
-use super::dictionary::count_korean_syllables;
+use super::dictionary::{count_korean_syllables, is_english_word_prefix};
 use super::{AtfOutcome, AtfSuppressReason, AutoTypeFixResult, DICTIONARY};
 
 /// 순방향: 영어모드에서 한글 오타 감지
 ///
 /// keycode 버퍼 → 한글 조합 시뮬레이션 → 완성 음절 수가 임계값 이상이면 트리거.
 /// 초성+중성 이상이면 1음절로 카운트.
+///
+/// 한글 조합 시뮬레이션은 자판 프로필의 기본 활성 규칙을 쓴다. 사용자 설정(`active_rule_sets`
+/// override 등)까지 엔진과 똑같이 반영하려면 [`check_forward_outcome_for_config`] 를 쓴다.
 pub fn check_forward_outcome(
     buffer: &KeystrokeBuffer,
     config: &AutoTypeFixConfig,
     korean_layout: &str,
     english_layout: &str,
     blacklist: &dyn BlacklistGate,
+) -> AtfOutcome {
+    check_forward_outcome_impl(
+        buffer,
+        config,
+        korean_layout,
+        english_layout,
+        blacklist,
+        ForwardTrigger::Key,
+        || Box::new(KoreanSimulator::from_layouts(korean_layout, english_layout)),
+    )
+}
+
+/// [`check_forward_outcome`] 의 **단어 경계(Space) 판정판**.
+///
+/// 경계 키는 키스트로크 버퍼에 들어가지 않아 일반 판정이 한 번도 보지 못한 마지막 기회다.
+/// 글자 키 판정과 달리 "아직 끝나지 않은 영어 단어의 앞부분" 대기 규칙을 적용하지 않는다 —
+/// 단어가 방금 끝났으므로 `thro`(throw 의 앞부분)·`antl`·`rheo` 처럼 더 이어질 일이 없다.
+/// 완전한 영어 단어(`DICTIONARY`)·블랙리스트·음절 임계값은 그대로 존중한다.
+/// 결과는 단어 전체를 확정하는 형태(`at_boundary = true`, `commit_text == corrected`,
+/// `replay_keys` 비어 있음)다. 경계 키 자체(공백)를 교정 뒤에 붙이는 일은 호출자의 몫이다.
+pub fn check_forward_boundary_outcome(
+    buffer: &KeystrokeBuffer,
+    config: &AutoTypeFixConfig,
+    korean_layout: &str,
+    english_layout: &str,
+    blacklist: &dyn BlacklistGate,
+) -> AtfOutcome {
+    check_forward_outcome_impl(
+        buffer,
+        config,
+        korean_layout,
+        english_layout,
+        blacklist,
+        ForwardTrigger::Boundary,
+        || Box::new(KoreanSimulator::from_layouts(korean_layout, english_layout)),
+    )
+}
+
+/// [`check_forward_outcome`] 과 같되, 한글 조합 시뮬레이션을 **엔진과 같은 설정**
+/// (`engine.korean.layout`·`active_rule_sets`·`bidirectional_combine`, 자판 `key_meta`)으로 돌린다.
+/// 프런트엔드는 이쪽을 써야 실제 한글 모드 입력과 같은 결과로 교정한다.
+pub fn check_forward_outcome_for_config(
+    buffer: &KeystrokeBuffer,
+    atf_config: &AutoTypeFixConfig,
+    config: &Config,
+    blacklist: &dyn BlacklistGate,
+) -> AtfOutcome {
+    check_forward_outcome_impl(
+        buffer,
+        atf_config,
+        &config.engine.korean.layout,
+        &config.engine.english.layout,
+        blacklist,
+        ForwardTrigger::Key,
+        || KoreanSimulator::cached(config),
+    )
+}
+
+/// [`check_forward_boundary_outcome`] 의 엔진 설정 반영판 ([`check_forward_outcome_for_config`] 와 짝).
+pub fn check_forward_boundary_outcome_for_config(
+    buffer: &KeystrokeBuffer,
+    atf_config: &AutoTypeFixConfig,
+    config: &Config,
+    blacklist: &dyn BlacklistGate,
+) -> AtfOutcome {
+    check_forward_outcome_impl(
+        buffer,
+        atf_config,
+        &config.engine.korean.layout,
+        &config.engine.english.layout,
+        blacklist,
+        ForwardTrigger::Boundary,
+        || KoreanSimulator::cached(config),
+    )
+}
+
+/// 순방향 판정을 일으킨 키의 종류.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ForwardTrigger {
+    /// 글자 키 — 영어 단어 앞부분이면 다음 키를 기다린다.
+    Key,
+    /// 단어 경계(Space) — 대기 없이 마지막으로 한 번 판정한다.
+    Boundary,
+}
+
+fn check_forward_outcome_impl<S: std::ops::DerefMut<Target = KoreanSimulator>>(
+    buffer: &KeystrokeBuffer,
+    config: &AutoTypeFixConfig,
+    korean_layout: &str,
+    english_layout: &str,
+    blacklist: &dyn BlacklistGate,
+    trigger: ForwardTrigger,
+    make_sim: impl FnOnce() -> S,
 ) -> AtfOutcome {
     if !config.forward || buffer.len() < 2 {
         return AtfOutcome::NoMatch;
@@ -42,15 +138,31 @@ pub fn check_forward_outcome(
         if DICTIONARY.contains(lower.as_str()) {
             return AtfOutcome::NoMatch;
         }
+        // 아직 끝나지 않은 영어 단어("auth" → "author")도 건드리지 않는다. 영어 단어를 치다가 중간에
+        // 한글로 읽히는 순간(예: "auth" = 며쇼)에 고치면 나머지 글자가 엉뚱하게 이어진다.
+        // 진짜 한글 오타("dkssudgktpdy"·"gksrmf" 등)는 어떤 영어 단어의 앞부분도 아니라 그대로 교정된다.
+        // 단어 경계에서는 더 이어질 키가 없으므로 이 대기를 하지 않는다.
+        if trigger == ForwardTrigger::Key && is_english_word_prefix(lower.as_str()) {
+            return AtfOutcome::NoMatch;
+        }
     }
 
     // 한글 조합 시뮬레이션
-    let converted = typefix::eng_to_kor(&ascii, korean_layout, english_layout);
+    let mut sim = make_sim();
+    let converted = sim.convert(&ascii);
 
     // 완성 음절 수 카운트 (초성+중성 이상 = 1음절)
     let syllable_count = count_korean_syllables(&converted);
 
     if syllable_count < config.kor_syllable_threshold as usize {
+        return AtfOutcome::NoMatch;
+    }
+
+    // 단어 경계: 단어 전체를 확정하므로 마지막 글자까지 완성 음절이어야 한다
+    // (조합 중 독립 자모로 끝나는 열은 한글 단어가 아니라 영어 약어·고유명사일 가능성이 크다).
+    if trigger == ForwardTrigger::Boundary
+        && !converted.chars().all(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c))
+    {
         return AtfOutcome::NoMatch;
     }
 
@@ -65,6 +177,19 @@ pub fn check_forward_outcome(
                 return AtfOutcome::NoMatch;
             }
         }
+    }
+
+    if trigger == ForwardTrigger::Boundary {
+        return AtfOutcome::Fix(AutoTypeFixResult {
+            delete_chars: ascii.chars().count() as u32,
+            commit_text: converted.clone(),
+            corrected: converted,
+            original: ascii,
+            clear_preedit: false,
+            replay_keys: Vec::new(),
+            replace_composition: buffer.word_mode,
+            at_boundary: true,
+        });
     }
 
     // 마지막 음절 분리: commit할 부분 + preedit으로 replay할 부분
@@ -94,7 +219,7 @@ pub fn check_forward_outcome(
         if partial_ascii.is_empty() {
             continue;
         }
-        let partial_kor = typefix::eng_to_kor(&partial_ascii, korean_layout, english_layout);
+        let partial_kor = sim.convert(&partial_ascii);
         if partial_kor == target_prefix {
             last_syllable_start = i;
             break;
@@ -132,6 +257,7 @@ pub fn check_forward_outcome(
         // 자체가 신호다(영문 즉시 commit 로 buffer.committed_chars 는 오염되어 참조 불가).
         // 음절 모드(word_mode=false)면 false → 기존 replace_surrounding 경로 바이트 동일.
         replace_composition: buffer.word_mode,
+        at_boundary: false,
     })
 }
 
@@ -144,4 +270,14 @@ pub fn check_forward(
     blacklist: &dyn BlacklistGate,
 ) -> Option<AutoTypeFixResult> {
     check_forward_outcome(buffer, config, korean_layout, english_layout, blacklist).into_fix()
+}
+
+/// [`check_forward_outcome_for_config`] 의 `Fix` 만 반환하는 래퍼.
+pub fn check_forward_for_config(
+    buffer: &KeystrokeBuffer,
+    atf_config: &AutoTypeFixConfig,
+    config: &Config,
+    blacklist: &dyn BlacklistGate,
+) -> Option<AutoTypeFixResult> {
+    check_forward_outcome_for_config(buffer, atf_config, config, blacklist).into_fix()
 }

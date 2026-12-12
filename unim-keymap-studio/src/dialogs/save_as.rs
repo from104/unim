@@ -72,6 +72,7 @@ pub fn open(
     body.append(&hint);
     body.append(&preview);
     dialog.set_extra_child(Some(&body));
+    super::submit_on_enter(&entry, &dialog, "save");
 
     // 실시간 검증 클로저.
     let validate = {
@@ -126,21 +127,25 @@ pub fn open(
                 return;
             }
             let new_name = entry.text().to_string().trim().to_string();
-            let result = state
-                .editor
-                .borrow_mut()
-                .as_mut()
-                .map(|ed| ed.save_as(new_name.clone()));
+            let result = {
+                let reg = state.registry.borrow();
+                state
+                    .editor
+                    .borrow_mut()
+                    .as_mut()
+                    .map(|ed| ed.save_as(new_name.clone(), &reg))
+            };
             match result {
                 Some(Ok(path)) => {
                     state.toast(&rust_i18n::t!(
                         "toast_saved",
                         path = path.to_string_lossy()
                     ));
+                    crate::app::warn_ignored_row1(&state);
                     on_saved(new_name);
                 }
                 Some(Err(e)) => {
-                    state.toast(&rust_i18n::t!("toast_save_failed", err = e.to_string()));
+                    state.toast(&crate::app::save_error_text(&e));
                 }
                 None => {}
             }

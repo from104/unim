@@ -689,9 +689,10 @@ impl NotifyCorner {
 }
 
 fn default_voice_toggle_keys() -> Vec<String> {
-    // A 는 평소 글자 키이지만 Super+Shift 를 함께 눌러야만 매칭하는 정확-일치 규칙이라
-    // 맨 A·Shift+A(한글 모드의 자모)·Super+A 같은 일반 입력과 앱 단축키는 그대로 통과한다.
-    vec!["Super+Shift+A".to_string()]
+    // 모든 플랫폼 공통 기본은 Ctrl+Shift+Insert. 글자 키가 아니라 평소 입력과 겹치지 않고,
+    // Win 조합은 셸이, Ctrl+Alt+글자는 Word 등이 쓰기 때문이다. 정확-일치 규칙이라
+    // Shift+Insert(붙여넣기)·Ctrl+Insert(복사)는 그대로 통과한다.
+    vec!["Ctrl+Shift+Insert".to_string()]
 }
 
 /// 음성 입력 연산 장치 — `engine.voice.backend`
@@ -817,10 +818,10 @@ impl VoiceKeyInterrupt {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct VoiceConfig {
-    /// 음성 입력 시작/중지 토글 단축키 목록 (기본 `["Super+Shift+A"]`).
+    /// 음성 입력 시작/중지 토글 단축키 목록 (기본 `["Ctrl+Shift+Insert"]`).
     ///
     /// 표기 문법·정확-일치 매칭 규칙은 `engine.auto_typefix.toggle_enabled_keys` 와
-    /// 같다(`[수정자+]* <KeyName>`, 예: `Super+Shift+A`, `Super+F10`). 한/영 모드와
+    /// 같다(`[수정자+]* <KeyName>`, 예: `Ctrl+Shift+Insert`, `Super+F10`). 한/영 모드와
     /// 무관하게 언제나 키를 소비한다. 비어 있으면 단축키를 쓰지 않는다.
     #[serde(default = "default_voice_toggle_keys")]
     pub toggle_keys: Vec<String>,
@@ -2436,18 +2437,15 @@ engine:
     // 음성 입력 토글 단축키 — 기본값 + 라운드트립 + 레거시 호환
     // ─────────────────────────────────────────────
 
-    /// 기본값은 `Super+Shift+A` 이고, 엔진 파서가 그 표기를 받아들인다(Super+Shift, Ctrl·Alt 없음).
+    /// 기본값은 모든 플랫폼에서 `Ctrl+Shift+Insert` 이고, 엔진 파서가 그 표기를 받아들인다.
     #[test]
-    fn voice_toggle_keys_default_is_super_shift_a() {
-        assert_eq!(VoiceConfig::default().toggle_keys, vec!["Super+Shift+A"]);
-        assert_eq!(
-            Config::default().engine.voice.toggle_keys,
-            vec!["Super+Shift+A"]
-        );
-        let hk = crate::input_engine::InputEngine::parse_atf_hotkey("Super+Shift+A")
-            .expect("기본 표기는 파싱돼야 함");
-        assert!(hk.super_key && hk.shift && !hk.ctrl && !hk.alt);
-        assert_eq!(hk.code, crate::keycode::KeyCode::A);
+    fn voice_toggle_keys_default_is_ctrl_shift_insert() {
+        let want = "Ctrl+Shift+Insert";
+        assert_eq!(VoiceConfig::default().toggle_keys, vec![want]);
+        assert_eq!(Config::default().engine.voice.toggle_keys, vec![want]);
+        let hk = crate::input_engine::InputEngine::parse_atf_hotkey(want).expect("기본 표기는 파싱돼야 함");
+        assert!(hk.ctrl && hk.shift && !hk.alt && !hk.super_key);
+        assert_eq!(hk.code, crate::keycode::KeyCode::Insert);
     }
 
     /// 값 설정이 직렬화/역직렬화 라운드트립을 통과한다.
@@ -2468,12 +2466,13 @@ engine:
   auto_typefix:
     enabled: true
 "#;
+        let want = "Ctrl+Shift+Insert";
         let config: Config = serde_yaml::from_str(yaml).unwrap();
-        assert_eq!(config.engine.voice.toggle_keys, vec!["Super+Shift+A"]);
+        assert_eq!(config.engine.voice.toggle_keys, vec![want]);
 
         let yaml = "engine:\n  voice: {}\n";
         let config: Config = serde_yaml::from_str(yaml).unwrap();
-        assert_eq!(config.engine.voice.toggle_keys, vec!["Super+Shift+A"]);
+        assert_eq!(config.engine.voice.toggle_keys, vec![want]);
     }
 
     /// 명시적 빈 목록은 존중된다 — 단축키를 완전히 끄는 opt-out 경로.

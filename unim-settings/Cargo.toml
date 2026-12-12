@@ -34,6 +34,9 @@ slint = { version = "1", default-features = false, features = [
 # (main.rs 는 cfg(not(windows)) 폴백으로 크로스 체크 가능).
 [target.'cfg(windows)'.dependencies]
 unim-windows-common = { path = "../unim-windows-common" }
+# 음성 입력 카드(마이크 조사·GPU 조사·모델 받기/지우기)의 공용 구현. default-features = false 로 트레이(ksni)는
+# 뺀다. zbus 4·tokio 는 gui-common 의 일반 의존이라 따라온다(unim-cli 가 이미 Windows 에서 같은 그래프를 쓴다).
+unim-gui-common = { path = "../unim-gui-common", default-features = false }
 
 # Windows 작업표시줄·탐색기 아이콘: exe 의 **아이콘 리소스**에서 온다. Slint 의
 # `Window { icon: ... }` 은 창 좌상단·Alt+Tab 만 바꾸므로 리소스가 없으면 작업표시줄은
