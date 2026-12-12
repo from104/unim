@@ -37,6 +37,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - GNOME 50: the panel icon logged an error on every event, and a left click to switch Korean/English also opened the menu
 - Running `unim-daemon --replace` on a different session bus stopped the real session's daemon
 - Custom layouts (`~/.config/unim/layouts/`) typed with 2-beolsik keys instead of their own key map; the key map, per-key rules and 3-beolsik flag now come from the layout file (including `inherits`)
+- Windows: changing the settings or a layout file switched the current Korean mode back to English
 - Auto-correct failed with 3-beolsik extended combinations (layout rule sets such as two-key final consonants); auto-correct now uses the same composition rules as typing
 - Keymap Studio: saved layouts apply immediately without restarting the daemon; it no longer overwrites other or built-in layout names, and asks before closing or switching with unsaved edits
 - Typing practice: correct keystroke counts for 3-beolsik Shift finals, Anmatae, 390 compound vowels (과 = `k/f`) and Latin letters; it no longer quits silently when the daemon is off, the clock stops when a session ends, and Tab no longer drops the syllable being composed
