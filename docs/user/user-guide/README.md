@@ -729,7 +729,7 @@ Example: type `ㅁ`, press Hanja, pick `2` from the shapes grid → `□` is com
 Auto-recovers text typed in the wrong mode. Two directions:
 
 - **Forward (English→Korean)**: you thought you were in Korean mode but were actually in English, so `gksrmf` came out — replaced with `한글` at word boundaries (space/punctuation).
-- **Reverse (Korean→English)**: opposite — `ㅈㅐㅍㅁ` becomes `wave`.
+- **Reverse (Korean→English)**: opposite — `ㅈㅁㅍㄷ` becomes `wave`.
 
 #### Suppression dictionary (Blacklist) — user learning
 
@@ -979,7 +979,7 @@ A single list shows **Tentative**, **Confirmed**, and **Inactive** suppressions 
 
 <!-- screenshot: settings-userdict -->
 
-Enter a **word** and an optional **note**, then **Add**, to register an English ↔ Korean-jamo-sequence mapping. E.g. `wave` ↔ `ㅈㅐㅍㅁ`. Select an entry below and **Delete** to remove it. Reverse correction prefers auto-correction dictionary entries.
+Enter a **word** and an optional **note**, then **Add**, to register an English ↔ Korean-jamo-sequence mapping. E.g. `wave` ↔ `ㅈㅁㅍㄷ`. Select an entry below and **Delete** to remove it. Reverse correction prefers auto-correction dictionary entries.
 
 ### 5.4.1 Page 5 — Hanja User Dictionary
 

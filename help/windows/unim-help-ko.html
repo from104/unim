@@ -712,7 +712,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <p>타자가 모드를 잘못 둔 채 친 글을 자동으로 되살리는 기능. 두 방향이 있다.</p>
 <ul>
 <li><strong>Forward (영→한)</strong>: 한글 모드인 줄 알았는데 영문 모드라 <code>gksrmf</code>이 그대로 나가버린 경우 → 단어 경계(스페이스/구두점) 시점에 자동으로 <code>한글</code>로 교체.</li>
-<li><strong>Reverse (한→영)</strong>: 반대로 <code>ㅈㅐㅍㅁ</code>처럼 한글로 영타를 친 경우 → <code>wave</code>로 교체.</li>
+<li><strong>Reverse (한→영)</strong>: 반대로 <code>ㅈㅁㅍㄷ</code>처럼 한글로 영타를 친 경우 → <code>wave</code>로 교체.</li>
 </ul>
 <h5 id="user-guide--억제-사전-blacklist--사용자-학습">억제 사전 (Blacklist) — 사용자 학습</h5>
 <p>특정 단어가 매번 잘못 교정되면 UNIM이 알아서 학습한다.</p>
@@ -861,7 +861,7 @@ korean:
 </blockquote>
 <h4 id="user-guide--54-페이지-4--자동-교정-사전-역방향-화이트리스트">5.4 페이지 4 — 자동 교정 사전 (역방향 화이트리스트)</h4>
 <!-- screenshot: settings-userdict -->
-<p>「단어」+「메모(선택)」를 입력해 [추가]하면 영어 단어 ↔ 한글 시퀀스 매핑이 등록된다. 예: <code>wave</code> ↔ <code>ㅈㅐㅍㅁ</code>. 아래 목록에서 선택 후 [선택 삭제]로 제거한다. reverse 교정에서 우선 매칭.</p>
+<p>「단어」+「메모(선택)」를 입력해 [추가]하면 영어 단어 ↔ 한글 시퀀스 매핑이 등록된다. 예: <code>wave</code> ↔ <code>ㅈㅁㅍㄷ</code>. 아래 목록에서 선택 후 [선택 삭제]로 제거한다. reverse 교정에서 우선 매칭.</p>
 <h4 id="user-guide--541-페이지-5--한자-사용자-사전">5.4.1 페이지 5 — 한자 사용자 사전</h4>
 <!-- screenshot: settings-hanja-userdict -->
 <p>한자 변환용 사전이다(§4.2 「한자 사용자 사전」). 사이드바에서 「자동 교정 사전」 바로 다음, 다섯 번째 항목이다. 한글·한자·뜻(선택)을 쓰고 Enter 로 추가하며, 입력하는 동안 규칙에 어긋난 곳은 칸 아래에 이유가 바로 나온다. 목록에서 행을 누르면 폼에 채워져 고칠 수 있고, [선택 삭제] 는 5초 안에 되돌릴 수 있다. 파일이 깨졌으면 목록 대신 오류와 경로가 보이고 [보관하고 새로 시작] 만 쓸 수 있다. <code>unim-cli</code> 로 바꾼 내용도 몇 초 안에 목록에 반영된다.</p>
@@ -1105,7 +1105,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <p>단어 경계(스페이스/구두점/Enter)가 들어왔을 때, 현재 모드와 다른 트랙이 「의미 있는 단어」를 만들었으면 교정 제안.</p>
 <ul>
 <li>forward: 영문 모드인데 한글 트랙이 글자 만듦 → <code>gksrmf</code> → <code>한글</code></li>
-<li>reverse: 한글 모드인데 영어 트랙이 단어 만듦 → <code>ㅈㅐㅍㅁ</code> → <code>wave</code></li>
+<li>reverse: 한글 모드인데 영어 트랙이 단어 만듦 → <code>ㅈㅁㅍㄷ</code> → <code>wave</code></li>
 </ul>
 <h4 id="faq--학습-억제-사전">학습 (억제 사전)</h4>
 <p>사용자가 교정을 「실수」로 받아들이고 BS+모드전환으로 되돌리면 → Pending 표시. 같은 단어가 또 트리거되면 「그 시도를 억제하면서 동시에 Tentative로 등록」. GUI에서 [확정] 누르면 영구.</p>
