@@ -1016,7 +1016,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <p>This key only works inside an app where UNIM is the active input method. If another input method is selected, the key goes to that one first.</p>
 </blockquote>
 <h4 id="keyboard-shortcuts--voice-input-hotkey-ctrl--shift--insert--the-one-global-hotkey">Voice input hotkey (<code>Ctrl + Shift + Insert</code>) — the one global hotkey</h4>
-<p>If you installed the optional voice input (<code>unim-voice-&lt;version&gt;-x64.msi</code>), <strong><code>Ctrl + Shift + Insert</code></strong> turns voice input on and off from any app, in Korean or English mode; while listening, <code>Esc</code> also stops it. Unlike the key above, this one is a <strong>desktop-wide hotkey</strong> registered by the voice program itself (Windows <code>RegisterHotKey</code>), so it works wherever you are. If another program already uses it, a notice appears; change the combination in the settings app, Voice Input card, "Voice input toggle shortcut". See the <a href="#user-guide--voice-input-windows">user guide: Voice input (Windows)</a>. (On Linux the default is <code>Super+Shift+A</code>.)</p>
+<p>If you installed the optional voice input (<code>unim-voice-&lt;version&gt;-x64.msi</code>), <strong><code>Ctrl + Shift + Insert</code></strong> turns voice input on and off from any app, in Korean or English mode; while listening, <code>Esc</code> also stops it. Unlike the key above, this one is a <strong>desktop-wide hotkey</strong> registered by the voice program itself (Windows <code>RegisterHotKey</code>), so it works wherever you are. If another program already uses it, a notice appears; change the combination in the settings app, Voice Input card, "Voice input toggle shortcut". See the <a href="#user-guide--voice-input-windows">user guide: Voice input (Windows)</a>. (On Linux the default is the same <code>Ctrl+Shift+Insert</code>; there the engine handles it and the key is not passed on to the app.)</p>
 <hr />
 <h3 id="keyboard-shortcuts--windows--using-the-language-bar-tray-indicator">Windows — using the language bar (tray indicator)</h3>
 <p>The Korean/English indicator next to the taskbar clock (<code>한</code> / <code>A</code>) is UNIM's language bar. It is not a keyboard shortcut, but it is the always-available route to settings and help, so it belongs here.</p>
@@ -1217,7 +1217,7 @@ explorer "$env:APPDATA\unim\layouts"
 </blockquote>
 <hr />
 <h3 id="faq--q9-1-why-doesnt-autotypefix-work-in-password-fields">Q9-1. Why doesn't AutoTypeFix work in password fields?</h3>
-<p><strong>This is intended.</strong> AutoTypeFix is deliberately disabled in password and PIN fields (see Q9), because otherwise a password typed like <code>dkssud</code> would flip to Korean at a word boundary and break your login. It returns to normal the moment you leave the field, and any on/off toggle state you set manually is preserved.</p>
+<p><strong>This is intended.</strong> AutoTypeFix is deliberately disabled in password and PIN fields (see Q9), because otherwise a password typed like <code>dkssud</code> would flip to Korean while being typed and break your login. It returns to normal the moment you leave the field, and any on/off toggle state you set manually is preserved.</p>
 <blockquote>
 <p>Conversely, if correction fails in a <strong>non-password field</strong>, the cause is different → <a href="#troubleshooting">Troubleshooting</a> §8. In the undetectable environments above (XIM, some Wayland), a password field is treated as a normal field and correction may in fact fire — that limitation is documented in Troubleshooting §8-1.</p>
 </blockquote>
@@ -1686,7 +1686,7 @@ taskkill /f /im ctfmon.exe
 <ul>
 <li>Master toggle off → flip ON in the GUI.</li>
 <li>Particular word always blacklisted → "Suppression Words" page, mark as Inactive or remove.</li>
-<li>No word boundary yet → the correction only fires after a space/punctuation. Type one more char then space — corrects immediately.</li>
+<li>Forward (English→Korean) corrects as soon as the keys clearly read as Korean. Input that also looks like the start of an English word (e.g. <code>thro</code>) waits and is corrected when you press Space — press Space and it flips then. Enter and Tab never trigger a correction.</li>
 <li>"Skip in English mode" is ON by intent (default).</li>
 </ul>
 <hr />

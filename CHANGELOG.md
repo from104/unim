@@ -24,6 +24,10 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Voice input runs on transcribe.cpp 0.6.0; building `unim-voice` needs Rust 1.82 or newer (the rest of the workspace still builds with 1.78)
 - D-Bus method `CommitExternalText` for external input sources (commits the composing syllable first)
 
+### Changed
+
+- The Linux default voice-input toggle hotkey is now `Ctrl+Shift+Insert`, the same as Windows (was `Super+Shift+A`). Settings that already have an explicit hotkey are kept.
+
 ### Removed
 
 - The legacy GTK settings app `unim-settings-gtk` is removed. `unim-settings` (Slint) is now the only settings app on Linux and Windows.

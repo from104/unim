@@ -456,7 +456,7 @@ To look at the configuration files directly, paste this into the Explorer addres
 
 - Master toggle off → flip ON in the GUI.
 - Particular word always blacklisted → "Suppression Words" page, mark as Inactive or remove.
-- No word boundary yet → the correction only fires after a space/punctuation. Type one more char then space — corrects immediately.
+- Forward (English→Korean) corrects as soon as the keys clearly read as Korean. Input that also looks like the start of an English word (e.g. `thro`) waits and is corrected when you press Space — press Space and it flips then. Enter and Tab never trigger a correction.
 - "Skip in English mode" is ON by intent (default).
 
 ---

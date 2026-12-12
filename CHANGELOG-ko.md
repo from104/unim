@@ -26,6 +26,10 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 - 음성 입력이 transcribe.cpp 0.6.0 을 쓴다. `unim-voice` 를 빌드하려면 Rust 1.82 이상이 필요하다(나머지 워크스페이스는 1.78 로 빌드된다)
 - 외부 입력원이 글자를 확정하는 D-Bus 메서드 `CommitExternalText` (조합 중인 글자를 먼저 확정한 뒤 넣는다)
 
+### 변경됨
+
+- 리눅스의 음성 입력 토글 기본 단축키를 Windows 와 같은 `Ctrl+Shift+Insert` 로 바꿨다(종전 `Super+Shift+A`). 단축키를 직접 지정해 둔 설정은 그대로 유지된다.
+
 ### 제거됨
 
 - 구 GTK 설정앱 `unim-settings-gtk` 를 제거했다. 이제 Linux·Windows 모두 `unim-settings`(Slint)가 유일한 설정앱이다.

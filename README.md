@@ -37,7 +37,7 @@ Linux (GTK3/4, Qt5/6, XIM, Wayland, GNOME Shell) and Windows 10/11 (TSF).
   cursor on it — no selection needed (in apps that report the surrounding text to the
   input method — see the limits below).
 - **Voice input (new in 0.5.0, Linux and Windows, optional)** — press
-  `Super+Shift+A` (Linux) or `Ctrl+Shift+Insert` (Windows) and speak; the text is typed into the focused field. Recognition runs
+  `Ctrl+Shift+Insert` and speak; the text is typed into the focused field. Recognition runs
   **entirely on your computer**: nothing is sent anywhere. The speech model (about 335 MB to 1.4 GB)
   is not bundled; you download it once from the settings app (on Linux also with
   `unim-cli voice model download`), after a consent dialog that shows the source, license
@@ -130,7 +130,7 @@ UNIM은 바로 거기에서 출발했습니다. 잘못 친 것을 알아서 되�
 | **단어 단위 입력** | 조합 확정을 음절 대신 단어 단위로 합니다. 터미널처럼 위험한 곳에서는 자동으로 음절 단위로 돌아갑니다. **한글 조합에만 적용됩니다** — 영문은 조합할 것이 없어 밑줄 없이 바로 확정됩니다 |
 | **자동 반복 무시** | 키를 오래 눌러 생기는 auto-repeat을 무시합니다. 손을 빨리 떼기 어려운 분들을 위한 기능입니다 |
 | **전환 소리 알림** | 모드가 바뀔 때 짧게 울립니다(한글 880Hz 2번·영문 440Hz 1번). 화면을 보지 않아도 현재 모드를 아실 수 있습니다 |
-| **음성 입력 (리눅스·Windows, 선택 설치)** | `Super+Shift+A`(Windows 는 `Ctrl+Shift+Insert`)를 누르고 말하면 받아 적어 줍니다. 인식은 **이 컴퓨터 안에서만** 하므로 목소리도 글도 밖으로 나가지 않습니다. 인식 모델(약 335MB~1.4GB)은 처음 한 번 설정 앱(리눅스는 `unim-cli voice model download`(리눅스 전용)도 가능)으로 받으시며, 출처·라이선스·크기를 확인하고 동의한 뒤에만 받습니다. [사용자 매뉴얼(리눅스)](docs/user/user-guide/README-ko.md#인식-모델-받기) · [사용자 매뉴얼(Windows)](docs/user/user-guide/README-ko.md#음성-입력-windows)을 참고해 주세요 |
+| **음성 입력 (리눅스·Windows, 선택 설치)** | `Ctrl+Shift+Insert` 를 누르고 말하면 받아 적어 줍니다. 인식은 **이 컴퓨터 안에서만** 하므로 목소리도 글도 밖으로 나가지 않습니다. 인식 모델(약 335MB~1.4GB)은 처음 한 번 설정 앱(리눅스는 `unim-cli voice model download`(리눅스 전용)도 가능)으로 받으시며, 출처·라이선스·크기를 확인하고 동의한 뒤에만 받습니다. [사용자 매뉴얼(리눅스)](docs/user/user-guide/README-ko.md#인식-모델-받기) · [사용자 매뉴얼(Windows)](docs/user/user-guide/README-ko.md#음성-입력-windows)을 참고해 주세요 |
 | **자판** | 2벌식, 3벌식 390/391/순아래, QWERTY/Dvorak/Colemak/Workman을 지원합니다. 자판 편집기와 타자 연습 도구도 함께 드립니다(리눅스) |
 
 ## 설치
@@ -324,7 +324,8 @@ UNIM에서 손이 가장 많이 가는 기능이라 따로 적어 두었습니�
 - **순방향 (영→한)**: 영문 모드에서 한글 자판대로 친 것을 한글로 되돌립니다. `dkssud` → `안녕`
 - **역방향 (한→영)**: 한글 모드에서 영어를 치려다 나온 자모를 영어로 되돌립니다. `ㅈㅐㅍㅁ` → `wave`
 
-교정은 단어 경계(스페이스·구두점)에서 판정합니다. 판정에 쓰는 값은 전부 설정으로
+순방향은 키가 분명히 한글로 읽히는 순간(보통 단어를 치는 도중) 바꾸고, 영어 단어의 앞부분처럼도
+보이면 스페이스를 누를 때 마지막으로 판정합니다. 판정에 쓰는 값은 전부 설정으로
 조절하실 수 있습니다 — 변환 결과의 한글 음절 수 임계값, 영어 단어 최소 길이,
 각 방향의 시간 창(ms), 이미 완성된 음절은 건너뛰기, 사전에 있는 영어 단어는 건드리지 않기.
 

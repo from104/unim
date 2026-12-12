@@ -277,7 +277,7 @@ pub struct InputEngine {
     /// 시각을 갱신해 홀드가 지속되는 내내 rolling window 로 차단한다. 다른 키코드가
     /// 오거나 창을 넘겨 눌러야 다음 토글이 성립한다. `None` = 직전 매칭 없음.
     pub(super) last_atf_hotkey: Option<(KeyCode, std::time::Instant)>,
-    /// 음성 입력 토글 단축키 (설정 기반 — 기본 `Super+Shift+A`).
+    /// 음성 입력 토글 단축키 (설정 기반 — 기본 `Ctrl+Shift+Insert`).
     ///
     /// **호스트가 `set_voice_hotkeys` 로 켜야만 채워진다**(`InputEngine::new` 는 빈 목록).
     /// 음성 입력은 Linux 데몬 전용이라, Windows TSF/IMM32·capi 같은 다른 호스트가 이

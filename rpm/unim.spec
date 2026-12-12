@@ -453,7 +453,7 @@ fi
 %changelog
 * Tue Dec 08 2026 from104 <from104@gmail.com> - 0.5.0-1
 - Voice input (Linux, optional unim-voice package): on-device speech
-  recognition typed into the focused field, Super+Shift+A toggle, always-on
+  recognition typed into the focused field, Ctrl+Shift+Insert toggle, always-on
   voice bar, model download with consent in Settings and unim-cli, model and
   compute device choice.
 - New D-Bus method CommitExternalText for external input sources.

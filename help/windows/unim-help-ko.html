@@ -1015,7 +1015,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <p>이 키는 UNIM이 활성화된 앱 안에서만 동작합니다. 다른 입력기가 선택돼 있으면 그 입력기에게 먼저 전달됩니다.</p>
 </blockquote>
 <h4 id="keyboard-shortcuts--음성-입력-단축키-ctrl--shift--insert--유일한-전역-단축키">음성 입력 단축키 (<code>Ctrl + Shift + Insert</code>) — 유일한 전역 단축키</h4>
-<p>선택 설치인 음성 입력(<code>unim-voice-&lt;버전&gt;-x64.msi</code>)을 설치했다면 <strong><code>Ctrl + Shift + Insert</code></strong> 로 어느 앱에서나 음성 입력을 켜고 끕니다(한글·영문 모드와 무관, 듣는 중 <code>Esc</code> 로도 멈춥니다). 위 키와 달리 이 키는 음성 프로그램이 직접 등록하는 <strong>데스크톱 전역 단축키</strong>(Windows <code>RegisterHotKey</code>)라서 어디서든 동작합니다. 다른 프로그램이 이미 같은 키를 쓰고 있으면 알림이 뜨니, 설정 앱 「음성 입력」 카드의 「음성 입력 토글 단축키」 에서 다른 조합으로 바꾸세요. 자세한 내용은 <a href="#user-guide--음성-입력-windows">사용자 매뉴얼 — 음성 입력 (Windows)</a>을 보세요. (리눅스의 기본값은 <code>Super+Shift+A</code> 입니다.)</p>
+<p>선택 설치인 음성 입력(<code>unim-voice-&lt;버전&gt;-x64.msi</code>)을 설치했다면 <strong><code>Ctrl + Shift + Insert</code></strong> 로 어느 앱에서나 음성 입력을 켜고 끕니다(한글·영문 모드와 무관, 듣는 중 <code>Esc</code> 로도 멈춥니다). 위 키와 달리 이 키는 음성 프로그램이 직접 등록하는 <strong>데스크톱 전역 단축키</strong>(Windows <code>RegisterHotKey</code>)라서 어디서든 동작합니다. 다른 프로그램이 이미 같은 키를 쓰고 있으면 알림이 뜨니, 설정 앱 「음성 입력」 카드의 「음성 입력 토글 단축키」 에서 다른 조합으로 바꾸세요. 자세한 내용은 <a href="#user-guide--음성-입력-windows">사용자 매뉴얼 — 음성 입력 (Windows)</a>을 보세요. (리눅스의 기본값도 같은 <code>Ctrl+Shift+Insert</code> 이며, 엔진이 처리해 이 키는 앱으로 전달되지 않습니다.)</p>
 <hr />
 <h3 id="keyboard-shortcuts--windows--언어바트레이-인디케이터-조작">Windows — 언어바(트레이 인디케이터) 조작</h3>
 <p>작업표시줄 시계 옆의 한/영 표시(<code>한</code> / <code>A</code>)가 UNIM의 언어바입니다. 키보드 단축키는 아니지만, 설정·도움말로 가는 상시 경로라 여기 함께 정리합니다.</p>
@@ -1216,7 +1216,7 @@ explorer "$env:APPDATA\unim\layouts"
 </blockquote>
 <hr />
 <h3 id="faq--q9-1-비밀번호-칸에서는-왜-자동-오타-교정이-안-되나">Q9-1. 비밀번호 칸에서는 왜 자동 오타 교정이 안 되나?</h3>
-<p><strong>의도된 동작이다.</strong> 비밀번호·PIN 칸에서는 자동 오타 교정을 일부러 끈다(Q9 참고). 켜 두면 <code>dkssud</code>처럼 친 비밀번호가 단어 경계에서 한글로 바뀌어 로그인이 깨지기 때문이다. 칸을 벗어나면 즉시 원래대로 돌아오고, 수동으로 켜고 꺼 둔 토글 상태도 그대로 유지된다.</p>
+<p><strong>의도된 동작이다.</strong> 비밀번호·PIN 칸에서는 자동 오타 교정을 일부러 끈다(Q9 참고). 켜 두면 <code>dkssud</code>처럼 친 비밀번호가 치는 도중에 한글로 바뀌어 로그인이 깨지기 때문이다. 칸을 벗어나면 즉시 원래대로 돌아오고, 수동으로 켜고 꺼 둔 토글 상태도 그대로 유지된다.</p>
 <blockquote>
 <p>반대로 <strong>비밀번호가 아닌 일반 칸인데도 교정이 안 되는</strong> 경우는 다른 원인이다 → <a href="#troubleshooting">트러블슈팅</a> §8. 위에 적은 미감지 환경(XIM·일부 Wayland)에서는 비밀번호 칸이 일반 칸으로 취급돼 오히려 교정이 발동할 수 있는데, 이 한계도 트러블슈팅 §8-1 에 정리돼 있다.</p>
 </blockquote>
@@ -1685,7 +1685,7 @@ taskkill /f /im ctfmon.exe
 <ul>
 <li>마스터 토글 OFF → 설정 GUI에서 ON.</li>
 <li>특정 단어가 자꾸 억제 사전에 들어가면 GUI 「교정 억제 단어」 페이지 → 「비활성」 또는 「삭제」.</li>
-<li>단어 경계(스페이스/마침표)가 들어와야 비로소 교정이 적용된다. 한 글자 더 친 뒤에 스페이스를 넣어 보면 즉시 교정됨.</li>
+<li>순방향(영→한)은 키가 분명히 한글로 읽힐 때 바로 바뀐다. 영어 단어의 앞부분처럼도 보이는 입력(예: <code>thro</code>)은 기다렸다가 스페이스를 누를 때 교정한다 — 스페이스를 쳐 보면 그때 바뀐다. Enter·Tab 은 교정을 일으키지 않는다.</li>
 <li>영문 모드에서 작동 안 함 → 「영문 모드 시 무시」가 ON이라 그렇다 (의도된 기본값).</li>
 </ul>
 <hr />

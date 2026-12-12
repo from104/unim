@@ -151,15 +151,15 @@ vi/vim 명령 모드 진입(`Esc`), CLI 도구의 슬래시 명령(`/`) 등을
 ### 3.13 음성 입력 토글 단축키 (Linux·Windows)
 
 단축키 하나로 음성 입력(`org.atit.unim.Voice` 서비스)을 켜고 끈다. 설정
-`engine.voice.toggle_keys`(`Vec<String>`, **기본값은 Linux `["Super+Shift+A"]`, Windows `["Ctrl+Shift+Insert"]`**(`src/config.rs` 의 플랫폼 분기), CLI/D-Bus 키
+`engine.voice.toggle_keys`(`Vec<String>`, **기본값은 모든 플랫폼 `["Ctrl+Shift+Insert"]`**(2026-12-12 Linux 도 Windows 와 통일, `src/config.rs`), CLI/D-Bus 키
 `voice_toggle_keys`, GUI 일반 페이지 "음성 입력"). 표기·**수정자 정확 일치** 규약은 §3.12
 ATF 토글 단축키와 같다(`InputEngine::parse_atf_hotkey` 공유 — Enter 의 정식 이름은 `Enter`,
-`Return` 아님. 기본값의 `A` 는 글자 키라 Shift 도 정확 일치에 포함된다: Super+Shift+A 만 매칭하고
-A·Shift+A·Super+A·Super+Shift+Alt+A 는 통과한다). 비우면 단축키를 쓰지 않는다. 구설정(필드 부재)은 기본값으로 로드된다.
+`Return` 아님. 수정자는 정확 일치라 Ctrl+Shift+Insert 만 매칭하고
+Insert·Shift+Insert(붙여넣기)·Ctrl+Insert(복사)·Ctrl+Alt+Shift+Insert 는 통과한다). 비우면 단축키를 쓰지 않는다. 구설정(필드 부재)은 기본값으로 로드된다.
 
 - **매칭 위치**: 입력 모드(한글/영문)와 무관하게 **항상 키를 소비**한다(앱에 전달 안 됨).
   수정자 조합 표기(기본값 포함)는 **팝업 분기보다 먼저** 본다 — 팝업이 모르는 키를 닫고
-  재처리하거나 글자 키를 입력으로 돌려 Super+Shift+A 같은 조합이 새 버리기 때문이다(팝업은
+  재처리하거나 글자 키를 입력으로 돌려 Ctrl+Shift+Insert 같은 조합이 새 버리기 때문이다(팝업은
   그대로 열려 있고 키만 소비). 수정자 없는 표기는 팝업 키와 겹칠 수 있어 종전처럼 팝업이 우선하며,
   ATF 핫키 분기 바로 뒤·Ctrl/Alt/Super 단축키 가드 앞에서 매칭한다.
 - **호스트 옵트인**: `InputEngine::new` 는 음성 핫키 목록이 비어 있다. Linux 데몬이
@@ -183,7 +183,7 @@ A·Shift+A·Super+A·Super+Shift+Alt+A 는 통과한다). 비우면 단축키를
   focus 의 창일 것, ④ 그 창의 소유 프로세스가 focus 연결의 pid 와 같을 것(UWP 프레임 호스트
   `ApplicationFrameHost.exe` 만 예외), ⑤ 글자 수가 4096 이하일 것(`MAX_COMMIT_CHARS`, 초과는 `edit_failed`).
   기본 토글 키는 Windows 가 `Ctrl+Shift+Insert`(`src/config.rs` 의 플랫폼 분기 — Win 조합은 셸이,
-  Ctrl+Alt+글자는 Word 단축키가 쓰므로 피했다), Linux 가 `Super+Shift+A` 이다. Windows 의 토글은 엔진이 아니라 `unim-voice` 의 전역 `RegisterHotKey` 가 맡는다 — TSF 는 `voice_commit::setup_engine` 에서 `set_voice_hotkeys`(키 중단 설정 반영) 뒤 곧바로 `clear_voice_hotkeys` 를 불러, 엔진이 토글 조합을 소비하지 않게 한다. 마이크가 Windows 개인 정보 설정으로
+  Ctrl+Alt+글자는 Word 단축키가 쓰므로 피했다), Linux 도 같은 `Ctrl+Shift+Insert` 로 통일했다(2026-12-12). Windows 의 토글은 엔진이 아니라 `unim-voice` 의 전역 `RegisterHotKey` 가 맡는다 — TSF 는 `voice_commit::setup_engine` 에서 `set_voice_hotkeys`(키 중단 설정 반영) 뒤 곧바로 `clear_voice_hotkeys` 를 불러, 엔진이 토글 조합을 소비하지 않게 한다. 마이크가 Windows 개인 정보 설정으로
   막혀 있으면 음성 막대가 안내를 띄우고 누르면 `ms-settings:privacy-microphone` 을 연다.
   **듣는 중 포커스 이동 멈춤**(듣는 중에는 `key_interrupt = stop` 일 때, 처리 중에는 늘 — Linux 와 같은 규칙): 허브 혼자 판정한다
   (`voice_logic::FocusMoveGuard`). 포커스 주인은 `(연결, 최상위 창 hwnd, 문서 doc)` — `doc` 은 TSF 가 `focus` 에
@@ -229,7 +229,7 @@ A·Shift+A·Super+A·Super+Shift+Alt+A 는 통과한다). 비우면 단축키를
   기본 우회(`_bypassCombo`)하므로 `_matchesAtfHotkey` 가 `engine.voice.toggle_keys` 도 보고
   우회를 건너뛰어 일반 ProcessKeyEvent 경로로 보낸다(캐시된 config 의 JSON 필드 사용).
   Wayland 프런트는 Super 를 X11 Mod4(`1 << 6`)로 보낸다(종전 `1 << 26` 은 데몬이 못 읽어
-  Super 조합이 전혀 안 먹었다). GTK3/4 의 글자 핫키(`Super+Shift+A`)는 소문자 keyval 로 저장하고
+  Super 조합이 전혀 안 먹었다). GTK3/4 의 글자 핫키(예: `Super+Shift+A`)는 소문자 keyval 로 저장하고
   이벤트 keyval 도 `gdk_keyval_to_lower` 로 낮춰 비교한다(Shift·CapsLock 에 keyval 대소문자가 바뀜).
 - **Windows**: 엔진 핫키를 쓰지 않는다 — 토글은 `unim-voice` 의 전역 `RegisterHotKey`(기본 `Ctrl+Shift+Insert`)가 맡고, TSF 는 엔진 핫키를 켰다가 곧바로 비운다(§3.13 Windows 단락).
 

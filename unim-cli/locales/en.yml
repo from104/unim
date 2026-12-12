@@ -426,7 +426,7 @@ help_ck_auto_typefix_user_dict: "AutoTypeFix: enable reverse auto-correction dic
 help_ck_auto_typefix_toggle_keys: "AutoTypeFix: overall toggle shortcut (comma-separated single key, empty = disabled. e.g. F10, Shift+F9)"
 help_ck_auto_typefix_forward_toggle_keys: "AutoTypeFix: forward (EN->KO) toggle shortcut (comma-separated single key, empty = disabled)"
 help_ck_auto_typefix_reverse_toggle_keys: "AutoTypeFix: reverse (KO->EN) toggle shortcut (comma-separated single key, empty = disabled)"
-help_ck_voice_toggle_keys: "Voice input start/stop toggle shortcut (comma-separated, empty = disabled. Default Super+Shift+A. e.g. Super+Shift+A, Super+F10)"
+help_ck_voice_toggle_keys: "Voice input start/stop toggle shortcut (comma-separated, empty = disabled. Default Ctrl+Shift+Insert. e.g. Ctrl+Shift+Insert, Super+F10)"
 help_ck_voice_bar_visible: "Show the small always-on voice bar (true, false. Default true. When false only the big bar shown while listening appears)"
 help_ck_voice_beep: "Beep when voice input starts/stops (true, false. Default true)"
 help_ck_voice_microphone: "Voice input microphone device name (empty = system default; names from pactl list short sources)"

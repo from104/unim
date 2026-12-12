@@ -772,7 +772,7 @@ enum ConfigKey {
         help = h("help_ck_auto_typefix_reverse_toggle_keys")
     )]
     AutoTypeFixReverseToggleKeys,
-    /// 음성 입력 토글 단축키 (쉼표 구분, 비우면 사용 안 함. 기본 Super+Shift+A)
+    /// 음성 입력 토글 단축키 (쉼표 구분, 비우면 사용 안 함. 기본 Ctrl+Shift+Insert)
     #[value(
         name = "voice-toggle-keys",
         help = h("help_ck_voice_toggle_keys")
@@ -3598,7 +3598,7 @@ mod tests {
         // 정식 이름이 아닌 `Return` 은 미지 경고(성공 에코 억제 대상).
         let config = UnimConfig::default();
         let (w, unknown) = voice_hotkey_warnings(&config.engine.voice.toggle_keys, &config);
-        assert!(w.is_empty() && !unknown, "기본 Super+Shift+A 는 무경고: {w:?}");
+        assert!(w.is_empty() && !unknown, "기본 Ctrl+Shift+Insert 는 무경고: {w:?}");
         let (w, unknown) = voice_hotkey_warnings(&keys(&["Ctrl+Alt+Return"]), &config);
         assert_eq!(w.len(), 1, "{w:?}");
         assert!(unknown);
@@ -3614,8 +3614,8 @@ mod tests {
         // 수정자가 다르면 충돌 아님.
         let (w, _) = voice_hotkey_warnings(&keys(&["Ctrl+Shift+F8"]), &config);
         assert!(w.is_empty(), "{w:?}");
-        // 반대 방향: ATF 키를 음성 기본(Super+Shift+A)과 같게 → 충돌 경고.
-        let (w, _) = atf_hotkey_warnings(&keys(&["Super+Shift+A"]), &config);
+        // 반대 방향: ATF 키를 음성 기본(Ctrl+Shift+Insert)과 같게 → 충돌 경고.
+        let (w, _) = atf_hotkey_warnings(&keys(&["Ctrl+Shift+Insert"]), &config);
         assert_eq!(w.len(), 1, "음성 키와 같은 조합: {w:?}");
         // 맨 한자키(F9)를 음성 키로 → Han/Eng·Hanja 중복 경고, 그 한자키 쪽에서도 음성 키 중복을 본다.
         let (w, _) = voice_hotkey_warnings(&keys(&["F9"]), &config);

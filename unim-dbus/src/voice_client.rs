@@ -44,7 +44,7 @@ static AVAILABLE: AtomicBool = AtomicBool::new(false);
 /// 마지막으로 확인한 음성 입력 서비스 유무.
 ///
 /// 없으면 데몬은 음성 단축키를 켜지 않는다 — 서비스가 없는 PC 에서 그 조합(기본
-/// Super+Shift+A)을 먹고 아무 일도 안 하면 앱이 키를 잃는다.
+/// Ctrl+Shift+Insert)을 먹고 아무 일도 안 하면 앱이 키를 잃는다.
 pub fn is_available() -> bool {
     AVAILABLE.load(Ordering::Relaxed)
 }

@@ -17,8 +17,7 @@ fn super_shift() -> ModifierState {
 }
 
 /// 음성 핫키를 켠 엔진 (데몬과 같은 경로).
-/// 이 시험들은 Linux 기본값 `Super+Shift+A` 를 전제로 한다. Windows 기본값은 다르므로
-/// (`Ctrl+Shift+Insert`) 플랫폼과 무관하게 명시적으로 넣는다.
+/// 이 시험들은 글자 키 조합 `Super+Shift+A` 를 명시적으로 넣어 쓴다(기본값은 `Ctrl+Shift+Insert`).
 fn sa_config() -> Config {
     let mut config = Config::default();
     config.engine.voice.toggle_keys = vec!["Super+Shift+A".to_string()];
@@ -371,7 +370,7 @@ fn interrupt_ctrl_alt_super_combos_signal() {
             assert!(interrupted, "{m:?}+{k:?}: 조합 단축키는 멈춤");
         }
     }
-    // 기본 토글(Super+Shift+A) 은 멈춤이 아니라 토글이다.
+    // 토글 단축키(여기선 Super+Shift+A) 는 멈춤이 아니라 토글이다.
     let (consumed, interrupted) = press_while_listening(KeyCode::A, super_shift(), &config);
     assert!(consumed && !interrupted, "음성 토글 단축키는 멈춤 신호가 아니다");
     let mut engine = voice_engine(&config);
@@ -519,4 +518,40 @@ fn hint_bypassed_keys_follow_the_same_table() {
     cont.engine.voice.key_interrupt = crate::config::VoiceKeyInterrupt::Continue;
     assert!(!hint_interrupts(&cont, true, SURROUNDING_HINT_KEY, 0x63, ctrl_mask));
     assert!(!hint_interrupts(&cont, true, SURROUNDING_HINT_POINTER_APP, 0, 0));
+}
+
+/// 모든 플랫폼 공통 기본값 `Ctrl+Shift+Insert` — 리눅스 evdev 키코드(110)로 들어와도 매칭하고,
+/// 붙여넣기(Shift+Insert)·복사(Ctrl+Insert)·Ctrl+Shift+V 같은 이웃 조합은 소비하지 않는다.
+#[test]
+fn default_ctrl_shift_insert_matches_linux_evdev_exactly() {
+    let config = Config::default();
+    let mut engine = InputEngine::new(&config);
+    engine.set_voice_hotkeys(&config);
+
+    let code = KeyCode::from_evdev_keycode(110);
+    assert_eq!(code, KeyCode::Insert);
+    let ctrl_shift = ModifierState {
+        control: true,
+        shift: true,
+        ..ModifierState::default()
+    };
+    assert!(engine.is_voice_hotkey(code, ctrl_shift));
+    let r = engine.press_key(code, ctrl_shift, &config);
+    assert!(r.consumed, "토글 키는 소비돼 앱에 붙여넣기로 새지 않아야 한다");
+    assert!(engine.take_voice_toggle());
+
+    for (m, name) in [
+        (ModifierState { shift: true, ..ModifierState::default() }, "Shift+Insert"),
+        (ModifierState { control: true, ..ModifierState::default() }, "Ctrl+Insert"),
+        (ModifierState::default(), "Insert"),
+        (ModifierState { control: true, shift: true, alt: true, ..ModifierState::default() }, "Ctrl+Alt+Shift+Insert"),
+        (ModifierState { control: true, shift: true, super_key: true, ..ModifierState::default() }, "Ctrl+Super+Shift+Insert"),
+    ] {
+        assert!(!engine.is_voice_hotkey(code, m), "{name} 은 토글이 아니다");
+        let r = engine.press_key(code, m, &config);
+        assert!(!r.consumed, "{name} 은 앱으로 통과");
+        assert!(!engine.take_voice_toggle(), "{name}");
+    }
+    // 이웃 글자 키(Ctrl+Shift+V)도 통과.
+    assert!(!engine.is_voice_hotkey(KeyCode::V, ctrl_shift));
 }

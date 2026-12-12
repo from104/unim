@@ -1173,7 +1173,7 @@ export component SettingsWindow inherits Window {
                     if root.current-page == 0 && root.voice-supported: Card {
                         title: @tr("음성 입력");
                         Text {
-                            text: @tr("지정한 키를 누르면 음성 입력을 켜거나 끕니다. 비워 두면 사용하지 않습니다. Super+Shift+A 처럼 수정자 조합도 쓸 수 있으며, 한글·영문 모드와 관계없이 동작하고 이 키는 앱으로 전달되지 않습니다.");
+                            text: @tr("지정한 키를 누르면 음성 입력을 켜거나 끕니다. 비워 두면 사용하지 않습니다. Ctrl+Shift+Insert 처럼 수정자 조합도 쓸 수 있으며, 한글·영문 모드와 관계없이 동작하고 이 키는 앱으로 전달되지 않습니다.");
                             font-size: Tokens.font-caption;
                             wrap: word-wrap;
                             color: Tokens.caption-color;
@@ -1192,7 +1192,7 @@ export component SettingsWindow inherits Window {
                                 enabled: !root.voice-module-missing;
                                 min-width: 220px;
                                 text <=> root.voice-toggle-keys;
-                                placeholder-text: @tr("예: Super+Shift+A, Super+F10");
+                                placeholder-text: @tr("예: Ctrl+Shift+Insert, Super+F10");
                                 accessible-label: @tr("음성 입력 토글 단축키");
                                 edited => { root.auto-save(); }
                             }

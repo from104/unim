@@ -240,7 +240,7 @@ This is separate from the **automatic** correction in [4.4 AutoTypeFix](../user-
 
 ### Voice input hotkey (`Ctrl + Shift + Insert`) — the one global hotkey
 
-If you installed the optional voice input (`unim-voice-<version>-x64.msi`), **`Ctrl + Shift + Insert`** turns voice input on and off from any app, in Korean or English mode; while listening, `Esc` also stops it. Unlike the key above, this one is a **desktop-wide hotkey** registered by the voice program itself (Windows `RegisterHotKey`), so it works wherever you are. If another program already uses it, a notice appears; change the combination in the settings app, Voice Input card, "Voice input toggle shortcut". See the [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). (On Linux the default is `Super+Shift+A`.)
+If you installed the optional voice input (`unim-voice-<version>-x64.msi`), **`Ctrl + Shift + Insert`** turns voice input on and off from any app, in Korean or English mode; while listening, `Esc` also stops it. Unlike the key above, this one is a **desktop-wide hotkey** registered by the voice program itself (Windows `RegisterHotKey`), so it works wherever you are. If another program already uses it, a notice appears; change the combination in the settings app, Voice Input card, "Voice input toggle shortcut". See the [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). (On Linux the default is the same `Ctrl+Shift+Insert`; there the engine handles it and the key is not passed on to the app.)
 
 ---
 

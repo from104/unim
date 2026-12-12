@@ -800,7 +800,7 @@ unim-cli config set auto-typefix-toggle-keys ""
 <!-- @platform:linux -->
 ##### 음성 입력 토글 단축키 (리눅스)
 
-**`Super+Shift+A`** 를 누르면 음성 입력을 켜고, 다시 누르면 끈다(한글·영문 모드와 무관, 이 키는 앱으로 전달되지 않는다). 음성 입력은 **`unim-voice` 패키지를 따로 설치**해야 하고(기본 설치에는 들어 있지 않다. `install.sh --with-voice`, 또는 Releases 에서 `unim-voice_*.deb`·`unim-voice-*.rpm` 을 받아 `sudo apt install ./unim-voice_*.deb`·`sudo dnf install ./unim-voice-*.rpm`), 인식 모델 파일은 패키지에 들어 있지 않으니 처음 한 번 받아야 한다(아래 「인식 모델 받기」). 또 비밀번호·PIN 칸에서는 동작하지 않는다. 키는 설정 앱의 「음성 입력」 그룹이나 CLI로 바꾼다(쉼표로 여러 개, 비우면 사용 안 함). 스크립트에서는 `unim-cli voice toggle` (`start`·`stop` 도 있음)로 같은 동작을 부를 수 있다. 음성 입력 중에는 **`Esc`** 를 눌러도 멈춘다(말한 글은 그대로 남는다). 글자를 조합 중이거나 한자·특수문자 팝업이 열려 있으면 Esc 가 먼저 그것을 닫고 음성은 계속 듣는다.
+**`Ctrl+Shift+Insert`** 를 누르면 음성 입력을 켜고, 다시 누르면 끈다(한글·영문 모드와 무관, 이 키는 앱으로 전달되지 않는다). 음성 입력은 **`unim-voice` 패키지를 따로 설치**해야 하고(기본 설치에는 들어 있지 않다. `install.sh --with-voice`, 또는 Releases 에서 `unim-voice_*.deb`·`unim-voice-*.rpm` 을 받아 `sudo apt install ./unim-voice_*.deb`·`sudo dnf install ./unim-voice-*.rpm`), 인식 모델 파일은 패키지에 들어 있지 않으니 처음 한 번 받아야 한다(아래 「인식 모델 받기」). 또 비밀번호·PIN 칸에서는 동작하지 않는다. 키는 설정 앱의 「음성 입력」 그룹이나 CLI로 바꾼다(쉼표로 여러 개, 비우면 사용 안 함). 스크립트에서는 `unim-cli voice toggle` (`start`·`stop` 도 있음)로 같은 동작을 부를 수 있다. 음성 입력 중에는 **`Esc`** 를 눌러도 멈춘다(말한 글은 그대로 남는다). 글자를 조합 중이거나 한자·특수문자 팝업이 열려 있으면 Esc 가 먼저 그것을 닫고 음성은 계속 듣는다.
 
 음성 입력 중에 **키를 치면 멈춘다**: 글자·숫자·기호, Space, Backspace/Delete, Enter, Tab, 방향키, Home/End, PageUp/PageDown, Ctrl/Alt/Super 와 함께 누르는 단축키를 치면 듣기를 끄고, 이미 입력된 글은 그대로 두되 아직 입력되지 않은 마지막 구간(인식 중인 말)은 버린다. 누른 키는 평소처럼 앱에 전달되고 한글 조합도 끊기지 않는다. 다른 입력칸이나 창으로 옮겨도 멈춘다. Shift·Ctrl·Alt·Super 단독, 한/영·한자 키, F1~F12, 미디어·볼륨 키는 무시하고 계속 듣는다. 마우스 클릭은 GNOME(확장)에서는 칸 안의 클릭도 멈추지만, 다른 환경에서는 다른 칸·창으로 옮기는 클릭만 멈춘다(같은 칸 안에서 커서만 옮기는 클릭은 감지하지 못한다). 키를 쳐도 계속 듣고 싶으면 설정 앱의 「음성 입력 → 음성 중 키를 치면」을 「계속 듣기」로 바꾸거나 `unim-cli config set voice-key-interrupt continue` 를 쓴다(기본 `stop`).
 
@@ -811,7 +811,7 @@ unim-cli config set auto-typefix-toggle-keys ""
 화면에는 **작은 음성 막대**(마이크 버튼과 톱니 버튼)가 늘 떠 있다. 마이크 버튼을 누르면 단축키와 같이 음성 입력이 켜지고 꺼지며, 듣는 동안에는 큰 막대(소리 크기와 알아들은 글)로 커졌다가 끝나면 작은 막대로 돌아온다. 막대는 끌어서 옮길 수 있고 자리를 기억한다(버튼을 누르거나 끌어도 쓰던 칸의 키보드 포커스는 빠지지 않는다). 톱니 버튼을 누르면 작은 창이 열려 **마이크 고르기**, **마이크 볼륨**(컴퓨터의 입력 장치 음량 자체를 바꾼다), **신호음 켜고 끄기**, **연산 장치**를 바로 바꿀 수 있다. 작은 막대가 필요 없으면 설정 앱의 「음성 입력 → 화면에 음성 막대 띄우기」를 끄면 된다(듣는 동안의 큰 막대는 그대로 뜬다). 같은 항목은 CLI 로도 바꾼다: `unim-cli config set voice-bar-visible true|false`, `voice-beep true|false`(켜고 끌 때 신호음), `voice-microphone <장치 이름>`(비우면 시스템 기본, 이름은 `pactl list short sources` 로 본다). 고른 마이크가 뽑히면 시스템 기본 마이크로 받는다. 마이크·신호음은 다음에 음성 입력을 켤 때마다 다시 읽는다.
 
 ```bash
-unim-cli config set voice-toggle-keys "Super+Shift+A,Super+F10"
+unim-cli config set voice-toggle-keys "Ctrl+Shift+Insert,Super+F10"
 unim-cli voice toggle
 ```
 

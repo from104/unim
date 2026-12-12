@@ -316,7 +316,7 @@ In normal operation, `unim-daemon` RSS sits in 30–80 MB. UNIM 0.2.0 hardens th
 
 ## Q9-1. Why doesn't AutoTypeFix work in password fields?
 
-**This is intended.** AutoTypeFix is deliberately disabled in password and PIN fields (see Q9), because otherwise a password typed like `dkssud` would flip to Korean at a word boundary and break your login. It returns to normal the moment you leave the field, and any on/off toggle state you set manually is preserved.
+**This is intended.** AutoTypeFix is deliberately disabled in password and PIN fields (see Q9), because otherwise a password typed like `dkssud` would flip to Korean while being typed and break your login. It returns to normal the moment you leave the field, and any on/off toggle state you set manually is preserved.
 
 > Conversely, if correction fails in a **non-password field**, the cause is different → [Troubleshooting](../troubleshooting/README.md) §8. In the undetectable environments above (XIM, some Wayland), a password field is treated as a normal field and correction may in fact fire — that limitation is documented in Troubleshooting §8-1.
 
