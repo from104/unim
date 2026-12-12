@@ -17,5 +17,7 @@ pub mod state;
 
 pub use keyboard_view::{qwerty_position, KeyboardView};
 pub use locale::{detect_locale, init_locale};
-pub use serializable::{layout_user_path, save_profile_json, SaveError};
+pub use serializable::{
+    is_safe_file_name, is_valid_profile_name, layout_user_dir, layout_user_path, save_profile_json, SaveError,
+};
 pub use state::SharedRegistry;

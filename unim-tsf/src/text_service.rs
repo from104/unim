@@ -102,6 +102,11 @@ pub struct UnimTextService {
     /// 마지막으로 config.yaml 변경을 확인한 시각. 키 입력 경로(OnKeyDown)에서
     /// 매 키마다 fs::metadata 를 때리지 않도록 스로틀링하는 데 쓴다.
     pub(crate) last_reload_check: Mutex<Option<Instant>>,
+    /// 사용자 자판 폴더(`~/.config/unim/layouts/`)의 마지막 반영 지문 — 키맵 스튜디오 저장 등
+    /// 폴더 변화를 config.yaml 변경 없이도 엔진 재생성으로 반영하기 위한 것.
+    pub(crate) layouts_fingerprint: Mutex<Option<String>>,
+    /// 지문을 마지막으로 확인한 시각(1초에 한 번만 본다).
+    pub(crate) last_layouts_check: Mutex<Option<Instant>>,
 
     /// 즉시-terminate(CUAS 브리지)로 판명된 포커스 창(HWND) 집합.
     ///
@@ -326,6 +331,8 @@ impl UnimTextService {
             reconv_live: Mutex::new(None),
             last_key_instant: Mutex::new(None),
             last_reload_check: Mutex::new(None),
+            layouts_fingerprint: Mutex::new(unim::keystroke::profile::user_dir_fingerprint()),
+            last_layouts_check: Mutex::new(None),
             cuas_windows: Mutex::new(HashSet::new()),
             doc_kind: AtomicU8::new(DOC_UNKNOWN),
             atf_fallback_notified: Mutex::new(HashSet::new()),
@@ -694,15 +701,29 @@ impl UnimTextService {
         };
 
         // mtime 변화 여부만 먼저 싸게 확인.
-        {
+        let config_changed = {
             let stored = self.config_mtime.lock().unwrap();
-            let changed = match *stored {
+            match *stored {
                 Some(prev) => new_mtime != prev,
                 None => true,
-            };
-            if !changed {
-                return;
             }
+        };
+
+        // 사용자 자판 폴더 변화 — 최대 1초에 한 번만 stat/read_dir 한다.
+        let mut new_fingerprint: Option<Option<String>> = None;
+        {
+            let mut last = self.last_layouts_check.lock().unwrap();
+            let due = last.is_none_or(|t| t.elapsed() >= std::time::Duration::from_secs(1));
+            if due {
+                *last = Some(Instant::now());
+                let fp = unim::keystroke::profile::user_dir_fingerprint();
+                if fp != *self.layouts_fingerprint.lock().unwrap() {
+                    new_fingerprint = Some(fp);
+                }
+            }
+        }
+        if !config_changed && new_fingerprint.is_none() {
+            return;
         }
 
         // 조합/폴백 진행 중이면 미룬다 (확정 후 다음 키에서 반영).
@@ -734,6 +755,9 @@ impl UnimTextService {
             *engine_guard = new_engine;
             *config_guard = new_config;
             *self.config_mtime.lock().unwrap() = Some(new_mtime);
+            if let Some(fp) = new_fingerprint {
+                *self.layouts_fingerprint.lock().unwrap() = fp;
+            }
             self.popup_ipc.lock().unwrap().hide();
             // I8 — 엔진 재생성(조합 초기화) → 접근성 UI element 종료(stale 노출 방지).
             self.end_ui_elements();

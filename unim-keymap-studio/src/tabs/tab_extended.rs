@@ -114,7 +114,7 @@ pub fn build(state: SharedAppState) -> gtk::Widget {
                     rust_i18n::t!("badge_inactive").to_string()
                 };
                 let expander = adw::ExpanderRow::builder()
-                    .title(&name)
+                    .title(glib::markup_escape_text(&name))
                     .subtitle(&subtitle)
                     .build();
 
@@ -164,7 +164,10 @@ pub fn build(state: SharedAppState) -> gtk::Widget {
                 // 조합 목록.
                 for (idx, t) in combos.iter().enumerate() {
                     let row = adw::ActionRow::builder()
-                        .title(format!("{} + {} → {}", t.first, t.second, t.result))
+                        .title(glib::markup_escape_text(&format!(
+                        "{} + {} → {}",
+                        t.first, t.second, t.result
+                    )))
                         .build();
                     let edit_c = icon_btn("document-edit-symbolic", "btn_edit");
                     {
@@ -236,8 +239,11 @@ pub fn build(state: SharedAppState) -> gtk::Widget {
                     .unwrap_or_default();
                 for (mkey, meta) in rs_metas {
                     let row = adw::ActionRow::builder()
-                        .title(rust_i18n::t!("key_meta_row_title", key = mkey.clone()))
-                        .subtitle(meta_summary(&meta))
+                        .title(glib::markup_escape_text(&rust_i18n::t!(
+                            "key_meta_row_title",
+                            key = mkey.clone()
+                        )))
+                        .subtitle(glib::markup_escape_text(&meta_summary(&meta)))
                         .build();
                     let edit_m = icon_btn("document-edit-symbolic", "btn_edit");
                     {
@@ -324,8 +330,11 @@ pub fn build(state: SharedAppState) -> gtk::Widget {
 
             for (key, meta) in metas {
                 let row = adw::ActionRow::builder()
-                    .title(rust_i18n::t!("key_meta_row_title", key = key.clone()))
-                    .subtitle(meta_summary(&meta))
+                    .title(glib::markup_escape_text(&rust_i18n::t!(
+                        "key_meta_row_title",
+                        key = key.clone()
+                    )))
+                    .subtitle(glib::markup_escape_text(&meta_summary(&meta)))
                     .build();
                 let edit_b = icon_btn("document-edit-symbolic", "btn_edit");
                 {

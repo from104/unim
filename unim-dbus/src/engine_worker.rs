@@ -1565,6 +1565,11 @@ fn run_engine_worker(
     // 설정 리로드 시 한국어 컨텍스트를 정말 다시 지어야 하는지 판정하는 지문.
     // (필드 목록·제외 근거는 `korean_context_fingerprint` 문서 주석)
     let mut korean_fp = korean_context_fingerprint(&config);
+    // 사용자 자판 폴더(`~/.config/unim/layouts/`) 변화는 config.yaml 과 **따로** 본다 —
+    // 키맵 스튜디오에서 자판을 저장해도 config.yaml 은 그대로라 설정 리로드 게이트에
+    // 걸리지 않기 때문이다. 폴더 지문은 read_dir+stat 이라 1초에 한 번만 확인한다.
+    let mut layouts_fp = unim::keystroke::profile::user_dir_fingerprint();
+    let mut layouts_checked = Instant::now();
     // 음성 입력 연산 장치 — 바뀌면 떠 있는 음성 서비스를 내려 다음 토글 때 새 설정으로 뜨게 한다.
     let mut voice_backend = config.engine.voice.backend;
     let mut voice_model = config.engine.voice.model;
@@ -1617,7 +1622,17 @@ fn run_engine_worker(
         //
         // 사용자가 config.yaml 을 직접 편집하는 외부 경로도 그대로 살아 있다 —
         // (b) 는 '값이 진짜 바뀌었나' 만 보고 '누가 썼나' 는 보지 않기 때문이다.
-        if config.reload_if_changed() {
+        let mut layouts_changed = false;
+        if layouts_checked.elapsed() >= Duration::from_secs(1) {
+            layouts_checked = Instant::now();
+            let fp = unim::keystroke::profile::user_dir_fingerprint();
+            if fp != layouts_fp {
+                layouts_fp = fp;
+                layouts_changed = true;
+            }
+        }
+        let config_changed = config.reload_if_changed();
+        if config_changed || layouts_changed {
             let new_fp = korean_context_fingerprint(&config);
             let korean_changed = new_fp != korean_fp;
             korean_fp = new_fp;
@@ -1644,7 +1659,8 @@ fn run_engine_worker(
             }
             unim_log!(
                 "ENGINE_WORKER",
-                "[Engine Worker] 설정 파일 변경 감지 - 리로드 완료 (한국어 컨텍스트 재구성 {})",
+                "[Engine Worker] {} 변경 감지 - 리로드 완료 (한국어 컨텍스트 재구성 {})",
+                if config_changed { "설정 파일" } else { "사용자 자판 폴더" },
                 if korean_changed { "필요" } else { "불필요" }
             );
 

@@ -228,6 +228,8 @@ impl PracticeSession {
         let target_words: Vec<&str> = target_text.split_whitespace().collect();
         let input_words: Vec<&str> = final_text.split_whitespace().collect();
 
+        // 줄마다 한 번 — 사용자 설정·자판 폴더 지문을 음절마다 다시 읽지 않는다.
+        let spec = CellSpec::load(&self.layout_code);
         let mut total = 0usize;
         let mut correct = 0usize;
         let mut correct_keystrokes = 0u32;
@@ -245,7 +247,7 @@ impl PracticeSession {
                 if ok {
                     correct += 1;
                 }
-                let cells = target_char_to_cells(&self.profile, &self.layout_code, *t_ch);
+                let cells = target_char_to_cells(&self.profile, &spec, *t_ch);
                 if ok {
                     // 한글 음절은 자모 키스트로크 수만큼 가산 (예: '정' = +3타).
                     correct_keystrokes += cells.len() as u32;
@@ -321,34 +323,125 @@ pub fn qwerty_position(byte: u8) -> Option<(u8, u8)> {
     None
 }
 
+/// 영문(QWERTY) 자판에서 글자 → 키 셀 `(row, col)`. Shift 층 글자(`A`, `!` …)도 같은 셀이다.
+fn en_char_cell(ch: char) -> Option<(u8, u8)> {
+    use std::sync::OnceLock;
+    static MAP: OnceLock<HashMap<char, (u8, u8)>> = OnceLock::new();
+    let map = MAP.get_or_init(|| {
+        let mut m = HashMap::new();
+        if let Ok(p) = unim::keystroke::profile::load_builtin_profile("en_qwerty") {
+            // 소문자 층을 먼저 넣고 Shift 층은 빈 글자만 채운다.
+            for layer in [&p.layout.lower, &p.layout.upper] {
+                for (r, row) in [&layer.row1, &layer.row2, &layer.row3, &layer.row4]
+                    .iter()
+                    .enumerate()
+                {
+                    for (c, cell) in row.iter().enumerate() {
+                        if let Some(k) = cell.chars().next() {
+                            m.entry(k).or_insert((r as u8, c as u8));
+                        }
+                    }
+                }
+            }
+        }
+        m
+    });
+    map.get(&ch).copied().or_else(|| {
+        // 데이터가 없을 때의 보루 — 정적 QWERTY 표.
+        let b = u8::try_from(ch).ok()?;
+        qwerty_position(b)
+    })
+}
+
+/// 음절 키 셀 탐색에 쓰는 설정 한 벌 — 줄마다(`commit_line`) 한 번 만든다.
+///
+/// `key` 는 자판 이름·`engine.korean` 전체(`active_rule_sets` 포함)·사용자 자판 폴더 지문으로,
+/// 이 값이 같으면 시뮬레이터와 셀 캐시를 재사용하고 다르면 새로 만든다.
+struct CellSpec {
+    config: unim::config::Config,
+    key: String,
+}
+
+impl CellSpec {
+    /// 사용자의 실제 설정(`active_rule_sets` 등)에 연습 자판 이름만 덮어 만든다.
+    fn load(layout_code: &str) -> Self {
+        Self::from_config(unim::config::Config::load_from_default_path(), layout_code)
+    }
+
+    /// 주어진 설정으로 만든다(시험용 — 사용자 설정 파일에 기대지 않는다).
+    fn from_config(mut config: unim::config::Config, layout_code: &str) -> Self {
+        config.engine.korean.layout = layout_code.to_string();
+        config.engine.english.layout = "en_qwerty".to_string();
+        let key = format!(
+            "{:?}|{:?}",
+            config.engine.korean,
+            unim::keystroke::profile::user_dir_fingerprint()
+        );
+        Self { config, key }
+    }
+}
+
+struct SimState {
+    key: String,
+    sim: unim::typefix::KoreanSimulator,
+    cells: HashMap<char, Vec<(u8, u8)>>,
+}
+
+thread_local! {
+    /// 키열 탐색은 음절당 수십 ms 라 (설정 키별) 시뮬레이터와 음절→셀 결과를 한 번만 만든다.
+    static SIM_STATE: std::cell::RefCell<Option<SimState>> = const { std::cell::RefCell::new(None) };
+}
+
+/// 한글 음절을 치려면 눌러야 하는 키 셀 목록.
+///
+/// 엔진과 같은 조합 의미로 키열을 탐색한다(`unim::typefix::syllable_keystrokes_with`) — 390/391
+/// Shift 종성·안마태 조합·`vowel_strict`·사용자 자판·사용자 `active_rule_sets` 가 모두 맞는다.
+/// 탐색이 실패하면(드묾) 옛 손계산(`kor_to_eng`)으로 되돌린다.
+fn syllable_cells(spec: &CellSpec, ch: char) -> Vec<(u8, u8)> {
+    SIM_STATE.with(|st| {
+        let mut st = st.borrow_mut();
+        if st.as_ref().map(|s| s.key != spec.key).unwrap_or(true) {
+            *st = Some(SimState {
+                key: spec.key.clone(),
+                sim: unim::typefix::KoreanSimulator::new(&spec.config),
+                cells: HashMap::new(),
+            });
+        }
+        let state = st.as_mut().expect("방금 채웠다");
+        if let Some(hit) = state.cells.get(&ch) {
+            return hit.clone();
+        }
+        let layout = &spec.config.engine.korean.layout;
+        let keys = unim::typefix::syllable_keystrokes_with(&mut state.sim, ch)
+            .unwrap_or_else(|| unim::typefix::kor_to_eng(&ch.to_string(), layout, "en_qwerty"));
+        let cells: Vec<(u8, u8)> = keys.chars().filter_map(en_char_cell).collect();
+        state.cells.insert(ch, cells.clone());
+        cells
+    })
+}
+
 /// target 글자 → 해당 글자를 입력하기 위해 실제로 눌러야 하는 QWERTY 셀 목록.
 ///
-/// 한글 음절(완성형 가-힣) 은 `unim::typefix::kor_to_eng` 로 영문 키스트로크
-/// 문자열로 분해한 뒤 각 ASCII 글자를 QWERTY 셀 좌표로 변환한다.
-/// 예: `'정'` (ko_2bulstd) → "wjd" → [(1,1),(2,6),(1,2)].
-/// 그 외(영문/숫자/기호) 는 `target_char_to_cell` 단일 매핑.
-/// 공백·탭은 빈 Vec.
-fn target_char_to_cells(profile: &LayoutProfile, layout_code: &str, ch: char) -> Vec<(u8, u8)> {
+/// 한글 음절(완성형 가-힣) 은 [`syllable_cells`] 로 키열을 구한 뒤 영문 자판의 셀로 바꾼다.
+/// 예: `'정'` (ko_2bulstd) → "wjd" → [(1,1),(2,6),(2,2)].
+/// 그 밖의 글자는 현재 자판에서 찾고, 한글 자판에 없는 영문·숫자·기호(ASCII)는 **영문 자판**에서
+/// 찾는다(라틴 글자가 0타로 집계되던 문제). 공백·탭은 빈 Vec.
+fn target_char_to_cells(profile: &LayoutProfile, spec: &CellSpec, ch: char) -> Vec<(u8, u8)> {
     if ch == ' ' || ch == '\t' || ch == '\n' {
         return Vec::new();
     }
     let cp = ch as u32;
     if (0xAC00..=0xD7A3).contains(&cp) {
-        let s = ch.to_string();
-        let eng = unim::typefix::kor_to_eng(&s, layout_code, "en_qwerty");
-        return eng
-            .chars()
-            .filter_map(|c| {
-                let b = if c.is_ascii_uppercase() {
-                    c.to_ascii_lowercase() as u8
-                } else {
-                    c as u8
-                };
-                qwerty_position(b)
-            })
-            .collect();
+        return syllable_cells(spec, ch);
     }
-    target_char_to_cell(profile, ch).into_iter().collect()
+    // 현재 자판(영문 자판 연습이면 그 배열)에서 먼저 찾고, 한글 자판에 없는 ASCII 는 영문 QWERTY 로.
+    if let Some(cell) = target_char_to_cell(profile, ch) {
+        return vec![cell];
+    }
+    if ch.is_ascii_graphic() {
+        return en_char_cell(ch).into_iter().collect();
+    }
+    Vec::new()
 }
 
 /// target 문자가 해당 자판에서 어느 QWERTY 셀(row, col) 에 대응되는지 찾는다.
@@ -492,15 +585,15 @@ mod tests {
     #[test]
     fn target_char_to_cells_hangul_decomposes_to_keystrokes() {
         // 2벌식 '정' = ㅈ+ㅓ+ㅇ → "wjd" → 3개 셀.
-        let cells = target_char_to_cells(&dummy_profile(), "ko_2bulstd", '정');
+        let cells = target_char_to_cells(&dummy_profile(), &test_spec("ko_2bulstd"), '정');
         assert_eq!(cells.len(), 3, "정 → wjd 3개 셀");
 
         // 영문 'a' = 단일 셀.
-        let cells_ascii = target_char_to_cells(&dummy_profile(), "ko_2bulstd", 'a');
+        let cells_ascii = target_char_to_cells(&dummy_profile(), &test_spec("ko_2bulstd"), 'a');
         assert_eq!(cells_ascii.len(), 1);
 
         // 공백 = 빈 Vec.
-        assert!(target_char_to_cells(&dummy_profile(), "ko_2bulstd", ' ').is_empty());
+        assert!(target_char_to_cells(&dummy_profile(), &test_spec("ko_2bulstd"), ' ').is_empty());
     }
 
     #[test]
@@ -582,5 +675,68 @@ mod tests {
     #[test]
     fn stats_accuracy_empty_session_is_full() {
         assert_eq!(Stats::default().accuracy(), 100.0);
+    }
+
+    // ── 키 셀 분해(한글 음절 → 눌러야 하는 키) ───────────────────────────
+
+    fn test_spec(layout: &str) -> CellSpec {
+        CellSpec::from_config(unim::config::Config::default(), layout)
+    }
+
+    fn cells(layout: &str, ch: char) -> Vec<(u8, u8)> {
+        let p = load_builtin_profile(layout).unwrap();
+        target_char_to_cells(&p, &test_spec(layout), ch)
+    }
+
+    #[test]
+    fn cells_2bulstd_syllable() {
+        // 정 = w j d
+        assert_eq!(cells("ko_2bulstd", '정'), vec![(1, 1), (2, 6), (2, 2)]);
+    }
+
+    #[test]
+    fn cells_390_shift_jongseong_not_dropped() {
+        // 닭(390) = u f D — Shift 종성(D)도 3타로 센다('!'·'#' 류가 버려지지 않는다).
+        assert_eq!(cells("ko_3bul390", '닭').len(), 3);
+        // 값 = k f X
+        assert_eq!(cells("ko_3bul390", '값').len(), 3);
+    }
+
+    #[test]
+    fn cells_391_syllables_nonempty() {
+        for ch in "닭값읊꿈".chars() {
+            let n = cells("ko_3bul391", ch).len();
+            assert!((3..=5).contains(&n), "{ch}: {n}");
+        }
+    }
+
+    #[test]
+    fn cells_390_vowel_strict_gwa_is_three_keys() {
+        // 과 = k / f (390 의 ㅗ 는 `/` 키 — 결합용 `v` 가 아니다).
+        let p = load_builtin_profile("ko_3bul390").unwrap();
+        let got = target_char_to_cells(&p, &test_spec("ko_3bul390"), '과');
+        assert_eq!(got, en_keys("k/f"));
+    }
+
+    fn en_keys(keys: &str) -> Vec<(u8, u8)> {
+        keys.chars().filter_map(en_char_cell).collect()
+    }
+
+    #[test]
+    fn cells_anmatae_compound_keys_not_zero() {
+        // 케/채/태 = 안마태 조합 키(ㄱ+ㅎ, ㅓ+ㅣ …) — 예전에는 0타로 집계됐다.
+        for ch in "케채태".chars() {
+            let n = cells("ko_3bul_anmatae", ch).len();
+            assert!(n >= 3, "{ch}: {n}");
+        }
+        assert_eq!(cells("ko_3bul_anmatae", '케'), en_keys("fthk"));
+    }
+
+    #[test]
+    fn cells_latin_letters_count_via_english_layout() {
+        // 한글 자판 연습 중 라틴 글자도 1타(영문 자판 셀) — 0타가 아니다.
+        assert_eq!(cells("ko_2bulstd", 'a'), vec![(2, 0)]);
+        assert_eq!(cells("ko_2bulstd", 'A'), vec![(2, 0)]);
+        assert_eq!(cells("ko_3bul390", 'q').len(), 1);
     }
 }

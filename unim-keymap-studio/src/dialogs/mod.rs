@@ -9,6 +9,7 @@
 //! - `duplicate_profile`: Ctrl+D 복제 (Phase G)
 //! - `import_export`   : Ctrl+E / Ctrl+I (Phase G)
 //! - `help`            : F1 (Phase G)
+//! - `unsaved_guard`   : 미저장 변경 가드 (저장/버리기/취소)
 
 pub mod combo_edit;
 pub mod duplicate_profile;
@@ -19,3 +20,4 @@ pub mod key_meta_edit;
 pub mod new_profile;
 pub mod rule_set_edit;
 pub mod save_as;
+pub mod unsaved_guard;

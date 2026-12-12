@@ -72,11 +72,16 @@ mod tests_surrounding_word;
 /// 생성. 어떤 단계라도 실패하면 enum 기반 legacy 경로로 안전 폴백한다.
 ///
 /// 폴백이 발생하면 stderr에 원인을 기록하되, 엔진 시작은 계속한다.
-pub(crate) fn build_korean_context(config: &Config, fallback_type: ComposerType) -> HangulInputContext {
-    use crate::keystroke::profile::{resolve_inherits, ProfileRegistry};
+///
+/// 레지스트리를 주입받는다 — 엔진 구성 한 번에 사용자 자판 폴더를 한 번만 스캔하려는 것.
+pub(crate) fn build_korean_context(
+    registry: &crate::keystroke::profile::ProfileRegistry,
+    config: &Config,
+    fallback_type: ComposerType,
+) -> HangulInputContext {
+    use crate::keystroke::profile::resolve_inherits;
 
     let name = config.engine.korean.effective_layout_name();
-    let registry = ProfileRegistry::new();
 
     let Some(raw) = registry.find_raw(&name) else {
         eprintln!(
@@ -86,7 +91,7 @@ pub(crate) fn build_korean_context(config: &Config, fallback_type: ComposerType)
         return HangulInputContext::new(fallback_type);
     };
 
-    let mut resolved = match resolve_inherits(&raw, &registry) {
+    let mut resolved = match resolve_inherits(&raw, registry) {
         Ok(p) => p,
         Err(e) => {
             eprintln!(

@@ -3,6 +3,7 @@
 //! DESIGN.md §6 WindowChrome 1:1.
 //! 시작 시 UNIM 데몬 가용성을 확인하여, 비활성화면 3-step 안내 dialog 만 띄우고 종료.
 
+use gtk4::glib;
 use gtk4::prelude::*;
 use gtk4::{self as gtk};
 use libadwaita::prelude::*;
@@ -15,7 +16,7 @@ use crate::practice_page;
 
 pub fn build_window(app: &adw::Application) {
     if !daemon_check::is_daemon_running() {
-        show_daemon_inactive_dialog(app);
+        show_daemon_inactive_window(app);
         return;
     }
 
@@ -50,13 +51,34 @@ pub fn build_window(app: &adw::Application) {
     window.present();
 }
 
+/// 데몬 비활성 안내 — 앱이 즉시 종료되지 않도록 작은 호스트 창을 두고
+/// 그 위에 dialog 를 띄운다. 창이 닫히면(= 닫기 응답) 앱이 종료된다.
+fn show_daemon_inactive_window(app: &adw::Application) {
+    apply_css();
+    let status = adw::StatusPage::builder()
+        .icon_name("dialog-warning-symbolic")
+        .title(&*rust_i18n::t!("dialog_unim_inactive_title"))
+        .build();
+    let window = adw::ApplicationWindow::builder()
+        .application(app)
+        .title(&*rust_i18n::t!("app_title"))
+        .default_width(520)
+        .default_height(360)
+        .content(&status)
+        .build();
+    window.present();
+    show_daemon_inactive_dialog(&window);
+}
+
 /// 데몬 비활성 dialog — DESIGN.md §9 stepped variant.
 /// MessageDialog (heading + body) + custom extra_child(3-step) + 닫고 종료 / 도움말 버튼.
-fn show_daemon_inactive_dialog(app: &adw::Application) {
+/// 도움말은 앱을 끝내지 않고 도움말을 연 뒤, 그 도움말이 닫히면 이 안내로 돌아온다.
+fn show_daemon_inactive_dialog(window: &adw::ApplicationWindow) {
     let dialog = adw::MessageDialog::builder()
         .heading(&*rust_i18n::t!("dialog_unim_inactive_title"))
         .body(&*rust_i18n::t!("dialog_unim_inactive_body"))
         .modal(true)
+        .transient_for(window)
         .build();
 
     // 상단 아이콘 (extra_child 의 첫 위젯).
@@ -84,10 +106,20 @@ fn show_daemon_inactive_dialog(app: &adw::Application) {
     dialog.set_default_response(Some("close"));
     dialog.set_close_response("close");
 
-    let app_clone = app.clone();
-    dialog.connect_response(None, move |dlg, _resp| {
+    let win = window.clone();
+    dialog.connect_response(None, move |dlg, resp| {
         dlg.close();
-        app_clone.quit();
+        if resp == "help" {
+            let help = practice_page::show_help_dialog(&win);
+            let win2 = win.clone();
+            help.connect_close_request(move |_| {
+                show_daemon_inactive_dialog(&win2);
+                glib::Propagation::Proceed
+            });
+        } else {
+            // 호스트 창을 닫으면 마지막 창이므로 앱이 종료된다.
+            win.close();
+        }
     });
     dialog.present();
 }

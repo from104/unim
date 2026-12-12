@@ -81,11 +81,16 @@ impl TriangleSpinner {
         }
         self.timeout_armed.set(true);
 
-        let area = self.area.clone();
+        // 약한 참조 — 위젯이 사라지면 타이머가 스스로 끝나 소스가 새지 않는다.
+        let area = self.area.downgrade();
         let running = self.running.clone();
         let armed = self.timeout_armed.clone();
         glib::timeout_add_local(std::time::Duration::from_millis(16), move || {
-            if running.get() {
+            let Some(area) = area.upgrade() else {
+                armed.set(false);
+                return glib::ControlFlow::Break;
+            };
+            if running.get() && area.is_mapped() {
                 area.queue_draw();
                 glib::ControlFlow::Continue
             } else {

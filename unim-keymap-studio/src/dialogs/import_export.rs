@@ -8,6 +8,7 @@ use gtk4::{self as gtk, gio};
 use unim::keystroke::profile::parse_profile_str;
 use unim_keymap_common::{save_profile_json, serializable::to_pretty_json};
 
+use crate::helpers::name_validator::{conflict_message_key, validate_new_name, NameConflict};
 use crate::state::SharedAppState;
 
 fn parent_window(parent: &impl IsA<gtk::Widget>) -> Option<gtk::Window> {
@@ -90,6 +91,17 @@ pub fn import(
                 return;
             }
         };
+        // 가져온 이름이 내장·별칭을 가리거나 기존 사용자 자판을 덮어쓰면 거부한다.
+        {
+            let conflict = validate_new_name(&profile.name, &state.registry.borrow(), None);
+            if conflict != NameConflict::None {
+                state.toast(&rust_i18n::t!(
+                    "toast_name_conflict",
+                    reason = rust_i18n::t!(conflict_message_key(conflict))
+                ));
+                return;
+            }
+        }
         match save_profile_json(&profile) {
             Ok(_) => {
                 state.toast(&rust_i18n::t!("toast_imported", name = profile.name.clone()));

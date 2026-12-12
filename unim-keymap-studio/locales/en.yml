@@ -129,9 +129,11 @@ save_as_path_preview: Saves to — %{path}
 
 # Unsaved-changes guard
 discard_changes_title: You have unsaved changes
-discard_changes_body: Discard your changes and switch to another layout?
-discard_btn_keep: Keep editing
-discard_btn_discard: Discard and switch
+discard_changes_body: You have unsaved changes. Save them before continuing?
+discard_btn_keep: Cancel
+discard_btn_discard: Discard and continue
+discard_btn_save: Save and continue
+toast_name_conflict: "Cannot use this name — %{reason}. Use 'Save As' with another name"
 
 # Header menu
 menu_new_profile: New layout

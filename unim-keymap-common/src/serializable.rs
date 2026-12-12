@@ -17,11 +17,48 @@ use std::path::PathBuf;
 use unim::keystroke::profile::schema::RawProfile;
 use unim::keystroke::profile::{LayoutMetadata, LayoutProfile, RuleSet};
 
-/// 사용자 디렉토리의 표준 키맵 저장 위치 — `~/.config/unim/layouts/{name}.json`.
+/// 사용자 자판 폴더 — 엔진의 `ProfileRegistry` 가 읽는 곳과 같다
+/// (`UNIM_CONFIG_DIR` 가 있으면 그 아래, 없으면 `dirs::config_dir()` 의 `unim/layouts/`).
+pub fn layout_user_dir() -> Option<PathBuf> {
+    unim::paths::config_dir().map(|p| p.join("unim").join("layouts"))
+}
+
+/// 프로필 이름이 파일 이름으로 안전한지 — 경로 구분자·`..`·빈 값·허용 밖 문자를 거부한다.
 ///
-/// `dirs::config_dir()`을 사용. 결과 디렉토리는 호출자가 필요 시 생성해야 한다.
+/// 허용: 영문 대소문자·숫자·`_`·`-` (1~64자). 저장 경계에서 마지막으로 막는 검증이라
+/// 다이얼로그 쪽 검사가 빠져도 `../x` 같은 이름으로 폴더 밖에 쓰지 못한다.
+pub fn is_valid_profile_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name != "."
+        && name != ".."
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// 이름이 자판 폴더 **안**의 파일 이름으로 안전한지 — 경로 구분자·`..`·NUL·제어문자·선행 점·
+/// 빈 값만 거른다. 옛 버전이 만든 허용 밖 문자(한글·공백·별칭 등) 이름의 기존 자판을
+/// 제자리 저장할 수 있게 [`is_valid_profile_name`] 보다 느슨하다(새 이름은 UI 쪽이 엄격 검사).
+pub fn is_safe_file_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 128
+        && !name.starts_with('.')
+        && !name.contains("..")
+        && !name
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+}
+
+/// 사용자 디렉토리의 표준 키맵 저장 위치 — `{layouts}/{name}.json`.
+///
+/// 이름이 [`is_safe_file_name`] 을 통과하지 못하면 `None`. 결과 디렉토리는 호출자가
+/// 필요 시 생성해야 한다.
 pub fn layout_user_path(name: &str) -> Option<PathBuf> {
-    dirs::config_dir().map(|p| p.join("unim").join("layouts").join(format!("{name}.json")))
+    if !is_safe_file_name(name) {
+        return None;
+    }
+    layout_user_dir().map(|d| d.join(format!("{name}.json")))
 }
 
 /// `LayoutProfile`을 `RawProfile`로 역변환.
@@ -70,6 +107,9 @@ pub fn to_pretty_json(profile: &LayoutProfile) -> Result<String, serde_json::Err
 /// 도중 전원 단절·OOM-kill이 발생해도 잘린 JSON이 남지 않는다
 /// (GAP-config-durability-and-write-races-01).
 pub fn save_profile_json(profile: &LayoutProfile) -> Result<PathBuf, SaveError> {
+    if !is_safe_file_name(&profile.name) {
+        return Err(SaveError::InvalidName(profile.name.clone()));
+    }
     let path = layout_user_path(&profile.name).ok_or(SaveError::NoConfigDir)?;
     let json = to_pretty_json(profile).map_err(SaveError::Encode)?;
     unim::atomic_io::atomic_write(&path, json).map_err(SaveError::Io)?;
@@ -79,6 +119,8 @@ pub fn save_profile_json(profile: &LayoutProfile) -> Result<PathBuf, SaveError> 
 #[derive(Debug)]
 pub enum SaveError {
     NoConfigDir,
+    /// 파일 이름으로 쓸 수 없는 프로필 이름(경로 구분자·`..`·빈 값·허용 밖 문자).
+    InvalidName(String),
     Io(io::Error),
     Encode(serde_json::Error),
 }
@@ -87,6 +129,7 @@ impl std::fmt::Display for SaveError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             SaveError::NoConfigDir => write!(f, "could not resolve user config directory"),
+            SaveError::InvalidName(n) => write!(f, "invalid profile name: {n:?}"),
             SaveError::Io(e) => write!(f, "io error: {e}"),
             SaveError::Encode(e) => write!(f, "encode error: {e}"),
         }
@@ -186,5 +229,33 @@ mod tests {
             let s = p.to_string_lossy();
             assert!(s.ends_with("unim/layouts/my_layout.json"), "got {s}");
         }
+    }
+
+    #[test]
+    fn profile_name_validation_rejects_path_tricks() {
+        for bad in ["", ".", "..", "../x", "a/b", "a\\b", "x y", "한글", "a.json", "/etc/passwd"] {
+            assert!(!is_valid_profile_name(bad), "{bad:?} 는 거부되어야 함");
+        }
+        // 파일 경계는 더 느슨하되 폴더 탈출은 막는다(옛 이름의 제자리 저장 허용).
+        for bad in ["", ".", "..", "../x", "a/b", "a\\b", "/etc/passwd", ".hid", "a\0b", "a..b"] {
+            assert!(layout_user_path(bad).is_none(), "{bad:?} 경로는 None");
+        }
+        for ok in ["x y", "한글", "3bul390", "a.json"] {
+            assert!(layout_user_path(ok).is_some(), "{ok:?} 는 제자리 저장 가능");
+        }
+        for ok in ["my390", "My_Layout-2", "a"] {
+            assert!(is_valid_profile_name(ok), "{ok:?}");
+        }
+        assert!(!is_valid_profile_name(&"a".repeat(65)));
+    }
+
+    #[test]
+    fn save_profile_json_rejects_bad_name() {
+        let mut p = load_builtin_profile("ko_2bulstd").unwrap();
+        p.name = "../escape".to_string();
+        assert!(matches!(
+            save_profile_json(&p),
+            Err(SaveError::InvalidName(_))
+        ));
     }
 }

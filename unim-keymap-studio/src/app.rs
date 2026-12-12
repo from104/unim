@@ -17,12 +17,13 @@ use std::rc::Rc;
 
 use gtk4::prelude::*;
 use gtk4::{self as gtk, gio};
-use libadwaita::prelude::*;
+use gtk4::glib;
 use libadwaita::{self as adw};
 
 use unim_keymap_common::state::new_shared_registry;
 
-use crate::dialogs::save_as;
+use crate::dialogs::{save_as, unsaved_guard};
+use crate::helpers::name_validator::{conflict_message_key, validate_save_name, NameConflict};
 use crate::header::{menu_actions, ProfileDropdown};
 use crate::state::editor_state::is_builtin_selection;
 use crate::state::{AppState, EditorState, SharedAppState};
@@ -149,11 +150,13 @@ pub fn build_window(app: &adw::Application) {
     {
         let state_weak = Rc::downgrade(&state);
         let title = title.clone();
-        let dropdown = dropdown.clone();
+        // 약한 참조 — dropdown → on_select → 가드 → state → ui_refresh → dropdown 순환을 끊는다.
+        let dropdown_weak = Rc::downgrade(&dropdown);
         let page_combos = page_combos.clone();
         let page_extended = page_extended.clone();
         state.set_ui_refresh(Rc::new(move || {
-            let Some(state) = state_weak.upgrade() else {
+            let (Some(state), Some(dropdown)) = (state_weak.upgrade(), dropdown_weak.upgrade())
+            else {
                 return;
             };
             let name = state.current_name.borrow().clone().unwrap_or_default();
@@ -180,37 +183,78 @@ pub fn build_window(app: &adw::Application) {
     // import 후 사용자 폴더에서 자판 재선택하는 콜백.
     let select_profile: Rc<dyn Fn(String)> = {
         let state = state.clone();
-        let dropdown = dropdown.clone();
+        let dropdown_weak = Rc::downgrade(&dropdown);
         Rc::new(move |name: String| {
             state.registry.borrow_mut().scan();
-            dropdown.refresh();
+            if let Some(dropdown) = dropdown_weak.upgrade() {
+                dropdown.refresh();
+            }
             apply_profile_selection(state.clone(), &name);
         })
     };
 
-    // ── 액션: win.save ───────────────────────────────────────────────────
-    let act_save = gio::SimpleAction::new("save", None);
-    {
+    // ── 저장 공통 경로 — win.save 와 미저장 가드의 "저장하고 계속" 이 함께 쓴다 ────
+    // 성공하면 true. 빌트인·이름 충돌·저장 실패는 토스트로 알리고 false.
+    let save_current: Rc<dyn Fn() -> bool> = {
         let state = state.clone();
-        let dropdown = dropdown.clone();
-        act_save.connect_activate(move |_, _| {
+        // 약한 참조 — dropdown → on_select → 가드 → save_current → dropdown 순환을 끊는다.
+        let dropdown_weak = Rc::downgrade(&dropdown);
+        Rc::new(move || {
             if state.is_builtin.get() {
                 state.toast(&rust_i18n::t!("toast_builtin_save_blocked"));
-                return;
+                return false;
+            }
+            // 이름을 바꿨다면(기본 탭 이름 편집) 새 이름이 내장·별칭을 가리거나 기존 사용자
+            // 자판을 덮어쓰지 않는지 본다. 이름이 그대로면 자기 자신 덮어쓰기라 허용.
+            let conflict = {
+                let ed = state.editor.borrow();
+                match ed.as_ref() {
+                    Some(ed) => validate_save_name(
+                        &ed.buf.name,
+                        &state.registry.borrow(),
+                        &ed.original.name,
+                    ),
+                    None => return false,
+                }
+            };
+            if conflict != NameConflict::None {
+                state.toast(&rust_i18n::t!(
+                    "toast_name_conflict",
+                    reason = rust_i18n::t!(conflict_message_key(conflict))
+                ));
+                return false;
             }
             let res = state.editor.borrow_mut().as_mut().map(|e| e.save());
             match res {
                 Some(Ok(path)) => {
                     state.toast(&rust_i18n::t!("toast_saved", path = path.to_string_lossy()));
+                    *state.current_name.borrow_mut() =
+                        state.editor.borrow().as_ref().map(|e| e.buf.name.clone());
                     state.registry.borrow_mut().scan();
-                    dropdown.refresh();
+                    if let Some(dropdown) = dropdown_weak.upgrade() {
+                        dropdown.refresh();
+                    }
                     state.run_ui_refresh();
+                    true
                 }
                 Some(Err(e)) => {
                     state.toast(&rust_i18n::t!("toast_save_failed", err = e.to_string()));
+                    false
                 }
-                None => {}
+                None => false,
             }
+        })
+    };
+
+    // 미저장 가드 — 창 닫기·새 자판·복제·가져오기·자판 전환이 공유.
+    let guard = unsaved_guard::make(&window, state.clone(), save_current.clone());
+
+    // ── 액션: win.save ───────────────────────────────────────────────────
+    let act_save = gio::SimpleAction::new("save", None);
+    {
+        let save_current = save_current.clone();
+        act_save.connect_activate(move |_, _| {
+            save_current();
         });
     }
     state.action_group.add_action(&act_save);
@@ -279,16 +323,17 @@ pub fn build_window(app: &adw::Application) {
     }
 
     // 헤더 메뉴 액션 (새 자판/복제/내보내기/가져오기/폴더/도움말).
-    menu_actions::register(state.clone(), window.clone(), select_profile.clone());
+    menu_actions::register(state.clone(), window.clone(), select_profile.clone(), guard.clone());
 
-    // 저장 버튼 sensitivity — 빌트인이면 'Save' disable.
+    // 저장 버튼 sensitivity — 편집 대상이 있으면 활성.
     {
         let state_weak = Rc::downgrade(&state);
         let act_save = act_save.clone();
         state.register_refresh(Rc::new(move || {
             if let Some(state) = state_weak.upgrade() {
                 let has_editor = state.editor.borrow().is_some();
-                act_save.set_enabled(has_editor && !state.is_builtin.get());
+                // 빌트인에서도 활성 — Save 를 시도하면 막힌 이유를 토스트로 알린다.
+                act_save.set_enabled(has_editor);
             }
         }));
     }
@@ -296,10 +341,10 @@ pub fn build_window(app: &adw::Application) {
     // 단축키 컨트롤러.
     install_shortcuts(&window);
 
-    // ProfileDropdown 선택 콜백 — dirty 가드 후 자판 변경.
+    // ProfileDropdown 선택 콜백 — 미저장 가드 후 자판 변경.
     {
         let state = state.clone();
-        let window = window.clone();
+        let guard = guard.clone();
         let dropdown_weak = Rc::downgrade(&dropdown);
         dropdown.set_on_select(move |name| {
             let name = name.to_string();
@@ -308,17 +353,39 @@ pub fn build_window(app: &adw::Application) {
                 let name = name.clone();
                 Rc::new(move || apply_profile_selection(state.clone(), &name))
             };
-            let dirty = state
-                .editor
-                .borrow()
-                .as_ref()
-                .map(|e| e.dirty)
-                .unwrap_or(false);
-            if dirty {
-                guard_discard(&window, state.clone(), proceed, dropdown_weak.clone());
-            } else {
-                proceed();
+            // 취소하면 드롭다운을 현재 자판으로 되돌린다.
+            let cancelled: Rc<dyn Fn()> = {
+                let state = state.clone();
+                let dropdown_weak = dropdown_weak.clone();
+                Rc::new(move || {
+                    let cur = state.current_name.borrow().clone();
+                    if let (Some(dd), Some(cur)) = (dropdown_weak.upgrade(), cur.as_ref()) {
+                        dd.select_by_name(cur);
+                    }
+                })
+            };
+            guard(proceed, cancelled);
+        });
+    }
+
+    // 창 닫기 — 미저장이면 가드. 통과(저장/버리기)하면 플래그를 세우고 다시 닫는다.
+    {
+        let guard = guard.clone();
+        let allow_close = Rc::new(std::cell::Cell::new(false));
+        window.connect_close_request(move |win| {
+            if allow_close.get() {
+                return glib::Propagation::Proceed;
             }
+            let proceed: Rc<dyn Fn()> = {
+                let win = win.clone();
+                let allow_close = allow_close.clone();
+                Rc::new(move || {
+                    allow_close.set(true);
+                    win.close();
+                })
+            };
+            guard(proceed, Rc::new(|| {}));
+            glib::Propagation::Stop
         });
     }
 
@@ -342,39 +409,6 @@ fn apply_profile_selection(state: SharedAppState, name: &str) {
     state.is_builtin.set(is_builtin);
 
     state.run_ui_refresh();
-
-    if is_builtin {
-        state.toast(&rust_i18n::t!("toast_builtin_save_blocked"));
-    }
-}
-
-/// 미저장 변경 가드 — dirty 상태에서 자판 이동 시 확인 다이얼로그.
-fn guard_discard(
-    window: &adw::ApplicationWindow,
-    state: SharedAppState,
-    proceed: Rc<dyn Fn()>,
-    dropdown_weak: std::rc::Weak<ProfileDropdown>,
-) {
-    let dialog = adw::MessageDialog::new(
-        Some(window),
-        Some(&rust_i18n::t!("discard_changes_title")),
-        Some(&rust_i18n::t!("discard_changes_body")),
-    );
-    dialog.add_response("keep", &rust_i18n::t!("discard_btn_keep"));
-    dialog.add_response("discard", &rust_i18n::t!("discard_btn_discard"));
-    dialog.set_response_appearance("discard", adw::ResponseAppearance::Destructive);
-    dialog.set_default_response(Some("keep"));
-    dialog.set_close_response("keep");
-
-    let current = state.current_name.borrow().clone();
-    dialog.connect_response(None, move |_, resp| {
-        if resp == "discard" {
-            proceed();
-        } else if let (Some(dd), Some(cur)) = (dropdown_weak.upgrade(), current.as_ref()) {
-            dd.select_by_name(cur);
-        }
-    });
-    dialog.present();
 }
 
 /// 윈도우에 단축키 컨트롤러 설치 (win.* 액션 트리거).

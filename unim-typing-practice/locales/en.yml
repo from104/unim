@@ -54,8 +54,6 @@ result_legend_high: High
 result_btn_back: Back to practice
 btn_copy: Copy result
 # IME chip in InputField.
-ime_chip_hangul: Han
-ime_chip_en: EN
 # Subtitle (stat caption).
 stat_caption_wpm: words / min
 stat_caption_cpm: keys / min

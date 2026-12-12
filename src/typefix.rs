@@ -7,7 +7,6 @@
 use crate::hangul::input_context::{ComposerType, HangulInputContext};
 use crate::hangul::jamo::JamoEnum;
 use crate::keystroke::korean_to_keystrokes::korean_to_keystrokes;
-use crate::keystroke::{get_keymap_json, KeyboardMap};
 use std::collections::HashMap;
 
 /// 영문 키스트로크 → 한글 조합 시뮬레이터.
@@ -24,9 +23,14 @@ pub struct KoreanSimulator {
     keyboard_map: HashMap<char, JamoEnum>,
     key_meta: HashMap<char, crate::keystroke::profile::KeyMeta>,
     context: HangulInputContext,
+    /// 자판 프로필의 조합 규칙 `(앞, 뒤, 결과)` — 키열 탐색의 가지치기용.
+    combos: Vec<(String, String, String)>,
 }
 
 thread_local! {
+    /// 사용자 자판 폴더 지문의 마지막 확인 시각과 값 — 키마다 stat·read_dir 을 하지 않도록 1초에 한 번만 본다.
+    static FP_CHECK: std::cell::RefCell<Option<(std::time::Instant, String)>> =
+        const { std::cell::RefCell::new(None) };
     static SIM_CACHE: std::cell::RefCell<Option<(String, KoreanSimulator)>> =
         const { std::cell::RefCell::new(None) };
 }
@@ -59,33 +63,57 @@ impl Drop for CachedSimulator {
     }
 }
 
+/// 지문 재확인 최소 간격.
+const FP_RECHECK: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// 사용자 자판 폴더 지문을 최대 1초에 한 번만 다시 계산한다(그 사이엔 직전 값).
+fn throttled_user_fingerprint() -> String {
+    throttled_fingerprint_with(|| format!("{:?}", crate::keystroke::profile::user_dir_fingerprint()))
+}
+
+fn throttled_fingerprint_with(compute: impl FnOnce() -> String) -> String {
+    FP_CHECK.with(|c| {
+        let mut c = c.borrow_mut();
+        if let Some((at, fp)) = c.as_ref() {
+            if at.elapsed() < FP_RECHECK {
+                return fp.clone();
+            }
+        }
+        let fp = compute();
+        *c = Some((std::time::Instant::now(), fp.clone()));
+        fp
+    })
+}
+
+/// 테스트 전용 — 지문 확인 스로틀을 비워 다음 호출이 곧바로 다시 계산하게 한다.
+#[cfg(test)]
+pub(crate) fn reset_fingerprint_throttle() {
+    FP_CHECK.with(|c| *c.borrow_mut() = None);
+}
+
 impl KoreanSimulator {
     /// 사용자 설정(`layout`, `active_rule_sets`, `bidirectional_combine` 등)을 그대로 반영해 만든다.
     pub fn new(config: &crate::config::Config) -> Self {
         let korean_layout = &config.engine.korean.layout;
-        let is_three_bul = crate::config::is_sebeolsik_layout(korean_layout);
-        let composer_type = if is_three_bul {
+        // 키맵·key_meta·3벌식 여부는 엔진(`InputEngine::create_keymaps`)과 같은 해석을 쓴다 —
+        // 사용자 자판도 내장과 똑같이 시뮬레이션되어야 ATF 가 맞는다.
+        let en_keymap = crate::config::english_layout_keymap_name(&config.engine.english.layout);
+        let registry = crate::keystroke::profile::ProfileRegistry::new();
+        let resolved = crate::keystroke::resolve_korean_keymap_with(&registry, korean_layout, &en_keymap);
+        let composer_type = if resolved.is_three_bul {
             ComposerType::ThreeBul
         } else {
             ComposerType::TwoBul
         };
-
-        let en_keymap = crate::config::english_layout_keymap_name(&config.engine.english.layout);
-        let en_json = get_keymap_json(&en_keymap);
-        let ko_json = get_keymap_json(korean_layout);
-        let keyboard_map =
-            KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, is_three_bul);
-
-        // 엔진 `create_key_meta_map` 과 동일: schema v2 가 아니면 빈 맵.
-        let key_meta = match crate::keystroke::profile::parse_profile_str(ko_json) {
-            Ok(profile) => crate::keystroke::profile::build_key_meta_char_map(&profile),
-            Err(_) => HashMap::new(),
-        };
+        let keyboard_map = resolved.keyboard_map;
+        let key_meta = resolved.key_meta;
+        let combos = resolved.combos;
 
         Self {
             keyboard_map,
             key_meta,
-            context: crate::input_engine::build_korean_context(config, composer_type),
+            context: crate::input_engine::build_korean_context(&registry, config, composer_type),
+            combos,
         }
     }
 
@@ -93,7 +121,13 @@ impl KoreanSimulator {
     /// 자판 프로필 파싱·컨텍스트 구성은 수 ms 라, 영문 모드 키마다 새로 만들지 않으려는 것이다.
     /// 키는 `engine.korean` 전체와 영문 자판이라 설정이 바뀌면 저절로 새로 만든다.
     pub fn cached(config: &crate::config::Config) -> CachedSimulator {
-        let key = format!("{:?}|{:?}", config.engine.korean, config.engine.english.layout);
+        // 사용자 자판 파일이 바뀌면(저장·복사) 캐시도 무효화되도록 폴더 지문을 키에 넣는다.
+        let key = format!(
+            "{:?}|{:?}|{:?}",
+            config.engine.korean,
+            config.engine.english.layout,
+            throttled_user_fingerprint()
+        );
         let hit = SIM_CACHE.with(|c| match c.borrow_mut().take() {
             Some((k, sim)) if k == key => Some(sim),
             _ => None,
@@ -192,15 +226,212 @@ pub fn eng_to_kor(text: &str, korean_layout: &str, english_layout: &str) -> Stri
 /// * `korean_layout` - 한국어 키보드 레이아웃
 /// * `english_layout` - 영어 키보드 레이아웃
 pub fn kor_to_eng(text: &str, korean_layout: &str, english_layout: &str) -> String {
-    let is_three_bul = crate::config::is_sebeolsik_layout(korean_layout);
-
     let en_keymap = crate::config::english_layout_keymap_name(english_layout);
-    let en_json = get_keymap_json(&en_keymap);
-    let ko_json = get_keymap_json(korean_layout);
+    let resolved = crate::keystroke::resolve_korean_keymap(korean_layout, &en_keymap);
 
-    let keyboard_map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, is_three_bul);
+    korean_to_keystrokes(text, &resolved.keyboard_map, resolved.is_three_bul)
+}
 
-    korean_to_keystrokes(text, &keyboard_map, is_three_bul)
+/// 한글 음절 하나를 치려면 어떤 키를 눌러야 하는지 — 자판의 키→자모 맵에서 **검색**한다.
+///
+/// 한글을 자모로 쪼개 키로 되돌리는 손계산(`kor_to_eng`)은 Shift 종성(390/391)·안마태 조합
+/// 키·`vowel_strict`(예: 390 의 `과` = `k` `/` `f`)·사용자 자판에서 틀린다. 여기서는 엔진과 같은
+/// 조합 의미를 가진 [`KoreanSimulator`] 로 키열을 너비 우선 탐색해, 입력하면 **정확히 그 음절이
+/// 되는** 가장 짧은 키열을 돌려준다(동률이면 Shift 가 적은 것). 키는 영문 자판에서의 글자
+/// (`A`, `!` 처럼 Shift 층 글자 포함)이다. 못 찾으면 `None`.
+///
+/// 가지치기는 자판 프로필의 조합 규칙으로 목표 자모의 구성 자모를 구해 그 안에서만 탐색하고
+/// (안마태 `ㅋ`=`ㄱ`+`ㅎ` 같은 것), 그래도 못 찾으면 제한을 풀고 한 번 더 찾는다.
+/// 호출자가 (자판, 음절) 쌍별로 캐시하는 것이 좋다.
+pub fn syllable_keystrokes(
+    korean_layout: &str,
+    english_layout: &str,
+    syllable: char,
+) -> Option<String> {
+    let mut sim = KoreanSimulator::from_layouts(korean_layout, english_layout);
+    syllable_keystrokes_with(&mut sim, syllable)
+}
+
+/// [`syllable_keystrokes`] 의 준비된 시뮬레이터 판 — 음절마다 자판을 다시 읽지 않도록
+/// 호출자가 [`KoreanSimulator::new`] 한 번으로 만든 것을 재사용한다(사용자 `active_rule_sets` 반영).
+pub fn syllable_keystrokes_with(sim: &mut KoreanSimulator, syllable: char) -> Option<String> {
+    let (tc, tj, tt) = split_syllable(syllable)?;
+
+    // 목표 자모의 구성 자모 닫힘(자기 자신 포함) — 조합 규칙 결과를 앞·뒤로 풀어 간다.
+    let closure = |seed: char| -> std::collections::HashSet<char> {
+        let mut set: std::collections::HashSet<char> = std::collections::HashSet::new();
+        set.insert(seed);
+        loop {
+            let before = set.len();
+            for (a, b, r) in &sim.combos {
+                let (Some(a), Some(b), Some(r)) = (
+                    a.chars().next().map(to_compat_jamo),
+                    b.chars().next().map(to_compat_jamo),
+                    r.chars().next().map(to_compat_jamo),
+                ) else {
+                    continue;
+                };
+                if set.contains(&r) {
+                    set.insert(a);
+                    set.insert(b);
+                }
+            }
+            if set.len() == before {
+                break;
+            }
+        }
+        set
+    };
+    let strict = Some((closure(tc), closure(tj), tt.map(closure)));
+
+    search_syllable_keys(sim, syllable, (tc, tj, tt), strict)
+        .or_else(|| search_syllable_keys(&mut *sim, syllable, (tc, tj, tt), None))
+}
+
+type SlotSets = (
+    std::collections::HashSet<char>,
+    std::collections::HashSet<char>,
+    Option<std::collections::HashSet<char>>,
+);
+
+/// [`syllable_keystrokes`] 의 너비 우선 탐색 본체. `allowed` 가 `None` 이면 복합 칸에서 중간 상태를
+/// 가리지 않는다(느리지만 더 넓다).
+fn search_syllable_keys(
+    sim: &mut KoreanSimulator,
+    syllable: char,
+    (tc, tj, tt): (char, char, Option<char>),
+    allowed: Option<SlotSets>,
+) -> Option<String> {
+    let target = syllable.to_string();
+    // 한 번에 못 치는(복합) 칸은 제한이 없을 때 중간 상태에서 무엇이든 허용한다.
+    let flex_c = !"ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅎ".contains(tc);
+    let flex_j = !"ㅏㅑㅓㅕㅗㅛㅜㅠㅡㅣ".contains(tj);
+    let flex_t = tt.map(|t| !"ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅎ".contains(t)).unwrap_or(false);
+
+    let slot_ok = |o: char, t: char, flex: bool, set: Option<&std::collections::HashSet<char>>| {
+        match (&allowed, set) {
+            (Some(_), Some(set)) => set.contains(&o),
+            _ => flex || o == t,
+        }
+    };
+    let promising = |out: &str| -> bool {
+        let mut it = out.chars();
+        let (Some(c), None) = (it.next(), it.next()) else {
+            return false;
+        };
+        let (cs, js, ts) = match &allowed {
+            Some((c, j, t)) => (Some(c), Some(j), t.as_ref()),
+            None => (None, None, None),
+        };
+        if let Some((oc, oj, ot)) = split_syllable(c) {
+            let t_ok = match (ot, tt) {
+                (None, _) => true,
+                (Some(_), None) => false,
+                (Some(a), Some(b)) => slot_ok(a, b, flex_t, ts),
+            };
+            return slot_ok(oc, tc, flex_c, cs) && slot_ok(oj, tj, flex_j, js) && t_ok;
+        }
+        // 호환 자모 한 글자(조합 중인 낱자): 목표 어느 칸의 구성 자모이거나(제한 없을 땐 복합 칸이 있으면) 허용.
+        if !('\u{3131}'..='\u{3163}').contains(&c) {
+            return false;
+        }
+        match &allowed {
+            Some((cset, jset, tset)) => {
+                cset.contains(&c) || jset.contains(&c) || tset.as_ref().is_some_and(|s| s.contains(&c))
+            }
+            None => flex_c || flex_j || flex_t || c == tc || c == tj || Some(c) == tt,
+        }
+    };
+
+    let mut keys: Vec<char> = sim.keyboard_map.keys().copied().collect();
+    keys.sort_unstable();
+    let shifted_of =
+        |k: char| !(k.is_ascii_lowercase() || k.is_ascii_digit() || "`-=[];',./\\".contains(k));
+
+    let mut level: Vec<Vec<char>> = vec![Vec::new()];
+    let mut budget: u32 = 30_000;
+    for _depth in 0..6 {
+        let mut next: Vec<Vec<char>> = Vec::new();
+        let mut best: Option<Vec<char>> = None;
+        for prefix in &level {
+            for &k in &keys {
+                if budget == 0 {
+                    return None;
+                }
+                budget -= 1;
+                let mut seq = prefix.clone();
+                seq.push(k);
+                let text: String = seq.iter().collect();
+                let out = sim.convert(&text);
+                if out == target {
+                    let better = match &best {
+                        None => true,
+                        Some(b) => {
+                            seq.iter().filter(|&&c| shifted_of(c)).count()
+                                < b.iter().filter(|&&c| shifted_of(c)).count()
+                        }
+                    };
+                    if better {
+                        best = Some(seq);
+                    }
+                } else if promising(&out) {
+                    next.push(seq);
+                }
+            }
+        }
+        if let Some(b) = best {
+            return Some(b.into_iter().collect());
+        }
+        if next.is_empty() {
+            return None;
+        }
+        level = next;
+    }
+    None
+}
+
+/// 조합형 자모(초성 U+1100.., 중성 U+1161.., 종성 U+11A8..)를 호환 자모로. 그 외는 그대로.
+fn to_compat_jamo(c: char) -> char {
+    let u = c as u32;
+    let idx = match u {
+        0x1100..=0x1112 => Some((0usize, (u - 0x1100) as usize)),
+        0x1161..=0x1175 => Some((1, (u - 0x1161) as usize)),
+        0x11A8..=0x11C2 => Some((2, (u - 0x11A8) as usize)),
+        _ => None,
+    };
+    match idx {
+        Some((0, i)) => JAMO_CHO[i],
+        Some((1, i)) => JAMO_JUNG[i],
+        Some((_, i)) => JAMO_JONG[i],
+        None => c,
+    }
+}
+
+const JAMO_CHO: [char; 19] = [
+    'ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ',
+    'ㅌ', 'ㅍ', 'ㅎ',
+];
+const JAMO_JUNG: [char; 21] = [
+    'ㅏ', 'ㅐ', 'ㅑ', 'ㅒ', 'ㅓ', 'ㅔ', 'ㅕ', 'ㅖ', 'ㅗ', 'ㅘ', 'ㅙ', 'ㅚ', 'ㅛ', 'ㅜ', 'ㅝ', 'ㅞ',
+    'ㅟ', 'ㅠ', 'ㅡ', 'ㅢ', 'ㅣ',
+];
+const JAMO_JONG: [char; 27] = [
+    'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ', 'ㅁ',
+    'ㅂ', 'ㅄ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ',
+];
+
+/// 완성형 음절 → (초성, 중성, 종성) 호환 자모.
+fn split_syllable(c: char) -> Option<(char, char, Option<char>)> {
+    let u = c as u32;
+    if !(0xAC00..=0xD7A3).contains(&u) {
+        return None;
+    }
+    let i = (u - 0xAC00) as usize;
+    let t = match i % 28 {
+        0 => None,
+        n => Some(JAMO_JONG[n - 1]),
+    };
+    Some((JAMO_CHO[i / 588], JAMO_JUNG[(i % 588) / 28], t))
 }
 
 /// 텍스트가 영문 키스트로크(한글로 변환 가능)인지 판별합니다.
@@ -228,6 +459,54 @@ pub fn is_korean_text(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fingerprint_check_is_throttled_and_resettable() {
+        super::reset_fingerprint_throttle();
+        assert_eq!(super::throttled_fingerprint_with(|| "a".into()), "a");
+        // 1초 안에는 다시 계산하지 않고 직전 값을 쓴다.
+        assert_eq!(super::throttled_fingerprint_with(|| "b".into()), "a");
+        // 간격이 지나면(스로틀을 비우면) 바뀐 지문을 본다.
+        super::reset_fingerprint_throttle();
+        assert_eq!(super::throttled_fingerprint_with(|| "b".into()), "b");
+    }
+
+    use super::syllable_keystrokes;
+
+    /// 찾은 키열을 시뮬레이터로 다시 쳐서 그 음절이 되는지(왕복) 확인한다.
+    fn assert_roundtrip(layout: &str, text: &str) {
+        for ch in text.chars() {
+            let keys = syllable_keystrokes(layout, "en_qwerty", ch)
+                .unwrap_or_else(|| panic!("{layout} {ch}: 키열 없음"));
+            assert_eq!(eng_to_kor(&keys, layout, "en_qwerty"), ch.to_string(), "{layout} {ch} {keys}");
+        }
+    }
+
+    #[test]
+    fn syllable_keystrokes_2bulstd() {
+        assert_eq!(syllable_keystrokes("ko_2bulstd", "en_qwerty", '정').as_deref(), Some("wjd"));
+        assert_roundtrip("ko_2bulstd", "한글닭값읊꿈케채태과");
+    }
+
+    #[test]
+    fn syllable_keystrokes_390_shift_jong_and_vowel_strict() {
+        // 과 = ㄱ ㅗ(`/`) ㅏ — 결합 불가 `v` 가 아니다.
+        assert_eq!(syllable_keystrokes("ko_3bul390", "en_qwerty", '과').as_deref(), Some("k/f"));
+        // 닭: Shift 종성(D)은 `!`·`#` 이 아니라 영문 자판 글자로 나온다.
+        assert_eq!(syllable_keystrokes("ko_3bul390", "en_qwerty", '닭').as_deref(), Some("ufD"));
+        assert_roundtrip("ko_3bul390", "한글닭값읊꿈케채태과");
+    }
+
+    #[test]
+    fn syllable_keystrokes_391() {
+        assert_roundtrip("ko_3bul391", "한글닭값읊꿈케채태과");
+    }
+
+    #[test]
+    fn syllable_keystrokes_anmatae_compound_keys() {
+        // 케 = ㄱ ㅎ(→ㅋ) ㅓ ㅣ(→ㅔ) — 예전에는 0타.
+        assert_eq!(syllable_keystrokes("ko_3bul_anmatae", "en_qwerty", '케').as_deref(), Some("fthk"));
+        assert_roundtrip("ko_3bul_anmatae", "케채태한글닭");
+    }
     use super::*;
 
     #[test]

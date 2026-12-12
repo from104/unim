@@ -28,6 +28,10 @@ use crate::segmented_progress::SegmentedProgress;
 use crate::triangle_spinner::TriangleSpinner;
 
 const TICK_INTERVAL_MS: u32 = 100;
+/// Tab 으로 줄을 닫을 때, 입력기의 preedit 확정이 도착하길 기다리는 시간(ms).
+const TAB_COMMIT_WAIT_MS: u64 = 40;
+/// Tab 대체 경로가 조합 중 글자를 직접 덧붙인 뒤, 늦게 도착하는 같은 확정을 삼키는 최대 시간.
+const LATE_COMMIT_SWALLOW_MS: u64 = 500;
 /// 한 TargetLine 의 최대 글자 수 — 이보다 길면 띄어쓰기 단위로 잘라 별도 줄로.
 const MAX_CHARS_PER_LINE: usize = 30;
 
@@ -190,23 +194,17 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
     let target_line_widgets: Rc<RefCell<Vec<TargetLineWidget>>> =
         Rc::new(RefCell::new(Vec::new()));
 
-    // InputField — 컨테이너 카드 + Entry(frame 없음) + IME 칩.
+    // InputField — 컨테이너 카드 + Entry(frame 없음). (IME 상태 칩은 갱신 경로가 없어 제거)
     let input_entry = gtk::Entry::builder()
         .placeholder_text(rust_i18n::t!("input_placeholder"))
         .hexpand(true)
         .has_frame(false)
         .build();
     input_entry.add_css_class("typing-input");
-    let ime_chip = gtk::Label::builder()
-        .label(rust_i18n::t!("ime_chip_hangul"))
-        .css_classes(["typing-ime-chip"])
-        .valign(gtk::Align::Center)
-        .build();
     let input_card = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     input_card.add_css_class("typing-input-card");
     input_card.set_hexpand(true);
     input_card.append(&input_entry);
-    input_card.append(&ime_chip);
 
     // 좌/우 컬럼 vbox 폐기 — 2×2 Grid 로 직접 attach (아래 columns 참조).
     // target_scroll, input_card, line_pos_card, stats_card, progress_card 는
@@ -615,6 +613,11 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
         let spark_area_c = spark_area.clone();
         let preedit_for_finalize = preedit_text.clone();
         Rc::new(move |text: &str| {
+            // 이미 끝난 세션이면 무시 — Ctrl+1 로 돌아와 Enter 를 눌러도
+            // 마지막 줄이 두 번 집계되지 않게 한다 (줄 완료의 멱등성).
+            if *last_finished_c.borrow() {
+                return;
+            }
             let mut sess_ref = session.borrow_mut();
             let Some(sess) = sess_ref.as_mut() else {
                 return;
@@ -676,6 +679,7 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
 
                 result_inner_stack_c.set_visible_child_name("data");
                 view_stack_c.set_visible_child_name("result");
+                // 종료 표시 — 이후 시계 타이머가 멈추고 통계가 고정된다.
                 *last_finished_c.borrow_mut() = true;
 
                 let stats = sess.stats;
@@ -700,7 +704,11 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
         let started_pressed_c = started_pressed.clone();
         let finalize_line_c = finalize_line.clone();
         let preedit_c = preedit_text.clone();
+        let last_finished_c = last_finished.clone();
         Rc::new(move |committed: &str, allow_complete: bool| {
+            if *last_finished_c.borrow() {
+                return;
+            }
             let pre = preedit_c.borrow().clone();
             let combined = format!("{}{}", committed, pre);
             let mut sess_ref = session.borrow_mut();
@@ -767,6 +775,11 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
         });
     }
 
+    // Tab 대체 경로가 덧붙인 조합 글자(`.0`)와 그 시각(`.1`). 입력기가 같은 글자를 뒤늦게
+    // 확정하면 다음 줄 맨 앞에 들어가 이중 집계되므로 한 번 삼킨다.
+    let late_commit: Rc<RefCell<Option<(String, std::time::Instant)>>> =
+        Rc::new(RefCell::new(None));
+
     // preedit_changed + 붙여넣기 차단.
     // 타자 연습은 직접 키 입력만 측정해야 하므로 Ctrl+V / 컨텍스트 메뉴 / 중간 클릭
     // primary-selection paste 를 전부 차단한다.
@@ -779,6 +792,19 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
                 *preedit_c.borrow_mut() = pre.to_string();
                 let committed = input_entry_c.text().to_string();
                 do_evaluate_c(&committed, false);
+            });
+            let late_commit_c = late_commit.clone();
+            text_widget.connect_insert_text(move |t, text, _| {
+                let mut slot = late_commit_c.borrow_mut();
+                if let Some((appended, at)) = slot.as_ref() {
+                    let age = at.elapsed();
+                    if should_swallow_late_commit(appended, age, text) {
+                        *slot = None;
+                        t.stop_signal_emission_by_name("insert-text");
+                    } else if age >= std::time::Duration::from_millis(LATE_COMMIT_SWALLOW_MS) {
+                        *slot = None;
+                    }
+                }
             });
             // Ctrl+V·중간 클릭 paste 등 GtkText 가 발화하는 모든 paste 액션을 막는다.
             text_widget.connect_paste_clipboard(|t| {
@@ -799,46 +825,126 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
         });
     }
 
-    // Tab — entry capture phase 에서 키 직접 잡아 강제 진행 (포커스 이동 차단).
+    // Tab / Shift+Tab / Backspace — entry capture phase 에서 키 직접 잡음.
+    //  - Tab: 다음 줄로 강제 진행 (포커스 이동 차단). 입력기가 아직 조합 중인
+    //    글자(preedit)를 잃지 않도록 먼저 입력기를 reset 해 확정시킨 뒤, 확정이 도착할
+    //    짧은 시간(TAB_COMMIT_WAIT_MS) 뒤에 줄을 닫는다. 확정이 오지 않으면(입력기가
+    //    preedit 를 버린 경우) 조합 중이던 글자를 직접 덧붙여 센다.
+    //  - Shift+Tab: 가로채지 않는다 — 포커스를 입력칸 밖으로 옮길 수 있는 탈출구
+    //    (키보드 함정 방지). 이때 조합 중 글자는 GTK 의 focus-out 처리에 맡긴다.
+    //  - Backspace: 지우개 횟수 집계 (결과 화면 "백스페이스").
     {
         let try_advance_c = try_advance.clone();
         let input_entry_c = input_entry.clone();
+        let preedit_c = preedit_text.clone();
+        let session_c = session.clone();
+        let line_idx_c = line_idx.clone();
+        let tab_pending: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+        let late_commit_k = late_commit.clone();
         let ke = gtk::EventControllerKey::new();
         ke.set_propagation_phase(gtk::PropagationPhase::Capture);
-        ke.connect_key_pressed(move |_, key, _, _| {
-            if key == gdk::Key::Tab || key == gdk::Key::ISO_Left_Tab {
-                let text = input_entry_c.text().to_string();
-                if try_advance_c(&text, true) {
+        ke.connect_key_pressed(move |_, key, _, state| {
+            if key == gdk::Key::BackSpace {
+                let has_text =
+                    !input_entry_c.text().is_empty() || !preedit_c.borrow().is_empty();
+                if has_text {
+                    if let Some(s) = session_c.borrow_mut().as_mut() {
+                        s.backspace_count += 1;
+                    }
+                }
+                return glib::Propagation::Proceed;
+            }
+            let is_tab = key == gdk::Key::Tab;
+            let is_shift_tab =
+                key == gdk::Key::ISO_Left_Tab || (is_tab && state.contains(gdk::ModifierType::SHIFT_MASK));
+            if is_shift_tab || !is_tab {
+                return glib::Propagation::Proceed;
+            }
+            if tab_pending.get() {
+                return glib::Propagation::Stop;
+            }
+            let before = input_entry_c.text().to_string();
+            let pre = preedit_c.borrow().clone();
+            if pre.is_empty() {
+                if try_advance_c(&before, true) {
                     return glib::Propagation::Stop;
                 }
+                return glib::Propagation::Proceed;
             }
-            glib::Propagation::Proceed
+            // 조합 중 — 입력기에 확정을 요청하고 잠시 기다렸다가 닫는다.
+            tab_pending.set(true);
+            let idx_at_press = *line_idx_c.borrow();
+            input_entry_c.reset_im_context();
+            let entry = input_entry_c.clone();
+            let try_advance = try_advance_c.clone();
+            let pending = tab_pending.clone();
+            let line_idx = line_idx_c.clone();
+            let late_commit = late_commit_k.clone();
+            glib::timeout_add_local_once(
+                std::time::Duration::from_millis(TAB_COMMIT_WAIT_MS),
+                move || {
+                    pending.set(false);
+                    // 그 사이 줄이 바뀌었으면(자동 진행 등) 아무것도 하지 않는다.
+                    if *line_idx.borrow() != idx_at_press {
+                        return;
+                    }
+                    let after = entry.text().to_string();
+                    let text = resolve_tab_text(&before, &after, &pre);
+                    // 직접 덧붙였다면 입력기의 뒤늦은 같은 확정을 한 번 삼킨다.
+                    if tab_appended_preedit(&before, &after) {
+                        *late_commit.borrow_mut() = Some((pre.clone(), std::time::Instant::now()));
+                    }
+                    try_advance(&text, true);
+                },
+            );
+            glib::Propagation::Stop
         });
         input_entry.add_controller(ke);
     }
 
-    // 100ms tick — 누적 stat 갱신.
-    {
+    // 100ms tick — 누적 stat 갱신. 세션이 끝나면 스스로 멈춰(소스 제거) 통계가 고정되고,
+    // 새 세션이 시작될 때 `start_tick` 이 다시 건다.
+    let tick_armed: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+    let start_tick: Rc<dyn Fn()> = {
         let session = session.clone();
+        let last_finished = last_finished.clone();
+        let tick_armed = tick_armed.clone();
         let stat_wpm_c = stat_wpm.1.clone();
         let stat_cpm_c = stat_cpm.1.clone();
         let stat_acc_c = stat_acc.1.clone();
         let stat_err_c = stat_err.1.clone();
-        glib::timeout_add_local(
-            std::time::Duration::from_millis(TICK_INTERVAL_MS as u64),
-            move || {
-                if let Some(s) = session.borrow_mut().as_mut() {
-                    s.tick();
-                    let (wpm_s, cpm_s, acc_s, err_s) = format_stats(s);
-                    stat_wpm_c.set_text(&wpm_s);
-                    stat_cpm_c.set_text(&cpm_s);
-                    stat_acc_c.set_text(&acc_s);
-                    stat_err_c.set_text(&err_s);
-                }
-                glib::ControlFlow::Continue
-            },
-        );
-    }
+        Rc::new(move || {
+            if tick_armed.get() {
+                return;
+            }
+            tick_armed.set(true);
+            let session = session.clone();
+            let last_finished = last_finished.clone();
+            let tick_armed = tick_armed.clone();
+            let stat_wpm_c = stat_wpm_c.clone();
+            let stat_cpm_c = stat_cpm_c.clone();
+            let stat_acc_c = stat_acc_c.clone();
+            let stat_err_c = stat_err_c.clone();
+            glib::timeout_add_local(
+                std::time::Duration::from_millis(TICK_INTERVAL_MS as u64),
+                move || {
+                    if *last_finished.borrow() {
+                        tick_armed.set(false);
+                        return glib::ControlFlow::Break;
+                    }
+                    if let Some(s) = session.borrow_mut().as_mut() {
+                        s.tick();
+                        let (wpm_s, cpm_s, acc_s, err_s) = format_stats(s);
+                        stat_wpm_c.set_text(&wpm_s);
+                        stat_cpm_c.set_text(&cpm_s);
+                        stat_acc_c.set_text(&acc_s);
+                        stat_err_c.set_text(&err_s);
+                    }
+                    glib::ControlFlow::Continue
+                },
+            );
+        })
+    };
 
     // ── start_session ─────────────────────────────────────────────────────
     let session_for_start = session.clone();
@@ -863,6 +969,21 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
     let target_line_widgets_for_start = target_line_widgets.clone();
     let target_scroll_for_start = target_scroll.clone();
     let preedit_for_start = preedit_text.clone();
+    let start_tick_for_start = start_tick.clone();
+    let result_inner_stack_for_start = result_inner_stack.clone();
+    let heat_view_for_start = heat_view_slot.clone();
+    let sparkline_for_start = sparkline_data.clone();
+    let spark_area_for_start = spark_area.clone();
+    let big_labels_for_start = [
+        big_wpm.1.clone(),
+        big_cpm.1.clone(),
+        big_acc.1.clone(),
+        big_err.1.clone(),
+        kc_typed.1.clone(),
+        kc_errors.1.clone(),
+        kc_bs.1.clone(),
+        kc_time.1.clone(),
+    ];
 
     let start_session = Rc::new(move || {
         let idx = corpus_dropdown_for_start.selected() as usize;
@@ -919,6 +1040,15 @@ pub fn build(toast: adw::ToastOverlay, header: &adw::HeaderBar) -> gtk::Widget {
         stat_err_for_start.set_text("0");
         *session_for_start.borrow_mut() = Some(new_sess);
         *last_finished_for_start.borrow_mut() = false;
+        // 이전 결과 상태 전부 초기화 — 재시작·지문 전환 뒤에 옛 결과가 새어 보이지 않게.
+        for l in &big_labels_for_start {
+            l.set_text("");
+        }
+        sparkline_for_start.borrow_mut().clear();
+        spark_area_for_start.queue_draw();
+        heat_view_for_start.borrow().set_heatmap(HashMap::new());
+        result_inner_stack_for_start.set_visible_child_name("empty");
+        start_tick_for_start();
         view_stack_for_start.set_visible_child_name("practice");
         input_entry_for_start.grab_focus();
     });
@@ -1215,6 +1345,29 @@ fn line_position_text(idx: usize, total: usize) -> String {
 /// 자동: `input == target` (정확 일치) 또는
 ///   `input` 단어 개수 ≥ `target` 단어 개수이고 `input` 이 whitespace 로 끝남 (Space 트리거).
 /// 강제: 무조건 true (Enter/Tab 명시 종료).
+/// Tab 으로 줄을 닫을 때 최종 텍스트 결정.
+/// - 입력기가 preedit 를 확정해 입력칸 글이 늘었다면 그대로 (`after`).
+/// - 확정이 없었다면(버려짐) 눌렀던 시점의 글(`before`) 뒤에 조합 중이던 글(`pre`)을 덧붙인다.
+fn resolve_tab_text(before: &str, after: &str, pre: &str) -> String {
+    if tab_appended_preedit(before, after) {
+        format!("{after}{pre}")
+    } else {
+        after.to_string()
+    }
+}
+
+/// Tab 대체 경로가 조합 중이던 글자를 직접 덧붙여야 했는지(= 입력기가 확정하지 않았는지).
+fn tab_appended_preedit(before: &str, after: &str) -> bool {
+    after.chars().count() <= before.chars().count()
+}
+
+/// 직접 덧붙인 조합 글자(`appended`)와 같은 확정이 `age` 안에 뒤늦게 들어왔으면 삼켜야 하는지.
+fn should_swallow_late_commit(appended: &str, age: std::time::Duration, incoming: &str) -> bool {
+    !appended.is_empty()
+        && incoming == appended
+        && age < std::time::Duration::from_millis(LATE_COMMIT_SWALLOW_MS)
+}
+
 fn check_line_done(target: &str, input: &str, force: bool) -> bool {
     if force {
         return true;
@@ -1673,7 +1826,7 @@ fn draw_sparkline(cr: &gtk::cairo::Context, w: f64, h: f64, data: &[f64]) {
 // 도움말 다이얼로그 (F1 또는 헤더 ?)
 // =====================================================================
 
-fn show_help_dialog(parent: &impl IsA<gtk::Widget>) {
+pub(crate) fn show_help_dialog(parent: &impl IsA<gtk::Widget>) -> adw::MessageDialog {
     let dialog = adw::MessageDialog::builder()
         .heading(&*rust_i18n::t!("help_dialog_title"))
         .body(&*rust_i18n::t!("help_dialog_intro"))
@@ -1730,6 +1883,7 @@ fn show_help_dialog(parent: &impl IsA<gtk::Widget>) {
     dialog.set_close_response("close");
     dialog.connect_response(None, |dlg, _| dlg.close());
     dialog.present();
+    dialog
 }
 
 // =====================================================================
@@ -1827,6 +1981,20 @@ fn pick_corpus_file(
     dialog.open(parent_window.as_ref(), gio::Cancellable::NONE, move |res| {
         let Ok(file) = res else { return };
         let Some(path) = file.path() else { return };
+        // 전체를 읽기 전에 크기부터 확인 — 거대한 파일을 메모리에 올리지 않는다.
+        if let Ok(meta) = std::fs::metadata(&path) {
+            if meta.len() > USER_CORPUS_MAX_BYTES as u64 {
+                toast_c.add_toast(adw::Toast::new(&rust_i18n::t!(
+                    "toast_corpus_import_failed",
+                    reason = format!(
+                        "size {} bytes exceeds limit {}",
+                        meta.len(),
+                        USER_CORPUS_MAX_BYTES
+                    )
+                )));
+                return;
+            }
+        }
         let raw = match std::fs::read_to_string(&path) {
             Ok(s) => s,
             Err(e) => {
@@ -2121,4 +2289,40 @@ fn find_first_popover(w: &gtk::Widget) -> Option<gtk::Popover> {
         child = c.next_sibling();
     }
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tab_text_uses_committed_when_im_committed() {
+        assert_eq!(resolve_tab_text("안녕", "안녕하", "하"), "안녕하");
+    }
+
+    #[test]
+    fn tab_text_appends_preedit_when_im_dropped_it() {
+        assert_eq!(resolve_tab_text("안녕", "안녕", "하"), "안녕하");
+    }
+
+    #[test]
+    fn late_commit_swallowed_only_when_same_text_and_in_time() {
+        use std::time::Duration;
+        let ms = Duration::from_millis;
+        assert!(should_swallow_late_commit("하", ms(100), "하"));
+        assert!(!should_swallow_late_commit("하", ms(100), "가"), "다른 글자는 통과");
+        assert!(!should_swallow_late_commit("하", ms(600), "하"), "시간이 지나면 통과");
+        assert!(!should_swallow_late_commit("", ms(0), ""), "빈 글자는 삼키지 않음");
+    }
+
+    #[test]
+    fn tab_appended_flag_matches_resolve() {
+        assert!(tab_appended_preedit("안녕", "안녕"));
+        assert!(!tab_appended_preedit("안녕", "안녕하"));
+    }
+
+    #[test]
+    fn tab_text_without_preedit_is_unchanged() {
+        assert_eq!(resolve_tab_text("abc", "abc", ""), "abc");
+    }
 }

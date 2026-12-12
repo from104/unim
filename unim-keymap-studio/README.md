@@ -10,7 +10,8 @@ UNIM 입력기의 한·영 키맵을 보고 편집하는 GTK4 도구. 빌트인 
 - **클릭 편집 키보드** — typing-practice와 동일한 5행 stagger 키보드. 키 셀을 클릭하면 위쪽(Shift)/아래쪽(평문) 한 글자씩 편집. 한글 자판이면 초·중·종성 드롭다운 헬퍼 제공(종성은 첫가끝 자모 표시).
 - **자모 조합 편집** — 같은 스코프끼리 1+1=1 조합(예: ㄱ+ㄱ→ㄲ)을 드롭다운으로 추가·편집·삭제.
 - **규칙 세트 & 키 메타데이터** — rule_sets 활성 토글, 세트별/전역 key_meta(vowel_combine_head, context_alt 9 변이) 편집.
-- **미저장 변경 가드** — 다른 자판으로 이동하거나 새로 만들 때 미저장 변경이 있으면 확인 다이얼로그로 보호.
+- **미저장 변경 가드** — 창 닫기·자판 전환·새 자판·복제·가져오기에서 미저장 변경이 있으면 저장 / 버리기 / 취소를 묻는다.
+- **이름 보호** — 새 자판·복제·가져오기·이름 변경은 내장 이름·별칭(`390`·`2bul` 등)과 겹치거나 기존 사용자 자판을 덮어쓰면 거부한다. 파일 이름은 `A-Za-z0-9_-` 만 허용(저장 계층에서도 검사).
 
 ## 빌드와 실행
 
@@ -80,8 +81,7 @@ tabs/
   tab_extended.rs    rule_sets + key_meta
 dialogs/
   key_edit / combo_edit / rule_set_edit / key_meta_edit
-  new_profile / duplicate_profile / save_as / import_export / help
-widgets/studio_keyboard.rs  클릭 가능한 5행 stagger 키보드
+  new_profile / duplicate_profile / save_as / import_export / help / unsaved_guard
 helpers/
   jamo_catalog.rs    초(19)/중(21)/종(27) 자모 카탈로그 — 종성은 첫가끝 자모
   name_validator.rs  이름 충돌·정규식 검증
@@ -89,7 +89,7 @@ helpers/
 
 - `editor_state`는 GTK 의존이 없어 단위 테스트 가능
 - 자모 조합 규약: 초·중성은 호환 자모(`ㄱ`/`ㅗ`), 종성은 첫가끝 자모(`ᆨ`)
-- 저장 후 별도 알림 불필요 — UNIM 데몬의 `ProfileRegistry::reload_if_changed`가 mtime 변화를 감지해 자동 재로드
+- 저장 후 별도 알림 불필요 — UNIM 데몬이 사용자 자판 폴더의 변경 지문(디렉토리·파일 mtime)을 1초 간격으로 따로 확인해, `config.yaml` 이 그대로여도 한국어 컨텍스트를 다시 만든다(조합 중인 창은 조합이 끝난 뒤 적용). 사용자 자판의 키 배열·key_meta·3벌식 여부는 엔진·ATF·타자 연습이 모두 같은 프로필에서 읽는다
 
 ## 라이선스
 
