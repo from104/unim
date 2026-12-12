@@ -692,6 +692,11 @@ mod tests {
 
     use super::*;
 
+    /// 시험은 OS UI 언어(CI 러너는 영어)에 기대지 않고 한국어 글을 고정해 본다.
+    fn hotkey_toast_text_in_ko(failed: &[HotkeyFailure]) -> Option<String> {
+        hotkey_toast_text_in(failed, true)
+    }
+
     fn mon(name: &str, x: i32, y: i32, w: i32, h: i32) -> MonitorInfo {
         MonitorInfo {
             name: Some(name.into()),
@@ -735,7 +740,7 @@ mod tests {
         assert_eq!(Look::Speaking.color(), 0xf38ba8);
         assert_eq!(Look::NoModel.color(), 0xfab387);
         assert_eq!(
-            Look::NoModel.texts(),
+            Look::NoModel.texts_in(true),
             ("음성 모델이 없어요", "눌러서 설정에서 받기")
         );
     }
@@ -840,8 +845,8 @@ mod tests {
 
     #[test]
     fn hotkey_toast() {
-        assert_eq!(hotkey_toast_text(&[]), None);
-        let t = hotkey_toast_text(&[HotkeyFailure {
+        assert_eq!(hotkey_toast_text_in_ko(&[]), None);
+        let t = hotkey_toast_text_in_ko(&[HotkeyFailure {
             combo: "Ctrl+Alt+Space".into(),
             code: 1409,
         }])
@@ -942,18 +947,18 @@ mod tests {
     #[test]
     fn mic_error_notice_mapping() {
         use voice_wire::error_kind::*;
-        let (l, t) = mic_error_notice(MIC_PERMISSION);
+        let (l, t) = mic_error_notice_in(MIC_PERMISSION, true);
         assert_eq!(l, Look::MicPermission);
         assert!(t.starts_with("마이크를 쓸 수 없어요\n"));
-        assert_eq!(mic_error_notice(MIC_BUSY).0, Look::Notice);
-        assert!(mic_error_notice(MIC_BUSY).1.contains("다른 앱"));
-        assert!(mic_error_notice(MIC_MISSING).1.starts_with("마이크가 없어요\n"));
+        assert_eq!(mic_error_notice_in(MIC_BUSY, true).0, Look::Notice);
+        assert!(mic_error_notice_in(MIC_BUSY, true).1.contains("다른 앱"));
+        assert!(mic_error_notice_in(MIC_MISSING, true).1.starts_with("마이크가 없어요\n"));
         // 모르는 kind 는 mic_other 와 같다.
-        assert_eq!(mic_error_notice("zzz"), mic_error_notice(MIC_OTHER));
-        assert!(mic_error_notice(MIC_OTHER).1.starts_with("마이크를 열지 못했어요\n"));
+        assert_eq!(mic_error_notice_in("zzz", true), mic_error_notice_in(MIC_OTHER, true));
+        assert!(mic_error_notice_in(MIC_OTHER, true).1.starts_with("마이크를 열지 못했어요\n"));
         for k in [MIC_PERMISSION, MIC_BUSY, MIC_MISSING, MIC_OTHER, "x"] {
-            assert_eq!(mic_error_notice(k).1.lines().count(), 2, "{k}");
-            assert_eq!(hold_for(mic_error_notice(k).0), Duration::from_secs(6));
+            assert_eq!(mic_error_notice_in(k, true).1.lines().count(), 2, "{k}");
+            assert_eq!(hold_for(mic_error_notice_in(k, true).0), Duration::from_secs(6));
         }
         assert!(known_error_kind(MIC_OTHER) && !known_error_kind("zzz"));
         assert_eq!(MIC_PRIVACY_URI, "ms-settings:privacy-microphone");
