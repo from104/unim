@@ -1891,6 +1891,7 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
             self.composition_unsupported.load(Ordering::SeqCst),
             &self.fallback_pending,
             known_cuas,
+            self.doc_kind.load(Ordering::SeqCst) == DOC_STANDARD,
             reconv,
             &mut self.reconv_live.lock().unwrap(),
         );
@@ -2341,6 +2342,9 @@ fn foreground_process_basename() -> Option<String> {
 pub(crate) const DOC_UNKNOWN: u8 = 0;
 pub(crate) const DOC_CUAS: u8 = 1;
 pub(crate) const DOC_CHROMIUM: u8 = 2;
+/// 정식 TSF 문서(메모장·Word): REGISTERED 있고 TRANSITORY 없음. 조합 selection 을 끝-caret 으로
+/// 둬도 안전하다고 **양성 확인**된 경우만이다(그 밖은 DOC_UNKNOWN → 전체 range 유지).
+pub(crate) const DOC_STANDARD: u8 = 3;
 
 /// 문서 정적 플래그로 문서 종류를 가른다(2026-11-19 VM 실측, TS_STATUS.dwStaticFlags).
 ///
@@ -2348,7 +2352,7 @@ pub(crate) const DOC_CHROMIUM: u8 = 2;
 /// |---|---|
 /// | Telegram(Qt)·UNIM 설정(Slint/winit)·Win32 Edit — IMM32 앱의 CUAS 문서 | 0x4 |
 /// | Chrome 입력란·주소창(Chromium 자체 TSF 스토어) | 0xC |
-/// | Word | 0x2 · 메모장 0x12 |
+/// | Word | 0x2 · 메모장 0x12 (→ DOC_STANDARD: REGISTERED 있고 TRANSITORY 없음) |
 ///
 /// TRANSITORY(0x4)만 있고 NOHIDDENTEXT(0x8)가 없으면 CUAS, 둘 다 있으면 Chromium(자체 스토어가
 /// 두 비트를 함께 켠다). 그 밖·조회 실패는 모름 — 호출부는 종전 동작을 유지한다(hwp·카톡 미실측).
@@ -2363,9 +2367,12 @@ pub(crate) fn classify_doc(context: &ITfContext) -> u8 {
 /// `classify_doc` 의 순수 판정부.
 pub(crate) fn doc_kind_from_static(flags: u32) -> u8 {
     use windows::Win32::UI::TextServices::{TS_SS_NOHIDDENTEXT, TS_SS_TRANSITORY};
+    // TS_SS_REGISTERED(0x2) — windows crate 에 상수가 없어 값으로 둔다(MS 문서: TS_SS_REGISTERED = 0x2).
+    const TS_SS_REGISTERED: u32 = 0x2;
     match (flags & TS_SS_TRANSITORY != 0, flags & TS_SS_NOHIDDENTEXT != 0) {
         (true, false) => DOC_CUAS,
         (true, true) => DOC_CHROMIUM,
+        (false, _) if flags & TS_SS_REGISTERED != 0 => DOC_STANDARD,
         _ => DOC_UNKNOWN,
     }
 }
@@ -2378,8 +2385,9 @@ mod doc_kind_tests {
     fn classifies_measured_static_flags() {
         assert_eq!(doc_kind_from_static(0x4), DOC_CUAS); // Telegram·Slint·Win32 Edit
         assert_eq!(doc_kind_from_static(0xC), DOC_CHROMIUM); // Chrome 입력란
-        assert_eq!(doc_kind_from_static(0x2), DOC_UNKNOWN); // Word
-        assert_eq!(doc_kind_from_static(0x12), DOC_UNKNOWN); // 메모장
+        assert_eq!(doc_kind_from_static(0x2), DOC_STANDARD); // Word
+        assert_eq!(doc_kind_from_static(0x12), DOC_STANDARD); // 메모장
+        assert_eq!(doc_kind_from_static(0x10), DOC_UNKNOWN); // REGISTERED 없음 → 모름
         assert_eq!(doc_kind_from_static(0x0), DOC_UNKNOWN);
     }
 }

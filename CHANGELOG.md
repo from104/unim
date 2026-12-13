@@ -30,6 +30,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Fixed
 
+- Windows: In Notepad and other standard apps, the syllable being composed showed no underline (a selection-like highlight in WPF)
 - Windows: In WPF apps, the composition underline stayed under a syllable after it was committed by switching windows
 - XIM: composing text was invisible in apps with transparent windows
 - XIM: pressing Shift on its own mid-composition broke the syllable (e.g. "갔" came out as "가ㅆ")

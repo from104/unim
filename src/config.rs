@@ -50,10 +50,10 @@ impl ModeSharingMode {
 /// 조합 확정 단위 — 음절/단어/스마트.
 ///
 /// preedit 을 어느 경계까지 유지하다 commit 할지 결정한다.
-/// - `Syllable` (기본): 음절이 완성되면 즉시 확정 (기존 동작, 무회귀).
+/// - `Syllable`: 음절이 완성되면 즉시 확정.
 /// - `Word`: 단어 경계(공백/문장부호)까지 preedit 으로 누적 — 자동교정이
 ///   조합 전체를 SetText 로 치환할 수 있게 한다 (`accumulate_word` 코어 substrate).
-/// - `Smart`: 문맥에 따라 음절/단어 단위를 자동 선택 (Phase 3 로직, 현재는 Syllable 동작).
+/// - `Smart`: 문맥에 따라 음절/단어 단위를 자동 선택 (기본값 — 아래 `Smart` 설명 참고).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[repr(C)]
 pub enum CommitUnit {
