@@ -556,7 +556,7 @@ function Resolve-VoiceChoice {
     try {
         $ans = Read-Host (Msg "음성 입력도 설치 [y/N]" "Install voice input too [y/N]")
     } catch { return $false }
-    return ([bool]($ans -match '^\s*(y|yes|예|네|ㅇ)\s*$'))
+    return ([bool]($ans -match '^\s*(y|yes|예|네|ㅇ|ㅛ)\s*$'))
 }
 
 # ── 성공/보고 안내 ──────────────────────────────────────────────────────────

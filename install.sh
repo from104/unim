@@ -681,7 +681,7 @@ ask_voice_choice() {
 	printf '%s' "$(msg "음성 입력도 설치 [y/N]: " "Install voice input too [y/N]: ")" >&2
 	read -r ans <"$VOICE_TTY" || ans=""
 	case "$ans" in
-		[yY]|[yY][eE][sS]|예|네|ㅇ) WITH_VOICE=1 ;;
+		[yY]|[yY][eE][sS]|예|네|ㅇ|ㅛ) WITH_VOICE=1 ;;
 	esac
 }
 
