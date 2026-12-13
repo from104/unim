@@ -67,6 +67,25 @@ unsafe fn set_composition_attribute(context: &ITfContext, ec: u32, range: &ITfRa
     }
 }
 
+/// composition range 의 `GUID_PROP_ATTRIBUTE`(밑줄 display attribute)를 지운다.
+///
+/// 조합이 끝나도(EndComposition) 속성은 range 텍스트에 그대로 남는다. 소비 앱이 확정
+/// 텍스트 위에 속성을 다시 읽으면 확정된 글자 밑에 조합 밑줄이 되살아난다(WPF TextBox
+/// 실측: 포커스 이탈로 앱이 조합을 끝낸 뒤 복귀하면 확정된 「하」 밑에 밑줄 잔존). TSF
+/// 표준 관행(SampleIME `_ClearCompositionDisplayAttributes`, weasel, mozc)대로 조합을
+/// 끝내기 전/끝나는 즉시 ecWrite 로 지운다. 실패는 치명적이지 않다(best-effort).
+/// READING 속성은 건드리지 않는다(CUAS 계약 — set_composition_reading 주석 참고).
+pub(crate) unsafe fn clear_composition_attribute(context: &ITfContext, ec: u32, range: &ITfRange) {
+    if let Ok(prop) = context.GetProperty(&GUID_PROP_ATTRIBUTE) {
+        if let Err(e) = prop.Clear(ec, range) {
+            crate::register::dbg_log(&format!(
+                "clear_composition_attribute: Clear FAILED hr={:?}",
+                e
+            ));
+        }
+    }
+}
+
 /// composition range 에 `GUID_PROP_READING` reading 속성(VT_BSTR)을 부여한다.
 ///
 /// CUAS(IMM32 브리지)는 미확정→확정 변환 시 `GCS_RESULTCLAUSE`/`GCS_RESULTREADCLAUSE`
@@ -1106,6 +1125,8 @@ impl ITfEditSession_Impl for EndCompositionEditSession_Impl {
                     let _ = move_caret_to_end(&self.context, ec, &range);
                 }
             }
+            // 확정/취소 텍스트 위에 조합 밑줄(display attribute)이 남지 않게 먼저 지운다.
+            clear_composition_attribute(&self.context, ec, &range);
             self.composition.EndComposition(ec)?;
         }
         Ok(())
@@ -1137,6 +1158,8 @@ impl ITfEditSession_Impl for EndCompositionKeepEditSession_Impl {
             // move_caret_to_end 승계). SetText 는 하지 않으므로 P 는 그대로 확정 텍스트.
             let range = self.composition.GetRange()?;
             let _ = move_caret_to_end(&self.context, ec, &range);
+            // 자모가 확정 텍스트로 남으므로 조합 밑줄 속성은 지운다.
+            clear_composition_attribute(&self.context, ec, &range);
             self.composition.EndComposition(ec)?;
         }
         Ok(())
@@ -1169,6 +1192,7 @@ impl ITfEditSession_Impl for CommitRestartEditSession_Impl {
             let wide_c: Vec<u16> = self.commit_text.encode_utf16().collect();
             old_range.SetText(ec, 0, &wide_c)?;
             let _ = move_caret_to_end(&self.context, ec, &old_range);
+            clear_composition_attribute(&self.context, ec, &old_range);
             self.old_composition.EndComposition(ec)?;
             // commit 이 문서에 확정됨 — 이후 step2 가 실패해도 호출부가 mode2(tail 만
             // 재삽입)로 복구하도록 표식. (EndComposition 실패 시 ? 로 조기반환 → false 유지.)

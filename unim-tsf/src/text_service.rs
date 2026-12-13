@@ -2130,9 +2130,20 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
 impl ITfCompositionSink_Impl for UnimTextService_Impl {
     fn OnCompositionTerminated(
         &self,
-        _ecwrite: u32,
-        _pcomposition: Ref<'_, ITfComposition>,
+        ecwrite: u32,
+        pcomposition: Ref<'_, ITfComposition>,
     ) -> Result<()> {
+        // 앱이 조합을 끝냈다(포커스 이탈·Ctrl+A 등) — 글자는 이미 문서에 확정됐다. 우리가
+        // 박은 조합 밑줄(GUID_PROP_ATTRIBUTE)이 확정 글자 밑에 남지 않게 ecWrite 로 지운다
+        // (WPF 실측: 복귀 시 확정된 「하」 밑줄 잔존). 아래 모든 분기보다 먼저, best-effort.
+        if let Some(r) = pcomposition
+            .as_ref()
+            .and_then(|c| unsafe { c.GetRange() }.ok())
+        {
+            if let Ok(ctx) = unsafe { r.GetContext() } {
+                unsafe { crate::composition::clear_composition_attribute(&ctx, ecwrite, &r) };
+            }
+        }
         // OnCompositionTerminated 는 "우리 외의 주체(앱/CUAS)" 가 composition 을
         // 강제 종료할 때만 호출된다. 두 경우를 시간으로 구분한다:
         //
@@ -2170,7 +2181,7 @@ impl ITfCompositionSink_Impl for UnimTextService_Impl {
             .map(|t| t.elapsed() < std::time::Duration::from_millis(200))
             .unwrap_or(false);
         // 종료된 조합의 문서로 직접 분류한다(공유 doc_kind 는 다른 문서 값일 수 있다).
-        let doc_kind = _pcomposition
+        let doc_kind = pcomposition
             .as_ref()
             .and_then(|c| unsafe { c.GetRange() }.ok())
             .and_then(|r| unsafe { r.GetContext() }.ok())

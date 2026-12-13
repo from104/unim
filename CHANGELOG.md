@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Fixed
 
+- Windows: In WPF apps, the composition underline stayed under a syllable after it was committed by switching windows
 - XIM: composing text was invisible in apps with transparent windows
 - XIM: text inserted by another input source during composition came out in the wrong order (e.g. "한 음성" became " 음성한")
 - XIM: pressing Shift on its own mid-composition broke the syllable (e.g. "갔" came out as "가ㅆ")
