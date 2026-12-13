@@ -47,11 +47,25 @@ make wxi-guids
 # 빠뜨리면 linux-ci 의 check-help-html 이 실패한다
 make help-html
 
-# man 8종 .TH 버전 — Makefile/PKGBUILD/debian/ 이 경로를 그대로 참조하므로 이동 금지
+# man 7종 .TH 버전 — Makefile/PKGBUILD/debian/ 이 경로를 그대로 참조하므로 이동 금지
 grep -l "^\.TH" docs/man/*.1
 
 # 문서 안의 버전 예시(install.sh·README·유저 가이드)도 함께 확인
 grep -rn "X\.Y\.Z" README.md install.sh install.ps1 docs/user/ .github/workflows/
+```
+
+### 릴리스 날짜 한 번에 바꾸기
+
+릴리스 날짜는 CHANGELOG 두 벌·`debian/changelog`·`rpm/unim.spec`·man 7종 `.TH` 에 따로 박힌다.
+태그 날에 날짜가 바뀌면 아래를 한 번 돌린다(`OLD`·`NEW` 만 고친다). 요일은 `date` 가 계산한다.
+
+```bash
+VER=0.5.0 OLD=2026-12-13 NEW=2026-12-20   # NEW = 태그 치는 날
+sed -i "s/^## \[$VER\] $OLD/## [$VER] $NEW/" CHANGELOG.md CHANGELOG-ko.md
+sed -i "0,/^ -- .*/s//\ -- Seo Kihyun <from104@gmail.com>  $(LC_ALL=C date -d $NEW '+%a, %d %b %Y') 09:00:00 +0900/" debian/changelog
+sed -i "0,/^\* .* - $VER-1\$/s//* $(LC_ALL=C date -d $NEW '+%a %b %d %Y') from104 <from104@gmail.com> - $VER-1/" rpm/unim.spec
+sed -i "1s/\"[A-Za-z]* [0-9]\{4\}\"/\"$(LC_ALL=C date -d $NEW '+%B %Y')\"/" docs/man/*.1
+git diff -U0 CHANGELOG*.md debian/changelog rpm/unim.spec docs/man | grep '^[+-][^+-]' | head -30   # 눈으로 확인
 ```
 
 > 위 산출물들(`installer/wix/generated/guids.wxi`, `help/unim-help-*.html`)은
@@ -113,7 +127,7 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/Popup
 - [ ] `docs/user/user-guide/` — 신기능 반영 완료
 - [ ] `docs/user/troubleshooting/` — 신규 Known Issue 반영
 - [ ] `docs/user/faq/` — 버전별 신규 Q&A 추가
-- [ ] `docs/man/` man 8종 전부 `.TH` **버전과 날짜(월)** 업데이트 — `unim.1`, `unim-cli.1`, `unim-indicator.1`, `unim-settings.1`, `unim-keymap-studio.1`, `unim-typing-practice.1`, `unim-popup-service.1`
+- [ ] `docs/man/` man 7종 전부 `.TH` **버전과 날짜(월)** 업데이트 — `unim.1`, `unim-cli.1`, `unim-indicator.1`, `unim-settings.1`, `unim-keymap-studio.1`, `unim-typing-practice.1`, `unim-popup-service.1`
 - [ ] **날짜 정합**: CHANGELOG 두 벌 · `debian/changelog` 의 `--` 줄 ·
       `rpm/unim.spec` 의 `%changelog` 날짜(요일 일치) · man `.TH` 가 모두 같은 릴리스 날짜
 - [ ] 깨진 링크 0 — 아래 한 줄로 전수 검사(`%20` 인코딩과 `debian/` 빌드 산출물은 오탐)

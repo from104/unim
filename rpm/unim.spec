@@ -451,15 +451,24 @@ fi
 # ─── Changelog ───────────────────────────────────────────────────────────────
 
 %changelog
-* Tue Dec 08 2026 from104 <from104@gmail.com> - 0.5.0-1
-- Voice input (Linux, optional unim-voice package): on-device speech
-  recognition typed into the focused field, Ctrl+Shift+Insert toggle, always-on
-  voice bar, model download with consent in Settings and unim-cli, model and
-  compute device choice.
+* Sun Dec 13 2026 from104 <from104@gmail.com> - 0.5.0-1
+- Voice input (Linux and Windows, optional unim-voice package): speech is
+  recognized on this computer only and typed into the focused field.
+  Ctrl+Shift+Insert toggles it on both platforms; always-on voice bar;
+  recognition model (Cohere Transcribe 2.0 or Nano) downloaded with consent in
+  Settings or unim-cli; model and compute device choice. On Windows it ships
+  as a separate optional MSI.
 - New D-Bus method CommitExternalText for external input sources.
-- Fixes: XIM composing text in transparent windows and commit order during
-  external input, GNOME Chromium repeated-jamo preedit, GNOME 50 panel icon
-  errors, daemon --replace on another session bus.
+- Windows: "all windows share Korean/English state" (mode_sharing: Global) now
+  works; sandboxed UWP apps keep their own state.
+- Auto-correct no longer converts English words while they are being typed (it
+  waits for Space), and follows the same composition rules as typing.
+- Fixes: Ctrl shortcuts and Wayland Enter during composition, XIM composing
+  text in transparent windows and Shift mid-composition, uncombinable jamo
+  runs, custom layouts, GNOME Chromium repeated-jamo preedit, GNOME 50 panel
+  icon errors, daemon --replace on another session bus.
+- Removed the legacy GTK settings app unim-settings-gtk; use unim-settings
+  (Slint) on Linux and Windows.
 
 * Fri Nov 20 2026 from104 <from104@gmail.com> - 0.4.5-1
 - Hanja: convert the word just typed, a selected Hangul word, or the word under

@@ -258,6 +258,8 @@ li { margin: 0.35rem 0; }
 <li><a href="#faq--q36-the-word-of-the-length-i-want-is-not-the-first-candidate">Q36. The word of the length I want is not the first candidate.</a></li>
 <li><a href="#faq--q37-some-apps-cannot-convert-words-i-already-typed">Q37. Some apps cannot convert words I already typed.</a></li>
 <li><a href="#faq--q38-does-voice-input-send-my-voice-anywhere-why-is-the-model-downloaded-separately">Q38. Does voice input send my voice anywhere? Why is the model downloaded separately?</a></li>
+<li><a href="#faq--q39-how-do-i-install-voice-input">Q39. How do I install voice input?</a></li>
+<li><a href="#faq--q40-the-voice-input-hotkey-conflicts-with-another-program">Q40. The voice input hotkey conflicts with another program.</a></li>
 <li><a href="#faq--read-more">Read more</a></li>
 </ol>
 </li>
@@ -769,7 +771,6 @@ Digit 1   만세 大韓民國| 만만세
 <li><strong>Dictated text is not entered into password fields</strong>, including Chromium password fields. This is intended.</li>
 <li>Text is also not entered when no text field is focused, when the foreground window has changed, or when a single result is longer than 4096 characters.</li>
 <li>If the microphone is blocked by Windows privacy settings, the voice bar shows a notice. Click it to open the Windows microphone privacy settings and allow microphone access.</li>
-<li>The voice bar, gear panel and notices are currently shown in Korean only, even on an English system. For example: "마이크를 쓸 수 없어요" (can't use the microphone), "마이크를 다른 앱이 쓰고 있어요" (another app is using the microphone), "마이크가 없어요" (no microphone), "음성 모델이 없어요" (no voice model yet).</li>
 <li>If voice input does not work, see <a href="#troubleshooting--15-2-windows--voice-input-does-not-work">Troubleshooting — Voice input (Windows)</a>.</li>
 </ul>
 <h5 id="user-guide--password-field-auto-protection">Password-field auto-protection</h5>
@@ -1481,6 +1482,16 @@ $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/m
 </ul>
 <p>Step by step: <a href="#user-guide--voice-input-windows">user guide: Voice input (Windows)</a>. If something goes wrong: <a href="#troubleshooting--15-1-no-voice-model-yet-appears-or-the-model-download-fails">troubleshooting 15-1</a>.</p>
 <p><strong>Does it work on Windows?</strong> Yes. Install the separate, optional <code>unim-voice-&lt;version&gt;-x64.msi</code> after the main UNIM (checksum <code>SHA256SUMS-voice-msi</code>, or run <code>install.ps1</code> with <code>$env:UNIM_VOICE='1'</code>). The default hotkey is <code>Ctrl+Shift+Insert</code>; change it in the settings app. It is for x64 (AMD64) Windows only. Apps that were already running when you first installed it do not receive the text until you <strong>restart them (or sign out and back in, or reboot)</strong>. Recognition stays on this computer, as on Linux. It is intentionally not entered into password fields. If it does not work, see <a href="#troubleshooting--15-2-windows--voice-input-does-not-work">Troubleshooting</a>.</p>
+<h3 id="faq--q39-how-do-i-install-voice-input">Q39. How do I install voice input?</h3>
+<p>It is <strong>optional</strong> and not part of the default install. Install it separately as below, then download a recognition model once (Q38 above).</p>
+<ul>
+<li><strong>Windows</strong>: install UNIM first, then <code>unim-voice-&lt;version&gt;-x64.msi</code>. With the one-line installer, set <code>$env:UNIM_VOICE='1'</code> and run <code>install.ps1</code>; it installs both files in turn.</li>
+</ul>
+<p>After installing, download a model in the settings app's "Voice input" page and press <code>Ctrl+Shift+Insert</code> to start. To remove it, uninstall only the voice package (on Windows, "UNIM Voice Input" under Settings, Apps); UNIM itself is not affected.</p>
+<hr />
+<h3 id="faq--q40-the-voice-input-hotkey-conflicts-with-another-program">Q40. The voice input hotkey conflicts with another program.</h3>
+<p>Change the default <code>Ctrl+Shift+Insert</code> to another combination under the settings app's "Voice input", "Voice input toggle hotkey".</p>
+<p>On Windows, if another program already holds the same key and registration fails, a notice appears; change it to another combination in the settings app. The checklist for when voice input does not work is in <a href="#troubleshooting--15-2-windows--voice-input-does-not-work">Troubleshooting</a>.</p>
 <hr />
 <h3 id="faq--read-more">Read more</h3>
 <ul>
@@ -1803,7 +1814,7 @@ taskkill /f /im ctfmon.exe
 <hr />
 <h3 id="troubleshooting--15-1-no-voice-model-yet-appears-or-the-model-download-fails">15-1. "No voice model yet" appears, or the model download fails</h3>
 <p><strong>🪟 Windows</strong> (needs the separate voice MSI, <code>unim-voice-&lt;version&gt;-x64.msi</code>)</p>
-<p><strong>Symptom</strong>: you turn voice input on and the voice bar says "음성 모델이 없어요 / 눌러서 설정에서 받기" (No voice model yet / Click to download in Settings). Or a model download ends with an error. (The voice bar and its notices are currently shown in Korean only.)</p>
+<p><strong>Symptom</strong>: you turn voice input on and the voice bar says "No voice model yet / Click to download in Settings" (「음성 모델이 없어요 / 눌러서 설정에서 받기」 on a Korean system). Or a model download ends with an error.</p>
 <p><strong>Fix</strong>: click the bar to open the settings app (or open it yourself), go to the General page, the Voice Input card, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the <a href="#user-guide--voice-input-windows">user guide: Voice input (Windows)</a>. The <code>unim-cli</code> commands do not exist on Windows; use the settings app.</p>
 <p>If the download fails, the settings app shows one of the messages below. They mean the same as on Linux.</p>
 <div class="tablewrap"><table><thead><tr><th>Message</th><th>Cause</th><th>Fix</th></tr></thead><tbody>
@@ -1822,7 +1833,7 @@ taskkill /f /im ctfmon.exe
 <ol>
 <li><strong>The voice bar does not appear or the hotkey does nothing</strong> — check that the main UNIM and then the voice MSI are installed (if the Voice Input card in the settings app says the voice input module is not installed (unim-voice MSI), the voice MSI is missing). The voice MSI refuses to install without the main UNIM.</li>
 <li><strong>Speech seems recognized but no text reaches the app</strong> — apps that were <strong>already running</strong> when you first installed the voice MSI still remember "voice not installed" (it is checked once per app). <strong>Restart those apps, or sign out and back in, or reboot.</strong> The same applies after updating the main UNIM MSI: running apps keep the old input-method DLL until restarted. If it still fails, click the text field in that app to focus it and turn voice input on again. Text is intentionally not entered into password fields, outside text fields, or after the foreground window changed.</li>
-<li><strong>A "마이크를 쓸 수 없어요" (can't use the microphone) notice appears</strong> — these notices are currently shown in Korean only — the microphone is blocked in Windows privacy settings. Click the notice to open the microphone privacy settings, then turn on Microphone access and "Let apps access your microphone" (including desktop apps). If the notice says "마이크를 다른 앱이 쓰고 있어요" (another app is using the microphone), close that app; if it says "마이크가 없어요" (no microphone), plug one in.</li>
+<li><strong>A "Can't use the microphone" notice appears</strong> (shown as 「마이크를 쓸 수 없어요」 on a Korean system) — the microphone is blocked in Windows privacy settings. Click the notice to open the microphone privacy settings, then turn on Microphone access and "Let apps access your microphone" (including desktop apps). If the notice says "마이크를 다른 앱이 쓰고 있어요" (another app is using the microphone), close that app; if it says "마이크가 없어요" (no microphone), plug one in.</li>
 <li><strong>The hotkey (<code>Ctrl+Shift+Insert</code>) does nothing</strong> — another program may use the same key. If registration fails a notice appears; change it to another combination under "Voice input toggle shortcut" in the Voice Input card of the settings app.</li>
 <li><strong>It does not work in a password field</strong> — intended. Dictated text is never entered into password fields, including Chromium password fields.</li>
 <li><strong>"음성 모델이 없어요" (No voice model yet) / model download fails</strong> — download the model in the settings app (see the Windows part of <a href="#troubleshooting--15-1-no-voice-model-yet-appears-or-the-model-download-fails">15-1</a>). Model files live in <code>%LOCALAPPDATA%\unim\models\</code>.</li>
@@ -1869,6 +1880,7 @@ copy "%APPDATA%\unim\config.yaml" "%USERPROFILE%\Desktop\unim-report-config.yaml
 <tr><td>Individual symptoms inside 32-bit apps</td><td>❓ Unverified</td><td>Hangul input itself is confirmed, but per-app details are outside what has been tested</td></tr>
 <tr><td>Tray icon / resident indicator</td><td>❌ Not present</td><td>On Windows the <strong>UNIM button in the language bar (input indicator)</strong> fills that role</td></tr>
 <tr><td><code>unim-cli</code> command-line tool</td><td>❌ Not present</td><td>Configure via the settings app, or by editing <code>%APPDATA%\unim\config.yaml</code> directly</td></tr>
+<tr><td>Sandboxed Microsoft Store (UWP) apps</td><td>⚠️ Known limitation</td><td>They cannot open the shared store behind "all windows share Korean/English state" (<code>mode_sharing: Global</code>, the default), so they keep their own Korean/English state. Other apps (including elevated ones) are shared</td></tr>
 <tr><td>Settings applying instantly</td><td>⚠️ Focus-driven</td><td>With no daemon to push settings out, you must leave and re-enter the app you are typing in. See §10</td></tr>
 <tr><td>Diagnostic commands from the Linux docs</td><td>❌ Not applicable</td><td><code>systemctl</code>, <code>journalctl</code>, <code>busctl</code>, <code>gsettings</code>, <code>im-config</code> and the <code>GTK_IM_MODULE</code> / <code>QT_IM_MODULE</code> / <code>XMODIFIERS</code> environment variables do not exist on Windows</td></tr>
 </tbody></table>

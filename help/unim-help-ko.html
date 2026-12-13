@@ -260,6 +260,8 @@ li { margin: 0.35rem 0; }
 <li><a href="#faq--q36-원하는-길이의-단어가-첫-후보로-안-뜹니다">Q36. 원하는 길이의 단어가 첫 후보로 안 뜹니다.</a></li>
 <li><a href="#faq--q37-이미-쓴-단어가-한자로-안-바뀌는-앱이-있습니다">Q37. 이미 쓴 단어가 한자로 안 바뀌는 앱이 있습니다.</a></li>
 <li><a href="#faq--q38-음성-입력은-내-목소리를-어딘가로-보내나요-모델은-왜-따로-받나요">Q38. 음성 입력은 내 목소리를 어딘가로 보내나요? 모델은 왜 따로 받나요?</a></li>
+<li><a href="#faq--q39-음성-입력은-어떻게-설치하나요">Q39. 음성 입력은 어떻게 설치하나요?</a></li>
+<li><a href="#faq--q40-음성-입력-단축키가-다른-프로그램과-겹칩니다">Q40. 음성 입력 단축키가 다른 프로그램과 겹칩니다.</a></li>
 <li><a href="#faq--더-읽을-거리">더 읽을 거리</a></li>
 </ol>
 </li>
@@ -1654,6 +1656,18 @@ sudo apt remove 'unim*'
 </li>
 </ul>
 <p>자세한 절차는 <a href="#user-guide--인식-모델-받기">사용자 매뉴얼 — 인식 모델 받기</a>, 문제가 생기면 <a href="#troubleshooting--15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다">트러블슈팅 15-1</a>을 본다.</p>
+<h3 id="faq--q39-음성-입력은-어떻게-설치하나요">Q39. 음성 입력은 어떻게 설치하나요?</h3>
+<p>기본 설치에는 들어 있지 않은 <strong>선택 설치</strong>다. 쓰려면 아래처럼 따로 설치하고, 인식 모델은 처음 한 번 받는다(위 Q38).</p>
+<ul>
+<li><strong>리눅스</strong>: <code>install.sh --with-voice</code> 로 함께 설치하거나, <a href="https://github.com/from104/unim/releases">릴리스 페이지</a>에서 <code>unim-voice_*.deb</code>(또는 <code>unim-voice-*.rpm</code>)를 받아 <code>sudo apt install ./unim-voice_*.deb</code>(<code>sudo dnf install ./unim-voice-*.rpm</code>) 로 설치한다. 그래픽카드는 Vulkan 으로 쓴다.</li>
+</ul>
+<p>설치한 뒤 설정 앱의 「음성 입력」에서 모델을 받고, <code>Ctrl+Shift+Insert</code> 를 눌러 켠다. 필요 없어지면 패키지(Windows 는 설정 → 앱의 「UNIM Voice Input」)만 지우면 되고, UNIM 본체에는 영향이 없다.</p>
+<hr />
+<h3 id="faq--q40-음성-입력-단축키가-다른-프로그램과-겹칩니다">Q40. 음성 입력 단축키가 다른 프로그램과 겹칩니다.</h3>
+<p>기본 단축키 <code>Ctrl+Shift+Insert</code> 는 설정 앱 「음성 입력」의 「음성 입력 토글 단축키」에서 다른 조합으로 바꿀 수 있다.</p>
+<p>리눅스는 CLI 로도 바꾼다. 쉼표로 여러 개를 줄 수 있고, 비우면 단축키를 쓰지 않는다(작은 음성 막대의 마이크 버튼은 그대로 쓸 수 있다).</p>
+<pre><code class="language-bash">unim-cli config set voice-toggle-keys "Ctrl+Shift+Insert,Super+F10"
+</code></pre>
 <hr />
 <h3 id="faq--더-읽을-거리">더 읽을 거리</h3>
 <ul>

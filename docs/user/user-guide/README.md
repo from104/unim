@@ -862,7 +862,6 @@ Windows has the same voice input as Linux. Speech is recognized **only on this c
 - **Dictated text is not entered into password fields**, including Chromium password fields. This is intended.
 - Text is also not entered when no text field is focused, when the foreground window has changed, or when a single result is longer than 4096 characters.
 - If the microphone is blocked by Windows privacy settings, the voice bar shows a notice. Click it to open the Windows microphone privacy settings and allow microphone access.
-- The voice bar, gear panel and notices are currently shown in Korean only, even on an English system. For example: "마이크를 쓸 수 없어요" (can't use the microphone), "마이크를 다른 앱이 쓰고 있어요" (another app is using the microphone), "마이크가 없어요" (no microphone), "음성 모델이 없어요" (no voice model yet).
 - If voice input does not work, see [Troubleshooting — Voice input (Windows)](../troubleshooting/README.md#15-2-windows--voice-input-does-not-work).
 <!-- @endplatform -->
 

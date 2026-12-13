@@ -42,7 +42,7 @@ Linux (GTK3/4, Qt5/6, XIM, Wayland, GNOME Shell) and Windows 10/11 (TSF).
   is not bundled; you download it once from the settings app (on Linux also with
   `unim-cli voice model download`), after a consent dialog that shows the source, license
   and size. On Windows (x64 only) it is a separate installer, `unim-voice-<ver>-x64.msi`, attached to the
-  release (install the main UNIM first; `$env:UNIM_VOICE='1'` in `install.ps1` installs both). On Windows the voice bar and its notices are currently shown in Korean only.
+  release (install the main UNIM first; `$env:UNIM_VOICE='1'` in `install.ps1` installs both).
 - Designed around minimizing keystrokes and letting the software fix mistakes
   instead of the user.
 

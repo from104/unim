@@ -8,12 +8,12 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ## [Unreleased]
 
-## [0.5.0] 2026-12-08
+## [0.5.0] 2026-12-13
 
 ### 추가됨
 
 - 음성 입력 (리눅스·Windows) — 말한 내용을 이 컴퓨터 안에서만 인식해 입력 중인 칸에 넣는다. 소리를 인터넷으로 보내지 않는다. 선택 설치 패키지 `unim-voice` (GPU 는 Vulkan 으로 쓴다)
-  - 단축키로 켜고 끄기 (기본값은 리눅스 `Super+Shift+A`, Windows `Ctrl+Shift+Insert` — 설정에서 바꿀 수 있다), 듣는 중 `Esc` 로 멈춤 (리눅스: `unim-cli voice toggle|start|stop`, Windows 에는 `unim-cli` 가 없다)
+  - 단축키로 켜고 끄기 (기본값은 리눅스·Windows 모두 `Ctrl+Shift+Insert` — 설정에서 바꿀 수 있다), 듣는 중 `Esc` 로 멈춤 (리눅스: `unim-cli voice toggle|start|stop`, Windows 에는 `unim-cli` 가 없다)
   - 늘 떠 있는 작은 음성 막대(마이크·톱니 버튼) — 듣는 동안 소리 크기와 알아들은 글을 보여 주는 큰 막대로 커진다. GNOME 은 확장, 그 밖의 X11·Wayland 는 팝업 서비스가 그리고, Windows 는 팝업 렌더러(`unim-popup-win`)가 같은 구성으로 그린다
   - 톱니 창에서 마이크·마이크 음량·켜고 끌 때 신호음·연산 장치를 바로 바꾼다
   - 인식 모델 — Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB, 그래픽카드용)과 Cohere Transcribe 2.0 Nano(Q4_K_M, 약 335MB, CPU용), 둘 다 Apache-2.0. 설정 앱 「음성 입력」(리눅스는 `unim-cli voice model download` 도)에서 출처·라이선스·크기를 확인하고 동의한 뒤 받는다. 이 컴퓨터에 맞는 모델을 권장한다. 숫자는 아라비아 숫자로 적는다
@@ -26,10 +26,6 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 - 음성 입력이 transcribe.cpp 0.6.0 을 쓴다. `unim-voice` 를 빌드하려면 Rust 1.82 이상이 필요하다(나머지 워크스페이스는 1.78 로 빌드된다)
 - 외부 입력원이 글자를 확정하는 D-Bus 메서드 `CommitExternalText` (조합 중인 글자를 먼저 확정한 뒤 넣는다)
 
-### 변경됨
-
-- 리눅스의 음성 입력 토글 기본 단축키를 Windows 와 같은 `Ctrl+Shift+Insert` 로 바꿨다(종전 `Super+Shift+A`). 단축키를 직접 지정해 둔 설정은 그대로 유지된다.
-
 ### 제거됨
 
 - 구 GTK 설정앱 `unim-settings-gtk` 를 제거했다. 이제 Linux·Windows 모두 `unim-settings`(Slint)가 유일한 설정앱이다.
@@ -38,12 +34,9 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 - Windows: WPF 등 앱에서 창 전환으로 조합이 끝난 뒤에도 확정된 음절 밑에 조합 밑줄이 남던 문제 수정
 - XIM: 투명한 창을 쓰는 앱에서 조합 중인 글자가 보이지 않던 문제 수정
-- XIM: 조합 중에 다른 입력원이 글을 넣으면 글자 순서가 뒤바뀌던 문제 수정 (예: 「한 음성」이 「 음성한」으로)
 - XIM: 조합 중에 Shift 를 따로 누르면 글자가 끊겨 확정되던 문제 수정 (예: 「갔」이 「가ㅆ」으로)
-- XIM: 조합 중에 음성 입력 단축키를 누르면 글자가 일찍 확정되던 문제 수정 (예: 「한」이 「하ㄴ」으로)
 - 조합 중에 누른 Ctrl+C·Ctrl+V·Ctrl+A 같은 단축키가 글자만 확정하고 앱에는 전달되지 않던 문제 수정 — 이제 확정한 뒤 단축키도 실행됨 (Linux)
 - Wayland(입력기 프로토콜): 조합 중에 Enter 나 단축키를 누르면 조합 중이던 글자가 사라지던 문제 수정
-- 조합 중 외부 확정 뒤 조합창이 남아 있던 문제 수정 (GTK·XIM)
 - GNOME: 크롬 계열 앱에서 같은 자모를 반복(ㅋㅋ·ㅠㅠ)할 때 조합 중인 글자가 보이지 않던 문제 수정
 - GNOME 50: 패널 아이콘이 이벤트마다 오류를 내고, 왼쪽 클릭으로 한/영을 바꿀 때 메뉴도 함께 열리던 문제 수정
 - 다른 세션 버스에서 `unim-daemon --replace` 를 실행하면 실제 세션의 데몬이 꺼지던 문제 수정
@@ -54,8 +47,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 - 자동 교정이 영어 단어를 치는 도중(예: author 의 「auth」)에 한글로 바꾸던 문제 수정 — 영어 단어의 앞부분처럼 보이면 다음 키까지 기다리고, 스페이스를 누르면 그때 한글로 읽히는 경우 교정(예: `thro␣` → `소개 `). 완전한 영어 단어는 그대로 두며 Enter·Tab 은 교정을 일으키지 않음
 - 설정에서 자판 규칙(vowel_strict 등)을 꺼도 키별 규칙에는 반영되지 않던 문제 수정. 자판 파일의 `/` 키 대체 자모(`context_alt.to`)를 엔진이 따름
 - GTK3·GTK4: 조합 중 글자를 확정할 때마다 앱 로그에 Pango 경고가 찍히던 문제 수정
-- Windows: 영문 모드에서 바꾼 설정이 첫 단어부터 반영되지 않던 문제 수정. 음성 막대·톱니 창이 영어 환경에서 영어로 표시됨
-- 음성 입력을 취소할 때 잠깐 「듣는 중」으로 보이던 문제 수정
+- Windows: 영문 모드에서 바꾼 설정이 첫 단어부터 반영되지 않던 문제 수정
 - Windows: 설정이나 자판 파일을 바꾸면 쓰던 한글 모드가 영문으로 떨어지던 문제 수정
 - Windows: 「모든 창이 한/영 상태 공유」(기본값 `mode_sharing: Global`)인데도 새로 연 앱이나 다른 앱이 마지막 한/영 전환을 따르지 않고 앱마다 제각각이던 문제 수정
 - 세벌식 확장 조합(순아래 받침 등 자판 규칙)을 켜면 자동 교정이 실패하던 문제 수정 — 자동 교정이 실제 입력과 같은 조합 규칙을 씀
@@ -64,10 +56,10 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ### 알려진 문제
 
+- Windows: 「모든 창이 한/영 상태 공유」(기본값)가 Microsoft Store(UWP) 같은 샌드박스 앱에는 적용되지 않는다. 그런 앱은 자기 한/영 상태를 따로 유지한다
 - Windows: 음성 MSI 를 처음 설치할 때 이미 실행 중이던 앱에는 음성 글자가 들어가지 않는다 (앱을 다시 켜기 전까지 "음성 입력 미설치" 로 기억한다). 본 UNIM MSI 를 업데이트한 뒤에도 실행 중이던 앱은 옛 TSF DLL 을 계속 쓴다. 그 앱을 다시 켜거나 로그아웃 후 다시 로그인하거나 재부팅하면 해결된다
-- Windows: 음성 막대·설정 패널·알림 문구는 지금은 한국어로만 나온다 (영어 Windows 도 마찬가지)
-- 음성 입력은 처음 한 번 인식 모델(약 335MB 또는 1.4GB)을 받아야 한다 (Windows 는 `%LOCALAPPDATA%\unim\models\` 에 저장)
 - 인식 모델은 설정 앱과 CLI 에서만 바꿀 수 있다 (트레이 메뉴·GNOME 확장의 톱니 창·Windows 음성 막대의 톱니 패널에는 없다. Windows 는 설정 앱 「음성 입력」 카드에서 바꾼다)
+
 
 ## [0.4.5] 2026-11-20
 

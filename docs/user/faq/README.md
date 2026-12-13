@@ -858,6 +858,38 @@ Step by step: [user guide: Voice input (Windows)](../user-guide/README.md#voice-
 **Does it work on Windows?** Yes. Install the separate, optional `unim-voice-<version>-x64.msi` after the main UNIM (checksum `SHA256SUMS-voice-msi`, or run `install.ps1` with `$env:UNIM_VOICE='1'`). The default hotkey is `Ctrl+Shift+Insert`; change it in the settings app. It is for x64 (AMD64) Windows only. Apps that were already running when you first installed it do not receive the text until you **restart them (or sign out and back in, or reboot)**. Recognition stays on this computer, as on Linux. It is intentionally not entered into password fields. If it does not work, see [Troubleshooting](../troubleshooting/README.md#15-2-windows--voice-input-does-not-work).
 <!-- @endplatform -->
 
+## Q39. How do I install voice input?
+
+It is **optional** and not part of the default install. Install it separately as below, then download a recognition model once (Q38 above).
+
+<!-- @platform:linux -->
+- **Linux**: run `install.sh --with-voice`, or download `unim-voice_*.deb` (or `unim-voice-*.rpm`) from the [releases page](https://github.com/from104/unim/releases) and install it with `sudo apt install ./unim-voice_*.deb` (`sudo dnf install ./unim-voice-*.rpm`). A graphics card is used through Vulkan.
+<!-- @endplatform -->
+
+<!-- @platform:windows -->
+- **Windows**: install UNIM first, then `unim-voice-<version>-x64.msi`. With the one-line installer, set `$env:UNIM_VOICE='1'` and run `install.ps1`; it installs both files in turn.
+<!-- @endplatform -->
+
+After installing, download a model in the settings app's "Voice input" page and press `Ctrl+Shift+Insert` to start. To remove it, uninstall only the voice package (on Windows, "UNIM Voice Input" under Settings, Apps); UNIM itself is not affected.
+
+---
+
+## Q40. The voice input hotkey conflicts with another program.
+
+Change the default `Ctrl+Shift+Insert` to another combination under the settings app's "Voice input", "Voice input toggle hotkey".
+
+<!-- @platform:linux -->
+On Linux you can also use the CLI. Give several keys separated by commas, or leave it empty to turn the hotkey off (the microphone button on the small voice bar still works).
+
+```bash
+unim-cli config set voice-toggle-keys "Ctrl+Shift+Insert,Super+F10"
+```
+<!-- @endplatform -->
+
+<!-- @platform:windows -->
+On Windows, if another program already holds the same key and registration fails, a notice appears; change it to another combination in the settings app. The checklist for when voice input does not work is in [Troubleshooting](../troubleshooting/README.md#15-2-windows--voice-input-does-not-work).
+<!-- @endplatform -->
+
 ---
 
 ## Read more

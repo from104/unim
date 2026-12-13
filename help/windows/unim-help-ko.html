@@ -258,6 +258,8 @@ li { margin: 0.35rem 0; }
 <li><a href="#faq--q36-원하는-길이의-단어가-첫-후보로-안-뜹니다">Q36. 원하는 길이의 단어가 첫 후보로 안 뜹니다.</a></li>
 <li><a href="#faq--q37-이미-쓴-단어가-한자로-안-바뀌는-앱이-있습니다">Q37. 이미 쓴 단어가 한자로 안 바뀌는 앱이 있습니다.</a></li>
 <li><a href="#faq--q38-음성-입력은-내-목소리를-어딘가로-보내나요-모델은-왜-따로-받나요">Q38. 음성 입력은 내 목소리를 어딘가로 보내나요? 모델은 왜 따로 받나요?</a></li>
+<li><a href="#faq--q39-음성-입력은-어떻게-설치하나요">Q39. 음성 입력은 어떻게 설치하나요?</a></li>
+<li><a href="#faq--q40-음성-입력-단축키가-다른-프로그램과-겹칩니다">Q40. 음성 입력 단축키가 다른 프로그램과 겹칩니다.</a></li>
 <li><a href="#faq--더-읽을-거리">더 읽을 거리</a></li>
 </ol>
 </li>
@@ -769,7 +771,6 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <li><strong>비밀번호 칸에는 넣지 않는다.</strong> 크로미엄 계열 앱의 비밀번호 칸도 마찬가지이며, 의도된 동작이다.</li>
 <li>입력 중인 칸이 없거나 앞 창이 바뀐 경우, 한 번에 4096 글자를 넘는 경우에도 글을 넣지 않는다.</li>
 <li>마이크가 Windows 개인 정보 설정으로 막혀 있으면 음성 막대에 안내가 뜬다. 안내를 누르면 Windows 의 마이크 개인 정보 설정이 열리니 앱의 마이크 접근을 허용한다.</li>
-<li>음성 막대·톱니 패널·알림 문구는 지금은 한국어로만 나온다(영어 Windows 도 마찬가지).</li>
 <li>음성 입력이 안 될 때는 <a href="#troubleshooting--15-2-windows--음성-입력이-안-된다">트러블슈팅 — 음성 입력(Windows)</a>을 본다.</li>
 </ul>
 <h5 id="user-guide--비밀번호-필드-자동-보호">비밀번호 필드 자동 보호</h5>
@@ -1480,6 +1481,16 @@ $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/m
 </ul>
 <p>자세한 절차는 <a href="#user-guide--음성-입력-windows">사용자 매뉴얼 — 음성 입력 (Windows)</a>, 문제가 생기면 <a href="#troubleshooting--15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다">트러블슈팅 15-1</a>을 본다.</p>
 <p><strong>Windows 에서도 되나요?</strong> 됩니다. 본 UNIM 과 별도의 선택 설치 파일 <code>unim-voice-&lt;버전&gt;-x64.msi</code> 를 UNIM 을 먼저 설치한 뒤에 설치하세요(체크섬 <code>SHA256SUMS-voice-msi</code>, 또는 <code>$env:UNIM_VOICE='1'</code> 을 준 <code>install.ps1</code>). 기본 단축키는 <code>Ctrl+Shift+Insert</code> 이고 설정 앱에서 바꿀 수 있습니다. x64(AMD64) Windows 전용입니다. 음성 MSI 를 처음 설치할 때 이미 켜져 있던 앱에는 <strong>그 앱을 다시 켜야(또는 로그아웃 후 다시 로그인·재부팅)</strong> 글자가 들어갑니다. 인식은 Linux 와 같이 이 컴퓨터 안에서만 합니다. 비밀번호 칸에는 일부러 넣지 않습니다. 안 될 때는 <a href="#troubleshooting--15-2-windows--음성-입력이-안-된다">트러블슈팅</a>을 보세요.</p>
+<h3 id="faq--q39-음성-입력은-어떻게-설치하나요">Q39. 음성 입력은 어떻게 설치하나요?</h3>
+<p>기본 설치에는 들어 있지 않은 <strong>선택 설치</strong>다. 쓰려면 아래처럼 따로 설치하고, 인식 모델은 처음 한 번 받는다(위 Q38).</p>
+<ul>
+<li><strong>Windows</strong>: UNIM 을 먼저 설치한 뒤 <code>unim-voice-&lt;버전&gt;-x64.msi</code> 를 설치한다. PowerShell 한 줄 설치라면 <code>$env:UNIM_VOICE='1'</code> 을 주고 <code>install.ps1</code> 을 실행하면 두 파일이 차례로 설치된다.</li>
+</ul>
+<p>설치한 뒤 설정 앱의 「음성 입력」에서 모델을 받고, <code>Ctrl+Shift+Insert</code> 를 눌러 켠다. 필요 없어지면 패키지(Windows 는 설정 → 앱의 「UNIM Voice Input」)만 지우면 되고, UNIM 본체에는 영향이 없다.</p>
+<hr />
+<h3 id="faq--q40-음성-입력-단축키가-다른-프로그램과-겹칩니다">Q40. 음성 입력 단축키가 다른 프로그램과 겹칩니다.</h3>
+<p>기본 단축키 <code>Ctrl+Shift+Insert</code> 는 설정 앱 「음성 입력」의 「음성 입력 토글 단축키」에서 다른 조합으로 바꿀 수 있다.</p>
+<p>Windows 는 다른 프로그램이 이미 같은 키를 잡고 있어 등록에 실패하면 알림이 뜬다. 그때 설정 앱에서 다른 조합으로 바꾼다. 안 될 때의 확인 순서는 <a href="#troubleshooting--15-2-windows--음성-입력이-안-된다">트러블슈팅</a>에 있다.</p>
 <hr />
 <h3 id="faq--더-읽을-거리">더 읽을 거리</h3>
 <ul>
@@ -1802,7 +1813,7 @@ taskkill /f /im ctfmon.exe
 <hr />
 <h3 id="troubleshooting--15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다">15-1. "음성 모델이 없어요"가 뜨거나 모델 받기가 실패한다</h3>
 <p><strong>🪟 Windows</strong> (별도 음성 설치 파일 <code>unim-voice-&lt;버전&gt;-x64.msi</code> 가 있어야 한다)</p>
-<p><strong>증상</strong>: 음성 입력을 켰더니 음성 막대에 「음성 모델이 없어요 / 눌러서 설정에서 받기」가 뜬다. 또는 모델을 받다가 오류가 난다. (음성 막대와 안내 문구는 지금은 한국어로만 나온다.)</p>
+<p><strong>증상</strong>: 음성 입력을 켰더니 음성 막대에 「음성 모델이 없어요 / 눌러서 설정에서 받기」가 뜬다. 또는 모델을 받다가 오류가 난다.</p>
 <p><strong>해결</strong>: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「일반」 페이지 「음성 입력」 카드의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 cohere-transcribe-2.0-nano 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 <a href="#user-guide--음성-입력-windows">사용자 매뉴얼 — 음성 입력 (Windows)</a>에 있다. <code>unim-cli</code> 명령은 Windows 에 없으니 설정 앱을 쓴다.</p>
 <p>받기가 실패하면 설정 앱이 아래 문구를 보여 준다. 뜻은 리눅스와 같다.</p>
 <div class="tablewrap"><table><thead><tr><th>문구</th><th>원인</th><th>해결</th></tr></thead><tbody>
@@ -1868,6 +1879,7 @@ copy "%APPDATA%\unim\config.yaml" "%USERPROFILE%\Desktop\unim-report-config.yaml
 <tr><td>32비트 앱에서의 개별 증상</td><td>❓ 미확인</td><td>한글 입력 자체는 확인됐으나, 앱별 세부 증상은 검증 범위 밖이다</td></tr>
 <tr><td>트레이 아이콘 / 상주 인디케이터</td><td>❌ 없음</td><td>Windows에서는 <strong>언어바(입력 표시기)의 UNIM 버튼</strong>이 그 역할을 한다</td></tr>
 <tr><td><code>unim-cli</code> 명령줄 도구</td><td>❌ 없음</td><td>설정은 설정 앱 또는 <code>%APPDATA%\unim\config.yaml</code> 직접 편집으로 한다</td></tr>
+<tr><td>Microsoft Store(UWP) 같은 샌드박스 앱</td><td>⚠️ 알려진 제한</td><td>「모든 창이 한/영 상태 공유」(<code>mode_sharing: Global</code>, 기본값)의 공유 저장소를 열 수 없어, 그런 앱은 자기 한/영 상태를 따로 유지한다. 나머지 앱(관리자 권한 앱 포함)은 공유된다</td></tr>
 <tr><td>설정 변경의 즉시 반영</td><td>⚠️ 포커스 기준</td><td>데몬이 없어 설정을 밀어 주지 못한다. 입력할 앱을 한 번 벗어났다 돌아와야 반영된다. §10 참고</td></tr>
 <tr><td>리눅스 문서의 진단 명령</td><td>❌ 해당 없음</td><td><code>systemctl</code> · <code>journalctl</code> · <code>busctl</code> · <code>gsettings</code> · <code>im-config</code> 같은 명령과 <code>GTK_IM_MODULE</code> · <code>QT_IM_MODULE</code> · <code>XMODIFIERS</code> 환경 변수는 Windows에 존재하지 않는다</td></tr>
 </tbody></table>

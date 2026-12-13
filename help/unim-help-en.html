@@ -260,6 +260,8 @@ li { margin: 0.35rem 0; }
 <li><a href="#faq--q36-the-word-of-the-length-i-want-is-not-the-first-candidate">Q36. The word of the length I want is not the first candidate.</a></li>
 <li><a href="#faq--q37-some-apps-cannot-convert-words-i-already-typed">Q37. Some apps cannot convert words I already typed.</a></li>
 <li><a href="#faq--q38-does-voice-input-send-my-voice-anywhere-why-is-the-model-downloaded-separately">Q38. Does voice input send my voice anywhere? Why is the model downloaded separately?</a></li>
+<li><a href="#faq--q39-how-do-i-install-voice-input">Q39. How do I install voice input?</a></li>
+<li><a href="#faq--q40-the-voice-input-hotkey-conflicts-with-another-program">Q40. The voice input hotkey conflicts with another program.</a></li>
 <li><a href="#faq--read-more">Read more</a></li>
 </ol>
 </li>
@@ -1646,6 +1648,18 @@ sudo apt remove 'unim*'
 </li>
 </ul>
 <p>Step by step: <a href="#user-guide--getting-a-recognition-model">user guide: Getting a recognition model</a>. If something goes wrong: <a href="#troubleshooting--15-1-no-voice-model-yet-appears-or-the-model-download-fails">troubleshooting 15-1</a>.</p>
+<h3 id="faq--q39-how-do-i-install-voice-input">Q39. How do I install voice input?</h3>
+<p>It is <strong>optional</strong> and not part of the default install. Install it separately as below, then download a recognition model once (Q38 above).</p>
+<ul>
+<li><strong>Linux</strong>: run <code>install.sh --with-voice</code>, or download <code>unim-voice_*.deb</code> (or <code>unim-voice-*.rpm</code>) from the <a href="https://github.com/from104/unim/releases">releases page</a> and install it with <code>sudo apt install ./unim-voice_*.deb</code> (<code>sudo dnf install ./unim-voice-*.rpm</code>). A graphics card is used through Vulkan.</li>
+</ul>
+<p>After installing, download a model in the settings app's "Voice input" page and press <code>Ctrl+Shift+Insert</code> to start. To remove it, uninstall only the voice package (on Windows, "UNIM Voice Input" under Settings, Apps); UNIM itself is not affected.</p>
+<hr />
+<h3 id="faq--q40-the-voice-input-hotkey-conflicts-with-another-program">Q40. The voice input hotkey conflicts with another program.</h3>
+<p>Change the default <code>Ctrl+Shift+Insert</code> to another combination under the settings app's "Voice input", "Voice input toggle hotkey".</p>
+<p>On Linux you can also use the CLI. Give several keys separated by commas, or leave it empty to turn the hotkey off (the microphone button on the small voice bar still works).</p>
+<pre><code class="language-bash">unim-cli config set voice-toggle-keys "Ctrl+Shift+Insert,Super+F10"
+</code></pre>
 <hr />
 <h3 id="faq--read-more">Read more</h3>
 <ul>

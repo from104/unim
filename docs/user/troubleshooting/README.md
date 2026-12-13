@@ -854,7 +854,7 @@ Note: downloaded files live in `~/.local/share/unim/models/`, and a file with th
 <!-- @platform:windows -->
 **🪟 Windows** (needs the separate voice MSI, `unim-voice-<version>-x64.msi`)
 
-**Symptom**: you turn voice input on and the voice bar says "음성 모델이 없어요 / 눌러서 설정에서 받기" (No voice model yet / Click to download in Settings). Or a model download ends with an error. (The voice bar and its notices are currently shown in Korean only.)
+**Symptom**: you turn voice input on and the voice bar says "No voice model yet / Click to download in Settings" (「음성 모델이 없어요 / 눌러서 설정에서 받기」 on a Korean system). Or a model download ends with an error.
 
 **Fix**: click the bar to open the settings app (or open it yourself), go to the General page, the Voice Input card, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). The `unim-cli` commands do not exist on Windows; use the settings app.
 
@@ -882,7 +882,7 @@ Voice input is a separate installer (`unim-voice-<version>-x64.msi`) from the ma
 
 1. **The voice bar does not appear or the hotkey does nothing** — check that the main UNIM and then the voice MSI are installed (if the Voice Input card in the settings app says the voice input module is not installed (unim-voice MSI), the voice MSI is missing). The voice MSI refuses to install without the main UNIM.
 2. **Speech seems recognized but no text reaches the app** — apps that were **already running** when you first installed the voice MSI still remember "voice not installed" (it is checked once per app). **Restart those apps, or sign out and back in, or reboot.** The same applies after updating the main UNIM MSI: running apps keep the old input-method DLL until restarted. If it still fails, click the text field in that app to focus it and turn voice input on again. Text is intentionally not entered into password fields, outside text fields, or after the foreground window changed.
-3. **A "마이크를 쓸 수 없어요" (can't use the microphone) notice appears** — these notices are currently shown in Korean only — the microphone is blocked in Windows privacy settings. Click the notice to open the microphone privacy settings, then turn on Microphone access and "Let apps access your microphone" (including desktop apps). If the notice says "마이크를 다른 앱이 쓰고 있어요" (another app is using the microphone), close that app; if it says "마이크가 없어요" (no microphone), plug one in.
+3. **A "Can't use the microphone" notice appears** (shown as 「마이크를 쓸 수 없어요」 on a Korean system) — the microphone is blocked in Windows privacy settings. Click the notice to open the microphone privacy settings, then turn on Microphone access and "Let apps access your microphone" (including desktop apps). If the notice says "마이크를 다른 앱이 쓰고 있어요" (another app is using the microphone), close that app; if it says "마이크가 없어요" (no microphone), plug one in.
 4. **The hotkey (`Ctrl+Shift+Insert`) does nothing** — another program may use the same key. If registration fails a notice appears; change it to another combination under "Voice input toggle shortcut" in the Voice Input card of the settings app.
 5. **It does not work in a password field** — intended. Dictated text is never entered into password fields, including Chromium password fields.
 6. **"음성 모델이 없어요" (No voice model yet) / model download fails** — download the model in the settings app (see the Windows part of [15-1](#15-1-no-voice-model-yet-appears-or-the-model-download-fails)). Model files live in `%LOCALAPPDATA%\unim\models\`.
@@ -1131,6 +1131,7 @@ Windows support was newly added in v0.4.0. Below are the limitations known at re
 | Individual symptoms inside 32-bit apps | ❓ Unverified | Hangul input itself is confirmed, but per-app details are outside what has been tested |
 | Tray icon / resident indicator | ❌ Not present | On Windows the **UNIM button in the language bar (input indicator)** fills that role |
 | `unim-cli` command-line tool | ❌ Not present | Configure via the settings app, or by editing `%APPDATA%\unim\config.yaml` directly |
+| Sandboxed Microsoft Store (UWP) apps | ⚠️ Known limitation | They cannot open the shared store behind "all windows share Korean/English state" (`mode_sharing: Global`, the default), so they keep their own Korean/English state. Other apps (including elevated ones) are shared |
 | Settings applying instantly | ⚠️ Focus-driven | With no daemon to push settings out, you must leave and re-enter the app you are typing in. See §10 |
 | Diagnostic commands from the Linux docs | ❌ Not applicable | `systemctl`, `journalctl`, `busctl`, `gsettings`, `im-config` and the `GTK_IM_MODULE` / `QT_IM_MODULE` / `XMODIFIERS` environment variables do not exist on Windows |
 
