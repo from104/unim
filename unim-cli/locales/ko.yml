@@ -425,7 +425,7 @@ help_ck_auto_typefix_user_dict: "자동 오타 교정: 역방향 자동 교정 �
 help_ck_auto_typefix_toggle_keys: "자동 오타 교정: 전체 토글 단축키 (쉼표 구분 단일 키, 비우면 사용 안 함. 예: F10, Shift+F9)"
 help_ck_auto_typefix_forward_toggle_keys: "자동 오타 교정: 순방향(영→한) 토글 단축키 (쉼표 구분 단일 키, 비우면 사용 안 함)"
 help_ck_auto_typefix_reverse_toggle_keys: "자동 오타 교정: 역방향(한→영) 토글 단축키 (쉼표 구분 단일 키, 비우면 사용 안 함)"
-help_ck_voice_toggle_keys: "음성 입력 시작/중지 토글 단축키 (쉼표 구분, 비우면 사용 안 함. 기본 Super+Shift+A. 예: Super+Shift+A, Super+F10)"
+help_ck_voice_toggle_keys: "음성 입력 시작/중지 토글 단축키 (쉼표 구분, 비우면 사용 안 함. 기본 Ctrl+Shift+Insert. 예: Ctrl+Shift+Insert, Super+F10)"
 help_ck_voice_bar_visible: "화면에 늘 떠 있는 작은 음성 막대 표시 (true, false. 기본 true. false 면 듣는 동안의 큰 막대만 뜸)"
 help_ck_voice_beep: "음성 입력을 켜고 끌 때 신호음 (true, false. 기본 true)"
 help_ck_voice_microphone: "음성 입력 마이크 장치 이름 (비우면 시스템 기본. 이름은 pactl list short sources)"

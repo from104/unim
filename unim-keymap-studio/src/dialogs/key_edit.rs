@@ -25,6 +25,15 @@ pub fn open(
     on_done: Rc<dyn Fn()>,
 ) {
     // 현재 라벨 읽기.
+    // 두벌식은 종성 선택을 쓰지 않는다(엔진이 무시) — 종성 항목을 숨긴다.
+    let is_2bul = state
+        .editor
+        .borrow()
+        .as_ref()
+        .map(|ed| is_2bul_type(&ed.buf.layout_type))
+        .unwrap_or(false);
+    // 두벌식 1행(숫자 행)은 엔진이 읽지 않으므로 편집을 막고 이유를 보여 준다.
+    let readonly = is_2bul && row == 0;
     let (cur_lower, cur_upper) = {
         let editor = state.editor.borrow();
         match editor.as_ref() {
@@ -66,9 +75,22 @@ pub fn open(
 
     let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
     body.append(&list);
+    if readonly {
+        upper_entry.set_sensitive(false);
+        lower_entry.set_sensitive(false);
+        dialog.set_response_enabled("apply", false);
+        body.append(
+            &gtk::Label::builder()
+                .label(rust_i18n::t!("key_edit_2bul_row1_readonly"))
+                .halign(gtk::Align::Start)
+                .wrap(true)
+                .css_classes(["caption", "dim-label"])
+                .build(),
+        );
+    }
 
     // 한글 자모 빠른 선택 (한글 자판 전용).
-    if is_korean {
+    if is_korean && !readonly {
         let helper_label = gtk::Label::builder()
             .label(rust_i18n::t!("key_edit_jamo_helper"))
             .halign(gtk::Align::Start)
@@ -79,8 +101,10 @@ pub fn open(
         let scope_model = gtk::StringList::new(&[
             &rust_i18n::t!("key_edit_scope_cho"),
             &rust_i18n::t!("key_edit_scope_jung"),
-            &rust_i18n::t!("key_edit_scope_jong"),
         ]);
+        if !is_2bul {
+            scope_model.append(&rust_i18n::t!("key_edit_scope_jong"));
+        }
         let scope_combo = adw::ComboRow::builder()
             .title(rust_i18n::t!("key_edit_scope_label"))
             .model(&scope_model)
@@ -152,6 +176,8 @@ pub fn open(
     }
 
     dialog.set_extra_child(Some(&body));
+    super::submit_on_enter(&upper_entry, &dialog, "apply");
+    super::submit_on_enter(&lower_entry, &dialog, "apply");
 
     // 응답 처리.
     {
@@ -162,8 +188,9 @@ pub fn open(
             if resp != "apply" {
                 return;
             }
-            let upper = upper_entry.text().to_string();
-            let lower = lower_entry.text().to_string();
+            // 붙여넣은 첫가끝 초·중성은 호환 자모로 — 엔진이 리터럴로 취급하는 것을 막는다.
+            let upper = normalize_label(upper_entry.text().as_str());
+            let lower = normalize_label(lower_entry.text().as_str());
             // 검증 — 각 0자 또는 1자.
             if upper.chars().count() > 1 || lower.chars().count() > 1 {
                 state.toast(&rust_i18n::t!("key_edit_validation_one_char"));
@@ -180,10 +207,53 @@ pub fn open(
     dialog.present();
 }
 
+/// 두벌식 계열 `type` 인지.
+fn is_2bul_type(t: &str) -> bool {
+    t.starts_with("2bul")
+}
+
+/// 한 글자 라벨이 첫가끝 초성·중성이면 호환 자모로 바꾼다. 그 밖의 라벨은 그대로.
+fn normalize_label(label: &str) -> String {
+    use unim_keymap_common::normalize::{canonical_char, infer_scope, JamoScope};
+    let mut it = label.chars();
+    if let (Some(c), None) = (it.next(), it.next()) {
+        if matches!(c as u32, 0x1100..=0x1112 | 0x1161..=0x1175) {
+            if let Some(scope @ (JamoScope::Cho | JamoScope::Jung)) = infer_scope(c) {
+                if let Some(n) = canonical_char(scope, c) {
+                    return n.to_string();
+                }
+            }
+        }
+    }
+    label.to_string()
+}
+
 fn scope_from_index(i: u32) -> Scope {
     match i {
         0 => Scope::Cho,
         1 => Scope::Jung,
         _ => Scope::Jong,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn conjoining_labels_become_compat() {
+        assert_eq!(normalize_label("\u{1100}"), "ㄱ");
+        assert_eq!(normalize_label("\u{1161}"), "ㅏ");
+        assert_eq!(normalize_label("ㄱ"), "ㄱ");
+        assert_eq!(normalize_label("a"), "a");
+        assert_eq!(normalize_label(""), "");
+        // 종성 첫가끝은 그대로(키 라벨 규약).
+        assert_eq!(normalize_label("\u{11A8}"), "\u{11A8}");
+    }
+
+    #[test]
+    fn two_beol_types() {
+        assert!(is_2bul_type("2bul"));
+        assert!(!is_2bul_type("3bul"));
     }
 }

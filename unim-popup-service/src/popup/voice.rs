@@ -1082,19 +1082,16 @@ impl VoiceBar {
     }
 }
 
-/// 설정 앱을 띄운다 — `unim-settings`, 없으면 `unim-settings-gtk`.
+/// 설정 앱(`unim-settings`)을 띄운다.
 fn open_settings() {
-    for bin in ["unim-settings", "unim-settings-gtk"] {
-        match std::process::Command::new(bin).spawn() {
-            Ok(mut child) => {
-                // 끝난 뒤 좀비로 남지 않게 따로 거둔다.
-                std::thread::spawn(move || {
-                    let _ = child.wait();
-                });
-                return;
-            }
-            Err(e) => unim_log!("INDICATOR", "[VoiceBar] {} 실행 실패: {}", bin, e),
+    match std::process::Command::new("unim-settings").spawn() {
+        Ok(mut child) => {
+            // 끝난 뒤 좀비로 남지 않게 따로 거둔다.
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
         }
+        Err(e) => unim_log!("INDICATOR", "[VoiceBar] unim-settings 실행 실패: {}", e),
     }
 }
 

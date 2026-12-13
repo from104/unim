@@ -95,7 +95,7 @@ UNIM_VERSION=${TAG} curl -fsSL https://raw.githubusercontent.com/from104/unim/ma
 
 ### 설치 / Install (Windows 10/11, x64)
 
-PowerShell 에서 실행하시고, 설치할 때 UAC 승인이 한 번 필요합니다.
+PowerShell 에서 실행하시고, 설치할 때 UAC 승인이 한 번 필요합니다 (아래 \`UNIM_VOICE\` 로 음성 입력까지 함께 설치하면 두 번). / One UAC prompt is needed (two if you also install voice input with \`UNIM_VOICE\` below).
 
 \`\`\`powershell
 irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
@@ -106,6 +106,14 @@ irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 \`\`\`powershell
 \$env:UNIM_VERSION='${TAG}'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 \`\`\`
+
+음성 입력(선택) / optional voice input — 별도 MSI \`unim-voice-${VERSION}-x64.msi\` 입니다 (본 UNIM 을 먼저 설치해야 하며, 체크섬은 \`SHA256SUMS-voice-msi\`). 한 번에 설치하려면 / to install both in one go:
+
+\`\`\`powershell
+\$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+\`\`\`
+
+음성 MSI 를 처음 설치한 뒤, 이미 켜져 있던 앱은 "음성 입력 미설치" 로 기억하고 있어 음성 글자가 들어가지 않을 수 있습니다. 그 앱을 다시 켜거나 로그아웃 후 다시 로그인(또는 재부팅)하세요. / After first installing the voice MSI, apps that were already running still remember "voice not installed" and may not receive dictated text; restart them, or sign out and back in (or reboot).
 
 > ⏳ **MSI 는 별도 워크플로에서 빌드되어 이 릴리스에 첨부됩니다.**
 > 태그를 막 올린 직후라면 몇 분 뒤에 나타납니다 — 설치 스크립트가 릴리스에서 MSI 를 내려받습니다.

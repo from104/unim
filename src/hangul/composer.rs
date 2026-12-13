@@ -199,6 +199,11 @@ pub trait HangulComposer {
     /// inject_chord_syllable 등 외부에서 큐를 직접 구성할 때 사용.
     fn push_back_synced(&mut self, jamo: JamoEnum, meta: JamoMeta);
 
+    /// 큐 맨 뒤 자모의 메타 (`meta_queue` 평행 항목). 큐를 다시 짤 때 원래 메타를 보존하려고 쓴다.
+    fn last_queued_meta(&self) -> Option<JamoMeta> {
+        None
+    }
+
     /// jamo_queue + meta_queue 를 동시에 비움 (동기화 보장).
     fn clear_queues_synced(&mut self);
 }
@@ -311,6 +316,11 @@ impl BaseHangulComposer {
     /// 자모 큐의 가변 참조
     pub fn jamo_queue(&mut self) -> &mut VecDeque<JamoEnum> {
         &mut self.jamo_queue
+    }
+
+    /// `meta_queue` 맨 뒤 항목 (`jamo_queue` 맨 뒤 자모의 메타).
+    pub fn last_queued_meta(&self) -> Option<JamoMeta> {
+        self.meta_queue.back().copied()
     }
 
     /// 현재 조합된 초성을 반환합니다.
@@ -537,6 +547,10 @@ fn extract_incomplete_compat_char(current: &HangulChar) -> Option<char> {
 }
 
 impl HangulComposer for BaseHangulComposer {
+    fn last_queued_meta(&self) -> Option<JamoMeta> {
+        BaseHangulComposer::last_queued_meta(self)
+    }
+
     /// 한국어 자모를 입력받아 현재 조합 상태에 추가합니다.
     ///
     /// 입력된 자모로 인해 새로운 음절 조합이 시작되어 이전 음절이 완성되면,

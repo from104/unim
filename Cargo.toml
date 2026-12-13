@@ -42,7 +42,6 @@ members = [
     "unim-gui-common",
     "unim-popup-types",
     "unim-indicator",
-    "unim-settings-gtk",
     "unim-popup-service",
     "unim-keymap-common",
     "unim-keymap-studio",

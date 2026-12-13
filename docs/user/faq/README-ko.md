@@ -133,7 +133,7 @@ Windows 지원은 v0.4.0에서 들어갔다. 리눅스처럼 환경별 등급을
 
 ### 단계 2 — 트리거
 
-단어 경계(스페이스/구두점/Enter)가 들어왔을 때, 현재 모드와 다른 트랙이 「의미 있는 단어」를 만들었으면 교정 제안.
+현재 모드와 다른 트랙이 「의미 있는 단어」를 만든 순간 교정 제안. 영어 단어의 앞부분처럼도 보이는 입력(`thro` 는 throw 의 앞부분)은 다음 키를 기다리고, 스페이스가 마지막 기회다(`thro␣` → `소개 `). 완전한 영어 단어는 그대로 두며, Enter·Tab 은 교정을 일으키지 않는다.
 
 - forward: 영문 모드인데 한글 트랙이 글자 만듦 → `gksrmf` → `한글`
 - reverse: 한글 모드인데 영어 트랙이 단어 만듦 → `ㅈㅐㅍㅁ` → `wave`
@@ -318,7 +318,7 @@ explorer "$env:APPDATA\unim\layouts"
 
 ## Q9-1. 비밀번호 칸에서는 왜 자동 오타 교정이 안 되나?
 
-**의도된 동작이다.** 비밀번호·PIN 칸에서는 자동 오타 교정을 일부러 끈다(Q9 참고). 켜 두면 `dkssud`처럼 친 비밀번호가 단어 경계에서 한글로 바뀌어 로그인이 깨지기 때문이다. 칸을 벗어나면 즉시 원래대로 돌아오고, 수동으로 켜고 꺼 둔 토글 상태도 그대로 유지된다.
+**의도된 동작이다.** 비밀번호·PIN 칸에서는 자동 오타 교정을 일부러 끈다(Q9 참고). 켜 두면 `dkssud`처럼 친 비밀번호가 치는 도중에 한글로 바뀌어 로그인이 깨지기 때문이다. 칸을 벗어나면 즉시 원래대로 돌아오고, 수동으로 켜고 꺼 둔 토글 상태도 그대로 유지된다.
 
 > 반대로 **비밀번호가 아닌 일반 칸인데도 교정이 안 되는** 경우는 다른 원인이다 → [트러블슈팅](../troubleshooting/README-ko.md) §8. 위에 적은 미감지 환경(XIM·일부 Wayland)에서는 비밀번호 칸이 일반 칸으로 취급돼 오히려 교정이 발동할 수 있는데, 이 한계도 트러블슈팅 §8-1 에 정리돼 있다.
 
@@ -648,7 +648,7 @@ sudo apt remove 'unim*'
 
    ```powershell
    # 먼저 내려받아 읽어 본 뒤 실행
-   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Check
+   & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
    # 특정 버전 고정
    $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
    ```
@@ -833,14 +833,57 @@ sudo apt remove 'unim*'
 
 ## Q38. 음성 입력은 내 목소리를 어딘가로 보내나요? 모델은 왜 따로 받나요?
 
-<!-- @platform:linux -->
 **아무것도 보내지 않는다.** 음성 인식은 이 컴퓨터 안에서만 돌아간다. 말소리도, 받아 적은 글도 인터넷으로 나가지 않는다. 클라우드 인식 서비스를 쓰지 않으므로 계정도 필요 없다. 그래서 인식에 쓰는 모델 파일(약 335MB~1.4GB)을 컴퓨터에 두어야 하고, 이 파일이 패키지에 들어 있지 않아 **처음 한 번만** 인터넷에서 받는다. 받은 뒤에는 인터넷 없이도 된다.
 
 - **어떤 모델을 받나**: 별도 그래픽카드가 있으면 Cohere Transcribe 2.0(약 1.4GB, Apache-2.0), CPU 나 내장 그래픽뿐이면 Cohere Transcribe 2.0 Nano(약 335MB, Apache-2.0)가 권장이다. 설정 앱이 알맞은 쪽에 「권장」 표시를 붙인다.
-- **어디서 받나**: Hugging Face 의 `handy-computer` 저장소다. 받기 전에 동의창(CLI 는 확인 질문)에서 출처·라이선스·크기·저장 위치를 보여 주고, 동의해야만 받는다. 받은 파일은 체크섬으로 확인한다.
+- **어디서 받나**: Hugging Face 의 `handy-computer` 저장소다. 받기 전에 동의창에서 출처·라이선스·크기·저장 위치를 보여 주고, 동의해야만 받는다. 받은 파일은 체크섬으로 확인한다.
+
+<!-- @platform:linux -->
 - **어떻게 받나**: 설정 앱의 「음성 입력 → 인식 모델 파일 → 받기…」 또는 `unim-cli voice model download <id>`. 도중에 멈춰도 이어 받을 수 있고, `unim-cli voice model remove <id>` 로 언제든 지울 수 있다.
 
 자세한 절차는 [사용자 매뉴얼 — 인식 모델 받기](../user-guide/README-ko.md#인식-모델-받기), 문제가 생기면 [트러블슈팅 15-1](../troubleshooting/README-ko.md#15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다)을 본다.
+<!-- @endplatform -->
+
+<!-- @platform:windows -->
+- **어떻게 받나**: 설정 앱 「음성 입력」 카드의 「인식 모델 파일 → 받기…」. 도중에 멈춰도 이어 받을 수 있고, 같은 카드에서 언제든 지울 수 있다. 파일은 `%LOCALAPPDATA%\unim\models\` 에 저장된다.
+
+자세한 절차는 [사용자 매뉴얼 — 음성 입력 (Windows)](../user-guide/README-ko.md#음성-입력-windows), 문제가 생기면 [트러블슈팅 15-1](../troubleshooting/README-ko.md#15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다)을 본다.
+<!-- @endplatform -->
+
+<!-- @platform:windows -->
+**Windows 에서도 되나요?** 됩니다. 본 UNIM 과 별도의 선택 설치 파일 `unim-voice-<버전>-x64.msi` 를 UNIM 을 먼저 설치한 뒤에 설치하세요(체크섬 `SHA256SUMS-voice-msi`, 또는 `$env:UNIM_VOICE='1'` 을 준 `install.ps1`). 기본 단축키는 `Ctrl+Shift+Insert` 이고 설정 앱에서 바꿀 수 있습니다. x64(AMD64) Windows 전용입니다. 음성 MSI 를 처음 설치할 때 이미 켜져 있던 앱에는 **그 앱을 다시 켜야(또는 로그아웃 후 다시 로그인·재부팅)** 글자가 들어갑니다. 인식은 Linux 와 같이 이 컴퓨터 안에서만 합니다. 비밀번호 칸에는 일부러 넣지 않습니다. 안 될 때는 [트러블슈팅](../troubleshooting/README-ko.md#15-2-windows--음성-입력이-안-된다)을 보세요.
+<!-- @endplatform -->
+
+## Q39. 음성 입력은 어떻게 설치하나요?
+
+기본 설치에는 들어 있지 않은 **선택 설치**다. 쓰려면 아래처럼 따로 설치하고, 인식 모델은 처음 한 번 받는다(위 Q38).
+
+<!-- @platform:linux -->
+- **리눅스**: `install.sh` 를 실행하면 음성 입력도 설치할지 한 번 묻는다(`--with-voice` 는 묻지 않고 설치, `--no-voice` 는 묻지 않고 제외). 또는 [릴리스 페이지](https://github.com/from104/unim/releases)에서 `unim-voice_*.deb`(또는 `unim-voice-*.rpm`)를 받아 `sudo apt install ./unim-voice_*.deb`(`sudo dnf install ./unim-voice-*.rpm`) 로 설치한다. 그래픽카드는 Vulkan 으로 쓴다.
+<!-- @endplatform -->
+
+<!-- @platform:windows -->
+- **Windows**: UNIM 을 먼저 설치한 뒤 `unim-voice-<버전>-x64.msi` 를 설치한다. PowerShell 한 줄 설치 `install.ps1` 은 음성 입력도 설치할지 한 번 묻는다. `$env:UNIM_VOICE='1'` 을 주면 묻지 않고 두 파일이 차례로 설치되고, `'0'` 이면 묻지 않고 제외한다.
+<!-- @endplatform -->
+
+설치한 뒤 설정 앱의 「음성 입력」에서 모델을 받고, `Ctrl+Shift+Insert` 를 눌러 켠다. 필요 없어지면 패키지(Windows 는 설정 → 앱의 「UNIM Voice Input」)만 지우면 되고, UNIM 본체에는 영향이 없다.
+
+---
+
+## Q40. 음성 입력 단축키가 다른 프로그램과 겹칩니다.
+
+기본 단축키 `Ctrl+Shift+Insert` 는 설정 앱 「음성 입력」의 「음성 입력 토글 단축키」에서 다른 조합으로 바꿀 수 있다.
+
+<!-- @platform:linux -->
+리눅스는 CLI 로도 바꾼다. 쉼표로 여러 개를 줄 수 있고, 비우면 단축키를 쓰지 않는다(작은 음성 막대의 마이크 버튼은 그대로 쓸 수 있다).
+
+```bash
+unim-cli config set voice-toggle-keys "Ctrl+Shift+Insert,Super+F10"
+```
+<!-- @endplatform -->
+
+<!-- @platform:windows -->
+Windows 는 다른 프로그램이 이미 같은 키를 잡고 있어 등록에 실패하면 알림이 뜬다. 그때 설정 앱에서 다른 조합으로 바꾼다. 안 될 때의 확인 순서는 [트러블슈팅](../troubleshooting/README-ko.md#15-2-windows--음성-입력이-안-된다)에 있다.
 <!-- @endplatform -->
 
 ---

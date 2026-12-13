@@ -98,11 +98,24 @@ pub fn combo_char(scope: Scope, entry: &JamoEntry) -> char {
 }
 
 /// 조합 문자열로 스코프 내 인덱스 찾기 (편집 시 드롭다운 사전 선택).
+///
+/// 첫가끝(`ᄀ`)·호환(`ㄱ`) 어느 표기든 같은 자모로 찾는다 — 가져온 자판의 표기가 달라도
+/// "찾을 수 없음 → 첫 항목(ㄱ)" 으로 조용히 깨지지 않는다.
 pub fn index_of_combo_char(scope: Scope, ch: char) -> Option<u32> {
+    let canon = unim_keymap_common::normalize::canonical_char(to_norm_scope(scope), ch)?;
     list(scope)
         .iter()
-        .position(|e| combo_char(scope, e) == ch)
+        .position(|e| combo_char(scope, e) == canon)
         .map(|i| i as u32)
+}
+
+fn to_norm_scope(scope: Scope) -> unim_keymap_common::normalize::JamoScope {
+    use unim_keymap_common::normalize::JamoScope;
+    match scope {
+        Scope::Cho => JamoScope::Cho,
+        Scope::Jung => JamoScope::Jung,
+        Scope::Jong => JamoScope::Jong,
+    }
 }
 
 #[cfg(test)]
@@ -150,6 +163,17 @@ mod tests {
             let cp = e.conjoining as u32;
             assert!((0x1161..=0x1175).contains(&cp), "conjoining {cp:#x} 중성 영역 밖");
         }
+    }
+
+    #[test]
+    fn combo_char_lookup_accepts_both_notations() {
+        // 초·중성: 첫가끝도 호환과 같은 칸. 종성: 호환 표기도 첫가끝과 같은 칸.
+        assert_eq!(index_of_combo_char(Scope::Cho, '\u{1100}'), index_of_combo_char(Scope::Cho, 'ㄱ'));
+        assert!(index_of_combo_char(Scope::Cho, 'ㄱ').is_some());
+        assert_eq!(index_of_combo_char(Scope::Jung, '\u{1169}'), index_of_combo_char(Scope::Jung, 'ㅗ'));
+        assert_eq!(index_of_combo_char(Scope::Jong, 'ㄱ'), index_of_combo_char(Scope::Jong, '\u{11A8}'));
+        // 표에 없는 글자(옛한글)는 못 찾는다 — 호출자가 보존해야 한다.
+        assert_eq!(index_of_combo_char(Scope::Cho, '\u{1113}'), None);
     }
 
     #[test]

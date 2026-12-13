@@ -15,13 +15,53 @@ use std::io;
 use std::path::PathBuf;
 
 use unim::keystroke::profile::schema::RawProfile;
-use unim::keystroke::profile::{LayoutMetadata, LayoutProfile, RuleSet};
+use unim::keystroke::profile::{
+    build_combined_jamo_map, parse_profile_str, resolve_inherits, LayoutMetadata, LayoutProfile,
+    ProfileRegistry, RuleSet,
+};
 
-/// 사용자 디렉토리의 표준 키맵 저장 위치 — `~/.config/unim/layouts/{name}.json`.
+/// 사용자 자판 폴더 — 엔진의 `ProfileRegistry` 가 읽는 곳과 같다
+/// (`UNIM_CONFIG_DIR` 가 있으면 그 아래, 없으면 `dirs::config_dir()` 의 `unim/layouts/`).
+pub fn layout_user_dir() -> Option<PathBuf> {
+    unim::paths::config_dir().map(|p| p.join("unim").join("layouts"))
+}
+
+/// 프로필 이름이 파일 이름으로 안전한지 — 경로 구분자·`..`·빈 값·허용 밖 문자를 거부한다.
 ///
-/// `dirs::config_dir()`을 사용. 결과 디렉토리는 호출자가 필요 시 생성해야 한다.
+/// 허용: 영문 대소문자·숫자·`_`·`-` (1~64자). 저장 경계에서 마지막으로 막는 검증이라
+/// 다이얼로그 쪽 검사가 빠져도 `../x` 같은 이름으로 폴더 밖에 쓰지 못한다.
+pub fn is_valid_profile_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name != "."
+        && name != ".."
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+}
+
+/// 이름이 자판 폴더 **안**의 파일 이름으로 안전한지 — 경로 구분자·`..`·NUL·제어문자·선행 점·
+/// 빈 값만 거른다. 옛 버전이 만든 허용 밖 문자(한글·공백·별칭 등) 이름의 기존 자판을
+/// 제자리 저장할 수 있게 [`is_valid_profile_name`] 보다 느슨하다(새 이름은 UI 쪽이 엄격 검사).
+pub fn is_safe_file_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 128
+        && !name.starts_with('.')
+        && !name.contains("..")
+        && !name
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'))
+}
+
+/// 사용자 디렉토리의 표준 키맵 저장 위치 — `{layouts}/{name}.json`.
+///
+/// 이름이 [`is_safe_file_name`] 을 통과하지 못하면 `None`. 결과 디렉토리는 호출자가
+/// 필요 시 생성해야 한다.
 pub fn layout_user_path(name: &str) -> Option<PathBuf> {
-    dirs::config_dir().map(|p| p.join("unim").join("layouts").join(format!("{name}.json")))
+    if !is_safe_file_name(name) {
+        return None;
+    }
+    layout_user_dir().map(|d| d.join(format!("{name}.json")))
 }
 
 /// `LayoutProfile`을 `RawProfile`로 역변환.
@@ -70,15 +110,67 @@ pub fn to_pretty_json(profile: &LayoutProfile) -> Result<String, serde_json::Err
 /// 도중 전원 단절·OOM-kill이 발생해도 잘린 JSON이 남지 않는다
 /// (GAP-config-durability-and-write-races-01).
 pub fn save_profile_json(profile: &LayoutProfile) -> Result<PathBuf, SaveError> {
+    if !is_safe_file_name(&profile.name) {
+        return Err(SaveError::InvalidName(profile.name.clone()));
+    }
     let path = layout_user_path(&profile.name).ok_or(SaveError::NoConfigDir)?;
     let json = to_pretty_json(profile).map_err(SaveError::Encode)?;
     unim::atomic_io::atomic_write(&path, json).map_err(SaveError::Io)?;
     Ok(path)
 }
 
+/// 저장 전 검증 — 엔진이 이 프로필을 거부할지 미리 본다.
+///
+/// 저장될 JSON 을 엔진과 같은 경로(`parse_profile_str` → `inherits` 해석 → 조합 맵 빌드)로 한 번
+/// 돌려 본다. 엔진처럼 실제 활성 규칙 세트만 빌드한다 — 꺼진 세트의 문제는 막지 않고
+/// [`inactive_rule_set_warning`] 이 따로 알린다.
+/// 거부 사유(옛한글 미지원·알 수 없는 자모·상속 대상 없음 등)를 사람이 읽을 문장으로 돌려준다.
+pub fn validate_profile(profile: &LayoutProfile, registry: &ProfileRegistry) -> Result<(), String> {
+    let json = to_pretty_json(profile).map_err(|e| e.to_string())?;
+    let parsed = parse_profile_str(&json).map_err(|e| e.to_string())?;
+    let resolved = resolve_inherits(&parsed, registry).map_err(|e| e.to_string())?;
+    build_combined_jamo_map(&resolved).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// 꺼진 규칙 세트까지 켠다고 가정해 빌드했을 때의 거부 사유. 실제 활성 세트가 멀쩡한데(저장·가져오기는
+/// 허용) 꺼진 세트만 깨졌으면 `Some` — 켜는 순간 터질 수 있다는 경고용이다. 문제가 없으면 `None`.
+pub fn inactive_rule_set_warning(profile: &LayoutProfile, registry: &ProfileRegistry) -> Option<String> {
+    let json = to_pretty_json(profile).ok()?;
+    let parsed = parse_profile_str(&json).ok()?;
+    let mut resolved = resolve_inherits(&parsed, registry).ok()?;
+    resolved.active_rule_sets = None;
+    for rs in resolved.rule_sets.values_mut() {
+        rs.active = true;
+    }
+    build_combined_jamo_map(&resolved).err().map(|e| e.to_string())
+}
+
+/// 두벌식(`type` 이 `2bul` 로 시작) 자판은 1행(숫자 행)을 엔진이 읽지 않는다
+/// (`keyboard_map.rs`: 2벌식은 2행부터). 그 행에 한글 자모가 적혀 있으면 효과가 없다는 경고용.
+pub fn has_ignored_row1_hangul(profile: &LayoutProfile) -> bool {
+    if !profile.layout_type.starts_with("2bul") {
+        return false;
+    }
+    let is_hangul = |c: char| {
+        matches!(c as u32, 0x1100..=0x11FF | 0x3130..=0x318F | 0xAC00..=0xD7A3)
+    };
+    profile
+        .layout
+        .upper
+        .row1
+        .iter()
+        .chain(profile.layout.lower.row1.iter())
+        .any(|l| l.chars().any(is_hangul))
+}
+
 #[derive(Debug)]
 pub enum SaveError {
+    /// 엔진이 거부할 내용 — 저장하지 않는다. 값은 사유.
+    Invalid(String),
     NoConfigDir,
+    /// 파일 이름으로 쓸 수 없는 프로필 이름(경로 구분자·`..`·빈 값·허용 밖 문자).
+    InvalidName(String),
     Io(io::Error),
     Encode(serde_json::Error),
 }
@@ -86,7 +178,9 @@ pub enum SaveError {
 impl std::fmt::Display for SaveError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            SaveError::Invalid(why) => write!(f, "{why}"),
             SaveError::NoConfigDir => write!(f, "could not resolve user config directory"),
+            SaveError::InvalidName(n) => write!(f, "invalid profile name: {n:?}"),
             SaveError::Io(e) => write!(f, "io error: {e}"),
             SaveError::Encode(e) => write!(f, "encode error: {e}"),
         }
@@ -186,5 +280,182 @@ mod tests {
             let s = p.to_string_lossy();
             assert!(s.ends_with("unim/layouts/my_layout.json"), "got {s}");
         }
+    }
+
+    #[test]
+    fn profile_name_validation_rejects_path_tricks() {
+        for bad in ["", ".", "..", "../x", "a/b", "a\\b", "x y", "한글", "a.json", "/etc/passwd"] {
+            assert!(!is_valid_profile_name(bad), "{bad:?} 는 거부되어야 함");
+        }
+        // 파일 경계는 더 느슨하되 폴더 탈출은 막는다(옛 이름의 제자리 저장 허용).
+        for bad in ["", ".", "..", "../x", "a/b", "a\\b", "/etc/passwd", ".hid", "a\0b", "a..b"] {
+            assert!(layout_user_path(bad).is_none(), "{bad:?} 경로는 None");
+        }
+        for ok in ["x y", "한글", "3bul390", "a.json"] {
+            assert!(layout_user_path(ok).is_some(), "{ok:?} 는 제자리 저장 가능");
+        }
+        for ok in ["my390", "My_Layout-2", "a"] {
+            assert!(is_valid_profile_name(ok), "{ok:?}");
+        }
+        assert!(!is_valid_profile_name(&"a".repeat(65)));
+    }
+
+    #[test]
+    fn save_profile_json_rejects_bad_name() {
+        let mut p = load_builtin_profile("ko_2bulstd").unwrap();
+        p.name = "../escape".to_string();
+        assert!(matches!(
+            save_profile_json(&p),
+            Err(SaveError::InvalidName(_))
+        ));
+    }
+
+    // ── 저장 영속·검증 (UNIM_CONFIG_DIR 임시 폴더 — 환경변수를 만지므로 직렬화) ──
+
+    use std::sync::Mutex;
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    fn with_temp_config<R>(f: impl FnOnce(&std::path::Path) -> R) -> R {
+        let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let root = std::env::temp_dir().join(format!("unim-kc-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        std::env::set_var("UNIM_CONFIG_DIR", &root);
+        let r = f(&root);
+        std::env::remove_var("UNIM_CONFIG_DIR");
+        let _ = std::fs::remove_dir_all(&root);
+        r
+    }
+
+    /// 모든 내장(한글·영문) — 저장 → 파일 읽기 → 재파싱 후 전 필드(조합·규칙 세트·
+    /// active_rule_sets·key_meta·metadata·layout)가 JSON 으로 같아야 한다.
+    #[test]
+    fn save_roundtrip_all_fields_for_every_builtin() {
+        use unim::keystroke::profile::builtin::BUILTIN_NAMES;
+        with_temp_config(|root| {
+            for name in BUILTIN_NAMES {
+                let mut p = load_builtin_profile(name).unwrap();
+                // 저장 이름은 파일 이름 규칙에 맞게 바꾼다(내장 이름과 겹쳐도 사용자 폴더라 무방).
+                p.name = format!("rt_{name}");
+                let path = save_profile_json(&p).unwrap_or_else(|e| panic!("save {name}: {e}"));
+                assert!(path.starts_with(root), "{name}: 임시 폴더에 저장돼야 함");
+                let txt = std::fs::read_to_string(&path).unwrap();
+                let back = parse_profile_str(&txt).unwrap_or_else(|e| panic!("reparse {name}: {e}"));
+                let a = serde_json::to_value(to_raw(&p)).unwrap();
+                let b = serde_json::to_value(to_raw(&back)).unwrap();
+                assert_eq!(a, b, "{name}: 전 필드 라운드트립");
+                // 한글 자판의 핵심 필드가 실제로 실려 있는지(빈 비교 방지).
+                if p.language == "korean" {
+                    assert!(a.get("combinations").is_some(), "{name}: combinations");
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn roundtrip_covers_rule_sets_active_list_key_meta_metadata() {
+        // 내장 중 규칙 세트·key_meta·metadata 를 가진 자판이 하나 이상 있어야 위 테스트가 의미 있다.
+        use unim::keystroke::profile::builtin::BUILTIN_NAMES;
+        let all: Vec<_> = BUILTIN_NAMES.iter().map(|n| load_builtin_profile(n).unwrap()).collect();
+        assert!(all.iter().any(|p| !p.rule_sets.is_empty()), "rule_sets 가진 내장");
+        assert!(
+            all.iter().any(|p| p.key_meta.is_some()
+                || p.rule_sets.values().any(|r| r.key_meta.is_some())),
+            "key_meta 가진 내장"
+        );
+        assert!(all.iter().any(|p| p.metadata.display_name.is_some()), "metadata 가진 내장");
+        // active_rule_sets(가져온 자판) — 합성 프로필로 직접 라운드트립.
+        let mut p = load_builtin_profile("ko_3bul390").unwrap();
+        let first = p.rule_sets.keys().next().cloned().expect("규칙 세트");
+        p.active_rule_sets = Some(vec![first.clone()]);
+        let back = parse_profile_str(&to_pretty_json(&p).unwrap()).unwrap();
+        assert_eq!(back.active_rule_sets, Some(vec![first]));
+        // 전역 key_meta(context_alt 포함)도 그대로.
+        let mut p = load_builtin_profile("ko_2bulstd").unwrap();
+        p.key_meta = Some(
+            [(
+                "/".to_string(),
+                unim::keystroke::profile::KeyMeta {
+                    vowel_combine_head: Some(false),
+                    context_alt: Some(unim::keystroke::profile::ContextAlt {
+                        when: unim::keystroke::profile::ContextCondition::ChoseongOnly,
+                        to: "ㅗ".into(),
+                        fallback: "/".into(),
+                    }),
+                },
+            )]
+            .into(),
+        );
+        let back = parse_profile_str(&to_pretty_json(&p).unwrap()).unwrap();
+        let (a, b) = (to_raw(&p), to_raw(&back));
+        assert_eq!(serde_json::to_value(&a).unwrap(), serde_json::to_value(&b).unwrap());
+        assert!(back.key_meta.unwrap()["/"].context_alt.is_some());
+    }
+
+    #[test]
+    fn broken_inactive_rule_set_warns_but_does_not_block() {
+        let reg = ProfileRegistry::builtin_only();
+        let broken = || unim::keystroke::profile::RuleSet {
+            active: false,
+            combinations: vec![unim::keystroke::profile::RawTriple {
+                first: "x".into(),
+                second: "ㄱ".into(),
+                result: "ㄲ".into(),
+            }],
+            ..Default::default()
+        };
+        let mut p = load_builtin_profile("ko_3bul390").unwrap();
+        p.active_rule_sets = Some(vec![]);
+        p.rule_sets.clear();
+        p.rule_sets.insert("broken_set".into(), broken());
+        assert!(validate_profile(&p, &reg).is_ok(), "꺼진 세트의 문제는 막지 않는다");
+        assert!(inactive_rule_set_warning(&p, &reg).is_some(), "대신 경고한다");
+        // 켜면 막는다.
+        p.active_rule_sets = Some(vec!["broken_set".into()]);
+        assert!(validate_profile(&p, &reg).is_err());
+        // 멀쩡하면 경고도 없다.
+        let ok = load_builtin_profile("ko_3bul390").unwrap();
+        assert!(inactive_rule_set_warning(&ok, &reg).is_none());
+    }
+
+    #[test]
+    fn validate_profile_accepts_builtins_and_rejects_bad_content() {
+        let reg = ProfileRegistry::builtin_only();
+        for n in ["ko_2bulstd", "ko_3bul390", "ko_3bul_anmatae", "en_qwerty"] {
+            let p = load_builtin_profile(n).unwrap();
+            validate_profile(&p, &reg).unwrap_or_else(|e| panic!("{n}: {e}"));
+        }
+        // 알 수 없는 자모.
+        let mut p = load_builtin_profile("ko_3bul390").unwrap();
+        p.combinations.as_mut().unwrap().cho.push(unim::keystroke::profile::RawTriple {
+            first: "x".into(),
+            second: "ㄱ".into(),
+            result: "ㄲ".into(),
+        });
+        assert!(validate_profile(&p, &reg).is_err());
+        // 옛한글.
+        let mut p = load_builtin_profile("ko_3bul390").unwrap();
+        p.combinations.as_mut().unwrap().cho.push(unim::keystroke::profile::RawTriple {
+            first: "\u{1113}".into(),
+            second: "ㄱ".into(),
+            result: "ㄲ".into(),
+        });
+        assert!(validate_profile(&p, &reg).is_err());
+        // 없는 상속 대상.
+        let mut p = load_builtin_profile("ko_2bulstd").unwrap();
+        p.inherits = Some("no_such_base".into());
+        assert!(validate_profile(&p, &reg).is_err());
+    }
+
+    #[test]
+    fn two_beol_row1_hangul_is_flagged() {
+        let mut p = load_builtin_profile("ko_2bulstd").unwrap();
+        assert!(!has_ignored_row1_hangul(&p));
+        p.layout.lower.row1[0] = "ㄱ".into();
+        assert!(has_ignored_row1_hangul(&p));
+        // 세벌식은 1행을 쓴다.
+        let mut q = load_builtin_profile("ko_3bul390").unwrap();
+        q.layout.lower.row1[0] = "ㄱ".into();
+        assert!(!has_ignored_row1_hangul(&q));
     }
 }

@@ -7,12 +7,21 @@ unim\-keymap\-studio \- view and edit UNIM Hangul keymaps
 .SH DESCRIPTION
 \fBunim\-keymap\-studio\fR is a GTK4 + libadwaita tool for the UNIM
 (Universal Next\-generation Input Method) engine. It opens any v1, v2 or
-v3 Hangul keymap profile \(em built\-in or user\-defined \(em and shows the
-4\(mu\fIN\fR key layout with an Upper/Lower toggle and per\-key metadata.
+v3 keymap profile \(em built\-in or user\-defined \(em chosen from the
+profile drop\-down in the header bar.
 .PP
-You can edit individual keys, cho/jung/jong combinations, rule sets and
-the moachigi marker. Results are saved to \fI~/.config/unim/layouts/\fR so
-they are immediately picked up by the rest of UNIM.
+The window has four tabs: \fBBasic\fR (language, name, metadata, moachigi
+marker), \fBKeyboard\fR (click a key to edit its lower/upper label),
+\fBCombinations\fR (cho/jung/jong combinations) and \fBExtended\fR (rule
+sets and key metadata). Built\-in profiles are read\-only; use \fBSave As\fR
+to keep a copy. New, Duplicate, Import and Export are in the menu.
+.PP
+Results are saved to \fI~/.config/unim/layouts/\fR and the UNIM daemon
+reloads that folder by itself within a second or two. When there are
+unsaved changes, closing the window, switching profile, or creating,
+duplicating or importing a profile asks whether to save, discard or cancel.
+Names must use only letters, digits, \fB_\fR and \fB\-\fR, and may not
+collide with a built\-in name or alias.
 .SH OPTIONS
 .TP
 .B \-\-help

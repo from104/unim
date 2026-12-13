@@ -8,6 +8,10 @@ pub mod globals;
 pub mod key_gate;
 /// 상황 알림(토스트) 순수 로직 — 게이트·문구·보류 슬롯. Linux 에서도 단위 테스트 가능하도록 cfg 미게이트.
 pub mod toast_bridge;
+/// 조합 selection 스타일(끝-caret/전체 range) 순수 판정. cfg 미게이트(Linux 시험).
+pub mod selection_style;
+/// 음성 입력(Windows) TSF 쪽 순수 판정 — 커밋 게이트 순서·키 멈춤 힌트. cfg 미게이트(Linux 시험).
+pub mod voice_gate;
 
 #[cfg(windows)]
 mod app_tiers;
@@ -32,6 +36,8 @@ mod key_handler;
 #[cfg(windows)]
 mod lang_bar;
 #[cfg(windows)]
+mod mode_sync;
+#[cfg(windows)]
 mod popup_ipc;
 #[cfg(windows)]
 mod preedit_window;
@@ -49,6 +55,8 @@ mod synth_input;
 mod text_service;
 #[cfg(windows)]
 mod ui_element;
+#[cfg(windows)]
+mod voice_commit;
 
 #[cfg(windows)]
 use std::sync::atomic::{AtomicUsize, Ordering};

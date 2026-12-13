@@ -148,28 +148,54 @@ vi/vim 명령 모드 진입(`Esc`), CLI 도구의 슬래시 명령(`/`) 등을
 - **의미론**: `enabled`가 마스터 게이트. forward/reverse 토글은 각 방향 플래그만
   반전하며, 실제 교정은 `enabled`가 켜졌을 때만 발동한다(현행 시멘틱 유지).
 
-### 3.13 음성 입력 토글 단축키 (Linux 전용)
+### 3.13 음성 입력 토글 단축키 (Linux·Windows)
 
 단축키 하나로 음성 입력(`org.atit.unim.Voice` 서비스)을 켜고 끈다. 설정
-`engine.voice.toggle_keys`(`Vec<String>`, **기본 `["Super+Shift+A"]`**, CLI/D-Bus 키
+`engine.voice.toggle_keys`(`Vec<String>`, **기본값은 모든 플랫폼 `["Ctrl+Shift+Insert"]`**(2026-12-12 Linux 도 Windows 와 통일, `src/config.rs`), CLI/D-Bus 키
 `voice_toggle_keys`, GUI 일반 페이지 "음성 입력"). 표기·**수정자 정확 일치** 규약은 §3.12
 ATF 토글 단축키와 같다(`InputEngine::parse_atf_hotkey` 공유 — Enter 의 정식 이름은 `Enter`,
-`Return` 아님. 기본값의 `A` 는 글자 키라 Shift 도 정확 일치에 포함된다: Super+Shift+A 만 매칭하고
-A·Shift+A·Super+A·Super+Shift+Alt+A 는 통과한다). 비우면 단축키를 쓰지 않는다. 구설정(필드 부재)은 기본값으로 로드된다.
+`Return` 아님. 수정자는 정확 일치라 Ctrl+Shift+Insert 만 매칭하고
+Insert·Shift+Insert(붙여넣기)·Ctrl+Insert(복사)·Ctrl+Alt+Shift+Insert 는 통과한다). 비우면 단축키를 쓰지 않는다. 구설정(필드 부재)은 기본값으로 로드된다.
 
 - **매칭 위치**: 입력 모드(한글/영문)와 무관하게 **항상 키를 소비**한다(앱에 전달 안 됨).
   수정자 조합 표기(기본값 포함)는 **팝업 분기보다 먼저** 본다 — 팝업이 모르는 키를 닫고
-  재처리하거나 글자 키를 입력으로 돌려 Super+Shift+A 같은 조합이 새 버리기 때문이다(팝업은
+  재처리하거나 글자 키를 입력으로 돌려 Ctrl+Shift+Insert 같은 조합이 새 버리기 때문이다(팝업은
   그대로 열려 있고 키만 소비). 수정자 없는 표기는 팝업 키와 겹칠 수 있어 종전처럼 팝업이 우선하며,
   ATF 핫키 분기 바로 뒤·Ctrl/Alt/Super 단축키 가드 앞에서 매칭한다.
-- **호스트 옵트인**: `InputEngine::new` 는 음성 핫키 목록이 비어 있다. Linux 데몬만
-  `set_voice_hotkeys(config)`(엔진 생성 직후·설정 리로드마다)로 켠다 — Windows
-  TSF/IMM32·capi 가 Super+Shift+A 를 엔진에서 조용히 삼키지 않게 하는 장치다.
+- **호스트 옵트인**: `InputEngine::new` 는 음성 핫키 목록이 비어 있다. Linux 데몬이
+  `set_voice_hotkeys(config)`(엔진 생성 직후·설정 리로드마다)로 켜서 엔진이 토글 조합을 소비한다.
+  Windows TSF 도 `set_voice_hotkeys` 를 부르지만(키 중단 설정을 반영하려는 것) 곧바로
+  `clear_voice_hotkeys` 로 토글 조합은 끈다(아래 Windows 항) — Windows 의 토글은 `unim-voice` 의
+  전역 `RegisterHotKey` 가 맡는다. IMM32·capi 는 호출하지 않아 조합을 엔진에서 조용히 삼키지 않는다(TSF 호출 지점: `voice_commit.rs`·`voice_gate.rs`).
   데몬도 **음성 입력 서비스가 이 세션에 있을 때만** 켠다 — 엔진 워커 시작과 설정 리로드 때
   `voice_client::refresh_available()` 가 세션 버스의 `NameHasOwner`·`ListActivatableNames` 로
   확인하고, 없으면 `clear_voice_hotkeys()` 로 꺼서 조합을 앱에 넘긴다(서비스가 없는 PC 에서
   키만 먹고 아무 일도 안 일어나는 것 방지). 서비스를 나중에 설치하면 데몬 재시작이나 설정
   저장 뒤부터 켜진다.
+- **Windows (0.5.0)**: Linux 와 같은 기능이며 구조만 다르다. 음성 프로세스 `unim-voice.exe`
+  (별도 선택 설치 MSI `unim-voice-<버전>-x64.msi`)는 허브 `unim-popup-win` 이 띄우고 감시한다
+  (`voice_proc.rs` — 죽으면 간격을 두고 다시 띄운다). 허브·음성 프로세스·TSF 는 named pipe 로
+  통신하며 와이어 계약은 [`voice-windows-wire.md`](voice-windows-wire.md) 에 있다. TSF 는 포커스·블러를
+  허브에 알리고 허브가 시킨 글자 확정(commit)을 한다. 허브는 `role=voice` 를 **자기가 띄운 자식 pid**의
+  연결에서 온 `hello` 만 인정한다(수동 디버그 실행은 예외로, 연결한 프로세스의 실행 파일이 설치 폴더의
+  `unim-voice.exe` 와 같을 때도 인정한다 — `voice_hub::verify_voice_pid`). **커밋 게이트**(`voice_logic::commit_gate`, 모두 통과해야 확정): ① 포커스가 있을 것,
+  ② 비밀번호 칸이 아닐 것(크로미엄 비밀번호 칸 포함 — 거절 사유 `password`), ③ 포그라운드 창이 마지막
+  focus 의 창일 것, ④ 그 창의 소유 프로세스가 focus 연결의 pid 와 같을 것(UWP 프레임 호스트
+  `ApplicationFrameHost.exe` 만 예외), ⑤ 글자 수가 4096 이하일 것(`MAX_COMMIT_CHARS`, 초과는 `edit_failed`).
+  기본 토글 키는 Windows 가 `Ctrl+Shift+Insert`(`src/config.rs` 의 플랫폼 분기 — Win 조합은 셸이,
+  Ctrl+Alt+글자는 Word 단축키가 쓰므로 피했다), Linux 도 같은 `Ctrl+Shift+Insert` 로 통일했다(2026-12-12). Windows 의 토글은 엔진이 아니라 `unim-voice` 의 전역 `RegisterHotKey` 가 맡는다 — TSF 는 `voice_commit::setup_engine` 에서 `set_voice_hotkeys`(키 중단 설정 반영) 뒤 곧바로 `clear_voice_hotkeys` 를 불러, 엔진이 토글 조합을 소비하지 않게 한다. 마이크가 Windows 개인 정보 설정으로
+  막혀 있으면 음성 막대가 안내를 띄우고 누르면 `ms-settings:privacy-microphone` 을 연다.
+  **듣는 중 포커스 이동 멈춤**(듣는 중에는 `key_interrupt = stop` 일 때, 처리 중에는 늘 — Linux 와 같은 규칙): 허브 혼자 판정한다
+  (`voice_logic::FocusMoveGuard`). 포커스 주인은 `(연결, 최상위 창 hwnd, 문서 doc)` — `doc` 은 TSF 가 `focus` 에
+  싣는 `ITfDocumentMgr` 식별값이라 같은 창 안의 다른 칸 이동도 가린다(Linux `(context_id, window_id)` 대응).
+  주인과 다른 focus 는 곧바로, 주인의 blur(또는 blur 없는 연결 끊김) 뒤 300ms(`FOCUS_OUT_GRACE`) 안에 같은 주인으로
+  돌아오지 않으면 `interrupt` 를 보낸다(점검은 500ms tick, 유예가 지난 뒤 온 focus 도 멈춤). 주인은 연결 id 가 아니라
+  커널 pid 로 가린다(TSF 가 파이프를 다시 이어도 같은 칸). `doc` 에는 포커스 자식 창도 섞는다 — CUAS(일반 Win32
+  컨트롤)는 여러 EDIT 이 문서 하나를 같이 쓰기 때문이다. 음성 상태가 `listening`·`processing` 이 아니게 되거나 음성
+  프로세스가 다시 붙으면 후보를 지운다(지난 세션의 이탈이 다음 세션을 멈추지 않게). **처리 중**(`processing` — 듣는 중 한 구간
+  인식이든 Esc·단축키·막대로 끈 뒤의 마무리든)에는 `key_interrupt` 와 무관하게 늘 지켜, 앞 칸에서 한 말이 새로 누른
+  칸에 들어가지 않게 그 구간을 버린다(`voice_logic::focus_move_should_stop`, Linux `voice_client::focus_move_should_stop`
+  과 같은 규칙 — `stopping` 은 보지 않는다).
 
 #### 3.13.1 모델이 없을 때와 모델 받기 (0.5.0)
 
@@ -203,9 +229,9 @@ A·Shift+A·Super+A·Super+Shift+Alt+A 는 통과한다). 비우면 단축키를
   기본 우회(`_bypassCombo`)하므로 `_matchesAtfHotkey` 가 `engine.voice.toggle_keys` 도 보고
   우회를 건너뛰어 일반 ProcessKeyEvent 경로로 보낸다(캐시된 config 의 JSON 필드 사용).
   Wayland 프런트는 Super 를 X11 Mod4(`1 << 6`)로 보낸다(종전 `1 << 26` 은 데몬이 못 읽어
-  Super 조합이 전혀 안 먹었다). GTK3/4 의 글자 핫키(`Super+Shift+A`)는 소문자 keyval 로 저장하고
+  Super 조합이 전혀 안 먹었다). GTK3/4 의 글자 핫키(예: `Super+Shift+A`)는 소문자 keyval 로 저장하고
   이벤트 keyval 도 `gdk_keyval_to_lower` 로 낮춰 비교한다(Shift·CapsLock 에 keyval 대소문자가 바뀜).
-- **Windows**: 미구현. 엔진이 핫키를 켜지 않으므로 해당 조합은 종전대로 앱에 통과한다.
+- **Windows**: 엔진 핫키를 쓰지 않는다 — 토글은 `unim-voice` 의 전역 `RegisterHotKey`(기본 `Ctrl+Shift+Insert`)가 맡고, TSF 는 엔진 핫키를 켰다가 곧바로 비운다(§3.13 Windows 단락).
 
 #### 음성 인식 모델 (`engine.voice.model`)
 
@@ -303,8 +329,8 @@ ATF 비프와 겹치지 않게 높이가 다른 두 음이다. 시작음은 **�
   대기열이 차면 데몬 연결 전체가 교착할 수 있다).
 - **엔진은 D-Bus 를 모른다**: 호스트가 `set_voice_active(bool)` 로 알리고(데몬은 키마다 갱신 —
   컨텍스트가 몇 개든 값이 같다), `press_key` 가 세운 `pending_voice_stop` 을 `take_voice_stop()`
-  으로 드레인한다(`take_voice_toggle` 과 같은 out-of-band 채널). 호스트가 안 켜면(Windows 등)
-  영구히 거짓이다. 키 반복(홀드)도 소비하고 신호를 세운다(`Stop` 은 멱등).
+  으로 드레인한다(`take_voice_toggle` 과 같은 out-of-band 채널). 호스트가 안 켜면
+  영구히 거짓이다(Windows 는 TSF 가 허브의 `voice_active` 를 받아 켠다). 키 반복(홀드)도 소비하고 신호를 세운다(`Stop` 은 멱등).
 - **상태 공급**: 데몬 `voice_client::spawn_state_watcher` 가 서비스의 `StateChanged` 와
   `NameOwnerChanged` 를 구독해 전역 플래그(`voice_client::is_active`)를 갱신한다. 시작 시 소유자가
   있으면 `State` 를 한 번 읽고, 서비스가 사라지면 거짓으로 내린다. 서비스를 활성화하지 않는다.

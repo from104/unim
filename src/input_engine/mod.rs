@@ -65,6 +65,39 @@ mod tests_surrounding_contract;
 #[cfg(test)]
 mod tests_surrounding_word;
 
+/// 룰 B (`key_meta.context_alt`) 의 `to` 한 글자를 **이 자판이 그 키로 내는 자모**로 해석한다.
+///
+/// `to` 는 호환 자모(`ㅅ`)로 적히는 경우가 많아 역할(초성/종성)이 글자에 없다. 자판 종류와 그 키의
+/// 평소 자모(`normal`)로 가른다.
+/// - 두벌식: 종성 키가 따로 없고 조합기가 초성→종성을 정하므로 자음은 초성이다
+///   (명시 종성 자모가 오면 같은 자음의 초성으로 바꾼다).
+/// - 세벌식: 그 키가 평소 **종성**을 내는 키면 자음 `to` 는 종성이다(초성·종성이 서로 다른 키에 있으므로
+///   종성 키 자리를 이어받는다). 평소 초성·중성 키면 호환 자음은 초성, 명시 종성 자모는 종성.
+///
+/// `to` 가 한 글자가 아니거나 자모가 아니면 `None` — 호출자가 키맵의 평소 자모를 쓴다.
+pub(crate) fn resolve_context_alt_jamo(
+    to: &str,
+    composer_type: ComposerType,
+    normal: Option<crate::hangul::jamo::JamoEnum>,
+) -> Option<crate::hangul::jamo::JamoEnum> {
+    use crate::hangul::jamo::JamoEnum;
+    let mut chars = to.chars();
+    let (t, None) = (chars.next()?, chars.next()) else {
+        return None;
+    };
+    let jamo = crate::keystroke::KeyboardMap::char_to_jamo(t, true)
+        .filter(|j| !matches!(j, JamoEnum::Special(_)))?;
+    Some(match (composer_type, jamo) {
+        (ComposerType::TwoBul, JamoEnum::Jong(jg)) => {
+            jg.to_cho().map(JamoEnum::Cho).unwrap_or(jamo)
+        }
+        (ComposerType::ThreeBul, JamoEnum::Cho(c)) if matches!(normal, Some(JamoEnum::Jong(_))) => {
+            c.to_jong().map(JamoEnum::Jong).unwrap_or(jamo)
+        }
+        _ => jamo,
+    })
+}
+
 /// Config로부터 `HangulInputContext`를 구성.
 ///
 /// 우선 `ProfileRegistry`로 `effective_layout_name()`에 해당하는 프로필을 찾고
@@ -72,11 +105,16 @@ mod tests_surrounding_word;
 /// 생성. 어떤 단계라도 실패하면 enum 기반 legacy 경로로 안전 폴백한다.
 ///
 /// 폴백이 발생하면 stderr에 원인을 기록하되, 엔진 시작은 계속한다.
-fn build_korean_context(config: &Config, fallback_type: ComposerType) -> HangulInputContext {
-    use crate::keystroke::profile::{resolve_inherits, ProfileRegistry};
+///
+/// 레지스트리를 주입받는다 — 엔진 구성 한 번에 사용자 자판 폴더를 한 번만 스캔하려는 것.
+pub(crate) fn build_korean_context(
+    registry: &crate::keystroke::profile::ProfileRegistry,
+    config: &Config,
+    fallback_type: ComposerType,
+) -> HangulInputContext {
+    use crate::keystroke::profile::resolve_inherits;
 
     let name = config.engine.korean.effective_layout_name();
-    let registry = ProfileRegistry::new();
 
     let Some(raw) = registry.find_raw(&name) else {
         eprintln!(
@@ -86,7 +124,7 @@ fn build_korean_context(config: &Config, fallback_type: ComposerType) -> HangulI
         return HangulInputContext::new(fallback_type);
     };
 
-    let mut resolved = match resolve_inherits(&raw, &registry) {
+    let mut resolved = match resolve_inherits(&raw, registry) {
         Ok(p) => p,
         Err(e) => {
             eprintln!(

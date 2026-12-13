@@ -21,3 +21,5 @@ meta_tags: Tags
 no_profile_selected: Select a profile
 heatmap_cell_a11y: "%{errors} errors out of %{attempts} attempts"
 key_cell_a11y_with_han: "%{eng} — %{han}"
+kbv_key_hanja: Hanja
+kbv_key_hangul: Han/Eng

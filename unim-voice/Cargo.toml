@@ -44,6 +44,9 @@ rustls = { version = "0.23", default-features = false, features = ["ring", "std"
 rustls-native-certs = "0.8"
 webpki-roots = "0.26"
 sha2 = "0.10"
+# 허브 와이어(wire.rs)·Windows 파이프 전송. 워크스페이스 루트와 같은 요구 — 새 크레이트 없음.
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
 
 # 서비스 모드(--serve)·마이크 캡처·D-Bus 커밋은 Unix 전용. Windows 는 S0 에서 --wav·--list-devices 만(plan §3.2).
 [target.'cfg(unix)'.dependencies]
@@ -53,6 +56,26 @@ unim-dbus = { path = "../unim-dbus" }
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
 zbus = { version = "4", default-features = false, features = ["tokio"] }
 
-# --probe-hotkey (RegisterHotKey). popup-win 과 같은 windows 0.62.
+# Windows: 단축키(RegisterHotKey)·WASAPI 캡처·신호음(PlaySoundW)·허브 파이프. popup-win 과 같은 windows 0.62.
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Console",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+# VERSIONINFO 임베드(build.rs, build-support/version_rc.rs). popup-win 과 같다.
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "2"

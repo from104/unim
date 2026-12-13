@@ -162,8 +162,8 @@ Wayland input-method-v2 + virtual-keyboard-v1 프로토콜 서버.
 순수 Wayland 세션(KDE Plasma Wayland, Sway, Hyprland 등)에 필요합니다.
 
 %package desktop
-Summary:        UNIM Korean IME — desktop UI (tray indicator, settings, popups)
-Summary(ko):    UNIM 한글 입력기 — 데스크톱 UI (트레이, 설정, 팝업)
+Summary:        UNIM Korean IME — desktop UI (tray indicator, popups)
+Summary(ko):    UNIM 한글 입력기 — 데스크톱 UI (트레이, 팝업)
 Requires:       %{name}-common = %{version}-%{release}
 Recommends:     %{name}-im-gtk
 # 구 rpm 3분할(0.3.0 spec 의 indicator / settings(GTK) / popup-service) 승계.
@@ -175,13 +175,12 @@ Obsoletes:      unim-gui-qt < 0.3.0
 
 %description desktop
 GTK4 desktop user-interface bundle for non-GNOME desktops (KDE Plasma, Xfce,
-Cinnamon, MATE). Bundles the tray indicator (StatusNotifierItem), the
-unim-settings-gtk settings dialog (Adw.PreferencesWindow) and the D-Bus
+Cinnamon, MATE). Bundles the tray indicator (StatusNotifierItem) and the D-Bus
 activated popup service for hanja/special-character/emoji popups.
 
 %description desktop -l ko
-비-GNOME 데스크톱용 GTK4 UI 번들: 트레이 인디케이터, unim-settings-gtk 설정
-대화상자, D-Bus 활성화 팝업 서비스(한자/특수문자/이모지).
+비-GNOME 데스크톱용 GTK4 UI 번들: 트레이 인디케이터,
+D-Bus 활성화 팝업 서비스(한자/특수문자/이모지).
 
 %package settings
 Summary:        UNIM Korean IME — settings app & first-run wizard (Slint)
@@ -330,7 +329,6 @@ fi
 if [ "$1" -eq 0 ]; then
     _user="$(logname 2>/dev/null || echo root)"
     pkill -u "$_user" -x unim-indicator 2>/dev/null || :
-    pkill -u "$_user" -f '(^|/)unim-settings-gtk( |$)' 2>/dev/null || :
 fi
 
 %preun settings
@@ -415,10 +413,6 @@ fi
 %{_sysconfdir}/xdg/autostart/io.github.from104.unim.Indicator.desktop
 %{_datadir}/icons/hicolor/scalable/apps/io.github.from104.unim.Indicator.svg
 %{_mandir}/man1/unim-indicator.1*
-%{_bindir}/unim-settings-gtk
-%{_datadir}/applications/io.github.from104.unim.Settings.desktop
-%{_datadir}/icons/hicolor/scalable/apps/io.github.from104.unim.Settings.svg
-%{_mandir}/man1/unim-settings-gtk.1*
 %{_bindir}/unim-popup-service
 %{_datadir}/dbus-1/services/org.atit.unim.PopupService.service
 %{_mandir}/man1/unim-popup-service.1*
@@ -457,15 +451,24 @@ fi
 # ─── Changelog ───────────────────────────────────────────────────────────────
 
 %changelog
-* Tue Dec 08 2026 from104 <from104@gmail.com> - 0.5.0-1
-- Voice input (Linux, optional unim-voice package): on-device speech
-  recognition typed into the focused field, Super+Shift+A toggle, always-on
-  voice bar, model download with consent in Settings and unim-cli, model and
-  compute device choice.
+* Sun Dec 13 2026 from104 <from104@gmail.com> - 0.5.0-1
+- Voice input (Linux and Windows, optional unim-voice package): speech is
+  recognized on this computer only and typed into the focused field.
+  Ctrl+Shift+Insert toggles it on both platforms; always-on voice bar;
+  recognition model (Cohere Transcribe 2.0 or Nano) downloaded with consent in
+  Settings or unim-cli; model and compute device choice. On Windows it ships
+  as a separate optional MSI.
 - New D-Bus method CommitExternalText for external input sources.
-- Fixes: XIM composing text in transparent windows and commit order during
-  external input, GNOME Chromium repeated-jamo preedit, GNOME 50 panel icon
-  errors, daemon --replace on another session bus.
+- Windows: "all windows share Korean/English state" (mode_sharing: Global) now
+  works; sandboxed UWP apps keep their own state.
+- Auto-correct no longer converts English words while they are being typed (it
+  waits for Space), and follows the same composition rules as typing.
+- Fixes: Ctrl shortcuts and Wayland Enter during composition, XIM composing
+  text in transparent windows and Shift mid-composition, uncombinable jamo
+  runs, custom layouts, GNOME Chromium repeated-jamo preedit, GNOME 50 panel
+  icon errors, daemon --replace on another session bus.
+- Removed the legacy GTK settings app unim-settings-gtk; use unim-settings
+  (Slint) on Linux and Windows.
 
 * Fri Nov 20 2026 from104 <from104@gmail.com> - 0.4.5-1
 - Hanja: convert the word just typed, a selected Hangul word, or the word under

@@ -4,10 +4,18 @@
 //! 매크로가 만든 별도 backend에도 같은 로케일을 적용해야 한다. 두 매크로는
 //! 각각 자기 static을 쓰므로 한쪽만 설정하면 다른 쪽이 영어로 남는다.
 
-/// `LANG` → `LC_ALL` 순으로 검사, `ko*`이면 `"ko"`, 그 외 `"en"`.
+/// `LC_ALL` → `LC_MESSAGES` → `LANG` 순(POSIX 우선순위)으로 **비어 있지 않은** 첫 값을
+/// 보고, `ko*`이면 `"ko"`, 그 외 `"en"`.
 pub fn detect_locale() -> &'static str {
-    let lang = std::env::var("LANG")
-        .or_else(|_| std::env::var("LC_ALL"))
+    locale_from(|k| std::env::var(k).ok())
+}
+
+/// 환경 조회 함수를 주입받는 순수 판정부 — 테스트용으로 분리.
+fn locale_from(get: impl Fn(&str) -> Option<String>) -> &'static str {
+    let lang = ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .into_iter()
+        .filter_map(get)
+        .find(|v| !v.is_empty())
         .unwrap_or_default();
     if lang.to_ascii_lowercase().starts_with("ko") {
         "ko"
@@ -22,4 +30,31 @@ pub fn detect_locale() -> &'static str {
 /// 호출해야 한다 — 매크로마다 static이 분리되어 있기 때문.
 pub fn init_locale() {
     rust_i18n::set_locale(detect_locale());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::locale_from;
+    use std::collections::HashMap;
+
+    fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+        let m: HashMap<String, String> = pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        move |k| m.get(k).cloned()
+    }
+
+    #[test]
+    fn lc_all_beats_lang() {
+        assert_eq!(locale_from(env(&[("LC_ALL", "en_US.UTF-8"), ("LANG", "ko_KR.UTF-8")])), "en");
+        assert_eq!(locale_from(env(&[("LC_ALL", "ko_KR.UTF-8"), ("LANG", "en_US.UTF-8")])), "ko");
+    }
+
+    #[test]
+    fn lc_messages_beats_lang_and_empty_is_skipped() {
+        assert_eq!(locale_from(env(&[("LC_MESSAGES", "ko_KR.UTF-8"), ("LANG", "en_US.UTF-8")])), "ko");
+        assert_eq!(locale_from(env(&[("LC_ALL", ""), ("LANG", "ko_KR.UTF-8")])), "ko");
+        assert_eq!(locale_from(env(&[])), "en");
+    }
 }

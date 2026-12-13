@@ -451,9 +451,11 @@ export component SettingsWindow inherits Window {
     in-out property <string> auto-english-keys;
     in-out property <bool> toggle-announce-beep;
     in-out property <bool> ignore-key-repeat;
-    // 음성 입력 토글 단축키 (Linux 전용 기능 — voice-supported 일 때만 카드 노출, 비우면 사용 안 함).
+    // 음성 입력 토글 단축키 (voice-supported 일 때만 카드 노출, 비우면 사용 안 함).
     in-out property <string> voice-toggle-keys;
     in property <bool> voice-supported: false;
+    // Windows: 음성 입력 모듈(unim-voice MSI)이 없으면 카드의 조작을 막고 안내 문구를 보인다.
+    in property <bool> voice-module-missing: false;
     // 음성 입력 연산 장치(engine.voice.backend): 0=자동 1=GPU 2=CPU. GPU 없음이 확인되면 잠근다(값은 그대로).
     in-out property <int> voice-backend-index;
     in-out property <[string]> voice-backend-options;
@@ -1167,22 +1169,30 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
-                    // ── 음성 입력 (Linux 전용) — 토글 단축키 ──
+                    // ── 음성 입력 — 토글 단축키 ──
                     if root.current-page == 0 && root.voice-supported: Card {
                         title: @tr("음성 입력");
                         Text {
-                            text: @tr("지정한 키를 누르면 음성 입력을 켜거나 끕니다. 비워 두면 사용하지 않습니다. Super+Shift+A 처럼 수정자 조합도 쓸 수 있으며, 한글·영문 모드와 관계없이 동작하고 이 키는 앱으로 전달되지 않습니다.");
+                            text: @tr("지정한 키를 누르면 음성 입력을 켜거나 끕니다. 비워 두면 사용하지 않습니다. Ctrl+Shift+Insert 처럼 수정자 조합도 쓸 수 있으며, 한글·영문 모드와 관계없이 동작하고 이 키는 앱으로 전달되지 않습니다.");
+                            font-size: Tokens.font-caption;
+                            wrap: word-wrap;
+                            color: Tokens.caption-color;
+                        }
+                        Text {
+                            visible: root.voice-module-missing;
+                            text: @tr("음성 입력 모듈이 설치돼 있지 않아요 (unim-voice MSI)");
                             font-size: Tokens.font-caption;
                             wrap: word-wrap;
                             color: Tokens.caption-color;
                         }
                         SettingRow {
                             title: @tr("음성 입력 토글 단축키");
-                            description: @tr("기본값은 Super+Shift+A 입니다. 음성 입력 서비스(unim-voice)가 설치돼 있어야 합니다. 음성 입력 중에 Esc 를 눌러도 멈춥니다.");
+                            description: @tr("음성 입력 서비스(unim-voice)가 설치돼 있어야 합니다. 음성 입력 중에 Esc 를 눌러도 멈춥니다.");
                             LineEdit {
+                                enabled: !root.voice-module-missing;
                                 min-width: 220px;
                                 text <=> root.voice-toggle-keys;
-                                placeholder-text: @tr("예: Super+Shift+A, Super+F10");
+                                placeholder-text: @tr("예: Ctrl+Shift+Insert, Super+F10");
                                 accessible-label: @tr("음성 입력 토글 단축키");
                                 edited => { root.auto-save(); }
                             }
@@ -1191,6 +1201,7 @@ export component SettingsWindow inherits Window {
                             title: @tr("화면에 음성 막대 띄우기");
                             description: @tr("마이크·톱니 버튼이 있는 작은 막대를 화면에 늘 띄웁니다. 끌어서 옮길 수 있습니다. 끄면 듣는 동안의 큰 막대만 뜹니다.");
                             Switch {
+                                enabled: !root.voice-module-missing;
                                 checked <=> root.voice-bar-visible;
                                 accessible-label: @tr("화면에 음성 막대 띄우기");
                                 toggled => { root.auto-save(); }
@@ -1200,6 +1211,7 @@ export component SettingsWindow inherits Window {
                             title: @tr("켜고 끌 때 신호음");
                             description: @tr("음성 입력을 켤 때와 끌 때 소리로 알립니다. 다음에 켤 때부터 적용됩니다.");
                             Switch {
+                                enabled: !root.voice-module-missing;
                                 checked <=> root.voice-beep;
                                 accessible-label: @tr("켜고 끌 때 신호음");
                                 toggled => { root.auto-save(); }
@@ -1209,6 +1221,7 @@ export component SettingsWindow inherits Window {
                             title: @tr("음성 중 키를 치면");
                             description: @tr("글자·Space·Backspace·Enter·화살표 같은 키(와 Ctrl/Alt/Super 단축키)를 치면 음성 입력을 멈추고, 아직 입력되지 않은 마지막 구간은 버립니다. 이미 입력된 글은 그대로이고 키는 평소처럼 처리됩니다. 다른 칸이나 창으로 옮겨도 멈춥니다. Shift·한/영·한자·F1~F12 키는 무시하고 계속 듣습니다.");
                             ComboBox {
+                                enabled: !root.voice-module-missing;
                                 min-width: 200px;
                                 model: [@tr("멈춤"), @tr("계속 듣기")];
                                 current-index <=> root.voice-key-interrupt-index;
@@ -1220,6 +1233,7 @@ export component SettingsWindow inherits Window {
                             title: @tr("마이크");
                             description: @tr("음성 입력에 쓸 마이크입니다. 고른 마이크가 없어지면 시스템 기본으로 받습니다. 다음에 켤 때부터 적용됩니다.");
                             ComboBox {
+                                enabled: !root.voice-module-missing;
                                 min-width: 240px;
                                 model: root.voice-microphone-options;
                                 current-index <=> root.voice-microphone-index;
@@ -1231,8 +1245,8 @@ export component SettingsWindow inherits Window {
                             title: @tr("연산 장치");
                             description: root.voice-backend-locked ? Tr.voice-backend-no-gpu : Tr.voice-backend-desc;
                             ComboBox {
+                                enabled: !root.voice-module-missing && !root.voice-backend-locked;
                                 min-width: 200px;
-                                enabled: !root.voice-backend-locked;
                                 model: root.voice-backend-options;
                                 current-index <=> root.voice-backend-index;
                                 accessible-label: @tr("연산 장치");
@@ -1243,6 +1257,7 @@ export component SettingsWindow inherits Window {
                             title: @tr("인식 모델");
                             description: Tr.voice-model-desc;
                             ComboBox {
+                                enabled: !root.voice-module-missing;
                                 min-width: 200px;
                                 model: root.voice-model-options;
                                 current-index <=> root.voice-model-index;

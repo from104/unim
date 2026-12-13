@@ -21,10 +21,14 @@ use unim::keystroke::profile::LayoutProfile;
 
 use unim_keymap_common::keyboard_widget::KeyStat;
 
+use crate::text_norm::nfc_hangul;
+
 #[derive(Debug, Default, Clone, Copy)]
 pub struct Stats {
-    /// 정확도/오타율 계산용 — 음절/글자 단위 (target 기준).
+    /// 정확도 분모 = 정타 + 오류(바꿔 침·더 침·빠뜨림) — 음절/글자 단위, 공백 제외.
     pub total_input_chars: u32,
+    /// 사용자가 실제로 친 글자 수(공백 제외) — 결과 화면 "친 글자".
+    pub typed_chars: u32,
     pub correct_chars: u32,
     pub error_chars: u32,
     /// CPM/WPM 계산용 — 키 단위 (한글 음절은 자모 키스트로크 수로 분해).
@@ -35,18 +39,21 @@ pub struct Stats {
 
 impl Stats {
     pub fn wpm(&self) -> f64 {
-        if self.elapsed_secs < 1.0 {
+        if self.elapsed_secs <= 0.0 {
             return 0.0;
         }
+        // 1초 미만이어도 0 으로 두지 않는다 — 분모만 1초로 하한.
+        let secs = self.elapsed_secs.max(1.0);
         // 영문 5타 = 1단어 표준. 한글 음절도 자모 키스트로크 합으로 환산.
-        (self.correct_keystrokes as f64 / 5.0) / (self.elapsed_secs / 60.0)
+        (self.correct_keystrokes as f64 / 5.0) / (secs / 60.0)
     }
     pub fn cpm(&self) -> f64 {
-        if self.elapsed_secs < 1.0 {
+        if self.elapsed_secs <= 0.0 {
             return 0.0;
         }
+        let secs = self.elapsed_secs.max(1.0);
         // 분당 타수 — 한글 한 음절은 자모 수만큼 가산 (한국 표준 측정 방식).
-        self.correct_keystrokes as f64 / (self.elapsed_secs / 60.0)
+        self.correct_keystrokes as f64 / (secs / 60.0)
     }
     pub fn accuracy(&self) -> f64 {
         if self.total_input_chars == 0 {
@@ -97,11 +104,13 @@ pub struct PracticeSession {
     /// 이미 commit 된 줄들의 final input — done 줄의 오타/정타 표시 회고용.
     pub line_inputs: Vec<String>,
     started_at: Option<Instant>,
+    /// 셀 계산용 설정 — 줄마다 한 번만 읽는다(`advance_to_line` 이 비움).
+    spec: std::cell::RefCell<Option<CellSpec>>,
 }
 
 impl PracticeSession {
     pub fn new(profile: LayoutProfile, layout_code: String, target: String) -> Self {
-        let target_chars: Vec<char> = target.chars().collect();
+        let target_chars: Vec<char> = nfc_hangul(&target).chars().collect();
         let eval = LineEval {
             correct_prefix: 0,
             input_chars: 0,
@@ -121,6 +130,7 @@ impl PracticeSession {
             last_input: String::new(),
             line_inputs: Vec::new(),
             started_at: None,
+            spec: std::cell::RefCell::new(None),
         }
     }
 
@@ -165,7 +175,7 @@ impl PracticeSession {
 
     /// 다음 줄로 전환 — target 만 교체. **누적 통계는 유지**.
     pub fn advance_to_line(&mut self, target: String) {
-        let target_chars: Vec<char> = target.chars().collect();
+        let target_chars: Vec<char> = nfc_hangul(&target).chars().collect();
         self.last_eval = LineEval {
             correct_prefix: 0,
             input_chars: 0,
@@ -175,6 +185,7 @@ impl PracticeSession {
         };
         self.target = target_chars;
         self.last_input.clear();
+        *self.spec.borrow_mut() = None;
     }
 
     /// 현재 입력 텍스트를 받아 target 과 prefix 비교 → LineEval 반환.
@@ -188,7 +199,9 @@ impl PracticeSession {
         if self.started_at.is_none() && !text.is_empty() {
             self.started_at = Some(Instant::now());
         }
-        self.last_input = text.to_string();
+        // 입력기가 조합형 자모를 내놓아도 NFC 로 맞춰 비교한다.
+        let text = nfc_hangul(text);
+        self.last_input = text.clone();
         let input: Vec<char> = text.chars().collect();
         let mut correct_prefix = 0usize;
         for (i, ch) in input.iter().enumerate() {
@@ -217,81 +230,216 @@ impl PracticeSession {
 
     /// 줄 완료 시점에 호출 — 현재 줄의 텍스트를 한 번 더 받아 누적 통계에 합산.
     ///
-    /// 표시(build_word_aware_markup)와 같은 단어 단위 greedy 매칭으로 정타/오타를 계산.
-    /// target/input 모두 whitespace 로 단어 분리 후 같은 인덱스 단어쌍에 align_input_to_target
-    /// 을 적용. matched=true 글자 합 → correct, target 글자 수 합 → total, 차 → error.
+    /// target/input 모두 NFC 로 맞추고 공백을 뺀 뒤, 줄 전체를 글자 단위 편집거리로 정렬한다
+    /// (`align_edit`). 정타 = 일치 글자, 오류 = 바꿔 침 + 더 친 글자 + 빠뜨린 글자.
+    /// 그래서 쓰레기 글자를 덧붙이거나 단어 사이 공백을 빠뜨려도 뒤 단어가 밀리지 않는다.
     /// 공백 자체는 통계 대상에서 제외(표시도 dim).
     ///
-    /// 키 히트맵: target 글자마다 attempts++, matched=false 면 errors++.
+    /// 키 히트맵: target 글자마다 attempts++, 일치하지 않으면 errors++.
     pub fn commit_line(&mut self, final_text: &str) {
-        let target_text: String = self.target.iter().collect();
-        let target_words: Vec<&str> = target_text.split_whitespace().collect();
-        let input_words: Vec<&str> = final_text.split_whitespace().collect();
+        let final_text = nfc_hangul(final_text);
+        let t_chars: Vec<char> = self.target.iter().copied().filter(|c| !c.is_whitespace()).collect();
+        let i_chars: Vec<char> = final_text.chars().filter(|c| !c.is_whitespace()).collect();
 
-        let mut total = 0usize;
-        let mut correct = 0usize;
+        let (_, al) = line_alignment(&t_chars, &i_chars, true);
+        let correct = al.matched.iter().filter(|m| **m).count();
+        let errors = al.distance;
         let mut correct_keystrokes = 0u32;
 
-        for (i, t_word) in target_words.iter().enumerate() {
-            let t_chars: Vec<char> = t_word.chars().collect();
-            let i_chars: Vec<char> = input_words
-                .get(i)
-                .map(|s| s.chars().collect())
-                .unwrap_or_default();
-            let matched = align_input_to_target(&t_chars, &i_chars);
-            for (j, t_ch) in t_chars.iter().enumerate() {
-                total += 1;
-                let ok = matched[j];
-                if ok {
-                    correct += 1;
-                }
-                let cells = target_char_to_cells(&self.profile, &self.layout_code, *t_ch);
-                if ok {
+        let mut cell_hits: Vec<((u8, u8), bool)> = Vec::new();
+        {
+            let spec_ref = self.cell_spec();
+            let spec = spec_ref.as_ref().expect("cell_spec 이 채움");
+            for (t_ch, ok) in t_chars.iter().zip(al.matched.iter()) {
+                let cells = target_char_to_cells(&self.profile, spec, *t_ch);
+                if *ok {
                     // 한글 음절은 자모 키스트로크 수만큼 가산 (예: '정' = +3타).
                     correct_keystrokes += cells.len() as u32;
                 }
-                for (row, col) in cells {
-                    let entry = self.key_stats.entry((row, col)).or_default();
-                    entry.attempts += 1;
-                    if !ok {
-                        entry.errors += 1;
-                    }
+                for cell in cells {
+                    cell_hits.push((cell, *ok));
                 }
             }
         }
+        for (cell, ok) in cell_hits {
+            let entry = self.key_stats.entry(cell).or_default();
+            entry.attempts += 1;
+            if !ok {
+                entry.errors += 1;
+            }
+        }
 
-        let errors = total - correct;
-        self.stats.total_input_chars += total as u32;
+        self.stats.total_input_chars += (correct + errors) as u32;
+        self.stats.typed_chars += i_chars.len() as u32;
         self.stats.correct_chars += correct as u32;
         self.stats.error_chars += errors as u32;
         self.stats.correct_keystrokes += correct_keystrokes;
         self.stats.elapsed_secs = self.elapsed_secs();
         self.wpm_per_line.push(self.stats.wpm());
-        self.line_inputs.push(final_text.to_string());
+        self.line_inputs.push(final_text);
+        // 합산이 끝난 줄 — 이후 `live_stats` 가 같은 줄을 한 번 더 세지 않게 비운다.
+        self.last_input.clear();
+    }
+
+    /// 셀 계산용 설정을 (없으면 읽어서) 돌려준다.
+    fn cell_spec(&self) -> std::cell::Ref<'_, Option<CellSpec>> {
+        if self.spec.borrow().is_none() {
+            *self.spec.borrow_mut() = Some(CellSpec::load(&self.layout_code));
+        }
+        self.spec.borrow()
+    }
+
+    /// 지금 보여 줄 통계 — 누적 통계 + 진행 중인 줄(`last_input`)을 `commit_line` 과 같은 정렬로
+    /// 미리 센 값. 줄이 commit 되면 `last_input` 이 비워지므로 두 번 세지 않는다.
+    /// 입력이 닿은 앞부분만 판정한다(`target_char_marks` 와 같다). 경과 시간도 최신으로 채운다.
+    pub fn live_stats(&self) -> Stats {
+        let mut st = self.stats;
+        st.elapsed_secs = self.elapsed_secs();
+        let i_chars: Vec<char> = self.last_input.chars().filter(|c| !c.is_whitespace()).collect();
+        if i_chars.is_empty() {
+            return st;
+        }
+        let t_chars: Vec<char> = self.target.iter().copied().filter(|c| !c.is_whitespace()).collect();
+        let (reach, al) = line_alignment(&t_chars, &i_chars, false);
+        let correct = al.matched.iter().filter(|m| **m).count();
+        let spec_ref = self.cell_spec();
+        let spec = spec_ref.as_ref().expect("cell_spec 이 채움");
+        let keystrokes: usize = t_chars[..reach]
+            .iter()
+            .zip(al.matched.iter())
+            .filter(|(_, ok)| **ok)
+            .map(|(c, _)| target_char_to_cells(&self.profile, spec, *c).len())
+            .sum();
+        st.total_input_chars += (correct + al.distance) as u32;
+        st.typed_chars += i_chars.len() as u32;
+        st.correct_chars += correct as u32;
+        st.error_chars += al.distance as u32;
+        st.correct_keystrokes += keystrokes as u32;
+        st
     }
 }
 
-/// Greedy subsequence 매칭 — input 글자들을 target 안에 순서대로 가능한 한 왼쪽부터 매칭.
-/// target 글자별 매칭 여부 반환. input 길이 != target 길이 무관.
+/// 줄 정렬 — 끝난 줄이면 목표 전체, 진행 중이면 입력이 닿은 앞부분(편집거리 최소, 동률이면 더 긴 쪽)과
+/// 맞춘다. 돌려주는 값은 (판정 범위 글자 수, 그 범위의 정렬).
+fn line_alignment(t_chars: &[char], i_chars: &[char], done: bool) -> (usize, EditAlignment) {
+    let reach = if done {
+        t_chars.len()
+    } else if i_chars.is_empty() {
+        0
+    } else {
+        // 입력보다 훨씬 긴 앞부분은 후보가 될 수 없다.
+        let max_k = t_chars.len().min(i_chars.len() * 2 + 4);
+        let mut best = (usize::MAX, 0usize);
+        for k in 0..=max_k {
+            let d = align_edit(&t_chars[..k], i_chars).distance;
+            if d <= best.0 {
+                best = (d, k);
+            }
+        }
+        best.1
+    };
+    (reach, align_edit(&t_chars[..reach], i_chars))
+}
+
+/// 편집거리 정렬 결과.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditAlignment {
+    /// target 글자별 일치 여부.
+    pub matched: Vec<bool>,
+    /// 바꿔 침 + 더 친 글자 + 빠뜨린 글자 수(레벤슈타인 거리).
+    pub distance: usize,
+}
+
+/// target 과 input 을 글자 단위 레벤슈타인으로 정렬한다. 동률이면 앞쪽 글자부터 일치시킨다.
+pub fn align_edit(target: &[char], input: &[char]) -> EditAlignment {
+    let (n, m) = (target.len(), input.len());
+    // d[i][j] = target[i..] 와 input[j..] 의 편집거리 (접미사 기준 → 앞에서부터 따라가며 복원).
+    let mut d = vec![vec![0usize; m + 1]; n + 1];
+    for i in (0..=n).rev() {
+        for j in (0..=m).rev() {
+            d[i][j] = if i == n {
+                m - j
+            } else if j == m {
+                n - i
+            } else {
+                let sub = d[i + 1][j + 1] + usize::from(target[i] != input[j]);
+                sub.min(d[i + 1][j] + 1).min(d[i][j + 1] + 1)
+            };
+        }
+    }
+    let mut matched = vec![false; n];
+    let (mut i, mut j) = (0, 0);
+    while i < n && j < m {
+        if target[i] == input[j] && d[i][j] == d[i + 1][j + 1] {
+            matched[i] = true;
+            i += 1;
+            j += 1;
+        } else if d[i][j] == d[i + 1][j + 1] + 1 {
+            i += 1;
+            j += 1;
+        } else if d[i][j] == d[i + 1][j] + 1 {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    EditAlignment {
+        matched,
+        distance: d[0][0],
+    }
+}
+
+/// 목표 문장 글자 하나의 표시 상태.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CharMark {
+    /// 공백 — 통계 대상이 아니고 항상 dim.
+    Space,
+    /// 아직 치지 않은 글자(진행 중인 줄의 입력이 닿지 않은 뒷부분).
+    Pending,
+    Correct,
+    Wrong,
+}
+
+/// 목표 문장 글자별 표시 상태. 통계(`commit_line`)와 같은 정렬을 쓴다 — 공백을 뺀 줄 전체를
+/// 글자 단위 편집거리로 맞추므로, 단어 사이 공백을 빠뜨려도 뒤 단어가 밀려서 빨개지지 않는다.
+///
+/// `done` 이 거짓(진행 중인 줄)이면 입력이 닿은 곳까지만 판정하고 그 뒤는 `Pending` 이다.
+/// 닿은 곳은 입력과의 편집거리가 가장 작은 목표 앞부분(동률이면 더 긴 쪽)으로 잡는다.
+pub fn target_char_marks(target: &str, input: &str, done: bool) -> Vec<CharMark> {
+    let t_all: Vec<char> = target.chars().collect();
+    let t_chars: Vec<char> = t_all.iter().copied().filter(|c| !c.is_whitespace()).collect();
+    let i_chars: Vec<char> = nfc_hangul(input).chars().filter(|c| !c.is_whitespace()).collect();
+
+    let (reach, al) = line_alignment(&t_chars, &i_chars, done);
+    let matched = al.matched;
+
+    let mut idx = 0usize;
+    t_all
+        .iter()
+        .map(|c| {
+            if c.is_whitespace() {
+                return CharMark::Space;
+            }
+            let i = idx;
+            idx += 1;
+            if i >= reach {
+                CharMark::Pending
+            } else if matched[i] {
+                CharMark::Correct
+            } else {
+                CharMark::Wrong
+            }
+        })
+        .collect()
+}
+
+/// 단어 하나 단위의 일치 여부 — `align_edit` 의 `matched` 만 돌려준다 (표시·테스트용).
 ///
 /// 예: target=[정,다,운], input=[정,운] → [true, false, true].
 ///     target=[민,주,주,의], input=[ㅁ,주] → [false, true, false, false].
-///
-/// 표시(build_word_aware_markup)와 통계(commit_line) 가 같은 함수를 공유한다.
+#[allow(dead_code)] // 테스트 전용 별칭 — 통계는 align_edit 를 직접 쓴다.
 pub fn align_input_to_target(target: &[char], input: &[char]) -> Vec<bool> {
-    let mut matched = vec![false; target.len()];
-    let mut t_idx = 0;
-    for ic in input {
-        let mut search = t_idx;
-        while search < target.len() && target[search] != *ic {
-            search += 1;
-        }
-        if search < target.len() {
-            matched[search] = true;
-            t_idx = search + 1;
-        }
-    }
-    matched
+    align_edit(target, input).matched
 }
 
 /// QWERTY 기준 ASCII 키 → (row, col) 매핑.
@@ -321,34 +469,125 @@ pub fn qwerty_position(byte: u8) -> Option<(u8, u8)> {
     None
 }
 
+/// 영문(QWERTY) 자판에서 글자 → 키 셀 `(row, col)`. Shift 층 글자(`A`, `!` …)도 같은 셀이다.
+fn en_char_cell(ch: char) -> Option<(u8, u8)> {
+    use std::sync::OnceLock;
+    static MAP: OnceLock<HashMap<char, (u8, u8)>> = OnceLock::new();
+    let map = MAP.get_or_init(|| {
+        let mut m = HashMap::new();
+        if let Ok(p) = unim::keystroke::profile::load_builtin_profile("en_qwerty") {
+            // 소문자 층을 먼저 넣고 Shift 층은 빈 글자만 채운다.
+            for layer in [&p.layout.lower, &p.layout.upper] {
+                for (r, row) in [&layer.row1, &layer.row2, &layer.row3, &layer.row4]
+                    .iter()
+                    .enumerate()
+                {
+                    for (c, cell) in row.iter().enumerate() {
+                        if let Some(k) = cell.chars().next() {
+                            m.entry(k).or_insert((r as u8, c as u8));
+                        }
+                    }
+                }
+            }
+        }
+        m
+    });
+    map.get(&ch).copied().or_else(|| {
+        // 데이터가 없을 때의 보루 — 정적 QWERTY 표.
+        let b = u8::try_from(ch).ok()?;
+        qwerty_position(b)
+    })
+}
+
+/// 음절 키 셀 탐색에 쓰는 설정 한 벌 — 줄마다(`commit_line`) 한 번 만든다.
+///
+/// `key` 는 자판 이름·`engine.korean` 전체(`active_rule_sets` 포함)·사용자 자판 폴더 지문으로,
+/// 이 값이 같으면 시뮬레이터와 셀 캐시를 재사용하고 다르면 새로 만든다.
+struct CellSpec {
+    config: unim::config::Config,
+    key: String,
+}
+
+impl CellSpec {
+    /// 사용자의 실제 설정(`active_rule_sets` 등)에 연습 자판 이름만 덮어 만든다.
+    fn load(layout_code: &str) -> Self {
+        Self::from_config(unim::config::Config::load_from_default_path(), layout_code)
+    }
+
+    /// 주어진 설정으로 만든다(시험용 — 사용자 설정 파일에 기대지 않는다).
+    fn from_config(mut config: unim::config::Config, layout_code: &str) -> Self {
+        config.engine.korean.layout = layout_code.to_string();
+        config.engine.english.layout = "en_qwerty".to_string();
+        let key = format!(
+            "{:?}|{:?}",
+            config.engine.korean,
+            unim::keystroke::profile::user_dir_fingerprint()
+        );
+        Self { config, key }
+    }
+}
+
+struct SimState {
+    key: String,
+    sim: unim::typefix::KoreanSimulator,
+    cells: HashMap<char, Vec<(u8, u8)>>,
+}
+
+thread_local! {
+    /// 키열 탐색은 음절당 수십 ms 라 (설정 키별) 시뮬레이터와 음절→셀 결과를 한 번만 만든다.
+    static SIM_STATE: std::cell::RefCell<Option<SimState>> = const { std::cell::RefCell::new(None) };
+}
+
+/// 한글 음절을 치려면 눌러야 하는 키 셀 목록.
+///
+/// 엔진과 같은 조합 의미로 키열을 탐색한다(`unim::typefix::syllable_keystrokes_with`) — 390/391
+/// Shift 종성·안마태 조합·`vowel_strict`·사용자 자판·사용자 `active_rule_sets` 가 모두 맞는다.
+/// 탐색이 실패하면(드묾) 옛 손계산(`kor_to_eng`)으로 되돌린다.
+fn syllable_cells(spec: &CellSpec, ch: char) -> Vec<(u8, u8)> {
+    SIM_STATE.with(|st| {
+        let mut st = st.borrow_mut();
+        if st.as_ref().map(|s| s.key != spec.key).unwrap_or(true) {
+            *st = Some(SimState {
+                key: spec.key.clone(),
+                sim: unim::typefix::KoreanSimulator::new(&spec.config),
+                cells: HashMap::new(),
+            });
+        }
+        let state = st.as_mut().expect("방금 채웠다");
+        if let Some(hit) = state.cells.get(&ch) {
+            return hit.clone();
+        }
+        let layout = &spec.config.engine.korean.layout;
+        let keys = unim::typefix::syllable_keystrokes_with(&mut state.sim, ch)
+            .unwrap_or_else(|| unim::typefix::kor_to_eng(&ch.to_string(), layout, "en_qwerty"));
+        let cells: Vec<(u8, u8)> = keys.chars().filter_map(en_char_cell).collect();
+        state.cells.insert(ch, cells.clone());
+        cells
+    })
+}
+
 /// target 글자 → 해당 글자를 입력하기 위해 실제로 눌러야 하는 QWERTY 셀 목록.
 ///
-/// 한글 음절(완성형 가-힣) 은 `unim::typefix::kor_to_eng` 로 영문 키스트로크
-/// 문자열로 분해한 뒤 각 ASCII 글자를 QWERTY 셀 좌표로 변환한다.
-/// 예: `'정'` (ko_2bulstd) → "wjd" → [(1,1),(2,6),(1,2)].
-/// 그 외(영문/숫자/기호) 는 `target_char_to_cell` 단일 매핑.
-/// 공백·탭은 빈 Vec.
-fn target_char_to_cells(profile: &LayoutProfile, layout_code: &str, ch: char) -> Vec<(u8, u8)> {
+/// 한글 음절(완성형 가-힣) 은 [`syllable_cells`] 로 키열을 구한 뒤 영문 자판의 셀로 바꾼다.
+/// 예: `'정'` (ko_2bulstd) → "wjd" → [(1,1),(2,6),(2,2)].
+/// 그 밖의 글자는 현재 자판에서 찾고, 한글 자판에 없는 영문·숫자·기호(ASCII)는 **영문 자판**에서
+/// 찾는다(라틴 글자가 0타로 집계되던 문제). 공백·탭은 빈 Vec.
+fn target_char_to_cells(profile: &LayoutProfile, spec: &CellSpec, ch: char) -> Vec<(u8, u8)> {
     if ch == ' ' || ch == '\t' || ch == '\n' {
         return Vec::new();
     }
     let cp = ch as u32;
     if (0xAC00..=0xD7A3).contains(&cp) {
-        let s = ch.to_string();
-        let eng = unim::typefix::kor_to_eng(&s, layout_code, "en_qwerty");
-        return eng
-            .chars()
-            .filter_map(|c| {
-                let b = if c.is_ascii_uppercase() {
-                    c.to_ascii_lowercase() as u8
-                } else {
-                    c as u8
-                };
-                qwerty_position(b)
-            })
-            .collect();
+        return syllable_cells(spec, ch);
     }
-    target_char_to_cell(profile, ch).into_iter().collect()
+    // 현재 자판(영문 자판 연습이면 그 배열)에서 먼저 찾고, 한글 자판에 없는 ASCII 는 영문 QWERTY 로.
+    if let Some(cell) = target_char_to_cell(profile, ch) {
+        return vec![cell];
+    }
+    if ch.is_ascii_graphic() {
+        return en_char_cell(ch).into_iter().collect();
+    }
+    Vec::new()
 }
 
 /// target 문자가 해당 자판에서 어느 QWERTY 셀(row, col) 에 대응되는지 찾는다.
@@ -379,6 +618,74 @@ fn target_char_to_cell(profile: &LayoutProfile, ch: char) -> Option<(u8, u8)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn live_stats_count_in_progress_line_without_double_counting() {
+        let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "ab cd ef".into());
+        // 한 줄을 다 쳤지만 오타 하나 — 아직 commit 전.
+        s.evaluate("ab cx ef");
+        let live = s.live_stats();
+        assert_eq!(live.correct_chars, 5);
+        assert_eq!(live.error_chars, 1);
+        assert_eq!(live.typed_chars, 6);
+        assert!(live.accuracy() < 100.0, "오타가 정확도에 바로 반영돼야 한다");
+        assert!(live.correct_keystrokes >= 5);
+        assert!(s.stats.total_input_chars == 0, "누적 통계는 commit 전까지 그대로");
+        // 1초 미만이어도 치기 시작했으면 WPM/CPM 이 0 이 아니다.
+        let mut timed = live;
+        timed.elapsed_secs = 0.2;
+        assert!(timed.wpm() > 0.0 && timed.cpm() > 0.0);
+        // commit 뒤에는 같은 줄을 두 번 세지 않는다.
+        s.commit_line("ab cx ef");
+        let after = s.live_stats();
+        assert_eq!(after.correct_chars, 5);
+        assert_eq!(after.error_chars, 1);
+        assert_eq!(after.typed_chars, 6);
+    }
+
+    #[test]
+    fn live_stats_judge_only_reached_part() {
+        let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "ab cd ef".into());
+        s.evaluate("ab");
+        let live = s.live_stats();
+        assert_eq!((live.correct_chars, live.error_chars), (2, 0), "안 친 뒷부분은 오류가 아니다");
+        assert_eq!(live.accuracy(), 100.0);
+    }
+
+
+    #[test]
+    fn marks_follow_whole_line_alignment_not_words() {
+        use CharMark::*;
+        // 공백을 빠뜨린 입력 — 통계는 100% 이므로 칠도 전부 맞음이어야 한다.
+        let m = target_char_marks("ab cd ef", "abcd ef", true);
+        assert!(m.iter().all(|x| matches!(x, Correct | Space)), "{m:?}");
+        // 쓰레기를 덧붙여도 뒤 단어가 밀리지 않는다.
+        let m = target_char_marks("ab cd", "abXcd", true);
+        assert_eq!(m, vec![Correct, Correct, Space, Correct, Correct]);
+        // 틀린 글자만 Wrong.
+        let m = target_char_marks("ab cd", "ab cx", true);
+        assert_eq!(m, vec![Correct, Correct, Space, Correct, Wrong]);
+        // 빠뜨린 글자는 Wrong.
+        let m = target_char_marks("abc", "ac", true);
+        assert_eq!(m, vec![Correct, Wrong, Correct]);
+    }
+
+    #[test]
+    fn in_progress_marks_leave_untyped_tail_pending() {
+        use CharMark::*;
+        let m = target_char_marks("ab cd ef", "abc", false);
+        assert_eq!(
+            m,
+            vec![Correct, Correct, Space, Correct, Pending, Space, Pending, Pending]
+        );
+        assert!(target_char_marks("ab cd", "", false)
+            .iter()
+            .all(|x| matches!(x, Pending | Space)));
+        // 마지막 글자가 틀려도 거기까지는 판정한다.
+        let m = target_char_marks("abc", "abx", false);
+        assert_eq!(m, vec![Correct, Correct, Wrong]);
+    }
+
     use unim::keystroke::profile::load_builtin_profile;
 
     fn dummy_profile() -> LayoutProfile {
@@ -492,15 +799,15 @@ mod tests {
     #[test]
     fn target_char_to_cells_hangul_decomposes_to_keystrokes() {
         // 2벌식 '정' = ㅈ+ㅓ+ㅇ → "wjd" → 3개 셀.
-        let cells = target_char_to_cells(&dummy_profile(), "ko_2bulstd", '정');
+        let cells = target_char_to_cells(&dummy_profile(), &test_spec("ko_2bulstd"), '정');
         assert_eq!(cells.len(), 3, "정 → wjd 3개 셀");
 
         // 영문 'a' = 단일 셀.
-        let cells_ascii = target_char_to_cells(&dummy_profile(), "ko_2bulstd", 'a');
+        let cells_ascii = target_char_to_cells(&dummy_profile(), &test_spec("ko_2bulstd"), 'a');
         assert_eq!(cells_ascii.len(), 1);
 
         // 공백 = 빈 Vec.
-        assert!(target_char_to_cells(&dummy_profile(), "ko_2bulstd", ' ').is_empty());
+        assert!(target_char_to_cells(&dummy_profile(), &test_spec("ko_2bulstd"), ' ').is_empty());
     }
 
     #[test]
@@ -518,6 +825,62 @@ mod tests {
     }
 
     #[test]
+    fn garbage_around_target_is_penalized() {
+        // 쓰레기 글자를 덧붙여도 100% 가 아니다: 정타 2 + 더 친 글자 9.
+        let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "한글".into());
+        s.commit_line("xxx한yyy글zzz");
+        assert_eq!(s.stats.correct_chars, 2);
+        assert_eq!(s.stats.error_chars, 9);
+        assert_eq!(s.stats.total_input_chars, 11);
+        assert_eq!(s.stats.typed_chars, 11);
+        assert!(s.stats.accuracy() < 30.0);
+    }
+
+    #[test]
+    fn missing_space_does_not_shift_later_words() {
+        // "ab cd ef" 에서 첫 공백을 빠뜨려도 뒤 단어는 정타다.
+        let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "ab cd ef".into());
+        s.commit_line("abcd ef");
+        assert_eq!(s.stats.correct_chars, 6);
+        assert_eq!(s.stats.error_chars, 0);
+    }
+
+    #[test]
+    fn typed_chars_counts_actual_typing_not_target() {
+        // 빈 줄을 Enter 로 넘기면 친 글자는 0 이다(목표 글자 수가 아니다).
+        let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "abcdef".into());
+        s.commit_line("");
+        assert_eq!(s.stats.typed_chars, 0);
+        assert_eq!(s.stats.error_chars, 6);
+        assert_eq!(s.stats.correct_chars, 0);
+    }
+
+    #[test]
+    fn nfc_and_nfd_input_score_the_same() {
+        let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "한".into());
+        // 조합형 자모(ᄒ ᅡ ᆫ)로 들어와도 완성형 target 과 같다.
+        let e = s.evaluate("\u{1112}\u{1161}\u{11AB}");
+        assert!(e.line_complete);
+        s.commit_line("\u{1112}\u{1161}\u{11AB}");
+        assert_eq!(s.stats.correct_chars, 1);
+        assert_eq!(s.stats.error_chars, 0);
+        // target 이 조합형이어도 마찬가지.
+        let s2 = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "\u{1112}\u{1161}\u{11AB}".into());
+        assert_eq!(s2.target(), &['한']);
+    }
+
+    #[test]
+    fn align_edit_counts_sub_ins_del() {
+        let t: Vec<char> = "abcd".chars().collect();
+        let a = align_edit(&t, &"abXd".chars().collect::<Vec<_>>());
+        assert_eq!((a.distance, a.matched.clone()), (1, vec![true, true, false, true]));
+        let a = align_edit(&t, &"abcXd".chars().collect::<Vec<_>>());
+        assert_eq!(a.distance, 1);
+        let a = align_edit(&t, &"ad".chars().collect::<Vec<_>>());
+        assert_eq!((a.distance, a.matched), (2, vec![true, false, false, true]));
+    }
+
+    #[test]
     fn advance_to_line_preserves_stats() {
         let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "abc".into());
         s.commit_line("abc");
@@ -527,15 +890,19 @@ mod tests {
     }
 
     #[test]
-    fn stats_wpm_short_session_is_zero() {
+    fn stats_wpm_short_session_uses_one_second_floor() {
         let s = Stats {
             total_input_chars: 5,
+            typed_chars: 5,
             correct_chars: 5,
             error_chars: 0,
             correct_keystrokes: 5,
             elapsed_secs: 0.5,
         };
-        assert_eq!(s.wpm(), 0.0);
+        // 1초 하한 — 5타/1초 = CPM 300, WPM 60. 시작 전(0초)만 0.
+        assert_eq!(s.cpm(), 300.0);
+        assert_eq!(s.wpm(), 60.0);
+        assert_eq!(Stats { elapsed_secs: 0.0, ..s }.wpm(), 0.0);
     }
 
     #[test]
@@ -543,6 +910,7 @@ mod tests {
         // 60타 1분 → CPM 60 → WPM 12.
         let s = Stats {
             total_input_chars: 60,
+            typed_chars: 60,
             correct_chars: 60,
             error_chars: 0,
             correct_keystrokes: 60,
@@ -557,6 +925,7 @@ mod tests {
         // 한글 시뮬레이션: 5음절 = 15타 (음절당 평균 3타) 1분 → CPM 15.
         let s = Stats {
             total_input_chars: 5,
+            typed_chars: 5,
             correct_chars: 5,
             error_chars: 0,
             correct_keystrokes: 15,
@@ -570,6 +939,7 @@ mod tests {
     fn stats_accuracy_basic() {
         let s = Stats {
             total_input_chars: 10,
+            typed_chars: 10,
             correct_chars: 7,
             error_chars: 3,
             correct_keystrokes: 7,
@@ -582,5 +952,68 @@ mod tests {
     #[test]
     fn stats_accuracy_empty_session_is_full() {
         assert_eq!(Stats::default().accuracy(), 100.0);
+    }
+
+    // ── 키 셀 분해(한글 음절 → 눌러야 하는 키) ───────────────────────────
+
+    fn test_spec(layout: &str) -> CellSpec {
+        CellSpec::from_config(unim::config::Config::default(), layout)
+    }
+
+    fn cells(layout: &str, ch: char) -> Vec<(u8, u8)> {
+        let p = load_builtin_profile(layout).unwrap();
+        target_char_to_cells(&p, &test_spec(layout), ch)
+    }
+
+    #[test]
+    fn cells_2bulstd_syllable() {
+        // 정 = w j d
+        assert_eq!(cells("ko_2bulstd", '정'), vec![(1, 1), (2, 6), (2, 2)]);
+    }
+
+    #[test]
+    fn cells_390_shift_jongseong_not_dropped() {
+        // 닭(390) = u f D — Shift 종성(D)도 3타로 센다('!'·'#' 류가 버려지지 않는다).
+        assert_eq!(cells("ko_3bul390", '닭').len(), 3);
+        // 값 = k f X
+        assert_eq!(cells("ko_3bul390", '값').len(), 3);
+    }
+
+    #[test]
+    fn cells_391_syllables_nonempty() {
+        for ch in "닭값읊꿈".chars() {
+            let n = cells("ko_3bul391", ch).len();
+            assert!((3..=5).contains(&n), "{ch}: {n}");
+        }
+    }
+
+    #[test]
+    fn cells_390_vowel_strict_gwa_is_three_keys() {
+        // 과 = k / f (390 의 ㅗ 는 `/` 키 — 결합용 `v` 가 아니다).
+        let p = load_builtin_profile("ko_3bul390").unwrap();
+        let got = target_char_to_cells(&p, &test_spec("ko_3bul390"), '과');
+        assert_eq!(got, en_keys("k/f"));
+    }
+
+    fn en_keys(keys: &str) -> Vec<(u8, u8)> {
+        keys.chars().filter_map(en_char_cell).collect()
+    }
+
+    #[test]
+    fn cells_anmatae_compound_keys_not_zero() {
+        // 케/채/태 = 안마태 조합 키(ㄱ+ㅎ, ㅓ+ㅣ …) — 예전에는 0타로 집계됐다.
+        for ch in "케채태".chars() {
+            let n = cells("ko_3bul_anmatae", ch).len();
+            assert!(n >= 3, "{ch}: {n}");
+        }
+        assert_eq!(cells("ko_3bul_anmatae", '케'), en_keys("fthk"));
+    }
+
+    #[test]
+    fn cells_latin_letters_count_via_english_layout() {
+        // 한글 자판 연습 중 라틴 글자도 1타(영문 자판 셀) — 0타가 아니다.
+        assert_eq!(cells("ko_2bulstd", 'a'), vec![(2, 0)]);
+        assert_eq!(cells("ko_2bulstd", 'A'), vec![(2, 0)]);
+        assert_eq!(cells("ko_3bul390", 'q').len(), 1);
     }
 }

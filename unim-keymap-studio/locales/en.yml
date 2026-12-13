@@ -129,9 +129,11 @@ save_as_path_preview: Saves to — %{path}
 
 # Unsaved-changes guard
 discard_changes_title: You have unsaved changes
-discard_changes_body: Discard your changes and switch to another layout?
-discard_btn_keep: Keep editing
-discard_btn_discard: Discard and switch
+discard_changes_body: You have unsaved changes. Save them before continuing?
+discard_btn_keep: Cancel
+discard_btn_discard: Discard and continue
+discard_btn_save: Save and continue
+toast_name_conflict: "Cannot use this name — %{reason}. Use 'Save As' with another name"
 
 # Header menu
 menu_new_profile: New layout
@@ -192,3 +194,18 @@ meta_type: Type
 
 case_upper: Shift
 case_lower: Plain
+toast_settings_launch_failed: "Could not open UNIM Settings — %{err}"
+toast_save_invalid: "Not saved — the engine would reject this content (%{err})"
+toast_inherits_unresolved: "Could not resolve the inherited layout — opened without inherited content (%{err})"
+toast_import_read_failed: "Import failed — the file could not be read (%{err})"
+key_meta_err_not_single: The key identifier must be a single character
+key_meta_err_unusable: Whitespace and control characters cannot be keys
+key_meta_err_duplicate: A key meta entry for this key already exists — edit that entry instead
+key_meta_err_context_empty: Enter both the target (to) and fallback to use the context branch
+key_meta_context_hint: When the condition (when) holds, the target (to) jamo is entered; otherwise the fallback character is
+extended_settings_override_title: The UNIM Settings app's rule choice applies
+extended_settings_override_desc: While this layout is active, the rule set choice in the Settings app overrides the activation below (read-only note)
+key_edit_2bul_row1_readonly: In 2-beol layouts the engine ignores row 1 (the number row), so it cannot be edited
+toast_row1_ignored: Hangul entered in row 1 of a 2-beol layout is not used by the engine
+toast_inheritance_broken: You removed items inherited from the parent, so inheritance was broken and the full layout was saved
+toast_inactive_set_broken: A disabled rule set has content the engine cannot read (it would be rejected if enabled) — %{err}

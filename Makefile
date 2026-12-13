@@ -65,11 +65,11 @@ endef
         check-gnome-api test-gnome-logic test-gtk-logic smoke-gnome-extension check-compat \
         _check-build \
         install install-core install-frontends install-icons \
-        install-indicator install-settings-gtk install-settings install-popup-service install-voice uninstall-voice \
+        install-indicator install-settings install-popup-service install-voice uninstall-voice \
         install-keymap-studio install-typing-practice \
         install-gnome-extension install-extension install-systemd \
         uninstall uninstall-core uninstall-frontends uninstall-icons \
-        uninstall-indicator uninstall-settings-gtk uninstall-settings uninstall-popup-service \
+        uninstall-indicator uninstall-settings uninstall-popup-service \
         uninstall-keymap-studio uninstall-typing-practice \
         uninstall-gnome-extension uninstall-extension uninstall-systemd \
         enable-systemd disable-systemd status-systemd \
@@ -202,7 +202,7 @@ build-frontends: build-rust
 
 # ─── Install ─────────────────────────────────────────────────────────────────
 
-install: _check-build install-core install-indicator install-settings-gtk install-settings install-popup-service install-keymap-studio install-typing-practice install-frontends install-icons install-gnome-extension
+install: _check-build install-core install-indicator install-settings install-popup-service install-keymap-studio install-typing-practice install-frontends install-icons install-gnome-extension
 	@echo "✅ UNIM 설치 완료! (PREFIX=$(PREFIX))"
 
 # 빌드 산출물 존재 여부 확인 (sudo make install 시 빌드를 root로 실행하는 것을 방지)
@@ -232,7 +232,7 @@ install-core:
 	install -m 644 unim-daemon/data/unim-daemon.desktop $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/
 	install -d $(DESTDIR)$(PREFIX)/share/man/man1
 	install -m 644 docs/man/unim.1 docs/man/unim-cli.1 \
-	               docs/man/unim-indicator.1 docs/man/unim-settings-gtk.1 docs/man/unim-settings.1 docs/man/unim-popup-service.1 \
+	               docs/man/unim-indicator.1 docs/man/unim-settings.1 docs/man/unim-popup-service.1 \
 	               $(DESTDIR)$(PREFIX)/share/man/man1/
 	# 오프라인 도움말 HTML(ko/en). 저장소에 사전 생성·커밋된 산출물을 그대로 설치한다
 	# (생성기 tools/gen-help 는 개발 도구라 어떤 패키지의 빌드 의존성도 아니다).
@@ -252,20 +252,15 @@ install-frontends:
 install-icons:
 	install -d $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps
 	install -m 644 data/icons/unim-korean.svg data/icons/unim-english.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
-	install -m 644 data/icons/io.github.from104.unim.Settings.svg data/icons/io.github.from104.unim.Indicator.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
+	install -m 644 data/icons/io.github.from104.unim.Indicator.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
 
 install-indicator:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(SYSCONFDIR)/xdg/autostart
 	install -m 755 target/release/unim-indicator $(DESTDIR)$(BINDIR)/
 	install -m 644 unim-indicator/data/io.github.from104.unim.Indicator.desktop $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/
 
-install-settings-gtk:
-	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications
-	install -m 755 target/release/unim-settings-gtk $(DESTDIR)$(BINDIR)/
-	install -m 644 unim-settings-gtk/data/io.github.from104.unim.Settings.desktop $(DESTDIR)$(DATADIR)/applications/
-
 # Slint 크로스플랫폼 설정앱 + 첫 실행 마법사 autostart (unim-settings 패키지).
-# 아이콘은 동일 아트웍(Settings.svg)을 SettingsSlint app-id 로 복제.
+# 아이콘은 원본 아트웍(data/icons/…Settings.svg, 단독 설치는 안 함)을 SettingsSlint app-id 로 복제.
 install-settings:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications \
 	           $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps \
@@ -310,7 +305,7 @@ install-typing-practice:
 
 # ─── Uninstall ───────────────────────────────────────────────────────────────
 
-uninstall: uninstall-core uninstall-indicator uninstall-settings-gtk uninstall-settings uninstall-popup-service uninstall-keymap-studio uninstall-typing-practice uninstall-frontends uninstall-icons uninstall-gnome-extension
+uninstall: uninstall-core uninstall-indicator uninstall-settings uninstall-popup-service uninstall-keymap-studio uninstall-typing-practice uninstall-frontends uninstall-icons uninstall-gnome-extension
 	@echo "✅ UNIM 제거 완료!"
 
 uninstall-core:
@@ -323,7 +318,6 @@ uninstall-core:
 	      $(DESTDIR)$(PREFIX)/share/man/man1/unim.1 \
 	      $(DESTDIR)$(PREFIX)/share/man/man1/unim-cli.1 \
 	      $(DESTDIR)$(PREFIX)/share/man/man1/unim-indicator.1 \
-	      $(DESTDIR)$(PREFIX)/share/man/man1/unim-settings-gtk.1 \
 	      $(DESTDIR)$(PREFIX)/share/man/man1/unim-popup-service.1 \
 	      $(DESTDIR)$(DATADIR)/unim/help/unim-help-ko.html \
 	      $(DESTDIR)$(DATADIR)/unim/help/unim-help-en.html
@@ -343,10 +337,6 @@ uninstall-icons:
 uninstall-indicator:
 	rm -f $(DESTDIR)$(BINDIR)/unim-indicator \
 	      $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/io.github.from104.unim.Indicator.desktop
-
-uninstall-settings-gtk:
-	rm -f $(DESTDIR)$(BINDIR)/unim-settings-gtk \
-	      $(DESTDIR)$(DATADIR)/applications/io.github.from104.unim.Settings.desktop
 
 uninstall-settings:
 	rm -f $(DESTDIR)$(BINDIR)/unim-settings \
@@ -642,7 +632,7 @@ test:
 	          $(QT5_PLUGIN_DIR)/libunim.so $(QT6_PLUGIN_DIR)/libunim.so; do \
 		printf "  %-55s %s\n" "$$f" "$$([ -f $(DESTDIR)$$f ] && echo '✓' || echo '✗')"; \
 	done
-	@for cmd in unim-cli unim-indicator unim-settings-gtk unim-popup-service; do \
+	@for cmd in unim-cli unim-indicator unim-settings unim-popup-service; do \
 		printf "  %-55s %s\n" "$(BINDIR)/$$cmd" "$$([ -f $(DESTDIR)$(BINDIR)/$$cmd ] && echo '✓' || echo '✗')"; \
 	done
 	@for cmd in unim-daemon unim-xim unim-wayland; do \
@@ -820,11 +810,11 @@ dev-indicator:
 	@echo "✅ unim-indicator 배포 완료!"
 
 dev-settings:
-	@$(CARGO) build --release -p unim-settings-gtk
-	@pkill -9 -f unim-settings-gtk 2>/dev/null || true
+	@$(CARGO) build --release -p unim-settings
+	@pkill -9 -f unim-settings 2>/dev/null || true
 	@sleep 0.5
-	@sudo cp target/release/unim-settings-gtk $(DEV_BINDIR)/
-	@echo "✅ unim-settings-gtk 배포 완료!"
+	@sudo cp target/release/unim-settings $(DEV_BINDIR)/
+	@echo "✅ unim-settings 배포 완료!"
 
 dev-popup-service:
 	@$(CARGO) build --release -p unim-popup-service
@@ -865,7 +855,7 @@ dev-extension-hot:
 dev-restart:
 	@pkill -9 -x unim-daemon 2>/dev/null; pkill -9 -x unim-xim 2>/dev/null; \
 	 pkill -9 -x unim-wayland 2>/dev/null; pkill -9 -x unim-indicator 2>/dev/null; \
-	 pkill -9 -f unim-settings-gtk 2>/dev/null; pkill -9 -x unim-popup-service 2>/dev/null; sleep 1
+	 pkill -9 -x unim-settings 2>/dev/null; pkill -9 -x unim-popup-service 2>/dev/null; sleep 1
 	@UNIM_DEVELOP=1 $(DEV_LIBEXECDIR)unim-daemon -n --replace &
 	@sleep 1
 	@echo "✅ 모든 UNIM 프로세스 재시작 완료!"

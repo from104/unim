@@ -32,6 +32,8 @@ impl TriangleSpinner {
         let running: Rc<Cell<bool>> = Rc::new(Cell::new(false));
         let start: Rc<Cell<Instant>> = Rc::new(Cell::new(Instant::now()));
 
+        let timeout_armed: Rc<Cell<bool>> = Rc::new(Cell::new(false));
+
         let running_c = running.clone();
         let start_c = start.clone();
         area.set_draw_func(move |_area, cr, w, h| {
@@ -61,11 +63,21 @@ impl TriangleSpinner {
             let _ = cr.fill();
         });
 
+        // 타이머는 unmap 때 멈춘다 — 다시 map 되면 실행 중일 때 재가동한다
+        // (탭 전환·창 최소화 뒤 삼각형이 멈춰 있지 않도록).
+        let running_m = running.clone();
+        let armed_m = timeout_armed.clone();
+        area.connect_map(move |a| {
+            if running_m.get() {
+                arm_timer(a, &running_m, &armed_m);
+            }
+        });
+
         Rc::new(Self {
             area,
             running,
             start,
-            timeout_armed: Rc::new(Cell::new(false)),
+            timeout_armed,
         })
     }
 
@@ -76,27 +88,36 @@ impl TriangleSpinner {
     pub fn start(self: &Rc<Self>) {
         self.running.set(true);
         self.start.set(Instant::now());
-        if self.timeout_armed.get() {
-            return;
-        }
-        self.timeout_armed.set(true);
-
-        let area = self.area.clone();
-        let running = self.running.clone();
-        let armed = self.timeout_armed.clone();
-        glib::timeout_add_local(std::time::Duration::from_millis(16), move || {
-            if running.get() {
-                area.queue_draw();
-                glib::ControlFlow::Continue
-            } else {
-                armed.set(false);
-                glib::ControlFlow::Break
-            }
-        });
+        arm_timer(&self.area, &self.running, &self.timeout_armed);
     }
 
     pub fn stop(&self) {
         self.running.set(false);
         self.area.queue_draw();
     }
+}
+
+/// 16ms 갱신 타이머를 (이미 돌고 있지 않을 때만) 건다.
+/// 위젯은 약한 참조로만 잡아 위젯이 사라지면 타이머가 스스로 끝난다.
+fn arm_timer(area: &gtk::DrawingArea, running: &Rc<Cell<bool>>, armed: &Rc<Cell<bool>>) {
+    if armed.get() {
+        return;
+    }
+    armed.set(true);
+    let area = area.downgrade();
+    let running = running.clone();
+    let armed = armed.clone();
+    glib::timeout_add_local(std::time::Duration::from_millis(16), move || {
+        let Some(area) = area.upgrade() else {
+            armed.set(false);
+            return glib::ControlFlow::Break;
+        };
+        if running.get() && area.is_mapped() {
+            area.queue_draw();
+            glib::ControlFlow::Continue
+        } else {
+            armed.set(false);
+            glib::ControlFlow::Break
+        }
+    });
 }

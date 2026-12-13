@@ -17,6 +17,13 @@ fn super_shift() -> ModifierState {
 }
 
 /// 음성 핫키를 켠 엔진 (데몬과 같은 경로).
+/// 이 시험들은 글자 키 조합 `Super+Shift+A` 를 명시적으로 넣어 쓴다(기본값은 `Ctrl+Shift+Insert`).
+fn sa_config() -> Config {
+    let mut config = Config::default();
+    config.engine.voice.toggle_keys = vec!["Super+Shift+A".to_string()];
+    config
+}
+
 fn voice_engine(config: &Config) -> InputEngine {
     let mut engine = InputEngine::new(config);
     engine.set_voice_hotkeys(config);
@@ -25,7 +32,7 @@ fn voice_engine(config: &Config) -> InputEngine {
 
 #[test]
 fn default_super_shift_a_consumes_and_signals_once() {
-    let config = Config::default();
+    let config = sa_config();
     let mut engine = voice_engine(&config);
     assert!(engine.is_voice_hotkey(KeyCode::A, super_shift()));
 
@@ -38,7 +45,7 @@ fn default_super_shift_a_consumes_and_signals_once() {
 
 #[test]
 fn consumed_in_both_korean_and_english_modes() {
-    let config = Config::default();
+    let config = sa_config();
     for category in [InputCategory::Korean, InputCategory::English] {
         let mut engine = voice_engine(&config);
         engine.set_input_category(category);
@@ -50,7 +57,7 @@ fn consumed_in_both_korean_and_english_modes() {
 
 #[test]
 fn other_modifier_combos_and_bare_a_pass_through() {
-    let config = Config::default();
+    let config = sa_config();
     let bare = ModifierState::default();
     let shift = ModifierState {
         shift: true,
@@ -89,7 +96,7 @@ fn other_modifier_combos_and_bare_a_pass_through() {
 
 #[test]
 fn host_that_did_not_enable_voice_never_consumes() {
-    let config = Config::default();
+    let config = sa_config();
     let mut engine = InputEngine::new(&config); // set_voice_hotkeys 미호출 (Windows 등)
     assert!(!engine.is_voice_hotkey(KeyCode::A, super_shift()));
     let r = engine.press_key(KeyCode::A, super_shift(), &config);
@@ -99,7 +106,7 @@ fn host_that_did_not_enable_voice_never_consumes() {
 
 #[test]
 fn custom_keys_and_empty_list() {
-    let mut config = Config::default();
+    let mut config = sa_config();
     config.engine.voice.toggle_keys = vec!["Super+F10".to_string(), "Ctrl-Alt-V".to_string()];
     let mut engine = voice_engine(&config);
     let sup = ModifierState {
@@ -120,7 +127,7 @@ fn custom_keys_and_empty_list() {
 
 #[test]
 fn invalid_names_are_dropped_not_fatal() {
-    let mut config = Config::default();
+    let mut config = sa_config();
     config.engine.voice.toggle_keys = vec![
         "Ctrl+Alt+Return".to_string(), // 정식 이름은 Enter — 미지 이름
         "Hyper+F1".to_string(),        // 미지 수정자
@@ -134,7 +141,7 @@ fn invalid_names_are_dropped_not_fatal() {
 
 #[test]
 fn held_key_signals_once_and_repeats_are_still_consumed() {
-    let config = Config::default();
+    let config = sa_config();
     let mut engine = voice_engine(&config);
     // 첫 눌림 — 신호.
     engine.set_voice_key_repeat(false);
@@ -151,7 +158,7 @@ fn held_key_signals_once_and_repeats_are_still_consumed() {
 
 #[test]
 fn press_release_press_signals_twice() {
-    let config = Config::default();
+    let config = sa_config();
     let mut engine = voice_engine(&config);
     // 누르고(새 눌림) 떼고(릴리스는 엔진에 안 옴) 다시 누름(새 눌림) — 시간 간격 없이도 2회.
     for _ in 0..2 {
@@ -164,7 +171,7 @@ fn press_release_press_signals_twice() {
 #[test]
 fn super_shift_a_with_hanja_popup_open_toggles_voice_and_keeps_popup() {
     use crate::popup::PopupState;
-    let config = Config::default();
+    let config = sa_config();
     let mut engine = voice_engine(&config);
     engine.popup_state = Some(PopupState::new_hanja(
         "한",
@@ -194,7 +201,7 @@ fn bare() -> ModifierState {
 
 #[test]
 fn esc_while_voice_active_is_consumed_and_signals_stop_in_both_modes() {
-    let config = Config::default();
+    let config = sa_config();
     for category in [InputCategory::Korean, InputCategory::English] {
         let mut engine = voice_engine(&config);
         engine.set_input_category(category);
@@ -209,7 +216,7 @@ fn esc_while_voice_active_is_consumed_and_signals_stop_in_both_modes() {
 
 #[test]
 fn esc_while_voice_idle_passes_through_as_before() {
-    let config = Config::default();
+    let config = sa_config();
     let mut engine = voice_engine(&config);
     // set_voice_active 를 부르지 않았거나 false → 종전과 동일(앱으로).
     let r = engine.press_key(KeyCode::Escape, bare(), &config);
@@ -224,7 +231,7 @@ fn esc_while_voice_idle_passes_through_as_before() {
 
 #[test]
 fn esc_with_modifiers_passes_through_even_when_active() {
-    let config = Config::default();
+    let config = sa_config();
     let mods = [
         ModifierState { shift: true, ..bare() },
         ModifierState { control: true, ..bare() },
@@ -242,7 +249,7 @@ fn esc_with_modifiers_passes_through_even_when_active() {
 
 #[test]
 fn esc_with_preedit_keeps_commit_behavior_and_voice_keeps_running() {
-    let config = Config::default();
+    let config = sa_config();
     let mut engine = voice_engine(&config);
     engine.set_input_category(InputCategory::Korean);
     engine.set_voice_active(true);
@@ -261,7 +268,7 @@ fn esc_with_preedit_keeps_commit_behavior_and_voice_keeps_running() {
 #[test]
 fn esc_with_hanja_popup_closes_popup_and_voice_keeps_running() {
     use crate::popup::PopupState;
-    let config = Config::default();
+    let config = sa_config();
     let mut engine = voice_engine(&config);
     engine.set_voice_active(true);
     engine.popup_state = Some(PopupState::new_hanja(
@@ -282,7 +289,7 @@ fn esc_with_hanja_popup_closes_popup_and_voice_keeps_running() {
 #[test]
 fn esc_in_password_field_is_not_consumed() {
     use crate::config::ContentPurpose;
-    let config = Config::default();
+    let config = sa_config();
     let mut engine = voice_engine(&config);
     engine.set_voice_active(true);
     engine.set_content_purpose(ContentPurpose::Password);
@@ -293,7 +300,7 @@ fn esc_in_password_field_is_not_consumed() {
 
 #[test]
 fn host_that_never_sets_voice_active_is_unaffected() {
-    let config = Config::default();
+    let config = sa_config();
     let mut engine = InputEngine::new(&config); // Windows 등
     let r = engine.press_key(KeyCode::Escape, bare(), &config);
     assert!(!r.consumed);
@@ -322,7 +329,7 @@ fn press_while_listening(keycode: KeyCode, modifier: ModifierState, config: &Con
 
 #[test]
 fn interrupt_keys_signal_and_are_not_consumed_by_the_signal() {
-    let config = Config::default();
+    let config = sa_config();
     let keys = [
         KeyCode::A, KeyCode::Z, KeyCode::Num0, KeyCode::Num5, KeyCode::Minus, KeyCode::Slash,
         KeyCode::Space, KeyCode::Backspace, KeyCode::Delete, KeyCode::Enter, KeyCode::Tab,
@@ -354,7 +361,7 @@ fn interrupt_keys_signal_and_are_not_consumed_by_the_signal() {
 
 #[test]
 fn interrupt_ctrl_alt_super_combos_signal() {
-    let config = Config::default();
+    let config = sa_config();
     let alt = ModifierState { alt: true, ..ModifierState::default() };
     let sup = ModifierState { super_key: true, ..ModifierState::default() };
     for m in [ctrl(), alt, sup] {
@@ -363,7 +370,7 @@ fn interrupt_ctrl_alt_super_combos_signal() {
             assert!(interrupted, "{m:?}+{k:?}: 조합 단축키는 멈춤");
         }
     }
-    // 기본 토글(Super+Shift+A) 은 멈춤이 아니라 토글이다.
+    // 토글 단축키(여기선 Super+Shift+A) 는 멈춤이 아니라 토글이다.
     let (consumed, interrupted) = press_while_listening(KeyCode::A, super_shift(), &config);
     assert!(consumed && !interrupted, "음성 토글 단축키는 멈춤 신호가 아니다");
     let mut engine = voice_engine(&config);
@@ -374,7 +381,7 @@ fn interrupt_ctrl_alt_super_combos_signal() {
 
 #[test]
 fn interrupt_ignored_keys_do_not_signal() {
-    let config = Config::default();
+    let config = sa_config();
     let ignored = [
         KeyCode::LeftShift, KeyCode::RightShift, KeyCode::LeftControl, KeyCode::RightControl,
         KeyCode::LeftAlt, KeyCode::RightAlt, KeyCode::LeftSuper, KeyCode::RightSuper,
@@ -394,7 +401,7 @@ fn interrupt_ignored_keys_do_not_signal() {
 
 #[test]
 fn interrupt_escape_keeps_existing_stop_behaviour() {
-    let config = Config::default();
+    let config = sa_config();
     let mut engine = voice_engine(&config);
     engine.set_voice_active(true);
     let r = engine.press_key(KeyCode::Escape, bare(), &config);
@@ -405,7 +412,7 @@ fn interrupt_escape_keeps_existing_stop_behaviour() {
 
 #[test]
 fn interrupt_respects_configured_toggle_and_hanja_keys() {
-    let mut config = Config::default();
+    let mut config = sa_config();
     config.engine.toggle_keys = vec!["RightAlt".to_string(), "F9".to_string()];
     config.engine.hanja_keys = vec!["F10".to_string(), "RightControl".to_string()];
     for k in [KeyCode::F9, KeyCode::F10, KeyCode::RightAlt, KeyCode::RightControl] {
@@ -422,7 +429,7 @@ fn interrupt_respects_configured_toggle_and_hanja_keys() {
 
 #[test]
 fn interrupt_off_when_inactive_or_continue_or_unset() {
-    let config = Config::default();
+    let config = sa_config();
     // 듣는 중이 아니면(호스트가 알리지 않았거나 false) 신호 없음.
     let mut engine = voice_engine(&config);
     engine.press_key(KeyCode::A, bare(), &config);
@@ -432,7 +439,7 @@ fn interrupt_off_when_inactive_or_continue_or_unset() {
     engine.press_key(KeyCode::A, bare(), &config);
     assert!(!engine.take_voice_interrupt());
     // continue 면 키를 쳐도 계속 듣는다.
-    let mut cont = Config::default();
+    let mut cont = sa_config();
     cont.engine.voice.key_interrupt = crate::config::VoiceKeyInterrupt::Continue;
     for k in [KeyCode::A, KeyCode::Enter, KeyCode::Left] {
         let (_, i) = press_while_listening(k, bare(), &cont);
@@ -444,7 +451,7 @@ fn interrupt_off_when_inactive_or_continue_or_unset() {
 
 #[test]
 fn interrupt_also_signals_while_composing_or_popup_open() {
-    let config = Config::default();
+    let config = sa_config();
     let mut engine = voice_engine(&config);
     engine.set_input_category(InputCategory::Korean);
     engine.press_key(KeyCode::R, bare(), &config); // 조합 시작(듣는 중 아님)
@@ -473,7 +480,7 @@ fn hint_interrupts(config: &Config, active: bool, kind: u32, keyval: u32, state:
 
 #[test]
 fn hint_pointer_events_interrupt_only_while_listening() {
-    let config = Config::default();
+    let config = sa_config();
     // 앱 창 안 클릭(POINTER_APP)만 멈춤. PLAIN/SELECT 는 셸 화면 요소(막대·패널·팝업) 클릭도 와서 제외.
     let kind = SURROUNDING_HINT_POINTER_APP;
     assert!(hint_interrupts(&config, true, kind, 0, 0), "앱 창 안 클릭 = 멈춤");
@@ -489,7 +496,7 @@ fn hint_pointer_events_interrupt_only_while_listening() {
 
 #[test]
 fn hint_bypassed_keys_follow_the_same_table() {
-    let config = Config::default();
+    let config = sa_config();
     let ctrl_mask = 1 << 2;
     let super_mask = 1 << 6;
     // Ctrl/Super 조합(GNOME 이 우회시키는 키) = 멈춤 — F 키·알 수 없는 keysym 도 조합이면.
@@ -507,8 +514,44 @@ fn hint_bypassed_keys_follow_the_same_table() {
     }
     // 듣는 중이 아니거나 continue 면 무시.
     assert!(!hint_interrupts(&config, false, SURROUNDING_HINT_KEY, 0x63, ctrl_mask));
-    let mut cont = Config::default();
+    let mut cont = sa_config();
     cont.engine.voice.key_interrupt = crate::config::VoiceKeyInterrupt::Continue;
     assert!(!hint_interrupts(&cont, true, SURROUNDING_HINT_KEY, 0x63, ctrl_mask));
     assert!(!hint_interrupts(&cont, true, SURROUNDING_HINT_POINTER_APP, 0, 0));
+}
+
+/// 모든 플랫폼 공통 기본값 `Ctrl+Shift+Insert` — 리눅스 evdev 키코드(110)로 들어와도 매칭하고,
+/// 붙여넣기(Shift+Insert)·복사(Ctrl+Insert)·Ctrl+Shift+V 같은 이웃 조합은 소비하지 않는다.
+#[test]
+fn default_ctrl_shift_insert_matches_linux_evdev_exactly() {
+    let config = Config::default();
+    let mut engine = InputEngine::new(&config);
+    engine.set_voice_hotkeys(&config);
+
+    let code = KeyCode::from_evdev_keycode(110);
+    assert_eq!(code, KeyCode::Insert);
+    let ctrl_shift = ModifierState {
+        control: true,
+        shift: true,
+        ..ModifierState::default()
+    };
+    assert!(engine.is_voice_hotkey(code, ctrl_shift));
+    let r = engine.press_key(code, ctrl_shift, &config);
+    assert!(r.consumed, "토글 키는 소비돼 앱에 붙여넣기로 새지 않아야 한다");
+    assert!(engine.take_voice_toggle());
+
+    for (m, name) in [
+        (ModifierState { shift: true, ..ModifierState::default() }, "Shift+Insert"),
+        (ModifierState { control: true, ..ModifierState::default() }, "Ctrl+Insert"),
+        (ModifierState::default(), "Insert"),
+        (ModifierState { control: true, shift: true, alt: true, ..ModifierState::default() }, "Ctrl+Alt+Shift+Insert"),
+        (ModifierState { control: true, shift: true, super_key: true, ..ModifierState::default() }, "Ctrl+Super+Shift+Insert"),
+    ] {
+        assert!(!engine.is_voice_hotkey(code, m), "{name} 은 토글이 아니다");
+        let r = engine.press_key(code, m, &config);
+        assert!(!r.consumed, "{name} 은 앱으로 통과");
+        assert!(!engine.take_voice_toggle(), "{name}");
+    }
+    // 이웃 글자 키(Ctrl+Shift+V)도 통과.
+    assert!(!engine.is_voice_hotkey(KeyCode::V, ctrl_shift));
 }

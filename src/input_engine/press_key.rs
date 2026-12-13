@@ -211,7 +211,7 @@ impl InputEngine {
 
         // 음성 입력 토글 단축키 중 **수정자 조합**은 팝업 분기보다 먼저 본다. 팝업은 모르는 키를
         // 닫고 재처리하거나(미지원 키 재귀) 글자 키를 후보 선택·검색에 쓰므로, 앞서지 않으면
-        // Super+Shift+A 같은 조합이 팝업을 닫거나 입력으로 새 버려 토글이 안 된다. 수정자 없는
+        // Ctrl+Shift+Insert 같은 조합이 팝업을 닫거나 입력으로 새 버려 토글이 안 된다. 수정자 없는
         // 표기는 팝업 키(숫자·방향·Enter 등)와 겹칠 수 있어 종전처럼 팝업이 우선한다 — 조합
         // 표기만 앞세우므로 기존 팝업 키는 영향이 없다. 팝업은 그대로 열려 있고 키만 소비된다.
         if modifier.control || modifier.alt || modifier.super_key {
@@ -369,10 +369,15 @@ impl InputEngine {
                 };
             }
 
-            // 조합 중이면 먼저 커밋
+            // 조합 중이면 먼저 커밋하고 **키는 앱으로 통과**시킨다. 소비해 버리면
+            // Ctrl+C·Ctrl+V·Ctrl+A·Ctrl+Insert 같은 단축키가 조합 중 한 번 증발한다
+            // (글자만 확정되고 단축키는 앱에 닿지 않음). 확정이 키보다 먼저 가야 하는
+            // 순서는 Enter·Home 등과 같은 `committed_passthrough` 경로가 프런트별로
+            // 이미 보장한다(GNOME 확장은 미소비+커밋 키를 한 회차 미루고, XIM 은 XTest
+            // 재주입). UNIM 자신의 단축키(음성·한자·토글·ATF)는 이 앞에서 소비된다.
             if self.korean_context.is_composing() {
                 self.flush_preedit();
-                return InputResult::committed();
+                return InputResult::committed_passthrough();
             }
             return InputResult::not_consumed();
         }
@@ -569,7 +574,9 @@ impl InputEngine {
             unim_log!("ENGINE", "문자 키");
 
             // 룰 B (schema v2 `key_meta.context_alt`) — 한글 모드 + 팝업 비활성에서만.
-            // 조건이 맞으면 정상 jamo 흐름으로 진입하고, 불충족이면 fallback 리터럴 commit.
+            // 조건이 맞으면 `to` 자모로 정상 jamo 흐름에 진입하고, 불충족이면 fallback 리터럴 commit.
+            // `to` 가 단일 자모가 아니면(해석 불가) 자판 키맵의 자모를 그대로 쓴다.
+            let mut alt_jamo: Option<JamoEnum> = None;
             if matches!(self.input_category, InputCategory::Korean)
                 && self.popup_state.is_none()
                 && !self.hanja_mode
@@ -598,13 +605,20 @@ impl InputEngine {
                             self.commit_buffer.push_str(&alt.fallback);
                             return InputResult::committed();
                         }
+                        let normal = self.keyboard_map.as_ref().and_then(|m| m.get(&c).copied());
+                        alt_jamo = super::resolve_context_alt_jamo(
+                            &alt.to,
+                            self.korean_context.get_composer_type(),
+                            normal,
+                        );
                     }
                 }
             }
 
             // 키보드 맵에서 자모 찾기
             if let Some(ref keyboard_map) = self.keyboard_map {
-                if let Some(jamo) = keyboard_map.get(&c) {
+                let mapped = alt_jamo.or_else(|| keyboard_map.get(&c).copied());
+                if let Some(ref jamo) = mapped {
                     unim_log!("ENGINE", "자모 매핑");
 
                     // Special 자모는 비-한국어 문자이므로 별도 처리.
