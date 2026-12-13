@@ -96,6 +96,8 @@
   - [ ] **자판 편집기(`unim-keymap-studio`)**: GTK4·libadwaita 앱이라 Windows 에서 돌지 않습니다. 설정 앱처럼 Slint 로 화면을 다시 만들고, 자판 처리 로직(`unim-keymap-common`)은 그대로 씁니다.
   - [ ] **타자 연습기(`unim-typing-practice`)**: 같은 이유로 Slint 이식이 필요합니다. 데몬 대신 코어 엔진을 프로세스 안에서 직접 써서 타수·조합을 셉니다.
   - [ ] **앱별 기본 한/영 규칙(`app_rules`)**: 리눅스 데몬에만 구현돼 있고 Windows(TSF·IMM32)와 Windows 설정 앱에는 없습니다. 0.5.0 의 「모든 창이 한/영 상태 공유」 다음 단계로, 앱을 처음 볼 때 규칙을 적용합니다(리눅스와 같은 순서).
+- [ ] **Windows 조합 선택 방식 — 주요 앱 실측 (0.5.0 뒤)**: 0.5.0 에서 글자 단위 확정 때 정식 TSF 문서(`doc_kind=3`)는 끝 캐럿 선택으로, CUAS·Chromium·판정 불가 문서는 종전 전체 선택으로 가르게 됐습니다(메모장 조합 밑줄 수정). VM 에서 확인한 앱은 메모장·WPF·WinForms·wezterm·Windows 터미널뿐입니다.
+  - **카카오톡·한컴오피스(한글)·Firefox·Office(Word·Outlook)·Thunderbird·Slack/Discord(Electron)·Java 앱** 에서 `doc_kind`·`comp-selection` 로그와 「한글」「한ㄹ타」 입력을 실측합니다. 조합이 끊기거나 자모가 사라지는 앱이 있으면 그 앱을 종전 방식으로 돌리는 예외(앱 등급 `app_tiers`)를 넣거나 판정 기준을 고칩니다.
 - [ ] **macOS 입력기**: 미착수. 상세는 7단계 ②.
 - [ ] **fcitx5 연동**: 미착수. IBus 호환 레이어와 달리 아직 조사 단계도 아닙니다.
 
