@@ -91,6 +91,11 @@
 
 - [x] **Windows 네이티브 입력기**: TSF 텍스트 서비스(`unim-tsf`) + IMM32 폴백(`unim-imm32`) 구현. 조합·팝업·자동 오타 교정·설정·언어바가 단일 DLL(32/64비트)에 들어가며, 데몬 없이 코어를 in-process 로 링크합니다. 트레이·팝업은 `unim-popup-win`, 배포는 MSI. **리눅스 코어를 수정하지 않는다**는 제약을 지켜 포팅했습니다.
 - [x] **IBus 호환 레이어**: `unim-dbus/src/ibus_compat/`(약 1,300줄, address·context·portal·service·types)로 IBus 클라이언트 경로를 수용합니다. 검증 스크립트는 `tests/test_ibus_compat.py`.
+- [ ] **Windows 도구 이식 (0.5.0 뒤)**: 지금 Windows 설치본에는 입력기 본체·설정 앱·팝업 렌더러(+선택 설치 음성)만 들어 있습니다. 아래 셋은 리눅스에만 있습니다.
+  - [ ] **`unim-cli`** (0.5.x 우선): 리눅스판은 D-Bus 로 데몬에 명령하는데 Windows 에는 데몬이 없습니다(엔진이 앱 안 TSF 에서 돎). 설정 읽기·쓰기(`config get/set`)·자판 검증(`config layout validate`)처럼 `%APPDATA%\unim\config.yaml`·자판 파일만 다루는 명령부터 Windows 에서 직접 동작하게 합니다. 음성 명령은 음성 막대·단축키가 대신하므로 뒤로 미룹니다.
+  - [ ] **자판 편집기(`unim-keymap-studio`)**: GTK4·libadwaita 앱이라 Windows 에서 돌지 않습니다. 설정 앱처럼 Slint 로 화면을 다시 만들고, 자판 처리 로직(`unim-keymap-common`)은 그대로 씁니다.
+  - [ ] **타자 연습기(`unim-typing-practice`)**: 같은 이유로 Slint 이식이 필요합니다. 데몬 대신 코어 엔진을 프로세스 안에서 직접 써서 타수·조합을 셉니다.
+  - [ ] **앱별 기본 한/영 규칙(`app_rules`)**: 리눅스 데몬에만 구현돼 있고 Windows(TSF·IMM32)와 Windows 설정 앱에는 없습니다. 0.5.0 의 「모든 창이 한/영 상태 공유」 다음 단계로, 앱을 처음 볼 때 규칙을 적용합니다(리눅스와 같은 순서).
 - [ ] **macOS 입력기**: 미착수. 상세는 7단계 ②.
 - [ ] **fcitx5 연동**: 미착수. IBus 호환 레이어와 달리 아직 조사 단계도 아닙니다.
 
