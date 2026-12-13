@@ -209,7 +209,7 @@ compare 링크가 이전 태그를 찾아야 하므로 `linux-deb.yml` 의 check
 - [ ] 릴리스 전 리허설: `workflow_dispatch`(tag 미입력) 또는 로컬 `scripts/build-linux-matrix.sh` 로 6레그 그린 확인
 - [ ] (Windows MSI가 별도 워크플로에서 첨부되는 동안 시간차가 있을 수 있음 — 본문의 ⏳ 안내가 이를 고지한다)
 - [ ] **Windows 음성 MSI** — `windows-voice.yml` 이 `v*` 태그에서 `unim-voice-<버전>-x64.msi` 와 `SHA256SUMS-voice-msi` 를 같은 릴리스에 첨부한다(본 MSI 의 `SHA256SUMS-msi` 와 이름이 겹치지 않는다). 릴리스 자산에 두 파일이 다 있는지 확인하고, `SHA256SUMS-voice-msi` 의 해시가 내려받은 MSI 와 맞는지 대조한다. 이 워크플로는 Vulkan 셰이더 빌드가 무거워 본 MSI 보다 늦게 끝날 수 있다
-- [ ] `UNIM_VOICE='1'` 로 `install.ps1` 을 돌려 두 MSI 가 이어서 설치되는지(본 MSI 먼저) VM 에서 1회 확인 — [`SMOKE_TEST.md`](../windows/SMOKE_TEST.md) 의 음성 절
+- [ ] `UNIM_VOICE='1'` 로 `install.ps1` 을 돌려 두 MSI 가 이어서 설치되는지(본 MSI 먼저), 미설정 대화형에서 [y/N] 질문이 뜨고 y/Enter 가 각각 설치/제외로 동작하는지, `UNIM_VOICE='0'` 이 묻지 않고 제외하는지 VM 에서 1회 확인 — [`SMOKE_TEST.md`](../windows/SMOKE_TEST.md) 의 음성 절
 
 ---
 

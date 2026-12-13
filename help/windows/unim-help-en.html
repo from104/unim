@@ -762,7 +762,7 @@ Digit 1   만세 大韓民國| 만만세
 <p>Windows has the same voice input as Linux. Speech is recognized <strong>only on this computer</strong> and typed into the focused field; audio is never sent to the internet. It is a <strong>separate, optional installer</strong> from the main UNIM, for <strong>x64 (AMD64) Windows 10/11 only</strong> (Windows on ARM and 32-bit Windows are not supported). Linux-only tools such as <code>unim-cli</code> are not included on Windows; use the settings app instead.</p>
 <ol>
 <li><strong>Install UNIM first.</strong> Without the main UNIM, the voice installer shows a notice and does not install.</li>
-<li>Download <code>unim-voice-&lt;version&gt;-x64.msi</code> (Vulkan build) and <code>SHA256SUMS-voice-msi</code> from <a href="https://github.com/from104/unim/releases">Releases</a>, check the checksum, and run the MSI. To do it in one go, run <code>$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex</code> in PowerShell (it installs the main UNIM, then the voice MSI after the same verification; one more UAC prompt appears; if you decline it, the main UNIM stays installed and only voice input is skipped).</li>
+<li>Download <code>unim-voice-&lt;version&gt;-x64.msi</code> (Vulkan build) and <code>SHA256SUMS-voice-msi</code> from <a href="https://github.com/from104/unim/releases">Releases</a>, check the checksum, and run the MSI. The one-line <code>install.ps1</code> asks once before installing whether to add voice input too (default No). To do it in one go without being asked, run <code>$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex</code> in PowerShell (<code>'0'</code> skips it without asking; it installs the main UNIM, then the voice MSI after the same verification; one more UAC prompt appears; if you decline it, the main UNIM stays installed and only voice input is skipped).</li>
 <li><strong>Restart apps that were already running</strong> (or sign out and back in, or reboot). After the voice MSI is installed for the first time, running apps still remember "voice not installed", so they do not receive dictated text until they are restarted. (After updating the main UNIM MSI, running apps likewise keep the old input-method DLL until restarted.)</li>
 <li>In the settings app, on the General page, in the Voice Input card, press <strong>Download…</strong> next to a model under <strong>Recognition model files</strong> to download a recognition model once. It is downloaded only after you review the name, source, license and size and agree, and it is stored in <code>%LOCALAPPDATA%\unim\models\</code>. The model that fits this computer is recommended: Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB) is chosen automatically only when the computer has a dedicated (non-integrated) Vulkan graphics card; with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (Q4_K_M, about 335 MB) is used. You can change the model later in the same card under "Recognition model" (the gear panel on the voice bar does not have it).</li>
 </ol>
@@ -1328,7 +1328,7 @@ cargo --version              # 1.95.0+
 <li>
 <p><strong>The script is fully public</strong> — it lives verbatim on the <a href="https://github.com/from104/unim/blob/main/install.ps1">main branch</a>. You can download and read it before running, and you can pin the exact version you want.</p>
 <pre><code class="language-powershell"># Inspect first, then run
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Check
+&amp; ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
 # Pin a specific version
 $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 </code></pre>
@@ -1485,7 +1485,7 @@ $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/m
 <h3 id="faq--q39-how-do-i-install-voice-input">Q39. How do I install voice input?</h3>
 <p>It is <strong>optional</strong> and not part of the default install. Install it separately as below, then download a recognition model once (Q38 above).</p>
 <ul>
-<li><strong>Windows</strong>: install UNIM first, then <code>unim-voice-&lt;version&gt;-x64.msi</code>. With the one-line installer, set <code>$env:UNIM_VOICE='1'</code> and run <code>install.ps1</code>; it installs both files in turn.</li>
+<li><strong>Windows</strong>: install UNIM first, then <code>unim-voice-&lt;version&gt;-x64.msi</code>. The one-line installer <code>install.ps1</code> asks whether to install voice input too; set <code>$env:UNIM_VOICE='1'</code> to install both files in turn without asking, or <code>'0'</code> to skip it without asking.</li>
 </ul>
 <p>After installing, download a model in the settings app's "Voice input" page and press <code>Ctrl+Shift+Insert</code> to start. To remove it, uninstall only the voice package (on Windows, "UNIM Voice Input" under Settings, Apps); UNIM itself is not affected.</p>
 <hr />

@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
   - Looks at the character before the cursor so dictated text is not glued to the previous word
   - Does not work in password and PIN fields (including Chromium password fields on Windows)
   - On Windows it ships as a separate optional installer, `unim-voice-<ver>-x64.msi` (Vulkan build); the main UNIM MSI must be installed first, and the checksum is `SHA256SUMS-voice-msi`. `install.ps1` installs both with `$env:UNIM_VOICE='1'`
+  - The one-line install scripts ask whether to also install voice input before installing (default No; `--with-voice` / `--no-voice` on Linux and `UNIM_VOICE=1|0` on Windows skip the question)
   - On Windows, when the microphone is blocked by Windows privacy settings, the voice bar shows a notice, and clicking it opens the Windows microphone privacy settings
 - Voice input runs on transcribe.cpp 0.6.0; building `unim-voice` needs Rust 1.82 or newer (the rest of the workspace still builds with 1.78)
 - D-Bus method `CommitExternalText` for external input sources (commits the composing syllable first)

@@ -22,6 +22,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
   - 받아쓴 글이 앞 글에 붙지 않게 커서 앞 글자를 보고 띄어 쓴다
   - 비밀번호·PIN 칸에서는 동작하지 않는다 (Windows 의 크로미엄 계열 비밀번호 칸 포함)
   - Windows 는 본 UNIM 과 별도의 선택 설치 파일 `unim-voice-<버전>-x64.msi`(Vulkan 빌드)로 제공한다. 본 UNIM MSI 를 먼저 설치해야 하며 체크섬은 `SHA256SUMS-voice-msi`. `install.ps1` 은 `$env:UNIM_VOICE='1'` 로 함께 설치한다
+  - 한 줄 설치 스크립트가 설치 직전에 음성 입력도 함께 설치할지 묻는다 (기본 아니오. 리눅스 `--with-voice`/`--no-voice`, Windows `UNIM_VOICE=1|0` 은 묻지 않고 따른다)
   - Windows 에서 마이크가 Windows 개인 정보 설정으로 막혀 있으면 음성 막대가 안내를 띄우고, 누르면 Windows 마이크 개인 정보 설정이 열린다
 - 음성 입력이 transcribe.cpp 0.6.0 을 쓴다. `unim-voice` 를 빌드하려면 Rust 1.82 이상이 필요하다(나머지 워크스페이스는 1.78 로 빌드된다)
 - 외부 입력원이 글자를 확정하는 D-Bus 메서드 `CommitExternalText` (조합 중인 글자를 먼저 확정한 뒤 넣는다)

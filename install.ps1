@@ -47,40 +47,53 @@
 
 .EXAMPLE
     $env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
-    음성 입력 MSI 도 함께 설치 / also install the optional voice-input MSI.
+    음성 입력 MSI 도 묻지 않고 함께 설치 / also install the optional voice-input MSI without asking.
+    (UNIM_VOICE 가 없으면 설치 직전에 [y/N] 로 한 번 묻는다. '0' 이면 묻지 않고 제외.)
+    (With UNIM_VOICE unset, the script asks [y/N] once before installing; '0' skips voice without asking.)
 
 .EXAMPLE
-    powershell -ExecutionPolicy Bypass -File .\install.ps1 -Check
+    & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
     스크립트를 먼저 내려받아 읽은 뒤 실행 / inspect first, then run.
+    (`-File` 로 돌리면 PS 5.1 이 BOM 없는 UTF-8 을 시스템 코드페이지로 읽어 파싱에 실패한다.
+     With `-File`, PS 5.1 reads BOM-less UTF-8 in the system code page and fails to parse.)
 
 .NOTES
     안전 / Safety: MSI 는 SHA256 로 2회(다운로드 직후 + 승격 후 실행 직전)
     검증되며, 불일치 시 아무것도 설치하지 않고 중단한다. UAC 는 1회 뜬다
-    (UNIM_VOICE=1 이면 음성 MSI 설치 때 한 번 더, 총 2회).
+    (음성 MSI 도 설치하면 한 번 더, 총 2회).
     미서명 MSI 는 SmartScreen 경고가 나타날 수 있다.
 
     환경변수 / Environment:
       UNIM_VERSION   설치할 태그 (예: v0.4.0 또는 0.4.0). 미설정 시 최신 릴리스.
       UNIM_BASE_URL  릴리스 자산 베이스 URL 오버라이드 (테스트/미러 전용).
-      UNIM_VOICE     '1' 이면 본 MSI 설치 뒤 음성 입력 MSI(unim-voice-<버전>-x64.msi)도
+      UNIM_VOICE     '1' 이면 묻지 않고 본 MSI 설치 뒤 음성 입력 MSI(unim-voice-<버전>-x64.msi)도
                      같은 릴리스에서 받아 SHA256SUMS-voice-msi 로 검증한 뒤 설치한다
-                     (UAC 가 한 번 더 뜬다). 미설정이면 설치하지 않는다(기본).
+                     (UAC 가 한 번 더 뜬다). '0' 이면 묻지 않고 새로 설치하지 않는다(이미 깔려 있으면 본체와 버전을 맞추려고 함께 업데이트).
+                     미설정이면: 이미 음성 입력이 설치돼 있으면 묻지 않고 함께 업데이트하고,
+                     아니면 설치 직전에 [y/N] 로 한 번 묻는다(Enter = 아니오). 대화형이 아니면
+                     (-NonInteractive 등) 묻지 않고 제외한다.
                      음성 MSI 설치가 실패해도 본 UNIM 설치는 그대로 유지된다.
                      이미 최신이라 건너뛰는 경우에는 -Force 와 함께 쓴다.
-      UNIM_VOICE     If '1', after the main MSI also download the voice-input MSI
-                     (unim-voice-<ver>-x64.msi) from the same release, verify it with
-                     SHA256SUMS-voice-msi and install it (one more UAC prompt). Off by
-                     default. A failed voice install does not undo the main install.
+      UNIM_VOICE     '1' installs the voice-input MSI (unim-voice-<ver>-x64.msi) after the main
+                     MSI without asking: downloaded from the same release, verified with
+                     SHA256SUMS-voice-msi (one more UAC prompt). '0' does not newly install voice
+                     (an installed voice package is still updated to match the main MSI). Unset: if
+                     voice is already installed it is updated without asking; otherwise you are asked [y/N]
+                     once before installing (Enter = No). Non-interactive hosts are not asked
+                     and voice is skipped. A failed voice install does not undo the main install.
                      Combine with -Force when the main install is skipped as up to date.
+      UNIM_VOICE_TEST  '1' only runs the voice question and prints the result
+                     (no download, no install) - for testing the prompt.
 #>
 
 # 인코딩: 이 파일은 UTF-8, **BOM 없이** 저장한다. 주 설치 경로가
 # `irm <url> | iex` 이고 raw.githubusercontent 는 BOM 을 그대로 서빙하므로,
 # BOM(U+FEFF) 이 iex 파싱 선두로 새어드는 위험을 원천 차단하기 위함이다
-# (rustup·chocolatey·scoop 등 부트스트래퍼 공통 관례). 대가로 PS 5.1 에서
-# `-File` 로 직접 실행하면 한국어 출력이 콘솔 코드페이지로 오독될 수 있으나,
-# 이는 2차 경로의 표시상 문제일 뿐 스크립트 로직(전부 ASCII)은 정상 동작한다.
-# BOM 을 다시 넣지 말 것.
+# (rustup·chocolatey·scoop 등 부트스트래퍼 공통 관례). 2026-12-14 Win11 ko-KR VM 실측:
+# BOM 을 넣으면 `irm | iex` 가 파싱 오류로 죽는다. 대가로 PS 5.1 에서 `-File` 로
+# 직접 실행하면 파일을 시스템 코드페이지(CP949)로 읽어 한국어 문자열이 깨지고
+# **파싱 자체가 실패**한다. 내려받아 돌릴 때는 `-Encoding UTF8` 로 읽어
+# 스크립트 블록으로 실행한다(.EXAMPLE 참고). BOM 을 다시 넣지 말 것.
 
 # ── 전역 설정 ────────────────────────────────────────────────────────────────
 $ErrorActionPreference = 'Stop'
@@ -403,7 +416,7 @@ exit `$p.ExitCode
     return $proc.ExitCode
 }
 
-# ── 6a. 음성 입력 MSI (선택, UNIM_VOICE=1) ─────────────────────────────────
+# ── 6a. 음성 입력 MSI (선택 — Resolve-VoiceChoice 가 $true 일 때) ─────────────────────────────────
 #   본 MSI 설치가 끝난 뒤에만 호출한다(음성 MSI 는 본 UNIM 이 먼저 깔려 있어야 설치된다).
 #   매니페스트(SHA256SUMS-voice-msi) 해시 대조 → 승격 후 재해시 → msiexec, 본 MSI 와 같은 방식.
 #   실패해도 본 설치는 이미 끝났으므로 Die 로 종료하지 않고 안내만 한 뒤 돌아간다.
@@ -417,7 +430,7 @@ function Install-VoiceMsi {
     $manifestPath = Join-Path $WorkDir $voiceManifest
 
     Write-Host ''
-    Info "음성 입력 MSI 를 설치합니다 (UNIM_VOICE=1)..." "Installing the voice-input MSI (UNIM_VOICE=1)..."
+    Info "음성 입력 MSI 를 설치합니다..." "Installing the voice-input MSI..."
     $prev = $ProgressPreference
     $ProgressPreference = 'SilentlyContinue'
     try {
@@ -504,6 +517,48 @@ function Install-VoiceMsiSafe {
     }
 }
 
+# ── 6b. 음성 입력 설치 여부 결정 ────────────────────────────────────────────
+#   UNIM_VOICE='1' > 이미 설치돼 있으면 묻지 않고 업데이트('0' 이어도) > UNIM_VOICE='0' > 설치 직전 [y/N] 질문.
+#   대화형이 아니면 묻지 않고 $false. Resolve-VoiceChoice 는 $true/$false 를 반환한다.
+function Test-VoiceInstalled {
+    foreach ($root in @('HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+                        'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*')) {
+        foreach ($e in @(Get-ItemProperty -Path $root -ErrorAction SilentlyContinue)) {
+            if ($e.DisplayName -eq 'UNIM Voice Input' -and $e.Publisher -eq $InstallPub) { return $true }
+        }
+    }
+    return $false
+}
+
+function Test-Interactive {
+    if (-not [Environment]::UserInteractive) { return $false }
+    if ([Environment]::GetCommandLineArgs() -contains '-NonInteractive') { return $false }
+    try { if ([Console]::IsInputRedirected) { return $false } } catch { return $false }
+    return $true
+}
+
+function Resolve-VoiceChoice {
+    if ($env:UNIM_VOICE -eq '1') { return $true }
+    # 이미 깔린 음성 MSI 는 UNIM_VOICE=0 이어도 함께 올린다 — 본체와 버전이 어긋나지 않게 (리눅스와 같음).
+    if (Test-VoiceInstalled) { return $true }
+    if ($env:UNIM_VOICE -eq '0') { return $false }
+    if (-not (Test-Interactive)) { return $false }
+
+    Write-Host ''
+    Write-Host (Msg "음성 입력(UNIM Voice Input)도 함께 설치할까요? (선택 사항)" `
+                     "Also install voice input (UNIM Voice Input)? (optional)")
+    Write-Host (Msg "  · 음성을 이 컴퓨터 안에서만 인식합니다 (온디바이스, 외부로 전송하지 않음)." `
+                     "  · Speech is recognized on this computer only (on-device; nothing is sent out).")
+    Write-Host (Msg "  · 인식 모델(CPU용 약 335 MB, 그래픽카드용 1.4 GB)은 설치 뒤 설정에서 동의하면 그때 내려받습니다." `
+                     "  · The recognition model (about 335 MB for CPU, 1.4 GB for a graphics card) is downloaded later from Settings, only after you agree.")
+    Write-Host (Msg "  · 기본 단축키는 Ctrl+Shift+Insert 입니다." `
+                     "  · The default hotkey is Ctrl+Shift+Insert.")
+    try {
+        $ans = Read-Host (Msg "음성 입력도 설치 [y/N]" "Install voice input too [y/N]")
+    } catch { return $false }
+    return ([bool]($ans -match '^\s*(y|yes|예|네|ㅇ)\s*$'))
+}
+
 # ── 성공/보고 안내 ──────────────────────────────────────────────────────────
 function Show-Success {
     param([string]$Tag, [bool]$Reboot)
@@ -563,7 +618,7 @@ function Show-Usage {
     Write-Host (Msg "사용법:" "Usage:")
     Write-Host '  irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex'
     Write-Host '  & ([scriptblock]::Create((irm <url>))) -Update|-Check|-Force'
-    Write-Host '  powershell -ExecutionPolicy Bypass -File .\install.ps1 [-Update|-Check|-Force]'
+    Write-Host '  & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) [-Update|-Check|-Force]'
     Write-Host ''
     Write-Host (Msg "동작:" "Actions:")
     Write-Host (Msg "  (없음)   설치 (기본)" "  (none)   install (default)")
@@ -577,8 +632,8 @@ function Show-Usage {
                     "  -Force   proceed even if up to date or downgrading")
     Write-Host (Msg "  -Help    이 도움말" "  -Help    show this help")
     Write-Host ''
-    Write-Host (Msg "환경변수: UNIM_VERSION=vX.Y.Z (버전 고정), UNIM_BASE_URL (미러), UNIM_VOICE=1 (음성 입력 MSI 도 설치)" `
-                    "Environment: UNIM_VERSION=vX.Y.Z (pin a version), UNIM_BASE_URL (mirror), UNIM_VOICE=1 (also install the voice-input MSI)")
+    Write-Host (Msg "환경변수: UNIM_VERSION=vX.Y.Z (버전 고정), UNIM_BASE_URL (미러), UNIM_VOICE=1|0 (음성 입력 MSI 설치|제외 — 없으면 설치 직전에 [y/N] 로 한 번 묻는다)" `
+                    "Environment: UNIM_VERSION=vX.Y.Z (pin a version), UNIM_BASE_URL (mirror), UNIM_VOICE=1|0 (install|skip the voice-input MSI; unset = asked [y/N] once before installing)")
 }
 
 # ── main: 파이프 절단 가드 (마지막 줄에서만 호출) ───────────────────────────
@@ -586,6 +641,13 @@ function Main {
     param([switch]$Update, [switch]$Check, [switch]$Force, [switch]$Help)
 
     if ($Help) { Show-Usage; return }
+
+    # 테스트 전용: 음성 질문만 실행하고 결과를 출력한 뒤 종료 (다운로드·설치 없음).
+    if ($env:UNIM_VOICE_TEST -eq '1') {
+        $r = Resolve-VoiceChoice
+        Write-Host "[unim-install] voice choice = $r"
+        return
+    }
 
     Test-Environment
     $tag = Resolve-Version
@@ -629,6 +691,9 @@ function Main {
         }
     }
 
+    # 음성 입력 포함 여부 — 설치 직전에 한 번만 결정한다 (명시 > 기설치 > 질문).
+    $withVoice = Resolve-VoiceChoice
+
     # ── 다운로드 → 검증 → 승격 설치 (GUID 작업디렉토리 + finally 정리) ────
     $workDir = Join-Path $env:TEMP ("unim-install-" + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $workDir -Force | Out-Null
@@ -647,14 +712,14 @@ function Main {
             0 {
                 if ($isUpdate) { Show-UpdateSuccess $inst.Version $latest $false }
                 else           { Show-Success $tag $false }
-                if ($env:UNIM_VOICE -eq '1') { Install-VoiceMsiSafe $tag $workDir }
+                if ($withVoice) { Install-VoiceMsiSafe $tag $workDir }
                 Invoke-PostInstallRenderer
                 Invoke-PostInstallWizard $isUpdate
             }
             3010 {   # 성공 + 재부팅 필요 (실패 아님)
                 if ($isUpdate) { Show-UpdateSuccess $inst.Version $latest $true }
                 else           { Show-Success $tag $true }
-                if ($env:UNIM_VOICE -eq '1') { Install-VoiceMsiSafe $tag $workDir }
+                if ($withVoice) { Install-VoiceMsiSafe $tag $workDir }
                 Invoke-PostInstallRenderer
                 Invoke-PostInstallWizard $isUpdate
             }

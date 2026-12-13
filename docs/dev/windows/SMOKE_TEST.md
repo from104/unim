@@ -182,7 +182,7 @@ GUI 경로: `설정 → 시간 및 언어 → 한국어 → 키보드 → 키보
 | 4d.1 | 설치 순서 가드 | 본 UNIM 이 **없는** VM 에서 음성 MSI 실행 | 「UNIM Korean IME (the main UNIM installer) must be installed first…」 안내 후 설치 안 됨 | ☐ |
 | 4d.2 | 체크섬 | `Get-FileHash` 를 `SHA256SUMS-voice-msi` 와 대조 | 일치 | ☐ |
 | 4d.3 | 설치 (본 UNIM 먼저 → 음성 MSI) | 음성 MSI 실행, 이어서 설정 앱을 다시 연다 | 설정 앱 「음성 입력」 카드의 「음성 입력 모듈이 설치돼 있지 않아요 (unim-voice MSI)」 경고가 사라진다 | ☐ |
-| 4d.4 | 한 줄 설치 | `$env:UNIM_VOICE='1'; irm …/install.ps1 \| iex` | 본 MSI 뒤에 음성 MSI 가 이어서 설치(UAC 2회). 두 번째 UAC 를 거부하거나 음성 MSI 가 실패해도 경고만 뜨고 본 UNIM 은 유지, 렌더러·마법사 후속 단계도 계속 실행 | ☐ |
+| 4d.4 | 한 줄 설치 (질문 생략: `UNIM_VOICE=0` 이면 음성 제외·무질문, 미설정 대화형이면 [y/N] 질문 — y 설치, Enter 제외) | `$env:UNIM_VOICE='1'; irm …/install.ps1 \| iex` | 본 MSI 뒤에 음성 MSI 가 이어서 설치(UAC 2회). 두 번째 UAC 를 거부하거나 음성 MSI 가 실패해도 경고만 뜨고 본 UNIM 은 유지, 렌더러·마법사 후속 단계도 계속 실행 | ☐ |
 | 4d.5 | 단축키 토글 | `Ctrl+Shift+Insert` | 음성 막대가 듣는 모양으로 커지고, 다시 누르면 작은 막대로 돌아온다. 듣는 중 `Esc` 도 멈춘다 | ☐ |
 | 4d.6 | 메모장 입력 | 메모장에 포커스 → 단축키 → 말하기 | 알아들은 글이 메모장에 들어간다 | ☐ |
 | 4d.7 | Chrome 입력 | Chrome 의 일반 입력 칸 → 단축키 → 말하기 | 글이 들어간다 | ☐ |

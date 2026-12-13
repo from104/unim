@@ -652,7 +652,7 @@ If it is still missing after signing back in, work down this list.
 
    ```powershell
    # Inspect first, then run
-   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Check
+   & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
    # Pin a specific version
    $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
    ```
@@ -863,11 +863,11 @@ Step by step: [user guide: Voice input (Windows)](../user-guide/README.md#voice-
 It is **optional** and not part of the default install. Install it separately as below, then download a recognition model once (Q38 above).
 
 <!-- @platform:linux -->
-- **Linux**: run `install.sh --with-voice`, or download `unim-voice_*.deb` (or `unim-voice-*.rpm`) from the [releases page](https://github.com/from104/unim/releases) and install it with `sudo apt install ./unim-voice_*.deb` (`sudo dnf install ./unim-voice-*.rpm`). A graphics card is used through Vulkan.
+- **Linux**: run `install.sh`, which asks whether to install voice input too (`--with-voice` installs it without asking, `--no-voice` skips it without asking), or download `unim-voice_*.deb` (or `unim-voice-*.rpm`) from the [releases page](https://github.com/from104/unim/releases) and install it with `sudo apt install ./unim-voice_*.deb` (`sudo dnf install ./unim-voice-*.rpm`). A graphics card is used through Vulkan.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-- **Windows**: install UNIM first, then `unim-voice-<version>-x64.msi`. With the one-line installer, set `$env:UNIM_VOICE='1'` and run `install.ps1`; it installs both files in turn.
+- **Windows**: install UNIM first, then `unim-voice-<version>-x64.msi`. The one-line installer `install.ps1` asks whether to install voice input too; set `$env:UNIM_VOICE='1'` to install both files in turn without asking, or `'0'` to skip it without asking.
 <!-- @endplatform -->
 
 After installing, download a model in the settings app's "Voice input" page and press `Ctrl+Shift+Insert` to start. To remove it, uninstall only the voice package (on Windows, "UNIM Voice Input" under Settings, Apps); UNIM itself is not affected.

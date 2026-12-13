@@ -648,7 +648,7 @@ sudo apt remove 'unim*'
 
    ```powershell
    # 먼저 내려받아 읽어 본 뒤 실행
-   powershell -ExecutionPolicy Bypass -File .\install.ps1 -Check
+   & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
    # 특정 버전 고정
    $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
    ```
@@ -859,11 +859,11 @@ sudo apt remove 'unim*'
 기본 설치에는 들어 있지 않은 **선택 설치**다. 쓰려면 아래처럼 따로 설치하고, 인식 모델은 처음 한 번 받는다(위 Q38).
 
 <!-- @platform:linux -->
-- **리눅스**: `install.sh --with-voice` 로 함께 설치하거나, [릴리스 페이지](https://github.com/from104/unim/releases)에서 `unim-voice_*.deb`(또는 `unim-voice-*.rpm`)를 받아 `sudo apt install ./unim-voice_*.deb`(`sudo dnf install ./unim-voice-*.rpm`) 로 설치한다. 그래픽카드는 Vulkan 으로 쓴다.
+- **리눅스**: `install.sh` 를 실행하면 음성 입력도 설치할지 한 번 묻는다(`--with-voice` 는 묻지 않고 설치, `--no-voice` 는 묻지 않고 제외). 또는 [릴리스 페이지](https://github.com/from104/unim/releases)에서 `unim-voice_*.deb`(또는 `unim-voice-*.rpm`)를 받아 `sudo apt install ./unim-voice_*.deb`(`sudo dnf install ./unim-voice-*.rpm`) 로 설치한다. 그래픽카드는 Vulkan 으로 쓴다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-- **Windows**: UNIM 을 먼저 설치한 뒤 `unim-voice-<버전>-x64.msi` 를 설치한다. PowerShell 한 줄 설치라면 `$env:UNIM_VOICE='1'` 을 주고 `install.ps1` 을 실행하면 두 파일이 차례로 설치된다.
+- **Windows**: UNIM 을 먼저 설치한 뒤 `unim-voice-<버전>-x64.msi` 를 설치한다. PowerShell 한 줄 설치 `install.ps1` 은 음성 입력도 설치할지 한 번 묻는다. `$env:UNIM_VOICE='1'` 을 주면 묻지 않고 두 파일이 차례로 설치되고, `'0'` 이면 묻지 않고 제외한다.
 <!-- @endplatform -->
 
 설치한 뒤 설정 앱의 「음성 입력」에서 모델을 받고, `Ctrl+Shift+Insert` 를 눌러 켠다. 필요 없어지면 패키지(Windows 는 설정 → 앱의 「UNIM Voice Input」)만 지우면 되고, UNIM 본체에는 영향이 없다.

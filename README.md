@@ -42,7 +42,7 @@ Linux (GTK3/4, Qt5/6, XIM, Wayland, GNOME Shell) and Windows 10/11 (TSF).
   is not bundled; you download it once from the settings app (on Linux also with
   `unim-cli voice model download`), after a consent dialog that shows the source, license
   and size. On Windows (x64 only) it is a separate installer, `unim-voice-<ver>-x64.msi`, attached to the
-  release (install the main UNIM first; `$env:UNIM_VOICE='1'` in `install.ps1` installs both).
+  release (install the main UNIM first). The one-line install scripts ask whether to install it too; `--with-voice` / `--no-voice` (Linux) or `$env:UNIM_VOICE='1'|'0'` (Windows) skip the question.
 - Designed around minimizing keystrokes and letting the software fix mistakes
   instead of the user.
 
@@ -165,6 +165,11 @@ curl -fsSL .../install.sh | bash -s -- --update
 # 확인만 (아무것도 바꾸지 않습니다)
 curl -fsSL .../install.sh | bash -s -- --check
 
+# 음성 입력: 설치 직전에 [y/N] 로 한 번 묻습니다 (기본 아니오, 터미널이 없으면 묻지 않고 제외)
+# 묻지 않고 함께 설치 / 묻지 않고 제외
+curl -fsSL .../install.sh | bash -s -- --with-voice
+curl -fsSL .../install.sh | bash -s -- --no-voice
+
 # 버전 고정
 UNIM_VERSION=v0.5.0 curl -fsSL .../install.sh | bash
 ```
@@ -206,13 +211,13 @@ MSI는 SHA256(`SHA256SUMS-msi`)으로 검증하며, 관리자로 승격된 프�
 # 버전 고정 (해당 릴리스에 SHA256SUMS-msi가 있어야 합니다)
 $env:UNIM_VERSION='v0.5.0'; irm .../install.ps1 | iex
 
-# 음성 입력 MSI도 함께 설치 (아래 참고)
+# 음성 입력 MSI도 묻지 않고 함께 설치 ('0'이면 묻지 않고 제외, 안 주면 설치 직전에 한 번 물어봅니다)
 $env:UNIM_VOICE='1'; irm .../install.ps1 | iex
 ```
 
 **음성 입력(선택)**: Windows 음성 입력은 본 MSI와 별도인 `unim-voice-<버전>-x64.msi`(Vulkan 빌드)로
 릴리스에 함께 올라옵니다. UNIM을 먼저 설치한 뒤 이 파일을 실행해 주세요. 체크섬은 `SHA256SUMS-voice-msi`로
-확인합니다. 위처럼 `UNIM_VOICE='1'`을 주면 `install.ps1`이 같은 검증을 거쳐 두 MSI를 이어서 설치합니다
+확인합니다. 한 줄 설치 스크립트는 설치 직전에 음성 입력도 설치할지 한 번 물어봅니다(기본은 아니오). 위처럼 `UNIM_VOICE='1'`을 주면 묻지 않고 같은 검증을 거쳐 두 MSI를 이어서 설치하고, `'0'`을 주면 묻지 않고 건너뜁니다. 대화형이 아니면 묻지 않고 건너뜁니다
 (UAC 승인이 한 번 더 뜨며, 거부해도 본 UNIM은 그대로 설치됩니다). 음성 MSI를 처음 설치할 때 이미 켜져 있던
 앱은 **다시 켜야**(또는 로그아웃 후 다시 로그인·재부팅) 음성 글자가 들어갑니다. 음성 입력은 **설정 → 앱**에서
 "UNIM Voice Input"으로 따로 제거하며, 받아 둔 모델은 `%LOCALAPPDATA%\unim\models\`에 남습니다.

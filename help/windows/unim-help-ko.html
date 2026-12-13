@@ -762,7 +762,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <p>Windows 에서도 리눅스와 같은 기능이다. 말한 내용을 <strong>이 컴퓨터 안에서만</strong> 인식해 입력 중인 칸에 넣고, 소리를 인터넷으로 보내지 않는다. 단, <strong>본 UNIM 과 별도의 선택 설치 파일</strong>이며 <strong>x64(AMD64) Windows 10/11 전용</strong>이다(ARM 용 Windows·32비트 Windows 는 지원하지 않는다). <code>unim-cli</code> 같은 리눅스 전용 도구는 Windows 에 없으니 설정 앱을 쓴다.</p>
 <ol>
 <li><strong>UNIM 을 먼저 설치한다.</strong> 본 UNIM 이 없으면 음성 설치 파일은 안내만 띄우고 설치되지 않는다.</li>
-<li><a href="https://github.com/from104/unim/releases">Releases</a> 에서 <code>unim-voice-&lt;버전&gt;-x64.msi</code>(Vulkan 빌드)와 <code>SHA256SUMS-voice-msi</code> 를 받아 체크섬을 확인하고 MSI 를 실행한다. 한 번에 하려면 PowerShell 에서 <code>$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex</code> 를 쓴다(본 UNIM 을 설치한 뒤 같은 검증을 거쳐 음성 MSI 도 설치하며, UAC 승인이 한 번 더 뜨며, 거부해도 본 UNIM 은 그대로 설치돼 있고 음성 입력만 건너뛴다).</li>
+<li><a href="https://github.com/from104/unim/releases">Releases</a> 에서 <code>unim-voice-&lt;버전&gt;-x64.msi</code>(Vulkan 빌드)와 <code>SHA256SUMS-voice-msi</code> 를 받아 체크섬을 확인하고 MSI 를 실행한다. 한 줄 설치 <code>install.ps1</code> 은 설치 직전에 음성 입력도 설치할지 한 번 묻는다(기본 아니오). 묻지 않고 한 번에 하려면 PowerShell 에서 <code>$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex</code> 를 쓴다(<code>'0'</code> 이면 묻지 않고 제외. 본 UNIM 을 설치한 뒤 같은 검증을 거쳐 음성 MSI 도 설치하며, UAC 승인이 한 번 더 뜨며, 거부해도 본 UNIM 은 그대로 설치돼 있고 음성 입력만 건너뛴다).</li>
 <li><strong>이미 켜져 있던 앱은 다시 켠다</strong>(또는 로그아웃 후 다시 로그인하거나 재부팅한다). 음성 MSI 를 처음 설치한 뒤에도 실행 중이던 앱은 "음성 입력 미설치" 로 기억하고 있어, 다시 켜기 전에는 그 앱에 음성 글자가 들어가지 않는다. (본 UNIM MSI 를 업데이트했을 때도 실행 중이던 앱은 다시 켜기 전까지 옛 입력기 DLL 을 쓴다.)</li>
 <li>설정 앱의 「일반」 페이지 「음성 입력」 카드에서 <strong>「인식 모델 파일」</strong> 의 모델 옆 <strong>「받기…」</strong> 를 눌러 인식 모델을 한 번 받는다. 모델 이름·출처·라이선스·크기를 확인하고 동의한 뒤에만 받으며, 파일은 <code>%LOCALAPPDATA%\unim\models\</code> 에 저장된다. 이 컴퓨터에 맞는 모델이 권장되고, 별도 그래픽카드(Vulkan)가 있을 때만 Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB)이 자동으로 고른 기본이고, CPU 만 있거나 내장 그래픽뿐이면 Cohere Transcribe 2.0 Nano(Q4_K_M, 약 335MB)를 쓴다. 나중에 같은 카드의 「인식 모델」에서 바꿀 수 있다(음성 막대의 톱니 패널에는 없다).</li>
 </ol>
@@ -1327,7 +1327,7 @@ cargo --version              # 1.95.0 이상
 <li>
 <p><strong>스크립트 전문 공개</strong> — <a href="https://github.com/from104/unim/blob/main/install.ps1">main 브랜치</a>에 그대로 공개돼 있다. 실행 전에 받아서 읽어 볼 수 있고, 설치할 버전을 직접 고정할 수도 있다.</p>
 <pre><code class="language-powershell"># 먼저 내려받아 읽어 본 뒤 실행
-powershell -ExecutionPolicy Bypass -File .\install.ps1 -Check
+&amp; ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
 # 특정 버전 고정
 $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 </code></pre>
@@ -1484,7 +1484,7 @@ $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/m
 <h3 id="faq--q39-음성-입력은-어떻게-설치하나요">Q39. 음성 입력은 어떻게 설치하나요?</h3>
 <p>기본 설치에는 들어 있지 않은 <strong>선택 설치</strong>다. 쓰려면 아래처럼 따로 설치하고, 인식 모델은 처음 한 번 받는다(위 Q38).</p>
 <ul>
-<li><strong>Windows</strong>: UNIM 을 먼저 설치한 뒤 <code>unim-voice-&lt;버전&gt;-x64.msi</code> 를 설치한다. PowerShell 한 줄 설치라면 <code>$env:UNIM_VOICE='1'</code> 을 주고 <code>install.ps1</code> 을 실행하면 두 파일이 차례로 설치된다.</li>
+<li><strong>Windows</strong>: UNIM 을 먼저 설치한 뒤 <code>unim-voice-&lt;버전&gt;-x64.msi</code> 를 설치한다. PowerShell 한 줄 설치 <code>install.ps1</code> 은 음성 입력도 설치할지 한 번 묻는다. <code>$env:UNIM_VOICE='1'</code> 을 주면 묻지 않고 두 파일이 차례로 설치되고, <code>'0'</code> 이면 묻지 않고 제외한다.</li>
 </ul>
 <p>설치한 뒤 설정 앱의 「음성 입력」에서 모델을 받고, <code>Ctrl+Shift+Insert</code> 를 눌러 켠다. 필요 없어지면 패키지(Windows 는 설정 → 앱의 「UNIM Voice Input」)만 지우면 되고, UNIM 본체에는 영향이 없다.</p>
 <hr />
