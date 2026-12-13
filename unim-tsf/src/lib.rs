@@ -34,6 +34,8 @@ mod key_handler;
 #[cfg(windows)]
 mod lang_bar;
 #[cfg(windows)]
+mod mode_sync;
+#[cfg(windows)]
 mod popup_ipc;
 #[cfg(windows)]
 mod preedit_window;

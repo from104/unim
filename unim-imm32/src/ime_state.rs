@@ -31,13 +31,27 @@ pub struct ImeContext {
     /// START/END so the pair stays balanced even after a dropped/zero-message
     /// keystroke (DESIGN.md §5.5).
     pub comp_open: bool,
+    /// `mode_sharing: Global` — 마지막으로 맞춰 본 공유 칸 순번(`input::adopt_shared_mode`).
+    pub mode_seq_seen: u64,
 }
 
 impl ImeContext {
     fn new(config: &Config) -> Self {
+        let mut engine = InputEngine::new(config);
+        // Global: 새 컨텍스트는 다른 앱에서 마지막으로 바꾼 한/영으로 시작한다(미게시·공유 불가면 default_category).
+        let mut mode_seq_seen = 0;
+        if config.engine.mode_sharing == unim::config::ModeSharingMode::Global {
+            if let Some(snap) = crate::input::shared_snapshot() {
+                mode_seq_seen = snap.seq;
+                if let Some(cat) = snap.category {
+                    let _ = engine.sync_input_category(cat);
+                }
+            }
+        }
         ImeContext {
-            engine: InputEngine::new(config),
+            engine,
             comp_open: false,
+            mode_seq_seen,
         }
     }
 }
@@ -213,6 +227,9 @@ pub fn on_activate(himc: HIMC) {
     };
     if let Some(ctx) = reg.contexts.get_mut(&key(himc)) {
         ctx.engine.set_content_purpose(purpose);
+        // Global 한/영 공유: 포커스 진입마다 다른 프로세스가 마지막으로 바꾼 한/영을 채택한다
+        // (락 순서 registry → config. purpose 반영 뒤라 비밀번호 칸이면 건너뛴다).
+        with_config(|cfg| crate::input::adopt_shared_mode(ctx, cfg, true));
     }
 }
 

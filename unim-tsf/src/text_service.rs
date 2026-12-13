@@ -102,6 +102,9 @@ pub struct UnimTextService {
     /// 마지막으로 config.yaml 변경을 확인한 시각. 키 입력 경로(OnKeyDown)에서
     /// 매 키마다 fs::metadata 를 때리지 않도록 스로틀링하는 데 쓴다.
     pub(crate) last_reload_check: Mutex<Option<Instant>>,
+    /// `mode_sharing: Global` — 이 인스턴스가 마지막으로 맞춰 본 공유 칸 순번(`mode_sync`).
+    /// 내가 게시한 순번이나 채택한 순번으로 갱신한다. PerApp 이면 쓰이지 않는다.
+    pub(crate) mode_seq_seen: std::sync::atomic::AtomicU64,
     /// 사용자 자판 폴더(`~/.config/unim/layouts/`)의 마지막 반영 지문 — 키맵 스튜디오 저장 등
     /// 폴더 변화를 config.yaml 변경 없이도 엔진 재생성으로 반영하기 위한 것.
     pub(crate) layouts_fingerprint: Mutex<Option<String>>,
@@ -347,6 +350,21 @@ impl UnimTextService {
         engine.set_client_tag("tsf");
         // 음성(Windows): 설치된 경우에만 키 후크(Esc 멈춤·키 입력 멈춤)를 켠다. 토글 핫키는 비운다.
         crate::voice_commit::setup_engine(&mut engine, &config);
+        // `mode_sharing: Global` — 새 프로세스는 다른 앱에서 마지막으로 바꾼 한/영으로 시작한다
+        // (게시된 값이 없거나 공유 불가 호스트면 `default_category` 그대로).
+        let mut mode_seq_seen = 0u64;
+        if config.engine.mode_sharing == unim::config::ModeSharingMode::Global {
+            if let Some(snap) = crate::mode_sync::read() {
+                mode_seq_seen = snap.seq;
+                if let Some(cat) = snap.category {
+                    let _ = engine.sync_input_category(cat);
+                    crate::register::dbg_log(&format!(
+                        "mode_share: 시작 시 공유 상태 채택 category={cat:?} seq={}",
+                        snap.seq
+                    ));
+                }
+            }
+        }
         // 초기 한/영 모드 (기본 카테고리 기준)
         let is_korean = engine.input_category() == InputCategory::Korean;
         Self {
@@ -373,6 +391,7 @@ impl UnimTextService {
             reconv_live: Mutex::new(None),
             last_key_instant: Mutex::new(None),
             last_reload_check: Mutex::new(None),
+            mode_seq_seen: std::sync::atomic::AtomicU64::new(mode_seq_seen),
             layouts_fingerprint: Mutex::new(unim::keystroke::profile::user_dir_fingerprint()),
             last_layouts_check: Mutex::new(None),
             cuas_windows: Mutex::new(HashSet::new()),
@@ -712,6 +731,79 @@ impl UnimTextService {
         did
     }
 
+    /// `mode_sharing: Global` — 다른 프로세스가 게시한 한/영을 이 엔진에 채택한다.
+    ///
+    /// 호출: 포커스 진입(`focus_in = true`, 순번이 같아도 확인)과 키 검사 직전
+    /// (`OnTestKeyDown`·`OnKeyDown`, 순번이 바뀐 경우만 — 원자 로드 한 번이라 싸다).
+    /// 조합 중(엔진·앱 조합·보유 영문)·비밀번호 칸이면 채택하지 않고 순번도 갱신하지 않아 나중에 다시 본다.
+    /// 바뀌었으면 랭귀지바·OS 입력 표시기를 로컬 토글과 같은 경로(`LangBarState::update`)로 맞춘다.
+    /// 락 순서 engine → config → composition. 호출부는 이 락들을 쥐고 있으면 안 된다.
+    pub(crate) fn adopt_shared_mode(&self, focus_in: bool) {
+        let mut engine = self.engine.lock().unwrap();
+        let sharing = self.config.lock().unwrap().engine.mode_sharing;
+        if sharing != unim::config::ModeSharingMode::Global {
+            return;
+        }
+        let Some(snap) = crate::mode_sync::read() else {
+            return;
+        };
+        let seen = self.mode_seq_seen.load(Ordering::Relaxed);
+        if !focus_in && snap.seq == seen {
+            return; // 가장 흔한 경로 — 락 하나 더 잡지 않고 끝낸다.
+        }
+        let composing = engine.is_composing()
+            || engine.is_hanja_mode()
+            || self.fallback_pending.load(Ordering::SeqCst) != 0
+            || {
+            let comp = self.composition_mgr.lock().unwrap();
+            comp.is_active() || comp.english_hold_active()
+        };
+        let decision = unim::mode_share::decide_adopt(&unim::mode_share::AdoptInput {
+            sharing,
+            shared: snap.category,
+            shared_seq: snap.seq,
+            seen_seq: seen,
+            current: engine.input_category(),
+            composing,
+            blocked: engine.content_purpose().should_block_hangul(),
+            focus_in,
+        });
+        match decision {
+            unim::mode_share::AdoptDecision::Skip => {}
+            unim::mode_share::AdoptDecision::MarkSeen => {
+                self.mode_seq_seen.store(snap.seq, Ordering::Relaxed);
+            }
+            unim::mode_share::AdoptDecision::Adopt(cat) => {
+                let _ = engine.sync_input_category(cat);
+                self.mode_seq_seen.store(snap.seq, Ordering::Relaxed);
+                drop(engine);
+                crate::register::dbg_log(&format!(
+                    "mode_share: 채택 category={cat:?} seq={} focus_in={focus_in}",
+                    snap.seq
+                ));
+                if let Some(ref state) = *self.langbar_state.lock().unwrap() {
+                    state.update(cat == InputCategory::Korean, false);
+                }
+            }
+        }
+    }
+
+    /// `mode_sharing: Global` — 이 프로세스에서 한/영이 바뀌었으니 공유 칸에 게시한다.
+    /// 순번은 내 것으로 기록해 다음 검사에서 내 게시를 "남이 바꿨다"로 오인하지 않게 한다.
+    pub(crate) fn publish_shared_mode(
+        &self,
+        sharing: unim::config::ModeSharingMode,
+        before: InputCategory,
+        after: InputCategory,
+    ) {
+        if !unim::mode_share::should_publish(sharing, before, after) {
+            return;
+        }
+        if let Some(seq) = crate::mode_sync::publish(after) {
+            self.mode_seq_seen.store(seq, Ordering::Relaxed);
+        }
+    }
+
     /// config.yaml mtime 을 확인해 변경됐으면 엔진·설정을 조용히 reload 한다.
     /// 설정 GUI 가 저장하면 포커스 전환 없이도 다음 키 입력 시 즉시 반영된다.
     ///
@@ -797,8 +889,33 @@ impl UnimTextService {
             // 한/영 상태 이관 — 새 엔진은 default_category 로 시작하므로, 빠지면 설정·자판 파일이
             // 바뀔 때마다(자판 폴더 감시 포함) 쓰던 한글 모드가 영문으로 떨어진다.
             let _ = new_engine.sync_input_category(engine_guard.input_category());
+            // Global: 설정에서 기본 한/영(default_category)을 바꿨으면 그 값이 곧 새 공유 상태다(Linux 의
+            // 포커스 진입 시 default_category 적용과 같은 결과). 비밀번호 칸이면 임시 영문을 깨지 않는다.
+            // 단, 이 인스턴스가 공유 칸 최신 순번을 본 상태일 때만 — 프로세스마다 리로드 시점이 달라
+            // (다음 키·포커스에서야 리로드) 늦게 리로드한 앱이 그 사이 사용자가 바꾼 한/영을 옛 기본값으로
+            // 되덮어 게시하면 안 된다. 순번이 앞서 있으면 먼저 리로드한 앱의 게시(또는 그 뒤 전환)를 채택이 맞춘다.
+            let before_cat = new_engine.input_category();
+            let default_changed = new_config.engine.mode_sharing
+                == unim::config::ModeSharingMode::Global
+                && new_config.engine.default_category != config_guard.engine.default_category
+                && !new_engine.content_purpose().should_block_hangul()
+                && crate::mode_sync::read()
+                    .is_some_and(|s| s.seq == self.mode_seq_seen.load(Ordering::Relaxed));
+            if default_changed {
+                let _ = new_engine.sync_input_category(new_config.engine.default_category);
+            }
+            let after_cat = new_engine.input_category();
+            let sharing_now = new_config.engine.mode_sharing;
             *engine_guard = new_engine;
             *config_guard = new_config;
+            if default_changed {
+                self.publish_shared_mode(sharing_now, before_cat, after_cat);
+                if before_cat != after_cat {
+                    if let Some(ref state) = *self.langbar_state.lock().unwrap() {
+                        state.update(after_cat == InputCategory::Korean, false);
+                    }
+                }
+            }
             *self.config_mtime.lock().unwrap() = Some(new_mtime);
             if let Some(fp) = new_fingerprint {
                 *self.layouts_fingerprint.lock().unwrap() = fp;
@@ -1339,6 +1456,9 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         // (예: ATF 를 막 켠 뒤 첫 영문 단어) 키 검사마다 점검한다. 300ms 스로틀은 OnKeyDown 과
         // 공유하므로 디스크 접근은 늘지 않는다. 락을 잡기 전에 호출해야 한다.
         self.maybe_reload_config(true);
+        // Global 한/영 공유 — 다른 프로세스가 바꿨다면 키 소비 판정 전에 맞춘다(영문 모드는 키가 소비되지
+        // 않아 OnKeyDown 이 오지 않으므로 여기서도 해야 한다). 락 밖에서 호출.
+        self.adopt_shared_mode(false);
         // 클로저로 감싸 모든 반환 경로를 한 곳에서 본다 — 음성 듣는 중에 앱으로 넘어가는(미소비) 키를
         // "키 입력 멈춤"으로 센다(엔진 press_key 는 소비된 키만 본다). 락은 클로저가 끝나며 풀린다.
         let eaten_res: Result<BOOL> = (|| {
@@ -1639,6 +1759,9 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         // 즉시 반영. 스로틀(300ms) + 조합 중 미룸으로 글자 깨짐·디스크 부담 방지.
         // 반드시 아래 락 취득 전에 호출(내부에서 동일 락을 잡으므로 재진입 데드락 방지).
         self.maybe_reload_config(true);
+        // Global 한/영 공유 — 이 키를 처리하기 전에 다른 프로세스의 변경을 채택한다(락 밖, prev_category 캡처 전이라
+        // 채택이 로컬 토글로 오인·재게시되지 않는다).
+        self.adopt_shared_mode(false);
         // 문서 종류 갱신 — 아래 word 게이트보다 먼저(첫 포커스에 OnSetFocus 가 오지 않는 앱이
         // 있다: UNIM 설정 창 실측). 늦으면 첫 키가 word 모드로 들어가 CUAS 가 조합을 끊는다.
         self.doc_kind.store(classify_doc(context), Ordering::SeqCst);
@@ -1851,6 +1974,8 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
             if let Some(ref state) = *self.langbar_state.lock().unwrap() {
                 state.update(is_korean, config.engine.toggle_announce_beep);
             }
+            // Global 한/영 공유 — 한/영 키·자동 영문·ATF 등 이 키로 생긴 최종 변경을 다른 프로세스에 게시.
+            self.publish_shared_mode(config.engine.mode_sharing, prev_category, current_category);
             // 상황 알림: 모드 변경(기본 꺼짐 이벤트). ATF 가 유발한 전환이면 같은 묶음의 교정
             // 알림이 통과할 때 게이트가 이 이벤트를 제거한다(규칙 6).
             notify_evs.push(NotifyEvent::mode_changed(
@@ -2568,6 +2693,17 @@ impl ITfThreadMgrEventSink_Impl for UnimTextService_Impl {
             // 비밀번호 진입→임시 영문 / 벗어남→직전 한/영 복구 (코어 상태머신, 멱등).
             engine.set_content_purpose(content_purpose);
         }
+        // Global 한/영 공유 — 새 포커스 진입마다 다른 프로세스가 마지막으로 바꾼 한/영을 채택한다
+        // (set_content_purpose 뒤 — 비밀번호 칸이면 임시 영문을 깨지 않고, 칸을 벗어났으면 옛 저장값 대신 공유값).
+        // 밀린 설정 리로드를 채택보다 먼저 한다 — 채택이 순번을 최신으로 맞춘 뒤 첫 키에서 리로드하면
+        // 리로드의 "기본 한/영 변경" 순번 가드를 통과해 그 사이 다른 앱의 전환을 옛 기본값으로 덮는다.
+        // (PerApp 은 예전처럼 키 경로에서만 리로드. 락 밖, 300ms 스로틀 공유.)
+        if self.config.lock().unwrap().engine.mode_sharing
+            == unim::config::ModeSharingMode::Global
+        {
+            self.maybe_reload_config(true);
+        }
+        self.adopt_shared_mode(true);
         // 상황 알림: 비밀번호 칸 진입/이탈 토스트(문서 단위 — NOTIFY_SPEC §2.2-4·§3.4). 엔진 락 밖.
         // 포커스가 문서 밖으로 나가면(`pdimfocus` None) 비차단 상태로 본다.
         self.notify_focus_change(

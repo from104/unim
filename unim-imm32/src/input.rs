@@ -16,6 +16,79 @@ use unim::keycode::{KeyCode, ModifierState};
 
 use crate::ime_state::ImeContext;
 
+static SHARE_LOG_ONCE: std::sync::Once = std::sync::Once::new();
+
+fn share_unavailable(why: &str) {
+    SHARE_LOG_ONCE.call_once(|| {
+        crate::register::dbg_log(&format!(
+            "mode_share: 공유 불가 → 프로세스별 한/영으로 동작 ({why})"
+        ));
+    });
+}
+
+/// `mode_sharing: Global` — 공유 칸을 읽는다(못 열면 로그 1회 후 `None`).
+pub fn shared_snapshot() -> Option<unim_windows_common::mode_share::Snapshot> {
+    match unim_windows_common::mode_share::read() {
+        Ok(s) => Some(s),
+        Err(why) => {
+            share_unavailable(why);
+            None
+        }
+    }
+}
+
+/// `mode_sharing: Global` — 다른 프로세스가 게시한 한/영을 이 HIMC 의 엔진에 채택한다.
+///
+/// 포커스 진입(`focus_in`, `on_activate`)과 키 검사 직전(순번이 바뀐 경우만)에 부른다. 조합 중
+/// (엔진·호스트 조합)·비밀번호 칸이면 채택하지 않고 순번도 갱신하지 않아 나중에 다시 본다.
+/// 락 순서 registry → config 는 호출부가 지킨다(`cfg` 는 이미 잡은 config).
+pub fn adopt_shared_mode(ctx: &mut ImeContext, cfg: &Config, focus_in: bool) {
+    let sharing = cfg.engine.mode_sharing;
+    if sharing != unim::config::ModeSharingMode::Global {
+        return;
+    }
+    let Some(snap) = shared_snapshot() else {
+        return;
+    };
+    let decision = unim::mode_share::decide_adopt(&unim::mode_share::AdoptInput {
+        sharing,
+        shared: snap.category,
+        shared_seq: snap.seq,
+        seen_seq: ctx.mode_seq_seen,
+        current: ctx.engine.input_category(),
+        composing: ctx.engine.is_composing() || ctx.engine.is_hanja_mode() || ctx.comp_open,
+        blocked: ctx.engine.content_purpose().should_block_hangul(),
+        focus_in,
+    });
+    match decision {
+        unim::mode_share::AdoptDecision::Skip => {}
+        unim::mode_share::AdoptDecision::MarkSeen => ctx.mode_seq_seen = snap.seq,
+        unim::mode_share::AdoptDecision::Adopt(cat) => {
+            let _ = ctx.engine.sync_input_category(cat);
+            ctx.mode_seq_seen = snap.seq;
+            crate::register::dbg_log(&format!(
+                "mode_share: 채택 category={cat:?} seq={} focus_in={focus_in}",
+                snap.seq
+            ));
+        }
+    }
+}
+
+/// `mode_sharing: Global` — 이 키로 한/영이 바뀌었으면 공유 칸에 게시한다(내 순번으로 기록).
+fn publish_shared_mode(ctx: &mut ImeContext, cfg: &Config, before: InputCategory) {
+    let after = ctx.engine.input_category();
+    if !unim::mode_share::should_publish(cfg.engine.mode_sharing, before, after) {
+        return;
+    }
+    match unim_windows_common::mode_share::publish(after) {
+        Ok(seq) => {
+            ctx.mode_seq_seen = seq;
+            crate::register::dbg_log(&format!("mode_share: 게시 category={after:?} seq={seq}"));
+        }
+        Err(why) => share_unavailable(why),
+    }
+}
+
 /// Read the current modifier state from an IMM32 key-state snapshot.
 ///
 /// `key_state` is the `lpbKeyState` pointer passed to `ImeProcessKey` /
@@ -179,7 +252,12 @@ pub fn feed_key(ctx: &mut ImeContext, cfg: &mut Config, vkey: u32, key_state: *c
     let keycode = KeyCode::from_win32_vk(vkey as u16);
     let modifiers = get_modifier_state(key_state);
 
+    // Global 한/영 공유: 키 처리 전에 다른 프로세스의 변경을 채택하고(ImeProcessKey 가 이미 했다면 no-op),
+    // 처리 뒤 바뀐 최종 카테고리를 게시한다(한/영 키·자동 영문·ATF 포함).
+    adopt_shared_mode(ctx, cfg, false);
+    let prev_category = ctx.engine.input_category();
     let result = ctx.engine.press_key(keycode, modifiers, cfg);
+    publish_shared_mode(ctx, cfg, prev_category);
 
     // ── ATF 토글 핫키 드레인 (press_key 매칭분 소비) ──
     // press_key 가 매칭한 ATF 토글을 여기서 소비해 config 플래그를 제자리 반전하고

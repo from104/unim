@@ -351,6 +351,10 @@ Apps handle input differently, so a problem can show up in just one of them. Nar
 
 > **Mode share** (`mode_sharing` setting, CLI key `mode-sharing`): "Global" or "Per-app". **Global is the default** — switching mode in one window instantly syncs every window. Switch to "Per-app" if you want your terminal to stay in English while your text editor stays in Korean.
 
+<!-- @platform:windows -->
+> On Windows every app is a separate process, so UNIM shares the mode through a small per-login-session store: the last Korean/English switch (key, language bar, auto-English, auto-correct) is applied when you focus another window and when a new app opens (not in the middle of composing, and not in password fields). Sandboxed Microsoft Store (UWP) apps cannot reach that store, so they keep their own mode. Elevated (administrator) apps share normally.
+<!-- @endplatform -->
+
 <!-- @platform:linux -->
 > **Accessibility — turn on the toggle beep if you type without watching the screen**: Linux has no screen-reader announcement for mode switches, and the toggle beep itself **defaults to off** (a deliberate choice to avoid false positives). If you type without watching the screen, we recommend turning it on:
 > ```bash

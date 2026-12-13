@@ -783,6 +783,11 @@ impl UnimLangBarButton_Impl {
                 InputCategory::Korean
             };
             eng.set_input_category(next);
+            // Global 한/영 공유 — 랭귀지바·메뉴 전환도 다른 프로세스에 게시한다. (이 인스턴스의 순번 기록은
+            // 없어도 된다: 다음 검사에서 공유값 == 현재값이라 MarkSeen 만 한다.)
+            if unim::mode_share::should_publish(cfg.engine.mode_sharing, current, next) {
+                let _ = crate::mode_sync::publish(next);
+            }
             let announce_beep = cfg.engine.toggle_announce_beep;
             let notify_cfg = cfg.engine.notify.clone();
             drop(cfg); // config 참조를 명시적으로 해제

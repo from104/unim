@@ -54,6 +54,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Windows: settings changed while in English mode did not apply until a later key; the voice bar and gear panel are shown in English on non-Korean systems
 - Cancelling voice input briefly showed "listening"
 - Windows: changing the settings or a layout file switched the current Korean mode back to English
+- Windows: with "all windows share Korean/English state" (the default `mode_sharing: Global`), newly opened and other apps did not follow the last Korean/English switch; each app kept its own
 - Auto-correct failed with 3-beolsik extended combinations (layout rule sets such as two-key final consonants); auto-correct now uses the same composition rules as typing
 - Keymap Studio: saved layouts apply immediately without restarting the daemon; it no longer overwrites other or built-in layout names, and asks before closing or switching with unsaved edits
 - Typing practice: correct keystroke counts for 3-beolsik Shift finals, Anmatae, 390 compound vowels (과 = `k/f`) and Latin letters; it no longer quits silently when the daemon is off, the clock stops when a session ends, and Tab no longer drops the syllable being composed

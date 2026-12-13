@@ -444,6 +444,9 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <p><strong>Mode share</strong> (<code>mode_sharing</code> setting, CLI key <code>mode-sharing</code>): "Global" or "Per-app". <strong>Global is the default</strong> — switching mode in one window instantly syncs every window. Switch to "Per-app" if you want your terminal to stay in English while your text editor stays in Korean.</p>
 </blockquote>
 <blockquote>
+<p>On Windows every app is a separate process, so UNIM shares the mode through a small per-login-session store: the last Korean/English switch (key, language bar, auto-English, auto-correct) is applied when you focus another window and when a new app opens (not in the middle of composing, and not in password fields). Sandboxed Microsoft Store (UWP) apps cannot reach that store, so they keep their own mode. Elevated (administrator) apps share normally.</p>
+</blockquote>
+<blockquote>
 <p><strong>Accessibility — screen readers and the toggle sound</strong>: on Windows, a Korean/English switch <strong>is announced to screen readers (NVDA, Narrator)</strong>, and the text you are composing along with the candidate window are exposed so a screen reader can read them.</p>
 <p>On top of that you can enable a <strong>mode-switch sound</strong> — two high beeps for Korean, one low beep for English. It <strong>defaults to off</strong> (a deliberate choice to avoid false positives); turn it on under <strong>General → Accessibility</strong> in the settings window (§5). If you type without watching the screen, turning it on is recommended.</p>
 </blockquote>

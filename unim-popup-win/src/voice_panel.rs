@@ -839,6 +839,7 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                     .with(|p| p.borrow().last_touch.map(|t| t.elapsed()))
                     .unwrap_or(Duration::ZERO);
                 if !crate::voice_bar::is_busy() && idle.as_secs() >= MENU_IDLE_CLOSE_SECS {
+                    logln!("voice_panel: idle close after {}s", idle.as_secs());
                     close();
                 }
                 LRESULT(0)

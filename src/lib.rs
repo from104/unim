@@ -8,6 +8,7 @@ pub mod input_engine;
 pub mod keycode;
 pub mod keystroke;
 pub mod logging;
+pub mod mode_share;
 pub mod notify;
 pub mod paths;
 pub mod popup;
