@@ -451,7 +451,7 @@ fi
 # ─── Changelog ───────────────────────────────────────────────────────────────
 
 %changelog
-* Sun Dec 13 2026 from104 <from104@gmail.com> - 0.5.0-1
+* Mon Dec 14 2026 from104 <from104@gmail.com> - 0.5.0-1
 - Voice input (Linux and Windows, optional unim-voice package): speech is
   recognized on this computer only and typed into the focused field.
   Ctrl+Shift+Insert toggles it on both platforms; always-on voice bar;

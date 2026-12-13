@@ -8,7 +8,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ## [Unreleased]
 
-## [0.5.0] 2026-12-13
+## [0.5.0] 2026-12-14
 
 ### 추가됨
 
