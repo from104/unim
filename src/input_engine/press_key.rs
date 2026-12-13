@@ -369,10 +369,15 @@ impl InputEngine {
                 };
             }
 
-            // 조합 중이면 먼저 커밋
+            // 조합 중이면 먼저 커밋하고 **키는 앱으로 통과**시킨다. 소비해 버리면
+            // Ctrl+C·Ctrl+V·Ctrl+A·Ctrl+Insert 같은 단축키가 조합 중 한 번 증발한다
+            // (글자만 확정되고 단축키는 앱에 닿지 않음). 확정이 키보다 먼저 가야 하는
+            // 순서는 Enter·Home 등과 같은 `committed_passthrough` 경로가 프런트별로
+            // 이미 보장한다(GNOME 확장은 미소비+커밋 키를 한 회차 미루고, XIM 은 XTest
+            // 재주입). UNIM 자신의 단축키(음성·한자·토글·ATF)는 이 앞에서 소비된다.
             if self.korean_context.is_composing() {
                 self.flush_preedit();
-                return InputResult::committed();
+                return InputResult::committed_passthrough();
             }
             return InputResult::not_consumed();
         }

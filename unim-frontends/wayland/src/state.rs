@@ -226,6 +226,11 @@ impl AppState {
                     self.apply_input_result(&commit, &preedit);
                     true
                 } else {
+                    // 확정이 딸린 미소비 키(조합 중 Enter·Ctrl+C 등)는 확정을 먼저 보낸다 —
+                    // 안 보내면 조합 글자가 증발한다. preedit 도 같은 응답으로 정리된다.
+                    if !commit.is_empty() {
+                        self.apply_input_result(&commit, &preedit);
+                    }
                     // 소비되지 않은 키 → virtual keyboard로 포워딩
                     self.forward_key(time, evdev_keycode, key_state_raw);
                     false

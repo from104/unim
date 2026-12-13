@@ -1575,6 +1575,25 @@ fn voice_key_is_repeat(state: u32, inferred: bool) -> bool {
     }
 }
 
+/// 키만 소비하고 조합은 건드리지 않은 응답(음성 토글 등)에 현재 preedit 을 에코한다.
+///
+/// `preedit: None` 은 DBus 계층에서 `""` 로 평탄화돼 XIM 같은 프런트가 '조합 종료' 로
+/// 오해석한다 — 화면 preedit 을 지우고, 뒤이은 스팟 변화에 Reset 이 조합을 조기 확정한다
+/// (키 반복 억제 응답과 같은 이유). 동일 문자열 에코는 프런트에서 무해하다.
+/// 소비되지 않은 키(수식키 단독 등)는 그대로 둔다 — 프런트가 빈 응답을 '변화 없음' 으로 본다.
+fn echo_preedit_if_untouched(
+    consumed: bool,
+    preedit: Option<String>,
+    commit: Option<String>,
+    engine_preedit: &str,
+) -> (Option<String>, Option<String>) {
+    if consumed && preedit.is_none() && commit.is_none() && !engine_preedit.is_empty() {
+        (Some(engine_preedit.to_string()), None)
+    } else {
+        (preedit, commit)
+    }
+}
+
 /// ignore_key_repeat 억제 여부 판정 — 순수 함수(단위테스트 대상). Windows
 /// `text_service.rs:914-927` 이식.
 ///
@@ -2765,7 +2784,12 @@ fn run_engine_worker(
                                 (Some(String::new()), None)
                             }
                         } else {
-                            (preedit, commit)
+                            echo_preedit_if_untouched(
+                                result.consumed,
+                                preedit,
+                                commit,
+                                engine.preedit_str(),
+                            )
                         };
 
                     let render_state = build_render_state(engine);
@@ -4166,6 +4190,27 @@ mod tests {
         assert!(atf_active_for_field(true, ContentPurpose::Number));
         assert!(atf_active_for_field(true, ContentPurpose::Url));
         assert!(atf_active_for_field(true, ContentPurpose::Terminal));
+    }
+
+    #[test]
+    fn echo_preedit_only_when_key_consumed_without_touching_composition() {
+        // 음성 토글처럼 소비만 하고 조합은 그대로 → 현재 preedit 에코
+        assert_eq!(
+            echo_preedit_if_untouched(true, None, None, "하"),
+            (Some("하".to_string()), None)
+        );
+        // 조합이 없으면 None 유지, 수식키 단독(미소비)도 None 유지
+        assert_eq!(echo_preedit_if_untouched(true, None, None, ""), (None, None));
+        assert_eq!(echo_preedit_if_untouched(false, None, None, "하"), (None, None));
+        // 엔진이 이미 preedit/commit 을 채웠으면 건드리지 않는다(BS 로 비운 "" 포함)
+        assert_eq!(
+            echo_preedit_if_untouched(true, Some(String::new()), None, "하"),
+            (Some(String::new()), None)
+        );
+        assert_eq!(
+            echo_preedit_if_untouched(true, None, Some("가".into()), "나"),
+            (None, Some("가".into()))
+        );
     }
 
     /// ignore_key_repeat 억제 판정: aware 비트 우선(REPEAT 유무로 결정),

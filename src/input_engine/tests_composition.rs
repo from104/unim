@@ -277,3 +277,57 @@ fn test_config_reload_while_composing_leaves_commit_in_buffer() {
     // 그래도 확정 텍스트는 버퍼에 그대로 있다 — 호출자가 이걸 흘려보내야 한다.
     assert_eq!(engine.commit_str(), "가", "버퍼의 확정 텍스트가 유실되면 안 된다");
 }
+
+/// 조합 중 Ctrl/Alt/Super 단축키는 글자를 확정하되 키는 앱으로 통과시킨다
+/// (Ctrl+C·Ctrl+V·Ctrl+A·Ctrl+Insert 가 조합 중 한 번 증발하던 결함).
+#[test]
+fn test_shortcut_while_composing_commits_and_passes_through() {
+    let config = Config::default();
+    let ctrl = ModifierState {
+        control: true,
+        ..ModifierState::default()
+    };
+    let alt = ModifierState {
+        alt: true,
+        ..ModifierState::default()
+    };
+    for (key, m) in [
+        (KeyCode::C, ctrl),
+        (KeyCode::V, ctrl),
+        (KeyCode::A, ctrl),
+        (KeyCode::Insert, ctrl),
+        (KeyCode::F4, alt),
+    ] {
+        let mut engine = create_test_engine();
+        engine.set_input_category(InputCategory::Korean);
+        engine.press_key(KeyCode::G, ModifierState::default(), &config); // ㅎ
+        engine.press_key(KeyCode::K, ModifierState::default(), &config); // 하
+        assert_eq!(engine.preedit_str(), "하");
+        let r = engine.press_key(key, m, &config);
+        assert!(!r.consumed, "{key:?}: 키는 앱으로 통과");
+        assert!(r.commit_changed, "{key:?}: 조합 글자는 확정");
+        assert_eq!(engine.commit_str(), "하", "{key:?}");
+        assert_eq!(engine.preedit_str(), "", "{key:?}");
+    }
+}
+
+/// 조합 중이 아니면 단축키는 종전대로 그냥 통과, 수식키 단독 눌림은 조합을 건드리지 않는다.
+#[test]
+fn test_shortcut_idle_and_modifier_press_keep_composition() {
+    let config = Config::default();
+    let ctrl = ModifierState {
+        control: true,
+        ..ModifierState::default()
+    };
+    let mut engine = create_test_engine();
+    engine.set_input_category(InputCategory::Korean);
+    let r = engine.press_key(KeyCode::C, ctrl, &config);
+    assert!(!r.consumed && !r.commit_changed);
+
+    engine.press_key(KeyCode::G, ModifierState::default(), &config);
+    engine.press_key(KeyCode::K, ModifierState::default(), &config);
+    // Ctrl 이 눌린 채 Shift 가 눌려도(수식키 단독) 조합은 그대로다.
+    let r = engine.press_key(KeyCode::LeftShift, ctrl, &config);
+    assert!(!r.commit_changed);
+    assert_eq!(engine.preedit_str(), "하");
+}
