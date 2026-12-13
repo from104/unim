@@ -400,6 +400,20 @@ on_commit_text(const gchar *text, gpointer user_data)
     GtkIMContext *context = GTK_IM_CONTEXT(user_data);
     if (text && text[0] != '\0') {
         UNIM_DEBUG("CommitText 시그널 수신: %s", unim_mask(unim, text));
+        /* 데몬이 지금 보이는 조합 글자를 확정해 보낸 경우(모아치기 유휴 확정은 조합 글자
+         * 그대로, 외부 입력원 CommitExternalText 는 조합 글자 + 외부 글자 한 덩어리)에만
+         * 조합창을 비운다 — 받은 글이 보이는 조합 글자로 시작하면 그 경우로 본다.
+         * 비우지 않으면 확정된 글자가 조합창에 한 번 더 보이고, FocusOut 로컬 폴백이
+         * 중복 커밋할 수 있다. 글자가 다르면(이모지·한자 팝업 클릭, 늦게 온 Reset 메아리)
+         * 조합창을 건드리지 않는다 — 기존 동작 그대로. */
+        if (unim->dbus_ctx && unim_dbus_is_composing(unim->dbus_ctx)) {
+            gchar *shown = unim_dbus_get_preedit(unim->dbus_ctx);
+            if (shown && shown[0] != '\0' && g_str_has_prefix(text, shown)) {
+                unim_dbus_set_preedit_cache(unim->dbus_ctx, "");
+                unim_emit_preedit(unim, "");
+            }
+            g_free(shown);
+        }
         g_signal_emit_by_name(context, "commit", text);
     }
 }
@@ -577,7 +591,8 @@ on_auto_typefix(guint delete_chars, const gchar *commit_text,
 }
 
 
-/* AutoTypeFix 토글 핫키 3목록을 DBus 설정에서 읽어 캐시에 채운다.
+/* AutoTypeFix 토글 핫키 3목록과 음성 입력 토글 핫키를 DBus 설정에서 읽어 캐시에 채운다.
+ * (음성 입력 핫키도 같은 이유로 같은 캐시를 쓴다 — 실제 처리는 데몬이 한다.)
  *
  * 프런트가 이 목록을 아는 이유는 오직 하나 — idle 상태의 F키 바이패스에
  * 걸려 데몬까지 가지 못하는 것을 막기 위해서다. 실제 토글 처리는 데몬이 한다.
@@ -592,6 +607,7 @@ unim_load_atf_hotkeys(UnimIMContext *context)
         "auto_typefix_toggle_enabled_keys",
         "auto_typefix_toggle_forward_keys",
         "auto_typefix_toggle_reverse_keys",
+        "voice_toggle_keys",
     };
 
     context->atf_hotkeys = NULL;
@@ -633,7 +649,8 @@ static gboolean
 unim_is_atf_hotkey(UnimIMContext *context, guint keyval, guint mod_bits)
 {
     for (gsize i = 0; i < context->n_atf_hotkeys; i++) {
-        if (context->atf_hotkeys[i].keyval == keyval &&
+        /* 글자 핫키는 소문자 keyval 로 저장돼 있다(Shift·CapsLock 으로 대소문자가 바뀜) */
+        if (context->atf_hotkeys[i].keyval == gdk_keyval_to_lower(keyval) &&
             context->atf_hotkeys[i].mods == mod_bits) {
             return TRUE;
         }
@@ -1128,16 +1145,22 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEventKey *event)
         }
         /* 방향키 */
         if (event->keyval >= GDK_KEY_Left && event->keyval <= GDK_KEY_Down) {
+            unim_dbus_voice_key_hint(unim->dbus_ctx, event->keyval, mod_state);
             return FALSE;
         }
         /* 네비게이션 키 */
         if (event->keyval == GDK_KEY_Home || event->keyval == GDK_KEY_End ||
             event->keyval == GDK_KEY_Page_Up || event->keyval == GDK_KEY_Page_Down ||
             event->keyval == GDK_KEY_Insert || event->keyval == GDK_KEY_Delete) {
+            if (event->keyval != GDK_KEY_Insert) {
+                unim_dbus_voice_key_hint(unim->dbus_ctx, event->keyval, mod_state);
+            }
             return FALSE;
         }
-        /* Escape (조합 중이 아니면 앱으로) */
-        if (event->keyval == GDK_KEY_Escape) {
+        /* Escape (조합 중이 아니면 앱으로) — 단, 음성 입력이 듣는 중이면 데몬에 보낸다:
+         * 맨 Esc 는 음성 중지 키라 엔진이 소비한다(조합·팝업 없을 때만; 아니면 미소비로 돌아와
+         * 종전대로 앱에 간다). 듣는 중이 아니면 종전과 똑같이 바이패스한다. */
+        if (event->keyval == GDK_KEY_Escape && !unim_dbus_voice_active(unim->dbus_ctx)) {
             return FALSE;
         }
     }
@@ -1403,11 +1426,14 @@ unim_im_context_get_preedit_string(GtkIMContext *context, gchar **str,
 {
     UnimIMContext *unim = UNIM_IM_CONTEXT(context);
 
-    if (unim->dbus_ctx) {
-        *str = unim_dbus_get_preedit(unim->dbus_ctx);
-    } else {
-        *str = g_strdup("");
-    }
+    /* 위젯에 마지막으로 알린 preedit(last_preedit)을 돌려준다 — DBus 캐시가 아니다.
+     * 캐시는 ProcessKeyEvent 응답 직후(commit 발사 전)에 이미 새 값으로 바뀐다.
+     * GtkEntry 는 commit 처리 중에 레이아웃을 다시 만들며 이 함수를 부르는데, 그때
+     * 새 캐시를 주면 위젯이 preedit-changed 로 받아 둔 옛 preedit 길이·커서와 어긋나
+     * pango_layout_get_cursor_pos 범위 초과(Pango-CRITICAL)가 난다. preedit-changed
+     * 를 쏘는 unim_emit_preedit 만 last_preedit 을 바꾸므로 둘은 항상 일치한다
+     * (GTK4 immodule.c 와 같은 수정). */
+    *str = g_strdup(unim->last_preedit ? unim->last_preedit : "");
 
     if (attrs) {
         *attrs = pango_attr_list_new();

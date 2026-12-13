@@ -21,7 +21,7 @@
 | D4 | 후보 순서 = **즐겨찾기(기존 stable sort) → 사용자 항목(파일 순) → 내장(사전 순)**. 같은 한자는 1번만, 사용자 위치에 | 등록 의도 존중. 즐겨찾기 동작 무변경 |
 | D5 | 데몬 D-Bus·config 키 **추가 없음** | CLI·설정앱은 파일을 직접 고치고 엔진이 mtime 으로 감지(ATF 와 같음). 빈 파일 = 꺼짐이라 토글 불필요 → Config 3지점 싱크 대상 아님 |
 | D6 | CLI 는 기존 사전 그룹에 맞춰 **`unim-cli dict hanja …`** | `dict user-dict`·`dict blacklist` 와 같은 자리 |
-| D7 | 설정 페이지: **GTK(`unim-settings-gtk`)·Slint(`unim-settings`, Linux+Windows)** 두 곳 | Win32 대체 대화상자(`unim-tsf/src/settings_dialog.rs`)는 `unim-settings.exe` 가 없을 때만 뜨는 폴백이라 제외. GNOME 확장 prefs 는 단축키 전용이라 제외 |
+| D7 | 설정 페이지: **GTK(`unim-settings-gtk`, 0.5.0 에서 제거)·Slint(`unim-settings`, Linux+Windows)** 두 곳 | Win32 대체 대화상자(`unim-tsf/src/settings_dialog.rs`)는 `unim-settings.exe` 가 없을 때만 뜨는 폴백이라 제외. GNOME 확장 prefs 는 단축키 전용이라 제외 |
 | D8 | 읽을 수 없는 파일은 **절대 덮어쓰지 않는다** | 정보 유실 방지(ATF 로더는 파싱 실패 시 빈 사전으로 돌아가 다음 저장에서 원본을 지운다 — 같은 실수 금지) |
 | D9 | 자동 학습 없음. 내장 사전과 같은 `(한글, 한자)` 도 등록 허용(맨 앞으로 + 뜻 덮어쓰기 효과) | 내장 사전은 버전마다 바뀌므로 검증을 내장 사전에 묶지 않는다. 설정앱이 100MB 내장 사전을 띄우지 않아도 된다 |
 
@@ -155,7 +155,7 @@ entries:
 
 | 앱 | 구성 |
 |---|---|
-| GTK `unim-settings-gtk` | `adw::PreferencesPage` + 그룹(설명에 개수) + 헤더 `+` 버튼. 행 = `adw::ActionRow`(activatable) 제목 `서기현 → 徐基鉉`, 부제 = 뜻(없으면 "뜻: 글자별 자동") 또는 `⚠ 무효: 이유`. 접미 휴지통. 편집 = 모달 `adw::Window` + `EntryRow` 3개 + 오류 라벨. 되돌리기 = `adw::Toast` 버튼 |
+| GTK `unim-settings-gtk` (0.5.0 에서 제거) | `adw::PreferencesPage` + 그룹(설명에 개수) + 헤더 `+` 버튼. 행 = `adw::ActionRow`(activatable) 제목 `서기현 → 徐基鉉`, 부제 = 뜻(없으면 "뜻: 글자별 자동") 또는 `⚠ 무효: 이유`. 접미 휴지통. 편집 = 모달 `adw::Window` + `EntryRow` 3개 + 오류 라벨. 되돌리기 = `adw::Toast` 버튼 |
 | Slint `unim-settings`(Linux·Windows 공용) | 사이드바 6번째 항목(페이지 5, 키보드 탐색 상한 4→5). 카드① 입력 폼(한글·한자·뜻 `LineEdit` + [추가] [고친 내용 저장]) — 목록에서 고르면 폼에 채워지고 저장이 활성. 카드② `StandardListView` + [선택 삭제] → 기존 I6 되돌리기 토스트(`DeleteSnapshot` 에 변형 추가). 2초 `slint::Timer` mtime 폴링 |
 
 파일이 깨졌으면 두 앱 모두 목록 대신 오류 행(이유 + 경로) + **[보관하고 새로 시작]** 버튼만 보이고 추가는 막는다.

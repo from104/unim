@@ -20,7 +20,10 @@ Build-Depends: debhelper-compat (= 13),
                libwayland-dev,
                libxkbcommon-dev,
                libx11-dev,
-               libxcb1-dev
+               libxcb1-dev,
+               glslc,
+               spirv-headers,
+               libvulkan-dev
 Standards-Version: 4.7.0
 Homepage: https://github.com/from104/unim
 Vcs-Git: https://github.com/from104/unim.git
@@ -126,13 +129,11 @@ Breaks: unim-gui-gtk (<< 0.3.0~),
         unim-indicator (<< 0.3.0-1.1~),
         unim-settings (<< 0.3.0-1.1~),
         unim-popup-service (<< 0.3.0-1.1~)
-Description: UNIM Korean IME — desktop UI (tray indicator, settings, popups)
+Description: UNIM Korean IME — desktop UI (tray indicator, popups)
  GTK4 desktop user-interface bundle for the UNIM Korean Input Method
  Engine on non-GNOME desktops (KDE Plasma, Xfce, Cinnamon, MATE).
- Bundles the three UI processes that are always deployed together:
+ Bundles the UI processes that are always deployed together:
   * tray indicator (StatusNotifierItem) — global mode toggle and menu
-  * settings dialog (unim-settings-gtk, Adw.PreferencesWindow) — hotkeys,
-    layouts, TypeFix, blacklist, popup behaviour
   * popup & tray service — hanja/special-character/emoji popups,
     D-Bus-activated, with X11 (override-redirect) and Wayland
     (xdg-popup / input_popup_v2) backends
@@ -143,9 +144,9 @@ Description: UNIM Korean IME — desktop UI (tray indicator, settings, popups)
  Replaces the previous unim-gui-qt binary; the Qt6/QML GUI has been
  deprecated and removed in favour of a single GTK4 codebase. This
  package supersedes the earlier split unim-indicator, unim-settings
- (the pre-0.3.63 GTK dialog, now shipped here as unim-settings-gtk —
- not the new Slint unim-settings package) and unim-popup-service
- packages.
+ (the pre-0.3.63 GTK dialog; the legacy GTK settings app was removed in
+ 0.5.0 — settings now come from the Slint unim-settings package) and
+ unim-popup-service packages.
 
 Package: unim-settings
 Architecture: any
@@ -162,7 +163,7 @@ Description: UNIM Korean IME — settings app & first-run wizard (Slint)
  (--first-run-if-needed) that guides default-IME setup via im-config.
  .
  Takes over /usr/bin/unim-settings from earlier unim-desktop builds,
- where that name was the GTK4 dialog (now unim-settings-gtk).
+ where that name was the legacy GTK4 dialog (removed in 0.5.0).
 
 Package: unim-keymap-studio
 Architecture: any
@@ -189,6 +190,23 @@ Description: UNIM Typing Practice — WPM/accuracy/heatmap on any Hangul keymap
  keymap's composer, and reports live WPM, CPM, accuracy and
  error rate. After each session the per-key error heatmap is
  painted on top of the keyboard.
+
+Package: unim-voice
+Architecture: any
+Depends: unim-common (= ${binary:Version}),
+         ${shlibs:Depends},
+         ${misc:Depends}
+Recommends: mesa-vulkan-drivers | vulkan-icd
+Description: UNIM voice input — offline speech-to-text typing (optional)
+ Optional voice input for UNIM: press the voice hotkey, speak, and the
+ recognized Korean text is typed into the focused field. Recognition runs
+ entirely on this machine (no network) and uses the GPU through Vulkan when
+ one is available, falling back to the CPU otherwise.
+ .
+ The speech models (about 335 MB to 1.4 GB) are NOT included in this package. Download
+ it separately and place it under ~/.local/share/unim/models/ — see the
+ voice input section of the UNIM user guide. The `unim` meta-package does
+ not install this package; install it explicitly.
 
 # GAP-dpkg-02: unim-gnome·unim(메타) 는 Architecture: all 이라 ${source:Version}
 # 를 쓴다 — Debian 정책상 arch:all 패키지가 같은 소스에서 나온 arch:any 패키지에
@@ -226,6 +244,7 @@ Depends: unim-common (= ${source:Version}),
          unim-typing-practice (= ${source:Version}),
          unim-gnome (= ${source:Version}),
          ${misc:Depends}
+Suggests: unim-voice
 Description: Korean Input Method Engine — full stack (meta-package)
  Meta-package that pulls in the complete UNIM Korean Input Method
  Engine: core engine, every IM module, every protocol frontend,

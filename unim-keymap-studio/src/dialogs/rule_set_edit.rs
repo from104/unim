@@ -80,6 +80,9 @@ pub fn open(
     let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
     body.append(&list);
     dialog.set_extra_child(Some(&body));
+    super::submit_on_enter(&name_entry, &dialog, "ok");
+    super::submit_on_enter(&desc_ko, &dialog, "ok");
+    super::submit_on_enter(&desc_en, &dialog, "ok");
 
     {
         let state = state.clone();

@@ -18,7 +18,6 @@ dirs = "5.0"
 
 # UI
 gtk4 = "0.9"
-libadwaita = { version = "0.7", features = ["v1_4"] }
 cairo-rs = "0.20"
 
 # Serde

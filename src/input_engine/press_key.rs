@@ -22,6 +22,37 @@ use crate::unim_log;
 /// 넉넉히 크되, 의도적 재토글을 방해하지 않을 만큼 짧게 잡는다.
 const ATF_HOTKEY_DEBOUNCE: std::time::Duration = std::time::Duration::from_millis(300);
 
+/// 음성 입력 중 이 키(+수정자)가 "멈춤" 키인지 — 순수 분류(설정·토글키 예외는 호출 쪽).
+pub(super) fn voice_interrupt_key(keycode: KeyCode, modifier: ModifierState) -> bool {
+    if keycode.is_modifier()
+        || matches!(keycode, KeyCode::Korean | KeyCode::Hanja | KeyCode::Unknown)
+    {
+        return false;
+    }
+    // Ctrl/Alt/Super 조합 단축키는 키 종류와 무관하게 멈춤(Esc·F 키 포함).
+    if modifier.control || modifier.alt || modifier.super_key {
+        return true;
+    }
+    !matches!(
+        keycode,
+        KeyCode::Escape
+            | KeyCode::CapsLock
+            | KeyCode::Insert
+            | KeyCode::F1
+            | KeyCode::F2
+            | KeyCode::F3
+            | KeyCode::F4
+            | KeyCode::F5
+            | KeyCode::F6
+            | KeyCode::F7
+            | KeyCode::F8
+            | KeyCode::F9
+            | KeyCode::F10
+            | KeyCode::F11
+            | KeyCode::F12
+    )
+}
+
 impl InputEngine {
     /// 키 코드를 처리합니다.
     ///
@@ -86,6 +117,71 @@ impl InputEngine {
         r
     }
 
+    /// 음성 입력 토글 단축키 매칭 — 매칭하면 키를 소비하고(`Some`), 아니면 `None`.
+    ///
+    /// 신호(`pending_voice_toggle`)는 호스트가 `set_voice_key_repeat(false)` 로 알린 **새 눌림**에만
+    /// 세운다. 반복(홀드) 눌림은 소비만 하고 신호는 생략한다 — 엔진은 반복 여부를 모르므로
+    /// (프런트가 `state` 비트로 알려 주거나 호스트가 추정한다) 시간창 디바운스를 두지 않는다.
+    /// 반복 여부를 알리지 않은 호스트의 기본값은 "새 눌림"이다.
+    fn try_voice_hotkey(&mut self, keycode: KeyCode, modifier: ModifierState) -> Option<InputResult> {
+        if !self.is_voice_hotkey(keycode, modifier) {
+            return None;
+        }
+        if !self.voice_key_repeat {
+            self.pending_voice_toggle = true;
+        }
+        Some(InputResult::consumed())
+    }
+
+    /// 음성 입력이 듣는 중일 때 맨 Esc 를 소비하고 중지 신호를 세운다. 해당 없으면 `None`.
+    ///
+    /// 조건(전부): 호스트가 `set_voice_active(true)` · 수정자 전무(Shift 포함) · 조합 중 아님
+    /// (한글 조합·chord 버퍼·preedit 캐시) · 팝업(한자·특수문자·이모지) 닫힘 · 비밀번호/PIN 칸
+    /// 아님(토글과 같은 차단 — 민감 칸에서 Esc 를 먹고 아무 일도 안 하면 앱이 키를 잃는다).
+    /// 자동반복(홀드)도 소비하며 신호를 다시 세운다 — 서비스 `Stop` 은 멱등이고, 호스트의
+    /// `voice_active` 가 내려가기 전까지 반복 Esc 가 앱에 새는 것보다 낫다.
+    fn try_voice_stop(&mut self, keycode: KeyCode, modifier: ModifierState) -> Option<InputResult> {
+        if !self.voice_active
+            || keycode != KeyCode::Escape
+            || modifier.shift
+            || modifier.control
+            || modifier.alt
+            || modifier.super_key
+            || self.popup_state.is_some()
+            || self.hanja_mode
+            || self.special_char_mode
+            || self.korean_context.is_composing()
+            || self.chord_buffer.has_pending()
+            || !self.preedit_cache.is_empty()
+            || self.content_purpose().should_block_hangul()
+        {
+            return None;
+        }
+        self.pending_voice_stop = true;
+        Some(InputResult::consumed())
+    }
+
+    /// 음성 입력 중 이 키가 "멈춤" 키인지 — 맞으면 `pending_voice_interrupt` 를 세운다(키는 소비하지 않음).
+    ///
+    /// 멈춤: 글자·숫자·기호·Space·Backspace/Delete·Enter·Tab·화살표·Home/End·PgUp/PgDn(본문·커서를
+    /// 바꾸는 키)과 Ctrl/Alt/Super 와 함께 누른 모든 키(조합 단축키). 무시: 수정자 단독·Esc(별도 규칙:
+    /// `try_voice_stop`)·한/영·한자(설정된 `toggle_keys`·`hanja_keys` 포함)·F1~F12·CapsLock·Insert·
+    /// 미디어 등 알 수 없는 키·음성 토글 단축키. 눌림 기준이라 키 릴리스는 엔진에 오지 않고, 홀드 반복은
+    /// 호스트가 첫 신호에서 `voice_active` 를 내려 한 번만 처리된다.
+    fn note_voice_interrupt(&mut self, keycode: KeyCode, modifier: ModifierState) {
+        if !self.voice_active
+            || !self.voice_key_interrupt
+            || self.toggle_keys.contains(&keycode)
+            || self.hanja_keys.contains(&keycode)
+            || self.is_voice_hotkey(keycode, modifier)
+        {
+            return;
+        }
+        if voice_interrupt_key(keycode, modifier) {
+            self.pending_voice_interrupt = true;
+        }
+    }
+
     /// `press_key` 의 본 처리 (래퍼 없이). 팝업 미지원 키 재처리 재귀가 이것을 부른다.
     pub(super) fn press_key_inner(
         &mut self,
@@ -111,6 +207,26 @@ impl InputEngine {
         // 수정자 키만 누른 경우 무시 — 단, 토글키(RightAlt 등)는 아래에서 처리.
         if keycode.is_modifier() && !is_toggle_key {
             return InputResult::not_consumed();
+        }
+
+        // 음성 입력 토글 단축키 중 **수정자 조합**은 팝업 분기보다 먼저 본다. 팝업은 모르는 키를
+        // 닫고 재처리하거나(미지원 키 재귀) 글자 키를 후보 선택·검색에 쓰므로, 앞서지 않으면
+        // Ctrl+Shift+Insert 같은 조합이 팝업을 닫거나 입력으로 새 버려 토글이 안 된다. 수정자 없는
+        // 표기는 팝업 키(숫자·방향·Enter 등)와 겹칠 수 있어 종전처럼 팝업이 우선한다 — 조합
+        // 표기만 앞세우므로 기존 팝업 키는 영향이 없다. 팝업은 그대로 열려 있고 키만 소비된다.
+        if modifier.control || modifier.alt || modifier.super_key {
+            if let Some(r) = self.try_voice_hotkey(keycode, modifier) {
+                return r;
+            }
+        }
+
+        // 음성 입력 중 본문·커서를 바꾸는 키 = 음성 중단(키는 그대로 아래 경로로 처리된다).
+        self.note_voice_interrupt(keycode, modifier);
+
+        // 음성 입력 중 맨 Esc = 음성 중지(Win+H 와 같은 UX). 조합 중(preedit·chord)이거나 팝업이
+        // 열려 있으면 `try_voice_stop` 이 None 을 돌려줘 Esc 는 종전대로(조합 커밋·팝업 닫기) 간다.
+        if let Some(r) = self.try_voice_stop(keycode, modifier) {
+            return r;
         }
 
         // 팝업(한자/특수문자/이모지) 활성 상태에서 키 인터셉트.
@@ -216,6 +332,12 @@ impl InputEngine {
             return InputResult::consumed();
         }
 
+        // 음성 입력 토글 단축키: 수정자 없는 표기(맨 키)는 여기서 처리한다. 수정자 조합은
+        // 팝업 분기 앞에서 이미 처리돼 도달하지 않는다(`try_voice_hotkey`).
+        if let Some(r) = self.try_voice_hotkey(keycode, modifier) {
+            return r;
+        }
+
         // Control/Alt가 눌린 경우 (단축키) 무시
         if modifier.control || modifier.alt || modifier.super_key {
             // 자동 영문 전환 — modifier 조합 트리거 (opt-in, 예: `key:Ctrl+B`).
@@ -247,10 +369,15 @@ impl InputEngine {
                 };
             }
 
-            // 조합 중이면 먼저 커밋
+            // 조합 중이면 먼저 커밋하고 **키는 앱으로 통과**시킨다. 소비해 버리면
+            // Ctrl+C·Ctrl+V·Ctrl+A·Ctrl+Insert 같은 단축키가 조합 중 한 번 증발한다
+            // (글자만 확정되고 단축키는 앱에 닿지 않음). 확정이 키보다 먼저 가야 하는
+            // 순서는 Enter·Home 등과 같은 `committed_passthrough` 경로가 프런트별로
+            // 이미 보장한다(GNOME 확장은 미소비+커밋 키를 한 회차 미루고, XIM 은 XTest
+            // 재주입). UNIM 자신의 단축키(음성·한자·토글·ATF)는 이 앞에서 소비된다.
             if self.korean_context.is_composing() {
                 self.flush_preedit();
-                return InputResult::committed();
+                return InputResult::committed_passthrough();
             }
             return InputResult::not_consumed();
         }
@@ -447,7 +574,9 @@ impl InputEngine {
             unim_log!("ENGINE", "문자 키");
 
             // 룰 B (schema v2 `key_meta.context_alt`) — 한글 모드 + 팝업 비활성에서만.
-            // 조건이 맞으면 정상 jamo 흐름으로 진입하고, 불충족이면 fallback 리터럴 commit.
+            // 조건이 맞으면 `to` 자모로 정상 jamo 흐름에 진입하고, 불충족이면 fallback 리터럴 commit.
+            // `to` 가 단일 자모가 아니면(해석 불가) 자판 키맵의 자모를 그대로 쓴다.
+            let mut alt_jamo: Option<JamoEnum> = None;
             if matches!(self.input_category, InputCategory::Korean)
                 && self.popup_state.is_none()
                 && !self.hanja_mode
@@ -476,13 +605,20 @@ impl InputEngine {
                             self.commit_buffer.push_str(&alt.fallback);
                             return InputResult::committed();
                         }
+                        let normal = self.keyboard_map.as_ref().and_then(|m| m.get(&c).copied());
+                        alt_jamo = super::resolve_context_alt_jamo(
+                            &alt.to,
+                            self.korean_context.get_composer_type(),
+                            normal,
+                        );
                     }
                 }
             }
 
             // 키보드 맵에서 자모 찾기
             if let Some(ref keyboard_map) = self.keyboard_map {
-                if let Some(jamo) = keyboard_map.get(&c) {
+                let mapped = alt_jamo.or_else(|| keyboard_map.get(&c).copied());
+                if let Some(ref jamo) = mapped {
                     unim_log!("ENGINE", "자모 매핑");
 
                     // Special 자모는 비-한국어 문자이므로 별도 처리.

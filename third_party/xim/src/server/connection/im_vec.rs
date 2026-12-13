@@ -40,6 +40,11 @@ impl<T> ImVec<T> {
         self.inner.remove(&NonZeroU16::new(idx)?)
     }
 
+    /// UNIM patch: 모든 항목을 가변으로 돈다(순서 없음).
+    pub fn iter_mut(&mut self) -> impl Iterator<Item = &mut T> + '_ {
+        self.inner.values_mut()
+    }
+
     pub fn get_item(&mut self, idx: u16) -> Option<&mut T> {
         self.inner.get_mut(&NonZeroU16::new(idx)?)
     }

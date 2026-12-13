@@ -134,6 +134,10 @@ impl HangulComposer3Bul {
 
 
 impl HangulComposer for HangulComposer3Bul {
+    fn last_queued_meta(&self) -> Option<JamoMeta> {
+        self.base_composer.last_queued_meta()
+    }
+
     fn add_jamo(&mut self, jamo: JamoEnum) -> Option<char> {
         // 룰 A 미지정 호출 — default meta(=결합 가능)로 위임. press_key가
         // process_jamo_with_meta로 들어오면 `add_jamo_with_meta` override가 받은 meta를 사용한다.

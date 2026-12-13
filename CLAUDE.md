@@ -1,62 +1,34 @@
-# context-mode — MANDATORY routing rules
+# context-mode (v2) — routing rules
 
-You have context-mode MCP tools available. These rules are NOT optional — they protect your context window from flooding. A single unrouted command can dump 56 KB into context and waste the entire session.
+context-mode keeps large tool output out of the conversation. Every byte a tool returns stays in context for the rest of the session, so derive answers in the sandbox and bring back only the result.
 
-## BLOCKED commands — do NOT attempt these
+## What the hooks enforce (v2.2, verified 2026-12-05)
 
-### curl / wget — BLOCKED
-Any Bash command containing `curl` or `wget` is intercepted and replaced with an error message. Do NOT retry.
-Instead use:
-- `ctx_fetch_and_index(url, source)` to fetch and index web pages
-- `ctx_execute(language: "javascript", code: "const r = await fetch(...)")` to run HTTP calls in sandbox
+- **WebFetch is denied.** Fetch pages with `ctx_index(url: ...)` and then `ctx_search`, or call the API inside `ctx_execute` (e.g. `await fetch(...)` in javascript) and print only what you need.
+- **A large file's Read is denied.** Use `Read` with `offset`/`limit`, or `ctx_execute` with `file` set (the code gets the path in `CTX_FILE`).
+- **Large tool results are indexed and cut** to their best-matching parts. `ctx_search` finds the rest.
+- `curl`/`wget` in Bash are no longer blocked. Still keep their output small (`| head`, `-o file`).
 
-### Inline HTTP — BLOCKED
-Any Bash command containing `fetch('http`, `requests.get(`, `requests.post(`, `http.get(`, or `http.request(` is intercepted and replaced with an error message. Do NOT retry with Bash.
-Instead use:
-- `ctx_execute(language, code)` to run HTTP calls in sandbox — only stdout enters context
+## Tools
 
-### WebFetch — BLOCKED
-WebFetch calls are denied entirely. The URL is extracted and you are told to use `ctx_fetch_and_index` instead.
-Instead use:
-- `ctx_fetch_and_index(url, source)` then `ctx_search(queries)` to query the indexed content
+| Need | Tool |
+|---|---|
+| Count, sum, filter or find something in more than ~20 lines of data (logs, test/build output, big JSON/CSV, long files) | `ctx_execute(language, code)`: print only the answer. Set `intent` when output may be large. |
+| Facts from several commands at once | `ctx_batch(commands, queries)` |
+| Docs or files you will query more than once | `ctx_index(path / content / url)`, then `ctx_search(queries)` |
+| Search earlier sandbox output, indexed content, past sessions | `ctx_search(queries: [...])`: pass all questions in one call. `sort: "timeline"` for chronological order |
+| After compaction or resume, before repeating work | `ctx_resume()` |
 
-## REDIRECTED tools — use sandbox equivalents
-
-### Bash (>20 lines output)
-Bash is ONLY for: `git`, `mkdir`, `rm`, `mv`, `cd`, `ls`, `npm install`, `pip install`, and other short-output commands.
-For everything else, use:
-- `ctx_batch_execute(commands, queries)` — run multiple commands + search in ONE call
-- `ctx_execute(language: "shell", code: "...")` — run in sandbox, only stdout enters context
-
-### Read (for analysis)
-If you are reading a file to **Edit** it → Read is correct (Edit needs content in context).
-If you are reading to **analyze, explore, or summarize** → use `ctx_execute_file(path, language, code)` instead. Only your printed summary enters context. The raw file content stays in the sandbox.
-
-### Grep (large results)
-Grep results can flood context. Use `ctx_execute(language: "shell", code: "grep ...")` to run searches in sandbox. Only your printed summary enters context.
-
-## Tool selection hierarchy
-
-1. **GATHER**: `ctx_batch_execute(commands, queries)` — Primary tool. Runs all commands, auto-indexes output, returns search results. ONE call replaces 30+ individual calls.
-2. **FOLLOW-UP**: `ctx_search(queries: ["q1", "q2", ...])` — Query indexed content. Pass ALL questions as array in ONE call.
-3. **PROCESSING**: `ctx_execute(language, code)` | `ctx_execute_file(path, language, code)` — Sandbox execution. Only stdout enters context.
-4. **WEB**: `ctx_fetch_and_index(url, source)` then `ctx_search(queries)` — Fetch, chunk, index, query. Raw HTML never enters context.
-5. **INDEX**: `ctx_index(content, source)` — Store content in FTS5 knowledge base for later search.
-
-## Subagent routing
-
-When spawning subagents (Agent/Task tool), the routing block is automatically injected into their prompt. Bash-type subagents are upgraded to general-purpose so they have access to MCP tools. You do NOT need to manually instruct subagents about context-mode.
-
-## Output constraints
-
-- Keep responses under 500 words.
-- Write artifacts (code, configs, PRDs) to FILES — never return them as inline text. Return only: file path + 1-line description.
-- When indexing content, use descriptive source labels so others can `ctx_search(source: "label")` later.
+- Small output and edits use the normal tools (Bash, Read, Edit). Bash is fine for `git`, `ls`, `mkdir`, `mv`, build commands, and anything with short output.
+- If you Read a file in order to Edit it, use Read. If you only want to analyse or summarise it, use `ctx_execute` with `file`.
+- Tools removed in v2: `ctx_batch_execute` (→ `ctx_batch`), `ctx_execute_file` (→ `ctx_execute` with `file`), `ctx_fetch_and_index` (→ `ctx_index` with `url`).
 
 ## ctx commands
 
 | Command | Action |
 |---------|--------|
 | `ctx stats` | Call the `ctx_stats` MCP tool and display the full output verbatim |
-| `ctx doctor` | Call the `ctx_doctor` MCP tool, run the returned shell command, display as checklist |
-| `ctx upgrade` | Call the `ctx_upgrade` MCP tool, run the returned shell command, display as checklist |
+| `ctx doctor` | Call the `ctx_doctor` MCP tool and display the result as a checklist |
+| `ctx upgrade` | Call the `ctx_upgrade` MCP tool only when the user asks, and display what changed |
+
+- context-mode v2 needs **Node 24.15 or newer**. With an older Node every hook silently does nothing (it exits 0). If the hooks seem dead, check `node -v` first.

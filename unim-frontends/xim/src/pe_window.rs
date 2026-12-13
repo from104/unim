@@ -87,11 +87,25 @@ impl PeWindow {
             }
         }
 
+        // 화면 기본 visual·depth·colormap 을 명시한다. CopyFromParent 로 두면
+        // 부모(앱 창)가 투명 창(32비트 ARGB visual, 예: Glasslet)일 때 이 창도
+        // 32비트가 되고, 아래 XftDrawCreate 의 기본 visual(24비트)과 어긋나
+        // RENDER CreatePicture 가 BadMatch → 글자가 안 그려지고 흰 상자만
+        // 남는다(기현님 2026-12-02, unim-xim 로그 request 138.4 BadMatch).
+        // depth 가 부모와 달라도 되도록 colormap·border_pixel 을 함께 준다.
+        let (visual, depth, colormap) = unsafe {
+            (
+                x11::xlib::XDefaultVisual(display, screen),
+                x11::xlib::XDefaultDepth(display, screen),
+                x11::xlib::XDefaultColormap(display, screen),
+            )
+        };
         let mut swa: x11::xlib::XSetWindowAttributes = unsafe { std::mem::zeroed() };
         swa.background_pixel = white_pixel;
         swa.border_pixel = black_pixel;
         swa.override_redirect = x11::xlib::True;
         swa.event_mask = x11::xlib::ExposureMask | x11::xlib::StructureNotifyMask;
+        swa.colormap = colormap;
 
         let window = unsafe {
             x11::xlib::XCreateWindow(
@@ -102,13 +116,14 @@ impl PeWindow {
                 size.0 as u32,
                 size.1 as u32,
                 0,
-                x11::xlib::CopyFromParent,
+                depth,
                 x11::xlib::InputOutput as u32,
-                std::ptr::null_mut(),
+                visual,
                 x11::xlib::CWBackPixel
                     | x11::xlib::CWBorderPixel
                     | x11::xlib::CWOverrideRedirect
-                    | x11::xlib::CWEventMask,
+                    | x11::xlib::CWEventMask
+                    | x11::xlib::CWColormap,
                 &mut swa,
             )
         };
@@ -170,10 +185,7 @@ impl PeWindow {
             x11::xlib::XFlush(display);
         }
 
-        // XftDraw 생성
-        let visual = unsafe { x11::xlib::XDefaultVisual(display, screen) };
-        let colormap = unsafe { x11::xlib::XDefaultColormap(display, screen) };
-
+        // XftDraw 생성 (창과 같은 기본 visual·colormap)
         let xft_draw = unsafe { x11::xft::XftDrawCreate(display, window, visual, colormap) };
 
         if xft_draw.is_null() {

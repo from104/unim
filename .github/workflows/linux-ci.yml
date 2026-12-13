@@ -1,7 +1,7 @@
 name: Linux CI
 
 # develop/main push + PR 상시 게이트 — 빠른 회귀 검출이 목적.
-# 릴리스 빌드(11 deb + SHA256SUMS)는 linux-deb.yml 담당 (태그 전용).
+# 릴리스 빌드(12 deb + SHA256SUMS)는 linux-deb.yml 담당 (태그 전용).
 #
 # paths-ignore 주의: 이전에는 'docs/**' 와 '**.md' 를 통째로 무시했다. 그 상태로는
 # 도움말 드리프트 게이트(check-help-html)가 무의미하다 — docs/user/**.md 만 고친

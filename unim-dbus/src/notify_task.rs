@@ -45,9 +45,9 @@ const FDO_APP_NAME: &str = "UNIM";
 /// Makefile `install-icons`·`debian/unim-common.install`)이다 — 트레이 전용 `…Indicator` 아이콘은
 /// `unim-desktop` 에만 있어 데몬 단독 설치에서 빠지므로 쓰지 않는다.
 const FDO_APP_ICON: &str = "unim-korean";
-/// `desktop-entry` 힌트 — 설치되는 desktop 파일명(`.desktop` 제외). `unim-desktop` 이 설치하는
-/// `io.github.from104.unim.Settings.desktop` 이다. 파일이 없어도 서버는 `app_name` 으로 폴백한다.
-const FDO_DESKTOP_ENTRY: &str = "io.github.from104.unim.Settings";
+/// `desktop-entry` 힌트 — 설치되는 desktop 파일명(`.desktop` 제외). `unim-settings` 가 설치하는
+/// `io.github.from104.unim.SettingsSlint.desktop` 이다. 파일이 없어도 서버는 `app_name` 으로 폴백한다.
+const FDO_DESKTOP_ENTRY: &str = "io.github.from104.unim.SettingsSlint";
 /// fdo `category` 힌트 — 표준 목록에 입력기 상태가 없어 `x-<vendor>.<class>` 형식을 쓴다.
 const FDO_CATEGORY: &str = "x-unim.input";
 
@@ -488,7 +488,7 @@ mod tests {
         let icon = root.join(format!("data/icons/{FDO_APP_ICON}.svg"));
         assert!(icon.exists(), "{}", icon.display());
         let desktop = root.join(format!(
-            "unim-settings-gtk/data/{FDO_DESKTOP_ENTRY}.desktop"
+            "unim-settings/data/{FDO_DESKTOP_ENTRY}.desktop"
         ));
         assert!(desktop.exists(), "{}", desktop.display());
     }

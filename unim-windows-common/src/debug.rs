@@ -19,7 +19,9 @@ pub fn dbg_log(component: &str, file: &str, msg: &str, also_output_debug_string:
         }
         let tagged = format!("[{component} {}] {msg}\0", std::process::id());
         let wide: Vec<u16> = tagged.encode_utf16().collect();
-        unsafe { OutputDebugStringW(windows::core::PCWSTR(wide.as_ptr())); }
+        unsafe {
+            OutputDebugStringW(windows::core::PCWSTR(wide.as_ptr()));
+        }
     }
 
     use std::io::Write;
@@ -51,7 +53,11 @@ pub fn dbg_log(component: &str, file: &str, msg: &str, also_output_debug_string:
         let path = std::env::temp_dir().join(file);
 
         if !map.contains_key(file) {
-            match std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+            match std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+            {
                 Ok(fh) => {
                     let size = fh.metadata().map(|m| m.len()).unwrap_or(0);
                     map.insert(file.to_string(), (fh, size));
@@ -67,14 +73,15 @@ pub fn dbg_log(component: &str, file: &str, msg: &str, also_output_debug_string:
                 let _ = std::fs::remove_file(&rotated);
                 // 열린 핸들이 있어도 FILE_SHARE_DELETE 덕에 rename 은 성공한다(위 주석).
                 let _ = std::fs::rename(&path, &rotated);
-                match std::fs::OpenOptions::new().create(true).append(true).open(&path) {
-                    Ok(new_fh) => {
-                        *fh = new_fh;
-                        *size = 0;
-                    }
-                    // 재오픈 실패 시 기존(회전된 경로를 가리키는 채로 남은) 핸들에
-                    // 계속 쓴다 — 크래시보다는 낫다(최선 노력).
-                    Err(_) => {}
+                // 재오픈 실패 시 기존(회전된 경로를 가리키는 채로 남은) 핸들에
+                // 계속 쓴다 — 크래시보다는 낫다(최선 노력).
+                if let Ok(new_fh) = std::fs::OpenOptions::new()
+                    .create(true)
+                    .append(true)
+                    .open(&path)
+                {
+                    *fh = new_fh;
+                    *size = 0;
                 }
             }
             if fh.write_all(line.as_bytes()).is_ok() {

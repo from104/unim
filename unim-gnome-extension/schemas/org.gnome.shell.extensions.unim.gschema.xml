@@ -43,6 +43,18 @@
       <description>'toggle-mode': Left-click toggles Korean/English, right-click opens menu. 'menu': Both buttons open menu (GNOME default).</description>
     </key>
 
+    <!-- 음성 막대(작은 막대) 위치 — 막대 중심의 화면 좌표(px). -1 이면 기본(화면 아래 가운데). voice_bar.js 가 끌기를 마치면 쓴다. -->
+    <key type="i" name="voice-bar-x">
+      <default>-1</default>
+      <summary>Voice bar center X</summary>
+      <description>Remembered horizontal center of the floating voice bar in stage pixels. -1 means the default position (bottom center).</description>
+    </key>
+    <key type="i" name="voice-bar-y">
+      <default>-1</default>
+      <summary>Voice bar center Y</summary>
+      <description>Remembered vertical center of the floating voice bar in stage pixels. -1 means the default position (bottom center).</description>
+    </key>
+
     <key type="b" name="enable-ime">
       <default>false</default>
       <summary>Enable IME Mode</summary>

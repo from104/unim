@@ -5,22 +5,26 @@
 use std::rc::Rc;
 
 use gtk4::prelude::*;
-use gtk4::gio;
+use gtk4::{self as gtk, gio};
 use libadwaita as adw;
 
 use unim_keymap_common::layout_user_path;
 
+use crate::dialogs::unsaved_guard::Guard;
 use crate::dialogs::{duplicate_profile, help, import_export, new_profile};
 use crate::state::SharedAppState;
 
 /// 헤더 메뉴 액션 6종 + 도움말을 `win.*` 그룹에 등록.
 ///
 /// `select_profile`: import 후 사용자 폴더에서 자판을 재선택하는 콜백 (app.rs 제공).
+/// `guard`: 현재 편집 버퍼를 버리게 되는 동작(새 자판·복제·가져오기) 앞에 거는 미저장 가드.
 pub fn register(
     state: SharedAppState,
     window: adw::ApplicationWindow,
     select_profile: Rc<dyn Fn(String)>,
+    guard: Guard,
 ) {
+    let noop: Rc<dyn Fn()> = Rc::new(|| {});
     let add = |name: &str, cb: Box<dyn Fn()>| {
         let action = gio::SimpleAction::new(name, None);
         action.connect_activate(move |_, _| cb());
@@ -31,18 +35,31 @@ pub fn register(
     {
         let state = state.clone();
         let window = window.clone();
+        let guard = guard.clone();
+        let noop = noop.clone();
         add(
             "new-profile",
-            Box::new(move || new_profile::open(&window, state.clone())),
+            Box::new(move || {
+                let (state, window) = (state.clone(), window.clone());
+                guard(Rc::new(move || new_profile::open(&window, state.clone())), noop.clone());
+            }),
         );
     }
     // 현재 자판 복제.
     {
         let state = state.clone();
         let window = window.clone();
+        let guard = guard.clone();
+        let noop = noop.clone();
         add(
             "duplicate-profile",
-            Box::new(move || duplicate_profile::open(&window, state.clone())),
+            Box::new(move || {
+                let (state, window) = (state.clone(), window.clone());
+                guard(
+                    Rc::new(move || duplicate_profile::open(&window, state.clone())),
+                    noop.clone(),
+                );
+            }),
         );
     }
     // JSON 내보내기.
@@ -59,26 +76,46 @@ pub fn register(
         let state = state.clone();
         let window = window.clone();
         let select_profile = select_profile.clone();
+        let guard = guard.clone();
+        let noop = noop.clone();
         add(
             "import-json",
             Box::new(move || {
-                import_export::import(&window, state.clone(), select_profile.clone())
+                let (state, window, select_profile) =
+                    (state.clone(), window.clone(), select_profile.clone());
+                guard(
+                    Rc::new(move || {
+                        import_export::import(&window, state.clone(), select_profile.clone())
+                    }),
+                    noop.clone(),
+                );
             }),
         );
     }
     // 사용자 자판 폴더 열기.
     {
         let state = state.clone();
+        let window = window.clone();
         add(
             "open-user-folder",
             Box::new(move || {
-                if let Some(dir) = layout_user_path("_").and_then(|p| p.parent().map(|d| d.to_path_buf()))
-                {
-                    let _ = std::fs::create_dir_all(&dir);
-                    if std::process::Command::new("xdg-open").arg(&dir).spawn().is_err() {
+                let Some(dir) = layout_user_path("_").and_then(|p| p.parent().map(|d| d.to_path_buf()))
+                else {
+                    state.toast(&rust_i18n::t!("toast_open_folder_failed"));
+                    return;
+                };
+                if std::fs::create_dir_all(&dir).is_err() {
+                    state.toast(&rust_i18n::t!("toast_open_folder_failed"));
+                    return;
+                }
+                // 플랫폼 중립 — xdg-open 직접 호출 대신 GTK 런처(포털·기본 파일 관리자).
+                let uri = gio::File::for_path(&dir).uri();
+                let state = state.clone();
+                gtk::UriLauncher::new(&uri).launch(Some(&window), gio::Cancellable::NONE, move |res| {
+                    if res.is_err() {
                         state.toast(&rust_i18n::t!("toast_open_folder_failed"));
                     }
-                }
+                });
             }),
         );
     }

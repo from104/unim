@@ -67,6 +67,25 @@ unsafe fn set_composition_attribute(context: &ITfContext, ec: u32, range: &ITfRa
     }
 }
 
+/// composition range 의 `GUID_PROP_ATTRIBUTE`(밑줄 display attribute)를 지운다.
+///
+/// 조합이 끝나도(EndComposition) 속성은 range 텍스트에 그대로 남는다. 소비 앱이 확정
+/// 텍스트 위에 속성을 다시 읽으면 확정된 글자 밑에 조합 밑줄이 되살아난다(WPF TextBox
+/// 실측: 포커스 이탈로 앱이 조합을 끝낸 뒤 복귀하면 확정된 「하」 밑에 밑줄 잔존). TSF
+/// 표준 관행(SampleIME `_ClearCompositionDisplayAttributes`, weasel, mozc)대로 조합을
+/// 끝내기 전/끝나는 즉시 ecWrite 로 지운다. 실패는 치명적이지 않다(best-effort).
+/// READING 속성은 건드리지 않는다(CUAS 계약 — set_composition_reading 주석 참고).
+pub(crate) unsafe fn clear_composition_attribute(context: &ITfContext, ec: u32, range: &ITfRange) {
+    if let Ok(prop) = context.GetProperty(&GUID_PROP_ATTRIBUTE) {
+        if let Err(e) = prop.Clear(ec, range) {
+            crate::register::dbg_log(&format!(
+                "clear_composition_attribute: Clear FAILED hr={:?}",
+                e
+            ));
+        }
+    }
+}
+
 /// composition range 에 `GUID_PROP_READING` reading 속성(VT_BSTR)을 부여한다.
 ///
 /// CUAS(IMM32 브리지)는 미확정→확정 변환 시 `GCS_RESULTCLAUSE`/`GCS_RESULTREADCLAUSE`
@@ -119,7 +138,7 @@ unsafe fn set_composition_reading(context: &ITfContext, ec: u32, range: &ITfRang
 /// TSF 는 `ITfRange::SetText` 만으로는 문서의 caret 을 옮기지 않는다. 옮기지 않으면
 /// 다음 `InsertTextAtSelection` 이 직전 텍스트 "앞"에서 일어나 음절이 거꾸로 쌓인다
 /// ("안녕" → "녕안"). 매 SetText 직후 호출해 방지한다.
-unsafe fn move_caret_to_end(context: &ITfContext, ec: u32, range: &ITfRange) -> Result<()> {
+pub(crate) unsafe fn move_caret_to_end(context: &ITfContext, ec: u32, range: &ITfRange) -> Result<()> {
     let end = range.Clone()?;
     end.Collapse(ec, TF_ANCHOR_END)?;
     let mut sel = TF_SELECTION {
@@ -136,6 +155,9 @@ unsafe fn move_caret_to_end(context: &ITfContext, ec: u32, range: &ITfRange) -> 
 }
 
 /// composition range 전체를 selection 으로 설정한다 (SampleIME `_SetComposition` 방식).
+///
+/// **CUAS·판정 불가 문서 전용**이다. 정식 TSF 문서(메모장·Word)는 `crate::selection_style::use_end_caret_selection`
+/// 규칙에 따라 끝-caret 을 쓴다(전체 range selection 이 밑줄을 가려서).
 ///
 /// `move_caret_to_end` 는 selection 을 `Collapse(END)` 한 0폭 커서로 만든다. 이는
 /// 메모장 등 정식 TSF text store 에서는 문제없지만, **IMM32→TSF 브리지(cicero)**
@@ -164,29 +186,20 @@ unsafe fn select_composition_range(context: &ITfContext, ec: u32, range: &ITfRan
     res
 }
 
-/// 조합 selection 을 환경(word 모드)에 맞게 설정한다.
+/// 조합 selection 을 `end_caret` 여부(`crate::selection_style::use_end_caret_selection` 결과)에 맞게 설정한다.
 ///
-/// - **word 모드(MS Word 단어 단위 조합)**: SetText 후 selection 을 range 끝으로 접힌
-///   0폭 caret(`move_caret_to_end`)으로 둔다. 다음절 word 조합에서
-///   `select_composition_range`(전체 range 선택)는 Word 가 caret/네모를 "선택 시작=첫
-///   글자"에 두어 caret 이 최신 입력을 따라가지 못한다(캐럿이 단어 끝으로 안 따라감).
-///   끝-caret 으로 두면 caret 이 마지막 글자 뒤를 따라간다. 미확정(밑줄) 표시는 호출부가
-///   `set_composition_attribute`/`set_composition_reading` 을 **range 전체**에 별도로
-///   부여하므로, caret 만 끝으로 접어도 underline 은 단어 전체에 남는다
-///   ("전체 underline + 끝 caret"). fInterimChar 는 `move_caret_to_end` 의 BOOL(0)
-///   (확정 caret 의미론)을 그대로 쓴다 — Word 는 정식 TSF text store 라 0폭 collapsed
-///   selection 으로도 조합을 종료하지 않으며, 미확정 표시는 attribute 가 담당하므로
-///   caret 의 interim 여부와 별개다.
-/// - **syllable 모드·비-Word(wezterm/CUAS 터미널 등)**: 기존 `select_composition_range`
-///   (전체 range, fInterimChar=BOOL(1)) 그대로 — CUAS 즉시-terminate 회피 불변식
-///   (`select_composition_range` 주석) 유지. 1음절 조합 caret 동작 불변.
+/// - end_caret: SetText 후 selection 을 range 끝으로 접힌 0폭 caret(`move_caret_to_end`)으로
+///   둔다. 밑줄은 호출부가 `set_composition_attribute`/`set_composition_reading` 을 range
+///   전체에 별도로 부여하므로 "전체 underline + 끝 caret" 이 된다. Word 다음절 조합에서는
+///   전체 range 선택이 caret 을 첫 글자에 두어 최신 입력을 못 따라가는 문제도 함께 해소한다.
+/// - 그 외(CUAS·판정 불가): `select_composition_range`(전체 range, fInterimChar=BOOL(1)) 그대로.
 unsafe fn select_composition(
     context: &ITfContext,
     ec: u32,
     range: &ITfRange,
-    word_mode: bool,
+    end_caret: bool,
 ) -> Result<()> {
-    if word_mode {
+    if end_caret {
         move_caret_to_end(context, ec, range)
     } else {
         select_composition_range(context, ec, range)
@@ -200,7 +213,7 @@ unsafe fn select_composition(
 /// 있는데, 교체 range 를 selection 으로 명시하면 그 영역이 reconversion 대상으로
 /// 확정돼 result-string 까지 안전히 덮어쓴다. 조합용(interim-char) selection 과
 /// 달리 fInterimChar=FALSE 로 둔다(미확정 표시 불필요, 즉시 교체 확정).
-unsafe fn select_replacement_range(context: &ITfContext, ec: u32, range: &ITfRange) -> Result<()> {
+pub(crate) unsafe fn select_replacement_range(context: &ITfContext, ec: u32, range: &ITfRange) -> Result<()> {
     let r = range.Clone()?;
     let mut sel = TF_SELECTION {
         range: ManuallyDrop::new(Some(r)),
@@ -222,7 +235,7 @@ unsafe fn select_replacement_range(context: &ITfContext, ec: u32, range: &ITfRan
 /// TF_E_DISCONNECTED 를 돌려주는 경우가 많은데, 폴백이 없으면 조합 자체가
 /// 조용히 실패한다(= wezterm 에서 한글 입력 안 됨). GUI 클라이언트는 1순위
 /// 경로를 그대로 타므로 동작 변화 없음. (SampleIME `_InsertAtSelection` 패턴)
-unsafe fn acquire_insert_range(context: &ITfContext, ec: u32) -> Result<ITfRange> {
+pub(crate) unsafe fn acquire_insert_range(context: &ITfContext, ec: u32) -> Result<ITfRange> {
     match context.cast::<ITfInsertAtSelection>() {
         Ok(insert) => match insert.InsertTextAtSelection(ec, TF_IAS_QUERYONLY, &[]) {
             Ok(range) => {
@@ -316,6 +329,8 @@ pub struct CompositionManager {
     /// selection 을 유지한다(CUAS 즉시-terminate 회피 불변식). word 모드는 winword.exe
     /// 에서만 켜지므로(text_service word-gate), false 경로는 종전과 바이트 동일하다.
     word_mode_hint: bool,
+    /// 마지막으로 로그에 남긴 selection 스타일(변할 때만 로그: VM 앱별 확인용).
+    last_logged_end_caret: Option<bool>,
     /// 단어별 preedit Phase 4 — Word 협조앱 영문 라이브 보유 버퍼.
     ///
     /// 영문 모드 + word 게이트(winword) + 협조앱(`!known_cuas`)에서, 코어가 즉시 확정한
@@ -338,6 +353,7 @@ impl CompositionManager {
             attr_atom: None,
             synth_slot: Arc::new(Mutex::new(None)),
             word_mode_hint: false,
+            last_logged_end_caret: None,
             english_hold: String::new(),
             edit_failed: Cell::new(false),
         }
@@ -484,13 +500,20 @@ impl CompositionManager {
         self.english_hold.clear();
     }
 
-    /// 단어별 preedit caret 정책 힌트를 설정한다(start/update/commit_and_restart 가 읽음).
-    ///
-    /// key_handler 가 조합 dispatch 직전 `engine.is_word_mode()` 값을 넘긴다. 자세한
-    /// 의미는 `word_mode_hint` 필드 주석 참조. 조합 표시(selection caret)만 바꾸며 코어
-    /// 한글 조합 로직·ATF·synth 와 무관하다.
-    pub fn set_word_mode_hint(&mut self, on: bool) {
-        self.word_mode_hint = on;
+    /// key_handler 가 조합 dispatch 직전 호출한다. 조합 표시(selection)만 바꾸며 코어 한글
+    /// 조합 로직·ATF·synth 와 무관하다. `word_mode_hint` 는 이제 "끝-caret 여부"다.
+    /// 조합 selection 스타일(끝-caret/전체 range)을 정해 힌트에 반영한다.
+    /// `crate::selection_style::use_end_caret_selection` 규칙. 스타일이 바뀔 때만 로그를 남긴다.
+    pub fn set_selection_style(&mut self, word_mode: bool, is_cuas: bool, standard_doc: bool) {
+        let end_caret = crate::selection_style::use_end_caret_selection(word_mode, is_cuas, standard_doc);
+        self.word_mode_hint = end_caret;
+        if self.last_logged_end_caret != Some(end_caret) {
+            self.last_logged_end_caret = Some(end_caret);
+            crate::register::dbg_log(&format!(
+                "comp-selection: style={} (word_mode={word_mode} cuas={is_cuas} standard_doc={standard_doc})",
+                if end_caret { "end-caret" } else { "full-range" }
+            ));
+        }
     }
 
     /// composition display-attribute 의 `TfGuidAtom` 을 얻는다(최초 1회 등록·캐시).
@@ -1106,6 +1129,8 @@ impl ITfEditSession_Impl for EndCompositionEditSession_Impl {
                     let _ = move_caret_to_end(&self.context, ec, &range);
                 }
             }
+            // 확정/취소 텍스트 위에 조합 밑줄(display attribute)이 남지 않게 먼저 지운다.
+            clear_composition_attribute(&self.context, ec, &range);
             self.composition.EndComposition(ec)?;
         }
         Ok(())
@@ -1137,6 +1162,8 @@ impl ITfEditSession_Impl for EndCompositionKeepEditSession_Impl {
             // move_caret_to_end 승계). SetText 는 하지 않으므로 P 는 그대로 확정 텍스트.
             let range = self.composition.GetRange()?;
             let _ = move_caret_to_end(&self.context, ec, &range);
+            // 자모가 확정 텍스트로 남으므로 조합 밑줄 속성은 지운다.
+            clear_composition_attribute(&self.context, ec, &range);
             self.composition.EndComposition(ec)?;
         }
         Ok(())
@@ -1169,6 +1196,7 @@ impl ITfEditSession_Impl for CommitRestartEditSession_Impl {
             let wide_c: Vec<u16> = self.commit_text.encode_utf16().collect();
             old_range.SetText(ec, 0, &wide_c)?;
             let _ = move_caret_to_end(&self.context, ec, &old_range);
+            clear_composition_attribute(&self.context, ec, &old_range);
             self.old_composition.EndComposition(ec)?;
             // commit 이 문서에 확정됨 — 이후 step2 가 실패해도 호출부가 mode2(tail 만
             // 재삽입)로 복구하도록 표식. (EndComposition 실패 시 ? 로 조기반환 → false 유지.)

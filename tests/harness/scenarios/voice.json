@@ -1,0 +1,160 @@
+[
+  {
+    "name": "external-commit-plain",
+    "desc": "외부 입력원(음성) 커밋 — 포커스된 일반 필드에 그대로 들어가는가 (CommitExternalText)",
+    "layout": "ko_2bulstd",
+    "korean": true,
+    "field": "core.plain",
+    "steps": [
+      {
+        "external": "음성 입력입니다.",
+        "expect": {
+          "preedit": "",
+          "committed": "음성 입력입니다."
+        }
+      }
+    ]
+  },
+  {
+    "name": "external-commit-composing",
+    "desc": "조합 중 외부 커밋 — 조합 글자를 먼저 확정하고 그 뒤에 붙는가(삼킴·중복 없음)",
+    "layout": "ko_2bulstd",
+    "korean": true,
+    "field": "core.plain",
+    "steps": [
+      {
+        "keys": [
+          "g",
+          "k",
+          "s"
+        ],
+        "expect": {
+          "preedit": "한"
+        }
+      },
+      {
+        "external": " 음성",
+        "expect": {
+          "preedit": "",
+          "committed": "한 음성"
+        }
+      },
+      {
+        "key": "r",
+        "expect": {
+          "preedit": "ㄱ",
+          "committed": "한 음성"
+        }
+      }
+    ]
+  },
+  {
+    "name": "external-commit-composing-click",
+    "desc": "조합 중 외부 커밋 뒤 다른 필드를 클릭해도 원래 칸에 조합 글자가 다시 커밋(중복)되지 않는가",
+    "layout": "ko_2bulstd",
+    "korean": true,
+    "field": "core.plain",
+    "steps": [
+      {
+        "keys": [
+          "g",
+          "k",
+          "s"
+        ],
+        "expect": {
+          "preedit": "한"
+        }
+      },
+      {
+        "external": " 음성"
+      },
+      {
+        "click": "core.plain2",
+        "field": "core.plain",
+        "expect": {
+          "preedit": "",
+          "committed": "한 음성"
+        }
+      },
+      {
+        "wait": 300,
+        "field": "core.plain2",
+        "expect": {
+          "rendered": ""
+        }
+      }
+    ]
+  },
+  {
+    "name": "external-commit-password-refused",
+    "desc": "비밀번호 필드에서는 외부 커밋을 거부(false)하고 아무것도 들어가지 않는가",
+    "layout": "ko_2bulstd",
+    "korean": true,
+    "field": "core.password",
+    "skip_apps": {
+      "xim": "XIM 은 입력칸 목적(비밀번호)을 데몬에 전달하지 못한다",
+      "gtk3-xim": "XIM 은 입력칸 목적(비밀번호)을 데몬에 전달하지 못한다"
+    },
+    "steps": [
+      {
+        "external": "비밀번호에 들어가면 안 됨",
+        "returns": false
+      },
+      {
+        "wait": 300,
+        "expect": {
+          "committed": ""
+        }
+      }
+    ]
+  },
+  {
+    "name": "voice-wav-e2e",
+    "desc": "unim-voice 실제 인식(공개 FLEURS 표본) → 커밋 → 앱 필드 도달",
+    "layout": "ko_2bulstd",
+    "korean": true,
+    "field": "core.plain",
+    "requires_env": [
+      "UNIM_VOICE_BIN",
+      "UNIM_VOICE_MODEL",
+      "UNIM_VOICE_SAMPLE_WAV"
+    ],
+    "steps": [
+      {
+        "voice_wav": "$UNIM_VOICE_SAMPLE_WAV",
+        "expect": {
+          "preedit": "",
+          "committed": {
+            "contains": "2011년 8월"
+          }
+        }
+      }
+    ]
+  },
+  {
+    "name": "voice-serve-e2e",
+    "desc": "unim-voice --serve 상주 모드 — Toggle → 가짜 마이크(공개 FLEURS 표본) → 쉼에서 커밋 → 저절로 끔",
+    "layout": "ko_2bulstd",
+    "korean": true,
+    "field": "core.plain",
+    "requires_env": [
+      "UNIM_VOICE_BIN",
+      "UNIM_VOICE_MODEL",
+      "UNIM_VOICE_SAMPLE_WAV"
+    ],
+    "steps": [
+      {
+        "voice_serve": {
+          "wav": "$UNIM_VOICE_SAMPLE_WAV",
+          "idle_secs": 3
+        },
+        "expect": {
+          "preedit": "",
+          "committed": {
+            "contains": "2011년 8월"
+          }
+        }
+      }
+    ]
+  }
+]

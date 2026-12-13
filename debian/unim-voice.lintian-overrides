@@ -1,0 +1,7 @@
+# unim-voice — lintian overrides (justified)
+
+# embedded-library libyaml: see unim-common.lintian-overrides for rationale
+# (pure-Rust `unsafe-libyaml` rewrite, no system libyaml.so dependency).
+unim-voice: embedded-library libyaml [usr/bin/unim-voice]
+
+unim-voice: initial-upload-closes-no-bugs *

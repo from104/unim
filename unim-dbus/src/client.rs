@@ -59,6 +59,12 @@ trait InputMethod {
     /// 캐시가 비어있으면 데몬이 경고 로그만 남기고 no-op (호환성 유지).
     fn commit_emoji(&self, emoji: &str) -> Result<()>;
 
+    /// 외부 입력원(음성 등)의 텍스트를 마지막 활성 입력 컨텍스트에 커밋한다.
+    ///
+    /// `source` 는 로그용 출처 이름(예: `"voice"`). 조합 중인 글자는 먼저 확정한다.
+    /// 반환: 실제 커밋 여부 — 빈 텍스트·활성 컨텍스트 없음·포커스 빠짐·비밀번호/PIN 필드면 false.
+    fn commit_external_text(&self, text: &str, source: &str) -> Result<bool>;
+
     /// 이모지 팝업 카테고리 변경 — GUI 가 마우스 클릭으로 좌측 탭을 직접 전환할 때 호출.
     ///
     /// 데몬은 마지막 포커스 컨텍스트의 popup_state(Emoji) 의 cat_index/items 를 갱신한 후

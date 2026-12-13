@@ -23,7 +23,13 @@ use crate::popup::hanja::HanjaPopup;
 use crate::popup::special::SpecialPopup;
 
 /// GTK4/libadwaita 앱 실행
-pub fn run_gtk_app(state: Arc<RwLock<IndicatorState>>, popup_rx: Arc<Mutex<Receiver<GuiAction>>>) {
+pub fn run_gtk_app(
+    state: Arc<RwLock<IndicatorState>>,
+    popup_rx: Arc<Mutex<Receiver<GuiAction>>>,
+    voice: Option<crate::popup::voice::VoiceWiring>,
+) {
+    // connect_activate 는 Fn 이라 수신자를 한 번만 꺼내 쓰도록 감싼다.
+    let voice = Rc::new(RefCell::new(voice));
     let app = adw::Application::builder()
         .application_id("io.github.from104.unim.popup")
         .flags(gtk4::gio::ApplicationFlags::NON_UNIQUE)
@@ -40,6 +46,24 @@ pub fn run_gtk_app(state: Arc<RwLock<IndicatorState>>, popup_rx: Arc<Mutex<Recei
         let hanja_popup = Rc::new(RefCell::new(HanjaPopup::new(app)));
         let special_popup = Rc::new(RefCell::new(SpecialPopup::new(app)));
         let emoji_popup = Rc::new(RefCell::new(EmojiPopup::new(app)));
+
+        // 음성 입력 막대 — 자체 채널을 따로 돌린다(공유 GuiAction 을 늘리지 않으려고).
+        if let Some(wiring) = voice.borrow_mut().take() {
+            let crate::popup::voice::VoiceWiring { rx, ev_tx, cmd_tx } = wiring;
+            let voice_bar = crate::popup::voice::VoiceBar::new(app, ev_tx, cmd_tx);
+            glib::timeout_add_local(Duration::from_millis(30), move || {
+                loop {
+                    match rx.try_recv() {
+                        Ok(ev) => voice_bar.handle(ev),
+                        Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                            return glib::ControlFlow::Break;
+                        }
+                    }
+                }
+                glib::ControlFlow::Continue
+            });
+        }
 
         let mode_window_clone = mode_window.clone();
         let popup_rx_clone = popup_rx.clone();
@@ -292,11 +316,12 @@ fn load_css() {
 
     // 기존 모드 팝업 CSS + 한자/특수문자 팝업 CSS
     let css = format!(
-        "{}\n{}\n{}\n{}",
+        "{}\n{}\n{}\n{}\n{}",
         MODE_POPUP_CSS,
         crate::popup::hanja::popup_css(),
         crate::popup::special::popup_css(),
-        crate::popup::emoji::popup_css()
+        crate::popup::emoji::popup_css(),
+        crate::popup::voice::voice_css()
     );
     provider.load_from_data(&css);
 

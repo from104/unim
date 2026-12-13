@@ -191,14 +191,64 @@ impl HangulInputContext {
     /// **`word_keys` 는 절대 건드리지 않는다** — backspace 재생 시 동일 키 시퀀스를
     /// 재적용하기 위함. 키 기록은 호출자(`process_jamo_with_meta`)가 담당한다.
     fn compose_and_route(&mut self, jamo: JamoEnum, meta: JamoMeta) {
-        if let Some(committed_char) = self.composer.add_jamo_with_meta(jamo, meta) {
+        if self.composer_type == ComposerType::TwoBul {
+            self.split_lone_final_pair();
+        }
+        let queue_before = self.composer.jamo_queue().len();
+        let shown_before = std::mem::take(&mut self.preedit);
+        let completed = self.composer.add_jamo_with_meta(jamo, meta);
+        // 컴포저는 분리 때 글자 하나만 돌려준다. 완성 음절이 못 된 두 자모 이상의 홀로 자모열
+        // (세벌식 "ㅏㅅ" 등)은 새 입력이 시작되면 통째로 사라지므로(자모 큐가 1로 리셋된 경우로
+        // 판별), 화면에 보이던 그 문자열을 그대로 확정한다.
+        let lone_run_lost = completed.is_none()
+            && queue_before >= 2
+            && self.composer.jamo_queue().len() == 1
+            && shown_before.chars().nth(1).is_some();
+        if let Some(committed_char) = completed {
             unim_log!("CONTEXT", "  -> 음절 완성");
             if self.accumulate_word {
                 self.word_buffer.push(committed_char);
             } else {
                 self.committed.push(committed_char);
             }
+        } else if lone_run_lost {
+            if self.accumulate_word {
+                self.word_buffer.push_str(&shown_before);
+            } else {
+                self.committed.push_str(&shown_before);
+            }
         }
+        self.update_preedit();
+    }
+
+    /// 두벌식: 받침으로 못 붙어 홀로 남은 종성 뒤에 초성이 이어져 큐가 `[종성, 초성]` 이면, 다음 키가
+    /// 올 때 앞의 홀로 자모를 확정하고 큐를 `[초성]` 으로 줄인다.
+    ///
+    /// 두 자모는 그때까지 조합 중에 함께 남아 입력 순서대로 보이므로(`update_preedit`) Backspace 가
+    /// 뒤 자모만 지우고 앞 자모를 되살린다(한ㄹ + ㅌ ⌫ + ㅏ → 한라). 다음 키가 모음이면 남은 초성에
+    /// 붙고(한ㄹ타), 자음이면 그 초성도 따로 확정된다.
+    fn split_lone_final_pair(&mut self) {
+        let q = self.composer.jamo_queue();
+        let (Some(JamoEnum::Jong(_)), Some(JamoEnum::Cho(c))) = (q.front().copied(), q.back().copied())
+        else {
+            return;
+        };
+        if q.len() != 2 {
+            return;
+        }
+        // 남은 초성을 다시 넣을 때 원래 메타를 그대로 쓴다(기본값으로 바꾸면 키별 규칙 정보가 사라진다).
+        let cho_meta = self.composer.last_queued_meta().unwrap_or_default();
+        let mut shown = self.preedit.chars();
+        let Some(first) = shown.next() else { return };
+        if self.accumulate_word {
+            self.word_buffer.push(first);
+        } else {
+            self.committed.push(first);
+        }
+        self.composer.clear_queues_synced();
+        self.composer.clear_jamo();
+        self.composer.push_back_synced(JamoEnum::Cho(c), cho_meta);
+        self.composer.compose_korean();
         self.update_preedit();
     }
 
@@ -353,24 +403,28 @@ impl HangulInputContext {
     /// syllable 모드는 기존과 바이트 동일.
     pub fn commit(&mut self) -> Option<char> {
         self.chord_input_order.clear();
+        // 화면에 보이던 조합 글자. 완성 음절이 못 되는 자모열(예: 두벌식 "ㅋㅋ")은
+        // `force_compose_korean` 이 글자 하나(또는 아무것도) 돌려줘 나머지를 잃으므로,
+        // 두 글자 이상 보이던 조합은 그 문자열을 그대로 확정한다.
+        let shown = std::mem::take(&mut self.preedit);
+        let was_composing = self.composer.is_compose();
         let c = self.composer.force_compose_korean();
+        let whole_shown = was_composing
+            && !shown.is_empty()
+            && (c.is_none() || shown.chars().nth(1).is_some());
+        let last = if whole_shown { shown.chars().last() } else { c };
+        let text: String = if whole_shown { shown } else { c.map(String::from).unwrap_or_default() };
         if self.accumulate_word {
             // 진행 중 음절을 word_buffer 에 합치고, 단어 전체를 일괄 확정.
-            if let Some(ch) = c {
-                self.word_buffer.push(ch);
-            }
+            self.word_buffer.push_str(&text);
             let last = self.word_buffer.chars().last();
             self.committed.push_str(&self.word_buffer);
             self.word_buffer.clear();
             self.word_keys.clear();
-            self.preedit.clear();
             return last;
         }
-        if let Some(ch) = c {
-            self.committed.push(ch);
-        }
-        self.preedit.clear();
-        c
+        self.committed.push_str(&text);
+        last
     }
 
     /// 비-한글 문자를 확정 문자열에 추가합니다.
@@ -593,12 +647,21 @@ impl HangulInputContext {
 
     /// preedit 문자열을 업데이트합니다 (내부용).
     fn update_preedit(&mut self) {
-        let current = self.composer.current_korean();
-        unim_log!(
-            "CONTEXT",
-            "update_preedit"
-        );
+        unim_log!("CONTEXT", "update_preedit");
 
+        // 두벌식 `[종성, 초성]` 홀로 자모쌍은 HangulChar 가 초성→종성 순으로 그려 뒤집히므로 입력 순서로 되돌린다.
+        let lone_pair = self.composer_type == ComposerType::TwoBul && {
+            let q = self.composer.jamo_queue();
+            q.len() == 2 && matches!(q[0], JamoEnum::Jong(_)) && matches!(q[1], JamoEnum::Cho(_))
+        };
+        let current = self.composer.current_korean();
+        if lone_pair && current.get_syllable().is_err() {
+            let compat: Vec<char> = current.to_compat_jamo_string().chars().collect();
+            if let [cho, jong] = compat[..] {
+                self.preedit = format!("{jong}{cho}");
+                return;
+            }
+        }
         self.preedit = match current.get_syllable() {
             Ok(ch) => {
                 unim_log!("CONTEXT", "  -> get_syllable() = Ok");
@@ -1154,5 +1217,185 @@ mod tests {
         assert!(ctx.backspace());
         assert_eq!(ctx.get_preedit_display(), "가");
         assert_eq!(ctx.get_committed(), "가나");
+    }
+
+    // ── 두벌식 자모열 순서 (받침 뒤 홀로 자모) ──────────────────────────────
+
+    /// 두벌식 키 시퀀스를 ASCII 로 흘려 넣는다 (자모 매핑은 표준 두벌식 일부).
+    fn feed_2bul(ctx: &mut HangulInputContext, keys: &str) {
+        for k in keys.chars() {
+            let j = match k {
+                'g' => JamoEnum::Cho(Cho::H),
+                'k' => JamoEnum::Jung(Jung::A),
+                's' => JamoEnum::Cho(Cho::N),
+                'f' => JamoEnum::Cho(Cho::R),
+                'x' => JamoEnum::Cho(Cho::T),
+                'c' => JamoEnum::Cho(Cho::C),
+                'p' => JamoEnum::Jung(Jung::E),
+                'r' => JamoEnum::Cho(Cho::G),
+                'R' => JamoEnum::Cho(Cho::GG),
+                'W' => JamoEnum::Cho(Cho::JJ),
+                'q' => JamoEnum::Cho(Cho::B),
+                'T' => JamoEnum::Cho(Cho::SS),
+                'z' => JamoEnum::Cho(Cho::K),
+                'd' => JamoEnum::Cho(Cho::E),
+                'Q' => JamoEnum::Cho(Cho::BB),
+                'a' => JamoEnum::Cho(Cho::M),
+                't' => JamoEnum::Cho(Cho::S),
+                'w' => JamoEnum::Cho(Cho::J),
+                'm' => JamoEnum::Jung(Jung::EU),
+                'j' => JamoEnum::Jung(Jung::EO),
+                'l' => JamoEnum::Jung(Jung::I),
+                'h' => JamoEnum::Jung(Jung::O),
+                '<' => {
+                    ctx.backspace();
+                    continue;
+                }
+                '_' => {
+                    ctx.commit();
+                    ctx.append_to_committed(' ');
+                    continue;
+                }
+                _ => panic!("테스트 키 매핑 없음: {k}"),
+            };
+            ctx.process_jamo(j);
+        }
+    }
+
+    /// 화면에 보이는 전체(확정 + 조합 중).
+    fn shown(ctx: &HangulInputContext) -> String {
+        format!("{}{}", ctx.get_committed(), ctx.get_preedit_display())
+    }
+
+    /// 받침 뒤 안 붙는 자음이 이어지면 홀로 자모가 입력 순서대로 보이고 확정된다.
+    #[test]
+    fn two_bul_standalone_jamo_after_final_keep_typed_order() {
+        for (keys, want) in [
+            ("gksfx", "한ㄹㅌ"),
+            ("cprRf", "첵ㄲㄹ"),
+            ("WqkqgT", "ㅉ밥ㅎㅆ"),
+        ] {
+            for word in [false, true] {
+                let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
+                ctx.set_accumulate_word(word);
+                feed_2bul(&mut ctx, keys);
+                assert_eq!(shown(&ctx), want, "{keys} word={word} 미리보기");
+                ctx.commit();
+                assert_eq!(ctx.get_committed(), want, "{keys} word={word} 확정");
+                assert_eq!(ctx.get_preedit_display(), "");
+            }
+        }
+    }
+
+    /// 홀로 자모 뒤 모음은 바로 앞 자음에 붙는다 (한ㄹ + ㅌㅏ → 한ㄹ타).
+    #[test]
+    fn two_bul_vowel_after_standalone_jamo_attaches_to_last_consonant() {
+        for word in [false, true] {
+            let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
+            ctx.set_accumulate_word(word);
+            feed_2bul(&mut ctx, "gksfxk");
+            assert_eq!(shown(&ctx), "한ㄹ타", "word={word}");
+            feed_2bul(&mut ctx, "d");
+            assert_eq!(shown(&ctx), "한ㄹ탕", "word={word}"); // 이어진 ㅇ 은 받침
+            ctx.commit();
+            assert_eq!(ctx.get_committed(), "한ㄹ탕");
+        }
+        // 홀로 ㄹ 바로 뒤 모음은 ㄹ 이 초성이 된다 (한라).
+        let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
+        feed_2bul(&mut ctx, "gksfk");
+        assert_eq!(shown(&ctx), "한라");
+    }
+
+    /// 홀로 자모쌍 뒤 잘못 친 초성을 Backspace 로 지우면 앞 자모가 되살아나 다음 모음이 거기에 붙는다
+    /// (`<` = Backspace, `_` = Space). 음절·단어 모드 모두 같아야 한다.
+    #[test]
+    fn two_bul_backspace_restores_standalone_final() {
+        for (keys, want) in [
+            ("gksrQ<mfdmf_", "한글을 "),
+            ("djqtda<j_", "없어 "),
+            ("rhkgkrwjrdr<ls_", "과학적인 "),
+            ("gksfx<k_", "한라 "),
+        ] {
+            for word in [false, true] {
+                let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
+                ctx.set_accumulate_word(word);
+                feed_2bul(&mut ctx, keys);
+                assert_eq!(shown(&ctx), want, "{keys} word={word}");
+            }
+        }
+        // 홀로 자모쌍 상태에서 Backspace 는 뒤 자모만 지운다.
+        let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
+        feed_2bul(&mut ctx, "gksfx");
+        assert_eq!(shown(&ctx), "한ㄹㅌ");
+        feed_2bul(&mut ctx, "<");
+        assert_eq!(shown(&ctx), "한ㄹ");
+    }
+
+    /// reset / clear_composing / 모드 전환(commit) 경로도 같은 순서를 쓴다.
+    #[test]
+    fn two_bul_standalone_jamo_order_survives_commit_paths() {
+        let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
+        feed_2bul(&mut ctx, "gksfx");
+        ctx.append_to_committed(' '); // Enter/Space 경로
+        assert_eq!(ctx.get_committed(), "한ㄹㅌ ");
+        assert_eq!(ctx.get_preedit_display(), "");
+
+        let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
+        feed_2bul(&mut ctx, "gksfx");
+        assert_eq!(ctx.commit(), Some('ㅌ'));
+        assert_eq!(ctx.get_committed(), "한ㄹㅌ");
+        feed_2bul(&mut ctx, "z");
+        ctx.reset(); // focus-out: 조합 포기, 확정 문자열도 비움
+        assert_eq!(shown(&ctx), "");
+    }
+
+    /// 세벌식: 완성 음절이 못 되는 "모음+받침" 홀로 자모열도 다음 입력에 사라지지 않는다.
+    #[test]
+    fn three_bul_lone_jung_jong_run_survives_next_input() {
+        for word in [false, true] {
+            let mut ctx = HangulInputContext::new(ComposerType::ThreeBul);
+            ctx.set_accumulate_word(word);
+            ctx.process_jamo(JamoEnum::Jung(Jung::A));
+            ctx.process_jamo(JamoEnum::Jong(Jong::S));
+            assert_eq!(shown(&ctx), "ㅏㅅ", "word={word}");
+            ctx.process_jamo(JamoEnum::Cho(Cho::G));
+            ctx.process_jamo(JamoEnum::Jung(Jung::A));
+            assert_eq!(shown(&ctx), "ㅏㅅ가", "word={word}");
+            ctx.commit();
+            assert_eq!(ctx.get_committed(), "ㅏㅅ가", "word={word}");
+        }
+    }
+
+    /// 세벌식: 받침이 모음보다 먼저 와도(받침→모음) 입력 순서 그대로 보이고 확정된다.
+    #[test]
+    fn three_bul_jong_then_jung_keeps_typed_order() {
+        let mut ctx = HangulInputContext::new(ComposerType::ThreeBul);
+        ctx.process_jamo(JamoEnum::Jong(Jong::H));
+        ctx.process_jamo(JamoEnum::Jung(Jung::O));
+        let before = shown(&ctx);
+        ctx.commit();
+        assert_eq!(ctx.get_committed(), before);
+        assert_eq!(before, "ㅎㅗ");
+    }
+
+    /// 모아치기(chord) 로 주입된 "모음+받침" 홀로 자모열도 commit / 다음 입력에서 사라지지 않는다.
+    #[test]
+    fn chord_injected_lone_run_commits_whole() {
+        for word in [false, true] {
+            let mut ctx = HangulInputContext::new(ComposerType::ThreeBul);
+            ctx.set_accumulate_word(word);
+            ctx.inject_chord_syllable(None, Some(Jung::A), Some(Jong::G), Vec::new());
+            assert_eq!(shown(&ctx), "ㅏㄱ", "word={word}");
+            ctx.commit();
+            assert_eq!(ctx.get_committed(), "ㅏㄱ", "word={word} commit");
+
+            // 이어지는 순차 입력이 시작돼도 직전 홀로 자모열이 남는다.
+            let mut ctx = HangulInputContext::new(ComposerType::ThreeBul);
+            ctx.set_accumulate_word(word);
+            ctx.inject_chord_syllable(None, Some(Jung::A), Some(Jong::G), Vec::new());
+            ctx.process_jamo(JamoEnum::Cho(Cho::N));
+            ctx.process_jamo(JamoEnum::Jung(Jung::A));
+            assert_eq!(shown(&ctx), "ㅏㄱ나", "word={word} 이어쓰기");
+        }
     }
 }

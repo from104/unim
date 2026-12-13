@@ -506,10 +506,34 @@ fn kill_existing_daemon(pid_file: &PathBuf) {
     }
 }
 
-/// PID 파일 경로 반환
+/// PID 파일 경로 반환 — 세션 버스마다 따로.
+///
+/// 데몬은 D-Bus 활성화(`-n --replace`)로 뜨는데, `--replace` 는 PID 파일의 데몬을 SIGTERM 으로
+/// 끈다. 파일이 `$XDG_RUNTIME_DIR` 에 하나뿐이면 **다른 세션 버스**(dbus-run-session 으로 띄운
+/// 시험용 셸·헤드리스 합성기 안의 GTK 앱이 활성화한 데몬)가 실제 데스크톱의 데몬을 끈다
+/// (2026-12-01·02 실측 두 번). 그래서 기본 버스(`$XDG_RUNTIME_DIR/bus`)는 예전 이름을 그대로 쓰고,
+/// 다른 버스는 주소 해시를 붙인 이름을 쓴다.
 fn get_pid_file_path() -> PathBuf {
     let run_dir = dirs::runtime_dir().unwrap_or_else(|| PathBuf::from("/tmp"));
-    run_dir.join("unim-daemon.pid")
+    let bus = std::env::var("DBUS_SESSION_BUS_ADDRESS").ok();
+    run_dir.join(pid_file_name(bus.as_deref(), &run_dir))
+}
+
+/// 버스 주소 → PID 파일 이름. 주소가 없거나 기본 버스면 `unim-daemon.pid`.
+fn pid_file_name(bus: Option<&str>, run_dir: &std::path::Path) -> String {
+    // `,guid=…` 같은 꼬리는 버리고 주소 본체만 본다.
+    let addr = bus.map(|b| b.split(',').next().unwrap_or("").trim()).unwrap_or("");
+    let default_bus = format!("unix:path={}", run_dir.join("bus").display());
+    if addr.is_empty() || addr == default_bus {
+        return "unim-daemon.pid".to_string();
+    }
+    // FNV-1a 64 — 빌드가 바뀌어도 같은 주소는 같은 이름(교체 때 옛 데몬을 찾는다).
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for b in addr.bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x0100_0000_01b3);
+    }
+    format!("unim-daemon-{h:016x}.pid")
 }
 
 /// PID 파일에서 PID 읽기
@@ -814,4 +838,34 @@ async fn main() {
     remove_own_pid_file(&pid_file_cleanup);
 
     unim_log!("DAEMON", "UNIM 데몬 종료");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::pid_file_name;
+    use std::path::Path;
+
+    #[test]
+    fn default_bus_keeps_legacy_pid_name() {
+        let run = Path::new("/run/user/1000");
+        assert_eq!(pid_file_name(None, run), "unim-daemon.pid");
+        assert_eq!(pid_file_name(Some(""), run), "unim-daemon.pid");
+        assert_eq!(pid_file_name(Some("unix:path=/run/user/1000/bus"), run), "unim-daemon.pid");
+        assert_eq!(
+            pid_file_name(Some("unix:path=/run/user/1000/bus,guid=abc"), run),
+            "unim-daemon.pid"
+        );
+    }
+
+    #[test]
+    fn other_bus_gets_its_own_stable_pid_name() {
+        let run = Path::new("/run/user/1000");
+        let a = pid_file_name(Some("unix:path=/tmp/dbus-CaBpYymR6O,guid=1"), run);
+        let a2 = pid_file_name(Some("unix:path=/tmp/dbus-CaBpYymR6O,guid=2"), run);
+        let b = pid_file_name(Some("unix:path=/tmp/dbus-OtherBus"), run);
+        assert_ne!(a, "unim-daemon.pid");
+        assert!(a.starts_with("unim-daemon-") && a.ends_with(".pid"));
+        assert_eq!(a, a2, "guid 꼬리는 무시");
+        assert_ne!(a, b);
+    }
 }

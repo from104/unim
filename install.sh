@@ -95,6 +95,9 @@ RPM_ASSET_RE='^unim[A-Za-z0-9._+~-]*\.rpm$'
 #   INSTALL_MODE apt | dnf | rpm-ostree — 실제 설치 명령
 #   MANIFEST / ASSET_RE                — 종류별 체크섬 매니페스트·파일명 규칙
 PKG_KIND=""
+WITH_VOICE=0   # 1 이면 음성 입력 패키지(unim-voice)도 설치 — 기본은 제외(선택 설치)
+VOICE_CHOICE=""  # --with-voice → yes / --no-voice → no / 빈 값 → 설치 직전에 묻는다
+VOICE_TTY="${UNIM_TTY:-/dev/tty}"  # 질문을 읽을 터미널 (테스트용 재정의)
 INSTALL_MODE=""
 MANIFEST=""
 ASSET_RE=""
@@ -498,6 +501,10 @@ download_assets() {
 			err "매니페스트에 예상치 못한 자산명이 있습니다 (거부): ${name}" \
 			    "Manifest contains an unexpected asset name (rejected): ${name}"
 		fi
+		# 음성 입력(unim-voice)은 선택 설치 — 요청했거나 이미 설치돼 있을 때만.
+		if [[ $name == unim-voice[_-]* && $WITH_VOICE -ne 1 ]]; then
+			continue
+		fi
 		names+=("$name")
 	done < <(awk '{print $2}' "${workdir}/${MANIFEST}")
 
@@ -520,7 +527,8 @@ download_assets() {
 verify_checksums() {
 	local workdir="$1"
 	info "SHA256 체크섬 검증 중..." "Verifying SHA256 checksums..."
-	if ! ( cd "$workdir" && sha256sum -c "$MANIFEST" ); then
+	# --ignore-missing: 선택 설치라 내려받지 않은 패키지(unim-voice)는 건너뛴다.
+	if ! ( cd "$workdir" && sha256sum --ignore-missing -c "$MANIFEST" ); then
 		err "체크섬 불일치 — 다운로드 손상 또는 변조 의심. 재시도하거나 이슈로 제보하세요. (아무것도 설치되지 않았습니다.)" \
 		    "Checksum mismatch — download corruption or tampering suspected. Retry or report an issue. (Nothing was installed.)"
 	fi
@@ -641,6 +649,42 @@ print_update_success() {
 	echo
 }
 
+# ── 음성 입력 선택 ──────────────────────────────────────────────────────────
+# unim-voice 가 이미 설치돼 있는가 (deb/rpm).
+voice_installed() {
+	{ command -v dpkg-query >/dev/null 2>&1 && dpkg-query -W -f='${Status}' unim-voice 2>/dev/null | grep -q 'install ok installed'; } ||
+	{ command -v rpm >/dev/null 2>&1 && rpm -q unim-voice >/dev/null 2>&1; }
+}
+
+# 질문을 읽을 터미널이 열리는가. `curl … | bash` 에서는 stdin 이 스크립트라
+# /dev/tty 를 직접 읽는다. CI·`bash -s` 등 터미널이 없으면 실패 → 묻지 않는다.
+voice_tty_usable() {
+	{ : <"$VOICE_TTY"; } 2>/dev/null
+}
+
+# 설치 직전에 한 번 묻는다. 명시 선택(--with-voice/--no-voice)이나
+# 이미 설치된 경우(VOICE_CHOICE 비었고 WITH_VOICE=1)는 묻지 않는다.
+# 터미널이 없으면 묻지 않고 음성 없이 진행한다. 기본(Enter)은 아니오.
+ask_voice_choice() {
+	[[ -n $VOICE_CHOICE || $WITH_VOICE -eq 1 ]] && return 0
+	voice_tty_usable || return 0
+	echo >&2
+	msg "음성 입력(unim-voice)도 함께 설치할까요? (선택 사항)" \
+	    "Also install voice input (unim-voice)? (optional)" >&2
+	msg "  · 음성을 이 컴퓨터 안에서만 인식합니다 (온디바이스, 외부로 전송하지 않음)." \
+	    "  · Speech is recognized on this computer only (on-device; nothing is sent out)." >&2
+	msg "  · 인식 모델(CPU용 약 335 MB, 그래픽카드용 1.4 GB)은 설치 뒤 설정에서 동의하면 그때 내려받습니다." \
+	    "  · The recognition model (about 335 MB for CPU, 1.4 GB for a graphics card) is downloaded later from Settings, only after you agree." >&2
+	msg "  · 기본 단축키는 Ctrl+Shift+Insert 입니다." \
+	    "  · The default hotkey is Ctrl+Shift+Insert." >&2
+	local ans=""
+	printf '%s' "$(msg "음성 입력도 설치 [y/N]: " "Install voice input too [y/N]: ")" >&2
+	read -r ans <"$VOICE_TTY" || ans=""
+	case "$ans" in
+		[yY]|[yY][eE][sS]|예|네|ㅇ|ㅛ) WITH_VOICE=1 ;;
+	esac
+}
+
 # ── 사용법 ──────────────────────────────────────────────────────────────────
 usage() {
 	msg "UNIM 설치 스크립트" "UNIM installer"
@@ -659,6 +703,12 @@ usage() {
 	echo
 	msg "옵션:" "Options:"
 	msg "  --force     이미 최신이어도 다시 설치" "  --force     reinstall even if already up to date"
+	msg "  --with-voice  음성 입력 패키지(unim-voice)도 설치 — 묻지 않음 (이미 최신이면 --force 와 함께)" \
+	    "  --with-voice  also install the voice-input package unim-voice, without asking (add --force if already up to date)"
+	msg "  --no-voice    음성 입력을 설치하지 않음 — 묻지 않음 (이미 깔린 음성 입력은 본체와 버전을 맞추려고 함께 업데이트)" \
+	    "  --no-voice    do not install voice input, without asking (an already-installed voice package is still updated to match the main package)"
+	msg "                (둘 다 없으면 설치 직전에 [y/N] 로 한 번 묻는다. 터미널이 없으면 묻지 않고 제외. 이미 설치돼 있으면 묻지 않고 업데이트)" \
+	    "                (with neither, you are asked [y/N] once before installing; no terminal = not asked, skipped; already installed = updated without asking)"
 	msg "  -h, --help  이 도움말" "  -h, --help  show this help"
 	echo
 	msg "환경변수: UNIM_VERSION=vX.Y.Z (버전 고정), UNIM_BASE_URL (미러)" \
@@ -673,6 +723,8 @@ parse_args() {
 			--check|check)     ACTION="check" ;;
 			--install|install) ACTION="install" ;;
 			--force|-f)        FORCE=1 ;;
+			--with-voice)      VOICE_CHOICE="yes" ;;
+			--no-voice)        VOICE_CHOICE="no" ;;
 			-h|--help|help)    usage; exit 0 ;;
 			*)
 				usage >&2
@@ -687,6 +739,14 @@ parse_args() {
 main() {
 	parse_args "$@"
 	guard_environment
+	# 음성 입력 선택 (명시 인자 > 설치돼 있으면 유지 > 설치 직전 질문)
+	WITH_VOICE=0
+	[[ $VOICE_CHOICE == "yes" ]] && WITH_VOICE=1
+	# 이미 깔린 unim-voice 는 --no-voice 여도 함께 올린다 — unim-common 과 버전이
+	# 정확히 같아야 해서(Depends: unim-common (= 버전)) 혼자 남기면 apt 가 지워 버린다.
+	if voice_installed; then
+		WITH_VOICE=1
+	fi
 
 	local installed
 	installed="$(installed_version)"
@@ -730,6 +790,8 @@ main() {
 			info "업데이트: ${installed} → ${latest}" "Updating: ${installed} → ${latest}"
 		fi
 	fi
+
+	ask_voice_choice
 
 	if [[ -n $SUDO ]]; then
 		info "설치 중 sudo 암호를 물어볼 수 있습니다." \

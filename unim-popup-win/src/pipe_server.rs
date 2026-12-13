@@ -28,7 +28,9 @@ use windows::Win32::System::IO::{GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::Threading::{CreateEventW, GetCurrentProcessId, WaitForSingleObject, INFINITE};
 
 use crate::logln;
+use crate::protocol::voice_wire::{self, VoiceFrame};
 use crate::protocol::{WireMsg, MAX_LINE_BYTES, PIPE_BASE_NAME, PIPE_SDDL, WIRE_VERSION};
+use crate::voice_proc::HubEvent;
 
 /// reader → UI 스레드로 전달되는 항목. `conn_id` 는 owner 단절 추적용.
 pub enum Incoming {
@@ -39,6 +41,11 @@ pub enum Incoming {
     Msg { conn_id: u64, conn_handle: isize, msg: Box<WireMsg> },
     /// 연결 종료 — owner 가 이 conn 이면 UI 스레드가 즉시 숨김 (§3.4-3).
     Disconnected { conn_id: u64, pid: u32 },
+    /// 음성 확장 메시지(`voice_wire::is_voice_cmd`). `client_pid` = 연결의 **커널** pid —
+    /// 메시지 안의 pid 는 믿지 않는다(와이어 계약 §5).
+    Voice { conn_id: u64, conn_handle: isize, client_pid: u32, frame: Box<VoiceFrame> },
+    /// 감독 스레드(voice_proc)가 UI 스레드에 알리는 내부 사건.
+    Hub(HubEvent),
 }
 
 /// reader 스레드와 UI 스레드가 공유하는 큐.
@@ -331,7 +338,7 @@ fn reader_loop(
         while let Some(pos) = acc.iter().position(|&b| b == b'\n') {
             let line: Vec<u8> = acc.drain(..=pos).collect();
             let line = &line[..line.len() - 1]; // \n 제거
-            handle_line(line, conn_id, conn_handle, &queue, hwnd_raw);
+            handle_line(line, conn_id, conn_handle, client_pid, &queue, hwnd_raw);
         }
         // 라인 종결 없이 비대해진 버퍼는 버린다 (악성/깨진 스트림 방어).
         if acc.len() > MAX_LINE_BYTES {
@@ -355,7 +362,14 @@ fn reader_loop(
     }
 }
 
-fn handle_line(line: &[u8], conn_id: u64, conn_handle: isize, queue: &IncomingQueue, hwnd_raw: isize) {
+fn handle_line(
+    line: &[u8],
+    conn_id: u64,
+    conn_handle: isize,
+    client_pid: u32,
+    queue: &IncomingQueue,
+    hwnd_raw: isize,
+) {
     if line.is_empty() {
         return;
     }
@@ -370,6 +384,31 @@ fn handle_line(line: &[u8], conn_id: u64, conn_handle: isize, queue: &IncomingQu
             return;
         }
     };
+    // 음성 확장은 pid/seq 가 없을 수도 있어 먼저 머리(v, cmd)만 읽어 분기한다.
+    if let Ok(head) = serde_json::from_str::<WireHead>(text) {
+        if voice_wire::is_voice_cmd(&head.cmd) {
+            if head.v != WIRE_VERSION {
+                logln!("pipe: voice version mismatch v={} conn_id={conn_id} — ignored", head.v);
+                return;
+            }
+            match serde_json::from_str::<VoiceFrame>(text) {
+                Ok(frame) => {
+                    if let Ok(mut q) = queue.lock() {
+                        q.push_back(Incoming::Voice {
+                            conn_id,
+                            conn_handle,
+                            client_pid,
+                            frame: Box::new(frame),
+                        });
+                    }
+                    wake_ui(hwnd_raw);
+                }
+                // 본문(글)은 로그에 남기지 않는다 — cmd 만.
+                Err(e) => logln!("pipe: voice frame parse failed cmd={} conn_id={conn_id} err={e}", head.cmd),
+            }
+            return;
+        }
+    }
     let msg: WireMsg = match serde_json::from_str(text) {
         Ok(m) => m,
         Err(e) => {
@@ -403,17 +442,26 @@ fn handle_line(line: &[u8], conn_id: u64, conn_handle: isize, queue: &IncomingQu
 /// `WriteFile` 이 무한 블록 → GetMessageW/DispatchMessageW 펌프가 영영 복귀하지 못해
 /// 팝업이 freeze 됐다. 이제 UI 스레드는 절대 블록되지 않는 `try_send`(큐 full 이면
 /// 이벤트 drop)만 하고, 블로킹 I/O 는 writer 스레드로 격리한다.
-pub type RevSender = SyncSender<(isize, WireMsg)>;
+pub type RevSender = SyncSender<(isize, RevOut)>;
+
+/// 역방향 송신 내용 — 기존 팝업 이벤트(`WireMsg`)와 음성 확장 줄(이미 직렬화된 JSON, 개행 없음).
+pub enum RevOut {
+    Wire(Box<WireMsg>),
+    Line(String),
+}
 
 /// 역방향 writer 스레드를 1회 기동하고 송신 핸들을 돌려준다. UI 스레드가 보관한다.
 /// 채널 용량은 유한(backpressure 시 drop) — UI 스레드가 절대 블록되지 않도록.
 pub fn spawn_reverse_writer() -> RevSender {
     // 유한 용량. 가득 차면 try_send 가 Full 로 즉시 실패하여 UI 스레드가 drop 한다.
-    let (tx, rx): (RevSender, Receiver<(isize, WireMsg)>) = mpsc::sync_channel(64);
+    let (tx, rx): (RevSender, Receiver<(isize, RevOut)>) = mpsc::sync_channel(64);
     std::thread::spawn(move || {
         // recv 는 모든 sender drop 시 Err → 루프 종료. 상주 프로세스라 사실상 무한.
-        while let Ok((conn_handle, msg)) = rx.recv() {
-            send_reverse(conn_handle, &msg);
+        while let Ok((conn_handle, out)) = rx.recv() {
+            match out {
+                RevOut::Wire(msg) => send_reverse(conn_handle, &msg),
+                RevOut::Line(line) => send_line(conn_handle, &line),
+            }
         }
         logln!("reverse_writer: channel closed — thread exit");
     });
@@ -428,15 +476,45 @@ pub fn try_send_reverse(tx: &RevSender, conn_handle: isize, msg: WireMsg) {
         logln!("try_send_reverse: no owner conn handle — dropped evt={:?}", msg.evt);
         return;
     }
-    match tx.try_send((conn_handle, msg)) {
+    match tx.try_send((conn_handle, RevOut::Wire(Box::new(msg)))) {
         Ok(()) => {}
-        Err(TrySendError::Full((_, m))) => {
-            logln!("try_send_reverse: channel full — dropped evt={:?} (freeze-safe)", m.evt);
+        Err(TrySendError::Full(_)) => {
+            logln!("try_send_reverse: channel full — dropped (freeze-safe)");
         }
-        Err(TrySendError::Disconnected((_, m))) => {
-            logln!("try_send_reverse: writer gone — dropped evt={:?}", m.evt);
+        Err(TrySendError::Disconnected(_)) => {
+            logln!("try_send_reverse: writer gone — dropped");
         }
     }
+}
+
+/// UI 스레드 전용 비차단 송신(음성 확장 줄). 채널이 가득 차면 버린다.
+pub fn try_send_line(tx: &RevSender, conn_handle: isize, line: String) {
+    if conn_handle == 0 {
+        return;
+    }
+    match tx.try_send((conn_handle, RevOut::Line(line))) {
+        Ok(()) => {}
+        Err(TrySendError::Full(_)) => logln!("try_send_line: channel full — dropped (freeze-safe)"),
+        Err(TrySendError::Disconnected(_)) => logln!("try_send_line: writer gone — dropped"),
+    }
+}
+
+/// writer 스레드 전용 — 줄 JSON 에 `\n` 을 붙여 쓴다. 본문은 로그에 남기지 않는다.
+fn send_line(conn_handle: isize, line: &str) {
+    let mut s = String::with_capacity(line.len() + 1);
+    s.push_str(line);
+    s.push('\n');
+    let handle = HANDLE(conn_handle as *mut _);
+    if overlapped_write(handle, s.as_bytes()).is_err() {
+        logln!("send_line: WriteFile failed err={:?}", unsafe { GetLastError() });
+    }
+}
+
+/// 줄 머리(v, cmd)만 읽는 최소 구조 — 음성 확장 분기용.
+#[derive(serde::Deserialize)]
+struct WireHead {
+    v: u32,
+    cmd: String,
 }
 
 /// 역방향 송신(렌더러→TSF, §11.C/E) — owner 연결 핸들로 JSON line+`\n` WriteFile.
@@ -476,7 +554,7 @@ pub fn send_reverse(conn_handle: isize, msg: &WireMsg) {
     }
 }
 
-fn wake_ui(hwnd_raw: isize) {
+pub fn wake_ui(hwnd_raw: isize) {
     unsafe {
         let _ = windows::Win32::UI::WindowsAndMessaging::PostMessageW(
             Some(HWND(hwnd_raw as *mut _)),

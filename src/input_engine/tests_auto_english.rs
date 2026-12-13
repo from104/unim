@@ -851,7 +851,7 @@ fn test_auto_english_legacy_escape_no_trigger_on_ctrl_escape() {
     assert!(!r.commit_changed);
     assert_eq!(engine.input_category(), InputCategory::Korean);
 
-    // 조합 중: Ctrl+Escape → 기존 가드대로 소비(committed), 전환 없음.
+    // 조합 중: Ctrl+Escape → 기존 가드대로 확정(committed_passthrough), 전환 없음.
     let (mut engine, config) = make_engine_with_auto_english(vec!["key:Escape"]);
     engine.set_input_category(InputCategory::Korean);
     engine.press_key(KeyCode::R, ModifierState::default(), &config); // ㄱ
@@ -863,7 +863,7 @@ fn test_auto_english_legacy_escape_no_trigger_on_ctrl_escape() {
         },
         &config,
     );
-    assert!(r.consumed, "조합 중 Ctrl+Escape 는 기존 가드대로 소비");
+    assert!(!r.consumed, "조합 중 Ctrl+Escape 는 확정 뒤 앱으로 통과");
     assert!(r.commit_changed);
     assert_eq!(
         engine.input_category(),

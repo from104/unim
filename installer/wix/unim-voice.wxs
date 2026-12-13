@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  UNIM Voice Input - 별도 Windows MSI (WiX Toolset 3.x). 본 UNIM MSI 위에 얹는 애드온이다.
+
+  빌드(.github/workflows/windows-voice.yml 이 그대로 한다):
+    1) pwsh scripts\ci\gen-voice-wxi.ps1 -DllDir 스테이지폴더 -Out voice-dlls.wxi
+       (transcribe.dll 과 ggml 계열 DLL 을 훑어 컴포넌트 조각을 만든다)
+    2) candle.exe -arch x64 -ext WixUtilExtension -dVoiceVersion=0.5.0
+                  -dVOICE_STAGE=스테이지폴더 -dVoiceDllsWxi=voice-dlls.wxi
+                  -out unim-voice.wixobj installer\wix\unim-voice.wxs
+    3) light.exe -sval -ext WixUtilExtension -out dist\unim-voice-0.5.0-x64.msi unim-voice.wixobj
+
+  설계 메모(docs 계획 W7):
+    - 자체 UpgradeCode. 본 MSI 와 서로 독립으로 설치, 업그레이드, 제거된다.
+    - Run 키 없음. 허브(unim-popup-win)가 unim-voice.exe 를 직접 띄운다.
+    - 레지스트리 HKLM SOFTWARE atit.org UNIM Voice 에 InstallDir, Version 을
+      64비트 보기와 WOW6432Node 보기 양쪽에 쓴다(32비트 TSF 가 WOW6432Node 를 본다).
+    - 컴포넌트 GUID 는 영구 식별자다. 이후 릴리스에서 바꾸지 말 것.
+    - XML 주석 안에 연속 하이픈 두 개를 쓰지 말 것(CNDL0104).
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi"
+     xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
+
+  <Product Id="*"
+           Name="UNIM Voice Input"
+           Language="1033"
+           Version="$(var.VoiceVersion)"
+           Manufacturer="atit.org"
+           UpgradeCode="F84641B5-02B1-4BE1-9947-A31D0E695877">
+
+    <Package InstallerVersion="500"
+             Compressed="yes"
+             InstallScope="perMachine"
+             Platform="x64"
+             Description="UNIM on-device voice input add-on"
+             Comments="https://github.com/from104/unim" />
+
+    <!-- 본 MSI 와 같은 방침: 동일 버전 재설치 허용, Schedule 은 기본값 유지. -->
+    <MajorUpgrade Schedule="afterInstallValidate"
+                  AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of UNIM Voice Input is already installed." />
+
+    <Media Id="1" Cabinet="unimvoice.cab" EmbedCab="yes" />
+
+    <!-- 본 UNIM 설치 확인: 본 MSI 의 UnimPopupWinExe 컴포넌트가 64비트 보기에 쓰는 값. -->
+    <Property Id="UNIM_MAIN_DIR">
+      <RegistrySearch Id="UnimMainInstallDir"
+                      Root="HKLM"
+                      Key="SOFTWARE\atit.org\UNIM"
+                      Name="InstallDir"
+                      Type="raw"
+                      Win64="yes" />
+    </Property>
+    <Condition Message="UNIM Korean IME (the main UNIM installer) must be installed first. Please install UNIM, then run this installer again.">Installed OR UNIM_MAIN_DIR</Condition>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="ProgramFiles64Folder">
+        <Directory Id="UNIMPARENTDIR" Name="UNIM">
+          <Directory Id="VOICEDIR" Name="voice">
+
+            <Component Id="UnimVoiceExe"
+                       Guid="7B453A02-33B7-4FBC-9BBD-DC5F12960BFD"
+                       Win64="yes">
+              <File Id="unim_voice_exe"
+                    Name="unim-voice.exe"
+                    Source="$(var.VOICE_STAGE)\unim-voice.exe"
+                    KeyPath="yes" />
+            </Component>
+
+            <!-- 고지와 라이선스. NOTICE 는 서드파티 재배포 고지, transcribe.cpp 는 MIT. -->
+            <Component Id="UnimVoiceLicenses"
+                       Guid="962A5F92-FEA1-4DBD-A9D3-2E49A2CA0812"
+                       Win64="yes">
+              <File Id="voice_notice_txt"
+                    Name="NOTICE.txt"
+                    Source="..\..\NOTICE"
+                    KeyPath="yes" />
+              <File Id="voice_license_transcribe"
+                    Name="LICENSE-transcribe-cpp.txt"
+                    Source="..\..\LICENSES\transcribe-cpp.LICENSE" />
+              <File Id="voice_third_party"
+                    Name="THIRD-PARTY-LICENSES.md"
+                    Source="..\..\LICENSES\transcribe-cpp-THIRD-PARTY.md" />
+            </Component>
+
+            <!-- 설치 경로·버전 (64비트 보기). 제거하면 키도 지운다. -->
+            <Component Id="UnimVoiceReg64"
+                       Guid="28985367-061E-4FCD-93FE-01099AC37454"
+                       Win64="yes">
+              <RegistryValue Root="HKLM"
+                             Key="SOFTWARE\atit.org\UNIM\Voice"
+                             Name="InstallDir"
+                             Type="string"
+                             Value="[VOICEDIR]"
+                             KeyPath="yes" />
+              <RegistryValue Root="HKLM"
+                             Key="SOFTWARE\atit.org\UNIM\Voice"
+                             Name="Version"
+                             Type="string"
+                             Value="$(var.VoiceVersion)" />
+            </Component>
+
+            <!-- 같은 값 (WOW6432Node 보기). Win64 no 컴포넌트가 이 보기로 쓴다. -->
+            <Component Id="UnimVoiceReg32"
+                       Guid="92F58045-BC33-4242-8D31-88B1E2675697"
+                       Win64="no">
+              <RegistryValue Root="HKLM"
+                             Key="SOFTWARE\atit.org\UNIM\Voice"
+                             Name="InstallDir"
+                             Type="string"
+                             Value="[VOICEDIR]"
+                             KeyPath="yes" />
+              <RegistryValue Root="HKLM"
+                             Key="SOFTWARE\atit.org\UNIM\Voice"
+                             Name="Version"
+                             Type="string"
+                             Value="$(var.VoiceVersion)" />
+            </Component>
+
+          </Directory>
+        </Directory>
+      </Directory>
+    </Directory>
+
+    <Feature Id="VoiceComplete"
+             Title="UNIM Voice Input"
+             Level="1"
+             Absent="disallow">
+      <ComponentRef Id="UnimVoiceExe" />
+      <ComponentRef Id="UnimVoiceLicenses" />
+      <ComponentRef Id="UnimVoiceReg64" />
+      <ComponentRef Id="UnimVoiceReg32" />
+      <ComponentGroupRef Id="VoiceDlls" />
+    </Feature>
+
+    <!-- 업그레이드나 제거 때 실행 중인 unim-voice.exe 를 끝낸다(파일 점유 해제).
+         허브가 띄운 자식이라 창 메시지를 받지 않으므로 강제 종료가 맞다. -->
+    <util:CloseApplication Id="CloseUnimVoice"
+                           Target="unim-voice.exe"
+                           CloseMessage="no"
+                           TerminateProcess="0"
+                           RebootPrompt="no" />
+
+    <Property Id="ARPCOMMENTS" Value="UNIM on-device voice input add-on" />
+    <!-- DLL 컴포넌트: CI 가 gen-voice-wxi.ps1 로 만든 조각 (DirectoryRef + ComponentGroup) -->
+    <?include $(var.VoiceDllsWxi) ?>
+  </Product>
+</Wix>

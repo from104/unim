@@ -41,6 +41,9 @@ DEB_DIR := $(CURDIR)/debs
 # Cargo: sudo 실행 시에도 원래 유저의 rustup cargo를 사용
 _REAL_HOME := $(or $(shell [ -n "$$SUDO_USER" ] && eval echo ~$$SUDO_USER),$(HOME))
 CARGO ?= $(or $(shell which cargo 2>/dev/null),$(wildcard $(_REAL_HOME)/.cargo/bin/cargo),cargo)
+# build-rust 에 덧붙일 cargo 인자. deb/rpm 은 unim-voice 를 따로(Vulkan) 빌드하므로
+# 중복 컴파일을 피하려고 `CARGO_WS_EXTRA="--exclude unim-voice"` 를 넘긴다.
+CARGO_WS_EXTRA ?=
 export RUSTUP_HOME ?= $(_REAL_HOME)/.rustup
 export CARGO_HOME ?= $(_REAL_HOME)/.cargo
 
@@ -55,25 +58,25 @@ endef
 
 # ─── Phony ───────────────────────────────────────────────────────────────────
 
-.PHONY: all help build build-rust build-frontends build-tests clean clean-all xim-fork-diff \
+.PHONY: all help build build-rust build-voice build-frontends build-tests clean clean-all xim-fork-diff \
         test-apps test-app test-apps-list check-runtime-x11 \
         gen-popup-css gen-popup-css-check \
         help-html check-help-html \
         check-gnome-api test-gnome-logic test-gtk-logic smoke-gnome-extension check-compat \
         _check-build \
         install install-core install-frontends install-icons \
-        install-indicator install-settings-gtk install-settings install-popup-service \
+        install-indicator install-settings install-popup-service install-voice uninstall-voice \
         install-keymap-studio install-typing-practice \
         install-gnome-extension install-extension install-systemd \
         uninstall uninstall-core uninstall-frontends uninstall-icons \
-        uninstall-indicator uninstall-settings-gtk uninstall-settings uninstall-popup-service \
+        uninstall-indicator uninstall-settings uninstall-popup-service \
         uninstall-keymap-studio uninstall-typing-practice \
         uninstall-gnome-extension uninstall-extension uninstall-systemd \
         enable-systemd disable-systemd status-systemd \
         gnome-extension pack enable-gnome-extension disable-gnome-extension log-gnome-extension \
         deb clean-deb rpm clean-rpm test test-dbus dev-restart \
         dev-gtk3 dev-gtk4 dev-qt5 dev-qt6 dev-core dev-daemon dev-xim dev-wayland \
-        dev-indicator dev-settings dev-popup-service dev-extension \
+        dev-indicator dev-settings dev-popup-service dev-extension dev-extension-hot \
         dev-keymap-studio dev-typing-practice \
         build-keymap-studio build-typing-practice \
         check-windows build-windows clean-windows
@@ -94,7 +97,7 @@ help:
 	@echo "  test-{gtk3,gtk4,qt5,qt6,xim,gnome,wayland,dbus}"
 	@echo "  sandbox-{gtk3,gtk4,qt5,qt6,xim,indicator}"
 	@echo ""
-	@echo "  dev-{gtk3,gtk4,qt5,qt6,core,daemon,xim,wayland,indicator,settings,popup-service,extension,restart}"
+	@echo "  dev-{gtk3,gtk4,qt5,qt6,core,daemon,xim,wayland,indicator,settings,popup-service,extension,extension-hot,restart}"
 	@echo ""
 	@echo "  check-windows / build-windows / clean-windows  (WIN_TARGET=...)"
 	@echo "  install-gnome-extension / uninstall-gnome-extension / pack"
@@ -180,7 +183,15 @@ build-rust:
 	# 이름으로** 해석한다(`No rule to make target '-j'`). 2026-08-10 v0.4.0 에서
 	# linux-rpm 잡이 이것으로 깨져 릴리스에 rpm 이 빠졌다. deb 는 `%make_build` 를
 	# 안 거쳐 무사했다. cargo 는 자체 병렬성을 쓰므로 잃는 것이 없다.
-	@UNIM_DATADIR=$(DATADIR) MAKEFLAGS= $(CARGO) build --release --workspace
+	@UNIM_DATADIR=$(DATADIR) MAKEFLAGS= $(CARGO) build --release --workspace $(CARGO_WS_EXTRA)
+
+# 음성 입력(unim-voice) 배포용 빌드 — Vulkan(GPU) 켬. 빌드에 glslc·SPIR-V 헤더·
+# libvulkan-dev 필요(voice-input-plan.md §4). GPU 가 없는 기계에서는 런타임에 CPU 로
+# 내려가므로 한 바이너리로 둘 다 된다. 일반 `make build` 는 개발 편의상 GPU 없이
+# 빌드한다(unim-voice 도 기본 기능으로 함께 빌드). 패키지(deb/rpm)는 반드시 이쪽.
+build-voice:
+	@echo "🔨 Building unim-voice (Vulkan)..."
+	@MAKEFLAGS= $(CARGO) build --release -p unim-voice --features vulkan
 
 build-frontends: build-rust
 	@echo "🔨 Building IM Frontends..."
@@ -191,7 +202,7 @@ build-frontends: build-rust
 
 # ─── Install ─────────────────────────────────────────────────────────────────
 
-install: _check-build install-core install-indicator install-settings-gtk install-settings install-popup-service install-keymap-studio install-typing-practice install-frontends install-icons install-gnome-extension
+install: _check-build install-core install-indicator install-settings install-popup-service install-keymap-studio install-typing-practice install-frontends install-icons install-gnome-extension
 	@echo "✅ UNIM 설치 완료! (PREFIX=$(PREFIX))"
 
 # 빌드 산출물 존재 여부 확인 (sudo make install 시 빌드를 root로 실행하는 것을 방지)
@@ -221,7 +232,7 @@ install-core:
 	install -m 644 unim-daemon/data/unim-daemon.desktop $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/
 	install -d $(DESTDIR)$(PREFIX)/share/man/man1
 	install -m 644 docs/man/unim.1 docs/man/unim-cli.1 \
-	               docs/man/unim-indicator.1 docs/man/unim-settings-gtk.1 docs/man/unim-settings.1 docs/man/unim-popup-service.1 \
+	               docs/man/unim-indicator.1 docs/man/unim-settings.1 docs/man/unim-popup-service.1 \
 	               $(DESTDIR)$(PREFIX)/share/man/man1/
 	# 오프라인 도움말 HTML(ko/en). 저장소에 사전 생성·커밋된 산출물을 그대로 설치한다
 	# (생성기 tools/gen-help 는 개발 도구라 어떤 패키지의 빌드 의존성도 아니다).
@@ -241,20 +252,15 @@ install-frontends:
 install-icons:
 	install -d $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps
 	install -m 644 data/icons/unim-korean.svg data/icons/unim-english.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
-	install -m 644 data/icons/io.github.from104.unim.Settings.svg data/icons/io.github.from104.unim.Indicator.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
+	install -m 644 data/icons/io.github.from104.unim.Indicator.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
 
 install-indicator:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(SYSCONFDIR)/xdg/autostart
 	install -m 755 target/release/unim-indicator $(DESTDIR)$(BINDIR)/
 	install -m 644 unim-indicator/data/io.github.from104.unim.Indicator.desktop $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/
 
-install-settings-gtk:
-	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications
-	install -m 755 target/release/unim-settings-gtk $(DESTDIR)$(BINDIR)/
-	install -m 644 unim-settings-gtk/data/io.github.from104.unim.Settings.desktop $(DESTDIR)$(DATADIR)/applications/
-
 # Slint 크로스플랫폼 설정앱 + 첫 실행 마법사 autostart (unim-settings 패키지).
-# 아이콘은 동일 아트웍(Settings.svg)을 SettingsSlint app-id 로 복제.
+# 아이콘은 원본 아트웍(data/icons/…Settings.svg, 단독 설치는 안 함)을 SettingsSlint app-id 로 복제.
 install-settings:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications \
 	           $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps \
@@ -272,6 +278,17 @@ install-popup-service:
 	# 를 회피한다. unim-daemon InputMethod.service 와 동일 패턴.
 	sed "s|@BINDIR@|$(BINDIR)|g" scripts/org.atit.unim.PopupService.service > $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.PopupService.service && chmod 644 $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.PopupService.service
 
+# 음성 입력(unim-voice) — 별도 선택 설치 패키지(`unim-voice`). `install` 에는 묶지 않는다.
+# 먼저 `make build-voice`(Vulkan). 모델(~886MB)은 포함하지 않는다 — 따로 받아
+# ~/.local/share/unim/models/ 등에 둔다. Toggle 첫 호출 때 D-Bus 가 띄운다.
+install-voice:
+	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DBUS_SERVICES_DIR)
+	install -m 755 target/release/unim-voice $(DESTDIR)$(BINDIR)/
+	sed "s|@BINDIR@|$(BINDIR)|g" scripts/org.atit.unim.Voice.service > $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service && chmod 644 $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service
+
+uninstall-voice:
+	rm -f $(DESTDIR)$(BINDIR)/unim-voice $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service
+
 install-keymap-studio:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps $(DESTDIR)$(PREFIX)/share/man/man1
 	install -m 755 target/release/unim-keymap-studio $(DESTDIR)$(BINDIR)/
@@ -288,7 +305,7 @@ install-typing-practice:
 
 # ─── Uninstall ───────────────────────────────────────────────────────────────
 
-uninstall: uninstall-core uninstall-indicator uninstall-settings-gtk uninstall-settings uninstall-popup-service uninstall-keymap-studio uninstall-typing-practice uninstall-frontends uninstall-icons uninstall-gnome-extension
+uninstall: uninstall-core uninstall-indicator uninstall-settings uninstall-popup-service uninstall-keymap-studio uninstall-typing-practice uninstall-frontends uninstall-icons uninstall-gnome-extension
 	@echo "✅ UNIM 제거 완료!"
 
 uninstall-core:
@@ -301,7 +318,6 @@ uninstall-core:
 	      $(DESTDIR)$(PREFIX)/share/man/man1/unim.1 \
 	      $(DESTDIR)$(PREFIX)/share/man/man1/unim-cli.1 \
 	      $(DESTDIR)$(PREFIX)/share/man/man1/unim-indicator.1 \
-	      $(DESTDIR)$(PREFIX)/share/man/man1/unim-settings-gtk.1 \
 	      $(DESTDIR)$(PREFIX)/share/man/man1/unim-popup-service.1 \
 	      $(DESTDIR)$(DATADIR)/unim/help/unim-help-ko.html \
 	      $(DESTDIR)$(DATADIR)/unim/help/unim-help-en.html
@@ -321,10 +337,6 @@ uninstall-icons:
 uninstall-indicator:
 	rm -f $(DESTDIR)$(BINDIR)/unim-indicator \
 	      $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/io.github.from104.unim.Indicator.desktop
-
-uninstall-settings-gtk:
-	rm -f $(DESTDIR)$(BINDIR)/unim-settings-gtk \
-	      $(DESTDIR)$(DATADIR)/applications/io.github.from104.unim.Settings.desktop
 
 uninstall-settings:
 	rm -f $(DESTDIR)$(BINDIR)/unim-settings \
@@ -620,7 +632,7 @@ test:
 	          $(QT5_PLUGIN_DIR)/libunim.so $(QT6_PLUGIN_DIR)/libunim.so; do \
 		printf "  %-55s %s\n" "$$f" "$$([ -f $(DESTDIR)$$f ] && echo '✓' || echo '✗')"; \
 	done
-	@for cmd in unim-cli unim-indicator unim-settings-gtk unim-popup-service; do \
+	@for cmd in unim-cli unim-indicator unim-settings unim-popup-service; do \
 		printf "  %-55s %s\n" "$(BINDIR)/$$cmd" "$$([ -f $(DESTDIR)$(BINDIR)/$$cmd ] && echo '✓' || echo '✗')"; \
 	done
 	@for cmd in unim-daemon unim-xim unim-wayland; do \
@@ -798,11 +810,11 @@ dev-indicator:
 	@echo "✅ unim-indicator 배포 완료!"
 
 dev-settings:
-	@$(CARGO) build --release -p unim-settings-gtk
-	@pkill -9 -f unim-settings-gtk 2>/dev/null || true
+	@$(CARGO) build --release -p unim-settings
+	@pkill -9 -f unim-settings 2>/dev/null || true
 	@sleep 0.5
-	@sudo cp target/release/unim-settings-gtk $(DEV_BINDIR)/
-	@echo "✅ unim-settings-gtk 배포 완료!"
+	@sudo cp target/release/unim-settings $(DEV_BINDIR)/
+	@echo "✅ unim-settings 배포 완료!"
 
 dev-popup-service:
 	@$(CARGO) build --release -p unim-popup-service
@@ -837,10 +849,13 @@ dev-extension:
 	@echo "✅ Extension 배포 완료! GNOME Shell 재시작 필요 (로그아웃→로그인)."
 	@echo "⚠️  이 사본은 같은 UUID 의 시스템 설치본(deb/make install)을 가린다. 개발이 끝나면 지울 것: rm -r ~/.local/share/gnome-shell/extensions/$(UUID)"
 
+dev-extension-hot:
+	@scripts/dev-extension-reload.sh
+
 dev-restart:
 	@pkill -9 -x unim-daemon 2>/dev/null; pkill -9 -x unim-xim 2>/dev/null; \
 	 pkill -9 -x unim-wayland 2>/dev/null; pkill -9 -x unim-indicator 2>/dev/null; \
-	 pkill -9 -f unim-settings-gtk 2>/dev/null; pkill -9 -x unim-popup-service 2>/dev/null; sleep 1
+	 pkill -9 -x unim-settings 2>/dev/null; pkill -9 -x unim-popup-service 2>/dev/null; sleep 1
 	@UNIM_DEVELOP=1 $(DEV_LIBEXECDIR)unim-daemon -n --replace &
 	@sleep 1
 	@echo "✅ 모든 UNIM 프로세스 재시작 완료!"

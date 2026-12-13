@@ -240,7 +240,10 @@ pub fn test_key_down(
                 | KeyCode::Down
         )
     } else {
-        false
+        // 음성(Windows): 듣는 중 맨 Esc 는 엔진이 소비하고 멈춤 신호를 세우므로(`try_voice_stop`)
+        // OnKeyDown 이 불리게 먹는다. 조합·팝업 중이면 위에서 이미 갈렸고, 비밀번호 칸은 엔진이 안 먹는다.
+        crate::voice_gate::voice_stop_key(crate::voice_commit::active(), keycode, modifiers)
+            && !engine.content_purpose().should_block_hangul()
     }
 }
 
@@ -414,6 +417,8 @@ pub fn handle_key_down(
     // true 면 영문 라이브 보유를 하지 않는다(B2 즉시-terminate 학습 재발 차단). Word 는
     // 정식 TSF 앱이라 cuas_windows 미등록 불변식 → 항상 false(방어적 게이트).
     known_cuas: bool,
+    // 현재 문서가 정식 TSF 문서로 확정됐는지(`DOC_STANDARD`). 조합 selection 스타일 판정용.
+    standard_doc: bool,
     // 한자 재변환 결과(HANJA_WORD_SPEC §2.4c) — text_service 가 락 밖에서 앱에 물어 얻었다.
     // Some 이면 앱이 그 단어를 이미 선택했다.
     reconv: Option<crate::reconvert::ReconvWord>,
@@ -792,7 +797,13 @@ pub fn handle_key_down(
     // 조합 selection 을 끝-caret 으로 둬 caret 이 마지막 글자를 따라가고, 그 외에는 기존
     // 전체 range selection(CUAS 즉시-terminate 회피 불변식)을 그대로 쓴다. 코어 한글
     // 조합 로직·ATF·synth 와 무관한 TSF 표시(selection) 분기다.
-    comp_mgr.set_word_mode_hint(engine.is_word_mode());
+    // syllable 모드라도 정식 TSF 문서(메모장·WPF)는 끝-caret 을 쓴다(전체 range selection 이
+    // 밑줄을 가림). CUAS·판정 불가는 전체 range 유지 — `use_end_caret_selection`.
+    comp_mgr.set_selection_style(
+        engine.is_word_mode(),
+        composition_unsupported || known_cuas,
+        standard_doc,
+    );
 
     // ── commit / preedit 처리 ──
     let commit_str_for_atf: Option<String>;
@@ -1602,6 +1613,8 @@ pub fn apply_reverse_event(
             // 키보드 Escape 와 동일 경로 → popup_cancel (원본 한글 커밋 + HidePopup).
             let _ = engine.press_key(KeyCode::Escape, modifiers, config);
         }
+        // 음성 이벤트는 `rev_drain_and_apply` 가 앞에서 처리해 여기 오지 않는다(방어).
+        RevEvent::VoiceCommit { .. } | RevEvent::VoiceActive { .. } => {}
     }
 
     // ── 적용 후 재렌더/확정 처리 ──

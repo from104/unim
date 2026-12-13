@@ -861,4 +861,26 @@ mod tests {
         assert_eq!(preedit, "킈", "phase3 keui 회귀: preedit '킈'");
         assert_eq!(e.commit_str(), "", "phase3 keui 회귀: commit 비어있음");
     }
+
+    /// 모아치기로 만든 합쳐지지 않는 "모음+받침" 낱자열(ㅏㄱ)은 flush 에서 사라지지 않고,
+    /// 이어지는 chord(새 음절)가 시작돼도 직전 낱자열이 입력 순서대로 먼저 확정된다.
+    #[test]
+    fn chord_lone_jung_jong_run_is_not_lost() {
+        let mut e = engine_anmatae_chord(5000);
+        let first = flush_entries(
+            &mut e,
+            vec![entry(JamoEnum::Jung(Jung::A)), entry(JamoEnum::Jong(Jong::G))],
+        );
+        assert_eq!(first, "ㅏㄱ", "낱자열 flush");
+
+        // 두 chord 를 연달아: "ㅏㄱ" 다음에 "가" — 앞 낱자열이 뒤 음절에 먹히지 않는다.
+        let mut e = engine_anmatae_chord(5000);
+        e.apply_chord_entries(vec![entry(JamoEnum::Jung(Jung::A)), entry(JamoEnum::Jong(Jong::G))]);
+        e.apply_chord_entries(vec![entry(JamoEnum::Cho(Cho::G)), entry(JamoEnum::Jung(Jung::A))]);
+        let mut out = e.commit_str().to_string();
+        e.clear_commit();
+        e.flush_preedit();
+        out.push_str(e.commit_str());
+        assert_eq!(out, "ㅏㄱ가");
+    }
 }

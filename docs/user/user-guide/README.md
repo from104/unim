@@ -64,8 +64,9 @@ less install.sh && bash install.sh
 Grab every `unim*_<version>-1_{amd64,all}.deb` plus `SHA256SUMS` from [Releases](https://github.com/from104/unim/releases) into the same directory, verify, and install.
 
 ```bash
-# Verify checksums (e.g. 0.4.0-1 — 11 packages)
-sha256sum -c SHA256SUMS
+# Verify checksums (11 packages; 12 with the optional voice input package unim-voice)
+# --ignore-missing: skip packages you did not download (e.g. unim-voice)
+sha256sum -c --ignore-missing SHA256SUMS
 
 # Install (apt resolves dependencies automatically)
 sudo apt install ./unim*.deb
@@ -95,7 +96,7 @@ Source builds need `cargo` 1.95+, GTK4/libadwaita headers, and Qt5/Qt6 dev packa
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-> **🪟 Windows** — supported: **Windows 10 / 11 (64-bit).** A single administrator (UAC) approval is needed at install time.
+> **🪟 Windows** — supported: **Windows 10 / 11 (64-bit x64/AMD64 only; Windows on ARM and 32-bit Windows are not supported).** A single administrator (UAC) approval is needed at install time (a second one if you also install voice input with `UNIM_VOICE`).
 >
 > Windows support grew substantially in 0.4.0 on top of TSF, and it is used daily on the maintainer's own machine. It has not, however, been through the same breadth of hardware and application combinations as the Linux side. Please report anything you run into on [GitHub Issues](https://github.com/from104/unim/issues).
 
@@ -163,6 +164,8 @@ Any of these three works; each removes the files, the Start-menu entries, and th
 - **Settings → Apps → Installed apps**, then remove UNIM
 - Start menu → **UNIM → Uninstall UNIM**
 - `msiexec /x` from an elevated PowerShell (rarely needed — the two options above figure out the product code for you)
+
+> **Voice input is a separate product.** If you installed it, remove **UNIM Voice Input** separately under **Settings → Apps → Installed apps** — uninstalling UNIM does not remove it. Downloaded recognition models stay in `%LOCALAPPDATA%\unim\models\` (335 MB to 1.4 GB); delete that folder yourself if you no longer need them.
 
 > `unregister-tsf.bat` is **not an uninstaller.** It only unregisters the input method's COM entries; your files and settings stay put. For full removal, use one of the three methods above.
 <!-- @endplatform -->
@@ -347,6 +350,10 @@ Apps handle input differently, so a problem can show up in just one of them. Nar
 <!-- @endplatform -->
 
 > **Mode share** (`mode_sharing` setting, CLI key `mode-sharing`): "Global" or "Per-app". **Global is the default** — switching mode in one window instantly syncs every window. Switch to "Per-app" if you want your terminal to stay in English while your text editor stays in Korean.
+
+<!-- @platform:windows -->
+> On Windows every app is a separate process, so UNIM shares the mode through a small per-login-session store: the last Korean/English switch (key, language bar, auto-English, auto-correct) is applied when you focus another window and when a new app opens (not in the middle of composing, and not in password fields). Sandboxed Microsoft Store (UWP) apps cannot reach that store, so they keep their own mode. Elevated (administrator) apps share normally.
+<!-- @endplatform -->
 
 <!-- @platform:linux -->
 > **Accessibility — turn on the toggle beep if you type without watching the screen**: Linux has no screen-reader announcement for mode switches, and the toggle beep itself **defaults to off** (a deliberate choice to avoid false positives). If you type without watching the screen, we recommend turning it on:
@@ -728,7 +735,7 @@ Example: type `ㅁ`, press Hanja, pick `2` from the shapes grid → `□` is com
 
 Auto-recovers text typed in the wrong mode. Two directions:
 
-- **Forward (English→Korean)**: you thought you were in Korean mode but were actually in English, so `gksrmf` came out — replaced with `한글` at word boundaries (space/punctuation).
+- **Forward (English→Korean)**: you thought you were in Korean mode but were actually in English, so `gksrmf` came out — replaced with `한글` as soon as the keys clearly read as Korean, usually while you are still typing the word. If the keys also look like the beginning of an English word (e.g. `thro`, as in "throw"), UNIM waits for the next key; when you then press Space it corrects the word at that point (`thro␣` → `소개 `). Complete English words such as `the` are never touched. Enter and Tab do not trigger a correction.
 - **Reverse (Korean→English)**: opposite — `ㅈㅁㅍㄷ` becomes `wave`.
 
 #### Suppression dictionary (Blacklist) — user learning
@@ -791,6 +798,72 @@ In the Slint settings app (`unim-settings`, including Windows) the three fields 
 > - On Windows (TSF), combination specs behave exactly as on Linux — the default `Shift+F8` works as-is.
 > - Toggling only forward on while the master switch is off flips the flag but produces no correction until the master switch is on again (the master gates everything). The forward/reverse toggles change only each direction's flag.
 > - Accessibility note: with `toggle-announce-beep` enabled, this toggle also announces its state with a differential beep (two high beeps = on / one low beep = off), just like the Korean/English switch sound — **on both Windows and Linux** (on Linux the daemon plays the tone via whichever of `paplay`/`pw-cat`/`aplay` it finds on PATH; if none exist, it's a silent no-op). Default is off — see the accessibility note in [4.1](#41-koreanenglish-mode-toggle).
+
+<!-- @platform:linux -->
+##### Voice input toggle hotkey (Linux)
+
+Press **`Ctrl+Shift+Insert`** to turn voice input on, and press it again to turn it off (works in both Korean and English mode; the key is not passed on to the app). Voice input needs the **`unim-voice` package, installed separately** (it is not part of the default install: `install.sh` asks once before installing whether to add it (`--with-voice` installs it without asking, `--no-voice` skips it without asking), or download `unim-voice_*.deb` / `unim-voice-*.rpm` from Releases and run `sudo apt install ./unim-voice_*.deb` / `sudo dnf install ./unim-voice-*.rpm`), and the speech model file is not in the package, so you download it once (see "Getting a recognition model" below). Also, the hotkey does nothing in password/PIN fields. Change the key in the settings app's "Voice Input" group or from the CLI (comma-separated for several keys, empty = disabled). Scripts can do the same with `unim-cli voice toggle` (`start` and `stop` also exist). While voice input is listening, pressing **`Esc`** also stops it (what you already said is kept). If you are mid-composition or a Hanja/special-character popup is open, Esc closes that first and voice keeps listening.
+
+**Typing a key stops voice input**: pressing a letter, number, symbol, Space, Backspace/Delete, Enter, Tab, an arrow key, Home/End, PageUp/PageDown, or a Ctrl/Alt/Super shortcut turns listening off. Text already entered stays, but the last part that has not been entered yet (speech still being recognised) is dropped. The key itself works as usual in the app and Korean composition is not interrupted. Moving to another input field or window also stops it. A lone Shift/Ctrl/Alt/Super, the Han/Eng and Hanja keys, F1-F12 and media/volume keys are ignored and it keeps listening. Mouse clicks: on GNOME (with the extension) a click inside the same field also stops it; on other setups only a click that moves to another field or window stops it (a click that merely moves the cursor inside the same field cannot be detected). To keep listening while you type, set "Voice Input -> When you type during voice input" to "Keep listening" in the settings app, or run `unim-cli config set voice-key-interrupt continue` (default `stop`).
+
+The compute device that runs speech recognition is set in the settings app (Voice input, Compute device) or with `unim-cli config set voice-backend auto|gpu|cpu`. The default, `auto`, uses the GPU when there is a dedicated graphics card and the CPU otherwise, including on PCs with only integrated graphics (which are slower than the CPU; choose `gpu` to use them anyway). The CPU is just as accurate as the GPU but much slower (a few seconds for 10 seconds of speech). If the GPU cannot be used (no GPU, or the installed unim-voice was built without GPU support), the settings app locks this item and the CPU is used. A change takes effect the next time you turn voice input on.
+
+The recognition model is chosen in the settings app (Voice input, Recognition model) or with `unim-cli config set voice-model auto|cohere-transcribe-2.0|cohere-transcribe-2.0-nano`. The default, `auto`, picks by the compute device actually used: Cohere Transcribe 2.0 on a dedicated graphics card, Cohere Transcribe 2.0 Nano on a CPU (including PCs with only integrated graphics), and otherwise whichever downloaded model it finds. If the chosen model file is missing, automatic selection is used. A change takes effect the next time you turn voice input on.
+
+A small **voice bar** (a microphone button and a gear button) stays on screen. The microphone button turns voice input on and off just like the hotkey; while listening, the bar grows into the big bar (sound level and recognized text) and shrinks back when done. You can drag the bar and it remembers its spot (pressing or dragging it never takes keyboard focus away from the field you are typing in). The gear button opens a small window where you can switch the **microphone**, the **microphone volume** (this changes the computer's input device volume itself), the **start/stop beep**, and the **compute device** right away. If you do not want the small bar, turn off the settings app's "Voice input, Show the voice bar on screen" (the big bar still appears while listening). The same items are available from the CLI: `unim-cli config set voice-bar-visible true|false`, `voice-beep true|false` (beep when voice input starts and stops), and `voice-microphone <device name>` (empty = system default; list names with `pactl list short sources`). If the chosen microphone is unplugged, the system default microphone is used. The microphone and beep settings are re-read every time voice input starts.
+
+```bash
+unim-cli config set voice-toggle-keys "Ctrl+Shift+Insert,Super+F10"
+unim-cli voice toggle
+```
+
+##### Getting a recognition model
+
+Speech recognition runs **only on your computer**: neither your voice nor the recognized text leaves it. The internet is used once, to download the model file. If you turn voice input on with no model at all, the voice bar says "No voice model yet / Click to download in Settings", and clicking the bar opens the settings app.
+
+| Model | Recommended for | Size | License |
+|---|---|---|---|
+| **Cohere Transcribe 2.0** (`cohere-transcribe-2.0`, Q4_K_M) | PCs with a dedicated graphics card (recommended; most accurate) | about 1.4 GB | Apache-2.0 |
+| **Cohere Transcribe 2.0 Nano** (`cohere-transcribe-2.0-nano`, Q4_K_M) | CPU only, or integrated graphics only (recommended; light and fast) | about 335 MB | Apache-2.0 |
+
+All come from the `handy-computer` repositories on Hugging Face. The file version is pinned, and after the download the file is checked against its checksum (sha256). You can download just one, or several and let `auto` choose.
+
+It tends to write numbers as digits.
+
+- **Settings app**: under "Voice input", in "Recognition model files", press **"Download…"** next to a model. A consent dialog shows the model name, source, license, size and destination folder. Read it and press the "Download (size)" button to start. The model that suits this computer is marked "Recommended".
+- **CLI**: `unim-cli voice model list` shows the models and their state (not downloaded / interrupted / installed); `unim-cli voice model download <id>` downloads one. In a terminal it prints the same details and asks "download?"; where it cannot ask (scripts), add `--yes` to say you have read them.
+- **Folder**: `~/.local/share/unim/models/`. You may also drop a file with the same name in there yourself, and a model installed in a system folder shows as "installed (system)".
+- **Resuming**: if you cancel or the connection drops, the part already downloaded is kept. Press "Resume…" (in the CLI, run the same command again) to continue.
+- **Deleting**: "Delete" in the settings app, or `unim-cli voice model remove <id>` (add `--yes` to skip the question). To use it again you must download it again. The voice service restarts by itself after a download or removal, so there is nothing else to do.
+- **Proxy**: if you are behind one, set the `HTTPS_PROXY` environment variable in the terminal (or session) you download from.
+- On a metered connection (mobile hotspot, etc.), remember it is about 335 MB to 1.4 GB. Stopping halfway is fine.
+
+```bash
+unim-cli voice model list
+unim-cli voice model download cohere-transcribe-2.0-nano      # or cohere-transcribe-2.0
+unim-cli voice model remove cohere-transcribe-2.0-nano --yes
+```
+
+If the download fails, see [Troubleshooting: voice model](../troubleshooting/README.md#15-1-no-voice-model-yet-appears-or-the-model-download-fails).
+<!-- @endplatform -->
+
+<!-- @platform:windows -->
+##### Voice input (Windows)
+
+Windows has the same voice input as Linux. Speech is recognized **only on this computer** and typed into the focused field; audio is never sent to the internet. It is a **separate, optional installer** from the main UNIM, for **x64 (AMD64) Windows 10/11 only** (Windows on ARM and 32-bit Windows are not supported). Linux-only tools such as `unim-cli` are not included on Windows; use the settings app instead.
+
+1. **Install UNIM first.** Without the main UNIM, the voice installer shows a notice and does not install.
+2. Download `unim-voice-<version>-x64.msi` (Vulkan build) and `SHA256SUMS-voice-msi` from [Releases](https://github.com/from104/unim/releases), check the checksum, and run the MSI. The one-line `install.ps1` asks once before installing whether to add voice input too (default No). To do it in one go without being asked, run `$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex` in PowerShell (`'0'` skips it without asking; it installs the main UNIM, then the voice MSI after the same verification; one more UAC prompt appears; if you decline it, the main UNIM stays installed and only voice input is skipped).
+3. **Restart apps that were already running** (or sign out and back in, or reboot). After the voice MSI is installed for the first time, running apps still remember "voice not installed", so they do not receive dictated text until they are restarted. (After updating the main UNIM MSI, running apps likewise keep the old input-method DLL until restarted.)
+4. In the settings app, on the General page, in the Voice Input card, press **Download…** next to a model under **Recognition model files** to download a recognition model once. It is downloaded only after you review the name, source, license and size and agree, and it is stored in `%LOCALAPPDATA%\unim\models\`. The model that fits this computer is recommended: Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB) is chosen automatically only when the computer has a dedicated (non-integrated) Vulkan graphics card; with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (Q4_K_M, about 335 MB) is used. You can change the model later in the same card under "Recognition model" (the gear panel on the voice bar does not have it).
+
+**Using it**: toggle it with the default hotkey **`Ctrl+Shift+Insert`** (works in Korean and English mode). `Esc` also stops it while listening. If another app already uses that key, change it in the Voice Input card under "Voice input toggle shortcut". A small voice bar (microphone and gear buttons) stays on screen and grows into a large bar showing the sound level and recognized text while listening. The gear button switches the microphone, microphone volume, beep and compute device right away; the small bar can be hidden with "Show the voice bar on screen". Typing or moving to another field while listening stops it (this can be changed under "When you type during voice input").
+
+- **Dictated text is not entered into password fields**, including Chromium password fields. This is intended.
+- Text is also not entered when no text field is focused, when the foreground window has changed, or when a single result is longer than 4096 characters.
+- If the microphone is blocked by Windows privacy settings, the voice bar shows a notice. Click it to open the Windows microphone privacy settings and allow microphone access.
+- If voice input does not work, see [Troubleshooting — Voice input (Windows)](../troubleshooting/README.md#15-2-windows--voice-input-does-not-work).
+<!-- @endplatform -->
 
 #### Password-field auto-protection
 
@@ -897,7 +970,7 @@ korean:
 unim-settings &
 ```
 
-> **About the legacy GTK dialog (`unim-settings-gtk`)**: the old GTK4+libadwaita settings window is still shipped in the package, but it is **no longer exposed in the app menu** (`NoDisplay=true` in its `.desktop` file). You can still launch it directly with `unim-settings-gtk &`, but new settings may not be reflected there — treat `unim-settings` above as the source of truth. The Qt dialog (`unim-gui-qt`) has already been retired; the tray icon is now owned by `unim-indicator`, and the hanja/special-char/emoji popups are owned by `unim-popup-service`, each running as its own process (see §2.5).
+> **About the legacy GTK dialog**: the old GTK4+libadwaita settings window (`unim-settings-gtk`) was removed in 0.5.0 — `unim-settings` above is the only settings app. The Qt dialog (`unim-gui-qt`) has already been retired; the tray icon is now owned by `unim-indicator`, and the hanja/special-char/emoji popups are owned by `unim-popup-service`, each running as its own process (see §2.5).
 <!-- @endplatform -->
 
 <!-- @platform:windows -->

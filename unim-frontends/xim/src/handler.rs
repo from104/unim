@@ -17,11 +17,40 @@ use unim::unim_log;
 
 use xim::{
     x11rb::{HasConnection, X11rbServer},
-    InputContext, InputStyle, Server, ServerError, ServerHandler, UserInputContext,
+    InputContext, InputStyle, Server, ServerError, ServerHandler, UserInputContext, XimConnections,
 };
 
 use crate::dbus_client::{DbusRequest, DbusResponse, PopupEvent};
 use crate::pe_window::PeWindow;
+
+/// 단독으로 눌렸을 때 조합에 영향을 줄 수 없는 수식키 keysym 인가.
+///
+/// Shift/Control/Alt/Meta/Super/Hyper/AltGr(ISO_Level3_Shift)/Mode_switch/
+/// CapsLock/NumLock 등. 이 키들은 눌림만으로는 글자도 조합 변화도 만들지
+/// 않는다(조합에 반영되는 건 *다음* 글자키의 state 비트다).
+fn is_pure_modifier_keysym(keysym: u32) -> bool {
+    matches!(
+        keysym,
+        0xffe1..=0xffee // Shift_L..Hyper_R (Shift/Control/Caps/ShiftLock/Meta/Alt/Super/Hyper)
+            | 0xfe03 // ISO_Level3_Shift (AltGr)
+            | 0xff7e // Mode_switch
+            | 0xff7f // Num_Lock
+    )
+}
+
+/// 엔진 응답이 "수식키 단독 눌림에 변화 없음" 이면 true — 이때 preedit 을
+/// 건드리지 말고 키만 앱으로 통과시켜야 한다.
+///
+/// 데몬은 수식키 단독 눌림에 `(consumed=false, preedit="", commit="")` 를
+/// 돌려준다. 빈 preedit 은 "변화 없음" 이지 "조합 종료" 가 아니므로, 이를
+/// 그대로 그리면 조합 중이던 preedit 이 지워지고(`preedit_cache` 가 비어
+/// idle 로 오인) 뒤이어 앱이 보내는 스팟 갱신이 "기대되지 않은 점프" 로
+/// 판정돼 Reset 이 조합(ㄱ·가)을 조기 확정한다 — rkT␣ 가 "갔" 이 아니라
+/// "가ㅆ" 가 되던 원인. 스팟 판정 쪽에서 시간창으로 걸러내는 대신 원인
+/// (빈 preedit 오해석)을 막으므로 진짜 클릭 점프 판정은 그대로 유지된다.
+fn is_modifier_noop(keysym: u32, consumed: bool, commit: &str, preedit: &str) -> bool {
+    !consumed && commit.is_empty() && preedit.is_empty() && is_pure_modifier_keysym(keysym)
+}
 
 /// KeyCode 이름에서 X11 keysym으로 변환
 fn keycode_name_to_keysym(name: &str) -> Option<u32> {
@@ -557,6 +586,7 @@ impl UnimHandler {
         &mut self,
         event: PopupEvent,
         server: &mut X11rbServer<C>,
+        connections: &mut XimConnections<UnimInputContext>,
     ) -> Result<(), ServerError> {
         match event {
             PopupEvent::Navigate { .. } => {
@@ -631,6 +661,33 @@ impl UnimHandler {
                 // 호출. server.commit 내부는 client_win + im_id + ic_id만 사용하므로
                 // locale은 빈 문자열로 충분.
                 if let Some((cw, im_id, ic_id)) = self.last_focused_ic_info {
+                    // 외부 입력원(음성 등) 커밋: 데몬은 조합 글자와 외부 글자를 한 덩어리
+                    // `CommitText(조합 글자 + 외부 글자)` 로 보낸다(모아치기 유휴 확정은 조합
+                    // 글자만). 받은 글이 지금 그려 둔 조합으로 시작하면 조합창을 지우고 한 번에
+                    // 커밋한다 — 안 지우면 남은 조합이 다음 Reset 때 한 번 더 커밋된다.
+                    // 확정을 두 번 연달아 보내면 앱에서 순서가 뒤집히므로(libX11 이 읽지 않은
+                    // XIM_COMMIT 을 목록 앞에 끼워 쌓는다 — LIFO, imDefLkup.c
+                    // `_XimRegCommitInfo`) 합치는 일은 데몬이 한다. 예전에는 여기서 둘째
+                    // 신호를 80ms 기다려 합쳤는데, 바쁜 기계에서 넘겨 " 음성한" 이 됐다.
+                    // 껍데기 IC 로는 조합창을 못 지우므로 살아 있는 IC 를 찾는다.
+                    let live_ic = self.last_focused_context_path.as_deref().and_then(|path| {
+                        connections
+                            .input_contexts_mut()
+                            .find(|u| u.user_data.context_path == path)
+                    });
+                    if let Some(user_ic) = live_ic {
+                        let shown = &user_ic.user_data.preedit_cache;
+                        if !shown.is_empty() && text.starts_with(shown.as_str()) {
+                            unim_log!(
+                                "XIM_HANDLER",
+                                "CommitText: 조합 글자로 시작 → 조합창 지우고 한 번에 커밋 ({}자 + {}자)",
+                                shown.chars().count(),
+                                text.chars().count() - shown.chars().count()
+                            );
+                            self.commit_then_preedit(server, user_ic, &text, "")?;
+                            return Ok(());
+                        }
+                    }
                     let ic = InputContext::new(cw, im_id, ic_id, String::new());
                     match server.commit(&ic, &text) {
                         Ok(()) => {
@@ -1422,6 +1479,11 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
         let commit_text = commit.unwrap_or_default();
         let preedit_text = preedit.unwrap_or_default();
 
+        // 수식키 단독 눌림 — 엔진 응답이 빈손이면 preedit 을 그대로 두고 키만 통과.
+        if is_modifier_noop(keysym, consumed, &commit_text, &preedit_text) {
+            return Ok(false);
+        }
+
         if !commit_text.is_empty() {
             unim_log!("XIM_HANDLER", "커밋: {}자", commit_text.chars().count());
         }
@@ -1543,4 +1605,39 @@ unsafe extern "C" fn ignore_x_error(
 ) -> c_int {
     X_ERROR_SEEN.store(true, Ordering::SeqCst);
     0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 수식키_keysym_판정() {
+        for ks in [0xffe1, 0xffe2, 0xffe3, 0xffe4, 0xffe5, 0xffe9, 0xffeb, 0xfe03, 0xff7e] {
+            assert!(is_pure_modifier_keysym(ks), "{ks:#x}");
+        }
+        // 'a', Space, Enter, BackSpace, 한영(Hangul 0xff31), F9
+        for ks in [0x61, 0x20, 0xff0d, 0xff08, 0xff31, 0xffc6] {
+            assert!(!is_pure_modifier_keysym(ks), "{ks:#x}");
+        }
+    }
+
+    #[test]
+    fn 수식키_단독_변화없음은_preedit_유지() {
+        assert!(is_modifier_noop(0xffe1, false, "", ""));
+    }
+
+    #[test]
+    fn 수식키라도_엔진이_뭔가_돌려주면_정상_경로() {
+        assert!(!is_modifier_noop(0xffe1, false, "", "가"));
+        assert!(!is_modifier_noop(0xffe1, false, "가", ""));
+        assert!(!is_modifier_noop(0xffe1, true, "", ""));
+    }
+
+    #[test]
+    fn 일반키의_빈_preedit은_조합_종료로_해석() {
+        // 예: 조합 중 BackSpace 로 마지막 자모를 지움 — 빈 preedit 이 정당한 종료
+        assert!(!is_modifier_noop(0xff08, false, "", ""));
+        assert!(!is_modifier_noop(0x61, false, "", ""));
+    }
 }

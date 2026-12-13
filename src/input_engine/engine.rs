@@ -277,6 +277,27 @@ pub struct InputEngine {
     /// 시각을 갱신해 홀드가 지속되는 내내 rolling window 로 차단한다. 다른 키코드가
     /// 오거나 창을 넘겨 눌러야 다음 토글이 성립한다. `None` = 직전 매칭 없음.
     pub(super) last_atf_hotkey: Option<(KeyCode, std::time::Instant)>,
+    /// 음성 입력 토글 단축키 (설정 기반 — 기본 `Ctrl+Shift+Insert`).
+    ///
+    /// **호스트가 `set_voice_hotkeys` 로 켜야만 채워진다**(`InputEngine::new` 는 빈 목록).
+    /// 음성 입력은 Linux 데몬 전용이라, Windows TSF/IMM32·capi 같은 다른 호스트가 이
+    /// 조합을 엔진에서 조용히 소비하지 않게 하려는 것이다(`hanja_word_replace_capable` 선례).
+    pub(super) voice_hotkeys: Vec<AtfHotkey>,
+    /// `press_key` 에서 매칭된 음성 토글을 호스트가 드레인하기 전까지 보관 (`pending_atf_toggle` 선례).
+    pub(super) pending_voice_toggle: bool,
+    /// 호스트가 알린 "이번 키는 자동반복(홀드)" 플래그 — `set_voice_key_repeat` (기본 false).
+    pub(super) voice_key_repeat: bool,
+    /// 음성 입력이 듣는 중인가 — 호스트가 `set_voice_active` 로 알린다(엔진은 D-Bus 를 모른다).
+    /// 켜져 있고 조합·팝업이 없을 때만 맨 Esc 가 음성 중지 신호가 된다. 기본 false.
+    pub(super) voice_active: bool,
+    /// `press_key` 에서 Esc 로 세운 음성 중지 요청 — 호스트가 `take_voice_stop()` 으로 드레인.
+    pub(super) pending_voice_stop: bool,
+    /// `press_key` 에서 "본문·커서를 바꾸는 키"로 세운 음성 중단 요청 — 호스트가
+    /// `take_voice_interrupt()` 로 드레인. Esc 중지와 달리 키는 소비하지 않는다.
+    pub(super) pending_voice_interrupt: bool,
+    /// `engine.voice.key_interrupt == stop` 캐시 — `new`·`set_voice_hotkeys` 가 갱신(기본 true).
+    /// 키뿐 아니라 프런트의 `SurroundingHint`(우회 키·포인터)도 같은 값을 본다.
+    pub(super) voice_key_interrupt: bool,
     /// 자동 영문 전환 활성화 여부 (설정 캐시)
     pub(super) auto_english_enabled: bool,
     /// 자동 영문 전환 트리거 (파싱된 카테고리별 캐시)
@@ -353,15 +374,21 @@ impl InputEngine {
     ///
     /// * `config` - 엔진 설정
     pub fn new(config: &Config) -> Self {
-        let composer_type = if crate::config::is_sebeolsik_layout(&config.engine.korean.layout) {
+        // 사용자 자판 폴더는 엔진 구성 한 번에 한 번만 스캔한다.
+        let registry = crate::keystroke::profile::ProfileRegistry::new();
+        let composer_type = if crate::keystroke::korean_is_three_bul_with(&registry, &config.engine.korean.layout) {
             ComposerType::ThreeBul
         } else {
             ComposerType::TwoBul
         };
 
-        let keyboard_map =
-            Self::create_keyboard_map(&config.engine.korean.layout, &config.engine.english.layout);
-        let key_meta_map = Self::create_key_meta_map(&config.engine.korean.layout);
+        let (keyboard_map, key_meta_map) =
+            Self::create_keymaps_with(
+                &registry,
+                &config.engine.korean.layout,
+                &config.engine.english.layout,
+                config.engine.korean.active_rule_sets.as_deref(),
+            );
 
         let english_keymap = Self::create_english_keymap(&config.engine.english.layout);
 
@@ -381,7 +408,7 @@ impl InputEngine {
 
         let mut engine = Self {
             input_category: config.engine.default_category,
-            korean_context: build_korean_context(config, composer_type),
+            korean_context: build_korean_context(&registry, config, composer_type),
             commit_buffer: String::new(),
             preedit_cache: String::new(),
             keyboard_map: Some(keyboard_map),
@@ -458,6 +485,14 @@ impl InputEngine {
                 "ATF 토글 단축키(역방향)",
             ),
             pending_atf_toggle: None,
+            voice_hotkeys: Vec::new(),
+            pending_voice_toggle: false,
+            voice_key_repeat: false,
+            voice_active: false,
+            pending_voice_stop: false,
+            pending_voice_interrupt: false,
+            voice_key_interrupt: config.engine.voice.key_interrupt
+                == crate::config::VoiceKeyInterrupt::Stop,
             last_toggle_blocked: false,
             last_atf_hotkey: None,
             auto_english_enabled: config.engine.auto_english.enabled,
@@ -474,7 +509,7 @@ impl InputEngine {
                 &config.engine.english.layout,
             )
             .to_string(),
-            chord_buffer: ChordBuffer::new(Self::compute_chord_window_ms(config)),
+            chord_buffer: ChordBuffer::new(Self::compute_chord_window_ms_with(&registry, config)),
             content_purpose: ContentPurpose::Normal,
             surrounding_text: String::new(),
             surrounding_cursor: 0,
@@ -503,17 +538,25 @@ impl InputEngine {
     ///
     /// `bidirectional_combine`은 composer retry 및 chord_compose permutation 게이트이며
     /// chord 타이밍 윈도우(ChordBuffer) 활성화와는 독립적으로 동작한다.
+    #[cfg(test)]
     pub(crate) fn compute_chord_window_ms(config: &Config) -> u16 {
-        use crate::keystroke::profile::{resolve_inherits, ProfileRegistry};
+        Self::compute_chord_window_ms_with(&crate::keystroke::profile::ProfileRegistry::new(), config)
+    }
+
+    /// [`Self::compute_chord_window_ms`] 의 레지스트리 주입 판.
+    pub(crate) fn compute_chord_window_ms_with(
+        registry: &crate::keystroke::profile::ProfileRegistry,
+        config: &Config,
+    ) -> u16 {
+        use crate::keystroke::profile::resolve_inherits;
 
         let name = config.engine.korean.effective_layout_name();
-        let registry = ProfileRegistry::new();
 
         // 프로필 찾기 실패 → 0 (안전 폴백)
         let Some(raw) = registry.find_raw(&name) else {
             return 0;
         };
-        let profile = match resolve_inherits(&raw, &registry) {
+        let profile = match resolve_inherits(&raw, registry) {
             Ok(p) => p,
             Err(_) => return 0,
         };
@@ -528,6 +571,45 @@ impl InputEngine {
         config.engine.korean.chord_window_ms.unwrap_or(0)
     }
 
+    /// 키→자모 맵과 `key_meta` 맵을 한 번에 만든다.
+    ///
+    /// 내장 자판은 정적 JSON, 사용자 자판(`~/.config/unim/layouts/`)은 레지스트리에서
+    /// `inherits` 까지 해석한 프로필로 만든다 — `build_korean_context` 와 같은 프로필이다.
+    pub(super) fn create_keymaps(
+        korean_layout: &KoreanLayout,
+        english_layout: &EnglishLayout,
+    ) -> (
+        HashMap<char, JamoEnum>,
+        HashMap<char, crate::keystroke::profile::KeyMeta>,
+    ) {
+        Self::create_keymaps_with(
+            &crate::keystroke::profile::ProfileRegistry::new(),
+            korean_layout,
+            english_layout,
+            None,
+        )
+    }
+
+    /// [`Self::create_keymaps`] 의 레지스트리 주입 판.
+    pub(super) fn create_keymaps_with(
+        registry: &crate::keystroke::profile::ProfileRegistry,
+        korean_layout: &KoreanLayout,
+        english_layout: &EnglishLayout,
+        active_rule_sets: Option<&[String]>,
+    ) -> (
+        HashMap<char, JamoEnum>,
+        HashMap<char, crate::keystroke::profile::KeyMeta>,
+    ) {
+        let en_keymap = crate::config::english_layout_keymap_name(english_layout);
+        let r = crate::keystroke::resolve_korean_keymap_with_rules(
+            registry,
+            korean_layout,
+            &en_keymap,
+            active_rule_sets,
+        );
+        (r.keyboard_map, r.key_meta)
+    }
+
     /// 키보드 맵을 생성합니다.
     ///
     /// # Arguments
@@ -538,23 +620,7 @@ impl InputEngine {
         korean_layout: &KoreanLayout,
         english_layout: &EnglishLayout,
     ) -> HashMap<char, JamoEnum> {
-        let en_keymap = crate::config::english_layout_keymap_name(english_layout);
-        let en_json = crate::keystroke::get_keymap_json(&en_keymap);
-        let ko_json = crate::keystroke::get_keymap_json(korean_layout);
-        let is_three_bul = crate::config::is_sebeolsik_layout(korean_layout);
-        crate::keystroke::KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, is_three_bul)
-    }
-
-    /// 한국어 레이아웃의 schema v2 `key_meta`를 char 기반 runtime 맵으로 빌드합니다.
-    /// 누락 또는 v1 자판이면 빈 맵.
-    pub(super) fn create_key_meta_map(
-        korean_layout: &KoreanLayout,
-    ) -> HashMap<char, crate::keystroke::profile::KeyMeta> {
-        let ko_json = crate::keystroke::get_keymap_json(korean_layout);
-        match crate::keystroke::profile::parse_profile_str(ko_json) {
-            Ok(profile) => crate::keystroke::profile::build_key_meta_char_map(&profile),
-            Err(_) => HashMap::new(),
-        }
+        Self::create_keymaps(korean_layout, english_layout).0
     }
 
     /// 영어 키맵을 생성합니다.
@@ -822,6 +888,75 @@ impl InputEngine {
             &config.engine.auto_typefix.toggle_reverse_keys,
             "ATF 토글 단축키(역방향)",
         );
+    }
+
+    /// 음성 입력 토글 단축키를 config 에서 재파싱해 반영한다.
+    ///
+    /// 음성 입력을 처리하는 호스트(Linux 데몬)가 엔진 생성 직후와 설정 리로드마다 호출한다.
+    /// 호출하지 않은 엔진은 음성 핫키를 전혀 소비하지 않는다. 파싱 실패한 표기는 제외하고
+    /// 데몬 로그에 남긴다(`parse_atf_hotkeys` 와 같은 규칙·문법).
+    pub fn set_voice_hotkeys(&mut self, config: &Config) {
+        self.voice_key_interrupt =
+            config.engine.voice.key_interrupt == crate::config::VoiceKeyInterrupt::Stop;
+        self.voice_hotkeys =
+            Self::parse_atf_hotkeys(&config.engine.voice.toggle_keys, "음성 입력 토글 단축키");
+    }
+
+    /// 음성 입력 토글 단축키를 끈다 — 그 조합을 소비하지 않고 앱에 넘긴다.
+    ///
+    /// 호스트가 음성 입력 서비스가 설치되지 않은 것을 알았을 때 쓴다(키만 먹고 아무 일도
+    /// 안 일어나는 것을 막는다).
+    pub fn clear_voice_hotkeys(&mut self) {
+        self.voice_hotkeys.clear();
+    }
+
+    /// 다음 `press_key` 가 자동반복(키 홀드) 눌림인지 호스트가 알린다 (`set_now_ms` 처럼 키마다 세팅).
+    ///
+    /// `true` 면 음성 토글 단축키는 소비만 하고 신호(`take_voice_toggle`)는 세우지 않는다 —
+    /// 홀드 한 번에 서비스 `Toggle` 이 두 번 불리는 것을 막는다.
+    pub fn set_voice_key_repeat(&mut self, repeat: bool) {
+        self.voice_key_repeat = repeat;
+    }
+
+    /// 음성 입력이 듣는 중인지 호스트가 알린다(키마다 세팅해도 값싸다).
+    ///
+    /// `true` 이면 조합·팝업이 없는 상태의 맨 Esc 를 엔진이 소비하고 `take_voice_stop()` 신호를
+    /// 세운다(Windows Win+H 처럼 Esc 로 음성 입력 끄기). 호스트가 호출하지 않으면 영구히
+    /// `false` 라 Windows 등 다른 호스트에는 영향이 없다.
+    pub fn set_voice_active(&mut self, active: bool) {
+        self.voice_active = active;
+    }
+
+    /// `press_key` 에서 Esc 로 세운 음성 입력 중지 요청을 드레인한다(1회성, `take_voice_toggle` 선례).
+    pub fn take_voice_stop(&mut self) -> bool {
+        std::mem::take(&mut self.pending_voice_stop)
+    }
+
+    /// 음성 입력 중 "멈춤" 키가 눌려 세운 중단 요청을 드레인한다(1회성). Esc 중지(`take_voice_stop`)와
+    /// 달리 그 키는 소비되지 않고 평소대로 처리됐다 — 호스트는 이미 커밋된 글은 두고 인식·처리 중인
+    /// 마지막 구간만 버리면 된다(서비스 `Cancel`). `engine.voice.key_interrupt = continue` 면 세우지 않는다.
+    pub fn take_voice_interrupt(&mut self) -> bool {
+        std::mem::take(&mut self.pending_voice_interrupt)
+    }
+
+    /// 주어진 키코드+수정자 조합이 음성 입력 토글 단축키와 **정확 일치**하는지.
+    pub fn is_voice_hotkey(&self, keycode: KeyCode, modifier: ModifierState) -> bool {
+        self.voice_hotkeys.iter().any(|h| {
+            h.code == keycode
+                && h.ctrl == modifier.control
+                && h.alt == modifier.alt
+                && h.super_key == modifier.super_key
+                && h.shift == modifier.shift
+        })
+    }
+
+    /// `press_key` 에서 매칭된 음성 입력 토글을 드레인한다(1회성).
+    ///
+    /// 호스트(Linux `engine_worker`)가 `press_key` 직후 호출해 음성 서비스 `Toggle` 을
+    /// 비차단으로 호출한다. `InputResult`(`repr(C)` ABI)를 건드리지 않는 out-of-band
+    /// 채널이다(`take_atf_toggle` 선례).
+    pub fn take_voice_toggle(&mut self) -> bool {
+        std::mem::take(&mut self.pending_voice_toggle)
     }
 
     /// 한자 출력 형식 캐시를 config 에서 반영한다 (비파괴 hot-reload — 조합 유지).
@@ -1192,11 +1327,14 @@ impl InputEngine {
             self.flush_preedit();
 
             // 키보드 맵 업데이트
-            self.keyboard_map = Some(Self::create_keyboard_map(&layout, &self.english_layout));
-            self.key_meta_map = Self::create_key_meta_map(&layout);
+            let registry = crate::keystroke::profile::ProfileRegistry::new();
+            let (keyboard_map, key_meta_map) =
+                Self::create_keymaps_with(&registry, &layout, &self.english_layout, None);
+            self.keyboard_map = Some(keyboard_map);
+            self.key_meta_map = key_meta_map;
 
             // 컨텍스트 업데이트 — v1 builder 경로로 통일
-            let composer_type = if crate::config::is_sebeolsik_layout(&layout) {
+            let composer_type = if crate::keystroke::korean_is_three_bul_with(&registry, &layout) {
                 ComposerType::ThreeBul
             } else {
                 ComposerType::TwoBul
@@ -1204,13 +1342,13 @@ impl InputEngine {
             let mut snapshot = Config::default();
             snapshot.engine.korean.layout = layout.clone();
             snapshot.engine.korean.active_rule_sets = None;
-            self.korean_context = build_korean_context(&snapshot, composer_type);
+            self.korean_context = build_korean_context(&registry, &snapshot, composer_type);
             // 새 컨텍스트는 accumulate_word 가 off 로 시작 → commit_unit 캐시와 일관성 유지.
             if self.commit_unit == CommitUnit::Word {
                 self.korean_context.set_accumulate_word(true);
             }
             // chord_buffer: 레이아웃 변경 시 윈도우 재계산 (새 자판이 supports_moachigi=false면 0으로)
-            let new_window = Self::compute_chord_window_ms(&snapshot);
+            let new_window = Self::compute_chord_window_ms_with(&registry, &snapshot);
             self.chord_buffer.clear();
             self.chord_buffer.set_window_ms(new_window);
             self.korean_layout = layout;
@@ -1229,15 +1367,23 @@ impl InputEngine {
         self.flush_preedit();
 
         let new_layout = config.engine.korean.layout.clone();
-        let composer_type = if crate::config::is_sebeolsik_layout(&new_layout) {
+        let registry = crate::keystroke::profile::ProfileRegistry::new();
+        let composer_type = if crate::keystroke::korean_is_three_bul_with(&registry, &new_layout) {
             ComposerType::ThreeBul
         } else {
             ComposerType::TwoBul
         };
 
         // 키맵 갱신 (layout 동일이어도 영어 레이아웃과 짝이 맞도록 안전하게 재생성)
-        self.keyboard_map = Some(Self::create_keyboard_map(&new_layout, &self.english_layout));
-        self.key_meta_map = Self::create_key_meta_map(&new_layout);
+        let (keyboard_map, key_meta_map) =
+            Self::create_keymaps_with(
+                &registry,
+                &new_layout,
+                &self.english_layout,
+                config.engine.korean.active_rule_sets.as_deref(),
+            );
+        self.keyboard_map = Some(keyboard_map);
+        self.key_meta_map = key_meta_map;
 
         // commit_unit 도 config 에서 재동기화 (hot-reload 경로).
         self.commit_unit = config.engine.korean.commit_unit;
@@ -1248,13 +1394,13 @@ impl InputEngine {
         self.recent_clear();
 
         // v1 builder 경로로 컨텍스트 재구성 (active_rule_sets override 포함)
-        self.korean_context = build_korean_context(config, composer_type);
+        self.korean_context = build_korean_context(&registry, config, composer_type);
         // 새 컨텍스트는 accumulate_word 가 off 로 시작 → commit_unit 캐시와 일관성 유지.
         if self.commit_unit == CommitUnit::Word {
             self.korean_context.set_accumulate_word(true);
         }
         // chord_buffer: config 갱신 시 윈도우 재계산
-        let new_window = Self::compute_chord_window_ms(config);
+        let new_window = Self::compute_chord_window_ms_with(&registry, config);
         self.chord_buffer.clear();
         self.chord_buffer.set_window_ms(new_window);
         self.korean_layout = new_layout;

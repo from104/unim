@@ -11,9 +11,6 @@ authors.workspace = true
 # IMM32 keyboard-layout IME. cdylib -> unim_imm32.dll; build scripts copy to unim_imm32.ime.
 crate-type = ["cdylib"]
 
-[dependencies]
-unim = { path = ".." }
-
 [target.'cfg(windows)'.build-dependencies]
 # Embeds unim_imm32.rc (STRINGTABLE id 1 = "UNIM Korean (IMM32)") into the .ime so
 # the indirect "Layout Display Name" = "@...unim_imm32.ime,-1" resolves. Same crate
@@ -21,6 +18,7 @@ unim = { path = ".." }
 embed-resource = "2"
 
 [target.'cfg(windows)'.dependencies]
+unim = { path = ".." }
 unim-windows-common = { path = "../unim-windows-common" }
 windows-core = "0.62"
 windows = { version = "0.62", features = [

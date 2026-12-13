@@ -222,8 +222,8 @@ fn make_leaf_row(
         .map(label_for_profile)
         .unwrap_or_else(|| name.to_string());
     let row = adw::ActionRow::builder()
-        .title(&label)
-        .subtitle(name)
+        .title(gtk::glib::markup_escape_text(&label))
+        .subtitle(gtk::glib::markup_escape_text(name))
         .activatable(true)
         .build();
     if let Some(p) = profile {

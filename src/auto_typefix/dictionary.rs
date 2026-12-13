@@ -26,3 +26,28 @@ pub fn count_korean_syllables(text: &str) -> usize {
 pub fn dictionary_contains(word: &str) -> bool {
     DICTIONARY.contains(word)
 }
+
+/// 정렬된 영어 사전(접두 질의용). 처음 쓸 때 한 번 만든다 — 접두 집합을 따로 만들면 수십 MB 라
+/// 단어 목록 슬라이스만 정렬해 이진 탐색한다.
+static SORTED_WORDS: once_cell::sync::Lazy<Vec<&'static str>> = once_cell::sync::Lazy::new(|| {
+    let mut v: Vec<&'static str> = DICTIONARY.iter().copied().collect();
+    v.sort_unstable();
+    v
+});
+
+/// `lower` 가 영어 사전 단어의 **진짜 앞부분**(그 단어보다 짧음)인지.
+///
+/// 순방향 ATF 가 영어 단어를 치는 도중("auth" → 한글 "며쇼")에 끼어들지 않게 하는 데 쓴다 —
+/// 아직 끝나지 않은 영어 단어와 한글 오타를 구별할 수 없는 동안은 기다린다.
+/// 사전 단어와 똑같은 경우는 여기 포함하지 않는다(그건 `DICTIONARY.contains` 가 따로 본다).
+pub(crate) fn is_english_word_prefix(lower: &str) -> bool {
+    if lower.is_empty() {
+        return false;
+    }
+    let words = &*SORTED_WORDS;
+    let start = words.partition_point(|w| *w < lower);
+    words[start..]
+        .iter()
+        .take_while(|w| w.starts_with(lower))
+        .any(|w| w.len() > lower.len())
+}

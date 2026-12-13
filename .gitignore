@@ -117,5 +117,8 @@ gnome-smoke-fail.log
 rpms/
 dist/
 
-# graft's local graph cache — regenerable, not committed (run `graft build`).
+# 개인 도구·별도 빌드 산출물 (저장소 밖에 둔다)
+/target-*/
+/opencode.json
+/.trail/
 /graft/

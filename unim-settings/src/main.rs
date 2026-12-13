@@ -43,6 +43,9 @@ use unim::typefix_userdict::{ReverseWord, UserDictionary};
 slint::include_modules!();
 
 mod platform;
+mod voice_probe;
+#[cfg(any(target_os = "linux", windows))]
+mod voice_models_ui;
 mod wizard;
 
 /// "a, b, c" → ["a","b","c"] (공백 trim, 빈 항목 제거).
@@ -67,7 +70,7 @@ struct InvalidKeys {
     toggle: Vec<String>,
     hanja: Vec<String>,
     auto_english: Vec<String>,
-    /// ATF 토글 3필드(전체·정방향·역방향) 합산 — 종전 단일 경고 문구를 유지한다.
+    /// ATF 토글 3필드(전체·정방향·역방향)와 음성 입력 토글 합산 — 종전 단일 경고 문구를 유지한다.
     atf: Vec<String>,
 }
 
@@ -121,6 +124,8 @@ pub(crate) fn collect_invalid_keys(cfg: &Config) -> InvalidKeys {
             .iter()
             .chain(&e.auto_typefix.toggle_forward_keys)
             .chain(&e.auto_typefix.toggle_reverse_keys)
+            // 음성 입력 토글 단축키도 같은 표기·같은 파서 — 무효 표기는 같은 경고 묶음에 합산한다.
+            .chain(&e.voice.toggle_keys)
             .filter(|k| InputEngine::parse_atf_hotkey(k).is_none())
             .cloned()
             .collect(),
@@ -321,6 +326,117 @@ fn build_layout_lists_from_pairs(
     }
     let index = canon.iter().position(|c| c == current).unwrap_or(0) as i32;
     (canon, display, index)
+}
+
+/// 이 컴퓨터 GPU 조사 결과 — 로더(`push_voice_backend_to_ui`)가 다시 불려도 이름·잠금이 유지되게 보관한다.
+static GPU_PROBE: std::sync::Mutex<Option<voice_probe::GpuProbe>> =
+    std::sync::Mutex::new(None);
+
+/// `engine.voice.backend` → 연산 장치 콤보(순서: 자동/GPU/CPU). GPU 이름·잠금은 조사 결과를 따른다.
+fn push_voice_backend_to_ui(ui: &SettingsWindow, backend: unim::config::VoiceBackend) {
+    use unim::config::VoiceBackend;
+    let tr = ui.global::<Tr>();
+    let probe = GPU_PROBE.lock().ok().and_then(|g| g.clone());
+    let gpu_label = match probe.as_ref().and_then(|p| p.first_name()) {
+        Some(name) => format!("{} ({})", tr.get_voice_backend_gpu(), name).into(),
+        None => tr.get_voice_backend_gpu(),
+    };
+    ui.set_voice_backend_options(string_model(vec![
+        tr.get_voice_backend_auto(),
+        gpu_label,
+        tr.get_voice_backend_cpu(),
+    ]));
+    ui.set_voice_backend_index(match backend {
+        VoiceBackend::Auto => 0,
+        VoiceBackend::Gpu => 1,
+        VoiceBackend::Cpu => 2,
+    });
+    ui.set_voice_backend_locked(probe.is_some_and(|p| p.blocks_setting()));
+}
+
+/// `engine.voice.model` → 인식 모델 콤보(순서: 자동/Cohere 2.0/Cohere Nano).
+fn push_voice_model_to_ui(ui: &SettingsWindow, model: unim::config::VoiceModel) {
+    use unim::config::VoiceModel;
+    let tr = ui.global::<Tr>();
+    ui.set_voice_model_options(string_model(vec![
+        tr.get_voice_model_auto(),
+        tr.get_voice_model_cohere2(),
+        tr.get_voice_model_cohere(),
+    ]));
+    ui.set_voice_model_index(match model {
+        VoiceModel::Auto => 0,
+        VoiceModel::CohereTranscribe2 => 1,
+        VoiceModel::CohereTranscribe2Nano => 2,
+    });
+}
+
+/// 인식 모델 콤보 인덱스 → 설정 값.
+fn voice_model_from_index(i: i32) -> unim::config::VoiceModel {
+    use unim::config::VoiceModel;
+    match i {
+        1 => VoiceModel::CohereTranscribe2,
+        2 => VoiceModel::CohereTranscribe2Nano,
+        _ => VoiceModel::Auto,
+    }
+}
+
+/// 마이크 조사 결과 — 목록(이름, 0 번 = 시스템 기본 = 빈 문자열). 콤보 번호 → 저장할 이름 변환에 쓴다.
+static MIC_NAMES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+/// pactl 조사로 얻은 마이크 목록(조사 전에는 비어 있다).
+static MIC_DEVICES: std::sync::Mutex<Vec<voice_probe::AudioSource>> =
+    std::sync::Mutex::new(Vec::new());
+
+/// `engine.voice.microphone` → 마이크 콤보. 목록은 조사 결과(`MIC_DEVICES`)를 쓰고, 조사 전·실패 때는
+/// "시스템 기본" + 저장된 값만 보인다(값을 잃지 않는다).
+fn push_voice_microphone_to_ui(ui: &SettingsWindow, saved: &str) {
+    use voice_probe::mic_choices;
+    let tr = ui.global::<Tr>();
+    let devices = MIC_DEVICES.lock().map(|g| g.clone()).unwrap_or_default();
+    let missing = if saved.is_empty() {
+        String::new()
+    } else {
+        format!("{} {}", saved, tr.get_voice_microphone_missing())
+    };
+    let c = mic_choices(&devices, saved, tr.get_voice_microphone_default().as_str(), &missing);
+    // 조사 전(목록 비어 있음)에 저장값이 없으면 "기본" 한 항목뿐이다 — mic_choices 가 이미 그렇게 만든다.
+    if let Ok(mut g) = MIC_NAMES.lock() {
+        *g = c.names.clone();
+    }
+    ui.set_voice_microphone_options(string_model(c.labels.iter().map(|s| s.as_str().into()).collect()));
+    ui.set_voice_microphone_index(c.selected as i32);
+}
+
+/// 마이크 콤보 번호 → 저장할 장치 이름 (범위 밖·미조사는 `fallback` 그대로).
+fn voice_microphone_from_index(i: i32, fallback: &str) -> String {
+    MIC_NAMES
+        .lock()
+        .ok()
+        .and_then(|g| usize::try_from(i).ok().and_then(|i| g.get(i).cloned()))
+        .unwrap_or_else(|| fallback.to_string())
+}
+
+/// 음성 중 키 입력 콤보 인덱스(0=멈춤 1=계속 듣기) ↔ 설정 값.
+fn voice_key_interrupt_from_index(i: i32) -> unim::config::VoiceKeyInterrupt {
+    use unim::config::VoiceKeyInterrupt;
+    if i == 1 {
+        VoiceKeyInterrupt::Continue
+    } else {
+        VoiceKeyInterrupt::Stop
+    }
+}
+
+fn voice_key_interrupt_to_index(k: unim::config::VoiceKeyInterrupt) -> i32 {
+    i32::from(k == unim::config::VoiceKeyInterrupt::Continue)
+}
+
+/// 연산 장치 콤보 인덱스 → 설정 값.
+fn voice_backend_from_index(i: i32) -> unim::config::VoiceBackend {
+    use unim::config::VoiceBackend;
+    match i {
+        1 => VoiceBackend::Gpu,
+        2 => VoiceBackend::Cpu,
+        _ => VoiceBackend::Auto,
+    }
 }
 
 /// `engine.notify` → 알림 페이지 컨트롤.
@@ -542,7 +658,7 @@ fn apply_atf_preset(a: &mut AutoTypeFixConfig, preset: i32) {
 
 /// config.yaml 저장 + (Linux) 데몬 통지를 한 곳으로 수렴하는 헬퍼.
 ///
-/// GTK unim-settings-gtk 의 `save_and_notify`(settings_dialog.rs) 와 동일 계약:
+/// 기존 GTK 설정창의 `save_and_notify` 와 동일했던 계약:
 ///   ① `Config::save_to_default_path()` 로 파일 선저장
 ///   ② 성공 시에만 `platform::notify_config_saved` 로 데몬에 통지
 ///      (Linux = DBus `SetConfigYaml` fire-and-forget → 데몬이 저장 +
@@ -674,6 +790,8 @@ fn merge_ui_owned(disk: &mut Config, ui: &Config) {
     merge_field(&mut d.english.layout, be.map(|e| &e.english.layout), &u.english.layout);
     // ignore_key_repeat: 양 플랫폼 UI-소유 (Linux 데몬 집행 + UI 노출과 정합).
     merge_field(&mut d.ignore_key_repeat, be.map(|e| &e.ignore_key_repeat), &u.ignore_key_repeat);
+    // 음성 입력 토글 단축키: Linux UI 소유(GTK 설정창과 같은 필드).
+    merge_field(&mut d.voice, be.map(|e| &e.voice), &u.voice);
 }
 
 /// config `AppRule` → Slint `AppRuleItem` (category-index: 0=영문, 1=한글).
@@ -1314,6 +1432,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.set_toggle_announce_beep(e.toggle_announce_beep);
         // 조합키 자동반복 억제 (접근성, 지체장애) — Windows·Linux 양 플랫폼 노출.
         ui.set_ignore_key_repeat(e.ignore_key_repeat);
+        // 음성 입력 카드(voice-supported) — Linux·Windows. Windows 는 음성 모듈(unim-voice MSI)이 없으면 조작을 막는다.
+        ui.set_voice_supported(cfg!(any(target_os = "linux", windows)));
+        #[cfg(windows)]
+        ui.set_voice_module_missing(!voice_models_ui::voice_package_installed());
+        ui.set_voice_toggle_keys(e.voice.toggle_keys.join(", ").into());
+        push_voice_backend_to_ui(&ui, e.voice.backend);
+        push_voice_model_to_ui(&ui, e.voice.model);
+        ui.set_voice_bar_visible(e.voice.bar_visible);
+        ui.set_voice_beep(e.voice.beep);
+        ui.set_voice_key_interrupt_index(voice_key_interrupt_to_index(e.voice.key_interrupt));
+        push_voice_microphone_to_ui(&ui, &e.voice.microphone);
         // 상황 알림(토스트) — engine.notify.
         push_notify_to_ui(&ui, &e.notify);
         // 앱별 강제 모드 콤보 옵션(0=영문, 1=한글).
@@ -1406,6 +1535,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             e.toggle_announce_beep = ui.get_toggle_announce_beep();
             // 조합키 자동반복 억제 (접근성, 지체장애).
             e.ignore_key_repeat = ui.get_ignore_key_repeat();
+            // 음성 입력 토글 단축키 — 빈 목록 허용(비우면 사용 안 함).
+            e.voice.toggle_keys = split_keys(&ui.get_voice_toggle_keys());
+            e.voice.backend = voice_backend_from_index(ui.get_voice_backend_index());
+            e.voice.model = voice_model_from_index(ui.get_voice_model_index());
+            e.voice.bar_visible = ui.get_voice_bar_visible();
+            e.voice.beep = ui.get_voice_beep();
+            e.voice.key_interrupt = voice_key_interrupt_from_index(ui.get_voice_key_interrupt_index());
+            e.voice.microphone =
+                voice_microphone_from_index(ui.get_voice_microphone_index(), &e.voice.microphone);
             // 상황 알림(토스트).
             pull_notify_from_ui(&ui, &mut e.notify);
 
@@ -1694,8 +1832,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let ui = ui_weak.unwrap();
             let tr = ui.global::<Tr>();
             let mut cfg = config.borrow_mut();
-            let status: SharedString;
-            if preset == 0 {
+            let status: SharedString = if preset == 0 {
                 // 한 손 사용: 순아래 자판 + 비수정자 토글 + 모아치기 OFF + 자동반복 억제.
                 let new_kor = KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT;
                 let changed = cfg.engine.korean.effective_layout_name() != new_kor;
@@ -1728,7 +1865,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ui.set_ignore_key_repeat(true);
                 ui.set_korean_noshift_selected(is_noshift_layout(&cfg));
                 push_moachigi_to_ui(&ui, &cfg, new_profile.as_ref());
-                status = tr.get_preset_onehand();
+                tr.get_preset_onehand()
             } else {
                 // 넉넉한 타이밍: 자동반복 억제(양 플랫폼) + 오타 교정 판정 시간 확대 +
                 // (지원 자판) 모아치기 조합창을 넉넉하게.
@@ -1747,8 +1884,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ui.set_ignore_key_repeat(true);
                 push_atf_to_ui(&ui, &cfg.engine.auto_typefix);
                 push_moachigi_to_ui(&ui, &cfg, prof.as_ref());
-                status = tr.get_preset_relaxed();
-            }
+                tr.get_preset_relaxed()
+            };
             // 프리셋도 config 를 통째로 저장하므로 같은 검증을 태운다 — 죽은 키가
             // 남아 있다는 정보가 프리셋 적용 안내보다 우선한다(상태줄은 "이 저장의 결과").
             persist_and_report(&ui, &cfg, "accessibility_preset", status);
@@ -2252,6 +2389,70 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 인자가 없으면 통째로 건너뛰고 기존 일반 설정 모드로 동작(무회귀).
     wizard::wire(&ui, &config);
 
+    // 이 컴퓨터의 GPU 조사(Linux 음성 입력 카드) — 백그라운드로 돌려 UI 를 막지 않고, 결과가 오면
+    // 연산 장치 콤보에 GPU 이름을 붙이거나(없음이 확인되면) 잠근다. 저장된 값은 건드리지 않는다.
+    #[cfg(any(target_os = "linux", windows))]
+    {
+        let ui_weak = ui.as_weak();
+        unim_gui_common::voice_devices::probe_async(move |probe| {
+            if let Ok(mut g) = GPU_PROBE.lock() {
+                *g = Some(probe);
+            }
+            let _ = ui_weak.upgrade_in_event_loop(|ui| {
+                let current = voice_backend_from_index(ui.get_voice_backend_index());
+                push_voice_backend_to_ui(&ui, current);
+            });
+        });
+    }
+    // 음성 모델 파일 받기·지우기 구역(동의 후에만 받는다) — 행·배너·콜백 배선.
+    #[cfg(any(target_os = "linux", windows))]
+    voice_models_ui::wire(&ui);
+    // 마이크 목록 조사(Linux pactl 2초 제한 / Windows unim-voice --list-mics) — 백그라운드로 돌려 UI 를 막지 않는다. 결과가 오면 콤보를 다시 채운다.
+    #[cfg(windows)]
+    {
+        // Windows: `unim-voice --list-mics`(id<TAB>이름<TAB>기본) — 저장값은 장치 ID, 시스템 기본 = 빈 값.
+        let ui_weak = ui.as_weak();
+        unim_gui_common::voice_devices::list_mics_async(move |mics| {
+            if mics.is_empty() {
+                return; // 목록을 못 얻음 — 저장된 값만 둔다
+            }
+            let devices: Vec<voice_probe::AudioSource> = mics
+                .into_iter()
+                .map(|m| voice_probe::AudioSource {
+                    name: m.id,
+                    description: m.name,
+                })
+                .collect();
+            if let Ok(mut g) = MIC_DEVICES.lock() {
+                *g = devices;
+            }
+            let _ = ui_weak.upgrade_in_event_loop(|ui| {
+                let current = voice_microphone_from_index(ui.get_voice_microphone_index(), "");
+                push_voice_microphone_to_ui(&ui, &current);
+            });
+        });
+    }
+    #[cfg(target_os = "linux")]
+    {
+        let ui_weak = ui.as_weak();
+        unim_gui_common::audio_devices::run_async(
+            unim_gui_common::audio_devices::list_sources,
+            move |devices| {
+                if devices.is_empty() {
+                    return; // 목록을 못 얻음 — 저장된 값만 둔다
+                }
+                if let Ok(mut g) = MIC_DEVICES.lock() {
+                    *g = devices;
+                }
+                let _ = ui_weak.upgrade_in_event_loop(|ui| {
+                    // 현재 콤보 선택(사용자가 조사 중에 바꿨을 수도 있다)을 이름으로 바꿔 유지한다.
+                    let current =
+                        voice_microphone_from_index(ui.get_voice_microphone_index(), "");
+                    push_voice_microphone_to_ui(&ui, &current);
+                });
+            },
+        );
+    }
     ui.run()?;
     drop(hanja_timer);
     Ok(())
@@ -2420,6 +2621,74 @@ mod tests {
 
     /// F7: 저장 병합이 UI-소유 필드는 in-memory 값으로 덮어쓰고, 비-UI 필드는
     /// disk 값을 보존한다(ignore_key_repeat 는 양 플랫폼 UI-소유).
+    #[test]
+    fn voice_backend_index_maps_and_merges() {
+        use unim::config::VoiceBackend;
+        assert_eq!(voice_backend_from_index(0), VoiceBackend::Auto);
+        assert_eq!(voice_backend_from_index(1), VoiceBackend::Gpu);
+        assert_eq!(voice_backend_from_index(2), VoiceBackend::Cpu);
+        assert_eq!(voice_backend_from_index(-1), VoiceBackend::Auto);
+        let mut disk = Config::default();
+        let mut ui = Config::default();
+        ui.engine.voice.backend = VoiceBackend::Cpu;
+        merge_ui_owned(&mut disk, &ui);
+        assert_eq!(disk.engine.voice.backend, VoiceBackend::Cpu);
+    }
+
+    #[test]
+    fn voice_model_index_maps_and_merges() {
+        use unim::config::VoiceModel;
+        assert_eq!(voice_model_from_index(0), VoiceModel::Auto);
+        assert_eq!(voice_model_from_index(1), VoiceModel::CohereTranscribe2);
+        assert_eq!(voice_model_from_index(2), VoiceModel::CohereTranscribe2Nano);
+        assert_eq!(voice_model_from_index(-1), VoiceModel::Auto);
+        let mut disk = Config::default();
+        let mut ui = Config::default();
+        ui.engine.voice.model = VoiceModel::CohereTranscribe2Nano;
+        merge_ui_owned(&mut disk, &ui);
+        assert_eq!(disk.engine.voice.model, VoiceModel::CohereTranscribe2Nano);
+    }
+
+    #[test]
+    fn voice_key_interrupt_index_maps_and_merges() {
+        use unim::config::VoiceKeyInterrupt;
+        assert_eq!(voice_key_interrupt_from_index(0), VoiceKeyInterrupt::Stop);
+        assert_eq!(voice_key_interrupt_from_index(1), VoiceKeyInterrupt::Continue);
+        assert_eq!(voice_key_interrupt_from_index(-1), VoiceKeyInterrupt::Stop);
+        assert_eq!(voice_key_interrupt_to_index(VoiceKeyInterrupt::Stop), 0);
+        assert_eq!(voice_key_interrupt_to_index(VoiceKeyInterrupt::Continue), 1);
+        let mut disk = Config::default();
+        let mut ui = Config::default();
+        ui.engine.voice.key_interrupt = VoiceKeyInterrupt::Continue;
+        merge_ui_owned(&mut disk, &ui);
+        assert_eq!(disk.engine.voice.key_interrupt, VoiceKeyInterrupt::Continue);
+    }
+
+    #[test]
+    fn voice_microphone_index_maps_and_merge_carries_bar_beep_mic() {
+        // 조사 전: 번호가 목록 밖이면 fallback 을 그대로 쓴다.
+        assert_eq!(voice_microphone_from_index(99, "keep"), "keep");
+        assert_eq!(voice_microphone_from_index(-1, "keep"), "keep");
+        let mut disk = Config::default();
+        let mut ui = Config::default();
+        ui.engine.voice.bar_visible = false;
+        ui.engine.voice.beep = false;
+        ui.engine.voice.microphone = "alsa_input.usb-Mic".to_string();
+        merge_ui_owned(&mut disk, &ui);
+        assert!(!disk.engine.voice.bar_visible);
+        assert!(!disk.engine.voice.beep);
+        assert_eq!(disk.engine.voice.microphone, "alsa_input.usb-Mic");
+    }
+
+    #[test]
+    fn merge_ui_owned_carries_voice_toggle_keys() {
+        let mut disk = Config::default();
+        let mut ui = Config::default();
+        ui.engine.voice.toggle_keys = vec!["Super+F10".to_string()];
+        merge_ui_owned(&mut disk, &ui);
+        assert_eq!(disk.engine.voice.toggle_keys, vec!["Super+F10"]);
+    }
+
     #[test]
     fn merge_ui_owned_overwrites_ui_and_preserves_non_ui() {
         let mut disk = Config::default();
