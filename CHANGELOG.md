@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+### Changed
+
+- Sebeolsik 390/391 Sun-arae batchim: ㄵ is now typed as ㄴ+ㄴ+ㅅ (ㄴ+ㅎ+ㅅ no longer produces ㄵ), and ㄿ is now typed as ㄹ+ㅂ+ㅎ (ㄹ+ㅎ+ㅂ no longer produces ㄿ); ㄹ+ㅎ+ㄴ→ㄾ is the only remaining ㅎ-reinterpretation combo. Both layout definitions are now version 1.1
+
 ## [0.5.0] 2026-12-14
 
 ### Added
