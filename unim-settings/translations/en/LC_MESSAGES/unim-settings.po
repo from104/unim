@@ -139,8 +139,8 @@ msgstr "UNIM Settings"
 msgid "설정"
 msgstr "Settings"
 
-msgid "일반"
-msgstr "General"
+msgid "자판"
+msgstr "Layout"
 
 msgid "오타 교정"
 msgstr "Typo Correction"
@@ -151,8 +151,11 @@ msgstr "Suppressed Words"
 msgid "자동 교정 사전"
 msgstr "Auto-correction Dictionary"
 
-msgid "입력기"
-msgstr "Input Method"
+msgid "입력 동작"
+msgstr "Input Behavior"
+
+msgid "키·전환"
+msgstr "Keys & Switching"
 
 msgid "한글 자판"
 msgstr "Korean Layout"

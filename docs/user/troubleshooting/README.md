@@ -736,7 +736,7 @@ unim-cli config show | grep -E 'layout|keymap'
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-Check the active layout in the layout list on the **General** page of the settings app (`unim-settings.exe`).
+Check the active layout in the layout list on the **Layout** page of the settings app (`unim-settings.exe`).
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
@@ -759,11 +759,11 @@ unim-cli config show | grep chord-window
 unim-cli config set korean-chord-window-ms 80
 ```
 
-Alternatively, use the settings app (`unim-settings`) → General page → layout options (shown only for chord-capable layouts) → slider.
+Alternatively, use the settings app (`unim-settings`) → Layout page → Moachigi (chord input) card (shown only for chord-capable layouts) → slider.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-Use the settings app (`unim-settings.exe`) → General page → layout options (shown only for chord-capable layouts) → slider.
+Use the settings app (`unim-settings.exe`) → Layout page → Moachigi (chord input) card (shown only for chord-capable layouts) → slider.
 <!-- @endplatform -->
 
 ### 15-3. bidirectional_combine is off
@@ -779,11 +779,11 @@ unim-cli config show | grep bidirectional-combine
 unim-cli config set korean-bidirectional-combine true
 ```
 
-Or in the settings app (`unim-settings`) → General page → layout options → **Bidirectional Jamo Combine** toggle → ON.
+Or in the settings app (`unim-settings`) → Layout page → Moachigi (chord input) card → **Bidirectional Jamo Combine** toggle → ON.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-In the settings app (`unim-settings.exe`) → General page → layout options → **Bidirectional Jamo Combine** toggle → ON.
+In the settings app (`unim-settings.exe`) → Layout page → Moachigi (chord input) card → **Bidirectional Jamo Combine** toggle → ON.
 <!-- @endplatform -->
 
 ### 15-4. Keyboard does not support NKRO (ghosting)
@@ -856,7 +856,7 @@ Note: downloaded files live in `~/.local/share/unim/models/`, and a file with th
 
 **Symptom**: you turn voice input on and the voice bar says "No voice model yet / Click to download in Settings" (「음성 모델이 없어요 / 눌러서 설정에서 받기」 on a Korean system). Or a model download ends with an error.
 
-**Fix**: click the bar to open the settings app (or open it yourself), go to the General page, the Voice Input card, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). The `unim-cli` commands do not exist on Windows; use the settings app.
+**Fix**: click the bar to open the settings app (or open it yourself), go to the Voice Input page, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). The `unim-cli` commands do not exist on Windows; use the settings app.
 
 If the download fails, the settings app shows one of the messages below. They mean the same as on Linux.
 
