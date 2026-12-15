@@ -113,11 +113,12 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
     if let Some(mono) = fc_match_family("monospace") {
         ui.set_mono_font_family(mono.into());
     }
-    // Windows: 한글 UI 는 맑은 고딕(설정 앱과 같다). 고정폭은 Consolas — 한글 글꼴로
-    // 대체되면 역슬래시가 ₩ 로 그려진다.
+    // Windows: 라틴 문자는 Segoe UI, 한글은 시스템 대체 글꼴(맑은 고딕)로 그린다. 맑은 고딕을
+    // 기본 글꼴로 두면 역슬래시(U+005C)가 ₩ 로 그려져 자판의 역슬래시 키와 규칙 표시가
+    // 틀려 보인다. 고정폭은 Consolas.
     #[cfg(windows)]
     {
-        ui.set_ui_font_family("Malgun Gothic".into());
+        ui.set_ui_font_family("Segoe UI".into());
         ui.set_mono_font_family("Consolas".into());
     }
 

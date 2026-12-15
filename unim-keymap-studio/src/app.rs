@@ -935,6 +935,19 @@ fn action(app: &Shared, name: &str) {
 }
 
 /// 자식 프로세스를 띄우고, 끝나면 거두는 스레드를 붙인다(좀비 방지).
+/// 파일 선택 창의 시작 폴더. Windows 는 지정하지 않으면 작업 폴더(시작 메뉴에서는 설치 폴더)
+/// 에서 열리므로 문서 폴더를 준다. 그 밖은 포털이 고르는 기본값을 따른다.
+fn with_start_dir(d: rfd::AsyncFileDialog) -> rfd::AsyncFileDialog {
+    #[cfg(windows)]
+    if let Some(docs) = std::env::var_os("USERPROFILE")
+        .map(|h| std::path::PathBuf::from(h).join("Documents"))
+        .filter(|p| p.is_dir())
+    {
+        return d.set_directory(docs);
+    }
+    d
+}
+
 /// UNIM 설정 앱 실행 파일. Windows 는 설치 폴더(이 exe 와 같은 곳)의 unim-settings.exe,
 /// 그 밖은 PATH 의 unim-settings.
 fn settings_program() -> std::path::PathBuf {
@@ -1622,8 +1635,9 @@ fn export_json(app: &Shared) {
         }
     };
     let w = Rc::downgrade(app);
-    let dialog = rfd::AsyncFileDialog::new()
+    let dialog = with_start_dir(rfd::AsyncFileDialog::new())
         .set_title(t!("menu_export_json").to_string())
+        .add_filter("JSON", &["json"])
         .set_file_name(format!("{name}.json"));
     open_dialog(app, Ctx::FileDialog, dlg::FILE_WAIT);
     let _ = slint::spawn_local(async move {
@@ -1641,7 +1655,7 @@ fn export_json(app: &Shared) {
 
 fn import_json(app: &Shared) {
     let w = Rc::downgrade(app);
-    let dialog = rfd::AsyncFileDialog::new()
+    let dialog = with_start_dir(rfd::AsyncFileDialog::new())
         .set_title(t!("menu_import_json").to_string())
         .add_filter("JSON", &["json"]);
     open_dialog(app, Ctx::FileDialog, dlg::FILE_WAIT);
