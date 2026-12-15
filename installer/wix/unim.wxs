@@ -253,6 +253,16 @@
                   KeyPath="yes" />
           </Component>
 
+          <!-- 타자 연습 (Slint). 시작 메뉴에서 실행한다. -->
+          <Component Id="UnimTypingPracticeExe"
+                     Guid="EEECFF4F-4113-4013-B9E9-C8D6B9E0013A"
+                     Win64="yes">
+            <File Id="unim_typing_practice_exe"
+                  Name="unim-typing-practice.exe"
+                  Source="$(var.WIN_OUT_DIR)\unim-typing-practice.exe"
+                  KeyPath="yes" />
+          </Component>
+
           <!-- 키맵 스튜디오 (Slint). 자판을 보고 편집해 사용자 자판 폴더에 저장한다.
                시작 메뉴에서 실행한다. -->
           <Component Id="UnimKeymapStudioExe"
@@ -397,6 +407,13 @@
                       WorkingDirectory="INSTALLDIR"
                       Icon="unim.ico"
                       IconIndex="0" />
+            <Shortcut Id="UnimTypingPracticeShortcut"
+                      Name="UNIM Typing Practice"
+                      Description="UNIM typing practice (WPM, accuracy, heatmap)"
+                      Target="[INSTALLDIR]unim-typing-practice.exe"
+                      WorkingDirectory="INSTALLDIR"
+                      Icon="unim.ico"
+                      IconIndex="0" />
             <Shortcut Id="UnimKeymapStudioShortcut"
                       Name="UNIM Keymap Studio"
                       Description="View and edit UNIM keyboard layouts"
@@ -432,6 +449,7 @@
       <ComponentRef Id="UnimTsfDll" />
       <ComponentRef Id="UnimTsfDll32" />
       <ComponentRef Id="UnimTsfSettingsExe" />
+      <ComponentRef Id="UnimTypingPracticeExe" />
       <ComponentRef Id="UnimKeymapStudioExe" />
       <ComponentRef Id="UnimPopupWinExe" />
       <ComponentRef Id="UnimCliExe" />

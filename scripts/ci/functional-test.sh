@@ -159,6 +159,7 @@ declare -A APP_DIR=(
     [qt5]="tests/unim-test-qt"
     [qt6]="tests/unim-test-qt"
     [xim]="tests/unim-test-xim"
+    [gtk3-xim]="tests/unim-test-gtk3"
 )
 
 BUILD_FAILED=0
@@ -166,7 +167,7 @@ declare -A DIRS_DONE=()
 for app in "${APPS[@]}"; do
     dir="${APP_DIR[$app]:-}"
     if [ -z "$dir" ]; then
-        echo "❌ 알 수 없는 앱: $app (gtk3|gtk4|qt5|qt6|xim)"
+        echo "❌ 알 수 없는 앱: $app (gtk3|gtk4|qt5|qt6|xim|gtk3-xim)"
         exit 1
     fi
     [ -n "${DIRS_DONE[$dir]:-}" ] && continue
@@ -214,6 +215,13 @@ export XDG_CACHE_HOME="$ISO/cache"
 export UNIM_CONFIG_DIR="$ISO/config/unim"
 export UNIM_DATA_DIR="$ISO/data/unim"
 export UNIM_CACHE_DIR="$ISO/cache/unim"
+# 실사용 설정으로 재현할 때: UNIM_FUNCTEST_SEED_CONFIG=<config.yaml> 을 격리 설정 폴더에 복사한다
+# (원본은 건드리지 않는다). 시나리오의 layout 지정은 그대로 덮어쓴다.
+if [ -n "${UNIM_FUNCTEST_SEED_CONFIG:-}" ] && [ -f "$UNIM_FUNCTEST_SEED_CONFIG" ]; then
+    # 데몬은 UNIM_CONFIG_DIR 아래 unim/config.yaml 을 읽는다.
+    mkdir -p "$UNIM_CONFIG_DIR/unim"
+    cp "$UNIM_FUNCTEST_SEED_CONFIG" "$UNIM_CONFIG_DIR/unim/config.yaml"
+fi
 
 # 로컬 개발 모드(UNIM_DAEMON_BIN 오버라이드 — make check-runtime-x11) —
 # IM 모듈도 패키지 설치본이 아니라 unim-frontends/*/build/ 의 로컬 산출물을
@@ -329,7 +337,7 @@ INNER
 chmod +x "$RUN_SCRIPT"
 
 NEED_XIM=0
-for app in "${APPS[@]}"; do [ "$app" = xim ] && NEED_XIM=1; done
+for app in "${APPS[@]}"; do case "$app" in xim|*-xim) NEED_XIM=1 ;; esac; done
 
 # ── 4. harness.py 실행 ───────────────────────────────────────────────────
 SCENARIO_ARGS=()

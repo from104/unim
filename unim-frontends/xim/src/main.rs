@@ -115,6 +115,9 @@ fn main() {
             server.conn().flush().ok();
         }
 
+        // PeWindow(Xlib 연결)의 Expose 등을 처리한다 — x11rb 쪽으로는 오지 않는다.
+        unim_handler.pump_pe_window_events();
+
         let event = match server.conn().poll_for_event() {
             Ok(Some(event)) => event,
             Ok(None) => {

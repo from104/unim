@@ -2,7 +2,7 @@
 name = "unim-typing-practice"
 version.workspace = true
 edition = "2021"
-description = "UNIM Typing Practice - WPM/accuracy/heatmap on any Hangul keymap (GTK4)"
+description = "UNIM Typing Practice - WPM/accuracy/heatmap on any Hangul keymap (Slint)"
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
@@ -13,13 +13,44 @@ path = "src/main.rs"
 
 [dependencies]
 unim = { path = ".." }
-unim-keymap-common = { path = "../unim-keymap-common", features = ["gtk"] }
-unim-dbus = { path = "../unim-dbus" }
 
-gtk4 = { version = "0.9", features = ["v4_10"] }
-libadwaita = { version = "0.7", features = ["v1_4"] }
-
-# DBus 가용성 확인용 — blocking 짧은 호출만 사용.
-zbus = { version = "4", default-features = false, features = ["blocking"] }
+chrono = "0.4"
+slint = { version = "1", default-features = false, features = [
+    "std",
+    "backend-winit",
+    "renderer-skia",
+    "accessibility",
+    "compat-1-2",
+] }
+# winit 이벤트 선처리(Tab·단축키·붙여넣기 차단)·IME 재설정에 쓴다. 버전은 slint 와 같아야 한다.
+i-slint-backend-winit = { version = "1.12", default-features = false, features = [
+    "renderer-skia",
+] }
 
 rust-i18n = "3"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+unim-dbus = { path = "../unim-dbus" }
+# DBus 가용성 확인·자판 조회·파일 포털용 — blocking 짧은 호출만 사용.
+zbus = { version = "4", default-features = false, features = ["blocking"] }
+i-slint-backend-winit = { version = "1.12", default-features = false, features = [
+    "renderer-skia",
+    "wayland",
+    "x11",
+] }
+
+# Windows: 파일 열기 대화상자(IFileOpenDialog).
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_System_Com",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_Common",
+] }
+
+[build-dependencies]
+slint-build = "1"
+
+# Windows exe 아이콘 리소스 + VERSIONINFO (unim-settings 와 같은 방식).
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "2"

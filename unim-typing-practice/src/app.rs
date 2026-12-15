@@ -1,375 +1,1254 @@
-//! 메인 윈도우 + 통합 CSS + 데몬 비활성 다이얼로그 (3-step).
+//! 연습·결과 화면 제어 — ui/app.slint 의 `AppWindow` 를 상태와 잇는다.
 //!
-//! DESIGN.md §6 WindowChrome 1:1.
-//! 시작 시 UNIM 데몬 가용성을 확인하여, 비활성화면 3-step 안내 dialog 만 띄우고 종료.
+//! GTK 판 practice_page.rs 의 동작을 그대로 옮겼다. 입력칸은 Slint `TextInput` 이고,
+//! 조합 중 글자(preedit)는 `input-preedit` 로 읽는다. 키·IME·마우스 이벤트는 winit 단계에서
+//! 먼저 받아(`on_winit_window_event`) Tab 줄 넘김·단축키·붙여넣기 차단·키 반짝임을 처리한다.
 
-use gtk4::glib;
-use gtk4::prelude::*;
-use gtk4::{self as gtk};
-use libadwaita::prelude::*;
-use libadwaita::{self as adw};
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
+use std::time::{Duration, Instant};
 
-use unim_keymap_common::keyboard_view::KEYBOARD_CSS;
+use i_slint_backend_winit::winit::event::{ElementState, Ime, MouseButton, WindowEvent};
+use i_slint_backend_winit::winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
+use i_slint_backend_winit::winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
+use i_slint_backend_winit::{WinitWindowAccessor, WinitWindowEventResult};
+use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use unim::keystroke::profile::LayoutProfile;
 
-use crate::daemon_check;
-use crate::practice_page;
+use crate::active_layout;
+use crate::corpus::{self, CorpusEntry, CorpusKind, UserCorpus, USER_CORPUS_MAX_BYTES};
+use crate::keyboard::Keyboard;
+use crate::logic::*;
+use crate::practice_engine::{target_char_marks, CharMark, PracticeSession};
+use crate::{AppWindow, CharCell, CorpusItem, KeyCell, LineData};
 
-pub fn build_window(app: &adw::Application) {
-    if !daemon_check::is_daemon_running() {
-        show_daemon_inactive_window(app);
-        return;
-    }
+/// 키 반짝임 유지 시간.
+const FLASH_MS: u64 = 150;
+/// 토스트 표시 시간.
+const TOAST_MS: u64 = 3000;
+/// 자판 변경 감시 주기.
+const LAYOUT_POLL_SECS: u64 = 2;
 
-    let toast_overlay = adw::ToastOverlay::new();
-    let header = adw::HeaderBar::new();
-    let page = practice_page::build(toast_overlay.clone(), &header);
-
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    body.append(&page);
-    page.set_hexpand(true);
-    page.set_vexpand(true);
-    body.set_vexpand(true);
-
-    let outer = gtk::Box::new(gtk::Orientation::Vertical, 0);
-    outer.append(&header);
-    outer.append(&body);
-
-    toast_overlay.set_child(Some(&outer));
-
-    // 창 크기 고정 — 사용자 실측치 968×756 GDK 논리 px (scale=2 HiDPI).
-    // resizable(false) 로 모든 환경에서 동일 시각 비율 유지.
-    let window = adw::ApplicationWindow::builder()
-        .application(app)
-        .title(&*rust_i18n::t!("app_title"))
-        .default_width(968)
-        .default_height(756)
-        .resizable(false)
-        .content(&toast_overlay)
-        .build();
-
-    apply_css();
-    window.present();
+thread_local! {
+    static CTRL: RefCell<std::rc::Weak<Ctrl>> = const { RefCell::new(std::rc::Weak::new()) };
 }
 
-/// 데몬 비활성 안내 — 앱이 즉시 종료되지 않도록 작은 호스트 창을 두고
-/// 그 위에 dialog 를 띄운다. 창이 닫히면(= 닫기 응답) 앱이 종료된다.
-fn show_daemon_inactive_window(app: &adw::Application) {
-    apply_css();
-    let status = adw::StatusPage::builder()
-        .icon_name("dialog-warning-symbolic")
-        .title(&*rust_i18n::t!("dialog_unim_inactive_title"))
-        .build();
-    let window = adw::ApplicationWindow::builder()
-        .application(app)
-        .title(&*rust_i18n::t!("app_title"))
-        .default_width(520)
-        .default_height(360)
-        .content(&status)
-        .build();
-    window.present();
-    show_daemon_inactive_dialog(&window);
+struct State {
+    profile: LayoutProfile,
+    layout_code: String,
+    en_code: String,
+    en_profile: Option<LayoutProfile>,
+    subtitle: String,
+    entries: Vec<CorpusEntry>,
+    selected: usize,
+    lines: Vec<String>,
+    line_idx: usize,
+    session: Option<PracticeSession>,
+    finished: bool,
+    practice_kb: Keyboard,
+    heat_kb: Keyboard,
 }
 
-/// 데몬 비활성 dialog — DESIGN.md §9 stepped variant.
-/// MessageDialog (heading + body) + custom extra_child(3-step) + 닫고 종료 / 도움말 버튼.
-/// 도움말은 앱을 끝내지 않고 도움말을 연 뒤, 그 도움말이 닫히면 이 안내로 돌아온다.
-fn show_daemon_inactive_dialog(window: &adw::ApplicationWindow) {
-    let dialog = adw::MessageDialog::builder()
-        .heading(&*rust_i18n::t!("dialog_unim_inactive_title"))
-        .body(&*rust_i18n::t!("dialog_unim_inactive_body"))
-        .modal(true)
-        .transient_for(window)
-        .build();
+pub struct Ctrl {
+    ui: slint::Weak<AppWindow>,
+    st: RefCell<State>,
+    lines_model: Rc<VecModel<LineData>>,
+    practice_keys: Rc<VecModel<KeyCell>>,
+    heat_keys: Rc<VecModel<KeyCell>>,
+    corpora: Rc<VecModel<CorpusItem>>,
+    tick: Timer,
+    toast_timer: Timer,
+    tab_pending: Cell<bool>,
+    late_commit: RefCell<Option<(String, Instant)>>,
+    modifiers: Cell<ModifiersState>,
+    pressed: RefCell<HashSet<KeyCode>>,
+    /// 세션을 새로 시작할 때마다 오른다 — 지연 타이머가 옛 세션에 손대지 않게 한다.
+    session_gen: Cell<u64>,
+    /// 키 칸별 반짝임 세대 — 연타 때 앞선 타이머가 뒤 반짝임을 일찍 끄지 않게 한다.
+    flash_gen: RefCell<HashMap<usize, u64>>,
+    eval_scheduled: Cell<bool>,
+    /// 파일 고르기 창이 떠 있는 동안 참.
+    picking_file: Cell<bool>,
+    /// 지문 목록의 연필·휴지통으로 고른 대상(없으면 지금 지문).
+    pending_target: RefCell<Option<UserCorpus>>,
+}
 
-    // 상단 아이콘 (extra_child 의 첫 위젯).
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    body.set_margin_top(8);
+/// 단축키 판정용 키. 글자 키는 자판이 주는 논리 글자(라틴 소문자)로, 라틴 글자가 아니면
+/// 물리 위치(QWERTY)로 읽는다 — Dvorak 같은 자판에서도 Ctrl+V 가 V 글자로 잡힌다.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum K {
+    Ch(char),
+    Named(NamedKey),
+    Other,
+}
 
-    // 3-step 가이드.
-    for (n, title_key, body_key) in [
-        ("1", "dialog_step_1_title", "dialog_step_1_body"),
-        ("2", "dialog_step_2_title", "dialog_step_2_body"),
-        ("3", "dialog_step_3_title", "dialog_step_3_body"),
-    ] {
-        let step = make_dialog_step(
-            n,
-            &rust_i18n::t!(title_key),
-            &rust_i18n::t!(body_key),
-        );
-        body.append(&step);
+fn shortcut_key(logical: &Key, code: KeyCode) -> K {
+    match logical {
+        Key::Character(s) => {
+            let mut it = s.chars();
+            match (it.next(), it.next()) {
+                (Some(c), None) if c.is_ascii_alphanumeric() => K::Ch(c.to_ascii_lowercase()),
+                _ => physical_char(code).map(K::Ch).unwrap_or(K::Other),
+            }
+        }
+        Key::Named(n) => K::Named(*n),
+        _ => physical_char(code).map(K::Ch).unwrap_or(K::Other),
     }
-    dialog.set_extra_child(Some(&body));
+}
 
-    dialog.add_response("help", &rust_i18n::t!("dialog_btn_help"));
-    dialog.add_response("close", &rust_i18n::t!("dialog_btn_close"));
-    dialog.set_response_appearance("close", adw::ResponseAppearance::Suggested);
-    dialog.set_default_response(Some("close"));
-    dialog.set_close_response("close");
+fn physical_char(code: KeyCode) -> Option<char> {
+    use KeyCode as C;
+    Some(match code {
+        C::KeyA => 'a', C::KeyB => 'b', C::KeyC => 'c', C::KeyD => 'd', C::KeyE => 'e',
+        C::KeyF => 'f', C::KeyG => 'g', C::KeyH => 'h', C::KeyI => 'i', C::KeyJ => 'j',
+        C::KeyK => 'k', C::KeyL => 'l', C::KeyM => 'm', C::KeyN => 'n', C::KeyO => 'o',
+        C::KeyP => 'p', C::KeyQ => 'q', C::KeyR => 'r', C::KeyS => 's', C::KeyT => 't',
+        C::KeyU => 'u', C::KeyV => 'v', C::KeyW => 'w', C::KeyX => 'x', C::KeyY => 'y',
+        C::KeyZ => 'z', C::Digit1 => '1', C::Digit2 => '2',
+        _ => return None,
+    })
+}
 
-    let win = window.clone();
-    dialog.connect_response(None, move |dlg, resp| {
-        dlg.close();
-        if resp == "help" {
-            let help = practice_page::show_help_dialog(&win);
-            let win2 = win.clone();
-            help.connect_close_request(move |_| {
-                show_daemon_inactive_dialog(&win2);
-                glib::Propagation::Proceed
+pub fn build(ui: &AppWindow) -> Rc<Ctrl> {
+    let (layout_code, profile) = active_layout::load_active_profile();
+    let (en_code, en_profile) = active_layout::load_active_english_profile();
+    let subtitle = layout_subtitle(&layout_code, &profile, &en_code, en_profile.as_ref());
+    let practice_kb = Keyboard::new(Some(&profile), en_profile.as_ref());
+    let heat_kb = Keyboard::new(Some(&profile), en_profile.as_ref());
+
+    let ctrl = Rc::new(Ctrl {
+        ui: ui.as_weak(),
+        lines_model: Rc::new(VecModel::default()),
+        practice_keys: Rc::new(VecModel::from(practice_kb.cells.clone())),
+        heat_keys: Rc::new(VecModel::from(heat_kb.cells.clone())),
+        corpora: Rc::new(VecModel::default()),
+        st: RefCell::new(State {
+            profile,
+            layout_code,
+            en_code,
+            en_profile,
+            subtitle: subtitle.clone(),
+            entries: Vec::new(),
+            selected: 0,
+            lines: Vec::new(),
+            line_idx: 0,
+            session: None,
+            finished: false,
+            practice_kb,
+            heat_kb,
+        }),
+        tick: Timer::default(),
+        toast_timer: Timer::default(),
+        tab_pending: Cell::new(false),
+        late_commit: RefCell::new(None),
+        modifiers: Cell::new(ModifiersState::empty()),
+        pressed: RefCell::new(HashSet::new()),
+        session_gen: Cell::new(0),
+        flash_gen: RefCell::new(HashMap::new()),
+        eval_scheduled: Cell::new(false),
+        picking_file: Cell::new(false),
+        pending_target: RefCell::new(None),
+    });
+    CTRL.with(|c| *c.borrow_mut() = Rc::downgrade(&ctrl));
+
+    ui.set_subtitle(subtitle.into());
+    ui.set_lines(ModelRc::from(ctrl.lines_model.clone()));
+    ui.set_practice_keys(ModelRc::from(ctrl.practice_keys.clone()));
+    ui.set_heat_keys(ModelRc::from(ctrl.heat_keys.clone()));
+    ui.set_corpora(ModelRc::from(ctrl.corpora.clone()));
+    ctrl.rebuild_corpora(None);
+
+    wire_callbacks(ui, &ctrl);
+    wire_window_events(ui, &ctrl);
+    ctrl.start_layout_watch();
+    ctrl.start_session();
+    ctrl
+}
+
+fn with_ctrl(f: impl FnOnce(&Rc<Ctrl>)) {
+    // 대여는 곧바로 놓고(upgrade 만 하고) 그 바깥에서 부른다.
+    if let Some(ctrl) = CTRL.with(|c| c.borrow().upgrade()) {
+        f(&ctrl);
+    }
+}
+
+fn wire_callbacks(ui: &AppWindow, ctrl: &Rc<Ctrl>) {
+    let w = Rc::downgrade(ctrl);
+    macro_rules! on {
+        ($setter:ident, |$c:ident $(, $arg:ident)*| $body:expr) => {{
+            let w = w.clone();
+            ui.$setter(move |$($arg),*| {
+                if let Some($c) = w.upgrade() {
+                    $body
+                }
             });
-        } else {
-            // 호스트 창을 닫으면 마지막 창이므로 앱이 종료된다.
-            win.close();
+        }};
+    }
+    on!(on_corpus_selected, |c, idx| c.select_corpus(idx.max(0) as usize));
+    on!(on_restart, |c| {
+        c.start_session();
+    });
+    on!(on_copy_result, |c| c.copy_result());
+    on!(on_import_file, |c| c.import_file());
+    on!(on_import_clipboard, |c| c.import_clipboard());
+    on!(on_request_rename, |c| c.request_rename(None));
+    on!(on_request_delete, |c| c.request_delete(None));
+    on!(on_request_rename_at, |c, idx| c.request_rename(Some(idx.max(0) as usize)));
+    on!(on_request_delete_at, |c, idx| c.request_delete(Some(idx.max(0) as usize)));
+    on!(on_confirm_rename, |c, name| c.confirm_rename(name.as_str()));
+    on!(on_confirm_delete, |c| c.confirm_delete());
+    on!(on_input_edited, |c| {
+        if c.practice_active() {
+            c.schedule_evaluate()
         }
     });
-    dialog.present();
+    on!(on_input_accepted, |c| {
+        if c.practice_active() {
+            c.on_enter()
+        }
+    });
+    on!(on_view_changed, |c, v| c.on_view_changed(v));
+    on!(on_start_drag, |c| c.start_drag());
+    ui.on_open_settings(|| {
+        crate::platform::open_settings();
+    });
+    ui.on_close_window(|| {
+        let _ = slint::quit_event_loop();
+    });
 }
 
-/// 한 step 위젯 — 22×22 라운드 번호 + title/body.
-fn make_dialog_step(n: &str, title: &str, body: &str) -> gtk::Box {
-    let row = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-    row.set_halign(gtk::Align::Fill);
-
-    let num = gtk::Label::builder()
-        .label(n)
-        .css_classes(["typing-dialog-step-num"])
-        .halign(gtk::Align::Center)
-        .valign(gtk::Align::Center)
-        .width_request(22)
-        .height_request(22)
-        .build();
-    row.append(&num);
-
-    let texts = gtk::Box::new(gtk::Orientation::Vertical, 2);
-    texts.set_hexpand(true);
-    let t = gtk::Label::builder()
-        .label(title)
-        .css_classes(["typing-dialog-step-title"])
-        .xalign(0.0)
-        .build();
-    let b = gtk::Label::builder()
-        .label(body)
-        .css_classes(["typing-dialog-step-body", "dim-label"])
-        .xalign(0.0)
-        .wrap(true)
-        .build();
-    texts.append(&t);
-    texts.append(&b);
-    row.append(&texts);
-
-    row
+/// winit 이벤트를 Slint 보다 먼저 본다.
+fn wire_window_events(ui: &AppWindow, ctrl: &Rc<Ctrl>) {
+    let w = Rc::downgrade(ctrl);
+    ui.window().on_winit_window_event(move |_, ev| {
+        let Some(c) = w.upgrade() else {
+            return WinitWindowEventResult::Propagate;
+        };
+        c.on_window_event(ev)
+    });
 }
 
-fn apply_css() {
-    let provider = gtk::CssProvider::new();
-    let combined = format!(
-        r#"
-/* keymap-cell — 키맵 그리드(히트맵) 위젯 보존. */
-button.keymap-cell {{
-    font-family: "JetBrains Mono", "D2Coding", monospace;
-    padding: 4px;
-}}
-button.keymap-cell-selected {{
-    background: alpha(@accent_bg_color, 0.35);
-    border: 2px solid @accent_color;
-}}
+impl Ctrl {
+    fn ui(&self) -> Option<AppWindow> {
+        self.ui.upgrade()
+    }
 
-/* ─── Cards ──────────────────────────────────────────────────────── */
-.typing-card,
-.typing-target-card,
-.typing-keyboard-card {{
-    background: @card_bg_color;
-    border: 1px solid alpha(@borders, 0.6);
-    border-radius: 12px;
-    box-shadow: 0 1px 2px alpha(black, 0.04);
-}}
-/* TargetCard padding 14 0 — 줄 단위 row 자체에 좌우 padding 적용. */
-.typing-target-card {{ padding: 14px 0; }}
-/* Keyboard card — cardBgSoft (시안 다크 #222 / 라이트 #f3f3f0).
- * 아래쪽 안쪽 패딩 0 — 키맵 마지막 행이 카드 하단에 닿음 (사용자 요구). */
-.typing-keyboard-card {{
-    background: alpha(@window_fg_color, 0.05);
-    border: 1px solid alpha(@borders, 0.5);
-    border-radius: 14px;
-    padding: 12px 12px 0 12px;
-}}
+    // ── 창 이벤트 ───────────────────────────────────────────────────────
 
-/* ─── TargetLine ─────────────────────────────────────────────────── */
-.typing-target-line {{
-    padding: 8px 18px 8px 14px;
-    transition: background 200ms ease;
-    border-left: 3px solid transparent;
-}}
-.typing-target-line.typing-line-current {{
-    background: alpha(@accent_color, 0.10);
-    border-left-color: @accent_color;
-}}
-.typing-target-line-label {{
-    font-family: "JetBrains Mono", "D2Coding", monospace;
-    font-size: 16pt;
-}}
-.typing-line-check {{ color: alpha(@window_fg_color, 0.4); }}
+    fn on_window_event(self: &Rc<Self>, ev: &WindowEvent) -> WinitWindowEventResult {
+        use WinitWindowEventResult::{PreventDefault, Propagate};
+        let Some(ui) = self.ui() else { return Propagate };
+        if debug_events() {
+            match ev {
+                WindowEvent::Ime(_) | WindowEvent::KeyboardInput { .. } => eprintln!("[tp] {ev:?}"),
+                _ => {}
+            }
+        }
+        match ev {
+            WindowEvent::ModifiersChanged(m) => {
+                self.modifiers.set(m.state());
+                Propagate
+            }
+            WindowEvent::Focused(false) => {
+                // 창 밖에서 뗀 키는 오지 않는다 — 눌림 상태를 비운다.
+                self.modifiers.set(ModifiersState::empty());
+                self.pressed.borrow_mut().clear();
+                Propagate
+            }
+            WindowEvent::Ime(ime) => {
+                if let Ime::Commit(text) = ime {
+                    // Tab 대체 경로가 이미 덧붙인 조합 글자가 뒤늦게 확정되면 삼킨다.
+                    let mut slot = self.late_commit.borrow_mut();
+                    if let Some((appended, at)) = slot.as_ref() {
+                        let age = at.elapsed();
+                        if should_swallow_late_commit(appended, age, text) {
+                            *slot = None;
+                            return PreventDefault;
+                        }
+                        if age >= Duration::from_millis(LATE_COMMIT_SWALLOW_MS) {
+                            *slot = None;
+                        }
+                    }
+                }
+                // Slint 가 이 이벤트를 반영한 뒤(글·조합 글자 갱신 후) 평가한다.
+                // 이름 변경 칸에서 친 글은 연습과 무관하다.
+                if self.practice_active() {
+                    self.schedule_evaluate();
+                }
+                Propagate
+            }
+            WindowEvent::MouseInput { button: MouseButton::Middle, .. } => {
+                // 중간 클릭(primary selection) 붙여넣기 차단.
+                if ui.get_rename_open() {
+                    Propagate
+                } else {
+                    PreventDefault
+                }
+            }
+            WindowEvent::KeyboardInput { event, is_synthetic: false, .. } => {
+                let PhysicalKey::Code(code) = event.physical_key else {
+                    return Propagate;
+                };
+                if event.state == ElementState::Released {
+                    // 입력기가 누름을 가져간 키(조합 키)는 뗌만 온다 — 그때 반짝인다.
+                    if !self.pressed.borrow_mut().remove(&code) {
+                        self.flash(code);
+                    }
+                    return Propagate;
+                }
+                if !event.repeat {
+                    self.pressed.borrow_mut().insert(code);
+                    self.flash(code);
+                }
+                let key = shortcut_key(&event.key_without_modifiers(), code);
+                self.on_key_pressed(&ui, key, code)
+            }
+            _ => Propagate,
+        }
+    }
 
-/* ─── InputField (1.5px accent + 4px ring) ────────────────────────── */
-.typing-input-card {{
-    background: @card_bg_color;
-    border: 1.5px solid @accent_color;
-    border-radius: 12px;
-    padding: 10px 14px;
-    box-shadow: 0 0 0 4px alpha(@accent_color, 0.10);
-}}
-entry.typing-input {{
-    background: transparent;
-    border: none;
-    box-shadow: none;
-    padding: 0;
-    font-family: "JetBrains Mono", "D2Coding", monospace;
-    font-size: 16pt;
-}}
-entry.typing-input text {{
-    font-family: inherit;
-    font-size: inherit;
-    background: transparent;
-}}
-.typing-ime-chip {{
-    font-family: "JetBrains Mono", monospace;
-    font-size: 9pt;
-    color: alpha(@window_fg_color, 0.6);
-    border: 1px solid alpha(@borders, 0.6);
-    border-radius: 4px;
-    padding: 2px 6px;
-}}
+    fn on_key_pressed(self: &Rc<Self>, ui: &AppWindow, key: K, code: KeyCode) -> WinitWindowEventResult {
+        use WinitWindowEventResult::{PreventDefault, Propagate};
+        let m = self.modifiers.get();
+        let ctrl = m.control_key();
+        let shift = m.shift_key();
+        let alt = m.alt_key();
+        let named = |n: NamedKey| key == K::Named(n);
 
-/* ─── Card label (uppercase) ─────────────────────────────────────── */
-.typing-card-label {{
-    font-size: 9pt;
-    font-weight: 500;
-    letter-spacing: 0.04em;
-}}
+        // 붙여넣기 차단 — 직접 친 키만 측정한다. 이름 변경 칸에서는 허용.
+        // 논리 글자 V 와 물리 V 자리를 모두 막는다(자판이 바뀌어도 새지 않게).
+        let is_paste = (ctrl && !shift && (key == K::Ch('v') || code == KeyCode::KeyV))
+            || (shift && !ctrl && (named(NamedKey::Insert) || code == KeyCode::Insert))
+            || named(NamedKey::Paste)
+            || code == KeyCode::Paste;
+        if is_paste && !ui.get_rename_open() {
+            return PreventDefault;
+        }
 
-/* ─── Numeric ─────────────────────────────────────────────────────── */
-.typing-numeric-prominent {{
-    font-family: "JetBrains Mono", "D2Coding", monospace;
-    font-size: 18pt;
-    font-weight: 700;
-    font-feature-settings: "tnum";
-}}
-.typing-numeric-small {{
-    font-family: "JetBrains Mono", "D2Coding", monospace;
-    font-size: 9pt;
-    font-weight: 600;
-}}
+        if ui.get_any_dialog() {
+            if named(NamedKey::Escape) {
+                ui.set_help_open(false);
+                ui.set_rename_open(false);
+                ui.set_delete_open(false);
+                return PreventDefault;
+            }
+            // 대화상자 키(Enter 등)는 대화상자 쪽 FocusScope·입력칸이 받는다.
+            return Propagate;
+        }
 
-/* ─── StatCell ────────────────────────────────────────────────────── */
-.typing-stat-value {{
-    font-family: "JetBrains Mono", "D2Coding", monospace;
-    font-size: 18pt;
-    font-weight: 700;
-    font-feature-settings: "tnum";
-}}
-.typing-stat-unit {{
-    font-size: 9pt;
-    font-weight: 600;
-    color: alpha(@window_fg_color, 0.6);
-    letter-spacing: 0.04em;
-}}
-.typing-stat-label {{
-    font-size: 9pt;
-    color: alpha(@window_fg_color, 0.6);
-}}
-.typing-stat-correct {{ color: @accent_color; }}
-.typing-stat-wrong   {{ color: #d24e15; }}
+        if alt {
+            return Propagate;
+        }
+        let handled = match (ctrl, shift, key) {
+            (false, false, K::Named(NamedKey::F1)) => {
+                ui.set_help_open(true);
+                true
+            }
+            (false, false, K::Named(NamedKey::F2)) => {
+                self.request_rename(None);
+                true
+            }
+            (false, false, K::Named(NamedKey::F4)) => {
+                ui.invoke_open_corpus_list();
+                true
+            }
+            (false, false, K::Named(NamedKey::F10)) => {
+                ui.invoke_open_menu();
+                true
+            }
+            (false, false, K::Named(NamedKey::Escape)) if !ui.get_input_focused() && ui.get_view() == 0 => {
+                // 단추에 가 있던 키보드 초점을 입력칸으로 되돌린다. Esc 자체는 흘려보내
+                // 열린 지문 목록·메뉴가 먼저 닫히게 한다.
+                self.focus_input_later();
+                false
+            }
+            (true, false, K::Ch('r')) => {
+                self.start_session();
+                true
+            }
+            (true, true, K::Ch('c')) => {
+                self.copy_result();
+                true
+            }
+            (true, false, K::Ch('1')) => {
+                ui.set_view(0);
+                self.on_view_changed(0);
+                true
+            }
+            (true, false, K::Ch('2')) => {
+                ui.set_view(1);
+                self.on_view_changed(1);
+                true
+            }
+            (true, false, K::Ch('o')) => {
+                self.import_file();
+                true
+            }
+            (true, true, K::Ch('v')) => {
+                self.import_clipboard();
+                true
+            }
+            (true, true, K::Named(NamedKey::Delete)) => {
+                self.request_delete(None);
+                true
+            }
+            (false, false, K::Named(NamedKey::Tab)) if self.practice_active() && ui.get_input_focused() => {
+                self.on_tab(ui);
+                true
+            }
+            (false, false, K::Named(NamedKey::Backspace)) => {
+                let has_text =
+                    !ui.get_input_text().is_empty() || !ui.get_input_preedit().is_empty();
+                if has_text && ui.get_input_focused() && self.practice_active() {
+                    if let Some(s) = self.st.borrow_mut().session.as_mut() {
+                        s.backspace_count += 1;
+                    }
+                }
+                false
+            }
+            _ => false,
+        };
+        if handled {
+            // 단축키로 다른 동작을 했으면 열린 목록·메뉴를 닫는다(F4·F10 은 여는 키).
+            if !matches!(key, K::Named(NamedKey::F4 | NamedKey::F10)) {
+                ui.invoke_close_popups();
+            }
+            PreventDefault
+        } else {
+            Propagate
+        }
+    }
 
-/* ─── ProgressCard 20-seg ─────────────────────────────────────────── */
-.typing-progress-seg {{
-    background: alpha(@window_fg_color, 0.15);
-    border: 1px solid alpha(@borders, 1.0);
-    border-radius: 2px;
-    min-height: 6px;
-}}
-.typing-progress-seg-filled {{
-    background: @accent_color;
-    border-color: transparent;
-}}
-.typing-progress-seg-partial {{
-    background: alpha(@accent_color, 0.40);
-    border-color: alpha(@accent_color, 0.5);
-}}
+    /// 연습 입력이 살아 있는가 — 연습 화면이고 대화상자가 없다.
+    fn practice_active(&self) -> bool {
+        self.ui().is_some_and(|ui| ui.get_view() == 0 && !ui.get_any_dialog())
+    }
 
-/* ─── IMEWarning card ─────────────────────────────────────────────── */
-.typing-ime-warn-card {{
-    background: alpha(#d24e15, 0.10);
-    border: 1px solid alpha(#d24e15, 0.18);
-    border-radius: 10px;
-    padding: 10px 12px;
-}}
-.typing-ime-warn-icon  {{ color: #d24e15; }}
-.typing-ime-warn-title {{ font-weight: 600; font-size: 9pt; }}
-.typing-ime-warn-body  {{ font-size: 9pt; }}
+    /// Tab: 줄을 강제로 닫는다. 조합 중 글자가 남아 있으면 입력기의 확정을 잠깐 기다린 뒤,
+    /// 확정이 오지 않았으면 그 글자를 직접 덧붙여 센다(GTK 판과 같은 규칙).
+    fn on_tab(self: &Rc<Self>, ui: &AppWindow) {
+        if self.tab_pending.get() {
+            return;
+        }
+        let before = ui.get_input_text().to_string();
+        let pre = ui.get_input_preedit().to_string();
+        if pre.is_empty() {
+            self.try_advance(&before, true);
+            return;
+        }
+        self.tab_pending.set(true);
+        let idx_at_press = self.st.borrow().line_idx;
+        let gen_at_press = self.session_gen.get();
+        let w = Rc::downgrade(self);
+        Timer::single_shot(Duration::from_millis(TAB_COMMIT_WAIT_MS), move || {
+            let Some(c) = w.upgrade() else { return };
+            if c.session_gen.get() != gen_at_press {
+                return;
+            }
+            c.tab_pending.set(false);
+            if c.st.borrow().line_idx != idx_at_press {
+                return;
+            }
+            let Some(ui) = c.ui() else { return };
+            let after = ui.get_input_text().to_string();
+            let text = resolve_tab_text(&before, &after, &pre);
+            if tab_appended_preedit(&before, &after) {
+                *c.late_commit.borrow_mut() = Some((pre.clone(), Instant::now()));
+                // 입력기가 확정하지 않은 조합 글자를 앱이 대신 셌다 — 입력기 조합 상태를
+                // 비운다(GTK 판 reset_im_context 대응). 뒤늦은 확정은 late_commit 이 삼킨다.
+                ui.window().with_winit_window(|w| {
+                    w.set_ime_allowed(false);
+                    w.set_ime_allowed(true);
+                });
+            }
+            c.try_advance(&text, true);
+        });
+    }
 
-/* ─── BigStat (Result page) ───────────────────────────────────────── */
-.typing-big-value {{
-    font-family: "JetBrains Mono", "D2Coding", monospace;
-    font-size: 32pt;
-    font-weight: 700;
-    font-feature-settings: "tnum";
-    letter-spacing: -0.02em;
-}}
-.typing-big-unit {{
-    font-size: 10pt;
-    font-weight: 600;
-    color: alpha(@window_fg_color, 0.6);
-    letter-spacing: 0.04em;
-}}
-.typing-big-label {{
-    font-size: 10pt;
-    color: alpha(@window_fg_color, 0.6);
-}}
+    fn on_enter(self: &Rc<Self>) {
+        if let Some(ui) = self.ui() {
+            let text = ui.get_input_text().to_string();
+            self.try_advance(&text, true);
+        }
+    }
 
-/* ─── Pill button ─────────────────────────────────────────────────── */
-.typing-pill-btn {{
-    border-radius: 8px;
-    padding: 4px 14px;
-    font-size: 10pt;
-    font-weight: 600;
-}}
+    fn on_view_changed(self: &Rc<Self>, view: i32) {
+        if view == 0 {
+            self.focus_input_later();
+        }
+    }
 
-/* ─── 코퍼스 드롭다운 행 — 호버 시 수정/삭제 아이콘 노출 ─────────────── */
-.typing-corpus-row .typing-row-action {{
-    opacity: 0;
-    transition: opacity 120ms ease;
-    min-width: 24px;
-    min-height: 24px;
-    padding: 2px;
-}}
-.typing-corpus-row:hover .typing-row-action,
-row:hover .typing-corpus-row .typing-row-action,
-row:selected .typing-corpus-row .typing-row-action {{
-    opacity: 1;
-}}
-.typing-row-action-danger {{ color: #d24e15; }}
+    fn start_drag(&self) {
+        if let Some(ui) = self.ui() {
+            ui.window().with_winit_window(|w| {
+                let _ = w.drag_window();
+            });
+        }
+    }
 
-/* ─── 데몬 dialog 3-step ──────────────────────────────────────────── */
-.typing-dialog-step-num {{
-    background: alpha(@accent_color, 0.12);
-    color: @accent_color;
-    border-radius: 11px;
-    font-family: "JetBrains Mono", monospace;
-    font-size: 9pt;
-    font-weight: 700;
-}}
-.typing-dialog-step-title {{ font-size: 10pt; font-weight: 600; }}
-.typing-dialog-step-body  {{ font-size: 9pt; }}
+    fn focus_input_later(self: &Rc<Self>) {
+        let w = self.ui.clone();
+        Timer::single_shot(Duration::from_millis(0), move || {
+            if let Some(ui) = w.upgrade() {
+                if ui.get_view() == 0 && !ui.get_any_dialog() {
+                    ui.invoke_focus_input();
+                }
+            }
+        });
+    }
 
-{}
-"#,
-        KEYBOARD_CSS
-    );
-    provider.load_from_data(&combined);
-    if let Some(display) = gtk::gdk::Display::default() {
-        gtk::style_context_add_provider_for_display(
-            &display,
-            &provider,
-            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-        );
+    // ── 키 반짝임 ───────────────────────────────────────────────────────
+
+    fn flash(self: &Rc<Self>, code: KeyCode) {
+        let Some(idx) = self.st.borrow().practice_kb.index_of(code) else { return };
+        self.set_pressed(idx, true);
+        let gen = {
+            let mut g = self.flash_gen.borrow_mut();
+            let e = g.entry(idx).or_insert(0);
+            *e += 1;
+            *e
+        };
+        let w = Rc::downgrade(self);
+        Timer::single_shot(Duration::from_millis(FLASH_MS), move || {
+            if let Some(c) = w.upgrade() {
+                if c.flash_gen.borrow().get(&idx) == Some(&gen) {
+                    c.set_pressed(idx, false);
+                }
+            }
+        });
+    }
+
+    fn set_pressed(&self, idx: usize, on: bool) {
+        if let Some(mut cell) = self.practice_keys.row_data(idx) {
+            if cell.pressed != on {
+                cell.pressed = on;
+                self.practice_keys.set_row_data(idx, cell);
+            }
+        }
+    }
+
+    // ── 평가 ────────────────────────────────────────────────────────────
+
+    /// 이벤트 처리가 끝난 뒤 한 번 평가한다(winit 이벤트는 Slint 반영 전에 오므로).
+    fn schedule_evaluate(self: &Rc<Self>) {
+        // IME 이벤트와 edited 가 같은 입력으로 겹쳐 와도 한 번만 평가한다.
+        if self.eval_scheduled.replace(true) {
+            return;
+        }
+        let w = Rc::downgrade(self);
+        Timer::single_shot(Duration::from_millis(0), move || {
+            if let Some(c) = w.upgrade() {
+                c.eval_scheduled.set(false);
+                c.evaluate();
+            }
+        });
+    }
+
+    fn evaluate(self: &Rc<Self>) {
+        let Some(ui) = self.ui() else { return };
+        let committed = ui.get_input_text().to_string();
+        let pre = ui.get_input_preedit().to_string();
+        let combined = format!("{committed}{pre}");
+        if debug_events() {
+            eprintln!("[tp] eval {combined:?}");
+        }
+        let done = {
+            let mut st = self.st.borrow_mut();
+            if st.finished {
+                return;
+            }
+            let Some(sess) = st.session.as_mut() else { return };
+            let eval = sess.evaluate(&combined);
+            ui.set_progress(eval.progress as f32);
+            let target = sess.target_text();
+            pre.is_empty() && check_line_done(&target, &committed, false)
+        };
+        self.paint_current_line();
+        if done {
+            self.finalize_line(&committed);
+        }
+    }
+
+    fn try_advance(self: &Rc<Self>, text: &str, force: bool) -> bool {
+        let target = {
+            let st = self.st.borrow();
+            st.session.as_ref().map(|s| s.target_text()).unwrap_or_default()
+        };
+        if check_line_done(&target, text, force) {
+            self.finalize_line(text);
+            true
+        } else {
+            false
+        }
+    }
+
+    fn finalize_line(self: &Rc<Self>, text: &str) {
+        let Some(ui) = self.ui() else { return };
+        let mut st = self.st.borrow_mut();
+        if st.finished {
+            return;
+        }
+        let next_idx = st.line_idx + 1;
+        let total = st.lines.len();
+        let next_line = st.lines.get(next_idx).cloned();
+        let State { session, heat_kb, .. } = &mut *st;
+        let Some(sess) = session.as_mut() else { return };
+        sess.commit_line(text);
+        sess.tick();
+        let (wpm, cpm, acc, err) = format_stats(sess);
+        ui.set_wpm(wpm.clone().into());
+        ui.set_cpm(cpm.clone().into());
+        ui.set_acc(acc.clone().into());
+        ui.set_err(err.clone().into());
+
+        if let Some(next_line) = next_line {
+            sess.advance_to_line(next_line);
+            st.line_idx = next_idx;
+            drop(st);
+            ui.set_progress(0.0);
+            ui.set_input_text(SharedString::new());
+            ui.set_line_pos(line_position_text(next_idx, total).into());
+            self.paint_lines();
+            ui.invoke_focus_input();
+            return;
+        }
+
+        // 마지막 줄 — 결과 화면으로.
+        heat_kb.set_heatmap(&sess.key_stats);
+        for (i, cell) in heat_kb.cells.iter().enumerate() {
+            self.heat_keys.set_row_data(i, cell.clone());
+        }
+        ui.set_big_wpm(wpm.into());
+        ui.set_big_cpm(cpm.into());
+        ui.set_big_acc(acc.into());
+        ui.set_big_err(err.into());
+        ui.set_kc_typed(sess.stats.typed_chars.to_string().into());
+        ui.set_kc_errors(sess.stats.error_chars.to_string().into());
+        ui.set_kc_bs(sess.backspace_count.to_string().into());
+        ui.set_kc_time(format_duration(sess.stats.elapsed_secs).into());
+        set_sparkline(&ui, &sess.wpm_per_line);
+        let stats = sess.stats;
+        st.line_idx = next_idx;
+        st.finished = true;
+        drop(st);
+        self.tick.stop();
+        self.paint_lines();
+        ui.set_has_result(true);
+        ui.set_view(1);
+        self.toast(&rust_i18n::t!(
+            "toast_practice_done",
+            wpm = format!("{:.0}", stats.wpm()),
+            acc = format!("{:.0}", stats.accuracy())
+        ));
+    }
+
+    /// 지금 줄만 다시 칠한다(타자 한 번마다).
+    fn paint_current_line(&self) {
+        let st = self.st.borrow();
+        let i = st.line_idx;
+        if i < self.lines_model.row_count() {
+            if let Some(row) = line_row(&st, i) {
+                self.lines_model.set_row_data(i, row);
+            }
+        }
+    }
+
+    /// 목표 줄 모델을 다시 칠하고 지금 줄이 보이게 스크롤한다.
+    fn paint_lines(&self) {
+        let Some(ui) = self.ui() else { return };
+        let st = self.st.borrow();
+        if st.session.is_none() {
+            return;
+        }
+        let cur = st.line_idx;
+        for i in 0..st.lines.len() {
+            let Some(row) = line_row(&st, i) else { continue };
+            if i < self.lines_model.row_count() {
+                self.lines_model.set_row_data(i, row);
+            } else {
+                self.lines_model.push(row);
+            }
+        }
+        while self.lines_model.row_count() > st.lines.len() {
+            self.lines_model.remove(self.lines_model.row_count() - 1);
+        }
+        if !st.finished {
+            let idx = cur as i32;
+            let w = ui.as_weak();
+            Timer::single_shot(Duration::from_millis(0), move || {
+                if let Some(ui) = w.upgrade() {
+                    ui.invoke_scroll_to_line(idx);
+                }
+            });
+        }
+    }
+
+    // ── 세션 ────────────────────────────────────────────────────────────
+
+    /// 고른 지문으로 새 세션을 연다. 지문에 칠 글이 없으면 false.
+    fn start_session(self: &Rc<Self>) -> bool {
+        let Some(ui) = self.ui() else { return false };
+        let mut st = self.st.borrow_mut();
+        let text = st
+            .entries
+            .get(st.selected)
+            .or_else(|| st.entries.first())
+            .map(|e| e.text())
+            .unwrap_or_default();
+        let split: Vec<String> = text
+            .split('\n')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .flat_map(|line| split_long_line(&line, MAX_CHARS_PER_LINE))
+            .collect();
+        if split.is_empty() {
+            return false;
+        }
+        self.session_gen.set(self.session_gen.get() + 1);
+        let sess = PracticeSession::new(st.profile.clone(), st.layout_code.clone(), split[0].clone());
+        st.lines = split;
+        st.line_idx = 0;
+        st.session = Some(sess);
+        st.finished = false;
+        let total = st.lines.len();
+        st.heat_kb.set_heatmap(&HashMap::new());
+        for (i, cell) in st.heat_kb.cells.iter().enumerate() {
+            self.heat_keys.set_row_data(i, cell.clone());
+        }
+        drop(st);
+        *self.late_commit.borrow_mut() = None;
+        self.tab_pending.set(false);
+
+        self.lines_model.set_vec(Vec::new());
+        ui.set_input_text(SharedString::new());
+        ui.set_line_pos(line_position_text(0, total).into());
+        ui.set_progress(0.0);
+        ui.set_wpm("0".into());
+        ui.set_cpm("0".into());
+        ui.set_acc("100".into());
+        ui.set_err("0".into());
+        for set in [
+            AppWindow::set_big_wpm,
+            AppWindow::set_big_cpm,
+            AppWindow::set_big_acc,
+            AppWindow::set_big_err,
+            AppWindow::set_kc_typed,
+            AppWindow::set_kc_errors,
+            AppWindow::set_kc_bs,
+            AppWindow::set_kc_time,
+        ] {
+            set(&ui, SharedString::new());
+        }
+        set_sparkline(&ui, &[]);
+        ui.set_has_result(false);
+        ui.set_view(0);
+        self.paint_lines();
+        self.start_tick();
+        ui.invoke_focus_input();
+        self.focus_input_later();
+        true
+    }
+
+    fn start_tick(self: &Rc<Self>) {
+        let w = Rc::downgrade(self);
+        self.tick.start(TimerMode::Repeated, Duration::from_millis(TICK_INTERVAL_MS), move || {
+            let Some(c) = w.upgrade() else { return };
+            let Some(ui) = c.ui() else { return };
+            let mut st = c.st.borrow_mut();
+            if st.finished {
+                return;
+            }
+            if let Some(s) = st.session.as_mut() {
+                s.tick();
+                let (wpm, cpm, acc, err) = format_stats(s);
+                ui.set_wpm(wpm.into());
+                ui.set_cpm(cpm.into());
+                ui.set_acc(acc.into());
+                ui.set_err(err.into());
+            }
+        });
+    }
+
+    fn copy_result(&self) {
+        let Some(ui) = self.ui() else { return };
+        let st = self.st.borrow();
+        if !st.finished {
+            return;
+        }
+        let Some(s) = st.session.as_ref() else { return };
+        let report = rust_i18n::t!(
+            "result_copy_report",
+            wpm = format!("{:.0}", s.stats.wpm()),
+            cpm = format!("{:.0}", s.stats.cpm()),
+            acc = format!("{:.1}", s.stats.accuracy()),
+            errors = s.stats.error_chars,
+            secs = format!("{:.1}", s.stats.elapsed_secs)
+        )
+        .to_string();
+        drop(st);
+        ui.invoke_copy_to_clipboard(report.into());
+        self.toast(&rust_i18n::t!("toast_copied"));
+    }
+
+    // ── 자판 변경 감시 ──────────────────────────────────────────────────
+
+    /// 자판 이름은 DBus 로 묻는다 — 데몬이 늦어도 화면이 멈추지 않게 작업 스레드에서 읽고,
+    /// 바뀌었을 때만 이벤트 루프로 넘긴다.
+    fn start_layout_watch(self: &Rc<Self>) {
+        std::thread::spawn(|| loop {
+            std::thread::sleep(Duration::from_secs(LAYOUT_POLL_SECS));
+            let new_ko = active_layout::read_korean_layout_name();
+            let new_en = active_layout::read_english_layout_name();
+            let notice = active_layout::take_fallback_notice();
+            if slint::invoke_from_event_loop(move || {
+                with_ctrl(|c| {
+                    let changed = {
+                        let st = c.st.borrow();
+                        new_ko != st.layout_code || new_en != st.en_code
+                    };
+                    if changed {
+                        c.reload_layout();
+                    }
+                    if let Some(name) = notice {
+                        c.toast(&rust_i18n::t!("toast_layout_fallback", name = name));
+                    }
+                });
+            })
+            .is_err()
+            {
+                break; // 이벤트 루프가 끝났다.
+            }
+        });
+    }
+
+    fn reload_layout(self: &Rc<Self>) {
+        let Some(ui) = self.ui() else { return };
+        let (real_ko, profile) = active_layout::load_active_profile();
+        let (new_en, en_profile) = active_layout::load_active_english_profile();
+        let subtitle = layout_subtitle(&real_ko, &profile, &new_en, en_profile.as_ref());
+        {
+            let mut st = self.st.borrow_mut();
+            st.practice_kb = Keyboard::new(Some(&profile), en_profile.as_ref());
+            st.heat_kb = Keyboard::new(Some(&profile), en_profile.as_ref());
+            self.practice_keys.set_vec(st.practice_kb.cells.clone());
+            self.heat_keys.set_vec(st.heat_kb.cells.clone());
+            st.profile = profile;
+            st.layout_code = real_ko;
+            st.en_code = new_en;
+            st.en_profile = en_profile;
+            st.subtitle = subtitle.clone();
+        }
+        ui.set_subtitle(subtitle.clone().into());
+        self.toast(&rust_i18n::t!("toast_layout_changed", label = subtitle));
+        self.start_session();
+    }
+
+    // ── 지문 ────────────────────────────────────────────────────────────
+
+    /// 지문 목록을 다시 읽는다. `select_name` 이 사용자 지문이면 그것을 고른다.
+    fn rebuild_corpora(&self, select_name: Option<&str>) {
+        let mut st = self.st.borrow_mut();
+        st.entries.clear();
+        for k in CorpusKind::all() {
+            st.entries.push(CorpusEntry::Builtin(k));
+        }
+        for u in corpus::list_user_corpora() {
+            st.entries.push(CorpusEntry::User(u));
+        }
+        let mut idx = 0;
+        if let Some(name) = select_name {
+            if let Some(i) = st
+                .entries
+                .iter()
+                .position(|e| matches!(e, CorpusEntry::User(u) if u.name == name))
+            {
+                idx = i;
+            }
+        }
+        st.selected = idx;
+        let items: Vec<CorpusItem> = st
+            .entries
+            .iter()
+            .map(|e| CorpusItem {
+                label: e.display_label().into(),
+                user: matches!(e, CorpusEntry::User(_)),
+            })
+            .collect();
+        drop(st);
+        self.corpora.set_vec(items);
+        if let Some(ui) = self.ui() {
+            ui.set_selected_corpus(idx as i32);
+        }
+    }
+
+    fn select_corpus(self: &Rc<Self>, idx: usize) {
+        let prev = {
+            let mut st = self.st.borrow_mut();
+            if idx >= st.entries.len() {
+                return;
+            }
+            std::mem::replace(&mut st.selected, idx)
+        };
+        if self.start_session() {
+            if let Some(ui) = self.ui() {
+                ui.set_selected_corpus(idx as i32);
+            }
+            return;
+        }
+        // 칠 글이 없는 지문(밖에서 비운 파일 등) — 앞 선택으로 되돌리고 알린다.
+        let label = {
+            let mut st = self.st.borrow_mut();
+            st.selected = prev;
+            st.entries.get(idx).map(|e| e.display_label()).unwrap_or_default()
+        };
+        if let Some(ui) = self.ui() {
+            ui.set_selected_corpus(prev as i32);
+        }
+        self.toast(&rust_i18n::t!("toast_corpus_empty", name = label));
+    }
+
+    fn selected_user_corpus(&self) -> Option<UserCorpus> {
+        let st = self.st.borrow();
+        match st.entries.get(st.selected) {
+            Some(CorpusEntry::User(u)) => Some(u.clone()),
+            _ => None,
+        }
+    }
+
+    fn ingest_user_text(self: &Rc<Self>, name_hint: &str, text: &str) {
+        match corpus::save_user_corpus(name_hint, text) {
+            Ok(saved) => {
+                self.rebuild_corpora(Some(&saved.name));
+                self.toast(&rust_i18n::t!("toast_corpus_imported", name = saved.name.clone()));
+                self.start_session();
+            }
+            Err(msg) => {
+                self.toast(&rust_i18n::t!("toast_corpus_import_failed", reason = msg));
+            }
+        }
+    }
+
+    fn import_file(self: &Rc<Self>) {
+        // 고르기 창이 떠 있는 동안 다시 누르면 무시한다.
+        if self.picking_file.replace(true) {
+            return;
+        }
+        let title = rust_i18n::t!("dialog_pick_corpus_title").to_string();
+        let filter = rust_i18n::t!("file_filter_text").to_string();
+        std::thread::spawn(move || {
+            // 고르기와 읽기 모두 작업 스레드에서 한다(느린 파일·특수 파일이 화면을 막지 않게).
+            let result = crate::portal::pick_text_file(&title, &filter)
+                .and_then(|p| p.map(|p| read_corpus_file(&p).map(|t| (p, t))).transpose());
+            let _ = slint::invoke_from_event_loop(move || {
+                with_ctrl(|c| c.finish_import_file(result));
+            });
+        });
+    }
+
+    fn finish_import_file(self: &Rc<Self>, picked: Result<Option<(std::path::PathBuf, String)>, String>) {
+        self.picking_file.set(false);
+        let (path, raw) = match picked {
+            Ok(Some(v)) => v,
+            Ok(None) => return,
+            Err(e) => {
+                self.toast(&rust_i18n::t!("toast_corpus_import_failed", reason = e));
+                return;
+            }
+        };
+        let name = path
+            .file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_else(|| "imported".to_string());
+        self.ingest_user_text(&name, &raw);
+    }
+
+    fn import_clipboard(self: &Rc<Self>) {
+        let Some(ui) = self.ui() else { return };
+        let text = ui.invoke_read_clipboard().to_string();
+        ui.invoke_clear_clipboard_buffer();
+        if text.trim().is_empty() {
+            self.toast(&rust_i18n::t!(
+                "toast_corpus_import_failed",
+                reason = rust_i18n::t!("reason_clipboard_empty", limit = USER_CORPUS_MAX_BYTES)
+            ));
+            return;
+        }
+        let name = format!("clipboard_{}", local_timestamp());
+        self.ingest_user_text(&name, &text);
+    }
+
+    /// 이름 변경·삭제 대상 — 목록에서 고른 줄(`at`)이 있으면 그것, 없으면 지금 지문.
+    /// 목록에서 고를 때 연습 세션은 건드리지 않는다.
+    fn user_corpus_at(&self, at: Option<usize>) -> Option<UserCorpus> {
+        let st = self.st.borrow();
+        match st.entries.get(at.unwrap_or(st.selected)) {
+            Some(CorpusEntry::User(u)) => Some(u.clone()),
+            _ => None,
+        }
+    }
+
+    fn request_rename(&self, at: Option<usize>) {
+        let Some(ui) = self.ui() else { return };
+        if let Some(u) = self.user_corpus_at(at) {
+            ui.set_rename_text(u.name.clone().into());
+            *self.pending_target.borrow_mut() = Some(u);
+            ui.set_rename_open(true);
+        }
+    }
+
+    fn confirm_rename(self: &Rc<Self>, new_name: &str) {
+        let Some(old) = self.pending_target.borrow_mut().take() else { return };
+        let was_selected = self.selected_user_corpus().is_some_and(|u| u.name == old.name);
+        match corpus::rename_user_corpus(&old, new_name) {
+            Ok(renamed) => {
+                // 지금 지문이 아니면 선택을 그대로 둔다.
+                if was_selected {
+                    self.rebuild_corpora(Some(&renamed.name));
+                } else {
+                    self.rebuild_keep_selection();
+                }
+                self.toast(&rust_i18n::t!(
+                    "toast_corpus_renamed",
+                    old = old.name.clone(),
+                    new = renamed.name.clone()
+                ));
+            }
+            Err(msg) => self.toast(&rust_i18n::t!("toast_corpus_rename_failed", reason = msg)),
+        }
+    }
+
+    fn request_delete(&self, at: Option<usize>) {
+        let Some(ui) = self.ui() else { return };
+        if let Some(u) = self.user_corpus_at(at) {
+            ui.set_delete_body(rust_i18n::t!("dialog_delete_body", name = u.name.clone()).to_string().into());
+            *self.pending_target.borrow_mut() = Some(u);
+            ui.set_delete_open(true);
+        }
+    }
+
+    fn confirm_delete(self: &Rc<Self>) {
+        let Some(target) = self.pending_target.borrow_mut().take() else { return };
+        let was_selected = self.selected_user_corpus().is_some_and(|u| u.name == target.name);
+        match corpus::delete_user_corpus(&target) {
+            Ok(()) => {
+                if was_selected {
+                    self.rebuild_corpora(None);
+                    self.start_session();
+                } else {
+                    self.rebuild_keep_selection();
+                }
+                self.toast(&rust_i18n::t!("toast_corpus_deleted", name = target.name.clone()));
+            }
+            Err(msg) => self.toast(&rust_i18n::t!("toast_corpus_delete_failed", reason = msg)),
+        }
+    }
+
+    /// 목록을 다시 읽되 지금 고른 지문을 그대로 둔다(내장 지문은 앞자리라 순번이 같다).
+    fn rebuild_keep_selection(&self) {
+        let (prev_idx, prev_user) = {
+            let st = self.st.borrow();
+            (st.selected, self.selected_user_corpus().map(|u| u.name))
+        };
+        match prev_user {
+            Some(name) => self.rebuild_corpora(Some(&name)),
+            None => {
+                self.rebuild_corpora(None);
+                self.st.borrow_mut().selected = prev_idx;
+                if let Some(ui) = self.ui() {
+                    ui.set_selected_corpus(prev_idx as i32);
+                }
+            }
+        }
+    }
+
+    // ── 토스트 ──────────────────────────────────────────────────────────
+
+    fn toast(&self, msg: &str) {
+        let Some(ui) = self.ui() else { return };
+        ui.set_toast(msg.into());
+        let w = ui.as_weak();
+        self.toast_timer.start(TimerMode::SingleShot, Duration::from_millis(TOAST_MS), move || {
+            if let Some(ui) = w.upgrade() {
+                ui.set_toast(SharedString::new());
+            }
+        });
+    }
+}
+
+/// 목표 줄 하나의 그림 자료(글자별 표식·상태·글 폭).
+fn line_row(st: &State, i: usize) -> Option<LineData> {
+    let sess = st.session.as_ref()?;
+    let text = st.lines.get(i)?;
+    let cur = st.line_idx;
+    let (state, marks): (i32, Vec<CharMark>) = if st.finished || i < cur {
+        let input = sess.line_inputs.get(i).map(String::as_str).unwrap_or("");
+        (2, target_char_marks(text, input, true))
+    } else if i == cur {
+        (1, target_char_marks(text, sess.last_input(), false))
+    } else {
+        (0, text.chars().map(|_| CharMark::Pending).collect())
+    };
+    let chars: Vec<CharCell> = text
+        .chars()
+        .zip(marks)
+        .map(|(ch, m)| CharCell {
+            ch: ch.to_string().into(),
+            mark: match m {
+                CharMark::Correct => 1,
+                CharMark::Wrong => 2,
+                CharMark::Space | CharMark::Pending => 0,
+            },
+        })
+        .collect();
+    Some(LineData { chars: ModelRc::new(VecModel::from(chars)), state, em: text_em_width(text) })
+}
+
+/// 글 폭을 글자 크기(em) 단위로 어림한다 — 한글·한자 등 넓은 글자는 1, 나머지는 0.62.
+/// 목표 줄이 카드 폭을 넘지 않게 글자 크기를 줄이는 데 쓴다.
+fn text_em_width(text: &str) -> f32 {
+    text.chars()
+        .map(|c| {
+            let u = c as u32;
+            let wide = (0x1100..=0x115F).contains(&u)
+                || (0x2E80..=0xA4CF).contains(&u)
+                || (0xAC00..=0xD7A3).contains(&u)
+                || (0xF900..=0xFAFF).contains(&u)
+                || (0xFF00..=0xFF60).contains(&u);
+            if wide {
+                1.0
+            } else {
+                0.62
+            }
+        })
+        .sum()
+}
+
+/// `UNIM_TP_DEBUG=1` 이면 키·IME 이벤트를 표준 오류로 찍는다(입력기 연동 진단용).
+fn debug_events() -> bool {
+    thread_local! {
+        static ON: bool = std::env::var_os("UNIM_TP_DEBUG").is_some_and(|v| v == "1");
+    }
+    ON.with(|v| *v)
+}
+
+/// 줄별 WPM 꺾은선 — 1000×100 좌표계의 SVG 경로로 넘긴다.
+fn set_sparkline(ui: &AppWindow, data: &[f64]) {
+    match sparkline_paths(data) {
+        Some((fill, line, dx, dy)) => {
+            ui.set_spark_fill(fill.into());
+            ui.set_spark_line(line.into());
+            ui.set_spark_dot_x(dx);
+            ui.set_spark_dot_y(dy);
+            ui.set_spark_visible(true);
+        }
+        None => ui.set_spark_visible(false),
+    }
+}
+
+/// (채움 경로, 선 경로, 마지막 점 x 비율, y 비율). 점이 2개 미만이면 None.
+fn sparkline_paths(data: &[f64]) -> Option<(String, String, f32, f32)> {
+    if data.len() < 2 {
+        return None;
+    }
+    const W: f64 = 1000.0;
+    const H: f64 = 100.0;
+    const PAD: f64 = 6.0;
+    let cw = W - PAD * 2.0;
+    let ch = H - PAD * 2.0;
+    let max = data.iter().cloned().fold(0.0_f64, f64::max).max(1.0);
+    let dx = cw / (data.len() - 1) as f64;
+    let y = |v: f64| PAD + ch - (v / max).clamp(0.0, 1.0) * ch;
+    let pts: Vec<(f64, f64)> =
+        data.iter().enumerate().map(|(i, v)| (PAD + i as f64 * dx, y(*v))).collect();
+    let mut line = format!("M {:.1} {:.1}", pts[0].0, pts[0].1);
+    for (x, yy) in &pts[1..] {
+        line.push_str(&format!(" L {x:.1} {yy:.1}"));
+    }
+    let mut fill = format!("M {PAD:.1} {:.1}", PAD + ch);
+    for (x, yy) in &pts {
+        fill.push_str(&format!(" L {x:.1} {yy:.1}"));
+    }
+    fill.push_str(&format!(" L {:.1} {:.1} Z", PAD + cw, PAD + ch));
+    let last = pts[pts.len() - 1];
+    Some((fill, line, (last.0 / W) as f32, (last.1 / H) as f32))
+}
+
+/// 클립보드 지문 이름용 지역 시각 `YYYYMMDD_HHMMSS`.
+fn local_timestamp() -> String {
+    chrono::Local::now().format("%Y%m%d_%H%M%S").to_string()
+}
+
+/// 지문 파일을 읽는다. 보통 파일만 받고, 크기 상한 + 1 바이트까지만 읽어 상한을 넘으면 거절한다
+/// (`/dev/zero`·FIFO·읽는 사이 커진 파일도 막힌다).
+fn read_corpus_file(path: &std::path::Path) -> Result<String, String> {
+    use std::io::Read;
+    let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
+    let meta = file.metadata().map_err(|e| e.to_string())?;
+    if !meta.is_file() {
+        return Err(rust_i18n::t!("reason_not_regular_file").to_string());
+    }
+    let mut buf = Vec::new();
+    file.take(USER_CORPUS_MAX_BYTES as u64 + 1)
+        .read_to_end(&mut buf)
+        .map_err(|e| e.to_string())?;
+    if buf.len() > USER_CORPUS_MAX_BYTES {
+        return Err(rust_i18n::t!(
+            "reason_corpus_too_large",
+            size = meta.len().max(buf.len() as u64),
+            limit = USER_CORPUS_MAX_BYTES
+        )
+        .to_string());
+    }
+    String::from_utf8(buf).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shortcut_key_prefers_latin_logical_then_physical() {
+        // Dvorak: 물리 Period 자리에서 논리 'v'.
+        assert_eq!(shortcut_key(&Key::Character("v".into()), KeyCode::Period), K::Ch('v'));
+        assert_eq!(shortcut_key(&Key::Character("V".into()), KeyCode::Period), K::Ch('v'));
+        // 라틴이 아닌 자판(러시아어 등): 물리 자리로.
+        assert_eq!(shortcut_key(&Key::Character("м".into()), KeyCode::KeyV), K::Ch('v'));
+        assert_eq!(shortcut_key(&Key::Named(NamedKey::F2), KeyCode::F2), K::Named(NamedKey::F2));
+    }
+
+    #[test]
+    fn em_width_counts_hangul_wide() {
+        assert!((text_em_width("가나") - 2.0).abs() < 1e-6);
+        assert!((text_em_width("ab") - 1.24).abs() < 1e-6);
+    }
+
+    #[test]
+    fn corpus_file_reader_rejects_special_and_large_files() {
+        assert!(read_corpus_file(std::path::Path::new("/dev/zero")).is_err());
+        let dir = std::env::temp_dir().join(format!("unim_tp_test_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let small = dir.join("small.txt");
+        std::fs::write(&small, "가나다").unwrap();
+        assert_eq!(read_corpus_file(&small).unwrap(), "가나다");
+        let big = dir.join("big.txt");
+        std::fs::write(&big, vec![b'a'; USER_CORPUS_MAX_BYTES + 1]).unwrap();
+        assert!(read_corpus_file(&big).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sparkline_needs_two_points() {
+        assert!(sparkline_paths(&[]).is_none());
+        assert!(sparkline_paths(&[10.0]).is_none());
+    }
+
+    #[test]
+    fn sparkline_ends_at_last_point() {
+        let (fill, line, x, y) = sparkline_paths(&[0.0, 50.0, 100.0]).unwrap();
+        assert!(line.starts_with("M 6.0 94.0"));
+        assert!(fill.ends_with('Z'));
+        assert!((x - 0.994).abs() < 1e-3);
+        assert!((y - 0.06).abs() < 1e-3);
     }
 }

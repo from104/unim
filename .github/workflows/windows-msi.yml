@@ -19,6 +19,7 @@ on:
       - 'unim-windows-common/**'
       - 'unim-popup-win/**'
       - 'unim-settings/**'
+      - 'unim-typing-practice/**'
       - 'unim-keymap-studio/**'
       - 'unim-keymap-common/**'
       - 'unim-capi/**'
@@ -91,6 +92,7 @@ jobs:
             -p unim-tsf `
             -p unim-imm32 `
             -p unim-settings `
+            -p unim-typing-practice `
             -p unim-keymap-studio
 
       - name: cargo test (core + native Windows crates)
@@ -106,6 +108,7 @@ jobs:
             -p unim-tsf `
             -p unim-windows-common `
             -p unim-popup-win `
+            -p unim-typing-practice `
             -p unim-keymap-common `
             -p unim-keymap-studio
 
@@ -118,6 +121,7 @@ jobs:
           cargo build --release --target ${{ env.WIN_TARGET }} `
             -p unim-tsf `
             -p unim-settings `
+            -p unim-typing-practice `
             -p unim-keymap-studio `
             -p unim-popup-win `
             -p unim-cli `
@@ -155,7 +159,7 @@ jobs:
           out32="target/i686-pc-windows-msvc/release"
           missing=0
 
-          for f in unim_tsf.dll unim-settings.exe unim-keymap-studio.exe unim-popup-win.exe unim-cli.exe; do
+          for f in unim_tsf.dll unim-settings.exe unim-typing-practice.exe unim-keymap-studio.exe unim-popup-win.exe unim-cli.exe; do
             if [[ ! -f "$out64/$f" ]]; then
               echo "::error::missing $out64/$f"
               missing=1

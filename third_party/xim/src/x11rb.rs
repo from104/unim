@@ -154,6 +154,11 @@ pub struct X11rbServer<C: HasConnection> {
     atoms: Atoms<Atom>,
     buf: Vec<u8>,
     sequence: u16,
+    /// UNIM patch: (창, 아톰)별 property 읽기 위치. 클라이언트는 같은 아톰에
+    /// PropModeAppend 로 여러 메시지를 이어 붙일 수 있다(libX11 `_client0`..`_client20`
+    /// 순환, xcb-imdkit 1024 순환). 메시지 하나만큼만 읽고 남은 위치를 기억해야
+    /// 뒤에 붙은 메시지를 잃지 않는다.
+    prop_offsets: crate::AHashMap<(u32, u32), u32>,
 }
 
 #[cfg(feature = "x11rb-server")]
@@ -237,7 +242,72 @@ impl<C: HasConnection> X11rbServer<C> {
             atoms,
             buf: Vec::with_capacity(1024),
             sequence: 0,
+            prop_offsets: crate::AHashMap::with_hasher(Default::default()),
         })
+    }
+
+    /// UNIM patch: property 로 온 XIM 메시지 하나(`length` 바이트)를 읽는다.
+    ///
+    /// 읽기 위치는 (창, 아톰)별로 기억한다. 기억한 위치가 property 와 맞지 않으면
+    /// (앞선 읽기가 실패했거나 클라이언트가 property 를 새로 썼을 때) 처음부터 다시
+    /// 읽는다. 실패하면 기억한 위치를 버린다 — 남겨 두면 그 아톰의 이후 메시지가
+    /// 전부 어긋난다.
+    fn read_prop_message(
+        &mut self,
+        window: u32,
+        atom: u32,
+        length: u32,
+    ) -> Result<Vec<u8>, ServerError> {
+        let key = (window, atom);
+        let stored = self.prop_offsets.remove(&key).unwrap_or(0);
+        let mut offset = stored;
+        loop {
+            let end = u64::from(offset) + u64::from(length);
+            if length == 0 || end > u64::from(u32::MAX) {
+                return Err(ServerError::InvalidReply);
+            }
+            let dword_begin = offset / 4;
+            let dword_end = ((end + 3) / 4) as u32;
+            let reply = self
+                .conn()
+                .get_property(
+                    false,
+                    window,
+                    atom,
+                    AtomEnum::ANY,
+                    dword_begin,
+                    dword_end - dword_begin,
+                )?
+                .reply();
+            let reply = match reply {
+                Ok(r) => Some(r),
+                // 기억한 위치가 property 길이를 넘으면 BadValue — 처음부터 다시.
+                Err(_) if offset != 0 => None,
+                Err(e) => return Err(e.into()),
+            };
+            let skip = (offset % 4) as usize;
+            let ok = reply
+                .as_ref()
+                .is_some_and(|r| r.format != 0 && r.value.len() >= skip + length as usize);
+            if !ok {
+                if offset != 0 {
+                    offset = 0;
+                    continue;
+                }
+                return Err(ServerError::InvalidReply);
+            }
+            let reply = reply.unwrap();
+            let data = reply.value[skip..skip + length as usize].to_vec();
+            // 이 메시지 뒤에 남은 바이트 = 읽은 범위의 남은 몫 + bytes-after
+            let remaining = (reply.value.len() - skip - length as usize) as u64
+                + u64::from(reply.bytes_after);
+            if remaining == 0 {
+                self.conn().delete_property(window, atom)?;
+            } else {
+                self.prop_offsets.insert(key, end as u32);
+            }
+            return Ok(data);
+        }
     }
 
     pub fn filter_event<T>(
@@ -314,7 +384,10 @@ impl<C: HasConnection> X11rbServer<C> {
                         if connection.disconnected {
                             connections.remove_connection(msg.window);
                             // UNIM patch: 통신 창도 지운다(연결마다 X 창 1개가 쌓이던 누수).
-                            let _ = self.conn().destroy_window(msg.window);
+                            // 끊긴 통신 창의 property 읽기 위치도 버린다.
+                            let w = msg.window;
+                            self.prop_offsets.retain(|&(win, _), _| win != w);
+                            let _ = self.conn().destroy_window(w);
                             self.conn().flush()?;
                         }
                     } else {
@@ -339,6 +412,7 @@ impl<C: HasConnection> X11rbServer<C> {
                             first_err.get_or_insert(err);
                         }
                     }
+                    self.prop_offsets.retain(|&(win, _), _| win != com_win);
                     let _ = self.conn().destroy_window(com_win);
                 }
                 self.conn().flush()?;
@@ -367,11 +441,18 @@ impl<C: HasConnection> X11rbServer<C> {
         xim_trace_probe_prev_prop(&*self, "recv-from-client");
         if msg.format == 32 {
             let [length, atom, ..] = msg.data.as_data32();
-            let data = self
-                .conn()
-                .get_property(true, msg.window, atom, AtomEnum::ANY, 0, length)?
-                .reply()?
-                .value;
+            // UNIM patch: GetProperty 의 long-offset·long-length 는 4바이트 단위다.
+            // 예전에는 바이트 수 `length` 를 그대로 long-length 로 넘겨 4배를 읽고
+            // 지웠다 — 같은 아톰에 이어 붙은 다음 메시지까지 읽어 버린 뒤 첫 메시지만
+            // 해석하고 나머지는 버렸다(뒤따르는 ForwardEvent = 키 소실). libX11
+            // imTrX.c 와 xcb-imdkit message.c 처럼 이 메시지 길이만큼만 읽고, 뒤에
+            // 남은 바이트가 있으면 다음 읽기 위치를 기억한다.
+            //
+            // 지우기는 GetProperty 의 delete 에 맡기지 않는다 — 그쪽은 읽은 범위 뒤에
+            // 남은 바이트(bytes-after)가 0 이면 지우는데, 4바이트 올림 때문에 다음
+            // 메시지 일부까지 읽은 범위에 들어가면 그 메시지까지 지워진다. 이 메시지가
+            // property 끝과 정확히 맞을 때만 DeleteProperty 로 지운다.
+            let data = self.read_prop_message(msg.window, atom, length)?;
             if trace_on {
                 let opcode = data.first().copied().unwrap_or(0);
                 eprintln!(

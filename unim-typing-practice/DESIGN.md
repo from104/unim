@@ -1,7 +1,7 @@
 # UNIM 타자 연습 — 디자인 명세
 
-> GTK4 + libadwaita 기반 한글 타자 연습 앱의 현대적 재설계.
-> 본 문서는 `UNIM 타자 연습.html` 시안을 실 코드(Rust + GTK4)로 옮기기 위한 단일 소스 오브 트루스.
+> 한글 타자 연습 앱의 현대적 재설계. 처음 구현은 GTK4 + libadwaita 였고 2026-12 에 Slint(`ui/app.slint`)로 옮겼다. 화면 구성·토큰·크기는 그대로다.
+> 본 문서는 `UNIM 타자 연습.html` 시안을 실 코드로 옮기기 위한 단일 소스 오브 트루스다. 위젯 이름(GTK·Adwaita)이 나오는 곳은 처음 GTK 판을 만들 때의 대응 기록이며 Slint 판은 같은 토큰·크기를 `ui/app.slint` 에 옮겼다.
 
 ---
 
@@ -214,6 +214,8 @@ HeatmapSection (메인 키보드와 동일 5행 ANSI)
 ---
 
 ## 6. 구현 매핑 (Rust + GTK4)
+
+> 이 절은 GTK 판의 기록이다. 지금 구현은 `ui/app.slint`(그리기)와 `src/app.rs`(상태·이벤트)다.
 
 ### 6.1 적용 순서
 1. `apply_css()` 의 CSS 교체 → 시각 70% 완성

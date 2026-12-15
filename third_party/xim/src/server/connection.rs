@@ -33,6 +33,11 @@ pub struct InputContext {
     /// UNIM patch: PreeditStart 응답 대기 때문에 미뤄 둔 XIM_SYNC_REPLY.
     /// 동기 키 전달에서 SyncReply 를 먼저 보내면 클라이언트가 Error 로 응답한다.
     pub(super) pending_sync_reply: bool,
+    /// UNIM patch: 이 IC 에 콜백 메시지(PreeditStart/Draw/Done)를 보낸 적이 있는지.
+    /// `Server::preedit_flush_queued` 참고.
+    pub(super) callbacks_unflushed: bool,
+    /// UNIM patch: 이 IC 에 마지막으로 보낸 SetEventMask 값(forward, synchronous).
+    pub(super) event_masks: core::cell::Cell<Option<(u32, u32)>>,
     locale: String,
 }
 
@@ -56,6 +61,8 @@ impl InputContext {
             preedit_start_pending: false,
             pending_preedit: None,
             pending_sync_reply: false,
+            callbacks_unflushed: false,
+            event_masks: core::cell::Cell::new(None),
             locale,
         }
     }
@@ -425,6 +432,8 @@ impl<T> XimConnection<T> {
                         preedit_string: xim_ctext::utf8_to_compound_text(&ret),
                     },
                 )?;
+                // UNIM patch: 응답 앞에 보낸 조합 지우기가 libX11 큐에 갇혀 있으므로 푼다.
+                server.preedit_flush_queued(&mut ic.ic)?;
             }
             Request::GetImValues {
                 input_method_id,
@@ -539,6 +548,10 @@ impl<T> XimConnection<T> {
                         input_context_id,
                     },
                 )?;
+                // UNIM patch: 클라이언트가 응답을 기다리는 동안 보낸 PreeditDraw 는
+                // libX11 이 큐에 넣고 그리지 않는다. 응답 뒤에 큐를 비운다
+                // (server.rs `preedit_flush_queued`).
+                server.preedit_flush_queued(&mut ic.ic)?;
 
                 handler.handle_set_ic_values(server, ic)?;
             }
