@@ -18,7 +18,7 @@ IBUS_IC_IFACE = "org.freedesktop.IBus.InputContext"
 
 # IBus 포털
 PORTAL_SERVICE = "org.freedesktop.portal.IBus"
-PORTAL_PATH = "/org/freedesktop/IBus/Portal"
+PORTAL_PATH = "/org/freedesktop/IBus"
 PORTAL_IFACE = "org.freedesktop.IBus.Portal"
 
 # 한글 keysym
