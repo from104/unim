@@ -935,17 +935,29 @@ fn action(app: &Shared, name: &str) {
 }
 
 /// 자식 프로세스를 띄우고, 끝나면 거두는 스레드를 붙인다(좀비 방지).
-/// 파일 선택 창의 시작 폴더. Windows 는 지정하지 않으면 작업 폴더(시작 메뉴에서는 설치 폴더)
-/// 에서 열리므로 문서 폴더를 준다. 그 밖은 포털이 고르는 기본값을 따른다.
-fn with_start_dir(d: rfd::AsyncFileDialog) -> rfd::AsyncFileDialog {
+/// 파일 선택 창 공통 설정. Windows 는 두 가지를 정한다.
+/// - 시작 폴더: 지정하지 않으면 작업 폴더(시작 메뉴에서는 설치 폴더)에서 열리므로 문서 폴더를 준다.
+/// - 부모 창: 부모가 없으면 선택 창이 모달이 아니어서, 창을 닫는 Enter·클릭이 편집기로 새어
+///   들어간다(빈 칸 클릭이 키 편집을 연 사례). 부모를 주면 그동안 편집기 창이 비활성화된다.
+/// 그 밖의 플랫폼은 포털이 고르는 기본값을 따른다.
+fn file_dialog(app: &Shared) -> rfd::AsyncFileDialog {
+    let d = rfd::AsyncFileDialog::new();
     #[cfg(windows)]
-    if let Some(docs) = std::env::var_os("USERPROFILE")
-        .map(|h| std::path::PathBuf::from(h).join("Documents"))
-        .filter(|p| p.is_dir())
     {
-        return d.set_directory(docs);
+        let mut d = d;
+        if let Some(docs) = dirs::document_dir().filter(|p| p.is_dir()) {
+            d = d.set_directory(docs);
+        }
+        if let Some(ui) = app.borrow().ui() {
+            d = d.set_parent(&ui.window().window_handle());
+        }
+        d
     }
-    d
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        d
+    }
 }
 
 /// UNIM 설정 앱 실행 파일. Windows 는 설치 폴더(이 exe 와 같은 곳)의 unim-settings.exe,
@@ -1635,7 +1647,7 @@ fn export_json(app: &Shared) {
         }
     };
     let w = Rc::downgrade(app);
-    let dialog = with_start_dir(rfd::AsyncFileDialog::new())
+    let dialog = file_dialog(app)
         .set_title(t!("menu_export_json").to_string())
         .add_filter("JSON", &["json"])
         .set_file_name(format!("{name}.json"));
@@ -1655,7 +1667,7 @@ fn export_json(app: &Shared) {
 
 fn import_json(app: &Shared) {
     let w = Rc::downgrade(app);
-    let dialog = with_start_dir(rfd::AsyncFileDialog::new())
+    let dialog = file_dialog(app)
         .set_title(t!("menu_import_json").to_string())
         .add_filter("JSON", &["json"]);
     open_dialog(app, Ctx::FileDialog, dlg::FILE_WAIT);

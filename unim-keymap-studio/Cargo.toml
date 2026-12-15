@@ -22,6 +22,8 @@ slint = { version = "1", default-features = false, features = [
     "renderer-skia",
     "accessibility",
     "compat-1-2",
+    # Windows 파일 선택 창의 부모 창 지정(rfd set_parent).
+    "raw-window-handle-06",
 ] }
 # 파일 열기·저장 대화상자(Linux 는 xdg-desktop-portal).
 rfd = "0.17"
