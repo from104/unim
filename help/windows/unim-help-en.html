@@ -443,10 +443,16 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 </tbody></table>
 </div>
 <blockquote>
-<p><strong>Mode share</strong> (<code>mode_sharing</code> setting, CLI key <code>mode-sharing</code>): "Global" or "Per-app". <strong>Global is the default</strong> — switching mode in one window instantly syncs every window. Switch to "Per-app" if you want your terminal to stay in English while your text editor stays in Korean.</p>
+<p><strong>Mode share</strong> (<code>mode_sharing</code> setting, CLI key <code>mode-sharing</code>): "Share globally" or "Separate per app". <strong>Share globally is the default</strong> — switching mode in one window instantly syncs every window. Switch to "Separate per app" if you want your terminal to stay in English while your text editor stays in Korean.</p>
 </blockquote>
 <blockquote>
 <p>On Windows every app is a separate process, so UNIM shares the mode through a small per-login-session store: the last Korean/English switch (key, language bar, auto-English, auto-correct) is applied when you focus another window and when a new app opens (not in the middle of composing, and not in password fields). Sandboxed Microsoft Store (UWP) apps cannot reach that store, so they keep their own mode. Elevated (administrator) apps share normally.</p>
+</blockquote>
+<blockquote>
+<p><strong>Per-app forced mode</strong> (<code>app_rules</code> setting, CLI key <code>app-rules</code>): makes certain apps always start in Korean or English. Add one line per app (pattern and mode) on the "Per-app Forced Mode" card in the settings app. A rule is applied once, the first time UNIM sees the app; with "Share globally" a later switch in another window carries over to the app again, so it works best together with "Separate per app". From the CLI, pass a JSON list: <code>unim-cli config set app-rules '[{"app_pattern":"wezterm","default_category":"English"}]'</code> (<code>default_category</code> is <code>Korean</code> or <code>English</code>).</p>
+</blockquote>
+<blockquote>
+<p>The app pattern is a case-insensitive substring match against the executable name, e.g. <code>kakaotalk</code>, <code>hwp.exe</code>, <code>wezterm</code>. It is applied the first time you enter a text field after the app starts. If you are composing or the field is a password field, it waits for the next text field. After you change the rules, they apply to apps started afterwards. On Windows the command-line tool is <code>C:\Program Files\UNIM\unim-cli.exe</code> (added to PATH at install; run <code>unim-cli</code> from a new terminal); in Windows PowerShell put <code>\</code> before each double quote in the JSON: <code>'[{\"app_pattern\":\"kakaotalk\",\"default_category\":\"Korean\"}]'</code>.</p>
 </blockquote>
 <blockquote>
 <p><strong>Accessibility — screen readers and the toggle sound</strong>: on Windows, a Korean/English switch <strong>is announced to screen readers (NVDA, Narrator)</strong>, and the text you are composing along with the candidate window are exposed so a screen reader can read them.</p>
@@ -811,6 +817,13 @@ Underlining English too would make the application treat those letters as "not y
 which <strong>stops autocomplete, spell check, and live search, and breaks single-letter shortcuts</strong>
 (keys like <code>j</code> or <code>t</code> in browsers and editors). It costs a lot and gains nothing, so it is not done.</p>
 </blockquote>
+<blockquote>
+<p><strong>Legacy-input apps on Windows do not support word mode.</strong> Apps that take input through IMM32,
+such as KakaoTalk, Hancom Hangul and Telegram, compose by syllable even when the setting is "word".
+That path handles only one composing character, so a whole word left in composition breaks the
+display or ends the composition. These apps draw the composing character themselves, so it may
+appear as an inverted block instead of an underline.</p>
+</blockquote>
 <p><strong>Turning it on</strong></p>
 <p>Pick it from the <strong>Korean commit unit</strong> combo on the <strong>Input Behavior</strong> page of the settings window (§5).</p>
 <p>With <strong>Smart</strong> (the default), word-unit applies <strong>only in MS Word (<code>winword.exe</code>)</strong> and every other app stays syllable-unit. To add another app, put its <strong>executable name</strong> in the "Word-mode apps" list (exact match, case-insensitive). You can find the executable name in Task Manager → <strong>Details</strong> tab.</p>
@@ -864,14 +877,14 @@ korean:
 <tr><td></td><td>Hanja output format</td><td><code>漢字</code>/<code>한자(漢字)</code>/<code>漢字(한자)</code> — applies to both single-syllable and word conversion, see <a href="#user-guide--42-hanja-conversion">4.2</a></td></tr>
 <tr><td></td><td>Word-mode apps</td><td>Apps that compose by word when "Korean commit unit" is Smart (comma-separated, exact match). Default <code>winword.exe</code> — see <a href="#user-guide--46-word-unit-commit-composition-commit-granularity">4.6</a></td></tr>
 <tr><td></td><td>Initial mode</td><td>Korean or English when the daemon starts</td></tr>
-<tr><td></td><td>Mode share</td><td><code>Global</code> (default) / <code>Per-app</code> — see <a href="#user-guide--41-koreanenglish-mode-toggle">4.1</a></td></tr>
+<tr><td></td><td>Mode share</td><td><code>Share globally</code> (default) / <code>Separate per app</code> — see <a href="#user-guide--41-koreanenglish-mode-toggle">4.1</a></td></tr>
 </tbody></table>
 </div><h4 id="user-guide--53-page-3--keys--switching">5.3 Page 3 — Keys &amp; Switching</h4>
 <!-- screenshot: settings-keys -->
 <div class="tablewrap"><table><thead><tr><th>Card</th><th>Widget</th><th>Note</th></tr></thead><tbody>
 <tr><td><strong>Key settings</strong></td><td>Korean/English toggle key / Hanja conversion key</td><td>—</td></tr>
 <tr><td><strong>Auto-English-Mode</strong></td><td>Enable switch + trigger keys</td><td>Off by default — see <a href="#user-guide--45-auto-english-mode">4.5</a></td></tr>
-<tr><td><strong>Per-app forced mode</strong></td><td>Per-app rules</td><td>Add rules so specific apps (matched by window/client-name substring) always start in a given mode. Most useful when Mode share = Per-app</td></tr>
+<tr><td><strong>Per-app forced mode</strong></td><td>Per-app rules</td><td>Add rules so specific apps (substring of the window/client name on Linux, of the executable name on Windows) always start in a given mode. Most useful when Mode share = Separate per app</td></tr>
 </tbody></table>
 </div><h4 id="user-guide--54-page-4--accessibility">5.4 Page 4 — Accessibility</h4>
 <!-- screenshot: settings-accessibility -->

@@ -426,14 +426,20 @@ export XMODIFIERS="@im=unim"
 </tbody></table>
 </div>
 <blockquote>
-<p><strong>모드 공유 방식</strong>(<code>mode_sharing</code> 설정, CLI 키 <code>mode-sharing</code>): 「전역 공유」/「앱별 독립」 중 선택. <strong>「전역 공유」가 기본값</strong>이다 — 한 모드를 바꾸면 모든 창에 즉시 동기화된다. 터미널은 영어, 텍스트 에디터는 한글처럼 창마다 모드를 따로 유지하고 싶으면 「앱별 독립」으로 바꾼다.</p>
+<p><strong>모드 공유 방식</strong>(<code>mode_sharing</code> 설정, CLI 키 <code>mode-sharing</code>): 「전역 공유」/「앱별 분리」 중 선택. <strong>「전역 공유」가 기본값</strong>이다 — 한 모드를 바꾸면 모든 창에 즉시 동기화된다. 터미널은 영어, 텍스트 에디터는 한글처럼 창마다 모드를 따로 유지하고 싶으면 「앱별 분리」으로 바꾼다.</p>
+</blockquote>
+<blockquote>
+<p><strong>앱별 강제 모드</strong>(<code>app_rules</code> 설정, CLI 키 <code>app-rules</code>): 특정 앱은 늘 한글 또는 영문으로 시작하게 한다. 설정 앱 「앱별 강제 모드」 카드에서 앱 패턴과 모드를 한 줄씩 넣는다. 규칙은 그 앱을 처음 볼 때 한 번 적용되고, 「전역 공유」에서는 그 뒤 다른 창에서 바꾼 모드가 다시 따라온다. 그래서 「앱별 분리」와 함께 쓸 때 효과가 크다. CLI 로는 <code>unim-cli config set app-rules '[{"app_pattern":"wezterm","default_category":"English"}]'</code> 처럼 JSON 목록을 넣는다(<code>default_category</code> 는 <code>Korean</code> 또는 <code>English</code>).</p>
+</blockquote>
+<blockquote>
+<p>앱 패턴은 창 식별자(window_id)나 클라이언트 이름에 대한 부분 일치다(대소문자 구분). 예: <code>firefox</code>, <code>org.gnome</code>.</p>
 </blockquote>
 <blockquote>
 <p><strong>접근성 — 비시각 사용 시 한/영 전환 비프를 켜라</strong>: 리눅스에는 화면 낭독기로 모드 전환을 능동 통지하는 기능이 없고, 전환 비프도 <strong>기본은 꺼짐</strong>이다(오탐지 방지를 위한 의도된 기본값). 화면을 보지 않고 입력한다면 다음 명령으로 켜 두는 것을 권장한다.</p>
 <pre><code class="language-bash">unim-cli config set toggle-announce-beep true
 </code></pre>
 <p>켜짐/꺼짐을 서로 다른 음높이로 구분해 알려 준다.</p>
-<p><strong>단, 모드 공유 방식에 따라 이 비프가 안 들릴 수 있다</strong>: 트레이 아이콘·GNOME 확장에서 모드를 바꿀 때 비프가 울리는 경로는 「전역 공유」에서만 동작한다(<code>unim-dbus/src/engine_worker.rs:1766-1772</code>). 「앱별 독립」으로 바꾸면 트레이 토글로는 현재 포커스 창의 모드가 실제로 안 바뀌므로(의도된 동작 — 잘못된 신호 방지) 이 경로의 비프가 무음 처리된다. 청각 신호에 의존해 한/영 전환을 확인한다면, 「앱별 독립」으로 바꾸는 순간 트레이 조작으로 나는 비프 신호를 잃는다는 점을 감안한다.</p>
+<p><strong>단, 모드 공유 방식에 따라 이 비프가 안 들릴 수 있다</strong>: 트레이 아이콘·GNOME 확장에서 모드를 바꿀 때 비프가 울리는 경로는 「전역 공유」에서만 동작한다(<code>unim-dbus/src/engine_worker.rs:1766-1772</code>). 「앱별 분리」으로 바꾸면 트레이 토글로는 현재 포커스 창의 모드가 실제로 안 바뀌므로(의도된 동작 — 잘못된 신호 방지) 이 경로의 비프가 무음 처리된다. 청각 신호에 의존해 한/영 전환을 확인한다면, 「앱별 분리」으로 바꾸는 순간 트레이 조작으로 나는 비프 신호를 잃는다는 점을 감안한다.</p>
 </blockquote>
 <blockquote>
 <p><strong>오른쪽 Alt로 토글</strong>: <code>toggle_keys</code> 설정에 <code>RightAlt</code>를 넣으면 오른쪽 Alt 키로 한/영을 전환할 수 있다. 예전에는 GTK·Qt·GNOME 확장이 오른쪽 Alt를 자체적으로 걸러내 이 환경들에서는 동작하지 않았지만(XIM·순수 Wayland는 원래 동작), 이제 토글 판정이 데몬으로 일원화되어 어디서나 똑같이 동작한다. AltGr(오른쪽 Alt를 AltGr로 쓰는 레이아웃)에는 영향이 없다. 단, 토글하는 순간 앱도 Alt 입력을 함께 받을 수 있어(예: 일부 앱의 메뉴바 포커스) 이 부작용이 싫으면 <code>toggle_keys</code>에서 <code>RightAlt</code>를 빼면 된다.</p>
@@ -828,6 +834,12 @@ unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 멈추고, 한 글자짜리 단축키(브라우저·편집기의 <code>j</code>·<code>t</code> 같은 키)가 먹히지 않는다.</strong> 얻는 것
 없이 잃는 것만 커서 적용하지 않는다.</p>
 </blockquote>
+<blockquote>
+<p><strong>Windows 의 옛 입력 방식 앱은 단어 단위가 되지 않는다.</strong> 카카오톡·한글(한컴)·텔레그램처럼
+IMM32 로 입력을 받는 앱은 「단어」로 두어도 음절 단위로 조합된다. 이 방식은 조합 중 글자를
+한 자만 다룰 수 있어 단어 전체를 조합 상태로 두면 표시가 깨지거나 조합이 끊긴다. 조합 중
+글자는 앱이 직접 그리므로 밑줄 대신 반전 블록으로 보일 수 있다.</p>
+</blockquote>
 <p><strong>켜는 법</strong></p>
 <pre><code class="language-bash"># 전역 단어 단위
 unim-cli config set commit-unit word
@@ -874,14 +886,14 @@ unim-cli config set hanja-output-format hangul-hanja
 <tr><td></td><td>한자 출력 형식</td><td><code>漢字</code>/<code>한자(漢字)</code>/<code>漢字(한자)</code> — 한 글자 변환과 단어 변환에 모두 적용, <a href="#user-guide--42-한자-변환-hanja">4.2</a> 참고</td></tr>
 <tr><td></td><td>단어 모드 앱</td><td>「한글 확정 단위」가 <code>스마트</code>일 때 단어 단위로 조합할 앱 목록(쉼표 구분, 정확일치). 기본값 <code>winword.exe</code> — <a href="#user-guide--46-단어-단위-입력-조합-확정-단위">4.6</a> 참고</td></tr>
 <tr><td></td><td>시작 입력 모드</td><td>데몬 시작 시 한글/영문 중 어느 쪽으로 켤지</td></tr>
-<tr><td></td><td>모드 공유</td><td><code>전역 공유</code>(기본) / <code>앱별 독립</code> — <a href="#user-guide--41-한영-모드-전환">4.1</a> 참고</td></tr>
+<tr><td></td><td>모드 공유</td><td><code>전역 공유</code>(기본) / <code>앱별 분리</code> — <a href="#user-guide--41-한영-모드-전환">4.1</a> 참고</td></tr>
 </tbody></table>
 </div><h4 id="user-guide--53-페이지-3--키전환-keys--switching">5.3 페이지 3 — 키·전환 (Keys &amp; Switching)</h4>
 <!-- screenshot: settings-keys -->
 <div class="tablewrap"><table><thead><tr><th>카드</th><th>항목</th><th>비고</th></tr></thead><tbody>
 <tr><td><strong>키 설정</strong></td><td>한/영 토글 키 / 한자 변환 키</td><td>—</td></tr>
 <tr><td><strong>자동 영문 전환</strong></td><td>사용 스위치 + 트리거 키</td><td>기본 OFF — <a href="#user-guide--45-자동-영문-모드-전환-auto-english-mode">4.5</a> 참고</td></tr>
-<tr><td><strong>앱별 강제 모드</strong></td><td>앱별 규칙</td><td>특정 앱(창 식별자·클라이언트 이름 부분 일치)에서 항상 지정 모드로 시작하도록 규칙 추가. 「모드 공유=앱별 독립」일 때 효과가 크다</td></tr>
+<tr><td><strong>앱별 강제 모드</strong></td><td>앱별 규칙</td><td>특정 앱(리눅스는 창 식별자·클라이언트 이름, Windows 는 실행 파일 이름 부분 일치)에서 항상 지정 모드로 시작하도록 규칙 추가. 「모드 공유=앱별 분리」일 때 효과가 크다</td></tr>
 </tbody></table>
 </div><h4 id="user-guide--54-페이지-4--접근성-accessibility">5.4 페이지 4 — 접근성 (Accessibility)</h4>
 <!-- screenshot: settings-accessibility -->
