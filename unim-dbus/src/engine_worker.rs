@@ -3463,7 +3463,13 @@ fn run_engine_worker(
                 response,
             } => {
                 let target_id = resolve_popup_owner(&contexts, context_id);
-                let target = if let Some(engine) = contexts.get_mut(&target_id) {
+                let target = if let Some(engine) = contexts
+                    .get_mut(&target_id)
+                    // 특수문자 모드가 아닐 때는 아무것도 건드리지 않는다. `cancel_special_char` 는
+                    // 조합 중 글자까지 지우므로, 포커스 이탈마다 이 요청을 먼저 보내는 Wayland
+                    // 프런트엔드에서는 바로 뒤 FocusOut 이 확정할 글자가 사라졌다.
+                    .filter(|e| e.is_special_char_mode())
+                {
                     // cancel 전에 special_char_target(원래 초성)을 저장하여 즉시 커밋할 수 있도록 반환
                     let t = engine.get_special_char_target().to_string();
                     let result = if !t.is_empty() { Some(t) } else { None };
