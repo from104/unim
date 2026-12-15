@@ -3024,3 +3024,48 @@ mod tests {
     }
 }
 
+
+/// 번들 번역 문맥 보정(tr_context.rs) 회귀 시험.
+#[cfg(test)]
+#[path = "../tr_context.rs"]
+mod tr_context;
+
+#[cfg(test)]
+mod translation_tests {
+    use super::tr_context::{collect_tr_contexts, contextualize_po, parse_po};
+
+    const SLINT: &str = include_str!("../ui/settings.slint");
+    const PO_EN: &str = include_str!("../translations/en/LC_MESSAGES/unim-settings.po");
+
+    /// 화면의 모든 `@tr` 문자열에 영어 번역이 있어야 한다(빠지면 영어 화면에 한국어가 섞인다).
+    #[test]
+    fn every_tr_string_has_english_translation() {
+        let contexts = collect_tr_contexts(SLINT);
+        let (_, entries) = parse_po(PO_EN);
+        let translated: std::collections::BTreeSet<&str> = entries
+            .iter()
+            // msgstr 줄들의 따옴표 안이 모두 비었으면 미번역이다.
+            .filter(|e| {
+                e.raw_msgstr
+                    .iter()
+                    .any(|l| l.trim().trim_start_matches("msgstr").trim().trim_matches('"') != "")
+            })
+            .map(|e| e.msgid.as_str())
+            .collect();
+        let missing: Vec<&String> = contexts.keys().filter(|id| !translated.contains(id.as_str())).collect();
+        assert!(missing.is_empty(), "영어 번역 없는 @tr {}건: {:?}", missing.len(), missing);
+    }
+
+    /// 문맥 없는 .po 항목이 쓰인 컴포넌트마다 msgctxt 를 달고 복제돼야 한다.
+    #[test]
+    fn contextualize_adds_msgctxt_per_component() {
+        let slint = "global Tr {\n    out property <string> a: @tr(\"가\");\n}\nexport component W inherits Window {\n    Text { text: @tr(\"가\"); }\n    Text { text: @tr(\"나\\n다\"); }\n}\n";
+        let po = "msgid \"\"\nmsgstr \"\"\n\"Language: en\\n\"\n\nmsgid \"가\"\nmsgstr \"A\"\n\nmsgid \"나\\n다\"\nmsgstr \"B\"\n\nmsgid \"안 씀\"\nmsgstr \"X\"\n";
+        let out = contextualize_po(po, &collect_tr_contexts(slint));
+        assert!(out.contains("msgctxt \"Tr\"\nmsgid \"가\""));
+        assert!(out.contains("msgctxt \"W\"\nmsgid \"가\""));
+        assert!(out.contains("msgctxt \"W\"\nmsgid \"나\\n다\""));
+        assert!(!out.contains("안 씀"));
+        assert!(out.starts_with("msgid \"\"\nmsgstr \"\"\n\"Language: en\\n\""));
+    }
+}

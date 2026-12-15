@@ -209,3 +209,6 @@ key_edit_2bul_row1_readonly: 두벌식에서는 엔진이 1행(숫자 행)을 �
 toast_row1_ignored: 두벌식 자판의 1행(숫자 행)에 적은 한글은 엔진이 사용하지 않습니다
 toast_inheritance_broken: 상속한 자판에서 부모의 항목을 지워, 상속을 끊고 전체 내용을 저장했습니다
 toast_inactive_set_broken: 꺼진 규칙 세트에 엔진이 읽지 못하는 내용이 있습니다(켜면 거부됨) — %{err}
+kbv_key_hanja: 한자
+kbv_key_hangul: 한/영
+key_cell_a11y_with_han: "%{eng} — %{han}"

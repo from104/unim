@@ -209,3 +209,6 @@ key_edit_2bul_row1_readonly: In 2-beol layouts the engine ignores row 1 (the num
 toast_row1_ignored: Hangul entered in row 1 of a 2-beol layout is not used by the engine
 toast_inheritance_broken: You removed items inherited from the parent, so inheritance was broken and the full layout was saved
 toast_inactive_set_broken: A disabled rule set has content the engine cannot read (it would be rejected if enabled) — %{err}
+kbv_key_hanja: Hanja
+kbv_key_hangul: Han/Eng
+key_cell_a11y_with_han: "%{eng} — %{han}"

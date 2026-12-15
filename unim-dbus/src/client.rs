@@ -87,6 +87,13 @@ trait InputMethod {
     /// 현재 등록된 프런트엔드 목록 조회 (정렬된 Vec<String>)
     fn get_active_frontends(&self) -> Result<Vec<String>>;
 
+    /// 받아쓴 글(음성)을 넣을 칸이 지금 있는가 — 음성 막대 마이크 표시용
+    fn input_target_ready(&self) -> Result<bool>;
+
+    /// 넣을 칸 유무 변경 시그널(없음은 0.3초 늦춰 알린다)
+    #[zbus(signal)]
+    fn input_target_changed(&self, ready: bool) -> Result<()>;
+
     /// 전역 모드 변경 시그널
     #[zbus(signal)]
     fn global_mode_changed(&self, is_korean: bool) -> Result<()>;

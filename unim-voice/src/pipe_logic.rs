@@ -122,6 +122,12 @@ impl Throttle {
     }
 }
 
+/// 전역 단축키를 받았을 때 상태 기계로 넘길지 — 넣을 칸이 없으면(`ready` 거짓) 켜기만 막는다.
+/// 듣는 중·인식 중(`active`)이면 끄기라서 늘 넘긴다. 모델 읽는 중은 active 가 아니다(읽은 뒤 켜진다).
+pub fn hotkey_passes(ready: bool, active: bool) -> bool {
+    ready || active
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -190,5 +196,14 @@ mod tests {
         assert!(!t.allow());
         std::thread::sleep(Duration::from_millis(60));
         assert!(t.allow());
+    }
+
+    #[test]
+    fn hotkey_blocks_only_start_without_target() {
+        // (ready, active)
+        assert!(super::hotkey_passes(true, false));
+        assert!(!super::hotkey_passes(false, false));
+        assert!(super::hotkey_passes(false, true));
+        assert!(super::hotkey_passes(true, true));
     }
 }

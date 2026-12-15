@@ -16,9 +16,9 @@ path = "src/lib.rs"
 unim = { path = ".." }
 dirs = "5.0"
 
-# UI
-gtk4 = "0.9"
-cairo-rs = "0.20"
+# 옛 GTK4 키보드 위젯 전용(기능 `gtk`). Slint 로 옮긴 앱은 켜지 않는다.
+gtk4 = { version = "0.9", optional = true }
+cairo-rs = { version = "0.20", optional = true }
 
 # Serde
 serde = { version = "1.0", features = ["derive"] }
@@ -26,3 +26,7 @@ serde_json = "1.0"
 
 # i18n (공유 라벨; 각 바이너리는 자기 locales도 따로 가짐)
 rust-i18n = "3"
+
+[features]
+default = []
+gtk = ["dep:gtk4", "dep:cairo-rs"]

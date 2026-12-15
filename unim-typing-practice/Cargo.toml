@@ -13,7 +13,7 @@ path = "src/main.rs"
 
 [dependencies]
 unim = { path = ".." }
-unim-keymap-common = { path = "../unim-keymap-common" }
+unim-keymap-common = { path = "../unim-keymap-common", features = ["gtk"] }
 unim-dbus = { path = "../unim-dbus" }
 
 gtk4 = { version = "0.9", features = ["v4_10"] }
