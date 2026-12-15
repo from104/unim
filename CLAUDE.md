@@ -1,3 +1,9 @@
+# UNIM 기존 기능 지도
+
+새 기능·자판·입력 규칙을 설계하기 전에 아래 지도에서 겹치는 기존 기능을 확인한다.
+
+@docs/dev/architecture/FEATURES.md
+
 # context-mode (v2) — routing rules
 
 context-mode keeps large tool output out of the conversation. Every byte a tool returns stays in context for the rest of the session, so derive answers in the sandbox and bring back only the result.

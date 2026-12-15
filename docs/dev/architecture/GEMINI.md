@@ -7,6 +7,7 @@
 # Project Reference Documents
 
 * **[AGENTS.md](AGENTS.md)** - Project overview, component map, and architecture flow
+* **[FEATURES.md](FEATURES.md)** - Existing feature map. Read it before designing a new feature, keymap or input rule
 * **[ROADMAP.md](../../../ROADMAP.md)** - Long-term development roadmap
 * **[README.md](../../../README.md)** - Project introduction and usage
 
