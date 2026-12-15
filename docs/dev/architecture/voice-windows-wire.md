@@ -48,6 +48,8 @@
 | `hotkey_status` | V→H | `ok:[combo]`, `failed:[{combo,code}]` | 시작·설정 다시 읽기 후 단축키 등록 결과. `code`=GetLastError(1409=이미 등록됨), 파싱 실패 0 |
 | `voice_cmd` | H→V | `action` = `toggle`·`start`·`stop`·`cancel`·`interrupt` | 막대 마이크 버튼(`toggle`), Esc(`stop`), 키 입력 멈춤(`interrupt`) |
 | `reload_config` | H→V | — | 톱니 패널·설정 앱이 설정을 바꾼 직후(2초 mtime 확인의 보강) |
+| `voice_gate` | H→V | `ready` | 받아쓴 글을 넣을 칸이 있는가(커밋 게이트와 같은 판정, 없음은 300ms 늦춤). `hello` 직후와 바뀔 때. 거짓이면 V 는 꺼진·모델 읽는 중 상태의 전역 단축키를 켜기로 넘기지 않는다. 연결이 끊기면 V 는 참으로 돌린다 |
+| `hotkey_blocked` | V→H | — | 넣을 칸이 없어 단축키 켜기를 무시함 — H 가 "입력할 칸이 없어요" 안내 |
 
 - `voice_cmd` 의 하위 명령 필드 이름은 `action` 이다(`cmd` 는 봉투 태그와 겹쳐 쓸 수 없음).
 - `interrupt` = Linux 의 `Cancel` 호출과 같다(이미 커밋된 글은 두고 인식·처리 중인 마지막 구간만 버림, 끈다). `cancel` 은 명시적 취소, `stop` 은 마지막 구간을 인식해 커밋하고 끈다. 의미는 D-Bus `Toggle/Start/Stop/Cancel` 과 같다.
@@ -156,7 +158,7 @@ H──(필요 시)reload_config──▶V
 
 | 단계 | 쓰는 것 |
 |---|---|
-| W3 음성 exe | V 쪽 송신(`hello`·`voice_*`·`hotkey_status`·`voice_commit`)·수신(`commit_ack`·`voice_cmd`·`reload_config`), `voice_wire` 복사 + 드리프트 시험 |
+| W3 음성 exe | V 쪽 송신(`hello`·`voice_*`·`hotkey_status`·`voice_commit`·`hotkey_blocked`)·수신(`commit_ack`·`voice_cmd`·`reload_config`·`voice_gate`), `voice_wire` 복사 + 드리프트 시험 |
 | W4/W9 허브·막대 | H 쪽 전부(연결 신원·focus 기록·게이트·ack 시간 초과·`voice_active` 중계·토스트) |
 | W5/W10 TSF | `focus`·`blur`·`commit_ack`·`voice_stop`·`voice_interrupt` 송신, `commit_text`·`voice_active` 수신(`rev_drain` 에서 팝업 stale 판정보다 앞에서 분기), 엔진 훅 3종 |
 | W6 설정 | 설정 파일만 씀. `reload_config` 는 허브가 보낸다(설정 앱은 와이어 불필요) |

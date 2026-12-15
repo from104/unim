@@ -529,6 +529,57 @@ pub fn ime_off_should_stop(state: &str) -> bool {
     state == voice_wire::state::LISTENING || state == voice_wire::state::PROCESSING
 }
 
+/// 받아쓴 글을 넣을 칸이 있는가 — 작은 막대 마이크 표시와 전역 단축키 켜기에 쓴다. 판정은 커밋 게이트와 같고,
+/// 있음은 곧바로, 없음은 [`FOCUS_OUT_GRACE`] 동안 이어질 때만 알린다(칸·창을 옮길 때마다 오는 blur→focus 한 쌍에
+/// 마이크가 붉게 깜박이지 않게).
+#[derive(Debug)]
+pub struct TargetIndicator {
+    shown: bool,
+    false_since: Option<Instant>,
+}
+
+impl Default for TargetIndicator {
+    /// 처음에는 "있음"으로 둔다 — 허브가 막 떠서 아직 focus 를 못 받았을 때 막대가 붉게 시작하지 않게.
+    /// 첫 점검에서 실제 값으로 맞춰진다.
+    fn default() -> Self {
+        Self { shown: true, false_since: None }
+    }
+}
+
+impl TargetIndicator {
+    /// 지금 판정(`raw`)을 넣는다. 알릴 값이 바뀌었으면 `Some(새 값)`.
+    pub fn update(&mut self, raw: bool, now: Instant) -> Option<bool> {
+        if raw {
+            self.false_since = None;
+            return (!std::mem::replace(&mut self.shown, true)).then_some(true);
+        }
+        let since = *self.false_since.get_or_insert(now);
+        if self.shown && now.duration_since(since) >= FOCUS_OUT_GRACE {
+            self.shown = false;
+            return Some(false);
+        }
+        None
+    }
+
+    pub fn shown(&self) -> bool {
+        self.shown
+    }
+}
+
+/// 바탕화면 창 클래스인가 — explorer 바탕화면은 아이콘 이름 찾기용 TSF 문서를 내지만 글을 넣을 칸이 아니다.
+pub fn is_desktop_class(class: &str) -> bool {
+    matches!(class, "Progman" | "WorkerW")
+}
+
+/// 넣을 칸이 없는데 마이크 버튼·단축키를 눌렀을 때의 안내.
+pub fn no_target_notice() -> &'static str {
+    pick(
+        ui_ko(),
+        "입력할 칸이 없어요\n입력칸을 먼저 눌러 주세요",
+        "No text field to type into\nClick a text field first",
+    )
+}
+
 /// 커밋 게이트 판정 입력.
 pub struct GateInput {
     pub has_focus: bool,
@@ -740,6 +791,35 @@ mod tests {
         assert!(ime_off_should_stop(voice_wire::state::PROCESSING));
         assert!(!ime_off_should_stop(voice_wire::state::IDLE));
         assert!(!ime_off_should_stop(voice_wire::state::LOADING));
+    }
+
+    #[test]
+    fn desktop_classes_are_not_text_targets() {
+        assert!(is_desktop_class("Progman"));
+        assert!(is_desktop_class("WorkerW"));
+        assert!(!is_desktop_class("Notepad"));
+        assert!(!is_desktop_class(""));
+    }
+
+    #[test]
+    fn target_indicator_shows_ready_at_once_and_blocked_after_grace() {
+        let t0 = Instant::now();
+        let mut t = TargetIndicator::default();
+        assert!(t.shown());
+        // 있음 → 있음: 알릴 것 없음.
+        assert_eq!(t.update(true, t0), None);
+        // 칸 이동(blur→focus) 사이의 짧은 없음은 알리지 않는다.
+        assert_eq!(t.update(false, t0), None);
+        assert_eq!(t.update(true, t0 + Duration::from_millis(40)), None);
+        // 유예 동안 없음이 이어지면 한 번만 알린다.
+        assert_eq!(t.update(false, t0 + Duration::from_millis(100)), None);
+        assert_eq!(t.update(false, t0 + Duration::from_millis(200)), None);
+        assert_eq!(t.update(false, t0 + Duration::from_millis(100) + FOCUS_OUT_GRACE), Some(false));
+        assert_eq!(t.update(false, t0 + FOCUS_OUT_GRACE * 5), None);
+        assert!(!t.shown());
+        // 다시 생기면 곧바로.
+        assert_eq!(t.update(true, t0 + FOCUS_OUT_GRACE * 6), Some(true));
+        assert!(t.shown());
     }
 
     #[test]
