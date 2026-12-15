@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+### Added
+
+- Windows command-line tool `unim-cli.exe` in the MSI (install folder, added to the system PATH). Config read/write, dictionaries and Korean/English conversion work; commands that need the daemon (`trigger`, `commit-text`, `daemon`, `voice toggle/start/stop`) print a Windows-unsupported notice and exit. Output language follows the OS display language when `LANG` is unset
+- Windows per-app forced mode (`app_rules`): case-insensitive substring match on the executable name, applied once the first time the app enters a text field. Same order as Linux (after adopting the shared global mode, only for an app seen for the first time)
+
 ## [0.5.0] 2026-12-14
 
 ### Added

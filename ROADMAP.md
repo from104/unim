@@ -92,10 +92,10 @@
 - [x] **Windows 네이티브 입력기**: TSF 텍스트 서비스(`unim-tsf`) + IMM32 폴백(`unim-imm32`) 구현. 조합·팝업·자동 오타 교정·설정·언어바가 단일 DLL(32/64비트)에 들어가며, 데몬 없이 코어를 in-process 로 링크합니다. 트레이·팝업은 `unim-popup-win`, 배포는 MSI. **리눅스 코어를 수정하지 않는다**는 제약을 지켜 포팅했습니다.
 - [x] **IBus 호환 레이어**: `unim-dbus/src/ibus_compat/`(약 1,300줄, address·context·portal·service·types)로 IBus 클라이언트 경로를 수용합니다. 검증 스크립트는 `tests/test_ibus_compat.py`.
 - [ ] **Windows 도구 이식 (0.5.0 뒤)**: 지금 Windows 설치본에는 입력기 본체·설정 앱·팝업 렌더러(+선택 설치 음성)만 들어 있습니다. 아래 셋은 리눅스에만 있습니다.
-  - [ ] **`unim-cli`** (0.5.x 우선): 리눅스판은 D-Bus 로 데몬에 명령하는데 Windows 에는 데몬이 없습니다(엔진이 앱 안 TSF 에서 돎). 설정 읽기·쓰기(`config get/set`)·자판 검증(`config layout validate`)처럼 `%APPDATA%\unim\config.yaml`·자판 파일만 다루는 명령부터 Windows 에서 직접 동작하게 합니다. 음성 명령은 음성 막대·단축키가 대신하므로 뒤로 미룹니다.
+  - [x] **`unim-cli`** (0.5.x): 설정·사전·변환 명령이 Windows 에서 직접 동작하고 MSI 설치 폴더에 들어가고 시스템 PATH 에 등록된다. 데몬이 필요한 명령은 미지원 안내 후 종료한다. 아래는 착수 전 메모: 리눅스판은 D-Bus 로 데몬에 명령하는데 Windows 에는 데몬이 없습니다(엔진이 앱 안 TSF 에서 돎). 설정 읽기·쓰기(`config get/set`)·자판 검증(`config layout validate`)처럼 `%APPDATA%\unim\config.yaml`·자판 파일만 다루는 명령부터 Windows 에서 직접 동작하게 합니다. 음성 명령은 음성 막대·단축키가 대신하므로 뒤로 미룹니다.
   - [ ] **자판 편집기(`unim-keymap-studio`)**: GTK4·libadwaita 앱이라 Windows 에서 돌지 않습니다. 설정 앱처럼 Slint 로 화면을 다시 만들고, 자판 처리 로직(`unim-keymap-common`)은 그대로 씁니다.
   - [ ] **타자 연습기(`unim-typing-practice`)**: 같은 이유로 Slint 이식이 필요합니다. 데몬 대신 코어 엔진을 프로세스 안에서 직접 써서 타수·조합을 셉니다.
-  - [ ] **앱별 기본 한/영 규칙(`app_rules`)**: 리눅스 데몬에만 구현돼 있고 Windows(TSF·IMM32)와 Windows 설정 앱에는 없습니다. 0.5.0 의 「모든 창이 한/영 상태 공유」 다음 단계로, 앱을 처음 볼 때 규칙을 적용합니다(리눅스와 같은 순서).
+  - [x] **앱별 기본 한/영 규칙(`app_rules`)**: TSF·IMM32 에 실행 파일 이름 부분 일치(대소문자 무시)로 구현, 설정 앱 안내 문구를 Windows 용으로 가름. 아래는 착수 전 메모: 리눅스 데몬에만 구현돼 있고 Windows(TSF·IMM32)와 Windows 설정 앱에는 없습니다. 0.5.0 의 「모든 창이 한/영 상태 공유」 다음 단계로, 앱을 처음 볼 때 규칙을 적용합니다(리눅스와 같은 순서).
 - [ ] **Windows 조합 선택 방식 — 주요 앱 실측 (0.5.0 뒤)**: 0.5.0 에서 글자 단위 확정 때 정식 TSF 문서(`doc_kind=3`)는 끝 캐럿 선택으로, CUAS·Chromium·판정 불가 문서는 종전 전체 선택으로 가르게 됐습니다(메모장 조합 밑줄 수정). VM 에서 확인한 앱은 메모장·WPF·WinForms·wezterm·Windows 터미널뿐입니다.
   - **카카오톡·한컴오피스(한글)·Firefox·Office(Word·Outlook)·Thunderbird·Slack/Discord(Electron)·Java 앱** 에서 `doc_kind`·`comp-selection` 로그와 「한글」「한ㄹ타」 입력을 실측합니다. 조합이 끊기거나 자모가 사라지는 앱이 있으면 그 앱을 종전 방식으로 돌리는 예외(앱 등급 `app_tiers`)를 넣거나 판정 기준을 고칩니다.
   - 2026-12-14 VM 실측(기현님): 카카오톡·아래아한글에서 한글 입력·음성 입력은 정상. 다만 **단어 단위 확정 설정에서 조합 밑줄이 보이지 않고**(Word 등 다른 앱은 보임), 단어 단위로 실제 조합되는지도 겉으로 알 수 없음. 두 앱의 `doc_kind`·`comp-selection`·단어 모드 적용 여부(`word_mode_hint`, CUAS 앱의 음절 강제 여부)를 로그로 확인하고, 단어 모드가 안 먹는다면 원인(앱 등급·CUAS 제약)을 문서화하거나 고칩니다.
