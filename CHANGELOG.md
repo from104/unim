@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+### Changed
+
+- Keymap Studio (`unim-keymap-studio`) rewritten from GTK4/libadwaita to Slint, using the same winit + Skia backend as the settings app. Features (four tabs, key editing, combinations, rule sets, key metadata, new/duplicate/import/export, shortcuts, unsaved-changes prompt) are unchanged. File dialogs go through xdg-desktop-portal
+- Keymap Studio `--version` option
+
 ## [0.5.0] 2026-12-14
 
 ### Added

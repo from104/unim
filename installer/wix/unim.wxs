@@ -253,6 +253,17 @@
                   KeyPath="yes" />
           </Component>
 
+          <!-- 키맵 스튜디오 (Slint). 자판을 보고 편집해 사용자 자판 폴더에 저장한다.
+               시작 메뉴에서 실행한다. -->
+          <Component Id="UnimKeymapStudioExe"
+                     Guid="986BBC9F-2BB4-4517-8CC3-9B17FDB98459"
+                     Win64="yes">
+            <File Id="unim_keymap_studio_exe"
+                  Name="unim-keymap-studio.exe"
+                  Source="$(var.WIN_OUT_DIR)\unim-keymap-studio.exe"
+                  KeyPath="yes" />
+          </Component>
+
           <!-- 팝업 렌더러 (out-of-process). 한자/특수문자/이모지 팝업을 별도
                프로세스로 그린다(docs/dev/windows/popup-renderer-design.md §5·§7).
                DLL 과 같은 INSTALLDIR 에 설치해 on-demand spawn 폴백이 모듈
@@ -365,6 +376,13 @@
                       WorkingDirectory="INSTALLDIR"
                       Icon="unim.ico"
                       IconIndex="0" />
+            <Shortcut Id="UnimKeymapStudioShortcut"
+                      Name="UNIM Keymap Studio"
+                      Description="View and edit UNIM keyboard layouts"
+                      Target="[INSTALLDIR]unim-keymap-studio.exe"
+                      WorkingDirectory="INSTALLDIR"
+                      Icon="unim.ico"
+                      IconIndex="0" />
             <Shortcut Id="UnimUninstallShortcut"
                       Name="Uninstall UNIM"
                       Description="Remove UNIM Korean IME"
@@ -393,6 +411,7 @@
       <ComponentRef Id="UnimTsfDll" />
       <ComponentRef Id="UnimTsfDll32" />
       <ComponentRef Id="UnimTsfSettingsExe" />
+      <ComponentRef Id="UnimKeymapStudioExe" />
       <ComponentRef Id="UnimPopupWinExe" />
       <ComponentRef Id="RegisterScripts" />
       <ComponentRef Id="StartMenuShortcuts" />

@@ -8,6 +8,11 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ## [Unreleased]
 
+### 변경됨
+
+- 키맵 스튜디오(`unim-keymap-studio`)를 GTK4·libadwaita 에서 Slint 로 재작성 — 설정 앱과 같은 winit·Skia 백엔드. 기능(네 탭·키 편집·조합·규칙 세트·키 메타·새로 만들기·복제·가져오기·내보내기·단축키·저장 확인)은 그대로 유지, 파일 대화상자는 xdg-desktop-portal 사용
+- 키맵 스튜디오 `--version` 옵션 추가
+
 ## [0.5.0] 2026-12-14
 
 ### 추가됨
