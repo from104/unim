@@ -230,6 +230,9 @@ install-core:
 	# GNOME 은 gnome-shell 이 직접 daemon 을 DBus 자동활성하므로 NotShowIn=GNOME 으로 제외.
 	# daemon 이 살아있어야 popup-service kickstart 도 동작.
 	install -m 644 unim-daemon/data/unim-daemon.desktop $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/
+	# KDE Plasma(KWin) 가상 키보드 설정 항목 — KWin 은 input-method-v1 을 여기서 띄운 프로세스에만 준다.
+	install -d $(DESTDIR)$(DATADIR)/applications
+	sed "s|@LIBEXECDIR@|$(LIBEXECDIR)|g" unim-frontends/wayland/data/io.github.from104.unim.Wayland.desktop.in > $(DESTDIR)$(DATADIR)/applications/io.github.from104.unim.Wayland.desktop && chmod 644 $(DESTDIR)$(DATADIR)/applications/io.github.from104.unim.Wayland.desktop
 	install -d $(DESTDIR)$(PREFIX)/share/man/man1
 	install -m 644 docs/man/unim.1 docs/man/unim-cli.1 \
 	               docs/man/unim-indicator.1 docs/man/unim-settings.1 docs/man/unim-popup-service.1 \
@@ -315,6 +318,7 @@ uninstall-core:
 	      $(DESTDIR)$(IM_CONFIG_DATA_DIR)/25_unim.conf $(DESTDIR)$(IM_CONFIG_DATA_DIR)/25_unim.rc \
 	      $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.InputMethod.service \
 	      $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/unim-daemon.desktop \
+	      $(DESTDIR)$(DATADIR)/applications/io.github.from104.unim.Wayland.desktop \
 	      $(DESTDIR)$(PREFIX)/share/man/man1/unim.1 \
 	      $(DESTDIR)$(PREFIX)/share/man/man1/unim-cli.1 \
 	      $(DESTDIR)$(PREFIX)/share/man/man1/unim-indicator.1 \

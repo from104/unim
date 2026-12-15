@@ -1,0 +1,13 @@
+[Desktop Entry]
+# KDE Plasma(KWin) 「시스템 설정 → 키보드 → 가상 키보드」 목록에 UNIM 을 올리는 항목.
+# KWin 은 input-method-v1 global 을 이 설정으로 자기가 띄운 프로세스에만 준다.
+Type=Application
+Name=UNIM
+Comment=Korean input method (Wayland)
+Comment[ko]=한글 입력기 (Wayland)
+Exec=@LIBEXECDIR@/unim-wayland
+Icon=unim-korean
+Terminal=false
+NoDisplay=true
+X-KDE-Wayland-VirtualKeyboard=true
+Categories=Utility;

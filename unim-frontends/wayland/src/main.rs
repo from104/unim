@@ -4,18 +4,20 @@
 //! input-method-unstable-v2 프로토콜을 사용합니다.
 //! DBus를 통해 unim-daemon과 통신합니다.
 //!
-//! 지원 컴포지터: KDE(KWin), Sway, Weston, Hyprland 등
-//! (zwp_input_method_manager_v2 지원 필요)
+//! input-method-v2: Sway·labwc·Hyprland 등 wlroots 계열
+//! input-method-v1: KDE(KWin). KWin 이 가상 키보드 설정으로 직접 띄울 때만 global 이 보인다.
 
 mod dbus_client;
 mod keymap;
 mod repeat;
 mod state;
+mod v1;
 
 use std::os::fd::{AsFd, AsRawFd};
 
 use unim::unim_log;
 use wayland_client::{globals::registry_queue_init, Connection};
+use wayland_protocols::wp::input_method::zv1::client::zwp_input_method_v1::ZwpInputMethodV1;
 use wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
 
@@ -70,7 +72,7 @@ fn main() {
         }
     }
 
-    // zwp_input_method_manager_v2
+    // zwp_input_method_manager_v2 (wlroots 계열) → 없으면 zwp_input_method_v1 (KWin)
     match globals.bind::<ZwpInputMethodManagerV2, _, _>(&qh, 1..=1, ()) {
         Ok(mgr) => {
             unim_log!("WAYLAND", "zwp_input_method_manager_v2 바인딩 성공");
@@ -79,37 +81,50 @@ fn main() {
         Err(err) => {
             unim_log!(
                 "WAYLAND",
-                "zwp_input_method_manager_v2 바인딩 실패: {}",
+                "zwp_input_method_manager_v2 바인딩 실패: {} → input-method-v1 시도",
                 err
             );
-            unim_log!(
-                "WAYLAND",
-                "컴포지터가 input-method-v2 프로토콜을 지원하지 않습니다"
-            );
+            match globals.bind::<ZwpInputMethodV1, _, _>(&qh, 1..=1, ()) {
+                Ok(im) => {
+                    unim_log!("WAYLAND", "zwp_input_method_v1 바인딩 성공 (KWin)");
+                    app.im_v1 = Some(im);
+                }
+                Err(err) => {
+                    unim_log!(
+                        "WAYLAND",
+                        "zwp_input_method_v1 바인딩 실패: {} — 컴포지터가 입력기 프로토콜을 \
+                         주지 않습니다 (KWin 은 가상 키보드 설정으로 띄운 프로세스에만 줍니다)",
+                        err
+                    );
+                    std::process::exit(1);
+                }
+            }
+        }
+    }
+
+    if app.im_manager.is_some() {
+        // zwp_virtual_keyboard_manager_v1 (옵션 - 없어도 동작은 함)
+        match globals.bind::<ZwpVirtualKeyboardManagerV1, _, _>(&qh, 1..=1, ()) {
+            Ok(mgr) => {
+                unim_log!("WAYLAND", "zwp_virtual_keyboard_manager_v1 바인딩 성공");
+                app.vk_manager = Some(mgr);
+            }
+            Err(err) => {
+                unim_log!(
+                    "WAYLAND",
+                    "zwp_virtual_keyboard_manager_v1 바인딩 실패: {} (키 바이패스 불가)",
+                    err
+                );
+            }
+        }
+
+        // 프로토콜 오브젝트 셋업 (input_method + grab + virtual_keyboard)
+        if !app.setup(&qh) {
+            unim_log!("WAYLAND", "입력 방식 셋업 실패");
             std::process::exit(1);
         }
     }
-
-    // zwp_virtual_keyboard_manager_v1 (옵션 - 없어도 동작은 함)
-    match globals.bind::<ZwpVirtualKeyboardManagerV1, _, _>(&qh, 1..=1, ()) {
-        Ok(mgr) => {
-            unim_log!("WAYLAND", "zwp_virtual_keyboard_manager_v1 바인딩 성공");
-            app.vk_manager = Some(mgr);
-        }
-        Err(err) => {
-            unim_log!(
-                "WAYLAND",
-                "zwp_virtual_keyboard_manager_v1 바인딩 실패: {} (키 바이패스 불가)",
-                err
-            );
-        }
-    }
-
-    // 프로토콜 오브젝트 셋업 (input_method + grab + virtual_keyboard)
-    if !app.setup(&qh) {
-        unim_log!("WAYLAND", "입력 방식 셋업 실패");
-        std::process::exit(1);
-    }
+    // v1 은 activate 이벤트마다 컨텍스트·키보드 grab 을 만든다 (v1.rs).
 
     unim_log!("WAYLAND", "이벤트 루프 시작...");
 
