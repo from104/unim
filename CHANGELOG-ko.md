@@ -8,6 +8,21 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ## [Unreleased]
 
+### 추가됨
+
+- KDE Plasma 6 Wayland 입력 지원 — KWin 용 `input-method-v1` 백엔드와 KWin 이 입력기를 띄울 데스크톱 파일(`io.github.from104.unim.Wayland.desktop`) 추가. 시스템 설정 → 키보드 → 가상 키보드에서 UNIM 선택
+
+### 수정됨
+
+- Wayland 에서 조합 중 다른 창으로 옮기면 조합 글자가 사라지던 문제 해결 (포커스 이탈 때의 특수문자 취소 요청이 조합 상태를 지우던 결함)
+- Flatpak·Snap 앱이 IBus 포털로 UNIM 에 연결하지 못하던 문제 해결 (포털 객체 경로를 ibus 와 같은 `/org/freedesktop/IBus` 로 수정)
+- Flatpak 앱의 입력기 환경변수 비우기를 GNOME 뿐 아니라 모든 Wayland 세션에 적용 (KDE·Sway 의 Flatpak Qt 앱에서 한글이 안 나오던 문제)
+
+### 알려진 문제
+
+- GNOME 48 이상에서 조합 중 키보드로 창을 바꾸면(Alt+Tab 등) 조합 글자가 사라짐 — mutter 상류 결함(mutter#4293). 마우스 클릭 전환은 정상
+- sway·labwc 등 `input-method-v2` 컴포지터에서 조합 중 창을 옮기면 조합 글자가 사라짐 — 프로토콜 한계
+
 ## [0.5.0] 2026-12-14
 
 ### 추가됨

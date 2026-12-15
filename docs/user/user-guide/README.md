@@ -285,16 +285,16 @@ If all five steps work, you are done. If not, head to [troubleshooting](../troub
 | **X11 + Qt apps** | `QT_IM_MODULE=unim` | qt5/qt6 IM plugin | Same | On Plasma, prefer Qt mode |
 | **X11 + legacy (Emacs, xterm)** | `XMODIFIERS=@im=unim` | xim frontend | XIM's own Xft popup | over-the-spot mode |
 | **GNOME + Wayland** | Enable GNOME extension | (apps speak text-input-v3 directly) | GNOME Extension | IBus removal mandatory |
-| **KDE + Wayland** | `QT_IM_MODULE=unim` + Wayland frontend | wayland | `unim-popup-service` (wayland-backend) | input-method-v2 |
+| **KDE Plasma 6 + Wayland** | System Settings → Keyboard → Virtual Keyboard → **UNIM** | wayland (input-method-v1) | `unim-popup-service` (wayland-backend) | KWin starts the input method itself and grants the protocol only to that process |
 | **Sway/Hyprland (Wayland)** | env vars + Wayland frontend | wayland | `unim-popup-service` (wayland-backend) | Compositor must support input-method-v2 |
 
 > Detect your environment: `echo $XDG_SESSION_TYPE` (x11/wayland), `echo $XDG_CURRENT_DESKTOP` (GNOME/KDE/sway).
 
 ### 3.1 Flatpak/Snap apps that fail to type Korean
 
-On GNOME+Wayland, Flatpak/Snap apps (Telegram, VS Code) have no UNIM IM module inside their sandbox. The host's `GTK_IM_MODULE=unim` actually blocks input.
+In a Wayland session, Flatpak/Snap apps (Telegram, VS Code) have no UNIM IM module inside their sandbox. If the host's `QT_IM_MODULE=unim` reaches them, Qt apps find no input method (Qt older than 6.7, or `QT_IM_MODULES` unset).
 
-**Automatic handling**: when `unim-daemon` detects GNOME+Wayland, it sets a Flatpak global override at startup that empties the IM environment variables, so Flatpak apps fall back to the Wayland text-input-v3 → GNOME Extension path.
+**Automatic handling**: when `unim-daemon` detects a Wayland session, it sets a Flatpak global override once at startup that empties the IM environment variables. Flatpak apps then use the Wayland text-input path to the compositor's input method (the GNOME extension, or `unim-wayland` on KDE and Sway). Sandboxed apps in an X11 session reach UNIM through the IBus portal (`GTK_IM_MODULE=ibus`, `QT_IM_MODULE=ibus`).
 
 **Manual override** (if the auto setup did not run):
 

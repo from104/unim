@@ -285,16 +285,16 @@ sudo apt remove ibus
 | **X11 + Qt 앱** | `QT_IM_MODULE=unim` | qt5/qt6 IM 플러그인 | 동상 | Plasma는 Qt 모드로 통일 권장 |
 | **X11 + 레거시 (Emacs, xterm)** | `XMODIFIERS=@im=unim` | xim 프론트엔드 | XIM 자체 Xft 팝업 | over-the-spot 모드 |
 | **GNOME + Wayland** | GNOME Extension 활성화 | (앱은 텍스트-인풋-v3 직접) | GNOME Extension | IBus 제거 필수 |
-| **KDE + Wayland** | `QT_IM_MODULE=unim` + Wayland 프론트엔드 | wayland | `unim-popup-service`(wayland-backend) | input-method-v2 사용 |
+| **KDE Plasma 6 + Wayland** | 시스템 설정 → 키보드 → 가상 키보드에서 **UNIM** 선택 | wayland (input-method-v1) | `unim-popup-service`(wayland-backend) | KWin 이 입력기를 직접 띄운다. 이 선택이 없으면 KWin 이 입력기 프로토콜을 주지 않는다 |
 | **Sway/Hyprland (Wayland)** | 환경변수 + Wayland 프론트엔드 | wayland | `unim-popup-service`(wayland-backend) | 컴포지터의 input-method-v2 지원 필요 |
 
 > 환경 판별: `echo $XDG_SESSION_TYPE`(x11/wayland), `echo $XDG_CURRENT_DESKTOP`(GNOME/KDE/sway).
 
 ### 3.1 Flatpak/Snap 앱에서 한글이 안 나올 때
 
-GNOME+Wayland에서 Telegram, VS Code 같은 Flatpak/Snap 앱은 샌드박스 안에 UNIM IM 모듈이 없다. 호스트의 `GTK_IM_MODULE=unim`이 오히려 입력을 막는다.
+Wayland 세션에서 Telegram, VS Code 같은 Flatpak/Snap 앱은 샌드박스 안에 UNIM IM 모듈이 없다. 호스트의 `QT_IM_MODULE=unim`이 넘어가면 Qt 앱은 입력기를 찾지 못한다(Qt 6.7 미만이거나 `QT_IM_MODULES`가 없을 때).
 
-**자동 처리**: `unim-daemon`이 GNOME+Wayland를 감지하면 시작 시 자동으로 Flatpak 전역 override를 설정해 IM 환경변수를 비운다. Flatpak 앱은 Wayland text-input-v3 → GNOME Extension 경로로 동작한다.
+**자동 처리**: `unim-daemon`이 Wayland 세션을 감지하면 시작 시 Flatpak 전역 override를 한 번 설정해 IM 환경변수를 비운다. Flatpak 앱은 Wayland text-input 경로로 컴포지터의 입력기(GNOME 확장, KDE·Sway 의 `unim-wayland`)를 쓴다. X11 세션의 샌드박스 앱은 IBus 포털(`GTK_IM_MODULE=ibus`, `QT_IM_MODULE=ibus`)로 UNIM 에 연결된다.
 
 **수동 설정**(자동 설정이 동작하지 않을 때):
 

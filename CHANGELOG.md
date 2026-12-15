@@ -6,6 +6,21 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+### Added
+
+- KDE Plasma 6 Wayland input — an `input-method-v1` backend for KWin and a desktop file (`io.github.from104.unim.Wayland.desktop`) that lets KWin start the input method. Select UNIM under System Settings → Keyboard → Virtual Keyboard
+
+### Fixed
+
+- Composing text was lost when focus moved to another window on Wayland (a special-character cancel request sent on focus-out cleared the composition)
+- Flatpak and Snap apps could not connect to UNIM through the IBus portal (the portal object now lives at `/org/freedesktop/IBus`, as in ibus)
+- The Flatpak IM environment override now applies to every Wayland session, not only GNOME (Korean input failed in Flatpak Qt apps on KDE and Sway)
+
+### Known issues
+
+- On GNOME 48 and later, switching windows with the keyboard (Alt+Tab and similar) during composition drops the composing text — upstream mutter bug (mutter#4293). Switching with a mouse click works
+- On `input-method-v2` compositors such as sway and labwc, moving to another window during composition drops the composing text — protocol limitation
+
 ## [0.5.0] 2026-12-14
 
 ### Added

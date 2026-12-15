@@ -13,7 +13,7 @@
 | 구분 | 내용 |
 |------|------|
 | **완료** | Rust 코어(2벌식·3벌식 계열·안마태), 3계층 아키텍처(Core → D-Bus → Frontend), 전 프론트엔드(GTK3/4·Qt5/6·XIM·Wayland·GNOME Shell·Windows TSF/IMM32), 자판 프로필 v1→v3, 자동 오타 교정 + 억제 사전, 비밀번호 필드 보호, 한자 단어 변환·사용자 사전, 온디바이스 음성 입력(리눅스·Windows, 0.5.0), 배포 채널(deb 11종·rpm·MSI·설치 스크립트), 툴킷 실화면 자동시험 하네스 |
-| **진행 중** | Windows 완성도 다듬기, 단독 Wayland 컴포지터(KDE 6·Sway·Hyprland) 실측, 샌드박스 앱(Flatpak·Snap) 입력 경로 복구, 문서 정비 |
+| **진행 중** | Windows 완성도 다듬기, Hyprland·실기기 Wayland 실측, 문서 정비 |
 | **다음** | 4단계 문맥 감지(한/영 자동 전환) — 이 프로젝트의 원래 목표입니다 |
 | **그 뒤** | 6단계 엔진 재설계 → 7단계 입력 방식·플랫폼 확장 |
 
@@ -32,7 +32,7 @@
 - [x] **GTK3/GTK4 IM 모듈**: C 언어 기반 IM Module 구현 (공통 코드 `gtk-common` 분리).
 - [x] **Qt5/Qt6 플러그인**: C++ 기반 QPlatformInputContext 플러그인 구현 (공통 코드 `qt-common` 분리).
 - [x] **XIM 프론트엔드**: Rust `xim` crate 기반 X11 XIM 서버 구현 (Over-The-Spot Preedit, 프로토콜 적합성 검증 완료).
-- [x] **Wayland 프론트엔드**: `input-method-v2` + `virtual-keyboard-v1` 프로토콜 기반 구현 (KDE Plasma 지원).
+- [x] **Wayland 프론트엔드**: wlroots 계열은 `input-method-v2` + `virtual-keyboard-v1`, KDE Plasma(KWin 6)는 `input-method-v1` 백엔드로 동작한다.
 - [x] **한자/특수문자/이모지 입력**: 모든 팝업이 `unim-popup-service` 단일 서비스로 중앙화 완료. GNOME Wayland만 Shell extension `popup_view.js`(St 위젯)로 자체 렌더, 그 외 환경(X11·기타 Wayland)은 popup-service(GTK4)가 전담. GTK/Qt IM 모듈의 임베디드 팝업 위젯은 제거됨. 한자키 하나가 조합 상태에 따라 한자·특수문자·이모지로 자동 분기.
 - [x] **설정 도구**: 통합 설정 창 + CLI (`unim-cli config`).
 - [x] **시스템 트레이**: 트레이 인디케이터(`unim-indicator`) 별도 프로세스로 분리.
@@ -49,11 +49,18 @@
 - [x] **Surrounding Text / Content Type**: 코어에 `src/input_engine/surrounding.rs` 를 두고 GTK3/4·Qt·XIM·Wayland·GNOME 확장·TSF·IMM32 전 경로에 배선 완료. `content_purpose` 는 비밀번호 필드 보호(4단계)의 판정 근거로 실사용 중이며, GNOME Wayland 경로의 빈 껍데기 구현도 0.4.0에서 메웠습니다.
 - [x] **패키지 안정화**: deb 11종 + rpm + MSI 빌드·설치 검증. 한 줄 설치 스크립트(리눅스 `install.sh` / Windows `install.ps1`)에 SHA256 검증과 `--update` / `--check` 경로 포함.
 - [x] **툴킷 실화면 자동시험 하네스**: 6개 툴킷 테스트 앱이 코어 필드를 캔버스에 **직접 그려** preedit 을 100% 관측하고, `xdotool`(XTEST)로 실제 키를 주입해 툴킷 → IM 모듈 → 데몬 전 구간을 검사합니다. 판정 기준은 `field.render` 사건 하나로 통일했습니다. 명세는 [`docs/dev/testing/TEST_APPS.md`](docs/dev/testing/TEST_APPS.md), 실행은 `make test-apps`.
-- [ ] **단독 Wayland 컴포지터 실측**: KDE 6 Wayland·Sway·Hyprland 에서 팝업 위치·IME 포커스 전환·좌표 변환 확인. 코드 경로는 있으나 실기기 검증 전입니다.
-- [ ] **샌드박스 앱(Flatpak·Snap) 입력 경로**: 샌드박스 안에는 호스트의 `im-unim.so` 가 보이지 않아 GTK 가 **XIM 으로 폴백**합니다. 옵시디언(Electron)이 대표 사례입니다. 두 경로 모두 결함이 남아 있어, 현재 이런 앱에서는 한글 입력이 온전하지 않습니다.
-  - [x] **IBus 호환 레이어 복구** (`fbffe56`): Flatpak 런타임에는 `im-ibus.so` 가 있고 UNIM 은 `org.freedesktop.IBus` 와 `org.freedesktop.portal.IBus` 를 이미 등록하므로 이 길이 정공법입니다. 그런데 경로 자체가 처음부터 동작하지 않았습니다 — ① GVariant 직렬화가 모든 필드를 `v` 로 내보내 클라이언트가 거부(IBusText 는 `(sa{sv}sv)` 계약), ② keycode 이중 차감(GTK `im-ibus` 가 이미 `hardware_keycode - 8` 을 보냄), ③ attribute 인덱스에 문자 대신 바이트 길이. 셋을 고쳐 **한글 커밋과 연속 입력이 정상 동작**합니다. 값이 아니라 **wire 시그니처를 단언하는 테스트**도 함께 넣었습니다(기존 테스트는 variant 껍질을 벗겨 내서 형식 오류를 통과시켰습니다).
-  - [ ] **IBus `UpdatePreeditText` 미도달**: `CommitText` 는 도달하는데 preedit 만 화면에 나오지 않습니다(밑줄 속성 유무와 무관). 이 하나를 풀면 샌드박스 앱 지원이 완성됩니다.
-  - [ ] **XIM `PreeditDraw` 정지**: `PreeditDraw` 를 보내면 그 IC 가 **다음 키를 받지 못합니다**(3/3 재현). 확정 직후 다음 글자가 통째로 씹히는 증상의 정체입니다. 배제된 가설 8건은 조사 기록에 있으며, 다음 후보는 Property 전송 경로(`send_req_impl`)입니다.
+- [x] **단독 Wayland 컴포지터 실측** (2026-12-15, 격리 헤드리스 세션): KWin 6.6.7·GNOME Shell 50.1·sway 1.11·labwc 0.9.3 에서 GTK3·GTK4·Qt6(기본 환경변수 포함)·Flatpak GTK3/GTK4 7종을 실제 키 주입으로 확인했다. 모두 조합 표시와 확정이 정상이다.
+  - KWin 6 은 `input-method-v2` 를 노출하지 않아 이전에는 KDE Wayland 에서 `unim-wayland` 가 아예 뜨지 않았다. `input-method-v1` 백엔드를 추가하고 KWin 이 입력기를 띄울 수 있도록 데스크톱 파일(`X-KDE-Wayland-VirtualKeyboard`)을 설치한다. 사용자는 시스템 설정 → 키보드 → 가상 키보드에서 UNIM 을 고른다.
+  - 창을 옮길 때 조합 글자가 사라지던 데몬 결함(포커스 이탈 직전의 `CancelSpecialChar` 가 조합 상태를 지움)을 고쳤다.
+  - 남은 한계: v2 컴포지터(sway·labwc)는 비활성화 뒤 확정을 받지 않아 조합 중 창을 옮기면 그 글자가 사라진다. GNOME 48 이상은 키보드로 창을 바꿀 때(Alt+Tab 등) 같은 증상이 있는데, mutter 가 leave 를 먼저 보내고 확정을 나중에 하기 때문이다(상류 mutter#4293, 수정 MR 4618 미병합). 마우스 클릭 전환은 정상이다.
+  - [ ] Hyprland 와 실기기 KDE 세션에서 팝업 위치·좌표 변환 확인.
+- [x] **샌드박스 앱(Flatpak·Snap) 입력 경로**: 샌드박스 안에는 호스트의 `im-unim.so`·Qt `unim` 플러그인이 없다. Wayland 에서는 text-input 경로, X11 에서는 IBus 포털 경로로 입력한다.
+  - [x] **IBus 호환 레이어 복구** (`fbffe56`): GVariant 직렬화, keycode 이중 차감, attribute 인덱스 결함 수정.
+  - [x] **IBus preedit 표시** (`9965680`): `UpdatePreeditTextWithMode` 경로로 해결.
+  - [x] **IBus 포털 객체 경로**: `org.freedesktop.IBus.Portal` 을 `/org/freedesktop/IBus/Portal` 에 내보내고 있었다. ibus 상류와 클라이언트(GTK `im-ibus`, Qt)는 `/org/freedesktop/IBus` 를 부르므로 샌드박스의 IBus 포털 연결이 모두 실패했다. 경로를 고친 뒤 Qt6(포털)·Flatpak GTK3(`im-ibus`)에서 조합 표시와 확정을 확인했다.
+  - [x] **XIM `PreeditDraw` 정지** (`0f434fd`): ON-THE-SPOT 광고를 접어 회피. CI L3 의 xim 시나리오가 검증한다.
+  - [x] **Flatpak 환경변수 덮어쓰기 범위**: `QT_IM_MODULE=unim` 이 샌드박스로 넘어가면 Qt 가 입력기를 아예 못 찾는다(Qt 6.7 미만 또는 `QT_IM_MODULES` 미설정). 데몬의 `flatpak override --user` 를 GNOME 에서만 하던 것을 모든 Wayland 세션으로 넓혔다.
+  - [x] Snap Firefox(strict, GTK3)는 KWin 에서 Wayland text-input 경로로 정상 입력된다. Qt5 snap(예: sqlitebrowser)은 xcb 플랫폼과 IBus 플러그인만 들어 있어 IBus 포털 경로가 유일한 길이다. 이 경로의 snap 실측은 아직이다.
 
 ### 3.5단계: UI 프런트엔드 분리 (Fcitx5 스타일) — 완료
 
