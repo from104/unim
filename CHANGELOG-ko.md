@@ -22,6 +22,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 - GNOME 48 이상에서 조합 중 키보드로 창을 바꾸면(Alt+Tab 등) 조합 글자가 사라짐 — mutter 상류 결함(mutter#4293). 마우스 클릭 전환은 정상
 - sway·labwc 등 `input-method-v2` 컴포지터에서 조합 중 창을 옮기면 조합 글자가 사라짐 — 프로토콜 한계
+- X11 세션의 Flatpak Qt 앱은 자동 설정이 없어 한글 입력 불가 — 앱별로 `QT_IM_MODULE=ibus` override 필요(사용자 안내서 §3.1)
 
 ## [0.5.0] 2026-12-14
 

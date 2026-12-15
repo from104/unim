@@ -294,13 +294,26 @@ sudo apt remove ibus
 
 Wayland 세션에서 Telegram, VS Code 같은 Flatpak/Snap 앱은 샌드박스 안에 UNIM IM 모듈이 없다. 호스트의 `QT_IM_MODULE=unim`이 넘어가면 Qt 앱은 입력기를 찾지 못한다(Qt 6.7 미만이거나 `QT_IM_MODULES`가 없을 때).
 
-**자동 처리**: `unim-daemon`이 Wayland 세션을 감지하면 시작 시 Flatpak 전역 override를 한 번 설정해 IM 환경변수를 비운다. Flatpak 앱은 Wayland text-input 경로로 컴포지터의 입력기(GNOME 확장, KDE·Sway 의 `unim-wayland`)를 쓴다. X11 세션의 샌드박스 앱은 IBus 포털(`GTK_IM_MODULE=ibus`, `QT_IM_MODULE=ibus`)로 UNIM 에 연결된다.
+**자동 처리**: `unim-daemon`이 Wayland 세션을 감지하면 시작 시 Flatpak 전역 override를 한 번 설정해 IM 환경변수를 비운다. Flatpak 앱은 Wayland text-input 경로로 컴포지터의 입력기(GNOME 확장, KDE·Sway 의 `unim-wayland`)를 쓴다.
 
 **수동 설정**(자동 설정이 동작하지 않을 때):
 
 ```bash
 flatpak override --user --env=QT_IM_MODULE= --env=GTK_IM_MODULE=
 ```
+
+**X11 세션의 Flatpak 앱**: 데몬은 X11 세션에서 override 를 설정하지 않는다.
+
+- GTK 앱(GTK3·GTK4)은 `GTK_IM_MODULE` 값이 `unim`·`ibus`·빈 값 어느 것이어도 입력된다.
+- Qt 앱은 `QT_IM_MODULE=ibus` 일 때만 입력된다. 샌드박스 안에는 UNIM Qt 플러그인이 없어서 `unim` 으로는 입력기를 찾지 못하고 빈 값이면 X11 에서 쓸 입력기가 없다. `ibus` 값을 주면 Qt 의 IBus 플러그인이 IBus 포털을 거쳐 `unim-daemon` 에 연결된다. 앱 하나에만 적용한다:
+
+```bash
+flatpak override --user --env=QT_IM_MODULE=ibus <앱 ID>
+```
+
+`<앱 ID>`는 `flatpak list --app --columns=application` 으로 확인한다. 이 앱 단위 설정은 전역 override 보다 우선하며 Wayland 세션에서도 그대로 동작한다. 되돌리려면 `flatpak override --user --unset-env=QT_IM_MODULE <앱 ID>` 를 실행한다. 호스트에 `QT_IM_MODULES` 가 설정돼 있으면 Qt 6.7 이상은 그 값을 먼저 쓰므로, 같은 명령에 `--env=QT_IM_MODULES=ibus` 도 넣는다.
+
+> 시스템에서 진짜 `ibus-daemon` 이 돌고 있으면 IBus 포털을 그쪽이 차지해 이 경로가 UNIM 을 거치지 않는다. 입력기를 UNIM 하나로 쓸 때만 위 설정이 맞다.
 
 Snap 앱에는 전역 override 메커니즘이 없으니 `~/.profile`에 조건부로 환경변수를 비우는 스크립트를 추가한다 — [README §1.7](../../../README.md) 참고.
 <!-- @endplatform -->

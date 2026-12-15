@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 - On GNOME 48 and later, switching windows with the keyboard (Alt+Tab and similar) during composition drops the composing text — upstream mutter bug (mutter#4293). Switching with a mouse click works
 - On `input-method-v2` compositors such as sway and labwc, moving to another window during composition drops the composing text — protocol limitation
+- In an X11 session, Flatpak Qt apps get no automatic setup and cannot type Korean — set a per-app `QT_IM_MODULE=ibus` override (user guide §3.1)
 
 ## [0.5.0] 2026-12-14
 
