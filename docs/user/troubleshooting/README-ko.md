@@ -458,7 +458,7 @@ Windows에는 `unim-cli`가 없다. 설정 앱으로 확인한다.
 ### 처방
 
 - 마스터 토글 OFF → 설정 GUI에서 ON.
-- 특정 단어가 자꾸 억제 사전에 들어가면 GUI 「교정 억제 단어」 페이지 → 「비활성」 또는 「삭제」.
+- 특정 단어가 자꾸 억제 사전에 들어가면 GUI 「억제 단어」 페이지 → 「비활성」 또는 「삭제」.
 - 순방향(영→한)은 키가 분명히 한글로 읽힐 때 바로 바뀐다. 영어 단어의 앞부분처럼도 보이는 입력(예: `thro`)은 기다렸다가 스페이스를 누를 때 교정한다 — 스페이스를 쳐 보면 그때 바뀐다. Enter·Tab 은 교정을 일으키지 않는다.
 - 영문 모드에서 작동 안 함 → 「영문 모드 시 무시」가 ON이라 그렇다 (의도된 기본값).
 
@@ -741,7 +741,7 @@ unim-cli config show | grep -E 'layout|keymap'
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-현재 자판은 설정 앱(`unim-settings.exe`) 「일반」 페이지의 자판 목록에서 확인한다.
+현재 자판은 설정 앱(`unim-settings.exe`) 「자판」 페이지의 자판 목록에서 확인한다.
 <!-- @endplatform -->
 
 출력이 모아치기 지원 자판이 아니라면 설정 앱(`unim-settings`)에서 자판을 변경해야 한다. 모아치기 지원 자판으로 바꾸면 **모아치기** 그룹이 자동으로 나타난다.
@@ -759,11 +759,11 @@ unim-cli config show | grep chord-window
 unim-cli config set korean-chord-window-ms 80
 ```
 
-또는 설정 앱(`unim-settings`) 「일반」 페이지의 자판 옵션(모아치기 지원 자판에서만 표시)에서 슬라이더로 조정한다.
+또는 설정 앱(`unim-settings`) 「자판」 페이지의 「모아치기 (모아 입력)」 카드(모아치기 지원 자판에서만 표시)에서 슬라이더로 조정한다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-설정 앱(`unim-settings.exe`) 「일반」 페이지의 자판 옵션(모아치기 지원 자판에서만 표시)에서 슬라이더로 조정한다.
+설정 앱(`unim-settings.exe`) 「자판」 페이지의 「모아치기 (모아 입력)」 카드(모아치기 지원 자판에서만 표시)에서 슬라이더로 조정한다.
 <!-- @endplatform -->
 
 ### 15-3. bidirectional_combine이 비활성 상태
@@ -779,11 +779,11 @@ unim-cli config show | grep bidirectional-combine
 unim-cli config set korean-bidirectional-combine true
 ```
 
-또는 설정 앱(`unim-settings`) 「일반」 페이지 > 자판 옵션 > **양방향 자모 결합** 토글을 ON.
+또는 설정 앱(`unim-settings`) 「자판」 페이지 > 모아치기 (모아 입력) > **양방향 자모 결합** 토글을 ON.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-설정 앱(`unim-settings.exe`) 「일반」 페이지 > 자판 옵션 > **양방향 자모 결합** 토글을 ON.
+설정 앱(`unim-settings.exe`) 「자판」 페이지 > 모아치기 (모아 입력) > **양방향 자모 결합** 토글을 ON.
 <!-- @endplatform -->
 
 ### 15-4. 키보드가 NKRO를 지원하지 않음 (ghosting)
@@ -856,7 +856,7 @@ ls -lh ~/.local/share/unim/models/
 
 **증상**: 음성 입력을 켰더니 음성 막대에 「음성 모델이 없어요 / 눌러서 설정에서 받기」가 뜬다. 또는 모델을 받다가 오류가 난다.
 
-**해결**: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「일반」 페이지 「음성 입력」 카드의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 cohere-transcribe-2.0-nano 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 [사용자 매뉴얼 — 음성 입력 (Windows)](../user-guide/README-ko.md#음성-입력-windows)에 있다. `unim-cli` 명령은 Windows 에 없으니 설정 앱을 쓴다.
+**해결**: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「음성 입력」 페이지의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 cohere-transcribe-2.0-nano 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 [사용자 매뉴얼 — 음성 입력 (Windows)](../user-guide/README-ko.md#음성-입력-windows)에 있다. `unim-cli` 명령은 Windows 에 없으니 설정 앱을 쓴다.
 
 받기가 실패하면 설정 앱이 아래 문구를 보여 준다. 뜻은 리눅스와 같다.
 

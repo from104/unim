@@ -105,6 +105,12 @@ pub struct UnimTextService {
     /// `mode_sharing: Global` — 이 인스턴스가 마지막으로 맞춰 본 공유 칸 순번(`mode_sync`).
     /// 내가 게시한 순번이나 채택한 순번으로 갱신한다. PerApp 이면 쓰이지 않는다.
     pub(crate) mode_seq_seen: std::sync::atomic::AtomicU64,
+    /// 앱별 기본 모드(`app_rules`)를 이 인스턴스에서 이미 판정했는지. 엔진 밖에 두어 설정
+    /// 리로드로 엔진을 다시 만들어도 다시 적용하지 않는다.
+    pub(crate) app_rule_done: AtomicBool,
+    /// 앱 규칙을 적용했을 때의 공유 칸 순번(`u64::MAX` = 없음). 이 순번이 그대로인 동안에는
+    /// 포커스 진입 채택이 규칙을 되돌리지 않는다 — 다른 앱에서 한/영을 바꿔 순번이 오르면 따른다.
+    pub(crate) app_rule_seq: std::sync::atomic::AtomicU64,
     /// 사용자 자판 폴더(`~/.config/unim/layouts/`)의 마지막 반영 지문 — 키맵 스튜디오 저장 등
     /// 폴더 변화를 config.yaml 변경 없이도 엔진 재생성으로 반영하기 위한 것.
     pub(crate) layouts_fingerprint: Mutex<Option<String>>,
@@ -189,18 +195,24 @@ fn dbg_log_voice(msg: &str) {
 /// (`ApplicationFrameHost.exe`)가 소유한 전경 창. 남의 창이면 엉뚱한 창을 알리게 되므로 0(모름)을
 /// 보낸다. 허브는 0 을 "포커스 모름"으로 보고 커밋하지 않는다.
 fn voice_focus_hwnd(focus_win: HWND) -> u64 {
-    use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetAncestor, GetForegroundWindow, GetWindowThreadProcessId, GA_ROOT,
-    };
+    use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GA_ROOT};
     unsafe {
         let root = if focus_win.0.is_null() { HWND::default() } else { GetAncestor(focus_win, GA_ROOT) };
         if !root.0.is_null() {
             return root.0 as u64;
         }
+        foreground_if_ours().map_or(0, |fg| fg.0 as u64)
+    }
+}
+
+/// 전경 창이 이 TSF 연결(스레드·프로세스·UWP 프레임 호스트)의 것이면 그 창.
+fn foreground_if_ours() -> Option<HWND> {
+    use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    unsafe {
         let fg = GetForegroundWindow();
         if fg.0.is_null() {
-            return 0;
+            return None;
         }
         let mut fg_pid = 0u32;
         let fg_tid = GetWindowThreadProcessId(fg, Some(&mut fg_pid));
@@ -208,11 +220,47 @@ fn voice_focus_hwnd(focus_win: HWND) -> u64 {
         let same_process = fg_pid != 0 && fg_pid == GetCurrentProcessId();
         // 프로세스 이름 조회(OpenProcess)는 앞의 두 조건이 모두 아닐 때만 한다.
         let base = if same_thread || same_process { None } else { process_basename_for_hwnd(fg) };
-        if voice_fg_owner_ok(same_thread, same_process, base.as_deref()) {
-            fg.0 as u64
-        } else {
-            0
+        voice_fg_owner_ok(same_thread, same_process, base.as_deref()).then_some(fg)
+    }
+}
+
+/// 입력기 전환 판정 — 전경 창이 이 스레드 것이거나, 이 스레드의 포커스 창이 전경 창 아래에 있다
+/// (UWP: `ApplicationFrameHost` 의 틀 창 아래 CoreWindow). 같은 프로세스의 다른 UI 스레드·배경 앱의
+/// 비활성화는 여기 걸리지 않는다 — 그 스레드의 `GetFocus()` 는 비어 있다.
+fn ime_switch_foreground() -> bool {
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FindWindowExW, GetAncestor, GetForegroundWindow, GetWindowThreadProcessId, GA_ROOT,
+    };
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.0.is_null() {
+            return false;
         }
+        if GetWindowThreadProcessId(fg, None) == GetCurrentThreadId() {
+            return true;
+        }
+        let focus = GetFocus();
+        if !focus.0.is_null() && GetAncestor(focus, GA_ROOT) == fg {
+            return true;
+        }
+        // UWP: 전경은 ApplicationFrameHost 의 틀 창이고 이 스레드의 CoreWindow 가 그 자식이다. 문서 없는 화면이나
+        // 틀의 입력 받는 창이 Win32 포커스를 쥔 동안에는 GetFocus() 가 비어 있어 자식을 직접 찾는다.
+        let me = GetCurrentThreadId();
+        let mut after: Option<HWND> = None;
+        while let Ok(core) =
+            FindWindowExW(Some(fg), after, w!("Windows.UI.Core.CoreWindow"), PCWSTR::null())
+        {
+            if core.0.is_null() {
+                break;
+            }
+            if GetWindowThreadProcessId(core, None) == me {
+                return true;
+            }
+            after = Some(core);
+        }
+        false
     }
 }
 
@@ -392,6 +440,8 @@ impl UnimTextService {
             last_key_instant: Mutex::new(None),
             last_reload_check: Mutex::new(None),
             mode_seq_seen: std::sync::atomic::AtomicU64::new(mode_seq_seen),
+            app_rule_done: AtomicBool::new(false),
+            app_rule_seq: std::sync::atomic::AtomicU64::new(u64::MAX),
             layouts_fingerprint: Mutex::new(unim::keystroke::profile::user_dir_fingerprint()),
             last_layouts_check: Mutex::new(None),
             cuas_windows: Mutex::new(HashSet::new()),
@@ -731,6 +781,65 @@ impl UnimTextService {
         did
     }
 
+    /// 앱별 기본 모드(`app_rules`) — 이 텍스트 서비스 인스턴스가 처음 포커스를 받을 때 한 번 적용한다.
+    ///
+    /// 리눅스 `handle_focus_in` 과 같은 순서(Global 채택 뒤, 처음 본 앱에만)다. TSF 는 스레드마다
+    /// 인스턴스가 따로 생기므로 판정 단위도 인스턴스다(같은 앱의 다른 UI 스레드도 규칙으로 시작).
+    /// 조합 중·비밀번호 칸이면 건너뛰고 플래그도 남겨 다음 포커스에서 다시 본다. 공유 칸에는
+    /// 게시하지 않고(리눅스도 전역 상태를 바꾸지 않는다), 그 순간의 공유 순번을 `app_rule_seq` 에
+    /// 남겨 같은 앱 안의 포커스 이동이 규칙을 되돌리지 않게 한다. 락 순서 engine → config, engine → composition.
+    pub(crate) fn apply_app_rule_once(&self) {
+        if self.app_rule_done.load(Ordering::Relaxed) {
+            return;
+        }
+        let Some(exe) = unim_windows_common::host::exe_basename() else {
+            self.app_rule_done.store(true, Ordering::Relaxed);
+            return;
+        };
+        let mut engine = self.engine.lock().unwrap();
+        let (rule, sharing) = {
+            let cfg = self.config.lock().unwrap();
+            (
+                unim::mode_share::app_rule_category(&cfg.engine.app_rules, exe),
+                cfg.engine.mode_sharing,
+            )
+        };
+        let Some(cat) = rule else {
+            self.app_rule_done.store(true, Ordering::Relaxed);
+            return;
+        };
+        let composing = engine.is_composing()
+            || engine.is_hanja_mode()
+            || self.fallback_pending.load(Ordering::SeqCst) != 0
+            || {
+                let comp = self.composition_mgr.lock().unwrap();
+                comp.is_active() || comp.english_hold_active()
+            };
+        if composing || engine.content_purpose().should_block_hangul() {
+            return;
+        }
+        self.app_rule_done.store(true, Ordering::Relaxed);
+        let before = engine.input_category();
+        if before != cat {
+            let _ = engine.sync_input_category(cat);
+        }
+        let after = engine.input_category();
+        drop(engine);
+        if sharing == unim::config::ModeSharingMode::Global {
+            // 방금 포커스 채택이 맞춘 순번 — 이 순번이 오르기 전까지 규칙을 유지한다.
+            self.app_rule_seq
+                .store(self.mode_seq_seen.load(Ordering::Relaxed), Ordering::Relaxed);
+        }
+        crate::register::dbg_log(&format!(
+            "app_rules: 규칙 적용 exe={exe} rule={cat:?} before={before:?} after={after:?}"
+        ));
+        if after != before {
+            if let Some(ref state) = *self.langbar_state.lock().unwrap() {
+                state.update(after == InputCategory::Korean, false);
+            }
+        }
+    }
+
     /// `mode_sharing: Global` — 다른 프로세스가 게시한 한/영을 이 엔진에 채택한다.
     ///
     /// 호출: 포커스 진입(`focus_in = true`, 순번이 같아도 확인)과 키 검사 직전
@@ -748,6 +857,8 @@ impl UnimTextService {
             return;
         };
         let seen = self.mode_seq_seen.load(Ordering::Relaxed);
+        // 앱 규칙이 잡아 둔 순번 그대로면 포커스 진입도 키 경로처럼 본다(규칙 유지).
+        let focus_in = focus_in && self.app_rule_seq.load(Ordering::Relaxed) != snap.seq;
         if !focus_in && snap.seq == seen {
             return; // 가장 흔한 경로 — 락 하나 더 잡지 않고 끝낸다.
         }
@@ -1327,6 +1438,16 @@ impl ITfTextInputProcessorEx_Impl for UnimTextService_Impl {
             }
         }
 
+        // 음성(Windows): 문서 없는 전경 창에서 UNIM 으로 돌아왔다 — 입력기 전환으로 숨긴 막대를 되살린다
+        // (문서가 있으면 위 `focus` 가 같은 일을 한다).
+        if crate::voice_commit::enabled()
+            && unsafe { thread_mgr.GetFocus() }.is_err()
+            && ime_switch_foreground()
+        {
+            dbg_log_voice("ActivateEx(문서 없음) → blur ime_on");
+            self.popup_ipc.lock().unwrap().send_ime_switch(false);
+        }
+
         crate::dll_add_ref();
         Ok(())
     }
@@ -1343,10 +1464,22 @@ impl ITfTextInputProcessor_Impl for UnimTextService_Impl {
         // Deactivate 진입부에서 명시적으로 Hide 를 송신한다.
         self.popup_ipc.lock().unwrap().hide();
         // 음성(Windows): 이 스레드는 더 이상 포커스 주인이 아니다.
+        // 전경 창이 이 스레드(프로세스) 것인 채로 비활성화되면 사용자가 입력기를 바꾼 것이다
+        // (Win+Space — VM 실측 2026-12-15. 작업 표시줄 입력 표시기 클릭은 전경이 셸이라 못 잡을 수 있다, 미실측)
+        // — 허브가 듣기를 멈추고 작은 막대를 숨긴다.
+        // 앱 종료·배경 스레드의 늦은 비활성화는 전경이 이미 남의 창이라 blur 로만 간다(VM 실측 2026-12-15:
+        // WinForms 창 닫기 → ime_off=false).
         if crate::voice_commit::enabled() {
             *self.voice_doc.lock().unwrap() = None;
             crate::voice_commit::set_active(false);
-            self.popup_ipc.lock().unwrap().send_blur();
+            let ime_off = ime_switch_foreground();
+            dbg_log_voice(&format!("Deactivate → blur ime_off={ime_off}"));
+            let mut popup = self.popup_ipc.lock().unwrap();
+            if ime_off {
+                popup.send_ime_switch(true);
+            } else {
+                popup.send_blur();
+            }
         }
         // I8 — 접근성 UI element 도 함께 종료(thread_mgr 아직 유효한 이 시점에).
         self.end_ui_elements();
@@ -2723,6 +2856,10 @@ impl ITfThreadMgrEventSink_Impl for UnimTextService_Impl {
             self.maybe_reload_config(true);
         }
         self.adopt_shared_mode(true);
+        // 앱별 기본 모드 — Global 채택 뒤, 이 앱(프로세스)을 처음 볼 때만(리눅스와 같은 순서).
+        if pdimfocus.is_some() {
+            self.apply_app_rule_once();
+        }
         // 상황 알림: 비밀번호 칸 진입/이탈 토스트(문서 단위 — NOTIFY_SPEC §2.2-4·§3.4). 엔진 락 밖.
         // 포커스가 문서 밖으로 나가면(`pdimfocus` None) 비차단 상태로 본다.
         self.notify_focus_change(

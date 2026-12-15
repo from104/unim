@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+### Added
+
+- Windows command-line tool `unim-cli.exe` in the MSI (install folder, added to the system PATH). Config read/write, dictionaries and Korean/English conversion work; commands that need the daemon (`trigger`, `commit-text`, `daemon`, `voice toggle/start/stop`) print a Windows-unsupported notice and exit. Output language follows the OS display language when `LANG` is unset
+- Windows per-app forced mode (`app_rules`): case-insensitive substring match on the executable name, applied once the first time the app enters a text field. Same order as Linux (after adopting the shared global mode, only for an app seen for the first time)
+- Keymap Studio (`unim-keymap-studio.exe`) in the Windows MSI, with a Start menu shortcut
+
+### Changed
+
+- Keymap Studio (`unim-keymap-studio`) rewritten from GTK4/libadwaita to Slint, using the same winit + Skia backend as the settings app. Features (four tabs, key editing, combinations, rule sets, key metadata, new/duplicate/import/export, shortcuts, unsaved-changes prompt) are unchanged. File dialogs go through xdg-desktop-portal
+- Keymap Studio `--version` option
+
+### Fixed
+
+- Windows: switching to another input method left the voice input bar on screen and kept listening. Switching away now stops listening and hides the small bar; it returns once UNIM is active again
+- Voice input: with no field to type into (nothing focused, or a password field) the small bar shows a red "unavailable" microphone (slashed on Linux, prohibited sign on Windows). The mic button and the Windows voice hotkey then do not start listening and show "No text field to type into" (Linux and Windows)
+
 ## [0.5.0] 2026-12-14
 
 ### Added

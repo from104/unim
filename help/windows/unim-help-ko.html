@@ -208,7 +208,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#user-guide--3-환경별-설정-가이드">3. 환경별 설정 가이드</a></li>
 <li><a href="#user-guide--4-일상-사용">4. 일상 사용</a></li>
 <li><a href="#user-guide--5-설정-gui-투어">5. 설정 GUI 투어</a></li>
-<li><a href="#user-guide--56-자판-도구-keymap-studio--typing-practice">5.6 자판 도구 (Keymap Studio / Typing Practice)</a></li>
+<li><a href="#user-guide--511-자판-도구-keymap-studio--typing-practice">5.11 자판 도구 (Keymap Studio / Typing Practice)</a></li>
 <li><a href="#user-guide--6-키-매핑-치트시트">6. 키 매핑 치트시트</a></li>
 <li><a href="#user-guide--7-설정을-손으로-바꾸기">7. 설정을 손으로 바꾸기</a></li>
 <li><a href="#user-guide--8-설정-파일-위치--백업">8. 설정 파일 위치 / 백업</a></li>
@@ -443,14 +443,20 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 </tbody></table>
 </div>
 <blockquote>
-<p><strong>모드 공유 방식</strong>(<code>mode_sharing</code> 설정, CLI 키 <code>mode-sharing</code>): 「전역 공유」/「앱별 독립」 중 선택. <strong>「전역 공유」가 기본값</strong>이다 — 한 모드를 바꾸면 모든 창에 즉시 동기화된다. 터미널은 영어, 텍스트 에디터는 한글처럼 창마다 모드를 따로 유지하고 싶으면 「앱별 독립」으로 바꾼다.</p>
+<p><strong>모드 공유 방식</strong>(<code>mode_sharing</code> 설정, CLI 키 <code>mode-sharing</code>): 「전역 공유」/「앱별 분리」 중 선택. <strong>「전역 공유」가 기본값</strong>이다 — 한 모드를 바꾸면 모든 창에 즉시 동기화된다. 터미널은 영어, 텍스트 에디터는 한글처럼 창마다 모드를 따로 유지하고 싶으면 「앱별 분리」으로 바꾼다.</p>
 </blockquote>
 <blockquote>
 <p>Windows 는 앱마다 별도 프로세스라서, 로그인 세션 안의 작은 공유 저장소로 모드를 나눈다. 마지막 한/영 전환(키·언어 표시줄·자동 영문·자동 교정)이 다른 창으로 포커스를 옮길 때와 새 앱을 열 때 적용된다(조합 중이거나 비밀번호 칸이면 건너뛴다). 샌드박스로 도는 Microsoft Store(UWP) 앱은 이 저장소에 접근할 수 없어 자기 모드를 따로 유지한다. 관리자 권한으로 띄운 앱은 그대로 공유된다.</p>
 </blockquote>
 <blockquote>
+<p><strong>앱별 강제 모드</strong>(<code>app_rules</code> 설정, CLI 키 <code>app-rules</code>): 특정 앱은 늘 한글 또는 영문으로 시작하게 한다. 설정 앱 「앱별 강제 모드」 카드에서 앱 패턴과 모드를 한 줄씩 넣는다. 규칙은 그 앱을 처음 볼 때 한 번 적용되고, 「전역 공유」에서는 그 뒤 다른 창에서 바꾼 모드가 다시 따라온다. 그래서 「앱별 분리」와 함께 쓸 때 효과가 크다. CLI 로는 <code>unim-cli config set app-rules '[{"app_pattern":"wezterm","default_category":"English"}]'</code> 처럼 JSON 목록을 넣는다(<code>default_category</code> 는 <code>Korean</code> 또는 <code>English</code>).</p>
+</blockquote>
+<blockquote>
+<p>앱 패턴은 실행 파일 이름에 대한 부분 일치다(대소문자 무시). 예: <code>kakaotalk</code>, <code>hwp.exe</code>, <code>wezterm</code>. 앱을 켠 뒤 처음 입력란에 들어갈 때 적용된다. 조합 중이거나 비밀번호 칸이면 다음 입력란으로 미룬다. 규칙을 고치면 그 뒤 새로 켠 앱부터 적용된다. Windows 에서 명령줄 도구는 <code>C:\Program Files\UNIM\unim-cli.exe</code> 이고(설치 때 PATH 에 등록, 새 터미널부터 <code>unim-cli</code> 로 실행), Windows PowerShell 에서는 JSON 의 큰따옴표 앞에 <code>\</code> 를 붙인다: <code>'[{\"app_pattern\":\"kakaotalk\",\"default_category\":\"Korean\"}]'</code>.</p>
+</blockquote>
+<blockquote>
 <p><strong>접근성 — 화면 낭독기와 전환음</strong>: Windows 에서는 한/영 전환이 <strong>화면 낭독기(NVDA·내레이터)에 통지</strong>되고, 조합 중인 글자와 후보 창도 낭독기가 읽을 수 있게 노출된다.</p>
-<p>여기에 더해 <strong>한/영 전환 소리 알림</strong>을 켤 수 있다 — 한글은 높은 음 2번, 영문은 낮은 음 1번으로 구분된다. <strong>기본값은 꺼짐</strong>이며(오탐지 방지를 위한 의도된 기본값), 설정 창(§5)의 「일반」 → 「접근성」에서 켠다. 화면을 보지 않고 입력한다면 켜 두는 쪽을 권한다.</p>
+<p>여기에 더해 <strong>한/영 전환 소리 알림</strong>을 켤 수 있다 — 한글은 높은 음 2번, 영문은 낮은 음 1번으로 구분된다. <strong>기본값은 꺼짐</strong>이며(오탐지 방지를 위한 의도된 기본값), 설정 창(§5)의 「접근성」 페이지에서 켠다. 화면을 보지 않고 입력한다면 켜 두는 쪽을 권한다.</p>
 </blockquote>
 <blockquote>
 <p><strong>오른쪽 Alt로 토글</strong>: 한/영 키가 없는 키보드(영문 배열 노트북 등)에서는 <strong>오른쪽 Alt</strong> 로 한/영을 전환할 수 있다. AltGr(오른쪽 Alt를 AltGr로 쓰는 레이아웃)에는 영향이 없다. 단, 토글하는 순간 앱도 Alt 입력을 함께 받을 수 있어(예: 일부 앱의 메뉴바 포커스) 이 부작용이 싫으면 설정의 <code>toggle_keys</code> 목록에서 <code>RightAlt</code> 를 빼면 된다.</p>
@@ -682,7 +688,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <p>단어 후보도 음절 후보와 똑같이 <strong>Space</strong> 키로 ☆/★를 토글해 즐겨찾기에 등록할 수 있다. 다만 즐겨찾기는 <strong>같은 단어의 팝업에서만</strong> 재사용된다 — "대한민국"에서 등록한 순서는 "대한민국" 팝업에만 적용되고 다른 단어 팝업에는 영향이 없다.</p>
 <h5 id="user-guide--한자-사용자-사전">한자 사용자 사전</h5>
 <p>내장 한자 사전에 없는 <strong>이름·기관명·전문용어</strong>를 직접 <code>한글 → 한자(+뜻)</code> 로 등록해 두면, 내장 단어와 똑같이 모든 한자 변환(한 글자·방금 쓴 단어·선택·커서가 걸친 단어)에서 후보로 나온다. 예: <code>서기현 → 徐基鉉</code>.</p>
-<p><strong>등록·고치기·지우기 — 설정 창</strong>: 「한자 사용자 사전」 페이지에서 한다(§5.5.1). 한글 칸에 쓰고 Enter, 한자 칸에 쓰고 Enter 하면 바로 저장된다. 한자는 한글을 쓴 뒤 한자키로 한 글자씩 바꿔 넣으면 편하다. 행을 누르면 고치기, 삭제는 한 번 누르면 되고 5초 안에 되돌릴 수 있다.</p>
+<p><strong>등록·고치기·지우기 — 설정 창</strong>: 「한자 사용자 사전」 페이지에서 한다(§5.8). 한글 칸에 쓰고 Enter, 한자 칸에 쓰고 Enter 하면 바로 저장된다. 한자는 한글을 쓴 뒤 한자키로 한 글자씩 바꿔 넣으면 편하다. 행을 누르면 고치기, 삭제는 한 번 누르면 되고 5초 안에 되돌릴 수 있다.</p>
 <ul>
 <li><strong>후보 순서</strong>: 즐겨찾기(★) → 사용자 사전 → 내장 사전. 같은 한자는 한 번만 나오고, 사용자 사전 쪽 위치를 따른다. 사용자 항목도 ★ 로 즐겨찾기할 수 있다.</li>
 <li><strong>적용 시점</strong>: 저장한 뒤 <strong>다음 한자키부터</strong> 바로 적용된다. 재시작·재로그인이 필요 없다. 열려 있는 팝업은 그대로 두고 다음 팝업부터 바뀐다.</li>
@@ -698,7 +704,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <li><strong>파일</strong>: <!-- @platform:linux --><code>~/.config/unim/hanja-userdict.yaml</code><!-- @endplatform --><!-- @platform:windows --><code>%APPDATA%\unim\hanja-userdict.yaml</code><!-- @endplatform --> — 이 파일에만 저장되니 <strong>백업 대상</strong>이다(§8). 손으로 고쳐도 되지만 파일이 깨지면 사전이 꺼지고 설정 창·CLI 는 덮어쓰지 않는다. 설정 창의 [보관하고 새로 시작] 이나 <code>clear</code> 를 쓰면 깨진 파일을 <code>.broken-날짜</code> 이름으로 남겨 둔 뒤 새로 시작한다.</li>
 </ul>
 <blockquote>
-<p>이 사전은 <strong>한자 변환용</strong>이다. 자동 오타 교정 쪽의 「자동 교정 사전」(§5.4)과는 다른 것이다.</p>
+<p>이 사전은 <strong>한자 변환용</strong>이다. 자동 오타 교정 쪽의 「자동 교정 사전」(§5.7)과는 다른 것이다.</p>
 </blockquote>
 <h4 id="user-guide--43-특수문자-입력">4.3 특수문자 입력</h4>
 <p>한글 모드에서 자음(초성) 키 → 한자 키. 초성에 따라 카테고리가 달라진다.</p>
@@ -744,7 +750,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <li><strong>역방향 토글</strong>: 역방향(한→영) 교정만 켜고 끈다.</li>
 </ul>
 <p>설정 창에서 지정한다 — <strong>설정(§5) → 오타 교정 → 「토글 단축키」</strong> 그룹의 세 칸에 원하는 키를 적는다. 여러 키를 쓰려면 쉼표로 구분하고(<code>Shift+F8,Ctrl+Left</code>), 쓰지 않으려면 칸을 비운다.</p>
-<p><strong>설정 GUI(<code>unim-settings</code>, 5.2)</strong> 에서는 세 칸이 <strong>오타 교정</strong> 페이지의 <strong>「토글 단축키」</strong> 그룹에 나란히 모여 있다.</p>
+<p><strong>설정 GUI(<code>unim-settings</code>, 5.5)</strong> 에서는 세 칸이 <strong>오타 교정</strong> 페이지의 <strong>「토글 단축키」</strong> 그룹에 나란히 모여 있다.</p>
 <blockquote>
 <ul>
 <li><strong>수정자 조합을 쓸 수 있다</strong> — <code>Shift+F8</code>, <code>Ctrl+Left</code>, <code>Ctrl+Shift+F7</code> 처럼 적는다(<code>Ctrl</code>/<code>Control</code>, <code>Alt</code>, <code>Super</code>/<code>Win</code>/<code>Meta</code>, <code>Shift</code>. 대소문자·순서 무관). 수정자 없이 <code>F10</code> 처럼 적으면 종전대로 그 키 단독으로만 발동한다. 구분자는 <code>+</code> 가 정식이고, <code>+</code> 가 하나도 없는 표기에서는 <code>-</code> 도 허용한다(<code>Ctrl-F8</code> = <code>Ctrl+F8</code>). 단, <code>Ctrl+Shift-F8</code> 처럼 혼용하면 무효다.</li>
@@ -764,7 +770,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <li><strong>UNIM 을 먼저 설치한다.</strong> 본 UNIM 이 없으면 음성 설치 파일은 안내만 띄우고 설치되지 않는다.</li>
 <li><a href="https://github.com/from104/unim/releases">Releases</a> 에서 <code>unim-voice-&lt;버전&gt;-x64.msi</code>(Vulkan 빌드)와 <code>SHA256SUMS-voice-msi</code> 를 받아 체크섬을 확인하고 MSI 를 실행한다. 한 줄 설치 <code>install.ps1</code> 은 설치 직전에 음성 입력도 설치할지 한 번 묻는다(기본 아니오). 묻지 않고 한 번에 하려면 PowerShell 에서 <code>$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex</code> 를 쓴다(<code>'0'</code> 이면 묻지 않고 제외. 본 UNIM 을 설치한 뒤 같은 검증을 거쳐 음성 MSI 도 설치하며, UAC 승인이 한 번 더 뜨며, 거부해도 본 UNIM 은 그대로 설치돼 있고 음성 입력만 건너뛴다).</li>
 <li><strong>이미 켜져 있던 앱은 다시 켠다</strong>(또는 로그아웃 후 다시 로그인하거나 재부팅한다). 음성 MSI 를 처음 설치한 뒤에도 실행 중이던 앱은 "음성 입력 미설치" 로 기억하고 있어, 다시 켜기 전에는 그 앱에 음성 글자가 들어가지 않는다. (본 UNIM MSI 를 업데이트했을 때도 실행 중이던 앱은 다시 켜기 전까지 옛 입력기 DLL 을 쓴다.)</li>
-<li>설정 앱의 「일반」 페이지 「음성 입력」 카드에서 <strong>「인식 모델 파일」</strong> 의 모델 옆 <strong>「받기…」</strong> 를 눌러 인식 모델을 한 번 받는다. 모델 이름·출처·라이선스·크기를 확인하고 동의한 뒤에만 받으며, 파일은 <code>%LOCALAPPDATA%\unim\models\</code> 에 저장된다. 이 컴퓨터에 맞는 모델이 권장되고, 별도 그래픽카드(Vulkan)가 있을 때만 Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB)이 자동으로 고른 기본이고, CPU 만 있거나 내장 그래픽뿐이면 Cohere Transcribe 2.0 Nano(Q4_K_M, 약 335MB)를 쓴다. 나중에 같은 카드의 「인식 모델」에서 바꿀 수 있다(음성 막대의 톱니 패널에는 없다).</li>
+<li>설정 앱의 「음성 입력」 페이지에서 <strong>「인식 모델 파일」</strong> 의 모델 옆 <strong>「받기…」</strong> 를 눌러 인식 모델을 한 번 받는다. 모델 이름·출처·라이선스·크기를 확인하고 동의한 뒤에만 받으며, 파일은 <code>%LOCALAPPDATA%\unim\models\</code> 에 저장된다. 이 컴퓨터에 맞는 모델이 권장되고, 별도 그래픽카드(Vulkan)가 있을 때만 Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB)이 자동으로 고른 기본이고, CPU 만 있거나 내장 그래픽뿐이면 Cohere Transcribe 2.0 Nano(Q4_K_M, 약 335MB)를 쓴다. 나중에 같은 페이지의 「인식 모델」에서 바꿀 수 있다(음성 막대의 톱니 패널에는 없다).</li>
 </ol>
 <p><strong>쓰는 법</strong>: 기본 단축키 <strong><code>Ctrl+Shift+Insert</code></strong> 로 켜고 끈다(한글·영문 모드와 무관). 듣는 중 <code>Esc</code> 로도 멈춘다. 다른 키가 이미 쓰고 있다면 설정 앱의 「음성 입력」 카드 「음성 입력 토글 단축키」 에서 바꾼다. 화면에는 작은 음성 막대(마이크·톱니 버튼)가 떠 있고, 듣는 동안은 소리 크기와 알아들은 글을 보여 주는 큰 막대로 커진다. 톱니 버튼으로 마이크·마이크 볼륨·신호음·연산 장치를 바로 바꿀 수 있고, 작은 막대는 「화면에 음성 막대 띄우기」 로 끌 수 있다. 듣는 중 글자를 치거나 다른 칸으로 옮기면 멈춘다(「음성 중 키를 치면」 에서 계속 듣게 바꿀 수 있다).</p>
 <ul>
@@ -783,7 +789,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <h4 id="user-guide--45-자동-영문-모드-전환-auto-english-mode">4.5 자동 영문 모드 전환 (Auto-English-Mode)</h4>
 <p>vim 명령 모드(<code>Esc</code>), CLI 슬래시 명령(<code>/</code>) 같은 비한글 컨텍스트에 들어갈 때 자동으로 영문으로 전환되게 하는 <strong>opt-in</strong> 기능. 기본 비활성.</p>
 <ul>
-<li>활성화: 설정 GUI → 「일반」 → 「자동 영문 전환」 그룹 → <code>자동 영문 전환 사용</code> ON.</li>
+<li>활성화: 설정 GUI → 「키·전환」 페이지 → 「자동 영문 전환」 카드 → <code>자동 영문 전환 사용</code> ON.</li>
 <li>트리거 키: 기본은 <code>Escape</code>, <code>Slash</code>. 필요 시 <code>ShiftSemicolon</code>(:), <code>ShiftSlash</code>(?) 같은 가상 이름을 추가.</li>
 <li>동작: 한글 모드에서 트리거 키를 누르면 (1) 조합 commit → (2) 영문 모드로 영구 전환 → (3) 트리거 키 자체는 그대로 앱에 전달.</li>
 </ul>
@@ -811,8 +817,14 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 멈추고, 한 글자짜리 단축키(브라우저·편집기의 <code>j</code>·<code>t</code> 같은 키)가 먹히지 않는다.</strong> 얻는 것
 없이 잃는 것만 커서 적용하지 않는다.</p>
 </blockquote>
+<blockquote>
+<p><strong>Windows 의 옛 입력 방식 앱은 단어 단위가 되지 않는다.</strong> 카카오톡·한글(한컴)·텔레그램처럼
+IMM32 로 입력을 받는 앱은 「단어」로 두어도 음절 단위로 조합된다. 이 방식은 조합 중 글자를
+한 자만 다룰 수 있어 단어 전체를 조합 상태로 두면 표시가 깨지거나 조합이 끊긴다. 조합 중
+글자는 앱이 직접 그리므로 밑줄 대신 반전 블록으로 보일 수 있다.</p>
+</blockquote>
 <p><strong>켜는 법</strong></p>
-<p>설정 창(§5)의 「일반」 → 「입력 모드」 그룹에서 <strong>조합 확정 단위</strong> 콤보로 고른다.</p>
+<p>설정 창(§5)의 「입력 동작」 페이지에서 <strong>한글 확정 단위</strong> 콤보로 고른다.</p>
 <p><strong>스마트</strong>(기본)로 두면 <strong>MS Word(<code>winword.exe</code>)에서만</strong> 단어 단위가 되고 나머지 앱은 음절 단위다. 다른 앱도 단어 단위로 쓰려면 그 앱의 <strong>실행 파일 이름</strong>을 「단어 모드 앱」 목록에 추가한다(정확일치, 대소문자 무시). 실행 파일 이름은 작업 관리자 → <strong>세부 정보</strong> 탭에서 확인할 수 있다.</p>
 <pre><code class="language-yaml"># %APPDATA%\unim\config.yaml — 직접 편집해도 되고, 잠시 뒤 자동 반영된다
 korean:
@@ -831,7 +843,7 @@ korean:
 </blockquote>
 <hr />
 <h3 id="user-guide--5-설정-gui-투어">5. 설정 GUI 투어</h3>
-<p><strong><code>unim-settings</code></strong>(Slint, 리눅스·Windows 공통 단일 코드베이스)가 유일한 설정 진입점이다. 즉 아래 6개 페이지의 구성과 항목은 <strong>양쪽 운영체제가 동일</strong>하다 — 다른 것은 창을 여는 방법뿐이다.</p>
+<p><strong><code>unim-settings</code></strong>(Slint, 리눅스·Windows 공통 단일 코드베이스)가 유일한 설정 진입점이다. 즉 아래 페이지(음성 입력을 지원하는 빌드는 10개, 아니면 9개)의 구성과 항목은 <strong>양쪽 운영체제가 동일</strong>하다 — 다른 것은 창을 여는 방법뿐이다.</p>
 <p><strong>🪟 Windows에서 여는 법</strong> — 세 가지 중 편한 것을 쓴다.</p>
 <div class="tablewrap"><table><thead><tr><th>방법</th><th>순서</th></tr></thead><tbody>
 <tr><td><strong>A. 언어바</strong> (추천)</td><td>작업 표시줄 시계 옆의 <code>한</code>/<code>A</code> 표시를 <strong>마우스 오른쪽 버튼</strong>으로 클릭 → <strong>설정</strong></td></tr>
@@ -847,17 +859,34 @@ korean:
 <p><strong>저장 버튼이 없다</strong>: 바꾸는 즉시 적용되고 파일에도 저장된다. 창을 그냥 닫아도 된다.</p>
 <p>같은 창의 사이드바 아래쪽 <strong>[도움말]</strong> 버튼을 누르면 지금 읽고 있는 이 매뉴얼이 기본 브라우저로 열린다.</p>
 </blockquote>
-<p>페이지 구성 (좌측 내비게이션 5개):</p>
-<h4 id="user-guide--51-페이지-1--일반">5.1 페이지 1 — 일반</h4>
-<!-- screenshot: settings-general -->
-<div class="tablewrap"><table><thead><tr><th>그룹</th><th>항목</th><th>비고</th></tr></thead><tbody>
-<tr><td><strong>자판 옵션</strong></td><td>한글 자판 / 영문 자판</td><td><code>ko_2bulstd</code>(두벌식 표준) 등 — §7.1 참고. 자판별 동적 옵션(예: 세벌식 390의 순아래받침)도 이 그룹에 나타난다</td></tr>
-<tr><td></td><td>한글 확정 단위</td><td><code>음절</code>/<code>단어</code>/<code>스마트</code> — <a href="#user-guide--46-단어-단위-입력-조합-확정-단위">4.6</a> 참고</td></tr>
+<p>창 오른쪽 위 「설정 검색」에 검색어를 넣으면 지금 보는 페이지와 상관없이 모든 설정 페이지에서 제목·설명이 맞는 항목만 모아 보여 준다. 억제 단어·자동 교정 사전·한자 사용자 사전의 단어 목록은 검색 대상이 아니다. 검색어를 지우면 보던 페이지로 돌아간다.</p>
+<p>페이지 구성 (좌측 내비게이션 10개 — 「음성 입력」은 음성 입력을 지원하는 빌드에서만 나타난다):</p>
+<h4 id="user-guide--51-페이지-1--자판-layout">5.1 페이지 1 — 자판 (Layout)</h4>
+<!-- screenshot: settings-layout -->
+<div class="tablewrap"><table><thead><tr><th>카드</th><th>항목</th><th>비고</th></tr></thead><tbody>
+<tr><td><strong>자판</strong></td><td>한글 자판 / 영문 자판</td><td><code>ko_2bulstd</code>(두벌식 표준) 등 — §7.1 참고. 순아래 자판에 추천 배지가 표시된다</td></tr>
+<tr><td><strong>자판 옵션</strong></td><td>자판별 규칙 세트</td><td>선택한 자판에 옵션이 있을 때만 나타난다. 자판별 동적 옵션(예: 세벌식 390의 순아래받침)이 여기에 표시된다</td></tr>
+<tr><td><strong>모아치기 (모아 입력)</strong></td><td>모아치기 사용 / 양방향 자모 결합 / 조합창 슬라이더</td><td>모아치기를 지원하는 자판에서만 나타난다</td></tr>
+</tbody></table>
+</div><h4 id="user-guide--52-페이지-2--입력-동작-input-behavior">5.2 페이지 2 — 입력 동작 (Input Behavior)</h4>
+<!-- screenshot: settings-input -->
+<div class="tablewrap"><table><thead><tr><th>카드</th><th>항목</th><th>비고</th></tr></thead><tbody>
+<tr><td><strong>입력 동작</strong></td><td>한글 확정 단위</td><td><code>음절</code>/<code>단어</code>/<code>스마트</code> — <a href="#user-guide--46-단어-단위-입력-조합-확정-단위">4.6</a> 참고</td></tr>
 <tr><td></td><td>한자 출력 형식</td><td><code>漢字</code>/<code>한자(漢字)</code>/<code>漢字(한자)</code> — 한 글자 변환과 단어 변환에 모두 적용, <a href="#user-guide--42-한자-변환-hanja">4.2</a> 참고</td></tr>
-<tr><td><strong>입력 모드</strong></td><td>시작 입력 모드</td><td>데몬 시작 시 한글/영문 중 어느 쪽으로 켤지</td></tr>
-<tr><td></td><td>모드 공유</td><td><code>전역 공유</code>(기본) / <code>앱별 독립</code> — <a href="#user-guide--41-한영-모드-전환">4.1</a> 참고</td></tr>
-<tr><td></td><td>앱별 규칙</td><td>특정 앱(창 식별자·클라이언트 이름 부분 일치)에서 항상 지정 모드로 시작하도록 규칙 추가. 「모드 공유=앱별 독립」일 때 효과가 크다</td></tr>
+<tr><td></td><td>단어 모드 앱</td><td>「한글 확정 단위」가 <code>스마트</code>일 때 단어 단위로 조합할 앱 목록(쉼표 구분, 정확일치). 기본값 <code>winword.exe</code> — <a href="#user-guide--46-단어-단위-입력-조합-확정-단위">4.6</a> 참고</td></tr>
+<tr><td></td><td>시작 입력 모드</td><td>데몬 시작 시 한글/영문 중 어느 쪽으로 켤지</td></tr>
+<tr><td></td><td>모드 공유</td><td><code>전역 공유</code>(기본) / <code>앱별 분리</code> — <a href="#user-guide--41-한영-모드-전환">4.1</a> 참고</td></tr>
+</tbody></table>
+</div><h4 id="user-guide--53-페이지-3--키전환-keys--switching">5.3 페이지 3 — 키·전환 (Keys &amp; Switching)</h4>
+<!-- screenshot: settings-keys -->
+<div class="tablewrap"><table><thead><tr><th>카드</th><th>항목</th><th>비고</th></tr></thead><tbody>
+<tr><td><strong>키 설정</strong></td><td>한/영 토글 키 / 한자 변환 키</td><td>—</td></tr>
 <tr><td><strong>자동 영문 전환</strong></td><td>사용 스위치 + 트리거 키</td><td>기본 OFF — <a href="#user-guide--45-자동-영문-모드-전환-auto-english-mode">4.5</a> 참고</td></tr>
+<tr><td><strong>앱별 강제 모드</strong></td><td>앱별 규칙</td><td>특정 앱(리눅스는 창 식별자·클라이언트 이름, Windows 는 실행 파일 이름 부분 일치)에서 항상 지정 모드로 시작하도록 규칙 추가. 「모드 공유=앱별 분리」일 때 효과가 크다</td></tr>
+</tbody></table>
+</div><h4 id="user-guide--54-페이지-4--접근성-accessibility">5.4 페이지 4 — 접근성 (Accessibility)</h4>
+<!-- screenshot: settings-accessibility -->
+<div class="tablewrap"><table><thead><tr><th>카드</th><th>항목</th><th>비고</th></tr></thead><tbody>
 <tr><td><strong>접근성</strong></td><td>원클릭 프리셋 (「한 손 사용」/「넉넉한 타이밍」) + 개별 스위치</td><td>아래 설명 참고</td></tr>
 </tbody></table>
 </div>
@@ -868,7 +897,7 @@ korean:
 <p><strong>조합키 자동반복 억제(접근성)</strong>: 키를 계속 누르고 있으면 운영체제가 같은 키를 빠르게 반복 입력하는데(자동 반복), 이 옵션을 켜면 입력기가 그 반복을 무시한다. 손 떨림 등으로 키를 오래 누르게 되는 지체장애 사용자를 위한 기능이며, 리눅스판과 <strong>같은 방식으로 동작</strong>한다. 억제 대상은 <strong>한/영 토글 키와 한글 모드의 문자 키</strong>이며, 백스페이스·방향키 같은 편집키와 영문 직접 입력의 반복은 그대로 둔다. 기본값은 꺼짐이다.</p>
 <p><strong>이모지 입력</strong>은 별도 스위치가 없다 — 한자 팝업과 같은 경로로 항상 켜져 있다. 조합 중이 아니고, 선택한 단어도 없고, 커서가 한글 단어에 걸쳐 있지도 않은 상태에서 <strong>한자 키(또는 F9)</strong> 를 누르면 이모지 팝업이 뜬다(그 밖의 경우에는 한자 변환이 우선한다 — <a href="#user-guide--42-한자-변환-hanja">4.2</a> 참고). 즉 같은 키가 상황에 따라 <strong>한자 · 특수문자 · 이모지</strong> 세 용도로 자동 전환된다.</p>
 </blockquote>
-<h4 id="user-guide--52-페이지-2--오타-교정">5.2 페이지 2 — 오타 교정</h4>
+<h4 id="user-guide--55-페이지-5--오타-교정">5.5 페이지 5 — 오타 교정</h4>
 <!-- screenshot: settings-typefix -->
 <div class="tablewrap"><table><thead><tr><th>그룹</th><th>항목</th><th>비고</th></tr></thead><tbody>
 <tr><td><strong>활성화</strong></td><td>자동 오타 교정 사용</td><td>마스터 스위치. OFF면 순방향·역방향 둘 다 정지</td></tr>
@@ -879,20 +908,20 @@ korean:
 <tr><td><strong>옵션</strong>(고급 설정 안)</td><td>영어 단어는 교정 건너뛰기 / 완성된 음절은 교정 건너뛰기 / 되돌리기(롤백) 감지 / 자동 교정 사전 사용</td><td>—</td></tr>
 <tr><td>—</td><td>기본값으로 복원</td><td>오타 교정 설정을 초기값으로 되돌린다(5초 안에 취소 가능)</td></tr>
 </tbody></table>
-</div><h4 id="user-guide--53-페이지-3--교정-억제-단어">5.3 페이지 3 — 교정 억제 단어</h4>
+</div><h4 id="user-guide--56-페이지-6--억제-단어">5.6 페이지 6 — 억제 단어</h4>
 <!-- screenshot: settings-blacklist -->
 <p>한 개의 목록에 <strong>임시(Tentative)</strong>·<strong>확정(Confirmed)</strong>·<strong>비활성(Inactive)</strong> 세 상태의 억제 단어가 함께 표시된다(상태별 표시로 구분, 예전 GTK 다이얼로그의 3개 섹션 구성과는 다르다). 선택한 항목을 「선택 영구 활성」(확정으로 승격) 또는 「선택 삭제」할 수 있고, 「모두 삭제」로 전체를 비울 수도 있다(5초 안에 되돌리기 가능).</p>
 <blockquote>
 <p>데몬이 파일을 갱신해도 GUI가 즉시 반영한다. 따로 리로드 안 해도 된다.</p>
 </blockquote>
-<h4 id="user-guide--54-페이지-4--자동-교정-사전-역방향-화이트리스트">5.4 페이지 4 — 자동 교정 사전 (역방향 화이트리스트)</h4>
+<h4 id="user-guide--57-페이지-7--자동-교정-사전-역방향-화이트리스트">5.7 페이지 7 — 자동 교정 사전 (역방향 화이트리스트)</h4>
 <!-- screenshot: settings-userdict -->
 <p>「단어」+「메모(선택)」를 입력해 [추가]하면 영어 단어 ↔ 한글 시퀀스 매핑이 등록된다. 예: <code>wave</code> ↔ <code>ㅈㅁㅍㄷ</code>. 아래 목록에서 선택 후 [선택 삭제]로 제거한다. reverse 교정에서 우선 매칭.</p>
-<h4 id="user-guide--541-페이지-5--한자-사용자-사전">5.4.1 페이지 5 — 한자 사용자 사전</h4>
+<h4 id="user-guide--58-페이지-8--한자-사용자-사전">5.8 페이지 8 — 한자 사용자 사전</h4>
 <!-- screenshot: settings-hanja-userdict -->
-<p>한자 변환용 사전이다(§4.2 「한자 사용자 사전」). 사이드바에서 「자동 교정 사전」 바로 다음, 다섯 번째 항목이다. 한글·한자·뜻(선택)을 쓰고 Enter 로 추가하며, 입력하는 동안 규칙에 어긋난 곳은 칸 아래에 이유가 바로 나온다. 목록에서 행을 누르면 폼에 채워져 고칠 수 있고, [선택 삭제] 는 5초 안에 되돌릴 수 있다. 파일이 깨졌으면 목록 대신 오류와 경로가 보이고 [보관하고 새로 시작] 만 쓸 수 있다. <code>unim-cli</code> 로 바꾼 내용도 몇 초 안에 목록에 반영된다.</p>
+<p>한자 변환용 사전이다(§4.2 「한자 사용자 사전」). 사이드바에서 「자동 교정 사전」 바로 다음, 여덟 번째 항목이다. 한글·한자·뜻(선택)을 쓰고 Enter 로 추가하며, 입력하는 동안 규칙에 어긋난 곳은 칸 아래에 이유가 바로 나온다. 목록에서 행을 누르면 폼에 채워져 고칠 수 있고, [선택 삭제] 는 5초 안에 되돌릴 수 있다. 파일이 깨졌으면 목록 대신 오류와 경로가 보이고 [보관하고 새로 시작] 만 쓸 수 있다. <code>unim-cli</code> 로 바꾼 내용도 몇 초 안에 목록에 반영된다.</p>
 <hr />
-<h4 id="user-guide--55-페이지-6--알림-상황-알림">5.5 페이지 6 — 알림 (상황 알림)</h4>
+<h4 id="user-guide--59-페이지-9--알림-상황-알림">5.9 페이지 9 — 알림 (상황 알림)</h4>
 <p>자동 교정이 발동했을 때, 비밀번호 칸에서 한/영 전환이 막혔을 때처럼 <strong>눈치채지 못하고 지나가기 쉬운 입력기 상황</strong>을 1~2초짜리 짧은 알림으로 알려 준다. 포커스를 가져가지 않고 자동으로 사라지며, 알림 센터(GNOME 알림 목록)에는 남지 않는다.</p>
 <div class="tablewrap"><table><thead><tr><th>항목</th><th>설명</th></tr></thead><tbody>
 <tr><td>상황 알림 사용</td><td>전체 스위치(기본 켜짐). 끄면 아래 이벤트가 모두 알림을 내지 않는다</td></tr>
@@ -908,9 +937,12 @@ korean:
 <p><strong>비밀번호 칸 진입 알림은 같은 칸에서 한 번만</strong> 나가고 10분이 지나면 다시 나간다. 브라우저처럼 창 하나가 입력 칸 하나로 보이는 앱에서는 첫 알림 뒤 10분 안에 같은 창의 다른 사이트 비밀번호 칸으로 옮겨 가도 알리지 않는다.</p>
 </blockquote>
 <p>CLI 로도 바꿀 수 있다: <code>unim-cli config set notify-enabled false</code>, <code>notify-duration-ms</code>, <code>notify-language</code>, <code>notify-show-text</code>, <code>notify-corner</code>, <code>notify-events</code>(쉼표 구분).</p>
-<h3 id="user-guide--56-자판-도구-keymap-studio--typing-practice">5.6 자판 도구 (Keymap Studio / Typing Practice)</h3>
+<h4 id="user-guide--510-페이지-10--음성-입력-voice-input">5.10 페이지 10 — 음성 입력 (Voice Input)</h4>
+<!-- screenshot: settings-voice -->
+<p>음성 입력을 지원하는 빌드에서만 사이드바에 나타나는 마지막 페이지다. 「음성 입력」 카드에서 인식 모델 파일을 받고 고른다. 단축키와 사용법은 <a href="#user-guide--44-자동-오타-교정-autotypefix">4.4</a>의 「음성 입력 토글 단축키 (리눅스)」·「음성 입력 (Windows)」 항목에 있다.</p>
+<h3 id="user-guide--511-자판-도구-keymap-studio--typing-practice">5.11 자판 도구 (Keymap Studio / Typing Practice)</h3>
 <p><strong>🪟 Windows 에는 아직 포함되지 않는다.</strong> 자판을 눈으로 보며 편집하는 도구(Keymap Studio)와 타자 연습 도구(Typing Practice)는 현재 리눅스 패키지에만 들어 있다. Windows 설치본(MSI)에는 입력기 본체·설정 창·팝업 렌더러만 담긴다.</p>
-<p>자판 <strong>선택</strong>은 Windows 에서도 설정 창의 「일반」 → 「자판 옵션」에서 그대로 할 수 있다. 없는 것은 자판을 새로 만들거나 타자 연습을 하는 도구뿐이다.</p>
+<p>자판 <strong>선택</strong>은 Windows 에서도 설정 창의 「자판」 페이지에서 그대로 할 수 있다. 없는 것은 자판을 새로 만들거나 타자 연습을 하는 도구뿐이다.</p>
 <hr />
 <h3 id="user-guide--6-키-매핑-치트시트">6. 키 매핑 치트시트</h3>
 <p><strong>🪟 Windows</strong></p>
@@ -943,7 +975,7 @@ korean:
 <h3 id="user-guide--7-설정을-손으로-바꾸기">7. 설정을 손으로 바꾸기</h3>
 <p>Windows 설치본에는 명령줄 도구(<code>unim-cli</code>)가 들어 있지 않다. 설정은 <strong>설정 창(§5)</strong> 에서 바꾸는 것이 정식 경로이고, 창에 노출되지 않은 항목만 설정 파일을 직접 편집한다.</p>
 <h4 id="user-guide--71-지원-자판">7.1 지원 자판</h4>
-<p>설정 창의 「일반」 → 「자판 옵션」에서 고른다.</p>
+<p>설정 창의 「자판」 페이지에서 고른다.</p>
 <ul>
 <li>한국어: 두벌식 표준(<code>ko_2bulstd</code>), 세벌식 390, 세벌식 391, 세벌식 순아래</li>
 <li>영어: QWERTY, Dvorak, Colemak, Colemak-DH, Workman</li>
@@ -1205,7 +1237,7 @@ explorer "$env:APPDATA\unim\layouts"
 </code></pre>
 <ul>
 <li>명령줄 도구 <code>unim-cli</code> 는 <strong>Windows 설치본에 들어 있지 않다.</strong> 그래서 위의 <code>validate</code> / <code>set</code> 같은 CLI 검증·활성화 명령은 Windows에서 쓸 수 없다.</li>
-<li>자판 선택은 <strong>설정 창 → 일반 탭 → 자판</strong> 에서 한다.</li>
+<li>자판 선택은 <strong>설정 창 → 「자판」 페이지</strong> 에서 한다.</li>
 <li>사용자 자판은 Windows 쪽에서 아직 손이 덜 탄 영역이다. 자판이 목록에 안 보이면 JSON 문법 오류일 가능성이 높으니, 리눅스 쪽에서 먼저 <code>unim-cli config layout validate</code> 로 검증한 파일을 가져오는 편이 확실하다.</li>
 </ul>
 <p>스키마 상세는 <a href="https://github.com/from104/unim/blob/main/docs/archive/plans/LAYOUT_PROFILE_V1.md"><code>docs/archive/plans/LAYOUT_PROFILE_V1.md</code></a>.</p>
@@ -1271,7 +1303,7 @@ cargo --version              # 1.95.0 이상
 </tbody></table>
 </div>
 <p><code>chord_window_ms</code>를 0으로 설정하면 모아치기가 완전히 꺼진다.</p>
-<p><strong>🪟 Windows</strong> — <strong>설정 창 → 일반 탭 → 모아치기</strong> 의 슬라이더로 조정한다. 명령줄 도구 <code>unim-cli</code> 는 Windows 설치본에 없으므로 CLI로는 못 바꾸고, 대신 <code>%APPDATA%\unim\config.yaml</code> 을 직접 고쳐도 된다(약 2초 뒤 반영).</p>
+<p><strong>🪟 Windows</strong> — <strong>설정 창 → 「자판」 페이지 → 모아치기 (모아 입력)</strong> 의 슬라이더로 조정한다. 명령줄 도구 <code>unim-cli</code> 는 Windows 설치본에 없으므로 CLI로는 못 바꾸고, 대신 <code>%APPDATA%\unim\config.yaml</code> 을 직접 고쳐도 된다(약 2초 뒤 반영).</p>
 <h3 id="faq--q20-키를-오래-누르면-글자가-여러-번-입력돼요">Q20. 키를 오래 누르면 글자가 여러 번 입력돼요.</h3>
 <p>손 떨림 등으로 키를 오래 누르고 있으면 운영체제가 같은 키를 빠르게 반복 입력한다(자동 반복). UNIM에는 이 반복을 데몬이 무시하는 <strong>조합키 자동반복 억제(접근성)</strong> 옵션이 있다. 억제 대상은 <strong>한/영 토글 키와 한글 모드의 문자 키</strong>이며, 백스페이스·방향키 같은 편집키와 영문 직접 입력의 반복은 그대로 둔다. 기본값은 꺼짐이라 켜기 전에는 동작이 바뀌지 않는다.</p>
 <p><strong>🪟 Windows</strong></p>
@@ -1388,7 +1420,7 @@ $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/m
 <h3 id="faq--q31-windows판은-리눅스판과-기능이-같나요">Q31. Windows판은 리눅스판과 기능이 같나요?</h3>
 <p><strong>🪟 Windows</strong> — <strong>입력의 알맹이는 같고, 주변 도구가 다르다.</strong> 한글 조합, 자판 선택, 한자·특수문자·이모지 팝업, AutoTypeFix(순방향·역방향·학습), 억제 단어, 자동 교정 사전은 <strong>같은 Rust 코어</strong>를 그대로 쓴다. 차이는 이 표가 전부다.</p>
 <div class="tablewrap"><table><thead><tr><th>항목</th><th>리눅스</th><th>Windows</th></tr></thead><tbody>
-<tr><td>설정 창</td><td>설정 앱 (<code>unim-settings</code>)</td><td>설정 앱 (<code>unim-settings.exe</code>) — 일반 / 오타 교정 / 억제 단어 / 자동 교정 사전 4탭</td></tr>
+<tr><td>설정 창</td><td>설정 앱 (<code>unim-settings</code>)</td><td>설정 앱 (<code>unim-settings.exe</code>) — 자판 / 입력 동작 / 키·전환 / 접근성 / 오타 교정 / 억제 단어 / 자동 교정 사전 / 한자 사용자 사전 / 알림 9페이지(음성 입력 지원 빌드는 음성 입력 포함 10페이지)</td></tr>
 <tr><td>설정 반영</td><td>데몬이 즉시 전파</td><td>설정 창에서 바꾸면 즉시, 파일을 직접 고치면 약 2초 뒤</td></tr>
 <tr><td>명령줄 도구 <code>unim-cli</code></td><td>있음</td><td><strong>없음</strong> (설치본에 포함되지 않음)</td></tr>
 <tr><td>자판 스튜디오 · 타자 연습</td><td>있음</td><td><strong>없음</strong></td></tr>
@@ -1698,7 +1730,7 @@ taskkill /f /im ctfmon.exe
 <h4 id="troubleshooting--처방-4">처방</h4>
 <ul>
 <li>마스터 토글 OFF → 설정 GUI에서 ON.</li>
-<li>특정 단어가 자꾸 억제 사전에 들어가면 GUI 「교정 억제 단어」 페이지 → 「비활성」 또는 「삭제」.</li>
+<li>특정 단어가 자꾸 억제 사전에 들어가면 GUI 「억제 단어」 페이지 → 「비활성」 또는 「삭제」.</li>
 <li>순방향(영→한)은 키가 분명히 한글로 읽힐 때 바로 바뀐다. 영어 단어의 앞부분처럼도 보이는 입력(예: <code>thro</code>)은 기다렸다가 스페이스를 누를 때 교정한다 — 스페이스를 쳐 보면 그때 바뀐다. Enter·Tab 은 교정을 일으키지 않는다.</li>
 <li>영문 모드에서 작동 안 함 → 「영문 모드 시 무시」가 ON이라 그렇다 (의도된 기본값).</li>
 </ul>
@@ -1790,14 +1822,14 @@ taskkill /f /im ctfmon.exe
 <h4 id="troubleshooting--15-1-현재-자판이-모아치기를-지원하지-않음">15-1. 현재 자판이 모아치기를 지원하지 않음</h4>
 <p>모아치기는 <code>supports_moachigi: true</code>인 자판에서만 동작한다. 빌트인 중에는 <strong>안마태 자판 (ko_3bul_anmatae)</strong> 만 해당된다. <strong>쿼티형 세벌식 v2</strong> 는 빌트인이 아닌 연구 자료(<code>docs/references/keymaps/ko_3bul_qwerty_v2.json</code>)로 보존되며, 사용자 자판 폴더로 복사한 사용자 프로필에서 모아치기 지원을 켤 수 있다.</p>
 <p>사용자 자판 폴더는 <code>%APPDATA%\unim\layouts\</code> 다 — 위 파일을 <code>%APPDATA%\unim\layouts\ko_3bul_qwerty.json</code>으로 복사한다. 폴더가 없으면 직접 만든다.</p>
-<p>현재 자판은 설정 앱(<code>unim-settings.exe</code>) 「일반」 페이지의 자판 목록에서 확인한다.</p>
+<p>현재 자판은 설정 앱(<code>unim-settings.exe</code>) 「자판」 페이지의 자판 목록에서 확인한다.</p>
 <p>출력이 모아치기 지원 자판이 아니라면 설정 앱(<code>unim-settings</code>)에서 자판을 변경해야 한다. 모아치기 지원 자판으로 바꾸면 <strong>모아치기</strong> 그룹이 자동으로 나타난다.</p>
 <h4 id="troubleshooting--15-2-chord_window_ms가-너무-짧음">15-2. chord_window_ms가 너무 짧음</h4>
 <p><code>chord_window_ms</code> 기본 권장값은 <strong>60ms</strong>다. 처음 모아치기를 시작하거나 입력 속도가 빠르지 않다면 <strong>80~100ms</strong> 부터 시작해 익숙해지면 줄여 나가는 것이 좋다.</p>
-<p>설정 앱(<code>unim-settings.exe</code>) 「일반」 페이지의 자판 옵션(모아치기 지원 자판에서만 표시)에서 슬라이더로 조정한다.</p>
+<p>설정 앱(<code>unim-settings.exe</code>) 「자판」 페이지의 「모아치기 (모아 입력)」 카드(모아치기 지원 자판에서만 표시)에서 슬라이더로 조정한다.</p>
 <h4 id="troubleshooting--15-3-bidirectional_combine이-비활성-상태">15-3. bidirectional_combine이 비활성 상태</h4>
 <p>자모 역순 결합(예: ᆯ+ᆨ → ᆰ, ㅎ+ㄱ → ㅋ)이 안 된다면 <strong>양방향 자모 결합</strong> 옵션이 꺼져 있는 것이다.</p>
-<p>설정 앱(<code>unim-settings.exe</code>) 「일반」 페이지 &gt; 자판 옵션 &gt; <strong>양방향 자모 결합</strong> 토글을 ON.</p>
+<p>설정 앱(<code>unim-settings.exe</code>) 「자판」 페이지 &gt; 모아치기 (모아 입력) &gt; <strong>양방향 자모 결합</strong> 토글을 ON.</p>
 <h4 id="troubleshooting--15-4-키보드가-nkro를-지원하지-않음-ghosting">15-4. 키보드가 NKRO를 지원하지 않음 (ghosting)</h4>
 <p>일반 멤브레인 키보드는 2~3 KRO(Key Rollover) 한계로 인해 여러 키를 동시에 눌렀을 때 일부 키가 운영체제에 전달되지 않는다(ghosting). chord가 누락되거나 엉뚱한 자모로 조합된다면 키보드 자체가 동시 입력을 지원하지 못하는 것일 수 있다.</p>
 <p>자가 진단:</p>
@@ -1814,7 +1846,7 @@ taskkill /f /im ctfmon.exe
 <h3 id="troubleshooting--15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다">15-1. "음성 모델이 없어요"가 뜨거나 모델 받기가 실패한다</h3>
 <p><strong>🪟 Windows</strong> (별도 음성 설치 파일 <code>unim-voice-&lt;버전&gt;-x64.msi</code> 가 있어야 한다)</p>
 <p><strong>증상</strong>: 음성 입력을 켰더니 음성 막대에 「음성 모델이 없어요 / 눌러서 설정에서 받기」가 뜬다. 또는 모델을 받다가 오류가 난다.</p>
-<p><strong>해결</strong>: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「일반」 페이지 「음성 입력」 카드의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 cohere-transcribe-2.0-nano 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 <a href="#user-guide--음성-입력-windows">사용자 매뉴얼 — 음성 입력 (Windows)</a>에 있다. <code>unim-cli</code> 명령은 Windows 에 없으니 설정 앱을 쓴다.</p>
+<p><strong>해결</strong>: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「음성 입력」 페이지의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 cohere-transcribe-2.0-nano 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 <a href="#user-guide--음성-입력-windows">사용자 매뉴얼 — 음성 입력 (Windows)</a>에 있다. <code>unim-cli</code> 명령은 Windows 에 없으니 설정 앱을 쓴다.</p>
 <p>받기가 실패하면 설정 앱이 아래 문구를 보여 준다. 뜻은 리눅스와 같다.</p>
 <div class="tablewrap"><table><thead><tr><th>문구</th><th>원인</th><th>해결</th></tr></thead><tbody>
 <tr><td>인터넷에 연결하지 못했어요</td><td>네트워크가 끊겼다</td><td>연결을 확인하고 「받기…」 를 다시 누른다. 이어 받는다</td></tr>

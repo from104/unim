@@ -95,6 +95,8 @@ struct Bar {
     pressed: Option<Hit>,
     panel_open: bool,
     visible: bool,
+    /// 받아쓴 글을 넣을 칸이 없다 — 작은 막대 마이크를 금지 표시 마이크·붉은색으로 그리고 누름을 막는다.
+    blocked: bool,
 }
 
 impl Default for Bar {
@@ -116,6 +118,7 @@ impl Default for Bar {
             pressed: None,
             panel_open: false,
             visible: false,
+            blocked: false,
         }
     }
 }
@@ -197,6 +200,10 @@ pub(crate) unsafe fn icon_font(px: i32, scale: f64) -> HFONT {
 
 pub(crate) const GLYPH_MIC: &str = "\u{E720}";
 pub(crate) const GLYPH_GEAR: &str = "\u{E713}";
+/// 금지 표시 붙은 마이크(Segoe MDL2 U+EC54) — 넣을 칸이 없을 때.
+pub(crate) const GLYPH_MIC_OFF: &str = "\u{EC54}";
+/// 넣을 칸이 없을 때의 마이크 색(붉은색 — 금지 표시 글리프와 함께 써 색만으로 알리지 않는다).
+const COL_BLOCKED: u32 = 0xf38ba8;
 pub(crate) const GLYPH_CHECK: &str = "\u{E73E}";
 pub(crate) const GLYPH_WARN: &str = "\u{E7BA}";
 
@@ -425,6 +432,21 @@ pub fn set_small_enabled(on: bool) {
     }
 }
 
+/// 넣을 칸이 없음을 작은 막대 마이크에 표시한다.
+pub fn set_blocked(blocked: bool) {
+    let hwnd = BAR.with(|b| {
+        let mut b = b.borrow_mut();
+        let changed = b.blocked != blocked;
+        b.blocked = blocked;
+        changed.then_some(b.hwnd).flatten()
+    });
+    if let Some(h) = hwnd {
+        unsafe {
+            let _ = InvalidateRect(Some(h), None, false);
+        }
+    }
+}
+
 /// 듣는 중·인식 중이면 톱니 패널이 자동으로 닫히지 않는다.
 pub fn is_busy() -> bool {
     BAR.with(|b| b.borrow().state != "idle")
@@ -597,7 +619,7 @@ fn blend(a: u32, b: u32, t: f64) -> u32 {
 }
 
 unsafe fn paint(hdc: HDC, w: i32, h: i32) {
-    let (mode, look, result, phase, level, scale, pressed, panel_open) = BAR.with(|b| {
+    let (mode, look, result, phase, level, scale, pressed, panel_open, blocked) = BAR.with(|b| {
         let b = b.borrow();
         let look = logic::look_for(&b.state, b.speaking, b.result.as_ref().map(|r| r.0));
         (
@@ -609,6 +631,7 @@ unsafe fn paint(hdc: HDC, w: i32, h: i32) {
             b.scale.max(1.0),
             b.pressed,
             b.panel_open,
+            b.blocked,
         )
     });
     let full = RECT {
@@ -620,7 +643,7 @@ unsafe fn paint(hdc: HDC, w: i32, h: i32) {
     render::fill(hdc, &full, rgb(COL_BG));
     match mode {
         BarMode::Hidden => {}
-        BarMode::Small => paint_small(hdc, w, h, scale, pressed, panel_open),
+        BarMode::Small => paint_small(hdc, w, h, scale, pressed, panel_open, blocked),
         BarMode::Big(_) => {
             if let Some(look) = look {
                 paint_big(
@@ -665,6 +688,7 @@ unsafe fn paint_small(
     scale: f64,
     pressed: Option<Hit>,
     panel_open: bool,
+    blocked: bool,
 ) {
     let b = render::s(BORDER, scale);
     let r = RECT {
@@ -675,9 +699,12 @@ unsafe fn paint_small(
     };
     fill_round(hdc, &r, h / 2, COL_BG, Some((COL_BORDER, b)));
     let (mic, gear) = small_rects(scale);
-    for (rc, hit, glyph) in [(mic, Hit::Mic, GLYPH_MIC), (gear, Hit::Gear, GLYPH_GEAR)] {
+    let mic_glyph = if blocked { GLYPH_MIC_OFF } else { GLYPH_MIC };
+    for (rc, hit, glyph) in [(mic, Hit::Mic, mic_glyph), (gear, Hit::Gear, GLYPH_GEAR)] {
         let active = hit == Hit::Gear && panel_open;
-        let (bg, fg) = if active {
+        let (bg, fg) = if hit == Hit::Mic && blocked {
+            (COL_BTN, COL_BLOCKED)
+        } else if active {
             (COL_ACTIVE, COL_ICON_DARK)
         } else if pressed == Some(hit) {
             (COL_BTN_PRESSED, COL_TEXT)
@@ -984,6 +1011,11 @@ unsafe fn on_lbutton_up(hwnd: HWND) {
     }
     logln!("voice_bar: up hit={:?} panel_open={}", d.hit, crate::voice_panel::is_open());
     match d.hit {
+        Hit::Mic if BAR.with(|b| b.borrow().blocked) => {
+            // 작은 막대는 꺼져 있을 때만 보이니 이 누름은 늘 "켜기"다 — 넣을 칸이 없으면 켜지 않고 알린다.
+            logln!("voice_bar: mic pressed without a text field — not started");
+            show_result(Look::Notice, logic::no_target_notice().to_string());
+        }
         Hit::Mic => {
             if !crate::voice_hub::send_voice_cmd(crate::protocol::voice_wire::action::TOGGLE) {
                 show_result(

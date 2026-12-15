@@ -208,7 +208,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#user-guide--3-per-environment-setup">3. Per-environment setup</a></li>
 <li><a href="#user-guide--4-daily-use">4. Daily use</a></li>
 <li><a href="#user-guide--5-settings-gui-tour">5. Settings GUI Tour</a></li>
-<li><a href="#user-guide--56-keyboard-layout-tools-keymap-studio--typing-practice">5.6 Keyboard-layout tools (Keymap Studio / Typing Practice)</a></li>
+<li><a href="#user-guide--511-keyboard-layout-tools-keymap-studio--typing-practice">5.11 Keyboard-layout tools (Keymap Studio / Typing Practice)</a></li>
 <li><a href="#user-guide--6-key-cheat-sheet">6. Key cheat sheet</a></li>
 <li><a href="#user-guide--7-changing-settings-by-hand">7. Changing settings by hand</a></li>
 <li><a href="#user-guide--8-config-files--backup">8. Config files / backup</a></li>
@@ -443,14 +443,20 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 </tbody></table>
 </div>
 <blockquote>
-<p><strong>Mode share</strong> (<code>mode_sharing</code> setting, CLI key <code>mode-sharing</code>): "Global" or "Per-app". <strong>Global is the default</strong> — switching mode in one window instantly syncs every window. Switch to "Per-app" if you want your terminal to stay in English while your text editor stays in Korean.</p>
+<p><strong>Mode share</strong> (<code>mode_sharing</code> setting, CLI key <code>mode-sharing</code>): "Share globally" or "Separate per app". <strong>Share globally is the default</strong> — switching mode in one window instantly syncs every window. Switch to "Separate per app" if you want your terminal to stay in English while your text editor stays in Korean.</p>
 </blockquote>
 <blockquote>
 <p>On Windows every app is a separate process, so UNIM shares the mode through a small per-login-session store: the last Korean/English switch (key, language bar, auto-English, auto-correct) is applied when you focus another window and when a new app opens (not in the middle of composing, and not in password fields). Sandboxed Microsoft Store (UWP) apps cannot reach that store, so they keep their own mode. Elevated (administrator) apps share normally.</p>
 </blockquote>
 <blockquote>
+<p><strong>Per-app forced mode</strong> (<code>app_rules</code> setting, CLI key <code>app-rules</code>): makes certain apps always start in Korean or English. Add one line per app (pattern and mode) on the "Per-app Forced Mode" card in the settings app. A rule is applied once, the first time UNIM sees the app; with "Share globally" a later switch in another window carries over to the app again, so it works best together with "Separate per app". From the CLI, pass a JSON list: <code>unim-cli config set app-rules '[{"app_pattern":"wezterm","default_category":"English"}]'</code> (<code>default_category</code> is <code>Korean</code> or <code>English</code>).</p>
+</blockquote>
+<blockquote>
+<p>The app pattern is a case-insensitive substring match against the executable name, e.g. <code>kakaotalk</code>, <code>hwp.exe</code>, <code>wezterm</code>. It is applied the first time you enter a text field after the app starts. If you are composing or the field is a password field, it waits for the next text field. After you change the rules, they apply to apps started afterwards. On Windows the command-line tool is <code>C:\Program Files\UNIM\unim-cli.exe</code> (added to PATH at install; run <code>unim-cli</code> from a new terminal); in Windows PowerShell put <code>\</code> before each double quote in the JSON: <code>'[{\"app_pattern\":\"kakaotalk\",\"default_category\":\"Korean\"}]'</code>.</p>
+</blockquote>
+<blockquote>
 <p><strong>Accessibility — screen readers and the toggle sound</strong>: on Windows, a Korean/English switch <strong>is announced to screen readers (NVDA, Narrator)</strong>, and the text you are composing along with the candidate window are exposed so a screen reader can read them.</p>
-<p>On top of that you can enable a <strong>mode-switch sound</strong> — two high beeps for Korean, one low beep for English. It <strong>defaults to off</strong> (a deliberate choice to avoid false positives); turn it on under <strong>General → Accessibility</strong> in the settings window (§5). If you type without watching the screen, turning it on is recommended.</p>
+<p>On top of that you can enable a <strong>mode-switch sound</strong> — two high beeps for Korean, one low beep for English. It <strong>defaults to off</strong> (a deliberate choice to avoid false positives); turn it on on the <strong>Accessibility</strong> page of the settings window (§5). If you type without watching the screen, turning it on is recommended.</p>
 </blockquote>
 <blockquote>
 <p><strong>Toggling with Right Alt</strong>: on keyboards without a Hangul key (many US-layout laptops), <strong>right Alt</strong> switches Korean/English. AltGr layouts (right Alt used as AltGr) are unaffected. Note that at the moment of toggling the application may also receive the Alt input (e.g. menu-bar focus in some apps); if you don't want that side effect, remove <code>RightAlt</code> from the <code>toggle_keys</code> list in your settings.</p>
@@ -682,7 +688,7 @@ Digit 1   만세 大韓民國| 만만세
 <p>Word candidates can be bookmarked the same way syllable candidates are — <strong>Space</strong> toggles ☆/★. Bookmarks are reused <strong>only within the popup for the same word</strong> — starring an order inside the "대한민국" popup only affects that word's popup, not any other word's.</p>
 <h5 id="user-guide--hanja-user-dictionary">Hanja User Dictionary</h5>
 <p>Register <strong>names, organisations and technical terms</strong> that are missing from the built-in hanja dictionary as <code>hangul → hanja (+ meaning)</code>. They then show up as candidates in every hanja conversion (single syllable, the word you just typed, a selection, the word around the cursor), exactly like built-in words. Example: <code>서기현 → 徐基鉉</code>.</p>
-<p><strong>Add / edit / delete — settings window</strong>: use the "Hanja User Dictionary" page (§5.5.1). Type the hangul, press Enter, type the hanja, press Enter, and it is saved. It is easiest to type the hangul and then press the Hanja key to swap it in one character at a time. Click a row to edit it; delete takes one click and can be undone for 5 seconds.</p>
+<p><strong>Add / edit / delete — settings window</strong>: use the "Hanja User Dictionary" page (§5.8). Type the hangul, press Enter, type the hanja, press Enter, and it is saved. It is easiest to type the hangul and then press the Hanja key to swap it in one character at a time. Click a row to edit it; delete takes one click and can be undone for 5 seconds.</p>
 <ul>
 <li><strong>Candidate order</strong>: bookmarks (★) → user dictionary → built-in dictionary. A hanja that appears in both is shown once, at the user-dictionary position. User entries can be bookmarked with ★ too.</li>
 <li><strong>When it applies</strong>: from the <strong>next Hanja key press</strong> after saving — no restart or re-login. A popup that is already open is left alone; the next one picks up the change.</li>
@@ -698,7 +704,7 @@ Digit 1   만세 大韓民國| 만만세
 <li><strong>File</strong>: <!-- @platform:linux --><code>~/.config/unim/hanja-userdict.yaml</code><!-- @endplatform --><!-- @platform:windows --><code>%APPDATA%\unim\hanja-userdict.yaml</code><!-- @endplatform --> — everything is stored only there, so <strong>back it up</strong> (§8). You may edit it by hand, but if it becomes unreadable the dictionary is switched off and neither the settings window nor the CLI will overwrite it. "Archive and start fresh" in the settings window (or <code>clear</code>) keeps the broken file as <code>.broken-&lt;date&gt;</code> and starts a new one.</li>
 </ul>
 <blockquote>
-<p>This dictionary is for <strong>hanja conversion</strong>. It is separate from the "Auto-correction Dictionary" used by typo correction (§5.4).</p>
+<p>This dictionary is for <strong>hanja conversion</strong>. It is separate from the "Auto-correction Dictionary" used by typo correction (§5.7).</p>
 </blockquote>
 <h4 id="user-guide--43-special-characters">4.3 Special characters</h4>
 <p>In Korean mode, type a single jamo (consonant) and then press the Hanja key. The category depends on the consonant.</p>
@@ -730,7 +736,7 @@ Digit 1   만세 大韓民國| 만만세
 <ol>
 <li>Press <code>BackSpace</code> to undo the correction and switch modes — UNIM marks the word as "Pending".</li>
 <li>The next time the same word triggers AutoTypeFix, the attempt is suppressed and the word is registered as <strong>Tentative</strong>.</li>
-<li>In the GUI's "Suppression Words" page, select an entry and press <strong>Activate Permanently</strong> to promote Tentative → <strong>Confirmed</strong>. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to <strong>Inactive</strong>.</li>
+<li>In the GUI's "Suppressed Words" page, select an entry and press <strong>Activate Permanently</strong> to promote Tentative → <strong>Confirmed</strong>. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to <strong>Inactive</strong>.</li>
 </ol>
 <p><strong>Storage</strong>: <code>%APPDATA%\unim\typefix-blacklist.yaml</code>. Changes to the file are picked up automatically a moment later.</p>
 <blockquote>
@@ -743,8 +749,8 @@ Digit 1   만세 大韓民國| 만만세
 <li><strong>Forward toggle</strong> (a.k.a. "정방향" in some Korean labels): turns only forward (English→Korean) correction on/off.</li>
 <li><strong>Reverse toggle</strong>: turns only reverse (Korean→English) correction on/off.</li>
 </ul>
-<p>Set them in the settings window — <strong>Settings (§5) → Type Correction → "Toggle hotkeys"</strong>, which holds all three fields. Separate multiple keys with commas (<code>Shift+F8,Ctrl+Left</code>); leave a field empty to disable that shortcut.</p>
-<p>In the Slint settings app (<code>unim-settings</code>, including Windows) the three fields are gathered side by side in the <strong>"Toggle hotkeys"</strong> group on the <strong>Type Correction</strong> page (5.2).</p>
+<p>Set them in the settings window — <strong>Settings (§5) → Typo Correction → "Toggle hotkeys"</strong>, which holds all three fields. Separate multiple keys with commas (<code>Shift+F8,Ctrl+Left</code>); leave a field empty to disable that shortcut.</p>
+<p>In the Slint settings app (<code>unim-settings</code>, including Windows) the three fields are gathered side by side in the <strong>"Toggle hotkeys"</strong> group on the <strong>Type Correction</strong> page (5.5).</p>
 <blockquote>
 <ul>
 <li><strong>Modifier combinations are supported</strong> — write them as <code>Shift+F8</code>, <code>Ctrl+Left</code>, <code>Ctrl+Shift+F7</code> (<code>Ctrl</code>/<code>Control</code>, <code>Alt</code>, <code>Super</code>/<code>Win</code>/<code>Meta</code>, <code>Shift</code>; case- and order-insensitive). A bare name like <code>F10</code> fires on that key alone, as before. <code>+</code> is the canonical separator; when a spec contains no <code>+</code> at all, <code>-</code> is accepted too (<code>Ctrl-F8</code> = <code>Ctrl+F8</code>). Mixing them (<code>Ctrl+Shift-F8</code>) is invalid.</li>
@@ -764,7 +770,7 @@ Digit 1   만세 大韓民國| 만만세
 <li><strong>Install UNIM first.</strong> Without the main UNIM, the voice installer shows a notice and does not install.</li>
 <li>Download <code>unim-voice-&lt;version&gt;-x64.msi</code> (Vulkan build) and <code>SHA256SUMS-voice-msi</code> from <a href="https://github.com/from104/unim/releases">Releases</a>, check the checksum, and run the MSI. The one-line <code>install.ps1</code> asks once before installing whether to add voice input too (default No). To do it in one go without being asked, run <code>$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex</code> in PowerShell (<code>'0'</code> skips it without asking; it installs the main UNIM, then the voice MSI after the same verification; one more UAC prompt appears; if you decline it, the main UNIM stays installed and only voice input is skipped).</li>
 <li><strong>Restart apps that were already running</strong> (or sign out and back in, or reboot). After the voice MSI is installed for the first time, running apps still remember "voice not installed", so they do not receive dictated text until they are restarted. (After updating the main UNIM MSI, running apps likewise keep the old input-method DLL until restarted.)</li>
-<li>In the settings app, on the General page, in the Voice Input card, press <strong>Download…</strong> next to a model under <strong>Recognition model files</strong> to download a recognition model once. It is downloaded only after you review the name, source, license and size and agree, and it is stored in <code>%LOCALAPPDATA%\unim\models\</code>. The model that fits this computer is recommended: Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB) is chosen automatically only when the computer has a dedicated (non-integrated) Vulkan graphics card; with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (Q4_K_M, about 335 MB) is used. You can change the model later in the same card under "Recognition model" (the gear panel on the voice bar does not have it).</li>
+<li>In the settings app, on the Voice Input page, press <strong>Download…</strong> next to a model under <strong>Recognition model files</strong> to download a recognition model once. It is downloaded only after you review the name, source, license and size and agree, and it is stored in <code>%LOCALAPPDATA%\unim\models\</code>. The model that fits this computer is recommended: Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB) is chosen automatically only when the computer has a dedicated (non-integrated) Vulkan graphics card; with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (Q4_K_M, about 335 MB) is used. You can change the model later in the same card under "Recognition model" (the gear panel on the voice bar does not have it).</li>
 </ol>
 <p><strong>Using it</strong>: toggle it with the default hotkey <strong><code>Ctrl+Shift+Insert</code></strong> (works in Korean and English mode). <code>Esc</code> also stops it while listening. If another app already uses that key, change it in the Voice Input card under "Voice input toggle shortcut". A small voice bar (microphone and gear buttons) stays on screen and grows into a large bar showing the sound level and recognized text while listening. The gear button switches the microphone, microphone volume, beep and compute device right away; the small bar can be hidden with "Show the voice bar on screen". Typing or moving to another field while listening stops it (this can be changed under "When you type during voice input").</p>
 <ul>
@@ -783,7 +789,7 @@ Digit 1   만세 大韓民國| 만만세
 <h4 id="user-guide--45-auto-english-mode">4.5 Auto-English-Mode</h4>
 <p>Opt-in feature for vim command mode (<code>Esc</code>), CLI slash commands (<code>/</code>), etc. Off by default.</p>
 <ul>
-<li>Enable: GUI → "General" → "Auto-English-Mode" group → toggle ON.</li>
+<li>Enable: GUI → "Keys &amp; Switching" page → "Auto-English-Mode" card → toggle ON.</li>
 <li>Trigger keys: defaults to <code>Escape</code>, <code>Slash</code>. Add virtual names like <code>ShiftSemicolon</code> (:) or <code>ShiftSlash</code> (?) if you need them.</li>
 <li>Behavior: in Korean mode, pressing a trigger key (1) commits the current preedit, (2) permanently switches to English mode, (3) forwards the trigger key itself to the application.</li>
 </ul>
@@ -811,8 +817,15 @@ Underlining English too would make the application treat those letters as "not y
 which <strong>stops autocomplete, spell check, and live search, and breaks single-letter shortcuts</strong>
 (keys like <code>j</code> or <code>t</code> in browsers and editors). It costs a lot and gains nothing, so it is not done.</p>
 </blockquote>
+<blockquote>
+<p><strong>Legacy-input apps on Windows do not support word mode.</strong> Apps that take input through IMM32,
+such as KakaoTalk, Hancom Hangul and Telegram, compose by syllable even when the setting is "word".
+That path handles only one composing character, so a whole word left in composition breaks the
+display or ends the composition. These apps draw the composing character themselves, so it may
+appear as an inverted block instead of an underline.</p>
+</blockquote>
 <p><strong>Turning it on</strong></p>
-<p>Pick it from the <strong>Korean commit unit</strong> combo under <strong>General → Input mode</strong> in the settings window (§5).</p>
+<p>Pick it from the <strong>Korean commit unit</strong> combo on the <strong>Input Behavior</strong> page of the settings window (§5).</p>
 <p>With <strong>Smart</strong> (the default), word-unit applies <strong>only in MS Word (<code>winword.exe</code>)</strong> and every other app stays syllable-unit. To add another app, put its <strong>executable name</strong> in the "Word-mode apps" list (exact match, case-insensitive). You can find the executable name in Task Manager → <strong>Details</strong> tab.</p>
 <pre><code class="language-yaml"># %APPDATA%\unim\config.yaml — safe to edit by hand; it is picked up shortly after saving
 korean:
@@ -831,7 +844,7 @@ korean:
 </blockquote>
 <hr />
 <h3 id="user-guide--5-settings-gui-tour">5. Settings GUI Tour</h3>
-<p><strong><code>unim-settings</code></strong> (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the six pages below are <strong>identical on both operating systems</strong> — only the way you open the window differs.</p>
+<p><strong><code>unim-settings</code></strong> (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the pages below (ten in builds with voice input, nine otherwise) are <strong>identical on both operating systems</strong> — only the way you open the window differs.</p>
 <p><strong>🪟 Opening it on Windows</strong> — three ways, whichever suits you.</p>
 <div class="tablewrap"><table><thead><tr><th>Route</th><th>Steps</th></tr></thead><tbody>
 <tr><td><strong>A. Language bar</strong> (recommended)</td><td><strong>Right-click</strong> the <code>한</code> / <code>A</code> indicator near the clock → <strong>Settings</strong></td></tr>
@@ -848,17 +861,34 @@ korean:
 <p><strong>One exception — if you are in the middle of composing a syllable when you switch layouts</strong>: the new layout applies <strong>after the current composition ends</strong> (not one syllable but until the underline disappears — up to the word boundary in word-commit mode). This is deliberate, so the switch never breaks the character you are typing. To see the change right away, end the composition with Space or <code>Esc</code> first.</p>
 <p>The <strong>[Help]</strong> button at the bottom of the sidebar opens this manual in your default browser.</p>
 </blockquote>
-<p>Five pages (left-hand navigation):</p>
-<h4 id="user-guide--51-page-1--general">5.1 Page 1 — General</h4>
-<!-- screenshot: settings-general -->
-<div class="tablewrap"><table><thead><tr><th>Group</th><th>Widget</th><th>Note</th></tr></thead><tbody>
-<tr><td><strong>Layout options</strong></td><td>Korean layout / English layout</td><td>e.g. <code>ko_2bulstd</code> (Dubeolsik standard) — see §7.1. Layout-specific dynamic options (e.g. Sebeolsik 390's "sun-arae batchim") also appear here</td></tr>
-<tr><td></td><td>Korean commit unit</td><td><code>Syllable</code> / <code>Word</code> / <code>Smart</code> — see <a href="#user-guide--46-word-unit-commit-composition-commit-granularity">4.6</a></td></tr>
+<p>Typing in "Search settings" at the top right shows the matching items from all settings pages, whichever page is open. Titles and descriptions are matched. The word lists of Suppressed Words, Auto-correction Dictionary and Hanja User Dictionary are not searched. Clearing the search returns to the page you were on.</p>
+<p>Ten pages (left-hand navigation; "Voice Input" appears only in builds that support voice input):</p>
+<h4 id="user-guide--51-page-1--layout">5.1 Page 1 — Layout</h4>
+<!-- screenshot: settings-layout -->
+<div class="tablewrap"><table><thead><tr><th>Card</th><th>Widget</th><th>Note</th></tr></thead><tbody>
+<tr><td><strong>Layout</strong></td><td>Korean layout / English layout</td><td>e.g. <code>ko_2bulstd</code> (Dubeolsik standard) — see §7.1. The sun-arae layout carries a "recommended" badge</td></tr>
+<tr><td><strong>Layout options</strong></td><td>Per-layout rule set</td><td>Shown only when the selected layout has options. Layout-specific dynamic options (e.g. Sebeolsik 390's "sun-arae batchim") appear here</td></tr>
+<tr><td><strong>Moachigi (chord input)</strong></td><td>Enable moachigi / Bidirectional jamo combine / chord-window slider</td><td>Shown only for layouts that support moachigi</td></tr>
+</tbody></table>
+</div><h4 id="user-guide--52-page-2--input-behavior">5.2 Page 2 — Input Behavior</h4>
+<!-- screenshot: settings-input -->
+<div class="tablewrap"><table><thead><tr><th>Card</th><th>Widget</th><th>Note</th></tr></thead><tbody>
+<tr><td><strong>Input behavior</strong></td><td>Korean commit unit</td><td><code>Syllable</code> / <code>Word</code> / <code>Smart</code> — see <a href="#user-guide--46-word-unit-commit-composition-commit-granularity">4.6</a></td></tr>
 <tr><td></td><td>Hanja output format</td><td><code>漢字</code>/<code>한자(漢字)</code>/<code>漢字(한자)</code> — applies to both single-syllable and word conversion, see <a href="#user-guide--42-hanja-conversion">4.2</a></td></tr>
-<tr><td><strong>Input mode</strong></td><td>Initial mode</td><td>Korean or English when the daemon starts</td></tr>
-<tr><td></td><td>Mode share</td><td><code>Global</code> (default) / <code>Per-app</code> — see <a href="#user-guide--41-koreanenglish-mode-toggle">4.1</a></td></tr>
-<tr><td></td><td>Per-app rules</td><td>Add rules so specific apps (matched by window/client-name substring) always start in a given mode. Most useful when Mode share = Per-app</td></tr>
+<tr><td></td><td>Word-mode apps</td><td>Apps that compose by word when "Korean commit unit" is Smart (comma-separated, exact match). Default <code>winword.exe</code> — see <a href="#user-guide--46-word-unit-commit-composition-commit-granularity">4.6</a></td></tr>
+<tr><td></td><td>Initial mode</td><td>Korean or English when the daemon starts</td></tr>
+<tr><td></td><td>Mode share</td><td><code>Share globally</code> (default) / <code>Separate per app</code> — see <a href="#user-guide--41-koreanenglish-mode-toggle">4.1</a></td></tr>
+</tbody></table>
+</div><h4 id="user-guide--53-page-3--keys--switching">5.3 Page 3 — Keys &amp; Switching</h4>
+<!-- screenshot: settings-keys -->
+<div class="tablewrap"><table><thead><tr><th>Card</th><th>Widget</th><th>Note</th></tr></thead><tbody>
+<tr><td><strong>Key settings</strong></td><td>Korean/English toggle key / Hanja conversion key</td><td>—</td></tr>
 <tr><td><strong>Auto-English-Mode</strong></td><td>Enable switch + trigger keys</td><td>Off by default — see <a href="#user-guide--45-auto-english-mode">4.5</a></td></tr>
+<tr><td><strong>Per-app forced mode</strong></td><td>Per-app rules</td><td>Add rules so specific apps (substring of the window/client name on Linux, of the executable name on Windows) always start in a given mode. Most useful when Mode share = Separate per app</td></tr>
+</tbody></table>
+</div><h4 id="user-guide--54-page-4--accessibility">5.4 Page 4 — Accessibility</h4>
+<!-- screenshot: settings-accessibility -->
+<div class="tablewrap"><table><thead><tr><th>Card</th><th>Widget</th><th>Note</th></tr></thead><tbody>
 <tr><td><strong>Accessibility</strong></td><td>One-click presets ("One-hand use" / "Relaxed timing") + individual switches</td><td>See below</td></tr>
 </tbody></table>
 </div>
@@ -869,7 +899,7 @@ korean:
 <p><strong>Suppress Composition Key Auto-repeat (accessibility)</strong>: When you hold a key down, the OS re-fires it rapidly (auto-repeat); enabling this option makes the input method ignore those repeats. It is meant for users with motor disabilities who tend to hold keys too long (e.g. tremor), and it works <strong>the same way as on Linux</strong>. Suppression applies to the <strong>Korean/English toggle key and character keys in Korean mode</strong>; repeats of editing keys (Backspace, arrows) and direct English typing are left alone. The default is off.</p>
 <p><strong>Emoji input</strong> has no separate switch — it shares the hanja-popup path and is always on. Press the <strong>Hanja key (or F9)</strong> while you are not composing, nothing is selected, and the cursor does not touch a Hangul word, and the emoji popup appears (in the other cases hanja conversion takes priority — see <a href="#user-guide--42-hanja-conversion">4.2</a>). The same key thus serves three purposes depending on context: <strong>hanja, special characters, and emoji</strong>.</p>
 </blockquote>
-<h4 id="user-guide--52-page-2--type-correction">5.2 Page 2 — Type Correction</h4>
+<h4 id="user-guide--55-page-5--typo-correction">5.5 Page 5 — Typo Correction</h4>
 <!-- screenshot: settings-typefix -->
 <div class="tablewrap"><table><thead><tr><th>Group</th><th>Widget</th><th>Note</th></tr></thead><tbody>
 <tr><td><strong>Enable</strong></td><td>Enable AutoTypeFix</td><td>Master switch. OFF stops both forward and reverse</td></tr>
@@ -880,20 +910,20 @@ korean:
 <tr><td><strong>Options</strong> (inside Advanced)</td><td>Skip English words / Skip complete syllables / Rollback detection / Auto-correction dictionary only</td><td>—</td></tr>
 <tr><td>—</td><td>Restore defaults</td><td>Resets AutoTypeFix settings to their initial values (undo within 5 seconds)</td></tr>
 </tbody></table>
-</div><h4 id="user-guide--53-page-3--suppression-words">5.3 Page 3 — Suppression Words</h4>
+</div><h4 id="user-guide--56-page-6--suppressed-words">5.6 Page 6 — Suppressed Words</h4>
 <!-- screenshot: settings-blacklist -->
 <p>A single list shows <strong>Tentative</strong>, <strong>Confirmed</strong>, and <strong>Inactive</strong> suppressions together (distinguished by a status badge, unlike the old GTK dialog's three separate sections). Select an entry and choose <strong>Confirm</strong> (promotes to Confirmed) or <strong>Delete</strong>; <strong>Clear all</strong> empties the whole list (undo within 5 seconds).</p>
 <blockquote>
 <p>Even if the daemon updates the file, the GUI refreshes immediately. No manual reload needed.</p>
 </blockquote>
-<h4 id="user-guide--54-page-4--auto-correction-dictionary-reverse-whitelist">5.4 Page 4 — Auto-correction Dictionary (reverse whitelist)</h4>
+<h4 id="user-guide--57-page-7--auto-correction-dictionary-reverse-whitelist">5.7 Page 7 — Auto-correction Dictionary (reverse whitelist)</h4>
 <!-- screenshot: settings-userdict -->
 <p>Enter a <strong>word</strong> and an optional <strong>note</strong>, then <strong>Add</strong>, to register an English ↔ Korean-jamo-sequence mapping. E.g. <code>wave</code> ↔ <code>ㅈㅁㅍㄷ</code>. Select an entry below and <strong>Delete</strong> to remove it. Reverse correction prefers auto-correction dictionary entries.</p>
-<h4 id="user-guide--541-page-5--hanja-user-dictionary">5.4.1 Page 5 — Hanja User Dictionary</h4>
+<h4 id="user-guide--58-page-8--hanja-user-dictionary">5.8 Page 8 — Hanja User Dictionary</h4>
 <!-- screenshot: settings-hanja-userdict -->
-<p>The dictionary used for hanja conversion (§4.2 "Hanja User Dictionary"). It is the fifth item in the sidebar, right after "Auto-correction Dictionary". Type the hangul, hanja and an optional meaning and press Enter to add; while you type, anything that breaks the rules is explained under the field. Click a row to load it into the form and edit it; <strong>Delete selected</strong> can be undone for 5 seconds. If the file is unreadable, the list is replaced by the error and its path, and only "Archive and start fresh" is available. Changes made with <code>unim-cli</code> show up in the list within a few seconds.</p>
+<p>The dictionary used for hanja conversion (§4.2 "Hanja User Dictionary"). It is the eighth item in the sidebar, right after "Auto-correction Dictionary". Type the hangul, hanja and an optional meaning and press Enter to add; while you type, anything that breaks the rules is explained under the field. Click a row to load it into the form and edit it; <strong>Delete selected</strong> can be undone for 5 seconds. If the file is unreadable, the list is replaced by the error and its path, and only "Archive and start fresh" is available. Changes made with <code>unim-cli</code> show up in the list within a few seconds.</p>
 <hr />
-<h4 id="user-guide--55-page-6--notifications-situation-toasts">5.5 Page 6 — Notifications (situation toasts)</h4>
+<h4 id="user-guide--59-page-9--notifications-situation-toasts">5.9 Page 9 — Notifications (situation toasts)</h4>
 <p>Short 1-2 second notifications for <strong>input-method situations that are easy to miss</strong>, such as auto-fix firing or the Korean/English toggle being blocked in a password field. They never take focus, disappear on their own and are not kept in the notification list (GNOME).</p>
 <div class="tablewrap"><table><thead><tr><th>Item</th><th>Description</th></tr></thead><tbody>
 <tr><td>Enable situation notifications</td><td>Master switch (on by default). When off, none of the events below produce a notification</td></tr>
@@ -909,9 +939,12 @@ korean:
 <p><strong>The "entered password field" notification is shown once per field</strong> and again after 10 minutes. In apps where one window is one input field (browsers), moving to another site's password field in the same window within 10 minutes of the first notification is not announced.</p>
 </blockquote>
 <p>The CLI works too: <code>unim-cli config set notify-enabled false</code>, <code>notify-duration-ms</code>, <code>notify-language</code>, <code>notify-show-text</code>, <code>notify-corner</code>, <code>notify-events</code> (comma-separated).</p>
-<h3 id="user-guide--56-keyboard-layout-tools-keymap-studio--typing-practice">5.6 Keyboard-layout tools (Keymap Studio / Typing Practice)</h3>
+<h4 id="user-guide--510-page-10--voice-input">5.10 Page 10 — Voice Input</h4>
+<!-- screenshot: settings-voice -->
+<p>The last page; it appears in the sidebar only in builds that support voice input. Download and pick the recognition model files in the "Voice Input" card. Shortcuts and usage are under "Voice input toggle hotkey (Linux)" and "Voice input (Windows)" in <a href="#user-guide--44-autotypefix">4.4</a>.</p>
+<h3 id="user-guide--511-keyboard-layout-tools-keymap-studio--typing-practice">5.11 Keyboard-layout tools (Keymap Studio / Typing Practice)</h3>
 <p><strong>🪟 Not included on Windows yet.</strong> The layout viewer/editor (Keymap Studio) and the typing-practice tool ship only with the Linux packages for now. The Windows installer (MSI) contains just the input method, the settings window, and the popup renderer.</p>
-<p><strong>Choosing</strong> a layout works the same on Windows — it's under General → Layout options in the settings window. What is missing is only the tooling for authoring new layouts and for typing practice.</p>
+<p><strong>Choosing</strong> a layout works the same on Windows — it's on the Layout page of the settings window. What is missing is only the tooling for authoring new layouts and for typing practice.</p>
 <hr />
 <h3 id="user-guide--6-key-cheat-sheet">6. Key cheat sheet</h3>
 <p><strong>🪟 Windows</strong></p>
@@ -944,7 +977,7 @@ korean:
 <h3 id="user-guide--7-changing-settings-by-hand">7. Changing settings by hand</h3>
 <p>The Windows build does not ship a command-line tool (<code>unim-cli</code>). The <strong>settings window (§5)</strong> is the supported way to change settings; edit the config file directly only for the few things the window does not expose.</p>
 <h4 id="user-guide--71-supported-layouts">7.1 Supported layouts</h4>
-<p>Pick one under <strong>General → Layout options</strong> in the settings window.</p>
+<p>Pick one on the <strong>Layout</strong> page of the settings window.</p>
 <ul>
 <li>Korean: Dubeolsik standard (<code>ko_2bulstd</code>), Sebeolsik 390, Sebeolsik 391, Sebeolsik no-shift</li>
 <li>English: QWERTY, Dvorak, Colemak, Colemak-DH, Workman</li>
@@ -1206,7 +1239,7 @@ explorer "$env:APPDATA\unim\layouts"
 </code></pre>
 <ul>
 <li>The <code>unim-cli</code> command-line tool is <strong>not included in the Windows installer</strong>, so the <code>validate</code> / <code>set</code> commands above are not available on Windows.</li>
-<li>Pick a layout in <strong>Settings window → General tab → Layout</strong>.</li>
+<li>Pick a layout in <strong>Settings window → Layout page</strong>.</li>
 <li>Custom layouts are one of the less-exercised areas on the Windows side. If your layout does not appear in the list, a JSON syntax error is the likeliest cause — validating the file on Linux first with <code>unim-cli config layout validate</code> is the surest route.</li>
 </ul>
 <p>Schema details: <a href="https://github.com/from104/unim/blob/main/docs/archive/plans/LAYOUT_PROFILE_V1.md"><code>docs/archive/plans/LAYOUT_PROFILE_V1.md</code></a>.</p>
@@ -1272,7 +1305,7 @@ cargo --version              # 1.95.0+
 </tbody></table>
 </div>
 <p>Set to <code>0</code> to disable moachigi entirely.</p>
-<p><strong>🪟 Windows</strong> — adjust with the slider under <strong>Settings window → General tab → Moachigi</strong>. The <code>unim-cli</code> command-line tool is not included in the Windows installer, so there is no CLI route; editing <code>%APPDATA%\unim\config.yaml</code> directly works too (takes effect after about 2 seconds).</p>
+<p><strong>🪟 Windows</strong> — adjust with the slider under <strong>Settings window → Layout page → Moachigi (chord input)</strong>. The <code>unim-cli</code> command-line tool is not included in the Windows installer, so there is no CLI route; editing <code>%APPDATA%\unim\config.yaml</code> directly works too (takes effect after about 2 seconds).</p>
 <h3 id="faq--q20-when-i-hold-a-key-too-long-the-same-letter-is-typed-several-times">Q20. When I hold a key too long, the same letter is typed several times.</h3>
 <p>If you hold a key down (e.g. because of a tremor), the OS re-fires the same key rapidly (auto-repeat). UNIM has a <strong>Suppress Composition Key Auto-repeat (accessibility)</strong> option that makes the daemon ignore those repeats. Suppression applies to the <strong>Korean/English toggle key and character keys in Korean mode</strong>; repeats of editing keys (Backspace, arrows) and direct English typing are left alone. The default is off, so nothing changes until you enable it.</p>
 <p><strong>🪟 Windows</strong></p>
@@ -1389,7 +1422,7 @@ $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/m
 <h3 id="faq--q31-does-the-windows-build-have-the-same-features-as-the-linux-build">Q31. Does the Windows build have the same features as the Linux build?</h3>
 <p><strong>🪟 Windows</strong> — <strong>The input core is identical; the surrounding tooling differs.</strong> Hangul composition, layout selection, the Hanja / special character / emoji popups, AutoTypeFix (forward, reverse, and learning), suppressed words, and the auto-correction dictionary all run on the <strong>same Rust core</strong>. This table is the complete list of differences.</p>
 <div class="tablewrap"><table><thead><tr><th>Item</th><th>Linux</th><th>Windows</th></tr></thead><tbody>
-<tr><td>Settings window</td><td>settings app (<code>unim-settings</code>)</td><td>settings app (<code>unim-settings.exe</code>) — General / Typo Correction / Suppressed Words / Auto-correction Dictionary, 4 tabs</td></tr>
+<tr><td>Settings window</td><td>settings app (<code>unim-settings</code>)</td><td>settings app (<code>unim-settings.exe</code>) — Layout / Input Behavior / Keys &amp; Switching / Accessibility / Typo Correction / Suppressed Words / Auto-correction Dictionary / Hanja User Dictionary / Notifications, 9 pages (10 with Voice Input in builds that support it)</td></tr>
 <tr><td>Applying settings</td><td>daemon propagates immediately</td><td>immediate from the settings window; ~2 seconds when you edit the file directly</td></tr>
 <tr><td><code>unim-cli</code> command-line tool</td><td>yes</td><td><strong>no</strong> (not included in the installer)</td></tr>
 <tr><td>Keymap Studio · Typing Practice</td><td>yes</td><td><strong>no</strong></td></tr>
@@ -1689,8 +1722,8 @@ taskkill /f /im ctfmon.exe
 <p>There is no <code>unim-cli</code> on Windows. Use the settings app.</p>
 <ol>
 <li>Start menu → <strong>UNIM</strong> → <strong>UNIM Settings</strong> (or the UNIM language-bar button → menu → <code>Settings</code>)</li>
-<li>On the <strong>Type Correction</strong> page, check the master toggle and the forward/reverse enabled state.</li>
-<li>On the <strong>Suppression Words</strong> page, review the registered words.</li>
+<li>On the <strong>Typo Correction</strong> page, check the master toggle and the forward/reverse enabled state.</li>
+<li>On the <strong>Suppressed Words</strong> page, review the registered words.</li>
 </ol>
 <p>To look at the configuration files directly, paste this into the Explorer address bar:</p>
 <pre><code>%APPDATA%\unim
@@ -1699,7 +1732,7 @@ taskkill /f /im ctfmon.exe
 <h4 id="troubleshooting--fix-4">Fix</h4>
 <ul>
 <li>Master toggle off → flip ON in the GUI.</li>
-<li>Particular word always blacklisted → "Suppression Words" page, mark as Inactive or remove.</li>
+<li>Particular word always blacklisted → "Suppressed Words" page, mark as Inactive or remove.</li>
 <li>Forward (English→Korean) corrects as soon as the keys clearly read as Korean. Input that also looks like the start of an English word (e.g. <code>thro</code>) waits and is corrected when you press Space — press Space and it flips then. Enter and Tab never trigger a correction.</li>
 <li>"Skip in English mode" is ON by intent (default).</li>
 </ul>
@@ -1732,8 +1765,8 @@ taskkill /f /im ctfmon.exe
 <p><strong>🪟 Windows</strong></p>
 <div class="tablewrap"><table><thead><tr><th>Case</th><th>Fix</th></tr></thead><tbody>
 <tr><td>One specific word</td><td>BS + Hangul to roll back → next time the same word triggers, it auto-registers as Tentative</td></tr>
-<tr><td>Frequent regrets</td><td>Settings app → "Type Correction" → bump tentative-expiry hours</td></tr>
-<tr><td>Reverse fires in English mode</td><td>Check the reverse-correction options on the settings app's "Type Correction" page</td></tr>
+<tr><td>Frequent regrets</td><td>Settings app → "Typo Correction" → bump tentative-expiry hours</td></tr>
+<tr><td>Reverse fires in English mode</td><td>Check the reverse-correction options on the settings app's "Typo Correction" page</td></tr>
 <tr><td>Hand-edit</td><td>Open <code>%APPDATA%\unim\typefix-blacklist.yaml</code> in Notepad</td></tr>
 </tbody></table>
 </div>
@@ -1791,14 +1824,14 @@ taskkill /f /im ctfmon.exe
 <h4 id="troubleshooting--15-1-the-active-layout-does-not-support-moachigi">15-1. The active layout does not support moachigi</h4>
 <p>Chord input is only available for layouts that carry <code>supports_moachigi: true</code>. Among the built-ins, only the <strong>Ahnmatae layout (ko_3bul_anmatae)</strong> qualifies. <strong>Qwerty Sebeolsik v2</strong> is preserved as a research reference (<code>docs/references/keymaps/ko_3bul_qwerty_v2.json</code>); copy it into your user layout folder to enable it as a moachigi-capable user profile.</p>
 <p>The user layout folder is <code>%APPDATA%\unim\layouts\</code> — copy the file to <code>%APPDATA%\unim\layouts\ko_3bul_qwerty.json</code>. Create the folder if it does not exist.</p>
-<p>Check the active layout in the layout list on the <strong>General</strong> page of the settings app (<code>unim-settings.exe</code>).</p>
+<p>Check the active layout in the layout list on the <strong>Layout</strong> page of the settings app (<code>unim-settings.exe</code>).</p>
 <p>If the active layout is not moachigi-capable, switch to one in the settings app (<code>unim-settings.exe</code>). The <strong>Moachigi</strong> option group appears automatically once a compatible layout is selected.</p>
 <h4 id="troubleshooting--15-2-chord_window_ms-is-too-short">15-2. chord_window_ms is too short</h4>
 <p>The recommended default for <code>chord_window_ms</code> is <strong>60 ms</strong>. If you are new to moachigi or type at a moderate pace, start at <strong>80–100 ms</strong> and lower the value as you become comfortable.</p>
-<p>Use the settings app (<code>unim-settings.exe</code>) → General page → layout options (shown only for chord-capable layouts) → slider.</p>
+<p>Use the settings app (<code>unim-settings.exe</code>) → Layout page → Moachigi (chord input) card (shown only for chord-capable layouts) → slider.</p>
 <h4 id="troubleshooting--15-3-bidirectional_combine-is-off">15-3. bidirectional_combine is off</h4>
 <p>If reverse-order jamo combinations do not work (e.g., ᆯ+ᆨ → ᆰ, or ㅎ+ㄱ → ㅋ), the <strong>Bidirectional Jamo Combine</strong> option is disabled.</p>
-<p>In the settings app (<code>unim-settings.exe</code>) → General page → layout options → <strong>Bidirectional Jamo Combine</strong> toggle → ON.</p>
+<p>In the settings app (<code>unim-settings.exe</code>) → Layout page → Moachigi (chord input) card → <strong>Bidirectional Jamo Combine</strong> toggle → ON.</p>
 <h4 id="troubleshooting--15-4-keyboard-does-not-support-nkro-ghosting">15-4. Keyboard does not support NKRO (ghosting)</h4>
 <p>Standard membrane keyboards are limited to 2–3 KRO (Key Rollover). When more keys are pressed simultaneously than the keyboard can report, the extras are silently dropped — this is called <strong>ghosting</strong>. Symptoms include chords that are consistently incomplete or produce the wrong jamo.</p>
 <p>Self-diagnosis:</p>
@@ -1815,7 +1848,7 @@ taskkill /f /im ctfmon.exe
 <h3 id="troubleshooting--15-1-no-voice-model-yet-appears-or-the-model-download-fails">15-1. "No voice model yet" appears, or the model download fails</h3>
 <p><strong>🪟 Windows</strong> (needs the separate voice MSI, <code>unim-voice-&lt;version&gt;-x64.msi</code>)</p>
 <p><strong>Symptom</strong>: you turn voice input on and the voice bar says "No voice model yet / Click to download in Settings" (「음성 모델이 없어요 / 눌러서 설정에서 받기」 on a Korean system). Or a model download ends with an error.</p>
-<p><strong>Fix</strong>: click the bar to open the settings app (or open it yourself), go to the General page, the Voice Input card, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the <a href="#user-guide--voice-input-windows">user guide: Voice input (Windows)</a>. The <code>unim-cli</code> commands do not exist on Windows; use the settings app.</p>
+<p><strong>Fix</strong>: click the bar to open the settings app (or open it yourself), go to the Voice Input page, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the <a href="#user-guide--voice-input-windows">user guide: Voice input (Windows)</a>. The <code>unim-cli</code> commands do not exist on Windows; use the settings app.</p>
 <p>If the download fails, the settings app shows one of the messages below. They mean the same as on Linux.</p>
 <div class="tablewrap"><table><thead><tr><th>Message</th><th>Cause</th><th>Fix</th></tr></thead><tbody>
 <tr><td>Could not connect to the internet</td><td>Network is down</td><td>Check the connection and press "Download…" again; it resumes</td></tr>

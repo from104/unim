@@ -133,6 +133,7 @@ impl Shared {
                     h.reload();
                 }
             }
+            VoiceMsg::VoiceGate { ready } => hotkey::set_target_ready(ready),
             _ => {}
         }
     }
@@ -145,6 +146,7 @@ impl VoiceLink for PipeLink {
         if let Ok(mut cur) = self.0.state.lock() {
             *cur = s;
         }
+        hotkey::set_voice_active(matches!(s, VoiceState::Listening | VoiceState::Processing));
         self.0.send(VoiceMsg::VoiceState {
             state: s.as_str().to_string(),
         });
@@ -345,6 +347,8 @@ fn connection_loop(sh: Arc<Shared>) {
                     let _ = CloseHandle(wev);
                     let _ = CloseHandle(rev);
                 }
+                // 허브가 없으면 넣을 칸 판정도 없다 — 다음 허브가 다시 알릴 때까지 막지 않는다.
+                hotkey::set_target_ready(true);
                 eprintln!("unim-voice: 허브와 연결이 끊김 — 다시 붙는다");
             }
             Err(code) => {
@@ -428,9 +432,17 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
         .spawn(move || connection_loop(c))
         .map_err(|e| format!("파이프 스레드를 만들지 못함: {e}"))?;
     let s2 = sh.clone();
+    let s3 = sh.clone();
     let hk = hotkey::spawn(
         tx.clone(),
         Box::new(move |ok, failed| s2.on_hotkey_status(ok, failed)),
+        Box::new(move || {
+            // 단축키 스레드에서 파이프에 바로 쓰지 않는다(허브가 멈추면 쓰기가 최대 2초 막힌다).
+            let s = s3.clone();
+            let _ = std::thread::Builder::new()
+                .name("unim-voice-hk-blocked".into())
+                .spawn(move || s.send(VoiceMsg::HotkeyBlocked));
+        }),
     )?;
     let _ = sh.hotkeys.set(hk);
     match &opts.model {

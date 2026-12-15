@@ -7,7 +7,25 @@
 /// `LC_ALL` → `LC_MESSAGES` → `LANG` 순(POSIX 우선순위)으로 **비어 있지 않은** 첫 값을
 /// 보고, `ko*`이면 `"ko"`, 그 외 `"en"`.
 pub fn detect_locale() -> &'static str {
+    // Windows 는 보통 LANG 이 없다. 그때는 OS 표시 언어를 따른다(설정 앱과 같은 판정).
+    #[cfg(windows)]
+    if ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .iter()
+        .all(|k| std::env::var(k).map_or(true, |v| v.is_empty()))
+    {
+        return if windows_ui_is_korean() { "ko" } else { "en" };
+    }
     locale_from(|k| std::env::var(k).ok())
+}
+
+#[cfg(windows)]
+fn windows_ui_is_korean() -> bool {
+    extern "system" {
+        fn GetUserDefaultUILanguage() -> u16;
+    }
+    // SAFETY: 인자 없는 조회 전용 Win32 API.
+    let langid = unsafe { GetUserDefaultUILanguage() };
+    (langid & 0x3ff) == 0x12
 }
 
 /// 환경 조회 함수를 주입받는 순수 판정부 — 테스트용으로 분리.
