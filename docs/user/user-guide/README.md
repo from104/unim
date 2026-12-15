@@ -920,6 +920,12 @@ There are three values.
 > which **stops autocomplete, spell check, and live search, and breaks single-letter shortcuts**
 > (keys like `j` or `t` in browsers and editors). It costs a lot and gains nothing, so it is not done.
 
+> **Legacy-input apps on Windows do not support word mode.** Apps that take input through IMM32,
+> such as KakaoTalk, Hancom Hangul and Telegram, compose by syllable even when the setting is "word".
+> That path handles only one composing character, so a whole word left in composition breaks the
+> display or ends the composition. These apps draw the composing character themselves, so it may
+> appear as an inverted block instead of an underline.
+
 **Turning it on**
 
 <!-- @platform:linux -->

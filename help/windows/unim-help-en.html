@@ -817,6 +817,13 @@ Underlining English too would make the application treat those letters as "not y
 which <strong>stops autocomplete, spell check, and live search, and breaks single-letter shortcuts</strong>
 (keys like <code>j</code> or <code>t</code> in browsers and editors). It costs a lot and gains nothing, so it is not done.</p>
 </blockquote>
+<blockquote>
+<p><strong>Legacy-input apps on Windows do not support word mode.</strong> Apps that take input through IMM32,
+such as KakaoTalk, Hancom Hangul and Telegram, compose by syllable even when the setting is "word".
+That path handles only one composing character, so a whole word left in composition breaks the
+display or ends the composition. These apps draw the composing character themselves, so it may
+appear as an inverted block instead of an underline.</p>
+</blockquote>
 <p><strong>Turning it on</strong></p>
 <p>Pick it from the <strong>Korean commit unit</strong> combo under <strong>General → Input mode</strong> in the settings window (§5).</p>
 <p>With <strong>Smart</strong> (the default), word-unit applies <strong>only in MS Word (<code>winword.exe</code>)</strong> and every other app stays syllable-unit. To add another app, put its <strong>executable name</strong> in the "Word-mode apps" list (exact match, case-insensitive). You can find the executable name in Task Manager → <strong>Details</strong> tab.</p>
