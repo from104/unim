@@ -253,6 +253,16 @@
                   KeyPath="yes" />
           </Component>
 
+          <!-- 타자 연습 (Slint). 시작 메뉴에서 실행한다. -->
+          <Component Id="UnimTypingPracticeExe"
+                     Guid="EEECFF4F-4113-4013-B9E9-C8D6B9E0013A"
+                     Win64="yes">
+            <File Id="unim_typing_practice_exe"
+                  Name="unim-typing-practice.exe"
+                  Source="$(var.WIN_OUT_DIR)\unim-typing-practice.exe"
+                  KeyPath="yes" />
+          </Component>
+
           <!-- 팝업 렌더러 (out-of-process). 한자/특수문자/이모지 팝업을 별도
                프로세스로 그린다(docs/dev/windows/popup-renderer-design.md §5·§7).
                DLL 과 같은 INSTALLDIR 에 설치해 on-demand spawn 폴백이 모듈
@@ -365,6 +375,13 @@
                       WorkingDirectory="INSTALLDIR"
                       Icon="unim.ico"
                       IconIndex="0" />
+            <Shortcut Id="UnimTypingPracticeShortcut"
+                      Name="UNIM Typing Practice"
+                      Description="UNIM typing practice (WPM, accuracy, heatmap)"
+                      Target="[INSTALLDIR]unim-typing-practice.exe"
+                      WorkingDirectory="INSTALLDIR"
+                      Icon="unim.ico"
+                      IconIndex="0" />
             <Shortcut Id="UnimUninstallShortcut"
                       Name="Uninstall UNIM"
                       Description="Remove UNIM Korean IME"
@@ -393,6 +410,7 @@
       <ComponentRef Id="UnimTsfDll" />
       <ComponentRef Id="UnimTsfDll32" />
       <ComponentRef Id="UnimTsfSettingsExe" />
+      <ComponentRef Id="UnimTypingPracticeExe" />
       <ComponentRef Id="UnimPopupWinExe" />
       <ComponentRef Id="RegisterScripts" />
       <ComponentRef Id="StartMenuShortcuts" />

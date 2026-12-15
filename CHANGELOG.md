@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+### Added
+
+- Windows: typing practice (`unim-typing-practice.exe`) ships in the MSI with a "UNIM Typing Practice" Start menu shortcut. The layout is read from the UNIM config file; corpus files are picked with the standard Windows open dialog
+
 ### Changed
 
 - Typing practice (`unim-typing-practice`) UI rewritten from GTK4/libadwaita to Slint. Existing features, shortcuts and layout kept. Corpus file picking uses the XDG Desktop Portal (zenity as fallback); the app draws its own window frame

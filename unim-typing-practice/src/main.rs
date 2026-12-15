@@ -1,11 +1,15 @@
 //! UNIM 타자 연습 — Slint UI.
 
+// Windows: 콘솔 창 없이 GUI 로만 뜬다(unim-settings 와 같다).
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 mod active_layout;
 mod app;
 mod corpus;
 mod daemon_check;
 mod keyboard;
 mod logic;
+mod platform;
 mod portal;
 mod practice_engine;
 mod text_norm;
@@ -15,6 +19,7 @@ use slint::ComponentHandle;
 slint::include_modules!();
 rust_i18n::i18n!("locales", fallback = "en");
 
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const APP_ID: &str = "io.github.from104.unim.TypingPractice";
 
 fn main() -> Result<(), slint::PlatformError> {
@@ -44,9 +49,8 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     }
 
-    unim_keymap_common::init_locale();
-    rust_i18n::set_locale(unim_keymap_common::detect_locale());
-    let font = korean_font_family();
+    rust_i18n::set_locale(platform::detect_locale());
+    let font = platform::korean_font_family();
     if !daemon_check::is_daemon_running() {
         // 데몬이 꺼져 있으면 3단계 안내 창만 띄우고, 닫으면 끝난다.
         let win = InactiveWindow::new()?;
@@ -108,26 +112,8 @@ fn main() -> Result<(), slint::PlatformError> {
 }
 
 /// 창 관리자가 데스크톱 파일(아이콘·이름)과 창을 잇는 데 쓴다. Slint 플랫폼이 만들어진 뒤,
-/// 창을 보이기 전에 불러야 한다.
+/// 창을 보이기 전에 불러야 한다. Windows 는 exe 아이콘 리소스를 쓰므로 할 일이 없다.
 fn set_app_id() {
+    #[cfg(target_os = "linux")]
     let _ = slint::set_xdg_app_id(APP_ID);
-}
-
-/// 한글을 그릴 기본 글꼴 — fontconfig(`fc-match :lang=ko`)가 고른 설치된 글꼴의 첫 패밀리.
-/// 명시하지 않으면 Skia 의 부재 글꼴 대체가 fontconfig 와 달라 한글이 □로 나올 수 있다
-/// (unim-settings 와 같은 방식). 찾지 못하면 빈 문자열 → 시스템 기본.
-fn korean_font_family() -> String {
-    std::process::Command::new("fc-match")
-        .args(["-f", "%{family}", ":lang=ko"])
-        .output()
-        .ok()
-        .filter(|o| o.status.success())
-        .and_then(|o| {
-            String::from_utf8_lossy(&o.stdout)
-                .split(',')
-                .next()
-                .map(|f| f.trim().to_string())
-        })
-        .filter(|f| !f.is_empty())
-        .unwrap_or_default()
 }

@@ -25,11 +25,11 @@ cargo build --release -p unim-typing-practice
 
 ### 사전 요구
 
-- Wayland 또는 X11 (Slint winit 백엔드, Skia 렌더러)
-- 지문 파일 가져오기는 XDG Desktop Portal(FileChooser) 사용, 포털이 없으면 `zenity`
-- UNIM 데몬(`unim-daemon`) 실행 중 — 미실행 시 3-step 안내 다이얼로그만 띄우고 종료
+- Linux: Wayland 또는 X11 (Slint winit 백엔드, Skia 렌더러)
+- Linux: 지문 파일 가져오기는 XDG Desktop Portal(FileChooser) 사용, 포털이 없으면 `zenity`
+- Linux: UNIM 데몬(`unim-daemon`) 실행 중 — 미실행 시 3-step 안내 다이얼로그만 띄우고 종료
+- Windows 10/11: UNIM MSI 에 함께 설치된다(시작 메뉴 「UNIM Typing Practice」). 데몬이 없어 안내 창 없이 바로 뜨고, 자판은 `%APPDATA%\unim\config.yaml` 에서 읽으며, 사용자 지문은 `%APPDATA%\unim-typing-practice\corpora\` 에 둔다. 파일 고르기는 Windows 공용 열기 대화상자
 - Rust 1.95+
-- 빌드 시 GTK4 개발 헤더(`libgtk-4-dev`) — 실행 파일은 GTK 를 링크하지 않지만 함께 쓰는 `unim-keymap-common` 크레이트가 아직 gtk4 에 의존한다
 
 ## 사용법
 

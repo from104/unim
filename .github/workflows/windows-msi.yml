@@ -19,6 +19,7 @@ on:
       - 'unim-windows-common/**'
       - 'unim-popup-win/**'
       - 'unim-settings/**'
+      - 'unim-typing-practice/**'
       - 'unim-capi/**'
       - 'installer/**'
       - 'help/**'
@@ -88,7 +89,8 @@ jobs:
             -p unim-capi `
             -p unim-tsf `
             -p unim-imm32 `
-            -p unim-settings
+            -p unim-settings `
+            -p unim-typing-practice
 
       - name: cargo test (core + native Windows crates)
         # 릴리스 출하 전 동작 검증 게이트. 코어(unim) + MSVC 타깃으로
@@ -103,7 +105,8 @@ jobs:
             -p unim-capi `
             -p unim-tsf `
             -p unim-windows-common `
-            -p unim-popup-win
+            -p unim-popup-win `
+            -p unim-typing-practice
 
       - name: cargo build (release, MSI payloads + IMM32 diagnostic build)
         # MSI 가 실제로 패키징하는 산출물: TSF DLL + 설정 GUI + 팝업 렌더러 (x64).
@@ -114,6 +117,7 @@ jobs:
           cargo build --release --target ${{ env.WIN_TARGET }} `
             -p unim-tsf `
             -p unim-settings `
+            -p unim-typing-practice `
             -p unim-popup-win `
             -p unim-imm32 `
             --locked
@@ -149,7 +153,7 @@ jobs:
           out32="target/i686-pc-windows-msvc/release"
           missing=0
 
-          for f in unim_tsf.dll unim-settings.exe unim-popup-win.exe; do
+          for f in unim_tsf.dll unim-settings.exe unim-typing-practice.exe unim-popup-win.exe; do
             if [[ ! -f "$out64/$f" ]]; then
               echo "::error::missing $out64/$f"
               missing=1

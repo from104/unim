@@ -8,6 +8,10 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ## [Unreleased]
 
+### 추가됨
+
+- Windows: 타자 연습(`unim-typing-practice.exe`)을 MSI 에 포함, 시작 메뉴 「UNIM Typing Practice」 바로가기 추가. 자판은 UNIM 설정 파일에서 읽고 지문 파일은 Windows 공용 열기 대화상자로 고름
+
 ### 변경됨
 
 - 타자 연습(`unim-typing-practice`) 화면을 GTK4/libadwaita 에서 Slint 로 재작성. 기존 기능·단축키·화면 구성 유지. 지문 파일 고르기는 XDG Desktop Portal(없으면 zenity) 사용, 창 틀은 앱이 직접 그림

@@ -1,15 +1,21 @@
-//! 지문 파일 고르기 — XDG Desktop Portal(FileChooser.OpenFile).
+//! 지문 파일 고르기.
 //!
-//! Slint 에는 파일 대화상자가 없다. GTK 판의 `gtk::FileDialog` 도 GNOME 에서는 같은 포털을
-//! 거치므로 사용자가 보는 창은 같다. 포털이 없으면 zenity 로 한 번 더 시도한다.
+//! Slint 에는 파일 대화상자가 없다.
+//! - Linux: XDG Desktop Portal(FileChooser.OpenFile). GTK 판의 `gtk::FileDialog` 도 GNOME 에서는
+//!   같은 포털을 거치므로 사용자가 보는 창은 같다. 포털이 없으면 zenity 로 한 번 더 시도한다.
+//! - Windows: 셸의 공용 파일 열기 대화상자(`IFileOpenDialog`).
+//!
 //! 호출은 막히는(blocking) 방식이라 반드시 작업 스레드에서 부른다.
 
-use std::collections::HashMap;
 use std::path::PathBuf;
 
+#[cfg(target_os = "linux")]
+use std::collections::HashMap;
+#[cfg(target_os = "linux")]
 use zbus::zvariant::{OwnedObjectPath, OwnedValue, Value};
 
 /// 사용자가 고른 파일 경로. 취소했으면 `Ok(None)`.
+#[cfg(target_os = "linux")]
 pub fn pick_text_file(title: &str, filter_name: &str) -> Result<Option<PathBuf>, String> {
     match pick_via_portal(title, filter_name) {
         Ok(r) => Ok(r),
@@ -17,6 +23,71 @@ pub fn pick_text_file(title: &str, filter_name: &str) -> Result<Option<PathBuf>,
     }
 }
 
+/// 사용자가 고른 파일 경로. 취소했으면 `Ok(None)`.
+#[cfg(windows)]
+pub fn pick_text_file(title: &str, filter_name: &str) -> Result<Option<PathBuf>, String> {
+    win::pick(title, filter_name)
+}
+
+#[cfg(windows)]
+mod win {
+    use std::path::PathBuf;
+
+    use windows::core::{HSTRING, PCWSTR};
+    use windows::Win32::Foundation::ERROR_CANCELLED;
+    use windows::Win32::System::Com::{
+        CoCreateInstance, CoInitializeEx, CoTaskMemFree, CoUninitialize, CLSCTX_INPROC_SERVER,
+        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE,
+    };
+    use windows::Win32::UI::Shell::Common::COMDLG_FILTERSPEC;
+    use windows::Win32::UI::Shell::{
+        FileOpenDialog, IFileOpenDialog, FOS_FILEMUSTEXIST, FOS_FORCEFILESYSTEM, SIGDN_FILESYSPATH,
+    };
+
+    /// 이 작업 스레드에 COM(STA)을 켜고, 끝나면 끈다.
+    struct ComGuard(bool);
+    impl Drop for ComGuard {
+        fn drop(&mut self) {
+            if self.0 {
+                unsafe { CoUninitialize() };
+            }
+        }
+    }
+
+    pub fn pick(title: &str, filter_name: &str) -> Result<Option<PathBuf>, String> {
+        let err = |e: windows::core::Error| format!("IFileOpenDialog: {e}");
+        let inited = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) };
+        let _com = ComGuard(inited.is_ok());
+        unsafe {
+            let dlg: IFileOpenDialog =
+                CoCreateInstance(&FileOpenDialog, None, CLSCTX_INPROC_SERVER).map_err(err)?;
+            let opts = dlg.GetOptions().map_err(err)?;
+            dlg.SetOptions(opts | FOS_FORCEFILESYSTEM | FOS_FILEMUSTEXIST).map_err(err)?;
+            let name = HSTRING::from(filter_name);
+            let spec = HSTRING::from("*.txt");
+            let filters = [COMDLG_FILTERSPEC {
+                pszName: PCWSTR(name.as_ptr()),
+                pszSpec: PCWSTR(spec.as_ptr()),
+            }];
+            dlg.SetFileTypes(&filters).map_err(err)?;
+            dlg.SetTitle(&HSTRING::from(title)).map_err(err)?;
+            if let Err(e) = dlg.Show(None) {
+                // 사용자가 취소하면 HRESULT_FROM_WIN32(ERROR_CANCELLED).
+                if e.code() == ERROR_CANCELLED.to_hresult() {
+                    return Ok(None);
+                }
+                return Err(err(e));
+            }
+            let item = dlg.GetResult().map_err(err)?;
+            let raw = item.GetDisplayName(SIGDN_FILESYSPATH).map_err(err)?;
+            let path = raw.to_string().map_err(|e| e.to_string());
+            CoTaskMemFree(Some(raw.0 as *const _));
+            Ok(Some(PathBuf::from(path?)))
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
 fn pick_via_portal(title: &str, filter_name: &str) -> Result<Option<PathBuf>, String> {
     let err = |e: zbus::Error| e.to_string();
     let conn = zbus::blocking::Connection::session().map_err(err)?;
@@ -72,6 +143,7 @@ fn pick_via_portal(title: &str, filter_name: &str) -> Result<Option<PathBuf>, St
     Ok(uris.first().and_then(|u| file_uri_to_path(u)))
 }
 
+#[cfg(target_os = "linux")]
 fn pick_via_zenity(title: &str) -> Result<Option<PathBuf>, String> {
     let out = std::process::Command::new("zenity")
         .arg("--file-selection")
@@ -99,17 +171,14 @@ fn pick_via_zenity(title: &str) -> Result<Option<PathBuf>, String> {
     Ok(Some(bytes_to_path(bytes)))
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 fn bytes_to_path(bytes: Vec<u8>) -> PathBuf {
     use std::os::unix::ffi::OsStringExt;
     PathBuf::from(std::ffi::OsString::from_vec(bytes))
 }
 
-#[cfg(not(unix))]
-fn bytes_to_path(bytes: Vec<u8>) -> PathBuf {
-    PathBuf::from(String::from_utf8_lossy(&bytes).into_owned())
-}
 
+#[cfg(target_os = "linux")]
 /// `file:///a/b%20c.txt` → `/a/b c.txt`. `file://localhost/…` 도 받는다.
 /// 다른 호스트·상대 경로·깨진 `%` 표기·NUL 은 None.
 fn file_uri_to_path(uri: &str) -> Option<PathBuf> {
@@ -138,7 +207,7 @@ fn file_uri_to_path(uri: &str) -> Option<PathBuf> {
     Some(bytes_to_path(out))
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::file_uri_to_path;
     use std::path::PathBuf;

@@ -1,6 +1,6 @@
 //! 키보드 그림(106키) 모델 — 키 배치·라벨·히트맵 단계.
 //!
-//! GTK 판 `unim_keymap_common::keyboard_view::KeyboardView` 의 배치·라벨·히트맵 규칙을 그대로
+//! GTK 판 키보드 위젯(옛 `unim_keymap_common::keyboard_view::KeyboardView`)의 배치·라벨·히트맵 규칙을 그대로
 //! 옮겼다. 그리기는 ui/app.slint 의 `KeyboardPicture` 가 한다. 키는 winit 물리 키 코드로
 //! 찾으므로 OS 자판 배열과 무관하게 같은 자리가 반짝인다.
 
@@ -8,7 +8,26 @@ use std::collections::HashMap;
 
 use i_slint_backend_winit::winit::keyboard::KeyCode;
 use unim::keystroke::profile::LayoutProfile;
-use unim_keymap_common::keyboard_widget::{cell_label_at, KeyStat};
+use unim::keystroke::profile::LayoutRows;
+
+/// 한 셀의 시도/오타 통계 — 히트맵 입력.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct KeyStat {
+    pub attempts: u32,
+    pub errors: u32,
+}
+
+/// LayoutRows 의 한 행에서 col 번째 라벨 (없으면 빈 문자열).
+fn cell_label_at(rows: &LayoutRows, row: u8, col: u8) -> &str {
+    let row_slice: &Vec<String> = match row {
+        0 => &rows.row1,
+        1 => &rows.row2,
+        2 => &rows.row3,
+        3 => &rows.row4,
+        _ => return "",
+    };
+    row_slice.get(col as usize).map(|s| s.as_str()).unwrap_or("")
+}
 
 use crate::practice_engine::qwerty_position;
 use crate::KeyCell;

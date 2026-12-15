@@ -19,7 +19,7 @@ use std::time::Instant;
 
 use unim::keystroke::profile::LayoutProfile;
 
-use unim_keymap_common::keyboard_widget::KeyStat;
+use crate::keyboard::KeyStat;
 
 use crate::text_norm::nfc_hangul;
 

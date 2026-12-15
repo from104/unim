@@ -118,7 +118,7 @@ pub fn profile_display_name(
     profile: &unim::keystroke::profile::LayoutProfile,
     fallback: &str,
 ) -> String {
-    let locale = unim_keymap_common::detect_locale();
+    let locale = crate::platform::detect_locale();
     if let Some(dn) = profile.metadata.display_name.as_ref() {
         let t = dn.resolve(locale).trim();
         if !t.is_empty() {

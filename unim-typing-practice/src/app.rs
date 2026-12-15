@@ -211,8 +211,7 @@ fn wire_callbacks(ui: &AppWindow, ctrl: &Rc<Ctrl>) {
     on!(on_view_changed, |c, v| c.on_view_changed(v));
     on!(on_start_drag, |c| c.start_drag());
     ui.on_open_settings(|| {
-        // 설정 앱은 같은 PATH 의 unim-settings. 실패해도 조용히 넘어간다(GTK 판과 동일).
-        let _ = std::process::Command::new("unim-settings").spawn();
+        crate::platform::open_settings();
     });
     ui.on_close_window(|| {
         let _ = slint::quit_event_loop();
