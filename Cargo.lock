@@ -6251,9 +6251,11 @@ dependencies = [
 name = "unim-typing-practice"
 version = "0.5.0"
 dependencies = [
- "gtk4",
- "libadwaita",
+ "chrono",
+ "i-slint-backend-winit",
  "rust-i18n",
+ "slint",
+ "slint-build",
  "unim",
  "unim-dbus",
  "unim-keymap-common",

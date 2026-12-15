@@ -1,7 +1,7 @@
 //! 타자 연습 코어 — 5차 단순화.
 //!
 //! 4차까지는 키 단위로 한글 합성을 시뮬레이션하고 음절 commit을 추적했다.
-//! 5차에서는 입력을 `gtk::Entry` 가 native 로 처리한다 — IME(unim) 가 한글 조합·
+//! 5차부터 입력은 입력칸(지금은 Slint `TextInput`)이 native 로 처리한다 — IME(unim) 가 한글 조합·
 //! 한자 변환·백스페이스·스페이스를 모두 운영체제 수준에서 처리하므로 본 모듈은
 //! **순수 통계만** 책임진다.
 //!
@@ -12,7 +12,7 @@
 //! - `commit_line()` — 줄 완료 시점 호출, 누적 통계로 흘려보냄.
 //! - `tick()` — UI 타이머에서 elapsed 갱신.
 //!
-//! GTK 의존이 없어 단위 테스트 가능.
+//! UI 의존이 없어 단위 테스트 가능.
 
 use std::collections::HashMap;
 use std::time::Instant;
@@ -190,7 +190,7 @@ impl PracticeSession {
 
     /// 현재 입력 텍스트를 받아 target 과 prefix 비교 → LineEval 반환.
     ///
-    /// 호출자(GTK Entry::changed)는 결과를 보고 색칠을 다시 칠하고, 완료(`line_complete`)
+    /// 호출자(입력칸 변경 처리, `app.rs` 의 evaluate)는 결과를 보고 색칠을 다시 칠하고, 완료(`line_complete`)
     /// 시점에 `commit_line()` 을 부른다.
     ///
     /// 통계는 **줄 완료 시점에만** 누적되도록 본 함수는 누적을 건드리지 않는다.

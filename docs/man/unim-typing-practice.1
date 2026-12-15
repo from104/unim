@@ -5,18 +5,21 @@ unim\-typing\-practice \- typing practice with WPM, accuracy and heatmap
 .B unim\-typing\-practice
 [\fIOPTIONS\fR]
 .SH DESCRIPTION
-\fBunim\-typing\-practice\fR is a GTK4 + libadwaita tool for the UNIM
+\fBunim\-typing\-practice\fR is a Slint tool for the UNIM
 (Universal Next\-generation Input Method) engine. It runs a
 typing\-practice session on the currently selected UNIM Hangul keymap.
 .PP
-It captures raw ASCII keys (bypassing any active system IME), feeds them
-through the keymap's composer, and reports live WPM, CPM, accuracy and
+Text is typed through the running UNIM input method as usual; the tool
+compares it with the target line and reports live WPM, CPM, accuracy and
 error rate. After each session the per\-key error heatmap is painted on
-top of the keyboard.
+top of the keyboard. Pasting is blocked so that only typed keys count.
 .SH OPTIONS
 .TP
-.B \-\-help
+.BR \-h ", " \-\-help
 Print usage and exit.
+.TP
+.BR \-V ", " \-\-version
+Print the version and exit.
 .SH SEE ALSO
 .BR unim (1),
 .BR unim\-keymap\-studio (1),

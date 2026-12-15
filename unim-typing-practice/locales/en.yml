@@ -100,8 +100,6 @@ dialog_pick_corpus_title: Pick a corpus file (max 2000 bytes)
 toast_corpus_imported: 'Imported "%{name}"'
 toast_corpus_import_failed: 'Import failed — %{reason}'
 # User corpus — rename / delete.
-menu_rename_corpus: Rename current corpus…
-menu_delete_corpus: Delete current corpus…
 dialog_rename_title: Rename corpus
 dialog_rename_body: Enter a new name. Only alphanumerics, Hangul, `_`, `-` are kept.
 dialog_rename_placeholder: New name
@@ -125,3 +123,13 @@ result_copy_report: 'WPM %{wpm} / CPM %{cpm} / accuracy %{acc}% / errors %{error
 file_filter_text: Text files (*.txt)
 reason_corpus_too_large: 'size %{size} bytes exceeds limit %{limit}'
 reason_clipboard_empty: 'empty clipboard (limit %{limit} bytes)'
+# Header close button (the Slint build draws its own window frame).
+header_close_tooltip: Close
+# Keyboard picture: special key names and heatmap accessibility text.
+kbv_key_hanja: Hanja
+kbv_key_hangul: Han/Eng
+heatmap_cell_a11y: "%{errors} errors out of %{attempts} attempts"
+toast_corpus_empty: '"%{name}" has no text to type; corpus unchanged'
+reason_not_regular_file: not a regular file
+help_shortcut_corpus_list: Open corpus list (↑↓ · Enter)
+help_shortcut_menu: Open menu

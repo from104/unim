@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+### Changed
+
+- Typing practice (`unim-typing-practice`) UI rewritten from GTK4/libadwaita to Slint. Existing features, shortcuts and layout kept. Corpus file picking uses the XDG Desktop Portal (zenity as fallback); the app draws its own window frame
+- Typing practice: header buttons, corpus list, menu and dialogs work from the keyboard alone (`Shift+Tab`, `F4`, `F10`, visible focus ring); `--help` and `--version` options added
+- Typing practice: shortcuts and paste blocking read the layout's logical key, so paste is no longer let through on Dvorak and similar layouts
+- Typing practice: long target lines shrink to fit the card instead of being clipped; picking a special file (`/dev/zero`, FIFO) as a corpus no longer hangs the app
+
 ## [0.5.0] 2026-12-14
 
 ### Added

@@ -8,6 +8,13 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ## [Unreleased]
 
+### 변경됨
+
+- 타자 연습(`unim-typing-practice`) 화면을 GTK4/libadwaita 에서 Slint 로 재작성. 기존 기능·단축키·화면 구성 유지. 지문 파일 고르기는 XDG Desktop Portal(없으면 zenity) 사용, 창 틀은 앱이 직접 그림
+- 타자 연습: 키보드만으로 머리 단추·지문 목록·메뉴·대화상자 조작 가능(`Shift+Tab`·`F4`·`F10`, 포커스 링 표시), `--help`·`--version` 옵션 추가
+- 타자 연습: 단축키·붙여넣기 차단을 자판의 논리 글자로 판정해 Dvorak 등에서 붙여넣기 차단이 새던 문제 해결
+- 타자 연습: 긴 목표 줄이 카드 폭을 넘으면 글자 크기를 줄여 잘리지 않게 수정, 특수 파일(`/dev/zero`·FIFO)을 지문으로 고르면 멈추던 문제 해결
+
 ## [0.5.0] 2026-12-14
 
 ### 추가됨

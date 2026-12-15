@@ -214,9 +214,11 @@ GTK4/libadwaita 한글 키맵 열람·편집 도구. ~/.config/unim/layouts/ 에
 Summary:        UNIM Typing Practice — WPM/accuracy/heatmap on any Hangul keymap
 Summary(ko):    UNIM 타자 연습 — WPM/정확도/히트맵
 Requires:       %{name}-common = %{version}-%{release}
+Recommends:     fontconfig
+Recommends:     (xdg-desktop-portal or zenity)
 
 %description typing-practice
-GTK4/libadwaita typing-practice tool for the currently selected UNIM Hangul
+Slint typing-practice tool for the currently selected UNIM Hangul
 keymap: live WPM, CPM, accuracy, error rate and a per-key error heatmap.
 
 %description typing-practice -l ko
