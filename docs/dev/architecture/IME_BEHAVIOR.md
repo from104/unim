@@ -152,7 +152,7 @@ vi/vim 명령 모드 진입(`Esc`), CLI 도구의 슬래시 명령(`/`) 등을
 
 단축키 하나로 음성 입력(`org.atit.unim.Voice` 서비스)을 켜고 끈다. 설정
 `engine.voice.toggle_keys`(`Vec<String>`, **기본값은 모든 플랫폼 `["Ctrl+Shift+Insert"]`**(2026-12-12 Linux 도 Windows 와 통일, `src/config.rs`), CLI/D-Bus 키
-`voice_toggle_keys`, GUI 일반 페이지 "음성 입력"). 표기·**수정자 정확 일치** 규약은 §3.12
+`voice_toggle_keys`, GUI 「음성 입력」 페이지). 표기·**수정자 정확 일치** 규약은 §3.12
 ATF 토글 단축키와 같다(`InputEngine::parse_atf_hotkey` 공유 — Enter 의 정식 이름은 `Enter`,
 `Return` 아님. 수정자는 정확 일치라 Ctrl+Shift+Insert 만 매칭하고
 Insert·Shift+Insert(붙여넣기)·Ctrl+Insert(복사)·Ctrl+Alt+Shift+Insert 는 통과한다). 비우면 단축키를 쓰지 않는다. 구설정(필드 부재)은 기본값으로 로드된다.
