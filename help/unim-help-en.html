@@ -856,6 +856,7 @@ unim-cli config set hanja-output-format hangul-hanja
 <blockquote>
 <p><strong>About the legacy GTK dialog</strong>: the old GTK4+libadwaita settings window (<code>unim-settings-gtk</code>) was removed in 0.5.0 — <code>unim-settings</code> above is the only settings app. The Qt dialog (<code>unim-gui-qt</code>) has already been retired; the tray icon is now owned by <code>unim-indicator</code>, and the hanja/special-char/emoji popups are owned by <code>unim-popup-service</code>, each running as its own process (see §2.5).</p>
 </blockquote>
+<p>Typing in "Search settings" at the top right shows the matching items from all settings pages, whichever page is open. Titles and descriptions are matched. The word lists of Suppressed Words, Auto-correction Dictionary and Hanja User Dictionary are not searched. Clearing the search returns to the page you were on.</p>
 <p>Ten pages (left-hand navigation; "Voice Input" appears only in builds that support voice input):</p>
 <h4 id="user-guide--51-page-1--layout">5.1 Page 1 — Layout</h4>
 <!-- screenshot: settings-layout -->

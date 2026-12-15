@@ -4,13 +4,40 @@
 #[cfg(windows)]
 include!("../build-support/version_rc.rs");
 
+include!("tr_context.rs");
+
+/// translations/<lang>/LC_MESSAGES/unim-settings.po 를 문맥(msgctxt)을 붙인 사본으로
+/// OUT_DIR 에 만들고 그 폴더 경로를 돌려준다. 이유는 tr_context.rs 머리 주석 참고.
+fn contextualized_translations() -> std::path::PathBuf {
+    let slint_src = std::fs::read_to_string("ui/settings.slint").expect("read ui/settings.slint");
+    let contexts = collect_tr_contexts(&slint_src);
+    let out_root = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("translations");
+    println!("cargo:rerun-if-changed=translations");
+    println!("cargo:rerun-if-changed=tr_context.rs");
+    for lang in std::fs::read_dir("translations").expect("read translations/") {
+        let lang = lang.unwrap().file_name();
+        let src = std::path::Path::new("translations")
+            .join(&lang)
+            .join("LC_MESSAGES")
+            .join("unim-settings.po");
+        let Ok(po) = std::fs::read_to_string(&src) else { continue };
+        println!("cargo:rerun-if-changed={}", src.display());
+        let dir = out_root.join(&lang).join("LC_MESSAGES");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("unim-settings.po"), contextualize_po(&po, &contexts)).unwrap();
+    }
+    out_root
+}
+
 fn main() {
     // ko/en 번들 번역: translations/<lang>/LC_MESSAGES/unim-settings.po 를
     // 컴파일 타임에 바이너리에 포함한다. 소스 msgid 는 한국어이므로 index 0(원문)
     // = 한국어이고, en 폴더의 .po 가 영어 번역을 제공한다. 런타임 선택은
     // main.rs 의 select_bundled_translation 이 OS UI 언어에 따라 수행한다.
+    // .po 를 그대로 넘기면 문맥이 맞지 않아 번역이 하나도 들어가지 않는다 —
+    // 문맥을 붙인 사본을 넘긴다.
     let config = slint_build::CompilerConfiguration::new()
-        .with_bundled_translations("translations");
+        .with_bundled_translations(contextualized_translations());
     slint_build::compile_with_config("ui/settings.slint", config)
         .expect("slint compile failed");
 

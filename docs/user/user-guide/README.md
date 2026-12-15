@@ -993,6 +993,8 @@ unim-settings &
 > The **[Help]** button at the bottom of the sidebar opens this manual in your default browser.
 <!-- @endplatform -->
 
+Typing in "Search settings" at the top right shows the matching items from all settings pages, whichever page is open. Titles and descriptions are matched. The word lists of Suppressed Words, Auto-correction Dictionary and Hanja User Dictionary are not searched. Clearing the search returns to the page you were on.
+
 Ten pages (left-hand navigation; "Voice Input" appears only in builds that support voice input):
 
 ### 5.1 Page 1 — Layout
