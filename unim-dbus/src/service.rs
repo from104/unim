@@ -2494,6 +2494,10 @@ mod popup_trust_tests {
 
     #[test]
     fn same_name_elsewhere_is_not_trusted() {
+        // root 로 돌면(CI 컨테이너) 복사본도 root 소유라 패키지 설치본처럼 믿는다 — 판별 불가.
+        if std::os::unix::fs::MetadataExt::uid(&std::fs::metadata("/proc/self").expect("proc")) == 0 {
+            return;
+        }
         let tmp = tempfile::tempdir().expect("tempdir");
         assert!(!trusted_when_run_from(tmp.path()));
     }
