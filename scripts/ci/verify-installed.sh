@@ -306,7 +306,8 @@ record e3 "unim-wayland --help/--version" SKIP "인자 파서 없음 — 실행�
 # unim-voice: 배포 빌드에는 두 엔진(transcribe-cpp·sherpa-onnx)이 다 들어 있어야 한다.
 # --list-devices 는 장치를 훑고 `engine\t<id>` 줄을 낸 뒤 끝난다(마이크·모델 불필요).
 if command -v unim-voice >/dev/null 2>&1; then
-    if out=$(timeout 60 unim-voice --list-devices 2>/dev/null); then
+    errf=$(mktemp)
+    if out=$(timeout 60 unim-voice --list-devices 2>"$errf"); then
         engines=$(printf '%s\n' "$out" | awk -F'\t' '$1=="engine"{print $2}' | sort | tr '\n' ' ')
         if [ "$engines" = "sherpa-onnx transcribe-cpp " ]; then
             record e4 "unim-voice 엔진" PASS "$engines"
@@ -314,8 +315,10 @@ if command -v unim-voice >/dev/null 2>&1; then
             record e4 "unim-voice 엔진" FAIL "엔진 줄: '${engines}' (transcribe-cpp·sherpa-onnx 둘 다 있어야 함)"
         fi
     else
-        record e4 "unim-voice 엔진" FAIL "unim-voice --list-devices 실패"
+        rc=$?
+        record e4 "unim-voice 엔진" FAIL "unim-voice --list-devices 종료코드 ${rc}: $(tail -c 400 "$errf")"
     fi
+    rm -f "$errf"
 else
     record e4 "unim-voice 엔진" FAIL "unim-voice 를 PATH 에서 찾지 못함"
 fi
