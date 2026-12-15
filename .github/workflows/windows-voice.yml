@@ -98,9 +98,12 @@ jobs:
       - name: Check engines (transcribe-cpp + sherpa-onnx)
         shell: pwsh
         run: |
-          $out = & target\release\unim-voice.exe --list-devices
+          # 출력이 빈 채 실패한 적이 있다(재실행은 통과) — 종료 코드와 stderr 를 함께 남긴다.
+          $out = & target\release\unim-voice.exe --list-devices 2>&1
+          $rc = $LASTEXITCODE
           $out | Write-Host
-          if (-not ($out -match "^engine\tsherpa-onnx$")) { throw "sherpa-onnx 엔진이 빌드에 없다" }
+          Write-Host "exit code: $rc"
+          if (-not ($out -match "^engine\tsherpa-onnx$")) { throw "sherpa-onnx 엔진이 빌드에 없다 (exit $rc)" }
 
       - name: Cargo test (unim-voice)
         run: cargo test --release -p unim-voice --features vulkan,dynamic-backends,sherpa --locked
