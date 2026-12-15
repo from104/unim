@@ -764,7 +764,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <li><strong>UNIM 을 먼저 설치한다.</strong> 본 UNIM 이 없으면 음성 설치 파일은 안내만 띄우고 설치되지 않는다.</li>
 <li><a href="https://github.com/from104/unim/releases">Releases</a> 에서 <code>unim-voice-&lt;버전&gt;-x64.msi</code>(Vulkan 빌드)와 <code>SHA256SUMS-voice-msi</code> 를 받아 체크섬을 확인하고 MSI 를 실행한다. 한 줄 설치 <code>install.ps1</code> 은 설치 직전에 음성 입력도 설치할지 한 번 묻는다(기본 아니오). 묻지 않고 한 번에 하려면 PowerShell 에서 <code>$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex</code> 를 쓴다(<code>'0'</code> 이면 묻지 않고 제외. 본 UNIM 을 설치한 뒤 같은 검증을 거쳐 음성 MSI 도 설치하며, UAC 승인이 한 번 더 뜨며, 거부해도 본 UNIM 은 그대로 설치돼 있고 음성 입력만 건너뛴다).</li>
 <li><strong>이미 켜져 있던 앱은 다시 켠다</strong>(또는 로그아웃 후 다시 로그인하거나 재부팅한다). 음성 MSI 를 처음 설치한 뒤에도 실행 중이던 앱은 "음성 입력 미설치" 로 기억하고 있어, 다시 켜기 전에는 그 앱에 음성 글자가 들어가지 않는다. (본 UNIM MSI 를 업데이트했을 때도 실행 중이던 앱은 다시 켜기 전까지 옛 입력기 DLL 을 쓴다.)</li>
-<li>설정 앱의 「음성 입력」 페이지에서 <strong>「인식 모델 파일」</strong> 의 모델 옆 <strong>「받기…」</strong> 를 눌러 인식 모델을 한 번 받는다. 모델 이름·출처·라이선스·크기를 확인하고 동의한 뒤에만 받으며, 파일은 <code>%LOCALAPPDATA%\unim\models\</code> 에 저장된다. 이 컴퓨터에 맞는 모델이 권장되고, 별도 그래픽카드(Vulkan)가 있을 때만 Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB)이 자동으로 고른 기본이고, CPU 만 있거나 내장 그래픽뿐이면 Cohere Transcribe 2.0 Nano(Q4_K_M, 약 335MB)를 쓴다. 나중에 같은 카드의 「인식 모델」에서 바꿀 수 있다(음성 막대의 톱니 패널에는 없다).</li>
+<li>설정 앱의 「음성 입력」 페이지에서 <strong>「인식 모델 파일」</strong> 의 모델 옆 <strong>「받기…」</strong> 를 눌러 인식 모델을 한 번 받는다. 모델 이름·출처·라이선스·크기를 확인하고 동의한 뒤에만 받으며, 파일은 <code>%LOCALAPPDATA%\unim\models\</code> 에 저장된다. 이 컴퓨터에 맞는 모델이 권장되고, 별도 그래픽카드(Vulkan)가 있을 때만 Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB)이 자동으로 고른 기본이고, CPU 만 있거나 내장 그래픽뿐이면 Cohere Transcribe 2.0 Nano(Q4_K_M, 약 335MB)를 쓴다. 나중에 같은 페이지의 「인식 모델」에서 바꿀 수 있다(음성 막대의 톱니 패널에는 없다).</li>
 </ol>
 <p><strong>쓰는 법</strong>: 기본 단축키 <strong><code>Ctrl+Shift+Insert</code></strong> 로 켜고 끈다(한글·영문 모드와 무관). 듣는 중 <code>Esc</code> 로도 멈춘다. 다른 키가 이미 쓰고 있다면 설정 앱의 「음성 입력」 카드 「음성 입력 토글 단축키」 에서 바꾼다. 화면에는 작은 음성 막대(마이크·톱니 버튼)가 떠 있고, 듣는 동안은 소리 크기와 알아들은 글을 보여 주는 큰 막대로 커진다. 톱니 버튼으로 마이크·마이크 볼륨·신호음·연산 장치를 바로 바꿀 수 있고, 작은 막대는 「화면에 음성 막대 띄우기」 로 끌 수 있다. 듣는 중 글자를 치거나 다른 칸으로 옮기면 멈춘다(「음성 중 키를 치면」 에서 계속 듣게 바꿀 수 있다).</p>
 <ul>
@@ -831,7 +831,7 @@ korean:
 </blockquote>
 <hr />
 <h3 id="user-guide--5-설정-gui-투어">5. 설정 GUI 투어</h3>
-<p><strong><code>unim-settings</code></strong>(Slint, 리눅스·Windows 공통 단일 코드베이스)가 유일한 설정 진입점이다. 즉 아래 10개 페이지의 구성과 항목은 <strong>양쪽 운영체제가 동일</strong>하다 — 다른 것은 창을 여는 방법뿐이다.</p>
+<p><strong><code>unim-settings</code></strong>(Slint, 리눅스·Windows 공통 단일 코드베이스)가 유일한 설정 진입점이다. 즉 아래 페이지(음성 입력을 지원하는 빌드는 10개, 아니면 9개)의 구성과 항목은 <strong>양쪽 운영체제가 동일</strong>하다 — 다른 것은 창을 여는 방법뿐이다.</p>
 <p><strong>🪟 Windows에서 여는 법</strong> — 세 가지 중 편한 것을 쓴다.</p>
 <div class="tablewrap"><table><thead><tr><th>방법</th><th>순서</th></tr></thead><tbody>
 <tr><td><strong>A. 언어바</strong> (추천)</td><td>작업 표시줄 시계 옆의 <code>한</code>/<code>A</code> 표시를 <strong>마우스 오른쪽 버튼</strong>으로 클릭 → <strong>설정</strong></td></tr>
@@ -895,7 +895,7 @@ korean:
 <tr><td><strong>옵션</strong>(고급 설정 안)</td><td>영어 단어는 교정 건너뛰기 / 완성된 음절은 교정 건너뛰기 / 되돌리기(롤백) 감지 / 자동 교정 사전 사용</td><td>—</td></tr>
 <tr><td>—</td><td>기본값으로 복원</td><td>오타 교정 설정을 초기값으로 되돌린다(5초 안에 취소 가능)</td></tr>
 </tbody></table>
-</div><h4 id="user-guide--56-페이지-6--교정-억제-단어">5.6 페이지 6 — 교정 억제 단어</h4>
+</div><h4 id="user-guide--56-페이지-6--억제-단어">5.6 페이지 6 — 억제 단어</h4>
 <!-- screenshot: settings-blacklist -->
 <p>한 개의 목록에 <strong>임시(Tentative)</strong>·<strong>확정(Confirmed)</strong>·<strong>비활성(Inactive)</strong> 세 상태의 억제 단어가 함께 표시된다(상태별 표시로 구분, 예전 GTK 다이얼로그의 3개 섹션 구성과는 다르다). 선택한 항목을 「선택 영구 활성」(확정으로 승격) 또는 「선택 삭제」할 수 있고, 「모두 삭제」로 전체를 비울 수도 있다(5초 안에 되돌리기 가능).</p>
 <blockquote>
@@ -1717,7 +1717,7 @@ taskkill /f /im ctfmon.exe
 <h4 id="troubleshooting--처방-4">처방</h4>
 <ul>
 <li>마스터 토글 OFF → 설정 GUI에서 ON.</li>
-<li>특정 단어가 자꾸 억제 사전에 들어가면 GUI 「교정 억제 단어」 페이지 → 「비활성」 또는 「삭제」.</li>
+<li>특정 단어가 자꾸 억제 사전에 들어가면 GUI 「억제 단어」 페이지 → 「비활성」 또는 「삭제」.</li>
 <li>순방향(영→한)은 키가 분명히 한글로 읽힐 때 바로 바뀐다. 영어 단어의 앞부분처럼도 보이는 입력(예: <code>thro</code>)은 기다렸다가 스페이스를 누를 때 교정한다 — 스페이스를 쳐 보면 그때 바뀐다. Enter·Tab 은 교정을 일으키지 않는다.</li>
 <li>영문 모드에서 작동 안 함 → 「영문 모드 시 무시」가 ON이라 그렇다 (의도된 기본값).</li>
 </ul>

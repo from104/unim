@@ -730,7 +730,7 @@ Digit 1   만세 大韓民國| 만만세
 <ol>
 <li>Press <code>BackSpace</code> to undo the correction and switch modes — UNIM marks the word as "Pending".</li>
 <li>The next time the same word triggers AutoTypeFix, the attempt is suppressed and the word is registered as <strong>Tentative</strong>.</li>
-<li>In the GUI's "Suppression Words" page, select an entry and press <strong>Activate Permanently</strong> to promote Tentative → <strong>Confirmed</strong>. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to <strong>Inactive</strong>.</li>
+<li>In the GUI's "Suppressed Words" page, select an entry and press <strong>Activate Permanently</strong> to promote Tentative → <strong>Confirmed</strong>. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to <strong>Inactive</strong>.</li>
 </ol>
 <p><strong>Storage</strong>: <code>%APPDATA%\unim\typefix-blacklist.yaml</code>. Changes to the file are picked up automatically a moment later.</p>
 <blockquote>
@@ -743,7 +743,7 @@ Digit 1   만세 大韓民國| 만만세
 <li><strong>Forward toggle</strong> (a.k.a. "정방향" in some Korean labels): turns only forward (English→Korean) correction on/off.</li>
 <li><strong>Reverse toggle</strong>: turns only reverse (Korean→English) correction on/off.</li>
 </ul>
-<p>Set them in the settings window — <strong>Settings (§5) → Type Correction → "Toggle hotkeys"</strong>, which holds all three fields. Separate multiple keys with commas (<code>Shift+F8,Ctrl+Left</code>); leave a field empty to disable that shortcut.</p>
+<p>Set them in the settings window — <strong>Settings (§5) → Typo Correction → "Toggle hotkeys"</strong>, which holds all three fields. Separate multiple keys with commas (<code>Shift+F8,Ctrl+Left</code>); leave a field empty to disable that shortcut.</p>
 <p>In the Slint settings app (<code>unim-settings</code>, including Windows) the three fields are gathered side by side in the <strong>"Toggle hotkeys"</strong> group on the <strong>Type Correction</strong> page (5.5).</p>
 <blockquote>
 <ul>
@@ -831,7 +831,7 @@ korean:
 </blockquote>
 <hr />
 <h3 id="user-guide--5-settings-gui-tour">5. Settings GUI Tour</h3>
-<p><strong><code>unim-settings</code></strong> (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the ten pages below are <strong>identical on both operating systems</strong> — only the way you open the window differs.</p>
+<p><strong><code>unim-settings</code></strong> (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the pages below (ten in builds with voice input, nine otherwise) are <strong>identical on both operating systems</strong> — only the way you open the window differs.</p>
 <p><strong>🪟 Opening it on Windows</strong> — three ways, whichever suits you.</p>
 <div class="tablewrap"><table><thead><tr><th>Route</th><th>Steps</th></tr></thead><tbody>
 <tr><td><strong>A. Language bar</strong> (recommended)</td><td><strong>Right-click</strong> the <code>한</code> / <code>A</code> indicator near the clock → <strong>Settings</strong></td></tr>
@@ -885,7 +885,7 @@ korean:
 <p><strong>Suppress Composition Key Auto-repeat (accessibility)</strong>: When you hold a key down, the OS re-fires it rapidly (auto-repeat); enabling this option makes the input method ignore those repeats. It is meant for users with motor disabilities who tend to hold keys too long (e.g. tremor), and it works <strong>the same way as on Linux</strong>. Suppression applies to the <strong>Korean/English toggle key and character keys in Korean mode</strong>; repeats of editing keys (Backspace, arrows) and direct English typing are left alone. The default is off.</p>
 <p><strong>Emoji input</strong> has no separate switch — it shares the hanja-popup path and is always on. Press the <strong>Hanja key (or F9)</strong> while you are not composing, nothing is selected, and the cursor does not touch a Hangul word, and the emoji popup appears (in the other cases hanja conversion takes priority — see <a href="#user-guide--42-hanja-conversion">4.2</a>). The same key thus serves three purposes depending on context: <strong>hanja, special characters, and emoji</strong>.</p>
 </blockquote>
-<h4 id="user-guide--55-page-5--type-correction">5.5 Page 5 — Type Correction</h4>
+<h4 id="user-guide--55-page-5--typo-correction">5.5 Page 5 — Typo Correction</h4>
 <!-- screenshot: settings-typefix -->
 <div class="tablewrap"><table><thead><tr><th>Group</th><th>Widget</th><th>Note</th></tr></thead><tbody>
 <tr><td><strong>Enable</strong></td><td>Enable AutoTypeFix</td><td>Master switch. OFF stops both forward and reverse</td></tr>
@@ -896,7 +896,7 @@ korean:
 <tr><td><strong>Options</strong> (inside Advanced)</td><td>Skip English words / Skip complete syllables / Rollback detection / Auto-correction dictionary only</td><td>—</td></tr>
 <tr><td>—</td><td>Restore defaults</td><td>Resets AutoTypeFix settings to their initial values (undo within 5 seconds)</td></tr>
 </tbody></table>
-</div><h4 id="user-guide--56-page-6--suppression-words">5.6 Page 6 — Suppression Words</h4>
+</div><h4 id="user-guide--56-page-6--suppressed-words">5.6 Page 6 — Suppressed Words</h4>
 <!-- screenshot: settings-blacklist -->
 <p>A single list shows <strong>Tentative</strong>, <strong>Confirmed</strong>, and <strong>Inactive</strong> suppressions together (distinguished by a status badge, unlike the old GTK dialog's three separate sections). Select an entry and choose <strong>Confirm</strong> (promotes to Confirmed) or <strong>Delete</strong>; <strong>Clear all</strong> empties the whole list (undo within 5 seconds).</p>
 <blockquote>
@@ -1708,8 +1708,8 @@ taskkill /f /im ctfmon.exe
 <p>There is no <code>unim-cli</code> on Windows. Use the settings app.</p>
 <ol>
 <li>Start menu → <strong>UNIM</strong> → <strong>UNIM Settings</strong> (or the UNIM language-bar button → menu → <code>Settings</code>)</li>
-<li>On the <strong>Type Correction</strong> page, check the master toggle and the forward/reverse enabled state.</li>
-<li>On the <strong>Suppression Words</strong> page, review the registered words.</li>
+<li>On the <strong>Typo Correction</strong> page, check the master toggle and the forward/reverse enabled state.</li>
+<li>On the <strong>Suppressed Words</strong> page, review the registered words.</li>
 </ol>
 <p>To look at the configuration files directly, paste this into the Explorer address bar:</p>
 <pre><code>%APPDATA%\unim
@@ -1718,7 +1718,7 @@ taskkill /f /im ctfmon.exe
 <h4 id="troubleshooting--fix-4">Fix</h4>
 <ul>
 <li>Master toggle off → flip ON in the GUI.</li>
-<li>Particular word always blacklisted → "Suppression Words" page, mark as Inactive or remove.</li>
+<li>Particular word always blacklisted → "Suppressed Words" page, mark as Inactive or remove.</li>
 <li>Forward (English→Korean) corrects as soon as the keys clearly read as Korean. Input that also looks like the start of an English word (e.g. <code>thro</code>) waits and is corrected when you press Space — press Space and it flips then. Enter and Tab never trigger a correction.</li>
 <li>"Skip in English mode" is ON by intent (default).</li>
 </ul>
@@ -1751,8 +1751,8 @@ taskkill /f /im ctfmon.exe
 <p><strong>🪟 Windows</strong></p>
 <div class="tablewrap"><table><thead><tr><th>Case</th><th>Fix</th></tr></thead><tbody>
 <tr><td>One specific word</td><td>BS + Hangul to roll back → next time the same word triggers, it auto-registers as Tentative</td></tr>
-<tr><td>Frequent regrets</td><td>Settings app → "Type Correction" → bump tentative-expiry hours</td></tr>
-<tr><td>Reverse fires in English mode</td><td>Check the reverse-correction options on the settings app's "Type Correction" page</td></tr>
+<tr><td>Frequent regrets</td><td>Settings app → "Typo Correction" → bump tentative-expiry hours</td></tr>
+<tr><td>Reverse fires in English mode</td><td>Check the reverse-correction options on the settings app's "Typo Correction" page</td></tr>
 <tr><td>Hand-edit</td><td>Open <code>%APPDATA%\unim\typefix-blacklist.yaml</code> in Notepad</td></tr>
 </tbody></table>
 </div>

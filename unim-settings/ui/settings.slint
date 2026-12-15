@@ -427,7 +427,7 @@ export component SettingsWindow inherits Window {
     min-height: 600px;
     background: Palette.background;
 
-    // ── 일반 ──
+    // ── 자판·입력 동작·키·전환 페이지 속성 ──
     in-out property <[string]> korean-layouts;
     in-out property <int> korean-layout-index;
     // 선택된 한글 자판 프로필이 선언한 규칙 세트(겹받침 확장 등) — 자판 변경 시 재구성.
@@ -1043,6 +1043,7 @@ export component SettingsWindow inherits Window {
                             }
                         }
                     }
+                    // ── 페이지 2: 키·전환 ──
                     if root.current-page == 2: Card {
                         title: @tr("키 설정");
                         SettingRow {
@@ -1149,6 +1150,7 @@ export component SettingsWindow inherits Window {
                             Rectangle { horizontal-stretch: 1; }
                         }
                     }
+                    // ── 페이지 3: 접근성 ──
                     if root.current-page == 3: Card {
                         title: @tr("접근성");
                         Text {
@@ -1200,7 +1202,7 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
-                    // ── 음성 입력 — 토글 단축키 ──
+                    // ── 페이지 9: 음성 입력 (voice-supported 일 때만 사이드바에 표시, 맨 끝) ──
                     if root.current-page == 9 && root.voice-supported: Card {
                         title: @tr("음성 입력");
                         Text {
@@ -1413,7 +1415,7 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
-                    // ── 페이지 1: 오타 교정 ──
+                    // ── 페이지 4: 오타 교정 ──
                     if root.current-page == 4: Card {
                         SettingRow {
                             title: @tr("자동 오타 교정(AutoTypeFix) 사용");
@@ -1688,7 +1690,7 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
-                    // ── 페이지 2: 억제 단어 ──
+                    // ── 페이지 5: 억제 단어 ──
                     if root.current-page == 5: Text {
                         text: @tr("자동 교정에서 제외할(억제) 단어 목록입니다. 변경 즉시 적용됩니다.");
                         font-size: Tokens.font-caption;
@@ -1743,7 +1745,7 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
-                    // ── 페이지 3: 자동 교정 사전 ──
+                    // ── 페이지 6: 자동 교정 사전 ──
                     if root.current-page == 6: Text {
                         text: @tr("역방향 교정에서 영문으로 보존할 단어입니다. 변경 즉시 적용됩니다.");
                         font-size: Tokens.font-caption;
@@ -1818,7 +1820,7 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
-                    // ── 페이지 4: 한자 사용자 사전 (HANJA_USERDICT_SPEC §6) ──
+                    // ── 페이지 7: 한자 사용자 사전 (HANJA_USERDICT_SPEC §6) ──
                     // 접근성: 한글 칸 Enter → 한자 칸, 한자·뜻 칸 Enter → 유효하면 바로 저장,
                     // 검증 메시지는 칸 아래에 문장으로, 삭제는 확인 없이 되돌리기 토스트.
                     if root.current-page == 7: Text {
@@ -1964,7 +1966,7 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
-                    // ── 페이지 5: 알림 (상황 알림/토스트, NOTIFY_SPEC) ──
+                    // ── 페이지 8: 알림 (상황 알림/토스트, NOTIFY_SPEC) ──
                     if root.current-page == 8: Card {
                         title: @tr("상황 알림");
                         Text {

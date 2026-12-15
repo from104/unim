@@ -744,7 +744,7 @@ When a particular word keeps getting corrected against your wishes:
 
 1. Press `BackSpace` to undo the correction and switch modes — UNIM marks the word as "Pending".
 2. The next time the same word triggers AutoTypeFix, the attempt is suppressed and the word is registered as **Tentative**.
-3. In the GUI's "Suppression Words" page, select an entry and press **Activate Permanently** to promote Tentative → **Confirmed**. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to **Inactive**.
+3. In the GUI's "Suppressed Words" page, select an entry and press **Activate Permanently** to promote Tentative → **Confirmed**. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to **Inactive**.
 
 <!-- @platform:linux -->
 **Storage**: `~/.config/unim/typefix-blacklist.yaml`. The daemon hot-reloads on mtime change.
@@ -781,10 +781,10 @@ unim-cli config set auto-typefix-toggle-keys "Shift+F8,Ctrl+Left"
 unim-cli config set auto-typefix-toggle-keys ""
 ```
 
-In the GTK settings GUI the three fields are not grouped together but distributed across each feature group — the **Master toggle** sits in the "Type Correction" master group (next to the overall on/off switch), the **Forward toggle** in the "Forward" group, and the **Reverse toggle** in the "Reverse" group. Type a key name into each field; leave one empty to disable it.
+In the GTK settings GUI the three fields are not grouped together but distributed across each feature group — the **Master toggle** sits in the "Typo Correction" master group (next to the overall on/off switch), the **Forward toggle** in the "Forward" group, and the **Reverse toggle** in the "Reverse" group. Type a key name into each field; leave one empty to disable it.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-Set them in the settings window — **Settings (§5) → Type Correction → "Toggle hotkeys"**, which holds all three fields. Separate multiple keys with commas (`Shift+F8,Ctrl+Left`); leave a field empty to disable that shortcut.
+Set them in the settings window — **Settings (§5) → Typo Correction → "Toggle hotkeys"**, which holds all three fields. Separate multiple keys with commas (`Shift+F8,Ctrl+Left`); leave a field empty to disable that shortcut.
 <!-- @endplatform -->
 
 In the Slint settings app (`unim-settings`, including Windows) the three fields are gathered side by side in the **"Toggle hotkeys"** group on the **Type Correction** page (5.5).
@@ -961,7 +961,7 @@ korean:
 
 ## 5. Settings GUI Tour
 
-**`unim-settings`** (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the ten pages below are **identical on both operating systems** — only the way you open the window differs.
+**`unim-settings`** (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the pages below (ten in builds with voice input, nine otherwise) are **identical on both operating systems** — only the way you open the window differs.
 
 <!-- @platform:linux -->
 **🐧 Opening it on Linux** — the "UNIM Settings" app-menu item, the first-run wizard, and the tray menu all launch this same executable. You can also start it from a terminal.
@@ -1051,7 +1051,7 @@ Ten pages (left-hand navigation; "Voice Input" appears only in builds that suppo
 > **Emoji input** has no separate switch — it shares the hanja-popup path and is always on. Press the **Hanja key (or F9)** while you are not composing, nothing is selected, and the cursor does not touch a Hangul word, and the emoji popup appears (in the other cases hanja conversion takes priority — see [4.2](#42-hanja-conversion)). The same key thus serves three purposes depending on context: **hanja, special characters, and emoji**.
 <!-- @endplatform -->
 
-### 5.5 Page 5 — Type Correction
+### 5.5 Page 5 — Typo Correction
 
 <!-- screenshot: settings-typefix -->
 
@@ -1065,7 +1065,7 @@ Ten pages (left-hand navigation; "Voice Input" appears only in builds that suppo
 | **Options** (inside Advanced) | Skip English words / Skip complete syllables / Rollback detection / Auto-correction dictionary only | — |
 | — | Restore defaults | Resets AutoTypeFix settings to their initial values (undo within 5 seconds) |
 
-### 5.6 Page 6 — Suppression Words
+### 5.6 Page 6 — Suppressed Words
 
 <!-- screenshot: settings-blacklist -->
 
@@ -1087,8 +1087,6 @@ The dictionary used for hanja conversion (§4.2 "Hanja User Dictionary"). It is 
 
 ---
 
-<!-- @platform:windows -->
-
 ### 5.9 Page 9 — Notifications (situation toasts)
 
 Short 1-2 second notifications for **input-method situations that are easy to miss**, such as auto-fix firing or the Korean/English toggle being blocked in a password field. They never take focus, disappear on their own and are not kept in the notification list (GNOME).
@@ -1107,7 +1105,6 @@ Short 1-2 second notifications for **input-method situations that are easy to mi
 > **The "entered password field" notification is shown once per field** and again after 10 minutes. In apps where one window is one input field (browsers), moving to another site's password field in the same window within 10 minutes of the first notification is not announced.
 
 The CLI works too: `unim-cli config set notify-enabled false`, `notify-duration-ms`, `notify-language`, `notify-show-text`, `notify-corner`, `notify-events` (comma-separated).
-<!-- @endplatform -->
 
 ### 5.10 Page 10 — Voice Input
 

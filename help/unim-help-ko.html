@@ -851,7 +851,7 @@ unim-cli config set hanja-output-format hangul-hanja
 </blockquote>
 <hr />
 <h3 id="user-guide--5-설정-gui-투어">5. 설정 GUI 투어</h3>
-<p><strong><code>unim-settings</code></strong>(Slint, 리눅스·Windows 공통 단일 코드베이스)가 유일한 설정 진입점이다. 즉 아래 10개 페이지의 구성과 항목은 <strong>양쪽 운영체제가 동일</strong>하다 — 다른 것은 창을 여는 방법뿐이다.</p>
+<p><strong><code>unim-settings</code></strong>(Slint, 리눅스·Windows 공통 단일 코드베이스)가 유일한 설정 진입점이다. 즉 아래 페이지(음성 입력을 지원하는 빌드는 10개, 아니면 9개)의 구성과 항목은 <strong>양쪽 운영체제가 동일</strong>하다 — 다른 것은 창을 여는 방법뿐이다.</p>
 <p><strong>🐧 리눅스에서 여는 법</strong> — 앱 메뉴의 「UNIM 설정」 항목, 첫 실행 마법사, 트레이 메뉴가 모두 이 실행 파일을 띄운다. 터미널에서 직접 띄워도 된다.</p>
 <pre><code class="language-bash">unim-settings &amp;
 </code></pre>
@@ -907,7 +907,7 @@ unim-cli config set hanja-output-format hangul-hanja
 <tr><td><strong>옵션</strong>(고급 설정 안)</td><td>영어 단어는 교정 건너뛰기 / 완성된 음절은 교정 건너뛰기 / 되돌리기(롤백) 감지 / 자동 교정 사전 사용</td><td>—</td></tr>
 <tr><td>—</td><td>기본값으로 복원</td><td>오타 교정 설정을 초기값으로 되돌린다(5초 안에 취소 가능)</td></tr>
 </tbody></table>
-</div><h4 id="user-guide--56-페이지-6--교정-억제-단어">5.6 페이지 6 — 교정 억제 단어</h4>
+</div><h4 id="user-guide--56-페이지-6--억제-단어">5.6 페이지 6 — 억제 단어</h4>
 <!-- screenshot: settings-blacklist -->
 <p>한 개의 목록에 <strong>임시(Tentative)</strong>·<strong>확정(Confirmed)</strong>·<strong>비활성(Inactive)</strong> 세 상태의 억제 단어가 함께 표시된다(상태별 표시로 구분, 예전 GTK 다이얼로그의 3개 섹션 구성과는 다르다). 선택한 항목을 「선택 영구 활성」(확정으로 승격) 또는 「선택 삭제」할 수 있고, 「모두 삭제」로 전체를 비울 수도 있다(5초 안에 되돌리기 가능).</p>
 <blockquote>
@@ -920,6 +920,22 @@ unim-cli config set hanja-output-format hangul-hanja
 <!-- screenshot: settings-hanja-userdict -->
 <p>한자 변환용 사전이다(§4.2 「한자 사용자 사전」). 사이드바에서 「자동 교정 사전」 바로 다음, 여덟 번째 항목이다. 한글·한자·뜻(선택)을 쓰고 Enter 로 추가하며, 입력하는 동안 규칙에 어긋난 곳은 칸 아래에 이유가 바로 나온다. 목록에서 행을 누르면 폼에 채워져 고칠 수 있고, [선택 삭제] 는 5초 안에 되돌릴 수 있다. 파일이 깨졌으면 목록 대신 오류와 경로가 보이고 [보관하고 새로 시작] 만 쓸 수 있다. <code>unim-cli</code> 로 바꾼 내용도 몇 초 안에 목록에 반영된다.</p>
 <hr />
+<h4 id="user-guide--59-페이지-9--알림-상황-알림">5.9 페이지 9 — 알림 (상황 알림)</h4>
+<p>자동 교정이 발동했을 때, 비밀번호 칸에서 한/영 전환이 막혔을 때처럼 <strong>눈치채지 못하고 지나가기 쉬운 입력기 상황</strong>을 1~2초짜리 짧은 알림으로 알려 준다. 포커스를 가져가지 않고 자동으로 사라지며, 알림 센터(GNOME 알림 목록)에는 남지 않는다.</p>
+<div class="tablewrap"><table><thead><tr><th>항목</th><th>설명</th></tr></thead><tbody>
+<tr><td>상황 알림 사용</td><td>전체 스위치(기본 켜짐). 끄면 아래 이벤트가 모두 알림을 내지 않는다</td></tr>
+<tr><td>표시 시간</td><td>500~5000ms(기본 2000). <strong>GNOME 알림 배너에는 적용되지 않는다</strong>(GNOME 은 셸이 정한 시간 동안 표시)</td></tr>
+<tr><td>알림 언어</td><td><code>자동</code>(로케일 환경변수 <code>LC_ALL</code> &gt; <code>LC_MESSAGES</code> &gt; <code>LANG</code> 로 판정) / <code>한국어</code> / <code>English</code>. 세션에 따라 환경변수가 비어 있을 수 있어 직접 고르는 편이 확실하다</td></tr>
+<tr><td>표시 위치</td><td>Windows 전용 — 알림을 띄울 모서리(기본 우하단)</td></tr>
+<tr><td>교정 전후 텍스트 표시</td><td>기본 <strong>꺼짐</strong>(「자동 교정됨」만 표시). 켜면 <code>{교정 전} → {교정 후}</code>·단어를 보여 준다</td></tr>
+<tr><td>알림 이벤트</td><td>자동 교정됨 · 자동 교정 건너뜀 · 임시 제외 학습 · 비밀번호 칸 진입 · 비밀번호 칸 벗어남 · 한/영 전환 막힘 · 한/영 모드 변경 · 자동 교정 켜짐/꺼짐 · 기능 결과(GNOME 확장). 앞의 7종(비밀번호 칸 벗어남·모드 변경 제외)이 기본 켜짐</td></tr>
+</tbody></table>
+</div>
+<blockquote>
+<p>⚠️ <strong>교정 전후 텍스트 표시는 신중하게 켠다.</strong> XIM 처럼 비밀번호 칸을 감지하지 못하는 환경에서는 비밀번호 일부가 알림 화면·알림 서버·잠금 화면에 보일 수 있다. 비밀번호 칸으로 감지된 곳에서는 이 스위치와 무관하게 입력 텍스트를 담은 알림을 만들지 않는다.</p>
+<p><strong>비밀번호 칸 진입 알림은 같은 칸에서 한 번만</strong> 나가고 10분이 지나면 다시 나간다. 브라우저처럼 창 하나가 입력 칸 하나로 보이는 앱에서는 첫 알림 뒤 10분 안에 같은 창의 다른 사이트 비밀번호 칸으로 옮겨 가도 알리지 않는다.</p>
+</blockquote>
+<p>CLI 로도 바꿀 수 있다: <code>unim-cli config set notify-enabled false</code>, <code>notify-duration-ms</code>, <code>notify-language</code>, <code>notify-show-text</code>, <code>notify-corner</code>, <code>notify-events</code>(쉼표 구분).</p>
 <h4 id="user-guide--510-페이지-10--음성-입력-voice-input">5.10 페이지 10 — 음성 입력 (Voice Input)</h4>
 <!-- screenshot: settings-voice -->
 <p>음성 입력을 지원하는 빌드에서만 사이드바에 나타나는 마지막 페이지다. 「음성 입력」 카드에서 인식 모델 파일을 받고 고른다. 단축키와 사용법은 <a href="#user-guide--44-자동-오타-교정-autotypefix">4.4</a>의 「음성 입력 토글 단축키 (리눅스)」·「음성 입력 (Windows)」 항목에 있다.</p>
@@ -1883,7 +1899,7 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50  # 등록된 억제 단어
 <h4 id="troubleshooting--처방-7">처방</h4>
 <ul>
 <li>마스터 토글 OFF → 설정 GUI에서 ON.</li>
-<li>특정 단어가 자꾸 억제 사전에 들어가면 GUI 「교정 억제 단어」 페이지 → 「비활성」 또는 「삭제」.</li>
+<li>특정 단어가 자꾸 억제 사전에 들어가면 GUI 「억제 단어」 페이지 → 「비활성」 또는 「삭제」.</li>
 <li>순방향(영→한)은 키가 분명히 한글로 읽힐 때 바로 바뀐다. 영어 단어의 앞부분처럼도 보이는 입력(예: <code>thro</code>)은 기다렸다가 스페이스를 누를 때 교정한다 — 스페이스를 쳐 보면 그때 바뀐다. Enter·Tab 은 교정을 일으키지 않는다.</li>
 <li>영문 모드에서 작동 안 함 → 「영문 모드 시 무시」가 ON이라 그렇다 (의도된 기본값).</li>
 </ul>

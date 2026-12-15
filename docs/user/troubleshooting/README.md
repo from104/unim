@@ -440,8 +440,8 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50
 There is no `unim-cli` on Windows. Use the settings app.
 
 1. Start menu → **UNIM** → **UNIM Settings** (or the UNIM language-bar button → menu → `Settings`)
-2. On the **Type Correction** page, check the master toggle and the forward/reverse enabled state.
-3. On the **Suppression Words** page, review the registered words.
+2. On the **Typo Correction** page, check the master toggle and the forward/reverse enabled state.
+3. On the **Suppressed Words** page, review the registered words.
 
 To look at the configuration files directly, paste this into the Explorer address bar:
 
@@ -455,7 +455,7 @@ To look at the configuration files directly, paste this into the Explorer addres
 ### Fix
 
 - Master toggle off → flip ON in the GUI.
-- Particular word always blacklisted → "Suppression Words" page, mark as Inactive or remove.
+- Particular word always blacklisted → "Suppressed Words" page, mark as Inactive or remove.
 - Forward (English→Korean) corrects as soon as the keys clearly read as Korean. Input that also looks like the start of an English word (e.g. `thro`) waits and is corrected when you press Space — press Space and it flips then. Enter and Tab never trigger a correction.
 - "Skip in English mode" is ON by intent (default).
 
@@ -501,7 +501,7 @@ Password protection ([FAQ](../faq/README.md) Q9) works only when the app reports
 | Case | Fix |
 |--------|-----|
 | One specific word | BS + Hangul to roll back → next time the same word triggers, it auto-registers as Tentative |
-| Frequent regrets | Settings → "Type Correction" → bump tentative-expiry hours |
+| Frequent regrets | Settings → "Typo Correction" → bump tentative-expiry hours |
 | Reverse fires in English mode | Turn ON `auto_typefix.reverse.skip_incomplete_syllable` |
 | Hand-edit | Open `~/.config/unim/typefix-blacklist.yaml` — daemon hot-reloads on mtime change |
 <!-- @endplatform -->
@@ -512,8 +512,8 @@ Password protection ([FAQ](../faq/README.md) Q9) works only when the app reports
 | Case | Fix |
 |--------|-----|
 | One specific word | BS + Hangul to roll back → next time the same word triggers, it auto-registers as Tentative |
-| Frequent regrets | Settings app → "Type Correction" → bump tentative-expiry hours |
-| Reverse fires in English mode | Check the reverse-correction options on the settings app's "Type Correction" page |
+| Frequent regrets | Settings app → "Typo Correction" → bump tentative-expiry hours |
+| Reverse fires in English mode | Check the reverse-correction options on the settings app's "Typo Correction" page |
 | Hand-edit | Open `%APPDATA%\unim\typefix-blacklist.yaml` in Notepad |
 
 > After hand-editing a configuration file, **click away from the app you are typing in and back again**. Windows has no daemon pushing settings out, so UNIM checks whether the file changed **when input focus returns** to the app, and reloads then. Changes are therefore not always instant.
