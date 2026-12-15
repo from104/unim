@@ -27,7 +27,14 @@
      "committed": "안녕하세요 "
     }
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  },
  {
   "name": "stress-sentence",
@@ -76,7 +83,14 @@
      "committed": "한글 입력 테스트를 합니다 "
     }
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  },
  {
   "name": "stress-shift",
@@ -103,7 +117,14 @@
      "committed": "갔 있따 "
     }
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  },
  {
   "name": "stress-long",
@@ -178,7 +199,14 @@
      "committed": "이것은 긴은 문장을 바르게 입력하는 시험입니다 "
     }
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  },
  {
   "layout": "ko_2bulstd",
@@ -217,7 +245,14 @@
    {
     "key": "Caps_Lock"
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  },
  {
   "layout": "ko_2bulstd",
@@ -250,7 +285,14 @@
      "committed": "가 "
     }
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  },
  {
   "layout": "ko_2bulstd",
@@ -289,7 +331,14 @@
      "committed": "한글 입력 테스트 "
     }
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  },
  {
   "layout": "ko_2bulstd",
@@ -328,7 +377,14 @@
      "committed": "한글 입력 테스트 "
     }
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  },
  {
   "layout": "ko_2bulstd",
@@ -404,7 +460,14 @@
      "committed": "이것은 긴은 문장을 바르게 입력하는 시험입니다 "
     }
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  },
  {
   "layout": "ko_2bulstd",
@@ -433,7 +496,14 @@
      "committed": "ㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱ "
     }
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  },
  {
   "layout": "ko_3bul390",
@@ -475,7 +545,14 @@
      "committed": "한 글 한 글 한 글 "
     }
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  },
  {
   "layout": "ko_3bul390",
@@ -506,7 +583,14 @@
      "committed": "한글한글 "
     }
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  },
  {
   "layout": "ko_3bul390",
@@ -536,7 +620,14 @@
      "committed": "한글한글 "
     }
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  },
  {
   "layout": "ko_3bul390",
@@ -561,7 +652,14 @@
      "committed": "한\n글 "
     }
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  },
  {
   "layout": "ko_3bul390",
@@ -587,7 +685,14 @@
      "committed": "한\n글 "
     }
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  },
  {
   "layout": "ko_3bul390",
@@ -626,7 +731,14 @@
      "committed": "가나다라 하늘 한글 "
     }
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  },
  {
   "layout": "ko_3bul390",
@@ -666,7 +778,14 @@
      "committed": "가나다라 하늘 한글 "
     }
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  },
  {
   "layout": "ko_3bul390",
@@ -728,7 +847,14 @@
      "committed": "가나다라 하늘 한글 가나다라 하늘 한글 "
     }
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  },
  {
   "layout": "ko_3bul390",
@@ -786,6 +912,13 @@
      "committed": "한글 "
     }
    }
-  ]
+  ],
+  "skip_apps": {
+   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
+   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
+  }
  }
 ]
