@@ -448,7 +448,7 @@ fi
 %{_mandir}/man1/unim-typing-practice.1*
 
 %files voice
-%license NOTICE LICENSES/transcribe-cpp.LICENSE LICENSES/transcribe-cpp-THIRD-PARTY.md
+%license NOTICE LICENSES/transcribe-cpp.LICENSE LICENSES/transcribe-cpp-THIRD-PARTY.md LICENSES/sherpa-onnx.LICENSE LICENSES/sherpa-onnx-THIRD-PARTY.md
 %{_bindir}/unim-voice
 %{_datadir}/dbus-1/services/org.atit.unim.Voice.service
 
