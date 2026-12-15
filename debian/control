@@ -105,9 +105,10 @@ Depends: unim-common (= ${binary:Version}),
          ${shlibs:Depends},
          ${misc:Depends}
 Description: UNIM Korean IME — Wayland input-method frontend
- Wayland input-method-v2 + virtual-keyboard-v1 protocol server for
- the UNIM Korean Input Method Engine, with hanja/special-character
- popup via zwp_input_popup_surface_v2.
+ Wayland input method client for the UNIM Korean Input Method Engine:
+ input-method-v2 + virtual-keyboard-v1 on wlroots compositors, and
+ input-method-v1 on KDE Plasma (select UNIM under System Settings →
+ Keyboard → Virtual Keyboard).
  .
  Required in pure Wayland sessions (KDE Plasma Wayland, Sway,
  Hyprland, COSMIC, Labwc, Wayfire). GNOME Shell users should

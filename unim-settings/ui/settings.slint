@@ -305,9 +305,15 @@ export global Tr {
     out property <string> voice-backend-cpu: @tr("CPU");
     // 음성 인식 모델 콤보 — main.rs 가 voice-model-options 모델로 주입.
     out property <string> voice-model-auto: @tr("자동 (GPU: Cohere 2.0 · CPU: Cohere Nano)");
+    out property <string> voice-engine-auto: @tr("자동 (모든 엔진)");
+    out property <string> voice-model-auto-engine: @tr("자동 (이 엔진에서)");
+    out property <string> voice-engine-missing: @tr("{0} (설치 안 됨)", "{0}");
+    out property <string> voice-engine-desc: @tr("음성을 글로 바꾸는 추론 엔진입니다. 고르면 인식 모델 목록과 자동 선택이 그 엔진의 모델로 좁혀져요.");
+    out property <string> voice-model-local: @tr("{0} (직접 넣은 파일)", "{0}");
+    out property <string> voice-model-fit-dysarthria: @tr("구음장애 음성에 맞춤");
     out property <string> voice-model-cohere2: @tr("Cohere 2.0 (GPU 권장 · 정확도 우선)");
     out property <string> voice-model-cohere: @tr("Cohere Nano (CPU 권장 · 가볍고 빠름)");
-    out property <string> voice-model-desc: @tr("모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 있는 모델 중에서 고릅니다. 모델은 아래에서 받을 수 있어요.");
+    out property <string> voice-model-desc: @tr("모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 있는 모델 중에서 고릅니다. 모델은 아래에서 받거나, 이 폴더에 GGUF 파일을 직접 넣어 고를 수 있어요.");
     // ── 음성 인식 모델 파일 받기 — {0}·{1} 은 Rust 가 채우는 자리표시(번역에서도 그대로 둔다) ──
     out property <string> voice-models-title: @tr("인식 모델 파일");
     out property <string> voice-models-desc: @tr("음성 인식은 이 컴퓨터 안에서만 합니다. 처음 한 번 모델을 받아야 해요.");
@@ -481,6 +487,12 @@ export component SettingsWindow inherits Window {
     in property <bool> voice-backend-locked: false;
     in-out property <int> voice-model-index;
     in-out property <[string]> voice-model-options;
+    // voice-model-options 와 같은 순서의 모델 id(첫 칸 "auto") — Rust 가 함께 채우고 저장할 때 읽는다.
+    in-out property <[string]> voice-model-ids;
+    // 인식 엔진 콤보(첫 칸 자동) — 고르면 voice-engine-changed 가 모델 콤보를 그 엔진의 모델로 다시 채운다.
+    in-out property <int> voice-engine-index;
+    in-out property <[string]> voice-engine-options;
+    callback voice-engine-changed();
     // 음성 인식 모델 파일(받기·지우기) — Linux 음성 카드. 행·배너·안내는 voice_models_ui.rs 가 채운다.
     in property <[VoiceModelRow]> voice-model-rows;
     in property <string> voice-models-banner;
@@ -1316,6 +1328,18 @@ export component SettingsWindow inherits Window {
                                 current-index <=> root.voice-backend-index;
                                 accessible-label: @tr("연산 장치");
                                 selected => { root.auto-save(); root.voice-models-refresh(); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("인식 엔진");
+                            description: Tr.voice-engine-desc;
+                            ComboBox {
+                                enabled: !root.voice-module-missing;
+                                min-width: 200px;
+                                model: root.voice-engine-options;
+                                current-index <=> root.voice-engine-index;
+                                accessible-label: @tr("인식 엔진");
+                                selected => { root.voice-engine-changed(); root.auto-save(); root.voice-models-refresh(); }
                             }
                         }
                         SettingRow {
@@ -2661,7 +2685,7 @@ export component SettingsWindow inherits Window {
                 y: (parent.height - self.height) / 2;
                 width: Math.min(440px, parent.width - 48px);
                 height: confirm-vl.preferred-height;
-                background: Palette.control-background;
+                background: Palette.background;
                 border-radius: Tokens.radius-card;
                 border-width: 1px;
                 border-color: Palette.border;
@@ -2731,8 +2755,9 @@ export component SettingsWindow inherits Window {
                 x: (parent.width - self.width) / 2;
                 y: (parent.height - self.height) / 2;
                 width: Math.min(480px, parent.width - 48px);
-                height: vdlg-vl.preferred-height;
-                background: Palette.control-background;
+                // 긴 본문(PL-HFT 출처 고지 등)은 창 안에 들게 줄이고 본문만 스크롤한다 — 제목·버튼은 늘 보인다.
+                height: Math.min(vdlg-vl.preferred-height, parent.height - 48px);
+                background: Palette.background;
                 border-radius: Tokens.radius-card;
                 border-width: 1px;
                 border-color: Palette.border;
@@ -2749,13 +2774,22 @@ export component SettingsWindow inherits Window {
                         font-weight: 700;
                         color: Palette.foreground;
                     }
-                    Text {
-                        text: root.voice-dialog-text;
-                        font-size: Tokens.font-body;
-                        wrap: word-wrap;
-                        color: Palette.foreground;
+                    vdlg-sv := ScrollView {
+                        vertical-stretch: 1;
+                        min-height: 64px;
+                        preferred-height: vdlg-body.preferred-height;
+                        viewport-width: self.visible-width;
+                        viewport-height: vdlg-body.preferred-height;
+                        vdlg-body := Text {
+                            width: vdlg-sv.visible-width;
+                            text: root.voice-dialog-text;
+                            font-size: Tokens.font-body;
+                            wrap: word-wrap;
+                            color: Palette.foreground;
+                        }
                     }
                     HorizontalLayout {
+                        vertical-stretch: 0;
                         alignment: end;
                         spacing: Tokens.space-2;
                         Button {

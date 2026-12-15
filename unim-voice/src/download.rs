@@ -100,6 +100,9 @@ fn is_disk_full(e: &io::Error) -> bool {
 struct Emitter<'a, W: Write> {
     out: &'a mut W,
     throttle: Throttle,
+    /// 여러 파일 모델: 앞 파일들의 바이트 합과 전체 바이트(진행 줄을 모델 전체 기준으로 쓴다)
+    offset: u64,
+    grand: Option<u64>,
 }
 
 impl<W: Write> Emitter<'_, W> {
@@ -109,7 +112,8 @@ impl<W: Write> Emitter<'_, W> {
 
     fn progress(&mut self, done: u64, total: u64, force: bool) -> Result<(), DlError> {
         if force || self.throttle.due(Instant::now()) {
-            self.line(&format!("progress\t{done}\t{total}"))?;
+            let total = self.grand.unwrap_or(total);
+            self.line(&format!("progress\t{}\t{total}", done + self.offset))?;
         }
         Ok(())
     }
@@ -282,6 +286,7 @@ fn pump<R: Read, W: Write, O: Write>(
 }
 
 /// 받을 것 한 건.
+#[derive(Clone)]
 struct Spec {
     id: String,
     url: String,
@@ -289,19 +294,106 @@ struct Spec {
     file: String,
     size: u64,
     sha256: String,
+    /// 여러 파일 모델의 한 파일이면 (앞 파일 바이트 합, 전체 바이트, 마지막 파일인가).
+    /// `start` 줄은 [`run_all`] 이 한 번 쓰고, `done` 줄은 마지막 파일만 쓴다.
+    part_of: Option<(u64, u64, bool)>,
 }
 
 impl Spec {
     fn of(e: &CatalogEntry, dir: PathBuf) -> Self {
         Self {
-            id: e.id.as_str().to_string(),
+            id: e.id.to_string(),
             url: download_url(e),
             dir,
             file: e.file.to_string(),
             size: e.size,
             sha256: e.sha256.to_string(),
+            part_of: None,
         }
     }
+
+    /// 모델의 모든 파일(주 파일이 먼저). 한 파일 모델이면 [`Spec::of`] 하나.
+    fn all(e: &CatalogEntry, base: PathBuf) -> Vec<Self> {
+        let dir = match e.subdir {
+            Some(sd) => base.join(sd),
+            None => base,
+        };
+        if e.extra_files.is_empty() {
+            return vec![Self::of(e, dir)];
+        }
+        let grand = unim::voice_models::total_size(e);
+        let n = e.extra_files.len() + 1;
+        let mut offset = 0;
+        let mut v = Vec::with_capacity(n);
+        let files = std::iter::once((e.file, e.size, e.sha256))
+            .chain(e.extra_files.iter().map(|f| (f.name, f.size, f.sha256)));
+        for (i, (name, size, sha)) in files.enumerate() {
+            v.push(Self {
+                id: e.id.to_string(),
+                url: unim::voice_models::download_url_of(e, name),
+                dir: dir.clone(),
+                file: name.to_string(),
+                size,
+                sha256: sha.to_string(),
+                part_of: Some((offset, grand, i + 1 == n)),
+            });
+            offset += size;
+        }
+        v
+    }
+}
+
+/// 모델 하나를 받는다 — 여러 파일이면 차례로, 진행은 모델 전체 기준 한 줄기로 보인다.
+///
+/// 여러 파일 모델은 처음부터 끝까지 모델 폴더의 잠금 파일(`voice_models::download_lock_path`)을 쥔다 —
+/// 파일 사이에 지우기·다른 다운로드가 끼어들지 못한다. 남은 공간은 모델 전체로 한 번에 본다. 이미 받은
+/// 파일을 먼저 세어 진행이 뒤로 가지 않게 하고, `verify` 줄은 마지막 파일에서만 낸다(앞 파일의 확인은
+/// 짧고, UI 가 「확인 중」에 멈추지 않게).
+fn run_all<W: Write>(specs: &[Spec], out: &mut W) -> Result<(), DlError> {
+    let multi = specs.first().is_some_and(|s| s.part_of.is_some());
+    if !multi {
+        for s in specs {
+            run_spec(s, out)?;
+        }
+        return Ok(());
+    }
+    let dir = specs[0].dir.clone();
+    std::fs::create_dir_all(&dir).map_err(io_err)?;
+    let lock_path = dir.join(".download.lock");
+    let lock = open_locked(&lock_path)?;
+    let final_of = |s: &Spec| s.dir.join(&s.file);
+    let complete = |s: &Spec| std::fs::metadata(final_of(s)).map(|m| m.is_file() && m.len() == s.size).unwrap_or(false);
+    let part_len = |s: &Spec| {
+        std::fs::metadata(part_path(&final_of(s), &s.sha256)).map(|m| m.len().min(s.size)).unwrap_or(0)
+    };
+    let (done, todo): (Vec<&Spec>, Vec<&Spec>) = specs.iter().partition(|s| complete(s));
+    let line = |out: &mut W, l: String| writeln!(out, "{l}").and_then(|_| out.flush()).map_err(|_| DlError::Cancelled);
+    if todo.is_empty() {
+        return line(out, format!("done\t{}", dir.display()));
+    }
+    if let Some(avail) = free_space(&dir) {
+        let need = todo.iter().map(|s| s.size - part_len(s)).sum::<u64>().saturating_add(SPACE_MARGIN);
+        if avail < need {
+            return Err(DlError::NoSpace { need, avail });
+        }
+    }
+    let grand: u64 = specs.iter().map(|s| s.size).sum();
+    let mut offset: u64 = done.iter().map(|s| s.size).sum();
+    line(out, format!("start\t{}\t{grand}\t{}", specs[0].id, offset + part_len(todo[0])))?;
+    let n = todo.len();
+    for (i, s) in todo.into_iter().enumerate() {
+        let mut s = s.clone();
+        s.part_of = Some((offset, grand, i + 1 == n));
+        run_spec(&s, out)?;
+        offset += s.size;
+    }
+    // 다 받았으면 잠금 파일을 치운다 — unix 는 쥔 채 지우고, Windows 는 닫아야 지운다.
+    #[cfg(windows)]
+    drop(lock);
+    let _ = std::fs::remove_file(&lock_path);
+    #[cfg(not(windows))]
+    drop(lock);
+    Ok(())
 }
 
 /// 신뢰 루트 — 시스템 저장소(회사 TLS 검사 CA 포함)가 우선이고, 읽은 게 하나도 없으면 내장 webpki 루트.
@@ -338,13 +430,20 @@ fn agent() -> ureq::Agent {
 }
 
 fn run_spec<W: Write>(spec: &Spec, out: &mut W) -> Result<(), DlError> {
-    let mut em = Emitter { out, throttle: Throttle { last: None } };
+    let (offset, grand, last) = match spec.part_of {
+        Some((o, g, l)) => (o, Some(g), l),
+        None => (0, None, true),
+    };
+    let mut em = Emitter { out, throttle: Throttle { last: None }, offset, grand };
     std::fs::create_dir_all(&spec.dir).map_err(io_err)?;
     let final_path = spec.dir.join(&spec.file);
     // 이미 받았다 — 크기만 믿는다(다시 해시하면 2초쯤 걸린다). 완성본은 이름 바꾸기로만 생기고 그 전에 sha256 을
     // 확인하므로 크기가 맞는 파일은 우리가 받은 것으로 본다. 카탈로그 핀(커밋·해시)이 바뀌면 크기도 함께 바뀐다.
     if std::fs::metadata(&final_path).map(|m| m.is_file() && m.len() == spec.size).unwrap_or(false) {
-        return em.line(&format!("done\t{}", final_path.display()));
+        if !last {
+            return em.progress(spec.size, spec.size, true);
+        }
+        return em.line(&format!("done\t{}", done_path(spec).display()));
     }
     // 해시를 넣은 이름 — 핀이 바뀌면 옛 조각을 이어받지 않는다.
     let part = part_path(&final_path, &spec.sha256);
@@ -426,7 +525,9 @@ fn run_spec<W: Write>(spec: &Spec, out: &mut W) -> Result<(), DlError> {
         break;
     }
 
-    em.line(&format!("start\t{}\t{}\t{}", spec.id, spec.size, part_len))?;
+    if spec.part_of.is_none() {
+        em.line(&format!("start\t{}\t{}\t{}", spec.id, spec.size, part_len))?;
+    }
     if let Some(mut r) = body {
         file.seek(SeekFrom::Start(part_len)).map_err(io_err)?;
         let got = pump(&mut r, &mut file, &mut hasher, part_len, spec.size, &mut em)?;
@@ -437,7 +538,9 @@ fn run_spec<W: Write>(spec: &Spec, out: &mut W) -> Result<(), DlError> {
     } else if verify_only {
         em.progress(spec.size, spec.size, true)?;
     }
-    em.line("verify")?;
+    if last {
+        em.line("verify")?;
+    }
     let digest = hex(&hasher.finalize());
     if !digest.eq_ignore_ascii_case(&spec.sha256) {
         // unix 는 잠금을 쥔 채 지운다(그 사이 다른 프로세스가 끼어들지 못하게). Windows 는 열린 파일을 못 지운다.
@@ -451,17 +554,28 @@ fn run_spec<W: Write>(spec: &Spec, out: &mut W) -> Result<(), DlError> {
     #[cfg(windows)]
     drop(file);
     std::fs::rename(&part, &final_path).map_err(io_err)?;
-    em.line(&format!("done\t{}", final_path.display()))
+    if !last {
+        return Ok(());
+    }
+    em.line(&format!("done\t{}", done_path(spec).display()))
+}
+
+/// `done` 줄의 경로 — 한 파일 모델은 그 파일, 여러 파일 모델은 모델 폴더.
+fn done_path(spec: &Spec) -> PathBuf {
+    match spec.part_of {
+        Some(_) => spec.dir.clone(),
+        None => spec.dir.join(&spec.file),
+    }
 }
 
 /// `--download-model <id>` 진입점. 종료 코드는 모듈 머리말 참고.
 pub fn run_cli(id: &str) -> ExitCode {
     let stdout = io::stdout();
     let mut out = stdout.lock();
-    let result = match VoiceModel::parse(id).and_then(catalog_entry) {
+    let result = match VoiceModel::parse(id).as_ref().and_then(catalog_entry) {
         None => Err(DlError::UnknownModel),
         Some(e) => match user_dir() {
-            Some(d) => run_spec(&Spec::of(e, d), &mut out),
+            Some(d) => run_all(&Spec::all(e, d), &mut out),
             None => Err(DlError::Io("사용자 데이터 폴더를 알 수 없음".into())),
         },
     };
@@ -544,7 +658,7 @@ mod tests {
     }
 
     fn spec(dir: &Path, url: String, body: &[u8]) -> Spec {
-        Spec { id: "t".into(), url, dir: dir.to_path_buf(), file: "m.gguf".into(), size: body.len() as u64, sha256: sha(body) }
+        Spec { id: "t".into(), url, dir: dir.to_path_buf(), file: "m.gguf".into(), size: body.len() as u64, sha256: sha(body), part_of: None }
     }
 
     /// 시험용 `.part` 경로(해시 앞 8자가 이름에 들어간다).
@@ -613,6 +727,93 @@ mod tests {
         run_spec(&sp, &mut out).unwrap();
         assert_eq!(std::fs::read(d.join("m.gguf")).unwrap(), body);
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn multi_file_model_reports_one_progress_stream() {
+        let d = tmp("multi");
+        let b1 = body_bytes(2 * CHUNK + 5);
+        let b2 = body_bytes(1000);
+        let grand = (b1.len() + b2.len()) as u64;
+        let mut s1 = spec(&d, serve(b1.clone(), true), &b1);
+        s1.file = "enc.onnx".into();
+        s1.part_of = Some((0, grand, false));
+        let mut s2 = spec(&d, serve(b2.clone(), true), &b2);
+        s2.file = "tokens.txt".into();
+        s2.part_of = Some((b1.len() as u64, grand, true));
+        let mut out = Vec::new();
+        run_all(&[s1, s2], &mut out).unwrap();
+        assert_eq!(std::fs::read(d.join("enc.onnx")).unwrap(), b1);
+        assert_eq!(std::fs::read(d.join("tokens.txt")).unwrap(), b2);
+        let l = lines(&out);
+        assert_eq!(l[0], format!("start\tt\t{grand}\t0"));
+        assert_eq!(l.iter().filter(|x| x.starts_with("start")).count(), 1);
+        assert_eq!(l.iter().filter(|x| x.starts_with("done")).count(), 1);
+        assert!(l.contains(&format!("progress\t{grand}\t{grand}")));
+        for p in l.iter().filter(|x| x.starts_with("progress")) {
+            assert!(p.ends_with(&format!("\t{grand}")), "{p}");
+        }
+        assert_eq!(l.last().unwrap(), &format!("done\t{}", d.display()));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// 둘째 파일만 있고 첫째가 없을 때: 진행이 뒤로 가지 않고, 다 있으면 `done` 한 줄뿐이다.
+    #[test]
+    fn multi_file_resume_is_monotonic_and_complete_is_done_only() {
+        let d = tmp("multi-resume");
+        let b1 = body_bytes(2 * CHUNK + 5);
+        let b2 = body_bytes(3 * CHUNK);
+        let grand = (b1.len() + b2.len()) as u64;
+        let mk = |b: &Vec<u8>, f: &str| {
+            let mut s = spec(&d, serve(b.clone(), true), b);
+            s.file = f.into();
+            s.part_of = Some((0, grand, false));
+            s
+        };
+        let specs = [mk(&b1, "enc.onnx"), mk(&b2, "tokens.txt")];
+        std::fs::write(d.join("tokens.txt"), &b2).unwrap();
+        let mut out = Vec::new();
+        run_all(&specs, &mut out).unwrap();
+        let l = lines(&out);
+        assert_eq!(l[0], format!("start\tt\t{grand}\t{}", b2.len()));
+        let mut last = b2.len() as u64;
+        for p in l.iter().filter(|x| x.starts_with("progress")) {
+            let v: u64 = p.split('\t').nth(1).unwrap().parse().unwrap();
+            assert!(v >= last, "진행이 뒤로 감: {l:?}");
+            last = v;
+        }
+        assert_eq!(l.iter().filter(|x| *x == "verify").count(), 1, "{l:?}");
+        assert_eq!(std::fs::read(d.join("enc.onnx")).unwrap(), b1);
+        assert!(!d.join(".download.lock").exists(), "다 받으면 잠금 파일을 치운다");
+        // 다 받은 뒤 다시 부르면 done 한 줄
+        let mut out2 = Vec::new();
+        run_all(&specs, &mut out2).unwrap();
+        assert_eq!(lines(&out2), [format!("done\t{}", d.display())]);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// 다른 프로세스가 같은 모델을 받는 중(잠금)이면 `start` 를 내기 전에 busy.
+    #[test]
+    fn multi_file_lock_is_held_for_whole_model() {
+        let d = tmp("multi-lock");
+        let b = body_bytes(100);
+        let mut s = spec(&d, "http://127.0.0.1:1/x".into(), &b);
+        s.part_of = Some((0, 100, true));
+        let _held = open_locked(&d.join(".download.lock")).unwrap();
+        let mut out = Vec::new();
+        assert!(matches!(run_all(&[s], &mut out), Err(DlError::Busy)));
+        assert!(out.is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn catalog_multi_file_specs_share_subdir() {
+        let e = unim::voice_models::CATALOG.iter().find(|e| !e.extra_files.is_empty()).unwrap();
+        let v = Spec::all(e, PathBuf::from("/m"));
+        assert_eq!(v.len(), e.extra_files.len() + 1);
+        assert!(v.iter().all(|s| s.dir == PathBuf::from("/m").join(e.subdir.unwrap())));
+        assert!(v.last().unwrap().part_of.unwrap().2);
+        assert!(v.iter().all(|s| s.url.contains(e.commit) && s.url.ends_with(&s.file)));
     }
 
     #[test]
@@ -750,7 +951,7 @@ mod tests {
     #[test]
     fn unknown_and_old_ids_are_not_downloadable() {
         for id in ["auto", "nope", "whisper-turbo", "qwen3-asr-0.6b"] {
-            assert!(VoiceModel::parse(id).and_then(catalog_entry).is_none(), "{id}");
+            assert!(VoiceModel::parse(id).as_ref().and_then(catalog_entry).is_none(), "{id}");
         }
     }
 }

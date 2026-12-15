@@ -1729,7 +1729,8 @@ fn run_engine_worker(
     let mut layouts_checked = Instant::now();
     // 음성 입력 연산 장치 — 바뀌면 떠 있는 음성 서비스를 내려 다음 토글 때 새 설정으로 뜨게 한다.
     let mut voice_backend = config.engine.voice.backend;
-    let mut voice_model = config.engine.voice.model;
+    let mut voice_model = config.engine.voice.model.clone();
+    let mut voice_engine = config.engine.voice.engine;
     // 조합 중이라 재구성을 미뤄둔 컨텍스트. 조합이 끝나는 즉시(다음 요청 진입 시)
     // 적용한다 — 자세한 근거는 리로드 블록 주석 참조.
     let mut pending_korean_rebuild: HashSet<u32> = HashSet::new();
@@ -1804,6 +1805,16 @@ fn run_engine_worker(
                 voice_backend = config.engine.voice.backend;
                 crate::voice_client::call_detached_if_running("Quit");
             }
+            if config.engine.voice.engine != voice_engine {
+                unim_log!(
+                    "ENGINE_WORKER",
+                    "[Engine Worker] 음성 인식 엔진 {} → {} — 음성 서비스 종료 요청",
+                    voice_engine.as_str(),
+                    config.engine.voice.engine.as_str()
+                );
+                voice_engine = config.engine.voice.engine;
+                crate::voice_client::call_detached_if_running("Quit");
+            }
             if config.engine.voice.model != voice_model {
                 unim_log!(
                     "ENGINE_WORKER",
@@ -1811,7 +1822,7 @@ fn run_engine_worker(
                     voice_model.as_str(),
                     config.engine.voice.model.as_str()
                 );
-                voice_model = config.engine.voice.model;
+                voice_model = config.engine.voice.model.clone();
                 crate::voice_client::call_detached_if_running("Quit");
             }
             unim_log!(
@@ -3495,7 +3506,13 @@ fn run_engine_worker(
                 response,
             } => {
                 let target_id = resolve_popup_owner(&contexts, context_id);
-                let target = if let Some(engine) = contexts.get_mut(&target_id) {
+                let target = if let Some(engine) = contexts
+                    .get_mut(&target_id)
+                    // 특수문자 모드가 아닐 때는 아무것도 건드리지 않는다. `cancel_special_char` 는
+                    // 조합 중 글자까지 지우므로, 포커스 이탈마다 이 요청을 먼저 보내는 Wayland
+                    // 프런트엔드에서는 바로 뒤 FocusOut 이 확정할 글자가 사라졌다.
+                    .filter(|e| e.is_special_char_mode())
+                {
                     // cancel 전에 special_char_target(원래 초성)을 저장하여 즉시 커밋할 수 있도록 반환
                     let t = engine.get_special_char_target().to_string();
                     let result = if !t.is_empty() { Some(t) } else { None };

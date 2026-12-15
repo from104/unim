@@ -3,3 +3,4 @@
 # ─────────────────────────────────────────────────────────────────────────────
 
 debian/tmp/usr/libexec/unim-wayland
+debian/tmp/usr/share/applications/io.github.from104.unim.Wayland.desktop

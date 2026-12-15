@@ -8,7 +8,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
-use unim::config::VoiceModel;
+use unim::config::{VoiceEngine, VoiceModel};
 use unim::voice_models::{self, CatalogEntry, InstallState, CATALOG};
 use unim_gui_common::voice_devices::{DeviceProbe, GpuProbe};
 use unim_gui_common::voice_model_download::{
@@ -34,6 +34,7 @@ pub struct Labels {
     pub banner: String,
     pub fit_gpu: String,
     pub fit_cpu: String,
+    pub fit_dysarthria: String,
     pub missing: String,
     pub partial: String,
     pub downloading: String,
@@ -79,6 +80,7 @@ impl Labels {
             banner: s(t.get_voice_models_banner()),
             fit_gpu: s(t.get_voice_model_fit_gpu()),
             fit_cpu: s(t.get_voice_model_fit_cpu()),
+            fit_dysarthria: s(t.get_voice_model_fit_dysarthria()),
             missing: s(t.get_voice_state_missing()),
             partial: s(t.get_voice_state_partial()),
             downloading: s(t.get_voice_state_downloading()),
@@ -166,12 +168,12 @@ pub fn error_message(code: &DlErrorCode, detail: &str, l: &Labels) -> String {
     }
 }
 
-/// 이 모델이 GPU 용 권장 모델(Cohere 2.0)이면 "GPU 권장", 아니면 "CPU 권장".
+/// 카탈로그 항목의 용도 설명("GPU 권장"·"CPU 권장"·"구음장애 음성에 맞춤").
 fn fit_label<'a>(entry: &CatalogEntry, l: &'a Labels) -> &'a str {
-    if entry.id == voice_models::recommended(true) {
-        &l.fit_gpu
-    } else {
-        &l.fit_cpu
+    match entry.fit {
+        voice_models::Fit::Gpu => &l.fit_gpu,
+        voice_models::Fit::Cpu => &l.fit_cpu,
+        voice_models::Fit::Dysarthria => &l.fit_dysarthria,
     }
 }
 
@@ -185,9 +187,9 @@ pub fn build_row(
     l: &Labels,
 ) -> RowView {
     let mut v = RowView {
-        id: entry.id.as_str().to_string(),
+        id: entry.id.to_string(),
         title: entry.title.to_string(),
-        detail: format!("{} · {} · {}", fit_label(entry, l), format_size(entry.size), entry.license),
+        detail: format!("{} · {} · {}", fit_label(entry, l), format_size(voice_models::total_size(entry)), entry.license),
         status: String::new(),
         progress: 0.0,
         show_progress: false,
@@ -234,7 +236,7 @@ pub fn build_row(
                 v.download_label = l.btn_download.clone();
             }
             InstallState::Partial(n) => {
-                v.status = fill(&l.partial, &[&percent(*n, entry.size).to_string()]);
+                v.status = fill(&l.partial, &[&percent(*n, voice_models::total_size(entry)).to_string()]);
                 v.can_download = pkg_ok;
                 v.download_label = l.btn_resume.clone();
                 v.can_remove = true;
@@ -266,9 +268,11 @@ pub fn consent_text(entry: &CatalogEntry, dest: &str, l: &Labels) -> String {
         fill(&l.consent_model, &[entry.title, entry.file]),
         fill(&l.consent_source, &[entry.repo]),
         fill(&l.consent_license, &[entry.license]),
-        fill(&l.consent_size, &[&format_size(entry.size)]),
+        fill(&l.consent_size, &[&format_size(voice_models::total_size(entry))]),
         fill(&l.consent_dest, &[dest]),
         String::new(),
+        // 배포처가 정한 출처·라이선스 고지(있으면 그대로)
+        entry.notice.map(|n| format!("{n}\n")).unwrap_or_default(),
         l.consent_note.clone(),
     ]
     .join("\n")
@@ -307,8 +311,8 @@ fn with_state<R>(f: impl FnOnce(&mut State) -> R) -> Option<R> {
     STATE.with(|s| s.borrow_mut().as_mut().map(f))
 }
 
-fn index_of(m: VoiceModel) -> Option<usize> {
-    CATALOG.iter().position(|e| e.id == m)
+fn index_of(m: &VoiceModel) -> Option<usize> {
+    CATALOG.iter().position(|e| e.id == m.as_str())
 }
 
 fn to_slint(v: RowView) -> VoiceModelRow {
@@ -336,7 +340,9 @@ fn recommended_now(ui: &SettingsWindow, probe: Option<&DeviceProbe>) -> VoiceMod
         Some(p) => (matches!(p.gpu, GpuProbe::Found(_)), p.auto_uses_gpu()),
         None => (false, false), // 조사 전: 안전하게 CPU 용
     };
-    voice_models::recommended(voice_models::uses_gpu(backend, any_gpu, any_discrete))
+    let engine = crate::voice_engine_from_index(ui.get_voice_engine_index());
+    let gpu = voice_models::uses_gpu(backend, any_gpu, any_discrete);
+    voice_models::recommended_available(gpu, engine, |e| !matches!(probe, Some(p) if !p.has_engine(e)))
 }
 
 /// 행·배너·안내를 다시 그린다. 행은 같은 모델 객체를 제자리에서 고쳐 스크롤 위치가 그대로 남는다.
@@ -344,14 +350,19 @@ fn refresh(ui: &SettingsWindow) {
     let l = Labels::from_ui(ui);
     let Some((views, banner, banner_id, note)) = with_state(|st| {
         let rec = recommended_now(ui, st.probe.as_ref());
+        // 엔진 콤보가 고른 엔진의 모델만 보인다(자동이면 전부).
+        let engine = crate::voice_engine_from_index(ui.get_voice_engine_index());
         let views: Vec<RowView> = CATALOG
             .iter()
             .enumerate()
+            .filter(|(_, e)| engine == VoiceEngine::Auto || e.engine == engine)
+            .filter(|(_, e)| !matches!(&st.probe, Some(p) if !p.has_engine(e.engine)))
             .map(|(i, e)| {
-                build_row(e, &voice_models::install_state_default(e.id), &st.rt[i], e.id == rec, st.pkg_ok, &l)
+                let m = VoiceModel::catalog(e.id);
+                build_row(e, &voice_models::install_state_default(&m), &st.rt[i], m == rec, st.pkg_ok, &l)
             })
             .collect();
-        let rec_title = voice_models::catalog_entry(rec).map(|e| e.title).unwrap_or_default();
+        let rec_title = voice_models::catalog_entry(&rec).map(|e| e.title).unwrap_or_default();
         let downloading = !st.jobs.is_empty();
         let banner = banner_text(voice_models::any_model_installed(), st.pkg_ok, downloading, rec_title, &l);
         let note = if st.pkg_ok { String::new() } else { l.need_package.clone() };
@@ -360,6 +371,7 @@ fn refresh(ui: &SettingsWindow) {
         return;
     };
     let rows = with_state(|st| st.rows.clone()).expect("state");
+    let n = views.len();
     for (i, v) in views.into_iter().enumerate() {
         let row = to_slint(v);
         if i < rows.row_count() {
@@ -368,6 +380,10 @@ fn refresh(ui: &SettingsWindow) {
             rows.push(row);
         }
     }
+    // 엔진을 좁혀 행이 줄었으면 남은 줄을 지운다.
+    while rows.row_count() > n {
+        rows.remove(rows.row_count() - 1);
+    }
     ui.set_voice_models_banner(banner.into());
     ui.set_voice_models_banner_id(banner_id.into());
     ui.set_voice_models_note(note.into());
@@ -375,7 +391,7 @@ fn refresh(ui: &SettingsWindow) {
 
 fn handle_event(ui: &SettingsWindow, model: VoiceModel, generation: u64, ev: DlEvent) {
     let l = Labels::from_ui(ui);
-    let Some(i) = index_of(model) else { return };
+    let Some(i) = index_of(&model) else { return };
     let mut need_refresh = true;
     let ok = with_state(|st| {
         if !st.jobs.iter().any(|(m, g, _)| *m == model && *g == generation) {
@@ -419,7 +435,7 @@ fn handle_event(ui: &SettingsWindow, model: VoiceModel, generation: u64, ev: DlE
 }
 
 fn start_download(ui: &SettingsWindow, model: VoiceModel) {
-    let Some(i) = index_of(model) else { return };
+    let Some(i) = index_of(&model) else { return };
     let l = Labels::from_ui(ui);
     let weak = ui.as_weak();
     let generation = with_state(|st| {
@@ -427,8 +443,10 @@ fn start_download(ui: &SettingsWindow, model: VoiceModel) {
         st.next_gen
     })
     .unwrap_or(0);
-    let result = DownloadJob::spawn(model, move |ev| {
-        let _ = weak.upgrade_in_event_loop(move |ui| handle_event(&ui, model, generation, ev));
+    let for_events = model.clone();
+    let result = DownloadJob::spawn(model.clone(), move |ev| {
+        let m = for_events.clone();
+        let _ = weak.upgrade_in_event_loop(move |ui| handle_event(&ui, m, generation, ev));
     });
     with_state(|st| match result {
         Ok(job) => {
@@ -449,9 +467,9 @@ fn start_download(ui: &SettingsWindow, model: VoiceModel) {
 }
 
 fn remove_model(ui: &SettingsWindow, model: VoiceModel) {
-    let Some(i) = index_of(model) else { return };
+    let Some(i) = index_of(&model) else { return };
     let l = Labels::from_ui(ui);
-    match remove_files(model) {
+    match remove_files(&model) {
         Ok(_) => {
             with_state(|st| st.rt[i] = Runtime::Idle);
         }
@@ -486,7 +504,7 @@ pub fn wire(ui: &SettingsWindow) {
         move |id| {
             let Some(ui) = weak.upgrade() else { return };
             let Some(m) = VoiceModel::parse(id.as_str()) else { return };
-            let Some(entry) = voice_models::catalog_entry(m) else { return };
+            let Some(entry) = voice_models::catalog_entry(&m) else { return };
             // 이미 받는 중이면 무시, 아니면 동의 창부터 — 동의 전에는 아무것도 받지 않는다.
             if with_state(|st| st.jobs.iter().any(|(jm, _, _)| *jm == m)).unwrap_or(true) {
                 return;
@@ -495,7 +513,7 @@ pub fn wire(ui: &SettingsWindow) {
             let dest = voice_models::user_dir().map(|p| p.display().to_string()).unwrap_or_default();
             ui.set_voice_dialog_title(l.consent_title.clone().into());
             ui.set_voice_dialog_text(consent_text(entry, &dest, &l).into());
-            ui.set_voice_dialog_ok_label(fill(&l.consent_ok, &[&format_size(entry.size)]).into());
+            ui.set_voice_dialog_ok_label(fill(&l.consent_ok, &[&format_size(voice_models::total_size(entry))]).into());
             with_state(|st| st.pending = Some(Pending::Download(m)));
             ui.set_voice_dialog_visible(true);
         }
@@ -505,10 +523,10 @@ pub fn wire(ui: &SettingsWindow) {
         move |id| {
             let Some(ui) = weak.upgrade() else { return };
             let Some(m) = VoiceModel::parse(id.as_str()) else { return };
-            let Some(entry) = voice_models::catalog_entry(m) else { return };
+            let Some(entry) = voice_models::catalog_entry(&m) else { return };
             let l = Labels::from_ui(&ui);
             ui.set_voice_dialog_title(l.remove_title.clone().into());
-            ui.set_voice_dialog_text(fill(&l.remove_body, &[entry.title, &format_size(entry.size)]).into());
+            ui.set_voice_dialog_text(fill(&l.remove_body, &[entry.title, &format_size(voice_models::total_size(entry))]).into());
             ui.set_voice_dialog_ok_label(l.btn_remove.clone().into());
             with_state(|st| st.pending = Some(Pending::Remove(m)));
             ui.set_voice_dialog_visible(true);
@@ -519,7 +537,7 @@ pub fn wire(ui: &SettingsWindow) {
         move |id| {
             let Some(ui) = weak.upgrade() else { return };
             let Some(m) = VoiceModel::parse(id.as_str()) else { return };
-            let Some(i) = index_of(m) else { return };
+            let Some(i) = index_of(&m) else { return };
             with_state(|st| {
                 // 세대를 버려 늦게 오는 이벤트를 무시하고, .part 는 남아 다음에 이어 받는다.
                 if let Some(pos) = st.jobs.iter().position(|(jm, _, _)| *jm == m) {
@@ -560,6 +578,13 @@ pub fn wire(ui: &SettingsWindow) {
     let weak = ui.as_weak();
     unim_gui_common::voice_devices::probe_full_async(move |probe| {
         let _ = weak.upgrade_in_event_loop(move |ui| {
+            // 설치본에 든 엔진을 알았다 — 없는 엔진의 모델을 엔진·모델 콤보에서 뺀다(고른 값은 그대로).
+            if let Ok(mut g) = crate::VOICE_ENGINES_AVAILABLE.lock() {
+                *g = probe.engines.clone();
+            }
+            let model = crate::voice_model_from_ui(&ui);
+            crate::push_voice_engine_to_ui(&ui, crate::voice_engine_from_index(ui.get_voice_engine_index()));
+            crate::push_voice_model_to_ui(&ui, &model);
             with_state(|st| st.probe = Some(probe));
             refresh(&ui);
         });
@@ -575,6 +600,7 @@ mod tests {
             banner: "no model; {0} recommended".into(),
             fit_gpu: "GPU fit".into(),
             fit_cpu: "CPU fit".into(),
+            fit_dysarthria: "dysarthria fit".into(),
             missing: "missing".into(),
             partial: "paused ({0}%)".into(),
             downloading: "{0}% · {1} / {2}".into(),

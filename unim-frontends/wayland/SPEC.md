@@ -1,7 +1,8 @@
 # UNIM Wayland 프론트엔드 세부 기능 명세
 
 > Wayland 환경에서 한국어 입력을 제공하는 입력 방식(Input Method) 클라이언트의 상세 동작을 정의합니다.
-> `input-method-unstable-v2` (`zwp_input_method_v2`) + `virtual-keyboard-unstable-v1` (`zwp_virtual_keyboard_v1`) 프로토콜을 사용합니다.
+> wlroots 계열(Sway·labwc·Hyprland 등)에서는 `input-method-unstable-v2` (`zwp_input_method_v2`) + `virtual-keyboard-unstable-v1` (`zwp_virtual_keyboard_v1`) 프로토콜을 사용합니다.
+> KDE Plasma(KWin)는 v2 를 노출하지 않으므로 `input-method-unstable-v1` (`zwp_input_method_v1`) 백엔드로 동작한다(§1.5).
 
 ---
 
@@ -24,7 +25,7 @@
 ```
 ┌──────────────┐  Wayland 프로토콜   ┌───────────────┐   DBus    ┌──────────────┐
 │  컴포지터     │ ←──────────────→  │  unim-wayland │ ←──────→ │  unim-daemon │
-│ (KDE/Sway)   │  input-method-v2   │  (IM 클라이언트)│  (async)  │  (입력 엔진) │
+│ (Sway/KWin)  │  input-method-v2/v1│  (IM 클라이언트)│  (async)  │  (입력 엔진) │
 └──────────────┘                    └───────────────┘           └──────────────┘
 ```
 
@@ -48,7 +49,7 @@
 
 | 컴포지터 | `input-method-v2` | `virtual-keyboard-v1` | 팝업 (`zwp_input_popup_surface_v2`) |
 |----------|--------------------|-----------------------|---------------------------------------|
-| KDE Plasma (KWin) | ✅ | ✅ | ✅ (KWin ≥ 5.27 기준) |
+| KDE Plasma (KWin 6) | ❌ (v1 백엔드 사용, §1.5) | — (키는 v1 context 로 되돌림) | — (팝업은 popup-service) |
 | Sway | ✅ | ✅ | ✅ |
 | Weston | ✅ | ✅ | ✅ |
 | Hyprland | ✅ | ✅ | ⚠ 일부 버전 불안정 |
@@ -64,6 +65,26 @@
 > 다만 각 컴포지터별 팝업 위치 보정 차이(커서 사각형 적용 시점 등)는 잔존 이슈입니다.
 
 ---
+
+
+### 1.5 KWin 용 input-method-v1 백엔드 (`src/v1.rs`)
+
+KWin 6 은 `zwp_input_method_v2` 를 노출하지 않고 `zwp_input_method_v1` 전역 객체도 **KWin 이 직접 띄운 입력기 프로세스**에만 보여 준다. 그래서 `unim-wayland` 는 v2 바인딩에 실패하면 v1 을 시도하고 패키지는 `X-KDE-Wayland-VirtualKeyboard=true` 를 단 `io.github.from104.unim.Wayland.desktop` 을 설치한다. 사용자가 시스템 설정 → 키보드 → 가상 키보드에서 UNIM 을 고르면 KWin 이 `kwinrc` 의 `[Wayland] InputMethod=` 로 이 파일을 기록하고 프로세스를 띄운다.
+
+| 항목 | v2 (wlroots) | v1 (KWin) |
+|------|--------------|-----------|
+| 활성화 | `activate`/`deactivate` + `done` | `activate(context)` 마다 새 context, `deactivate(context)` |
+| 키 수신 | `grab_keyboard` (v2 grab) | `context.grab_keyboard` → `wl_keyboard` |
+| 처리하지 않은 키 | `zwp_virtual_keyboard_v1` 로 재주입 | `context.key`·`context.modifiers` 로 되돌림 |
+| 확정 | `commit_string` + `commit(serial)` | `commit_string(serial, text)` |
+| 조합 | `set_preedit_string` | `preedit_styling` + `preedit_cursor` + `preedit_string(serial, text, commit)` |
+| 앞 글자 지우기 | `delete_surrounding_text(before, after)` | `delete_surrounding_text(-n, n)`, 다음 `commit_string` 과 함께 적용 |
+| 비밀번호 판정 | `content_type` | `content_type` (purpose 8 = password) |
+
+- `preedit_string` 의 `commit` 인자에 조합 중인 글자를 그대로 싣는다. KWin 은 포커스가 다른 창으로 넘어갈 때 이 값을 확정하므로, 창을 옮겨도 조합 글자가 사라지지 않는다. `deactivate` 뒤에 보낸 `commit_string` 은 KWin 이 버리거나 다른 앱으로 보낼 수 있어서 비활성화 때는 context 를 먼저 떼어 낸 뒤 엔진을 정리한다.
+- 앱이 IM 을 리셋해도 KWin 은 입력기에 `reset` 을 보내지 않는다. 조합 글자는 다음 키에서 엔진이 확정하며 중복 확정은 없다(실측).
+- KWin 이 데몬보다 먼저 입력기를 띄우면 D-Bus context 가 로컬 대체 경로(`/local/…`)로 남는다. 활성화 때마다 이를 확인해 실제 context 를 다시 만든다.
+- v2 컴포지터(labwc·sway)는 `deactivate` 뒤의 commit 을 무시하므로 조합 중 창을 옮기면 그 글자가 사라진다. 프로토콜 한계이며 v1 경로에는 해당하지 않는다.
 
 ## 2. Wayland 프로토콜 인터페이스
 
@@ -540,7 +561,7 @@ make dev-wayland PREFIX=/usr
 
 ### 10.3 컴포지터별 주의사항
 
-- **KDE Plasma (KWin)**: `input-method-v2` + 팝업 서피스 모두 정상. 기준 구현.
+- **KDE Plasma (KWin)**: v2 를 노출하지 않는다. KWin 이 직접 띄운 입력기에만 `zwp_input_method_v1` 을 주므로 시스템 설정 → 키보드 → 가상 키보드에서 UNIM 을 골라야 한다(§1.5).
 - **Sway**: 정상 동작. Standalone 팝업(GTK)은 포커스 스틸링 유발 가능 → 기본 팝업 모드 권장.
 - **Hyprland**: 프로토콜은 지원하나 버전에 따라 팝업 좌표 보정(`text_input_rectangle`) 타이밍 차이가 있음.
 - **Weston**: 레퍼런스 컴포지터. 프로토콜 스펙 검증용으로 사용 가능.

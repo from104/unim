@@ -72,7 +72,7 @@ automatic Korean/English typo correction (AutoTypeFix), Hanja conversion with
 bookmarks, and special-character/emoji popups.
 
 Frontends: GTK3/4 IM modules, Qt5/6 platform input context plugins, XIM (X11),
-Wayland input-method-v2 + virtual-keyboard-v1, and a GNOME Shell extension.
+Wayland input-method-v2/v1, and a GNOME Shell extension.
 
 %description -l ko
 UNIM은 Rust로 작성된 모듈형 한글 입력기 엔진입니다. 두벌식 및 세벌식
@@ -80,7 +80,7 @@ UNIM은 Rust로 작성된 모듈형 한글 입력기 엔진입니다. 두벌식 
 (AutoTypeFix), 한자 변환(즐겨찾기 포함), 특수문자/이모지 팝업을 지원합니다.
 
 프론트엔드: GTK3/4 IM 모듈, Qt5/6 플랫폼 입력 컨텍스트 플러그인, XIM(X11),
-Wayland input-method-v2 + virtual-keyboard-v1, GNOME Shell 확장.
+Wayland input-method-v2/v1, GNOME Shell 확장.
 
 # ─── Subpackages ─────────────────────────────────────────────────────────────
 
@@ -153,12 +153,14 @@ Summary(ko):    UNIM 한글 입력기 — Wayland 입력 메서드 프론트엔�
 Requires:       %{name}-common = %{version}-%{release}
 
 %description wayland
-Wayland input-method-v2 + virtual-keyboard-v1 protocol server with
-hanja/special-character popup via zwp_input_popup_surface_v2.
+Wayland input method client: input-method-v2 + virtual-keyboard-v1 on wlroots
+compositors, input-method-v1 on KDE Plasma (select UNIM under System Settings →
+Keyboard → Virtual Keyboard).
 Required in pure Wayland sessions (KDE Plasma Wayland, Sway, Hyprland, etc.).
 
 %description wayland -l ko
-Wayland input-method-v2 + virtual-keyboard-v1 프로토콜 서버.
+Wayland 입력기 클라이언트. wlroots 계열은 input-method-v2 + virtual-keyboard-v1,
+KDE Plasma 는 input-method-v1 (시스템 설정 → 키보드 → 가상 키보드에서 UNIM 선택).
 순수 Wayland 세션(KDE Plasma Wayland, Sway, Hyprland 등)에 필요합니다.
 
 %package desktop
@@ -411,6 +413,7 @@ fi
 
 %files wayland
 %{_libexecdir}/unim-wayland
+%{_datadir}/applications/io.github.from104.unim.Wayland.desktop
 
 %files desktop
 %{_bindir}/unim-indicator

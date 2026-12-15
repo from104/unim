@@ -76,6 +76,23 @@ pub fn parse_auto_line(out: &str) -> Option<bool> {
     })
 }
 
+/// `engine\t<id>` 줄 — 이 `unim-voice` 에 든 인식 엔진. 줄이 하나도 없으면 엔진 줄을 내기 전 버전
+/// (0.5.0 이하)이라 transcribe-cpp 하나뿐이다. 모르는 id 는 버린다.
+pub fn parse_engine_lines(out: &str) -> Vec<unim::config::VoiceEngine> {
+    use unim::config::VoiceEngine;
+    let v: Vec<VoiceEngine> = out
+        .lines()
+        .filter_map(|line| line.strip_prefix("engine\t"))
+        .filter_map(VoiceEngine::parse)
+        .filter(|e| *e != VoiceEngine::Auto)
+        .collect();
+    if v.is_empty() {
+        vec![VoiceEngine::TranscribeCpp]
+    } else {
+        v
+    }
+}
+
 /// 장치 조사 결과 전체 — GPU 목록과 "자동일 때 쓸 장치".
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceProbe {
@@ -83,12 +100,21 @@ pub struct DeviceProbe {
     /// 연산 장치가 자동일 때 GPU 를 쓰는가(별도 그래픽카드가 있을 때만 참). `unim-voice` 가 `auto` 줄을 안
     /// 내는 옛 버전이거나 조사 실패면 `None` — 그때는 GPU 줄이 있으면 GPU 로 본다([`DeviceProbe::auto_uses_gpu`]).
     pub auto_gpu: Option<bool>,
+    /// 설치된 `unim-voice` 에 든 인식 엔진. 조사 실패면 `None`(아무것도 숨기지 않는다).
+    pub engines: Option<Vec<unim::config::VoiceEngine>>,
 }
 
 impl DeviceProbe {
     /// 자동일 때 GPU 를 쓰는가 — `auto` 줄이 없으면 GPU 가 있는지로 대신한다.
     pub fn auto_uses_gpu(&self) -> bool {
         self.auto_gpu.unwrap_or(matches!(self.gpu, GpuProbe::Found(_)))
+    }
+    /// 이 엔진을 쓸 수 있는가 — 조사 실패면 참(막지 않는다).
+    pub fn has_engine(&self, e: unim::config::VoiceEngine) -> bool {
+        match &self.engines {
+            Some(v) => v.contains(&e),
+            None => true,
+        }
     }
 }
 
@@ -99,7 +125,7 @@ pub fn probe() -> GpuProbe {
 
 /// [`probe`] 와 같되 `auto` 줄도 돌려준다. 막는 조사 — UI 스레드에서 부르지 말 것.
 pub fn probe_full() -> DeviceProbe {
-    let unknown = DeviceProbe { gpu: GpuProbe::Unknown, auto_gpu: None };
+    let unknown = DeviceProbe { gpu: GpuProbe::Unknown, auto_gpu: None, engines: None };
     let Ok(mut child) = voice_command()
         .arg("--list-devices")
         .stdin(Stdio::null())
@@ -132,7 +158,7 @@ pub fn probe_full() -> DeviceProbe {
     }
     let gpus = parse_gpu_lines(&out);
     let gpu = if gpus.is_empty() { GpuProbe::None } else { GpuProbe::Found(gpus) };
-    DeviceProbe { gpu, auto_gpu: parse_auto_line(&out) }
+    DeviceProbe { gpu, auto_gpu: parse_auto_line(&out), engines: Some(parse_engine_lines(&out)) }
 }
 
 /// 백그라운드 스레드에서 [`probe_full`] 을 돌리고 `done` 을 **그 스레드에서** 부른다.
@@ -352,11 +378,24 @@ mod tests {
         assert_eq!(parse_auto_line("auto\tmaybe\n"), None);
         // gpu 줄 해석은 auto 줄과 섞이지 않는다
         assert_eq!(parse_gpu_lines("auto\tgpu\n").len(), 0);
-        let old = DeviceProbe { gpu: GpuProbe::Found(vec![GpuInfo { kind: "vulkan".into(), name: "X".into() }]), auto_gpu: None };
+        let old = DeviceProbe { gpu: GpuProbe::Found(vec![GpuInfo { kind: "vulkan".into(), name: "X".into() }]), auto_gpu: None, engines: None };
         assert!(old.auto_uses_gpu());
         let integrated_only = DeviceProbe { auto_gpu: Some(false), ..old.clone() };
         assert!(!integrated_only.auto_uses_gpu());
-        assert!(!DeviceProbe { gpu: GpuProbe::None, auto_gpu: None }.auto_uses_gpu());
+        assert!(!DeviceProbe { gpu: GpuProbe::None, auto_gpu: None, engines: None }.auto_uses_gpu());
+    }
+
+    #[test]
+    fn engine_lines() {
+        use unim::config::VoiceEngine::*;
+        assert_eq!(parse_engine_lines("gpu\tvulkan\tX\nauto\tgpu\n"), [TranscribeCpp], "옛 unim-voice");
+        assert_eq!(
+            parse_engine_lines("auto\tcpu\nengine\ttranscribe-cpp\nengine\tsherpa-onnx\nengine\tnope\n"),
+            [TranscribeCpp, SherpaOnnx]
+        );
+        let p = DeviceProbe { gpu: GpuProbe::None, auto_gpu: None, engines: Some(vec![TranscribeCpp]) };
+        assert!(p.has_engine(TranscribeCpp) && !p.has_engine(SherpaOnnx));
+        assert!(DeviceProbe { engines: None, ..p }.has_engine(SherpaOnnx), "조사 실패는 막지 않는다");
     }
 
     #[test]
