@@ -426,14 +426,20 @@ export XMODIFIERS="@im=unim"
 </tbody></table>
 </div>
 <blockquote>
-<p><strong>Mode share</strong> (<code>mode_sharing</code> setting, CLI key <code>mode-sharing</code>): "Global" or "Per-app". <strong>Global is the default</strong> — switching mode in one window instantly syncs every window. Switch to "Per-app" if you want your terminal to stay in English while your text editor stays in Korean.</p>
+<p><strong>Mode share</strong> (<code>mode_sharing</code> setting, CLI key <code>mode-sharing</code>): "Share globally" or "Separate per app". <strong>Share globally is the default</strong> — switching mode in one window instantly syncs every window. Switch to "Separate per app" if you want your terminal to stay in English while your text editor stays in Korean.</p>
+</blockquote>
+<blockquote>
+<p><strong>Per-app forced mode</strong> (<code>app_rules</code> setting, CLI key <code>app-rules</code>): makes certain apps always start in Korean or English. Add one line per app (pattern and mode) on the "Per-app Forced Mode" card in the settings app. A rule is applied once, the first time UNIM sees the app; with "Share globally" a later switch in another window carries over to the app again, so it works best together with "Separate per app". From the CLI, pass a JSON list: <code>unim-cli config set app-rules '[{"app_pattern":"wezterm","default_category":"English"}]'</code> (<code>default_category</code> is <code>Korean</code> or <code>English</code>).</p>
+</blockquote>
+<blockquote>
+<p>The app pattern is a case-sensitive substring match against the window ID (window_id) or client name, e.g. <code>firefox</code>, <code>org.gnome</code>.</p>
 </blockquote>
 <blockquote>
 <p><strong>Accessibility — turn on the toggle beep if you type without watching the screen</strong>: Linux has no screen-reader announcement for mode switches, and the toggle beep itself <strong>defaults to off</strong> (a deliberate choice to avoid false positives). If you type without watching the screen, we recommend turning it on:</p>
 <pre><code class="language-bash">unim-cli config set toggle-announce-beep true
 </code></pre>
 <p>On and off are announced with different pitches.</p>
-<p><strong>Note: this beep can go silent depending on the mode-share setting.</strong> The beep that fires from a tray-icon or GNOME-extension mode change only plays in "Global" mode (<code>unim-dbus/src/engine_worker.rs:1766-1772</code>). Switch to "Per-app" and a tray toggle no longer actually changes the focused window's mode (by design — it avoids sending a false signal), so this beep path goes silent. If you rely on the beep to confirm a language switch, be aware that switching to "Per-app" costs you this signal from tray/extension interactions.</p>
+<p><strong>Note: this beep can go silent depending on the mode-share setting.</strong> The beep that fires from a tray-icon or GNOME-extension mode change only plays in "Share globally" mode (<code>unim-dbus/src/engine_worker.rs:1766-1772</code>). Switch to "Separate per app" and a tray toggle no longer actually changes the focused window's mode (by design — it avoids sending a false signal), so this beep path goes silent. If you rely on the beep to confirm a language switch, be aware that switching to "Per-app" costs you this signal from tray/extension interactions.</p>
 </blockquote>
 <blockquote>
 <p><strong>Toggling with Right Alt</strong>: Add <code>RightAlt</code> to the <code>toggle_keys</code> setting to switch Korean/English with the right Alt key. GTK, Qt, and the GNOME extension used to filter Right Alt themselves, so it did nothing there (XIM and pure Wayland already worked); the toggle decision is now unified in the daemon, so it behaves the same everywhere. AltGr layouts (right Alt used as AltGr) are unaffected. Note that at the moment of toggling the application may also receive the Alt input (e.g. menu-bar focus in some apps); if you don't want that side effect, remove <code>RightAlt</code> from <code>toggle_keys</code>.</p>
@@ -848,6 +854,13 @@ Underlining English too would make the application treat those letters as "not y
 which <strong>stops autocomplete, spell check, and live search, and breaks single-letter shortcuts</strong>
 (keys like <code>j</code> or <code>t</code> in browsers and editors). It costs a lot and gains nothing, so it is not done.</p>
 </blockquote>
+<blockquote>
+<p><strong>Legacy-input apps on Windows do not support word mode.</strong> Apps that take input through IMM32,
+such as KakaoTalk, Hancom Hangul and Telegram, compose by syllable even when the setting is "word".
+That path handles only one composing character, so a whole word left in composition breaks the
+display or ends the composition. These apps draw the composing character themselves, so it may
+appear as an inverted block instead of an underline.</p>
+</blockquote>
 <p><strong>Turning it on</strong></p>
 <pre><code class="language-bash"># Global word-unit
 unim-cli config set commit-unit word
@@ -886,8 +899,8 @@ unim-cli config set hanja-output-format hangul-hanja
 <tr><td></td><td>Korean commit unit</td><td><code>Syllable</code> / <code>Word</code> / <code>Smart</code> — see <a href="#user-guide--46-word-unit-commit-composition-commit-granularity">4.6</a></td></tr>
 <tr><td></td><td>Hanja output format</td><td><code>漢字</code>/<code>한자(漢字)</code>/<code>漢字(한자)</code> — applies to both single-syllable and word conversion, see <a href="#user-guide--42-hanja-conversion">4.2</a></td></tr>
 <tr><td><strong>Input mode</strong></td><td>Initial mode</td><td>Korean or English when the daemon starts</td></tr>
-<tr><td></td><td>Mode share</td><td><code>Global</code> (default) / <code>Per-app</code> — see <a href="#user-guide--41-koreanenglish-mode-toggle">4.1</a></td></tr>
-<tr><td></td><td>Per-app rules</td><td>Add rules so specific apps (matched by window/client-name substring) always start in a given mode. Most useful when Mode share = Per-app</td></tr>
+<tr><td></td><td>Mode share</td><td><code>Share globally</code> (default) / <code>Separate per app</code> — see <a href="#user-guide--41-koreanenglish-mode-toggle">4.1</a></td></tr>
+<tr><td></td><td>Per-app rules</td><td>Add rules so specific apps (substring of the window/client name on Linux, of the executable name on Windows) always start in a given mode. Most useful when Mode share = Separate per app</td></tr>
 <tr><td><strong>Auto-English-Mode</strong></td><td>Enable switch + trigger keys</td><td>Off by default — see <a href="#user-guide--45-auto-english-mode">4.5</a></td></tr>
 <tr><td><strong>Accessibility</strong></td><td>One-click presets ("One-hand use" / "Relaxed timing") + individual switches</td><td>See below</td></tr>
 </tbody></table>

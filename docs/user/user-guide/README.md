@@ -349,10 +349,19 @@ Apps handle input differently, so a problem can show up in just one of them. Nar
 | Language-bar left-click | Toggle (mouse) | The `한` / `A` indicator near the clock |
 <!-- @endplatform -->
 
-> **Mode share** (`mode_sharing` setting, CLI key `mode-sharing`): "Global" or "Per-app". **Global is the default** — switching mode in one window instantly syncs every window. Switch to "Per-app" if you want your terminal to stay in English while your text editor stays in Korean.
+> **Mode share** (`mode_sharing` setting, CLI key `mode-sharing`): "Share globally" or "Separate per app". **Share globally is the default** — switching mode in one window instantly syncs every window. Switch to "Separate per app" if you want your terminal to stay in English while your text editor stays in Korean.
 
 <!-- @platform:windows -->
 > On Windows every app is a separate process, so UNIM shares the mode through a small per-login-session store: the last Korean/English switch (key, language bar, auto-English, auto-correct) is applied when you focus another window and when a new app opens (not in the middle of composing, and not in password fields). Sandboxed Microsoft Store (UWP) apps cannot reach that store, so they keep their own mode. Elevated (administrator) apps share normally.
+<!-- @endplatform -->
+
+> **Per-app forced mode** (`app_rules` setting, CLI key `app-rules`): makes certain apps always start in Korean or English. Add one line per app (pattern and mode) on the "Per-app Forced Mode" card in the settings app. A rule is applied once, the first time UNIM sees the app; with "Share globally" a later switch in another window carries over to the app again, so it works best together with "Separate per app". From the CLI, pass a JSON list: `unim-cli config set app-rules '[{"app_pattern":"wezterm","default_category":"English"}]'` (`default_category` is `Korean` or `English`).
+
+<!-- @platform:linux -->
+> The app pattern is a case-sensitive substring match against the window ID (window_id) or client name, e.g. `firefox`, `org.gnome`.
+<!-- @endplatform -->
+<!-- @platform:windows -->
+> The app pattern is a case-insensitive substring match against the executable name, e.g. `kakaotalk`, `hwp.exe`, `wezterm`. It is applied the first time you enter a text field after the app starts. If you are composing or the field is a password field, it waits for the next text field. After you change the rules, they apply to apps started afterwards. On Windows the command-line tool is `C:\Program Files\UNIM\unim-cli.exe` (added to PATH at install; run `unim-cli` from a new terminal); in Windows PowerShell put `\` before each double quote in the JSON: `'[{\"app_pattern\":\"kakaotalk\",\"default_category\":\"Korean\"}]'`.
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
@@ -362,7 +371,7 @@ Apps handle input differently, so a problem can show up in just one of them. Nar
 > ```
 > On and off are announced with different pitches.
 >
-> **Note: this beep can go silent depending on the mode-share setting.** The beep that fires from a tray-icon or GNOME-extension mode change only plays in "Global" mode (`unim-dbus/src/engine_worker.rs:1766-1772`). Switch to "Per-app" and a tray toggle no longer actually changes the focused window's mode (by design — it avoids sending a false signal), so this beep path goes silent. If you rely on the beep to confirm a language switch, be aware that switching to "Per-app" costs you this signal from tray/extension interactions.
+> **Note: this beep can go silent depending on the mode-share setting.** The beep that fires from a tray-icon or GNOME-extension mode change only plays in "Share globally" mode (`unim-dbus/src/engine_worker.rs:1766-1772`). Switch to "Separate per app" and a tray toggle no longer actually changes the focused window's mode (by design — it avoids sending a false signal), so this beep path goes silent. If you rely on the beep to confirm a language switch, be aware that switching to "Per-app" costs you this signal from tray/extension interactions.
 <!-- @endplatform -->
 <!-- @platform:windows -->
 > **Accessibility — screen readers and the toggle sound**: on Windows, a Korean/English switch **is announced to screen readers (NVDA, Narrator)**, and the text you are composing along with the candidate window are exposed so a screen reader can read them.
@@ -929,6 +938,12 @@ There are three values.
 > which **stops autocomplete, spell check, and live search, and breaks single-letter shortcuts**
 > (keys like `j` or `t` in browsers and editors). It costs a lot and gains nothing, so it is not done.
 
+> **Legacy-input apps on Windows do not support word mode.** Apps that take input through IMM32,
+> such as KakaoTalk, Hancom Hangul and Telegram, compose by syllable even when the setting is "word".
+> That path handles only one composing character, so a whole word left in composition breaks the
+> display or ends the composition. These apps draw the composing character themselves, so it may
+> appear as an inverted block instead of an underline.
+
 **Turning it on**
 
 <!-- @platform:linux -->
@@ -1023,8 +1038,8 @@ Five pages (left-hand navigation):
 |  | Korean commit unit | `Syllable` / `Word` / `Smart` — see [4.6](#46-word-unit-commit-composition-commit-granularity) |
 |  | Hanja output format | `漢字`/`한자(漢字)`/`漢字(한자)` — applies to both single-syllable and word conversion, see [4.2](#42-hanja-conversion) |
 | **Input mode** | Initial mode | Korean or English when the daemon starts |
-|  | Mode share | `Global` (default) / `Per-app` — see [4.1](#41-koreanenglish-mode-toggle) |
-|  | Per-app rules | Add rules so specific apps (matched by window/client-name substring) always start in a given mode. Most useful when Mode share = Per-app |
+|  | Mode share | `Share globally` (default) / `Separate per app` — see [4.1](#41-koreanenglish-mode-toggle) |
+|  | Per-app rules | Add rules so specific apps (substring of the window/client name on Linux, of the executable name on Windows) always start in a given mode. Most useful when Mode share = Separate per app |
 | **Auto-English-Mode** | Enable switch + trigger keys | Off by default — see [4.5](#45-auto-english-mode) |
 | **Accessibility** | One-click presets ("One-hand use" / "Relaxed timing") + individual switches | See below |
 
