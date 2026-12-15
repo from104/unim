@@ -1,32 +1,131 @@
-//! UNIM 키맵 스튜디오 — 한·영 자판 보기·편집 GTK4 앱.
-//!
-//! `unim-typing-practice` 의 6세대 UI 디자인을 그대로 차용 — 헤더 좌측에
-//! 3중 깊이(언어/출처/자판명) 자판 드롭다운, 우측에 [도움말 ?][UNIM 설정 ⚙]
-//! [메뉴 ☰], 본문은 ViewSwitcher 4탭(기본/자판/조합/확장).
-//!
-//! "조합"·"확장" 탭은 한글 자판일 때만 표시. 빌트인 자판은 자유롭게 만져볼
-//! 수 있지만 'Save' 는 disable, 'Save As' 로만 사용자 폴더에 보관 가능.
+// Windows: 콘솔 창 없이 GUI 로만 뜬다(설정 앱과 같다).
+#![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
-mod dialogs;
-mod header;
 mod helpers;
+mod keyboard;
+mod logic;
 mod state;
-mod tabs;
-
-use gtk4::prelude::*;
-use libadwaita as adw;
 
 rust_i18n::i18n!("locales", fallback = "en");
 
-fn main() {
-    // 공유 lib · 본 바이너리의 i18n backend 양쪽에 동일 로케일 적용.
-    unim_keymap_common::init_locale();
-    rust_i18n::set_locale(unim_keymap_common::detect_locale());
+slint::include_modules!();
 
-    let application = adw::Application::builder()
-        .application_id("io.github.from104.unim.KeymapStudio")
-        .build();
-    application.connect_activate(app::build_window);
-    application.run();
+/// 창의 app_id — 설치되는 `.desktop` 파일명(확장자 제외)과 같아야 작업표시줄 아이콘이 맞는다.
+#[cfg(target_os = "linux")]
+const APP_ID: &str = "io.github.from104.unim.KeymapStudio";
+
+/// winit 백엔드를 직접 만들어 창의 app_id 를 지정한다(Slint 에는 대응 API 가 없다).
+/// 실패해도 기본 백엔드로 진행한다 — 아이콘만 기본값이 된다.
+#[cfg(target_os = "linux")]
+fn install_backend_with_app_id() {
+    use i_slint_backend_winit::winit::platform::wayland::WindowAttributesExtWayland;
+
+    let backend = match i_slint_backend_winit::Backend::builder()
+        .with_renderer_name("skia")
+        .with_window_attributes_hook(|attrs| attrs.with_name(APP_ID, ""))
+        .build()
+    {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("[unim-keymap-studio] winit 백엔드 생성 실패 — 기본 백엔드로 진행한다: {e}");
+            return;
+        }
+    };
+    if let Err(e) = slint::platform::set_platform(Box::new(backend)) {
+        eprintln!("[unim-keymap-studio] 백엔드 등록 실패 — 기본 백엔드로 진행한다: {e}");
+    }
+}
+
+/// fontconfig 로 실제 설치된 한글 글꼴 이름을 얻는다.
+#[cfg(target_os = "linux")]
+fn linux_korean_font_family() -> Option<String> {
+    fc_match_family(":lang=ko")
+}
+
+/// fontconfig 패턴에 맞는 첫 글꼴 이름.
+#[cfg(target_os = "linux")]
+fn fc_match_family(pattern: &str) -> Option<String> {
+    let out = std::process::Command::new("fc-match")
+        .args(["-f", "%{family}", pattern])
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let first = stdout.split(',').next().unwrap_or("").trim();
+    (!first.is_empty()).then(|| first.to_string())
+}
+
+const USAGE: &str = "Usage: unim-keymap-studio [OPTION]
+
+View and edit UNIM keyboard layout profiles.
+
+Options:
+  -h, --help     Print usage and exit
+  -V, --version  Print version and exit
+";
+
+/// 명령줄 옵션. 창을 띄우기 전에 처리한다.
+fn handle_args() -> Option<std::process::ExitCode> {
+    let arg = std::env::args().nth(1)?;
+    match arg.as_str() {
+        "-h" | "--help" => {
+            print!("{USAGE}");
+            Some(std::process::ExitCode::SUCCESS)
+        }
+        "-V" | "--version" => {
+            println!("unim-keymap-studio {}", env!("CARGO_PKG_VERSION"));
+            Some(std::process::ExitCode::SUCCESS)
+        }
+        other => {
+            eprintln!("unim-keymap-studio: unknown option '{other}'\n\n{USAGE}");
+            Some(std::process::ExitCode::from(2))
+        }
+    }
+}
+
+fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
+    if let Some(code) = handle_args() {
+        return Ok(code);
+    }
+    unim_keymap_common::init_locale();
+    let locale = unim_keymap_common::detect_locale();
+    rust_i18n::set_locale(locale);
+
+    // 백엔드는 winit + skia(작은 한글 획 힌팅). 사용자가 SLINT_BACKEND 를 지정했으면 따른다.
+    if std::env::var("SLINT_BACKEND").is_err() {
+        std::env::set_var("SLINT_BACKEND", "winit-skia");
+        #[cfg(target_os = "linux")]
+        install_backend_with_app_id();
+    }
+
+    let ui = StudioWindow::new()?;
+
+    #[cfg(target_os = "linux")]
+    ui.set_ui_font_family(
+        linux_korean_font_family()
+            .unwrap_or_else(|| "Noto Sans CJK KR".to_string())
+            .into(),
+    );
+    #[cfg(target_os = "linux")]
+    if let Some(mono) = fc_match_family("monospace") {
+        ui.set_mono_font_family(mono.into());
+    }
+    // Windows: 라틴 문자는 Segoe UI, 한글은 시스템 대체 글꼴(맑은 고딕)로 그린다. 맑은 고딕을
+    // 기본 글꼴로 두면 역슬래시(U+005C)가 ₩ 로 그려져 자판의 역슬래시 키와 규칙 표시가
+    // 틀려 보인다. 고정폭은 Consolas.
+    #[cfg(windows)]
+    {
+        ui.set_ui_font_family("Segoe UI".into());
+        ui.set_mono_font_family("Consolas".into());
+    }
+
+    // 첫 컴포넌트 생성 뒤에 골라야 한다. 빈 문자열은 원문(한국어).
+    let _ = slint::select_bundled_translation(if locale == "ko" { "" } else { "en" });
+
+    let _app = app::install(&ui);
+    ui.run()?;
+    Ok(std::process::ExitCode::SUCCESS)
 }

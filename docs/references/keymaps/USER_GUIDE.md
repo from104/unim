@@ -200,7 +200,7 @@ UNIM이 시스템 언어에 맞춰 적절한 쪽을 골라 보여줍니다.
 
 #### 5.2.1 GUI 설정 다이얼로그
 
-설정 앱(`unim-settings`)의 "일반" 페이지에서 한국어 자판을 선택하면 그 자판의 rule_sets 그룹이 자동으로 나타납니다. 각 옵션마다 토글 스위치 + `description` 툴팁이 보이며, 켜고 끌 때 즉시 데몬에 반영됩니다.
+설정 앱(`unim-settings`)의 "자판" 페이지에서 한국어 자판을 선택하면 그 자판의 「자판 옵션」 카드에 자동으로 나타납니다. 각 옵션마다 토글 스위치 + `description` 툴팁이 보이며, 켜고 끌 때 즉시 데몬에 반영됩니다.
 
 #### 5.2.2 CLI 명령
 
@@ -493,7 +493,7 @@ rule_sets:
 
 **Q. 사용자가 자판 옵션을 GUI로 켜고 끌 수 있나요?**
 
-네. 설정 앱(`unim-settings`)의 "일반" 페이지에서 자판을 선택하면 그 자판이 정의한 rule_sets가 토글 스위치로 자동 노출됩니다. CLI(`unim-cli config set korean-active-rule-sets ...`)로도 가능합니다. 자세한 내용은 §5.2 참고.
+네. 설정 앱(`unim-settings`)의 "자판" 페이지에서 자판을 선택하면 그 자판이 정의한 rule_sets가 토글 스위치로 자동 노출됩니다. CLI(`unim-cli config set korean-active-rule-sets ...`)로도 가능합니다. 자세한 내용은 §5.2 참고.
 
 ---
 

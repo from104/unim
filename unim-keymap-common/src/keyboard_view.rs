@@ -72,28 +72,7 @@ const HEAT_LEVELS: [&str; 5] = [
     "kbv-heat-5",
 ];
 
-/// QWERTY 기준 ASCII 키 → (row, col) 매핑.
-/// 숫자열 끝(index 13)에 backslash(`\`/`|`) 가 저장된다 (UNIM 키맵 데이터 규약).
-pub fn qwerty_position(byte: u8) -> Option<(u8, u8)> {
-    let b = byte.to_ascii_lowercase();
-    const ROW0: &[u8] = b"`1234567890-=\\";
-    const ROW1: &[u8] = b"qwertyuiop[]";
-    const ROW2: &[u8] = b"asdfghjkl;'";
-    const ROW3: &[u8] = b"zxcvbnm,./";
-    if let Some(i) = ROW0.iter().position(|&c| c == b) {
-        return Some((0, i as u8));
-    }
-    if let Some(i) = ROW1.iter().position(|&c| c == b) {
-        return Some((1, i as u8));
-    }
-    if let Some(i) = ROW2.iter().position(|&c| c == b) {
-        return Some((2, i as u8));
-    }
-    if let Some(i) = ROW3.iter().position(|&c| c == b) {
-        return Some((3, i as u8));
-    }
-    None
-}
+pub use crate::keyboard_widget::qwerty_position;
 
 /// 키 한 칸의 정의 — 위에서 아래, 왼쪽에서 오른쪽 순서로 배치.
 struct KeyDef {

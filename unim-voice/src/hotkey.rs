@@ -11,6 +11,7 @@
 //! KeyCode → VK 는 `KeyCode::from_win32_vk` 를 0..=255 로 거꾸로 찾는다(새 표 없음).
 //! 출력은 조합마다 한 줄: `hotkey\t<조합>\tok` 또는 `hotkey\t<조합>\tfail <win32 오류 코드>`.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::time::SystemTime;
 
@@ -175,11 +176,26 @@ fn register_all(registered: &mut Vec<i32>, keys: &[String]) -> (Vec<String>, Vec
     (ok, failed)
 }
 
+/// 허브가 알린 "넣을 칸 있음"(`voice_gate`). 허브가 안 알리면(옛 허브·연결 전) 막지 않는다.
+static TARGET_READY: AtomicBool = AtomicBool::new(true);
+/// 듣는 중·인식 중인가. 그때의 단축키는 끄기라 늘 통과한다. 모델 읽는 중(Loading)은 아니다 —
+/// 그때 받은 토글은 읽기가 끝난 뒤 켜기로 처리되기 때문이다.
+static VOICE_ACTIVE: AtomicBool = AtomicBool::new(false);
+
+pub fn set_target_ready(ready: bool) {
+    TARGET_READY.store(ready, Ordering::SeqCst);
+}
+
+pub fn set_voice_active(active: bool) {
+    VOICE_ACTIVE.store(active, Ordering::SeqCst);
+}
+
 /// 단축키 스레드를 띄운다. `tx` 로 `Toggle` 을 보내고, 등록할 때마다 `on_status(ok, failed)` 를 부른다
 /// (시작 직후 한 번, 그 뒤 설정이 바뀌어 다시 등록할 때마다).
 pub fn spawn(
     tx: Sender<Msg>,
     on_status: Box<dyn Fn(Vec<String>, Vec<HotkeyFailure>) + Send>,
+    on_blocked: Box<dyn Fn() + Send>,
 ) -> Result<Hotkeys, String> {
     let (id_tx, id_rx) = mpsc::channel::<u32>();
     std::thread::Builder::new()
@@ -197,7 +213,15 @@ pub fn spawn(
             while unsafe { GetMessageW(&mut msg, None, 0, 0) }.0 > 0 {
                 match msg.message {
                     WM_HOTKEY => {
-                        let _ = tx.send(Msg::Cmd(Cmd::Toggle));
+                        let ready = TARGET_READY.load(Ordering::SeqCst);
+                        let active = VOICE_ACTIVE.load(Ordering::SeqCst);
+                        if crate::pipe_logic::hotkey_passes(ready, active) {
+                            let _ = tx.send(Msg::Cmd(Cmd::Toggle));
+                        } else {
+                            eprintln!("unim-voice: 넣을 칸이 없어 단축키 켜기 무시");
+                            // 파이프 쓰기가 막혀도 단축키 스레드가 서지 않게 따로 보낸다.
+                            on_blocked();
+                        }
                     }
                     WM_TIMER => {
                         crate::logfile::maybe_rotate();

@@ -53,24 +53,43 @@ global Tokens {
 // ── 카드: 그룹 컨테이너. 라이트=그림자, 다크=테두리 ──
 component Card inherits Rectangle {
     in property <string> title;
-    background: Palette.control-background;
-    border-radius: Tokens.radius-card;
-    border-width: Tokens.is-dark ? 1px : 0px;
-    border-color: Palette.border;
-    drop-shadow-blur: Tokens.is-dark ? 0px : 12px;
-    drop-shadow-color: #00000018;
-    drop-shadow-offset-y: 2px;
-    VerticalLayout {
-        padding: Tokens.space-4;
-        spacing: Tokens.space-1;
-        if root.title != "": Text {
-            text: root.title;
-            font-size: Tokens.font-title;
-            font-weight: 700;
-            color: Palette.foreground;
+    // 검색 중(질의 있음)에는 모든 설정 페이지의 카드가 한꺼번에 나온다. 행(SettingRow)이
+    // 전부 접힌 카드는 통째로 접어, 맞는 항목이 있는 카드만 남긴다. 행이 아닌 안내문·
+    // 버튼 줄은 각 카드에서 `if Search.query == ""` 로 검색 중에 빠진다.
+    // 접힌 카드 몫의 간격이 쌓이지 않도록, 검색 중에는 페이지 간격을 0 으로 두고 카드가
+    // 스스로 아래 여백을 가진다.
+    property <bool> search-empty: Search.query != "" && body.preferred-height < 1px;
+    clip: true;
+    visible: !root.search-empty;
+    min-height: root.search-empty ? 0px : wrap.min-height;
+    max-height: root.search-empty ? 0px : wrap.max-height;
+    wrap := VerticalLayout {
+        padding-bottom: Search.query != "" ? Tokens.space-4 : 0px;
+        Rectangle {
+            background: Palette.control-background;
+            border-radius: Tokens.radius-card;
+            border-width: Tokens.is-dark ? 1px : 0px;
+            border-color: Palette.border;
+            drop-shadow-blur: Tokens.is-dark ? 0px : 12px;
+            drop-shadow-color: #00000018;
+            drop-shadow-offset-y: 2px;
+            VerticalLayout {
+                padding: Tokens.space-4;
+                spacing: Tokens.space-1;
+                if root.title != "": Text {
+                    text: root.title;
+                    font-size: Tokens.font-title;
+                    font-weight: 700;
+                    color: Palette.foreground;
+                }
+                if root.title != "": Rectangle { height: Tokens.space-2; } // 헤더-첫행 간격
+                // 검색 중에는 행 간격을 없앤다 — 접힌 행 사이 간격이 남아 빈 카드를 못 가려내지 않게.
+                body := VerticalLayout {
+                    spacing: Search.query != "" ? 0px : Tokens.space-1;
+                    @children
+                }
+            }
         }
-        if root.title != "": Rectangle { height: Tokens.space-2; } // 헤더-첫행 간격
-        @children
     }
 }
 
@@ -424,10 +443,10 @@ export component SettingsWindow inherits Window {
     preferred-width: 760px;
     preferred-height: 640px;
     min-width: 620px;
-    min-height: 540px;
+    min-height: 600px;
     background: Palette.background;
 
-    // ── 일반 ──
+    // ── 자판·입력 동작·키·전환 페이지 속성 ──
     in-out property <[string]> korean-layouts;
     in-out property <int> korean-layout-index;
     // 선택된 한글 자판 프로필이 선언한 규칙 세트(겹받침 확장 등) — 자판 변경 시 재구성.
@@ -753,9 +772,12 @@ export component SettingsWindow inherits Window {
                     key-pressed(event) => {
                         if event.text == Key.UpArrow {
                             root.current-page = Math.max(0, root.current-page - 1);
+                            content-scroll.viewport-y = 0;
                             accept
                         } else if event.text == Key.DownArrow {
-                            root.current-page = Math.min(5, root.current-page + 1);
+                            // 음성 입력(9)은 지원 환경에서만 사이드바에 있다 — 없으면 알림(8)이 끝.
+                            root.current-page = Math.min(root.voice-supported ? 9 : 8, root.current-page + 1);
+                            content-scroll.viewport-y = 0;
                             accept
                         } else {
                             reject
@@ -767,49 +789,73 @@ export component SettingsWindow inherits Window {
                         // 페이지 전환용 NavItem 묶음(위)과 사이드바 하단 고정 [도움말]
                         // 사이를 스페이서로 벌린다. NavItem 은 "현재 페이지" 의미론이라
                         // 외부 브라우저를 여는 도움말을 여기 섞으면 안 된다(위 nav-scope
-                        // 의 Math.min(5, ...) 상한도 함께 깨진다).
+                        // 의 ↑↓ 상한도 함께 깨진다).
                         VerticalLayout {
                             vertical-stretch: 0;
                             spacing: Tokens.space-1;
                             alignment: start;
+                            // 페이지 전환 시 포커스를 사이드바로 강제 이동하지 않는다(nav-scope.focus() 없음).
+                            // 그래야 콘텐츠 영역의 LineEdit 에 클릭·Tab 으로 진입할 수 있다.
+                            // 번호는 위 ↑↓ 이동 순서와 같아야 한다(음성 입력은 맨 끝·조건부).
                             NavItem {
-                                label: @tr("일반");
+                                label: @tr("자판");
                                 selected: root.current-page == 0;
                                 focused: root.current-page == 0 && nav-scope.has-focus;
-                                // nav-scope.focus() 제거: 페이지 전환 후 포커스를 사이드바로
-                                // 강제 이동하지 않는다. 이래야 콘텐츠 영역의 LineEdit에
-                                // 마우스 클릭 또는 Tab 으로 진입할 수 있다.
-                                clicked => { root.current-page = 0; }
+                                clicked => { root.current-page = 0; content-scroll.viewport-y = 0; }
+                            }
+                            NavItem {
+                                label: @tr("입력 동작");
+                                selected: root.current-page == 1;
+                                focused: root.current-page == 1 && nav-scope.has-focus;
+                                clicked => { root.current-page = 1; content-scroll.viewport-y = 0; }
+                            }
+                            NavItem {
+                                label: @tr("키·전환");
+                                selected: root.current-page == 2;
+                                focused: root.current-page == 2 && nav-scope.has-focus;
+                                clicked => { root.current-page = 2; content-scroll.viewport-y = 0; }
+                            }
+                            NavItem {
+                                label: @tr("접근성");
+                                selected: root.current-page == 3;
+                                focused: root.current-page == 3 && nav-scope.has-focus;
+                                clicked => { root.current-page = 3; content-scroll.viewport-y = 0; }
                             }
                             NavItem {
                                 label: @tr("오타 교정");
-                                selected: root.current-page == 1;
-                                focused: root.current-page == 1 && nav-scope.has-focus;
-                                clicked => { root.current-page = 1; }
+                                selected: root.current-page == 4;
+                                focused: root.current-page == 4 && nav-scope.has-focus;
+                                clicked => { root.current-page = 4; content-scroll.viewport-y = 0; }
                             }
                             NavItem {
                                 label: @tr("억제 단어");
-                                selected: root.current-page == 2;
-                                focused: root.current-page == 2 && nav-scope.has-focus;
-                                clicked => { root.current-page = 2; }
+                                selected: root.current-page == 5;
+                                focused: root.current-page == 5 && nav-scope.has-focus;
+                                clicked => { root.current-page = 5; content-scroll.viewport-y = 0; }
                             }
                             NavItem {
                                 label: @tr("자동 교정 사전");
-                                selected: root.current-page == 3;
-                                focused: root.current-page == 3 && nav-scope.has-focus;
-                                clicked => { root.current-page = 3; }
+                                selected: root.current-page == 6;
+                                focused: root.current-page == 6 && nav-scope.has-focus;
+                                clicked => { root.current-page = 6; content-scroll.viewport-y = 0; }
                             }
                             NavItem {
                                 label: @tr("한자 사용자 사전");
-                                selected: root.current-page == 4;
-                                focused: root.current-page == 4 && nav-scope.has-focus;
-                                clicked => { root.current-page = 4; }
+                                selected: root.current-page == 7;
+                                focused: root.current-page == 7 && nav-scope.has-focus;
+                                clicked => { root.current-page = 7; content-scroll.viewport-y = 0; }
                             }
                             NavItem {
                                 label: @tr("알림");
-                                selected: root.current-page == 5;
-                                focused: root.current-page == 5 && nav-scope.has-focus;
-                                clicked => { root.current-page = 5; }
+                                selected: root.current-page == 8;
+                                focused: root.current-page == 8 && nav-scope.has-focus;
+                                clicked => { root.current-page = 8; content-scroll.viewport-y = 0; }
+                            }
+                            if root.voice-supported: NavItem {
+                                label: @tr("음성 입력");
+                                selected: root.current-page == 9;
+                                focused: root.current-page == 9 && nav-scope.has-focus;
+                                clicked => { root.current-page = 9; content-scroll.viewport-y = 0; }
                             }
                         }
                         // 스페이서 — 아래 [도움말] 을 사이드바 바닥에 고정한다.
@@ -833,12 +879,23 @@ export component SettingsWindow inherits Window {
                     padding-right: Tokens.space-6;
                     padding-top: Tokens.space-6;
                     padding-bottom: Tokens.space-6;
-                    spacing: Tokens.space-4;
+                    // 검색 중에는 0 — 간격은 카드가 스스로 가진다(Card 주석 참고).
+                    spacing: Search.query != "" ? 0px : Tokens.space-4;
                     alignment: start;
 
-                    // ── 페이지 0: 일반 ──
-                    if root.current-page == 0: Card {
-                        title: @tr("입력기");
+                    // 검색 중 안내 — 결과가 현재 페이지가 아니라 모든 설정 페이지에서 모인다.
+                    if Search.query != "": VerticalLayout {
+                        padding-bottom: Tokens.space-4;
+                        Text {
+                            text: @tr("모든 설정 페이지에서 찾은 항목입니다. 검색어를 지우면 현재 페이지로 돌아갑니다.");
+                            font-size: Tokens.font-caption;
+                            wrap: word-wrap;
+                            color: Tokens.caption-color;
+                        }
+                    }
+                    // ── 페이지 0: 자판 ──
+                    if (root.current-page == 0 || Search.query != ""): Card {
+                        title: @tr("자판");
                         SettingRow {
                             title: @tr("한글 자판");
                             description: @tr("한글 입력 시 사용할 자판 배열을 선택합니다.");
@@ -852,7 +909,7 @@ export component SettingsWindow inherits Window {
                         }
                         // 순아래 자판 선택 시 접근성 추천 배지 — Shift 를 거의 쓰지
                         // 않아 한 손·고정키(sticky keys) 사용자에게 유리함을 안내.
-                        if root.korean-noshift-selected: Rectangle {
+                        if root.korean-noshift-selected && Search.query == "": Rectangle {
                             background: Palette.accent-background.with-alpha(Tokens.is-dark ? 0.22 : 0.12);
                             border-radius: Tokens.radius-chip;
                             HorizontalLayout {
@@ -892,6 +949,10 @@ export component SettingsWindow inherits Window {
                                 selected => { root.auto-save(); }
                             }
                         }
+                    }
+                    // ── 페이지 1: 입력 동작 ──
+                    if (root.current-page == 1 || Search.query != ""): Card {
+                        title: @tr("입력 동작");
                         SettingRow {
                             title: @tr("한글 확정 단위");
                             description: @tr("한글 조합을 음절마다 확정할지, 단어 단위로 모아 확정할지 선택합니다. 스마트는 앱에 따라 자동 선택합니다(MS Word 등은 단어 단위). 터미널(ghostty·GNOME Terminal 등)·XIM·ibus 호환 경로에서는 안전을 위해 항상 음절 단위로 동작합니다.");
@@ -949,7 +1010,7 @@ export component SettingsWindow inherits Window {
                         }
                     }
                     // ── 자판 옵션: 선택된 한글 자판 프로필의 규칙 세트 (동적) ──
-                    if root.current-page == 0 && root.rule-set-items.length > 0: Card {
+                    if (root.current-page == 0 || Search.query != "") && root.rule-set-items.length > 0: Card {
                         title: @tr("자판 옵션");
                         for item[i] in root.rule-set-items: SettingRow {
                             title: item.name;
@@ -962,7 +1023,7 @@ export component SettingsWindow inherits Window {
                         }
                     }
                     // ── 모아치기(모아 입력) — 지원 자판에서만 조작 가능 ──
-                    if root.current-page == 0 && root.moachigi-supported: Card {
+                    if (root.current-page == 0 || Search.query != "") && root.moachigi-supported: Card {
                         title: @tr("모아치기 (모아 입력)");
                         SettingRow {
                             title: @tr("모아치기 사용");
@@ -1012,7 +1073,8 @@ export component SettingsWindow inherits Window {
                             }
                         }
                     }
-                    if root.current-page == 0: Card {
+                    // ── 페이지 2: 키·전환 ──
+                    if (root.current-page == 2 || Search.query != ""): Card {
                         title: @tr("키 설정");
                         SettingRow {
                             title: @tr("한/영 토글 키");
@@ -1037,7 +1099,7 @@ export component SettingsWindow inherits Window {
                             }
                         }
                     }
-                    if root.current-page == 0: Card {
+                    if (root.current-page == 2 || Search.query != ""): Card {
                         title: @tr("자동 영문 전환");
                         SettingRow {
                             title: @tr("자동 영문 전환 사용");
@@ -1069,9 +1131,9 @@ export component SettingsWindow inherits Window {
                         }
                     }
                     // ── 앱별 강제 모드 — 특정 앱에서 항상 지정 모드로 시작 ──
-                    if root.current-page == 0: Card {
+                    if (root.current-page == 2 || Search.query != ""): Card {
                         title: @tr("앱별 강제 모드");
-                        Text {
+                        if Search.query == "": Text {
                             text: root.wiz-platform-windows
                                 ? @tr("특정 앱에서 항상 지정한 모드로 시작하도록 규칙을 정합니다. 앱 패턴은 실행 파일 이름에 대한 부분 일치이며 대소문자를 가리지 않습니다. 예: kakaotalk, hwp.exe. 규칙은 앱을 켜고 처음 입력란에 들어갈 때 한 번 적용됩니다. '모드 공유'가 '앱별 분리'일 때 효과가 큽니다.")
                                 : @tr("특정 앱에서 항상 지정한 모드로 시작하도록 규칙을 정합니다. 앱 패턴은 창 식별자(window_id)나 클라이언트 이름에 대한 부분 일치입니다. 예: firefox, org.gnome. '모드 공유'가 '앱별 분리'일 때 효과가 큽니다.");
@@ -1079,10 +1141,10 @@ export component SettingsWindow inherits Window {
                             wrap: word-wrap;
                             color: Tokens.caption-color;
                         }
-                        Rectangle { height: Tokens.space-2; }
+                        if Search.query == "": Rectangle { height: Tokens.space-2; }
                         // 각 규칙 = 한 행(앱 패턴 + 모드 콤보 + 삭제). 행마다 교차 배경·라운드로
                         // 시각 분리(행/열 구분, UX 원칙). 삭제 시 스크롤 위치는 ScrollView 가 보존.
-                        for item[i] in root.app-rule-items: Rectangle {
+                        for item[i] in Search.query == "" ? root.app-rule-items : []: Rectangle {
                             background: Palette.alternate-background;
                             border-radius: Tokens.radius-chip;
                             HorizontalLayout {
@@ -1110,8 +1172,8 @@ export component SettingsWindow inherits Window {
                                 }
                             }
                         }
-                        Rectangle { height: Tokens.space-2; }
-                        HorizontalLayout {
+                        if Search.query == "": Rectangle { height: Tokens.space-2; }
+                        if Search.query == "": HorizontalLayout {
                             Button {
                                 text: @tr("규칙 추가");
                                 accessible-label: @tr("앱별 강제 모드 규칙 추가");
@@ -1120,16 +1182,17 @@ export component SettingsWindow inherits Window {
                             Rectangle { horizontal-stretch: 1; }
                         }
                     }
-                    if root.current-page == 0: Card {
+                    // ── 페이지 3: 접근성 ──
+                    if (root.current-page == 3 || Search.query != ""): Card {
                         title: @tr("접근성");
-                        Text {
+                        if Search.query == "": Text {
                             text: @tr("원클릭 프리셋으로 접근성 관련 설정을 한 번에 맞출 수 있습니다. 적용 후 아래 개별 항목에서 세부 조정도 가능합니다.");
                             font-size: Tokens.font-caption;
                             wrap: word-wrap;
                             color: Tokens.caption-color;
                         }
-                        Rectangle { height: Tokens.space-2; }
-                        HorizontalLayout {
+                        if Search.query == "": Rectangle { height: Tokens.space-2; }
+                        if Search.query == "": HorizontalLayout {
                             spacing: Tokens.space-2;
                             Button {
                                 text: @tr("한 손 사용");
@@ -1143,13 +1206,13 @@ export component SettingsWindow inherits Window {
                             }
                             Rectangle { horizontal-stretch: 1; }
                         }
-                        Text {
+                        if Search.query == "": Text {
                             text: @tr("‘한 손 사용’: 세벌식 순아래 자판 + 비수정자 토글키 + 모아치기 끔 + 자동반복 억제.  ‘넉넉한 타이밍’: 자동반복 억제 + 오타 교정 판정 시간 확대 + 모아치기 조합창을 넉넉하게(지원 자판).");
                             font-size: Tokens.font-caption;
                             wrap: word-wrap;
                             color: Tokens.caption-color;
                         }
-                        Rectangle { height: Tokens.space-2; }
+                        if Search.query == "": Rectangle { height: Tokens.space-2; }
                         SettingRow {
                             title: @tr("한/영 전환 소리 알림");
                             description: @tr("한/영을 전환할 때 짧은 비프음(한글=높은 음 2번, 영문=낮은 음 1번)으로 현재 모드를 알립니다. 화면을 보지 않고도 모드를 확인할 수 있습니다.");
@@ -1171,16 +1234,16 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
-                    // ── 음성 입력 — 토글 단축키 ──
-                    if root.current-page == 0 && root.voice-supported: Card {
+                    // ── 페이지 9: 음성 입력 (voice-supported 일 때만 사이드바에 표시, 맨 끝) ──
+                    if (root.current-page == 9 || Search.query != "") && root.voice-supported: Card {
                         title: @tr("음성 입력");
-                        Text {
+                        if Search.query == "": Text {
                             text: @tr("지정한 키를 누르면 음성 입력을 켜거나 끕니다. 비워 두면 사용하지 않습니다. Ctrl+Shift+Insert 처럼 수정자 조합도 쓸 수 있으며, 한글·영문 모드와 관계없이 동작하고 이 키는 앱으로 전달되지 않습니다.");
                             font-size: Tokens.font-caption;
                             wrap: word-wrap;
                             color: Tokens.caption-color;
                         }
-                        Text {
+                        if Search.query == "": Text {
                             visible: root.voice-module-missing;
                             text: @tr("음성 입력 모듈이 설치돼 있지 않아요 (unim-voice MSI)");
                             font-size: Tokens.font-caption;
@@ -1268,25 +1331,25 @@ export component SettingsWindow inherits Window {
                             }
                         }
                         // ── 인식 모델 파일 받기·지우기 (동의 후에만 받는다) ──
-                        Text {
+                        if Search.query == "": Text {
                             text: Tr.voice-models-title;
                             font-size: Tokens.font-body;
                             font-weight: 600;
                             color: Palette.foreground;
                         }
-                        Text {
+                        if Search.query == "": Text {
                             text: Tr.voice-models-desc;
                             font-size: Tokens.font-caption;
                             wrap: word-wrap;
                             color: Tokens.caption-color;
                         }
-                        if root.voice-models-note != "": Text {
+                        if root.voice-models-note != "" && Search.query == "": Text {
                             text: root.voice-models-note;
                             font-size: Tokens.font-caption;
                             wrap: word-wrap;
                             color: Tokens.caption-color;
                         }
-                        if root.voice-models-banner != "": Rectangle {
+                        if root.voice-models-banner != "" && Search.query == "": Rectangle {
                             background: Palette.alternate-background;
                             border-radius: Tokens.radius-nav;
                             min-height: banner-hl.preferred-height;
@@ -1309,7 +1372,7 @@ export component SettingsWindow inherits Window {
                                 }
                             }
                         }
-                        for row in root.voice-model-rows: Rectangle {
+                        for row in Search.query == "" ? root.voice-model-rows : []: Rectangle {
                             min-height: vm-hl.preferred-height;
                             vm-hl := HorizontalLayout {
                                 padding-top: Tokens.space-2;
@@ -1384,8 +1447,8 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
-                    // ── 페이지 1: 오타 교정 ──
-                    if root.current-page == 1: Card {
+                    // ── 페이지 4: 오타 교정 ──
+                    if (root.current-page == 4 || Search.query != ""): Card {
                         SettingRow {
                             title: @tr("자동 오타 교정(AutoTypeFix) 사용");
                             description: @tr("한/영 전환을 깜빡한 오타를 자동으로 교정합니다.");
@@ -1398,16 +1461,16 @@ export component SettingsWindow inherits Window {
                     }
                     // 교정 강도 프리셋 — 임계값·단어 길이·감지창을 한 번에 세팅해
                     // 평면 노출로 인한 인지부하를 줄인다(progressive disclosure).
-                    if root.current-page == 1: Card {
+                    if (root.current-page == 4 || Search.query != ""): Card {
                         title: @tr("교정 강도");
-                        Text {
+                        if Search.query == "": Text {
                             text: @tr("미리 준비된 강도를 고르면 임계값·단어 길이·감지창이 한 번에 맞춰집니다. 세부 값은 아래 '고급 설정'에서 조정할 수 있습니다.");
                             font-size: Tokens.font-caption;
                             wrap: word-wrap;
                             color: Tokens.caption-color;
                         }
-                        Rectangle { height: Tokens.space-2; }
-                        HorizontalLayout {
+                        if Search.query == "": Rectangle { height: Tokens.space-2; }
+                        if Search.query == "": HorizontalLayout {
                             spacing: Tokens.space-2;
                             Button {
                                 text: @tr("보수적");
@@ -1430,7 +1493,7 @@ export component SettingsWindow inherits Window {
                             Rectangle { horizontal-stretch: 1; }
                         }
                     }
-                    if root.current-page == 1: Card {
+                    if (root.current-page == 4 || Search.query != ""): Card {
                         title: @tr("교정 방향");
                         SettingRow {
                             title: @tr("정방향");
@@ -1457,9 +1520,9 @@ export component SettingsWindow inherits Window {
                     }
                     // 토글 단축키 — 지정 키로 오타 교정을 즉시 켜고 끈다. 오타 교정이
                     // 꺼져 있어도 다시 켜는 용도이므로 atf-enabled 로 비활성화하지 않는다.
-                    if root.current-page == 1: Card {
+                    if (root.current-page == 4 || Search.query != ""): Card {
                         title: @tr("토글 단축키");
-                        Text {
+                        if Search.query == "": Text {
                             text: @tr("지정한 키를 누르면 오타 교정을 즉시 켜거나 끕니다. 비워 두면 사용하지 않습니다. Shift+F9 처럼 수정자 조합도 쓸 수 있습니다.");
                             font-size: Tokens.font-caption;
                             wrap: word-wrap;
@@ -1500,7 +1563,7 @@ export component SettingsWindow inherits Window {
                         }
                     }
                     // 고급 설정 접이식 토글 — 세부 임계값·옵션을 기본 숨김.
-                    if root.current-page == 1: Card {
+                    if (root.current-page == 4 || Search.query != ""): Card {
                         SettingRow {
                             title: @tr("고급 설정");
                             description: @tr("임계값·감지창·세부 옵션을 직접 조정합니다. 대부분은 위 '교정 강도' 프리셋으로 충분합니다.");
@@ -1511,7 +1574,7 @@ export component SettingsWindow inherits Window {
                             }
                         }
                     }
-                    if root.current-page == 1 && root.atf-advanced-expanded: Card {
+                    if (root.current-page == 4 && root.atf-advanced-expanded) || Search.query != "": Card {
                         title: @tr("임계값");
                         SettingRow {
                             title: @tr("한글 음절 임계값");
@@ -1598,7 +1661,7 @@ export component SettingsWindow inherits Window {
                             }
                         }
                     }
-                    if root.current-page == 1 && root.atf-advanced-expanded: Card {
+                    if (root.current-page == 4 && root.atf-advanced-expanded) || Search.query != "": Card {
                         title: @tr("옵션");
                         SettingRow {
                             title: @tr("영어 단어는 교정 건너뛰기");
@@ -1647,7 +1710,7 @@ export component SettingsWindow inherits Window {
                     }
                     // 기본값으로 복원 — Config::default() 로 되돌리고 5초 되돌리기 토스트
                     // 노출(실수 복구 경로 보장, WCAG 3.3.4).
-                    if root.current-page == 1: Card {
+                    if (root.current-page == 4 || Search.query != ""): Card {
                         SettingRow {
                             title: @tr("기본값으로 복원");
                             description: @tr("오타 교정 관련 설정을 처음 상태로 되돌립니다. 되돌린 뒤 5초 안에 다시 취소할 수 있습니다.");
@@ -1659,14 +1722,14 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
-                    // ── 페이지 2: 억제 단어 ──
-                    if root.current-page == 2: Text {
+                    // ── 페이지 5: 억제 단어 ──
+                    if root.current-page == 5: Text {
                         text: @tr("자동 교정에서 제외할(억제) 단어 목록입니다. 변경 즉시 적용됩니다.");
                         font-size: Tokens.font-caption;
                         wrap: word-wrap;
                         color: Tokens.caption-color;
                     }
-                    if root.current-page == 2 && root.atf-bl-corrupt-text != "": Card {
+                    if root.current-page == 5 && root.atf-bl-corrupt-text != "": Card {
                         title: @tr("단어 파일을 읽을 수 없습니다");
                         Text {
                             text: root.atf-bl-corrupt-text;
@@ -1685,7 +1748,7 @@ export component SettingsWindow inherits Window {
                             }
                         }
                     }
-                    if root.current-page == 2: Card {
+                    if root.current-page == 5: Card {
                         StandardListView {
                             min-height: 280px;
                             model: root.blacklist-model;
@@ -1714,14 +1777,14 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
-                    // ── 페이지 3: 자동 교정 사전 ──
-                    if root.current-page == 3: Text {
+                    // ── 페이지 6: 자동 교정 사전 ──
+                    if root.current-page == 6: Text {
                         text: @tr("역방향 교정에서 영문으로 보존할 단어입니다. 변경 즉시 적용됩니다.");
                         font-size: Tokens.font-caption;
                         wrap: word-wrap;
                         color: Tokens.caption-color;
                     }
-                    if root.current-page == 3: Card {
+                    if root.current-page == 6: Card {
                         title: @tr("단어 추가");
                         SettingRow {
                             title: @tr("단어");
@@ -1754,7 +1817,7 @@ export component SettingsWindow inherits Window {
                             }
                         }
                     }
-                    if root.current-page == 3 && root.atf-ud-corrupt-text != "": Card {
+                    if root.current-page == 6 && root.atf-ud-corrupt-text != "": Card {
                         title: @tr("단어 파일을 읽을 수 없습니다");
                         Text {
                             text: root.atf-ud-corrupt-text;
@@ -1773,7 +1836,7 @@ export component SettingsWindow inherits Window {
                             }
                         }
                     }
-                    if root.current-page == 3: Card {
+                    if root.current-page == 6: Card {
                         StandardListView {
                             min-height: 220px;
                             model: root.userdict-model;
@@ -1789,16 +1852,16 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
-                    // ── 페이지 4: 한자 사용자 사전 (HANJA_USERDICT_SPEC §6) ──
+                    // ── 페이지 7: 한자 사용자 사전 (HANJA_USERDICT_SPEC §6) ──
                     // 접근성: 한글 칸 Enter → 한자 칸, 한자·뜻 칸 Enter → 유효하면 바로 저장,
                     // 검증 메시지는 칸 아래에 문장으로, 삭제는 확인 없이 되돌리기 토스트.
-                    if root.current-page == 4: Text {
+                    if root.current-page == 7: Text {
                         text: @tr("내가 등록한 한자를 한자 변환 후보 맨 앞에 올립니다. 변경 즉시 적용됩니다.");
                         font-size: Tokens.font-caption;
                         wrap: word-wrap;
                         color: Tokens.caption-color;
                     }
-                    if root.current-page == 4 && root.hanja-corrupt: Card {
+                    if root.current-page == 7 && root.hanja-corrupt: Card {
                         title: Tr.hd-corrupt-title;
                         Text {
                             text: root.hanja-corrupt-text;
@@ -1823,7 +1886,7 @@ export component SettingsWindow inherits Window {
                             }
                         }
                     }
-                    if root.current-page == 4 && !root.hanja-corrupt: Card {
+                    if root.current-page == 7 && !root.hanja-corrupt: Card {
                         title: root.hanja-editing ? @tr("한자 항목 수정") : @tr("한자 항목 추가");
                         SettingRow {
                             title: @tr("한글(읽기)");
@@ -1916,7 +1979,7 @@ export component SettingsWindow inherits Window {
                             }
                         }
                     }
-                    if root.current-page == 4 && !root.hanja-corrupt: Card {
+                    if root.current-page == 7 && !root.hanja-corrupt: Card {
                         title: root.hanja-count-text;
                         StandardListView {
                             min-height: 280px;
@@ -1935,16 +1998,16 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
-                    // ── 페이지 5: 알림 (상황 알림/토스트, NOTIFY_SPEC) ──
-                    if root.current-page == 5: Card {
+                    // ── 페이지 8: 알림 (상황 알림/토스트, NOTIFY_SPEC) ──
+                    if (root.current-page == 8 || Search.query != ""): Card {
                         title: @tr("상황 알림");
-                        Text {
+                        if Search.query == "": Text {
                             text: @tr("자동 교정 발동·비밀번호 칸 진입 같은 입력기 상황을 짧은 알림으로 알립니다. 포커스를 가져가지 않고 자동으로 사라집니다.");
                             font-size: Tokens.font-caption;
                             wrap: word-wrap;
                             color: Tokens.caption-color;
                         }
-                        Rectangle { height: Tokens.space-2; }
+                        if Search.query == "": Rectangle { height: Tokens.space-2; }
                         SettingRow {
                             title: @tr("상황 알림 사용");
                             description: @tr("끄면 아래 이벤트가 모두 알림을 내지 않습니다.");
@@ -2007,7 +2070,7 @@ export component SettingsWindow inherits Window {
                             }
                         }
                     }
-                    if root.current-page == 5: Card {
+                    if (root.current-page == 8 || Search.query != ""): Card {
                         title: @tr("알림 이벤트");
                         SettingRow {
                             title: @tr("자동 교정됨");

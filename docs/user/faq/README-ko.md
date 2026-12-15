@@ -284,7 +284,7 @@ explorer "$env:APPDATA\unim\layouts"
 ```
 
 - 명령줄 도구 `unim-cli` 는 **Windows 설치본에 들어 있지 않다.** 그래서 위의 `validate` / `set` 같은 CLI 검증·활성화 명령은 Windows에서 쓸 수 없다.
-- 자판 선택은 **설정 창 → 일반 탭 → 자판** 에서 한다.
+- 자판 선택은 **설정 창 → 「자판」 페이지** 에서 한다.
 - 사용자 자판은 Windows 쪽에서 아직 손이 덜 탄 영역이다. 자판이 목록에 안 보이면 JSON 문법 오류일 가능성이 높으니, 리눅스 쪽에서 먼저 `unim-cli config layout validate` 로 검증한 파일을 가져오는 편이 확실하다.
 <!-- @endplatform -->
 
@@ -462,7 +462,7 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/popup
   정확도, 오타 히트맵을 측정해 어떤 키에서 실수가 많은지 보여 준다.
 
 두 도구는 동일한 5행 키보드 위젯을 공유하므로 보이는 자판 모양이 일관된다. 단축키는
-[사용자 매뉴얼 §5.6](../user-guide/README-ko.md#56-자판-도구-keymap-studio--typing-practice) 참고.
+[사용자 매뉴얼 §5.11](../user-guide/README-ko.md#511-자판-도구-keymap-studio--typing-practice) 참고.
 
 ---
 <!-- @endplatform -->
@@ -484,7 +484,7 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/popup
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**🪟 Windows** — **설정 창 → 일반 탭 → 모아치기** 의 슬라이더로 조정한다. 명령줄 도구 `unim-cli` 는 Windows 설치본에 없으므로 CLI로는 못 바꾸고, 대신 `%APPDATA%\unim\config.yaml` 을 직접 고쳐도 된다(약 2초 뒤 반영).
+**🪟 Windows** — **설정 창 → 「자판」 페이지 → 모아치기 (모아 입력)** 의 슬라이더로 조정한다. 명령줄 도구 `unim-cli` 는 Windows 설치본에 없으므로 CLI로는 못 바꾸고, 대신 `%APPDATA%\unim\config.yaml` 을 직접 고쳐도 된다(약 2초 뒤 반영).
 <!-- @endplatform -->
 
 ## Q20. 키를 오래 누르면 글자가 여러 번 입력돼요.
@@ -717,7 +717,7 @@ sudo apt remove 'unim*'
 
 | 항목 | 리눅스 | Windows |
 |------|--------|---------|
-| 설정 창 | 설정 앱 (`unim-settings`) | 설정 앱 (`unim-settings.exe`) — 일반 / 오타 교정 / 억제 단어 / 자동 교정 사전 4탭 |
+| 설정 창 | 설정 앱 (`unim-settings`) | 설정 앱 (`unim-settings.exe`) — 자판 / 입력 동작 / 키·전환 / 접근성 / 오타 교정 / 억제 단어 / 자동 교정 사전 / 한자 사용자 사전 / 알림 9페이지(음성 입력 지원 빌드는 음성 입력 포함 10페이지) |
 | 설정 반영 | 데몬이 즉시 전파 | 설정 창에서 바꾸면 즉시, 파일을 직접 고치면 약 2초 뒤 |
 | 명령줄 도구 `unim-cli` | 있음 | **없음** (설치본에 포함되지 않음) |
 | 자판 스튜디오 · 타자 연습 | 있음 | **없음** |

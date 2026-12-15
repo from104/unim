@@ -277,8 +277,12 @@ mod tests {
     fn layout_user_path_is_under_config() {
         // 환경에 따라 None일 수 있으나 Some이면 unim/layouts/X.json 형태여야 함
         if let Some(p) = layout_user_path("my_layout") {
-            let s = p.to_string_lossy();
-            assert!(s.ends_with("unim/layouts/my_layout.json"), "got {s}");
+            // 경로 구분자가 OS 마다 달라(Windows 는 `\\`) 성분 단위로 비교한다.
+            assert!(
+                p.ends_with(std::path::Path::new("unim").join("layouts").join("my_layout.json")),
+                "got {}",
+                p.display()
+            );
         }
     }
 
