@@ -1,6 +1,6 @@
 //! 키보드 위젯 공용 헬퍼 — 셀 통계(`KeyStat`)와 라벨 조회(`cell_label_at`).
 //!
-//! 실제 키보드 위젯은 [`crate::keyboard_view::KeyboardView`] 가 그린다(studio·typing 공용).
+//! 실제 키보드 위젯은 각 앱이 그린다(Slint). 옛 GTK 위젯은 `gtk` 기능의 `keyboard_view`.
 //! 이 모듈은 그 위젯과 typing-practice 통계 코어가 함께 쓰는 작은 값 타입·헬퍼만 둔다.
 
 use unim::keystroke::profile::LayoutRows;
@@ -66,4 +66,27 @@ mod tests {
         assert_eq!(cell_label_at(&rows, 0, 5), "");
         assert_eq!(cell_label_at(&rows, 7, 0), "");
     }
+}
+
+/// QWERTY 기준 ASCII 키 → (row, col) 매핑.
+/// 숫자열 끝(index 13)에 backslash(`\`/`|`) 가 저장된다 (UNIM 키맵 데이터 규약).
+pub fn qwerty_position(byte: u8) -> Option<(u8, u8)> {
+    let b = byte.to_ascii_lowercase();
+    const ROW0: &[u8] = b"`1234567890-=\\";
+    const ROW1: &[u8] = b"qwertyuiop[]";
+    const ROW2: &[u8] = b"asdfghjkl;'";
+    const ROW3: &[u8] = b"zxcvbnm,./";
+    if let Some(i) = ROW0.iter().position(|&c| c == b) {
+        return Some((0, i as u8));
+    }
+    if let Some(i) = ROW1.iter().position(|&c| c == b) {
+        return Some((1, i as u8));
+    }
+    if let Some(i) = ROW2.iter().position(|&c| c == b) {
+        return Some((2, i as u8));
+    }
+    if let Some(i) = ROW3.iter().position(|&c| c == b) {
+        return Some((3, i as u8));
+    }
+    None
 }

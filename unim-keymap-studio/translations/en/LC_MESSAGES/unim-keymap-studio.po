@@ -1,0 +1,484 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: unim-keymap-studio\n"
+"POT-Creation-Date: 2026-12-15 00:00+0900\n"
+"PO-Revision-Date: 2026-12-15 00:00+0900\n"
+"Last-Translator: UNIM\n"
+"Language-Team: English\n"
+"Language: en\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "StudioWindow"
+msgid "UNIM 키맵 스튜디오"
+msgstr "UNIM Keymap Studio"
+
+msgctxt "StudioWindow"
+msgid "자판"
+msgstr "Layout"
+
+msgctxt "StudioWindow"
+msgid "한글"
+msgstr "Korean"
+
+msgctxt "StudioWindow"
+msgid "영문"
+msgstr "English"
+
+msgctxt "StudioWindow"
+msgid "초성 (Cho)"
+msgstr "Choseong (Cho)"
+
+msgctxt "StudioWindow"
+msgid "중성 (Jung)"
+msgstr "Jungseong (Jung)"
+
+msgctxt "StudioWindow"
+msgid "종성 (Jong)"
+msgstr "Jongseong (Jong)"
+
+msgctxt "StudioWindow"
+msgid "기본"
+msgstr "Basic"
+
+msgctxt "tab"
+msgid "자판"
+msgstr "Keymap"
+
+msgctxt "StudioWindow"
+msgid "조합"
+msgstr "Combos"
+
+msgctxt "StudioWindow"
+msgid "확장"
+msgstr "Extended"
+
+msgctxt "StudioWindow"
+msgid "빌트인 자판입니다 — 편집 후 '다른 이름으로 저장'으로만 보관됩니다"
+msgstr "Built-in layout — use 'Save As' to keep your changes"
+
+msgctxt "StudioWindow"
+msgid "언어 및 종류"
+msgstr "Language and type"
+
+msgctxt "StudioWindow"
+msgid "언어"
+msgstr "Language"
+
+msgctxt "StudioWindow"
+msgid "자판 유형 (예 2bul, 3bul, qwerty)"
+msgstr "Layout type (e.g. 2bul, 3bul, qwerty)"
+
+msgctxt "StudioWindow"
+msgid "이름과 표시"
+msgstr "Name and display"
+
+msgctxt "StudioWindow"
+msgid "식별자 (name)"
+msgstr "Identifier (name)"
+
+msgctxt "StudioWindow"
+msgid "표시 이름 (한국어)"
+msgstr "Display name (Korean)"
+
+msgctxt "StudioWindow"
+msgid "표시 이름 (English)"
+msgstr "Display name (English)"
+
+msgctxt "StudioWindow"
+msgid "상속 자판 (inherits)"
+msgstr "Inherits layout"
+
+msgctxt "StudioWindow"
+msgid "메타데이터"
+msgstr "Metadata"
+
+msgctxt "StudioWindow"
+msgid "저자"
+msgstr "Author"
+
+msgctxt "StudioWindow"
+msgid "버전"
+msgstr "Version"
+
+msgctxt "StudioWindow"
+msgid "라이선스"
+msgstr "License"
+
+msgctxt "StudioWindow"
+msgid "설명 (한국어)"
+msgstr "Description (Korean)"
+
+msgctxt "StudioWindow"
+msgid "설명 (English)"
+msgstr "Description (English)"
+
+msgctxt "StudioWindow"
+msgid "태그 (쉼표 구분)"
+msgstr "Tags (comma separated)"
+
+msgctxt "StudioWindow"
+msgid "고급"
+msgstr "Advanced"
+
+msgctxt "StudioWindow"
+msgid "모아치기 (v3) 지원"
+msgstr "Supports moachigi (v3)"
+
+msgctxt "StudioWindow"
+msgid "켜면 schema_version=3 으로 저장됩니다"
+msgstr "Turning this on saves as schema_version=3"
+
+msgctxt "StudioWindow"
+msgid "키를 클릭하면 위쪽(Shift)·아래쪽(평문) 글자를 편집할 수 있습니다"
+msgstr "Click a key to edit its upper (Shift) and lower (plain) characters"
+
+msgctxt "StudioWindow"
+msgid "초성 조합 (Cho)"
+msgstr "Choseong combinations (Cho)"
+
+msgctxt "StudioWindow"
+msgid "추가"
+msgstr "Add"
+
+msgctxt "StudioWindow"
+msgid "등록된 조합이 없습니다"
+msgstr "No combinations registered"
+
+msgctxt "StudioWindow"
+msgid "편집"
+msgstr "Edit"
+
+msgctxt "StudioWindow"
+msgid "삭제"
+msgstr "Remove"
+
+msgctxt "StudioWindow"
+msgid "중성 조합 (Jung)"
+msgstr "Jungseong combinations (Jung)"
+
+msgctxt "StudioWindow"
+msgid "종성 조합 (Jong)"
+msgstr "Jongseong combinations (Jong)"
+
+msgctxt "StudioWindow"
+msgid "규칙 세트 (Rule Sets)"
+msgstr "Rule sets"
+
+msgctxt "StudioWindow"
+msgid "새 규칙 세트"
+msgstr "New rule set"
+
+msgctxt "StudioWindow"
+msgid "UNIM 설정 앱의 규칙 선택이 적용 중입니다"
+msgstr "The UNIM Settings app's rule choice applies"
+
+msgctxt "StudioWindow"
+msgid "이 자판이 사용 중이면 설정 앱의 규칙 세트 선택이 아래 활성 설정보다 우선합니다 (읽기 전용 안내)"
+msgstr "While this layout is active, the rule set choice in the Settings app overrides the activation below (read-only note)"
+
+msgctxt "StudioWindow"
+msgid "등록된 규칙 세트가 없습니다"
+msgstr "No rule sets registered"
+
+msgctxt "StudioWindow"
+msgid "접기"
+msgstr "Collapse"
+
+msgctxt "StudioWindow"
+msgid "펼치기"
+msgstr "Expand"
+
+msgctxt "badge"
+msgid "활성"
+msgstr "active"
+
+msgctxt "badge"
+msgid "비활성"
+msgstr "inactive"
+
+msgctxt "StudioWindow"
+msgid "활성"
+msgstr "Active"
+
+msgctxt "StudioWindow"
+msgid "조합 추가…"
+msgstr "Add combination…"
+
+msgctxt "StudioWindow"
+msgid "키 메타데이터 (이 세트 한정)"
+msgstr "Key metadata (this set only)"
+
+msgctxt "StudioWindow"
+msgid "키 메타 추가…"
+msgstr "Add key meta…"
+
+msgctxt "StudioWindow"
+msgid "전역 키 메타데이터 (Key Meta)"
+msgstr "Global key metadata"
+
+msgctxt "StudioWindow"
+msgid "활성 규칙 세트의 키 메타가 전역보다 우선합니다"
+msgstr "An active rule set's key metadata takes precedence over global"
+
+msgctxt "StudioWindow"
+msgid "새 키 메타"
+msgstr "New key meta"
+
+msgctxt "StudioWindow"
+msgid "등록된 키 메타가 없습니다"
+msgstr "No key metadata registered"
+
+msgctxt "StudioWindow"
+msgid "자판 선택 (언어 > 출처 > 자판명)"
+msgstr "Pick a layout (Language > Source > Name)"
+
+msgctxt "StudioWindow"
+msgid "저장"
+msgstr "Save"
+
+msgctxt "StudioWindow"
+msgid "다른 이름으로 저장"
+msgstr "Save As"
+
+msgctxt "StudioWindow"
+msgid "사용법과 단축키 (F1)"
+msgstr "Help and shortcuts (F1)"
+
+msgctxt "StudioWindow"
+msgid "UNIM 설정 열기"
+msgstr "Open UNIM settings"
+
+msgctxt "StudioWindow"
+msgid "메뉴"
+msgstr "Menu"
+
+msgctxt "StudioWindow"
+msgid "새 자판 만들기"
+msgstr "New layout"
+
+msgctxt "StudioWindow"
+msgid "현재 자판 복제"
+msgstr "Duplicate current layout"
+
+msgctxt "StudioWindow"
+msgid "원본으로 복원"
+msgstr "Revert"
+
+msgctxt "StudioWindow"
+msgid "JSON으로 내보내기…"
+msgstr "Export to JSON…"
+
+msgctxt "StudioWindow"
+msgid "JSON 가져오기…"
+msgstr "Import JSON…"
+
+msgctxt "StudioWindow"
+msgid "사용자 자판 폴더 열기"
+msgstr "Open user layouts folder"
+
+msgctxt "StudioWindow"
+msgid "사용법과 단축키"
+msgstr "Help and shortcuts"
+
+msgctxt "StudioWindow"
+msgid "파일 선택 창이 열려 있습니다. 그 창에서 고르거나 닫으면 계속합니다."
+msgstr "A file chooser is open. Pick a file there or close it to continue."
+
+msgctxt "StudioWindow"
+msgid "취소"
+msgstr "Cancel"
+
+msgctxt "StudioWindow"
+msgid "새 식별자 (name)"
+msgstr "New identifier (name)"
+
+msgctxt "StudioWindow"
+msgid "적용"
+msgstr "Apply"
+
+msgctxt "StudioWindow"
+msgid "위쪽 (Shift)"
+msgstr "Upper (Shift)"
+
+msgctxt "StudioWindow"
+msgid "아래쪽 (평문)"
+msgstr "Lower (plain)"
+
+msgctxt "StudioWindow"
+msgid "두벌식에서는 엔진이 1행(숫자 행)을 읽지 않아 편집할 수 없습니다"
+msgstr "In 2-beol layouts the engine ignores row 1 (the number row), so it cannot be edited"
+
+msgctxt "StudioWindow"
+msgid "한글 자모 빠른 선택"
+msgstr "Hangul jamo quick pick"
+
+msgctxt "StudioWindow"
+msgid "스코프"
+msgstr "Scope"
+
+msgctxt "StudioWindow"
+msgid "자모"
+msgstr "Jamo"
+
+msgctxt "StudioWindow"
+msgid "위쪽에 채우기"
+msgstr "Fill upper"
+
+msgctxt "StudioWindow"
+msgid "아래쪽에 채우기"
+msgstr "Fill lower"
+
+msgctxt "StudioWindow"
+msgid "조합 추가"
+msgstr "Add combination"
+
+msgctxt "StudioWindow"
+msgid "조합 편집"
+msgstr "Edit combination"
+
+msgctxt "StudioWindow"
+msgid "확인"
+msgstr "OK"
+
+msgctxt "StudioWindow"
+msgid "첫 번째 자모"
+msgstr "First jamo"
+
+msgctxt "StudioWindow"
+msgid "두 번째 자모"
+msgstr "Second jamo"
+
+msgctxt "StudioWindow"
+msgid "결과 자모"
+msgstr "Result jamo"
+
+msgctxt "StudioWindow"
+msgid "같은 스코프 자모만 사용할 수 있습니다"
+msgstr "Only jamo of the same scope are allowed"
+
+msgctxt "StudioWindow"
+msgid "규칙 세트 추가"
+msgstr "Add rule set"
+
+msgctxt "StudioWindow"
+msgid "규칙 세트 편집"
+msgstr "Edit rule set"
+
+msgctxt "StudioWindow"
+msgid "이름"
+msgstr "Name"
+
+msgctxt "StudioWindow"
+msgid "키 메타데이터"
+msgstr "Key metadata"
+
+msgctxt "StudioWindow"
+msgid "키 식별자"
+msgstr "Key identifier"
+
+msgctxt "StudioWindow"
+msgid "vowel_combine_head (룰 A)"
+msgstr "vowel_combine_head (rule A)"
+
+msgctxt "StudioWindow"
+msgid "미설정"
+msgstr "Unset"
+
+msgctxt "StudioWindow"
+msgid "context_alt 사용 (룰 B)"
+msgstr "Use context_alt (rule B)"
+
+msgctxt "StudioWindow"
+msgid "조건 (when)"
+msgstr "Condition (when)"
+
+msgctxt "StudioWindow"
+msgid "비어 있음 (empty)"
+msgstr "empty"
+
+msgctxt "StudioWindow"
+msgid "조합 중 (composing)"
+msgstr "composing"
+
+msgctxt "StudioWindow"
+msgid "초성만 (choseong_only)"
+msgstr "choseong_only"
+
+msgctxt "StudioWindow"
+msgid "중성만 (jungseong_only)"
+msgstr "jungseong_only"
+
+msgctxt "StudioWindow"
+msgid "초성+중성 (cho_jung_filled)"
+msgstr "cho_jung_filled"
+
+msgctxt "StudioWindow"
+msgid "종성 채워짐 (jongseong_filled)"
+msgstr "jongseong_filled"
+
+msgctxt "StudioWindow"
+msgid "마지막=초성 (last_is_cho)"
+msgstr "last_is_cho"
+
+msgctxt "StudioWindow"
+msgid "마지막=중성 (last_is_jung)"
+msgstr "last_is_jung"
+
+msgctxt "StudioWindow"
+msgid "마지막=종성 (last_is_jong)"
+msgstr "last_is_jong"
+
+msgctxt "StudioWindow"
+msgid "변환 (to)"
+msgstr "Transform (to)"
+
+msgctxt "StudioWindow"
+msgid "폴백 (fallback)"
+msgstr "Fallback"
+
+msgctxt "StudioWindow"
+msgid "조건(when)이 참이면 변환(to) 자모를, 아니면 폴백(fallback) 글자를 입력합니다"
+msgstr "When the condition (when) holds, the target (to) jamo is entered; otherwise the fallback character is"
+
+msgctxt "StudioWindow"
+msgid "헤더 좌측 드롭다운에서 자판을 고르고, 네 탭(기본·자판·조합·확장)에서 편집합니다. 빌트인 자판은 '다른 이름으로 저장'으로만 보관할 수 있습니다."
+msgstr "Pick a layout from the header dropdown, then edit it across the four tabs (Basic, Keymap, Combos, Extended). Built-in layouts can only be kept via 'Save As'."
+
+msgctxt "StudioWindow"
+msgid "이 도움말"
+msgstr "This help"
+
+msgctxt "StudioWindow"
+msgid "JSON 내보내기"
+msgstr "Export JSON"
+
+msgctxt "StudioWindow"
+msgid "JSON 가져오기"
+msgstr "Import JSON"
+
+msgctxt "StudioWindow"
+msgid "탭 전환 (기본·자판·조합·확장)"
+msgstr "Switch tabs (Basic/Keymap/Combos/Extended)"
+
+msgctxt "StudioWindow"
+msgid "변경 사항이 저장되지 않았습니다"
+msgstr "You have unsaved changes"
+
+msgctxt "StudioWindow"
+msgid "저장하고 계속"
+msgstr "Save and continue"
+
+msgctxt "StudioWindow"
+msgid "버리고 계속"
+msgstr "Discard and continue"
+
+msgctxt "StudioWindow"
+msgid "저장하지 않은 변경 사항이 있습니다. 계속하기 전에 저장하시겠습니까?"
+msgstr "You have unsaved changes. Save them before continuing?"
+
+msgctxt "StudioWindow"
+msgid "새 이름"
+msgstr "New name"
