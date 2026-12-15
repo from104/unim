@@ -189,18 +189,24 @@ fn dbg_log_voice(msg: &str) {
 /// (`ApplicationFrameHost.exe`)가 소유한 전경 창. 남의 창이면 엉뚱한 창을 알리게 되므로 0(모름)을
 /// 보낸다. 허브는 0 을 "포커스 모름"으로 보고 커밋하지 않는다.
 fn voice_focus_hwnd(focus_win: HWND) -> u64 {
-    use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
-    use windows::Win32::UI::WindowsAndMessaging::{
-        GetAncestor, GetForegroundWindow, GetWindowThreadProcessId, GA_ROOT,
-    };
+    use windows::Win32::UI::WindowsAndMessaging::{GetAncestor, GA_ROOT};
     unsafe {
         let root = if focus_win.0.is_null() { HWND::default() } else { GetAncestor(focus_win, GA_ROOT) };
         if !root.0.is_null() {
             return root.0 as u64;
         }
+        foreground_if_ours().map_or(0, |fg| fg.0 as u64)
+    }
+}
+
+/// 전경 창이 이 TSF 연결(스레드·프로세스·UWP 프레임 호스트)의 것이면 그 창.
+fn foreground_if_ours() -> Option<HWND> {
+    use windows::Win32::System::Threading::{GetCurrentProcessId, GetCurrentThreadId};
+    use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+    unsafe {
         let fg = GetForegroundWindow();
         if fg.0.is_null() {
-            return 0;
+            return None;
         }
         let mut fg_pid = 0u32;
         let fg_tid = GetWindowThreadProcessId(fg, Some(&mut fg_pid));
@@ -208,11 +214,47 @@ fn voice_focus_hwnd(focus_win: HWND) -> u64 {
         let same_process = fg_pid != 0 && fg_pid == GetCurrentProcessId();
         // 프로세스 이름 조회(OpenProcess)는 앞의 두 조건이 모두 아닐 때만 한다.
         let base = if same_thread || same_process { None } else { process_basename_for_hwnd(fg) };
-        if voice_fg_owner_ok(same_thread, same_process, base.as_deref()) {
-            fg.0 as u64
-        } else {
-            0
+        voice_fg_owner_ok(same_thread, same_process, base.as_deref()).then_some(fg)
+    }
+}
+
+/// 입력기 전환 판정 — 전경 창이 이 스레드 것이거나, 이 스레드의 포커스 창이 전경 창 아래에 있다
+/// (UWP: `ApplicationFrameHost` 의 틀 창 아래 CoreWindow). 같은 프로세스의 다른 UI 스레드·배경 앱의
+/// 비활성화는 여기 걸리지 않는다 — 그 스레드의 `GetFocus()` 는 비어 있다.
+fn ime_switch_foreground() -> bool {
+    use windows::Win32::System::Threading::GetCurrentThreadId;
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        FindWindowExW, GetAncestor, GetForegroundWindow, GetWindowThreadProcessId, GA_ROOT,
+    };
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.0.is_null() {
+            return false;
         }
+        if GetWindowThreadProcessId(fg, None) == GetCurrentThreadId() {
+            return true;
+        }
+        let focus = GetFocus();
+        if !focus.0.is_null() && GetAncestor(focus, GA_ROOT) == fg {
+            return true;
+        }
+        // UWP: 전경은 ApplicationFrameHost 의 틀 창이고 이 스레드의 CoreWindow 가 그 자식이다. 문서 없는 화면이나
+        // 틀의 입력 받는 창이 Win32 포커스를 쥔 동안에는 GetFocus() 가 비어 있어 자식을 직접 찾는다.
+        let me = GetCurrentThreadId();
+        let mut after: Option<HWND> = None;
+        while let Ok(core) =
+            FindWindowExW(Some(fg), after, w!("Windows.UI.Core.CoreWindow"), PCWSTR::null())
+        {
+            if core.0.is_null() {
+                break;
+            }
+            if GetWindowThreadProcessId(core, None) == me {
+                return true;
+            }
+            after = Some(core);
+        }
+        false
     }
 }
 
@@ -1327,6 +1369,16 @@ impl ITfTextInputProcessorEx_Impl for UnimTextService_Impl {
             }
         }
 
+        // 음성(Windows): 문서 없는 전경 창에서 UNIM 으로 돌아왔다 — 입력기 전환으로 숨긴 막대를 되살린다
+        // (문서가 있으면 위 `focus` 가 같은 일을 한다).
+        if crate::voice_commit::enabled()
+            && unsafe { thread_mgr.GetFocus() }.is_err()
+            && ime_switch_foreground()
+        {
+            dbg_log_voice("ActivateEx(문서 없음) → blur ime_on");
+            self.popup_ipc.lock().unwrap().send_ime_switch(false);
+        }
+
         crate::dll_add_ref();
         Ok(())
     }
@@ -1343,10 +1395,22 @@ impl ITfTextInputProcessor_Impl for UnimTextService_Impl {
         // Deactivate 진입부에서 명시적으로 Hide 를 송신한다.
         self.popup_ipc.lock().unwrap().hide();
         // 음성(Windows): 이 스레드는 더 이상 포커스 주인이 아니다.
+        // 전경 창이 이 스레드(프로세스) 것인 채로 비활성화되면 사용자가 입력기를 바꾼 것이다
+        // (Win+Space — VM 실측 2026-12-15. 작업 표시줄 입력 표시기 클릭은 전경이 셸이라 못 잡을 수 있다, 미실측)
+        // — 허브가 듣기를 멈추고 작은 막대를 숨긴다.
+        // 앱 종료·배경 스레드의 늦은 비활성화는 전경이 이미 남의 창이라 blur 로만 간다(VM 실측 2026-12-15:
+        // WinForms 창 닫기 → ime_off=false).
         if crate::voice_commit::enabled() {
             *self.voice_doc.lock().unwrap() = None;
             crate::voice_commit::set_active(false);
-            self.popup_ipc.lock().unwrap().send_blur();
+            let ime_off = ime_switch_foreground();
+            dbg_log_voice(&format!("Deactivate → blur ime_off={ime_off}"));
+            let mut popup = self.popup_ipc.lock().unwrap();
+            if ime_off {
+                popup.send_ime_switch(true);
+            } else {
+                popup.send_blur();
+            }
         }
         // I8 — 접근성 UI element 도 함께 종료(thread_mgr 아직 유효한 이 시점에).
         self.end_ui_elements();

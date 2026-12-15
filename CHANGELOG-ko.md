@@ -8,6 +8,10 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ## [Unreleased]
 
+### 수정됨
+
+- Windows: 다른 입력기로 바꿔도 음성 입력 막대가 남고 듣기가 이어지던 문제 수정. 입력기 전환 시 듣기 중단·작은 막대 숨김, UNIM 으로 돌아오면 다시 표시
+
 ## [0.5.0] 2026-12-14
 
 ### 추가됨

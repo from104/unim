@@ -116,8 +116,16 @@ pub mod voice_wire {
             #[serde(default)]
             doc: u64,
         },
-        /// TSF→허브: 포커스가 문서 없음으로 감.
-        Blur,
+        /// TSF→허브: 포커스가 문서 없음으로 감. 두 표시는 참일 때만 실린다(옛 허브·옛 DLL 과 같은 바이트).
+        /// `ime_off`=이 스레드가 전경인 채로 UNIM 이 비활성화됐다(입력기 전환 — `Deactivate`) — 허브는
+        /// 듣기를 멈추고 작은 막대를 숨긴다. `ime_on`=문서 없는 전경 창에서 UNIM 이 다시 활성화됐다
+        /// (`ActivateEx`) — 숨겨 둔 막대를 되살린다(문서가 있으면 `focus` 가 같은 일을 한다).
+        Blur {
+            #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+            ime_off: bool,
+            #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+            ime_on: bool,
+        },
         /// TSF→허브 / 허브→음성: 삽입 결과.
         CommitAck {
             #[serde(default)]
@@ -775,7 +783,10 @@ mod tests {
                 VoiceMsg::Focus { hwnd: 123456, password: false, doc: 77 },
                 r#"{"v":1,"pid":4242,"seq":3,"cmd":"focus","hwnd":123456,"password":false,"doc":77}"#,
             ),
-            (VoiceMsg::Blur, r#"{"v":1,"pid":4242,"seq":3,"cmd":"blur"}"#),
+            (
+                VoiceMsg::Blur { ime_off: false, ime_on: false },
+                r#"{"v":1,"pid":4242,"seq":3,"cmd":"blur"}"#,
+            ),
             (
                 VoiceMsg::CommitAck { id: 17, committed: false, reason: "password".into() },
                 r#"{"v":1,"pid":4242,"seq":3,"cmd":"commit_ack","id":17,"committed":false,"reason":"password"}"#,
@@ -852,6 +863,26 @@ mod tests {
         }
     }
 
+    /// `blur.ime_off` — 거짓은 옛 줄과 같은 바이트, 참은 필드가 붙는다. 옛 허브는 모르는 필드를 무시한다.
+    #[test]
+    fn voice_blur_ime_switch_golden_and_old_reader() {
+        for (ime_off, golden) in [
+            (true, r#"{"v":1,"pid":4242,"seq":3,"cmd":"blur","ime_off":true}"#),
+            (false, r#"{"v":1,"pid":4242,"seq":3,"cmd":"blur","ime_on":true}"#),
+        ] {
+            let frame = VoiceFrame::new(4242, 3, VoiceMsg::Blur { ime_off, ime_on: !ime_off });
+            assert_eq!(frame.to_line(), golden);
+            assert_eq!(serde_json::from_str::<VoiceFrame>(golden).unwrap(), frame);
+            // 0.5.0 허브·음성 프로세스의 단위 변형 `Blur` 도 이 줄을 그냥 blur 로 읽는다.
+            #[derive(Debug, Deserialize, PartialEq)]
+            #[serde(tag = "cmd", rename_all = "snake_case")]
+            enum Old {
+                Blur,
+            }
+            assert_eq!(serde_json::from_str::<Old>(golden).unwrap(), Old::Blur);
+        }
+    }
+
     #[test]
     fn voice_cmds_list_matches_enum_tags() {
         let cases = voice_cases();
@@ -879,7 +910,7 @@ mod tests {
         assert_eq!(f.msg, VoiceMsg::HotkeyStatus { ok: vec![], failed: vec![] });
         let f: VoiceFrame =
             serde_json::from_str(r#"{"v":1,"cmd":"blur","pid":1,"seq":2,"extra":1}"#).unwrap();
-        assert_eq!(f.msg, VoiceMsg::Blur);
+        assert_eq!(f.msg, VoiceMsg::Blur { ime_off: false, ime_on: false });
     }
 
     #[test]

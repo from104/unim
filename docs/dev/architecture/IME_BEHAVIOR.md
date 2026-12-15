@@ -196,6 +196,18 @@ Insert·Shift+Insert(붙여넣기)·Ctrl+Insert(복사)·Ctrl+Alt+Shift+Insert �
   인식이든 Esc·단축키·막대로 끈 뒤의 마무리든)에는 `key_interrupt` 와 무관하게 늘 지켜, 앞 칸에서 한 말이 새로 누른
   칸에 들어가지 않게 그 구간을 버린다(`voice_logic::focus_move_should_stop`, Linux `voice_client::focus_move_should_stop`
   과 같은 규칙 — `stopping` 은 보지 않는다).
+  **입력기 전환**(Windows, 2026-12-15): 다른 입력기로 바꾸면 TSF `Deactivate` 가 `blur{ime_off:true}` 를 보낸다 — 전경 창이
+  그 스레드 것이거나 그 스레드의 포커스 창이 전경 창 아래(UWP)일 때만이라 앱 종료·배경 스레드·같은 프로세스의 다른 UI 스레드의
+  비활성화는 일반 blur 다. 허브는 보낸 프로세스가 전경 창 주인인지 다시 보고(`ime_signal_owner_ok` — UWP 틀 창이면 그 아래
+  CoreWindow 의 주인일 때만. 포커스 주인의 `ime_off` 는 바꾸자마자 다른 창으로 옮겨 가도 받는다), 300ms 유예
+  (`voice_logic::ImeAwayGate`, 잇단 신호는 처음 것에서 잰다) 안에 focus 가 오지 않으면 듣는 중·처리 중 음성을 `key_interrupt`·
+  `stopping` 과 무관하게 버리고 포커스를 비우며 작은 막대를 숨긴다. 숨긴 동안 단축키 등으로 듣기에 들어가면 곧바로 버린다.
+  결과·안내 큰 막대도 띄우지 않는다(단축키를 못 쓴다는 안내만 예외). 전경 창 주인이 보낸 다음 focus, 또는 문서 없는 전경 창에서
+  UNIM 이 다시 활성화될 때의 `blur{ime_on:true}`(`ActivateEx`)가 막대를 되살린다. 유예가 지났지만 주기 점검 전에 돌아온
+  경우는 막대를 건드리지 않고 듣던 것만 버린다.
+  못 잡는 경우: 앱별 입력기 설정에서 다른 입력기 앱으로 옮겨 가기(UNIM 의 `Deactivate` 가 오지 않는다), UNIM 이 아닌
+  입력기로 Windows 가 시작된 직후(허브는 UNIM 으로 본다), 작업 표시줄 입력 표시기 클릭(전경이 셸일 수 있다, 미실측).
+  다른 입력기를 쓰는 동안 음성 단축키를 누르면 음성 쪽이 켜졌다가 곧바로 버려져 신호음이 난다.
 
 #### 3.13.1 모델이 없을 때와 모델 받기 (0.5.0)
 

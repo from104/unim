@@ -482,6 +482,53 @@ impl FocusMoveGuard {
     }
 }
 
+/// 입력기 전환(`blur{ime_off}`) 판정 — 유예([`FOCUS_OUT_GRACE`]) 안에 `focus` 가 다시 오면 없던 일로 친다
+/// (앱이 TSF 를 껐다 켜는 비활성화→활성화 한 쌍에 듣기가 끊기지 않게). 유예가 지나면 "UNIM 이 지금 입력기가
+/// 아니다"로 굳히고, 다음 `focus`(어느 연결이든 — UNIM 이 그 스레드에서 다시 활성) 때 푼다.
+#[derive(Debug, Default)]
+pub struct ImeAwayGate {
+    pending: Option<Instant>,
+    away: bool,
+}
+
+impl ImeAwayGate {
+    pub fn on_ime_off(&mut self, now: Instant) {
+        // 여러 스레드가 잇달아 비활성화돼도 유예는 처음 것에서 잰다.
+        if !self.away {
+            self.pending.get_or_insert(now + FOCUS_OUT_GRACE);
+        }
+    }
+
+    /// `focus`(또는 문서 없는 재활성화) 도착 — 후보를 지운다. 숨기지 않고 곧바로 되돌아온다.
+    /// 반환: (유예가 이미 지난 후보였다 = 듣기는 버려야 함, 숨겨 둔 상태였다 = 작은 막대를 되살림).
+    /// 유예가 지났어도 `away` 를 거치지 않아 막대가 깜박이거나 톱니 패널이 닫히지 않는다.
+    pub fn on_focus(&mut self, now: Instant) -> (bool, bool) {
+        let expired = self.pending.take().is_some_and(|deadline| now >= deadline);
+        (expired, std::mem::replace(&mut self.away, false))
+    }
+
+    /// 주기 점검 — 유예가 끝나 막 "입력기 아님"으로 굳었으면 `true`.
+    pub fn on_tick(&mut self, now: Instant) -> bool {
+        if self.pending.is_some_and(|deadline| now >= deadline) {
+            self.pending = None;
+            self.away = true;
+            true
+        } else {
+            false
+        }
+    }
+
+    pub fn is_away(&self) -> bool {
+        self.away
+    }
+}
+
+/// 입력기를 바꿔 UNIM 이 빠졌을 때 음성을 멈춰야 하는지 — 멈춤 설정(`key_interrupt`)과 무관하다.
+/// 받아쓴 글을 넣을 곳이 없으니 듣는 중·인식 중이면 모두 버린다.
+pub fn ime_off_should_stop(state: &str) -> bool {
+    state == voice_wire::state::LISTENING || state == voice_wire::state::PROCESSING
+}
+
 /// 커밋 게이트 판정 입력.
 pub struct GateInput {
     pub has_focus: bool,
@@ -652,6 +699,47 @@ mod tests {
         assert!(!focus_move_should_stop(state::LISTENING, false));
         assert!(!focus_move_should_stop(state::IDLE, true));
         assert!(!focus_move_should_stop(state::LOADING, true));
+    }
+
+    #[test]
+    fn ime_away_gate_hides_after_grace_and_focus_restores() {
+        let t0 = Instant::now();
+        let mut g = ImeAwayGate::default();
+        // 비활성화→곧바로 재활성화(focus) 한 쌍은 없던 일.
+        g.on_ime_off(t0);
+        assert_eq!(g.on_focus(t0 + Duration::from_millis(50)), (false, false));
+        assert!(!g.on_tick(t0 + FOCUS_OUT_GRACE));
+        // 유예가 지난 뒤(점검 전) 돌아온 것은 듣기만 버리고 막대는 그대로.
+        g.on_ime_off(t0);
+        assert_eq!(g.on_focus(t0 + FOCUS_OUT_GRACE), (true, false));
+        assert!(!g.is_away());
+        assert!(!g.is_away());
+        // 유예 전 점검은 아직 아님, 유예가 지나면 한 번만 굳는다.
+        g.on_ime_off(t0);
+        assert!(!g.on_tick(t0 + Duration::from_millis(100)));
+        assert!(g.on_tick(t0 + FOCUS_OUT_GRACE));
+        assert!(g.is_away());
+        assert!(!g.on_tick(t0 + FOCUS_OUT_GRACE * 3));
+        // 잇단 ime_off 는 유예를 미루지 않는다(처음 것에서 잰다).
+        let mut h = ImeAwayGate::default();
+        h.on_ime_off(t0);
+        h.on_ime_off(t0 + Duration::from_millis(200));
+        assert!(h.on_tick(t0 + FOCUS_OUT_GRACE));
+        // 굳은 뒤 또 오는 ime_off 는 유예를 다시 열지 않는다.
+        g.on_ime_off(t0 + FOCUS_OUT_GRACE * 4);
+        assert!(!g.on_tick(t0 + FOCUS_OUT_GRACE * 6));
+        // 다음 focus 가 푼다.
+        assert_eq!(g.on_focus(t0 + FOCUS_OUT_GRACE * 7), (false, true));
+        assert!(!g.is_away());
+        assert_eq!(g.on_focus(t0 + FOCUS_OUT_GRACE * 8), (false, false));
+    }
+
+    #[test]
+    fn ime_off_stops_listening_and_processing_regardless_of_setting() {
+        assert!(ime_off_should_stop(voice_wire::state::LISTENING));
+        assert!(ime_off_should_stop(voice_wire::state::PROCESSING));
+        assert!(!ime_off_should_stop(voice_wire::state::IDLE));
+        assert!(!ime_off_should_stop(voice_wire::state::LOADING));
     }
 
     #[test]

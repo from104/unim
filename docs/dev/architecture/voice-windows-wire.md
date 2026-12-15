@@ -31,7 +31,7 @@
 | cmd | 방향 | 필드 | 언제 |
 |---|---|---|---|
 | `focus` | T→H | `hwnd`(최상위 창), `password`, `doc`(문서 식별값 — `ITfDocumentMgr` 포인터와 포커스 자식 창을 섞은 값, 없으면 0. 0.5.0 추가, `#[serde(default)]`) | OnSetFocus (음성 설치 시에만) · 재포커스 없이 비밀번호 여부가 바뀔 때(같은 `doc`) |
-| `blur` | T→H | — | 포커스가 문서 없음으로 갈 때 |
+| `blur` | T→H | `ime_off`·`ime_on`(선택, 참일 때만 실림) | 포커스가 문서 없음으로 갈 때. `ime_off`=전경 창이 그 스레드 것인 채로 `Deactivate`(입력기 전환) — 허브는 보낸 프로세스가 전경 주인인지(`ime_signal_owner_ok`, 포커스 주인의 `ime_off` 는 예외) 본 뒤 300ms 유예 뒤 듣기를 버리고(`key_interrupt` 와 무관) 작은 막대를 숨긴다. `ime_on`=문서 없는 전경 창에서 `ActivateEx` — 숨긴 막대를 되살린다(`focus` 도 되살린다). 두 표시는 연결이 없으면 허브가 떠 있을 때 연결해서 보낸다(기동은 안 함). 옛 허브는 모르는 필드를 무시한다 |
 | `commit_ack` | T→H, H→V | `id`, `committed`, `reason` | `commit_text` 처리 직후. H→V 는 T 응답 전달 또는 허브가 직접 거절/시간 초과 |
 | `voice_stop` | T→H | — | 듣는 중 Esc(`take_voice_stop`) |
 | `voice_interrupt` | T→H | — | 듣는 중 본문·커서 키(`take_voice_interrupt`) |

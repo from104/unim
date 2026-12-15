@@ -106,8 +106,16 @@ pub mod voice_wire {
             #[serde(default)]
             doc: u64,
         },
-        /// TSF→허브: 포커스가 문서 없음으로 감.
-        Blur,
+        /// TSF→허브: 포커스가 문서 없음으로 감. 두 표시는 참일 때만 실린다(옛 허브·옛 DLL 과 같은 바이트).
+        /// `ime_off`=이 스레드가 전경인 채로 UNIM 이 비활성화됐다(입력기 전환 — `Deactivate`) — 허브는
+        /// 듣기를 멈추고 작은 막대를 숨긴다. `ime_on`=문서 없는 전경 창에서 UNIM 이 다시 활성화됐다
+        /// (`ActivateEx`) — 숨겨 둔 막대를 되살린다(문서가 있으면 `focus` 가 같은 일을 한다).
+        Blur {
+            #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+            ime_off: bool,
+            #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+            ime_on: bool,
+        },
         /// TSF→허브 / 허브→음성: 삽입 결과.
         CommitAck {
             #[serde(default)]
