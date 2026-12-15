@@ -58,7 +58,8 @@ pub fn adopt_shared_mode(ctx: &mut ImeContext, cfg: &Config, focus_in: bool) {
         current: ctx.engine.input_category(),
         composing: ctx.engine.is_composing() || ctx.engine.is_hanja_mode() || ctx.comp_open,
         blocked: ctx.engine.content_purpose().should_block_hangul(),
-        focus_in,
+        // 앱 규칙이 잡아 둔 순번 그대로면 포커스 진입도 키 경로처럼 본다(규칙 유지).
+        focus_in: focus_in && ctx.app_rule_seq != Some(snap.seq),
     });
     match decision {
         unim::mode_share::AdoptDecision::Skip => {}
@@ -72,6 +73,44 @@ pub fn adopt_shared_mode(ctx: &mut ImeContext, cfg: &Config, focus_in: bool) {
             ));
         }
     }
+}
+
+/// 앱별 기본 모드(`app_rules`) — 이 HIMC 가 처음 활성화될 때 한 번 적용한다.
+///
+/// TSF `apply_app_rule_once` 와 같은 규칙: 조합 중·비밀번호 칸이면 건너뛰고 플래그도 남겨 다음
+/// 활성화에서 다시 본다. 공유 칸에는 게시하지 않고, 그 순간의 공유 순번을 `app_rule_seq` 에 남겨
+/// 포커스 진입 채택이 규칙을 되돌리지 않게 한다(다른 앱에서 바꿔 순번이 오르면 따른다).
+pub fn apply_app_rule_once(ctx: &mut ImeContext, cfg: &Config) {
+    if ctx.app_rule_done {
+        return;
+    }
+    let Some(exe) = unim_windows_common::host::exe_basename() else {
+        ctx.app_rule_done = true;
+        return;
+    };
+    let Some(cat) = unim::mode_share::app_rule_category(&cfg.engine.app_rules, exe) else {
+        ctx.app_rule_done = true;
+        return;
+    };
+    if ctx.engine.is_composing()
+        || ctx.engine.is_hanja_mode()
+        || ctx.comp_open
+        || ctx.engine.content_purpose().should_block_hangul()
+    {
+        return;
+    }
+    ctx.app_rule_done = true;
+    let before = ctx.engine.input_category();
+    if before != cat {
+        let _ = ctx.engine.sync_input_category(cat);
+    }
+    let after = ctx.engine.input_category();
+    if cfg.engine.mode_sharing == unim::config::ModeSharingMode::Global {
+        ctx.app_rule_seq = Some(ctx.mode_seq_seen);
+    }
+    crate::register::dbg_log(&format!(
+        "app_rules: 규칙 적용 exe={exe} rule={cat:?} before={before:?} after={after:?}"
+    ));
 }
 
 /// `mode_sharing: Global` — 이 키로 한/영이 바뀌었으면 공유 칸에 게시한다(내 순번으로 기록).
