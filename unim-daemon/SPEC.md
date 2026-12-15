@@ -187,7 +187,7 @@ Command::new(&path)
 $XDG_RUNTIME_DIR/unim-daemon.pid
 ```
 
-폴백: `$XDG_CACHE_HOME/unim/unim-daemon.pid`(`~/.cache/unim/`), 그것도 없으면 `/tmp/unim-daemon.pid`. 공용 `/tmp` 를 먼저 쓰면 다른 사용자가 심은 PID 파일로 `--replace` 가 엉뚱한 프로세스를 끌 수 있다. `--replace` 는 `/proc/<pid>/comm` 이 `unim-daemon` 일 때만, `pgrep` 폴백은 본인 UID 프로세스만 끈다.
+폴백: `$XDG_CACHE_HOME/unim/unim-daemon.pid`(`~/.cache/unim/`), 그것도 없으면 `/tmp/unim-daemon.pid`. 공용 `/tmp` 를 먼저 쓰면 다른 사용자가 심은 PID 파일로 `--replace` 가 엉뚱한 프로세스를 끌 수 있다. `--replace` 는 본인 UID 이고 `/proc/<pid>/comm` 이 `unim-daemon` 일 때만, `pgrep` 폴백은 본인 UID 프로세스 중 다른 세션 버스(`DBUS_SESSION_BUS_ADDRESS` 가 다른 것)에 붙은 데몬을 빼고 끈다.
 
 세션 버스마다 따로 둔다. 기본 버스(`$XDG_RUNTIME_DIR/bus`)는 위 이름, 다른 버스(dbus-run-session 으로 띄운 시험용 셸·헤드리스 합성기 등)는 `unim-daemon-<주소 FNV-1a 64 해시 16자리>.pid` 다. 하나뿐이면 다른 버스에서 활성화된 데몬의 `--replace` 가 실제 데스크톱 데몬을 SIGTERM 으로 끈다(2026-12 실측).
 
@@ -206,7 +206,7 @@ $XDG_RUNTIME_DIR/unim-daemon.pid
 1. PID 파일에서 PID 읽기 → kill {pid} (SIGTERM)
    → 200ms 대기
 
-2. pgrep -f "unim-daemon" → 자기 자신 제외 모두 kill
+2. pgrep -x -u <uid> unim-daemon → 자기 자신과 다른 세션 버스의 데몬 제외 모두 kill
 ```
 
 ---

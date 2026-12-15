@@ -20,12 +20,16 @@ pub const PRIVATE_FILE_NAMES: &[&str] = &[
     "emoji-recent.yaml",
 ];
 
+/// 파일 이름이 가릴 대상인가.
+pub fn is_private(path: &Path) -> bool {
+    path.file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(|name| PRIVATE_FILE_NAMES.contains(&name))
+}
+
 /// 이름이 가릴 대상이면 `path` 에 UWP 읽기 거부를 건다. 실패는 조용히 넘긴다(기능은 그대로).
 pub fn protect_if_private(path: &Path) {
-    let Some(name) = path.file_name().and_then(|n| n.to_str()) else {
-        return;
-    };
-    if PRIVATE_FILE_NAMES.contains(&name) {
+    if is_private(path) {
         protect(path);
     }
 }

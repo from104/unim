@@ -290,14 +290,24 @@ impl<C: HasConnection> X11rbServer<C> {
                     )?;
                     // UNIM patch: 클라이언트 창의 파괴를 감시한다. XIM_DISCONNECT 없이
                     // 죽은 클라이언트(SIGKILL·크래시)의 연결·IC·com_win 을 회수하기 위함.
-                    // 이미 사라진 창이면 BadWindow 는 이벤트 큐의 오류로 올 뿐 치명적이지 않다.
-                    let _ = self.conn().change_window_attributes(
-                        client_win,
-                        &x11rb::protocol::xproto::ChangeWindowAttributesAux::new()
-                            .event_mask(EventMask::STRUCTURE_NOTIFY),
-                    );
+                    // 확인 요청으로 보낸다: 이미 사라진 창(BadWindow)이면 DestroyNotify 가 오지 않아
+                    // 등록한 연결과 com_win 을 회수할 길이 없다 — 그때는 등록하지 않고 지운다.
+                    let watched = self
+                        .conn()
+                        .change_window_attributes(
+                            client_win,
+                            &x11rb::protocol::xproto::ChangeWindowAttributesAux::new()
+                                .event_mask(EventMask::STRUCTURE_NOTIFY),
+                        )
+                        .map(|cookie| cookie.check().is_ok())
+                        .unwrap_or(false);
+                    if watched {
+                        connections.new_connection(com_win, client_win);
+                    } else {
+                        log::info!("client window {} already gone — connection dropped", client_win);
+                        let _ = self.conn().destroy_window(com_win);
+                    }
                     self.conn().flush()?;
-                    connections.new_connection(com_win, client_win);
                 } else if msg.type_ == self.atoms.XIM_PROTOCOL {
                     if let Some(connection) = connections.get_connection(msg.window) {
                         self.handle_xim_protocol(msg, connection, handler)?;
@@ -320,15 +330,22 @@ impl<C: HasConnection> X11rbServer<C> {
                 if dead.is_empty() {
                     return Ok(false);
                 }
+                // 한 연결의 정리 오류로 나머지 회수·창 삭제를 건너뛰지 않는다. 첫 오류는 끝에 돌려준다.
+                let mut first_err = None;
                 for com_win in dead {
                     if let Some(mut connection) = connections.remove_connection(com_win) {
                         log::info!("client window {} destroyed — reaping connection", e.window);
-                        connection.disconnect(self, handler)?;
+                        if let Err(err) = connection.disconnect(self, handler) {
+                            first_err.get_or_insert(err);
+                        }
                     }
                     let _ = self.conn().destroy_window(com_win);
                 }
                 self.conn().flush()?;
-                Ok(true)
+                match first_err {
+                    Some(err) => Err(err),
+                    None => Ok(true),
+                }
             }
             _ => Ok(false),
         }

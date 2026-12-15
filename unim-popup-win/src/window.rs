@@ -47,7 +47,7 @@ struct UiState {
     visible: bool,
     flash_until: u64, // GetTickCount64 기준 flash 만료 시각 (0 = 비활성)
     // ─── 역방향 송신(§11.E) ───
-    owner_conn_handle: isize, // 현재 owner 연결 핸들 raw (0 = 없음). WriteFile 대상.
+    owner_conn_handle: isize, // 현재 owner 연결 토큰(conn_id, 0 = 없음). 역송신 대상.
     last_render_seq: u64,     // 역이벤트 envelope 의 seq echo.
     mouse_hook: isize,        // WH_MOUSE_LL 훅 핸들 raw (0 = 미설치). 표시 중에만 설치.
     // 역방향 비차단 송신 채널(§11.E / B4 freeze 수정). UI 스레드는 이 채널에

@@ -1014,7 +1014,9 @@ mod worker {
     }
 
     /// overlapped ReadFile 을 동기처럼 수행. 읽은 바이트 수 반환. 0 바이트/실패는 Err.
-    fn overlapped_read(handle: HANDLE, buf: &mut [u8]) -> Result<u32, ()> {
+    /// `stop`(수동 리셋 이벤트)이 신호되면 걸린 읽기를 취소하고 Err — close 가 ReadFile
+    /// 직전에 와서 CancelIoEx 가 취소할 것이 없었더라도, 신호가 남아 있어 영영 막히지 않는다.
+    fn overlapped_read(handle: HANDLE, stop: HANDLE, buf: &mut [u8]) -> Result<u32, ()> {
         let ovl_ev = OvlEvent::new().ok_or(())?;
         let mut ovl = OVERLAPPED::default();
         ovl.hEvent = ovl_ev.event;
@@ -1025,8 +1027,28 @@ mod worker {
             if e != ERROR_IO_PENDING {
                 return Err(());
             }
-            unsafe {
-                WaitForSingleObject(ovl_ev.event, INFINITE);
+            if stop.is_invalid() {
+                unsafe {
+                    WaitForSingleObject(ovl_ev.event, INFINITE);
+                }
+            } else {
+                let w = unsafe {
+                    windows::Win32::System::Threading::WaitForMultipleObjects(
+                        &[ovl_ev.event, stop],
+                        false,
+                        INFINITE,
+                    )
+                };
+                if w.0 != 0 {
+                    // stop(또는 대기 실패): 이 읽기를 취소하고 끝날 때까지 기다린 뒤 나간다 —
+                    // 버퍼·OVERLAPPED 가 스택에 있으므로 완료 전에 반환하면 안 된다.
+                    unsafe {
+                        let _ = windows::Win32::System::IO::CancelIoEx(handle, Some(&ovl));
+                        let mut n: u32 = 0;
+                        let _ = GetOverlappedResult(handle, &ovl, &mut n, true);
+                    }
+                    return Err(());
+                }
             }
             let mut transferred: u32 = 0;
             let gr = unsafe { GetOverlappedResult(handle, &ovl, &mut transferred, false) };
@@ -1042,7 +1064,15 @@ mod worker {
     }
 
     /// 파이프 핸들 소유자. worker 와 reader 가 Arc 로 나눠 쥐고, 마지막이 놓을 때 닫는다.
-    struct OwnedPipe(HANDLE);
+    /// `.1` 은 reader 정지 신호(수동 리셋 이벤트, 만들지 못했으면 무효 핸들).
+    struct OwnedPipe(HANDLE, HANDLE);
+
+    impl OwnedPipe {
+        fn new(pipe: HANDLE) -> Self {
+            let stop = unsafe { CreateEventW(None, true, false, PCWSTR::null()) }.unwrap_or_default();
+            Self(pipe, stop)
+        }
+    }
 
     // SAFETY: 커널 핸들 값일 뿐이며, 닫기는 Drop 한 곳에서만 한다.
     unsafe impl Send for OwnedPipe {}
@@ -1052,6 +1082,9 @@ mod worker {
         fn drop(&mut self) {
             unsafe {
                 let _ = CloseHandle(self.0);
+                if !self.1.is_invalid() {
+                    let _ = CloseHandle(self.1);
+                }
             }
             dbg_log("popup_ipc: pipe handle closed (last owner)");
         }
@@ -1099,6 +1132,10 @@ mod worker {
                 // reader 세대 무효화 → 옛 reader 의 push/계속 read 차단.
                 self.reader_gen.fetch_add(1, Ordering::SeqCst);
                 unsafe {
+                    // reader 정지 신호 — ReadFile 전이든 후든 reader 가 이 신호를 보고 나간다.
+                    if !h.1.is_invalid() {
+                        let _ = windows::Win32::System::Threading::SetEvent(h.1);
+                    }
                     // 걸려 있는 ReadFile 을 깨운다. 핸들은 reader 도 Arc 로 쥐고 있어 그쪽이
                     // 끝날 때 닫힌다 — 닫힌 번호가 재사용돼 엉뚱한 핸들을 읽는 일이 없다.
                     let _ = windows::Win32::System::IO::CancelIoEx(h.0, None);
@@ -1160,7 +1197,7 @@ mod worker {
                         false
                     }
                     Ok(h) => {
-                        let pipe = Arc::new(OwnedPipe(h));
+                        let pipe = Arc::new(OwnedPipe::new(h));
                         self.handle = Some(Arc::clone(&pipe));
                         self.dead.store(false, Ordering::SeqCst);
                         dbg_log("popup_ipc: connect success (duplex read|write)");
@@ -1409,7 +1446,7 @@ mod worker {
         my_gen: u64,
         dead: Arc<AtomicBool>,
     ) {
-        reader_loop_inner(pipe.0, rev, &gen_arc, my_gen);
+        reader_loop_inner(pipe.0, pipe.1, rev, &gen_arc, my_gen);
         // 세대가 그대로인데 끝났다면 상대(허브)가 연결을 끊은 것 — worker 가 닫고 다시 잇게 알린다.
         if gen_arc.load(Ordering::SeqCst) == my_gen {
             dead.store(true, Ordering::SeqCst);
@@ -1418,6 +1455,7 @@ mod worker {
 
     fn reader_loop_inner(
         handle: HANDLE,
+        stop: HANDLE,
         rev: Arc<RevChannel>,
         gen_arc: &Arc<std::sync::atomic::AtomicU64>,
         my_gen: u64,
@@ -1432,7 +1470,7 @@ mod worker {
                 return;
             }
             // B4-2: overlapped read — worker 의 WriteFile(render) 을 막지 않는다.
-            let read = match overlapped_read(handle, &mut buf) {
+            let read = match overlapped_read(handle, stop, &mut buf) {
                 Ok(n) => n,
                 Err(()) => {
                     let err = unsafe { GetLastError() };

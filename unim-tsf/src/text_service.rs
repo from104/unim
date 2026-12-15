@@ -1324,12 +1324,20 @@ impl ITfTextInputProcessorEx_Impl for UnimTextService_Impl {
         // 반영하지 않으면 그 칸에서 한글 조합·ATF 버퍼·팝업이 비밀번호를 다룬다.
         if let Ok(doc) = unsafe { thread_mgr.GetFocus() } {
             let is_password = crate::input_scope::focus_is_password(Some(&doc), tid);
-            if is_password {
-                self.engine
-                    .lock()
-                    .unwrap()
-                    .set_content_purpose(unim::config::ContentPurpose::Password);
-            }
+            // 무조건 반영한다 — 같은 인스턴스가 Deactivate→ActivateEx 로 재사용되면 앞서
+            // 비밀번호 칸에서 걸린 Password 가 남아 일반 칸에서 한글이 막힌다(OnSetFocus 와 같은 규칙).
+            let purpose = if is_password {
+                unim::config::ContentPurpose::Password
+            } else {
+                unim::config::ContentPurpose::Normal
+            };
+            let is_korean = {
+                let mut engine = self.engine.lock().unwrap();
+                engine.set_content_purpose(purpose);
+                engine.input_category() == InputCategory::Korean
+            };
+            // 목적 전환이 한/영을 바꿨을 수 있다(비밀번호 칸 → 영문 강제) — 표시기를 다시 맞춘다.
+            crate::compartment::sync_keyboard_mode(thread_mgr, tid, is_korean);
             if crate::voice_commit::enabled() {
                 self.voice_on_focus(Some(&doc), unsafe { GetFocus() }, is_password);
             }

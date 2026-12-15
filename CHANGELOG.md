@@ -19,6 +19,13 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Windows help opens only from the install folder or a UNIM executable folder, not from the host app folder; `taskkill.exe` and `explorer.exe` are run by absolute path
 - Windows popup renderer: a window message carrying a raw pointer (microphone list) replaced, render messages with more than 256 rows or columns ignored
 - Windows: UWP (AppContainer) apps can still read `%APPDATA%\unim` settings and layouts, but no longer the Hanja and AutoTypeFix user dictionaries, Hanja bookmarks, suppression words, recent emoji or crash markers. Inside UWP apps UNIM works without those records
+- Follow-up review of the fixes above:
+  - IBus portal (Flatpak) input contexts now also answer only the connection that created them; an engine context is rolled back when registering its IBus object fails
+  - The popup service may call another app's input context only for popup methods (Hanja/special-character candidates, select, cancel, page, bookmark) and only when it runs from the UNIM install; its own `org.atit.unim.Popup` interface answers only its popup windows and GNOME Shell, and stops relaying to a context after its popup hides
+  - Wayland frontend: surrounding text in password and PIN fields is no longer sent over D-Bus
+  - Debug logs no longer record Unicode keysyms, keypad characters or Qt scan codes; the Qt IM modules create the log folder and files readable only by the user; the GNOME extension's development probe no longer logs the length of password-field text
+  - Windows: the UWP read restriction is applied to a private file before its contents are written, and the crash-record folder is created and protected at startup
+  - Daemon `--replace` ignores PID files that point to another user's process and no longer stops daemons on other session buses
 - C API: `unim_popup_new_hanja` and `unim_popup_new_special` return NULL on NULL pointers, invalid UTF-8 or more than 65536 items instead of undefined behavior
 
 ### Changed
@@ -36,6 +43,13 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Tray and settings GUI started one more D-Bus watcher task every time the daemon restarted
 - Windows TSF: COM range leaks (six places), display attribute enumerator wrote into an uninitialized out array, the DLL could be unloaded while its threads still ran, the popup pipe handle could be used after it was closed and reused, the settings dialog used its state after freeing it, a NULL DACL on `%APPDATA%\unim` was replaced by a read-only one, and HWND sets now drop destroyed windows
 - Windows popup renderer: crash on Direct2D device loss (double `RefCell` borrow), reverse-channel writes to a closed and reused pipe handle, the log file now rotates while running
+- Follow-up review of the fixes above:
+  - Windows popup renderer: reverse-channel writes are keyed by connection id instead of the pipe handle value, so a reused handle number no longer receives text meant for a closed connection
+  - Windows TSF: the popup reverse-channel reader no longer blocks forever when the connection closes just before a read starts
+  - Windows TSF settings dialog: closing it while a message box from a button is open no longer frees the dialog state under that button's handler
+  - Windows TSF: when the same instance is reactivated, a password-field mode left from a previous activation is reset, and the language bar indicator follows the forced English mode
+  - Daemon: a late focus event for a destroyed context no longer replaces the last focused context
+  - XIM server: a client that dies right after connecting no longer leaves its connection and window behind, and one failed cleanup no longer skips the rest
 - Windows voice: microphone capture thread and event handle are released even when the capture is dropped without `stop`, log handle closed when redirecting stderr fails; COM initialization is balanced in the setup wizard and volume slider
 
 ## [0.5.0] 2026-12-14

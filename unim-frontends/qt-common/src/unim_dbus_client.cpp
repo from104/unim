@@ -60,7 +60,10 @@ static QString unimLogPath()
 {
     QString home = QStandardPaths::writableLocation(QStandardPaths::HomeLocation);
     QString dir = home + "/.unim-log";
-    QDir().mkpath(dir);
+    /* 데몬보다 먼저 만들 수도 있다 — 본인만 읽게(데몬·GTK 모듈과 같은 0700/0600). */
+    if (QDir().mkpath(dir))
+        QFile::setPermissions(dir, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                   QFileDevice::ExeOwner);
 
     QByteArray xdg = qgetenv("XDG_SESSION_ID");
     QByteArray wl = qgetenv("WAYLAND_DISPLAY");
@@ -94,6 +97,7 @@ static void unim_log_message(const char *module, const QString &message)
     QString logPath = unimLogPath();
     QFile file(logPath);
     if (file.open(QIODevice::Append | QIODevice::Text)) {
+        file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
         QTextStream out(&file);
         out << logLine << "\n";
         file.close();
@@ -193,7 +197,10 @@ UnimDbusKeyResult UnimDbusClient::processKey(quint32 keyval, quint32 keycode, qu
     
     {
         // 글자 키는 값을 숨긴다(gtk-common unim_key_for_log 와 같은 규칙).
-        const bool special = keyval >= 0xff00 || keyval < 0x20;
+        const bool printable = (keyval >= 0x20 && keyval < 0xff00) || keyval == 0xff80 ||
+                               (keyval >= 0xffaa && keyval <= 0xffb9) || keyval == 0xffbd ||
+                               (keyval >= 0x01000000 && keyval <= 0x0110ffff);
+        const bool special = !printable;
         UNIM_DBUS_DEBUG(special
             ? QString::asprintf("ProcessKeyEvent: keyval=0x%x, state=%u", keyval, state)
             : QString::asprintf("ProcessKeyEvent: keyval=printable, state=%u", state));

@@ -455,8 +455,7 @@ impl InputEngine {
     ) -> InputResult {
         unim_log!(
             "ENGINE",
-            "process_korean_key: keycode={:?}, shift={}, caps={}",
-            keycode,
+            "process_korean_key: shift={}, caps={}",
             modifier.shift,
             modifier.caps_lock
         );

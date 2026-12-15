@@ -65,6 +65,13 @@ pub fn atomic_write(path: &Path, content: impl AsRef<[u8]>) -> io::Result<()> {
     }
 
     let tmp_path = unique_tmp_path(&target);
+    let private = crate::private_files::is_private(&target);
+    if private {
+        // 내용을 쓰기 전에 빈 tmp 에 거부를 걸어, 쓰는 동안에도 UWP 앱이 읽지 못하게 한다.
+        // rename 은 이 DACL 을 그대로 옮긴다.
+        fs::write(&tmp_path, b"")?;
+        crate::private_files::protect(&tmp_path);
+    }
     if let Err(e) = fs::write(&tmp_path, content.as_ref()) {
         let _ = fs::remove_file(&tmp_path);
         return Err(e);
@@ -78,8 +85,10 @@ pub fn atomic_write(path: &Path, content: impl AsRef<[u8]>) -> io::Result<()> {
         let _ = fs::remove_file(&tmp_path);
         return Err(e);
     }
-    // 새 파일이라 사용자 기록 파일에 걸어 둔 UWP 읽기 거부가 사라졌다 — 다시 건다.
-    crate::private_files::protect_if_private(&target);
+    // tmp 에 건 거부가 rename 으로 옮겨 왔지만, 거부를 걸지 못했던 경우를 위해 한 번 더 건다.
+    if private {
+        crate::private_files::protect(&target);
+    }
 
     Ok(())
 }

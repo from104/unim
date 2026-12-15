@@ -560,6 +560,8 @@ impl IBusInputContextHandler {
     }
 
     #[zbus(property, name = "ClientCommitPreedit")]
+    // 속성 setter 는 zbus 4.4 에서 메시지 헤더를 받지 못해 소유자를 확인할 수 없다. 이 값은
+    // 포커스 이탈 때 조합 중 글자를 앱이 확정할지만 정하므로 남이 바꿔도 글이 새지 않는다.
     async fn set_client_commit_preedit(&mut self, value: (bool,)) -> zbus::fdo::Result<()> {
         self.client_commit_preedit = value.0;
         unim_log!("DAEMON", "[IBus Compat] ClientCommitPreedit 설정: {}", value.0);

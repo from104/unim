@@ -2981,6 +2981,17 @@ fn run_engine_worker(
                 if let Some(line) = replace_verify.cancel(context_id) {
                     unim_log!("ENGINE_WORKER", "{}", line);
                 }
+                // 이미 파괴된 컨텍스트에 늦게 온 FocusIn: 포커스 기록을 바꾸지 않는다 — 남은 id 는
+                // 지울 사람이 없고, 마지막 포커스를 죽은 id 로 덮으면 글로벌 TypeFix 등이 멈춘다.
+                if !contexts.contains_key(&context_id) {
+                    unim_log!(
+                        "ENGINE_WORKER",
+                        "[FocusIn] 없는 컨텍스트 {} — 무시",
+                        context_id
+                    );
+                    let _ = response.send(false);
+                    continue;
+                }
                 // 마지막 포커스된 컨텍스트 추적 (글로벌 TypeFix용)
                 let refocus = last_focused_context_id == Some(context_id);
                 let prev_focus = last_focused_context_id

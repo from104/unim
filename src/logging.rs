@@ -99,19 +99,27 @@ fn ensure_private_dir(dir: &std::path::Path) {
 }
 
 /// 로그용 키 표기. 글자를 만드는 키(인쇄 가능 keysym)는 값을 숨긴다 — 비밀번호 칸을
-/// 못 알아본 앱에서도 로그로 입력을 복원할 수 없게. 특수 키(0xff00 이상)·제어 문자는
-/// 진단을 위해 그대로 남긴다.
+/// 못 알아본 앱에서도 로그로 입력을 복원할 수 없게. 특수 키·제어 문자는 진단을 위해 남긴다.
 pub fn key_for_log(keyval: u32) -> String {
-    if !(0x20..0xff00).contains(&keyval) {
-        format!("{keyval:#x}")
-    } else {
+    if keysym_is_printable(keyval) {
         "printable".to_string()
+    } else {
+        format!("{keyval:#x}")
     }
+}
+
+/// 글자를 만드는 keysym 인가: Latin-1 이상 일반 keysym, 숫자판 글자 키, 유니코드 keysym.
+fn keysym_is_printable(keyval: u32) -> bool {
+    (0x20..0xff00).contains(&keyval)
+        || keyval == 0xff80 // KP_Space
+        || (0xffaa..=0xffb9).contains(&keyval) // KP_Multiply..KP_9
+        || keyval == 0xffbd // KP_Equal
+        || (0x0100_0000..=0x0110_ffff).contains(&keyval)
 }
 
 /// 로그용 evdev 키코드 표기. 글자·숫자·기호·스페이스 줄의 키는 숨긴다(`key_for_log` 와 같은 이유).
 pub fn evdev_for_log(evdev: u32) -> String {
-    let printable = matches!(evdev, 2..=13 | 16..=27 | 30..=41 | 43..=53 | 57 | 71..=83 | 86 | 96 | 98 | 117 | 121);
+    let printable = matches!(evdev, 2..=13 | 16..=27 | 30..=41 | 43..=53 | 55 | 57 | 71..=83 | 86 | 96 | 98 | 117 | 121);
     if printable {
         "*".to_string()
     } else {

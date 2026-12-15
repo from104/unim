@@ -496,8 +496,9 @@ fn kill_existing_daemon(pid_file: &PathBuf) {
         let pids_str = String::from_utf8_lossy(&out.stdout);
         for pid_line in pids_str.lines() {
             if let Ok(pid) = pid_line.trim().parse::<u32>() {
-                // 자기 자신은 제외
-                if pid != my_pid {
+                // 자기 자신과 다른 세션 버스의 데몬(시험용 dbus-run-session 등)은 제외 —
+                // PID 파일을 버스마다 따로 두는 이유와 같다.
+                if pid != my_pid && !on_other_session_bus(pid) {
                     unim_log!(
                         "DAEMON",
                         "기존 unim-daemon 프로세스 종료 시도 (PID: {})",
@@ -594,9 +595,29 @@ fn remove_own_pid_file(path: &PathBuf) {
 fn is_process_running(pid: u32) -> bool {
     // /proc/{pid} 가 있고 그 프로세스가 unim-daemon 일 때만 "실행 중" 으로 본다 (Linux 전용).
     // PID 는 재사용되므로 이름을 보지 않으면 `--replace` 가 무관한 프로세스를 kill 할 수 있다.
-    std::fs::read_to_string(format!("/proc/{}/comm", pid))
+    // 본인 UID 인지도 본다 — 공용 /tmp 폴백 PID 파일에 다른 사용자가 자기 데몬 PID 를 심을 수 있다.
+    use std::os::unix::fs::MetadataExt;
+    let mine = std::fs::metadata(format!("/proc/{pid}"))
+        .map(|m| m.uid() == unsafe { libc::getuid() })
+        .unwrap_or(false);
+    mine && std::fs::read_to_string(format!("/proc/{}/comm", pid))
         .map(|comm| comm.trim() == "unim-daemon")
         .unwrap_or(false)
+}
+
+/// `pid` 가 다른 세션 버스에 붙은 데몬인가. 환경의 `DBUS_SESSION_BUS_ADDRESS` 가 둘 다
+/// 보이고 서로 다를 때만 참 — 모르면 거짓(예전처럼 끈다).
+fn on_other_session_bus(pid: u32) -> bool {
+    let Ok(mine) = std::env::var("DBUS_SESSION_BUS_ADDRESS") else {
+        return false;
+    };
+    let Ok(environ) = std::fs::read(format!("/proc/{pid}/environ")) else {
+        return false;
+    };
+    environ
+        .split(|&b| b == 0)
+        .find_map(|kv| kv.strip_prefix(b"DBUS_SESSION_BUS_ADDRESS="))
+        .is_some_and(|theirs| theirs != mine.as_bytes())
 }
 
 /// 기존 데몬 실행 여부 확인

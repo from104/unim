@@ -301,6 +301,13 @@ struct DlgState {
     atf_baseline_enabled: bool,
     atf_baseline_forward: bool,
     atf_baseline_reverse: bool,
+    /// 처리 중인 `WM_COMMAND` 깊이. 0 이 아니면 그 프레임이 이 상태를 쥐고 있으므로 파괴를
+    /// 미룬다 — 명령 안의 `MessageBoxW` 중첩 루프가 대기 중인 `WM_CLOSE` 를 처리하는 경우.
+    cmd_depth: u32,
+    /// 명령 처리 중에 닫기 요청이 왔다. 가장 바깥 `WM_COMMAND` 가 끝나면 닫는다.
+    close_pending: bool,
+    /// 닫기 시작 — 이후 명령은 무시한다(확인 연타 등).
+    closing: bool,
 }
 
 // ─── 헬퍼: 와이드 문자열 ─────────────────────────────────────────────────────
@@ -1663,6 +1670,19 @@ unsafe fn close_later(hwnd: HWND) {
     let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
 }
 
+/// 부모를 되살리고 창을 파괴한다. 아무 `WM_COMMAND` 도 상태를 쥐고 있지 않을 때만 부른다
+/// (`WM_DESTROY` 가 `DlgState` 를 해제한다).
+unsafe fn close_now(hwnd: HWND, ptr: *mut DlgState) {
+    if (*ptr).closing {
+        return;
+    }
+    (*ptr).closing = true;
+    (*ptr).close_pending = false;
+    let parent = (*ptr).parent;
+    restore_parent(parent);
+    let _ = DestroyWindow(hwnd);
+}
+
 unsafe fn handle_command(hwnd: HWND, state: &mut DlgState, ctrl_id: u32, notify_code: u32) {
     match ctrl_id {
         ID_BTN_OK => {
@@ -1878,16 +1898,25 @@ unsafe extern "system" fn settings_wnd_proc(
         WM_COMMAND => {
             let ctrl_id     = (wparam.0 & 0xFFFF) as u32;
             let notify_code = ((wparam.0 >> 16) & 0xFFFF) as u32;
-            let state = &mut *(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut DlgState);
-            handle_command(hwnd, state, ctrl_id, notify_code);
+            let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut DlgState;
+            if ptr.is_null() || (*ptr).closing {
+                return LRESULT(0);
+            }
+            (*ptr).cmd_depth += 1;
+            handle_command(hwnd, &mut *ptr, ctrl_id, notify_code);
+            (*ptr).cmd_depth -= 1;
+            if (*ptr).cmd_depth == 0 && (*ptr).close_pending {
+                close_now(hwnd, ptr);
+            }
             LRESULT(0)
         }
 
         WM_NOTIFY => {
             let nmhdr = &*(lparam.0 as *const NMHDR);
             // TCN_SELCHANGE 는 u32(0xFFFFFED9) — windows 0.58 상수 사용
-            if nmhdr.code == TCN_SELCHANGE {
-                let state = &mut *(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut DlgState);
+            let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut DlgState;
+            if nmhdr.code == TCN_SELCHANGE && !ptr.is_null() {
+                let state = &mut *ptr;
                 let tab_idx =
                     SendMessageW(state.hwnd_tab, TCM_GETCURSEL, Some(WPARAM(0)), Some(LPARAM(0))).0 as i32;
                 switch_tab(state, tab_idx);
@@ -1902,10 +1931,15 @@ unsafe extern "system" fn settings_wnd_proc(
         }
 
         WM_CLOSE => {
-            let state = &*(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const DlgState);
-            let parent = state.parent;
-            restore_parent(parent);
-            let _ = DestroyWindow(hwnd);
+            let ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut DlgState;
+            if ptr.is_null() {
+                return LRESULT(0);
+            }
+            if (*ptr).cmd_depth > 0 {
+                (*ptr).close_pending = true;
+            } else {
+                close_now(hwnd, ptr);
+            }
             LRESULT(0)
         }
 
@@ -1974,6 +2008,9 @@ pub fn show_settings_dialog(hwnd_parent: HWND) {
         let atf_baseline_reverse = config.engine.auto_typefix.reverse;
 
         let state = Box::new(DlgState {
+            cmd_depth: 0,
+            close_pending: false,
+            closing: false,
             config,
             parent: hwnd_parent,
             hwnd_tab: HWND::default(),

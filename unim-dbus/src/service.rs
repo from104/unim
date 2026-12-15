@@ -2403,6 +2403,117 @@ const MAX_CONFIG_YAML_BYTES: usize = 1024 * 1024;
 
 const POPUP_SERVICE_BUS_NAME: &str = "org.atit.unim.PopupService";
 
+/// 팝업 서비스가 남의 컨텍스트에 대신 부를 수 있는 메서드(팝업 조작 전용).
+const POPUP_RELAY_METHODS: &[&str] = &[
+    "GetHanjaCandidates",
+    "SelectHanja",
+    "CancelHanja",
+    "GetHanjaBookmarkStates",
+    "ToggleHanjaBookmark",
+    "PopupChangePage",
+    "TogglePopupExpand",
+    "GetSpecialCharCandidates",
+    "SelectSpecialChar",
+    "CancelSpecialChar",
+];
+
+/// `pid` 가 믿을 수 있는 팝업 서비스인가: 이 데몬 자신, 또는 실행 파일이 `unim-popup-service`
+/// 이고 root 소유(패키지 설치)이거나 데몬과 짝인 설치 위치에 있을 때.
+/// 아무 곳에 둔 같은 이름의 프로그램이 이름만 선점한 경우는 믿지 않는다. 진짜 팝업
+/// 서비스의 대리 호출은 `POPUP_RELAY_METHODS` 로 범위를 좁히고, 팝업 서비스 자신도
+/// 호출자를 확인한다(`unim-popup-service` `PopupServer`).
+#[cfg(target_os = "linux")]
+fn trusted_popup_service_pid(pid: u32) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    if pid == std::process::id() {
+        return true;
+    }
+    let Ok(exe) = std::fs::read_link(format!("/proc/{pid}/exe")) else {
+        return false;
+    };
+    // 업그레이드로 바뀐 파일은 " (deleted)" 가 붙는다.
+    let exe = std::path::PathBuf::from(
+        exe.to_string_lossy().trim_end_matches(" (deleted)").to_string(),
+    );
+    if exe.file_name().and_then(|n| n.to_str()) != Some("unim-popup-service") {
+        return false;
+    }
+    // 데몬과 짝인 설치 위치: 같은 폴더(개발 빌드 target/…), 또는 make install 배치
+    // ($PREFIX/libexec/unim-daemon ↔ $PREFIX/bin/unim-popup-service, ~/.local 설치 포함).
+    let paired = std::env::current_exe()
+        .ok()
+        .and_then(|me| me.parent().map(|d| d.to_path_buf()))
+        .is_some_and(|dir| {
+            exe == dir.join("unim-popup-service")
+                || dir
+                    .parent()
+                    .is_some_and(|p| exe == p.join("bin").join("unim-popup-service"))
+        });
+    let root_owned = std::fs::metadata(&exe).map(|m| m.uid() == 0).unwrap_or(false);
+    paired || root_owned
+}
+
+#[cfg(not(target_os = "linux"))]
+fn trusted_popup_service_pid(pid: u32) -> bool {
+    pid == std::process::id()
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod popup_trust_tests {
+    use super::trusted_popup_service_pid;
+
+    /// 다른 시험의 자식 프로세스로만 쓰인다 — 잠시 살아 있기만 한다.
+    #[test]
+    #[ignore]
+    fn sleeper() {
+        std::thread::sleep(std::time::Duration::from_secs(5));
+    }
+
+    /// 이 시험 바이너리를 `dir/unim-popup-service` 로 복사해 `sleeper` 만 돌리고 신뢰 여부를 본다.
+    fn trusted_when_run_from(dir: &std::path::Path) -> bool {
+        let exe = dir.join("unim-popup-service");
+        std::fs::copy(std::env::current_exe().expect("current_exe"), &exe).expect("copy");
+        let mut child = std::process::Command::new(&exe)
+            .args(["--ignored", "--exact", "service::popup_trust_tests::sleeper"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .expect("spawn");
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(child.try_wait().expect("try_wait").is_none(), "자식이 일찍 끝남");
+        let trusted = trusted_popup_service_pid(child.id());
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = std::fs::remove_file(&exe);
+        trusted
+    }
+
+    #[test]
+    fn self_is_trusted() {
+        assert!(trusted_popup_service_pid(std::process::id()));
+    }
+
+    #[test]
+    fn same_name_elsewhere_is_not_trusted() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        assert!(!trusted_when_run_from(tmp.path()));
+    }
+
+    #[test]
+    fn installed_layout_is_trusted() {
+        // $PREFIX/libexec/<데몬> ↔ $PREFIX/bin/unim-popup-service — 테스트 바이너리 위치를
+        // 데몬 자리로 보고 그 짝 위치에서 띄운다.
+        let me = std::env::current_exe().expect("current_exe");
+        let bin = me.parent().and_then(|d| d.parent()).expect("parent").join("bin");
+        let made = !bin.exists();
+        std::fs::create_dir_all(&bin).expect("mkdir bin");
+        let trusted = trusted_when_run_from(&bin);
+        if made {
+            let _ = std::fs::remove_dir(&bin);
+        }
+        assert!(trusted);
+    }
+}
+
 /// `SetConfig` 로 들어온 키 목록 중 엔진이 버릴 표기를 데몬 로그에 남긴다.
 ///
 /// 반환값을 바꾸지 않는다(D-Bus API 호환 유지) — 차단이 아니라 진단이 목적이며,
@@ -2525,26 +2636,44 @@ impl InputContextHandler {
         if sender.as_str() == owner {
             return Ok(());
         }
-        if let Ok(dbus) = zbus::fdo::DBusProxy::new(&self.connection).await {
-            if let Ok(name) = zbus::names::BusName::try_from(POPUP_SERVICE_BUS_NAME) {
-                if let Ok(popup_owner) = dbus.get_name_owner(name).await {
-                    if popup_owner.as_str() == sender.as_str() {
-                        return Ok(());
-                    }
-                }
-            }
+        // 팝업 서비스는 팝업 조작 메서드만, 그리고 진짜 UNIM 팝업 서비스일 때만 대신 부를 수 있다.
+        // 이름은 아무 프로세스나 선점할 수 있으므로 이름 소유자의 실행 파일까지 확인한다.
+        let member = hdr.member().map(|m| m.as_str()).unwrap_or("");
+        if POPUP_RELAY_METHODS.contains(&member) && self.is_unim_popup_service(sender).await {
+            return Ok(());
         }
         unim_log!(
             "DBUS",
-            "[DBus] 컨텍스트 {} 호출 거부: 소유자 아님 (sender={})",
+            "[DBus] 컨텍스트 {} 호출 거부: 소유자 아님 (sender={}, method={})",
             self.id,
-            sender
+            sender,
+            member
         );
         Err(zbus::fdo::Error::AccessDenied(
             "not the owner of this input context".to_string(),
         ))
     }
 
+    /// `sender` 가 `org.atit.unim.PopupService` 를 가진 UNIM 팝업 서비스인가.
+    async fn is_unim_popup_service(&self, sender: &zbus::names::UniqueName<'_>) -> bool {
+        let Ok(dbus) = zbus::fdo::DBusProxy::new(&self.connection).await else {
+            return false;
+        };
+        let Ok(name) = zbus::names::BusName::try_from(POPUP_SERVICE_BUS_NAME) else {
+            return false;
+        };
+        match dbus.get_name_owner(name).await {
+            Ok(owner) if owner.as_str() == sender.as_str() => {}
+            _ => return false,
+        }
+        let Ok(pid) = dbus
+            .get_connection_unix_process_id(zbus::names::BusName::from(sender.to_owned()))
+            .await
+        else {
+            return false;
+        };
+        trusted_popup_service_pid(pid)
+    }
     /// `CommitText` 와 `HidePopup` 시그널을 popup-owner path 로 redirect 발행.
     ///
     /// GNOME extension 자체 InputContext 에서 RPC (SelectHanja/CancelHanja/

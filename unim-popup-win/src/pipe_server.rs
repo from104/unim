@@ -29,10 +29,11 @@ use windows::Win32::System::Threading::{CreateEventW, GetCurrentProcessId, WaitF
 
 use crate::logln;
 
-/// 살아 있는 연결 핸들(raw) 목록. reader 가 연결 종료 때 목록에서 빼고 닫는다.
-/// 다른 스레드(UI·writer)는 raw 값만 들고 있으므로, 쓰기 전에 목록을 확인하고 복제
-/// 핸들로 쓴다 — 닫힌 번호가 다른 연결에 재사용돼 엉뚱한 클라이언트에 글이 가는 것을 막는다.
-static LIVE_CONNS: Mutex<Vec<isize>> = Mutex::new(Vec::new());
+/// 살아 있는 연결 목록 `(conn_id, raw 핸들)`. reader 가 연결 종료 때 목록에서 빼고 닫는다.
+/// 다른 스레드(UI·writer)는 핸들 대신 `conn_id` 를 연결 토큰(`conn_handle`)으로 들고 있다가,
+/// 쓰기 전에 목록에서 찾아 복제 핸들로 쓴다. 토큰은 다시 쓰이지 않으므로, 닫힌 핸들 번호를
+/// 새 연결이 받아도 옛 연결로 가던 글이 새 클라이언트에 가지 않는다.
+static LIVE_CONNS: Mutex<Vec<(u64, isize)>> = Mutex::new(Vec::new());
 
 /// 쓰기용 복제 핸들. 드롭할 때 닫는다.
 struct DupHandle(HANDLE);
@@ -45,28 +46,25 @@ impl Drop for DupHandle {
     }
 }
 
-fn register_conn(raw: isize) {
-    LIVE_CONNS.lock().unwrap().push(raw);
+fn register_conn(conn_id: u64, raw: isize) {
+    LIVE_CONNS.lock().unwrap().push((conn_id, raw));
 }
 
 /// 목록에서 빼고 닫는다(목록 잠금 아래에서 — 복제와 경합하지 않게).
-fn close_conn(handle: HANDLE) {
-    let raw = handle.0 as isize;
+fn close_conn(conn_id: u64, handle: HANDLE) {
     let mut live = LIVE_CONNS.lock().unwrap();
-    live.retain(|&h| h != raw);
+    live.retain(|&(id, _)| id != conn_id);
     unsafe {
         let _ = CloseHandle(handle);
     }
 }
 
-/// 아직 살아 있는 연결이면 복제 핸들을 돌려준다.
-fn dup_live(raw: isize) -> Option<DupHandle> {
+/// 연결 토큰(`conn_id`)이 아직 살아 있으면 그 연결의 복제 핸들을 돌려준다.
+fn dup_live(token: isize) -> Option<DupHandle> {
     use windows::Win32::Foundation::{DuplicateHandle, DUPLICATE_SAME_ACCESS};
     use windows::Win32::System::Threading::GetCurrentProcess;
     let live = LIVE_CONNS.lock().unwrap();
-    if !live.contains(&raw) {
-        return None;
-    }
+    let raw = live.iter().find(|&&(id, _)| id as isize == token)?.1;
     let mut out = HANDLE::default();
     let ok = unsafe {
         DuplicateHandle(
@@ -356,7 +354,7 @@ pub fn spawn_server(msg_hwnd: HWND, queue: IncomingQueue) {
             // 연결당 reader 스레드.
             let q = Arc::clone(&queue);
             let h_val = handle.0 as isize;
-            register_conn(h_val);
+            register_conn(conn_id, h_val);
             std::thread::spawn(move || {
                 reader_loop(HANDLE(h_val as *mut _), conn_id, client_pid, q, hwnd_raw);
             });
@@ -372,7 +370,8 @@ fn reader_loop(
     queue: IncomingQueue,
     hwnd_raw: isize,
 ) {
-    let conn_handle = handle.0 as isize; // 역방향 송신(§11.E)용 raw 핸들.
+    // 역방향 송신(§11.E)용 연결 토큰 — 핸들 번호가 아니라 다시 쓰이지 않는 conn_id.
+    let conn_handle = conn_id as isize;
     let mut acc: Vec<u8> = Vec::with_capacity(4096);
     let mut buf = vec![0u8; 64 * 1024];
     loop {
@@ -411,7 +410,7 @@ fn reader_loop(
         });
     }
     wake_ui(hwnd_raw);
-    close_conn(handle);
+    close_conn(conn_id, handle);
 }
 
 fn handle_line(

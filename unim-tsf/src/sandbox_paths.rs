@@ -124,8 +124,10 @@ pub fn init() {
                 // 설정·자판만 읽히면 된다 — 사용자 사전·억제 단어·이모지 기록과 크래시 기록은
                 // 다른 UWP 앱이 읽지 못하게 거부를 건다(unim::private_files).
                 unim::private_files::protect_all_in(&unim_dir);
+                // 크래시 기록 폴더는 처음 패닉 때 생기므로, 그때 상속 읽기 허용을 받지 않게
+                // 지금 만들어 거부를 걸어 둔다(거부는 폴더 안 새 파일에 상속된다).
                 let crash = unim_dir.join("crash");
-                if crash.is_dir() {
+                if std::fs::create_dir_all(&crash).is_ok() {
                     unim::private_files::protect(&crash);
                 }
             }
