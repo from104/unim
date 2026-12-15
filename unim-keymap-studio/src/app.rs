@@ -934,7 +934,6 @@ fn action(app: &Shared, name: &str) {
     }
 }
 
-/// 자식 프로세스를 띄우고, 끝나면 거두는 스레드를 붙인다(좀비 방지).
 /// 파일 선택 창 공통 설정. Windows 는 두 가지를 정한다.
 /// - 시작 폴더: 지정하지 않으면 작업 폴더(시작 메뉴에서는 설치 폴더)에서 열리므로 문서 폴더를 준다.
 /// - 부모 창: 부모가 없으면 선택 창이 모달이 아니어서, 창을 닫는 Enter·클릭이 편집기로 새어
@@ -975,6 +974,7 @@ fn settings_program() -> std::path::PathBuf {
     std::path::PathBuf::from("unim-settings")
 }
 
+/// 자식 프로세스를 띄우고, 끝나면 거두는 스레드를 붙인다(좀비 방지).
 fn spawn_detached(mut cmd: std::process::Command) -> std::io::Result<()> {
     let mut child = cmd.spawn()?;
     std::thread::spawn(move || {
