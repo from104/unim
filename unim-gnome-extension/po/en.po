@@ -218,6 +218,12 @@ msgstr "Not entered"
 msgid "입력칸을 눌러 주세요"
 msgstr "Click a text field"
 
+msgid "입력할 칸이 없어요"
+msgstr "No text field to type into"
+
+msgid "입력칸을 먼저 눌러 주세요"
+msgstr "Click a text field first"
+
 msgid "못 알아들었어요"
 msgstr "Didn't catch that"
 

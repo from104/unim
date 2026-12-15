@@ -5,7 +5,7 @@
 //! 이 모듈은 엔진 스레드 실행 및 요청 처리를 담당합니다.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -1668,6 +1668,38 @@ pub fn spawn_engine_worker_with_clock(
     });
 
     tx
+}
+
+/// 받아쓴 글(음성 등 외부 입력원)을 넣을 칸이 지금 있는가 — 마지막으로 FocusIn 한 컨텍스트가
+/// 아직 포커스 중이고, 네이티브 컨텍스트(`NoteFrontend` 를 보낸 것)이며, 외부 커밋이 막히지 않은
+/// (비밀번호·PIN 아닌) 칸이면 참. `PrepareExternalCommit` 의 대상 고르기·포커스·비밀번호 판정을 따른다
+/// (아무 포커스 컨텍스트나 보면 GNOME 확장 컨텍스트가 남아 비밀번호 칸에서도 참이 되고, IBus 호환
+/// 컨텍스트는 커밋 경로가 없어 실제로는 넣지 못한다). 요청을 하나 처리할 때마다 다시 계산하고, 바뀔 때만 알린다.
+/// 서비스의 [`crate::service`] 감시 태스크가 늦춰 내림을 붙여 `InputTargetChanged` 시그널로 낸다.
+static INPUT_TARGET: OnceLock<tokio::sync::watch::Sender<bool>> = OnceLock::new();
+
+fn input_target() -> &'static tokio::sync::watch::Sender<bool> {
+    INPUT_TARGET.get_or_init(|| tokio::sync::watch::channel(false).0)
+}
+
+/// [`INPUT_TARGET`] 구독.
+pub fn input_target_watch() -> tokio::sync::watch::Receiver<bool> {
+    input_target().subscribe()
+}
+
+fn input_target_ready(
+    last_focused: Option<u32>,
+    focused_now: &HashSet<u32>,
+    context_frontends: &HashMap<u32, String>,
+    contexts: &HashMap<u32, InputEngine>,
+) -> bool {
+    last_focused.is_some_and(|id| {
+        focused_now.contains(&id)
+            && context_frontends.contains_key(&id)
+            && contexts
+                .get(&id)
+                .is_some_and(|e| !external_commit_blocked(e.content_purpose()))
+    })
 }
 
 /// 엔진 워커 메인 루프 (블로킹)
@@ -4030,6 +4062,14 @@ fn run_engine_worker(
                 let _ = response.send(payload);
             }
         }
+        // 키 처리 경로의 `continue` 는 여기를 건너뛰지만, 키 처리는 포커스·입력 목적을 바꾸지 않는다.
+        let ready = input_target_ready(
+            last_focused_context_id,
+            &focused_now,
+            &context_frontends,
+            &contexts,
+        );
+        input_target().send_if_modified(|v| std::mem::replace(v, ready) != ready);
     }
 
     unim_log!("ENGINE_WORKER", "[Engine Worker] 종료됨");

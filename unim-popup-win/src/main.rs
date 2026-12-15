@@ -86,6 +86,8 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// 음성 허브 타이머(메인 창에 건다) — 창 프로시저는 모르는 타이머 ID 를 무시한다.
 #[cfg(windows)]
 const HUB_TIMER_ID: usize = 0x7701_0001;
+/// 넣을 칸 판정 전용 짧은 타이머 — 0.3초 늦춰 내림이 0.5초 허브 틱에 밀려 늘어지지 않게.
+const HUB_TARGET_TIMER_ID: usize = 0x7701_0002;
 
 #[cfg(windows)]
 fn to_wide(s: &str) -> Vec<u16> {
@@ -177,6 +179,7 @@ fn main() {
     voice_proc::start(Arc::clone(&queue), hwnd.0 as isize);
     unsafe {
         SetTimer(Some(hwnd), HUB_TIMER_ID, voice_hub::TICK_MS, None);
+        SetTimer(Some(hwnd), HUB_TARGET_TIMER_ID, voice_hub::TARGET_TICK_MS, None);
     }
 
     // 메시지 루프.
@@ -234,6 +237,10 @@ fn run_message_loop(hwnd: HWND, queue: IncomingQueue, mut hub: voice_hub::VoiceH
             }
             if msg.hwnd == hwnd && msg.message == WM_TIMER && msg.wParam.0 == HUB_TIMER_ID {
                 hub.tick();
+                continue;
+            }
+            if msg.hwnd == hwnd && msg.message == WM_TIMER && msg.wParam.0 == HUB_TARGET_TIMER_ID {
+                hub.tick_target();
                 continue;
             }
             // WM_ENDSESSION 은 sent message 라 GetMessageW 큐에 나타나지 않는다 —

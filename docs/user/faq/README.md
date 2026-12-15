@@ -282,7 +282,7 @@ explorer "$env:APPDATA\unim\layouts"
 ```
 
 - The `unim-cli` command-line tool is **not included in the Windows installer**, so the `validate` / `set` commands above are not available on Windows.
-- Pick a layout in **Settings window → General tab → Layout**.
+- Pick a layout in **Settings window → Layout page**.
 - Custom layouts are one of the less-exercised areas on the Windows side. If your layout does not appear in the list, a JSON syntax error is the likeliest cause — validating the file on Linux first with `unim-cli config layout validate` is the surest route.
 <!-- @endplatform -->
 
@@ -462,7 +462,7 @@ Two GTK4 companion tools ship alongside UNIM.
   It measures WPM/CPM, accuracy, and a typo heatmap so you can see which keys you mistype most.
 
 Both tools share the same five-row keyboard widget, so the layout looks consistent across them.
-For shortcuts see [user manual §5.6](../user-guide/README.md#56-keyboard-layout-tools-keymap-studio--typing-practice).
+For shortcuts see [user manual §5.11](../user-guide/README.md#511-keyboard-layout-tools-keymap-studio--typing-practice).
 
 ---
 <!-- @endplatform -->
@@ -488,7 +488,7 @@ unim-cli config set korean-chord-window-ms 80
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**🪟 Windows** — adjust with the slider under **Settings window → General tab → Moachigi**. The `unim-cli` command-line tool is not included in the Windows installer, so there is no CLI route; editing `%APPDATA%\unim\config.yaml` directly works too (takes effect after about 2 seconds).
+**🪟 Windows** — adjust with the slider under **Settings window → Layout page → Moachigi (chord input)**. The `unim-cli` command-line tool is not included in the Windows installer, so there is no CLI route; editing `%APPDATA%\unim\config.yaml` directly works too (takes effect after about 2 seconds).
 <!-- @endplatform -->
 
 ## Q20. When I hold a key too long, the same letter is typed several times.
@@ -721,7 +721,7 @@ If it fails in one specific app, include the **app name and whether it is 32- or
 
 | Item | Linux | Windows |
 |------|-------|---------|
-| Settings window | settings app (`unim-settings`) | settings app (`unim-settings.exe`) — General / Typo Correction / Suppressed Words / Auto-correction Dictionary, 4 tabs |
+| Settings window | settings app (`unim-settings`) | settings app (`unim-settings.exe`) — Layout / Input Behavior / Keys & Switching / Accessibility / Typo Correction / Suppressed Words / Auto-correction Dictionary / Hanja User Dictionary / Notifications, 9 pages (10 with Voice Input in builds that support it) |
 | Applying settings | daemon propagates immediately | immediate from the settings window; ~2 seconds when you edit the file directly |
 | `unim-cli` command-line tool | yes | **no** (not included in the installer) |
 | Keymap Studio · Typing Practice | yes | **no** |

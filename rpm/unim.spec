@@ -201,14 +201,16 @@ Windows 빌드와 코드베이스를 공유하는 크로스플랫폼 설정 앱(
 Summary:        UNIM Keymap Studio — view and edit Hangul keymaps
 Summary(ko):    UNIM 키맵 스튜디오 — 한글 키맵 열람·편집
 Requires:       %{name}-common = %{version}-%{release}
+Recommends:     fontconfig
+Recommends:     xdg-desktop-portal
 
 %description keymap-studio
-GTK4/libadwaita tool that opens any v1/v2/v3 Hangul keymap profile, shows the
+Slint tool that opens any v1/v2/v3 Hangul keymap profile, shows the
 4xN key layout with per-key metadata, and edits keys, jamo combinations, rule
 sets and the moachigi marker. Saves to ~/.config/unim/layouts/.
 
 %description keymap-studio -l ko
-GTK4/libadwaita 한글 키맵 열람·편집 도구. ~/.config/unim/layouts/ 에 저장.
+Slint 한글 키맵 열람·편집 도구. ~/.config/unim/layouts/ 에 저장.
 
 %package typing-practice
 Summary:        UNIM Typing Practice — WPM/accuracy/heatmap on any Hangul keymap

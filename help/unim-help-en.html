@@ -208,7 +208,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#user-guide--3-per-environment-setup">3. Per-environment setup</a></li>
 <li><a href="#user-guide--4-daily-use">4. Daily use</a></li>
 <li><a href="#user-guide--5-settings-gui-tour">5. Settings GUI Tour</a></li>
-<li><a href="#user-guide--56-keyboard-layout-tools-keymap-studio--typing-practice">5.6 Keyboard-layout tools (Keymap Studio / Typing Practice)</a></li>
+<li><a href="#user-guide--511-keyboard-layout-tools-keymap-studio--typing-practice">5.11 Keyboard-layout tools (Keymap Studio / Typing Practice)</a></li>
 <li><a href="#user-guide--6-key-cheat-sheet">6. Key cheat sheet</a></li>
 <li><a href="#user-guide--7-cli-usage-unim-cli">7. CLI usage (unim-cli)</a></li>
 <li><a href="#user-guide--8-config-files--backup">8. Config files / backup</a></li>
@@ -664,7 +664,7 @@ Digit 1   만세 大韓民國| 만만세
 <p>Word candidates can be bookmarked the same way syllable candidates are — <strong>Space</strong> toggles ☆/★. Bookmarks are reused <strong>only within the popup for the same word</strong> — starring an order inside the "대한민국" popup only affects that word's popup, not any other word's.</p>
 <h5 id="user-guide--hanja-user-dictionary">Hanja User Dictionary</h5>
 <p>Register <strong>names, organisations and technical terms</strong> that are missing from the built-in hanja dictionary as <code>hangul → hanja (+ meaning)</code>. They then show up as candidates in every hanja conversion (single syllable, the word you just typed, a selection, the word around the cursor), exactly like built-in words. Example: <code>서기현 → 徐基鉉</code>.</p>
-<p><strong>Add / edit / delete — settings window</strong>: use the "Hanja User Dictionary" page (§5.5.1). Type the hangul, press Enter, type the hanja, press Enter, and it is saved. It is easiest to type the hangul and then press the Hanja key to swap it in one character at a time. Click a row to edit it; delete takes one click and can be undone for 5 seconds.</p>
+<p><strong>Add / edit / delete — settings window</strong>: use the "Hanja User Dictionary" page (§5.8). Type the hangul, press Enter, type the hanja, press Enter, and it is saved. It is easiest to type the hangul and then press the Hanja key to swap it in one character at a time. Click a row to edit it; delete takes one click and can be undone for 5 seconds.</p>
 <p><strong>Add / edit / delete — <code>unim-cli</code></strong>:</p>
 <pre><code class="language-bash">unim-cli dict hanja add 서기현 徐基鉉 --meaning "my name"   # add (meaning is optional)
 unim-cli dict hanja list                                   # show all (list 서기현 for one word)
@@ -688,7 +688,7 @@ unim-cli dict hanja path                                   # file location
 <li><strong>File</strong>: <!-- @platform:linux --><code>~/.config/unim/hanja-userdict.yaml</code><!-- @endplatform --><!-- @platform:windows --><code>%APPDATA%\unim\hanja-userdict.yaml</code><!-- @endplatform --> — everything is stored only there, so <strong>back it up</strong> (§8). You may edit it by hand, but if it becomes unreadable the dictionary is switched off and neither the settings window nor the CLI will overwrite it. "Archive and start fresh" in the settings window (or <code>clear</code>) keeps the broken file as <code>.broken-&lt;date&gt;</code> and starts a new one.</li>
 </ul>
 <blockquote>
-<p>This dictionary is for <strong>hanja conversion</strong>. It is separate from the "Auto-correction Dictionary" used by typo correction (§5.4).</p>
+<p>This dictionary is for <strong>hanja conversion</strong>. It is separate from the "Auto-correction Dictionary" used by typo correction (§5.7).</p>
 </blockquote>
 <h4 id="user-guide--43-special-characters">4.3 Special characters</h4>
 <p>In Korean mode, type a single jamo (consonant) and then press the Hanja key. The category depends on the consonant.</p>
@@ -720,7 +720,7 @@ unim-cli dict hanja path                                   # file location
 <ol>
 <li>Press <code>BackSpace</code> to undo the correction and switch modes — UNIM marks the word as "Pending".</li>
 <li>The next time the same word triggers AutoTypeFix, the attempt is suppressed and the word is registered as <strong>Tentative</strong>.</li>
-<li>In the GUI's "Suppression Words" page, select an entry and press <strong>Activate Permanently</strong> to promote Tentative → <strong>Confirmed</strong>. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to <strong>Inactive</strong>. An Inactive entry is removed 30 days after it was last triggered; the same typo is learned again if it comes back.</li>
+<li>In the GUI's "Suppressed Words" page, select an entry and press <strong>Activate Permanently</strong> to promote Tentative → <strong>Confirmed</strong>. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to <strong>Inactive</strong>. An Inactive entry is removed 30 days after it was last triggered; the same typo is learned again if it comes back.</li>
 </ol>
 <p><strong>Storage</strong>: <code>~/.config/unim/typefix-blacklist.yaml</code>. The daemon hot-reloads on mtime change.</p>
 <blockquote>
@@ -747,8 +747,8 @@ unim-cli config set auto-typefix-toggle-keys "Shift+F8,Ctrl+Left"
 # Clear — an empty value consumes no key
 unim-cli config set auto-typefix-toggle-keys ""
 </code></pre>
-<p>In the GTK settings GUI the three fields are not grouped together but distributed across each feature group — the <strong>Master toggle</strong> sits in the "Type Correction" master group (next to the overall on/off switch), the <strong>Forward toggle</strong> in the "Forward" group, and the <strong>Reverse toggle</strong> in the "Reverse" group. Type a key name into each field; leave one empty to disable it.</p>
-<p>In the Slint settings app (<code>unim-settings</code>, including Windows) the three fields are gathered side by side in the <strong>"Toggle hotkeys"</strong> group on the <strong>Type Correction</strong> page (5.2).</p>
+<p>In the GTK settings GUI the three fields are not grouped together but distributed across each feature group — the <strong>Master toggle</strong> sits in the "Typo Correction" master group (next to the overall on/off switch), the <strong>Forward toggle</strong> in the "Forward" group, and the <strong>Reverse toggle</strong> in the "Reverse" group. Type a key name into each field; leave one empty to disable it.</p>
+<p>In the Slint settings app (<code>unim-settings</code>, including Windows) the three fields are gathered side by side in the <strong>"Toggle hotkeys"</strong> group on the <strong>Type Correction</strong> page (5.5).</p>
 <blockquote>
 <ul>
 <li><strong>Modifier combinations are supported</strong> — write them as <code>Shift+F8</code>, <code>Ctrl+Left</code>, <code>Ctrl+Shift+F7</code> (<code>Ctrl</code>/<code>Control</code>, <code>Alt</code>, <code>Super</code>/<code>Win</code>/<code>Meta</code>, <code>Shift</code>; case- and order-insensitive). A bare name like <code>F10</code> fires on that key alone, as before. <code>+</code> is the canonical separator; when a spec contains no <code>+</code> at all, <code>-</code> is accepted too (<code>Ctrl-F8</code> = <code>Ctrl+F8</code>). Mixing them (<code>Ctrl+Shift-F8</code>) is invalid.</li>
@@ -804,7 +804,7 @@ unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 <h4 id="user-guide--45-auto-english-mode">4.5 Auto-English-Mode</h4>
 <p>Opt-in feature for vim command mode (<code>Esc</code>), CLI slash commands (<code>/</code>), etc. Off by default.</p>
 <ul>
-<li>Enable: GUI → "General" → "Auto-English-Mode" group → toggle ON.</li>
+<li>Enable: GUI → "Keys &amp; Switching" page → "Auto-English-Mode" card → toggle ON.</li>
 <li>Trigger keys: defaults to <code>Escape</code>, <code>Slash</code>. Add virtual names like <code>ShiftSemicolon</code> (:) or <code>ShiftSlash</code> (?) if you need them.</li>
 <li>Behavior: in Korean mode, pressing a trigger key (1) commits the current preedit, (2) permanently switches to English mode, (3) forwards the trigger key itself to the application.</li>
 </ul>
@@ -849,7 +849,7 @@ unim-cli config set word-mode-apps "winword.exe,soffice"
 
 unim-cli config set hanja-output-format hangul-hanja
 </code></pre>
-<p>In the settings GUI, pick it from the <strong>Korean commit unit</strong> combo under General → Layout options. <code>word-mode-apps</code> is edited via CLI/<code>config.yaml</code> (exact match, case-insensitive). Example Linux app ID: LibreOffice is <code>soffice</code> — app IDs can be checked in the log when Mode share is set to Per-app.</p>
+<p>In the settings GUI, pick it from the <strong>Korean commit unit</strong> combo on the Input Behavior page. <code>word-mode-apps</code> is edited under "Word-mode apps" on the same page or via CLI/<code>config.yaml</code> (exact match, case-insensitive). Example Linux app ID: LibreOffice is <code>soffice</code> — app IDs can be checked in the log when Mode share is set to Per-app.</p>
 <p><strong>When it doesn't apply (safety net)</strong></p>
 <ul>
 <li><strong>Terminals</strong> (ghostty, kitty, wezterm, alacritty, foot, gnome-terminal, konsole, xterm, etc.): preedit is fragile there, so it's always syllable-unit.</li>
@@ -862,24 +862,41 @@ unim-cli config set hanja-output-format hangul-hanja
 </blockquote>
 <hr />
 <h3 id="user-guide--5-settings-gui-tour">5. Settings GUI Tour</h3>
-<p><strong><code>unim-settings</code></strong> (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the six pages below are <strong>identical on both operating systems</strong> — only the way you open the window differs.</p>
+<p><strong><code>unim-settings</code></strong> (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the pages below (ten in builds with voice input, nine otherwise) are <strong>identical on both operating systems</strong> — only the way you open the window differs.</p>
 <p><strong>🐧 Opening it on Linux</strong> — the "UNIM Settings" app-menu item, the first-run wizard, and the tray menu all launch this same executable. You can also start it from a terminal.</p>
 <pre><code class="language-bash">unim-settings &amp;
 </code></pre>
 <blockquote>
 <p><strong>About the legacy GTK dialog</strong>: the old GTK4+libadwaita settings window (<code>unim-settings-gtk</code>) was removed in 0.5.0 — <code>unim-settings</code> above is the only settings app. The Qt dialog (<code>unim-gui-qt</code>) has already been retired; the tray icon is now owned by <code>unim-indicator</code>, and the hanja/special-char/emoji popups are owned by <code>unim-popup-service</code>, each running as its own process (see §2.5).</p>
 </blockquote>
-<p>Five pages (left-hand navigation):</p>
-<h4 id="user-guide--51-page-1--general">5.1 Page 1 — General</h4>
-<!-- screenshot: settings-general -->
-<div class="tablewrap"><table><thead><tr><th>Group</th><th>Widget</th><th>Note</th></tr></thead><tbody>
-<tr><td><strong>Layout options</strong></td><td>Korean layout / English layout</td><td>e.g. <code>ko_2bulstd</code> (Dubeolsik standard) — see §7.1. Layout-specific dynamic options (e.g. Sebeolsik 390's "sun-arae batchim") also appear here</td></tr>
-<tr><td></td><td>Korean commit unit</td><td><code>Syllable</code> / <code>Word</code> / <code>Smart</code> — see <a href="#user-guide--46-word-unit-commit-composition-commit-granularity">4.6</a></td></tr>
+<p>Typing in "Search settings" at the top right shows the matching items from all settings pages, whichever page is open. Titles and descriptions are matched. The word lists of Suppressed Words, Auto-correction Dictionary and Hanja User Dictionary are not searched. Clearing the search returns to the page you were on.</p>
+<p>Ten pages (left-hand navigation; "Voice Input" appears only in builds that support voice input):</p>
+<h4 id="user-guide--51-page-1--layout">5.1 Page 1 — Layout</h4>
+<!-- screenshot: settings-layout -->
+<div class="tablewrap"><table><thead><tr><th>Card</th><th>Widget</th><th>Note</th></tr></thead><tbody>
+<tr><td><strong>Layout</strong></td><td>Korean layout / English layout</td><td>e.g. <code>ko_2bulstd</code> (Dubeolsik standard) — see §7.1. The sun-arae layout carries a "recommended" badge</td></tr>
+<tr><td><strong>Layout options</strong></td><td>Per-layout rule set</td><td>Shown only when the selected layout has options. Layout-specific dynamic options (e.g. Sebeolsik 390's "sun-arae batchim") appear here</td></tr>
+<tr><td><strong>Moachigi (chord input)</strong></td><td>Enable moachigi / Bidirectional jamo combine / chord-window slider</td><td>Shown only for layouts that support moachigi</td></tr>
+</tbody></table>
+</div><h4 id="user-guide--52-page-2--input-behavior">5.2 Page 2 — Input Behavior</h4>
+<!-- screenshot: settings-input -->
+<div class="tablewrap"><table><thead><tr><th>Card</th><th>Widget</th><th>Note</th></tr></thead><tbody>
+<tr><td><strong>Input behavior</strong></td><td>Korean commit unit</td><td><code>Syllable</code> / <code>Word</code> / <code>Smart</code> — see <a href="#user-guide--46-word-unit-commit-composition-commit-granularity">4.6</a></td></tr>
 <tr><td></td><td>Hanja output format</td><td><code>漢字</code>/<code>한자(漢字)</code>/<code>漢字(한자)</code> — applies to both single-syllable and word conversion, see <a href="#user-guide--42-hanja-conversion">4.2</a></td></tr>
-<tr><td><strong>Input mode</strong></td><td>Initial mode</td><td>Korean or English when the daemon starts</td></tr>
+<tr><td></td><td>Word-mode apps</td><td>Apps that compose by word when "Korean commit unit" is Smart (comma-separated, exact match). Default <code>winword.exe</code> — see <a href="#user-guide--46-word-unit-commit-composition-commit-granularity">4.6</a></td></tr>
+<tr><td></td><td>Initial mode</td><td>Korean or English when the daemon starts</td></tr>
 <tr><td></td><td>Mode share</td><td><code>Share globally</code> (default) / <code>Separate per app</code> — see <a href="#user-guide--41-koreanenglish-mode-toggle">4.1</a></td></tr>
-<tr><td></td><td>Per-app rules</td><td>Add rules so specific apps (substring of the window/client name on Linux, of the executable name on Windows) always start in a given mode. Most useful when Mode share = Separate per app</td></tr>
+</tbody></table>
+</div><h4 id="user-guide--53-page-3--keys--switching">5.3 Page 3 — Keys &amp; Switching</h4>
+<!-- screenshot: settings-keys -->
+<div class="tablewrap"><table><thead><tr><th>Card</th><th>Widget</th><th>Note</th></tr></thead><tbody>
+<tr><td><strong>Key settings</strong></td><td>Korean/English toggle key / Hanja conversion key</td><td>—</td></tr>
 <tr><td><strong>Auto-English-Mode</strong></td><td>Enable switch + trigger keys</td><td>Off by default — see <a href="#user-guide--45-auto-english-mode">4.5</a></td></tr>
+<tr><td><strong>Per-app forced mode</strong></td><td>Per-app rules</td><td>Add rules so specific apps (substring of the window/client name on Linux, of the executable name on Windows) always start in a given mode. Most useful when Mode share = Separate per app</td></tr>
+</tbody></table>
+</div><h4 id="user-guide--54-page-4--accessibility">5.4 Page 4 — Accessibility</h4>
+<!-- screenshot: settings-accessibility -->
+<div class="tablewrap"><table><thead><tr><th>Card</th><th>Widget</th><th>Note</th></tr></thead><tbody>
 <tr><td><strong>Accessibility</strong></td><td>One-click presets ("One-hand use" / "Relaxed timing") + individual switches</td><td>See below</td></tr>
 </tbody></table>
 </div>
@@ -891,7 +908,7 @@ unim-cli config set hanja-output-format hangul-hanja
 <p><strong>Emoji input</strong> has no separate switch — it shares the hanja-popup path and is always on; call it with <code>Super+.</code> (or whatever shortcut you registered) — see the <a href="#keyboard-shortcuts--emoji-popup-shortcut-super">keyboard shortcuts guide</a>.</p>
 <p><strong>GNOME-extension-only settings</strong> (whether the panel indicator is shown, the manual conversion shortcuts, etc.) live in <code>gnome-extensions prefs unim-gnome@from104.github.io</code>, not in this app — see the <a href="#keyboard-shortcuts">keyboard shortcuts guide's GNOME section</a>.</p>
 </blockquote>
-<h4 id="user-guide--52-page-2--type-correction">5.2 Page 2 — Type Correction</h4>
+<h4 id="user-guide--55-page-5--typo-correction">5.5 Page 5 — Typo Correction</h4>
 <!-- screenshot: settings-typefix -->
 <div class="tablewrap"><table><thead><tr><th>Group</th><th>Widget</th><th>Note</th></tr></thead><tbody>
 <tr><td><strong>Enable</strong></td><td>Enable AutoTypeFix</td><td>Master switch. OFF stops both forward and reverse</td></tr>
@@ -902,27 +919,46 @@ unim-cli config set hanja-output-format hangul-hanja
 <tr><td><strong>Options</strong> (inside Advanced)</td><td>Skip English words / Skip complete syllables / Rollback detection / Auto-correction dictionary only</td><td>—</td></tr>
 <tr><td>—</td><td>Restore defaults</td><td>Resets AutoTypeFix settings to their initial values (undo within 5 seconds)</td></tr>
 </tbody></table>
-</div><h4 id="user-guide--53-page-3--suppression-words">5.3 Page 3 — Suppression Words</h4>
+</div><h4 id="user-guide--56-page-6--suppressed-words">5.6 Page 6 — Suppressed Words</h4>
 <!-- screenshot: settings-blacklist -->
 <p>A single list shows <strong>Tentative</strong>, <strong>Confirmed</strong>, and <strong>Inactive</strong> suppressions together (distinguished by a status badge, unlike the old GTK dialog's three separate sections). Select an entry and choose <strong>Confirm</strong> (promotes to Confirmed) or <strong>Delete</strong>; <strong>Clear all</strong> empties the whole list (undo within 5 seconds).</p>
 <blockquote>
 <p>Even if the daemon updates the file, the GUI refreshes immediately. No manual reload needed.</p>
 </blockquote>
-<h4 id="user-guide--54-page-4--auto-correction-dictionary-reverse-whitelist">5.4 Page 4 — Auto-correction Dictionary (reverse whitelist)</h4>
+<h4 id="user-guide--57-page-7--auto-correction-dictionary-reverse-whitelist">5.7 Page 7 — Auto-correction Dictionary (reverse whitelist)</h4>
 <!-- screenshot: settings-userdict -->
 <p>Enter a <strong>word</strong> and an optional <strong>note</strong>, then <strong>Add</strong>, to register an English ↔ Korean-jamo-sequence mapping. E.g. <code>wave</code> ↔ <code>ㅈㅁㅍㄷ</code>. Select an entry below and <strong>Delete</strong> to remove it. Reverse correction prefers auto-correction dictionary entries.</p>
-<h4 id="user-guide--541-page-5--hanja-user-dictionary">5.4.1 Page 5 — Hanja User Dictionary</h4>
+<h4 id="user-guide--58-page-8--hanja-user-dictionary">5.8 Page 8 — Hanja User Dictionary</h4>
 <!-- screenshot: settings-hanja-userdict -->
-<p>The dictionary used for hanja conversion (§4.2 "Hanja User Dictionary"). It is the fifth item in the sidebar, right after "Auto-correction Dictionary". Type the hangul, hanja and an optional meaning and press Enter to add; while you type, anything that breaks the rules is explained under the field. Click a row to load it into the form and edit it; <strong>Delete selected</strong> can be undone for 5 seconds. If the file is unreadable, the list is replaced by the error and its path, and only "Archive and start fresh" is available. Changes made with <code>unim-cli</code> show up in the list within a few seconds.</p>
+<p>The dictionary used for hanja conversion (§4.2 "Hanja User Dictionary"). It is the eighth item in the sidebar, right after "Auto-correction Dictionary". Type the hangul, hanja and an optional meaning and press Enter to add; while you type, anything that breaks the rules is explained under the field. Click a row to load it into the form and edit it; <strong>Delete selected</strong> can be undone for 5 seconds. If the file is unreadable, the list is replaced by the error and its path, and only "Archive and start fresh" is available. Changes made with <code>unim-cli</code> show up in the list within a few seconds.</p>
 <hr />
-<h3 id="user-guide--56-keyboard-layout-tools-keymap-studio--typing-practice">5.6 Keyboard-layout tools (Keymap Studio / Typing Practice)</h3>
+<h4 id="user-guide--59-page-9--notifications-situation-toasts">5.9 Page 9 — Notifications (situation toasts)</h4>
+<p>Short 1-2 second notifications for <strong>input-method situations that are easy to miss</strong>, such as auto-fix firing or the Korean/English toggle being blocked in a password field. They never take focus, disappear on their own and are not kept in the notification list (GNOME).</p>
+<div class="tablewrap"><table><thead><tr><th>Item</th><th>Description</th></tr></thead><tbody>
+<tr><td>Enable situation notifications</td><td>Master switch (on by default). When off, none of the events below produce a notification</td></tr>
+<tr><td>Display duration</td><td>500-5000 ms (default 2000). <strong>Not applied to GNOME notification banners</strong> (GNOME shows them for a time set by the shell)</td></tr>
+<tr><td>Notification language</td><td><code>Auto</code> (decided from the locale variables <code>LC_ALL</code> &gt; <code>LC_MESSAGES</code> &gt; <code>LANG</code>) / <code>Korean</code> / <code>English</code>. The variables may be empty depending on the session, so choosing explicitly is more reliable</td></tr>
+<tr><td>Position</td><td>Windows only - the screen corner for the toast (default bottom-right)</td></tr>
+<tr><td>Show text before/after correction</td><td><strong>Off</strong> by default (only "Auto-fixed" is shown). When on, <code>{before} → {after}</code> and the word are shown</td></tr>
+<tr><td>Notification events</td><td>Auto-fixed, auto-fix skipped, temporary exclusion learned, entered password field, left password field, language toggle blocked, mode changed, auto-fix turned on/off, feature results (GNOME extension). The first seven (except left password field and mode changed) are on by default</td></tr>
+</tbody></table>
+</div>
+<blockquote>
+<p>⚠️ <strong>Turn on "Show text before/after correction" with care.</strong> Where password fields cannot be detected, such as XIM, part of a password may appear on the notification, in the notification server and on the lock screen. In fields that are detected as password fields, no notification containing typed text is ever created, regardless of this switch.</p>
+<p><strong>The "entered password field" notification is shown once per field</strong> and again after 10 minutes. In apps where one window is one input field (browsers), moving to another site's password field in the same window within 10 minutes of the first notification is not announced.</p>
+</blockquote>
+<p>The CLI works too: <code>unim-cli config set notify-enabled false</code>, <code>notify-duration-ms</code>, <code>notify-language</code>, <code>notify-show-text</code>, <code>notify-corner</code>, <code>notify-events</code> (comma-separated).</p>
+<h4 id="user-guide--510-page-10--voice-input">5.10 Page 10 — Voice Input</h4>
+<!-- screenshot: settings-voice -->
+<p>The last page; it appears in the sidebar only in builds that support voice input. Download and pick the recognition model files in the "Voice Input" card. Shortcuts and usage are under "Voice input toggle hotkey (Linux)" and "Voice input (Windows)" in <a href="#user-guide--44-autotypefix">4.4</a>.</p>
+<h3 id="user-guide--511-keyboard-layout-tools-keymap-studio--typing-practice">5.11 Keyboard-layout tools (Keymap Studio / Typing Practice)</h3>
 <p>Separate from the settings GUI, two GTK4 companion tools ship with UNIM for viewing, editing,
 and practicing layouts. Each registers in the app list with its own icon
 (<code>io.github.from104.unim.KeymapStudio</code>, <code>io.github.from104.unim.TypingPractice</code>).</p>
 <pre><code class="language-bash">unim-keymap-studio &amp;      # view / edit layouts
 unim-typing-practice &amp;    # typing practice
 </code></pre>
-<h4 id="user-guide--561-unim-keymap-studio--view--edit-layouts">5.6.1 unim-keymap-studio — view / edit layouts</h4>
+<h4 id="user-guide--5111-unim-keymap-studio--view--edit-layouts">5.11.1 unim-keymap-studio — view / edit layouts</h4>
 <!-- screenshot: keymap-studio -->
 <p>See which jamo/characters each key produces for Korean/English layouts, and build your own.</p>
 <ul>
@@ -950,7 +986,7 @@ settings file is saved (any setting) or at the next login — it does not watch 
 <tr><td>Ctrl + I</td><td>Import</td></tr>
 <tr><td>Ctrl + 1 / 2 / 3 / 4</td><td>Switch tab (Basic / Keymap / Combos / Extended)</td></tr>
 </tbody></table>
-</div><h4 id="user-guide--562-unim-typing-practice--typing-practice">5.6.2 unim-typing-practice — typing practice</h4>
+</div><h4 id="user-guide--5112-unim-typing-practice--typing-practice">5.11.2 unim-typing-practice — typing practice</h4>
 <!-- screenshot: typing-practice -->
 <p>Practice typing with the currently <strong>active layout</strong> (the one the daemon uses). It auto-reloads
 when you switch layouts.</p>
@@ -1187,7 +1223,7 @@ xbindkeys      # start again
 <p>The <code>Super+.</code> above is a desktop-global shortcut, but the two GTK4 layout tools that ship with
 UNIM have their own shortcuts that work <strong>only inside their windows</strong> (no compositor registration
 needed). For usage details see
-<a href="#user-guide--56-keyboard-layout-tools-keymap-studio--typing-practice">user manual §5.6</a>.</p>
+<a href="#user-guide--511-keyboard-layout-tools-keymap-studio--typing-practice">user manual §5.11</a>.</p>
 <h4 id="keyboard-shortcuts--unim-keymap-studio-view--edit-layouts">unim-keymap-studio (view / edit layouts)</h4>
 <div class="tablewrap"><table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody>
 <tr><td>F1</td><td>Help</td></tr>
@@ -1481,7 +1517,7 @@ user-defined layouts in Q7).</li>
 It measures WPM/CPM, accuracy, and a typo heatmap so you can see which keys you mistype most.</li>
 </ul>
 <p>Both tools share the same five-row keyboard widget, so the layout looks consistent across them.
-For shortcuts see <a href="#user-guide--56-keyboard-layout-tools-keymap-studio--typing-practice">user manual §5.6</a>.</p>
+For shortcuts see <a href="#user-guide--511-keyboard-layout-tools-keymap-studio--typing-practice">user manual §5.11</a>.</p>
 <hr />
 <h3 id="faq--q18-what-is-the-right-chord_window_ms-value">Q18. What is the right chord_window_ms value?</h3>
 <p>Valid range: <strong>10–200 ms</strong>. Default: <strong>60 ms</strong> (tuned for experienced typists).</p>
@@ -1866,7 +1902,7 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50
 <h4 id="troubleshooting--fix-7">Fix</h4>
 <ul>
 <li>Master toggle off → flip ON in the GUI.</li>
-<li>Particular word always blacklisted → "Suppression Words" page, mark as Inactive or remove.</li>
+<li>Particular word always blacklisted → "Suppressed Words" page, mark as Inactive or remove.</li>
 <li>Forward (English→Korean) corrects as soon as the keys clearly read as Korean. Input that also looks like the start of an English word (e.g. <code>thro</code>) waits and is corrected when you press Space — press Space and it flips then. Enter and Tab never trigger a correction.</li>
 <li>"Skip in English mode" is ON by intent (default).</li>
 </ul>
@@ -1899,7 +1935,7 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50
 <p><strong>🐧 Linux</strong></p>
 <div class="tablewrap"><table><thead><tr><th>Case</th><th>Fix</th></tr></thead><tbody>
 <tr><td>One specific word</td><td>BS + Hangul to roll back → next time the same word triggers, it auto-registers as Tentative</td></tr>
-<tr><td>Frequent regrets</td><td>Settings → "Type Correction" → bump tentative-expiry hours</td></tr>
+<tr><td>Frequent regrets</td><td>Settings → "Typo Correction" → bump tentative-expiry hours</td></tr>
 <tr><td>Reverse fires in English mode</td><td>Turn ON <code>auto_typefix.reverse.skip_incomplete_syllable</code></td></tr>
 <tr><td>Hand-edit</td><td>Open <code>~/.config/unim/typefix-blacklist.yaml</code> — daemon hot-reloads on mtime change</td></tr>
 </tbody></table>
@@ -2003,7 +2039,7 @@ unim-cli config show | grep chord-window
 # Set to 80 ms
 unim-cli config set korean-chord-window-ms 80
 </code></pre>
-<p>Alternatively, use the settings app (<code>unim-settings</code>) → General page → layout options (shown only for chord-capable layouts) → slider.</p>
+<p>Alternatively, use the settings app (<code>unim-settings</code>) → Layout page → Moachigi (chord input) card (shown only for chord-capable layouts) → slider.</p>
 <h4 id="troubleshooting--15-3-bidirectional_combine-is-off">15-3. bidirectional_combine is off</h4>
 <p>If reverse-order jamo combinations do not work (e.g., ᆯ+ᆨ → ᆰ, or ㅎ+ㄱ → ㅋ), the <strong>Bidirectional Jamo Combine</strong> option is disabled.</p>
 <pre><code class="language-bash"># Check current state
@@ -2012,7 +2048,7 @@ unim-cli config show | grep bidirectional-combine
 # Enable
 unim-cli config set korean-bidirectional-combine true
 </code></pre>
-<p>Or in the settings app (<code>unim-settings</code>) → General page → layout options → <strong>Bidirectional Jamo Combine</strong> toggle → ON.</p>
+<p>Or in the settings app (<code>unim-settings</code>) → Layout page → Moachigi (chord input) card → <strong>Bidirectional Jamo Combine</strong> toggle → ON.</p>
 <h4 id="troubleshooting--15-4-keyboard-does-not-support-nkro-ghosting">15-4. Keyboard does not support NKRO (ghosting)</h4>
 <p>Standard membrane keyboards are limited to 2–3 KRO (Key Rollover). When more keys are pressed simultaneously than the keyboard can report, the extras are silently dropped — this is called <strong>ghosting</strong>. Symptoms include chords that are consistently incomplete or produce the wrong jamo.</p>
 <p>Self-diagnosis:</p>
