@@ -292,6 +292,27 @@
                            Value="[INSTALLDIR]" />
           </Component>
 
+          <!-- 명령줄 도구. 설정 읽기·쓰기(config), 사전(dict), 한영 변환을 한다. 입력기는
+               config.yaml 수정 시각을 보고 다음 포커스·키 입력에서 다시 읽으므로 따로 알릴
+               필요가 없다. 데몬이 있어야 하는 명령(trigger, daemon, voice toggle 등)은
+               Windows 에서 안내만 하고 끝난다. 설치 폴더를 시스템 PATH 끝에 더하고 제거 시 뺀다
+               (새로 연 터미널부터 보인다). -->
+          <Component Id="UnimCliExe"
+                     Guid="5D2C8E71-4B9A-4F06-A3E2-7C1B9D04E6F8"
+                     Win64="yes">
+            <File Id="unim_cli_exe"
+                  Name="unim-cli.exe"
+                  Source="$(var.WIN_OUT_DIR)\unim-cli.exe"
+                  KeyPath="yes" />
+            <Environment Id="UnimCliPath"
+                         Name="PATH"
+                         Value="[INSTALLDIR]"
+                         Part="last"
+                         Action="set"
+                         System="yes"
+                         Permanent="no" />
+          </Component>
+
           <!-- 라이선스 전문 (MIT) + 서드파티 고지(NOTICE). 설정 마법사의 라이선스
                페이지가 "설치 폴더의 LICENSE 파일" 을 안내하므로 실제로 INSTALLDIR 에
                설치한다(리포 루트 LICENSE). NOTICE 는 libhangul hanja(BSD-3)·Unicode
@@ -412,6 +433,7 @@
       <ComponentRef Id="UnimTsfSettingsExe" />
       <ComponentRef Id="UnimTypingPracticeExe" />
       <ComponentRef Id="UnimPopupWinExe" />
+      <ComponentRef Id="UnimCliExe" />
       <ComponentRef Id="RegisterScripts" />
       <ComponentRef Id="StartMenuShortcuts" />
       <ComponentRef Id="LicenseFile" />
