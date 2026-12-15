@@ -43,6 +43,10 @@ import { VoicePanel } from './voice_panel.js';
 const VOICE_NAME = 'org.atit.unim.Voice';
 const VOICE_PATH = '/org/atit/unim/Voice';
 const VOICE_IFACE = 'org.atit.unim.Voice';
+// 데몬 — 받아쓴 글을 넣을 칸이 있는지(InputTargetReady·InputTargetChanged)를 여기서 받는다.
+const IM_NAME = 'org.atit.unim.InputMethod';
+const IM_PATH = '/org/atit/unim/InputMethod';
+const IM_IFACE = 'org.atit.unim.InputMethod';
 /** 화면 아래 가장자리에서 띄울 거리(px) */
 const BOTTOM_MARGIN = 72;
 /** 소리 막대 개수·크기(px) */
@@ -89,6 +93,11 @@ export class VoiceBar {
         this._sub = null;
         this._signalId = 0;
         this._watchId = 0;
+        this._targetSigId = 0;
+        this._imWatchId = 0;
+        /** 받아쓴 글을 넣을 칸이 있는가 — 거짓이면 작은 막대 마이크를 사선·붉은색으로 그리고 켜지 않는다.
+         *  데몬이 알려 주기 전(옛 데몬 포함)에는 참으로 둔다. */
+        this._targetReady = true;
         this._tickId = 0;
         this._resultId = 0;
         this._phase = 0;
@@ -156,6 +165,13 @@ export class VoiceBar {
         this._watchId = Gio.bus_watch_name(
             Gio.BusType.SESSION, VOICE_NAME, Gio.BusNameWatcherFlags.NONE,
             null, () => this._onState('idle'));
+        this._targetSigId = Gio.DBus.session.signal_subscribe(
+            null, IM_IFACE, 'InputTargetChanged', IM_PATH, null, Gio.DBusSignalFlags.NONE,
+            (_c, _sender, _path, _iface, _signal, params) => this._setTargetReady(params.deep_unpack()[0]));
+        // 데몬이 (다시) 뜨면 현재 값을 읽는다. 사라지면 막지 않는다.
+        this._imWatchId = Gio.bus_watch_name(
+            Gio.BusType.SESSION, IM_NAME, Gio.BusNameWatcherFlags.NONE,
+            () => this._queryTarget(), () => this._setTargetReady(true));
         unimLog('VOICE', '음성 막대 초기화');
     }
 
@@ -183,10 +199,54 @@ export class VoiceBar {
         }
     }
 
+    /** 데몬에서 넣을 칸 유무를 한 번 읽는다(옛 데몬이라 메서드가 없으면 참으로 둔다). */
+    _queryTarget() {
+        Gio.DBus.session.call(
+            IM_NAME, IM_PATH, IM_IFACE, 'InputTargetReady', null, new GLib.VariantType('(b)'),
+            Gio.DBusCallFlags.NONE, 1000, null, (conn, res) => {
+                let ready = true;
+                try {
+                    [ready] = conn.call_finish(res).deep_unpack();
+                } catch (_e) {
+                    // 옛 데몬 — 표시하지 않는다.
+                }
+                this._setTargetReady(ready);
+            });
+    }
+
+    /** @param {boolean} ready - 받아쓴 글을 넣을 칸이 있는가 */
+    _setTargetReady(ready) {
+        if (ready === this._targetReady) return;
+        this._targetReady = ready;
+        unimLog('VOICE', `음성 막대 넣을 칸 ${ready ? '있음' : '없음'}`);
+        this._renderMiniMic();
+    }
+
+    /** 작은 막대 마이크 모양: 넣을 칸이 없으면 사선 그은 마이크·붉은색(색만으로 알리지 않는다). */
+    _renderMiniMic() {
+        if (!this._mini || !this._miniMic) return;
+        this._miniMicIcon.icon_name = this._targetReady
+            ? 'audio-input-microphone-symbolic' : 'microphone-disabled-symbolic';
+        if (this._targetReady) this._miniMic.remove_style_class_name('unim-voice-mini-blocked');
+        else this._miniMic.add_style_class_name('unim-voice-mini-blocked');
+    }
+
+    /** 작은 막대 마이크 클릭 — 작은 막대는 꺼져 있을 때만 보이니 늘 켜기다. 넣을 칸이 없으면 켜지 않고 알린다. */
+    _onMiniMicClick() {
+        if (!this._targetReady) {
+            unimLog('VOICE', '음성 막대 넣을 칸 없이 마이크 누름 — 켜지 않음');
+            this._showResult('notarget', '');
+            return;
+        }
+        voiceToggle();
+    }
+
     /** 큰 막대 클릭 — 모델 없음 안내가 떠 있으면 설정 앱을 열고 막대를 접는다, 아니면 켜고 끈다. */
     _onBarClick() {
         if (this._result?.kind !== 'nomodel') {
-            voiceToggle();
+            // 꺼진 채 결과만 보이는 중이면 이 누름은 켜기다 — 넣을 칸이 없으면 켜지 않는다.
+            if (this._state === 'idle') this._onMiniMicClick();
+            else voiceToggle();
             return;
         }
         this._openSettings();
@@ -209,7 +269,7 @@ export class VoiceBar {
 
     /**
      * 입력 결과를 잠깐 보인다.
-     * @param {string} kind - done · refused · unclear · nomodel
+     * @param {string} kind - done · refused · unclear · nomodel · notarget
      * @param {string} text - 들어간 글(done 에서만 보인다)
      */
     _showResult(kind, text) {
@@ -254,6 +314,7 @@ export class VoiceBar {
             [look, title, sub, meter] = {
                 done: ['done', _('입력함 ✓'), short, false],
                 refused: ['refused', _('입력 못 함'), _('입력칸을 눌러 주세요'), false],
+                notarget: ['refused', _('입력할 칸이 없어요'), _('입력칸을 먼저 눌러 주세요'), false],
                 unclear: ['unclear', _('못 알아들었어요'), _('다시 말해 주세요'), false],
                 nomodel: ['nomodel', _('음성 모델이 없어요'), _('눌러서 설정에서 받기'), false],
             }[this._result.kind];
@@ -348,11 +409,12 @@ export class VoiceBar {
                 style_class: `unim-voice-mini-btn ${cls}`, reactive: true, can_focus: false, track_hover: true,
                 layout_manager: new Clutter.BinLayout(),
             });
-            b.add_child(new St.Icon({ icon_name: icon, style_class: 'unim-voice-mini-icon' }));
-            return b;
+            const i = new St.Icon({ icon_name: icon, style_class: 'unim-voice-mini-icon' });
+            b.add_child(i);
+            return [b, i];
         };
-        this._miniMic = mkBtn('unim-voice-mini-mic', 'audio-input-microphone-symbolic');
-        this._gear = mkBtn('unim-voice-mini-gear', 'emblem-system-symbolic');
+        [this._miniMic, this._miniMicIcon] = mkBtn('unim-voice-mini-mic', 'audio-input-microphone-symbolic');
+        [this._gear] = mkBtn('unim-voice-mini-gear', 'emblem-system-symbolic');
         this._mini = new St.BoxLayout({
             style_class: 'unim-voice-mini', opacity: BAR_OPACITY, reactive: true,
             can_focus: false, track_hover: false, visible: false,
@@ -362,7 +424,8 @@ export class VoiceBar {
         Main.layoutManager.addChrome(this._mini, { affectsStruts: false, trackFullscreen: false });
 
         const drag = () => this._dragHandlers(() => this._mini);
-        attachPointer(this._miniMic, { onClick: () => voiceToggle(), ...drag() });
+        attachPointer(this._miniMic, { onClick: () => this._onMiniMicClick(), ...drag() });
+        this._renderMiniMic();
         attachPointer(this._gear, { onClick: () => this._panel?.toggle(), ...drag() });
         attachPointer(this._mini, drag());
     }
@@ -493,6 +556,8 @@ export class VoiceBar {
             Main.layoutManager.removeChrome(this._mini);
             this._mini.destroy();
             this._mini = null;
+            this._miniMic = null;
+            this._miniMicIcon = null;
         }
         if (this._resultId) {
             GLib.source_remove(this._resultId);
@@ -505,6 +570,14 @@ export class VoiceBar {
         if (this._watchId) {
             Gio.bus_unwatch_name(this._watchId);
             this._watchId = 0;
+        }
+        if (this._targetSigId) {
+            Gio.DBus.session.signal_unsubscribe(this._targetSigId);
+            this._targetSigId = 0;
+        }
+        if (this._imWatchId) {
+            Gio.bus_unwatch_name(this._imWatchId);
+            this._imWatchId = 0;
         }
         if (this._bar) {
             Main.layoutManager.removeChrome(this._bar);

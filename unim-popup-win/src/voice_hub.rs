@@ -21,7 +21,7 @@ use windows::Win32::System::Threading::{
     PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, GetWindowThreadProcessId, IsWindow,
+    FindWindowExW, GetClassNameW, GetForegroundWindow, GetWindowThreadProcessId, IsWindow,
 };
 
 use crate::logln;
@@ -35,6 +35,8 @@ use crate::voice_proc::{self, HubEvent};
 const ACK_TIMEOUT: Duration = Duration::from_millis(1500);
 /// 허브 타이머 간격(ms) — ack 시간 초과·설정 파일 변경 확인.
 pub const TICK_MS: u32 = 500;
+/// 넣을 칸 판정 주기([`VoiceHub::tick_target`]).
+pub const TARGET_TICK_MS: u32 = 100;
 const CONFIG_CHECK_EVERY: u32 = 4; // 2초
 
 // ── 막대·패널이 쓰는 송신 창구(UI 스레드 전역) ────────────────────────────
@@ -135,6 +137,38 @@ fn exe_name(pid: u32) -> String {
         .unwrap_or_else(|| "?".into())
 }
 
+/// 입력기 전환 신호(`blur{ime_off|ime_on}`, 막대를 되살리는 `focus`)를 보낸 프로세스가 지금 전경의 주인인지 —
+/// [`foreground_owner_ok`] 보다 엄격하다: UWP 틀 창이면 그 아래 CoreWindow 를 그 프로세스가 가졌을 때만.
+/// 배경 앱의 정상 focus 가 UWP 앱을 쓰는 동안 숨긴 막대를 되살리지 않게.
+fn ime_signal_owner_ok(fg: HWND, conn_pid: u32) -> bool {
+    use windows::core::{w, PCWSTR};
+    if fg.0.is_null() {
+        return false;
+    }
+    let mut pid = 0u32;
+    unsafe { GetWindowThreadProcessId(fg, Some(&mut pid)) };
+    if pid != 0 && pid == conn_pid {
+        return true;
+    }
+    let mut after: Option<HWND> = None;
+    unsafe {
+        while let Ok(core) =
+            FindWindowExW(Some(fg), after, w!("Windows.UI.Core.CoreWindow"), PCWSTR::null())
+        {
+            if core.0.is_null() {
+                break;
+            }
+            let mut cpid = 0u32;
+            GetWindowThreadProcessId(core, Some(&mut cpid));
+            if cpid == conn_pid {
+                return true;
+            }
+            after = Some(core);
+        }
+    }
+    false
+}
+
 fn foreground_owner_ok(hwnd: HWND, conn_pid: u32) -> bool {
     let mut pid = 0u32;
     unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
@@ -193,6 +227,10 @@ pub struct VoiceHub {
     key_interrupt_stop: bool,
     /// 듣는 중 다른 칸·창으로 옮기면 멈춤.
     focus_guard: logic::FocusMoveGuard,
+    /// 입력기를 바꿔 UNIM 이 빠졌다(`blur{ime_off}`) — 작은 막대를 숨기고 듣기를 멈춘다.
+    ime_away: logic::ImeAwayGate,
+    /// 받아쓴 글을 넣을 칸이 있는가(막대 마이크 표시·음성 단축키 켜기).
+    target: logic::TargetIndicator,
 }
 
 impl VoiceHub {
@@ -213,6 +251,8 @@ impl VoiceHub {
             bar_visible_cfg: true,
             key_interrupt_stop: true,
             focus_guard: logic::FocusMoveGuard::default(),
+            ime_away: logic::ImeAwayGate::default(),
+            target: logic::TargetIndicator::default(),
         };
         hub.reload_bar_config();
         hub.refresh_small_bar();
@@ -268,6 +308,47 @@ impl VoiceHub {
         armed
     }
 
+    /// 입력기 전환 유예가 끝났으면 "UNIM 이 지금 입력기가 아니다"로 굳힌다 — 듣기를 버리고(멈춤 설정과
+    /// 무관, `stopping` 이어도: Esc 로 남긴 마지막 구간도 넣을 곳이 없다) 포커스를 비우고 작은 막대를 숨긴다.
+    fn check_ime_away(&mut self, now: Instant) {
+        if !self.ime_away.on_tick(now) {
+            return;
+        }
+        logln!("hub: input method switched away from UNIM — hide bar");
+        if self.voice.is_some() && logic::ime_off_should_stop(&self.state) {
+            self.interrupt_for_focus_change("input method switched away");
+        }
+        self.focus_guard.clear();
+        self.focus = None;
+        self.sync_active();
+        // 작은 막대를 먼저 끄고 떠 있던 결과·안내 큰 막대를 접는다(큰→작은→숨김 깜박임 없이).
+        self.refresh_small_bar();
+        voice_bar::voice_vanished();
+    }
+
+    /// UNIM 이 다시 활성화됐다(`focus`, 또는 문서 없는 창의 `blur{ime_on}`).
+    fn ime_back(&mut self, why: &str) {
+        let (expired, was_away) = self.ime_away.on_focus(Instant::now());
+        if expired {
+            // 유예는 지났는데 주기 점검 전에 돌아왔다 — 막대는 그대로 두고 앞 입력기에서 듣던 것만 버린다.
+            if self.voice.is_some() && logic::ime_off_should_stop(&self.state) {
+                self.interrupt_for_focus_change("input method switched away and back");
+            }
+            self.focus_guard.clear();
+        }
+        if was_away {
+            logln!("hub: UNIM active again ({why}) — restore bar");
+            self.refresh_small_bar();
+        }
+    }
+
+    /// 다른 입력기를 쓰는 동안에는 큰 막대(결과·안내)를 띄우지 않는다.
+    fn show_result(&self, look: Look, text: String) {
+        if !self.ime_away.is_away() {
+            voice_bar::show_result(look, text);
+        }
+    }
+
     /// 듣는 중 포커스가 다른 칸·창으로 옮겨 갔다 — 키 멈춤과 같은 `interrupt` 를 보낸다.
     fn interrupt_for_focus_change(&mut self, why: &str) {
         let Some(v) = &self.voice else { return };
@@ -283,7 +364,9 @@ impl VoiceHub {
     }
 
     fn refresh_small_bar(&self) {
-        voice_bar::set_small_enabled(voice_proc::is_installed() && self.bar_visible_cfg);
+        voice_bar::set_small_enabled(
+            voice_proc::is_installed() && self.bar_visible_cfg && !self.ime_away.is_away(),
+        );
     }
 
     // ── 입구 ──
@@ -325,6 +408,7 @@ impl VoiceHub {
             self.pending.remove(&id);
             self.ack_voice(id, false, voice_wire::reason::NO_FOCUS);
         }
+        self.update_target(Instant::now());
     }
 
     pub fn on_hub_event(&mut self, ev: HubEvent) {
@@ -340,6 +424,11 @@ impl VoiceHub {
     }
 
     /// 500ms 마다 — ack 시간 초과, 설정 파일 변경.
+    /// 넣을 칸 판정만 다시 한다(0.1초마다).
+    pub fn tick_target(&mut self) {
+        self.update_target(Instant::now());
+    }
+
     pub fn tick(&mut self) {
         let now = Instant::now();
         let expired: Vec<u64> = self
@@ -356,6 +445,8 @@ impl VoiceHub {
         if self.focus_guard_armed() && self.focus_guard.on_tick(now) {
             self.interrupt_for_focus_change("focus left (grace expired)");
         }
+        self.check_ime_away(now);
+        self.update_target(now);
         self.tick_count = self.tick_count.wrapping_add(1);
         if self.tick_count.is_multiple_of(CONFIG_CHECK_EVERY) && voice_proc::is_installed() {
             let before = self.bar_visible_cfg;
@@ -394,6 +485,7 @@ impl VoiceHub {
                 self.state = voice_wire::state::IDLE.to_string();
                 self.stopping = false;
                 self.focus_guard.clear();
+                self.send_gate();
                 if version != env!("CARGO_PKG_VERSION") && !self.version_warned {
                     self.version_warned = true;
                     logln!(
@@ -411,7 +503,8 @@ impl VoiceHub {
             | VoiceMsg::VoiceModelMissing
             | VoiceMsg::VoiceError { .. }
             | VoiceMsg::VoiceCommit { .. }
-            | VoiceMsg::HotkeyStatus { .. } => {
+            | VoiceMsg::HotkeyStatus { .. }
+            | VoiceMsg::HotkeyBlocked => {
                 if !is_voice_conn {
                     self.reject(conn_id, client_pid, "voice-only message");
                     return;
@@ -424,10 +517,30 @@ impl VoiceHub {
                     return;
                 }
                 self.on_focus(conn_id, conn_handle, client_pid, hwnd, password, doc);
+                self.update_target(Instant::now());
             }
-            VoiceMsg::Blur => {
+            VoiceMsg::Blur { ime_off, ime_on } => {
+                if is_voice_conn {
+                    return;
+                }
                 let mine = self.focus.as_ref().is_some_and(|f| f.conn.id == conn_id);
-                logln!("hub: blur conn_id={conn_id} pid={client_pid} cleared={mine}");
+                logln!(
+                    "hub: blur conn_id={conn_id} pid={client_pid} cleared={mine} ime_off={ime_off} ime_on={ime_on}"
+                );
+                // 입력기 전환 표시는 포커스 주인이 아니어도 받는다 — 문서 없는 창에서 바꿔도 막대는 따라야 한다.
+                // TSF 는 전경 창이 그 스레드 것일 때만 세우고, 허브는 보낸 프로세스가 전경 창 주인인지 한 번 더 본다
+                // (아무 프로세스나 파이프로 막대를 숨기지 못하게).
+                // `ime_off` 는 포커스 주인이면 전경 확인을 건너뛴다 — 바꾸자마자 다른 창으로 옮겨 가도 잃지 않게.
+                if ime_off || ime_on {
+                    let fg = unsafe { GetForegroundWindow() };
+                    if !(ime_signal_owner_ok(fg, client_pid) || (ime_off && mine)) {
+                        logln!("hub: ime switch flag from non-foreground pid={client_pid} — ignored");
+                    } else if ime_off {
+                        self.ime_away.on_ime_off(Instant::now());
+                    } else {
+                        self.ime_back("no document");
+                    }
+                }
                 if mine {
                     if self.focus_guard_armed() {
                         if let Some(f) = &self.focus {
@@ -440,6 +553,7 @@ impl VoiceHub {
                         self.active_to = None;
                     }
                 }
+                self.update_target(Instant::now());
             }
             VoiceMsg::CommitAck {
                 id,
@@ -467,7 +581,8 @@ impl VoiceHub {
             VoiceMsg::CommitText { .. }
             | VoiceMsg::VoiceActive { .. }
             | VoiceMsg::VoiceCmd { .. }
-            | VoiceMsg::ReloadConfig => {
+            | VoiceMsg::ReloadConfig
+            | VoiceMsg::VoiceGate { .. } => {
                 logln!("hub: unexpected hub->peer message from conn_id={conn_id} — ignored");
             }
         }
@@ -510,6 +625,11 @@ impl VoiceHub {
             "hub: focus conn_id={conn_id} pid={pid} exe={} hwnd={hwnd:#x} password={password}",
             exe_name(pid)
         );
+        // 전경 창 주인의 focus 만 "UNIM 이 다시 입력기"로 본다 — 배경 스레드의 늦은 focus·재연결 재전송이
+        // 숨긴 막대를 되살리거나 전환 유예를 지우지 않게.
+        if ime_signal_owner_ok(unsafe { GetForegroundWindow() }, pid) {
+            self.ime_back("focus");
+        }
         let prev_owner = self.focus.as_ref().map(|f| (u64::from(f.pid), f.hwnd, f.doc));
         let moved = self.focus_guard_armed()
             && self
@@ -573,9 +693,17 @@ impl VoiceHub {
                 if state == voice_wire::state::LISTENING || state == voice_wire::state::IDLE {
                     self.stopping = false;
                 }
-                voice_bar::set_state(&state);
+                // 다른 입력기를 쓰는 동안 단축키로 켜졌거나, 모델을 읽는 동안 입력기를 바꿨다 — 넣을 곳이 없으니
+                // 큰 막대를 띄우지 않고 버린다(끝난 idle 은 늘 반영).
+                let away = self.ime_away.is_away();
+                if !away || state == voice_wire::state::IDLE {
+                    voice_bar::set_state(&state);
+                }
                 self.state = state;
                 self.sync_active();
+                if away && self.voice.is_some() && logic::ime_off_should_stop(&self.state) {
+                    self.interrupt_for_focus_change("voice active while input method is not UNIM");
+                }
             }
             VoiceMsg::VoiceLevel { level, speaking } => voice_bar::set_level(level, speaking),
             VoiceMsg::VoiceResult { text, committed } => {
@@ -584,25 +712,29 @@ impl VoiceHub {
                     text.chars().count()
                 );
                 if committed {
-                    voice_bar::show_result(Look::Done, text);
+                    self.show_result(Look::Done, text);
                 } else {
-                    voice_bar::show_result(Look::Refused, String::new());
+                    self.show_result(Look::Refused, String::new());
                 }
             }
-            VoiceMsg::VoiceUnrecognized => voice_bar::show_result(Look::Unclear, String::new()),
-            VoiceMsg::VoiceModelMissing => voice_bar::show_result(Look::NoModel, String::new()),
+            VoiceMsg::VoiceUnrecognized => self.show_result(Look::Unclear, String::new()),
+            VoiceMsg::VoiceModelMissing => self.show_result(Look::NoModel, String::new()),
             VoiceMsg::VoiceError { kind, message } => {
                 let known = logic::known_error_kind(&kind);
                 logln!("hub: voice_error kind={kind} (known={known}) message={message}");
                 let (look, text) = logic::mic_error_notice(&kind);
-                voice_bar::show_result(look, text.to_string());
+                self.show_result(look, text.to_string());
             }
             VoiceMsg::VoiceCommit { id, text } => self.on_commit(id, text),
+            VoiceMsg::HotkeyBlocked => {
+                self.show_result(Look::Notice, logic::no_target_notice().to_string());
+            }
             VoiceMsg::HotkeyStatus { ok, failed } => {
                 logln!("hub: hotkey_status ok={} failed={}", ok.len(), failed.len());
                 if let Some(t) = logic::hotkey_toast_text(&failed) {
                     toast("voice_hotkey", &t);
                     if ok.is_empty() {
+                        // 단축키를 못 쓴다는 안내는 입력기와 무관하게 알린다.
                         voice_bar::show_result(
                             Look::Notice,
                             logic::hotkey_unusable_notice().to_string(),
@@ -614,28 +746,59 @@ impl VoiceHub {
         }
     }
 
-    fn on_commit(&mut self, id: u64, text: String) {
-        let chars = text.chars().count();
-        let (has_focus, password, hwnd_raw, fpid, fhandle, fconn) = match &self.focus {
-            Some(f) => (true, f.password, f.hwnd, f.pid, f.conn.handle, f.conn.id),
-            None => (false, false, 0, 0, 0, 0),
+    /// 커밋 게이트 입력 — 받아쓴 글 커밋과 "넣을 칸 있음" 표시가 같은 판정을 쓴다.
+    fn gate_input(&self, chars: usize) -> GateInput {
+        let (has_focus, password, hwnd_raw, fpid) = match &self.focus {
+            Some(f) => (true, f.password, f.hwnd, f.pid),
+            None => (false, false, 0, 0),
         };
         let hwnd = HWND(hwnd_raw as *mut _);
         let (is_fg, owner_ok) =
             if has_focus && hwnd_raw != 0 && unsafe { IsWindow(Some(hwnd)) }.as_bool() {
                 let fg = unsafe { GetForegroundWindow() };
-                let is_fg = fg == hwnd;
+                // 바탕화면(explorer 의 아이콘 목록)도 TSF 문서를 내지만 받아쓴 글을 넣을 칸이 아니다.
+                let is_fg = fg == hwnd && !logic::is_desktop_class(&window_class(fg));
                 (is_fg, is_fg && foreground_owner_ok(hwnd, fpid))
             } else {
                 (false, false)
             };
-        let gate = GateInput {
+        GateInput {
             has_focus: has_focus && hwnd_raw != 0,
             password,
             focus_is_foreground: is_fg,
             owner_ok,
             text_chars: chars,
+        }
+    }
+
+    /// "넣을 칸 있음"을 다시 판정해 바뀌었으면 막대와 음성 프로세스(단축키)에 알린다.
+    /// 음성 미설치면 판정하지 않는다(막대도 없다).
+    fn update_target(&mut self, now: Instant) {
+        if !voice_proc::is_installed() {
+            return;
+        }
+        let raw = logic::commit_gate(&self.gate_input(0)).is_ok();
+        if let Some(ready) = self.target.update(raw, now) {
+            logln!("hub: voice target ready={ready}");
+            voice_bar::set_blocked(!ready);
+            self.send_gate();
+        }
+    }
+
+    fn send_gate(&self) {
+        if let Some(v) = &self.voice {
+            self.send_to(v.handle, VoiceMsg::VoiceGate { ready: self.target.shown() });
+        }
+    }
+
+    fn on_commit(&mut self, id: u64, text: String) {
+        let chars = text.chars().count();
+        let (has_focus, hwnd_raw, fpid, fhandle, fconn) = match &self.focus {
+            Some(f) => (true, f.hwnd, f.pid, f.conn.handle, f.conn.id),
+            None => (false, 0, 0, 0, 0),
         };
+        let gate = self.gate_input(chars);
+        let (is_fg, owner_ok) = (gate.focus_is_foreground, gate.owner_ok);
         match logic::commit_gate(&gate) {
             Err(reason) => {
                 logln!("hub: commit rejected id={id} reason={reason} chars={chars}");
@@ -679,4 +842,11 @@ fn toast(kind: &str, body: &str) {
         flags: 0,
     };
     crate::toast::show(&p, 0);
+}
+
+/// 창 클래스 이름(못 읽으면 빈 문자열).
+fn window_class(hwnd: HWND) -> String {
+    let mut buf = [0u16; 64];
+    let n = unsafe { GetClassNameW(hwnd, &mut buf) };
+    String::from_utf16_lossy(&buf[..n.max(0) as usize])
 }
