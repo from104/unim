@@ -1,0 +1,76 @@
+# 기존 기능 지도 — 설계 전에 먼저 본다
+
+새 기능·자판·입력 규칙을 설계하기 전에 이 문서에서 겹치는 기존 기능을 찾는다. 이미 있는 것을 다시 만들거나 이미 있는 것과 부딪히는 설계를 막기 위한 목록이다. 경로는 저장소 루트 기준이며, 각 경로를 열어 실제 동작을 확인한 뒤 설계한다. 기능이 생기거나 바뀌면 같은 작업에서 이 문서를 고친다. 「핵심 불변식」·「설계 산출물에 적을 것」을 고치면 루트 `AGENTS.md` 의 같은 절도 함께 고친다(agy 등은 import 를 펼치지 않아 그쪽에 본문을 둔다).
+
+## 핵심 불변식
+
+- **AutoTypeFix 는 기본으로 켜져 있다**(순방향·역방향 모두). 새 키 해석·자판 규칙은 ATF 가 같은 키 입력을 오타로 보고 고쳐 쓸 수 있음을 전제로 설계한다.
+- **기본 설정에서 확정은 음절 단위다.** `commit_unit` 기본 `Smart` 는 `word_mode_apps` 에 든 앱만 단어 모드로 켜는데, 기본 목록이 Linux 는 비어 있고 Windows 는 `winword.exe` 하나다. 단어 단위 preedit 누적을 전제로 한 설계는 대부분의 환경에서 동작하지 않는다(아래 「단어 모드 제약」).
+- **비밀번호·PIN 칸에서는 fail-closed 다.** `ContentPurpose` Password/Pin 이면 영문 강제·토글 차단, surrounding·최근 확정 버퍼·ATF·한자·음성을 막는다. 로그에 사용자 평문을 남기지 않는다(길이·수치·이유 코드만).
+- **C ABI `InputResult` 는 5바이트로 고정이다**(`unim-capi/src/lib.rs` 컴파일 단계 assert). 엔진에서 호스트로 새 이벤트를 보내려면 필드를 늘리지 말고 `take_atf_toggle`·`take_hanja_replacement`·`take_popup_action` 같은 별도 꺼내기 메서드을 쓴다.
+- **팝업 렌더러는 셋이다.** Linux `unim-popup-service`(GTK4), GNOME Wayland 의 확장 St 위젯(`unim-gnome-extension/popup_view.js`), Windows `unim-popup-win`. 키 처리·배치 규칙은 코어 `src/popup/` 과 `docs/dev/specs/POPUP_SPEC.md`(규칙 변경은 기현님 승인 필요)가 정한다.
+
+## 설계 산출물에 적을 것
+
+설계 문서·계획에 다음을 한 줄씩 적는다.
+
+1. 음절 단위 확정 환경(기본값)에서 어떻게 동작하는가.
+2. AutoTypeFix(기본 켜짐)와 어떻게 상호작용하는가.
+3. 비밀번호 칸에서 어떻게 되는가.
+4. 영향받는 플랫폼·프런트(FEATURES.md 「프런트엔드」 표)와 각각의 지원 여부.
+5. FEATURES.md 「설계 주제별로 먼저 볼 곳」 표에서 재사용하는 기존 기능과, 새로 만드는 이유.
+
+## 설계 주제별로 먼저 볼 곳
+
+| 설계하려는 것 | 이미 있는 기능 | 기본값·제약 | 볼 곳 |
+| --- | --- | --- | --- |
+| 한글 조합, 겹자모, 백스페이스 | 두벌식·세벌식 조합기. 백스페이스는 입력 순서 역순으로 자모를 하나씩 지운다(모아치기 inject 상태만 종→중→초) | 옛한글은 자판에서 명시 거부 | `src/hangul/composer.rs`, `src/hangul/composer_with_2bul.rs`, `src/hangul/composer_with_3bul.rs`, `src/hangul/input_context.rs` |
+| 자판 추가·변형 (Shift 없는 자판 포함) | JSON 자판 프로필 v1~v3: `inherits`·`combinations`·`rule_sets`·`key_meta`(`context_alt` = preedit 상태별 키 출력, `vowel_combine_head`)·모아치기 capability. 내장 한글 자판에 `ko_3bul_noshift`·안마태, 영문 자판 5종(QWERTY·Dvorak·Colemak·Colemak-DH·Workman). 사용자 자판은 `~/.config/unim/layouts/` | 영문 자판은 TypeFix·팝업 키 라벨과 연동된다 | `src/keystroke/profile/`(`schema.rs`, `builtin.rs`), `src/keystroke/keymap/*.json`, `docs/dev/architecture/LAYOUT_PROFILE_V3.md` |
+| 동시치기·연타 해석 | 안마태 모아치기 chord 윈도우 | 자판이 모아치기를 지원하고 `chord_window_ms > 0` 일 때만 켜진다 | `src/input_engine/chord_buffer.rs`, `src/input_engine/chord_compose.rs`, `src/input_engine/press_key.rs` |
+| 영문으로 친 한글·한글로 친 영문 | AutoTypeFix 순방향(영문→한글)·역방향(한글→영문). 영어 사전, 사용자 사전(whitelist), 롤백을 보고 배우는 blacklist, 교정 직후 Ctrl+Z 되돌리기, 켜고 끄는 단축키. 교정 뒤 마지막 음절은 `replay_keys` 로 엔진에 다시 넣어 preedit 를 되살린다 | **기본 켜짐**. 기본 `kor_syllable_threshold=2`, `eng_word_min_length=5`. `ibus-*` 컨텍스트는 적용 신호를 소비하지 못한다 | `src/auto_typefix/`, `src/typefix_userdict.rs`, `src/typefix_blacklist.rs`, `unim-dbus/src/engine_worker.rs`(`UndoState`), `unim-tsf/src/auto_typefix.rs` |
+| 이미 친 글 한/영 바꾸기 (수동) | TypeFix 변환(`eng_to_kor`/`kor_to_eng`), `typefix_convert`, CLI 변환 | `typefix_convert` 는 선택 영역이 있을 때만 동작 | `src/typefix.rs`, `src/input_engine/surrounding.rs`, `unim-cli/` |
+| 확정된 글 고쳐 쓰기 | 커서 앞 삭제 후 재확정(ATF 적용), 커서 앞뒤 교체 `ReplaceSurroundingText`(교체 검증 포함), Windows 합성 입력 배치 치환·재변환 | 경로마다 지원 프런트가 다르다. Windows Chrome 계열에서는 확정 교체와 새 조합 시작을 한 edit session 에 합치면 앞 확정문이 사라진다(펌프 분할 불변식) | `unim-dbus/src/service.rs`, `unim-dbus/src/replace_verify.rs`, `unim-tsf/src/synth_input.rs`, `unim-tsf/src/reconvert.rs`, `unim-tsf/src/composition.rs`, `docs/dev/windows/INVARIANT-chrome-pump-split.md` |
+| 특정 키 뒤 영문 자동 전환 | auto_english. 트리거 키 표기 `key:`/`char:` | **기본 꺼짐**. `key:Ctrl+…` 조합 트리거는 IMM32 에서 발동하지 않는다 | `src/config.rs`(`AutoEnglishConfig`), `src/input_engine/press_key.rs`, `src/input_engine/engine.rs` |
+| 단어 단위 조합·확정 | `commit_unit` Syllable/Word/Smart, `word_mode_apps` | 기본은 사실상 음절 단위(아래 「단어 모드 제약」) | `src/config.rs`(`CommitUnit`), `src/hangul/input_context.rs`(`set_accumulate_word`), `unim-dbus/src/engine_worker.rs`(`word_gate_verdict`) |
+| 커서 앞뒤 글 읽기 | surrounding text 보고·낡음 추적, 커서 주변 단어 찾기, `ContentPurpose` | 비밀번호 칸에서는 쓰지 않는다 | `src/input_engine/surrounding.rs`, `src/input_engine/surrounding_word.rs` |
+| 한자 변환 | 음절 한자, 한자 단어 변환(대상① 최근 확정 버퍼+현재 preedit 의 최장 사전 접미, 대상② 앱 선택 영역, 대상③ 커서 주변 단어), 한자 사용자 사전·즐겨찾기, 출력 형식 | 대상②·③은 조합이 없을 때만 시도하고, 못 찾으면 이모지 팝업으로 넘어간다 | `src/hanja/`, `src/input_engine/hanja_word.rs`, `src/input_engine/hanja_lookup.rs`, `docs/dev/specs/HANJA_WORD_SPEC.md`, `docs/dev/specs/HANJA_USERDICT_SPEC.md` |
+| 특수문자·이모지 | 초성+한자키 특수문자, 이모지 팝업(최근 사용) | | `src/special_chars/`, `src/emoji/` |
+| 후보 팝업 UI | 렌더러 셋(「핵심 불변식」), 키 처리·배치는 코어 | 명세 변경은 승인 필요 | `src/popup/`, `unim-popup-service/`, `unim-gnome-extension/popup_view.js`, `unim-popup-win/`, `docs/dev/specs/POPUP_SPEC.md` |
+| 한/영 상태·앱별 동작 | `mode_sharing` Global(기본)/PerApp, 앱별 기본 모드 `app_rules`, 전환 알림·알림음 | Windows Global 은 공유 메모리로 프로세스 간 공유 | `src/config.rs`, `src/mode_share.rs`, `unim-windows-common/src/mode_share.rs`, `src/notify.rs`, `docs/dev/specs/NOTIFY_SPEC.md` |
+| 단축키·전환키 | 전환키(`parse_switch_key`), ATF·음성 조합 단축키(`parse_atf_hotkey`), auto_english 트리거(`is_valid_auto_english_key`)는 문법이 서로 다르다 | 프런트가 특정 키(`RightAlt` 등)를 하드코딩으로 건너뛰지 않는다. 키 판정은 설정을 따른다 | `src/input_engine/press_key.rs`, `docs/dev/linux/toggle-key-frontend-config-bypass.md` |
+| 접근성 | `ignore_key_repeat`(자동 반복 억제), `toggle_announce_beep`(전환 알림음 구분). Windows 화면 읽기 프로그램 알림(`NotifyWinEvent`)은 이 설정과 무관하게 항상 보낸다, 고정 키 잔류 마스킹(`sticky_toggle_mask`) | | `src/config.rs`, `unim-dbus/src/beep.rs`, `unim-tsf/src/lang_bar.rs`, `src/input_engine/press_key.rs` |
+| 음성 입력 | `unim-voice`: 엔진 trait 뒤에 transcribe.cpp·sherpa-onnx(cargo feature). 구간 처리는 소리 게이트 → 인식 → 정리 → 지어낸 문장 거르기 → 못 알아들음 판정. 받아쓴 글 삽입 규칙은 코어 공통 | Linux 는 D-Bus(`serve_dbus.rs`, 막대는 popup-service·GNOME `voice_bar.js`), Windows 는 파이프(`serve_pipe.rs`, `unim-popup-win/src/voice_hub.rs`, `unim-tsf/src/voice_commit.rs`) | `unim-voice/src/engine/`, `unim-voice/src/pipeline.rs`, `unim-voice/src/serve.rs`, `src/voice_models.rs`, `src/voice_text.rs`, `docs/dev/architecture/voice-input-plan.md` |
+| 자판 편집 도구 | 키맵 스튜디오(Linux·Windows) | | `unim-keymap-studio/`, `unim-keymap-common/` |
+| 타자 연습 | 활성 자판을 따르는 연습 앱 | | `unim-typing-practice/` |
+| 설정 항목 추가 | 엔진 설정, 설정 GUI(Slint), CLI `config` | 세 곳을 함께 바꾼다. 그 밖에 DBus `get_config`/`set_config`(`unim-dbus/src/service.rs`), 엔진 재구성 감지(`unim-dbus/src/engine_worker.rs` `korean_context_fingerprint`), TSF 핫리로드(`unim-tsf/src/text_service.rs` `maybe_reload_config`), Windows 폴백 설정창(`unim-tsf/src/settings_dialog.rs`, 주 설정창은 `unim-settings`), 번역(`unim-cli/locales/`, `unim-gui-common/locales/`), GNOME 전용 키(`unim-gnome-extension/prefs.js`, `schemas/`)를 확인한다 | `src/config.rs`, `unim-settings/`, `unim-cli/` |
+
+## 프런트엔드
+
+| 환경 | 경로 |
+| --- | --- |
+| GTK3/GTK4 IM 모듈 | `unim-frontends/gtk3/`, `unim-frontends/gtk4/`, `unim-frontends/gtk-common/` |
+| Qt5/Qt6 플러그인 | `unim-frontends/qt5/`, `unim-frontends/qt6/`, `unim-frontends/qt-common/` |
+| XIM | `unim-frontends/xim/`, 프로토콜 포크 `third_party/xim` |
+| 순수 Wayland (input-method v1/v2) | `unim-frontends/wayland/` |
+| GNOME Shell 확장 (키 가로채기·팝업·인디케이터) | `unim-gnome-extension/` |
+| IBus 호환(포털·Flatpak 앱) | `unim-dbus/src/ibus_compat/` |
+| Windows TSF | `unim-tsf/`, `unim-windows-common/` |
+| Windows IMM32 (제한 지원: 후보 팝업 stub, 한자 단어 교체·음성·auto_english 조합 트리거 없음) | `unim-imm32/` |
+| Windows 앱 호환 계층 | 앱 등급 캐시 `unim-tsf/src/app_tiers.rs`, 앱 밖 preedit 오버레이 `unim-tsf/src/preedit_window.rs`, AppContainer 경로 `unim-tsf/src/sandbox_paths.rs` |
+| C FFI, 트레이 | `unim-capi/`, `unim-indicator/` |
+
+데몬의 오케스트레이션(ATF 적용·되돌리기, 단어 게이트, 팝업 분배, 비밀번호 차단)은 `unim-dbus/src/engine_worker.rs` 에 있다. Windows 는 같은 일을 `unim-tsf/` 가 프로세스 안에서 한다. 프런트 하나만 고치는 설계라도 다른 프런트에 같은 기능이 있는지 먼저 확인한다.
+
+## 단어 모드 제약
+
+- 기본 `Smart` 는 `word_mode_apps` 정확 일치 앱만 단어 모드로 켠다. 기본 목록은 Linux 가 빈 목록(옛 설정의 `winword.exe` 도 Linux 에서는 비운다), Windows 가 `winword.exe` 하나다. Linux 는 대소문자를 무시하고 TSF 는 구분한다.
+- Linux 데몬은 XIM, 순수 Wayland 프런트, IBus 호환 경로를 단어 모드에서 뺀다. 터미널·멀티플렉서(`TERMINAL_DENY`)도 뺀다.
+- Linux 데몬은 모아치기가 켜져 있으면 단어 모드를 음절로 강등한다. 코어와 TSF 에는 이 강등이 없다.
+- Windows 는 TSF 협조 앱만 해당된다. CUAS 앱(wezterm 같은 콘솔, 텔레그램 등)에서는 문서 안 다음절 조합이 되지 않는다.
+
+확정된 글을 고쳐야 하는 설계는 「확정된 글 고쳐 쓰기」 줄의 기존 경로를 쓴다.
+
+## 실험·미배선
+
+- `smart_backspace`(확정된 한글을 자모 단위로 지우기): 코어·데몬·DBus 클라이언트까지 배선돼 있으나 프런트 호출자가 없다. 기존 기능으로 가정하지 않는다.
+- `EnglishConfig::preferred_direct`: 소비처 없는 예약 필드다.

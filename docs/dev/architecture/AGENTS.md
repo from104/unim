@@ -8,6 +8,8 @@
 **UNIM** (Universal Next-generation Input Method)은 Rust로 작성된 한국어 입력기(IME)입니다.
 3계층 아키텍처(Core → DBus → Frontend)로, 모든 주요 리눅스 데스크톱 툴킷을 지원합니다.
 
+> 새 기능·자판·입력 규칙을 설계하기 전에 [FEATURES.md](FEATURES.md)(기존 기능 지도)를 먼저 본다.
+
 ## 컴포넌트 맵
 
 | 컴포넌트 | 경로 | 언어 | 역할 |
@@ -199,7 +201,7 @@ print(f'big_anon_arenas={c}')"
 
 ## 핵심 파일
 
-- **엔진 로직**: `src/input_engine.rs` - 한글/영어 키 처리, 모드 전환, 팝업 키 네비게이션
+- **엔진 로직**: `src/input_engine/` - 한글/영어 키 처리, 모드 전환, 팝업 키 네비게이션
 - **한글 조합**: `src/hangul/` - 2벌식/3벌식 조합 로직
 - **키맵**: `src/keystroke/` - 키보드 레이아웃 매핑
 - **설정**: `src/config.rs` - 설정 구조체 (Source of Truth)
@@ -272,6 +274,7 @@ FAIL → Phase 2 재실행 (최대 3회) / PASS → 커밋
 
 ## 참조 문서
 
+- [FEATURES.md](FEATURES.md) - 기존 기능 지도. 설계 전에 겹치는 기능을 여기서 먼저 확인한다
 - [GEMINI.md](GEMINI.md) - 개발 컨벤션, 설정 연동 가이드, 로깅 시스템
 - [IME_BEHAVIOR.md](IME_BEHAVIOR.md) - 한글 입력기 동작 명세 (모든 프론트엔드 공통)
 - [POPUP_SPEC.md](../specs/POPUP_SPEC.md) - 한자/특수문자 팝업 통합 설계서 (색상, 폰트, 키 바인딩, 프런트엔드별 전략) — 단일 원본
