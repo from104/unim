@@ -939,6 +939,7 @@ fn action(app: &Shared, name: &str) {
 /// - 시작 폴더: 지정하지 않으면 작업 폴더(시작 메뉴에서는 설치 폴더)에서 열리므로 문서 폴더를 준다.
 /// - 부모 창: 부모가 없으면 선택 창이 모달이 아니어서, 창을 닫는 Enter·클릭이 편집기로 새어
 ///   들어간다(빈 칸 클릭이 키 편집을 연 사례). 부모를 주면 그동안 편집기 창이 비활성화된다.
+///
 /// 그 밖의 플랫폼은 포털이 고르는 기본값을 따른다.
 fn file_dialog(app: &Shared) -> rfd::AsyncFileDialog {
     let d = rfd::AsyncFileDialog::new();
