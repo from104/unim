@@ -13,9 +13,13 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Windows command-line tool `unim-cli.exe` in the MSI (install folder, added to the system PATH). Config read/write, dictionaries and Korean/English conversion work; commands that need the daemon (`trigger`, `commit-text`, `daemon`, `voice toggle/start/stop`) print a Windows-unsupported notice and exit. Output language follows the OS display language when `LANG` is unset
 - Windows per-app forced mode (`app_rules`): case-insensitive substring match on the executable name, applied once the first time the app enters a text field. Same order as Linux (after adopting the shared global mode, only for an app seen for the first time)
 - Keymap Studio (`unim-keymap-studio.exe`) in the Windows MSI, with a Start menu shortcut
+- Voice input engine choice: new setting `engine.voice.engine` (`auto`, `transcribe-cpp`, `sherpa-onnx`) in the settings app, `unim-cli config set voice-engine` and D-Bus. Choosing an engine narrows the model list; choosing a model of another engine switches the engine
+- sherpa-onnx speech engine (CPU, ONNX Runtime linked statically) in the deb, rpm and Windows voice MSI builds of `unim-voice`. The prebuilt static library is downloaded by `scripts/fetch-sherpa-onnx.sh` and checked against a pinned sha256
+- Voice models: Dolphin small (sherpa-onnx, 40 languages), Zipformer Korean (sherpa-onnx), and the PL-HFT dysarthric-speech models (Qwen3-ASR, Whisper turbo; consent and attribution notice before download, input split at 29.5 s). Multi-file models download into their own folder under one lock
 
 ### Changed
 
+- Building the deb and rpm packages now requires Rust 1.88 or newer (sherpa-onnx engine). A plain `make build` still builds with 1.82
 - Keymap Studio (`unim-keymap-studio`) rewritten from GTK4/libadwaita to Slint, using the same winit + Skia backend as the settings app. Features (four tabs, key editing, combinations, rule sets, key metadata, new/duplicate/import/export, shortcuts, unsaved-changes prompt) are unchanged. File dialogs go through xdg-desktop-portal
 - Keymap Studio `--version` option
 - Typing practice (`unim-typing-practice`) UI rewritten from GTK4/libadwaita to Slint. Existing features, shortcuts and layout kept. Corpus file picking uses the XDG Desktop Portal (zenity as fallback); the app draws its own window frame

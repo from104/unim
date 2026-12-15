@@ -26,9 +26,13 @@ BuildRequires:  python3
 # msgfmt — make gnome-extension 의 .po → .mo 컴파일. 부재 시 Makefile 가드가
 # 무음 스킵하여 unim-gnome 이 번역 없이 포장되므로 반드시 명시한다.
 BuildRequires:  gettext
-# Cargo.lock v4 → Rust 1.78+, unim-voice(transcribe-cpp 0.6.0)는 Rust 1.82+ (Cargo.toml rust-version). Fedora 43 stable 충족.
-BuildRequires:  rust >= 1.82
-BuildRequires:  cargo >= 1.82
+# Cargo.lock v4 → Rust 1.78+, unim-voice 의 sherpa-onnx 엔진(zip 9)은 Rust 1.88+. Fedora 43 stable 충족.
+BuildRequires:  rust >= 1.88
+BuildRequires:  cargo >= 1.88
+# sherpa-onnx 정적 라이브러리 받기·풀기(scripts/fetch-sherpa-onnx.sh)
+BuildRequires:  curl
+BuildRequires:  bzip2
+BuildRequires:  tar
 BuildRequires:  glib2-devel
 BuildRequires:  dbus-devel
 BuildRequires:  gtk3-devel
