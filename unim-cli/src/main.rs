@@ -781,7 +781,10 @@ enum ConfigKey {
     /// 음성 입력 연산 장치 (auto, gpu, cpu)
     #[value(name = "voice-backend", help = h("help_ck_voice_backend"))]
     VoiceBackend,
-    /// 음성 인식 모델 (auto, cohere-transcribe-2.0, cohere-transcribe-2.0-nano)
+    /// 음성 인식 엔진 (auto, transcribe-cpp)
+    #[value(name = "voice-engine", help = h("help_ck_voice_engine"))]
+    VoiceEngine,
+    /// 음성 인식 모델 (auto, `voice model list` 의 id, local:<파일 이름>)
     #[value(name = "voice-model", help = h("help_ck_voice_model"))]
     VoiceModel,
     /// 화면에 늘 떠 있는 작은 음성 막대 표시 (true, false)
@@ -1157,6 +1160,11 @@ fn config_show() {
         "{}: {}",
         t!("voice_backend_label"),
         config.engine.voice.backend.as_str()
+    );
+    println!(
+        "{}: {}",
+        t!("voice_engine_label"),
+        config.engine.voice.engine.as_str()
     );
     println!(
         "{}: {}",
@@ -2010,12 +2018,31 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
             }
             println!("{}: {}", t!("voice_backend_label"), backend.as_str());
         }
+        // 음성 인식 엔진 — 값 검증 후 저장. 모델 자동 선택이 이 엔진의 모델로 좁혀진다.
+        ConfigKey::VoiceEngine => {
+            let engine = unim::config::VoiceEngine::parse(value)
+                .ok_or_else(|| t!("voice_engine_invalid", value = value).to_string())?;
+            config.engine.voice.engine = engine;
+            println!("{}: {}", t!("voice_engine_label"), engine.as_str());
+            // 다른 엔진의 모델을 못 박아 두었으면 자동으로(설정 앱과 같은 규칙).
+            let model = unim::voice_models::model_for_engine(engine, &config.engine.voice.model);
+            if model != config.engine.voice.model {
+                println!("{}: {}", t!("voice_model_label"), model.as_str());
+                config.engine.voice.model = model;
+            }
+        }
         // 음성 인식 모델 — 값 검증 후 저장. 고른 파일이 없으면 음성 서비스가 auto 로 내려간다.
+        // 다른 엔진의 모델을 고르면 엔진 설정도 그 엔진으로 맞춘다(설정 앱과 같은 규칙).
         ConfigKey::VoiceModel => {
             let model = unim::config::VoiceModel::parse(value)
                 .ok_or_else(|| t!("voice_model_invalid", value = value).to_string())?;
-            config.engine.voice.model = model;
+            let e = unim::voice_models::engine_for_model(config.engine.voice.engine, &model);
+            if e != config.engine.voice.engine {
+                config.engine.voice.engine = e;
+                println!("{}: {}", t!("voice_engine_label"), e.as_str());
+            }
             println!("{}: {}", t!("voice_model_label"), model.as_str());
+            config.engine.voice.model = model;
         }
         ConfigKey::VoiceBarVisible | ConfigKey::VoiceBeep => {
             let enabled = match value.to_lowercase().as_str() {

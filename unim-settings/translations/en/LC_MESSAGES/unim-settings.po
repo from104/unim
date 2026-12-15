@@ -1105,8 +1105,8 @@ msgstr "Cohere 2.0 (recommended for GPU · most accurate)"
 msgid "Cohere Nano (CPU 권장 · 가볍고 빠름)"
 msgstr "Cohere Nano (recommended for CPU · light and fast)"
 
-msgid "모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 있는 모델 중에서 고릅니다. 모델은 아래에서 받을 수 있어요."
-msgstr "Models are files in ~/.local/share/unim/models/ (Windows: %LOCALAPPDATA%\\unim\\models\\). If the chosen file is missing, one of the available models is picked. You can download models below."
+msgid "모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 있는 모델 중에서 고릅니다. 모델은 아래에서 받거나, 이 폴더에 GGUF 파일을 직접 넣어 고를 수 있어요."
+msgstr "Models are files in ~/.local/share/unim/models/ (Windows: %LOCALAPPDATA%\\unim\\models\\). If the chosen file is missing, one of the available models is picked. Download models below, or place a GGUF file in this folder to choose it."
 
 msgid "연산 장치"
 msgstr "Compute device"
@@ -1269,3 +1269,24 @@ msgstr "The download stopped partway. You can resume it."
 
 msgid "음성 입력 모듈이 설치돼 있지 않아요 (unim-voice MSI)"
 msgstr "The voice input module is not installed (unim-voice MSI)"
+
+msgid "인식 엔진"
+msgstr "Recognition engine"
+
+msgid "자동 (모든 엔진)"
+msgstr "Auto (all engines)"
+
+msgid "음성을 글로 바꾸는 추론 엔진입니다. 고르면 인식 모델 목록과 자동 선택이 그 엔진의 모델로 좁혀져요."
+msgstr "The inference engine that turns speech into text. Choosing one narrows the model list and automatic choice to that engine's models."
+
+msgid "{0} (직접 넣은 파일)"
+msgstr "{0} (file you added)"
+
+msgid "구음장애 음성에 맞춤"
+msgstr "Tuned for dysarthric speech"
+
+msgid "자동 (이 엔진에서)"
+msgstr "Auto (this engine)"
+
+msgid "{0} (설치 안 됨)"
+msgstr "{0} (not installed)"

@@ -27,7 +27,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
 use std::sync::Arc;
 
-use crate::asr::{Asr, BackendChoice};
+use crate::engine::{BackendChoice, SpeechEngine};
 use crate::audio::SpeechGate;
 use crate::pipeline::{self, Transcript};
 use crate::vad::{Segmenter, VadConfig, VadEvent};
@@ -124,12 +124,12 @@ pub trait Recognizer {
     fn backend_name(&self) -> String;
 }
 
-impl Recognizer for Asr {
+impl Recognizer for Box<dyn SpeechEngine> {
     fn transcribe(&mut self, gate: &SpeechGate, seg: &[f32]) -> Result<Transcript, String> {
-        pipeline::transcribe(self, gate, seg)
+        pipeline::transcribe(self.as_mut(), gate, seg)
     }
     fn backend_name(&self) -> String {
-        self.backend_name.to_string()
+        self.as_ref().backend_name()
     }
 }
 
@@ -177,7 +177,9 @@ impl Host for SystemHost {
     }
     fn resolve_model(&self, reload: &mut Reload) -> Result<PathBuf, ()> {
         if !reload.choice_pinned {
-            reload.choice = crate::configured_model();
+            let (engine, choice) = crate::configured_model();
+            reload.engine = engine;
+            reload.choice = choice;
         }
         // Windows 는 데몬이 `Quit` 으로 재시작시켜 주지 않으므로 연산 장치 설정도 켤 때마다 다시 읽는다
         // (Linux 는 지금까지처럼 재시작으로 바뀐다 — 동작 불변).
@@ -192,7 +194,7 @@ impl Host for SystemHost {
                 reload.gpu = gpu;
             }
         }
-        crate::model_path::resolve_for(reload.explicit.as_deref(), reload.choice, reload.gpu)
+        crate::model_path::resolve_for(reload.explicit.as_deref(), &reload.choice, reload.engine, reload.gpu)
             .map(|(p, _)| p)
             .map_err(|_| ())
     }
@@ -201,7 +203,7 @@ impl Host for SystemHost {
         path: &std::path::Path,
         backend: BackendChoice,
     ) -> Result<Box<dyn Recognizer>, String> {
-        Ok(Box::new(Asr::load(path, backend)?))
+        Ok(Box::new(crate::engine::load(path, backend)?))
     }
 }
 
@@ -220,6 +222,8 @@ pub struct ServeOptions {
     pub model: Option<PathBuf>,
     /// 설정의 모델 선택·실제 연산 장치·`--model` — 다시 찾을 때 쓴다.
     pub choice: unim::config::VoiceModel,
+    /// 자동 선택을 좁힐 엔진(`engine.voice.engine`)
+    pub engine: unim::config::VoiceEngine,
     /// 명령행으로 모델을 못 박았는가(참이면 켤 때 설정의 모델 선택을 다시 읽지 않는다)
     pub choice_pinned: bool,
     pub gpu: bool,
@@ -256,6 +260,7 @@ fn read_voice_settings() -> (String, bool) {
 /// 모델을 뒤늦게 올리는 데 필요한 값.
 pub struct Reload {
     pub choice: unim::config::VoiceModel,
+    pub engine: unim::config::VoiceEngine,
     /// 명령행(`--voice-model`)으로 못 박았다 — 설정을 다시 읽지 않는다
     pub choice_pinned: bool,
     pub gpu: bool,
@@ -331,6 +336,7 @@ pub fn run(
         loaded_backend: None,
         reload: Reload {
             choice: opts.choice,
+            engine: opts.engine,
             choice_pinned: opts.choice_pinned,
             gpu: opts.gpu,
             explicit: opts.explicit,
@@ -345,11 +351,14 @@ pub fn run(
         quit: false,
     };
     if !opts.verbose {
-        transcribe_cpp::disable_logging();
+        crate::engine::quiet_logs();
     }
     if let Some(model) = &opts.model {
         w.set_state(VoiceState::Loading);
-        w.load_model(model)?;
+        // 올리지 못해도 상주한다 — 켤 때 다시 찾고, 또 실패하면 그때 오류를 알린다.
+        if let Err(e) = w.load_model(model) {
+            eprintln!("unim-voice: 모델을 올리지 못함(켤 때 다시 시도): {e}");
+        }
     }
     // 켜 달라는 요청(자동 기동을 부른 Toggle 등)이 이미 와 있으면 idle 을 거치지 않고 바로 듣는다 —
     // loading→idle→listening 이면 막대가 아주 잠깐 꺼졌다 켜진다.
@@ -446,6 +455,8 @@ impl Worker {
                 self.set_state(VoiceState::Loading);
                 if let Err(e) = self.load_model(&path) {
                     eprintln!("unim-voice: 모델을 올리지 못함: {e}");
+                    // 올릴 수 없는 모델(깨진 파일 등)은 없는 것과 같다 — 다시 받거나 다른 모델을 고르게 안내한다.
+                    self.link.model_missing();
                     self.set_state(VoiceState::Idle);
                     return;
                 }
@@ -708,6 +719,8 @@ mod tests {
         cancel_on_open: Option<Arc<AtomicBool>>,
         /// 있으면 마이크 열기가 이 글로 실패한다.
         open_error: Option<String>,
+        /// 참이면 모델 올리기가 실패한다(깨진 파일·이 빌드에 없는 엔진).
+        load_fails: bool,
     }
     impl Host for FakeHost {
         fn open_mic(&self, _: &str, _: AudioSink) -> Result<Box<dyn Recording>, String> {
@@ -741,6 +754,9 @@ mod tests {
             _: &std::path::Path,
             _: BackendChoice,
         ) -> Result<Box<dyn Recognizer>, String> {
+            if self.load_fails {
+                return Err("깨진 모델".into());
+            }
             if let Some(c) = &self.cancel_in_transcribe {
                 return Ok(Box::new(CancellingRecognizer(c.clone())));
             }
@@ -758,6 +774,7 @@ mod tests {
         ServeOptions {
             model: model.map(PathBuf::from),
             choice: Default::default(),
+            engine: Default::default(),
             choice_pinned: true,
             gpu: false,
             explicit: None,
@@ -816,6 +833,7 @@ mod tests {
             cancel_in_transcribe: cancel_in_transcribe.then(|| cancel.clone()),
             cancel_on_open: cancel_on_open.then(|| cancel.clone()),
             open_error: None,
+            load_fails: false,
         };
         run(Box::new(link), Box::new(host), rx, tx, cancel, opts(model)).unwrap();
         let v = log.lock().unwrap().clone();
@@ -921,6 +939,7 @@ mod tests {
             cancel_in_transcribe: None,
             cancel_on_open: None,
             open_error: None,
+            load_fails: false,
         };
         run(
             Box::new(link),
@@ -932,6 +951,37 @@ mod tests {
         )
         .unwrap();
         assert_eq!(*log.lock().unwrap(), strs(&["model_missing", "state:idle"]));
+    }
+
+    /// 미리 올리던 모델이 실패해도 상주하고, 켤 때 다시 실패하면 `ModelMissing` 으로 알린다.
+    #[test]
+    fn load_failure_keeps_service_and_reports_missing() {
+        let log: Log = Arc::default();
+        let (tx, rx) = mpsc::channel::<Msg>();
+        tx.send(Msg::Cmd(Cmd::Start)).unwrap();
+        tx.send(Msg::Cmd(Cmd::Quit)).unwrap();
+        let link = FakeLink { log: log.clone(), commit_result: Ok(true) };
+        let host = FakeHost {
+            log: log.clone(),
+            has_model: true,
+            cancel_in_transcribe: None,
+            cancel_on_open: None,
+            open_error: None,
+            load_fails: true,
+        };
+        run(
+            Box::new(link),
+            Box::new(host),
+            rx,
+            tx,
+            Arc::new(AtomicBool::new(false)),
+            opts(Some("/fake.gguf")),
+        )
+        .unwrap();
+        let got = log.lock().unwrap().clone();
+        assert!(!got.iter().any(|l| l == "mic:open"), "{got:?}");
+        assert!(got.iter().any(|l| l == "model_missing"), "{got:?}");
+        assert_eq!(got.last().map(String::as_str), Some("state:idle"), "{got:?}");
     }
 
     /// 마이크 열기 실패의 꼬리표 왕복 — 꼬리표 없는 글(Linux)은 `mic_other`·원문 그대로.
@@ -968,6 +1018,7 @@ mod tests {
             cancel_in_transcribe: None,
             cancel_on_open: None,
             open_error: Some(tag_mic_error("mic_permission", "권한 꺼짐")),
+            load_fails: false,
         };
         run(
             Box::new(link),

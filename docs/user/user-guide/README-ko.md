@@ -810,7 +810,7 @@ unim-cli config set auto-typefix-toggle-keys ""
 
 연산 장치(음성 인식을 돌리는 곳)는 설정 앱의 「음성 입력 → 연산 장치」나 `unim-cli config set voice-backend auto|gpu|cpu` 로 고른다. 기본 `auto` 는 별도 그래픽카드가 있으면 GPU 를, 없거나 내장 그래픽뿐이면 CPU 를 쓴다(내장 그래픽은 CPU 보다 느리다. 그래도 쓰려면 `gpu` 로 고른다). CPU 도 정확도는 GPU 와 같지만 훨씬 느리다(10초 말에 몇 초). GPU 를 쓸 수 없으면(GPU 가 없거나, 설치된 unim-voice 가 GPU 없이 빌드됐으면) 설정 앱이 이 항목을 잠그고 CPU 로 받아쓴다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
 
-인식 모델은 설정 앱의 「음성 입력 → 인식 모델」이나 `unim-cli config set voice-model auto|cohere-transcribe-2.0|cohere-transcribe-2.0-nano` 로 고른다. 기본 `auto` 는 실제로 쓰는 연산 장치를 보고 고른다 — 별도 그래픽카드가 있으면 Cohere Transcribe 2.0, CPU(내장 그래픽만 있는 PC 포함)면 Cohere Transcribe 2.0 Nano 를 쓰고, 그 파일이 없으면 받아 둔 모델 중에서 고른다. 고른 모델 파일이 없으면 자동 선택으로 내려간다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
+인식 엔진과 모델은 설정 앱의 「음성 입력 → 인식 엔진」「인식 모델」에서 고른다. 엔진은 음성을 글로 바꾸는 추론 라이브러리다. `transcribe-cpp`(GGUF 모델)와 `sherpa-onnx`(ONNX 모델, CPU 전용)가 있고, `sherpa-onnx` 는 그 엔진을 넣어 빌드한 unim-voice 에서만 쓸 수 있다(없으면 설정 앱 목록에 「설치 안 됨」으로 보이고 그 엔진의 모델은 숨는다). 엔진을 고르면 모델 목록과 자동 선택이 그 엔진의 모델로 좁혀지고, 다른 엔진의 모델을 고르면 엔진도 그 모델의 엔진으로 맞춰진다. CLI 는 `unim-cli config set voice-engine auto|transcribe-cpp|sherpa-onnx` 와 `unim-cli config set voice-model <id>` 다. 모델 id 는 `unim-cli voice model list` 로 본다. 모델 폴더(아래)에 GGUF 파일을 직접 넣으면 `local:<파일 이름>` 모델로 고를 수 있다. 기본 `auto` 는 실제로 쓰는 연산 장치를 보고 고른다 — 별도 그래픽카드가 있으면 Cohere Transcribe 2.0, CPU(내장 그래픽만 있는 PC 포함)면 Cohere Transcribe 2.0 Nano 를 쓰고, 그 파일이 없으면 받아 둔 모델 중에서 고른다. 고른 모델 파일이 없으면 자동 선택으로 내려간다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
 
 화면에는 **작은 음성 막대**(마이크 버튼과 톱니 버튼)가 늘 떠 있다. 마이크 버튼을 누르면 단축키와 같이 음성 입력이 켜지고 꺼지며, 듣는 동안에는 큰 막대(소리 크기와 알아들은 글)로 커졌다가 끝나면 작은 막대로 돌아온다. 막대는 끌어서 옮길 수 있고 자리를 기억한다(버튼을 누르거나 끌어도 쓰던 칸의 키보드 포커스는 빠지지 않는다). 톱니 버튼을 누르면 작은 창이 열려 **마이크 고르기**, **마이크 볼륨**(컴퓨터의 입력 장치 음량 자체를 바꾼다), **신호음 켜고 끄기**, **연산 장치**를 바로 바꿀 수 있다. 작은 막대가 필요 없으면 설정 앱의 「음성 입력 → 화면에 음성 막대 띄우기」를 끄면 된다(듣는 동안의 큰 막대는 그대로 뜬다). 같은 항목은 CLI 로도 바꾼다: `unim-cli config set voice-bar-visible true|false`, `voice-beep true|false`(켜고 끌 때 신호음), `voice-microphone <장치 이름>`(비우면 시스템 기본, 이름은 `pactl list short sources` 로 본다). 고른 마이크가 뽑히면 시스템 기본 마이크로 받는다. 마이크·신호음은 다음에 음성 입력을 켤 때마다 다시 읽는다.
 
@@ -827,8 +827,12 @@ unim-cli voice toggle
 |---|---|---|---|
 | **Cohere Transcribe 2.0** (`cohere-transcribe-2.0`, Q4_K_M) | 별도 그래픽카드가 있을 때 권장 · 정확도 우선 | 약 1.4GB | Apache-2.0 |
 | **Cohere Transcribe 2.0 Nano** (`cohere-transcribe-2.0-nano`, Q4_K_M) | CPU 만 있거나 내장 그래픽뿐일 때 권장 · 가볍고 빠름 | 약 335MB | Apache-2.0 |
+| **Qwen3-ASR 0.6B 구음장애판** (`qwen3-asr-0.6b-ko-dysarthria`, Q6_K) | 구음장애 음성에 맞춤 | 약 690MB | Apache-2.0 |
+| **Whisper large-v3-turbo 구음장애판** (`whisper-large-v3-turbo-ko-dysarthria`, Q5_0) | 구음장애 음성에 맞춤 | 약 586MB | MIT |
+| **Dolphin small** (`dolphin-small-2025-04-02`, int8, sherpa-onnx) | CPU 용 · 40개 언어 · 숫자를 한글로 적음 · 파일 2개 | 약 250MB | Apache-2.0 |
+| **Zipformer Korean** (`zipformer-korean-2024-06-24`, int8, sherpa-onnx) | CPU 용 · 가벼움 · 파일 4개 | 약 76MB | Apache-2.0 |
 
-모두 Hugging Face 의 `handy-computer` 저장소에서 받는다. 받을 때마다 파일 버전을 고정해 두었고, 다 받으면 체크섬(sha256)으로 파일이 온전한지 확인한다. 하나만 받아도 되고, 여러 개를 받아 두고 `auto` 에 맡겨도 된다.
+Cohere 모델은 Hugging Face 의 `handy-computer` 저장소, 구음장애판은 `PL-HFT` 공식 저장소, Zipformer 는 `k2-fsa` 저장소, Dolphin 은 sherpa-onnx 개발자(`csukuangfj`)가 변환해 올린 저장소에서 받는다. sherpa-onnx 모델은 여러 파일이라 모델 폴더 아래 모델별 폴더(`dolphin-small-ctc-multi-lang-int8-2025-04-02/` 등)에 함께 놓인다. 자동 선택 순서는 Cohere 두 모델, Dolphin, Zipformer 다. 구음장애판은 자동 선택 후보가 아니므로 「인식 모델」에서 직접 고른다. 구음장애판은 한 번에 29.5초까지 넣을 수 있어 그보다 긴 말은 말 구간으로 잘라 넣는다. 받기 전 동의창에 배포처가 정한 출처 고지(아래)가 뜬다. 받을 때마다 파일 버전을 고정해 두었고, 다 받으면 체크섬(sha256)으로 파일이 온전한지 확인한다. 하나만 받아도 되고, 여러 개를 받아 두고 `auto` 에 맡겨도 된다.
 
 숫자는 아라비아 숫자로 적는 경향이 있다.
 
@@ -847,6 +851,20 @@ unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 ```
 
 받는 데 실패하면 [트러블슈팅 — 음성 모델](../troubleshooting/README-ko.md#15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다)을 본다.
+
+###### 구음장애판 모델 출처 고지
+
+구음장애판 두 모델은 받아쓰기·전사 보조·연구용이다. 임상·진단에 단독으로 쓰지 않는다. 배포처(PL-HFT)가 정한 고지 문구는 다음과 같다.
+
+> [음성인식 모델 및 학습 데이터 출처 고지]
+> - 사용 모델: PL-HFT/Qwen3-ASR-0.6B-ko-dysarthria-GGUF (https://huggingface.co/PL-HFT/Qwen3-ASR-0.6B-ko-dysarthria-GGUF)
+> - 기반 모델 및 라이선스: Qwen/Qwen3-ASR-0.6B-hf (Copyright Alibaba Qwen Team) 기반 파생 모델로 Apache License 2.0에 따라 배포됩니다.
+> - 학습 데이터 출처: 본 모델은 과학기술정보통신부의 재원으로 한국지능정보사회진흥원(NIA)의 지원을 받아 구축된 AI 허브(aihub.or.kr)의 "구음장애 음성인식 데이터" 및 "자유대화 음성(일반남여)"를 활용하여 학습된 2차 저작물입니다. 원천 데이터에 대한 일체의 권리는 데이터 구축 수행기관·참여기관 및 한국지능정보사회진흥원에 있으며, 본 모델에는 원천 음성·전사 데이터가 포함되어 있지 않습니다.
+
+> [음성인식 모델 및 학습 데이터 출처 고지]
+> - 사용 모델: PL-HFT/whisper-large-v3-turbo-ko-dysarthria-GGUF (https://huggingface.co/PL-HFT/whisper-large-v3-turbo-ko-dysarthria-GGUF)
+> - 기반 모델 및 라이선스: openai/whisper-large-v3-turbo (Copyright (c) 2022 OpenAI) 기반 파생 모델로 MIT 라이선스에 따라 배포됩니다.
+> - 학습 데이터 출처: 본 모델은 과학기술정보통신부의 재원으로 한국지능정보사회진흥원(NIA)의 지원을 받아 구축된 AI 허브(aihub.or.kr)의 "구음장애 음성인식 데이터" 및 "자유대화 음성(일반남여)"를 활용하여 학습된 2차 저작물입니다. 원천 데이터에 대한 일체의 권리는 데이터 구축 수행기관·참여기관 및 한국지능정보사회진흥원에 있으며, 본 모델에는 원천 음성·전사 데이터가 포함되어 있지 않습니다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
