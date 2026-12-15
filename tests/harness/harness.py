@@ -872,10 +872,16 @@ def run_scenario(app_name: str, sc: dict, *,
 
 
 def load_scenarios(names: list[str] | None = None) -> list[dict]:
-    """`scenarios/*.json` 을 읽는다. 한 파일에 시나리오 하나 또는 배열."""
-    d = Path(__file__).resolve().parent / "scenarios"
+    """`scenarios/*.json` 을 읽는다. 한 파일에 시나리오 하나 또는 배열.
+
+    `UNIM_HARNESS_STRESS=1` 이면 `scenarios-stress/*.json`(빠른 입력·키 겹침 부하
+    시나리오)도 읽는다. CI 기본 실행 시간 예산을 넘기므로 기본에서는 뺀다."""
+    base = Path(__file__).resolve().parent
+    dirs = [base / "scenarios"]
+    if os.environ.get("UNIM_HARNESS_STRESS") == "1":
+        dirs.append(base / "scenarios-stress")
     out = []
-    for p in sorted(d.glob("*.json")):
+    for p in [p for d in dirs for p in sorted(d.glob("*.json"))]:
         data = json.loads(p.read_text(encoding="utf-8"))
         for sc in (data if isinstance(data, list) else [data]):
             if names is None or sc["name"] in names:
