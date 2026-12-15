@@ -443,10 +443,16 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 </tbody></table>
 </div>
 <blockquote>
-<p><strong>모드 공유 방식</strong>(<code>mode_sharing</code> 설정, CLI 키 <code>mode-sharing</code>): 「전역 공유」/「앱별 독립」 중 선택. <strong>「전역 공유」가 기본값</strong>이다 — 한 모드를 바꾸면 모든 창에 즉시 동기화된다. 터미널은 영어, 텍스트 에디터는 한글처럼 창마다 모드를 따로 유지하고 싶으면 「앱별 독립」으로 바꾼다.</p>
+<p><strong>모드 공유 방식</strong>(<code>mode_sharing</code> 설정, CLI 키 <code>mode-sharing</code>): 「전역 공유」/「앱별 분리」 중 선택. <strong>「전역 공유」가 기본값</strong>이다 — 한 모드를 바꾸면 모든 창에 즉시 동기화된다. 터미널은 영어, 텍스트 에디터는 한글처럼 창마다 모드를 따로 유지하고 싶으면 「앱별 분리」으로 바꾼다.</p>
 </blockquote>
 <blockquote>
 <p>Windows 는 앱마다 별도 프로세스라서, 로그인 세션 안의 작은 공유 저장소로 모드를 나눈다. 마지막 한/영 전환(키·언어 표시줄·자동 영문·자동 교정)이 다른 창으로 포커스를 옮길 때와 새 앱을 열 때 적용된다(조합 중이거나 비밀번호 칸이면 건너뛴다). 샌드박스로 도는 Microsoft Store(UWP) 앱은 이 저장소에 접근할 수 없어 자기 모드를 따로 유지한다. 관리자 권한으로 띄운 앱은 그대로 공유된다.</p>
+</blockquote>
+<blockquote>
+<p><strong>앱별 강제 모드</strong>(<code>app_rules</code> 설정, CLI 키 <code>app-rules</code>): 특정 앱은 늘 한글 또는 영문으로 시작하게 한다. 설정 앱 「앱별 강제 모드」 카드에서 앱 패턴과 모드를 한 줄씩 넣는다. 규칙은 그 앱을 처음 볼 때 한 번 적용되고, 「전역 공유」에서는 그 뒤 다른 창에서 바꾼 모드가 다시 따라온다. 그래서 「앱별 분리」과 함께 쓸 때 효과가 크다. CLI 로는 <code>unim-cli config set app-rules '[{"app_pattern":"wezterm","default_category":"English"}]'</code> 처럼 JSON 목록을 넣는다(<code>default_category</code> 는 <code>Korean</code> 또는 <code>English</code>).</p>
+</blockquote>
+<blockquote>
+<p>앱 패턴은 실행 파일 이름에 대한 부분 일치다(대소문자 무시). 예: <code>kakaotalk</code>, <code>hwp.exe</code>, <code>wezterm</code>. 앱을 켠 뒤 처음 입력란에 들어갈 때 적용된다. 조합 중이거나 비밀번호 칸이면 다음 입력란으로 미룬다. 규칙을 고치면 그 뒤 새로 켠 앱부터 적용된다. Windows 에서 명령줄 도구는 <code>C:\Program Files\UNIM\unim-cli.exe</code> 이고(설치 때 PATH 에 등록, 새 터미널부터 <code>unim-cli</code> 로 실행), Windows PowerShell 에서는 JSON 의 큰따옴표 앞에 <code>\</code> 를 붙인다: <code>'[{\"app_pattern\":\"kakaotalk\",\"default_category\":\"Korean\"}]'</code>.</p>
 </blockquote>
 <blockquote>
 <p><strong>접근성 — 화면 낭독기와 전환음</strong>: Windows 에서는 한/영 전환이 <strong>화면 낭독기(NVDA·내레이터)에 통지</strong>되고, 조합 중인 글자와 후보 창도 낭독기가 읽을 수 있게 노출된다.</p>
@@ -855,8 +861,8 @@ korean:
 <tr><td></td><td>한글 확정 단위</td><td><code>음절</code>/<code>단어</code>/<code>스마트</code> — <a href="#user-guide--46-단어-단위-입력-조합-확정-단위">4.6</a> 참고</td></tr>
 <tr><td></td><td>한자 출력 형식</td><td><code>漢字</code>/<code>한자(漢字)</code>/<code>漢字(한자)</code> — 한 글자 변환과 단어 변환에 모두 적용, <a href="#user-guide--42-한자-변환-hanja">4.2</a> 참고</td></tr>
 <tr><td><strong>입력 모드</strong></td><td>시작 입력 모드</td><td>데몬 시작 시 한글/영문 중 어느 쪽으로 켤지</td></tr>
-<tr><td></td><td>모드 공유</td><td><code>전역 공유</code>(기본) / <code>앱별 독립</code> — <a href="#user-guide--41-한영-모드-전환">4.1</a> 참고</td></tr>
-<tr><td></td><td>앱별 규칙</td><td>특정 앱(창 식별자·클라이언트 이름 부분 일치)에서 항상 지정 모드로 시작하도록 규칙 추가. 「모드 공유=앱별 독립」일 때 효과가 크다</td></tr>
+<tr><td></td><td>모드 공유</td><td><code>전역 공유</code>(기본) / <code>앱별 분리</code> — <a href="#user-guide--41-한영-모드-전환">4.1</a> 참고</td></tr>
+<tr><td></td><td>앱별 규칙</td><td>특정 앱(리눅스는 창 식별자·클라이언트 이름, Windows 는 실행 파일 이름 부분 일치)에서 항상 지정 모드로 시작하도록 규칙 추가. 「모드 공유=앱별 분리」일 때 효과가 크다</td></tr>
 <tr><td><strong>자동 영문 전환</strong></td><td>사용 스위치 + 트리거 키</td><td>기본 OFF — <a href="#user-guide--45-자동-영문-모드-전환-auto-english-mode">4.5</a> 참고</td></tr>
 <tr><td><strong>접근성</strong></td><td>원클릭 프리셋 (「한 손 사용」/「넉넉한 타이밍」) + 개별 스위치</td><td>아래 설명 참고</td></tr>
 </tbody></table>
