@@ -93,7 +93,7 @@ UNIM 0.2.0 시점의 안정성 등급:
 |------|------|------|
 | Ubuntu 24.04 + GNOME(Wayland) + GNOME Extension | 🟢 A | 권장. 메인 개발/테스트 환경 |
 | Ubuntu 24.04 + GNOME(X11) | 🟢 A | 환경변수 + Standalone 팝업 |
-| KDE Plasma 6 (Wayland) | 🟢 B+ | input-method-v2 잘 동작 |
+| KDE Plasma 6 (Wayland) | 🟢 B+ | input-method-v1. 시스템 설정 → 키보드 → 가상 키보드에서 UNIM 선택 필요 |
 | KDE Plasma 6 (X11) | 🟢 B+ | XIM/Qt IM 둘 다 양호 |
 | Sway (Wayland) | 🟡 B | 팝업 위치 약간 미흡, [팝업 명세](../../dev/specs/POPUP_SPEC.md) §8.4 참고 |
 | Hyprland (Wayland) | 🟡 B | 동상 |

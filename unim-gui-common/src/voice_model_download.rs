@@ -193,7 +193,7 @@ pub fn part_locked(path: &Path) -> bool {
 
 /// 사용자 폴더의 모델을 지운다 — 다른 창·프로세스가 받는 중이면 거절한다([`is_busy`] 로 가린다).
 /// 지운 게 있으면 `true`. 지워도 음성 서비스는 건드리지 않는다(쓰는 사람이 있을 수 있다 — 서비스는 켤 때 다시 찾는다).
-pub fn remove_model(m: VoiceModel) -> io::Result<bool> {
+pub fn remove_model(m: &VoiceModel) -> io::Result<bool> {
     unim::voice_models::remove_user_copy(m, &part_locked)
 }
 

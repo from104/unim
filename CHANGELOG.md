@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Added
 
+- KDE Plasma 6 Wayland input — an `input-method-v1` backend for KWin and a desktop file (`io.github.from104.unim.Wayland.desktop`) that lets KWin start the input method. Select UNIM under System Settings → Keyboard → Virtual Keyboard
 - Windows command-line tool `unim-cli.exe` in the MSI (install folder, added to the system PATH). Config read/write, dictionaries and Korean/English conversion work; commands that need the daemon (`trigger`, `commit-text`, `daemon`, `voice toggle/start/stop`) print a Windows-unsupported notice and exit. Output language follows the OS display language when `LANG` is unset
 - Windows per-app forced mode (`app_rules`): case-insensitive substring match on the executable name, applied once the first time the app enters a text field. Same order as Linux (after adopting the shared global mode, only for an app seen for the first time)
 - Keymap Studio (`unim-keymap-studio.exe`) in the Windows MSI, with a Start menu shortcut
@@ -16,11 +17,32 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 - Keymap Studio (`unim-keymap-studio`) rewritten from GTK4/libadwaita to Slint, using the same winit + Skia backend as the settings app. Features (four tabs, key editing, combinations, rule sets, key metadata, new/duplicate/import/export, shortcuts, unsaved-changes prompt) are unchanged. File dialogs go through xdg-desktop-portal
 - Keymap Studio `--version` option
+- AutoTypeFix suppression words in the Inactive state are removed 30 days after they last triggered (they no longer pile up in the list and file)
 
 ### Fixed
 
 - Windows: switching to another input method left the voice input bar on screen and kept listening. Switching away now stops listening and hides the small bar; it returns once UNIM is active again
 - Voice input: with no field to type into (nothing focused, or a password field) the small bar shows a red "unavailable" microphone (slashed on Linux, prohibited sign on Windows). The mic button and the Windows voice hotkey then do not start listening and show "No text field to type into" (Linux and Windows)
+- Composing text was lost when focus moved to another window on Wayland (a special-character cancel request sent on focus-out cleared the composition)
+- Flatpak and Snap apps could not connect to UNIM through the IBus portal (the portal object now lives at `/org/freedesktop/IBus`, as in ibus)
+- The Flatpak IM environment override now applies to every Wayland session, not only GNOME (Korean input failed in Flatpak Qt apps on KDE and Sway)
+- XIM server leaked a D-Bus signal subscription task and match rule per closed input context, and leaked the input context, its window and its engine state when a client was killed without disconnecting
+- GTK 3/4 IM modules: AutoTypeFix idle callback could run after the context was freed; three D-Bus reply leaks
+- Qt IM modules: signal receiver objects were never freed
+- GNOME extension: one-shot timeouts are removed when the extension is disabled
+- Daemon forked after the tokio runtime started (now forks first); working directory is `/` instead of `/tmp`
+- Daemon: per-app mode memory is capped, focus events for already destroyed contexts no longer leave entries behind, a context is rolled back when its D-Bus object cannot be registered
+- Tray and settings GUI started one more D-Bus watcher task every time the daemon restarted
+- Windows TSF: COM range leaks (six places), display attribute enumerator wrote into an uninitialized out array, the DLL could be unloaded while its threads still ran, the popup pipe handle could be used after it was closed and reused, the settings dialog used its state after freeing it, a NULL DACL on `%APPDATA%\unim` was replaced by a read-only one, and HWND sets now drop destroyed windows
+- Windows popup renderer: crash on Direct2D device loss (double `RefCell` borrow), reverse-channel writes to a closed and reused pipe handle, the log file now rotates while running
+- Follow-up review of the fixes above:
+  - Windows popup renderer: reverse-channel writes are keyed by connection id instead of the pipe handle value, so a reused handle number no longer receives text meant for a closed connection
+  - Windows TSF: the popup reverse-channel reader no longer blocks forever when the connection closes just before a read starts
+  - Windows TSF settings dialog: closing it while a message box from a button is open no longer frees the dialog state under that button's handler
+  - Windows TSF: when the same instance is reactivated, a password-field mode left from a previous activation is reset, and the language bar indicator follows the forced English mode
+  - Daemon: a late focus event for a destroyed context no longer replaces the last focused context
+  - XIM server: a client that dies right after connecting no longer leaves its connection and window behind, and one failed cleanup no longer skips the rest
+- Windows voice: microphone capture thread and event handle are released even when the capture is dropped without `stop`, log handle closed when redirecting stderr fails; COM initialization is balanced in the setup wizard and volume slider
 
 ### Security
 
@@ -44,29 +66,11 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
   - Daemon `--replace` ignores PID files that point to another user's process and no longer stops daemons on other session buses
 - C API: `unim_popup_new_hanja` and `unim_popup_new_special` return NULL on NULL pointers, invalid UTF-8 or more than 65536 items instead of undefined behavior
 
-### Changed
+### Known issues
 
-- AutoTypeFix suppression words in the Inactive state are removed 30 days after they last triggered (they no longer pile up in the list and file)
-
-### Fixed
-
-- XIM server leaked a D-Bus signal subscription task and match rule per closed input context, and leaked the input context, its window and its engine state when a client was killed without disconnecting
-- GTK 3/4 IM modules: AutoTypeFix idle callback could run after the context was freed; three D-Bus reply leaks
-- Qt IM modules: signal receiver objects were never freed
-- GNOME extension: one-shot timeouts are removed when the extension is disabled
-- Daemon forked after the tokio runtime started (now forks first); working directory is `/` instead of `/tmp`
-- Daemon: per-app mode memory is capped, focus events for already destroyed contexts no longer leave entries behind, a context is rolled back when its D-Bus object cannot be registered
-- Tray and settings GUI started one more D-Bus watcher task every time the daemon restarted
-- Windows TSF: COM range leaks (six places), display attribute enumerator wrote into an uninitialized out array, the DLL could be unloaded while its threads still ran, the popup pipe handle could be used after it was closed and reused, the settings dialog used its state after freeing it, a NULL DACL on `%APPDATA%\unim` was replaced by a read-only one, and HWND sets now drop destroyed windows
-- Windows popup renderer: crash on Direct2D device loss (double `RefCell` borrow), reverse-channel writes to a closed and reused pipe handle, the log file now rotates while running
-- Follow-up review of the fixes above:
-  - Windows popup renderer: reverse-channel writes are keyed by connection id instead of the pipe handle value, so a reused handle number no longer receives text meant for a closed connection
-  - Windows TSF: the popup reverse-channel reader no longer blocks forever when the connection closes just before a read starts
-  - Windows TSF settings dialog: closing it while a message box from a button is open no longer frees the dialog state under that button's handler
-  - Windows TSF: when the same instance is reactivated, a password-field mode left from a previous activation is reset, and the language bar indicator follows the forced English mode
-  - Daemon: a late focus event for a destroyed context no longer replaces the last focused context
-  - XIM server: a client that dies right after connecting no longer leaves its connection and window behind, and one failed cleanup no longer skips the rest
-- Windows voice: microphone capture thread and event handle are released even when the capture is dropped without `stop`, log handle closed when redirecting stderr fails; COM initialization is balanced in the setup wizard and volume slider
+- On GNOME 48 and later, switching windows with the keyboard (Alt+Tab and similar) during composition drops the composing text — upstream mutter bug (mutter#4293). Switching with a mouse click works
+- On `input-method-v2` compositors such as sway and labwc, moving to another window during composition drops the composing text — protocol limitation
+- In an X11 session, Flatpak Qt apps get no automatic setup and cannot type Korean — set a per-app `QT_IM_MODULE=ibus` override (user guide §3.1)
 
 ## [0.5.0] 2026-12-14
 

@@ -179,11 +179,13 @@ fn flatpak_env_override_exists(key: &str) -> bool {
     }
 }
 
-/// GNOME+Wayland 환경에서 Flatpak 앱의 IM 환경변수를 설정합니다.
+/// Wayland 세션에서 Flatpak 앱의 IM 환경변수를 비운다.
 ///
-/// Flatpak 샌드박스 안에는 UNIM IM 모듈이 없으므로,
-/// QT_IM_MODULE/GTK_IM_MODULE을 비워서 Wayland text-input-v3
-/// 기본 경로(GNOME extension)를 사용하도록 합니다.
+/// Flatpak 샌드박스 안에는 UNIM IM 모듈이 없다. 호스트의 `QT_IM_MODULE=unim` 이
+/// 그대로 들어가면 Qt 는 플러그인을 못 찾아 입력기 없이 뜬다(격리 KWin 실측: Qt6 에서
+/// 한글 불가). 비워 두면 GTK·Qt 모두 Wayland text-input 으로 가고, 그 뒤는 컴포지터별
+/// 입력기 경로가 받는다 — GNOME 은 확장, wlroots 계열은 input-method-v2, KWin 은
+/// input-method-v1(`unim-wayland`). 그래서 GNOME 에 한정하지 않는다.
 ///
 /// FUNC-LINUX-V02: 이전엔 매 기동마다 무조건 override 해 사용자 전역
 /// `~/.local/share/flatpak/overrides/global` 을 조용히 덮어썼다(다른 입력기가
@@ -191,13 +193,8 @@ fn flatpak_env_override_exists(key: &str) -> bool {
 /// 기존 override 값이 있으면 건드리지 않는다. 되돌리기(제거 시 원복)는
 /// `debian/*.prerm`(A11 소유) 쪽 작업이라 이 파일에서는 처리하지 않는다.
 fn configure_flatpak_im_env() {
-    // GNOME+Wayland 조건 확인
-    let is_wayland = std::env::var("WAYLAND_DISPLAY").is_ok();
-    let is_gnome = std::env::var("XDG_CURRENT_DESKTOP")
-        .map(|d| d.contains("GNOME"))
-        .unwrap_or(false);
-
-    if !is_wayland || !is_gnome {
+    // Wayland 세션에서만 (X11 세션의 샌드박스 GTK 는 XIM 으로 간다)
+    if std::env::var("WAYLAND_DISPLAY").is_err() {
         return;
     }
 
@@ -238,7 +235,7 @@ fn configure_flatpak_im_env() {
 
     unim_log!(
         "DAEMON",
-        "[Flatpak] GNOME+Wayland 감지 — Flatpak IM 환경변수 설정 시작 (최초 1회)"
+        "[Flatpak] Wayland 감지 — Flatpak IM 환경변수 설정 시작 (최초 1회)"
     );
 
     // flatpak override --user --env=QT_IM_MODULE= --env=GTK_IM_MODULE=
@@ -769,7 +766,7 @@ async fn run(pid_file: PathBuf) {
         }
     });
 
-    // Flatpak 앱 IM 환경변수 설정 (GNOME+Wayland 전용)
+    // Flatpak 앱 IM 환경변수 설정 (Wayland 세션)
     configure_flatpak_im_env();
 
     // 필요한 모듈 감지 및 시작

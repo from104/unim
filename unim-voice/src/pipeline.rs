@@ -3,7 +3,7 @@
 //! 결과가 이상해 보이면(`postprocess::suspicion`) 입력하지 않는다(`unclear`) — 막대가
 //! "못 알아들었어요"를 보인다.
 
-use crate::asr::Asr;
+use crate::engine::SpeechEngine;
 use crate::audio::{GateVerdict, SpeechGate, SAMPLE_RATE};
 use crate::postprocess;
 
@@ -24,7 +24,7 @@ impl Transcript {
     }
 }
 
-pub fn transcribe(asr: &mut Asr, gate: &SpeechGate, pcm: &[f32]) -> Result<Transcript, String> {
+pub fn transcribe(engine: &mut dyn SpeechEngine, gate: &SpeechGate, pcm: &[f32]) -> Result<Transcript, String> {
     let secs = pcm.len() as f32 / SAMPLE_RATE as f32;
     let v = gate.check(pcm);
     if v != GateVerdict::Pass {
@@ -32,7 +32,7 @@ pub fn transcribe(asr: &mut Asr, gate: &SpeechGate, pcm: &[f32]) -> Result<Trans
     }
     let rtf_of = |ms: f32| ms / 1000.0 / secs.max(f32::EPSILON);
 
-    let r = asr.recognize(pcm)?;
+    let r = engine.recognize(pcm)?;
     let text = postprocess::clean(&r.text);
     let n = text.chars().count();
     if postprocess::is_hallucination(&text) {

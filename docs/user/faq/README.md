@@ -93,7 +93,7 @@ Stability tier as of UNIM 0.2.0:
 |------|------|------|
 | Ubuntu 24.04 + GNOME(Wayland) + extension | 🟢 A | Recommended; main dev/test environment |
 | Ubuntu 24.04 + GNOME(X11) | 🟢 A | Env vars + Standalone popup |
-| KDE Plasma 6 (Wayland) | 🟢 B+ | input-method-v2 works |
+| KDE Plasma 6 (Wayland) | 🟢 B+ | input-method-v1; select UNIM under System Settings → Keyboard → Virtual Keyboard |
 | KDE Plasma 6 (X11) | 🟢 B+ | XIM/Qt IM both fine |
 | Sway (Wayland) | 🟡 B | Popup positioning slightly off — see [popup spec §8.4](../../dev/specs/POPUP_SPEC.md) |
 | Hyprland (Wayland) | 🟡 B | Same |

@@ -1190,6 +1190,7 @@ impl InputMethodService {
             // 음성 막대·톱니 창이 읽고 쓰는 값 (확장 `voice_bar.js`·popup-service).
             "voice_backend" => config.engine.voice.backend.as_str().to_string(),
             "voice_model" => config.engine.voice.model.as_str().to_string(),
+            "voice_engine" => config.engine.voice.engine.as_str().to_string(),
             "voice_bar_visible" => config.engine.voice.bar_visible.to_string(),
             "voice_beep" => config.engine.voice.beep.to_string(),
             "voice_microphone" => config.engine.voice.microphone.clone(),
@@ -1470,11 +1471,23 @@ impl InputMethodService {
                             zbus::fdo::Error::InvalidArgs("Invalid voice backend".to_string())
                         })?;
                 }
+                // 엔진·모델은 서로 맞춘다(설정 앱·CLI 와 같은 규칙): 엔진을 바꾸면 다른 엔진의 고정
+                // 모델은 자동으로, 다른 엔진의 모델을 고르면 엔진을 그 모델의 엔진으로.
+                "voice_engine" => {
+                    let engine = unim::config::VoiceEngine::parse(value).ok_or_else(|| {
+                        zbus::fdo::Error::InvalidArgs("Invalid voice engine".to_string())
+                    })?;
+                    config.engine.voice.engine = engine;
+                    config.engine.voice.model =
+                        unim::voice_models::model_for_engine(engine, &config.engine.voice.model);
+                }
                 "voice_model" => {
-                    config.engine.voice.model = unim::config::VoiceModel::parse(value)
-                        .ok_or_else(|| {
-                            zbus::fdo::Error::InvalidArgs("Invalid voice model".to_string())
-                        })?;
+                    let model = unim::config::VoiceModel::parse(value).ok_or_else(|| {
+                        zbus::fdo::Error::InvalidArgs("Invalid voice model".to_string())
+                    })?;
+                    config.engine.voice.engine =
+                        unim::voice_models::engine_for_model(config.engine.voice.engine, &model);
+                    config.engine.voice.model = model;
                 }
                 "voice_key_interrupt" => {
                     config.engine.voice.key_interrupt = unim::config::VoiceKeyInterrupt::parse(value)

@@ -354,30 +354,133 @@ fn push_voice_backend_to_ui(ui: &SettingsWindow, backend: unim::config::VoiceBac
     ui.set_voice_backend_locked(probe.is_some_and(|p| p.blocks_setting()));
 }
 
-/// `engine.voice.model` → 인식 모델 콤보(순서: 자동/Cohere 2.0/Cohere Nano).
-fn push_voice_model_to_ui(ui: &SettingsWindow, model: unim::config::VoiceModel) {
-    use unim::config::VoiceModel;
-    let tr = ui.global::<Tr>();
-    ui.set_voice_model_options(string_model(vec![
-        tr.get_voice_model_auto(),
-        tr.get_voice_model_cohere2(),
-        tr.get_voice_model_cohere(),
-    ]));
-    ui.set_voice_model_index(match model {
-        VoiceModel::Auto => 0,
-        VoiceModel::CohereTranscribe2 => 1,
-        VoiceModel::CohereTranscribe2Nano => 2,
-    });
+/// 설치된 unim-voice 에 든 인식 엔진(`--list-devices` 조사 결과). 조사 전·실패면 `None` — 아무것도
+/// 숨기지 않는다. 조사가 끝나면 음성 모델 구역(voice_models_ui)이 채우고 엔진·모델 콤보를 다시 채운다.
+pub(crate) static VOICE_ENGINES_AVAILABLE: std::sync::Mutex<Option<Vec<unim::config::VoiceEngine>>> =
+    std::sync::Mutex::new(None);
+
+/// 이 엔진을 지금 설치본에서 쓸 수 있는가(모르면 참).
+fn voice_engine_available(e: unim::config::VoiceEngine) -> bool {
+    VOICE_ENGINES_AVAILABLE
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(|v| v.contains(&e)))
+        .unwrap_or(true)
 }
 
-/// 인식 모델 콤보 인덱스 → 설정 값.
-fn voice_model_from_index(i: i32) -> unim::config::VoiceModel {
-    use unim::config::VoiceModel;
-    match i {
-        1 => VoiceModel::CohereTranscribe2,
-        2 => VoiceModel::CohereTranscribe2Nano,
-        _ => VoiceModel::Auto,
+/// 인식 모델 콤보에 올릴 모델 — 자동, 그 엔진의 카탈로그 모델(카탈로그 순서), 모델 폴더에 직접 넣은 파일.
+/// 설치본에 없는 엔진(`available` 거짓)의 모델은 뺀다. 지금 설정된 모델이 목록에 없으면(파일이 사라짐
+/// 등) 끝에 붙여 저장할 때 값이 바뀌지 않게 한다.
+fn voice_model_choices(
+    engine: unim::config::VoiceEngine,
+    local: &[unim::config::VoiceModel],
+    current: &unim::config::VoiceModel,
+    available: impl Fn(unim::config::VoiceEngine) -> bool,
+) -> Vec<unim::config::VoiceModel> {
+    use unim::config::{VoiceEngine, VoiceModel};
+    use unim::voice_models::{catalog_for, model_engine};
+    let mut v = vec![VoiceModel::Auto];
+    v.extend(catalog_for(engine).filter(|e| available(e.engine)).map(|e| VoiceModel::catalog(e.id)));
+    v.extend(
+        local
+            .iter()
+            .filter(|m| engine == VoiceEngine::Auto || model_engine(m) == Some(engine))
+            .filter(|m| model_engine(m).is_some_and(&available))
+            .cloned(),
+    );
+    if !v.contains(current) {
+        v.push(current.clone());
     }
+    v
+}
+
+/// 인식 모델 콤보 한 칸의 이름.
+fn voice_model_label(ui: &SettingsWindow, m: &unim::config::VoiceModel) -> slint::SharedString {
+    use unim::config::VoiceModel;
+    use unim::voice_models::{catalog_entry, Fit};
+    let tr = ui.global::<Tr>();
+    if m.is_auto() {
+        // 엔진을 골랐으면 그 엔진 안에서의 자동이다 — 「GPU: Cohere 2.0 · CPU: Nano」는 모든 엔진일 때만 맞다.
+        return match voice_engine_from_index(ui.get_voice_engine_index()) {
+            unim::config::VoiceEngine::Auto => tr.get_voice_model_auto(),
+            _ => tr.get_voice_model_auto_engine(),
+        };
+    }
+    if *m == VoiceModel::CohereTranscribe2 {
+        return tr.get_voice_model_cohere2();
+    }
+    if *m == VoiceModel::CohereTranscribe2Nano {
+        return tr.get_voice_model_cohere();
+    }
+    if let Some(e) = catalog_entry(m) {
+        let fit = match e.fit {
+            Fit::Gpu => tr.get_voice_model_fit_gpu(),
+            Fit::Cpu => tr.get_voice_model_fit_cpu(),
+            Fit::Dysarthria => tr.get_voice_model_fit_dysarthria(),
+        };
+        return format!("{} ({fit})", e.title).into();
+    }
+    match m.local_file() {
+        Some(f) => tr.get_voice_model_local().replace("{0}", f).into(),
+        None => m.as_str().into(),
+    }
+}
+
+/// `engine.voice.engine` → 인식 엔진 콤보(순서: `VoiceEngine::ALL`, 첫 칸 자동).
+fn push_voice_engine_to_ui(ui: &SettingsWindow, engine: unim::config::VoiceEngine) {
+    use unim::config::VoiceEngine;
+    let tr = ui.global::<Tr>();
+    let labels: Vec<slint::SharedString> = VoiceEngine::ALL
+        .iter()
+        .map(|e| match unim::voice_models::engine_info(*e) {
+            Some(i) if voice_engine_available(*e) => i.title.into(),
+            Some(i) => tr.get_voice_engine_missing().replace("{0}", i.title).into(),
+            None => tr.get_voice_engine_auto(),
+        })
+        .collect();
+    ui.set_voice_engine_options(string_model(labels));
+    ui.set_voice_engine_index(VoiceEngine::ALL.iter().position(|e| *e == engine).unwrap_or(0) as i32);
+}
+
+/// 인식 엔진 콤보 인덱스 → 설정 값.
+fn voice_engine_from_index(i: i32) -> unim::config::VoiceEngine {
+    usize::try_from(i)
+        .ok()
+        .and_then(|i| unim::config::VoiceEngine::ALL.get(i).copied())
+        .unwrap_or_default()
+}
+
+/// `engine.voice.model` → 인식 모델 콤보(엔진 콤보가 고른 엔진의 모델). 이름과 id 를 함께 채운다.
+fn push_voice_model_to_ui(ui: &SettingsWindow, model: &unim::config::VoiceModel) {
+    let engine = voice_engine_from_index(ui.get_voice_engine_index());
+    let local: Vec<_> = unim::voice_models::local_models(&unim::voice_models::search_dirs())
+        .into_iter()
+        .map(|(m, _)| m)
+        .collect();
+    let choices = voice_model_choices(engine, &local, model, voice_engine_available);
+    let labels: Vec<slint::SharedString> = choices.iter().map(|m| voice_model_label(ui, m)).collect();
+    let ids: Vec<slint::SharedString> = choices.iter().map(|m| m.as_str().into()).collect();
+    ui.set_voice_model_options(string_model(labels));
+    ui.set_voice_model_ids(string_model(ids));
+    ui.set_voice_model_index(choices.iter().position(|m| m == model).unwrap_or(0) as i32);
+}
+
+/// 인식 모델 콤보 → 설정 값(`voice-model-ids` 의 그 칸). 알 수 없으면 자동.
+fn voice_model_from_ui(ui: &SettingsWindow) -> unim::config::VoiceModel {
+    use slint::Model;
+    let i = ui.get_voice_model_index();
+    usize::try_from(i)
+        .ok()
+        .and_then(|i| ui.get_voice_model_ids().row_data(i))
+        .and_then(|id| unim::config::VoiceModel::parse(id.as_str()))
+        .unwrap_or_default()
+}
+
+/// 엔진을 바꿨다 — 모델 콤보를 그 엔진의 모델로 다시 채운다. 고른 모델이 새 목록에 없으면 자동.
+fn on_voice_engine_changed(ui: &SettingsWindow) {
+    let current = voice_model_from_ui(ui);
+    let engine = voice_engine_from_index(ui.get_voice_engine_index());
+    push_voice_model_to_ui(ui, &unim::voice_models::model_for_engine(engine, &current));
 }
 
 /// 마이크 조사 결과 — 목록(이름, 0 번 = 시스템 기본 = 빈 문자열). 콤보 번호 → 저장할 이름 변환에 쓴다.
@@ -1441,7 +1544,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.set_voice_module_missing(!voice_models_ui::voice_package_installed());
         ui.set_voice_toggle_keys(e.voice.toggle_keys.join(", ").into());
         push_voice_backend_to_ui(&ui, e.voice.backend);
-        push_voice_model_to_ui(&ui, e.voice.model);
+        // 손으로 고친 설정 파일이 엔진·모델을 어긋나게 적었으면 모델의 엔진을 보인다(서비스도 그렇게 돈다).
+        push_voice_engine_to_ui(&ui, unim::voice_models::engine_for_model(e.voice.engine, &e.voice.model));
+        push_voice_model_to_ui(&ui, &e.voice.model);
         ui.set_voice_bar_visible(e.voice.bar_visible);
         ui.set_voice_beep(e.voice.beep);
         ui.set_voice_key_interrupt_index(voice_key_interrupt_to_index(e.voice.key_interrupt));
@@ -1541,7 +1646,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // 음성 입력 토글 단축키 — 빈 목록 허용(비우면 사용 안 함).
             e.voice.toggle_keys = split_keys(&ui.get_voice_toggle_keys());
             e.voice.backend = voice_backend_from_index(ui.get_voice_backend_index());
-            e.voice.model = voice_model_from_index(ui.get_voice_model_index());
+            e.voice.engine = voice_engine_from_index(ui.get_voice_engine_index());
+            e.voice.model = voice_model_from_ui(&ui);
             e.voice.bar_visible = ui.get_voice_bar_visible();
             e.voice.beep = ui.get_voice_beep();
             e.voice.key_interrupt = voice_key_interrupt_from_index(ui.get_voice_key_interrupt_index());
@@ -2407,6 +2513,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             });
         });
     }
+    {
+        let weak = ui.as_weak();
+        ui.on_voice_engine_changed(move || {
+            if let Some(ui) = weak.upgrade() {
+                on_voice_engine_changed(&ui);
+            }
+        });
+    }
     // 음성 모델 파일 받기·지우기 구역(동의 후에만 받는다) — 행·배너·콜백 배선.
     #[cfg(any(target_os = "linux", windows))]
     voice_models_ui::wire(&ui);
@@ -2640,11 +2754,29 @@ mod tests {
 
     #[test]
     fn voice_model_index_maps_and_merges() {
-        use unim::config::VoiceModel;
-        assert_eq!(voice_model_from_index(0), VoiceModel::Auto);
-        assert_eq!(voice_model_from_index(1), VoiceModel::CohereTranscribe2);
-        assert_eq!(voice_model_from_index(2), VoiceModel::CohereTranscribe2Nano);
-        assert_eq!(voice_model_from_index(-1), VoiceModel::Auto);
+        use unim::config::{VoiceEngine, VoiceModel};
+        // 0.5.0 순서(자동/Cohere 2.0/Cohere Nano)는 그대로 앞에 온다.
+        let all = |_| true;
+        let c = voice_model_choices(VoiceEngine::Auto, &[], &VoiceModel::Auto, all);
+        assert_eq!(c[..3], [VoiceModel::Auto, VoiceModel::CohereTranscribe2, VoiceModel::CohereTranscribe2Nano]);
+        assert_eq!(c.len(), 1 + unim::voice_models::CATALOG.len());
+        // 직접 넣은 파일은 엔진이 맞을 때만, 목록에 없는 현재 값은 끝에 붙는다.
+        let local = [VoiceModel::local("mine.gguf").unwrap()];
+        let c = voice_model_choices(VoiceEngine::TranscribeCpp, &local, &VoiceModel::Auto, all);
+        assert_eq!(c.last(), Some(&local[0]));
+        let gone = VoiceModel::local("gone.gguf").unwrap();
+        let c = voice_model_choices(VoiceEngine::Auto, &[], &gone, all);
+        assert_eq!(c.last(), Some(&gone));
+        // 설치본에 없는 엔진의 모델은 빠진다(지금 고른 값이면 끝에 남는다)
+        let zip = VoiceModel::catalog("zipformer-korean-2024-06-24");
+        let tc = |e| e == VoiceEngine::TranscribeCpp;
+        assert!(!voice_model_choices(VoiceEngine::Auto, &[], &VoiceModel::Auto, tc).contains(&zip));
+        assert_eq!(voice_model_choices(VoiceEngine::Auto, &[], &zip, tc).last(), Some(&zip));
+        for (i, e) in VoiceEngine::ALL.iter().enumerate() {
+            assert_eq!(voice_engine_from_index(i as i32), *e);
+        }
+        assert_eq!(voice_engine_from_index(-1), VoiceEngine::Auto);
+        assert_eq!(voice_engine_from_index(99), VoiceEngine::Auto);
         let mut disk = Config::default();
         let mut ui = Config::default();
         ui.engine.voice.model = VoiceModel::CohereTranscribe2Nano;

@@ -1,6 +1,6 @@
-//! 음성 인식기 — transcribe.cpp 래퍼(Cohere Transcribe 2.0 / Nano. `--model` 로는 다른 GGUF 도 올린다).
+//! transcribe.cpp 엔진 — GGUF 모델(Cohere Transcribe·Qwen3-ASR·Whisper 등 이 라이브러리가 아는 구조)을 올린다.
 //!
-//! 언어는 한국어 고정(자동 판별 모델이 외국어를 지어냈다). 결과가 이상하면(`postprocess::suspicion`)
+//! 언어는 카탈로그 항목의 힌트로 고정한다(자동 판별 모델이 외국어를 지어냈다). 결과가 이상하면(`postprocess::suspicion`)
 //! 파이프라인이 그 구간을 버린다.
 //! 모델을 올린 직후 0.5초 무음으로 한 번 돌려 예열한다 — Vulkan 첫 실행은 셰이더 컴파일로
 //! 약 9초가 걸린다(실측). 무음 예열의 결과 텍스트는 버린다.
@@ -9,16 +9,8 @@ use std::path::Path;
 use std::time::Instant;
 use transcribe_cpp::{Backend, Model, ModelOptions, RunOptions, Session};
 
+use super::{BackendChoice, GpuDevice, Recognized, SpeechEngine};
 use crate::audio::SAMPLE_RATE;
-
-/// 백엔드 선택(설정·CLI 값).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
-pub enum BackendChoice {
-    /// Vulkan 우선, 없으면 CPU.
-    Auto,
-    Vulkan,
-    Cpu,
-}
 
 impl From<BackendChoice> for Backend {
     fn from(b: BackendChoice) -> Self {
@@ -30,12 +22,9 @@ impl From<BackendChoice> for Backend {
     }
 }
 
-/// 이 컴퓨터에서 쓸 수 있는 GPU 한 대 (`--list-devices` 출력 한 줄).
-pub struct GpuDevice {
-    pub kind: String,
-    pub description: String,
-    /// CPU 에 붙은 내장 그래픽(`Igpu`). 회사 PC UHD 630 실측에서 CPU 보다 약 2배 느렸다(2026-12-02).
-    pub integrated: bool,
+/// 라이브러리 진단 로그를 끈다.
+pub fn quiet_logs() {
+    transcribe_cpp::disable_logging();
 }
 
 /// 백엔드를 초기화하고 GPU(`Gpu`·`Igpu`)만 돌려준다. 소프트웨어 Vulkan(lavapipe 등)은
@@ -55,13 +44,6 @@ pub fn gpu_devices() -> Vec<GpuDevice> {
         .collect()
 }
 
-/// 한 번 인식한 결과.
-pub struct Recognized {
-    pub text: String,
-    /// encode+decode 시간(ms) — 평가 보고서의 RTF 와 같은 기준(로드·예열 제외).
-    pub compute_ms: f32,
-}
-
 pub struct Asr {
     // 세션이 쓰는 동안 모델 핸들을 살려 둔다.
     _model: Model,
@@ -73,7 +55,7 @@ pub struct Asr {
 
 impl Asr {
     /// 모델을 올리고 예열까지 마친다.
-    pub fn load(model_path: &Path, backend: BackendChoice) -> Result<Self, String> {
+    pub fn load(model_path: &Path, backend: BackendChoice, language: &str) -> Result<Self, String> {
         transcribe_cpp::init_backends_default().map_err(|e| format!("백엔드 초기화 실패: {e}"))?;
         // GPU 를 못 박았는데 이 컴퓨터에 GPU 가 없으면 실패하지 않고 CPU 로 내려간다.
         let backend = if backend == BackendChoice::Vulkan && gpu_devices().is_empty() {
@@ -89,7 +71,7 @@ impl Asr {
         let session = model.session().map_err(|e| format!("세션 생성 실패: {e}"))?;
 
         eprintln!("unim-voice: 모델 구조 {}", model.arch());
-        let options = RunOptions { language: Some("ko".to_string()), ..Default::default() };
+        let options = RunOptions { language: Some(language.to_string()), ..Default::default() };
 
         let mut asr = Self { _model: model, session, options, backend_name };
         asr.warm_up()?;
@@ -104,10 +86,6 @@ impl Asr {
             .map_err(|e| format!("예열 실패: {e}"))
     }
 
-    /// 16 kHz mono f32 를 인식한다.
-    pub fn recognize(&mut self, pcm: &[f32]) -> Result<Recognized, String> {
-        Self::run(&mut self.session, &self.options, pcm)
-    }
 
     fn run(session: &mut Session, options: &RunOptions, pcm: &[f32]) -> Result<Recognized, String> {
         let t0 = Instant::now();
@@ -117,5 +95,14 @@ impl Asr {
             compute_ms = t0.elapsed().as_secs_f32() * 1000.0;
         }
         Ok(Recognized { text: r.text, compute_ms })
+    }
+}
+
+impl SpeechEngine for Asr {
+    fn recognize(&mut self, pcm: &[f32]) -> Result<Recognized, String> {
+        Self::run(&mut self.session, &self.options, pcm)
+    }
+    fn backend_name(&self) -> String {
+        self.backend_name.clone()
     }
 }
