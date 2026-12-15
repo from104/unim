@@ -193,7 +193,7 @@ build-rust:
 # 받아 sha256 을 대조한다. SHERPA_ONNX_LIB_DIR 를 직접 주면 그 폴더를 쓴다.
 build-voice:
 	@echo "🔨 Building unim-voice (Vulkan + sherpa-onnx)..."
-	@lib="$${SHERPA_ONNX_LIB_DIR:-$$(scripts/fetch-sherpa-onnx.sh)}" && \
+	@lib="$${SHERPA_ONNX_LIB_DIR:-$$(bash scripts/fetch-sherpa-onnx.sh)}" && \
 	 SHERPA_ONNX_LIB_DIR="$$lib" MAKEFLAGS= $(CARGO) build --release -p unim-voice --features vulkan,sherpa
 
 build-frontends: build-rust

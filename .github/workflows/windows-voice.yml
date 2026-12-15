@@ -89,7 +89,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          lib=$(scripts/fetch-sherpa-onnx.sh win-x64)
+          lib=$(bash scripts/fetch-sherpa-onnx.sh win-x64)
           echo "SHERPA_ONNX_LIB_DIR=$(cygpath -w "$lib")" >> "$GITHUB_ENV"
 
       - name: cargo build (release, vulkan + dynamic-backends + sherpa)
