@@ -6,6 +6,33 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+### Security
+
+- Daemon crash when an app reported a selection past the end of its surrounding text and then asked to register the selection to the user dictionary (any process on the session bus could stop the daemon this way)
+- Input contexts now answer only the connection that created them (and the popup service); another process on the session bus can no longer read or drive someone else's input context. Same for the IBus-compatible contexts
+- Password and PIN fields: surrounding text is no longer cached or sent over D-Bus (GTK 3/4, GNOME extension), the Hanja key no longer opens the emoji or Hanja popup, and Windows now applies password mode when UNIM is activated while a password field already has focus
+- Debug logs no longer record which key was typed (only control keys are named); the log directory is created 0700 and log files 0600
+- Windows popup and voice pipe clients check that the pipe server runs in the same session and connect at identification level
+- Daemon PID file and settings lock no longer fall back to the shared `/tmp` before the user's cache folder; `--replace` only stops a process named `unim-daemon` owned by the same user
+- `SetConfigYaml` rejects documents over 1 MiB; microphone names starting with `-` are not passed to `pactl`
+- IBus address file name can no longer leave `~/.config/ibus/bus/` through `WAYLAND_DISPLAY` or `DISPLAY`, and an address file without the UNIM marker is not deleted
+- Windows help opens only from the install folder or a UNIM executable folder, not from the host app folder; `taskkill.exe` and `explorer.exe` are run by absolute path
+- Windows popup renderer: a window message carrying a raw pointer (microphone list) replaced, render messages with more than 256 rows or columns ignored
+- C API: `unim_popup_new_hanja` and `unim_popup_new_special` return NULL on NULL pointers, invalid UTF-8 or more than 65536 items instead of undefined behavior
+
+### Fixed
+
+- XIM server leaked a D-Bus signal subscription task and match rule per closed input context, and leaked the input context, its window and its engine state when a client was killed without disconnecting
+- GTK 3/4 IM modules: AutoTypeFix idle callback could run after the context was freed; three D-Bus reply leaks
+- Qt IM modules: signal receiver objects were never freed
+- GNOME extension: one-shot timeouts are removed when the extension is disabled
+- Daemon forked after the tokio runtime started (now forks first); working directory is `/` instead of `/tmp`
+- Daemon: per-app mode memory is capped, focus events for already destroyed contexts no longer leave entries behind, a context is rolled back when its D-Bus object cannot be registered
+- Tray and settings GUI started one more D-Bus watcher task every time the daemon restarted
+- Windows TSF: COM range leaks (six places), display attribute enumerator wrote into an uninitialized out array, the DLL could be unloaded while its threads still ran, the popup pipe handle could be used after it was closed and reused, the settings dialog used its state after freeing it, a NULL DACL on `%APPDATA%\unim` was replaced by a read-only one, and HWND sets now drop destroyed windows
+- Windows popup renderer: crash on Direct2D device loss (double `RefCell` borrow), reverse-channel writes to a closed and reused pipe handle, the log file now rotates while running
+- Windows voice: microphone capture thread and event handle are released even when the capture is dropped without `stop`, log handle closed when redirecting stderr fails; COM initialization is balanced in the setup wizard and volume slider
+
 ## [0.5.0] 2026-12-14
 
 ### Added

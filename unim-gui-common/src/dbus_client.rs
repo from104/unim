@@ -28,6 +28,10 @@ pub async fn watch_dbus_signals(
 ) {
     use futures_util::StreamExt;
 
+    // ActiveFrontendsChanged 감시 태스크는 하나만 둔다. 데몬이 다시 뜰 때마다 새로 띄우면서
+    // 옛것을 두면 태스크와 매치 룰이 재시작 횟수만큼 쌓인다.
+    let mut af_task: Option<tokio::task::JoinHandle<()>> = None;
+
     loop {
         // DBus 연결
         let connection = match zbus::Connection::session().await {
@@ -66,9 +70,12 @@ pub async fn watch_dbus_signals(
             // ActiveFrontendsChanged watcher 시작 (별도 태스크)
             let af_controller = controller.clone();
             let af_conn = connection.clone();
-            tokio::spawn(async move {
+            if let Some(old) = af_task.take() {
+                old.abort();
+            }
+            af_task = Some(tokio::spawn(async move {
                 watch_active_frontends(af_conn, af_controller).await;
-            });
+            }));
             // 서비스가 있으면 즉시 연결 시도
             watch_mode_signals(
                 &connection,
@@ -97,9 +104,12 @@ pub async fn watch_dbus_signals(
                     // ActiveFrontendsChanged watcher 시작
                     let af_controller = controller.clone();
                     let af_conn = connection.clone();
-                    tokio::spawn(async move {
+                    if let Some(old) = af_task.take() {
+                        old.abort();
+                    }
+                    af_task = Some(tokio::spawn(async move {
                         watch_active_frontends(af_conn, af_controller).await;
-                    });
+                    }));
                     watch_mode_signals(
                         &connection,
                         state.clone(),
@@ -153,9 +163,12 @@ pub async fn watch_dbus_signals(
                     // ActiveFrontendsChanged watcher 재시작
                     let af_controller = controller.clone();
                     let af_conn = connection.clone();
-                    tokio::spawn(async move {
+                    if let Some(old) = af_task.take() {
+                        old.abort();
+                    }
+                    af_task = Some(tokio::spawn(async move {
                         watch_active_frontends(af_conn, af_controller).await;
-                    });
+                    }));
 
                     // 모드 시그널 감시 시작 (서비스 종료될 때까지)
                     watch_mode_signals(

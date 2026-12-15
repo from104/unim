@@ -76,11 +76,54 @@ fn process_name() -> String {
     "unknown".to_string()
 }
 
+/// 로그 폴더를 본인만 읽을 수 있게(0700) 만든다. 이미 있으면 권한을 좁힌다.
+/// 로그에는 입력 흐름(특수 키·길이·앱 이름)이 남으므로 다른 계정이 읽지 못하게 한다.
+fn ensure_private_dir(dir: &std::path::Path) {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+        let _ = std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir);
+        if let Ok(meta) = std::fs::metadata(dir) {
+            if meta.permissions().mode() & 0o077 != 0 {
+                let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = std::fs::create_dir_all(dir);
+    }
+}
+
+/// 로그용 키 표기. 글자를 만드는 키(인쇄 가능 keysym)는 값을 숨긴다 — 비밀번호 칸을
+/// 못 알아본 앱에서도 로그로 입력을 복원할 수 없게. 특수 키(0xff00 이상)·제어 문자는
+/// 진단을 위해 그대로 남긴다.
+pub fn key_for_log(keyval: u32) -> String {
+    if !(0x20..0xff00).contains(&keyval) {
+        format!("{keyval:#x}")
+    } else {
+        "printable".to_string()
+    }
+}
+
+/// 로그용 evdev 키코드 표기. 글자·숫자·기호·스페이스 줄의 키는 숨긴다(`key_for_log` 와 같은 이유).
+pub fn evdev_for_log(evdev: u32) -> String {
+    let printable = matches!(evdev, 2..=13 | 16..=27 | 30..=41 | 43..=53 | 57 | 71..=83 | 86 | 96 | 98 | 117 | 121);
+    if printable {
+        "*".to_string()
+    } else {
+        evdev.to_string()
+    }
+}
+
 /// 현재 세션·날짜·프로세스에 해당하는 로그 파일 경로.
 pub fn log_file_path() -> Option<PathBuf> {
     let home = dirs::home_dir()?;
     let log_dir = home.join(".unim-log");
-    let _ = std::fs::create_dir_all(&log_dir);
+    ensure_private_dir(&log_dir);
     let date = chrono::Local::now().format("%Y-%m-%d");
     let pid = std::process::id();
     Some(log_dir.join(format!(
@@ -113,7 +156,14 @@ pub fn log_message(module: &str, message: &str) {
 
     // 파일 출력
     if let Some(log_path) = log_file_path() {
-        if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&log_path) {
+        let mut opts = OpenOptions::new();
+        opts.create(true).append(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            opts.mode(0o600);
+        }
+        if let Ok(mut file) = opts.open(&log_path) {
             let _ = writeln!(file, "{}", log_line);
         }
     }

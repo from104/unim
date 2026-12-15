@@ -1342,7 +1342,7 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
                 "XIM_HANDLER",
                 "KeyRelease 이벤트 무시: type={}, keycode={}",
                 xev.response_type,
-                xev.detail
+                unim::logging::evdev_for_log(u32::from(xev.detail.saturating_sub(8)))
             );
             return Ok(true); // 소비된 것으로 처리
         }
@@ -1351,10 +1351,9 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
 
         unim_log!(
             "XIM_HANDLER",
-            "키 입력: type={}, keycode={}, evdev={}, state={:?}",
+            "키 입력: type={}, evdev={}, state={:?}",
             xev.response_type,
-            xev.detail,
-            evdev_code,
+            unim::logging::evdev_for_log(u32::from(evdev_code)),
             xev.state
         );
 
@@ -1525,8 +1524,8 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
             }
             unim_log!(
                 "XIM_HANDLER",
-                "확정과 키 전달이 겹침 → 키를 삼키고 XTest 로 재주입 (keycode={})",
-                keycode
+                "확정과 키 전달이 겹침 → 키를 삼키고 XTest 로 재주입 (evdev={})",
+                unim::logging::evdev_for_log(u32::from(keycode).saturating_sub(8))
             );
             return Ok(true);
         }

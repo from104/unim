@@ -1022,6 +1022,13 @@ class UnimInputMethod extends Clutter.InputMethod {
                 `cursor_moved=${(cursor || 0) !== prev.cursor ? 1 : 0} sel=${(cursor || 0) !== (anchor || 0) ? 1 : 0} ` +
                 `btn=${probePointerButtons()}`);
         }
+        // 비밀번호·PIN 칸의 주변 글은 평문이다 — 캐시하지도 데몬으로 보내지도 않는다.
+        // 빈 보고로 바꿔 보고 수신 흐름(포크·재판정)은 그대로 둔다.
+        if (this.isSensitivePurpose()) {
+            text = '';
+            cursor = 0;
+            anchor = 0;
+        }
         // 최신 surrounding text + cursor/anchor를 캐시 (gedit/gnome-text-editor 호환)
         this._lastSurrounding = { text: text || '', cursor: cursor || 0, anchor: anchor || 0 };
         // 재송신·확정 대조용 스냅샷(필드 세대 태그 포함). 비밀번호 칸이면 보관하지 않는다.

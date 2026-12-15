@@ -275,6 +275,10 @@ fn drain_queue(queue: &IncomingQueue, owner: &mut OwnerState, hub: &mut voice_hu
     }
 }
 
+/// render 메시지의 행·열 상한.
+#[cfg(windows)]
+const MAX_RENDER_DIM: u32 = 256;
+
 #[cfg(windows)]
 fn handle_msg(conn_id: u64, conn_handle: isize, msg: WireMsg, owner: &mut OwnerState) {
     match msg.cmd.as_str() {
@@ -283,6 +287,16 @@ fn handle_msg(conn_id: u64, conn_handle: isize, msg: WireMsg, owner: &mut OwnerS
                 logln!("render cmd without render state pid={} seq={} — ignored", msg.pid, msg.seq);
                 return;
             };
+            // 행·열 상한: 실제 팝업은 한 쪽에 수십 칸이다. 큰 값은 측정 루프를 수십억 번 돌리고
+            // `col * rows` 를 넘치게 하므로 그리기 전에 버린다.
+            if rs.rows > MAX_RENDER_DIM || rs.cols > MAX_RENDER_DIM {
+                logln!(
+                    "render rows={} cols={} over limit — ignored",
+                    rs.rows,
+                    rs.cols
+                );
+                return;
+            }
             owner.current_owner_pid = Some(msg.pid);
             owner.current_owner_conn = Some(conn_id);
             owner.last_render_seq = msg.seq;

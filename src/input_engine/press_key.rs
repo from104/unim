@@ -410,6 +410,11 @@ impl InputEngine {
             let idle =
                 self.preedit_cache.is_empty() && !self.korean_context.is_composing();
             if idle {
+                // 비밀번호·PIN 칸: 한자·이모지 팝업을 열지 않고 키를 앱에 넘긴다
+                // (팝업 계열은 비밀번호 칸에서 모두 닫는다는 규칙과 같게, HANJA_WORD_SPEC §2.8).
+                if self.content_purpose.should_block_hangul() {
+                    return InputResult::not_consumed();
+                }
                 if self.sw_exhausted_key {
                     // pull 경로에서 대상③ 후보가 소진된 뒤의 폴백 키 — 이모지.
                     unim_log!(

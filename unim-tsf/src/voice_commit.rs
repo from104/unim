@@ -270,7 +270,8 @@ unsafe fn char_before_cursor(context: &ITfContext, ec: u32) -> Option<char> {
     {
         return None;
     }
-    let sel_range = sel.range.as_ref()?.clone();
+    // ManuallyDrop 에서 소유권을 가져온다(clone 은 참조 누수).
+    let sel_range = std::mem::ManuallyDrop::take(&mut sel.range)?;
     let r = sel_range.Clone().ok()?;
     r.Collapse(ec, TF_ANCHOR_END).ok()?;
     let mut shifted: i32 = 0;

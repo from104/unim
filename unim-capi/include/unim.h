@@ -512,7 +512,8 @@ uint32_t unim_popup_key_from_qt(int32_t qt_key);
  * @param meaning_ptrs Array of meaning string pointers
  * @param meaning_lens Array of meaning string lengths
  * @param count Number of candidates
- * @return PopupState pointer. Must be freed with unim_popup_free().
+ * @return PopupState pointer, or NULL on a NULL/non-UTF-8 argument or count over 65536.
+ *         Must be freed with unim_popup_free().
  */
 UnimPopupState *unim_popup_new_hanja(
     const uint8_t *target_ptr, size_t target_len,
@@ -531,7 +532,8 @@ UnimPopupState *unim_popup_new_hanja(
  * @param count Number of characters
  * @param top_row_ptr Top row label string pointer (UTF-8)
  * @param top_row_len Top row label string length
- * @return PopupState pointer. Must be freed with unim_popup_free().
+ * @return PopupState pointer, or NULL on a NULL/non-UTF-8 argument or count over 65536.
+ *         Must be freed with unim_popup_free().
  */
 UnimPopupState *unim_popup_new_special(
     const uint8_t *target_ptr, size_t target_len,

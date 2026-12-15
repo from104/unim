@@ -1656,19 +1656,22 @@ unsafe fn handle_hscroll(hwnd_dlg: HWND, hwnd_ctrl: HWND) {
 
 // ─── WM_COMMAND 처리 (자판 콤보 변경 시 룰셋 재구성) ────────────────────────
 
+/// 창 닫기를 메시지로 미룬다. 여기서 바로 `DestroyWindow` 하면 `WM_DESTROY` 가 `DlgState` 를
+/// 해제하는데, 호출한 `WM_COMMAND` 프레임은 아직 그 상태의 `&mut` 를 쥐고 있다(해제 뒤 참조).
+/// `WM_CLOSE` 가 부모 복원과 파괴를 한다.
+unsafe fn close_later(hwnd: HWND) {
+    let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
+}
+
 unsafe fn handle_command(hwnd: HWND, state: &mut DlgState, ctrl_id: u32, notify_code: u32) {
     match ctrl_id {
         ID_BTN_OK => {
             collect_all(state);
             try_save(hwnd, state);
-            let parent = state.parent;
-            restore_parent(parent);
-            let _ = DestroyWindow(hwnd);
+            close_later(hwnd);
         }
         ID_BTN_CANCEL => {
-            let parent = state.parent;
-            restore_parent(parent);
-            let _ = DestroyWindow(hwnd);
+            close_later(hwnd);
         }
         ID_BTN_APPLY => {
             collect_all(state);

@@ -29,6 +29,24 @@ const UNIM_LANGID_KOREAN: u16 = 0x0412;
 // 로그인한 사용자 프로세스(= 마법사 exe)에서 호출해야 한다. per-machine MSI 의
 // SYSTEM 컨텍스트(deferred CA)에서는 무효.
 
+/// 이 스레드의 COM 초기화를 붙잡았다가 드롭할 때 짝 맞춰 푼다. 이미 다른 모드로
+/// 초기화돼 있으면(RPC_E_CHANGED_MODE) 그대로 쓰고 풀지 않는다.
+struct ComGuard(bool);
+
+impl ComGuard {
+    fn new() -> ComGuard {
+        ComGuard(unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_ok())
+    }
+}
+
+impl Drop for ComGuard {
+    fn drop(&mut self) {
+        if self.0 {
+            unsafe { CoUninitialize() };
+        }
+    }
+}
+
 /// UNIM 이 현재 한국어(0x0412)의 **기본 입력 프로필인지** 조회한다.
 ///
 /// `ITfInputProcessorProfiles::GetDefaultLanguageProfile` 의 (CLSID, profile) 이
@@ -37,7 +55,8 @@ const UNIM_LANGID_KOREAN: u16 = 0x0412;
 /// 일치하는지는 device-QA 로 확인(TSF 문서 §GetDefault 참조).
 pub fn is_default_ime() -> bool {
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        // 짝 맞춘 해제 — 이 함수가 만든 COM 객체가 먼저 드롭된 뒤 풀린다(선언 순서 역순).
+        let _com = ComGuard::new();
         let profiles: ITfInputProcessorProfiles = match CoCreateInstance(
             &CLSID_TF_InputProcessorProfiles,
             None,
@@ -64,7 +83,8 @@ pub fn is_default_ime() -> bool {
 /// (unim-tsf/register.rs::set_as_default 와 동일 로직 — 마법사 exe 전용 복제.)
 pub fn set_as_default() -> Result<()> {
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        // 짝 맞춘 해제 — 이 함수가 만든 COM 객체가 먼저 드롭된 뒤 풀린다(선언 순서 역순).
+        let _com = ComGuard::new();
         let profiles: ITfInputProcessorProfiles =
             CoCreateInstance(&CLSID_TF_InputProcessorProfiles, None, CLSCTX_INPROC_SERVER)?;
         profiles.SetDefaultLanguageProfile(UNIM_LANGID_KOREAN, &UNIM_CLSID, &UNIM_PROFILE_GUID)?;
@@ -134,12 +154,19 @@ fn user_profile_has_korean() -> bool {
 /// 누른 버튼에서만 이 함수를 호출해야 한다 — 강제/자동 호출 금지.
 /// 반환값은 안내용 힌트일 뿐이다(`false`여도 재로그인하면 결국 반영되므로 치명적이지 않음).
 pub fn restart_explorer() -> bool {
-    let _ = std::process::Command::new("taskkill.exe")
+    // 시스템 폴더의 절대 경로로 부른다 — 이름만 주면 PATH·실행 폴더 순으로 찾아 같은 이름의
+    // 다른 실행 파일을 띄울 수 있다.
+    let windir = std::env::var_os("SystemRoot")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::PathBuf::from("C:\\Windows"));
+    let _ = std::process::Command::new(windir.join("System32").join("taskkill.exe"))
         .args(["/F", "/IM", "explorer.exe"])
         .status();
     // explorer.exe 는 이미 살아 있어도(위 taskkill 이 실패했거나 자체 재기동한 경우)
     // 다시 실행하면 새 탐색기 창을 여는 것으로 그친다(셸 인스턴스 중복 없음) — 안전.
-    std::process::Command::new("explorer.exe").spawn().is_ok()
+    std::process::Command::new(windir.join("explorer.exe"))
+        .spawn()
+        .is_ok()
 }
 
 /// Windows "언어 및 지역" 설정을 연다(한국어 언어팩 추가 안내용 딥링크).

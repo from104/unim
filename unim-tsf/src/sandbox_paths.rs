@@ -203,9 +203,15 @@ fn grant_appcontainer_read(dir: &Path) {
             },
         };
 
-        // 5) 기존 DACL 에 항목 병합.
+        // 5) 기존 DACL 에 항목 병합. DACL 이 NULL 이면 이미 모두가 읽을 수 있다 — 여기서
+        //    병합하면 그 ACE 하나뿐인 DACL 이 생겨 소유자 쓰기까지 막히므로 손대지 않는다.
+        if old_dacl.is_null() {
+            crate::register::dbg_log("grant_appcontainer_read: NULL DACL — 이미 열려 있어 건너뜀");
+            free_sd(&psd);
+            return;
+        }
         let mut new_dacl: *mut ACL = std::ptr::null_mut();
-        let old = if old_dacl.is_null() { None } else { Some(old_dacl as *const ACL) };
+        let old = Some(old_dacl as *const ACL);
         let rc = SetEntriesInAclW(Some(&[ea]), old, &mut new_dacl);
         if rc != ERROR_SUCCESS {
             crate::register::dbg_log(&format!("grant_appcontainer_read: SetEntriesInAcl rc={rc:?}"));

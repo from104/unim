@@ -67,6 +67,22 @@ pub fn log(msg: &str) {
     if let Some(f) = state.file.as_mut() {
         let _ = f.write_all(line.as_bytes());
         let _ = f.flush();
+        // 실행 중 회전 — 렌더러는 로그인 동안 계속 살아 있어 기동 때만 보면 파일이 끝없이 자란다.
+        if f.metadata()
+            .map(|m| m.len() > ROTATE_BYTES)
+            .unwrap_or(false)
+        {
+            let path = log_path();
+            let old = path.with_extension("log.old");
+            state.file = None; // 핸들을 닫아야 rename 이 된다.
+            let _ = std::fs::remove_file(&old);
+            let _ = std::fs::rename(&path, &old);
+            state.file = OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+                .ok();
+        }
     }
 }
 

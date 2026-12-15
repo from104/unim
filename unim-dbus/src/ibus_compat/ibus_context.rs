@@ -70,6 +70,8 @@ pub struct IBusInputContextHandler {
     caps: u32,
     /// 컨텍스트 소유자 레지스트리 — `Destroy` 가 자기 항목을 제거한다.
     contexts: ContextRegistry,
+    /// 컨텍스트를 만든 연결의 unique name. 다른 연결의 호출을 거부한다(`check_caller`).
+    owner: Option<String>,
 }
 
 impl IBusInputContextHandler {
@@ -89,6 +91,24 @@ impl IBusInputContextHandler {
             client_commit_preedit: false,
             caps: 0,
             contexts,
+            owner: None,
+        }
+    }
+
+    /// 생성한 연결의 unique name 을 기록한다(`IBusServiceHandler::create_input_context`).
+    pub fn with_owner(mut self, owner: Option<String>) -> Self {
+        self.owner = owner;
+        self
+    }
+
+    /// 호출자가 이 컨텍스트를 만든 연결인지 확인한다. 세션 버스의 다른 프로세스가
+    /// 남의 컨텍스트에 키·surrounding 을 꾸며 넣는 것을 막는다.
+    fn check_caller(&self, hdr: &zbus::message::Header<'_>) -> zbus::fdo::Result<()> {
+        match (self.owner.as_deref(), hdr.sender()) {
+            (Some(owner), Some(sender)) if sender.as_str() != owner => Err(
+                zbus::fdo::Error::AccessDenied("not the owner of this input context".to_string()),
+            ),
+            _ => Ok(()),
         }
     }
 
@@ -194,11 +214,13 @@ impl IBusInputContextHandler {
     #[zbus(name = "ProcessKeyEvent")]
     async fn process_key_event(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] signal_ctx: zbus::SignalContext<'_>,
         keyval: u32,
         keycode: u32,
         state: u32,
     ) -> zbus::fdo::Result<bool> {
+        self.check_caller(&caller_hdr)?;
         // IBus key release flag (bit 30) → 릴리스 이벤트는 무시
         if state & (1 << 30) != 0 {
             return Ok(false);
@@ -234,7 +256,11 @@ impl IBusInputContextHandler {
 
     /// 포커스 인
     #[zbus(name = "FocusIn")]
-    async fn focus_in(&mut self) -> zbus::fdo::Result<()> {
+    async fn focus_in(
+        &mut self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
+    ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr)?;
         let (response_tx, response_rx) = tokio::sync::oneshot::channel();
         let _ = self
             .engine_tx
@@ -252,8 +278,10 @@ impl IBusInputContextHandler {
     #[zbus(name = "FocusOut")]
     async fn focus_out(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] signal_ctx: zbus::SignalContext<'_>,
     ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr)?;
         let (response_tx, response_rx) = tokio::sync::oneshot::channel();
         let _ = self
             .engine_tx
@@ -294,8 +322,10 @@ impl IBusInputContextHandler {
     #[zbus(name = "Reset")]
     async fn reset(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] signal_ctx: zbus::SignalContext<'_>,
     ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr)?;
         let (response_tx, response_rx) = tokio::sync::oneshot::channel();
         let _ = self
             .engine_tx
@@ -322,7 +352,12 @@ impl IBusInputContextHandler {
     /// 아직 동작 분기(예: SURROUNDING_TEXT 유무에 따른 처리 변경)에는 쓰지
     /// 않고 저장만 한다.
     #[zbus(name = "SetCapabilities")]
-    async fn set_capabilities(&mut self, caps: u32) -> zbus::fdo::Result<()> {
+    async fn set_capabilities(
+        &mut self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
+        caps: u32,
+    ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr)?;
         self.caps = caps;
         unim_log!("DAEMON", "[IBus Compat] SetCapabilities: caps={:#x}", caps);
         Ok(())
@@ -332,11 +367,13 @@ impl IBusInputContextHandler {
     #[zbus(name = "SetCursorLocation")]
     async fn set_cursor_location(
         &mut self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         x: i32,
         y: i32,
         w: i32,
         h: i32,
     ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr)?;
         self.cursor_x = x;
         self.cursor_y = y;
         let _ = self
@@ -356,18 +393,24 @@ impl IBusInputContextHandler {
     #[zbus(name = "SetCursorLocationRelative")]
     async fn set_cursor_location_relative(
         &mut self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         x: i32,
         y: i32,
         w: i32,
         h: i32,
     ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr)?;
         // 상대 좌표 → 절대 좌표로 변환 (간단한 구현)
-        self.set_cursor_location(x, y, w, h).await
+        self.set_cursor_location(caller_hdr, x, y, w, h).await
     }
 
     /// 컨텍스트 파괴
     #[zbus(name = "Destroy")]
-    async fn destroy(&self) -> zbus::fdo::Result<()> {
+    async fn destroy(
+        &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
+    ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr)?;
         // 연결 종료 회수와 같은 공통 경로 (엔진 통지 + object_server 제거 + 레지스트리 제거).
         context_registry::destroy_context(
             &self.connection,
@@ -395,19 +438,32 @@ impl IBusInputContextHandler {
 
     /// 엔진 활성화 (stub)
     #[zbus(name = "Enable")]
-    async fn enable(&self) -> zbus::fdo::Result<()> {
+    async fn enable(
+        &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
+    ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr)?;
         Ok(())
     }
 
     /// 엔진 비활성화 (stub)
     #[zbus(name = "Disable")]
-    async fn disable(&self) -> zbus::fdo::Result<()> {
+    async fn disable(
+        &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
+    ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr)?;
         Ok(())
     }
 
     /// 엔진 설정 (stub)
     #[zbus(name = "SetEngine")]
-    async fn set_engine(&self, _engine_name: &str) -> zbus::fdo::Result<()> {
+    async fn set_engine(
+        &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
+        _engine_name: &str,
+    ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr)?;
         Ok(())
     }
 
@@ -429,7 +485,13 @@ impl IBusInputContextHandler {
     /// '보이는 민감필드' 계열이라 차단 근거로 부적합하다
     /// (선례: qt5/src/input_context.cpp:499-502).
     #[zbus(name = "SetContentType")]
-    async fn set_content_type(&self, purpose: u32, _hints: u32) -> zbus::fdo::Result<()> {
+    async fn set_content_type(
+        &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
+        purpose: u32,
+        _hints: u32,
+    ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr)?;
         let unim_purpose = ibus_purpose_to_unim(purpose);
         // 로그 태그는 이 파일의 기존 관례("DAEMON" + "[IBus Compat]" 접두사)를 따른다.
         unim_log!(
@@ -452,10 +514,12 @@ impl IBusInputContextHandler {
     #[zbus(name = "SetSurroundingText")]
     async fn set_surrounding_text(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         text: Value<'_>,
         cursor_index: u32,
         anchor_index: u32,
     ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr)?;
         // IBusText에서 문자열 추출
         let text_str = extract_ibus_text_string(&text).unwrap_or_default();
         let _ = self
@@ -472,7 +536,13 @@ impl IBusInputContextHandler {
 
     /// 속성 활성화 (stub)
     #[zbus(name = "PropertyActivate")]
-    async fn property_activate(&self, _prop_name: &str, _state: i32) -> zbus::fdo::Result<()> {
+    async fn property_activate(
+        &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
+        _prop_name: &str,
+        _state: i32,
+    ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr)?;
         Ok(())
     }
 

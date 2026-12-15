@@ -251,23 +251,19 @@ unsafe fn ensure_window() -> Option<HWND> {
 
 // ── 마이크 목록(작업 스레드) ────────────────────────────────────────────
 
+/// 작업 스레드가 만든 마이크 목록을 UI 스레드로 넘기는 칸. 메시지에는 포인터를 싣지 않는다 —
+/// `WM_APP` 계열 메시지는 같은 데스크톱의 아무 프로세스나 보낼 수 있어, lParam 을 포인터로
+/// 믿으면 임의 주소를 해제하게 된다. 창이 먼저 닫혀도 다음 목록이 덮어써 누수가 없다.
+static MIC_LIST_SLOT: std::sync::Mutex<Option<Vec<MicEntry>>> = std::sync::Mutex::new(None);
+
 fn spawn_mic_list(hwnd: Option<HWND>) {
     let Some(hwnd) = hwnd else { return };
     let raw = hwnd.0 as isize;
     std::thread::spawn(move || {
         let list = run_list_mics();
-        let boxed = Box::into_raw(Box::new(list));
+        *MIC_LIST_SLOT.lock().unwrap() = Some(list);
         unsafe {
-            if PostMessageW(
-                Some(HWND(raw as *mut _)),
-                WM_MIC_LIST,
-                WPARAM(0),
-                LPARAM(boxed as isize),
-            )
-            .is_err()
-            {
-                drop(Box::from_raw(boxed));
-            }
+            let _ = PostMessageW(Some(HWND(raw as *mut _)), WM_MIC_LIST, WPARAM(0), LPARAM(0));
         }
     });
 }
@@ -303,7 +299,15 @@ fn update_cfg(f: impl FnOnce(&mut unim::config::VoiceConfig)) {
 }
 
 unsafe fn endpoint(id: &str) -> Option<IAudioEndpointVolume> {
-    let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+    // 스레드당 한 번만 초기화한다. 돌려주는 인터페이스가 함수 밖에서 살아 있어 여기서
+    // 풀 수 없고, 매번 부르면 슬라이더를 끌 때마다 초기화 횟수만 쌓인다.
+    thread_local! {
+        static COM_READY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    if !COM_READY.with(|c| c.get()) {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        COM_READY.with(|c| c.set(true));
+    }
     let en: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL).ok()?;
     let dev = if id.is_empty() {
         en.GetDefaultAudioEndpoint(eCapture, eConsole).ok()?
@@ -845,7 +849,9 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                 LRESULT(0)
             }
             WM_MIC_LIST => {
-                let list = *Box::from_raw(lparam.0 as *mut Vec<MicEntry>);
+                let Some(list) = MIC_LIST_SLOT.lock().unwrap().take() else {
+                    return LRESULT(0);
+                };
                 logln!("voice_panel: mic list n={}", list.len());
                 let open = PANEL.with(|p| {
                     let mut p = p.borrow_mut();

@@ -169,6 +169,11 @@ unsafe fn create_state(font_px: f32) -> Option<D2dState> {
     })
 }
 
+thread_local! {
+    /// `paint_with` 가 장치 손실(D2DERR_RECREATE_TARGET)을 알리는 표시. 호출자가 비운다.
+    static RECREATE_PENDING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
 /// 이모지 셀 텍스트를 컬러로 덧그린다. 성공 시 true, 폴백(흑백 GDI 필요) 시 false.
 ///
 /// `hdc` = 더블버퍼 mem HDC(이미 GDI 그리기 완료). `full` = 클라이언트 전체 rect(px).
@@ -202,7 +207,13 @@ pub fn draw_emoji_cells(hdc: HDC, full: &RECT, font_px: f32, cells: &[EmojiCell]
         let Some(Some(st)) = slot.as_ref() else {
             return false; // 생성 실패 캐시됨 → GDI 흑백 폴백.
         };
-        unsafe { paint_with(st, hdc, full, cells) }
+        let ok = unsafe { paint_with(st, hdc, full, cells) };
+        // 장치 손실이면 캐시를 버린다. paint_with 안에서 D2D 를 다시 빌리면 이미 쥔
+        // borrow_mut 와 겹쳐 panic(=abort) 이므로 여기서 같은 가드로 비운다.
+        if RECREATE_PENDING.with(|f| f.replace(false)) {
+            *slot = None;
+        }
+        ok
     })
 }
 
@@ -243,7 +254,7 @@ unsafe fn paint_with(st: &D2dState, hdc: HDC, full: &RECT, cells: &[EmojiCell]) 
         Err(e) if e.code() == D2DERR_RECREATE_TARGET => {
             logln!("d2d: EndDraw RECREATE_TARGET — dropping cached state, will recreate next frame");
             // 캐시 무효화 → 다음 draw 에서 create_state 재시도. 이번 프레임은 폴백.
-            D2D.with(|cell| *cell.borrow_mut() = None);
+            RECREATE_PENDING.with(|f| f.set(true));
             false
         }
         Err(e) => {

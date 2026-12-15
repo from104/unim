@@ -78,7 +78,8 @@ impl IBusServiceHandler {
             self.engine_tx.clone(),
             self.connection.clone(),
             self.contexts.clone(),
-        );
+        )
+        .with_owner(hdr.sender().map(|s| s.to_string()));
 
         self.connection
             .object_server()

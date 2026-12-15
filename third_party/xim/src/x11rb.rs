@@ -288,6 +288,14 @@ impl<C: HasConnection> X11rbServer<C> {
                             window: client_win,
                         },
                     )?;
+                    // UNIM patch: 클라이언트 창의 파괴를 감시한다. XIM_DISCONNECT 없이
+                    // 죽은 클라이언트(SIGKILL·크래시)의 연결·IC·com_win 을 회수하기 위함.
+                    // 이미 사라진 창이면 BadWindow 는 이벤트 큐의 오류로 올 뿐 치명적이지 않다.
+                    let _ = self.conn().change_window_attributes(
+                        client_win,
+                        &x11rb::protocol::xproto::ChangeWindowAttributesAux::new()
+                            .event_mask(EventMask::STRUCTURE_NOTIFY),
+                    );
                     self.conn().flush()?;
                     connections.new_connection(com_win, client_win);
                 } else if msg.type_ == self.atoms.XIM_PROTOCOL {
@@ -295,12 +303,31 @@ impl<C: HasConnection> X11rbServer<C> {
                         self.handle_xim_protocol(msg, connection, handler)?;
                         if connection.disconnected {
                             connections.remove_connection(msg.window);
+                            // UNIM patch: 통신 창도 지운다(연결마다 X 창 1개가 쌓이던 누수).
+                            let _ = self.conn().destroy_window(msg.window);
+                            self.conn().flush()?;
                         }
                     } else {
                         log::warn!("Unknown connection");
                     }
                 }
 
+                Ok(true)
+            }
+            // UNIM patch: XIM_DISCONNECT 없이 사라진 클라이언트 회수.
+            Event::DestroyNotify(e) => {
+                let dead = connections.com_wins_of_client(e.window);
+                if dead.is_empty() {
+                    return Ok(false);
+                }
+                for com_win in dead {
+                    if let Some(mut connection) = connections.remove_connection(com_win) {
+                        log::info!("client window {} destroyed — reaping connection", e.window);
+                        connection.disconnect(self, handler)?;
+                    }
+                    let _ = self.conn().destroy_window(com_win);
+                }
+                self.conn().flush()?;
                 Ok(true)
             }
             _ => Ok(false),

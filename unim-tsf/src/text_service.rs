@@ -1320,9 +1320,17 @@ impl ITfTextInputProcessorEx_Impl for UnimTextService_Impl {
         // OnSetFocus 가 오지 않는다 → 허브가 포커스 주인을 모른 채 다른 칸 클릭을 "첫 주인"으로 받아
         // 칸 이동 멈춤이 빠지고 첫 칸 받아쓰기는 no_focus 로 거절됐다(VM 실측 2026-12-12).
         // SampleIME `_InitFocus` 처럼 지금 포커스 문서를 한 번 알린다(음성 미설치면 no-op).
-        if crate::voice_commit::enabled() {
-            if let Ok(doc) = unsafe { thread_mgr.GetFocus() } {
-                let is_password = crate::input_scope::focus_is_password(Some(&doc), tid);
+        // 비밀번호 칸에서 활성화된 경우도 같은 이유로 OnSetFocus 가 오지 않는다 — 여기서 목적을
+        // 반영하지 않으면 그 칸에서 한글 조합·ATF 버퍼·팝업이 비밀번호를 다룬다.
+        if let Ok(doc) = unsafe { thread_mgr.GetFocus() } {
+            let is_password = crate::input_scope::focus_is_password(Some(&doc), tid);
+            if is_password {
+                self.engine
+                    .lock()
+                    .unwrap()
+                    .set_content_purpose(unim::config::ContentPurpose::Password);
+            }
+            if crate::voice_commit::enabled() {
                 self.voice_on_focus(Some(&doc), unsafe { GetFocus() }, is_password);
             }
         }
@@ -2018,7 +2026,7 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
                 if let Some(ref state) = *self.langbar_state.lock().unwrap() {
                     state.set_atf_limited(true);
                 }
-                if self.atf_fallback_notified.lock().unwrap().insert(hwnd) {
+                if insert_live_hwnd(&mut self.atf_fallback_notified.lock().unwrap(), hwnd) {
                     crate::register::dbg_log(&format!(
                         "ATF 폴백 고지: 이 앱(hwnd={:#x})은 오버레이 폴백이라 자동교정 제한 — 앱당 1회 통지",
                         hwnd
@@ -2228,7 +2236,7 @@ impl ITfCompositionSink_Impl for UnimTextService_Impl {
             && focus_hwnd != 0
             && !suppress_learn
         {
-            self.cuas_windows.lock().unwrap().insert(focus_hwnd);
+            insert_live_hwnd(&mut self.cuas_windows.lock().unwrap(), focus_hwnd);
             // 영속화: 이 창의 프로세스명을 CUAS 티어로 기록(2초 throttle 저장).
             // HWND 는 세션마다 바뀌므로 프로세스명 기준으로 남겨 재기동 후 선제 주입한다.
             // 단 말풍선·툴 창(Chrome 「페이지 복원」 풍선 등 비편집 보조 창)에서 난 즉시 종료는
@@ -2523,7 +2531,7 @@ impl ITfThreadMgrEventSink_Impl for UnimTextService_Impl {
                 // Chromium 자체 스토어 문서는 CUAS 가 아니다 — 예전 판이 오학습한 chrome.exe·
                 // Electron 항목이 파일에 남아 있어도 주입하지 않는다(파일 수정 없이 무해화).
                 if tiers.is_cuas(&name) && doc_kind != DOC_CHROMIUM {
-                    self.cuas_windows.lock().unwrap().insert(focus_hwnd);
+                    insert_live_hwnd(&mut self.cuas_windows.lock().unwrap(), focus_hwnd);
                 }
                 tiers.maybe_flush();
             }
@@ -3379,4 +3387,15 @@ fn rev_drain_and_apply(ctx: &RevWndContext) {
         );
         // 락은 루프 끝에서 자동 해제 (다음 이벤트 위해 재취득 — 엔진 락 짧게 유지).
     }
+}
+
+/// HWND 집합에 넣기 전에 이미 사라진 창을 걸러낸다. 넣기만 하면 오래 사는 호스트(탐색기·
+/// 브라우저)에서 집합이 자라고, OS 가 그 HWND 값을 새 창에 다시 주면 엉뚱한 창이 CUAS·폴백
+/// 판정을 물려받는다. 새로 넣었으면 `true`.
+fn insert_live_hwnd(set: &mut HashSet<isize>, hwnd: isize) -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::IsWindow;
+    if set.len() >= 16 {
+        set.retain(|&h| unsafe { IsWindow(Some(HWND(h as *mut _))) }.as_bool());
+    }
+    set.insert(hwnd)
 }

@@ -116,15 +116,30 @@ pub fn parse_volume_percent(out: &str) -> Option<u32> {
     digits.parse().ok()
 }
 
+/// pactl 에 넘길 장치 이름. 빈 값은 시스템 기본. `-` 로 시작하는 이름은 pactl 이 옵션으로
+/// 읽으므로 거절한다(설정 파일·D-Bus 로 들어온 값이라 믿지 않는다. 실제 장치 이름은 `-` 로
+/// 시작하지 않는다).
+fn source_arg(name: &str) -> Option<&str> {
+    if name.is_empty() {
+        Some("@DEFAULT_SOURCE@")
+    } else if name.starts_with('-') {
+        None
+    } else {
+        Some(name)
+    }
+}
+
 /// `name`(빈 문자열 = 시스템 기본) 입력 장치의 음량 퍼센트(0~150 정도).
 pub fn get_volume(name: &str) -> Option<u32> {
-    let target = if name.is_empty() { "@DEFAULT_SOURCE@" } else { name };
+    let target = source_arg(name)?;
     pactl(&["get-source-volume", target]).and_then(|o| parse_volume_percent(&o))
 }
 
 /// 입력 장치 음량을 `percent`(0~100, 넘으면 100으로 자름)로 바꾼다 — **시스템 장치 음량 자체**다.
 pub fn set_volume(name: &str, percent: u32) -> bool {
-    let target = if name.is_empty() { "@DEFAULT_SOURCE@" } else { name };
+    let Some(target) = source_arg(name) else {
+        return false;
+    };
     let v = format!("{}%", percent.min(100));
     pactl(&["set-source-volume", target, &v]).is_some()
 }

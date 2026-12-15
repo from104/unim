@@ -161,6 +161,11 @@ UnimDbusClient::UnimDbusClient(const QString &clientName, const QString &windowI
 
 UnimDbusClient::~UnimDbusClient()
 {
+    // 시그널 수신 객체는 부모가 없어 직접 지운다. 지우면 QDBus 연결도 함께 끊겨
+    // 파괴된 클라이언트를 가리키는 콜백이 남지 않는다.
+    for (QObject *r : m_receivers) delete r;
+    m_receivers.clear();
+
     if (!m_connected || m_contextPath.isEmpty()) return;
     
     QDBusMessage msg = QDBusMessage::createMethodCall(
@@ -186,7 +191,13 @@ UnimDbusKeyResult UnimDbusClient::processKey(quint32 keyval, quint32 keycode, qu
     
     if (!isValid()) return result;
     
-    UNIM_DBUS_DEBUG(QString::asprintf("ProcessKeyEvent: keyval=%u, keycode=%u, state=%u", keyval, keycode, state));
+    {
+        // 글자 키는 값을 숨긴다(gtk-common unim_key_for_log 와 같은 규칙).
+        const bool special = keyval >= 0xff00 || keyval < 0x20;
+        UNIM_DBUS_DEBUG(special
+            ? QString::asprintf("ProcessKeyEvent: keyval=0x%x, state=%u", keyval, state)
+            : QString::asprintf("ProcessKeyEvent: keyval=printable, state=%u", state));
+    }
     
     QDBusMessage msg = QDBusMessage::createMethodCall(
         UNIM_DBUS_SERVICE,
@@ -600,6 +611,8 @@ void UnimDbusClient::setReplaceSurroundingCallback(ReplaceSurroundingCallback ca
     if (!m_connected || m_contextPath.isEmpty()) return;
 
     auto *receiver = new UnimReplaceSurroundingReceiver(this);
+
+    m_receivers.push_back(receiver);
     m_bus.connect(
         QString::fromUtf8(UNIM_DBUS_SERVICE),
         m_contextPath,
@@ -626,6 +639,8 @@ void UnimDbusClient::setAutoTypeFixCallback(AutoTypeFixCallback callback) {
     if (!m_connected || m_contextPath.isEmpty()) return;
 
     auto *receiver = new UnimAutoTypeFixReceiver(this);
+
+    m_receivers.push_back(receiver);
     m_bus.connect(
         QString::fromUtf8(UNIM_DBUS_SERVICE),
         m_contextPath,
@@ -651,6 +666,8 @@ void UnimDbusClient::setCommitTextCallback(CommitTextCallback callback) {
     if (!m_connected || m_contextPath.isEmpty()) return;
 
     auto *receiver = new UnimCommitTextReceiver(this);
+
+    m_receivers.push_back(receiver);
     m_bus.connect(
         QString::fromUtf8(UNIM_DBUS_SERVICE),
         m_contextPath,
@@ -770,6 +787,8 @@ void UnimDbusClient::setHanjaBookmarkChangedCallback(HanjaBookmarkChangedCallbac
     if (!m_connected || m_contextPath.isEmpty()) return;
 
     auto *receiver = new UnimHanjaBookmarkReceiver(this);
+
+    m_receivers.push_back(receiver);
     m_bus.connect(
         QString::fromUtf8(UNIM_DBUS_SERVICE),
         m_contextPath,
@@ -803,6 +822,8 @@ void UnimDbusClient::setHanjaCandidatesReorderedCallback(HanjaCandidatesReordere
     if (!m_connected || m_contextPath.isEmpty()) return;
 
     auto *receiver = new UnimHanjaCandidatesReorderedReceiver(this);
+
+    m_receivers.push_back(receiver);
     m_bus.connect(
         QString::fromUtf8(UNIM_DBUS_SERVICE),
         m_contextPath,
@@ -882,6 +903,8 @@ void UnimDbusClient::setShowEmojiPopupCallback(ShowEmojiPopupCallback callback) 
     if (!m_connected || m_contextPath.isEmpty()) return;
 
     auto *receiver = new UnimShowEmojiPopupReceiver(this);
+
+    m_receivers.push_back(receiver);
     m_bus.connect(
         QString::fromUtf8(UNIM_DBUS_SERVICE),
         m_contextPath,
@@ -949,6 +972,8 @@ void UnimDbusClient::setPopupNavigateCallback(PopupNavigateCallback callback) {
     if (!m_connected || m_contextPath.isEmpty()) return;
 
     auto *receiver = new UnimPopupNavigateReceiver(this);
+
+    m_receivers.push_back(receiver);
     m_bus.connect(
         QString::fromUtf8(UNIM_DBUS_SERVICE),
         m_contextPath,
@@ -976,6 +1001,8 @@ void UnimDbusClient::setHidePopupCallback(HidePopupCallback callback) {
     if (!m_connected || m_contextPath.isEmpty()) return;
 
     auto *receiver = new UnimHidePopupReceiver(this);
+
+    m_receivers.push_back(receiver);
     m_bus.connect(
         QString::fromUtf8(UNIM_DBUS_SERVICE),
         m_contextPath,

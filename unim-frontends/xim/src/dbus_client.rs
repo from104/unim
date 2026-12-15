@@ -270,6 +270,10 @@ async fn run_dbus_client(
     unim_log!("XIM_DBUS", "[XIM-DBus] InputMethod 프록시 생성 완료");
 
     // 요청 처리 루프
+    // 컨텍스트별 팝업 시그널 구독 태스크. DestroyContext 때 끊지 않으면 IC 하나마다
+    // 태스크 1개와 match rule 9개가 영구히 남는다(연결당 match rule 상한에 닿으면 XIM 마비).
+    let mut popup_tasks: std::collections::HashMap<String, tokio::task::JoinHandle<()>> =
+        std::collections::HashMap::new();
     while let Some(request) = rx.recv().await {
         match request {
             DbusRequest::CreateContext {
@@ -287,9 +291,12 @@ async fn run_dbus_client(
                     let popup_tx_clone = popup_tx.clone();
                     let conn_clone = connection.clone();
                     let path_clone = path.clone();
-                    tokio::spawn(async move {
+                    let task = tokio::spawn(async move {
                         subscribe_popup_signals(&conn_clone, &path_clone, popup_tx_clone).await;
                     });
+                    if let Some(old) = popup_tasks.insert(path.clone(), task) {
+                        old.abort();
+                    }
 
                     if let Some(tx) = response {
                         let _ = tx.send(DbusResponse::ContextCreated { path });
@@ -305,6 +312,10 @@ async fn run_dbus_client(
             },
 
             DbusRequest::DestroyContext { context_path } => {
+                // 시그널 스트림을 드롭해야 match rule 이 버스에서 내려간다.
+                if let Some(task) = popup_tasks.remove(&context_path) {
+                    task.abort();
+                }
                 if let Ok(obj_path) = ObjectPath::try_from(context_path.as_str()) {
                     if let Ok(proxy) = InputContextProxy::builder(&connection)
                         .path(obj_path)
