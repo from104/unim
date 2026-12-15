@@ -401,7 +401,7 @@ export XMODIFIERS="@im=unim"
 <tr><td><strong>X11 + Qt 앱</strong></td><td><code>QT_IM_MODULE=unim</code></td><td>qt5/qt6 IM 플러그인</td><td>동상</td><td>Plasma는 Qt 모드로 통일 권장</td></tr>
 <tr><td><strong>X11 + 레거시 (Emacs, xterm)</strong></td><td><code>XMODIFIERS=@im=unim</code></td><td>xim 프론트엔드</td><td>XIM 자체 Xft 팝업</td><td>over-the-spot 모드</td></tr>
 <tr><td><strong>GNOME + Wayland</strong></td><td>GNOME Extension 활성화</td><td>(앱은 텍스트-인풋-v3 직접)</td><td>GNOME Extension</td><td>IBus 제거 필수</td></tr>
-<tr><td><strong>KDE + Wayland</strong></td><td><code>QT_IM_MODULE=unim</code> + Wayland 프론트엔드</td><td>wayland</td><td><code>unim-popup-service</code>(wayland-backend)</td><td>input-method-v2 사용</td></tr>
+<tr><td><strong>KDE Plasma 6 + Wayland</strong></td><td>시스템 설정 → 키보드 → 가상 키보드에서 <strong>UNIM</strong> 선택</td><td>wayland (input-method-v1)</td><td><code>unim-popup-service</code>(wayland-backend)</td><td>KWin 이 입력기를 직접 띄운다. 이 선택이 없으면 KWin 이 입력기 프로토콜을 주지 않는다</td></tr>
 <tr><td><strong>Sway/Hyprland (Wayland)</strong></td><td>환경변수 + Wayland 프론트엔드</td><td>wayland</td><td><code>unim-popup-service</code>(wayland-backend)</td><td>컴포지터의 input-method-v2 지원 필요</td></tr>
 </tbody></table>
 </div>
@@ -409,11 +409,22 @@ export XMODIFIERS="@im=unim"
 <p>환경 판별: <code>echo $XDG_SESSION_TYPE</code>(x11/wayland), <code>echo $XDG_CURRENT_DESKTOP</code>(GNOME/KDE/sway).</p>
 </blockquote>
 <h4 id="user-guide--31-flatpaksnap-앱에서-한글이-안-나올-때">3.1 Flatpak/Snap 앱에서 한글이 안 나올 때</h4>
-<p>GNOME+Wayland에서 Telegram, VS Code 같은 Flatpak/Snap 앱은 샌드박스 안에 UNIM IM 모듈이 없다. 호스트의 <code>GTK_IM_MODULE=unim</code>이 오히려 입력을 막는다.</p>
-<p><strong>자동 처리</strong>: <code>unim-daemon</code>이 GNOME+Wayland를 감지하면 시작 시 자동으로 Flatpak 전역 override를 설정해 IM 환경변수를 비운다. Flatpak 앱은 Wayland text-input-v3 → GNOME Extension 경로로 동작한다.</p>
+<p>Wayland 세션에서 Telegram, VS Code 같은 Flatpak/Snap 앱은 샌드박스 안에 UNIM IM 모듈이 없다. 호스트의 <code>QT_IM_MODULE=unim</code>이 넘어가면 Qt 앱은 입력기를 찾지 못한다(Qt 6.7 미만이거나 <code>QT_IM_MODULES</code>가 없을 때).</p>
+<p><strong>자동 처리</strong>: <code>unim-daemon</code>이 Wayland 세션을 감지하면 시작 시 Flatpak 전역 override를 한 번 설정해 IM 환경변수를 비운다. Flatpak 앱은 Wayland text-input 경로로 컴포지터의 입력기(GNOME 확장, KDE·Sway 의 <code>unim-wayland</code>)를 쓴다.</p>
 <p><strong>수동 설정</strong>(자동 설정이 동작하지 않을 때):</p>
 <pre><code class="language-bash">flatpak override --user --env=QT_IM_MODULE= --env=GTK_IM_MODULE=
 </code></pre>
+<p><strong>X11 세션의 Flatpak 앱</strong>: 데몬은 X11 세션에서 override 를 설정하지 않는다.</p>
+<ul>
+<li>GTK 앱(GTK3·GTK4)은 <code>GTK_IM_MODULE</code> 값이 <code>unim</code>·<code>ibus</code>·빈 값 어느 것이어도 입력된다.</li>
+<li>Qt 앱은 <code>QT_IM_MODULE=ibus</code> 일 때만 입력된다. 샌드박스 안에는 UNIM Qt 플러그인이 없어서 <code>unim</code> 으로는 입력기를 찾지 못하고 빈 값이면 X11 에서 쓸 입력기가 없다. <code>ibus</code> 값을 주면 Qt 의 IBus 플러그인이 IBus 포털을 거쳐 <code>unim-daemon</code> 에 연결된다. 앱 하나에만 적용한다:</li>
+</ul>
+<pre><code class="language-bash">flatpak override --user --env=QT_IM_MODULE=ibus &lt;앱 ID&gt;
+</code></pre>
+<p><code>&lt;앱 ID&gt;</code>는 <code>flatpak list --app --columns=application</code> 으로 확인한다. 이 앱 단위 설정은 전역 override 보다 우선하며 Wayland 세션에서도 그대로 동작한다. 되돌리려면 <code>flatpak override --user --unset-env=QT_IM_MODULE &lt;앱 ID&gt;</code> 를 실행한다. 호스트에 <code>QT_IM_MODULES</code> 가 설정돼 있으면 Qt 6.7 이상은 그 값을 먼저 쓰므로, 같은 명령에 <code>--env=QT_IM_MODULES=ibus</code> 도 넣는다.</p>
+<blockquote>
+<p>시스템에서 진짜 <code>ibus-daemon</code> 이 돌고 있으면 IBus 포털을 그쪽이 차지해 이 경로가 UNIM 을 거치지 않는다. 입력기를 UNIM 하나로 쓸 때만 위 설정이 맞다.</p>
+</blockquote>
 <p>Snap 앱에는 전역 override 메커니즘이 없으니 <code>~/.profile</code>에 조건부로 환경변수를 비우는 스크립트를 추가한다 — <a href="https://github.com/from104/unim/blob/main/README.md">README §1.7</a> 참고.</p>
 <hr />
 <h3 id="user-guide--4-일상-사용">4. 일상 사용</h3>
@@ -1282,7 +1293,7 @@ xbindkeys      # 다시 시작
 <div class="tablewrap"><table><thead><tr><th>환경</th><th>등급</th><th>비고</th></tr></thead><tbody>
 <tr><td>Ubuntu 24.04 + GNOME(Wayland) + GNOME Extension</td><td>🟢 A</td><td>권장. 메인 개발/테스트 환경</td></tr>
 <tr><td>Ubuntu 24.04 + GNOME(X11)</td><td>🟢 A</td><td>환경변수 + Standalone 팝업</td></tr>
-<tr><td>KDE Plasma 6 (Wayland)</td><td>🟢 B+</td><td>input-method-v2 잘 동작</td></tr>
+<tr><td>KDE Plasma 6 (Wayland)</td><td>🟢 B+</td><td>input-method-v1. 시스템 설정 → 키보드 → 가상 키보드에서 UNIM 선택 필요</td></tr>
 <tr><td>KDE Plasma 6 (X11)</td><td>🟢 B+</td><td>XIM/Qt IM 둘 다 양호</td></tr>
 <tr><td>Sway (Wayland)</td><td>🟡 B</td><td>팝업 위치 약간 미흡, <a href="https://github.com/from104/unim/blob/main/docs/dev/specs/POPUP_SPEC.md">팝업 명세</a> §8.4 참고</td></tr>
 <tr><td>Hyprland (Wayland)</td><td>🟡 B</td><td>동상</td></tr>
