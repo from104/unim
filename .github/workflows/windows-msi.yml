@@ -120,6 +120,7 @@ jobs:
             -p unim-settings `
             -p unim-keymap-studio `
             -p unim-popup-win `
+            -p unim-cli `
             -p unim-imm32 `
             --locked
 
@@ -154,7 +155,7 @@ jobs:
           out32="target/i686-pc-windows-msvc/release"
           missing=0
 
-          for f in unim_tsf.dll unim-settings.exe unim-keymap-studio.exe unim-popup-win.exe; do
+          for f in unim_tsf.dll unim-settings.exe unim-keymap-studio.exe unim-popup-win.exe unim-cli.exe; do
             if [[ ! -f "$out64/$f" ]]; then
               echo "::error::missing $out64/$f"
               missing=1

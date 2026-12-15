@@ -9,7 +9,7 @@
 //! 한 칸 인코딩: 하위 2비트 = 카테고리(0 없음 / 1 한글 / 2 영문), 나머지 = 순번(변경마다 +1).
 //! 한 워드라 원자적 읽기·CAS 로 찢어짐 없이 갱신된다.
 
-use crate::config::{InputCategory, ModeSharingMode};
+use crate::config::{AppRule, InputCategory, ModeSharingMode};
 
 const CAT_MASK: u64 = 0b11;
 const SEQ_SHIFT: u32 = 2;
@@ -77,8 +77,8 @@ pub enum AdoptDecision {
 ///
 /// 차례: Global 아님·미게시 → Skip / 키 경로인데 순번 그대로 → Skip / 비밀번호 칸·조합 중 → Skip
 /// (순번을 갱신하지 않아 나중에 다시 본다) / 이미 같음 → MarkSeen / 다름 → Adopt.
-/// `app_rules` 는 Windows 에 구현돼 있지 않아(설정에서도 노출 안 함) 이 판정에 없다 — Linux 순서
-/// (Global 먼저, 앱 규칙은 처음 본 앱에만)를 따르려면 이 함수 뒤에 앱 규칙 단계를 덧붙이면 된다.
+/// 앱별 기본 모드(`app_rules`)는 이 판정 뒤의 별도 단계([`app_rule_category`])다 — Linux 순서
+/// (Global 먼저, 앱 규칙은 처음 본 앱에만)와 같다.
 pub fn decide_adopt(i: &AdoptInput) -> AdoptDecision {
     if i.sharing != ModeSharingMode::Global {
         return AdoptDecision::Skip;
@@ -99,10 +99,47 @@ pub fn decide_adopt(i: &AdoptInput) -> AdoptDecision {
     }
 }
 
+/// Windows 앱별 기본 모드: 프로세스 실행 파일 이름(`kakaotalk.exe` 등)에 맞는 첫 규칙의 카테고리.
+///
+/// 규칙의 `app_pattern` 을 실행 파일 이름에 대한 부분 일치로 본다(대소문자 무시, 앞뒤 공백 무시,
+/// 빈 패턴은 건너뜀). 리눅스(`engine_worker::handle_focus_in`)는 window_id 부분 일치이고 대소문자를
+/// 가린다 — Windows 실행 파일 이름은 대소문자가 섞여 들어오므로 여기서만 무시한다.
+/// 호출부는 앱(프로세스)을 처음 볼 때 한 번만 적용하고, 공유 칸에는 게시하지 않는다(리눅스와 같음).
+pub fn app_rule_category(rules: &[AppRule], process_name: &str) -> Option<InputCategory> {
+    let name = process_name.to_lowercase();
+    rules.iter().find_map(|r| {
+        let pat = r.app_pattern.trim().to_lowercase();
+        (!pat.is_empty() && name.contains(&pat)).then_some(r.default_category)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use InputCategory::{English, Korean};
+
+    fn rule(p: &str, c: InputCategory) -> AppRule {
+        AppRule {
+            app_pattern: p.to_string(),
+            default_category: c,
+        }
+    }
+
+    #[test]
+    fn app_rule_matches_exe_name_case_insensitive() {
+        let rules = [rule("KakaoTalk", Korean), rule("wezterm", English)];
+        assert_eq!(app_rule_category(&rules, "kakaotalk.exe"), Some(Korean));
+        assert_eq!(app_rule_category(&rules, "WezTerm-GUI.exe"), Some(English));
+        assert_eq!(app_rule_category(&rules, "notepad.exe"), None);
+    }
+
+    #[test]
+    fn app_rule_first_match_wins_and_blank_skipped() {
+        let rules = [rule("  ", Korean), rule("hwp", English), rule("hwp.exe", Korean)];
+        assert_eq!(app_rule_category(&rules, "Hwp.exe"), Some(English));
+        assert_eq!(app_rule_category(&[rule("", Korean)], "a.exe"), None);
+        assert_eq!(app_rule_category(&[], "a.exe"), None);
+    }
 
     fn base() -> AdoptInput {
         AdoptInput {

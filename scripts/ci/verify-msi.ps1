@@ -77,7 +77,7 @@ $INSTALL_DIR_KEY  = 'HKLM:\SOFTWARE\atit.org\UNIM'
 $RUN_KEY          = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
 $RUN_VALUE_NAME   = 'UnimPopupRenderer'
 
-# unim.wxs <Feature Complete> 가 담는 13개 파일 (Component / File Id 주석 병기).
+# unim.wxs <Feature Complete> 가 담는 14개 파일 (Component / File Id 주석 병기).
 # 아래 Test-WxsFileCoverage 가 wxs 의 <File Name="..."> 전량을 이 목록과 대조해
 # drift(파일 추가/개명) 를 자동 검출한다 — 목록을 손으로 최신화하는 부담 제거.
 $EXPECTED_FILES = @(
@@ -87,6 +87,7 @@ $EXPECTED_FILES = @(
     @{ Rel = 'unregister-tsf.bat';                 Comp = 'RegisterScripts'     },
     @{ Rel = 'unim-settings.exe';                  Comp = 'UnimTsfSettingsExe'  },
     @{ Rel = 'unim-keymap-studio.exe';             Comp = 'UnimKeymapStudioExe' },
+    @{ Rel = 'unim-cli.exe';                       Comp = 'UnimCliExe'          },
     @{ Rel = 'unim-popup-win.exe';                 Comp = 'UnimPopupWinExe'     },
     @{ Rel = 'LICENSE.txt';                        Comp = 'LicenseFile'         },
     @{ Rel = 'NOTICE.txt';                         Comp = 'LicenseFile'         },
@@ -605,7 +606,7 @@ function Invoke-InstallPhase {
         return
     }
 
-    # (b) 파일 — wxs 가 명시한 13개가 존재하고 0바이트가 아니어야 한다.
+    # (b) 파일 — wxs 가 명시한 14개가 존재하고 0바이트가 아니어야 한다.
     $badFiles = @()
     foreach ($f in $EXPECTED_FILES) {
         $p = Join-Path $installDir $f.Rel

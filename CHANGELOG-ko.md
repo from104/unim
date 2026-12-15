@@ -8,6 +8,12 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ## [Unreleased]
 
+### 추가됨
+
+- Windows 명령줄 도구 `unim-cli.exe` 를 MSI 에 포함(설치 폴더, 시스템 PATH 등록). 설정 읽기·쓰기, 사전 관리, 한영 변환이 동작하고 데몬이 있어야 하는 명령(`trigger`·`commit-text`·`daemon`·`voice toggle/start/stop`)은 Windows 미지원 안내 후 종료. 출력 언어는 `LANG` 이 없으면 OS 표시 언어를 따름
+- Windows 앱별 강제 모드(`app_rules`) — 실행 파일 이름 부분 일치(대소문자 무시)로, 앱을 켜고 처음 입력란에 들어갈 때 한 번 적용. 리눅스와 같은 순서(전역 공유 채택 뒤, 처음 본 앱에만)
+- Windows 에서 키맵 스튜디오(`unim-keymap-studio.exe`)를 MSI 에 포함, 시작 메뉴 바로가기 추가
+
 ### 변경됨
 
 - 키맵 스튜디오(`unim-keymap-studio`)를 GTK4·libadwaita 에서 Slint 로 재작성 — 설정 앱과 같은 winit·Skia 백엔드. 기능(네 탭·키 편집·조합·규칙 세트·키 메타·새로 만들기·복제·가져오기·내보내기·단축키·저장 확인)은 그대로 유지, 파일 대화상자는 xdg-desktop-portal 사용
