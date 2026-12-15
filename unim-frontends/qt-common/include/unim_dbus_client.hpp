@@ -8,6 +8,7 @@
 #ifndef UNIM_DBUS_CLIENT_HPP
 #define UNIM_DBUS_CLIENT_HPP
 
+#include <vector>
 #include <QString>
 #include <QStringList>
 #include <QDBusConnection>
@@ -335,6 +336,9 @@ private:
 
     friend class UnimAutoTypeFixReceiver;
     friend class UnimReplaceSurroundingReceiver;
+    /// 생성한 시그널 수신 객체들 (소멸자에서 delete).
+    std::vector<QObject *> m_receivers;
+
     friend class UnimCommitTextReceiver;
     friend class UnimHanjaBookmarkReceiver;
     friend class UnimHanjaCandidatesReorderedReceiver;

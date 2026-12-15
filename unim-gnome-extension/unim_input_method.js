@@ -1015,6 +1015,14 @@ class UnimInputMethod extends Clutter.InputMethod {
     }
 
     vfunc_set_surrounding(text, cursor, anchor) {
+        // 비밀번호·PIN 칸의 주변 글은 평문이다 — 캐시하지도 데몬으로 보내지도 않는다.
+        // 빈 보고로 바꿔 보고 수신 흐름(포크·재판정)은 그대로 둔다. 개발 프로브보다 먼저
+        // 바꿔 글자 수·커서 이동도 로그에 남지 않게 한다.
+        if (this.isSensitivePurpose()) {
+            text = '';
+            cursor = 0;
+            anchor = 0;
+        }
         if (isUnimDevelop()) {
             const prev = this._lastSurrounding;
             unimProbe('set_surrounding',

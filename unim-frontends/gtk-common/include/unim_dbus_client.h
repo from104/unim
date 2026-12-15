@@ -621,4 +621,34 @@ gboolean unim_parse_hotkey_spec(const gchar *spec,
 
 G_END_DECLS
 
+
+/* 로그용 키 표기 (Rust unim::logging::key_for_log 과 같은 규칙).
+ * 글자를 만드는 keysym 은 값을 숨기고 특수 키·제어 문자만 16진으로 남긴다 —
+ * 비밀번호 칸을 못 알아본 앱에서도 개발 로그로 입력을 복원할 수 없게. */
+static inline const char *
+unim_key_for_log(guint keyval, char buf[16])
+{
+    gboolean printable = (keyval >= 0x20 && keyval < 0xff00) || keyval == 0xff80 ||
+                         (keyval >= 0xffaa && keyval <= 0xffb9) || keyval == 0xffbd ||
+                         (keyval >= 0x01000000 && keyval <= 0x0110ffff);
+    if (printable)
+        return "printable";
+    g_snprintf(buf, 16, "0x%x", keyval);
+    return buf;
+}
+
+/* 로그용 evdev 키코드 표기. 글자·숫자·기호·스페이스 줄은 숨긴다. */
+static inline const char *
+unim_evdev_for_log(guint evdev, char buf[16])
+{
+    gboolean printable = (evdev >= 2 && evdev <= 13) || (evdev >= 16 && evdev <= 27) ||
+                         (evdev >= 30 && evdev <= 41) || (evdev >= 43 && evdev <= 53) ||
+                         evdev == 55 || evdev == 57 || (evdev >= 71 && evdev <= 83) || evdev == 86 ||
+                         evdev == 96 || evdev == 98 || evdev == 117 || evdev == 121;
+    if (printable)
+        return "*";
+    g_snprintf(buf, 16, "%u", evdev);
+    return buf;
+}
+
 #endif /* UNIM_DBUS_CLIENT_H */

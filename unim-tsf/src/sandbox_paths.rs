@@ -121,6 +121,15 @@ pub fn init() {
                 let unim_dir = roaming.join("unim");
                 let _ = std::fs::create_dir_all(&unim_dir);
                 grant_appcontainer_read(&unim_dir);
+                // 설정·자판만 읽히면 된다 — 사용자 사전·억제 단어·이모지 기록과 크래시 기록은
+                // 다른 UWP 앱이 읽지 못하게 거부를 건다(unim::private_files).
+                unim::private_files::protect_all_in(&unim_dir);
+                // 크래시 기록 폴더는 처음 패닉 때 생기므로, 그때 상속 읽기 허용을 받지 않게
+                // 지금 만들어 거부를 걸어 둔다(거부는 폴더 안 새 파일에 상속된다).
+                let crash = unim_dir.join("crash");
+                if std::fs::create_dir_all(&crash).is_ok() {
+                    unim::private_files::protect(&crash);
+                }
             }
             None => {
                 crate::register::dbg_log(
@@ -203,9 +212,15 @@ fn grant_appcontainer_read(dir: &Path) {
             },
         };
 
-        // 5) 기존 DACL 에 항목 병합.
+        // 5) 기존 DACL 에 항목 병합. DACL 이 NULL 이면 이미 모두가 읽을 수 있다 — 여기서
+        //    병합하면 그 ACE 하나뿐인 DACL 이 생겨 소유자 쓰기까지 막히므로 손대지 않는다.
+        if old_dacl.is_null() {
+            crate::register::dbg_log("grant_appcontainer_read: NULL DACL — 이미 열려 있어 건너뜀");
+            free_sd(&psd);
+            return;
+        }
         let mut new_dacl: *mut ACL = std::ptr::null_mut();
-        let old = if old_dacl.is_null() { None } else { Some(old_dacl as *const ACL) };
+        let old = Some(old_dacl as *const ACL);
         let rc = SetEntriesInAclW(Some(&[ea]), old, &mut new_dacl);
         if rc != ERROR_SUCCESS {
             crate::register::dbg_log(&format!("grant_appcontainer_read: SetEntriesInAcl rc={rc:?}"));

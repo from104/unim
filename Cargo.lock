@@ -6337,6 +6337,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml",
+ "windows 0.62.2",
  "x11",
 ]
 

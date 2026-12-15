@@ -345,7 +345,7 @@ unim_dbus_context_free(UnimDbusContext *ctx)
 
     /* Destroy 호출 */
     if (ctx->connection && ctx->context_path) {
-        g_dbus_connection_call_sync(
+        GVariant *unused_ret = g_dbus_connection_call_sync(
             ctx->connection,
             UNIM_DBUS_SERVICE,
             ctx->context_path,
@@ -358,6 +358,8 @@ unim_dbus_context_free(UnimDbusContext *ctx)
             NULL,
             &error
         );
+        /* 반환 GVariant("()") 는 호출자 소유 — 해제하지 않으면 호출마다 샌다. */
+        if (unused_ret) g_variant_unref(unused_ret);
         if (error) {
             UNIM_DBUS_DEBUG("Destroy 실패: %s", error->message);
             g_error_free(error);
@@ -435,8 +437,11 @@ unim_dbus_process_key(UnimDbusContext *ctx,
     result->preedit = NULL;
     result->commit = NULL;
 
-    UNIM_DBUS_DEBUG("ProcessKeyEvent 호출: keyval=%u, keycode=%u, state=%u",
-                     keyval, keycode, state);
+    {
+        char kb[16], eb[16];
+        UNIM_DBUS_DEBUG("ProcessKeyEvent 호출: keyval=%s, evdev=%s, state=%u",
+                         unim_key_for_log(keyval, kb), unim_evdev_for_log(keycode, eb), state);
+    }
 
     ret = g_dbus_connection_call_sync(
         ctx->connection,
@@ -488,7 +493,7 @@ unim_dbus_focus_in(UnimDbusContext *ctx, const gchar *window_id)
 
     UNIM_DBUS_DEBUG("FocusIn 호출 (window_id: %s)", effective_window_id);
 
-    g_dbus_connection_call_sync(
+    GVariant *unused_ret = g_dbus_connection_call_sync(
         ctx->connection,
         UNIM_DBUS_SERVICE,
         ctx->context_path,
@@ -501,6 +506,8 @@ unim_dbus_focus_in(UnimDbusContext *ctx, const gchar *window_id)
         NULL,
         &error
     );
+    /* 반환 GVariant("()") 는 호출자 소유 — 해제하지 않으면 호출마다 샌다. */
+    if (unused_ret) g_variant_unref(unused_ret);
 
     if (error) {
         UNIM_DBUS_DEBUG("FocusIn 실패: %s", error->message);
@@ -583,7 +590,7 @@ unim_dbus_reset(UnimDbusContext *ctx, gchar **commit)
         }
     }
 
-    g_dbus_connection_call_sync(
+    GVariant *unused_ret = g_dbus_connection_call_sync(
         ctx->connection,
         UNIM_DBUS_SERVICE,
         ctx->context_path,
@@ -596,6 +603,8 @@ unim_dbus_reset(UnimDbusContext *ctx, gchar **commit)
         NULL,
         &error
     );
+    /* 반환 GVariant("()") 는 호출자 소유 — 해제하지 않으면 호출마다 샌다. */
+    if (unused_ret) g_variant_unref(unused_ret);
 
     if (error) {
         UNIM_DBUS_DEBUG("Reset 실패: %s", error->message);

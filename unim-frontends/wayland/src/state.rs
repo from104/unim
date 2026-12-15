@@ -88,6 +88,8 @@ pub struct AppState {
     /// FocusIn 뒤에 송신하되, 사이클에 ContentType 이 없었으면 Normal 을 명시 송신해
     /// 잔존을 차단한다(fail-safe). 각 Done 에서 `take` 로 소비된다.
     pending_content_purpose: Option<u32>,
+    /// 엔진에 마지막으로 보낸 입력 목적. 비밀번호·PIN 칸이면 surrounding 을 비워 보낸다.
+    sent_content_purpose: u32,
     /// 이번 더블버퍼 사이클에 받은 `surrounding_text` 원본(텍스트, 커서, 앵커).
     ///
     /// 프로토콜상 이 값도 더블버퍼라 `done` 전까지는 확정이 아니다(중간 값을 보내면
@@ -149,6 +151,7 @@ impl AppState {
             grab_active: false,
             keymap_init: false,
             pending_content_purpose: None,
+            sent_content_purpose: unim::config::ContentPurpose::Normal as u32,
             pending_surrounding: None,
             saw_surrounding: false,
             keymap_handler: KeymapHandler::new(),
@@ -439,6 +442,7 @@ impl AppState {
             .unwrap_or(unim::config::ContentPurpose::Normal as u32);
         unim_log!("WAYLAND", "활성화 → SetContentType(purpose={})", purpose);
         self.v1_sent_purpose = Some(purpose);
+        self.sent_content_purpose = purpose;
         let _ = self.dbus_tx.blocking_send(DbusRequest::SetContentType {
             context_path: self.context_path.clone(),
             purpose,
@@ -466,6 +470,7 @@ impl AppState {
         self.current_active = false;
         // 비활성 사이클의 잔여 목적은 폐기(다음 활성화에서 새로 판정).
         self.pending_content_purpose = None;
+        self.sent_content_purpose = unim::config::ContentPurpose::Normal as u32;
         // Normal 명시 복귀 — 다른 5개 프런트엔드의 "필드 이탈 시
         // SetContentType(Normal)" 규약(SPEC §13.4)과 동일. 다음 활성화의
         // fail-safe 에만 의존하면 그 사이 엔진에 Password 가 잔존한다.
@@ -483,6 +488,7 @@ impl AppState {
                 "목적 변경 → SetContentType(purpose={})",
                 purpose
             );
+            self.sent_content_purpose = purpose;
             let _ = self.dbus_tx.blocking_send(DbusRequest::SetContentType {
                 context_path: self.context_path.clone(),
                 purpose,
@@ -541,6 +547,7 @@ impl AppState {
             return;
         }
         self.v1_sent_purpose = Some(unim_purpose);
+        self.sent_content_purpose = unim_purpose;
         unim_log!("WAYLAND", "v1 ContentType → SetContentType(purpose={})", unim_purpose);
         let _ = self.dbus_tx.blocking_send(DbusRequest::SetContentType {
             context_path: self.context_path.clone(),
@@ -688,6 +695,15 @@ impl AppState {
             let cursor = Self::byte_offset_to_chars(&text, cursor);
             let anchor = Self::byte_offset_to_chars(&text, anchor);
             self.saw_surrounding = true;
+            // 비밀번호·PIN 칸의 주변 글은 평문이다 — 세션 버스로 내보내지 않는다(GTK·Qt·GNOME 과 같은 규칙).
+            let (text, cursor, anchor) = if matches!(
+                unim::config::ContentPurpose::from_u32(self.sent_content_purpose),
+                unim::config::ContentPurpose::Password | unim::config::ContentPurpose::Pin
+            ) {
+                (String::new(), 0, 0)
+            } else {
+                (text, cursor, anchor)
+            };
             let _ = self
                 .dbus_tx
                 .blocking_send(DbusRequest::SetSurroundingText {

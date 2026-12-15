@@ -112,9 +112,16 @@ pub fn remove_address_file() {
                         path.display()
                     );
                 }
+                None if !content.contains("unim-daemon") => {
+                    // PID 도 우리 표식도 없다 — 진짜 ibus-daemon 등 남의 파일이므로 두고 간다.
+                    unim_log!(
+                        "DAEMON",
+                        "[IBus Compat] 주소 파일이 UNIM 것이 아님 — 삭제 건너뜀: {}",
+                        path.display()
+                    );
+                }
                 None => {
-                    // PID 를 파싱할 수 없음 — 우리가 쓴 흔적을 확인할 수 없으므로
-                    // best-effort 로 정리(구 버전 포맷 등 예외적인 경우 대비).
+                    // PID 를 파싱할 수 없지만 UNIM 표식이 있다 — 구 버전 포맷 등.
                     if let Err(e) = fs::remove_file(&path) {
                         unim_log!(
                             "DAEMON",
@@ -159,18 +166,24 @@ fn get_display_id() -> String {
     // Wayland: WAYLAND_DISPLAY=wayland-0 → "wayland-0" (전체 사용)
     if let Ok(wayland) = std::env::var("WAYLAND_DISPLAY") {
         if !wayland.is_empty() {
-            return wayland;
+            return file_safe(&wayland);
         }
     }
     // X11: DISPLAY=:0 or :0.0 → "0"
     if let Ok(display) = std::env::var("DISPLAY") {
         let stripped = display.trim_start_matches(':');
         if let Some(dot) = stripped.find('.') {
-            return stripped[..dot].to_string();
+            return file_safe(&stripped[..dot]);
         }
-        return stripped.to_string();
+        return file_safe(stripped);
     }
     "0".to_string()
+}
+
+/// 파일 이름 한 조각으로 쓸 수 있게 경로 구분자를 바꾼다. 환경변수 값이 `/` 나 `..` 를
+/// 담아도 주소 파일이 `~/.config/ibus/bus/` 밖으로 나가지 않는다.
+fn file_safe(s: &str) -> String {
+    s.replace(['/', '\\'], "_").replace("..", "_")
 }
 
 /// Session bus 주소 가져오기

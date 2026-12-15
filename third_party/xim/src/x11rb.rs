@@ -358,16 +358,37 @@ impl<C: HasConnection> X11rbServer<C> {
                             window: client_win,
                         },
                     )?;
+                    // UNIM patch: 클라이언트 창의 파괴를 감시한다. XIM_DISCONNECT 없이
+                    // 죽은 클라이언트(SIGKILL·크래시)의 연결·IC·com_win 을 회수하기 위함.
+                    // 확인 요청으로 보낸다: 이미 사라진 창(BadWindow)이면 DestroyNotify 가 오지 않아
+                    // 등록한 연결과 com_win 을 회수할 길이 없다 — 그때는 등록하지 않고 지운다.
+                    let watched = self
+                        .conn()
+                        .change_window_attributes(
+                            client_win,
+                            &x11rb::protocol::xproto::ChangeWindowAttributesAux::new()
+                                .event_mask(EventMask::STRUCTURE_NOTIFY),
+                        )
+                        .map(|cookie| cookie.check().is_ok())
+                        .unwrap_or(false);
+                    if watched {
+                        connections.new_connection(com_win, client_win);
+                    } else {
+                        log::info!("client window {} already gone — connection dropped", client_win);
+                        let _ = self.conn().destroy_window(com_win);
+                    }
                     self.conn().flush()?;
-                    connections.new_connection(com_win, client_win);
                 } else if msg.type_ == self.atoms.XIM_PROTOCOL {
                     if let Some(connection) = connections.get_connection(msg.window) {
                         self.handle_xim_protocol(msg, connection, handler)?;
                         if connection.disconnected {
                             connections.remove_connection(msg.window);
-                            // UNIM patch: 끊긴 통신 창의 property 읽기 위치도 버린다.
+                            // UNIM patch: 통신 창도 지운다(연결마다 X 창 1개가 쌓이던 누수).
+                            // 끊긴 통신 창의 property 읽기 위치도 버린다.
                             let w = msg.window;
                             self.prop_offsets.retain(|&(win, _), _| win != w);
+                            let _ = self.conn().destroy_window(w);
+                            self.conn().flush()?;
                         }
                     } else {
                         log::warn!("Unknown connection");
@@ -375,6 +396,30 @@ impl<C: HasConnection> X11rbServer<C> {
                 }
 
                 Ok(true)
+            }
+            // UNIM patch: XIM_DISCONNECT 없이 사라진 클라이언트 회수.
+            Event::DestroyNotify(e) => {
+                let dead = connections.com_wins_of_client(e.window);
+                if dead.is_empty() {
+                    return Ok(false);
+                }
+                // 한 연결의 정리 오류로 나머지 회수·창 삭제를 건너뛰지 않는다. 첫 오류는 끝에 돌려준다.
+                let mut first_err = None;
+                for com_win in dead {
+                    if let Some(mut connection) = connections.remove_connection(com_win) {
+                        log::info!("client window {} destroyed — reaping connection", e.window);
+                        if let Err(err) = connection.disconnect(self, handler) {
+                            first_err.get_or_insert(err);
+                        }
+                    }
+                    self.prop_offsets.retain(|&(win, _), _| win != com_win);
+                    let _ = self.conn().destroy_window(com_win);
+                }
+                self.conn().flush()?;
+                match first_err {
+                    Some(err) => Err(err),
+                    None => Ok(true),
+                }
             }
             _ => Ok(false),
         }

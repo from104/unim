@@ -155,7 +155,9 @@ impl IEnumTfDisplayAttributeInfo_Impl for DisplayAttributeEnum_Impl {
                     _ => None,
                 };
                 if let Some(attr) = info {
-                    *rginfo.add(i as usize) = Some(attr);
+                    // [out] 배열은 호출자가 초기화하지 않은 메모리일 수 있다 — 대입(`=`)은
+                    // 쓰레기 값에 Drop(Release)을 부르므로 write 로 덮어쓴다.
+                    std::ptr::write(rginfo.add(i as usize), Some(attr));
                     *idx += 1;
                     fetched += 1;
                 } else {

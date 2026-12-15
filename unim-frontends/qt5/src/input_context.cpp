@@ -434,14 +434,10 @@ bool UnimInputContext::filterEvent(const QEvent *event)
     quint32 scanCode = keyEvent->nativeScanCode();
     quint32 evdev_code = (scanCode > 8) ? (scanCode - 8) : 0;
     
-    /* 민감 필드에선 key(해석된 키값) 마스킹으로 평문 잔류 방지. */
-    if (unim_is_sensitive(m_contentPurpose)) {
-        UNIM_DEBUG(QString::asprintf("키 입력: key=***, scanCode=%u, evdev=%u, state=%u",
-                   scanCode, evdev_code, mod_state));
-    } else {
-        UNIM_DEBUG(QString::asprintf("키 입력: key=%d, scanCode=%u, evdev=%u, state=%u",
-                   keyEvent->key(), scanCode, evdev_code, mod_state));
-    }
+    /* 키 값·스캔코드·evdev 는 글자를 복원할 수 있어 로그에 싣지 않는다
+     * (민감 필드가 아니어도 — 비밀번호 칸을 못 알아본 앱이 있다). 수정자 상태만 남긴다. */
+    UNIM_DEBUG(QString::asprintf("키 입력: state=%u%s", mod_state,
+               unim_is_sensitive(m_contentPurpose) ? " (sensitive)" : ""));
 
     /* DBus를 통해 키 처리 */
     UnimDbusKeyResult result = m_dbus->processKey(keyEvent->key(), evdev_code, mod_state);

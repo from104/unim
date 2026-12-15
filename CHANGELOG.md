@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 - Keymap Studio (`unim-keymap-studio`) rewritten from GTK4/libadwaita to Slint, using the same winit + Skia backend as the settings app. Features (four tabs, key editing, combinations, rule sets, key metadata, new/duplicate/import/export, shortcuts, unsaved-changes prompt) are unchanged. File dialogs go through xdg-desktop-portal
 - Keymap Studio `--version` option
+- AutoTypeFix suppression words in the Inactive state are removed 30 days after they last triggered (they no longer pile up in the list and file)
 - Typing practice (`unim-typing-practice`) UI rewritten from GTK4/libadwaita to Slint. Existing features, shortcuts and layout kept. Corpus file picking uses the XDG Desktop Portal (zenity as fallback); the app draws its own window frame
 - Typing practice: header buttons, corpus list, menu and dialogs work from the keyboard alone (`Shift+Tab`, `F4`, `F10`, visible focus ring); `--help` and `--version` options added
 - Typing practice: shortcuts and paste blocking read the layout's logical key, so paste is no longer let through on Dvorak and similar layouts
@@ -34,6 +35,45 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Composing text was lost when focus moved to another window on Wayland (a special-character cancel request sent on focus-out cleared the composition)
 - Flatpak and Snap apps could not connect to UNIM through the IBus portal (the portal object now lives at `/org/freedesktop/IBus`, as in ibus)
 - The Flatpak IM environment override now applies to every Wayland session, not only GNOME (Korean input failed in Flatpak Qt apps on KDE and Sway)
+- XIM server leaked a D-Bus signal subscription task and match rule per closed input context, and leaked the input context, its window and its engine state when a client was killed without disconnecting
+- GTK 3/4 IM modules: AutoTypeFix idle callback could run after the context was freed; three D-Bus reply leaks
+- Qt IM modules: signal receiver objects were never freed
+- GNOME extension: one-shot timeouts are removed when the extension is disabled
+- Daemon forked after the tokio runtime started (now forks first); working directory is `/` instead of `/tmp`
+- Daemon: per-app mode memory is capped, focus events for already destroyed contexts no longer leave entries behind, a context is rolled back when its D-Bus object cannot be registered
+- Tray and settings GUI started one more D-Bus watcher task every time the daemon restarted
+- Windows TSF: COM range leaks (six places), display attribute enumerator wrote into an uninitialized out array, the DLL could be unloaded while its threads still ran, the popup pipe handle could be used after it was closed and reused, the settings dialog used its state after freeing it, a NULL DACL on `%APPDATA%\unim` was replaced by a read-only one, and HWND sets now drop destroyed windows
+- Windows popup renderer: crash on Direct2D device loss (double `RefCell` borrow), reverse-channel writes to a closed and reused pipe handle, the log file now rotates while running
+- Follow-up review of the fixes above:
+  - Windows popup renderer: reverse-channel writes are keyed by connection id instead of the pipe handle value, so a reused handle number no longer receives text meant for a closed connection
+  - Windows TSF: the popup reverse-channel reader no longer blocks forever when the connection closes just before a read starts
+  - Windows TSF settings dialog: closing it while a message box from a button is open no longer frees the dialog state under that button's handler
+  - Windows TSF: when the same instance is reactivated, a password-field mode left from a previous activation is reset, and the language bar indicator follows the forced English mode
+  - Daemon: a late focus event for a destroyed context no longer replaces the last focused context
+  - XIM server: a client that dies right after connecting no longer leaves its connection and window behind, and one failed cleanup no longer skips the rest
+- Windows voice: microphone capture thread and event handle are released even when the capture is dropped without `stop`, log handle closed when redirecting stderr fails; COM initialization is balanced in the setup wizard and volume slider
+
+### Security
+
+- Daemon crash when an app reported a selection past the end of its surrounding text and then asked to register the selection to the user dictionary (any process on the session bus could stop the daemon this way)
+- Input contexts now answer only the connection that created them (and the popup service); another process on the session bus can no longer read or drive someone else's input context. Same for the IBus-compatible contexts
+- Password and PIN fields: surrounding text is no longer cached or sent over D-Bus (GTK 3/4, GNOME extension), the Hanja key no longer opens the emoji or Hanja popup, and Windows now applies password mode when UNIM is activated while a password field already has focus
+- Debug logs no longer record which key was typed (only control keys are named); the log directory is created 0700 and log files 0600
+- Windows popup and voice pipe clients check that the pipe server runs in the same session and connect at identification level
+- Daemon PID file and settings lock no longer fall back to the shared `/tmp` before the user's cache folder; `--replace` only stops a process named `unim-daemon` owned by the same user
+- `SetConfigYaml` rejects documents over 1 MiB; microphone names starting with `-` are not passed to `pactl`
+- IBus address file name can no longer leave `~/.config/ibus/bus/` through `WAYLAND_DISPLAY` or `DISPLAY`, and an address file without the UNIM marker is not deleted
+- Windows help opens only from the install folder or a UNIM executable folder, not from the host app folder; `taskkill.exe` and `explorer.exe` are run by absolute path
+- Windows popup renderer: a window message carrying a raw pointer (microphone list) replaced, render messages with more than 256 rows or columns ignored
+- Windows: UWP (AppContainer) apps can still read `%APPDATA%\unim` settings and layouts, but no longer the Hanja and AutoTypeFix user dictionaries, Hanja bookmarks, suppression words, recent emoji or crash markers. Inside UWP apps UNIM works without those records
+- Follow-up review of the fixes above:
+  - IBus portal (Flatpak) input contexts now also answer only the connection that created them; an engine context is rolled back when registering its IBus object fails
+  - The popup service may call another app's input context only for popup methods (Hanja/special-character candidates, select, cancel, page, bookmark) and only when it runs from the UNIM install; its own `org.atit.unim.Popup` interface answers only its popup windows and GNOME Shell, and stops relaying to a context after its popup hides
+  - Wayland frontend: surrounding text in password and PIN fields is no longer sent over D-Bus
+  - Debug logs no longer record Unicode keysyms, keypad characters or Qt scan codes; the Qt IM modules create the log folder and files readable only by the user; the GNOME extension's development probe no longer logs the length of password-field text
+  - Windows: the UWP read restriction is applied to a private file before its contents are written, and the crash-record folder is created and protected at startup
+  - Daemon `--replace` ignores PID files that point to another user's process and no longer stops daemons on other session buses
+- C API: `unim_popup_new_hanja` and `unim_popup_new_special` return NULL on NULL pointers, invalid UTF-8 or more than 65536 items instead of undefined behavior
 
 ### Known issues
 

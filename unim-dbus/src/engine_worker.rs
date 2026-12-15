@@ -703,6 +703,21 @@ fn voice_stop_for_focus_change(why: &str) {
     }
 }
 
+/// PerApp 앱별 한/영 기억 상한. XIM·IBus 는 창·컨텍스트마다 새 키를 만들기도 해서, 넣기만
+/// 하면 장기 세션에서 끝없이 자란다. 넘치면 비운다(기억을 잃을 뿐 동작은 기본값으로 돌아간다).
+const APP_MODES_CAP: usize = 512;
+
+fn app_modes_insert(
+    app_modes: &mut HashMap<String, unim::config::InputCategory>,
+    app_id: &str,
+    mode: unim::config::InputCategory,
+) {
+    if app_modes.len() >= APP_MODES_CAP && !app_modes.contains_key(app_id) {
+        app_modes.clear();
+    }
+    app_modes.insert(app_id.to_string(), mode);
+}
+
 /// 듣는 중 포커스가 빠졌을 때의 음성 멈춤 후보 — 입력기는 마우스 클릭을 직접 못 보므로 포커스 변경이
 /// "클릭" 신호의 대용이다. 곧바로 멈추지 않고 [`VOICE_FOCUS_OUT_GRACE_MS`] 동안 같은 컨텍스트의
 /// FocusIn 을 기다린다(워커는 막지 않고 타이머 스레드가 판정). 다른 컨텍스트 FocusIn 은 즉시 멈춤
@@ -829,8 +844,11 @@ fn handle_focus_in(
         engine.surrounding_word_focus_in();
     }
 
-    // 컨텍스트-창 매핑은 항상 업데이트 (팝업 바이패스 등에서 사용)
-    context_windows.insert(context_id, window_id.to_string());
+    // 컨텍스트-창 매핑은 항상 업데이트 (팝업 바이패스 등에서 사용).
+    // 이미 파괴된 컨텍스트(늦게 도착한 FocusIn)는 넣지 않는다 — 지울 사람이 없어 남는다.
+    if contexts.contains_key(&context_id) {
+        context_windows.insert(context_id, window_id.to_string());
+    }
 
     let app_id = extract_app_id(window_id);
 
@@ -859,7 +877,7 @@ fn handle_focus_in(
                 for rule in &config.engine.app_rules {
                     if window_id.contains(&rule.app_pattern) {
                         engine.set_input_category(rule.default_category);
-                        app_modes.insert(app_id.to_string(), rule.default_category);
+                        app_modes_insert(app_modes, app_id, rule.default_category);
                         unim_log!(
                             "ENGINE_WORKER",
                             "[Engine Worker] 앱 규칙 적용: pattern='{}', window_id={}, mode={:?}",
@@ -2241,7 +2259,7 @@ fn run_engine_worker(
                         if config.engine.mode_sharing == unim::config::ModeSharingMode::PerApp {
                             if let Some(window_id) = context_windows.get(&context_id) {
                                 let app_id = extract_app_id(window_id);
-                                app_modes.insert(app_id.to_string(), current_mode);
+                                app_modes_insert(&mut app_modes, app_id, current_mode);
                                 unim_log!(
                                     "ENGINE_WORKER",
                                     "[Engine Worker] 앱별 모드 저장: app_id={}, mode={:?}",
@@ -3005,6 +3023,17 @@ fn run_engine_worker(
             } => {
                 if let Some(line) = replace_verify.cancel(context_id) {
                     unim_log!("ENGINE_WORKER", "{}", line);
+                }
+                // 이미 파괴된 컨텍스트에 늦게 온 FocusIn: 포커스 기록을 바꾸지 않는다 — 남은 id 는
+                // 지울 사람이 없고, 마지막 포커스를 죽은 id 로 덮으면 글로벌 TypeFix 등이 멈춘다.
+                if !contexts.contains_key(&context_id) {
+                    unim_log!(
+                        "ENGINE_WORKER",
+                        "[FocusIn] 없는 컨텍스트 {} — 무시",
+                        context_id
+                    );
+                    let _ = response.send(false);
+                    continue;
                 }
                 // 마지막 포커스된 컨텍스트 추적 (글로벌 TypeFix용)
                 let refocus = last_focused_context_id == Some(context_id);
@@ -3811,10 +3840,16 @@ fn run_engine_worker(
                         let (text, cursor, anchor) = engine.surrounding_text();
                         let (text_owned, cursor, anchor) =
                             (text.to_string(), cursor as usize, anchor as usize);
-                        if !text_owned.is_empty() && cursor != anchor {
-                            let chars: Vec<char> = text_owned.chars().collect();
+                        let chars: Vec<char> = text_owned.chars().collect();
+                        // 보고된 위치가 글자 수를 넘으면(단위 불일치·악의적 호출) 등록하지 않는다.
+                        // 예전 코드는 end 만 잘라 chars[start..end] 가 panic(=abort)해 데몬이 죽었다.
+                        // 자르지 않고 거부하는 것은 selection_span 과 같은 규칙(HANJA_WORD_SPEC §2.4.1).
+                        if !text_owned.is_empty()
+                            && cursor != anchor
+                            && cursor.max(anchor) <= chars.len()
+                        {
                             let start = cursor.min(anchor);
-                            let end = cursor.max(anchor).min(chars.len());
+                            let end = cursor.max(anchor);
                             let selection: String = chars[start..end].iter().collect();
                             // 한글이면 영문으로 변환, 이미 알파벳이면 그대로
                             let candidate = if selection.chars().all(|c| c.is_ascii_alphabetic()) {

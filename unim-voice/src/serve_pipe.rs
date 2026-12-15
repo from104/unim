@@ -287,16 +287,39 @@ fn try_connect(name: &[u16]) -> Result<HANDLE, u32> {
             FILE_SHARE_NONE,
             None,
             OPEN_EXISTING,
-            FILE_FLAG_OVERLAPPED,
+            // SQOS: 서버가 이 클라이언트를 Identification 수준까지만 가장할 수 있게 한다.
+            FILE_FLAG_OVERLAPPED
+                | windows::Win32::Storage::FileSystem::SECURITY_SQOS_PRESENT
+                | windows::Win32::Storage::FileSystem::SECURITY_IDENTIFICATION,
             None,
         )
     };
+    // 파이프 이름은 세션을 가리지 않는 전역 이름공간이다. 다른 세션(다른 사용자)이 먼저
+    // 열어 둔 서버면 받아쓴 글을 보내지 않도록 끊는다.
+    let verify = |h: HANDLE| -> Result<HANDLE, u32> {
+        let mut server = 0u32;
+        let mut mine = 0u32;
+        let same = unsafe {
+            windows::Win32::System::Pipes::GetNamedPipeServerSessionId(h, &mut server).is_ok()
+                && ProcessIdToSessionId(std::process::id(), &mut mine).is_ok()
+                && server == mine
+        };
+        if same {
+            Ok(h)
+        } else {
+            eprintln!("unim-voice: 파이프 서버가 다른 세션에 있다 — 연결 거부");
+            let _ = unsafe { windows::Win32::Foundation::CloseHandle(h) };
+            Err(5) // ERROR_ACCESS_DENIED
+        }
+    };
     match open() {
-        Ok(h) => Ok(h),
+        Ok(h) => verify(h),
         Err(_) if unsafe { GetLastError() } == ERROR_PIPE_BUSY => {
             // 허브가 서버 인스턴스를 새로 만드는 중 — 잠깐 기다렸다 한 번 더.
             let _ = unsafe { WaitNamedPipeW(PCWSTR(name.as_ptr()), 500) };
-            open().map_err(|_| unsafe { GetLastError().0 })
+            open()
+                .map_err(|_| unsafe { GetLastError().0 })
+                .and_then(verify)
         }
         Err(_) => Err(unsafe { GetLastError().0 }),
     }

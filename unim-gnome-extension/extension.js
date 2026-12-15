@@ -158,6 +158,7 @@ export default class UnimExtension extends Extension {
     }
 
     disable() {
+        this._clearOneShots();
         // IME 비활성화
         this._disableIME();
 
@@ -354,13 +355,13 @@ export default class UnimExtension extends Extension {
                         // 1) 백스페이스로 기존 텍스트 삭제
                         this._vkbd.backspaceMultiple(deleteChars);
                         // 2) 딜레이 후 commit + preedit 설정
-                        GLib.timeout_add(GLib.PRIORITY_HIGH, 50, () => {
+                        this._addOneShot(GLib.PRIORITY_HIGH, 50, () => {
                             if (commitText && commitText.length > 0) {
                                 this._inputMethod.commitText(commitText);
                             }
                             // 3) preedit 설정 (마지막 음절을 조합 상태로)
                             if (preeditText && preeditText.length > 0) {
-                                GLib.timeout_add(GLib.PRIORITY_HIGH, 10, () => {
+                                this._addOneShot(GLib.PRIORITY_HIGH, 10, () => {
                                     this._inputMethod.updatePreedit(preeditText);
                                     return GLib.SOURCE_REMOVE;
                                 });
@@ -425,7 +426,32 @@ export default class UnimExtension extends Extension {
      * IME 자원 정리
      * @private
      */
+    /**
+     * 한 번 도는 타임아웃을 등록하고 id 를 보관한다. disable/IME 정리 때
+     * `_clearOneShots` 가 제거한다 — 정리 뒤 콜백이 돌아 해제된 IM 에 글을
+     * 넣거나 TypeError 를 내는 것을 막는다(GNOME 확장 심사 규칙과도 같다).
+     * @private
+     */
+    _addOneShot(priority, ms, fn) {
+        if (!this._oneShots) this._oneShots = new Set();
+        const id = GLib.timeout_add(priority, ms, () => {
+            this._oneShots?.delete(id);
+            if (!this._inputMethod) return GLib.SOURCE_REMOVE;
+            return fn();
+        });
+        this._oneShots.add(id);
+        return id;
+    }
+
+    /** @private */
+    _clearOneShots() {
+        if (!this._oneShots) return;
+        for (const id of this._oneShots) GLib.source_remove(id);
+        this._oneShots.clear();
+    }
+
     _cleanupIME() {
+        this._clearOneShots();
         // 인디케이터 비활성
         if (this._indicator) this._indicator.setInputActive(false);
 
@@ -835,7 +861,7 @@ export default class UnimExtension extends Extension {
         if (this._inputMethod) {
             this._inputMethod.request_surrounding();
             // 앱 응답 대기 후 TypeFix 수행 (vfunc_set_surrounding 응답 시간)
-            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
+            this._addOneShot(GLib.PRIORITY_DEFAULT, 50, () => {
                 this._doTypeFix(direction);
                 return GLib.SOURCE_REMOVE;
             });
@@ -904,7 +930,7 @@ export default class UnimExtension extends Extension {
         // TypeFix와 동일 패턴: request_surrounding() → 50ms 대기 → DBus 호출.
         if (this._inputMethod) {
             this._inputMethod.request_surrounding();
-            GLib.timeout_add(GLib.PRIORITY_DEFAULT, 50, () => {
+            this._addOneShot(GLib.PRIORITY_DEFAULT, 50, () => {
                 this._doRegisterUserDict();
                 return GLib.SOURCE_REMOVE;
             });

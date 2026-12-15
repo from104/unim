@@ -134,11 +134,12 @@ pub unsafe extern "system" fn DllGetClassObject(
 #[cfg(windows)]
 #[no_mangle]
 pub extern "system" fn DllCanUnloadNow() -> HRESULT {
-    if DLL_REF_COUNT.load(Ordering::SeqCst) == 0 {
-        S_OK
-    } else {
-        S_FALSE
-    }
+    // 언로드를 허락하지 않는다. DLL_REF_COUNT 는 ActivateEx/Deactivate 만 세고, 살아 있는
+    // COM 객체(클래스 팩터리·언어바 버튼·열거자)와 분리 실행 중인 스레드(popup_ipc reader·
+    // 역채널·beep)는 세지 않는다. 0 일 때 S_OK 를 주면 그 코드가 도는 중에 DLL 이 내려가
+    // 호스트 앱이 죽는다. 상주 비용은 프로세스 수명 동안의 코드 페이지뿐이다.
+    let _ = DLL_REF_COUNT.load(Ordering::SeqCst);
+    S_FALSE
 }
 
 #[cfg(windows)]

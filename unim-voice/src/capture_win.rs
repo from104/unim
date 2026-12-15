@@ -178,7 +178,14 @@ impl Recording for Capture {
     fn label(&self) -> String {
         self.label.clone()
     }
-    fn stop(mut self: Box<Self>) {
+    fn stop(self: Box<Self>) {
+        // 정리는 Drop 이 한다 — stop 을 부르지 않고 버려진 경우에도 스레드·이벤트가 남지 않게.
+        drop(self);
+    }
+}
+
+impl Drop for Capture {
+    fn drop(&mut self) {
         self.stop.store(true, Ordering::SeqCst);
         unsafe {
             let _ = SetEvent(HANDLE(self.stop_event as *mut _));

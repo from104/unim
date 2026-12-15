@@ -482,14 +482,20 @@ fn kill_existing_daemon(pid_file: &PathBuf) {
     // 이 소스를 열어둔 프로세스까지 커맨드라인에 "unim-daemon" 문자열이
     // 포함된다는 이유만으로 오살상한다(FUNC-LINUX-V03). comm 은 15자로
     // truncate 되지만 "unim-daemon" 은 11자라 안전하게 정확 매치된다.
-    let output = Command::new("pgrep").arg("-x").arg("unim-daemon").output();
+    let output = Command::new("pgrep")
+        .arg("-x")
+        .arg("-u")
+        .arg(unsafe { libc::getuid() }.to_string())
+        .arg("unim-daemon")
+        .output();
 
     if let Ok(out) = output {
         let pids_str = String::from_utf8_lossy(&out.stdout);
         for pid_line in pids_str.lines() {
             if let Ok(pid) = pid_line.trim().parse::<u32>() {
-                // 자기 자신은 제외
-                if pid != my_pid {
+                // 자기 자신과 다른 세션 버스의 데몬(시험용 dbus-run-session 등)은 제외 —
+                // PID 파일을 버스마다 따로 두는 이유와 같다.
+                if pid != my_pid && !on_other_session_bus(pid) {
                     unim_log!(
                         "DAEMON",
                         "기존 unim-daemon 프로세스 종료 시도 (PID: {})",
@@ -511,7 +517,12 @@ fn kill_existing_daemon(pid_file: &PathBuf) {
 /// (2026-12-01·02 실측 두 번). 그래서 기본 버스(`$XDG_RUNTIME_DIR/bus`)는 예전 이름을 그대로 쓰고,
 /// 다른 버스는 주소 해시를 붙인 이름을 쓴다.
 fn get_pid_file_path() -> PathBuf {
-    let run_dir = dirs::runtime_dir().unwrap_or_else(|| PathBuf::from("/tmp"));
+    // XDG_RUNTIME_DIR 이 없을 때 공용 /tmp 로 가면 다른 사용자가 PID 파일을 심어
+    // `--replace` 가 엉뚱한 PID 를 kill 하게 만들 수 있다 → 본인 캐시 폴더로.
+    let run_dir = dirs::runtime_dir()
+        .or_else(|| dirs::cache_dir().map(|d| d.join("unim")))
+        .unwrap_or_else(|| PathBuf::from("/tmp"));
+    let _ = std::fs::create_dir_all(&run_dir);
     let bus = std::env::var("DBUS_SESSION_BUS_ADDRESS").ok();
     run_dir.join(pid_file_name(bus.as_deref(), &run_dir))
 }
@@ -579,8 +590,31 @@ fn remove_own_pid_file(path: &PathBuf) {
 
 /// 프로세스가 실행 중인지 확인 (kill -0 사용)
 fn is_process_running(pid: u32) -> bool {
-    // /proc/{pid} 존재 여부로 확인 (Linux 전용)
-    PathBuf::from(format!("/proc/{}", pid)).exists()
+    // /proc/{pid} 가 있고 그 프로세스가 unim-daemon 일 때만 "실행 중" 으로 본다 (Linux 전용).
+    // PID 는 재사용되므로 이름을 보지 않으면 `--replace` 가 무관한 프로세스를 kill 할 수 있다.
+    // 본인 UID 인지도 본다 — 공용 /tmp 폴백 PID 파일에 다른 사용자가 자기 데몬 PID 를 심을 수 있다.
+    use std::os::unix::fs::MetadataExt;
+    let mine = std::fs::metadata(format!("/proc/{pid}"))
+        .map(|m| m.uid() == unsafe { libc::getuid() })
+        .unwrap_or(false);
+    mine && std::fs::read_to_string(format!("/proc/{}/comm", pid))
+        .map(|comm| comm.trim() == "unim-daemon")
+        .unwrap_or(false)
+}
+
+/// `pid` 가 다른 세션 버스에 붙은 데몬인가. 환경의 `DBUS_SESSION_BUS_ADDRESS` 가 둘 다
+/// 보이고 서로 다를 때만 참 — 모르면 거짓(예전처럼 끈다).
+fn on_other_session_bus(pid: u32) -> bool {
+    let Ok(mine) = std::env::var("DBUS_SESSION_BUS_ADDRESS") else {
+        return false;
+    };
+    let Ok(environ) = std::fs::read(format!("/proc/{pid}/environ")) else {
+        return false;
+    };
+    environ
+        .split(|&b| b == 0)
+        .find_map(|kv| kv.strip_prefix(b"DBUS_SESSION_BUS_ADDRESS="))
+        .is_some_and(|theirs| theirs != mine.as_bytes())
 }
 
 /// 기존 데몬 실행 여부 확인
@@ -597,8 +631,9 @@ fn check_existing_daemon(pid_file: &PathBuf) -> Option<u32> {
     None
 }
 
-#[tokio::main]
-async fn main() {
+/// 진입점. 데몬화(fork)는 반드시 tokio 런타임을 만들기 **전**에 한다 —
+/// 런타임 스레드가 뜬 뒤 fork 하면 자식에는 호출 스레드만 남아 워커가 사라지고 교착한다.
+fn main() {
     // 로거 초기화
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
 
@@ -646,15 +681,12 @@ async fn main() {
     // DBus/엔진 초기화 전에 실행해 이관된 값이 엔진에 바로 반영되도록 한다.
     migration::migrate_v2();
 
-    // 설정 로드
-    let config = unim::config::Config::load_from_default_path();
-    unim_log!("DAEMON", "설정 로드 완료");
-
     // 데몬화
     if !args.no_daemon {
         match daemonize::Daemonize::new()
             .pid_file(&pid_file)
-            .working_directory("/tmp")
+            // 누구나 쓰는 /tmp 대신 루트 — 상대 경로 탐색이 남의 파일을 집지 않게.
+            .working_directory("/")
             .start()
         {
             Ok(_) => unim_log!("DAEMON", "데몬화 성공"),
@@ -671,6 +703,18 @@ async fn main() {
     }
 
     // 종료 플래그
+    tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .expect("tokio 런타임 생성 실패")
+        .block_on(run(pid_file));
+}
+
+/// 데몬 본체 (데몬화 뒤 tokio 런타임 위에서 돈다).
+async fn run(pid_file: PathBuf) {
+    let config = unim::config::Config::load_from_default_path();
+    unim_log!("DAEMON", "설정 로드 완료");
+
     let running = Arc::new(AtomicBool::new(true));
     let r = running.clone();
 

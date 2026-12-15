@@ -712,6 +712,16 @@ impl<T> XimConnections<T> {
         self.connections.remove(&com_win)
     }
 
+    /// UNIM patch: 클라이언트 창 `client_win` 에 묶인 연결들의 com_win 목록.
+    /// 클라이언트 창이 파괴됐을 때(DestroyNotify) 회수 대상을 찾는 데 쓴다.
+    pub fn com_wins_of_client(&self, client_win: u32) -> Vec<u32> {
+        self.connections
+            .iter()
+            .filter(|(_, c)| c.client_win == client_win)
+            .map(|(com, _)| *com)
+            .collect()
+    }
+
     /// UNIM patch: 연결이 살아 있는 모든 입력 컨텍스트를 돈다(순서 없음).
     ///
     /// 핸들러 콜백 밖(예: 다른 프로세스가 보낸 확정 요청)에서 IC 의 preedit 을

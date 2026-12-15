@@ -30,10 +30,13 @@ pub fn acquire_singleton_or_foreground() -> bool {
     use std::fs::OpenOptions;
     use std::path::PathBuf;
 
-    // XDG_RUNTIME_DIR 이 없으면 임시 디렉터리로 폴백.
+    // XDG_RUNTIME_DIR 이 없으면 본인 캐시 폴더로 폴백한다. 공용 /tmp 의 고정 이름은
+    // 다른 사용자가 먼저 만들어 잠가 두면 설정 창이 영영 뜨지 않는다.
     let dir = std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache").join("unim")))
         .unwrap_or_else(std::env::temp_dir);
+    let _ = std::fs::create_dir_all(&dir);
     let path = dir.join("unim-settings.lock");
 
     let file = match OpenOptions::new()

@@ -30,13 +30,18 @@ pub fn help_file_name(korean: bool) -> &'static str {
     }
 }
 
-/// 실행 모듈(EXE 호스트면 그 EXE)의 디렉터리.
+/// 프로세스 실행 파일이 UNIM 자신의 것(`unim*.exe`)일 때만 그 디렉터리.
 /// `HMODULE::default()`(NULL) → `GetModuleFileNameW` 가 프로세스 실행 파일 경로를 준다.
-fn module_dir() -> Option<std::path::PathBuf> {
+/// TSF·IMM32 DLL 은 아무 앱에나 올라가므로, 남의 앱 폴더의 `help\` 를 열면 그 폴더에 놓인
+/// 임의 HTML 이 로컬 파일 출처로 열린다 — 그래서 UNIM 실행 파일이 아니면 보지 않는다.
+fn unim_exe_dir() -> Option<std::path::PathBuf> {
     let path = get_module_path(HMODULE::default()).ok()?;
-    std::path::Path::new(&path)
-        .parent()
-        .map(|p| p.to_path_buf())
+    let path = std::path::Path::new(&path);
+    let stem = path.file_stem()?.to_string_lossy().to_ascii_lowercase();
+    if !stem.starts_with("unim") {
+        return None;
+    }
+    path.parent().map(|p| p.to_path_buf())
 }
 
 /// HKLM\SOFTWARE\atit.org\UNIM\InstallDir (MSI 가 기록). popup_ipc 와 동일 키.
@@ -71,7 +76,7 @@ fn hklm_install_dir() -> Option<std::path::PathBuf> {
 /// 어디에도 없으면 `None`(호출부가 사용자에게 알린다).
 pub fn find_help_file(korean: bool) -> Option<std::path::PathBuf> {
     let name = help_file_name(korean);
-    for base in [module_dir(), hklm_install_dir()].into_iter().flatten() {
+    for base in [hklm_install_dir(), unim_exe_dir()].into_iter().flatten() {
         let cand = base.join("help").join(name);
         if cand.is_file() {
             return Some(cand);
