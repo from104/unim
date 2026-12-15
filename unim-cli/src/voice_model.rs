@@ -48,13 +48,13 @@ pub enum VoiceModelCommands {
 /// 받을 수 있는 모델 id 인가 — 카탈로그(공개 모델)에 있는 것만.
 /// `auto`·모르는 이름은 받을 수 없다(이유나 출처는 말하지 않는다).
 pub fn downloadable_id(id: &str) -> Option<&'static CatalogEntry> {
-    VoiceModel::parse(id).and_then(catalog_entry)
+    VoiceModel::parse(id).as_ref().and_then(catalog_entry)
 }
 
 /// 이 컴퓨터에서 권장할 모델. 장치를 알 수 없으면 `None`.
-fn recommended_here() -> Option<VoiceModel> {
-    let backend = UnimConfig::load_from_default_path().engine.voice.backend;
-    let probe = voice_devices::probe_full();
+fn recommended_here(probe: &voice_devices::DeviceProbe) -> Option<VoiceModel> {
+    let voice = UnimConfig::load_from_default_path().engine.voice;
+    let backend = voice.backend;
     if probe.gpu == GpuProbe::Unknown {
         return None;
     }
@@ -64,14 +64,14 @@ fn recommended_here() -> Option<VoiceModel> {
         VoiceBackend::Gpu => found,
         VoiceBackend::Cpu => false,
     };
-    Some(voice_models::recommended(gpu))
+    Some(voice_models::recommended_available(gpu, voice.engine, |e| probe.has_engine(e)))
 }
 
-fn state_text(m: VoiceModel, e: &CatalogEntry) -> String {
+fn state_text(m: &VoiceModel, e: &CatalogEntry) -> String {
     match voice_models::install_state_default(m) {
         InstallState::Missing => t!("voice_model_state_missing").to_string(),
         InstallState::Partial(n) => {
-            t!("voice_model_state_partial", pct = percent(n, e.size)).to_string()
+            t!("voice_model_state_partial", pct = percent(n, voice_models::total_size(e))).to_string()
         }
         InstallState::InUserDir(_) => t!("voice_model_state_installed").to_string(),
         InstallState::InSystemDir(_) => t!("voice_model_state_system").to_string(),
@@ -86,21 +86,45 @@ pub fn handle(cmd: VoiceModelCommands) {
     }
 }
 
+/// 터미널 칸 너비 — 한글·전각은 두 칸.
+fn cols(s: &str) -> usize {
+    s.chars().map(|c| if ('\u{1100}'..='\u{ffdc}').contains(&c) { 2 } else { 1 }).sum()
+}
+
+/// 칸 너비에 맞춰 오른쪽을 띄운다.
+fn pad(s: &str, w: usize) -> String {
+    format!("{s}{}", " ".repeat(w.saturating_sub(cols(s))))
+}
+
 fn list() {
-    let rec = recommended_here();
-    // 칸 너비는 목록에서 가장 긴 값에 맞춘다(id·이름은 모두 ASCII).
-    let id_w = CATALOG.iter().map(|e| e.id.as_str().len()).max().unwrap_or(0);
-    let title_w = CATALOG.iter().map(|e| e.title.len()).max().unwrap_or(0);
+    let probe = voice_devices::probe_full();
+    let rec = recommended_here(&probe);
+    // 칸 너비는 목록에서 가장 긴 값에 맞춘다.
+    let id_w = CATALOG.iter().map(|e| e.id.len()).max().unwrap_or(0);
+    let title_w = CATALOG.iter().map(|e| cols(e.title)).max().unwrap_or(0);
+    let eng_w = CATALOG.iter().map(|e| e.engine.as_str().len()).max().unwrap_or(0);
     for e in &CATALOG {
+        let m = VoiceModel::catalog(e.id);
         println!(
-            "{:<id_w$} {:<title_w$} {:>8}  {:<11} {}{}",
-            e.id.as_str(),
-            e.title,
-            format_size(e.size),
+            "{} {} {} {:>8}  {:<11} {}{}",
+            pad(e.id, id_w),
+            pad(e.title, title_w),
+            pad(e.engine.as_str(), eng_w),
+            format_size(voice_models::total_size(e)),
             e.license,
-            state_text(e.id, e),
-            if rec == Some(e.id) { format!("  [{}]", t!("voice_model_recommended")) } else { String::new() }
+            if probe.has_engine(e.engine) { state_text(&m, e) } else { t!("voice_model_engine_missing").to_string() },
+            if rec.as_ref() == Some(&m) { format!("  [{}]", t!("voice_model_recommended")) } else { String::new() }
         );
+    }
+    // 사용자가 모델 폴더에 직접 넣은 파일 — `local:<파일 이름>` 으로 고른다.
+    let local = voice_models::local_models(&voice_models::search_dirs());
+    if !local.is_empty() {
+        println!();
+        println!("{}", t!("voice_model_local_title"));
+        for (m, p) in &local {
+            let eng = voice_models::model_engine(m).map(|e| e.as_str()).unwrap_or("?");
+            println!("{}  {}  {}", m.as_str(), eng, p.display());
+        }
     }
     println!();
     if let Some(d) = voice_models::user_dir() {
@@ -119,9 +143,16 @@ fn print_consent(e: &CatalogEntry) {
     println!("  {}", t!("voice_dl_consent_source", repo = e.repo));
     println!("      {}", e.page_url);
     println!("  {}", t!("voice_dl_consent_license", license = e.license));
-    println!("  {}", t!("voice_dl_consent_size", size = format_size(e.size)));
+    println!("  {}", t!("voice_dl_consent_size", size = format_size(voice_models::total_size(e))));
     if let Some(d) = voice_models::user_dir() {
         println!("  {}", t!("voice_dl_consent_dest", dir = d.display().to_string()));
+    }
+    println!();
+    if let Some(n) = e.notice {
+        println!();
+        for l in n.lines() {
+            println!("  {l}");
+        }
     }
     println!();
     println!("{}", t!("voice_dl_consent_note"));
@@ -168,20 +199,24 @@ fn download(id: &str, yes: bool) {
         process::exit(1);
     };
     if matches!(
-        voice_models::install_state_default(e.id),
+        voice_models::install_state_default(&VoiceModel::catalog(e.id)),
         InstallState::InUserDir(_) | InstallState::InSystemDir(_)
     ) {
         println!("{}", t!("voice_model_already", title = e.title));
         return;
     }
+    if !voice_devices::probe_full().has_engine(e.engine) {
+        eprintln!("{}", t!("voice_model_engine_missing_dl", engine = e.engine.as_str()));
+        process::exit(1);
+    }
     print_consent(e);
-    if !confirm(t!("voice_dl_confirm", size = format_size(e.size)).to_string(), yes) {
+    if !confirm(t!("voice_dl_confirm", size = format_size(voice_models::total_size(e))).to_string(), yes) {
         println!("{}", t!("voice_dl_cancelled"));
         return;
     }
 
     let (tx, rx) = std::sync::mpsc::channel::<DlEvent>();
-    let job = match DownloadJob::spawn(e.id, move |ev| {
+    let job = match DownloadJob::spawn(VoiceModel::catalog(e.id), move |ev| {
         let _ = tx.send(ev);
     }) {
         Ok(j) => j,
@@ -259,7 +294,7 @@ fn remove(id: &str, yes: bool) {
         eprintln!("{}", t!("voice_model_not_downloadable"));
         process::exit(1);
     };
-    match voice_models::install_state_default(e.id) {
+    match voice_models::install_state_default(&VoiceModel::catalog(e.id)) {
         InstallState::InUserDir(_) | InstallState::Partial(_) => {}
         InstallState::InSystemDir(p) => {
             eprintln!("{}", t!("voice_model_remove_system", path = p.display().to_string()));
@@ -270,11 +305,11 @@ fn remove(id: &str, yes: bool) {
             return;
         }
     }
-    if !confirm(t!("voice_model_remove_confirm", title = e.title, size = format_size(e.size)).to_string(), yes) {
+    if !confirm(t!("voice_model_remove_confirm", title = e.title, size = format_size(voice_models::total_size(e))).to_string(), yes) {
         println!("{}", t!("voice_dl_cancelled"));
         return;
     }
-    match remove_model(e.id) {
+    match remove_model(&VoiceModel::catalog(e.id)) {
         Ok(_) => println!("{}", t!("voice_model_removed", title = e.title)),
         Err(err) if is_busy(&err) => {
             eprintln!("{}", t!("voice_model_remove_failed", err = t!("voice_dl_err_busy").to_string()));
