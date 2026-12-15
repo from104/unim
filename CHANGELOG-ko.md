@@ -10,6 +10,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ### 추가됨
 
+- KDE Plasma 6 Wayland 입력 지원 — KWin 용 `input-method-v1` 백엔드와 KWin 이 입력기를 띄울 데스크톱 파일(`io.github.from104.unim.Wayland.desktop`) 추가. 시스템 설정 → 키보드 → 가상 키보드에서 UNIM 선택
 - Windows 명령줄 도구 `unim-cli.exe` 를 MSI 에 포함(설치 폴더, 시스템 PATH 등록). 설정 읽기·쓰기, 사전 관리, 한영 변환이 동작하고 데몬이 있어야 하는 명령(`trigger`·`commit-text`·`daemon`·`voice toggle/start/stop`)은 Windows 미지원 안내 후 종료. 출력 언어는 `LANG` 이 없으면 OS 표시 언어를 따름
 - Windows 앱별 강제 모드(`app_rules`) — 실행 파일 이름 부분 일치(대소문자 무시)로, 앱을 켜고 처음 입력란에 들어갈 때 한 번 적용. 리눅스와 같은 순서(전역 공유 채택 뒤, 처음 본 앱에만)
 - Windows 에서 키맵 스튜디오(`unim-keymap-studio.exe`)를 MSI 에 포함, 시작 메뉴 바로가기 추가
@@ -23,6 +24,18 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 - Windows: 다른 입력기로 바꿔도 음성 입력 막대가 남고 듣기가 이어지던 문제 수정. 입력기 전환 시 듣기 중단·작은 막대 숨김, UNIM 으로 돌아오면 다시 표시
 - 음성 입력: 글을 넣을 칸이 없을 때(포커스 없음·비밀번호 칸) 작은 막대 마이크를 붉은 "안 됨" 마이크(리눅스 사선, Windows 금지 표시)로 표시. 그때 마이크 버튼과 Windows 음성 단축키는 듣기를 켜지 않고 "입력할 칸이 없어요" 안내 (리눅스·Windows)
+
+### 수정됨
+
+- Wayland 에서 조합 중 다른 창으로 옮기면 조합 글자가 사라지던 문제 해결 (포커스 이탈 때의 특수문자 취소 요청이 조합 상태를 지우던 결함)
+- Flatpak·Snap 앱이 IBus 포털로 UNIM 에 연결하지 못하던 문제 해결 (포털 객체 경로를 ibus 와 같은 `/org/freedesktop/IBus` 로 수정)
+- Flatpak 앱의 입력기 환경변수 비우기를 GNOME 뿐 아니라 모든 Wayland 세션에 적용 (KDE·Sway 의 Flatpak Qt 앱에서 한글이 안 나오던 문제)
+
+### 알려진 문제
+
+- GNOME 48 이상에서 조합 중 키보드로 창을 바꾸면(Alt+Tab 등) 조합 글자가 사라짐 — mutter 상류 결함(mutter#4293). 마우스 클릭 전환은 정상
+- sway·labwc 등 `input-method-v2` 컴포지터에서 조합 중 창을 옮기면 조합 글자가 사라짐 — 프로토콜 한계
+- X11 세션의 Flatpak Qt 앱은 자동 설정이 없어 한글 입력 불가 — 앱별로 `QT_IM_MODULE=ibus` override 필요(사용자 안내서 §3.1)
 
 ## [0.5.0] 2026-12-14
 

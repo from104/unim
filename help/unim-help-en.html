@@ -401,7 +401,7 @@ export XMODIFIERS="@im=unim"
 <tr><td><strong>X11 + Qt apps</strong></td><td><code>QT_IM_MODULE=unim</code></td><td>qt5/qt6 IM plugin</td><td>Same</td><td>On Plasma, prefer Qt mode</td></tr>
 <tr><td><strong>X11 + legacy (Emacs, xterm)</strong></td><td><code>XMODIFIERS=@im=unim</code></td><td>xim frontend</td><td>XIM's own Xft popup</td><td>over-the-spot mode</td></tr>
 <tr><td><strong>GNOME + Wayland</strong></td><td>Enable GNOME extension</td><td>(apps speak text-input-v3 directly)</td><td>GNOME Extension</td><td>IBus removal mandatory</td></tr>
-<tr><td><strong>KDE + Wayland</strong></td><td><code>QT_IM_MODULE=unim</code> + Wayland frontend</td><td>wayland</td><td><code>unim-popup-service</code> (wayland-backend)</td><td>input-method-v2</td></tr>
+<tr><td><strong>KDE Plasma 6 + Wayland</strong></td><td>System Settings → Keyboard → Virtual Keyboard → <strong>UNIM</strong></td><td>wayland (input-method-v1)</td><td><code>unim-popup-service</code> (wayland-backend)</td><td>KWin starts the input method itself and grants the protocol only to that process</td></tr>
 <tr><td><strong>Sway/Hyprland (Wayland)</strong></td><td>env vars + Wayland frontend</td><td>wayland</td><td><code>unim-popup-service</code> (wayland-backend)</td><td>Compositor must support input-method-v2</td></tr>
 </tbody></table>
 </div>
@@ -409,11 +409,22 @@ export XMODIFIERS="@im=unim"
 <p>Detect your environment: <code>echo $XDG_SESSION_TYPE</code> (x11/wayland), <code>echo $XDG_CURRENT_DESKTOP</code> (GNOME/KDE/sway).</p>
 </blockquote>
 <h4 id="user-guide--31-flatpaksnap-apps-that-fail-to-type-korean">3.1 Flatpak/Snap apps that fail to type Korean</h4>
-<p>On GNOME+Wayland, Flatpak/Snap apps (Telegram, VS Code) have no UNIM IM module inside their sandbox. The host's <code>GTK_IM_MODULE=unim</code> actually blocks input.</p>
-<p><strong>Automatic handling</strong>: when <code>unim-daemon</code> detects GNOME+Wayland, it sets a Flatpak global override at startup that empties the IM environment variables, so Flatpak apps fall back to the Wayland text-input-v3 → GNOME Extension path.</p>
+<p>In a Wayland session, Flatpak/Snap apps (Telegram, VS Code) have no UNIM IM module inside their sandbox. If the host's <code>QT_IM_MODULE=unim</code> reaches them, Qt apps find no input method (Qt older than 6.7, or <code>QT_IM_MODULES</code> unset).</p>
+<p><strong>Automatic handling</strong>: when <code>unim-daemon</code> detects a Wayland session, it sets a Flatpak global override once at startup that empties the IM environment variables. Flatpak apps then use the Wayland text-input path to the compositor's input method (the GNOME extension, or <code>unim-wayland</code> on KDE and Sway).</p>
 <p><strong>Manual override</strong> (if the auto setup did not run):</p>
 <pre><code class="language-bash">flatpak override --user --env=QT_IM_MODULE= --env=GTK_IM_MODULE=
 </code></pre>
+<p><strong>Flatpak apps in an X11 session</strong>: the daemon sets no override in an X11 session.</p>
+<ul>
+<li>GTK apps (GTK3, GTK4) type Korean with <code>GTK_IM_MODULE</code> set to <code>unim</code>, <code>ibus</code> or empty.</li>
+<li>Qt apps type Korean only with <code>QT_IM_MODULE=ibus</code>. The sandbox has no UNIM Qt plugin, so <code>unim</code> finds no input method, and an empty value leaves Qt with no input method on X11. With <code>ibus</code>, Qt's IBus plugin reaches <code>unim-daemon</code> through the IBus portal. Apply it to one app:</li>
+</ul>
+<pre><code class="language-bash">flatpak override --user --env=QT_IM_MODULE=ibus &lt;app ID&gt;
+</code></pre>
+<p>List app IDs with <code>flatpak list --app --columns=application</code>. A per-app override takes precedence over the global one and also works in a Wayland session. To undo it, run <code>flatpak override --user --unset-env=QT_IM_MODULE &lt;app ID&gt;</code>. If the host sets <code>QT_IM_MODULES</code>, Qt 6.7 and later read it first, so add <code>--env=QT_IM_MODULES=ibus</code> to the same command.</p>
+<blockquote>
+<p>If a real <code>ibus-daemon</code> is running, it owns the IBus portal and this path bypasses UNIM. The setting above applies only when UNIM is the only input method.</p>
+</blockquote>
 <p>Snap has no global override mechanism. Add a conditional snippet to <code>~/.profile</code> that empties the IM vars on GNOME+Wayland — see <a href="https://github.com/from104/unim/blob/main/README.md">README §1.7</a>.</p>
 <hr />
 <h3 id="user-guide--4-daily-use">4. Daily use</h3>
@@ -1309,7 +1320,7 @@ Each answer carries at least one line of "why it works that way" so you can use 
 <div class="tablewrap"><table><thead><tr><th>Environment</th><th>Tier</th><th>Note</th></tr></thead><tbody>
 <tr><td>Ubuntu 24.04 + GNOME(Wayland) + extension</td><td>🟢 A</td><td>Recommended; main dev/test environment</td></tr>
 <tr><td>Ubuntu 24.04 + GNOME(X11)</td><td>🟢 A</td><td>Env vars + Standalone popup</td></tr>
-<tr><td>KDE Plasma 6 (Wayland)</td><td>🟢 B+</td><td>input-method-v2 works</td></tr>
+<tr><td>KDE Plasma 6 (Wayland)</td><td>🟢 B+</td><td>input-method-v1; select UNIM under System Settings → Keyboard → Virtual Keyboard</td></tr>
 <tr><td>KDE Plasma 6 (X11)</td><td>🟢 B+</td><td>XIM/Qt IM both fine</td></tr>
 <tr><td>Sway (Wayland)</td><td>🟡 B</td><td>Popup positioning slightly off — see <a href="https://github.com/from104/unim/blob/main/docs/dev/specs/POPUP_SPEC.md">popup spec §8.4</a></td></tr>
 <tr><td>Hyprland (Wayland)</td><td>🟡 B</td><td>Same</td></tr>
