@@ -90,15 +90,11 @@ impl CorpusEntry {
 }
 
 /// 사용자 corpus 디렉토리 — `$XDG_CONFIG_HOME/unim-typing-practice/corpora/`
-/// (`XDG_CONFIG_HOME` 미설정 시 `$HOME/.config/...`).
+/// (`XDG_CONFIG_HOME` 미설정 시 `$HOME/.config/...`, Windows 는 `%APPDATA%\unim-typing-practice\corpora`).
 pub fn user_corpus_dir() -> PathBuf {
-    let base = std::env::var("XDG_CONFIG_HOME")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-        .or_else(|| std::env::var("HOME").ok().map(|h| PathBuf::from(h).join(".config")))
-        .unwrap_or_else(|| PathBuf::from("."));
-    base.join("unim-typing-practice").join("corpora")
+    crate::platform::config_base_dir()
+        .join("unim-typing-practice")
+        .join("corpora")
 }
 
 /// 저장된 사용자 corpus 목록 — 이름 사전식 정렬.
