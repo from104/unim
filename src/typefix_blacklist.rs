@@ -173,6 +173,9 @@ impl Default for Blacklist {
     }
 }
 
+/// Inactive 억제 단어를 남겨 두는 기간(일). 마지막으로 걸린 시각 기준.
+pub const INACTIVE_RETENTION_DAYS: u64 = 30;
+
 fn now_unix() -> u64 {
     SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
@@ -355,7 +358,8 @@ impl Blacklist {
         }
     }
 
-    /// 만료 기간이 지난 Tentative 엔트리를 Inactive로 전환.
+    /// 만료 기간이 지난 Tentative 엔트리를 Inactive로 전환하고, 마지막으로 걸린 지
+    /// [`INACTIVE_RETENTION_DAYS`] 일이 지난 Inactive 는 지운다.
     /// Confirmed는 건드리지 않는다.
     pub fn expire_tentatives(&mut self, expiry_hours: u16) {
         let expiry_secs = (expiry_hours as u64) * 60 * 60;
@@ -366,6 +370,13 @@ impl Blacklist {
                 e.status = EntryStatus::Inactive;
             }
         }
+        // Inactive 는 억제하지 않는 항목이라, 오래 다시 걸리지 않은 것은 지워도 동작이 같다.
+        // 두면 장기 사용에서 목록과 파일이 끝없이 자란다. 같은 오타가 다시 나면 새로 학습된다.
+        let keep_secs = INACTIVE_RETENTION_DAYS * 24 * 60 * 60;
+        self.entries.retain(|e| {
+            e.status != EntryStatus::Inactive
+                || now.saturating_sub(e.observed_at.max(e.last_seen_at)) <= keep_secs
+        });
     }
 
     pub fn promote_to_confirmed(&mut self, idx: usize) {
@@ -501,6 +512,33 @@ mod tests {
         assert_eq!(bl.entries[0].status, EntryStatus::Inactive);
         assert_eq!(bl.entries[1].status, EntryStatus::Tentative);
         assert_eq!(bl.entries[2].status, EntryStatus::Confirmed);
+    }
+
+    #[test]
+    fn expire_removes_old_inactive_only() {
+        let mut bl = Blacklist::default();
+        let now = now_unix();
+        let day = 24 * 60 * 60;
+        bl.entries.push(sample_entry(
+            "old",
+            EntryStatus::Inactive,
+            now.saturating_sub((INACTIVE_RETENTION_DAYS + 1) * day),
+        ));
+        bl.entries.push(sample_entry(
+            "recent",
+            EntryStatus::Inactive,
+            now.saturating_sub((INACTIVE_RETENTION_DAYS - 1) * day),
+        ));
+        bl.entries.push(sample_entry(
+            "confirmed",
+            EntryStatus::Confirmed,
+            now.saturating_sub(365 * day),
+        ));
+
+        bl.expire_tentatives(4);
+
+        let left: Vec<&str> = bl.entries.iter().map(|e| e.ascii.as_str()).collect();
+        assert_eq!(left, vec!["recent", "confirmed"]);
     }
 
     #[test]

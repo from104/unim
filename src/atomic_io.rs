@@ -78,6 +78,8 @@ pub fn atomic_write(path: &Path, content: impl AsRef<[u8]>) -> io::Result<()> {
         let _ = fs::remove_file(&tmp_path);
         return Err(e);
     }
+    // 새 파일이라 사용자 기록 파일에 걸어 둔 UWP 읽기 거부가 사라졌다 — 다시 건다.
+    crate::private_files::protect_if_private(&target);
 
     Ok(())
 }

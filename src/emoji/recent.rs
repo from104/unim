@@ -57,7 +57,9 @@ pub fn touch_recent(emoji: &str) -> Vec<String> {
             let _ = std::fs::create_dir_all(parent);
         }
         if let Ok(yaml) = serde_yaml::to_string(&list) {
-            let _ = std::fs::write(&path, yaml);
+            if std::fs::write(&path, yaml).is_ok() {
+                crate::private_files::protect_if_private(&path);
+            }
         }
     }
     list

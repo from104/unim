@@ -744,7 +744,7 @@ When a particular word keeps getting corrected against your wishes:
 
 1. Press `BackSpace` to undo the correction and switch modes — UNIM marks the word as "Pending".
 2. The next time the same word triggers AutoTypeFix, the attempt is suppressed and the word is registered as **Tentative**.
-3. In the GUI's "Suppression Words" page, select an entry and press **Activate Permanently** to promote Tentative → **Confirmed**. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to **Inactive**.
+3. In the GUI's "Suppression Words" page, select an entry and press **Activate Permanently** to promote Tentative → **Confirmed**. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to **Inactive**. An Inactive entry is removed 30 days after it was last triggered; the same typo is learned again if it comes back.
 
 <!-- @platform:linux -->
 **Storage**: `~/.config/unim/typefix-blacklist.yaml`. The daemon hot-reloads on mtime change.

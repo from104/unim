@@ -99,7 +99,9 @@ impl HanjaBookmarkStore {
             .map(|(k, v)| (k, v.iter().collect()))
             .collect();
         if let Ok(content) = serde_json::to_string_pretty(&raw) {
-            let _ = std::fs::write(p, content);
+            if std::fs::write(p, content).is_ok() {
+                crate::private_files::protect_if_private(p);
+            }
         }
     }
 

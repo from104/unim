@@ -121,6 +121,13 @@ pub fn init() {
                 let unim_dir = roaming.join("unim");
                 let _ = std::fs::create_dir_all(&unim_dir);
                 grant_appcontainer_read(&unim_dir);
+                // 설정·자판만 읽히면 된다 — 사용자 사전·억제 단어·이모지 기록과 크래시 기록은
+                // 다른 UWP 앱이 읽지 못하게 거부를 건다(unim::private_files).
+                unim::private_files::protect_all_in(&unim_dir);
+                let crash = unim_dir.join("crash");
+                if crash.is_dir() {
+                    unim::private_files::protect(&crash);
+                }
             }
             None => {
                 crate::register::dbg_log(

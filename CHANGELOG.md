@@ -18,7 +18,12 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - IBus address file name can no longer leave `~/.config/ibus/bus/` through `WAYLAND_DISPLAY` or `DISPLAY`, and an address file without the UNIM marker is not deleted
 - Windows help opens only from the install folder or a UNIM executable folder, not from the host app folder; `taskkill.exe` and `explorer.exe` are run by absolute path
 - Windows popup renderer: a window message carrying a raw pointer (microphone list) replaced, render messages with more than 256 rows or columns ignored
+- Windows: UWP (AppContainer) apps can still read `%APPDATA%\unim` settings and layouts, but no longer the Hanja and AutoTypeFix user dictionaries, Hanja bookmarks, suppression words, recent emoji or crash markers. Inside UWP apps UNIM works without those records
 - C API: `unim_popup_new_hanja` and `unim_popup_new_special` return NULL on NULL pointers, invalid UTF-8 or more than 65536 items instead of undefined behavior
+
+### Changed
+
+- AutoTypeFix suppression words in the Inactive state are removed 30 days after they last triggered (they no longer pile up in the list and file)
 
 ### Fixed
 
