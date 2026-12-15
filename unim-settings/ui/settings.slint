@@ -1072,7 +1072,9 @@ export component SettingsWindow inherits Window {
                     if root.current-page == 0: Card {
                         title: @tr("앱별 강제 모드");
                         Text {
-                            text: @tr("특정 앱에서 항상 지정한 모드로 시작하도록 규칙을 정합니다. 앱 패턴은 창 식별자(window_id)나 클라이언트 이름에 대한 부분 일치입니다. 예: firefox, org.gnome. '모드 공유'가 '앱별 분리'일 때 효과가 큽니다.");
+                            text: root.wiz-platform-windows
+                                ? @tr("특정 앱에서 항상 지정한 모드로 시작하도록 규칙을 정합니다. 앱 패턴은 실행 파일 이름에 대한 부분 일치이며 대소문자를 가리지 않습니다. 예: kakaotalk, hwp.exe. 규칙은 앱을 켜고 처음 입력란에 들어갈 때 한 번 적용됩니다. '모드 공유'가 '앱별 분리'일 때 효과가 큽니다.")
+                                : @tr("특정 앱에서 항상 지정한 모드로 시작하도록 규칙을 정합니다. 앱 패턴은 창 식별자(window_id)나 클라이언트 이름에 대한 부분 일치입니다. 예: firefox, org.gnome. '모드 공유'가 '앱별 분리'일 때 효과가 큽니다.");
                             font-size: Tokens.font-caption;
                             wrap: word-wrap;
                             color: Tokens.caption-color;
@@ -1090,7 +1092,7 @@ export component SettingsWindow inherits Window {
                                     horizontal-stretch: 1;
                                     min-width: 150px;
                                     text: item.pattern;
-                                    placeholder-text: @tr("앱 패턴 (예: firefox)");
+                                    placeholder-text: root.wiz-platform-windows ? @tr("앱 패턴 (예: kakaotalk)") : @tr("앱 패턴 (예: firefox)");
                                     accessible-label: @tr("앱 패턴");
                                     edited => { root.app-rule-pattern-edited(i, self.text); }
                                 }
