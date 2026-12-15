@@ -338,6 +338,22 @@ class Injector:
                 keyname = str(kc)
         self._run("key", "--clearmodifiers", "--delay", self.delay, keyname)
 
+    def rollover(self, keys: list[str], gap_ms: int = 15) -> None:
+        """keys 를 겹쳐 누른다: k1↓ k2↓ k1↑ k3↓ k2↑ … 마지막↑. 한 번의 xdotool 호출."""
+        args: list[str] = []
+        gap = f"{gap_ms / 1000.0:.3f}"
+        for i, k in enumerate(keys):
+            # 같은 키를 연달아 누를 때는 겹칠 수 없다(물리적으로 한 키) — 먼저 뗀다.
+            if i > 0 and keys[i - 1] == k:
+                args += ["keyup", k, "sleep", gap, "keydown", k, "sleep", gap]
+                continue
+            args += ["keydown", k, "sleep", gap]
+            if i > 0:
+                args += ["keyup", keys[i - 1], "sleep", gap]
+        if keys:
+            args += ["keyup", keys[-1]]
+        self._run(*args)
+
     def click(self, x: int, y: int) -> None:
         self._run("mousemove", "--sync", str(x), str(y))
         self._run("click", "1")
@@ -697,6 +713,10 @@ def run_scenario(app_name: str, sc: dict, *,
             elif "key" in step:
                 inj.key(step["key"])
                 action = f"key {step['key']}"
+            elif "rollover" in step:
+                # 사람의 빠른 타자처럼 앞 키를 떼기 전에 다음 키를 누른다(키 겹침).
+                inj.rollover(step["rollover"], int(step.get("gap_ms", 15)))
+                action = "rollover " + " ".join(step["rollover"])
             elif "keys" in step:
                 for k in step["keys"]:
                     inj.key(k)
@@ -852,10 +872,16 @@ def run_scenario(app_name: str, sc: dict, *,
 
 
 def load_scenarios(names: list[str] | None = None) -> list[dict]:
-    """`scenarios/*.json` 을 읽는다. 한 파일에 시나리오 하나 또는 배열."""
-    d = Path(__file__).resolve().parent / "scenarios"
+    """`scenarios/*.json` 을 읽는다. 한 파일에 시나리오 하나 또는 배열.
+
+    `UNIM_HARNESS_STRESS=1` 이면 `scenarios-stress/*.json`(빠른 입력·키 겹침 부하
+    시나리오)도 읽는다. CI 기본 실행 시간 예산을 넘기므로 기본에서는 뺀다."""
+    base = Path(__file__).resolve().parent
+    dirs = [base / "scenarios"]
+    if os.environ.get("UNIM_HARNESS_STRESS") == "1":
+        dirs.append(base / "scenarios-stress")
     out = []
-    for p in sorted(d.glob("*.json")):
+    for p in [p for d in dirs for p in sorted(d.glob("*.json"))]:
         data = json.loads(p.read_text(encoding="utf-8"))
         for sc in (data if isinstance(data, list) else [data]):
             if names is None or sc["name"] in names:

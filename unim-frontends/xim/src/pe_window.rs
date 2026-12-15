@@ -27,6 +27,10 @@ pub struct PeWindow {
     preedit: String,
     /// 윈도우 크기
     size: (u16, u16),
+    /// 부모 창(앱 창 또는 루트) — 스팟 이동 때 경계 검사에 쓴다
+    parent: c_ulong,
+    /// 마지막으로 놓은 스팟
+    spot: (c_int, c_int),
 }
 
 impl PeWindow {
@@ -50,42 +54,11 @@ impl PeWindow {
         );
 
         // 앱 윈도우가 있으면 앱 윈도우를 부모로 사용 (앱 종료 시 자동 삭제)
-        let (parent, mut pos_x, mut pos_y) = match app_win {
-            Some(win) => (
-                win.get() as c_ulong,
-                spot_location.x as c_int,
-                spot_location.y as c_int,
-            ),
-            None => (root, spot_location.x as c_int, spot_location.y as c_int),
+        let parent = match app_win {
+            Some(win) => win.get() as c_ulong,
+            None => root,
         };
-
-        // 부모 윈도우 크기를 가져와서 경계 검사
-        let (parent_width, parent_height) = unsafe {
-            let mut attrs: x11::xlib::XWindowAttributes = std::mem::zeroed();
-            if x11::xlib::XGetWindowAttributes(display, parent, &mut attrs) != 0 {
-                (attrs.width as c_int, attrs.height as c_int)
-            } else {
-                // 실패 시 큰 값 사용 (경계 검사 무시)
-                (10000, 10000)
-            }
-        };
-
-        // 오른쪽 경계 검사: preedit 윈도우가 부모 오른쪽을 넘으면 왼쪽으로 이동
-        if pos_x + (size.0 as c_int) > parent_width {
-            pos_x = parent_width - (size.0 as c_int);
-            if pos_x < 0 {
-                pos_x = 0;
-            }
-        }
-
-        // 아래 경계 검사: preedit 윈도우가 부모 아래를 넘으면 위로 이동 (커서 위)
-        if pos_y + (size.1 as c_int) > parent_height {
-            // 커서 위로 이동 (font height 정도 위)
-            pos_y = pos_y - (size.1 as c_int) - (font_size as c_int);
-            if pos_y < 0 {
-                pos_y = 0;
-            }
-        }
+        let (pos_x, pos_y) = place_in_parent(display, parent, (spot_location.x as c_int, spot_location.y as c_int), size);
 
         // 화면 기본 visual·depth·colormap 을 명시한다. CopyFromParent 로 두면
         // 부모(앱 창)가 투명 창(32비트 ARGB visual, 예: Glasslet)일 때 이 창도
@@ -238,6 +211,8 @@ impl PeWindow {
             xft_color,
             preedit: String::with_capacity(10),
             size,
+            parent,
+            spot: (spot_location.x as c_int, spot_location.y as c_int),
         })
     }
 
@@ -325,6 +300,8 @@ impl PeWindow {
             unsafe {
                 x11::xlib::XResizeWindow(display, self.window, new_width as u32, new_height as u32);
             }
+            // 넓어지면 오른쪽·아래 경계 보정이 달라진다.
+            self.place(display);
         }
 
         unsafe {
@@ -349,6 +326,36 @@ impl PeWindow {
         }
     }
 
+    /// 스팟이 바뀌었으면 창을 새 스팟으로 옮긴다.
+    ///
+    /// 조합이 음절을 넘어 이어질 때(한 → 한ㄱ: "한" 확정 + "ㄱ" 조합) 창은 지우지 않고
+    /// 재사용한다. 그동안 앱은 확정으로 커서를 옮기고 새 스팟을 보내는데, 창을 옮기지
+    /// 않으면 새 자모가 이미 확정된 글자 위(단어 첫 자리)에 계속 그려진다 — 확정된
+    /// 글자가 가려지고 조합 중인 자모는 엉뚱한 자리에 보인다.
+    pub fn move_to(&mut self, display: *mut x11::xlib::Display, spot: xim::Point) {
+        let spot = (spot.x as c_int, spot.y as c_int);
+        if display.is_null() || spot == self.spot {
+            return;
+        }
+        self.spot = spot;
+        self.place(display);
+    }
+
+    /// 지금 스팟·크기로 창 위치를 다시 잡는다(크기가 바뀌면 경계 보정도 바뀐다).
+    fn place(&self, display: *mut x11::xlib::Display) {
+        let (x, y) = place_in_parent(display, self.parent, self.spot, self.size);
+        unsafe {
+            x11::xlib::XMoveWindow(display, self.window, x, y);
+            // 앱 창 안의 자식 창들 사이에서만 올린다. 루트가 부모면 다른 최상위 창·팝업
+            // 위로 올라가므로 하지 않는다.
+            let root = x11::xlib::XDefaultRootWindow(display);
+            if self.parent != root {
+                x11::xlib::XRaiseWindow(display, self.window);
+            }
+            x11::xlib::XFlush(display);
+        }
+    }
+
     /// Expose 이벤트 처리
     pub fn expose(&mut self, display: *mut x11::xlib::Display) {
         self.redraw(display);
@@ -364,6 +371,38 @@ impl PeWindow {
     pub fn refresh(&mut self, display: *mut x11::xlib::Display) {
         self.redraw(display);
     }
+}
+
+/// 스팟 좌표를 부모 창 안에 들어오도록 보정한다.
+///
+/// 오른쪽을 넘으면 왼쪽으로 당기고, 아래를 넘으면 커서 위로 올린다. 음수는 0.
+fn place_in_parent(
+    display: *mut x11::xlib::Display,
+    parent: c_ulong,
+    spot: (c_int, c_int),
+    size: (u16, u16),
+) -> (c_int, c_int) {
+    const FONT_SIZE: c_int = 16;
+    let (mut pos_x, mut pos_y) = spot;
+    // 부모 창 크기. 실패(창이 이미 없음 등)하면 경계 검사를 건너뛴다.
+    let (parent_width, parent_height) = unsafe {
+        let old_handler = x11::xlib::XSetErrorHandler(Some(dummy_error_handler));
+        let mut attrs: x11::xlib::XWindowAttributes = std::mem::zeroed();
+        let ok = x11::xlib::XGetWindowAttributes(display, parent, &mut attrs) != 0;
+        x11::xlib::XSetErrorHandler(old_handler);
+        if ok {
+            (attrs.width as c_int, attrs.height as c_int)
+        } else {
+            (10000, 10000)
+        }
+    };
+    if pos_x + (size.0 as c_int) > parent_width {
+        pos_x = parent_width - (size.0 as c_int);
+    }
+    if pos_y + (size.1 as c_int) > parent_height {
+        pos_y = pos_y - (size.1 as c_int) - FONT_SIZE;
+    }
+    (pos_x.max(0), pos_y.max(0))
 }
 
 /// X11 에러 무시용 더미 핸들러

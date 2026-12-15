@@ -25,6 +25,10 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Fixed
 
+- XIM: in ON-THE-SPOT clients a composed jamo did not appear until the next key. libX11 queues preedit callbacks that arrive while the client waits for a SetICValues or ResetIC reply; the server now resends SetEventMask after those replies to flush the queue
+- XIM: messages sent through a window property were read four times too long and deleted, losing the next message appended to the same property
+- XIM: the floating preedit window was not redrawn on Expose and did not follow the cursor
+- XIM: with CapsLock on, pressing a modifier such as Shift cleared the preedit
 - Windows: switching to another input method left the voice input bar on screen and kept listening. Switching away now stops listening and hides the small bar; it returns once UNIM is active again
 - Voice input: with no field to type into (nothing focused, or a password field) the small bar shows a red "unavailable" microphone (slashed on Linux, prohibited sign on Windows). The mic button and the Windows voice hotkey then do not start listening and show "No text field to type into" (Linux and Windows)
 - Composing text was lost when focus moved to another window on Wayland (a special-character cancel request sent on focus-out cleared the composition)
