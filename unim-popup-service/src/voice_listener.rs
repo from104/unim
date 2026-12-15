@@ -67,6 +67,7 @@ pub fn config_from_json(json: &str) -> Vec<(&'static str, String)> {
 pub async fn run(conn: Connection, tx: Sender<VoiceEvent>, cmd_rx: UnboundedReceiver<VoiceCmd>) {
     tokio::spawn(command_loop(conn.clone(), tx.clone(), cmd_rx));
     tokio::spawn(config_watch(conn.clone(), tx.clone()));
+    tokio::spawn(target_watch(conn.clone(), tx.clone()));
 
     let voice_rule = match zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
@@ -204,6 +205,66 @@ async fn command_loop(conn: Connection, tx: Sender<VoiceEvent>, mut cmd_rx: Unbo
 async fn get_config(conn: &Connection, key: &str) -> Option<String> {
     let p = unim_dbus::client::InputMethodProxy::new(conn).await.ok()?;
     p.get_config(key).await.ok()
+}
+
+const IM_NAME: &str = "org.atit.unim.InputMethod";
+
+/// 데몬에서 넣을 칸 유무를 한 번 읽는다. 데몬이 없거나 옛 데몬(메서드 없음)이면 참 — 막지 않는다.
+/// 시간 제한을 둔다: 응답을 기다리는 동안 구독 대기열이 막히지 않게.
+async fn read_target(conn: &Connection) -> bool {
+    let read = async {
+        let p = unim_dbus::client::InputMethodProxy::new(conn).await.ok()?;
+        p.input_target_ready().await.ok()
+    };
+    tokio::time::timeout(Duration::from_millis(1000), read).await.ok().flatten().unwrap_or(true)
+}
+
+/// 데몬의 `InputTargetChanged` 를 따라가 [`VoiceEvent::Target`] 으로 넘긴다. 데몬이 (다시) 뜨면
+/// 현재 값을 읽고, 사라지면 참으로 돌린다.
+async fn target_watch(conn: Connection, tx: Sender<VoiceEvent>) {
+    let sig_rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .interface("org.atit.unim.InputMethod")
+        .and_then(|b| b.member("InputTargetChanged"))
+        .map(|b| b.build());
+    let owner_rule = zbus::MatchRule::builder()
+        .msg_type(zbus::message::Type::Signal)
+        .sender("org.freedesktop.DBus")
+        .and_then(|b| b.interface("org.freedesktop.DBus"))
+        .and_then(|b| b.member("NameOwnerChanged"))
+        .and_then(|b| b.arg(0, IM_NAME))
+        .map(|b| b.build());
+    let (Ok(sig_rule), Ok(owner_rule)) = (sig_rule, owner_rule) else {
+        unim_log!("INDICATOR", "[VoiceBar] 넣을 칸 match rule 실패");
+        return;
+    };
+    let s1 = zbus::MessageStream::for_match_rule(sig_rule, &conn, Some(16)).await;
+    let s2 = zbus::MessageStream::for_match_rule(owner_rule, &conn, Some(16)).await;
+    let (Ok(s1), Ok(s2)) = (s1, s2) else {
+        unim_log!("INDICATOR", "[VoiceBar] 넣을 칸 시그널 구독 실패");
+        return;
+    };
+    // 구독 뒤에 처음 값을 읽는다(그 사이 바뀐 값을 놓치지 않게).
+    let _ = tx.send(VoiceEvent::Target(read_target(&conn).await));
+    let mut merged = futures_util::stream::select(s1.map(|m| (true, m)), s2.map(|m| (false, m)));
+    while let Some((is_sig, msg)) = merged.next().await {
+        let Ok(msg) = msg else { continue };
+        let ev = if is_sig {
+            msg.body().deserialize::<(bool,)>().ok().map(|(r,)| r)
+        } else {
+            // NameOwnerChanged(name, old, new): 새 소유자가 있으면 다시 읽고, 없으면 막지 않는다.
+            match msg.body().deserialize::<(String, String, String)>() {
+                Ok((_, _, new)) if !new.is_empty() => Some(read_target(&conn).await),
+                Ok(_) => Some(true),
+                Err(_) => None,
+            }
+        };
+        if let Some(r) = ev {
+            if tx.send(VoiceEvent::Target(r)).is_err() {
+                break;
+            }
+        }
+    }
 }
 
 /// 데몬 설정을 처음 읽고(데몬이 아직 없으면 재시도), 이후 변경 시그널을 따라간다.

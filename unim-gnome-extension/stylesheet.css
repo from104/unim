@@ -477,6 +477,9 @@
     color: #cdd6f4;
 }
 .unim-voice-mini-mic .unim-voice-mini-icon { color: #11111b; }
+/* 넣을 칸 없음 — 사선 그은 마이크를 붉게(voice_bar.js _renderMiniMic). */
+.unim-voice-mini-mic.unim-voice-mini-blocked { background-color: #45475a; }
+.unim-voice-mini-mic.unim-voice-mini-blocked .unim-voice-mini-icon { color: #f38ba8; }
 
 /* 톱니 창 — 포커스를 안 가져가는 자체 패널. 행 높이 48px 이상. */
 .unim-voice-panel {

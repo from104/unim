@@ -171,10 +171,11 @@ Architecture: any
 Depends: unim-common (= ${binary:Version}),
          ${shlibs:Depends},
          ${misc:Depends}
+Recommends: fontconfig, xdg-desktop-portal
 Description: UNIM Keymap Studio — view and edit Hangul keymaps
- GTK4/libadwaita tool that opens any v1·v2·v3 Hangul keymap
- profile (built-in or user-defined), shows the 4×N key layout
- with Upper/Lower toggle and per-key metadata, and lets you edit
+ Slint tool that opens any v1·v2·v3 Hangul keymap
+ profile (built-in or user-defined), shows the key layout with
+ upper and lower characters on each key, and lets you edit
  individual keys, cho/jung/jong combinations, rule sets and the
  moachigi marker. Saves to ~/.config/unim/layouts/ so the result
  is immediately picked up by the rest of UNIM.

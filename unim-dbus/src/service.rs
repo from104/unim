@@ -582,6 +582,55 @@ fn spawn_frontend_watcher(
     });
 }
 
+/// 음성 막대에 알리는 "받아쓴 글을 넣을 칸 있음" — 처음엔 참(막대가 붉게 시작하지 않게).
+static INPUT_TARGET_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// 칸·창을 옮길 때마다 오는 FocusOut→FocusIn 사이의 짧은 "없음"은 알리지 않는다.
+const INPUT_TARGET_GRACE: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// 엔진 워커의 넣을 칸 판정을 받아 `InputTargetChanged` 로 낸다. 있음은 곧바로, 없음은
+/// [`INPUT_TARGET_GRACE`] 동안 이어질 때만.
+fn spawn_input_target_watcher(connection: zbus::Connection) {
+    use std::sync::atomic::Ordering;
+    tokio::spawn(async move {
+        let mut rx = crate::engine_worker::input_target_watch();
+        loop {
+            let raw = *rx.borrow_and_update();
+            let shown = INPUT_TARGET_SHOWN.load(Ordering::SeqCst);
+            let publish = if raw {
+                !shown
+            } else if shown {
+                // 유예 동안 다시 생기면 알리지 않는다.
+                let back = tokio::time::timeout(INPUT_TARGET_GRACE, async {
+                    while rx.changed().await.is_ok() {
+                        if *rx.borrow_and_update() {
+                            return true;
+                        }
+                    }
+                    false
+                })
+                .await
+                .unwrap_or(false);
+                !back
+            } else {
+                false
+            };
+            if publish {
+                let ready = !shown;
+                INPUT_TARGET_SHOWN.store(ready, Ordering::SeqCst);
+                unim_log!("DBUS", "[DBus] InputTargetChanged ready={}", ready);
+                if let Ok(ctx) = SignalContext::new(&connection, crate::INPUT_METHOD_PATH) {
+                    let _ = InputMethodService::input_target_changed(&ctx, ready).await;
+                }
+            }
+            // 유예 중 다시 생겼으면 그 값은 이미 읽었다 — 다음 변화를 기다린다.
+            if rx.changed().await.is_err() {
+                break;
+            }
+        }
+    });
+}
+
 impl InputMethodService {
     /// 새 서비스 생성
     ///
@@ -640,6 +689,7 @@ impl InputMethodService {
         );
         // 음성 입력 상태 감시 — 듣는 중일 때만 엔진이 Esc 를 중지 키로 쓴다.
         crate::voice_client::spawn_state_watcher(self.connection.clone());
+        spawn_input_target_watcher(self.connection.clone());
         self.notify_tx = Some(notify_tx);
         self
     }
@@ -850,6 +900,15 @@ impl InputMethodService {
         }
         Ok(())
     }
+
+    /// 받아쓴 글(음성)을 넣을 칸이 지금 있는가 — 음성 막대 마이크 표시용. 바뀌면 `InputTargetChanged`.
+    async fn input_target_ready(&self) -> bool {
+        INPUT_TARGET_SHOWN.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// 넣을 칸 유무가 바뀜(없음은 0.3초 늦춰 알린다). 음성 막대가 마이크를 사선·붉은색으로 그린다.
+    #[zbus(signal)]
+    async fn input_target_changed(signal_ctx: &SignalContext<'_>, ready: bool) -> zbus::Result<()>;
 
     /// 현재 등록된 프런트엔드 목록 조회 (정렬된 Vec<String>)
     async fn get_active_frontends(&self) -> Vec<String> {

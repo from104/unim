@@ -407,7 +407,7 @@ unim-cli config set auto-typefix-skip-english-word true
 한 방향만 문제라면 그 방향 전용 토글을 지정해 두시면 됩니다.
 
 전체 목록과 설정 창 화면 설명은
-[사용자 매뉴얼 §4.4·§5.3·§5.4](docs/user/user-guide/README-ko.md)에 있습니다.
+[사용자 매뉴얼 §4.4·§5.6·§5.7](docs/user/user-guide/README-ko.md)에 있습니다.
 
 ## 코드 서명 정책 (Code signing policy)
 
