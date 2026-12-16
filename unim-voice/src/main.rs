@@ -16,7 +16,6 @@
 // as_chunks 는 Rust 1.88 부터라 MSRV(1.78) 에선 chunks_exact 를 쓴다.
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
-mod engine;
 mod audio;
 mod beep;
 #[cfg(unix)]
@@ -26,6 +25,7 @@ mod capture_fake;
 #[cfg(windows)]
 mod capture_win;
 mod download;
+mod engine;
 #[cfg(windows)]
 mod hotkey;
 #[cfg(windows)]
@@ -40,6 +40,7 @@ mod serve;
 mod serve_dbus;
 #[cfg(windows)]
 mod serve_pipe;
+mod stages;
 mod vad;
 #[cfg(any(windows, test))]
 mod wire;
@@ -49,8 +50,8 @@ use std::process::ExitCode;
 
 use clap::Parser;
 
-use engine::BackendChoice;
 use audio::{SpeechGate, SAMPLE_RATE};
+use engine::BackendChoice;
 use unim::config::{VoiceBackend, VoiceEngine, VoiceModel};
 use unim::voice_models::uses_gpu;
 use vad::VadConfig;
@@ -236,8 +237,13 @@ fn run(cli: Cli) -> Result<(), String> {
         );
         println!("auto\t{}", if auto_gpu { "gpu" } else { "cpu" });
         // 이 바이너리에 든 인식 엔진 — 설정 앱·CLI 가 없는 엔진의 모델을 숨긴다.
-        for e in engine::compiled() {
+        let engines = engine::compiled();
+        for e in &engines {
             println!("engine\t{}", e.as_str());
+        }
+        // 엔진 없는 빌드: 엔진 줄을 내기 전 버전(0.5.0, transcribe-cpp 뿐)과 구분되게 표시한다.
+        if engines.is_empty() {
+            println!("engine\tnone");
         }
         return Ok(());
     }

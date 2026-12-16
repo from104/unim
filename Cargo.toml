@@ -56,6 +56,8 @@ members = [
     "unim-typing-practice",
     "unim-dbus",
     "unim-voice",
+    "unim-voice-api",
+    "unim-voice-engines/transcribe-cpp",
     "unim-tsf",
     "unim-imm32",
     "unim-settings",
@@ -68,6 +70,9 @@ members = [
     "tools/gen-help",
 ]
 resolver = "2"
+# sherpa-onnx 엔진은 빌드 때 정적 라이브러리를 내려받고 Rust 1.88 을 요구한다 — `--workspace` 명령에서 빼고
+# unim-voice 의 `sherpa` 기능으로만 빌드한다(unim-voice-engines/sherpa-onnx/Cargo.toml).
+exclude = ["unim-voice-engines/sherpa-onnx"]
 
 # ── xim 크레이트 포크 (일시적) ────────────────────────────────────────────
 # xim 0.5.0 은 XIM_PREEDIT_START 를 동기 요청으로 다루지 않는다 — 응답

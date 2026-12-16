@@ -3,7 +3,8 @@
 use std::path::Path;
 
 /// 인식기가 받는 표본율(고정).
-pub const SAMPLE_RATE: u32 = 16_000;
+/// 엔진과의 약속(`unim-voice-api`)과 같은 값을 쓴다.
+pub use unim_voice_api::SAMPLE_RATE;
 
 /// 16 kHz mono wav 를 [-1, 1] f32 로 읽는다. 다른 형식은 오류(리샘플은 마이크 캡처 단계에서).
 pub fn load_wav_16k_mono(path: &Path) -> Result<Vec<f32>, String> {

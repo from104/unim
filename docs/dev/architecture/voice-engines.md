@@ -1,0 +1,52 @@
+# 음성 인식 엔진·모델과 처리 단계의 경계
+
+음성 입력은 엔진·모델·처리 단계를 서로 모르게 나눈다. 인식 방식이 크게 바뀐 엔진이나 모델이 나와도 그 부분만 바꾸면 된다.
+
+## 크레이트
+
+| 크레이트 | 하는 일 | 기대는 것 |
+|---|---|---|
+| `unim-voice-api` | 엔진과 서비스 사이의 약속(`Engine`, `SpeechEngine`, `LoadRequest`, `DevicePref`, `GpuDevice`, `SAMPLE_RATE`) | 표준 라이브러리만 |
+| `unim-voice-engines/transcribe-cpp` | GGUF 모델(Cohere Transcribe 등). Vulkan 기능 | `unim-voice-api`, transcribe-cpp |
+| `unim-voice-engines/sherpa-onnx` | ONNX 모델(Zipformer, Dolphin). CPU | `unim-voice-api`, sherpa-onnx |
+| `unim-voice` | 서비스. 엔진 등록 목록, 처리 단계, 모델 받기 | 위 크레이트, 코어 `unim` |
+| 코어 `unim::voice_models` | 엔진 표(`ENGINES`), 모델 표(`CATALOG`). 설정 앱·CLI 가 엔진을 링크하지 않고 읽는 데이터 | std + `dirs` |
+
+엔진 크레이트끼리는 서로 모른다. 엔진은 코어 설정·모델 표·처리 단계도 모른다. 카탈로그가 엔진에 넘기는 값은 파일 경로, 언어 힌트, 엔진만 해석하는 모델 종류(`kind`) 문자열 셋이다.
+
+sherpa-onnx 엔진 크레이트는 워크스페이스 멤버가 아니다(`Cargo.toml` 의 `exclude`). sherpa-onnx-sys 는 빌드 때 정적 라이브러리를 받고 Rust 1.88 을 요구하므로 `cargo … --workspace` 가 끌어들이지 않게 했다. `unim-voice` 의 `sherpa` 기능으로만 빌드된다.
+
+## unim-voice 기능
+
+| 기능 | 뜻 |
+|---|---|
+| `transcribe-cpp` (기본) | transcribe.cpp 엔진 |
+| `vulkan`, `dynamic-backends` | transcribe.cpp 의 기능. 켜면 `transcribe-cpp` 도 켜진다 |
+| `sherpa` | sherpa-onnx 엔진 |
+
+엔진 하나만 넣은 빌드: `cargo build -p unim-voice --no-default-features --features sherpa`. 엔진이 없는 빌드도 컴파일된다. 그때는 모델을 올리지 못한다는 오류가 난다.
+
+## 엔진 더하기
+
+1. `unim-voice-engines/<이름>/` 에 크레이트를 만든다. `unim-voice-api` 에만 기대고 `pub static ENGINE` 하나를 낸다.
+2. `unim-voice/Cargo.toml` 에 선택 의존성과 기능을 더하고, `unim-voice/src/engine/mod.rs` 의 `registry()` 에 한 줄을 넣는다.
+3. 코어 `src/voice_models.rs` 의 `ENGINES` 에 행(id·이름·확장자·주소)을, `CATALOG` 에 모델 행을 더한다.
+
+설정(`src/config.rs`), 설정 앱, CLI, D-Bus 코드는 고치지 않는다. `VoiceEngine::ALL` 은 `ENGINES` 에서 만들어진다. 시험 `registry_matches_core_engine_table` 이 등록 목록과 코어 표가 맞는지 보고, `new_engine_plugs_in_with_one_registry_line` 이 코어가 모르는 가짜 엔진으로 끼워 넣기를 본다.
+
+## 처리 단계
+
+상주 서비스(`serve.rs`, `stages.rs`)는 네 단계이고, 단계마다 스레드가 따로이며 채널로만 잇는다.
+
+```
+마이크 스레드 --VadIn::Frame--> 말 구간 자르기 --AsrIn::Segment--> 인식 --StageEvent--> 상태 기계(글자 넣기)
+```
+
+- 말 구간 자르기는 `Segmenter` 를 돌린다. 소리 크기는 상태 기계에 바로 알리고, 오래 조용함·녹음 끊김은 인식 단계를 거쳐 알린다(앞 구간의 결과보다 먼저 도착하지 않게).
+- 인식 단계가 모델을 올리고 쓴다. 엔진이 패닉하면 프로세스가 끝난다(`panic = "abort"`). 다음 켜기 때 D-Bus 활성화·허브가 다시 띄운다.
+- 명령은 도착한 때 바로 처리한다. 끌 때는 마이크를 먼저 닫고 끝 표시(`End`)를 보낸다. 말 구간 단계는 그 앞의 소리를 다 처리한 뒤 끝 표시를 보고, 상태 기계는 남은 구간이 인식·커밋될 때까지 기다린다. 기다리는 동안 온 명령은 미룬다. `Cancel`·`Quit` 은 버림 플래그를 먼저 세워 인식 단계가 남은 구간을 건너뛰게 한다.
+- 단계 사이 채널에는 상한이 없다. 쌓이는 양은 듣는 시간에 묶인다(실시간으로 들어온 소리만 쌓인다). 인식이 소리를 못 따라가면 끈 뒤에 남은 구간을 차례로 인식·커밋한다.
+- 모든 메시지에 켜기 번호가 붙는다. 끈 켜기의 늦은 메시지는 받는 쪽이 버린다.
+- 지금 엔진은 말 구간을 통째로 받는다. 소리를 받는 대로 글을 내는 엔진이 들어오면 `SpeechEngine` 에 기본 구현이 있는 메서드를, `AsrIn` 에 프레임 메시지를 더한다. 다른 단계는 고치지 않는다.
+
+파일 모드(`--wav`)는 같은 `Segmenter`·`pipeline::transcribe` 를 한 스레드에서 차례로 부른다.

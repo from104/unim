@@ -33,14 +33,14 @@ pub struct EngineInfo {
 /// 알려진 엔진. 실제로 쓸 수 있는지는 unim-voice 빌드(cargo feature)가 정한다.
 pub const ENGINES: [EngineInfo; 2] = [
     EngineInfo {
-        id: VoiceEngine::TranscribeCpp,
+        id: VoiceEngine::id("transcribe-cpp"),
         title: "transcribe.cpp",
         extensions: &[".gguf"],
         page_url: "https://github.com/handy-computer/transcribe.cpp",
     },
     // 모델이 여러 파일(인코더·디코더·토큰 목록)이라 직접 넣은 한 파일(`local:`)로는 고르지 않는다.
     EngineInfo {
-        id: VoiceEngine::SherpaOnnx,
+        id: VoiceEngine::id("sherpa-onnx"),
         title: "sherpa-onnx",
         extensions: &[],
         page_url: "https://github.com/k2-fsa/sherpa-onnx",
@@ -112,6 +112,9 @@ pub struct CatalogEntry {
     pub extra_files: &'static [ModelFile],
     /// 모델 폴더 아래의 하위 폴더 — 여러 파일 모델은 파일 이름이 겹치므로 모델마다 폴더를 둔다. 한 파일 모델은 `None`.
     pub subdir: Option<&'static str>,
+    /// 엔진만 해석하는 모델 종류(sherpa-onnx 의 `transducer`·`dolphin`·`omnilingual` 등). 엔진이 파일 이름만으로
+    /// 구조를 아는 모델은 `None`. 이 모듈은 값을 읽지 않고 unim-voice 가 엔진에 그대로 넘긴다.
+    pub kind: Option<&'static str>,
     /// 한 번에 넣을 수 있는 음성 길이(초). 넘으면 잘라서 넣는다. `None` 은 제한을 두지 않는다.
     pub max_secs: Option<f32>,
 }
@@ -150,6 +153,7 @@ pub const CATALOG: [CatalogEntry; 6] = [
         auto_cpu: Some(1),
         extra_files: &[],
         subdir: None,
+        kind: None,
         max_secs: None,
     },
     CatalogEntry {
@@ -170,6 +174,7 @@ pub const CATALOG: [CatalogEntry; 6] = [
         auto_cpu: Some(0),
         extra_files: &[],
         subdir: None,
+        kind: None,
         max_secs: None,
     },
     CatalogEntry {
@@ -195,6 +200,7 @@ pub const CATALOG: [CatalogEntry; 6] = [
         auto_cpu: None,
         extra_files: &[],
         subdir: None,
+        kind: None,
         max_secs: Some(29.5),
     },
     CatalogEntry {
@@ -220,6 +226,7 @@ pub const CATALOG: [CatalogEntry; 6] = [
         auto_cpu: None,
         extra_files: &[],
         subdir: None,
+        kind: None,
         max_secs: Some(29.5),
     },
     CatalogEntry {
@@ -256,6 +263,7 @@ pub const CATALOG: [CatalogEntry; 6] = [
             },
         ],
         subdir: Some("zipformer-korean-2024-06-24"),
+        kind: Some("transducer"),
         max_secs: None,
     },
     // 40개 동방 언어 CTC 모델. 언어를 스스로 알아낸다. 숫자는 한글로 읽어 적는다(「십오미터」).
@@ -283,6 +291,7 @@ pub const CATALOG: [CatalogEntry; 6] = [
         }],
         // 폴더 이름의 「dolphin」으로 unim-voice 가 모델 구조를 안다.
         subdir: Some("dolphin-small-ctc-multi-lang-int8-2025-04-02"),
+        kind: Some("dolphin"),
         max_secs: None,
     },
 ];
@@ -831,8 +840,9 @@ mod tests {
     }
 
     #[test]
+    #[allow(non_snake_case)]
     fn engine_model_reconcile_and_available_recommendation() {
-        use VoiceEngine::*;
+        let (Auto, TranscribeCpp, SherpaOnnx) = (VoiceEngine::Auto, VoiceEngine::TranscribeCpp, VoiceEngine::SherpaOnnx);
         let zip = VoiceModel::catalog("zipformer-korean-2024-06-24");
         let c2 = VoiceModel::CohereTranscribe2;
         assert_eq!(model_for_engine(SherpaOnnx, &c2), VoiceModel::Auto);

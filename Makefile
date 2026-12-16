@@ -42,7 +42,7 @@ DEB_DIR := $(CURDIR)/debs
 _REAL_HOME := $(or $(shell [ -n "$$SUDO_USER" ] && eval echo ~$$SUDO_USER),$(HOME))
 CARGO ?= $(or $(shell which cargo 2>/dev/null),$(wildcard $(_REAL_HOME)/.cargo/bin/cargo),cargo)
 # build-rust 에 덧붙일 cargo 인자. deb/rpm 은 unim-voice 를 따로(Vulkan) 빌드하므로
-# 중복 컴파일을 피하려고 `CARGO_WS_EXTRA="--exclude unim-voice"` 를 넘긴다.
+# 중복 컴파일을 피하려고 `CARGO_WS_EXTRA="--exclude unim-voice --exclude unim-voice-engine-transcribe-cpp"` 를 넘긴다.
 CARGO_WS_EXTRA ?=
 export RUSTUP_HOME ?= $(_REAL_HOME)/.rustup
 export CARGO_HOME ?= $(_REAL_HOME)/.cargo
