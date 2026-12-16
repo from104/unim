@@ -36,6 +36,8 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Typing practice: long target lines shrink to fit the card instead of being clipped; picking a special file (`/dev/zero`, FIFO) as a corpus no longer hangs the app
 - Settings app: the crowded General page is split into five topic pages (Layout, Input Behavior, Keys & Switching, Accessibility, Voice Input). The sidebar has ten items (Voice Input only in builds with voice support), a page opens scrolled to the top, and the minimum window height is 600 px so the sidebar is not cut off
 - Settings search now looks through every settings page, not only the current one. Cards with no matching row and plain notes fold away while searching (dictionary lists are not searched)
+- App icon background changed from black to beige, with a thin outline so the tile stays visible on light taskbars (installer, settings, Keymap Studio, typing practice)
+- Linux app icons (indicator, settings, Keymap Studio, typing practice) also use the beige background. On Windows, Keymap Studio and typing practice now use their own icons, as on Linux, instead of the product logo (exe, Start menu shortcut, window)
 
 ### Fixed
 
