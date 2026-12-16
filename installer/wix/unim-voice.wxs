@@ -81,6 +81,12 @@
               <File Id="voice_third_party"
                     Name="THIRD-PARTY-LICENSES.md"
                     Source="..\..\LICENSES\transcribe-cpp-THIRD-PARTY.md" />
+              <File Id="voice_license_sherpa"
+                    Name="LICENSE-sherpa-onnx.txt"
+                    Source="..\..\LICENSES\sherpa-onnx.LICENSE" />
+              <File Id="voice_third_party_sherpa"
+                    Name="THIRD-PARTY-LICENSES-sherpa-onnx.md"
+                    Source="..\..\LICENSES\sherpa-onnx-THIRD-PARTY.md" />
             </Component>
 
             <!-- 설치 경로·버전 (64비트 보기). 제거하면 키도 지운다. -->

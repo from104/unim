@@ -13,6 +13,7 @@ on:
       - 'build-support/**'
       - 'installer/wix/unim-voice.wxs'
       - 'scripts/ci/gen-voice-wxi.ps1'
+      - 'scripts/fetch-sherpa-onnx.sh'
       - 'scripts/ci/verify-msi.ps1'
       - '.github/workflows/windows-voice.yml'
   push:
@@ -83,11 +84,29 @@ jobs:
           if (-not (Get-ChildItem -Recurse $dst -Filter 'SPIRV-HeadersConfig.cmake')) { throw 'SPIRV-HeadersConfig.cmake 없음' }
           "CMAKE_PREFIX_PATH=$dst" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: cargo build (release, vulkan + dynamic-backends)
-        run: cargo build --release -p unim-voice --features vulkan,dynamic-backends --locked
+      - name: Fetch sherpa-onnx static libs (sha256 대조)
+        # 크레이트 build.rs 의 체크섬 없는 다운로드 대신, 대조한 /MD 판 폴더를 넘긴다.
+        shell: bash
+        run: |
+          set -euo pipefail
+          lib=$(bash scripts/fetch-sherpa-onnx.sh win-x64)
+          echo "SHERPA_ONNX_LIB_DIR=$(cygpath -w "$lib")" >> "$GITHUB_ENV"
+
+      - name: cargo build (release, vulkan + dynamic-backends + sherpa)
+        run: cargo build --release -p unim-voice --features vulkan,dynamic-backends,sherpa --locked
+
+      - name: Check engines (transcribe-cpp + sherpa-onnx)
+        shell: pwsh
+        run: |
+          # 출력이 빈 채 실패한 적이 있다(재실행은 통과) — 종료 코드와 stderr 를 함께 남긴다.
+          $out = & target\release\unim-voice.exe --list-devices 2>&1
+          $rc = $LASTEXITCODE
+          $out | Write-Host
+          Write-Host "exit code: $rc"
+          if (-not ($out -match "^engine\tsherpa-onnx$")) { throw "sherpa-onnx 엔진이 빌드에 없다 (exit $rc)" }
 
       - name: Cargo test (unim-voice)
-        run: cargo test --release -p unim-voice --features vulkan,dynamic-backends --locked
+        run: cargo test --release -p unim-voice --features vulkan,dynamic-backends,sherpa --locked
 
       - name: Package zip
         shell: pwsh
