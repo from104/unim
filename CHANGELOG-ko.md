@@ -23,6 +23,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ### 변경됨
 
+- 세벌식 390·391 순아래받침: ㄵ 을 ㄴ+ㄴ+ㅅ 으로 치도록 바꿈(ㄴ+ㅎ+ㅅ 는 더 이상 ㄵ 이 되지 않음), ㄿ 을 ㄹ+ㅂ+ㅎ 으로 치도록 바꿈(ㄹ+ㅎ+ㅂ 는 더 이상 ㄿ 이 되지 않음). ㅎ 을 거쳐 다시 읽는 조합은 ㄹ+ㅎ+ㄴ→ㄾ 하나만 남음. 두 자판 정의 버전 1.1
 - 음성 인식 엔진을 엔진마다 따로 된 크레이트(`unim-voice-engines/transcribe-cpp`·`sherpa-onnx`)로 분리. 엔진은 공용 계약 크레이트 `unim-voice-api` 에만 기대고 서로·상태 기계를 모름. 새 엔진은 크레이트 하나와 등록 목록 한 줄, 모델 목록 줄로 추가
 - 엔진 이름을 코드 열거형에서 문자열 id 로 바꿈. 설정 값(`auto`·`transcribe-cpp`·`sherpa-onnx`)과 모르는 값은 `auto` 로 읽는 규칙은 그대로. CLI 의 허용 값 안내·도움말은 엔진 표에서 채움
 - transcribe.cpp 엔진도 빌드 기능(`transcribe-cpp`, 기본 켜짐)으로 끄고 켤 수 있음. 엔진 없는 빌드는 `--list-devices` 에 `engine\tnone` 을 내 0.5.0(엔진 줄 없음)과 구분

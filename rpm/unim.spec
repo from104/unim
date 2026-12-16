@@ -472,6 +472,7 @@ fi
 - Settings app split into topic pages; search covers every page; English
   translation now bundled.
 - Keymap Studio and typing practice rewritten in Slint.
+- Sebeolsik 390/391 sun-arae batchim: ㄵ is typed ㄴ+ㄴ+ㅅ and ㄿ ㄹ+ㅂ+ㅎ.
 - Fixes: XIM composing jamo shown late and lost keys, composing text lost
   on focus-out (Wayland), Flatpak/Snap IBus portal path, voice bar left
   after switching input method on Windows.

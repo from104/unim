@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Changed
 
+- Sebeolsik 390/391 Sun-arae batchim: ㄵ is now typed as ㄴ+ㄴ+ㅅ (ㄴ+ㅎ+ㅅ no longer produces ㄵ), and ㄿ is now typed as ㄹ+ㅂ+ㅎ (ㄹ+ㅎ+ㅂ no longer produces ㄿ); ㄹ+ㅎ+ㄴ→ㄾ is the only remaining ㅎ-reinterpretation combo. Both layout definitions are now version 1.1
 - Split each speech engine into its own crate (`unim-voice-engines/transcribe-cpp`, `sherpa-onnx`). Engines depend only on the shared contract crate `unim-voice-api` and know nothing of each other or of the state machine. A new engine is one crate, one registry line and catalog rows
 - Engine names are string ids instead of a code enum. Config values (`auto`, `transcribe-cpp`, `sherpa-onnx`) and the unknown-to-`auto` rule are unchanged. The CLI fills its allowed-value message and help from the engine table
 - The transcribe.cpp engine is now a build feature (`transcribe-cpp`, on by default). A build without engines prints `engine\tnone` in `--list-devices` so it is not mistaken for 0.5.0

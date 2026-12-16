@@ -7,7 +7,7 @@
     "display_name": "세벌식 390",
     "author": "공병우 (1990)",
     "description": "세벌식 최종 이전의 390 자판. 숫자열 일부가 받침 대신 초성/중성 확장으로 재배치됨. 일부 원본 규약(9/・-이중모음 첫 모음 전용, / 문맥 의존)은 v1 스키마 범위 밖으로 6단계 엔진 재설계에서 다룸.",
-    "version": "1.0",
+    "version": "1.1",
     "tags": ["korean", "3bul", "standard"]
   },
   "layout": {
@@ -68,9 +68,9 @@
         { "first": "ᆸ", "second": "ᇂ", "result": "ᇁ" },
         { "first": "ᆮ", "second": "ᇂ", "result": "ᇀ" },
         { "first": "ᆽ", "second": "ᇂ", "result": "ᆾ" },
-        { "first": "ᆭ", "second": "ᆺ", "result": "ᆬ" },
+        { "first": "ᆮ", "second": "ᆺ", "result": "ᆬ" },
         { "first": "ᆶ", "second": "ᆫ", "result": "ᆴ" },
-        { "first": "ᆶ", "second": "ᆸ", "result": "ᆵ" }
+        { "first": "ᆲ", "second": "ᇂ", "result": "ᆵ" }
       ]
     },
     "sun_arae_moeum": {
