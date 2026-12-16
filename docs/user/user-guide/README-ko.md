@@ -892,7 +892,7 @@ unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 <!-- @platform:windows -->
 ##### 음성 입력 (Windows)
 
-Windows 에서도 리눅스와 같은 기능이다. 말한 내용을 **이 컴퓨터 안에서만** 인식해 입력 중인 칸에 넣고, 소리를 인터넷으로 보내지 않는다. 단, **본 UNIM 과 별도의 선택 설치 파일**이며 **x64(AMD64) Windows 10/11 전용**이다(ARM 용 Windows·32비트 Windows 는 지원하지 않는다). `unim-cli` 같은 리눅스 전용 도구는 Windows 에 없으니 설정 앱을 쓴다.
+Windows 에서도 리눅스와 같은 기능이다. 말한 내용을 **이 컴퓨터 안에서만** 인식해 입력 중인 칸에 넣고, 소리를 인터넷으로 보내지 않는다. 단, **본 UNIM 과 별도의 선택 설치 파일**이며 **x64(AMD64) Windows 10/11 전용**이다(ARM 용 Windows·32비트 Windows 는 지원하지 않는다). 설정은 설정 앱에서 한다. `unim-cli` 도 0.5.1 부터 Windows 에 들어 있어 모델 받기·설정 바꾸기는 되지만, 음성 켜기·끄기(`voice toggle/start/stop`)는 Windows 에서 안 되므로 단축키나 음성 막대를 쓴다.
 
 1. **UNIM 을 먼저 설치한다.** 본 UNIM 이 없으면 음성 설치 파일은 안내만 띄우고 설치되지 않는다.
 2. [Releases](https://github.com/from104/unim/releases) 에서 `unim-voice-<버전>-x64.msi`(Vulkan 빌드)와 `SHA256SUMS-voice-msi` 를 받아 체크섬을 확인하고 MSI 를 실행한다. 한 줄 설치 `install.ps1` 은 설치 직전에 음성 입력도 설치할지 한 번 묻는다(기본 아니오). 묻지 않고 한 번에 하려면 PowerShell 에서 `$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex` 를 쓴다(`'0'` 이면 묻지 않고 제외. 본 UNIM 을 설치한 뒤 같은 검증을 거쳐 음성 MSI 도 설치하며, UAC 승인이 한 번 더 뜨며, 거부해도 본 UNIM 은 그대로 설치돼 있고 음성 입력만 건너뛴다).
@@ -1162,9 +1162,10 @@ CLI 로도 바꿀 수 있다: `unim-cli config set notify-enabled false`, `notif
 
 ## 5.11 자판 도구 (Keymap Studio / Typing Practice)
 
-**🪟 Windows 에는 아직 포함되지 않는다.** 자판을 눈으로 보며 편집하는 도구(Keymap Studio)와 타자 연습 도구(Typing Practice)는 현재 리눅스 패키지에만 들어 있다. Windows 설치본(MSI)에는 입력기 본체·설정 창·팝업 렌더러만 담긴다.
+**🪟 0.5.1 부터 Windows 설치본(MSI)에도 들어 있다.** 시작 메뉴의 **UNIM Keymap Studio**(자판을 눈으로 보며 편집)와 **UNIM Typing Practice**(타자 연습)로 연다. 화면과 기능은 리눅스판과 같다(아래 리눅스 절의 설명이 그대로 맞는다).
 
-자판 **선택**은 Windows 에서도 설정 창의 「자판」 페이지에서 그대로 할 수 있다. 없는 것은 자판을 새로 만들거나 타자 연습을 하는 도구뿐이다.
+- Keymap Studio 가 저장한 사용자 자판은 `%APPDATA%\unim\layouts\` 에 놓이고, 설정 창의 「자판」 페이지에서 고른다. 가져오기·내보내기 창은 문서 폴더에서 열린다.
+- Typing Practice 는 데몬 대신 UNIM 설정 파일에 적힌 자판으로 연습한다. 지문 파일은 Windows 공용 열기 창으로 고른다.
 
 <!-- @endplatform -->
 

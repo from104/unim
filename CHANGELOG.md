@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+## [0.5.1] 2026-12-16
+
 ### Added
 
 - Windows: typing practice (`unim-typing-practice.exe`) ships in the MSI with a "UNIM Typing Practice" Start menu shortcut. The layout is read from the UNIM config file; corpus files are picked with the standard Windows open dialog
@@ -31,9 +33,12 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Typing practice: header buttons, corpus list, menu and dialogs work from the keyboard alone (`Shift+Tab`, `F4`, `F10`, visible focus ring); `--help` and `--version` options added
 - Typing practice: shortcuts and paste blocking read the layout's logical key, so paste is no longer let through on Dvorak and similar layouts
 - Typing practice: long target lines shrink to fit the card instead of being clipped; picking a special file (`/dev/zero`, FIFO) as a corpus no longer hangs the app
+- Settings app: the crowded General page is split into five topic pages (Layout, Input Behavior, Keys & Switching, Accessibility, Voice Input). The sidebar has ten items (Voice Input only in builds with voice support), a page opens scrolled to the top, and the minimum window height is 600 px so the sidebar is not cut off
+- Settings search now looks through every settings page, not only the current one. Cards with no matching row and plain notes fold away while searching (dictionary lists are not searched)
 
 ### Fixed
 
+- Settings app: English translations were never bundled, so the settings window stayed in Korean in an English locale (through 0.5.0). Six missing English strings (Windows Explorer restart notice) added
 - Voice input: a config-change restart (`Quit`) could commit the segment being heard or play the end beep. A `Quit` that arrives while stopping now commits what was said and drops a deferred start
 - Voice input: a dedicated GPU could drop out of the device list when several engines reported GPUs with the same kind name
 - deb and rpm builds compiled transcribe.cpp twice
@@ -91,6 +96,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - On GNOME 48 and later, switching windows with the keyboard (Alt+Tab and similar) during composition drops the composing text — upstream mutter bug (mutter#4293). Switching with a mouse click works
 - On `input-method-v2` compositors such as sway and labwc, moving to another window during composition drops the composing text — protocol limitation
 - In an X11 session, Flatpak Qt apps get no automatic setup and cannot type Korean — set a per-app `QT_IM_MODULE=ibus` override (user guide §3.1)
+- Windows: apps that take input through the legacy IMM32 path, such as KakaoTalk, Hancom Hangul and Telegram, compose one syllable at a time even when the commit unit is "word" (that path handles only one composing character)
 
 ## [0.5.0] 2026-12-14
 

@@ -1,6 +1,6 @@
 # UNIM FAQ (English)
 
-> The questions people actually ask about UNIM 0.5.0.
+> The questions people actually ask about UNIM 0.5.1.
 > Each answer carries at least one line of "why it works that way" so you can use it for your next decision, not just as a fact lookup.
 
 ---
@@ -34,7 +34,7 @@
 | Item | UNIM | Microsoft Korean IME | Nalgaeset (날개셋) | Saenaru (새나루) |
 |------|------|----------------------|--------------------|------------------|
 | Distribution | MSI installer | Built into Windows | MSI installer | Installer |
-| Latest release | 0.5.0 (2026) | Updated with Windows | 11.01 (2026-10) | 1.1.0-p1 (2010) — none since |
+| Latest release | 0.5.1 (2026) | Updated with Windows | 11.01 (2026-10) | 1.1.0-p1 (2010) — none since |
 | Open source | ✅ MIT, Rust | ✗ | — | ✅ |
 | Input framework | TSF | — | TSF | — |
 | 64-bit / 32-bit apps | ✅ / ✅ (`unim_tsf32.dll`, Q30) | ✅ / ✅ (built in) | x64, x86, ARM64 installers | — |
@@ -281,9 +281,9 @@ New-Item -ItemType Directory -Force -Path "$env:APPDATA\unim\layouts"
 explorer "$env:APPDATA\unim\layouts"
 ```
 
-- The `unim-cli` command-line tool is **not included in the Windows installer**, so the `validate` / `set` commands above are not available on Windows.
+- Since 0.5.1 the `unim-cli` command-line tool ships in the Windows installer (added to PATH at install; use a new terminal). You can validate with `unim-cli config layout validate` and choose with `set` as above.
 - Pick a layout in **Settings window → Layout page**.
-- Custom layouts are one of the less-exercised areas on the Windows side. If your layout does not appear in the list, a JSON syntax error is the likeliest cause — validating the file on Linux first with `unim-cli config layout validate` is the surest route.
+- Custom layouts are one of the less-exercised areas on the Windows side. If your layout does not appear in the list, a JSON syntax error is the likeliest cause — validating it first with `unim-cli config layout validate` is the surest route.
 <!-- @endplatform -->
 
 Schema details: [`docs/archive/plans/LAYOUT_PROFILE_V1.md`](../../archive/plans/LAYOUT_PROFILE_V1.md).
@@ -488,7 +488,7 @@ unim-cli config set korean-chord-window-ms 80
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**🪟 Windows** — adjust with the slider under **Settings window → Layout page → Moachigi (chord input)**. The `unim-cli` command-line tool is not included in the Windows installer, so there is no CLI route; editing `%APPDATA%\unim\config.yaml` directly works too (takes effect after about 2 seconds).
+**🪟 Windows** — adjust with the slider under **Settings window → Layout page → Moachigi (chord input)**. Since 0.5.1 `unim-cli config set` works too, as does editing `%APPDATA%\unim\config.yaml` directly (takes effect after about 2 seconds).
 <!-- @endplatform -->
 
 ## Q20. When I hold a key too long, the same letter is typed several times.
@@ -634,7 +634,7 @@ If it is still missing after signing back in, work down this list.
 - Until then, verify integrity by **comparing the SHA256 hash** against `SHA256SUMS-msi`, which is published alongside the MSI in the release.
 
   ```powershell
-  Get-FileHash .\unim-0.5.0-x64.msi -Algorithm SHA256
+  Get-FileHash .\unim-0.5.1-x64.msi -Algorithm SHA256
   ```
 
 - If you install with `install.ps1`, the script does this comparison for you — twice (Q26).
@@ -654,7 +654,7 @@ If it is still missing after signing back in, work down this list.
    # Inspect first, then run
    & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
    # Pin a specific version
-   $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+   $env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
    ```
 
 `-Check` (report installed vs latest version, change nothing), `-Update`, and `-Force` are available.

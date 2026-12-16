@@ -1,6 +1,6 @@
 # UNIM FAQ (한국어)
 
-> UNIM 0.5.0에 대해 사람들이 정말 자주 묻는 질문 모음.
+> UNIM 0.5.1에 대해 사람들이 정말 자주 묻는 질문 모음.
 > 답에는 항상 「왜 그렇게 동작하는지」를 한 줄 이상 곁들여, 단순 사실 전달이 아니라 다음 결정에 도움이 되도록 했다.
 
 ---
@@ -34,7 +34,7 @@
 | 항목 | UNIM | Microsoft 한국어 IME | 날개셋 한글 입력기 | 새나루 |
 |------|------|----------------------|--------------------|--------|
 | 배포 | MSI 설치본 | Windows 기본 내장 | MSI 설치본 | 설치본 |
-| 최근 판 | 0.5.0 (2026) | Windows 와 함께 갱신 | 11.01 (2026-10) | 1.1.0-p1 (2010) — 이후 새 판 없음 |
+| 최근 판 | 0.5.1 (2026) | Windows 와 함께 갱신 | 11.01 (2026-10) | 1.1.0-p1 (2010) — 이후 새 판 없음 |
 | 소스 공개 | ✅ MIT, Rust | ✗ | — | ✅ |
 | 입력 규격 | TSF | — | TSF | — |
 | 64비트 / 32비트 앱 | ✅ / ✅ (`unim_tsf32.dll`, Q30) | ✅ / ✅ (OS 내장) | x64·x86·ARM64 설치본 | — |
@@ -283,9 +283,9 @@ New-Item -ItemType Directory -Force -Path "$env:APPDATA\unim\layouts"
 explorer "$env:APPDATA\unim\layouts"
 ```
 
-- 명령줄 도구 `unim-cli` 는 **Windows 설치본에 들어 있지 않다.** 그래서 위의 `validate` / `set` 같은 CLI 검증·활성화 명령은 Windows에서 쓸 수 없다.
+- 0.5.1 부터 명령줄 도구 `unim-cli` 가 Windows 설치본에 들어 있다(설치 때 PATH 등록, 새 터미널부터). 위의 `unim-cli config layout validate` 로 검증하고 `set` 으로 고를 수 있다.
 - 자판 선택은 **설정 창 → 「자판」 페이지** 에서 한다.
-- 사용자 자판은 Windows 쪽에서 아직 손이 덜 탄 영역이다. 자판이 목록에 안 보이면 JSON 문법 오류일 가능성이 높으니, 리눅스 쪽에서 먼저 `unim-cli config layout validate` 로 검증한 파일을 가져오는 편이 확실하다.
+- 사용자 자판은 Windows 쪽에서 아직 손이 덜 탄 영역이다. 자판이 목록에 안 보이면 JSON 문법 오류일 가능성이 높으니, 먼저 `unim-cli config layout validate` 로 검증해 보는 편이 확실하다.
 <!-- @endplatform -->
 
 스키마 상세는 [`docs/archive/plans/LAYOUT_PROFILE_V1.md`](../../archive/plans/LAYOUT_PROFILE_V1.md).
@@ -484,7 +484,7 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/popup
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**🪟 Windows** — **설정 창 → 「자판」 페이지 → 모아치기 (모아 입력)** 의 슬라이더로 조정한다. 명령줄 도구 `unim-cli` 는 Windows 설치본에 없으므로 CLI로는 못 바꾸고, 대신 `%APPDATA%\unim\config.yaml` 을 직접 고쳐도 된다(약 2초 뒤 반영).
+**🪟 Windows** — **설정 창 → 「자판」 페이지 → 모아치기 (모아 입력)** 의 슬라이더로 조정한다. 0.5.1 부터는 `unim-cli config set` 으로도 바꿀 수 있고, `%APPDATA%\unim\config.yaml` 을 직접 고쳐도 된다(약 2초 뒤 반영).
 <!-- @endplatform -->
 
 ## Q20. 키를 오래 누르면 글자가 여러 번 입력돼요.
@@ -630,7 +630,7 @@ sudo apt remove 'unim*'
 - 그때까지 무결성 확인은 **SHA256 대조**로 한다. 릴리스에 함께 올라오는 `SHA256SUMS-msi` 의 값과 비교하면 된다.
 
   ```powershell
-  Get-FileHash .\unim-0.5.0-x64.msi -Algorithm SHA256
+  Get-FileHash .\unim-0.5.1-x64.msi -Algorithm SHA256
   ```
 
 - `install.ps1` 로 설치하면 이 대조를 스크립트가 자동으로, 그것도 두 번 해 준다(Q26).
@@ -650,7 +650,7 @@ sudo apt remove 'unim*'
    # 먼저 내려받아 읽어 본 뒤 실행
    & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
    # 특정 버전 고정
-   $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+   $env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
    ```
 
 `-Check`(설치 버전과 최신 버전만 보고, 아무것도 안 바꿈) · `-Update`(최신으로 갱신) · `-Force` 옵션이 있다.

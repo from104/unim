@@ -1,3 +1,23 @@
+unim (0.5.1-1) unstable; urgency=medium
+
+  * KDE Plasma 6 Wayland input through a new KWin input-method-v1 backend.
+  * Windows MSI now ships unim-cli, Keymap Studio and typing practice;
+    per-app forced mode (app_rules) on Windows.
+  * Voice input: sherpa-onnx engine and engine choice; Dolphin, Zipformer
+    Korean and PL-HFT dysarthric-speech models; voice split into four stages
+    so stop and cancel take effect at once.
+  * Settings app split into topic pages; search covers every page; English
+    translation now bundled.
+  * Keymap Studio and typing practice rewritten in Slint.
+  * Fixes: XIM composing jamo shown late and lost keys, composing text lost
+    on focus-out (Wayland), Flatpak/Snap IBus portal path, voice bar left
+    after switching input method on Windows.
+  * Security and leak fixes across daemon, frontends and Windows TSF: input
+    contexts answer only their creator, password fields hidden from D-Bus,
+    debug logs no longer record keys, UWP apps cannot read private records.
+
+ -- Seo Kihyun <from104@gmail.com>  Wed, 16 Dec 2026 09:00:00 +0900
+
 unim (0.5.0-1) unstable; urgency=medium
 
   * Voice input (Linux and Windows, optional unim-voice package): speech is
