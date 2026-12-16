@@ -213,4 +213,13 @@ mod tests {
         // 등록하지 않은 빌드에서는 맡을 엔진이 없다.
         assert!(load_with(&[], p, BackendChoice::Cpu).is_err());
     }
+
+    /// 워크스페이스 밖 엔진 크레이트(sherpa-onnx)는 버전을 상속하지 못한다 — 릴리스 때 함께 올렸는지 본다.
+    #[test]
+    fn excluded_engine_crate_version_matches_workspace() {
+        let manifest = include_str!("../../../unim-voice-engines/sherpa-onnx/Cargo.toml");
+        let want = format!("\nversion = \"{}\"\n", env!("CARGO_PKG_VERSION"));
+        assert!(manifest.contains(&want), "sherpa-onnx 엔진 크레이트 버전이 {} 가 아니다", env!("CARGO_PKG_VERSION"));
+        assert!(!manifest.contains(".workspace = true"), "워크스페이스 밖 크레이트는 상속을 쓸 수 없다");
+    }
 }
