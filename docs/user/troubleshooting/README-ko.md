@@ -440,7 +440,7 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50  # 등록된 억제 단어
 <!-- @platform:windows -->
 **🪟 Windows**
 
-Windows에는 `unim-cli`가 없다. 설정 앱으로 확인한다.
+설정 앱으로 확인한다(0.5.1 부터는 `unim-cli config show` 로도 볼 수 있다).
 
 1. 시작 메뉴 → **UNIM** → **UNIM Settings** (또는 언어바 UNIM 버튼 → 메뉴 → `설정`)
 2. **오타 교정** 페이지에서 마스터 토글과 순방향/역방향 사용 여부를 본다.
@@ -607,7 +607,7 @@ Wayland 세션(GNOME·KDE·Sway 등)에서는 호스트 환경변수가 Flatpak 
 journalctl --user -u unim-daemon | grep -i flatpak
 # 다음 두 줄이 보이면 정상:
 #   [Flatpak] Wayland 감지 — Flatpak IM 환경변수 설정 시작 (최초 1회)
-#   [Flatpak] IM 환경변수 override 완료
+#   [Flatpak] IM 환경변수 override 완료 (...)
 
 # 수동 적용
 flatpak override --user --env=QT_IM_MODULE= --env=GTK_IM_MODULE=
@@ -859,7 +859,7 @@ ls -lh ~/.local/share/unim/models/
 |---|---|---|
 | 인터넷에 연결하지 못했어요 | 네트워크가 끊겼거나 프록시 설정이 없다 | 연결을 확인한다. 프록시를 쓰면 `HTTPS_PROXY` 를 설정한 터미널에서 `unim-cli voice model download <id>` 를 실행한다(설정 앱은 그 환경변수가 적용된 세션에서 연다). 다시 받으면 이어 받는다 |
 | 서버가 거절했어요 (HTTP …) | Hugging Face 쪽 일시 장애나 접속 제한 | 잠시 뒤 다시 시도한다. 계속되면 [GitHub Issues](https://github.com/from104/unim/issues) 로 알려 달라 |
-| 디스크 공간이 모자라요 | 홈 폴더 여유가 모자란다(모델 약 335MB~1.4GB) | 안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다 |
+| 디스크 공간이 모자라요 | 홈 폴더 여유가 모자란다(모델 약 76MB~1.4GB) | 안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다 |
 | 받은 파일이 손상됐어요 | 받는 중 파일이 깨져 체크섬이 맞지 않는다 | `unim-cli voice model remove <id> --yes` 로 지우고 다시 받는다 |
 | 다른 창에서 받는 중이에요 | 설정 앱이나 터미널에서 이미 같은 모델을 받고 있다 | 그쪽이 끝나길 기다린다. 멈춘 것 같으면 그 창을 닫고 다시 시도한다 |
 | 파일을 쓰지 못했어요 | `~/.local/share/unim/models/` 에 쓸 권한이 없다 | 폴더 소유자·권한을 확인한다 |
@@ -873,7 +873,7 @@ ls -lh ~/.local/share/unim/models/
 
 **증상**: 음성 입력을 켰더니 음성 막대에 「음성 모델이 없어요 / 눌러서 설정에서 받기」가 뜬다. 또는 모델을 받다가 오류가 난다.
 
-**해결**: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「음성 입력」 페이지의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 cohere-transcribe-2.0-nano 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 [사용자 매뉴얼 — 음성 입력 (Windows)](../user-guide/README-ko.md#음성-입력-windows)에 있다. (0.5.1 부터는 `unim-cli voice model download` 로도 받을 수 있다.)
+**해결**: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「음성 입력」 페이지의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 cohere-transcribe-2.0-nano 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 [사용자 매뉴얼 — 음성 입력 (Windows)](../user-guide/README-ko.md#음성-입력-windows)에 있다. (0.5.1 부터는 `unim-cli voice model download <id>` 로도 받을 수 있다.)
 
 받기가 실패하면 설정 앱이 아래 문구를 보여 준다. 뜻은 리눅스와 같다.
 
@@ -881,7 +881,7 @@ ls -lh ~/.local/share/unim/models/
 |---|---|---|
 | 인터넷에 연결하지 못했어요 | 네트워크가 끊겼다 | 연결을 확인하고 「받기…」 를 다시 누른다. 이어 받는다 |
 | 서버가 거절했어요 (HTTP …) | Hugging Face 쪽 일시 장애나 접속 제한 | 잠시 뒤 다시 시도한다. 계속되면 [GitHub Issues](https://github.com/from104/unim/issues) 로 알려 달라 |
-| 디스크 공간이 모자라요 | `%LOCALAPPDATA%` 가 있는 드라이브의 여유가 모자란다(모델 약 335MB~1.4GB) | 안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다 |
+| 디스크 공간이 모자라요 | `%LOCALAPPDATA%` 가 있는 드라이브의 여유가 모자란다(모델 약 76MB~1.4GB) | 안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다 |
 | 받은 파일이 손상됐어요 | 체크섬이 맞지 않는다 | 같은 카드에서 그 모델을 지우고 다시 받는다 |
 | 다른 창에서 받는 중이에요 | 설정 앱에서 이미 같은 모델을 받고 있다 | 그쪽이 끝나길 기다리거나 그 창을 닫고 다시 시도한다 |
 

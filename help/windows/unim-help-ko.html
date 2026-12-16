@@ -1425,8 +1425,8 @@ $env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/m
 <div class="tablewrap"><table><thead><tr><th>항목</th><th>리눅스</th><th>Windows</th></tr></thead><tbody>
 <tr><td>설정 창</td><td>설정 앱 (<code>unim-settings</code>)</td><td>설정 앱 (<code>unim-settings.exe</code>) — 자판 / 입력 동작 / 키·전환 / 접근성 / 오타 교정 / 억제 단어 / 자동 교정 사전 / 한자 사용자 사전 / 알림 9페이지(음성 입력 지원 빌드는 음성 입력 포함 10페이지)</td></tr>
 <tr><td>설정 반영</td><td>데몬이 즉시 전파</td><td>설정 창에서 바꾸면 즉시, 파일을 직접 고치면 약 2초 뒤</td></tr>
-<tr><td>명령줄 도구 <code>unim-cli</code></td><td>있음</td><td><strong>없음</strong> (설치본에 포함되지 않음)</td></tr>
-<tr><td>자판 스튜디오 · 타자 연습</td><td>있음</td><td><strong>없음</strong></td></tr>
+<tr><td>명령줄 도구 <code>unim-cli</code></td><td>있음</td><td>있음 (0.5.1 부터, 데몬이 필요한 <code>trigger</code>·<code>commit-text</code>·<code>daemon</code>·<code>voice toggle/start/stop</code> 은 미지원)</td></tr>
+<tr><td>자판 스튜디오 · 타자 연습</td><td>있음</td><td>있음 (0.5.1 부터, 시작 메뉴)</td></tr>
 <tr><td>GNOME 확장</td><td>있음</td><td>해당 없음</td></tr>
 <tr><td>현재 모드 표시</td><td>트레이 인디케이터</td><td>작업표시줄 입력 표시 (<code>한</code> / <code>A</code>)</td></tr>
 </tbody></table>
@@ -1720,7 +1720,7 @@ taskkill /f /im ctfmon.exe
 <h3 id="troubleshooting--8-autotypefix가-작동-안-함">8. "AutoTypeFix가 작동 안 함"</h3>
 <h4 id="troubleshooting--진단-2">진단</h4>
 <p><strong>🪟 Windows</strong></p>
-<p>Windows에는 <code>unim-cli</code>가 없다. 설정 앱으로 확인한다.</p>
+<p>설정 앱으로 확인한다(0.5.1 부터는 <code>unim-cli config show</code> 로도 볼 수 있다).</p>
 <ol>
 <li>시작 메뉴 → <strong>UNIM</strong> → <strong>UNIM Settings</strong> (또는 언어바 UNIM 버튼 → 메뉴 → <code>설정</code>)</li>
 <li><strong>오타 교정</strong> 페이지에서 마스터 토글과 순방향/역방향 사용 여부를 본다.</li>
@@ -1849,12 +1849,12 @@ taskkill /f /im ctfmon.exe
 <h3 id="troubleshooting--15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다">15-1. "음성 모델이 없어요"가 뜨거나 모델 받기가 실패한다</h3>
 <p><strong>🪟 Windows</strong> (별도 음성 설치 파일 <code>unim-voice-&lt;버전&gt;-x64.msi</code> 가 있어야 한다)</p>
 <p><strong>증상</strong>: 음성 입력을 켰더니 음성 막대에 「음성 모델이 없어요 / 눌러서 설정에서 받기」가 뜬다. 또는 모델을 받다가 오류가 난다.</p>
-<p><strong>해결</strong>: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「음성 입력」 페이지의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 cohere-transcribe-2.0-nano 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 <a href="#user-guide--음성-입력-windows">사용자 매뉴얼 — 음성 입력 (Windows)</a>에 있다. (0.5.1 부터는 <code>unim-cli voice model download</code> 로도 받을 수 있다.)</p>
+<p><strong>해결</strong>: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「음성 입력」 페이지의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 cohere-transcribe-2.0-nano 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 <a href="#user-guide--음성-입력-windows">사용자 매뉴얼 — 음성 입력 (Windows)</a>에 있다. (0.5.1 부터는 <code>unim-cli voice model download &lt;id&gt;</code> 로도 받을 수 있다.)</p>
 <p>받기가 실패하면 설정 앱이 아래 문구를 보여 준다. 뜻은 리눅스와 같다.</p>
 <div class="tablewrap"><table><thead><tr><th>문구</th><th>원인</th><th>해결</th></tr></thead><tbody>
 <tr><td>인터넷에 연결하지 못했어요</td><td>네트워크가 끊겼다</td><td>연결을 확인하고 「받기…」 를 다시 누른다. 이어 받는다</td></tr>
 <tr><td>서버가 거절했어요 (HTTP …)</td><td>Hugging Face 쪽 일시 장애나 접속 제한</td><td>잠시 뒤 다시 시도한다. 계속되면 <a href="https://github.com/from104/unim/issues">GitHub Issues</a> 로 알려 달라</td></tr>
-<tr><td>디스크 공간이 모자라요</td><td><code>%LOCALAPPDATA%</code> 가 있는 드라이브의 여유가 모자란다(모델 약 335MB~1.4GB)</td><td>안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다</td></tr>
+<tr><td>디스크 공간이 모자라요</td><td><code>%LOCALAPPDATA%</code> 가 있는 드라이브의 여유가 모자란다(모델 약 76MB~1.4GB)</td><td>안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다</td></tr>
 <tr><td>받은 파일이 손상됐어요</td><td>체크섬이 맞지 않는다</td><td>같은 카드에서 그 모델을 지우고 다시 받는다</td></tr>
 <tr><td>다른 창에서 받는 중이에요</td><td>설정 앱에서 이미 같은 모델을 받고 있다</td><td>그쪽이 끝나길 기다리거나 그 창을 닫고 다시 시도한다</td></tr>
 </tbody></table>

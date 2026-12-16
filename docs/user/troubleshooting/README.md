@@ -437,7 +437,7 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50
 <!-- @platform:windows -->
 **🪟 Windows**
 
-Use the settings app (`unim-cli voice model download` also works on Windows since 0.5.1).
+Check it in the settings app (or with `unim-cli config show` since 0.5.1).
 
 1. Start menu → **UNIM** → **UNIM Settings** (or the UNIM language-bar button → menu → `Settings`)
 2. On the **Typo Correction** page, check the master toggle and the forward/reverse enabled state.
@@ -860,7 +860,7 @@ If the download fails, match the error message:
 |---|---|---|
 | Could not connect to the internet | Network is down, or a proxy is not configured | Check the connection. Behind a proxy, set `HTTPS_PROXY` in the terminal and run `unim-cli voice model download <id>` there (open the settings app from a session that has the variable). Downloading again resumes |
 | The server refused (HTTP …) | A temporary problem or rate limit on Hugging Face's side | Try again later. If it keeps happening, tell us on [GitHub Issues](https://github.com/from104/unim/issues) |
-| Not enough disk space | Not enough free space in your home folder (a model is about 335 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
+| Not enough disk space | Not enough free space in your home folder (a model is about 76 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
 | The downloaded file is damaged | The file got corrupted and its checksum does not match | Run `unim-cli voice model remove <id> --yes`, then download again |
 | Downloading in another window | The settings app or a terminal is already downloading that model | Wait for it. If it looks stuck, close that window and try again |
 | Could not write the file | No write permission on `~/.local/share/unim/models/` | Check the folder's owner and permissions |
@@ -874,7 +874,7 @@ Note: downloaded files live in `~/.local/share/unim/models/`, and a file with th
 
 **Symptom**: you turn voice input on and the voice bar says "No voice model yet / Click to download in Settings" (「음성 모델이 없어요 / 눌러서 설정에서 받기」 on a Korean system). Or a model download ends with an error.
 
-**Fix**: click the bar to open the settings app (or open it yourself), go to the Voice Input page, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). The `unim-cli` commands do not exist on Windows; use the settings app.
+**Fix**: click the bar to open the settings app (or open it yourself), go to the Voice Input page, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). (Since 0.5.1 `unim-cli voice model download <id>` also works on Windows.)
 
 If the download fails, the settings app shows one of the messages below. They mean the same as on Linux.
 
@@ -882,7 +882,7 @@ If the download fails, the settings app shows one of the messages below. They me
 |---|---|---|
 | Could not connect to the internet | Network is down | Check the connection and press "Download…" again; it resumes |
 | The server refused (HTTP …) | A temporary problem or rate limit on Hugging Face's side | Try again later. If it keeps happening, tell us on [GitHub Issues](https://github.com/from104/unim/issues) |
-| Not enough disk space | Not enough free space on the drive that holds `%LOCALAPPDATA%` (a model is about 335 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
+| Not enough disk space | Not enough free space on the drive that holds `%LOCALAPPDATA%` (a model is about 76 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
 | The downloaded file is damaged | The checksum does not match | Delete that model in the same card, then download again |
 | Downloading in another window | The settings app is already downloading that model | Wait for it, or close that window and try again |
 

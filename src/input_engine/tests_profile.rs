@@ -610,3 +610,30 @@ fn test_sun_arae_rieul_hieut_nieun_still_makes_lt() {
     assert!(committed.is_empty(), "unexpected commit '{committed}'");
     assert_eq!(engine.preedit_str(), "앑");
 }
+
+/// 391 도 같은 순아래받침 규칙을 쓴다(낱자 받침 키 자리가 390 과 같아 같은 키 열로 시험한다).
+#[test]
+fn test_sun_arae_3bul391_same_rules() {
+    let mut config = Config::default();
+    config.engine.korean.layout = "ko_3bul391".to_string();
+    config.engine.auto_english.enabled = false;
+    config.engine.korean.active_rule_sets = Some(vec!["sun_arae_batchim".to_string()]);
+    let cases: [(&[KeyCode], char, bool); 5] = [
+        (&[KeyCode::J, KeyCode::F, KeyCode::S, KeyCode::S, KeyCode::Q], '앉', true),
+        (&[KeyCode::J, KeyCode::F, KeyCode::W, KeyCode::Num3, KeyCode::Num1], '앒', true),
+        (&[KeyCode::J, KeyCode::F, KeyCode::W, KeyCode::Num1, KeyCode::S], '앑', true),
+        (&[KeyCode::J, KeyCode::F, KeyCode::S, KeyCode::Num1, KeyCode::Q], '앉', false),
+        (&[KeyCode::J, KeyCode::F, KeyCode::W, KeyCode::Num1, KeyCode::Num3], '앒', false),
+    ];
+    for (keys, ch, expect) in cases {
+        let mut engine = InputEngine::new(&config);
+        engine.set_input_category(InputCategory::Korean);
+        let committed = type_keys(&mut engine, &config, keys);
+        let all = format!("{committed}{}", engine.preedit_str());
+        if expect {
+            assert_eq!(all, ch.to_string(), "391 {keys:?}");
+        } else {
+            assert!(!all.contains(ch), "391 {keys:?} must not make {ch}, got '{all}'");
+        }
+    }
+}

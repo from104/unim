@@ -2022,7 +2022,7 @@ unim-cli --version        # 0.2.0 이상이면 해결됨
 journalctl --user -u unim-daemon | grep -i flatpak
 # 다음 두 줄이 보이면 정상:
 #   [Flatpak] Wayland 감지 — Flatpak IM 환경변수 설정 시작 (최초 1회)
-#   [Flatpak] IM 환경변수 override 완료
+#   [Flatpak] IM 환경변수 override 완료 (...)
 
 # 수동 적용
 flatpak override --user --env=QT_IM_MODULE= --env=GTK_IM_MODULE=
@@ -2135,7 +2135,7 @@ ls -lh ~/.local/share/unim/models/
 <div class="tablewrap"><table><thead><tr><th>문구</th><th>원인</th><th>해결</th></tr></thead><tbody>
 <tr><td>인터넷에 연결하지 못했어요</td><td>네트워크가 끊겼거나 프록시 설정이 없다</td><td>연결을 확인한다. 프록시를 쓰면 <code>HTTPS_PROXY</code> 를 설정한 터미널에서 <code>unim-cli voice model download &lt;id&gt;</code> 를 실행한다(설정 앱은 그 환경변수가 적용된 세션에서 연다). 다시 받으면 이어 받는다</td></tr>
 <tr><td>서버가 거절했어요 (HTTP …)</td><td>Hugging Face 쪽 일시 장애나 접속 제한</td><td>잠시 뒤 다시 시도한다. 계속되면 <a href="https://github.com/from104/unim/issues">GitHub Issues</a> 로 알려 달라</td></tr>
-<tr><td>디스크 공간이 모자라요</td><td>홈 폴더 여유가 모자란다(모델 약 335MB~1.4GB)</td><td>안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다</td></tr>
+<tr><td>디스크 공간이 모자라요</td><td>홈 폴더 여유가 모자란다(모델 약 76MB~1.4GB)</td><td>안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다</td></tr>
 <tr><td>받은 파일이 손상됐어요</td><td>받는 중 파일이 깨져 체크섬이 맞지 않는다</td><td><code>unim-cli voice model remove &lt;id&gt; --yes</code> 로 지우고 다시 받는다</td></tr>
 <tr><td>다른 창에서 받는 중이에요</td><td>설정 앱이나 터미널에서 이미 같은 모델을 받고 있다</td><td>그쪽이 끝나길 기다린다. 멈춘 것 같으면 그 창을 닫고 다시 시도한다</td></tr>
 <tr><td>파일을 쓰지 못했어요</td><td><code>~/.local/share/unim/models/</code> 에 쓸 권한이 없다</td><td>폴더 소유자·권한을 확인한다</td></tr>

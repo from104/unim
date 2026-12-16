@@ -1427,8 +1427,8 @@ $env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/m
 <div class="tablewrap"><table><thead><tr><th>Item</th><th>Linux</th><th>Windows</th></tr></thead><tbody>
 <tr><td>Settings window</td><td>settings app (<code>unim-settings</code>)</td><td>settings app (<code>unim-settings.exe</code>) — Layout / Input Behavior / Keys &amp; Switching / Accessibility / Typo Correction / Suppressed Words / Auto-correction Dictionary / Hanja User Dictionary / Notifications, 9 pages (10 with Voice Input in builds that support it)</td></tr>
 <tr><td>Applying settings</td><td>daemon propagates immediately</td><td>immediate from the settings window; ~2 seconds when you edit the file directly</td></tr>
-<tr><td><code>unim-cli</code> command-line tool</td><td>yes</td><td><strong>no</strong> (not included in the installer)</td></tr>
-<tr><td>Keymap Studio · Typing Practice</td><td>yes</td><td><strong>no</strong></td></tr>
+<tr><td><code>unim-cli</code> command-line tool</td><td>yes</td><td>yes (since 0.5.1; daemon commands <code>trigger</code>, <code>commit-text</code>, <code>daemon</code>, <code>voice toggle/start/stop</code> are unsupported)</td></tr>
+<tr><td>Keymap Studio · Typing Practice</td><td>yes</td><td>yes (since 0.5.1, Start menu)</td></tr>
 <tr><td>GNOME extension</td><td>yes</td><td>not applicable</td></tr>
 <tr><td>Current mode indicator</td><td>tray indicator</td><td>taskbar input indicator (<code>한</code> / <code>A</code>)</td></tr>
 </tbody></table>
@@ -1722,7 +1722,7 @@ taskkill /f /im ctfmon.exe
 <h3 id="troubleshooting--8-autotypefix-not-firing">8. "AutoTypeFix not firing"</h3>
 <h4 id="troubleshooting--diagnosis-2">Diagnosis</h4>
 <p><strong>🪟 Windows</strong></p>
-<p>Use the settings app (<code>unim-cli voice model download</code> also works on Windows since 0.5.1).</p>
+<p>Check it in the settings app (or with <code>unim-cli config show</code> since 0.5.1).</p>
 <ol>
 <li>Start menu → <strong>UNIM</strong> → <strong>UNIM Settings</strong> (or the UNIM language-bar button → menu → <code>Settings</code>)</li>
 <li>On the <strong>Typo Correction</strong> page, check the master toggle and the forward/reverse enabled state.</li>
@@ -1851,12 +1851,12 @@ taskkill /f /im ctfmon.exe
 <h3 id="troubleshooting--15-1-no-voice-model-yet-appears-or-the-model-download-fails">15-1. "No voice model yet" appears, or the model download fails</h3>
 <p><strong>🪟 Windows</strong> (needs the separate voice MSI, <code>unim-voice-&lt;version&gt;-x64.msi</code>)</p>
 <p><strong>Symptom</strong>: you turn voice input on and the voice bar says "No voice model yet / Click to download in Settings" (「음성 모델이 없어요 / 눌러서 설정에서 받기」 on a Korean system). Or a model download ends with an error.</p>
-<p><strong>Fix</strong>: click the bar to open the settings app (or open it yourself), go to the Voice Input page, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the <a href="#user-guide--voice-input-windows">user guide: Voice input (Windows)</a>. The <code>unim-cli</code> commands do not exist on Windows; use the settings app.</p>
+<p><strong>Fix</strong>: click the bar to open the settings app (or open it yourself), go to the Voice Input page, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the <a href="#user-guide--voice-input-windows">user guide: Voice input (Windows)</a>. (Since 0.5.1 <code>unim-cli voice model download &lt;id&gt;</code> also works on Windows.)</p>
 <p>If the download fails, the settings app shows one of the messages below. They mean the same as on Linux.</p>
 <div class="tablewrap"><table><thead><tr><th>Message</th><th>Cause</th><th>Fix</th></tr></thead><tbody>
 <tr><td>Could not connect to the internet</td><td>Network is down</td><td>Check the connection and press "Download…" again; it resumes</td></tr>
 <tr><td>The server refused (HTTP …)</td><td>A temporary problem or rate limit on Hugging Face's side</td><td>Try again later. If it keeps happening, tell us on <a href="https://github.com/from104/unim/issues">GitHub Issues</a></td></tr>
-<tr><td>Not enough disk space</td><td>Not enough free space on the drive that holds <code>%LOCALAPPDATA%</code> (a model is about 335 MB to 1.4 GB)</td><td>Free the amount shown, then download again; what was already downloaded is kept and resumed</td></tr>
+<tr><td>Not enough disk space</td><td>Not enough free space on the drive that holds <code>%LOCALAPPDATA%</code> (a model is about 76 MB to 1.4 GB)</td><td>Free the amount shown, then download again; what was already downloaded is kept and resumed</td></tr>
 <tr><td>The downloaded file is damaged</td><td>The checksum does not match</td><td>Delete that model in the same card, then download again</td></tr>
 <tr><td>Downloading in another window</td><td>The settings app is already downloading that model</td><td>Wait for it, or close that window and try again</td></tr>
 </tbody></table>

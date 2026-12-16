@@ -2124,7 +2124,7 @@ ls -lh ~/.local/share/unim/models/
 <div class="tablewrap"><table><thead><tr><th>Message</th><th>Cause</th><th>Fix</th></tr></thead><tbody>
 <tr><td>Could not connect to the internet</td><td>Network is down, or a proxy is not configured</td><td>Check the connection. Behind a proxy, set <code>HTTPS_PROXY</code> in the terminal and run <code>unim-cli voice model download &lt;id&gt;</code> there (open the settings app from a session that has the variable). Downloading again resumes</td></tr>
 <tr><td>The server refused (HTTP …)</td><td>A temporary problem or rate limit on Hugging Face's side</td><td>Try again later. If it keeps happening, tell us on <a href="https://github.com/from104/unim/issues">GitHub Issues</a></td></tr>
-<tr><td>Not enough disk space</td><td>Not enough free space in your home folder (a model is about 335 MB to 1.4 GB)</td><td>Free the amount shown, then download again; what was already downloaded is kept and resumed</td></tr>
+<tr><td>Not enough disk space</td><td>Not enough free space in your home folder (a model is about 76 MB to 1.4 GB)</td><td>Free the amount shown, then download again; what was already downloaded is kept and resumed</td></tr>
 <tr><td>The downloaded file is damaged</td><td>The file got corrupted and its checksum does not match</td><td>Run <code>unim-cli voice model remove &lt;id&gt; --yes</code>, then download again</td></tr>
 <tr><td>Downloading in another window</td><td>The settings app or a terminal is already downloading that model</td><td>Wait for it. If it looks stuck, close that window and try again</td></tr>
 <tr><td>Could not write the file</td><td>No write permission on <code>~/.local/share/unim/models/</code></td><td>Check the folder's owner and permissions</td></tr>

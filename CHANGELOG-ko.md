@@ -14,7 +14,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 - Windows: 타자 연습(`unim-typing-practice.exe`)을 MSI 에 포함, 시작 메뉴 「UNIM Typing Practice」 바로가기 추가. 자판은 UNIM 설정 파일에서 읽고 지문 파일은 Windows 공용 열기 대화상자로 고름
 - KDE Plasma 6 Wayland 입력 지원 — KWin 용 `input-method-v1` 백엔드와 KWin 이 입력기를 띄울 데스크톱 파일(`io.github.from104.unim.Wayland.desktop`) 추가. 시스템 설정 → 키보드 → 가상 키보드에서 UNIM 선택
-- Windows 명령줄 도구 `unim-cli.exe` 를 MSI 에 포함(설치 폴더, 시스템 PATH 등록). 설정 읽기·쓰기, 사전 관리, 한영 변환이 동작하고 데몬이 있어야 하는 명령(`trigger`·`commit-text`·`daemon`·`voice toggle/start/stop`)은 Windows 미지원 안내 후 종료. 출력 언어는 `LANG` 이 없으면 OS 표시 언어를 따름
+- Windows 명령줄 도구 `unim-cli.exe` 를 MSI 에 포함(설치 폴더, 시스템 PATH 등록). 설정 읽기·쓰기, 사전 관리, 한영 변환, `voice model` 명령이 동작하고 데몬이 있어야 하는 명령(`trigger`·`commit-text`·`daemon`·`voice toggle/start/stop`)은 Windows 미지원 안내 후 종료. 출력 언어는 `LC_ALL`·`LANG` 을, 둘 다 없으면 OS 표시 언어를 따름
 - Windows 앱별 강제 모드(`app_rules`) — 실행 파일 이름 부분 일치(대소문자 무시)로, 앱을 켜고 처음 입력란에 들어갈 때 한 번 적용. 리눅스와 같은 순서(전역 공유 채택 뒤, 처음 본 앱에만)
 - Windows 에서 키맵 스튜디오(`unim-keymap-studio.exe`)를 MSI 에 포함, 시작 메뉴 바로가기 추가
 - 음성 입력 엔진 선택: 새 설정 `engine.voice.engine`(`auto`·`transcribe-cpp`·`sherpa-onnx`)을 설정 앱·`unim-cli config set voice-engine`·D-Bus 로 바꿈. 엔진을 고르면 모델 목록이 그 엔진 것으로 좁혀지고, 다른 엔진의 모델을 고르면 엔진도 따라 바뀜
