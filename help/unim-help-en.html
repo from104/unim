@@ -803,7 +803,7 @@ unim-cli voice toggle
 <li><strong>Resuming</strong>: if you cancel or the connection drops, the part already downloaded is kept. Press "Resume…" (in the CLI, run the same command again) to continue.</li>
 <li><strong>Deleting</strong>: "Delete" in the settings app, or <code>unim-cli voice model remove &lt;id&gt;</code> (add <code>--yes</code> to skip the question). To use it again you must download it again. The voice service restarts by itself after a download or removal, so there is nothing else to do.</li>
 <li><strong>Proxy</strong>: if you are behind one, set the <code>HTTPS_PROXY</code> environment variable in the terminal (or session) you download from.</li>
-<li>On a metered connection (mobile hotspot, etc.), remember it is about 335 MB to 1.4 GB. Stopping halfway is fine.</li>
+<li>On a metered connection (mobile hotspot, etc.), remember it is about 76 MB to 1.4 GB. Stopping halfway is fine.</li>
 </ul>
 <pre><code class="language-bash">unim-cli voice model list
 unim-cli voice model download cohere-transcribe-2.0-nano      # or cohere-transcribe-2.0
@@ -1718,7 +1718,7 @@ sudo apt remove 'unim*'
 <p>What works in which app is tabulated in <a href="#user-guide--differences-by-app">user manual §4.2 "Differences by app"</a>. If you can help push past these limits (measuring other request methods, upstream patches, etc.), see <a href="https://github.com/from104/unim#known-limitations-and-help-wanted">README — Known limitations and help wanted</a>.</p>
 <hr />
 <h3 id="faq--q38-does-voice-input-send-my-voice-anywhere-why-is-the-model-downloaded-separately">Q38. Does voice input send my voice anywhere? Why is the model downloaded separately?</h3>
-<p><strong>It sends nothing.</strong> Speech recognition runs only on your computer: neither your voice nor the recognized text goes out over the internet. No cloud recognition service is involved, so no account is needed. That is also why the model file (about 335 MB to 1.4 GB) has to live on your computer; it is not in the package, so you download it <strong>once</strong>. After that, voice input works offline.</p>
+<p><strong>It sends nothing.</strong> Speech recognition runs only on your computer: neither your voice nor the recognized text goes out over the internet. No cloud recognition service is involved, so no account is needed. That is also why the model file (about 76 MB to 1.4 GB) has to live on your computer; it is not in the package, so you download it <strong>once</strong>. After that, voice input works offline.</p>
 <ul>
 <li>
 <p><strong>Which model</strong>: with a dedicated (non-integrated) graphics card, Cohere Transcribe 2.0 (about 1.4 GB, Apache-2.0); with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (about 335 MB, Apache-2.0). The settings app marks the better fit "Recommended".</p>

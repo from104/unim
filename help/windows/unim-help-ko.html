@@ -364,7 +364,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <li>관리자 PowerShell 에서 <code>msiexec /x</code> (제품 코드는 위 두 방법이 알아서 처리하므로 보통 필요 없다)</li>
 </ul>
 <blockquote>
-<p><strong>음성 입력은 별도 제품이다.</strong> 설치했다면 <strong>설정 → 앱 → 설치된 앱</strong> 에서 <strong>UNIM Voice Input</strong> 을 따로 제거한다. UNIM 을 제거해도 함께 지워지지 않는다. 받아 둔 인식 모델(335MB~1.4GB)은 <code>%LOCALAPPDATA%\unim\models\</code> 에 남으니, 필요 없으면 그 폴더를 직접 지운다.</p>
+<p><strong>음성 입력은 별도 제품이다.</strong> 설치했다면 <strong>설정 → 앱 → 설치된 앱</strong> 에서 <strong>UNIM Voice Input</strong> 을 따로 제거한다. UNIM 을 제거해도 함께 지워지지 않는다. 받아 둔 인식 모델(76MB~1.4GB)은 <code>%LOCALAPPDATA%\unim\models\</code> 에 남으니, 필요 없으면 그 폴더를 직접 지운다.</p>
 </blockquote>
 <blockquote>
 <p><code>unregister-tsf.bat</code> 은 <strong>제거 도구가 아니다.</strong> 입력기 COM 등록만 해제하는 보조 스크립트라 파일과 설정은 그대로 남는다. 완전 제거는 위 세 방법을 쓴다.</p>
@@ -1502,7 +1502,7 @@ $env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/m
 <p>앱별로 되는 것과 안 되는 것은 <a href="#user-guide--앱별-차이">사용자 매뉴얼 §4.2 "앱별 차이"</a>에 표로 있다. 이 한계를 넘는 일(새 요청 방식 실측, 업스트림 패치 등)을 도울 수 있다면 <a href="https://github.com/from104/unim#%EC%95%8C%EB%A0%A4%EC%A7%84-%ED%95%9C%EA%B3%84%EC%99%80-%EB%8F%84%EC%9B%80-%EC%9A%94%EC%B2%AD">README — 알려진 한계와 도움 요청</a>을 본다.</p>
 <hr />
 <h3 id="faq--q38-음성-입력은-내-목소리를-어딘가로-보내나요-모델은-왜-따로-받나요">Q38. 음성 입력은 내 목소리를 어딘가로 보내나요? 모델은 왜 따로 받나요?</h3>
-<p><strong>아무것도 보내지 않는다.</strong> 음성 인식은 이 컴퓨터 안에서만 돌아간다. 말소리도, 받아 적은 글도 인터넷으로 나가지 않는다. 클라우드 인식 서비스를 쓰지 않으므로 계정도 필요 없다. 그래서 인식에 쓰는 모델 파일(약 335MB~1.4GB)을 컴퓨터에 두어야 하고, 이 파일이 패키지에 들어 있지 않아 <strong>처음 한 번만</strong> 인터넷에서 받는다. 받은 뒤에는 인터넷 없이도 된다.</p>
+<p><strong>아무것도 보내지 않는다.</strong> 음성 인식은 이 컴퓨터 안에서만 돌아간다. 말소리도, 받아 적은 글도 인터넷으로 나가지 않는다. 클라우드 인식 서비스를 쓰지 않으므로 계정도 필요 없다. 그래서 인식에 쓰는 모델 파일(약 76MB~1.4GB)을 컴퓨터에 두어야 하고, 이 파일이 패키지에 들어 있지 않아 <strong>처음 한 번만</strong> 인터넷에서 받는다. 받은 뒤에는 인터넷 없이도 된다.</p>
 <ul>
 <li>
 <p><strong>어떤 모델을 받나</strong>: 별도 그래픽카드가 있으면 Cohere Transcribe 2.0(약 1.4GB, Apache-2.0), CPU 나 내장 그래픽뿐이면 Cohere Transcribe 2.0 Nano(약 335MB, Apache-2.0)가 권장이다. 설정 앱이 알맞은 쪽에 「권장」 표시를 붙인다.</p>
@@ -1914,7 +1914,7 @@ copy "%APPDATA%\unim\config.yaml" "%USERPROFILE%\Desktop\unim-report-config.yaml
 <tr><td>32비트 앱에서의 개별 증상</td><td>❓ 미확인</td><td>한글 입력 자체는 확인됐으나, 앱별 세부 증상은 검증 범위 밖이다</td></tr>
 <tr><td>옛 입력 방식(IMM32) 앱의 단어 단위 조합</td><td>⚠️ 알려진 제한</td><td>카카오톡·한글(한컴)·텔레그램처럼 IMM32 로 입력받는 앱은 확정 단위가 「단어」여도 음절 단위로 조합한다. 그 경로는 조합 중 글자를 한 자만 다룬다</td></tr>
 <tr><td>트레이 아이콘 / 상주 인디케이터</td><td>❌ 없음</td><td>Windows에서는 <strong>언어바(입력 표시기)의 UNIM 버튼</strong>이 그 역할을 한다</td></tr>
-<tr><td><code>unim-cli</code> 명령줄 도구</td><td>⚠️ 일부</td><td>0.5.1 부터 MSI 에 포함(시스템 PATH 등록). 설정 읽기·쓰기, 사전 관리, 한영 변환은 되고, 데몬이 있어야 하는 명령(<code>trigger</code>·<code>commit-text</code>·<code>daemon</code>·<code>voice toggle/start/stop</code>)은 Windows 미지원 안내 후 끝난다</td></tr>
+<tr><td><code>unim-cli</code> 명령줄 도구</td><td>⚠️ 일부</td><td>0.5.1 부터 MSI 에 포함(시스템 PATH 등록). 설정 읽기·쓰기, 사전 관리, 한영 변환, <code>voice model</code> 명령은 되고, 데몬이 있어야 하는 명령(<code>trigger</code>·<code>commit-text</code>·<code>daemon</code>·<code>voice toggle/start/stop</code>)은 Windows 미지원 안내 후 끝난다</td></tr>
 <tr><td>Microsoft Store(UWP) 같은 샌드박스 앱</td><td>⚠️ 알려진 제한</td><td>「모든 창이 한/영 상태 공유」(<code>mode_sharing: Global</code>, 기본값)의 공유 저장소를 열 수 없어, 그런 앱은 자기 한/영 상태를 따로 유지한다. 나머지 앱(관리자 권한 앱 포함)은 공유된다</td></tr>
 <tr><td>설정 변경의 즉시 반영</td><td>⚠️ 포커스 기준</td><td>데몬이 없어 설정을 밀어 주지 못한다. 입력할 앱을 한 번 벗어났다 돌아와야 반영된다. §10 참고</td></tr>
 <tr><td>리눅스 문서의 진단 명령</td><td>❌ 해당 없음</td><td><code>systemctl</code> · <code>journalctl</code> · <code>busctl</code> · <code>gsettings</code> · <code>im-config</code> 같은 명령과 <code>GTK_IM_MODULE</code> · <code>QT_IM_MODULE</code> · <code>XMODIFIERS</code> 환경 변수는 Windows에 존재하지 않는다</td></tr>

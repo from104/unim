@@ -625,6 +625,17 @@ fn test_sun_arae_3bul391_same_rules() {
         (&[KeyCode::J, KeyCode::F, KeyCode::S, KeyCode::Num1, KeyCode::Q], '앉', false),
         (&[KeyCode::J, KeyCode::F, KeyCode::W, KeyCode::Num1, KeyCode::Num3], '앒', false),
     ];
+    // 391 에만 있는 자리로 실제로 391 이 불렸는지 확인한다: Shift+1 은 391 에서 ㄲ 받침(390 은 ㅈ 받침).
+    {
+        let mut engine = InputEngine::new(&config);
+        engine.set_input_category(InputCategory::Korean);
+        let none = ModifierState::default();
+        let shift = ModifierState { shift: true, ..ModifierState::default() };
+        engine.press_key(KeyCode::J, none, &config);
+        engine.press_key(KeyCode::F, none, &config);
+        engine.press_key(KeyCode::Num1, shift, &config);
+        assert_eq!(engine.preedit_str(), "앆", "ko_3bul391 이 불리지 않았다");
+    }
     for (keys, ch, expect) in cases {
         let mut engine = InputEngine::new(&config);
         engine.set_input_category(InputCategory::Korean);
@@ -634,6 +645,8 @@ fn test_sun_arae_3bul391_same_rules() {
             assert_eq!(all, ch.to_string(), "391 {keys:?}");
         } else {
             assert!(!all.contains(ch), "391 {keys:?} must not make {ch}, got '{all}'");
+            let first = if ch == '앉' { '않' } else { '앓' };
+            assert!(all.starts_with(first), "391 {keys:?}: expected '{first}' first, got '{all}'");
         }
     }
 }
