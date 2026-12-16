@@ -437,7 +437,7 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50
 <!-- @platform:windows -->
 **🪟 Windows**
 
-There is no `unim-cli` on Windows. Use the settings app.
+Check it in the settings app (or with `unim-cli config show` since 0.5.1).
 
 1. Start menu → **UNIM** → **UNIM Settings** (or the UNIM language-bar button → menu → `Settings`)
 2. On the **Typo Correction** page, check the master toggle and the forward/reverse enabled state.
@@ -595,26 +595,44 @@ flatpak list --columns=application,environment | grep -E 'GTK_IM|QT_IM'
 
 ### Fix
 
-On GNOME+Wayland, the host's IM env vars leak into the Flatpak sandbox and block input. Auto-handling should clear them.
+In a Wayland session (GNOME, KDE, Sway, …) the host's IM env vars leak into the Flatpak sandbox and block input. Auto-handling should clear them.
 
 ```bash
 # Verify auto-handling worked
 journalctl --user -u unim-daemon | grep -i flatpak
 # These two lines mean OK:
-#   [Flatpak] GNOME+Wayland detected — applying Flatpak IM override
-#   [Flatpak] IM environment override done
+#   [Flatpak] Wayland 감지 — Flatpak IM 환경변수 설정 시작 (최초 1회)
+#   [Flatpak] IM 환경변수 override 완료 (...)
+#   (the daemon logs in Korean: "Wayland detected — applying Flatpak IM override (once)" / "override done")
 
 # Manual fallback
 flatpak override --user --env=QT_IM_MODULE= --env=GTK_IM_MODULE=
 flatpak kill org.telegram.desktop
 ```
 
-On X11 or non-GNOME you actually need to keep the env vars — auto-handling fires only on GNOME+Wayland.
+Auto-handling does not run in an X11 session (since 0.5.1 it runs in every Wayland session). In an X11 session, Flatpak **Qt** apps need a per-app `QT_IM_MODULE=ibus` to type Korean — see [user guide §3.1](../user-guide/README.md#31-flatpaksnap-apps-that-fail-to-type-korean).
 
 > ⚠️ **Persists after uninstalling UNIM**: this override is written permanently to your per-user `~/.local/share/flatpak/overrides/global` file and is not reverted automatically when the `unim` package is removed. If you switch to another input method and Flatpak apps start misbehaving, unset it yourself:
 > ```bash
 > flatpak override --user --unset-env=QT_IM_MODULE --unset-env=GTK_IM_MODULE
 > ```
+
+---
+
+## 12-1. "Switching windows during composition drops the composing text"
+
+### Cause
+
+An upstream limit the input method cannot fix.
+
+- **GNOME 48 and later**: switching windows with the keyboard (Alt+Tab and similar) drops the composing text — a mutter bug ([mutter#4293](https://gitlab.gnome.org/GNOME/mutter/-/issues/4293)). Switching with a mouse click keeps it.
+- **`input-method-v2` compositors such as sway and labwc**: moving to another window drops the composing text — the protocol offers no way to commit the composition of a window that lost focus.
+
+(The UNIM-side bug that dropped composing text on focus changes across Wayland was fixed in 0.5.1.)
+
+### Fix
+
+Commit with `Space` or `Enter` before switching windows, or on GNOME switch with the mouse.
 
 ---
 
@@ -842,7 +860,7 @@ If the download fails, match the error message:
 |---|---|---|
 | Could not connect to the internet | Network is down, or a proxy is not configured | Check the connection. Behind a proxy, set `HTTPS_PROXY` in the terminal and run `unim-cli voice model download <id>` there (open the settings app from a session that has the variable). Downloading again resumes |
 | The server refused (HTTP …) | A temporary problem or rate limit on Hugging Face's side | Try again later. If it keeps happening, tell us on [GitHub Issues](https://github.com/from104/unim/issues) |
-| Not enough disk space | Not enough free space in your home folder (a model is about 335 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
+| Not enough disk space | Not enough free space in your home folder (a model is about 76 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
 | The downloaded file is damaged | The file got corrupted and its checksum does not match | Run `unim-cli voice model remove <id> --yes`, then download again |
 | Downloading in another window | The settings app or a terminal is already downloading that model | Wait for it. If it looks stuck, close that window and try again |
 | Could not write the file | No write permission on `~/.local/share/unim/models/` | Check the folder's owner and permissions |
@@ -856,7 +874,7 @@ Note: downloaded files live in `~/.local/share/unim/models/`, and a file with th
 
 **Symptom**: you turn voice input on and the voice bar says "No voice model yet / Click to download in Settings" (「음성 모델이 없어요 / 눌러서 설정에서 받기」 on a Korean system). Or a model download ends with an error.
 
-**Fix**: click the bar to open the settings app (or open it yourself), go to the Voice Input page, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). The `unim-cli` commands do not exist on Windows; use the settings app.
+**Fix**: click the bar to open the settings app (or open it yourself), go to the Voice Input page, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). (Since 0.5.1 `unim-cli voice model download <id>` also works on Windows.)
 
 If the download fails, the settings app shows one of the messages below. They mean the same as on Linux.
 
@@ -864,7 +882,7 @@ If the download fails, the settings app shows one of the messages below. They me
 |---|---|---|
 | Could not connect to the internet | Network is down | Check the connection and press "Download…" again; it resumes |
 | The server refused (HTTP …) | A temporary problem or rate limit on Hugging Face's side | Try again later. If it keeps happening, tell us on [GitHub Issues](https://github.com/from104/unim/issues) |
-| Not enough disk space | Not enough free space on the drive that holds `%LOCALAPPDATA%` (a model is about 335 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
+| Not enough disk space | Not enough free space on the drive that holds `%LOCALAPPDATA%` (a model is about 76 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
 | The downloaded file is damaged | The checksum does not match | Delete that model in the same card, then download again |
 | Downloading in another window | The settings app is already downloading that model | Wait for it, or close that window and try again |
 
@@ -1118,9 +1136,9 @@ Progress is tracked in ROADMAP phase 3, "Sandboxed apps (Flatpak/Snap) input pat
 <!-- @platform:windows -->
 **🪟 Windows**
 
-## 16-W. Known Windows limitations (v0.4.0)
+## 16-W. Known Windows limitations (v0.5.1)
 
-Windows support was newly added in v0.4.0. Below are the limitations known at release time. **Anything not listed here has simply not been verified yet** — if you run into it, please report it.
+Windows support was newly added in v0.4.0. Below are the limitations known as of v0.5.1. **Anything not listed here has simply not been verified yet** — if you run into it, please report it.
 
 | Item | Status | Notes |
 |------|--------|-------|
@@ -1129,8 +1147,9 @@ Windows support was newly added in v0.4.0. Below are the limitations known at re
 | Console / terminal-style apps | ⚠️ Varies by app | Depends on which input mechanism the app uses. Standard text apps (Notepad, Edge) are the reference behavior |
 | 32-bit apps such as KakaoTalk and Hancom Office | ✅ Supported (limited verification) | Covered by also installing the 32-bit input method (`unim_tsf32.dll`). If it does not appear, see §2-W |
 | Individual symptoms inside 32-bit apps | ❓ Unverified | Hangul input itself is confirmed, but per-app details are outside what has been tested |
+| Word-level composition in legacy-input (IMM32) apps | ⚠️ Known limitation | Apps that take input through IMM32, such as KakaoTalk, Hancom Hangul and Telegram, compose one syllable at a time even when the commit unit is "word". That path handles only one composing character |
 | Tray icon / resident indicator | ❌ Not present | On Windows the **UNIM button in the language bar (input indicator)** fills that role |
-| `unim-cli` command-line tool | ❌ Not present | Configure via the settings app, or by editing `%APPDATA%\unim\config.yaml` directly |
+| `unim-cli` command-line tool | ⚠️ Partial | Ships in the MSI since 0.5.1 (added to the system PATH). Config read/write, dictionaries, Korean/English conversion and `voice model` commands work; commands that need the daemon (`trigger`, `commit-text`, `daemon`, `voice toggle/start/stop`) print a Windows-unsupported notice and exit |
 | Sandboxed Microsoft Store (UWP) apps | ⚠️ Known limitation | They cannot open the shared store behind "all windows share Korean/English state" (`mode_sharing: Global`, the default), so they keep their own Korean/English state. Other apps (including elevated ones) are shared |
 | Settings applying instantly | ⚠️ Focus-driven | With no daemon to push settings out, you must leave and re-enter the app you are typing in. See §10 |
 | Diagnostic commands from the Linux docs | ❌ Not applicable | `systemctl`, `journalctl`, `busctl`, `gsettings`, `im-config` and the `GTK_IM_MODULE` / `QT_IM_MODULE` / `XMODIFIERS` environment variables do not exist on Windows |

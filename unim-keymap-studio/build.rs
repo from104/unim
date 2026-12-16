@@ -17,7 +17,7 @@ fn main() {
     // 작업표시줄·탐색기·바로가기 아이콘은 exe 의 아이콘 리소스에서 온다.
     #[cfg(windows)]
     embed_version_rc(
-        Some("../installer/assets/unim.ico"),
+        Some("../installer/assets/unim-keymap-studio.ico"),
         "UNIM Keymap Studio",
         "unim-keymap-studio.exe",
         "VFT_APP",

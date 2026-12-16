@@ -191,7 +191,7 @@ li { margin: 0.35rem 0; }
 <body>
 <div class="wrap">
 <header class="topbar">
-  <span class="brand">UNIM 도움말 <span class="ver">v0.5.0</span></span>
+  <span class="brand">UNIM 도움말 <span class="ver">v0.5.1</span></span>
   <a class="langswitch" href="unim-help-en.html">English</a>
 </header>
 
@@ -282,6 +282,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#troubleshooting--10-설정이-저장-안-됨--변경이-안-먹힘">10. &quot;설정이 저장 안 됨 / 변경이 안 먹힘&quot;</a></li>
 <li><a href="#troubleshooting--11-키-입력-자체가-잠겼다-ghostty터미널">11. &quot;키 입력 자체가 잠겼다 (ghostty/터미널)&quot;</a></li>
 <li><a href="#troubleshooting--12-flatpak-앱telegram-vs-code에서-한글-안-됨">12. &quot;Flatpak 앱(Telegram, VS Code)에서 한글 안 됨&quot;</a></li>
+<li><a href="#troubleshooting--12-1-조합-중에-창을-바꾸면-쓰던-글자가-사라짐">12-1. &quot;조합 중에 창을 바꾸면 쓰던 글자가 사라짐&quot;</a></li>
 <li><a href="#troubleshooting--13-snap-앱에서-한글-안-됨">13. &quot;Snap 앱에서 한글 안 됨&quot;</a></li>
 <li><a href="#troubleshooting--14-데몬이-메모리-너무-많이-먹음-rss-500mb">14. &quot;데몬이 메모리 너무 많이 먹음 (RSS 500MB↑)&quot;</a></li>
 <li><a href="#troubleshooting--15-모아치기chord가-제대로-인식-안-됨">15. &quot;모아치기(chord)가 제대로 인식 안 됨&quot;</a></li>
@@ -804,7 +805,7 @@ unim-cli voice toggle
 <li><strong>이어 받기</strong>: 받다가 취소하거나 끊겨도 받은 만큼은 남는다. 다시 「이어 받기…」 (CLI 는 같은 명령 재실행)를 누르면 이어서 받는다.</li>
 <li><strong>지우기</strong>: 설정 앱의 「지우기」, 또는 <code>unim-cli voice model remove &lt;id&gt;</code> (물어보지 않으려면 <code>--yes</code>). 지운 뒤 다시 쓰려면 다시 받아야 한다. 받거나 지우면 음성 서비스가 알아서 다시 시작되니 따로 할 일은 없다.</li>
 <li><strong>프록시</strong>를 쓰는 환경이면 <code>HTTPS_PROXY</code> 환경변수를 설정한 터미널(또는 그 설정이 적용된 세션)에서 받는다.</li>
-<li>데이터 요금제(모바일 핫스팟 등)라면 약 335MB~1.4GB 가 든다는 점을 기억해 두자. 받다 말고 멈추는 건 괜찮다.</li>
+<li>데이터 요금제(모바일 핫스팟 등)라면 약 76MB~1.4GB 가 든다는 점을 기억해 두자. 받다 말고 멈추는 건 괜찮다.</li>
 </ul>
 <pre><code class="language-bash">unim-cli voice model list
 unim-cli voice model download cohere-transcribe-2.0-nano      # 또는 cohere-transcribe-2.0
@@ -1307,7 +1308,7 @@ xbindkeys      # 다시 시작
 <section class="doc" id="faq">
 <h2 id="faq--unim-faq-한국어">UNIM FAQ (한국어)</h2>
 <blockquote>
-<p>UNIM 0.5.0에 대해 사람들이 정말 자주 묻는 질문 모음.
+<p>UNIM 0.5.1에 대해 사람들이 정말 자주 묻는 질문 모음.
 답에는 항상 「왜 그렇게 동작하는지」를 한 줄 이상 곁들여, 단순 사실 전달이 아니라 다음 결정에 도움이 되도록 했다.</p>
 </blockquote>
 <hr />
@@ -1724,7 +1725,7 @@ sudo apt remove 'unim*'
 <p>앱별로 되는 것과 안 되는 것은 <a href="#user-guide--앱별-차이">사용자 매뉴얼 §4.2 "앱별 차이"</a>에 표로 있다. 이 한계를 넘는 일(새 요청 방식 실측, 업스트림 패치 등)을 도울 수 있다면 <a href="https://github.com/from104/unim#%EC%95%8C%EB%A0%A4%EC%A7%84-%ED%95%9C%EA%B3%84%EC%99%80-%EB%8F%84%EC%9B%80-%EC%9A%94%EC%B2%AD">README — 알려진 한계와 도움 요청</a>을 본다.</p>
 <hr />
 <h3 id="faq--q38-음성-입력은-내-목소리를-어딘가로-보내나요-모델은-왜-따로-받나요">Q38. 음성 입력은 내 목소리를 어딘가로 보내나요? 모델은 왜 따로 받나요?</h3>
-<p><strong>아무것도 보내지 않는다.</strong> 음성 인식은 이 컴퓨터 안에서만 돌아간다. 말소리도, 받아 적은 글도 인터넷으로 나가지 않는다. 클라우드 인식 서비스를 쓰지 않으므로 계정도 필요 없다. 그래서 인식에 쓰는 모델 파일(약 335MB~1.4GB)을 컴퓨터에 두어야 하고, 이 파일이 패키지에 들어 있지 않아 <strong>처음 한 번만</strong> 인터넷에서 받는다. 받은 뒤에는 인터넷 없이도 된다.</p>
+<p><strong>아무것도 보내지 않는다.</strong> 음성 인식은 이 컴퓨터 안에서만 돌아간다. 말소리도, 받아 적은 글도 인터넷으로 나가지 않는다. 클라우드 인식 서비스를 쓰지 않으므로 계정도 필요 없다. 그래서 인식에 쓰는 모델 파일(약 76MB~1.4GB)을 컴퓨터에 두어야 하고, 이 파일이 패키지에 들어 있지 않아 <strong>처음 한 번만</strong> 인터넷에서 받는다. 받은 뒤에는 인터넷 없이도 된다.</p>
 <ul>
 <li>
 <p><strong>어떤 모델을 받나</strong>: 별도 그래픽카드가 있으면 Cohere Transcribe 2.0(약 1.4GB, Apache-2.0), CPU 나 내장 그래픽뿐이면 Cohere Transcribe 2.0 Nano(약 335MB, Apache-2.0)가 권장이다. 설정 앱이 알맞은 쪽에 「권장」 표시를 붙인다.</p>
@@ -2016,27 +2017,38 @@ unim-cli --version        # 0.2.0 이상이면 해결됨
 <pre><code class="language-bash">flatpak list --columns=application,environment | grep -E 'GTK_IM|QT_IM'
 </code></pre>
 <h4 id="troubleshooting--처방-12">처방</h4>
-<p>GNOME+Wayland인 경우 호스트 환경변수가 Flatpak 샌드박스에 새어들면 입력이 막힌다. 자동 처리가 작동했으면 비어 있어야 한다.</p>
+<p>Wayland 세션(GNOME·KDE·Sway 등)에서는 호스트 환경변수가 Flatpak 샌드박스에 새어들면 입력이 막힌다. 자동 처리가 작동했으면 비어 있어야 한다.</p>
 <pre><code class="language-bash"># 자동 처리 확인 — daemon 시작 로그
 journalctl --user -u unim-daemon | grep -i flatpak
 # 다음 두 줄이 보이면 정상:
-#   [Flatpak] GNOME+Wayland 감지 — Flatpak IM 환경변수 설정 시작
-#   [Flatpak] IM 환경변수 override 완료
+#   [Flatpak] Wayland 감지 — Flatpak IM 환경변수 설정 시작 (최초 1회)
+#   [Flatpak] IM 환경변수 override 완료 (...)
 
 # 수동 적용
 flatpak override --user --env=QT_IM_MODULE= --env=GTK_IM_MODULE=
 flatpak kill org.telegram.desktop
 </code></pre>
-<p>X11이거나 GNOME이 아닌 경우는 반대로 환경변수를 <strong>유지</strong>해야 한다 — 자동 처리는 GNOME+Wayland에서만 발동한다.</p>
+<p>X11 세션에서는 자동 처리가 발동하지 않는다(0.5.1 부터 모든 Wayland 세션에서 발동). X11 세션의 Flatpak <strong>Qt</strong> 앱은 앱별로 <code>QT_IM_MODULE=ibus</code> 를 줘야 한글이 입력된다 — <a href="#user-guide--31-flatpaksnap-앱에서-한글이-안-나올-때">사용자 안내서 §3.1</a>.</p>
 <blockquote>
 <p>⚠️ <strong>UNIM 제거 후에도 남는다</strong>: 이 override는 사용자 전역 <code>~/.local/share/flatpak/overrides/global</code>에 영구히 기록되며, <code>unim</code> 패키지를 삭제해도 자동으로 원복되지 않는다. 다른 입력기로 옮긴 뒤 Flatpak 앱 입력이 이상하면 아래 명령으로 직접 해제해야 한다.</p>
 <pre><code class="language-bash">flatpak override --user --unset-env=QT_IM_MODULE --unset-env=GTK_IM_MODULE
 </code></pre>
 </blockquote>
 <hr />
+<h3 id="troubleshooting--12-1-조합-중에-창을-바꾸면-쓰던-글자가-사라짐">12-1. "조합 중에 창을 바꾸면 쓰던 글자가 사라짐"</h3>
+<h4 id="troubleshooting--원인-3">원인</h4>
+<p>입력기가 고칠 수 없는 상류 제약이다.</p>
+<ul>
+<li><strong>GNOME 48 이상</strong>: 키보드로 창을 바꾸면(Alt+Tab 등) 조합 중 글자가 사라진다 — mutter 결함(<a href="https://gitlab.gnome.org/GNOME/mutter/-/issues/4293">mutter#4293</a>). 마우스로 클릭해 바꾸면 남는다.</li>
+<li><strong>sway·labwc 등 <code>input-method-v2</code> 컴포지터</strong>: 창을 옮기면 조합 중 글자가 사라진다 — 프로토콜이 포커스를 잃은 창의 조합을 확정할 길을 주지 않는다.</li>
+</ul>
+<p>(Wayland 전반에서 창을 옮기면 조합 글자가 사라지던 UNIM 쪽 결함은 0.5.1 에서 고쳤다.)</p>
+<h4 id="troubleshooting--처방-13">처방</h4>
+<p>창을 바꾸기 전에 <code>Space</code>·<code>Enter</code> 로 조합을 확정하거나, GNOME 에서는 마우스로 창을 바꾼다.</p>
+<hr />
 <h3 id="troubleshooting--13-snap-앱에서-한글-안-됨">13. "Snap 앱에서 한글 안 됨"</h3>
 <p>Snap은 호스트 환경변수를 그대로 상속하지만 전역 override 메커니즘이 없다.</p>
-<h4 id="troubleshooting--처방-13">처방</h4>
+<h4 id="troubleshooting--처방-14">처방</h4>
 <p><code>~/.profile</code>에 조건부 export:</p>
 <pre><code class="language-bash">if [ "$XDG_SESSION_TYPE" = "wayland" ] &amp;&amp; echo "$XDG_CURRENT_DESKTOP" | grep -q "GNOME"; then
     export GTK_IM_MODULE=
@@ -2056,7 +2068,7 @@ export XMODIFIERS="@im=unim"
 <pre><code class="language-bash">grep -E 'VmRSS|VmData|Threads' /proc/$(pidof unim-daemon)/status
 cat /proc/$(pidof unim-daemon)/smaps_rollup | grep -E 'Rss|Anonymous'
 </code></pre>
-<h4 id="troubleshooting--처방-14">처방</h4>
+<h4 id="troubleshooting--처방-15">처방</h4>
 <p>UNIM 0.2.0은 <code>tikv_jemallocator</code> + <code>MALLOC_ARENA_MAX=2</code> + 60초 주기 <code>malloc_trim(0)</code>로 1MB 단위 안정 운영을 보장한다. 그럼에도 RSS가 500MB를 초과하면:</p>
 <pre><code class="language-bash"># 임시 회복
 systemctl --user restart unim-daemon
@@ -2123,7 +2135,7 @@ ls -lh ~/.local/share/unim/models/
 <div class="tablewrap"><table><thead><tr><th>문구</th><th>원인</th><th>해결</th></tr></thead><tbody>
 <tr><td>인터넷에 연결하지 못했어요</td><td>네트워크가 끊겼거나 프록시 설정이 없다</td><td>연결을 확인한다. 프록시를 쓰면 <code>HTTPS_PROXY</code> 를 설정한 터미널에서 <code>unim-cli voice model download &lt;id&gt;</code> 를 실행한다(설정 앱은 그 환경변수가 적용된 세션에서 연다). 다시 받으면 이어 받는다</td></tr>
 <tr><td>서버가 거절했어요 (HTTP …)</td><td>Hugging Face 쪽 일시 장애나 접속 제한</td><td>잠시 뒤 다시 시도한다. 계속되면 <a href="https://github.com/from104/unim/issues">GitHub Issues</a> 로 알려 달라</td></tr>
-<tr><td>디스크 공간이 모자라요</td><td>홈 폴더 여유가 모자란다(모델 약 335MB~1.4GB)</td><td>안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다</td></tr>
+<tr><td>디스크 공간이 모자라요</td><td>홈 폴더 여유가 모자란다(모델 약 76MB~1.4GB)</td><td>안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다</td></tr>
 <tr><td>받은 파일이 손상됐어요</td><td>받는 중 파일이 깨져 체크섬이 맞지 않는다</td><td><code>unim-cli voice model remove &lt;id&gt; --yes</code> 로 지우고 다시 받는다</td></tr>
 <tr><td>다른 창에서 받는 중이에요</td><td>설정 앱이나 터미널에서 이미 같은 모델을 받고 있다</td><td>그쪽이 끝나길 기다린다. 멈춘 것 같으면 그 창을 닫고 다시 시도한다</td></tr>
 <tr><td>파일을 쓰지 못했어요</td><td><code>~/.local/share/unim/models/</code> 에 쓸 권한이 없다</td><td>폴더 소유자·권한을 확인한다</td></tr>

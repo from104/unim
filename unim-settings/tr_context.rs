@@ -103,8 +103,8 @@ pub fn parse_po(src: &str) -> (Vec<String>, Vec<PoEntry>) {
             .map(|l| unescape_po(l.trim().trim_start_matches("msgid").trim().trim_matches('"')))
             .collect();
         if msgid.is_empty() {
-            header.extend(id.drain(..));
-            header.extend(st.drain(..));
+            header.append(id);
+            header.append(st);
         } else {
             entries.push(PoEntry { msgid, raw_msgid: std::mem::take(id), raw_msgstr: std::mem::take(st) });
         }

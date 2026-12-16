@@ -165,7 +165,7 @@ Any of these three works; each removes the files, the Start-menu entries, and th
 - Start menu → **UNIM → Uninstall UNIM**
 - `msiexec /x` from an elevated PowerShell (rarely needed — the two options above figure out the product code for you)
 
-> **Voice input is a separate product.** If you installed it, remove **UNIM Voice Input** separately under **Settings → Apps → Installed apps** — uninstalling UNIM does not remove it. Downloaded recognition models stay in `%LOCALAPPDATA%\unim\models\` (335 MB to 1.4 GB); delete that folder yourself if you no longer need them.
+> **Voice input is a separate product.** If you installed it, remove **UNIM Voice Input** separately under **Settings → Apps → Installed apps** — uninstalling UNIM does not remove it. Downloaded recognition models stay in `%LOCALAPPDATA%\unim\models\` (76 MB to 1.4 GB); delete that folder yourself if you no longer need them.
 
 > `unregister-tsf.bat` is **not an uninstaller.** It only unregisters the input method's COM entries; your files and settings stay put. For full removal, use one of the three methods above.
 <!-- @endplatform -->
@@ -862,7 +862,7 @@ It tends to write numbers as digits.
 - **Resuming**: if you cancel or the connection drops, the part already downloaded is kept. Press "Resume…" (in the CLI, run the same command again) to continue.
 - **Deleting**: "Delete" in the settings app, or `unim-cli voice model remove <id>` (add `--yes` to skip the question). To use it again you must download it again. The voice service restarts by itself after a download or removal, so there is nothing else to do.
 - **Proxy**: if you are behind one, set the `HTTPS_PROXY` environment variable in the terminal (or session) you download from.
-- On a metered connection (mobile hotspot, etc.), remember it is about 335 MB to 1.4 GB. Stopping halfway is fine.
+- On a metered connection (mobile hotspot, etc.), remember it is about 76 MB to 1.4 GB. Stopping halfway is fine.
 
 ```bash
 unim-cli voice model list
@@ -890,7 +890,7 @@ The two dysarthria models are for dictation, transcription support and research.
 <!-- @platform:windows -->
 ##### Voice input (Windows)
 
-Windows has the same voice input as Linux. Speech is recognized **only on this computer** and typed into the focused field; audio is never sent to the internet. It is a **separate, optional installer** from the main UNIM, for **x64 (AMD64) Windows 10/11 only** (Windows on ARM and 32-bit Windows are not supported). Linux-only tools such as `unim-cli` are not included on Windows; use the settings app instead.
+Windows has the same voice input as Linux. Speech is recognized **only on this computer** and typed into the focused field; audio is never sent to the internet. It is a **separate, optional installer** from the main UNIM, for **x64 (AMD64) Windows 10/11 only** (Windows on ARM and 32-bit Windows are not supported). Use the settings app. `unim-cli` also ships on Windows since 0.5.1 and can download models and change settings, but `voice toggle/start/stop` do not work on Windows; use the hotkey or the voice bar.
 
 1. **Install UNIM first.** Without the main UNIM, the voice installer shows a notice and does not install.
 2. Download `unim-voice-<version>-x64.msi` (Vulkan build) and `SHA256SUMS-voice-msi` from [Releases](https://github.com/from104/unim/releases), check the checksum, and run the MSI. The one-line `install.ps1` asks once before installing whether to add voice input too (default No). To do it in one go without being asked, run `$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex` in PowerShell (`'0'` skips it without asking; it installs the main UNIM, then the voice MSI after the same verification; one more UAC prompt appears; if you decline it, the main UNIM stays installed and only voice input is skipped).
@@ -1164,9 +1164,10 @@ The last page; it appears in the sidebar only in builds that support voice input
 
 ## 5.11 Keyboard-layout tools (Keymap Studio / Typing Practice)
 
-**🪟 Not included on Windows yet.** The layout viewer/editor (Keymap Studio) and the typing-practice tool ship only with the Linux packages for now. The Windows installer (MSI) contains just the input method, the settings window, and the popup renderer.
+**🪟 Included in the Windows installer (MSI) since 0.5.1.** Open **UNIM Keymap Studio** (view and edit layouts) and **UNIM Typing Practice** from the Start menu. Screens and features match the Linux versions (the Linux section below applies as written).
 
-**Choosing** a layout works the same on Windows — it's on the Layout page of the settings window. What is missing is only the tooling for authoring new layouts and for typing practice.
+- Layouts saved by Keymap Studio go to `%APPDATA%\unim\layouts\` and are chosen on the Layout page of the settings window. The import and export dialogs open in your Documents folder.
+- Typing Practice uses the layout named in the UNIM config file (there is no daemon on Windows). Corpus files are picked with the standard Windows open dialog.
 
 <!-- @endplatform -->
 

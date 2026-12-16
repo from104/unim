@@ -440,7 +440,7 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50  # 등록된 억제 단어
 <!-- @platform:windows -->
 **🪟 Windows**
 
-Windows에는 `unim-cli`가 없다. 설정 앱으로 확인한다.
+설정 앱으로 확인한다(0.5.1 부터는 `unim-cli config show` 로도 볼 수 있다).
 
 1. 시작 메뉴 → **UNIM** → **UNIM Settings** (또는 언어바 UNIM 버튼 → 메뉴 → `설정`)
 2. **오타 교정** 페이지에서 마스터 토글과 순방향/역방향 사용 여부를 본다.
@@ -600,26 +600,43 @@ flatpak list --columns=application,environment | grep -E 'GTK_IM|QT_IM'
 
 ### 처방
 
-GNOME+Wayland인 경우 호스트 환경변수가 Flatpak 샌드박스에 새어들면 입력이 막힌다. 자동 처리가 작동했으면 비어 있어야 한다.
+Wayland 세션(GNOME·KDE·Sway 등)에서는 호스트 환경변수가 Flatpak 샌드박스에 새어들면 입력이 막힌다. 자동 처리가 작동했으면 비어 있어야 한다.
 
 ```bash
 # 자동 처리 확인 — daemon 시작 로그
 journalctl --user -u unim-daemon | grep -i flatpak
 # 다음 두 줄이 보이면 정상:
-#   [Flatpak] GNOME+Wayland 감지 — Flatpak IM 환경변수 설정 시작
-#   [Flatpak] IM 환경변수 override 완료
+#   [Flatpak] Wayland 감지 — Flatpak IM 환경변수 설정 시작 (최초 1회)
+#   [Flatpak] IM 환경변수 override 완료 (...)
 
 # 수동 적용
 flatpak override --user --env=QT_IM_MODULE= --env=GTK_IM_MODULE=
 flatpak kill org.telegram.desktop
 ```
 
-X11이거나 GNOME이 아닌 경우는 반대로 환경변수를 **유지**해야 한다 — 자동 처리는 GNOME+Wayland에서만 발동한다.
+X11 세션에서는 자동 처리가 발동하지 않는다(0.5.1 부터 모든 Wayland 세션에서 발동). X11 세션의 Flatpak **Qt** 앱은 앱별로 `QT_IM_MODULE=ibus` 를 줘야 한글이 입력된다 — [사용자 안내서 §3.1](../user-guide/README-ko.md#31-flatpaksnap-앱에서-한글이-안-나올-때).
 
 > ⚠️ **UNIM 제거 후에도 남는다**: 이 override는 사용자 전역 `~/.local/share/flatpak/overrides/global`에 영구히 기록되며, `unim` 패키지를 삭제해도 자동으로 원복되지 않는다. 다른 입력기로 옮긴 뒤 Flatpak 앱 입력이 이상하면 아래 명령으로 직접 해제해야 한다.
 > ```bash
 > flatpak override --user --unset-env=QT_IM_MODULE --unset-env=GTK_IM_MODULE
 > ```
+
+---
+
+## 12-1. "조합 중에 창을 바꾸면 쓰던 글자가 사라짐"
+
+### 원인
+
+입력기가 고칠 수 없는 상류 제약이다.
+
+- **GNOME 48 이상**: 키보드로 창을 바꾸면(Alt+Tab 등) 조합 중 글자가 사라진다 — mutter 결함([mutter#4293](https://gitlab.gnome.org/GNOME/mutter/-/issues/4293)). 마우스로 클릭해 바꾸면 남는다.
+- **sway·labwc 등 `input-method-v2` 컴포지터**: 창을 옮기면 조합 중 글자가 사라진다 — 프로토콜이 포커스를 잃은 창의 조합을 확정할 길을 주지 않는다.
+
+(Wayland 전반에서 창을 옮기면 조합 글자가 사라지던 UNIM 쪽 결함은 0.5.1 에서 고쳤다.)
+
+### 처방
+
+창을 바꾸기 전에 `Space`·`Enter` 로 조합을 확정하거나, GNOME 에서는 마우스로 창을 바꾼다.
 
 ---
 
@@ -842,7 +859,7 @@ ls -lh ~/.local/share/unim/models/
 |---|---|---|
 | 인터넷에 연결하지 못했어요 | 네트워크가 끊겼거나 프록시 설정이 없다 | 연결을 확인한다. 프록시를 쓰면 `HTTPS_PROXY` 를 설정한 터미널에서 `unim-cli voice model download <id>` 를 실행한다(설정 앱은 그 환경변수가 적용된 세션에서 연다). 다시 받으면 이어 받는다 |
 | 서버가 거절했어요 (HTTP …) | Hugging Face 쪽 일시 장애나 접속 제한 | 잠시 뒤 다시 시도한다. 계속되면 [GitHub Issues](https://github.com/from104/unim/issues) 로 알려 달라 |
-| 디스크 공간이 모자라요 | 홈 폴더 여유가 모자란다(모델 약 335MB~1.4GB) | 안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다 |
+| 디스크 공간이 모자라요 | 홈 폴더 여유가 모자란다(모델 약 76MB~1.4GB) | 안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다 |
 | 받은 파일이 손상됐어요 | 받는 중 파일이 깨져 체크섬이 맞지 않는다 | `unim-cli voice model remove <id> --yes` 로 지우고 다시 받는다 |
 | 다른 창에서 받는 중이에요 | 설정 앱이나 터미널에서 이미 같은 모델을 받고 있다 | 그쪽이 끝나길 기다린다. 멈춘 것 같으면 그 창을 닫고 다시 시도한다 |
 | 파일을 쓰지 못했어요 | `~/.local/share/unim/models/` 에 쓸 권한이 없다 | 폴더 소유자·권한을 확인한다 |
@@ -856,7 +873,7 @@ ls -lh ~/.local/share/unim/models/
 
 **증상**: 음성 입력을 켰더니 음성 막대에 「음성 모델이 없어요 / 눌러서 설정에서 받기」가 뜬다. 또는 모델을 받다가 오류가 난다.
 
-**해결**: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「음성 입력」 페이지의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 cohere-transcribe-2.0-nano 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 [사용자 매뉴얼 — 음성 입력 (Windows)](../user-guide/README-ko.md#음성-입력-windows)에 있다. `unim-cli` 명령은 Windows 에 없으니 설정 앱을 쓴다.
+**해결**: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「음성 입력」 페이지의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 cohere-transcribe-2.0-nano 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 [사용자 매뉴얼 — 음성 입력 (Windows)](../user-guide/README-ko.md#음성-입력-windows)에 있다. (0.5.1 부터는 `unim-cli voice model download <id>` 로도 받을 수 있다.)
 
 받기가 실패하면 설정 앱이 아래 문구를 보여 준다. 뜻은 리눅스와 같다.
 
@@ -864,7 +881,7 @@ ls -lh ~/.local/share/unim/models/
 |---|---|---|
 | 인터넷에 연결하지 못했어요 | 네트워크가 끊겼다 | 연결을 확인하고 「받기…」 를 다시 누른다. 이어 받는다 |
 | 서버가 거절했어요 (HTTP …) | Hugging Face 쪽 일시 장애나 접속 제한 | 잠시 뒤 다시 시도한다. 계속되면 [GitHub Issues](https://github.com/from104/unim/issues) 로 알려 달라 |
-| 디스크 공간이 모자라요 | `%LOCALAPPDATA%` 가 있는 드라이브의 여유가 모자란다(모델 약 335MB~1.4GB) | 안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다 |
+| 디스크 공간이 모자라요 | `%LOCALAPPDATA%` 가 있는 드라이브의 여유가 모자란다(모델 약 76MB~1.4GB) | 안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다 |
 | 받은 파일이 손상됐어요 | 체크섬이 맞지 않는다 | 같은 카드에서 그 모델을 지우고 다시 받는다 |
 | 다른 창에서 받는 중이에요 | 설정 앱에서 이미 같은 모델을 받고 있다 | 그쪽이 끝나길 기다리거나 그 창을 닫고 다시 시도한다 |
 
@@ -1115,9 +1132,9 @@ ls ~/.local/share/dbus-1/services/org.atit.unim.PopupService.service \
 <!-- @platform:windows -->
 **🪟 Windows**
 
-## 16-W. Windows 알려진 제한 (v0.4.0)
+## 16-W. Windows 알려진 제한 (v0.5.1)
 
-Windows 지원은 v0.4.0에서 새로 추가됐다. 아래는 릴리스 시점에 알려진 제한이며, **여기에 없는 증상은 아직 확인되지 않은 것**이다 — 겪는다면 제보 대상이다.
+Windows 지원은 v0.4.0에서 새로 추가됐다. 아래는 v0.5.1 시점에 알려진 제한이며, **여기에 없는 증상은 아직 확인되지 않은 것**이다 — 겪는다면 제보 대상이다.
 
 | 항목 | 상태 | 설명 |
 |------|------|------|
@@ -1126,8 +1143,9 @@ Windows 지원은 v0.4.0에서 새로 추가됐다. 아래는 릴리스 시점�
 | 콘솔·터미널 계열 앱 | ⚠️ 앱마다 다름 | 앱이 어떤 입력 방식을 쓰느냐에 따라 동작이 갈린다. 표준 텍스트 앱(메모장·Edge)이 기준 동작이다 |
 | 카카오톡·한글(한컴) 등 32비트 앱 | ✅ 지원 (제한적 검증) | 32비트 입력기(`unim_tsf32.dll`)를 함께 설치해 대응한다. 안 보이면 §2-W |
 | 32비트 앱에서의 개별 증상 | ❓ 미확인 | 한글 입력 자체는 확인됐으나, 앱별 세부 증상은 검증 범위 밖이다 |
+| 옛 입력 방식(IMM32) 앱의 단어 단위 조합 | ⚠️ 알려진 제한 | 카카오톡·한글(한컴)·텔레그램처럼 IMM32 로 입력받는 앱은 확정 단위가 「단어」여도 음절 단위로 조합한다. 그 경로는 조합 중 글자를 한 자만 다룬다 |
 | 트레이 아이콘 / 상주 인디케이터 | ❌ 없음 | Windows에서는 **언어바(입력 표시기)의 UNIM 버튼**이 그 역할을 한다 |
-| `unim-cli` 명령줄 도구 | ❌ 없음 | 설정은 설정 앱 또는 `%APPDATA%\unim\config.yaml` 직접 편집으로 한다 |
+| `unim-cli` 명령줄 도구 | ⚠️ 일부 | 0.5.1 부터 MSI 에 포함(시스템 PATH 등록). 설정 읽기·쓰기, 사전 관리, 한영 변환, `voice model` 명령은 되고, 데몬이 있어야 하는 명령(`trigger`·`commit-text`·`daemon`·`voice toggle/start/stop`)은 Windows 미지원 안내 후 끝난다 |
 | Microsoft Store(UWP) 같은 샌드박스 앱 | ⚠️ 알려진 제한 | 「모든 창이 한/영 상태 공유」(`mode_sharing: Global`, 기본값)의 공유 저장소를 열 수 없어, 그런 앱은 자기 한/영 상태를 따로 유지한다. 나머지 앱(관리자 권한 앱 포함)은 공유된다 |
 | 설정 변경의 즉시 반영 | ⚠️ 포커스 기준 | 데몬이 없어 설정을 밀어 주지 못한다. 입력할 앱을 한 번 벗어났다 돌아와야 반영된다. §10 참고 |
 | 리눅스 문서의 진단 명령 | ❌ 해당 없음 | `systemctl` · `journalctl` · `busctl` · `gsettings` · `im-config` 같은 명령과 `GTK_IM_MODULE` · `QT_IM_MODULE` · `XMODIFIERS` 환경 변수는 Windows에 존재하지 않는다 |

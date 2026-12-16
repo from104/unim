@@ -1,5 +1,5 @@
 Name:           unim
-Version:        0.5.0
+Version:        0.5.1
 Release:        1%{?dist}
 Summary:        Universal Next-generation Input Method Engine (Korean IME)
 Summary(ko):    범용 차세대 한글 입력기 엔진
@@ -462,6 +462,24 @@ fi
 # ─── Changelog ───────────────────────────────────────────────────────────────
 
 %changelog
+* Wed Dec 16 2026 from104 <from104@gmail.com> - 0.5.1-1
+- KDE Plasma 6 Wayland input through a new KWin input-method-v1 backend.
+- Windows MSI now ships unim-cli, Keymap Studio and typing practice;
+  per-app forced mode (app_rules) on Windows.
+- Voice input: sherpa-onnx engine and engine choice; Dolphin, Zipformer
+  Korean and PL-HFT dysarthric-speech models; voice split into four stages
+  so stop and cancel take effect at once.
+- Settings app split into topic pages; search covers every page; English
+  translation now bundled.
+- Keymap Studio and typing practice rewritten in Slint.
+- Sebeolsik 390/391 sun-arae batchim: ㄵ is typed ㄴ+ㄴ+ㅅ and ㄿ ㄹ+ㅂ+ㅎ.
+- Fixes: XIM composing jamo shown late and lost keys, composing text lost
+  on focus-out (Wayland), Flatpak/Snap IBus portal path, voice bar left
+  after switching input method on Windows.
+- Security and leak fixes across daemon, frontends and Windows TSF: input
+  contexts answer only their creator, password fields hidden from D-Bus,
+  debug logs no longer record keys, UWP apps cannot read private records.
+
 * Mon Dec 14 2026 from104 <from104@gmail.com> - 0.5.0-1
 - Voice input (Linux and Windows, optional unim-voice package): speech is
   recognized on this computer only and typed into the focused field.

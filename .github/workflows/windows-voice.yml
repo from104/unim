@@ -97,6 +97,22 @@ jobs:
       - name: cargo build (release, vulkan + dynamic-backends + sherpa)
         run: cargo build --release -p unim-voice --features vulkan,dynamic-backends,sherpa --locked
 
+      # dynamic-backends 빌드의 unim-voice.exe 는 transcribe.dll 을 불러야 뜨고, ggml 은
+      # 실행 파일 폴더에서 백엔드 DLL(ggml-*.dll)을 찾는다. 새로 빌드하면 -sys build.rs 가 DLL 을
+      # target/release 에 복사하지만, rust-cache 가 완전히 맞으면 build.rs 가 다시 돌지 않고 캐시는
+      # target/release 바로 아래 파일을 남기지 않아 DLL 이 없다. 그대로 실행하면 0xC0000135(DLL 없음,
+      # exit -1073741515)로 출력 없이 죽는다. 캐시에 남는 -sys 설치 위치(out/bin)에서 복사해 둔다.
+      - name: Restore transcribe DLLs next to unim-voice.exe
+        shell: pwsh
+        run: |
+          $bin = Get-ChildItem "target/release/build/transcribe-cpp-sys/*/out/bin" -Directory -ErrorAction SilentlyContinue |
+                 Where-Object { Test-Path (Join-Path $_.FullName "transcribe.dll") } |
+                 Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $bin) { throw "transcribe.dll 이 든 -sys out/bin 폴더가 없다" }
+          $dlls = Get-ChildItem $bin.FullName -Filter *.dll | Where-Object { $_.Name -match '^(transcribe|ggml.*)\.dll$' }
+          $dlls | Copy-Item -Destination "target/release" -Force
+          Write-Host "DLL $($dlls.Count)개를 $($bin.FullName) 에서 target/release 로 복사"
+
       - name: Check engines (transcribe-cpp + sherpa-onnx)
         shell: pwsh
         run: |

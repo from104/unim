@@ -191,7 +191,7 @@ li { margin: 0.35rem 0; }
 <body>
 <div class="wrap">
 <header class="topbar">
-  <span class="brand">UNIM 도움말 <span class="ver">v0.5.0</span></span>
+  <span class="brand">UNIM 도움말 <span class="ver">v0.5.1</span></span>
   <a class="langswitch" href="unim-help-en.html">English</a>
 </header>
 
@@ -283,7 +283,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#troubleshooting--빌드-실패">빌드 실패</a></li>
 <li><a href="#troubleshooting--진단-데이터-수집-이슈-보고-시-필수">진단 데이터 수집 (이슈 보고 시 필수)</a></li>
 <li><a href="#troubleshooting--더-읽을-거리">더 읽을 거리</a></li>
-<li><a href="#troubleshooting--16-w-windows-알려진-제한-v040">16-W. Windows 알려진 제한 (v0.4.0)</a></li>
+<li><a href="#troubleshooting--16-w-windows-알려진-제한-v051">16-W. Windows 알려진 제한 (v0.5.1)</a></li>
 </ol>
 </li>
 </ol>
@@ -364,7 +364,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <li>관리자 PowerShell 에서 <code>msiexec /x</code> (제품 코드는 위 두 방법이 알아서 처리하므로 보통 필요 없다)</li>
 </ul>
 <blockquote>
-<p><strong>음성 입력은 별도 제품이다.</strong> 설치했다면 <strong>설정 → 앱 → 설치된 앱</strong> 에서 <strong>UNIM Voice Input</strong> 을 따로 제거한다. UNIM 을 제거해도 함께 지워지지 않는다. 받아 둔 인식 모델(335MB~1.4GB)은 <code>%LOCALAPPDATA%\unim\models\</code> 에 남으니, 필요 없으면 그 폴더를 직접 지운다.</p>
+<p><strong>음성 입력은 별도 제품이다.</strong> 설치했다면 <strong>설정 → 앱 → 설치된 앱</strong> 에서 <strong>UNIM Voice Input</strong> 을 따로 제거한다. UNIM 을 제거해도 함께 지워지지 않는다. 받아 둔 인식 모델(76MB~1.4GB)은 <code>%LOCALAPPDATA%\unim\models\</code> 에 남으니, 필요 없으면 그 폴더를 직접 지운다.</p>
 </blockquote>
 <blockquote>
 <p><code>unregister-tsf.bat</code> 은 <strong>제거 도구가 아니다.</strong> 입력기 COM 등록만 해제하는 보조 스크립트라 파일과 설정은 그대로 남는다. 완전 제거는 위 세 방법을 쓴다.</p>
@@ -765,7 +765,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 </ul>
 </blockquote>
 <h6 id="user-guide--음성-입력-windows">음성 입력 (Windows)</h6>
-<p>Windows 에서도 리눅스와 같은 기능이다. 말한 내용을 <strong>이 컴퓨터 안에서만</strong> 인식해 입력 중인 칸에 넣고, 소리를 인터넷으로 보내지 않는다. 단, <strong>본 UNIM 과 별도의 선택 설치 파일</strong>이며 <strong>x64(AMD64) Windows 10/11 전용</strong>이다(ARM 용 Windows·32비트 Windows 는 지원하지 않는다). <code>unim-cli</code> 같은 리눅스 전용 도구는 Windows 에 없으니 설정 앱을 쓴다.</p>
+<p>Windows 에서도 리눅스와 같은 기능이다. 말한 내용을 <strong>이 컴퓨터 안에서만</strong> 인식해 입력 중인 칸에 넣고, 소리를 인터넷으로 보내지 않는다. 단, <strong>본 UNIM 과 별도의 선택 설치 파일</strong>이며 <strong>x64(AMD64) Windows 10/11 전용</strong>이다(ARM 용 Windows·32비트 Windows 는 지원하지 않는다). 설정은 설정 앱에서 한다. <code>unim-cli</code> 도 0.5.1 부터 Windows 에 들어 있어 모델 받기·설정 바꾸기는 되지만, 음성 켜기·끄기(<code>voice toggle/start/stop</code>)는 Windows 에서 안 되므로 단축키나 음성 막대를 쓴다.</p>
 <ol>
 <li><strong>UNIM 을 먼저 설치한다.</strong> 본 UNIM 이 없으면 음성 설치 파일은 안내만 띄우고 설치되지 않는다.</li>
 <li><a href="https://github.com/from104/unim/releases">Releases</a> 에서 <code>unim-voice-&lt;버전&gt;-x64.msi</code>(Vulkan 빌드)와 <code>SHA256SUMS-voice-msi</code> 를 받아 체크섬을 확인하고 MSI 를 실행한다. 한 줄 설치 <code>install.ps1</code> 은 설치 직전에 음성 입력도 설치할지 한 번 묻는다(기본 아니오). 묻지 않고 한 번에 하려면 PowerShell 에서 <code>$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex</code> 를 쓴다(<code>'0'</code> 이면 묻지 않고 제외. 본 UNIM 을 설치한 뒤 같은 검증을 거쳐 음성 MSI 도 설치하며, UAC 승인이 한 번 더 뜨며, 거부해도 본 UNIM 은 그대로 설치돼 있고 음성 입력만 건너뛴다).</li>
@@ -941,8 +941,11 @@ korean:
 <!-- screenshot: settings-voice -->
 <p>음성 입력을 지원하는 빌드에서만 사이드바에 나타나는 마지막 페이지다. 「음성 입력」 카드에서 인식 모델 파일을 받고 고른다. 단축키와 사용법은 <a href="#user-guide--44-자동-오타-교정-autotypefix">4.4</a>의 「음성 입력 토글 단축키 (리눅스)」·「음성 입력 (Windows)」 항목에 있다.</p>
 <h3 id="user-guide--511-자판-도구-keymap-studio--typing-practice">5.11 자판 도구 (Keymap Studio / Typing Practice)</h3>
-<p><strong>🪟 Windows 에는 아직 포함되지 않는다.</strong> 자판을 눈으로 보며 편집하는 도구(Keymap Studio)와 타자 연습 도구(Typing Practice)는 현재 리눅스 패키지에만 들어 있다. Windows 설치본(MSI)에는 입력기 본체·설정 창·팝업 렌더러만 담긴다.</p>
-<p>자판 <strong>선택</strong>은 Windows 에서도 설정 창의 「자판」 페이지에서 그대로 할 수 있다. 없는 것은 자판을 새로 만들거나 타자 연습을 하는 도구뿐이다.</p>
+<p><strong>🪟 0.5.1 부터 Windows 설치본(MSI)에도 들어 있다.</strong> 시작 메뉴의 <strong>UNIM Keymap Studio</strong>(자판을 눈으로 보며 편집)와 <strong>UNIM Typing Practice</strong>(타자 연습)로 연다. 화면과 기능은 리눅스판과 같다(아래 리눅스 절의 설명이 그대로 맞는다).</p>
+<ul>
+<li>Keymap Studio 가 저장한 사용자 자판은 <code>%APPDATA%\unim\layouts\</code> 에 놓이고, 설정 창의 「자판」 페이지에서 고른다. 가져오기·내보내기 창은 문서 폴더에서 열린다.</li>
+<li>Typing Practice 는 데몬 대신 UNIM 설정 파일에 적힌 자판으로 연습한다. 지문 파일은 Windows 공용 열기 창으로 고른다.</li>
+</ul>
 <hr />
 <h3 id="user-guide--6-키-매핑-치트시트">6. 키 매핑 치트시트</h3>
 <p><strong>🪟 Windows</strong></p>
@@ -1105,7 +1108,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <section class="doc" id="faq">
 <h2 id="faq--unim-faq-한국어">UNIM FAQ (한국어)</h2>
 <blockquote>
-<p>UNIM 0.5.0에 대해 사람들이 정말 자주 묻는 질문 모음.
+<p>UNIM 0.5.1에 대해 사람들이 정말 자주 묻는 질문 모음.
 답에는 항상 「왜 그렇게 동작하는지」를 한 줄 이상 곁들여, 단순 사실 전달이 아니라 다음 결정에 도움이 되도록 했다.</p>
 </blockquote>
 <hr />
@@ -1113,7 +1116,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <p><strong>🪟 Windows</strong> — Microsoft 한국어 IME, 날개셋, 새나루와 비교</p>
 <div class="tablewrap"><table><thead><tr><th>항목</th><th>UNIM</th><th>Microsoft 한국어 IME</th><th>날개셋 한글 입력기</th><th>새나루</th></tr></thead><tbody>
 <tr><td>배포</td><td>MSI 설치본</td><td>Windows 기본 내장</td><td>MSI 설치본</td><td>설치본</td></tr>
-<tr><td>최근 판</td><td>0.5.0 (2026)</td><td>Windows 와 함께 갱신</td><td>11.01 (2026-10)</td><td>1.1.0-p1 (2010) — 이후 새 판 없음</td></tr>
+<tr><td>최근 판</td><td>0.5.1 (2026)</td><td>Windows 와 함께 갱신</td><td>11.01 (2026-10)</td><td>1.1.0-p1 (2010) — 이후 새 판 없음</td></tr>
 <tr><td>소스 공개</td><td>✅ MIT, Rust</td><td>✗</td><td>—</td><td>✅</td></tr>
 <tr><td>입력 규격</td><td>TSF</td><td>—</td><td>TSF</td><td>—</td></tr>
 <tr><td>64비트 / 32비트 앱</td><td>✅ / ✅ (<code>unim_tsf32.dll</code>, Q30)</td><td>✅ / ✅ (OS 내장)</td><td>x64·x86·ARM64 설치본</td><td>—</td></tr>
@@ -1236,9 +1239,9 @@ New-Item -ItemType Directory -Force -Path "$env:APPDATA\unim\layouts"
 explorer "$env:APPDATA\unim\layouts"
 </code></pre>
 <ul>
-<li>명령줄 도구 <code>unim-cli</code> 는 <strong>Windows 설치본에 들어 있지 않다.</strong> 그래서 위의 <code>validate</code> / <code>set</code> 같은 CLI 검증·활성화 명령은 Windows에서 쓸 수 없다.</li>
+<li>0.5.1 부터 명령줄 도구 <code>unim-cli</code> 가 Windows 설치본에 들어 있다(설치 때 PATH 등록, 새 터미널부터). 위의 <code>unim-cli config layout validate</code> 로 검증하고 <code>set</code> 으로 고를 수 있다.</li>
 <li>자판 선택은 <strong>설정 창 → 「자판」 페이지</strong> 에서 한다.</li>
-<li>사용자 자판은 Windows 쪽에서 아직 손이 덜 탄 영역이다. 자판이 목록에 안 보이면 JSON 문법 오류일 가능성이 높으니, 리눅스 쪽에서 먼저 <code>unim-cli config layout validate</code> 로 검증한 파일을 가져오는 편이 확실하다.</li>
+<li>사용자 자판은 Windows 쪽에서 아직 손이 덜 탄 영역이다. 자판이 목록에 안 보이면 JSON 문법 오류일 가능성이 높으니, 먼저 <code>unim-cli config layout validate</code> 로 검증해 보는 편이 확실하다.</li>
 </ul>
 <p>스키마 상세는 <a href="https://github.com/from104/unim/blob/main/docs/archive/plans/LAYOUT_PROFILE_V1.md"><code>docs/archive/plans/LAYOUT_PROFILE_V1.md</code></a>.</p>
 <blockquote>
@@ -1303,7 +1306,7 @@ cargo --version              # 1.95.0 이상
 </tbody></table>
 </div>
 <p><code>chord_window_ms</code>를 0으로 설정하면 모아치기가 완전히 꺼진다.</p>
-<p><strong>🪟 Windows</strong> — <strong>설정 창 → 「자판」 페이지 → 모아치기 (모아 입력)</strong> 의 슬라이더로 조정한다. 명령줄 도구 <code>unim-cli</code> 는 Windows 설치본에 없으므로 CLI로는 못 바꾸고, 대신 <code>%APPDATA%\unim\config.yaml</code> 을 직접 고쳐도 된다(약 2초 뒤 반영).</p>
+<p><strong>🪟 Windows</strong> — <strong>설정 창 → 「자판」 페이지 → 모아치기 (모아 입력)</strong> 의 슬라이더로 조정한다. 0.5.1 부터는 <code>unim-cli config set</code> 으로도 바꿀 수 있고, <code>%APPDATA%\unim\config.yaml</code> 을 직접 고쳐도 된다(약 2초 뒤 반영).</p>
 <h3 id="faq--q20-키를-오래-누르면-글자가-여러-번-입력돼요">Q20. 키를 오래 누르면 글자가 여러 번 입력돼요.</h3>
 <p>손 떨림 등으로 키를 오래 누르고 있으면 운영체제가 같은 키를 빠르게 반복 입력한다(자동 반복). UNIM에는 이 반복을 데몬이 무시하는 <strong>조합키 자동반복 억제(접근성)</strong> 옵션이 있다. 억제 대상은 <strong>한/영 토글 키와 한글 모드의 문자 키</strong>이며, 백스페이스·방향키 같은 편집키와 영문 직접 입력의 반복은 그대로 둔다. 기본값은 꺼짐이라 켜기 전에는 동작이 바뀌지 않는다.</p>
 <p><strong>🪟 Windows</strong></p>
@@ -1336,7 +1339,7 @@ cargo --version              # 1.95.0 이상
 </li>
 <li>
 <p>그때까지 무결성 확인은 <strong>SHA256 대조</strong>로 한다. 릴리스에 함께 올라오는 <code>SHA256SUMS-msi</code> 의 값과 비교하면 된다.</p>
-<pre><code class="language-powershell">Get-FileHash .\unim-0.5.0-x64.msi -Algorithm SHA256
+<pre><code class="language-powershell">Get-FileHash .\unim-0.5.1-x64.msi -Algorithm SHA256
 </code></pre>
 </li>
 <li>
@@ -1361,7 +1364,7 @@ cargo --version              # 1.95.0 이상
 <pre><code class="language-powershell"># 먼저 내려받아 읽어 본 뒤 실행
 &amp; ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
 # 특정 버전 고정
-$env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+$env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 </code></pre>
 </li>
 </ol>
@@ -1422,8 +1425,8 @@ $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/m
 <div class="tablewrap"><table><thead><tr><th>항목</th><th>리눅스</th><th>Windows</th></tr></thead><tbody>
 <tr><td>설정 창</td><td>설정 앱 (<code>unim-settings</code>)</td><td>설정 앱 (<code>unim-settings.exe</code>) — 자판 / 입력 동작 / 키·전환 / 접근성 / 오타 교정 / 억제 단어 / 자동 교정 사전 / 한자 사용자 사전 / 알림 9페이지(음성 입력 지원 빌드는 음성 입력 포함 10페이지)</td></tr>
 <tr><td>설정 반영</td><td>데몬이 즉시 전파</td><td>설정 창에서 바꾸면 즉시, 파일을 직접 고치면 약 2초 뒤</td></tr>
-<tr><td>명령줄 도구 <code>unim-cli</code></td><td>있음</td><td><strong>없음</strong> (설치본에 포함되지 않음)</td></tr>
-<tr><td>자판 스튜디오 · 타자 연습</td><td>있음</td><td><strong>없음</strong></td></tr>
+<tr><td>명령줄 도구 <code>unim-cli</code></td><td>있음</td><td>있음 (0.5.1 부터, 데몬이 필요한 <code>trigger</code>·<code>commit-text</code>·<code>daemon</code>·<code>voice toggle/start/stop</code> 은 미지원)</td></tr>
+<tr><td>자판 스튜디오 · 타자 연습</td><td>있음</td><td>있음 (0.5.1 부터, 시작 메뉴)</td></tr>
 <tr><td>GNOME 확장</td><td>있음</td><td>해당 없음</td></tr>
 <tr><td>현재 모드 표시</td><td>트레이 인디케이터</td><td>작업표시줄 입력 표시 (<code>한</code> / <code>A</code>)</td></tr>
 </tbody></table>
@@ -1499,7 +1502,7 @@ $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/m
 <p>앱별로 되는 것과 안 되는 것은 <a href="#user-guide--앱별-차이">사용자 매뉴얼 §4.2 "앱별 차이"</a>에 표로 있다. 이 한계를 넘는 일(새 요청 방식 실측, 업스트림 패치 등)을 도울 수 있다면 <a href="https://github.com/from104/unim#%EC%95%8C%EB%A0%A4%EC%A7%84-%ED%95%9C%EA%B3%84%EC%99%80-%EB%8F%84%EC%9B%80-%EC%9A%94%EC%B2%AD">README — 알려진 한계와 도움 요청</a>을 본다.</p>
 <hr />
 <h3 id="faq--q38-음성-입력은-내-목소리를-어딘가로-보내나요-모델은-왜-따로-받나요">Q38. 음성 입력은 내 목소리를 어딘가로 보내나요? 모델은 왜 따로 받나요?</h3>
-<p><strong>아무것도 보내지 않는다.</strong> 음성 인식은 이 컴퓨터 안에서만 돌아간다. 말소리도, 받아 적은 글도 인터넷으로 나가지 않는다. 클라우드 인식 서비스를 쓰지 않으므로 계정도 필요 없다. 그래서 인식에 쓰는 모델 파일(약 335MB~1.4GB)을 컴퓨터에 두어야 하고, 이 파일이 패키지에 들어 있지 않아 <strong>처음 한 번만</strong> 인터넷에서 받는다. 받은 뒤에는 인터넷 없이도 된다.</p>
+<p><strong>아무것도 보내지 않는다.</strong> 음성 인식은 이 컴퓨터 안에서만 돌아간다. 말소리도, 받아 적은 글도 인터넷으로 나가지 않는다. 클라우드 인식 서비스를 쓰지 않으므로 계정도 필요 없다. 그래서 인식에 쓰는 모델 파일(약 76MB~1.4GB)을 컴퓨터에 두어야 하고, 이 파일이 패키지에 들어 있지 않아 <strong>처음 한 번만</strong> 인터넷에서 받는다. 받은 뒤에는 인터넷 없이도 된다.</p>
 <ul>
 <li>
 <p><strong>어떤 모델을 받나</strong>: 별도 그래픽카드가 있으면 Cohere Transcribe 2.0(약 1.4GB, Apache-2.0), CPU 나 내장 그래픽뿐이면 Cohere Transcribe 2.0 Nano(약 335MB, Apache-2.0)가 권장이다. 설정 앱이 알맞은 쪽에 「권장」 표시를 붙인다.</p>
@@ -1717,7 +1720,7 @@ taskkill /f /im ctfmon.exe
 <h3 id="troubleshooting--8-autotypefix가-작동-안-함">8. "AutoTypeFix가 작동 안 함"</h3>
 <h4 id="troubleshooting--진단-2">진단</h4>
 <p><strong>🪟 Windows</strong></p>
-<p>Windows에는 <code>unim-cli</code>가 없다. 설정 앱으로 확인한다.</p>
+<p>설정 앱으로 확인한다(0.5.1 부터는 <code>unim-cli config show</code> 로도 볼 수 있다).</p>
 <ol>
 <li>시작 메뉴 → <strong>UNIM</strong> → <strong>UNIM Settings</strong> (또는 언어바 UNIM 버튼 → 메뉴 → <code>설정</code>)</li>
 <li><strong>오타 교정</strong> 페이지에서 마스터 토글과 순방향/역방향 사용 여부를 본다.</li>
@@ -1846,12 +1849,12 @@ taskkill /f /im ctfmon.exe
 <h3 id="troubleshooting--15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다">15-1. "음성 모델이 없어요"가 뜨거나 모델 받기가 실패한다</h3>
 <p><strong>🪟 Windows</strong> (별도 음성 설치 파일 <code>unim-voice-&lt;버전&gt;-x64.msi</code> 가 있어야 한다)</p>
 <p><strong>증상</strong>: 음성 입력을 켰더니 음성 막대에 「음성 모델이 없어요 / 눌러서 설정에서 받기」가 뜬다. 또는 모델을 받다가 오류가 난다.</p>
-<p><strong>해결</strong>: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「음성 입력」 페이지의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 cohere-transcribe-2.0-nano 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 <a href="#user-guide--음성-입력-windows">사용자 매뉴얼 — 음성 입력 (Windows)</a>에 있다. <code>unim-cli</code> 명령은 Windows 에 없으니 설정 앱을 쓴다.</p>
+<p><strong>해결</strong>: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「음성 입력」 페이지의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 cohere-transcribe-2.0-nano 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 <a href="#user-guide--음성-입력-windows">사용자 매뉴얼 — 음성 입력 (Windows)</a>에 있다. (0.5.1 부터는 <code>unim-cli voice model download &lt;id&gt;</code> 로도 받을 수 있다.)</p>
 <p>받기가 실패하면 설정 앱이 아래 문구를 보여 준다. 뜻은 리눅스와 같다.</p>
 <div class="tablewrap"><table><thead><tr><th>문구</th><th>원인</th><th>해결</th></tr></thead><tbody>
 <tr><td>인터넷에 연결하지 못했어요</td><td>네트워크가 끊겼다</td><td>연결을 확인하고 「받기…」 를 다시 누른다. 이어 받는다</td></tr>
 <tr><td>서버가 거절했어요 (HTTP …)</td><td>Hugging Face 쪽 일시 장애나 접속 제한</td><td>잠시 뒤 다시 시도한다. 계속되면 <a href="https://github.com/from104/unim/issues">GitHub Issues</a> 로 알려 달라</td></tr>
-<tr><td>디스크 공간이 모자라요</td><td><code>%LOCALAPPDATA%</code> 가 있는 드라이브의 여유가 모자란다(모델 약 335MB~1.4GB)</td><td>안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다</td></tr>
+<tr><td>디스크 공간이 모자라요</td><td><code>%LOCALAPPDATA%</code> 가 있는 드라이브의 여유가 모자란다(모델 약 76MB~1.4GB)</td><td>안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다</td></tr>
 <tr><td>받은 파일이 손상됐어요</td><td>체크섬이 맞지 않는다</td><td>같은 카드에서 그 모델을 지우고 다시 받는다</td></tr>
 <tr><td>다른 창에서 받는 중이에요</td><td>설정 앱에서 이미 같은 모델을 받고 있다</td><td>그쪽이 끝나길 기다리거나 그 창을 닫고 다시 시도한다</td></tr>
 </tbody></table>
@@ -1901,16 +1904,17 @@ copy "%APPDATA%\unim\config.yaml" "%USERPROFILE%\Desktop\unim-report-config.yaml
 </ul>
 <hr />
 <p><strong>🪟 Windows</strong></p>
-<h3 id="troubleshooting--16-w-windows-알려진-제한-v040">16-W. Windows 알려진 제한 (v0.4.0)</h3>
-<p>Windows 지원은 v0.4.0에서 새로 추가됐다. 아래는 릴리스 시점에 알려진 제한이며, <strong>여기에 없는 증상은 아직 확인되지 않은 것</strong>이다 — 겪는다면 제보 대상이다.</p>
+<h3 id="troubleshooting--16-w-windows-알려진-제한-v051">16-W. Windows 알려진 제한 (v0.5.1)</h3>
+<p>Windows 지원은 v0.4.0에서 새로 추가됐다. 아래는 v0.5.1 시점에 알려진 제한이며, <strong>여기에 없는 증상은 아직 확인되지 않은 것</strong>이다 — 겪는다면 제보 대상이다.</p>
 <div class="tablewrap"><table><thead><tr><th>항목</th><th>상태</th><th>설명</th></tr></thead><tbody>
 <tr><td>일부 앱에서 조합 끊김·직전 글자 삭제</td><td>⚠️ 알려진 제한</td><td>앱이 조합 문자열을 직접 그리지 않을 때 쓰이는 Windows 호환 계층(CUAS)의 동작 차이. UNIM이 폴백으로 대응하지만 모든 앱에서 완전하지는 않다. §3-W 참고</td></tr>
 <tr><td>Windows Defender가 <code>unim_tsf.dll</code>을 트로이목마로 오판 (<code>*.B!ml</code> ML 휴리스틱)</td><td>⚠️ 알려진 오탐</td><td>바이너리에 후킹·인젝션 API 없음 — 원인은 실제 행위가 아니라 무서명 DLL + 공란 <code>VERSIONINFO</code>. 서명·메타데이터 정비는 다음 릴리스 예정. §4-W 참고</td></tr>
 <tr><td>콘솔·터미널 계열 앱</td><td>⚠️ 앱마다 다름</td><td>앱이 어떤 입력 방식을 쓰느냐에 따라 동작이 갈린다. 표준 텍스트 앱(메모장·Edge)이 기준 동작이다</td></tr>
 <tr><td>카카오톡·한글(한컴) 등 32비트 앱</td><td>✅ 지원 (제한적 검증)</td><td>32비트 입력기(<code>unim_tsf32.dll</code>)를 함께 설치해 대응한다. 안 보이면 §2-W</td></tr>
 <tr><td>32비트 앱에서의 개별 증상</td><td>❓ 미확인</td><td>한글 입력 자체는 확인됐으나, 앱별 세부 증상은 검증 범위 밖이다</td></tr>
+<tr><td>옛 입력 방식(IMM32) 앱의 단어 단위 조합</td><td>⚠️ 알려진 제한</td><td>카카오톡·한글(한컴)·텔레그램처럼 IMM32 로 입력받는 앱은 확정 단위가 「단어」여도 음절 단위로 조합한다. 그 경로는 조합 중 글자를 한 자만 다룬다</td></tr>
 <tr><td>트레이 아이콘 / 상주 인디케이터</td><td>❌ 없음</td><td>Windows에서는 <strong>언어바(입력 표시기)의 UNIM 버튼</strong>이 그 역할을 한다</td></tr>
-<tr><td><code>unim-cli</code> 명령줄 도구</td><td>❌ 없음</td><td>설정은 설정 앱 또는 <code>%APPDATA%\unim\config.yaml</code> 직접 편집으로 한다</td></tr>
+<tr><td><code>unim-cli</code> 명령줄 도구</td><td>⚠️ 일부</td><td>0.5.1 부터 MSI 에 포함(시스템 PATH 등록). 설정 읽기·쓰기, 사전 관리, 한영 변환, <code>voice model</code> 명령은 되고, 데몬이 있어야 하는 명령(<code>trigger</code>·<code>commit-text</code>·<code>daemon</code>·<code>voice toggle/start/stop</code>)은 Windows 미지원 안내 후 끝난다</td></tr>
 <tr><td>Microsoft Store(UWP) 같은 샌드박스 앱</td><td>⚠️ 알려진 제한</td><td>「모든 창이 한/영 상태 공유」(<code>mode_sharing: Global</code>, 기본값)의 공유 저장소를 열 수 없어, 그런 앱은 자기 한/영 상태를 따로 유지한다. 나머지 앱(관리자 권한 앱 포함)은 공유된다</td></tr>
 <tr><td>설정 변경의 즉시 반영</td><td>⚠️ 포커스 기준</td><td>데몬이 없어 설정을 밀어 주지 못한다. 입력할 앱을 한 번 벗어났다 돌아와야 반영된다. §10 참고</td></tr>
 <tr><td>리눅스 문서의 진단 명령</td><td>❌ 해당 없음</td><td><code>systemctl</code> · <code>journalctl</code> · <code>busctl</code> · <code>gsettings</code> · <code>im-config</code> 같은 명령과 <code>GTK_IM_MODULE</code> · <code>QT_IM_MODULE</code> · <code>XMODIFIERS</code> 환경 변수는 Windows에 존재하지 않는다</td></tr>

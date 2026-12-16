@@ -1442,12 +1442,21 @@ impl ITfTextInputProcessorEx_Impl for UnimTextService_Impl {
             } else {
                 unim::config::ContentPurpose::Normal
             };
-            let is_korean = {
-                let mut engine = self.engine.lock().unwrap();
-                engine.set_content_purpose(purpose);
-                engine.input_category() == InputCategory::Korean
-            };
-            // 목적 전환이 한/영을 바꿨을 수 있다(비밀번호 칸 → 영문 강제) — 표시기를 다시 맞춘다.
+            self.engine.lock().unwrap().set_content_purpose(purpose);
+            // 앱별 기본 모드도 같은 이유로 여기서 본다 — 새로 켠 앱의 첫 칸은 OnSetFocus 없이
+            // 활성화되므로 그 칸에서 규칙이 빠지고 다른 창에 갔다 와야 적용됐다(VM 실측 2026-12-16,
+            // unim-settings.exe 영문 규칙). OnSetFocus 와 같은 순서: 밀린 설정 리로드 → Global 채택 →
+            // 규칙(채택이 맞춘 순번을 규칙이 기억해야 다음 포커스의 채택이 규칙을 덮지 않는다).
+            if self.config.lock().unwrap().engine.mode_sharing
+                == unim::config::ModeSharingMode::Global
+            {
+                self.maybe_reload_config(true);
+            }
+            self.adopt_shared_mode(true);
+            self.apply_app_rule_once();
+            let is_korean =
+                self.engine.lock().unwrap().input_category() == InputCategory::Korean;
+            // 목적 전환·채택·규칙이 한/영을 바꿨을 수 있다(비밀번호 칸 → 영문 강제) — 표시기를 다시 맞춘다.
             crate::compartment::sync_keyboard_mode(thread_mgr, tid, is_korean);
             if crate::voice_commit::enabled() {
                 self.voice_on_focus(Some(&doc), unsafe { GetFocus() }, is_password);

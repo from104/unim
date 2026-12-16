@@ -5,10 +5,10 @@
   빌드(.github/workflows/windows-voice.yml 이 그대로 한다):
     1) pwsh scripts\ci\gen-voice-wxi.ps1 -DllDir 스테이지폴더 -Out voice-dlls.wxi
        (transcribe.dll 과 ggml 계열 DLL 을 훑어 컴포넌트 조각을 만든다)
-    2) candle.exe -arch x64 -ext WixUtilExtension -dVoiceVersion=0.5.0
+    2) candle.exe -arch x64 -ext WixUtilExtension -dVoiceVersion=0.5.1
                   -dVOICE_STAGE=스테이지폴더 -dVoiceDllsWxi=voice-dlls.wxi
                   -out unim-voice.wixobj installer\wix\unim-voice.wxs
-    3) light.exe -sval -ext WixUtilExtension -out dist\unim-voice-0.5.0-x64.msi unim-voice.wixobj
+    3) light.exe -sval -ext WixUtilExtension -out dist\unim-voice-0.5.1-x64.msi unim-voice.wixobj
 
   설계 메모(docs 계획 W7):
     - 자체 UpgradeCode. 본 MSI 와 서로 독립으로 설치, 업그레이드, 제거된다.
