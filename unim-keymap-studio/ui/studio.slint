@@ -1,0 +1,1421 @@
+// UNIM 키맵 스튜디오 — 한글·영문 자판 보기·편집 (Slint).
+//
+// 구조: 머리줄(자판 선택·저장·도움말·설정·메뉴) + 탭 단추 줄 + 네 탭(기본·자판·조합·확장).
+// 대화상자는 창 안 모달 덮개(DialogFrame)로 그린다. 한 번에 하나만 열린다(dialog 값).
+// 화면 상태는 전부 Rust(app.rs)가 채우고, 사용자 동작은 콜백으로 Rust 에 넘긴다.
+// 입력 칸은 `text <=> 속성` 양방향 묶음이라 Rust 가 값을 넣어도 edited 콜백이 돌지 않는다.
+
+import {
+    Button, ComboBox, LineEdit, Switch, ScrollView, Palette
+} from "std-widgets.slint";
+import { Tokens, Card, IconButton, ListRow, EmptyRow, ActionRow, Field, DialogFrame } from "widgets.slint";
+import { KeyCap, KeyboardView } from "keyboard.slint";
+
+export { KeyCap }
+
+// 자판 선택 목록 한 줄. kind: 0=언어 제목, 1=출처 묶음(빌트인/사용자), 2=자판, 3=(없음).
+export struct DropRow {
+    kind: int,
+    text: string,
+    sub: string,
+    badge: string,
+    name: string,
+    section: int,
+    expanded: bool,
+}
+
+export struct ComboRow {
+    text: string,
+    idx: int,
+}
+
+export struct MetaRow {
+    key: string,
+    title: string,
+    summary: string,
+}
+
+export struct RuleSetRow {
+    name: string,
+    active: bool,
+    expanded: bool,
+    combos: [ComboRow],
+    metas: [MetaRow],
+}
+
+// 대화상자 번호.
+export global Dlg {
+    out property <int> none: 0;
+    out property <int> save-as: 1;
+    out property <int> key-edit: 2;
+    out property <int> combo: 3;
+    out property <int> rule-set: 4;
+    out property <int> key-meta: 5;
+    out property <int> help: 6;
+    out property <int> guard: 7;
+    out property <int> new-profile: 8;
+    out property <int> duplicate: 9;
+}
+
+component TabButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback clicked();
+    height: 34px;
+    min-width: txt.preferred-width + 32px;
+    border-radius: 8px;
+    background: root.selected ? Palette.accent-background
+        : ta.has-hover ? Palette.foreground.with-alpha(0.07) : transparent;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    txt := Text {
+        text: root.text;
+        font-size: Tokens.font-body;
+        font-weight: root.selected ? 700 : 500;
+        color: root.selected ? Palette.accent-foreground : Palette.foreground;
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component MenuItem inherits Rectangle {
+    in property <string> text;
+    in property <string> accel;
+    in property <bool> highlighted;
+    callback clicked();
+    height: 34px;
+    border-radius: 6px;
+    background: (ta.has-hover || root.highlighted) ? Palette.foreground.with-alpha(0.08) : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: Tokens.space-3;
+        padding-right: Tokens.space-3;
+        spacing: Tokens.space-6;
+        Text {
+            text: root.text;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            font-size: Tokens.font-body;
+            color: Palette.foreground;
+        }
+        Text {
+            text: root.accel;
+            vertical-alignment: center;
+            font-size: Tokens.font-caption;
+            color: Tokens.caption-color;
+        }
+    }
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+component MenuSeparator inherits Rectangle {
+    height: 9px;
+    Rectangle {
+        height: 1px;
+        background: Palette.border;
+    }
+}
+
+component Caption inherits Text {
+    font-size: Tokens.font-caption;
+    color: Tokens.caption-color;
+    wrap: word-wrap;
+}
+
+component LabeledCombo inherits HorizontalLayout {
+    in property <string> label;
+    in property <[string]> model;
+    in-out property <int> current-index;
+    in property <bool> enabled: true;
+    callback selected(int);
+    spacing: Tokens.space-3;
+    Text {
+        text: root.label;
+        vertical-alignment: center;
+        horizontal-stretch: 1;
+        font-size: Tokens.font-body;
+        color: root.enabled ? Palette.foreground : Palette.foreground.with-alpha(0.4);
+    }
+    ComboBox {
+        min-width: 180px;
+        model: root.model;
+        enabled: root.enabled;
+        current-index <=> root.current-index;
+        selected => { root.selected(self.current-index); }
+    }
+}
+
+component LabeledSwitch inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> hint;
+    in-out property <bool> checked;
+    callback toggled(bool);
+    spacing: Tokens.space-3;
+    VerticalLayout {
+        alignment: center;
+        horizontal-stretch: 1;
+        Text {
+            text: root.label;
+            font-size: Tokens.font-body;
+            color: Palette.foreground;
+            wrap: word-wrap;
+        }
+        if root.hint != "": Caption { text: root.hint; }
+    }
+    VerticalLayout {
+        alignment: center;
+        Switch {
+            checked <=> root.checked;
+            accessible-label: root.label;
+            toggled => { root.toggled(self.checked); }
+        }
+    }
+}
+
+export component StudioWindow inherits Window {
+    title: root.window-title;
+    // 창·작업표시줄 아이콘 — 리눅스 .desktop 과 같은 앱별 아트웍(Windows exe 리소스와 동일).
+    icon: @image-url("../../data/icons/io.github.from104.unim.KeymapStudio.svg");
+    preferred-width: 1024px;
+    preferred-height: 720px;
+    min-width: 760px;
+    min-height: 520px;
+    background: Palette.background;
+    default-font-family: root.ui-font-family;
+    init => { Tokens.window-width = root.width; }
+    changed width => { Tokens.window-width = root.width; }
+
+    in property <string> ui-font-family;
+    in property <string> mono-font-family: "monospace";
+    in property <string> window-title: @tr("UNIM 키맵 스튜디오");
+
+    // ── 머리줄 ──
+    in property <string> subtitle;
+    in property <string> dropdown-label: @tr("자판");
+    in property <bool> has-editor;
+    in property <bool> is-builtin;
+    in property <bool> is-korean: true;
+    in property <[DropRow]> drop-rows;
+    in-out property <int> current-tab: 0;
+
+    // ── 알림(토스트) ──
+    in property <string> toast-text;
+    in property <bool> toast-visible;
+
+    // ── 기본 탭 ──
+    in-out property <int> b-lang;
+    in-out property <string> b-type;
+    in-out property <string> b-name;
+    in-out property <string> b-disp-ko;
+    in-out property <string> b-disp-en;
+    in-out property <string> b-inherits;
+    in-out property <string> b-author;
+    in-out property <string> b-version;
+    in-out property <string> b-license;
+    in-out property <string> b-desc-ko;
+    in-out property <string> b-desc-en;
+    in-out property <string> b-tags;
+    in-out property <bool> b-moachigi;
+
+    // ── 자판 탭 ──
+    in property <[KeyCap]> keys;
+    in property <length> board-width;
+    in property <length> board-height;
+    in property <int> sel-row: -1;
+    in property <int> sel-col: -1;
+    in property <int> focus-row: 1;
+    in property <int> focus-col: 0;
+
+    // ── 조합 탭 ──
+    in property <[ComboRow]> cho-combos;
+    in property <[ComboRow]> jung-combos;
+    in property <[ComboRow]> jong-combos;
+
+    // ── 확장 탭 ──
+    in property <bool> override-active;
+    in property <[RuleSetRow]> rule-sets;
+    in property <[MetaRow]> global-metas;
+
+    // ── 자모 목록(키 편집 도우미) ──
+    in property <[string]> jamo-cho;
+    in property <[string]> jamo-jung;
+    in property <[string]> jamo-jong;
+
+    // ── 대화상자 ──
+    in-out property <int> dialog: 0;
+    // 다른 이름으로 저장
+    in-out property <string> sa-text;
+    in property <string> sa-hint;
+    in property <bool> sa-ok;
+    in property <string> sa-path;
+    // 키 편집
+    in property <string> ke-title;
+    in-out property <string> ke-upper;
+    in-out property <string> ke-lower;
+    in property <bool> ke-readonly;
+    in property <bool> ke-is-2bul;
+    in property <bool> ke-helper;
+    in-out property <int> ke-scope: 0;
+    in-out property <int> ke-jamo: 0;
+    // 조합 편집
+    in property <bool> cd-is-add;
+    in property <bool> cd-show-scope;
+    in-out property <int> cd-scope;
+    in property <[string]> cd-first-model;
+    in property <[string]> cd-second-model;
+    in property <[string]> cd-result-model;
+    in-out property <int> cd-first;
+    in-out property <int> cd-second;
+    in-out property <int> cd-result;
+    // 규칙 세트
+    in property <bool> rs-is-add;
+    in-out property <string> rs-name;
+    in-out property <string> rs-desc-ko;
+    in-out property <string> rs-desc-en;
+    in-out property <bool> rs-active;
+    // 키 메타
+    in-out property <string> km-key;
+    in-out property <int> km-vch;
+    in-out property <bool> km-ctx-on;
+    in-out property <int> km-when;
+    in-out property <string> km-to;
+    in-out property <string> km-fallback;
+    in property <string> km-problem;
+    // 새 자판 / 복제
+    in-out property <string> np-name;
+    in-out property <int> np-lang;
+    in-out property <string> np-type;
+    in-out property <string> dp-name;
+
+    // ── 콜백 ──
+    // 메뉴·단축키 동작: new, duplicate, save, save-as, export, import, revert, folder, help, settings
+    callback action(string);
+    callback profile-picked(string);
+    callback drop-toggle(int);
+    // 자판 목록 키보드 이동: (현재 줄, 방향) → 다음 선택 가능 줄.
+    callback drop-move(int, int) -> int;
+    // 목록 줄 i 의 위쪽 위치(목록 맨 위 기준). 키보드 이동 때 스크롤을 맞춘다.
+    pure callback drop-row-top(int) -> length;
+    // 현재 자판의 목록 줄(펼쳐 보일 때 커서 시작점).
+    in property <int> drop-current: -1;
+    callback basic-edited(string, string);
+    callback basic-lang(int);
+    callback basic-moachigi(bool);
+    callback key-activated(int, int);
+    callback key-move(int, int);
+    callback combo-add(int);
+    callback combo-edit(int, int);
+    callback combo-remove(int, int);
+    callback rs-add();
+    callback rs-edit(string);
+    callback rs-remove(string);
+    callback rs-toggle(string, bool);
+    callback rs-expand(string, bool);
+    callback rs-combo-add(string);
+    callback rs-combo-edit(string, int);
+    callback rs-combo-remove(string, int);
+    // 키 메타: 규칙 세트 이름(빈 문자열 = 전역)
+    callback meta-add(string);
+    callback meta-edit(string, string);
+    callback meta-remove(string, string);
+    callback dialog-ok();
+    callback dialog-cancel();
+    callback dialog-extra();
+    callback sa-changed(string);
+    callback km-changed();
+    callback cd-scope-changed(int);
+
+    // 대화상자를 닫고 단축키가 다시 먹도록 포커스를 창으로 돌린다.
+    public function close-dialog() {
+        root.dialog = 0;
+        if root.current-tab == 1 {
+            root.kb-focus-request += 1;
+        } else {
+            main-fs.focus();
+        }
+    }
+    public function focus-main() { main-fs.focus(); }
+    // 팝업이 닫힌 뒤 단축키가 먹도록 포커스를 되돌린다(대화상자가 열렸으면 그쪽이 가진다).
+    function refocus-if-idle() {
+        if root.dialog != 0 { return; }
+        if root.current-tab == 1 { root.kb-focus-request += 1; } else { main-fs.focus(); }
+    }
+
+    property <[string]> lang-model: [@tr("한글"), @tr("영문")];
+    property <[string]> scope-all: [@tr("초성 (Cho)"), @tr("중성 (Jung)"), @tr("종성 (Jong)")];
+    property <[string]> scope-2bul: [@tr("초성 (Cho)"), @tr("중성 (Jung)")];
+    property <[string]> ke-jamo-model: root.ke-scope == 0 ? root.jamo-cho : root.ke-scope == 1 ? root.jamo-jung : root.jamo-jong;
+    property <length> header-height: 52px;
+    property <int> kb-focus-request: 0;
+    property <int> drop-cursor: -1;
+    property <int> menu-cursor: 0;
+    property <[string]> menu-actions: ["new", "duplicate", "revert", "export", "import", "folder", "help"];
+
+    function open-dropdown() {
+        if root.dialog != 0 { return; }
+        root.drop-cursor = root.drop-current;
+        drop-popup.show();
+        root.ensure-drop-visible();
+    }
+    property <length> drop-top;
+    property <length> drop-vy;
+    property <length> drop-popup-h: min(520px, root.height - root.header-height - 16px);
+    property <length> drop-h;
+    function ensure-drop-visible() {
+        if root.drop-cursor < 0 { return; }
+        root.drop-top = root.drop-row-top(root.drop-cursor);
+        root.drop-h = root.drop-rows[root.drop-cursor].kind == 0 ? 30px
+            : root.drop-rows[root.drop-cursor].kind == 2 ? 46px : 36px;
+        // 맨 위 선택 줄이면 그 위 언어 제목까지 보이게 끝까지 올린다.
+        if root.drop-top + root.drop-vy < 0px { root.drop-vy = root.drop-top < 80px ? 0px : -root.drop-top; }
+        if root.drop-top + root.drop-h + root.drop-vy > root.drop-popup-h {
+            root.drop-vy = root.drop-popup-h - root.drop-top - root.drop-h - Tokens.space-2;
+        }
+    }
+    function activate-drop-row(i: int) {
+        if i < 0 || i >= root.drop-rows.length { return; }
+        if root.drop-rows[i].kind == 1 { root.drop-toggle(root.drop-rows[i].section); }
+        if root.drop-rows[i].kind == 2 {
+            root.profile-picked(root.drop-rows[i].name);
+            drop-popup.close();
+            root.refocus-if-idle();
+        }
+    }
+
+    // 숨겨진 탭(조합·확장)이 선택돼 있으면 기본 탭으로 돌린다.
+    changed is-korean => {
+        if !root.is-korean && root.current-tab >= 2 { root.current-tab = 0; }
+    }
+    // 탭을 바꾸면 포커스를 가진 위젯이 사라지므로 창으로 되돌린다(자판 탭은 보드가 직접 잡는다).
+    changed current-tab => {
+        if root.dialog == 0 && root.current-tab != 1 { main-fs.focus(); }
+    }
+
+    function shortcut(e: KeyEvent) -> bool {
+        if e.text == Key.F1 { root.action("help"); return true; }
+        if !e.modifiers.control || e.modifiers.alt || e.modifiers.meta { return false; }
+        // 한글 입력 상태에서는 Ctrl 과 함께 자모가 올 수 있다.
+        if (e.text == "s" || e.text == "S" || e.text == "ㄴ") && e.modifiers.shift { root.action("save-as"); return true; }
+        if e.text == "s" || e.text == "S" || e.text == "ㄴ" { root.action("save"); return true; }
+        if e.modifiers.shift { return false; }
+        if e.text == "n" || e.text == "N" || e.text == "ㅜ" { root.action("new"); return true; }
+        if e.text == "d" || e.text == "D" || e.text == "ㅇ" { root.action("duplicate"); return true; }
+        if e.text == "e" || e.text == "E" || e.text == "ㄷ" { root.action("export"); return true; }
+        if e.text == "i" || e.text == "I" || e.text == "ㅑ" { root.action("import"); return true; }
+        if e.text == "1" { root.current-tab = 0; return true; }
+        if e.text == "2" { root.current-tab = 1; return true; }
+        if e.text == "3" && root.is-korean { root.current-tab = 2; return true; }
+        if e.text == "4" && root.is-korean { root.current-tab = 3; return true; }
+        false
+    }
+
+    main-fs := FocusScope {
+        key-pressed(e) => {
+            if root.dialog != 0 {
+                if e.text == Key.Escape { root.dialog-cancel(); return accept; }
+                return reject;
+            }
+            if root.shortcut(e) { return accept; }
+            reject
+        }
+
+        // ── 본문 ──
+        VerticalLayout {
+            Rectangle { height: root.header-height; }
+            // 탭 단추 줄
+            HorizontalLayout {
+                padding-left: Tokens.space-4;
+                padding-right: Tokens.space-4;
+                padding-top: Tokens.space-2;
+                padding-bottom: Tokens.space-2;
+                spacing: Tokens.space-1;
+                alignment: center;
+                TabButton { text: @tr("기본"); selected: root.current-tab == 0; clicked => { root.current-tab = 0; } }
+                TabButton { text: @tr("tab" => "자판"); selected: root.current-tab == 1; clicked => { root.current-tab = 1; } }
+                if root.is-korean: TabButton { text: @tr("조합"); selected: root.current-tab == 2; clicked => { root.current-tab = 2; } }
+                if root.is-korean: TabButton { text: @tr("확장"); selected: root.current-tab == 3; clicked => { root.current-tab = 3; } }
+            }
+            Rectangle { height: 1px; background: Palette.border; }
+
+            Rectangle {
+                vertical-stretch: 1;
+
+                // ── 기본 탭 ──
+                if root.current-tab == 0: ScrollView {
+                    VerticalLayout {
+                        padding: Tokens.space-6;
+                        spacing: Tokens.space-4;
+                        alignment: start;
+                        if root.is-builtin: Rectangle {
+                            background: Palette.accent-background.with-alpha(Tokens.is-dark ? 0.22 : 0.12);
+                            border-radius: Tokens.radius-chip;
+                            HorizontalLayout {
+                                padding: Tokens.space-3;
+                                Text {
+                                    text: @tr("빌트인 자판입니다 — 편집 후 '다른 이름으로 저장'으로만 보관됩니다");
+                                    wrap: word-wrap;
+                                    font-size: Tokens.font-body;
+                                    color: Palette.foreground;
+                                }
+                            }
+                        }
+                        Card {
+                            title: @tr("언어 및 종류");
+                            LabeledCombo {
+                                label: @tr("언어");
+                                model: root.lang-model;
+                                enabled: root.has-editor;
+                                current-index <=> root.b-lang;
+                                selected(i) => { root.basic-lang(i); }
+                            }
+                            Field {
+                                label: @tr("자판 유형 (예 2bul, 3bul, qwerty)");
+                                enabled: root.has-editor;
+                                text <=> root.b-type;
+                                edited(t) => { root.basic-edited("type", t); }
+                            }
+                        }
+                        Card {
+                            title: @tr("이름과 표시");
+                            Field {
+                                label: @tr("식별자 (name)");
+                                enabled: root.has-editor && !root.is-builtin;
+                                text <=> root.b-name;
+                                edited(t) => { root.basic-edited("name", t); }
+                            }
+                            Field {
+                                label: @tr("표시 이름 (한국어)");
+                                enabled: root.has-editor;
+                                text <=> root.b-disp-ko;
+                                edited(t) => { root.basic-edited("display-ko", t); }
+                            }
+                            Field {
+                                label: @tr("표시 이름 (English)");
+                                enabled: root.has-editor;
+                                text <=> root.b-disp-en;
+                                edited(t) => { root.basic-edited("display-en", t); }
+                            }
+                            Field {
+                                label: @tr("상속 자판 (inherits)");
+                                enabled: root.has-editor;
+                                text <=> root.b-inherits;
+                                edited(t) => { root.basic-edited("inherits", t); }
+                            }
+                        }
+                        Card {
+                            title: @tr("메타데이터");
+                            Field {
+                                label: @tr("저자");
+                                enabled: root.has-editor;
+                                text <=> root.b-author;
+                                edited(t) => { root.basic-edited("author", t); }
+                            }
+                            Field {
+                                label: @tr("버전");
+                                enabled: root.has-editor;
+                                text <=> root.b-version;
+                                edited(t) => { root.basic-edited("version", t); }
+                            }
+                            Field {
+                                label: @tr("라이선스");
+                                enabled: root.has-editor;
+                                text <=> root.b-license;
+                                edited(t) => { root.basic-edited("license", t); }
+                            }
+                            Field {
+                                label: @tr("설명 (한국어)");
+                                enabled: root.has-editor;
+                                text <=> root.b-desc-ko;
+                                edited(t) => { root.basic-edited("desc-ko", t); }
+                            }
+                            Field {
+                                label: @tr("설명 (English)");
+                                enabled: root.has-editor;
+                                text <=> root.b-desc-en;
+                                edited(t) => { root.basic-edited("desc-en", t); }
+                            }
+                            Field {
+                                label: @tr("태그 (쉼표 구분)");
+                                enabled: root.has-editor;
+                                text <=> root.b-tags;
+                                edited(t) => { root.basic-edited("tags", t); }
+                            }
+                        }
+                        if root.is-korean && root.has-editor: Card {
+                            title: @tr("고급");
+                            LabeledSwitch {
+                                label: @tr("모아치기 (v3) 지원");
+                                hint: @tr("켜면 schema_version=3 으로 저장됩니다");
+                                checked <=> root.b-moachigi;
+                                toggled(v) => { root.basic-moachigi(v); }
+                            }
+                        }
+                    }
+                }
+
+                // ── 자판 탭 ──
+                if root.current-tab == 1: ScrollView {
+                    viewport-width: max(self.visible-width, root.board-width + 48px);
+                    VerticalLayout {
+                        padding-top: Tokens.space-4;
+                        padding-bottom: Tokens.space-2;
+                        spacing: Tokens.space-3;
+                        alignment: start;
+                        HorizontalLayout {
+                            alignment: center;
+                            kb := KeyboardView {
+                                keys: root.keys;
+                                mono-font: root.mono-font-family;
+                                board-width: root.board-width;
+                                board-height: root.board-height;
+                                sel-row: root.sel-row;
+                                sel-col: root.sel-col;
+                                focus-row: root.focus-row;
+                                focus-col: root.focus-col;
+                                focus-request: root.kb-focus-request;
+                                auto-focus: root.dialog == 0;
+                                activated(r, c) => { root.key-activated(r, c); }
+                                move(dr, dc) => { root.key-move(dr, dc); }
+                            }
+                        }
+                        Caption {
+                            text: @tr("키를 클릭하면 위쪽(Shift)·아래쪽(평문) 글자를 편집할 수 있습니다");
+                            horizontal-alignment: center;
+                        }
+                    }
+                }
+
+                // ── 조합 탭 ──
+                if root.current-tab == 2: ScrollView {
+                    VerticalLayout {
+                        padding: Tokens.space-6;
+                        spacing: Tokens.space-4;
+                        alignment: start;
+                        Card {
+                            title: @tr("초성 조합 (Cho)");
+                            show-add: root.has-editor;
+                            add-tooltip: @tr("추가");
+                            add => { root.combo-add(0); }
+                            if root.cho-combos.length == 0: EmptyRow { text: @tr("등록된 조합이 없습니다"); }
+                            for c in root.cho-combos: ListRow {
+                                title: c.text;
+                                subtitle: "#" + c.idx;
+                                edit-tooltip: @tr("편집");
+                                remove-tooltip: @tr("삭제");
+                                edit => { root.combo-edit(0, c.idx); }
+                                remove => { root.combo-remove(0, c.idx); }
+                            }
+                        }
+                        Card {
+                            title: @tr("중성 조합 (Jung)");
+                            show-add: root.has-editor;
+                            add-tooltip: @tr("추가");
+                            add => { root.combo-add(1); }
+                            if root.jung-combos.length == 0: EmptyRow { text: @tr("등록된 조합이 없습니다"); }
+                            for c in root.jung-combos: ListRow {
+                                title: c.text;
+                                subtitle: "#" + c.idx;
+                                edit-tooltip: @tr("편집");
+                                remove-tooltip: @tr("삭제");
+                                edit => { root.combo-edit(1, c.idx); }
+                                remove => { root.combo-remove(1, c.idx); }
+                            }
+                        }
+                        Card {
+                            title: @tr("종성 조합 (Jong)");
+                            show-add: root.has-editor;
+                            add-tooltip: @tr("추가");
+                            add => { root.combo-add(2); }
+                            if root.jong-combos.length == 0: EmptyRow { text: @tr("등록된 조합이 없습니다"); }
+                            for c in root.jong-combos: ListRow {
+                                title: c.text;
+                                subtitle: "#" + c.idx;
+                                edit-tooltip: @tr("편집");
+                                remove-tooltip: @tr("삭제");
+                                edit => { root.combo-edit(2, c.idx); }
+                                remove => { root.combo-remove(2, c.idx); }
+                            }
+                        }
+                    }
+                }
+
+                // ── 확장 탭 ──
+                if root.current-tab == 3: ScrollView {
+                    VerticalLayout {
+                        padding: Tokens.space-6;
+                        spacing: Tokens.space-4;
+                        alignment: start;
+                        Card {
+                            title: @tr("규칙 세트 (Rule Sets)");
+                            show-add: root.has-editor;
+                            add-tooltip: @tr("새 규칙 세트");
+                            add => { root.rs-add(); }
+                            if root.override-active: Rectangle {
+                                background: Palette.foreground.with-alpha(0.05);
+                                border-radius: 8px;
+                                HorizontalLayout {
+                                    padding: Tokens.space-3;
+                                    spacing: Tokens.space-3;
+                                    Image {
+                                        source: @image-url("icons/info.svg");
+                                        width: 18px;
+                                        height: 18px;
+                                        colorize: Tokens.caption-color;
+                                    }
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        Text {
+                                            text: @tr("UNIM 설정 앱의 규칙 선택이 적용 중입니다");
+                                            font-size: Tokens.font-body;
+                                            color: Tokens.caption-color;
+                                            wrap: word-wrap;
+                                        }
+                                        Caption {
+                                            text: @tr("이 자판이 사용 중이면 설정 앱의 규칙 세트 선택이 아래 활성 설정보다 우선합니다 (읽기 전용 안내)");
+                                        }
+                                    }
+                                }
+                            }
+                            if root.rule-sets.length == 0: EmptyRow { text: @tr("등록된 규칙 세트가 없습니다"); }
+                            for rs in root.rule-sets: VerticalLayout {
+                                spacing: 2px;
+                                // 펼침 머리줄
+                                Rectangle {
+                                    min-height: 48px;
+                                    border-radius: 8px;
+                                    background: hta.has-hover ? Palette.foreground.with-alpha(0.05) : transparent;
+                                    hta := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { root.rs-expand(rs.name, !rs.expanded); }
+                                    }
+                                    HorizontalLayout {
+                                        padding-left: Tokens.space-2;
+                                        padding-right: Tokens.space-1;
+                                        spacing: Tokens.space-2;
+                                        IconButton {
+                                            icon: rs.expanded ? @image-url("icons/chevron-down.svg") : @image-url("icons/chevron-right.svg");
+                                            tooltip: rs.expanded ? @tr("접기") : @tr("펼치기");
+                                            tip-above: true;
+                                            y: (parent.height - self.height) / 2;
+                                            clicked => { root.rs-expand(rs.name, !rs.expanded); }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            horizontal-stretch: 1;
+                                            Text {
+                                                text: rs.name;
+                                                font-size: Tokens.font-body;
+                                                font-weight: 600;
+                                                color: Palette.foreground;
+                                            }
+                                            Caption { text: rs.active ? @tr("badge" => "활성") : @tr("badge" => "비활성"); }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            IconButton {
+                                                icon: @image-url("icons/edit.svg");
+                                                tooltip: @tr("편집");
+                                                tip-above: true;
+                                                clicked => { root.rs-edit(rs.name); }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            IconButton {
+                                                icon: @image-url("icons/delete.svg");
+                                                tooltip: @tr("삭제");
+                                                tip-above: true;
+                                                clicked => { root.rs-remove(rs.name); }
+                                            }
+                                        }
+                                    }
+                                }
+                                if rs.expanded: VerticalLayout {
+                                    padding-left: Tokens.space-6;
+                                    spacing: 2px;
+                                    LabeledSwitch {
+                                        label: @tr("활성");
+                                        checked: rs.active;
+                                        toggled(v) => { root.rs-toggle(rs.name, v); }
+                                    }
+                                    for c in rs.combos: ListRow {
+                                        title: c.text;
+                                        edit-tooltip: @tr("편집");
+                                        remove-tooltip: @tr("삭제");
+                                        edit => { root.rs-combo-edit(rs.name, c.idx); }
+                                        remove => { root.rs-combo-remove(rs.name, c.idx); }
+                                    }
+                                    ActionRow {
+                                        text: @tr("조합 추가…");
+                                        clicked => { root.rs-combo-add(rs.name); }
+                                    }
+                                    Text {
+                                        text: @tr("키 메타데이터 (이 세트 한정)");
+                                        font-size: Tokens.font-caption;
+                                        font-weight: 600;
+                                        color: Tokens.caption-color;
+                                        min-height: 28px;
+                                        vertical-alignment: bottom;
+                                    }
+                                    for m in rs.metas: ListRow {
+                                        title: m.title;
+                                        subtitle: m.summary;
+                                        edit-tooltip: @tr("편집");
+                                        remove-tooltip: @tr("삭제");
+                                        edit => { root.meta-edit(rs.name, m.key); }
+                                        remove => { root.meta-remove(rs.name, m.key); }
+                                    }
+                                    ActionRow {
+                                        text: @tr("키 메타 추가…");
+                                        clicked => { root.meta-add(rs.name); }
+                                    }
+                                }
+                                Rectangle { height: 1px; background: Palette.border; }
+                            }
+                        }
+                        Card {
+                            title: @tr("전역 키 메타데이터 (Key Meta)");
+                            description: @tr("활성 규칙 세트의 키 메타가 전역보다 우선합니다");
+                            show-add: root.has-editor;
+                            add-tooltip: @tr("새 키 메타");
+                            add => { root.meta-add(""); }
+                            if root.global-metas.length == 0: EmptyRow { text: @tr("등록된 키 메타가 없습니다"); }
+                            for m in root.global-metas: ListRow {
+                                title: m.title;
+                                subtitle: m.summary;
+                                edit-tooltip: @tr("편집");
+                                remove-tooltip: @tr("삭제");
+                                edit => { root.meta-edit("", m.key); }
+                                remove => { root.meta-remove("", m.key); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ── 머리줄(본문 위에 그려 설명 풍선이 가려지지 않게 한다) ──
+        Rectangle {
+            y: 0;
+            height: root.header-height;
+            background: Palette.alternate-background;
+            Rectangle { y: parent.height - 1px; height: 1px; background: Palette.border; }
+            HorizontalLayout {
+                padding-left: Tokens.space-2;
+                padding-right: Tokens.space-2;
+                spacing: Tokens.space-1;
+                // 자판 선택 단추
+                drop-btn := Rectangle {
+                    y: (parent.height - self.height) / 2;
+                    height: 36px;
+                    width: min(drop-lab.preferred-width + 40px, 320px);
+                    border-radius: 6px;
+                    background: dta.has-hover ? Palette.foreground.with-alpha(0.08) : transparent;
+                    border-width: drop-fs.has-focus ? 2px : 0px;
+                    border-color: Palette.accent-background;
+                    accessible-role: combobox;
+                    accessible-label: @tr("자판 선택 (언어 > 출처 > 자판명)");
+                    accessible-value: root.dropdown-label;
+                    accessible-action-default => { root.open-dropdown(); }
+                    HorizontalLayout {
+                        padding-left: Tokens.space-3;
+                        padding-right: Tokens.space-2;
+                        spacing: Tokens.space-1;
+                        drop-lab := Text {
+                            text: root.dropdown-label;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            font-size: Tokens.font-body;
+                            font-weight: 600;
+                            color: Palette.foreground;
+                        }
+                        Image {
+                            source: @image-url("icons/chevron-down.svg");
+                            width: 16px;
+                            height: 16px;
+                            y: (parent.height - self.height) / 2;
+                            colorize: Palette.foreground;
+                        }
+                    }
+                    drop-fs := FocusScope {
+                        key-pressed(e) => {
+                            if e.text == Key.Return || e.text == " " || e.text == Key.DownArrow {
+                                root.open-dropdown();
+                                return accept;
+                            }
+                            reject
+                        }
+                    }
+                    dta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.open-dropdown(); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: @image-url("icons/save.svg");
+                        tooltip: @tr("저장") + " (Ctrl+S)";
+                        enabled: root.has-editor;
+                        clicked => { root.action("save"); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: @image-url("icons/save-as.svg");
+                        tooltip: @tr("다른 이름으로 저장") + " (Ctrl+Shift+S)";
+                        enabled: root.has-editor;
+                        clicked => { root.action("save-as"); }
+                    }
+                }
+                // 가운데 제목
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Text {
+                        text: @tr("UNIM 키맵 스튜디오");
+                        horizontal-alignment: center;
+                        font-size: Tokens.font-body;
+                        font-weight: 700;
+                        color: Palette.foreground;
+                    }
+                    if root.subtitle != "": Text {
+                        text: root.subtitle;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                        font-size: Tokens.font-caption;
+                        color: Tokens.caption-color;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: @image-url("icons/help.svg");
+                        tooltip: @tr("사용법과 단축키 (F1)");
+                        clicked => { root.action("help"); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: @image-url("icons/settings.svg");
+                        tooltip: @tr("UNIM 설정 열기");
+                        clicked => { root.action("settings"); }
+                    }
+                }
+                menu-anchor := VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        icon: @image-url("icons/menu.svg");
+                        tooltip: @tr("메뉴");
+                        clicked => { if root.dialog == 0 { menu-popup.show(); } }
+                    }
+                }
+            }
+        }
+
+        drop-popup := PopupWindow {
+            x: Tokens.space-2;
+            y: root.header-height - 6px;
+            width: 340px;
+            height: root.drop-popup-h;
+            close-policy: close-on-click-outside;
+            Rectangle {
+                background: Palette.background;
+                border-radius: 10px;
+                border-width: 1px;
+                border-color: Palette.border;
+                drop-shadow-blur: 16px;
+                drop-shadow-color: #00000040;
+                FocusScope {
+                    init => { self.focus(); }
+                    key-pressed(e) => {
+                        if e.text == Key.UpArrow { root.drop-cursor = root.drop-move(root.drop-cursor, -1); root.ensure-drop-visible(); return accept; }
+                        if e.text == Key.DownArrow { root.drop-cursor = root.drop-move(root.drop-cursor, 1); root.ensure-drop-visible(); return accept; }
+                        if e.text == Key.Return || e.text == " " { root.activate-drop-row(root.drop-cursor); return accept; }
+                        if e.text == Key.Escape { drop-popup.close(); root.refocus-if-idle(); return accept; }
+                        reject
+                    }
+                }
+                drop-sv := ScrollView {
+                    viewport-y <=> root.drop-vy;
+                    drop-list := VerticalLayout {
+                        padding: Tokens.space-2;
+                        spacing: 1px;
+                        alignment: start;
+                        for d[i] in root.drop-rows: Rectangle {
+                            min-height: d.kind == 0 ? 30px : d.kind == 2 ? 46px : 36px;
+                            border-radius: 6px;
+                            background: (d.kind == 1 || d.kind == 2) && (rta.has-hover || i == root.drop-cursor)
+                                ? Palette.foreground.with-alpha(0.08) : transparent;
+                            border-width: i == root.drop-cursor ? 1px : 0px;
+                            border-color: Palette.accent-background;
+                            accessible-role: button;
+                            accessible-enabled: d.kind == 1 || d.kind == 2;
+                            accessible-label: d.text;
+                            accessible-action-default => { root.activate-drop-row(i); }
+                            rta := TouchArea {
+                                enabled: d.kind == 1 || d.kind == 2;
+                                clicked => {
+                                    root.drop-cursor = i;
+                                    root.activate-drop-row(i);
+                                }
+                            }
+                            HorizontalLayout {
+                                padding-left: d.kind == 2 || d.kind == 3 ? 30px : Tokens.space-2;
+                                padding-right: Tokens.space-2;
+                                spacing: Tokens.space-2;
+                                if d.kind == 1: Image {
+                                    source: d.expanded ? @image-url("icons/chevron-down.svg") : @image-url("icons/chevron-right.svg");
+                                    width: 14px;
+                                    height: 14px;
+                                    y: (parent.height - self.height) / 2;
+                                    colorize: Palette.foreground;
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: d.text;
+                                        overflow: elide;
+                                        font-size: d.kind == 0 ? Tokens.font-caption : Tokens.font-body;
+                                        font-weight: d.kind == 0 || d.kind == 1 ? 700 : 400;
+                                        color: d.kind == 0 || d.kind == 3 ? Tokens.caption-color : Palette.foreground;
+                                    }
+                                    if d.kind == 2: Text {
+                                        text: d.sub;
+                                        overflow: elide;
+                                        font-size: Tokens.font-caption;
+                                        color: Tokens.caption-color;
+                                    }
+                                }
+                                if d.badge != "": Text {
+                                    text: d.badge;
+                                    vertical-alignment: center;
+                                    font-size: Tokens.font-caption;
+                                    color: Tokens.caption-color;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        menu-popup := PopupWindow {
+            x: root.width - self.width - Tokens.space-2;
+            y: root.header-height - 6px;
+            width: 300px;
+            height: menu-lay.preferred-height;
+            Rectangle {
+                background: Palette.background;
+                border-radius: 10px;
+                border-width: 1px;
+                border-color: Palette.border;
+                drop-shadow-blur: 16px;
+                drop-shadow-color: #00000040;
+                FocusScope {
+                    init => {
+                        root.menu-cursor = 0;
+                        self.focus();
+                    }
+                    key-pressed(e) => {
+                        if e.text == Key.UpArrow { root.menu-cursor = mod(root.menu-cursor + 6, 7); return accept; }
+                        if e.text == Key.DownArrow { root.menu-cursor = mod(root.menu-cursor + 1, 7); return accept; }
+                        if e.text == Key.Return || e.text == " " {
+                            root.action(root.menu-actions[root.menu-cursor]);
+                            menu-popup.close();
+                            root.refocus-if-idle();
+                            return accept;
+                        }
+                        if e.text == Key.Escape { menu-popup.close(); root.refocus-if-idle(); return accept; }
+                        reject
+                    }
+                }
+                menu-lay := VerticalLayout {
+                    padding: Tokens.space-2;
+                    MenuItem { text: @tr("새 자판 만들기"); accel: "Ctrl+N"; highlighted: root.menu-cursor == 0; clicked => { root.action("new"); menu-popup.close(); root.refocus-if-idle(); } }
+                    MenuItem { text: @tr("현재 자판 복제"); accel: "Ctrl+D"; highlighted: root.menu-cursor == 1; clicked => { root.action("duplicate"); menu-popup.close(); root.refocus-if-idle(); } }
+                    MenuSeparator {}
+                    MenuItem { text: @tr("원본으로 복원"); highlighted: root.menu-cursor == 2; clicked => { root.action("revert"); menu-popup.close(); root.refocus-if-idle(); } }
+                    MenuItem { text: @tr("JSON으로 내보내기…"); accel: "Ctrl+E"; highlighted: root.menu-cursor == 3; clicked => { root.action("export"); menu-popup.close(); root.refocus-if-idle(); } }
+                    MenuItem { text: @tr("JSON 가져오기…"); accel: "Ctrl+I"; highlighted: root.menu-cursor == 4; clicked => { root.action("import"); menu-popup.close(); root.refocus-if-idle(); } }
+                    MenuItem { text: @tr("사용자 자판 폴더 열기"); highlighted: root.menu-cursor == 5; clicked => { root.action("folder"); menu-popup.close(); root.refocus-if-idle(); } }
+                    MenuSeparator {}
+                    MenuItem { text: @tr("사용법과 단축키"); accel: "F1"; highlighted: root.menu-cursor == 6; clicked => { root.action("help"); menu-popup.close(); root.refocus-if-idle(); } }
+                }
+            }
+        }
+
+        // ── 대화상자 ──
+        // 파일 선택 창(portal)이 떠 있는 동안 창 조작을 막는다. 키는 모두 삼킨다.
+        if root.dialog == 10: Rectangle {
+            background: #00000060;
+            TouchArea {}
+            FocusScope {
+                init => { self.focus(); }
+                key-pressed(e) => { accept }
+            }
+            Rectangle {
+                width: min(380px, root.width - 32px);
+                height: wait-text.preferred-height + 48px;
+                background: Palette.background;
+                border-radius: Tokens.radius-card;
+                border-width: 1px;
+                border-color: Palette.border;
+                wait-text := Text {
+                    x: 24px;
+                    width: parent.width - 48px;
+                    text: @tr("파일 선택 창이 열려 있습니다. 그 창에서 고르거나 닫으면 계속합니다.");
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                    font-size: Tokens.font-body;
+                    color: Palette.foreground;
+                }
+            }
+        }
+        if root.dialog == 1: DialogFrame {
+            auto-focus: false;
+            title: @tr("다른 이름으로 저장");
+            ok-text: @tr("저장");
+            cancel-text: @tr("취소");
+            ok-enabled: root.sa-ok;
+            ok => { root.dialog-ok(); }
+            cancel => { root.dialog-cancel(); }
+            sa-field := Field {
+                label: @tr("새 식별자 (name)");
+                text <=> root.sa-text;
+                edited(t) => { root.sa-changed(t); }
+                accepted => { if root.sa-ok { root.dialog-ok(); } }
+                init => { self.focus-input(); }
+            }
+            Text {
+                text: root.sa-hint;
+                font-size: Tokens.font-caption;
+                color: root.sa-ok ? Tokens.success : Tokens.error;
+                wrap: word-wrap;
+            }
+            if root.sa-path != "": Caption { text: root.sa-path; }
+        }
+
+        if root.dialog == 2: DialogFrame {
+            title: root.ke-title;
+            auto-focus: root.ke-readonly;
+            ok-text: @tr("적용");
+            cancel-text: @tr("취소");
+            ok-enabled: !root.ke-readonly;
+            ok => { root.dialog-ok(); }
+            cancel => { root.dialog-cancel(); }
+            Field {
+                label: @tr("위쪽 (Shift)");
+                enabled: !root.ke-readonly;
+                text <=> root.ke-upper;
+                accepted => { if !root.ke-readonly { root.dialog-ok(); } }
+                init => { if !root.ke-readonly { self.focus-input(); } }
+            }
+            Field {
+                label: @tr("아래쪽 (평문)");
+                enabled: !root.ke-readonly;
+                text <=> root.ke-lower;
+                accepted => { if !root.ke-readonly { root.dialog-ok(); } }
+            }
+            if root.ke-readonly: Caption { text: @tr("두벌식에서는 엔진이 1행(숫자 행)을 읽지 않아 편집할 수 없습니다"); }
+            if root.ke-helper: VerticalLayout {
+                spacing: Tokens.space-2;
+                Text {
+                    text: @tr("한글 자모 빠른 선택");
+                    font-size: Tokens.font-body;
+                    font-weight: 700;
+                    color: Palette.foreground;
+                }
+                LabeledCombo {
+                    label: @tr("스코프");
+                    model: root.ke-is-2bul ? root.scope-2bul : root.scope-all;
+                    current-index <=> root.ke-scope;
+                    selected => { root.ke-jamo = 0; }
+                }
+                LabeledCombo {
+                    label: @tr("자모");
+                    model: root.ke-jamo-model;
+                    current-index <=> root.ke-jamo;
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: Tokens.space-2;
+                    Button {
+                        text: @tr("위쪽에 채우기");
+                        clicked => { root.ke-upper = root.ke-jamo-model[root.ke-jamo]; }
+                    }
+                    Button {
+                        text: @tr("아래쪽에 채우기");
+                        clicked => { root.ke-lower = root.ke-jamo-model[root.ke-jamo]; }
+                    }
+                }
+            }
+        }
+
+        if root.dialog == 3: DialogFrame {
+            title: root.cd-is-add ? @tr("조합 추가") : @tr("조합 편집");
+            ok-text: @tr("확인");
+            cancel-text: @tr("취소");
+            ok => { root.dialog-ok(); }
+            cancel => { root.dialog-cancel(); }
+            if root.cd-show-scope: LabeledCombo {
+                label: @tr("스코프");
+                model: root.scope-all;
+                current-index <=> root.cd-scope;
+                selected(i) => { root.cd-scope-changed(i); }
+            }
+            LabeledCombo {
+                label: @tr("첫 번째 자모");
+                model: root.cd-first-model;
+                current-index <=> root.cd-first;
+            }
+            LabeledCombo {
+                label: @tr("두 번째 자모");
+                model: root.cd-second-model;
+                current-index <=> root.cd-second;
+            }
+            LabeledCombo {
+                label: @tr("결과 자모");
+                model: root.cd-result-model;
+                current-index <=> root.cd-result;
+            }
+            Caption { text: @tr("같은 스코프 자모만 사용할 수 있습니다"); }
+        }
+
+        if root.dialog == 4: DialogFrame {
+            title: root.rs-is-add ? @tr("규칙 세트 추가") : @tr("규칙 세트 편집");
+            auto-focus: false;
+            ok-text: @tr("확인");
+            cancel-text: @tr("취소");
+            ok => { root.dialog-ok(); }
+            cancel => { root.dialog-cancel(); }
+            Field {
+                label: @tr("이름");
+                enabled: root.rs-is-add;
+                text <=> root.rs-name;
+                accepted => { root.dialog-ok(); }
+                init => { if root.rs-is-add { self.focus-input(); } }
+            }
+            Field {
+                label: @tr("설명 (한국어)");
+                text <=> root.rs-desc-ko;
+                accepted => { root.dialog-ok(); }
+                init => { if !root.rs-is-add { self.focus-input(); } }
+            }
+            Field {
+                label: @tr("설명 (English)");
+                text <=> root.rs-desc-en;
+                accepted => { root.dialog-ok(); }
+            }
+            LabeledSwitch {
+                label: @tr("활성");
+                checked <=> root.rs-active;
+            }
+        }
+
+        if root.dialog == 5: DialogFrame {
+            auto-focus: false;
+            title: @tr("키 메타데이터");
+            ok-text: @tr("확인");
+            cancel-text: @tr("취소");
+            ok-enabled: root.km-problem == "";
+            card-width: 520px;
+            ok => { root.dialog-ok(); }
+            cancel => { root.dialog-cancel(); }
+            Field {
+                label: @tr("키 식별자");
+                text <=> root.km-key;
+                edited => { root.km-changed(); }
+                accepted => { if root.km-problem == "" { root.dialog-ok(); } }
+                init => { self.focus-input(); }
+            }
+            LabeledCombo {
+                label: @tr("vowel_combine_head (룰 A)");
+                model: [@tr("미설정"), "true", "false"];
+                current-index <=> root.km-vch;
+            }
+            if root.km-problem != "": Text {
+                text: root.km-problem;
+                font-size: Tokens.font-caption;
+                color: Tokens.error;
+                wrap: word-wrap;
+            }
+            Rectangle { height: 1px; background: Palette.border; }
+            LabeledSwitch {
+                label: @tr("context_alt 사용 (룰 B)");
+                checked <=> root.km-ctx-on;
+                toggled => { root.km-changed(); }
+            }
+            LabeledCombo {
+                label: @tr("조건 (when)");
+                enabled: root.km-ctx-on;
+                model: [
+                    @tr("비어 있음 (empty)"),
+                    @tr("조합 중 (composing)"),
+                    @tr("초성만 (choseong_only)"),
+                    @tr("중성만 (jungseong_only)"),
+                    @tr("초성+중성 (cho_jung_filled)"),
+                    @tr("종성 채워짐 (jongseong_filled)"),
+                    @tr("마지막=초성 (last_is_cho)"),
+                    @tr("마지막=중성 (last_is_jung)"),
+                    @tr("마지막=종성 (last_is_jong)"),
+                ];
+                current-index <=> root.km-when;
+            }
+            Field {
+                label: @tr("변환 (to)");
+                enabled: root.km-ctx-on;
+                text <=> root.km-to;
+                edited => { root.km-changed(); }
+                accepted => { if root.km-problem == "" { root.dialog-ok(); } }
+            }
+            Field {
+                label: @tr("폴백 (fallback)");
+                enabled: root.km-ctx-on;
+                text <=> root.km-fallback;
+                edited => { root.km-changed(); }
+                accepted => { if root.km-problem == "" { root.dialog-ok(); } }
+            }
+            Caption { text: @tr("조건(when)이 참이면 변환(to) 자모를, 아니면 폴백(fallback) 글자를 입력합니다"); }
+        }
+
+        if root.dialog == 6: DialogFrame {
+            title: @tr("사용법과 단축키");
+            ok-text: @tr("확인");
+            card-width: 520px;
+            ok => { root.dialog-ok(); }
+            cancel => { root.dialog-cancel(); }
+            Text {
+                text: @tr("헤더 좌측 드롭다운에서 자판을 고르고, 네 탭(기본·자판·조합·확장)에서 편집합니다. 빌트인 자판은 '다른 이름으로 저장'으로만 보관할 수 있습니다.");
+                wrap: word-wrap;
+                font-size: Tokens.font-body;
+                color: Palette.foreground;
+            }
+            GridLayout {
+                spacing-vertical: 6px;
+                spacing-horizontal: 18px;
+                Row {
+                    Text { text: "F1"; font-family: root.mono-font-family; color: Tokens.caption-color; }
+                    Text { text: @tr("이 도움말"); color: Palette.foreground; }
+                }
+                Row {
+                    Text { text: "Ctrl + N"; font-family: root.mono-font-family; color: Tokens.caption-color; }
+                    Text { text: @tr("새 자판 만들기"); color: Palette.foreground; }
+                }
+                Row {
+                    Text { text: "Ctrl + D"; font-family: root.mono-font-family; color: Tokens.caption-color; }
+                    Text { text: @tr("현재 자판 복제"); color: Palette.foreground; }
+                }
+                Row {
+                    Text { text: "Ctrl + S"; font-family: root.mono-font-family; color: Tokens.caption-color; }
+                    Text { text: @tr("저장"); color: Palette.foreground; }
+                }
+                Row {
+                    Text { text: "Ctrl + Shift + S"; font-family: root.mono-font-family; color: Tokens.caption-color; }
+                    Text { text: @tr("다른 이름으로 저장"); color: Palette.foreground; }
+                }
+                Row {
+                    Text { text: "Ctrl + E"; font-family: root.mono-font-family; color: Tokens.caption-color; }
+                    Text { text: @tr("JSON 내보내기"); color: Palette.foreground; }
+                }
+                Row {
+                    Text { text: "Ctrl + I"; font-family: root.mono-font-family; color: Tokens.caption-color; }
+                    Text { text: @tr("JSON 가져오기"); color: Palette.foreground; }
+                }
+                Row {
+                    Text { text: "Ctrl + 1 / 2 / 3 / 4"; font-family: root.mono-font-family; color: Tokens.caption-color; }
+                    Text { text: @tr("탭 전환 (기본·자판·조합·확장)"); color: Palette.foreground; }
+                }
+            }
+        }
+
+        if root.dialog == 7: DialogFrame {
+            title: @tr("변경 사항이 저장되지 않았습니다");
+            ok-text: @tr("저장하고 계속");
+            extra-text: @tr("버리고 계속");
+            cancel-text: @tr("취소");
+            card-width: 520px;
+            ok => { root.dialog-ok(); }
+            extra => { root.dialog-extra(); }
+            cancel => { root.dialog-cancel(); }
+            Text {
+                text: @tr("저장하지 않은 변경 사항이 있습니다. 계속하기 전에 저장하시겠습니까?");
+                wrap: word-wrap;
+                font-size: Tokens.font-body;
+                color: Palette.foreground;
+            }
+        }
+
+        if root.dialog == 8: DialogFrame {
+            auto-focus: false;
+            title: @tr("새 자판 만들기");
+            ok-text: @tr("확인");
+            cancel-text: @tr("취소");
+            ok => { root.dialog-ok(); }
+            cancel => { root.dialog-cancel(); }
+            Field {
+                label: @tr("이름");
+                text <=> root.np-name;
+                accepted => { root.dialog-ok(); }
+                init => { self.focus-input(); }
+            }
+            LabeledCombo {
+                label: @tr("언어");
+                model: root.lang-model;
+                current-index <=> root.np-lang;
+            }
+            Field {
+                label: @tr("자판 유형 (예 2bul, 3bul, qwerty)");
+                text <=> root.np-type;
+                accepted => { root.dialog-ok(); }
+            }
+        }
+
+        if root.dialog == 9: DialogFrame {
+            auto-focus: false;
+            title: @tr("현재 자판 복제");
+            ok-text: @tr("확인");
+            cancel-text: @tr("취소");
+            ok => { root.dialog-ok(); }
+            cancel => { root.dialog-cancel(); }
+            Field {
+                label: @tr("새 이름");
+                text <=> root.dp-name;
+                accepted => { root.dialog-ok(); }
+                init => { self.focus-input(); }
+            }
+        }
+
+        // ── 알림 ──
+        if root.toast-visible: Rectangle {
+            y: root.height - self.height - 24px;
+            x: (root.width - self.width) / 2;
+            width: min(toast-txt.preferred-width + 40px, root.width - 48px);
+            height: toast-txt.preferred-height + 20px;
+            border-radius: 10px;
+            background: Tokens.is-dark ? #e8e8e8 : #303030;
+            drop-shadow-blur: 12px;
+            drop-shadow-color: #00000040;
+            accessible-role: text;
+            accessible-label: root.toast-text;
+            toast-txt := Text {
+                width: parent.width - 40px;
+                text: root.toast-text;
+                wrap: word-wrap;
+                horizontal-alignment: center;
+                font-size: Tokens.font-body;
+                color: Tokens.is-dark ? #202020 : #f4f4f4;
+            }
+        }
+    }
+}

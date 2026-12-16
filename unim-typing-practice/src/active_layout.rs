@@ -11,13 +11,20 @@
 
 use unim::config::Config;
 use unim::keystroke::profile::{LayoutProfile, ProfileRegistry};
-use unim_dbus::{BUS_NAME, INPUT_METHOD_PATH};
 
 const FALLBACK_LAYOUT: &str = "ko_2bulstd";
 const FALLBACK_EN_LAYOUT: &str = "en_qwerty";
 
 /// 데몬 DBus 로 임의 config 키 값을 읽는다 (blocking). 실패하면 None.
+/// Windows 는 데몬이 없어 늘 None — config 파일(`%APPDATA%\unim\config.yaml`)을 읽는다.
+#[cfg(not(target_os = "linux"))]
+fn read_config_via_dbus(_key: &str) -> Option<String> {
+    None
+}
+
+#[cfg(target_os = "linux")]
 fn read_config_via_dbus(key: &str) -> Option<String> {
+    use unim_dbus::{BUS_NAME, INPUT_METHOD_PATH};
     let conn = zbus::blocking::Connection::session().ok()?;
     let proxy = zbus::blocking::Proxy::new(
         &conn,

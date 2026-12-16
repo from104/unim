@@ -152,7 +152,7 @@ vi/vim 명령 모드 진입(`Esc`), CLI 도구의 슬래시 명령(`/`) 등을
 
 단축키 하나로 음성 입력(`org.atit.unim.Voice` 서비스)을 켜고 끈다. 설정
 `engine.voice.toggle_keys`(`Vec<String>`, **기본값은 모든 플랫폼 `["Ctrl+Shift+Insert"]`**(2026-12-12 Linux 도 Windows 와 통일, `src/config.rs`), CLI/D-Bus 키
-`voice_toggle_keys`, GUI 일반 페이지 "음성 입력"). 표기·**수정자 정확 일치** 규약은 §3.12
+`voice_toggle_keys`, GUI 「음성 입력」 페이지). 표기·**수정자 정확 일치** 규약은 §3.12
 ATF 토글 단축키와 같다(`InputEngine::parse_atf_hotkey` 공유 — Enter 의 정식 이름은 `Enter`,
 `Return` 아님. 수정자는 정확 일치라 Ctrl+Shift+Insert 만 매칭하고
 Insert·Shift+Insert(붙여넣기)·Ctrl+Insert(복사)·Ctrl+Alt+Shift+Insert 는 통과한다). 비우면 단축키를 쓰지 않는다. 구설정(필드 부재)은 기본값으로 로드된다.
@@ -196,6 +196,33 @@ Insert·Shift+Insert(붙여넣기)·Ctrl+Insert(복사)·Ctrl+Alt+Shift+Insert �
   인식이든 Esc·단축키·막대로 끈 뒤의 마무리든)에는 `key_interrupt` 와 무관하게 늘 지켜, 앞 칸에서 한 말이 새로 누른
   칸에 들어가지 않게 그 구간을 버린다(`voice_logic::focus_move_should_stop`, Linux `voice_client::focus_move_should_stop`
   과 같은 규칙 — `stopping` 은 보지 않는다).
+  **입력기 전환**(Windows, 2026-12-15): 다른 입력기로 바꾸면 TSF `Deactivate` 가 `blur{ime_off:true}` 를 보낸다 — 전경 창이
+  그 스레드 것이거나 그 스레드의 포커스 창이 전경 창 아래(UWP)일 때만이라 앱 종료·배경 스레드·같은 프로세스의 다른 UI 스레드의
+  비활성화는 일반 blur 다. 허브는 보낸 프로세스가 전경 창 주인인지 다시 보고(`ime_signal_owner_ok` — UWP 틀 창이면 그 아래
+  CoreWindow 의 주인일 때만. 포커스 주인의 `ime_off` 는 바꾸자마자 다른 창으로 옮겨 가도 받는다), 300ms 유예
+  (`voice_logic::ImeAwayGate`, 잇단 신호는 처음 것에서 잰다) 안에 focus 가 오지 않으면 듣는 중·처리 중 음성을 `key_interrupt`·
+  `stopping` 과 무관하게 버리고 포커스를 비우며 작은 막대를 숨긴다. 숨긴 동안 단축키 등으로 듣기에 들어가면 곧바로 버린다.
+  결과·안내 큰 막대도 띄우지 않는다(단축키를 못 쓴다는 안내만 예외). 전경 창 주인이 보낸 다음 focus, 또는 문서 없는 전경 창에서
+  UNIM 이 다시 활성화될 때의 `blur{ime_on:true}`(`ActivateEx`)가 막대를 되살린다. 유예가 지났지만 주기 점검 전에 돌아온
+  경우는 막대를 건드리지 않고 듣던 것만 버린다.
+  못 잡는 경우: 앱별 입력기 설정에서 다른 입력기 앱으로 옮겨 가기(UNIM 의 `Deactivate` 가 오지 않는다), UNIM 이 아닌
+  입력기로 Windows 가 시작된 직후(허브는 UNIM 으로 본다), 작업 표시줄 입력 표시기 클릭(전경이 셸일 수 있다, 미실측).
+  다른 입력기로 바꾸면 포커스도 비우므로 아래 "넣을 칸 없음" 판정에 걸려 음성 단축키가 켜지지 않는다(옛 음성 프로세스와
+  섞이면 예전처럼 켜졌다가 곧바로 버려져 신호음이 난다).
+
+  **넣을 칸 없음 표시**(2026-12-15): 받아쓴 글을 넣을 칸이 없으면 작은 막대 마이크를 "안 됨" 마이크(Windows
+  `Segoe MDL2` U+EC54 금지 표시, 리눅스 `microphone-disabled-symbolic` 사선)·붉은색(#f38ba8)으로 그리고, 그 마이크(및 꺼진 채 결과만
+  보이는 큰 막대)를 눌러도 켜지 않고 "입력할 칸이 없어요 / 입력칸을 먼저 눌러 주세요" 를 띄운다. 끄기는 늘 통과한다.
+  판정은 커밋 게이트와 같다 — Windows 는 허브의 `commit_gate`(포커스 있음·비밀번호 아님·전경 일치·주인 일치, 바탕화면 `Progman`·`WorkerW`
+  제외 — 아이콘 이름 찾기용 TSF 문서를 내지만 칸이 아니다)를 0.1초마다,
+  리눅스는 엔진 워커가 요청마다 `PrepareExternalCommit` 과 같은 대상(마지막 FocusIn 컨텍스트가 아직 포커스 중이고
+  네이티브 컨텍스트이며 비밀번호·PIN 아님)으로 본다. 있음은 곧바로, 없음은 300ms 이어질 때만 알린다(칸 이동마다 오는
+  blur→focus 한 쌍에 깜박이지 않게). 리눅스는 데몬 `InputTargetReady()`·`InputTargetChanged(b)`, Windows 는 와이어
+  `voice_gate{ready}` 로 음성 프로세스에 알려 전역 단축키(`RegisterHotKey`)가 꺼진 상태·모델 읽는 중일 때 켜지 않고
+  `hotkey_blocked` 를 보내 허브가 같은 안내를 띄운다. 리눅스 단축키는 원래 엔진 키 경로라 포커스 없이는 오지 않는다.
+  알려 주지 않는 옛 데몬·옛 허브와 섞이면 막지 않는다(늘 있음).
+  한계: GNOME 확장은 텍스트 칸이 아닌 창에도 자기 컨텍스트를 FocusIn 하므로 그 창에서는 표시가 "있음"이다(커밋 게이트도
+  같아 기존과 같이 "입력함"으로 보인다). 데몬을 다시 띄우면 프런트가 FocusIn 을 다시 보낼 때까지 "없음"이다.
 
 #### 3.13.1 모델이 없을 때와 모델 받기 (0.5.0)
 

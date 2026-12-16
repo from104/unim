@@ -58,7 +58,7 @@ pub mod voice_wire {
     pub const ROLE_VOICE: &str = "voice";
 
     /// 모든 음성 확장 `cmd` 이름(수신 분기용). `VoiceMsg` 의 태그와 같아야 한다(시험으로 고정).
-    pub const VOICE_CMDS: [&str; 18] = [
+    pub const VOICE_CMDS: [&str; 20] = [
         "focus",
         "blur",
         "commit_ack",
@@ -77,6 +77,8 @@ pub mod voice_wire {
         "hotkey_status",
         "voice_cmd",
         "reload_config",
+        "voice_gate",
+        "hotkey_blocked",
     ];
 
     pub fn is_voice_cmd(cmd: &str) -> bool {
@@ -106,8 +108,16 @@ pub mod voice_wire {
             #[serde(default)]
             doc: u64,
         },
-        /// TSF→허브: 포커스가 문서 없음으로 감.
-        Blur,
+        /// TSF→허브: 포커스가 문서 없음으로 감. 두 표시는 참일 때만 실린다(옛 허브·옛 DLL 과 같은 바이트).
+        /// `ime_off`=이 스레드가 전경인 채로 UNIM 이 비활성화됐다(입력기 전환 — `Deactivate`) — 허브는
+        /// 듣기를 멈추고 작은 막대를 숨긴다. `ime_on`=문서 없는 전경 창에서 UNIM 이 다시 활성화됐다
+        /// (`ActivateEx`) — 숨겨 둔 막대를 되살린다(문서가 있으면 `focus` 가 같은 일을 한다).
+        Blur {
+            #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+            ime_off: bool,
+            #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+            ime_on: bool,
+        },
         /// TSF→허브 / 허브→음성: 삽입 결과.
         CommitAck {
             #[serde(default)]
@@ -191,6 +201,15 @@ pub mod voice_wire {
         },
         /// 허브→음성: 설정 파일을 지금 다시 읽으라(톱니 패널·설정 앱이 바꾼 직후). 2초 mtime 확인의 보강.
         ReloadConfig,
+        /// 허브→음성: 받아쓴 글을 넣을 입력 칸이 있는가(커밋 게이트와 같은 판정, 0.3초 늦춰 내림).
+        /// 거짓이면 음성은 꺼진 상태에서 전역 단축키로 켜지 않고 `hotkey_blocked` 를 보낸다(끄기는 늘 통과).
+        /// 연결 직후 한 번, 바뀔 때마다 보낸다. 옛 음성 프로세스는 모르는 cmd 라 무시한다(늘 켜짐).
+        VoiceGate {
+            #[serde(default)]
+            ready: bool,
+        },
+        /// 음성→허브: 넣을 칸이 없어 단축키 켜기를 무시했다 — 허브가 짧은 안내를 띄운다.
+        HotkeyBlocked,
     }
 
     /// 줄 JSON 1건 = 공통 머리 + `VoiceMsg`. `pid` 는 로그용 — 신원은 연결의 커널 pid 로만 판단한다.

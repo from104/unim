@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
-  <img alt="version 0.5.0" src="https://img.shields.io/badge/version-0.5.0-informational">
+  <img alt="version 0.5.1" src="https://img.shields.io/badge/version-0.5.1-informational">
   <img alt="Rust 1.82+" src="https://img.shields.io/badge/rust-1.82%2B-orange">
   <img alt="Linux · Windows" src="https://img.shields.io/badge/platform-Linux%20(deb%2Frpm)%20%C2%B7%20Windows%20(MSI)-success">
   <a href="CONTRIBUTING.md"><img alt="contributions welcome" src="https://img.shields.io/badge/contributions-welcome-brightgreen"></a>
@@ -38,8 +38,8 @@ Linux (GTK3/4, Qt5/6, XIM, Wayland, GNOME Shell) and Windows 10/11 (TSF).
   input method — see the limits below).
 - **Voice input (new in 0.5.0, Linux and Windows, optional)** — press
   `Ctrl+Shift+Insert` and speak; the text is typed into the focused field. Recognition runs
-  **entirely on your computer**: nothing is sent anywhere. The speech model (about 335 MB to 1.4 GB)
-  is not bundled; you download it once from the settings app (on Linux also with
+  **entirely on your computer**: nothing is sent anywhere. The speech model (about 76 MB to 1.4 GB)
+  is not bundled; you download it once from the settings app (or with
   `unim-cli voice model download`), after a consent dialog that shows the source, license
   and size. On Windows (x64 only) it is a separate installer, `unim-voice-<ver>-x64.msi`, attached to the
   release (install the main UNIM first). The one-line install scripts ask whether to install it too; `--with-voice` / `--no-voice` (Linux) or `$env:UNIM_VOICE='1'|'0'` (Windows) skip the question.
@@ -130,8 +130,8 @@ UNIM은 바로 거기에서 출발했습니다. 잘못 친 것을 알아서 되�
 | **단어 단위 입력** | 조합 확정을 음절 대신 단어 단위로 합니다. 터미널처럼 위험한 곳에서는 자동으로 음절 단위로 돌아갑니다. **한글 조합에만 적용됩니다** — 영문은 조합할 것이 없어 밑줄 없이 바로 확정됩니다 |
 | **자동 반복 무시** | 키를 오래 눌러 생기는 auto-repeat을 무시합니다. 손을 빨리 떼기 어려운 분들을 위한 기능입니다 |
 | **전환 소리 알림** | 모드가 바뀔 때 짧게 울립니다(한글 880Hz 2번·영문 440Hz 1번). 화면을 보지 않아도 현재 모드를 아실 수 있습니다 |
-| **음성 입력 (리눅스·Windows, 선택 설치)** | `Ctrl+Shift+Insert` 를 누르고 말하면 받아 적어 줍니다. 인식은 **이 컴퓨터 안에서만** 하므로 목소리도 글도 밖으로 나가지 않습니다. 인식 모델(약 335MB~1.4GB)은 처음 한 번 설정 앱(리눅스는 `unim-cli voice model download`(리눅스 전용)도 가능)으로 받으시며, 출처·라이선스·크기를 확인하고 동의한 뒤에만 받습니다. [사용자 매뉴얼(리눅스)](docs/user/user-guide/README-ko.md#인식-모델-받기) · [사용자 매뉴얼(Windows)](docs/user/user-guide/README-ko.md#음성-입력-windows)을 참고해 주세요 |
-| **자판** | 2벌식, 3벌식 390/391/순아래, QWERTY/Dvorak/Colemak/Workman을 지원합니다. 자판 편집기와 타자 연습 도구도 함께 드립니다(리눅스) |
+| **음성 입력 (리눅스·Windows, 선택 설치)** | `Ctrl+Shift+Insert` 를 누르고 말하면 받아 적어 줍니다. 인식은 **이 컴퓨터 안에서만** 하므로 목소리도 글도 밖으로 나가지 않습니다. 인식 모델(약 76MB~1.4GB)은 처음 한 번 설정 앱(또는 `unim-cli voice model download`)으로 받으시며, 출처·라이선스·크기를 확인하고 동의한 뒤에만 받습니다. [사용자 매뉴얼(리눅스)](docs/user/user-guide/README-ko.md#인식-모델-받기) · [사용자 매뉴얼(Windows)](docs/user/user-guide/README-ko.md#음성-입력-windows)을 참고해 주세요 |
+| **자판** | 2벌식, 3벌식 390/391/순아래, QWERTY/Dvorak/Colemak/Workman을 지원합니다. 자판 편집기(키맵 스튜디오)와 타자 연습 도구도 함께 드립니다(리눅스·Windows) |
 
 ## 설치
 
@@ -171,7 +171,7 @@ curl -fsSL .../install.sh | bash -s -- --with-voice
 curl -fsSL .../install.sh | bash -s -- --no-voice
 
 # 버전 고정
-UNIM_VERSION=v0.5.0 curl -fsSL .../install.sh | bash
+UNIM_VERSION=v0.5.1 curl -fsSL .../install.sh | bash
 ```
 
 `curl | bash`가 내키지 않으시면 받아서 읽어 보신 뒤 실행하셔도 됩니다.
@@ -209,7 +209,7 @@ MSI는 SHA256(`SHA256SUMS-msi`)으로 검증하며, 관리자로 승격된 프�
 & ([scriptblock]::Create((irm .../install.ps1))) -Check
 
 # 버전 고정 (해당 릴리스에 SHA256SUMS-msi가 있어야 합니다)
-$env:UNIM_VERSION='v0.5.0'; irm .../install.ps1 | iex
+$env:UNIM_VERSION='v0.5.1'; irm .../install.ps1 | iex
 
 # 음성 입력 MSI도 묻지 않고 함께 설치 ('0'이면 묻지 않고 제외, 안 주면 설치 직전에 한 번 물어봅니다)
 $env:UNIM_VOICE='1'; irm .../install.ps1 | iex
@@ -407,7 +407,7 @@ unim-cli config set auto-typefix-skip-english-word true
 한 방향만 문제라면 그 방향 전용 토글을 지정해 두시면 됩니다.
 
 전체 목록과 설정 창 화면 설명은
-[사용자 매뉴얼 §4.4·§5.3·§5.4](docs/user/user-guide/README-ko.md)에 있습니다.
+[사용자 매뉴얼 §4.4·§5.6·§5.7](docs/user/user-guide/README-ko.md)에 있습니다.
 
 ## 코드 서명 정책 (Code signing policy)
 
@@ -450,17 +450,19 @@ X11 데스크톱 전반(KDE Plasma 5.x, XFCE, MATE, Cinnamon, LXDE), Windows 10/
 | GNOME Wayland | GNOME 확장 | 확장 내장 (St 위젯) | unim-settings |
 | GNOME X11 | GNOME 확장 | unim-popup-service (GTK4) | unim-settings |
 | KDE (X11) · Xfce · MATE · Cinnamon · LXDE | unim-indicator | unim-popup-service (GTK4) | unim-settings |
-| KDE 6 Wayland · Sway · Hyprland — 실측 안 됨 | unim-indicator | unim-popup-service (wayland-backend) | unim-settings |
+| KDE Plasma 6 Wayland (KWin) | KWin 이 띄움 (가상 키보드에서 UNIM 선택) | unim-popup-service (wayland-backend) | unim-settings |
+| Sway · labwc · Hyprland | unim-indicator | unim-popup-service (wayland-backend) | unim-settings |
 | Windows 10/11 | unim-popup-win.exe (로그인 시) | unim-popup-win.exe | unim-settings |
 
 **KDE Plasma 5.x Wayland는 아직 쓰실 수 없습니다.** Wayland에서 팝업 위치를 잡으려면
 `gtk4-layer-shell`이 필요한데, Ubuntu 24.04 저장소에는 그 패키지가 없습니다(24.10부터 들어갔습니다).
 X11 세션을 쓰시거나 GNOME으로 우회해 주십시오.
 
-**KDE 6 Wayland·Sway·Hyprland 등 단독 컴포지터**는 코드는 있지만 실기기에서 확인하지 못했습니다.
-`libgtk4-layer-shell`이 설치된 상태에서 `wayland-backend` feature를 켜고 빌드하면 동작해야
-하지만, 팝업 위치·IME 포커스 전환·좌표 변환은 컴포지터마다 다르게 굴러서 그대로 믿기는 어렵습니다.
-이 프로젝트에서 "된다고 말씀드리기 어려운" 구간은 바로 여기입니다.
+**KDE Plasma 6 Wayland**는 0.5.1 부터 KWin 용 `input-method-v1` 백엔드로 입력됩니다. 시스템 설정 →
+키보드 → 가상 키보드에서 **UNIM** 을 골라 주십시오(이 선택이 없으면 KWin 이 입력기를 띄우지 않습니다).
+KWin 6.6·GNOME Shell 50·sway 1.11·labwc 0.9 는 격리된 헤드리스 세션에서 GTK3·GTK4·Qt6·Flatpak 앱의
+조합과 확정을 실제 키 주입으로 확인했습니다. 다만 **Hyprland 와 실기기 KDE 세션의 팝업 위치·좌표 변환**은
+아직 확인하지 못했습니다. 이 프로젝트에서 "된다고 말씀드리기 어려운" 구간은 바로 여기입니다.
 써 보시고 결과를 [Issues](https://github.com/from104/unim/issues)로 알려 주시면 큰 도움이 됩니다.
 
 **비밀번호 필드 감지도 제보를 기다리고 있습니다.** 비밀번호 칸에서 자동 오타 교정을 끄는 동작은
@@ -572,3 +574,19 @@ MIT입니다. 전문은 [LICENSE](LICENSE)에 있습니다.
 - 자판 표준 (`docs/references/keymaps/*.json`) — KS X 5002, 세벌식 390/391 등 공개 표준
 - Rust 의존성 — 전부 MIT / Apache-2.0 / BSD / Unicode, MIT와 호환됩니다
 - 시스템 라이브러리 — GTK3/4, Qt5/6, libwayland, libX11, libxkbcommon, glib 등은 동적 링크합니다
+
+### 음성 인식 모델 출처 고지
+
+음성 인식 모델은 설치 파일에 넣지 않습니다. 사용자가 동의한 뒤 각 배포처의 공식 저장소에서 직접 받습니다.
+구음장애판 두 모델은 받아쓰기·전사 보조·연구용이며 임상·진단에 단독으로 쓰지 않습니다. 배포처(PL-HFT)가 정한
+고지 문구는 다음과 같습니다.
+
+> [음성인식 모델 및 학습 데이터 출처 고지]
+> - 사용 모델: PL-HFT/Qwen3-ASR-0.6B-ko-dysarthria-GGUF (https://huggingface.co/PL-HFT/Qwen3-ASR-0.6B-ko-dysarthria-GGUF)
+> - 기반 모델 및 라이선스: Qwen/Qwen3-ASR-0.6B-hf (Copyright Alibaba Qwen Team) 기반 파생 모델로 Apache License 2.0에 따라 배포됩니다.
+> - 학습 데이터 출처: 본 모델은 과학기술정보통신부의 재원으로 한국지능정보사회진흥원(NIA)의 지원을 받아 구축된 AI 허브(aihub.or.kr)의 "구음장애 음성인식 데이터" 및 "자유대화 음성(일반남여)"를 활용하여 학습된 2차 저작물입니다. 원천 데이터에 대한 일체의 권리는 데이터 구축 수행기관·참여기관 및 한국지능정보사회진흥원에 있으며, 본 모델에는 원천 음성·전사 데이터가 포함되어 있지 않습니다.
+
+> [음성인식 모델 및 학습 데이터 출처 고지]
+> - 사용 모델: PL-HFT/whisper-large-v3-turbo-ko-dysarthria-GGUF (https://huggingface.co/PL-HFT/whisper-large-v3-turbo-ko-dysarthria-GGUF)
+> - 기반 모델 및 라이선스: openai/whisper-large-v3-turbo (Copyright (c) 2022 OpenAI) 기반 파생 모델로 MIT 라이선스에 따라 배포됩니다.
+> - 학습 데이터 출처: 본 모델은 과학기술정보통신부의 재원으로 한국지능정보사회진흥원(NIA)의 지원을 받아 구축된 AI 허브(aihub.or.kr)의 "구음장애 음성인식 데이터" 및 "자유대화 음성(일반남여)"를 활용하여 학습된 2차 저작물입니다. 원천 데이터에 대한 일체의 권리는 데이터 구축 수행기관·참여기관 및 한국지능정보사회진흥원에 있으며, 본 모델에는 원천 음성·전사 데이터가 포함되어 있지 않습니다.

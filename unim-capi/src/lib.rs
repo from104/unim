@@ -718,11 +718,30 @@ pub extern "C" fn unim_popup_key_from_qt(qt_key: i32) -> u32 {
     }
 }
 
+/// C 가 넘긴 (포인터, 길이) 를 UTF-8 문자열로 읽는다. 널이면 길이 0 일 때만 빈 문자열,
+/// 그 밖의 널·잘못된 UTF-8 은 `None`. (`from_raw_parts` 는 길이 0 이어도 널을 받으면 UB 다.)
+unsafe fn c_str<'a>(ptr: *const u8, len: usize) -> Option<&'a str> {
+    if ptr.is_null() {
+        return if len == 0 { Some("") } else { None };
+    }
+    std::str::from_utf8(std::slice::from_raw_parts(ptr, len)).ok()
+}
+
+/// 후보 배열 길이 상한. 실제 팝업 후보는 수천 개를 넘지 않는다.
+const MAX_POPUP_ITEMS: usize = 1 << 16;
+
+/// i 번째 (포인터 배열, 길이 배열) 항목을 읽는다.
+unsafe fn c_str_at<'a>(ptrs: *const *const u8, lens: *const usize, i: usize) -> Option<&'a str> {
+    c_str(*ptrs.add(i), *lens.add(i))
+}
+
 /// 한자 팝업 상태 생성
+///
+/// 널 포인터·잘못된 UTF-8·지나치게 큰 `count` 이면 NULL 을 돌려준다.
 ///
 /// # Safety
 ///
-/// `target`은 유효한 UTF-8 문자열 포인터, `candidates`는 (한자, 뜻) 쌍의 배열이어야 합니다.
+/// 널이 아닌 포인터는 적어도 함께 넘긴 길이만큼(배열은 `count` 개) 읽을 수 있어야 한다.
 #[no_mangle]
 pub unsafe extern "C" fn unim_popup_new_hanja(
     target_ptr: *const u8,
@@ -733,29 +752,38 @@ pub unsafe extern "C" fn unim_popup_new_hanja(
     meaning_lens: *const usize,
     count: usize,
 ) -> *mut PopupState {
-    let target = std::str::from_utf8_unchecked(std::slice::from_raw_parts(target_ptr, target_len));
+    if count > MAX_POPUP_ITEMS
+        || (count > 0
+            && (hanja_ptrs.is_null()
+                || hanja_lens.is_null()
+                || meaning_ptrs.is_null()
+                || meaning_lens.is_null()))
+    {
+        return std::ptr::null_mut();
+    }
+    let Some(target) = c_str(target_ptr, target_len) else {
+        return std::ptr::null_mut();
+    };
     let mut candidates = Vec::with_capacity(count);
     for i in 0..count {
-        let h = std::str::from_utf8_unchecked(std::slice::from_raw_parts(
-            *hanja_ptrs.add(i),
-            *hanja_lens.add(i),
-        ))
-        .to_string();
-        let m = std::str::from_utf8_unchecked(std::slice::from_raw_parts(
-            *meaning_ptrs.add(i),
-            *meaning_lens.add(i),
-        ))
-        .to_string();
-        candidates.push((h, m));
+        let (Some(h), Some(m)) = (
+            c_str_at(hanja_ptrs, hanja_lens, i),
+            c_str_at(meaning_ptrs, meaning_lens, i),
+        ) else {
+            return std::ptr::null_mut();
+        };
+        candidates.push((h.to_string(), m.to_string()));
     }
     Box::into_raw(Box::new(PopupState::new_hanja(target, candidates)))
 }
 
 /// 특수문자 팝업 상태 생성
 ///
+/// 널 포인터·잘못된 UTF-8·지나치게 큰 `count` 이면 NULL 을 돌려준다.
+///
 /// # Safety
 ///
-/// 모든 포인터는 유효한 UTF-8 문자열이어야 합니다.
+/// 널이 아닌 포인터는 적어도 함께 넘긴 길이만큼(배열은 `count` 개) 읽을 수 있어야 한다.
 #[no_mangle]
 pub unsafe extern "C" fn unim_popup_new_special(
     target_ptr: *const u8,
@@ -766,17 +794,21 @@ pub unsafe extern "C" fn unim_popup_new_special(
     top_row_ptr: *const u8,
     top_row_len: usize,
 ) -> *mut PopupState {
-    let target = std::str::from_utf8_unchecked(std::slice::from_raw_parts(target_ptr, target_len));
-    let top_row =
-        std::str::from_utf8_unchecked(std::slice::from_raw_parts(top_row_ptr, top_row_len));
+    if count > MAX_POPUP_ITEMS || (count > 0 && (char_ptrs.is_null() || char_lens.is_null())) {
+        return std::ptr::null_mut();
+    }
+    let (Some(target), Some(top_row)) = (
+        c_str(target_ptr, target_len),
+        c_str(top_row_ptr, top_row_len),
+    ) else {
+        return std::ptr::null_mut();
+    };
     let mut characters = Vec::with_capacity(count);
     for i in 0..count {
-        let ch = std::str::from_utf8_unchecked(std::slice::from_raw_parts(
-            *char_ptrs.add(i),
-            *char_lens.add(i),
-        ))
-        .to_string();
-        characters.push(ch);
+        let Some(ch) = c_str_at(char_ptrs, char_lens, i) else {
+            return std::ptr::null_mut();
+        };
+        characters.push(ch.to_string());
     }
     Box::into_raw(Box::new(PopupState::new_special(
         target, characters, top_row,

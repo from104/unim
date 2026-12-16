@@ -2,18 +2,18 @@
 
 이 문서는 **UNIM** 프로젝트의 장기 목표와 개발 단계별 계획을 설명합니다.
 
-> 기준 버전: **0.5.0** (2026-12-14)
+> 기준 버전: **0.5.1** (2026-12-16)
 
 ## 🎯 핵심 목표
 
 언어 상태 자동 감지 및 수동 텍스트 변환 기능을 갖춘, 하나로 통합된 크로스 플랫폼(Windows, macOS, Linux) 한국어 입력기 엔진(IME)을 구축하는 것입니다.
 
-## 📍 현재 위치 (0.5.0 기준)
+## 📍 현재 위치 (0.5.1 기준)
 
 | 구분 | 내용 |
 |------|------|
 | **완료** | Rust 코어(2벌식·3벌식 계열·안마태), 3계층 아키텍처(Core → D-Bus → Frontend), 전 프론트엔드(GTK3/4·Qt5/6·XIM·Wayland·GNOME Shell·Windows TSF/IMM32), 자판 프로필 v1→v3, 자동 오타 교정 + 억제 사전, 비밀번호 필드 보호, 한자 단어 변환·사용자 사전, 온디바이스 음성 입력(리눅스·Windows, 0.5.0), 배포 채널(deb 11종·rpm·MSI·설치 스크립트), 툴킷 실화면 자동시험 하네스 |
-| **진행 중** | Windows 완성도 다듬기, 단독 Wayland 컴포지터(KDE 6·Sway·Hyprland) 실측, 샌드박스 앱(Flatpak·Snap) 입력 경로 복구, 문서 정비 |
+| **진행 중** | Windows 완성도 다듬기, Hyprland·실기기 Wayland 실측, 문서 정비 |
 | **다음** | 4단계 문맥 감지(한/영 자동 전환) — 이 프로젝트의 원래 목표입니다 |
 | **그 뒤** | 6단계 엔진 재설계 → 7단계 입력 방식·플랫폼 확장 |
 
@@ -32,7 +32,7 @@
 - [x] **GTK3/GTK4 IM 모듈**: C 언어 기반 IM Module 구현 (공통 코드 `gtk-common` 분리).
 - [x] **Qt5/Qt6 플러그인**: C++ 기반 QPlatformInputContext 플러그인 구현 (공통 코드 `qt-common` 분리).
 - [x] **XIM 프론트엔드**: Rust `xim` crate 기반 X11 XIM 서버 구현 (Over-The-Spot Preedit, 프로토콜 적합성 검증 완료).
-- [x] **Wayland 프론트엔드**: `input-method-v2` + `virtual-keyboard-v1` 프로토콜 기반 구현 (KDE Plasma 지원).
+- [x] **Wayland 프론트엔드**: wlroots 계열은 `input-method-v2` + `virtual-keyboard-v1`, KDE Plasma(KWin 6)는 `input-method-v1` 백엔드로 동작한다.
 - [x] **한자/특수문자/이모지 입력**: 모든 팝업이 `unim-popup-service` 단일 서비스로 중앙화 완료. GNOME Wayland만 Shell extension `popup_view.js`(St 위젯)로 자체 렌더, 그 외 환경(X11·기타 Wayland)은 popup-service(GTK4)가 전담. GTK/Qt IM 모듈의 임베디드 팝업 위젯은 제거됨. 한자키 하나가 조합 상태에 따라 한자·특수문자·이모지로 자동 분기.
 - [x] **설정 도구**: 통합 설정 창 + CLI (`unim-cli config`).
 - [x] **시스템 트레이**: 트레이 인디케이터(`unim-indicator`) 별도 프로세스로 분리.
@@ -49,11 +49,18 @@
 - [x] **Surrounding Text / Content Type**: 코어에 `src/input_engine/surrounding.rs` 를 두고 GTK3/4·Qt·XIM·Wayland·GNOME 확장·TSF·IMM32 전 경로에 배선 완료. `content_purpose` 는 비밀번호 필드 보호(4단계)의 판정 근거로 실사용 중이며, GNOME Wayland 경로의 빈 껍데기 구현도 0.4.0에서 메웠습니다.
 - [x] **패키지 안정화**: deb 11종 + rpm + MSI 빌드·설치 검증. 한 줄 설치 스크립트(리눅스 `install.sh` / Windows `install.ps1`)에 SHA256 검증과 `--update` / `--check` 경로 포함.
 - [x] **툴킷 실화면 자동시험 하네스**: 6개 툴킷 테스트 앱이 코어 필드를 캔버스에 **직접 그려** preedit 을 100% 관측하고, `xdotool`(XTEST)로 실제 키를 주입해 툴킷 → IM 모듈 → 데몬 전 구간을 검사합니다. 판정 기준은 `field.render` 사건 하나로 통일했습니다. 명세는 [`docs/dev/testing/TEST_APPS.md`](docs/dev/testing/TEST_APPS.md), 실행은 `make test-apps`.
-- [ ] **단독 Wayland 컴포지터 실측**: KDE 6 Wayland·Sway·Hyprland 에서 팝업 위치·IME 포커스 전환·좌표 변환 확인. 코드 경로는 있으나 실기기 검증 전입니다.
-- [ ] **샌드박스 앱(Flatpak·Snap) 입력 경로**: 샌드박스 안에는 호스트의 `im-unim.so` 가 보이지 않아 GTK 가 **XIM 으로 폴백**합니다. 옵시디언(Electron)이 대표 사례입니다. 두 경로 모두 결함이 남아 있어, 현재 이런 앱에서는 한글 입력이 온전하지 않습니다.
-  - [x] **IBus 호환 레이어 복구** (`fbffe56`): Flatpak 런타임에는 `im-ibus.so` 가 있고 UNIM 은 `org.freedesktop.IBus` 와 `org.freedesktop.portal.IBus` 를 이미 등록하므로 이 길이 정공법입니다. 그런데 경로 자체가 처음부터 동작하지 않았습니다 — ① GVariant 직렬화가 모든 필드를 `v` 로 내보내 클라이언트가 거부(IBusText 는 `(sa{sv}sv)` 계약), ② keycode 이중 차감(GTK `im-ibus` 가 이미 `hardware_keycode - 8` 을 보냄), ③ attribute 인덱스에 문자 대신 바이트 길이. 셋을 고쳐 **한글 커밋과 연속 입력이 정상 동작**합니다. 값이 아니라 **wire 시그니처를 단언하는 테스트**도 함께 넣었습니다(기존 테스트는 variant 껍질을 벗겨 내서 형식 오류를 통과시켰습니다).
-  - [ ] **IBus `UpdatePreeditText` 미도달**: `CommitText` 는 도달하는데 preedit 만 화면에 나오지 않습니다(밑줄 속성 유무와 무관). 이 하나를 풀면 샌드박스 앱 지원이 완성됩니다.
-  - [ ] **XIM `PreeditDraw` 정지**: `PreeditDraw` 를 보내면 그 IC 가 **다음 키를 받지 못합니다**(3/3 재현). 확정 직후 다음 글자가 통째로 씹히는 증상의 정체입니다. 배제된 가설 8건은 조사 기록에 있으며, 다음 후보는 Property 전송 경로(`send_req_impl`)입니다.
+- [x] **단독 Wayland 컴포지터 실측** (2026-12-15, 격리 헤드리스 세션): KWin 6.6.7·GNOME Shell 50.1·sway 1.11·labwc 0.9.3 에서 GTK3·GTK4·Qt6(기본 환경변수 포함)·Flatpak GTK3/GTK4 7종을 실제 키 주입으로 확인했다. 모두 조합 표시와 확정이 정상이다.
+  - KWin 6 은 `input-method-v2` 를 노출하지 않아 이전에는 KDE Wayland 에서 `unim-wayland` 가 아예 뜨지 않았다. `input-method-v1` 백엔드를 추가하고 KWin 이 입력기를 띄울 수 있도록 데스크톱 파일(`X-KDE-Wayland-VirtualKeyboard`)을 설치한다. 사용자는 시스템 설정 → 키보드 → 가상 키보드에서 UNIM 을 고른다.
+  - 창을 옮길 때 조합 글자가 사라지던 데몬 결함(포커스 이탈 직전의 `CancelSpecialChar` 가 조합 상태를 지움)을 고쳤다.
+  - 남은 한계: v2 컴포지터(sway·labwc)는 비활성화 뒤 확정을 받지 않아 조합 중 창을 옮기면 그 글자가 사라진다. GNOME 48 이상은 키보드로 창을 바꿀 때(Alt+Tab 등) 같은 증상이 있는데, mutter 가 leave 를 먼저 보내고 확정을 나중에 하기 때문이다(상류 mutter#4293, 수정 MR 4618 미병합). 마우스 클릭 전환은 정상이다.
+  - [ ] Hyprland 와 실기기 KDE 세션에서 팝업 위치·좌표 변환 확인.
+- [x] **샌드박스 앱(Flatpak·Snap) 입력 경로**: 샌드박스 안에는 호스트의 `im-unim.so`·Qt `unim` 플러그인이 없다. Wayland 에서는 text-input 경로, X11 에서는 IBus 포털 경로로 입력한다.
+  - [x] **IBus 호환 레이어 복구** (`fbffe56`): GVariant 직렬화, keycode 이중 차감, attribute 인덱스 결함 수정.
+  - [x] **IBus preedit 표시** (`9965680`): `UpdatePreeditTextWithMode` 경로로 해결.
+  - [x] **IBus 포털 객체 경로**: `org.freedesktop.IBus.Portal` 을 `/org/freedesktop/IBus/Portal` 에 내보내고 있었다. ibus 상류와 클라이언트(GTK `im-ibus`, Qt)는 `/org/freedesktop/IBus` 를 부르므로 샌드박스의 IBus 포털 연결이 모두 실패했다. 경로를 고친 뒤 Qt6(포털)·Flatpak GTK3(`im-ibus`)에서 조합 표시와 확정을 확인했다.
+  - [x] **XIM `PreeditDraw` 정지** (`0f434fd`): ON-THE-SPOT 광고를 접어 회피. CI L3 의 xim 시나리오가 검증한다.
+  - [x] **Flatpak 환경변수 덮어쓰기 범위**: `QT_IM_MODULE=unim` 이 샌드박스로 넘어가면 Qt 가 입력기를 아예 못 찾는다(Qt 6.7 미만 또는 `QT_IM_MODULES` 미설정). 데몬의 `flatpak override --user` 를 GNOME 에서만 하던 것을 모든 Wayland 세션으로 넓혔다.
+  - [x] Snap Firefox(strict, GTK3)는 KWin 에서 Wayland text-input 경로로 정상 입력된다. Qt5 snap(예: sqlitebrowser)은 xcb 플랫폼과 IBus 플러그인만 들어 있어 IBus 포털 경로가 유일한 길이다. 이 경로의 snap 실측은 아직이다.
 
 ### 3.5단계: UI 프런트엔드 분리 (Fcitx5 스타일) — 완료
 
@@ -91,11 +98,11 @@
 
 - [x] **Windows 네이티브 입력기**: TSF 텍스트 서비스(`unim-tsf`) + IMM32 폴백(`unim-imm32`) 구현. 조합·팝업·자동 오타 교정·설정·언어바가 단일 DLL(32/64비트)에 들어가며, 데몬 없이 코어를 in-process 로 링크합니다. 트레이·팝업은 `unim-popup-win`, 배포는 MSI. **리눅스 코어를 수정하지 않는다**는 제약을 지켜 포팅했습니다.
 - [x] **IBus 호환 레이어**: `unim-dbus/src/ibus_compat/`(약 1,300줄, address·context·portal·service·types)로 IBus 클라이언트 경로를 수용합니다. 검증 스크립트는 `tests/test_ibus_compat.py`.
-- [ ] **Windows 도구 이식 (0.5.0 뒤)**: 지금 Windows 설치본에는 입력기 본체·설정 앱·팝업 렌더러(+선택 설치 음성)만 들어 있습니다. 아래 셋은 리눅스에만 있습니다.
-  - [ ] **`unim-cli`** (0.5.x 우선): 리눅스판은 D-Bus 로 데몬에 명령하는데 Windows 에는 데몬이 없습니다(엔진이 앱 안 TSF 에서 돎). 설정 읽기·쓰기(`config get/set`)·자판 검증(`config layout validate`)처럼 `%APPDATA%\unim\config.yaml`·자판 파일만 다루는 명령부터 Windows 에서 직접 동작하게 합니다. 음성 명령은 음성 막대·단축키가 대신하므로 뒤로 미룹니다.
-  - [ ] **자판 편집기(`unim-keymap-studio`)**: GTK4·libadwaita 앱이라 Windows 에서 돌지 않습니다. 설정 앱처럼 Slint 로 화면을 다시 만들고, 자판 처리 로직(`unim-keymap-common`)은 그대로 씁니다.
-  - [ ] **타자 연습기(`unim-typing-practice`)**: 같은 이유로 Slint 이식이 필요합니다. 데몬 대신 코어 엔진을 프로세스 안에서 직접 써서 타수·조합을 셉니다.
-  - [ ] **앱별 기본 한/영 규칙(`app_rules`)**: 리눅스 데몬에만 구현돼 있고 Windows(TSF·IMM32)와 Windows 설정 앱에는 없습니다. 0.5.0 의 「모든 창이 한/영 상태 공유」 다음 단계로, 앱을 처음 볼 때 규칙을 적용합니다(리눅스와 같은 순서).
+- [x] **Windows 도구 이식 (0.5.1 완료)**: 0.5.0 까지 Windows 설치본에는 입력기 본체·설정 앱·팝업 렌더러(+선택 설치 음성)만 들어 있었습니다. 0.5.1 에서 아래 넷을 모두 MSI 에 넣었습니다.
+  - [x] **`unim-cli`** (0.5.1): 설정·사전·변환 명령이 Windows 에서 직접 동작하고 MSI 설치 폴더에 들어가고 시스템 PATH 에 등록된다. 데몬이 필요한 명령은 미지원 안내 후 종료한다. 아래는 착수 전 메모: 리눅스판은 D-Bus 로 데몬에 명령하는데 Windows 에는 데몬이 없습니다(엔진이 앱 안 TSF 에서 돎). 설정 읽기·쓰기(`config get/set`)·자판 검증(`config layout validate`)처럼 `%APPDATA%\unim\config.yaml`·자판 파일만 다루는 명령부터 Windows 에서 직접 동작하게 합니다. 음성 명령은 음성 막대·단축키가 대신하므로 뒤로 미룹니다.
+  - [x] **자판 편집기(`unim-keymap-studio`)** (0.5.1): Slint 로 다시 만들어 리눅스·Windows 가 같은 화면을 쓰고, MSI 에 시작 메뉴 바로가기와 함께 들어갑니다. 자판 처리 로직(`unim-keymap-common`)은 그대로 씁니다.
+  - [x] **타자 연습기(`unim-typing-practice`)** (0.5.1): Slint 로 다시 만들어 MSI 에 넣었습니다. Windows 에서는 데몬 대신 UNIM 설정 파일의 자판을 읽습니다.
+  - [x] **앱별 기본 한/영 규칙(`app_rules`)**: TSF·IMM32 에 실행 파일 이름 부분 일치(대소문자 무시)로 구현, 설정 앱 안내 문구를 Windows 용으로 가름. 아래는 착수 전 메모: 리눅스 데몬에만 구현돼 있고 Windows(TSF·IMM32)와 Windows 설정 앱에는 없습니다. 0.5.0 의 「모든 창이 한/영 상태 공유」 다음 단계로, 앱을 처음 볼 때 규칙을 적용합니다(리눅스와 같은 순서).
 - [ ] **Windows 조합 선택 방식 — 주요 앱 실측 (0.5.0 뒤)**: 0.5.0 에서 글자 단위 확정 때 정식 TSF 문서(`doc_kind=3`)는 끝 캐럿 선택으로, CUAS·Chromium·판정 불가 문서는 종전 전체 선택으로 가르게 됐습니다(메모장 조합 밑줄 수정). VM 에서 확인한 앱은 메모장·WPF·WinForms·wezterm·Windows 터미널뿐입니다.
   - **카카오톡·한컴오피스(한글)·Firefox·Office(Word·Outlook)·Thunderbird·Slack/Discord(Electron)·Java 앱** 에서 `doc_kind`·`comp-selection` 로그와 「한글」「한ㄹ타」 입력을 실측합니다. 조합이 끊기거나 자모가 사라지는 앱이 있으면 그 앱을 종전 방식으로 돌리는 예외(앱 등급 `app_tiers`)를 넣거나 판정 기준을 고칩니다.
   - 2026-12-14 VM 실측(기현님): 카카오톡·아래아한글에서 한글 입력·음성 입력은 정상. 다만 **단어 단위 확정 설정에서 조합 밑줄이 보이지 않고**(Word 등 다른 앱은 보임), 단어 단위로 실제 조합되는지도 겉으로 알 수 없음. 두 앱의 `doc_kind`·`comp-selection`·단어 모드 적용 여부(`word_mode_hint`, CUAS 앱의 음절 강제 여부)를 로그로 확인하고, 단어 모드가 안 먹는다면 원인(앱 등급·CUAS 제약)을 문서화하거나 고칩니다.
@@ -166,7 +173,7 @@
     - 숙제: (a) 한국어 호출어 모델 학습 — openWakeWord 는 합성 음성으로 학습 가능, Porcupine 은 한국어를 지원하나
       상용 라이선스, (b) 잘못 켜짐(TV 소리·비슷한 말) — 민감도 조절, (c) 마이크가 늘 열려 있어 OS 의 마이크 사용
       표시가 계속 뜸 — 사생활 안내, (d) 감지도 **온디바이스 전용**.
-  - [ ] **후속 — 인식 엔진·모델을 자유롭게 바꾸는 모듈화** (0.5.0 뒤): 지금은 인식 엔진이 transcribe.cpp 하나로
+  - [ ] **후속 — 인식 엔진·모델을 자유롭게 바꾸는 모듈화** (0.5.0 뒤): **0.5.1 진행분** — 엔진을 크레이트로 나누고(`unim-voice-api` 계약 + `unim-voice-engines/*`), 엔진 이름을 문자열 id 로 바꾸고, sherpa-onnx 엔진과 엔진 선택 설정(`engine.voice.engine`)을 넣었습니다. 음성 처리는 녹음 → 말 구간 → 인식 → 글자 입력 네 단계로 나뉘었습니다. 아래는 착수 전 메모: 0.5.0 까지는 인식 엔진이 transcribe.cpp 하나로
     고정돼 있고(`unim-voice/src/asr.rs` 의 `Asr`), 모델은 Cohere 두 종이 코드 여러 곳에 박혀 있습니다
     (`src/config.rs` 의 `VoiceModel` 열거형, `src/voice_models.rs` 표, 설정 앱·`unim-cli`·`unim-gui-common` 다운로드).
     새 모델 하나를 넣으려면 이 전부를 고쳐야 합니다.
@@ -176,7 +183,7 @@
       설정 앱·CLI·다운로드·자동 선택은 이 목록만 읽습니다. 설정값은 열거형 대신 모델 ID 문자열로 바꾸고 옛 값은 그대로 읽습니다.
     - 사용자가 직접 받은 모델 파일(GGUF 등)을 경로로 지정해 쓸 수 있게 합니다(라이선스 확인은 사용자 몫이라고 안내).
     - 지킬 것: **온디바이스 전용**, 받기 전 동의, Linux·Windows 같은 구조.
-  - [ ] **후속 — 구음장애 인식 모델(PL-HFT) 연동** (0.5.0 뒤, 모듈화 다음): PL-HFT 팀이 공개한 한국어 구음장애 미세조정
+  - [ ] **후속 — 구음장애 인식 모델(PL-HFT) 연동** (0.5.0 뒤, 모듈화 다음): **0.5.1 진행분** — Qwen3-ASR·Whisper turbo 두 모델을 모델 목록에 넣고, 내려받기 전 동의와 출처 고지, 29.5초 단위 입력 나누기를 넣었습니다. 일반·구음장애 화자 오류율 비교는 남았습니다. PL-HFT 팀이 공개한 한국어 구음장애 미세조정
     모델(Qwen3-ASR-0.6B 판 Apache-2.0, Whisper-large-v3-turbo 판 MIT)을 설정의 모델 목록에 넣습니다. 2026-12-10 회신으로
     **앱 안에서 동의 후 공식 저장소에서 바로 받는 방식이 허용**됐습니다(해외 사용자 포함). 조건·정식 고지 문구는
     `docs/dev/architecture/voice-pl-hft-dysarthria-models.md`.

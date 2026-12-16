@@ -7,7 +7,7 @@
     "display_name": "세벌식 390",
     "author": "공병우 (1990)",
     "description": "공병우 박사가 1990년 발표한 세벌식 자판. 초성·중성·종성을 따로 두어 손가락 부담이 적고 빠른 입력이 가능.",
-    "version": "1.0",
+    "version": "1.1",
     "tags": ["korean", "3bul", "standard"]
   },
   "layout": {
@@ -68,9 +68,9 @@
         { "first": "ᆸ", "second": "ᇂ", "result": "ᇁ" },
         { "first": "ᆮ", "second": "ᇂ", "result": "ᇀ" },
         { "first": "ᆽ", "second": "ᇂ", "result": "ᆾ" },
-        { "first": "ᆭ", "second": "ᆺ", "result": "ᆬ" },
+        { "first": "ᆮ", "second": "ᆺ", "result": "ᆬ" },
         { "first": "ᆶ", "second": "ᆫ", "result": "ᆴ" },
-        { "first": "ᆶ", "second": "ᆸ", "result": "ᆵ" }
+        { "first": "ᆲ", "second": "ᇂ", "result": "ᆵ" }
       ]
     },
     "sun_arae_moeum": {

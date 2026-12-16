@@ -1,0 +1,19 @@
+[package]
+name = "unim-voice-engine-sherpa-onnx"
+# 워크스페이스 밖이라 워크스페이스 값 상속을 못 쓴다 — 버전은 릴리스 때 함께 올린다(RELEASE.md 1절).
+version = "0.5.1"
+# 의존성 zip 9(sherpa-onnx-sys 빌드)의 MSRV
+rust-version = "1.88"
+edition = "2021"
+description = "UNIM voice input: sherpa-onnx speech engine (ONNX models, CPU)"
+license = "MIT"
+repository = "https://github.com/from104/unim"
+authors = ["from104 <from104@github.com>"]
+
+# sherpa-onnx-sys 의 build.rs 는 SHERPA_ONNX_LIB_DIR 이 없으면 k2-fsa GitHub 릴리스에서 정적 라이브러리를
+# 체크섬 없이 받는다. 배포 빌드는 scripts/fetch-sherpa-onnx.sh 로 받아 sha256 을 대조한 폴더를 넘긴다.
+# 이 크레이트는 워크스페이스 멤버가 아니다(루트 Cargo.toml 의 exclude) — `cargo … --workspace` 가
+# 내려받기·Rust 1.88 을 끌어들이지 않게. unim-voice 의 `sherpa` 기능을 켤 때만 빌드된다.
+[dependencies]
+unim-voice-api = { path = "../../unim-voice-api" }
+sherpa-onnx = { version = "=2.0.4", default-features = false, features = ["static"] }

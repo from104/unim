@@ -392,6 +392,38 @@ impl UnimHandler {
         }
     }
 
+    /// PeWindow 가 받는 X 이벤트(Expose 등)를 처리한다. 메인 루프가 매 회 부른다.
+    ///
+    /// PeWindow 는 x11rb 연결이 아니라 Xlib `self.display` 로 만든 창이라, 그 이벤트는
+    /// x11rb `poll_for_event` 에 오지 않고 Xlib 큐에 쌓인다. 예전에는 이 큐를 아무도
+    /// 읽지 않아 (1) 조합창이 가려졌다 드러나거나 앱이 다시 그려 지워져도 다시 그리지
+    /// 않았고 — 다음 키가 올 때까지 조합 중 자모가 안 보였다 — (2) 창을 만들 때마다
+    /// MapNotify·ConfigureNotify·Expose 가 큐에 영영 쌓였다.
+    pub fn pump_pe_window_events(&mut self) {
+        if self.display.is_null() {
+            return;
+        }
+        unsafe {
+            // 한 번에 처리할 양을 묶어 둔다 — 남은 것은 다음 회차에.
+            let mut budget = 256;
+            while budget > 0 && x11::xlib::XPending(self.display) > 0 {
+                budget -= 1;
+                let mut ev: x11::xlib::XEvent = std::mem::zeroed();
+                x11::xlib::XNextEvent(self.display, &mut ev);
+                if ev.get_type() == x11::xlib::MappingNotify {
+                    // 이 연결의 키맵 캐시(XKeysymToKeycode 등)를 새로 고친다.
+                    x11::xlib::XRefreshKeyboardMapping(&mut ev.mapping);
+                } else if ev.get_type() == x11::xlib::Expose && ev.expose.count == 0 {
+                    if let Some(w) = NonZeroU32::new(ev.expose.window as u32) {
+                        if let Some(pe) = self.preedit_windows.get_mut(&w) {
+                            pe.expose(self.display);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     /// Preedit 표시
     fn preedit<C: Connection + xim::x11rb::HasConnection>(
         &mut self,
@@ -437,6 +469,7 @@ impl UnimHandler {
                 if let Some(pe) = self.preedit_windows.get_mut(&pe_id) {
                     pe.set_preedit(preedit_str);
                     pe.refresh(self.display);
+                    pe.move_to(self.display, user_ic.ic.preedit_spot());
                 }
             } else {
                 // 새 PeWindow 생성
@@ -1222,6 +1255,7 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
                 if let Some(pe) = self.preedit_windows.get_mut(&pe_id) {
                     pe.set_preedit(&preedit);
                     pe.refresh(self.display);
+                    pe.move_to(self.display, spot);
                 }
             }
         }
@@ -1342,7 +1376,7 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
                 "XIM_HANDLER",
                 "KeyRelease 이벤트 무시: type={}, keycode={}",
                 xev.response_type,
-                xev.detail
+                unim::logging::evdev_for_log(u32::from(xev.detail.saturating_sub(8)))
             );
             return Ok(true); // 소비된 것으로 처리
         }
@@ -1351,10 +1385,9 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
 
         unim_log!(
             "XIM_HANDLER",
-            "키 입력: type={}, keycode={}, evdev={}, state={:?}",
+            "키 입력: type={}, evdev={}, state={:?}",
             xev.response_type,
-            xev.detail,
-            evdev_code,
+            unim::logging::evdev_for_log(u32::from(evdev_code)),
             xev.state
         );
 
@@ -1375,7 +1408,16 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
             0i32
         };
         let keysym = unsafe {
-            x11::xlib::XkbKeycodeToKeysym(self.display, xev.detail, 0, level) as u32
+            let k = x11::xlib::XkbKeycodeToKeysym(self.display, xev.detail, 0, level) as u32;
+            // CapsLock 이 켜져 level 이 1 이 되면 ONE_LEVEL 키(수식키·F키·Esc·한/영·한자)는
+            // NoSymbol(0) 이 나온다. 그러면 수식키를 못 알아봐 빈 preedit 을 "조합 종료" 로
+            // 그려 조합을 지우고, 한자키 판정도 놓치며 데몬에 keyval 0 을 보낸다. level 0 으로
+            // 다시 읽는다.
+            if k == 0 && level != 0 {
+                x11::xlib::XkbKeycodeToKeysym(self.display, xev.detail, 0, 0) as u32
+            } else {
+                k
+            }
         };
 
         // ======================================================================
@@ -1525,8 +1567,8 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
             }
             unim_log!(
                 "XIM_HANDLER",
-                "확정과 키 전달이 겹침 → 키를 삼키고 XTest 로 재주입 (keycode={})",
-                keycode
+                "확정과 키 전달이 겹침 → 키를 삼키고 XTest 로 재주입 (evdev={})",
+                unim::logging::evdev_for_log(u32::from(keycode).saturating_sub(8))
             );
             return Ok(true);
         }

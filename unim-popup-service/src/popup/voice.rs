@@ -67,6 +67,8 @@ pub enum VoiceEvent {
     MicList(Vec<AudioSource>),
     /// 고른 입력 장치의 음량 퍼센트(못 읽으면 None)
     Volume(Option<u32>),
+    /// 데몬이 알린 "받아쓴 글을 넣을 칸 있음"(`InputTargetChanged`). 데몬이 없거나 옛 데몬이면 참.
+    Target(bool),
     /// GPU 조사 결과
     Gpu(GpuProbe),
 }
@@ -92,6 +94,8 @@ pub enum Look {
     Unclear,
     /// 인식 모델 없음 — 같은 주황, 누르면 설정 열기
     NoModel,
+    /// 넣을 칸이 없는데 작은 막대 마이크를 누름 — 같은 주황, 켜지 않았다.
+    NoTarget,
 }
 
 impl Look {
@@ -105,6 +109,7 @@ impl Look {
             Look::Refused => "unim-voice-refused",
             Look::Unclear => "unim-voice-unclear",
             Look::NoModel => "unim-voice-nomodel",
+            Look::NoTarget => "unim-voice-notarget",
         }
     }
 
@@ -116,7 +121,7 @@ impl Look {
             Look::Speaking => 0xf38ba8,
             Look::Processing => 0xf9e2af,
             Look::Done => 0xa6e3a1,
-            Look::Refused | Look::Unclear | Look::NoModel => 0xfab387,
+            Look::Refused | Look::Unclear | Look::NoModel | Look::NoTarget => 0xfab387,
         };
         (
             ((hex >> 16) & 0xff) as f64 / 255.0,
@@ -132,7 +137,7 @@ impl Look {
     fn icon(self) -> &'static str {
         match self {
             Look::Done => "object-select-symbolic",
-            Look::Refused | Look::Unclear | Look::NoModel => "dialog-warning-symbolic",
+            Look::Refused | Look::Unclear | Look::NoModel | Look::NoTarget => "dialog-warning-symbolic",
             _ => "audio-input-microphone-symbolic",
         }
     }
@@ -402,6 +407,8 @@ struct Model {
     rect: Option<Rect>,
     drag: Option<DragSession>,
     menu_watch: bool,
+    /// 받아쓴 글을 넣을 칸이 있는가 — 거짓이면 작은 막대 마이크를 사선·붉은색으로 그리고 켜지 않는다.
+    target_ready: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -428,6 +435,7 @@ struct Inner {
     stack: gtk4::Stack,
     bar: gtk4::Box,
     mic_btn: gtk4::Box,
+    mic_img: gtk4::Image,
     gear_btn: gtk4::Box,
     big_dot: gtk4::Overlay,
     canvas: gtk4::DrawingArea,
@@ -532,7 +540,7 @@ impl VoiceBar {
         bar.append(&texts);
 
         // 작은 막대: 마이크 버튼 + 톱니 버튼
-        let (mic_btn, _) = round_button("audio-input-microphone-symbolic");
+        let (mic_btn, mic_img) = round_button("audio-input-microphone-symbolic");
         let (gear_btn, _) = round_button("emblem-system-symbolic");
         let small = gtk4::Box::new(gtk4::Orientation::Horizontal, BUTTON_GAP);
         small.add_css_class("unim-voice-small");
@@ -560,6 +568,7 @@ impl VoiceBar {
             stack,
             bar,
             mic_btn,
+            mic_img,
             gear_btn,
             big_dot: overlay,
             canvas,
@@ -574,6 +583,7 @@ impl VoiceBar {
             model: RefCell::new(Model {
                 state: "idle".into(),
                 bar_visible: true,
+                target_ready: true,
                 saved,
                 ..Model::default()
             }),
@@ -623,6 +633,13 @@ impl VoiceBar {
                     m.state = state;
                 }
                 self.render();
+            }
+            VoiceEvent::Target(ready) => {
+                let changed = std::mem::replace(&mut self.inner.model.borrow_mut().target_ready, ready) != ready;
+                if changed {
+                    unim_log!("INDICATOR", "[VoiceBar] 넣을 칸 {}", if ready { "있음" } else { "없음" });
+                    self.render_mic();
+                }
             }
             VoiceEvent::Level(level, speaking) => {
                 let changed = {
@@ -751,6 +768,7 @@ impl VoiceBar {
                     Look::Refused => (t!("voice_refused").to_string(), t!("voice_refused_sub").to_string()),
                     Look::Unclear => (t!("voice_unclear").to_string(), t!("voice_unclear_sub").to_string()),
                     Look::NoModel => (t!("voice_nomodel").to_string(), t!("voice_nomodel_sub").to_string()),
+                    Look::NoTarget => (t!("voice_notarget").to_string(), t!("voice_notarget_sub").to_string()),
                     Look::Loading => (t!("voice_loading").to_string(), t!("voice_loading_sub").to_string()),
                     Look::Processing => (t!("voice_processing").to_string(), t!("voice_processing_sub").to_string()),
                     Look::Speaking => (t!("voice_speaking").to_string(), t!("voice_speaking_sub").to_string()),
@@ -765,6 +783,7 @@ impl VoiceBar {
                     Look::Refused,
                     Look::Unclear,
                     Look::NoModel,
+                    Look::NoTarget,
                 ] {
                     inner.bar.remove_css_class(l.class());
                 }
@@ -1014,6 +1033,14 @@ impl VoiceBar {
             return;
         }
         match s.hit {
+            // 작은 막대는 꺼져 있을 때만 보이니 이 누름은 늘 켜기다 — 넣을 칸이 없으면 켜지 않고 알린다.
+            // 큰 막대 동그라미도 꺼진 채 결과만 보이는 중이면 켜기다.
+            Hit::Mic | Hit::BigDot
+                if !inner.model.borrow().target_ready && inner.model.borrow().state == "idle" =>
+            {
+                unim_log!("INDICATOR", "[VoiceBar] 넣을 칸 없이 마이크 누름 — 켜지 않음");
+                self.show_result((Look::NoTarget, String::new()));
+            }
             Hit::Mic | Hit::BigDot => {
                 let _ = inner.cmd_tx.send(VoiceCmd::Toggle);
             }
@@ -1038,6 +1065,22 @@ impl VoiceBar {
     }
 
     // ── 톱니 창 ──────────────────────────────────────────────────────
+
+    /// 작은 막대 마이크 모양: 넣을 칸이 없으면 사선 그은 마이크·붉은색(색만으로 알리지 않는다).
+    fn render_mic(&self) {
+        let inner = &self.inner;
+        let ready = inner.model.borrow().target_ready;
+        inner.mic_img.set_icon_name(Some(if ready {
+            "audio-input-microphone-symbolic"
+        } else {
+            "microphone-disabled-symbolic"
+        }));
+        if ready {
+            inner.mic_btn.remove_css_class("blocked");
+        } else {
+            inner.mic_btn.add_css_class("blocked");
+        }
+    }
 
     fn toggle_menu(&self) {
         let inner = &self.inner;
@@ -1187,6 +1230,7 @@ window.unim-voice-window {
 .unim-voice-refused    { border-color: #fab387; }
 .unim-voice-unclear    { border-color: #fab387; }
 .unim-voice-nomodel    { border-color: #fab387; }
+.unim-voice-notarget   { border-color: #fab387; }
 
 /* 작은 막대 — 마이크·톱니 둥근 버튼 둘(48px, 간격 8px) */
 .unim-voice-small {
@@ -1205,6 +1249,8 @@ window.unim-voice-window {
 .unim-voice-btn:hover { background-color: #585b70; }
 .unim-voice-btn.pressed { background-color: #6c7086; }
 .unim-voice-btn.active { background-color: #89b4fa; color: #11111b; }
+/* 넣을 칸 없음 — 사선 그은 마이크를 붉게(render_mic). */
+.unim-voice-btn.blocked { color: #f38ba8; }
 
 /* 톱니 창 */
 window.unim-voice-menu-window { background: transparent; box-shadow: none; }

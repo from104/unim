@@ -521,3 +521,132 @@ fn tkc2(c: char) -> KeyCode {
         _ => panic!("테스트 키 아님: {c}"),
     }
 }
+
+// ====================================================================
+// 순아래받침 3타 겹받침 — ㄴ+ㄴ+ㅅ=ㄵ, ㄹ+ㅂ+ㅎ=ㄿ, ㄹ+ㅎ+ㄴ=ㄾ (ㄴ+ㅎ+ㅅ·ㄹ+ㅎ+ㅂ 경로는 제거)
+// 390 낱자 키: ㅇ=J ㅏ=F ᆫ=S ᆺ=Q ᆯ=W ᆸ=3 ᇂ=1
+// ====================================================================
+
+fn make_3bul390_sun_arae_engine() -> (InputEngine, Config) {
+    let mut config = Config::default();
+    config.engine.korean.layout = "ko_3bul390".to_string();
+    config.engine.auto_english.enabled = false;
+    config.engine.korean.active_rule_sets = Some(vec!["sun_arae_batchim".to_string()]);
+    let mut engine = InputEngine::new(&config);
+    engine.set_input_category(InputCategory::Korean);
+    (engine, config)
+}
+
+fn type_keys(engine: &mut InputEngine, config: &Config, keys: &[KeyCode]) -> String {
+    let none = ModifierState::default();
+    let mut committed = String::new();
+    for &k in keys {
+        let r = engine.press_key(k, none, config);
+        if r.commit_changed {
+            committed.push_str(&engine.commit_str());
+        }
+    }
+    committed
+}
+
+#[test]
+fn test_sun_arae_nieun_nieun_siot_makes_nj() {
+    let (mut engine, config) = make_3bul390_sun_arae_engine();
+    let committed = type_keys(
+        &mut engine,
+        &config,
+        &[KeyCode::J, KeyCode::F, KeyCode::S, KeyCode::S, KeyCode::Q],
+    );
+    assert!(committed.is_empty(), "unexpected commit '{committed}'");
+    assert_eq!(engine.preedit_str(), "앉");
+}
+
+#[test]
+fn test_sun_arae_rieul_bieup_hieut_makes_lp() {
+    let (mut engine, config) = make_3bul390_sun_arae_engine();
+    let committed = type_keys(
+        &mut engine,
+        &config,
+        &[KeyCode::J, KeyCode::F, KeyCode::W, KeyCode::Num3, KeyCode::Num1],
+    );
+    assert!(committed.is_empty(), "unexpected commit '{committed}'");
+    assert_eq!(engine.preedit_str(), "앒");
+}
+
+#[test]
+fn test_sun_arae_nieun_hieut_siot_no_longer_makes_nj() {
+    let (mut engine, config) = make_3bul390_sun_arae_engine();
+    let committed = type_keys(
+        &mut engine,
+        &config,
+        &[KeyCode::J, KeyCode::F, KeyCode::S, KeyCode::Num1, KeyCode::Q],
+    );
+    let all = format!("{committed}{}", engine.preedit_str());
+    assert!(!all.contains('앉'), "ㄴ+ㅎ+ㅅ must not make ㄵ, got '{all}'");
+    assert!(all.starts_with('않'), "expected '않' first, got '{all}'");
+}
+
+#[test]
+fn test_sun_arae_rieul_hieut_bieup_no_longer_makes_lp() {
+    let (mut engine, config) = make_3bul390_sun_arae_engine();
+    let committed = type_keys(
+        &mut engine,
+        &config,
+        &[KeyCode::J, KeyCode::F, KeyCode::W, KeyCode::Num1, KeyCode::Num3],
+    );
+    let all = format!("{committed}{}", engine.preedit_str());
+    assert!(!all.contains('앒'), "ㄹ+ㅎ+ㅂ must not make ㄿ, got '{all}'");
+    assert!(all.starts_with('앓'), "expected '앓' first, got '{all}'");
+}
+
+#[test]
+fn test_sun_arae_rieul_hieut_nieun_still_makes_lt() {
+    let (mut engine, config) = make_3bul390_sun_arae_engine();
+    let committed = type_keys(
+        &mut engine,
+        &config,
+        &[KeyCode::J, KeyCode::F, KeyCode::W, KeyCode::Num1, KeyCode::S],
+    );
+    assert!(committed.is_empty(), "unexpected commit '{committed}'");
+    assert_eq!(engine.preedit_str(), "앑");
+}
+
+/// 391 도 같은 순아래받침 규칙을 쓴다(낱자 받침 키 자리가 390 과 같아 같은 키 열로 시험한다).
+#[test]
+fn test_sun_arae_3bul391_same_rules() {
+    let mut config = Config::default();
+    config.engine.korean.layout = "ko_3bul391".to_string();
+    config.engine.auto_english.enabled = false;
+    config.engine.korean.active_rule_sets = Some(vec!["sun_arae_batchim".to_string()]);
+    let cases: [(&[KeyCode], char, bool); 5] = [
+        (&[KeyCode::J, KeyCode::F, KeyCode::S, KeyCode::S, KeyCode::Q], '앉', true),
+        (&[KeyCode::J, KeyCode::F, KeyCode::W, KeyCode::Num3, KeyCode::Num1], '앒', true),
+        (&[KeyCode::J, KeyCode::F, KeyCode::W, KeyCode::Num1, KeyCode::S], '앑', true),
+        (&[KeyCode::J, KeyCode::F, KeyCode::S, KeyCode::Num1, KeyCode::Q], '앉', false),
+        (&[KeyCode::J, KeyCode::F, KeyCode::W, KeyCode::Num1, KeyCode::Num3], '앒', false),
+    ];
+    // 391 에만 있는 자리로 실제로 391 이 불렸는지 확인한다: Shift+1 은 391 에서 ㄲ 받침(390 은 ㅈ 받침).
+    {
+        let mut engine = InputEngine::new(&config);
+        engine.set_input_category(InputCategory::Korean);
+        let none = ModifierState::default();
+        let shift = ModifierState { shift: true, ..ModifierState::default() };
+        engine.press_key(KeyCode::J, none, &config);
+        engine.press_key(KeyCode::F, none, &config);
+        engine.press_key(KeyCode::Num1, shift, &config);
+        assert_eq!(engine.preedit_str(), "앆", "ko_3bul391 이 불리지 않았다");
+    }
+    for (keys, ch, expect) in cases {
+        let mut engine = InputEngine::new(&config);
+        engine.set_input_category(InputCategory::Korean);
+        let committed = type_keys(&mut engine, &config, keys);
+        let all = format!("{committed}{}", engine.preedit_str());
+        if expect {
+            assert_eq!(all, ch.to_string(), "391 {keys:?}");
+        } else {
+            assert!(!all.contains(ch), "391 {keys:?} must not make {ch}, got '{all}'");
+            let first = if ch == '앉' { '않' } else { '앓' };
+            assert!(all.starts_with(first), "391 {keys:?}: expected '{first}' first, got '{all}'");
+        }
+    }
+}

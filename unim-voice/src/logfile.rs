@@ -47,8 +47,12 @@ fn attach(path: &Path) -> Result<(), String> {
     let raw = file.into_raw_handle() as isize;
     // stderr 잠금을 쥔 채 바꾼다 — 쓰는 도중에 핸들이 닫히지 않게.
     let _g = std::io::stderr().lock();
-    unsafe { SetStdHandle(STD_ERROR_HANDLE, HANDLE(raw as *mut _)) }
-        .map_err(|e| format!("stderr 를 돌리지 못함: {e}"))?;
+    if let Err(e) = unsafe { SetStdHandle(STD_ERROR_HANDLE, HANDLE(raw as *mut _)) } {
+        unsafe {
+            let _ = CloseHandle(HANDLE(raw as *mut _));
+        }
+        return Err(format!("stderr 를 돌리지 못함: {e}"));
+    }
     let prev = CURRENT.swap(raw, Ordering::SeqCst);
     if prev != 0 {
         unsafe {

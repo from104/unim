@@ -582,6 +582,55 @@ fn spawn_frontend_watcher(
     });
 }
 
+/// 음성 막대에 알리는 "받아쓴 글을 넣을 칸 있음" — 처음엔 참(막대가 붉게 시작하지 않게).
+static INPUT_TARGET_SHOWN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+/// 칸·창을 옮길 때마다 오는 FocusOut→FocusIn 사이의 짧은 "없음"은 알리지 않는다.
+const INPUT_TARGET_GRACE: std::time::Duration = std::time::Duration::from_millis(300);
+
+/// 엔진 워커의 넣을 칸 판정을 받아 `InputTargetChanged` 로 낸다. 있음은 곧바로, 없음은
+/// [`INPUT_TARGET_GRACE`] 동안 이어질 때만.
+fn spawn_input_target_watcher(connection: zbus::Connection) {
+    use std::sync::atomic::Ordering;
+    tokio::spawn(async move {
+        let mut rx = crate::engine_worker::input_target_watch();
+        loop {
+            let raw = *rx.borrow_and_update();
+            let shown = INPUT_TARGET_SHOWN.load(Ordering::SeqCst);
+            let publish = if raw {
+                !shown
+            } else if shown {
+                // 유예 동안 다시 생기면 알리지 않는다.
+                let back = tokio::time::timeout(INPUT_TARGET_GRACE, async {
+                    while rx.changed().await.is_ok() {
+                        if *rx.borrow_and_update() {
+                            return true;
+                        }
+                    }
+                    false
+                })
+                .await
+                .unwrap_or(false);
+                !back
+            } else {
+                false
+            };
+            if publish {
+                let ready = !shown;
+                INPUT_TARGET_SHOWN.store(ready, Ordering::SeqCst);
+                unim_log!("DBUS", "[DBus] InputTargetChanged ready={}", ready);
+                if let Ok(ctx) = SignalContext::new(&connection, crate::INPUT_METHOD_PATH) {
+                    let _ = InputMethodService::input_target_changed(&ctx, ready).await;
+                }
+            }
+            // 유예 중 다시 생겼으면 그 값은 이미 읽었다 — 다음 변화를 기다린다.
+            if rx.changed().await.is_err() {
+                break;
+            }
+        }
+    });
+}
+
 impl InputMethodService {
     /// 새 서비스 생성
     ///
@@ -640,6 +689,7 @@ impl InputMethodService {
         );
         // 음성 입력 상태 감시 — 듣는 중일 때만 엔진이 Esc 를 중지 키로 쓴다.
         crate::voice_client::spawn_state_watcher(self.connection.clone());
+        spawn_input_target_watcher(self.connection.clone());
         self.notify_tx = Some(notify_tx);
         self
     }
@@ -729,15 +779,25 @@ impl InputMethodService {
             self.contexts.clone(),
         );
         handler.test_clock = self.test_clock.clone();
+        handler.owner = hdr.sender().map(|s| s.to_string());
         let obj_path = zbus::zvariant::ObjectPath::try_from(path.as_str())
             .map_err(|e| zbus::fdo::Error::Failed(format!("Invalid path: {}", e)))?;
-        self.connection
-            .object_server()
-            .at(obj_path, handler)
-            .await
-            .map_err(|e| {
-                zbus::fdo::Error::Failed(format!("Failed to register InputContext: {}", e))
-            })?;
+        if let Err(e) = self.connection.object_server().at(obj_path, handler).await {
+            // 워커에는 이미 엔진 컨텍스트가 생겼다 — 되돌려 고아 상태를 남기지 않는다.
+            let (tx, rx) = oneshot::channel();
+            if self
+                .engine_tx
+                .send(EngineRequest::DestroyContext { id, response: tx })
+                .await
+                .is_ok()
+            {
+                let _ = rx.await;
+            }
+            return Err(zbus::fdo::Error::Failed(format!(
+                "Failed to register InputContext: {}",
+                e
+            )));
+        }
 
         // 호출자 연결이 Destroy 없이 죽어도 회수되도록 소유자를 기록한다(p2p 는 sender 없음 → 제외).
         context_registry::track_context(
@@ -850,6 +910,15 @@ impl InputMethodService {
         }
         Ok(())
     }
+
+    /// 받아쓴 글(음성)을 넣을 칸이 지금 있는가 — 음성 막대 마이크 표시용. 바뀌면 `InputTargetChanged`.
+    async fn input_target_ready(&self) -> bool {
+        INPUT_TARGET_SHOWN.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// 넣을 칸 유무가 바뀜(없음은 0.3초 늦춰 알린다). 음성 막대가 마이크를 사선·붉은색으로 그린다.
+    #[zbus(signal)]
+    async fn input_target_changed(signal_ctx: &SignalContext<'_>, ready: bool) -> zbus::Result<()>;
 
     /// 현재 등록된 프런트엔드 목록 조회 (정렬된 Vec<String>)
     async fn get_active_frontends(&self) -> Vec<String> {
@@ -1121,6 +1190,7 @@ impl InputMethodService {
             // 음성 막대·톱니 창이 읽고 쓰는 값 (확장 `voice_bar.js`·popup-service).
             "voice_backend" => config.engine.voice.backend.as_str().to_string(),
             "voice_model" => config.engine.voice.model.as_str().to_string(),
+            "voice_engine" => config.engine.voice.engine.as_str().to_string(),
             "voice_bar_visible" => config.engine.voice.bar_visible.to_string(),
             "voice_beep" => config.engine.voice.beep.to_string(),
             "voice_microphone" => config.engine.voice.microphone.clone(),
@@ -1401,11 +1471,23 @@ impl InputMethodService {
                             zbus::fdo::Error::InvalidArgs("Invalid voice backend".to_string())
                         })?;
                 }
+                // 엔진·모델은 서로 맞춘다(설정 앱·CLI 와 같은 규칙): 엔진을 바꾸면 다른 엔진의 고정
+                // 모델은 자동으로, 다른 엔진의 모델을 고르면 엔진을 그 모델의 엔진으로.
+                "voice_engine" => {
+                    let engine = unim::config::VoiceEngine::parse(value).ok_or_else(|| {
+                        zbus::fdo::Error::InvalidArgs("Invalid voice engine".to_string())
+                    })?;
+                    config.engine.voice.engine = engine;
+                    config.engine.voice.model =
+                        unim::voice_models::model_for_engine(engine, &config.engine.voice.model);
+                }
                 "voice_model" => {
-                    config.engine.voice.model = unim::config::VoiceModel::parse(value)
-                        .ok_or_else(|| {
-                            zbus::fdo::Error::InvalidArgs("Invalid voice model".to_string())
-                        })?;
+                    let model = unim::config::VoiceModel::parse(value).ok_or_else(|| {
+                        zbus::fdo::Error::InvalidArgs("Invalid voice model".to_string())
+                    })?;
+                    config.engine.voice.engine =
+                        unim::voice_models::engine_for_model(config.engine.voice.engine, &model);
+                    config.engine.voice.model = model;
                 }
                 "voice_key_interrupt" => {
                     config.engine.voice.key_interrupt = unim::config::VoiceKeyInterrupt::parse(value)
@@ -1636,6 +1718,14 @@ impl InputMethodService {
         #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
         yaml: String,
     ) -> zbus::fdo::Result<()> {
+        // 0. 크기 상한 — 실제 설정 파일은 수십 KB 다. 큰 문서로 데몬 메모리·CPU 를 묶지 않게 한다.
+        if yaml.len() > MAX_CONFIG_YAML_BYTES {
+            return Err(zbus::fdo::Error::InvalidArgs(format!(
+                "YAML 이 너무 크다({} 바이트, 상한 {})",
+                yaml.len(),
+                MAX_CONFIG_YAML_BYTES
+            )));
+        }
         // 1. 파싱
         let mut new_config: Config = serde_yaml::from_str(&yaml)
             .map_err(|e| zbus::fdo::Error::InvalidArgs(format!("YAML 파싱 실패: {}", e)))?;
@@ -2373,6 +2463,131 @@ pub struct InputContextHandler {
     contexts: ContextRegistry,
     /// 시험 전용 가상 시계 (`InputMethodService::with_test_clock`). 실서비스는 `None`.
     test_clock: Option<Arc<crate::engine_worker::TestClock>>,
+    /// 컨텍스트를 만든 연결의 unique name. 메서드 호출자 확인(`check_caller`)에 쓴다.
+    /// p2p(시험) 연결은 sender 가 없어 `None` — 확인을 건너뛴다.
+    owner: Option<String>,
+}
+
+/// 팝업 중계 서비스의 버스 이름. 팝업 메서드를 팝업 소유 컨텍스트로 대신 호출하므로
+/// 컨텍스트 소유자가 아니어도 허용한다.
+/// `SetConfigYaml` 입력 크기 상한.
+const MAX_CONFIG_YAML_BYTES: usize = 1024 * 1024;
+
+const POPUP_SERVICE_BUS_NAME: &str = "org.atit.unim.PopupService";
+
+/// 팝업 서비스가 남의 컨텍스트에 대신 부를 수 있는 메서드(팝업 조작 전용).
+const POPUP_RELAY_METHODS: &[&str] = &[
+    "GetHanjaCandidates",
+    "SelectHanja",
+    "CancelHanja",
+    "GetHanjaBookmarkStates",
+    "ToggleHanjaBookmark",
+    "PopupChangePage",
+    "TogglePopupExpand",
+    "GetSpecialCharCandidates",
+    "SelectSpecialChar",
+    "CancelSpecialChar",
+];
+
+/// `pid` 가 믿을 수 있는 팝업 서비스인가: 이 데몬 자신, 또는 실행 파일이 `unim-popup-service`
+/// 이고 root 소유(패키지 설치)이거나 데몬과 짝인 설치 위치에 있을 때.
+/// 아무 곳에 둔 같은 이름의 프로그램이 이름만 선점한 경우는 믿지 않는다. 진짜 팝업
+/// 서비스의 대리 호출은 `POPUP_RELAY_METHODS` 로 범위를 좁히고, 팝업 서비스 자신도
+/// 호출자를 확인한다(`unim-popup-service` `PopupServer`).
+#[cfg(target_os = "linux")]
+fn trusted_popup_service_pid(pid: u32) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    if pid == std::process::id() {
+        return true;
+    }
+    let Ok(exe) = std::fs::read_link(format!("/proc/{pid}/exe")) else {
+        return false;
+    };
+    // 업그레이드로 바뀐 파일은 " (deleted)" 가 붙는다.
+    let exe = std::path::PathBuf::from(
+        exe.to_string_lossy().trim_end_matches(" (deleted)").to_string(),
+    );
+    if exe.file_name().and_then(|n| n.to_str()) != Some("unim-popup-service") {
+        return false;
+    }
+    // 데몬과 짝인 설치 위치: 같은 폴더(개발 빌드 target/…), 또는 make install 배치
+    // ($PREFIX/libexec/unim-daemon ↔ $PREFIX/bin/unim-popup-service, ~/.local 설치 포함).
+    let paired = std::env::current_exe()
+        .ok()
+        .and_then(|me| me.parent().map(|d| d.to_path_buf()))
+        .is_some_and(|dir| {
+            exe == dir.join("unim-popup-service")
+                || dir
+                    .parent()
+                    .is_some_and(|p| exe == p.join("bin").join("unim-popup-service"))
+        });
+    let root_owned = std::fs::metadata(&exe).map(|m| m.uid() == 0).unwrap_or(false);
+    paired || root_owned
+}
+
+#[cfg(not(target_os = "linux"))]
+fn trusted_popup_service_pid(pid: u32) -> bool {
+    pid == std::process::id()
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod popup_trust_tests {
+    use super::trusted_popup_service_pid;
+
+    /// 다른 시험의 자식 프로세스로만 쓰인다 — 잠시 살아 있기만 한다.
+    #[test]
+    #[ignore]
+    fn sleeper() {
+        std::thread::sleep(std::time::Duration::from_secs(5));
+    }
+
+    /// 이 시험 바이너리를 `dir/unim-popup-service` 로 복사해 `sleeper` 만 돌리고 신뢰 여부를 본다.
+    fn trusted_when_run_from(dir: &std::path::Path) -> bool {
+        let exe = dir.join("unim-popup-service");
+        std::fs::copy(std::env::current_exe().expect("current_exe"), &exe).expect("copy");
+        let mut child = std::process::Command::new(&exe)
+            .args(["--ignored", "--exact", "service::popup_trust_tests::sleeper"])
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .expect("spawn");
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(child.try_wait().expect("try_wait").is_none(), "자식이 일찍 끝남");
+        let trusted = trusted_popup_service_pid(child.id());
+        let _ = child.kill();
+        let _ = child.wait();
+        let _ = std::fs::remove_file(&exe);
+        trusted
+    }
+
+    #[test]
+    fn self_is_trusted() {
+        assert!(trusted_popup_service_pid(std::process::id()));
+    }
+
+    #[test]
+    fn same_name_elsewhere_is_not_trusted() {
+        // root 로 돌면(CI 컨테이너) 복사본도 root 소유라 패키지 설치본처럼 믿는다 — 판별 불가.
+        if std::os::unix::fs::MetadataExt::uid(&std::fs::metadata("/proc/self").expect("proc")) == 0 {
+            return;
+        }
+        let tmp = tempfile::tempdir().expect("tempdir");
+        assert!(!trusted_when_run_from(tmp.path()));
+    }
+
+    #[test]
+    fn installed_layout_is_trusted() {
+        // $PREFIX/libexec/<데몬> ↔ $PREFIX/bin/unim-popup-service — 테스트 바이너리 위치를
+        // 데몬 자리로 보고 그 짝 위치에서 띄운다.
+        let me = std::env::current_exe().expect("current_exe");
+        let bin = me.parent().and_then(|d| d.parent()).expect("parent").join("bin");
+        let made = !bin.exists();
+        std::fs::create_dir_all(&bin).expect("mkdir bin");
+        let trusted = trusted_when_run_from(&bin);
+        if made {
+            let _ = std::fs::remove_dir(&bin);
+        }
+        assert!(trusted);
+    }
 }
 
 /// `SetConfig` 로 들어온 키 목록 중 엔진이 버릴 표기를 데몬 로그에 남긴다.
@@ -2480,9 +2695,61 @@ impl InputContextHandler {
             last_active_input_context_path,
             contexts,
             test_clock: None,
+            owner: None,
         }
     }
 
+    /// 메서드 호출자가 이 컨텍스트의 소유자(또는 팝업 중계 서비스)인지 확인한다.
+    ///
+    /// 세션 버스의 다른 프로세스가 남의 컨텍스트에 키·surrounding 을 꾸며 넣거나
+    /// `GetHanjaCandidates`·`FocusOut` 응답으로 다른 앱의 선택 글을 읽어 가는 것을 막는다.
+    /// 소유자 비교는 문자열 비교뿐이라 키 입력 경로에 비용이 없다. 불일치일 때만
+    /// 팝업 서비스 이름의 소유자를 버스에 묻는다.
+    async fn check_caller(&self, hdr: &zbus::message::Header<'_>) -> zbus::fdo::Result<()> {
+        let (Some(owner), Some(sender)) = (self.owner.as_deref(), hdr.sender()) else {
+            return Ok(());
+        };
+        if sender.as_str() == owner {
+            return Ok(());
+        }
+        // 팝업 서비스는 팝업 조작 메서드만, 그리고 진짜 UNIM 팝업 서비스일 때만 대신 부를 수 있다.
+        // 이름은 아무 프로세스나 선점할 수 있으므로 이름 소유자의 실행 파일까지 확인한다.
+        let member = hdr.member().map(|m| m.as_str()).unwrap_or("");
+        if POPUP_RELAY_METHODS.contains(&member) && self.is_unim_popup_service(sender).await {
+            return Ok(());
+        }
+        unim_log!(
+            "DBUS",
+            "[DBus] 컨텍스트 {} 호출 거부: 소유자 아님 (sender={}, method={})",
+            self.id,
+            sender,
+            member
+        );
+        Err(zbus::fdo::Error::AccessDenied(
+            "not the owner of this input context".to_string(),
+        ))
+    }
+
+    /// `sender` 가 `org.atit.unim.PopupService` 를 가진 UNIM 팝업 서비스인가.
+    async fn is_unim_popup_service(&self, sender: &zbus::names::UniqueName<'_>) -> bool {
+        let Ok(dbus) = zbus::fdo::DBusProxy::new(&self.connection).await else {
+            return false;
+        };
+        let Ok(name) = zbus::names::BusName::try_from(POPUP_SERVICE_BUS_NAME) else {
+            return false;
+        };
+        match dbus.get_name_owner(name).await {
+            Ok(owner) if owner.as_str() == sender.as_str() => {}
+            _ => return false,
+        }
+        let Ok(pid) = dbus
+            .get_connection_unix_process_id(zbus::names::BusName::from(sender.to_owned()))
+            .await
+        else {
+            return false;
+        };
+        trusted_popup_service_pid(pid)
+    }
     /// `CommitText` 와 `HidePopup` 시그널을 popup-owner path 로 redirect 발행.
     ///
     /// GNOME extension 자체 InputContext 에서 RPC (SelectHanja/CancelHanja/
@@ -3039,11 +3306,13 @@ impl InputContextHandler {
     /// 반환값: (consumed, preedit, commit)
     async fn process_key_event(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
         keyval: u32,
         keycode: u32,
         state: u32,
     ) -> zbus::fdo::Result<(bool, String, String)> {
+        self.check_caller(&caller_hdr).await?;
         // 보류 타이머가 살아 있으면 기한 재판정의 팝업 발행과 순서를 맞춘다(`DeferGate`). 없으면 무비용.
         let _order = self.defer.ordered().await;
         let (response_tx, response_rx) = oneshot::channel();
@@ -3234,7 +3503,7 @@ impl InputContextHandler {
         unim_log!(
             "DBUS",
             "[DBus] ProcessKeyEvent: keyval={}, consumed={}, preedit={}자, commit={}자",
-            keyval,
+            unim::logging::key_for_log(keyval),
             response.consumed,
             preedit.chars().count(),
             commit.chars().count()
@@ -3244,7 +3513,12 @@ impl InputContextHandler {
     }
 
     /// 포커스 획득 - 현재 컨텍스트의 모드를 시그널로 발송 (window_id: 창 식별자)
-    async fn focus_in(&self, window_id: &str) -> zbus::fdo::Result<()> {
+    async fn focus_in(
+        &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
+        window_id: &str,
+    ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr).await?;
         // 현재 컨텍스트의 모드 조회
         let (response_tx, response_rx) = oneshot::channel();
 
@@ -3303,8 +3577,10 @@ impl InputContextHandler {
     /// 반환값: 커밋된 텍스트 (조합 중이던 문자열)
     async fn focus_out(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
     ) -> zbus::fdo::Result<String> {
+        self.check_caller(&caller_hdr).await?;
         let _order = self.defer.ordered().await;
         let (response_tx, response_rx) = oneshot::channel();
 
@@ -3337,8 +3613,10 @@ impl InputContextHandler {
     /// 입력 상태 초기화 (팝업 취소 + 조합 커밋)
     async fn reset(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
     ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr).await?;
         let _order = self.defer.ordered().await;
         let (response_tx, response_rx) = oneshot::channel();
 
@@ -3375,7 +3653,11 @@ impl InputContextHandler {
     ///
     /// 연결 종료 회수(`context_registry::reclaim_owner`)와 같은 공통 경로를 탄다 — 엔진 통지,
     /// last_active 캐시 무효화, object_server 에서 핸들러 제거(라우팅 테이블·시그널 구독 누적 방지).
-    async fn destroy(&self) -> zbus::fdo::Result<()> {
+    async fn destroy(
+        &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
+    ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr).await?;
         context_registry::destroy_context(
             &self.connection,
             &self.engine_tx,
@@ -3573,9 +3855,11 @@ impl InputContextHandler {
     /// 구버전 데몬과 신버전 extension의 호환성을 보장한다.
     async fn trigger_action(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
         action: &str,
     ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr).await?;
         unim_log!(
             "DBUS",
             "[DBus] TriggerAction: context_id={}, action='{}'",
@@ -3639,11 +3923,13 @@ impl InputContextHandler {
     /// 전역 캐시는 InputMethod-level `trigger_action`이 fallback 좌표로 사용한다.
     async fn report_cursor_rect(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         x: i32,
         y: i32,
         width: i32,
         height: i32,
     ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr).await?;
         *self.cursor_rect.lock().unwrap() = (x, y, width, height);
         *self.last_cursor_rect.lock().unwrap() = (x, y, width, height);
         // last_active도 함께 갱신 — cursor를 보고하는 context가 사용자가 입력 중인
@@ -3668,9 +3954,11 @@ impl InputContextHandler {
     /// 후보 창이 비번 필드 위에 다음 팝업 RPC 때까지 남는다. 프런트 호출 시그니처는 불변.
     async fn set_content_type(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
         purpose: u32,
     ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr).await?;
         let _order = self.defer.ordered().await;
         let (response_tx, response_rx) = oneshot::channel();
         let sent = self
@@ -3704,11 +3992,13 @@ impl InputContextHandler {
     /// 판정이 끝났으면 이 컨텍스트 path 로 팝업 시그널을 낸다. 그 밖에는 종전처럼 응답 없이 보낸다.
     async fn set_surrounding_text(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
         text: &str,
         cursor_pos: u32,
         anchor_pos: u32,
     ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr).await?;
         if self.defer.is_armed() {
             // 보고로 열린 팝업의 발행도 타이머·Esc 와 순서를 맞춘다(`DeferGate`).
             let _order = self.defer.exclusive().await;
@@ -3755,7 +4045,12 @@ impl InputContextHandler {
     /// 클라이언트 능력 선언 — 응답 없이 보낸다(InputContext 는 직렬 처리). 비트는
     /// `0x1 REPLACE_SURROUNDING`·`0x2 SELECTION_RELIABLE`·`0x4 POINTER_HINTS`.
     /// 보내지 않으면 0(종전 동작). 프런트는 FocusIn 직후마다 보낸다(멱등).
-    async fn set_client_capabilities(&self, caps: u32) -> zbus::fdo::Result<()> {
+    async fn set_client_capabilities(
+        &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
+        caps: u32,
+    ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr).await?;
         self.engine_tx
             .send(EngineRequest::SetClientCapabilities {
                 context_id: self.id,
@@ -3769,7 +4064,14 @@ impl InputContextHandler {
     /// 프런트가 엔진 밖에서 관측한 사건 보고 — 응답 없이 보낸다.
     /// `kind`: 1 KEY·2 POINTER_PLAIN·3 POINTER_SELECT·4 PRIMARY_CHANGED·5 SELECTION_UNKNOWN·6 FIELD_FOCUS·7 PRIMARY_EMPTY·8 POINTER_APP.
     /// `kind != 1` 이면 keyval·state 는 0. 알 수 없는 kind 는 엔진이 무시하고 로그를 남긴다.
-    async fn surrounding_hint(&self, kind: u32, keyval: u32, state: u32) -> zbus::fdo::Result<()> {
+    async fn surrounding_hint(
+        &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
+        kind: u32,
+        keyval: u32,
+        state: u32,
+    ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr).await?;
         self.engine_tx
             .send(EngineRequest::SurroundingHint {
                 context_id: self.id,
@@ -3788,8 +4090,10 @@ impl InputContextHandler {
     /// **미배선(실험적)** — 현재 호출자는 테스트뿐. 전 배선은 v0.4.x 이후 (FUNC-LINUX-05).
     async fn smart_backspace(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
     ) -> zbus::fdo::Result<(u32, String)> {
+        self.check_caller(&caller_hdr).await?;
         let (response_tx, response_rx) = oneshot::channel();
 
         self.engine_tx
@@ -3876,8 +4180,10 @@ impl InputContextHandler {
     /// 반환값: (변환 대상, [(한자, 뜻풀이), ...])
     async fn get_hanja_candidates(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
     ) -> zbus::fdo::Result<(String, Vec<(String, String)>)> {
+        self.check_caller(&caller_hdr).await?;
         let (response_tx, response_rx) = oneshot::channel();
 
         self.engine_tx
@@ -3939,9 +4245,11 @@ impl InputContextHandler {
     /// 반환값: 선택된 한자 (실패 시 빈 문자열)
     async fn select_hanja(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] _signal_ctx: SignalContext<'_>,
         index: u32,
     ) -> zbus::fdo::Result<String> {
+        self.check_caller(&caller_hdr).await?;
         let (response_tx, response_rx) = oneshot::channel();
 
         self.engine_tx
@@ -3999,7 +4307,11 @@ impl InputContextHandler {
     ///
     /// 반환값은 `GetHanjaCandidates` 응답의 `candidates` 와 동일한 순서이며
     /// 각 후보의 즐겨찾기 여부(true=등록됨)를 나타낸다.
-    async fn get_hanja_bookmark_states(&self) -> zbus::fdo::Result<Vec<bool>> {
+    async fn get_hanja_bookmark_states(
+        &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
+    ) -> zbus::fdo::Result<Vec<bool>> {
+        self.check_caller(&caller_hdr).await?;
         let (response_tx, response_rx) = oneshot::channel();
 
         self.engine_tx
@@ -4032,9 +4344,11 @@ impl InputContextHandler {
     /// `HanjaCandidatesReordered` 시그널을 발행한다.
     async fn toggle_hanja_bookmark(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
         index: u32,
     ) -> zbus::fdo::Result<(u32, bool)> {
+        self.check_caller(&caller_hdr).await?;
         let (response_tx, response_rx) = oneshot::channel();
 
         self.engine_tx
@@ -4113,9 +4427,11 @@ impl InputContextHandler {
     /// `PopupNavigate` 시그널을 발행해 frontend 가 일괄 갱신하도록 한다.
     async fn popup_change_page(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
         direction: i32,
     ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr).await?;
         let (response_tx, response_rx) = oneshot::channel();
 
         self.engine_tx
@@ -4174,8 +4490,10 @@ impl InputContextHandler {
     /// 활성 한자 popup 이 없으면 no-op.
     async fn toggle_popup_expand(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
     ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr).await?;
         let (response_tx, response_rx) = oneshot::channel();
 
         self.engine_tx
@@ -4222,8 +4540,10 @@ impl InputContextHandler {
     /// 한자 모드 취소 (남은 preedit을 커밋하고 반환)
     async fn cancel_hanja(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] _signal_ctx: SignalContext<'_>,
     ) -> zbus::fdo::Result<String> {
+        self.check_caller(&caller_hdr).await?;
         let (response_tx, response_rx) = oneshot::channel();
 
         self.engine_tx
@@ -4262,8 +4582,10 @@ impl InputContextHandler {
     /// 반환값: (변환 대상 초성, [특수문자, ...], 상단 행 레이블)
     async fn get_special_char_candidates(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
     ) -> zbus::fdo::Result<(String, Vec<String>, String)> {
+        self.check_caller(&caller_hdr).await?;
         let (response_tx, response_rx) = oneshot::channel();
 
         self.engine_tx
@@ -4318,9 +4640,11 @@ impl InputContextHandler {
     /// 반환값: 선택된 특수문자 (실패 시 빈 문자열)
     async fn select_special_char(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] _signal_ctx: SignalContext<'_>,
         index: u32,
     ) -> zbus::fdo::Result<String> {
+        self.check_caller(&caller_hdr).await?;
         let (response_tx, response_rx) = oneshot::channel();
 
         self.engine_tx
@@ -4353,8 +4677,10 @@ impl InputContextHandler {
     /// 특수문자 모드 취소 (남은 preedit을 커밋하고 반환)
     async fn cancel_special_char(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] _signal_ctx: SignalContext<'_>,
     ) -> zbus::fdo::Result<String> {
+        self.check_caller(&caller_hdr).await?;
         let (response_tx, response_rx) = oneshot::channel();
 
         self.engine_tx
@@ -4389,9 +4715,11 @@ impl InputContextHandler {
     /// engine 의 popup_state 도 `CancelEmojiPopup` 로 비워 키보드 엔터 경로와 정합.
     async fn commit_emoji(
         &self,
+        #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
         emoji: &str,
     ) -> zbus::fdo::Result<()> {
+        self.check_caller(&caller_hdr).await?;
         if !emoji.is_empty() {
             Self::commit_text(&signal_ctx, emoji).await.ok();
             unim::emoji::touch_recent(emoji);

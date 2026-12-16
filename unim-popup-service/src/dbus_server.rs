@@ -24,6 +24,23 @@ use unim_gui_common::types::ACTIVE_CONTEXT_PATH;
 /// `org.atit.unim.Popup` 가 노출되는 단일 path. PopupServer 객체 위치.
 pub const POPUP_OBJECT_PATH: &str = "/org/atit/unim/popup";
 
+/// 팝업 인터페이스를 불러도 되는 프로세스인가: 이 프로세스 자신, 또는 GNOME Shell.
+#[cfg(target_os = "linux")]
+fn trusted_popup_caller_pid(pid: u32) -> bool {
+    if pid == std::process::id() {
+        return true;
+    }
+    std::fs::read_link(format!("/proc/{pid}/exe"))
+        .ok()
+        .and_then(|exe| exe.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .is_some_and(|name| name.trim_end_matches(" (deleted)") == "gnome-shell")
+}
+
+#[cfg(not(target_os = "linux"))]
+fn trusted_popup_caller_pid(pid: u32) -> bool {
+    pid == std::process::id()
+}
+
 /// `org.atit.unim.Popup` interface 서버.
 ///
 /// daemon InputMethod / InputContext popup method 를 매 호출 시 proxy 생성으로
@@ -49,6 +66,29 @@ impl PopupServer {
                     "active InputContext path 없음 (popup signal 미수신 상태)".into(),
                 )
             })
+    }
+
+    /// 이 인터페이스는 활성 앱의 한자 대상 글자를 돌려주고 선택·취소로 입력을 바꾸므로,
+    /// 팝업을 실제로 그리는 쪽(이 프로세스의 팝업 창, GNOME Shell 확장)만 부를 수 있다.
+    async fn check_caller(&self, hdr: &zbus::message::Header<'_>) -> zbus::fdo::Result<()> {
+        let Some(sender) = hdr.sender() else {
+            return Ok(());
+        };
+        if self.conn.unique_name().is_some_and(|me| me.as_str() == sender.as_str()) {
+            return Ok(());
+        }
+        if let Ok(dbus) = zbus::fdo::DBusProxy::new(&self.conn).await {
+            if let Ok(pid) = dbus
+                .get_connection_unix_process_id(zbus::names::BusName::from(sender.to_owned()))
+                .await
+            {
+                if trusted_popup_caller_pid(pid) {
+                    return Ok(());
+                }
+            }
+        }
+        unim_log!("INDICATOR", "[PopupServer] 호출 거부: sender={}", sender);
+        Err(zbus::fdo::Error::AccessDenied("not a UNIM popup frontend".into()))
     }
 
     /// daemon InputContext proxy 동적 생성. popup-owner path 기반.
@@ -196,7 +236,9 @@ impl PopupServer {
     /// 빈 문자열로 채운다 (top_row 는 ShowHanjaPopup 시그널 payload 로 따로 전달됨).
     async fn get_hanja_candidates(
         &self,
+        #[zbus(header)] hdr: zbus::message::Header<'_>,
     ) -> zbus::fdo::Result<(String, Vec<(String, String)>, String)> {
+        self.check_caller(&hdr).await?;
         let proxy = self.ic_proxy().await?;
         let (target, candidates) = proxy
             .get_hanja_candidates()
@@ -205,7 +247,10 @@ impl PopupServer {
         Ok((target, candidates, String::new()))
     }
 
-    async fn select_hanja(&self, index: u32) -> zbus::fdo::Result<String> {
+    async fn select_hanja(
+        &self,
+        #[zbus(header)] hdr: zbus::message::Header<'_>, index: u32) -> zbus::fdo::Result<String> {
+        self.check_caller(&hdr).await?;
         let proxy = self.ic_proxy().await?;
         proxy
             .select_hanja(index)
@@ -213,21 +258,31 @@ impl PopupServer {
             .map_err(|e| zbus::fdo::Error::Failed(format!("SelectHanja forward: {}", e)))
     }
 
-    async fn get_hanja_bookmark_states(&self) -> zbus::fdo::Result<Vec<bool>> {
+    async fn get_hanja_bookmark_states(
+        &self,
+        #[zbus(header)] hdr: zbus::message::Header<'_>,
+    ) -> zbus::fdo::Result<Vec<bool>> {
+        self.check_caller(&hdr).await?;
         let proxy = self.ic_proxy().await?;
         proxy.get_hanja_bookmark_states().await.map_err(|e| {
             zbus::fdo::Error::Failed(format!("GetHanjaBookmarkStates forward: {}", e))
         })
     }
 
-    async fn toggle_hanja_bookmark(&self, index: u32) -> zbus::fdo::Result<(u32, bool)> {
+    async fn toggle_hanja_bookmark(
+        &self,
+        #[zbus(header)] hdr: zbus::message::Header<'_>, index: u32) -> zbus::fdo::Result<(u32, bool)> {
+        self.check_caller(&hdr).await?;
         let proxy = self.ic_proxy().await?;
         proxy.toggle_hanja_bookmark(index).await.map_err(|e| {
             zbus::fdo::Error::Failed(format!("ToggleHanjaBookmark forward: {}", e))
         })
     }
 
-    async fn popup_change_page(&self, direction: i32) -> zbus::fdo::Result<()> {
+    async fn popup_change_page(
+        &self,
+        #[zbus(header)] hdr: zbus::message::Header<'_>, direction: i32) -> zbus::fdo::Result<()> {
+        self.check_caller(&hdr).await?;
         let proxy = self.ic_proxy().await?;
         proxy
             .popup_change_page(direction)
@@ -235,7 +290,11 @@ impl PopupServer {
             .map_err(|e| zbus::fdo::Error::Failed(format!("PopupChangePage forward: {}", e)))
     }
 
-    async fn toggle_popup_expand(&self) -> zbus::fdo::Result<()> {
+    async fn toggle_popup_expand(
+        &self,
+        #[zbus(header)] hdr: zbus::message::Header<'_>,
+    ) -> zbus::fdo::Result<()> {
+        self.check_caller(&hdr).await?;
         let proxy = self.ic_proxy().await?;
         proxy
             .toggle_popup_expand()
@@ -243,7 +302,11 @@ impl PopupServer {
             .map_err(|e| zbus::fdo::Error::Failed(format!("TogglePopupExpand forward: {}", e)))
     }
 
-    async fn cancel_hanja(&self) -> zbus::fdo::Result<String> {
+    async fn cancel_hanja(
+        &self,
+        #[zbus(header)] hdr: zbus::message::Header<'_>,
+    ) -> zbus::fdo::Result<String> {
+        self.check_caller(&hdr).await?;
         let proxy = self.ic_proxy().await?;
         proxy
             .cancel_hanja()
@@ -253,14 +316,19 @@ impl PopupServer {
 
     async fn get_special_char_candidates(
         &self,
+        #[zbus(header)] hdr: zbus::message::Header<'_>,
     ) -> zbus::fdo::Result<(String, Vec<String>, String)> {
+        self.check_caller(&hdr).await?;
         let proxy = self.ic_proxy().await?;
         proxy.get_special_char_candidates().await.map_err(|e| {
             zbus::fdo::Error::Failed(format!("GetSpecialCharCandidates forward: {}", e))
         })
     }
 
-    async fn select_special_char(&self, idx: u32) -> zbus::fdo::Result<String> {
+    async fn select_special_char(
+        &self,
+        #[zbus(header)] hdr: zbus::message::Header<'_>, idx: u32) -> zbus::fdo::Result<String> {
+        self.check_caller(&hdr).await?;
         let proxy = self.ic_proxy().await?;
         proxy
             .select_special_char(idx)
@@ -268,7 +336,11 @@ impl PopupServer {
             .map_err(|e| zbus::fdo::Error::Failed(format!("SelectSpecialChar forward: {}", e)))
     }
 
-    async fn cancel_special_char(&self) -> zbus::fdo::Result<String> {
+    async fn cancel_special_char(
+        &self,
+        #[zbus(header)] hdr: zbus::message::Header<'_>,
+    ) -> zbus::fdo::Result<String> {
+        self.check_caller(&hdr).await?;
         let proxy = self.ic_proxy().await?;
         proxy
             .cancel_special_char()
@@ -276,7 +348,10 @@ impl PopupServer {
             .map_err(|e| zbus::fdo::Error::Failed(format!("CancelSpecialChar forward: {}", e)))
     }
 
-    async fn commit_emoji(&self, emoji: &str) -> zbus::fdo::Result<()> {
+    async fn commit_emoji(
+        &self,
+        #[zbus(header)] hdr: zbus::message::Header<'_>, emoji: &str) -> zbus::fdo::Result<()> {
+        self.check_caller(&hdr).await?;
         let proxy = self.im_proxy().await?;
         proxy
             .commit_emoji(emoji)
@@ -284,7 +359,10 @@ impl PopupServer {
             .map_err(|e| zbus::fdo::Error::Failed(format!("CommitEmoji forward: {}", e)))
     }
 
-    async fn set_emoji_category(&self, idx: u32) -> zbus::fdo::Result<()> {
+    async fn set_emoji_category(
+        &self,
+        #[zbus(header)] hdr: zbus::message::Header<'_>, idx: u32) -> zbus::fdo::Result<()> {
+        self.check_caller(&hdr).await?;
         let proxy = self.im_proxy().await?;
         proxy
             .set_emoji_category(idx)
@@ -292,7 +370,11 @@ impl PopupServer {
             .map_err(|e| zbus::fdo::Error::Failed(format!("SetEmojiCategory forward: {}", e)))
     }
 
-    async fn get_emoji_recent(&self) -> zbus::fdo::Result<Vec<String>> {
+    async fn get_emoji_recent(
+        &self,
+        #[zbus(header)] hdr: zbus::message::Header<'_>,
+    ) -> zbus::fdo::Result<Vec<String>> {
+        self.check_caller(&hdr).await?;
         let proxy = self.im_proxy().await?;
         proxy
             .get_emoji_recent()

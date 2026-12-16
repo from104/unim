@@ -28,6 +28,57 @@ use windows::Win32::System::IO::{GetOverlappedResult, OVERLAPPED};
 use windows::Win32::System::Threading::{CreateEventW, GetCurrentProcessId, WaitForSingleObject, INFINITE};
 
 use crate::logln;
+
+/// 살아 있는 연결 목록 `(conn_id, raw 핸들)`. reader 가 연결 종료 때 목록에서 빼고 닫는다.
+/// 다른 스레드(UI·writer)는 핸들 대신 `conn_id` 를 연결 토큰(`conn_handle`)으로 들고 있다가,
+/// 쓰기 전에 목록에서 찾아 복제 핸들로 쓴다. 토큰은 다시 쓰이지 않으므로, 닫힌 핸들 번호를
+/// 새 연결이 받아도 옛 연결로 가던 글이 새 클라이언트에 가지 않는다.
+static LIVE_CONNS: Mutex<Vec<(u64, isize)>> = Mutex::new(Vec::new());
+
+/// 쓰기용 복제 핸들. 드롭할 때 닫는다.
+struct DupHandle(HANDLE);
+
+impl Drop for DupHandle {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = CloseHandle(self.0);
+        }
+    }
+}
+
+fn register_conn(conn_id: u64, raw: isize) {
+    LIVE_CONNS.lock().unwrap().push((conn_id, raw));
+}
+
+/// 목록에서 빼고 닫는다(목록 잠금 아래에서 — 복제와 경합하지 않게).
+fn close_conn(conn_id: u64, handle: HANDLE) {
+    let mut live = LIVE_CONNS.lock().unwrap();
+    live.retain(|&(id, _)| id != conn_id);
+    unsafe {
+        let _ = CloseHandle(handle);
+    }
+}
+
+/// 연결 토큰(`conn_id`)이 아직 살아 있으면 그 연결의 복제 핸들을 돌려준다.
+fn dup_live(token: isize) -> Option<DupHandle> {
+    use windows::Win32::Foundation::{DuplicateHandle, DUPLICATE_SAME_ACCESS};
+    use windows::Win32::System::Threading::GetCurrentProcess;
+    let live = LIVE_CONNS.lock().unwrap();
+    let raw = live.iter().find(|&&(id, _)| id as isize == token)?.1;
+    let mut out = HANDLE::default();
+    let ok = unsafe {
+        DuplicateHandle(
+            GetCurrentProcess(),
+            HANDLE(raw as *mut _),
+            GetCurrentProcess(),
+            &mut out,
+            0,
+            false,
+            DUPLICATE_SAME_ACCESS,
+        )
+    };
+    ok.ok().map(|_| DupHandle(out))
+}
 use crate::protocol::voice_wire::{self, VoiceFrame};
 use crate::protocol::{WireMsg, MAX_LINE_BYTES, PIPE_BASE_NAME, PIPE_SDDL, WIRE_VERSION};
 use crate::voice_proc::HubEvent;
@@ -303,6 +354,7 @@ pub fn spawn_server(msg_hwnd: HWND, queue: IncomingQueue) {
             // 연결당 reader 스레드.
             let q = Arc::clone(&queue);
             let h_val = handle.0 as isize;
+            register_conn(conn_id, h_val);
             std::thread::spawn(move || {
                 reader_loop(HANDLE(h_val as *mut _), conn_id, client_pid, q, hwnd_raw);
             });
@@ -318,7 +370,8 @@ fn reader_loop(
     queue: IncomingQueue,
     hwnd_raw: isize,
 ) {
-    let conn_handle = handle.0 as isize; // 역방향 송신(§11.E)용 raw 핸들.
+    // 역방향 송신(§11.E)용 연결 토큰 — 핸들 번호가 아니라 다시 쓰이지 않는 conn_id.
+    let conn_handle = conn_id as isize;
     let mut acc: Vec<u8> = Vec::with_capacity(4096);
     let mut buf = vec![0u8; 64 * 1024];
     loop {
@@ -357,9 +410,7 @@ fn reader_loop(
         });
     }
     wake_ui(hwnd_raw);
-    unsafe {
-        let _ = CloseHandle(handle);
-    }
+    close_conn(conn_id, handle);
 }
 
 fn handle_line(
@@ -504,9 +555,14 @@ fn send_line(conn_handle: isize, line: &str) {
     let mut s = String::with_capacity(line.len() + 1);
     s.push_str(line);
     s.push('\n');
-    let handle = HANDLE(conn_handle as *mut _);
-    if overlapped_write(handle, s.as_bytes()).is_err() {
-        logln!("send_line: WriteFile failed err={:?}", unsafe { GetLastError() });
+    let Some(dup) = dup_live(conn_handle) else {
+        logln!("send_line: connection already closed — dropped");
+        return;
+    };
+    if overlapped_write(dup.0, s.as_bytes()).is_err() {
+        logln!("send_line: WriteFile failed err={:?}", unsafe {
+            GetLastError()
+        });
     }
 }
 
@@ -538,10 +594,16 @@ pub fn send_reverse(conn_handle: isize, msg: &WireMsg) {
             return;
         }
     };
-    let handle = HANDLE(conn_handle as *mut _);
+    let Some(dup) = dup_live(conn_handle) else {
+        logln!(
+            "send_reverse: connection already closed — dropped evt={:?}",
+            msg.evt
+        );
+        return;
+    };
     let bytes = line.as_bytes();
     // B4-2: overlapped write — reader 의 ReadFile 진행 중에도 즉시 시작된다(직렬화 없음).
-    match overlapped_write(handle, bytes) {
+    match overlapped_write(dup.0, bytes) {
         Ok(written) => {
             logln!(
                 "send_reverse: wrote {written} bytes evt={:?} seq={} owner_hwnd={:?}",

@@ -1,6 +1,6 @@
 # UNIM FAQ (한국어)
 
-> UNIM 0.5.0에 대해 사람들이 정말 자주 묻는 질문 모음.
+> UNIM 0.5.1에 대해 사람들이 정말 자주 묻는 질문 모음.
 > 답에는 항상 「왜 그렇게 동작하는지」를 한 줄 이상 곁들여, 단순 사실 전달이 아니라 다음 결정에 도움이 되도록 했다.
 
 ---
@@ -34,7 +34,7 @@
 | 항목 | UNIM | Microsoft 한국어 IME | 날개셋 한글 입력기 | 새나루 |
 |------|------|----------------------|--------------------|--------|
 | 배포 | MSI 설치본 | Windows 기본 내장 | MSI 설치본 | 설치본 |
-| 최근 판 | 0.5.0 (2026) | Windows 와 함께 갱신 | 11.01 (2026-10) | 1.1.0-p1 (2010) — 이후 새 판 없음 |
+| 최근 판 | 0.5.1 (2026) | Windows 와 함께 갱신 | 11.01 (2026-10) | 1.1.0-p1 (2010) — 이후 새 판 없음 |
 | 소스 공개 | ✅ MIT, Rust | ✗ | — | ✅ |
 | 입력 규격 | TSF | — | TSF | — |
 | 64비트 / 32비트 앱 | ✅ / ✅ (`unim_tsf32.dll`, Q30) | ✅ / ✅ (OS 내장) | x64·x86·ARM64 설치본 | — |
@@ -93,7 +93,7 @@ UNIM 0.2.0 시점의 안정성 등급:
 |------|------|------|
 | Ubuntu 24.04 + GNOME(Wayland) + GNOME Extension | 🟢 A | 권장. 메인 개발/테스트 환경 |
 | Ubuntu 24.04 + GNOME(X11) | 🟢 A | 환경변수 + Standalone 팝업 |
-| KDE Plasma 6 (Wayland) | 🟢 B+ | input-method-v2 잘 동작 |
+| KDE Plasma 6 (Wayland) | 🟢 B+ | input-method-v1. 시스템 설정 → 키보드 → 가상 키보드에서 UNIM 선택 필요 |
 | KDE Plasma 6 (X11) | 🟢 B+ | XIM/Qt IM 둘 다 양호 |
 | Sway (Wayland) | 🟡 B | 팝업 위치 약간 미흡, [팝업 명세](../../dev/specs/POPUP_SPEC.md) §8.4 참고 |
 | Hyprland (Wayland) | 🟡 B | 동상 |
@@ -283,9 +283,9 @@ New-Item -ItemType Directory -Force -Path "$env:APPDATA\unim\layouts"
 explorer "$env:APPDATA\unim\layouts"
 ```
 
-- 명령줄 도구 `unim-cli` 는 **Windows 설치본에 들어 있지 않다.** 그래서 위의 `validate` / `set` 같은 CLI 검증·활성화 명령은 Windows에서 쓸 수 없다.
-- 자판 선택은 **설정 창 → 일반 탭 → 자판** 에서 한다.
-- 사용자 자판은 Windows 쪽에서 아직 손이 덜 탄 영역이다. 자판이 목록에 안 보이면 JSON 문법 오류일 가능성이 높으니, 리눅스 쪽에서 먼저 `unim-cli config layout validate` 로 검증한 파일을 가져오는 편이 확실하다.
+- 0.5.1 부터 명령줄 도구 `unim-cli` 가 Windows 설치본에 들어 있다(설치 때 PATH 등록, 새 터미널부터). 위의 `unim-cli config layout validate` 로 검증하고 `set` 으로 고를 수 있다.
+- 자판 선택은 **설정 창 → 「자판」 페이지** 에서 한다.
+- 사용자 자판은 Windows 쪽에서 아직 손이 덜 탄 영역이다. 자판이 목록에 안 보이면 JSON 문법 오류일 가능성이 높으니, 먼저 `unim-cli config layout validate` 로 검증해 보는 편이 확실하다.
 <!-- @endplatform -->
 
 스키마 상세는 [`docs/archive/plans/LAYOUT_PROFILE_V1.md`](../../archive/plans/LAYOUT_PROFILE_V1.md).
@@ -462,7 +462,7 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/popup
   정확도, 오타 히트맵을 측정해 어떤 키에서 실수가 많은지 보여 준다.
 
 두 도구는 동일한 5행 키보드 위젯을 공유하므로 보이는 자판 모양이 일관된다. 단축키는
-[사용자 매뉴얼 §5.6](../user-guide/README-ko.md#56-자판-도구-keymap-studio--typing-practice) 참고.
+[사용자 매뉴얼 §5.11](../user-guide/README-ko.md#511-자판-도구-keymap-studio--typing-practice) 참고.
 
 ---
 <!-- @endplatform -->
@@ -484,7 +484,7 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/popup
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**🪟 Windows** — **설정 창 → 일반 탭 → 모아치기** 의 슬라이더로 조정한다. 명령줄 도구 `unim-cli` 는 Windows 설치본에 없으므로 CLI로는 못 바꾸고, 대신 `%APPDATA%\unim\config.yaml` 을 직접 고쳐도 된다(약 2초 뒤 반영).
+**🪟 Windows** — **설정 창 → 「자판」 페이지 → 모아치기 (모아 입력)** 의 슬라이더로 조정한다. 0.5.1 부터는 `unim-cli config set` 으로도 바꿀 수 있고, `%APPDATA%\unim\config.yaml` 을 직접 고쳐도 된다(약 2초 뒤 반영).
 <!-- @endplatform -->
 
 ## Q20. 키를 오래 누르면 글자가 여러 번 입력돼요.
@@ -630,7 +630,7 @@ sudo apt remove 'unim*'
 - 그때까지 무결성 확인은 **SHA256 대조**로 한다. 릴리스에 함께 올라오는 `SHA256SUMS-msi` 의 값과 비교하면 된다.
 
   ```powershell
-  Get-FileHash .\unim-0.5.0-x64.msi -Algorithm SHA256
+  Get-FileHash .\unim-0.5.1-x64.msi -Algorithm SHA256
   ```
 
 - `install.ps1` 로 설치하면 이 대조를 스크립트가 자동으로, 그것도 두 번 해 준다(Q26).
@@ -650,7 +650,7 @@ sudo apt remove 'unim*'
    # 먼저 내려받아 읽어 본 뒤 실행
    & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
    # 특정 버전 고정
-   $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+   $env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
    ```
 
 `-Check`(설치 버전과 최신 버전만 보고, 아무것도 안 바꿈) · `-Update`(최신으로 갱신) · `-Force` 옵션이 있다.
@@ -717,10 +717,10 @@ sudo apt remove 'unim*'
 
 | 항목 | 리눅스 | Windows |
 |------|--------|---------|
-| 설정 창 | 설정 앱 (`unim-settings`) | 설정 앱 (`unim-settings.exe`) — 일반 / 오타 교정 / 억제 단어 / 자동 교정 사전 4탭 |
+| 설정 창 | 설정 앱 (`unim-settings`) | 설정 앱 (`unim-settings.exe`) — 자판 / 입력 동작 / 키·전환 / 접근성 / 오타 교정 / 억제 단어 / 자동 교정 사전 / 한자 사용자 사전 / 알림 9페이지(음성 입력 지원 빌드는 음성 입력 포함 10페이지) |
 | 설정 반영 | 데몬이 즉시 전파 | 설정 창에서 바꾸면 즉시, 파일을 직접 고치면 약 2초 뒤 |
-| 명령줄 도구 `unim-cli` | 있음 | **없음** (설치본에 포함되지 않음) |
-| 자판 스튜디오 · 타자 연습 | 있음 | **없음** |
+| 명령줄 도구 `unim-cli` | 있음 | 있음 (0.5.1 부터, 데몬이 필요한 `trigger`·`commit-text`·`daemon`·`voice toggle/start/stop` 은 미지원) |
+| 자판 스튜디오 · 타자 연습 | 있음 | 있음 (0.5.1 부터, 시작 메뉴) |
 | GNOME 확장 | 있음 | 해당 없음 |
 | 현재 모드 표시 | 트레이 인디케이터 | 작업표시줄 입력 표시 (`한` / `A`) |
 
@@ -833,7 +833,7 @@ sudo apt remove 'unim*'
 
 ## Q38. 음성 입력은 내 목소리를 어딘가로 보내나요? 모델은 왜 따로 받나요?
 
-**아무것도 보내지 않는다.** 음성 인식은 이 컴퓨터 안에서만 돌아간다. 말소리도, 받아 적은 글도 인터넷으로 나가지 않는다. 클라우드 인식 서비스를 쓰지 않으므로 계정도 필요 없다. 그래서 인식에 쓰는 모델 파일(약 335MB~1.4GB)을 컴퓨터에 두어야 하고, 이 파일이 패키지에 들어 있지 않아 **처음 한 번만** 인터넷에서 받는다. 받은 뒤에는 인터넷 없이도 된다.
+**아무것도 보내지 않는다.** 음성 인식은 이 컴퓨터 안에서만 돌아간다. 말소리도, 받아 적은 글도 인터넷으로 나가지 않는다. 클라우드 인식 서비스를 쓰지 않으므로 계정도 필요 없다. 그래서 인식에 쓰는 모델 파일(약 76MB~1.4GB)을 컴퓨터에 두어야 하고, 이 파일이 패키지에 들어 있지 않아 **처음 한 번만** 인터넷에서 받는다. 받은 뒤에는 인터넷 없이도 된다.
 
 - **어떤 모델을 받나**: 별도 그래픽카드가 있으면 Cohere Transcribe 2.0(약 1.4GB, Apache-2.0), CPU 나 내장 그래픽뿐이면 Cohere Transcribe 2.0 Nano(약 335MB, Apache-2.0)가 권장이다. 설정 앱이 알맞은 쪽에 「권장」 표시를 붙인다.
 - **어디서 받나**: Hugging Face 의 `handy-computer` 저장소다. 받기 전에 동의창에서 출처·라이선스·크기·저장 위치를 보여 주고, 동의해야만 받는다. 받은 파일은 체크섬으로 확인한다.

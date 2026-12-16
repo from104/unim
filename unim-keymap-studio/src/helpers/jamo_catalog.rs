@@ -4,8 +4,6 @@
 //! - `compat`     : 호환 자모 (U+3131~, 예 `ㄱ`) — 키 라벨·표시용.
 //! - `conjoining` : 첫가끝 자모 (U+1100~ / U+1161~ / U+11A8~) — 조합 RawTriple 용.
 
-use gtk4::{self as gtk};
-
 use unim::hangul::jamo::{Cho, Jamo, Jong, Jung};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -62,15 +60,14 @@ pub fn list(scope: Scope) -> Vec<JamoEntry> {
     out
 }
 
-/// 드롭다운용 StringList — 저장 규약과 동일한 글자를 표시.
+/// 드롭다운 항목 문자열 — 저장 규약과 동일한 글자를 표시.
 /// 초·중성은 호환 자모(`ㄱ`/`ㅗ`), **종성은 첫가끝 자모(`ᆨ`)** 를 보여준다.
 /// 조합 다이얼로그·키 편집 헬퍼 양쪽에서 사용.
-pub fn combo_string_list(scope: Scope) -> gtk::StringList {
-    let sl = gtk::StringList::new(&[]);
-    for e in list(scope) {
-        sl.append(&combo_char(scope, &e).to_string());
-    }
-    sl
+pub fn combo_string_list(scope: Scope) -> Vec<String> {
+    list(scope)
+        .iter()
+        .map(|e| combo_char(scope, e).to_string())
+        .collect()
 }
 
 /// 호환 자모 문자의 스코프 내 인덱스 (드롭다운 사전 선택용; Phase D/F).
@@ -153,7 +150,10 @@ mod tests {
     fn cho_conjoining_in_1100_block() {
         for e in list(Scope::Cho) {
             let cp = e.conjoining as u32;
-            assert!((0x1100..=0x1112).contains(&cp), "conjoining {cp:#x} 초성 영역 밖");
+            assert!(
+                (0x1100..=0x1112).contains(&cp),
+                "conjoining {cp:#x} 초성 영역 밖"
+            );
         }
     }
 
@@ -161,17 +161,29 @@ mod tests {
     fn jung_conjoining_in_1161_block() {
         for e in list(Scope::Jung) {
             let cp = e.conjoining as u32;
-            assert!((0x1161..=0x1175).contains(&cp), "conjoining {cp:#x} 중성 영역 밖");
+            assert!(
+                (0x1161..=0x1175).contains(&cp),
+                "conjoining {cp:#x} 중성 영역 밖"
+            );
         }
     }
 
     #[test]
     fn combo_char_lookup_accepts_both_notations() {
         // 초·중성: 첫가끝도 호환과 같은 칸. 종성: 호환 표기도 첫가끝과 같은 칸.
-        assert_eq!(index_of_combo_char(Scope::Cho, '\u{1100}'), index_of_combo_char(Scope::Cho, 'ㄱ'));
+        assert_eq!(
+            index_of_combo_char(Scope::Cho, '\u{1100}'),
+            index_of_combo_char(Scope::Cho, 'ㄱ')
+        );
         assert!(index_of_combo_char(Scope::Cho, 'ㄱ').is_some());
-        assert_eq!(index_of_combo_char(Scope::Jung, '\u{1169}'), index_of_combo_char(Scope::Jung, 'ㅗ'));
-        assert_eq!(index_of_combo_char(Scope::Jong, 'ㄱ'), index_of_combo_char(Scope::Jong, '\u{11A8}'));
+        assert_eq!(
+            index_of_combo_char(Scope::Jung, '\u{1169}'),
+            index_of_combo_char(Scope::Jung, 'ㅗ')
+        );
+        assert_eq!(
+            index_of_combo_char(Scope::Jong, 'ㄱ'),
+            index_of_combo_char(Scope::Jong, '\u{11A8}')
+        );
         // 표에 없는 글자(옛한글)는 못 찾는다 — 호출자가 보존해야 한다.
         assert_eq!(index_of_combo_char(Scope::Cho, '\u{1113}'), None);
     }

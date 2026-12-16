@@ -139,8 +139,8 @@ msgstr "UNIM Settings"
 msgid "설정"
 msgstr "Settings"
 
-msgid "일반"
-msgstr "General"
+msgid "자판"
+msgstr "Layout"
 
 msgid "오타 교정"
 msgstr "Typo Correction"
@@ -151,8 +151,11 @@ msgstr "Suppressed Words"
 msgid "자동 교정 사전"
 msgstr "Auto-correction Dictionary"
 
-msgid "입력기"
-msgstr "Input Method"
+msgid "입력 동작"
+msgstr "Input Behavior"
+
+msgid "키·전환"
+msgstr "Keys & Switching"
 
 msgid "한글 자판"
 msgstr "Korean Layout"
@@ -749,8 +752,14 @@ msgstr "Per-app Forced Mode"
 msgid "특정 앱에서 항상 지정한 모드로 시작하도록 규칙을 정합니다. 앱 패턴은 창 식별자(window_id)나 클라이언트 이름에 대한 부분 일치입니다. 예: firefox, org.gnome. '모드 공유'가 '앱별 분리'일 때 효과가 큽니다."
 msgstr "Define rules so certain apps always start in the mode you choose. The app pattern is a substring match against the window ID (window_id) or client name — e.g. firefox, org.gnome. It has the most effect when 'Mode Sharing' is set to 'Separate per app'."
 
+msgid "특정 앱에서 항상 지정한 모드로 시작하도록 규칙을 정합니다. 앱 패턴은 실행 파일 이름에 대한 부분 일치이며 대소문자를 가리지 않습니다. 예: kakaotalk, hwp.exe. 규칙은 앱을 켜고 처음 입력란에 들어갈 때 한 번 적용됩니다. '모드 공유'가 '앱별 분리'일 때 효과가 큽니다."
+msgstr "Define rules so certain apps always start in the mode you choose. The app pattern is a case-insensitive substring match against the executable name, e.g. kakaotalk, hwp.exe. A rule is applied once, the first time you enter a text field after the app starts. It has the most effect when 'Mode Sharing' is set to 'Separate per app'."
+
 msgid "앱 패턴 (예: firefox)"
 msgstr "App pattern (e.g. firefox)"
+
+msgid "앱 패턴 (예: kakaotalk)"
+msgstr "App pattern (e.g. kakaotalk)"
 
 msgid "앱 패턴"
 msgstr "App pattern"
@@ -1105,8 +1114,8 @@ msgstr "Cohere 2.0 (recommended for GPU · most accurate)"
 msgid "Cohere Nano (CPU 권장 · 가볍고 빠름)"
 msgstr "Cohere Nano (recommended for CPU · light and fast)"
 
-msgid "모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 있는 모델 중에서 고릅니다. 모델은 아래에서 받을 수 있어요."
-msgstr "Models are files in ~/.local/share/unim/models/ (Windows: %LOCALAPPDATA%\\unim\\models\\). If the chosen file is missing, one of the available models is picked. You can download models below."
+msgid "모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 있는 모델 중에서 고릅니다. 모델은 아래에서 받거나, 이 폴더에 GGUF 파일을 직접 넣어 고를 수 있어요."
+msgstr "Models are files in ~/.local/share/unim/models/ (Windows: %LOCALAPPDATA%\\unim\\models\\). If the chosen file is missing, one of the available models is picked. Download models below, or place a GGUF file in this folder to choose it."
 
 msgid "연산 장치"
 msgstr "Compute device"
@@ -1269,3 +1278,45 @@ msgstr "The download stopped partway. You can resume it."
 
 msgid "음성 입력 모듈이 설치돼 있지 않아요 (unim-voice MSI)"
 msgstr "The voice input module is not installed (unim-voice MSI)"
+
+msgid "인식 엔진"
+msgstr "Recognition engine"
+
+msgid "자동 (모든 엔진)"
+msgstr "Auto (all engines)"
+
+msgid "음성을 글로 바꾸는 추론 엔진입니다. 고르면 인식 모델 목록과 자동 선택이 그 엔진의 모델로 좁혀져요."
+msgstr "The inference engine that turns speech into text. Choosing one narrows the model list and automatic choice to that engine's models."
+
+msgid "{0} (직접 넣은 파일)"
+msgstr "{0} (file you added)"
+
+msgid "구음장애 음성에 맞춤"
+msgstr "Tuned for dysarthric speech"
+
+msgid "자동 (이 엔진에서)"
+msgstr "Auto (this engine)"
+
+msgid "{0} (설치 안 됨)"
+msgstr "{0} (not installed)"
+
+msgid "언어바·트레이 갱신 안내"
+msgstr "Language bar and tray refresh"
+
+msgid "이미 실행 중인 탐색기(explorer.exe)는 새로 등록된 UNIM 을 자동으로 다시 읽지 않아, 언어바나 트레이에 바로 나타나지 않을 수 있습니다."
+msgstr "The running File Explorer (explorer.exe) does not reload the newly registered UNIM, so it may not appear in the language bar or tray right away."
+
+msgid "재로그인하면 항상 반영됩니다. 지금 바로 반영하려면 아래 버튼으로 탐색기를 재시작할 수 있습니다 — 열려 있는 탐색기 창이 모두 닫힙니다."
+msgstr "Signing in again always applies it. To apply it now, restart File Explorer with the button below. All open File Explorer windows will close."
+
+msgid "지금 탐색기 재시작"
+msgstr "Restart File Explorer now"
+
+msgid "탐색기를 재시작해 언어바를 갱신합니다"
+msgstr "Restart File Explorer to refresh the language bar"
+
+msgid "탐색기를 재시작했습니다 — 언어바를 확인해 보세요."
+msgstr "File Explorer restarted. Check the language bar."
+
+msgid "모든 설정 페이지에서 찾은 항목입니다. 검색어를 지우면 현재 페이지로 돌아갑니다."
+msgstr "Matches from all settings pages. Clear the search to return to the current page."

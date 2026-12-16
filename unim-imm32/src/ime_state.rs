@@ -33,6 +33,10 @@ pub struct ImeContext {
     pub comp_open: bool,
     /// `mode_sharing: Global` — 마지막으로 맞춰 본 공유 칸 순번(`input::adopt_shared_mode`).
     pub mode_seq_seen: u64,
+    /// 앱별 기본 모드(`app_rules`)를 이 HIMC 에서 이미 판정했는지(`input::apply_app_rule_once`).
+    pub app_rule_done: bool,
+    /// 앱 규칙을 적용했을 때의 공유 칸 순번. 그대로인 동안 포커스 진입 채택이 규칙을 되돌리지 않는다.
+    pub app_rule_seq: Option<u64>,
 }
 
 impl ImeContext {
@@ -52,6 +56,8 @@ impl ImeContext {
             engine,
             comp_open: false,
             mode_seq_seen,
+            app_rule_done: false,
+            app_rule_seq: None,
         }
     }
 }
@@ -229,7 +235,11 @@ pub fn on_activate(himc: HIMC) {
         ctx.engine.set_content_purpose(purpose);
         // Global 한/영 공유: 포커스 진입마다 다른 프로세스가 마지막으로 바꾼 한/영을 채택한다
         // (락 순서 registry → config. purpose 반영 뒤라 비밀번호 칸이면 건너뛴다).
-        with_config(|cfg| crate::input::adopt_shared_mode(ctx, cfg, true));
+        with_config(|cfg| {
+            crate::input::adopt_shared_mode(ctx, cfg, true);
+            // 앱별 기본 모드 — Global 채택 뒤, 이 앱(프로세스)을 처음 볼 때만(리눅스·TSF 와 같은 순서).
+            crate::input::apply_app_rule_once(ctx, cfg);
+        });
     }
 }
 

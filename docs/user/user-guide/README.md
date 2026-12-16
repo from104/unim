@@ -165,7 +165,7 @@ Any of these three works; each removes the files, the Start-menu entries, and th
 - Start menu → **UNIM → Uninstall UNIM**
 - `msiexec /x` from an elevated PowerShell (rarely needed — the two options above figure out the product code for you)
 
-> **Voice input is a separate product.** If you installed it, remove **UNIM Voice Input** separately under **Settings → Apps → Installed apps** — uninstalling UNIM does not remove it. Downloaded recognition models stay in `%LOCALAPPDATA%\unim\models\` (335 MB to 1.4 GB); delete that folder yourself if you no longer need them.
+> **Voice input is a separate product.** If you installed it, remove **UNIM Voice Input** separately under **Settings → Apps → Installed apps** — uninstalling UNIM does not remove it. Downloaded recognition models stay in `%LOCALAPPDATA%\unim\models\` (76 MB to 1.4 GB); delete that folder yourself if you no longer need them.
 
 > `unregister-tsf.bat` is **not an uninstaller.** It only unregisters the input method's COM entries; your files and settings stay put. For full removal, use one of the three methods above.
 <!-- @endplatform -->
@@ -285,22 +285,35 @@ If all five steps work, you are done. If not, head to [troubleshooting](../troub
 | **X11 + Qt apps** | `QT_IM_MODULE=unim` | qt5/qt6 IM plugin | Same | On Plasma, prefer Qt mode |
 | **X11 + legacy (Emacs, xterm)** | `XMODIFIERS=@im=unim` | xim frontend | XIM's own Xft popup | over-the-spot mode |
 | **GNOME + Wayland** | Enable GNOME extension | (apps speak text-input-v3 directly) | GNOME Extension | IBus removal mandatory |
-| **KDE + Wayland** | `QT_IM_MODULE=unim` + Wayland frontend | wayland | `unim-popup-service` (wayland-backend) | input-method-v2 |
+| **KDE Plasma 6 + Wayland** | System Settings → Keyboard → Virtual Keyboard → **UNIM** | wayland (input-method-v1) | `unim-popup-service` (wayland-backend) | KWin starts the input method itself and grants the protocol only to that process |
 | **Sway/Hyprland (Wayland)** | env vars + Wayland frontend | wayland | `unim-popup-service` (wayland-backend) | Compositor must support input-method-v2 |
 
 > Detect your environment: `echo $XDG_SESSION_TYPE` (x11/wayland), `echo $XDG_CURRENT_DESKTOP` (GNOME/KDE/sway).
 
 ### 3.1 Flatpak/Snap apps that fail to type Korean
 
-On GNOME+Wayland, Flatpak/Snap apps (Telegram, VS Code) have no UNIM IM module inside their sandbox. The host's `GTK_IM_MODULE=unim` actually blocks input.
+In a Wayland session, Flatpak/Snap apps (Telegram, VS Code) have no UNIM IM module inside their sandbox. If the host's `QT_IM_MODULE=unim` reaches them, Qt apps find no input method (Qt older than 6.7, or `QT_IM_MODULES` unset).
 
-**Automatic handling**: when `unim-daemon` detects GNOME+Wayland, it sets a Flatpak global override at startup that empties the IM environment variables, so Flatpak apps fall back to the Wayland text-input-v3 → GNOME Extension path.
+**Automatic handling**: when `unim-daemon` detects a Wayland session, it sets a Flatpak global override once at startup that empties the IM environment variables. Flatpak apps then use the Wayland text-input path to the compositor's input method (the GNOME extension, or `unim-wayland` on KDE and Sway).
 
 **Manual override** (if the auto setup did not run):
 
 ```bash
 flatpak override --user --env=QT_IM_MODULE= --env=GTK_IM_MODULE=
 ```
+
+**Flatpak apps in an X11 session**: the daemon sets no override in an X11 session.
+
+- GTK apps (GTK3, GTK4) type Korean with `GTK_IM_MODULE` set to `unim`, `ibus` or empty.
+- Qt apps type Korean only with `QT_IM_MODULE=ibus`. The sandbox has no UNIM Qt plugin, so `unim` finds no input method, and an empty value leaves Qt with no input method on X11. With `ibus`, Qt's IBus plugin reaches `unim-daemon` through the IBus portal. Apply it to one app:
+
+```bash
+flatpak override --user --env=QT_IM_MODULE=ibus <app ID>
+```
+
+List app IDs with `flatpak list --app --columns=application`. A per-app override takes precedence over the global one and also works in a Wayland session. To undo it, run `flatpak override --user --unset-env=QT_IM_MODULE <app ID>`. If the host sets `QT_IM_MODULES`, Qt 6.7 and later read it first, so add `--env=QT_IM_MODULES=ibus` to the same command.
+
+> If a real `ibus-daemon` is running, it owns the IBus portal and this path bypasses UNIM. The setting above applies only when UNIM is the only input method.
 
 Snap has no global override mechanism. Add a conditional snippet to `~/.profile` that empties the IM vars on GNOME+Wayland — see [README §1.7](../../../README.md).
 <!-- @endplatform -->
@@ -349,10 +362,19 @@ Apps handle input differently, so a problem can show up in just one of them. Nar
 | Language-bar left-click | Toggle (mouse) | The `한` / `A` indicator near the clock |
 <!-- @endplatform -->
 
-> **Mode share** (`mode_sharing` setting, CLI key `mode-sharing`): "Global" or "Per-app". **Global is the default** — switching mode in one window instantly syncs every window. Switch to "Per-app" if you want your terminal to stay in English while your text editor stays in Korean.
+> **Mode share** (`mode_sharing` setting, CLI key `mode-sharing`): "Share globally" or "Separate per app". **Share globally is the default** — switching mode in one window instantly syncs every window. Switch to "Separate per app" if you want your terminal to stay in English while your text editor stays in Korean.
 
 <!-- @platform:windows -->
 > On Windows every app is a separate process, so UNIM shares the mode through a small per-login-session store: the last Korean/English switch (key, language bar, auto-English, auto-correct) is applied when you focus another window and when a new app opens (not in the middle of composing, and not in password fields). Sandboxed Microsoft Store (UWP) apps cannot reach that store, so they keep their own mode. Elevated (administrator) apps share normally.
+<!-- @endplatform -->
+
+> **Per-app forced mode** (`app_rules` setting, CLI key `app-rules`): makes certain apps always start in Korean or English. Add one line per app (pattern and mode) on the "Per-app Forced Mode" card in the settings app. A rule is applied once, the first time UNIM sees the app; with "Share globally" a later switch in another window carries over to the app again, so it works best together with "Separate per app". From the CLI, pass a JSON list: `unim-cli config set app-rules '[{"app_pattern":"wezterm","default_category":"English"}]'` (`default_category` is `Korean` or `English`).
+
+<!-- @platform:linux -->
+> The app pattern is a case-sensitive substring match against the window ID (window_id) or client name, e.g. `firefox`, `org.gnome`.
+<!-- @endplatform -->
+<!-- @platform:windows -->
+> The app pattern is a case-insensitive substring match against the executable name, e.g. `kakaotalk`, `hwp.exe`, `wezterm`. It is applied the first time you enter a text field after the app starts. If you are composing or the field is a password field, it waits for the next text field. After you change the rules, they apply to apps started afterwards. On Windows the command-line tool is `C:\Program Files\UNIM\unim-cli.exe` (added to PATH at install; run `unim-cli` from a new terminal); in Windows PowerShell put `\` before each double quote in the JSON: `'[{\"app_pattern\":\"kakaotalk\",\"default_category\":\"Korean\"}]'`.
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
@@ -362,12 +384,12 @@ Apps handle input differently, so a problem can show up in just one of them. Nar
 > ```
 > On and off are announced with different pitches.
 >
-> **Note: this beep can go silent depending on the mode-share setting.** The beep that fires from a tray-icon or GNOME-extension mode change only plays in "Global" mode (`unim-dbus/src/engine_worker.rs:1766-1772`). Switch to "Per-app" and a tray toggle no longer actually changes the focused window's mode (by design — it avoids sending a false signal), so this beep path goes silent. If you rely on the beep to confirm a language switch, be aware that switching to "Per-app" costs you this signal from tray/extension interactions.
+> **Note: this beep can go silent depending on the mode-share setting.** The beep that fires from a tray-icon or GNOME-extension mode change only plays in "Share globally" mode (`unim-dbus/src/engine_worker.rs:1766-1772`). Switch to "Separate per app" and a tray toggle no longer actually changes the focused window's mode (by design — it avoids sending a false signal), so this beep path goes silent. If you rely on the beep to confirm a language switch, be aware that switching to "Per-app" costs you this signal from tray/extension interactions.
 <!-- @endplatform -->
 <!-- @platform:windows -->
 > **Accessibility — screen readers and the toggle sound**: on Windows, a Korean/English switch **is announced to screen readers (NVDA, Narrator)**, and the text you are composing along with the candidate window are exposed so a screen reader can read them.
 >
-> On top of that you can enable a **mode-switch sound** — two high beeps for Korean, one low beep for English. It **defaults to off** (a deliberate choice to avoid false positives); turn it on under **General → Accessibility** in the settings window (§5). If you type without watching the screen, turning it on is recommended.
+> On top of that you can enable a **mode-switch sound** — two high beeps for Korean, one low beep for English. It **defaults to off** (a deliberate choice to avoid false positives); turn it on on the **Accessibility** page of the settings window (§5). If you type without watching the screen, turning it on is recommended.
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
@@ -682,7 +704,7 @@ Word candidates can be bookmarked the same way syllable candidates are — **Spa
 
 Register **names, organisations and technical terms** that are missing from the built-in hanja dictionary as `hangul → hanja (+ meaning)`. They then show up as candidates in every hanja conversion (single syllable, the word you just typed, a selection, the word around the cursor), exactly like built-in words. Example: `서기현 → 徐基鉉`.
 
-**Add / edit / delete — settings window**: use the "Hanja User Dictionary" page (§5.5.1). Type the hangul, press Enter, type the hanja, press Enter, and it is saved. It is easiest to type the hangul and then press the Hanja key to swap it in one character at a time. Click a row to edit it; delete takes one click and can be undone for 5 seconds.
+**Add / edit / delete — settings window**: use the "Hanja User Dictionary" page (§5.8). Type the hangul, press Enter, type the hanja, press Enter, and it is saved. It is easiest to type the hangul and then press the Hanja key to swap it in one character at a time. Click a row to edit it; delete takes one click and can be undone for 5 seconds.
 
 <!-- @platform:linux -->
 **Add / edit / delete — `unim-cli`**:
@@ -707,7 +729,7 @@ unim-cli dict hanja path                                   # file location
   - The same `hangul → hanja` pair can only be registered once. One hangul may have several hanja.
 - **File**: <!-- @platform:linux -->`~/.config/unim/hanja-userdict.yaml`<!-- @endplatform --><!-- @platform:windows -->`%APPDATA%\unim\hanja-userdict.yaml`<!-- @endplatform --> — everything is stored only there, so **back it up** (§8). You may edit it by hand, but if it becomes unreadable the dictionary is switched off and neither the settings window nor the CLI will overwrite it. "Archive and start fresh" in the settings window (or `clear`) keeps the broken file as `.broken-<date>` and starts a new one.
 
-> This dictionary is for **hanja conversion**. It is separate from the "Auto-correction Dictionary" used by typo correction (§5.4).
+> This dictionary is for **hanja conversion**. It is separate from the "Auto-correction Dictionary" used by typo correction (§5.7).
 
 ### 4.3 Special characters
 
@@ -744,7 +766,7 @@ When a particular word keeps getting corrected against your wishes:
 
 1. Press `BackSpace` to undo the correction and switch modes — UNIM marks the word as "Pending".
 2. The next time the same word triggers AutoTypeFix, the attempt is suppressed and the word is registered as **Tentative**.
-3. In the GUI's "Suppression Words" page, select an entry and press **Activate Permanently** to promote Tentative → **Confirmed**. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to **Inactive**.
+3. In the GUI's "Suppressed Words" page, select an entry and press **Activate Permanently** to promote Tentative → **Confirmed**. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to **Inactive**. An Inactive entry is removed 30 days after it was last triggered; the same typo is learned again if it comes back.
 
 <!-- @platform:linux -->
 **Storage**: `~/.config/unim/typefix-blacklist.yaml`. The daemon hot-reloads on mtime change.
@@ -781,13 +803,13 @@ unim-cli config set auto-typefix-toggle-keys "Shift+F8,Ctrl+Left"
 unim-cli config set auto-typefix-toggle-keys ""
 ```
 
-In the GTK settings GUI the three fields are not grouped together but distributed across each feature group — the **Master toggle** sits in the "Type Correction" master group (next to the overall on/off switch), the **Forward toggle** in the "Forward" group, and the **Reverse toggle** in the "Reverse" group. Type a key name into each field; leave one empty to disable it.
+In the GTK settings GUI the three fields are not grouped together but distributed across each feature group — the **Master toggle** sits in the "Typo Correction" master group (next to the overall on/off switch), the **Forward toggle** in the "Forward" group, and the **Reverse toggle** in the "Reverse" group. Type a key name into each field; leave one empty to disable it.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-Set them in the settings window — **Settings (§5) → Type Correction → "Toggle hotkeys"**, which holds all three fields. Separate multiple keys with commas (`Shift+F8,Ctrl+Left`); leave a field empty to disable that shortcut.
+Set them in the settings window — **Settings (§5) → Typo Correction → "Toggle hotkeys"**, which holds all three fields. Separate multiple keys with commas (`Shift+F8,Ctrl+Left`); leave a field empty to disable that shortcut.
 <!-- @endplatform -->
 
-In the Slint settings app (`unim-settings`, including Windows) the three fields are gathered side by side in the **"Toggle hotkeys"** group on the **Type Correction** page (5.2).
+In the Slint settings app (`unim-settings`, including Windows) the three fields are gathered side by side in the **"Toggle hotkeys"** group on the **Type Correction** page (5.5).
 
 > - **Modifier combinations are supported** — write them as `Shift+F8`, `Ctrl+Left`, `Ctrl+Shift+F7` (`Ctrl`/`Control`, `Alt`, `Super`/`Win`/`Meta`, `Shift`; case- and order-insensitive). A bare name like `F10` fires on that key alone, as before. `+` is the canonical separator; when a spec contains no `+` at all, `-` is accepted too (`Ctrl-F8` = `Ctrl+F8`). Mixing them (`Ctrl+Shift-F8`) is invalid.
 > - **It fires only on an exact modifier match.** Combinations you did not configure (e.g. `Shift+F10` for the context menu) are not intercepted and reach the application unchanged.
@@ -808,7 +830,7 @@ Press **`Ctrl+Shift+Insert`** to turn voice input on, and press it again to turn
 
 The compute device that runs speech recognition is set in the settings app (Voice input, Compute device) or with `unim-cli config set voice-backend auto|gpu|cpu`. The default, `auto`, uses the GPU when there is a dedicated graphics card and the CPU otherwise, including on PCs with only integrated graphics (which are slower than the CPU; choose `gpu` to use them anyway). The CPU is just as accurate as the GPU but much slower (a few seconds for 10 seconds of speech). If the GPU cannot be used (no GPU, or the installed unim-voice was built without GPU support), the settings app locks this item and the CPU is used. A change takes effect the next time you turn voice input on.
 
-The recognition model is chosen in the settings app (Voice input, Recognition model) or with `unim-cli config set voice-model auto|cohere-transcribe-2.0|cohere-transcribe-2.0-nano`. The default, `auto`, picks by the compute device actually used: Cohere Transcribe 2.0 on a dedicated graphics card, Cohere Transcribe 2.0 Nano on a CPU (including PCs with only integrated graphics), and otherwise whichever downloaded model it finds. If the chosen model file is missing, automatic selection is used. A change takes effect the next time you turn voice input on.
+The recognition engine and model are chosen in the settings app (Voice input, Recognition engine and Recognition model). The engine is the inference library that turns speech into text: `transcribe-cpp` (GGUF models) and `sherpa-onnx` (ONNX models, CPU only). The unim-voice in the release packages (deb, rpm and the Windows voice MSI) includes both. A unim-voice built from source without the `sherpa` feature lists `sherpa-onnx` as "not installed" in the settings app and hides its models. Choosing an engine narrows the model list and the automatic choice to that engine's models, and choosing a model of another engine switches the engine to match. On the command line use `unim-cli config set voice-engine auto|transcribe-cpp|sherpa-onnx` and `unim-cli config set voice-model <id>`; `unim-cli voice model list` shows the ids. A GGUF file placed in the model folder (below) can be chosen as the `local:<file name>` model. The default, `auto`, picks by the compute device actually used: Cohere Transcribe 2.0 on a dedicated graphics card, Cohere Transcribe 2.0 Nano on a CPU (including PCs with only integrated graphics), and otherwise whichever downloaded model it finds. If the chosen model file is missing, automatic selection is used. A change takes effect the next time you turn voice input on.
 
 A small **voice bar** (a microphone button and a gear button) stays on screen. The microphone button turns voice input on and off just like the hotkey; while listening, the bar grows into the big bar (sound level and recognized text) and shrinks back when done. You can drag the bar and it remembers its spot (pressing or dragging it never takes keyboard focus away from the field you are typing in). The gear button opens a small window where you can switch the **microphone**, the **microphone volume** (this changes the computer's input device volume itself), the **start/stop beep**, and the **compute device** right away. If you do not want the small bar, turn off the settings app's "Voice input, Show the voice bar on screen" (the big bar still appears while listening). The same items are available from the CLI: `unim-cli config set voice-bar-visible true|false`, `voice-beep true|false` (beep when voice input starts and stops), and `voice-microphone <device name>` (empty = system default; list names with `pactl list short sources`). If the chosen microphone is unplugged, the system default microphone is used. The microphone and beep settings are re-read every time voice input starts.
 
@@ -825,8 +847,12 @@ Speech recognition runs **only on your computer**: neither your voice nor the re
 |---|---|---|---|
 | **Cohere Transcribe 2.0** (`cohere-transcribe-2.0`, Q4_K_M) | PCs with a dedicated graphics card (recommended; most accurate) | about 1.4 GB | Apache-2.0 |
 | **Cohere Transcribe 2.0 Nano** (`cohere-transcribe-2.0-nano`, Q4_K_M) | CPU only, or integrated graphics only (recommended; light and fast) | about 335 MB | Apache-2.0 |
+| **Qwen3-ASR 0.6B dysarthria** (`qwen3-asr-0.6b-ko-dysarthria`, Q6_K) | Tuned for dysarthric speech | about 690 MB | Apache-2.0 |
+| **Whisper large-v3-turbo dysarthria** (`whisper-large-v3-turbo-ko-dysarthria`, Q5_0) | Tuned for dysarthric speech | about 586 MB | MIT |
+| **Dolphin small** (`dolphin-small-2025-04-02`, int8, sherpa-onnx) | For CPU, 40 languages, writes numbers as Korean words, 2 files | about 250 MB | Apache-2.0 |
+| **Zipformer Korean** (`zipformer-korean-2024-06-24`, int8, sherpa-onnx) | For CPU, lightweight, 4 files | about 76 MB | Apache-2.0 |
 
-All come from the `handy-computer` repositories on Hugging Face. The file version is pinned, and after the download the file is checked against its checksum (sha256). You can download just one, or several and let `auto` choose.
+The Cohere models come from the `handy-computer` repositories on Hugging Face, the dysarthria models from the official `PL-HFT` repositories, Zipformer from the `k2-fsa` repository, and Dolphin from the conversion published by the sherpa-onnx developer (`csukuangfj`). sherpa-onnx models consist of several files, stored together in a per-model folder under the model folder (for example `dolphin-small-ctc-multi-lang-int8-2025-04-02/`). The automatic selection order is the two Cohere models, then Dolphin, then Zipformer. The dysarthria models are not candidates for `auto`; choose them in Recognition model. They accept at most 29.5 seconds at a time, so longer speech is split at pauses. The consent dialog shows the publisher's attribution notice (below) before the download. The file version is pinned, and after the download the file is checked against its checksum (sha256). You can download just one, or several and let `auto` choose.
 
 It tends to write numbers as digits.
 
@@ -836,7 +862,7 @@ It tends to write numbers as digits.
 - **Resuming**: if you cancel or the connection drops, the part already downloaded is kept. Press "Resume…" (in the CLI, run the same command again) to continue.
 - **Deleting**: "Delete" in the settings app, or `unim-cli voice model remove <id>` (add `--yes` to skip the question). To use it again you must download it again. The voice service restarts by itself after a download or removal, so there is nothing else to do.
 - **Proxy**: if you are behind one, set the `HTTPS_PROXY` environment variable in the terminal (or session) you download from.
-- On a metered connection (mobile hotspot, etc.), remember it is about 335 MB to 1.4 GB. Stopping halfway is fine.
+- On a metered connection (mobile hotspot, etc.), remember it is about 76 MB to 1.4 GB. Stopping halfway is fine.
 
 ```bash
 unim-cli voice model list
@@ -845,17 +871,31 @@ unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 ```
 
 If the download fails, see [Troubleshooting: voice model](../troubleshooting/README.md#15-1-no-voice-model-yet-appears-or-the-model-download-fails).
+
+###### Attribution notice for the dysarthria models
+
+The two dysarthria models are for dictation, transcription support and research. They are not to be used alone for clinical or diagnostic purposes. The publisher (PL-HFT) requires the following notice, reproduced verbatim in Korean (an English version is in section 7 of each model card).
+
+> [음성인식 모델 및 학습 데이터 출처 고지]
+> - 사용 모델: PL-HFT/Qwen3-ASR-0.6B-ko-dysarthria-GGUF (https://huggingface.co/PL-HFT/Qwen3-ASR-0.6B-ko-dysarthria-GGUF)
+> - 기반 모델 및 라이선스: Qwen/Qwen3-ASR-0.6B-hf (Copyright Alibaba Qwen Team) 기반 파생 모델로 Apache License 2.0에 따라 배포됩니다.
+> - 학습 데이터 출처: 본 모델은 과학기술정보통신부의 재원으로 한국지능정보사회진흥원(NIA)의 지원을 받아 구축된 AI 허브(aihub.or.kr)의 "구음장애 음성인식 데이터" 및 "자유대화 음성(일반남여)"를 활용하여 학습된 2차 저작물입니다. 원천 데이터에 대한 일체의 권리는 데이터 구축 수행기관·참여기관 및 한국지능정보사회진흥원에 있으며, 본 모델에는 원천 음성·전사 데이터가 포함되어 있지 않습니다.
+
+> [음성인식 모델 및 학습 데이터 출처 고지]
+> - 사용 모델: PL-HFT/whisper-large-v3-turbo-ko-dysarthria-GGUF (https://huggingface.co/PL-HFT/whisper-large-v3-turbo-ko-dysarthria-GGUF)
+> - 기반 모델 및 라이선스: openai/whisper-large-v3-turbo (Copyright (c) 2022 OpenAI) 기반 파생 모델로 MIT 라이선스에 따라 배포됩니다.
+> - 학습 데이터 출처: 본 모델은 과학기술정보통신부의 재원으로 한국지능정보사회진흥원(NIA)의 지원을 받아 구축된 AI 허브(aihub.or.kr)의 "구음장애 음성인식 데이터" 및 "자유대화 음성(일반남여)"를 활용하여 학습된 2차 저작물입니다. 원천 데이터에 대한 일체의 권리는 데이터 구축 수행기관·참여기관 및 한국지능정보사회진흥원에 있으며, 본 모델에는 원천 음성·전사 데이터가 포함되어 있지 않습니다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
 ##### Voice input (Windows)
 
-Windows has the same voice input as Linux. Speech is recognized **only on this computer** and typed into the focused field; audio is never sent to the internet. It is a **separate, optional installer** from the main UNIM, for **x64 (AMD64) Windows 10/11 only** (Windows on ARM and 32-bit Windows are not supported). Linux-only tools such as `unim-cli` are not included on Windows; use the settings app instead.
+Windows has the same voice input as Linux. Speech is recognized **only on this computer** and typed into the focused field; audio is never sent to the internet. It is a **separate, optional installer** from the main UNIM, for **x64 (AMD64) Windows 10/11 only** (Windows on ARM and 32-bit Windows are not supported). Use the settings app. `unim-cli` also ships on Windows since 0.5.1 and can download models and change settings, but `voice toggle/start/stop` do not work on Windows; use the hotkey or the voice bar.
 
 1. **Install UNIM first.** Without the main UNIM, the voice installer shows a notice and does not install.
 2. Download `unim-voice-<version>-x64.msi` (Vulkan build) and `SHA256SUMS-voice-msi` from [Releases](https://github.com/from104/unim/releases), check the checksum, and run the MSI. The one-line `install.ps1` asks once before installing whether to add voice input too (default No). To do it in one go without being asked, run `$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex` in PowerShell (`'0'` skips it without asking; it installs the main UNIM, then the voice MSI after the same verification; one more UAC prompt appears; if you decline it, the main UNIM stays installed and only voice input is skipped).
 3. **Restart apps that were already running** (or sign out and back in, or reboot). After the voice MSI is installed for the first time, running apps still remember "voice not installed", so they do not receive dictated text until they are restarted. (After updating the main UNIM MSI, running apps likewise keep the old input-method DLL until restarted.)
-4. In the settings app, on the General page, in the Voice Input card, press **Download…** next to a model under **Recognition model files** to download a recognition model once. It is downloaded only after you review the name, source, license and size and agree, and it is stored in `%LOCALAPPDATA%\unim\models\`. The model that fits this computer is recommended: Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB) is chosen automatically only when the computer has a dedicated (non-integrated) Vulkan graphics card; with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (Q4_K_M, about 335 MB) is used. You can change the model later in the same card under "Recognition model" (the gear panel on the voice bar does not have it).
+4. In the settings app, on the Voice Input page, press **Download…** next to a model under **Recognition model files** to download a recognition model once. It is downloaded only after you review the name, source, license and size and agree, and it is stored in `%LOCALAPPDATA%\unim\models\`. The model that fits this computer is recommended: Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB) is chosen automatically only when the computer has a dedicated (non-integrated) Vulkan graphics card; with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (Q4_K_M, about 335 MB) is used. You can change the model later in the same card under "Recognition model" (the gear panel on the voice bar does not have it).
 
 **Using it**: toggle it with the default hotkey **`Ctrl+Shift+Insert`** (works in Korean and English mode). `Esc` also stops it while listening. If another app already uses that key, change it in the Voice Input card under "Voice input toggle shortcut". A small voice bar (microphone and gear buttons) stays on screen and grows into a large bar showing the sound level and recognized text while listening. The gear button switches the microphone, microphone volume, beep and compute device right away; the small bar can be hidden with "Show the voice bar on screen". Typing or moving to another field while listening stops it (this can be changed under "When you type during voice input").
 
@@ -883,7 +923,7 @@ In password and PIN fields, AutoTypeFix **turns off automatically.** When the ap
 
 Opt-in feature for vim command mode (`Esc`), CLI slash commands (`/`), etc. Off by default.
 
-- Enable: GUI → "General" → "Auto-English-Mode" group → toggle ON.
+- Enable: GUI → "Keys & Switching" page → "Auto-English-Mode" card → toggle ON.
 - Trigger keys: defaults to `Escape`, `Slash`. Add virtual names like `ShiftSemicolon` (:) or `ShiftSlash` (?) if you need them.
 - Behavior: in Korean mode, pressing a trigger key (1) commits the current preedit, (2) permanently switches to English mode, (3) forwards the trigger key itself to the application.
 
@@ -911,6 +951,12 @@ There are three values.
 > which **stops autocomplete, spell check, and live search, and breaks single-letter shortcuts**
 > (keys like `j` or `t` in browsers and editors). It costs a lot and gains nothing, so it is not done.
 
+> **Legacy-input apps on Windows do not support word mode.** Apps that take input through IMM32,
+> such as KakaoTalk, Hancom Hangul and Telegram, compose by syllable even when the setting is "word".
+> That path handles only one composing character, so a whole word left in composition breaks the
+> display or ends the composition. These apps draw the composing character themselves, so it may
+> appear as an inverted block instead of an underline.
+
 **Turning it on**
 
 <!-- @platform:linux -->
@@ -925,10 +971,10 @@ unim-cli config set word-mode-apps "winword.exe,soffice"
 unim-cli config set hanja-output-format hangul-hanja
 ```
 
-In the settings GUI, pick it from the **Korean commit unit** combo under General → Layout options. `word-mode-apps` is edited via CLI/`config.yaml` (exact match, case-insensitive). Example Linux app ID: LibreOffice is `soffice` — app IDs can be checked in the log when Mode share is set to Per-app.
+In the settings GUI, pick it from the **Korean commit unit** combo on the Input Behavior page. `word-mode-apps` is edited under "Word-mode apps" on the same page or via CLI/`config.yaml` (exact match, case-insensitive). Example Linux app ID: LibreOffice is `soffice` — app IDs can be checked in the log when Mode share is set to Per-app.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-Pick it from the **Korean commit unit** combo under **General → Input mode** in the settings window (§5).
+Pick it from the **Korean commit unit** combo on the **Input Behavior** page of the settings window (§5).
 
 With **Smart** (the default), word-unit applies **only in MS Word (`winword.exe`)** and every other app stays syllable-unit. To add another app, put its **executable name** in the "Word-mode apps" list (exact match, case-insensitive). You can find the executable name in Task Manager → **Details** tab.
 
@@ -961,7 +1007,7 @@ korean:
 
 ## 5. Settings GUI Tour
 
-**`unim-settings`** (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the six pages below are **identical on both operating systems** — only the way you open the window differs.
+**`unim-settings`** (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the pages below (ten in builds with voice input, nine otherwise) are **identical on both operating systems** — only the way you open the window differs.
 
 <!-- @platform:linux -->
 **🐧 Opening it on Linux** — the "UNIM Settings" app-menu item, the first-run wizard, and the tray menu all launch this same executable. You can also start it from a terminal.
@@ -993,21 +1039,48 @@ unim-settings &
 > The **[Help]** button at the bottom of the sidebar opens this manual in your default browser.
 <!-- @endplatform -->
 
-Five pages (left-hand navigation):
+Typing in "Search settings" at the top right shows the matching items from all settings pages, whichever page is open. Titles and descriptions are matched. The word lists of Suppressed Words, Auto-correction Dictionary and Hanja User Dictionary are not searched. Clearing the search returns to the page you were on.
 
-### 5.1 Page 1 — General
+Ten pages (left-hand navigation; "Voice Input" appears only in builds that support voice input):
 
-<!-- screenshot: settings-general -->
+### 5.1 Page 1 — Layout
 
-| Group | Widget | Note |
+<!-- screenshot: settings-layout -->
+
+| Card | Widget | Note |
 |------|------|---------|
-| **Layout options** | Korean layout / English layout | e.g. `ko_2bulstd` (Dubeolsik standard) — see §7.1. Layout-specific dynamic options (e.g. Sebeolsik 390's "sun-arae batchim") also appear here |
-|  | Korean commit unit | `Syllable` / `Word` / `Smart` — see [4.6](#46-word-unit-commit-composition-commit-granularity) |
+| **Layout** | Korean layout / English layout | e.g. `ko_2bulstd` (Dubeolsik standard) — see §7.1. The sun-arae layout carries a "recommended" badge |
+| **Layout options** | Per-layout rule set | Shown only when the selected layout has options. Layout-specific dynamic options (e.g. Sebeolsik 390's "sun-arae batchim") appear here |
+| **Moachigi (chord input)** | Enable moachigi / Bidirectional jamo combine / chord-window slider | Shown only for layouts that support moachigi |
+
+### 5.2 Page 2 — Input Behavior
+
+<!-- screenshot: settings-input -->
+
+| Card | Widget | Note |
+|------|------|---------|
+| **Input behavior** | Korean commit unit | `Syllable` / `Word` / `Smart` — see [4.6](#46-word-unit-commit-composition-commit-granularity) |
 |  | Hanja output format | `漢字`/`한자(漢字)`/`漢字(한자)` — applies to both single-syllable and word conversion, see [4.2](#42-hanja-conversion) |
-| **Input mode** | Initial mode | Korean or English when the daemon starts |
-|  | Mode share | `Global` (default) / `Per-app` — see [4.1](#41-koreanenglish-mode-toggle) |
-|  | Per-app rules | Add rules so specific apps (matched by window/client-name substring) always start in a given mode. Most useful when Mode share = Per-app |
+|  | Word-mode apps | Apps that compose by word when "Korean commit unit" is Smart (comma-separated, exact match). Default `winword.exe` — see [4.6](#46-word-unit-commit-composition-commit-granularity) |
+|  | Initial mode | Korean or English when the daemon starts |
+|  | Mode share | `Share globally` (default) / `Separate per app` — see [4.1](#41-koreanenglish-mode-toggle) |
+
+### 5.3 Page 3 — Keys & Switching
+
+<!-- screenshot: settings-keys -->
+
+| Card | Widget | Note |
+|------|------|---------|
+| **Key settings** | Korean/English toggle key / Hanja conversion key | — |
 | **Auto-English-Mode** | Enable switch + trigger keys | Off by default — see [4.5](#45-auto-english-mode) |
+| **Per-app forced mode** | Per-app rules | Add rules so specific apps (substring of the window/client name on Linux, of the executable name on Windows) always start in a given mode. Most useful when Mode share = Separate per app |
+
+### 5.4 Page 4 — Accessibility
+
+<!-- screenshot: settings-accessibility -->
+
+| Card | Widget | Note |
+|------|------|---------|
 | **Accessibility** | One-click presets ("One-hand use" / "Relaxed timing") + individual switches | See below |
 
 > **Accessibility presets**: "One-hand use" applies the Sebeolsik-noshift layout + a non-modifier toggle key + moachigi off + auto-repeat suppression, all at once. "Relaxed timing" applies auto-repeat suppression + a wider typo-correction detection window + (on layouts that support it) a wider moachigi chord window. Either preset can still be fine-tuned afterward with the individual switches.
@@ -1026,7 +1099,7 @@ Five pages (left-hand navigation):
 > **Emoji input** has no separate switch — it shares the hanja-popup path and is always on. Press the **Hanja key (or F9)** while you are not composing, nothing is selected, and the cursor does not touch a Hangul word, and the emoji popup appears (in the other cases hanja conversion takes priority — see [4.2](#42-hanja-conversion)). The same key thus serves three purposes depending on context: **hanja, special characters, and emoji**.
 <!-- @endplatform -->
 
-### 5.2 Page 2 — Type Correction
+### 5.5 Page 5 — Typo Correction
 
 <!-- screenshot: settings-typefix -->
 
@@ -1040,7 +1113,7 @@ Five pages (left-hand navigation):
 | **Options** (inside Advanced) | Skip English words / Skip complete syllables / Rollback detection / Auto-correction dictionary only | — |
 | — | Restore defaults | Resets AutoTypeFix settings to their initial values (undo within 5 seconds) |
 
-### 5.3 Page 3 — Suppression Words
+### 5.6 Page 6 — Suppressed Words
 
 <!-- screenshot: settings-blacklist -->
 
@@ -1048,23 +1121,21 @@ A single list shows **Tentative**, **Confirmed**, and **Inactive** suppressions 
 
 > Even if the daemon updates the file, the GUI refreshes immediately. No manual reload needed.
 
-### 5.4 Page 4 — Auto-correction Dictionary (reverse whitelist)
+### 5.7 Page 7 — Auto-correction Dictionary (reverse whitelist)
 
 <!-- screenshot: settings-userdict -->
 
 Enter a **word** and an optional **note**, then **Add**, to register an English ↔ Korean-jamo-sequence mapping. E.g. `wave` ↔ `ㅈㅁㅍㄷ`. Select an entry below and **Delete** to remove it. Reverse correction prefers auto-correction dictionary entries.
 
-### 5.4.1 Page 5 — Hanja User Dictionary
+### 5.8 Page 8 — Hanja User Dictionary
 
 <!-- screenshot: settings-hanja-userdict -->
 
-The dictionary used for hanja conversion (§4.2 "Hanja User Dictionary"). It is the fifth item in the sidebar, right after "Auto-correction Dictionary". Type the hangul, hanja and an optional meaning and press Enter to add; while you type, anything that breaks the rules is explained under the field. Click a row to load it into the form and edit it; **Delete selected** can be undone for 5 seconds. If the file is unreadable, the list is replaced by the error and its path, and only "Archive and start fresh" is available. Changes made with `unim-cli` show up in the list within a few seconds.
+The dictionary used for hanja conversion (§4.2 "Hanja User Dictionary"). It is the eighth item in the sidebar, right after "Auto-correction Dictionary". Type the hangul, hanja and an optional meaning and press Enter to add; while you type, anything that breaks the rules is explained under the field. Click a row to load it into the form and edit it; **Delete selected** can be undone for 5 seconds. If the file is unreadable, the list is replaced by the error and its path, and only "Archive and start fresh" is available. Changes made with `unim-cli` show up in the list within a few seconds.
 
 ---
 
-<!-- @platform:windows -->
-
-### 5.5 Page 6 — Notifications (situation toasts)
+### 5.9 Page 9 — Notifications (situation toasts)
 
 Short 1-2 second notifications for **input-method situations that are easy to miss**, such as auto-fix firing or the Korean/English toggle being blocked in a password field. They never take focus, disappear on their own and are not kept in the notification list (GNOME).
 
@@ -1083,16 +1154,25 @@ Short 1-2 second notifications for **input-method situations that are easy to mi
 
 The CLI works too: `unim-cli config set notify-enabled false`, `notify-duration-ms`, `notify-language`, `notify-show-text`, `notify-corner`, `notify-events` (comma-separated).
 
-## 5.6 Keyboard-layout tools (Keymap Studio / Typing Practice)
+### 5.10 Page 10 — Voice Input
 
-**🪟 Not included on Windows yet.** The layout viewer/editor (Keymap Studio) and the typing-practice tool ship only with the Linux packages for now. The Windows installer (MSI) contains just the input method, the settings window, and the popup renderer.
+<!-- screenshot: settings-voice -->
 
-**Choosing** a layout works the same on Windows — it's under General → Layout options in the settings window. What is missing is only the tooling for authoring new layouts and for typing practice.
+The last page; it appears in the sidebar only in builds that support voice input. Download and pick the recognition model files in the "Voice Input" card. Shortcuts and usage are under "Voice input toggle hotkey (Linux)" and "Voice input (Windows)" in [4.4](#44-autotypefix).
+
+<!-- @platform:windows -->
+
+## 5.11 Keyboard-layout tools (Keymap Studio / Typing Practice)
+
+**🪟 Included in the Windows installer (MSI) since 0.5.1.** Open **UNIM Keymap Studio** (view and edit layouts) and **UNIM Typing Practice** from the Start menu. Screens and features match the Linux versions (the Linux section below applies as written).
+
+- Layouts saved by Keymap Studio go to `%APPDATA%\unim\layouts\` and are chosen on the Layout page of the settings window. The import and export dialogs open in your Documents folder.
+- Typing Practice uses the layout named in the UNIM config file (there is no daemon on Windows). Corpus files are picked with the standard Windows open dialog.
 
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
-## 5.6 Keyboard-layout tools (Keymap Studio / Typing Practice)
+## 5.11 Keyboard-layout tools (Keymap Studio / Typing Practice)
 
 Separate from the settings GUI, two GTK4 companion tools ship with UNIM for viewing, editing,
 and practicing layouts. Each registers in the app list with its own icon
@@ -1103,7 +1183,7 @@ unim-keymap-studio &      # view / edit layouts
 unim-typing-practice &    # typing practice
 ```
 
-### 5.6.1 unim-keymap-studio — view / edit layouts
+### 5.11.1 unim-keymap-studio — view / edit layouts
 
 <!-- screenshot: keymap-studio -->
 
@@ -1135,7 +1215,7 @@ See which jamo/characters each key produces for Korean/English layouts, and buil
 | Ctrl + I | Import |
 | Ctrl + 1 / 2 / 3 / 4 | Switch tab (Basic / Keymap / Combos / Extended) |
 
-### 5.6.2 unim-typing-practice — typing practice
+### 5.11.2 unim-typing-practice — typing practice
 
 <!-- screenshot: typing-practice -->
 
@@ -1229,7 +1309,7 @@ The Windows build does not ship a command-line tool (`unim-cli`). The **settings
 
 ### 7.1 Supported layouts
 
-Pick one under **General → Layout options** in the settings window.
+Pick one on the **Layout** page of the settings window.
 
 - Korean: Dubeolsik standard (`ko_2bulstd`), Sebeolsik 390, Sebeolsik 391, Sebeolsik no-shift
 - English: QWERTY, Dvorak, Colemak, Colemak-DH, Workman

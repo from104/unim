@@ -133,6 +133,7 @@ impl Shared {
                     h.reload();
                 }
             }
+            VoiceMsg::VoiceGate { ready } => hotkey::set_target_ready(ready),
             _ => {}
         }
     }
@@ -145,6 +146,7 @@ impl VoiceLink for PipeLink {
         if let Ok(mut cur) = self.0.state.lock() {
             *cur = s;
         }
+        hotkey::set_voice_active(matches!(s, VoiceState::Listening | VoiceState::Processing));
         self.0.send(VoiceMsg::VoiceState {
             state: s.as_str().to_string(),
         });
@@ -285,16 +287,39 @@ fn try_connect(name: &[u16]) -> Result<HANDLE, u32> {
             FILE_SHARE_NONE,
             None,
             OPEN_EXISTING,
-            FILE_FLAG_OVERLAPPED,
+            // SQOS: 서버가 이 클라이언트를 Identification 수준까지만 가장할 수 있게 한다.
+            FILE_FLAG_OVERLAPPED
+                | windows::Win32::Storage::FileSystem::SECURITY_SQOS_PRESENT
+                | windows::Win32::Storage::FileSystem::SECURITY_IDENTIFICATION,
             None,
         )
     };
+    // 파이프 이름은 세션을 가리지 않는 전역 이름공간이다. 다른 세션(다른 사용자)이 먼저
+    // 열어 둔 서버면 받아쓴 글을 보내지 않도록 끊는다.
+    let verify = |h: HANDLE| -> Result<HANDLE, u32> {
+        let mut server = 0u32;
+        let mut mine = 0u32;
+        let same = unsafe {
+            windows::Win32::System::Pipes::GetNamedPipeServerSessionId(h, &mut server).is_ok()
+                && ProcessIdToSessionId(std::process::id(), &mut mine).is_ok()
+                && server == mine
+        };
+        if same {
+            Ok(h)
+        } else {
+            eprintln!("unim-voice: 파이프 서버가 다른 세션에 있다 — 연결 거부");
+            let _ = unsafe { windows::Win32::Foundation::CloseHandle(h) };
+            Err(5) // ERROR_ACCESS_DENIED
+        }
+    };
     match open() {
-        Ok(h) => Ok(h),
+        Ok(h) => verify(h),
         Err(_) if unsafe { GetLastError() } == ERROR_PIPE_BUSY => {
             // 허브가 서버 인스턴스를 새로 만드는 중 — 잠깐 기다렸다 한 번 더.
             let _ = unsafe { WaitNamedPipeW(PCWSTR(name.as_ptr()), 500) };
-            open().map_err(|_| unsafe { GetLastError().0 })
+            open()
+                .map_err(|_| unsafe { GetLastError().0 })
+                .and_then(verify)
         }
         Err(_) => Err(unsafe { GetLastError().0 }),
     }
@@ -345,6 +370,8 @@ fn connection_loop(sh: Arc<Shared>) {
                     let _ = CloseHandle(wev);
                     let _ = CloseHandle(rev);
                 }
+                // 허브가 없으면 넣을 칸 판정도 없다 — 다음 허브가 다시 알릴 때까지 막지 않는다.
+                hotkey::set_target_ready(true);
                 eprintln!("unim-voice: 허브와 연결이 끊김 — 다시 붙는다");
             }
             Err(code) => {
@@ -428,9 +455,17 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
         .spawn(move || connection_loop(c))
         .map_err(|e| format!("파이프 스레드를 만들지 못함: {e}"))?;
     let s2 = sh.clone();
+    let s3 = sh.clone();
     let hk = hotkey::spawn(
         tx.clone(),
         Box::new(move |ok, failed| s2.on_hotkey_status(ok, failed)),
+        Box::new(move || {
+            // 단축키 스레드에서 파이프에 바로 쓰지 않는다(허브가 멈추면 쓰기가 최대 2초 막힌다).
+            let s = s3.clone();
+            let _ = std::thread::Builder::new()
+                .name("unim-voice-hk-blocked".into())
+                .spawn(move || s.send(VoiceMsg::HotkeyBlocked));
+        }),
     )?;
     let _ = sh.hotkeys.set(hk);
     match &opts.model {

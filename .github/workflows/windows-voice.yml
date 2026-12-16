@@ -9,10 +9,13 @@ on:
   pull_request:
     paths:
       - 'unim-voice/**'
+      - 'unim-voice-api/**'
+      - 'unim-voice-engines/**'
       - 'Cargo.lock'
       - 'build-support/**'
       - 'installer/wix/unim-voice.wxs'
       - 'scripts/ci/gen-voice-wxi.ps1'
+      - 'scripts/fetch-sherpa-onnx.sh'
       - 'scripts/ci/verify-msi.ps1'
       - '.github/workflows/windows-voice.yml'
   push:
@@ -83,11 +86,47 @@ jobs:
           if (-not (Get-ChildItem -Recurse $dst -Filter 'SPIRV-HeadersConfig.cmake')) { throw 'SPIRV-HeadersConfig.cmake 없음' }
           "CMAKE_PREFIX_PATH=$dst" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      - name: cargo build (release, vulkan + dynamic-backends)
-        run: cargo build --release -p unim-voice --features vulkan,dynamic-backends --locked
+      - name: Fetch sherpa-onnx static libs (sha256 대조)
+        # 크레이트 build.rs 의 체크섬 없는 다운로드 대신, 대조한 /MD 판 폴더를 넘긴다.
+        shell: bash
+        run: |
+          set -euo pipefail
+          lib=$(bash scripts/fetch-sherpa-onnx.sh win-x64)
+          echo "SHERPA_ONNX_LIB_DIR=$(cygpath -w "$lib")" >> "$GITHUB_ENV"
 
-      - name: Cargo test (unim-voice)
-        run: cargo test --release -p unim-voice --features vulkan,dynamic-backends --locked
+      - name: cargo build (release, vulkan + dynamic-backends + sherpa)
+        run: cargo build --release -p unim-voice --features vulkan,dynamic-backends,sherpa --locked
+
+      # dynamic-backends 빌드의 unim-voice.exe 는 transcribe.dll 을 불러야 뜨고, ggml 은
+      # 실행 파일 폴더에서 백엔드 DLL(ggml-*.dll)을 찾는다. 새로 빌드하면 -sys build.rs 가 DLL 을
+      # target/release 에 복사하지만, rust-cache 가 완전히 맞으면 build.rs 가 다시 돌지 않고 캐시는
+      # target/release 바로 아래 파일을 남기지 않아 DLL 이 없다. 그대로 실행하면 0xC0000135(DLL 없음,
+      # exit -1073741515)로 출력 없이 죽는다. 캐시에 남는 -sys 설치 위치(out/bin)에서 복사해 둔다.
+      - name: Restore transcribe DLLs next to unim-voice.exe
+        shell: pwsh
+        run: |
+          $bin = Get-ChildItem "target/release/build/transcribe-cpp-sys/*/out/bin" -Directory -ErrorAction SilentlyContinue |
+                 Where-Object { Test-Path (Join-Path $_.FullName "transcribe.dll") } |
+                 Sort-Object LastWriteTime -Descending | Select-Object -First 1
+          if (-not $bin) { throw "transcribe.dll 이 든 -sys out/bin 폴더가 없다" }
+          $dlls = Get-ChildItem $bin.FullName -Filter *.dll | Where-Object { $_.Name -match '^(transcribe|ggml.*)\.dll$' }
+          $dlls | Copy-Item -Destination "target/release" -Force
+          Write-Host "DLL $($dlls.Count)개를 $($bin.FullName) 에서 target/release 로 복사"
+
+      - name: Check engines (transcribe-cpp + sherpa-onnx)
+        shell: pwsh
+        run: |
+          # 출력이 빈 채 실패한 적이 있다(재실행은 통과) — 종료 코드와 stderr 를 함께 남긴다.
+          $out = & target\release\unim-voice.exe --list-devices 2>&1
+          $rc = $LASTEXITCODE
+          $out | Write-Host
+          Write-Host "exit code: $rc"
+          if (-not ($out -match "^engine\tsherpa-onnx$")) { throw "sherpa-onnx 엔진이 빌드에 없다 (exit $rc)" }
+
+      # 엔진 크레이트도 함께 시험한다. sherpa-onnx 엔진은 워크스페이스 밖이라 unim-voice 의 sherpa 기능으로 끌어들인다.
+      # 기능을 위 빌드와 같게 맞춰 transcribe.cpp 를 다시 빌드하지 않는다.
+      - name: Cargo test (unim-voice + engine crates)
+        run: cargo test --release -p unim-voice -p unim-voice-api -p unim-voice-engine-transcribe-cpp -p unim-voice-engine-sherpa-onnx --features unim-voice/vulkan,unim-voice/dynamic-backends,unim-voice/sherpa --locked
 
       - name: Package zip
         shell: pwsh

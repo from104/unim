@@ -86,6 +86,8 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 /// 음성 허브 타이머(메인 창에 건다) — 창 프로시저는 모르는 타이머 ID 를 무시한다.
 #[cfg(windows)]
 const HUB_TIMER_ID: usize = 0x7701_0001;
+/// 넣을 칸 판정 전용 짧은 타이머 — 0.3초 늦춰 내림이 0.5초 허브 틱에 밀려 늘어지지 않게.
+const HUB_TARGET_TIMER_ID: usize = 0x7701_0002;
 
 #[cfg(windows)]
 fn to_wide(s: &str) -> Vec<u16> {
@@ -177,6 +179,7 @@ fn main() {
     voice_proc::start(Arc::clone(&queue), hwnd.0 as isize);
     unsafe {
         SetTimer(Some(hwnd), HUB_TIMER_ID, voice_hub::TICK_MS, None);
+        SetTimer(Some(hwnd), HUB_TARGET_TIMER_ID, voice_hub::TARGET_TICK_MS, None);
     }
 
     // 메시지 루프.
@@ -236,6 +239,10 @@ fn run_message_loop(hwnd: HWND, queue: IncomingQueue, mut hub: voice_hub::VoiceH
                 hub.tick();
                 continue;
             }
+            if msg.hwnd == hwnd && msg.message == WM_TIMER && msg.wParam.0 == HUB_TARGET_TIMER_ID {
+                hub.tick_target();
+                continue;
+            }
             // WM_ENDSESSION 은 sent message 라 GetMessageW 큐에 나타나지 않는다 —
             // 로그오프/셧다운 종료 경로(§5.2)는 window::wnd_proc 의 WM_ENDSESSION
             // 케이스에서 처리한다 (§8.2 PostQuitMessage 허용 지점 1).
@@ -275,6 +282,10 @@ fn drain_queue(queue: &IncomingQueue, owner: &mut OwnerState, hub: &mut voice_hu
     }
 }
 
+/// render 메시지의 행·열 상한.
+#[cfg(windows)]
+const MAX_RENDER_DIM: u32 = 256;
+
 #[cfg(windows)]
 fn handle_msg(conn_id: u64, conn_handle: isize, msg: WireMsg, owner: &mut OwnerState) {
     match msg.cmd.as_str() {
@@ -283,6 +294,16 @@ fn handle_msg(conn_id: u64, conn_handle: isize, msg: WireMsg, owner: &mut OwnerS
                 logln!("render cmd without render state pid={} seq={} — ignored", msg.pid, msg.seq);
                 return;
             };
+            // 행·열 상한: 실제 팝업은 한 쪽에 수십 칸이다. 큰 값은 측정 루프를 수십억 번 돌리고
+            // `col * rows` 를 넘치게 하므로 그리기 전에 버린다.
+            if rs.rows > MAX_RENDER_DIM || rs.cols > MAX_RENDER_DIM {
+                logln!(
+                    "render rows={} cols={} over limit — ignored",
+                    rs.rows,
+                    rs.cols
+                );
+                return;
+            }
             owner.current_owner_pid = Some(msg.pid);
             owner.current_owner_conn = Some(conn_id);
             owner.last_render_seq = msg.seq;

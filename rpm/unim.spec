@@ -1,5 +1,5 @@
 Name:           unim
-Version:        0.5.0
+Version:        0.5.1
 Release:        1%{?dist}
 Summary:        Universal Next-generation Input Method Engine (Korean IME)
 Summary(ko):    범용 차세대 한글 입력기 엔진
@@ -26,9 +26,13 @@ BuildRequires:  python3
 # msgfmt — make gnome-extension 의 .po → .mo 컴파일. 부재 시 Makefile 가드가
 # 무음 스킵하여 unim-gnome 이 번역 없이 포장되므로 반드시 명시한다.
 BuildRequires:  gettext
-# Cargo.lock v4 → Rust 1.78+, unim-voice(transcribe-cpp 0.6.0)는 Rust 1.82+ (Cargo.toml rust-version). Fedora 43 stable 충족.
-BuildRequires:  rust >= 1.82
-BuildRequires:  cargo >= 1.82
+# Cargo.lock v4 → Rust 1.78+, unim-voice 의 sherpa-onnx 엔진(zip 9)은 Rust 1.88+. Fedora 43 stable 충족.
+BuildRequires:  rust >= 1.88
+BuildRequires:  cargo >= 1.88
+# sherpa-onnx 정적 라이브러리 받기·풀기(scripts/fetch-sherpa-onnx.sh)
+BuildRequires:  curl
+BuildRequires:  bzip2
+BuildRequires:  tar
 BuildRequires:  glib2-devel
 BuildRequires:  dbus-devel
 BuildRequires:  gtk3-devel
@@ -72,7 +76,7 @@ automatic Korean/English typo correction (AutoTypeFix), Hanja conversion with
 bookmarks, and special-character/emoji popups.
 
 Frontends: GTK3/4 IM modules, Qt5/6 platform input context plugins, XIM (X11),
-Wayland input-method-v2 + virtual-keyboard-v1, and a GNOME Shell extension.
+Wayland input-method-v2/v1, and a GNOME Shell extension.
 
 %description -l ko
 UNIM은 Rust로 작성된 모듈형 한글 입력기 엔진입니다. 두벌식 및 세벌식
@@ -80,7 +84,7 @@ UNIM은 Rust로 작성된 모듈형 한글 입력기 엔진입니다. 두벌식 
 (AutoTypeFix), 한자 변환(즐겨찾기 포함), 특수문자/이모지 팝업을 지원합니다.
 
 프론트엔드: GTK3/4 IM 모듈, Qt5/6 플랫폼 입력 컨텍스트 플러그인, XIM(X11),
-Wayland input-method-v2 + virtual-keyboard-v1, GNOME Shell 확장.
+Wayland input-method-v2/v1, GNOME Shell 확장.
 
 # ─── Subpackages ─────────────────────────────────────────────────────────────
 
@@ -153,12 +157,14 @@ Summary(ko):    UNIM 한글 입력기 — Wayland 입력 메서드 프론트엔�
 Requires:       %{name}-common = %{version}-%{release}
 
 %description wayland
-Wayland input-method-v2 + virtual-keyboard-v1 protocol server with
-hanja/special-character popup via zwp_input_popup_surface_v2.
+Wayland input method client: input-method-v2 + virtual-keyboard-v1 on wlroots
+compositors, input-method-v1 on KDE Plasma (select UNIM under System Settings →
+Keyboard → Virtual Keyboard).
 Required in pure Wayland sessions (KDE Plasma Wayland, Sway, Hyprland, etc.).
 
 %description wayland -l ko
-Wayland input-method-v2 + virtual-keyboard-v1 프로토콜 서버.
+Wayland 입력기 클라이언트. wlroots 계열은 input-method-v2 + virtual-keyboard-v1,
+KDE Plasma 는 input-method-v1 (시스템 설정 → 키보드 → 가상 키보드에서 UNIM 선택).
 순수 Wayland 세션(KDE Plasma Wayland, Sway, Hyprland 등)에 필요합니다.
 
 %package desktop
@@ -201,22 +207,26 @@ Windows 빌드와 코드베이스를 공유하는 크로스플랫폼 설정 앱(
 Summary:        UNIM Keymap Studio — view and edit Hangul keymaps
 Summary(ko):    UNIM 키맵 스튜디오 — 한글 키맵 열람·편집
 Requires:       %{name}-common = %{version}-%{release}
+Recommends:     fontconfig
+Recommends:     xdg-desktop-portal
 
 %description keymap-studio
-GTK4/libadwaita tool that opens any v1/v2/v3 Hangul keymap profile, shows the
+Slint tool that opens any v1/v2/v3 Hangul keymap profile, shows the
 4xN key layout with per-key metadata, and edits keys, jamo combinations, rule
 sets and the moachigi marker. Saves to ~/.config/unim/layouts/.
 
 %description keymap-studio -l ko
-GTK4/libadwaita 한글 키맵 열람·편집 도구. ~/.config/unim/layouts/ 에 저장.
+Slint 한글 키맵 열람·편집 도구. ~/.config/unim/layouts/ 에 저장.
 
 %package typing-practice
 Summary:        UNIM Typing Practice — WPM/accuracy/heatmap on any Hangul keymap
 Summary(ko):    UNIM 타자 연습 — WPM/정확도/히트맵
 Requires:       %{name}-common = %{version}-%{release}
+Recommends:     fontconfig
+Recommends:     (xdg-desktop-portal or zenity)
 
 %description typing-practice
-GTK4/libadwaita typing-practice tool for the currently selected UNIM Hangul
+Slint typing-practice tool for the currently selected UNIM Hangul
 keymap: live WPM, CPM, accuracy, error rate and a per-key error heatmap.
 
 %description typing-practice -l ko
@@ -276,7 +286,7 @@ per-app input-mode rules, and virtual keyboard / preedit overlay on Wayland.
             DATADIR=%{_datadir} \
             SYSCONFDIR=%{_sysconfdir} \
             INCLUDEDIR=%{_includedir} \
-            CARGO_WS_EXTRA="--exclude unim-voice" \
+            CARGO_WS_EXTRA="--exclude unim-voice --exclude unim-voice-engine-transcribe-cpp" \
             build gnome-extension
 # unim-voice 는 별도 패키지 — Vulkan(GPU) 으로 따로 빌드한다 (debian/rules 미러).
 %make_build MULTIARCH= build-voice
@@ -407,6 +417,7 @@ fi
 
 %files wayland
 %{_libexecdir}/unim-wayland
+%{_datadir}/applications/io.github.from104.unim.Wayland.desktop
 
 %files desktop
 %{_bindir}/unim-indicator
@@ -437,7 +448,7 @@ fi
 %{_mandir}/man1/unim-typing-practice.1*
 
 %files voice
-%license NOTICE LICENSES/transcribe-cpp.LICENSE LICENSES/transcribe-cpp-THIRD-PARTY.md
+%license NOTICE LICENSES/transcribe-cpp.LICENSE LICENSES/transcribe-cpp-THIRD-PARTY.md LICENSES/sherpa-onnx.LICENSE LICENSES/sherpa-onnx-THIRD-PARTY.md
 %{_bindir}/unim-voice
 %{_datadir}/dbus-1/services/org.atit.unim.Voice.service
 
@@ -451,6 +462,24 @@ fi
 # ─── Changelog ───────────────────────────────────────────────────────────────
 
 %changelog
+* Wed Dec 16 2026 from104 <from104@gmail.com> - 0.5.1-1
+- KDE Plasma 6 Wayland input through a new KWin input-method-v1 backend.
+- Windows MSI now ships unim-cli, Keymap Studio and typing practice;
+  per-app forced mode (app_rules) on Windows.
+- Voice input: sherpa-onnx engine and engine choice; Dolphin, Zipformer
+  Korean and PL-HFT dysarthric-speech models; voice split into four stages
+  so stop and cancel take effect at once.
+- Settings app split into topic pages; search covers every page; English
+  translation now bundled.
+- Keymap Studio and typing practice rewritten in Slint.
+- Sebeolsik 390/391 sun-arae batchim: ㄵ is typed ㄴ+ㄴ+ㅅ and ㄿ ㄹ+ㅂ+ㅎ.
+- Fixes: XIM composing jamo shown late and lost keys, composing text lost
+  on focus-out (Wayland), Flatpak/Snap IBus portal path, voice bar left
+  after switching input method on Windows.
+- Security and leak fixes across daemon, frontends and Windows TSF: input
+  contexts answer only their creator, password fields hidden from D-Bus,
+  debug logs no longer record keys, UWP apps cannot read private records.
+
 * Mon Dec 14 2026 from104 <from104@gmail.com> - 0.5.0-1
 - Voice input (Linux and Windows, optional unim-voice package): speech is
   recognized on this computer only and typed into the focused field.

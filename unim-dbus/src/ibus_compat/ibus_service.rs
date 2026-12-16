@@ -78,13 +78,22 @@ impl IBusServiceHandler {
             self.engine_tx.clone(),
             self.connection.clone(),
             self.contexts.clone(),
-        );
+        )
+        .with_owner(hdr.sender().map(|s| s.to_string()));
 
-        self.connection
-            .object_server()
-            .at(path.clone(), handler)
-            .await
-            .map_err(|e| zbus::fdo::Error::Failed(format!("Registration error: {}", e)))?;
+        if let Err(e) = self.connection.object_server().at(path.clone(), handler).await {
+            // 워커에 이미 만든 엔진 컨텍스트를 되돌린다 — 남기면 지울 주체가 없다.
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            if self
+                .engine_tx
+                .send(EngineRequest::DestroyContext { id, response: tx })
+                .await
+                .is_ok()
+            {
+                let _ = rx.await;
+            }
+            return Err(zbus::fdo::Error::Failed(format!("Registration error: {}", e)));
+        }
 
         // 호출자 연결이 Destroy 없이 죽어도 회수되도록 소유자를 기록한다.
         // (IBus 호환 레이어는 같은 세션 버스 연결을 쓰므로 sender 가 있다.)

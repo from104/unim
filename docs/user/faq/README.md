@@ -1,6 +1,6 @@
 # UNIM FAQ (English)
 
-> The questions people actually ask about UNIM 0.5.0.
+> The questions people actually ask about UNIM 0.5.1.
 > Each answer carries at least one line of "why it works that way" so you can use it for your next decision, not just as a fact lookup.
 
 ---
@@ -34,7 +34,7 @@
 | Item | UNIM | Microsoft Korean IME | Nalgaeset (날개셋) | Saenaru (새나루) |
 |------|------|----------------------|--------------------|------------------|
 | Distribution | MSI installer | Built into Windows | MSI installer | Installer |
-| Latest release | 0.5.0 (2026) | Updated with Windows | 11.01 (2026-10) | 1.1.0-p1 (2010) — none since |
+| Latest release | 0.5.1 (2026) | Updated with Windows | 11.01 (2026-10) | 1.1.0-p1 (2010) — none since |
 | Open source | ✅ MIT, Rust | ✗ | — | ✅ |
 | Input framework | TSF | — | TSF | — |
 | 64-bit / 32-bit apps | ✅ / ✅ (`unim_tsf32.dll`, Q30) | ✅ / ✅ (built in) | x64, x86, ARM64 installers | — |
@@ -93,7 +93,7 @@ Stability tier as of UNIM 0.2.0:
 |------|------|------|
 | Ubuntu 24.04 + GNOME(Wayland) + extension | 🟢 A | Recommended; main dev/test environment |
 | Ubuntu 24.04 + GNOME(X11) | 🟢 A | Env vars + Standalone popup |
-| KDE Plasma 6 (Wayland) | 🟢 B+ | input-method-v2 works |
+| KDE Plasma 6 (Wayland) | 🟢 B+ | input-method-v1; select UNIM under System Settings → Keyboard → Virtual Keyboard |
 | KDE Plasma 6 (X11) | 🟢 B+ | XIM/Qt IM both fine |
 | Sway (Wayland) | 🟡 B | Popup positioning slightly off — see [popup spec §8.4](../../dev/specs/POPUP_SPEC.md) |
 | Hyprland (Wayland) | 🟡 B | Same |
@@ -281,9 +281,9 @@ New-Item -ItemType Directory -Force -Path "$env:APPDATA\unim\layouts"
 explorer "$env:APPDATA\unim\layouts"
 ```
 
-- The `unim-cli` command-line tool is **not included in the Windows installer**, so the `validate` / `set` commands above are not available on Windows.
-- Pick a layout in **Settings window → General tab → Layout**.
-- Custom layouts are one of the less-exercised areas on the Windows side. If your layout does not appear in the list, a JSON syntax error is the likeliest cause — validating the file on Linux first with `unim-cli config layout validate` is the surest route.
+- Since 0.5.1 the `unim-cli` command-line tool ships in the Windows installer (added to PATH at install; use a new terminal). You can validate with `unim-cli config layout validate` and choose with `set` as above.
+- Pick a layout in **Settings window → Layout page**.
+- Custom layouts are one of the less-exercised areas on the Windows side. If your layout does not appear in the list, a JSON syntax error is the likeliest cause — validating it first with `unim-cli config layout validate` is the surest route.
 <!-- @endplatform -->
 
 Schema details: [`docs/archive/plans/LAYOUT_PROFILE_V1.md`](../../archive/plans/LAYOUT_PROFILE_V1.md).
@@ -462,7 +462,7 @@ Two GTK4 companion tools ship alongside UNIM.
   It measures WPM/CPM, accuracy, and a typo heatmap so you can see which keys you mistype most.
 
 Both tools share the same five-row keyboard widget, so the layout looks consistent across them.
-For shortcuts see [user manual §5.6](../user-guide/README.md#56-keyboard-layout-tools-keymap-studio--typing-practice).
+For shortcuts see [user manual §5.11](../user-guide/README.md#511-keyboard-layout-tools-keymap-studio--typing-practice).
 
 ---
 <!-- @endplatform -->
@@ -488,7 +488,7 @@ unim-cli config set korean-chord-window-ms 80
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**🪟 Windows** — adjust with the slider under **Settings window → General tab → Moachigi**. The `unim-cli` command-line tool is not included in the Windows installer, so there is no CLI route; editing `%APPDATA%\unim\config.yaml` directly works too (takes effect after about 2 seconds).
+**🪟 Windows** — adjust with the slider under **Settings window → Layout page → Moachigi (chord input)**. Since 0.5.1 `unim-cli config set` works too, as does editing `%APPDATA%\unim\config.yaml` directly (takes effect after about 2 seconds).
 <!-- @endplatform -->
 
 ## Q20. When I hold a key too long, the same letter is typed several times.
@@ -634,7 +634,7 @@ If it is still missing after signing back in, work down this list.
 - Until then, verify integrity by **comparing the SHA256 hash** against `SHA256SUMS-msi`, which is published alongside the MSI in the release.
 
   ```powershell
-  Get-FileHash .\unim-0.5.0-x64.msi -Algorithm SHA256
+  Get-FileHash .\unim-0.5.1-x64.msi -Algorithm SHA256
   ```
 
 - If you install with `install.ps1`, the script does this comparison for you — twice (Q26).
@@ -654,7 +654,7 @@ If it is still missing after signing back in, work down this list.
    # Inspect first, then run
    & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
    # Pin a specific version
-   $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+   $env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
    ```
 
 `-Check` (report installed vs latest version, change nothing), `-Update`, and `-Force` are available.
@@ -721,10 +721,10 @@ If it fails in one specific app, include the **app name and whether it is 32- or
 
 | Item | Linux | Windows |
 |------|-------|---------|
-| Settings window | settings app (`unim-settings`) | settings app (`unim-settings.exe`) — General / Typo Correction / Suppressed Words / Auto-correction Dictionary, 4 tabs |
+| Settings window | settings app (`unim-settings`) | settings app (`unim-settings.exe`) — Layout / Input Behavior / Keys & Switching / Accessibility / Typo Correction / Suppressed Words / Auto-correction Dictionary / Hanja User Dictionary / Notifications, 9 pages (10 with Voice Input in builds that support it) |
 | Applying settings | daemon propagates immediately | immediate from the settings window; ~2 seconds when you edit the file directly |
-| `unim-cli` command-line tool | yes | **no** (not included in the installer) |
-| Keymap Studio · Typing Practice | yes | **no** |
+| `unim-cli` command-line tool | yes | yes (since 0.5.1; daemon commands `trigger`, `commit-text`, `daemon`, `voice toggle/start/stop` are unsupported) |
+| Keymap Studio · Typing Practice | yes | yes (since 0.5.1, Start menu) |
 | GNOME extension | yes | not applicable |
 | Current mode indicator | tray indicator | taskbar input indicator (`한` / `A`) |
 
@@ -837,7 +837,7 @@ What works in which app is tabulated in [user manual §4.2 "Differences by app"]
 
 ## Q38. Does voice input send my voice anywhere? Why is the model downloaded separately?
 
-**It sends nothing.** Speech recognition runs only on your computer: neither your voice nor the recognized text goes out over the internet. No cloud recognition service is involved, so no account is needed. That is also why the model file (about 335 MB to 1.4 GB) has to live on your computer; it is not in the package, so you download it **once**. After that, voice input works offline.
+**It sends nothing.** Speech recognition runs only on your computer: neither your voice nor the recognized text goes out over the internet. No cloud recognition service is involved, so no account is needed. That is also why the model file (about 76 MB to 1.4 GB) has to live on your computer; it is not in the package, so you download it **once**. After that, voice input works offline.
 
 - **Which model**: with a dedicated (non-integrated) graphics card, Cohere Transcribe 2.0 (about 1.4 GB, Apache-2.0); with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (about 335 MB, Apache-2.0). The settings app marks the better fit "Recommended".
 - **From where**: the `handy-computer` repositories on Hugging Face. Before downloading, a consent dialog shows the source, license, size and destination folder, and nothing is downloaded without your consent. The file is verified against a checksum.

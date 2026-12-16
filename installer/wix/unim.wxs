@@ -253,6 +253,27 @@
                   KeyPath="yes" />
           </Component>
 
+          <!-- 타자 연습 (Slint). 시작 메뉴에서 실행한다. -->
+          <Component Id="UnimTypingPracticeExe"
+                     Guid="EEECFF4F-4113-4013-B9E9-C8D6B9E0013A"
+                     Win64="yes">
+            <File Id="unim_typing_practice_exe"
+                  Name="unim-typing-practice.exe"
+                  Source="$(var.WIN_OUT_DIR)\unim-typing-practice.exe"
+                  KeyPath="yes" />
+          </Component>
+
+          <!-- 키맵 스튜디오 (Slint). 자판을 보고 편집해 사용자 자판 폴더에 저장한다.
+               시작 메뉴에서 실행한다. -->
+          <Component Id="UnimKeymapStudioExe"
+                     Guid="986BBC9F-2BB4-4517-8CC3-9B17FDB98459"
+                     Win64="yes">
+            <File Id="unim_keymap_studio_exe"
+                  Name="unim-keymap-studio.exe"
+                  Source="$(var.WIN_OUT_DIR)\unim-keymap-studio.exe"
+                  KeyPath="yes" />
+          </Component>
+
           <!-- 팝업 렌더러 (out-of-process). 한자/특수문자/이모지 팝업을 별도
                프로세스로 그린다(docs/dev/windows/popup-renderer-design.md §5·§7).
                DLL 과 같은 INSTALLDIR 에 설치해 on-demand spawn 폴백이 모듈
@@ -280,6 +301,27 @@
                            Name="InstallDir"
                            Type="string"
                            Value="[INSTALLDIR]" />
+          </Component>
+
+          <!-- 명령줄 도구. 설정 읽기·쓰기(config), 사전(dict), 한영 변환을 한다. 입력기는
+               config.yaml 수정 시각을 보고 다음 포커스·키 입력에서 다시 읽으므로 따로 알릴
+               필요가 없다. 데몬이 있어야 하는 명령(trigger, daemon, voice toggle 등)은
+               Windows 에서 안내만 하고 끝난다. 설치 폴더를 시스템 PATH 끝에 더하고 제거 시 뺀다
+               (새로 연 터미널부터 보인다). -->
+          <Component Id="UnimCliExe"
+                     Guid="5D2C8E71-4B9A-4F06-A3E2-7C1B9D04E6F8"
+                     Win64="yes">
+            <File Id="unim_cli_exe"
+                  Name="unim-cli.exe"
+                  Source="$(var.WIN_OUT_DIR)\unim-cli.exe"
+                  KeyPath="yes" />
+            <Environment Id="UnimCliPath"
+                         Name="PATH"
+                         Value="[INSTALLDIR]"
+                         Part="last"
+                         Action="set"
+                         System="yes"
+                         Permanent="no" />
           </Component>
 
           <!-- 라이선스 전문 (MIT) + 서드파티 고지(NOTICE). 설정 마법사의 라이선스
@@ -365,6 +407,20 @@
                       WorkingDirectory="INSTALLDIR"
                       Icon="unim.ico"
                       IconIndex="0" />
+            <Shortcut Id="UnimTypingPracticeShortcut"
+                      Name="UNIM Typing Practice"
+                      Description="UNIM typing practice (WPM, accuracy, heatmap)"
+                      Target="[INSTALLDIR]unim-typing-practice.exe"
+                      WorkingDirectory="INSTALLDIR"
+                      Icon="TypingPractice.exe"
+                      IconIndex="0" />
+            <Shortcut Id="UnimKeymapStudioShortcut"
+                      Name="UNIM Keymap Studio"
+                      Description="View and edit UNIM keyboard layouts"
+                      Target="[INSTALLDIR]unim-keymap-studio.exe"
+                      WorkingDirectory="INSTALLDIR"
+                      Icon="KeymapStudio.exe"
+                      IconIndex="0" />
             <Shortcut Id="UnimUninstallShortcut"
                       Name="Uninstall UNIM"
                       Description="Remove UNIM Korean IME"
@@ -393,7 +449,10 @@
       <ComponentRef Id="UnimTsfDll" />
       <ComponentRef Id="UnimTsfDll32" />
       <ComponentRef Id="UnimTsfSettingsExe" />
+      <ComponentRef Id="UnimTypingPracticeExe" />
+      <ComponentRef Id="UnimKeymapStudioExe" />
       <ComponentRef Id="UnimPopupWinExe" />
+      <ComponentRef Id="UnimCliExe" />
       <ComponentRef Id="RegisterScripts" />
       <ComponentRef Id="StartMenuShortcuts" />
       <ComponentRef Id="LicenseFile" />
@@ -496,6 +555,10 @@
 
     <!-- ARPPRODUCTICON: Add/Remove Programs 아이콘 (assets/unim-logo v2.svg → installer/assets/unim.ico). -->
     <Icon Id="unim.ico" SourceFile="..\assets\unim.ico" />
+    <!-- 키맵 스튜디오·타자 연습 바로가기: 리눅스와 같은 앱별 아이콘(data/icons/*.svg → .ico).
+         WiX v3 Id 는 하이픈 불가, 대상이 exe 라 ICE50 을 피하려고 .exe 로 끝낸다. -->
+    <Icon Id="KeymapStudio.exe" SourceFile="..\assets\unim-keymap-studio.ico" />
+    <Icon Id="TypingPractice.exe" SourceFile="..\assets\unim-typing-practice.ico" />
     <Property Id="ARPPRODUCTICON" Value="unim.ico" />
 
   </Product>

@@ -16,7 +16,6 @@
 // as_chunks 는 Rust 1.88 부터라 MSRV(1.78) 에선 chunks_exact 를 쓴다.
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
-mod asr;
 mod audio;
 mod beep;
 #[cfg(unix)]
@@ -26,6 +25,7 @@ mod capture_fake;
 #[cfg(windows)]
 mod capture_win;
 mod download;
+mod engine;
 #[cfg(windows)]
 mod hotkey;
 #[cfg(windows)]
@@ -40,6 +40,7 @@ mod serve;
 mod serve_dbus;
 #[cfg(windows)]
 mod serve_pipe;
+mod stages;
 mod vad;
 #[cfg(any(windows, test))]
 mod wire;
@@ -49,9 +50,9 @@ use std::process::ExitCode;
 
 use clap::Parser;
 
-use asr::{Asr, BackendChoice};
 use audio::{SpeechGate, SAMPLE_RATE};
-use unim::config::{VoiceBackend, VoiceModel};
+use engine::BackendChoice;
+use unim::config::{VoiceBackend, VoiceEngine, VoiceModel};
 use unim::voice_models::uses_gpu;
 use vad::VadConfig;
 
@@ -97,10 +98,14 @@ struct Cli {
     /// 모델 파일 (기본: ~/.local/share/unim/models/ → /usr/share/unim/models/ 에서 찾음)
     #[arg(long)]
     model: Option<PathBuf>,
-    /// 인식 모델 id: auto · cohere-transcribe-2.0 · cohere-transcribe-2.0-nano
+    /// 인식 모델 id: auto · 카탈로그 id(`unim-cli voice model list`) · local:<파일 이름>
     /// (기본: 설정 `engine.voice.model`, 없으면 auto). `--model` 이 있으면 그쪽이 이긴다.
     #[arg(long = "voice-model", value_parser = parse_voice_model)]
     voice_model: Option<VoiceModel>,
+    /// 자동 선택을 좁힐 엔진: auto · transcribe-cpp · sherpa-onnx (기본: 설정 `engine.voice.engine`).
+    /// `--voice-model` 과 같이 못 박힌다.
+    #[arg(long = "voice-engine", value_parser = parse_voice_engine)]
+    voice_engine: Option<VoiceEngine>,
     /// 연산 장치 (기본: 설정 `engine.voice.backend`, 설정이 없거나 깨졌으면 auto)
     #[arg(long, value_enum)]
     backend: Option<BackendChoice>,
@@ -163,9 +168,9 @@ fn configured_backend() -> BackendChoice {
 /// 설정·명령행이 고른 연산 장치로 (실제로 모델을 올릴 장치, GPU 사용 여부)를 정한다.
 /// 자동이면 별도 그래픽카드가 있을 때만 GPU 를 쓴다. 내장 그래픽은 CPU 보다 느렸다(회사 PC UHD 630,
 /// 인식 RTF CPU 0.89~1.30 대 Vulkan 1.84~2.87, 2026-12-02). GPU 로 못 박았으면 내장 그래픽도 쓴다.
-/// 모델을 고르기 전에 부른다 — Asr::load 가 GPU 없음을 CPU 로 내리는 것과 같은 판정.
+/// 모델을 고르기 전에 부른다 — 엔진이 GPU 없음을 CPU 로 내리는 것과 같은 판정.
 fn decide_backend(configured: BackendChoice) -> (BackendChoice, bool) {
-    let devices = asr::gpu_devices();
+    let devices = engine::gpu_devices();
     let policy = match configured {
         BackendChoice::Auto => VoiceBackend::Auto,
         BackendChoice::Vulkan => VoiceBackend::Gpu,
@@ -190,17 +195,25 @@ fn decide_backend(configured: BackendChoice) -> (BackendChoice, bool) {
 
 fn parse_voice_model(s: &str) -> Result<VoiceModel, String> {
     VoiceModel::parse(s).ok_or_else(|| {
-        format!("알 수 없는 모델 {s:?} (auto, cohere-transcribe-2.0, cohere-transcribe-2.0-nano 중 하나)")
+        let ids: Vec<&str> = unim::voice_models::CATALOG.iter().map(|e| e.id).collect();
+        format!("알 수 없는 모델 {s:?} (auto, {}, local:<파일 이름> 중 하나)", ids.join(", "))
     })
 }
 
-/// 설정 파일의 `engine.voice.model` 을 읽는다. `configured_backend` 와 같이 읽기 전용 —
-/// 파일이 없거나 읽지 못하면 `Auto`.
-fn configured_model() -> VoiceModel {
+fn parse_voice_engine(s: &str) -> Result<VoiceEngine, String> {
+    VoiceEngine::parse(s).ok_or_else(|| {
+        let ids: Vec<&str> = VoiceEngine::ALL.iter().map(|e| e.as_str()).collect();
+        format!("알 수 없는 엔진 {s:?} ({} 중 하나)", ids.join(", "))
+    })
+}
+
+/// 설정 파일의 (`engine.voice.engine`, `engine.voice.model`) 을 읽는다. `configured_backend` 와 같이
+/// 읽기 전용 — 파일이 없거나 읽지 못하면 둘 다 `Auto`.
+fn configured_model() -> (VoiceEngine, VoiceModel) {
     use unim::config::Config;
     Config::default_config_path()
         .and_then(|p| Config::load_from_path(&p).ok())
-        .map(|c| c.engine.voice.model)
+        .map(|c| (c.engine.voice.engine, c.engine.voice.model))
         .unwrap_or_default()
 }
 
@@ -208,9 +221,9 @@ fn run(cli: Cli) -> Result<(), String> {
     if cli.list_devices {
         // transcribe 로깅은 stderr 로 가거나 끈다 — stdout 은 장치 줄만.
         if !cli.verbose {
-            transcribe_cpp::disable_logging();
+            engine::quiet_logs();
         }
-        let devices = asr::gpu_devices();
+        let devices = engine::gpu_devices();
         for d in &devices {
             // 탭·줄바꿈이 섞이면 파싱이 깨지므로 공백으로 바꾼다.
             let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
@@ -223,6 +236,15 @@ fn run(cli: Cli) -> Result<(), String> {
             devices.iter().any(|d| !d.integrated),
         );
         println!("auto\t{}", if auto_gpu { "gpu" } else { "cpu" });
+        // 이 바이너리에 든 인식 엔진 — 설정 앱·CLI 가 없는 엔진의 모델을 숨긴다.
+        let engines = engine::compiled();
+        for e in &engines {
+            println!("engine\t{}", e.as_str());
+        }
+        // 엔진 없는 빌드: 엔진 줄을 내기 전 버전(0.5.0, transcribe-cpp 뿐)과 구분되게 표시한다.
+        if engines.is_empty() {
+            println!("engine\tnone");
+        }
         return Ok(());
     }
     if cli.list_mics {
@@ -263,11 +285,14 @@ fn run(cli: Cli) -> Result<(), String> {
     };
     let configured = cli.backend.unwrap_or_else(configured_backend);
     if !cli.verbose {
-        transcribe_cpp::disable_logging();
+        engine::quiet_logs();
     }
     let (backend, gpu) = decide_backend(configured);
-    let choice = cli.voice_model.unwrap_or_else(configured_model);
-    let resolved = model_path::resolve_for(cli.model.as_deref(), choice, gpu);
+    let pinned = cli.voice_model.is_some() || cli.voice_engine.is_some();
+    let (conf_engine, conf_model) = configured_model();
+    let choice = cli.voice_model.clone().unwrap_or(conf_model);
+    let engine_choice = cli.voice_engine.unwrap_or(conf_engine);
+    let resolved = model_path::resolve_for(cli.model.as_deref(), &choice, engine_choice, gpu);
     // 상주 모드는 모델이 없어도 이름을 잡고 뜬다 — 눌렀을 때 막대가 "모델 없음"을 알리고, 나중에 받으면 다시 찾는다.
     let serving = cli.serve;
     let (model, picked) = match resolved {
@@ -303,7 +328,8 @@ fn run(cli: Cli) -> Result<(), String> {
         let opts = serve::ServeOptions {
             model,
             choice,
-            choice_pinned: cli.voice_model.is_some(),
+            engine: engine_choice,
+            choice_pinned: pinned,
             gpu,
             explicit: cli.model.clone(),
             backend,
@@ -320,8 +346,10 @@ fn run(cli: Cli) -> Result<(), String> {
     let Some(model) = model else {
         return Err("음성 모델이 없다".to_string());
     };
-    let mut asr = Asr::load(&model, backend)?;
-    eprintln!("unim-voice: 준비됨 (backend={})", asr.backend_name);
+    let mut asr = engine::load(&model, backend)?;
+    // 한 번에 넣을 수 있는 길이가 정해진 모델(PL-HFT 29.5초)은 그보다 긴 wav 를 말 구간으로 잘라 넣는다.
+    let max_secs = unim::voice_models::entry_for_path(&model).and_then(|e| e.max_secs);
+    eprintln!("unim-voice: 준비됨 (backend={})", asr.backend_name());
 
     let gate = SpeechGate::default();
     #[cfg(unix)]
@@ -344,7 +372,11 @@ fn run(cli: Cli) -> Result<(), String> {
             |n| n.to_string_lossy().into(),
         );
 
-        let pieces = if cli.segment {
+        let too_long = max_secs.is_some_and(|m| secs > m);
+        if too_long && !cli.segment {
+            eprintln!("unim-voice: {name}: 이 모델은 한 번에 {:.1}초까지라 말 구간으로 잘라 넣는다", max_secs.unwrap_or(0.0));
+        }
+        let pieces = if cli.segment || too_long {
             vad::split(&pcm, vad_cfg)
         } else {
             vec![pcm]
@@ -352,7 +384,7 @@ fn run(cli: Cli) -> Result<(), String> {
         let mut texts = Vec::new();
         let mut compute = 0.0f32;
         for piece in &pieces {
-            let t = pipeline::transcribe(&mut asr, &gate, piece)?;
+            let t = pipeline::transcribe(asr.as_mut(), &gate, piece)?;
             if let Some(why) = &t.dropped {
                 eprintln!("unim-voice: {name}: {why}");
             }

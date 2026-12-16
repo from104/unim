@@ -1,0 +1,152 @@
+// 자판 탭의 106키 보드. 키 배치·라벨은 Rust(keyboard.rs)가 채운다.
+// 격자 전체가 탭 정지 하나다: 방향키로 칸을 옮기고 Enter/Space 로 편집한다.
+
+import { Palette } from "std-widgets.slint";
+import { Tokens } from "widgets.slint";
+
+export struct KeyCap {
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+    // 특수키 가운데 라벨. 글자키면 빈 문자열.
+    special: string,
+    eng-upper: string,
+    eng-lower: string,
+    han-upper: string,
+    han-lower: string,
+    // 글자키의 논리 좌표. 특수키는 -1.
+    row: int,
+    col: int,
+    a11y: string,
+}
+
+export component KeyboardView inherits Rectangle {
+    in property <[KeyCap]> keys;
+    // 영문 라벨 글꼴. 한글 글꼴은 `\` 를 원화 기호로 그리므로 고정폭 글꼴을 따로 쓴다.
+    in property <string> mono-font: "monospace";
+    in property <length> board-width;
+    in property <length> board-height;
+    in property <int> sel-row: -1;
+    in property <int> sel-col: -1;
+    in property <int> focus-row: 1;
+    in property <int> focus-col: 0;
+    callback activated(int, int);
+    callback move(int, int);
+    // 값이 바뀔 때마다 보드에 포커스를 준다(대화상자를 닫은 뒤).
+    in property <int> focus-request;
+    changed focus-request => { fs.focus(); }
+    // 탭을 열 때 보드가 포커스를 잡아 방향키가 바로 먹게 한다.
+    in property <bool> auto-focus;
+    init => { if root.auto-focus { fs.focus(); } }
+
+    width: root.board-width;
+    height: root.board-height;
+
+    fs := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.LeftArrow { root.move(0, -1); return accept; }
+            if e.text == Key.RightArrow { root.move(0, 1); return accept; }
+            if e.text == Key.UpArrow { root.move(-1, 0); return accept; }
+            if e.text == Key.DownArrow { root.move(1, 0); return accept; }
+            if (e.text == Key.Return || e.text == " ") && !e.modifiers.control {
+                root.activated(root.focus-row, root.focus-col);
+                return accept;
+            }
+            reject
+        }
+    }
+
+    for k in root.keys: cell := Rectangle {
+        property <bool> letter: k.row >= 0;
+        property <bool> selected: self.letter && k.row == root.sel-row && k.col == root.sel-col;
+        property <bool> focused: self.letter && fs.has-focus && k.row == root.focus-row && k.col == root.focus-col;
+        x: k.x;
+        y: k.y;
+        width: k.w;
+        height: k.h;
+        border-radius: 7px;
+        background: self.selected ? Palette.accent-background.with-alpha(0.30)
+            : (self.letter && ta.has-hover) ? Palette.accent-background.with-alpha(0.12)
+            : Palette.control-background;
+        border-width: (self.selected || self.focused) ? 2px : 1px;
+        border-color: (self.selected || self.focused || (self.letter && ta.has-hover))
+            ? Palette.accent-background : Palette.border;
+        drop-shadow-blur: Tokens.is-dark ? 0px : 2px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: #00000020;
+        accessible-role: button;
+        accessible-enabled: self.letter;
+        accessible-label: k.a11y;
+        accessible-action-default => {
+            if self.letter { root.activated(k.row, k.col); }
+        }
+
+        // 포커스 고리.
+        if self.focused: Rectangle {
+            x: -3px;
+            y: -3px;
+            width: parent.width + 6px;
+            height: parent.height + 6px;
+            border-radius: 9px;
+            border-width: 2px;
+            border-color: Palette.accent-background.with-alpha(0.5);
+        }
+
+        if !cell.letter: Text {
+            text: k.special;
+            font-size: 12px;
+            font-weight: 600;
+            color: Palette.foreground.with-alpha(0.7);
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+
+        if cell.letter: Rectangle {
+            // 좌상 영문 upper / 좌하 영문 lower / 우상 한글 upper / 우하 한글 lower.
+            Text {
+                x: 5px;
+                y: 3px;
+                text: k.eng-upper;
+                font-size: 12px;
+                font-weight: 500;
+                font-family: root.mono-font;
+                color: Palette.foreground.with-alpha(0.55);
+            }
+            Text {
+                x: 5px;
+                y: parent.height - self.height - 3px;
+                text: k.eng-lower;
+                font-size: 14px;
+                font-weight: 700;
+                font-family: root.mono-font;
+                color: Palette.foreground;
+            }
+            Text {
+                x: parent.width - self.width - 5px;
+                y: 3px;
+                text: k.han-upper;
+                font-size: 12px;
+                font-weight: 500;
+                color: Palette.accent-background.with-alpha(0.75);
+            }
+            Text {
+                x: parent.width - self.width - 5px;
+                y: parent.height - self.height - 3px;
+                text: k.han-lower;
+                font-size: 15px;
+                font-weight: 700;
+                color: Palette.accent-background;
+            }
+        }
+
+        ta := TouchArea {
+            enabled: cell.letter;
+            mouse-cursor: cell.letter ? pointer : default;
+            clicked => {
+                fs.focus();
+                root.activated(k.row, k.col);
+            }
+        }
+    }
+}

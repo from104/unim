@@ -9,6 +9,10 @@
 //!   3. 소비된 키: im.commit_string/set_preedit_string + im.commit(serial)
 //!   4. 미소비 키: virtual_keyboard.key()로 포워딩
 //!   5. 키 반복: timerfd 기반 delay → interval 타이머로 재처리
+//!
+//! KWin 은 input-method-v2 를 지원하지 않고 input-method-v1 만 지원한다(KWin 6.6.7 실측).
+//! v1 은 `v1.rs` 의 Dispatch 가 같은 상태 기계(on_activate/on_deactivate/on_key…)를
+//! 부른다. 프로토콜별 요청은 `im_*` 헬퍼가 갈라 보낸다.
 
 use std::os::fd::AsFd;
 use std::sync::mpsc as std_mpsc;
@@ -19,11 +23,14 @@ use unim::unim_log;
 use wayland_client::{
     globals::GlobalListContents,
     protocol::{
-        wl_keyboard::KeyState,
+        wl_keyboard::{KeyState, KeymapFormat, WlKeyboard},
         wl_registry::WlRegistry,
         wl_seat::{self, WlSeat},
     },
     Connection, Dispatch, QueueHandle, WEnum,
+};
+use wayland_protocols::wp::input_method::zv1::client::{
+    zwp_input_method_context_v1::ZwpInputMethodContextV1, zwp_input_method_v1::ZwpInputMethodV1,
 };
 use wayland_protocols::wp::text_input::zv3::client::zwp_text_input_v3::ContentPurpose as WlContentPurpose;
 use wayland_protocols_misc::zwp_input_method_v2::client::{
@@ -40,6 +47,9 @@ use crate::dbus_client::{DbusRequest, DbusResponse};
 use crate::keymap::KeymapHandler;
 use crate::repeat::{PressState, RepeatInfo, RepeatTimer};
 
+/// text-input-v1 preedit_style 의 underline 값.
+const V1_PREEDIT_STYLE_UNDERLINE: u32 = 5;
+
 /// Wayland 애플리케이션 전체 상태
 pub struct AppState {
     // Wayland 글로벌 오브젝트
@@ -52,11 +62,22 @@ pub struct AppState {
     pub keyboard_grab: Option<ZwpInputMethodKeyboardGrabV2>,
     pub virtual_keyboard: Option<ZwpVirtualKeyboardV1>,
 
+    // input-method-v1 (KWin). v2 와 동시에 쓰이지 않는다.
+    pub im_v1: Option<ZwpInputMethodV1>,
+    /// 활성 컨텍스트. activate 로 생기고 deactivate 에서 destroy 한다.
+    pub(crate) v1_ctx: Option<ZwpInputMethodContextV1>,
+    /// 컨텍스트에서 grab 한 키보드. 컨텍스트와 수명이 같다.
+    pub(crate) v1_keyboard: Option<WlKeyboard>,
+    /// 마지막 commit_state 의 serial. v1 commit_string·preedit_string 이 이 값을 싣는다.
+    pub(crate) v1_serial: u32,
+    /// v1: 잡은 wl_keyboard 의 마지막 key·modifiers 이벤트 serial (key·modifiers 되돌림용)
+    pub(crate) v1_key_serial: u32,
+
     // 입력 방식 상태 (더블버퍼)
     serial: u32,
     pending_activate: bool,
     pending_deactivate: bool,
-    current_active: bool,
+    pub(crate) current_active: bool,
     grab_active: bool,
     keymap_init: bool,
     /// 이번 더블버퍼 사이클에 수신한 ContentType 목적(UNIM ContentPurpose u32).
@@ -67,6 +88,8 @@ pub struct AppState {
     /// FocusIn 뒤에 송신하되, 사이클에 ContentType 이 없었으면 Normal 을 명시 송신해
     /// 잔존을 차단한다(fail-safe). 각 Done 에서 `take` 로 소비된다.
     pending_content_purpose: Option<u32>,
+    /// 엔진에 마지막으로 보낸 입력 목적. 비밀번호·PIN 칸이면 surrounding 을 비워 보낸다.
+    sent_content_purpose: u32,
     /// 이번 더블버퍼 사이클에 받은 `surrounding_text` 원본(텍스트, 커서, 앵커).
     ///
     /// 프로토콜상 이 값도 더블버퍼라 `done` 전까지는 확정이 아니다(중간 값을 보내면
@@ -89,12 +112,16 @@ pub struct AppState {
 
     // 키 반복
     pub repeat_timer: RepeatTimer,
-    repeat_info: Option<RepeatInfo>,
+    pub(crate) repeat_info: Option<RepeatInfo>,
     press_state: PressState,
 
     // DBus 통신
     dbus_tx: mpsc::Sender<DbusRequest>,
     context_path: String,
+    /// v1 에서 마지막으로 엔진에 보낸 목적·surrounding. KWin 은 키마다 같은 값을
+    /// 두세 번씩 보내므로 같은 값은 다시 보내지 않는다. 활성화·비활성화 때 비운다.
+    v1_sent_purpose: Option<u32>,
+    v1_sent_surrounding: Option<(String, u32, u32)>,
 
     // 종료 플래그
     pub should_exit: bool,
@@ -112,6 +139,11 @@ impl AppState {
             input_method: None,
             keyboard_grab: None,
             virtual_keyboard: None,
+            im_v1: None,
+            v1_ctx: None,
+            v1_keyboard: None,
+            v1_serial: 0,
+            v1_key_serial: 0,
             serial: 0,
             pending_activate: false,
             pending_deactivate: false,
@@ -119,6 +151,7 @@ impl AppState {
             grab_active: false,
             keymap_init: false,
             pending_content_purpose: None,
+            sent_content_purpose: unim::config::ContentPurpose::Normal as u32,
             pending_surrounding: None,
             saw_surrounding: false,
             keymap_handler: KeymapHandler::new(),
@@ -129,6 +162,8 @@ impl AppState {
 
             dbus_tx,
             context_path,
+            v1_sent_purpose: None,
+            v1_sent_surrounding: None,
             should_exit: false,
         }
     }
@@ -244,33 +279,80 @@ impl AppState {
         }
     }
 
-    /// 엔진 결과를 Wayland 프로토콜로 적용
-    fn apply_input_result(&mut self, commit: &str, preedit: &str) {
+    // ------------------------------------------------------------
+    // 프로토콜별 요청 헬퍼 (v2 / v1)
+    // ------------------------------------------------------------
+
+    /// 입력기 오브젝트가 있는가 (v2 input_method 또는 v1 활성 컨텍스트).
+    fn has_im(&self) -> bool {
+        self.input_method.is_some() || self.v1_ctx.is_some()
+    }
+
+    fn im_commit_string(&self, text: &str) {
         if let Some(ref im) = self.input_method {
-            // 커밋 문자열 전송
-            if !commit.is_empty() {
-                im.commit_string(commit.to_string());
-            }
+            im.commit_string(text.to_string());
+        } else if let Some(ref ctx) = self.v1_ctx {
+            ctx.commit_string(self.v1_serial, text.to_string());
+        }
+    }
 
-            // preedit 문자열 업데이트
-            if !preedit.is_empty() {
-                let len = preedit.len() as i32;
-                im.set_preedit_string(preedit.to_string(), 0, len);
-                self.last_preedit = preedit.to_string();
-            } else if !self.last_preedit.is_empty() {
-                // preedit 클리어
-                im.set_preedit_string(String::new(), 0, 0);
-                self.last_preedit.clear();
+    /// preedit 를 `text` 로 바꾼다(빈 문자열이면 지운다). `last_preedit` 도 갱신한다.
+    fn im_set_preedit(&mut self, text: &str) {
+        if let Some(ref im) = self.input_method {
+            let len = text.len() as i32;
+            im.set_preedit_string(text.to_string(), 0, len);
+        } else if let Some(ref ctx) = self.v1_ctx {
+            let len = text.len() as u32;
+            if len > 0 {
+                // 스타일·커서는 뒤따르는 preedit_string 에 함께 적용된다.
+                ctx.preedit_styling(0, len, V1_PREEDIT_STYLE_UNDERLINE);
             }
+            ctx.preedit_cursor(len as i32);
+            ctx.preedit_string(self.v1_serial, text.to_string(), text.to_string());
+        }
+        if text.is_empty() {
+            self.last_preedit.clear();
+        } else {
+            self.last_preedit = text.to_string();
+        }
+    }
 
-            // 상태 커밋 (더블버퍼 적용)
+    /// 커서 앞 `before_bytes` 바이트를 지운다. v1 은 다음 commit_string 과 함께 적용된다.
+    fn im_delete_before(&self, before_bytes: u32) {
+        if let Some(ref im) = self.input_method {
+            im.delete_surrounding_text(before_bytes, 0);
+        } else if let Some(ref ctx) = self.v1_ctx {
+            ctx.delete_surrounding_text(-(before_bytes as i32), before_bytes);
+        }
+    }
+
+    /// 이번 요청 묶음을 확정한다. v2 는 더블버퍼라 commit(serial) 이 필요하고,
+    /// v1 은 요청마다 즉시 적용되므로 할 일이 없다.
+    fn im_done(&self) {
+        if let Some(ref im) = self.input_method {
             im.commit(self.serial);
         }
     }
 
+    /// 엔진 결과를 Wayland 프로토콜로 적용
+    fn apply_input_result(&mut self, commit: &str, preedit: &str) {
+        if !self.has_im() {
+            return;
+        }
+        if !commit.is_empty() {
+            self.im_commit_string(commit);
+        }
+        if !preedit.is_empty() {
+            self.im_set_preedit(preedit);
+        } else if !self.last_preedit.is_empty() {
+            self.im_set_preedit("");
+        }
+        self.im_done();
+    }
+
     /// AutoTypeFix 교정 적용 (delete_surrounding_text + commit + preedit)
     pub fn apply_auto_typefix(&mut self, delete_chars: u32, commit_text: &str, preedit_text: &str) {
-        if let Some(ref im) = self.input_method {
+        if self.has_im() {
             if delete_chars > 0 {
                 // 한자 교체 판별자 — 휴리스틱보다 **먼저** 본다.
                 // commit_text 에 ASCII 도 한글(음절·자모)도 아닌 문자가 하나라도
@@ -311,24 +393,269 @@ impl AppState {
                     is_hanja
                 );
 
-                im.delete_surrounding_text(before_bytes, 0);
+                self.im_delete_before(before_bytes);
             }
 
             if !commit_text.is_empty() {
-                im.commit_string(commit_text.to_string());
+                self.im_commit_string(commit_text);
+            } else if delete_chars > 0 && self.v1_ctx.is_some() {
+                // v1 의 delete_surrounding_text 는 다음 commit_string 에 묶여 적용된다.
+                // 지우기만 하는 교정도 반영되도록 빈 확정을 보낸다.
+                self.im_commit_string("");
             }
 
             // preedit 업데이트
             if !preedit_text.is_empty() {
-                let len = preedit_text.len() as i32;
-                im.set_preedit_string(preedit_text.to_string(), 0, len);
-                self.last_preedit = preedit_text.to_string();
+                self.im_set_preedit(preedit_text);
             } else if !self.last_preedit.is_empty() {
-                im.set_preedit_string(String::new(), 0, 0);
-                self.last_preedit.clear();
+                self.im_set_preedit("");
             }
 
-            im.commit(self.serial);
+            self.im_done();
+        }
+    }
+
+    // ------------------------------------------------------------
+    // 활성화 상태 기계 (v2 Done / v1 activate·deactivate 공용)
+    // ------------------------------------------------------------
+
+    /// 입력 활성화: FocusIn → SetContentType 순서를 고정한다.
+    pub(crate) fn on_activate(&mut self) {
+        self.ensure_context();
+        self.v1_sent_purpose = None;
+        self.v1_sent_surrounding = None;
+        self.grab_active = true;
+        self.current_active = true;
+
+        // DBus FocusIn — SetContentType 보다 먼저 보내 순서를 고정한다.
+        let _ = self.dbus_tx.blocking_send(DbusRequest::FocusIn {
+            context_path: self.context_path.clone(),
+            window_id: "unim-wayland".to_string(),
+        });
+
+        // 활성화 커밋: 이번 사이클에 ContentType 을 받았으면 그 목적을,
+        // 못 받았으면 Normal 을 명시 송신한다. 후자가 비번 필드 → 목적
+        // 미송신 앱 이동 시 Password 잔존을 차단하는 fail-safe.
+        let purpose = self
+            .pending_content_purpose
+            .take()
+            .unwrap_or(unim::config::ContentPurpose::Normal as u32);
+        unim_log!("WAYLAND", "활성화 → SetContentType(purpose={})", purpose);
+        self.v1_sent_purpose = Some(purpose);
+        self.sent_content_purpose = purpose;
+        let _ = self.dbus_tx.blocking_send(DbusRequest::SetContentType {
+            context_path: self.context_path.clone(),
+            purpose,
+        });
+    }
+
+    /// 데몬 컨텍스트가 없으면(기동 때 데몬이 아직 안 떠서 로컬 대체 경로를 받은 경우)
+    /// 다시 만든다. KWin 은 세션 시작과 함께 입력기를 띄우므로, D-Bus 활성화로 뜨는
+    /// 데몬보다 먼저 CreateContext 를 부를 수 있다.
+    fn ensure_context(&mut self) {
+        if !self.context_path.starts_with("/local/") {
+            return;
+        }
+        let path = create_dbus_context(&self.dbus_tx);
+        if !path.starts_with("/local/") {
+            unim_log!("WAYLAND", "데몬 컨텍스트 재생성: {}", path);
+            self.context_path = path;
+        }
+    }
+
+    /// 입력 비활성화: 조합 확정·정리 후 Normal 목적으로 되돌린다.
+    pub(crate) fn on_deactivate(&mut self) {
+        self.handle_deactivate();
+        self.grab_active = false;
+        self.current_active = false;
+        // 비활성 사이클의 잔여 목적은 폐기(다음 활성화에서 새로 판정).
+        self.pending_content_purpose = None;
+        self.sent_content_purpose = unim::config::ContentPurpose::Normal as u32;
+        // Normal 명시 복귀 — 다른 5개 프런트엔드의 "필드 이탈 시
+        // SetContentType(Normal)" 규약(SPEC §13.4)과 동일. 다음 활성화의
+        // fail-safe 에만 의존하면 그 사이 엔진에 Password 가 잔존한다.
+        let _ = self.dbus_tx.blocking_send(DbusRequest::SetContentType {
+            context_path: self.context_path.clone(),
+            purpose: unim::config::ContentPurpose::Normal as u32,
+        });
+    }
+
+    /// 포커스 유지 중 상태 갱신(목적 변경·surrounding)을 엔진에 반영한다.
+    pub(crate) fn on_update(&mut self) {
+        if let Some(purpose) = self.pending_content_purpose.take() {
+            unim_log!(
+                "WAYLAND",
+                "목적 변경 → SetContentType(purpose={})",
+                purpose
+            );
+            self.sent_content_purpose = purpose;
+            let _ = self.dbus_tx.blocking_send(DbusRequest::SetContentType {
+                context_path: self.context_path.clone(),
+                purpose,
+            });
+        }
+        self.flush_pending_surrounding(false);
+    }
+
+    /// 앱이 조합을 리셋했다(v1 `reset`). 엔진의 조합을 확정으로 내보내고 preedit 를 지운다.
+    pub(crate) fn on_reset(&mut self) {
+        // 리셋 뒤 앱이 같은 surrounding 을 다시 보내도 엔진에 닿게 한다.
+        self.v1_sent_surrounding = None;
+        if self.last_preedit.is_empty() {
+            return;
+        }
+        self.repeat_timer.cancel();
+        self.press_state = PressState::NotPressing;
+        let (tx, rx) = std_mpsc::channel();
+        let _ = self.dbus_tx.blocking_send(DbusRequest::FocusOut {
+            context_path: self.context_path.clone(),
+            response: Some(tx),
+        });
+        if let Ok(DbusResponse::CommitText { text }) =
+            rx.recv_timeout(std::time::Duration::from_millis(500))
+        {
+            if !text.is_empty() {
+                self.im_commit_string(&text);
+            }
+        }
+        self.im_set_preedit("");
+        self.im_done();
+        // FocusOut 으로 끊긴 엔진 포커스를 되살린다(입력란은 그대로 활성 상태).
+        let _ = self.dbus_tx.blocking_send(DbusRequest::FocusIn {
+            context_path: self.context_path.clone(),
+            window_id: "unim-wayland".to_string(),
+        });
+    }
+
+    /// v1 content_type 의 목적(text-input-v1 enum)을 UNIM 목적으로 바꾼다.
+    /// v1 에는 PIN 이 없다(KWin 은 PIN 을 digits 로 보낸다).
+    pub(crate) fn v1_purpose_to_unim(purpose: u32) -> u32 {
+        const V1_PURPOSE_PASSWORD: u32 = 8;
+        if purpose == V1_PURPOSE_PASSWORD {
+            unim::config::ContentPurpose::Password as u32
+        } else {
+            unim::config::ContentPurpose::Normal as u32
+        }
+    }
+
+    /// v1 content_type 은 즉시 반영한다. v1 에는 activate 뒤 상태 묶음을 닫는
+    /// 신호가 보장되지 않아(commit_state 는 앱 쪽 commit 에만 따른다) 기다리면
+    /// 비밀번호 칸에서 목적 전환이 늦어질 수 있다.
+    pub(crate) fn v1_content_type(&mut self, purpose: u32) {
+        let unim_purpose = Self::v1_purpose_to_unim(purpose);
+        if self.v1_sent_purpose == Some(unim_purpose) {
+            return;
+        }
+        self.v1_sent_purpose = Some(unim_purpose);
+        self.sent_content_purpose = unim_purpose;
+        unim_log!("WAYLAND", "v1 ContentType → SetContentType(purpose={})", unim_purpose);
+        let _ = self.dbus_tx.blocking_send(DbusRequest::SetContentType {
+            context_path: self.context_path.clone(),
+            purpose: unim_purpose,
+        });
+    }
+
+    /// v1 surrounding_text 도 즉시 반영한다(오프셋은 바이트 → 문자 변환).
+    pub(crate) fn v1_surrounding(&mut self, text: String, cursor: u32, anchor: u32) {
+        let snap = (text, cursor, anchor);
+        if self.v1_sent_surrounding.as_ref() == Some(&snap) {
+            return;
+        }
+        self.v1_sent_surrounding = Some(snap.clone());
+        let (text, cursor, anchor) = snap;
+        self.pending_surrounding = Some((text, cursor, anchor));
+        self.flush_pending_surrounding(false);
+    }
+
+    /// v1 활성화 직후: surrounding 을 아직 못 받았으므로 "미지원" 마커를 먼저 보낸다.
+    /// 뒤이어 surrounding_text 가 오면 그 값으로 덮인다.
+    pub(crate) fn v1_after_activate(&mut self) {
+        self.saw_surrounding = false;
+        self.flush_pending_surrounding(true);
+    }
+
+    // ------------------------------------------------------------
+    // 키보드 이벤트 (v2 keyboard_grab / v1 grab_keyboard 의 wl_keyboard 공용)
+    // ------------------------------------------------------------
+
+    pub(crate) fn on_keymap(&mut self, format: WEnum<KeymapFormat>, fd: std::os::fd::OwnedFd, size: u32) {
+        unim_log!(
+            "WAYLAND",
+            "Keymap 수신 (format={:?}, size={})",
+            format,
+            size
+        );
+
+        // virtual keyboard에 먼저 포워딩 (v2 전용, borrow)
+        if !self.keymap_init {
+            if let (Some(ref vk), WEnum::Value(fmt)) = (&self.virtual_keyboard, format) {
+                vk.keymap(fmt as u32, fd.as_fd(), size);
+                unim_log!("WAYLAND", "Keymap → virtual_keyboard 포워딩");
+            }
+            self.keymap_init = true;
+        }
+
+        // xkbcommon state 생성 (fd 소유권 이전)
+        if self.keymap_handler.update_keymap(fd, size) {
+            unim_log!("WAYLAND", "xkbcommon 키맵 초기화 성공");
+        } else {
+            unim_log!("WAYLAND", "xkbcommon 키맵 초기화 실패");
+        }
+    }
+
+    pub(crate) fn on_key(&mut self, time: u32, key: u32, key_state: WEnum<KeyState>) {
+        let is_pressed = matches!(key_state, WEnum::Value(KeyState::Pressed));
+
+        if is_pressed && self.grab_active {
+            // 활성 상태에서 키 눌림 → DBus 엔진에 전달 (실제 press → is_repeat=false)
+            let consumed = self.process_key_via_dbus(key, time, KeyState::Pressed as u32, false);
+
+            if consumed {
+                // 소비된 키 → 키 반복 시작
+                if let Some(ref info) = self.repeat_info {
+                    if !self.press_state.is_pressing(key) {
+                        self.repeat_timer.set_delay(info.delay);
+                        self.press_state = PressState::Pressing {
+                            key,
+                            wayland_time: time,
+                            is_repeating: false,
+                        };
+                    }
+                }
+            } else {
+                // 미소비 키 → 반복 취소 (포워딩은 process_key_via_dbus에서 처리)
+                self.repeat_timer.cancel();
+                self.press_state = PressState::NotPressing;
+            }
+        } else if matches!(key_state, WEnum::Value(KeyState::Released)) {
+            // 키 릴리스 → 반복 취소 + 포워딩
+            if self.press_state.is_pressing(key) {
+                self.repeat_timer.cancel();
+                self.press_state = PressState::NotPressing;
+            }
+            self.forward_key(time, key, KeyState::Released as u32);
+        } else {
+            // grab_active=false (비활성): 키 바이패스
+            if let WEnum::Value(ks) = key_state {
+                self.forward_key(time, key, ks as u32);
+            }
+        }
+    }
+
+    pub(crate) fn on_modifiers(&mut self, depressed: u32, latched: u32, locked: u32, group: u32) {
+        // xkbcommon 수정자 상태 업데이트
+        self.keymap_handler
+            .update_modifiers(depressed, latched, locked, group);
+        // 앱 쪽에도 포워딩
+        self.forward_modifiers(depressed, latched, locked, group);
+    }
+
+    pub(crate) fn on_repeat_info(&mut self, rate: i32, delay: i32) {
+        unim_log!("WAYLAND", "RepeatInfo: rate={}, delay={}", rate, delay);
+        if rate > 0 {
+            self.repeat_info = Some(RepeatInfo { rate, delay });
+        } else {
+            self.repeat_info = None;
         }
     }
 
@@ -368,6 +695,15 @@ impl AppState {
             let cursor = Self::byte_offset_to_chars(&text, cursor);
             let anchor = Self::byte_offset_to_chars(&text, anchor);
             self.saw_surrounding = true;
+            // 비밀번호·PIN 칸의 주변 글은 평문이다 — 세션 버스로 내보내지 않는다(GTK·Qt·GNOME 과 같은 규칙).
+            let (text, cursor, anchor) = if matches!(
+                unim::config::ContentPurpose::from_u32(self.sent_content_purpose),
+                unim::config::ContentPurpose::Password | unim::config::ContentPurpose::Pin
+            ) {
+                (String::new(), 0, 0)
+            } else {
+                (text, cursor, anchor)
+            };
             let _ = self
                 .dbus_tx
                 .blocking_send(DbusRequest::SetSurroundingText {
@@ -386,6 +722,17 @@ impl AppState {
     fn forward_key(&self, time: u32, key: u32, state: u32) {
         if let Some(ref vk) = self.virtual_keyboard {
             vk.key(time, key, state);
+        } else if let Some(ref ctx) = self.v1_ctx {
+            ctx.key(self.v1_key_serial, time, key, state);
+        }
+    }
+
+    /// 수정자 상태를 앱 쪽으로 넘긴다 (v2: virtual keyboard, v1: 컨텍스트).
+    fn forward_modifiers(&self, depressed: u32, latched: u32, locked: u32, group: u32) {
+        if let Some(ref vk) = self.virtual_keyboard {
+            vk.modifiers(depressed, latched, locked, group);
+        } else if let Some(ref ctx) = self.v1_ctx {
+            ctx.modifiers(self.v1_key_serial, depressed, latched, locked, group);
         }
     }
 
@@ -402,9 +749,7 @@ impl AppState {
                 rx.recv_timeout(std::time::Duration::from_millis(500))
             {
                 if !text.is_empty() {
-                    if let Some(ref im) = self.input_method {
-                        im.commit_string(text);
-                    }
+                    self.im_commit_string(&text);
                 }
             }
         }
@@ -418,9 +763,7 @@ impl AppState {
                 rx.recv_timeout(std::time::Duration::from_millis(500))
             {
                 if !text.is_empty() {
-                    if let Some(ref im) = self.input_method {
-                        im.commit_string(text);
-                    }
+                    self.im_commit_string(&text);
                 }
             }
         }
@@ -436,20 +779,15 @@ impl AppState {
             response_rx.recv_timeout(std::time::Duration::from_millis(500))
         {
             if !text.is_empty() {
-                if let Some(ref im) = self.input_method {
-                    im.commit_string(text);
-                }
+                self.im_commit_string(&text);
             }
         }
 
         // preedit 클리어
-        if let Some(ref im) = self.input_method {
-            if !self.last_preedit.is_empty() {
-                im.set_preedit_string(String::new(), 0, 0);
-                self.last_preedit.clear();
-            }
-            im.commit(self.serial);
+        if !self.last_preedit.is_empty() {
+            self.im_set_preedit("");
         }
+        self.im_done();
 
         // surrounding stale 제거 — 다음 앱이 미지원이어도 이전 앱의 스냅샷이
         // 엔진에 남아 선택 판정·접두 검증을 오염시키지 않게 한다.
@@ -512,7 +850,13 @@ impl AppState {
 
             // 활성 상태에서만 키 반복 처리 (자체 합성 반복 → is_repeat=true 태깅)
             if self.grab_active {
-                self.process_key_via_dbus(key, 0, KeyState::Pressed as u32, true);
+                let consumed = self.process_key_via_dbus(key, 0, KeyState::Pressed as u32, true);
+                if !consumed {
+                    // 조합이 비어 키가 앱으로 넘어갔다(예: BackSpace 로 조합을 다 지움).
+                    // 넘긴 눌림은 앱이 스스로 반복하므로 여기서 더 쏘지 않는다(on_key 와 같은 처리).
+                    self.repeat_timer.cancel();
+                    self.press_state = PressState::NotPressing;
+                }
             }
         }
     }
@@ -660,61 +1004,15 @@ impl Dispatch<ZwpInputMethodV2, ()> for AppState {
 
                 if should_activate {
                     unim_log!("WAYLAND", "Done → 활성화 (serial={})", state.serial);
-                    state.grab_active = true;
-                    state.current_active = true;
-
-                    // DBus FocusIn — SetContentType 보다 먼저 보내 순서를 고정한다.
-                    let _ = state.dbus_tx.blocking_send(DbusRequest::FocusIn {
-                        context_path: state.context_path.clone(),
-                        window_id: "unim-wayland".to_string(),
-                    });
-
-                    // 활성화 커밋: 이번 사이클에 ContentType 을 받았으면 그 목적을,
-                    // 못 받았으면 Normal 을 명시 송신한다. 후자가 비번 필드 → 목적
-                    // 미송신 앱 이동 시 Password 잔존을 차단하는 fail-safe.
-                    let purpose = state
-                        .pending_content_purpose
-                        .take()
-                        .unwrap_or(unim::config::ContentPurpose::Normal as u32);
-                    unim_log!("WAYLAND", "활성화 → SetContentType(purpose={})", purpose);
-                    let _ = state.dbus_tx.blocking_send(DbusRequest::SetContentType {
-                        context_path: state.context_path.clone(),
-                        purpose,
-                    });
-
+                    state.on_activate();
                     // surrounding 은 FocusIn·SetContentType 뒤에 보낸다(비번 필드면
                     // 엔진이 목적을 먼저 알아야 스냅샷을 버린다).
                     state.flush_pending_surrounding(true);
                 } else if should_deactivate {
                     unim_log!("WAYLAND", "Done → 비활성화 (serial={})", state.serial);
-                    state.handle_deactivate();
-                    state.grab_active = false;
-                    state.current_active = false;
-                    // 비활성 사이클의 잔여 목적은 폐기(다음 활성화에서 새로 판정).
-                    state.pending_content_purpose = None;
-                    // Normal 명시 복귀 — 다른 5개 프런트엔드의 "필드 이탈 시
-                    // SetContentType(Normal)" 규약(SPEC §13.4)과 동일. 다음 활성화의
-                    // fail-safe 에만 의존하면 그 사이 엔진에 Password 가 잔존한다.
-                    let _ = state.dbus_tx.blocking_send(DbusRequest::SetContentType {
-                        context_path: state.context_path.clone(),
-                        purpose: unim::config::ContentPurpose::Normal as u32,
-                    });
+                    state.on_deactivate();
                 } else if state.current_active {
-                    // 포커스 유지 중 목적 변경(mid-focus content_type 갱신) 반영.
-                    if let Some(purpose) = state.pending_content_purpose.take() {
-                        unim_log!(
-                            "WAYLAND",
-                            "목적 변경 → SetContentType(purpose={})",
-                            purpose
-                        );
-                        let _ = state.dbus_tx.blocking_send(DbusRequest::SetContentType {
-                            context_path: state.context_path.clone(),
-                            purpose,
-                        });
-                    }
-
-                    // 포커스 유지 중 커서 이동·편집으로 갱신된 surrounding 반영.
-                    state.flush_pending_surrounding(false);
+                    state.on_update();
                 }
 
                 // pending 상태 리셋
@@ -784,75 +1082,16 @@ impl Dispatch<ZwpInputMethodKeyboardGrabV2, ()> for AppState {
     ) {
         match event {
             zwp_input_method_keyboard_grab_v2::Event::Keymap { format, fd, size } => {
-                unim_log!(
-                    "WAYLAND",
-                    "Keymap 수신 (format={:?}, size={})",
-                    format,
-                    size
-                );
-
-                // virtual keyboard에 먼저 포워딩 (borrow)
-                if !state.keymap_init {
-                    if let Some(ref vk) = state.virtual_keyboard {
-                        vk.keymap(format.into(), fd.as_fd(), size);
-                        unim_log!("WAYLAND", "Keymap → virtual_keyboard 포워딩");
-                    }
-                    state.keymap_init = true;
-                }
-
-                // xkbcommon state 생성 (fd 소유권 이전)
-                if state.keymap_handler.update_keymap(fd, size) {
-                    unim_log!("WAYLAND", "xkbcommon 키맵 초기화 성공");
-                } else {
-                    unim_log!("WAYLAND", "xkbcommon 키맵 초기화 실패");
-                }
+                state.on_keymap(format, fd, size);
             }
-
             zwp_input_method_keyboard_grab_v2::Event::Key {
                 time,
                 key,
                 state: key_state,
                 ..
             } => {
-                let is_pressed = matches!(key_state, WEnum::Value(KeyState::Pressed));
-
-                if is_pressed && state.grab_active {
-                    // 활성 상태에서 키 눌림 → DBus 엔진에 전달 (실제 press → is_repeat=false)
-                    let consumed =
-                        state.process_key_via_dbus(key, time, KeyState::Pressed as u32, false);
-
-                    if consumed {
-                        // 소비된 키 → 키 반복 시작
-                        if let Some(ref info) = state.repeat_info {
-                            if !state.press_state.is_pressing(key) {
-                                state.repeat_timer.set_delay(info.delay);
-                                state.press_state = PressState::Pressing {
-                                    key,
-                                    wayland_time: time,
-                                    is_repeating: false,
-                                };
-                            }
-                        }
-                    } else {
-                        // 미소비 키 → 반복 취소 (포워딩은 process_key_via_dbus에서 처리)
-                        state.repeat_timer.cancel();
-                        state.press_state = PressState::NotPressing;
-                    }
-                } else if matches!(key_state, WEnum::Value(KeyState::Released)) {
-                    // 키 릴리스 → 반복 취소 + 포워딩
-                    if state.press_state.is_pressing(key) {
-                        state.repeat_timer.cancel();
-                        state.press_state = PressState::NotPressing;
-                    }
-                    state.forward_key(time, key, KeyState::Released as u32);
-                } else {
-                    // grab_active=false (비활성): 키 바이패스
-                    if let WEnum::Value(ks) = key_state {
-                        state.forward_key(time, key, ks as u32);
-                    }
-                }
+                state.on_key(time, key, key_state);
             }
-
             zwp_input_method_keyboard_grab_v2::Event::Modifiers {
                 mods_depressed,
                 mods_latched,
@@ -860,29 +1099,11 @@ impl Dispatch<ZwpInputMethodKeyboardGrabV2, ()> for AppState {
                 group,
                 ..
             } => {
-                // xkbcommon 수정자 상태 업데이트
-                state.keymap_handler.update_modifiers(
-                    mods_depressed,
-                    mods_latched,
-                    mods_locked,
-                    group,
-                );
-
-                // virtual keyboard에도 포워딩
-                if let Some(ref vk) = state.virtual_keyboard {
-                    vk.modifiers(mods_depressed, mods_latched, mods_locked, group);
-                }
+                state.on_modifiers(mods_depressed, mods_latched, mods_locked, group);
             }
-
             zwp_input_method_keyboard_grab_v2::Event::RepeatInfo { rate, delay } => {
-                unim_log!("WAYLAND", "RepeatInfo: rate={}, delay={}", rate, delay);
-                if rate > 0 {
-                    state.repeat_info = Some(RepeatInfo { rate, delay });
-                } else {
-                    state.repeat_info = None;
-                }
+                state.on_repeat_info(rate, delay);
             }
-
             _ => {}
         }
     }

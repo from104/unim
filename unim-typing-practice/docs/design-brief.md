@@ -3,7 +3,7 @@
 > **claude.ai Design 입력용 brief**
 > 대상 앱: `unim-typing-practice` (v0.3.0)
 > 시각 SoT: [DESIGN.md](../DESIGN.md), [design/app.jsx](../design/app.jsx), [design/template.html](../design/template.html)
-> 실 코드: [../src/](../src/) (GTK4 + libadwaita, Rust)
+> 실 코드: [../src/](../src/), [../ui/app.slint](../ui/app.slint) (Slint, Rust). 처음 구현은 GTK4 + libadwaita 였다.
 >
 > 본 문서는 DESIGN.md(텍스트 SoT)와 design/app.jsx(라이브 React mockup SoT)의 모든 디자인 결정을 단일 문서로 모은 것이다. 새 시안/변형을 만들 때는 본 문서의 모든 토큰·치수·라벨 규칙을 우선 충족해야 한다.
 
@@ -11,7 +11,7 @@
 
 ## 0. 한 줄 요약
 
-UNIM IME 가 활성화된 상태에서, 임의의 한글 자판으로 타자 연습을 하면서 **WPM · CPM · 정확도 · 오타율 · 줄별 WPM(sparkline) · 키 오타 히트맵**을 받아보는 GTK4 + libadwaita 데스크톱 앱. 단일 윈도우, 사이드바 없음, UNIM 데몬 의존. 입력은 native `gtk::Entry`(IME 위임), 색·통계·시각화에 집중.
+UNIM IME 가 활성화된 상태에서, 임의의 한글 자판으로 타자 연습을 하면서 **WPM · CPM · 정확도 · 오타율 · 줄별 WPM(sparkline) · 키 오타 히트맵**을 받아보는 Slint 데스크톱 앱(처음 구현은 GTK4 + libadwaita). 단일 윈도우, 사이드바 없음, UNIM 데몬 의존. 입력은 Slint `TextInput`(IME 위임), 색·통계·시각화에 집중.
 
 ## 1. 사용자 컨텍스트
 
@@ -31,13 +31,13 @@ UNIM IME 가 활성화된 상태에서, 임의의 한글 자판으로 타자 연
 
 | 항목 | 값 | 주석 |
 |---|---|---|
-| Toolkit | GTK 4 + libadwaita 0.7 (`v1_4`) | Material · iOS 디자인 금지 |
+| Toolkit | Slint 1.12 (winit + Skia). 처음 구현은 GTK 4 + libadwaita 0.7 | Material · iOS 디자인 금지 |
 | OS | Linux (X11, Wayland) | macOS · Windows 비대상 |
 | 테마 | Adwaita 라이트/다크 자동 추종 | 토큰은 Adwaita 변수로 가능한 한 매핑 |
 | 폰트 (mono) | JetBrains Mono / D2Coding / Adwaita Mono / ui-monospace | 시안은 JetBrains Mono, 코드 폴백 D2Coding |
 | 폰트 (sans) | Pretendard Variable / Pretendard / Noto Sans CJK KR / Cantarell | |
 | 다국어 | ko / en (rust-i18n) | 동일 레이아웃 유지 |
-| 데몬 | UNIM 활성 필수 | 비활성 시 `Adw.AlertDialog` (3-step) → 종료 |
+| 데몬 | UNIM 활성 필수 | 비활성 시 3-step 안내 창(GTK 판은 `Adw.AlertDialog`) → 종료 |
 
 ## 4. 디자인 토큰 (app.jsx `tokensLight` / `tokensDark` — SoT)
 

@@ -5,7 +5,7 @@
 //! 이 모듈은 엔진 스레드 실행 및 요청 처리를 담당합니다.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -703,6 +703,21 @@ fn voice_stop_for_focus_change(why: &str) {
     }
 }
 
+/// PerApp 앱별 한/영 기억 상한. XIM·IBus 는 창·컨텍스트마다 새 키를 만들기도 해서, 넣기만
+/// 하면 장기 세션에서 끝없이 자란다. 넘치면 비운다(기억을 잃을 뿐 동작은 기본값으로 돌아간다).
+const APP_MODES_CAP: usize = 512;
+
+fn app_modes_insert(
+    app_modes: &mut HashMap<String, unim::config::InputCategory>,
+    app_id: &str,
+    mode: unim::config::InputCategory,
+) {
+    if app_modes.len() >= APP_MODES_CAP && !app_modes.contains_key(app_id) {
+        app_modes.clear();
+    }
+    app_modes.insert(app_id.to_string(), mode);
+}
+
 /// 듣는 중 포커스가 빠졌을 때의 음성 멈춤 후보 — 입력기는 마우스 클릭을 직접 못 보므로 포커스 변경이
 /// "클릭" 신호의 대용이다. 곧바로 멈추지 않고 [`VOICE_FOCUS_OUT_GRACE_MS`] 동안 같은 컨텍스트의
 /// FocusIn 을 기다린다(워커는 막지 않고 타이머 스레드가 판정). 다른 컨텍스트 FocusIn 은 즉시 멈춤
@@ -829,8 +844,11 @@ fn handle_focus_in(
         engine.surrounding_word_focus_in();
     }
 
-    // 컨텍스트-창 매핑은 항상 업데이트 (팝업 바이패스 등에서 사용)
-    context_windows.insert(context_id, window_id.to_string());
+    // 컨텍스트-창 매핑은 항상 업데이트 (팝업 바이패스 등에서 사용).
+    // 이미 파괴된 컨텍스트(늦게 도착한 FocusIn)는 넣지 않는다 — 지울 사람이 없어 남는다.
+    if contexts.contains_key(&context_id) {
+        context_windows.insert(context_id, window_id.to_string());
+    }
 
     let app_id = extract_app_id(window_id);
 
@@ -859,7 +877,7 @@ fn handle_focus_in(
                 for rule in &config.engine.app_rules {
                     if window_id.contains(&rule.app_pattern) {
                         engine.set_input_category(rule.default_category);
-                        app_modes.insert(app_id.to_string(), rule.default_category);
+                        app_modes_insert(app_modes, app_id, rule.default_category);
                         unim_log!(
                             "ENGINE_WORKER",
                             "[Engine Worker] 앱 규칙 적용: pattern='{}', window_id={}, mode={:?}",
@@ -1652,6 +1670,38 @@ pub fn spawn_engine_worker_with_clock(
     tx
 }
 
+/// 받아쓴 글(음성 등 외부 입력원)을 넣을 칸이 지금 있는가 — 마지막으로 FocusIn 한 컨텍스트가
+/// 아직 포커스 중이고, 네이티브 컨텍스트(`NoteFrontend` 를 보낸 것)이며, 외부 커밋이 막히지 않은
+/// (비밀번호·PIN 아닌) 칸이면 참. `PrepareExternalCommit` 의 대상 고르기·포커스·비밀번호 판정을 따른다
+/// (아무 포커스 컨텍스트나 보면 GNOME 확장 컨텍스트가 남아 비밀번호 칸에서도 참이 되고, IBus 호환
+/// 컨텍스트는 커밋 경로가 없어 실제로는 넣지 못한다). 요청을 하나 처리할 때마다 다시 계산하고, 바뀔 때만 알린다.
+/// 서비스의 [`crate::service`] 감시 태스크가 늦춰 내림을 붙여 `InputTargetChanged` 시그널로 낸다.
+static INPUT_TARGET: OnceLock<tokio::sync::watch::Sender<bool>> = OnceLock::new();
+
+fn input_target() -> &'static tokio::sync::watch::Sender<bool> {
+    INPUT_TARGET.get_or_init(|| tokio::sync::watch::channel(false).0)
+}
+
+/// [`INPUT_TARGET`] 구독.
+pub fn input_target_watch() -> tokio::sync::watch::Receiver<bool> {
+    input_target().subscribe()
+}
+
+fn input_target_ready(
+    last_focused: Option<u32>,
+    focused_now: &HashSet<u32>,
+    context_frontends: &HashMap<u32, String>,
+    contexts: &HashMap<u32, InputEngine>,
+) -> bool {
+    last_focused.is_some_and(|id| {
+        focused_now.contains(&id)
+            && context_frontends.contains_key(&id)
+            && contexts
+                .get(&id)
+                .is_some_and(|e| !external_commit_blocked(e.content_purpose()))
+    })
+}
+
 /// 엔진 워커 메인 루프 (블로킹)
 fn run_engine_worker(
     mut rx: mpsc::Receiver<EngineRequest>,
@@ -1697,7 +1747,8 @@ fn run_engine_worker(
     let mut layouts_checked = Instant::now();
     // 음성 입력 연산 장치 — 바뀌면 떠 있는 음성 서비스를 내려 다음 토글 때 새 설정으로 뜨게 한다.
     let mut voice_backend = config.engine.voice.backend;
-    let mut voice_model = config.engine.voice.model;
+    let mut voice_model = config.engine.voice.model.clone();
+    let mut voice_engine = config.engine.voice.engine;
     // 조합 중이라 재구성을 미뤄둔 컨텍스트. 조합이 끝나는 즉시(다음 요청 진입 시)
     // 적용한다 — 자세한 근거는 리로드 블록 주석 참조.
     let mut pending_korean_rebuild: HashSet<u32> = HashSet::new();
@@ -1772,6 +1823,16 @@ fn run_engine_worker(
                 voice_backend = config.engine.voice.backend;
                 crate::voice_client::call_detached_if_running("Quit");
             }
+            if config.engine.voice.engine != voice_engine {
+                unim_log!(
+                    "ENGINE_WORKER",
+                    "[Engine Worker] 음성 인식 엔진 {} → {} — 음성 서비스 종료 요청",
+                    voice_engine.as_str(),
+                    config.engine.voice.engine.as_str()
+                );
+                voice_engine = config.engine.voice.engine;
+                crate::voice_client::call_detached_if_running("Quit");
+            }
             if config.engine.voice.model != voice_model {
                 unim_log!(
                     "ENGINE_WORKER",
@@ -1779,7 +1840,7 @@ fn run_engine_worker(
                     voice_model.as_str(),
                     config.engine.voice.model.as_str()
                 );
-                voice_model = config.engine.voice.model;
+                voice_model = config.engine.voice.model.clone();
                 crate::voice_client::call_detached_if_running("Quit");
             }
             unim_log!(
@@ -2198,7 +2259,7 @@ fn run_engine_worker(
                         if config.engine.mode_sharing == unim::config::ModeSharingMode::PerApp {
                             if let Some(window_id) = context_windows.get(&context_id) {
                                 let app_id = extract_app_id(window_id);
-                                app_modes.insert(app_id.to_string(), current_mode);
+                                app_modes_insert(&mut app_modes, app_id, current_mode);
                                 unim_log!(
                                     "ENGINE_WORKER",
                                     "[Engine Worker] 앱별 모드 저장: app_id={}, mode={:?}",
@@ -2963,6 +3024,17 @@ fn run_engine_worker(
                 if let Some(line) = replace_verify.cancel(context_id) {
                     unim_log!("ENGINE_WORKER", "{}", line);
                 }
+                // 이미 파괴된 컨텍스트에 늦게 온 FocusIn: 포커스 기록을 바꾸지 않는다 — 남은 id 는
+                // 지울 사람이 없고, 마지막 포커스를 죽은 id 로 덮으면 글로벌 TypeFix 등이 멈춘다.
+                if !contexts.contains_key(&context_id) {
+                    unim_log!(
+                        "ENGINE_WORKER",
+                        "[FocusIn] 없는 컨텍스트 {} — 무시",
+                        context_id
+                    );
+                    let _ = response.send(false);
+                    continue;
+                }
                 // 마지막 포커스된 컨텍스트 추적 (글로벌 TypeFix용)
                 let refocus = last_focused_context_id == Some(context_id);
                 let prev_focus = last_focused_context_id
@@ -3463,7 +3535,13 @@ fn run_engine_worker(
                 response,
             } => {
                 let target_id = resolve_popup_owner(&contexts, context_id);
-                let target = if let Some(engine) = contexts.get_mut(&target_id) {
+                let target = if let Some(engine) = contexts
+                    .get_mut(&target_id)
+                    // 특수문자 모드가 아닐 때는 아무것도 건드리지 않는다. `cancel_special_char` 는
+                    // 조합 중 글자까지 지우므로, 포커스 이탈마다 이 요청을 먼저 보내는 Wayland
+                    // 프런트엔드에서는 바로 뒤 FocusOut 이 확정할 글자가 사라졌다.
+                    .filter(|e| e.is_special_char_mode())
+                {
                     // cancel 전에 special_char_target(원래 초성)을 저장하여 즉시 커밋할 수 있도록 반환
                     let t = engine.get_special_char_target().to_string();
                     let result = if !t.is_empty() { Some(t) } else { None };
@@ -3762,10 +3840,16 @@ fn run_engine_worker(
                         let (text, cursor, anchor) = engine.surrounding_text();
                         let (text_owned, cursor, anchor) =
                             (text.to_string(), cursor as usize, anchor as usize);
-                        if !text_owned.is_empty() && cursor != anchor {
-                            let chars: Vec<char> = text_owned.chars().collect();
+                        let chars: Vec<char> = text_owned.chars().collect();
+                        // 보고된 위치가 글자 수를 넘으면(단위 불일치·악의적 호출) 등록하지 않는다.
+                        // 예전 코드는 end 만 잘라 chars[start..end] 가 panic(=abort)해 데몬이 죽었다.
+                        // 자르지 않고 거부하는 것은 selection_span 과 같은 규칙(HANJA_WORD_SPEC §2.4.1).
+                        if !text_owned.is_empty()
+                            && cursor != anchor
+                            && cursor.max(anchor) <= chars.len()
+                        {
                             let start = cursor.min(anchor);
-                            let end = cursor.max(anchor).min(chars.len());
+                            let end = cursor.max(anchor);
                             let selection: String = chars[start..end].iter().collect();
                             // 한글이면 영문으로 변환, 이미 알파벳이면 그대로
                             let candidate = if selection.chars().all(|c| c.is_ascii_alphabetic()) {
@@ -3995,6 +4079,14 @@ fn run_engine_worker(
                 let _ = response.send(payload);
             }
         }
+        // 키 처리 경로의 `continue` 는 여기를 건너뛰지만, 키 처리는 포커스·입력 목적을 바꾸지 않는다.
+        let ready = input_target_ready(
+            last_focused_context_id,
+            &focused_now,
+            &context_frontends,
+            &contexts,
+        );
+        input_target().send_if_modified(|v| std::mem::replace(v, ready) != ready);
     }
 
     unim_log!("ENGINE_WORKER", "[Engine Worker] 종료됨");

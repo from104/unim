@@ -5,6 +5,9 @@ Maintainer: from104 <from104@gmail.com>
 Build-Depends: debhelper-compat (= 13),
                cmake,
                pkg-config,
+               curl,
+               ca-certificates,
+               bzip2,
                chrpath,
                libgtk-3-dev,
                libgtk-4-dev,
@@ -105,9 +108,10 @@ Depends: unim-common (= ${binary:Version}),
          ${shlibs:Depends},
          ${misc:Depends}
 Description: UNIM Korean IME — Wayland input-method frontend
- Wayland input-method-v2 + virtual-keyboard-v1 protocol server for
- the UNIM Korean Input Method Engine, with hanja/special-character
- popup via zwp_input_popup_surface_v2.
+ Wayland input method client for the UNIM Korean Input Method Engine:
+ input-method-v2 + virtual-keyboard-v1 on wlroots compositors, and
+ input-method-v1 on KDE Plasma (select UNIM under System Settings →
+ Keyboard → Virtual Keyboard).
  .
  Required in pure Wayland sessions (KDE Plasma Wayland, Sway,
  Hyprland, COSMIC, Labwc, Wayfire). GNOME Shell users should
@@ -170,10 +174,11 @@ Architecture: any
 Depends: unim-common (= ${binary:Version}),
          ${shlibs:Depends},
          ${misc:Depends}
+Recommends: fontconfig, xdg-desktop-portal
 Description: UNIM Keymap Studio — view and edit Hangul keymaps
- GTK4/libadwaita tool that opens any v1·v2·v3 Hangul keymap
- profile (built-in or user-defined), shows the 4×N key layout
- with Upper/Lower toggle and per-key metadata, and lets you edit
+ Slint tool that opens any v1·v2·v3 Hangul keymap
+ profile (built-in or user-defined), shows the key layout with
+ upper and lower characters on each key, and lets you edit
  individual keys, cho/jung/jong combinations, rule sets and the
  moachigi marker. Saves to ~/.config/unim/layouts/ so the result
  is immediately picked up by the rest of UNIM.
@@ -183,13 +188,14 @@ Architecture: any
 Depends: unim-common (= ${binary:Version}),
          ${shlibs:Depends},
          ${misc:Depends}
+Recommends: fontconfig, xdg-desktop-portal | zenity
 Description: UNIM Typing Practice — WPM/accuracy/heatmap on any Hangul keymap
- GTK4/libadwaita tool that runs a typing-practice session on
- the currently selected UNIM Hangul keymap. Captures raw ASCII
- keys (bypassing any active system IME), feeds them through the
- keymap's composer, and reports live WPM, CPM, accuracy and
- error rate. After each session the per-key error heatmap is
- painted on top of the keyboard.
+ Slint tool that runs a typing-practice session on
+ the currently selected UNIM Hangul keymap. Text is typed through
+ the running UNIM input method; the tool compares it with the
+ target line and reports live WPM, CPM, accuracy and error rate.
+ After each session the per-key error heatmap is painted on top
+ of the keyboard.
 
 Package: unim-voice
 Architecture: any

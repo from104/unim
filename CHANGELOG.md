@@ -6,6 +6,101 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+## [0.5.1] 2026-12-16
+
+### Added
+
+- Windows: typing practice (`unim-typing-practice.exe`) ships in the MSI with a "UNIM Typing Practice" Start menu shortcut. The layout is read from the UNIM config file; corpus files are picked with the standard Windows open dialog
+- KDE Plasma 6 Wayland input — an `input-method-v1` backend for KWin and a desktop file (`io.github.from104.unim.Wayland.desktop`) that lets KWin start the input method. Select UNIM under System Settings → Keyboard → Virtual Keyboard
+- Windows command-line tool `unim-cli.exe` in the MSI (install folder, added to the system PATH). Config read/write, dictionaries, Korean/English conversion and `voice model` commands work; commands that need the daemon (`trigger`, `commit-text`, `daemon`, `voice toggle/start/stop`) print a Windows-unsupported notice and exit. Output language follows `LC_ALL`/`LANG`, else the OS display language
+- Windows per-app forced mode (`app_rules`): case-insensitive substring match on the executable name, applied once the first time the app enters a text field. Same order as Linux (after adopting the shared global mode, only for an app seen for the first time)
+- Keymap Studio (`unim-keymap-studio.exe`) in the Windows MSI, with a Start menu shortcut
+- Voice input engine choice: new setting `engine.voice.engine` (`auto`, `transcribe-cpp`, `sherpa-onnx`) in the settings app, `unim-cli config set voice-engine` and D-Bus. Choosing an engine narrows the model list; choosing a model of another engine switches the engine
+- sherpa-onnx speech engine (CPU, ONNX Runtime linked statically) in the deb, rpm and Windows voice MSI builds of `unim-voice`. The prebuilt static library is downloaded by `scripts/fetch-sherpa-onnx.sh` and checked against a pinned sha256
+- Voice models: Dolphin small (sherpa-onnx, 40 languages), Zipformer Korean (sherpa-onnx), and the PL-HFT dysarthric-speech models (Qwen3-ASR, Whisper turbo; consent and attribution notice before download, input split at 29.5 s). Multi-file models download into their own folder under one lock
+
+### Changed
+
+- Sebeolsik 390/391 Sun-arae batchim: ㄵ is now typed as ㄴ+ㄴ+ㅅ (ㄴ+ㅎ+ㅅ no longer produces ㄵ), and ㄿ is now typed as ㄹ+ㅂ+ㅎ (ㄹ+ㅎ+ㅂ no longer produces ㄿ); ㄹ+ㅎ+ㄴ→ㄾ is the only remaining ㅎ-reinterpretation combo. Both layout definitions are now version 1.1
+- Split each speech engine into its own crate (`unim-voice-engines/transcribe-cpp`, `sherpa-onnx`). Engines depend only on the shared contract crate `unim-voice-api` and know nothing of each other or of the state machine. A new engine is one crate, one registry line and catalog rows
+- Engine names are string ids instead of a code enum. Config values (`auto`, `transcribe-cpp`, `sherpa-onnx`) and the unknown-to-`auto` rule are unchanged. The CLI fills its allowed-value message and help from the engine table
+- The transcribe.cpp engine is now a build feature (`transcribe-cpp`, on by default). A build without engines prints `engine\tnone` in `--list-devices` so it is not mistaken for 0.5.0
+- Voice input now runs as four stages joined only by channels: capture, speech segmenting, recognition, text input. Stop and cancel are taken while recognition runs, and stop closes the microphone first so speech after the press is not taken
+- Building the deb and rpm packages now requires Rust 1.88 or newer (sherpa-onnx engine). A plain `make build` still builds with 1.82
+- Keymap Studio (`unim-keymap-studio`) rewritten from GTK4/libadwaita to Slint, using the same winit + Skia backend as the settings app. Features (four tabs, key editing, combinations, rule sets, key metadata, new/duplicate/import/export, shortcuts, unsaved-changes prompt) are unchanged. File dialogs go through xdg-desktop-portal
+- Keymap Studio `--version` option
+- AutoTypeFix suppression words in the Inactive state are removed 30 days after they last triggered (they no longer pile up in the list and file)
+- Typing practice (`unim-typing-practice`) UI rewritten from GTK4/libadwaita to Slint. Existing features, shortcuts and layout kept. Corpus file picking uses the XDG Desktop Portal (zenity as fallback); the app draws its own window frame
+- Typing practice: header buttons, corpus list, menu and dialogs work from the keyboard alone (`Shift+Tab`, `F4`, `F10`, visible focus ring); `--help` and `--version` options added
+- Typing practice: shortcuts and paste blocking read the layout's logical key, so paste is no longer let through on Dvorak and similar layouts
+- Typing practice: long target lines shrink to fit the card instead of being clipped; picking a special file (`/dev/zero`, FIFO) as a corpus no longer hangs the app
+- Settings app: the crowded General page is split into five topic pages (Layout, Input Behavior, Keys & Switching, Accessibility, Voice Input). The sidebar has ten items (Voice Input only in builds with voice support), a page opens scrolled to the top, and the minimum window height is 600 px so the sidebar is not cut off
+- Settings search now looks through every settings page, not only the current one. Cards with no matching row and plain notes fold away while searching (dictionary lists are not searched)
+- App icon background changed from black to beige, with a thin outline so the tile stays visible on light taskbars (installer, settings)
+- Linux app icons (indicator, settings, Keymap Studio, typing practice) also use the beige background. On Windows, Keymap Studio and typing practice now use their own icons, as on Linux, instead of the product logo (exe, Start menu shortcut, window)
+
+### Fixed
+
+- Settings app: English translations were never bundled, so the settings window stayed in Korean in an English locale (through 0.5.0). Six missing English strings (Windows Explorer restart notice) added
+- Voice input: a config-change restart (`Quit`) could commit the segment being heard or play the end beep. A `Quit` that arrives while stopping now commits what was said and drops a deferred start
+- Voice input: a dedicated GPU could drop out of the device list when several engines reported GPUs with the same kind name
+- deb and rpm builds compiled transcribe.cpp twice
+- XIM: in ON-THE-SPOT clients a composed jamo did not appear until the next key. libX11 queues preedit callbacks that arrive while the client waits for a SetICValues or ResetIC reply; the server now resends SetEventMask after those replies to flush the queue
+- XIM: messages sent through a window property were read four times too long and deleted, losing the next message appended to the same property
+- XIM: the floating preedit window was not redrawn on Expose and did not follow the cursor
+- XIM: with CapsLock on, pressing a modifier such as Shift cleared the preedit
+- Windows: switching to another input method left the voice input bar on screen and kept listening. Switching away now stops listening and hides the small bar; it returns once UNIM is active again
+- Voice input: with no field to type into (nothing focused, or a password field) the small bar shows a red "unavailable" microphone (slashed on Linux, prohibited sign on Windows). The mic button and the Windows voice hotkey then do not start listening and show "No text field to type into" (Linux and Windows)
+- Composing text was lost when focus moved to another window on Wayland (a special-character cancel request sent on focus-out cleared the composition)
+- Flatpak and Snap apps could not connect to UNIM through the IBus portal (the portal object now lives at `/org/freedesktop/IBus`, as in ibus)
+- The Flatpak IM environment override now applies to every Wayland session, not only GNOME (Korean input failed in Flatpak Qt apps on KDE and Sway)
+- XIM server leaked a D-Bus signal subscription task and match rule per closed input context, and leaked the input context, its window and its engine state when a client was killed without disconnecting
+- GTK 3/4 IM modules: AutoTypeFix idle callback could run after the context was freed; three D-Bus reply leaks
+- Qt IM modules: signal receiver objects were never freed
+- GNOME extension: one-shot timeouts are removed when the extension is disabled
+- Daemon forked after the tokio runtime started (now forks first); working directory is `/` instead of `/tmp`
+- Daemon: per-app mode memory is capped, focus events for already destroyed contexts no longer leave entries behind, a context is rolled back when its D-Bus object cannot be registered
+- Tray and settings GUI started one more D-Bus watcher task every time the daemon restarted
+- Windows TSF: COM range leaks (six places), display attribute enumerator wrote into an uninitialized out array, the DLL could be unloaded while its threads still ran, the popup pipe handle could be used after it was closed and reused, the settings dialog used its state after freeing it, a NULL DACL on `%APPDATA%\unim` was replaced by a read-only one, and HWND sets now drop destroyed windows
+- Windows popup renderer: crash on Direct2D device loss (double `RefCell` borrow), reverse-channel writes to a closed and reused pipe handle, the log file now rotates while running
+- Follow-up review of the fixes above:
+  - Windows popup renderer: reverse-channel writes are keyed by connection id instead of the pipe handle value, so a reused handle number no longer receives text meant for a closed connection
+  - Windows TSF: the popup reverse-channel reader no longer blocks forever when the connection closes just before a read starts
+  - Windows TSF settings dialog: closing it while a message box from a button is open no longer frees the dialog state under that button's handler
+  - Windows TSF: when the same instance is reactivated, a password-field mode left from a previous activation is reset, and the language bar indicator follows the forced English mode
+  - Daemon: a late focus event for a destroyed context no longer replaces the last focused context
+  - XIM server: a client that dies right after connecting no longer leaves its connection and window behind, and one failed cleanup no longer skips the rest
+- Windows voice: microphone capture thread and event handle are released even when the capture is dropped without `stop`, log handle closed when redirecting stderr fails; COM initialization is balanced in the setup wizard and volume slider
+
+### Security
+
+- Daemon crash when an app reported a selection past the end of its surrounding text and then asked to register the selection to the user dictionary (any process on the session bus could stop the daemon this way)
+- Input contexts now answer only the connection that created them (and the popup service); another process on the session bus can no longer read or drive someone else's input context. Same for the IBus-compatible contexts
+- Password and PIN fields: surrounding text is no longer cached or sent over D-Bus (GTK 3/4, GNOME extension), the Hanja key no longer opens the emoji or Hanja popup, and Windows now applies password mode when UNIM is activated while a password field already has focus
+- Debug logs no longer record which key was typed (only control keys are named); the log directory is created 0700 and log files 0600
+- Windows popup and voice pipe clients check that the pipe server runs in the same session and connect at identification level
+- Daemon PID file and settings lock no longer fall back to the shared `/tmp` before the user's cache folder; `--replace` only stops a process named `unim-daemon` owned by the same user
+- `SetConfigYaml` rejects documents over 1 MiB; microphone names starting with `-` are not passed to `pactl`
+- IBus address file name can no longer leave `~/.config/ibus/bus/` through `WAYLAND_DISPLAY` or `DISPLAY`, and an address file without the UNIM marker is not deleted
+- Windows help opens only from the install folder or a UNIM executable folder, not from the host app folder; `taskkill.exe` and `explorer.exe` are run by absolute path
+- Windows popup renderer: a window message carrying a raw pointer (microphone list) replaced, render messages with more than 256 rows or columns ignored
+- Windows: UWP (AppContainer) apps can still read `%APPDATA%\unim` settings and layouts, but no longer the Hanja and AutoTypeFix user dictionaries, Hanja bookmarks, suppression words, recent emoji or crash markers. Inside UWP apps UNIM works without those records
+- Follow-up review of the fixes above:
+  - IBus portal (Flatpak) input contexts now also answer only the connection that created them; an engine context is rolled back when registering its IBus object fails
+  - The popup service may call another app's input context only for popup methods (Hanja/special-character candidates, select, cancel, page, bookmark) and only when it runs from the UNIM install; its own `org.atit.unim.Popup` interface answers only its popup windows and GNOME Shell, and stops relaying to a context after its popup hides
+  - Wayland frontend: surrounding text in password and PIN fields is no longer sent over D-Bus
+  - Debug logs no longer record Unicode keysyms, keypad characters or Qt scan codes; the Qt IM modules create the log folder and files readable only by the user; the GNOME extension's development probe no longer logs the length of password-field text
+  - Windows: the UWP read restriction is applied to a private file before its contents are written, and the crash-record folder is created and protected at startup
+  - Daemon `--replace` ignores PID files that point to another user's process and no longer stops daemons on other session buses
+- C API: `unim_popup_new_hanja` and `unim_popup_new_special` return NULL on NULL pointers, invalid UTF-8 or more than 65536 items instead of undefined behavior
+
+### Known issues
+
+- On GNOME 48 and later, switching windows with the keyboard (Alt+Tab and similar) during composition drops the composing text — upstream mutter bug (mutter#4293). Switching with a mouse click works
+- On `input-method-v2` compositors such as sway and labwc, moving to another window during composition drops the composing text — protocol limitation
+- In an X11 session, Flatpak Qt apps get no automatic setup and cannot type Korean — set a per-app `QT_IM_MODULE=ibus` override (user guide §3.1)
+- Windows: apps that take input through the legacy IMM32 path, such as KakaoTalk, Hancom Hangul and Telegram, compose one syllable at a time even when the commit unit is "word" (that path handles only one composing character)
+
 ## [0.5.0] 2026-12-14
 
 ### Added

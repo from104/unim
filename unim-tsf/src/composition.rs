@@ -1658,8 +1658,10 @@ impl ITfEditSession_Impl for ReadSelectionEditSession_Impl {
             if fetched == 0 {
                 return Ok(());
             }
-            let sel_range = match sel.range.as_ref() {
-                Some(r) => r.clone(),
+            // TF_SELECTION.range 는 ManuallyDrop — take 로 소유권을 가져와야 Release 된다
+            // (as_ref().clone() 은 AddRef 만 하고 원본 참조를 영영 놓지 않는다).
+            let sel_range = match ManuallyDrop::take(&mut sel.range) {
+                Some(r) => r,
                 None => return Ok(()),
             };
 
@@ -2104,7 +2106,8 @@ pub(crate) fn read_text_before_cursor_len(context: &ITfContext, ec: u32) -> Opti
         {
             return None;
         }
-        let sel_range = sel.range.as_ref()?.clone();
+        // ManuallyDrop 에서 소유권을 가져온다(clone 은 참조 누수).
+        let sel_range = ManuallyDrop::take(&mut sel.range)?;
         // 커서(selection 끝) 앞 텍스트만 잰다.
         let cursor_range = sel_range.Clone().ok()?;
         cursor_range.Collapse(ec, TF_ANCHOR_END).ok()?;

@@ -29,6 +29,8 @@ use ibus_service::IBusServiceHandler;
 const IBUS_BUS_NAME: &str = "org.freedesktop.IBus";
 /// IBus Portal 서비스명
 const IBUS_PORTAL_BUS_NAME: &str = "org.freedesktop.portal.IBus";
+/// IBus 객체 경로 (IBus 서비스와 포털이 같은 경로를 쓴다)
+const IBUS_OBJECT_PATH: &str = "/org/freedesktop/IBus";
 
 /// IBus 호환 레이어 시작
 ///
@@ -43,7 +45,7 @@ pub async fn start_ibus_compat(
     let ibus_handler = IBusServiceHandler::new(engine_tx.clone(), connection.clone(), contexts.clone());
     connection
         .object_server()
-        .at("/org/freedesktop/IBus", ibus_handler)
+        .at(IBUS_OBJECT_PATH, ibus_handler)
         .await?;
 
     // IBus 서비스명 등록 (이미 사용 중이면 대기열에 등록)
@@ -67,10 +69,13 @@ pub async fn start_ibus_compat(
     }
 
     // 2. IBus Portal 서비스 등록 (org.freedesktop.portal.IBus)
+    // 경로는 org.freedesktop.IBus 와 같은 /org/freedesktop/IBus 다. ibus 의 portal.c 가
+    // 이 경로에 org.freedesktop.IBus.Portal 을 내보내고, 클라이언트(ibusbus.c·Qt
+    // qibusplatforminputcontext)도 이 경로로 CreateInputContext 를 부른다.
     let portal_handler = IBusPortalHandler::new(engine_tx, connection.clone(), contexts);
     connection
         .object_server()
-        .at("/org/freedesktop/IBus/Portal", portal_handler)
+        .at(IBUS_OBJECT_PATH, portal_handler)
         .await?;
 
     match connection.request_name(IBUS_PORTAL_BUS_NAME).await {

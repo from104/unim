@@ -42,7 +42,7 @@ DEB_DIR := $(CURDIR)/debs
 _REAL_HOME := $(or $(shell [ -n "$$SUDO_USER" ] && eval echo ~$$SUDO_USER),$(HOME))
 CARGO ?= $(or $(shell which cargo 2>/dev/null),$(wildcard $(_REAL_HOME)/.cargo/bin/cargo),cargo)
 # build-rust 에 덧붙일 cargo 인자. deb/rpm 은 unim-voice 를 따로(Vulkan) 빌드하므로
-# 중복 컴파일을 피하려고 `CARGO_WS_EXTRA="--exclude unim-voice"` 를 넘긴다.
+# 중복 컴파일을 피하려고 `CARGO_WS_EXTRA="--exclude unim-voice --exclude unim-voice-engine-transcribe-cpp"` 를 넘긴다.
 CARGO_WS_EXTRA ?=
 export RUSTUP_HOME ?= $(_REAL_HOME)/.rustup
 export CARGO_HOME ?= $(_REAL_HOME)/.cargo
@@ -189,9 +189,12 @@ build-rust:
 # libvulkan-dev 필요(voice-input-plan.md §4). GPU 가 없는 기계에서는 런타임에 CPU 로
 # 내려가므로 한 바이너리로 둘 다 된다. 일반 `make build` 는 개발 편의상 GPU 없이
 # 빌드한다(unim-voice 도 기본 기능으로 함께 빌드). 패키지(deb/rpm)는 반드시 이쪽.
+# sherpa-onnx 엔진도 켠다(Rust 1.88+). 정적 라이브러리는 scripts/fetch-sherpa-onnx.sh 가
+# 받아 sha256 을 대조한다. SHERPA_ONNX_LIB_DIR 를 직접 주면 그 폴더를 쓴다.
 build-voice:
-	@echo "🔨 Building unim-voice (Vulkan)..."
-	@MAKEFLAGS= $(CARGO) build --release -p unim-voice --features vulkan
+	@echo "🔨 Building unim-voice (Vulkan + sherpa-onnx)..."
+	@lib="$${SHERPA_ONNX_LIB_DIR:-$$(bash scripts/fetch-sherpa-onnx.sh)}" && \
+	 SHERPA_ONNX_LIB_DIR="$$lib" MAKEFLAGS= $(CARGO) build --release -p unim-voice --features vulkan,sherpa
 
 build-frontends: build-rust
 	@echo "🔨 Building IM Frontends..."
@@ -230,6 +233,9 @@ install-core:
 	# GNOME 은 gnome-shell 이 직접 daemon 을 DBus 자동활성하므로 NotShowIn=GNOME 으로 제외.
 	# daemon 이 살아있어야 popup-service kickstart 도 동작.
 	install -m 644 unim-daemon/data/unim-daemon.desktop $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/
+	# KDE Plasma(KWin) 가상 키보드 설정 항목 — KWin 은 input-method-v1 을 여기서 띄운 프로세스에만 준다.
+	install -d $(DESTDIR)$(DATADIR)/applications
+	sed "s|@LIBEXECDIR@|$(LIBEXECDIR)|g" unim-frontends/wayland/data/io.github.from104.unim.Wayland.desktop.in > $(DESTDIR)$(DATADIR)/applications/io.github.from104.unim.Wayland.desktop && chmod 644 $(DESTDIR)$(DATADIR)/applications/io.github.from104.unim.Wayland.desktop
 	install -d $(DESTDIR)$(PREFIX)/share/man/man1
 	install -m 644 docs/man/unim.1 docs/man/unim-cli.1 \
 	               docs/man/unim-indicator.1 docs/man/unim-settings.1 docs/man/unim-popup-service.1 \
@@ -315,6 +321,7 @@ uninstall-core:
 	      $(DESTDIR)$(IM_CONFIG_DATA_DIR)/25_unim.conf $(DESTDIR)$(IM_CONFIG_DATA_DIR)/25_unim.rc \
 	      $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.InputMethod.service \
 	      $(DESTDIR)$(SYSCONFDIR)/xdg/autostart/unim-daemon.desktop \
+	      $(DESTDIR)$(DATADIR)/applications/io.github.from104.unim.Wayland.desktop \
 	      $(DESTDIR)$(PREFIX)/share/man/man1/unim.1 \
 	      $(DESTDIR)$(PREFIX)/share/man/man1/unim-cli.1 \
 	      $(DESTDIR)$(PREFIX)/share/man/man1/unim-indicator.1 \

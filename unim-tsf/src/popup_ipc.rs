@@ -210,7 +210,7 @@ pub mod voice_wire {
     pub const ROLE_VOICE: &str = "voice";
 
     /// 모든 음성 확장 `cmd` 이름(수신 분기용). `VoiceMsg` 의 태그와 같아야 한다(시험으로 고정).
-    pub const VOICE_CMDS: [&str; 18] = [
+    pub const VOICE_CMDS: [&str; 20] = [
         "focus",
         "blur",
         "commit_ack",
@@ -229,6 +229,8 @@ pub mod voice_wire {
         "hotkey_status",
         "voice_cmd",
         "reload_config",
+        "voice_gate",
+        "hotkey_blocked",
     ];
 
     pub fn is_voice_cmd(cmd: &str) -> bool {
@@ -258,8 +260,16 @@ pub mod voice_wire {
             #[serde(default)]
             doc: u64,
         },
-        /// TSF→허브: 포커스가 문서 없음으로 감.
-        Blur,
+        /// TSF→허브: 포커스가 문서 없음으로 감. 두 표시는 참일 때만 실린다(옛 허브·옛 DLL 과 같은 바이트).
+        /// `ime_off`=이 스레드가 전경인 채로 UNIM 이 비활성화됐다(입력기 전환 — `Deactivate`) — 허브는
+        /// 듣기를 멈추고 작은 막대를 숨긴다. `ime_on`=문서 없는 전경 창에서 UNIM 이 다시 활성화됐다
+        /// (`ActivateEx`) — 숨겨 둔 막대를 되살린다(문서가 있으면 `focus` 가 같은 일을 한다).
+        Blur {
+            #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+            ime_off: bool,
+            #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+            ime_on: bool,
+        },
         /// TSF→허브 / 허브→음성: 삽입 결과.
         CommitAck {
             #[serde(default)]
@@ -343,6 +353,15 @@ pub mod voice_wire {
         },
         /// 허브→음성: 설정 파일을 지금 다시 읽으라(톱니 패널·설정 앱이 바꾼 직후). 2초 mtime 확인의 보강.
         ReloadConfig,
+        /// 허브→음성: 받아쓴 글을 넣을 입력 칸이 있는가(커밋 게이트와 같은 판정, 0.3초 늦춰 내림).
+        /// 거짓이면 음성은 꺼진 상태에서 전역 단축키로 켜지 않고 `hotkey_blocked` 를 보낸다(끄기는 늘 통과).
+        /// 연결 직후 한 번, 바뀔 때마다 보낸다. 옛 음성 프로세스는 모르는 cmd 라 무시한다(늘 켜짐).
+        VoiceGate {
+            #[serde(default)]
+            ready: bool,
+        },
+        /// 음성→허브: 넣을 칸이 없어 단축키 켜기를 무시했다 — 허브가 짧은 안내를 띄운다.
+        HotkeyBlocked,
     }
 
     /// 줄 JSON 1건 = 공통 머리 + `VoiceMsg`. `pid` 는 로그용 — 신원은 연결의 커널 pid 로만 판단한다.
@@ -842,7 +861,13 @@ impl PopupClient {
 
     /// 포커스가 문서 없음으로 감.
     pub fn send_blur(&mut self) {
-        self.send_voice(voice_wire::VoiceMsg::Blur, "blur");
+        self.send_voice(voice_wire::VoiceMsg::Blur { ime_off: false, ime_on: false }, "blur");
+    }
+
+    /// 입력기 전환 — `ime_off`: 전경인 채로 UNIM 이 비활성화됨, 아니면 문서 없는 전경 창에서 다시 활성화됨.
+    pub fn send_ime_switch(&mut self, ime_off: bool) {
+        let msg = voice_wire::VoiceMsg::Blur { ime_off, ime_on: !ime_off };
+        self.send_voice(msg, "blur");
     }
 
     /// `commit_text` 처리 결과. 성공이면 `reason` 은 빈 문자열.
@@ -1014,7 +1039,9 @@ mod worker {
     }
 
     /// overlapped ReadFile 을 동기처럼 수행. 읽은 바이트 수 반환. 0 바이트/실패는 Err.
-    fn overlapped_read(handle: HANDLE, buf: &mut [u8]) -> Result<u32, ()> {
+    /// `stop`(수동 리셋 이벤트)이 신호되면 걸린 읽기를 취소하고 Err — close 가 ReadFile
+    /// 직전에 와서 CancelIoEx 가 취소할 것이 없었더라도, 신호가 남아 있어 영영 막히지 않는다.
+    fn overlapped_read(handle: HANDLE, stop: HANDLE, buf: &mut [u8]) -> Result<u32, ()> {
         let ovl_ev = OvlEvent::new().ok_or(())?;
         let mut ovl = OVERLAPPED::default();
         ovl.hEvent = ovl_ev.event;
@@ -1025,8 +1052,28 @@ mod worker {
             if e != ERROR_IO_PENDING {
                 return Err(());
             }
-            unsafe {
-                WaitForSingleObject(ovl_ev.event, INFINITE);
+            if stop.is_invalid() {
+                unsafe {
+                    WaitForSingleObject(ovl_ev.event, INFINITE);
+                }
+            } else {
+                let w = unsafe {
+                    windows::Win32::System::Threading::WaitForMultipleObjects(
+                        &[ovl_ev.event, stop],
+                        false,
+                        INFINITE,
+                    )
+                };
+                if w.0 != 0 {
+                    // stop(또는 대기 실패): 이 읽기를 취소하고 끝날 때까지 기다린 뒤 나간다 —
+                    // 버퍼·OVERLAPPED 가 스택에 있으므로 완료 전에 반환하면 안 된다.
+                    unsafe {
+                        let _ = windows::Win32::System::IO::CancelIoEx(handle, Some(&ovl));
+                        let mut n: u32 = 0;
+                        let _ = GetOverlappedResult(handle, &ovl, &mut n, true);
+                    }
+                    return Err(());
+                }
             }
             let mut transferred: u32 = 0;
             let gr = unsafe { GetOverlappedResult(handle, &ovl, &mut transferred, false) };
@@ -1041,9 +1088,36 @@ mod worker {
         Ok(read)
     }
 
+    /// 파이프 핸들 소유자. worker 와 reader 가 Arc 로 나눠 쥐고, 마지막이 놓을 때 닫는다.
+    /// `.1` 은 reader 정지 신호(수동 리셋 이벤트, 만들지 못했으면 무효 핸들).
+    struct OwnedPipe(HANDLE, HANDLE);
+
+    impl OwnedPipe {
+        fn new(pipe: HANDLE) -> Self {
+            let stop = unsafe { CreateEventW(None, true, false, PCWSTR::null()) }.unwrap_or_default();
+            Self(pipe, stop)
+        }
+    }
+
+    // SAFETY: 커널 핸들 값일 뿐이며, 닫기는 Drop 한 곳에서만 한다.
+    unsafe impl Send for OwnedPipe {}
+    unsafe impl Sync for OwnedPipe {}
+
+    impl Drop for OwnedPipe {
+        fn drop(&mut self) {
+            unsafe {
+                let _ = CloseHandle(self.0);
+                if !self.1.is_invalid() {
+                    let _ = CloseHandle(self.1);
+                }
+            }
+            dbg_log("popup_ipc: pipe handle closed (last owner)");
+        }
+    }
+
     /// worker 의 영속 연결 상태.
     struct PipeConn {
-        handle: Option<HANDLE>,
+        handle: Option<Arc<OwnedPipe>>,
         pipe_name_w: Vec<u16>,
         /// 마지막 render WireMsg 캐시 — 재연결 성공 시 active 면 재전송.
         last_render: Option<WireMsg>,
@@ -1083,9 +1157,15 @@ mod worker {
                 // reader 세대 무효화 → 옛 reader 의 push/계속 read 차단.
                 self.reader_gen.fetch_add(1, Ordering::SeqCst);
                 unsafe {
-                    // CloseHandle 이 reader 의 블로킹 ReadFile 을 에러로 깨워 종료시킨다.
-                    let _ = CloseHandle(h);
+                    // reader 정지 신호 — ReadFile 전이든 후든 reader 가 이 신호를 보고 나간다.
+                    if !h.1.is_invalid() {
+                        let _ = windows::Win32::System::Threading::SetEvent(h.1);
+                    }
+                    // 걸려 있는 ReadFile 을 깨운다. 핸들은 reader 도 Arc 로 쥐고 있어 그쪽이
+                    // 끝날 때 닫힌다 — 닫힌 번호가 재사용돼 엉뚱한 핸들을 읽는 일이 없다.
+                    let _ = windows::Win32::System::IO::CancelIoEx(h.0, None);
                 }
+                drop(h);
                 dbg_log("popup_ipc: pipe handle closed");
             }
         }
@@ -1128,15 +1208,26 @@ mod worker {
                     // WriteFile 과 reader 의 ReadFile 이 직렬화되어 데드락하는 것을 막는다.
                     // 동기 핸들이면 reader 의 블로킹 ReadFile 진행 중 do_write 의 WriteFile
                     // 이 read 완료까지 막혀 render 가 나가지 못해 팝업 재오픈 불가.
-                    FILE_FLAG_OVERLAPPED,
+                    // SQOS: 서버가 이 클라이언트를 Identification 수준까지만 가장할 수 있게 한다.
+                    FILE_FLAG_OVERLAPPED
+                        | windows::Win32::Storage::FileSystem::SECURITY_SQOS_PRESENT
+                        | windows::Win32::Storage::FileSystem::SECURITY_IDENTIFICATION,
                     None,
                 ) {
+                    Ok(h) if !pipe_server_in_my_session(h) => {
+                        // 파이프 이름은 전역 이름공간이라 다른 세션(다른 사용자)이 먼저 만들어
+                        // 둘 수 있다. 그런 서버에 글·포커스 정보를 보내지 않는다.
+                        dbg_log("popup_ipc: pipe server is in another session — refusing");
+                        let _ = CloseHandle(h);
+                        false
+                    }
                     Ok(h) => {
-                        self.handle = Some(h);
+                        let pipe = Arc::new(OwnedPipe::new(h));
+                        self.handle = Some(Arc::clone(&pipe));
                         self.dead.store(false, Ordering::SeqCst);
                         dbg_log("popup_ipc: connect success (duplex read|write)");
                         // 이 연결 전용 reader 서브스레드 기동 (역채널 ReadFile 블로킹).
-                        self.spawn_reader(h);
+                        self.spawn_reader(pipe);
                         true
                     }
                     Err(_) => {
@@ -1163,21 +1254,47 @@ mod worker {
         /// 같은 DUPLEX 핸들에 worker 가 WriteFile, reader 가 ReadFile (방향 분리라 안전).
         /// `close()` 가 핸들을 CloseHandle 하면 ReadFile 이 에러로 풀려 reader 가 종료.
         /// `reader_gen` 으로 옛 reader 의 stale push 를 차단한다.
-        fn spawn_reader(&self, handle: HANDLE) {
+        fn spawn_reader(&self, pipe: Arc<OwnedPipe>) {
             let rev = Arc::clone(&self.rev);
             let gen_arc = Arc::clone(&self.reader_gen);
             let dead = Arc::clone(&self.dead);
             let my_gen = gen_arc.load(Ordering::SeqCst);
-            // HANDLE 은 Send 아님 → raw isize 로 넘긴다.
-            let raw: isize = handle.0 as isize;
             let spawn_res = std::thread::Builder::new()
                 .name("unim-popup-rev".to_string())
                 .spawn(move || {
-                    reader_loop(raw, rev, gen_arc, my_gen, dead);
+                    reader_loop(pipe, rev, gen_arc, my_gen, dead);
                 });
             if spawn_res.is_err() {
                 dbg_log("popup_ipc: reader thread spawn failed (reverse channel disabled)");
             }
+        }
+
+        /// 허브를 기동하지 않고 음성 프레임 1건을 쓴다 — 연결이 없거나 끊겼으면 떠 있는 허브에 한 번만
+        /// 다시 잇는다. 캐시(`last_focus`·`last_render`) 재전송은 하지 않는다(닫힌 팝업이 되살아나지 않게).
+        fn write_voice_no_spawn(&mut self, frame: &voice_wire::VoiceFrame) {
+            let mut line = match serde_json::to_string(frame) {
+                Ok(s) => s,
+                Err(_) => return,
+            };
+            line.push('\n');
+            for attempt in 0..2 {
+                if self.handle.is_none() && !self.try_connect() {
+                    // 입력기를 바꾸면 여러 스레드가 한꺼번에 잇는다 — 허브가 다음 인스턴스를 만드는 사이(PIPE_BUSY)
+                    // 잠깐 기다려 한 번 더. 허브가 없으면 WaitNamedPipeW 는 곧바로 실패한다(기동은 하지 않는다).
+                    let ready =
+                        unsafe { WaitNamedPipeW(PCWSTR(self.pipe_name_w.as_ptr()), 200) }.as_bool();
+                    if !ready || !self.try_connect() {
+                        break;
+                    }
+                }
+                if self.do_write(line.as_bytes()) {
+                    return;
+                }
+                if attempt == 0 {
+                    self.close();
+                }
+            }
+            dbg_log("popup_ipc: voice frame (no-spawn) not delivered — hub unreachable");
         }
 
         /// 연결 직후 캐시 재전송 (렌더러 재시작/크래시 복원).
@@ -1287,8 +1404,10 @@ mod worker {
             }
         }
 
-        /// 음성 프레임 1건 전송. `focus` 만 연결을 만든다(필요 시 허브 기동 폴백 포함). 그 밖
-        /// (`blur`·`commit_ack`·`voice_stop`·`voice_interrupt`)은 이미 연결돼 있을 때만 보낸다.
+        /// 음성 프레임 1건 전송. `focus` 만 연결을 만든다(필요 시 허브 기동 폴백 포함). 입력기 전환
+        /// 표시가 붙은 `blur`(`ime_off`·`ime_on`)는 문서에 한 번도 포커스가 간 적 없는 스레드에서도 와야
+        /// 하므로 허브가 떠 있으면 연결한다(기동은 하지 않는다). 그 밖(`blur`·`commit_ack`·`voice_stop`·
+        /// `voice_interrupt`)은 이미 연결돼 있을 때만 보낸다.
         /// 실패해도 보류·재시도하지 않는다(재연결 시 마지막 `focus` 만 다시 보낸다).
         fn send_voice(&mut self, frame: voice_wire::VoiceFrame) {
             use voice_wire::VoiceMsg;
@@ -1303,7 +1422,11 @@ mod worker {
                     }
                     self.write_msg(&frame);
                 }
-                VoiceMsg::Blur => {
+                VoiceMsg::Blur { ime_off, ime_on } if *ime_off || *ime_on => {
+                    self.last_focus = None;
+                    self.write_voice_no_spawn(&frame);
+                }
+                VoiceMsg::Blur { .. } => {
                     self.last_focus = None;
                     if self.handle.is_some() {
                         self.write_msg(&frame);
@@ -1334,7 +1457,7 @@ mod worker {
         /// 단일 overlapped WriteFile. 성공 true. 실패 시 close 하고 false.
         /// B4-2: overlapped 라 reader 의 ReadFile 진행 중에도 즉시 시작된다(직렬화 없음).
         fn do_write(&mut self, bytes: &[u8]) -> bool {
-            let Some(h) = self.handle else {
+            let Some(h) = self.handle.as_ref().map(|p| p.0) else {
                 return false;
             };
             match overlapped_write(h, bytes) {
@@ -1376,13 +1499,13 @@ mod worker {
     /// 이 reader 의 핸들은 더 이상 유효하지 않으므로 push 없이 종료한다.
     /// 어떤 실패도 panic 금지 — 로그 후 종료(타이핑 영향 0).
     fn reader_loop(
-        raw_handle: isize,
+        pipe: Arc<OwnedPipe>,
         rev: Arc<RevChannel>,
         gen_arc: Arc<std::sync::atomic::AtomicU64>,
         my_gen: u64,
         dead: Arc<AtomicBool>,
     ) {
-        reader_loop_inner(raw_handle, rev, &gen_arc, my_gen);
+        reader_loop_inner(pipe.0, pipe.1, rev, &gen_arc, my_gen);
         // 세대가 그대로인데 끝났다면 상대(허브)가 연결을 끊은 것 — worker 가 닫고 다시 잇게 알린다.
         if gen_arc.load(Ordering::SeqCst) == my_gen {
             dead.store(true, Ordering::SeqCst);
@@ -1390,12 +1513,12 @@ mod worker {
     }
 
     fn reader_loop_inner(
-        raw_handle: isize,
+        handle: HANDLE,
+        stop: HANDLE,
         rev: Arc<RevChannel>,
         gen_arc: &Arc<std::sync::atomic::AtomicU64>,
         my_gen: u64,
     ) {
-        let handle = HANDLE(raw_handle as *mut core::ffi::c_void);
         dbg_log(&format!("popup_rev: reader started gen={my_gen}"));
         let mut acc: Vec<u8> = Vec::with_capacity(256);
         let mut buf = [0u8; 1024];
@@ -1406,7 +1529,7 @@ mod worker {
                 return;
             }
             // B4-2: overlapped read — worker 의 WriteFile(render) 을 막지 않는다.
-            let read = match overlapped_read(handle, &mut buf) {
+            let read = match overlapped_read(handle, stop, &mut buf) {
                 Ok(n) => n,
                 Err(()) => {
                     let err = unsafe { GetLastError() };
@@ -2109,5 +2232,21 @@ mod tests {
             reser, GOLDEN_RENDER_LINE,
             "reverse fields must not appear in forward serialization"
         );
+    }
+}
+
+/// 연결한 파이프의 서버 프로세스가 이 프로세스와 같은 로그온 세션에 있는가.
+/// `\\.\pipe\` 는 세션을 가리지 않는 전역 이름공간이라, 다른 사용자가 같은 이름으로
+/// 먼저 서버를 열어 두는 사칭을 이 검사로 막는다.
+#[cfg(windows)]
+fn pipe_server_in_my_session(h: windows::Win32::Foundation::HANDLE) -> bool {
+    use windows::Win32::System::Pipes::GetNamedPipeServerSessionId;
+    use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+    let mut server = 0u32;
+    let mut mine = 0u32;
+    unsafe {
+        GetNamedPipeServerSessionId(h, &mut server).is_ok()
+            && ProcessIdToSessionId(std::process::id(), &mut mine).is_ok()
+            && server == mine
     }
 }

@@ -47,6 +47,16 @@ fn h(key: &str) -> String {
     t!(key).to_string()
 }
 
+/// `voice-engine` 도움말 — 엔진 이름은 코어 엔진 표에서 채운다(엔진을 더해도 번역문을 고치지 않게).
+fn voice_engine_help() -> String {
+    let engines: Vec<&str> = unim::config::VoiceEngine::ALL
+        .iter()
+        .filter(|e| **e != unim::config::VoiceEngine::Auto)
+        .map(|e| e.as_str())
+        .collect();
+    t!("help_ck_voice_engine", engines = engines.join(" / ")).to_string()
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 표시값 로케일 어댑터 (M-16 / UX-LINUX-V01)
 //
@@ -781,7 +791,10 @@ enum ConfigKey {
     /// 음성 입력 연산 장치 (auto, gpu, cpu)
     #[value(name = "voice-backend", help = h("help_ck_voice_backend"))]
     VoiceBackend,
-    /// 음성 인식 모델 (auto, cohere-transcribe-2.0, cohere-transcribe-2.0-nano)
+    /// 음성 인식 엔진 (auto, transcribe-cpp)
+    #[value(name = "voice-engine", help = voice_engine_help())]
+    VoiceEngine,
+    /// 음성 인식 모델 (auto, `voice model list` 의 id, local:<파일 이름>)
     #[value(name = "voice-model", help = h("help_ck_voice_model"))]
     VoiceModel,
     /// 화면에 늘 떠 있는 작은 음성 막대 표시 (true, false)
@@ -1157,6 +1170,11 @@ fn config_show() {
         "{}: {}",
         t!("voice_backend_label"),
         config.engine.voice.backend.as_str()
+    );
+    println!(
+        "{}: {}",
+        t!("voice_engine_label"),
+        config.engine.voice.engine.as_str()
     );
     println!(
         "{}: {}",
@@ -2010,12 +2028,36 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
             }
             println!("{}: {}", t!("voice_backend_label"), backend.as_str());
         }
+        // 음성 인식 엔진 — 값 검증 후 저장. 모델 자동 선택이 이 엔진의 모델로 좁혀진다.
+        ConfigKey::VoiceEngine => {
+            let engine = unim::config::VoiceEngine::parse(value)
+                .ok_or_else(|| {
+                    let allowed: Vec<&str> =
+                        unim::config::VoiceEngine::ALL.iter().map(|e| e.as_str()).collect();
+                    t!("voice_engine_invalid", value = value, allowed = allowed.join(", "))
+                        .to_string()
+                })?;
+            config.engine.voice.engine = engine;
+            println!("{}: {}", t!("voice_engine_label"), engine.as_str());
+            // 다른 엔진의 모델을 못 박아 두었으면 자동으로(설정 앱과 같은 규칙).
+            let model = unim::voice_models::model_for_engine(engine, &config.engine.voice.model);
+            if model != config.engine.voice.model {
+                println!("{}: {}", t!("voice_model_label"), model.as_str());
+                config.engine.voice.model = model;
+            }
+        }
         // 음성 인식 모델 — 값 검증 후 저장. 고른 파일이 없으면 음성 서비스가 auto 로 내려간다.
+        // 다른 엔진의 모델을 고르면 엔진 설정도 그 엔진으로 맞춘다(설정 앱과 같은 규칙).
         ConfigKey::VoiceModel => {
             let model = unim::config::VoiceModel::parse(value)
                 .ok_or_else(|| t!("voice_model_invalid", value = value).to_string())?;
-            config.engine.voice.model = model;
+            let e = unim::voice_models::engine_for_model(config.engine.voice.engine, &model);
+            if e != config.engine.voice.engine {
+                config.engine.voice.engine = e;
+                println!("{}: {}", t!("voice_engine_label"), e.as_str());
+            }
             println!("{}: {}", t!("voice_model_label"), model.as_str());
+            config.engine.voice.model = model;
         }
         ConfigKey::VoiceBarVisible | ConfigKey::VoiceBeep => {
             let enabled = match value.to_lowercase().as_str() {
@@ -3313,12 +3355,36 @@ async fn run_commit_text(text: &str, delay: u64, source: &str) -> Result<bool, S
         .map_err(|e| t!("commit_text_error_failed", err = e.to_string()).to_string())
 }
 
+/// Windows 에서 데몬(D-Bus)이 있어야 하는 명령을 막는다 — 연결 오류 대신 이유를 알리고 끝낸다.
+/// Windows 는 입력기가 앱마다 그 앱 안에서 돌아 명령을 받을 데몬이 없다. 반환형을 `!` 로 두지 않는
+/// 것은 호출 뒤 코드가 Windows 빌드에서 unreachable 경고를 내지 않게 하려는 것이다(실제로는 돌아오지 않는다).
+#[cfg(windows)]
+fn windows_unsupported(cmd: &str, hint: Option<&str>) {
+    eprintln!("{}", t!("windows_unsupported_cmd", cmd = cmd));
+    if let Some(key) = hint {
+        eprintln!("{}", t!(key));
+    }
+    process::exit(1);
+}
+
+/// 출력 언어. `LC_ALL`·`LANG`(빈 값 제외) 순으로 따르고, 없으면 Windows 는 OS 표시 언어(한국어면 ko),
+/// 그 밖은 en.
+fn detect_locale() -> String {
+    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.trim().is_empty());
+    if let Some(v) = env("LC_ALL").or_else(|| env("LANG")) {
+        return v;
+    }
+    #[cfg(windows)]
+    if unim_windows_common::help::ui_language_is_korean() {
+        return "ko".to_string();
+    }
+    "en".to_string()
+}
+
 fn main() -> io::Result<()> {
-    let locale = std::env::var("LANG")
-        .or_else(|_| std::env::var("LC_ALL"))
-        .unwrap_or_else(|_| "en".to_string());
+    let locale = detect_locale();
     let locale = locale.split('.').next().unwrap_or("en");
-    let locale = locale.split('_').next().unwrap_or("en");
+    let locale = locale.split(['_', '-']).next().unwrap_or("en");
     rust_i18n::set_locale(locale);
 
     let cli = Cli::parse();
@@ -3329,6 +3395,8 @@ fn main() -> io::Result<()> {
             Ok(())
         }
         Some(Commands::Trigger { action }) => {
+            #[cfg(windows)]
+            windows_unsupported("trigger", None);
             // tokio 런타임은 trigger 호출 시에만 빌드 (변환·config 경로는 sync 유지)
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
@@ -3345,6 +3413,8 @@ fn main() -> io::Result<()> {
             delay,
             source,
         }) => {
+            #[cfg(windows)]
+            windows_unsupported("commit-text", None);
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
@@ -3374,6 +3444,11 @@ fn main() -> io::Result<()> {
                     return Ok(());
                 }
             };
+            #[cfg(windows)]
+            windows_unsupported(
+                &format!("voice {}", method.to_lowercase()),
+                Some("windows_unsupported_voice_hint"),
+            );
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
@@ -3388,6 +3463,8 @@ fn main() -> io::Result<()> {
             Ok(())
         }
         Some(Commands::Daemon { command }) => {
+            #[cfg(windows)]
+            windows_unsupported("daemon", None);
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()

@@ -89,6 +89,7 @@ struct _UnimIMContext {
     guint autofix_bs_pending;        /* 자가 주입 BackSpace 잔여 수 */
     gchar *autofix_commit_text;      /* 지연 commit 텍스트 */
     gchar *autofix_preedit_text;     /* 지연 preedit 텍스트 */
+    guint autofix_idle_id;          /* 지연 commit idle source — 파괴 시 제거 */
 
     /* 데몬 popup 세션 활성 여부 (Show*Popup* 시그널 → TRUE, HidePopup → FALSE).
      * Emoji popup 은 idle 트리거라 is_composing=FALSE 인데, 그러면 nav 키가
@@ -389,6 +390,7 @@ autofix_deferred_commit_cb(gpointer user_data)
     g_clear_pointer(&unim->autofix_commit_text, g_free);
     g_clear_pointer(&unim->autofix_preedit_text, g_free);
 
+    unim->autofix_idle_id = 0;
     return G_SOURCE_REMOVE;
 }
 
@@ -784,6 +786,11 @@ unim_im_context_finalize(GObject *obj)
 {
     UnimIMContext *context = UNIM_IM_CONTEXT(obj);
 
+    if (context->autofix_idle_id) {
+        g_source_remove(context->autofix_idle_id);
+        context->autofix_idle_id = 0;
+    }
+
     if (context->dbus_ctx) {
         unim_dbus_context_free(context->dbus_ctx);
         context->dbus_ctx = NULL;
@@ -963,7 +970,9 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEventKey *event)
                    unim->autofix_bs_pending);
         if (unim->autofix_bs_pending == 0) {
             /* 마지막 BackSpace → idle에서 지연 commit */
-            g_idle_add(autofix_deferred_commit_cb, unim);
+            /* source id 를 보관한다: 콜백 전에 컨텍스트가 파괴되면 dispose/finalize 가 제거한다(UAF 방지). */
+            if (unim->autofix_idle_id == 0)
+                unim->autofix_idle_id = g_idle_add(autofix_deferred_commit_cb, unim);
         }
         return FALSE; /* 앱이 BackSpace 처리 */
     }
@@ -1171,12 +1180,11 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEventKey *event)
     guint evdev_code = (event->hardware_keycode > 8) ? (event->hardware_keycode - 8) : 0;
     
     /* 민감 필드에선 keyval(해석된 키심) 마스킹으로 평문 잔류 방지. */
-    if (unim_is_sensitive(unim)) {
-        UNIM_DEBUG("키 입력: keyval=***, keycode=%u, evdev=%u, state=0x%x",
-                   event->hardware_keycode, evdev_code, mod_state);
-    } else {
-        UNIM_DEBUG("키 입력: keyval=%u, keycode=%u, evdev=%u, state=0x%x",
-                   event->keyval, event->hardware_keycode, evdev_code, mod_state);
+    {
+        char kb[16], eb[16];
+        UNIM_DEBUG("키 입력: keyval=%s, evdev=%s, state=0x%x",
+                   unim_is_sensitive(unim) ? "***" : unim_key_for_log(event->keyval, kb),
+                   unim_evdev_for_log(evdev_code, eb), mod_state);
     }
 
     /* DBus를 통해 키 처리 */
@@ -1494,6 +1502,14 @@ unim_im_context_set_surrounding(GtkIMContext *context, const gchar *text,
                                  gint len, gint cursor_index)
 {
     UnimIMContext *unim = UNIM_IM_CONTEXT(context);
+
+    /* 비밀번호·PIN 칸의 주변 글은 평문이다 — 캐시하지도 세션 버스로 보내지도 않는다.
+     * 빈 보고만 보내 데몬의 보고 수신 상태는 유지한다. */
+    if (unim_is_sensitive(unim)) {
+        text = "";
+        len = 0;
+        cursor_index = 0;
+    }
 
     g_free(unim->surrounding_text);
     if (len < 0) {

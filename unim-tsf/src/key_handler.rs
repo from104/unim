@@ -360,10 +360,11 @@ fn get_composition_screen_pos(context: &ITfContext, tid: u32) -> Option<(i32, i3
         if fetched == 0 {
             return None;
         }
-        let range = sel.range.as_ref()?;
+        // ManuallyDrop 에서 소유권을 가져와 범위 끝에서 Release 되게 한다(빌리기만 하면 누수).
+        let range = std::mem::ManuallyDrop::take(&mut sel.range)?;
         let mut rect = RECT::default();
         let mut clipped = BOOL::default();
-        view.GetTextExt(tid, range, &mut rect, &mut clipped)
+        view.GetTextExt(tid, &range, &mut rect, &mut clipped)
             .ok()?;
         // 텍스트 rect 의 아래쪽 왼쪽을 팝업 위치로 사용
         Some((rect.left, rect.bottom))
@@ -385,10 +386,11 @@ fn get_composition_screen_rect(context: &ITfContext, tid: u32) -> Option<(i32, i
         if fetched == 0 {
             return None;
         }
-        let range = sel.range.as_ref()?;
+        // ManuallyDrop 에서 소유권을 가져와 범위 끝에서 Release 되게 한다(빌리기만 하면 누수).
+        let range = std::mem::ManuallyDrop::take(&mut sel.range)?;
         let mut rect = RECT::default();
         let mut clipped = BOOL::default();
-        view.GetTextExt(tid, range, &mut rect, &mut clipped).ok()?;
+        view.GetTextExt(tid, &range, &mut rect, &mut clipped).ok()?;
         // 전 0 rect = GetTextExt 성공했으나 좌표 미산출(일부 앱) → 무효 처리.
         if rect.left == 0 && rect.top == 0 && rect.right == 0 && rect.bottom == 0 {
             return None;
