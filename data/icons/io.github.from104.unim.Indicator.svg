@@ -6,7 +6,7 @@
       <stop offset="100%" stop-color="#e6d3ae"/>
     </linearGradient>
   </defs>
-  <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#base)" stroke="#c9b48a" stroke-width="2"/>
+  <rect x="6" y="6" width="116" height="116" rx="28" fill="url(#base)" stroke="#b89a68" stroke-width="3"/>
   <text x="58" y="84" font-family="sans-serif" font-size="74" font-weight="900"
         text-anchor="middle" fill="#3d3846">한</text>
   <rect x="96" y="34" width="8" height="60" rx="4" fill="#1c71d8"/>

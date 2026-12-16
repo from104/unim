@@ -412,14 +412,14 @@
                       Description="UNIM typing practice (WPM, accuracy, heatmap)"
                       Target="[INSTALLDIR]unim-typing-practice.exe"
                       WorkingDirectory="INSTALLDIR"
-                      Icon="unim-typing-practice.ico"
+                      Icon="TypingPractice.exe"
                       IconIndex="0" />
             <Shortcut Id="UnimKeymapStudioShortcut"
                       Name="UNIM Keymap Studio"
                       Description="View and edit UNIM keyboard layouts"
                       Target="[INSTALLDIR]unim-keymap-studio.exe"
                       WorkingDirectory="INSTALLDIR"
-                      Icon="unim-keymap-studio.ico"
+                      Icon="KeymapStudio.exe"
                       IconIndex="0" />
             <Shortcut Id="UnimUninstallShortcut"
                       Name="Uninstall UNIM"
@@ -555,9 +555,10 @@
 
     <!-- ARPPRODUCTICON: Add/Remove Programs 아이콘 (assets/unim-logo v2.svg → installer/assets/unim.ico). -->
     <Icon Id="unim.ico" SourceFile="..\assets\unim.ico" />
-    <!-- 자판 스튜디오·타자 연습 바로가기: 리눅스와 같은 앱별 아이콘(data/icons/*.svg → .ico). -->
-    <Icon Id="unim-keymap-studio.ico" SourceFile="..\assets\unim-keymap-studio.ico" />
-    <Icon Id="unim-typing-practice.ico" SourceFile="..\assets\unim-typing-practice.ico" />
+    <!-- 키맵 스튜디오·타자 연습 바로가기: 리눅스와 같은 앱별 아이콘(data/icons/*.svg → .ico).
+         WiX v3 Id 는 하이픈 불가, 대상이 exe 라 ICE50 을 피하려고 .exe 로 끝낸다. -->
+    <Icon Id="KeymapStudio.exe" SourceFile="..\assets\unim-keymap-studio.ico" />
+    <Icon Id="TypingPractice.exe" SourceFile="..\assets\unim-typing-practice.ico" />
     <Property Id="ARPPRODUCTICON" Value="unim.ico" />
 
   </Product>
