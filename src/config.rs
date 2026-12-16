@@ -737,21 +737,60 @@ impl VoiceBackend {
 
 /// 음성 인식 엔진 — `engine.voice.engine`
 ///
-/// `Auto`(기본)는 모든 엔진의 모델을 후보로 삼는다. 엔진을 고르면 모델 자동 선택과 설정 앱 목록이
-/// 그 엔진의 모델로 좁혀진다. 모델을 못 박았으면 그 모델의 엔진을 쓴다. 엔진 목록은
-/// `voice_models::ENGINES` 가 정한다. 알 수 없는 값은 `auto` 로 읽는다.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
-pub enum VoiceEngine {
-    /// transcribe.cpp (GGUF — Cohere·Qwen3-ASR·Whisper 등)
-    #[serde(rename = "transcribe-cpp")]
-    TranscribeCpp,
-    /// sherpa-onnx (ONNX — Zipformer 등)
-    #[serde(rename = "sherpa-onnx")]
-    SherpaOnnx,
+/// 값은 엔진 id 문자열이다(`auto` 또는 `voice_models::ENGINES` 의 id). `Auto`(기본)는 모든 엔진의 모델을
+/// 후보로 삼는다. 엔진을 고르면 모델 자동 선택과 설정 앱 목록이 그 엔진의 모델로 좁혀진다. 모델을 못 박았으면
+/// 그 모델의 엔진을 쓴다. 엔진을 늘릴 때 이 타입·설정 앱·CLI·D-Bus 코드는 고치지 않는다 — `ENGINES` 에 행을
+/// 더하면 [`VoiceEngine::ALL`]·[`VoiceEngine::parse`] 가 따라온다. 알 수 없는 값은 `auto` 로 읽는다.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct VoiceEngine(&'static str);
+
+#[allow(non_upper_case_globals)]
+impl VoiceEngine {
     /// 모든 엔진. 알 수 없는 값·문자열이 아닌 값도 여기로 읽는다.
-    #[default]
-    #[serde(rename = "auto")]
-    Auto,
+    pub const Auto: VoiceEngine = VoiceEngine("auto");
+    /// transcribe.cpp (GGUF — Cohere·Qwen3-ASR·Whisper 등)
+    pub const TranscribeCpp: VoiceEngine = VoiceEngine("transcribe-cpp");
+    /// sherpa-onnx (ONNX — Zipformer·Dolphin 등)
+    pub const SherpaOnnx: VoiceEngine = VoiceEngine("sherpa-onnx");
+
+    /// 엔진 표의 id 로 만든다(검사하지 않는다 — `ENGINES` 상수용).
+    pub const fn id(id: &'static str) -> Self {
+        VoiceEngine(id)
+    }
+
+    /// 고를 수 있는 값(자동 포함) — 설정 앱·CLI 목록 순서. 자동 다음에 `ENGINES` 순서.
+    pub const ALL: [VoiceEngine; 1 + crate::voice_models::ENGINES.len()] = {
+        let mut a = [VoiceEngine::Auto; 1 + crate::voice_models::ENGINES.len()];
+        let mut i = 0;
+        while i < crate::voice_models::ENGINES.len() {
+            a[i + 1] = crate::voice_models::ENGINES[i].id;
+            i += 1;
+        }
+        a
+    };
+
+    /// 설정 파일·CLI 표기 문자열
+    pub fn as_str(&self) -> &'static str {
+        self.0
+    }
+
+    /// 표기 문자열 → 값 (대소문자 무시). 알 수 없으면 `None`.
+    pub fn parse(s: &str) -> Option<Self> {
+        let s = s.trim().to_ascii_lowercase();
+        Self::ALL.into_iter().find(|e| e.as_str() == s)
+    }
+}
+
+impl Default for VoiceEngine {
+    fn default() -> Self {
+        Self::Auto
+    }
+}
+
+impl Serialize for VoiceEngine {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.0)
+    }
 }
 
 impl<'de> Deserialize<'de> for VoiceEngine {
@@ -759,26 +798,6 @@ impl<'de> Deserialize<'de> for VoiceEngine {
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let v = serde_yaml::Value::deserialize(d)?;
         Ok(v.as_str().and_then(Self::parse).unwrap_or_default())
-    }
-}
-
-impl VoiceEngine {
-    /// 고를 수 있는 값(자동 포함) — 설정 앱·CLI 목록 순서
-    pub const ALL: [VoiceEngine; 3] = [VoiceEngine::Auto, VoiceEngine::TranscribeCpp, VoiceEngine::SherpaOnnx];
-
-    /// 설정 파일·CLI 표기 문자열
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::TranscribeCpp => "transcribe-cpp",
-            Self::SherpaOnnx => "sherpa-onnx",
-        }
-    }
-
-    /// 표기 문자열 → 값 (대소문자 무시). 알 수 없으면 `None`.
-    pub fn parse(s: &str) -> Option<Self> {
-        let s = s.trim().to_ascii_lowercase();
-        Self::ALL.into_iter().find(|e| e.as_str() == s)
     }
 }
 

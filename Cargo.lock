@@ -6615,16 +6615,37 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "sha2 0.10.9",
- "sherpa-onnx",
  "tokio",
- "transcribe-cpp",
- "transcribe-cpp-sys",
  "unim",
  "unim-dbus",
+ "unim-voice-api",
+ "unim-voice-engine-sherpa-onnx",
+ "unim-voice-engine-transcribe-cpp",
  "ureq",
  "webpki-roots 0.26.11",
  "windows 0.62.2",
  "zbus 4.4.0",
+]
+
+[[package]]
+name = "unim-voice-api"
+version = "0.5.0"
+
+[[package]]
+name = "unim-voice-engine-sherpa-onnx"
+version = "0.5.0"
+dependencies = [
+ "sherpa-onnx",
+ "unim-voice-api",
+]
+
+[[package]]
+name = "unim-voice-engine-transcribe-cpp"
+version = "0.5.0"
+dependencies = [
+ "transcribe-cpp",
+ "transcribe-cpp-sys",
+ "unim-voice-api",
 ]
 
 [[package]]

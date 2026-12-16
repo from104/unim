@@ -9,6 +9,8 @@ on:
   pull_request:
     paths:
       - 'unim-voice/**'
+      - 'unim-voice-api/**'
+      - 'unim-voice-engines/**'
       - 'Cargo.lock'
       - 'build-support/**'
       - 'installer/wix/unim-voice.wxs'
@@ -105,8 +107,10 @@ jobs:
           Write-Host "exit code: $rc"
           if (-not ($out -match "^engine\tsherpa-onnx$")) { throw "sherpa-onnx 엔진이 빌드에 없다 (exit $rc)" }
 
-      - name: Cargo test (unim-voice)
-        run: cargo test --release -p unim-voice --features vulkan,dynamic-backends,sherpa --locked
+      # 엔진 크레이트도 함께 시험한다. sherpa-onnx 엔진은 워크스페이스 밖이라 unim-voice 의 sherpa 기능으로 끌어들인다.
+      # 기능을 위 빌드와 같게 맞춰 transcribe.cpp 를 다시 빌드하지 않는다.
+      - name: Cargo test (unim-voice + engine crates)
+        run: cargo test --release -p unim-voice -p unim-voice-api -p unim-voice-engine-transcribe-cpp -p unim-voice-engine-sherpa-onnx --features unim-voice/vulkan,unim-voice/dynamic-backends,unim-voice/sherpa --locked
 
       - name: Package zip
         shell: pwsh

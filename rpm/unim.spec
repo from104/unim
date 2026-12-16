@@ -286,7 +286,7 @@ per-app input-mode rules, and virtual keyboard / preedit overlay on Wayland.
             DATADIR=%{_datadir} \
             SYSCONFDIR=%{_sysconfdir} \
             INCLUDEDIR=%{_includedir} \
-            CARGO_WS_EXTRA="--exclude unim-voice" \
+            CARGO_WS_EXTRA="--exclude unim-voice --exclude unim-voice-engine-transcribe-cpp" \
             build gnome-extension
 # unim-voice 는 별도 패키지 — Vulkan(GPU) 으로 따로 빌드한다 (debian/rules 미러).
 %make_build MULTIARCH= build-voice

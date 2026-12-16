@@ -1,0 +1,12 @@
+[package]
+name = "unim-voice-api"
+version.workspace = true
+rust-version.workspace = true
+edition = "2021"
+description = "UNIM voice input: the contract between the voice service and speech engines"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+# 엔진 크레이트와 unim-voice 가 함께 기대는 약속만 둔다. 의존성은 표준 라이브러리뿐이다.
+[dependencies]

@@ -19,6 +19,10 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Changed
 
+- Split each speech engine into its own crate (`unim-voice-engines/transcribe-cpp`, `sherpa-onnx`). Engines depend only on the shared contract crate `unim-voice-api` and know nothing of each other or of the state machine. A new engine is one crate, one registry line and catalog rows
+- Engine names are string ids instead of a code enum. Config values (`auto`, `transcribe-cpp`, `sherpa-onnx`) and the unknown-to-`auto` rule are unchanged. The CLI fills its allowed-value message and help from the engine table
+- The transcribe.cpp engine is now a build feature (`transcribe-cpp`, on by default). A build without engines prints `engine\tnone` in `--list-devices` so it is not mistaken for 0.5.0
+- Voice input now runs as four stages joined only by channels: capture, speech segmenting, recognition, text input. Stop and cancel are taken while recognition runs, and stop closes the microphone first so speech after the press is not taken
 - Building the deb and rpm packages now requires Rust 1.88 or newer (sherpa-onnx engine). A plain `make build` still builds with 1.82
 - Keymap Studio (`unim-keymap-studio`) rewritten from GTK4/libadwaita to Slint, using the same winit + Skia backend as the settings app. Features (four tabs, key editing, combinations, rule sets, key metadata, new/duplicate/import/export, shortcuts, unsaved-changes prompt) are unchanged. File dialogs go through xdg-desktop-portal
 - Keymap Studio `--version` option
@@ -30,6 +34,9 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Fixed
 
+- Voice input: a config-change restart (`Quit`) could commit the segment being heard or play the end beep. A `Quit` that arrives while stopping now commits what was said and drops a deferred start
+- Voice input: a dedicated GPU could drop out of the device list when several engines reported GPUs with the same kind name
+- deb and rpm builds compiled transcribe.cpp twice
 - XIM: in ON-THE-SPOT clients a composed jamo did not appear until the next key. libX11 queues preedit callbacks that arrive while the client waits for a SetICValues or ResetIC reply; the server now resends SetEventMask after those replies to flush the queue
 - XIM: messages sent through a window property were read four times too long and deleted, losing the next message appended to the same property
 - XIM: the floating preedit window was not redrawn on Expose and did not follow the cursor

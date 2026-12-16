@@ -18,6 +18,11 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ### 변경됨
 
+- 음성 인식 엔진을 엔진마다 따로 된 크레이트(`unim-voice-engines/transcribe-cpp`·`sherpa-onnx`)로 분리. 엔진은 공용 계약 크레이트 `unim-voice-api` 에만 기대고 서로·상태 기계를 모름. 새 엔진은 크레이트 하나와 등록 목록 한 줄, 모델 목록 줄로 추가
+- 엔진 이름을 코드 열거형에서 문자열 id 로 바꿈. 설정 값(`auto`·`transcribe-cpp`·`sherpa-onnx`)과 모르는 값은 `auto` 로 읽는 규칙은 그대로. CLI 의 허용 값 안내·도움말은 엔진 표에서 채움
+- transcribe.cpp 엔진도 빌드 기능(`transcribe-cpp`, 기본 켜짐)으로 끄고 켤 수 있음. 엔진 없는 빌드는 `--list-devices` 에 `engine\tnone` 을 내 0.5.0(엔진 줄 없음)과 구분
+- 음성 입력 처리를 녹음 → 말 구간 자르기 → 인식 → 글자 입력 네 단계로 나누고 단계 사이를 채널로만 연결. 인식이 도는 동안에도 끄기·취소를 바로 받고, 끄면 마이크를 먼저 닫아 누른 뒤의 소리는 받지 않음
+- deb·rpm 패키지 빌드에 Rust 1.88 이상 필요(sherpa-onnx 엔진). 일반 `make build` 는 1.82 로 빌드됨
 - 키맵 스튜디오(`unim-keymap-studio`)를 GTK4·libadwaita 에서 Slint 로 재작성 — 설정 앱과 같은 winit·Skia 백엔드. 기능(네 탭·키 편집·조합·규칙 세트·키 메타·새로 만들기·복제·가져오기·내보내기·단축키·저장 확인)은 그대로 유지, 파일 대화상자는 xdg-desktop-portal 사용
 - 키맵 스튜디오 `--version` 옵션 추가
 - 타자 연습(`unim-typing-practice`) 화면을 GTK4/libadwaita 에서 Slint 로 재작성. 기존 기능·단축키·화면 구성 유지. 지문 파일 고르기는 XDG Desktop Portal(없으면 zenity) 사용, 창 틀은 앱이 직접 그림
@@ -27,6 +32,9 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ### 수정됨
 
+- 음성 입력: 설정 변경 재시작(`Quit`) 때 듣던 구간이 커밋되거나 끝 신호음이 울릴 수 있던 경합 수정. 끄는 중에 온 `Quit` 은 끈 말은 커밋하고 미뤄 둔 켜기는 하지 않음
+- 음성 입력: 엔진 여럿이 같은 종류 이름의 GPU 를 낼 때 외장 GPU 가 목록에서 빠질 수 있던 문제 수정
+- deb·rpm 빌드에서 transcribe.cpp 가 두 번 컴파일되던 문제 수정
 - XIM: ON-THE-SPOT 앱에서 조합 중 자모가 다음 키를 칠 때까지 화면에 안 나오던 문제 수정. 앱의 커서 위치 갱신·조합 초기화 응답을 기다리는 동안 온 조합 메시지를 libX11 이 큐에 가두던 것을 응답 뒤 SetEventMask 재전송으로 풀어냄
 - XIM: property 로 온 메시지를 4배 길이로 읽고 지워 이어 붙은 다음 메시지(키 입력)를 잃던 문제 수정
 - XIM: 떠 있는 조합창이 가려졌다 드러날 때 다시 그려지지 않고 커서를 따라가지 않던 문제 수정

@@ -23,7 +23,7 @@ pub fn resolve_for(
     engine: VoiceEngine,
     gpu: bool,
 ) -> Result<(PathBuf, VoiceModel), String> {
-    resolve_for_in(explicit, choice, engine, gpu, &search_dirs(), crate::engine::compiled())
+    resolve_for_in(explicit, choice, engine, gpu, &search_dirs(), &crate::engine::compiled())
 }
 
 /// 모델의 주 파일을 폴더 순서대로 찾는다(여러 파일 모델은 파일이 다 있어야 한다).
