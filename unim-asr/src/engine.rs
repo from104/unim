@@ -1,17 +1,17 @@
 //! 인식 엔진 등록 목록 — 엔진 구현은 크레이트마다 따로 있고(`unim-voice-engines/*`) `unim-voice-api` 에만 기댄다.
 //!
-//! 엔진 id·이름과 모델 카탈로그는 코어 `unim::voice_models` 가 정한다(설정 앱·CLI 가 엔진을 링크하지 않고
-//! 읽는 데이터). 이 모듈은 켜진 엔진을 [`registry`] 에 한 줄씩 넣고, 모델 파일을 맡을 엔진을 고른다.
-//! 엔진을 늘릴 때: 엔진 크레이트 하나 + 아래 등록 한 줄(+ cargo feature) + 코어 `ENGINES`·`CATALOG` 의 행.
+//! 엔진 id·이름과 모델 카탈로그는 [`crate::catalog`] 가 정한다(코어 `unim::voice_models` 가 다시 내보내
+//! 설정 앱·CLI 가 엔진을 링크하지 않고 읽는 데이터). 이 모듈은 켜진 엔진을 [`registry`] 에 한 줄씩 넣고, 모델 파일을 맡을 엔진을 고른다.
+//! 엔진을 늘릴 때: 엔진 크레이트 하나 + 아래 등록 한 줄(+ cargo feature) + `catalog` 의 `ENGINES`·`CATALOG` 행.
 //!
-//! 파이프라인(`pipeline.rs`)과 상주 서비스(`serve.rs`)는 [`SpeechEngine`] 만 본다.
+//! 파이프라인(`pipeline.rs`)과 unim-voice 의 상주 서비스(`serve.rs`)는 [`SpeechEngine`] 만 본다.
 
 use std::path::Path;
 
-use unim::config::{VoiceEngine, VoiceModel};
-use unim::voice_models;
-pub use unim_voice_api::{GpuDevice, SpeechEngine};
-use unim_voice_api::{DevicePref, Engine, LoadRequest};
+use crate::catalog as voice_models;
+use crate::{VoiceEngine, VoiceModel};
+// 등록 목록·load 의 시그니처에 드러나는 계약 형 — 이 크레이트만 의존하는 앱도 이름으로 쓸 수 있게.
+pub use unim_voice_api::{DevicePref, Engine, GpuDevice, LoadRequest, Recognized, SpeechEngine};
 
 /// 이 빌드에 들어 있는 엔진(등록 순서 = 카탈로그 밖 파일을 맡길 때 묻는 순서).
 pub fn registry() -> &'static [&'static dyn Engine] {
@@ -25,7 +25,8 @@ pub fn registry() -> &'static [&'static dyn Engine] {
 }
 
 /// 연산 장치 선택(설정·CLI 값). 엔진마다 뜻은 같다: GPU 우선 / GPU / CPU.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 pub enum BackendChoice {
     /// GPU(Vulkan) 우선, 없으면 CPU.
     Auto,
@@ -217,7 +218,7 @@ mod tests {
     /// 워크스페이스 밖 엔진 크레이트(sherpa-onnx)는 버전을 상속하지 못한다 — 릴리스 때 함께 올렸는지 본다.
     #[test]
     fn excluded_engine_crate_version_matches_workspace() {
-        let manifest = include_str!("../../../unim-voice-engines/sherpa-onnx/Cargo.toml");
+        let manifest = include_str!("../../unim-voice-engines/sherpa-onnx/Cargo.toml");
         let want = format!("\nversion = \"{}\"\n", env!("CARGO_PKG_VERSION"));
         assert!(manifest.contains(&want), "sherpa-onnx 엔진 크레이트 버전이 {} 가 아니다", env!("CARGO_PKG_VERSION"));
         assert!(!manifest.contains(".workspace = true"), "워크스페이스 밖 크레이트는 상속을 쓸 수 없다");

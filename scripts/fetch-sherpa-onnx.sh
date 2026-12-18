@@ -6,7 +6,7 @@
 #
 # 사용: scripts/fetch-sherpa-onnx.sh [linux-x64|win-x64]   (생략하면 지금 기계)
 #   캐시 폴더: $SHERPA_ONNX_CACHE (기본 target/sherpa-onnx)
-#   크레이트 버전(unim-voice/Cargo.toml 의 sherpa-onnx =2.0.4)을 올리면 아래 VERSION·SHA 도 함께 바꾼다.
+#   크레이트 버전(unim-voice-engines/sherpa-onnx/Cargo.toml 의 sherpa-onnx =2.0.4)을 올리면 아래 VERSION·SHA 도 함께 바꾼다.
 set -euo pipefail
 
 VERSION=2.0.4

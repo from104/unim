@@ -9,14 +9,17 @@
 | `unim-voice-api` | 엔진과 서비스 사이의 약속(`Engine`, `SpeechEngine`, `LoadRequest`, `DevicePref`, `GpuDevice`, `SAMPLE_RATE`) | 표준 라이브러리만 |
 | `unim-voice-engines/transcribe-cpp` | GGUF 모델(Cohere Transcribe 등). Vulkan 기능 | `unim-voice-api`, transcribe-cpp |
 | `unim-voice-engines/sherpa-onnx` | ONNX 모델(Zipformer, Dolphin). CPU | `unim-voice-api`, sherpa-onnx |
-| `unim-voice` | 서비스. 엔진 등록 목록, 처리 단계, 모델 받기 | 위 크레이트, 코어 `unim` |
-| 코어 `unim::voice_models` | 엔진 표(`ENGINES`), 모델 표(`CATALOG`). 설정 앱·CLI 가 엔진을 링크하지 않고 읽는 데이터 | std + `dirs` |
+| `unim-asr` | 엔진 id·모델 id 형(`VoiceEngine`, `VoiceModel`, `VoiceBackend`), 엔진 표(`ENGINES`)·모델 표(`CATALOG`). 기능 `engine`: 엔진 등록 목록, 소리 게이트, VAD, 후처리, 한 구간 인식(`pipeline`). 기능 `download`: 모델 받기. UNIM 설정·D-Bus·IME 를 모르고 모델 폴더는 인자로 받는다 | 기본은 serde·serde_yaml 만. 기능을 켜면 위 크레이트·HTTPS |
+| `unim-voice` | 서비스. 상주 처리 단계(`serve.rs`, `stages.rs`), 마이크, 단축키, UNIM 모델 폴더 규칙으로 모델 고르기 | `unim-asr`, 코어 `unim` |
+| 코어 `unim::voice_models` | `unim-asr` 의 카탈로그를 다시 내보내고, UNIM 모델 폴더 규칙(사용자·시스템·exe 옆)을 더한다. 설정 앱·CLI 가 엔진을 링크하지 않고 읽는 데이터 | `unim-asr`(기본 기능), `dirs` |
 
 엔진 크레이트끼리는 서로 모른다. 엔진은 코어 설정·모델 표·처리 단계도 모른다. 카탈로그가 엔진에 넘기는 값은 파일 경로, 언어 힌트, 엔진만 해석하는 모델 종류(`kind`) 문자열 셋이다.
 
-sherpa-onnx 엔진 크레이트는 워크스페이스 멤버가 아니다(`Cargo.toml` 의 `exclude`). sherpa-onnx-sys 는 빌드 때 정적 라이브러리를 받고 Rust 1.88 을 요구하므로 `cargo … --workspace` 가 끌어들이지 않게 했다. `unim-voice` 의 `sherpa` 기능으로만 빌드된다.
+sherpa-onnx 엔진 크레이트는 워크스페이스 멤버가 아니다(`Cargo.toml` 의 `exclude`). sherpa-onnx-sys 는 빌드 때 정적 라이브러리를 받고 Rust 1.88 을 요구하므로 `cargo … --workspace` 가 끌어들이지 않게 했다. `unim-asr` 의 `sherpa` 기능(`unim-voice` 의 `sherpa` 가 넘긴다)으로만 빌드된다.
 
 ## unim-voice 기능
+
+`unim-voice` 의 기능은 `unim-asr` 의 같은 이름 기능으로 넘어간다.
 
 | 기능 | 뜻 |
 |---|---|
@@ -29,8 +32,8 @@ sherpa-onnx 엔진 크레이트는 워크스페이스 멤버가 아니다(`Cargo
 ## 엔진 더하기
 
 1. `unim-voice-engines/<이름>/` 에 크레이트를 만든다. `unim-voice-api` 에만 기대고 `pub static ENGINE` 하나를 낸다.
-2. `unim-voice/Cargo.toml` 에 선택 의존성과 기능을 더하고, `unim-voice/src/engine/mod.rs` 의 `registry()` 에 한 줄을 넣는다.
-3. 코어 `src/voice_models.rs` 의 `ENGINES` 에 행(id·이름·확장자·주소)을, `CATALOG` 에 모델 행을 더한다.
+2. `unim-asr/Cargo.toml` 에 선택 의존성과 기능을 더하고(`unim-voice/Cargo.toml` 에 같은 이름의 넘김 기능), `unim-asr/src/engine.rs` 의 `registry()` 에 한 줄을 넣는다.
+3. `unim-asr/src/catalog.rs` 의 `ENGINES` 에 행(id·이름·확장자·주소)을, `CATALOG` 에 모델 행을 더한다.
 
 설정(`src/config.rs`), 설정 앱, CLI, D-Bus 코드는 고치지 않는다. `VoiceEngine::ALL` 은 `ENGINES` 에서 만들어진다. 시험 `registry_matches_core_engine_table` 이 등록 목록과 코어 표가 맞는지 보고, `new_engine_plugs_in_with_one_registry_line` 이 코어가 모르는 가짜 엔진으로 끼워 넣기를 본다.
 
