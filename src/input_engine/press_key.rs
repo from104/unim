@@ -98,6 +98,9 @@ impl InputEngine {
     ) -> InputResult {
         self.last_toggle_blocked = false;
         self.popup_reprocessed = false;
+        // 끌어오기 교체 수는 그 키 프레임에서만 유효하다. 호스트가 앞 프레임에서 가져가지
+        // 않은 값이 남아 엉뚱한 글자를 지우지 않게 한다.
+        self.pending_pull_retract = 0;
         // R10 — 판정을 미룬 한자키가 있는데 다른 키가 왔다: 조용히 취소하고 이 키는 정상 처리.
         if self.sw_pending_defer.is_some() && !keycode.is_modifier() {
             self.sw_cancel_defer("key");
@@ -112,6 +115,16 @@ impl InputEngine {
         self.sw_exhausted_key = std::mem::take(&mut self.surrounding_word_exhausted);
         let r = self.press_key_inner(keycode, modifier, config);
         self.sw_exhausted_key = false;
+        // 모음 끌어오기가 확정된 앞 글자를 고쳤다: 최근 확정 버퍼에서 그만큼 떼고(한자 단어
+        // 변환의 지울 수가 어긋나지 않게) 커서 주변 글은 낡음으로 본다.
+        let retract = self.korean_context.take_pull_retract();
+        if retract > 0 {
+            self.pending_pull_retract += retract;
+            for _ in 0..retract {
+                self.recent_pop();
+            }
+            self.surrounding_stale = true;
+        }
         self.recent_track_after_key(keycode, modifier, &r, before_len, was_popup, cat_before);
         self.surrounding_track_after_key(keycode, modifier, &r, before_len, was_popup);
         r
@@ -518,8 +531,17 @@ impl InputEngine {
             self.finalize_chord_buffer();
             if self.korean_context.is_composing() {
                 self.korean_context.backspace();
+                // 끌어오기 되돌리기(하꾜 ⌫ → 학교)는 음절 모드에서 앞 음절을 다시 확정한다.
+                let committed = self.korean_context.get_committed();
+                if !committed.is_empty() {
+                    self.commit_buffer.push_str(committed);
+                    self.korean_context.clear_committed();
+                }
                 self.update_preedit_cache();
                 unim_log!("ENGINE", "Backspace -> preedit={}자", self.preedit_cache.chars().count());
+                if !self.commit_buffer.is_empty() {
+                    return InputResult::committed();
+                }
                 return InputResult::preedit_updated();
             }
             return InputResult::not_consumed();

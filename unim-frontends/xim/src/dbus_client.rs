@@ -3,6 +3,11 @@
 //! XIM 프론트엔드에서 unim-daemon과 통신하기 위한 비동기 DBus 클라이언트입니다.
 
 use std::sync::mpsc as std_mpsc;
+use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
+
+/// 큐에 넣었지만 핸들러가 아직 받지 않은 AutoTypeFix(교체) 시그널 수. 핸들러가 교체 체인 뒤
+/// 보류 키를 다시 처리할 때, 방금 처리한 키가 새 교체를 냈는지 보는 데 쓴다.
+pub static AUTOFIX_SIGNALS_QUEUED: AtomicUsize = AtomicUsize::new(0);
 use tokio::sync::mpsc;
 use unim::unim_log;
 
@@ -882,6 +887,7 @@ async fn subscribe_popup_signals(
             }
             Some(signal) = autofix_stream.next() => {
                 if let Ok(args) = signal.args() {
+                    AUTOFIX_SIGNALS_QUEUED.fetch_add(1, AtomicOrdering::SeqCst);
                     let _ = popup_tx.send(PopupEvent::AutoTypeFix {
                         delete_chars: args.delete_chars,
                         commit_text: args.commit_text.to_string(),

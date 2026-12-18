@@ -90,6 +90,11 @@ struct _UnimIMContext {
     gchar *autofix_commit_text;      /* 지연 commit 텍스트 */
     gchar *autofix_preedit_text;     /* 지연 preedit 텍스트 */
     guint autofix_idle_id;          /* 지연 commit idle source — 파괴 시 제거 */
+    /* 교체(XTest BS 체인) 중 들어온 키. 지연 commit 뒤에 다시 처리한다 — 먼저 엔진에 보내면
+     * 주입 BS 가 그 키의 글자를 지운다(모음 끌어오기는 낱말 한가운데서 교체한다). */
+    GPtrArray *autofix_held_keys;
+    guint autofix_inject_id;         /* BackSpace 뗌 대기 후 주입 timeout source */
+    guint autofix_inject_tries;
 
     /* 데몬 popup 세션 활성 여부 (Show*Popup* 시그널 → TRUE, HidePopup → FALSE).
      * Emoji popup 은 idle 트리거라 is_composing=FALSE 인데, 그러면 nav 키가
@@ -366,6 +371,94 @@ unim_emit_preedit(UnimIMContext *unim, const gchar *new_preedit)
 }
 
 /* AutoTypeFix 지연 commit 콜백 (XTest BackSpace 처리 완료 후 실행) */
+#ifdef GDK_WINDOWING_X11
+/* 지연 BackSpace 주입: BackSpace 키가 눌려 있으면 기다렸다가(최대 0.5초) 주입한다. */
+static gboolean
+autofix_inject_bs_cb(gpointer user_data)
+{
+    UnimIMContext *unim = (UnimIMContext *)user_data;
+    Display *xd = gdk_x11_display_get_xdisplay(gdk_display_get_default());
+    KeyCode kc = XKeysymToKeycode(xd, GDK_KEY_BackSpace);
+    char keys[32];
+    XQueryKeymap(xd, keys);
+    gboolean down = (keys[kc / 8] & (1 << (kc % 8))) != 0;
+    if (down && ++unim->autofix_inject_tries < 100)
+        return G_SOURCE_CONTINUE;
+    for (guint i = 0; i < unim->autofix_bs_pending; i++) {
+        XTestFakeKeyEvent(xd, kc, True, 0);
+        XTestFakeKeyEvent(xd, kc, False, 0);
+    }
+    XFlush(xd);
+    UNIM_DEBUG("AutoTypeFix XTest BackSpace x%u 주입 (뗌 대기 %u회)",
+               unim->autofix_bs_pending, unim->autofix_inject_tries);
+    unim->autofix_inject_id = 0;
+    return G_SOURCE_REMOVE;
+}
+#endif
+
+#define UNIM_AUTOFIX_HELD_MAX 32
+
+/* 교체 체인 중인가 — 주입 BS 가 남았거나 지연 commit 이 아직 안 돌았다. */
+static gboolean
+unim_autofix_busy(UnimIMContext *unim)
+{
+    return unim->autofix_bs_pending > 0 || unim->autofix_idle_id != 0;
+}
+
+static void
+unim_autofix_hold(UnimIMContext *unim, GdkEvent *ev_ref)
+{
+    if (!unim->autofix_held_keys)
+        unim->autofix_held_keys = g_ptr_array_new_with_free_func((GDestroyNotify)gdk_event_free);
+    g_ptr_array_add(unim->autofix_held_keys, ev_ref);
+}
+
+/* 엔진이 소비하지 않은 보류 키를 앱에 넘긴다. 원래 이벤트는 이미 IM 이 삼켰으므로 글자는
+ * commit 으로, 글자가 아닌 키(Enter·방향키 등)는 XTest 로 다시 넣는다(이 경로 자체가 X11 전용). */
+static void
+unim_autofix_deliver_unconsumed(UnimIMContext *unim, GdkEvent *ev)
+{
+    guint kv = ((GdkEventKey *)ev)->keyval;
+    gunichar uc = gdk_keyval_to_unicode(kv);
+    if (uc >= 0x20 && uc != 0x7f) {
+        gchar buf[8];
+        buf[g_unichar_to_utf8(uc, buf)] = '\0';
+        g_signal_emit_by_name(GTK_IM_CONTEXT(unim), "commit", buf);
+        return;
+    }
+#ifdef GDK_WINDOWING_X11
+    if (GDK_IS_X11_DISPLAY(gdk_display_get_default())) {
+            Display *xd = gdk_x11_display_get_xdisplay(gdk_display_get_default());
+        guint kc = ((GdkEventKey *)ev)->hardware_keycode;
+        XTestFakeKeyEvent(xd, kc, True, 0);
+        XTestFakeKeyEvent(xd, kc, False, 0);
+        XFlush(xd);
+    }
+#endif
+}
+
+/* 지연 commit 뒤 보류 키를 친 순서대로 다시 처리한다. 재처리 중 새 교체가 시작되면 남은 키는
+ * 다시 보류한다. */
+static void
+unim_autofix_replay_held(UnimIMContext *unim)
+{
+    GPtrArray *keys = unim->autofix_held_keys;
+    if (!keys)
+        return;
+    unim->autofix_held_keys = NULL;
+    UNIM_DEBUG("AutoTypeFix 교체 끝 — 보류 키 %u개 재처리", keys->len);
+    for (guint i = 0; i < keys->len; i++) {
+        GdkEvent *ev = g_ptr_array_index(keys, i);
+        if (unim_autofix_busy(unim)) {
+            unim_autofix_hold(unim, gdk_event_copy(ev));
+            continue;
+        }
+        if (!unim_im_context_filter_keypress(GTK_IM_CONTEXT(unim), (GdkEventKey *)ev))
+            unim_autofix_deliver_unconsumed(unim, ev);
+    }
+    g_ptr_array_unref(keys);
+}
+
 static gboolean
 autofix_deferred_commit_cb(gpointer user_data)
 {
@@ -391,6 +484,7 @@ autofix_deferred_commit_cb(gpointer user_data)
     g_clear_pointer(&unim->autofix_preedit_text, g_free);
 
     unim->autofix_idle_id = 0;
+    unim_autofix_replay_held(unim);
     return G_SOURCE_REMOVE;
 }
 
@@ -560,14 +654,12 @@ on_auto_typefix(guint delete_chars, const gchar *commit_text,
             g_free(unim->autofix_preedit_text);
             unim->autofix_preedit_text = g_strdup(preedit_text);
 
-            /* XTest로 BackSpace 주입 */
-            for (guint i = 0; i < delete_chars; i++) {
-                XTestFakeKeyEvent(xdisplay, bs_keycode, True, 0);
-                XTestFakeKeyEvent(xdisplay, bs_keycode, False, 0);
-            }
-            XFlush(xdisplay);
-
-            UNIM_DEBUG("AutoTypeFix XTest BackSpace x%u 주입", delete_chars);
+            /* XTest로 BackSpace 주입. 사용자의 ⌫ 가 이 교체를 낸 경우(끌어오기 되돌리기) 그 키가
+             * 아직 눌려 있으면 주입한 press 가 반복으로 접혀 사라진다 → 뗄 때까지 기다린다. */
+            (void)bs_keycode;
+            unim->autofix_inject_tries = 0;
+            if (unim->autofix_inject_id == 0 && autofix_inject_bs_cb(unim) == G_SOURCE_CONTINUE)
+                unim->autofix_inject_id = g_timeout_add(5, autofix_inject_bs_cb, unim);
             return; /* commit/preedit은 filter_keypress에서 지연 처리 */
         }
 #endif
@@ -790,6 +882,11 @@ unim_im_context_finalize(GObject *obj)
         g_source_remove(context->autofix_idle_id);
         context->autofix_idle_id = 0;
     }
+    g_clear_pointer(&context->autofix_held_keys, g_ptr_array_unref);
+    if (context->autofix_inject_id) {
+        g_source_remove(context->autofix_inject_id);
+        context->autofix_inject_id = 0;
+    }
 
     if (context->dbus_ctx) {
         unim_dbus_context_free(context->dbus_ctx);
@@ -975,6 +1072,16 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEventKey *event)
                 unim->autofix_idle_id = g_idle_add(autofix_deferred_commit_cb, unim);
         }
         return FALSE; /* 앱이 BackSpace 처리 */
+    }
+
+    /* 교체 체인 중 사용자 키는 보류한다(autofix_held_keys 주석). 단축키 조합은 순서가 문제 되지
+     * 않으므로 그대로 둔다. */
+    if (unim_autofix_busy(unim)
+        && !(event->state & (GDK_CONTROL_MASK | GDK_MOD1_MASK | GDK_SUPER_MASK))
+        && (!unim->autofix_held_keys || unim->autofix_held_keys->len < UNIM_AUTOFIX_HELD_MAX)) {
+        unim_autofix_hold(unim, gdk_event_copy((GdkEvent *)event));
+        UNIM_DEBUG("AutoTypeFix 교체 중 키 보류 (보류=%u)", unim->autofix_held_keys->len);
+        return TRUE;
     }
 
     /* 매 키 입력 전 surrounding text 갱신 (TypeFIX 등에 필요) */

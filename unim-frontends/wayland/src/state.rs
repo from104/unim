@@ -51,6 +51,32 @@ use crate::repeat::{PressState, RepeatInfo, RepeatTimer};
 const V1_PREEDIT_STYLE_UNDERLINE: u32 = 5;
 
 /// Wayland 애플리케이션 전체 상태
+/// `commit_tail` 상한(글자). 교체가 지우는 글자는 한 낱말 안이라 이 정도면 넉넉하다.
+const COMMIT_TAIL_MAX: usize = 64;
+
+/// `tail` 끝 `chars` 글자의 UTF-8 바이트 수를 돌려주고 그만큼 뗀다. 꼬리가 모자라면
+/// (지울 글자 일부가 우리 확정문이 아님) `None` 이고 꼬리를 비운다.
+/// 앱으로 넘긴 키가 커서 앞 글을 바꿀 수 있는가(확정 꼬리를 버려야 하는가). 키 뗌과 수식키
+/// 단독은 글을 바꾸지 않는다 — 이들까지 꼬리를 버리면 보통 속도로 칠 때 앞 키의 뗌이 꼬리를
+/// 지워 교체 바이트 수가 늘 휴리스틱으로 떨어진다.
+fn forward_changes_text(key: u32, state: u32) -> bool {
+    const MODIFIERS: [u32; 9] = [29, 42, 54, 56, 58, 97, 100, 125, 126];
+    state == KeyState::Pressed as u32 && !MODIFIERS.contains(&key)
+}
+
+fn take_tail_bytes(tail: &mut String, chars: u32) -> Option<u32> {
+    let n = tail.chars().count();
+    let chars = chars as usize;
+    if chars == 0 || chars > n {
+        tail.clear();
+        return None;
+    }
+    let cut = tail.char_indices().nth(n - chars).map_or(0, |(i, _)| i);
+    let bytes = (tail.len() - cut) as u32;
+    tail.truncate(cut);
+    Some(bytes)
+}
+
 pub struct AppState {
     // Wayland 글로벌 오브젝트
     pub seat: Option<WlSeat>,
@@ -122,6 +148,10 @@ pub struct AppState {
     /// 두세 번씩 보내므로 같은 값은 다시 보내지 않는다. 활성화·비활성화 때 비운다.
     v1_sent_purpose: Option<u32>,
     v1_sent_surrounding: Option<(String, u32, u32)>,
+    /// 이 활성화 구간에서 우리가 확정한 글의 꼬리(최대 `COMMIT_TAIL_MAX` 자). 교체 시그널이
+    /// 지울 글자가 모두 여기 있으면 그 바이트 수를 정확히 안다(한→한 교체: 모음 끌어오기).
+    /// 앱으로 넘긴 키·리셋·비활성화 뒤에는 커서 앞 글이 우리 것이 아닐 수 있어 비운다.
+    commit_tail: std::cell::RefCell<String>,
 
     // 종료 플래그
     pub should_exit: bool,
@@ -164,6 +194,7 @@ impl AppState {
             context_path,
             v1_sent_purpose: None,
             v1_sent_surrounding: None,
+            commit_tail: std::cell::RefCell::new(String::new()),
             should_exit: false,
         }
     }
@@ -294,6 +325,22 @@ impl AppState {
         } else if let Some(ref ctx) = self.v1_ctx {
             ctx.commit_string(self.v1_serial, text.to_string());
         }
+        let mut tail = self.commit_tail.borrow_mut();
+        tail.push_str(text);
+        let n = tail.chars().count();
+        if n > COMMIT_TAIL_MAX {
+            let cut = tail.char_indices().nth(n - COMMIT_TAIL_MAX).map_or(0, |(i, _)| i);
+            tail.drain(..cut);
+        }
+    }
+
+    /// 커서 앞 `chars` 글자가 우리가 확정한 꼬리 안에 있으면 그 바이트 수(그리고 꼬리에서 뗀다).
+    fn take_tail_bytes(&self, chars: u32) -> Option<u32> {
+        take_tail_bytes(&mut self.commit_tail.borrow_mut(), chars)
+    }
+
+    fn clear_commit_tail(&self) {
+        self.commit_tail.borrow_mut().clear();
     }
 
     /// preedit 를 `text` 로 바꾼다(빈 문자열이면 지운다). `last_preedit` 도 갱신한다.
@@ -376,7 +423,12 @@ impl AppState {
                     })
                     .unwrap_or(false);
 
-                let before_bytes = if is_hanja {
+                // 지울 글자가 우리가 방금 확정한 글이면 그 바이트 수가 정확하다(한→한 교체인
+                // 모음 끌어오기는 확정문이 한글이라 아래 휴리스틱이 순방향으로 오판한다).
+                let tail_bytes = self.take_tail_bytes(delete_chars);
+                let before_bytes = if let Some(b) = tail_bytes {
+                    b
+                } else if is_hanja {
                     delete_chars * 3 // 한자 교체: 삭제 대상은 완성 음절 (UTF-8 3B)
                 } else if is_forward {
                     delete_chars // ASCII: 1 byte per char
@@ -386,11 +438,12 @@ impl AppState {
 
                 unim_log!(
                     "WAYLAND",
-                    "AutoTypeFix delete_surrounding_text: chars={}, bytes={}, forward={}, hanja={}",
+                    "AutoTypeFix delete_surrounding_text: chars={}, bytes={}, forward={}, hanja={}, tail={}",
                     delete_chars,
                     before_bytes,
                     is_forward,
-                    is_hanja
+                    is_hanja,
+                    tail_bytes.is_some()
                 );
 
                 self.im_delete_before(before_bytes);
@@ -422,6 +475,7 @@ impl AppState {
     /// 입력 활성화: FocusIn → SetContentType 순서를 고정한다.
     pub(crate) fn on_activate(&mut self) {
         self.ensure_context();
+        self.clear_commit_tail();
         self.v1_sent_purpose = None;
         self.v1_sent_surrounding = None;
         self.grab_active = true;
@@ -466,6 +520,7 @@ impl AppState {
     /// 입력 비활성화: 조합 확정·정리 후 Normal 목적으로 되돌린다.
     pub(crate) fn on_deactivate(&mut self) {
         self.handle_deactivate();
+        self.clear_commit_tail();
         self.grab_active = false;
         self.current_active = false;
         // 비활성 사이클의 잔여 목적은 폐기(다음 활성화에서 새로 판정).
@@ -499,6 +554,7 @@ impl AppState {
 
     /// 앱이 조합을 리셋했다(v1 `reset`). 엔진의 조합을 확정으로 내보내고 preedit 를 지운다.
     pub(crate) fn on_reset(&mut self) {
+        self.clear_commit_tail();
         // 리셋 뒤 앱이 같은 surrounding 을 다시 보내도 엔진에 닿게 한다.
         self.v1_sent_surrounding = None;
         if self.last_preedit.is_empty() {
@@ -720,6 +776,10 @@ impl AppState {
 
     /// 미소비 키를 virtual keyboard로 포워딩
     fn forward_key(&self, time: u32, key: u32, state: u32) {
+        // 앱이 직접 처리한 키(영문 통과·⌫·방향키)는 커서 앞 글을 바꾼다.
+        if forward_changes_text(key, state) {
+            self.clear_commit_tail();
+        }
         if let Some(ref vk) = self.virtual_keyboard {
             vk.key(time, key, state);
         } else if let Some(ref ctx) = self.v1_ctx {
@@ -1159,5 +1219,30 @@ mod tests {
         assert!(!is_hanja("ㄷㅐㅎㅏㄴ"));
         assert!(!is_hanja("hello world"));
         assert!(!is_hanja(""));
+    }
+
+    #[test]
+    fn only_forwarded_non_modifier_press_drops_commit_tail() {
+        // ㅎㅏㄱㄱ 의 두 번째 ㄱ 이 '학' 을 확정한 뒤 그 키를 떼면(앱으로 뗌 포워딩) 꼬리가
+        // 남아야 다음 ㅛ 의 끌어오기가 '학' 3바이트를 지운다.
+        assert!(!forward_changes_text(34, KeyState::Released as u32));
+        assert!(!forward_changes_text(42, KeyState::Pressed as u32)); // LeftShift
+        assert!(!forward_changes_text(29, KeyState::Pressed as u32)); // LeftCtrl
+        assert!(forward_changes_text(14, KeyState::Pressed as u32)); // BackSpace
+        assert!(forward_changes_text(57, KeyState::Pressed as u32)); // Space
+        let mut tail = String::from("학");
+        assert_eq!(take_tail_bytes(&mut tail, 1), Some(3));
+    }
+
+    #[test]
+    fn tail_bytes_counts_hangul_and_ascii_exactly() {
+        let mut t = String::from("ab학");
+        assert_eq!(take_tail_bytes(&mut t, 1), Some(3), "한→한 교체: 한글 1자 = 3바이트");
+        assert_eq!(t, "ab");
+        assert_eq!(take_tail_bytes(&mut t, 2), Some(2));
+        assert_eq!(t, "");
+        let mut t = String::from("가");
+        assert_eq!(take_tail_bytes(&mut t, 2), None, "꼬리 밖 글자는 모른다");
+        assert_eq!(t, "", "모르면 꼬리를 비운다");
     }
 }

@@ -126,3 +126,48 @@ fn stretch_cancel_follows_config() {
     );
     assert_eq!(e.preedit_str(), "추꾸ㅜ");
 }
+
+/// 앱 화면 흉내: 호스트가 하듯 지울 수만큼 지우고 이번 키 확정문을 붙인다.
+fn press_on_screen(e: &mut InputEngine, c: &Config, app: &mut String, keys: &[KeyCode]) {
+    for k in keys {
+        e.press_key(*k, ModifierState::default(), c);
+        for _ in 0..e.take_pull_retract() {
+            app.pop();
+        }
+        app.push_str(e.commit_str());
+        e.clear_commit();
+    }
+}
+
+#[test]
+fn syllable_mode_replaces_committed_syllable_when_host_can() {
+    let (mut e, c) = noshift_engine(false);
+    e.set_vowel_pull_retract_capable(true);
+    let mut app = String::new();
+    press_on_screen(
+        &mut e,
+        &c,
+        &mut app,
+        &[KeyCode::G, KeyCode::K, KeyCode::R, KeyCode::R, KeyCode::Y, KeyCode::Y],
+    );
+    assert_eq!(format!("{app}{}", e.preedit_str()), "하꾜");
+    // 끌어온 직후 ⌫ 는 되돌린다: 앞 음절을 다시 확정한다.
+    press_on_screen(&mut e, &c, &mut app, &[KeyCode::Backspace]);
+    assert_eq!(format!("{app}{}", e.preedit_str()), "학교");
+}
+
+#[test]
+fn syllable_mode_capability_survives_config_rebuild() {
+    let (mut e, mut c) = noshift_engine(false);
+    e.set_vowel_pull_retract_capable(true);
+    c.engine.korean.vowel_pull.stretch_cancel = false;
+    e.rebuild_korean_context(&c);
+    let mut app = String::new();
+    press_on_screen(
+        &mut e,
+        &c,
+        &mut app,
+        &[KeyCode::C, KeyCode::N, KeyCode::R, KeyCode::R, KeyCode::N, KeyCode::N, KeyCode::N],
+    );
+    assert_eq!(format!("{app}{}", e.preedit_str()), "추꾸ㅜ");
+}

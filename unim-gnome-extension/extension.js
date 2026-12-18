@@ -349,6 +349,8 @@ export default class UnimExtension extends Extension {
                         if (this._inputMethod._preeditText?.length) {
                             this._inputMethod.clearPreedit();
                         }
+                        // 교체가 끝날 때까지 사용자 키를 보류한다(KeyHandler.holdForReplace).
+                        this._keyHandler?.holdForReplace(1000);
                         // self-feedback 차단: vkbd가 보낼 backspace가 IM filter로 재진입할 때
                         // unim 엔진을 거치지 않고 곧바로 앱에 전달되도록 사전 등록
                         this._inputMethod.expectSelfBackspaces(deleteChars);
@@ -362,9 +364,12 @@ export default class UnimExtension extends Extension {
                             // 3) preedit 설정 (마지막 음절을 조합 상태로)
                             if (preeditText && preeditText.length > 0) {
                                 this._addOneShot(GLib.PRIORITY_HIGH, 10, () => {
-                                    this._inputMethod.updatePreedit(preeditText);
+                                    this._inputMethod?.updatePreedit(preeditText);
+                                    this._keyHandler?.releaseReplaceHold();
                                     return GLib.SOURCE_REMOVE;
                                 });
+                            } else {
+                                this._keyHandler?.releaseReplaceHold();
                             }
                             return GLib.SOURCE_REMOVE;
                         });
