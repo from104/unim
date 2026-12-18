@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 ### Changed
 
 - Moved the speech engine registry, model catalog, VAD, post-processing and model download into a new crate, `unim-asr`. It does not depend on UNIM config, D-Bus or the IME, so other apps can use the same engines and catalog. The core `unim::config` and `unim::voice_models` paths, config values and `unim-voice` behavior are unchanged.
+- Trimmed the speech model catalog to five models: Cohere Transcribe 2.0, Nano, Qwen3-ASR 0.6B (new, Q8_0, about 850 MB), Qwen3 dysarthria and Whisper dysarthria. Zipformer Korean and Dolphin small were removed after low accuracy on real speech. Files already downloaded for those two stay in the model folder; delete them by hand if not needed.
+- Changed the automatic model order: Cohere 2.0, Qwen3-ASR 0.6B, Whisper dysarthria, then Nano on a GPU; Qwen3-ASR 0.6B, Nano, then Cohere 2.0 on a CPU. The recommended CPU model is now Qwen3-ASR 0.6B instead of Nano.
+- Speech engines with no model to choose (currently sherpa-onnx) are hidden from the engine lists in the settings app and the CLI. The engine itself stays.
 
 ## [0.5.1] 2026-12-16
 

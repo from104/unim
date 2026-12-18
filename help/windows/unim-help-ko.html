@@ -770,7 +770,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <li><strong>UNIM 을 먼저 설치한다.</strong> 본 UNIM 이 없으면 음성 설치 파일은 안내만 띄우고 설치되지 않는다.</li>
 <li><a href="https://github.com/from104/unim/releases">Releases</a> 에서 <code>unim-voice-&lt;버전&gt;-x64.msi</code>(Vulkan 빌드)와 <code>SHA256SUMS-voice-msi</code> 를 받아 체크섬을 확인하고 MSI 를 실행한다. 한 줄 설치 <code>install.ps1</code> 은 설치 직전에 음성 입력도 설치할지 한 번 묻는다(기본 아니오). 묻지 않고 한 번에 하려면 PowerShell 에서 <code>$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex</code> 를 쓴다(<code>'0'</code> 이면 묻지 않고 제외. 본 UNIM 을 설치한 뒤 같은 검증을 거쳐 음성 MSI 도 설치하며, UAC 승인이 한 번 더 뜨며, 거부해도 본 UNIM 은 그대로 설치돼 있고 음성 입력만 건너뛴다).</li>
 <li><strong>이미 켜져 있던 앱은 다시 켠다</strong>(또는 로그아웃 후 다시 로그인하거나 재부팅한다). 음성 MSI 를 처음 설치한 뒤에도 실행 중이던 앱은 "음성 입력 미설치" 로 기억하고 있어, 다시 켜기 전에는 그 앱에 음성 글자가 들어가지 않는다. (본 UNIM MSI 를 업데이트했을 때도 실행 중이던 앱은 다시 켜기 전까지 옛 입력기 DLL 을 쓴다.)</li>
-<li>설정 앱의 「음성 입력」 페이지에서 <strong>「인식 모델 파일」</strong> 의 모델 옆 <strong>「받기…」</strong> 를 눌러 인식 모델을 한 번 받는다. 모델 이름·출처·라이선스·크기를 확인하고 동의한 뒤에만 받으며, 파일은 <code>%LOCALAPPDATA%\unim\models\</code> 에 저장된다. 이 컴퓨터에 맞는 모델이 권장되고, 별도 그래픽카드(Vulkan)가 있을 때만 Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB)이 자동으로 고른 기본이고, CPU 만 있거나 내장 그래픽뿐이면 Cohere Transcribe 2.0 Nano(Q4_K_M, 약 335MB)를 쓴다. 나중에 같은 페이지의 「인식 모델」에서 바꿀 수 있다(음성 막대의 톱니 패널에는 없다).</li>
+<li>설정 앱의 「음성 입력」 페이지에서 <strong>「인식 모델 파일」</strong> 의 모델 옆 <strong>「받기…」</strong> 를 눌러 인식 모델을 한 번 받는다. 모델 이름·출처·라이선스·크기를 확인하고 동의한 뒤에만 받으며, 파일은 <code>%LOCALAPPDATA%\unim\models\</code> 에 저장된다. 이 컴퓨터에 맞는 모델이 권장되고, 별도 그래픽카드(Vulkan)가 있을 때만 Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB)이 자동으로 고른 기본이고, CPU 만 있거나 내장 그래픽뿐이면 Qwen3-ASR 0.6B(Q8_0, 약 850MB)를 쓴다. 나중에 같은 페이지의 「인식 모델」에서 바꿀 수 있다(음성 막대의 톱니 패널에는 없다).</li>
 </ol>
 <p><strong>쓰는 법</strong>: 기본 단축키 <strong><code>Ctrl+Shift+Insert</code></strong> 로 켜고 끈다(한글·영문 모드와 무관). 듣는 중 <code>Esc</code> 로도 멈춘다. 다른 키가 이미 쓰고 있다면 설정 앱의 「음성 입력」 카드 「음성 입력 토글 단축키」 에서 바꾼다. 화면에는 작은 음성 막대(마이크·톱니 버튼)가 떠 있고, 듣는 동안은 소리 크기와 알아들은 글을 보여 주는 큰 막대로 커진다. 톱니 버튼으로 마이크·마이크 볼륨·신호음·연산 장치를 바로 바꿀 수 있고, 작은 막대는 「화면에 음성 막대 띄우기」 로 끌 수 있다. 듣는 중 글자를 치거나 다른 칸으로 옮기면 멈춘다(「음성 중 키를 치면」 에서 계속 듣게 바꿀 수 있다).</p>
 <ul>
@@ -1505,7 +1505,7 @@ $env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/m
 <p><strong>아무것도 보내지 않는다.</strong> 음성 인식은 이 컴퓨터 안에서만 돌아간다. 말소리도, 받아 적은 글도 인터넷으로 나가지 않는다. 클라우드 인식 서비스를 쓰지 않으므로 계정도 필요 없다. 그래서 인식에 쓰는 모델 파일(약 76MB~1.4GB)을 컴퓨터에 두어야 하고, 이 파일이 패키지에 들어 있지 않아 <strong>처음 한 번만</strong> 인터넷에서 받는다. 받은 뒤에는 인터넷 없이도 된다.</p>
 <ul>
 <li>
-<p><strong>어떤 모델을 받나</strong>: 별도 그래픽카드가 있으면 Cohere Transcribe 2.0(약 1.4GB, Apache-2.0), CPU 나 내장 그래픽뿐이면 Cohere Transcribe 2.0 Nano(약 335MB, Apache-2.0)가 권장이다. 설정 앱이 알맞은 쪽에 「권장」 표시를 붙인다.</p>
+<p><strong>어떤 모델을 받나</strong>: 별도 그래픽카드가 있으면 Cohere Transcribe 2.0(약 1.4GB, Apache-2.0), CPU 나 내장 그래픽뿐이면 Qwen3-ASR 0.6B(약 850MB, Apache-2.0)가 권장이다. 설정 앱이 알맞은 쪽에 「권장」 표시를 붙인다.</p>
 </li>
 <li>
 <p><strong>어디서 받나</strong>: Hugging Face 의 <code>handy-computer</code> 저장소다. 받기 전에 동의창에서 출처·라이선스·크기·저장 위치를 보여 주고, 동의해야만 받는다. 받은 파일은 체크섬으로 확인한다.</p>
@@ -1849,7 +1849,7 @@ taskkill /f /im ctfmon.exe
 <h3 id="troubleshooting--15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다">15-1. "음성 모델이 없어요"가 뜨거나 모델 받기가 실패한다</h3>
 <p><strong>🪟 Windows</strong> (별도 음성 설치 파일 <code>unim-voice-&lt;버전&gt;-x64.msi</code> 가 있어야 한다)</p>
 <p><strong>증상</strong>: 음성 입력을 켰더니 음성 막대에 「음성 모델이 없어요 / 눌러서 설정에서 받기」가 뜬다. 또는 모델을 받다가 오류가 난다.</p>
-<p><strong>해결</strong>: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「음성 입력」 페이지의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 cohere-transcribe-2.0-nano 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 <a href="#user-guide--음성-입력-windows">사용자 매뉴얼 — 음성 입력 (Windows)</a>에 있다. (0.5.1 부터는 <code>unim-cli voice model download &lt;id&gt;</code> 로도 받을 수 있다.)</p>
+<p><strong>해결</strong>: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「음성 입력」 페이지의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 qwen3-asr-0.6b 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 <a href="#user-guide--음성-입력-windows">사용자 매뉴얼 — 음성 입력 (Windows)</a>에 있다. (0.5.1 부터는 <code>unim-cli voice model download &lt;id&gt;</code> 로도 받을 수 있다.)</p>
 <p>받기가 실패하면 설정 앱이 아래 문구를 보여 준다. 뜻은 리눅스와 같다.</p>
 <div class="tablewrap"><table><thead><tr><th>문구</th><th>원인</th><th>해결</th></tr></thead><tbody>
 <tr><td>인터넷에 연결하지 못했어요</td><td>네트워크가 끊겼다</td><td>연결을 확인하고 「받기…」 를 다시 누른다. 이어 받는다</td></tr>

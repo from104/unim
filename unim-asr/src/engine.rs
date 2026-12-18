@@ -123,7 +123,7 @@ mod tests {
 
     #[test]
     fn plan_uses_catalog_then_extension() {
-        for e in &voice_models::CATALOG {
+        for e in voice_models::entries() {
             let p = voice_models::entry_dir(e, Path::new("/m")).join(e.file);
             assert_eq!(plan_for(registry(), &p).unwrap(), plan(e.engine.as_str(), e.language, e.kind));
         }
@@ -141,7 +141,7 @@ mod tests {
                 assert!(e.claims(Path::new(&format!("/m/a{x}")), None), "{}: {x} 를 맡지 않는다", e.id());
             }
         }
-        for e in voice_models::CATALOG.iter().filter(|e| compiled().contains(&e.engine)) {
+        for e in voice_models::entries().filter(|e| compiled().contains(&e.engine)) {
             let eng = unim_voice_api::find(registry(), e.engine.as_str()).unwrap();
             let main = voice_models::entry_dir(e, Path::new("/m")).join(e.file);
             assert!(eng.claims(&main, e.kind), "{}: 엔진이 이 카탈로그 항목을 맡지 않는다", e.id);
@@ -164,7 +164,7 @@ mod tests {
         assert_eq!(compiled().contains(&VoiceEngine::SherpaOnnx), cfg!(feature = "sherpa"));
         for (id, on) in [("transcribe-cpp", cfg!(feature = "transcribe-cpp")), ("sherpa-onnx", cfg!(feature = "sherpa"))] {
             if !on {
-                let e = voice_models::CATALOG.iter().find(|e| e.engine.as_str() == id).unwrap();
+                let e = voice_models::entries().find(|e| e.engine.as_str() == id).unwrap();
                 let p = voice_models::entry_dir(e, Path::new("/m")).join(e.file);
                 assert!(load(&p, BackendChoice::Cpu).err().unwrap().contains(id));
             }

@@ -57,7 +57,7 @@ impl VoiceEngine {
     pub const Auto: VoiceEngine = VoiceEngine("auto");
     /// transcribe.cpp (GGUF — Cohere·Qwen3-ASR·Whisper 등)
     pub const TranscribeCpp: VoiceEngine = VoiceEngine("transcribe-cpp");
-    /// sherpa-onnx (ONNX — Zipformer·Dolphin 등)
+    /// sherpa-onnx (ONNX). 지금 카탈로그에 모델이 없어 설정에서 고르지 않는다(`catalog::selectable_engines`).
     pub const SherpaOnnx: VoiceEngine = VoiceEngine("sherpa-onnx");
 
     /// 엔진 표의 id 로 만든다(검사하지 않는다 — `ENGINES` 상수용).
@@ -86,6 +86,12 @@ impl VoiceEngine {
         let s = s.trim().to_ascii_lowercase();
         Self::ALL.into_iter().find(|e| e.as_str() == s)
     }
+
+    /// 설정 값으로 받는 엔진 — [`parse`](Self::parse) 중 고를 모델이 있는 엔진만
+    /// ([`crate::catalog::selectable_engines`]). 설정 파일·D-Bus·CLI 가 쓴다.
+    pub fn parse_selectable(s: &str) -> Option<Self> {
+        Self::parse(s).filter(|e| crate::catalog::selectable_engines().contains(e))
+    }
 }
 
 impl Default for VoiceEngine {
@@ -102,9 +108,10 @@ impl Serialize for VoiceEngine {
 
 impl<'de> Deserialize<'de> for VoiceEngine {
     /// 알 수 없는 값·빈 값·문자열이 아닌 값은 `auto` — 오타 하나로 config.yaml 전체가 손상 판정되지 않게.
+    /// 고를 모델이 없는 엔진(카탈로그에서 모델이 빠진 sherpa-onnx 등)도 `auto` 로 읽는다.
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         let v = serde_yaml::Value::deserialize(d)?;
-        Ok(v.as_str().and_then(Self::parse).unwrap_or_default())
+        Ok(v.as_str().and_then(Self::parse_selectable).unwrap_or_default())
     }
 }
 
@@ -112,7 +119,7 @@ impl<'de> Deserialize<'de> for VoiceEngine {
 ///
 /// 값은 문자열 id 다.
 /// - `auto`(기본): 실제로 쓰는 연산 장치에 따라 카탈로그의 자동 순서로 고른다(GPU 면 Cohere Transcribe
-///   2.0, CPU 면 Cohere Transcribe 2.0 Nano 를 먼저 쓰고, 없으면 다음 후보로 내려간다).
+///   2.0, CPU 면 Qwen3-ASR 0.6B 를 먼저 쓰고, 없으면 다음 후보로 내려간다).
 /// - 카탈로그 id(`catalog::CATALOG`, 예 `cohere-transcribe-2.0`): 그 모델을 못 박는다.
 /// - `local:<파일 이름>`: 사용자 모델 폴더에 직접 넣은 파일(카탈로그 밖). 엔진은 확장자로 정한다.
 ///
@@ -184,7 +191,7 @@ impl VoiceModel {
         if l == "auto" {
             return Some(Self::Auto);
         }
-        crate::catalog::CATALOG.iter().find(|e| e.id == l).map(|e| Self::catalog(e.id))
+        crate::catalog::entries().find(|e| e.id == l).map(|e| Self::catalog(e.id))
     }
 }
 

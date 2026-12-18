@@ -832,7 +832,7 @@ unim-cli config set auto-typefix-toggle-keys ""
 
 연산 장치(음성 인식을 돌리는 곳)는 설정 앱의 「음성 입력 → 연산 장치」나 `unim-cli config set voice-backend auto|gpu|cpu` 로 고른다. 기본 `auto` 는 별도 그래픽카드가 있으면 GPU 를, 없거나 내장 그래픽뿐이면 CPU 를 쓴다(내장 그래픽은 CPU 보다 느리다. 그래도 쓰려면 `gpu` 로 고른다). CPU 도 정확도는 GPU 와 같지만 훨씬 느리다(10초 말에 몇 초). GPU 를 쓸 수 없으면(GPU 가 없거나, 설치된 unim-voice 가 GPU 없이 빌드됐으면) 설정 앱이 이 항목을 잠그고 CPU 로 받아쓴다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
 
-인식 엔진과 모델은 설정 앱의 「음성 입력 → 인식 엔진」「인식 모델」에서 고른다. 엔진은 음성을 글로 바꾸는 추론 라이브러리다. `transcribe-cpp`(GGUF 모델)와 `sherpa-onnx`(ONNX 모델, CPU 전용)가 있고, 배포 패키지(deb·rpm·Windows 음성 MSI)의 unim-voice 에는 둘 다 들어 있다. 소스에서 `sherpa` 기능 없이 빌드한 unim-voice 라면 `sherpa-onnx` 가 설정 앱 목록에 「설치 안 됨」으로 보이고 그 엔진의 모델은 숨는다. 엔진을 고르면 모델 목록과 자동 선택이 그 엔진의 모델로 좁혀지고, 다른 엔진의 모델을 고르면 엔진도 그 모델의 엔진으로 맞춰진다. CLI 는 `unim-cli config set voice-engine auto|transcribe-cpp|sherpa-onnx` 와 `unim-cli config set voice-model <id>` 다. 모델 id 는 `unim-cli voice model list` 로 본다. 모델 폴더(아래)에 GGUF 파일을 직접 넣으면 `local:<파일 이름>` 모델로 고를 수 있다. 기본 `auto` 는 실제로 쓰는 연산 장치를 보고 고른다 — 별도 그래픽카드가 있으면 Cohere Transcribe 2.0, CPU(내장 그래픽만 있는 PC 포함)면 Cohere Transcribe 2.0 Nano 를 쓰고, 그 파일이 없으면 받아 둔 모델 중에서 고른다. 고른 모델 파일이 없으면 자동 선택으로 내려간다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
+인식 엔진과 모델은 설정 앱의 「음성 입력 → 인식 엔진」「인식 모델」에서 고른다. 엔진은 음성을 글로 바꾸는 추론 라이브러리다. `transcribe-cpp`(GGUF 모델)와 `sherpa-onnx`(ONNX 모델, CPU 전용)가 있고, 배포 패키지(deb·rpm·Windows 음성 MSI)의 unim-voice 에는 둘 다 들어 있다. 지금 받을 수 있는 모델은 모두 `transcribe-cpp` 용이라, 고를 모델이 없는 `sherpa-onnx` 는 설정 앱과 CLI 의 엔진 목록에 나오지 않는다(엔진은 그대로 두어 앞으로 모델을 더할 수 있게 했다). 엔진을 고르면 모델 목록과 자동 선택이 그 엔진의 모델로 좁혀지고, 다른 엔진의 모델을 고르면 엔진도 그 모델의 엔진으로 맞춰진다. CLI 는 `unim-cli config set voice-engine auto|transcribe-cpp` 와 `unim-cli config set voice-model <id>` 다. 모델 id 는 `unim-cli voice model list` 로 본다. 모델 폴더(아래)에 GGUF 파일을 직접 넣으면 `local:<파일 이름>` 모델로 고를 수 있다. 기본 `auto` 는 실제로 쓰는 연산 장치를 보고 고른다 — 별도 그래픽카드가 있으면 Cohere Transcribe 2.0, CPU(내장 그래픽만 있는 PC 포함)면 Qwen3-ASR 0.6B 를 쓰고, 그 파일이 없으면 받아 둔 모델 중에서 고른다. 고른 모델 파일이 없으면 자동 선택으로 내려간다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
 
 화면에는 **작은 음성 막대**(마이크 버튼과 톱니 버튼)가 늘 떠 있다. 마이크 버튼을 누르면 단축키와 같이 음성 입력이 켜지고 꺼지며, 듣는 동안에는 큰 막대(소리 크기와 알아들은 글)로 커졌다가 끝나면 작은 막대로 돌아온다. 막대는 끌어서 옮길 수 있고 자리를 기억한다(버튼을 누르거나 끌어도 쓰던 칸의 키보드 포커스는 빠지지 않는다). 톱니 버튼을 누르면 작은 창이 열려 **마이크 고르기**, **마이크 볼륨**(컴퓨터의 입력 장치 음량 자체를 바꾼다), **신호음 켜고 끄기**, **연산 장치**를 바로 바꿀 수 있다. 작은 막대가 필요 없으면 설정 앱의 「음성 입력 → 화면에 음성 막대 띄우기」를 끄면 된다(듣는 동안의 큰 막대는 그대로 뜬다). 같은 항목은 CLI 로도 바꾼다: `unim-cli config set voice-bar-visible true|false`, `voice-beep true|false`(켜고 끌 때 신호음), `voice-microphone <장치 이름>`(비우면 시스템 기본, 이름은 `pactl list short sources` 로 본다). 고른 마이크가 뽑히면 시스템 기본 마이크로 받는다. 마이크·신호음은 다음에 음성 입력을 켤 때마다 다시 읽는다.
 
@@ -848,15 +848,14 @@ unim-cli voice toggle
 | 모델 | 이런 컴퓨터에 | 크기 | 라이선스 |
 |---|---|---|---|
 | **Cohere Transcribe 2.0** (`cohere-transcribe-2.0`, Q4_K_M) | 별도 그래픽카드가 있을 때 권장 · 정확도 우선 | 약 1.4GB | Apache-2.0 |
-| **Cohere Transcribe 2.0 Nano** (`cohere-transcribe-2.0-nano`, Q4_K_M) | CPU 만 있거나 내장 그래픽뿐일 때 권장 · 가볍고 빠름 | 약 335MB | Apache-2.0 |
+| **Qwen3-ASR 0.6B** (`qwen3-asr-0.6b`, Q8_0) | CPU 만 있거나 내장 그래픽뿐일 때 권장 | 약 850MB | Apache-2.0 |
+| **Cohere Transcribe 2.0 Nano** (`cohere-transcribe-2.0-nano`, Q4_K_M) | 가장 가볍고 빠름 | 약 335MB | Apache-2.0 |
 | **Qwen3-ASR 0.6B 구음장애판** (`qwen3-asr-0.6b-ko-dysarthria`, Q6_K) | 구음장애 음성에 맞춤 | 약 690MB | Apache-2.0 |
 | **Whisper large-v3-turbo 구음장애판** (`whisper-large-v3-turbo-ko-dysarthria`, Q5_0) | 구음장애 음성에 맞춤 | 약 586MB | MIT |
-| **Dolphin small** (`dolphin-small-2025-04-02`, int8, sherpa-onnx) | CPU 용 · 40개 언어 · 숫자를 한글로 적음 · 파일 2개 | 약 250MB | Apache-2.0 |
-| **Zipformer Korean** (`zipformer-korean-2024-06-24`, int8, sherpa-onnx) | CPU 용 · 가벼움 · 파일 4개 | 약 76MB | Apache-2.0 |
 
-Cohere 모델은 Hugging Face 의 `handy-computer` 저장소, 구음장애판은 `PL-HFT` 공식 저장소, Zipformer 는 `k2-fsa` 저장소, Dolphin 은 sherpa-onnx 개발자(`csukuangfj`)가 변환해 올린 저장소에서 받는다. sherpa-onnx 모델은 여러 파일이라 모델 폴더 아래 모델별 폴더(`dolphin-small-ctc-multi-lang-int8-2025-04-02/` 등)에 함께 놓인다. 자동 선택 순서는 Cohere 두 모델, Dolphin, Zipformer 다. 구음장애판은 자동 선택 후보가 아니므로 「인식 모델」에서 직접 고른다. 구음장애판은 한 번에 29.5초까지 넣을 수 있어 그보다 긴 말은 말 구간으로 잘라 넣는다. 받기 전 동의창에 배포처가 정한 출처 고지(아래)가 뜬다. 받을 때마다 파일 버전을 고정해 두었고, 다 받으면 체크섬(sha256)으로 파일이 온전한지 확인한다. 하나만 받아도 되고, 여러 개를 받아 두고 `auto` 에 맡겨도 된다.
+Cohere·Qwen3 모델은 Hugging Face 의 `handy-computer` 저장소, 구음장애판은 `PL-HFT` 공식 저장소에서 받는다. 자동 선택 순서는 그래픽카드를 쓸 때 Cohere 2.0, Qwen3-ASR 0.6B, Whisper 구음장애판, Nano 이고 CPU 일 때 Qwen3-ASR 0.6B, Nano, Cohere 2.0 이다(Cohere 2.0 과 Whisper 구음장애판은 CPU 로는 말한 시간보다 열 배 넘게 걸린다). Qwen3 구음장애판은 자동 선택 후보가 아니므로 「인식 모델」에서 직접 고른다. Qwen3 두 모델과 Whisper 구음장애판은 한 번에 29.5초까지 넣을 수 있어 그보다 긴 말은 말 구간으로 잘라 넣는다. 받기 전 동의창에 배포처가 정한 출처 고지(아래)가 뜬다. 받을 때마다 파일 버전을 고정해 두었고, 다 받으면 체크섬(sha256)으로 파일이 온전한지 확인한다. 하나만 받아도 되고, 여러 개를 받아 두고 `auto` 에 맡겨도 된다.
 
-숫자는 아라비아 숫자로 적는 경향이 있다.
+Cohere 두 모델은 숫자를 아라비아 숫자로 적고 Qwen3 두 모델은 「오 분」처럼 한글로 적을 때가 있다.
 
 - **설정 앱**: 「음성 입력」 아래 「인식 모델 파일」에서 모델 옆 **「받기…」** 를 누른다. 동의창에 모델 이름·출처·라이선스·크기·저장 위치가 뜬다. 읽어 보고 「받기 (크기)」 를 누르면 시작한다. 이 컴퓨터에 알맞은 모델에는 「권장」 표시가 붙는다.
 - **CLI**: `unim-cli voice model list` 로 목록과 상태(받지 않음 / 받다 멈춤 / 설치됨)를 보고, `unim-cli voice model download <id>` 로 받는다. 터미널에서는 같은 내용을 보여 주고 「받을까요?」 하고 묻는다. 스크립트처럼 물어볼 수 없을 때는 내용을 확인했다는 뜻으로 `--yes` 를 붙인다.
@@ -897,7 +896,7 @@ Windows 에서도 리눅스와 같은 기능이다. 말한 내용을 **이 컴�
 1. **UNIM 을 먼저 설치한다.** 본 UNIM 이 없으면 음성 설치 파일은 안내만 띄우고 설치되지 않는다.
 2. [Releases](https://github.com/from104/unim/releases) 에서 `unim-voice-<버전>-x64.msi`(Vulkan 빌드)와 `SHA256SUMS-voice-msi` 를 받아 체크섬을 확인하고 MSI 를 실행한다. 한 줄 설치 `install.ps1` 은 설치 직전에 음성 입력도 설치할지 한 번 묻는다(기본 아니오). 묻지 않고 한 번에 하려면 PowerShell 에서 `$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex` 를 쓴다(`'0'` 이면 묻지 않고 제외. 본 UNIM 을 설치한 뒤 같은 검증을 거쳐 음성 MSI 도 설치하며, UAC 승인이 한 번 더 뜨며, 거부해도 본 UNIM 은 그대로 설치돼 있고 음성 입력만 건너뛴다).
 3. **이미 켜져 있던 앱은 다시 켠다**(또는 로그아웃 후 다시 로그인하거나 재부팅한다). 음성 MSI 를 처음 설치한 뒤에도 실행 중이던 앱은 "음성 입력 미설치" 로 기억하고 있어, 다시 켜기 전에는 그 앱에 음성 글자가 들어가지 않는다. (본 UNIM MSI 를 업데이트했을 때도 실행 중이던 앱은 다시 켜기 전까지 옛 입력기 DLL 을 쓴다.)
-4. 설정 앱의 「음성 입력」 페이지에서 **「인식 모델 파일」** 의 모델 옆 **「받기…」** 를 눌러 인식 모델을 한 번 받는다. 모델 이름·출처·라이선스·크기를 확인하고 동의한 뒤에만 받으며, 파일은 `%LOCALAPPDATA%\unim\models\` 에 저장된다. 이 컴퓨터에 맞는 모델이 권장되고, 별도 그래픽카드(Vulkan)가 있을 때만 Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB)이 자동으로 고른 기본이고, CPU 만 있거나 내장 그래픽뿐이면 Cohere Transcribe 2.0 Nano(Q4_K_M, 약 335MB)를 쓴다. 나중에 같은 페이지의 「인식 모델」에서 바꿀 수 있다(음성 막대의 톱니 패널에는 없다).
+4. 설정 앱의 「음성 입력」 페이지에서 **「인식 모델 파일」** 의 모델 옆 **「받기…」** 를 눌러 인식 모델을 한 번 받는다. 모델 이름·출처·라이선스·크기를 확인하고 동의한 뒤에만 받으며, 파일은 `%LOCALAPPDATA%\unim\models\` 에 저장된다. 이 컴퓨터에 맞는 모델이 권장되고, 별도 그래픽카드(Vulkan)가 있을 때만 Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB)이 자동으로 고른 기본이고, CPU 만 있거나 내장 그래픽뿐이면 Qwen3-ASR 0.6B(Q8_0, 약 850MB)를 쓴다. 나중에 같은 페이지의 「인식 모델」에서 바꿀 수 있다(음성 막대의 톱니 패널에는 없다).
 
 **쓰는 법**: 기본 단축키 **`Ctrl+Shift+Insert`** 로 켜고 끈다(한글·영문 모드와 무관). 듣는 중 `Esc` 로도 멈춘다. 다른 키가 이미 쓰고 있다면 설정 앱의 「음성 입력」 카드 「음성 입력 토글 단축키」 에서 바꾼다. 화면에는 작은 음성 막대(마이크·톱니 버튼)가 떠 있고, 듣는 동안은 소리 크기와 알아들은 글을 보여 주는 큰 막대로 커진다. 톱니 버튼으로 마이크·마이크 볼륨·신호음·연산 장치를 바로 바꿀 수 있고, 작은 막대는 「화면에 음성 막대 띄우기」 로 끌 수 있다. 듣는 중 글자를 치거나 다른 칸으로 옮기면 멈춘다(「음성 중 키를 치면」 에서 계속 듣게 바꿀 수 있다).
 

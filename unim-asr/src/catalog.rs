@@ -49,6 +49,19 @@ pub const ENGINES: [EngineInfo; 2] = [
     },
 ];
 
+/// 설정에서 고를 수 있는 엔진 — 자동 + 고를 모델이 있는 엔진(카탈로그 모델이 있거나 `local:` 확장자가 있는 엔진).
+/// 모델이 하나도 없는 엔진(지금 sherpa-onnx)은 코드·등록은 남기되 고르게 하지 않는다 — 모델을 더하면 다시 보인다.
+pub fn selectable_engines() -> Vec<VoiceEngine> {
+    VoiceEngine::ALL
+        .into_iter()
+        .filter(|e| {
+            *e == VoiceEngine::Auto
+                || CATALOG.iter().any(|c| c.engine == *e)
+                || engine_info(*e).is_some_and(|i| !i.extensions.is_empty())
+        })
+        .collect()
+}
+
 /// 엔진 정보. `Auto` 는 `None`.
 pub fn engine_info(e: VoiceEngine) -> Option<&'static EngineInfo> {
     ENGINES.iter().find(|i| i.id == e)
@@ -134,9 +147,9 @@ macro_rules! pl_hft_data_notice {
     };
 }
 
-/// 받을 수 있는 모델(Cohere 2026-12-10, PL-HFT 2026-12-15 Hugging Face API 로 확인한 값).
+/// 받을 수 있는 모델(Cohere 2026-12-10, PL-HFT 2026-12-15, Qwen3-ASR 2026-12-19 Hugging Face API 로 확인한 값).
 /// PL-HFT 고지 문구·조건은 `docs/dev/architecture/voice-pl-hft-dysarthria-models.md`.
-pub const CATALOG: [CatalogEntry; 6] = [
+pub const CATALOG: [CatalogEntry; 5] = [
     CatalogEntry {
         id: "cohere-transcribe-2.0",
         engine: VoiceEngine::TranscribeCpp,
@@ -152,7 +165,8 @@ pub const CATALOG: [CatalogEntry; 6] = [
         fit: Fit::Gpu,
         notice: None,
         auto_gpu: Some(0),
-        auto_cpu: Some(1),
+        // CPU 로는 매우 느리다(2026-12-18, 12코어에서 4분 음성이 20분 넘게 안 끝남) — 다른 모델이 없을 때만.
+        auto_cpu: Some(2),
         extra_files: &[],
         subdir: None,
         kind: None,
@@ -172,12 +186,36 @@ pub const CATALOG: [CatalogEntry; 6] = [
         language: "ko",
         fit: Fit::Cpu,
         notice: None,
+        auto_gpu: Some(3),
+        auto_cpu: Some(1),
+        extra_files: &[],
+        subdir: None,
+        kind: None,
+        max_secs: None,
+    },
+    // 개발자 육성 40문장(2026-12-18): 글자 오류율 3.8%(Cohere 2.0 4.6%, Nano 14.4%). CPU 로 1초 음성에 1.7초.
+    // ITN 스위치가 없어 숫자를 한글로 적을 때가 있다(「오 분」).
+    CatalogEntry {
+        id: "qwen3-asr-0.6b",
+        engine: VoiceEngine::TranscribeCpp,
+        title: "Qwen3-ASR 0.6B",
+        repo: "handy-computer/Qwen3-ASR-0.6B-gguf",
+        commit: "7e7c69a577fa2725dfedbe34b5e999336e30a19b",
+        file: "Qwen3-ASR-0.6B-Q8_0.gguf",
+        size: 850_423_456,
+        sha256: "f081b2d5e23bd669d92cc331d722a8a0681943b8e6f34b48996fd5c319b5acd8",
+        license: "Apache-2.0",
+        page_url: "https://huggingface.co/handy-computer/Qwen3-ASR-0.6B-gguf",
+        language: "ko",
+        fit: Fit::Cpu,
+        notice: None,
         auto_gpu: Some(1),
         auto_cpu: Some(0),
         extra_files: &[],
         subdir: None,
         kind: None,
-        max_secs: None,
+        // 구음장애판과 같은 구조라 같은 길이 제한으로 자른다(말 구간이 29.5초를 넘을 때만 쓰인다).
+        max_secs: Some(29.5),
     },
     CatalogEntry {
         id: "qwen3-asr-0.6b-ko-dysarthria",
@@ -224,88 +262,67 @@ pub const CATALOG: [CatalogEntry; 6] = [
             "- 기반 모델 및 라이선스: openai/whisper-large-v3-turbo (Copyright (c) 2022 OpenAI) 기반 파생 모델로 MIT 라이선스에 따라 배포됩니다.\n",
             pl_hft_data_notice!(),
         )),
-        auto_gpu: None,
+        // 개발자 육성 글자 오류율 4.9% — GPU 자동 후보로 둔다. CPU 는 1초 음성에 15초 넘게 걸려 뺀다.
+        auto_gpu: Some(2),
         auto_cpu: None,
         extra_files: &[],
         subdir: None,
         kind: None,
         max_secs: Some(29.5),
     },
-    CatalogEntry {
-        id: "zipformer-korean-2024-06-24",
-        engine: VoiceEngine::SherpaOnnx,
-        title: "Zipformer Korean (int8)",
-        repo: "k2-fsa/sherpa-onnx-zipformer-korean-2024-06-24",
-        commit: "4eecf29bd7799383116985ee57ec79239dbab8b4",
-        file: "encoder-epoch-99-avg-1.int8.onnx",
-        size: 70_784_728,
-        sha256: "8b196d723421a0513c98ec25da2c43420c029e817f5e4a90b29ff80291c0af2b",
-        license: "Apache-2.0",
-        page_url: "https://huggingface.co/k2-fsa/sherpa-onnx-zipformer-korean-2024-06-24",
-        language: "ko",
-        fit: Fit::Cpu,
-        notice: None,
-        auto_gpu: Some(3),
-        auto_cpu: Some(3),
-        extra_files: &[
-            ModelFile {
-                name: "decoder-epoch-99-avg-1.int8.onnx",
-                size: 2_844_692,
-                sha256: "2cc8c04ea080a657c18ebc59702e6b049cef08163eba5d68ac5bf707925cb0fb",
-            },
-            ModelFile {
-                name: "joiner-epoch-99-avg-1.int8.onnx",
-                size: 2_581_421,
-                sha256: "eb654db1ea2cc9d63474855f65958b6059084692a9f2eb4f3812aceb1e416a20",
-            },
-            ModelFile {
-                name: "tokens.txt",
-                size: 60_246,
-                sha256: "016bdf0965029263b7ad01b742366ee542ef0bef38261510e8176ff6f2e9e668",
-            },
-        ],
-        subdir: Some("zipformer-korean-2024-06-24"),
-        kind: Some("transducer"),
-        max_secs: None,
-    },
-    // 40개 동방 언어 CTC 모델. 언어를 스스로 알아낸다. 숫자는 한글로 읽어 적는다(「십오미터」).
-    CatalogEntry {
-        id: "dolphin-small-2025-04-02",
-        engine: VoiceEngine::SherpaOnnx,
-        title: "Dolphin small (int8)",
-        repo: "csukuangfj/sherpa-onnx-dolphin-small-ctc-multi-lang-int8-2025-04-02",
-        commit: "c8b6689509acfcd744c04e5e169164f9ac4cae32",
-        file: "model.int8.onnx",
-        size: 249_658_954,
-        sha256: "c1afcb9265de0ebd853eb8f570b371f399a6f9b2b9af9a3cb17c2e509171e697",
-        license: "Apache-2.0",
-        page_url: "https://huggingface.co/DataoceanAI/dolphin-small",
-        language: "ko",
-        fit: Fit::Cpu,
-        notice: None,
-        // 0.5.0 자동 순서(Cohere 둘)는 그대로 두고 그 뒤 후보로만 둔다.
-        auto_gpu: Some(2),
-        auto_cpu: Some(2),
-        extra_files: &[ModelFile {
-            name: "tokens.txt",
-            size: 504_662,
-            sha256: "c3788261a51df1899ea4b210b552cd42139204de72c0ad60f6cebb199078872e",
-        }],
-        // 폴더 이름의 「dolphin」으로 엔진이 모델 구조를 안다.
-        subdir: Some("dolphin-small-ctc-multi-lang-int8-2025-04-02"),
-        kind: Some("dolphin"),
-        max_secs: None,
-    },
 ];
+
+/// 카탈로그 항목 전부. 이 크레이트의 시험 빌드에서는 시험용 여러 파일 모델([`TEST_ENTRIES`])이 뒤에 붙는다 —
+/// 지금 카탈로그에는 여러 파일 모델이 없지만 그 경로(하위 폴더·덧붙는 파일)는 엔진을 위해 남겨 둔다.
+pub fn entries() -> impl Iterator<Item = &'static CatalogEntry> {
+    let t: &'static [CatalogEntry] = {
+        #[cfg(test)]
+        {
+            &TEST_ENTRIES
+        }
+        #[cfg(not(test))]
+        {
+            &[]
+        }
+    };
+    CATALOG.iter().chain(t.iter())
+}
+
+/// 시험용 sherpa-onnx 여러 파일 모델(옛 Zipformer 항목). 받지 않는다.
+#[cfg(test)]
+pub const TEST_ENTRIES: [CatalogEntry; 1] = [CatalogEntry {
+    id: "test-sherpa-multi",
+    engine: VoiceEngine::SherpaOnnx,
+    title: "test multi-file",
+    repo: "k2-fsa/sherpa-onnx-zipformer-korean-2024-06-24",
+    commit: "4eecf29bd7799383116985ee57ec79239dbab8b4",
+    file: "encoder-epoch-99-avg-1.int8.onnx",
+    size: 70_784_728,
+    sha256: "8b196d723421a0513c98ec25da2c43420c029e817f5e4a90b29ff80291c0af2b",
+    license: "Apache-2.0",
+    page_url: "https://huggingface.co/k2-fsa/sherpa-onnx-zipformer-korean-2024-06-24",
+    language: "ko",
+    fit: Fit::Cpu,
+    notice: None,
+    auto_gpu: None,
+    auto_cpu: None,
+    extra_files: &[
+        ModelFile { name: "decoder-epoch-99-avg-1.int8.onnx", size: 2_844_692, sha256: "2cc8c04ea080a657c18ebc59702e6b049cef08163eba5d68ac5bf707925cb0fb" },
+        ModelFile { name: "tokens.txt", size: 60_246, sha256: "016bdf0965029263b7ad01b742366ee542ef0bef38261510e8176ff6f2e9e668" },
+    ],
+    subdir: Some("test-sherpa-multi"),
+    kind: Some("transducer"),
+    max_secs: None,
+}];
 
 /// 카탈로그 모델이면 그 항목. `Auto`·`local:` 은 `None`.
 pub fn catalog_entry(m: &VoiceModel) -> Option<&'static CatalogEntry> {
-    CATALOG.iter().find(|e| e.id == m.as_str())
+    entries().find(|e| e.id == m.as_str())
 }
 
 /// 엔진의 카탈로그 모델들(카탈로그 순서). `Auto` 는 전부.
 pub fn catalog_for(engine: VoiceEngine) -> impl Iterator<Item = &'static CatalogEntry> {
-    CATALOG.iter().filter(move |e| engine == VoiceEngine::Auto || e.engine == engine)
+    entries().filter(move |e| engine == VoiceEngine::Auto || e.engine == engine)
 }
 
 /// 내려받을 주소 — 커밋을 고정한다.
@@ -348,7 +365,7 @@ fn complete_in(e: &CatalogEntry, base: &Path) -> bool {
 pub fn entry_for_path(path: &Path) -> Option<&'static CatalogEntry> {
     let name = path.file_name()?.to_str()?;
     let parent = path.parent().and_then(|p| p.file_name()).and_then(|n| n.to_str());
-    CATALOG.iter().find(|e| e.file == name && (e.subdir.is_none() || e.subdir == parent))
+    entries().find(|e| e.file == name && (e.subdir.is_none() || e.subdir == parent))
 }
 
 /// 모델 → 찾아볼 주 파일의 이름(카탈로그·`local:` 모델). `Auto` 는 `None`.
@@ -384,7 +401,8 @@ pub fn model_language(m: &VoiceModel) -> &'static str {
     catalog_entry(m).map(|e| e.language).unwrap_or("ko")
 }
 
-/// 자동 선택의 후보 순서(모든 엔진). GPU 면 Cohere 2.0 → Nano, CPU 면 Nano → Cohere 2.0.
+/// 자동 선택의 후보 순서(모든 엔진). GPU 면 Cohere 2.0 → Qwen3 0.6B → Whisper 구음장애판 → Nano,
+/// CPU 면 Qwen3 0.6B → Nano → Cohere 2.0.
 pub fn auto_order(gpu: bool) -> Vec<VoiceModel> {
     auto_order_for(gpu, VoiceEngine::Auto)
 }
@@ -409,7 +427,7 @@ pub fn uses_gpu(backend: VoiceBackend, any_gpu: bool, any_discrete: bool) -> boo
     }
 }
 
-/// 이 장치에 권장하는 받을 수 있는 모델(모든 엔진) — GPU: Cohere 2.0, CPU: Cohere Nano.
+/// 이 장치에 권장하는 받을 수 있는 모델(모든 엔진) — GPU: Cohere 2.0, CPU: Qwen3-ASR 0.6B.
 pub fn recommended(gpu: bool) -> VoiceModel {
     recommended_for(gpu, VoiceEngine::Auto)
 }
@@ -458,7 +476,7 @@ pub fn local_models(dirs: &[PathBuf]) -> Vec<(VoiceModel, PathBuf)> {
         for ent in rd.flatten() {
             let p = ent.path();
             let Some(name) = p.file_name().and_then(|n| n.to_str()) else { continue };
-            if !p.is_file() || engine_for_file(name).is_none() || CATALOG.iter().any(|e| e.file == name) {
+            if !p.is_file() || engine_for_file(name).is_none() || entries().any(|e| e.file == name) {
                 continue;
             }
             let Some(m) = VoiceModel::local(name) else { continue };
@@ -535,7 +553,7 @@ pub fn install_state(m: &VoiceModel, dirs: &[PathBuf]) -> InstallState {
 /// 주어진 폴더들에 어느 모델이든 하나라도 설치돼 있는가(카탈로그·직접 넣은 파일) — "모델이 없다" 안내 판정용.
 pub fn any_model_installed_in(dirs: &[PathBuf]) -> bool {
     let dirs = dirs.to_vec();
-    CATALOG.iter().any(|e| dirs.iter().any(|d| complete_in(e, d))) || !local_models(&dirs).is_empty()
+    entries().any(|e| dirs.iter().any(|d| complete_in(e, d))) || !local_models(&dirs).is_empty()
 }
 
 /// 여러 파일 모델을 받는 동안 다운로더가 배타 잠금을 쥐는 파일(모델 하위 폴더 안). 파일과 파일 사이에도
@@ -628,7 +646,7 @@ mod tests {
     }
 
     #[test]
-    fn pl_hft_entries_carry_notice_and_stay_out_of_auto() {
+    fn pl_hft_entries_carry_notice() {
         let ids = ["qwen3-asr-0.6b-ko-dysarthria", "whisper-large-v3-turbo-ko-dysarthria"];
         for id in ids {
             let e = catalog_entry(&VoiceModel::parse(id).unwrap()).unwrap();
@@ -637,17 +655,20 @@ mod tests {
             let n = e.notice.unwrap();
             assert!(n.starts_with("[음성인식 모델 및 학습 데이터 출처 고지]"));
             assert!(n.contains(e.repo) && n.contains("aihub.or.kr"));
-            assert!(e.auto_gpu.is_none() && e.auto_cpu.is_none());
-            for gpu in [true, false] {
-                assert!(!auto_order(gpu).iter().any(|m| m.as_str() == id));
-            }
+            // CPU 로는 쓸 수 없을 만큼 느리다 — CPU 자동 후보가 아니다.
+            assert!(e.auto_cpu.is_none());
+            assert!(!auto_order(false).iter().any(|m| m.as_str() == id));
         }
+        // Qwen3 구음장애판은 기본판보다 나빠(육성 9.2% 대 3.8%) GPU 자동 후보도 아니다.
+        assert!(!auto_order(true).iter().any(|m| m.as_str() == ids[0]));
     }
 
     #[test]
     fn engine_filter_and_local_models() {
-        assert_eq!(auto_order_for(true, VoiceEngine::TranscribeCpp), auto_order(true)[..2]);
-        assert_eq!(catalog_for(VoiceEngine::Auto).count(), CATALOG.len());
+        assert_eq!(auto_order_for(true, VoiceEngine::TranscribeCpp), auto_order(true));
+        assert_eq!(catalog_for(VoiceEngine::Auto).count(), CATALOG.len() + TEST_ENTRIES.len());
+        assert_eq!(catalog_for(VoiceEngine::SherpaOnnx).count(), TEST_ENTRIES.len(), "sherpa 카탈로그 모델은 없다");
+        assert_eq!(selectable_engines(), [VoiceEngine::Auto, VoiceEngine::TranscribeCpp]);
         let d = tmp("local");
         std::fs::write(d.join("my-model.GGUF"), b"x").unwrap();
         std::fs::write(d.join(CATALOG[0].file), b"x").unwrap();
@@ -738,15 +759,15 @@ mod tests {
     }
 
     #[test]
-    fn recommended_gpu_cohere2_cpu_nano() {
+    fn recommended_gpu_cohere2_cpu_qwen3() {
+        let q = VoiceModel::catalog("qwen3-asr-0.6b");
+        let w = VoiceModel::catalog("whisper-large-v3-turbo-ko-dysarthria");
         assert_eq!(recommended(true), VoiceModel::CohereTranscribe2);
-        // 0.5.0 의 Cohere 순서가 앞, 그 뒤에 다른 엔진의 자동 후보(Dolphin, Zipformer).
-        let zip = VoiceModel::catalog("zipformer-korean-2024-06-24");
-        let dol = VoiceModel::catalog("dolphin-small-2025-04-02");
-        assert_eq!(auto_order(true), [VoiceModel::CohereTranscribe2, VoiceModel::CohereTranscribe2Nano, dol.clone(), zip.clone()]);
-        assert_eq!(auto_order(false), [VoiceModel::CohereTranscribe2Nano, VoiceModel::CohereTranscribe2, dol.clone(), zip]);
-        assert_eq!(recommended_for(false, VoiceEngine::SherpaOnnx), dol);
-        assert_eq!(recommended(false), VoiceModel::CohereTranscribe2Nano);
+        assert_eq!(recommended(false), q);
+        assert_eq!(auto_order(true), [VoiceModel::CohereTranscribe2, q.clone(), w, VoiceModel::CohereTranscribe2Nano]);
+        assert_eq!(auto_order(false), [q, VoiceModel::CohereTranscribe2Nano, VoiceModel::CohereTranscribe2]);
+        // 자동 후보가 없는 엔진은 그 엔진의 첫 카탈로그 항목
+        assert_eq!(recommended_for(false, VoiceEngine::SherpaOnnx).as_str(), "test-sherpa-multi");
     }
 
     #[test]
@@ -764,7 +785,7 @@ mod tests {
 
     #[test]
     fn multi_file_model_state_and_remove() {
-        let m = VoiceModel::catalog("zipformer-korean-2024-06-24");
+        let m = VoiceModel::catalog("test-sherpa-multi");
         let e = catalog_entry(&m).unwrap();
         let u = tmp("multi");
         let dirs = vec![u.clone()];
@@ -795,7 +816,7 @@ mod tests {
     #[allow(non_snake_case)]
     fn engine_model_reconcile_and_available_recommendation() {
         let (Auto, TranscribeCpp, SherpaOnnx) = (VoiceEngine::Auto, VoiceEngine::TranscribeCpp, VoiceEngine::SherpaOnnx);
-        let zip = VoiceModel::catalog("zipformer-korean-2024-06-24");
+        let zip = VoiceModel::catalog("test-sherpa-multi");
         let c2 = VoiceModel::CohereTranscribe2;
         assert_eq!(model_for_engine(SherpaOnnx, &c2), VoiceModel::Auto);
         assert_eq!(model_for_engine(TranscribeCpp, &c2), c2);
@@ -803,9 +824,10 @@ mod tests {
         assert_eq!(engine_for_model(TranscribeCpp, &zip), SherpaOnnx);
         assert_eq!(engine_for_model(Auto, &zip), Auto);
         assert_eq!(engine_for_model(SherpaOnnx, &VoiceModel::Auto), SherpaOnnx);
-        let dol = VoiceModel::catalog("dolphin-small-2025-04-02");
-        assert_eq!(recommended_available(false, Auto, |e| e == SherpaOnnx), dol);
-        assert_eq!(recommended_available(false, Auto, |e| e == TranscribeCpp), VoiceModel::CohereTranscribe2Nano);
-        assert_eq!(recommended_available(false, SherpaOnnx, |e| e == TranscribeCpp), dol, "후보가 없으면 엔진 추천");
+        let q = VoiceModel::catalog("qwen3-asr-0.6b");
+        // sherpa 만 있는 설치본: sherpa 자동 후보가 없으니 전체 추천으로 내려간다
+        assert_eq!(recommended_available(false, Auto, |e| e == SherpaOnnx), q);
+        assert_eq!(recommended_available(false, Auto, |e| e == TranscribeCpp), q);
+        assert_eq!(recommended_available(false, SherpaOnnx, |e| e == TranscribeCpp), zip, "후보가 없으면 엔진 추천");
     }
 }

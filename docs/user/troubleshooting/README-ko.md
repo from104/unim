@@ -851,7 +851,7 @@ unim-cli voice model list     # 받지 않음 / 받다 멈춤 / 설치됨
 ls -lh ~/.local/share/unim/models/
 ```
 
-**해결**: 막대를 누르면 설정 앱이 열린다(또는 설정 앱의 「음성 입력 → 인식 모델 파일」). 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 cohere-transcribe-2.0-nano 를 「받기…」 하고, 동의창을 읽은 뒤 「받기」를 누른다. 터미널이면 `unim-cli voice model download <id>` 다. 자세한 절차는 [사용자 매뉴얼 — 인식 모델 받기](../user-guide/README-ko.md#인식-모델-받기)에 있다. 다 받으면 음성 서비스가 알아서 다시 시작되니 음성 입력을 다시 켜면 된다.
+**해결**: 막대를 누르면 설정 앱이 열린다(또는 설정 앱의 「음성 입력 → 인식 모델 파일」). 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 qwen3-asr-0.6b 를 「받기…」 하고, 동의창을 읽은 뒤 「받기」를 누른다. 터미널이면 `unim-cli voice model download <id>` 다. 자세한 절차는 [사용자 매뉴얼 — 인식 모델 받기](../user-guide/README-ko.md#인식-모델-받기)에 있다. 다 받으면 음성 서비스가 알아서 다시 시작되니 음성 입력을 다시 켜면 된다.
 
 받기가 실패할 때는 오류 문구로 가른다.
 
@@ -873,7 +873,7 @@ ls -lh ~/.local/share/unim/models/
 
 **증상**: 음성 입력을 켰더니 음성 막대에 「음성 모델이 없어요 / 눌러서 설정에서 받기」가 뜬다. 또는 모델을 받다가 오류가 난다.
 
-**해결**: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「음성 입력」 페이지의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 cohere-transcribe-2.0-nano 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 [사용자 매뉴얼 — 음성 입력 (Windows)](../user-guide/README-ko.md#음성-입력-windows)에 있다. (0.5.1 부터는 `unim-cli voice model download <id>` 로도 받을 수 있다.)
+**해결**: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「음성 입력」 페이지의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 qwen3-asr-0.6b 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 [사용자 매뉴얼 — 음성 입력 (Windows)](../user-guide/README-ko.md#음성-입력-windows)에 있다. (0.5.1 부터는 `unim-cli voice model download <id>` 로도 받을 수 있다.)
 
 받기가 실패하면 설정 앱이 아래 문구를 보여 준다. 뜻은 리눅스와 같다.
 

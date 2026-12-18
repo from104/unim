@@ -49,7 +49,7 @@ fn h(key: &str) -> String {
 
 /// `voice-engine` 도움말 — 엔진 이름은 코어 엔진 표에서 채운다(엔진을 더해도 번역문을 고치지 않게).
 fn voice_engine_help() -> String {
-    let engines: Vec<&str> = unim::config::VoiceEngine::ALL
+    let engines: Vec<&str> = unim::voice_models::selectable_engines()
         .iter()
         .filter(|e| **e != unim::config::VoiceEngine::Auto)
         .map(|e| e.as_str())
@@ -2030,10 +2030,10 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
         }
         // 음성 인식 엔진 — 값 검증 후 저장. 모델 자동 선택이 이 엔진의 모델로 좁혀진다.
         ConfigKey::VoiceEngine => {
-            let engine = unim::config::VoiceEngine::parse(value)
+            let engine = unim::config::VoiceEngine::parse_selectable(value)
                 .ok_or_else(|| {
                     let allowed: Vec<&str> =
-                        unim::config::VoiceEngine::ALL.iter().map(|e| e.as_str()).collect();
+                        unim::voice_models::selectable_engines().iter().map(|e| e.as_str()).collect();
                     t!("voice_engine_invalid", value = value, allowed = allowed.join(", "))
                         .to_string()
                 })?;

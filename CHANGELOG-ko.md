@@ -11,6 +11,9 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 ### 변경됨
 
 - 음성 인식 엔진 등록 목록·모델 카탈로그·VAD·후처리·모델 받기를 새 크레이트 `unim-asr` 로 분리. UNIM 설정·D-Bus·IME 에 기대지 않아 다른 앱도 같은 엔진·카탈로그를 쓴다. 코어 `unim::config`·`unim::voice_models` 경로와 설정 값, `unim-voice` 동작은 그대로
+- 음성 인식 모델 카탈로그를 다섯 개로 정리: Cohere Transcribe 2.0·Nano·Qwen3-ASR 0.6B(새로 추가, Q8_0 약 850MB)·Qwen3 구음장애판·Whisper 구음장애판. 실제 음성 평가에서 인식률이 낮았던 Zipformer Korean·Dolphin small 제외. 이미 받은 두 모델의 파일은 모델 폴더에 남으므로 필요 없으면 직접 지운다
+- 음성 모델 자동 선택 순서 변경: GPU 는 Cohere 2.0 → Qwen3-ASR 0.6B → Whisper 구음장애판 → Nano, CPU 는 Qwen3-ASR 0.6B → Nano → Cohere 2.0. CPU 권장 모델이 Nano 에서 Qwen3-ASR 0.6B 로 바뀜
+- 고를 모델이 없는 음성 인식 엔진(지금 sherpa-onnx)을 설정 앱·CLI 의 엔진 목록에서 숨김. 엔진 자체는 그대로 둔다
 
 ## [0.5.1] 2026-12-16
 

@@ -433,7 +433,7 @@ help_ck_voice_bar_visible: "Show the small always-on voice bar (true, false. Def
 help_ck_voice_beep: "Beep when voice input starts/stops (true, false. Default true)"
 help_ck_voice_microphone: "Voice input microphone device name (empty = system default; names from pactl list short sources)"
 help_ck_voice_backend: "Voice input compute device (auto = dedicated GPU first, CPU if none or integrated only / gpu / cpu. Default auto)"
-help_ck_voice_model: "Voice recognition model (auto = Cohere 2.0 on GPU, Cohere Nano on CPU / an id from `unim-cli voice model list` / local:<name of a file placed in the model folder>. Default auto; auto is used if the file is missing)"
+help_ck_voice_model: "Voice recognition model (auto = Cohere 2.0 on GPU, Qwen3-ASR 0.6B on CPU / an id from `unim-cli voice model list` / local:<name of a file placed in the model folder>. Default auto; auto is used if the file is missing)"
 help_ck_voice_engine: "Voice recognition engine (auto = all engines / %{engines}. Narrows automatic model choice to that engine. Default auto)"
 help_ck_voice_key_interrupt: "Behaviour when you type a key while voice input is listening (stop = stop and drop the unfinished part, continue = keep listening. Default stop)"
 help_ck_auto_english: "Enable auto English mode (true, false)"

@@ -852,7 +852,7 @@ unim-cli voice model list     # not downloaded / interrupted / installed
 ls -lh ~/.local/share/unim/models/
 ```
 
-**Fix**: clicking the bar opens the settings app (or open it and go to "Voice input", "Recognition model files"). Press "Download…" on cohere-transcribe-2.0 if you have a graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics, read the consent dialog, and confirm. In a terminal, use `unim-cli voice model download <id>`. Details are in the [user guide: Getting a recognition model](../user-guide/README.md#getting-a-recognition-model). When the download finishes the voice service restarts by itself, so just turn voice input on again.
+**Fix**: clicking the bar opens the settings app (or open it and go to "Voice input", "Recognition model files"). Press "Download…" on cohere-transcribe-2.0 if you have a graphics card, or qwen3-asr-0.6b if you only have a CPU or integrated graphics, read the consent dialog, and confirm. In a terminal, use `unim-cli voice model download <id>`. Details are in the [user guide: Getting a recognition model](../user-guide/README.md#getting-a-recognition-model). When the download finishes the voice service restarts by itself, so just turn voice input on again.
 
 If the download fails, match the error message:
 
@@ -874,7 +874,7 @@ Note: downloaded files live in `~/.local/share/unim/models/`, and a file with th
 
 **Symptom**: you turn voice input on and the voice bar says "No voice model yet / Click to download in Settings" (「음성 모델이 없어요 / 눌러서 설정에서 받기」 on a Korean system). Or a model download ends with an error.
 
-**Fix**: click the bar to open the settings app (or open it yourself), go to the Voice Input page, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). (Since 0.5.1 `unim-cli voice model download <id>` also works on Windows.)
+**Fix**: click the bar to open the settings app (or open it yourself), go to the Voice Input page, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or qwen3-asr-0.6b if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). (Since 0.5.1 `unim-cli voice model download <id>` also works on Windows.)
 
 If the download fails, the settings app shows one of the messages below. They mean the same as on Linux.
 

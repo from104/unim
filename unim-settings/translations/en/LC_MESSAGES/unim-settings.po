@@ -1105,14 +1105,14 @@ msgstr "The GPU cannot be used (no GPU, or this unim-voice build has no GPU supp
 msgid "인식 모델"
 msgstr "Recognition model"
 
-msgid "자동 (GPU: Cohere 2.0 · CPU: Cohere Nano)"
-msgstr "Auto (GPU: Cohere 2.0, CPU: Cohere Nano)"
+msgid "자동 (GPU: Cohere 2.0 · CPU: Qwen3 0.6B)"
+msgstr "Auto (GPU: Cohere 2.0, CPU: Qwen3 0.6B)"
 
 msgid "Cohere 2.0 (GPU 권장 · 정확도 우선)"
 msgstr "Cohere 2.0 (recommended for GPU · most accurate)"
 
-msgid "Cohere Nano (CPU 권장 · 가볍고 빠름)"
-msgstr "Cohere Nano (recommended for CPU · light and fast)"
+msgid "Cohere Nano (가장 가볍고 빠름)"
+msgstr "Cohere Nano (lightest and fastest)"
 
 msgid "모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 있는 모델 중에서 고릅니다. 모델은 아래에서 받거나, 이 폴더에 GGUF 파일을 직접 넣어 고를 수 있어요."
 msgstr "Models are files in ~/.local/share/unim/models/ (Windows: %LOCALAPPDATA%\\unim\\models\\). If the chosen file is missing, one of the available models is picked. Download models below, or place a GGUF file in this folder to choose it."
@@ -1174,8 +1174,8 @@ msgstr "Recommended"
 msgid "GPU 권장 · 정확도 우선"
 msgstr "Recommended for GPU · most accurate"
 
-msgid "CPU 권장 · 가볍고 빠름"
-msgstr "Recommended for CPU · light and fast"
+msgid "CPU 에 알맞음"
+msgstr "Suits a CPU"
 
 msgid "받지 않음"
 msgstr "Not downloaded"

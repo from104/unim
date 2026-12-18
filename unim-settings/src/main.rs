@@ -400,7 +400,7 @@ fn voice_model_label(ui: &SettingsWindow, m: &unim::config::VoiceModel) -> slint
     use unim::voice_models::{catalog_entry, Fit};
     let tr = ui.global::<Tr>();
     if m.is_auto() {
-        // 엔진을 골랐으면 그 엔진 안에서의 자동이다 — 「GPU: Cohere 2.0 · CPU: Nano」는 모든 엔진일 때만 맞다.
+        // 엔진을 골랐으면 그 엔진 안에서의 자동이다 — 「GPU: Cohere 2.0 · CPU: Qwen3 0.6B」는 모든 엔진일 때만 맞다.
         return match voice_engine_from_index(ui.get_voice_engine_index()) {
             unim::config::VoiceEngine::Auto => tr.get_voice_model_auto(),
             _ => tr.get_voice_model_auto_engine(),
@@ -426,11 +426,12 @@ fn voice_model_label(ui: &SettingsWindow, m: &unim::config::VoiceModel) -> slint
     }
 }
 
-/// `engine.voice.engine` → 인식 엔진 콤보(순서: `VoiceEngine::ALL`, 첫 칸 자동).
+/// `engine.voice.engine` → 인식 엔진 콤보(순서: `selectable_engines`, 첫 칸 자동). 고를 모델이 없는 엔진은
+/// 빠지고, 그런 엔진이 설정돼 있으면 자동 칸을 가리킨다(저장하면 자동이 된다).
 fn push_voice_engine_to_ui(ui: &SettingsWindow, engine: unim::config::VoiceEngine) {
-    use unim::config::VoiceEngine;
     let tr = ui.global::<Tr>();
-    let labels: Vec<slint::SharedString> = VoiceEngine::ALL
+    let engines = unim::voice_models::selectable_engines();
+    let labels: Vec<slint::SharedString> = engines
         .iter()
         .map(|e| match unim::voice_models::engine_info(*e) {
             Some(i) if voice_engine_available(*e) => i.title.into(),
@@ -439,14 +440,14 @@ fn push_voice_engine_to_ui(ui: &SettingsWindow, engine: unim::config::VoiceEngin
         })
         .collect();
     ui.set_voice_engine_options(string_model(labels));
-    ui.set_voice_engine_index(VoiceEngine::ALL.iter().position(|e| *e == engine).unwrap_or(0) as i32);
+    ui.set_voice_engine_index(engines.iter().position(|e| *e == engine).unwrap_or(0) as i32);
 }
 
 /// 인식 엔진 콤보 인덱스 → 설정 값.
 fn voice_engine_from_index(i: i32) -> unim::config::VoiceEngine {
     usize::try_from(i)
         .ok()
-        .and_then(|i| unim::config::VoiceEngine::ALL.get(i).copied())
+        .and_then(|i| unim::voice_models::selectable_engines().get(i).copied())
         .unwrap_or_default()
 }
 
@@ -2768,11 +2769,11 @@ mod tests {
         let c = voice_model_choices(VoiceEngine::Auto, &[], &gone, all);
         assert_eq!(c.last(), Some(&gone));
         // 설치본에 없는 엔진의 모델은 빠진다(지금 고른 값이면 끝에 남는다)
-        let zip = VoiceModel::catalog("zipformer-korean-2024-06-24");
-        let tc = |e| e == VoiceEngine::TranscribeCpp;
-        assert!(!voice_model_choices(VoiceEngine::Auto, &[], &VoiceModel::Auto, tc).contains(&zip));
-        assert_eq!(voice_model_choices(VoiceEngine::Auto, &[], &zip, tc).last(), Some(&zip));
-        for (i, e) in VoiceEngine::ALL.iter().enumerate() {
+        let nano = VoiceModel::CohereTranscribe2Nano;
+        let sherpa_only = |e| e == VoiceEngine::SherpaOnnx;
+        assert!(!voice_model_choices(VoiceEngine::Auto, &[], &VoiceModel::Auto, sherpa_only).contains(&nano));
+        assert_eq!(voice_model_choices(VoiceEngine::Auto, &[], &nano, sherpa_only).last(), Some(&nano));
+        for (i, e) in unim::voice_models::selectable_engines().iter().enumerate() {
             assert_eq!(voice_engine_from_index(i as i32), *e);
         }
         assert_eq!(voice_engine_from_index(-1), VoiceEngine::Auto);

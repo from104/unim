@@ -40,6 +40,8 @@ fn resolve_for_in(
     compiled: &[VoiceEngine],
 ) -> Result<(PathBuf, VoiceModel), String> {
     let runnable = |m: &VoiceModel| model_engine(m).is_some_and(|e| compiled.contains(&e));
+    // 고를 모델이 없는 엔진(예: 옛 설정의 sherpa-onnx, `--engine` 인자)은 모든 엔진으로 넓힌다.
+    let engine = if unim::voice_models::selectable_engines().contains(&engine) { engine } else { VoiceEngine::Auto };
     if let Some(p) = explicit {
         return if p.is_file() {
             Ok((p.to_path_buf(), VoiceModel::Auto))
@@ -186,24 +188,18 @@ mod tests {
 
     #[test]
     fn engine_missing_from_build_is_skipped() {
-        let d = tmp("nosherpa");
+        // sherpa-onnx 만 든 빌드(카탈로그에 sherpa 모델은 없다): transcribe.cpp 모델은 자동으로도 못 박아도 못 쓴다.
+        const SHERPA_ONLY: &[VoiceEngine] = &[VoiceEngine::SherpaOnnx];
+        let d = tmp("notc");
         let dirs = vec![d.clone()];
-        let zip = VoiceModel::catalog("zipformer-korean-2024-06-24");
-        let e = unim::voice_models::catalog_entry(&zip).unwrap();
-        let zd = unim::voice_models::entry_dir(e, &d);
-        std::fs::create_dir_all(&zd).unwrap();
-        touch(&zd, e.file);
-        for f in e.extra_files {
-            touch(&zd, f.name);
-        }
-        // sherpa 가 있으면 자동으로도, 못 박아도 잡힌다
-        assert_eq!(resolve_for_in(None, &VoiceModel::Auto, VoiceEngine::Auto, false, &dirs, ALL).unwrap().1, zip);
-        assert_eq!(resolve_for_in(None, &zip, VoiceEngine::Auto, false, &dirs, ALL).unwrap().1, zip);
-        // 없는 빌드: 자동 후보에서 빠지고, 못 박은 것도 다른 모델로 내려간다
-        assert!(resolve_for_in(None, &VoiceModel::Auto, VoiceEngine::Auto, false, &dirs, TC_ONLY).is_err());
         touch(&d, NANO_MODEL);
-        let r = resolve_for_in(None, &zip, VoiceEngine::Auto, false, &dirs, TC_ONLY).unwrap();
-        assert_eq!(r.1, VoiceModel::CohereTranscribe2Nano);
+        assert_eq!(resolve_for_in(None, &VoiceModel::Auto, VoiceEngine::Auto, false, &dirs, ALL).unwrap().1, VoiceModel::CohereTranscribe2Nano);
+        assert!(resolve_for_in(None, &VoiceModel::Auto, VoiceEngine::Auto, false, &dirs, SHERPA_ONLY).is_err());
+        assert!(resolve_for_in(None, &VoiceModel::CohereTranscribe2Nano, VoiceEngine::Auto, false, &dirs, SHERPA_ONLY).is_err());
+        // transcribe.cpp 만 든 빌드는 그대로 잡는다
+        assert_eq!(resolve_for_in(None, &VoiceModel::Auto, VoiceEngine::Auto, false, &dirs, TC_ONLY).unwrap().1, VoiceModel::CohereTranscribe2Nano);
+        // 옛 설정의 sherpa-onnx 엔진(모델이 빠짐)은 모든 엔진으로 넓혀 잡는다
+        assert_eq!(resolve_for_in(None, &VoiceModel::Auto, VoiceEngine::SherpaOnnx, false, &dirs, ALL).unwrap().1, VoiceModel::CohereTranscribe2Nano);
         let _ = std::fs::remove_dir_all(&d);
     }
 }

@@ -304,7 +304,7 @@ export global Tr {
     out property <string> voice-backend-gpu: @tr("GPU");
     out property <string> voice-backend-cpu: @tr("CPU");
     // 음성 인식 모델 콤보 — main.rs 가 voice-model-options 모델로 주입.
-    out property <string> voice-model-auto: @tr("자동 (GPU: Cohere 2.0 · CPU: Cohere Nano)");
+    out property <string> voice-model-auto: @tr("자동 (GPU: Cohere 2.0 · CPU: Qwen3 0.6B)");
     out property <string> voice-engine-auto: @tr("자동 (모든 엔진)");
     out property <string> voice-model-auto-engine: @tr("자동 (이 엔진에서)");
     out property <string> voice-engine-missing: @tr("{0} (설치 안 됨)", "{0}");
@@ -312,7 +312,7 @@ export global Tr {
     out property <string> voice-model-local: @tr("{0} (직접 넣은 파일)", "{0}");
     out property <string> voice-model-fit-dysarthria: @tr("구음장애 음성에 맞춤");
     out property <string> voice-model-cohere2: @tr("Cohere 2.0 (GPU 권장 · 정확도 우선)");
-    out property <string> voice-model-cohere: @tr("Cohere Nano (CPU 권장 · 가볍고 빠름)");
+    out property <string> voice-model-cohere: @tr("Cohere Nano (가장 가볍고 빠름)");
     out property <string> voice-model-desc: @tr("모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 있는 모델 중에서 고릅니다. 모델은 아래에서 받거나, 이 폴더에 GGUF 파일을 직접 넣어 고를 수 있어요.");
     // ── 음성 인식 모델 파일 받기 — {0}·{1} 은 Rust 가 채우는 자리표시(번역에서도 그대로 둔다) ──
     out property <string> voice-models-title: @tr("인식 모델 파일");
@@ -321,7 +321,7 @@ export global Tr {
     out property <string> voice-models-need-package: @tr("음성 입력 패키지(unim-voice)를 설치하면 받을 수 있어요.");
     out property <string> voice-model-chip: @tr("권장");
     out property <string> voice-model-fit-gpu: @tr("GPU 권장 · 정확도 우선");
-    out property <string> voice-model-fit-cpu: @tr("CPU 권장 · 가볍고 빠름");
+    out property <string> voice-model-fit-cpu: @tr("CPU 에 알맞음");
     out property <string> voice-state-missing: @tr("받지 않음");
     out property <string> voice-state-partial: @tr("받다 멈춤 ({0}%)", "{0}");
     out property <string> voice-state-downloading: @tr("{0}% · {1} / {2}", "{0}", "{1}", "{2}");

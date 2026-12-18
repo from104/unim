@@ -331,7 +331,8 @@ mod tests {
         assert!(downloadable_id("cohere-transcribe-2.0").is_some());
         assert!(downloadable_id("cohere-transcribe-2.0-nano").is_some());
         assert!(downloadable_id("Cohere-Transcribe-2.0").is_some());
-        for bad in ["auto", "", "whisper-turbo", "qwen3-asr-0.6b", "nope"] {
+        assert!(downloadable_id("qwen3-asr-0.6b").is_some());
+        for bad in ["auto", "", "whisper-turbo", "zipformer-korean-2024-06-24", "dolphin-small-2025-04-02", "nope"] {
             assert!(downloadable_id(bad).is_none(), "{bad}");
         }
     }

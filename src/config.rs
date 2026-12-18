@@ -762,7 +762,7 @@ pub struct VoiceConfig {
     #[serde(default)]
     pub engine: VoiceEngine,
 
-    /// 음성 인식 모델 (기본 `auto` = GPU 면 Cohere Transcribe 2.0, CPU 면 Cohere Nano).
+    /// 음성 인식 모델 (기본 `auto` = GPU 면 Cohere Transcribe 2.0, CPU 면 Qwen3-ASR 0.6B).
     /// 카탈로그 id 나 `local:<파일 이름>`(사용자 폴더에 직접 넣은 파일)을 쓸 수 있다.
     ///
     /// 값이 바뀌면 `backend` 와 같이 데몬이 음성 서비스에 `Quit` 을 보낸다. 고른 모델 파일이
@@ -2514,7 +2514,14 @@ engine:
 
     #[test]
     fn voice_model_old_ids_load_as_auto_keeping_other_keys() {
-        for old in ["whisper-turbo", "qwen3-asr-0.6b", "whisper-turbo-ko-dys", "qwen3-asr-0.6b-ko-dys"] {
+        // qwen3-asr-0.6b 는 0.5.0 에서 빠졌다가 같은 기본판으로 다시 들어와 그대로 읽힌다(아래).
+        for old in [
+            "whisper-turbo",
+            "whisper-turbo-ko-dys",
+            "qwen3-asr-0.6b-ko-dys",
+            "zipformer-korean-2024-06-24",
+            "dolphin-small-2025-04-02",
+        ] {
             let y = format!(
                 "engine:\n  voice:\n    model: {old}\n    backend: cpu\n    bar_visible: false\n    key_interrupt: continue\n    toggle_keys: [\"Super+F10\"]\n"
             );
@@ -2525,6 +2532,11 @@ engine:
             assert_eq!(c.engine.voice.key_interrupt, VoiceKeyInterrupt::Continue, "{old}");
             assert_eq!(c.engine.voice.toggle_keys, vec!["Super+F10".to_string()], "{old}");
         }
+        // 모델이 빠진 엔진은 자동으로 읽는다(2026-12-19 Zipformer·Dolphin 제외 뒤 sherpa-onnx)
+        let c: Config = serde_yaml::from_str("engine:\n  voice:\n    engine: sherpa-onnx\n").unwrap();
+        assert_eq!(c.engine.voice.engine, VoiceEngine::Auto);
+        let c: Config = serde_yaml::from_str("engine:\n  voice:\n    model: qwen3-asr-0.6b\n").unwrap();
+        assert_eq!(c.engine.voice.model.as_str(), "qwen3-asr-0.6b");
     }
 
     /// 키 입력 시 동작: 기본 Stop, 레거시→Stop, 라운드트립, 알 수 없는 값은 Stop.
