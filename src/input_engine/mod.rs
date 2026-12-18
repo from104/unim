@@ -128,7 +128,7 @@ pub(crate) fn build_korean_context(
         Ok(p) => p,
         Err(e) => {
             eprintln!(
-                "[UNIM] 프로필 '{}' inherits 해석 실패: {e} → enum 경로로 폴백",
+                "[UNIM] 프로필 '{}' 상속 해석·검증 실패: {e} → enum 경로로 폴백",
                 name
             );
             return HangulInputContext::new(fallback_type);
@@ -177,6 +177,36 @@ mod tests {
     use super::test_helpers::create_test_engine;
     use crate::config::{Config, InputCategory};
     use crate::keycode::{KeyCode, ModifierState};
+
+    /// 내장 두벌식 순아래: 상속한 2bulstd 겹모음·겹받침과 noshift 규칙이 함께 조합된다.
+    /// 설정의 active_rule_sets 로 noshift 를 끄면 쌍초성 규칙만 빠지고 자판은 그대로다.
+    #[test]
+    fn build_context_2bul_noshift_combines_inherited_and_noshift_rules() {
+        use crate::hangul::jamo::{Cho, JamoEnum, Jung};
+        let reg = crate::keystroke::profile::ProfileRegistry::builtin_only();
+        let mut config = Config::default();
+        config.engine.korean.layout = "ko_2bul_noshift".to_string();
+        let feed = |ctx: &mut crate::hangul::input_context::HangulInputContext, js: &[JamoEnum]| {
+            for j in js {
+                ctx.process_jamo(*j);
+            }
+            ctx.commit();
+            let s = ctx.get_committed().to_string();
+            ctx.clear_committed();
+            s
+        };
+        let mut ctx = super::build_korean_context(&reg, &config, super::ComposerType::TwoBul);
+        let g = JamoEnum::Cho(Cho::G);
+        assert_eq!(feed(&mut ctx, &[g, g, JamoEnum::Jung(Jung::O)]), "꼬");
+        assert_eq!(feed(&mut ctx, &[g, JamoEnum::Jung(Jung::O), JamoEnum::Jung(Jung::A)]), "과");
+        assert_eq!(feed(&mut ctx, &[g, JamoEnum::Jung(Jung::YEO), JamoEnum::Jung(Jung::I)]), "계");
+        assert_eq!(feed(&mut ctx, &[g, JamoEnum::Jung(Jung::YA), JamoEnum::Jung(Jung::I)]), "걔");
+
+        config.engine.korean.active_rule_sets = Some(vec![]);
+        let mut off = super::build_korean_context(&reg, &config, super::ComposerType::TwoBul);
+        assert_eq!(feed(&mut off, &[g, JamoEnum::Jung(Jung::O), JamoEnum::Jung(Jung::A)]), "과");
+        assert_ne!(feed(&mut off, &[g, g, JamoEnum::Jung(Jung::O)]), "꼬");
+    }
 
     #[test]
     fn test_engine_creation() {

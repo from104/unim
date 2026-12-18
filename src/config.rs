@@ -158,17 +158,19 @@ pub type KoreanLayout = String;
 
 /// 내장 한국어 자판의 정식 이름(레지스트리 키).
 pub const KOREAN_LAYOUT_DUBEOLSIK: &str = "ko_2bulstd";
+pub const KOREAN_LAYOUT_DUBEOLSIK_NOSHIFT: &str = "ko_2bul_noshift";
 pub const KOREAN_LAYOUT_SEBEOLSIK_390: &str = "ko_3bul390";
 pub const KOREAN_LAYOUT_SEBEOLSIK_391: &str = "ko_3bul391";
 pub const KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT: &str = "ko_3bul_noshift";
 
-/// 내장 한국어 자판 4종(이관 시점 기준). 표시용·CLI 나열 등에 사용.
+/// 내장 한국어 자판(안마태 제외 5종). 표시용·CLI 나열·Windows 폴백 설정창·C API 에 사용.
 ///
 /// 0.2.0+: 쿼티형 세벌식(`ko_3bul_qwerty`)은 빌트인에서 제거되어 연구 자료로만
 /// 보존된다. 사용자가 직접 사용하려면 `docs/references/keymaps/ko_3bul_qwerty.json`
 /// 을 `~/.config/unim/layouts/`에 복사.
 pub const KOREAN_LAYOUT_BUILTINS: &[&str] = &[
     KOREAN_LAYOUT_DUBEOLSIK,
+    KOREAN_LAYOUT_DUBEOLSIK_NOSHIFT,
     KOREAN_LAYOUT_SEBEOLSIK_390,
     KOREAN_LAYOUT_SEBEOLSIK_391,
     KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT,
@@ -181,6 +183,7 @@ pub const KOREAN_LAYOUT_BUILTINS: &[&str] = &[
 pub fn normalize_korean_layout_name(raw: &str) -> String {
     match raw {
         "Dubeolsik" | "2bul" | "2bulstd" => KOREAN_LAYOUT_DUBEOLSIK.to_string(),
+        "2bul_noshift" => KOREAN_LAYOUT_DUBEOLSIK_NOSHIFT.to_string(),
         "Sebeolsik390" | "390" | "3bul390" => KOREAN_LAYOUT_SEBEOLSIK_390.to_string(),
         "Sebeolsik391" | "391" | "3bul391" => KOREAN_LAYOUT_SEBEOLSIK_391.to_string(),
         "SebeolsikNoShift" | "noshift" | "3bul_noshift" => {
@@ -214,6 +217,7 @@ pub fn is_sebeolsik_layout(name: &str) -> bool {
 pub fn korean_layout_display_name(name: &str) -> &'static str {
     match normalize_korean_layout_name(name).as_str() {
         KOREAN_LAYOUT_DUBEOLSIK => "두벌식 표준",
+        KOREAN_LAYOUT_DUBEOLSIK_NOSHIFT => "두벌식 순아래",
         KOREAN_LAYOUT_SEBEOLSIK_390 => "세벌식 390",
         KOREAN_LAYOUT_SEBEOLSIK_391 => "세벌식 최종",
         KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT => "세벌식 순아래",
@@ -3184,8 +3188,14 @@ word_commit: false
     #[test]
     fn test_korean_layout_builtins() {
         let all = KOREAN_LAYOUT_BUILTINS;
-        assert_eq!(all.len(), 4);
+        assert_eq!(all.len(), 5);
         assert!(all.contains(&"ko_2bulstd"));
+        assert!(all.contains(&"ko_2bul_noshift"));
+        assert_eq!(normalize_korean_layout_name("2bul_noshift"), "ko_2bul_noshift");
+        assert_eq!(korean_layout_display_name("ko_2bul_noshift"), "두벌식 순아래");
+        // "noshift" 는 세벌식 순아래 별칭. 두벌식 순아래를 세벌식으로 보면 안 된다.
+        assert!(!is_sebeolsik_layout("ko_2bul_noshift"));
+        assert!(!is_sebeolsik_layout("2bul_noshift"));
         assert!(all.contains(&"ko_3bul390"));
         assert!(all.contains(&"ko_3bul391"));
         assert!(all.contains(&"ko_3bul_noshift"));

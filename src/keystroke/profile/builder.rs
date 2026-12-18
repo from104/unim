@@ -305,6 +305,31 @@ pub fn build_combined_jamo_map(profile: &LayoutProfile) -> Result<CombinedJamoMa
     Ok(map)
 }
 
+/// 홑자음과 그 된소리 쌍자음. 모음 끌어오기는 이 다섯 쌍만 대상으로 한다.
+const STANDARD_DOUBLES: [(Cho, Cho); 5] = [
+    (Cho::G, Cho::GG),
+    (Cho::D, Cho::DD),
+    (Cho::B, Cho::BB),
+    (Cho::S, Cho::SS),
+    (Cho::J, Cho::JJ),
+];
+
+/// 조합 맵에서 모음 끌어오기 대상 자음 X — `X+X=XX` 조합이 있는 홑자음들.
+///
+/// `XX` 는 X 의 된소리 쌍자음이어야 한다(ㄱ+ㄱ=ㅋ 같은 다른 결과는 대상 아님).
+/// 결과는 `(X, XX)` 쌍, 초성 코드 순.
+pub fn vowel_pull_targets(map: &CombinedJamoMap) -> Vec<(Cho, Cho)> {
+    let mut v: Vec<(Cho, Cho)> = STANDARD_DOUBLES
+        .iter()
+        .copied()
+        .filter(|&(x, xx)| {
+            map.get(&(JamoEnum::Cho(x), JamoEnum::Cho(x))) == Some(&JamoEnum::Cho(xx))
+        })
+        .collect();
+    v.sort_by_key(|(a, _)| *a as u32);
+    v
+}
+
 fn build_from_block(block: &CombinationsBlock) -> Result<CombinedJamoMap, BuildError> {
     let mut m = CombinedJamoMap::new();
     for t in &block.cho {
