@@ -8,6 +8,14 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ## [Unreleased]
 
+### 변경됨
+
+- 설정·키맵 스튜디오·타자 연습의 Slint 를 1.12.1 에서 1.19.1 로 올림. 빌드에 필요한 Rust 하한이 1.95 로 올라감(워크스페이스 `rust-version`, deb·rpm 빌드 검사)
+
+### 수정됨
+
+- 접근성(AT-SPI) 버스 소켓이 없으면 설정·키맵 스튜디오·타자 연습이 `accesskit_unix` 패닉으로 시작하자마자 죽던 문제 해결. 이제 접근성 연결 없이 뜸
+
 ## [0.5.1] 2026-12-16
 
 ### 추가됨

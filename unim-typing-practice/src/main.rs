@@ -64,7 +64,7 @@ fn main() -> Result<(), slint::PlatformError> {
             // Esc: 도움말이면 닫고, 아니면 창을 닫는다. F1: 도움말.
             use i_slint_backend_winit::winit::event::{ElementState, WindowEvent};
             use i_slint_backend_winit::winit::keyboard::{Key, NamedKey};
-            use i_slint_backend_winit::{WinitWindowAccessor, WinitWindowEventResult};
+            use i_slint_backend_winit::{EventResult as WinitWindowEventResult, WinitWindowAccessor};
             let weak = win.as_weak();
             win.window().on_winit_window_event(move |_, ev| {
                 let WindowEvent::KeyboardInput { event, .. } = ev else {

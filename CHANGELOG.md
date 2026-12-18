@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+### Changed
+
+- Slint for the settings app, keymap studio, and typing practice moves from 1.12.1 to 1.19.1. Building UNIM now needs Rust 1.95 or later (workspace `rust-version` and the deb/rpm build checks).
+
+### Fixed
+
+- The settings app, keymap studio, and typing practice no longer abort at startup with an `accesskit_unix` panic when the accessibility (AT-SPI) bus socket is missing. They start without the accessibility connection.
+
 ## [0.5.1] 2026-12-16
 
 ### Added
