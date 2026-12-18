@@ -136,6 +136,7 @@ impl KeyMeta {
     pub fn to_jamo_meta(&self) -> crate::hangul::composer::JamoMeta {
         crate::hangul::composer::JamoMeta {
             vowel_combine_head: self.vowel_combine_head.unwrap_or(true),
+            ..Default::default()
         }
     }
 }

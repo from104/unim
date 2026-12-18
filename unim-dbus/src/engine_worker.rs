@@ -387,13 +387,15 @@ fn is_mid_composition(engine: &InputEngine) -> bool {
 fn korean_context_fingerprint(config: &Config) -> String {
     let k = &config.engine.korean;
     format!(
-        "{}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{:?}",
+        "{}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{}|{:?}",
         k.effective_layout_name(),
         k.active_rule_sets,
         k.bidirectional_combine,
         k.chord_window_ms,
         k.commit_unit,
         k.word_mode_apps,
+        // 끌어오기 늘여쓰기 되돌리기 — 엔진 컨텍스트 생성 시 주입되므로 지문에 포함.
+        k.vowel_pull.stretch_cancel,
         // 영어 자판은 한국어 키맵 생성(`create_keyboard_map`)의 짝이므로 함께 본다.
         config.engine.english.layout,
         // 사용자 자판 프로필 디렉토리의 변화(파일 추가·삭제·제자리 편집).
@@ -4212,6 +4214,10 @@ mod tests {
         let mut apps = base.clone();
         apps.engine.korean.word_mode_apps = vec!["gedit".to_string()];
         assert_ne!(korean_context_fingerprint(&apps), fp, "word_mode_apps");
+
+        let mut pull = base.clone();
+        pull.engine.korean.vowel_pull.stretch_cancel = false;
+        assert_ne!(korean_context_fingerprint(&pull), fp, "vowel_pull.stretch_cancel");
 
         let mut eng = base.clone();
         eng.engine.english.layout = "dvorak".to_string();

@@ -45,6 +45,8 @@ mod tests_scenarios;
 #[cfg(test)]
 mod tests_auto_english;
 #[cfg(test)]
+mod tests_vowel_pull;
+#[cfg(test)]
 mod tests_popup_change_page;
 #[cfg(test)]
 mod tests_profile;
@@ -108,6 +110,17 @@ pub(crate) fn resolve_context_alt_jamo(
 ///
 /// 레지스트리를 주입받는다 — 엔진 구성 한 번에 사용자 자판 폴더를 한 번만 스캔하려는 것.
 pub(crate) fn build_korean_context(
+    registry: &crate::keystroke::profile::ProfileRegistry,
+    config: &Config,
+    fallback_type: ComposerType,
+) -> HangulInputContext {
+    let mut ctx = build_korean_context_inner(registry, config, fallback_type);
+    // 폴백 컨텍스트에도 넣어 둔다 — 레이아웃 스냅샷 경로가 앞 컨텍스트 값을 옮겨 담는다.
+    ctx.set_vowel_pull_stretch_cancel(config.engine.korean.vowel_pull.stretch_cancel);
+    ctx
+}
+
+fn build_korean_context_inner(
     registry: &crate::keystroke::profile::ProfileRegistry,
     config: &Config,
     fallback_type: ComposerType,

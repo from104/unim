@@ -638,11 +638,15 @@ impl InputEngine {
 
                     // 일반 자모 — chord 경로 분기
                     let jamo_copy = *jamo;
-                    let jamo_meta = self
+                    let mut jamo_meta = self
                         .key_meta_map
                         .get(&c)
                         .map(|km| km.to_jamo_meta())
                         .unwrap_or_default();
+                    // 입력 이력: Shift 로 친 키(두벌식 윗줄 쌍자음 등)는 모음 끌어오기 대상이 아니다.
+                    if modifier.shift {
+                        jamo_meta.origin = crate::hangul::composer::JamoOrigin::Shifted;
+                    }
 
                     if self.chord_buffer.is_active() {
                         // chord 모드: 버퍼에 push → flush 여부 결정

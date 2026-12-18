@@ -1172,6 +1172,25 @@ fn default_word_mode_apps() -> Vec<String> {
     }
 }
 
+/// 끌어오기(vowel pull) 사용자 선호.
+///
+/// 끌어오기를 지원하는 자판(`supports_vowel_pull`, 예: `ko_2bul_noshift`)에서만 의미가 있다.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VowelPullConfig {
+    /// 끌어온 직후 같은 모음을 또 치면 끌어오기를 취소하고 모음 둘을 살린다(늘여쓰기).
+    /// 기본 `true`.
+    pub stretch_cancel: bool,
+}
+
+impl Default for VowelPullConfig {
+    fn default() -> Self {
+        Self {
+            stretch_cancel: true,
+        }
+    }
+}
+
 /// 한국어 엔진 설정
 ///
 /// Phase 8에서 `layout` 필드가 enum에서 문자열로 통합됨. 이전의 `custom_layout`
@@ -1256,6 +1275,10 @@ pub struct KoreanConfig {
     /// 앱 호환을 코드 릴리스와 분리(config.yaml/CLI 로 편집, `maybe_reload_config` 핫리로드).
     #[serde(default = "default_word_mode_apps")]
     pub word_mode_apps: Vec<String>,
+
+    /// 끌어오기(vowel pull) 사용자 선호. 키가 없으면 기본값.
+    #[serde(default)]
+    pub vowel_pull: VowelPullConfig,
 }
 
 impl Default for KoreanConfig {
@@ -1269,6 +1292,7 @@ impl Default for KoreanConfig {
             commit_unit: CommitUnit::default(),
             hanja_output_format: HanjaOutputFormat::default(),
             word_mode_apps: default_word_mode_apps(),
+            vowel_pull: VowelPullConfig::default(),
         }
     }
 }
@@ -1403,6 +1427,9 @@ struct KoreanConfigCompat {
     /// 단어 모드 앱 목록 (정확일치). 미지정 → 기본값(winword.exe).
     #[serde(default = "default_word_mode_apps")]
     word_mode_apps: Vec<String>,
+    /// 끌어오기 사용자 선호. 미지정 → 기본값(stretch_cancel=true).
+    #[serde(default)]
+    vowel_pull: VowelPullConfig,
 }
 
 impl Default for KoreanConfigCompat {
@@ -1419,6 +1446,7 @@ impl Default for KoreanConfigCompat {
             commit_unit: None,
             hanja_output_format: HanjaOutputFormat::default(),
             word_mode_apps: default_word_mode_apps(),
+            vowel_pull: VowelPullConfig::default(),
         }
     }
 }
@@ -1459,6 +1487,7 @@ impl From<KoreanConfigCompat> for KoreanConfig {
             commit_unit,
             hanja_output_format: c.hanja_output_format,
             word_mode_apps,
+            vowel_pull: c.vowel_pull,
         }
     }
 }
@@ -3281,6 +3310,26 @@ preferred_direct: false
             config.engine.korean.bidirectional_combine, None,
             "bidirectional_combine default must be None"
         );
+    }
+
+    #[test]
+    fn vowel_pull_stretch_cancel_default_and_deserialize() {
+        assert!(Config::default().engine.korean.vowel_pull.stretch_cancel);
+        // 키 없음 → true
+        let c: Config = serde_yaml::from_str("engine:\n  korean:\n    layout: ko_2bulstd\n").unwrap();
+        assert!(c.engine.korean.vowel_pull.stretch_cancel);
+        let c: Config = serde_yaml::from_str("engine:\n  korean:\n    vowel_pull: {}\n").unwrap();
+        assert!(c.engine.korean.vowel_pull.stretch_cancel);
+        // 명시 false
+        let c: Config = serde_yaml::from_str(
+            "engine:\n  korean:\n    vowel_pull:\n      stretch_cancel: false\n",
+        )
+        .unwrap();
+        assert!(!c.engine.korean.vowel_pull.stretch_cancel);
+        // 왕복
+        let y = serde_yaml::to_string(&c).unwrap();
+        let c2: Config = serde_yaml::from_str(&y).unwrap();
+        assert!(!c2.engine.korean.vowel_pull.stretch_cancel);
     }
 
     #[test]

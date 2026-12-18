@@ -30,12 +30,28 @@ pub struct JamoMeta {
     /// 이 자모가 이중모음의 첫 모음으로 결합 가능한지 여부.
     /// `false`면 후속 jung이 와도 합용하지 않고 음절 분리.
     pub vowel_combine_head: bool,
+    /// 이 자모가 어떻게 들어왔는지 (입력 이력). 모음 끌어오기가 Shift 로 친 쌍자음과
+    /// 자기가 만든 쌍자음을 가리는 데 쓴다. 조합 규칙에는 영향이 없다.
+    pub origin: JamoOrigin,
+}
+
+/// 자모의 입력 출처.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum JamoOrigin {
+    /// Shift 없이 친 키.
+    #[default]
+    Plain,
+    /// Shift 와 함께 친 키 (두벌식 윗줄 쌍자음 등).
+    Shifted,
+    /// 모음 끌어오기가 `X, X` 두 키를 합쳐 만든 쌍초성.
+    Pulled,
 }
 
 impl Default for JamoMeta {
     fn default() -> Self {
         Self {
             vowel_combine_head: true,
+            origin: JamoOrigin::Plain,
         }
     }
 }

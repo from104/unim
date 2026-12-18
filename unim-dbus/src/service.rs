@@ -1220,6 +1220,10 @@ impl InputMethodService {
                 None => "default".to_string(),
                 Some(v) => v.to_string(),
             },
+            // 끌어오기 늘여쓰기 되돌리기 (supports_vowel_pull 자판 전용, 기본 true)
+            "korean_vowel_pull_stretch_cancel" => {
+                config.engine.korean.vowel_pull.stretch_cancel.to_string()
+            }
             _ => {
                 return Err(zbus::fdo::Error::InvalidArgs(format!(
                     "Unknown key: {}",
@@ -1633,6 +1637,12 @@ impl InputMethodService {
                         })?;
                         config.engine.korean.bidirectional_combine = Some(v);
                     }
+                }
+                "korean_vowel_pull_stretch_cancel" => {
+                    let v: bool = value
+                        .parse()
+                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
+                    config.engine.korean.vowel_pull.stretch_cancel = v;
                 }
                 "korean_chord_window_ms" => {
                     if value.is_empty() || value == "default" {

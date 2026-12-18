@@ -831,6 +831,12 @@ enum ConfigKey {
         help = h("help_ck_korean_chord_window_ms")
     )]
     KoreanChordWindowMs,
+    /// 끌어오기 늘여쓰기 되돌리기 (true, false). supports_vowel_pull 자판 전용.
+    #[value(
+        name = "korean-vowel-pull-stretch-cancel",
+        help = h("help_ck_korean_vowel_pull_stretch_cancel")
+    )]
+    KoreanVowelPullStretchCancel,
     /// 조합 확정 단위 (syllable, word, smart). 단어 단위는 터미널·XIM 비대상, 스마트는 word-mode-apps 목록 앱만 단어 조합.
     #[value(name = "commit-unit", help = h("help_ck_commit_unit"))]
     CommitUnit,
@@ -1338,6 +1344,12 @@ fn config_show() {
             None => println!("  korean-chord-window-ms: 자판 기본값"),
         }
     }
+    // 끌어오기 설정 (supports_vowel_pull 자판에서만 유효, 기본 true)
+    println!("-- 끌어오기 (vowel pull) --");
+    println!(
+        "  korean-vowel-pull-stretch-cancel: {}",
+        config.engine.korean.vowel_pull.stretch_cancel
+    );
     println!();
     if let Some(path) = UnimConfig::default_config_path() {
         println!("{}: {}", t!("config_file_label"), path.display());
@@ -2177,6 +2189,14 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
                 config.engine.korean.chord_window_ms = Some(ms);
                 println!("korean.chord_window_ms: {ms}ms (범위 10-200, 0=OFF)");
             }
+        }
+        ConfigKey::KoreanVowelPullStretchCancel => {
+            let enabled: bool = value
+                .parse()
+                .map_err(|_| "Invalid value, use true/false".to_string())?;
+            config.engine.korean.vowel_pull.stretch_cancel = enabled;
+            let status = if enabled { "활성화" } else { "비활성화" };
+            println!("korean.vowel_pull.stretch_cancel: {status}");
         }
         ConfigKey::CommitUnit => {
             // ModeSharing 패턴 미러 — 영문 키워드 + 한국어 별칭 수용.

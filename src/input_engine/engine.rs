@@ -1342,7 +1342,14 @@ impl InputEngine {
             let mut snapshot = Config::default();
             snapshot.engine.korean.layout = layout.clone();
             snapshot.engine.korean.active_rule_sets = None;
+            // 스냅샷은 기본 설정이라 사용자 선호(끌어오기 늘여쓰기)는 앞 컨텍스트에서 옮긴다.
+            let stretch = self.korean_context.vowel_pull_stretch_cancel();
+            let retract = self.korean_context.vowel_pull_retract_allowed();
             self.korean_context = build_korean_context(&registry, &snapshot, composer_type);
+            self.korean_context.set_vowel_pull_stretch_cancel(stretch);
+            self.korean_context.set_vowel_pull_retract_allowed(retract);
+            self.korean_context
+                .set_vowel_pull_suspended(self.content_purpose.should_block_hangul());
             // 새 컨텍스트는 accumulate_word 가 off 로 시작 → commit_unit 캐시와 일관성 유지.
             if self.commit_unit == CommitUnit::Word {
                 self.korean_context.set_accumulate_word(true);
@@ -1394,7 +1401,13 @@ impl InputEngine {
         self.recent_clear();
 
         // v1 builder 경로로 컨텍스트 재구성 (active_rule_sets override 포함)
+        // 교체 통로 허용은 호스트가 정한 값이라 설정 재구성 뒤에도 잇는다.
+        let retract = self.korean_context.vowel_pull_retract_allowed();
         self.korean_context = build_korean_context(&registry, config, composer_type);
+        self.korean_context.set_vowel_pull_retract_allowed(retract);
+        // 비밀번호 칸에 머문 채 설정이 바뀌어도 끌어오기 정지 상태를 잇는다.
+        self.korean_context
+            .set_vowel_pull_suspended(self.content_purpose.should_block_hangul());
         // 새 컨텍스트는 accumulate_word 가 off 로 시작 → commit_unit 캐시와 일관성 유지.
         if self.commit_unit == CommitUnit::Word {
             self.korean_context.set_accumulate_word(true);

@@ -211,6 +211,15 @@ msgstr "Choose whether the Korean/English mode is shared across all apps or kept
 msgid "자판 옵션"
 msgstr "Layout Options"
 
+msgid "끌어오기 (두벌식 순아래)"
+msgstr "Vowel pull (2-set no-shift)"
+
+msgid "늘여쓰기 되돌리기"
+msgstr "Undo pull on repeated vowel"
+
+msgid "끌어온 직후 같은 모음을 또 치면 끌어오기를 취소하고 모음을 그대로 둡니다(축구ㅜㅜ)."
+msgstr "Typing the same vowel again right after a pull cancels the pull and keeps the vowels as typed (e.g. 축구ㅜㅜ)."
+
 msgid "모아치기 (모아 입력)"
 msgstr "Moachigi (Combined Input)"
 

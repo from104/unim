@@ -683,6 +683,9 @@ fn push_moachigi_to_ui(ui: &SettingsWindow, cfg: &Config, profile: Option<&Layou
     ui.set_moachigi_window(if enabled { cw.unwrap() as f32 } else { 60.0 });
     // bidirectional_combine 은 chord 활성과 독립 — GTK 표시 규칙(OPT-IN, None→OFF)과 동일.
     ui.set_moachigi_bidirectional(cfg.engine.korean.bidirectional_combine.unwrap_or(false));
+    // 끌어오기(vowel pull) — 자판이 supports_vowel_pull 일 때만 스위치 노출.
+    ui.set_vowel_pull_supported(profile.map(|p| p.vowel_pull_enabled()).unwrap_or(false));
+    ui.set_vowel_pull_stretch_cancel(cfg.engine.korean.vowel_pull.stretch_cancel);
 }
 
 /// 선택된 한글 자판이 '세벌식 순아래'인지 — 접근성 추천 배지 노출 판정.
@@ -827,7 +830,7 @@ fn merge_field<T: Clone + std::fmt::Debug>(dst: &mut T, baseline: Option<&T>, ui
 ///   engine.{default_category, mode_sharing, toggle_keys, hanja_keys, app_rules,
 ///           toggle_announce_beep, auto_typefix, auto_english, notify},
 ///   engine.korean.{layout, active_rule_sets, layout_rule_sets, bidirectional_combine,
-///                  chord_window_ms, commit_unit, hanja_output_format, word_mode_apps},
+///                  chord_window_ms, vowel_pull.stretch_cancel, commit_unit, hanja_output_format, word_mode_apps},
 ///   engine.english.layout.
 /// `ignore_key_repeat` 는 양 플랫폼 UI-소유(Windows·Linux 모두 설정에 노출)라 UI 값으로
 ///   덮어쓴다 — Linux 는 데몬 repeat 게이트가 이 값을 집행한다.
@@ -873,6 +876,11 @@ fn merge_ui_owned(disk: &mut Config, ui: &Config) {
         &mut d.korean.bidirectional_combine,
         bk.map(|k| &k.bidirectional_combine),
         &u.korean.bidirectional_combine,
+    );
+    merge_field(
+        &mut d.korean.vowel_pull.stretch_cancel,
+        bk.map(|k| &k.vowel_pull.stretch_cancel),
+        &u.korean.vowel_pull.stretch_cancel,
     );
     merge_field(
         &mut d.korean.chord_window_ms,
@@ -1928,6 +1936,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // OPT-IN 명시 활성화. None 복귀는 CLI 전용 의미론 유지(GTK settings_dialog.rs:399 와 동일).
             cfg.engine.korean.bidirectional_combine = Some(v);
             persist_and_report(&ui, &cfg, "korean_bidirectional_combine", tr.get_applied());
+        });
+    }
+
+    // ── 끌어오기 늘여쓰기 되돌리기 스위치 → vowel_pull.stretch_cancel ──
+    {
+        let ui_weak = ui.as_weak();
+        let config = config.clone();
+        ui.on_vowel_pull_stretch_cancel_toggled(move |v| {
+            let ui = ui_weak.unwrap();
+            let tr = ui.global::<Tr>();
+            let mut cfg = config.borrow_mut();
+            cfg.engine.korean.vowel_pull.stretch_cancel = v;
+            persist_and_report(
+                &ui,
+                &cfg,
+                "korean_vowel_pull_stretch_cancel",
+                tr.get_applied(),
+            );
         });
     }
 
