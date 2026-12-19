@@ -791,7 +791,7 @@ mod tests {
 
     #[test]
     fn catalog_multi_file_specs_share_subdir() {
-        let e = crate::catalog::CATALOG.iter().find(|e| !e.extra_files.is_empty()).unwrap();
+        let e = crate::catalog::entries().find(|e| !e.extra_files.is_empty()).unwrap();
         let v = Spec::all(e, PathBuf::from("/m"));
         assert_eq!(v.len(), e.extra_files.len() + 1);
         assert!(v.iter().all(|s| s.dir == PathBuf::from("/m").join(e.subdir.unwrap())));
@@ -935,7 +935,8 @@ mod tests {
     fn unknown_and_old_ids_are_not_downloadable() {
         use crate::catalog::catalog_entry;
         use crate::VoiceModel;
-        for id in ["auto", "nope", "whisper-turbo", "qwen3-asr-0.6b"] {
+        // qwen3-asr-0.6b 는 0.5.0 전에 빠졌다가 2026-12-19 기본판으로 다시 들어왔다.
+        for id in ["auto", "nope", "whisper-turbo", "zipformer-korean-2024-06-24", "dolphin-small-2025-04-02"] {
             assert!(VoiceModel::parse(id).as_ref().and_then(catalog_entry).is_none(), "{id}");
         }
     }

@@ -70,7 +70,7 @@ struct Cli {
     /// (상주 모드, Windows) 표준 오류 로그를 이 파일로 돌린다. 1 MB 를 넘으면 `<파일>.1` 로 넘긴다
     #[arg(long, value_name = "FILE")]
     log_file: Option<PathBuf>,
-    /// 받을 수 있는 모델(cohere-transcribe-2.0 · cohere-transcribe-2.0-nano)을 내려받는다. 진행은 표준 출력의 탭 구분 줄
+    /// 받을 수 있는 모델(카탈로그 id, `unim-cli voice model list` 로 본다)을 내려받는다. 진행은 표준 출력의 탭 구분 줄
     /// (`start`·`progress`·`verify`·`done`·`error`)로 알린다 — 설정 앱·`unim-cli voice model download` 가 읽는다.
     /// 동의는 호출한 쪽이 받는다. 중단된 `.part` 는 이어 받는다.
     #[arg(long = "download-model", value_name = "ID", conflicts_with_all = ["serve", "probe_hotkey"])]
@@ -99,7 +99,7 @@ struct Cli {
     /// (기본: 설정 `engine.voice.model`, 없으면 auto). `--model` 이 있으면 그쪽이 이긴다.
     #[arg(long = "voice-model", value_parser = parse_voice_model)]
     voice_model: Option<VoiceModel>,
-    /// 자동 선택을 좁힐 엔진: auto · transcribe-cpp · sherpa-onnx (기본: 설정 `engine.voice.engine`).
+    /// 자동 선택을 좁힐 엔진: auto · transcribe-cpp (기본: 설정 `engine.voice.engine`). 고를 모델이 없는 엔진(sherpa-onnx)은 auto 로 다룬다.
     /// `--voice-model` 과 같이 못 박힌다.
     #[arg(long = "voice-engine", value_parser = parse_voice_engine)]
     voice_engine: Option<VoiceEngine>,
@@ -110,6 +110,15 @@ struct Cli {
     #[arg(long, hide = true)]
     #[allow(dead_code)]
     no_vocab: bool,
+    /// (파일 모드) 받아쓰기 언어: ko · en · auto(모델이 판별) — 기본: 설정 `engine.voice.model_options`
+    #[arg(long, value_parser = |s: &str| unim::config::VoiceLanguage::parse(s).ok_or_else(|| format!("알 수 없는 언어 {s:?} (ko, en, auto 중 하나)")))]
+    language: Option<unim::config::VoiceLanguage>,
+    /// (파일 모드) 숫자 변환(ITN) 켜기·끄기: true · false (스위치가 있는 모델만) — 기본: 설정
+    #[arg(long)]
+    itn: Option<bool>,
+    /// (파일 모드) 문장부호: keep · strip_end · strip_all — 기본: 설정
+    #[arg(long, value_parser = |s: &str| unim::config::Punctuation::parse(s).ok_or_else(|| format!("알 수 없는 값 {s:?} (keep, strip_end, strip_all 중 하나)")))]
+    punctuation: Option<unim::config::Punctuation>,
     /// 채점용 TSV(`파일\tRTF\t결과`)로 출력한다 (results/cer2.py 입력 형식)
     #[arg(long)]
     tsv: bool,
@@ -198,8 +207,8 @@ fn parse_voice_model(s: &str) -> Result<VoiceModel, String> {
 }
 
 fn parse_voice_engine(s: &str) -> Result<VoiceEngine, String> {
-    VoiceEngine::parse(s).ok_or_else(|| {
-        let ids: Vec<&str> = VoiceEngine::ALL.iter().map(|e| e.as_str()).collect();
+    VoiceEngine::parse_selectable(s).ok_or_else(|| {
+        let ids: Vec<&str> = unim::voice_models::selectable_engines().iter().map(|e| e.as_str()).collect();
         format!("알 수 없는 엔진 {s:?} ({} 중 하나)", ids.join(", "))
     })
 }
@@ -211,6 +220,17 @@ fn configured_model() -> (VoiceEngine, VoiceModel) {
     Config::default_config_path()
         .and_then(|p| Config::load_from_path(&p).ok())
         .map(|c| (c.engine.voice.engine, c.engine.voice.model))
+        .unwrap_or_default()
+}
+
+/// 모델 파일의 옵션(설정 `engine.voice.model_options`, 키는 `voice_models::options_key`). 읽기 전용 —
+/// 파일이 없거나 읽지 못하면 기본값.
+pub(crate) fn configured_options(model: &std::path::Path) -> unim::config::VoiceModelOptions {
+    use unim::config::Config;
+    let key = unim::voice_models::options_key(model);
+    Config::default_config_path()
+        .and_then(|p| Config::load_from_path(&p).ok())
+        .map(|c| c.engine.voice.options_for(&key))
         .unwrap_or_default()
 }
 
@@ -344,6 +364,20 @@ fn run(cli: Cli) -> Result<(), String> {
         return Err("음성 모델이 없다".to_string());
     };
     let mut asr = engine::load(&model, backend)?;
+    // 모델 옵션: 설정 값 위에 명령행 값을 얹는다.
+    let mut opts = configured_options(&model);
+    if let Some(l) = cli.language {
+        opts.language = l;
+    }
+    if let Some(i) = cli.itn {
+        opts.itn = Some(i);
+    }
+    if let Some(p) = cli.punctuation {
+        opts.punctuation = p;
+    }
+    for why in engine::apply_options(asr.as_mut(), &opts) {
+        eprintln!("unim-voice: 옵션 무시 — {why}");
+    }
     // 한 번에 넣을 수 있는 길이가 정해진 모델(PL-HFT 29.5초)은 그보다 긴 wav 를 말 구간으로 잘라 넣는다.
     let max_secs = unim::voice_models::entry_for_path(&model).and_then(|e| e.max_secs);
     eprintln!("unim-voice: 준비됨 (backend={})", asr.backend_name());
@@ -381,7 +415,7 @@ fn run(cli: Cli) -> Result<(), String> {
         let mut texts = Vec::new();
         let mut compute = 0.0f32;
         for piece in &pieces {
-            let t = pipeline::transcribe(asr.as_mut(), &gate, piece)?;
+            let t = pipeline::transcribe_with(asr.as_mut(), &gate, piece, opts.punctuation)?;
             if let Some(why) = &t.dropped {
                 eprintln!("unim-voice: {name}: {why}");
             }

@@ -11,7 +11,7 @@ use std::path::Path;
 use crate::catalog as voice_models;
 use crate::{VoiceEngine, VoiceModel};
 // 등록 목록·load 의 시그니처에 드러나는 계약 형 — 이 크레이트만 의존하는 앱도 이름으로 쓸 수 있게.
-pub use unim_voice_api::{DevicePref, Engine, GpuDevice, LoadRequest, Recognized, SpeechEngine};
+pub use unim_voice_api::{DevicePref, Engine, GpuDevice, LoadRequest, ModelCaps, Recognized, RunPrefs, SpeechEngine};
 
 /// 이 빌드에 들어 있는 엔진(등록 순서 = 카탈로그 밖 파일을 맡길 때 묻는 순서).
 pub fn registry() -> &'static [&'static dyn Engine] {
@@ -100,6 +100,12 @@ fn plan_for(engines: &[&'static dyn Engine], path: &Path) -> Result<Plan, String
     Ok(Plan { engine: engine.as_str(), language, kind: None })
 }
 
+/// 모델 옵션의 엔진 쪽(언어·숫자 변환)을 올라간 모델에 적용한다. 모델이 못 하는 옵션은 무시하고 그 까닭을
+/// 돌려준다(로그용). 문장부호는 엔진이 아니라 [`crate::pipeline::transcribe_with`] 가 처리한다.
+pub fn apply_options(engine: &mut dyn SpeechEngine, o: &crate::VoiceModelOptions) -> Vec<String> {
+    engine.set_prefs(&RunPrefs { language: o.language.code().map(str::to_string), itn: o.itn })
+}
+
 /// 모델 파일을 그 엔진으로 올리고 예열까지 마친다.
 pub fn load(path: &Path, backend: BackendChoice) -> Result<Box<dyn SpeechEngine>, String> {
     load_with(registry(), path, backend)
@@ -123,7 +129,7 @@ mod tests {
 
     #[test]
     fn plan_uses_catalog_then_extension() {
-        for e in &voice_models::CATALOG {
+        for e in voice_models::entries() {
             let p = voice_models::entry_dir(e, Path::new("/m")).join(e.file);
             assert_eq!(plan_for(registry(), &p).unwrap(), plan(e.engine.as_str(), e.language, e.kind));
         }
@@ -141,7 +147,7 @@ mod tests {
                 assert!(e.claims(Path::new(&format!("/m/a{x}")), None), "{}: {x} 를 맡지 않는다", e.id());
             }
         }
-        for e in voice_models::CATALOG.iter().filter(|e| compiled().contains(&e.engine)) {
+        for e in voice_models::entries().filter(|e| compiled().contains(&e.engine)) {
             let eng = unim_voice_api::find(registry(), e.engine.as_str()).unwrap();
             let main = voice_models::entry_dir(e, Path::new("/m")).join(e.file);
             assert!(eng.claims(&main, e.kind), "{}: 엔진이 이 카탈로그 항목을 맡지 않는다", e.id);
@@ -164,7 +170,7 @@ mod tests {
         assert_eq!(compiled().contains(&VoiceEngine::SherpaOnnx), cfg!(feature = "sherpa"));
         for (id, on) in [("transcribe-cpp", cfg!(feature = "transcribe-cpp")), ("sherpa-onnx", cfg!(feature = "sherpa"))] {
             if !on {
-                let e = voice_models::CATALOG.iter().find(|e| e.engine.as_str() == id).unwrap();
+                let e = voice_models::entries().find(|e| e.engine.as_str() == id).unwrap();
                 let p = voice_models::entry_dir(e, Path::new("/m")).join(e.file);
                 assert!(load(&p, BackendChoice::Cpu).err().unwrap().contains(id));
             }

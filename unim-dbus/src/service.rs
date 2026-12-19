@@ -1474,7 +1474,7 @@ impl InputMethodService {
                 // 엔진·모델은 서로 맞춘다(설정 앱·CLI 와 같은 규칙): 엔진을 바꾸면 다른 엔진의 고정
                 // 모델은 자동으로, 다른 엔진의 모델을 고르면 엔진을 그 모델의 엔진으로.
                 "voice_engine" => {
-                    let engine = unim::config::VoiceEngine::parse(value).ok_or_else(|| {
+                    let engine = unim::config::VoiceEngine::parse_selectable(value).ok_or_else(|| {
                         zbus::fdo::Error::InvalidArgs("Invalid voice engine".to_string())
                     })?;
                     config.engine.voice.engine = engine;

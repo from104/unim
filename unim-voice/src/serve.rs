@@ -132,14 +132,34 @@ pub trait Recording {
 pub trait Recognizer {
     fn transcribe(&mut self, gate: &SpeechGate, seg: &[f32]) -> Result<Transcript, String>;
     fn backend_name(&self) -> String;
+    /// 다음 구간부터 쓸 모델 옵션(언어·숫자 변환·문장부호).
+    fn set_options(&mut self, _o: &unim::config::VoiceModelOptions) {}
 }
 
-impl Recognizer for Box<dyn SpeechEngine> {
+/// 올라간 모델과 그 모델의 문장부호 처리.
+pub struct Loaded {
+    engine: Box<dyn SpeechEngine>,
+    punct: unim::config::Punctuation,
+}
+
+impl Loaded {
+    pub fn new(engine: Box<dyn SpeechEngine>) -> Self {
+        Self { engine, punct: unim::config::Punctuation::Keep }
+    }
+}
+
+impl Recognizer for Loaded {
     fn transcribe(&mut self, gate: &SpeechGate, seg: &[f32]) -> Result<Transcript, String> {
-        pipeline::transcribe(self.as_mut(), gate, seg)
+        pipeline::transcribe_with(self.engine.as_mut(), gate, seg, self.punct)
     }
     fn backend_name(&self) -> String {
-        self.as_ref().backend_name()
+        self.engine.backend_name()
+    }
+    fn set_options(&mut self, o: &unim::config::VoiceModelOptions) {
+        for why in crate::engine::apply_options(self.engine.as_mut(), o) {
+            eprintln!("unim-voice: 옵션 무시 — {why}");
+        }
+        self.punct = o.punctuation;
     }
 }
 
@@ -161,6 +181,10 @@ pub trait Host: Send + Sync {
         path: &std::path::Path,
         backend: BackendChoice,
     ) -> Result<Box<dyn Recognizer>, String>;
+    /// 모델 파일의 옵션 — 켤 때마다 읽는다(바꿔도 다시 띄우지 않는다).
+    fn model_options(&self, _path: &std::path::Path) -> unim::config::VoiceModelOptions {
+        unim::config::VoiceModelOptions::default()
+    }
 }
 
 /// 실제 플랫폼(마이크: Linux 는 `capture.rs`, Windows 는 `capture_win.rs`).
@@ -214,7 +238,10 @@ impl Host for SystemHost {
         path: &std::path::Path,
         backend: BackendChoice,
     ) -> Result<Box<dyn Recognizer>, String> {
-        Ok(Box::new(crate::engine::load(path, backend)?))
+        Ok(Box::new(Loaded::new(crate::engine::load(path, backend)?)))
+    }
+    fn model_options(&self, path: &std::path::Path) -> unim::config::VoiceModelOptions {
+        crate::configured_options(path)
     }
 }
 
@@ -630,6 +657,10 @@ impl Worker {
                 }
             }
         }
+        // 모델 옵션도 켤 때마다 읽는다 — 설정 앱에서 바꾼 값이 다음 켜기부터 들어간다.
+        if let Some(path) = &self.loaded {
+            let _ = self.asr.send(AsrIn::Options(self.host.model_options(path)));
+        }
         // 시작 신호음(Windows Win+H 처럼) — 마이크를 열기 전에 다 울려야 녹음에 안 섞인다.
         // 설정(마이크·신호음)은 듣기 시작할 때마다 다시 읽는다 — 재시작 없이 바뀐다.
         let (mic, beep) = self.host.voice_settings();
@@ -807,11 +838,15 @@ mod tests {
         fn stop(self: Box<Self>) {}
     }
 
-    struct FakeRecognizer(&'static str);
+    /// 늘 같은 글을 내는 인식기. 문장부호 옵션은 실제 후처리로 적용한다.
+    struct FakeRecognizer(&'static str, unim::config::Punctuation);
     impl Recognizer for FakeRecognizer {
+        fn set_options(&mut self, o: &unim::config::VoiceModelOptions) {
+            self.1 = o.punctuation;
+        }
         fn transcribe(&mut self, _: &SpeechGate, _: &[f32]) -> Result<Transcript, String> {
             Ok(Transcript {
-                text: self.0.to_string(),
+                text: unim_asr::postprocess::apply_punctuation(self.0, self.1),
                 rtf: 0.1,
                 dropped: None,
                 unclear: false,
@@ -850,6 +885,9 @@ mod tests {
         open_error: Option<String>,
         /// 참이면 모델 올리기가 실패한다(깨진 파일·이 빌드에 없는 엔진).
         load_fails: bool,
+        /// 인식기가 낼 글과 설정의 모델 옵션.
+        text: &'static str,
+        options: unim::config::VoiceModelOptions,
     }
     impl Host for FakeHost {
         fn open_mic(&self, _: &str, _: AudioSink) -> Result<Box<dyn Recording>, String> {
@@ -889,7 +927,10 @@ mod tests {
             if let Some(c) = &self.cancel_in_transcribe {
                 return Ok(Box::new(CancellingRecognizer(c.clone())));
             }
-            Ok(Box::new(FakeRecognizer("안녕하세요")))
+            Ok(Box::new(FakeRecognizer(self.text, Default::default())))
+        }
+        fn model_options(&self, _: &std::path::Path) -> unim::config::VoiceModelOptions {
+            self.options.clone()
         }
     }
 
@@ -964,6 +1005,8 @@ mod tests {
             cancel_on_open: cancel_on_open.then(|| cancel.clone()),
             open_error: None,
             load_fails: false,
+            text: "안녕하세요",
+            options: Default::default(),
         };
         run(Box::new(link), Box::new(host), rx, tx, cancel, opts(model)).unwrap();
         let v = log.lock().unwrap().clone();
@@ -994,6 +1037,39 @@ mod tests {
         );
     }
 
+    /// 켤 때 읽은 모델 옵션(문장부호 끝 지우기)이 인식 결과에 들어간다.
+    #[test]
+    fn model_options_apply_on_start() {
+        let log: Log = Arc::default();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = mpsc::channel::<Msg>();
+        tx.send(Msg::Cmd(Cmd::Start)).unwrap();
+        for c in [tone(0.2, 0.0005), tone(0.5, 0.3), tone(2.5, 0.0005)] {
+            for piece in c.chunks(1600) {
+                tx.send(Msg::Audio { session: 1, pcm: piece.to_vec() }).unwrap();
+            }
+        }
+        tx.send(Msg::Sync).unwrap();
+        tx.send(Msg::Cmd(Cmd::Quit)).unwrap();
+        let link = FakeLink { log: log.clone(), commit_result: Ok(true) };
+        let host = FakeHost {
+            log: log.clone(),
+            has_model: true,
+            cancel_in_transcribe: None,
+            cancel_on_open: None,
+            open_error: None,
+            load_fails: false,
+            text: "안녕하세요.",
+            options: unim::config::VoiceModelOptions {
+                punctuation: unim::config::Punctuation::StripEnd,
+                ..Default::default()
+            },
+        };
+        run(Box::new(link), Box::new(host), rx, tx, cancel, opts(Some("/fake.gguf"))).unwrap();
+        let got = log.lock().unwrap().clone();
+        assert!(got.contains(&"commit:안녕하세요".to_string()), "{got:?}");
+    }
+
     /// 말 구간 둘 → 두 번째 글 앞에 띄어쓰기. 끄기(Toggle)가 말하는 도중에 오면 남은 구간도 인식해 넣고 idle.
     #[test]
     fn two_segments_then_toggle_keeps_the_tail() {
@@ -1016,6 +1092,8 @@ mod tests {
             cancel_on_open: None,
             open_error: None,
             load_fails: false,
+            text: "안녕하세요",
+            options: Default::default(),
         };
         run(Box::new(link), Box::new(host), rx, tx, cancel, opts(Some("/fake.gguf"))).unwrap();
         let got = log.lock().unwrap().clone();
@@ -1059,6 +1137,8 @@ mod tests {
             cancel_on_open: None,
             open_error: None,
             load_fails: false,
+            text: "안녕하세요",
+            options: Default::default(),
         };
         run(Box::new(link), Box::new(host), rx, tx, cancel, opts(Some("/fake.gguf"))).unwrap();
         let got = log.lock().unwrap().clone();
@@ -1100,6 +1180,8 @@ mod tests {
             cancel_on_open: None,
             open_error: None,
             load_fails: false,
+            text: "안녕하세요",
+            options: Default::default(),
         };
         run(
             Box::new(link),
@@ -1199,6 +1281,8 @@ mod tests {
             cancel_on_open: None,
             open_error: None,
             load_fails: false,
+            text: "안녕하세요",
+            options: Default::default(),
         };
         run(
             Box::new(link),
@@ -1227,6 +1311,8 @@ mod tests {
             cancel_on_open: None,
             open_error: None,
             load_fails: true,
+            text: "안녕하세요",
+            options: Default::default(),
         };
         run(
             Box::new(link),
@@ -1278,6 +1364,8 @@ mod tests {
             cancel_on_open: None,
             open_error: Some(tag_mic_error("mic_permission", "권한 꺼짐")),
             load_fails: false,
+            text: "안녕하세요",
+            options: Default::default(),
         };
         run(
             Box::new(link),

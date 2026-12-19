@@ -1,5 +1,7 @@
 # 음성 입력(unim-voice) 구현 계획 — Claude Code 인계용
 
+> **2026-12-19 정정**: 카탈로그는 Cohere 2.0·Nano·Qwen3-ASR 0.6B 기본판·Qwen3 구음장애판·Whisper 구음장애판 다섯이다. 자동 순서는 GPU Cohere 2.0 → Qwen3 0.6B → Whisper 구음장애판 → Nano, CPU Qwen3 0.6B → Nano → Cohere 2.0. 근거는 `voice-engines.md` 「카탈로그 평가 (2026-12-18)」. sherpa-onnx 엔진은 남기고 Zipformer·Dolphin 은 뺐다.
+>
 > **2026-12-10 정정 (0.5.0)**: 배포하는 인식 모델은 Cohere Transcribe 2.0 / 2.0 Nano(Q4_K_M)뿐이다. whisper·Qwen 계열 모델과 단어목록(vocabulary) 기능은 제품에서 뺐다(Cohere 가 단어목록을 무시한다). 아래는 그 전에 실측한 기록으로, 그대로 둔다. `unim-voice --model <경로>` 로는 다른 GGUF 도 여전히 올린다.
 
 - 작성: 2026-11-09, 헤라 (조사·실험 담당). **구현은 Claude Code가 한다.**

@@ -345,6 +345,27 @@ fn recommended_now(ui: &SettingsWindow, probe: Option<&DeviceProbe>) -> VoiceMod
     voice_models::recommended_available(gpu, engine, |e| !matches!(probe, Some(p) if !p.has_engine(e)))
 }
 
+/// 인식 모델이 자동일 때 서비스가 실제로 쓸 모델 — 자동 순서에서 받아 둔 첫 모델, 없으면 권장 모델
+/// (장치 조사 전이면 CPU 기준). 모델 옵션 콤보의 첫 선택에 쓴다.
+pub fn auto_pick_here(ui: &SettingsWindow) -> VoiceModel {
+    STATE.with(|s| {
+        let b = s.borrow();
+        let probe = b.as_ref().and_then(|st| st.probe.as_ref());
+        let backend = voice_backend_from_index(ui.get_voice_backend_index());
+        let (any_gpu, any_discrete) = match probe {
+            Some(p) => (matches!(p.gpu, GpuProbe::Found(_)), p.auto_uses_gpu()),
+            None => (false, false),
+        };
+        let gpu = voice_models::uses_gpu(backend, any_gpu, any_discrete);
+        let engine = crate::voice_engine_from_index(ui.get_voice_engine_index());
+        let dirs = voice_models::search_dirs();
+        voice_models::auto_order_for(gpu, engine)
+            .into_iter()
+            .find(|m| voice_models::find_model(&dirs, m).is_some())
+            .unwrap_or_else(|| recommended_now(ui, probe))
+    })
+}
+
 /// 행·배너·안내를 다시 그린다. 행은 같은 모델 객체를 제자리에서 고쳐 스크롤 위치가 그대로 남는다.
 fn refresh(ui: &SettingsWindow) {
     let l = Labels::from_ui(ui);
@@ -586,6 +607,8 @@ pub fn wire(ui: &SettingsWindow) {
             crate::push_voice_engine_to_ui(&ui, crate::voice_engine_from_index(ui.get_voice_engine_index()));
             crate::push_voice_model_to_ui(&ui, &model);
             with_state(|st| st.probe = Some(probe));
+            // 장치를 알게 됐으니 모델 옵션 콤보도 다시 채운다(자동이면 실제로 쓸 모델로).
+            crate::push_voice_opts_models(&ui, &model);
             refresh(&ui);
         });
     });

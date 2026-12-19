@@ -5,6 +5,57 @@ pub fn clean(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// 문장부호 처리([`Punctuation`](crate::Punctuation)). 지어낸 문장 거르기가 끝난 글에 쓴다.
+/// - `StripEnd`: 끝의 마침표·물음표·느낌표(`. ? ! 。 ？ ！ …`)를 지운다. 끝의 닫는 따옴표·괄호는 남기고 그 앞의
+///   부호를 지운다(`그래요."` → `그래요"`).
+/// - `StripAll`: 위 부호와 쉼표(`, 、 ，`)를 다 지운다. 숫자 사이의 `.`·`,`(`3.5`, `3,000`)는 남긴다. 지운 부호가
+///   한글·로마자 두 낱말을 띄어쓰기 없이 잇고 있었으면 그 자리를 한 칸 띄운다(`그래서...그렇게` → `그래서 그렇게`).
+///   공백이 겹치면 하나로 줄인다.
+pub fn apply_punctuation(text: &str, mode: crate::Punctuation) -> String {
+    use crate::Punctuation;
+    const END: &[char] = &['.', '?', '!', '。', '？', '！', '…'];
+    const MID: &[char] = &[',', '、', '，'];
+    const CLOSE: &[char] = &['"', '\'', '”', '’', ')', ']', '」', '』', '）'];
+    let wordy = |c: char| c.is_alphanumeric() && (c.is_ascii() || ('\u{AC00}'..='\u{D7A3}').contains(&c) || ('\u{3131}'..='\u{318E}').contains(&c));
+    match mode {
+        Punctuation::Keep => text.to_string(),
+        Punctuation::StripEnd => {
+            let t = text.trim_end();
+            let body = t.trim_end_matches(CLOSE);
+            let tail = &t[body.len()..];
+            format!("{}{tail}", body.trim_end_matches(END).trim_end())
+        }
+        Punctuation::StripAll => {
+            let cs: Vec<char> = text.chars().collect();
+            let mut out = String::with_capacity(text.len());
+            let mut i = 0;
+            while i < cs.len() {
+                let c = cs[i];
+                let in_number = matches!(c, '.' | ',')
+                    && i > 0
+                    && cs[i - 1].is_ascii_digit()
+                    && cs.get(i + 1).is_some_and(|n| n.is_ascii_digit());
+                if (END.contains(&c) || MID.contains(&c)) && !in_number {
+                    // 이어진 부호 묶음을 한 번에 건너뛴다.
+                    let start = i;
+                    while i < cs.len() && (END.contains(&cs[i]) || MID.contains(&cs[i])) {
+                        i += 1;
+                    }
+                    let before = start.checked_sub(1).map(|j| cs[j]);
+                    let after = cs.get(i).copied();
+                    if before.is_some_and(wordy) && after.is_some_and(wordy) {
+                        out.push(' ');
+                    }
+                    continue;
+                }
+                out.push(c);
+                i += 1;
+            }
+            clean(&out)
+        }
+    }
+}
+
 /// 인식 모델이 무음·잡음에서 자주 지어내는 문장(한국어 학습 데이터의 방송 자막 흔적).
 /// 결과 **전체**가 이 중 하나와 같을 때만 버린다 — 문장 일부로 말한 경우는 살린다.
 const HALLUCINATIONS: &[&str] = &[
@@ -80,6 +131,27 @@ fn is_hangul(c: char) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn punctuation_modes() {
+        use crate::Punctuation::*;
+        let t = "오늘 회의는 오후 3.5시, 3,000원입니다. 정말요?";
+        assert_eq!(apply_punctuation(t, Keep), t);
+        assert_eq!(apply_punctuation(t, StripEnd), "오늘 회의는 오후 3.5시, 3,000원입니다. 정말요");
+        assert_eq!(apply_punctuation(t, StripAll), "오늘 회의는 오후 3.5시 3,000원입니다 정말요");
+        assert_eq!(apply_punctuation("다 됐다...!  ", StripEnd), "다 됐다");
+        assert_eq!(apply_punctuation("끝。", StripAll), "끝");
+        assert_eq!(apply_punctuation("[웃음] 그래, 가자 .", StripAll), "[웃음] 그래 가자");
+        assert_eq!(apply_punctuation("", StripAll), "");
+        assert_eq!(apply_punctuation("?", StripEnd), "");
+        // 닫는 따옴표·괄호 앞의 부호
+        assert_eq!(apply_punctuation("그래요.\"", StripEnd), "그래요\"");
+        assert_eq!(apply_punctuation("(좋아요.)", StripEnd), "(좋아요)");
+        // 낱말을 이어 붙이지 않는다. 한자·가나 사이는 띄우지 않는다.
+        assert_eq!(apply_punctuation("그래서...그렇게", StripAll), "그래서 그렇게");
+        assert_eq!(apply_punctuation("yes,no", StripAll), "yes no");
+        assert_eq!(apply_punctuation("好，的", StripAll), "好的");
+    }
 
     #[test]
     fn clean_trims_and_collapses() {
