@@ -17,6 +17,10 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Changed the automatic model order: Cohere 2.0, Qwen3-ASR 0.6B, Whisper dysarthria, then Nano on a GPU; Qwen3-ASR 0.6B, Nano, then Cohere 2.0 on a CPU. The recommended CPU model is now Qwen3-ASR 0.6B instead of Nano.
 - Speech engines with no model to choose (currently sherpa-onnx) are hidden from the engine lists in the settings app and the CLI. The engine itself stays.
 
+### Fixed
+
+- The Qt5/Qt6 input method modules took keys even when no text field had focus, so app shortcuts went into the composition in Korean mode. Keys now pass to the app when the focused widget takes no input method (`inputMethodAccepted()` is false), the same rule as the ibus Qt module. The Korean/English toggle key also goes to the app in that case.
+
 ## [0.5.1] 2026-12-16
 
 ### Added

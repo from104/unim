@@ -19,6 +19,10 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 - 음성 모델 자동 선택 순서 변경: GPU 는 Cohere 2.0 → Qwen3-ASR 0.6B → Whisper 구음장애판 → Nano, CPU 는 Qwen3-ASR 0.6B → Nano → Cohere 2.0. CPU 권장 모델이 Nano 에서 Qwen3-ASR 0.6B 로 바뀜
 - 고를 모델이 없는 음성 인식 엔진(지금 sherpa-onnx)을 설정 앱·CLI 의 엔진 목록에서 숨김. 엔진 자체는 그대로 둔다
 
+### 수정됨
+
+- Qt5/Qt6 입력기 모듈이 글자 칸에 포커스가 없을 때도 키를 가로채 한글 모드에서 앱 단축키가 조합으로 들어가던 문제 해결. 포커스 위젯이 입력기를 받지 않으면(`inputMethodAccepted()` 거짓) 키를 앱에 넘긴다. ibus Qt 모듈과 같은 규칙이며, 이때는 한/영 전환키도 앱에 간다
+
 ## [0.5.1] 2026-12-16
 
 ### 추가됨
