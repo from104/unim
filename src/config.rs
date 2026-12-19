@@ -1181,12 +1181,16 @@ pub struct VowelPullConfig {
     /// 끌어온 직후 같은 모음을 또 치면 끌어오기를 취소하고 모음 둘을 살린다(늘여쓰기).
     /// 기본 `true`.
     pub stretch_cancel: bool,
+    /// 연타로 만든 쌍초성 하나만 조합 중일 때(`ㄱㄱ` → ㄲ, 모음 없음) 바로 Space 를 치면
+    /// 낱자음 둘로 풀어 확정한다(`ㄱㄱ `). Shift 로 친 쌍자음은 그대로. 기본 `false`.
+    pub unpack_lone_on_space: bool,
 }
 
 impl Default for VowelPullConfig {
     fn default() -> Self {
         Self {
             stretch_cancel: true,
+            unpack_lone_on_space: false,
         }
     }
 }
@@ -3330,6 +3334,14 @@ preferred_direct: false
         let y = serde_yaml::to_string(&c).unwrap();
         let c2: Config = serde_yaml::from_str(&y).unwrap();
         assert!(!c2.engine.korean.vowel_pull.stretch_cancel);
+        // 홀로 쌍초성 풀어쓰기: 기본 꺼짐, 명시하면 켜짐.
+        assert!(!c.engine.korean.vowel_pull.unpack_lone_on_space);
+        let c: Config = serde_yaml::from_str(
+            "engine:\n  korean:\n    vowel_pull:\n      unpack_lone_on_space: true\n",
+        )
+        .unwrap();
+        assert!(c.engine.korean.vowel_pull.unpack_lone_on_space);
+        assert!(c.engine.korean.vowel_pull.stretch_cancel);
     }
 
     #[test]

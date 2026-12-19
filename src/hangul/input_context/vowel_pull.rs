@@ -7,6 +7,8 @@
 //! - 반복 판정은 "방금 넣은 모음과 같은 키이고 그 모음이 아직 겹모음이 안 된 단모음"일 때만.
 //! - 끌어온 직후 ⌫ 는 끌어오기를 되돌린다(하꾜 → 학교). 끌어온 직후 같은 모음을 또 치면
 //!   (`stretch_cancel`, 기본 켜짐) 끌어오기를 되돌리고 반복 모음 둘을 살린다(축구ㅜㅜ).
+//! - 연타로 만든 쌍초성 하나만 조합 중일 때 Space 를 치면(`unpack_lone_on_space`, 기본 꺼짐)
+//!   낱자음 둘로 풀어 확정한다(`ㄱㄱ` + Space = `ㄱㄱ `).
 //! - Shift 로 친 자음·이미 끌어온 쌍자음은 X 로 보지 않는다(입력 이력 `JamoOrigin`).
 //!
 //! # 구현
@@ -38,6 +40,11 @@ pub(super) struct VowelPull {
     targets: Vec<(Cho, Cho)>,
     /// 끌어온 직후 같은 모음을 또 치면 되돌리고 모음 둘을 살린다.
     stretch_cancel: bool,
+    /// 연타 쌍초성 하나만 조합 중일 때 Space 로 낱자음 둘을 확정.
+    unpack_lone_on_space: bool,
+    /// 낱말 경계(Space·Enter·리셋) 뒤 앱에 글자가 확정됐는지. `reset_run` 은 지우지 않는다
+    /// (⌫ 로 run 을 버려도 앞 음절은 화면에 남아 있다).
+    text_since_boundary: bool,
     /// 엔진이 확정된 앞 글자를 지우고 다시 넣을 수 있는지.
     retract_allowed: bool,
     /// 비밀번호·PIN 칸 등에서 잠시 끔.
@@ -71,6 +78,8 @@ impl VowelPull {
         Self {
             targets,
             stretch_cancel: true,
+            unpack_lone_on_space: false,
+            text_since_boundary: false,
             retract_allowed: false,
             suspended: false,
             run_keys: Vec::new(),
@@ -117,6 +126,78 @@ impl HangulInputContext {
         self.pull.stretch_cancel = on;
     }
 
+    /// 홀로 쌍초성 풀어쓰기(`unpack_lone_on_space`) 설정값.
+    pub fn vowel_pull_unpack_lone_on_space(&self) -> bool {
+        self.pull.unpack_lone_on_space
+    }
+
+    /// 사용자 설정을 넣는다. `unpack_lone_on_space`: 연타 쌍초성 하나 + Space → 낱자음 둘.
+    pub fn set_vowel_pull_unpack_lone_on_space(&mut self, on: bool) {
+        self.pull.unpack_lone_on_space = on;
+    }
+
+    /// Space 직전에 부른다. 연타 `X, X` 로 만든 쌍초성 하나만 조합 중이면(모음·받침 없음,
+    /// 이 낱말에 다른 글자 없음) 조합을 버리고 낱자음 X 둘을 `committed` 에 붙인 뒤 `true`.
+    ///
+    /// Shift 로 친 쌍자음, 받침 쌍자음(밖), 앞 글자가 붙은 경우는 건드리지 않는다.
+    /// 포커스 이탈·리셋 경로는 부르지 않으므로 그쪽 확정은 그대로 쌍자음이다.
+    pub fn vowel_pull_unpack_lone_double(&mut self) -> bool {
+        if !self.pull.unpack_lone_on_space
+            || !self.pull.active()
+            || self.composer_type != ComposerType::TwoBul
+        {
+            return false;
+        }
+        let keys = &self.pull.run_keys;
+        if keys.len() != 2
+            || self.pull.text_since_boundary
+            || !self.pull.run_committed.is_empty()
+            || !self.word_buffer.is_empty()
+        {
+            return false;
+        }
+        let ((a, am), (b, bm)) = (keys[0], keys[1]);
+        let (JamoEnum::Cho(x), JamoEnum::Cho(y)) = (a, b) else {
+            return false;
+        };
+        if x != y || am.origin != JamoOrigin::Plain || bm.origin != JamoOrigin::Plain {
+            return false;
+        }
+        let Some(xx) = self.pull.double_of(x) else {
+            return false;
+        };
+        let lone = self.composer.get_current_cho() == Some(xx)
+            && self.composer.get_current_jung().is_none()
+            && self.composer.get_current_jong().is_none();
+        if !lone {
+            return false;
+        }
+        let (_, single) = self.pull_simulate(&keys[..1]);
+        if single.chars().count() != 1 {
+            return false;
+        }
+        self.chord_input_order.clear();
+        self.pull.reset_run();
+        self.composer.clear_queues_synced();
+        self.composer.clear_jamo();
+        self.preedit.clear();
+        self.word_keys.clear();
+        self.committed.push_str(&single);
+        self.committed.push_str(&single);
+        unim_log!("CONTEXT", "vowel_pull: 홀로 쌍초성 → Space 로 낱자음 둘 확정");
+        true
+    }
+
+    /// 낱말 경계(Space·Enter·리셋)를 알린다. 홀로 쌍초성 풀어쓰기의 "앞 글자 없음" 판정용.
+    pub(super) fn pull_note_boundary(&mut self) {
+        self.pull.text_since_boundary = false;
+    }
+
+    /// 조합기를 거치지 않고 확정된 글자(기호 등)를 알린다.
+    pub(super) fn pull_note_text(&mut self) {
+        self.pull.text_since_boundary = true;
+    }
+
     /// 확정된 앞 글자 교체 허용 여부(컨텍스트를 다시 만들 때 옮겨 담는 데 쓴다).
     pub fn vowel_pull_retract_allowed(&self) -> bool {
         self.pull.retract_allowed
@@ -157,6 +238,7 @@ impl HangulInputContext {
         self.pull.run_keys.push((jamo, meta));
         let added = self.committed.get(committed_before..).unwrap_or("");
         let syllable_committed = !added.is_empty();
+        self.pull.text_since_boundary |= syllable_committed;
         self.pull.run_committed.push_str(added);
         if self.pull.run_keys.len() > RUN_KEYS_MAX {
             self.pull.reset_run();

@@ -585,7 +585,15 @@ impl InputEngine {
         if keycode == KeyCode::Space {
             self.finalize_chord_buffer();
             if self.korean_context.is_composing() {
-                self.flush_preedit();
+                // 순아래 자판: 연타 쌍초성 하나만 조합 중이면 낱자음 둘로 풀어 확정.
+                if self.korean_context.vowel_pull_unpack_lone_double() {
+                    let committed = self.korean_context.get_committed();
+                    self.commit_buffer.push_str(committed);
+                    self.korean_context.clear();
+                    self.preedit_cache.clear();
+                } else {
+                    self.flush_preedit();
+                }
             }
             self.commit_buffer.push(' ');
             return InputResult::committed();

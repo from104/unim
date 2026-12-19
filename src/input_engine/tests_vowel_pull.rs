@@ -171,3 +171,89 @@ fn syllable_mode_capability_survives_config_rebuild() {
     );
     assert_eq!(format!("{app}{}", e.preedit_str()), "추꾸ㅜ");
 }
+
+fn unpack_engine(word_mode: bool, on: bool) -> (InputEngine, Config) {
+    let mut c = Config::default();
+    c.engine.korean.layout = "ko_2bul_noshift".into();
+    c.engine.korean.vowel_pull.unpack_lone_on_space = on;
+    let mut e = InputEngine::new(&c);
+    e.set_input_category(InputCategory::Korean);
+    e.set_word_mode(word_mode);
+    (e, c)
+}
+
+#[test]
+fn lone_tap_double_unpacks_on_space_when_enabled() {
+    for word in [false, true] {
+        let (mut e, c) = unpack_engine(word, true);
+        press(&mut e, &c, &[KeyCode::R, KeyCode::R]);
+        assert_eq!(e.preedit_str(), "ㄲ");
+        e.press_key(KeyCode::Space, ModifierState::default(), &c);
+        assert_eq!(e.commit_str(), "ㄱㄱ ", "word={word}");
+        assert_eq!(e.preedit_str(), "");
+        // 다음 낱말은 평소대로 조합한다(풀어쓰기가 상태를 남기지 않는다).
+        press(&mut e, &c, &[KeyCode::R, KeyCode::K]);
+        assert_eq!(e.preedit_str(), "가", "word={word}");
+    }
+}
+
+#[test]
+fn lone_tap_double_stays_double_when_disabled() {
+    let (mut e, c) = unpack_engine(false, false);
+    press(&mut e, &c, &[KeyCode::R, KeyCode::R, KeyCode::Space]);
+    assert_eq!(e.commit_str(), "ㄲ ");
+}
+
+#[test]
+fn unpack_skips_shift_final_and_attached() {
+    let shift = ModifierState {
+        shift: true,
+        ..ModifierState::default()
+    };
+    let plain = ModifierState::default();
+    for word in [false, true] {
+        // Shift 로 친 ㄲ 은 그대로.
+        let (mut e, c) = unpack_engine(word, true);
+        e.press_key(KeyCode::R, shift, &c);
+        e.press_key(KeyCode::Space, plain, &c);
+        assert_eq!(e.commit_str(), "ㄲ ", "shift word={word}");
+
+        // 받침 쌍자음(밖)은 해당 없음.
+        let (mut e, c) = unpack_engine(word, true);
+        press(&mut e, &c, &[KeyCode::Q, KeyCode::K, KeyCode::R, KeyCode::R]);
+        assert_eq!(e.preedit_str(), "밖", "word={word}");
+        e.press_key(KeyCode::Space, plain, &c);
+        let all = e.commit_str().to_string();
+        assert!(all.ends_with("밖 "), "final word={word}: {all}");
+
+        // 연타 ㄲ 뒤에 자음이 더 붙으면(ㄱㄱㄱ) 해당 없음.
+        let (mut e, c) = unpack_engine(word, true);
+        press(&mut e, &c, &[KeyCode::R, KeyCode::R, KeyCode::R, KeyCode::R, KeyCode::Space]);
+        assert!(!e.commit_str().contains("ㄱㄱ "), "attached word={word}: {}", e.commit_str());
+    }
+}
+
+#[test]
+fn unpack_only_on_space_not_on_reset() {
+    let (mut e, c) = unpack_engine(false, true);
+    press(&mut e, &c, &[KeyCode::R, KeyCode::R]);
+    // 포커스 이탈·리셋 쪽은 기존 확정(쌍자음)을 유지한다.
+    e.press_key(KeyCode::Enter, ModifierState::default(), &c);
+    assert!(e.commit_str().starts_with('ㄲ'), "{}", e.commit_str());
+}
+
+#[test]
+fn unpack_skips_when_earlier_syllable_is_still_on_screen() {
+    // 음절 모드: 가 확정, 나 → ⌫⌫ 로 조합이 비어도 화면에는 가 가 남는다 → 풀지 않는다.
+    let (mut e, c) = unpack_engine(false, true);
+    let m = ModifierState::default();
+    press(&mut e, &c, &[KeyCode::R, KeyCode::K, KeyCode::S, KeyCode::K]);
+    e.press_key(KeyCode::Backspace, m, &c);
+    e.press_key(KeyCode::Backspace, m, &c);
+    press(&mut e, &c, &[KeyCode::R, KeyCode::R, KeyCode::Space]);
+    let first = e.commit_str().to_string();
+    assert!(first.ends_with("ㄲ ") && !first.contains("ㄱㄱ"), "{first}");
+    // Space 뒤 새 낱말에서는 다시 푼다.
+    press(&mut e, &c, &[KeyCode::R, KeyCode::R, KeyCode::Space]);
+    assert!(e.commit_str().ends_with("ㄲ ㄱㄱ "), "{}", e.commit_str());
+}

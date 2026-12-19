@@ -443,6 +443,7 @@ impl HangulInputContext {
     pub fn commit(&mut self) -> Option<char> {
         self.chord_input_order.clear();
         self.pull.reset_run();
+        self.pull_note_boundary();
         // 화면에 보이던 조합 글자. 완성 음절이 못 되는 자모열(예: 두벌식 "ㅋㅋ")은
         // `force_compose_korean` 이 글자 하나(또는 아무것도) 돌려줘 나머지를 잃으므로,
         // 두 글자 이상 보이던 조합은 그 문자열을 그대로 확정한다.
@@ -471,18 +472,21 @@ impl HangulInputContext {
     #[inline]
     pub fn commit_char(&mut self, c: char) {
         self.committed.push(c);
+        self.pull_note_text();
     }
 
     /// 조합을 확정하고 문자를 추가합니다.
     pub fn append_to_committed(&mut self, c: char) {
         self.commit();
         self.committed.push(c);
+        self.pull_note_text();
     }
 
     /// 입력 컨텍스트를 완전히 초기화합니다.
     pub fn clear(&mut self) {
         self.chord_input_order.clear();
         self.pull.reset_run();
+        self.pull_note_boundary();
         self.composer.force_compose_korean();
         self.preedit.clear();
         self.committed.clear();
@@ -495,6 +499,7 @@ impl HangulInputContext {
     pub fn reset(&mut self) {
         self.chord_input_order.clear();
         self.pull.reset_run();
+        self.pull_note_boundary();
         self.composer.force_compose_korean();
         self.preedit.clear();
         self.committed.clear();

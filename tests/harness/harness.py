@@ -600,6 +600,14 @@ def run_scenario(app_name: str, sc: dict, *,
             set_config("korean_layout", want_layout)
             time.sleep(0.4)
 
+    # 시나리오 전용 설정(`"config": {키: 값}`, D-Bus set_config 키). 끝나면 되돌린다.
+    saved_cfg: dict = {}
+    for ck, cv in (sc.get("config") or {}).items():
+        saved_cfg[ck] = get_config(ck)
+        set_config(ck, str(cv))
+    if saved_cfg:
+        time.sleep(0.4)
+
     saved_mode = get_mode()
     running = None
     # 알림 단언 준비 — mock 서버가 있을 때만. 문구를 고정하려고 언어를 명시한다(auto 는
@@ -865,6 +873,8 @@ def run_scenario(app_name: str, sc: dict, *,
             set_mode(saved_mode)
             if saved_layout is not None:
                 set_config("korean_layout", saved_layout)
+            for ck, cv in saved_cfg.items():
+                set_config(ck, cv)
             if saved_nlang is not None:
                 set_config("notify_language", saved_nlang)
         except Exception:

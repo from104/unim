@@ -1368,9 +1368,11 @@ impl InputEngine {
             snapshot.engine.korean.active_rule_sets = None;
             // 스냅샷은 기본 설정이라 사용자 선호(끌어오기 늘여쓰기)는 앞 컨텍스트에서 옮긴다.
             let stretch = self.korean_context.vowel_pull_stretch_cancel();
+            let unpack = self.korean_context.vowel_pull_unpack_lone_on_space();
             let retract = self.korean_context.vowel_pull_retract_allowed();
             self.korean_context = build_korean_context(&registry, &snapshot, composer_type);
             self.korean_context.set_vowel_pull_stretch_cancel(stretch);
+            self.korean_context.set_vowel_pull_unpack_lone_on_space(unpack);
             self.korean_context.set_vowel_pull_retract_allowed(retract);
             self.korean_context
                 .set_vowel_pull_suspended(self.content_purpose.should_block_hangul());

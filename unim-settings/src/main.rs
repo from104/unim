@@ -686,6 +686,7 @@ fn push_moachigi_to_ui(ui: &SettingsWindow, cfg: &Config, profile: Option<&Layou
     // 끌어오기(vowel pull) — 자판이 supports_vowel_pull 일 때만 스위치 노출.
     ui.set_vowel_pull_supported(profile.map(|p| p.vowel_pull_enabled()).unwrap_or(false));
     ui.set_vowel_pull_stretch_cancel(cfg.engine.korean.vowel_pull.stretch_cancel);
+    ui.set_vowel_pull_unpack_lone_on_space(cfg.engine.korean.vowel_pull.unpack_lone_on_space);
 }
 
 /// 선택된 한글 자판이 '세벌식 순아래'인지 — 접근성 추천 배지 노출 판정.
@@ -830,7 +831,7 @@ fn merge_field<T: Clone + std::fmt::Debug>(dst: &mut T, baseline: Option<&T>, ui
 ///   engine.{default_category, mode_sharing, toggle_keys, hanja_keys, app_rules,
 ///           toggle_announce_beep, auto_typefix, auto_english, notify},
 ///   engine.korean.{layout, active_rule_sets, layout_rule_sets, bidirectional_combine,
-///                  chord_window_ms, vowel_pull.stretch_cancel, commit_unit, hanja_output_format, word_mode_apps},
+///                  chord_window_ms, vowel_pull.stretch_cancel, vowel_pull.unpack_lone_on_space, commit_unit, hanja_output_format, word_mode_apps},
 ///   engine.english.layout.
 /// `ignore_key_repeat` 는 양 플랫폼 UI-소유(Windows·Linux 모두 설정에 노출)라 UI 값으로
 ///   덮어쓴다 — Linux 는 데몬 repeat 게이트가 이 값을 집행한다.
@@ -881,6 +882,11 @@ fn merge_ui_owned(disk: &mut Config, ui: &Config) {
         &mut d.korean.vowel_pull.stretch_cancel,
         bk.map(|k| &k.vowel_pull.stretch_cancel),
         &u.korean.vowel_pull.stretch_cancel,
+    );
+    merge_field(
+        &mut d.korean.vowel_pull.unpack_lone_on_space,
+        bk.map(|k| &k.vowel_pull.unpack_lone_on_space),
+        &u.korean.vowel_pull.unpack_lone_on_space,
     );
     merge_field(
         &mut d.korean.chord_window_ms,
@@ -1952,6 +1958,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 &ui,
                 &cfg,
                 "korean_vowel_pull_stretch_cancel",
+                tr.get_applied(),
+            );
+        });
+    }
+
+    // ── 홀로 쌍자음 풀어쓰기 스위치 → vowel_pull.unpack_lone_on_space ──
+    {
+        let ui_weak = ui.as_weak();
+        let config = config.clone();
+        ui.on_vowel_pull_unpack_lone_on_space_toggled(move |v| {
+            let ui = ui_weak.unwrap();
+            let tr = ui.global::<Tr>();
+            let mut cfg = config.borrow_mut();
+            cfg.engine.korean.vowel_pull.unpack_lone_on_space = v;
+            persist_and_report(
+                &ui,
+                &cfg,
+                "korean_vowel_pull_unpack_lone_on_space",
                 tr.get_applied(),
             );
         });
@@ -3074,7 +3098,7 @@ mod translation_tests {
             .filter(|e| {
                 e.raw_msgstr
                     .iter()
-                    .any(|l| l.trim().trim_start_matches("msgstr").trim().trim_matches('"') != "")
+                    .any(|l| !l.trim().trim_start_matches("msgstr").trim().trim_matches('"').is_empty())
             })
             .map(|e| e.msgid.as_str())
             .collect();

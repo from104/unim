@@ -837,6 +837,12 @@ enum ConfigKey {
         help = h("help_ck_korean_vowel_pull_stretch_cancel")
     )]
     KoreanVowelPullStretchCancel,
+    /// 홀로 연타 쌍초성 + Space → 낱자음 둘로 확정 (true, false). supports_vowel_pull 자판 전용.
+    #[value(
+        name = "korean-vowel-pull-unpack-lone-on-space",
+        help = h("help_ck_korean_vowel_pull_unpack_lone_on_space")
+    )]
+    KoreanVowelPullUnpackLoneOnSpace,
     /// 조합 확정 단위 (syllable, word, smart). 단어 단위는 터미널·XIM 비대상, 스마트는 word-mode-apps 목록 앱만 단어 조합.
     #[value(name = "commit-unit", help = h("help_ck_commit_unit"))]
     CommitUnit,
@@ -1349,6 +1355,10 @@ fn config_show() {
     println!(
         "  korean-vowel-pull-stretch-cancel: {}",
         config.engine.korean.vowel_pull.stretch_cancel
+    );
+    println!(
+        "  korean-vowel-pull-unpack-lone-on-space: {}",
+        config.engine.korean.vowel_pull.unpack_lone_on_space
     );
     println!();
     if let Some(path) = UnimConfig::default_config_path() {
@@ -2197,6 +2207,14 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
             config.engine.korean.vowel_pull.stretch_cancel = enabled;
             let status = if enabled { "활성화" } else { "비활성화" };
             println!("korean.vowel_pull.stretch_cancel: {status}");
+        }
+        ConfigKey::KoreanVowelPullUnpackLoneOnSpace => {
+            let enabled: bool = value
+                .parse()
+                .map_err(|_| "Invalid value, use true/false".to_string())?;
+            config.engine.korean.vowel_pull.unpack_lone_on_space = enabled;
+            let status = if enabled { "활성화" } else { "비활성화" };
+            println!("korean.vowel_pull.unpack_lone_on_space: {status}");
         }
         ConfigKey::CommitUnit => {
             // ModeSharing 패턴 미러 — 영문 키워드 + 한국어 별칭 수용.
