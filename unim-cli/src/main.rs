@@ -3821,5 +3821,23 @@ mod tests {
         assert!(Cli::try_parse_from(["unim-cli", "voice", "model", "list"]).is_ok());
         assert!(Cli::try_parse_from(["unim-cli", "voice", "model", "remove", "cohere-transcribe-2.0-nano"]).is_ok());
         assert!(Cli::try_parse_from(["unim-cli", "voice", "model", "download"]).is_err());
+        let cli = Cli::try_parse_from([
+            "unim-cli", "voice", "model", "option", "qwen3-asr-0.6b", "--punctuation", "strip_end", "--language", "auto",
+        ])
+        .unwrap();
+        match cli.command {
+            Some(Commands::Voice {
+                command:
+                    VoiceCommands::Model {
+                        command: voice_model::VoiceModelCommands::Option { id, punctuation, language, itn },
+                    },
+            }) => assert!(
+                id == "qwen3-asr-0.6b"
+                    && punctuation.as_deref() == Some("strip_end")
+                    && language.as_deref() == Some("auto")
+                    && itn.is_none()
+            ),
+            other => panic!("{other:?}"),
+        }
     }
 }

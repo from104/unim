@@ -696,7 +696,7 @@ fn default_voice_toggle_keys() -> Vec<String> {
 }
 
 // 음성 설정 값의 형은 unim-asr 에 있다(다른 앱도 같은 id·카탈로그를 쓴다).
-pub use unim_asr::{VoiceBackend, VoiceEngine, VoiceModel};
+pub use unim_asr::{Punctuation, VoiceBackend, VoiceEngine, VoiceLanguage, VoiceModel, VoiceModelOptions};
 
 /// 음성 입력 중 키를 쳤을 때 — `engine.voice.key_interrupt`
 ///
@@ -787,6 +787,28 @@ pub struct VoiceConfig {
     /// 음성 입력 중 키를 쳤을 때 (기본 `stop`). 필드 부재(레거시 YAML)·알 수 없는 값은 `stop`.
     #[serde(default)]
     pub key_interrupt: VoiceKeyInterrupt,
+
+    /// 모델별 옵션(숫자 변환·문장부호·언어). 키는 카탈로그 id 또는 `local:<파일 이름>`
+    /// (`voice_models::options_key`). 없는 키는 기본값(문장부호 그대로·한국어)이다. unim-voice 가 듣기
+    /// 시작할 때마다 읽는다 — 바꿔도 서비스를 다시 띄우지 않는다.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub model_options: std::collections::BTreeMap<String, VoiceModelOptions>,
+}
+
+impl VoiceConfig {
+    /// 모델 키의 옵션(없으면 기본값).
+    pub fn options_for(&self, key: &str) -> VoiceModelOptions {
+        self.model_options.get(key).cloned().unwrap_or_default()
+    }
+
+    /// 모델 키의 옵션을 바꾼다. 기본값이 되면 항목을 지워 설정 파일을 짧게 둔다.
+    pub fn set_options_for(&mut self, key: &str, o: VoiceModelOptions) {
+        if o.is_default() {
+            self.model_options.remove(key);
+        } else {
+            self.model_options.insert(key.to_string(), o);
+        }
+    }
 }
 
 fn default_voice_bar_visible() -> bool {
@@ -808,6 +830,7 @@ impl Default for VoiceConfig {
             beep: default_voice_beep(),
             microphone: String::new(),
             key_interrupt: VoiceKeyInterrupt::default(),
+            model_options: std::collections::BTreeMap::new(),
         }
     }
 }
@@ -2510,6 +2533,30 @@ engine:
         let back: Config = serde_yaml::from_str(&serde_yaml::to_string(&c).unwrap()).unwrap();
         assert_eq!(back.engine.voice.engine, VoiceEngine::TranscribeCpp);
         assert_eq!(back.engine.voice.model, m);
+    }
+
+    #[test]
+    fn voice_model_options_roundtrip_and_lenient() {
+        let y = "engine:\n  voice:\n    model_options:\n      qwen3-asr-0.6b:\n        punctuation: strip_end\n        language: auto\n      local:Fun-ASR-MLT-Nano-2512-Q8_0.gguf:\n        itn: false\n      bad:\n        punctuation: nope\n        language: 3\n        itn: maybe\n      on-key:\n        itn: \"On\"\n";
+        let c: Config = serde_yaml::from_str(y).unwrap();
+        let v = &c.engine.voice;
+        assert_eq!(v.options_for("qwen3-asr-0.6b").punctuation, Punctuation::StripEnd);
+        assert_eq!(v.options_for("qwen3-asr-0.6b").language, VoiceLanguage::Auto);
+        assert_eq!(v.options_for("local:Fun-ASR-MLT-Nano-2512-Q8_0.gguf").itn, Some(false));
+        // 알 수 없는 값은 기본값(문장부호 그대로·한국어·모델 기본 ITN)
+        assert!(v.options_for("bad").is_default(), "{:?}", v.options_for("bad"));
+        assert!(v.options_for("없는-모델").is_default());
+        // CLI 표기(on/off, 대소문자 무시)도 읽는다
+        assert_eq!(v.options_for("on-key").itn, Some(true));
+        let back: Config = serde_yaml::from_str(&serde_yaml::to_string(&c).unwrap()).unwrap();
+        assert_eq!(back.engine.voice.model_options, c.engine.voice.model_options);
+        // 기본값으로 되돌리면 항목이 빠지고, 모두 빠지면 설정 파일에 키가 남지 않는다
+        let mut v = VoiceConfig::default();
+        v.set_options_for("x", VoiceModelOptions { punctuation: Punctuation::StripAll, ..Default::default() });
+        assert_eq!(v.model_options.len(), 1);
+        v.set_options_for("x", VoiceModelOptions::default());
+        assert!(v.model_options.is_empty());
+        assert!(!serde_yaml::to_string(&v).unwrap().contains("model_options"));
     }
 
     #[test]

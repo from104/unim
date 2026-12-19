@@ -1320,3 +1320,51 @@ msgstr "File Explorer restarted. Check the language bar."
 
 msgid "모든 설정 페이지에서 찾은 항목입니다. 검색어를 지우면 현재 페이지로 돌아갑니다."
 msgstr "Matches from all settings pages. Clear the search to return to the current page."
+
+msgid "자동 판별"
+msgstr "Auto-detect"
+
+msgid "고른 모델에만 적용됩니다. 모델이 지원하지 않는 항목은 보이지 않아요. 다음에 음성 입력을 켤 때부터 반영됩니다."
+msgstr "Applies to the chosen model only. Options the model does not support are hidden. Takes effect the next time voice input starts."
+
+msgid "모델 옵션"
+msgstr "Model options"
+
+msgid "옵션을 바꿀 모델"
+msgstr "Model whose options to change"
+
+msgid "문장부호"
+msgstr "Punctuation"
+
+msgid "모델이 붙인 마침표·물음표·쉼표를 그대로 두거나 지웁니다."
+msgstr "Keep or remove the periods, question marks and commas the model adds."
+
+msgid "그대로"
+msgstr "Keep"
+
+msgid "문장 끝만 지우기"
+msgstr "Remove at sentence end"
+
+msgid "모두 지우기"
+msgstr "Remove all"
+
+msgid "받아쓰기 언어"
+msgstr "Transcription language"
+
+msgid "자동 판별은 말한 언어를 모델이 알아냅니다. 한국어로 정하면 다른 언어로 잘못 받아쓰는 일이 줄어요."
+msgstr "Auto-detect lets the model work out the spoken language. Fixing it to Korean makes transcription in the wrong language less likely."
+
+msgid "숫자 변환"
+msgstr "Number conversion"
+
+msgid "\"이천이십육 년\"을 \"2026년\"처럼 숫자로 씁니다. 모델이 이 스위치를 지원할 때만 보여요."
+msgstr "Writes spoken numbers as digits (\"twenty twenty-six\" as \"2026\"). Shown only when the model has this switch."
+
+msgid "모델 기본"
+msgstr "Model default"
+
+msgid "켬"
+msgstr "On"
+
+msgid "끔"
+msgstr "Off"

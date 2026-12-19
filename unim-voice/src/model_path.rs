@@ -198,6 +198,10 @@ mod tests {
         assert!(resolve_for_in(None, &VoiceModel::CohereTranscribe2Nano, VoiceEngine::Auto, false, &dirs, SHERPA_ONLY).is_err());
         // transcribe.cpp 만 든 빌드는 그대로 잡는다
         assert_eq!(resolve_for_in(None, &VoiceModel::Auto, VoiceEngine::Auto, false, &dirs, TC_ONLY).unwrap().1, VoiceModel::CohereTranscribe2Nano);
+        // 배포 빌드의 카탈로그(unim-asr 시험 전용 항목이 없다): sherpa 모델은 없고, 권장은 모든 엔진의 권장으로 간다
+        assert_eq!(unim::voice_models::catalog_for(VoiceEngine::SherpaOnnx).count(), 0);
+        assert_eq!(unim::voice_models::recommended_for(false, VoiceEngine::SherpaOnnx).as_str(), "qwen3-asr-0.6b");
+        assert_eq!(unim::voice_models::recommended_for(true, VoiceEngine::SherpaOnnx), VoiceModel::CohereTranscribe2);
         // 옛 설정의 sherpa-onnx 엔진(모델이 빠짐)은 모든 엔진으로 넓혀 잡는다
         assert_eq!(resolve_for_in(None, &VoiceModel::Auto, VoiceEngine::SherpaOnnx, false, &dirs, ALL).unwrap().1, VoiceModel::CohereTranscribe2Nano);
         let _ = std::fs::remove_dir_all(&d);

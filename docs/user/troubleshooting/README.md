@@ -860,7 +860,7 @@ If the download fails, match the error message:
 |---|---|---|
 | Could not connect to the internet | Network is down, or a proxy is not configured | Check the connection. Behind a proxy, set `HTTPS_PROXY` in the terminal and run `unim-cli voice model download <id>` there (open the settings app from a session that has the variable). Downloading again resumes |
 | The server refused (HTTP …) | A temporary problem or rate limit on Hugging Face's side | Try again later. If it keeps happening, tell us on [GitHub Issues](https://github.com/from104/unim/issues) |
-| Not enough disk space | Not enough free space in your home folder (a model is about 76 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
+| Not enough disk space | Not enough free space in your home folder (a model is about 335 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
 | The downloaded file is damaged | The file got corrupted and its checksum does not match | Run `unim-cli voice model remove <id> --yes`, then download again |
 | Downloading in another window | The settings app or a terminal is already downloading that model | Wait for it. If it looks stuck, close that window and try again |
 | Could not write the file | No write permission on `~/.local/share/unim/models/` | Check the folder's owner and permissions |
@@ -882,7 +882,7 @@ If the download fails, the settings app shows one of the messages below. They me
 |---|---|---|
 | Could not connect to the internet | Network is down | Check the connection and press "Download…" again; it resumes |
 | The server refused (HTTP …) | A temporary problem or rate limit on Hugging Face's side | Try again later. If it keeps happening, tell us on [GitHub Issues](https://github.com/from104/unim/issues) |
-| Not enough disk space | Not enough free space on the drive that holds `%LOCALAPPDATA%` (a model is about 76 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
+| Not enough disk space | Not enough free space on the drive that holds `%LOCALAPPDATA%` (a model is about 335 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
 | The downloaded file is damaged | The checksum does not match | Delete that model in the same card, then download again |
 | Downloading in another window | The settings app is already downloading that model | Wait for it, or close that window and try again |
 

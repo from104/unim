@@ -55,12 +55,46 @@ pub struct LoadRequest<'a> {
     pub device: DevicePref,
 }
 
+/// 올라간 모델이 할 수 있는 것. 모르는 엔진은 빈 값(아무것도 못 함)이다.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ModelCaps {
+    /// 숫자 변환(ITN)을 켜고 끌 수 있다.
+    pub itn: bool,
+    /// 언어를 주지 않으면 스스로 판별한다.
+    pub lang_detect: bool,
+    /// 알아듣는 언어(ISO 639-1). 비어 있으면 모른다.
+    pub languages: Vec<String>,
+}
+
+/// 실행마다 바꿀 수 있는 인식 옵션. 모델을 다시 올리지 않고 바꾼다.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunPrefs {
+    /// 언어(ISO 639-1). `None` 은 모델이 판별한다(판별을 못 하는 모델은 올릴 때의 언어를 그대로 쓴다).
+    pub language: Option<String>,
+    /// 숫자 변환. `None` 은 모델 기본값. 스위치가 없는 모델은 무시한다.
+    pub itn: Option<bool>,
+}
+
+impl Default for RunPrefs {
+    fn default() -> Self {
+        Self { language: Some("ko".to_string()), itn: None }
+    }
+}
+
 /// 올라간 모델 하나.
 pub trait SpeechEngine {
     /// 한 구간(16 kHz mono f32)을 인식한다.
     fn recognize(&mut self, pcm: &[f32]) -> Result<Recognized, String>;
     /// 실제로 올라간 연산 장치 이름(로그용).
     fn backend_name(&self) -> String;
+    /// 이 모델이 할 수 있는 것.
+    fn capabilities(&self) -> ModelCaps {
+        ModelCaps::default()
+    }
+    /// 다음 구간부터 쓸 옵션. 모델이 못 하는 옵션은 무시하고, 무시한 까닭을 돌려준다(로그용).
+    fn set_prefs(&mut self, _prefs: &RunPrefs) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// 인식 엔진 하나. 구현은 엔진 크레이트의 `static` 값이다.

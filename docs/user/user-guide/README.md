@@ -165,7 +165,7 @@ Any of these three works; each removes the files, the Start-menu entries, and th
 - Start menu → **UNIM → Uninstall UNIM**
 - `msiexec /x` from an elevated PowerShell (rarely needed — the two options above figure out the product code for you)
 
-> **Voice input is a separate product.** If you installed it, remove **UNIM Voice Input** separately under **Settings → Apps → Installed apps** — uninstalling UNIM does not remove it. Downloaded recognition models stay in `%LOCALAPPDATA%\unim\models\` (76 MB to 1.4 GB); delete that folder yourself if you no longer need them.
+> **Voice input is a separate product.** If you installed it, remove **UNIM Voice Input** separately under **Settings → Apps → Installed apps** — uninstalling UNIM does not remove it. Downloaded recognition models stay in `%LOCALAPPDATA%\unim\models\` (335 MB to 1.4 GB); delete that folder yourself if you no longer need them.
 
 > `unregister-tsf.bat` is **not an uninstaller.** It only unregisters the input method's COM entries; your files and settings stay put. For full removal, use one of the three methods above.
 <!-- @endplatform -->
@@ -861,7 +861,7 @@ The Cohere models write numbers as digits; the Qwen3 models sometimes write them
 - **Resuming**: if you cancel or the connection drops, the part already downloaded is kept. Press "Resume…" (in the CLI, run the same command again) to continue.
 - **Deleting**: "Delete" in the settings app, or `unim-cli voice model remove <id>` (add `--yes` to skip the question). To use it again you must download it again. The voice service restarts by itself after a download or removal, so there is nothing else to do.
 - **Proxy**: if you are behind one, set the `HTTPS_PROXY` environment variable in the terminal (or session) you download from.
-- On a metered connection (mobile hotspot, etc.), remember it is about 76 MB to 1.4 GB. Stopping halfway is fine.
+- On a metered connection (mobile hotspot, etc.), remember it is about 335 MB to 1.4 GB. Stopping halfway is fine.
 
 ```bash
 unim-cli voice model list
@@ -870,6 +870,24 @@ unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 ```
 
 If the download fails, see [Troubleshooting: voice model](../troubleshooting/README.md#15-1-no-voice-model-yet-appears-or-the-model-download-fails).
+
+##### Per-model options
+
+In the settings app, pick a model under Voice input, Model options, and that model's options appear below it. Options the model does not support are hidden. Changes take effect the next time voice input starts.
+
+| Option | Values | Default | Shown for |
+|---|---|---|---|
+| Punctuation | Keep · Remove at sentence end · Remove all | Keep | All models |
+| Transcription language | Korean · English · Auto-detect | Korean | Cohere 2.0 · Nano · Qwen3 0.6B base (the dysarthria models are Korean only) |
+| Number conversion | Model default · On · Off | Model default | Models with a number conversion switch (none in the catalog today; shown for models you add yourself) |
+
+If a period at the end of every pause gets in the way, choose Remove at sentence end. Commas and points between digits (`3,000`, `1.5`) are kept. From the CLI:
+
+```bash
+unim-cli voice model option qwen3-asr-0.6b                          # current values and choices
+unim-cli voice model option qwen3-asr-0.6b --punctuation strip_end  # keep · strip_end · strip_all
+unim-cli voice model option cohere-transcribe-2.0 --language auto   # ko · en · auto
+```
 
 ###### Attribution notice for the dysarthria models
 
@@ -891,7 +909,7 @@ The two dysarthria models are for dictation, transcription support and research.
 
 Windows has the same voice input as Linux. Speech is recognized **only on this computer** and typed into the focused field; audio is never sent to the internet. It is a **separate, optional installer** from the main UNIM, for **x64 (AMD64) Windows 10/11 only** (Windows on ARM and 32-bit Windows are not supported). Use the settings app. `unim-cli` also ships on Windows since 0.5.1 and can download models and change settings, but `voice toggle/start/stop` do not work on Windows; use the hotkey or the voice bar.
 
-1. **Install UNIM first.** Without the main UNIM, the voice installer shows a notice and does not install.
+1. **Install UNIM first.** Without the main UNIM, the voice installer shows a notice and does not install. Upgrade the main UNIM and the voice MSI to the same version together; with different versions, the voice service may not know a model the settings app recommends.
 2. Download `unim-voice-<version>-x64.msi` (Vulkan build) and `SHA256SUMS-voice-msi` from [Releases](https://github.com/from104/unim/releases), check the checksum, and run the MSI. The one-line `install.ps1` asks once before installing whether to add voice input too (default No). To do it in one go without being asked, run `$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex` in PowerShell (`'0'` skips it without asking; it installs the main UNIM, then the voice MSI after the same verification; one more UAC prompt appears; if you decline it, the main UNIM stays installed and only voice input is skipped).
 3. **Restart apps that were already running** (or sign out and back in, or reboot). After the voice MSI is installed for the first time, running apps still remember "voice not installed", so they do not receive dictated text until they are restarted. (After updating the main UNIM MSI, running apps likewise keep the old input-method DLL until restarted.)
 4. In the settings app, on the Voice Input page, press **Download…** next to a model under **Recognition model files** to download a recognition model once. It is downloaded only after you review the name, source, license and size and agree, and it is stored in `%LOCALAPPDATA%\unim\models\`. The model that fits this computer is recommended: Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB) is chosen automatically only when the computer has a dedicated (non-integrated) Vulkan graphics card; with only a CPU or integrated graphics, Qwen3-ASR 0.6B (Q8_0, about 850 MB) is used. You can change the model later in the same card under "Recognition model" (the gear panel on the voice bar does not have it).

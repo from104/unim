@@ -132,6 +132,26 @@ pub struct CatalogEntry {
     pub kind: Option<&'static str>,
     /// 한 번에 넣을 수 있는 음성 길이(초). 넘으면 잘라서 넣는다. `None` 은 제한을 두지 않는다.
     pub max_secs: Option<f32>,
+    /// 설정 화면이 보일 옵션(모델을 올리지 않고 안다). 실제 적용은 엔진이 올린 모델의 능력으로 다시 거른다.
+    pub options: OptionCaps,
+}
+
+/// 카탈로그 모델이 받는 옵션([`crate::VoiceModelOptions`]). 문장부호 처리는 모든 모델이 받는다.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OptionCaps {
+    /// 숫자 변환(ITN) 스위치
+    pub itn: bool,
+    /// 언어 자동 판별(`auto`)을 보인다 — 실측에서 한국어를 지키는 모델만(docs/dev/architecture/voice-model-options.md 「언어 실측」).
+    pub auto_language: bool,
+    /// 영어(`en`)를 보인다.
+    pub english: bool,
+}
+
+impl OptionCaps {
+    /// 한국어 고정만(언어 옵션을 보이지 않는다).
+    pub const KO_ONLY: OptionCaps = OptionCaps { itn: false, auto_language: false, english: false };
+    /// 카탈로그 밖 파일 — 모델을 모르니 다 보이고, 못 하는 옵션은 엔진이 무시한다.
+    pub const UNKNOWN: OptionCaps = OptionCaps { itn: true, auto_language: true, english: true };
 }
 
 /// PL-HFT 모델 공통 고지 끝부분(학습 데이터 출처 + 용도 제한). 고지 문구는 배포처가 정한 그대로다.
@@ -171,6 +191,7 @@ pub const CATALOG: [CatalogEntry; 5] = [
         subdir: None,
         kind: None,
         max_secs: None,
+        options: OptionCaps { itn: false, auto_language: true, english: true },
     },
     CatalogEntry {
         id: "cohere-transcribe-2.0-nano",
@@ -192,6 +213,7 @@ pub const CATALOG: [CatalogEntry; 5] = [
         subdir: None,
         kind: None,
         max_secs: None,
+        options: OptionCaps { itn: false, auto_language: true, english: true },
     },
     // 개발자 육성 40문장(2026-12-18): 글자 오류율 3.8%(Cohere 2.0 4.6%, Nano 14.4%). CPU 로 1초 음성에 1.7초.
     // ITN 스위치가 없어 숫자를 한글로 적을 때가 있다(「오 분」).
@@ -216,6 +238,7 @@ pub const CATALOG: [CatalogEntry; 5] = [
         kind: None,
         // 구음장애판과 같은 구조라 같은 길이 제한으로 자른다(말 구간이 29.5초를 넘을 때만 쓰인다).
         max_secs: Some(29.5),
+        options: OptionCaps { itn: false, auto_language: true, english: true },
     },
     CatalogEntry {
         id: "qwen3-asr-0.6b-ko-dysarthria",
@@ -242,6 +265,7 @@ pub const CATALOG: [CatalogEntry; 5] = [
         subdir: None,
         kind: None,
         max_secs: Some(29.5),
+        options: OptionCaps::KO_ONLY,
     },
     CatalogEntry {
         id: "whisper-large-v3-turbo-ko-dysarthria",
@@ -269,10 +293,11 @@ pub const CATALOG: [CatalogEntry; 5] = [
         subdir: None,
         kind: None,
         max_secs: Some(29.5),
+        options: OptionCaps::KO_ONLY,
     },
 ];
 
-/// 카탈로그 항목 전부. 이 크레이트의 시험 빌드에서는 시험용 여러 파일 모델([`TEST_ENTRIES`])이 뒤에 붙는다 —
+/// 카탈로그 항목 전부. 이 크레이트의 시험 빌드에서는 시험용 여러 파일 모델(`TEST_ENTRIES`)이 뒤에 붙는다 —
 /// 지금 카탈로그에는 여러 파일 모델이 없지만 그 경로(하위 폴더·덧붙는 파일)는 엔진을 위해 남겨 둔다.
 pub fn entries() -> impl Iterator<Item = &'static CatalogEntry> {
     let t: &'static [CatalogEntry] = {
@@ -313,7 +338,26 @@ pub const TEST_ENTRIES: [CatalogEntry; 1] = [CatalogEntry {
     subdir: Some("test-sherpa-multi"),
     kind: Some("transducer"),
     max_secs: None,
+    options: OptionCaps::KO_ONLY,
 }];
+
+/// 모델 옵션(`engine.voice.model_options`)의 키 — 카탈로그 모델은 id, 카탈로그 밖 파일은 `local:<파일 이름>`.
+/// 경로로 정한다(자동 선택이 고른 모델도 같은 키를 쓴다).
+pub fn options_key(path: &Path) -> String {
+    if let Some(e) = entry_for_path(path) {
+        return e.id.to_string();
+    }
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
+    format!("{}{name}", VoiceModel::LOCAL_PREFIX)
+}
+
+/// 모델이 받는 옵션. 카탈로그 밖(`local:`)은 [`OptionCaps::UNKNOWN`], `auto` 는 `None`.
+pub fn option_caps(m: &VoiceModel) -> Option<OptionCaps> {
+    match catalog_entry(m) {
+        Some(e) => Some(e.options),
+        None => m.local_file().map(|_| OptionCaps::UNKNOWN),
+    }
+}
 
 /// 카탈로그 모델이면 그 항목. `Auto`·`local:` 은 `None`.
 pub fn catalog_entry(m: &VoiceModel) -> Option<&'static CatalogEntry> {
@@ -432,12 +476,14 @@ pub fn recommended(gpu: bool) -> VoiceModel {
     recommended_for(gpu, VoiceEngine::Auto)
 }
 
-/// 엔진을 좁힌 권장 모델 — 자동 순서의 첫 항목. 자동 후보가 없는 엔진이면 그 엔진의 첫 카탈로그 항목.
+/// 엔진을 좁힌 권장 모델 — 자동 순서의 첫 항목. 자동 후보가 없는 엔진이면 그 엔진의 첫 카탈로그 항목,
+/// 그 엔진에 카탈로그 모델이 아예 없으면 모든 엔진의 권장 모델.
 pub fn recommended_for(gpu: bool, engine: VoiceEngine) -> VoiceModel {
     auto_order_for(gpu, engine)
         .into_iter()
         .next()
         .or_else(|| catalog_for(engine).next().map(|e| VoiceModel::catalog(e.id)))
+        .or_else(|| auto_order(gpu).into_iter().next())
         .unwrap_or(VoiceModel::CohereTranscribe2)
 }
 
@@ -468,7 +514,7 @@ pub fn engine_for_model(engine: VoiceEngine, model: &VoiceModel) -> VoiceEngine 
 }
 
 /// 폴더들에 직접 넣은 카탈로그 밖 모델 파일 — `local:<파일 이름>` 모델(이름 순, 같은 이름은 앞 폴더).
-/// 엔진이 다루는 확장자만 보고, 받는 중인 `.part` 와 카탈로그 파일은 뺀다.
+/// 엔진이 다루는 확장자만 보고, 받는 중인 `.part` 와 카탈로그 파일(대소문자 무시 — Windows 는 같은 파일이다)은 뺀다.
 pub fn local_models(dirs: &[PathBuf]) -> Vec<(VoiceModel, PathBuf)> {
     let mut out: Vec<(VoiceModel, PathBuf)> = Vec::new();
     for d in dirs {
@@ -476,7 +522,7 @@ pub fn local_models(dirs: &[PathBuf]) -> Vec<(VoiceModel, PathBuf)> {
         for ent in rd.flatten() {
             let p = ent.path();
             let Some(name) = p.file_name().and_then(|n| n.to_str()) else { continue };
-            if !p.is_file() || engine_for_file(name).is_none() || entries().any(|e| e.file == name) {
+            if !p.is_file() || engine_for_file(name).is_none() || entries().any(|e| e.file.eq_ignore_ascii_case(name)) {
                 continue;
             }
             let Some(m) = VoiceModel::local(name) else { continue };

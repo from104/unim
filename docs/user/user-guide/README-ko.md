@@ -165,7 +165,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 - 시작 메뉴 → **UNIM → Uninstall UNIM**
 - 관리자 PowerShell 에서 `msiexec /x` (제품 코드는 위 두 방법이 알아서 처리하므로 보통 필요 없다)
 
-> **음성 입력은 별도 제품이다.** 설치했다면 **설정 → 앱 → 설치된 앱** 에서 **UNIM Voice Input** 을 따로 제거한다. UNIM 을 제거해도 함께 지워지지 않는다. 받아 둔 인식 모델(76MB~1.4GB)은 `%LOCALAPPDATA%\unim\models\` 에 남으니, 필요 없으면 그 폴더를 직접 지운다.
+> **음성 입력은 별도 제품이다.** 설치했다면 **설정 → 앱 → 설치된 앱** 에서 **UNIM Voice Input** 을 따로 제거한다. UNIM 을 제거해도 함께 지워지지 않는다. 받아 둔 인식 모델(335MB~1.4GB)은 `%LOCALAPPDATA%\unim\models\` 에 남으니, 필요 없으면 그 폴더를 직접 지운다.
 
 > `unregister-tsf.bat` 은 **제거 도구가 아니다.** 입력기 COM 등록만 해제하는 보조 스크립트라 파일과 설정은 그대로 남는다. 완전 제거는 위 세 방법을 쓴다.
 <!-- @endplatform -->
@@ -863,7 +863,7 @@ Cohere 두 모델은 숫자를 아라비아 숫자로 적고 Qwen3 두 모델은
 - **이어 받기**: 받다가 취소하거나 끊겨도 받은 만큼은 남는다. 다시 「이어 받기…」 (CLI 는 같은 명령 재실행)를 누르면 이어서 받는다.
 - **지우기**: 설정 앱의 「지우기」, 또는 `unim-cli voice model remove <id>` (물어보지 않으려면 `--yes`). 지운 뒤 다시 쓰려면 다시 받아야 한다. 받거나 지우면 음성 서비스가 알아서 다시 시작되니 따로 할 일은 없다.
 - **프록시**를 쓰는 환경이면 `HTTPS_PROXY` 환경변수를 설정한 터미널(또는 그 설정이 적용된 세션)에서 받는다.
-- 데이터 요금제(모바일 핫스팟 등)라면 약 76MB~1.4GB 가 든다는 점을 기억해 두자. 받다 말고 멈추는 건 괜찮다.
+- 데이터 요금제(모바일 핫스팟 등)라면 약 335MB~1.4GB 가 든다는 점을 기억해 두자. 받다 말고 멈추는 건 괜찮다.
 
 ```bash
 unim-cli voice model list
@@ -872,6 +872,24 @@ unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 ```
 
 받는 데 실패하면 [트러블슈팅 — 음성 모델](../troubleshooting/README-ko.md#15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다)을 본다.
+
+##### 모델별 옵션
+
+설정 앱 「음성 입력 → 모델 옵션」에서 모델을 고르면 그 모델의 옵션이 아래에 뜬다. 모델이 지원하지 않는 옵션은 보이지 않는다. 바꾼 값은 다음에 음성 입력을 켤 때부터 들어간다.
+
+| 옵션 | 값 | 기본 | 보이는 모델 |
+|---|---|---|---|
+| 문장부호 | 그대로 · 문장 끝만 지우기 · 모두 지우기 | 그대로 | 모든 모델 |
+| 받아쓰기 언어 | 한국어 · 영어 · 자동 판별 | 한국어 | Cohere 2.0 · Nano · Qwen3 0.6B 기본판 (구음장애판은 한국어만) |
+| 숫자 변환 | 모델 기본 · 켬 · 끔 | 모델 기본 | 숫자 변환 스위치가 있는 모델(지금 카탈로그에는 없고 직접 넣은 모델에만 보인다) |
+
+말을 쉴 때마다 문장 끝에 마침표가 찍히는 것이 거슬리면 「문장 끝만 지우기」를 고른다. 숫자 사이의 쉼표·점(`3,000`, `1.5`)은 지우지 않는다. CLI 로는 다음처럼 정한다.
+
+```bash
+unim-cli voice model option qwen3-asr-0.6b                          # 지금 값과 고를 수 있는 값
+unim-cli voice model option qwen3-asr-0.6b --punctuation strip_end  # keep · strip_end · strip_all
+unim-cli voice model option cohere-transcribe-2.0 --language auto   # ko · en · auto
+```
 
 ###### 구음장애판 모델 출처 고지
 
@@ -893,7 +911,7 @@ unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 
 Windows 에서도 리눅스와 같은 기능이다. 말한 내용을 **이 컴퓨터 안에서만** 인식해 입력 중인 칸에 넣고, 소리를 인터넷으로 보내지 않는다. 단, **본 UNIM 과 별도의 선택 설치 파일**이며 **x64(AMD64) Windows 10/11 전용**이다(ARM 용 Windows·32비트 Windows 는 지원하지 않는다). 설정은 설정 앱에서 한다. `unim-cli` 도 0.5.1 부터 Windows 에 들어 있어 모델 받기·설정 바꾸기는 되지만, 음성 켜기·끄기(`voice toggle/start/stop`)는 Windows 에서 안 되므로 단축키나 음성 막대를 쓴다.
 
-1. **UNIM 을 먼저 설치한다.** 본 UNIM 이 없으면 음성 설치 파일은 안내만 띄우고 설치되지 않는다.
+1. **UNIM 을 먼저 설치한다.** 본 UNIM 이 없으면 음성 설치 파일은 안내만 띄우고 설치되지 않는다. 본 UNIM 과 음성 MSI 는 같은 버전으로 함께 올린다 — 버전이 다르면 설정 앱이 권하는 모델을 옛 음성 서비스가 모를 수 있다.
 2. [Releases](https://github.com/from104/unim/releases) 에서 `unim-voice-<버전>-x64.msi`(Vulkan 빌드)와 `SHA256SUMS-voice-msi` 를 받아 체크섬을 확인하고 MSI 를 실행한다. 한 줄 설치 `install.ps1` 은 설치 직전에 음성 입력도 설치할지 한 번 묻는다(기본 아니오). 묻지 않고 한 번에 하려면 PowerShell 에서 `$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex` 를 쓴다(`'0'` 이면 묻지 않고 제외. 본 UNIM 을 설치한 뒤 같은 검증을 거쳐 음성 MSI 도 설치하며, UAC 승인이 한 번 더 뜨며, 거부해도 본 UNIM 은 그대로 설치돼 있고 음성 입력만 건너뛴다).
 3. **이미 켜져 있던 앱은 다시 켠다**(또는 로그아웃 후 다시 로그인하거나 재부팅한다). 음성 MSI 를 처음 설치한 뒤에도 실행 중이던 앱은 "음성 입력 미설치" 로 기억하고 있어, 다시 켜기 전에는 그 앱에 음성 글자가 들어가지 않는다. (본 UNIM MSI 를 업데이트했을 때도 실행 중이던 앱은 다시 켜기 전까지 옛 입력기 DLL 을 쓴다.)
 4. 설정 앱의 「음성 입력」 페이지에서 **「인식 모델 파일」** 의 모델 옆 **「받기…」** 를 눌러 인식 모델을 한 번 받는다. 모델 이름·출처·라이선스·크기를 확인하고 동의한 뒤에만 받으며, 파일은 `%LOCALAPPDATA%\unim\models\` 에 저장된다. 이 컴퓨터에 맞는 모델이 권장되고, 별도 그래픽카드(Vulkan)가 있을 때만 Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB)이 자동으로 고른 기본이고, CPU 만 있거나 내장 그래픽뿐이면 Qwen3-ASR 0.6B(Q8_0, 약 850MB)를 쓴다. 나중에 같은 페이지의 「인식 모델」에서 바꿀 수 있다(음성 막대의 톱니 패널에는 없다).

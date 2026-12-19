@@ -72,3 +72,7 @@ sherpa-onnx 엔진 크레이트는 워크스페이스 멤버가 아니다(`Cargo
 - Zipformer·Dolphin 은 카탈로그에서 뺐다. sherpa-onnx 엔진은 남겨 두었고 카탈로그 모델이 없는 동안 설정 앱·CLI 의 엔진 목록에서 숨긴다(`catalog::selectable_engines`). 여러 파일 모델 경로는 시험 전용 항목(`catalog::TEST_ENTRIES`)으로 계속 시험한다.
 - Nano 는 이 화자에게서 ㅈ 을 ㄷ·ㅅ 으로 자주 듣는다(잠깐→장관). Qwen3 두 모델은 숫자를 한글로 적을 때가 있고 ITN 스위치가 없다. Qwen3 구음장애판은 PL-HFT 와의 약속에 따라 선택 항목으로 남긴다.
 - 평가 스크립트와 녹음은 저장소에 넣지 않았다.
+
+## 모델별 옵션 (2026-12-19)
+
+문장부호·받아쓰기 언어·숫자 변환(ITN)을 모델마다 따로 둔다. 설계·실측·배선은 `voice-model-options.md`. 엔진 쪽 계약은 `SpeechEngine::capabilities()`·`set_prefs()`(기본 구현은 아무것도 하지 않는다)이다. 문장부호는 엔진 밖 `pipeline::transcribe_with` 가 처리한다. 새 엔진은 두 메서드를 구현하지 않아도 되지만 구현하지 않으면 언어·ITN 옵션은 효과가 없다.

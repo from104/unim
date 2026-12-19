@@ -484,6 +484,176 @@ fn on_voice_engine_changed(ui: &SettingsWindow) {
     push_voice_model_to_ui(ui, &unim::voice_models::model_for_engine(engine, &current));
 }
 
+/// 모델별 옵션 상태. 화면에는 한 모델의 옵션만 보이므로 나머지 모델의 값은 여기 둔다.
+#[derive(Default)]
+struct VoiceOpts {
+    map: std::collections::BTreeMap<String, unim::config::VoiceModelOptions>,
+    /// 지금 화면에 보이는 모델의 옵션 키와 그 모델이 고를 수 있는 언어(콤보 순서).
+    shown: Option<(String, Vec<unim::config::VoiceLanguage>)>,
+}
+
+thread_local! {
+    static VOICE_OPTS: std::cell::RefCell<VoiceOpts> = std::cell::RefCell::new(VoiceOpts::default());
+}
+
+/// 모델이 고를 수 있는 언어(콤보 순서: 한국어 · 영어 · 자동 판별).
+fn voice_opt_langs(caps: &unim::voice_models::OptionCaps) -> Vec<unim::config::VoiceLanguage> {
+    use unim::config::VoiceLanguage;
+    let mut v = vec![VoiceLanguage::Ko];
+    if caps.english {
+        v.push(VoiceLanguage::En);
+    }
+    if caps.auto_language {
+        v.push(VoiceLanguage::Auto);
+    }
+    v
+}
+
+fn punct_to_index(p: unim::config::Punctuation) -> i32 {
+    use unim::config::Punctuation;
+    match p {
+        Punctuation::Keep => 0,
+        Punctuation::StripEnd => 1,
+        Punctuation::StripAll => 2,
+    }
+}
+
+fn punct_from_index(i: i32) -> unim::config::Punctuation {
+    use unim::config::Punctuation;
+    match i {
+        1 => Punctuation::StripEnd,
+        2 => Punctuation::StripAll,
+        _ => Punctuation::Keep,
+    }
+}
+
+fn itn_to_index(v: Option<bool>) -> i32 {
+    match v {
+        None => 0,
+        Some(true) => 1,
+        Some(false) => 2,
+    }
+}
+
+fn itn_from_index(i: i32) -> Option<bool> {
+    match i {
+        1 => Some(true),
+        2 => Some(false),
+        _ => None,
+    }
+}
+
+/// 화면의 옵션 값을 상태로 옮긴다(보이는 모델의 것만). 모델이 못 하는 값은 기본값으로 둔다.
+fn voice_opts_store(ui: &SettingsWindow) {
+    VOICE_OPTS.with(|st| {
+        let mut st = st.borrow_mut();
+        let Some((key, langs)) = st.shown.clone() else { return };
+        let caps = unim::config::VoiceModel::parse(&key)
+            .and_then(|m| unim::voice_models::option_caps(&m))
+            .unwrap_or(unim::voice_models::OptionCaps::KO_ONLY);
+        let o = unim::config::VoiceModelOptions {
+            punctuation: punct_from_index(ui.get_voice_opt_punct_index()),
+            language: usize::try_from(ui.get_voice_opt_lang_index())
+                .ok()
+                .and_then(|i| langs.get(i).copied())
+                .unwrap_or_default(),
+            itn: if caps.itn { itn_from_index(ui.get_voice_opt_itn_index()) } else { None },
+        };
+        let mut o = o;
+        // 설정 파일에 손으로 적은, 이 모델이 고를 수 없는 언어는 화면이 한국어(첫 칸)로 보일 뿐이다 — 사용자가
+        // 언어 콤보를 건드리지 않았으면 원래 값을 지킨다.
+        if let Some(old) = st.map.get(&key) {
+            if !langs.contains(&old.language) && o.language == unim::config::VoiceLanguage::Ko {
+                o.language = old.language;
+            }
+        }
+        if o.is_default() {
+            st.map.remove(&key);
+        } else {
+            st.map.insert(key, o);
+        }
+    });
+}
+
+/// 옵션 콤보가 고른 모델의 값을 화면에 보인다.
+fn voice_opts_show(ui: &SettingsWindow) {
+    use slint::Model;
+    let key = usize::try_from(ui.get_voice_opt_model_index())
+        .ok()
+        .and_then(|i| ui.get_voice_opt_ids().row_data(i))
+        .map(|s| s.to_string());
+    let Some(key) = key else {
+        VOICE_OPTS.with(|st| st.borrow_mut().shown = None);
+        ui.set_voice_opt_langs(string_model(Vec::new()));
+        ui.set_voice_opt_itn_available(false);
+        return;
+    };
+    let caps = unim::config::VoiceModel::parse(&key)
+        .and_then(|m| unim::voice_models::option_caps(&m))
+        .unwrap_or(unim::voice_models::OptionCaps::KO_ONLY);
+    let langs = voice_opt_langs(&caps);
+    let o = VOICE_OPTS.with(|st| st.borrow().map.get(&key).cloned().unwrap_or_default());
+    let tr = ui.global::<Tr>();
+    let labels: Vec<SharedString> = langs
+        .iter()
+        .map(|l| match l {
+            unim::config::VoiceLanguage::Ko => tr.get_voice_opt_lang_ko(),
+            unim::config::VoiceLanguage::En => tr.get_voice_opt_lang_en(),
+            unim::config::VoiceLanguage::Auto => tr.get_voice_opt_lang_auto(),
+        })
+        .collect();
+    ui.set_voice_opt_langs(string_model(labels));
+    ui.set_voice_opt_lang_index(langs.iter().position(|l| *l == o.language).unwrap_or(0) as i32);
+    ui.set_voice_opt_punct_index(punct_to_index(o.punctuation));
+    ui.set_voice_opt_itn_available(caps.itn);
+    ui.set_voice_opt_itn_index(itn_to_index(o.itn));
+    VOICE_OPTS.with(|st| st.borrow_mut().shown = Some((key, langs)));
+}
+
+/// 옵션 콤보의 모델 목록을 채우고 `prefer` 를 고른다(자동이면 서비스가 실제로 쓸 모델). 목록은 인식 모델 콤보와 같은
+/// 모델에서 자동을 뺀 것이다.
+fn push_voice_opts_models(ui: &SettingsWindow, prefer: &unim::config::VoiceModel) {
+    use slint::Model;
+    voice_opts_store(ui);
+    let ids = ui.get_voice_model_ids();
+    let labels = ui.get_voice_model_options();
+    let mut opt_ids = Vec::new();
+    let mut opt_labels = Vec::new();
+    for i in 0..ids.row_count() {
+        let (Some(id), Some(label)) = (ids.row_data(i), labels.row_data(i)) else { continue };
+        if unim::config::VoiceModel::parse(&id).is_some_and(|m| !m.is_auto()) {
+            opt_ids.push(id);
+            opt_labels.push(label);
+        }
+    }
+    #[cfg(any(target_os = "linux", windows))]
+    let rec = || voice_models_ui::auto_pick_here(ui);
+    #[cfg(not(any(target_os = "linux", windows)))]
+    let rec = || unim::voice_models::recommended_for(false, voice_engine_from_index(ui.get_voice_engine_index()));
+    let want = if prefer.is_auto() { rec() } else { prefer.clone() };
+    let idx = opt_ids.iter().position(|id| id.as_str() == want.as_str()).unwrap_or(0);
+    ui.set_voice_opt_ids(string_model(opt_ids));
+    ui.set_voice_opt_models(string_model(opt_labels));
+    ui.set_voice_opt_model_index(idx as i32);
+    voice_opts_show(ui);
+}
+
+/// 설정 파일의 모델 옵션을 상태로 들이고 화면을 채운다.
+fn load_voice_opts(ui: &SettingsWindow, v: &unim::config::VoiceConfig) {
+    VOICE_OPTS.with(|st| {
+        let mut st = st.borrow_mut();
+        st.map = v.model_options.clone();
+        st.shown = None;
+    });
+    push_voice_opts_models(ui, &v.model);
+}
+
+/// 화면 값을 상태에 넣고 설정에 옮긴다.
+fn save_voice_opts(ui: &SettingsWindow, v: &mut unim::config::VoiceConfig) {
+    voice_opts_store(ui);
+    v.model_options = VOICE_OPTS.with(|st| st.borrow().map.clone());
+}
+
 /// 마이크 조사 결과 — 목록(이름, 0 번 = 시스템 기본 = 빈 문자열). 콤보 번호 → 저장할 이름 변환에 쓴다.
 static MIC_NAMES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
 /// pactl 조사로 얻은 마이크 목록(조사 전에는 비어 있다).
@@ -895,7 +1065,29 @@ fn merge_ui_owned(disk: &mut Config, ui: &Config) {
     // ignore_key_repeat: 양 플랫폼 UI-소유 (Linux 데몬 집행 + UI 노출과 정합).
     merge_field(&mut d.ignore_key_repeat, be.map(|e| &e.ignore_key_repeat), &u.ignore_key_repeat);
     // 음성 입력 토글 단축키: Linux UI 소유(GTK 설정창과 같은 필드).
+    // 모델별 옵션은 CLI(`unim-cli voice model option`)도 직접 쓰므로 키 단위로 합친다 — 이 창에서 바꾼 모델의
+    // 항목만 덮고, 창이 열린 동안 밖에서 바꾼 다른 모델의 항목은 남긴다.
+    let disk_opts = d.voice.model_options.clone();
     merge_field(&mut d.voice, be.map(|e| &e.voice), &u.voice);
+    let base_opts = be.map(|e| &e.voice.model_options);
+    let mut merged = disk_opts;
+    let keys: std::collections::BTreeSet<&String> =
+        u.voice.model_options.keys().chain(base_opts.into_iter().flat_map(|b| b.keys())).collect();
+    for k in keys {
+        let ui_v = u.voice.model_options.get(k);
+        if base_opts.is_some_and(|b| b.get(k) == ui_v) {
+            continue; // 이 창에서 안 바꿈 — 디스크 값 유지
+        }
+        match ui_v {
+            Some(v) => {
+                merged.insert(k.clone(), v.clone());
+            }
+            None => {
+                merged.remove(k);
+            }
+        }
+    }
+    d.voice.model_options = merged;
 }
 
 /// config `AppRule` → Slint `AppRuleItem` (category-index: 0=영문, 1=한글).
@@ -1548,6 +1740,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         // 손으로 고친 설정 파일이 엔진·모델을 어긋나게 적었으면 모델의 엔진을 보인다(서비스도 그렇게 돈다).
         push_voice_engine_to_ui(&ui, unim::voice_models::engine_for_model(e.voice.engine, &e.voice.model));
         push_voice_model_to_ui(&ui, &e.voice.model);
+        load_voice_opts(&ui, &e.voice);
         ui.set_voice_bar_visible(e.voice.bar_visible);
         ui.set_voice_beep(e.voice.beep);
         ui.set_voice_key_interrupt_index(voice_key_interrupt_to_index(e.voice.key_interrupt));
@@ -1649,6 +1842,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             e.voice.backend = voice_backend_from_index(ui.get_voice_backend_index());
             e.voice.engine = voice_engine_from_index(ui.get_voice_engine_index());
             e.voice.model = voice_model_from_ui(&ui);
+            save_voice_opts(&ui, &mut e.voice);
             e.voice.bar_visible = ui.get_voice_bar_visible();
             e.voice.beep = ui.get_voice_beep();
             e.voice.key_interrupt = voice_key_interrupt_from_index(ui.get_voice_key_interrupt_index());
@@ -2519,6 +2713,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.on_voice_engine_changed(move || {
             if let Some(ui) = weak.upgrade() {
                 on_voice_engine_changed(&ui);
+                push_voice_opts_models(&ui, &voice_model_from_ui(&ui));
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_voice_opt_model_changed(move || {
+            if let Some(ui) = weak.upgrade() {
+                voice_opts_store(&ui);
+                voice_opts_show(&ui);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_voice_opt_follow_model(move || {
+            if let Some(ui) = weak.upgrade() {
+                push_voice_opts_models(&ui, &voice_model_from_ui(&ui));
             }
         });
     }
@@ -2817,6 +3029,35 @@ mod tests {
     }
 
     #[test]
+    fn merge_ui_owned_merges_model_options_per_key() {
+        use unim::config::{Punctuation, VoiceModelOptions};
+        let strip = |p| VoiceModelOptions { punctuation: p, ..Default::default() };
+        // 창을 연 때의 값(기준)
+        let mut base = Config::default();
+        base.engine.voice.model_options.insert("a".into(), strip(Punctuation::StripEnd));
+        CONFIG_BASELINE.with(|b| *b.borrow_mut() = Some(base.clone()));
+        // 밖(CLI)에서 b 를 더하고 a 를 바꿨다
+        let mut disk = base.clone();
+        disk.engine.voice.model_options.insert("b".into(), strip(Punctuation::StripAll));
+        disk.engine.voice.model_options.insert("a".into(), strip(Punctuation::StripAll));
+        // 창에서는 c 만 더하고 신호음을 바꿨다
+        let mut ui = base.clone();
+        ui.engine.voice.beep = !ui.engine.voice.beep;
+        ui.engine.voice.model_options.insert("c".into(), strip(Punctuation::StripEnd));
+        merge_ui_owned(&mut disk, &ui);
+        let m = &disk.engine.voice.model_options;
+        assert_eq!(m.get("a"), Some(&strip(Punctuation::StripAll)), "밖에서 바꾼 a 가 남는다");
+        assert_eq!(m.get("b"), Some(&strip(Punctuation::StripAll)), "밖에서 더한 b 가 남는다");
+        assert_eq!(m.get("c"), Some(&strip(Punctuation::StripEnd)), "창에서 더한 c 가 들어간다");
+        // 창에서 a 를 기본값으로 되돌리면(항목 삭제) 지워진다
+        let mut ui2 = base.clone();
+        ui2.engine.voice.model_options.remove("a");
+        merge_ui_owned(&mut disk, &ui2);
+        assert!(!disk.engine.voice.model_options.contains_key("a"));
+        CONFIG_BASELINE.with(|b| *b.borrow_mut() = None);
+    }
+
+    #[test]
     fn merge_ui_owned_carries_voice_toggle_keys() {
         let mut disk = Config::default();
         let mut ui = Config::default();
@@ -3049,7 +3290,7 @@ mod translation_tests {
             .filter(|e| {
                 e.raw_msgstr
                     .iter()
-                    .any(|l| l.trim().trim_start_matches("msgstr").trim().trim_matches('"') != "")
+                    .any(|l| !l.trim().trim_start_matches("msgstr").trim().trim_matches('"').is_empty())
             })
             .map(|e| e.msgid.as_str())
             .collect();

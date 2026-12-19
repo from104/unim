@@ -802,13 +802,26 @@ unim-cli voice toggle
 <li><strong>Resuming</strong>: if you cancel or the connection drops, the part already downloaded is kept. Press "Resume…" (in the CLI, run the same command again) to continue.</li>
 <li><strong>Deleting</strong>: "Delete" in the settings app, or <code>unim-cli voice model remove &lt;id&gt;</code> (add <code>--yes</code> to skip the question). To use it again you must download it again. The voice service restarts by itself after a download or removal, so there is nothing else to do.</li>
 <li><strong>Proxy</strong>: if you are behind one, set the <code>HTTPS_PROXY</code> environment variable in the terminal (or session) you download from.</li>
-<li>On a metered connection (mobile hotspot, etc.), remember it is about 76 MB to 1.4 GB. Stopping halfway is fine.</li>
+<li>On a metered connection (mobile hotspot, etc.), remember it is about 335 MB to 1.4 GB. Stopping halfway is fine.</li>
 </ul>
 <pre><code class="language-bash">unim-cli voice model list
 unim-cli voice model download cohere-transcribe-2.0-nano      # or cohere-transcribe-2.0
 unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 </code></pre>
 <p>If the download fails, see <a href="#troubleshooting--15-1-no-voice-model-yet-appears-or-the-model-download-fails">Troubleshooting: voice model</a>.</p>
+<h6 id="user-guide--per-model-options">Per-model options</h6>
+<p>In the settings app, pick a model under Voice input, Model options, and that model's options appear below it. Options the model does not support are hidden. Changes take effect the next time voice input starts.</p>
+<div class="tablewrap"><table><thead><tr><th>Option</th><th>Values</th><th>Default</th><th>Shown for</th></tr></thead><tbody>
+<tr><td>Punctuation</td><td>Keep · Remove at sentence end · Remove all</td><td>Keep</td><td>All models</td></tr>
+<tr><td>Transcription language</td><td>Korean · English · Auto-detect</td><td>Korean</td><td>Cohere 2.0 · Nano · Qwen3 0.6B base (the dysarthria models are Korean only)</td></tr>
+<tr><td>Number conversion</td><td>Model default · On · Off</td><td>Model default</td><td>Models with a number conversion switch (none in the catalog today; shown for models you add yourself)</td></tr>
+</tbody></table>
+</div>
+<p>If a period at the end of every pause gets in the way, choose Remove at sentence end. Commas and points between digits (<code>3,000</code>, <code>1.5</code>) are kept. From the CLI:</p>
+<pre><code class="language-bash">unim-cli voice model option qwen3-asr-0.6b                          # current values and choices
+unim-cli voice model option qwen3-asr-0.6b --punctuation strip_end  # keep · strip_end · strip_all
+unim-cli voice model option cohere-transcribe-2.0 --language auto   # ko · en · auto
+</code></pre>
 <h6 id="user-guide--attribution-notice-for-the-dysarthria-models">Attribution notice for the dysarthria models</h6>
 <p>The two dysarthria models are for dictation, transcription support and research. They are not to be used alone for clinical or diagnostic purposes. The publisher (PL-HFT) requires the following notice, reproduced verbatim in Korean (an English version is in section 7 of each model card).</p>
 <blockquote>
@@ -1717,7 +1730,7 @@ sudo apt remove 'unim*'
 <p>What works in which app is tabulated in <a href="#user-guide--differences-by-app">user manual §4.2 "Differences by app"</a>. If you can help push past these limits (measuring other request methods, upstream patches, etc.), see <a href="https://github.com/from104/unim#known-limitations-and-help-wanted">README — Known limitations and help wanted</a>.</p>
 <hr />
 <h3 id="faq--q38-does-voice-input-send-my-voice-anywhere-why-is-the-model-downloaded-separately">Q38. Does voice input send my voice anywhere? Why is the model downloaded separately?</h3>
-<p><strong>It sends nothing.</strong> Speech recognition runs only on your computer: neither your voice nor the recognized text goes out over the internet. No cloud recognition service is involved, so no account is needed. That is also why the model file (about 76 MB to 1.4 GB) has to live on your computer; it is not in the package, so you download it <strong>once</strong>. After that, voice input works offline.</p>
+<p><strong>It sends nothing.</strong> Speech recognition runs only on your computer: neither your voice nor the recognized text goes out over the internet. No cloud recognition service is involved, so no account is needed. That is also why the model file (about 335 MB to 1.4 GB) has to live on your computer; it is not in the package, so you download it <strong>once</strong>. After that, voice input works offline.</p>
 <ul>
 <li>
 <p><strong>Which model</strong>: with a dedicated (non-integrated) graphics card, Cohere Transcribe 2.0 (about 1.4 GB, Apache-2.0); with only a CPU or integrated graphics, Qwen3-ASR 0.6B (about 850 MB, Apache-2.0). The settings app marks the better fit "Recommended".</p>
@@ -2123,7 +2136,7 @@ ls -lh ~/.local/share/unim/models/
 <div class="tablewrap"><table><thead><tr><th>Message</th><th>Cause</th><th>Fix</th></tr></thead><tbody>
 <tr><td>Could not connect to the internet</td><td>Network is down, or a proxy is not configured</td><td>Check the connection. Behind a proxy, set <code>HTTPS_PROXY</code> in the terminal and run <code>unim-cli voice model download &lt;id&gt;</code> there (open the settings app from a session that has the variable). Downloading again resumes</td></tr>
 <tr><td>The server refused (HTTP …)</td><td>A temporary problem or rate limit on Hugging Face's side</td><td>Try again later. If it keeps happening, tell us on <a href="https://github.com/from104/unim/issues">GitHub Issues</a></td></tr>
-<tr><td>Not enough disk space</td><td>Not enough free space in your home folder (a model is about 76 MB to 1.4 GB)</td><td>Free the amount shown, then download again; what was already downloaded is kept and resumed</td></tr>
+<tr><td>Not enough disk space</td><td>Not enough free space in your home folder (a model is about 335 MB to 1.4 GB)</td><td>Free the amount shown, then download again; what was already downloaded is kept and resumed</td></tr>
 <tr><td>The downloaded file is damaged</td><td>The file got corrupted and its checksum does not match</td><td>Run <code>unim-cli voice model remove &lt;id&gt; --yes</code>, then download again</td></tr>
 <tr><td>Downloading in another window</td><td>The settings app or a terminal is already downloading that model</td><td>Wait for it. If it looks stuck, close that window and try again</td></tr>
 <tr><td>Could not write the file</td><td>No write permission on <code>~/.local/share/unim/models/</code></td><td>Check the folder's owner and permissions</td></tr>

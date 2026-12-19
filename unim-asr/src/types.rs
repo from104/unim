@@ -220,3 +220,113 @@ impl<'de> Deserialize<'de> for VoiceModel {
         Ok(v.as_str().and_then(Self::parse).unwrap_or_default())
     }
 }
+
+/// 받아쓴 글의 문장부호 처리 — `engine.voice.model_options.<모델>.punctuation`
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Punctuation {
+    /// 구간 끝의 마침표·물음표·느낌표만 지운다(말을 쉴 때마다 마침표가 찍히는 모델).
+    StripEnd,
+    /// 마침표·쉼표·물음표·느낌표를 다 지운다(숫자 안의 `3.5`·`3,000` 은 남긴다).
+    StripAll,
+    /// 모델이 낸 그대로(기본). 알 수 없는 값도 여기로 읽는다. (`other` 는 마지막 변형이어야 한다)
+    #[default]
+    #[serde(other)]
+    Keep,
+}
+
+impl Punctuation {
+    pub const ALL: [Punctuation; 3] = [Punctuation::Keep, Punctuation::StripEnd, Punctuation::StripAll];
+
+    /// 설정 파일·CLI 표기 문자열
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Keep => "keep",
+            Self::StripEnd => "strip_end",
+            Self::StripAll => "strip_all",
+        }
+    }
+
+    /// 표기 문자열 → 값 (대소문자 무시, `-` 도 받음). 알 수 없으면 `None`.
+    pub fn parse(s: &str) -> Option<Self> {
+        let s = s.trim().to_ascii_lowercase().replace('-', "_");
+        Self::ALL.into_iter().find(|p| p.as_str() == s)
+    }
+}
+
+/// 받아쓰기 언어 — `engine.voice.model_options.<모델>.language`
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum VoiceLanguage {
+    /// 모델이 판별한다(판별을 못 하는 모델은 한국어).
+    Auto,
+    /// 영어
+    En,
+    /// 한국어(기본). 알 수 없는 값도 여기로 읽는다. (`other` 는 마지막 변형이어야 한다)
+    #[default]
+    #[serde(other)]
+    Ko,
+}
+
+impl VoiceLanguage {
+    pub const ALL: [VoiceLanguage; 3] = [VoiceLanguage::Ko, VoiceLanguage::En, VoiceLanguage::Auto];
+
+    /// 설정 파일·CLI 표기 문자열
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Ko => "ko",
+            Self::En => "en",
+        }
+    }
+
+    /// 표기 문자열 → 값 (대소문자 무시). 알 수 없으면 `None`.
+    pub fn parse(s: &str) -> Option<Self> {
+        let s = s.trim().to_ascii_lowercase();
+        Self::ALL.into_iter().find(|l| l.as_str() == s)
+    }
+
+    /// 엔진에 넘길 언어 코드. `Auto` 는 `None`(모델이 판별).
+    pub fn code(&self) -> Option<&'static str> {
+        match self {
+            Self::Auto => None,
+            Self::Ko => Some("ko"),
+            Self::En => Some("en"),
+        }
+    }
+}
+
+/// 모델 하나의 옵션 — `engine.voice.model_options.<모델 키>`. 모델 키는 카탈로그 id 또는
+/// `local:<파일 이름>`([`crate::catalog::options_key`]). 없는 키·없는 필드는 기본값이다.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VoiceModelOptions {
+    /// 숫자 변환(ITN). `None`(기본)은 모델 기본값. 스위치가 있는 모델에서만 쓴다.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub itn: Option<bool>,
+    pub punctuation: Punctuation,
+    pub language: VoiceLanguage,
+}
+
+impl VoiceModelOptions {
+    /// 기본값과 같은가(설정 파일에서 이 묶음을 뺄 때 쓴다).
+    pub fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// `true`/`false` 와 CLI 표기 `on`/`off`(대소문자 무시)를 받는다. 그 밖의 값(오타 등)은 `None` — 오타 하나로
+/// config.yaml 전체가 손상 판정되지 않게.
+fn lenient_opt_bool<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
+    let v = serde_yaml::Value::deserialize(d)?;
+    Ok(v.as_bool().or_else(|| v.as_str().and_then(parse_on_off)))
+}
+
+/// `on`·`true` → 참, `off`·`false` → 거짓(대소문자 무시). CLI 와 설정 파일이 같은 규칙을 쓴다.
+pub fn parse_on_off(s: &str) -> Option<bool> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "on" | "true" => Some(true),
+        "off" | "false" => Some(false),
+        _ => None,
+    }
+}

@@ -543,7 +543,7 @@ fn type_keys(engine: &mut InputEngine, config: &Config, keys: &[KeyCode]) -> Str
     for &k in keys {
         let r = engine.press_key(k, none, config);
         if r.commit_changed {
-            committed.push_str(&engine.commit_str());
+            committed.push_str(engine.commit_str());
         }
     }
     committed

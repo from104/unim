@@ -804,13 +804,26 @@ unim-cli voice toggle
 <li><strong>이어 받기</strong>: 받다가 취소하거나 끊겨도 받은 만큼은 남는다. 다시 「이어 받기…」 (CLI 는 같은 명령 재실행)를 누르면 이어서 받는다.</li>
 <li><strong>지우기</strong>: 설정 앱의 「지우기」, 또는 <code>unim-cli voice model remove &lt;id&gt;</code> (물어보지 않으려면 <code>--yes</code>). 지운 뒤 다시 쓰려면 다시 받아야 한다. 받거나 지우면 음성 서비스가 알아서 다시 시작되니 따로 할 일은 없다.</li>
 <li><strong>프록시</strong>를 쓰는 환경이면 <code>HTTPS_PROXY</code> 환경변수를 설정한 터미널(또는 그 설정이 적용된 세션)에서 받는다.</li>
-<li>데이터 요금제(모바일 핫스팟 등)라면 약 76MB~1.4GB 가 든다는 점을 기억해 두자. 받다 말고 멈추는 건 괜찮다.</li>
+<li>데이터 요금제(모바일 핫스팟 등)라면 약 335MB~1.4GB 가 든다는 점을 기억해 두자. 받다 말고 멈추는 건 괜찮다.</li>
 </ul>
 <pre><code class="language-bash">unim-cli voice model list
 unim-cli voice model download cohere-transcribe-2.0-nano      # 또는 cohere-transcribe-2.0
 unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 </code></pre>
 <p>받는 데 실패하면 <a href="#troubleshooting--15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다">트러블슈팅 — 음성 모델</a>을 본다.</p>
+<h6 id="user-guide--모델별-옵션">모델별 옵션</h6>
+<p>설정 앱 「음성 입력 → 모델 옵션」에서 모델을 고르면 그 모델의 옵션이 아래에 뜬다. 모델이 지원하지 않는 옵션은 보이지 않는다. 바꾼 값은 다음에 음성 입력을 켤 때부터 들어간다.</p>
+<div class="tablewrap"><table><thead><tr><th>옵션</th><th>값</th><th>기본</th><th>보이는 모델</th></tr></thead><tbody>
+<tr><td>문장부호</td><td>그대로 · 문장 끝만 지우기 · 모두 지우기</td><td>그대로</td><td>모든 모델</td></tr>
+<tr><td>받아쓰기 언어</td><td>한국어 · 영어 · 자동 판별</td><td>한국어</td><td>Cohere 2.0 · Nano · Qwen3 0.6B 기본판 (구음장애판은 한국어만)</td></tr>
+<tr><td>숫자 변환</td><td>모델 기본 · 켬 · 끔</td><td>모델 기본</td><td>숫자 변환 스위치가 있는 모델(지금 카탈로그에는 없고 직접 넣은 모델에만 보인다)</td></tr>
+</tbody></table>
+</div>
+<p>말을 쉴 때마다 문장 끝에 마침표가 찍히는 것이 거슬리면 「문장 끝만 지우기」를 고른다. 숫자 사이의 쉼표·점(<code>3,000</code>, <code>1.5</code>)은 지우지 않는다. CLI 로는 다음처럼 정한다.</p>
+<pre><code class="language-bash">unim-cli voice model option qwen3-asr-0.6b                          # 지금 값과 고를 수 있는 값
+unim-cli voice model option qwen3-asr-0.6b --punctuation strip_end  # keep · strip_end · strip_all
+unim-cli voice model option cohere-transcribe-2.0 --language auto   # ko · en · auto
+</code></pre>
 <h6 id="user-guide--구음장애판-모델-출처-고지">구음장애판 모델 출처 고지</h6>
 <p>구음장애판 두 모델은 받아쓰기·전사 보조·연구용이다. 임상·진단에 단독으로 쓰지 않는다. 배포처(PL-HFT)가 정한 고지 문구는 다음과 같다.</p>
 <blockquote>
@@ -1724,7 +1737,7 @@ sudo apt remove 'unim*'
 <p>앱별로 되는 것과 안 되는 것은 <a href="#user-guide--앱별-차이">사용자 매뉴얼 §4.2 "앱별 차이"</a>에 표로 있다. 이 한계를 넘는 일(새 요청 방식 실측, 업스트림 패치 등)을 도울 수 있다면 <a href="https://github.com/from104/unim#%EC%95%8C%EB%A0%A4%EC%A7%84-%ED%95%9C%EA%B3%84%EC%99%80-%EB%8F%84%EC%9B%80-%EC%9A%94%EC%B2%AD">README — 알려진 한계와 도움 요청</a>을 본다.</p>
 <hr />
 <h3 id="faq--q38-음성-입력은-내-목소리를-어딘가로-보내나요-모델은-왜-따로-받나요">Q38. 음성 입력은 내 목소리를 어딘가로 보내나요? 모델은 왜 따로 받나요?</h3>
-<p><strong>아무것도 보내지 않는다.</strong> 음성 인식은 이 컴퓨터 안에서만 돌아간다. 말소리도, 받아 적은 글도 인터넷으로 나가지 않는다. 클라우드 인식 서비스를 쓰지 않으므로 계정도 필요 없다. 그래서 인식에 쓰는 모델 파일(약 76MB~1.4GB)을 컴퓨터에 두어야 하고, 이 파일이 패키지에 들어 있지 않아 <strong>처음 한 번만</strong> 인터넷에서 받는다. 받은 뒤에는 인터넷 없이도 된다.</p>
+<p><strong>아무것도 보내지 않는다.</strong> 음성 인식은 이 컴퓨터 안에서만 돌아간다. 말소리도, 받아 적은 글도 인터넷으로 나가지 않는다. 클라우드 인식 서비스를 쓰지 않으므로 계정도 필요 없다. 그래서 인식에 쓰는 모델 파일(약 335MB~1.4GB)을 컴퓨터에 두어야 하고, 이 파일이 패키지에 들어 있지 않아 <strong>처음 한 번만</strong> 인터넷에서 받는다. 받은 뒤에는 인터넷 없이도 된다.</p>
 <ul>
 <li>
 <p><strong>어떤 모델을 받나</strong>: 별도 그래픽카드가 있으면 Cohere Transcribe 2.0(약 1.4GB, Apache-2.0), CPU 나 내장 그래픽뿐이면 Qwen3-ASR 0.6B(약 850MB, Apache-2.0)가 권장이다. 설정 앱이 알맞은 쪽에 「권장」 표시를 붙인다.</p>
@@ -2134,7 +2147,7 @@ ls -lh ~/.local/share/unim/models/
 <div class="tablewrap"><table><thead><tr><th>문구</th><th>원인</th><th>해결</th></tr></thead><tbody>
 <tr><td>인터넷에 연결하지 못했어요</td><td>네트워크가 끊겼거나 프록시 설정이 없다</td><td>연결을 확인한다. 프록시를 쓰면 <code>HTTPS_PROXY</code> 를 설정한 터미널에서 <code>unim-cli voice model download &lt;id&gt;</code> 를 실행한다(설정 앱은 그 환경변수가 적용된 세션에서 연다). 다시 받으면 이어 받는다</td></tr>
 <tr><td>서버가 거절했어요 (HTTP …)</td><td>Hugging Face 쪽 일시 장애나 접속 제한</td><td>잠시 뒤 다시 시도한다. 계속되면 <a href="https://github.com/from104/unim/issues">GitHub Issues</a> 로 알려 달라</td></tr>
-<tr><td>디스크 공간이 모자라요</td><td>홈 폴더 여유가 모자란다(모델 약 76MB~1.4GB)</td><td>안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다</td></tr>
+<tr><td>디스크 공간이 모자라요</td><td>홈 폴더 여유가 모자란다(모델 약 335MB~1.4GB)</td><td>안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다</td></tr>
 <tr><td>받은 파일이 손상됐어요</td><td>받는 중 파일이 깨져 체크섬이 맞지 않는다</td><td><code>unim-cli voice model remove &lt;id&gt; --yes</code> 로 지우고 다시 받는다</td></tr>
 <tr><td>다른 창에서 받는 중이에요</td><td>설정 앱이나 터미널에서 이미 같은 모델을 받고 있다</td><td>그쪽이 끝나길 기다린다. 멈춘 것 같으면 그 창을 닫고 다시 시도한다</td></tr>
 <tr><td>파일을 쓰지 못했어요</td><td><code>~/.local/share/unim/models/</code> 에 쓸 권한이 없다</td><td>폴더 소유자·권한을 확인한다</td></tr>
