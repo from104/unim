@@ -360,6 +360,15 @@ bool UnimInputContext::filterEvent(const QEvent *event)
         return false;
     }
 
+    /* 포커스 위젯이 입력기를 받지 않으면(ImEnabled=false: 글자 칸이 아닌 곳) 키는 앱이
+     * 그대로 받는다. Slint 는 TextInput 밖에서 WA_InputMethodEnabled 를 끈다. 이 검사가
+     * 없으면 한글 모드에서 글자 단축키(Glasslet Day 의 T·D·W 등)가 조합·커밋으로 먹힌다.
+     * ibus Qt 모듈과 같은 규칙. */
+    if (!inputMethodAccepted()) {
+        UNIM_DEBUG("filterEvent: 입력기를 받지 않는 위젯, 키 통과");
+        return false;
+    }
+
     const QKeyEvent *keyEvent = static_cast<const QKeyEvent *>(event);
 
     /* 수정자 키만 눌린 경우 바이패스 (preedit에 영향 없이 앱으로 전달) */

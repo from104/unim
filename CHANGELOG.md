@@ -23,6 +23,10 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 - The settings app, keymap studio, and typing practice no longer abort at startup with an `accesskit_unix` panic when the accessibility (AT-SPI) bus socket is missing. They start without the accessibility connection.
 
+### Fixed
+
+- The Qt5/Qt6 input method modules took keys even when no text field had focus, so app shortcuts went into the composition in Korean mode. Keys now pass to the app when the focused widget takes no input method (`inputMethodAccepted()` is false), the same rule as the ibus Qt module. The Korean/English toggle key also goes to the app in that case.
+
 ## [0.5.1] 2026-12-16
 
 ### Added
