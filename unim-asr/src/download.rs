@@ -1,7 +1,8 @@
-//! 모델 내려받기 — UNIM 에서는 `unim-voice --download-model <id>` 가 부른다([`download_model`]).
+//! 모델 내려받기. 앱은 [`download`] 로 진행 이벤트([`DlEvent`])를 받고 멈춤 표를 건다.
+//! UNIM 에서는 `unim-voice --download-model <id>` 가 [`download_model`] 로 같은 이벤트를 탭 줄로 쓴다.
 //!
 //! 동의는 호출한 쪽(설정 앱·`unim-cli voice model download`)이 받는다. 여기서는 받기만 한다.
-//! 진행은 표준 출력의 탭 구분 줄 하나가 이벤트 하나다(UI 는 이름만 번역한다):
+//! [`download_model`] 의 진행은 표준 출력의 탭 구분 줄 하나가 이벤트 하나다(UI 는 이름만 번역한다):
 //! ```text
 //! start<TAB><id><TAB><전체 바이트><TAB><이어받기 시작 바이트>
 //! progress<TAB><받은 바이트><TAB><전체 바이트>      (250 ms 에 한 번 이하 + 끝에 한 번)
@@ -19,6 +20,7 @@
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
@@ -33,6 +35,46 @@ const SPACE_MARGIN: u64 = 64 * 1024 * 1024;
 /// 연결 제한 · 데이터가 이만큼 안 오면 멈춘 것으로 본다(전체 시간 제한은 없다).
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const STALL_TIMEOUT: Duration = Duration::from_secs(60);
+/// [`download`] 가 멈춤 표를 보는 간격. 받기는 작업 스레드가 하고, 부른 스레드는 이 간격으로 표를 본다.
+const CANCEL_POLL: Duration = Duration::from_millis(100);
+
+/// 받기 진행. [`download_model`] 은 이 이벤트를 탭 줄 하나씩으로 쓴다([`DlEvent::line`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DlEvent {
+    /// 받기 시작. `resume_from` 은 이어받는 바이트(새로 받으면 0).
+    Start { id: String, total: u64, resume_from: u64 },
+    /// 250 ms 에 한 번 이하, 그리고 파일이 끝날 때 한 번.
+    Progress { got: u64, total: u64 },
+    /// sha256 확인 중.
+    Verify,
+    /// 끝. 한 파일 모델은 그 파일, 여러 파일 모델은 모델 폴더.
+    Done(PathBuf),
+}
+
+impl DlEvent {
+    /// 프로토콜 줄(모듈 머리말).
+    pub fn line(&self) -> String {
+        match self {
+            Self::Start { id, total, resume_from } => format!("start\t{id}\t{total}\t{resume_from}"),
+            Self::Progress { got, total } => format!("progress\t{got}\t{total}"),
+            Self::Verify => "verify".into(),
+            Self::Done(p) => format!("done\t{}", p.display()),
+        }
+    }
+}
+
+/// 받기 옵션.
+#[derive(Debug, Clone, Copy)]
+pub struct DlOptions<'a> {
+    /// 켜지면 멈춘다(`DlError::Cancelled`, `.part` 는 남겨 다음에 이어받는다). 데이터가 끊겨 있어도
+    /// 곧바로 돌아온다(아래 [`download`] 참고).
+    pub cancel: Option<&'a AtomicBool>,
+    /// HTTP User-Agent. 받는 앱의 이름을 쓴다.
+    pub user_agent: &'a str,
+}
+
+/// 이벤트를 받는 쪽. 실패하면(쓸 곳이 닫힘 등) 받기를 멈춘다.
+type Sink<'a> = dyn FnMut(DlEvent) -> Result<(), DlError> + 'a;
 
 /// 내려받기 실패.
 #[derive(Debug, PartialEq, Eq)]
@@ -45,7 +87,7 @@ pub enum DlError {
     Http(u16),
     Checksum,
     Io(String),
-    /// 표준 출력이 닫혔다 — 부모(설정 창)가 사라졌다. `.part` 는 남긴다.
+    /// 멈춤 표가 켜졌거나 표준 출력이 닫혔다(부모 설정 창이 사라짐). `.part` 는 남긴다.
     Cancelled,
 }
 
@@ -95,28 +137,43 @@ fn is_disk_full(e: &io::Error) -> bool {
     }
 }
 
-/// 표준 출력 줄 쓰기 — 실패하면 취소.
-struct Emitter<'a, W: Write> {
-    out: &'a mut W,
+/// 이벤트 내기 — 받는 쪽이 실패하면 취소.
+struct Emitter<'a, 'b> {
+    on: &'a mut Sink<'b>,
+    cancel: Option<&'a AtomicBool>,
     throttle: Throttle,
-    /// 여러 파일 모델: 앞 파일들의 바이트 합과 전체 바이트(진행 줄을 모델 전체 기준으로 쓴다)
+    /// 여러 파일 모델: 앞 파일들의 바이트 합과 전체 바이트(진행을 모델 전체 기준으로 낸다)
     offset: u64,
     grand: Option<u64>,
 }
 
-impl<W: Write> Emitter<'_, W> {
-    fn line(&mut self, s: &str) -> Result<(), DlError> {
-        writeln!(self.out, "{s}").and_then(|_| self.out.flush()).map_err(|_| DlError::Cancelled)
+impl Emitter<'_, '_> {
+    fn emit(&mut self, ev: DlEvent) -> Result<(), DlError> {
+        (self.on)(ev)
     }
 
     fn progress(&mut self, done: u64, total: u64, force: bool) -> Result<(), DlError> {
         if force || self.throttle.due(Instant::now()) {
             let total = self.grand.unwrap_or(total);
-            self.line(&format!("progress\t{}\t{total}", done + self.offset))?;
+            self.emit(DlEvent::Progress { got: done + self.offset, total })?;
         }
         Ok(())
     }
+
+    fn check_cancel(&self) -> Result<(), DlError> {
+        if is_cancelled(self.cancel) {
+            Err(DlError::Cancelled)
+        } else {
+            Ok(())
+        }
+    }
 }
+
+fn is_cancelled(c: Option<&AtomicBool>) -> bool {
+    c.is_some_and(|c| c.load(Ordering::SeqCst))
+}
+
+
 
 /// 진행 줄 속도 제한.
 struct Throttle {
@@ -257,16 +314,17 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// 본문을 읽어 해시·파일에 쓴다. 돌려주는 값은 쓴 뒤 파일 길이(`done`).
-fn pump<R: Read, W: Write, O: Write>(
+fn pump<R: Read, W: Write>(
     src: &mut R,
     dst: &mut W,
     hasher: &mut Sha256,
     mut done: u64,
     total: u64,
-    em: &mut Emitter<'_, O>,
+    em: &mut Emitter<'_, '_>,
 ) -> Result<u64, DlError> {
     let mut buf = vec![0u8; CHUNK];
     while done < total {
+        em.check_cancel()?;
         let want = (total - done).min(CHUNK as u64) as usize;
         let n = match src.read(&mut buf[..want]) {
             Ok(0) => break,
@@ -348,11 +406,11 @@ impl Spec {
 /// 파일 사이에 지우기·다른 다운로드가 끼어들지 못한다. 남은 공간은 모델 전체로 한 번에 본다. 이미 받은
 /// 파일을 먼저 세어 진행이 뒤로 가지 않게 하고, `verify` 줄은 마지막 파일에서만 낸다(앞 파일의 확인은
 /// 짧고, UI 가 「확인 중」에 멈추지 않게).
-fn run_all<W: Write>(specs: &[Spec], out: &mut W) -> Result<(), DlError> {
+fn run_all(specs: &[Spec], on: &mut Sink<'_>, o: &DlOptions) -> Result<(), DlError> {
     let multi = specs.first().is_some_and(|s| s.part_of.is_some());
     if !multi {
         for s in specs {
-            run_spec(s, out)?;
+            run_spec_with(s, on, o)?;
         }
         return Ok(());
     }
@@ -366,9 +424,8 @@ fn run_all<W: Write>(specs: &[Spec], out: &mut W) -> Result<(), DlError> {
         std::fs::metadata(part_path(&final_of(s), &s.sha256)).map(|m| m.len().min(s.size)).unwrap_or(0)
     };
     let (done, todo): (Vec<&Spec>, Vec<&Spec>) = specs.iter().partition(|s| complete(s));
-    let line = |out: &mut W, l: String| writeln!(out, "{l}").and_then(|_| out.flush()).map_err(|_| DlError::Cancelled);
     if todo.is_empty() {
-        return line(out, format!("done\t{}", dir.display()));
+        return on(DlEvent::Done(dir));
     }
     if let Some(avail) = free_space(&dir) {
         let need = todo.iter().map(|s| s.size - part_len(s)).sum::<u64>().saturating_add(SPACE_MARGIN);
@@ -378,12 +435,15 @@ fn run_all<W: Write>(specs: &[Spec], out: &mut W) -> Result<(), DlError> {
     }
     let grand: u64 = specs.iter().map(|s| s.size).sum();
     let mut offset: u64 = done.iter().map(|s| s.size).sum();
-    line(out, format!("start\t{}\t{grand}\t{}", specs[0].id, offset + part_len(todo[0])))?;
+    on(DlEvent::Start { id: specs[0].id.clone(), total: grand, resume_from: offset + part_len(todo[0]) })?;
     let n = todo.len();
     for (i, s) in todo.into_iter().enumerate() {
+        if is_cancelled(o.cancel) {
+            return Err(DlError::Cancelled);
+        }
         let mut s = s.clone();
         s.part_of = Some((offset, grand, i + 1 == n));
-        run_spec(&s, out)?;
+        run_spec_with(&s, on, o)?;
         offset += s.size;
     }
     // 다 받았으면 잠금 파일을 치운다 — unix 는 쥔 채 지우고, Windows 는 닫아야 지운다.
@@ -418,23 +478,34 @@ fn tls_config() -> std::sync::Arc<rustls::ClientConfig> {
     std::sync::Arc::new(cfg)
 }
 
-fn agent() -> ureq::Agent {
+fn agent(o: &DlOptions) -> ureq::Agent {
     ureq::AgentBuilder::new()
         .tls_config(tls_config())
         .timeout_connect(CONNECT_TIMEOUT)
         .timeout_read(STALL_TIMEOUT)
         .redirects(10)
         .try_proxy_from_env(true)
-        .user_agent(concat!("unim-voice/", env!("CARGO_PKG_VERSION")))
+        .user_agent(o.user_agent)
         .build()
 }
 
+/// 탭 줄을 `out` 에 쓰는 받는 쪽. 쓰기가 실패하면 취소.
+fn line_sink<W: Write>(out: &mut W) -> impl FnMut(DlEvent) -> Result<(), DlError> + '_ {
+    move |ev| writeln!(out, "{}", ev.line()).and_then(|_| out.flush()).map_err(|_| DlError::Cancelled)
+}
+
+#[cfg(test)]
 fn run_spec<W: Write>(spec: &Spec, out: &mut W) -> Result<(), DlError> {
+    run_spec_with(spec, &mut line_sink(out), &DlOptions { cancel: None, user_agent: "unim-asr-test" })
+}
+
+fn run_spec_with(spec: &Spec, on: &mut Sink<'_>, o: &DlOptions) -> Result<(), DlError> {
     let (offset, grand, last) = match spec.part_of {
         Some((o, g, l)) => (o, Some(g), l),
         None => (0, None, true),
     };
-    let mut em = Emitter { out, throttle: Throttle { last: None }, offset, grand };
+    let mut em = Emitter { on, cancel: o.cancel, throttle: Throttle { last: None }, offset, grand };
+    em.check_cancel()?;
     std::fs::create_dir_all(&spec.dir).map_err(io_err)?;
     let final_path = spec.dir.join(&spec.file);
     // 이미 받았다 — 크기만 믿는다(다시 해시하면 2초쯤 걸린다). 완성본은 이름 바꾸기로만 생기고 그 전에 sha256 을
@@ -443,7 +514,7 @@ fn run_spec<W: Write>(spec: &Spec, out: &mut W) -> Result<(), DlError> {
         if !last {
             return em.progress(spec.size, spec.size, true);
         }
-        return em.line(&format!("done\t{}", done_path(spec).display()));
+        return em.emit(DlEvent::Done(done_path(spec)));
     }
     // 해시를 넣은 이름 — 핀이 바뀌면 옛 조각을 이어받지 않는다.
     let part = part_path(&final_path, &spec.sha256);
@@ -459,7 +530,7 @@ fn run_spec<W: Write>(spec: &Spec, out: &mut W) -> Result<(), DlError> {
         }
     }
 
-    let agent = agent();
+    let agent = agent(o);
     let mut hasher: Sha256;
     let mut verify_only = false;
     let mut attempt = 0;
@@ -483,6 +554,7 @@ fn run_spec<W: Write>(spec: &Spec, out: &mut W) -> Result<(), DlError> {
         if part_len > 0 {
             req = req.set("Range", &format!("bytes={part_len}-"));
         }
+        em.check_cancel()?;
         let (status, resp) = match req.call() {
             Ok(r) => (r.status(), Some(r)),
             Err(ureq::Error::Status(s, r)) => (s, Some(r)),
@@ -526,7 +598,7 @@ fn run_spec<W: Write>(spec: &Spec, out: &mut W) -> Result<(), DlError> {
     }
 
     if spec.part_of.is_none() {
-        em.line(&format!("start\t{}\t{}\t{}", spec.id, spec.size, part_len))?;
+        em.emit(DlEvent::Start { id: spec.id.clone(), total: spec.size, resume_from: part_len })?;
     }
     if let Some(mut r) = body {
         file.seek(SeekFrom::Start(part_len)).map_err(io_err)?;
@@ -539,7 +611,7 @@ fn run_spec<W: Write>(spec: &Spec, out: &mut W) -> Result<(), DlError> {
         em.progress(spec.size, spec.size, true)?;
     }
     if last {
-        em.line("verify")?;
+        em.emit(DlEvent::Verify)?;
     }
     let digest = hex(&hasher.finalize());
     if !digest.eq_ignore_ascii_case(&spec.sha256) {
@@ -557,7 +629,7 @@ fn run_spec<W: Write>(spec: &Spec, out: &mut W) -> Result<(), DlError> {
     if !last {
         return Ok(());
     }
-    em.line(&format!("done\t{}", done_path(spec).display()))
+    em.emit(DlEvent::Done(done_path(spec)))
 }
 
 /// `done` 줄의 경로 — 한 파일 모델은 그 파일, 여러 파일 모델은 모델 폴더.
@@ -568,11 +640,75 @@ fn done_path(spec: &Spec) -> PathBuf {
     }
 }
 
-/// 카탈로그 모델 `e` 를 `base`(모델 폴더)에 받는다. 진행은 `out` 에 탭 구분 줄로 쓴다(모듈 머리말).
+/// 카탈로그 모델 `e` 를 `base`(모델 폴더)에 받는다. 진행은 `on` 으로 낸다(부른 스레드에서). 돌려주는 값은
+/// [`DlEvent::Done`] 의 경로다(한 파일 모델은 그 파일, 여러 파일 모델은 모델 폴더).
+///
+/// 받기는 작업 스레드가 하고(읽기 시간 제한 60초 그대로), 부른 스레드는 0.1초마다 멈춤 표를 본다. 멈추면
+/// 작업 스레드에 알리고 곧바로 `Cancelled` 로 돌아온다. 데이터가 오는 중이면 작업 스레드는 다음 조각에서
+/// 멈추고 `.part` 잠금을 놓는다. 회선이 끊겨 읽기에 묶여 있으면 시간 제한까지 잠금을 쥐므로, 그동안 같은
+/// 모델을 다시 받으면 `Busy` 다.
+pub fn download(
+    e: &CatalogEntry,
+    base: &Path,
+    o: &DlOptions,
+    on: &mut dyn FnMut(DlEvent),
+) -> Result<PathBuf, DlError> {
+    download_specs(Spec::all(e, base.to_path_buf()), o, on)
+}
+
+fn download_specs(specs: Vec<Spec>, o: &DlOptions, on: &mut dyn FnMut(DlEvent)) -> Result<PathBuf, DlError> {
+    use std::sync::mpsc::{channel, RecvTimeoutError};
+    use std::sync::Arc;
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let user_agent = o.user_agent.to_string();
+    let (tx, rx) = channel::<DlEvent>();
+    let worker = {
+        let stop = stop.clone();
+        std::thread::Builder::new()
+            .name("unim-asr-download".into())
+            .spawn(move || {
+                let opts = DlOptions { cancel: Some(&stop), user_agent: &user_agent };
+                let mut sink = |ev: DlEvent| tx.send(ev).map_err(|_| DlError::Cancelled);
+                run_all(&specs, &mut sink, &opts)
+            })
+            .map_err(|e| DlError::Io(e.to_string()))?
+    };
+    let mut done = None;
+    loop {
+        if is_cancelled(o.cancel) {
+            stop.store(true, Ordering::SeqCst);
+            // 데이터가 오는 중이면 작업 스레드가 곧 끝나 잠금을 놓는다. 잠깐만 기다리고 떼어 둔다.
+            let until = Instant::now() + Duration::from_secs(1);
+            while Instant::now() < until && !worker.is_finished() {
+                let _ = rx.recv_timeout(Duration::from_millis(20));
+            }
+            return Err(DlError::Cancelled);
+        }
+        match rx.recv_timeout(CANCEL_POLL) {
+            Ok(ev) => {
+                if let DlEvent::Done(p) = &ev {
+                    done = Some(p.clone());
+                }
+                on(ev);
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => break,
+        }
+    }
+    worker.join().map_err(|_| DlError::Io("받기 스레드가 멈췄다".into()))??;
+    done.ok_or_else(|| DlError::Io("끝 이벤트 없이 끝났다".into()))
+}
+
+/// [`download`] 를 탭 구분 줄로 `out` 에 쓴다(모듈 머리말). UNIM `unim-voice --download-model` 이 쓴다.
 /// 실패하면 `error` 줄은 쓰지 않고 돌려준다 — 부르는 쪽이 [`DlError::line`] 을 쓴다.
 pub fn download_model<W: Write>(e: &CatalogEntry, base: PathBuf, out: &mut W) -> Result<(), DlError> {
-    run_all(&Spec::all(e, base), out)
+    let o = DlOptions { cancel: None, user_agent: concat!("unim-voice/", env!("CARGO_PKG_VERSION")) };
+    run_all(&Spec::all(e, base), &mut line_sink(out), &o)
 }
+
+#[cfg(test)]
+const TEST_OPTS: DlOptions<'static> = DlOptions { cancel: None, user_agent: "unim-asr-test" };
 
 #[cfg(test)]
 mod tests {
@@ -725,7 +861,7 @@ mod tests {
         s2.file = "tokens.txt".into();
         s2.part_of = Some((b1.len() as u64, grand, true));
         let mut out = Vec::new();
-        run_all(&[s1, s2], &mut out).unwrap();
+        run_all(&[s1, s2], &mut line_sink(&mut out), &TEST_OPTS).unwrap();
         assert_eq!(std::fs::read(d.join("enc.onnx")).unwrap(), b1);
         assert_eq!(std::fs::read(d.join("tokens.txt")).unwrap(), b2);
         let l = lines(&out);
@@ -756,7 +892,7 @@ mod tests {
         let specs = [mk(&b1, "enc.onnx"), mk(&b2, "tokens.txt")];
         std::fs::write(d.join("tokens.txt"), &b2).unwrap();
         let mut out = Vec::new();
-        run_all(&specs, &mut out).unwrap();
+        run_all(&specs, &mut line_sink(&mut out), &TEST_OPTS).unwrap();
         let l = lines(&out);
         assert_eq!(l[0], format!("start\tt\t{grand}\t{}", b2.len()));
         let mut last = b2.len() as u64;
@@ -770,7 +906,7 @@ mod tests {
         assert!(!d.join(".download.lock").exists(), "다 받으면 잠금 파일을 치운다");
         // 다 받은 뒤 다시 부르면 done 한 줄
         let mut out2 = Vec::new();
-        run_all(&specs, &mut out2).unwrap();
+        run_all(&specs, &mut line_sink(&mut out2), &TEST_OPTS).unwrap();
         assert_eq!(lines(&out2), [format!("done\t{}", d.display())]);
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -784,7 +920,7 @@ mod tests {
         s.part_of = Some((0, 100, true));
         let _held = open_locked(&d.join(".download.lock")).unwrap();
         let mut out = Vec::new();
-        assert!(matches!(run_all(&[s], &mut out), Err(DlError::Busy)));
+        assert!(matches!(run_all(&[s], &mut line_sink(&mut out), &TEST_OPTS), Err(DlError::Busy)));
         assert!(out.is_empty());
         let _ = std::fs::remove_dir_all(&d);
     }
@@ -939,5 +1075,122 @@ mod tests {
         for id in ["auto", "nope", "whisper-turbo", "zipformer-korean-2024-06-24", "dolphin-small-2025-04-02"] {
             assert!(VoiceModel::parse(id).as_ref().and_then(catalog_entry).is_none(), "{id}");
         }
+    }
+
+    /// 머리를 받고 아무것도 보내지 않는 서버(끊긴 회선 흉내). `send_head=false` 면 머리도 안 보낸다.
+    fn serve_stalled(len: usize, send_head: bool) -> String {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = l.local_addr().unwrap();
+        std::thread::spawn(move || {
+            for stream in l.incoming() {
+                let Ok(mut s) = stream else { break };
+                if send_head {
+                    let _ = write!(s, "HTTP/1.1 200 OK\r\nContent-Length: {len}\r\nConnection: close\r\n\r\n");
+                }
+                std::thread::spawn(move || {
+                    std::thread::sleep(Duration::from_secs(30));
+                    drop(s);
+                });
+            }
+        });
+        format!("http://{addr}/m.gguf")
+    }
+
+    fn opts(c: &AtomicBool) -> DlOptions<'_> {
+        DlOptions { cancel: Some(c), user_agent: "unim-asr-test" }
+    }
+
+    #[test]
+    fn events_and_returned_path() {
+        let d = tmp("events");
+        let body = body_bytes(CHUNK + 5);
+        let sp = spec(&d, serve(body.clone(), true), &body);
+        let mut evs = Vec::new();
+        let c = AtomicBool::new(false);
+        run_spec_with(&sp, &mut |e| {
+            evs.push(e);
+            Ok(())
+        }, &opts(&c))
+        .unwrap();
+        assert_eq!(evs[0], DlEvent::Start { id: "t".into(), total: body.len() as u64, resume_from: 0 });
+        assert!(evs.contains(&DlEvent::Verify));
+        assert_eq!(evs.last(), Some(&DlEvent::Done(d.join("m.gguf"))));
+        // download_specs(작업 스레드)도 같은 이벤트와 경로를 낸다 — 이미 받았으니 Done 하나.
+        let mut evs2 = Vec::new();
+        let got = download_specs(vec![sp.clone()], &opts(&c), &mut |e| evs2.push(e)).unwrap();
+        assert_eq!(got, d.join("m.gguf"));
+        assert_eq!(evs2, vec![DlEvent::Done(d.join("m.gguf"))]);
+        let _ = std::fs::remove_file(d.join("m.gguf"));
+        let mut evs3 = Vec::new();
+        let got = download_specs(vec![sp], &opts(&c), &mut |e| evs3.push(e)).unwrap();
+        assert_eq!(got, d.join("m.gguf"));
+        // 진행 이벤트 수는 250 ms 속도 제한 때문에 실행마다 다를 수 있다 — 나머지와 마지막 진행만 견준다.
+        let skel = |v: &[DlEvent]| v.iter().filter(|e| !matches!(e, DlEvent::Progress { .. })).cloned().collect::<Vec<_>>();
+        let last_progress = |v: &[DlEvent]| v.iter().rev().find(|e| matches!(e, DlEvent::Progress { .. })).cloned();
+        assert_eq!(skel(&evs3), skel(&evs));
+        assert_eq!(last_progress(&evs3), last_progress(&evs));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn cancel_mid_download_keeps_part() {
+        let d = tmp("cancel");
+        let body = body_bytes(4 * CHUNK);
+        let sp = spec(&d, serve(body.clone(), true), &body);
+        let c = AtomicBool::new(false);
+        let r = run_spec_with(&sp, &mut |e| {
+            if matches!(e, DlEvent::Progress { .. }) {
+                c.store(true, Ordering::SeqCst);
+            }
+            Ok(())
+        }, &opts(&c));
+        assert_eq!(r, Err(DlError::Cancelled));
+        assert!(tpart(&d, &body).exists());
+        assert!(!d.join("m.gguf").exists());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn cancel_is_seen_while_body_stalls() {
+        let d = tmp("stall-body");
+        let body = body_bytes(1000);
+        let sp = spec(&d, serve_stalled(body.len(), true), &body);
+        let c = std::sync::Arc::new(AtomicBool::new(false));
+        let c2 = c.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            c2.store(true, Ordering::SeqCst);
+        });
+        let t0 = Instant::now();
+        let r = download_specs(vec![sp], &opts(&c), &mut |_| {});
+        assert_eq!(r, Err(DlError::Cancelled));
+        assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn cancel_is_seen_while_waiting_for_headers() {
+        let d = tmp("stall-head");
+        let body = body_bytes(1000);
+        let sp = spec(&d, serve_stalled(body.len(), false), &body);
+        let c = std::sync::Arc::new(AtomicBool::new(false));
+        let c2 = c.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            c2.store(true, Ordering::SeqCst);
+        });
+        let t0 = Instant::now();
+        let r = download_specs(vec![sp], &opts(&c), &mut |_| {});
+        assert_eq!(r, Err(DlError::Cancelled));
+        assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn event_lines_match_protocol() {
+        assert_eq!(DlEvent::Start { id: "m".into(), total: 9, resume_from: 3 }.line(), "start\tm\t9\t3");
+        assert_eq!(DlEvent::Progress { got: 4, total: 9 }.line(), "progress\t4\t9");
+        assert_eq!(DlEvent::Verify.line(), "verify");
+        assert_eq!(DlEvent::Done(PathBuf::from("/a/b")).line(), "done\t/a/b");
     }
 }

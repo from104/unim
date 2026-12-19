@@ -6,10 +6,10 @@
 
 | 크레이트 | 하는 일 | 기대는 것 |
 |---|---|---|
-| `unim-voice-api` | 엔진과 서비스 사이의 약속(`Engine`, `SpeechEngine`, `LoadRequest`, `DevicePref`, `GpuDevice`, `SAMPLE_RATE`) | 표준 라이브러리만 |
+| `unim-voice-api` | 엔진과 서비스 사이의 약속(`Engine`, `SpeechEngine`, `LoadRequest`, `DevicePref`, `GpuDevice`, `SAMPLE_RATE`, 구간별 옵션 `RecognizeOptions`·`CancelToken`·`Timestamps`, 오류 `AsrError`) | 표준 라이브러리만 |
 | `unim-voice-engines/transcribe-cpp` | GGUF 모델(Cohere Transcribe 등). Vulkan 기능 | `unim-voice-api`, transcribe-cpp |
 | `unim-voice-engines/sherpa-onnx` | ONNX 모델. CPU. 지금 카탈로그 모델 없음(2026-12-19 Zipformer·Dolphin 제외) | `unim-voice-api`, sherpa-onnx |
-| `unim-asr` | 엔진 id·모델 id 형(`VoiceEngine`, `VoiceModel`, `VoiceBackend`), 엔진 표(`ENGINES`)·모델 표(`CATALOG`). 기능 `engine`: 엔진 등록 목록, 소리 게이트, VAD, 후처리, 한 구간 인식(`pipeline`). 기능 `download`: 모델 받기. UNIM 설정·D-Bus·IME 를 모르고 모델 폴더는 인자로 받는다 | 기본은 serde·serde_yaml 만. 기능을 켜면 위 크레이트·HTTPS |
+| `unim-asr` | 엔진 id·모델 id 형(`VoiceEngine`, `VoiceModel`, `VoiceBackend`), 엔진 표(`ENGINES`)·모델 표(`CATALOG`). 기능 `engine`: 엔진 등록 목록, 연산 장치 판정(`decide_device`), 소리 게이트, VAD, 리샘플(`Resampler`), 후처리, 한 구간 인식(`pipeline`). 기능 `download`: 모델 받기(진행 이벤트·멈춤 표). UNIM 설정·D-Bus·IME 를 모르고 모델 폴더는 인자로 받는다 | 기본은 serde·serde_yaml 만. 기능을 켜면 위 크레이트·HTTPS |
 | `unim-voice` | 서비스. 상주 처리 단계(`serve.rs`, `stages.rs`), 마이크, 단축키, UNIM 모델 폴더 규칙으로 모델 고르기 | `unim-asr`, 코어 `unim` |
 | 코어 `unim::voice_models` | `unim-asr` 의 카탈로그를 다시 내보내고, UNIM 모델 폴더 규칙(사용자·시스템·exe 옆)을 더한다. 설정 앱·CLI 가 엔진을 링크하지 않고 읽는 데이터 | `unim-asr`(기본 기능), `dirs` |
 
@@ -53,6 +53,21 @@ sherpa-onnx 엔진 크레이트는 워크스페이스 멤버가 아니다(`Cargo
 - 지금 엔진은 말 구간을 통째로 받는다. 소리를 받는 대로 글을 내는 엔진이 들어오면 `SpeechEngine` 에 기본 구현이 있는 메서드를, `AsrIn` 에 프레임 메시지를 더한다. 다른 단계는 고치지 않는다.
 
 파일 모드(`--wav`)는 같은 `Segmenter`·`pipeline::transcribe` 를 한 스레드에서 차례로 부른다.
+
+## 다른 앱이 쓰는 확장 (2026-12-19)
+
+Glasslet Scribe(녹취·회의록) 설계가 요청한 것이다. UNIM 동작은 바꾸지 않았다 — `unim-voice` 는 아래를 쓰지 않거나 기본값으로 쓴다.
+
+- **구간별 인식** `SpeechEngine::recognize_with(pcm, &RecognizeOptions)`. 언어(이번 구간만), 멈춤 표(`CancelToken`), 시각(`Timestamps::{None, Segment, Word}`)을 준다. 결과의 `words`·`segments` 시각은 넣은 `pcm` 의 처음부터 센 ms 다. 기본 구현은 `recognize` 를 부르고 멈춤은 구간 앞뒤로만 본다. transcribe.cpp 엔진은 실행 중 멈춤을 라이브러리의 멈춤 콜백에 잇고, 모델이 못 내는 시각은 낼 수 있는 만큼으로 줄인다.
+- **오류 분류** `AsrError::{Segment, Cancelled, Fatal}`. 출력이 상한·되풀이로 멈췄는데 앞부분이 있으면 오류가 아니라 `Recognized { partial: true }` 로 돌려준다. 모델 로드·장치·메모리 오류는 `Fatal`(모델을 다시 올린다), 그 밖은 그 구간만 실패한다.
+- **멈춤 표** `CancelToken` 은 `unim-voice-api` 의 형이다(엔진 라이브러리의 형을 계약에 드러내지 않는다). 엔진은 실행하는 동안 `on_cancel` 로 알림을 걸고 끝나면 푼다. 알림은 잠금 밖에서 불러 알림 안에서 다른 표를 멈춰도 교착하지 않고, 한 번 멈춤에 한 번만 불린다.
+- **VAD 위치** `Segmenter::new(cfg, origin)` 의 구간마다 `Span`(원본 표본 번호)과 끊긴 까닭 `Cut::{Pause, Forced, End}` 이 붙는다. `idle_secs: None` 은 저절로 끄지 않는다. `prime(pcm, in_speech)` 는 이어서 녹음할 때 잡음 바닥만 배운다(말소리로 넣어도 가장 조용한 틀에서 시작하고 말하는 중 규칙으로 따라간다). 말 틀이 없는 구간(이어서 하기 직후 조용함)은 내지 않는다.
+- **리샘플** `Resampler::new(장치 표본률, 채널)` — 채널 평균, 창 씌운 sinc. UNIM 은 녹음 프로그램·WASAPI 가 16 kHz 를 주므로 쓰지 않는다.
+- **후처리 규칙** `is_hallucination_with(text, HallucinationRules::{Dictation, Transcript})`. 녹취 규칙은 "감사합니다" 단독을 남긴다. `suspicion_for(text, lang)` 은 언어별 글자 범위로 다른 나라 글자를 본다(일본어·중국어 구간이 의심받지 않는다). `is_hallucination`·`suspicion` 은 받아쓰기·한국어 그대로다.
+- **받기** `download(entry, dir, &DlOptions { cancel, user_agent }, on)` 이 `DlEvent` 를 낸다. 받기는 작업 스레드가 하고(읽기 시간 제한 60초 그대로) 부른 스레드는 0.1초마다 멈춤 표를 본다 — 회선이 끊겨 있어도 멈춤이 곧바로 돌아오고, 느린 서버를 짧은 시간 제한으로 끊지 않는다. 끊긴 회선에 묶인 작업 스레드는 시간 제한까지 `.part` 잠금을 쥐므로 그사이 같은 모델을 다시 받으면 `Busy` 다. `download_model` 은 같은 이벤트를 탭 줄로 쓴다(출력 바이트 그대로).
+- **연산 장치** `decide_device(BackendChoice)` 는 `unim-voice` 의 자동 판정(별도 그래픽카드만 GPU)을 옮긴 것이다.
+
+남은 요청(언어 판별 LangId, 마이크 목록, 녹음 프로그램 넘김)은 다음 PR 이다.
 
 ## 카탈로그 평가 (2026-12-18)
 

@@ -176,7 +176,11 @@ impl SpeechEngine for Sherpa {
         stream.accept_waveform(SAMPLE_RATE as i32, pcm);
         self.recognizer.decode(&stream);
         let text = stream.get_result().map(|r| r.text).unwrap_or_default();
-        Ok(Recognized { text: text.trim().to_string(), compute_ms: t0.elapsed().as_secs_f32() * 1000.0 })
+        Ok(Recognized {
+            text: text.trim().to_string(),
+            compute_ms: t0.elapsed().as_secs_f32() * 1000.0,
+            ..Default::default()
+        })
     }
     fn backend_name(&self) -> String {
         "sherpa-onnx cpu".to_string()

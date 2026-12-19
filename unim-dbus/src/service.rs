@@ -2545,11 +2545,24 @@ mod popup_trust_tests {
     fn trusted_when_run_from(dir: &std::path::Path) -> bool {
         let exe = dir.join("unim-popup-service");
         std::fs::copy(std::env::current_exe().expect("current_exe"), &exe).expect("copy");
-        let mut child = std::process::Command::new(&exe)
-            .args(["--ignored", "--exact", "service::popup_trust_tests::sleeper"])
-            .stdout(std::process::Stdio::null())
-            .spawn()
-            .expect("spawn");
+        // 복사하는 동안 다른 시험 스레드가 fork 하면 그 자식이 쓰기 핸들을 물려받아 exec 가 ETXTBSY 로
+        // 실패한다(병렬 시험 경쟁). 그 자식이 exec 해 핸들을 닫을 때까지 잠깐 다시 해 본다.
+        let mut tries = 0;
+        let mut child = loop {
+            match std::process::Command::new(&exe)
+                .args(["--ignored", "--exact", "service::popup_trust_tests::sleeper"])
+                .stdout(std::process::Stdio::null())
+                .spawn()
+            {
+                Ok(c) => break c,
+                // ETXTBSY(26). ErrorKind::ExecutableFileBusy 는 Rust 1.83 부터라(MSRV 1.78) 번호로 본다.
+                Err(e) if e.raw_os_error() == Some(26) && tries < 50 => {
+                    tries += 1;
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                Err(e) => panic!("spawn: {e:?}"),
+            }
+        };
         std::thread::sleep(std::time::Duration::from_millis(300));
         assert!(child.try_wait().expect("try_wait").is_none(), "자식이 일찍 끝남");
         let trusted = trusted_popup_service_pid(child.id());
