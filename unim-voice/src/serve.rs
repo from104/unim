@@ -953,7 +953,7 @@ mod tests {
             backend_pinned: true,
             vad: VadConfig {
                 pause_secs: 0.2,
-                idle_secs: 1.0,
+                idle_secs: Some(1.0),
                 max_segment_secs: 25.0,
             },
             verbose: true,

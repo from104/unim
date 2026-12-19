@@ -14,6 +14,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ### 변경됨
 
+- `unim-asr` 에 다른 앱용 확장 추가: 구간별 언어·멈춤·낱말 시각(`recognize_with`), 오류 분류(`AsrError`, 잘린 출력의 앞부분 살리기), VAD 구간 위치(`Span`·`Cut`·`prime`), 리샘플러, 녹취용 환각 규칙·언어별 의심 판정, 진행 이벤트·멈춤을 받는 모델 받기(`download`), 연산 장치 판정(`decide_device`). `unim-voice` 동작은 그대로
 - 음성 인식 엔진 등록 목록·모델 카탈로그·VAD·후처리·모델 받기를 새 크레이트 `unim-asr` 로 분리. UNIM 설정·D-Bus·IME 에 기대지 않아 다른 앱도 같은 엔진·카탈로그를 쓴다. 코어 `unim::config`·`unim::voice_models` 경로와 설정 값, `unim-voice` 동작은 그대로
 - 음성 인식 모델 카탈로그를 다섯 개로 정리: Cohere Transcribe 2.0·Nano·Qwen3-ASR 0.6B(새로 추가, Q8_0 약 850MB)·Qwen3 구음장애판·Whisper 구음장애판. 실제 음성 평가에서 인식률이 낮았던 Zipformer Korean·Dolphin small 제외. 이미 받은 두 모델의 파일(모델 폴더 아래 `zipformer-korean-2024-06-24/`·`dolphin-small-ctc-multi-lang-int8-2025-04-02/` 폴더)은 남으므로 필요 없으면 직접 지운다. Windows 는 본체와 음성 MSI 를 같은 버전으로 올린다(옛 음성 MSI 는 `qwen3-asr-0.6b` 를 모른다)
 - 음성 모델 자동 선택 순서 변경: GPU 는 Cohere 2.0 → Qwen3-ASR 0.6B → Whisper 구음장애판 → Nano, CPU 는 Qwen3-ASR 0.6B → Nano → Cohere 2.0. CPU 권장 모델이 Nano 에서 Qwen3-ASR 0.6B 로 바뀜
