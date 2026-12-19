@@ -17,6 +17,11 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Trimmed the speech model catalog to five models: Cohere Transcribe 2.0, Nano, Qwen3-ASR 0.6B (new, Q8_0, about 850 MB), Qwen3 dysarthria and Whisper dysarthria. Zipformer Korean and Dolphin small were removed after low accuracy on real speech. Files already downloaded for those two (the `zipformer-korean-2024-06-24/` and `dolphin-small-ctc-multi-lang-int8-2025-04-02/` folders under the model folder) stay; delete them by hand if not needed. On Windows, upgrade the main and voice MSIs to the same version (an older voice MSI does not know `qwen3-asr-0.6b`).
 - Changed the automatic model order: Cohere 2.0, Qwen3-ASR 0.6B, Whisper dysarthria, then Nano on a GPU; Qwen3-ASR 0.6B, Nano, then Cohere 2.0 on a CPU. The recommended CPU model is now Qwen3-ASR 0.6B instead of Nano.
 - Speech engines with no model to choose (currently sherpa-onnx) are hidden from the engine lists in the settings app and the CLI. The engine itself stays.
+- Slint for the settings app, keymap studio, and typing practice moves from 1.12.1 to 1.19.1. Building UNIM now needs Rust 1.95 or later (workspace `rust-version` and the deb/rpm build checks).
+
+### Fixed
+
+- The settings app, keymap studio, and typing practice no longer abort at startup with an `accesskit_unix` panic when the accessibility (AT-SPI) bus socket is missing. They start without the accessibility connection.
 
 ## [0.5.1] 2026-12-16
 
