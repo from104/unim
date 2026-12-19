@@ -11,13 +11,19 @@
 //!
 //! 녹음은 끝날 때 꼭 한 번 [`MicEvent::Ended`](부른 쪽이 멈춤) 또는 [`MicEvent::Lost`](소리를 내던 프로그램이
 //! 스스로 끝났거나 모든 프로그램이 실패함)를 낸다. 넘김·기본 마이크로 내려감 같은 일은 [`MicEvent::Note`] 로
-//! 알린다. 목록 읽기(`pactl`)는 Windows 에서도 빌드되지만 쓸 곳이 없다 — Windows 마이크는 unim-voice 의
-//! WASAPI 캡처가 맡는다.
+//! 알린다. 녹음([`Mic`])은 unix 에서만 빌드된다 — Windows 에는 이 녹음 프로그램들이 없고, 셸의 `exec` 가
+//! 프로세스를 바꾸지 않아 멈춤이 자식에 닿지 않는다(Windows 마이크는 unim-voice 의 WASAPI 캡처가 맡는다).
+//! 목록 읽기(`pactl`·[`parse_sources`])는 어디서나 빌드된다.
 
 use std::io::Read;
-use std::process::{Child, Command, Stdio};
+#[cfg(unix)]
+use std::process::Child;
+use std::process::{Command, Stdio};
+#[cfg(unix)]
 use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(unix)]
 use std::sync::{Arc, Mutex};
+#[cfg(unix)]
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -50,6 +56,7 @@ pub enum MicEvent {
 }
 
 /// 녹음 여는 방법.
+#[cfg(unix)]
 #[derive(Debug, Clone, Default)]
 pub struct MicOptions<'a> {
     /// 소스 이름. 빈 문자열이면 시스템 기본. 지금 없는 소스면 기본으로 내려간다.
@@ -58,6 +65,7 @@ pub struct MicOptions<'a> {
     pub command: Option<&'a str>,
 }
 
+#[cfg(unix)]
 struct Cand {
     program: String,
     cmd: Command,
@@ -65,6 +73,7 @@ struct Cand {
     note: Option<String>,
 }
 
+#[cfg(unix)]
 struct Inner {
     child: Mutex<Option<Child>>,
     program: Mutex<String>,
@@ -72,11 +81,13 @@ struct Inner {
 }
 
 /// 열린 녹음. 놓으면(`drop`) 멈춘다.
+#[cfg(unix)]
 pub struct Mic {
     inner: Arc<Inner>,
     thread: Option<JoinHandle<()>>,
 }
 
+#[cfg(unix)]
 fn in_path(name: &str) -> bool {
     std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()))
@@ -185,12 +196,14 @@ pub fn list_mics() -> Result<Vec<MicInfo>, String> {
 }
 
 /// 소스 이름이 지금 있는가. `pactl` 이 없거나 2초 안에 답이 없으면 `None`(모름 — 지정을 그대로 믿는다).
+#[cfg(unix)]
 fn source_exists(name: &str) -> Option<bool> {
     let out = pactl(&["list", "short", "sources"])?;
     Some(out.lines().any(|l| l.split('\t').nth(1) == Some(name)))
 }
 
 /// 시도할 후보와, 열 때 알릴 말.
+#[cfg(unix)]
 fn candidates(o: &MicOptions) -> (Vec<Cand>, Vec<String>) {
     let mut notes = Vec::new();
     if let Some(cmd) = o.command {
@@ -218,6 +231,7 @@ fn candidates(o: &MicOptions) -> (Vec<Cand>, Vec<String>) {
     (v, notes)
 }
 
+#[cfg(unix)]
 fn s16le(carry: &mut Option<u8>, buf: &[u8]) -> Vec<f32> {
     let mut bytes: Vec<u8> = Vec::with_capacity(buf.len() + 1);
     bytes.extend(carry.take());
@@ -228,12 +242,14 @@ fn s16le(carry: &mut Option<u8>, buf: &[u8]) -> Vec<f32> {
     bytes.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]]) as f32 / 32768.0).collect()
 }
 
+#[cfg(unix)]
 fn spawn(c: &mut Cand) -> std::io::Result<Child> {
     c.cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
 }
 
 /// 다음으로 띄울 수 있는 후보를 띄워 `inner.child` 에 넣는다. 멈춘 뒤면 띄우지 않고 `None`.
 /// 돌려주는 값: (프로그램 이름, 표준출력, 알릴 말).
+#[cfg(unix)]
 fn start_next(
     inner: &Inner,
     cands: &mut std::vec::IntoIter<Cand>,
@@ -264,6 +280,7 @@ fn start_next(
 }
 
 /// 녹음 스레드: 읽고, 소리 없이 끝난 프로그램은 다음으로 넘기고, 끝 이벤트를 한 번 낸다.
+#[cfg(unix)]
 fn run(
     inner: Arc<Inner>,
     first: (String, std::process::ChildStdout, Option<String>),
@@ -322,6 +339,7 @@ fn run(
     }
 }
 
+#[cfg(unix)]
 impl Mic {
     /// 기본 방법으로 연다(`id` 가 빈 문자열이면 시스템 기본 마이크).
     pub fn open(id: &str, sink: impl FnMut(MicEvent) + Send + 'static) -> Result<Mic, String> {
@@ -373,6 +391,7 @@ impl Mic {
     }
 }
 
+#[cfg(unix)]
 impl Drop for Mic {
     fn drop(&mut self) {
         {
@@ -391,9 +410,11 @@ impl Drop for Mic {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use std::sync::mpsc;
 
     /// `UNIM_ASR_REAL_MIC=1` 이면 실제 기본 마이크를 1초 열어 본다(표본 수·프로그램만 본다, 소리는 버린다).
+    #[cfg(unix)]
     #[test]
     fn real_mic_one_second() {
         if std::env::var_os("UNIM_ASR_REAL_MIC").is_none() {
@@ -440,6 +461,7 @@ mod tests {
         assert!(parse_sources("").is_empty());
     }
 
+    #[cfg(unix)]
     fn collect() -> (mpsc::Receiver<MicEvent>, impl FnMut(MicEvent) + Send + 'static) {
         let (tx, rx) = mpsc::channel();
         (rx, move |e| {
@@ -447,21 +469,25 @@ mod tests {
         })
     }
 
+    #[cfg(unix)]
     fn sh(name: &str, cmd: &str) -> Cand {
         let mut c = Command::new("sh");
         c.arg("-c").arg(format!("exec {cmd}"));
         Cand { program: name.into(), cmd: c, note: None }
     }
 
+    #[cfg(unix)]
     fn open(cands: Vec<Cand>, sink: impl FnMut(MicEvent) + Send + 'static) -> Mic {
         Mic::open_candidates(cands, Vec::new(), Box::new(sink)).expect("open")
     }
 
     /// 끝 이벤트(Audio·Note 를 뺀 것) 전부 — 녹음 스레드가 끝날 때까지 받는다.
+    #[cfg(unix)]
     fn ends(rx: &mpsc::Receiver<MicEvent>) -> Vec<MicEvent> {
         rx.iter().filter(|e| matches!(e, MicEvent::Ended | MicEvent::Lost(_))).collect()
     }
 
+    #[cfg(unix)]
     #[test]
     fn command_stream_then_stop_is_ended() {
         let (rx, sink) = collect();
@@ -473,6 +499,7 @@ mod tests {
         assert_eq!(ends(&rx), [MicEvent::Ended]);
     }
 
+    #[cfg(unix)]
     #[test]
     fn program_exit_after_audio_is_lost_and_keeps_audio() {
         let (rx, sink) = collect();
@@ -492,6 +519,7 @@ mod tests {
         assert!(rx.try_recv().is_err(), "마지막 이벤트는 한 번");
     }
 
+    #[cfg(unix)]
     #[test]
     fn falls_through_programs_that_die_silent() {
         let (rx, sink) = collect();
@@ -511,6 +539,7 @@ mod tests {
         assert_eq!(ends(&rx), [MicEvent::Ended]);
     }
 
+    #[cfg(unix)]
     #[test]
     fn all_die_is_lost_with_reasons() {
         let (rx, sink) = collect();
@@ -519,6 +548,7 @@ mod tests {
         assert!(matches!(&e[..], [MicEvent::Lost(w)] if w.contains("a: 소리 없이 끝남") && w.contains("b: ")), "{e:?}");
     }
 
+    #[cfg(unix)]
     #[test]
     fn silent_program_is_kept_and_open_does_not_block() {
         let (rx, sink) = collect();
@@ -531,6 +561,7 @@ mod tests {
         assert_eq!(ends(&rx), [MicEvent::Ended]);
     }
 
+    #[cfg(unix)]
     #[test]
     fn spawn_failures_skip_to_next_and_none_is_err() {
         let (rx, sink) = collect();
