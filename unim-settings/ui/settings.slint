@@ -304,7 +304,7 @@ export global Tr {
     out property <string> voice-backend-gpu: @tr("GPU");
     out property <string> voice-backend-cpu: @tr("CPU");
     // 음성 인식 모델 콤보 — main.rs 가 voice-model-options 모델로 주입.
-    out property <string> voice-model-auto: @tr("자동 (GPU: Cohere 2.0 · CPU: Cohere Nano)");
+    out property <string> voice-model-auto: @tr("자동 (GPU: Cohere 2.0 · CPU: Qwen3 0.6B)");
     out property <string> voice-engine-auto: @tr("자동 (모든 엔진)");
     out property <string> voice-model-auto-engine: @tr("자동 (이 엔진에서)");
     out property <string> voice-engine-missing: @tr("{0} (설치 안 됨)", "{0}");
@@ -312,7 +312,7 @@ export global Tr {
     out property <string> voice-model-local: @tr("{0} (직접 넣은 파일)", "{0}");
     out property <string> voice-model-fit-dysarthria: @tr("구음장애 음성에 맞춤");
     out property <string> voice-model-cohere2: @tr("Cohere 2.0 (GPU 권장 · 정확도 우선)");
-    out property <string> voice-model-cohere: @tr("Cohere Nano (CPU 권장 · 가볍고 빠름)");
+    out property <string> voice-model-cohere: @tr("Cohere Nano (가장 가볍고 빠름)");
     out property <string> voice-model-desc: @tr("모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 있는 모델 중에서 고릅니다. 모델은 아래에서 받거나, 이 폴더에 GGUF 파일을 직접 넣어 고를 수 있어요.");
     // ── 음성 인식 모델 파일 받기 — {0}·{1} 은 Rust 가 채우는 자리표시(번역에서도 그대로 둔다) ──
     out property <string> voice-models-title: @tr("인식 모델 파일");
@@ -321,7 +321,12 @@ export global Tr {
     out property <string> voice-models-need-package: @tr("음성 입력 패키지(unim-voice)를 설치하면 받을 수 있어요.");
     out property <string> voice-model-chip: @tr("권장");
     out property <string> voice-model-fit-gpu: @tr("GPU 권장 · 정확도 우선");
-    out property <string> voice-model-fit-cpu: @tr("CPU 권장 · 가볍고 빠름");
+    out property <string> voice-model-fit-cpu: @tr("CPU 에 알맞음");
+    // 모델별 옵션 콤보 — main.rs 가 voice-opt-* 모델로 주입.
+    out property <string> voice-opt-lang-ko: @tr("한국어");
+    out property <string> voice-opt-lang-en: @tr("영어");
+    out property <string> voice-opt-lang-auto: @tr("자동 판별");
+    out property <string> voice-opt-desc: @tr("고른 모델에만 적용됩니다. 모델이 지원하지 않는 항목은 보이지 않아요. 다음에 음성 입력을 켤 때부터 반영됩니다.");
     out property <string> voice-state-missing: @tr("받지 않음");
     out property <string> voice-state-partial: @tr("받다 멈춤 ({0}%)", "{0}");
     out property <string> voice-state-downloading: @tr("{0}% · {1} / {2}", "{0}", "{1}", "{2}");
@@ -493,6 +498,18 @@ export component SettingsWindow inherits Window {
     in-out property <int> voice-engine-index;
     in-out property <[string]> voice-engine-options;
     callback voice-engine-changed();
+    // 모델별 옵션(문장부호·언어·숫자 변환). 고를 모델 목록은 이름과 id 를 같은 순서로 채운다.
+    in-out property <[string]> voice-opt-models;
+    in-out property <[string]> voice-opt-ids;
+    in-out property <int> voice-opt-model-index;
+    in-out property <int> voice-opt-punct-index;
+    in-out property <[string]> voice-opt-langs;
+    in-out property <int> voice-opt-lang-index;
+    in-out property <bool> voice-opt-itn-available;
+    in-out property <int> voice-opt-itn-index;
+    // 옵션을 볼 모델을 바꿨다 / 인식 모델 콤보를 바꿨다(옵션 콤보도 그 모델로 맞춘다).
+    callback voice-opt-model-changed();
+    callback voice-opt-follow-model();
     // 음성 인식 모델 파일(받기·지우기) — Linux 음성 카드. 행·배너·안내는 voice_models_ui.rs 가 채운다.
     in property <[VoiceModelRow]> voice-model-rows;
     in property <string> voice-models-banner;
@@ -1351,6 +1368,55 @@ export component SettingsWindow inherits Window {
                                 model: root.voice-model-options;
                                 current-index <=> root.voice-model-index;
                                 accessible-label: @tr("인식 모델");
+                                selected => { root.voice-opt-follow-model(); root.auto-save(); }
+                            }
+                        }
+                        // ── 모델별 옵션 ──
+                        SettingRow {
+                            title: @tr("모델 옵션");
+                            description: Tr.voice-opt-desc;
+                            ComboBox {
+                                enabled: !root.voice-module-missing;
+                                min-width: 200px;
+                                model: root.voice-opt-models;
+                                current-index <=> root.voice-opt-model-index;
+                                accessible-label: @tr("옵션을 바꿀 모델");
+                                selected => { root.voice-opt-model-changed(); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("문장부호");
+                            description: @tr("모델이 붙인 마침표·물음표·쉼표를 그대로 두거나 지웁니다.");
+                            ComboBox {
+                                enabled: !root.voice-module-missing;
+                                min-width: 200px;
+                                model: [@tr("그대로"), @tr("문장 끝만 지우기"), @tr("모두 지우기")];
+                                current-index <=> root.voice-opt-punct-index;
+                                accessible-label: @tr("문장부호");
+                                selected => { root.auto-save(); }
+                            }
+                        }
+                        if root.voice-opt-langs.length > 1: SettingRow {
+                            title: @tr("받아쓰기 언어");
+                            description: @tr("자동 판별은 말한 언어를 모델이 알아냅니다. 한국어로 정하면 다른 언어로 잘못 받아쓰는 일이 줄어요.");
+                            ComboBox {
+                                enabled: !root.voice-module-missing;
+                                min-width: 200px;
+                                model: root.voice-opt-langs;
+                                current-index <=> root.voice-opt-lang-index;
+                                accessible-label: @tr("받아쓰기 언어");
+                                selected => { root.auto-save(); }
+                            }
+                        }
+                        if root.voice-opt-itn-available: SettingRow {
+                            title: @tr("숫자 변환");
+                            description: @tr("\"이천이십육 년\"을 \"2026년\"처럼 숫자로 씁니다. 모델이 이 스위치를 지원할 때만 보여요.");
+                            ComboBox {
+                                enabled: !root.voice-module-missing;
+                                min-width: 200px;
+                                model: [@tr("모델 기본"), @tr("켬"), @tr("끔")];
+                                current-index <=> root.voice-opt-itn-index;
+                                accessible-label: @tr("숫자 변환");
                                 selected => { root.auto-save(); }
                             }
                         }

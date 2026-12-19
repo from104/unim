@@ -11,7 +11,7 @@
 pub mod catalog;
 mod types;
 
-pub use types::{VoiceBackend, VoiceEngine, VoiceModel};
+pub use types::{Punctuation, VoiceBackend, VoiceEngine, VoiceLanguage, VoiceModel, VoiceModelOptions};
 
 #[cfg(feature = "engine")]
 pub mod audio;

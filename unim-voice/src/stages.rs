@@ -52,6 +52,8 @@ pub enum AsrIn {
     Relay(StageEvent),
     /// 서비스를 끝낸다 — 모델을 놓고 스레드를 끝낸다(상태 기계가 기다린다).
     Shutdown,
+    /// 다음 구간부터 쓸 모델 옵션(켤 때마다 설정에서 읽어 보낸다). 모델이 없으면 무시한다.
+    Options(unim::config::VoiceModelOptions),
     /// 모델을 (바꿔) 올린다. 올린 연산 장치 이름 또는 오류를 `reply` 로 돌려준다.
     Load {
         path: PathBuf,
@@ -205,6 +207,11 @@ pub fn asr_stage(
                     rec.as_mut().map(|r| r.transcribe(&gate, &pcm))
                 };
                 ev(StageEvent::Heard { session, result });
+            }
+            AsrIn::Options(o) => {
+                if let Some(r) = rec.as_mut() {
+                    r.set_options(&o);
+                }
             }
             AsrIn::Ended { session } => ev(StageEvent::Ended { session }),
             #[cfg(test)]

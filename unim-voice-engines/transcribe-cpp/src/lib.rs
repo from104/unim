@@ -1,14 +1,17 @@
 //! transcribe.cpp 엔진 — GGUF 모델(Cohere Transcribe·Qwen3-ASR·Whisper 등 이 라이브러리가 아는 구조)을 올린다.
 //!
 //! `unim-voice-api` 에만 기댄다. 언어는 요청의 힌트로 고정한다(자동 판별 모델이 외국어를 지어냈다).
+//! 설정이 언어를 비우면(`RunPrefs.language = None`) 판별할 수 있는 모델에서만 판별에 맡긴다.
 //! 모델을 올린 직후 0.5초 무음으로 한 번 돌려 예열한다 — Vulkan 첫 실행은 셰이더 컴파일로
 //! 약 9초가 걸린다(실측). 무음 예열의 결과 텍스트는 버린다.
 
 use std::path::Path;
 use std::time::Instant;
 
-use transcribe_cpp::{Backend, Model, ModelOptions, RunOptions, Session};
-use unim_voice_api::{DevicePref, Engine, GpuDevice, LoadRequest, Recognized, SpeechEngine, SAMPLE_RATE};
+use transcribe_cpp::{Backend, Feature, Itn, Model, ModelOptions, RunOptions, Session};
+use unim_voice_api::{
+    DevicePref, Engine, GpuDevice, LoadRequest, ModelCaps, Recognized, RunPrefs, SpeechEngine, SAMPLE_RATE,
+};
 
 /// 엔진 id(설정 값 `engine.voice.engine`)
 pub const ID: &str = "transcribe-cpp";
@@ -69,6 +72,9 @@ struct Asr {
     options: RunOptions,
     /// 실제로 올라간 백엔드 이름(로그용)
     backend_name: String,
+    caps: ModelCaps,
+    /// 올릴 때 받은 언어 — 판별을 못 하는 모델에 언어를 비우라고 하면 이 값을 쓴다.
+    load_language: String,
 }
 
 impl Asr {
@@ -90,8 +96,16 @@ impl Asr {
 
         eprintln!("unim-voice: 모델 구조 {}", model.arch());
         let options = RunOptions { language: Some(language.to_string()), ..Default::default() };
+        let caps = match model.capabilities() {
+            Ok(c) => ModelCaps {
+                itn: model.supports(Feature::Itn),
+                lang_detect: c.supports_language_detect,
+                languages: c.languages,
+            },
+            Err(_) => ModelCaps::default(),
+        };
 
-        let mut asr = Self { _model: model, session, options, backend_name };
+        let mut asr = Self { _model: model, session, options, backend_name, caps, load_language: language.to_string() };
         let silence = vec![0.0f32; SAMPLE_RATE as usize / 2];
         asr.session.run(&silence, &asr.options).map_err(|e| format!("예열 실패: {e}"))?;
         Ok(asr)
@@ -110,6 +124,33 @@ impl SpeechEngine for Asr {
     }
     fn backend_name(&self) -> String {
         self.backend_name.clone()
+    }
+    fn capabilities(&self) -> ModelCaps {
+        self.caps.clone()
+    }
+    fn set_prefs(&mut self, prefs: &RunPrefs) -> Vec<String> {
+        let mut ignored = Vec::new();
+        self.options.language = match &prefs.language {
+            None if self.caps.lang_detect => None,
+            None => {
+                ignored.push(format!("언어 판별을 못 하는 모델이라 {} 로 둔다", self.load_language));
+                Some(self.load_language.clone())
+            }
+            Some(l) if self.caps.languages.is_empty() || self.caps.languages.iter().any(|x| x == l) => Some(l.clone()),
+            Some(l) => {
+                ignored.push(format!("모델이 모르는 언어 {l} 라 {} 로 둔다", self.load_language));
+                Some(self.load_language.clone())
+            }
+        };
+        self.options.itn = match prefs.itn {
+            Some(on) if self.caps.itn => if on { Itn::On } else { Itn::Off },
+            Some(_) => {
+                ignored.push("숫자 변환 스위치가 없는 모델".to_string());
+                Itn::Default
+            }
+            None => Itn::Default,
+        };
+        ignored
     }
 }
 

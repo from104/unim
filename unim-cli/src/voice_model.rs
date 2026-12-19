@@ -43,6 +43,22 @@ pub enum VoiceModelCommands {
         #[arg(long, help = h("help_voice_model_yes"))]
         yes: bool,
     },
+    /// Show or change a model's options (number ITN, punctuation, language)
+    #[command(about = h("help_voice_model_option_about"))]
+    Option {
+        /// Model id or local:<file name> (see `voice model list`)
+        #[arg(help = h("help_voice_model_option_id"))]
+        id: String,
+        /// keep · strip_end · strip_all
+        #[arg(long, help = h("help_voice_model_option_punctuation"))]
+        punctuation: Option<String>,
+        /// ko · en · auto
+        #[arg(long, help = h("help_voice_model_option_language"))]
+        language: Option<String>,
+        /// on · off · default
+        #[arg(long, help = h("help_voice_model_option_itn"))]
+        itn: Option<String>,
+    },
 }
 
 /// 받을 수 있는 모델 id 인가 — 카탈로그(공개 모델)에 있는 것만.
@@ -83,7 +99,88 @@ pub fn handle(cmd: VoiceModelCommands) {
         VoiceModelCommands::List => list(),
         VoiceModelCommands::Download { id, yes } => download(&id, yes),
         VoiceModelCommands::Remove { id, yes } => remove(&id, yes),
+        VoiceModelCommands::Option { id, punctuation, language, itn } => {
+            if let Err(e) = option(&id, punctuation.as_deref(), language.as_deref(), itn.as_deref()) {
+                eprintln!("{e}");
+                process::exit(1);
+            }
+        }
     }
+}
+
+/// 모델 옵션을 보이거나 바꾼다. 값을 하나도 주지 않으면 지금 값과 고를 수 있는 값만 보인다.
+/// 모델이 못 하는 옵션(카탈로그 `OptionCaps`)은 거절한다 — 설정 앱과 같은 규칙.
+fn option(id: &str, punct: Option<&str>, lang: Option<&str>, itn: Option<&str>) -> Result<(), String> {
+    use unim::config::{Punctuation, VoiceLanguage};
+    let model = VoiceModel::parse(id)
+        .filter(|m| *m != VoiceModel::Auto)
+        .ok_or_else(|| t!("voice_option_bad_model", id = id).to_string())?;
+    let caps = voice_models::option_caps(&model).ok_or_else(|| t!("voice_option_bad_model", id = id).to_string())?;
+    // 직접 넣은 파일은 모델 폴더에 있어야 한다(카탈로그 파일 이름이면 카탈로그 id 로 잡히므로 그쪽을 쓴다).
+    if let Some(file) = model.local_file() {
+        let found = voice_models::local_models(&voice_models::search_dirs())
+            .into_iter()
+            .any(|(m, _)| m.local_file() == Some(file));
+        if !found {
+            return Err(t!("voice_option_no_local", file = file).to_string());
+        }
+    }
+    let key = model.as_str().to_string();
+    let mut config = UnimConfig::load_from_default_path();
+    let mut o = config.engine.voice.options_for(&key);
+    let bad = |k: &str, v: &str| t!("voice_option_bad_value", key = k, value = v).to_string();
+    if let Some(v) = punct {
+        o.punctuation = Punctuation::parse(v).ok_or_else(|| bad("punctuation", v))?;
+    }
+    if let Some(v) = lang {
+        let l = VoiceLanguage::parse(v).ok_or_else(|| bad("language", v))?;
+        let ok = match l {
+            VoiceLanguage::Ko => true,
+            VoiceLanguage::En => caps.english,
+            VoiceLanguage::Auto => caps.auto_language,
+        };
+        if !ok {
+            return Err(t!("voice_option_unsupported", key = "language", value = v).to_string());
+        }
+        o.language = l;
+    }
+    if let Some(v) = itn {
+        o.itn = match v.trim().to_ascii_lowercase().as_str() {
+            "default" => None,
+            "on" | "true" => Some(true),
+            "off" | "false" => Some(false),
+            _ => return Err(bad("itn", v)),
+        };
+        if o.itn.is_some() && !caps.itn {
+            return Err(t!("voice_option_unsupported", key = "itn", value = v).to_string());
+        }
+    }
+    if punct.is_some() || lang.is_some() || itn.is_some() {
+        config.engine.voice.set_options_for(&key, o.clone());
+        config.save_to_default_path().map_err(|e| e.to_string())?;
+    }
+    let langs: Vec<&str> = VoiceLanguage::ALL
+        .iter()
+        .filter(|l| match l {
+            VoiceLanguage::Ko => true,
+            VoiceLanguage::En => caps.english,
+            VoiceLanguage::Auto => caps.auto_language,
+        })
+        .map(|l| l.as_str())
+        .collect();
+    let puncts: Vec<&str> = Punctuation::ALL.iter().map(|p| p.as_str()).collect();
+    println!("{key}");
+    println!("  punctuation: {}  ({})", o.punctuation.as_str(), puncts.join(" · "));
+    println!("  language:    {}  ({})", o.language.as_str(), langs.join(" · "));
+    if caps.itn {
+        let cur = match o.itn {
+            None => "default",
+            Some(true) => "on",
+            Some(false) => "off",
+        };
+        println!("  itn:         {cur}  (default · on · off)");
+    }
+    Ok(())
 }
 
 /// 터미널 칸 너비 — 한글·전각은 두 칸.
@@ -331,7 +428,8 @@ mod tests {
         assert!(downloadable_id("cohere-transcribe-2.0").is_some());
         assert!(downloadable_id("cohere-transcribe-2.0-nano").is_some());
         assert!(downloadable_id("Cohere-Transcribe-2.0").is_some());
-        for bad in ["auto", "", "whisper-turbo", "qwen3-asr-0.6b", "nope"] {
+        assert!(downloadable_id("qwen3-asr-0.6b").is_some());
+        for bad in ["auto", "", "whisper-turbo", "zipformer-korean-2024-06-24", "dolphin-small-2025-04-02", "nope"] {
             assert!(downloadable_id(bad).is_none(), "{bad}");
         }
     }

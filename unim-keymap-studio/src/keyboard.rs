@@ -234,8 +234,7 @@ mod tests {
         for y in 0..5 {
             let last = caps
                 .iter()
-                .filter(|c| (c.y - (y as f32 * ROW_HEIGHT + KEY_GAP * 0.5)).abs() < 0.01)
-                .last()
+                .rfind(|c| (c.y - (y as f32 * ROW_HEIGHT + KEY_GAP * 0.5)).abs() < 0.01)
                 .unwrap();
             assert!((last.x + last.w + KEY_GAP * 0.5 - BOARD_WIDTH).abs() < 0.01);
         }
