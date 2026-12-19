@@ -1124,7 +1124,11 @@ mod tests {
         let mut evs3 = Vec::new();
         let got = download_specs(vec![sp], &opts(&c), &mut |e| evs3.push(e)).unwrap();
         assert_eq!(got, d.join("m.gguf"));
-        assert_eq!(evs3, evs);
+        // 진행 이벤트 수는 250 ms 속도 제한 때문에 실행마다 다를 수 있다 — 나머지와 마지막 진행만 견준다.
+        let skel = |v: &[DlEvent]| v.iter().filter(|e| !matches!(e, DlEvent::Progress { .. })).cloned().collect::<Vec<_>>();
+        let last_progress = |v: &[DlEvent]| v.iter().rev().find(|e| matches!(e, DlEvent::Progress { .. })).cloned();
+        assert_eq!(skel(&evs3), skel(&evs));
+        assert_eq!(last_progress(&evs3), last_progress(&evs));
         let _ = std::fs::remove_dir_all(&d);
     }
 
