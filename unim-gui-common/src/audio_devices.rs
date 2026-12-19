@@ -5,13 +5,6 @@
 //! [`run_async`] 로 돌린 뒤 결과를 자기 툴킷 메인 스레드로 넘긴다. `pactl` 이 없거나 실패하면 빈 목록·`None`
 //! 이다(막지 않음). 모니터 소스(`.monitor`, 스피커 소리를 되받는 가상 입력)는 목록에서 뺀다.
 
-use std::io::Read;
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
-
-/// 호출 하나의 제한 시간.
-const TIMEOUT: Duration = Duration::from_secs(2);
-
 /// 입력 장치 한 대.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioSource {
@@ -21,72 +14,17 @@ pub struct AudioSource {
     pub description: String,
 }
 
-/// 제한 시간 안에 `pactl` 을 돌려 표준출력을 돌려준다. 실패·시간 초과는 `None`.
+/// 제한 시간(2초) 안에 `pactl` 을 돌려 표준출력을 돌려준다. 실패·시간 초과는 `None`.
 fn pactl(args: &[&str]) -> Option<String> {
-    let mut child = Command::new("pactl")
-        .args(args)
-        .env("LC_ALL", "C") // 출력 키(Name:·Description:)를 번역하지 않게
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let start = Instant::now();
-    // 출력이 파이프 버퍼보다 클 수 있어(장치 속성) 기다리는 동안 별도 스레드가 읽는다.
-    let mut so = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
-        let mut s = String::new();
-        let _ = so.read_to_string(&mut s);
-        s
-    });
-    loop {
-        match child.try_wait() {
-            Ok(Some(st)) => {
-                let out = reader.join().ok()?;
-                return st.success().then_some(out);
-            }
-            Ok(None) if start.elapsed() < TIMEOUT => std::thread::sleep(Duration::from_millis(15)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-        }
-    }
+    unim_asr::capture::pactl(args)
 }
 
-/// `pactl list sources` 출력에서 마이크 목록을 뽑는다(모니터 소스 제외).
+/// `pactl list sources` 출력에서 마이크 목록을 뽑는다(모니터 소스 제외). 해석은 `unim_asr::capture` 와 같다.
 pub fn parse_sources(out: &str) -> Vec<AudioSource> {
-    let mut v = Vec::new();
-    let mut name: Option<String> = None;
-    let mut desc = String::new();
-    let mut monitor = false;
-    let mut flush = |name: &mut Option<String>, desc: &mut String, monitor: &mut bool| {
-        if let Some(n) = name.take() {
-            if !*monitor && !n.ends_with(".monitor") {
-                let d = if desc.is_empty() { n.clone() } else { desc.clone() };
-                v.push(AudioSource { name: n, description: d });
-            }
-        }
-        desc.clear();
-        *monitor = false;
-    };
-    for line in out.lines() {
-        if line.starts_with("Source #") {
-            flush(&mut name, &mut desc, &mut monitor);
-            continue;
-        }
-        let t = line.trim();
-        if let Some(r) = t.strip_prefix("Name:") {
-            name = Some(r.trim().to_string());
-        } else if let Some(r) = t.strip_prefix("Description:") {
-            desc = r.trim().to_string();
-        } else if let Some(r) = t.strip_prefix("Monitor of Sink:") {
-            monitor = r.trim() != "n/a";
-        }
-    }
-    flush(&mut name, &mut desc, &mut monitor);
-    v
+    unim_asr::capture::parse_sources(out)
+        .into_iter()
+        .map(|m| AudioSource { name: m.id, description: m.name })
+        .collect()
 }
 
 /// 입력 장치 목록(막는 호출, 최대 약 2초).

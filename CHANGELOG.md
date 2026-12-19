@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Changed
 
+- Added language identification to `unim-asr` (`LangId`, VoxLingua107 ECAPA Q8_0, 27 MB, listed in a separate `LANGID_CATALOG` so it never shows up as a speech model) and microphone support (`capture` feature: `list_mics`, recorder fallback, `MicEvent::Lost` when the recorder dies). The settings app and voice bar read the microphone list with the same parser.
 - Added extensions to `unim-asr` for other apps: per-call language, cancel and word timestamps (`recognize_with`), error classes (`AsrError`, keeping the text of a truncated output), VAD segment positions (`Span`, `Cut`, `prime`), a resampler, transcript hallucination rules and per-language suspicion checks, model download with progress events and cancel (`download`), and device selection (`decide_device`). `unim-voice` behavior is unchanged.
 - Moved the speech engine registry, model catalog, VAD, post-processing and model download into a new crate, `unim-asr`. It does not depend on UNIM config, D-Bus or the IME, so other apps can use the same engines and catalog. The core `unim::config` and `unim::voice_models` paths, config values and `unim-voice` behavior are unchanged.
 - Trimmed the speech model catalog to five models: Cohere Transcribe 2.0, Nano, Qwen3-ASR 0.6B (new, Q8_0, about 850 MB), Qwen3 dysarthria and Whisper dysarthria. Zipformer Korean and Dolphin small were removed after low accuracy on real speech. Files already downloaded for those two (the `zipformer-korean-2024-06-24/` and `dolphin-small-ctc-multi-lang-int8-2025-04-02/` folders under the model folder) stay; delete them by hand if not needed. On Windows, upgrade the main and voice MSIs to the same version (an older voice MSI does not know `qwen3-asr-0.6b`).
@@ -26,6 +27,10 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 ### Fixed
 
 - The Qt5/Qt6 input method modules took keys even when no text field had focus, so app shortcuts went into the composition in Korean mode. Keys now pass to the app when the focused widget takes no input method (`inputMethodAccepted()` is false), the same rule as the ibus Qt module. The Korean/English toggle key also goes to the app in that case.
+
+### Fixed
+
+- Linux voice input no longer fails to start when the first recorder (`pw-record`) exits without sending audio. It falls back to `parecord`, then `arecord`.
 
 ## [0.5.1] 2026-12-16
 

@@ -5,6 +5,8 @@
 //! 모델을 올린 직후 0.5초 무음으로 한 번 돌려 예열한다 — Vulkan 첫 실행은 셰이더 컴파일로
 //! 약 9초가 걸린다(실측). 무음 예열의 결과 텍스트는 버린다.
 
+pub mod langid;
+
 use std::path::Path;
 use std::time::Instant;
 

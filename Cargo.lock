@@ -6568,6 +6568,7 @@ dependencies = [
  "serde_yaml",
  "tokio",
  "unim",
+ "unim-asr",
  "unim-dbus",
  "windows",
  "zbus 4.4.0",
