@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+### Changed
+
+- Moved the speech engine registry, model catalog, VAD, post-processing and model download into a new crate, `unim-asr`. It does not depend on UNIM config, D-Bus or the IME, so other apps can use the same engines and catalog. The core `unim::config` and `unim::voice_models` paths, config values and `unim-voice` behavior are unchanged.
+
 ## [0.5.1] 2026-12-16
 
 ### Added

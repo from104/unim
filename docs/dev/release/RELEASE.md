@@ -29,7 +29,7 @@ UNIM 정식 릴리스(`develop` → `main` 머지 + 태그 생성) 시 수행해
 ```bash
 # workspace Cargo.toml
 version = "X.Y.Z"
-# unim-voice-engines/sherpa-onnx/Cargo.toml — 워크스페이스 밖이라 따로(unim-voice 시험이 어긋남을 잡는다)
+# unim-voice-engines/sherpa-onnx/Cargo.toml — 워크스페이스 밖이라 따로(unim-asr 시험이 어긋남을 잡는다)
 
 # CHANGELOG.md: [Unreleased] → [X.Y.Z] - YYYY-MM-DD
 # CHANGELOG-ko.md: 동일 처리
