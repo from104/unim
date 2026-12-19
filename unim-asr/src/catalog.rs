@@ -7,6 +7,8 @@
 //! - **모델**([`CATALOG`]): 받을 수 있는 모델 파일. 항목마다 엔진·고정 커밋·sha256·크기·라이선스·
 //!   고지 문구·자동 선택 순위를 담는다. 모델을 늘릴 때는 항목 하나를 넣는다.
 //!
+//! 언어 판별 모델은 [`LANGID_CATALOG`] 에 따로 둔다(인식 모델 목록·자동 선택에 섞이지 않는다).
+//!
 //! 카탈로그 밖의 파일도 사용자 모델 폴더에 넣으면 `local:<파일 이름>` 모델로 고를 수 있다
 //! ([`local_models`]). 엔진은 확장자로 정한다.
 //!
@@ -150,6 +152,8 @@ pub struct OptionCaps {
 impl OptionCaps {
     /// 한국어 고정만(언어 옵션을 보이지 않는다).
     pub const KO_ONLY: OptionCaps = OptionCaps { itn: false, auto_language: false, english: false };
+    /// 인식 옵션이 없는 모델(언어 판별 모델 등).
+    pub const NONE: OptionCaps = OptionCaps { itn: false, auto_language: false, english: false };
     /// 카탈로그 밖 파일 — 모델을 모르니 다 보이고, 못 하는 옵션은 엔진이 무시한다.
     pub const UNKNOWN: OptionCaps = OptionCaps { itn: true, auto_language: true, english: true };
 }
@@ -296,6 +300,52 @@ pub const CATALOG: [CatalogEntry; 5] = [
         options: OptionCaps::KO_ONLY,
     },
 ];
+
+/// 언어 판별 모델(transcribe.cpp LangId 역할). 인식 모델과 따로 둔다 — [`entries`]·자동 선택·설정 목록에
+/// 나오지 않고, 같은 폴더에 있어도 `local:` 모델로 잡히지 않는다. 받기는 [`CatalogEntry`] 그대로 같은 길을 쓴다.
+pub const LANGID_CATALOG: [CatalogEntry; 1] = [CatalogEntry {
+    id: "lang-id-voxlingua107-ecapa",
+    engine: VoiceEngine::TranscribeCpp,
+    title: "VoxLingua107 ECAPA 언어 판별",
+    repo: "handy-computer/lang-id-voxlingua107-ecapa-gguf",
+    commit: "e59f0f3847e77723b7d58447ef9456fa0c7e9436",
+    // FLEURS 다국어 판별률 Q8_0 86.3%·F16 85.17% — 작고 더 맞는 Q8_0
+    file: "lang-id-voxlingua107-ecapa-Q8_0.gguf",
+    size: 26_693_632,
+    sha256: "063e6cb0af3d53085fc7d68356dfde5ecee2ffa7bc79855f7e4ff930081bfe3a",
+    license: "Apache-2.0",
+    page_url: "https://huggingface.co/handy-computer/lang-id-voxlingua107-ecapa-gguf",
+    language: "",
+    fit: Fit::Cpu,
+    notice: None,
+    auto_gpu: None,
+    auto_cpu: None,
+    extra_files: &[],
+    subdir: None,
+    kind: None,
+    max_secs: None,
+    options: OptionCaps::NONE,
+}];
+
+/// 언어 판별 모델 항목 전부.
+pub fn langid_entries() -> impl Iterator<Item = &'static CatalogEntry> {
+    LANGID_CATALOG.iter()
+}
+
+/// 언어 판별 모델 파일인가 — 카탈로그 파일이거나 같은 모델의 다른 양자화 판(`lang-id-voxlingua107-ecapa-F16.gguf`).
+/// 파일 이름에서 마지막 `-` 뒤(양자화 표시)를 뗀 앞부분으로 본다(대소문자 무시).
+pub fn is_langid_file(name: &str) -> bool {
+    let n = name.to_ascii_lowercase();
+    langid_entries().any(|e| {
+        let f = e.file.to_ascii_lowercase();
+        n == f || f.rfind('-').is_some_and(|k| n.starts_with(&f[..=k]))
+    })
+}
+
+/// id 로 언어 판별 모델 항목을 찾는다.
+pub fn langid_entry(id: &str) -> Option<&'static CatalogEntry> {
+    langid_entries().find(|e| e.id == id)
+}
 
 /// 카탈로그 항목 전부. 이 크레이트의 시험 빌드에서는 시험용 여러 파일 모델(`TEST_ENTRIES`)이 뒤에 붙는다 —
 /// 지금 카탈로그에는 여러 파일 모델이 없지만 그 경로(하위 폴더·덧붙는 파일)는 엔진을 위해 남겨 둔다.
@@ -522,7 +572,9 @@ pub fn local_models(dirs: &[PathBuf]) -> Vec<(VoiceModel, PathBuf)> {
         for ent in rd.flatten() {
             let p = ent.path();
             let Some(name) = p.file_name().and_then(|n| n.to_str()) else { continue };
-            if !p.is_file() || engine_for_file(name).is_none() || entries().any(|e| e.file.eq_ignore_ascii_case(name)) {
+            if !p.is_file() || engine_for_file(name).is_none() || entries().any(|e| e.file.eq_ignore_ascii_case(name))
+                || is_langid_file(name)
+            {
                 continue;
             }
             let Some(m) = VoiceModel::local(name) else { continue };
@@ -720,6 +772,9 @@ mod tests {
         std::fs::write(d.join(CATALOG[0].file), b"x").unwrap();
         std::fs::write(d.join("x.gguf.12345678.part"), b"x").unwrap();
         std::fs::write(d.join("notes.txt"), b"x").unwrap();
+        // 언어 판별 모델은 인식 모델로 잡히지 않는다
+        std::fs::write(d.join(LANGID_CATALOG[0].file), b"x").unwrap();
+        std::fs::write(d.join("Lang-Id-VoxLingua107-Ecapa-F16.gguf"), b"x").unwrap();
         let l = local_models(std::slice::from_ref(&d));
         assert_eq!(l.len(), 1);
         assert_eq!(l[0].0.as_str(), "local:my-model.GGUF");
@@ -741,6 +796,13 @@ mod tests {
             assert_eq!(e.sha256.len(), 64);
             assert!(e.sha256.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()));
             assert_eq!(file_name(&VoiceModel::catalog(e.id)), Some(e.file));
+        }
+        for e in &LANGID_CATALOG {
+            assert!(download_url(e).contains(&format!("/resolve/{}/", e.commit)));
+            assert_eq!((e.commit.len(), e.sha256.len()), (40, 64));
+            assert!(!entries().any(|c| c.id == e.id || c.file == e.file), "인식 목록과 겹치지 않는다");
+            assert_eq!(langid_entry(e.id).map(|x| x.file), Some(e.file));
+            assert!(e.auto_gpu.is_none() && e.auto_cpu.is_none());
         }
     }
 

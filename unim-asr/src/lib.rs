@@ -6,7 +6,7 @@
 //! 정해 넘긴다 — UNIM 의 규칙(`~/.local/share/unim/models` 등)은 코어 `voice_models` 에 있다.
 //!
 //! 기능: 기본은 형·카탈로그만. `engine`(등록 목록·게이트·VAD·리샘플·후처리·파이프라인), `transcribe-cpp`·`sherpa`
-//! (엔진), `vulkan`·`dynamic-backends`(transcribe.cpp 빌드 방식), `download`(받기).
+//! (엔진), `vulkan`·`dynamic-backends`(transcribe.cpp 빌드 방식), `download`(받기), `capture`(마이크 목록·녹음 프로그램 넘김, Linux 용).
 
 pub mod catalog;
 mod types;
@@ -28,3 +28,6 @@ pub mod vad;
 
 #[cfg(feature = "download")]
 pub mod download;
+
+#[cfg(feature = "capture")]
+pub mod capture;

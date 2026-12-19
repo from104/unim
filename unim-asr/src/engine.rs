@@ -16,6 +16,10 @@ pub use unim_voice_api::{
     Recognized, RunPrefs, SegmentError, SpeechEngine, Timestamps, Word,
 };
 
+/// 언어 판별(transcribe.cpp LangId 역할 모델). 모델 항목은 [`crate::catalog::LANGID_CATALOG`].
+#[cfg(feature = "transcribe-cpp")]
+pub use unim_voice_engine_transcribe_cpp::langid::{LangId, LangPick};
+
 /// 이 빌드에 들어 있는 엔진(등록 순서 = 카탈로그 밖 파일을 맡길 때 묻는 순서).
 pub fn registry() -> &'static [&'static dyn Engine] {
     static R: &[&dyn Engine] = &[
@@ -160,6 +164,31 @@ fn load_with(engines: &[&'static dyn Engine], path: &Path, backend: BackendChoic
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 실제 언어 판별 모델 실측. `UNIM_LANGID_MODEL`(모델 경로)과 `UNIM_LANGID_SAMPLES`
+    /// (`ko=a.wav,en=b.wav` — 16 kHz mono WAV, 기대 언어=경로)를 주면 돈다. 없으면 건너뛴다.
+    /// 허용 언어는 ko·en·ja 셋이다.
+    #[cfg(feature = "transcribe-cpp")]
+    #[test]
+    fn langid_real_samples() {
+        let (Some(m), Some(list)) = (std::env::var_os("UNIM_LANGID_MODEL"), std::env::var("UNIM_LANGID_SAMPLES").ok()) else {
+            return;
+        };
+        let mut l = LangId::load(std::path::Path::new(&m), DevicePref::Cpu).expect("load");
+        eprintln!("langid: 최소 {:.2}초, 최대 {:.2}초, {}", l.min_secs(), l.max_secs(), l.backend_name());
+        let mut wrong = 0;
+        for item in list.split(',') {
+            let (want, path) = item.split_once('=').expect("lang=path");
+            let pcm = crate::audio::load_wav_16k_mono(std::path::Path::new(path)).expect("wav");
+            let t = std::time::Instant::now();
+            let r = l.pick(&pcm, &["ko", "en", "ja"], None).expect("pick");
+            eprintln!("{path}: 기대 {want} → {} p={:.3} mass={:.3} ({} ms)", r.lang, r.p, r.allowed_mass, t.elapsed().as_millis());
+            assert!(["ko", "en", "ja"].contains(&r.lang.as_str()));
+            wrong += usize::from(r.lang != want);
+        }
+        // 판별률은 소리에 따라 다르다 — 실측 값을 보이기만 하고 틀린 수로 실패시키지 않는다.
+        eprintln!("langid: 틀림 {wrong}");
+    }
 
     fn plan(engine: &'static str, language: &'static str, kind: Option<&'static str>) -> Plan {
         Plan { engine, language, kind }
