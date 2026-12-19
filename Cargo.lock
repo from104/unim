@@ -6467,8 +6467,28 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml",
+ "unim-asr",
  "windows",
  "x11",
+]
+
+[[package]]
+name = "unim-asr"
+version = "0.5.1"
+dependencies = [
+ "clap",
+ "hound",
+ "rustix 0.38.44",
+ "rustls",
+ "rustls-native-certs",
+ "serde",
+ "serde_yaml",
+ "sha2 0.10.9",
+ "unim-voice-api",
+ "unim-voice-engine-sherpa-onnx",
+ "unim-voice-engine-transcribe-cpp",
+ "ureq",
+ "webpki-roots 0.26.11",
 ]
 
 [[package]]
@@ -6735,24 +6755,13 @@ name = "unim-voice"
 version = "0.5.1"
 dependencies = [
  "clap",
- "dirs",
  "embed-resource",
- "hound",
- "rustix 0.38.44",
- "rustls",
- "rustls-native-certs",
  "serde",
  "serde_json",
- "serde_yaml",
- "sha2 0.10.9",
  "tokio",
  "unim",
+ "unim-asr",
  "unim-dbus",
- "unim-voice-api",
- "unim-voice-engine-sherpa-onnx",
- "unim-voice-engine-transcribe-cpp",
- "ureq",
- "webpki-roots 0.26.11",
  "windows",
  "zbus 4.4.0",
 ]

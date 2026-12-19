@@ -9,6 +9,7 @@ on:
   pull_request:
     paths:
       - 'unim-voice/**'
+      - 'unim-asr/**'
       - 'unim-voice-api/**'
       - 'unim-voice-engines/**'
       - 'Cargo.lock'
@@ -125,8 +126,8 @@ jobs:
 
       # 엔진 크레이트도 함께 시험한다. sherpa-onnx 엔진은 워크스페이스 밖이라 unim-voice 의 sherpa 기능으로 끌어들인다.
       # 기능을 위 빌드와 같게 맞춰 transcribe.cpp 를 다시 빌드하지 않는다.
-      - name: Cargo test (unim-voice + engine crates)
-        run: cargo test --release -p unim-voice -p unim-voice-api -p unim-voice-engine-transcribe-cpp -p unim-voice-engine-sherpa-onnx --features unim-voice/vulkan,unim-voice/dynamic-backends,unim-voice/sherpa --locked
+      - name: Cargo test (unim-voice + unim-asr + engine crates)
+        run: cargo test --release -p unim-voice -p unim-asr -p unim-voice-api -p unim-voice-engine-transcribe-cpp -p unim-voice-engine-sherpa-onnx --features unim-voice/vulkan,unim-voice/dynamic-backends,unim-voice/sherpa --locked
 
       - name: Package zip
         shell: pwsh

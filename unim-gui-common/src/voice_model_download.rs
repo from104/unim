@@ -1,7 +1,7 @@
 //! 음성 인식 모델 내려받기 — `unim-voice --download-model <id>` 를 자식 프로세스로 돌려 진행을 읽는다.
 //!
 //! 받기 자체(HTTP·sha256·이어받기·잠금)는 unim-voice 가 한다. 여기서는 그 표준 출력의 탭 구분 줄
-//! (규약은 unim-voice/src/download.rs 머리말)을 [`DlEvent`] 로 바꿔 콜백에 넘기고, 취소(프로세스 종료)를 맡는다.
+//! (규약은 unim-asr/src/download.rs 머리말)을 [`DlEvent`] 로 바꿔 콜백에 넘기고, 취소(프로세스 종료)를 맡는다.
 //! 설정 앱(GTK·Slint)과 `unim-cli voice model` 이 같은 코드를 쓴다. 툴킷에 의존하지 않는다 —
 //! 콜백은 **읽는 스레드에서** 불리므로 UI 갱신은 각 툴킷의 메인 스레드로 넘겨야 한다([`crate::voice_devices::probe_async`] 와 같다).
 //!

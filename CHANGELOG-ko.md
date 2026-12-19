@@ -10,6 +10,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ### 변경됨
 
+- 음성 인식 엔진 등록 목록·모델 카탈로그·VAD·후처리·모델 받기를 새 크레이트 `unim-asr` 로 분리. UNIM 설정·D-Bus·IME 에 기대지 않아 다른 앱도 같은 엔진·카탈로그를 쓴다. 코어 `unim::config`·`unim::voice_models` 경로와 설정 값, `unim-voice` 동작은 그대로
 - 설정·키맵 스튜디오·타자 연습의 Slint 를 1.12.1 에서 1.19.1 로 올림. 빌드에 필요한 Rust 하한이 1.95 로 올라감(워크스페이스 `rust-version`, deb·rpm 빌드 검사)
 
 ### 수정됨

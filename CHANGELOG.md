@@ -8,6 +8,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Changed
 
+- Moved the speech engine registry, model catalog, VAD, post-processing and model download into a new crate, `unim-asr`. It does not depend on UNIM config, D-Bus or the IME, so other apps can use the same engines and catalog. The core `unim::config` and `unim::voice_models` paths, config values and `unim-voice` behavior are unchanged.
 - Slint for the settings app, keymap studio, and typing practice moves from 1.12.1 to 1.19.1. Building UNIM now needs Rust 1.95 or later (workspace `rust-version` and the deb/rpm build checks).
 
 ### Fixed

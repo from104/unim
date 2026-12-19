@@ -8,5 +8,5 @@ license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
-# 엔진 크레이트와 unim-voice 가 함께 기대는 약속만 둔다. 의존성은 표준 라이브러리뿐이다.
+# 엔진 크레이트와 unim-asr(엔진 등록 목록)가 함께 기대는 약속만 둔다. 의존성은 표준 라이브러리뿐이다.
 [dependencies]

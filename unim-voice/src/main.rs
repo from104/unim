@@ -16,7 +16,6 @@
 // as_chunks 는 Rust 1.88 부터라 MSRV(1.78) 에선 chunks_exact 를 쓴다.
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
-mod audio;
 mod beep;
 #[cfg(unix)]
 mod capture;
@@ -25,7 +24,8 @@ mod capture_fake;
 #[cfg(windows)]
 mod capture_win;
 mod download;
-mod engine;
+// 엔진 등록 목록·게이트·VAD·후처리·파이프라인은 unim-asr 에 있다. 모듈 경로(crate::engine 등)는 그대로 쓴다.
+use unim_asr::{audio, engine, pipeline, vad};
 #[cfg(windows)]
 mod hotkey;
 #[cfg(windows)]
@@ -33,15 +33,12 @@ mod logfile;
 mod model_path;
 #[cfg(any(windows, test))]
 mod pipe_logic;
-mod pipeline;
-mod postprocess;
 mod serve;
 #[cfg(unix)]
 mod serve_dbus;
 #[cfg(windows)]
 mod serve_pipe;
 mod stages;
-mod vad;
 #[cfg(any(windows, test))]
 mod wire;
 
