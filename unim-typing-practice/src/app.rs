@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use i_slint_backend_winit::winit::event::{ElementState, Ime, MouseButton, WindowEvent};
 use i_slint_backend_winit::winit::keyboard::{Key, KeyCode, ModifiersState, NamedKey, PhysicalKey};
 use i_slint_backend_winit::winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
-use i_slint_backend_winit::{WinitWindowAccessor, WinitWindowEventResult};
+use i_slint_backend_winit::{EventResult as WinitWindowEventResult, WinitWindowAccessor};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use unim::keystroke::profile::LayoutProfile;
 
