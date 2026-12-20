@@ -121,7 +121,7 @@ pub fn is_unreadable_err(e: &io::Error) -> bool {
     e.get_ref().is_some_and(|i| i.is::<UnreadableFile>())
 }
 
-/// [`read_yaml`] 결과.
+/// [`read_yaml`]·[`read_toml`] 결과.
 pub enum YamlRead<T> {
     /// 파일 없음 또는 빈 파일 — 새로 만들어도 안전.
     Missing,
@@ -157,6 +157,37 @@ pub fn read_yaml<T: serde::de::DeserializeOwned>(path: &Path, what: &str, log: b
                     "{what} 파싱 실패 (줄 {}, 열 {}) — 읽기 전용(빈 목록)으로 동작",
                     loc.as_ref().map_or(0, |l| l.line()),
                     loc.as_ref().map_or(0, |l| l.column())
+                );
+            }
+            YamlRead::Unreadable
+        }
+    }
+}
+
+/// TOML 파일을 읽는다. 규칙은 [`read_yaml`] 과 같다 — 실패하면 위치(바이트 오프셋)만
+/// 로그에 남기고 내용·serde 오류 문구는 싣지 않는다.
+pub fn read_toml<T: serde::de::DeserializeOwned>(path: &Path, what: &str, log: bool) -> YamlRead<T> {
+    let content = match fs::read_to_string(path) {
+        Ok(c) => c,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return YamlRead::Missing,
+        Err(_) => {
+            if log {
+                crate::unim_log!("ENGINE", "{what} 읽기 실패 — 읽기 전용(빈 목록)으로 동작");
+            }
+            return YamlRead::Unreadable;
+        }
+    };
+    if content.trim().is_empty() {
+        return YamlRead::Missing;
+    }
+    match toml::from_str::<T>(&content) {
+        Ok(v) => YamlRead::Parsed(v),
+        Err(e) => {
+            if log {
+                crate::unim_log!(
+                    "ENGINE",
+                    "{what} 파싱 실패 (바이트 {}) — 읽기 전용(빈 목록)으로 동작",
+                    e.span().map_or(0, |r| r.start)
                 );
             }
             YamlRead::Unreadable

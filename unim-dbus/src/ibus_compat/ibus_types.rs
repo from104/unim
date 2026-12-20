@@ -183,6 +183,10 @@ pub fn serialize_engine_desc() -> Value<'static> {
     )))
 }
 
+/// `IBusCapabilite` 의 `IBUS_CAP_SURROUNDING_TEXT`(1 << 5). 클라이언트가 커서 주변 글을
+/// 주고 `DeleteSurroundingText` 를 처리할 수 있음을 뜻한다.
+pub const IBUS_CAP_SURROUNDING_TEXT: u32 = 1 << 5;
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -37,5 +37,48 @@
       { "trigger": "notify_test" },
       { "wait": 300 }
     ]
+  },
+  {
+    "name": "snippet-expand",
+    "desc": "상용구 — 등록 약어 zqd 뒤 '..' 를 치면 'zqd.' 가 지워지고 내용이 들어가는가. 약어는 functional-test.sh 가 격리 설정 폴더에 심는다 (snippet_track.rs·engine_worker.rs 교체 채널)",
+    "korean": false,
+    "field": "core.plain",
+    "steps": [
+      { "keys": ["a", "space", "z", "q", "d", "period"], "expect": { "rendered": "a zqd." } },
+      { "key": "period", "expect": { "preedit": "", "rendered": "a 서울시 종로구" } }
+    ]
+  },
+  {
+    "name": "snippet-undo",
+    "desc": "상용구 — 확장 직후 Shift+BackSpace 로 'zqd..' 가 돌아오는가 (GTK4 는 조합 없는 BackSpace 를 앱으로 바로 넘기지만 Shift 만 누른 BackSpace 는 데몬에 보낸다)",
+    "korean": false,
+    "field": "core.plain",
+    "skip_apps": {
+      "xim": "XIM 프런트는 교체 확정 뒤 Reset 을 보내 데몬이 엔진을 다시 만든다 — 되돌리기 상태가 남지 않는다(snippet.md 「알려진 제약」)"
+    },
+    "steps": [
+      { "keys": ["a", "space", "z", "q", "d", "period", "period"], "expect": { "rendered": "a 서울시 종로구" } },
+      { "key": "shift+BackSpace", "expect": { "rendered": "a zqd.." } }
+    ]
+  },
+  {
+    "name": "snippet-bypassed-backspace",
+    "desc": "상용구 — 약어를 치고 BackSpace 로 모두 지운 뒤 '..' 를 쳐도 확장하지 않고 앞 글이 남는가 (꼬리가 문서와 어긋나 앞 글을 지우던 경우 방지)",
+    "korean": false,
+    "field": "core.plain",
+    "steps": [
+      { "keys": ["a", "b", "space", "z", "q", "d"], "expect": { "rendered": "ab zqd" } },
+      { "keys": ["BackSpace", "BackSpace", "BackSpace"], "expect": { "rendered": "ab " } },
+      { "keys": ["period", "period"], "expect": { "rendered": "ab .." } }
+    ]
+  },
+  {
+    "name": "snippet-no-boundary",
+    "desc": "상용구 — 약어 앞이 글자이면(azqd..) 확장하지 않는다",
+    "korean": false,
+    "field": "core.plain",
+    "steps": [
+      { "keys": ["a", "z", "q", "d", "period", "period"], "expect": { "rendered": "azqd.." } }
+    ]
   }
 ]

@@ -223,6 +223,14 @@ if [ -n "${UNIM_FUNCTEST_SEED_CONFIG:-}" ] && [ -f "$UNIM_FUNCTEST_SEED_CONFIG" 
     cp "$UNIM_FUNCTEST_SEED_CONFIG" "$UNIM_CONFIG_DIR/unim/config.yaml"
 fi
 
+# 상용구 시나리오(snippet-*)용 약어를 격리 설정 폴더에 심는다. 다른 시나리오의 키열과
+# 겹치지 않는 약어만 쓴다.
+mkdir -p "$UNIM_CONFIG_DIR/unim"
+if [ ! -f "$UNIM_CONFIG_DIR/unim/snippets.toml" ]; then
+    printf 'version = 1\n\n[[snippet]]\nabbr = "zqd"\ntext = "서울시 종로구"\n' \
+        > "$UNIM_CONFIG_DIR/unim/snippets.toml"
+fi
+
 # 로컬 개발 모드(UNIM_DAEMON_BIN 오버라이드 — make check-runtime-x11) —
 # IM 모듈도 패키지 설치본이 아니라 unim-frontends/*/build/ 의 로컬 산출물을
 # 봐야 하므로 scripts/sandbox.sh 의 setup_local_modules() 와 같은 요령으로
@@ -359,15 +367,16 @@ HARNESS_LOG="$OUT_DIR/harness.log"
 #    (2026-09 실측: 앱당 ~3.7분). 2100s: v1.6 대상③ 시나리오(+5종) 추가 후 1200s 에서
 #    gtk3·gtk4·qt5·qt6·xim 전체가 20분을 넘겨 rc=124(2026-10-15 linux-ci). 2700s:
 #    develop 이 이미 34분 42초(2026-12-19)로 2100s 에 닿았고, 순아래 두벌식 시나리오
-#    (+8종×5앱) 추가 후 qt6 도중 rc=124(2026-12-20 linux-ci). 잡 timeout-minutes
-#    (ci 70 / deb 75 / rpm 90) 안쪽이다.
+#    (+8종×5앱) 추가 후 qt6 도중 rc=124(2026-12-20 linux-ci). 3600s: develop 이 약
+#    47분으로 2700s 에 닿았고, 상용구 시나리오(+4종×5앱) 추가 후 xim 도중 rc=124
+#    (2026-12-20 linux-ci). 잡 timeout-minutes(ci 85 / deb 75 / rpm 90) 안쪽이다.
 # ⚠️ 파이프(`| tee`)로 받지 않는다 — dbus-daemon 이 활성화한 서비스(unim-popup-service,
 #    xdg-desktop-portal 류)가 stdout 파이프를 물려받은 채 dbus-run-session 종료 후에도
 #    살아남으면 tee 가 EOF 를 영영 못 받아 스크립트가 행(hang)한다(2026-09 실측:
 #    debian13·fedora44 레그가 결과 출력 후 수 분간 종료 안 됨). 파일로 직접 쓰고,
 #    setsid 로 새 프로세스 그룹에 넣어 끝나면 그룹째 정리한 뒤 로그를 출력한다.
 UNIM_HARNESS_OUT="$OUT_DIR" UNIM_MOCK_NOTIFY_LOG="$WORK/notify.jsonl" \
-    setsid timeout 2700 dbus-run-session -- "$RUN_SCRIPT" "$DAEMON_BIN" "$XIM_BIN" "$NEED_XIM" "$WORK" "$REPO" \
+    setsid timeout 3600 dbus-run-session -- "$RUN_SCRIPT" "$DAEMON_BIN" "$XIM_BIN" "$NEED_XIM" "$WORK" "$REPO" \
     python3 -u "$REPO/tests/harness/run.py" "${APP_ARGS[@]}" "${SCENARIO_ARGS[@]}" --allow-layout-change \
     >"$HARNESS_LOG" 2>&1 &
 INNER_PID=$!

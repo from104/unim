@@ -15,12 +15,14 @@ mod hanja_lookup;
 mod hanja_word;
 mod popup_dispatch;
 mod press_key;
+mod snippet_track;
 mod surrounding;
 mod surrounding_word;
 mod types;
 
 pub use chord_compose::{compose_chord, ChordEntry, ChordEntryKind, ChordResult};
 pub use engine::InputEngine;
+pub use snippet_track::{SnippetReplaceKind, SnippetReplacement, SNIPPET_TAIL_CAP};
 pub use surrounding_word::DeferTrigger;
 pub use types::{
     AtfHotkey, AtfToggleKind, HanjaReplacement, HanjaSource, InputResult, PageDirection,
@@ -66,6 +68,8 @@ mod tests_hanja_userdict;
 mod tests_surrounding_contract;
 #[cfg(test)]
 mod tests_surrounding_word;
+#[cfg(test)]
+mod tests_snippet;
 
 /// 룰 B (`key_meta.context_alt`) 의 `to` 한 글자를 **이 자판이 그 키로 내는 자모**로 해석한다.
 ///

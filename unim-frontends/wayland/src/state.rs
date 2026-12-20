@@ -443,27 +443,48 @@ impl AppState {
                     },
                 }
             };
-            if let PopupEvent::AutoTypeFix {
-                delete_chars,
-                commit_text,
-                preedit_text,
-            } = event
-            {
-                unim_log!(
-                    "WAYLAND",
-                    "AutoTypeFix 적용: delete={}, commit={}자, preedit={}자",
+            match event {
+                PopupEvent::AutoTypeFix {
                     delete_chars,
-                    commit_text.chars().count(),
-                    preedit_text.chars().count()
-                );
-                self.apply_auto_typefix(delete_chars, &commit_text, &preedit_text);
-                // 기다리던 교체가 왔다. 나머지는 기다리지 않고 비운다.
-                deadline = None;
+                    commit_text,
+                    preedit_text,
+                } => {
+                    unim_log!(
+                        "WAYLAND",
+                        "AutoTypeFix 적용: delete={}, commit={}자, preedit={}자",
+                        delete_chars,
+                        commit_text.chars().count(),
+                        preedit_text.chars().count()
+                    );
+                    self.apply_auto_typefix(delete_chars, &commit_text, &preedit_text);
+                    // 기다리던 교체가 왔다. 나머지는 기다리지 않고 비운다.
+                    deadline = None;
+                }
+                PopupEvent::SnippetReplace {
+                    delete_bytes,
+                    commit_text,
+                    preedit_text,
+                } => {
+                    unim_log!(
+                        "WAYLAND",
+                        "상용구 교체 적용: delete_bytes={}, commit={}자, preedit={}자",
+                        delete_bytes,
+                        commit_text.chars().count(),
+                        preedit_text.chars().count()
+                    );
+                    self.apply_auto_typefix_bytes(delete_bytes, &commit_text, &preedit_text);
+                    deadline = None;
+                }
+                // 팝업 표시류: standalone 모드라 unim-gui-gtk·GNOME 확장이 전담한다.
+                _ => {}
             }
         }
     }
 
     /// AutoTypeFix 교정 적용 (delete_surrounding_text + commit + preedit)
+    ///
+    /// 글자 수만 받는 `AutoTypefixApply` 경로 — 지울 바이트 수를 commit 문자열로 추정한다.
+    /// 지울 글의 바이트 수를 아는 상용구 교체는 [`Self::apply_auto_typefix_bytes`] 를 쓴다.
     pub fn apply_auto_typefix(&mut self, delete_chars: u32, commit_text: &str, preedit_text: &str) {
         // 비활성이거나 민감 칸(Password/Pin)이면 적용하지 않는다. 신호가 늦게 도착해 다른
         // 입력란이나 비밀번호 칸에 삭제·삽입하는 것을 막는다.
@@ -479,6 +500,7 @@ impl AppState {
             return;
         }
         if self.has_im() {
+            let mut before_bytes = 0;
             if delete_chars > 0 {
                 // 한자 교체 판별자 — 휴리스틱보다 **먼저** 본다.
                 // commit_text 에 ASCII 도 한글(음절·자모)도 아닌 문자가 하나라도
@@ -505,7 +527,7 @@ impl AppState {
                 // 지울 글자가 우리가 방금 확정한 글이면 그 바이트 수가 정확하다(한→한 교체인
                 // 모음 끌어오기는 확정문이 한글이라 아래 휴리스틱이 순방향으로 오판한다).
                 let tail_bytes = self.take_tail_bytes(delete_chars);
-                let before_bytes = if let Some(b) = tail_bytes {
+                before_bytes = if let Some(b) = tail_bytes {
                     b
                 } else if is_hanja {
                     delete_chars * 3 // 한자 교체: 삭제 대상은 완성 음절 (UTF-8 3B)
@@ -524,27 +546,67 @@ impl AppState {
                     is_hanja,
                     tail_bytes.is_some()
                 );
-
-                self.im_delete_before(before_bytes);
             }
-
-            if !commit_text.is_empty() {
-                self.im_commit_string(commit_text);
-            } else if delete_chars > 0 && self.v1_ctx.is_some() {
-                // v1 의 delete_surrounding_text 는 다음 commit_string 에 묶여 적용된다.
-                // 지우기만 하는 교정도 반영되도록 빈 확정을 보낸다.
-                self.im_commit_string("");
-            }
-
-            // preedit 업데이트
-            if !preedit_text.is_empty() {
-                self.im_set_preedit(preedit_text);
-            } else if !self.last_preedit.is_empty() {
-                self.im_set_preedit("");
-            }
-
-            self.im_done();
+            self.apply_replacement(before_bytes, commit_text, preedit_text);
         }
+    }
+
+    /// 상용구 교체 적용 — 지울 글의 UTF-8 바이트 수를 데몬이 정확히 알려 준다
+    /// (`AutoTypefixApplyBytes`). 한글·ASCII·이모지가 섞여도 추정 없이 그대로 지운다.
+    pub fn apply_auto_typefix_bytes(
+        &mut self,
+        delete_bytes: u32,
+        commit_text: &str,
+        preedit_text: &str,
+    ) {
+        // `apply_auto_typefix` 와 같은 이유로 비활성·민감 칸에서는 적용하지 않는다.
+        let sensitive = self.sent_content_purpose == unim::config::ContentPurpose::Password as u32
+            || self.sent_content_purpose == unim::config::ContentPurpose::Pin as u32;
+        if !self.current_active || sensitive {
+            unim_log!(
+                "WAYLAND",
+                "상용구 교체 폐기: active={}, sensitive={}",
+                self.current_active,
+                sensitive
+            );
+            return;
+        }
+        // 지운 바이트가 확정 꼬리의 몇 글자인지 따지지 않고 꼬리를 비운다. 뒤의 끌어오기 교체는
+        // 꼬리가 없으면 기존 휴리스틱으로 돌아간다.
+        self.clear_commit_tail();
+        if self.has_im() {
+            unim_log!(
+                "WAYLAND",
+                "상용구 delete_surrounding_text: bytes={}, commit={}자",
+                delete_bytes,
+                commit_text.chars().count()
+            );
+            self.apply_replacement(delete_bytes, commit_text, preedit_text);
+        }
+    }
+
+    /// 커서 앞 `before_bytes` 바이트 삭제 → commit → preedit 갱신 → 확정.
+    fn apply_replacement(&mut self, before_bytes: u32, commit_text: &str, preedit_text: &str) {
+        if before_bytes > 0 {
+            self.im_delete_before(before_bytes);
+        }
+
+        if !commit_text.is_empty() {
+            self.im_commit_string(commit_text);
+        } else if before_bytes > 0 && self.v1_ctx.is_some() {
+            // v1 의 delete_surrounding_text 는 다음 commit_string 에 묶여 적용된다.
+            // 지우기만 하는 교정도 반영되도록 빈 확정을 보낸다.
+            self.im_commit_string("");
+        }
+
+        // preedit 업데이트
+        if !preedit_text.is_empty() {
+            self.im_set_preedit(preedit_text);
+        } else if !self.last_preedit.is_empty() {
+            self.im_set_preedit("");
+        }
+
+        self.im_done();
     }
 
     // ------------------------------------------------------------

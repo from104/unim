@@ -153,6 +153,12 @@ pub enum PopupEvent {
         commit_text: String,
         preedit_text: String,
     },
+    /// 상용구 교체 — 지울 글의 UTF-8 바이트 수가 정확히 온다(`AutoTypefixApplyBytes`).
+    SnippetReplace {
+        delete_bytes: u32,
+        commit_text: String,
+        preedit_text: String,
+    },
     /// 팝업 네비게이션 (페이지·선택 변경) — Standalone 모드: unim-gui-gtk 전담
     #[allow(dead_code)]
     Navigate {
@@ -359,6 +365,10 @@ async fn run_dbus_client(
                     }
                 };
 
+                // 교체 시그널은 데몬이 응답보다 먼저 보낸다. 응답을 넘기기 전에 한 번 양보해, 이미 받은
+                // 시그널을 같은 런타임의 구독 태스크가 메인 루프 채널로 옮기게 한다 — 메인 루프는 응답
+                // 직후 채널을 비우므로 교체가 다음 키보다 앞선다.
+                tokio::task::yield_now().await;
                 if let Some(tx) = response {
                     let _ = tx.send(result);
                 }
@@ -718,6 +728,15 @@ async fn subscribe_popup_signals(
             return;
         }
     };
+    // 상용구 교체는 `AutoTypefixApply` 와 같은 프레임에 겹쳐 나오지 않는다(데몬이 둘 중 하나만
+    // 발행). 그래서 두 스트림 사이의 도착 순서를 따질 필요가 없다.
+    let mut snippet_stream = match proxy.receive_auto_typefix_apply_bytes().await {
+        Ok(s) => s,
+        Err(e) => {
+            unim_log!("WAYLAND_DBUS", "AutoTypefixApplyBytes 시그널 구독 실패: {}", e);
+            return;
+        }
+    };
     let mut navigate_stream = match proxy.receive_popup_navigate().await {
         Ok(s) => s,
         Err(e) => {
@@ -788,6 +807,15 @@ async fn subscribe_popup_signals(
                 if let Ok(args) = signal.args() {
                     let _ = popup_tx.send(PopupEvent::AutoTypeFix {
                         delete_chars: args.delete_chars,
+                        commit_text: args.commit_text.to_string(),
+                        preedit_text: args.preedit_text.to_string(),
+                    });
+                }
+            }
+            Some(signal) = snippet_stream.next() => {
+                if let Ok(args) = signal.args() {
+                    let _ = popup_tx.send(PopupEvent::SnippetReplace {
+                        delete_bytes: args.delete_bytes,
                         commit_text: args.commit_text.to_string(),
                         preedit_text: args.preedit_text.to_string(),
                     });

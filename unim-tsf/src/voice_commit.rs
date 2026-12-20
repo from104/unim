@@ -154,6 +154,8 @@ pub fn handle_commit(env: &CommitEnv<'_>, id: u64, text: &str) {
             );
             dbg_log("voice: 조합 중 글자 확정 후 삽입");
         }
+        // 받아쓴 글이 문서에 들어간다 — 상용구 꼬리가 낡는다(꼬리 뒤에 글이 끼어든다).
+        engine.snippet_reset();
     }
 
     insert_with_retry(env, id, &context, text);
