@@ -1488,8 +1488,8 @@ msgstr "⚠ {} entries are unused because they break the rules or share an abbre
 msgid "파일이 깨졌거나 더 새 버전의 형식입니다. 상용구가 사라지지 않도록 저장을 막았습니다.\n{}"
 msgstr "The file is damaged or uses a newer format. Saving is blocked so snippets are not lost.\n{}"
 
-msgid "잘못된 상용구 단축키(저장 안 됨): {} — 예: Ctrl+Alt+S, Shift+Backspace"
-msgstr "Invalid snippet shortcut (not saved): {} — e.g. Ctrl+Alt+S, Shift+Backspace"
+msgid "잘못된 상용구 단축키(저장 안 됨): {} — 예: Ctrl+Shift+F8, Shift+Backspace"
+msgstr "Invalid snippet shortcut (not saved): {} — e.g. Ctrl+Shift+F8, Shift+Backspace"
 
 msgid "가져왔습니다 — 추가 {}, 덮어씀 {}, 건너뜀 {}, 변동 없음 {}, 규칙 위반 {}, 줄 오류 {}"
 msgstr "Imported — added {}, replaced {}, skipped {}, unchanged {}, rule violations {}, bad lines {}"
@@ -1521,11 +1521,11 @@ msgstr "A 1 to 4 character symbol typed right after an abbreviation to expand it
 msgid "상용구 등록 단축키"
 msgstr "Snippet register shortcut"
 
-msgid "선택한 글을 약어로 등록하는 창을 엽니다(기본 Ctrl+Alt+S). 쉼표로 여러 개를 쓸 수 있고, 비워 두면 쓰지 않습니다."
-msgstr "Opens the window that registers the selected text as an abbreviation (default Ctrl+Alt+S). Separate several with commas; leave empty to disable."
+msgid "선택한 글을 약어로 등록하는 창을 엽니다(기본 Ctrl+Shift+F8). 쉼표로 여러 개를 쓸 수 있고, 비워 두면 쓰지 않습니다."
+msgstr "Opens the window that registers the selected text as an abbreviation (default Ctrl+Shift+F8). Separate several with commas; leave empty to disable."
 
-msgid "예: Ctrl+Alt+S"
-msgstr "e.g. Ctrl+Alt+S"
+msgid "예: Ctrl+Shift+F8"
+msgstr "e.g. Ctrl+Shift+F8"
 
 msgid "상용구 되돌리기 단축키"
 msgstr "Snippet undo shortcut"

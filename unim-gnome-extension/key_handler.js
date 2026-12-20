@@ -1021,7 +1021,7 @@ export class KeyHandler {
                 atf ? atf.toggle_forward_keys : null,
                 atf ? atf.toggle_reverse_keys : null,
                 voice ? voice.toggle_keys : null,
-                // 상용구 등록(기본 Ctrl+Alt+S)·되돌리기 단축키 — 엔진이 소비 여부를 정한다.
+                // 상용구 등록(기본 Ctrl+Shift+F8)·되돌리기 단축키 — 엔진이 소비 여부를 정한다.
                 snippetOn ? snippet.register_keys : null,
                 snippetOn ? snippet.undo_keys : null,
             ];

@@ -317,25 +317,25 @@ fn undo_restores_start_boundary() {
 #[test]
 fn register_hotkey_carries_selection() {
     let c = Config::default();
-    let ctrl_alt = ModifierState { control: true, alt: true, ..M };
+    let ctrl_shift = ModifierState { control: true, shift: true, ..M };
     let mut e = engine(InputCategory::English, &[]);
     e.set_surrounding_text("내 주소는 서울".into(), 2, 4);
-    assert!(e.press_key(S, ctrl_alt, &c).consumed);
+    assert!(e.press_key(F8, ctrl_shift, &c).consumed);
     assert_eq!(e.take_snippet_register().as_deref(), Some("주소"));
     // 선택 없음
     e.set_surrounding_text("abc".into(), 3, 3);
-    assert!(e.press_key(S, ctrl_alt, &c).consumed);
+    assert!(e.press_key(F8, ctrl_shift, &c).consumed);
     assert_eq!(e.take_snippet_register().as_deref(), Some(""));
     // 비밀번호 칸: 앱으로
     e.set_content_purpose(ContentPurpose::Password);
-    assert!(!e.press_key(S, ctrl_alt, &c).consumed);
+    assert!(!e.press_key(F8, ctrl_shift, &c).consumed);
     assert!(e.take_snippet_register().is_none());
     // config 에서 끄면 소비하지 않는다
     let mut off = Config::default();
     off.engine.snippet.enabled = false;
     let mut e = engine(InputCategory::English, &[]);
     e.set_snippet_config(&off);
-    assert!(!e.press_key(S, ctrl_alt, &off).consumed);
+    assert!(!e.press_key(F8, ctrl_shift, &off).consumed);
 }
 
 #[test]
@@ -371,11 +371,11 @@ fn config_sets_trigger_and_undo_keys() {
 #[test]
 fn register_key_needs_capable_host_and_undo_armed_query() {
     let c = Config::default();
-    let ctrl_alt = ModifierState { control: true, alt: true, ..M };
+    let ctrl_shift = ModifierState { control: true, shift: true, ..M };
     let mut e = engine(InputCategory::English, &[("ad", "X")]);
     e.set_snippet_register_capable(false);
-    assert!(!e.is_snippet_register_key(S, ctrl_alt));
-    assert!(!e.press_key(S, ctrl_alt, &c).consumed);
+    assert!(!e.is_snippet_register_key(F8, ctrl_shift));
+    assert!(!e.press_key(F8, ctrl_shift, &c).consumed);
     assert!(!e.is_snippet_undo_armed(Backspace, shift()));
     press(&mut e, &c, &[Space, A, D, Period, Period]).unwrap();
     assert!(e.is_snippet_undo_armed(Backspace, shift()));
@@ -497,4 +497,60 @@ fn host_backspace_pops_tail() {
     e.snippet_note_host_backspace();
     assert_eq!(e.snippet_tail(), " ad");
     assert!(press(&mut e, &c, &[Period, Period]).is_some());
+}
+
+/// TSF 처럼 첫 키 직전에만 커서 앞 글을 알려 주고 키마다 surrounding 을 비우는 호스트에서
+/// 한글 약어를 친다. 첫 글자가 조합으로 시작하므로 경계는 조합을 시작한 키에서 정한 값을 써야 한다.
+fn press_tsf_style(
+    e: &mut InputEngine,
+    c: &Config,
+    before: &str,
+    keys: &[KeyCode],
+) -> Option<SnippetReplacement> {
+    let n = before.chars().count() as u32;
+    e.set_surrounding_text(before.into(), n, n);
+    let mut last = None;
+    for &k in keys {
+        e.press_key(k, ModifierState::default(), c);
+        e.set_surrounding_text(String::new(), 0, 0);
+        if let Some(r) = e.take_snippet_replacement() {
+            last = Some(r);
+        }
+    }
+    last
+}
+
+#[test]
+fn korean_abbr_at_field_start_keeps_boundary_through_composition() {
+    use KeyCode::*;
+    let c = Config::default();
+    // 칸 맨 앞
+    let mut e = engine(InputCategory::Korean, &[("주소", "서울")]);
+    e.reset();
+    let r = press_tsf_style(&mut e, &c, "", &[W, N, T, H, Period, Period]).expect("칸 맨 앞에서 확장");
+    assert_eq!(r.delete_text, "주소.");
+    // 공백 뒤
+    let mut e = engine(InputCategory::Korean, &[("주소", "서울")]);
+    e.reset();
+    assert!(press_tsf_style(&mut e, &c, "가 ", &[W, N, T, H, Period, Period]).is_some());
+    // 글자 뒤 — 낱말 안
+    let mut e = engine(InputCategory::Korean, &[("주소", "서울")]);
+    e.reset();
+    assert!(press_tsf_style(&mut e, &c, "가", &[W, N, T, H, Period, Period]).is_none());
+}
+
+#[test]
+fn reset_during_composition_forgets_pre_key_boundary() {
+    use KeyCode::*;
+    let c = Config::default();
+    let mut e = engine(InputCategory::Korean, &[("주소", "서울")]);
+    e.reset();
+    e.set_surrounding_text(String::new(), 0, 0);
+    e.press_key(W, ModifierState::default(), &c);
+    // 조합 중 클릭 등으로 문서가 바뀌었다 — 칸 맨 앞이라는 판단은 버린다.
+    e.snippet_reset();
+    for k in [N, T, H, Period, Period] {
+        e.press_key(k, ModifierState::default(), &c);
+    }
+    assert!(e.take_snippet_replacement().is_none());
 }

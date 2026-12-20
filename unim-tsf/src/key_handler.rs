@@ -186,7 +186,7 @@ pub fn test_key_down(
     // 수정자 상태는 이 시점의 실제 값(`get_modifier_state`)으로 정확 일치를 본다. 소비 판정과 엔진
     // `press_key` 처리가 어긋나면 키만 사라지므로(되돌리기는 조합·팝업 중이면 엔진이 안 받는다)
     // `snippet_gate` 가 엔진 쪽 조건과 맞춘다. 비밀번호 칸은 엔진 판정이 이미 false 다.
-    // 이 분기는 아래 Ctrl/Alt/Super 통과보다 앞서야 Ctrl+Alt+S 가 살아남는다.
+    // 이 분기는 아래 Ctrl/Alt/Super 통과보다 앞서야 등록 단축키(기본 Ctrl+Shift+F8)가 살아남는다.
     if crate::snippet_gate::register_key_consumed(
         engine.is_snippet_register_key(keycode, modifiers),
         popup_active,
@@ -726,6 +726,12 @@ pub fn handle_key_down(
         if let Some(r) = composition::read_hanja_surrounding(context, tid, false) {
             // 커서 뒤 글은 엔진에 넘기지 않는다(경계 판정에 필요한 건 커서 앞뿐이다).
             let before: String = r.surrounding_text.chars().take(r.cursor as usize).collect();
+            crate::register::dbg_log(&format!(
+                "snippet feed: before_len={} cursor={} anchor={}",
+                before.chars().count(),
+                r.cursor,
+                r.anchor
+            ));
             engine.set_surrounding_text(before, r.cursor, r.anchor);
             snippet_fed_surrounding = true;
         }
@@ -1426,7 +1432,21 @@ fn apply_snippet_replacement(
         &plan.expected,
     ) {
         Ok(n) => n,
-        Err(reason) => return SnippetApply::Rejected(reason),
+        Err(reason) => {
+            // 원인 구분용 수치만 남긴다(글 평문은 남기지 않는다): 문서를 못 읽은 것인지(앞 글 0),
+            // 늦게 읽힌 것인지(끝이 일부만 맞음)를 가린다.
+            let before: String = read.surrounding_text.chars().take(read.cursor as usize).collect();
+            crate::register::dbg_log(&format!(
+                "snippet verify: reason={reason} before_len={} cursor={} anchor={} expected_len={} tail_match={} comp_active={} collapse={collapse} unsupported={composition_unsupported}",
+                before.chars().count(),
+                read.cursor,
+                read.anchor,
+                plan.expected.chars().count(),
+                crate::snippet_gate::trailing_match_len(&before, &plan.expected),
+                comp_mgr.is_active(),
+            ));
+            return SnippetApply::Rejected(reason);
+        }
     };
 
     // 조합을 지우지 않고 확정 텍스트로 만든다 — 아래 교체가 전체 span 을 통째 지운다.

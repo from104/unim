@@ -901,7 +901,7 @@ enum ConfigKey {
     /// 상용구를 쓰지 않을 앱 (쉼표 구분)
     #[value(name = "snippet-exclude-apps", help = h("help_ck_snippet_exclude_apps"))]
     SnippetExcludeApps,
-    /// 상용구 등록 창 단축키 (쉼표 구분, 비우면 사용 안 함. 기본 Ctrl+Alt+S)
+    /// 상용구 등록 창 단축키 (쉼표 구분, 비우면 사용 안 함. 기본 Ctrl+Shift+F8)
     #[value(name = "snippet-register-keys", help = h("help_ck_snippet_register_keys"))]
     SnippetRegisterKeys,
     /// 상용구 확장 직후 되돌리기 단축키 (쉼표 구분, 비우면 사용 안 함. 기본 Shift+Backspace)
@@ -3890,8 +3890,8 @@ mod tests {
         let (w, unknown) = voice_hotkey_warnings(&keys(&["Shift+F8"]), &config);
         assert!(!unknown);
         assert_eq!(w.len(), 1, "ATF 키와 같은 조합: {w:?}");
-        // 수정자가 다르면 충돌 아님.
-        let (w, _) = voice_hotkey_warnings(&keys(&["Ctrl+Shift+F8"]), &config);
+        // 수정자가 다르면 충돌 아님(Ctrl+Shift+F8 은 상용구 등록 기본이라 다른 조합을 쓴다).
+        let (w, _) = voice_hotkey_warnings(&keys(&["Alt+Shift+F8"]), &config);
         assert!(w.is_empty(), "{w:?}");
         // 반대 방향: ATF 키를 음성 기본(Ctrl+Shift+Insert)과 같게 → 충돌 경고.
         let (w, _) = atf_hotkey_warnings(&keys(&["Ctrl+Shift+Insert"]), &config);
@@ -4249,13 +4249,13 @@ mod tests {
         assert_eq!(w.len(), 1, "{w:?}");
         // 등록 키와 되돌리기 키가 같은 조합.
         let (w, _) = hotkey_warnings_impl(
-            &keys(&["Ctrl+Alt+S"]),
+            &keys(&["Ctrl+Shift+F8"]),
             &config,
             HotkeyRole::SnippetUndo,
         );
         assert_eq!(w.len(), 1, "{w:?}");
         // 반대 방향: 오타 교정 키를 상용구 등록 키와 같게.
-        let (w, _) = atf_hotkey_warnings(&keys(&["Ctrl+Alt+S"]), &config);
+        let (w, _) = atf_hotkey_warnings(&keys(&["Ctrl+Shift+F8"]), &config);
         assert_eq!(w.len(), 1, "{w:?}");
     }
 }

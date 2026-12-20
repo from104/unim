@@ -10,7 +10,7 @@
 - 확장 직후 되돌리기 키(기본 Shift+Backspace)를 누르면 `약어..` 로 되돌린다. 다른 키를 하나라도 치면 되돌리기는 끝난다.
 - 상용구가 자동 오타 교정보다 우선이다. 커서 앞 낱말이 등록된 약어의 앞부분이면 오타 교정을 건너뛴다(`snippet_blocks_atf`).
 - 비밀번호·PIN 칸에서는 꼬리를 모으지 않고 확장·되돌리기·등록 단축키가 모두 앱으로 간다.
-- 등록 단축키(기본 Ctrl+Alt+S)는 등록 창을 띄운다. 선택 영역이 있으면 선택 글을 약어로 채운다.
+- 등록 단축키(기본 Ctrl+Shift+F8)는 등록 창을 띄운다. 선택 영역이 있으면 선택 글을 약어로 채운다.
 
 ## 저장
 
@@ -27,7 +27,7 @@
 | `enabled` | true | 꺼지면 확장·되돌리기·등록 단축키 모두 앱으로 |
 | `trigger` | `..` | 트리거 접미 문자열 |
 | `exclude_apps` | [] | 확장을 끌 앱(app id·실행 파일명, 대소문자 무시 정확 일치). 등록 단축키는 동작 |
-| `register_keys` | [`Ctrl+Alt+S`] | 등록 창 단축키 (`parse_atf_hotkey` 문법) |
+| `register_keys` | [`Ctrl+Shift+F8`] | 등록 창 단축키 (`parse_atf_hotkey` 문법) |
 | `undo_keys` | [`Shift+Backspace`] | 되돌리기 단축키 |
 
 ## 엔진 API (`src/input_engine/snippet_track.rs`)
@@ -84,4 +84,5 @@
 - 가상 백스페이스로 지우는 경로(GNOME 확장, XIM, GTK 폴백, Konsole)는 코드포인트마다 한 번 지운다. 결합 문자열(ZWJ 이모지, 국기)이 낀 되돌리기는 어긋날 수 있다.
 - `exclude_apps` 는 XIM(`xim-win-…`)·순수 Wayland(`unim-wayland`) 에서 앱 이름을 알 수 없어 맞지 않는다.
 - Windows TSF 는 상용구가 하나라도 등록돼 있으면 영문 모드 글자 키를 IME 가 소비한다(ATF 순방향을 꺼도). 비BMP 글자가 든 교체와 3000자 넘는 교체는 거부한다.
+- Windows 11 메모장은 Ctrl+Alt+S 를 자기 단축키(모두 저장)로 TSF 보다 먼저 처리한다. 메모장은 `OnTestKeyDown` 을 부르지 않고 이 조합은 `OnKeyDown` 에도 오지 않아 IME 가 가로챌 수 없다. 그래서 등록 단축키 기본값을 Ctrl+Shift+F8 로 정했다(Ctrl+Alt 는 Windows 에서 AltGr 과도 겹친다). 다른 앱 단축키와 겹치면 `snippet.register_keys` 를 바꾼다.
 - 경계를 모르는 상태(포커스 이동·Reset 뒤 surrounding 을 주지 않는 프런트)에서는 공백·Enter 를 치기 전까지 첫 낱말을 확장하지 않는다.

@@ -701,7 +701,10 @@ fn default_snippet_trigger() -> String {
 }
 
 fn default_snippet_register_keys() -> Vec<String> {
-    vec!["Ctrl+Alt+S".to_string()]
+    // Ctrl+Alt+S 를 쓰지 않는 이유: Windows 11 메모장 '모두 저장'이 TSF 보다 먼저 가져가고,
+    // Ctrl+Alt 는 Windows 에서 AltGr 과 같아 유럽 자판의 글자 입력과 겹친다. ATF 토글(Shift+F8)과
+    // 같은 F8 에 두어 UNIM 단축키를 한곳에 모은다. 주요 편집기·브라우저에 기본 배정이 없다.
+    vec!["Ctrl+Shift+F8".to_string()]
 }
 
 fn default_snippet_undo_keys() -> Vec<String> {
@@ -722,7 +725,7 @@ pub struct SnippetConfig {
     /// 상용구를 쓰지 않을 앱(app id·실행 파일명, 대소문자 무시 정확 일치). 기본 빈 목록.
     #[serde(default)]
     pub exclude_apps: Vec<String>,
-    /// 등록 창 단축키(기본 `Ctrl+Alt+S`). 문법은 `auto_typefix.toggle_enabled_keys` 와 같다.
+    /// 등록 창 단축키(기본 `Ctrl+Shift+F8`). 문법은 `auto_typefix.toggle_enabled_keys` 와 같다.
     #[serde(default = "default_snippet_register_keys")]
     pub register_keys: Vec<String>,
     /// 확장 직후 되돌리기 단축키(기본 `Shift+Backspace`). 같은 문법.

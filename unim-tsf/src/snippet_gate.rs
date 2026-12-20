@@ -103,6 +103,16 @@ pub fn verify_before_cursor(
     match_before_cursor(&before, expected).ok_or("mismatch")
 }
 
+/// 진단용: `doc_before` 끝과 `expected` 끝이 뒤에서부터 몇 글자 같은가(줄바꿈 정규화 없음).
+pub fn trailing_match_len(doc_before: &str, expected: &str) -> usize {
+    doc_before
+        .chars()
+        .rev()
+        .zip(expected.chars().rev())
+        .take_while(|(a, b)| a == b)
+        .count()
+}
+
 /// 문서 읽기 창 크기(UTF-16 유닛, `composition::HANJA_SURROUNDING_WINDOW` 와 같다).
 const READ_WINDOW_UNITS: usize = 4096;
 
@@ -317,8 +327,8 @@ mod tests {
         let config = Config::default();
         let engine = InputEngine::new(&config);
         assert!(!engine.snippet_enabled());
-        // 등록 가능 표시가 없으면 Ctrl+Alt+S 는 소비 대상이 아니다.
-        assert!(!engine.is_snippet_register_key(KeyCode::S, mods(true, true, false)));
+        // 등록 가능 표시가 없으면 Ctrl+Shift+F8 은 소비 대상이 아니다.
+        assert!(!engine.is_snippet_register_key(KeyCode::F8, mods(true, false, true)));
         // 확장 직후가 아니면 Shift+Backspace 는 되돌리기 대상이 아니다.
         assert!(!engine.is_snippet_undo_armed(KeyCode::Backspace, mods(false, false, true)));
     }
@@ -328,11 +338,13 @@ mod tests {
         let config = Config::default();
         let mut engine = InputEngine::new(&config);
         engine.set_snippet_register_capable(true);
-        assert!(engine.is_snippet_register_key(KeyCode::S, mods(true, true, false)));
-        // 정확 일치: 맨 S·Ctrl+S·Ctrl+Alt+Shift+S 는 앱으로 간다.
-        assert!(!engine.is_snippet_register_key(KeyCode::S, mods(false, false, false)));
-        assert!(!engine.is_snippet_register_key(KeyCode::S, mods(true, false, false)));
-        assert!(!engine.is_snippet_register_key(KeyCode::S, mods(true, true, true)));
+        assert!(engine.is_snippet_register_key(KeyCode::F8, mods(true, false, true)));
+        // 정확 일치: 맨 F8·Shift+F8(ATF 토글)·Ctrl+Alt+Shift+F8 은 등록 키가 아니다.
+        assert!(!engine.is_snippet_register_key(KeyCode::F8, mods(false, false, false)));
+        assert!(!engine.is_snippet_register_key(KeyCode::F8, mods(false, false, true)));
+        assert!(!engine.is_snippet_register_key(KeyCode::F8, mods(true, true, true)));
+        // 옛 기본값 Ctrl+Alt+S 는 더 이상 등록 키가 아니다(메모장 '모두 저장' 충돌).
+        assert!(!engine.is_snippet_register_key(KeyCode::S, mods(true, true, false)));
     }
 
     /// 호스트가 `snippet_reset` 뒤 커서 앞 글을 먹여 주는 순서(핸들 키 직전 `set_surrounding_text`)가
@@ -388,5 +400,13 @@ mod tests {
         assert_eq!(r.insert, "서울시");
         assert!(host_sequence("").is_some(), "줄 머리(커서 0)는 경계");
         assert!(host_sequence("ab").is_none(), "낱말 한가운데는 확장 없음");
+    }
+
+    #[test]
+    fn trailing_match_counts_common_suffix() {
+        assert_eq!(trailing_match_len("가 학교.", "학교."), 3);
+        assert_eq!(trailing_match_len("", "학교."), 0);
+        assert_eq!(trailing_match_len("학교", "학교."), 0);
+        assert_eq!(trailing_match_len("교.", "학교."), 2);
     }
 }

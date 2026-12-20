@@ -120,6 +120,7 @@ impl SnippetState {
     fn clear(&mut self, start_boundary: bool) {
         self.tail.clear();
         self.start_boundary = start_boundary;
+        self.pre_key_boundary = None;
         self.last = None;
     }
 
@@ -352,7 +353,7 @@ impl InputEngine {
             return;
         }
         self.snippet.last = None;
-        self.snippet.pre_key_boundary = None;
+        // 조합을 시작할 때 정해 둔 경계(`pre_key_boundary`)는 `push` 가 쓰고 비운다.
         self.snippet.push(delta);
     }
 
@@ -385,13 +386,16 @@ impl InputEngine {
         }
         // 꼬리가 비어 앞 글을 모르면, 앱이 알려 준 커서 앞 글자(낡지 않았고 조합이 없을 때)로
         // 경계를 정해 둔다 — 이번 키의 확정 뒤에는 surrounding 이 낡는다.
-        self.snippet.pre_key_boundary = if self.snippet.tail.is_empty()
-            && !self.snippet.start_boundary
-            && self.surrounding_seen
+        // 조합 중에는 다시 정하지 않고 조합을 시작한 키에서 정한 값을 둔다. 한글 약어의 첫 글자는
+        // 조합으로 시작해 다음 키에서야 확정되므로, 여기서 비우면 칸 맨 앞의 약어가 경계를 잃는다.
+        let composing = self.korean_context.is_composing() || !self.preedit_str().is_empty();
+        self.snippet.pre_key_boundary = if !self.snippet.tail.is_empty() || self.snippet.start_boundary {
+            None
+        } else if composing {
+            self.snippet.pre_key_boundary
+        } else if self.surrounding_seen
             && !self.surrounding_stale
             && self.surrounding_cursor == self.surrounding_anchor
-            && !self.korean_context.is_composing()
-            && self.preedit_str().is_empty()
         {
             Some(match self.char_before_cursor() {
                 None => true, // 칸 맨 앞

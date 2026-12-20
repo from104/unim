@@ -614,7 +614,7 @@ export global Tr {
     public pure function sn-count-shown(shown: int, total: int) -> string { @tr("상용구 {}개 중 {}개 표시", total, shown) }
     public pure function sn-warn-rejected(n: int) -> string { @tr("⚠ 규칙에 맞지 않거나 약어가 겹쳐 쓰이지 않는 항목이 {}개 있습니다. 목록의 ⚠ 표시를 확인하세요.", n) }
     public pure function sn-corrupt-text(path: string) -> string { @tr("파일이 깨졌거나 더 새 버전의 형식입니다. 상용구가 사라지지 않도록 저장을 막았습니다.\n{}", path) }
-    public pure function sn-keys-invalid(keys: string) -> string { @tr("잘못된 상용구 단축키(저장 안 됨): {} — 예: Ctrl+Alt+S, Shift+Backspace", keys) }
+    public pure function sn-keys-invalid(keys: string) -> string { @tr("잘못된 상용구 단축키(저장 안 됨): {} — 예: Ctrl+Shift+F8, Shift+Backspace", keys) }
     public pure function sn-import-result(added: int, updated: int, skipped: int, unchanged: int, invalid: int, bad-lines: int) -> string {
         @tr("가져왔습니다 — 추가 {}, 덮어씀 {}, 건너뜀 {}, 변동 없음 {}, 규칙 위반 {}, 줄 오류 {}", added, updated, skipped, unchanged, invalid, bad-lines)
     }
@@ -1622,11 +1622,11 @@ export component SettingsWindow inherits Window {
                         }
                         SettingRow {
                             title: @tr("상용구 등록 단축키");
-                            description: @tr("선택한 글을 약어로 등록하는 창을 엽니다(기본 Ctrl+Alt+S). 쉼표로 여러 개를 쓸 수 있고, 비워 두면 쓰지 않습니다.");
+                            description: @tr("선택한 글을 약어로 등록하는 창을 엽니다(기본 Ctrl+Shift+F8). 쉼표로 여러 개를 쓸 수 있고, 비워 두면 쓰지 않습니다.");
                             LineEdit {
                                 min-width: 220px;
                                 text <=> root.snippet-register-keys;
-                                placeholder-text: @tr("예: Ctrl+Alt+S");
+                                placeholder-text: @tr("예: Ctrl+Shift+F8");
                                 accessible-label: @tr("상용구 등록 단축키");
                                 edited => { root.snippet-config-changed(); }
                             }
