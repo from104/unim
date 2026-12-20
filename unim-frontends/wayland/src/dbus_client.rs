@@ -5,6 +5,7 @@
 //! 팝업 DBus 시그널도 구독하여 메인 루프로 전달합니다.
 
 use std::sync::mpsc as std_mpsc;
+use std::sync::{Arc, OnceLock};
 use tokio::sync::mpsc;
 use unim::unim_log;
 
@@ -153,6 +154,12 @@ pub enum PopupEvent {
         commit_text: String,
         preedit_text: String,
     },
+    /// 상용구 교체 — 지울 글의 UTF-8 바이트 수가 정확히 온다(`AutoTypefixApplyBytes`).
+    SnippetReplace {
+        delete_bytes: u32,
+        commit_text: String,
+        preedit_text: String,
+    },
     /// 팝업 네비게이션 (페이지·선택 변경) — Standalone 모드: unim-gui-gtk 전담
     #[allow(dead_code)]
     Navigate {
@@ -230,9 +237,32 @@ pub struct DbusClient {
     _tx: mpsc::Sender<DbusRequest>,
 }
 
+/// 팝업·교체 이벤트를 메인 루프로 보낸다. 보낸 뒤 `mio` 대기를 깨운다 — 키 이벤트가 오지
+/// 않아도 교체(상용구·자동 오타 교정)가 바로 적용된다.
+#[derive(Clone)]
+pub struct PopupSender {
+    tx: std_mpsc::Sender<PopupEvent>,
+    waker: Arc<OnceLock<mio::Waker>>,
+}
+
+impl PopupSender {
+    /// `waker` 는 메인 루프가 `mio::Poll` 을 만든 뒤 채운다. 채우기 전에는 보내기만 한다.
+    pub fn new(tx: std_mpsc::Sender<PopupEvent>, waker: Arc<OnceLock<mio::Waker>>) -> Self {
+        Self { tx, waker }
+    }
+
+    pub fn send(&self, event: PopupEvent) -> Result<(), std_mpsc::SendError<PopupEvent>> {
+        let r = self.tx.send(event);
+        if let Some(w) = self.waker.get() {
+            let _ = w.wake();
+        }
+        r
+    }
+}
+
 impl DbusClient {
     /// 새 DBus 클라이언트 생성 및 백그라운드 태스크 시작
-    pub fn new(popup_tx: std_mpsc::Sender<PopupEvent>) -> (Self, mpsc::Sender<DbusRequest>) {
+    pub fn new(popup_tx: PopupSender) -> (Self, mpsc::Sender<DbusRequest>) {
         let (tx, rx) = mpsc::channel::<DbusRequest>(256);
 
         let tx_clone = tx.clone();
@@ -261,7 +291,7 @@ impl DbusClient {
 /// DBus 클라이언트 비동기 실행
 async fn run_dbus_client(
     mut rx: mpsc::Receiver<DbusRequest>,
-    popup_tx: std_mpsc::Sender<PopupEvent>,
+    popup_tx: PopupSender,
 ) -> zbus::Result<()> {
     let connection = Connection::session().await?;
     unim_log!("WAYLAND_DBUS", "세션 버스 연결 성공");
@@ -339,6 +369,10 @@ async fn run_dbus_client(
                     }
                 };
 
+                // 교체 시그널은 데몬이 응답보다 먼저 보낸다. 응답을 넘기기 전에 한 번 양보해, 이미 받은
+                // 시그널을 같은 런타임의 구독 태스크가 메인 루프 채널로 옮기게 한다 — 메인 루프는 응답
+                // 직후 채널을 비우므로 교체가 다음 키보다 앞선다.
+                tokio::task::yield_now().await;
                 if let Some(tx) = response {
                     let _ = tx.send(result);
                 }
@@ -650,7 +684,7 @@ async fn build_ctx_proxy<'a>(
 async fn subscribe_popup_signals(
     connection: &Connection,
     context_path: &str,
-    popup_tx: std_mpsc::Sender<PopupEvent>,
+    popup_tx: PopupSender,
 ) {
     use futures_util::StreamExt;
 
@@ -695,6 +729,15 @@ async fn subscribe_popup_signals(
         Ok(s) => s,
         Err(e) => {
             unim_log!("WAYLAND_DBUS", "AutoTypefixApply 시그널 구독 실패: {}", e);
+            return;
+        }
+    };
+    // 상용구 교체는 `AutoTypefixApply` 와 같은 프레임에 겹쳐 나오지 않는다(데몬이 둘 중 하나만
+    // 발행). 그래서 두 스트림 사이의 도착 순서를 따질 필요가 없다.
+    let mut snippet_stream = match proxy.receive_auto_typefix_apply_bytes().await {
+        Ok(s) => s,
+        Err(e) => {
+            unim_log!("WAYLAND_DBUS", "AutoTypefixApplyBytes 시그널 구독 실패: {}", e);
             return;
         }
     };
@@ -768,6 +811,15 @@ async fn subscribe_popup_signals(
                 if let Ok(args) = signal.args() {
                     let _ = popup_tx.send(PopupEvent::AutoTypeFix {
                         delete_chars: args.delete_chars,
+                        commit_text: args.commit_text.to_string(),
+                        preedit_text: args.preedit_text.to_string(),
+                    });
+                }
+            }
+            Some(signal) = snippet_stream.next() => {
+                if let Ok(args) = signal.args() {
+                    let _ = popup_tx.send(PopupEvent::SnippetReplace {
+                        delete_bytes: args.delete_bytes,
                         commit_text: args.commit_text.to_string(),
                         preedit_text: args.preedit_text.to_string(),
                     });

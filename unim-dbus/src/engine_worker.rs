@@ -5,7 +5,7 @@
 //! 이 모듈은 엔진 스레드 실행 및 요청 처리를 담당합니다.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -22,7 +22,9 @@ use unim::config::{CommitUnit, Config, ContentPurpose, EnglishLayout, KoreanLayo
 use unim::input_engine::{AtfToggleKind, DeferTrigger, InputEngine, PageDirection};
 use unim::keycode::{KeyCode, ModifierState, UNIM_KEY_REPEAT_MASK, UNIM_REPEAT_AWARE_MASK};
 use unim::notify::{Lang, NotifyEvent, NotifyGate};
+use unim::input_engine::SnippetReplacement;
 use unim::popup::PopupKind;
+use unim::snippet::{SnippetIndex, SnippetStore};
 use unim::typefix_blacklist::{Blacklist, Direction};
 use unim::typefix_userdict::UserDictionary;
 use unim::unim_log;
@@ -622,6 +624,8 @@ fn try_autotypefix_undo(
     );
     // R10 — 이 키는 `press_key` 를 거치지 않고 문서를 바꾸므로 판정 보류를 여기서 취소한다.
     engine.cancel_deferred_hanja();
+    // 문서가 꼬리 밖에서 바뀌었다 — 상용구 꼬리·되돌리기 상태를 버린다.
+    engine.snippet_reset();
     Some(EngineResponse {
         consumed: true,
         preedit: None,
@@ -629,6 +633,8 @@ fn try_autotypefix_undo(
         mode_changed: None,
         popup_action: None,
         auto_typefix: Some((delete_chars, obs.original, String::new())),
+        auto_typefix_bytes: None,
+        snippet_replace: false,
         render_state: None,
         chord_pending: None,
         atf_toggled: None,
@@ -906,6 +912,8 @@ fn handle_focus_in(
     );
     if let Some(engine) = contexts.get_mut(&context_id) {
         apply_word_gate(engine, matches!(verdict, Some(WordGateVerdict::Allowed)));
+        // 상용구 켜기·제외 앱 재판정(앱 전환). 윈도 id 가 FocusIn 에서 바뀌는 프런트(XIM)도 따른다.
+        apply_snippet_host(engine, config, window_id);
     }
 
     contexts
@@ -1336,6 +1344,8 @@ fn apply_voice_hotkeys(engine: &mut InputEngine, config: &Config) {
 fn new_daemon_engine(config: &Config, window_id: &str) -> InputEngine {
     let mut engine = InputEngine::new(config);
     engine.set_hanja_word_replace_capable(host_emits_hanja_replacement(window_id));
+    // 엔진이 재생성되는 모든 경로(FocusOut·Reset·재구성)에서 상용구 색인·능력이 이어진다.
+    apply_snippet_host(&mut engine, config, window_id);
     // 데몬은 음성 입력 토글 단축키를 처리하는 호스트다 — 켜지 않은 엔진은 그 조합을 소비하지 않는다.
     apply_voice_hotkeys(&mut engine, config);
     engine.set_client_tag(client_tag_from_window_id(window_id));
@@ -1345,6 +1355,164 @@ fn new_daemon_engine(config: &Config, window_id: &str) -> InputEngine {
 /// 이 컨텍스트의 프런트가 한자 단어 교체 페이로드(`AutoTypefixApply`)를 소비하는가.
 fn host_emits_hanja_replacement(window_id: &str) -> bool {
     !window_id.starts_with("ibus-")
+}
+
+/// 데몬 전체가 공유하는 상용구 색인. 워커가 `snippets.toml` 을 (재)읽을 때 갱신하고,
+/// 엔진 생성 지점([`new_daemon_engine`])이 읽어 간다. 엔진이 FocusOut·Reset·재구성으로
+/// 재생성돼도 색인을 따로 들고 다닐 필요가 없다.
+static SNIPPET_INDEX: Mutex<Option<Arc<SnippetIndex>>> = Mutex::new(None);
+
+fn shared_snippet_index() -> Arc<SnippetIndex> {
+    SNIPPET_INDEX
+        .lock()
+        .ok()
+        .and_then(|g| g.clone())
+        .unwrap_or_default()
+}
+
+/// 상용구 파일을 (재)읽은 뒤 공유 색인을 바꾸고 살아 있는 모든 엔진에 밀어 넣는다.
+fn publish_snippet_index(store: &SnippetStore, contexts: &mut HashMap<u32, InputEngine>) {
+    let index = Arc::new(store.index());
+    if let Ok(mut g) = SNIPPET_INDEX.lock() {
+        *g = Some(Arc::clone(&index));
+    }
+    for engine in contexts.values_mut() {
+        engine.set_snippet_index(Arc::clone(&index));
+    }
+}
+
+/// 이 컨텍스트에서 상용구 교체·등록 창을 실행할 수 있는가. 교체 페이로드를 소비하는 프런트
+/// (`AutoTypefixApply` 채널)와 같은 기준이다 — IBus 호환 컨텍스트는 페이로드를 버려 문서가
+/// 어긋나므로 끈다.
+fn host_supports_snippet(window_id: &str) -> bool {
+    if window_id.starts_with("ibus-") {
+        // IBus 호환: 교체를 `DeleteSurroundingText` + `CommitText` 로 보낸다
+        // (`ibus_compat::ibus_context::emit_engine_response`). 클라이언트가 surrounding 을
+        // 지원한다고 알린 컨텍스트만 — GTK im-ibus 는 앱이 surrounding 을 못 주면 이 비트를 끈다.
+        let Some(id) = ibus_window_context_id(window_id) else {
+            return false;
+        };
+        return IBUS_SURROUNDING_CONTEXTS
+            .lock()
+            .map(|s| s.contains(&id))
+            .unwrap_or(false);
+    }
+    host_emits_hanja_replacement(window_id)
+}
+
+/// IBus window id 끝의 컨텍스트 id. 생성 때는 `ibus-{client}-{id}`·`ibus-portal-{client}-{id}`,
+/// FocusIn 뒤에는 `ibus-ctx-{id}` 로 바뀌므로 window id 문자열 대신 이 id 로 찾는다.
+fn ibus_window_context_id(window_id: &str) -> Option<u32> {
+    window_id.rsplit('-').next()?.parse().ok()
+}
+
+/// `IBUS_CAP_SURROUNDING_TEXT` 를 알린 IBus 호환 컨텍스트 id.
+static IBUS_SURROUNDING_CONTEXTS: Mutex<std::collections::BTreeSet<u32>> =
+    Mutex::new(std::collections::BTreeSet::new());
+
+fn set_ibus_surrounding_context(context_id: u32, capable: bool) {
+    if let Ok(mut s) = IBUS_SURROUNDING_CONTEXTS.lock() {
+        if capable {
+            s.insert(context_id);
+        } else {
+            s.remove(&context_id);
+        }
+    }
+}
+
+/// 엔진에 상용구 호스트 설정을 건다: 트리거·단축키(config), 색인(공유), 처리 능력(프런트),
+/// 켜기(`enabled` + 능력 + 제외 앱). 앱 판정은 word 게이트와 같은 `extract_app_id(window_id)`.
+/// 엔진 생성·설정 리로드·FocusIn(앱 전환)에서 부른다. 이미 같은 상태면 꼬리를 건드리지 않는다.
+fn apply_snippet_host(engine: &mut InputEngine, config: &Config, window_id: &str) {
+    let sc = &config.engine.snippet;
+    let capable = host_supports_snippet(window_id);
+    engine.set_snippet_config(config);
+    engine.set_snippet_index(shared_snippet_index());
+    engine.set_snippet_replace_capable(capable);
+    engine.set_snippet_register_capable(capable);
+    let enabled = sc.enabled && capable && !sc.is_app_excluded(extract_app_id(window_id));
+    if engine.snippet_enabled() != enabled {
+        engine.set_snippet_enabled(enabled);
+    }
+}
+
+/// 이 컨텍스트가 순수 Wayland 프런트인가(`NoteFrontend` 이름, 모르면 window_id 상수).
+fn is_wayland_context(
+    context_frontends: &HashMap<u32, String>,
+    context_windows: &HashMap<u32, String>,
+    context_id: u32,
+) -> bool {
+    context_frontends
+        .get(&context_id)
+        .is_some_and(|f| f == "Wayland")
+        || context_windows
+            .get(&context_id)
+            .is_some_and(|w| w == "unim-wayland")
+}
+
+/// 상용구 교체 프레임을 응답 형식으로 바꾼다. 한자 단어 교체(대상①)와 같은 교체 채널
+/// `(delete_chars, insert, "")` 이고, 호출부가 `fix_has_replay=false` 로 두면 이 프레임의
+/// 확정·preedit 이 억제된다. `exact_bytes` 는 Wayland 프런트가 바이트 수를 추정하지 않도록
+/// `delete_text` 의 UTF-8 길이를 따로 싣는다(Wayland 컨텍스트일 때만 Some).
+fn snippet_frame(r: &SnippetReplacement, wayland: bool) -> ((u32, String, String), Option<u32>) {
+    (
+        (r.delete_chars, r.insert.clone(), String::new()),
+        wayland.then_some(r.delete_text.len() as u32),
+    )
+}
+
+/// 등록 창(`unim-settings --snippet-add`)을 띄운다. 선택 글은 표준 입력으로만 넘기고
+/// (프로세스 목록 노출 방지) 기다리지 않는다. 쓰기·회수는 별도 스레드가 맡는다.
+fn spawn_snippet_register(selection: String) {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    // 단축키를 누르고 있으면 자동 반복마다 신호가 온다 — 등록 창은 단일 인스턴스 잠금을 건너뛰므로
+    // 1.5초 안의 재요청은 버린다(TSF `register::launch_snippet_register` 와 같은 간격).
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    if let Ok(mut last) = LAST.lock() {
+        let now = Instant::now();
+        if last.is_some_and(|t| now.duration_since(t) < Duration::from_millis(1500)) {
+            return;
+        }
+        *last = Some(now);
+    }
+    let program = snippet_settings_program();
+    let chars = selection.chars().count();
+    thread::spawn(move || {
+        let child = Command::new(&program)
+            .arg("--snippet-add")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+        match child {
+            Ok(mut child) => {
+                if let Some(mut stdin) = child.stdin.take() {
+                    // 선택이 없으면 빈 입력. 받는 쪽이 닫혀 있어도 무시한다.
+                    let _ = stdin.write_all(selection.as_bytes());
+                }
+                // 창이 닫힐 때까지 기다려 좀비를 남기지 않는다(워커와 별개 스레드).
+                let _ = child.wait();
+            }
+            Err(e) => unim_log!("ENGINE_WORKER", "[snippet] 등록 창 실행 실패: {}", e),
+        }
+    });
+    unim_log!("ENGINE_WORKER", "[snippet] 등록 창 실행: 선택 {}자", chars);
+}
+
+/// 설정 앱 실행 파일: 데몬과 짝인 설치 위치(`$PREFIX/libexec/unim-daemon` ↔
+/// `$PREFIX/bin/unim-settings`, 개발 빌드는 같은 폴더)를 먼저 보고, 없으면 PATH.
+fn snippet_settings_program() -> std::path::PathBuf {
+    if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.to_path_buf())) {
+        let mut cands = vec![dir.join("unim-settings")];
+        if let Some(prefix) = dir.parent() {
+            cands.push(prefix.join("bin").join("unim-settings"));
+        }
+        if let Some(found) = cands.into_iter().find(|p| p.is_file()) {
+            return found;
+        }
+    }
+    std::path::PathBuf::from("unim-settings")
 }
 
 /// 프런트 표시 이름(`detect_frontend_type` 결과)을 판정 로그용 꼬리표로 바꾼다.
@@ -1432,6 +1600,10 @@ fn reset_engine_and_capture_commit(
     let sw_carry = engine.surrounding_word_carry();
     *engine = new_daemon_engine(config, window_id);
     engine.restore_surrounding_word_carry(sw_carry);
+    // 재생성은 `InputEngine::reset` 과 같이 커서 앞 글을 모르게 된다(새 엔진은 "새 입력 칸"
+    // 낙관값으로 시작하지만, 포커스 이동·클릭·외부 커밋 뒤에는 앞 글을 알 수 없다). 경계는
+    // 앱의 surrounding 으로 다시 정해진다.
+    engine.snippet_reset();
     if !commit_text.is_empty() {
         engine.mark_surrounding_stale(); // 조합·원문 재커밋이 문서에 들어간다
     }
@@ -1737,6 +1909,9 @@ fn run_engine_worker(
     let mut blacklist = Blacklist::load_from_default_path();
     // AutoTypeFix: 역방향 사용자 사전 (파일 기반, mtime 감지 reload)
     let mut user_dict = UserDictionary::load_from_default_path();
+    // 상용구: `snippets.toml` (mtime 감지 reload). 색인은 공유 슬롯에 올려 엔진이 가져간다.
+    let mut snippet_store = SnippetStore::load_from_default_path();
+    publish_snippet_index(&snippet_store, &mut contexts);
     // 설정 리로드 시 한국어 컨텍스트를 정말 다시 지어야 하는지 판정하는 지문.
     // (필드 목록·제외 근거는 `korean_context_fingerprint` 문서 주석)
     let mut korean_fp = korean_context_fingerprint(&config);
@@ -1865,6 +2040,9 @@ fn run_engine_worker(
                 engine.set_switch_keys(&config);
                 // 한자 출력 형식 재적용(비파괴 — 캐시 필드만 바꾼다, 조합 유지).
                 engine.set_hanja_output_format(&config);
+                // 상용구 트리거·되돌리기/등록 키·켜기·제외 앱 재적용(비파괴).
+                let wid = context_windows.get(id).map(String::as_str).unwrap_or("");
+                apply_snippet_host(engine, &config, wid);
 
                 if !korean_changed {
                     continue;
@@ -1929,6 +2107,17 @@ fn run_engine_worker(
             );
         }
 
+        // 상용구: 등록 창·CLI 가 파일을 고치면 살아 있는 모든 엔진에 새 색인을 밀어 넣는다.
+        // 약어·내용은 로그에 남기지 않고 개수만 남긴다.
+        if snippet_store.reload_if_changed() {
+            publish_snippet_index(&snippet_store, &mut contexts);
+            unim_log!(
+                "ENGINE_WORKER",
+                "[Engine Worker] snippets 파일 변경 감지 - 리로드 완료 ({}개)",
+                snippet_store.len()
+            );
+        }
+
         match request {
             EngineRequest::CreateContext {
                 id,
@@ -1974,6 +2163,7 @@ fn run_engine_worker(
                 // 컨텍스트 ID에 묶인 모든 per-context 상태를 함께 정리한다.
                 // (이관 누락 시 context_id가 단조 증가하는 IBus Portal 경로에서 HashMap이 무제한 누적됨)
                 let had_popup = contexts.remove(&id).is_some_and(|e| popup_open(&e));
+                set_ibus_surrounding_context(id, false);
                 context_windows.remove(&id);
                 keystroke_buffers.remove(&id);
                 undo_states.remove(&id);
@@ -2033,6 +2223,8 @@ fn run_engine_worker(
                         mode_changed: None,
                         popup_action: None,
                         auto_typefix: None,
+                        auto_typefix_bytes: None,
+                        snippet_replace: false,
                         render_state: None,
                         chord_pending: None,
                         atf_toggled: None,
@@ -2049,6 +2241,9 @@ fn run_engine_worker(
                 // 한자 단어 교체 프레임 여부 — engine 빌림 해제 후 ATF Global 동기화 게이트에
                 // 쓰므로 빌림 블록 밖에 둔다(HANJA_WORD_SPEC §4.1 상호배제).
                 let mut hanja_replaced = false;
+                // 상용구 교체 프레임 여부 — 한자 교체와 마찬가지로 ATF 모드 전환이 아니므로
+                // Global 모드 동기화 게이트에서 뺀다.
+                let mut snippet_replaced = false;
                 // ATF 토글 단축키: press_key 가 매칭해 pending 에 적재한 대상 플래그를
                 // engine 빌림 안에서 드레인해 여기 보관하고, config.auto_typefix 불변 대여가
                 // 끝난 뒤(borrow 해제 후) 반전·persist·통지한다(Risk 4 — 대여 충돌 회피).
@@ -2119,6 +2314,8 @@ fn run_engine_worker(
                                 mode_changed: None,
                                 popup_action: None,
                                 auto_typefix: None,
+                                auto_typefix_bytes: None,
+                                snippet_replace: false,
                                 render_state: None,
                                 chord_pending: None,
                                 atf_toggled: None,
@@ -2201,6 +2398,20 @@ fn run_engine_worker(
                     // ATF 토글 단축키 드레인: press_key 가 매칭 시 pending 에 적재한다.
                     // 매칭이 없으면 None. config 반전은 atf_config 불변 대여 종료 후 수행.
                     atf_toggle_pending = engine.take_atf_toggle();
+
+                    // 상용구 등록 단축키 드레인: 키는 이미 엔진이 소비했다. 등록 창은 별도
+                    // 프로세스라 기다리지 않는다. 비밀번호/PIN 칸은 엔진이 신호를 내지 않지만
+                    // 선택 글이 새지 않도록 한 번 더 막는다.
+                    if let Some(selection) = engine.take_snippet_register() {
+                        if atf_password_block {
+                            unim_log!(
+                                "ENGINE_WORKER",
+                                "[snippet] 등록 단축키 — 비밀번호/PIN 칸이라 창 실행 생략"
+                            );
+                        } else {
+                            spawn_snippet_register(selection);
+                        }
+                    }
 
                     // 음성 입력 토글 단축키 드레인: 키는 이미 엔진이 소비했다. 서비스는 D-Bus
                     // 활성화에 수 초 걸릴 수 있으므로 **기다리지 않고** 별도 스레드에서 호출한다
@@ -2306,6 +2517,27 @@ fn run_engine_worker(
                     if hanja_replaced {
                         keystroke_buffers.remove(&context_id);
                     }
+                    // 상용구 교체 페이로드(확장·되돌리기). 한자 교체와 같은 교체 채널을 탄다.
+                    // 한 프레임에 둘이 겹치는 일은 없다(한자키 vs 트리거 글자). 겹치면 한자
+                    // 쪽을 따르고 상용구 꼬리는 문서와 어긋났으므로 비운다.
+                    let snip = engine.take_snippet_replacement();
+                    let snip = if snip.is_some() && hanja_replaced {
+                        engine.snippet_reset();
+                        None
+                    } else {
+                        snip
+                    };
+                    snippet_replaced = snip.is_some();
+                    if snippet_replaced {
+                        // 이 키의 확정(트리거 글자)은 아래 교체 분기가 버린다. ATF 키스트로크
+                        // 버퍼와 Ctrl+Z 되돌리기는 문서와 어긋나므로 폐기한다.
+                        keystroke_buffers.remove(&context_id);
+                        undo_states.remove(&context_id);
+                    }
+                    // 약어가 아직 완성되지 않았지만 등록된 약어의 앞부분이면 오타 교정을 미룬다
+                    // (상용구가 우선). 이번 키 반영 뒤 상태로 본다.
+                    let snippet_blocks_atf =
+                        engine.snippet_blocks_atf();
 
                     // === AutoTypeFix: 키스트로크 버퍼 기반 감지 ===
                     let mut fix_has_replay = false;
@@ -2316,6 +2548,7 @@ fn run_engine_worker(
                         && mode_changed.is_none()
                         && popup_action.is_none()
                         && hanja_repl.is_none()
+                        && !snippet_replaced
                     {
                         let buf = keystroke_buffers
                             .entry(context_id)
@@ -2414,13 +2647,20 @@ fn run_engine_worker(
                             // 억제 사유가 있으면 알림 이벤트로 남긴다(블랙리스트 적중). 단어는
                             // `show_text=true` 일 때만 문구에 쓰이고, 비밀번호 칸은 ATF 자체가
                             // 꺼져 여기 도달하지 않는다(이중 방어는 게이트 §2.3).
-                            if outcome.suppressed().is_some() {
+                            if !snippet_blocks_atf && outcome.suppressed().is_some() {
                                 notify_events.push(NotifyEvent::atf_suppressed(
                                     context_id,
                                     &buf.to_ascii_string(&config.engine.english.layout),
                                 ));
                             }
-                            let fix = outcome.into_fix();
+                            // 상용구 우선: 커서 앞 낱말이 등록 약어의 앞부분이면 이 키에서는
+                            // 교정하지 않는다. 키는 버퍼에 이미 쌓였으므로 낱말이 약어에서
+                            // 벗어나는 키부터 평소처럼 전체 낱말로 판정한다.
+                            let fix = if snippet_blocks_atf {
+                                None
+                            } else {
+                                outcome.into_fix()
+                            };
 
                             // 재트리거 감지: 관찰창 내에서 동일 ASCII의 AutoTypeFix가
                             // 이미 rollback 관찰(BS/모드전환) 된 적 있으면, 이번 트리거를
@@ -2768,6 +3008,11 @@ fn run_engine_worker(
                         }
                         None
                     };
+                    // ATF 교정이 적용됐다 — 문서가 꼬리 밖에서 바뀌었으므로 상용구 꼬리를 비운다
+                    // (교정 뒤 마지막 음절 replay 가 꼬리에 다시 쌓은 글도 포함).
+                    if auto_typefix_result.is_some() {
+                        engine.snippet_reset();
+                    }
 
                     // 한자 단어 교체: 기존 교체 채널(`auto_typefix` → AutoTypefixApply)에
                     // 실어 보낸다. 아래 역방향 분기(`!fix_has_replay`)가 응답을 preedit ""·
@@ -2776,6 +3021,11 @@ fn run_engine_worker(
                     // (`ReplaceSurroundingText`)로 내보낸다 — 응답은 preedit·commit 변경 없음
                     // (엔진이 consumed 를 돌려준다, I5).
                     let mut sw_repl: Option<crate::service::ReplaceSurrounding> = None;
+                    let mut snippet_bytes: Option<u32> = None;
+                    if hanja_repl.is_some() {
+                        // 한자 단어 교체(대상①·③)는 문서를 꼬리 밖에서 바꾼다.
+                        engine.snippet_reset();
+                    }
                     if let Some(r) = hanja_repl {
                         if r.source == unim::input_engine::HanjaSource::SurroundingWord {
                             unim_log!(
@@ -2818,6 +3068,24 @@ fn run_engine_worker(
                             auto_typefix_result = Some((r.delete_chars, r.text, String::new()));
                             fix_has_replay = false;
                         }
+                    }
+                    // 상용구 확장·되돌리기: 같은 교체 채널. `fix_has_replay=false` 라 아래 분기가
+                    // 이 프레임의 확정(트리거 글자 포함)과 preedit 을 억제하고(`(Some(""), None)`),
+                    // delete_chars 는 그대로 나간다(문서에 이미 있는 글자 수).
+                    // 약어·내용은 로그에 남기지 않고 글자 수만 남긴다.
+                    if let Some(r) = snip.as_ref() {
+                        let wayland = is_wayland_context(&context_frontends, &context_windows, context_id);
+                        let (frame, bytes) = snippet_frame(r, wayland);
+                        unim_log!(
+                            "ENGINE_WORKER",
+                            "[Engine Worker] 상용구 {:?}: delete={}, insert={}자",
+                            r.kind,
+                            r.delete_chars,
+                            r.insert.chars().count()
+                        );
+                        auto_typefix_result = Some(frame);
+                        snippet_bytes = bytes;
+                        fix_has_replay = false;
                     }
                     // ATF 교정 프레임은 문서를 바꿨다 — 대상③ 신선도를 낡음으로(한자 교체는 엔진이
                     // 이미 표시했다).
@@ -2881,6 +3149,8 @@ fn run_engine_worker(
                         mode_changed,
                         popup_action,
                         auto_typefix: auto_typefix_result,
+                        auto_typefix_bytes: snippet_bytes,
+                        snippet_replace: snippet_replaced,
                         render_state,
                         chord_pending,
                         // atf_config 불변 대여 종료 후 아래 블록에서 실측값으로 채운다.
@@ -2898,6 +3168,8 @@ fn run_engine_worker(
                         mode_changed: None,
                         popup_action: None,
                         auto_typefix: None,
+                        auto_typefix_bytes: None,
+                        snippet_replace: false,
                         render_state: None,
                         chord_pending: None,
                         atf_toggled: None,
@@ -2980,6 +3252,7 @@ fn run_engine_worker(
                 // AutoTypeFix 모드 전환 시 Global 동기화 (contexts borrow 해제 후)
                 if resp.auto_typefix.is_some()
                     && !hanja_replaced
+                    && !snippet_replaced
                     && config.engine.mode_sharing == unim::config::ModeSharingMode::Global
                 {
                     let new_mode = config.engine.default_category;
@@ -3303,6 +3576,11 @@ fn run_engine_worker(
                 let target_id = resolve_popup_owner(&contexts, context_id);
                 let outcome = if let Some(engine) = contexts.get_mut(&target_id) {
                     let (outcome, replaced) = select_hanja_outcome(engine, index);
+                    // 팝업 선택은 확정 글이 꼬리 밖으로 문서에 들어간다 — 상용구 꼬리를 비운다
+                    // (선택이 실제로 일어났을 때만: 한자 모드가 아닌데 온 요청이 꼬리를 지우지 않게).
+                    if !matches!(outcome, crate::service::SelectHanjaOutcome::None) {
+                        engine.snippet_reset();
+                    }
                     // 대상③ 마우스 확정 — 교체 검증 스냅샷(시그널은 popup-owner path 로 나간다).
                     if let crate::service::SelectHanjaOutcome::ReplaceSurrounding(rs) = &outcome {
                         let (st, sc, _) = engine.surrounding_text();
@@ -3343,7 +3621,13 @@ fn run_engine_worker(
                     // 반환한다(단어 모드·다음절 preedit 포함 — 종전 `get_hanja_target()` 은
                     // 앞 preedit 을 흘렸다). 대상②(선택 영역)는 "" — 커밋 없이 팝업만 닫는다.
                     // 한자 모드였으면 빈 문자열이라도 Some 으로 돌려 HidePopup 을 보장한다.
-                    Some(engine) => cancel_hanja_if_active(engine),
+                    Some(engine) => {
+                        let target = cancel_hanja_if_active(engine);
+                        if target.is_some() {
+                            engine.snippet_reset(); // 취소가 돌려주는 글이 꼬리 밖으로 문서에 들어간다
+                        }
+                        target
+                    }
                     None => None,
                 };
                 let _ = response.send(target);
@@ -3523,7 +3807,11 @@ fn run_engine_worker(
             } => {
                 let target_id = resolve_popup_owner(&contexts, context_id);
                 let result = if let Some(engine) = contexts.get_mut(&target_id) {
-                    engine.select_special_char(index).map(|c| c.to_string())
+                    let picked = engine.select_special_char(index).map(|c| c.to_string());
+                    if picked.is_some() {
+                        engine.snippet_reset(); // 선택한 글이 꼬리 밖으로 문서에 들어간다
+                    }
+                    picked
                 } else {
                     None
                 };
@@ -3546,6 +3834,7 @@ fn run_engine_worker(
                     let t = engine.get_special_char_target().to_string();
                     let result = if !t.is_empty() { Some(t) } else { None };
                     engine.cancel_special_char();
+                    engine.snippet_reset(); // 되돌려 주는 글이 꼬리 밖으로 문서에 들어간다
                     result
                 } else {
                     None
@@ -3610,6 +3899,16 @@ fn run_engine_worker(
                     }
                 }
                 context_frontends.insert(context_id, name);
+            }
+
+            EngineRequest::SetIbusSurroundingCap { context_id, capable } => {
+                let wid = context_windows.get(&context_id).cloned().unwrap_or_default();
+                if wid.starts_with("ibus-") {
+                    set_ibus_surrounding_context(context_id, capable);
+                    if let Some(engine) = contexts.get_mut(&context_id) {
+                        apply_snippet_host(engine, &config, &wid);
+                    }
+                }
             }
 
             EngineRequest::SetClientCapabilities { context_id, caps } => {
@@ -3715,6 +4014,7 @@ fn run_engine_worker(
                         let r = engine.typefix_convert(direction);
                         if r.is_some() {
                             engine.mark_surrounding_stale(); // 교정이 문서를 바꿨다
+                            engine.snippet_reset(); // 꼬리 밖에서 문서가 바뀌었다
                         }
                         r
                     } else {
@@ -3735,7 +4035,11 @@ fn run_engine_worker(
                 response,
             } => {
                 let result = if let Some(engine) = contexts.get_mut(&context_id) {
-                    engine.smart_backspace()
+                    let r = engine.smart_backspace();
+                    if r.is_some() {
+                        engine.snippet_reset(); // 확정된 글을 지웠다 — 꼬리와 어긋난다
+                    }
+                    r
                 } else {
                     None
                 };
@@ -5268,5 +5572,81 @@ mod tests {
         e.press_key(KeyCode::F9, ModifierState::default(), &config);
         assert!(!e.is_hanja_mode());
         assert!(e.is_emoji_popup_active());
+    }
+
+    // === 상용구 호스트 배선 ===
+
+    fn snippet_payload(delete_text: &str, insert: &str) -> SnippetReplacement {
+        SnippetReplacement {
+            kind: unim::input_engine::SnippetReplaceKind::Expand,
+            delete_text: delete_text.to_string(),
+            delete_chars: delete_text.chars().count() as u32,
+            insert: insert.to_string(),
+        }
+    }
+
+    /// 교체 프레임은 `(글자 수, 넣을 글, "")` 이고, 바이트 수는 Wayland 일 때만 정확히 실린다.
+    #[test]
+    fn snippet_frame_carries_exact_bytes_only_for_wayland() {
+        // "주소." = 한글 2자(6B) + ASCII 1자.
+        let r = snippet_payload("주소.", "서울 😀");
+        let (frame, bytes) = snippet_frame(&r, false);
+        assert_eq!(frame, (3, "서울 😀".to_string(), String::new()));
+        assert_eq!(bytes, None);
+        let (frame, bytes) = snippet_frame(&r, true);
+        assert_eq!(frame.0, 3, "글자 수는 그대로");
+        assert_eq!(bytes, Some(7));
+    }
+
+    #[test]
+    fn wayland_context_detection_uses_frontend_name_then_window_id() {
+        let mut fronts = HashMap::new();
+        let mut wins = HashMap::new();
+        assert!(!is_wayland_context(&fronts, &wins, 1));
+        wins.insert(1, "unim-wayland".to_string());
+        assert!(is_wayland_context(&fronts, &wins, 1));
+        fronts.insert(2, "Wayland".to_string());
+        assert!(is_wayland_context(&fronts, &wins, 2));
+        fronts.insert(3, "GTK4".to_string());
+        wins.insert(3, "app".to_string());
+        assert!(!is_wayland_context(&fronts, &wins, 3));
+    }
+
+    /// 켜짐 = 설정 켜짐 + 교체 가능 프런트(IBus 호환 제외) + 제외 앱 아님(대소문자 무시).
+    #[test]
+    fn apply_snippet_host_gates_enabled() {
+        let mut config = Config::default();
+        config.engine.snippet.exclude_apps = vec!["Blocked-App".to_string()];
+
+        let e = new_daemon_engine(&config, "gtk4-test");
+        assert!(e.snippet_enabled(), "일반 컨텍스트는 켜짐");
+
+        let e = new_daemon_engine(&config, "ibus-firefox-3");
+        assert!(!e.snippet_enabled(), "IBus 호환은 교체 페이로드를 버리므로 끔");
+
+        let mut e = new_daemon_engine(&config, "blocked-app:win-1");
+        assert!(!e.snippet_enabled(), "제외 앱은 끔");
+
+        // 앱 전환(FocusIn 재판정): 같은 엔진이 제외 앱 ↔ 일반 앱을 오간다.
+        apply_snippet_host(&mut e, &config, "blocked-app:win-1");
+        assert!(!e.snippet_enabled());
+        apply_snippet_host(&mut e, &config, "other:win-2");
+        assert!(e.snippet_enabled());
+
+        config.engine.snippet.enabled = false;
+        apply_snippet_host(&mut e, &config, "other:win-2");
+        assert!(!e.snippet_enabled(), "설정 꺼짐");
+    }
+
+    /// 엔진이 재생성되는 FocusOut·Reset 경로는 꼬리를 비운다(커서 앞 글을 모른다).
+    #[test]
+    fn reset_capture_clears_snippet_tail() {
+        let config = Config::default();
+        let mut e = new_daemon_engine(&config, "gtk4-test");
+        e.set_input_category(unim::config::InputCategory::English);
+        e.press_key(KeyCode::A, ModifierState::default(), &config);
+        assert_eq!(e.snippet_tail(), "a");
+        reset_engine_and_capture_commit(&mut e, &config, true, false, "gtk4-test");
+        assert_eq!(e.snippet_tail(), "");
     }
 }

@@ -19,7 +19,7 @@
 
 import {
     ComboBox, LineEdit, Button, Switch, Slider, CheckBox,
-    ScrollView, StandardListView, Palette, ProgressIndicator
+    ScrollView, StandardListView, Palette, ProgressIndicator, TextEdit, ListView
 } from "std-widgets.slint";
 
 // ── 디자인 토큰(global) — 4px 그리드 기반 간격·폰트·radius 중앙화 ──
@@ -256,6 +256,194 @@ export struct AppRuleItem {
     category-index: int,
 }
 
+// ── 상용구 목록 한 줄 — Rust(snippet_ui)가 만든다 ──
+export struct SnippetRow {
+    abbr: string,
+    preview: string,
+    created: string,
+    updated: string,
+    // 규칙 위반·약어 겹침으로 매칭에서 빠지는 항목.
+    rejected: bool,
+}
+
+// ── 목록 머리글 칸: 누르면 그 열로 정렬, 같은 열을 다시 누르면 방향 반전 ──
+component SortHeader inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    in property <bool> descending;
+    callback clicked;
+    height: 28px;
+    background: ta.has-hover ? Palette.alternate-background : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Text {
+        x: 6px;
+        width: parent.width - 6px;
+        text: root.label + (root.active ? (root.descending ? " ▼" : " ▲") : "");
+        vertical-alignment: center;
+        overflow: elide;
+        font-size: Tokens.font-caption;
+        font-weight: 700;
+        color: Palette.foreground;
+    }
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+// ── 상용구 표: 머리글(정렬) + 키보드로 고르는 목록 ──
+// ↑↓ 이동, Home/End 처음·끝, Enter 내용 칸으로, Delete 삭제. 고른 행은 폼에 묶인다(Rust).
+component SnippetTable inherits Rectangle {
+    in property <[SnippetRow]> rows;
+    in property <int> selected;
+    in property <int> sort-key;
+    in property <bool> sort-desc;
+    callback select(int);
+    callback remove(int);
+    callback activate();
+    callback header-clicked(int);
+    property <length> row-h: 30px;
+    property <length> col-abbr: 96px;
+    property <length> col-date: 78px;
+    min-height: 300px;
+    max-height: 300px;
+    border-width: scope.has-focus ? 2px : 1px;
+    border-color: scope.has-focus ? Palette.accent-background : Palette.border;
+    border-radius: Tokens.radius-chip;
+    clip: true;
+    function reveal(i: int) {
+        if (i * root.row-h < -list.viewport-y) {
+            list.viewport-y = -i * root.row-h;
+        } else if ((i + 1) * root.row-h > -list.viewport-y + list.visible-height) {
+            list.viewport-y = list.visible-height - (i + 1) * root.row-h;
+        }
+    }
+    VerticalLayout {
+        padding: 1px;
+        // 머리글
+        HorizontalLayout {
+            height: 28px;
+            spacing: 0px;
+            SortHeader {
+                width: root.col-abbr;
+                label: @tr("약어");
+                active: root.sort-key == 0;
+                descending: root.sort-desc;
+                clicked => { root.header-clicked(0); }
+            }
+            SortHeader {
+                horizontal-stretch: 1;
+                label: @tr("내용");
+                active: root.sort-key == 1;
+                descending: root.sort-desc;
+                clicked => { root.header-clicked(1); }
+            }
+            SortHeader {
+                width: root.col-date;
+                label: @tr("등록일");
+                active: root.sort-key == 2;
+                descending: root.sort-desc;
+                clicked => { root.header-clicked(2); }
+            }
+            SortHeader {
+                width: root.col-date;
+                label: @tr("수정일");
+                active: root.sort-key == 3;
+                descending: root.sort-desc;
+                clicked => { root.header-clicked(3); }
+            }
+        }
+        Rectangle { height: 1px; background: Palette.border; }
+        scope := FocusScope {
+            accessible-role: AccessibleRole.list;
+            accessible-label: @tr("상용구 목록");
+            key-pressed(event) => {
+                if (event.text == Key.UpArrow) {
+                    if (root.rows.length > 0) {
+                        root.select(Math.max(0, root.selected - 1));
+                        root.reveal(Math.max(0, root.selected - 1));
+                    }
+                    accept
+                } else if (event.text == Key.DownArrow) {
+                    if (root.rows.length > 0) {
+                        root.select(Math.min(root.rows.length - 1, root.selected + 1));
+                        root.reveal(Math.min(root.rows.length - 1, root.selected + 1));
+                    }
+                    accept
+                } else if (event.text == Key.Home) {
+                    if (root.rows.length > 0) { root.select(0); root.reveal(0); }
+                    accept
+                } else if (event.text == Key.End) {
+                    if (root.rows.length > 0) { root.select(root.rows.length - 1); root.reveal(root.rows.length - 1); }
+                    accept
+                } else if (event.text == Key.Return) {
+                    if (root.selected >= 0) { root.activate(); }
+                    accept
+                } else if (event.text == Key.Delete) {
+                    if (root.selected >= 0) { root.remove(root.selected); }
+                    accept
+                } else {
+                    reject
+                }
+            }
+            list := ListView {
+                for row[i] in root.rows: Rectangle {
+                    height: root.row-h;
+                    background: i == root.selected
+                        ? Palette.accent-background
+                        : (i-ta.has-hover ? Palette.alternate-background : transparent);
+                    accessible-role: list-item;
+                    accessible-label: row.abbr + " " + row.preview;
+                    accessible-item-selected: i == root.selected;
+                    HorizontalLayout {
+                        padding-left: 6px;
+                        Text {
+                            width: root.col-abbr - 6px;
+                            text: (row.rejected ? "⚠ " : "") + row.abbr;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            font-size: Tokens.font-body;
+                            font-weight: 600;
+                            color: i == root.selected
+                                ? Palette.accent-foreground
+                                : (row.rejected ? (Tokens.is-dark ? #ff8a8a : #c42b1c) : Palette.foreground);
+                        }
+                        Text {
+                            horizontal-stretch: 1;
+                            text: row.preview;
+                            vertical-alignment: center;
+                            overflow: elide;
+                            font-size: Tokens.font-body;
+                            color: i == root.selected ? Palette.accent-foreground : Palette.foreground;
+                        }
+                        Text {
+                            width: root.col-date;
+                            text: row.created;
+                            vertical-alignment: center;
+                            font-size: Tokens.font-caption;
+                            color: i == root.selected ? Palette.accent-foreground : Tokens.caption-color;
+                        }
+                        Text {
+                            width: root.col-date;
+                            text: row.updated;
+                            vertical-alignment: center;
+                            font-size: Tokens.font-caption;
+                            color: i == root.selected ? Palette.accent-foreground : Tokens.caption-color;
+                        }
+                    }
+                    i-ta := TouchArea {
+                        clicked => {
+                            scope.focus();
+                            root.select(i);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ── Rust(main.rs)에서 설정하는 사용자 문자열의 번역 창구 ──
 // Slint 의 @tr 은 .slint 안에서만 동작하므로, Rust 가 상태바·콤보 옵션·목록
 // 포맷에 쓰는 문자열을 이 전역의 프로퍼티/함수로 노출해 같은 번들 번역
@@ -395,6 +583,43 @@ export global Tr {
     // 인식하지 못해 미지원(단일 키만 유효)이다. main.rs 가 시작 시 플랫폼에 따라
     // 설정한다 — Windows 는 예시·문구에서 조합 표기를 뺀다(기본 true = Linux 기준).
     in property <bool> combo-trigger-supported: true;
+    // ── 상용구 ──
+    out property <string> sn-added: @tr("상용구를 추가했습니다.");
+    out property <string> sn-saved: @tr("상용구를 저장했습니다.");
+    out property <string> sn-overwritten: @tr("같은 약어의 내용을 바꿨습니다.");
+    out property <string> sn-removed: @tr("상용구를 삭제했습니다.");
+    out property <string> sn-gone: @tr("그 사이 상용구가 바뀌어 작업하지 않았습니다. 목록을 새로 읽었습니다.");
+    out property <string> sn-quarantined: @tr("읽을 수 없던 파일을 보관하고 새로 시작했습니다.");
+    out property <string> sn-err-abbr-short: @tr("약어는 2자 이상이어야 합니다.");
+    out property <string> sn-err-abbr-long: @tr("약어는 32자 이하여야 합니다.");
+    out property <string> sn-err-abbr-dot: @tr("약어에 '.' 을 쓸 수 없습니다.");
+    out property <string> sn-err-abbr-space: @tr("약어에 공백·제어 문자를 쓸 수 없습니다.");
+    out property <string> sn-err-text-empty: @tr("내용을 입력하세요.");
+    out property <string> sn-err-text-long: @tr("내용은 10000자 이하여야 합니다.");
+    out property <string> sn-err-dup: @tr("같은 약어가 이미 있습니다.");
+    out property <string> sn-err-notfound: @tr("약어를 찾을 수 없습니다.");
+    out property <string> sn-err-trigger: @tr("트리거는 공백·글자·숫자가 아닌 1~4자여야 합니다. 예: ..");
+    out property <string> sn-exclude-added: @tr("제외할 앱을 추가했습니다.");
+    out property <string> sn-exclude-removed: @tr("제외 목록에서 뺐습니다.");
+    out property <string> sn-exclude-dup: @tr("이미 제외 목록에 있는 앱입니다.");
+    out property <string> sn-corrupt-title: @tr("상용구 파일을 읽을 수 없습니다");
+    out property <string> sn-readonly-hint: @tr("파일을 건드리지 않았습니다. 이 앱에서는 추가·수정·삭제·가져오기가 막혀 있습니다.");
+    out property <string> sn-path-empty: @tr("파일 경로를 입력하세요.");
+    out property <string> sn-export-exists: @tr("이미 있는 파일입니다. 다른 이름을 쓰세요.");
+    out property <string> sn-import-too-big: @tr("파일이 너무 큽니다(8 MiB 초과).");
+    out property <string> sn-import-not-utf8: @tr("UTF-8 텍스트 파일이 아닙니다.");
+    out property <string> sn-reg-overwrite-ask: @tr("같은 약어가 이미 있습니다. 새 내용으로 바꿀까요?");
+    out property <string> sn-reg-saved: @tr("등록했습니다.");
+    public pure function sn-count(n: int) -> string { @tr("상용구 {}개", n) }
+    public pure function sn-count-shown(shown: int, total: int) -> string { @tr("상용구 {}개 중 {}개 표시", total, shown) }
+    public pure function sn-warn-rejected(n: int) -> string { @tr("⚠ 규칙에 맞지 않거나 약어가 겹쳐 쓰이지 않는 항목이 {}개 있습니다. 목록의 ⚠ 표시를 확인하세요.", n) }
+    public pure function sn-corrupt-text(path: string) -> string { @tr("파일이 깨졌거나 더 새 버전의 형식입니다. 상용구가 사라지지 않도록 저장을 막았습니다.\n{}", path) }
+    public pure function sn-keys-invalid(keys: string) -> string { @tr("잘못된 상용구 단축키(저장 안 됨): {} — 예: Ctrl+Alt+S, Shift+Backspace", keys) }
+    public pure function sn-import-result(added: int, updated: int, skipped: int, unchanged: int, invalid: int, bad-lines: int) -> string {
+        @tr("가져왔습니다 — 추가 {}, 덮어씀 {}, 건너뜀 {}, 변동 없음 {}, 규칙 위반 {}, 줄 오류 {}", added, updated, skipped, unchanged, invalid, bad-lines)
+    }
+    public pure function sn-export-done(n: int, path: string) -> string { @tr("{}개를 내보냈습니다: {}", n, path) }
+    public pure function sn-io-error(why: string) -> string { @tr("파일 작업 실패: {}", why) }
     // 인자를 받는 포맷 문자열
     public pure function save-failed(err: string) -> string { @tr("저장 실패: {}", err) }
     public pure function strength-applied(name: string) -> string { @tr("{} 강도를 적용했습니다.", name) }
@@ -621,6 +846,44 @@ export component SettingsWindow inherits Window {
     in-out property <string> hanja-corrupt-text;
     in-out property <bool> hanja-can-quarantine: false;
 
+    // ── 상용구 (engine.snippet + snippets.toml) ──
+    in-out property <bool> snippet-enabled: true;
+    in-out property <string> snippet-trigger;
+    in-out property <string> snippet-register-keys;
+    in-out property <string> snippet-undo-keys;
+    // 칸 아래 오류 문구(비면 숨김). 오류가 있으면 그 칸의 값은 저장하지 않는다(마지막 저장값 유지).
+    in-out property <string> snippet-trigger-error;
+    in-out property <string> snippet-register-error;
+    in-out property <string> snippet-undo-error;
+    in-out property <[StandardListViewItem]> snippet-exclude-model;
+    in-out property <int> snippet-exclude-selected: -1;
+    in-out property <string> snippet-exclude-new;
+    // 목록·정렬·검색. 모델은 Rust 가 제자리에서 맞춘다(스크롤 위치 유지).
+    in-out property <[SnippetRow]> snippet-rows;
+    in-out property <int> snippet-selected: -1;
+    in-out property <string> snippet-query;
+    // 정렬 열: 0=약어 1=내용 2=등록일 3=수정일.
+    in-out property <int> snippet-sort-key: 0;
+    in-out property <bool> snippet-sort-desc: false;
+    in-out property <string> snippet-count-text;
+    in-out property <string> snippet-warn-text;
+    // 폼
+    in-out property <string> snippet-abbr;
+    in-out property <string> snippet-text;
+    in-out property <bool> snippet-editing: false;
+    in-out property <string> snippet-msg;
+    in-out property <int> snippet-msg-kind: 0;
+    in-out property <bool> snippet-can-add: false;
+    in-out property <bool> snippet-can-save: false;
+    // 파일을 읽을 수 없을 때(읽기 전용)
+    in-out property <bool> snippet-corrupt: false;
+    in-out property <string> snippet-corrupt-text;
+    in-out property <bool> snippet-can-quarantine: false;
+    // 가져오기·내보내기(경로 칸 방식 — 파일 선택 창 의존성을 두지 않는다)
+    in-out property <string> snippet-io-path;
+    in-out property <bool> snippet-import-overwrite: false;
+    in-out property <string> snippet-io-result;
+
     in-out property <string> status-text;
 
     // ── I6: 파괴적 작업 확인 다이얼로그 (WCAG 3.3.4) ──
@@ -658,6 +921,22 @@ export component SettingsWindow inherits Window {
     callback hanja-quarantine();
     callback blacklist-quarantine();
     callback userdict-quarantine();
+    // 상용구: 설정(켜기·트리거·단축키) 변경, 제외 앱 추가/삭제, 목록 조작.
+    callback snippet-config-changed();
+    callback snippet-exclude-add();
+    callback snippet-exclude-remove(int);
+    callback snippet-query-edited();
+    callback snippet-sort-header(int);
+    callback snippet-sort-changed();
+    callback snippet-select(int);
+    callback snippet-form-edited();
+    callback snippet-new-form();
+    callback snippet-add();
+    callback snippet-save-edit();
+    callback snippet-remove(int);
+    callback snippet-quarantine();
+    callback snippet-import();
+    callback snippet-export();
     // I6: 토스트의 '되돌리기' 클릭 → 마지막 삭제 스냅샷 복원.
     callback undo-restore();
     // 오타 교정 강도 프리셋(0=보수적, 1=표준, 2=적극적) 일괄 적용.
@@ -676,7 +955,8 @@ export component SettingsWindow inherits Window {
     // 경로 해석·언어 선택·실패 안내는 전부 Rust(platform::open_help) 책임.
     callback open-help();
 
-    // 현재 페이지(0=일반, 1=오타 교정, 2=억제 단어, 3=자동 교정 사전, 4=한자 사용자 사전, 5=알림)
+    // 현재 페이지: 0=자판 1=입력 동작 2=키·전환 3=접근성 4=오타 교정 5=억제 단어 6=자동 교정 사전
+    // 7=한자 사용자 사전 8=알림 9=상용구 10=음성 입력(지원 환경만). 위 ↑↓ 이동 순서와 같다.
     property <int> current-page: 0;
     // 오타 교정 '고급' 접이식 상태(progressive disclosure). Rust 미노출 UI 상태.
     property <bool> atf-advanced-expanded: false;
@@ -804,8 +1084,8 @@ export component SettingsWindow inherits Window {
                             content-scroll.viewport-y = 0;
                             accept
                         } else if event.text == Key.DownArrow {
-                            // 음성 입력(9)은 지원 환경에서만 사이드바에 있다 — 없으면 알림(8)이 끝.
-                            root.current-page = Math.min(root.voice-supported ? 9 : 8, root.current-page + 1);
+                            // 음성 입력(10)은 지원 환경에서만 사이드바에 있다 — 없으면 상용구(9)가 끝.
+                            root.current-page = Math.min(root.voice-supported ? 10 : 9, root.current-page + 1);
                             content-scroll.viewport-y = 0;
                             accept
                         } else {
@@ -880,11 +1160,17 @@ export component SettingsWindow inherits Window {
                                 focused: root.current-page == 8 && nav-scope.has-focus;
                                 clicked => { root.current-page = 8; content-scroll.viewport-y = 0; }
                             }
-                            if root.voice-supported: NavItem {
-                                label: @tr("음성 입력");
+                            NavItem {
+                                label: @tr("상용구");
                                 selected: root.current-page == 9;
                                 focused: root.current-page == 9 && nav-scope.has-focus;
                                 clicked => { root.current-page = 9; content-scroll.viewport-y = 0; }
+                            }
+                            if root.voice-supported: NavItem {
+                                label: @tr("음성 입력");
+                                selected: root.current-page == 10;
+                                focused: root.current-page == 10 && nav-scope.has-focus;
+                                clicked => { root.current-page = 10; content-scroll.viewport-y = 0; }
                             }
                         }
                         // 스페이서 — 아래 [도움말] 을 사이드바 바닥에 고정한다.
@@ -1263,8 +1549,347 @@ export component SettingsWindow inherits Window {
                         }
                     }
 
+                    // ── 페이지 9: 상용구 ──
+                    // 설정 카드(검색 대상) → 앱 제외 → 파일 상태 → 폼 → 목록 → 가져오기·내보내기.
+                    // 폼·목록·가져오기는 한 레이아웃에 둬 목록에서 Enter 로 내용 칸으로 포커스를 옮긴다.
+                    // 규칙: 약어 2~32자(공백·'.' 불가), 내용 1~10000자. 변경 즉시 저장.
+                    if root.current-page == 9 && Search.query == "": Text {
+                        text: @tr("약어를 등록해 두고, 약어 뒤에 트리거(기본 ..)를 치면 약어를 등록한 내용으로 바꿉니다. 변경 즉시 적용됩니다.");
+                        font-size: Tokens.font-caption;
+                        wrap: word-wrap;
+                        color: Tokens.caption-color;
+                    }
+                    if (root.current-page == 9 || Search.query != ""): Card {
+                        title: @tr("상용구");
+                        SettingRow {
+                            title: @tr("상용구 켜기");
+                            description: @tr("끄면 상용구 확장·되돌리기·등록 단축키가 모두 앱으로 그대로 전달됩니다. 비밀번호 칸에서는 켜져 있어도 동작하지 않습니다.");
+                            Switch {
+                                checked <=> root.snippet-enabled;
+                                accessible-label: @tr("상용구 켜기");
+                                toggled => { root.snippet-config-changed(); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("상용구 트리거");
+                            description: @tr("약어 바로 뒤에 치면 상용구로 바꾸는 1~4자 기호입니다(기본 ..). 글자·숫자·공백은 쓸 수 없습니다.");
+                            LineEdit {
+                                min-width: 120px;
+                                text <=> root.snippet-trigger;
+                                placeholder-text: "..";
+                                accessible-label: @tr("상용구 트리거");
+                                edited => { root.snippet-config-changed(); }
+                            }
+                        }
+                        if root.snippet-trigger-error != "" && Search.query == "": Text {
+                            text: root.snippet-trigger-error;
+                            font-size: Tokens.font-caption;
+                            wrap: word-wrap;
+                            color: Tokens.is-dark ? #ff8a8a : #c42b1c;
+                            accessible-role: text;
+                        }
+                        SettingRow {
+                            title: @tr("상용구 등록 단축키");
+                            description: @tr("선택한 글을 약어로 등록하는 창을 엽니다(기본 Ctrl+Alt+S). 쉼표로 여러 개를 쓸 수 있고, 비워 두면 쓰지 않습니다.");
+                            LineEdit {
+                                min-width: 220px;
+                                text <=> root.snippet-register-keys;
+                                placeholder-text: @tr("예: Ctrl+Alt+S");
+                                accessible-label: @tr("상용구 등록 단축키");
+                                edited => { root.snippet-config-changed(); }
+                            }
+                        }
+                        if root.snippet-register-error != "" && Search.query == "": Text {
+                            text: root.snippet-register-error;
+                            font-size: Tokens.font-caption;
+                            wrap: word-wrap;
+                            color: Tokens.is-dark ? #ff8a8a : #c42b1c;
+                            accessible-role: text;
+                        }
+                        SettingRow {
+                            title: @tr("상용구 되돌리기 단축키");
+                            description: @tr("상용구로 바뀐 직후 누르면 약어와 트리거로 되돌립니다(기본 Shift+Backspace). 다른 키를 치면 되돌리기는 끝납니다.");
+                            LineEdit {
+                                min-width: 220px;
+                                text <=> root.snippet-undo-keys;
+                                placeholder-text: @tr("예: Shift+Backspace");
+                                accessible-label: @tr("상용구 되돌리기 단축키");
+                                edited => { root.snippet-config-changed(); }
+                            }
+                        }
+                        if root.snippet-undo-error != "" && Search.query == "": Text {
+                            text: root.snippet-undo-error;
+                            font-size: Tokens.font-caption;
+                            wrap: word-wrap;
+                            color: Tokens.is-dark ? #ff8a8a : #c42b1c;
+                            accessible-role: text;
+                        }
+                    }
+                    if (root.current-page == 9 || Search.query != ""): Card {
+                        title: @tr("상용구를 쓰지 않을 앱");
+                        SettingRow {
+                            title: @tr("상용구 제외 앱");
+                            description: @tr("앱 ID 또는 실행 파일 이름(대소문자 무시, 정확히 일치)을 넣으면 그 앱에서는 상용구로 바꾸지 않습니다. 등록 단축키는 그대로 동작합니다.");
+                            HorizontalLayout {
+                                spacing: Tokens.space-2;
+                                LineEdit {
+                                    min-width: 180px;
+                                    text <=> root.snippet-exclude-new;
+                                    placeholder-text: @tr("앱 ID·파일 이름");
+                                    accessible-label: @tr("제외할 앱");
+                                    accepted => { root.snippet-exclude-add(); }
+                                }
+                                Button {
+                                    text: @tr("추가");
+                                    enabled: root.snippet-exclude-new != "";
+                                    clicked => { root.snippet-exclude-add(); }
+                                }
+                            }
+                        }
+                        if Search.query == "" && root.snippet-exclude-model.length > 0: StandardListView {
+                            min-height: 100px;
+                            model: root.snippet-exclude-model;
+                            current-item <=> root.snippet-exclude-selected;
+                        }
+                        if Search.query == "" && root.snippet-exclude-model.length > 0: Rectangle { height: Tokens.space-2; }
+                        if Search.query == "" && root.snippet-exclude-model.length > 0: HorizontalLayout {
+                            alignment: end;
+                            Button {
+                                text: @tr("선택 삭제");
+                                enabled: root.snippet-exclude-selected >= 0;
+                                clicked => { root.snippet-exclude-remove(root.snippet-exclude-selected); }
+                            }
+                        }
+                    }
+                    if root.current-page == 9 && Search.query == "" && root.snippet-corrupt: Card {
+                        title: Tr.sn-corrupt-title;
+                        Text {
+                            text: root.snippet-corrupt-text;
+                            font-size: Tokens.font-body;
+                            wrap: word-wrap;
+                            color: Tokens.is-dark ? #ff8a8a : #c42b1c;
+                        }
+                        Text {
+                            text: Tr.sn-readonly-hint;
+                            font-size: Tokens.font-caption;
+                            wrap: word-wrap;
+                            color: Tokens.caption-color;
+                        }
+                        if root.snippet-can-quarantine: Rectangle { height: Tokens.space-2; }
+                        if root.snippet-can-quarantine: HorizontalLayout {
+                            alignment: end;
+                            Button {
+                                text: @tr("보관하고 새로 시작");
+                                accessible-label: @tr("읽을 수 없는 파일을 보관하고 새로 시작");
+                                primary: true;
+                                clicked => { root.snippet-quarantine(); }
+                            }
+                        }
+                    }
+                    if root.current-page == 9 && Search.query == "": VerticalLayout {
+                        spacing: Tokens.space-4;
+                        // ── 추가·수정 폼 ──
+                        // 약어 칸 Enter → 내용 칸, Ctrl+Enter → 저장(추가 또는 고친 내용 저장).
+                        Card {
+                            title: root.snippet-editing ? @tr("상용구 수정") : @tr("상용구 추가");
+                            snippet-form := FocusScope {
+                                height: snippet-form-vl.preferred-height;
+                                key-pressed(event) => {
+                                    if (event.text == Key.Return && event.modifiers.control) {
+                                        if (root.snippet-editing && root.snippet-can-save) {
+                                            root.snippet-save-edit();
+                                        } else if (!root.snippet-editing && root.snippet-can-add) {
+                                            root.snippet-add();
+                                            snippet-abbr-edit.focus();
+                                        }
+                                        accept
+                                    } else {
+                                        reject
+                                    }
+                                }
+                                snippet-form-vl := VerticalLayout {
+                                    spacing: Tokens.space-2;
+                                    SettingRow {
+                                        title: @tr("약어");
+                                        description: @tr("2~32자. 공백과 '.' 은 쓸 수 없습니다. 예: 주소");
+                                        snippet-abbr-edit := LineEdit {
+                                            min-width: 260px;
+                                            text <=> root.snippet-abbr;
+                                            placeholder-text: @tr("약어");
+                                            enabled: !root.snippet-corrupt;
+                                            accessible-label: @tr("약어");
+                                            edited => { root.snippet-form-edited(); }
+                                            accepted => { snippet-text-edit.focus(); }
+                                        }
+                                    }
+                                    Text {
+                                        text: @tr("내용 (1~10000자, 줄바꿈 가능)");
+                                        font-size: Tokens.font-body;
+                                        font-weight: 500;
+                                        color: Palette.foreground;
+                                    }
+                                    snippet-text-edit := TextEdit {
+                                        height: 120px;
+                                        text <=> root.snippet-text;
+                                        enabled: !root.snippet-corrupt;
+                                        wrap: word-wrap;
+                                        accessible-label: @tr("상용구 내용");
+                                        edited => { root.snippet-form-edited(); }
+                                    }
+                                    // 실시간 검증 메시지 — 높이를 예약해 입력 중 레이아웃이 흔들리지 않게 한다.
+                                    Text {
+                                        text: root.snippet-msg;
+                                        min-height: 22px;
+                                        font-size: Tokens.font-body;
+                                        wrap: word-wrap;
+                                        color: root.snippet-msg-kind == 2
+                                            ? (Tokens.is-dark ? #ff8a8a : #c42b1c)
+                                            : Tokens.caption-color;
+                                        accessible-role: text;
+                                    }
+                                    HorizontalLayout {
+                                        spacing: Tokens.space-2;
+                                        alignment: end;
+                                        Button {
+                                            text: @tr("새로 입력");
+                                            enabled: root.snippet-editing || root.snippet-abbr != "" || root.snippet-text != "";
+                                            clicked => {
+                                                root.snippet-new-form();
+                                                snippet-abbr-edit.focus();
+                                            }
+                                        }
+                                        Button {
+                                            text: @tr("고친 내용 저장");
+                                            enabled: root.snippet-editing && root.snippet-can-save;
+                                            clicked => { root.snippet-save-edit(); }
+                                        }
+                                        Button {
+                                            text: @tr("추가");
+                                            primary: true;
+                                            enabled: root.snippet-can-add;
+                                            clicked => {
+                                                root.snippet-add();
+                                                snippet-abbr-edit.focus();
+                                            }
+                                        }
+                                    }
+                                    Text {
+                                        text: @tr("Ctrl+Enter 로 추가·저장합니다.");
+                                        font-size: Tokens.font-caption;
+                                        color: Tokens.caption-color;
+                                    }
+                                }
+                            }
+                        }
+                        // ── 목록 ──
+                        Card {
+                            title: root.snippet-count-text;
+                            if root.snippet-warn-text != "": Text {
+                                text: root.snippet-warn-text;
+                                font-size: Tokens.font-caption;
+                                wrap: word-wrap;
+                                color: Tokens.is-dark ? #ffd27a : #8a5a00;
+                                accessible-role: text;
+                            }
+                            HorizontalLayout {
+                                spacing: Tokens.space-2;
+                                LineEdit {
+                                    horizontal-stretch: 1;
+                                    text <=> root.snippet-query;
+                                    placeholder-text: @tr("약어·내용 검색");
+                                    accessible-label: @tr("상용구 검색");
+                                    edited => { root.snippet-query-edited(); }
+                                }
+                                ComboBox {
+                                    width: 110px;
+                                    model: [@tr("약어"), @tr("내용"), @tr("등록일"), @tr("수정일")];
+                                    current-index <=> root.snippet-sort-key;
+                                    accessible-label: @tr("정렬 기준");
+                                    selected => { root.snippet-sort-changed(); }
+                                }
+                                Button {
+                                    text: root.snippet-sort-desc ? @tr("내림차순 ▼") : @tr("오름차순 ▲");
+                                    accessible-label: @tr("정렬 방향 바꾸기");
+                                    clicked => {
+                                        root.snippet-sort-desc = !root.snippet-sort-desc;
+                                        root.snippet-sort-changed();
+                                    }
+                                }
+                            }
+                            SnippetTable {
+                                rows: root.snippet-rows;
+                                selected: root.snippet-selected;
+                                sort-key: root.snippet-sort-key;
+                                sort-desc: root.snippet-sort-desc;
+                                select(i) => { root.snippet-select(i); }
+                                remove(i) => { root.snippet-remove(i); }
+                                activate => { snippet-text-edit.focus(); }
+                                header-clicked(k) => { root.snippet-sort-header(k); }
+                            }
+                            Rectangle { height: Tokens.space-2; }
+                            HorizontalLayout {
+                                alignment: end;
+                                Button {
+                                    text: @tr("선택 삭제");
+                                    enabled: root.snippet-selected >= 0 && !root.snippet-corrupt;
+                                    accessible-label: @tr("선택한 상용구 삭제");
+                                    clicked => { root.snippet-remove(root.snippet-selected); }
+                                }
+                            }
+                        }
+                        // ── 가져오기·내보내기 ──
+                        Card {
+                            title: @tr("가져오기·내보내기");
+                            Text {
+                                text: @tr("탭으로 나눈 텍스트(TSV) 파일입니다. 한 줄에 `약어`, 탭, `내용` 이고 내용의 \\ · 탭 · 줄바꿈은 \\\\ · \\t · \\n 으로 적습니다.");
+                                font-size: Tokens.font-caption;
+                                wrap: word-wrap;
+                                color: Tokens.caption-color;
+                            }
+                            SettingRow {
+                                title: @tr("파일 경로");
+                                description: @tr("가져올 파일 또는 내보낼 새 파일의 경로입니다. 내보내기는 이미 있는 파일을 덮어쓰지 않습니다.");
+                                LineEdit {
+                                    min-width: 260px;
+                                    text <=> root.snippet-io-path;
+                                    accessible-label: @tr("가져오기·내보내기 파일 경로");
+                                }
+                            }
+                            SettingRow {
+                                title: @tr("같은 약어는 덮어쓰기");
+                                description: @tr("끄면 같은 약어가 이미 있을 때 건너뜁니다. 켜면 가져온 내용으로 바꿉니다.");
+                                Switch {
+                                    checked <=> root.snippet-import-overwrite;
+                                    accessible-label: @tr("같은 약어는 덮어쓰기");
+                                }
+                            }
+                            if root.snippet-io-result != "": Text {
+                                text: root.snippet-io-result;
+                                font-size: Tokens.font-body;
+                                wrap: word-wrap;
+                                color: Palette.foreground;
+                                accessible-role: text;
+                            }
+                            Rectangle { height: Tokens.space-2; }
+                            HorizontalLayout {
+                                spacing: Tokens.space-2;
+                                alignment: end;
+                                Button {
+                                    text: @tr("내보내기");
+                                    clicked => { root.snippet-export(); }
+                                }
+                                Button {
+                                    text: @tr("가져오기");
+                                    enabled: !root.snippet-corrupt;
+                                    primary: true;
+                                    clicked => { root.snippet-import(); }
+                                }
+                            }
+                        }
+                    }
+
                     // ── 페이지 9: 음성 입력 (voice-supported 일 때만 사이드바에 표시, 맨 끝) ──
-                    if (root.current-page == 9 || Search.query != "") && root.voice-supported: Card {
+                    if (root.current-page == 10 || Search.query != "") && root.voice-supported: Card {
                         title: @tr("음성 입력");
                         if Search.query == "": Text {
                             text: @tr("지정한 키를 누르면 음성 입력을 켜거나 끕니다. 비워 두면 사용하지 않습니다. Ctrl+Shift+Insert 처럼 수정자 조합도 쓸 수 있으며, 한글·영문 모드와 관계없이 동작하고 이 키는 앱으로 전달되지 않습니다.");
@@ -2918,6 +3543,138 @@ export component SettingsWindow inherits Window {
                         root.undo-restore();
                     }
                 }
+            }
+        }
+    }
+}
+
+// ── 상용구 등록 창(`unim-settings --snippet-add`) ──
+// 입력기가 등록 단축키에서 띄우는 작은 창. 선택 글이 있으면 Rust 가 약어 칸에 채우고
+// 내용 칸으로 포커스를 옮긴다. Enter(약어 칸) → 내용 칸, Ctrl+Enter → 저장, Esc → 닫기.
+// 저장·검사·덮어쓰기 확인은 전부 Rust(snippet_ui)가 한다.
+export component SnippetAddWindow inherits Window {
+    title: @tr("상용구 등록");
+    icon: @image-url("app-icon.png");
+    in property <string> ui-font-family: "Malgun Gothic";
+    default-font-family: root.ui-font-family;
+    default-font-size: 14px;
+    preferred-width: 460px;
+    preferred-height: 400px;
+    min-width: 380px;
+    min-height: 360px;
+    always-on-top: true;
+    background: Palette.background;
+
+    in-out property <string> abbr;
+    in-out property <string> content;
+    in-out property <string> msg;
+    in-out property <bool> msg-error: false;
+    // 같은 약어가 있어 덮어쓸지 묻는 중. 참이면 입력 칸을 잠그고 [바꾸기]·[취소] 를 보인다.
+    in-out property <bool> confirm-overwrite: false;
+    in-out property <bool> read-only: false;
+    callback save();
+    callback overwrite();
+    callback cancel-confirm();
+    callback edited();
+    callback close();
+    public function focus-abbr() { abbr-edit.focus(); }
+    public function focus-text() { text-edit.focus(); }
+
+    FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                if (root.confirm-overwrite) {
+                    root.cancel-confirm();
+                } else {
+                    root.close();
+                }
+                accept
+            } else if (event.text == Key.Return && event.modifiers.control) {
+                if (root.confirm-overwrite) {
+                    root.overwrite();
+                } else {
+                    root.save();
+                }
+                accept
+            } else {
+                reject
+            }
+        }
+        VerticalLayout {
+            padding: Tokens.space-4;
+            spacing: Tokens.space-2;
+            Text {
+                text: @tr("약어를 치고 트리거(기본 ..)를 이어 치면 아래 내용으로 바뀝니다.");
+                font-size: Tokens.font-caption;
+                wrap: word-wrap;
+                color: Tokens.caption-color;
+            }
+            Text {
+                text: @tr("약어 (2~32자, 공백·'.' 불가)");
+                font-size: Tokens.font-body;
+                font-weight: 500;
+                color: Palette.foreground;
+            }
+            abbr-edit := LineEdit {
+                text <=> root.abbr;
+                placeholder-text: @tr("약어");
+                enabled: !root.read-only && !root.confirm-overwrite;
+                accessible-label: @tr("약어");
+                edited => { root.edited(); }
+                accepted => { text-edit.focus(); }
+            }
+            Text {
+                text: @tr("내용 (1~10000자, 줄바꿈 가능)");
+                font-size: Tokens.font-body;
+                font-weight: 500;
+                color: Palette.foreground;
+            }
+            text-edit := TextEdit {
+                vertical-stretch: 1;
+                min-height: 100px;
+                text <=> root.content;
+                wrap: word-wrap;
+                enabled: !root.read-only && !root.confirm-overwrite;
+                accessible-label: @tr("상용구 내용");
+                edited => { root.edited(); }
+            }
+            Text {
+                text: root.confirm-overwrite ? Tr.sn-reg-overwrite-ask : root.msg;
+                min-height: 22px;
+                font-size: Tokens.font-body;
+                wrap: word-wrap;
+                color: (root.msg-error && !root.confirm-overwrite)
+                    ? (Tokens.is-dark ? #ff8a8a : #c42b1c)
+                    : Palette.foreground;
+                accessible-role: text;
+            }
+            HorizontalLayout {
+                spacing: Tokens.space-2;
+                alignment: end;
+                if !root.confirm-overwrite: Button {
+                    text: @tr("취소");
+                    clicked => { root.close(); }
+                }
+                if !root.confirm-overwrite: Button {
+                    text: @tr("저장");
+                    primary: true;
+                    enabled: !root.read-only;
+                    clicked => { root.save(); }
+                }
+                if root.confirm-overwrite: Button {
+                    text: @tr("취소");
+                    clicked => { root.cancel-confirm(); }
+                }
+                if root.confirm-overwrite: Button {
+                    text: @tr("바꾸기");
+                    primary: true;
+                    clicked => { root.overwrite(); }
+                }
+            }
+            Text {
+                text: @tr("Ctrl+Enter 저장 · Esc 닫기");
+                font-size: Tokens.font-caption;
+                color: Tokens.caption-color;
             }
         }
     }

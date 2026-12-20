@@ -44,6 +44,8 @@ impl InputEngine {
             //   - 목적 통지보다 먼저 온 surrounding(선택 스냅샷) 잔류 제거
             //   - 팝업이 열려 있으면 재커밋 없이 닫는다(비번 필드에 원문 재삽입 금지)
             self.recent_clear();
+            // 상용구 꼬리·되돌리기 대상도 버린다 — 키 없이 일반 칸으로 돌아와도 남지 않게.
+            self.snippet_reset();
             self.surrounding_text.clear();
             self.surrounding_cursor = 0;
             self.surrounding_anchor = 0;

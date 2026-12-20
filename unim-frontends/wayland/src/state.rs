@@ -43,7 +43,7 @@ use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
     zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
 };
 
-use crate::dbus_client::{DbusRequest, DbusResponse};
+use crate::dbus_client::{DbusRequest, DbusResponse, PopupEvent};
 use crate::keymap::KeymapHandler;
 use crate::repeat::{PressState, RepeatInfo, RepeatTimer};
 
@@ -123,6 +123,9 @@ pub struct AppState {
     v1_sent_purpose: Option<u32>,
     v1_sent_surrounding: Option<(String, u32, u32)>,
 
+    /// D-Bus 스레드가 보낸 팝업·교체 이벤트(`set_popup_rx` 로 채운다).
+    popup_rx: Option<std_mpsc::Receiver<PopupEvent>>,
+
     // 종료 플래그
     pub should_exit: bool,
 }
@@ -164,9 +167,78 @@ impl AppState {
             context_path,
             v1_sent_purpose: None,
             v1_sent_surrounding: None,
+            popup_rx: None,
             should_exit: false,
         }
     }
+
+    /// 메인 루프가 만든 팝업·교체 이벤트 수신기를 넘겨받는다.
+    pub fn set_popup_rx(&mut self, rx: std_mpsc::Receiver<PopupEvent>) {
+        self.popup_rx = Some(rx);
+    }
+
+    /// 쌓인 팝업·교체 이벤트를 처리한다. 메인 루프와 키 처리(키 응답 직후·다음 키 전)에서 부른다 —
+    /// 한 번의 디스패치에 여러 키가 몰려도 교체가 다음 키보다 먼저 적용되게.
+    pub fn drain_popup_events(&mut self) {
+        let Some(rx) = self.popup_rx.take() else {
+            return;
+        };
+        while let Ok(popup_event) = rx.try_recv() {
+            match popup_event {
+                PopupEvent::ShowHanja { .. } => {
+                    // Standalone 모드: unim-gui-gtk 가 팝업 전담 — 자체 surface 표시 없음
+                }
+                PopupEvent::ShowSpecial { .. } => {
+                    // Standalone 모드: unim-gui-gtk 가 팝업 전담 — 자체 surface 표시 없음
+                }
+                PopupEvent::ShowEmoji { .. } => {
+                    // Standalone 모드: unim-gui-gtk / GNOME extension 이 팝업 전담
+                }
+                PopupEvent::Hide => {
+                    // Standalone 모드: unim-gui-gtk 가 팝업 숨김 전담
+                }
+                PopupEvent::AutoTypeFix {
+                    delete_chars,
+                    commit_text,
+                    preedit_text,
+                } => {
+                    unim_log!(
+                        "WAYLAND",
+                        "AutoTypeFix 적용: delete={}, commit={}자, preedit={}자",
+                        delete_chars,
+                        commit_text.chars().count(),
+                        preedit_text.chars().count()
+                    );
+                    self.apply_auto_typefix(delete_chars, &commit_text, &preedit_text);
+                }
+                PopupEvent::SnippetReplace {
+                    delete_bytes,
+                    commit_text,
+                    preedit_text,
+                } => {
+                    unim_log!(
+                        "WAYLAND",
+                        "상용구 교체 적용: delete_bytes={}, commit={}자, preedit={}자",
+                        delete_bytes,
+                        commit_text.chars().count(),
+                        preedit_text.chars().count()
+                    );
+                    self.apply_auto_typefix_bytes(delete_bytes, &commit_text, &preedit_text);
+                }
+                PopupEvent::Navigate { .. } => {
+                    // Standalone 모드: unim-gui-gtk 가 팝업 내비게이션 전담
+                }
+                PopupEvent::HanjaBookmarkChanged { .. } => {
+                    // Standalone 모드: unim-gui-gtk 가 한자 즐겨찾기 전담
+                }
+                PopupEvent::HanjaCandidatesReordered { .. } => {
+                    // Standalone 모드: unim-gui-gtk 가 한자 후보 재정렬 전담
+                }
+            }
+        }
+        self.popup_rx = Some(rx);
+    }
+
 
     /// 입력 방식 셋업: input_method + keyboard_grab + virtual_keyboard 생성
     pub fn setup(&mut self, qh: &QueueHandle<Self>) -> bool {
@@ -231,6 +303,9 @@ impl AppState {
 
         /* 한자 키도 엔진이 ProcessKey로 처리 */
 
+        // 앞 키의 교체가 아직 남아 있으면 이 키보다 먼저 적용한다.
+        self.drain_popup_events();
+
         // DBus 동기 호출
         let (response_tx, response_rx) = std_mpsc::channel();
         if self
@@ -257,6 +332,8 @@ impl AppState {
                 preedit,
                 commit,
             }) => {
+                // 이 키의 교체 시그널(응답보다 먼저 온다)을 바로 적용한다.
+                self.drain_popup_events();
                 if consumed {
                     self.apply_input_result(&commit, &preedit);
                     true
@@ -351,8 +428,12 @@ impl AppState {
     }
 
     /// AutoTypeFix 교정 적용 (delete_surrounding_text + commit + preedit)
+    ///
+    /// 글자 수만 받는 `AutoTypefixApply` 경로 — 지울 바이트 수를 commit 문자열로 추정한다.
+    /// 지울 글의 바이트 수를 아는 상용구 교체는 [`Self::apply_auto_typefix_bytes`] 를 쓴다.
     pub fn apply_auto_typefix(&mut self, delete_chars: u32, commit_text: &str, preedit_text: &str) {
         if self.has_im() {
+            let mut before_bytes = 0;
             if delete_chars > 0 {
                 // 한자 교체 판별자 — 휴리스틱보다 **먼저** 본다.
                 // commit_text 에 ASCII 도 한글(음절·자모)도 아닌 문자가 하나라도
@@ -376,7 +457,7 @@ impl AppState {
                     })
                     .unwrap_or(false);
 
-                let before_bytes = if is_hanja {
+                before_bytes = if is_hanja {
                     delete_chars * 3 // 한자 교체: 삭제 대상은 완성 음절 (UTF-8 3B)
                 } else if is_forward {
                     delete_chars // ASCII: 1 byte per char
@@ -392,27 +473,52 @@ impl AppState {
                     is_forward,
                     is_hanja
                 );
-
-                self.im_delete_before(before_bytes);
             }
-
-            if !commit_text.is_empty() {
-                self.im_commit_string(commit_text);
-            } else if delete_chars > 0 && self.v1_ctx.is_some() {
-                // v1 의 delete_surrounding_text 는 다음 commit_string 에 묶여 적용된다.
-                // 지우기만 하는 교정도 반영되도록 빈 확정을 보낸다.
-                self.im_commit_string("");
-            }
-
-            // preedit 업데이트
-            if !preedit_text.is_empty() {
-                self.im_set_preedit(preedit_text);
-            } else if !self.last_preedit.is_empty() {
-                self.im_set_preedit("");
-            }
-
-            self.im_done();
+            self.apply_replacement(before_bytes, commit_text, preedit_text);
         }
+    }
+
+    /// 상용구 교체 적용 — 지울 글의 UTF-8 바이트 수를 데몬이 정확히 알려 준다
+    /// (`AutoTypefixApplyBytes`). 한글·ASCII·이모지가 섞여도 추정 없이 그대로 지운다.
+    pub fn apply_auto_typefix_bytes(
+        &mut self,
+        delete_bytes: u32,
+        commit_text: &str,
+        preedit_text: &str,
+    ) {
+        if self.has_im() {
+            unim_log!(
+                "WAYLAND",
+                "상용구 delete_surrounding_text: bytes={}, commit={}자",
+                delete_bytes,
+                commit_text.chars().count()
+            );
+            self.apply_replacement(delete_bytes, commit_text, preedit_text);
+        }
+    }
+
+    /// 커서 앞 `before_bytes` 바이트 삭제 → commit → preedit 갱신 → 확정.
+    fn apply_replacement(&mut self, before_bytes: u32, commit_text: &str, preedit_text: &str) {
+        if before_bytes > 0 {
+            self.im_delete_before(before_bytes);
+        }
+
+        if !commit_text.is_empty() {
+            self.im_commit_string(commit_text);
+        } else if before_bytes > 0 && self.v1_ctx.is_some() {
+            // v1 의 delete_surrounding_text 는 다음 commit_string 에 묶여 적용된다.
+            // 지우기만 하는 교정도 반영되도록 빈 확정을 보낸다.
+            self.im_commit_string("");
+        }
+
+        // preedit 업데이트
+        if !preedit_text.is_empty() {
+            self.im_set_preedit(preedit_text);
+        } else if !self.last_preedit.is_empty() {
+            self.im_set_preedit("");
+        }
+
+        self.im_done();
     }
 
     // ------------------------------------------------------------

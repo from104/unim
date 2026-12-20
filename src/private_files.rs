@@ -18,6 +18,7 @@ pub const PRIVATE_FILE_NAMES: &[&str] = &[
     "typefix-userdict.yaml",
     "typefix-blacklist.yaml",
     "emoji-recent.yaml",
+    "snippets.toml",
 ];
 
 /// 파일 이름이 가릴 대상인가.

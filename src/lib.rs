@@ -13,6 +13,7 @@ pub mod notify;
 pub mod paths;
 pub mod popup;
 pub mod private_files;
+pub mod snippet;
 pub mod special_chars;
 pub mod status;
 pub mod typefix;

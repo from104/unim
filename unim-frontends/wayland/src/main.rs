@@ -26,6 +26,8 @@ use state::AppState;
 
 const TOKEN_WAYLAND: mio::Token = mio::Token(0);
 const TOKEN_TIMER: mio::Token = mio::Token(1);
+/// D-Bus 스레드가 팝업·교체 이벤트를 보낸 뒤 대기를 깨운다.
+const TOKEN_WAKE: mio::Token = mio::Token(2);
 
 fn main() {
     unim_log!("WAYLAND", "UNIM Wayland 입력 방식 시작...");
@@ -34,7 +36,12 @@ fn main() {
     let (popup_tx, popup_rx) = std::sync::mpsc::channel::<dbus_client::PopupEvent>();
 
     // DBus 클라이언트 시작
-    let (_dbus_client, dbus_tx) = DbusClient::new(popup_tx);
+    let waker_cell: std::sync::Arc<std::sync::OnceLock<mio::Waker>> =
+        std::sync::Arc::new(std::sync::OnceLock::new());
+    let (_dbus_client, dbus_tx) = DbusClient::new(dbus_client::PopupSender::new(
+        popup_tx,
+        std::sync::Arc::clone(&waker_cell),
+    ));
     unim_log!("WAYLAND", "DBus 클라이언트 시작됨");
 
     // Wayland 연결
@@ -58,6 +65,7 @@ fn main() {
 
     let qh = event_queue.handle();
     let mut app = AppState::new(dbus_tx);
+    app.set_popup_rx(popup_rx);
 
     // 글로벌 바인딩
     // wl_seat
@@ -137,6 +145,12 @@ fn main() {
         }
     };
     let mut events = mio::Events::with_capacity(8);
+    match mio::Waker::new(poll.registry(), TOKEN_WAKE) {
+        Ok(w) => {
+            let _ = waker_cell.set(w);
+        }
+        Err(err) => unim_log!("WAYLAND", "mio Waker 생성 실패(교체는 다음 이벤트 때 적용): {}", err),
+    }
 
     // Wayland fd 등록
     if let Err(err) = poll.registry().register(
@@ -213,46 +227,8 @@ fn main() {
             }
         }
 
-        // 팝업 이벤트 처리 (non-blocking)
-        while let Ok(popup_event) = popup_rx.try_recv() {
-            match popup_event {
-                dbus_client::PopupEvent::ShowHanja { .. } => {
-                    // Standalone 모드: unim-gui-gtk 가 팝업 전담 — 자체 surface 표시 없음
-                }
-                dbus_client::PopupEvent::ShowSpecial { .. } => {
-                    // Standalone 모드: unim-gui-gtk 가 팝업 전담 — 자체 surface 표시 없음
-                }
-                dbus_client::PopupEvent::ShowEmoji { .. } => {
-                    // Standalone 모드: unim-gui-gtk / GNOME extension 이 팝업 전담
-                }
-                dbus_client::PopupEvent::Hide => {
-                    // Standalone 모드: unim-gui-gtk 가 팝업 숨김 전담
-                }
-                dbus_client::PopupEvent::AutoTypeFix {
-                    delete_chars,
-                    commit_text,
-                    preedit_text,
-                } => {
-                    unim_log!(
-                        "WAYLAND",
-                        "AutoTypeFix 적용: delete={}, commit={}자, preedit={}자",
-                        delete_chars,
-                        commit_text.chars().count(),
-                        preedit_text.chars().count()
-                    );
-                    app.apply_auto_typefix(delete_chars, &commit_text, &preedit_text);
-                }
-                dbus_client::PopupEvent::Navigate { .. } => {
-                    // Standalone 모드: unim-gui-gtk 가 팝업 내비게이션 전담
-                }
-                dbus_client::PopupEvent::HanjaBookmarkChanged { .. } => {
-                    // Standalone 모드: unim-gui-gtk 가 한자 즐겨찾기 전담
-                }
-                dbus_client::PopupEvent::HanjaCandidatesReordered { .. } => {
-                    // Standalone 모드: unim-gui-gtk 가 한자 후보 재정렬 전담
-                }
-            }
-        }
+        // 팝업·교체 이벤트 처리 (non-blocking). 키 처리 중에도 키마다 비운다(`AppState`).
+        app.drain_popup_events();
 
         if app.should_exit {
             unim_log!("WAYLAND", "종료 플래그 감지");

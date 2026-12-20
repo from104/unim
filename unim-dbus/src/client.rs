@@ -284,6 +284,16 @@ trait InputContext {
         preedit_text: String,
     ) -> Result<()>;
 
+    /// 상용구 교체 시그널 — 순수 Wayland 컨텍스트 전용(`auto_typefix_apply` 대신 온다).
+    /// 지울 글을 글자 수가 아니라 UTF-8 **바이트 수**로 준다(`delete_surrounding_text` 단위).
+    #[zbus(signal)]
+    fn auto_typefix_apply_bytes(
+        &self,
+        delete_bytes: u32,
+        commit_text: String,
+        preedit_text: String,
+    ) -> Result<()>;
+
     /// 커서 주변 교체 시그널 (엔진 → 프론트엔드) — 대상③ 한자 확정.
     /// 커서 기준 앞 delete_before자·뒤 delete_after자(코드포인트)를 지우고 commit_text 를
     /// 커밋한다. 프런트는 해당 구간이 expect_text 와 일치할 때만 실행한다.

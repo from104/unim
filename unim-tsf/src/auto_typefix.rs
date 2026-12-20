@@ -283,6 +283,10 @@ pub fn process_after_key(
     _was_composing: bool,
     commit_str: Option<&str>,
     preedit_str: Option<&str>,
+    // 상용구가 오타 교정보다 우선이다 — 커서 앞 낱말이 등록된 약어의 앞부분이면 true.
+    // 버퍼 기록은 그대로 하고(문서와 어긋나면 이후 교정의 삭제 글자 수가 틀어진다) 교정
+    // 판정만 건너뛴다.
+    suppress_fix: bool,
 ) -> Option<AutoFixApply> {
     let atf_config = &config.engine.auto_typefix;
 
@@ -347,6 +351,15 @@ pub fn process_after_key(
         // replace_composition(조합 SetText 치환) 여부를 판정한다. 여기(check 직전)는 아직
         // 아래 교정 후 engine.reset()/set_word_mode 이전이라 현재 포커스의 word 모드가 그대로다.
         state.buf.word_mode = engine.is_word_mode();
+
+        // 상용구 우선: 교정 판정을 건너뛴다. 교정이 없는 키와 같은 정리(undo 폐기, 경계 키는 버퍼 비움).
+        if suppress_fix {
+            state.undo = None;
+            if at_boundary {
+                state.buf.clear();
+            }
+            return None;
+        }
 
         // 방향별 check — 3분 판정(교정/억제/미해당). 억제 사유는 상황 알림 대상이다.
         let (outcome, direction) = match current_mode {

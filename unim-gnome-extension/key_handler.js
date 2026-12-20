@@ -948,7 +948,9 @@ export class KeyHandler {
             const cfg = this._dbusIME ? this._dbusIME.getCachedConfig() : null;
             const atf = cfg && cfg.engine ? cfg.engine.auto_typefix : null;
             const voice = cfg && cfg.engine ? cfg.engine.voice : null;
-            if (!atf && !voice) return false;
+            const snippet = cfg && cfg.engine ? cfg.engine.snippet : null;
+            const snippetOn = !!(snippet && snippet.enabled);
+            if (!atf && !voice && !snippetOn) return false;
             const name = EVDEV_TO_KEYNAME.get(evdevKeycode);
             if (!name) return false;
             const ctrl = (state & X11_CONTROL_MASK) !== 0;
@@ -964,6 +966,9 @@ export class KeyHandler {
                 atf ? atf.toggle_forward_keys : null,
                 atf ? atf.toggle_reverse_keys : null,
                 voice ? voice.toggle_keys : null,
+                // 상용구 등록(기본 Ctrl+Alt+S)·되돌리기 단축키 — 엔진이 소비 여부를 정한다.
+                snippetOn ? snippet.register_keys : null,
+                snippetOn ? snippet.undo_keys : null,
             ];
             for (const list of lists) {
                 if (!Array.isArray(list)) continue;

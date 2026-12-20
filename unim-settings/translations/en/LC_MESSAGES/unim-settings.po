@@ -1368,3 +1368,254 @@ msgstr "On"
 
 msgid "끔"
 msgstr "Off"
+
+# ── 상용구 ──
+
+msgid "약어"
+msgstr "Abbreviation"
+
+msgid "내용"
+msgstr "Text"
+
+msgid "등록일"
+msgstr "Added"
+
+msgid "수정일"
+msgstr "Modified"
+
+msgid "상용구 목록"
+msgstr "Snippet list"
+
+msgid "상용구를 추가했습니다."
+msgstr "Snippet added."
+
+msgid "상용구를 저장했습니다."
+msgstr "Snippet saved."
+
+msgid "같은 약어의 내용을 바꿨습니다."
+msgstr "Replaced the text of the existing abbreviation."
+
+msgid "상용구를 삭제했습니다."
+msgstr "Snippet deleted."
+
+msgid "그 사이 상용구가 바뀌어 작업하지 않았습니다. 목록을 새로 읽었습니다."
+msgstr "The snippet changed in the meantime, so nothing was done. The list was reloaded."
+
+msgid "약어는 2자 이상이어야 합니다."
+msgstr "An abbreviation needs at least 2 characters."
+
+msgid "약어는 32자 이하여야 합니다."
+msgstr "An abbreviation can have at most 32 characters."
+
+msgid "약어에 '.' 을 쓸 수 없습니다."
+msgstr "An abbreviation cannot contain '.'."
+
+msgid "약어에 공백·제어 문자를 쓸 수 없습니다."
+msgstr "An abbreviation cannot contain spaces or control characters."
+
+msgid "내용을 입력하세요."
+msgstr "Enter the text."
+
+msgid "내용은 10000자 이하여야 합니다."
+msgstr "The text can have at most 10000 characters."
+
+msgid "같은 약어가 이미 있습니다."
+msgstr "That abbreviation already exists."
+
+msgid "약어를 찾을 수 없습니다."
+msgstr "Abbreviation not found."
+
+msgid "트리거는 공백·글자·숫자가 아닌 1~4자여야 합니다. 예: .."
+msgstr "The trigger must be 1 to 4 characters that are not spaces, letters or digits. Example: .."
+
+msgid "제외할 앱을 추가했습니다."
+msgstr "App added to the exclusion list."
+
+msgid "제외 목록에서 뺐습니다."
+msgstr "App removed from the exclusion list."
+
+msgid "이미 제외 목록에 있는 앱입니다."
+msgstr "That app is already in the exclusion list."
+
+msgid "상용구 파일을 읽을 수 없습니다"
+msgstr "The snippet file cannot be read"
+
+msgid "파일을 건드리지 않았습니다. 이 앱에서는 추가·수정·삭제·가져오기가 막혀 있습니다."
+msgstr "The file was left untouched. Adding, editing, deleting and importing are disabled here."
+
+msgid "파일 경로를 입력하세요."
+msgstr "Enter a file path."
+
+msgid "이미 있는 파일입니다. 다른 이름을 쓰세요."
+msgstr "That file already exists. Use a different name."
+
+msgid "파일이 너무 큽니다(8 MiB 초과)."
+msgstr "The file is too large (over 8 MiB)."
+
+msgid "UTF-8 텍스트 파일이 아닙니다."
+msgstr "Not a UTF-8 text file."
+
+msgid "같은 약어가 이미 있습니다. 새 내용으로 바꿀까요?"
+msgstr "That abbreviation already exists. Replace its text?"
+
+msgid "등록했습니다."
+msgstr "Registered."
+
+msgid "상용구 {}개"
+msgstr "{} snippets"
+
+msgid "상용구 {}개 중 {}개 표시"
+msgstr "Showing {1} of {0} snippets"
+
+msgid "⚠ 규칙에 맞지 않거나 약어가 겹쳐 쓰이지 않는 항목이 {}개 있습니다. 목록의 ⚠ 표시를 확인하세요."
+msgstr "⚠ {} entries are unused because they break the rules or share an abbreviation. Look for ⚠ in the list."
+
+msgid "파일이 깨졌거나 더 새 버전의 형식입니다. 상용구가 사라지지 않도록 저장을 막았습니다.\n{}"
+msgstr "The file is damaged or uses a newer format. Saving is blocked so snippets are not lost.\n{}"
+
+msgid "잘못된 상용구 단축키(저장 안 됨): {} — 예: Ctrl+Alt+S, Shift+Backspace"
+msgstr "Invalid snippet shortcut (not saved): {} — e.g. Ctrl+Alt+S, Shift+Backspace"
+
+msgid "가져왔습니다 — 추가 {}, 덮어씀 {}, 건너뜀 {}, 변동 없음 {}, 규칙 위반 {}, 줄 오류 {}"
+msgstr "Imported — added {}, replaced {}, skipped {}, unchanged {}, rule violations {}, bad lines {}"
+
+msgid "{}개를 내보냈습니다: {}"
+msgstr "Exported {} snippets: {}"
+
+msgid "파일 작업 실패: {}"
+msgstr "File operation failed: {}"
+
+msgid "상용구"
+msgstr "Snippets"
+
+msgid "약어를 등록해 두고, 약어 뒤에 트리거(기본 ..)를 치면 약어를 등록한 내용으로 바꿉니다. 변경 즉시 적용됩니다."
+msgstr "Register abbreviations; typing the trigger (default ..) right after one replaces it with the registered text. Changes apply immediately."
+
+msgid "상용구 켜기"
+msgstr "Enable snippets"
+
+msgid "끄면 상용구 확장·되돌리기·등록 단축키가 모두 앱으로 그대로 전달됩니다. 비밀번호 칸에서는 켜져 있어도 동작하지 않습니다."
+msgstr "When off, snippet expansion, undo and the register shortcut all pass through to the app. Snippets never work in password fields, even when on."
+
+msgid "상용구 트리거"
+msgstr "Snippet trigger"
+
+msgid "약어 바로 뒤에 치면 상용구로 바꾸는 1~4자 기호입니다(기본 ..). 글자·숫자·공백은 쓸 수 없습니다."
+msgstr "A 1 to 4 character symbol typed right after an abbreviation to expand it (default ..). Letters, digits and spaces are not allowed."
+
+msgid "상용구 등록 단축키"
+msgstr "Snippet register shortcut"
+
+msgid "선택한 글을 약어로 등록하는 창을 엽니다(기본 Ctrl+Alt+S). 쉼표로 여러 개를 쓸 수 있고, 비워 두면 쓰지 않습니다."
+msgstr "Opens the window that registers the selected text as an abbreviation (default Ctrl+Alt+S). Separate several with commas; leave empty to disable."
+
+msgid "예: Ctrl+Alt+S"
+msgstr "e.g. Ctrl+Alt+S"
+
+msgid "상용구 되돌리기 단축키"
+msgstr "Snippet undo shortcut"
+
+msgid "상용구로 바뀐 직후 누르면 약어와 트리거로 되돌립니다(기본 Shift+Backspace). 다른 키를 치면 되돌리기는 끝납니다."
+msgstr "Pressed right after an expansion, restores the abbreviation and trigger (default Shift+Backspace). Typing any other key ends the undo."
+
+msgid "예: Shift+Backspace"
+msgstr "e.g. Shift+Backspace"
+
+msgid "상용구를 쓰지 않을 앱"
+msgstr "Apps without snippets"
+
+msgid "상용구 제외 앱"
+msgstr "Snippet excluded apps"
+
+msgid "앱 ID 또는 실행 파일 이름(대소문자 무시, 정확히 일치)을 넣으면 그 앱에서는 상용구로 바꾸지 않습니다. 등록 단축키는 그대로 동작합니다."
+msgstr "Enter an app ID or executable name (case-insensitive, exact match) to stop expanding snippets in that app. The register shortcut still works."
+
+msgid "앱 ID·파일 이름"
+msgstr "App ID / file name"
+
+msgid "제외할 앱"
+msgstr "App to exclude"
+
+msgid "상용구 수정"
+msgstr "Edit snippet"
+
+msgid "상용구 추가"
+msgstr "Add snippet"
+
+msgid "2~32자. 공백과 '.' 은 쓸 수 없습니다. 예: 주소"
+msgstr "2 to 32 characters. Spaces and '.' are not allowed. Example: addr"
+
+msgid "내용 (1~10000자, 줄바꿈 가능)"
+msgstr "Text (1 to 10000 characters, line breaks allowed)"
+
+msgid "상용구 내용"
+msgstr "Snippet text"
+
+msgid "Ctrl+Enter 로 추가·저장합니다."
+msgstr "Ctrl+Enter adds or saves."
+
+msgid "약어·내용 검색"
+msgstr "Search abbreviations and text"
+
+msgid "상용구 검색"
+msgstr "Search snippets"
+
+msgid "정렬 기준"
+msgstr "Sort by"
+
+msgid "내림차순 ▼"
+msgstr "Descending ▼"
+
+msgid "오름차순 ▲"
+msgstr "Ascending ▲"
+
+msgid "정렬 방향 바꾸기"
+msgstr "Toggle sort direction"
+
+msgid "선택한 상용구 삭제"
+msgstr "Delete selected snippet"
+
+msgid "가져오기·내보내기"
+msgstr "Import and export"
+
+msgid "탭으로 나눈 텍스트(TSV) 파일입니다. 한 줄에 `약어`, 탭, `내용` 이고 내용의 \\ · 탭 · 줄바꿈은 \\\\ · \\t · \\n 으로 적습니다."
+msgstr "A tab-separated text (TSV) file: one line per snippet, `abbreviation`, a tab, then `text`. In the text, write backslash, tab and line break as \\\\ , \\t and \\n."
+
+msgid "파일 경로"
+msgstr "File path"
+
+msgid "가져올 파일 또는 내보낼 새 파일의 경로입니다. 내보내기는 이미 있는 파일을 덮어쓰지 않습니다."
+msgstr "Path of the file to import, or of the new file to export to. Export never overwrites an existing file."
+
+msgid "가져오기·내보내기 파일 경로"
+msgstr "Import/export file path"
+
+msgid "같은 약어는 덮어쓰기"
+msgstr "Overwrite duplicates"
+
+msgid "끄면 같은 약어가 이미 있을 때 건너뜁니다. 켜면 가져온 내용으로 바꿉니다."
+msgstr "When off, abbreviations that already exist are skipped. When on, they are replaced with the imported text."
+
+msgid "내보내기"
+msgstr "Export"
+
+msgid "가져오기"
+msgstr "Import"
+
+msgid "상용구 등록"
+msgstr "Register snippet"
+
+msgid "약어를 치고 트리거(기본 ..)를 이어 치면 아래 내용으로 바뀝니다."
+msgstr "Type the abbreviation followed by the trigger (default ..) and it is replaced with the text below."
+
+msgid "약어 (2~32자, 공백·'.' 불가)"
+msgstr "Abbreviation (2 to 32 characters, no spaces or '.')"
+
+msgid "저장"
+msgstr "Save"
+
+msgid "바꾸기"
+msgstr "Replace"
+
+msgid "Ctrl+Enter 저장 · Esc 닫기"
+msgstr "Ctrl+Enter saves · Esc closes"

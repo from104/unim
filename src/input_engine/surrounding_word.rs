@@ -158,7 +158,7 @@ pub(super) fn classify_sel_key(keycode: KeyCode, m: ModifierState) -> SelKeyEffe
 }
 
 /// KEY 힌트의 X11 keysym → 엔진 키코드(탐색·편집·a/x/v/z/y 만).
-fn keysym_to_keycode(keyval: u32) -> Option<KeyCode> {
+pub(super) fn keysym_to_keycode(keyval: u32) -> Option<KeyCode> {
     Some(match keyval {
         0xff51 | 0xff96 => KeyCode::Left,
         0xff52 | 0xff97 => KeyCode::Up,
@@ -332,6 +332,7 @@ impl InputEngine {
                 if is_mod {
                     return; // 수정자 단독 키는 문서를 바꾸지 않는다
                 }
+                self.snippet_note_bypassed_key(keyval, state);
                 self.surrounding_stale = true;
                 self.sw_cancel_defer("hint_key");
                 self.sw_note_key_event();

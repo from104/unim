@@ -439,9 +439,10 @@ autofix_deferred_commit_cb(gpointer user_data)
     UnimIMContext *unim = (UnimIMContext *)user_data;
     GtkIMContext *context = GTK_IM_CONTEXT(unim);
 
-    UNIM_DEBUG("AutoTypeFix 지연 commit: %s, preedit=%s",
-               unim_mask(unim, unim->autofix_commit_text),
-               unim_mask(unim, unim->autofix_preedit_text));
+    /* 교체 글(오타 교정·한자·상용구 내용)은 로그에 남기지 않는다 — 글자 수만. */
+    UNIM_DEBUG("AutoTypeFix 지연 commit: %ld자, preedit=%ld자",
+               unim->autofix_commit_text ? g_utf8_strlen(unim->autofix_commit_text, -1) : 0L,
+               unim->autofix_preedit_text ? g_utf8_strlen(unim->autofix_preedit_text, -1) : 0L);
 
     if (unim->autofix_commit_text && unim->autofix_commit_text[0] != '\0') {
         g_signal_emit_by_name(context, "commit", unim->autofix_commit_text);
@@ -568,8 +569,10 @@ on_auto_typefix(guint delete_chars, const gchar *commit_text,
     UnimIMContext *unim = (UnimIMContext *)user_data;
     GtkIMContext *context = GTK_IM_CONTEXT(unim);
 
-    UNIM_DEBUG("AutoTypeFix 적용: delete=%u, commit=%s, preedit=%s",
-               delete_chars, unim_mask(unim, commit_text), unim_mask(unim, preedit_text));
+    UNIM_DEBUG("AutoTypeFix 적용: delete=%u, commit=%ld자, preedit=%ld자",
+               delete_chars,
+               commit_text ? g_utf8_strlen(commit_text, -1) : 0L,
+               preedit_text ? g_utf8_strlen(preedit_text, -1) : 0L);
 
     /* 포커스가 없으면 무시 (다른 프론트엔드가 처리 중) */
     if (!unim->is_focused) {
@@ -687,6 +690,9 @@ unim_load_atf_hotkeys(UnimIMContext *context)
         "auto_typefix_toggle_forward_keys",
         "auto_typefix_toggle_reverse_keys",
         "voice_toggle_keys",
+        /* 상용구 등록·되돌리기 단축키 — 수정자 조합·기능키 우회에서 빼 데몬에 닿게 한다. */
+        "snippet_register_keys",
+        "snippet_undo_keys",
     };
 
     context->atf_hotkeys = NULL;
@@ -1141,7 +1147,7 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
         }
         /* 방향키 */
         if (keyval >= GDK_KEY_Left && keyval <= GDK_KEY_Down) {
-            unim_dbus_voice_key_hint(unim->dbus_ctx, keyval, mod_state);
+            unim_dbus_bypass_key_hint(unim->dbus_ctx, keyval, mod_state);
             return FALSE;
         }
         /* 네비게이션 키 */
@@ -1149,7 +1155,7 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
             keyval == GDK_KEY_Page_Up || keyval == GDK_KEY_Page_Down ||
             keyval == GDK_KEY_Insert || keyval == GDK_KEY_Delete) {
             if (keyval != GDK_KEY_Insert) {
-                unim_dbus_voice_key_hint(unim->dbus_ctx, keyval, mod_state);
+                unim_dbus_bypass_key_hint(unim->dbus_ctx, keyval, mod_state);
             }
             return FALSE;
         }
@@ -1162,14 +1168,19 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
         /* 편집/제어 키: 조합 중이 아니면 IM 우회
          * (ghostty 등 일부 GTK4 앱은 filter_keypress가 FALSE라도
          *  DBus 라운드트립 후 전파가 끊김. Escape와 동일 패턴으로 조기 바이패스) */
-        if (keyval == GDK_KEY_BackSpace ||
+        /* Shift 만 누른 BackSpace 는 데몬에 보낸다 — 상용구 되돌리기 키(Shift+Backspace)다.
+         * 엔진이 소비하지 않으면 FALSE 로 돌아와 앱이 그대로 처리한다. */
+        if (keyval == GDK_KEY_BackSpace &&
+            (state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK | GDK_ALT_MASK | GDK_SUPER_MASK)) == GDK_SHIFT_MASK) {
+            /* 아래 DBus 경로로 진행 */
+        } else if (keyval == GDK_KEY_BackSpace ||
             keyval == GDK_KEY_Return ||
             keyval == GDK_KEY_KP_Enter ||
             keyval == GDK_KEY_ISO_Enter ||
             keyval == GDK_KEY_Tab ||
             keyval == GDK_KEY_ISO_Left_Tab ||
             keyval == GDK_KEY_KP_Tab) {
-            unim_dbus_voice_key_hint(unim->dbus_ctx, keyval, mod_state);
+            unim_dbus_bypass_key_hint(unim->dbus_ctx, keyval, mod_state);
             return FALSE;
         }
     }

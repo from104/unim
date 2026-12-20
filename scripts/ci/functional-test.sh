@@ -223,6 +223,14 @@ if [ -n "${UNIM_FUNCTEST_SEED_CONFIG:-}" ] && [ -f "$UNIM_FUNCTEST_SEED_CONFIG" 
     cp "$UNIM_FUNCTEST_SEED_CONFIG" "$UNIM_CONFIG_DIR/unim/config.yaml"
 fi
 
+# 상용구 시나리오(snippet-*)용 약어를 격리 설정 폴더에 심는다. 다른 시나리오의 키열과
+# 겹치지 않는 약어만 쓴다.
+mkdir -p "$UNIM_CONFIG_DIR/unim"
+if [ ! -f "$UNIM_CONFIG_DIR/unim/snippets.toml" ]; then
+    printf 'version = 1\n\n[[snippet]]\nabbr = "zqd"\ntext = "서울시 종로구"\n' \
+        > "$UNIM_CONFIG_DIR/unim/snippets.toml"
+fi
+
 # 로컬 개발 모드(UNIM_DAEMON_BIN 오버라이드 — make check-runtime-x11) —
 # IM 모듈도 패키지 설치본이 아니라 unim-frontends/*/build/ 의 로컬 산출물을
 # 봐야 하므로 scripts/sandbox.sh 의 setup_local_modules() 와 같은 요령으로

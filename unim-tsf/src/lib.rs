@@ -10,6 +10,8 @@ pub mod key_gate;
 pub mod toast_bridge;
 /// 조합 selection 스타일(끝-caret/전체 range) 순수 판정. cfg 미게이트(Linux 시험).
 pub mod selection_style;
+/// 상용구 TSF 쪽 순수 판정 — 교체 계획·문서 대조·키 소비 판정. cfg 미게이트(Linux 시험).
+pub mod snippet_gate;
 /// 음성 입력(Windows) TSF 쪽 순수 판정 — 커밋 게이트 순서·키 멈춤 힌트. cfg 미게이트(Linux 시험).
 pub mod voice_gate;
 
