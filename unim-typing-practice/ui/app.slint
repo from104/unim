@@ -125,13 +125,19 @@ component IconButton inherits Rectangle {
         clicked => { root.clicked(); }
     }
     if (ta.has-hover || fs.has-focus) && tooltip != "": Rectangle {
-        y: parent.height + 4px;
-        // 넓은 풍선은 단추 오른쪽 끝에 맞춰 창 밖으로 나가지 않게 한다.
-        x: Math.min((parent.width - self.width) / 2, 0px);
-        width: tip.preferred-width + 16px;
-        height: 24px;
-        border-radius: 5px;
-        background: #000000d0;
+        y: parent.height + 6px;
+        // 단추보다 넓은 풍선은 단추 오른쪽 끝에 맞춘다(헤더 단추가 창 오른쪽에 모여 있어
+        // 가운데 맞춤이면 창 밖으로 잘린다).
+        x: self.width > parent.width ? parent.width - self.width : (parent.width - self.width) / 2;
+        width: tip.preferred-width + 20px;
+        height: 28px;
+        border-radius: 7px;
+        background: Theme.toast-bg;
+        border-width: 1px;
+        border-color: #ffffff1a;
+        drop-shadow-blur: 10px;
+        drop-shadow-offset-y: 2px;
+        drop-shadow-color: #00000059;
         tip := Text {
             text: tooltip;
             color: white;
@@ -846,6 +852,8 @@ export component AppWindow inherits Window {
         // ── 헤더 ────────────────────────────────────────────────────────
         header := Rectangle {
             height: 56px;
+            // 단추 풍선이 헤더 아래로 내려오므로 본문 카드보다 위에 그린다.
+            z: 10;
             TouchArea {
                 pointer-event(e) => {
                     if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
@@ -1823,7 +1831,9 @@ export component InactiveWindow inherits Window {
     Rectangle {
         y: 0;
         height: 44px;
-        background: Theme.dark ? #2c2c31 : #ebebed;
+        // 단추 풍선이 아래 본문 위에 그려지게 한다.
+        z: 10;
+        background: Theme.raised-bg;
         TouchArea {
             pointer-event(e) => {
                 if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
