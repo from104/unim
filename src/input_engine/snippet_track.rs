@@ -307,7 +307,7 @@ impl InputEngine {
             return false;
         };
         let code = last as u32;
-        if (0xAC00..=0xD7A3).contains(&code) && (code - 0xAC00) % 28 != 0 {
+        if (0xAC00..=0xD7A3).contains(&code) && !(code - 0xAC00).is_multiple_of(28) {
             let bare = char::from_u32(code - (code - 0xAC00) % 28).unwrap_or(last);
             let mut head: String = word[..word.len() - 1].iter().collect();
             head.push(bare);
