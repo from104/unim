@@ -1974,7 +1974,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             cfg.engine.app_rules.remove(i);
             // config 기준 재구성 — 삭제로 인덱스가 밀려도 각 행이 올바른 패턴/모드를
-            // 표시한다. 스크롤 위치는 ScrollView 가 보존(viewport-y 미변경).
+            // 표시한다. 스크롤 위치는 ScrollView 가 보존(content-y 미변경).
             app_rule_model.set_vec(
                 cfg.engine.app_rules.iter().map(app_rule_to_item).collect::<Vec<_>>(),
             );

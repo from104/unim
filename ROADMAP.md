@@ -61,6 +61,7 @@
   - [x] **XIM `PreeditDraw` 정지** (`0f434fd`): ON-THE-SPOT 광고를 접어 회피. CI L3 의 xim 시나리오가 검증한다.
   - [x] **Flatpak 환경변수 덮어쓰기 범위**: `QT_IM_MODULE=unim` 이 샌드박스로 넘어가면 Qt 가 입력기를 아예 못 찾는다(Qt 6.7 미만 또는 `QT_IM_MODULES` 미설정). 데몬의 `flatpak override --user` 를 GNOME 에서만 하던 것을 모든 Wayland 세션으로 넓혔다.
   - [x] Snap Firefox(strict, GTK3)는 KWin 에서 Wayland text-input 경로로 정상 입력된다. Qt5 snap(예: sqlitebrowser)은 xcb 플랫폼과 IBus 플러그인만 들어 있어 IBus 포털 경로가 유일한 길이다. 이 경로의 snap 실측은 아직이다.
+- [x] **slint 1.12 → 1.19 업그레이드**: 접근성(AT-SPI) 버스 소켓이 없으면 slint 1.12.1 의 `accesskit_unix` 0.15 가 unwrap 패닉을 내고 GUI 앱이 통째로 죽었다(2026-12-18 실측). 1.19.1(`accesskit_unix` 0.24)로 올려 접근성 연결 없이 뜨게 했다. 빌드 Rust 하한은 1.95(워크스페이스 `rust-version`, deb·rpm 빌드 검사).
 
 ### 3.5단계: UI 프런트엔드 분리 (Fcitx5 스타일) — 완료
 

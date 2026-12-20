@@ -5,12 +5,15 @@
 //! 모델을 올린 직후 0.5초 무음으로 한 번 돌려 예열한다 — Vulkan 첫 실행은 셰이더 컴파일로
 //! 약 9초가 걸린다(실측). 무음 예열의 결과 텍스트는 버린다.
 
+pub mod langid;
+
 use std::path::Path;
 use std::time::Instant;
 
-use transcribe_cpp::{Backend, Feature, Itn, Model, ModelOptions, RunOptions, Session};
+use transcribe_cpp::{Backend, Feature, Itn, Model, ModelOptions, RunOptions, Session, TimestampKind, Transcript};
 use unim_voice_api::{
-    DevicePref, Engine, GpuDevice, LoadRequest, ModelCaps, Recognized, RunPrefs, SpeechEngine, SAMPLE_RATE,
+    AsrError, DevicePref, Engine, GpuDevice, LoadRequest, ModelCaps, RecognizeOptions, Recognized, RunPrefs,
+    SegmentError, SpeechEngine, Timestamps, Word, SAMPLE_RATE,
 };
 
 /// 엔진 id(설정 값 `engine.voice.engine`)
@@ -73,6 +76,10 @@ struct Asr {
     /// 실제로 올라간 백엔드 이름(로그용)
     backend_name: String,
     caps: ModelCaps,
+    /// 모델이 낼 수 있는 가장 잘게 나눈 시각
+    max_timestamps: Timestamps,
+    /// 세션에 걸어 둔 멈춤 표. 실행마다 [`RecognizeOptions::cancel`] 의 알림을 여기에 잇는다.
+    abort: transcribe_cpp::CancelToken,
     /// 올릴 때 받은 언어 — 판별을 못 하는 모델에 언어를 비우라고 하면 이 값을 쓴다.
     load_language: String,
 }
@@ -96,31 +103,131 @@ impl Asr {
 
         eprintln!("unim-voice: 모델 구조 {}", model.arch());
         let options = RunOptions { language: Some(language.to_string()), ..Default::default() };
-        let caps = match model.capabilities() {
-            Ok(c) => ModelCaps {
-                itn: model.supports(Feature::Itn),
-                lang_detect: c.supports_language_detect,
-                languages: c.languages,
-            },
-            Err(_) => ModelCaps::default(),
+        let (caps, max_timestamps) = match model.capabilities() {
+            Ok(c) => (
+                ModelCaps {
+                    itn: model.supports(Feature::Itn),
+                    lang_detect: c.supports_language_detect,
+                    languages: c.languages,
+                },
+                match c.max_timestamp_kind {
+                    TimestampKind::Word | TimestampKind::Token => Timestamps::Word,
+                    TimestampKind::Segment | TimestampKind::Auto => Timestamps::Segment,
+                    TimestampKind::None => Timestamps::None,
+                },
+            ),
+            Err(_) => (ModelCaps::default(), Timestamps::None),
         };
 
-        let mut asr = Self { _model: model, session, options, backend_name, caps, load_language: language.to_string() };
+        let mut session = session;
+        let abort = transcribe_cpp::CancelToken::new();
+        session.set_cancel_token(&abort);
+        let mut asr = Self {
+            _model: model,
+            session,
+            options,
+            backend_name,
+            caps,
+            max_timestamps,
+            abort,
+            load_language: language.to_string(),
+        };
         let silence = vec![0.0f32; SAMPLE_RATE as usize / 2];
         asr.session.run(&silence, &asr.options).map_err(|e| format!("예열 실패: {e}"))?;
         Ok(asr)
     }
 }
 
+impl Asr {
+    /// 이번 구간에 쓸 언어. 설정의 언어 고르기(`set_prefs`)와 같은 규칙으로 모르는 언어는 올릴 때 언어로 돌린다.
+    fn language_for(&self, lang: &str) -> String {
+        // `ko-KR`·`KO` 도 `ko` 로 본다.
+        let lang = lang.split(['-', '_']).next().unwrap_or(lang).to_ascii_lowercase();
+        if self.caps.languages.is_empty() || self.caps.languages.contains(&lang) {
+            lang
+        } else {
+            self.load_language.clone()
+        }
+    }
+
+    /// 청한 시각을 모델이 낼 수 있는 만큼으로 줄인다.
+    fn timestamps_for(&self, want: Timestamps) -> TimestampKind {
+        let rank = |t: Timestamps| match t {
+            Timestamps::None => 0,
+            Timestamps::Segment => 1,
+            Timestamps::Word => 2,
+        };
+        match if rank(want) <= rank(self.max_timestamps) { want } else { self.max_timestamps } {
+            Timestamps::None => TimestampKind::None,
+            Timestamps::Segment => TimestampKind::Segment,
+            Timestamps::Word => TimestampKind::Word,
+        }
+    }
+}
+
+fn ms(t: i64) -> u32 {
+    t.clamp(0, u32::MAX as i64) as u32
+}
+
+fn to_recognized(r: Transcript, t0: Instant, partial: bool) -> Recognized {
+    let mut compute_ms = r.timings.encode_ms + r.timings.decode_ms;
+    if compute_ms <= 0.0 {
+        compute_ms = t0.elapsed().as_secs_f32() * 1000.0;
+    }
+    Recognized {
+        words: r.words.into_iter().map(|w| Word { text: w.text, t0_ms: ms(w.t0_ms), t1_ms: ms(w.t1_ms) }).collect(),
+        segments: r.segments.into_iter().map(|s| Word { text: s.text, t0_ms: ms(s.t0_ms), t1_ms: ms(s.t1_ms) }).collect(),
+        text: r.text,
+        compute_ms,
+        partial,
+    }
+}
+
+/// transcribe.cpp 오류를 구간 실패·멈춤·엔진 고장으로 나눈다. 출력이 상한·되풀이로 멈췄으면 앞부분을 살린다.
+fn classify(e: transcribe_cpp::Error, t0: Instant) -> Result<Recognized, AsrError> {
+    use transcribe_cpp::Error as E;
+    match e {
+        E::Aborted { .. } => Err(AsrError::Cancelled),
+        E::OutputTruncated { partial, .. } | E::OutputRepetition { partial, .. } => match partial {
+            Some(p) if !p.text.trim().is_empty() => Ok(to_recognized(*p, t0, true)),
+            _ => Err(AsrError::Segment(SegmentError::NoOutput)),
+        },
+        E::InputTooShort(_) => Err(AsrError::Segment(SegmentError::TooShort)),
+        E::InputTooLong(_) => Err(AsrError::Segment(SegmentError::TooLong)),
+        E::ModelFileNotFound(m) | E::ModelLoad(m) | E::OutOfMemory(m) | E::Backend(m) | E::BadStructSize(m)
+        | E::VersionMismatch(m) => Err(AsrError::Fatal(m)),
+        other => Err(AsrError::Segment(SegmentError::Other(other.to_string()))),
+    }
+}
+
 impl SpeechEngine for Asr {
     fn recognize(&mut self, pcm: &[f32]) -> Result<Recognized, String> {
         let t0 = Instant::now();
+        // 앞의 `recognize_with` 가 멈춘 표를 남겼을 수 있다 — 이 실행은 멈춤을 받지 않는다.
+        self.abort.reset();
         let r = self.session.run(pcm, &self.options).map_err(|e| format!("인식 실패: {e}"))?;
-        let mut compute_ms = r.timings.encode_ms + r.timings.decode_ms;
-        if compute_ms <= 0.0 {
-            compute_ms = t0.elapsed().as_secs_f32() * 1000.0;
+        Ok(to_recognized(r, t0, false))
+    }
+    fn recognize_with(&mut self, pcm: &[f32], o: &RecognizeOptions) -> Result<Recognized, AsrError> {
+        let t0 = Instant::now();
+        let mut options = self.options.clone();
+        if let Some(l) = o.language {
+            options.language = Some(self.language_for(l));
         }
-        Ok(Recognized { text: r.text, compute_ms })
+        options.timestamps = self.timestamps_for(o.timestamps);
+        self.abort.reset();
+        let hook = o.cancel.map(|c| {
+            let abort = self.abort.clone();
+            c.on_cancel(move || abort.cancel())
+        });
+        let r = self.session.run(pcm, &options);
+        // 실행이 끝난 뒤 온 멈춤이 세션 표에 남지 않게, 알림을 먼저 풀고 표를 지운다.
+        drop(hook);
+        self.abort.reset();
+        match r {
+            Ok(r) => Ok(to_recognized(r, t0, false)),
+            Err(e) => classify(e, t0),
+        }
     }
     fn backend_name(&self) -> String {
         self.backend_name.clone()

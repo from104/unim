@@ -171,32 +171,13 @@ fn configured_backend() -> BackendChoice {
     }
 }
 
-/// 설정·명령행이 고른 연산 장치로 (실제로 모델을 올릴 장치, GPU 사용 여부)를 정한다.
-/// 자동이면 별도 그래픽카드가 있을 때만 GPU 를 쓴다. 내장 그래픽은 CPU 보다 느렸다(회사 PC UHD 630,
-/// 인식 RTF CPU 0.89~1.30 대 Vulkan 1.84~2.87, 2026-12-02). GPU 로 못 박았으면 내장 그래픽도 쓴다.
-/// 모델을 고르기 전에 부른다 — 엔진이 GPU 없음을 CPU 로 내리는 것과 같은 판정.
+/// 설정·명령행이 고른 연산 장치로 (실제로 모델을 올릴 장치, GPU 사용 여부)를 정한다([`engine::decide_device`]).
 fn decide_backend(configured: BackendChoice) -> (BackendChoice, bool) {
-    let devices = engine::gpu_devices();
-    let policy = match configured {
-        BackendChoice::Auto => VoiceBackend::Auto,
-        BackendChoice::Vulkan => VoiceBackend::Gpu,
-        BackendChoice::Cpu => VoiceBackend::Cpu,
-    };
-    let gpu = uses_gpu(
-        policy,
-        !devices.is_empty(),
-        devices.iter().any(|d| !d.integrated),
-    );
-    let backend = match configured {
-        BackendChoice::Auto if !gpu => {
-            if !devices.is_empty() {
-                eprintln!("unim-voice: 내장 그래픽만 있어 CPU 로 받아씁니다 (GPU 를 쓰려면 연산 장치를 gpu 로)");
-            }
-            BackendChoice::Cpu
-        }
-        other => other,
-    };
-    (backend, gpu)
+    let d = engine::decide_device(configured);
+    if d.integrated_only {
+        eprintln!("unim-voice: 내장 그래픽만 있어 CPU 로 받아씁니다 (GPU 를 쓰려면 연산 장치를 gpu 로)");
+    }
+    (d.backend, d.gpu)
 }
 
 fn parse_voice_model(s: &str) -> Result<VoiceModel, String> {
@@ -338,7 +319,7 @@ fn run(cli: Cli) -> Result<(), String> {
     }
     let vad_cfg = VadConfig {
         pause_secs: cli.pause_ms as f32 / 1000.0,
-        idle_secs: cli.idle_secs,
+        idle_secs: Some(cli.idle_secs),
         ..VadConfig::default()
     };
     if cli.serve {

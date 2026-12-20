@@ -4,7 +4,7 @@
 #
 # 전제: ubuntu:24.04 / ubuntu:26.04 / debian:13 계열 컨테이너(root) 또는
 #       sudo 가능한 러너. debian/control 의 Build-Depends 를 그대로 설치하고,
-#       배포판 rust 가 unim-voice 빌드 요건(sherpa-onnx 1.88) 미달이면 rustup stable 을 올린다.
+#       배포판 rust 가 빌드 요건(slint 1.19 GUI 앱의 Rust 1.95) 미달이면 rustup stable 을 올린다.
 #
 # 사용법: scripts/ci/bootstrap-deb.sh
 
@@ -54,17 +54,21 @@ $SUDO apt-get update -qq
 #  동작하는 경우가 있으나, 배포판에 따라 요구하므로 위에서 켜 둔다.)
 $SUDO apt-get build-dep -y -qq . >/dev/null
 
-# rust: 배포판 cargo 가 1.88 미만이거나 없으면 rustup. debian/rules 가
+# rust: 배포판 cargo 가 1.95 미만이거나 없으면 rustup. debian/rules 가
 # ~/.cargo/bin 을 PATH 앞에 붙이므로 설치만 하면 잡힌다.
 need_rustup=1
 if command -v cargo >/dev/null; then
     v=$(cargo --version | awk '{print $2}')
     maj=${v%%.*}; min=$(echo "$v" | cut -d. -f2)
-    if [ "$maj" -gt 1 ] || { [ "$maj" -eq 1 ] && [ "$min" -ge 88 ]; }; then
+    if [ "$maj" -gt 1 ] || { [ "$maj" -eq 1 ] && [ "$min" -ge 95 ]; }; then
         need_rustup=0
     fi
 fi
-if [ ! -x "$HOME/.cargo/bin/cargo" ] && [ "$need_rustup" -eq 1 ]; then
+if [ -x "$HOME/.cargo/bin/rustup" ] && [ "$need_rustup" -eq 1 ]; then
+    # 이미 깔린 rustup 툴체인이 하한보다 낮을 수 있다 → stable 로 올린다.
+    "$HOME/.cargo/bin/rustup" update stable >/dev/null
+    "$HOME/.cargo/bin/rustup" default stable >/dev/null
+elif [ ! -x "$HOME/.cargo/bin/cargo" ] && [ "$need_rustup" -eq 1 ]; then
     echo "배포판 cargo 미달/부재 → rustup stable 설치"
     $SUDO apt-get install -y -qq --no-install-recommends curl >/dev/null
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |

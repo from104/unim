@@ -26,7 +26,7 @@ sherpa = ["unim-asr/sherpa"]
 
 [dependencies]
 unim = { path = ".." }
-unim-asr = { path = "../unim-asr", features = ["engine", "download", "clap"] }
+unim-asr = { path = "../unim-asr", features = ["engine", "download", "clap", "capture"] }
 clap = { version = "4.5.1", features = ["derive"] }
 # 허브 와이어(wire.rs)·Windows 파이프 전송. 워크스페이스 루트와 같은 요구 — 새 크레이트 없음.
 serde = { version = "1.0", features = ["derive"] }

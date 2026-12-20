@@ -9,9 +9,16 @@
 use std::path::Path;
 
 use crate::catalog as voice_models;
-use crate::{VoiceEngine, VoiceModel};
+use crate::{VoiceBackend, VoiceEngine, VoiceModel};
 // 등록 목록·load 의 시그니처에 드러나는 계약 형 — 이 크레이트만 의존하는 앱도 이름으로 쓸 수 있게.
-pub use unim_voice_api::{DevicePref, Engine, GpuDevice, LoadRequest, ModelCaps, Recognized, RunPrefs, SpeechEngine};
+pub use unim_voice_api::{
+    AsrError, CancelHookGuard, CancelToken, DevicePref, Engine, GpuDevice, LoadRequest, ModelCaps, RecognizeOptions,
+    Recognized, RunPrefs, SegmentError, SpeechEngine, Timestamps, Word,
+};
+
+/// 언어 판별(transcribe.cpp LangId 역할 모델). 모델 항목은 [`crate::catalog::LANGID_CATALOG`].
+#[cfg(feature = "transcribe-cpp")]
+pub use unim_voice_engine_transcribe_cpp::langid::{LangId, LangPick};
 
 /// 이 빌드에 들어 있는 엔진(등록 순서 = 카탈로그 밖 파일을 맡길 때 묻는 순서).
 pub fn registry() -> &'static [&'static dyn Engine] {
@@ -74,6 +81,41 @@ pub fn gpu_devices() -> Vec<GpuDevice> {
     out
 }
 
+/// [`decide_device`] 의 판정.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResolvedDevice {
+    /// 모델을 올릴 장치.
+    pub backend: BackendChoice,
+    /// GPU 를 쓰는가(권장 모델 고르기에 쓴다).
+    pub gpu: bool,
+    /// 자동인데 내장 그래픽만 있어 CPU 로 내렸다(사용자에게 알릴 만한 일).
+    pub integrated_only: bool,
+}
+
+/// 설정이 고른 연산 장치로 실제로 모델을 올릴 장치를 정한다. 모델을 고르기 전에 부른다.
+///
+/// 자동이면 별도 그래픽카드가 있을 때만 GPU 를 쓴다. 내장 그래픽은 CPU 보다 느렸다(회사 PC UHD 630,
+/// 인식 RTF CPU 0.89~1.30 대 Vulkan 1.84~2.87, 2026-12-02). GPU 로 못 박았으면 내장 그래픽도 쓴다 —
+/// GPU 가 하나도 없으면 엔진이 올릴 때 CPU 로 내린다.
+pub fn decide_device(configured: BackendChoice) -> ResolvedDevice {
+    resolve_device(configured, &gpu_devices())
+}
+
+fn resolve_device(configured: BackendChoice, devices: &[GpuDevice]) -> ResolvedDevice {
+    let policy = match configured {
+        BackendChoice::Auto => VoiceBackend::Auto,
+        BackendChoice::Vulkan => VoiceBackend::Gpu,
+        BackendChoice::Cpu => VoiceBackend::Cpu,
+    };
+    let gpu = voice_models::uses_gpu(policy, !devices.is_empty(), devices.iter().any(|d| !d.integrated));
+    match configured {
+        BackendChoice::Auto if !gpu => {
+            ResolvedDevice { backend: BackendChoice::Cpu, gpu, integrated_only: !devices.is_empty() }
+        }
+        other => ResolvedDevice { backend: other, gpu, integrated_only: false },
+    }
+}
+
 /// 모델 파일을 올릴 계획: 엔진 id, 언어 힌트, 카탈로그가 준 모델 종류.
 #[derive(Debug, PartialEq, Eq)]
 struct Plan {
@@ -122,6 +164,31 @@ fn load_with(engines: &[&'static dyn Engine], path: &Path, backend: BackendChoic
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 실제 언어 판별 모델 실측. `UNIM_LANGID_MODEL`(모델 경로)과 `UNIM_LANGID_SAMPLES`
+    /// (`ko=a.wav,en=b.wav` — 16 kHz mono WAV, 기대 언어=경로)를 주면 돈다. 없으면 건너뛴다.
+    /// 허용 언어는 ko·en·ja 셋이다.
+    #[cfg(feature = "transcribe-cpp")]
+    #[test]
+    fn langid_real_samples() {
+        let (Some(m), Some(list)) = (std::env::var_os("UNIM_LANGID_MODEL"), std::env::var("UNIM_LANGID_SAMPLES").ok()) else {
+            return;
+        };
+        let mut l = LangId::load(std::path::Path::new(&m), DevicePref::Cpu).expect("load");
+        eprintln!("langid: 최소 {:.2}초, 최대 {:.2}초, {}", l.min_secs(), l.max_secs(), l.backend_name());
+        let mut wrong = 0;
+        for item in list.split(',') {
+            let (want, path) = item.split_once('=').expect("lang=path");
+            let pcm = crate::audio::load_wav_16k_mono(std::path::Path::new(path)).expect("wav");
+            let t = std::time::Instant::now();
+            let r = l.pick(&pcm, &["ko", "en", "ja"], None).expect("pick");
+            eprintln!("{path}: 기대 {want} → {} p={:.3} mass={:.3} ({} ms)", r.lang, r.p, r.allowed_mass, t.elapsed().as_millis());
+            assert!(["ko", "en", "ja"].contains(&r.lang.as_str()));
+            wrong += usize::from(r.lang != want);
+        }
+        // 판별률은 소리에 따라 다르다 — 실측 값을 보이기만 하고 틀린 수로 실패시키지 않는다.
+        eprintln!("langid: 틀림 {wrong}");
+    }
 
     fn plan(engine: &'static str, language: &'static str, kind: Option<&'static str>) -> Plan {
         Plan { engine, language, kind }
@@ -199,7 +266,7 @@ mod tests {
         }
         impl SpeechEngine for Loaded {
             fn recognize(&mut self, pcm: &[f32]) -> Result<Recognized, String> {
-                Ok(Recognized { text: format!("{} {}", self.0, pcm.len()), compute_ms: 1.0 })
+                Ok(Recognized { text: format!("{} {}", self.0, pcm.len()), compute_ms: 1.0, ..Default::default() })
             }
             fn backend_name(&self) -> String {
                 "fake".into()
@@ -228,5 +295,21 @@ mod tests {
         let want = format!("\nversion = \"{}\"\n", env!("CARGO_PKG_VERSION"));
         assert!(manifest.contains(&want), "sherpa-onnx 엔진 크레이트 버전이 {} 가 아니다", env!("CARGO_PKG_VERSION"));
         assert!(!manifest.contains(".workspace = true"), "워크스페이스 밖 크레이트는 상속을 쓸 수 없다");
+    }
+
+    #[test]
+    fn resolve_device_matrix() {
+        let igpu = GpuDevice { kind: "Vulkan0".into(), description: "UHD 630".into(), integrated: true };
+        let dgpu = GpuDevice { kind: "Vulkan1".into(), description: "RTX".into(), integrated: false };
+        let r = resolve_device(BackendChoice::Auto, std::slice::from_ref(&igpu));
+        assert_eq!(r, ResolvedDevice { backend: BackendChoice::Cpu, gpu: false, integrated_only: true });
+        let r = resolve_device(BackendChoice::Auto, &[]);
+        assert_eq!(r, ResolvedDevice { backend: BackendChoice::Cpu, gpu: false, integrated_only: false });
+        let r = resolve_device(BackendChoice::Auto, &[igpu.clone(), dgpu]);
+        assert_eq!(r, ResolvedDevice { backend: BackendChoice::Auto, gpu: true, integrated_only: false });
+        let r = resolve_device(BackendChoice::Vulkan, &[igpu]);
+        assert_eq!(r, ResolvedDevice { backend: BackendChoice::Vulkan, gpu: true, integrated_only: false });
+        let r = resolve_device(BackendChoice::Cpu, &[]);
+        assert_eq!(r, ResolvedDevice { backend: BackendChoice::Cpu, gpu: false, integrated_only: false });
     }
 }

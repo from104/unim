@@ -12,7 +12,7 @@
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
   <img alt="version 0.5.1" src="https://img.shields.io/badge/version-0.5.1-informational">
-  <img alt="Rust 1.82+" src="https://img.shields.io/badge/rust-1.82%2B-orange">
+  <img alt="Rust 1.95+" src="https://img.shields.io/badge/rust-1.95%2B-orange">
   <img alt="Linux · Windows" src="https://img.shields.io/badge/platform-Linux%20(deb%2Frpm)%20%C2%B7%20Windows%20(MSI)-success">
   <a href="CONTRIBUTING.md"><img alt="contributions welcome" src="https://img.shields.io/badge/contributions-welcome-brightgreen"></a>
 </p>

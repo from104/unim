@@ -104,7 +104,7 @@ pub fn vad_stage(rx: Receiver<VadIn>, asr: Sender<AsrIn>, out: Sender<Msg>) {
             VadIn::Begin { session, cfg } => {
                 cur = Some(Active {
                     session,
-                    segmenter: Segmenter::new(cfg),
+                    segmenter: Segmenter::new(cfg, 0),
                     frozen: false,
                 });
             }
@@ -121,7 +121,7 @@ pub fn vad_stage(rx: Receiver<VadIn>, asr: Sender<AsrIn>, out: Sender<Msg>) {
                 for e in events {
                     match e {
                         VadEvent::Segment(seg) => {
-                            let _ = asr.send(AsrIn::Segment { session, pcm: seg });
+                            let _ = asr.send(AsrIn::Segment { session, pcm: seg.pcm });
                         }
                         VadEvent::IdleTimeout => {
                             a.frozen = true;
@@ -140,7 +140,7 @@ pub fn vad_stage(rx: Receiver<VadIn>, asr: Sender<AsrIn>, out: Sender<Msg>) {
             VadIn::End { session, keep_last } => {
                 if let Some(mut a) = cur.take_if_session(session) {
                     if let (true, Some(last)) = (keep_last, a.segmenter.finish()) {
-                        let _ = asr.send(AsrIn::Segment { session, pcm: last });
+                        let _ = asr.send(AsrIn::Segment { session, pcm: last.pcm });
                     }
                 }
                 let _ = asr.send(AsrIn::Ended { session });
