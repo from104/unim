@@ -102,6 +102,13 @@ pub struct RawProfile {
     /// 직렬화 시에는 제외(deprecated 필드를 새로 저장하지 않음).
     #[serde(default, skip_serializing)]
     pub chord_window_ms: u16,
+
+    // ── v4 신규 필드 ─────────────────────────────────────────────────────
+    /// v4 — 모음 끌어오기(받침 X + 첫소리 X 뒤 같은 모음 반복 → 쌍첫소리) 능력 표시.
+    /// 대상 자음 X 는 활성 조합에 `X+X` 쌍초성이 있는 자음으로 정해진다.
+    /// `None` 은 "적지 않음" — 상속 시 base 값을 따른다. `Some(_)` 은 `schema_version` 4 이상 필요.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub supports_vowel_pull: Option<bool>,
 }
 
 // ============================================================================
@@ -129,6 +136,7 @@ impl KeyMeta {
     pub fn to_jamo_meta(&self) -> crate::hangul::composer::JamoMeta {
         crate::hangul::composer::JamoMeta {
             vowel_combine_head: self.vowel_combine_head.unwrap_or(true),
+            ..Default::default()
         }
     }
 }
@@ -312,16 +320,17 @@ impl RawProfile {
             || self.key_meta.is_some()
             // v3 마커도 v1 마커로 인정 (v3는 v1 상위 집합).
             || self.supports_moachigi
+            || self.supports_vowel_pull.is_some()
     }
 
     /// v3 경로로 파싱해야 하는지 판정.
-    /// - `schema_version == 3` 명시
+    /// - `schema_version >= 3` 명시 (v4 는 v3 상위 집합)
     /// - 또는 `supports_moachigi` implicit 마커 존재
     ///
     /// Phase 7: bidirectional_combine/chord_window_ms는 더 이상 v3 마커로 쓰지 않음
     /// (두 필드는 사용자 config 소관).
     pub fn is_v3(&self) -> bool {
-        self.schema_version == Some(3) || self.supports_moachigi
+        matches!(self.schema_version, Some(v) if v >= 3) || self.supports_moachigi
     }
 }
 
@@ -336,7 +345,7 @@ impl RawProfile {
 /// active_rule_sets 적용은 builder에서.
 #[derive(Debug, Clone)]
 pub struct LayoutProfile {
-    /// 1, 2, 또는 3. 0.2.0부터 v0(=0)는 거부됨.
+    /// 1~4. 0.2.0부터 v0(=0)는 거부됨. 로더가 파싱 전에 범위를 검사한다.
     pub schema_version: u8,
     pub language: String,
     pub name: String,
@@ -362,9 +371,19 @@ pub struct LayoutProfile {
     /// supports_moachigi=true이면 Some(MoachigiSpec::default()). 두 필드값은 항상 false/0.
     /// 실제 동작 옵션은 사용자 config에서 주입됨 (InputEngine::compute_chord_window_ms).
     pub moachigi: Option<MoachigiSpec>,
+
+    // ── v4 ───────────────────────────────────────────────────────────────
+    /// v4 — 모음 끌어오기 능력. `None` 은 JSON 에 적지 않음(상속 시 base 값 사용).
+    /// 실제로 켜졌는지는 [`LayoutProfile::vowel_pull_enabled`].
+    pub supports_vowel_pull: Option<bool>,
 }
 
 impl LayoutProfile {
+    /// 모음 끌어오기 능력이 켜졌는지 (상속 해석 뒤의 최종 값 기준).
+    pub fn vowel_pull_enabled(&self) -> bool {
+        self.supports_vowel_pull.unwrap_or(false)
+    }
+
     /// `RawProfile`을 정규화해 `LayoutProfile`로 변환 (v1/v2 경로).
     ///
     /// 호출자(`parse_profile_str`)가 사전에 `has_v1_markers()`로 v0를 거부했음을 가정.
@@ -387,8 +406,9 @@ impl LayoutProfile {
             rule_sets,
             active_rule_sets: raw.active_rule_sets,
             key_meta: raw.key_meta,
-            // v3 필드는 v1/v2에서 없음
+            // v3·v4 필드는 v1/v2에서 없음 (로더가 v4 미만의 supports_vowel_pull 을 거부한다)
             moachigi: None,
+            supports_vowel_pull: None,
         }
     }
 
@@ -423,6 +443,7 @@ impl LayoutProfile {
             active_rule_sets: raw.active_rule_sets,
             key_meta: raw.key_meta,
             moachigi,
+            supports_vowel_pull: raw.supports_vowel_pull,
         }
     }
 

@@ -360,7 +360,7 @@ text-input-v3 → mutter 경로에서 GTK3·LibreOffice(gtk3/gtk4 VCL)·Firefox 
 - `setActive(active)`, `cursorRect` (getter), `hasFocus()`
 - `setKeyHandler(handler)`, `setFocusOutHandler(handler)`, `setResetHandler(handler)`
 - **`setContentTypeHandler(handler)`** — content purpose 변경 시 `(unimPurpose) => void` 호출(§2.7)
-- **`expectSelfBackspaces(n)`** — AutoTypeFix self-feedback 차단용 카운터 (`n*2`)
+- **`expectSelfBackspaces(n)`** — AutoTypeFix self-feedback 차단용 카운터. 주입한 BackSpace PRESS 수 `n` 을 센다(RELEASE 는 본 PRESS 의 짝만 소비, 1초 만료, focus_out·reset 에서 폐기)
 
 ### 4.2 플랫폼별 IM 모듈과의 관계
 

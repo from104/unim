@@ -357,15 +357,17 @@ HARNESS_LOG="$OUT_DIR/harness.log"
 #    기준(느린 공유 호스트 포함) 여유를 둔 값 — 600s 는 부하 상황에서 빠듯했고,
 #    900s 는 한자 단어 시나리오(+3종×5앱) 추가 후 로컬 docker 에서 xim 도중 끊겼다
 #    (2026-09 실측: 앱당 ~3.7분). 2100s: v1.6 대상③ 시나리오(+5종) 추가 후 1200s 에서
-#    gtk3·gtk4·qt5·qt6·xim 전체가 20분을 넘겨 rc=124(2026-10-15 linux-ci). 잡
-#    timeout-minutes(ci 60 / deb 75 / rpm 90) 안쪽이다.
+#    gtk3·gtk4·qt5·qt6·xim 전체가 20분을 넘겨 rc=124(2026-10-15 linux-ci). 2700s:
+#    develop 이 이미 34분 42초(2026-12-19)로 2100s 에 닿았고, 순아래 두벌식 시나리오
+#    (+8종×5앱) 추가 후 qt6 도중 rc=124(2026-12-20 linux-ci). 잡 timeout-minutes
+#    (ci 70 / deb 75 / rpm 90) 안쪽이다.
 # ⚠️ 파이프(`| tee`)로 받지 않는다 — dbus-daemon 이 활성화한 서비스(unim-popup-service,
 #    xdg-desktop-portal 류)가 stdout 파이프를 물려받은 채 dbus-run-session 종료 후에도
 #    살아남으면 tee 가 EOF 를 영영 못 받아 스크립트가 행(hang)한다(2026-09 실측:
 #    debian13·fedora44 레그가 결과 출력 후 수 분간 종료 안 됨). 파일로 직접 쓰고,
 #    setsid 로 새 프로세스 그룹에 넣어 끝나면 그룹째 정리한 뒤 로그를 출력한다.
 UNIM_HARNESS_OUT="$OUT_DIR" UNIM_MOCK_NOTIFY_LOG="$WORK/notify.jsonl" \
-    setsid timeout 2100 dbus-run-session -- "$RUN_SCRIPT" "$DAEMON_BIN" "$XIM_BIN" "$NEED_XIM" "$WORK" "$REPO" \
+    setsid timeout 2700 dbus-run-session -- "$RUN_SCRIPT" "$DAEMON_BIN" "$XIM_BIN" "$NEED_XIM" "$WORK" "$REPO" \
     python3 -u "$REPO/tests/harness/run.py" "${APP_ARGS[@]}" "${SCENARIO_ARGS[@]}" --allow-layout-change \
     >"$HARNESS_LOG" 2>&1 &
 INNER_PID=$!

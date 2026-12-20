@@ -580,6 +580,11 @@ pub fn process_after_key(
                     }
                     let full_word = engine.preedit_str().to_string();
                     engine.clear_commit();
+                    // 되돌리기는 화면에 실제로 만든 단어를 지운다. 재생이 시뮬레이터와 다르게
+                    // 조합할 수 있다(순아래 모음 끌어오기 등).
+                    if let Some(u) = state.undo.as_mut() {
+                        u.corrected = full_word.clone();
+                    }
                     (String::new(), full_word)
                 } else {
                     for (k, m) in &fix.replay_keys {

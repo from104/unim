@@ -162,6 +162,9 @@ pub struct InputEngine {
     pub(super) hanja_commit_suffix: String,
     /// 대상① 교체 페이로드(out-of-band). 호스트가 `take_hanja_replacement()` 로 드레인.
     pub(super) pending_hanja_replacement: Option<HanjaReplacement>,
+    /// 모음 끌어오기(음절 모드)가 앱에서 먼저 지워야 할 확정 글자 수. 호스트가
+    /// `take_pull_retract()` 로 드레인한다.
+    pub(super) pending_pull_retract: usize,
     /// 한자 확정 출력 형식 — `config.engine.korean.hanja_output_format` 캐시.
     pub(super) hanja_output_format: HanjaOutputFormat,
     /// 호스트 능력 플래그: 교체 페이로드를 드레인하는 호스트(Linux 데몬·TSF)만 true.
@@ -436,6 +439,7 @@ impl InputEngine {
             hanja_commit_prefix: String::new(),
             hanja_commit_suffix: String::new(),
             pending_hanja_replacement: None,
+            pending_pull_retract: 0,
             hanja_output_format: config.engine.korean.hanja_output_format,
             hanja_word_replace_capable: false,
             surrounding_includes_preedit: false,
@@ -868,6 +872,26 @@ impl InputEngine {
     /// 교체 채널로 내보낸다. `take_atf_toggle` 과 같은 out-of-band 채널.
     pub fn take_hanja_replacement(&mut self) -> Option<HanjaReplacement> {
         self.pending_hanja_replacement.take()
+    }
+
+    /// 호스트가 "커서 앞 n 글자를 지우고 확정문을 넣는" 교체 통로를 갖췄는지 알린다.
+    ///
+    /// 켜면 음절 모드에서도 모음 끌어오기가 이미 확정된 앞 음절을 고친다(학교 → 하꾜).
+    /// 켠 호스트는 키마다 `take_pull_retract()` 를 드레인해 그만큼 지운 뒤 이번 키의
+    /// 확정문과 preedit 을 넣어야 한다. 끄면(기본) 확정된 글자에 닿는 끌어오기는 하지 않는다.
+    pub fn set_vowel_pull_retract_capable(&mut self, on: bool) {
+        self.korean_context.set_vowel_pull_retract_allowed(on);
+        if !on {
+            self.pending_pull_retract = 0;
+        }
+    }
+
+    /// 이번 키로 앱에서 먼저 지울 확정 글자 수(0 이면 교체 없음). 드레인하면 0.
+    ///
+    /// 0 이 아니면 호스트는 커서 앞에서 그만큼 지운 뒤 이번 키의 확정문(`commit_str`)과
+    /// preedit 을 넣는다. 한 프레임 안에서 이 순서를 지켜야 한다(한자 단어 교체와 같은 통로).
+    pub fn take_pull_retract(&mut self) -> usize {
+        std::mem::take(&mut self.pending_pull_retract)
     }
 
     /// ATF 토글 핫키 3목록을 config 에서 재파싱해 반영한다 (hot-reload 재적용).
@@ -1342,7 +1366,16 @@ impl InputEngine {
             let mut snapshot = Config::default();
             snapshot.engine.korean.layout = layout.clone();
             snapshot.engine.korean.active_rule_sets = None;
+            // 스냅샷은 기본 설정이라 사용자 선호(끌어오기 늘여쓰기)는 앞 컨텍스트에서 옮긴다.
+            let stretch = self.korean_context.vowel_pull_stretch_cancel();
+            let unpack = self.korean_context.vowel_pull_unpack_lone_on_space();
+            let retract = self.korean_context.vowel_pull_retract_allowed();
             self.korean_context = build_korean_context(&registry, &snapshot, composer_type);
+            self.korean_context.set_vowel_pull_stretch_cancel(stretch);
+            self.korean_context.set_vowel_pull_unpack_lone_on_space(unpack);
+            self.korean_context.set_vowel_pull_retract_allowed(retract);
+            self.korean_context
+                .set_vowel_pull_suspended(self.content_purpose.should_block_hangul());
             // 새 컨텍스트는 accumulate_word 가 off 로 시작 → commit_unit 캐시와 일관성 유지.
             if self.commit_unit == CommitUnit::Word {
                 self.korean_context.set_accumulate_word(true);
@@ -1394,7 +1427,13 @@ impl InputEngine {
         self.recent_clear();
 
         // v1 builder 경로로 컨텍스트 재구성 (active_rule_sets override 포함)
+        // 교체 통로 허용은 호스트가 정한 값이라 설정 재구성 뒤에도 잇는다.
+        let retract = self.korean_context.vowel_pull_retract_allowed();
         self.korean_context = build_korean_context(&registry, config, composer_type);
+        self.korean_context.set_vowel_pull_retract_allowed(retract);
+        // 비밀번호 칸에 머문 채 설정이 바뀌어도 끌어오기 정지 상태를 잇는다.
+        self.korean_context
+            .set_vowel_pull_suspended(self.content_purpose.should_block_hangul());
         // 새 컨텍스트는 accumulate_word 가 off 로 시작 → commit_unit 캐시와 일관성 유지.
         if self.commit_unit == CommitUnit::Word {
             self.korean_context.set_accumulate_word(true);

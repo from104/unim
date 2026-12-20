@@ -9,6 +9,9 @@ use crate::hangul::jamo::{Cho, Jong, Jung, JamoEnum};
 use crate::input_engine::chord_compose::{ChordEntry, ChordEntryKind, compose_chord};
 use crate::unim_log;
 
+mod vowel_pull;
+use vowel_pull::VowelPull;
+
 /// 지원하는 한글 컴포저 타입.
 ///
 /// Phase 3-rework2: `ThreeBulMoachigi` 폐기. 안마태 자판은 `ThreeBul`로 통합.
@@ -64,6 +67,8 @@ pub struct HangulInputContext {
     /// 비신뢰 → 원본 키스트로크를 그대로 재생하는 편이 정확하다. 이것이 핵심.
     /// syllable 모드에서는 항상 비어 있다.
     word_keys: Vec<(JamoEnum, JamoMeta)>,
+    /// 모음 끌어오기(v4 `supports_vowel_pull`) 상태. 끌어오기 자판이 아니면 꺼져 있다.
+    pull: VowelPull,
 }
 
 impl Default for HangulInputContext {
@@ -84,6 +89,7 @@ impl HangulInputContext {
             accumulate_word: false,
             word_buffer: String::new(),
             word_keys: Vec::new(),
+            pull: VowelPull::default(),
         }
     }
 
@@ -111,11 +117,22 @@ impl HangulInputContext {
                     accumulate_word: false,
                     word_buffer: String::new(),
                     word_keys: Vec::new(),
+                    pull: VowelPull::default(),
                 })
             }
             // "2bul" 또는 영문 계열(qwerty/dvorak/...): 한글 조합 경로는 2벌식 기반.
             _ => {
                 let composer = HangulComposer2Bul::new_with_profile(profile)?;
+                // v4 모음 끌어오기: 최종 조합 맵(설정의 active_rule_sets 반영 뒤)에서 대상을 구한다.
+                // 대상이 없으면(규칙 세트를 끈 경우 등) 끌어오기만 꺼진다.
+                let targets = if profile.vowel_pull_enabled() && profile.layout_type == "2bul" {
+                    crate::keystroke::profile::vowel_pull_targets(composer.get_combined_jamo())
+                } else {
+                    Vec::new()
+                };
+                if profile.vowel_pull_enabled() && targets.is_empty() {
+                    unim_log!("CONTEXT", "vowel_pull: 대상 쌍초성 규칙 없음 → 끌어오기 끔");
+                }
                 Ok(Self {
                     composer: Box::new(composer),
                     preedit: String::new(),
@@ -125,6 +142,7 @@ impl HangulInputContext {
                     accumulate_word: false,
                     word_buffer: String::new(),
                     word_keys: Vec::new(),
+                    pull: VowelPull::new(targets),
                 })
             }
         }
@@ -165,12 +183,19 @@ impl HangulInputContext {
             self.committed.chars().count()
         );
 
+        // 모음 끌어오기(v4): 반복 모음은 조합기에 넣기 전에 가로챈다.
+        if self.pull_try_vowel(jamo, meta) {
+            return true;
+        }
+
         // 단어 모드: backspace 재생을 위해 키스트로크를 기록한 뒤 compose.
         // (compose_and_route 는 word_keys 를 건드리지 않으므로 여기서만 push.)
         if self.accumulate_word {
             self.word_keys.push((jamo, meta));
         }
+        let committed_before = self.committed.len();
         self.compose_and_route(jamo, meta);
+        self.pull_note_key(jamo, meta, committed_before);
 
         unim_log!(
             "CONTEXT",
@@ -261,7 +286,21 @@ impl HangulInputContext {
     ///   - 자모가 0개 남으면 preedit 비우고 종료.
     ///
     /// sequential 모드일 때: 기존 composer.remove_jamo() 경로.
+    ///
+    /// 모음 끌어오기 직후의 ⌫ 는 끌어오기를 되돌린다. 음절 모드에서 교체가 허용돼 있으면
+    /// 이때 `committed` 에 다시 넣을 글자가, `take_pull_retract()` 에 앱에서 먼저 지울 글자
+    /// 수가 생긴다. 호출부는 지울 수를 먼저 적용한 뒤 `get_committed()` 를 내보낸다.
     pub fn backspace(&mut self) -> bool {
+        // 끌어온 직후 ⌫ 는 끌어오기를 되돌린다(하꾜 → 학교).
+        if self.pull_try_backspace() {
+            return true;
+        }
+        let done = self.backspace_inner();
+        self.pull_note_backspace();
+        done
+    }
+
+    fn backspace_inner(&mut self) -> bool {
         // ── word 모드 (단어별 preedit) ─────────────────────────────────────
         // chord 분기보다 먼저. word×chord 동시는 범위 밖 — word 모드는 sequential 전용.
         // 키스트로크 재생: 세벌식 다자모-한키 복원 비신뢰 문제를 회피.
@@ -403,6 +442,8 @@ impl HangulInputContext {
     /// syllable 모드는 기존과 바이트 동일.
     pub fn commit(&mut self) -> Option<char> {
         self.chord_input_order.clear();
+        self.pull.reset_run();
+        self.pull_note_boundary();
         // 화면에 보이던 조합 글자. 완성 음절이 못 되는 자모열(예: 두벌식 "ㅋㅋ")은
         // `force_compose_korean` 이 글자 하나(또는 아무것도) 돌려줘 나머지를 잃으므로,
         // 두 글자 이상 보이던 조합은 그 문자열을 그대로 확정한다.
@@ -431,17 +472,21 @@ impl HangulInputContext {
     #[inline]
     pub fn commit_char(&mut self, c: char) {
         self.committed.push(c);
+        self.pull_note_text();
     }
 
     /// 조합을 확정하고 문자를 추가합니다.
     pub fn append_to_committed(&mut self, c: char) {
         self.commit();
         self.committed.push(c);
+        self.pull_note_text();
     }
 
     /// 입력 컨텍스트를 완전히 초기화합니다.
     pub fn clear(&mut self) {
         self.chord_input_order.clear();
+        self.pull.reset_run();
+        self.pull_note_boundary();
         self.composer.force_compose_korean();
         self.preedit.clear();
         self.committed.clear();
@@ -453,6 +498,8 @@ impl HangulInputContext {
     /// (committed 문자열은 유지하지 않음)
     pub fn reset(&mut self) {
         self.chord_input_order.clear();
+        self.pull.reset_run();
+        self.pull_note_boundary();
         self.composer.force_compose_korean();
         self.preedit.clear();
         self.committed.clear();
@@ -474,6 +521,7 @@ impl HangulInputContext {
     /// committed 에 흘려보내지 않는다.
     pub fn clear_composing(&mut self) {
         self.chord_input_order.clear();
+        self.pull.reset_run();
         self.composer.clear_queues_synced();
         self.composer.clear_jamo();
         self.preedit.clear();
@@ -488,6 +536,7 @@ impl HangulInputContext {
     /// sequential→atomic 전이 시 `process_jamo_with_meta` 가 추가한 자모 1개를
     /// 안전하게 되돌리는 용도. `chord_input_order` 는 손대지 않는다.
     pub fn pop_last_jamo(&mut self) -> Option<JamoEnum> {
+        self.pull.reset_run();
         let popped = self.composer.remove_jamo();
         self.update_preedit();
         popped
@@ -507,6 +556,7 @@ impl HangulInputContext {
     /// 끌 때(`on == false`) `word_buffer` 에 잔여가 있으면 방어적으로 `committed` 로
     /// 흘리고 클리어한다. (원칙은 호출부가 flush 후 끄는 것.)
     pub fn set_accumulate_word(&mut self, on: bool) {
+        self.pull.reset_run();
         if !on {
             if !self.word_buffer.is_empty() {
                 let buf = std::mem::take(&mut self.word_buffer);

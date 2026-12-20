@@ -9,6 +9,7 @@
 #include "unim_surrounding_word_qt.hpp"
 
 #include <QCoreApplication>
+#include <QPointer>
 #include <QGuiApplication>
 #include <QInputMethodEvent>
 #include <QKeyEvent>
@@ -171,6 +172,12 @@ UnimInputContext::UnimInputContext()
                        qPrintable(unim_mask(m_contentPurpose, preeditText))));
             QObject *focusObj = QGuiApplication::focusObject();
             if (!focusObj) return;
+            // 교체 신호가 도착하기 전에 포커스가 다른 위젯으로 옮겨졌거나 민감 칸이 되었으면
+            // 적용하지 않는다(새 위젯의 글자를 지우거나 비밀번호 칸에 쓰지 않는다).
+            if (focusObj != m_focusObject || unim_is_sensitive(m_contentPurpose)) {
+                UNIM_DEBUG("AutoTypeFix: 포커스 불일치 또는 민감 칸 — 적용 안 함");
+                return;
+            }
 
             // [KONSOLE-DIAG] 진단: focusObject 클래스명 확인
             const char *className = focusObj->metaObject()->className();
@@ -209,6 +216,8 @@ UnimInputContext::UnimInputContext()
             } else {
                 m_composing = false;
             }
+            // 직후 reset()/commit() 이 이 preedit 을 확정하도록 클라이언트 캐시를 맞춘다.
+            m_dbus->setPreeditCache(preeditText);
         });
         // ReplaceSurroundingText 시그널 콜백 등록 (대상③, v1.6) — qt-common 으로 위임
         m_surrounding->installReplaceSurroundingCallback();
@@ -389,6 +398,16 @@ bool UnimInputContext::filterEvent(const QEvent *event)
         return false;
     }
 
+    /* 앞 키가 낸 교체(AutoTypeFix·모음 끌어오기)가 아직 이벤트 루프에 밀려 있으면 먼저 적용한다. */
+    {
+        /* 중첩 루프 중 포커스 이동·컨텍스트 파괴가 일어날 수 있다 — 복귀 뒤 재검증한다. */
+        QPointer<UnimInputContext> self(this);
+        QPointer<QObject> focusBefore(m_focusObject);
+        m_dbus->waitPendingAutoTypeFix();
+        if (!self) return false;
+        if (!m_dbus || !m_focusObject || m_focusObject != focusBefore.data()) return false;
+    }
+
     /* 키 시점 surrounding 송신(HANJA_WORD_SPEC v1.6 §2.4.6, I6) — 한자키 직전 엔진이 최신
      * 문맥·선택을 알게 한다. Qt 모듈은 사용자 지정 hanja_keys 를 모르므로 매 키마다 보낸다.
      * anchor 를 알 수 없는 위젯이면 SELECTION_UNKNOWN 힌트로 다음 한자키 한 번의 대상③ 을 막는다. */
@@ -541,6 +560,7 @@ Qt::LayoutDirection UnimInputContext::inputDirection() const
 void UnimInputContext::setFocusObject(QObject *object)
 {
     UNIM_DEBUG(QString::asprintf("setFocusObject: object=%p", static_cast<void*>(object)));
+    if (m_dbus) m_dbus->cancelPendingAutoTypeFix();
 
     if (m_focusObject && m_composing && m_dbus) {
         UNIM_DEBUG("setFocusObject: 조합 중, 커밋 수행");

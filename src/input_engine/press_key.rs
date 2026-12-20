@@ -98,6 +98,9 @@ impl InputEngine {
     ) -> InputResult {
         self.last_toggle_blocked = false;
         self.popup_reprocessed = false;
+        // 끌어오기 교체 수는 그 키 프레임에서만 유효하다. 호스트가 앞 프레임에서 가져가지
+        // 않은 값이 남아 엉뚱한 글자를 지우지 않게 한다.
+        self.pending_pull_retract = 0;
         // R10 — 판정을 미룬 한자키가 있는데 다른 키가 왔다: 조용히 취소하고 이 키는 정상 처리.
         if self.sw_pending_defer.is_some() && !keycode.is_modifier() {
             self.sw_cancel_defer("key");
@@ -112,6 +115,16 @@ impl InputEngine {
         self.sw_exhausted_key = std::mem::take(&mut self.surrounding_word_exhausted);
         let r = self.press_key_inner(keycode, modifier, config);
         self.sw_exhausted_key = false;
+        // 모음 끌어오기가 확정된 앞 글자를 고쳤다: 최근 확정 버퍼에서 그만큼 떼고(한자 단어
+        // 변환의 지울 수가 어긋나지 않게) 커서 주변 글은 낡음으로 본다.
+        let retract = self.korean_context.take_pull_retract();
+        if retract > 0 {
+            self.pending_pull_retract += retract;
+            for _ in 0..retract {
+                self.recent_pop();
+            }
+            self.surrounding_stale = true;
+        }
         self.recent_track_after_key(keycode, modifier, &r, before_len, was_popup, cat_before);
         self.surrounding_track_after_key(keycode, modifier, &r, before_len, was_popup);
         r
@@ -518,8 +531,17 @@ impl InputEngine {
             self.finalize_chord_buffer();
             if self.korean_context.is_composing() {
                 self.korean_context.backspace();
+                // 끌어오기 되돌리기(하꾜 ⌫ → 학교)는 음절 모드에서 앞 음절을 다시 확정한다.
+                let committed = self.korean_context.get_committed();
+                if !committed.is_empty() {
+                    self.commit_buffer.push_str(committed);
+                    self.korean_context.clear_committed();
+                }
                 self.update_preedit_cache();
                 unim_log!("ENGINE", "Backspace -> preedit={}자", self.preedit_cache.chars().count());
+                if !self.commit_buffer.is_empty() {
+                    return InputResult::committed();
+                }
                 return InputResult::preedit_updated();
             }
             return InputResult::not_consumed();
@@ -528,6 +550,8 @@ impl InputEngine {
         // Enter 처리 - 조합 커밋 후 키 통과
         if keycode == KeyCode::Enter {
             self.finalize_chord_buffer();
+            // 낱말 경계: 조합이 없어도 알린다(홀로 쌍초성 풀어쓰기의 앞 글자 판정).
+            self.korean_context.note_word_boundary();
             if self.korean_context.is_composing() {
                 self.flush_preedit();
                 unim_log!("ENGINE", "Enter -> 조합 커밋 후 키 통과");
@@ -539,6 +563,8 @@ impl InputEngine {
         // Tab 처리 - 조합 커밋 후 키 통과
         if keycode == KeyCode::Tab {
             self.finalize_chord_buffer();
+            // 낱말 경계: 조합이 없어도 알린다(홀로 쌍초성 풀어쓰기의 앞 글자 판정).
+            self.korean_context.note_word_boundary();
             if self.korean_context.is_composing() {
                 self.flush_preedit();
                 unim_log!("ENGINE", "Tab -> 조합 커밋 후 키 통과");
@@ -551,6 +577,7 @@ impl InputEngine {
         if keycode == KeyCode::Escape {
             // chord 버퍼 폐기 (Escape는 입력 취소 의미)
             self.chord_buffer.clear();
+            self.korean_context.note_word_boundary();
             if self.korean_context.is_composing() {
                 self.flush_preedit();
                 unim_log!("ENGINE", "Escape -> 조합 커밋 후 키 통과");
@@ -563,8 +590,17 @@ impl InputEngine {
         if keycode == KeyCode::Space {
             self.finalize_chord_buffer();
             if self.korean_context.is_composing() {
-                self.flush_preedit();
+                // 순아래 자판: 연타 쌍초성 하나만 조합 중이면 낱자음 둘로 풀어 확정.
+                if self.korean_context.vowel_pull_unpack_lone_double() {
+                    let committed = self.korean_context.get_committed();
+                    self.commit_buffer.push_str(committed);
+                    self.korean_context.clear();
+                    self.preedit_cache.clear();
+                } else {
+                    self.flush_preedit();
+                }
             }
+            self.korean_context.note_word_boundary();
             self.commit_buffer.push(' ');
             return InputResult::committed();
         }
@@ -607,6 +643,7 @@ impl InputEngine {
                             );
                             self.flush_preedit();
                             self.commit_buffer.push_str(&alt.fallback);
+                            self.korean_context.note_text_committed();
                             return InputResult::committed();
                         }
                         let normal = self.keyboard_map.as_ref().and_then(|m| m.get(&c).copied());
@@ -633,16 +670,21 @@ impl InputEngine {
                         self.finalize_chord_buffer();
                         self.flush_preedit();
                         self.commit_buffer.push(ch_to_commit);
+                        self.korean_context.note_text_committed();
                         return InputResult::committed();
                     }
 
                     // 일반 자모 — chord 경로 분기
                     let jamo_copy = *jamo;
-                    let jamo_meta = self
+                    let mut jamo_meta = self
                         .key_meta_map
                         .get(&c)
                         .map(|km| km.to_jamo_meta())
                         .unwrap_or_default();
+                    // 입력 이력: Shift 로 친 키(두벌식 윗줄 쌍자음 등)는 모음 끌어오기 대상이 아니다.
+                    if modifier.shift {
+                        jamo_meta.origin = crate::hangul::composer::JamoOrigin::Shifted;
+                    }
 
                     if self.chord_buffer.is_active() {
                         // chord 모드: 버퍼에 push → flush 여부 결정
@@ -799,6 +841,8 @@ impl InputEngine {
                 self.finalize_chord_buffer();
                 self.flush_preedit();
                 self.commit_buffer.push(c);
+                // 조합기를 거치지 않은 글자(기호·숫자)도 낱말 안 글자로 센다.
+                self.korean_context.note_text_committed();
                 return InputResult::committed();
             }
         }
@@ -830,6 +874,7 @@ impl InputEngine {
         // 영문 모드에서도 같은 전략으로 통일한다.
         if keycode == KeyCode::Space {
             self.commit_buffer.push(' ');
+            self.korean_context.note_word_boundary();
             return InputResult::committed();
         }
 
@@ -852,6 +897,8 @@ impl InputEngine {
 
         if let Some(c) = ch {
             self.commit_buffer.push(c);
+            // 영문 글자 뒤에 한글로 바꿔 친 쌍초성은 낱말 안 글자다(홀로 쌍초성 풀어쓰기 판정).
+            self.korean_context.note_text_committed();
             return InputResult::committed();
         }
 

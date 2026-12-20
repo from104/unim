@@ -341,33 +341,18 @@ export default class UnimExtension extends Extension {
                 },
                 onAutoTypeFix: (deleteChars, commitText, preeditText) => {
                     if (this._vkbd && this._inputMethod && this._inputMethod._hasFocus) {
-                        // 평문 금지(HANJA_WORD_SPEC §2.8) — 길이만 남긴다.
-                        unimLog('EXT', `AutoTypeFix 적용: bs=${deleteChars}, commitLen=${Array.from(commitText ?? '').length}, preeditLen=${Array.from(preeditText ?? '').length}`);
-                        // 한자 단어 교체 잔상 방지: 남은 preedit(조합 중인 음절)이 있으면
-                        // BS 를 보내기 전에 먼저 지운다 — 안 지우면 아래 backspace 로 실제
-                        // 문서 텍스트를 지우는 동안 화면엔 옛 조합 음절이 겹쳐 보인다.
-                        if (this._inputMethod._preeditText?.length) {
-                            this._inputMethod.clearPreedit();
+                        // 민감 칸(비밀번호·PIN)에는 교체를 적용하지 않는다(fail-closed).
+                        if (this._inputMethod.isSensitivePurpose()) {
+                            unimLog('EXT', 'AutoTypeFix 버림: reason=sensitive');
+                            return;
                         }
-                        // self-feedback 차단: vkbd가 보낼 backspace가 IM filter로 재진입할 때
-                        // unim 엔진을 거치지 않고 곧바로 앱에 전달되도록 사전 등록
-                        this._inputMethod.expectSelfBackspaces(deleteChars);
-                        // 1) 백스페이스로 기존 텍스트 삭제
-                        this._vkbd.backspaceMultiple(deleteChars);
-                        // 2) 딜레이 후 commit + preedit 설정
-                        this._addOneShot(GLib.PRIORITY_HIGH, 50, () => {
-                            if (commitText && commitText.length > 0) {
-                                this._inputMethod.commitText(commitText);
-                            }
-                            // 3) preedit 설정 (마지막 음절을 조합 상태로)
-                            if (preeditText && preeditText.length > 0) {
-                                this._addOneShot(GLib.PRIORITY_HIGH, 10, () => {
-                                    this._inputMethod.updatePreedit(preeditText);
-                                    return GLib.SOURCE_REMOVE;
-                                });
-                            }
-                            return GLib.SOURCE_REMOVE;
-                        });
+                        // 앞 교체가 아직 돌고 있으면 버리지 않고 대기열에 직렬화한다(앞 교체의 commit 이 끝난 뒤 적용).
+                        if (this._pendingReplace) {
+                            this._replaceQueue.push({deleteChars, commitText, preeditText});
+                            unimLog('EXT', `AutoTypeFix 대기열 적재: 대기=${this._replaceQueue.length}`);
+                            return;
+                        }
+                        this._startReplace(deleteChars, commitText, preeditText);
                     }
                 },
             });
@@ -395,6 +380,26 @@ export default class UnimExtension extends Extension {
             // content purpose 변경 핸들러 (password/pin 등 필드 진입 시 데몬에 통지 →
             // ATF·한영전환 억제, unim-dbus/src/service.rs:2625 SetContentType 계약).
             this._inputMethod.setContentTypeHandler(p => this._dbusIME.setContentType(p));
+
+            // 교체 취소(포커스 이탈·reset) — 진행 중 타이머를 끊고 보류 키를 정리한다.
+            this._pendingReplace = null;
+            this._replaceQueue = [];
+            this._inputMethod.setReplaceCancelHandler((reason, discardQueue) => {
+                if (reason === 'reset' && this._pendingReplace &&
+                    this._inputMethod.hasPendingSelfBackspaces()) {
+                    // 주입한 BS 가 아직 다 돌아오지 않았다 — 지금 확정하면 늦게 온 BS 가 방금 넣은 글을 지운다.
+                    // 타이머·자가 BS 계수를 그대로 두고, 타이머 시점에 preedit 몫을 확정(commit)하게 표시한다.
+                    this._pendingReplace.finalize = true;
+                    unimLog('EXT', 'AutoTypeFix reset: 자가 BS 대기 중 — 타이머 시점에 확정');
+                    return;
+                }
+                this._cancelReplaceTimers();
+                // reset(같은 필드·포커스 유지)이면 남은 글을 즉시 확정한다. 그 밖(포커스 이탈)은 버린다.
+                if (reason === 'reset') this._flushPendingReplace();
+                this._pendingReplace = null;
+                this._replaceQueue = [];
+                this._keyHandler?.cancelReplaceHold(discardQueue);
+            });
 
             // 8. 리셋 핸들러 (입력 필드 내 리셋 시 팝업 정리)
             this._inputMethod.setResetHandler(() => {
@@ -444,6 +449,120 @@ export default class UnimExtension extends Extension {
     }
 
     /** @private */
+    /**
+     * 교체 1건 시작 — BS 주입 후 50ms 에 commit, 10ms 뒤 preedit. 끝나면 `_finishReplace` 가 대기열을 잇는다.
+     * @private
+     */
+    _startReplace(deleteChars, commitText, preeditText) {
+        const gen = this._inputMethod.getFieldGen();
+        const pending = {gen, commitText: commitText ?? '', preeditText: preeditText ?? '', finalize: false};
+        this._pendingReplace = pending;
+        // 타이머 콜백 공통 게이트 — 세대가 바뀌었거나 포커스가 없거나 민감 칸이면
+        // 아무것도 넣지 않고 보류 키를 버린다(새 필드로 재생되면 안 된다).
+        const stale = () => {
+            const im = this._inputMethod;
+            if (!im || !im._hasFocus || im.getFieldGen() !== gen || im.isSensitivePurpose()) {
+                unimLog('EXT', 'AutoTypeFix 지연 적용 버림: reason=stale');
+                this._replaceTimerIds = [];
+                this._pendingReplace = null;
+                this._replaceQueue = [];
+                this._keyHandler?.cancelReplaceHold(true);
+                return true;
+            }
+            return false;
+        };
+        // 평문 금지(HANJA_WORD_SPEC §2.8) — 길이만 남긴다.
+        unimLog('EXT', `AutoTypeFix 적용: bs=${deleteChars}, commitLen=${Array.from(commitText ?? '').length}, preeditLen=${Array.from(preeditText ?? '').length}`);
+        // 한자 단어 교체 잔상 방지: 남은 preedit(조합 중인 음절)이 있으면 BS 보다 먼저 지운다.
+        if (this._inputMethod._preeditText?.length) {
+            this._inputMethod.clearPreedit();
+        }
+        this._keyHandler?.holdForReplace(1000);
+        // self-feedback 차단: vkbd 가 보낼 backspace 가 IM filter 로 재진입할 때 엔진을 거치지 않게 사전 등록
+        this._inputMethod.expectSelfBackspaces(deleteChars);
+        this._vkbd.backspaceMultiple(deleteChars);
+        const t1 = this._addOneShot(GLib.PRIORITY_HIGH, 50, () => {
+            this._replaceTimerIds = [];
+            if (stale()) return GLib.SOURCE_REMOVE;
+            if (pending.commitText.length > 0) {
+                const c = pending.commitText;
+                pending.commitText = '';
+                this._inputMethod.commitText(c);
+            }
+            if (pending.preeditText.length > 0) {
+                if (pending.finalize) {
+                    this._flushPendingReplace();
+                    this._finishReplace();
+                    return GLib.SOURCE_REMOVE;
+                }
+                const t2 = this._addOneShot(GLib.PRIORITY_HIGH, 10, () => {
+                    this._replaceTimerIds = [];
+                    if (stale()) return GLib.SOURCE_REMOVE;
+                    if (pending.finalize) {
+                        this._flushPendingReplace();
+                    } else {
+                        this._inputMethod?.updatePreedit(pending.preeditText);
+                    }
+                    this._finishReplace();
+                    return GLib.SOURCE_REMOVE;
+                });
+                this._replaceTimerIds = [t2];
+            } else {
+                this._finishReplace();
+            }
+            return GLib.SOURCE_REMOVE;
+        });
+        this._replaceTimerIds = [t1];
+    }
+
+    /** 교체 1건 종료 — 대기열에 다음 교체가 있으면 이어 시작하고, 없으면 보류를 푼다. */
+    _finishReplace() {
+        this._pendingReplace = null;
+        const next = this._replaceQueue.shift();
+        const im = this._inputMethod;
+        if (next && im?._hasFocus && !im.isSensitivePurpose()) {
+            this._startReplace(next.deleteChars, next.commitText, next.preeditText);
+            return;
+        }
+        this._replaceQueue = [];
+        this._keyHandler?.releaseReplaceHold();
+    }
+
+    /**
+     * reset 이 교체 도중에 왔을 때 남은 단계를 동기로 적용한다. BS 는 이미 나갔으므로 취소하면
+     * 글자가 사라진다. preedit 몫은 조합으로 세우지 않고 commit 으로 확정한다. 필드 세대가 바뀌었거나
+     * 포커스가 없거나 민감 칸이면 버린다.
+     * 엔진에는 그 조합이 남아 있으므로 일반 reset 경로(vfunc_reset)와 같이 메아리 가드를 세우고
+     * 데몬 reset 을 보낸다 — 데몬이 되쏘는 CommitText 는 가드가 걸러 두 번 들어가지 않는다.
+     * @private
+     */
+    _flushPendingReplace() {
+        const p = this._pendingReplace;
+        this._pendingReplace = null;
+        const im = this._inputMethod;
+        if (!p || !im || !im._hasFocus || im.getFieldGen() !== p.gen || im.isSensitivePurpose()) {
+            if (p) unimLog('EXT', 'AutoTypeFix reset 확정 버림: reason=stale');
+            return;
+        }
+        const all = (p.commitText ?? '') + (p.preeditText ?? '');
+        unimLog('EXT', `AutoTypeFix reset 확정: commitLen=${Array.from(p.commitText ?? '').length}, preeditLen=${Array.from(p.preeditText ?? '').length}`);
+        if (all.length > 0) im.commitText(all);
+        if (p.preeditText && p.preeditText.length > 0) {
+            im._armCommitEchoGuard(p.preeditText);
+            this._dbusIME?.reset();
+        }
+    }
+
+    /** 진행 중인 AutoTypeFix 교체 타이머(50ms·10ms)를 취소한다. */
+    _cancelReplaceTimers() {
+        const ids = this._replaceTimerIds;
+        this._replaceTimerIds = [];
+        if (!ids || !this._oneShots) return;
+        for (const id of ids) {
+            if (this._oneShots.delete(id)) GLib.source_remove(id);
+        }
+    }
+
     _clearOneShots() {
         if (!this._oneShots) return;
         for (const id of this._oneShots) GLib.source_remove(id);
@@ -452,6 +571,9 @@ export default class UnimExtension extends Extension {
 
     _cleanupIME() {
         this._clearOneShots();
+        this._replaceTimerIds = [];
+        this._pendingReplace = null;
+        this._replaceQueue = [];
         // 인디케이터 비활성
         if (this._indicator) this._indicator.setInputActive(false);
 

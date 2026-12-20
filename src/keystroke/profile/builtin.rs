@@ -22,6 +22,7 @@ pub const EN_COLEMAK_DH: &str = include_str!("../keymap/en_colemak_dh.json");
 pub const EN_WORKMAN: &str = include_str!("../keymap/en_workman.json");
 /// 한국어 2벌식 표준.
 pub const KO_2BULSTD: &str = include_str!("../keymap/ko_2bulstd.json");
+pub const KO_2BUL_NOSHIFT: &str = include_str!("../keymap/ko_2bul_noshift.json");
 /// 한국어 세벌식 390.
 pub const KO_3BUL390: &str = include_str!("../keymap/ko_3bul390.json");
 /// 한국어 세벌식 최종(391).
@@ -32,13 +33,14 @@ pub const KO_3BUL_NOSHIFT: &str = include_str!("../keymap/ko_3bul_noshift.json")
 pub const KO_3BUL_ANMATAE: &str = include_str!("../keymap/ko_3bul_anmatae.json");
 
 /// 내장 프로필 정식 이름 목록 (로더 조회·CLI `layout list`용).
-pub const BUILTIN_NAMES: [&str; 10] = [
+pub const BUILTIN_NAMES: [&str; 11] = [
     "en_qwerty",
     "en_dvorak",
     "en_colemak",
     "en_colemak_dh",
     "en_workman",
     "ko_2bulstd",
+    "ko_2bul_noshift",
     "ko_3bul390",
     "ko_3bul391",
     "ko_3bul_noshift",
@@ -56,6 +58,7 @@ pub fn get_builtin_json(name: &str) -> Option<&'static str> {
         "en_colemak_dh" | "colemak_dh" => Some(EN_COLEMAK_DH),
         "en_workman" | "workman" => Some(EN_WORKMAN),
         "ko_2bulstd" | "2bulstd" | "2bul" => Some(KO_2BULSTD),
+        "ko_2bul_noshift" | "2bul_noshift" => Some(KO_2BUL_NOSHIFT),
         "ko_3bul390" | "3bul390" | "390" => Some(KO_3BUL390),
         "ko_3bul391" | "3bul391" | "391" => Some(KO_3BUL391),
         "ko_3bul_noshift" | "3bul_noshift" | "noshift" => Some(KO_3BUL_NOSHIFT),

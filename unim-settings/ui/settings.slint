@@ -569,6 +569,12 @@ export component SettingsWindow inherits Window {
     // bidirectional_combine: 자모 결합 시 역순(ㅎ,ㄱ→ㅋ)도 시도. chord 와 독립 — OPT-IN(None→OFF).
     in-out property <bool> moachigi-bidirectional;
 
+    // ── 끌어오기(vowel pull) — config korean.vowel_pull.stretch_cancel ──
+    // supported: 선택된 자판이 끌어오기(supports_vowel_pull)를 켠 자판인가(두벌식 순아래).
+    in-out property <bool> vowel-pull-supported;
+    in-out property <bool> vowel-pull-stretch-cancel;
+    in-out property <bool> vowel-pull-unpack-lone-on-space;
+
     // ── 오타 교정 ──
     in-out property <bool> atf-enabled;
     in-out property <bool> atf-forward;
@@ -670,6 +676,10 @@ export component SettingsWindow inherits Window {
     callback moachigi-window-released(float);
     // 양방향 자모 결합 스위치 토글 → bidirectional_combine Some(v) 전환(chord 와 독립).
     callback moachigi-bidirectional-toggled(bool);
+    // 늘여쓰기 되돌리기 스위치 토글 → korean.vowel_pull.stretch_cancel.
+    callback vowel-pull-stretch-cancel-toggled(bool);
+    // 홀로 쌍초성 풀어쓰기 스위치 토글 → korean.vowel_pull.unpack_lone_on_space.
+    callback vowel-pull-unpack-lone-on-space-toggled(bool);
     // 접근성 프리셋(0='한 손 사용', 1='넉넉한 타이밍') 관련 config 일괄 적용.
     callback apply-accessibility-preset(int);
     // 사이드바 하단 [도움말] → 동봉된 오프라인 매뉴얼 HTML 을 기본 브라우저로 연다.
@@ -1099,6 +1109,28 @@ export component SettingsWindow inherits Window {
                                         ? Palette.foreground
                                         : Palette.foreground.with-alpha(0.4);
                                 }
+                            }
+                        }
+                    }
+                    // ── 끌어오기 — 지원 자판에서만 조작 가능 ──
+                    if (root.current-page == 0 || Search.query != "") && root.vowel-pull-supported: Card {
+                        title: @tr("끌어오기 (두벌식 순아래)");
+                        SettingRow {
+                            title: @tr("늘여쓰기 되돌리기");
+                            description: @tr("끌어온 직후 같은 모음을 또 치면 끌어오기를 취소하고 모음을 그대로 둡니다(축구ㅜㅜ).");
+                            Switch {
+                                checked <=> root.vowel-pull-stretch-cancel;
+                                accessible-label: @tr("늘여쓰기 되돌리기");
+                                toggled => { root.vowel-pull-stretch-cancel-toggled(self.checked); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("홀로 쌍자음 풀어쓰기");
+                            description: @tr("같은 자음을 두 번 쳐 만든 쌍자음 하나만 조합 중일 때 Space 를 치면 낱자음 둘로 확정합니다(ㄱㄱ). Shift 로 친 쌍자음은 그대로입니다.");
+                            Switch {
+                                checked <=> root.vowel-pull-unpack-lone-on-space;
+                                accessible-label: @tr("홀로 쌍자음 풀어쓰기");
+                                toggled => { root.vowel-pull-unpack-lone-on-space-toggled(self.checked); }
                             }
                         }
                     }

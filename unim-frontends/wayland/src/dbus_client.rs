@@ -225,6 +225,26 @@ pub enum DbusResponse {
     HanjaBookmarkStates { states: Vec<bool> },
 }
 
+/// 팝업 이벤트 송신기. 보낸 뒤 메인 루프(mio poll)를 깨운다 — 깨우지 않으면 poll 이
+/// 다음 Wayland 이벤트까지 자고 있어 AutoTypeFix 같은 교체 신호 반영이 늦는다.
+#[derive(Clone)]
+pub struct PopupSender {
+    tx: std_mpsc::Sender<PopupEvent>,
+    waker: std::sync::Arc<mio::Waker>,
+}
+
+impl PopupSender {
+    pub fn new(tx: std_mpsc::Sender<PopupEvent>, waker: std::sync::Arc<mio::Waker>) -> Self {
+        Self { tx, waker }
+    }
+
+    pub fn send(&self, event: PopupEvent) -> Result<(), std_mpsc::SendError<PopupEvent>> {
+        let result = self.tx.send(event);
+        let _ = self.waker.wake();
+        result
+    }
+}
+
 /// DBus 클라이언트
 pub struct DbusClient {
     _tx: mpsc::Sender<DbusRequest>,
@@ -232,7 +252,7 @@ pub struct DbusClient {
 
 impl DbusClient {
     /// 새 DBus 클라이언트 생성 및 백그라운드 태스크 시작
-    pub fn new(popup_tx: std_mpsc::Sender<PopupEvent>) -> (Self, mpsc::Sender<DbusRequest>) {
+    pub fn new(popup_tx: PopupSender) -> (Self, mpsc::Sender<DbusRequest>) {
         let (tx, rx) = mpsc::channel::<DbusRequest>(256);
 
         let tx_clone = tx.clone();
@@ -261,7 +281,7 @@ impl DbusClient {
 /// DBus 클라이언트 비동기 실행
 async fn run_dbus_client(
     mut rx: mpsc::Receiver<DbusRequest>,
-    popup_tx: std_mpsc::Sender<PopupEvent>,
+    popup_tx: PopupSender,
 ) -> zbus::Result<()> {
     let connection = Connection::session().await?;
     unim_log!("WAYLAND_DBUS", "세션 버스 연결 성공");
@@ -650,7 +670,7 @@ async fn build_ctx_proxy<'a>(
 async fn subscribe_popup_signals(
     connection: &Connection,
     context_path: &str,
-    popup_tx: std_mpsc::Sender<PopupEvent>,
+    popup_tx: PopupSender,
 ) {
     use futures_util::StreamExt;
 

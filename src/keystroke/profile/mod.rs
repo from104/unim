@@ -25,10 +25,11 @@ pub mod registry;
 pub mod schema;
 
 pub use builder::{
-    build_combined_jamo_map, build_key_meta_char_map, resolve_active_rule_set_names, BuildError,
+    build_combined_jamo_map, build_key_meta_char_map, resolve_active_rule_set_names,
+    vowel_pull_targets, BuildError,
 };
-pub use inherit::{resolve as resolve_inherits, InheritError};
-pub use loader::{load_builtin_profile, parse_profile_str, LoadError};
+pub use inherit::{resolve as resolve_inherits, validate_resolved, vowel_pull_problem, InheritError};
+pub use loader::{load_builtin_profile, parse_profile_str, LoadError, MAX_SCHEMA_VERSION};
 pub use localized::LocalizedText;
 pub use registry::{user_dir_fingerprint, user_dir_fingerprint_in, ProfileRegistry, ScanReport};
 pub use schema::{
