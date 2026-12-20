@@ -197,8 +197,8 @@ jobs:
   functional-x11:
     name: Functional typing (Xvfb, ubuntu-24.04 native)
     runs-on: ubuntu-24.04
-    # 기능시험 전역 timeout(functional-test.sh 2700s) + 빌드 약 8분이 들어가야 한다.
-    timeout-minutes: 70
+    # 기능시험 전역 timeout(functional-test.sh 3600s) + 빌드 약 8분이 들어가야 한다.
+    timeout-minutes: 85
     steps:
       - name: Checkout
         uses: actions/checkout@v4
