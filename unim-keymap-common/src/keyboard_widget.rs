@@ -34,6 +34,29 @@ pub fn cell_label_at(rows: &LayoutRows, row: u8, col: u8) -> &str {
     row_slice.get(col as usize).map(|s| s.as_str()).unwrap_or("")
 }
 
+/// QWERTY 기준 ASCII 키 → (row, col) 매핑.
+/// 숫자열 끝(index 13)에 backslash(`\`/`|`) 가 저장된다 (UNIM 키맵 데이터 규약).
+pub fn qwerty_position(byte: u8) -> Option<(u8, u8)> {
+    let b = byte.to_ascii_lowercase();
+    const ROW0: &[u8] = b"`1234567890-=\\";
+    const ROW1: &[u8] = b"qwertyuiop[]";
+    const ROW2: &[u8] = b"asdfghjkl;'";
+    const ROW3: &[u8] = b"zxcvbnm,./";
+    if let Some(i) = ROW0.iter().position(|&c| c == b) {
+        return Some((0, i as u8));
+    }
+    if let Some(i) = ROW1.iter().position(|&c| c == b) {
+        return Some((1, i as u8));
+    }
+    if let Some(i) = ROW2.iter().position(|&c| c == b) {
+        return Some((2, i as u8));
+    }
+    if let Some(i) = ROW3.iter().position(|&c| c == b) {
+        return Some((3, i as u8));
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -66,27 +89,4 @@ mod tests {
         assert_eq!(cell_label_at(&rows, 0, 5), "");
         assert_eq!(cell_label_at(&rows, 7, 0), "");
     }
-}
-
-/// QWERTY 기준 ASCII 키 → (row, col) 매핑.
-/// 숫자열 끝(index 13)에 backslash(`\`/`|`) 가 저장된다 (UNIM 키맵 데이터 규약).
-pub fn qwerty_position(byte: u8) -> Option<(u8, u8)> {
-    let b = byte.to_ascii_lowercase();
-    const ROW0: &[u8] = b"`1234567890-=\\";
-    const ROW1: &[u8] = b"qwertyuiop[]";
-    const ROW2: &[u8] = b"asdfghjkl;'";
-    const ROW3: &[u8] = b"zxcvbnm,./";
-    if let Some(i) = ROW0.iter().position(|&c| c == b) {
-        return Some((0, i as u8));
-    }
-    if let Some(i) = ROW1.iter().position(|&c| c == b) {
-        return Some((1, i as u8));
-    }
-    if let Some(i) = ROW2.iter().position(|&c| c == b) {
-        return Some((2, i as u8));
-    }
-    if let Some(i) = ROW3.iter().position(|&c| c == b) {
-        return Some((3, i as u8));
-    }
-    None
 }

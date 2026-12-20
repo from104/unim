@@ -77,20 +77,17 @@ pub fn parse_auto_line(out: &str) -> Option<bool> {
 }
 
 /// `engine\t<id>` 줄 — 이 `unim-voice` 에 든 인식 엔진. 줄이 하나도 없으면 엔진 줄을 내기 전 버전
-/// (0.5.0 이하)이라 transcribe-cpp 하나뿐이다. 모르는 id 는 버린다.
+/// (0.5.0 이하)이라 transcribe-cpp 하나뿐이다. 모르는 id 는 버린다(엔진 줄이 있는데 아는 것이 없으면 빈 목록).
 pub fn parse_engine_lines(out: &str) -> Vec<unim::config::VoiceEngine> {
     use unim::config::VoiceEngine;
-    let v: Vec<VoiceEngine> = out
-        .lines()
+    if !out.lines().any(|l| l.starts_with("engine\t")) {
+        return vec![VoiceEngine::TranscribeCpp];
+    }
+    out.lines()
         .filter_map(|line| line.strip_prefix("engine\t"))
         .filter_map(VoiceEngine::parse)
         .filter(|e| *e != VoiceEngine::Auto)
-        .collect();
-    if v.is_empty() {
-        vec![VoiceEngine::TranscribeCpp]
-    } else {
-        v
-    }
+        .collect()
 }
 
 /// 장치 조사 결과 전체 — GPU 목록과 "자동일 때 쓸 장치".
@@ -386,12 +383,24 @@ mod tests {
     }
 
     #[test]
+    #[allow(non_snake_case)]
     fn engine_lines() {
-        use unim::config::VoiceEngine::*;
+        let (TranscribeCpp, SherpaOnnx) = (
+            unim::config::VoiceEngine::TranscribeCpp,
+            unim::config::VoiceEngine::SherpaOnnx,
+        );
         assert_eq!(parse_engine_lines("gpu\tvulkan\tX\nauto\tgpu\n"), [TranscribeCpp], "옛 unim-voice");
         assert_eq!(
             parse_engine_lines("auto\tcpu\nengine\ttranscribe-cpp\nengine\tsherpa-onnx\nengine\tnope\n"),
             [TranscribeCpp, SherpaOnnx]
+        );
+        assert!(
+            parse_engine_lines("auto\tcpu\nengine\tnope\n").is_empty(),
+            "모르는 엔진만 든 새 unim-voice 를 transcribe-cpp 로 보지 않는다"
+        );
+        assert!(
+            parse_engine_lines("auto\tcpu\nengine\tnone\n").is_empty(),
+            "엔진 없는 빌드"
         );
         let p = DeviceProbe { gpu: GpuProbe::None, auto_gpu: None, engines: Some(vec![TranscribeCpp]) };
         assert!(p.has_engine(TranscribeCpp) && !p.has_engine(SherpaOnnx));

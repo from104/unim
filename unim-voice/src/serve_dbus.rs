@@ -51,6 +51,8 @@ impl VoiceIface {
     }
     /// 듣는 중이면 버리고 서비스를 끝낸다. 다음 `Toggle` 때 D-Bus 활성화로 다시 뜬다.
     fn quit(&self) {
+        // 버림 플래그는 여기서 세우지 않는다 — 먼저 와 있던 알림이 그것을 Cancel 로 보고 끝 신호음을 낸다.
+        // 상태 기계는 인식을 기다리지 않으니 Quit 을 곧 보고 거기서 세운다.
         self.send(Cmd::Quit);
     }
 

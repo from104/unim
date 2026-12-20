@@ -4,8 +4,11 @@ use std::path::PathBuf;
 
 /// UI 언어: `"ko"` 또는 `"en"`.
 ///
-/// Linux 는 `LC_ALL` → `LC_MESSAGES` → `LANG` 순(POSIX 우선순위)으로 비어 있지 않은 첫 값이
-/// `ko*` 인지 본다. Windows 는 OS UI 언어(`GetUserDefaultUILanguage`)가 한국어인지 본다.
+/// Linux 는 gettext 와 같이 `LANGUAGE`(콜론 목록)를 먼저 보고, 없으면 `LC_ALL` → `LC_MESSAGES` → `LANG`
+/// 순(POSIX 우선순위)으로 비어 있지 않은 첫 값이 `ko*` 인지 본다. 넷 다 비어 있으면(트레이·systemd 사용자
+/// 서비스에서 띄워 로케일 변수를 못 물려받은 경우) `~/.config/locale.conf` → `/etc/locale.conf` →
+/// `/etc/default/locale` 의 값을 같은 순서로 본다.
+/// Windows 는 OS UI 언어(`GetUserDefaultUILanguage`)가 한국어인지 본다.
 pub fn detect_locale() -> &'static str {
     #[cfg(windows)]
     {
@@ -17,16 +20,39 @@ pub fn detect_locale() -> &'static str {
     }
     #[cfg(not(windows))]
     {
-        locale_from(|k| std::env::var(k).ok())
+        let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+        if LOCALE_KEYS.iter().any(|k| env(k).is_some()) {
+            locale_from(env)
+        } else {
+            locale_from(locale_conf_value)
+        }
     }
 }
+
+/// 언어를 정하는 변수 — 앞일수록 우선.
+#[cfg_attr(windows, allow(dead_code))]
+const LOCALE_KEYS: [&str; 4] = ["LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"];
 
 /// 환경 조회 함수를 주입받는 순수 판정부 — 테스트용으로 분리.
 #[cfg_attr(windows, allow(dead_code))]
 fn locale_from(get: impl Fn(&str) -> Option<String>) -> &'static str {
+    // LANGUAGE: "ko:en" 같은 선호 목록. 우리가 가진 언어(ko·en)를 처음 만나는 대로 쓴다.
+    // gettext 는 로케일이 C 이면 LANGUAGE 를 무시하지만, 한국어를 고른 사람이 LANG=C.UTF-8 을 쓰는
+    // 경우가 흔해 여기서는 늘 따른다.
+    if let Some(list) = get("LANGUAGE") {
+        for item in list.split(':') {
+            let l = item.trim().to_ascii_lowercase();
+            if l.starts_with("ko") {
+                return "ko";
+            }
+            if l.starts_with("en") {
+                return "en";
+            }
+        }
+    }
     let lang = ["LC_ALL", "LC_MESSAGES", "LANG"]
         .into_iter()
-        .filter_map(get)
+        .filter_map(&get)
         .find(|v| !v.is_empty())
         .unwrap_or_default();
     if lang.to_ascii_lowercase().starts_with("ko") {
@@ -34,6 +60,29 @@ fn locale_from(get: impl Fn(&str) -> Option<String>) -> &'static str {
     } else {
         "en"
     }
+}
+
+/// 로케일 설정 파일에서 변수 하나를 찾는다(사용자 파일 → 시스템 파일). 환경변수가 하나도 없을 때만 쓴다.
+#[cfg_attr(windows, allow(dead_code))]
+fn locale_conf_value(key: &str) -> Option<String> {
+    let user = std::env::var_os("XDG_CONFIG_HOME")
+        .filter(|v| !v.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        .map(|d| d.join("locale.conf"));
+    user.into_iter()
+        .chain([PathBuf::from("/etc/locale.conf"), PathBuf::from("/etc/default/locale")])
+        .filter_map(|p| std::fs::read_to_string(p).ok())
+        .find_map(|text| conf_value(&text, key))
+}
+
+/// `KEY=값` 줄들에서 key 의 값(따옴표 벗김). 빈 값은 없는 것으로 본다.
+#[cfg_attr(windows, allow(dead_code))]
+fn conf_value(text: &str, key: &str) -> Option<String> {
+    text.lines()
+        .filter_map(|l| l.trim().strip_prefix(key)?.strip_prefix('='))
+        .map(|v| v.trim().trim_matches(|c| c == '"' || c == '\'').to_string())
+        .find(|v| !v.is_empty())
 }
 
 #[cfg(windows)]
@@ -111,7 +160,7 @@ pub fn open_settings() {
 
 #[cfg(test)]
 mod tests {
-    use super::locale_from;
+    use super::{conf_value, locale_from};
     use std::collections::HashMap;
 
     fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
@@ -133,5 +182,25 @@ mod tests {
         assert_eq!(locale_from(env(&[("LC_MESSAGES", "ko_KR.UTF-8"), ("LANG", "en_US.UTF-8")])), "ko");
         assert_eq!(locale_from(env(&[("LC_ALL", ""), ("LANG", "ko_KR.UTF-8")])), "ko");
         assert_eq!(locale_from(env(&[])), "en");
+    }
+
+    #[test]
+    fn language_list_comes_first() {
+        // 영어 로케일이라도 LANGUAGE 가 한국어를 먼저 고르면 한국어.
+        assert_eq!(locale_from(env(&[("LANGUAGE", "ko:en"), ("LANG", "en_US.UTF-8")])), "ko");
+        assert_eq!(locale_from(env(&[("LANGUAGE", "ko_KR"), ("LC_ALL", "C.UTF-8")])), "ko");
+        assert_eq!(locale_from(env(&[("LANGUAGE", "en_US:ko"), ("LANG", "ko_KR.UTF-8")])), "en");
+        // 우리가 모르는 언어만 있으면 LC_*·LANG 으로 넘어간다.
+        assert_eq!(locale_from(env(&[("LANGUAGE", "de:fr"), ("LANG", "ko_KR.UTF-8")])), "ko");
+        assert_eq!(locale_from(env(&[("LANGUAGE", ""), ("LANG", "ko_KR.UTF-8")])), "ko");
+    }
+
+    #[test]
+    fn locale_conf_values_are_read() {
+        let text = "# comment\nLANGUAGE=\nLANG=\"ko_KR.UTF-8\"\nLC_TIME=en_US.UTF-8\n";
+        assert_eq!(conf_value(text, "LANG").as_deref(), Some("ko_KR.UTF-8"));
+        assert_eq!(conf_value(text, "LANGUAGE"), None);
+        assert_eq!(conf_value(text, "LC_MESSAGES"), None);
+        assert_eq!(conf_value("LANG='en_US.UTF-8'", "LANG").as_deref(), Some("en_US.UTF-8"));
     }
 }

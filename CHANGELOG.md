@@ -8,14 +8,36 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Added
 
-- Windows: typing practice (`unim-typing-practice.exe`) ships in the MSI with a "UNIM Typing Practice" Start menu shortcut. The layout is read from the UNIM config file; corpus files are picked with the standard Windows open dialog
-- KDE Plasma 6 Wayland input — an `input-method-v1` backend for KWin and a desktop file (`io.github.from104.unim.Wayland.desktop`) that lets KWin start the input method. Select UNIM under System Settings → Keyboard → Virtual Keyboard
-- Windows command-line tool `unim-cli.exe` in the MSI (install folder, added to the system PATH). Config read/write, dictionaries and Korean/English conversion work; commands that need the daemon (`trigger`, `commit-text`, `daemon`, `voice toggle/start/stop`) print a Windows-unsupported notice and exit. Output language follows the OS display language when `LANG` is unset
-- Windows per-app forced mode (`app_rules`): case-insensitive substring match on the executable name, applied once the first time the app enters a text field. Same order as Linux (after adopting the shared global mode, only for an app seen for the first time)
-- Keymap Studio (`unim-keymap-studio.exe`) in the Windows MSI, with a Start menu shortcut
+- Per-model voice options: punctuation (keep, remove at sentence end, remove all), transcription language (Korean, English, auto-detect) and number conversion (ITN). Only options the model supports are shown. Set them in the settings app under Voice input, Model options, or with `unim-cli voice model option`. They take effect the next time voice input starts. `unim-voice --wav` accepts `--language`, `--itn` and `--punctuation` for testing.
 
 ### Changed
 
+- Moved the speech engine registry, model catalog, VAD, post-processing and model download into a new crate, `unim-asr`. It does not depend on UNIM config, D-Bus or the IME, so other apps can use the same engines and catalog. The core `unim::config` and `unim::voice_models` paths, config values and `unim-voice` behavior are unchanged.
+- Trimmed the speech model catalog to five models: Cohere Transcribe 2.0, Nano, Qwen3-ASR 0.6B (new, Q8_0, about 850 MB), Qwen3 dysarthria and Whisper dysarthria. Zipformer Korean and Dolphin small were removed after low accuracy on real speech. Files already downloaded for those two (the `zipformer-korean-2024-06-24/` and `dolphin-small-ctc-multi-lang-int8-2025-04-02/` folders under the model folder) stay; delete them by hand if not needed. On Windows, upgrade the main and voice MSIs to the same version (an older voice MSI does not know `qwen3-asr-0.6b`).
+- Changed the automatic model order: Cohere 2.0, Qwen3-ASR 0.6B, Whisper dysarthria, then Nano on a GPU; Qwen3-ASR 0.6B, Nano, then Cohere 2.0 on a CPU. The recommended CPU model is now Qwen3-ASR 0.6B instead of Nano.
+- Speech engines with no model to choose (currently sherpa-onnx) are hidden from the engine lists in the settings app and the CLI. The engine itself stays.
+
+## [0.5.1] 2026-12-16
+
+### Added
+
+- Windows: typing practice (`unim-typing-practice.exe`) ships in the MSI with a "UNIM Typing Practice" Start menu shortcut. The layout is read from the UNIM config file; corpus files are picked with the standard Windows open dialog
+- KDE Plasma 6 Wayland input — an `input-method-v1` backend for KWin and a desktop file (`io.github.from104.unim.Wayland.desktop`) that lets KWin start the input method. Select UNIM under System Settings → Keyboard → Virtual Keyboard
+- Windows command-line tool `unim-cli.exe` in the MSI (install folder, added to the system PATH). Config read/write, dictionaries, Korean/English conversion and `voice model` commands work; commands that need the daemon (`trigger`, `commit-text`, `daemon`, `voice toggle/start/stop`) print a Windows-unsupported notice and exit. Output language follows `LC_ALL`/`LANG`, else the OS display language
+- Windows per-app forced mode (`app_rules`): case-insensitive substring match on the executable name, applied once the first time the app enters a text field. Same order as Linux (after adopting the shared global mode, only for an app seen for the first time)
+- Keymap Studio (`unim-keymap-studio.exe`) in the Windows MSI, with a Start menu shortcut
+- Voice input engine choice: new setting `engine.voice.engine` (`auto`, `transcribe-cpp`, `sherpa-onnx`) in the settings app, `unim-cli config set voice-engine` and D-Bus. Choosing an engine narrows the model list; choosing a model of another engine switches the engine
+- sherpa-onnx speech engine (CPU, ONNX Runtime linked statically) in the deb, rpm and Windows voice MSI builds of `unim-voice`. The prebuilt static library is downloaded by `scripts/fetch-sherpa-onnx.sh` and checked against a pinned sha256
+- Voice models: Dolphin small (sherpa-onnx, 40 languages), Zipformer Korean (sherpa-onnx), and the PL-HFT dysarthric-speech models (Qwen3-ASR, Whisper turbo; consent and attribution notice before download, input split at 29.5 s). Multi-file models download into their own folder under one lock
+
+### Changed
+
+- Sebeolsik 390/391 Sun-arae batchim: ㄵ is now typed as ㄴ+ㄴ+ㅅ (ㄴ+ㅎ+ㅅ no longer produces ㄵ), and ㄿ is now typed as ㄹ+ㅂ+ㅎ (ㄹ+ㅎ+ㅂ no longer produces ㄿ); ㄹ+ㅎ+ㄴ→ㄾ is the only remaining ㅎ-reinterpretation combo. Both layout definitions are now version 1.1
+- Split each speech engine into its own crate (`unim-voice-engines/transcribe-cpp`, `sherpa-onnx`). Engines depend only on the shared contract crate `unim-voice-api` and know nothing of each other or of the state machine. A new engine is one crate, one registry line and catalog rows
+- Engine names are string ids instead of a code enum. Config values (`auto`, `transcribe-cpp`, `sherpa-onnx`) and the unknown-to-`auto` rule are unchanged. The CLI fills its allowed-value message and help from the engine table
+- The transcribe.cpp engine is now a build feature (`transcribe-cpp`, on by default). A build without engines prints `engine\tnone` in `--list-devices` so it is not mistaken for 0.5.0
+- Voice input now runs as four stages joined only by channels: capture, speech segmenting, recognition, text input. Stop and cancel are taken while recognition runs, and stop closes the microphone first so speech after the press is not taken
+- Building the deb and rpm packages now requires Rust 1.88 or newer (sherpa-onnx engine). A plain `make build` still builds with 1.82
 - Keymap Studio (`unim-keymap-studio`) rewritten from GTK4/libadwaita to Slint, using the same winit + Skia backend as the settings app. Features (four tabs, key editing, combinations, rule sets, key metadata, new/duplicate/import/export, shortcuts, unsaved-changes prompt) are unchanged. File dialogs go through xdg-desktop-portal
 - Keymap Studio `--version` option
 - AutoTypeFix suppression words in the Inactive state are removed 30 days after they last triggered (they no longer pile up in the list and file)
@@ -23,9 +45,17 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Typing practice: header buttons, corpus list, menu and dialogs work from the keyboard alone (`Shift+Tab`, `F4`, `F10`, visible focus ring); `--help` and `--version` options added
 - Typing practice: shortcuts and paste blocking read the layout's logical key, so paste is no longer let through on Dvorak and similar layouts
 - Typing practice: long target lines shrink to fit the card instead of being clipped; picking a special file (`/dev/zero`, FIFO) as a corpus no longer hangs the app
+- Settings app: the crowded General page is split into five topic pages (Layout, Input Behavior, Keys & Switching, Accessibility, Voice Input). The sidebar has ten items (Voice Input only in builds with voice support), a page opens scrolled to the top, and the minimum window height is 600 px so the sidebar is not cut off
+- Settings search now looks through every settings page, not only the current one. Cards with no matching row and plain notes fold away while searching (dictionary lists are not searched)
+- App icon background changed from black to beige, with a thin outline so the tile stays visible on light taskbars (installer, settings)
+- Linux app icons (indicator, settings, Keymap Studio, typing practice) also use the beige background. On Windows, Keymap Studio and typing practice now use their own icons, as on Linux, instead of the product logo (exe, Start menu shortcut, window)
 
 ### Fixed
 
+- Settings app: English translations were never bundled, so the settings window stayed in Korean in an English locale (through 0.5.0). Six missing English strings (Windows Explorer restart notice) added
+- Voice input: a config-change restart (`Quit`) could commit the segment being heard or play the end beep. A `Quit` that arrives while stopping now commits what was said and drops a deferred start
+- Voice input: a dedicated GPU could drop out of the device list when several engines reported GPUs with the same kind name
+- deb and rpm builds compiled transcribe.cpp twice
 - XIM: in ON-THE-SPOT clients a composed jamo did not appear until the next key. libX11 queues preedit callbacks that arrive while the client waits for a SetICValues or ResetIC reply; the server now resends SetEventMask after those replies to flush the queue
 - XIM: messages sent through a window property were read four times too long and deleted, losing the next message appended to the same property
 - XIM: the floating preedit window was not redrawn on Expose and did not follow the cursor
@@ -80,6 +110,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - On GNOME 48 and later, switching windows with the keyboard (Alt+Tab and similar) during composition drops the composing text — upstream mutter bug (mutter#4293). Switching with a mouse click works
 - On `input-method-v2` compositors such as sway and labwc, moving to another window during composition drops the composing text — protocol limitation
 - In an X11 session, Flatpak Qt apps get no automatic setup and cannot type Korean — set a per-app `QT_IM_MODULE=ibus` override (user guide §3.1)
+- Windows: apps that take input through the legacy IMM32 path, such as KakaoTalk, Hancom Hangul and Telegram, compose one syllable at a time even when the commit unit is "word" (that path handles only one composing character)
 
 ## [0.5.0] 2026-12-14
 

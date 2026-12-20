@@ -1,12 +1,14 @@
 //! 상주 모드의 상태 기계 — 전송 방식(D-Bus·Windows 파이프)을 모른다.
 //!
+//! 음성 처리는 소리 받기 → 말 구간 자르기 → 인식 → 글자 넣기 네 단계이고, 단계마다 스레드가 따로이며
+//! 채널로만 잇는다(`stages.rs`). 이 상태 기계는 명령을 받아 단계를 켜고 끄며, 마지막 단계(글자 넣기)를 맡는다.
 //! 바깥으로 알리는 일은 [`VoiceLink`], 마이크·신호음·모델 찾기 같은 플랫폼 일은 [`Host`] 로 뺐다.
 //! Linux 의 D-Bus 서비스 `org.atit.unim.Voice` 는 `serve_dbus.rs` 가 이 루프에 붙인다. 아래 설명은 그 D-Bus 이름 기준이다.
 //!
 //! 상태: `loading`(모델 올리는 중) → `idle` ⇄ `listening`(마이크 열림) → `processing`(마지막 구간 인식).
 //! - `Toggle()`: 꺼져 있으면 켜고, 듣는 중이면 끈다(남은 말은 인식해 커밋).
 //! - `Start()`·`Stop()`: 켜기·끄기(말한 글은 유지). `Cancel()`: 남은 말을 버리고 끈다 — 인식·처리 중인 구간도
-//!   (처리 중에는 메시지 루프가 막혀 있어 D-Bus 핸들러가 공유 `cancel` 플래그를 즉시 세우고, 커밋 직전에 확인한다).
+//!   (D-Bus 핸들러가 공유 `cancel` 플래그를 즉시 세운다 — 인식 단계는 남은 구간을 건너뛰고, 커밋 직전에도 확인한다).
 //!   이미 커밋된 글은 그대로다. 키 입력·포커스 이탈로 데몬이 이것을 부른다(`engine.voice.key_interrupt`).
 //! - `Quit()`: 듣는 중이면 버리고(글 확정 안 함) 프로세스를 끝낸다 — 연산 장치 같은 설정이 바뀌면 데몬이 부르고,
 //!   D-Bus 활성화라 다음 `Toggle` 때 새 설정으로 다시 뜬다.
@@ -22,15 +24,17 @@
 //!
 //! 로그에는 글 내용을 남기지 않는다(글자 수만).
 
+use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::Arc;
 
-use crate::engine::{BackendChoice, SpeechEngine};
 use crate::audio::SpeechGate;
+use crate::engine::{BackendChoice, SpeechEngine};
 use crate::pipeline::{self, Transcript};
-use crate::vad::{Segmenter, VadConfig, VadEvent};
+use crate::stages::{self, AsrIn, StageEvent, VadIn};
+use crate::vad::VadConfig;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VoiceState {
@@ -64,8 +68,14 @@ pub enum Cmd {
 
 pub enum Msg {
     Cmd(Cmd),
+    /// 마이크 조각 — 말 구간 단계로 넘긴다. 실제 마이크는 단계로 곧장 보내고, 시험만 이 길로 소리를 넣는다.
+    #[cfg(test)]
     Audio { session: u64, pcm: Vec<f32> },
-    CaptureEnded { session: u64 },
+    /// 시험 전용: 앞 단계가 지금까지 받은 것을 다 처리할 때까지 기다린다(뒤에 오는 명령이 그 결과를 본 뒤에 처리되게).
+    #[cfg(test)]
+    Sync,
+    /// 파이프라인 단계의 알림(`stages.rs`)
+    Stage(StageEvent),
 }
 
 /// 상태 기계가 바깥(막대·트레이·데몬)에 알리는 통로. 구현은 전송 방식마다 하나다
@@ -122,14 +132,34 @@ pub trait Recording {
 pub trait Recognizer {
     fn transcribe(&mut self, gate: &SpeechGate, seg: &[f32]) -> Result<Transcript, String>;
     fn backend_name(&self) -> String;
+    /// 다음 구간부터 쓸 모델 옵션(언어·숫자 변환·문장부호).
+    fn set_options(&mut self, _o: &unim::config::VoiceModelOptions) {}
 }
 
-impl Recognizer for Box<dyn SpeechEngine> {
+/// 올라간 모델과 그 모델의 문장부호 처리.
+pub struct Loaded {
+    engine: Box<dyn SpeechEngine>,
+    punct: unim::config::Punctuation,
+}
+
+impl Loaded {
+    pub fn new(engine: Box<dyn SpeechEngine>) -> Self {
+        Self { engine, punct: unim::config::Punctuation::Keep }
+    }
+}
+
+impl Recognizer for Loaded {
     fn transcribe(&mut self, gate: &SpeechGate, seg: &[f32]) -> Result<Transcript, String> {
-        pipeline::transcribe(self.as_mut(), gate, seg)
+        pipeline::transcribe_with(self.engine.as_mut(), gate, seg, self.punct)
     }
     fn backend_name(&self) -> String {
-        self.as_ref().backend_name()
+        self.engine.backend_name()
+    }
+    fn set_options(&mut self, o: &unim::config::VoiceModelOptions) {
+        for why in crate::engine::apply_options(self.engine.as_mut(), o) {
+            eprintln!("unim-voice: 옵션 무시 — {why}");
+        }
+        self.punct = o.punctuation;
     }
 }
 
@@ -137,7 +167,8 @@ impl Recognizer for Box<dyn SpeechEngine> {
 pub type AudioSink = Box<dyn Fn(Option<Vec<f32>>) + Send + 'static>;
 
 /// 플랫폼이 다른 부분 — 마이크·신호음·설정·모델 찾기/올리기.
-pub trait Host {
+/// 모델 올리기는 인식 단계 스레드가 부르므로 스레드 사이에서 함께 쓴다.
+pub trait Host: Send + Sync {
     fn open_mic(&self, mic: &str, sink: AudioSink) -> Result<Box<dyn Recording>, String>;
     /// 신호음. `true` 는 시작음(끝까지 울린 뒤 돌아온다), `false` 는 끝음.
     fn beep(&self, start: bool);
@@ -150,6 +181,10 @@ pub trait Host {
         path: &std::path::Path,
         backend: BackendChoice,
     ) -> Result<Box<dyn Recognizer>, String>;
+    /// 모델 파일의 옵션 — 켤 때마다 읽는다(바꿔도 다시 띄우지 않는다).
+    fn model_options(&self, _path: &std::path::Path) -> unim::config::VoiceModelOptions {
+        unim::config::VoiceModelOptions::default()
+    }
 }
 
 /// 실제 플랫폼(마이크: Linux 는 `capture.rs`, Windows 는 `capture_win.rs`).
@@ -203,7 +238,10 @@ impl Host for SystemHost {
         path: &std::path::Path,
         backend: BackendChoice,
     ) -> Result<Box<dyn Recognizer>, String> {
-        Ok(Box::new(crate::engine::load(path, backend)?))
+        Ok(Box::new(Loaded::new(crate::engine::load(path, backend)?)))
+    }
+    fn model_options(&self, path: &std::path::Path) -> unim::config::VoiceModelOptions {
+        crate::configured_options(path)
     }
 }
 
@@ -239,7 +277,6 @@ pub struct ServeOptions {
 
 struct Listening {
     capture: Box<dyn Recording>,
-    segmenter: Segmenter,
     /// 이번 켜기에서 커밋한 글 — 비어 있지 않으면 다음 구간 앞에 띄어쓰기를 붙인다.
     /// (앞 글을 프롬프트 문맥으로 넘기는 건 실측에서 되읊음이 늘어 쓰지 않는다.)
     said: String,
@@ -297,27 +334,42 @@ fn need_model<E>(loaded: Option<&std::path::Path>, resolved: Result<PathBuf, E>)
 
 struct Worker {
     link: Box<dyn VoiceLink>,
-    host: Box<dyn Host>,
+    host: Arc<dyn Host>,
     /// `Cancel` 이 세운 "버려라" 플래그 — 새 켜기(`start`)에서 내린다.
-    /// 전송 쪽이 `Cmd::Cancel` 을 보내기 전에 먼저 세운다(처리 중에는 루프가 막혀 있어서).
+    /// 전송 쪽이 `Cmd::Cancel` 을 보내기 전에 먼저 세운다(인식 단계가 바로 보고 건너뛴다).
     cancel: Arc<AtomicBool>,
-    tx: Sender<Msg>,
-    asr: Option<Box<dyn Recognizer>>,
-    /// `asr` 가 읽어 온 파일 경로 — 켤 때마다 다시 찾은 경로와 견줘 바뀌었으면 다시 올린다.
+    /// 말 구간 자르기 단계로 가는 통로(마이크 콜백도 이 통로로 보낸다)
+    vad: Sender<VadIn>,
+    /// 인식 단계로 가는 통로 — 모델 올리기만 직접 보낸다(구간은 말 구간 단계가 보낸다).
+    asr: Sender<AsrIn>,
+    /// 올린 모델이 있다
+    ready: bool,
+    /// 올린 모델 파일 경로 — 켤 때마다 다시 찾은 경로와 견줘 바뀌었으면 다시 올린다.
     loaded: Option<PathBuf>,
-    /// `asr` 를 올릴 때의 연산 장치 — 다시 찾은 `reload.backend` 와 다르면 같은 파일이라도 다시 올린다.
+    /// 모델을 올릴 때의 연산 장치 — 다시 찾은 `reload.backend` 와 다르면 같은 파일이라도 다시 올린다.
     loaded_backend: Option<BackendChoice>,
     /// 모델을 나중에 올릴 때 쓰는 값들(시작할 때 모델이 없었던 경우)
     reload: Reload,
-    gate: SpeechGate,
-    vad: VadConfig,
+    vad_cfg: VadConfig,
     session: u64,
     listening: Option<Listening>,
+    /// 끄는 중인 켜기: (번호, 남은 말을 살리는가, 그 켜기에서 커밋한 글)
+    draining: Option<(u64, bool, String)>,
+    /// 기다리는 동안(끄기·순서 맞춤) 도착한 명령 — 기다림이 끝나면 차례로 처리한다.
+    pending: VecDeque<Cmd>,
+    /// 시험 전용 순서 맞춤(`Msg::Sync`)의 번호
+    #[cfg(test)]
+    barrier: u64,
+    #[cfg(test)]
+    barrier_reached: u64,
+    /// 인식 단계가 구간 하나를 처리하는 중 — 소리 막대를 멈춘다(막대가 "인식 중"을 보이는 동안).
+    recognizing: bool,
     /// `Quit` 을 받았다 — 서비스 루프를 끝낸다.
     quit: bool,
 }
 
-/// 상태 기계를 돌린다. `cmds` 는 명령·마이크 조각이 모이는 채널의 수신단, `tx` 는 그 송신단(마이크 콜백용).
+/// 상태 기계를 돌린다. `cmds` 는 명령·단계 알림이 모이는 채널의 수신단, `tx` 는 그 송신단.
+/// 말 구간 자르기·인식 단계 스레드를 띄우고 채널로 잇는다(`stages.rs`).
 pub fn run(
     link: Box<dyn VoiceLink>,
     host: Box<dyn Host>,
@@ -326,12 +378,30 @@ pub fn run(
     cancel: Arc<AtomicBool>,
     opts: ServeOptions,
 ) -> Result<(), String> {
+    let host: Arc<dyn Host> = Arc::from(host);
+    let (vad_tx, vad_rx) = mpsc::channel::<VadIn>();
+    let (asr_tx, asr_rx) = mpsc::channel::<AsrIn>();
+    {
+        let (asr_tx, tx) = (asr_tx.clone(), tx.clone());
+        std::thread::Builder::new()
+            .name("voice-vad".into())
+            .spawn(move || stages::vad_stage(vad_rx, asr_tx, tx))
+            .map_err(|e| format!("말 구간 스레드를 띄우지 못함: {e}"))?;
+    }
+    let asr_thread = {
+        let (host, cancel) = (host.clone(), cancel.clone());
+        std::thread::Builder::new()
+            .name("voice-asr".into())
+            .spawn(move || stages::asr_stage(asr_rx, tx, host, cancel))
+            .map_err(|e| format!("인식 스레드를 띄우지 못함: {e}"))?
+    };
     let mut w = Worker {
         link,
         host,
         cancel,
-        tx,
-        asr: None,
+        vad: vad_tx,
+        asr: asr_tx,
+        ready: false,
         loaded: None,
         loaded_backend: None,
         reload: Reload {
@@ -344,10 +414,16 @@ pub fn run(
             configured: opts.configured_backend,
             backend_pinned: opts.backend_pinned,
         },
-        gate: SpeechGate::default(),
-        vad: opts.vad,
+        vad_cfg: opts.vad,
         session: 0,
         listening: None,
+        draining: None,
+        pending: VecDeque::new(),
+        #[cfg(test)]
+        barrier: 0,
+        #[cfg(test)]
+        barrier_reached: 0,
+        recognizing: false,
         quit: false,
     };
     if !opts.verbose {
@@ -363,14 +439,22 @@ pub fn run(
     // 켜 달라는 요청(자동 기동을 부른 Toggle 등)이 이미 와 있으면 idle 을 거치지 않고 바로 듣는다 —
     // loading→idle→listening 이면 막대가 아주 잠깐 꺼졌다 켜진다.
     match cmds.try_recv() {
-        Ok(Msg::Cmd(cmd @ (Cmd::Toggle | Cmd::Start))) => w.on_cmd(cmd),
+        Ok(Msg::Cmd(cmd @ (Cmd::Toggle | Cmd::Start))) => w.on_cmd(&cmds, cmd),
         Ok(other) => {
             w.set_state(VoiceState::Idle);
-            w.handle(other);
+            w.handle(&cmds, other);
         }
         Err(_) => w.set_state(VoiceState::Idle),
     }
-    w.serve(cmds);
+    w.serve(&cmds);
+    // 채널이 닫혀 끝난 경우에도 마이크를 닫는다.
+    if let Some(l) = w.listening.take() {
+        l.capture.stop();
+    }
+    // 모델(C++·GPU 자원)을 인식 스레드에서 놓은 뒤에 돌아간다 — 프로세스 종료 정리와 겹치지 않게.
+    let _ = w.asr.send(AsrIn::Shutdown);
+    drop(w);
+    let _ = asr_thread.join();
     Ok(())
 }
 
@@ -379,51 +463,161 @@ impl Worker {
         self.link.state(s);
     }
 
-    /// 모델을 올린다(실패하면 오류).
+    /// 인식 단계에 모델을 올리게 하고 끝날 때까지 기다린다(실패하면 오류).
     fn load_model(&mut self, model: &std::path::Path) -> Result<(), String> {
-        // 바꿔 올릴 때 옛 모델(수백 MB)을 먼저 놓는다 — 둘이 동시에 메모리에 있지 않게.
-        self.asr = None;
+        self.ready = false;
         self.loaded = None;
         self.loaded_backend = None;
-        let asr = self.host.load_model(model, self.reload.backend)?;
-        eprintln!("unim-voice: 준비됨 (backend={})", asr.backend_name());
-        self.asr = Some(asr);
+        let (reply, answer) = mpsc::channel();
+        self.asr
+            .send(AsrIn::Load { path: model.to_path_buf(), backend: self.reload.backend, reply })
+            .map_err(|_| "인식 단계가 끝났다".to_string())?;
+        let backend = answer.recv().map_err(|_| "인식 단계가 끝났다".to_string())??;
+        eprintln!("unim-voice: 준비됨 (backend={backend})");
+        self.ready = true;
         self.loaded = Some(model.to_path_buf());
         self.loaded_backend = Some(self.reload.backend);
         Ok(())
     }
 
-    fn serve(&mut self, rx: Receiver<Msg>) {
+    fn serve(&mut self, rx: &Receiver<Msg>) {
         while !self.quit {
-            let Ok(msg) = rx.recv() else { break };
-            self.handle(msg);
+            let msg = match self.pending.pop_front() {
+                Some(c) => Msg::Cmd(c),
+                None => match rx.recv() {
+                    Ok(m) => m,
+                    Err(_) => break,
+                },
+            };
+            self.handle(rx, msg);
         }
     }
 
-    fn handle(&mut self, msg: Msg) {
+    fn handle(&mut self, rx: &Receiver<Msg>, msg: Msg) {
         match msg {
-            Msg::Cmd(cmd) => self.on_cmd(cmd),
-            Msg::Audio { session, pcm } if session == self.session => self.on_audio(&pcm),
-            Msg::CaptureEnded { session }
-                if session == self.session && self.listening.is_some() =>
-            {
-                eprintln!("unim-voice: 녹음이 끊김 — 끕니다");
-                self.stop(true);
+            // 명령은 도착한 때 바로 처리한다. 끄기는 마이크를 먼저 닫아 누른 뒤의 소리를 받지 않고,
+            // 그 앞의 소리는 말 구간 단계가 차례로 다 처리한 뒤에 끝 표시를 본다.
+            Msg::Cmd(cmd) => self.on_cmd(rx, cmd),
+            #[cfg(test)]
+            Msg::Sync => self.sync(rx),
+            #[cfg(test)]
+            Msg::Audio { session, pcm } => {
+                let _ = self.vad.send(VadIn::Frame { session, pcm });
             }
-            _ => {} // 이미 끈 녹음의 늦은 조각
+            Msg::Stage(e) => self.on_stage(rx, e),
         }
     }
 
-    fn on_cmd(&mut self, cmd: Cmd) {
+    /// 순서 맞춤(시험 전용): 표시를 흘려 보내고 돌아올 때까지 단계 알림을 처리한다. 그동안 온 명령은 미룬다.
+    #[cfg(test)]
+    fn sync(&mut self, rx: &Receiver<Msg>) {
+        self.barrier += 1;
+        let n = self.barrier;
+        if self.vad.send(VadIn::Barrier(n)).is_err() {
+            return;
+        }
+        while self.barrier_reached < n {
+            let Ok(m) = rx.recv() else { return };
+            self.handle_waiting(rx, m);
+        }
+    }
+
+    /// 기다리는 중에 온 메시지: 명령은 미루고 나머지는 처리한다.
+    fn handle_waiting(&mut self, rx: &Receiver<Msg>, m: Msg) {
+        match m {
+            // 끄는 중에 온 Quit: 이미 끈 말은 끝까지 커밋하고(사용자가 끝낸 말), 미뤄 둔 켜기 등은 하지 않고 끝낸다.
+            Msg::Cmd(Cmd::Quit) if self.draining.is_some() => {
+                eprintln!("unim-voice: 끝내기 요청 — 남은 구간을 커밋한 뒤 끝냄");
+                self.quit = true; // 끄기가 끝나면 serve 루프가 빠져나간다
+                self.pending.clear();
+            }
+            Msg::Cmd(c) => self.pending.push_back(c),
+            other => self.handle(rx, other),
+        }
+    }
+
+    fn on_stage(&mut self, rx: &Receiver<Msg>, e: StageEvent) {
+        let live = |w: &Self, s: u64| w.listening.is_some() && s == w.session;
+        match e {
+            #[cfg(test)]
+            StageEvent::Barrier(n) => self.barrier_reached = self.barrier_reached.max(n),
+            StageEvent::Level { session, level, speaking } if live(self, session) && !self.recognizing => {
+                self.link.level(level, speaking)
+            }
+            StageEvent::IdleTimeout { session } if live(self, session) => {
+                eprintln!("unim-voice: 오래 조용해서 저절로 끔");
+                self.stop(rx, true);
+            }
+            StageEvent::CaptureEnded { session } if live(self, session) => {
+                eprintln!("unim-voice: 녹음이 끊김 — 끕니다");
+                self.stop(rx, true);
+            }
+            StageEvent::Recognizing { session } if self.wanted(session) => {
+                // 듣기는 계속하되 막대에는 인식 중을 보인다.
+                self.recognizing = true;
+                self.set_state(VoiceState::Processing);
+            }
+            StageEvent::Heard { session, result } if self.wanted(session) => {
+                self.recognizing = false;
+                let mut said = self.take_said(session);
+                if let Some(r) = result {
+                    self.commit(r, &mut said);
+                }
+                self.put_said(session, said);
+                if live(self, session) {
+                    // 인식하는 동안 `Cancel` 이 왔으면 "listening" 을 거치지 않고 바로 끈다 —
+                    // 안 그러면 막대가 잠깐 듣는 중으로 돌아갔다가 꺼진다. 뒤따르는 `Cmd::Cancel` 은 이미 꺼져 있어 무해.
+                    if self.cancel.load(Ordering::SeqCst) {
+                        self.stop(rx, false);
+                    } else {
+                        self.set_state(VoiceState::Listening);
+                    }
+                }
+            }
+            StageEvent::Ended { session } if self.draining.as_ref().is_some_and(|d| d.0 == session) => {
+                self.draining = None;
+            }
+            _ => {} // 이미 끈 켜기의 늦은 알림
+        }
+    }
+
+    /// 이 켜기의 인식 결과를 받을 것인가 — 듣는 중이거나, 남은 말을 살리며 끄는 중.
+    fn wanted(&self, session: u64) -> bool {
+        (self.listening.is_some() && session == self.session)
+            || self.draining.as_ref().is_some_and(|d| d.0 == session && d.1)
+    }
+
+    fn take_said(&mut self, session: u64) -> String {
+        match (&mut self.listening, &mut self.draining) {
+            (Some(l), _) if session == self.session => std::mem::take(&mut l.said),
+            (_, Some(d)) if d.0 == session => std::mem::take(&mut d.2),
+            _ => String::new(),
+        }
+    }
+
+    fn put_said(&mut self, session: u64, said: String) {
+        match (&mut self.listening, &mut self.draining) {
+            (Some(l), _) if session == self.session => l.said = said,
+            (_, Some(d)) if d.0 == session => d.2 = said,
+            _ => {}
+        }
+    }
+
+    fn on_cmd(&mut self, rx: &Receiver<Msg>, cmd: Cmd) {
         let on = self.listening.is_some();
         match (cmd, on) {
             (Cmd::Toggle, false) | (Cmd::Start, false) => self.start(),
-            (Cmd::Toggle, true) | (Cmd::Stop, true) => self.stop(true),
-            (Cmd::Cancel, true) => self.stop(false),
+            (Cmd::Toggle, true) | (Cmd::Stop, true) => self.stop(rx, true),
+            (Cmd::Cancel, true) => {
+                self.cancel.store(true, Ordering::SeqCst); // 전송 쪽이 이미 세웠어도 다시 — 다른 길로 온 Cancel 도 같게
+                self.stop(rx, false)
+            }
             (Cmd::Quit, _) => {
                 self.quit = true; // 먼저 세운다 — stop 이 끝 신호음을 내지 않게(설정 변경 재시작은 조용히)
+                                  // 듣던 말은 버린다 — 인식 단계가 남은 구간을 건너뛰고, 인식 중이던 구간도 커밋하지 않는다.
+                self.cancel.store(true, Ordering::SeqCst);
                 if on {
-                    self.stop(false);
+                    self.stop(rx, false);
                 }
                 eprintln!("unim-voice: 종료 요청 — 끝냅니다");
             }
@@ -435,7 +629,8 @@ impl Worker {
         // 켤 때마다 모델을 다시 찾는다 — 그 사이 설정 앱이 받거나 지웠거나 다른 모델로 골랐을 수 있다.
         // (듣는 중에는 여기 오지 않는다. 그래서 설정을 바꿔도 서비스를 끌 필요가 없다.)
         let resolved = self.host.resolve_model(&mut self.reload);
-        let mut action = need_model(self.loaded.as_deref(), resolved);
+        let loaded = if self.ready { self.loaded.as_deref() } else { None };
+        let mut action = need_model(loaded, resolved);
         // 같은 파일이어도 연산 장치가 바뀌었으면(Windows 설정 반영) 새 장치로 다시 올린다.
         if let (ModelAction::Ready, Some(l), Some(b)) = (&action, &self.loaded, self.loaded_backend)
         {
@@ -462,6 +657,10 @@ impl Worker {
                 }
             }
         }
+        // 모델 옵션도 켤 때마다 읽는다 — 설정 앱에서 바꾼 값이 다음 켜기부터 들어간다.
+        if let Some(path) = &self.loaded {
+            let _ = self.asr.send(AsrIn::Options(self.host.model_options(path)));
+        }
         // 시작 신호음(Windows Win+H 처럼) — 마이크를 열기 전에 다 울려야 녹음에 안 섞인다.
         // 설정(마이크·신호음)은 듣기 시작할 때마다 다시 읽는다 — 재시작 없이 바뀐다.
         let (mic, beep) = self.host.voice_settings();
@@ -471,101 +670,62 @@ impl Worker {
         self.cancel.store(false, Ordering::SeqCst); // 지난 켜기의 버림 요청이 새 켜기에 남지 않게
         self.session += 1;
         let session = self.session;
-        let tx = self.tx.clone();
+        let _ = self.vad.send(VadIn::Begin { session, cfg: self.vad_cfg });
+        // 마이크 조각은 상태 기계를 거치지 않고 곧장 말 구간 단계로 간다.
+        let vad = self.vad.clone();
         let capture = self.host.open_mic(
             &mic,
             Box::new(move |chunk| {
-                let _ = tx.send(match chunk {
-                    Some(pcm) => Msg::Audio { session, pcm },
-                    None => Msg::CaptureEnded { session },
+                let _ = vad.send(match chunk {
+                    Some(pcm) => VadIn::Frame { session, pcm },
+                    None => VadIn::CaptureEnded { session },
                 });
             }),
         );
         match capture {
             Ok(capture) => {
                 eprintln!("unim-voice: 듣는 중 ({})", capture.label());
-                self.listening = Some(Listening {
-                    capture,
-                    segmenter: Segmenter::new(self.vad),
-                    said: String::new(),
-                    beep,
-                });
+                self.listening = Some(Listening { capture, said: String::new(), beep });
                 self.set_state(VoiceState::Listening);
             }
             Err(e) => {
                 let (kind, msg) = split_mic_error(&e);
                 eprintln!("unim-voice: 마이크를 열지 못함: {msg}");
                 self.link.error(kind, msg);
+                let _ = self.vad.send(VadIn::End { session, keep_last: false });
                 // 준비 직후 바로 켜다 실패하면 아직 loading 이라 막대가 남는다 — idle 로 내린다.
                 self.set_state(VoiceState::Idle);
             }
         }
     }
 
-    fn stop(&mut self, keep_last: bool) {
-        let Some(mut l) = self.listening.take() else {
+    /// 끈다: 마이크를 닫고 말 구간 단계에 끝을 알린 뒤, 남은 구간이 인식·커밋될 때까지 기다린다.
+    fn stop(&mut self, rx: &Receiver<Msg>, keep_last: bool) {
+        let Some(l) = self.listening.take() else {
             return;
         };
         l.capture.stop();
         if !self.quit && l.beep {
             self.host.beep(false); // 끝 신호음 — 마이크를 닫은 뒤
         }
-        self.session += 1; // 남은 조각 무시
-        if let (true, Some(last)) = (keep_last, l.segmenter.finish()) {
-            self.set_state(VoiceState::Processing);
-            self.process(&last, &mut l.said);
+        let session = self.session;
+        self.draining = Some((session, keep_last, l.said));
+        if self.vad.send(VadIn::End { session, keep_last }).is_err() {
+            self.draining = None; // 말 구간 단계가 없다 — 기다릴 것이 없다
         }
+        while self.draining.is_some() {
+            let Ok(m) = rx.recv() else { break };
+            self.handle_waiting(rx, m);
+        }
+        self.draining = None;
+        self.recognizing = false;
         eprintln!("unim-voice: 끔");
         self.set_state(VoiceState::Idle);
     }
 
-    fn on_audio(&mut self, pcm: &[f32]) {
-        let Some(l) = self.listening.as_mut() else {
-            return;
-        };
-        let events = l.segmenter.push(pcm);
-        let speaking = l.segmenter.in_speech();
-        self.link.level(level_of(pcm), speaking);
-        for ev in events {
-            match ev {
-                VadEvent::Segment(seg) => {
-                    let mut said = self
-                        .listening
-                        .as_mut()
-                        .map(|l| std::mem::take(&mut l.said))
-                        .unwrap_or_default();
-                    // 듣기는 계속하되 막대에는 인식 중을 보인다.
-                    self.set_state(VoiceState::Processing);
-                    self.process(&seg, &mut said);
-                    // 인식하는 동안 `Cancel` 이 왔으면 "listening" 을 거치지 않고 바로 끈다 —
-                    // 안 그러면 막대가 잠깐 듣는 중으로 돌아갔다가 꺼진다. 뒤따르는 `Cmd::Cancel` 은 이미 꺼져 있어 무해.
-                    if self.cancel.load(Ordering::SeqCst) {
-                        self.stop(false);
-                        return;
-                    }
-                    if let Some(l) = self.listening.as_mut() {
-                        l.said = said;
-                        self.set_state(VoiceState::Listening);
-                    }
-                }
-                VadEvent::IdleTimeout => {
-                    eprintln!("unim-voice: 오래 조용해서 저절로 끔");
-                    self.stop(true);
-                    return;
-                }
-            }
-        }
-    }
-
-    /// 한 구간을 인식해 커밋한다.
-    fn process(&mut self, seg: &[f32], said: &mut String) {
-        // 취소가 이미 와 있으면 인식도 하지 않는다(시간 절약).
-        if self.cancel.load(Ordering::SeqCst) {
-            eprintln!("unim-voice: 취소 요청 — 이 구간을 버림");
-            return;
-        }
-        let Some(asr) = self.asr.as_mut() else { return };
-        let t = match asr.transcribe(&self.gate, seg) {
+    /// 글자 넣기 단계: 인식 결과를 입력칸에 넣고 결과를 알린다.
+    fn commit(&mut self, r: Result<Transcript, String>, said: &mut String) {
+        let t = match r {
             Ok(t) => t,
             Err(e) => {
                 eprintln!("unim-voice: 인식 실패: {e}");
@@ -616,7 +776,7 @@ impl Worker {
 }
 
 /// 소리 크기(RMS)를 막대 높이(0~1)로: -60 dBFS → 0, -10 dBFS → 1.
-fn level_of(pcm: &[f32]) -> f64 {
+pub(crate) fn level_of(pcm: &[f32]) -> f64 {
     if pcm.is_empty() {
         return 0.0;
     }
@@ -678,11 +838,15 @@ mod tests {
         fn stop(self: Box<Self>) {}
     }
 
-    struct FakeRecognizer(&'static str);
+    /// 늘 같은 글을 내는 인식기. 문장부호 옵션은 실제 후처리로 적용한다.
+    struct FakeRecognizer(&'static str, unim::config::Punctuation);
     impl Recognizer for FakeRecognizer {
+        fn set_options(&mut self, o: &unim::config::VoiceModelOptions) {
+            self.1 = o.punctuation;
+        }
         fn transcribe(&mut self, _: &SpeechGate, _: &[f32]) -> Result<Transcript, String> {
             Ok(Transcript {
-                text: self.0.to_string(),
+                text: unim_asr::postprocess::apply_punctuation(self.0, self.1),
                 rtf: 0.1,
                 dropped: None,
                 unclear: false,
@@ -721,6 +885,9 @@ mod tests {
         open_error: Option<String>,
         /// 참이면 모델 올리기가 실패한다(깨진 파일·이 빌드에 없는 엔진).
         load_fails: bool,
+        /// 인식기가 낼 글과 설정의 모델 옵션.
+        text: &'static str,
+        options: unim::config::VoiceModelOptions,
     }
     impl Host for FakeHost {
         fn open_mic(&self, _: &str, _: AudioSink) -> Result<Box<dyn Recording>, String> {
@@ -760,7 +927,10 @@ mod tests {
             if let Some(c) = &self.cancel_in_transcribe {
                 return Ok(Box::new(CancellingRecognizer(c.clone())));
             }
-            Ok(Box::new(FakeRecognizer("안녕하세요")))
+            Ok(Box::new(FakeRecognizer(self.text, Default::default())))
+        }
+        fn model_options(&self, _: &std::path::Path) -> unim::config::VoiceModelOptions {
+            self.options.clone()
         }
     }
 
@@ -822,6 +992,7 @@ mod tests {
                 .unwrap();
             }
         }
+        tx.send(Msg::Sync).unwrap(); // 소리를 다 처리한 뒤(오래 조용해 저절로 꺼진 뒤)에 끝낸다
         tx.send(Msg::Cmd(Cmd::Quit)).unwrap();
         let link = FakeLink {
             log: log.clone(),
@@ -834,6 +1005,8 @@ mod tests {
             cancel_on_open: cancel_on_open.then(|| cancel.clone()),
             open_error: None,
             load_fails: false,
+            text: "안녕하세요",
+            options: Default::default(),
         };
         run(Box::new(link), Box::new(host), rx, tx, cancel, opts(model)).unwrap();
         let v = log.lock().unwrap().clone();
@@ -861,6 +1034,174 @@ mod tests {
                 "beep:end",
                 "state:idle",
             ])
+        );
+    }
+
+    /// 켤 때 읽은 모델 옵션(문장부호 끝 지우기)이 인식 결과에 들어간다.
+    #[test]
+    fn model_options_apply_on_start() {
+        let log: Log = Arc::default();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = mpsc::channel::<Msg>();
+        tx.send(Msg::Cmd(Cmd::Start)).unwrap();
+        for c in [tone(0.2, 0.0005), tone(0.5, 0.3), tone(2.5, 0.0005)] {
+            for piece in c.chunks(1600) {
+                tx.send(Msg::Audio { session: 1, pcm: piece.to_vec() }).unwrap();
+            }
+        }
+        tx.send(Msg::Sync).unwrap();
+        tx.send(Msg::Cmd(Cmd::Quit)).unwrap();
+        let link = FakeLink { log: log.clone(), commit_result: Ok(true) };
+        let host = FakeHost {
+            log: log.clone(),
+            has_model: true,
+            cancel_in_transcribe: None,
+            cancel_on_open: None,
+            open_error: None,
+            load_fails: false,
+            text: "안녕하세요.",
+            options: unim::config::VoiceModelOptions {
+                punctuation: unim::config::Punctuation::StripEnd,
+                ..Default::default()
+            },
+        };
+        run(Box::new(link), Box::new(host), rx, tx, cancel, opts(Some("/fake.gguf"))).unwrap();
+        let got = log.lock().unwrap().clone();
+        assert!(got.contains(&"commit:안녕하세요".to_string()), "{got:?}");
+    }
+
+    /// 말 구간 둘 → 두 번째 글 앞에 띄어쓰기. 끄기(Toggle)가 말하는 도중에 오면 남은 구간도 인식해 넣고 idle.
+    #[test]
+    fn two_segments_then_toggle_keeps_the_tail() {
+        let log: Log = Arc::default();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = mpsc::channel::<Msg>();
+        tx.send(Msg::Cmd(Cmd::Start)).unwrap();
+        for c in [tone(0.2, 0.0005), tone(0.5, 0.3), tone(0.5, 0.0005), tone(0.5, 0.3), tone(0.5, 0.0005), tone(0.4, 0.3)] {
+            for piece in c.chunks(1600) {
+                tx.send(Msg::Audio { session: 1, pcm: piece.to_vec() }).unwrap();
+            }
+        }
+        tx.send(Msg::Cmd(Cmd::Toggle)).unwrap();
+        tx.send(Msg::Cmd(Cmd::Quit)).unwrap();
+        let link = FakeLink { log: log.clone(), commit_result: Ok(true) };
+        let host = FakeHost {
+            log: log.clone(),
+            has_model: true,
+            cancel_in_transcribe: None,
+            cancel_on_open: None,
+            open_error: None,
+            load_fails: false,
+            text: "안녕하세요",
+            options: Default::default(),
+        };
+        run(Box::new(link), Box::new(host), rx, tx, cancel, opts(Some("/fake.gguf"))).unwrap();
+        let got = log.lock().unwrap().clone();
+        let commits: Vec<&str> = got.iter().filter(|e| e.starts_with("commit:")).map(String::as_str).collect();
+        assert_eq!(commits, ["commit:안녕하세요", "commit: 안녕하세요", "commit: 안녕하세요"], "{got:?}");
+        // 인식이 소리를 못 따라간 채 끄기가 왔다: 마이크를 닫고 끝 신호음 → 쌓인 구간과 남은 구간을 차례로
+        // 인식·커밋 → idle. 끈 뒤에도 끄기 전에 받은 말은 잃지 않는다.
+        let after: Vec<&str> = got[got.iter().position(|e| e == "state:listening").unwrap() + 1..]
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let mut want = vec!["beep:end"];
+        for c in ["commit:안녕하세요", "commit: 안녕하세요", "commit: 안녕하세요"] {
+            want.extend(["state:processing", c, "result:안녕하세요:true"]);
+        }
+        want.push("state:idle");
+        assert_eq!(after, want, "{got:?}");
+        assert_eq!(got.iter().filter(|e| *e == "beep:end").count(), 1, "{got:?}");
+    }
+
+    /// 끄는 중(남은 구간 인식)에 켜기와 `Quit` 이 차례로 오면, 끈 말은 커밋하고 다시 켜지 않고 끝낸다.
+    #[test]
+    fn quit_while_draining_drops_deferred_start() {
+        let log: Log = Arc::default();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = mpsc::channel::<Msg>();
+        tx.send(Msg::Cmd(Cmd::Start)).unwrap();
+        for c in [tone(0.2, 0.0005), tone(0.5, 0.3)] {
+            for piece in c.chunks(1600) {
+                tx.send(Msg::Audio { session: 1, pcm: piece.to_vec() }).unwrap();
+            }
+        }
+        tx.send(Msg::Cmd(Cmd::Toggle)).unwrap(); // 끄기 → 남은 구간 인식을 기다린다
+        tx.send(Msg::Cmd(Cmd::Toggle)).unwrap(); // 그동안 온 켜기 — 미뤄진다
+        tx.send(Msg::Cmd(Cmd::Quit)).unwrap(); // 미룬 켜기를 버린다
+        let link = FakeLink { log: log.clone(), commit_result: Ok(true) };
+        let host = FakeHost {
+            log: log.clone(),
+            has_model: true,
+            cancel_in_transcribe: None,
+            cancel_on_open: None,
+            open_error: None,
+            load_fails: false,
+            text: "안녕하세요",
+            options: Default::default(),
+        };
+        run(Box::new(link), Box::new(host), rx, tx, cancel, opts(Some("/fake.gguf"))).unwrap();
+        let got = log.lock().unwrap().clone();
+        assert_eq!(got.iter().filter(|e| *e == "mic:open").count(), 1, "{got:?}");
+        assert!(got.iter().any(|e| e.starts_with("commit:")), "끈 말은 커밋한다: {got:?}");
+        assert_eq!(got.last().map(String::as_str), Some("state:idle"));
+    }
+
+    /// 듣는 중에 `Quit` 이 오면 쌓인 구간도 커밋하지 않고, 끝 신호음 없이 끝난다.
+    #[test]
+    fn quit_while_listening_discards_pending_segments() {
+        let log: Log = Arc::default();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = mpsc::channel::<Msg>();
+        tx.send(Msg::Cmd(Cmd::Start)).unwrap();
+        for c in [
+            tone(0.2, 0.0005),
+            tone(0.5, 0.3),
+            tone(0.5, 0.0005),
+            tone(0.4, 0.3),
+        ] {
+            for piece in c.chunks(1600) {
+                tx.send(Msg::Audio {
+                    session: 1,
+                    pcm: piece.to_vec(),
+                })
+                .unwrap();
+            }
+        }
+        tx.send(Msg::Cmd(Cmd::Quit)).unwrap();
+        let link = FakeLink {
+            log: log.clone(),
+            commit_result: Ok(true),
+        };
+        let host = FakeHost {
+            log: log.clone(),
+            has_model: true,
+            cancel_in_transcribe: None,
+            cancel_on_open: None,
+            open_error: None,
+            load_fails: false,
+            text: "안녕하세요",
+            options: Default::default(),
+        };
+        run(
+            Box::new(link),
+            Box::new(host),
+            rx,
+            tx,
+            cancel.clone(),
+            opts(Some("/fake.gguf")),
+        )
+        .unwrap();
+        let got = log.lock().unwrap().clone();
+        assert!(
+            !got.iter()
+                .any(|e| e.starts_with("commit:") || e == "beep:end"),
+            "{got:?}"
+        );
+        assert_eq!(got.last().map(String::as_str), Some("state:idle"));
+        assert!(
+            cancel.load(Ordering::SeqCst),
+            "Quit 은 버림 플래그를 세운다"
         );
     }
 
@@ -940,6 +1281,8 @@ mod tests {
             cancel_on_open: None,
             open_error: None,
             load_fails: false,
+            text: "안녕하세요",
+            options: Default::default(),
         };
         run(
             Box::new(link),
@@ -968,6 +1311,8 @@ mod tests {
             cancel_on_open: None,
             open_error: None,
             load_fails: true,
+            text: "안녕하세요",
+            options: Default::default(),
         };
         run(
             Box::new(link),
@@ -1019,6 +1364,8 @@ mod tests {
             cancel_on_open: None,
             open_error: Some(tag_mic_error("mic_permission", "권한 꺼짐")),
             load_fails: false,
+            text: "안녕하세요",
+            options: Default::default(),
         };
         run(
             Box::new(link),

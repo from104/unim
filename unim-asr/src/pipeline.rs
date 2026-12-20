@@ -1,4 +1,4 @@
-//! 한 구간 처리: 소리 게이트 → 인식 → 정리 → 지어낸 문장 거르기. 파일 모드·상주 모드가 함께 쓴다.
+//! 한 구간 처리: 소리 게이트 → 인식 → 정리 → 지어낸 문장 거르기 → 문장부호 처리. 파일 모드·상주 모드가 함께 쓴다.
 //!
 //! 결과가 이상해 보이면(`postprocess::suspicion`) 입력하지 않는다(`unclear`) — 막대가
 //! "못 알아들었어요"를 보인다.
@@ -24,7 +24,18 @@ impl Transcript {
     }
 }
 
+/// 문장부호를 모델이 낸 그대로 두고 [`transcribe_with`] 한다.
 pub fn transcribe(engine: &mut dyn SpeechEngine, gate: &SpeechGate, pcm: &[f32]) -> Result<Transcript, String> {
+    transcribe_with(engine, gate, pcm, crate::Punctuation::Keep)
+}
+
+/// 한 구간을 처리한다. 문장부호 처리(`punct`)는 지어낸 문장 거르기를 마친 뒤에 한다 — 거르기는 원문으로 판정한다.
+pub fn transcribe_with(
+    engine: &mut dyn SpeechEngine,
+    gate: &SpeechGate,
+    pcm: &[f32],
+    punct: crate::Punctuation,
+) -> Result<Transcript, String> {
     let secs = pcm.len() as f32 / SAMPLE_RATE as f32;
     let v = gate.check(pcm);
     if v != GateVerdict::Pass {
@@ -40,6 +51,10 @@ pub fn transcribe(engine: &mut dyn SpeechEngine, gate: &SpeechGate, pcm: &[f32])
     }
     if let Some(why) = postprocess::suspicion(&text) {
         return Ok(Transcript::drop(format!("못 알아들음 — {why}({n}자)"), rtf_of(r.compute_ms), true));
+    }
+    let text = postprocess::apply_punctuation(&text, punct);
+    if text.is_empty() {
+        return Ok(Transcript::drop("문장부호만 남아 버림".to_string(), rtf_of(r.compute_ms), false));
     }
     Ok(Transcript { text, rtf: rtf_of(r.compute_ms), dropped: None, unclear: false })
 }

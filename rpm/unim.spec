@@ -1,5 +1,5 @@
 Name:           unim
-Version:        0.5.0
+Version:        0.5.1
 Release:        1%{?dist}
 Summary:        Universal Next-generation Input Method Engine (Korean IME)
 Summary(ko):    범용 차세대 한글 입력기 엔진
@@ -26,9 +26,13 @@ BuildRequires:  python3
 # msgfmt — make gnome-extension 의 .po → .mo 컴파일. 부재 시 Makefile 가드가
 # 무음 스킵하여 unim-gnome 이 번역 없이 포장되므로 반드시 명시한다.
 BuildRequires:  gettext
-# Cargo.lock v4 → Rust 1.78+, unim-voice(transcribe-cpp 0.6.0)는 Rust 1.82+ (Cargo.toml rust-version). Fedora 43 stable 충족.
-BuildRequires:  rust >= 1.82
-BuildRequires:  cargo >= 1.82
+# Cargo.lock v4 → Rust 1.78+, unim-voice 의 sherpa-onnx 엔진(zip 9)은 Rust 1.88+. Fedora 43 stable 충족.
+BuildRequires:  rust >= 1.88
+BuildRequires:  cargo >= 1.88
+# sherpa-onnx 정적 라이브러리 받기·풀기(scripts/fetch-sherpa-onnx.sh)
+BuildRequires:  curl
+BuildRequires:  bzip2
+BuildRequires:  tar
 BuildRequires:  glib2-devel
 BuildRequires:  dbus-devel
 BuildRequires:  gtk3-devel
@@ -282,7 +286,7 @@ per-app input-mode rules, and virtual keyboard / preedit overlay on Wayland.
             DATADIR=%{_datadir} \
             SYSCONFDIR=%{_sysconfdir} \
             INCLUDEDIR=%{_includedir} \
-            CARGO_WS_EXTRA="--exclude unim-voice" \
+            CARGO_WS_EXTRA="--exclude unim-voice --exclude unim-voice-engine-transcribe-cpp" \
             build gnome-extension
 # unim-voice 는 별도 패키지 — Vulkan(GPU) 으로 따로 빌드한다 (debian/rules 미러).
 %make_build MULTIARCH= build-voice
@@ -444,7 +448,7 @@ fi
 %{_mandir}/man1/unim-typing-practice.1*
 
 %files voice
-%license NOTICE LICENSES/transcribe-cpp.LICENSE LICENSES/transcribe-cpp-THIRD-PARTY.md
+%license NOTICE LICENSES/transcribe-cpp.LICENSE LICENSES/transcribe-cpp-THIRD-PARTY.md LICENSES/sherpa-onnx.LICENSE LICENSES/sherpa-onnx-THIRD-PARTY.md
 %{_bindir}/unim-voice
 %{_datadir}/dbus-1/services/org.atit.unim.Voice.service
 
@@ -458,6 +462,24 @@ fi
 # ─── Changelog ───────────────────────────────────────────────────────────────
 
 %changelog
+* Wed Dec 16 2026 from104 <from104@gmail.com> - 0.5.1-1
+- KDE Plasma 6 Wayland input through a new KWin input-method-v1 backend.
+- Windows MSI now ships unim-cli, Keymap Studio and typing practice;
+  per-app forced mode (app_rules) on Windows.
+- Voice input: sherpa-onnx engine and engine choice; Dolphin, Zipformer
+  Korean and PL-HFT dysarthric-speech models; voice split into four stages
+  so stop and cancel take effect at once.
+- Settings app split into topic pages; search covers every page; English
+  translation now bundled.
+- Keymap Studio and typing practice rewritten in Slint.
+- Sebeolsik 390/391 sun-arae batchim: ㄵ is typed ㄴ+ㄴ+ㅅ and ㄿ ㄹ+ㅂ+ㅎ.
+- Fixes: XIM composing jamo shown late and lost keys, composing text lost
+  on focus-out (Wayland), Flatpak/Snap IBus portal path, voice bar left
+  after switching input method on Windows.
+- Security and leak fixes across daemon, frontends and Windows TSF: input
+  contexts answer only their creator, password fields hidden from D-Bus,
+  debug logs no longer record keys, UWP apps cannot read private records.
+
 * Mon Dec 14 2026 from104 <from104@gmail.com> - 0.5.0-1
 - Voice input (Linux and Windows, optional unim-voice package): speech is
   recognized on this computer only and typed into the focused field.

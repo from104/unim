@@ -6328,7 +6328,7 @@ checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
 
 [[package]]
 name = "unim"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "chrono",
  "dirs",
@@ -6337,13 +6337,33 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml",
+ "unim-asr",
  "windows 0.62.2",
  "x11",
 ]
 
 [[package]]
+name = "unim-asr"
+version = "0.5.1"
+dependencies = [
+ "clap",
+ "hound",
+ "rustix 0.38.44",
+ "rustls",
+ "rustls-native-certs",
+ "serde",
+ "serde_yaml",
+ "sha2 0.10.9",
+ "unim-voice-api",
+ "unim-voice-engine-sherpa-onnx",
+ "unim-voice-engine-transcribe-cpp",
+ "ureq",
+ "webpki-roots 0.26.11",
+]
+
+[[package]]
 name = "unim-capi"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "cbindgen",
  "unim",
@@ -6351,7 +6371,7 @@ dependencies = [
 
 [[package]]
 name = "unim-cli"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "clap",
  "dialoguer",
@@ -6368,7 +6388,7 @@ dependencies = [
 
 [[package]]
 name = "unim-daemon"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "clap",
  "daemonize",
@@ -6386,7 +6406,7 @@ dependencies = [
 
 [[package]]
 name = "unim-dbus"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "futures-util",
  "serde",
@@ -6401,14 +6421,14 @@ dependencies = [
 
 [[package]]
 name = "unim-gen-help"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "pulldown-cmark",
 ]
 
 [[package]]
 name = "unim-gui-common"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "futures-util",
  "ksni",
@@ -6425,7 +6445,7 @@ dependencies = [
 
 [[package]]
 name = "unim-imm32"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "embed-resource",
  "unim",
@@ -6436,7 +6456,7 @@ dependencies = [
 
 [[package]]
 name = "unim-indicator"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "gtk4",
  "ksni",
@@ -6451,7 +6471,7 @@ dependencies = [
 
 [[package]]
 name = "unim-keymap-common"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "cairo-rs",
  "dirs",
@@ -6464,7 +6484,7 @@ dependencies = [
 
 [[package]]
 name = "unim-keymap-studio"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "dirs",
  "embed-resource",
@@ -6481,7 +6501,7 @@ dependencies = [
 
 [[package]]
 name = "unim-popup-service"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "dirs",
  "futures-util",
@@ -6509,11 +6529,11 @@ dependencies = [
 
 [[package]]
 name = "unim-popup-types"
-version = "0.5.0"
+version = "0.5.1"
 
 [[package]]
 name = "unim-popup-win"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "embed-resource",
  "serde",
@@ -6526,7 +6546,7 @@ dependencies = [
 
 [[package]]
 name = "unim-settings"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "embed-resource",
  "i-slint-backend-winit",
@@ -6542,7 +6562,7 @@ dependencies = [
 
 [[package]]
 name = "unim-test-common"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "cc",
  "pkg-config",
@@ -6550,7 +6570,7 @@ dependencies = [
 
 [[package]]
 name = "unim-test-dbus"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "futures-util",
  "tokio",
@@ -6559,7 +6579,7 @@ dependencies = [
 
 [[package]]
 name = "unim-test-wayland"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "calloop 0.13.0",
  "calloop-wayland-source 0.3.0",
@@ -6573,7 +6593,7 @@ dependencies = [
 
 [[package]]
 name = "unim-tsf"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "embed-resource",
  "serde",
@@ -6586,7 +6606,7 @@ dependencies = [
 
 [[package]]
 name = "unim-typing-practice"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "chrono",
  "embed-resource",
@@ -6602,34 +6622,44 @@ dependencies = [
 
 [[package]]
 name = "unim-voice"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "clap",
- "dirs",
  "embed-resource",
- "hound",
- "rustix 0.38.44",
- "rustls",
- "rustls-native-certs",
  "serde",
  "serde_json",
- "serde_yaml",
- "sha2 0.10.9",
- "sherpa-onnx",
  "tokio",
- "transcribe-cpp",
- "transcribe-cpp-sys",
  "unim",
+ "unim-asr",
  "unim-dbus",
- "ureq",
- "webpki-roots 0.26.11",
  "windows 0.62.2",
  "zbus 4.4.0",
 ]
 
 [[package]]
+name = "unim-voice-api"
+version = "0.5.1"
+
+[[package]]
+name = "unim-voice-engine-sherpa-onnx"
+version = "0.5.1"
+dependencies = [
+ "sherpa-onnx",
+ "unim-voice-api",
+]
+
+[[package]]
+name = "unim-voice-engine-transcribe-cpp"
+version = "0.5.1"
+dependencies = [
+ "transcribe-cpp",
+ "transcribe-cpp-sys",
+ "unim-voice-api",
+]
+
+[[package]]
 name = "unim-wayland"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "futures-util",
  "mio",
@@ -6646,7 +6676,7 @@ dependencies = [
 
 [[package]]
 name = "unim-windows-common"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "unim",
  "windows 0.62.2",
@@ -6655,7 +6685,7 @@ dependencies = [
 
 [[package]]
 name = "unim-xim"
-version = "0.5.0"
+version = "0.5.1"
 dependencies = [
  "ahash",
  "ctrlc",

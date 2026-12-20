@@ -42,7 +42,7 @@ DEB_DIR := $(CURDIR)/debs
 _REAL_HOME := $(or $(shell [ -n "$$SUDO_USER" ] && eval echo ~$$SUDO_USER),$(HOME))
 CARGO ?= $(or $(shell which cargo 2>/dev/null),$(wildcard $(_REAL_HOME)/.cargo/bin/cargo),cargo)
 # build-rust 에 덧붙일 cargo 인자. deb/rpm 은 unim-voice 를 따로(Vulkan) 빌드하므로
-# 중복 컴파일을 피하려고 `CARGO_WS_EXTRA="--exclude unim-voice"` 를 넘긴다.
+# 중복 컴파일을 피하려고 `CARGO_WS_EXTRA="--exclude unim-voice --exclude unim-voice-engine-transcribe-cpp"` 를 넘긴다.
 CARGO_WS_EXTRA ?=
 export RUSTUP_HOME ?= $(_REAL_HOME)/.rustup
 export CARGO_HOME ?= $(_REAL_HOME)/.cargo
@@ -189,9 +189,12 @@ build-rust:
 # libvulkan-dev 필요(voice-input-plan.md §4). GPU 가 없는 기계에서는 런타임에 CPU 로
 # 내려가므로 한 바이너리로 둘 다 된다. 일반 `make build` 는 개발 편의상 GPU 없이
 # 빌드한다(unim-voice 도 기본 기능으로 함께 빌드). 패키지(deb/rpm)는 반드시 이쪽.
+# sherpa-onnx 엔진도 켠다(Rust 1.88+). 정적 라이브러리는 scripts/fetch-sherpa-onnx.sh 가
+# 받아 sha256 을 대조한다. SHERPA_ONNX_LIB_DIR 를 직접 주면 그 폴더를 쓴다.
 build-voice:
-	@echo "🔨 Building unim-voice (Vulkan)..."
-	@MAKEFLAGS= $(CARGO) build --release -p unim-voice --features vulkan
+	@echo "🔨 Building unim-voice (Vulkan + sherpa-onnx)..."
+	@lib="$${SHERPA_ONNX_LIB_DIR:-$$(bash scripts/fetch-sherpa-onnx.sh)}" && \
+	 SHERPA_ONNX_LIB_DIR="$$lib" MAKEFLAGS= $(CARGO) build --release -p unim-voice --features vulkan,sherpa
 
 build-frontends: build-rust
 	@echo "🔨 Building IM Frontends..."

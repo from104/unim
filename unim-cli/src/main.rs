@@ -47,6 +47,16 @@ fn h(key: &str) -> String {
     t!(key).to_string()
 }
 
+/// `voice-engine` 도움말 — 엔진 이름은 코어 엔진 표에서 채운다(엔진을 더해도 번역문을 고치지 않게).
+fn voice_engine_help() -> String {
+    let engines: Vec<&str> = unim::voice_models::selectable_engines()
+        .iter()
+        .filter(|e| **e != unim::config::VoiceEngine::Auto)
+        .map(|e| e.as_str())
+        .collect();
+    t!("help_ck_voice_engine", engines = engines.join(" / ")).to_string()
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 표시값 로케일 어댑터 (M-16 / UX-LINUX-V01)
 //
@@ -782,7 +792,7 @@ enum ConfigKey {
     #[value(name = "voice-backend", help = h("help_ck_voice_backend"))]
     VoiceBackend,
     /// 음성 인식 엔진 (auto, transcribe-cpp)
-    #[value(name = "voice-engine", help = h("help_ck_voice_engine"))]
+    #[value(name = "voice-engine", help = voice_engine_help())]
     VoiceEngine,
     /// 음성 인식 모델 (auto, `voice model list` 의 id, local:<파일 이름>)
     #[value(name = "voice-model", help = h("help_ck_voice_model"))]
@@ -2020,8 +2030,13 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
         }
         // 음성 인식 엔진 — 값 검증 후 저장. 모델 자동 선택이 이 엔진의 모델로 좁혀진다.
         ConfigKey::VoiceEngine => {
-            let engine = unim::config::VoiceEngine::parse(value)
-                .ok_or_else(|| t!("voice_engine_invalid", value = value).to_string())?;
+            let engine = unim::config::VoiceEngine::parse_selectable(value)
+                .ok_or_else(|| {
+                    let allowed: Vec<&str> =
+                        unim::voice_models::selectable_engines().iter().map(|e| e.as_str()).collect();
+                    t!("voice_engine_invalid", value = value, allowed = allowed.join(", "))
+                        .to_string()
+                })?;
             config.engine.voice.engine = engine;
             println!("{}: {}", t!("voice_engine_label"), engine.as_str());
             // 다른 엔진의 모델을 못 박아 두었으면 자동으로(설정 앱과 같은 규칙).
@@ -3806,5 +3821,23 @@ mod tests {
         assert!(Cli::try_parse_from(["unim-cli", "voice", "model", "list"]).is_ok());
         assert!(Cli::try_parse_from(["unim-cli", "voice", "model", "remove", "cohere-transcribe-2.0-nano"]).is_ok());
         assert!(Cli::try_parse_from(["unim-cli", "voice", "model", "download"]).is_err());
+        let cli = Cli::try_parse_from([
+            "unim-cli", "voice", "model", "option", "qwen3-asr-0.6b", "--punctuation", "strip_end", "--language", "auto",
+        ])
+        .unwrap();
+        match cli.command {
+            Some(Commands::Voice {
+                command:
+                    VoiceCommands::Model {
+                        command: voice_model::VoiceModelCommands::Option { id, punctuation, language, itn },
+                    },
+            }) => assert!(
+                id == "qwen3-asr-0.6b"
+                    && punctuation.as_deref() == Some("strip_end")
+                    && language.as_deref() == Some("auto")
+                    && itn.is_none()
+            ),
+            other => panic!("{other:?}"),
+        }
     }
 }

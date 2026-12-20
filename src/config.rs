@@ -695,198 +695,8 @@ fn default_voice_toggle_keys() -> Vec<String> {
     vec!["Ctrl+Shift+Insert".to_string()]
 }
 
-/// 음성 입력 연산 장치 — `engine.voice.backend`
-///
-/// `Auto`(기본)는 별도 그래픽카드(Vulkan)를 우선 쓰고, 없거나 내장 그래픽뿐이면 CPU 로 받아쓴다
-/// (내장 그래픽은 CPU 보다 느렸다). `Gpu` 는 Vulkan 강제,
-/// `Cpu` 는 CPU 강제. CPU 도 정확도(CER)는 GPU 와 같고 시간만 더 든다. Linux 전용.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum VoiceBackend {
-    /// GPU(Vulkan) 강제
-    Gpu,
-    /// CPU 강제
-    Cpu,
-    /// GPU(Vulkan) 우선, 없으면 CPU. 알 수 없는 값도 여기로 읽는다 — 오타 하나로
-    /// config.yaml 전체가 손상 판정돼 초기화되는 일을 막는다. (`other` 는 마지막 변형이어야 한다)
-    #[default]
-    #[serde(other)]
-    Auto,
-}
-
-impl VoiceBackend {
-    /// 설정 파일·CLI 표기 문자열
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::Gpu => "gpu",
-            Self::Cpu => "cpu",
-        }
-    }
-
-    /// 표기 문자열 → 값 (대소문자 무시). 알 수 없으면 `None`.
-    pub fn parse(s: &str) -> Option<Self> {
-        match s.trim().to_ascii_lowercase().as_str() {
-            "auto" => Some(Self::Auto),
-            "gpu" => Some(Self::Gpu),
-            "cpu" => Some(Self::Cpu),
-            _ => None,
-        }
-    }
-}
-
-/// 음성 인식 엔진 — `engine.voice.engine`
-///
-/// `Auto`(기본)는 모든 엔진의 모델을 후보로 삼는다. 엔진을 고르면 모델 자동 선택과 설정 앱 목록이
-/// 그 엔진의 모델로 좁혀진다. 모델을 못 박았으면 그 모델의 엔진을 쓴다. 엔진 목록은
-/// `voice_models::ENGINES` 가 정한다. 알 수 없는 값은 `auto` 로 읽는다.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
-pub enum VoiceEngine {
-    /// transcribe.cpp (GGUF — Cohere·Qwen3-ASR·Whisper 등)
-    #[serde(rename = "transcribe-cpp")]
-    TranscribeCpp,
-    /// sherpa-onnx (ONNX — Zipformer 등)
-    #[serde(rename = "sherpa-onnx")]
-    SherpaOnnx,
-    /// 모든 엔진. 알 수 없는 값·문자열이 아닌 값도 여기로 읽는다.
-    #[default]
-    #[serde(rename = "auto")]
-    Auto,
-}
-
-impl<'de> Deserialize<'de> for VoiceEngine {
-    /// 알 수 없는 값·빈 값·문자열이 아닌 값은 `auto` — 오타 하나로 config.yaml 전체가 손상 판정되지 않게.
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let v = serde_yaml::Value::deserialize(d)?;
-        Ok(v.as_str().and_then(Self::parse).unwrap_or_default())
-    }
-}
-
-impl VoiceEngine {
-    /// 고를 수 있는 값(자동 포함) — 설정 앱·CLI 목록 순서
-    pub const ALL: [VoiceEngine; 3] = [VoiceEngine::Auto, VoiceEngine::TranscribeCpp, VoiceEngine::SherpaOnnx];
-
-    /// 설정 파일·CLI 표기 문자열
-    pub fn as_str(&self) -> &'static str {
-        match self {
-            Self::Auto => "auto",
-            Self::TranscribeCpp => "transcribe-cpp",
-            Self::SherpaOnnx => "sherpa-onnx",
-        }
-    }
-
-    /// 표기 문자열 → 값 (대소문자 무시). 알 수 없으면 `None`.
-    pub fn parse(s: &str) -> Option<Self> {
-        let s = s.trim().to_ascii_lowercase();
-        Self::ALL.into_iter().find(|e| e.as_str() == s)
-    }
-}
-
-/// 음성 인식 모델 — `engine.voice.model`
-///
-/// 값은 문자열 id 다.
-/// - `auto`(기본): 실제로 쓰는 연산 장치에 따라 카탈로그의 자동 순서로 고른다(GPU 면 Cohere Transcribe
-///   2.0, CPU 면 Cohere Transcribe 2.0 Nano 를 먼저 쓰고, 없으면 다음 후보로 내려간다).
-/// - 카탈로그 id(`voice_models::CATALOG`, 예 `cohere-transcribe-2.0`): 그 모델을 못 박는다.
-/// - `local:<파일 이름>`: 사용자 모델 폴더에 직접 넣은 파일(카탈로그 밖). 엔진은 확장자로 정한다.
-///
-/// 고른 파일이 없으면 자동으로 내려간다. 알 수 없는 값(옛 whisper·Qwen id 포함)은 `auto` 로 읽는다.
-/// 모델 파일은 `~/.local/share/unim/models/`(Windows `%LOCALAPPDATA%\unim\models\`)에 둔다.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
-pub struct VoiceModel(std::borrow::Cow<'static, str>);
-
-#[allow(non_upper_case_globals)]
-impl VoiceModel {
-    /// 장치별 자동
-    pub const Auto: VoiceModel = VoiceModel(std::borrow::Cow::Borrowed("auto"));
-    /// Cohere Transcribe 2.0 (Q4_K_M)
-    pub const CohereTranscribe2: VoiceModel = VoiceModel(std::borrow::Cow::Borrowed("cohere-transcribe-2.0"));
-    /// Cohere Transcribe 2.0 Nano (Q4_K_M)
-    pub const CohereTranscribe2Nano: VoiceModel =
-        VoiceModel(std::borrow::Cow::Borrowed("cohere-transcribe-2.0-nano"));
-
-    /// 사용자 폴더 파일 모델의 id 머리
-    pub const LOCAL_PREFIX: &'static str = "local:";
-
-    /// 카탈로그 id 로 만든다(검사하지 않는다 — 카탈로그 상수용).
-    pub const fn catalog(id: &'static str) -> Self {
-        VoiceModel(std::borrow::Cow::Borrowed(id))
-    }
-
-    /// 사용자 폴더 파일 모델. 모델 폴더 바로 아래의 평범한 파일 이름이고 어느 엔진이 올릴 수 있는
-    /// 확장자(`voice_models::engine_for_file`)여야 한다. 경로 구분자·드라이브 표기(`:`)·제어 문자·
-    /// 앞뒤 공백·255바이트 초과·`.part` 는 받지 않는다.
-    pub fn local(file_name: &str) -> Option<Self> {
-        let n = file_name;
-        if n.is_empty()
-            || n.len() > 255
-            || n.trim() != n
-            || n.starts_with('.')
-            || n.contains(['/', '\\', ':'])
-            || n.chars().any(char::is_control)
-            || crate::voice_models::engine_for_file(n).is_none()
-        {
-            return None;
-        }
-        Some(VoiceModel(std::borrow::Cow::Owned(format!("{}{n}", Self::LOCAL_PREFIX))))
-    }
-
-    /// 설정 파일·CLI 표기 문자열
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    pub fn is_auto(&self) -> bool {
-        *self == Self::Auto
-    }
-
-    /// `local:` 모델이면 파일 이름
-    pub fn local_file(&self) -> Option<&str> {
-        self.0.strip_prefix(Self::LOCAL_PREFIX)
-    }
-
-    /// 표기 문자열 → 값. `auto`·카탈로그 id 는 대소문자를 무시하고, `local:` 뒤의 파일 이름은 그대로
-    /// 둔다. 알 수 없으면 `None`.
-    pub fn parse(s: &str) -> Option<Self> {
-        let t = s.trim();
-        if let Some(rest) = t.get(..Self::LOCAL_PREFIX.len()) {
-            if rest.eq_ignore_ascii_case(Self::LOCAL_PREFIX) {
-                return Self::local(&t[Self::LOCAL_PREFIX.len()..]);
-            }
-        }
-        let l = t.to_ascii_lowercase();
-        if l == "auto" {
-            return Some(Self::Auto);
-        }
-        crate::voice_models::CATALOG.iter().find(|e| e.id == l).map(|e| Self::catalog(e.id))
-    }
-}
-
-impl Default for VoiceModel {
-    fn default() -> Self {
-        Self::Auto
-    }
-}
-
-impl std::fmt::Display for VoiceModel {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl Serialize for VoiceModel {
-    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
-        s.serialize_str(&self.0)
-    }
-}
-
-impl<'de> Deserialize<'de> for VoiceModel {
-    /// 알 수 없는 값·문자열이 아닌 값은 `auto` — 오타 하나로 config.yaml 전체가 손상 판정되지 않게.
-    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let v = serde_yaml::Value::deserialize(d)?;
-        Ok(v.as_str().and_then(Self::parse).unwrap_or_default())
-    }
-}
+// 음성 설정 값의 형은 unim-asr 에 있다(다른 앱도 같은 id·카탈로그를 쓴다).
+pub use unim_asr::{Punctuation, VoiceBackend, VoiceEngine, VoiceLanguage, VoiceModel, VoiceModelOptions};
 
 /// 음성 입력 중 키를 쳤을 때 — `engine.voice.key_interrupt`
 ///
@@ -952,7 +762,7 @@ pub struct VoiceConfig {
     #[serde(default)]
     pub engine: VoiceEngine,
 
-    /// 음성 인식 모델 (기본 `auto` = GPU 면 Cohere Transcribe 2.0, CPU 면 Cohere Nano).
+    /// 음성 인식 모델 (기본 `auto` = GPU 면 Cohere Transcribe 2.0, CPU 면 Qwen3-ASR 0.6B).
     /// 카탈로그 id 나 `local:<파일 이름>`(사용자 폴더에 직접 넣은 파일)을 쓸 수 있다.
     ///
     /// 값이 바뀌면 `backend` 와 같이 데몬이 음성 서비스에 `Quit` 을 보낸다. 고른 모델 파일이
@@ -977,6 +787,28 @@ pub struct VoiceConfig {
     /// 음성 입력 중 키를 쳤을 때 (기본 `stop`). 필드 부재(레거시 YAML)·알 수 없는 값은 `stop`.
     #[serde(default)]
     pub key_interrupt: VoiceKeyInterrupt,
+
+    /// 모델별 옵션(숫자 변환·문장부호·언어). 키는 카탈로그 id 또는 `local:<파일 이름>`
+    /// (`voice_models::options_key`). 없는 키는 기본값(문장부호 그대로·한국어)이다. unim-voice 가 듣기
+    /// 시작할 때마다 읽는다 — 바꿔도 서비스를 다시 띄우지 않는다.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub model_options: std::collections::BTreeMap<String, VoiceModelOptions>,
+}
+
+impl VoiceConfig {
+    /// 모델 키의 옵션(없으면 기본값).
+    pub fn options_for(&self, key: &str) -> VoiceModelOptions {
+        self.model_options.get(key).cloned().unwrap_or_default()
+    }
+
+    /// 모델 키의 옵션을 바꾼다. 기본값이 되면 항목을 지워 설정 파일을 짧게 둔다.
+    pub fn set_options_for(&mut self, key: &str, o: VoiceModelOptions) {
+        if o.is_default() {
+            self.model_options.remove(key);
+        } else {
+            self.model_options.insert(key.to_string(), o);
+        }
+    }
 }
 
 fn default_voice_bar_visible() -> bool {
@@ -998,6 +830,7 @@ impl Default for VoiceConfig {
             beep: default_voice_beep(),
             microphone: String::new(),
             key_interrupt: VoiceKeyInterrupt::default(),
+            model_options: std::collections::BTreeMap::new(),
         }
     }
 }
@@ -2703,8 +2536,39 @@ engine:
     }
 
     #[test]
+    fn voice_model_options_roundtrip_and_lenient() {
+        let y = "engine:\n  voice:\n    model_options:\n      qwen3-asr-0.6b:\n        punctuation: strip_end\n        language: auto\n      local:Fun-ASR-MLT-Nano-2512-Q8_0.gguf:\n        itn: false\n      bad:\n        punctuation: nope\n        language: 3\n        itn: maybe\n      on-key:\n        itn: \"On\"\n";
+        let c: Config = serde_yaml::from_str(y).unwrap();
+        let v = &c.engine.voice;
+        assert_eq!(v.options_for("qwen3-asr-0.6b").punctuation, Punctuation::StripEnd);
+        assert_eq!(v.options_for("qwen3-asr-0.6b").language, VoiceLanguage::Auto);
+        assert_eq!(v.options_for("local:Fun-ASR-MLT-Nano-2512-Q8_0.gguf").itn, Some(false));
+        // 알 수 없는 값은 기본값(문장부호 그대로·한국어·모델 기본 ITN)
+        assert!(v.options_for("bad").is_default(), "{:?}", v.options_for("bad"));
+        assert!(v.options_for("없는-모델").is_default());
+        // CLI 표기(on/off, 대소문자 무시)도 읽는다
+        assert_eq!(v.options_for("on-key").itn, Some(true));
+        let back: Config = serde_yaml::from_str(&serde_yaml::to_string(&c).unwrap()).unwrap();
+        assert_eq!(back.engine.voice.model_options, c.engine.voice.model_options);
+        // 기본값으로 되돌리면 항목이 빠지고, 모두 빠지면 설정 파일에 키가 남지 않는다
+        let mut v = VoiceConfig::default();
+        v.set_options_for("x", VoiceModelOptions { punctuation: Punctuation::StripAll, ..Default::default() });
+        assert_eq!(v.model_options.len(), 1);
+        v.set_options_for("x", VoiceModelOptions::default());
+        assert!(v.model_options.is_empty());
+        assert!(!serde_yaml::to_string(&v).unwrap().contains("model_options"));
+    }
+
+    #[test]
     fn voice_model_old_ids_load_as_auto_keeping_other_keys() {
-        for old in ["whisper-turbo", "qwen3-asr-0.6b", "whisper-turbo-ko-dys", "qwen3-asr-0.6b-ko-dys"] {
+        // qwen3-asr-0.6b 는 0.5.0 에서 빠졌다가 같은 기본판으로 다시 들어와 그대로 읽힌다(아래).
+        for old in [
+            "whisper-turbo",
+            "whisper-turbo-ko-dys",
+            "qwen3-asr-0.6b-ko-dys",
+            "zipformer-korean-2024-06-24",
+            "dolphin-small-2025-04-02",
+        ] {
             let y = format!(
                 "engine:\n  voice:\n    model: {old}\n    backend: cpu\n    bar_visible: false\n    key_interrupt: continue\n    toggle_keys: [\"Super+F10\"]\n"
             );
@@ -2715,6 +2579,11 @@ engine:
             assert_eq!(c.engine.voice.key_interrupt, VoiceKeyInterrupt::Continue, "{old}");
             assert_eq!(c.engine.voice.toggle_keys, vec!["Super+F10".to_string()], "{old}");
         }
+        // 모델이 빠진 엔진은 자동으로 읽는다(2026-12-19 Zipformer·Dolphin 제외 뒤 sherpa-onnx)
+        let c: Config = serde_yaml::from_str("engine:\n  voice:\n    engine: sherpa-onnx\n").unwrap();
+        assert_eq!(c.engine.voice.engine, VoiceEngine::Auto);
+        let c: Config = serde_yaml::from_str("engine:\n  voice:\n    model: qwen3-asr-0.6b\n").unwrap();
+        assert_eq!(c.engine.voice.model.as_str(), "qwen3-asr-0.6b");
     }
 
     /// 키 입력 시 동작: 기본 Stop, 레거시→Stop, 라운드트립, 알 수 없는 값은 Stop.

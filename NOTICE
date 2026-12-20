@@ -57,9 +57,27 @@ their own licenses. The full license texts are kept in the LICENSES/ directory.
                 — full texts in LICENSES/transcribe-cpp-THIRD-PARTY.md
    Notes:       Speech-recognition model files are not part of UNIM. They are
                 downloaded separately and carry their own licenses (shown
-                before download): Cohere Transcribe 2.0 and Cohere Transcribe
-                2.0 Nano (GGUF Q4_K_M conversions by handy-computer on Hugging
-                Face), both Apache-2.0.
+                before download): Cohere Transcribe 2.0, Cohere Transcribe
+                2.0 Nano and Qwen3-ASR 0.6B (GGUF conversions by
+                handy-computer on Hugging Face), all Apache-2.0. The model
+                catalog also lists the PL-HFT dysarthric-speech models, each
+                with its own license shown before download.
+
+────────────────────────────────────────────────────────────────────────────
+
+5. sherpa-onnx speech-recognition runtime (unim-voice package only)
+   Used by:     unim-voice in the deb, rpm and Windows voice MSI builds
+                (statically linked prebuilt library)
+   Source:      https://github.com/k2-fsa/sherpa-onnx (v2.0.4,
+                crates sherpa-onnx / sherpa-onnx-sys 2.0.4)
+   Copyright:   Copyright (c) Xiaomi Corporation and the sherpa-onnx authors
+   License:     Apache-2.0
+   Full text:   LICENSES/sherpa-onnx.LICENSE
+   Bundled:     ONNX Runtime 1.28.2 (MIT, Microsoft Corporation),
+                kaldi-native-fbank, kaldi-decoder, kaldi-hmm-gmm, kaldifst,
+                OpenFst, simple-sentencepiece (Apache-2.0),
+                KISS FFT (BSD-3-Clause), utf8proc (MIT)
+                — details and full texts in LICENSES/sherpa-onnx-THIRD-PARTY.md
 
 ────────────────────────────────────────────────────────────────────────────
 

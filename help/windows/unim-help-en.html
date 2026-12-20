@@ -191,7 +191,7 @@ li { margin: 0.35rem 0; }
 <body>
 <div class="wrap">
 <header class="topbar">
-  <span class="brand">UNIM Help <span class="ver">v0.5.0</span></span>
+  <span class="brand">UNIM Help <span class="ver">v0.5.1</span></span>
   <a class="langswitch" href="unim-help-ko.html">한국어</a>
 </header>
 
@@ -283,7 +283,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#troubleshooting--build-failure">Build failure</a></li>
 <li><a href="#troubleshooting--diagnostic-bundle-for-issue-reports">Diagnostic bundle (for issue reports)</a></li>
 <li><a href="#troubleshooting--read-more">Read more</a></li>
-<li><a href="#troubleshooting--16-w-known-windows-limitations-v040">16-W. Known Windows limitations (v0.4.0)</a></li>
+<li><a href="#troubleshooting--16-w-known-windows-limitations-v051">16-W. Known Windows limitations (v0.5.1)</a></li>
 </ol>
 </li>
 </ol>
@@ -765,12 +765,12 @@ Digit 1   만세 大韓民國| 만만세
 </ul>
 </blockquote>
 <h6 id="user-guide--voice-input-windows">Voice input (Windows)</h6>
-<p>Windows has the same voice input as Linux. Speech is recognized <strong>only on this computer</strong> and typed into the focused field; audio is never sent to the internet. It is a <strong>separate, optional installer</strong> from the main UNIM, for <strong>x64 (AMD64) Windows 10/11 only</strong> (Windows on ARM and 32-bit Windows are not supported). Linux-only tools such as <code>unim-cli</code> are not included on Windows; use the settings app instead.</p>
+<p>Windows has the same voice input as Linux. Speech is recognized <strong>only on this computer</strong> and typed into the focused field; audio is never sent to the internet. It is a <strong>separate, optional installer</strong> from the main UNIM, for <strong>x64 (AMD64) Windows 10/11 only</strong> (Windows on ARM and 32-bit Windows are not supported). Use the settings app. <code>unim-cli</code> also ships on Windows since 0.5.1 and can download models and change settings, but <code>voice toggle/start/stop</code> do not work on Windows; use the hotkey or the voice bar.</p>
 <ol>
-<li><strong>Install UNIM first.</strong> Without the main UNIM, the voice installer shows a notice and does not install.</li>
+<li><strong>Install UNIM first.</strong> Without the main UNIM, the voice installer shows a notice and does not install. Upgrade the main UNIM and the voice MSI to the same version together; with different versions, the voice service may not know a model the settings app recommends.</li>
 <li>Download <code>unim-voice-&lt;version&gt;-x64.msi</code> (Vulkan build) and <code>SHA256SUMS-voice-msi</code> from <a href="https://github.com/from104/unim/releases">Releases</a>, check the checksum, and run the MSI. The one-line <code>install.ps1</code> asks once before installing whether to add voice input too (default No). To do it in one go without being asked, run <code>$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex</code> in PowerShell (<code>'0'</code> skips it without asking; it installs the main UNIM, then the voice MSI after the same verification; one more UAC prompt appears; if you decline it, the main UNIM stays installed and only voice input is skipped).</li>
 <li><strong>Restart apps that were already running</strong> (or sign out and back in, or reboot). After the voice MSI is installed for the first time, running apps still remember "voice not installed", so they do not receive dictated text until they are restarted. (After updating the main UNIM MSI, running apps likewise keep the old input-method DLL until restarted.)</li>
-<li>In the settings app, on the Voice Input page, press <strong>Download…</strong> next to a model under <strong>Recognition model files</strong> to download a recognition model once. It is downloaded only after you review the name, source, license and size and agree, and it is stored in <code>%LOCALAPPDATA%\unim\models\</code>. The model that fits this computer is recommended: Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB) is chosen automatically only when the computer has a dedicated (non-integrated) Vulkan graphics card; with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (Q4_K_M, about 335 MB) is used. You can change the model later in the same card under "Recognition model" (the gear panel on the voice bar does not have it).</li>
+<li>In the settings app, on the Voice Input page, press <strong>Download…</strong> next to a model under <strong>Recognition model files</strong> to download a recognition model once. It is downloaded only after you review the name, source, license and size and agree, and it is stored in <code>%LOCALAPPDATA%\unim\models\</code>. The model that fits this computer is recommended: Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB) is chosen automatically only when the computer has a dedicated (non-integrated) Vulkan graphics card; with only a CPU or integrated graphics, Qwen3-ASR 0.6B (Q8_0, about 850 MB) is used. You can change the model later in the same card under "Recognition model" (the gear panel on the voice bar does not have it).</li>
 </ol>
 <p><strong>Using it</strong>: toggle it with the default hotkey <strong><code>Ctrl+Shift+Insert</code></strong> (works in Korean and English mode). <code>Esc</code> also stops it while listening. If another app already uses that key, change it in the Voice Input card under "Voice input toggle shortcut". A small voice bar (microphone and gear buttons) stays on screen and grows into a large bar showing the sound level and recognized text while listening. The gear button switches the microphone, microphone volume, beep and compute device right away; the small bar can be hidden with "Show the voice bar on screen". Typing or moving to another field while listening stops it (this can be changed under "When you type during voice input").</p>
 <ul>
@@ -943,8 +943,11 @@ korean:
 <!-- screenshot: settings-voice -->
 <p>The last page; it appears in the sidebar only in builds that support voice input. Download and pick the recognition model files in the "Voice Input" card. Shortcuts and usage are under "Voice input toggle hotkey (Linux)" and "Voice input (Windows)" in <a href="#user-guide--44-autotypefix">4.4</a>.</p>
 <h3 id="user-guide--511-keyboard-layout-tools-keymap-studio--typing-practice">5.11 Keyboard-layout tools (Keymap Studio / Typing Practice)</h3>
-<p><strong>🪟 Not included on Windows yet.</strong> The layout viewer/editor (Keymap Studio) and the typing-practice tool ship only with the Linux packages for now. The Windows installer (MSI) contains just the input method, the settings window, and the popup renderer.</p>
-<p><strong>Choosing</strong> a layout works the same on Windows — it's on the Layout page of the settings window. What is missing is only the tooling for authoring new layouts and for typing practice.</p>
+<p><strong>🪟 Included in the Windows installer (MSI) since 0.5.1.</strong> Open <strong>UNIM Keymap Studio</strong> (view and edit layouts) and <strong>UNIM Typing Practice</strong> from the Start menu. Screens and features match the Linux versions (the Linux section below applies as written).</p>
+<ul>
+<li>Layouts saved by Keymap Studio go to <code>%APPDATA%\unim\layouts\</code> and are chosen on the Layout page of the settings window. The import and export dialogs open in your Documents folder.</li>
+<li>Typing Practice uses the layout named in the UNIM config file (there is no daemon on Windows). Corpus files are picked with the standard Windows open dialog.</li>
+</ul>
 <hr />
 <h3 id="user-guide--6-key-cheat-sheet">6. Key cheat sheet</h3>
 <p><strong>🪟 Windows</strong></p>
@@ -1107,7 +1110,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <section class="doc" id="faq">
 <h2 id="faq--unim-faq-english">UNIM FAQ (English)</h2>
 <blockquote>
-<p>The questions people actually ask about UNIM 0.5.0.
+<p>The questions people actually ask about UNIM 0.5.1.
 Each answer carries at least one line of "why it works that way" so you can use it for your next decision, not just as a fact lookup.</p>
 </blockquote>
 <hr />
@@ -1115,7 +1118,7 @@ Each answer carries at least one line of "why it works that way" so you can use 
 <p><strong>🪟 Windows</strong> — compared with Microsoft Korean IME, Nalgaeset, Saenaru</p>
 <div class="tablewrap"><table><thead><tr><th>Item</th><th>UNIM</th><th>Microsoft Korean IME</th><th>Nalgaeset (날개셋)</th><th>Saenaru (새나루)</th></tr></thead><tbody>
 <tr><td>Distribution</td><td>MSI installer</td><td>Built into Windows</td><td>MSI installer</td><td>Installer</td></tr>
-<tr><td>Latest release</td><td>0.5.0 (2026)</td><td>Updated with Windows</td><td>11.01 (2026-10)</td><td>1.1.0-p1 (2010) — none since</td></tr>
+<tr><td>Latest release</td><td>0.5.1 (2026)</td><td>Updated with Windows</td><td>11.01 (2026-10)</td><td>1.1.0-p1 (2010) — none since</td></tr>
 <tr><td>Open source</td><td>✅ MIT, Rust</td><td>✗</td><td>—</td><td>✅</td></tr>
 <tr><td>Input framework</td><td>TSF</td><td>—</td><td>TSF</td><td>—</td></tr>
 <tr><td>64-bit / 32-bit apps</td><td>✅ / ✅ (<code>unim_tsf32.dll</code>, Q30)</td><td>✅ / ✅ (built in)</td><td>x64, x86, ARM64 installers</td><td>—</td></tr>
@@ -1238,9 +1241,9 @@ New-Item -ItemType Directory -Force -Path "$env:APPDATA\unim\layouts"
 explorer "$env:APPDATA\unim\layouts"
 </code></pre>
 <ul>
-<li>The <code>unim-cli</code> command-line tool is <strong>not included in the Windows installer</strong>, so the <code>validate</code> / <code>set</code> commands above are not available on Windows.</li>
+<li>Since 0.5.1 the <code>unim-cli</code> command-line tool ships in the Windows installer (added to PATH at install; use a new terminal). You can validate with <code>unim-cli config layout validate</code> and choose with <code>set</code> as above.</li>
 <li>Pick a layout in <strong>Settings window → Layout page</strong>.</li>
-<li>Custom layouts are one of the less-exercised areas on the Windows side. If your layout does not appear in the list, a JSON syntax error is the likeliest cause — validating the file on Linux first with <code>unim-cli config layout validate</code> is the surest route.</li>
+<li>Custom layouts are one of the less-exercised areas on the Windows side. If your layout does not appear in the list, a JSON syntax error is the likeliest cause — validating it first with <code>unim-cli config layout validate</code> is the surest route.</li>
 </ul>
 <p>Schema details: <a href="https://github.com/from104/unim/blob/main/docs/archive/plans/LAYOUT_PROFILE_V1.md"><code>docs/archive/plans/LAYOUT_PROFILE_V1.md</code></a>.</p>
 <blockquote>
@@ -1305,7 +1308,7 @@ cargo --version              # 1.95.0+
 </tbody></table>
 </div>
 <p>Set to <code>0</code> to disable moachigi entirely.</p>
-<p><strong>🪟 Windows</strong> — adjust with the slider under <strong>Settings window → Layout page → Moachigi (chord input)</strong>. The <code>unim-cli</code> command-line tool is not included in the Windows installer, so there is no CLI route; editing <code>%APPDATA%\unim\config.yaml</code> directly works too (takes effect after about 2 seconds).</p>
+<p><strong>🪟 Windows</strong> — adjust with the slider under <strong>Settings window → Layout page → Moachigi (chord input)</strong>. Since 0.5.1 <code>unim-cli config set</code> works too, as does editing <code>%APPDATA%\unim\config.yaml</code> directly (takes effect after about 2 seconds).</p>
 <h3 id="faq--q20-when-i-hold-a-key-too-long-the-same-letter-is-typed-several-times">Q20. When I hold a key too long, the same letter is typed several times.</h3>
 <p>If you hold a key down (e.g. because of a tremor), the OS re-fires the same key rapidly (auto-repeat). UNIM has a <strong>Suppress Composition Key Auto-repeat (accessibility)</strong> option that makes the daemon ignore those repeats. Suppression applies to the <strong>Korean/English toggle key and character keys in Korean mode</strong>; repeats of editing keys (Backspace, arrows) and direct English typing are left alone. The default is off, so nothing changes until you enable it.</p>
 <p><strong>🪟 Windows</strong></p>
@@ -1338,7 +1341,7 @@ cargo --version              # 1.95.0+
 </li>
 <li>
 <p>Until then, verify integrity by <strong>comparing the SHA256 hash</strong> against <code>SHA256SUMS-msi</code>, which is published alongside the MSI in the release.</p>
-<pre><code class="language-powershell">Get-FileHash .\unim-0.5.0-x64.msi -Algorithm SHA256
+<pre><code class="language-powershell">Get-FileHash .\unim-0.5.1-x64.msi -Algorithm SHA256
 </code></pre>
 </li>
 <li>
@@ -1363,7 +1366,7 @@ cargo --version              # 1.95.0+
 <pre><code class="language-powershell"># Inspect first, then run
 &amp; ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
 # Pin a specific version
-$env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+$env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 </code></pre>
 </li>
 </ol>
@@ -1424,8 +1427,8 @@ $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/m
 <div class="tablewrap"><table><thead><tr><th>Item</th><th>Linux</th><th>Windows</th></tr></thead><tbody>
 <tr><td>Settings window</td><td>settings app (<code>unim-settings</code>)</td><td>settings app (<code>unim-settings.exe</code>) — Layout / Input Behavior / Keys &amp; Switching / Accessibility / Typo Correction / Suppressed Words / Auto-correction Dictionary / Hanja User Dictionary / Notifications, 9 pages (10 with Voice Input in builds that support it)</td></tr>
 <tr><td>Applying settings</td><td>daemon propagates immediately</td><td>immediate from the settings window; ~2 seconds when you edit the file directly</td></tr>
-<tr><td><code>unim-cli</code> command-line tool</td><td>yes</td><td><strong>no</strong> (not included in the installer)</td></tr>
-<tr><td>Keymap Studio · Typing Practice</td><td>yes</td><td><strong>no</strong></td></tr>
+<tr><td><code>unim-cli</code> command-line tool</td><td>yes</td><td>yes (since 0.5.1; daemon commands <code>trigger</code>, <code>commit-text</code>, <code>daemon</code>, <code>voice toggle/start/stop</code> are unsupported)</td></tr>
+<tr><td>Keymap Studio · Typing Practice</td><td>yes</td><td>yes (since 0.5.1, Start menu)</td></tr>
 <tr><td>GNOME extension</td><td>yes</td><td>not applicable</td></tr>
 <tr><td>Current mode indicator</td><td>tray indicator</td><td>taskbar input indicator (<code>한</code> / <code>A</code>)</td></tr>
 </tbody></table>
@@ -1504,7 +1507,7 @@ $env:UNIM_VERSION='v0.5.0'; irm https://raw.githubusercontent.com/from104/unim/m
 <p><strong>It sends nothing.</strong> Speech recognition runs only on your computer: neither your voice nor the recognized text goes out over the internet. No cloud recognition service is involved, so no account is needed. That is also why the model file (about 335 MB to 1.4 GB) has to live on your computer; it is not in the package, so you download it <strong>once</strong>. After that, voice input works offline.</p>
 <ul>
 <li>
-<p><strong>Which model</strong>: with a dedicated (non-integrated) graphics card, Cohere Transcribe 2.0 (about 1.4 GB, Apache-2.0); with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (about 335 MB, Apache-2.0). The settings app marks the better fit "Recommended".</p>
+<p><strong>Which model</strong>: with a dedicated (non-integrated) graphics card, Cohere Transcribe 2.0 (about 1.4 GB, Apache-2.0); with only a CPU or integrated graphics, Qwen3-ASR 0.6B (about 850 MB, Apache-2.0). The settings app marks the better fit "Recommended".</p>
 </li>
 <li>
 <p><strong>From where</strong>: the <code>handy-computer</code> repositories on Hugging Face. Before downloading, a consent dialog shows the source, license, size and destination folder, and nothing is downloaded without your consent. The file is verified against a checksum.</p>
@@ -1719,7 +1722,7 @@ taskkill /f /im ctfmon.exe
 <h3 id="troubleshooting--8-autotypefix-not-firing">8. "AutoTypeFix not firing"</h3>
 <h4 id="troubleshooting--diagnosis-2">Diagnosis</h4>
 <p><strong>🪟 Windows</strong></p>
-<p>There is no <code>unim-cli</code> on Windows. Use the settings app.</p>
+<p>Check it in the settings app (or with <code>unim-cli config show</code> since 0.5.1).</p>
 <ol>
 <li>Start menu → <strong>UNIM</strong> → <strong>UNIM Settings</strong> (or the UNIM language-bar button → menu → <code>Settings</code>)</li>
 <li>On the <strong>Typo Correction</strong> page, check the master toggle and the forward/reverse enabled state.</li>
@@ -1848,7 +1851,7 @@ taskkill /f /im ctfmon.exe
 <h3 id="troubleshooting--15-1-no-voice-model-yet-appears-or-the-model-download-fails">15-1. "No voice model yet" appears, or the model download fails</h3>
 <p><strong>🪟 Windows</strong> (needs the separate voice MSI, <code>unim-voice-&lt;version&gt;-x64.msi</code>)</p>
 <p><strong>Symptom</strong>: you turn voice input on and the voice bar says "No voice model yet / Click to download in Settings" (「음성 모델이 없어요 / 눌러서 설정에서 받기」 on a Korean system). Or a model download ends with an error.</p>
-<p><strong>Fix</strong>: click the bar to open the settings app (or open it yourself), go to the Voice Input page, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the <a href="#user-guide--voice-input-windows">user guide: Voice input (Windows)</a>. The <code>unim-cli</code> commands do not exist on Windows; use the settings app.</p>
+<p><strong>Fix</strong>: click the bar to open the settings app (or open it yourself), go to the Voice Input page, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or qwen3-asr-0.6b if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the <a href="#user-guide--voice-input-windows">user guide: Voice input (Windows)</a>. (Since 0.5.1 <code>unim-cli voice model download &lt;id&gt;</code> also works on Windows.)</p>
 <p>If the download fails, the settings app shows one of the messages below. They mean the same as on Linux.</p>
 <div class="tablewrap"><table><thead><tr><th>Message</th><th>Cause</th><th>Fix</th></tr></thead><tbody>
 <tr><td>Could not connect to the internet</td><td>Network is down</td><td>Check the connection and press "Download…" again; it resumes</td></tr>
@@ -1903,16 +1906,17 @@ copy "%APPDATA%\unim\config.yaml" "%USERPROFILE%\Desktop\unim-report-config.yaml
 </ul>
 <hr />
 <p><strong>🪟 Windows</strong></p>
-<h3 id="troubleshooting--16-w-known-windows-limitations-v040">16-W. Known Windows limitations (v0.4.0)</h3>
-<p>Windows support was newly added in v0.4.0. Below are the limitations known at release time. <strong>Anything not listed here has simply not been verified yet</strong> — if you run into it, please report it.</p>
+<h3 id="troubleshooting--16-w-known-windows-limitations-v051">16-W. Known Windows limitations (v0.5.1)</h3>
+<p>Windows support was newly added in v0.4.0. Below are the limitations known as of v0.5.1. <strong>Anything not listed here has simply not been verified yet</strong> — if you run into it, please report it.</p>
 <div class="tablewrap"><table><thead><tr><th>Item</th><th>Status</th><th>Notes</th></tr></thead><tbody>
 <tr><td>Composition breaks / previous character lost in some apps</td><td>⚠️ Known limitation</td><td>Behavioral differences in the Windows compatibility layer (CUAS) used when an app does not draw the composition string itself. UNIM falls back, but not perfectly in every app. See §3-W</td></tr>
 <tr><td>Windows Defender flags <code>unim_tsf.dll</code> as a trojan (<code>*.B!ml</code> ML heuristic)</td><td>⚠️ Known false positive</td><td>No hooking/injection APIs in the binary — the trigger is an unsigned DLL with an empty <code>VERSIONINFO</code> block, not actual behavior. Signing + metadata planned for an upcoming release. See §4-W</td></tr>
 <tr><td>Console / terminal-style apps</td><td>⚠️ Varies by app</td><td>Depends on which input mechanism the app uses. Standard text apps (Notepad, Edge) are the reference behavior</td></tr>
 <tr><td>32-bit apps such as KakaoTalk and Hancom Office</td><td>✅ Supported (limited verification)</td><td>Covered by also installing the 32-bit input method (<code>unim_tsf32.dll</code>). If it does not appear, see §2-W</td></tr>
 <tr><td>Individual symptoms inside 32-bit apps</td><td>❓ Unverified</td><td>Hangul input itself is confirmed, but per-app details are outside what has been tested</td></tr>
+<tr><td>Word-level composition in legacy-input (IMM32) apps</td><td>⚠️ Known limitation</td><td>Apps that take input through IMM32, such as KakaoTalk, Hancom Hangul and Telegram, compose one syllable at a time even when the commit unit is "word". That path handles only one composing character</td></tr>
 <tr><td>Tray icon / resident indicator</td><td>❌ Not present</td><td>On Windows the <strong>UNIM button in the language bar (input indicator)</strong> fills that role</td></tr>
-<tr><td><code>unim-cli</code> command-line tool</td><td>❌ Not present</td><td>Configure via the settings app, or by editing <code>%APPDATA%\unim\config.yaml</code> directly</td></tr>
+<tr><td><code>unim-cli</code> command-line tool</td><td>⚠️ Partial</td><td>Ships in the MSI since 0.5.1 (added to the system PATH). Config read/write, dictionaries, Korean/English conversion and <code>voice model</code> commands work; commands that need the daemon (<code>trigger</code>, <code>commit-text</code>, <code>daemon</code>, <code>voice toggle/start/stop</code>) print a Windows-unsupported notice and exit</td></tr>
 <tr><td>Sandboxed Microsoft Store (UWP) apps</td><td>⚠️ Known limitation</td><td>They cannot open the shared store behind "all windows share Korean/English state" (<code>mode_sharing: Global</code>, the default), so they keep their own Korean/English state. Other apps (including elevated ones) are shared</td></tr>
 <tr><td>Settings applying instantly</td><td>⚠️ Focus-driven</td><td>With no daemon to push settings out, you must leave and re-enter the app you are typing in. See §10</td></tr>
 <tr><td>Diagnostic commands from the Linux docs</td><td>❌ Not applicable</td><td><code>systemctl</code>, <code>journalctl</code>, <code>busctl</code>, <code>gsettings</code>, <code>im-config</code> and the <code>GTK_IM_MODULE</code> / <code>QT_IM_MODULE</code> / <code>XMODIFIERS</code> environment variables do not exist on Windows</td></tr>

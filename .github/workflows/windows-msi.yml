@@ -24,8 +24,10 @@ on:
       - 'unim-keymap-common/**'
       - 'unim-capi/**'
       - 'installer/**'
+      - 'data/icons/**'
       - 'help/**'
       - 'src/**'
+      - 'unim-asr/**'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - '.github/workflows/windows-msi.yml'
@@ -88,6 +90,7 @@ jobs:
         run: |
           cargo check --target ${{ env.WIN_TARGET }} --locked `
             -p unim `
+            -p unim-asr `
             -p unim-capi `
             -p unim-tsf `
             -p unim-imm32 `
@@ -104,6 +107,7 @@ jobs:
         run: |
           cargo test --target ${{ env.WIN_TARGET }} --locked `
             -p unim `
+            -p unim-asr `
             -p unim-capi `
             -p unim-tsf `
             -p unim-windows-common `
