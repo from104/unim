@@ -158,17 +158,19 @@ pub type KoreanLayout = String;
 
 /// 내장 한국어 자판의 정식 이름(레지스트리 키).
 pub const KOREAN_LAYOUT_DUBEOLSIK: &str = "ko_2bulstd";
+pub const KOREAN_LAYOUT_DUBEOLSIK_NOSHIFT: &str = "ko_2bul_noshift";
 pub const KOREAN_LAYOUT_SEBEOLSIK_390: &str = "ko_3bul390";
 pub const KOREAN_LAYOUT_SEBEOLSIK_391: &str = "ko_3bul391";
 pub const KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT: &str = "ko_3bul_noshift";
 
-/// 내장 한국어 자판 4종(이관 시점 기준). 표시용·CLI 나열 등에 사용.
+/// 내장 한국어 자판(안마태 제외 5종). 표시용·CLI 나열·Windows 폴백 설정창·C API 에 사용.
 ///
 /// 0.2.0+: 쿼티형 세벌식(`ko_3bul_qwerty`)은 빌트인에서 제거되어 연구 자료로만
 /// 보존된다. 사용자가 직접 사용하려면 `docs/references/keymaps/ko_3bul_qwerty.json`
 /// 을 `~/.config/unim/layouts/`에 복사.
 pub const KOREAN_LAYOUT_BUILTINS: &[&str] = &[
     KOREAN_LAYOUT_DUBEOLSIK,
+    KOREAN_LAYOUT_DUBEOLSIK_NOSHIFT,
     KOREAN_LAYOUT_SEBEOLSIK_390,
     KOREAN_LAYOUT_SEBEOLSIK_391,
     KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT,
@@ -181,6 +183,7 @@ pub const KOREAN_LAYOUT_BUILTINS: &[&str] = &[
 pub fn normalize_korean_layout_name(raw: &str) -> String {
     match raw {
         "Dubeolsik" | "2bul" | "2bulstd" => KOREAN_LAYOUT_DUBEOLSIK.to_string(),
+        "2bul_noshift" => KOREAN_LAYOUT_DUBEOLSIK_NOSHIFT.to_string(),
         "Sebeolsik390" | "390" | "3bul390" => KOREAN_LAYOUT_SEBEOLSIK_390.to_string(),
         "Sebeolsik391" | "391" | "3bul391" => KOREAN_LAYOUT_SEBEOLSIK_391.to_string(),
         "SebeolsikNoShift" | "noshift" | "3bul_noshift" => {
@@ -214,6 +217,7 @@ pub fn is_sebeolsik_layout(name: &str) -> bool {
 pub fn korean_layout_display_name(name: &str) -> &'static str {
     match normalize_korean_layout_name(name).as_str() {
         KOREAN_LAYOUT_DUBEOLSIK => "두벌식 표준",
+        KOREAN_LAYOUT_DUBEOLSIK_NOSHIFT => "두벌식 순아래",
         KOREAN_LAYOUT_SEBEOLSIK_390 => "세벌식 390",
         KOREAN_LAYOUT_SEBEOLSIK_391 => "세벌식 최종",
         KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT => "세벌식 순아래",
@@ -1039,6 +1043,29 @@ fn default_word_mode_apps() -> Vec<String> {
     }
 }
 
+/// 끌어오기(vowel pull) 사용자 선호.
+///
+/// 끌어오기를 지원하는 자판(`supports_vowel_pull`, 예: `ko_2bul_noshift`)에서만 의미가 있다.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VowelPullConfig {
+    /// 끌어온 직후 같은 모음을 또 치면 끌어오기를 취소하고 모음 둘을 살린다(늘여쓰기).
+    /// 기본 `true`.
+    pub stretch_cancel: bool,
+    /// 연타로 만든 쌍초성 하나만 조합 중일 때(`ㄱㄱ` → ㄲ, 모음 없음) 바로 Space 를 치면
+    /// 낱자음 둘로 풀어 확정한다(`ㄱㄱ `). Shift 로 친 쌍자음은 그대로. 기본 `false`.
+    pub unpack_lone_on_space: bool,
+}
+
+impl Default for VowelPullConfig {
+    fn default() -> Self {
+        Self {
+            stretch_cancel: true,
+            unpack_lone_on_space: false,
+        }
+    }
+}
+
 /// 한국어 엔진 설정
 ///
 /// Phase 8에서 `layout` 필드가 enum에서 문자열로 통합됨. 이전의 `custom_layout`
@@ -1123,6 +1150,10 @@ pub struct KoreanConfig {
     /// 앱 호환을 코드 릴리스와 분리(config.yaml/CLI 로 편집, `maybe_reload_config` 핫리로드).
     #[serde(default = "default_word_mode_apps")]
     pub word_mode_apps: Vec<String>,
+
+    /// 끌어오기(vowel pull) 사용자 선호. 키가 없으면 기본값.
+    #[serde(default)]
+    pub vowel_pull: VowelPullConfig,
 }
 
 impl Default for KoreanConfig {
@@ -1136,6 +1167,7 @@ impl Default for KoreanConfig {
             commit_unit: CommitUnit::default(),
             hanja_output_format: HanjaOutputFormat::default(),
             word_mode_apps: default_word_mode_apps(),
+            vowel_pull: VowelPullConfig::default(),
         }
     }
 }
@@ -1270,6 +1302,9 @@ struct KoreanConfigCompat {
     /// 단어 모드 앱 목록 (정확일치). 미지정 → 기본값(winword.exe).
     #[serde(default = "default_word_mode_apps")]
     word_mode_apps: Vec<String>,
+    /// 끌어오기 사용자 선호. 미지정 → 기본값(stretch_cancel=true).
+    #[serde(default)]
+    vowel_pull: VowelPullConfig,
 }
 
 impl Default for KoreanConfigCompat {
@@ -1286,6 +1321,7 @@ impl Default for KoreanConfigCompat {
             commit_unit: None,
             hanja_output_format: HanjaOutputFormat::default(),
             word_mode_apps: default_word_mode_apps(),
+            vowel_pull: VowelPullConfig::default(),
         }
     }
 }
@@ -1326,6 +1362,7 @@ impl From<KoreanConfigCompat> for KoreanConfig {
             commit_unit,
             hanja_output_format: c.hanja_output_format,
             word_mode_apps,
+            vowel_pull: c.vowel_pull,
         }
     }
 }
@@ -3095,8 +3132,14 @@ word_commit: false
     #[test]
     fn test_korean_layout_builtins() {
         let all = KOREAN_LAYOUT_BUILTINS;
-        assert_eq!(all.len(), 4);
+        assert_eq!(all.len(), 5);
         assert!(all.contains(&"ko_2bulstd"));
+        assert!(all.contains(&"ko_2bul_noshift"));
+        assert_eq!(normalize_korean_layout_name("2bul_noshift"), "ko_2bul_noshift");
+        assert_eq!(korean_layout_display_name("ko_2bul_noshift"), "두벌식 순아래");
+        // "noshift" 는 세벌식 순아래 별칭. 두벌식 순아래를 세벌식으로 보면 안 된다.
+        assert!(!is_sebeolsik_layout("ko_2bul_noshift"));
+        assert!(!is_sebeolsik_layout("2bul_noshift"));
         assert!(all.contains(&"ko_3bul390"));
         assert!(all.contains(&"ko_3bul391"));
         assert!(all.contains(&"ko_3bul_noshift"));
@@ -3182,6 +3225,34 @@ preferred_direct: false
             config.engine.korean.bidirectional_combine, None,
             "bidirectional_combine default must be None"
         );
+    }
+
+    #[test]
+    fn vowel_pull_stretch_cancel_default_and_deserialize() {
+        assert!(Config::default().engine.korean.vowel_pull.stretch_cancel);
+        // 키 없음 → true
+        let c: Config = serde_yaml::from_str("engine:\n  korean:\n    layout: ko_2bulstd\n").unwrap();
+        assert!(c.engine.korean.vowel_pull.stretch_cancel);
+        let c: Config = serde_yaml::from_str("engine:\n  korean:\n    vowel_pull: {}\n").unwrap();
+        assert!(c.engine.korean.vowel_pull.stretch_cancel);
+        // 명시 false
+        let c: Config = serde_yaml::from_str(
+            "engine:\n  korean:\n    vowel_pull:\n      stretch_cancel: false\n",
+        )
+        .unwrap();
+        assert!(!c.engine.korean.vowel_pull.stretch_cancel);
+        // 왕복
+        let y = serde_yaml::to_string(&c).unwrap();
+        let c2: Config = serde_yaml::from_str(&y).unwrap();
+        assert!(!c2.engine.korean.vowel_pull.stretch_cancel);
+        // 홀로 쌍초성 풀어쓰기: 기본 꺼짐, 명시하면 켜짐.
+        assert!(!c.engine.korean.vowel_pull.unpack_lone_on_space);
+        let c: Config = serde_yaml::from_str(
+            "engine:\n  korean:\n    vowel_pull:\n      unpack_lone_on_space: true\n",
+        )
+        .unwrap();
+        assert!(c.engine.korean.vowel_pull.unpack_lone_on_space);
+        assert!(c.engine.korean.vowel_pull.stretch_cancel);
     }
 
     #[test]

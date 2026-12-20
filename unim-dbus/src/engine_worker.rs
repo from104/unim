@@ -389,13 +389,16 @@ fn is_mid_composition(engine: &InputEngine) -> bool {
 fn korean_context_fingerprint(config: &Config) -> String {
     let k = &config.engine.korean;
     format!(
-        "{}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{:?}",
+        "{}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{}|{}|{:?}",
         k.effective_layout_name(),
         k.active_rule_sets,
         k.bidirectional_combine,
         k.chord_window_ms,
         k.commit_unit,
         k.word_mode_apps,
+        // 끌어오기 늘여쓰기 되돌리기 — 엔진 컨텍스트 생성 시 주입되므로 지문에 포함.
+        k.vowel_pull.stretch_cancel,
+        k.vowel_pull.unpack_lone_on_space,
         // 영어 자판은 한국어 키맵 생성(`create_keyboard_map`)의 짝이므로 함께 본다.
         config.engine.english.layout,
         // 사용자 자판 프로필 디렉토리의 변화(파일 추가·삭제·제자리 편집).
@@ -1346,6 +1349,8 @@ fn new_daemon_engine(config: &Config, window_id: &str) -> InputEngine {
     engine.set_hanja_word_replace_capable(host_emits_hanja_replacement(window_id));
     // 엔진이 재생성되는 모든 경로(FocusOut·Reset·재구성)에서 상용구 색인·능력이 이어진다.
     apply_snippet_host(&mut engine, config, window_id);
+    // 모음 끌어오기(순아래 두벌식)의 확정 글자 교체도 같은 통로(AutoTypefixApply)를 쓴다.
+    engine.set_vowel_pull_retract_capable(host_emits_hanja_replacement(window_id));
     // 데몬은 음성 입력 토글 단축키를 처리하는 호스트다 — 켜지 않은 엔진은 그 조합을 소비하지 않는다.
     apply_voice_hotkeys(&mut engine, config);
     engine.set_client_tag(client_tag_from_window_id(window_id));
@@ -2538,6 +2543,14 @@ fn run_engine_worker(
                     // (상용구가 우선). 이번 키 반영 뒤 상태로 본다.
                     let snippet_blocks_atf =
                         engine.snippet_blocks_atf();
+                    // 모음 끌어오기 교체(음절 모드): 앞 확정 글자 n 개를 지우고 이번 키 확정문과
+                    // preedit 을 넣는다. 한자 단어 교체와 같은 통로이고, ATF 감지·되돌리기
+                    // (UndoState·blacklist)와는 무관하다. 문서가 바뀌었으므로 ATF 키 버퍼는 버린다.
+                    let pull_retract = engine.take_pull_retract();
+                    if pull_retract > 0 {
+                        keystroke_buffers.remove(&context_id);
+                        undo_states.remove(&context_id);
+                    }
 
                     // === AutoTypeFix: 키스트로크 버퍼 기반 감지 ===
                     let mut fix_has_replay = false;
@@ -2549,6 +2562,7 @@ fn run_engine_worker(
                         && popup_action.is_none()
                         && hanja_repl.is_none()
                         && !snippet_replaced
+                        && pull_retract == 0
                     {
                         let buf = keystroke_buffers
                             .entry(context_id)
@@ -2886,6 +2900,11 @@ fn run_engine_worker(
                                         let full_word = engine.preedit_str().to_string();
                                         // replay에서 발생한 commit은 무시 (전체가 라이브 조합 preedit)
                                         engine.clear_commit();
+                                        // 되돌리기는 화면에 실제로 만든 단어를 지운다. 재생이 시뮬레이터와
+                                        // 다르게 조합할 수 있다(순아래 모음 끌어오기 등).
+                                        if let Some(u) = undo_states.get_mut(&context_id) {
+                                            u.corrected = full_word.clone();
+                                        }
                                         (String::new(), full_word)
                                     } else {
                                         // replay 키(마지막 음절)를 엔진에 밀어넣기
@@ -3085,6 +3104,21 @@ fn run_engine_worker(
                         );
                         auto_typefix_result = Some(frame);
                         snippet_bytes = bytes;
+                        fix_has_replay = false;
+                    }
+                    if pull_retract > 0 {
+                        unim_log!(
+                            "ENGINE_WORKER",
+                            "[Engine Worker] 끌어오기 교체: delete={}, commit={}자, preedit={}자",
+                            pull_retract,
+                            commit.as_deref().map_or(0, |c| c.chars().count()),
+                            engine.preedit_str().chars().count()
+                        );
+                        auto_typefix_result = Some((
+                            pull_retract as u32,
+                            commit.clone().unwrap_or_default(),
+                            engine.preedit_str().to_string(),
+                        ));
                         fix_has_replay = false;
                     }
                     // ATF 교정 프레임은 문서를 바꿨다 — 대상③ 신선도를 낡음으로(한자 교체는 엔진이
@@ -4516,6 +4550,14 @@ mod tests {
         let mut apps = base.clone();
         apps.engine.korean.word_mode_apps = vec!["gedit".to_string()];
         assert_ne!(korean_context_fingerprint(&apps), fp, "word_mode_apps");
+
+        let mut pull = base.clone();
+        pull.engine.korean.vowel_pull.stretch_cancel = false;
+        assert_ne!(korean_context_fingerprint(&pull), fp, "vowel_pull.stretch_cancel");
+
+        let mut unpack = base.clone();
+        unpack.engine.korean.vowel_pull.unpack_lone_on_space = true;
+        assert_ne!(korean_context_fingerprint(&unpack), fp, "vowel_pull.unpack_lone_on_space");
 
         let mut eng = base.clone();
         eng.engine.english.layout = "dvorak".to_string();

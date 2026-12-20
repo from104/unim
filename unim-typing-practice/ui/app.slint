@@ -13,23 +13,32 @@ export global I18n {
 
 export global Theme {
     in-out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
-    out property <color> window-bg: dark ? #242428 : #fafafb;
-    out property <color> card-bg: dark ? #303034 : #ffffff;
-    out property <color> raised-bg: dark ? #3a3a3f : #f1f1f3;
-    out property <color> border: dark ? #ffffff24 : #0000001f;
-    out property <color> fg: dark ? #f4f4f5 : #1e1e22;
-    out property <color> dim-fg: dark ? #ffffff8c : #00000080;
-    out property <color> accent: dark ? #78aeed : #1c66c9;
-    out property <color> accent-bg: dark ? #3584e4 : #3584e4;
-    out property <color> correct: dark ? #78aeed : #1c66c9;
-    out property <color> wrong: dark ? #ff8a5c : #d24e15;
-    out property <color> pending: dark ? #77767b : #b6b6b2;
-    out property <color> hover: dark ? #ffffff14 : #0000000d;
+    // 2026-12 리디자인: 바탕을 한 단 낮추고 카드를 띄운다. 색은 여기서만 정한다.
+    out property <color> window-bg: dark ? #0f1115 : #f5f6f8;
+    out property <color> card-bg: dark ? #16181d : #ffffff;
+    // 탭 묶음·보조 단추·칩 바탕.
+    out property <color> raised-bg: dark ? #1f2228 : #eceef2;
+    out property <color> key-bg: dark ? #21242b : #f5f6f8;
+    out property <color> key-mod-bg: dark ? #1b1e24 : #eceef2;
+    out property <color> border: dark ? #ffffff12 : #10182814;
+    out property <color> fg: dark ? #e8eaef : #161922;
+    out property <color> dim-fg: dark ? #8c93a3 : #5d6473;
+    // 글자·선에 쓰는 강조색.
+    out property <color> accent: dark ? #6ea6ff : #2563eb;
+    // 흰 글자를 올리는 채움(주 단추·눌린 키).
+    out property <color> accent-bg: dark ? #3b82f6 : #2563eb;
+    out property <color> accent-soft: dark ? #6ea6ff29 : #2563eb1f;
+    out property <color> correct: dark ? #6ea6ff : #2563eb;
+    out property <color> ok: dark ? #4ade9a : #15803d;
+    out property <color> wrong: dark ? #ff8f66 : #c2410c;
+    out property <color> wrong-soft: dark ? #ff8f661f : #ea580c17;
+    out property <color> pending: dark ? #7d8494 : #6b7280;
+    out property <color> hover: dark ? #ffffff0f : #1018280a;
     // 눌림·켜짐 배경은 hover 보다 짙은 별도 값으로 둔다(.darker 는 반투명 검정에 효과가 없다).
-    out property <color> active-bg: dark ? #ffffff26 : #0000001c;
-    out property <color> press-bg: dark ? #ffffff38 : #0000002b;
-    out property <color> focus-ring: dark ? #78aeed : #1c66c9;
-    out property <color> toast-bg: dark ? #4a4a52f5 : #303034f0;
+    out property <color> active-bg: dark ? #ffffff1a : #10182814;
+    out property <color> press-bg: dark ? #ffffff26 : #1018281f;
+    out property <color> focus-ring: dark ? #6ea6ff : #2563eb;
+    out property <color> toast-bg: dark ? #2a2e36f5 : #1f2228f0;
     out property <string> mono: "JetBrains Mono";
 }
 
@@ -60,6 +69,9 @@ export struct KeyCell {
     heat: int,
     badge: string,
     pressed: bool,
+    // 한글 라벨의 자모 역할(0 기호, 1 초성, 2 중성, 3 종성) — 받침은 키캡 아래쪽에 놓는다.
+    hl-role: int,
+    hu-role: int,
     a11y: string,
 }
 
@@ -113,13 +125,19 @@ component IconButton inherits Rectangle {
         clicked => { root.clicked(); }
     }
     if (ta.has-hover || fs.has-focus) && tooltip != "": Rectangle {
-        y: parent.height + 4px;
-        // 넓은 풍선은 단추 오른쪽 끝에 맞춰 창 밖으로 나가지 않게 한다.
-        x: Math.min((parent.width - self.width) / 2, 0px);
-        width: tip.preferred-width + 16px;
-        height: 24px;
-        border-radius: 5px;
-        background: #000000d0;
+        y: parent.height + 6px;
+        // 단추보다 넓은 풍선은 단추 오른쪽 끝에 맞춘다(헤더 단추가 창 오른쪽에 모여 있어
+        // 가운데 맞춤이면 창 밖으로 잘린다).
+        x: self.width > parent.width ? parent.width - self.width : (parent.width - self.width) / 2;
+        width: tip.preferred-width + 20px;
+        height: 28px;
+        border-radius: 7px;
+        background: Theme.toast-bg;
+        border-width: 1px;
+        border-color: #ffffff1a;
+        drop-shadow-blur: 10px;
+        drop-shadow-offset-y: 2px;
+        drop-shadow-color: #00000059;
         tip := Text {
             text: tooltip;
             color: white;
@@ -136,8 +154,8 @@ component PillButton inherits Rectangle {
     // 대화상자 안의 단추면 그 대화상자가 열려 있는지(대화상자가 열려 있어도 초점을 받는다).
     in property <bool> modal-ok: false;
     callback clicked;
-    height: 38px;
-    border-radius: 19px;
+    height: 44px;
+    border-radius: 12px;
     background: suggested ? (ta.pressed ? Theme.accent-bg.darker(0.2) : ta.has-hover ? Theme.accent-bg.brighter(0.1) : Theme.accent-bg)
         : destructive ? (ta.pressed ? #c01c28.darker(0.2) : ta.has-hover ? #c01c28.brighter(0.1) : #c01c28)
         : (ta.pressed ? Theme.raised-bg.darker(0.1) : ta.has-hover ? Theme.raised-bg.darker(0.05) : Theme.raised-bg);
@@ -171,7 +189,7 @@ component PillButton inherits Rectangle {
 
 component Card inherits Rectangle {
     background: Theme.card-bg;
-    border-radius: 12px;
+    border-radius: 16px;
     border-width: 1px;
     border-color: Theme.border;
 }
@@ -215,38 +233,34 @@ component StatCell inherits VerticalLayout {
     }
 }
 
-/// 결과 화면 큰 통계 칸.
-component BigStat inherits VerticalLayout {
+/// 2×2 통계 카드의 한 칸 — 구분선은 칸이 직접 그린다(카드를 겹치지 않으려고).
+component StatTile inherits Rectangle {
     in property <string> value;
     in property <string> unit;
     in property <string> caption;
     in property <color> value-color: Theme.fg;
-    alignment: center;
-    spacing: 6px;
-    HorizontalLayout {
-        alignment: center;
-        spacing: 6px;
-        Text {
-            text: value == "" ? "—" : value;
-            font-family: Theme.mono;
-            font-size: 44px;
-            font-weight: 700;
-            color: value-color;
-            vertical-alignment: bottom;
-        }
-        Text {
-            text: unit;
-            font-size: 15px;
-            font-weight: 600;
-            color: Theme.dim-fg;
-            vertical-alignment: bottom;
-        }
+    in property <bool> line-right;
+    in property <bool> line-bottom;
+    if line-right: Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        height: parent.height;
+        background: Theme.border;
     }
-    Text {
-        text: caption;
-        font-size: 13px;
-        color: Theme.dim-fg;
-        horizontal-alignment: center;
+    if line-bottom: Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        width: parent.width;
+        background: Theme.border;
+    }
+    StatCell {
+        x: 20px;
+        y: (parent.height - self.preferred-height) / 2;
+        width: parent.width - 28px;
+        value: root.value;
+        unit: root.unit;
+        caption: root.caption;
+        value-color: root.value-color;
     }
 }
 
@@ -270,53 +284,29 @@ component KeyCountRow inherits HorizontalLayout {
     }
 }
 
-/// 진행률 20칸 막대.
-component SegmentedProgress inherits HorizontalLayout {
-    in property <float> fraction;
-    in property <int> segments: 20;
-    spacing: 3px;
-    height: 10px;
-    // 꽉 찬 칸 / 일부 찬 칸(옅게) / 빈 칸 — GTK 판과 같은 3상태.
-    property <float> exact: Math.clamp(fraction, 0, 1) * segments;
-    property <int> filled: Math.floor(exact + 0.000001);
-    property <bool> has-partial: exact - filled > 0.001;
-    for i in segments: Rectangle {
-        border-radius: 2px;
-        background: i < filled ? Theme.accent-bg : has-partial && i == filled ? Theme.accent-bg.with-alpha(0.4) : Theme.raised-bg;
-        border-width: 1px;
-        border-color: i < filled ? Theme.accent-bg : has-partial && i == filled ? Theme.accent-bg.with-alpha(0.6) : Theme.border;
-    }
-}
-
 /// 목표 줄 하나 — 표식(지금 줄 ▶ / 끝난 줄 ✓) + 글자별 색.
+/// 지금 줄은 크게(최대 24px), 나머지는 작게(17px) 그려 눈이 지금 줄에 머물게 한다.
 component TargetLine inherits Rectangle {
     in property <LineData> line;
-    // 줄이 카드 폭을 넘지 않게 글자 크기를 줄인다(기본 20px, 줄바꿈 없음).
-    // 남는 폭 = 전체 - 좌우 여백 28 - 표식 20 - 간격 10, 글자 사이 여유 8%.
     // avail: 목표 줄 카드의 글 폭. 창 크기가 고정(968px)이라 카드 폭도 고정이다
-    // ((968 - 여백 40 - 간격 18) × 7/10 ≈ 637px, 스크롤 막대 12px 제외).
+    // (968 - 여백 44 - 간격 16 - 오른쪽 칸 268 - 카드 안 여백 36 ≈ 604px, 스크롤 막대 12px 제외).
     // 배치 결과(카드·스크롤 폭)에 묶으면 매 프레임 다시 배치하며 팝업이 늦게 그려진다.
-    in property <length> avail: 625px;
+    in property <length> avail: 592px;
     property <bool> blink: false;
-    out property <length> glyph-size: Math.min(20px, Math.max(12px, (avail - 58px) / (Math.max(line.em, 1) * 1.08)));
+    property <length> max-size: line.state == 1 ? 24px : 17px;
+    out property <length> glyph-size: Math.min(max-size, Math.max(12px, (avail - 46px) / (Math.max(line.em, 1) * 1.08)));
     height: 46px;
-    background: line.state == 1 ? Theme.accent-bg.with-alpha(Theme.dark ? 0.18 : 0.10) : transparent;
-    Rectangle {
-        x: 0;
-        width: 3px;
-        background: line.state == 1 ? Theme.accent-bg : transparent;
-    }
     HorizontalLayout {
-        padding-left: 14px;
-        padding-right: 14px;
-        spacing: 10px;
+        padding-left: 4px;
+        padding-right: 4px;
+        spacing: 12px;
         Rectangle {
-            width: 20px;
+            width: 16px;
             if line.state == 1: Path {
                 width: 10px;
                 height: 10px;
                 commands: "M 0 0 L 10 5 L 0 10 Z";
-                fill: Theme.accent-bg;
+                fill: Theme.accent;
                 stroke-width: 0;
                 // 지금 줄 표식은 천천히 깜빡인다(GTK 판 TriangleSpinner 대응).
                 // animation-tick() 에 묶으면 가만히 있어도 매 프레임 다시 그려 CPU 를 계속 쓴다
@@ -330,9 +320,9 @@ component TargetLine inherits Rectangle {
             }
             if line.state == 2: Icon {
                 source: @image-url("icons/check.svg");
-                width: 14px;
-                height: 14px;
-                tint: Theme.correct;
+                width: 15px;
+                height: 15px;
+                tint: Theme.ok;
             }
         }
         chars-row := HorizontalLayout {
@@ -344,11 +334,11 @@ component TargetLine inherits Rectangle {
                     text: c.ch;
                     font-family: Theme.mono;
                     font-size: root.glyph-size;
-                    font-weight: c.mark == 0 ? 400 : 600;
-                    color: c.mark == 1 ? Theme.correct : c.mark == 2 ? Theme.wrong : Theme.pending;
+                    font-weight: line.state == 1 ? 500 : 400;
+                    color: c.mark == 1 ? Theme.fg : c.mark == 2 ? Theme.wrong : line.state == 2 ? Theme.pending : Theme.dim-fg;
                     vertical-alignment: center;
                 }
-                // 틀린 글자 밑 물결 줄.
+                // 틀린 글자 밑 물결 줄(색 + 모양 두 신호).
                 if c.mark == 2: Path {
                     y: parent.height / 2 + root.glyph-size * 0.62;
                     height: 4px;
@@ -366,83 +356,82 @@ component TargetLine inherits Rectangle {
 }
 
 /// 키보드 그림(106키). 연습 화면은 누른 키 반짝임, 결과 화면은 오타 히트맵.
+/// 키캡은 2×2: 왼쪽 위·아래 영문(Shift·기본), 오른쪽 위·아래 한글(Shift·기본).
+/// 한글은 자모 역할에 따라 높이를 달리해 초성은 위, 종성은 받침처럼 아래에 놓는다.
 component KeyboardPicture inherits Rectangle {
     in property <[KeyCell]> keys;
-    width: 690px;
+    width: 892px;
     height: 270px;
     for k in keys: Rectangle {
         x: k.x;
         y: k.y;
         width: k.w;
         height: k.h;
-        border-radius: 7px;
+        border-radius: 9px;
         border-width: 1px;
         accessible-role: text;
         accessible-label: k.a11y;
         background: k.pressed ? Theme.accent-bg
-            : k.heat == 1 ? #facc1533 : k.heat == 2 ? #fb923c47 : k.heat == 3 ? #f973165c
-            : k.heat == 4 ? #ef44446b : k.heat == 5 ? #dc26268c : Theme.card-bg;
-        border-color: k.pressed ? Theme.accent-bg
-            : k.heat == 1 ? #facc1580 : k.heat == 2 ? #fb923c8c : k.heat == 3 ? #f97316a6
-            : k.heat == 4 ? #ef4444b3 : k.heat == 5 ? #dc2626d9 : Theme.border.with-alpha(Theme.dark ? 0.25 : 0.2);
-        animate background { duration: 120ms; }
-        Rectangle {
-            // 아래쪽 2px 테두리 — 키캡 두께.
-            y: parent.height - 2px;
-            height: 2px;
-            x: 4px;
-            width: parent.width - 8px;
-            background: k.pressed ? transparent : Theme.border;
-        }
+            : k.heat == 1 ? Theme.wrong.with-alpha(0.08) : k.heat == 2 ? Theme.wrong.with-alpha(0.13) : k.heat == 3 ? Theme.wrong.with-alpha(0.19)
+            : k.heat == 4 ? Theme.wrong.with-alpha(0.26) : k.heat == 5 ? Theme.wrong.with-alpha(0.34)
+            : k.special != "" ? Theme.key-mod-bg : Theme.key-bg;
+        border-color: k.pressed ? Theme.accent-bg : k.heat > 0 ? Theme.wrong.with-alpha(0.55) : Theme.border;
+        drop-shadow-blur: k.pressed ? 14px : 0;
+        drop-shadow-color: Theme.accent-bg.with-alpha(0.45);
+        animate background, drop-shadow-blur { duration: 120ms; easing: ease-out; }
         if k.special != "": Text {
             text: k.special;
             font-size: 12px;
-            font-weight: 600;
-            color: k.pressed ? white : Theme.fg.with-alpha(0.7);
+            font-weight: 500;
+            color: k.pressed ? white : Theme.dim-fg;
         }
         if k.special == "": Rectangle {
+            // 왼쪽 위: 영문 Shift
             Text {
-                x: 5px;
-                y: 3px;
+                x: 8px;
+                y: 4px;
                 text: k.eu;
                 font-family: Theme.mono;
                 font-size: 11px;
-                color: k.pressed ? white : Theme.fg.with-alpha(0.55);
+                color: k.pressed ? #ffffffcc : Theme.dim-fg;
             }
+            // 왼쪽 아래: 영문 기본
             Text {
-                x: 5px;
+                x: 8px;
                 y: parent.height - self.height - 4px;
                 text: k.el;
                 font-family: Theme.mono;
-                font-size: 14px;
+                font-size: 15px;
                 font-weight: 700;
                 color: k.pressed ? white : Theme.fg;
             }
+            // 오른쪽 위: 한글 Shift — 종성이면 조금 내린다.
             Text {
-                x: parent.width - self.width - 5px;
-                y: 3px;
+                x: parent.width - self.width - 8px;
+                y: k.hu-role == 3 ? 9px : k.hu-role == 2 ? 5px : 3px;
                 text: k.hu;
-                font-size: 11px;
-                color: k.pressed ? white : Theme.accent.with-alpha(0.55);
+                font-size: 12px;
+                color: k.pressed ? white : k.heat > 0 ? Theme.wrong : Theme.accent;
             }
+            // 오른쪽 아래: 한글 기본 — 초성은 높게, 중성은 가운데, 종성은 받침처럼 낮게.
             Text {
-                x: parent.width - self.width - 5px;
-                y: parent.height - self.height - 4px;
+                x: parent.width - self.width - 8px;
+                y: parent.height - self.height - (k.hl-role == 1 ? 12px : k.hl-role == 2 ? 7px : k.hl-role == 3 ? 1px : 4px);
                 text: k.hl;
-                font-size: 14px;
-                font-weight: 700;
-                color: k.pressed ? white : Theme.accent;
+                font-size: 17px;
+                font-weight: 600;
+                color: k.pressed ? white : k.heat > 0 ? Theme.wrong : Theme.accent;
             }
             if k.badge != "": Rectangle {
-                x: 2px;
-                y: parent.height - self.height - 2px;
-                width: bt.preferred-width + 8px;
-                height: 15px;
-                border-radius: 7px;
-                background: #000000a6;
+                x: parent.width - self.width + 5px;
+                y: -8px;
+                width: bt.preferred-width + 10px;
+                height: 18px;
+                border-radius: 9px;
+                background: Theme.wrong;
                 bt := Text {
                     text: k.badge;
-                    color: white;
+                    color: Theme.dark ? #1a0e08 : white;
                     font-size: 10px;
                     font-weight: 700;
                 }
@@ -453,10 +442,10 @@ component KeyboardPicture inherits Rectangle {
 
 component KeyboardCard inherits Rectangle {
     in property <[KeyCell]> keys;
-    width: 690px + 32px;
+    width: 892px + 32px;
     height: 270px + 28px;
-    border-radius: 14px;
-    background: Theme.raised-bg;
+    border-radius: 18px;
+    background: Theme.card-bg;
     border-width: 1px;
     border-color: Theme.border;
     KeyboardPicture {
@@ -472,10 +461,13 @@ component ViewTab inherits Rectangle {
     in property <image> icon;
     in property <bool> active;
     callback clicked;
-    width: 120px;
-    height: 34px;
+    width: 104px;
+    height: 36px;
     border-radius: 8px;
-    background: active ? Theme.active-bg : ta.has-hover ? Theme.hover : transparent;
+    background: active ? Theme.card-bg : ta.has-hover ? Theme.hover : transparent;
+    drop-shadow-blur: active ? 3px : 0;
+    drop-shadow-offset-y: 1px;
+    drop-shadow-color: #00000030;
     border-width: fs.has-focus ? 2px : 0;
     border-color: Theme.focus-ring;
     accessible-role: tab;
@@ -493,16 +485,19 @@ component ViewTab inherits Rectangle {
     }
     HorizontalLayout {
         alignment: center;
-        spacing: 8px;
+        spacing: 7px;
         Icon {
             source: icon;
             y: (parent.height - self.height) / 2;
+            width: 15px;
+            height: 15px;
+            tint: active ? Theme.fg : Theme.dim-fg;
         }
         Text {
             text: root.text;
-            font-size: 14px;
-            font-weight: active ? 700 : 500;
-            color: Theme.fg;
+            font-size: 13px;
+            font-weight: 600;
+            color: active ? Theme.fg : Theme.dim-fg;
             vertical-alignment: center;
         }
     }
@@ -856,8 +851,9 @@ export component AppWindow inherits Window {
     VerticalLayout {
         // ── 헤더 ────────────────────────────────────────────────────────
         header := Rectangle {
-            height: 48px;
-            background: Theme.dark ? #2c2c31 : #ebebed;
+            height: 56px;
+            // 단추 풍선이 헤더 아래로 내려오므로 본문 카드보다 위에 그린다.
+            z: 10;
             TouchArea {
                 pointer-event(e) => {
                     if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {
@@ -866,19 +862,96 @@ export component AppWindow inherits Window {
                 }
             }
             HorizontalLayout {
-                padding-left: 8px;
-                padding-right: 8px;
-                spacing: 6px;
-                alignment: space-between;
+                padding-left: 18px;
+                padding-right: 10px;
+                spacing: 8px;
+                // 왼쪽: 앱 표지 · 제목 · 자판 칩
                 HorizontalLayout {
-                    width: 300px;
+                    horizontal-stretch: 1;
                     alignment: start;
+                    spacing: 10px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 28px;
+                            height: 28px;
+                            border-radius: 8px;
+                            background: Theme.accent-bg;
+                            Icon {
+                                source: @image-url("icons/keyboard.svg");
+                                tint: white;
+                            }
+                        }
+                    }
+                    Text {
+                        text: I18n.tr("app_title");
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: Theme.fg;
+                        vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            height: 22px;
+                            width: Math.min(sub-text.preferred-width, 190px) + 18px;
+                            border-radius: 11px;
+                            background: Theme.raised-bg;
+                            sub-text := Text {
+                                width: parent.width - 18px;
+                                text: subtitle;
+                                font-size: 11px;
+                                color: Theme.dim-fg;
+                                overflow: elide;
+                                horizontal-alignment: center;
+                            }
+                        }
+                    }
+                }
+                // 가운데: 연습 / 결과
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        height: 42px;
+                        width: tabs.preferred-width;
+                        border-radius: 11px;
+                        background: Theme.raised-bg;
+                        tabs := HorizontalLayout {
+                            padding: 3px;
+                            spacing: 2px;
+                                    ViewTab {
+                                        text: I18n.tr("view_practice");
+                                        icon: @image-url("icons/keyboard.svg");
+                                        active: view == 0;
+                                        clicked => {
+                                            view = 0;
+                                            root.view-changed(0);
+                                        }
+                                    }
+                                    ViewTab {
+                                        text: I18n.tr("view_result");
+                                        icon: @image-url("icons/list.svg");
+                                        active: view == 1;
+                                        clicked => {
+                                            view = 1;
+                                            root.view-changed(1);
+                                        }
+                                    }
+                        }
+                    }
+                }
+                // 오른쪽: 지문 고르기 · 도움말 · 설정 · 처음부터 · 메뉴 · 닫기
+                HorizontalLayout {
+                    horizontal-stretch: 1;
+                    alignment: end;
+                    spacing: 2px;
+                    padding-top: 10px;
+                    padding-bottom: 10px;
                     corpus-button := Rectangle {
-                        y: 7px;
-                        height: 34px;
-                        width: cb-row.preferred-width + 24px;
-                        border-radius: 8px;
-                        background: cb-ta.has-hover ? Theme.active-bg : Theme.hover;
+                        height: 36px;
+                        width: cb-row.preferred-width + 22px;
+                        border-radius: 9px;
+                        background: cb-ta.has-hover ? Theme.active-bg : Theme.raised-bg;
                         border-width: cb-fs.has-focus ? 2px : 0;
                         border-color: Theme.focus-ring;
                         accessible-role: combobox;
@@ -901,12 +974,12 @@ export component AppWindow inherits Window {
                             alignment: start;
                             Text {
                                 text: selected-corpus >= 0 && selected-corpus < corpora.length ? corpora[selected-corpus].label : "";
-                                font-size: 14px;
-                                font-weight: 600;
+                                font-size: 13px;
+                                font-weight: 500;
                                 color: Theme.fg;
                                 vertical-alignment: center;
                                 overflow: elide;
-                                max-width: 220px;
+                                max-width: 150px;
                             }
                             Icon {
                                 y: (parent.height - self.height) / 2;
@@ -917,31 +990,7 @@ export component AppWindow inherits Window {
                             clicked => { root.open-corpus-list(); }
                         }
                     }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    Text {
-                        text: I18n.tr("app_title");
-                        font-size: 14px;
-                        font-weight: 700;
-                        color: Theme.fg;
-                        horizontal-alignment: center;
-                    }
-                    Text {
-                        text: subtitle;
-                        font-size: 12px;
-                        color: Theme.dim-fg;
-                        horizontal-alignment: center;
-                        overflow: elide;
-                        max-width: 340px;
-                    }
-                }
-                HorizontalLayout {
-                    width: 300px;
-                    alignment: end;
-                    spacing: 4px;
-                    padding-top: 7px;
-                    padding-bottom: 7px;
+                    Rectangle { width: 4px; }
                     IconButton {
                         icon: @image-url("icons/help.svg");
                         tooltip: I18n.tr("header_help_tooltip");
@@ -969,37 +1018,6 @@ export component AppWindow inherits Window {
                     }
                 }
             }
-            Rectangle {
-                y: parent.height - 1px;
-                height: 1px;
-                background: Theme.border;
-            }
-        }
-
-        // ── 보기 전환 ───────────────────────────────────────────────────
-        HorizontalLayout {
-            alignment: center;
-            padding-top: 6px;
-            padding-bottom: 6px;
-            spacing: 6px;
-            ViewTab {
-                text: I18n.tr("view_practice");
-                icon: @image-url("icons/keyboard.svg");
-                active: view == 0;
-                clicked => {
-                    view = 0;
-                    root.view-changed(0);
-                }
-            }
-            ViewTab {
-                text: I18n.tr("view_result");
-                icon: @image-url("icons/list.svg");
-                active: view == 1;
-                clicked => {
-                    view = 1;
-                    root.view-changed(1);
-                }
-            }
         }
 
         // ── 본문 ────────────────────────────────────────────────────────
@@ -1009,144 +1027,184 @@ export component AppWindow inherits Window {
             // 연습 화면 — 입력칸 상태(글·조합)를 유지하려고 if 대신 visible 로 숨긴다.
             VerticalLayout {
                 visible: view == 0;
-                padding-left: 20px;
-                padding-right: 20px;
-                padding-top: 10px;
-                padding-bottom: 16px;
-                spacing: 18px;
+                padding-left: 22px;
+                padding-right: 22px;
+                padding-top: 4px;
+                padding-bottom: 22px;
+                spacing: 16px;
                 HorizontalLayout {
-                    spacing: 18px;
+                    spacing: 16px;
                     vertical-stretch: 1;
-                    VerticalLayout {
-                        horizontal-stretch: 7;
-                        spacing: 12px;
-                        Card {
-                            vertical-stretch: 1;
-                            clip: true;
-                            target-scroll := ScrollView {
-                                content-height: lines.length * 46px + 28px;
-                                VerticalLayout {
-                                    padding-top: 14px;
-                                    padding-bottom: 14px;
-                                    for l in lines: TargetLine {
-                                        line: l;
+                    // 목표 글과 입력칸을 한 카드에 둔다.
+                    Card {
+                        horizontal-stretch: 1;
+                        VerticalLayout {
+                            padding-left: 18px;
+                            padding-right: 18px;
+                            padding-top: 6px;
+                            padding-bottom: 18px;
+                            spacing: 10px;
+                            Rectangle {
+                                vertical-stretch: 1;
+                                clip: true;
+                                target-scroll := ScrollView {
+                                    content-height: lines.length * 46px + 28px;
+                                    VerticalLayout {
+                                        padding-top: 14px;
+                                        padding-bottom: 14px;
+                                        for l in lines: TargetLine {
+                                            line: l;
+                                        }
                                     }
                                 }
                             }
-                        }
-                        Card {
-                            height: 60px;
-                            border-width: 2px;
-                            border-color: input.has-focus ? Theme.accent-bg : Theme.border;
                             Rectangle {
-                                x: 14px;
-                                width: parent.width - 28px;
-                                height: 36px;
-                                if input.text == "" && input.preedit-text == "": Text {
-                                    x: 2px;
-                                    text: I18n.tr("input_placeholder");
-                                    font-size: 18px;
-                                    color: Theme.dim-fg;
-                                    vertical-alignment: center;
+                                height: 54px;
+                                // 초점 고리(바깥 4px).
+                                Rectangle {
+                                    x: -4px;
+                                    y: -4px;
+                                    width: parent.width + 8px;
+                                    height: parent.height + 8px;
+                                    border-radius: 17px;
+                                    border-width: 4px;
+                                    border-color: input.has-focus ? Theme.accent-soft : transparent;
                                 }
-                                // 대화상자가 열린 동안 Tab 이 여기로 오면 대화상자로 되돌린다(초점 가두기).
-                                // enabled 로 막으면 다시 켤 때 입력기 조합이 끊겨 쓰지 않는다.
-                                input := TextInput {
-                                    changed has-focus => {
-                                        if (self.has-focus && any-dialog) {
-                                            root.focus-dialog();
-                                        }
+                                Rectangle {
+                                    border-radius: 13px;
+                                    background: Theme.key-bg;
+                                    border-width: 1.5px;
+                                    border-color: input.has-focus ? Theme.accent : Theme.border;
+                                }
+                                Rectangle {
+                                    x: 16px;
+                                    width: parent.width - 32px;
+                                    height: 36px;
+                            if input.text == "" && input.preedit-text == "": Text {
+                                x: 2px;
+                                text: I18n.tr("input_placeholder");
+                                font-size: 18px;
+                                color: Theme.dim-fg;
+                                vertical-alignment: center;
+                            }
+                            // 대화상자가 열린 동안 Tab 이 여기로 오면 대화상자로 되돌린다(초점 가두기).
+                            // enabled 로 막으면 다시 켤 때 입력기 조합이 끊겨 쓰지 않는다.
+                            input := TextInput {
+                                changed has-focus => {
+                                    if (self.has-focus && any-dialog) {
+                                        root.focus-dialog();
                                     }
-                                    font-family: Theme.mono;
-                                    font-size: 18px;
-                                    color: Theme.fg;
-                                    vertical-alignment: center;
-                                    single-line: true;
-                                    accessible-label: I18n.tr("input_placeholder");
-                                    edited => { root.input-edited(); }
-                                    accepted => { root.input-accepted(); }
+                                }
+                                font-family: Theme.mono;
+                                font-size: 18px;
+                                color: Theme.fg;
+                                vertical-alignment: center;
+                                single-line: true;
+                                accessible-label: I18n.tr("input_placeholder");
+                                edited => { root.input-edited(); }
+                                accepted => { root.input-accepted(); }
+                            }
                                 }
                             }
                         }
                     }
                     VerticalLayout {
-                        horizontal-stretch: 3;
+                        width: 268px;
                         spacing: 12px;
                         Card {
-                            height: 100px;
-                            HorizontalLayout {
-                                padding: 14px;
-                                CardLabel {
-                                    text: I18n.tr("line_position_caption");
-                                    horizontal-stretch: 1;
+                            height: 140px;
+                            VerticalLayout {
+                                padding-left: 20px;
+                                padding-right: 20px;
+                                padding-top: 16px;
+                                padding-bottom: 18px;
+                                spacing: 8px;
+                                HorizontalLayout {
+                                    CardLabel {
+                                        text: I18n.tr("stat_caption_cpm");
+                                        font-size: 12px;
+                                        horizontal-stretch: 1;
+                                    }
+                                    Text {
+                                        text: line-pos;
+                                        font-family: Theme.mono;
+                                        font-size: 13px;
+                                        font-weight: 700;
+                                        color: Theme.fg;
+                                        vertical-alignment: center;
+                                        accessible-label: I18n.tr("line_position_caption");
+                                    }
                                 }
-                                Text {
-                                    text: line-pos;
-                                    font-family: Theme.mono;
-                                    font-size: 26px;
-                                    font-weight: 700;
-                                    color: Theme.fg;
-                                    vertical-alignment: center;
+                                HorizontalLayout {
+                                    alignment: start;
+                                    spacing: 6px;
+                                    Text {
+                                        text: cpm;
+                                        font-family: Theme.mono;
+                                        font-size: 50px;
+                                        font-weight: 700;
+                                        color: Theme.fg;
+                                        vertical-alignment: bottom;
+                                    }
+                                    Text {
+                                        text: I18n.tr("stat_cpm");
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                        color: Theme.dim-fg;
+                                        vertical-alignment: bottom;
+                                    }
+                                }
+                                // 진행 막대(얇게).
+                                Rectangle {
+                                    height: 6px;
+                                    border-radius: 3px;
+                                    background: Theme.raised-bg;
+                                    accessible-role: progress-indicator;
+                                    accessible-label: I18n.tr("progress_label");
+                                    accessible-value: Math.round(progress * 100) + "%";
+                                    Rectangle {
+                                        x: 0;
+                                        width: parent.width * Math.clamp(progress, 0, 1);
+                                        height: 6px;
+                                        border-radius: 3px;
+                                        background: Theme.accent;
+                                        animate width { duration: 200ms; easing: ease-out; }
+                                    }
                                 }
                             }
                         }
                         Card {
                             vertical-stretch: 1;
                             GridLayout {
-                                padding: 14px;
-                                spacing-horizontal: 14px;
-                                spacing-vertical: 10px;
                                 Row {
-                                    StatCell {
+                                    StatTile {
                                         value: wpm;
                                         unit: I18n.tr("stat_wpm");
                                         caption: I18n.tr("stat_caption_wpm");
+                                        line-right: true;
+                                        line-bottom: true;
                                     }
-                                    StatCell {
-                                        value: cpm;
-                                        unit: I18n.tr("stat_cpm");
-                                        caption: I18n.tr("stat_caption_cpm");
-                                    }
-                                }
-                                Row {
-                                    StatCell {
+                                    StatTile {
                                         value: acc;
                                         unit: "%";
                                         caption: I18n.tr("stat_accuracy");
                                         value-color: Theme.correct;
+                                        line-bottom: true;
                                     }
-                                    StatCell {
+                                }
+                                Row {
+                                    StatTile {
                                         value: err;
                                         unit: "%";
                                         caption: I18n.tr("stat_error_rate");
                                         value-color: Theme.wrong;
+                                        line-right: true;
                                     }
-                                }
-                            }
-                        }
-                        Card {
-                            height: 60px;
-                            VerticalLayout {
-                                padding-left: 14px;
-                                padding-right: 14px;
-                                padding-top: 10px;
-                                padding-bottom: 12px;
-                                spacing: 8px;
-                                HorizontalLayout {
-                                    CardLabel {
-                                        text: I18n.tr("progress_label");
-                                        horizontal-stretch: 1;
+                                    StatTile {
+                                        value: Math.round(progress * 100);
+                                        unit: "%";
+                                        caption: I18n.tr("progress_label");
                                     }
-                                    Text {
-                                        text: Math.round(progress * 100) + "%";
-                                        font-family: Theme.mono;
-                                        font-size: 12px;
-                                        font-weight: 700;
-                                        color: Theme.fg;
-                                    }
-                                }
-                                SegmentedProgress {
-                                    fraction: progress;
                                 }
                             }
                         }
@@ -1192,65 +1250,94 @@ export component AppWindow inherits Window {
 
             // 결과 화면 — 완료 후
             if view == 1 && has-result: VerticalLayout {
-                padding-left: 20px;
-                padding-right: 20px;
-                padding-top: 10px;
-                padding-bottom: 16px;
-                spacing: 18px;
+                padding-left: 22px;
+                padding-right: 22px;
+                padding-top: 4px;
+                padding-bottom: 22px;
+                spacing: 16px;
                 HorizontalLayout {
-                    spacing: 18px;
+                    spacing: 16px;
                     vertical-stretch: 1;
                     VerticalLayout {
-                        horizontal-stretch: 7;
+                        horizontal-stretch: 1;
                         spacing: 12px;
                         Card {
-                            vertical-stretch: 1;
+                            height: 116px;
                             HorizontalLayout {
+                                padding-left: 24px;
+                                padding-right: 20px;
                                 padding-top: 16px;
-                                padding-bottom: 16px;
-                                padding-left: 14px;
-                                padding-right: 14px;
-                                BigStat {
-                                    horizontal-stretch: 1;
-                                    value: big-wpm;
-                                    unit: I18n.tr("stat_wpm");
-                                    caption: I18n.tr("stat_caption_wpm");
+                                padding-bottom: 18px;
+                                spacing: 18px;
+                                VerticalLayout {
+                                    alignment: end;
+                                    spacing: 2px;
+                                    CardLabel {
+                                        text: I18n.tr("stat_caption_cpm");
+                                        font-size: 12px;
+                                    }
+                                    HorizontalLayout {
+                                        alignment: start;
+                                        spacing: 6px;
+                                        Text {
+                                            text: big-cpm == "" ? "—" : big-cpm;
+                                            font-family: Theme.mono;
+                                            font-size: 58px;
+                                            font-weight: 700;
+                                            color: Theme.fg;
+                                            vertical-alignment: bottom;
+                                        }
+                                        Text {
+                                            text: I18n.tr("stat_cpm");
+                                            font-size: 14px;
+                                            font-weight: 600;
+                                            color: Theme.dim-fg;
+                                            vertical-alignment: bottom;
+                                        }
+                                    }
                                 }
-                                Rectangle { width: 1px; background: Theme.border; }
-                                BigStat {
+                                HorizontalLayout {
                                     horizontal-stretch: 1;
-                                    value: big-cpm;
-                                    unit: I18n.tr("stat_cpm");
-                                    caption: I18n.tr("stat_caption_cpm");
-                                }
-                                Rectangle { width: 1px; background: Theme.border; }
-                                BigStat {
-                                    horizontal-stretch: 1;
-                                    value: big-acc;
-                                    unit: "%";
-                                    caption: I18n.tr("stat_accuracy");
-                                    value-color: Theme.correct;
-                                }
-                                Rectangle { width: 1px; background: Theme.border; }
-                                BigStat {
-                                    horizontal-stretch: 1;
-                                    value: big-err;
-                                    unit: "%";
-                                    caption: I18n.tr("stat_error_rate");
-                                    value-color: Theme.wrong;
+                                    spacing: 14px;
+                                    padding-top: 26px;
+                                    Rectangle { width: 1px; background: Theme.border; }
+                                    StatCell {
+                                        horizontal-stretch: 1;
+                                        value: big-wpm == "" ? "—" : big-wpm;
+                                        unit: I18n.tr("stat_wpm");
+                                        caption: I18n.tr("stat_caption_wpm");
+                                    }
+                                    Rectangle { width: 1px; background: Theme.border; }
+                                    StatCell {
+                                        horizontal-stretch: 1;
+                                        value: big-acc == "" ? "—" : big-acc;
+                                        unit: "%";
+                                        caption: I18n.tr("stat_accuracy");
+                                        value-color: Theme.correct;
+                                    }
+                                    Rectangle { width: 1px; background: Theme.border; }
+                                    StatCell {
+                                        horizontal-stretch: 1;
+                                        value: big-err == "" ? "—" : big-err;
+                                        unit: "%";
+                                        caption: I18n.tr("stat_error_rate");
+                                        value-color: Theme.wrong;
+                                    }
                                 }
                             }
                         }
                         Card {
-                            height: 100px;
+                            vertical-stretch: 1;
                             VerticalLayout {
-                                padding-left: 14px;
-                                padding-right: 14px;
-                                padding-top: 10px;
-                                padding-bottom: 10px;
-                                spacing: 6px;
+                                padding-left: 24px;
+                                padding-right: 24px;
+                                padding-top: 16px;
+                                padding-bottom: 14px;
+                                spacing: 8px;
                                 CardLabel {
                                     text: I18n.tr("result_label_per_line_wpm");
+                                    font-size: 12px;
+                                    color: Theme.fg;
                                 }
                                 Rectangle {
                                     vertical-stretch: 1;
@@ -1262,7 +1349,7 @@ export component AppWindow inherits Window {
                                         viewbox-width: 1000;
                                         viewbox-height: 100;
                                         commands: spark-fill;
-                                        fill: Theme.accent.with-alpha(0.25);
+                                        fill: Theme.accent.with-alpha(Theme.dark ? 0.22 : 0.16);
                                         stroke-width: 0;
                                     }
                                     if spark-visible: Path {
@@ -1274,7 +1361,7 @@ export component AppWindow inherits Window {
                                         viewbox-height: 100;
                                         commands: spark-line;
                                         stroke: Theme.accent;
-                                        stroke-width: 1.5px;
+                                        stroke-width: 2px;
                                     }
                                     if spark-visible: Rectangle {
                                         x: parent.width * spark-dot-x - 2px;
@@ -1289,35 +1376,20 @@ export component AppWindow inherits Window {
                         }
                     }
                     VerticalLayout {
-                        horizontal-stretch: 3;
+                        width: 268px;
                         spacing: 12px;
-                        Card {
-                            VerticalLayout {
-                                padding-left: 14px;
-                                padding-right: 14px;
-                                padding-top: 10px;
-                                padding-bottom: 10px;
-                                spacing: 2px;
-                                CardLabel {
-                                    text: I18n.tr("result_session_label");
-                                }
-                                Text {
-                                    text: subtitle;
-                                    font-size: 15px;
-                                    font-weight: 700;
-                                    color: Theme.fg;
-                                    wrap: word-wrap;
-                                }
-                            }
-                        }
                         Card {
                             vertical-stretch: 1;
                             VerticalLayout {
-                                padding: 14px;
-                                spacing: 6px;
+                                padding-left: 20px;
+                                padding-right: 20px;
+                                padding-top: 18px;
+                                padding-bottom: 18px;
+                                spacing: 10px;
                                 alignment: start;
                                 CardLabel {
                                     text: I18n.tr("result_label_key_stats");
+                                    font-size: 12px;
                                 }
                                 KeyCountRow {
                                     label: I18n.tr("result_label_typed");
@@ -1338,22 +1410,18 @@ export component AppWindow inherits Window {
                                 }
                             }
                         }
-                        Card {
-                            height: 62px;
-                            HorizontalLayout {
-                                padding: 12px;
-                                spacing: 8px;
-                                PillButton {
-                                    horizontal-stretch: 1;
-                                    text: I18n.tr("btn_copy");
-                                    clicked => { root.copy-result(); }
-                                }
-                                PillButton {
-                                    horizontal-stretch: 1;
-                                    text: I18n.tr("btn_restart");
-                                    suggested: true;
-                                    clicked => { root.restart(); }
-                                }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            PillButton {
+                                horizontal-stretch: 1;
+                                text: I18n.tr("btn_copy");
+                                clicked => { root.copy-result(); }
+                            }
+                            PillButton {
+                                horizontal-stretch: 1;
+                                text: I18n.tr("btn_restart");
+                                suggested: true;
+                                clicked => { root.restart(); }
                             }
                         }
                     }
@@ -1370,8 +1438,8 @@ export component AppWindow inherits Window {
 
     // ── 지문 목록 ───────────────────────────────────────────────────────
     corpus-popup := PopupWindow {
-        x: 8px;
-        y: 44px;
+        x: Math.min(corpus-button.absolute-position.x, root.width - 288px);
+        y: 52px;
         width: 280px;
         height: Math.min(corpora.length * 36px + 12px, 420px);
         close-policy: close-on-click-outside;
@@ -1507,7 +1575,7 @@ export component AppWindow inherits Window {
     // ── 메뉴 ────────────────────────────────────────────────────────────
     menu-popup := PopupWindow {
         x: root.width - 300px;
-        y: 44px;
+        y: 52px;
         width: 290px;
         height: menu-body.preferred-height;
         close-policy: close-on-click;
@@ -1763,7 +1831,9 @@ export component InactiveWindow inherits Window {
     Rectangle {
         y: 0;
         height: 44px;
-        background: Theme.dark ? #2c2c31 : #ebebed;
+        // 단추 풍선이 아래 본문 위에 그려지게 한다.
+        z: 10;
+        background: Theme.raised-bg;
         TouchArea {
             pointer-event(e) => {
                 if (e.kind == PointerEventKind.down && e.button == PointerEventButton.left) {

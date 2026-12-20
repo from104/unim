@@ -121,6 +121,7 @@ fn main() {
         let event = match server.conn().poll_for_event() {
             Ok(Some(event)) => event,
             Ok(None) => {
+                unim_handler.tick();
                 std::thread::sleep(std::time::Duration::from_millis(10));
                 continue;
             }

@@ -16,8 +16,8 @@ use std::path::PathBuf;
 
 use unim::keystroke::profile::schema::RawProfile;
 use unim::keystroke::profile::{
-    build_combined_jamo_map, parse_profile_str, resolve_inherits, LayoutMetadata, LayoutProfile,
-    ProfileRegistry, RuleSet,
+    build_combined_jamo_map, parse_profile_str, resolve_inherits, vowel_pull_problem,
+    LayoutMetadata, LayoutProfile, ProfileRegistry, RuleSet,
 };
 
 /// 사용자 자판 폴더 — 엔진의 `ProfileRegistry` 가 읽는 곳과 같다
@@ -84,7 +84,12 @@ pub fn to_raw(profile: &LayoutProfile) -> RawProfile {
         name: profile.name.clone(),
         r#type: profile.layout_type.clone(),
         layout: profile.layout.clone(),
-        schema_version: Some(profile.schema_version),
+        // v4 필드를 쓰면 버전을 4 이상으로 올려 저장한다(낮은 버전 + v4 필드는 로더가 거부).
+        schema_version: Some(if profile.supports_vowel_pull.is_some() {
+            profile.schema_version.max(4)
+        } else {
+            profile.schema_version
+        }),
         metadata,
         inherits: profile.inherits.clone(),
         combinations: profile.combinations.clone(),
@@ -94,6 +99,7 @@ pub fn to_raw(profile: &LayoutProfile) -> RawProfile {
         supports_moachigi: profile.moachigi.is_some(),
         bidirectional_combine: false,
         chord_window_ms: 0,
+        supports_vowel_pull: profile.supports_vowel_pull,
     }
 }
 
@@ -130,6 +136,10 @@ pub fn validate_profile(profile: &LayoutProfile, registry: &ProfileRegistry) -> 
     let parsed = parse_profile_str(&json).map_err(|e| e.to_string())?;
     let resolved = resolve_inherits(&parsed, registry).map_err(|e| e.to_string())?;
     build_combined_jamo_map(&resolved).map_err(|e| e.to_string())?;
+    // 끌어오기를 켰는데 대상 쌍초성 규칙이 없으면 엔진은 끌어오기만 끈다 — 저장 전에 알린다.
+    if let Some(problem) = vowel_pull_problem(&resolved) {
+        return Err(problem);
+    }
     Ok(())
 }
 
@@ -204,11 +214,12 @@ mod tests {
     use super::*;
     use unim::keystroke::profile::{load_builtin_profile, parse_profile_str};
 
-    /// 내장 한글 프로필 5종에 대해 read → serialize → re-parse 라운드트립.
+    /// 내장 한글 프로필 6종에 대해 read → serialize → re-parse 라운드트립.
     #[test]
     fn roundtrip_all_korean_builtins() {
         for name in [
             "ko_2bulstd",
+            "ko_2bul_noshift",
             "ko_3bul390",
             "ko_3bul391",
             "ko_3bul_noshift",
@@ -239,6 +250,29 @@ mod tests {
                 "{name}: moachigi 마커"
             );
         }
+    }
+
+    /// v4 표시(`schema_version` 4, `supports_vowel_pull`)와 상속이 저장 후에도 남는다.
+    /// 적지 않은 값(`None`)은 저장하지 않고, `false` 는 그대로 `false` 로 저장한다.
+    #[test]
+    fn noshift_roundtrip_keeps_v4_marker() {
+        let original = load_builtin_profile("ko_2bul_noshift").unwrap();
+        let json = to_pretty_json(&original).unwrap();
+        assert!(json.contains("\"schema_version\": 4"));
+        assert!(json.contains("\"supports_vowel_pull\": true"));
+        assert!(json.contains("\"inherits\": \"ko_2bulstd\""));
+        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert!(v.get("combinations").is_none(), "자식은 combinations 를 두지 않는다");
+        let back = parse_profile_str(&json).unwrap();
+        assert_eq!(back.supports_vowel_pull, Some(true));
+        assert_eq!(back.rule_sets.len(), original.rule_sets.len());
+
+        let mut off = original.clone();
+        off.supports_vowel_pull = Some(false);
+        assert!(to_pretty_json(&off).unwrap().contains("\"supports_vowel_pull\": false"));
+        let mut unset = original;
+        unset.supports_vowel_pull = None;
+        assert!(!to_pretty_json(&unset).unwrap().contains("supports_vowel_pull"));
     }
 
     #[test]
@@ -350,7 +384,10 @@ mod tests {
                 assert_eq!(a, b, "{name}: 전 필드 라운드트립");
                 // 한글 자판의 핵심 필드가 실제로 실려 있는지(빈 비교 방지).
                 if p.language == "korean" {
-                    assert!(a.get("combinations").is_some(), "{name}: combinations");
+                    assert!(
+                        a.get("combinations").is_some() || a.get("inherits").is_some(),
+                        "{name}: combinations"
+                    );
                 }
             }
         });
@@ -425,10 +462,25 @@ mod tests {
     #[test]
     fn validate_profile_accepts_builtins_and_rejects_bad_content() {
         let reg = ProfileRegistry::builtin_only();
-        for n in ["ko_2bulstd", "ko_3bul390", "ko_3bul_anmatae", "en_qwerty"] {
+        for n in ["ko_2bulstd", "ko_2bul_noshift", "ko_3bul390", "ko_3bul_anmatae", "en_qwerty"] {
             let p = load_builtin_profile(n).unwrap();
             validate_profile(&p, &reg).unwrap_or_else(|e| panic!("{n}: {e}"));
         }
+        // v4: 끌어오기를 켰는데 대상 규칙이 꺼짐 / 세벌식 / 모아치기 / 버전 미달은 저장 거부.
+        let mut off = load_builtin_profile("ko_2bul_noshift").unwrap();
+        off.active_rule_sets = Some(vec![]);
+        assert!(validate_profile(&off, &reg).is_err());
+        let mut three = load_builtin_profile("ko_2bul_noshift").unwrap();
+        three.layout_type = "3bul".into();
+        assert!(validate_profile(&three, &reg).is_err());
+        let mut moa = load_builtin_profile("ko_2bul_noshift").unwrap();
+        moa.moachigi = Some(Default::default());
+        assert!(validate_profile(&moa, &reg).is_err());
+        // 낮은 버전에서 끌어오기를 켜면 저장할 때 v4 로 올린다.
+        let mut old = load_builtin_profile("ko_2bul_noshift").unwrap();
+        old.schema_version = 3;
+        validate_profile(&old, &reg).unwrap();
+        assert!(to_pretty_json(&old).unwrap().contains("\"schema_version\": 4"));
         // 알 수 없는 자모.
         let mut p = load_builtin_profile("ko_3bul390").unwrap();
         p.combinations.as_mut().unwrap().cho.push(unim::keystroke::profile::RawTriple {

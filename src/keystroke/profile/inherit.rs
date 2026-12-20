@@ -18,6 +18,7 @@
 
 use std::fmt;
 
+use super::builder::{build_combined_jamo_map, vowel_pull_targets};
 use super::registry::ProfileRegistry;
 use super::schema::{KeyLayout, LayoutMetadata, LayoutProfile, LayoutRows};
 
@@ -28,6 +29,8 @@ pub enum InheritError {
     BaseNotFound { child: String, missing_base: String },
     /// inherits 체인에서 순환 감지. 감지된 지점까지의 체인 포함.
     Cycle(Vec<String>),
+    /// 상속을 푼 최종 프로필이 명세 규칙을 어김 (v4 `supports_vowel_pull` 등).
+    Invalid { profile: String, reason: String },
 }
 
 impl fmt::Display for InheritError {
@@ -43,6 +46,9 @@ impl fmt::Display for InheritError {
             InheritError::Cycle(chain) => {
                 write!(f, "inherits cycle detected: {}", chain.join(" → "))
             }
+            InheritError::Invalid { profile, reason } => {
+                write!(f, "layout profile '{profile}' is invalid: {reason}")
+            }
         }
     }
 }
@@ -52,12 +58,59 @@ impl std::error::Error for InheritError {}
 /// 프로필의 `inherits` 체인을 해석해 완전히 병합된 프로필을 반환.
 ///
 /// 레지스트리가 제공한 원시 base 프로필들이 재귀적으로 해석되고 병합된다.
+/// 병합이 끝난 최종 프로필에 [`validate_resolved`] 를 적용한다 — 필드가 부모와 자식에
+/// 나뉘어 있어도(예: `type` 은 부모, `supports_vowel_pull` 은 자식) 한 번에 판정한다.
 pub fn resolve(
     profile: &LayoutProfile,
     registry: &ProfileRegistry,
 ) -> Result<LayoutProfile, InheritError> {
     let mut chain: Vec<String> = Vec::new();
-    resolve_with_chain(profile, registry, &mut chain)
+    let resolved = resolve_with_chain(profile, registry, &mut chain)?;
+    validate_resolved(&resolved)?;
+    Ok(resolved)
+}
+
+/// 상속을 푼 최종 프로필의 구조 검증.
+///
+/// `supports_vowel_pull` 이 켜졌으면:
+/// - `language == "korean"`, `type == "2bul"` (끌어오기는 두벌식 도깨비불 규칙 위에서만 정의된다)
+/// - 모아치기(`supports_moachigi`)와 함께 쓰지 않음
+///
+/// 끌어올 대상(`X+X=XX`)이 있는지는 여기서 보지 않는다. 활성 규칙 세트는 사용자 설정
+/// (`active_rule_sets`)이 상속 해석 **뒤에** 덮어쓰므로, 엔진이 최종 조합 맵으로 대상을 구하고
+/// 비어 있으면 끌어오기를 끈다. 저장 전 검사는 [`vowel_pull_problem`] 이 따로 알린다.
+pub fn validate_resolved(p: &LayoutProfile) -> Result<(), InheritError> {
+    if !p.vowel_pull_enabled() {
+        return Ok(());
+    }
+    let invalid = |reason: &str| {
+        Err(InheritError::Invalid {
+            profile: p.name.clone(),
+            reason: reason.to_string(),
+        })
+    };
+    if p.language != "korean" || p.layout_type != "2bul" {
+        return invalid("supports_vowel_pull needs language \"korean\" and type \"2bul\"");
+    }
+    if p.moachigi.is_some() {
+        return invalid("supports_vowel_pull cannot be combined with supports_moachigi");
+    }
+    Ok(())
+}
+
+/// 끌어오기를 켠 자판인데 활성 조합에 대상(`X+X=XX` 된소리 쌍초성)이 없으면 그 사유.
+///
+/// 엔진은 이때 끌어오기만 끄고 자판은 그대로 쓴다. 키맵 스튜디오가 저장 전에 알리는 용도.
+pub fn vowel_pull_problem(p: &LayoutProfile) -> Option<String> {
+    if !p.vowel_pull_enabled() {
+        return None;
+    }
+    let map = build_combined_jamo_map(p).ok()?;
+    vowel_pull_targets(&map).is_empty().then(|| {
+        "supports_vowel_pull is on but no active rule makes a double initial \
+         (ㄱ+ㄱ=ㄲ, ㄷ+ㄷ=ㄸ, ㅂ+ㅂ=ㅃ, ㅅ+ㅅ=ㅆ, ㅈ+ㅈ=ㅉ)"
+            .to_string()
+    })
 }
 
 fn resolve_with_chain(
@@ -116,6 +169,8 @@ fn merge(base: LayoutProfile, child: LayoutProfile) -> LayoutProfile {
         active_rule_sets: child.active_rule_sets.or(base.active_rule_sets),
         // v3 필드: child 우선, base fallback
         moachigi: child.moachigi.or(base.moachigi),
+        // v4 필드: 자식이 적었으면 자식 값(false 포함), 아니면 base.
+        supports_vowel_pull: child.supports_vowel_pull.or(base.supports_vowel_pull),
         key_meta: match (base.key_meta, child.key_meta) {
             (None, None) => None,
             (Some(b), None) => Some(b),
@@ -206,6 +261,9 @@ mod tests {
     fn no_inherits_passes_through_unchanged() {
         for name in crate::keystroke::profile::builtin::BUILTIN_NAMES {
             let profile = crate::keystroke::profile::loader::load_builtin_profile(name).unwrap();
+            if profile.inherits.is_some() {
+                continue; // 상속하는 내장(ko_2bul_noshift)은 아래 전용 테스트가 본다.
+            }
             let resolved = resolve(&profile, &reg_builtin_only()).unwrap();
             assert_eq!(resolved.name, profile.name);
             assert_eq!(resolved.layout_type, profile.layout_type);
@@ -467,6 +525,158 @@ mod tests {
         let combos = merged.combinations.as_ref().unwrap();
         assert_eq!(combos.cho.len(), 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ── v4 supports_vowel_pull ──────────────────────────────────
+
+    /// ko_2bul_noshift: 2bulstd 의 겹모음·겹받침을 잃지 않고 noshift 규칙 7개가 더해진다.
+    #[test]
+    fn builtin_2bul_noshift_merges_base_combinations() {
+        use crate::hangul::jamo::{Cho, JamoEnum, Jong, Jung};
+        let raw = crate::keystroke::profile::loader::load_builtin_profile("ko_2bul_noshift").unwrap();
+        assert_eq!(raw.schema_version, 4);
+        assert!(raw.combinations.is_none(), "자식은 combinations 를 두지 않는다");
+        let p = resolve(&raw, &reg_builtin_only()).unwrap();
+        assert!(p.vowel_pull_enabled());
+        assert_eq!(p.layout_type, "2bul");
+        let map = build_combined_jamo_map(&p).unwrap();
+        // 2bulstd 상속분
+        assert_eq!(map.get(&(JamoEnum::Jung(Jung::O), JamoEnum::Jung(Jung::A))), Some(&JamoEnum::Jung(Jung::WA)));
+        assert_eq!(map.get(&(JamoEnum::Jong(Jong::G), JamoEnum::Jong(Jong::S))), Some(&JamoEnum::Jong(Jong::GS)));
+        // noshift 규칙
+        assert_eq!(map.get(&(JamoEnum::Jung(Jung::YEO), JamoEnum::Jung(Jung::I))), Some(&JamoEnum::Jung(Jung::YE)));
+        assert_eq!(map.get(&(JamoEnum::Jung(Jung::YA), JamoEnum::Jung(Jung::I))), Some(&JamoEnum::Jung(Jung::YAE)));
+        let targets = vowel_pull_targets(&map);
+        assert_eq!(
+            targets,
+            vec![(Cho::G, Cho::GG), (Cho::D, Cho::DD), (Cho::B, Cho::BB), (Cho::S, Cho::SS), (Cho::J, Cho::JJ)]
+        );
+    }
+
+    fn v4_json(name: &str, ty: &str, extra: &str) -> String {
+        format!(
+            r#"{{"schema_version":4,"language":"korean","name":"{name}","type":"{ty}",
+                "layout":{{"upper":{{}},"lower":{{}}}},"supports_vowel_pull":true{extra}}}"#
+        )
+    }
+
+    #[test]
+    fn vowel_pull_rejects_non_2bul_type() {
+        let p = parse_profile_str(&v4_json("x", "3bul", r#","inherits":"ko_2bul_noshift""#)).unwrap();
+        let err = resolve(&p, &reg_builtin_only()).unwrap_err();
+        assert!(matches!(err, InheritError::Invalid { .. }), "{err}");
+    }
+
+    #[test]
+    fn vowel_pull_rejects_moachigi() {
+        let p = parse_profile_str(&v4_json(
+            "x",
+            "2bul",
+            r#","inherits":"ko_2bul_noshift","supports_moachigi":true"#,
+        ))
+        .unwrap();
+        let err = resolve(&p, &reg_builtin_only()).unwrap_err();
+        assert!(err.to_string().contains("supports_moachigi"), "{err}");
+    }
+
+    /// 대상(X+X=XX)이 없어도 상속 해석은 통과하고, vowel_pull_problem 이 알린다.
+    /// (config 의 active_rule_sets 가 resolve 뒤에 덮어쓰므로 여기서 거부하면 오거부가 생긴다.)
+    #[test]
+    fn missing_double_initial_is_a_problem_not_an_error() {
+        let p = parse_profile_str(&v4_json("x", "2bul", r#","inherits":"ko_2bulstd""#)).unwrap();
+        let r = resolve(&p, &reg_builtin_only()).unwrap();
+        assert!(vowel_pull_problem(&r).is_some());
+        // noshift 를 끈 상속 자식: 통과하되 문제 보고.
+        let off = parse_profile_str(&v4_json(
+            "x",
+            "2bul",
+            r#","inherits":"ko_2bul_noshift","active_rule_sets":[]"#,
+        ))
+        .unwrap();
+        let r = resolve(&off, &reg_builtin_only()).unwrap();
+        assert!(vowel_pull_problem(&r).is_some());
+        // 규칙 세트 자체를 active=false 로 덮어써도 같다.
+        let off2 = parse_profile_str(&v4_json(
+            "x",
+            "2bul",
+            r#","inherits":"ko_2bul_noshift","rule_sets":{"noshift":{"active":false,"combinations":[]}}"#,
+        ))
+        .unwrap();
+        let r = resolve(&off2, &reg_builtin_only()).unwrap();
+        assert!(vowel_pull_problem(&r).is_some());
+        // 내장은 문제 없음.
+        let builtin = crate::keystroke::profile::loader::load_builtin_profile("ko_2bul_noshift").unwrap();
+        assert!(vowel_pull_problem(&resolve(&builtin, &reg_builtin_only()).unwrap()).is_none());
+    }
+
+    /// 상속 없는 단독 v4 프로필도 resolve 끝의 검증을 탄다.
+    #[test]
+    fn standalone_v4_profile_is_validated() {
+        let base = r#""combinations":{"cho":[{"first":"ㄱ","second":"ㄱ","result":"ㄲ"}],"jung":[],"jong":[]}"#;
+        let ok = parse_profile_str(&v4_json("x", "2bul", &format!(",{base}"))).unwrap();
+        let r = resolve(&ok, &reg_builtin_only()).unwrap();
+        assert!(vowel_pull_problem(&r).is_none());
+        let bad = parse_profile_str(&v4_json("x", "3bul", &format!(",{base}"))).unwrap();
+        assert!(resolve(&bad, &reg_builtin_only()).is_err());
+        let english = parse_profile_str(
+            &v4_json("x", "2bul", &format!(",{base}")).replace("\"korean\"", "\"english\""),
+        )
+        .unwrap();
+        assert!(resolve(&english, &reg_builtin_only()).is_err());
+    }
+
+    /// 된소리 쌍자음이 아닌 결과(ㄱ+ㄱ=ㅋ)는 끌어오기 대상이 아니다.
+    #[test]
+    fn non_tense_double_is_not_a_target() {
+        use crate::hangul::jamo::{Cho, JamoEnum};
+        let mut map = crate::hangul::composer::CombinedJamoMap::new();
+        assert!(vowel_pull_targets(&map).is_empty());
+        map.insert((JamoEnum::Cho(Cho::G), JamoEnum::Cho(Cho::G)), JamoEnum::Cho(Cho::K));
+        map.insert((JamoEnum::Cho(Cho::D), JamoEnum::Cho(Cho::G)), JamoEnum::Cho(Cho::DD));
+        assert!(vowel_pull_targets(&map).is_empty());
+        map.insert((JamoEnum::Cho(Cho::S), JamoEnum::Cho(Cho::S)), JamoEnum::Cho(Cho::SS));
+        map.insert((JamoEnum::Cho(Cho::B), JamoEnum::Cho(Cho::B)), JamoEnum::Cho(Cho::BB));
+        assert_eq!(vowel_pull_targets(&map), vec![(Cho::B, Cho::BB), (Cho::S, Cho::SS)]);
+    }
+
+    /// 3단 상속(2bulstd → 2bul_noshift → 사용자): v1 자식도 v4 부모의 값을 물려받는다.
+    #[test]
+    fn grandchild_inherits_vowel_pull_and_version() {
+        let dir = tempdir("vp-grandchild");
+        write(
+            &dir,
+            "mine.json",
+            r#"{"schema_version":1,"language":"korean","name":"mine","type":"2bul",
+                "inherits":"ko_2bul_noshift","layout":{"upper":{},"lower":{}}}"#,
+        );
+        let mut reg = ProfileRegistry::with_user_dir(dir.clone());
+        reg.scan();
+        let p = reg.find_raw("mine").unwrap();
+        let r = resolve(&p, &reg).unwrap();
+        assert!(r.vowel_pull_enabled());
+        assert_eq!(r.schema_version, 4);
+        assert!(vowel_pull_problem(&r).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 자식이 false 를 적으면 부모의 true 를 덮는다. 적지 않으면 부모 값을 따른다.
+    #[test]
+    fn vowel_pull_child_value_wins() {
+        let off = parse_profile_str(
+            r#"{"schema_version":4,"language":"korean","name":"x","type":"2bul",
+                "inherits":"ko_2bul_noshift","layout":{"upper":{},"lower":{}},
+                "supports_vowel_pull":false}"#,
+        )
+        .unwrap();
+        assert!(!resolve(&off, &reg_builtin_only()).unwrap().vowel_pull_enabled());
+        let unset = parse_profile_str(
+            r#"{"schema_version":4,"language":"korean","name":"x","type":"2bul",
+                "inherits":"ko_2bul_noshift","layout":{"upper":{},"lower":{}}}"#,
+        )
+        .unwrap();
+        let p = resolve(&unset, &reg_builtin_only()).unwrap();
+        assert!(p.vowel_pull_enabled());
+        assert_eq!(p.schema_version, 4);
     }
 
     // ── 테스트 유틸 ─────────────────────────────────────────────

@@ -730,6 +730,10 @@ pub fn handle_key_down(
             snippet_fed_surrounding = true;
         }
     }
+    // 모음 끌어오기(순아래 두벌식)가 확정된 앞 음절을 고치려면 문서 안 조합과 커서 앞 삭제가
+    // 되어야 한다. 오버레이 폴백(조합 미지원)·CUAS 앱에서는 끄고, 그때 엔진은 끌지 않고 친
+    // 그대로 둔다.
+    engine.set_vowel_pull_retract_capable(!composition_unsupported && !known_cuas);
     let result = engine.press_key(keycode, modifiers, config);
     if snippet_fed_surrounding {
         // 한자키가 읽어 넣은 평문과 같은 이유로 키 처리 직후 비운다(공용 엔진에 평문을 남기지 않는다).
@@ -935,6 +939,48 @@ pub fn handle_key_down(
                 }
             }
         }
+    }
+
+    // ── 모음 끌어오기 교체 (순아래 두벌식, 음절 모드) ──
+    // 엔진이 확정된 앞 음절을 고쳐 다시 확정했다(학 + 교 → 하 + 꾜). 역방향 교정과 같은 모양:
+    // 조합 중 음절을 글자로 남긴 채 끝내고, 앞 확정분과 함께 지운 뒤 확정문 + 새 조합을 넣는다
+    // (commit 과 새 조합은 replace_surrounding 이 펌프-분할로 나눠 넣는다 —
+    // docs/dev/windows/INVARIANT-chrome-pump-split.md). ATF 감지·되돌리기와는 무관하다.
+    let pull_retract = engine.take_pull_retract();
+    if pull_retract > 0 {
+        let commit = engine.commit_str().to_string();
+        engine.clear_commit();
+        let preedit = engine.preedit_str().to_string();
+        let mut span = pull_retract as u32;
+        if comp_mgr.is_active() {
+            comp_mgr.end_composition_keep_text(context, tid);
+            span += 1;
+        }
+        let outcome = comp_mgr.replace_surrounding(context, tid, span, &commit, &preedit, comp_sink);
+        // 문서와 ATF 키 버퍼·되돌리기 기준이 어긋나므로 둘 다 버린다(데몬의 키 버퍼·UndoState
+        // 제거와 같은 처리).
+        atf_state.clear_keystrokes();
+        atf_state.discard_last_correction();
+        let mut schedule_flush = false;
+        if comp_mgr.take_edit_failed() {
+            // 문서가 바뀌지 않았다(조합 음절은 위에서 글자로 남았다). 엔진을 비워 문서와 맞춘다 —
+            // 끌어오기는 사라지고 친 글이 그대로 남는다.
+            engine.reset();
+            crate::register::dbg_log("vowel pull: replace_surrounding 편집 세션 실패 → 엔진 reset");
+        } else {
+            match outcome {
+                ReplaceOutcome::Normal => {}
+                ReplaceOutcome::PhaseSplit | ReplaceOutcome::SynthHeadTail => schedule_flush = true,
+                ReplaceOutcome::SynthBatch => engine.remove_preedit(),
+            }
+            crate::register::dbg_log(&format!(
+                "vowel pull: 교체 span={} commit={}자 preedit={}자",
+                span,
+                commit.chars().count(),
+                preedit.chars().count()
+            ));
+        }
+        return KeyDownOutcome { eaten: true, schedule_flush, ..Default::default() };
     }
 
     // ── 단어별 preedit caret 정책 힌트 ──

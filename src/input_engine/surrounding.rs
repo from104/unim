@@ -35,6 +35,10 @@ impl InputEngine {
             purpose
         );
         self.content_purpose = purpose;
+        // 모음 끌어오기: 비밀번호·PIN 칸에서는 끄고 기억한 키열을 버린다(확정 글자 교체 금지).
+        self.korean_context
+            .set_vowel_pull_suspended(purpose.should_block_hangul());
+        self.pending_pull_retract = 0;
 
         if purpose.should_block_hangul() {
             // 한자 단어 게이트 — 반드시 이 분기의 첫 줄(아래 flush_preedit 앞, HANJA_WORD_SPEC

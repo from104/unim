@@ -76,6 +76,8 @@ const ID_CMB_HANJA_OUTPUT_FORMAT: u32 = 4006;
 const ID_CHK_BIDIR_COMBINE: u32 = 5001;
 const ID_TRK_CHORD_MS: u32 = 5002;
 const ID_LBL_CHORD_MS: u32 = 5003;
+const ID_CHK_VOWEL_PULL_STRETCH_CANCEL: u32 = 5004;
+const ID_CHK_VOWEL_PULL_UNPACK_LONE: u32 = 5005;
 
 const ID_EDT_TOGGLE_KEYS: u32 = 5010;
 const ID_EDT_HANJA_KEYS: u32 = 5011;
@@ -762,12 +764,21 @@ unsafe fn build_page_general_rest(page: HWND, config: &Config, mut y: i32) {
     y += gap;
 
     // ── 모아치기 ────────────────────────────────────────────────────────────
-    create_static(page, "[ 모아치기 ]", lm, y, 200, row_h);
+    create_static(page, "[ 모아치기 · 끌어오기 ]", lm, y, 200, row_h);
+    // 페이지에 스크롤이 없어 끌어오기(두벌식 순아래 전용, 모아치기와 배타) 체크박스는
+    // 오른쪽 절반에 둔다(높이 그대로). 이 예비 설정창은 자판별로 숨기지 못해 이름에
+    // "(순아래)" 를 붙인다. 홀로 쌍자음 풀어쓰기는 제목 줄, 늘여쓰기 되돌리기는 그 아래 줄.
+    let half_w = (full_w - 10) / 2;
+    create_checkbox(page, "쌍자음 풀어쓰기 (순아래)", ID_CHK_VOWEL_PULL_UNPACK_LONE,
+        lm + 10 + half_w, y, half_w, row_h, config.engine.korean.vowel_pull.unpack_lone_on_space);
     y += row_h + 2;
 
     let bidir = config.engine.korean.bidirectional_combine.unwrap_or(false);
     create_checkbox(page, "양방향 조합 (모아치기)", ID_CHK_BIDIR_COMBINE,
-        lm + 10, y, full_w - 10, row_h, bidir);
+        lm + 10, y, half_w, row_h, bidir);
+    // 끌어오기(두벌식 순아래) 늘여쓰기 되돌리기 — 지원하지 않는 자판에서는 효과 없음.
+    create_checkbox(page, "늘여쓰기 되돌리기 (순아래)", ID_CHK_VOWEL_PULL_STRETCH_CANCEL,
+        lm + 10 + half_w, y, half_w, row_h, config.engine.korean.vowel_pull.stretch_cancel);
     y += row_h + gap;
 
     // chord_window_ms 슬라이더 (0=OFF, 10~200)
@@ -1444,6 +1455,12 @@ unsafe fn collect_general(state: &mut DlgState) {
         // 유효값: 0(OFF) 또는 10-200
         let validated = if v == 0 || (v >= 10 && v <= 200) { v } else { 0 };
         state.config.engine.korean.chord_window_ms = Some(validated);
+    }
+    if let Some(h) = get_ctrl(pg, ID_CHK_VOWEL_PULL_STRETCH_CANCEL) {
+        state.config.engine.korean.vowel_pull.stretch_cancel = checkbox_checked(h);
+    }
+    if let Some(h) = get_ctrl(pg, ID_CHK_VOWEL_PULL_UNPACK_LONE) {
+        state.config.engine.korean.vowel_pull.unpack_lone_on_space = checkbox_checked(h);
     }
 
     // 시작 입력 모드

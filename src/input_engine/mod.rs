@@ -47,6 +47,8 @@ mod tests_scenarios;
 #[cfg(test)]
 mod tests_auto_english;
 #[cfg(test)]
+mod tests_vowel_pull;
+#[cfg(test)]
 mod tests_popup_change_page;
 #[cfg(test)]
 mod tests_profile;
@@ -111,7 +113,26 @@ pub(crate) fn resolve_context_alt_jamo(
 /// 폴백이 발생하면 stderr에 원인을 기록하되, 엔진 시작은 계속한다.
 ///
 /// 레지스트리를 주입받는다 — 엔진 구성 한 번에 사용자 자판 폴더를 한 번만 스캔하려는 것.
+/// 설정(자판·활성 규칙 세트)대로 만든 컨텍스트에서 모음 끌어오기가 켜지는지 알려 준다.
+/// 설정 화면이 끌어오기 항목을 보일지 정하는 데 쓴다(규칙 세트를 끄면 대상이 사라진다).
+pub fn vowel_pull_active_for(config: &Config) -> bool {
+    let registry = crate::keystroke::profile::ProfileRegistry::new();
+    build_korean_context(&registry, config, ComposerType::TwoBul).vowel_pull_enabled()
+}
+
 pub(crate) fn build_korean_context(
+    registry: &crate::keystroke::profile::ProfileRegistry,
+    config: &Config,
+    fallback_type: ComposerType,
+) -> HangulInputContext {
+    let mut ctx = build_korean_context_inner(registry, config, fallback_type);
+    // 폴백 컨텍스트에도 넣어 둔다 — 레이아웃 스냅샷 경로가 앞 컨텍스트 값을 옮겨 담는다.
+    ctx.set_vowel_pull_stretch_cancel(config.engine.korean.vowel_pull.stretch_cancel);
+    ctx.set_vowel_pull_unpack_lone_on_space(config.engine.korean.vowel_pull.unpack_lone_on_space);
+    ctx
+}
+
+fn build_korean_context_inner(
     registry: &crate::keystroke::profile::ProfileRegistry,
     config: &Config,
     fallback_type: ComposerType,
@@ -132,7 +153,7 @@ pub(crate) fn build_korean_context(
         Ok(p) => p,
         Err(e) => {
             eprintln!(
-                "[UNIM] 프로필 '{}' inherits 해석 실패: {e} → enum 경로로 폴백",
+                "[UNIM] 프로필 '{}' 상속 해석·검증 실패: {e} → enum 경로로 폴백",
                 name
             );
             return HangulInputContext::new(fallback_type);
@@ -181,6 +202,36 @@ mod tests {
     use super::test_helpers::create_test_engine;
     use crate::config::{Config, InputCategory};
     use crate::keycode::{KeyCode, ModifierState};
+
+    /// 내장 두벌식 순아래: 상속한 2bulstd 겹모음·겹받침과 noshift 규칙이 함께 조합된다.
+    /// 설정의 active_rule_sets 로 noshift 를 끄면 쌍초성 규칙만 빠지고 자판은 그대로다.
+    #[test]
+    fn build_context_2bul_noshift_combines_inherited_and_noshift_rules() {
+        use crate::hangul::jamo::{Cho, JamoEnum, Jung};
+        let reg = crate::keystroke::profile::ProfileRegistry::builtin_only();
+        let mut config = Config::default();
+        config.engine.korean.layout = "ko_2bul_noshift".to_string();
+        let feed = |ctx: &mut crate::hangul::input_context::HangulInputContext, js: &[JamoEnum]| {
+            for j in js {
+                ctx.process_jamo(*j);
+            }
+            ctx.commit();
+            let s = ctx.get_committed().to_string();
+            ctx.clear_committed();
+            s
+        };
+        let mut ctx = super::build_korean_context(&reg, &config, super::ComposerType::TwoBul);
+        let g = JamoEnum::Cho(Cho::G);
+        assert_eq!(feed(&mut ctx, &[g, g, JamoEnum::Jung(Jung::O)]), "꼬");
+        assert_eq!(feed(&mut ctx, &[g, JamoEnum::Jung(Jung::O), JamoEnum::Jung(Jung::A)]), "과");
+        assert_eq!(feed(&mut ctx, &[g, JamoEnum::Jung(Jung::YEO), JamoEnum::Jung(Jung::I)]), "계");
+        assert_eq!(feed(&mut ctx, &[g, JamoEnum::Jung(Jung::YA), JamoEnum::Jung(Jung::I)]), "걔");
+
+        config.engine.korean.active_rule_sets = Some(vec![]);
+        let mut off = super::build_korean_context(&reg, &config, super::ComposerType::TwoBul);
+        assert_eq!(feed(&mut off, &[g, JamoEnum::Jung(Jung::O), JamoEnum::Jung(Jung::A)]), "과");
+        assert_ne!(feed(&mut off, &[g, g, JamoEnum::Jung(Jung::O)]), "꼬");
+    }
 
     #[test]
     fn test_engine_creation() {

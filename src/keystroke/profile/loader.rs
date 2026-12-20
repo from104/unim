@@ -34,9 +34,20 @@ pub enum LoadError {
     UnsupportedSchema { profile_name: String },
     /// 옛한글(고어) 자모 코드포인트가 layout/combinations에 발견됨.
     ///
-    /// v3 스키마는 현대 한글 자모만 지원. 옛한글 처리는 별도 v4 설계 예정.
+    /// 자판 명세는 현대 한글 자모만 지원한다.
     ArchaicJamoNotSupported { codepoint: u32, location: String },
+    /// `schema_version` 이 이 UNIM 보다 새 버전(`> MAX_SCHEMA_VERSION`).
+    /// `RawProfile` 파싱 전에 검사한다 — 새 버전 필드가 `deny_unknown_fields` 오류로
+    /// 묻히지 않고, 옛 도구가 모르는 버전을 읽어 다시 저장하지 못하게.
+    UnsupportedVersion { profile_name: String, version: u64 },
+    /// `schema_version` 이 양의 정수가 아니다(0, 음수, 실수, 문자열 등).
+    InvalidVersion { profile_name: String, value: String },
+    /// 상위 버전 필드를 낮은 `schema_version` 에서 씀.
+    FieldNeedsVersion { profile_name: String, field: &'static str, min_version: u8 },
 }
+
+/// 이 UNIM 이 읽을 수 있는 가장 높은 자판 명세 버전.
+pub const MAX_SCHEMA_VERSION: u8 = 4;
 
 impl fmt::Display for LoadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -51,8 +62,22 @@ impl fmt::Display for LoadError {
             LoadError::ArchaicJamoNotSupported { codepoint, location } => write!(
                 f,
                 "archaic (old Korean) jamo U+{codepoint:04X} found at '{location}' — \
-                 v3 schema supports modern Hangul jamo only. \
-                 Archaic jamo support is planned for a future schema version."
+                 layout profiles support modern Hangul jamo only."
+            ),
+            LoadError::UnsupportedVersion { profile_name, version } => write!(
+                f,
+                "layout profile '{profile_name}' uses schema version {version}, which is newer \
+                 than this UNIM supports (1-{MAX_SCHEMA_VERSION}). Update UNIM to use it."
+            ),
+            LoadError::InvalidVersion { profile_name, value } => write!(
+                f,
+                "layout profile '{profile_name}' has an invalid schema_version {value} \
+                 (expected a whole number 1-{MAX_SCHEMA_VERSION})"
+            ),
+            LoadError::FieldNeedsVersion { profile_name, field, min_version } => write!(
+                f,
+                "layout profile '{profile_name}' uses '{field}', which needs schema_version \
+                 {min_version} or later"
             ),
         }
     }
@@ -65,6 +90,9 @@ impl std::error::Error for LoadError {
             LoadError::Parse(e) => Some(e),
             LoadError::UnsupportedSchema { .. } => None,
             LoadError::ArchaicJamoNotSupported { .. } => None,
+            LoadError::UnsupportedVersion { .. } => None,
+            LoadError::InvalidVersion { .. } => None,
+            LoadError::FieldNeedsVersion { .. } => None,
         }
     }
 }
@@ -166,6 +194,7 @@ fn reject_archaic_jamo(raw: &RawProfile) -> Result<(), LoadError> {
 /// v1 마커가 하나도 없으면 `LoadError::UnsupportedSchema`로 거부한다 (v0 거부).
 /// v3 마커가 존재하면 v3 경로로 파싱한다.
 pub fn parse_profile_str(json: &str) -> Result<LayoutProfile, LoadError> {
+    precheck_schema_version(json)?;
     let raw: RawProfile = serde_json::from_str(json)?;
     if !raw.has_v1_markers() {
         let profile_name = raw.name.clone();
@@ -179,10 +208,59 @@ pub fn parse_profile_str(json: &str) -> Result<LayoutProfile, LoadError> {
     }
     // 옛한글 자모 거부 — 모든 스키마 버전에 적용.
     reject_archaic_jamo(&raw)?;
+    if raw.supports_vowel_pull.is_some() && raw.schema_version.unwrap_or(1) < 4 {
+        return Err(LoadError::FieldNeedsVersion {
+            profile_name: raw.name.clone(),
+            field: "supports_vowel_pull",
+            min_version: 4,
+        });
+    }
     if raw.is_v3() {
         Ok(LayoutProfile::from_raw_v3(raw))
     } else {
         Ok(LayoutProfile::from_raw(raw))
+    }
+}
+
+/// 선검사용 머리 — 나머지 필드는 읽고 버린다(`deny_unknown_fields` 없음).
+#[derive(serde::Deserialize)]
+struct VersionHeader {
+    #[serde(default)]
+    schema_version: Option<serde_json::Value>,
+    #[serde(default)]
+    name: Option<serde_json::Value>,
+}
+
+/// `schema_version` 만 먼저 읽어 지원 범위를 검사한다.
+///
+/// - 키가 없거나 `null` → 통과(v1 기본, 예전 `Option<u8>` 과 같은 해석).
+/// - `1..=MAX_SCHEMA_VERSION` 정수 → 통과.
+/// - 그보다 큰 양의 정수 → `UnsupportedVersion`(새 UNIM 이 필요).
+/// - 0·음수·실수·문자열 등 → `InvalidVersion`.
+/// - JSON 자체가 깨졌으면 `Parse`.
+fn precheck_schema_version(json: &str) -> Result<(), LoadError> {
+    let head: VersionHeader = serde_json::from_str(json)?;
+    let sv = match head.schema_version {
+        None | Some(serde_json::Value::Null) => return Ok(()),
+        Some(v) => v,
+    };
+    let profile_name = || {
+        head.name
+            .as_ref()
+            .and_then(|v| v.as_str())
+            .unwrap_or("?")
+            .to_string()
+    };
+    match sv.as_u64() {
+        Some(n) if (1..=u64::from(MAX_SCHEMA_VERSION)).contains(&n) => Ok(()),
+        Some(n) if n > u64::from(MAX_SCHEMA_VERSION) => Err(LoadError::UnsupportedVersion {
+            profile_name: profile_name(),
+            version: n,
+        }),
+        _ => Err(LoadError::InvalidVersion {
+            profile_name: profile_name(),
+            value: sv.to_string(),
+        }),
     }
 }
 
@@ -200,22 +278,22 @@ mod tests {
 
     #[test]
     fn loads_all_builtin_profiles() {
-        // 모든 내장 프로필은 v1, v2, 또는 v3 포맷.
+        // 모든 내장 프로필은 v1~v4 포맷.
         for name in BUILTIN_NAMES {
             let profile = load_builtin_profile(name)
                 .unwrap_or_else(|e| panic!("failed to load builtin {name}: {e}"));
             assert!(
-                matches!(profile.schema_version, 1..=3),
-                "{name}: 내장 프로필은 v1/v2/v3 (was {})",
+                (1..=MAX_SCHEMA_VERSION).contains(&profile.schema_version),
+                "{name}: 내장 프로필은 v1~v4 (was {})",
                 profile.schema_version
             );
             assert!(!profile.name.is_empty(), "{name}: name 필드 있어야 함");
 
-            // 한국어 내장은 자기 완결 combinations 필수. 영문 계열은 jamo 조합 없음.
+            // 한국어 내장은 자기 완결 combinations 또는 상속이 필요. 영문 계열은 jamo 조합 없음.
             if profile.language == "korean" {
                 assert!(
-                    profile.combinations.is_some(),
-                    "{name}: 한국어 내장은 combinations 필요"
+                    profile.combinations.is_some() || profile.inherits.is_some(),
+                    "{name}: 한국어 내장은 combinations 또는 inherits 필요"
                 );
             } else {
                 assert!(
@@ -518,5 +596,99 @@ mod tests {
     fn e4b_anmatae_not_rejected_by_archaic_check() {
         load_builtin_profile("ko_3bul_anmatae")
             .expect("ko_3bul_anmatae should load without ArchaicJamoNotSupported");
+    }
+
+    // ── v4: schema_version 선검사 ─────────────────────────────
+
+    fn with_version(v: &str) -> String {
+        format!(
+            r#"{{"schema_version":{v},"language":"korean","name":"vtest","type":"2bul",
+                "layout":{{"upper":{{}},"lower":{{}}}},"combinations":{{"cho":[],"jung":[],"jong":[]}}}}"#
+        )
+    }
+
+    #[test]
+    fn schema_version_out_of_range_is_rejected_before_parse() {
+        for (v, n) in [("5", 5u64), ("255", 255), ("18446744073709551615", u64::MAX)] {
+            match parse_profile_str(&with_version(v)) {
+                Err(LoadError::UnsupportedVersion { profile_name, version }) => {
+                    assert_eq!(profile_name, "vtest", "v={v}");
+                    assert_eq!(version, n);
+                }
+                other => panic!("v={v}: {other:?}"),
+            }
+        }
+        // 양의 정수가 아닌 값은 "새 UNIM 필요"가 아니라 형식 오류.
+        for v in ["0", "\"4\"", "4.5", "4.0", "1e0", "-1", "true", "[]", "{}", "18446744073709551616"] {
+            assert!(
+                matches!(parse_profile_str(&with_version(v)), Err(LoadError::InvalidVersion { .. })),
+                "v={v}"
+            );
+        }
+        // null 은 키 생략과 같다(예전 Option<u8> 해석).
+        assert_eq!(parse_profile_str(&with_version("null")).unwrap().schema_version, 1);
+        // name 이 없거나 문자열이 아니어도 이름 자리는 "?".
+        let nameless = r#"{"schema_version":9,"name":3,"language":"korean"}"#;
+        assert!(matches!(
+            parse_profile_str(nameless),
+            Err(LoadError::UnsupportedVersion { profile_name, .. }) if profile_name == "?"
+        ));
+        // 문법 오류는 Parse.
+        assert!(matches!(parse_profile_str("{\"schema_version\":4,"), Err(LoadError::Parse(_))));
+        // 모르는 버전의 새 필드가 deny_unknown_fields 파싱 오류로 묻히지 않는다.
+        let future = r#"{"schema_version":5,"language":"korean","name":"f","type":"2bul",
+            "layout":{"upper":{},"lower":{}},"brand_new_field":1}"#;
+        assert!(matches!(
+            parse_profile_str(future),
+            Err(LoadError::UnsupportedVersion { .. })
+        ));
+        for v in ["1", "2", "3", "4"] {
+            assert!(parse_profile_str(&with_version(v)).is_ok(), "v={v}");
+        }
+    }
+
+    #[test]
+    fn vowel_pull_needs_schema_v4() {
+        for v in [
+            "",
+            r#""schema_version":1,"#,
+            r#""schema_version":2,"#,
+            r#""schema_version":3,"#,
+        ] {
+            let json = format!(
+                r#"{{{v}"language":"korean","name":"x","type":"2bul","layout":{{"upper":{{}},"lower":{{}}}},
+                    "combinations":{{"cho":[],"jung":[],"jong":[]}},"supports_vowel_pull":true}}"#
+            );
+            assert!(
+                matches!(parse_profile_str(&json), Err(LoadError::FieldNeedsVersion { .. })),
+                "{json}"
+            );
+            // false 라도 v4 필드라 버전이 필요하다.
+            let off = json.replace("\"supports_vowel_pull\":true", "\"supports_vowel_pull\":false");
+            assert!(
+                matches!(parse_profile_str(&off), Err(LoadError::FieldNeedsVersion { .. })),
+                "{off}"
+            );
+        }
+    }
+
+    /// v4 는 v3 경로(`from_raw_v3`)로 정규화된다 — 모아치기 표시가 v4 에서도 살아 있어야 한다.
+    #[test]
+    fn v4_moachigi_marker_survives() {
+        let json = r#"{"schema_version":4,"language":"korean","name":"m","type":"3bul",
+            "layout":{"upper":{},"lower":{}},"combinations":{"cho":[],"jung":[],"jong":[]},
+            "supports_moachigi":true}"#;
+        let p = parse_profile_str(json).unwrap();
+        assert_eq!(p.schema_version, 4);
+        assert!(p.moachigi.is_some());
+    }
+
+    #[test]
+    fn v4_parses_through_v3_path() {
+        let p = load_builtin_profile("ko_2bul_noshift").unwrap();
+        assert_eq!(p.schema_version, 4);
+        assert_eq!(p.supports_vowel_pull, Some(true));
+        assert!(p.moachigi.is_none());
+        assert_eq!(p.inherits.as_deref(), Some("ko_2bulstd"));
     }
 }

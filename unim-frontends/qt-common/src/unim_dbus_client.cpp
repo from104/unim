@@ -11,6 +11,7 @@
 #include <QStandardPaths>
 #include <QDir>
 #include <QDateTime>
+#include <QTimer>
 #include <QFile>
 #include <QTextStream>
 #include <cstdlib>
@@ -165,6 +166,8 @@ UnimDbusClient::UnimDbusClient(const QString &clientName, const QString &windowI
 
 UnimDbusClient::~UnimDbusClient()
 {
+    *m_alive = false;
+    if (m_autoFixWaitLoop) m_autoFixWaitLoop->quit();
     // 시그널 수신 객체는 부모가 없어 직접 지운다. 지우면 QDBus 연결도 함께 끊겨
     // 파괴된 클라이언트를 가리키는 콜백이 남지 않는다.
     for (QObject *r : m_receivers) delete r;
@@ -231,6 +234,12 @@ UnimDbusKeyResult UnimDbusClient::processKey(quint32 keyval, quint32 keycode, qu
         m_preeditCache = result.preedit;
         m_isComposing = !result.preedit.isEmpty();
 
+        /* 교체 프레임(끌어오기·AutoTypeFix·한자 단어)은 commit·preedit 이 모두 빈 채 소비로 온다.
+         * 시그널이 이벤트 루프에 밀려 있을 수 있어 다음 키 전에 waitPendingAutoTypeFix() 가 기다린다. */
+        m_autoFixReplyEpoch = m_autoFixEpoch;
+        m_autoFixExpected = result.consumed && result.preedit.isEmpty() && result.commit.isEmpty();
+        if (m_autoFixExpected) m_autoFixExpectedSince.start();
+
         UNIM_DBUS_DEBUG(QString::asprintf("ProcessKeyEvent 결과: consumed=%d, preedit=%d자, commit=%d자",
                         result.consumed, UNIM_LOG_ULEN(result.preedit), UNIM_LOG_ULEN(result.commit)));
     }
@@ -258,6 +267,7 @@ void UnimDbusClient::focusIn(const QString &windowId)
 
 QString UnimDbusClient::focusOut()
 {
+    cancelPendingAutoTypeFix();
     QString commitStr;
     
     if (!isValid()) return commitStr;
@@ -286,6 +296,7 @@ QString UnimDbusClient::focusOut()
     }
     
     // 상태 초기화
+    cancelPendingAutoTypeFix();
     m_preeditCache.clear();
     m_isComposing = false;
     
@@ -294,6 +305,7 @@ QString UnimDbusClient::focusOut()
 
 QString UnimDbusClient::reset()
 {
+    cancelPendingAutoTypeFix();
     QString commitStr;
     
     if (!isValid()) return commitStr;
@@ -320,6 +332,7 @@ QString UnimDbusClient::reset()
     m_bus.call(msg, QDBus::Block, UNIM_DBUS_TIMEOUT_MS);
     
     // 상태 초기화
+    cancelPendingAutoTypeFix();
     m_preeditCache.clear();
     m_isComposing = false;
     
@@ -454,6 +467,7 @@ QString UnimDbusClient::cancelHanja()
     }
 
     // 엔진의 preedit이 클리어되었으므로 로컬 캐시도 동기화
+    cancelPendingAutoTypeFix();
     m_preeditCache.clear();
     m_isComposing = false;
 
@@ -549,6 +563,7 @@ QString UnimDbusClient::cancelSpecialChar()
     }
 
     // 엔진의 preedit이 클리어되었으므로 로컬 캐시도 동기화
+    cancelPendingAutoTypeFix();
     m_preeditCache.clear();
     m_isComposing = false;
 
@@ -660,7 +675,44 @@ void UnimDbusClient::setAutoTypeFixCallback(AutoTypeFixCallback callback) {
                      qPrintable(m_contextPath)));
 }
 
+void UnimDbusClient::setPreeditCache(const QString &preedit) {
+    m_preeditCache = preedit;
+    m_isComposing = !preedit.isEmpty();
+}
+
+void UnimDbusClient::cancelPendingAutoTypeFix() {
+    m_autoFixExpected = false;
+    ++m_autoFixEpoch;
+}
+
+void UnimDbusClient::waitPendingAutoTypeFix() {
+    if (!m_autoFixExpected) return;
+    constexpr int kWaitMs = 25;
+    const qint64 remaining = kWaitMs - m_autoFixExpectedSince.elapsed();
+    if (remaining > 0 && !m_autoFixWaitLoop) {
+        const std::shared_ptr<bool> alive = m_alive;
+        QEventLoop loop;
+        m_autoFixWaitLoop = &loop;
+        QTimer::singleShot(static_cast<int>(remaining), &loop, &QEventLoop::quit);
+        loop.exec(QEventLoop::ExcludeUserInputEvents);
+        /* 루프 중 이 객체가 파괴됐으면 멤버를 건드리지 않는다. */
+        if (!*alive) return;
+        m_autoFixWaitLoop = nullptr;
+    }
+    m_autoFixExpected = false;
+}
+
 void UnimAutoTypeFixReceiver::onAutoTypefixApply(quint32 deleteChars, const QString &commitText, const QString &preeditText) {
+    if (m_client) {
+        /* 응답 뒤 reset/commit/focusOut 으로 세대가 바뀌었으면 낡은 교체다 — 적용하지 않는다. */
+        const bool stale = m_client->m_autoFixReplyEpoch != m_client->m_autoFixEpoch;
+        m_client->m_autoFixExpected = false;
+        if (m_client->m_autoFixWaitLoop) m_client->m_autoFixWaitLoop->quit();
+        if (stale) {
+            UNIM_DBUS_DEBUG(QStringLiteral("AutoTypeFix: 낡은 세대 신호 — 버림"));
+            return;
+        }
+    }
     if (m_client && m_client->m_autoTypeFixCallback) {
         UNIM_DBUS_DEBUG(QString::asprintf("AutoTypeFix received: delete=%u, commit=%d자, preedit=%d자",
                          deleteChars, UNIM_LOG_ULEN(commitText), UNIM_LOG_ULEN(preeditText)));

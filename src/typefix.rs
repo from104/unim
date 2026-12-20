@@ -114,10 +114,14 @@ impl KoreanSimulator {
         let key_meta = resolved.key_meta;
         let combos = resolved.combos;
 
+        let mut context = crate::input_engine::build_korean_context(&registry, config, composer_type);
+        // 시뮬레이터는 확정 글자를 자기 버퍼에 쥐고 있으므로 끌어오기(순아래)가 앞 글자를 바로
+        // 고칠 수 있다. 엔진과 같은 결과를 내야 ATF 의 글자 수 계산이 화면과 맞는다.
+        context.set_vowel_pull_retract_allowed(true);
         Self {
             keyboard_map,
             key_meta,
-            context: crate::input_engine::build_korean_context(&registry, config, composer_type),
+            context,
             combos,
         }
     }
@@ -602,5 +606,13 @@ mod tests {
             },
         );
         assert_eq!(sim.convert("kfx"), "갓");
+    }
+
+    #[test]
+    fn simulator_follows_vowel_pull_like_the_engine() {
+        // 화면(엔진)과 같은 글자 수가 나와야 ATF 의 지울 수가 맞는다.
+        assert_eq!(eng_to_kor("gkrryy", "ko_2bul_noshift", "qwerty"), "하꾜");
+        assert_eq!(eng_to_kor("sorryy", "ko_2bul_noshift", "qwerty"), "내꾜");
+        assert_eq!(eng_to_kor("dkqqkk", "ko_2bul_noshift", "qwerty"), "아빠");
     }
 }

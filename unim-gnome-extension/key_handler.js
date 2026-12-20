@@ -218,6 +218,8 @@ export class KeyHandler {
         this._processingKey = false;
         /** @type {Array<{keyval: number, keycode: number, state: number, event: Clutter.Event}>} 재진입 키 큐 */
         this._keyQueue = [];
+        /** @type {number} 교체 보류 안전 상한 시각(ms, 0=보류 없음) — holdForReplace */
+        this._replaceHoldUntil = 0;
         /**
          * 포인터 분류 상태(pointer_hints.js) — 마우스 선택은 길이를 알 수 없으므로
          * 사건의 성격(평이동/선택)만 엔진에 보고한다(§2.8).
@@ -343,7 +345,8 @@ export class KeyHandler {
     _handleVfuncKey(keyval, keycode, state, event) {
         // 0. 재진입 방지: call_sync() 중 GLib 메인 루프가 이벤트를 처리하여
         //    동일 키가 재진입될 수 있음 → 큐에 저장하여 순차 처리 (키 누락 방지)
-        if (this._processingKey) {
+        //    교체 적용 중(holdForReplace)인 키도 같은 큐에 보류한다.
+        if (this._processingKey || this._replaceHoldActive()) {
             try {
                 // cacheBefore: 이 키가 vfunc 에서 세어지기 전의 캐시 상태(탐침 전용, develop 모드에서만 값이 있음)
                 this._keyQueue.push({keyval, keycode, state, event: event.copy(),
@@ -734,6 +737,57 @@ export class KeyHandler {
     }
 
     /**
+     * 교체(AutoTypeFix·한자 단어·모음 끌어오기)가 BackSpace → 지연 commit·preedit 으로 적용되는
+     * 동안 사용자 키를 재진입 큐에 보류한다. 먼저 엔진에 보내면 그 키의 결과가 지연 적용에
+     * 덮이거나 순서가 뒤집힌다(끌어오기는 낱말 한가운데서, 타자 속도로 일어난다).
+     *
+     * @param {number} ms - 해제(releaseReplaceHold)가 오지 않을 때의 안전 상한
+     */
+    holdForReplace(ms) {
+        this._replaceHoldUntil = Date.now() + ms;
+    }
+
+    /**
+     * 교체가 취소됐다 — 보류를 풀고 보류 키를 처리하거나(discard=false) 버린다(discard=true, 포커스 이탈).
+     * 버릴 때 키 사본은 새 필드로 새면 안 되므로 앱에 보내지 않는다.
+     * @param {boolean} discard
+     */
+    cancelReplaceHold(discard) {
+        this._replaceHoldUntil = 0;
+        if (discard) {
+            if (this._keyQueue.length > 0)
+                unimLog('KEY', `교체 취소 — 보류 키 ${this._keyQueue.length}개 버림`);
+            this._keyQueue = [];
+        } else if (!this._processingKey) {
+            this._drainKeyQueue();
+        }
+    }
+
+    /** 교체 적용이 끝났다 — 보류한 키를 친 순서대로 처리한다. */
+    releaseReplaceHold() {
+        this._replaceHoldUntil = 0;
+        if (!this._processingKey)
+            this._drainKeyQueue();
+    }
+
+    /**
+     * 교체 보류 중인가. 안전 상한을 넘겼으면 보류를 풀고 쌓인 키부터 처리한다(지금 키보다 앞).
+     * @returns {boolean}
+     * @private
+     */
+    _replaceHoldActive() {
+        if (!this._replaceHoldUntil)
+            return false;
+        if (Date.now() < this._replaceHoldUntil)
+            return true;
+        unimLog('KEY', `교체 보류 안전 상한 초과 — 보류 키 ${this._keyQueue.length}개 해제`);
+        this._replaceHoldUntil = 0;
+        if (!this._processingKey)
+            this._drainKeyQueue();
+        return false;
+    }
+
+    /**
      * 재진입으로 큐에 쌓인 키를 순차 처리
      *
      * call_sync() 중 GLib 메인 루프 재진입으로 도착한 키를
@@ -741,7 +795,8 @@ export class KeyHandler {
      * @private
      */
     _drainKeyQueue() {
-        while (this._keyQueue.length > 0) {
+        // 처리 중 새 교체가 시작되면(call_sync 중 시그널 재진입) 남은 키는 해제 때까지 둔다.
+        while (this._keyQueue.length > 0 && !this._replaceHoldActive()) {
             this._processQueuedEntry(this._keyQueue.shift());
         }
     }

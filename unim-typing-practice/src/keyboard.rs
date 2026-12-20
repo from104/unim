@@ -32,7 +32,8 @@ fn cell_label_at(rows: &LayoutRows, row: u8, col: u8) -> &str {
 use crate::practice_engine::qwerty_position;
 use crate::KeyCell;
 
-const UNIT: f32 = 46.0;
+// 자판 카드가 창 본문 폭(924px)을 채운다: 그림 폭 892px ÷ 15u.
+const UNIT: f32 = 892.0 / 15.0;
 const ROW_HEIGHT: f32 = 54.0;
 const KEY_GAP: f32 = 5.0;
 const HEAT_LEVELS: usize = 5;
@@ -257,11 +258,56 @@ fn build_cell(
         let han = if hu.is_empty() { hl.clone() } else { format!("{hl} / {hu}") };
         format!("{eng}, {han}").into()
     };
+    let (mut hl, mut hl_role) = jamo_display(&hl);
+    let (mut hu, mut hu_role) = jamo_display(&hu);
+    // 한글 쪽 라벨이 영문 쪽과 같은 기호면(숫자줄 Shift 등) 한 번만 그린다.
+    if hu == eu {
+        (hu, hu_role) = (String::new(), ROLE_NONE);
+    }
+    if hl == el {
+        (hl, hl_role) = (String::new(), ROLE_NONE);
+    }
     cell.el = el.into();
     cell.eu = eu.into();
     cell.hl = hl.into();
     cell.hu = hu.into();
+    cell.hl_role = hl_role;
+    cell.hu_role = hu_role;
     cell
+}
+
+/// 자모 역할: 키캡에서 글자를 놓는 높이를 정한다(초성은 위, 종성은 받침처럼 아래).
+pub const ROLE_NONE: i32 = 0;
+pub const ROLE_CHO: i32 = 1;
+pub const ROLE_JUNG: i32 = 2;
+pub const ROLE_JONG: i32 = 3;
+
+const COMPAT_CHO: [char; 19] = [
+    'ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ',
+];
+const COMPAT_JONG: [char; 27] = [
+    'ㄱ', 'ㄲ', 'ㄳ', 'ㄴ', 'ㄵ', 'ㄶ', 'ㄷ', 'ㄹ', 'ㄺ', 'ㄻ', 'ㄼ', 'ㄽ', 'ㄾ', 'ㄿ', 'ㅀ', 'ㅁ', 'ㅂ', 'ㅄ', 'ㅅ',
+    'ㅆ', 'ㅇ', 'ㅈ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ',
+];
+
+/// 자판 라벨 한 글자를 키캡에 그릴 글자와 자모 역할로 바꾼다.
+/// 첫가끝 자모(U+1100~)는 글꼴마다 모양이 달라 호환 자모로 바꿔 그리고, 역할은 코드 범위로 정한다.
+/// 호환 자음은 초성, 호환 모음은 중성으로 본다(세벌식 자판은 종성만 첫가끝으로 적는다).
+fn jamo_display(label: &str) -> (String, i32) {
+    let mut it = label.chars();
+    let (Some(c), None) = (it.next(), it.next()) else {
+        return (label.to_string(), ROLE_NONE);
+    };
+    let u = c as u32;
+    let conv = |table: &[char], base: u32| table.get((u - base) as usize).copied().unwrap_or(c);
+    match u {
+        0x1100..=0x1112 => (conv(&COMPAT_CHO, 0x1100).to_string(), ROLE_CHO),
+        0x1161..=0x1175 => (char::from_u32(u - 0x1161 + 0x314F).unwrap_or(c).to_string(), ROLE_JUNG),
+        0x11A8..=0x11C2 => (conv(&COMPAT_JONG, 0x11A8).to_string(), ROLE_JONG),
+        0x3131..=0x314E => (label.to_string(), ROLE_CHO),
+        0x314F..=0x3163 => (label.to_string(), ROLE_JUNG),
+        _ => (label.to_string(), ROLE_NONE),
+    }
 }
 
 #[cfg(test)]
@@ -282,6 +328,17 @@ mod tests {
         for c in &kb.cells {
             assert!(c.x + c.w <= 15.0 * UNIT);
         }
+    }
+
+    #[test]
+    fn jamo_roles_follow_code_points() {
+        assert_eq!(jamo_display("ᇂ"), ("ㅎ".to_string(), ROLE_JONG));
+        assert_eq!(jamo_display("ᆬ"), ("ㄵ".to_string(), ROLE_JONG));
+        assert_eq!(jamo_display("ㄹ"), ("ㄹ".to_string(), ROLE_CHO));
+        assert_eq!(jamo_display("ㅕ"), ("ㅕ".to_string(), ROLE_JUNG));
+        assert_eq!(jamo_display("ᄀ"), ("ㄱ".to_string(), ROLE_CHO));
+        assert_eq!(jamo_display(";"), (";".to_string(), ROLE_NONE));
+        assert_eq!(jamo_display(""), (String::new(), ROLE_NONE));
     }
 
     #[test]

@@ -5,7 +5,6 @@
 //! 팝업 DBus 시그널도 구독하여 메인 루프로 전달합니다.
 
 use std::sync::mpsc as std_mpsc;
-use std::sync::{Arc, OnceLock};
 use tokio::sync::mpsc;
 use unim::unim_log;
 
@@ -232,32 +231,29 @@ pub enum DbusResponse {
     HanjaBookmarkStates { states: Vec<bool> },
 }
 
-/// DBus 클라이언트
-pub struct DbusClient {
-    _tx: mpsc::Sender<DbusRequest>,
-}
-
-/// 팝업·교체 이벤트를 메인 루프로 보낸다. 보낸 뒤 `mio` 대기를 깨운다 — 키 이벤트가 오지
-/// 않아도 교체(상용구·자동 오타 교정)가 바로 적용된다.
+/// 팝업 이벤트 송신기. 보낸 뒤 메인 루프(mio poll)를 깨운다 — 깨우지 않으면 poll 이
+/// 다음 Wayland 이벤트까지 자고 있어 AutoTypeFix 같은 교체 신호 반영이 늦는다.
 #[derive(Clone)]
 pub struct PopupSender {
     tx: std_mpsc::Sender<PopupEvent>,
-    waker: Arc<OnceLock<mio::Waker>>,
+    waker: std::sync::Arc<mio::Waker>,
 }
 
 impl PopupSender {
-    /// `waker` 는 메인 루프가 `mio::Poll` 을 만든 뒤 채운다. 채우기 전에는 보내기만 한다.
-    pub fn new(tx: std_mpsc::Sender<PopupEvent>, waker: Arc<OnceLock<mio::Waker>>) -> Self {
+    pub fn new(tx: std_mpsc::Sender<PopupEvent>, waker: std::sync::Arc<mio::Waker>) -> Self {
         Self { tx, waker }
     }
 
     pub fn send(&self, event: PopupEvent) -> Result<(), std_mpsc::SendError<PopupEvent>> {
-        let r = self.tx.send(event);
-        if let Some(w) = self.waker.get() {
-            let _ = w.wake();
-        }
-        r
+        let result = self.tx.send(event);
+        let _ = self.waker.wake();
+        result
     }
+}
+
+/// DBus 클라이언트
+pub struct DbusClient {
+    _tx: mpsc::Sender<DbusRequest>,
 }
 
 impl DbusClient {

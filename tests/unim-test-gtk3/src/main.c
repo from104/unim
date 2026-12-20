@@ -267,6 +267,12 @@ static gboolean on_delete_surrounding(GtkIMContext *im, gint offset,
                                       gint n_chars, gpointer u) {
     (void)im; (void)u;
     UnimTestField *f = cur();
+    /* 시험 전용: delete-surrounding 을 못 하는 앱(Electron·터미널)을 흉내 낸다 — IM 이
+     * XTest BackSpace 폴백으로 가는 경로를 L3 로 돌리기 위해. */
+    if (g_getenv("UNIM_TEST_NO_DELETE_SURROUNDING")) {
+        unim_log_note("%s: delete-surrounding 거부 (UNIM_TEST_NO_DELETE_SURROUNDING)", f->id);
+        return FALSE;
+    }
     unim_log_surrounding("delete", f->committed, f->caret, offset, n_chars);
 
     /* offset 은 캐럿 기준 문자 단위. 선택과 무관하게 캐럿 기준으로 지우고
