@@ -1,4 +1,4 @@
-// UNIM TSF 설정 GUI — 사이드바 + 카드 기반 최신 트렌드 UI (Slint 1.12.1).
+// UNIM TSF 설정 GUI — 사이드바 + 카드 기반 최신 트렌드 UI (Slint 1.19.1).
 //
 // 설계 원칙:
 //  - TabWidget 폐기 → 좌측 사이드바(NavItem) + 우측 ScrollView 콘텐츠의 마스터-디테일.
@@ -313,10 +313,10 @@ component SnippetTable inherits Rectangle {
     border-radius: Tokens.radius-chip;
     clip: true;
     function reveal(i: int) {
-        if (i * root.row-h < -list.viewport-y) {
-            list.viewport-y = -i * root.row-h;
-        } else if ((i + 1) * root.row-h > -list.viewport-y + list.visible-height) {
-            list.viewport-y = list.visible-height - (i + 1) * root.row-h;
+        if (i * root.row-h < -list.content-y) {
+            list.content-y = -i * root.row-h;
+        } else if ((i + 1) * root.row-h > -list.content-y + list.visible-height) {
+            list.content-y = list.visible-height - (i + 1) * root.row-h;
         }
     }
     VerticalLayout {
@@ -658,7 +658,7 @@ export global Tr {
 }
 
 // ── 설정 항목 검색 창구 ──
-// Slint 1.12 문자열엔 substring 검색이 없어(to-lowercase 만 존재) 실제 매칭은
+// Slint 문자열엔 substring 검색이 없어(1.19 기준 starts-with·ends-with 까지) 실제 매칭은
 // Rust 가 설정하는 pure 콜백 `matches(query, title, description)` 에 위임한다.
 // SettingRow 가 자신의 제목·설명으로 이 콜백을 호출해 필터 표시 여부를 정한다.
 export global Search {
@@ -1081,12 +1081,12 @@ export component SettingsWindow inherits Window {
                     key-pressed(event) => {
                         if event.text == Key.UpArrow {
                             root.current-page = Math.max(0, root.current-page - 1);
-                            content-scroll.viewport-y = 0;
+                            content-scroll.content-y = 0;
                             accept
                         } else if event.text == Key.DownArrow {
                             // 음성 입력(10)은 지원 환경에서만 사이드바에 있다 — 없으면 상용구(9)가 끝.
                             root.current-page = Math.min(root.voice-supported ? 10 : 9, root.current-page + 1);
-                            content-scroll.viewport-y = 0;
+                            content-scroll.content-y = 0;
                             accept
                         } else {
                             reject
@@ -1110,67 +1110,67 @@ export component SettingsWindow inherits Window {
                                 label: @tr("자판");
                                 selected: root.current-page == 0;
                                 focused: root.current-page == 0 && nav-scope.has-focus;
-                                clicked => { root.current-page = 0; content-scroll.viewport-y = 0; }
+                                clicked => { root.current-page = 0; content-scroll.content-y = 0; }
                             }
                             NavItem {
                                 label: @tr("입력 동작");
                                 selected: root.current-page == 1;
                                 focused: root.current-page == 1 && nav-scope.has-focus;
-                                clicked => { root.current-page = 1; content-scroll.viewport-y = 0; }
+                                clicked => { root.current-page = 1; content-scroll.content-y = 0; }
                             }
                             NavItem {
                                 label: @tr("키·전환");
                                 selected: root.current-page == 2;
                                 focused: root.current-page == 2 && nav-scope.has-focus;
-                                clicked => { root.current-page = 2; content-scroll.viewport-y = 0; }
+                                clicked => { root.current-page = 2; content-scroll.content-y = 0; }
                             }
                             NavItem {
                                 label: @tr("접근성");
                                 selected: root.current-page == 3;
                                 focused: root.current-page == 3 && nav-scope.has-focus;
-                                clicked => { root.current-page = 3; content-scroll.viewport-y = 0; }
+                                clicked => { root.current-page = 3; content-scroll.content-y = 0; }
                             }
                             NavItem {
                                 label: @tr("오타 교정");
                                 selected: root.current-page == 4;
                                 focused: root.current-page == 4 && nav-scope.has-focus;
-                                clicked => { root.current-page = 4; content-scroll.viewport-y = 0; }
+                                clicked => { root.current-page = 4; content-scroll.content-y = 0; }
                             }
                             NavItem {
                                 label: @tr("억제 단어");
                                 selected: root.current-page == 5;
                                 focused: root.current-page == 5 && nav-scope.has-focus;
-                                clicked => { root.current-page = 5; content-scroll.viewport-y = 0; }
+                                clicked => { root.current-page = 5; content-scroll.content-y = 0; }
                             }
                             NavItem {
                                 label: @tr("자동 교정 사전");
                                 selected: root.current-page == 6;
                                 focused: root.current-page == 6 && nav-scope.has-focus;
-                                clicked => { root.current-page = 6; content-scroll.viewport-y = 0; }
+                                clicked => { root.current-page = 6; content-scroll.content-y = 0; }
                             }
                             NavItem {
                                 label: @tr("한자 사용자 사전");
                                 selected: root.current-page == 7;
                                 focused: root.current-page == 7 && nav-scope.has-focus;
-                                clicked => { root.current-page = 7; content-scroll.viewport-y = 0; }
+                                clicked => { root.current-page = 7; content-scroll.content-y = 0; }
                             }
                             NavItem {
                                 label: @tr("알림");
                                 selected: root.current-page == 8;
                                 focused: root.current-page == 8 && nav-scope.has-focus;
-                                clicked => { root.current-page = 8; content-scroll.viewport-y = 0; }
+                                clicked => { root.current-page = 8; content-scroll.content-y = 0; }
                             }
                             NavItem {
                                 label: @tr("상용구");
                                 selected: root.current-page == 9;
                                 focused: root.current-page == 9 && nav-scope.has-focus;
-                                clicked => { root.current-page = 9; content-scroll.viewport-y = 0; }
+                                clicked => { root.current-page = 9; content-scroll.content-y = 0; }
                             }
                             if root.voice-supported: NavItem {
                                 label: @tr("음성 입력");
                                 selected: root.current-page == 10;
                                 focused: root.current-page == 10 && nav-scope.has-focus;
-                                clicked => { root.current-page = 10; content-scroll.viewport-y = 0; }
+                                clicked => { root.current-page = 10; content-scroll.content-y = 0; }
                             }
                         }
                         // 스페이서 — 아래 [도움말] 을 사이드바 바닥에 고정한다.
@@ -3320,7 +3320,7 @@ export component SettingsWindow inherits Window {
                         clicked => {
                             root.wizard-back();
                             // 위치 보존: 페이지 전환 시 스크롤 잔존 방지(긴 페이지 대비).
-                            wiz-scroll.viewport-y = 0;
+                            wiz-scroll.content-y = 0;
                         }
                     }
                     Rectangle { horizontal-stretch: 1; }
@@ -3337,7 +3337,7 @@ export component SettingsWindow inherits Window {
                                 root.wizard-finish();
                             } else {
                                 root.wizard-next();
-                                wiz-scroll.viewport-y = 0;
+                                wiz-scroll.content-y = 0;
                             }
                         }
                     }
@@ -3469,8 +3469,8 @@ export component SettingsWindow inherits Window {
                         vertical-stretch: 1;
                         min-height: 64px;
                         preferred-height: vdlg-body.preferred-height;
-                        viewport-width: self.visible-width;
-                        viewport-height: vdlg-body.preferred-height;
+                        content-width: self.visible-width;
+                        content-height: vdlg-body.preferred-height;
                         vdlg-body := Text {
                             width: vdlg-sv.visible-width;
                             text: root.voice-dialog-text;
@@ -3576,7 +3576,7 @@ export component SnippetAddWindow inherits Window {
     callback overwrite();
     callback cancel-confirm();
     callback edited();
-    callback close();
+    callback close-window();
     public function focus-abbr() { abbr-edit.focus(); }
     public function focus-text() { text-edit.focus(); }
 
@@ -3586,7 +3586,7 @@ export component SnippetAddWindow inherits Window {
                 if (root.confirm-overwrite) {
                     root.cancel-confirm();
                 } else {
-                    root.close();
+                    root.close-window();
                 }
                 accept
             } else if (event.text == Key.Return && event.modifiers.control) {
@@ -3653,7 +3653,7 @@ export component SnippetAddWindow inherits Window {
                 alignment: end;
                 if !root.confirm-overwrite: Button {
                     text: @tr("취소");
-                    clicked => { root.close(); }
+                    clicked => { root.close-window(); }
                 }
                 if !root.confirm-overwrite: Button {
                     text: @tr("저장");

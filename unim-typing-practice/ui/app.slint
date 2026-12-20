@@ -768,12 +768,12 @@ export component AppWindow inherits Window {
     public function scroll-to-line(idx: int) {
         // 지금 줄과 다음 줄이 함께 보이도록 맞춘다. 첫 배치 전(보이는 높이 0)에는 건드리지 않는다.
         if (idx >= 0 && target-scroll.visible-height > 0) {
-            if (idx * 46px < -target-scroll.viewport-y) {
-                target-scroll.viewport-y = -idx * 46px;
-            } else if (Math.min(idx + 2, lines.length) * 46px + 28px > -target-scroll.viewport-y + target-scroll.visible-height) {
-                target-scroll.viewport-y = -(Math.min(idx + 2, lines.length) * 46px + 28px - target-scroll.visible-height);
+            if (idx * 46px < -target-scroll.content-y) {
+                target-scroll.content-y = -idx * 46px;
+            } else if (Math.min(idx + 2, lines.length) * 46px + 28px > -target-scroll.content-y + target-scroll.visible-height) {
+                target-scroll.content-y = -(Math.min(idx + 2, lines.length) * 46px + 28px - target-scroll.visible-height);
             }
-            target-scroll.viewport-y = Math.clamp(target-scroll.viewport-y, Math.min(0px, target-scroll.visible-height - target-scroll.viewport-height), 0px);
+            target-scroll.content-y = Math.clamp(target-scroll.content-y, Math.min(0px, target-scroll.visible-height - target-scroll.content-height), 0px);
         }
     }
 
@@ -1024,7 +1024,7 @@ export component AppWindow inherits Window {
                             vertical-stretch: 1;
                             clip: true;
                             target-scroll := ScrollView {
-                                viewport-height: lines.length * 46px + 28px;
+                                content-height: lines.length * 46px + 28px;
                                 VerticalLayout {
                                     padding-top: 14px;
                                     padding-bottom: 14px;
@@ -1410,7 +1410,7 @@ export component AppWindow inherits Window {
                 }
             }
             ScrollView {
-                viewport-height: corpora.length * 36px + 12px;
+                content-height: corpora.length * 36px + 12px;
                 VerticalLayout {
                     padding: 6px;
                     for c[i] in corpora: Rectangle {

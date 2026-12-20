@@ -20,6 +20,8 @@ tray = ["dep:ksni"]
 # Core
 unim = { path = ".." }
 unim-dbus = { path = "../unim-dbus" }
+# 마이크 목록(pactl 읽기·모니터 소스 빼기)을 음성 서비스와 같은 코드로 읽는다. 의존성 없는 기능이다.
+unim-asr = { path = "../unim-asr", features = ["capture"] }
 
 # System tray (StatusNotifierItem) — feature "tray" 로 게이트.
 # default-features = false 필수: ksni 의 default 는 tokio 백엔드(zbus/tokio)인데,

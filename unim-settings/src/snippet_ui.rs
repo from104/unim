@@ -1032,7 +1032,7 @@ pub(crate) fn run_add_window() -> Result<(), Box<dyn std::error::Error>> {
     }
     {
         let w = ui.as_weak();
-        ui.on_close(move || {
+        ui.on_close_window(move || {
             let _ = w.unwrap().hide();
         });
     }
