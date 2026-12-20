@@ -84,5 +84,7 @@
 - 가상 백스페이스로 지우는 경로(GNOME 확장, XIM, GTK 폴백, Konsole)는 코드포인트마다 한 번 지운다. 결합 문자열(ZWJ 이모지, 국기)이 낀 되돌리기는 어긋날 수 있다.
 - `exclude_apps` 는 XIM(`xim-win-…`)·순수 Wayland(`unim-wayland`) 에서 앱 이름을 알 수 없어 맞지 않는다.
 - Windows TSF 는 상용구가 하나라도 등록돼 있으면 영문 모드 글자 키를 IME 가 소비한다(ATF 순방향을 꺼도). 비BMP 글자가 든 교체와 3000자 넘는 교체는 거부한다.
+- Windows TSF 는 지우기 전에 커서 앞 문서를 읽어 지울 글과 대조한다. TSF 로 문서를 읽을 수 없는 칸(WinForms·Win32 EDIT 등 CUAS 칸, 읽으면 늘 빈 글이 온다)에서는 대조가 맞지 않아 확장하지 않는다. 엉뚱한 글이 지워지지 않도록 일부러 대조 없는 교체를 하지 않는다. 쳐 둔 약어와 트리거는 그대로 남는다.
+- Windows 메모장처럼 합성 입력의 글자 키를 TSF 로 되돌려 보내지 않는 앱에서도, 합성 Backspace 가 모두 돌아온 뒤의 Backspace 는 사용자 키로 처리한다(확장 직후 Shift+Backspace 되돌리기).
 - Windows 11 메모장은 Ctrl+Alt+S 를 자기 단축키(모두 저장)로 TSF 보다 먼저 처리한다. 메모장은 `OnTestKeyDown` 을 부르지 않고 이 조합은 `OnKeyDown` 에도 오지 않아 IME 가 가로챌 수 없다. 그래서 등록 단축키 기본값을 Ctrl+Shift+F8 로 정했다(Ctrl+Alt 는 Windows 에서 AltGr 과도 겹친다). 다른 앱 단축키와 겹치면 `snippet.register_keys` 를 바꾼다.
 - 경계를 모르는 상태(포커스 이동·Reset 뒤 surrounding 을 주지 않는 프런트)에서는 공백·Enter 를 치기 전까지 첫 낱말을 확장하지 않는다.

@@ -554,3 +554,14 @@ fn reset_during_composition_forgets_pre_key_boundary() {
     }
     assert!(e.take_snippet_replacement().is_none());
 }
+
+#[test]
+fn undo_after_tsf_style_expand_at_field_start() {
+    use KeyCode::*;
+    let c = Config::default();
+    let mut e = engine(InputCategory::Korean, &[("학교", "학교에 다녀오겠습니다.")]);
+    e.reset();
+    press_tsf_style(&mut e, &c, "", &[G, K, R, R, Y, Period, Period]).expect("확장");
+    let r = e.press_key(Backspace, shift(), &c);
+    assert!(r.consumed, "되돌리기 소비");
+}
