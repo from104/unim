@@ -43,7 +43,7 @@ use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::{
     zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1,
 };
 
-use crate::dbus_client::{DbusRequest, DbusResponse};
+use crate::dbus_client::{DbusRequest, DbusResponse, PopupEvent};
 use crate::keymap::KeymapHandler;
 use crate::repeat::{PressState, RepeatInfo, RepeatTimer};
 
@@ -53,6 +53,9 @@ const V1_PREEDIT_STYLE_UNDERLINE: u32 = 5;
 /// Wayland 애플리케이션 전체 상태
 /// `commit_tail` 상한(글자). 교체가 지우는 글자는 한 낱말 안이라 이 정도면 넉넉하다.
 const COMMIT_TAIL_MAX: usize = 64;
+
+/// 교체가 예상되는 응답 뒤 AutoTypeFix 시그널을 기다리는 상한.
+const REPLACE_SIGNAL_WAIT: std::time::Duration = std::time::Duration::from_millis(20);
 
 /// `tail` 끝 `chars` 글자의 UTF-8 바이트 수를 돌려주고 그만큼 뗀다. 꼬리가 모자라면
 /// (지울 글자 일부가 우리 확정문이 아님) `None` 이고 꼬리를 비운다.
@@ -144,6 +147,8 @@ pub struct AppState {
     // DBus 통신
     dbus_tx: mpsc::Sender<DbusRequest>,
     context_path: String,
+    /// 데몬 신호 수신단(`attach_popup_rx` 로 연결). 키 처리 전후에도 이 큐를 비워 순서를 맞춘다.
+    popup_rx: Option<std_mpsc::Receiver<PopupEvent>>,
     /// v1 에서 마지막으로 엔진에 보낸 목적·surrounding. KWin 은 키마다 같은 값을
     /// 두세 번씩 보내므로 같은 값은 다시 보내지 않는다. 활성화·비활성화 때 비운다.
     v1_sent_purpose: Option<u32>,
@@ -192,6 +197,7 @@ impl AppState {
 
             dbus_tx,
             context_path,
+            popup_rx: None,
             v1_sent_purpose: None,
             v1_sent_surrounding: None,
             commit_tail: std::cell::RefCell::new(String::new()),
@@ -262,6 +268,9 @@ impl AppState {
 
         /* 한자 키도 엔진이 ProcessKey로 처리 */
 
+        // 앞 키가 낸 교체 신호가 큐에 있으면 이 키를 데몬에 보내기 전에 적용한다(순서 보장).
+        self.drain_popup_events(None);
+
         // DBus 동기 호출
         let (response_tx, response_rx) = std_mpsc::channel();
         if self
@@ -290,6 +299,11 @@ impl AppState {
             }) => {
                 if consumed {
                     self.apply_input_result(&commit, &preedit);
+                    // 교체 프레임(끌어오기·ATF·한자 단어)은 commit·preedit 이 모두 빈 채 소비로 온다.
+                    // 신호가 아직 큐에 안 닿았을 수 있어 짧게 기다려 다음 키보다 먼저 적용한다.
+                    if commit.is_empty() && preedit.is_empty() {
+                        self.drain_popup_events(Some(REPLACE_SIGNAL_WAIT));
+                    }
                     true
                 } else {
                     // 확정이 딸린 미소비 키(조합 중 Enter·Ctrl+C 등)는 확정을 먼저 보낸다 —
@@ -397,8 +411,73 @@ impl AppState {
         self.im_done();
     }
 
+    pub fn attach_popup_rx(&mut self, rx: std_mpsc::Receiver<PopupEvent>) {
+        self.popup_rx = Some(rx);
+    }
+
+    /// 데몬 신호 큐를 비우며 처리한다. `wait` 가 있으면 AutoTypeFix 하나가 올 때까지 그 시간만큼
+    /// 기다린다(도착하면 적용하고 남은 것을 마저 비운다). 팝업 표시류는 standalone 모드라 무시한다.
+    ///
+    /// 데몬은 교체 시그널을 ProcessKey 응답보다 먼저 보내지만, 수신 태스크가 응답 전달 태스크와
+    /// 따로 돌아 이쪽에서는 응답이 먼저 보일 수 있다. 그래서 키를 보내기 전에 비우고, 교체가 예상되는
+    /// 응답 뒤에는 짧게 기다려 다음 키가 낡은 교체 앞서 처리되지 않게 한다.
+    pub(crate) fn drain_popup_events(&mut self, wait: Option<std::time::Duration>) {
+        // 대기는 마감 시각으로 센다. 무관한 이벤트가 먼저 와도 남은 시간만 기다린다.
+        let mut deadline = wait.map(|d| std::time::Instant::now() + d);
+        loop {
+            let event = {
+                let Some(rx) = self.popup_rx.as_ref() else {
+                    return;
+                };
+                match deadline {
+                    Some(end) => {
+                        let left = end.saturating_duration_since(std::time::Instant::now());
+                        match rx.recv_timeout(left) {
+                            Ok(e) => e,
+                            Err(_) => return,
+                        }
+                    }
+                    None => match rx.try_recv() {
+                        Ok(e) => e,
+                        Err(_) => return,
+                    },
+                }
+            };
+            if let PopupEvent::AutoTypeFix {
+                delete_chars,
+                commit_text,
+                preedit_text,
+            } = event
+            {
+                unim_log!(
+                    "WAYLAND",
+                    "AutoTypeFix 적용: delete={}, commit={}자, preedit={}자",
+                    delete_chars,
+                    commit_text.chars().count(),
+                    preedit_text.chars().count()
+                );
+                self.apply_auto_typefix(delete_chars, &commit_text, &preedit_text);
+                // 기다리던 교체가 왔다. 나머지는 기다리지 않고 비운다.
+                deadline = None;
+            }
+        }
+    }
+
     /// AutoTypeFix 교정 적용 (delete_surrounding_text + commit + preedit)
     pub fn apply_auto_typefix(&mut self, delete_chars: u32, commit_text: &str, preedit_text: &str) {
+        // 비활성이거나 민감 칸(Password/Pin)이면 적용하지 않는다. 신호가 늦게 도착해 다른
+        // 입력란이나 비밀번호 칸에 삭제·삽입하는 것을 막는다.
+        let sensitive = self.sent_content_purpose == unim::config::ContentPurpose::Password as u32
+            || self.sent_content_purpose == unim::config::ContentPurpose::Pin as u32;
+        if !self.current_active || sensitive {
+            unim_log!(
+                "WAYLAND",
+                "AutoTypeFix 폐기: active={}, sensitive={}",
+                self.current_active,
+                sensitive
+            );
+            return;
+        }
         if self.has_im() {
             if delete_chars > 0 {
                 // 한자 교체 판별자 — 휴리스틱보다 **먼저** 본다.
@@ -521,6 +600,10 @@ impl AppState {
     pub(crate) fn on_deactivate(&mut self) {
         self.handle_deactivate();
         self.clear_commit_tail();
+        // 비활성화 전에 낳은 대기 중 교체 신호는 새 입력란에 적용되면 안 된다.
+        if let Some(rx) = self.popup_rx.as_ref() {
+            while rx.try_recv().is_ok() {}
+        }
         self.grab_active = false;
         self.current_active = false;
         // 비활성 사이클의 잔여 목적은 폐기(다음 활성화에서 새로 판정).

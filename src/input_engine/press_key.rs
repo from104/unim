@@ -550,6 +550,8 @@ impl InputEngine {
         // Enter 처리 - 조합 커밋 후 키 통과
         if keycode == KeyCode::Enter {
             self.finalize_chord_buffer();
+            // 낱말 경계: 조합이 없어도 알린다(홀로 쌍초성 풀어쓰기의 앞 글자 판정).
+            self.korean_context.note_word_boundary();
             if self.korean_context.is_composing() {
                 self.flush_preedit();
                 unim_log!("ENGINE", "Enter -> 조합 커밋 후 키 통과");
@@ -561,6 +563,8 @@ impl InputEngine {
         // Tab 처리 - 조합 커밋 후 키 통과
         if keycode == KeyCode::Tab {
             self.finalize_chord_buffer();
+            // 낱말 경계: 조합이 없어도 알린다(홀로 쌍초성 풀어쓰기의 앞 글자 판정).
+            self.korean_context.note_word_boundary();
             if self.korean_context.is_composing() {
                 self.flush_preedit();
                 unim_log!("ENGINE", "Tab -> 조합 커밋 후 키 통과");
@@ -573,6 +577,7 @@ impl InputEngine {
         if keycode == KeyCode::Escape {
             // chord 버퍼 폐기 (Escape는 입력 취소 의미)
             self.chord_buffer.clear();
+            self.korean_context.note_word_boundary();
             if self.korean_context.is_composing() {
                 self.flush_preedit();
                 unim_log!("ENGINE", "Escape -> 조합 커밋 후 키 통과");
@@ -595,6 +600,7 @@ impl InputEngine {
                     self.flush_preedit();
                 }
             }
+            self.korean_context.note_word_boundary();
             self.commit_buffer.push(' ');
             return InputResult::committed();
         }
@@ -637,6 +643,7 @@ impl InputEngine {
                             );
                             self.flush_preedit();
                             self.commit_buffer.push_str(&alt.fallback);
+                            self.korean_context.note_text_committed();
                             return InputResult::committed();
                         }
                         let normal = self.keyboard_map.as_ref().and_then(|m| m.get(&c).copied());
@@ -663,6 +670,7 @@ impl InputEngine {
                         self.finalize_chord_buffer();
                         self.flush_preedit();
                         self.commit_buffer.push(ch_to_commit);
+                        self.korean_context.note_text_committed();
                         return InputResult::committed();
                     }
 
@@ -833,6 +841,8 @@ impl InputEngine {
                 self.finalize_chord_buffer();
                 self.flush_preedit();
                 self.commit_buffer.push(c);
+                // 조합기를 거치지 않은 글자(기호·숫자)도 낱말 안 글자로 센다.
+                self.korean_context.note_text_committed();
                 return InputResult::committed();
             }
         }
@@ -864,6 +874,7 @@ impl InputEngine {
         // 영문 모드에서도 같은 전략으로 통일한다.
         if keycode == KeyCode::Space {
             self.commit_buffer.push(' ');
+            self.korean_context.note_word_boundary();
             return InputResult::committed();
         }
 
@@ -886,6 +897,8 @@ impl InputEngine {
 
         if let Some(c) = ch {
             self.commit_buffer.push(c);
+            // 영문 글자 뒤에 한글로 바꿔 친 쌍초성은 낱말 안 글자다(홀로 쌍초성 풀어쓰기 판정).
+            self.korean_context.note_text_committed();
             return InputResult::committed();
         }
 

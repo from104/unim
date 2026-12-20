@@ -2660,6 +2660,11 @@ fn run_engine_worker(
                                         let full_word = engine.preedit_str().to_string();
                                         // replay에서 발생한 commit은 무시 (전체가 라이브 조합 preedit)
                                         engine.clear_commit();
+                                        // 되돌리기는 화면에 실제로 만든 단어를 지운다. 재생이 시뮬레이터와
+                                        // 다르게 조합할 수 있다(순아래 모음 끌어오기 등).
+                                        if let Some(u) = undo_states.get_mut(&context_id) {
+                                            u.corrected = full_word.clone();
+                                        }
                                         (String::new(), full_word)
                                     } else {
                                         // replay 키(마지막 음절)를 엔진에 밀어넣기

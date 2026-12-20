@@ -2201,17 +2201,13 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
             }
         }
         ConfigKey::KoreanVowelPullStretchCancel => {
-            let enabled: bool = value
-                .parse()
-                .map_err(|_| "Invalid value, use true/false".to_string())?;
+            let enabled = parse_bool_value(value)?;
             config.engine.korean.vowel_pull.stretch_cancel = enabled;
             let status = if enabled { "활성화" } else { "비활성화" };
             println!("korean.vowel_pull.stretch_cancel: {status}");
         }
         ConfigKey::KoreanVowelPullUnpackLoneOnSpace => {
-            let enabled: bool = value
-                .parse()
-                .map_err(|_| "Invalid value, use true/false".to_string())?;
+            let enabled = parse_bool_value(value)?;
             config.engine.korean.vowel_pull.unpack_lone_on_space = enabled;
             let status = if enabled { "활성화" } else { "비활성화" };
             println!("korean.vowel_pull.unpack_lone_on_space: {status}");

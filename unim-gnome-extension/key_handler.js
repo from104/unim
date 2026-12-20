@@ -747,6 +747,22 @@ export class KeyHandler {
         this._replaceHoldUntil = Date.now() + ms;
     }
 
+    /**
+     * 교체가 취소됐다 — 보류를 풀고 보류 키를 처리하거나(discard=false) 버린다(discard=true, 포커스 이탈).
+     * 버릴 때 키 사본은 새 필드로 새면 안 되므로 앱에 보내지 않는다.
+     * @param {boolean} discard
+     */
+    cancelReplaceHold(discard) {
+        this._replaceHoldUntil = 0;
+        if (discard) {
+            if (this._keyQueue.length > 0)
+                unimLog('KEY', `교체 취소 — 보류 키 ${this._keyQueue.length}개 버림`);
+            this._keyQueue = [];
+        } else if (!this._processingKey) {
+            this._drainKeyQueue();
+        }
+    }
+
     /** 교체 적용이 끝났다 — 보류한 키를 친 순서대로 처리한다. */
     releaseReplaceHold() {
         this._replaceHoldUntil = 0;

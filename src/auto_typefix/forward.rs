@@ -240,6 +240,18 @@ fn check_forward_outcome_impl<S: std::ops::DerefMut<Target = KoreanSimulator>>(
             .map(|e| (e.keycode, e.modifier))
             .collect();
 
+        // 재생 키만으로 마지막 글자가 다시 나와야 한다. 앞 음절을 고치는 규칙(순아래 모음
+        // 끌어오기: gkrryy = 하꾜)은 키열을 앞뒤로 나누면 같은 글자가 나오지 않는다(rryy = 꾜ㅛ).
+        // 그때는 지금 교정하지 않고 낱말 경계(전체 확정)에 맡긴다.
+        let replay_ascii: String = entries[last_syllable_start..]
+            .iter()
+            .filter_map(|e| e.keycode.to_char_for_layout(english_layout, e.modifier.shift))
+            .collect();
+        let last: String = conv_chars[conv_chars.len() - 1..].iter().collect();
+        if sim.convert(&replay_ascii) != last {
+            return AtfOutcome::NoMatch;
+        }
+
         (commit_only, replay)
     } else {
         (converted.clone(), Vec::new())

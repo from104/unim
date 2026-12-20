@@ -109,6 +109,13 @@ pub(crate) fn resolve_context_alt_jamo(
 /// 폴백이 발생하면 stderr에 원인을 기록하되, 엔진 시작은 계속한다.
 ///
 /// 레지스트리를 주입받는다 — 엔진 구성 한 번에 사용자 자판 폴더를 한 번만 스캔하려는 것.
+/// 설정(자판·활성 규칙 세트)대로 만든 컨텍스트에서 모음 끌어오기가 켜지는지 알려 준다.
+/// 설정 화면이 끌어오기 항목을 보일지 정하는 데 쓴다(규칙 세트를 끄면 대상이 사라진다).
+pub fn vowel_pull_active_for(config: &Config) -> bool {
+    let registry = crate::keystroke::profile::ProfileRegistry::new();
+    build_korean_context(&registry, config, ComposerType::TwoBul).vowel_pull_enabled()
+}
+
 pub(crate) fn build_korean_context(
     registry: &crate::keystroke::profile::ProfileRegistry,
     config: &Config,

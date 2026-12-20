@@ -684,7 +684,11 @@ fn push_moachigi_to_ui(ui: &SettingsWindow, cfg: &Config, profile: Option<&Layou
     // bidirectional_combine 은 chord 활성과 독립 — GTK 표시 규칙(OPT-IN, None→OFF)과 동일.
     ui.set_moachigi_bidirectional(cfg.engine.korean.bidirectional_combine.unwrap_or(false));
     // 끌어오기(vowel pull) — 자판이 supports_vowel_pull 일 때만 스위치 노출.
-    ui.set_vowel_pull_supported(profile.map(|p| p.vowel_pull_enabled()).unwrap_or(false));
+    // 규칙 세트를 끄면 대상이 사라지므로 엔진과 같은 방식으로 최종 조합에서 판정한다.
+    ui.set_vowel_pull_supported(
+        profile.map(|p| p.vowel_pull_enabled()).unwrap_or(false)
+            && unim::input_engine::vowel_pull_active_for(cfg),
+    );
     ui.set_vowel_pull_stretch_cancel(cfg.engine.korean.vowel_pull.stretch_cancel);
     ui.set_vowel_pull_unpack_lone_on_space(cfg.engine.korean.vowel_pull.unpack_lone_on_space);
 }
@@ -1749,6 +1753,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // 현재 자판의 캐시도 동기화 — 자판 전환 시 본 상태가 보존된다.
             cfg.engine.korean.cache_active_rule_sets();
             persist_and_report(&ui, &cfg, "rule_set_toggled", tr.get_applied());
+            // 끌어오기 대상은 활성 규칙 세트에 달려 있다.
+            ui.set_vowel_pull_supported(unim::input_engine::vowel_pull_active_for(&cfg));
             item.active = on;
             rule_model.set_row_data(idx as usize, item);
         });

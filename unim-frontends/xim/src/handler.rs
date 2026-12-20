@@ -166,9 +166,15 @@ pub struct UnimHandler {
     held_keys: Vec<KeyPressEvent>,
     /// 정지로 포기한 체인의, 이미 주입돼 아직 돌아오지 않은 자가 BS. 돌아오면 사용자 ⌫ 로
     /// 엔진에 넣지 않고 흡수한다. 값은 그 BS 가 체인의 마지막(N+1번째, 앱에 안 보냄)인지.
-    stale_self_bs: Option<bool>,
+    stale_self_bs: Option<(std::time::Instant, String)>,
     /// 교체 체인을 시작한 시각. BS 가 끝내 돌아오지 않으면 일정 시간 뒤 포기하고 보류 키를 푼다.
     autofix_started: Option<std::time::Instant>,
+    /// 자가 BS 주입을 사용자의 물리 BackSpace 가 떼질 때까지 미루는 중인가. 교체 신호는 ⌫ 되돌리기
+    /// 때 그 키가 아직 눌린 동안 도착하는데, 눌린 키와 같은 키코드의 XTest press 는 X 서버가
+    /// 버린다. 메인 루프 유휴 틱이 뗌을 확인해 주입한다(GTK 모듈의 `autofix_inject_bs_cb` 와 같다).
+    bs_inject_waiting: bool,
+    /// 뗌 확인 횟수. [`Self::BS_RELEASE_MAX_TRIES`] 를 넘으면 눌린 채로 주입한다.
+    bs_inject_tries: u32,
     /// 확정과 함께 앱으로도 가야 하는 키(대표적으로 조합 중 Enter)를 XTest 로
     /// 재주입할 때, 되돌아온 그 키를 알아보기 위한 1회용 표시.
     /// 없으면 재주입 → 또 확정 판정 → 재주입 … 으로 돌 수 있다.
@@ -265,6 +271,8 @@ impl UnimHandler {
             held_keys: Vec::new(),
             stale_self_bs: None,
             autofix_started: None,
+            bs_inject_waiting: false,
+            bs_inject_tries: 0,
             replayed_key: None,
             autofix_commit_guard: false,
             pending_skip_commit: None,
@@ -683,6 +691,7 @@ impl UnimHandler {
                         self.autofix_context_path = None;
                     }
 
+                    self.stale_self_bs = None;
                     self.autofix_context_path = self.last_focused_context_path.clone();
                     self.autofix_started = Some(std::time::Instant::now());
 
@@ -694,9 +703,8 @@ impl UnimHandler {
                     // 첫 BS 1개만 주입한다. 나머지는 직전 BS 의 ForwardEvent 가 앱으로
                     // 되돌아간 뒤 메인 루프에서 하나씩(`self_backspace_inject_next` 문서).
                     self.self_backspace_inject_next = false;
-                    if !self.inject_self_backspace() {
-                        self.abandon_autofix();
-                    }
+                    self.bs_inject_tries = 0;
+                    self.inject_or_wait();
                 } else {
                     unim_log!("XIM_HANDLER", "AutoTypeFix: 활성 IC 없음, 무시");
                 }
@@ -786,7 +794,9 @@ impl UnimHandler {
     ///
     /// 키코드는 매번 서버에서 새로 읽는다([`fresh_backspace_keycode`]). 찾지 못하면
     /// 주입하지 않고 `false` — 키코드 0 으로 XTestFakeInput 을 보내면 BadValue 다.
-    fn inject_self_backspace(&self) -> bool {
+    ///
+    /// 사용자의 물리 BackSpace 가 눌려 있으면 주입하지 않고 `None` 을 돌려준다(뗌을 기다린다).
+    fn inject_self_backspace(&mut self) -> Option<bool> {
         unsafe {
             let bs_keycode = fresh_backspace_keycode(self.display);
             let cached = x11::xlib::XKeysymToKeycode(self.display, 0xff08);
@@ -800,13 +810,47 @@ impl UnimHandler {
             }
             if bs_keycode == 0 {
                 unim_log!("XIM_HANDLER", "BackSpace 키코드 없음 — 자가 주입 생략");
-                return false;
+                return Some(false);
+            }
+            let mut keys = [0 as std::os::raw::c_char; 32];
+            x11::xlib::XQueryKeymap(self.display, keys.as_mut_ptr());
+            let down = (keys[bs_keycode as usize / 8] as u8) & (1 << (bs_keycode % 8)) != 0;
+            if down && self.bs_inject_tries < Self::BS_RELEASE_MAX_TRIES {
+                self.bs_inject_tries += 1;
+                return None;
+            }
+            if self.bs_inject_tries > 0 {
+                unim_log!(
+                    "XIM_HANDLER",
+                    "자가 BackSpace 주입: 뗌 대기 {}회 (눌림 잔존={})",
+                    self.bs_inject_tries,
+                    down
+                );
+            }
+            if down {
+                // 눌린 채 만료됐다. 같은 키의 press 는 X 서버가 버리므로 먼저 release 를 넣는다.
+                x11::xtest::XTestFakeKeyEvent(self.display, bs_keycode as u32, 0, 0);
             }
             x11::xtest::XTestFakeKeyEvent(self.display, bs_keycode as u32, 1, 0);
             x11::xtest::XTestFakeKeyEvent(self.display, bs_keycode as u32, 0, 0);
             x11::xlib::XFlush(self.display);
         }
-        true
+        Some(true)
+    }
+
+    /// 뗌 확인 최대 횟수. 틱 간격(10ms)으로 0.5초이며 정지 판정(1.5초)보다 짧다.
+    const BS_RELEASE_MAX_TRIES: u32 = 50;
+
+    /// 포기한 체인의 늦은 자가 BS 를 흡수하는 유효 시간.
+    const STALE_SELF_BS_TTL: std::time::Duration = std::time::Duration::from_secs(1);
+
+    /// 자가 BS 를 주입하거나, 사용자 BackSpace 가 눌려 있으면 틱으로 미룬다. 주입 실패면 교체를 포기한다.
+    fn inject_or_wait(&mut self) {
+        match self.inject_self_backspace() {
+            Some(true) => self.bs_inject_waiting = false,
+            Some(false) => self.abandon_autofix(),
+            None => self.bs_inject_waiting = true,
+        }
     }
 
     /// 자가 주입이 불가능할 때 진행 중인 AutoTypeFix 상태를 버린다(교정 포기, 원문 유지).
@@ -814,18 +858,45 @@ impl UnimHandler {
         self.deferred_autofix = None;
         self.self_backspace_pending = 0;
         self.self_backspace_inject_next = false;
+        self.bs_inject_waiting = false;
         self.autofix_context_path = None;
         self.drop_held_keys("교체 포기");
+    }
+
+    /// 교체 체인이 진행 중(보류 키 포함)인가.
+    fn chain_active(&self) -> bool {
+        self.self_backspace_pending > 0 || self.deferred_autofix.is_some() || !self.held_keys.is_empty()
+    }
+
+    /// 체인의 IC 가 포커스를 잃거나 파괴·리셋될 때 체인을 버린다. 이미 보낸 자가 BS 의 늦은 도착은
+    /// 흡수하도록 표시하고 보류 키는 버린다. 엔진 Reset 은 호출한 경로가 따로 한다.
+    fn drop_chain(&mut self) {
+        let in_flight = self.self_backspace_pending > 0
+            && !self.self_backspace_inject_next
+            && !self.bs_inject_waiting;
+        let path = self
+            .autofix_context_path
+            .clone()
+            .or_else(|| self.last_focused_context_path.clone());
+        self.stale_self_bs = in_flight
+            .then(|| path.map(|p| (std::time::Instant::now(), p)))
+            .flatten();
+        self.abandon_autofix();
+    }
+
+    /// 이 IC 가 체인의 IC 인가(체인 경로를 모르면 보류 중인 키가 있는 체인으로 본다).
+    fn is_chain_ic(&self, context_path: &str) -> bool {
+        self.autofix_context_path
+            .as_deref()
+            .is_none_or(|p| p == context_path)
     }
 
     /// 체인이 멈췄다(앱이 오래 바쁘거나 BS 가 사라짐). 체인을 버리고 엔진을 Reset 해 끌어오기
     /// run 을 끊고, 아직 돌아오지 않은 자가 BS 는 돌아올 때 흡수한다. 보류 키는 버린다 —
     /// 교체가 반쯤 적용된 문서에 그 키를 넣으면 엉뚱한 글이 된다.
     fn stall_abandon(&mut self) {
-        let in_flight = self.self_backspace_pending > 0 && !self.self_backspace_inject_next;
-        self.stale_self_bs = in_flight.then_some(self.self_backspace_pending == 1);
         let path = self.autofix_context_path.clone();
-        self.abandon_autofix();
+        self.drop_chain();
         if let Some(path) = path {
             let _ = self
                 .dbus_tx
@@ -920,6 +991,9 @@ impl UnimHandler {
 
     /// 메인 루프 유휴 틱: 멈춘 교체 체인을 포기하고 보류 키를 푼다.
     pub fn tick(&mut self) {
+        if self.bs_inject_waiting {
+            self.inject_or_wait();
+        }
         if self
             .autofix_started
             .is_some_and(|t| t.elapsed() > Self::AUTOFIX_STALL)
@@ -948,9 +1022,8 @@ impl UnimHandler {
                 if let Ok(cookie) = server.conn().get_input_focus() {
                     let _ = cookie.reply();
                 }
-                if !self.inject_self_backspace() {
-                    self.abandon_autofix();
-                }
+                self.bs_inject_tries = 0;
+                self.inject_or_wait();
             }
             return;
         }
@@ -1114,6 +1187,12 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
             user_ic.ic.input_context_id()
         );
 
+        // 체인 IC 가 파괴되면 체인을 버린다(다른 IC 의 체인은 건드리지 않는다).
+        if self.chain_active() && self.is_chain_ic(&user_ic.user_data.context_path) {
+            unim_log!("XIM_HANDLER", "IC 삭제: 교체 체인 폐기");
+            self.drop_chain();
+        }
+
         // DBus 컨텍스트 파괴
         let _ = self.dbus_tx.blocking_send(DbusRequest::DestroyContext {
             context_path: user_ic.user_data.context_path.clone(),
@@ -1136,6 +1215,12 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
         unim_log!("XIM_HANDLER", "reset 호출");
 
         let preedit = user_ic.user_data.preedit_cache.clone();
+
+        // 체인 IC 의 리셋이면 체인을 버린다. 교체 중 앱이 호출하는 리셋이 아니라면 그대로 둔다.
+        if self.chain_active() && self.is_chain_ic(&user_ic.user_data.context_path) {
+            unim_log!("XIM_HANDLER", "reset: 교체 체인 폐기");
+            self.drop_chain();
+        }
 
         // 이 문자열은 아래에서 ResetIcReply 로 동기 반환되고, 클라이언트가 조합이
         // 시작된 자리에 커밋한다. 곧이어 보내는 Reset 때문에 데몬이 같은 글자를
@@ -1194,17 +1279,15 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
         unim_log!("XIM_HANDLER", "focus_out 호출");
 
         // AutoTypeFix 진행 중이면 폐기 (포커스 변경 시 BS가 잘못된 창에 갈 수 있음)
-        if self.deferred_autofix.is_some() || self.self_backspace_pending > 0 {
+        if self.chain_active() {
             unim_log!(
                 "XIM_HANDLER",
-                "focus_out: AutoTypeFix 진행 중 폐기 (pending_bs={}, deferred={:?})",
+                "focus_out: AutoTypeFix 진행 중 폐기 (pending_bs={}, deferred={:?}, 보류 키={})",
                 self.self_backspace_pending,
-                self.deferred_autofix.is_some()
+                self.deferred_autofix.is_some(),
+                self.held_keys.len()
             );
-            self.self_backspace_pending = 0;
-            self.self_backspace_inject_next = false;
-            self.deferred_autofix = None;
-            self.autofix_context_path = None;
+            self.drop_chain();
         }
 
         // 로컬 preedit_cache로 즉시 커밋 (DBus 라운드트립 없이)
@@ -1430,12 +1513,16 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
         // KeyPress/KeyRelease 쌍 모두 통과시키되, 카운터는 KeyPress에서만 감소.
         let bs_keysym = unsafe { x11::xlib::XKeycodeToKeysym(self.display, xev.detail, 0) as u32 };
         if bs_keysym == 0xff08 && xev.response_type != KEY_RELEASE {
-            if let Some(consume) = self.stale_self_bs.take() {
-                unim_log!("XIM_HANDLER", "포기한 체인의 자가 BackSpace 흡수 (소비={})", consume);
-                return Ok(consume);
+            if let Some((at, path)) = self.stale_self_bs.take() {
+                // 짧게만 유효하고 같은 IC 의 BS 일 때만 흡수한다. 아니면 사용자 키다.
+                if at.elapsed() < Self::STALE_SELF_BS_TTL && path == user_ic.user_data.context_path {
+                    unim_log!("XIM_HANDLER", "포기한 체인의 자가 BackSpace 흡수");
+                    return Ok(true);
+                }
             }
         }
-        if bs_keysym == 0xff08 && self.self_backspace_pending > 0 {
+        // 주입을 미루는 동안 보이는 BackSpace 는 사용자의 물리 키(반복 포함)다. 자가 BS 로 세지 않는다.
+        if bs_keysym == 0xff08 && self.self_backspace_pending > 0 && !self.bs_inject_waiting {
             if xev.response_type != KEY_RELEASE {
                 // KeyPress: 카운터 감소, 앱에 통과. 남았으면 다음 BS 는 이 ForwardEvent 가
                 // 앱으로 되돌아간 뒤 메인 루프에서 주입한다(직렬 주입).
@@ -1526,13 +1613,8 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
 
         // 교체 체인 중 사용자 키는 보류한다(`held_keys` 문서). 체인이 멈췄으면 먼저 포기한다.
         // 다른 창(IC)의 키는 이 체인과 순서가 얽히지 않으므로 보류하지 않는다.
-        let chain_ic = self
-            .autofix_context_path
-            .as_deref()
-            .is_none_or(|p| p == user_ic.user_data.context_path);
-        let chain_busy = self.self_backspace_pending > 0
-            || self.deferred_autofix.is_some()
-            || !self.held_keys.is_empty();
+        let chain_ic = self.is_chain_ic(&user_ic.user_data.context_path);
+        let chain_busy = self.chain_active();
         if chain_busy && chain_ic {
             if self
                 .autofix_started

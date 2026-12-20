@@ -198,6 +198,16 @@ impl HangulInputContext {
         self.pull.text_since_boundary = true;
     }
 
+    /// 엔진이 낱말 경계 키(Space·Enter·Tab·Esc)를 처리했음을 알린다. 조합 여부와 무관하다.
+    pub fn note_word_boundary(&mut self) {
+        self.pull_note_boundary();
+    }
+
+    /// 엔진이 조합기를 거치지 않고 글자를 확정했음을 알린다(기호·숫자).
+    pub fn note_text_committed(&mut self) {
+        self.pull_note_text();
+    }
+
     /// 확정된 앞 글자 교체 허용 여부(컨텍스트를 다시 만들 때 옮겨 담는 데 쓴다).
     pub fn vowel_pull_retract_allowed(&self) -> bool {
         self.pull.retract_allowed

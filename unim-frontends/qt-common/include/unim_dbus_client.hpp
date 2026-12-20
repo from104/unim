@@ -16,6 +16,8 @@
 #include <QDBusMessage>
 #include <QDBusReply>
 #include <QObject>
+#include <QElapsedTimer>
+#include <QEventLoop>
 #include <memory>
 #include <functional>
 
@@ -199,6 +201,26 @@ public:
     void setAutoTypeFixCallback(AutoTypeFixCallback callback);
 
     /**
+     * 교체 시그널(AutoTypefixApply) 적용 뒤 preedit 캐시를 맞춘다. 콜백이 앱에 교체를 실제로
+     * 적용했을 때만 부른다(reset()/commit() 이 직후 빈 문자열을 돌려주는 것을 막는다).
+     */
+    void setPreeditCache(const QString &preedit);
+
+    /**
+     * 직전 processKey 응답이 교체 프레임처럼 보였으면(소비됐고 commit·preedit 이 모두 빔)
+     * 응답 시각부터 짧은 상한 안에서 AutoTypefixApply 시그널이 처리될 때까지 이벤트 루프를
+     * 돌린다. QDBus::Block 호출 동안 시그널은 이벤트 루프에 밀려 있어, 기다리지 않으면 다음 키가
+     * 낡은 교체보다 먼저 처리된다. 기다릴 것이 없으면 즉시 돌아온다.
+     */
+    void waitPendingAutoTypeFix();
+
+    /**
+     * 대기 중인 교체 예상을 끄고 세대를 올린다. reset/commit/focusOut/포커스 변경 때 부른다.
+     * 그 전 키가 낳은 늦은 AutoTypefixApply 는 세대가 달라 버려진다.
+     */
+    void cancelPendingAutoTypeFix();
+
+    /**
      * CommitText 콜백 설정 (Standalone 팝업 마우스 클릭 커밋용)
      * @param callback 커밋할 텍스트를 받는 콜백
      */
@@ -326,6 +348,16 @@ private:
     /// GTK 모듈의 pending_skip_commit 과 같은 방식.
     QString m_pendingSkipCommit;
     AutoTypeFixCallback m_autoTypeFixCallback;
+    /// 교체 시그널이 올 것으로 예상되는 응답을 받은 시각(없으면 invalid).
+    QElapsedTimer m_autoFixExpectedSince;
+    bool m_autoFixExpected = false;
+    QEventLoop *m_autoFixWaitLoop = nullptr;
+    /// 교체 세대. cancelPendingAutoTypeFix() 가 올리고, 응답 시점의 값(`m_autoFixReplyEpoch`)과 다른
+    /// 시그널은 버린다.
+    quint32 m_autoFixEpoch = 0;
+    quint32 m_autoFixReplyEpoch = 0;
+    /// 대기 루프 중 이 객체가 파괴됐는지 알리는 표식(소멸자가 false 로 바꾼다).
+    std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
     ReplaceSurroundingCallback m_replaceSurroundingCallback;
     CommitTextCallback m_commitTextCallback;
     HanjaBookmarkChangedCallback m_hanjaBookmarkCallback;

@@ -257,3 +257,44 @@ fn unpack_skips_when_earlier_syllable_is_still_on_screen() {
     press(&mut e, &c, &[KeyCode::R, KeyCode::R, KeyCode::Space]);
     assert!(e.commit_str().ends_with("ㄲ ㄱㄱ "), "{}", e.commit_str());
 }
+
+#[test]
+fn unpack_boundary_follows_idle_space_and_symbols() {
+    let m = ModifierState::default();
+    // 가나 → ⌫⌫ → Space(조합 없음) 뒤 새 낱말 ㄱㄱ + Space 는 푼다.
+    let (mut e, c) = unpack_engine(false, true);
+    press(&mut e, &c, &[KeyCode::R, KeyCode::K, KeyCode::S, KeyCode::K]);
+    e.press_key(KeyCode::Backspace, m, &c);
+    e.press_key(KeyCode::Backspace, m, &c);
+    press(&mut e, &c, &[KeyCode::Space, KeyCode::R, KeyCode::R, KeyCode::Space]);
+    assert!(e.commit_str().ends_with(" ㄱㄱ "), "{}", e.commit_str());
+
+    // 기호 뒤(가1ㄱㄱ)는 낱말 안이므로 풀지 않는다.
+    let (mut e, c) = unpack_engine(false, true);
+    press(&mut e, &c, &[KeyCode::R, KeyCode::K, KeyCode::Num1, KeyCode::R, KeyCode::R, KeyCode::Space]);
+    let s = e.commit_str().to_string();
+    assert!(s.ends_with("1ㄲ ") && !s.contains("ㄱㄱ"), "{s}");
+}
+
+#[test]
+fn unpack_skips_after_english_letters_and_resets_on_english_space() {
+    use crate::config::InputCategory;
+    // 영문 ab 뒤 한글로 바꿔 친 ㄱㄱ 는 낱말 안이라 풀지 않는다.
+    let (mut e, c) = unpack_engine(false, true);
+    e.set_input_category(InputCategory::English);
+    press(&mut e, &c, &[KeyCode::A, KeyCode::B]);
+    e.set_input_category(InputCategory::Korean);
+    press(&mut e, &c, &[KeyCode::R, KeyCode::R, KeyCode::Space]);
+    let s = e.commit_str().to_string();
+    assert!(s.ends_with("abㄲ "), "{s}");
+
+    // 한글 가 → 영문 Space → 한글 ㄱㄱ + Space 는 새 낱말이라 푼다.
+    let (mut e, c) = unpack_engine(false, true);
+    press(&mut e, &c, &[KeyCode::R, KeyCode::K]);
+    e.set_input_category(InputCategory::English);
+    press(&mut e, &c, &[KeyCode::Space]);
+    e.set_input_category(InputCategory::Korean);
+    press(&mut e, &c, &[KeyCode::R, KeyCode::R, KeyCode::Space]);
+    let s = e.commit_str().to_string();
+    assert!(s.ends_with(" ㄱㄱ "), "{s}");
+}
