@@ -89,6 +89,58 @@ impl CommitUnit {
     }
 }
 
+/// 홀로 쌍자음 풀어쓰기 사용자 선택 — 같은 자음을 연타해 만든 쌍초성 하나만 조합 중일 때
+/// Space 를 치면 낱자음 둘로 풀어 확정할지 정한다(`ㄱㄱ` + Space = `ㄱㄱ `).
+///
+/// 활성 조합에 `X+X=쌍초성` 이 없는 자판에서는 어느 값이든 풀어쓰기가 일어나지 않는다.
+/// 직렬화 값은 소문자(`layout`·`on`·`off`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UnpackLoneDouble {
+    /// 자판 명세(`unpack_lone_double_on_space`)를 따른다 (기본).
+    #[default]
+    Layout,
+    /// 자판 명세와 무관하게 켠다.
+    On,
+    /// 자판 명세와 무관하게 끈다.
+    Off,
+}
+
+impl UnpackLoneDouble {
+    /// 설정 문자열(`layout`·`on`·`off`, 대소문자 무시)을 읽는다.
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "layout" => Some(Self::Layout),
+            "on" => Some(Self::On),
+            "off" => Some(Self::Off),
+            _ => None,
+        }
+    }
+
+    /// 설정 문자열.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Layout => "layout",
+            Self::On => "on",
+            Self::Off => "off",
+        }
+    }
+
+    /// 한글 컨텍스트에 넘기는 값: `None` = 자판 명세를 따름, `Some(켬/끔)` = 강제.
+    pub fn as_override(&self) -> Option<bool> {
+        match self {
+            Self::Layout => None,
+            Self::On => Some(true),
+            Self::Off => Some(false),
+        }
+    }
+
+    /// 사용 가능한 모든 값을 반환합니다.
+    pub fn all() -> &'static [UnpackLoneDouble] {
+        &[Self::Layout, Self::On, Self::Off]
+    }
+}
+
 /// 한자 출력 형식 — 한자 팝업에서 확정할 때 삽입하는 문자열의 서식.
 ///
 /// 단음절 변환과 한자 단어 변환 모두 동일하게 적용된다.
@@ -692,6 +744,66 @@ impl NotifyCorner {
     }
 }
 
+fn default_snippet_enabled() -> bool {
+    true
+}
+
+fn default_snippet_trigger() -> String {
+    crate::snippet::DEFAULT_TRIGGER.to_string()
+}
+
+fn default_snippet_register_keys() -> Vec<String> {
+    // Ctrl+Alt+S 를 쓰지 않는 이유: Windows 11 메모장 '모두 저장'이 TSF 보다 먼저 가져가고,
+    // Ctrl+Alt 는 Windows 에서 AltGr 과 같아 유럽 자판의 글자 입력과 겹친다. ATF 토글(Shift+F8)과
+    // 같은 F8 에 두어 UNIM 단축키를 한곳에 모은다. 주요 편집기·브라우저에 기본 배정이 없다.
+    vec!["Ctrl+Shift+F8".to_string()]
+}
+
+fn default_snippet_undo_keys() -> Vec<String> {
+    vec!["Shift+Backspace".to_string()]
+}
+
+/// 상용구 설정. 목록 자체는 `snippets.toml`(`crate::snippet`)에 있다.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SnippetConfig {
+    /// 상용구 켜기(기본 true). 꺼지면 확장·되돌리기·등록 단축키가 모두 앱으로 간다.
+    #[serde(default = "default_snippet_enabled")]
+    pub enabled: bool,
+    /// 약어 뒤에 쳐서 확장하는 접미 문자열(기본 `..`). 규칙은 `snippet::validate_trigger`,
+    /// 어긋나면 기본값으로 읽는다.
+    #[serde(default = "default_snippet_trigger")]
+    pub trigger: String,
+    /// 상용구를 쓰지 않을 앱(app id·실행 파일명, 대소문자 무시 정확 일치). 기본 빈 목록.
+    #[serde(default)]
+    pub exclude_apps: Vec<String>,
+    /// 등록 창 단축키(기본 `Ctrl+Shift+F8`). 문법은 `auto_typefix.toggle_enabled_keys` 와 같다.
+    #[serde(default = "default_snippet_register_keys")]
+    pub register_keys: Vec<String>,
+    /// 확장 직후 되돌리기 단축키(기본 `Shift+Backspace`). 같은 문법.
+    #[serde(default = "default_snippet_undo_keys")]
+    pub undo_keys: Vec<String>,
+}
+
+impl Default for SnippetConfig {
+    fn default() -> Self {
+        Self {
+            enabled: default_snippet_enabled(),
+            trigger: default_snippet_trigger(),
+            exclude_apps: Vec::new(),
+            register_keys: default_snippet_register_keys(),
+            undo_keys: default_snippet_undo_keys(),
+        }
+    }
+}
+
+impl SnippetConfig {
+    /// 앱이 제외 목록에 있는가(대소문자 무시 정확 일치). 빈 app id 는 제외하지 않는다.
+    pub fn is_app_excluded(&self, app_id: &str) -> bool {
+        !app_id.is_empty() && self.exclude_apps.iter().any(|a| a.eq_ignore_ascii_case(app_id))
+    }
+}
+
 fn default_voice_toggle_keys() -> Vec<String> {
     // 모든 플랫폼 공통 기본은 Ctrl+Shift+Insert. 글자 키가 아니라 평소 입력과 겹치지 않고,
     // Win 조합은 셸이, Ctrl+Alt+글자는 Word 등이 쓰기 때문이다. 정확-일치 규칙이라
@@ -995,8 +1107,11 @@ pub struct VowelPullConfig {
     /// 끌어온 직후 같은 모음을 또 치면 끌어오기를 취소하고 모음 둘을 살린다(늘여쓰기).
     /// 기본 `true`.
     pub stretch_cancel: bool,
-    /// 연타로 만든 쌍초성 하나만 조합 중일 때(`ㄱㄱ` → ㄲ, 모음 없음) 바로 Space 를 치면
-    /// 낱자음 둘로 풀어 확정한다(`ㄱㄱ `). Shift 로 친 쌍자음은 그대로. 기본 `false`.
+    /// [DEPRECATED] 구 위치의 홀로 쌍자음 풀어쓰기 스위치. 읽기 전용이다(직렬화하지 않음).
+    /// 로드 때 `true` 면 `engine.korean.unpack_lone_double` 키가 **없을 때만** `on` 으로
+    /// 옮기고 이 값은 버린다. `false` 는 옮기지 않는다(전체 설정을 저장하는 앱이 기본값 `false`
+    /// 를 박아 두었을 수 있어, `off` 로 옮기면 자판 명세가 막힌다).
+    #[serde(default, skip_serializing)]
     pub unpack_lone_on_space: bool,
 }
 
@@ -1097,6 +1212,11 @@ pub struct KoreanConfig {
     /// 끌어오기(vowel pull) 사용자 선호. 키가 없으면 기본값.
     #[serde(default)]
     pub vowel_pull: VowelPullConfig,
+
+    /// 홀로 쌍자음 풀어쓰기 — `layout`(자판 명세를 따름, 기본)·`on`·`off`.
+    /// 끌어오기와 무관하게 활성 조합에 `X+X=쌍초성` 이 있는 모든 한글 자판에서 의미가 있다.
+    #[serde(default)]
+    pub unpack_lone_double: UnpackLoneDouble,
 }
 
 impl Default for KoreanConfig {
@@ -1111,6 +1231,7 @@ impl Default for KoreanConfig {
             hanja_output_format: HanjaOutputFormat::default(),
             word_mode_apps: default_word_mode_apps(),
             vowel_pull: VowelPullConfig::default(),
+            unpack_lone_double: UnpackLoneDouble::default(),
         }
     }
 }
@@ -1248,6 +1369,10 @@ struct KoreanConfigCompat {
     /// 끌어오기 사용자 선호. 미지정 → 기본값(stretch_cancel=true).
     #[serde(default)]
     vowel_pull: VowelPullConfig,
+    /// 홀로 쌍자음 풀어쓰기. 미지정 → `layout`. `Option` 인 것은 "키 없음"과 `layout` 명시를
+    /// 구분해, 키가 없을 때만 구 키(`vowel_pull.unpack_lone_on_space`)를 이관하기 위해서다.
+    #[serde(default)]
+    unpack_lone_double: Option<UnpackLoneDouble>,
 }
 
 impl Default for KoreanConfigCompat {
@@ -1265,6 +1390,7 @@ impl Default for KoreanConfigCompat {
             hanja_output_format: HanjaOutputFormat::default(),
             word_mode_apps: default_word_mode_apps(),
             vowel_pull: VowelPullConfig::default(),
+            unpack_lone_double: None,
         }
     }
 }
@@ -1296,6 +1422,14 @@ impl From<KoreanConfigCompat> for KoreanConfig {
         };
         #[cfg(target_os = "windows")]
         let word_mode_apps = c.word_mode_apps;
+        // 구 키(`vowel_pull.unpack_lone_on_space`) 이관: `true` 만 `on` 으로 옮긴다.
+        let mut vowel_pull = c.vowel_pull;
+        let unpack_lone_double = match c.unpack_lone_double {
+            Some(v) => v,
+            None if vowel_pull.unpack_lone_on_space => UnpackLoneDouble::On,
+            None => UnpackLoneDouble::Layout,
+        };
+        vowel_pull.unpack_lone_on_space = false;
         Self {
             layout: normalize_korean_layout_name(&layout),
             active_rule_sets: c.active_rule_sets,
@@ -1305,7 +1439,8 @@ impl From<KoreanConfigCompat> for KoreanConfig {
             commit_unit,
             hanja_output_format: c.hanja_output_format,
             word_mode_apps,
-            vowel_pull: c.vowel_pull,
+            vowel_pull,
+            unpack_lone_double,
         }
     }
 }
@@ -1400,6 +1535,9 @@ pub struct EngineConfig {
     pub notify: NotifyConfig,
     /// 음성 입력 설정 (단축키)
     pub voice: VoiceConfig,
+    /// 상용구 설정
+    #[serde(default)]
+    pub snippet: SnippetConfig,
     /// 한/영 전환 시 짧은 비프음으로 현재 모드를 알린다 (접근성, 기본 false).
     ///
     /// 시각장애 사용자가 화면 없이도 토글 후 현재 모드(한글/영문)를 소리 높낮이와
@@ -1437,6 +1575,7 @@ impl Default for EngineConfig {
             auto_english: AutoEnglishConfig::default(),
             notify: NotifyConfig::default(),
             voice: VoiceConfig::default(),
+            snippet: SnippetConfig::default(),
             toggle_announce_beep: false,
             ignore_key_repeat: false,
         }
@@ -3184,14 +3323,55 @@ preferred_direct: false
         let y = serde_yaml::to_string(&c).unwrap();
         let c2: Config = serde_yaml::from_str(&y).unwrap();
         assert!(!c2.engine.korean.vowel_pull.stretch_cancel);
-        // 홀로 쌍초성 풀어쓰기: 기본 꺼짐, 명시하면 켜짐.
-        assert!(!c.engine.korean.vowel_pull.unpack_lone_on_space);
-        let c: Config = serde_yaml::from_str(
-            "engine:\n  korean:\n    vowel_pull:\n      unpack_lone_on_space: true\n",
-        )
-        .unwrap();
-        assert!(c.engine.korean.vowel_pull.unpack_lone_on_space);
-        assert!(c.engine.korean.vowel_pull.stretch_cancel);
+    }
+
+    #[test]
+    fn unpack_lone_double_default_and_roundtrip() {
+        use super::UnpackLoneDouble as U;
+        let from = |y: &str| serde_yaml::from_str::<Config>(y).unwrap().engine.korean;
+        // 키 없음 → layout
+        assert_eq!(Config::default().engine.korean.unpack_lone_double, U::Layout);
+        assert_eq!(from("engine:\n  korean:\n    layout: ko_2bulstd\n").unpack_lone_double, U::Layout);
+        // 3상태 직렬화·역직렬화
+        for (word, v) in [("layout", U::Layout), ("on", U::On), ("off", U::Off)] {
+            let k = from(&format!("engine:\n  korean:\n    unpack_lone_double: {word}\n"));
+            assert_eq!(k.unpack_lone_double, v);
+            assert_eq!(v.as_str(), word);
+            assert_eq!(U::parse(word), Some(v));
+            let mut c = Config::default();
+            c.engine.korean.unpack_lone_double = v;
+            let y = serde_yaml::to_string(&c).unwrap();
+            assert!(y.contains(&format!("unpack_lone_double: {word}")), "{y}");
+            assert_eq!(from(&y).unpack_lone_double, v);
+        }
+        assert_eq!(U::parse("ON"), Some(U::On));
+        assert_eq!(U::parse("x"), None);
+        assert_eq!(U::Layout.as_override(), None);
+        assert_eq!(U::On.as_override(), Some(true));
+        assert_eq!(U::Off.as_override(), Some(false));
+    }
+
+    #[test]
+    fn unpack_lone_double_migrates_legacy_key() {
+        use super::UnpackLoneDouble as U;
+        let from = |y: &str| serde_yaml::from_str::<Config>(y).unwrap().engine.korean;
+        let legacy = |v: &str| format!("engine:\n  korean:\n    vowel_pull:\n      unpack_lone_on_space: {v}\n");
+        // true → on
+        let k = from(&legacy("true"));
+        assert_eq!(k.unpack_lone_double, U::On);
+        assert!(k.vowel_pull.stretch_cancel);
+        // false → 옮기지 않음(layout 유지)
+        assert_eq!(from(&legacy("false")).unpack_lone_double, U::Layout);
+        // 새 키가 명시돼 있으면 새 키가 이긴다(`layout` 명시도 마찬가지).
+        let k = from(&format!("{}    unpack_lone_double: off\n", legacy("true")));
+        assert_eq!(k.unpack_lone_double, U::Off);
+        let kl = from(&format!("{}    unpack_lone_double: layout\n", legacy("true")));
+        assert_eq!(kl.unpack_lone_double, U::Layout);
+        // 옛 키는 다시 저장하지 않는다.
+        let mut c = Config::default();
+        c.engine.korean = k;
+        let y = serde_yaml::to_string(&c).unwrap();
+        assert!(!y.contains("unpack_lone_on_space"), "{y}");
     }
 
     #[test]

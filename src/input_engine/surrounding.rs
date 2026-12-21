@@ -48,6 +48,8 @@ impl InputEngine {
             //   - 목적 통지보다 먼저 온 surrounding(선택 스냅샷) 잔류 제거
             //   - 팝업이 열려 있으면 재커밋 없이 닫는다(비번 필드에 원문 재삽입 금지)
             self.recent_clear();
+            // 상용구 꼬리·되돌리기 대상도 버린다 — 키 없이 일반 칸으로 돌아와도 남지 않게.
+            self.snippet_reset();
             self.surrounding_text.clear();
             self.surrounding_cursor = 0;
             self.surrounding_anchor = 0;
@@ -87,6 +89,9 @@ impl InputEngine {
                 self.update_status_file();
             }
         }
+        // 칸 용도가 바뀌면 낱말은 끊긴다. 비밀번호·PIN 칸의 입력 흔적이 일반 칸으로 넘어가지 않고,
+        // 위 flush 가 올린 표시도 남지 않는다(홀로 쌍초성 풀어쓰기의 "앞 글자 없음" 판정).
+        self.korean_context.note_word_boundary();
     }
 
     /// 현재 content purpose를 반환합니다.

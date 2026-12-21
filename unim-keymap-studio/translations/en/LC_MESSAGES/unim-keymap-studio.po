@@ -235,6 +235,17 @@ msgctxt "StudioWindow"
 msgid "다른 이름으로 저장"
 msgstr "Save As"
 
+msgid "홀로 쌍자음 풀어쓰기 기본값"
+msgstr "Default for splitting a lone double consonant"
+
+msgctxt "StudioWindow"
+msgid "켜면 연타한 쌍초성 하나만 조합 중일 때 Space 가 낱자음 둘로 확정합니다. 사용자 설정이 ‘자판 설정을 따름’일 때 적용되며 schema_version=4 로 저장됩니다"
+msgstr "When on, Space commits a lone tapped double initial as two single consonants. Applies when the user setting is \"Follow layout\"; saved as schema_version=4"
+
+msgctxt "StudioWindow"
+msgid "키를 클릭하면 위쪽(Shift)·아래쪽(평문) 글자를 편집할 수 있습니다"
+msgstr "Click a key to edit its upper (Shift) and lower (plain) characters"
+
 msgctxt "StudioWindow"
 msgid "초성 조합 (Cho)"
 msgstr "Choseong combinations (Cho)"

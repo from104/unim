@@ -902,3 +902,82 @@ export component UnimList inherits Rectangle {
         border-color: Theme.accent;
     }
 }
+
+// ── 여러 줄 입력칸 (TextEdit 대체): UnimField 와 같은 바탕·테두리·포커스 링, 줄바꿈 가능 ──
+// 글이 칸보다 길면 세로로 스크롤하고 커서를 따라간다.
+export component UnimTextArea inherits Rectangle {
+    in-out property <string> text <=> ti.text;
+    in property <string> placeholder-text;
+    in property <string> a11y-label;
+    in property <bool> enabled: true;
+    in property <bool> read-only: false;
+    in property <length> font-size: Theme.text-body-sm;
+    callback edited(string);
+    forward-focus: ti;
+    public function select-all() { ti.select-all(); }
+    preferred-width: 200px;
+    min-width: 120px;
+    min-height: 72px;
+    preferred-height: 120px;
+    border-radius: Theme.radius-md;
+    background: Theme.field;
+    border-width: ti.has-focus ? Theme.focus-width : 1px;
+    border-color: ti.has-focus ? Theme.accent : Theme.line-strong;
+    opacity: root.enabled ? 1.0 : 0.45;
+    FocusRing {
+        active: ti.has-focus && !root.read-only;
+        inner-radius: Theme.radius-md;
+    }
+    // 빈 곳을 눌러도 입력칸에 포커스가 간다.
+    TouchArea {
+        enabled: root.enabled;
+        clicked => { ti.focus(); }
+    }
+    Rectangle {
+        x: 0px;
+        width: parent.width;
+        height: parent.height;
+        clip: true;
+        border-radius: Theme.radius-md;
+        if ti.text == "" && root.placeholder-text != "": Text {
+            x: 10px;
+            y: 8px;
+            width: parent.width - 20px;
+            text: root.placeholder-text;
+            wrap: word-wrap;
+            font-size: root.font-size;
+            color: Theme.text-dim;
+        }
+        fl := Flickable {
+            x: 0px;
+            width: parent.width;
+            height: parent.height;
+            content-width: self.width;
+            content-height: max(self.height, ti.preferred-height + 16px);
+            ti := TextInput {
+                x: 10px;
+                y: 8px;
+                width: parent.content-width - 20px;
+                height: max(parent.height - 16px, self.preferred-height);
+                enabled: root.enabled;
+                read-only: root.read-only;
+                wrap: word-wrap;
+                single-line: false;
+                font-size: root.font-size;
+                color: Theme.text;
+                selection-background-color: Theme.accent-bg.with-alpha(0.45);
+                selection-foreground-color: Theme.text;
+                accessible-label: root.a11y-label;
+                edited => { root.edited(self.text); }
+                // 커서가 보이는 범위를 벗어나면 따라간다.
+                cursor-position-changed(pos) => {
+                    if (pos.y + fl.content-y < 8px) {
+                        fl.content-y = min(0px, 8px - pos.y);
+                    } else if (pos.y + fl.content-y > fl.height - 8px - self.font-size * 1.6) {
+                        fl.content-y = fl.height - 8px - self.font-size * 1.6 - pos.y;
+                    }
+                }
+            }
+        }
+    }
+}

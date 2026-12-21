@@ -118,6 +118,35 @@ impl IBusInputContextHandler {
         response: &EngineResponse,
         signal_ctx: &zbus::SignalContext<'_>,
     ) {
+        // 교체 프레임(상용구 확장·되돌리기): 커서 앞 글을 지우고 새 글을 확정한다. 워커는
+        // IBus 컨텍스트에서 surrounding 비트가 있을 때만 상용구를 켜고, ATF·한자 단어 교체는
+        // IBus 에서 켜지 않으므로 이 경로에 오는 교체는 상용구뿐이다. 이 프레임의 commit 은
+        // 워커가 이미 억제했다(Some("") 또는 None).
+        if let (true, Some((delete_chars, ref text, _))) =
+            (response.snippet_replace, &response.auto_typefix)
+        {
+            let delete_chars = *delete_chars;
+            // 남은 preedit 을 먼저 지운다. 클라이언트는 surrounding 오프셋을 preedit 을 뺀
+            // 커서 기준으로 잡지만, preedit 이 보이는 동안 지우면 앱에 따라 preedit 과 겹친다.
+            if matches!(&response.preedit, Some(p) if p.is_empty()) {
+                let empty = ibus_types::serialize_ibus_text("");
+                self.emit_update_preedit(signal_ctx, empty, 0, false).await;
+                let _ = Self::hide_preedit_text(signal_ctx).await;
+            }
+            if delete_chars > 0 {
+                let n = delete_chars as i32;
+                if let Err(e) = Self::delete_surrounding_text(signal_ctx, -n, delete_chars).await {
+                    unim_log!("DAEMON", "[IBus Compat] DeleteSurroundingText 시그널 실패: {}", e);
+                }
+            }
+            if !text.is_empty() {
+                let t = ibus_types::serialize_ibus_text(text);
+                if let Err(e) = Self::commit_text(signal_ctx, t).await {
+                    unim_log!("DAEMON", "[IBus Compat] CommitText 시그널 실패: {}", e);
+                }
+            }
+        }
+
         // CommitText
         if let Some(ref commit) = response.commit {
             if !commit.is_empty() {
@@ -360,6 +389,15 @@ impl IBusInputContextHandler {
         self.check_caller(&caller_hdr)?;
         self.caps = caps;
         unim_log!("DAEMON", "[IBus Compat] SetCapabilities: caps={:#x}", caps);
+        // 상용구 교체는 DeleteSurroundingText 로 지운다 — 클라이언트가 surrounding 을
+        // 지원할 때만 켜도록 워커에 알린다.
+        let _ = self
+            .engine_tx
+            .send(EngineRequest::SetIbusSurroundingCap {
+                context_id: self.context_id,
+                capable: caps & ibus_types::IBUS_CAP_SURROUNDING_TEXT != 0,
+            })
+            .await;
         Ok(())
     }
 
@@ -569,6 +607,14 @@ impl IBusInputContextHandler {
     }
 
     // ─── 시그널 ───
+
+    /// 커서 기준 `offset` 글자부터 `nchars` 글자를 지우라는 시그널(상용구 교체).
+    #[zbus(signal, name = "DeleteSurroundingText")]
+    async fn delete_surrounding_text(
+        ctx: &zbus::SignalContext<'_>,
+        offset: i32,
+        nchars: u32,
+    ) -> zbus::Result<()>;
 
     /// 확정 텍스트 시그널
     #[zbus(signal, name = "CommitText")]

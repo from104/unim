@@ -191,6 +191,10 @@ pub enum EngineRequest {
     /// 클라이언트 능력 선언(`SetClientCapabilities`) — 응답 없음. 비트는
     /// `unim::input_engine::SURROUNDING_CAP_*`. 엔진 재생성을 건너 유지된다(carry).
     SetClientCapabilities { context_id: u32, caps: u32 },
+    /// IBus 호환 컨텍스트가 커서 앞 글 지우기(`DeleteSurroundingText`)를 받을 수 있는가 —
+    /// 클라이언트 `SetCapabilities` 의 `IBUS_CAP_SURROUNDING_TEXT` 비트. 응답 없음. 상용구는
+    /// 이 비트가 있는 IBus 컨텍스트에서만 켠다(지우기가 무시되면 약어가 남고 내용이 붙는다).
+    SetIbusSurroundingCap { context_id: u32, capable: bool },
     /// 컨텍스트의 프런트 종류 이름(`GNOME`·`GTK3`…) — 응답 없음. `REPLACE_VERIFY` 로그 전용
     /// 관측 정보라 `CreateContext` 직후 한 번만 보낸다(IBus 호환 컨텍스트는 보내지 않아 `unknown`).
     NoteFrontend { context_id: u32, name: String },
@@ -385,6 +389,15 @@ pub struct EngineResponse {
     pub popup_action: Option<PopupAction>,
     /// AutoTypeFix 교정 결과 (삭제할 문자 수, commit 텍스트, preedit 텍스트)
     pub auto_typefix: Option<(u32, String, String)>,
+    /// 상용구 교체 프레임이고 컨텍스트가 순수 Wayland 일 때, 지울 글의 UTF-8 **바이트 수**.
+    /// Wayland input-method 의 `delete_surrounding_text` 는 바이트 단위인데 프런트는 글자 수와
+    /// commit 문자열로 바이트 수를 추정한다(한글↔ASCII 한 종류만 가정). 상용구는 ASCII·한글이
+    /// 섞인 글을 지우고 임의의 글(이모지 등)을 넣으므로 추정이 틀린다. `Some` 이면 서비스가
+    /// `AutoTypefixApply` 대신 `AutoTypefixApplyBytes` 를 발행한다. 다른 프런트는 쓰지 않는다.
+    pub auto_typefix_bytes: Option<u32>,
+    /// 이 프레임의 `auto_typefix` 가 상용구 교체(확장·되돌리기)인가. IBus 호환 경로는 상용구
+    /// 교체만 `DeleteSurroundingText` 로 적용하고 그 밖의 교체 페이로드는 지금처럼 버린다.
+    pub snippet_replace: bool,
     /// PopupRender 페이로드 — popup 활성 상태일 때 매 키 처리 후 산출되어 frontend
     /// 가 시각 갱신에 사용. popup 비활성이면 None.
     pub render_state: Option<PopupRenderPayload>,
@@ -1203,6 +1216,12 @@ impl InputMethodService {
             "auto_english_keys" => config.engine.auto_english.trigger_keys.join(","),
             "toggle_announce_beep" => config.engine.toggle_announce_beep.to_string(),
             "ignore_key_repeat" => config.engine.ignore_key_repeat.to_string(),
+            // 상용구 5키 — 쉼표 구분 목록은 ATF 토글키와 같은 표기.
+            "snippet_enabled" => config.engine.snippet.enabled.to_string(),
+            "snippet_trigger" => config.engine.snippet.trigger.clone(),
+            "snippet_exclude_apps" => config.engine.snippet.exclude_apps.join(","),
+            "snippet_register_keys" => config.engine.snippet.register_keys.join(","),
+            "snippet_undo_keys" => config.engine.snippet.undo_keys.join(","),
             // 상황 알림(토스트) 6키 — NOTIFY_SPEC §5.
             "notify_enabled" => config.engine.notify.enabled.to_string(),
             "notify_duration_ms" => config.engine.notify.duration_ms.to_string(),
@@ -1224,10 +1243,8 @@ impl InputMethodService {
             "korean_vowel_pull_stretch_cancel" => {
                 config.engine.korean.vowel_pull.stretch_cancel.to_string()
             }
-            // 홀로 연타 쌍초성 + Space → 낱자음 둘 (supports_vowel_pull 자판 전용, 기본 false)
-            "korean_vowel_pull_unpack_lone_on_space" => {
-                config.engine.korean.vowel_pull.unpack_lone_on_space.to_string()
-            }
+            // 홀로 연타 쌍초성 + Space → 낱자음 둘: layout(자판 명세를 따름, 기본)·on·off
+            "korean_unpack_lone_double" => config.engine.korean.unpack_lone_double.as_str().to_string(),
             _ => {
                 return Err(zbus::fdo::Error::InvalidArgs(format!(
                     "Unknown key: {}",
@@ -1571,6 +1588,51 @@ impl InputMethodService {
                     });
                     config.engine.auto_english.trigger_keys = keys;
                 }
+                // 상용구: 트리거는 `snippet::validate_trigger`, 단축키 목록은 ATF 토글키와 같은
+                // `parse_atf_hotkey` 문법. 빈 단축키 목록은 정상 옵트아웃이지만, 항목 하나라도
+                // 엔진이 버리는 표기면 반려한다(조용히 기능이 꺼지는 것을 막는다).
+                "snippet_enabled" => {
+                    config.engine.snippet.enabled = value
+                        .parse()
+                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
+                }
+                "snippet_trigger" => {
+                    unim::snippet::validate_trigger(value).map_err(|_| {
+                        zbus::fdo::Error::InvalidArgs("Invalid snippet trigger".to_string())
+                    })?;
+                    config.engine.snippet.trigger = value.to_string();
+                }
+                "snippet_exclude_apps" => {
+                    config.engine.snippet.exclude_apps = value
+                        .split(',')
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .collect();
+                }
+                "snippet_register_keys" | "snippet_undo_keys" => {
+                    let keys: Vec<String> = value
+                        .split(',')
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .collect();
+                    if keys
+                        .iter()
+                        .any(|k| InputEngine::parse_atf_hotkey(k).is_none())
+                    {
+                        warn_invalid_keys(key, &keys, |k| {
+                            InputEngine::parse_atf_hotkey(k).is_some()
+                        });
+                        return Err(zbus::fdo::Error::InvalidArgs(format!(
+                            "Invalid key notation ({})",
+                            key
+                        )));
+                    }
+                    if key == "snippet_register_keys" {
+                        config.engine.snippet.register_keys = keys;
+                    } else {
+                        config.engine.snippet.undo_keys = keys;
+                    }
+                }
                 "toggle_announce_beep" => {
                     config.engine.toggle_announce_beep = value
                         .parse()
@@ -1648,11 +1710,13 @@ impl InputMethodService {
                         .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
                     config.engine.korean.vowel_pull.stretch_cancel = v;
                 }
-                "korean_vowel_pull_unpack_lone_on_space" => {
-                    let v: bool = value
-                        .parse()
-                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
-                    config.engine.korean.vowel_pull.unpack_lone_on_space = v;
+                "korean_unpack_lone_double" => {
+                    config.engine.korean.unpack_lone_double =
+                        unim::config::UnpackLoneDouble::parse(value).ok_or_else(|| {
+                            zbus::fdo::Error::InvalidArgs(
+                                "Invalid value (layout, on, off)".to_string(),
+                            )
+                        })?;
                 }
                 "korean_chord_window_ms" => {
                     if value.is_empty() || value == "default" {
@@ -1792,6 +1856,16 @@ impl InputMethodService {
             warn_invalid_keys("auto_typefix_toggle_reverse_keys", &atf.toggle_reverse_keys, is_atf);
             // 음성 입력 토글 단축키도 빈 목록이 정상 옵트아웃 — 경고만.
             warn_invalid_keys("voice_toggle_keys", &eng.voice.toggle_keys, is_atf);
+            // 상용구: 엔진이 버리는 표기·규칙 밖 트리거는 기본값/무시로 읽히므로 경고만 한다
+            // (손으로 고친 값 하나가 다른 설정 저장까지 막지 않게). 단일 키 SetConfig 는 반려한다.
+            warn_invalid_keys("snippet_register_keys", &eng.snippet.register_keys, is_atf);
+            warn_invalid_keys("snippet_undo_keys", &eng.snippet.undo_keys, is_atf);
+            if unim::snippet::validate_trigger(&eng.snippet.trigger).is_err() {
+                unim_log!(
+                    "DBUS",
+                    "[DBus] SetConfigYaml snippet_trigger: 규칙 밖 표기 — 엔진이 기본값(..)으로 읽음"
+                );
+            }
         }
 
         // 3. 파일 저장
@@ -3399,9 +3473,21 @@ impl InputContextHandler {
                 commit_text.chars().count(),
                 preedit_text.chars().count()
             );
-            Self::auto_typefix_apply(&signal_ctx, *delete_chars, commit_text, preedit_text)
+            if let Some(delete_bytes) = response.auto_typefix_bytes {
+                // 순수 Wayland 상용구 교체: 바이트 수를 정확히 실은 전용 시그널(이중 발행 없음).
+                Self::auto_typefix_apply_bytes(
+                    &signal_ctx,
+                    delete_bytes,
+                    commit_text,
+                    preedit_text,
+                )
                 .await
                 .ok();
+            } else {
+                Self::auto_typefix_apply(&signal_ctx, *delete_chars, commit_text, preedit_text)
+                    .await
+                    .ok();
+            }
         }
 
         // 대상③ 키보드 확정: 자기 InputContext path 로 ReplaceSurroundingText 발행
@@ -4176,6 +4262,21 @@ impl InputContextHandler {
     async fn auto_typefix_apply(
         signal_ctx: &SignalContext<'_>,
         delete_chars: u32,
+        commit_text: &str,
+        preedit_text: &str,
+    ) -> zbus::Result<()>;
+
+    /// 상용구 교체 시그널 — **순수 Wayland 컨텍스트 전용**(`AutoTypefixApply` 대신 발행).
+    ///
+    /// Wayland input-method 의 `delete_surrounding_text` 는 UTF-8 바이트 단위인데, 프런트는
+    /// `AutoTypefixApply` 의 글자 수와 commit 문자열로 바이트 수를 추정한다(한글↔ASCII 한 종류
+    /// 가정). 상용구는 ASCII·한글이 섞인 글을 지우고 임의의 글을 넣으므로 추정이 틀린다. 그래서
+    /// 데몬이 정확한 바이트 수를 실어 보낸다. 나머지 프런트(GTK·Qt·XIM·GNOME)는 이 시그널을
+    /// 구독하지 않고, 같은 프레임에 `AutoTypefixApply` 도 나가지 않는다(이중 적용 방지).
+    #[zbus(signal)]
+    async fn auto_typefix_apply_bytes(
+        signal_ctx: &SignalContext<'_>,
+        delete_bytes: u32,
         commit_text: &str,
         preedit_text: &str,
     ) -> zbus::Result<()>;

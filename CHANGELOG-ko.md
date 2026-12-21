@@ -12,6 +12,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 - GNOME 확장 인디케이터 메뉴에 자동 오타 교정 체크 항목·데몬 다시 연결·키맵 스튜디오·타자 연습·음성 입력 켜기/끄기 추가. 데몬 연결이 없을 때 패널 좌클릭이 메뉴를 열고, 패널 버튼 접근성 이름이 상태를 따름
 - GNOME 확장 설정 창의 변환 단축키 행이 키 캡처 대화상자로 바뀜(Esc 취소, Backspace 사용 안 함). 빈 값은 단축키 사용 안 함
+- 홀로 쌍자음 풀어쓰기 추가: 같은 자음을 연타해 만든 쌍초성 하나만 조합 중일 때(모음 없음, 낱말 안 앞 글자 없음) Space 를 치면 낱자음 둘로 확정(`ㄱ`,`ㄱ`,Space = `ㄱㄱ `). 세벌식과 두벌식 순아래에서 쓴다. 자판 명세에 `unpack_lone_double_on_space` 필드 추가(schema_version 4, 기본 꺼짐, `ko_2bul_noshift`·`ko_3bul_noshift` 는 `false` 명시), 사용자 설정 `engine.korean.unpack_lone_double`(`layout`·`on`·`off`, 기본 `layout`)이 이를 덮어쓴다. 옛 키 `engine.korean.vowel_pull.unpack_lone_on_space` 는 읽기만 하며 `true` 면 `on` 으로 옮김. 설정 앱·`unim-cli config set korean-unpack-lone-double`·D-Bus `korean_unpack_lone_double`·Windows 예비 설정창·키맵 스튜디오에서 다룬다. `ko_3bul_noshift` 는 다른 변경 없이 schema_version 4(자판 버전 1.1)로 올림
 - 음성 모델별 옵션 추가: 문장부호(그대로·문장 끝만 지우기·모두 지우기), 받아쓰기 언어(한국어·영어·자동 판별), 숫자 변환(ITN). 모델이 지원하는 옵션만 보인다. 설정 앱 음성 입력의 「모델 옵션」이나 `unim-cli voice model option` 으로 정하며 다음에 음성 입력을 켤 때부터 반영된다. 시험용으로 `unim-voice --wav` 에 `--language`·`--itn`·`--punctuation` 추가
 
 ### 변경됨
@@ -24,9 +25,11 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 - 음성 모델 자동 선택 순서 변경: GPU 는 Cohere 2.0 → Qwen3-ASR 0.6B → Whisper 구음장애판 → Nano, CPU 는 Qwen3-ASR 0.6B → Nano → Cohere 2.0. CPU 권장 모델이 Nano 에서 Qwen3-ASR 0.6B 로 바뀜
 - 고를 모델이 없는 음성 인식 엔진(지금 sherpa-onnx)을 설정 앱·CLI 의 엔진 목록에서 숨김. 엔진 자체는 그대로 둔다
 - 설정·키맵 스튜디오·타자 연습의 Slint 를 1.12.1 에서 1.19.1 로 올림. 빌드에 필요한 Rust 하한이 1.95 로 올라감(워크스페이스 `rust-version`, deb·rpm 빌드 검사)
+- Windows 설정 앱의 exe·작업표시줄·창·시작 메뉴 바로가기 아이콘을 대표 로고에서 설정 앱 전용 아이콘(톱니바퀴, `installer/assets/unim-settings.ico`)으로 바꿈. 리눅스와 같은 그림이다.
 
 ### 수정됨
 
+- 순아래 두벌식에서 받침 뒤에 같은 자음을 두 번 치면 쌍자음이 되지 않던 문제 해결. `강` 뒤 `ㄱㄱㅗ` 가 `강ㄱ고` 가 아니라 `강꼬` 가 된다. 겹받침으로 붙지 못해 홀로 남은 자음을, 다음 자음과 초성 조합을 이룰 때 초성으로 바꾼다. 표준 두벌식은 그대로
 - 접근성(AT-SPI) 버스 소켓이 없으면 설정·키맵 스튜디오·타자 연습이 `accesskit_unix` 패닉으로 시작하자마자 죽던 문제 해결. 이제 접근성 연결 없이 뜸
 
 ### 수정됨

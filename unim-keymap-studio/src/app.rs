@@ -372,6 +372,11 @@ fn wire(ui: &StudioWindow, app: &Shared) {
             ed.set_supports_moachigi(v);
         }
     });
+    on_bg!(on_basic_unpack_lone, |a, v: bool| {
+        if let Some(ed) = a.borrow_mut().editor.as_mut() {
+            ed.set_unpack_lone_double_on_space(v);
+        }
+    });
     on_bg!(on_key_activated, |a, row: i32, col: i32| {
         select_key(a, row, col)
     });
@@ -766,6 +771,7 @@ fn fill_basic(ui: &StudioWindow, ed: Option<&EditorState>, sections: &[DropSecti
         ui.set_b_inh_idx(0);
         ui.set_b_lang(0);
         ui.set_b_moachigi(false);
+        ui.set_b_unpack_lone(false);
         ui.set_b_tag_rows(ModelRc::default());
         return;
     };
@@ -784,6 +790,7 @@ fn fill_basic(ui: &StudioWindow, ed: Option<&EditorState>, sections: &[DropSecti
     ui.set_b_tag_input(SharedString::default());
     fill_tags(ui, &p.metadata.tags);
     ui.set_b_moachigi(p.moachigi.is_some());
+    ui.set_b_unpack_lone(p.unpack_lone_double_default());
     // 자판 유형·상속 선택칸. 알려진 값 목록은 자판 선택 목록(빌트인·사용자)에서 모은다.
     let lang_idx = if p.language == "korean" { 0 } else { 1 };
     let in_lang = || sections.iter().filter(|s| s.lang_idx == lang_idx).flat_map(|s| s.items.iter());
@@ -1524,6 +1531,9 @@ fn warn_ignored_row1(app: &Shared) {
             }
             crate::state::editor_state::SaveNote::InactiveBroken(why) => {
                 toast_err(app, t!("toast_inactive_set_broken", err = why))
+            }
+            crate::state::editor_state::SaveNote::UnpackNeedsRuleSet => {
+                toast(app, t!("toast_unpack_needs_rule_set"))
             }
         }
     }

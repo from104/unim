@@ -15,6 +15,7 @@ use unim::input_engine::{
     AtfToggleKind, InputEngine, SURROUNDING_CAP_REPLACE, SURROUNDING_CAP_SELECTION_RELIABLE,
 };
 use unim::notify::{Lang, NotifyEvent};
+use unim::snippet::{SnippetIndex, SnippetStore};
 
 use crate::auto_typefix::AutoTypeFixState;
 use crate::compartment;
@@ -183,6 +184,44 @@ pub struct UnimTextService {
     pub(crate) voice_doc: Arc<Mutex<Option<ITfDocumentMgr>>>,
     /// 음성 — 마지막으로 허브에 보낸 `focus` 의 `(hwnd, doc)`. 재포커스 없는 비밀번호 갱신 때 그대로 다시 쓴다.
     voice_focus_sent: Mutex<(u64, u64)>,
+
+    /// 상용구 목록(`%APPDATA%\unim\snippets.toml`)과 그 색인. 리프 락 — 잡은 채 다른 락을 잡지 않는다.
+    /// 파일이 바뀌면 `maybe_reload_snippets` 가 색인을 다시 만들어 엔진에 넣고, 엔진을 새로 만드는 두
+    /// 지점(생성·설정 리로드)이 이 색인을 이어받는다.
+    snippets: Mutex<SnippetShared>,
+    /// 색인에 쓸 수 있는 항목이 있는가. 비어 있으면 상용구를 꺼 둔다 — 영문 글자 키를 소비하는 등
+    /// 키 처리가 달라지므로, 등록한 상용구가 없는 사용자는 종전 동작 그대로여야 한다.
+    snippets_available: AtomicBool,
+    /// 상용구 앱 게이트의 포그라운드 창 메모이즈 `(hwnd, 프로세스 basename)`. 매 키 OpenProcess 를 피한다.
+    snippet_gate_cache: Mutex<(isize, Option<String>)>,
+}
+
+/// `snippets.toml` 의 적재본과 색인.
+/// `OnKeyDown` 이 락을 모두 푼 뒤에 할 상용구 동작. 해제(drop) 때 실행한다.
+#[derive(Default)]
+struct SnippetAfterLocks {
+    /// 등록 창에 넘길 선택 글(`Some("")` = 선택 없음).
+    register: Option<String>,
+    /// 거부된 되돌리기로 먹은 Backspace 를 앱에 다시 보낸다.
+    backspace: bool,
+}
+
+impl Drop for SnippetAfterLocks {
+    fn drop(&mut self) {
+        // 선택 글은 표준 입력으로 넘긴다(명령줄 인자는 프로세스 목록에 노출된다). 실행은 별도
+        // 스레드가 맡아 키 경로를 막지 않는다.
+        if let Some(selection) = self.register.take() {
+            crate::register::launch_snippet_register(selection);
+        }
+        if self.backspace {
+            crate::synth_input::send_key_tap(windows::Win32::UI::Input::KeyboardAndMouse::VK_BACK.0);
+        }
+    }
+}
+
+struct SnippetShared {
+    store: SnippetStore,
+    index: Arc<SnippetIndex>,
 }
 
 fn dbg_log_voice(msg: &str) {
@@ -335,6 +374,9 @@ pub(crate) fn finalize_composition(
     // 키 버퍼만 — undo 는 남겨 교정 직후 Ctrl+Z(이 분기를 탄다)가 되돌릴 수 있게 한다.
     // 락 순서: engine(호출자 보유) → atf_state, OnKeyDown 과 같다.
     atf_state.lock().unwrap().clear_keystrokes();
+    // 상용구 꼬리도 같은 이유로 비운다 — 이 확정은 엔진 press_key 를 거치지 않는 글(조합 확정)과
+    // 앱이 처리하는 키(캐럿 이동·편집)를 동반하므로 엔진의 확정 글 꼬리가 문서와 어긋난다.
+    engine.snippet_reset();
 }
 
 /// b1 Phase2 — SetTimer one-shot 식별자.
@@ -388,6 +430,11 @@ impl UnimTextService {
             .and_then(|p| std::fs::metadata(p).ok())
             .and_then(|m| m.modified().ok());
         let mut engine = InputEngine::new(&config);
+        // 상용구 — 목록을 읽어 색인을 만들고 엔진에 능력을 알린다(재생성 때마다 반복).
+        let snippet_store = SnippetStore::load_from_default_path();
+        let snippet_index = Arc::new(snippet_store.index());
+        let snippets_available = !snippet_index.is_empty();
+        setup_snippet_engine(&mut engine, &config, &snippet_index);
         // 한자 단어 교체 페이로드를 드레인하는 호스트(key_handler::apply_hanja_replacement) —
         // 엔진 생성 직후마다 켠다(재생성 시 false 로 돌아간다, HANJA_WORD_SPEC §2.2.2-4).
         engine.set_hanja_word_replace_capable(true);
@@ -455,6 +502,12 @@ impl UnimTextService {
             app_tiers: Mutex::new(crate::app_tiers::AppTierCache::load()),
             voice_doc: Arc::new(Mutex::new(None)),
             voice_focus_sent: Mutex::new((0, 0)),
+            snippets: Mutex::new(SnippetShared {
+                store: snippet_store,
+                index: snippet_index,
+            }),
+            snippets_available: AtomicBool::new(snippets_available),
+            snippet_gate_cache: Mutex::new((0, None)),
         }
     }
 
@@ -935,6 +988,9 @@ impl UnimTextService {
             *last = Some(Instant::now());
         }
 
+        // 상용구 파일 변경 확인 — 설정(config.yaml)과 별개 파일이라 아래 설정 변경 판정에 앞서 본다.
+        self.maybe_reload_snippets();
+
         let Some(path) = Config::default_config_path() else {
             return;
         };
@@ -987,6 +1043,11 @@ impl UnimTextService {
                 SURROUNDING_CAP_REPLACE | SURROUNDING_CAP_SELECTION_RELIABLE,
             );
             new_engine.set_client_tag("tsf");
+            // 상용구 능력·색인·단축키도 같은 이유로 다시 넣는다(엔진 재생성 시 꺼진 채 돌아온다).
+            {
+                let idx = self.snippets.lock().unwrap().index.clone();
+                setup_snippet_engine(&mut new_engine, &new_config, &idx);
+            }
             // 음성 후크도 같은 이유로 다시 켠다(리로드로 key_interrupt 설정이 바뀔 수 있다).
             crate::voice_commit::setup_engine(&mut new_engine, &new_config);
             // engine → config → composition → popup → atf 순(다른 경로와 동일).
@@ -1040,6 +1101,67 @@ impl UnimTextService {
             let mut atf = self.atf_state.lock().unwrap();
             atf.reset_on_focus();
             atf.reload_external_data(&config_guard.engine.auto_typefix);
+        }
+    }
+
+    /// 상용구 파일(`snippets.toml`) 변경 확인 — 바뀌었으면 색인을 다시 만들어 엔진에 넣는다.
+    ///
+    /// 설정·사용자 사전과 달리 파일 하나가 설정 변경과 무관하게 바뀐다(설정 앱·CLI·등록 창이
+    /// 저장). 저장소 쪽에 2초 간격 제한이 있어 키마다 불러도 디스크 접근은 늘지 않는다.
+    /// 어떤 락도 보유하지 않은 상태에서 호출한다(엔진 락을 잡는다). 항목 수만 로그에 남긴다.
+    pub(crate) fn maybe_reload_snippets(&self) {
+        let (new_index, unreadable) = {
+            let mut sh = self.snippets.lock().unwrap();
+            if !sh.store.reload_if_changed() {
+                return;
+            }
+            let idx = Arc::new(sh.store.index());
+            sh.index = idx.clone();
+            (idx, sh.store.is_unreadable())
+        };
+        self.snippets_available
+            .store(!new_index.is_empty(), Ordering::Relaxed);
+        self.engine
+            .lock()
+            .unwrap()
+            .set_snippet_index(new_index.clone());
+        crate::register::dbg_log(&format!(
+            "snippets: 파일 변경 → 색인 재구성 entries={} unreadable={unreadable}",
+            new_index.len(),
+        ));
+    }
+
+    /// 상용구 켜기·끄기 게이트 — `enabled` 설정 && 색인에 항목이 있음 && 포그라운드 앱이 제외 목록에
+    /// 없음. 설정 리로드로 엔진이 새로 만들어져도 다음 키에서 복구된다.
+    ///
+    /// 영문 모드에서는 키가 소비되지 않으면 OnKeyDown 이 오지 않으므로 OnTestKeyDown 에서도
+    /// 부른다(소비 판정이 이 값을 본다). 프로세스명은 포그라운드 HWND 로 메모이즈한다. 락을 잡지
+    /// 않은 상태에서 호출한다(Win32 호출은 락 밖).
+    fn reapply_snippet_gate(&self) {
+        use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+
+        let hwnd = unsafe { GetForegroundWindow() };
+        let h = hwnd.0 as isize;
+        let stale = self.snippet_gate_cache.lock().unwrap().0 != h;
+        if stale {
+            let name = process_basename_for_hwnd(hwnd);
+            *self.snippet_gate_cache.lock().unwrap() = (h, name);
+        }
+        // 락 순서: engine → config → (리프) cache.
+        let mut engine = self.engine.lock().unwrap();
+        let desired = {
+            let config = self.config.lock().unwrap();
+            let cache = self.snippet_gate_cache.lock().unwrap();
+            config.engine.snippet.enabled
+                && self.snippets_available.load(Ordering::Relaxed)
+                && !config
+                    .engine
+                    .snippet
+                    .is_app_excluded(cache.1.as_deref().unwrap_or(""))
+        };
+        if engine.snippet_enabled() != desired {
+            engine.set_snippet_enabled(desired);
+            crate::register::dbg_log(&format!("snippet-gate: enabled={desired}"));
         }
     }
 
@@ -1617,6 +1739,8 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         // Global 한/영 공유 — 다른 프로세스가 바꿨다면 키 소비 판정 전에 맞춘다(영문 모드는 키가 소비되지
         // 않아 OnKeyDown 이 오지 않으므로 여기서도 해야 한다). 락 밖에서 호출.
         self.adopt_shared_mode(false);
+        // 상용구 켜기 게이트 — 영문 글자 키 소비 판정(`test_key_down`)이 이 값을 본다. 락 밖.
+        self.reapply_snippet_gate();
         // 클로저로 감싸 모든 반환 경로를 한 곳에서 본다 — 음성 듣는 중에 앱으로 넘어가는(미소비) 키를
         // "키 입력 멈춤"으로 센다(엔진 press_key 는 소비된 키만 본다). 락은 클로저가 끝나며 풀린다.
         let eaten_res: Result<BOOL> = (|| {
@@ -1678,8 +1802,11 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         // 단 ATF 토글 핫키의 자동반복은 ignore_key_repeat 설정과 무관하게 항상
         // 억제한다 — 홀드 시 ATF 전체/순방향/역방향이 수십 번 뒤집히는 것을 KF_REPEAT
         // 비트로 차단한다(코어 디바운스와 이중 방어). 소비는 유지해 키가 앱으로 새지 않는다.
+        //
+        // 상용구 등록 단축키도 같다 — 홀드하면 등록 창이 여러 개 뜬다.
         if is_key_repeat(lparam)
             && (engine.is_atf_hotkey(kc, crate::key_handler::get_modifier_state())
+                || engine.is_snippet_register_key(kc, crate::key_handler::get_modifier_state())
                 || (config.engine.ignore_key_repeat
                     && (engine.is_toggle_key(kc)
                         || (kc.is_character_key()
@@ -1749,13 +1876,28 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
                 // 카테고리만 미리 전환해 둔다 — commit_for_passthrough 의 preedit
                 // flush 와는 독립적(헬퍼는 카테고리 필드만 건드림)이라 순서 무관.
                 engine.try_auto_english_combo(kc, m);
+                // 상용구 등록 단축키는 조합을 확정한 뒤 소비한다(OnKeyDown 이 불려 등록 창을 띄운다).
+                // 나머지 수정자 조합은 종전대로 확정 후 앱으로 통과. 되돌리기(Shift+Backspace)는
+                // 조합·보유 중에는 엔진이 받지 않으므로 이 분기에서 통과시킨다.
+                let snippet_register = engine.is_snippet_register_key(kc, m);
                 self.commit_for_passthrough(&mut engine, context);
+                // 홀로 쌍초성 풀어쓰기 표시: Shift 만 붙은 Enter·Tab·Esc(Shift+Enter 줄바꿈 등)는
+                // 코어·비조합 경로(test_key_down)와 같이 낱말 경계다. 투기적 2차 호출(조합이 이미
+                // 비어 test_key_down 으로 감)과도 결과가 같다. 그 밖의 조합 키는 확정된 낱말 안 글자다.
+                if matches!(kc, unim::keycode::KeyCode::Enter | unim::keycode::KeyCode::Tab | unim::keycode::KeyCode::Escape)
+                    && !(m.control || m.alt || m.super_key)
+                {
+                    engine.note_word_boundary();
+                } else {
+                    engine.note_text_committed();
+                }
                 crate::register::dbg_log_ev!(
                     "OnTestKeyDown: commit+passthrough modifier-combo",
-                    "OnTestKeyDown: commit+passthrough modifier-combo vk=0x{:02X}",
-                    wparam.0 as u16
+                    "OnTestKeyDown: commit+passthrough modifier-combo vk=0x{:02X} snippet_register={}",
+                    wparam.0 as u16,
+                    snippet_register
                 );
-                return Ok(FALSE);
+                return Ok(BOOL::from(snippet_register));
             }
         }
 
@@ -1772,6 +1914,19 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         {
             if let Some(context) = pic.as_ref() {
                 self.commit_for_passthrough(&mut engine, context);
+                // 이 분기는 수정자 없는 키만 온다(수정자 조합은 위 is_combo 분기). Enter·Tab·Esc 는
+                // 낱말 경계이고, 화살표 등은 확정된 조합 글이 낱말 안 글자로 남는다. 이 경로는
+                // `press_key` 를 거치지 않으므로 엔진에 직접 알린다(홀로 쌍초성 풀어쓰기 판정).
+                if matches!(
+                    kc,
+                    unim::keycode::KeyCode::Enter
+                        | unim::keycode::KeyCode::Tab
+                        | unim::keycode::KeyCode::Escape
+                ) {
+                    engine.note_word_boundary();
+                } else {
+                    engine.note_text_committed();
+                }
                 crate::register::dbg_log_ev!(
                     "OnTestKeyDown: commit+passthrough navkey",
                     "OnTestKeyDown: commit+passthrough navkey vk=0x{:02X}",
@@ -1798,6 +1953,7 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         {
             if let Some(context) = pic.as_ref() {
                 self.commit_for_passthrough(&mut engine, context);
+                engine.note_text_committed();
                 crate::register::dbg_log_ev!(
                     "OnTestKeyDown: commit+passthrough numpad",
                     "OnTestKeyDown: commit+passthrough numpad vk=0x{:02X}",
@@ -1827,6 +1983,19 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
             key_handler::test_key_down(&mut engine, &config, wparam, pic.as_ref(), popup_active);
         Ok(BOOL::from(eaten))
         })();
+        // 상용구: 소비하지 않은 키는 엔진이 보지 못한 채 앱이 처리한다(캐럿 이동·편집·단축키 등)
+        // — 엔진의 확정 글 꼬리가 문서와 어긋나므로 비운다. 수정자 키 자체의 눌림은 글을 바꾸지
+        // 않으므로(Shift+글자의 앞 단계) 제외한다. 꼬리가 비면 다음 글자 키에서 문서의 커서 앞
+        // 글자로 새 글의 경계를 다시 알아낸다(`handle_key_down`).
+        if let Ok(b) = &eaten_res {
+            if !b.as_bool() {
+                let raw_vk = wparam.0 as u16;
+                let kc = unim::keycode::KeyCode::from_win32_vk(raw_vk);
+                if !(kc.is_modifier() || matches!(raw_vk, 0x10 | 0x11 | 0x12)) {
+                    self.engine.lock().unwrap().snippet_reset();
+                }
+            }
+        }
         if crate::voice_commit::active() {
             if let Ok(b) = &eaten_res {
                 if !b.as_bool() {
@@ -1927,6 +2096,8 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         // 재생성으로 word 모드 리셋 가능) 직후·엔진 키처리 직전에 word 모드를 재보장한다.
         // 내부에서 엔진 락을 짧게 잡으므로 아래 락 취득보다 반드시 앞에 둔다(재진입 방지).
         self.reapply_word_gate();
+        // 상용구 켜기 게이트(앱 제외·색인 유무) — Chrome 처럼 OnTestKeyDown 이 없는 호스트도 있다.
+        self.reapply_snippet_gate();
         // Phase 4 — 포커스 창이 학습된 CUAS(즉시-terminate 브리지)인지 판정(영문 라이브 보유
         // 게이트). cuas_windows 는 GetFocus().0 로 키잉되므로 동일 기준 사용. 시스템콜이라
         // 엔진 락 밖에서 먼저 구한다(락 보유 중 시스템콜 금지). Word 는 미등록 불변식 → false.
@@ -1943,6 +2114,9 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         } else {
             None
         };
+        // 상용구 부수 동작(등록 창·Backspace 돌려주기)은 아래 락이 모두 풀린 뒤에 한다.
+        // 지역 변수는 선언 역순으로 해제되므로, 락보다 먼저 선언한 이 값이 락보다 늦게 실행된다.
+        let mut snippet_after = SnippetAfterLocks::default();
         let mut engine = self.engine.lock().unwrap();
         // ATF 토글 핫키 드레인 시 config.engine.auto_typefix 플래그를 반전하므로 mut.
         let mut config = self.config.lock().unwrap();
@@ -1957,6 +2131,7 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
             let kc = unim::keycode::KeyCode::from_win32_vk(wparam.0 as u16);
             if is_key_repeat(lparam)
                 && (engine.is_atf_hotkey(kc, crate::key_handler::get_modifier_state())
+                    || engine.is_snippet_register_key(kc, crate::key_handler::get_modifier_state())
                     || (config.engine.ignore_key_repeat
                         && (engine.is_toggle_key(kc)
                             || (kc.is_character_key()
@@ -2053,6 +2228,11 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
             reconv,
             &mut self.reconv_live.lock().unwrap(),
         );
+
+        // 상용구 등록 단축키(설정 앱의 등록 창)·거부된 되돌리기(먹은 Backspace 를 앱에 돌려준다).
+        // 실행은 함수를 나갈 때 락이 모두 풀린 뒤(`SnippetAfterLocks`).
+        snippet_after.register = outcome.snippet_register;
+        snippet_after.backspace = outcome.snippet_backspace;
 
         // 음성(Windows) 신호 드레인 — Linux engine_worker 와 같은 규칙. Esc 멈춤(`take_voice_stop`,
         // 키는 엔진이 소비)·키 입력 멈춤(`take_voice_interrupt`, 키는 평소대로 처리 — 설정이 continue 면 안 선다).
@@ -2587,6 +2767,16 @@ fn is_auxiliary_window(hwnd: HWND) -> bool {
         let owned = GetWindow(top, GW_OWNER).map(|h| h.0 as isize != 0).unwrap_or(false);
         owned && style & WS_POPUP.0 != 0 && style & WS_CAPTION.0 != WS_CAPTION.0
     }
+}
+
+/// 엔진을 새로 만들 때마다 부르는 상용구 설정 — 트리거·단축키(`set_snippet_config`), 색인, 교체·
+/// 등록 능력. 켜기(`set_snippet_enabled`)는 앱 제외·색인 유무를 보는 `reapply_snippet_gate` 가 정한다.
+/// 능력 둘은 TSF 가 항상 갖는다: 교체는 `replace_surrounding` 경로, 등록은 설정 앱 실행이다.
+fn setup_snippet_engine(engine: &mut InputEngine, config: &Config, index: &Arc<SnippetIndex>) {
+    engine.set_snippet_config(config);
+    engine.set_snippet_index(index.clone());
+    engine.set_snippet_replace_capable(true);
+    engine.set_snippet_register_capable(true);
 }
 
 /// 주어진 창(HWND)의 프로세스 실행파일 basename(소문자)을 반환한다.

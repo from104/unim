@@ -46,6 +46,8 @@ basic_tags_label: Tags (comma separated)
 basic_advanced_group: Advanced
 basic_moachigi_switch: Supports moachigi (v3)
 basic_moachigi_hint: Turning this on saves as schema_version=3
+basic_unpack_lone_switch: Default for splitting a lone double consonant
+basic_unpack_lone_hint: When on, Space commits a lone tapped double initial as two single consonants. Applies when the user setting is "Follow layout"; saved as schema_version=4
 
 # Keymap tab
 keymap_click_hint: Click a key to edit its upper (Shift) and lower (plain) characters
@@ -209,6 +211,7 @@ key_edit_2bul_row1_readonly: In 2-beol layouts the engine ignores row 1 (the num
 toast_row1_ignored: Hangul entered in row 1 of a 2-beol layout is not used by the engine
 toast_inheritance_broken: You removed items inherited from the parent, so inheritance was broken and the full layout was saved
 toast_inactive_set_broken: A disabled rule set has content the engine cannot read (it would be rejected if enabled) — %{err}
+toast_unpack_needs_rule_set: The double-initial rule for splitting lone double consonants is only in a disabled rule set. Enable that set for it to work
 kbv_key_hanja: Hanja
 kbv_key_hangul: Han/Eng
 key_cell_a11y_with_han: "%{eng} — %{han}"

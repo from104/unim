@@ -46,6 +46,8 @@ basic_tags_label: 태그 (쉼표 구분)
 basic_advanced_group: 고급
 basic_moachigi_switch: 모아치기 (v3) 지원
 basic_moachigi_hint: 켜면 schema_version=3 으로 저장됩니다
+basic_unpack_lone_switch: 홀로 쌍자음 풀어쓰기 기본값
+basic_unpack_lone_hint: 켜면 연타한 쌍초성 하나만 조합 중일 때 Space 가 낱자음 둘로 확정합니다. 사용자 설정이 ‘자판 설정을 따름’일 때 적용되며 schema_version=4 로 저장됩니다
 
 # 자판 탭
 keymap_click_hint: 키를 클릭하면 위쪽(Shift)·아래쪽(평문) 글자를 편집할 수 있습니다
@@ -209,6 +211,7 @@ key_edit_2bul_row1_readonly: 두벌식에서는 엔진이 1행(숫자 행)을 �
 toast_row1_ignored: 두벌식 자판의 1행(숫자 행)에 적은 한글은 엔진이 사용하지 않습니다
 toast_inheritance_broken: 상속한 자판에서 부모의 항목을 지워, 상속을 끊고 전체 내용을 저장했습니다
 toast_inactive_set_broken: 꺼진 규칙 세트에 엔진이 읽지 못하는 내용이 있습니다(켜면 거부됨) — %{err}
+toast_unpack_needs_rule_set: 홀로 쌍자음 풀어쓰기의 쌍초성 규칙이 꺼진 규칙 세트에만 있습니다. 그 세트를 켜야 동작합니다
 kbv_key_hanja: 한자
 kbv_key_hangul: 한/영
 key_cell_a11y_with_han: "%{eng} — %{han}"

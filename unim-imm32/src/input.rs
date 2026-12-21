@@ -262,6 +262,28 @@ pub fn should_consume(ctx: &ImeContext, cfg: &Config, vkey: u32, key_state: *con
     }
 }
 
+/// 소비하지 않아 앱으로 곧장 가는 키를 엔진에 알린다 — `press_key` 를 거치지 않는 경로라서다.
+///
+/// 수정자 없는 Space·Enter·Tab·Esc 는 낱말 경계(`note_word_boundary`), 영문 모드의 글자 키는 낱말 안
+/// 글자(`note_text_committed`)다. 홀로 쌍초성 풀어쓰기의 "앞 글자 없음" 판정에만 쓰이는 표시이며
+/// 조합·확정 상태는 바꾸지 않는다. 수정자 단독·Ctrl/Alt/Super 조합(단축키)은 건드리지 않는다.
+pub fn note_passthrough_key(ctx: &mut ImeContext, vkey: u32, key_state: *const u8) {
+    let keycode = KeyCode::from_win32_vk(vkey as u16);
+    // 고정키 잔류 수정자는 TSF(`key_handler.rs`)와 같이 걸러 본다(전환 뒤 Enter 에 남은 Alt).
+    let modifiers = ctx.engine.peek_sticky_masked_modifiers(get_modifier_state(key_state));
+    if keycode.is_modifier() || modifiers.control || modifiers.alt || modifiers.super_key {
+        return;
+    }
+    if matches!(
+        keycode,
+        KeyCode::Space | KeyCode::Enter | KeyCode::Tab | KeyCode::Escape
+    ) {
+        ctx.engine.note_word_boundary();
+    } else if ctx.engine.input_category() == InputCategory::English && keycode.is_character_key() {
+        ctx.engine.note_text_committed();
+    }
+}
+
 /// Result of feeding one key through the engine (the commit/preedit drain).
 ///
 /// This is the IMM32 analogue of the `key_handler.rs:307-407` flow: call

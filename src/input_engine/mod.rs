@@ -15,12 +15,14 @@ mod hanja_lookup;
 mod hanja_word;
 mod popup_dispatch;
 mod press_key;
+mod snippet_track;
 mod surrounding;
 mod surrounding_word;
 mod types;
 
 pub use chord_compose::{compose_chord, ChordEntry, ChordEntryKind, ChordResult};
 pub use engine::InputEngine;
+pub use snippet_track::{SnippetReplaceKind, SnippetReplacement, SNIPPET_TAIL_CAP};
 pub use surrounding_word::DeferTrigger;
 pub use types::{
     AtfHotkey, AtfToggleKind, HanjaReplacement, HanjaSource, InputResult, PageDirection,
@@ -47,6 +49,8 @@ mod tests_auto_english;
 #[cfg(test)]
 mod tests_vowel_pull;
 #[cfg(test)]
+mod tests_unpack_lone;
+#[cfg(test)]
 mod tests_popup_change_page;
 #[cfg(test)]
 mod tests_profile;
@@ -66,6 +70,8 @@ mod tests_hanja_userdict;
 mod tests_surrounding_contract;
 #[cfg(test)]
 mod tests_surrounding_word;
+#[cfg(test)]
+mod tests_snippet;
 
 /// 룰 B (`key_meta.context_alt`) 의 `to` 한 글자를 **이 자판이 그 키로 내는 자모**로 해석한다.
 ///
@@ -116,6 +122,14 @@ pub fn vowel_pull_active_for(config: &Config) -> bool {
     build_korean_context(&registry, config, ComposerType::TwoBul).vowel_pull_enabled()
 }
 
+/// 설정(자판·활성 규칙 세트)대로 만든 컨텍스트에 홀로 쌍자음 풀어쓰기 대상 조합(`X+X=쌍초성`)이
+/// 있는지 알려 준다. 설정 화면이 풀어쓰기 항목을 보일지 정하는 데 쓴다. 끌어오기 자판 여부와
+/// 무관하다(세벌식 포함).
+pub fn unpack_lone_double_available_for(config: &Config) -> bool {
+    let registry = crate::keystroke::profile::ProfileRegistry::new();
+    build_korean_context(&registry, config, ComposerType::TwoBul).unpack_lone_double_available()
+}
+
 pub(crate) fn build_korean_context(
     registry: &crate::keystroke::profile::ProfileRegistry,
     config: &Config,
@@ -124,7 +138,7 @@ pub(crate) fn build_korean_context(
     let mut ctx = build_korean_context_inner(registry, config, fallback_type);
     // 폴백 컨텍스트에도 넣어 둔다 — 레이아웃 스냅샷 경로가 앞 컨텍스트 값을 옮겨 담는다.
     ctx.set_vowel_pull_stretch_cancel(config.engine.korean.vowel_pull.stretch_cancel);
-    ctx.set_vowel_pull_unpack_lone_on_space(config.engine.korean.vowel_pull.unpack_lone_on_space);
+    ctx.set_unpack_lone_double_override(config.engine.korean.unpack_lone_double.as_override());
     ctx
 }
 

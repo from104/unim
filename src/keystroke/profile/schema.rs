@@ -109,6 +109,12 @@ pub struct RawProfile {
     /// `None` 은 "적지 않음" — 상속 시 base 값을 따른다. `Some(_)` 은 `schema_version` 4 이상 필요.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub supports_vowel_pull: Option<bool>,
+    /// v4 — 홀로 쌍자음 풀어쓰기 기본값. 같은 자음을 연타해 만든 쌍초성 하나만 조합 중일 때
+    /// Space 를 치면 낱자음 둘로 풀어 확정한다. 사용자 설정(`engine.korean.unpack_lone_double`)
+    /// 이 `layout` 이면 이 값을 따른다. 활성 조합에 `X+X=쌍초성` 이 없으면 무시된다.
+    /// `None` 은 "적지 않음" — 상속 시 base 값을 따른다. `Some(_)` 은 `schema_version` 4 이상 필요.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub unpack_lone_double_on_space: Option<bool>,
 }
 
 // ============================================================================
@@ -321,6 +327,7 @@ impl RawProfile {
             // v3 마커도 v1 마커로 인정 (v3는 v1 상위 집합).
             || self.supports_moachigi
             || self.supports_vowel_pull.is_some()
+            || self.unpack_lone_double_on_space.is_some()
     }
 
     /// v3 경로로 파싱해야 하는지 판정.
@@ -376,12 +383,23 @@ pub struct LayoutProfile {
     /// v4 — 모음 끌어오기 능력. `None` 은 JSON 에 적지 않음(상속 시 base 값 사용).
     /// 실제로 켜졌는지는 [`LayoutProfile::vowel_pull_enabled`].
     pub supports_vowel_pull: Option<bool>,
+    /// v4 — 홀로 쌍자음 풀어쓰기 자판 기본값. `None` 은 JSON 에 적지 않음(상속 시 base 값 사용).
+    /// 실제 적용 여부는 [`LayoutProfile::unpack_lone_double_default`] 와 사용자 설정이 정한다.
+    pub unpack_lone_double_on_space: Option<bool>,
 }
 
 impl LayoutProfile {
     /// 모음 끌어오기 능력이 켜졌는지 (상속 해석 뒤의 최종 값 기준).
     pub fn vowel_pull_enabled(&self) -> bool {
         self.supports_vowel_pull.unwrap_or(false)
+    }
+
+    /// 홀로 쌍자음 풀어쓰기의 자판 기본값 (상속 해석 뒤의 최종 값 기준, 적지 않았으면 `false`).
+    ///
+    /// 대상 조합이 실제로 있는지는 보지 않는다. 그 검사는
+    /// [`crate::keystroke::profile::unpack_lone_double_targets`] 가 한다.
+    pub fn unpack_lone_double_default(&self) -> bool {
+        self.unpack_lone_double_on_space.unwrap_or(false)
     }
 
     /// `RawProfile`을 정규화해 `LayoutProfile`로 변환 (v1/v2 경로).
@@ -409,6 +427,7 @@ impl LayoutProfile {
             // v3·v4 필드는 v1/v2에서 없음 (로더가 v4 미만의 supports_vowel_pull 을 거부한다)
             moachigi: None,
             supports_vowel_pull: None,
+            unpack_lone_double_on_space: None,
         }
     }
 
@@ -444,6 +463,7 @@ impl LayoutProfile {
             key_meta: raw.key_meta,
             moachigi,
             supports_vowel_pull: raw.supports_vowel_pull,
+            unpack_lone_double_on_space: raw.unpack_lone_double_on_space,
         }
     }
 

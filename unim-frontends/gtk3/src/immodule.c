@@ -905,6 +905,9 @@ unim_load_atf_hotkeys(UnimIMContext *context)
         "auto_typefix_toggle_forward_keys",
         "auto_typefix_toggle_reverse_keys",
         "voice_toggle_keys",
+        /* 상용구 등록·되돌리기 단축키 — 수정자 조합·기능키 우회에서 빼 데몬에 닿게 한다. */
+        "snippet_register_keys",
+        "snippet_undo_keys",
     };
 
     context->atf_hotkeys = NULL;
@@ -1467,7 +1470,7 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEventKey *event)
         }
         /* 방향키 */
         if (event->keyval >= GDK_KEY_Left && event->keyval <= GDK_KEY_Down) {
-            unim_dbus_voice_key_hint(unim->dbus_ctx, event->keyval, mod_state);
+            unim_dbus_bypass_key_hint(unim->dbus_ctx, event->keyval, mod_state);
             return FALSE;
         }
         /* 네비게이션 키 */
@@ -1475,7 +1478,7 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEventKey *event)
             event->keyval == GDK_KEY_Page_Up || event->keyval == GDK_KEY_Page_Down ||
             event->keyval == GDK_KEY_Insert || event->keyval == GDK_KEY_Delete) {
             if (event->keyval != GDK_KEY_Insert) {
-                unim_dbus_voice_key_hint(unim->dbus_ctx, event->keyval, mod_state);
+                unim_dbus_bypass_key_hint(unim->dbus_ctx, event->keyval, mod_state);
             }
             return FALSE;
         }

@@ -203,12 +203,12 @@
   },
   {
     "name": "noshift-unpack-lone",
-    "desc": "순아래 두벌식: 홀로 쌍자음 풀어쓰기를 켜면 연타 ㄱㄱ(=ㄲ) 하나만 조합 중일 때 Space 가 낱자음 둘로 확정한다",
+    "desc": "순아래 두벌식: 홀로 쌍자음 풀어쓰기를 켜면(사용자 설정 on) 연타 ㄱㄱ(=ㄲ) 하나만 조합 중일 때 Space 가 낱자음 둘로 확정한다",
     "layout": "ko_2bul_noshift",
     "korean": true,
     "field": "core.plain",
     "config": {
-      "korean_vowel_pull_unpack_lone_on_space": "true"
+      "korean_unpack_lone_double": "on"
     },
     "steps": [
       {
@@ -242,7 +242,7 @@
   },
   {
     "name": "noshift-unpack-lone-off",
-    "desc": "순아래 두벌식: 홀로 쌍자음 풀어쓰기 기본(꺼짐)에서는 연타 ㄲ 을 그대로 확정한다",
+    "desc": "순아래 두벌식: 홀로 쌍자음 풀어쓰기 기본(자판 설정을 따름, 명세는 꺼짐)에서는 연타 ㄲ 을 그대로 확정한다",
     "layout": "ko_2bul_noshift",
     "korean": true,
     "field": "core.plain",
@@ -256,6 +256,35 @@
         "expect": {
           "preedit": "",
           "committed": "ㄲ "
+        }
+      }
+    ]
+  },
+  {
+    "name": "noshift-double-after-final",
+    "desc": "받침 ㅇ 뒤 ㄱㄱ 는 겹받침이 아니므로 새 음절 초성 ㄲ 이 된다(강꼬). 예전에는 홀로 남은 받침 ㄱ 이 초성 조합을 못 해 강ㄱ고 가 됐다",
+    "layout": "ko_2bul_noshift",
+    "korean": true,
+    "field": "core.plain",
+    "steps": [
+      {
+        "keys": [
+          "r",
+          "k",
+          "d",
+          "r",
+          "r",
+          "h"
+        ],
+        "expect": {
+          "rendered": "강꼬"
+        }
+      },
+      {
+        "key": "space",
+        "expect": {
+          "preedit": "",
+          "committed": "강꼬 "
         }
       }
     ]

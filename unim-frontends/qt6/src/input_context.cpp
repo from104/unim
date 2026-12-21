@@ -145,6 +145,31 @@ static quint32 purposeFromHints(Qt::InputMethodHints hints)
     return purpose;
 }
 
+
+/* 커서 앞 `codepoints` 개 코드포인트가 차지하는 UTF-16 단위 수. 데몬의 지울 글자 수는
+ * 코드포인트 기준인데 QInputMethodEvent 의 교체 범위는 UTF-16 단위다 — BMP 밖 글자(이모지)
+ * 가 섞이면 덜 지운다. surrounding 을 못 읽으면 받은 값을 그대로 쓴다. */
+static int unim_utf16_units_before_cursor(QObject *focusObj, quint32 codepoints)
+{
+    QInputMethodQueryEvent q(Qt::ImSurroundingText | Qt::ImCursorPosition);
+    QCoreApplication::sendEvent(focusObj, &q);
+    const QString text = q.value(Qt::ImSurroundingText).toString();
+    const int cur = q.value(Qt::ImCursorPosition).toInt();
+    if (text.isEmpty() || cur <= 0 || cur > text.size())
+        return (int)codepoints;
+    int i = cur;
+    quint32 n = 0;
+    while (i > 0 && n < codepoints) {
+        --i;
+        if (i > 0 && text.at(i).isLowSurrogate() && text.at(i - 1).isHighSurrogate())
+            --i;
+        ++n;
+    }
+    if (n < codepoints)
+        return (int)codepoints;
+    return cur - i;
+}
+
 UnimInputContext::UnimInputContext()
     : QPlatformInputContext()
     , m_dbus(nullptr)
@@ -167,10 +192,9 @@ UnimInputContext::UnimInputContext()
         UNIM_DEBUG(QString::asprintf("UnimInputContext 생성 완료 (window_id: %s)", qPrintable(m_windowId)));
         // AutoTypeFix 시그널 콜백 등록
         m_dbus->setAutoTypeFixCallback([this](quint32 deleteChars, const QString &commitText, const QString &preeditText) {
-            UNIM_DEBUG(QString::asprintf("AutoTypeFix: delete=%u, commit='%s', preedit='%s'",
-                       deleteChars,
-                       qPrintable(unim_mask(m_contentPurpose, commitText)),
-                       qPrintable(unim_mask(m_contentPurpose, preeditText))));
+            // 교체 글(오타 교정·한자·상용구 내용)은 로그에 남기지 않는다 — 글자 수만.
+            UNIM_DEBUG(QString::asprintf("AutoTypeFix: delete=%u, commit=%d자, preedit=%d자",
+                       deleteChars, (int)commitText.size(), (int)preeditText.size()));
             QObject *focusObj = QGuiApplication::focusObject();
             if (!focusObj) return;
             // 교체 신호가 도착하기 전에 포커스가 다른 위젯으로 옮겨졌거나 민감 칸이 되었으면
@@ -196,10 +220,11 @@ UnimInputContext::UnimInputContext()
                     QString prefixed = QString((int)deleteChars, QChar(0x08)) + commitText;
                     ev.setCommitString(prefixed);
                     UNIM_DEBUG(QString::asprintf(
-                        "AutoTypeFix konsole-mode: \\b*%u + '%s'",
-                        deleteChars, qPrintable(unim_mask(m_contentPurpose, commitText))));
+                        "AutoTypeFix konsole-mode: \\b*%u + %d자",
+                        deleteChars, (int)commitText.size()));
                 } else {
-                    ev.setCommitString(commitText, -(int)deleteChars, (int)deleteChars);
+                    const int units = unim_utf16_units_before_cursor(focusObj, deleteChars);
+                    ev.setCommitString(commitText, -units, units);
                 }
                 QCoreApplication::sendEvent(focusObj, &ev);
             }

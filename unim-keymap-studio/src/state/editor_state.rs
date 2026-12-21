@@ -45,6 +45,8 @@ pub enum SaveNote {
     InheritanceBroken,
     /// 꺼진 규칙 세트에 엔진이 못 읽는 내용이 있다(켜면 터진다). 값은 사유.
     InactiveBroken(String),
+    /// 홀로 쌍자음 풀어쓰기를 켰는데 쌍초성 규칙이 꺼진 규칙 세트에만 있다(그 세트를 켜야 동작).
+    UnpackNeedsRuleSet,
 }
 
 /// JSON 표현이 같은지 — `PartialEq` 가 없는 스키마 타입의 비교용.
@@ -215,6 +217,10 @@ impl EditorState {
         if same_moachigi {
             out.moachigi = None;
         }
+        // 상속 대상과 같은 값은 적지 않는다(상속이 같은 값을 준다).
+        if out.unpack_lone_double_on_space == base.unpack_lone_double_on_space {
+            out.unpack_lone_double_on_space = None;
+        }
         if let Some(km) = out.key_meta.as_mut() {
             let bk = base.key_meta.as_ref();
             km.retain(|k, v| bk.and_then(|b| b.get(k)).is_none_or(|bv| !same(v, bv)));
@@ -256,6 +262,8 @@ impl EditorState {
             || (base.combinations.is_some() && self.buf.combinations.is_none())
             || (base.active_rule_sets.is_some() && self.buf.active_rule_sets.is_none())
             || (base.moachigi.is_some() && self.buf.moachigi.is_none())
+            || (base.unpack_lone_double_on_space.is_some()
+                && self.buf.unpack_lone_double_on_space.is_none())
             || base.rule_sets.keys().any(|n| !self.buf.rule_sets.contains_key(n))
     }
 
@@ -302,6 +310,18 @@ impl EditorState {
         self.buf.moachigi = if v { Some(MoachigiSpec::default()) } else { None };
         if v && self.buf.schema_version < 3 {
             self.buf.schema_version = 3;
+        }
+        self.dirty = true;
+    }
+
+    /// 홀로 쌍자음 풀어쓰기 자판 기본값(`unpack_lone_double_on_space`). 켜면 v4 로 올려 저장한다.
+    /// 끄면 이미 값이 있을 때만 `false` 로 남기고, 적은 적 없으면 계속 적지 않는다.
+    pub fn set_unpack_lone_double_on_space(&mut self, v: bool) {
+        if v {
+            self.buf.unpack_lone_double_on_space = Some(true);
+            self.buf.schema_version = self.buf.schema_version.max(4);
+        } else if self.buf.unpack_lone_double_on_space.is_some() {
+            self.buf.unpack_lone_double_on_space = Some(false);
         }
         self.dirty = true;
     }
@@ -438,6 +458,9 @@ impl EditorState {
         if let Some(why) = inactive_rule_set_warning(&out, registry) {
             self.save_notes.push(SaveNote::InactiveBroken(why));
         }
+        if unim_keymap_common::unpack_lone_double_needs_rule_set(&out, registry).is_some() {
+            self.save_notes.push(SaveNote::UnpackNeedsRuleSet);
+        }
         self.dirty = false;
         self.unsaved_new = false;
         self.original = self.buf.clone();
@@ -469,6 +492,7 @@ impl EditorState {
             self.buf.active_rule_sets = None;
             self.buf.key_meta = None;
             self.buf.moachigi = None;
+            self.buf.unpack_lone_double_on_space = None;
             if self.buf.schema_version >= 3 {
                 self.buf.schema_version = 1;
             }
@@ -1158,6 +1182,36 @@ mod tests {
             ed.buf.moachigi.as_mut().unwrap().chord_window_ms = 7;
             assert!(!ed.must_break_inheritance());
             assert_eq!(ed.to_save_profile().moachigi.unwrap().chord_window_ms, 7);
+        });
+    }
+
+    #[test]
+    fn unpack_lone_double_switch_saves_v4_and_roundtrips() {
+        with_temp_config(|_, layouts| {
+            let (mut ed, reg) = open_kid(layouts);
+            assert!(!ed.buf.unpack_lone_double_on_space.unwrap_or(false));
+            // 끈 채로 두면 값을 적지 않는다(상속분도 없음).
+            ed.set_unpack_lone_double_on_space(false);
+            assert!(ed.to_save_profile().unpack_lone_double_on_space.is_none());
+            // 켜면 v4 로 올려 저장한다.
+            ed.set_unpack_lone_double_on_space(true);
+            assert_eq!(ed.buf.unpack_lone_double_on_space, Some(true));
+            assert!(ed.buf.schema_version >= 4);
+            ed.save(&reg).unwrap();
+            let text = std::fs::read_to_string(layouts.join("kid_t.json")).unwrap();
+            let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(v["unpack_lone_double_on_space"], true);
+            assert_eq!(v["schema_version"], 4);
+
+            let mut reg2 = registry_in(layouts);
+            reg2.scan();
+            let (mut ed2, err) = EditorState::with_registry(reg2.find_raw("kid_t").unwrap(), &reg2);
+            assert!(err.is_none(), "{err:?}");
+            assert_eq!(ed2.buf.unpack_lone_double_on_space, Some(true));
+            // 끄면 명시적으로 false 를 남긴다(값이 이미 있었으므로).
+            ed2.set_unpack_lone_double_on_space(false);
+            assert_eq!(ed2.buf.unpack_lone_double_on_space, Some(false));
+            assert_eq!(ed2.to_save_profile().unpack_lone_double_on_space, Some(false));
         });
     }
 

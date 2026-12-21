@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 - GNOME extension: the indicator menu gains an AutoTypeFix check item, reconnect-to-daemon, Keymap Studio, Typing Practice and voice on/off entries. With no daemon connection, a left click on the panel opens the menu, and the panel button's accessible name follows the state.
 - GNOME extension: the shortcut rows in preferences open a key-capture dialog (Esc cancels, Backspace disables). An empty value disables the shortcut.
+- Splitting a lone double consonant: when only a double initial made by tapping the same consonant twice is being composed (no vowel, no earlier letter in the word), Space commits two single consonants (`ㄱ`,`ㄱ`,Space gives `ㄱㄱ `). It works on Sebeolsik layouts and on 2-set no-shift. The layout spec gets a `unpack_lone_double_on_space` field (schema_version 4, default off; `ko_2bul_noshift` and `ko_3bul_noshift` write `false`), and the setting `engine.korean.unpack_lone_double` (`layout`, `on`, `off`; default `layout`) overrides it. The old `engine.korean.vowel_pull.unpack_lone_on_space` is read once and a `true` becomes `on`. Available in the settings app, `unim-cli config set korean-unpack-lone-double`, D-Bus `korean_unpack_lone_double`, the Windows fallback settings dialog and keymap studio. `ko_3bul_noshift` moves to schema_version 4 (version 1.1) with no other change.
 - Per-model voice options: punctuation (keep, remove at sentence end, remove all), transcription language (Korean, English, auto-detect) and number conversion (ITN). Only options the model supports are shown. Set them in the settings app under Voice input, Model options, or with `unim-cli voice model option`. They take effect the next time voice input starts. `unim-voice --wav` accepts `--language`, `--itn` and `--punctuation` for testing.
 
 ### Changed
@@ -22,9 +23,11 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Changed the automatic model order: Cohere 2.0, Qwen3-ASR 0.6B, Whisper dysarthria, then Nano on a GPU; Qwen3-ASR 0.6B, Nano, then Cohere 2.0 on a CPU. The recommended CPU model is now Qwen3-ASR 0.6B instead of Nano.
 - Speech engines with no model to choose (currently sherpa-onnx) are hidden from the engine lists in the settings app and the CLI. The engine itself stays.
 - Slint for the settings app, keymap studio, and typing practice moves from 1.12.1 to 1.19.1. Building UNIM now needs Rust 1.95 or later (workspace `rust-version` and the deb/rpm build checks).
+- On Windows, the settings app now uses its own gear icon (`installer/assets/unim-settings.ico`) for the exe, taskbar, window and Start menu shortcut instead of the product logo, matching Linux.
 
 ### Fixed
 
+- In the no-Shift 2-set layout, typing the same consonant twice after a final consonant now makes a double initial: `강` followed by `ㄱㄱㅗ` gives `강꼬` instead of `강ㄱ고`. A consonant left alone after failing to join the final becomes an initial when it forms an initial combination with the next consonant. The standard 2-set layout is unchanged.
 - The settings app, keymap studio, and typing practice no longer abort at startup with an `accesskit_unix` panic when the accessibility (AT-SPI) bus socket is missing. They start without the accessibility connection.
 
 ### Fixed

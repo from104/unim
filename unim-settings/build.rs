@@ -66,7 +66,7 @@ fn main() {
     #[cfg(windows)]
     {
         embed_version_rc(
-            Some("../installer/assets/unim.ico"),
+            Some("../installer/assets/unim-settings.ico"),
             "UNIM Korean IME — Settings",
             "unim-settings.exe",
             "VFT_APP",

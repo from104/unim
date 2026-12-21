@@ -16,8 +16,8 @@ use std::path::PathBuf;
 
 use unim::keystroke::profile::schema::RawProfile;
 use unim::keystroke::profile::{
-    build_combined_jamo_map, parse_profile_str, resolve_inherits, vowel_pull_problem,
-    LayoutMetadata, LayoutProfile, ProfileRegistry, RuleSet,
+    build_combined_jamo_map, parse_profile_str, resolve_active_rule_set_names, resolve_inherits,
+    unpack_lone_double_problem, unpack_lone_double_targets, vowel_pull_problem, LayoutMetadata, LayoutProfile, ProfileRegistry, RuleSet,
 };
 
 /// 사용자 자판 폴더 — 엔진의 `ProfileRegistry` 가 읽는 곳과 같다
@@ -85,7 +85,9 @@ pub fn to_raw(profile: &LayoutProfile) -> RawProfile {
         r#type: profile.layout_type.clone(),
         layout: profile.layout.clone(),
         // v4 필드를 쓰면 버전을 4 이상으로 올려 저장한다(낮은 버전 + v4 필드는 로더가 거부).
-        schema_version: Some(if profile.supports_vowel_pull.is_some() {
+        schema_version: Some(if profile.supports_vowel_pull.is_some()
+            || profile.unpack_lone_double_on_space.is_some()
+        {
             profile.schema_version.max(4)
         } else {
             profile.schema_version
@@ -100,6 +102,7 @@ pub fn to_raw(profile: &LayoutProfile) -> RawProfile {
         bidirectional_combine: false,
         chord_window_ms: 0,
         supports_vowel_pull: profile.supports_vowel_pull,
+        unpack_lone_double_on_space: profile.unpack_lone_double_on_space,
     }
 }
 
@@ -140,7 +143,47 @@ pub fn validate_profile(profile: &LayoutProfile, registry: &ProfileRegistry) -> 
     if let Some(problem) = vowel_pull_problem(&resolved) {
         return Err(problem);
     }
+    // 홀로 쌍자음 풀어쓰기를 켰는데 대상 쌍초성 규칙이 없으면 엔진은 값을 무시한다. 단 지금 꺼진
+    // 규칙 세트에 대상 규칙이 있으면 사용자가 그 세트를 켜는 순간 동작하므로 막지 않고
+    // [`unpack_lone_double_needs_rule_set`] 이 알린다.
+    if let Some(problem) = unpack_lone_double_problem(&resolved) {
+        if !has_unpack_targets_in_inactive_sets(&resolved) {
+            return Err(problem);
+        }
+    }
     Ok(())
+}
+
+/// 꺼진 규칙 세트 하나를 (지금 켜진 세트에 더해) 켜면 홀로 쌍자음 풀어쓰기 대상 쌍초성 규칙이 생기는지.
+///
+/// 세트를 하나씩 따로 켜 본다. 한꺼번에 켜면 깨진 다른 꺼진 세트 하나 때문에 조합 맵 빌드가 실패해
+/// 멀쩡한 쌍초성 세트까지 못 찾는다(깨진 세트는 [`inactive_rule_set_warning`] 이 따로 알린다).
+fn has_unpack_targets_in_inactive_sets(resolved: &LayoutProfile) -> bool {
+    let active = resolve_active_rule_set_names(resolved);
+    resolved
+        .rule_sets
+        .keys()
+        .filter(|name| !active.contains(name))
+        .any(|name| {
+            let mut one = resolved.clone();
+            let mut list = active.clone();
+            list.push(name.clone());
+            one.active_rule_sets = Some(list);
+            !unpack_lone_double_targets(&one).is_empty()
+        })
+}
+
+/// 홀로 쌍자음 풀어쓰기를 켰는데 지금 활성 규칙 세트에는 대상이 없고 꺼진 규칙 세트에만 있으면
+/// 그 사실을 알린다(저장은 허용). 해당 없으면 `None`.
+pub fn unpack_lone_double_needs_rule_set(
+    profile: &LayoutProfile,
+    registry: &ProfileRegistry,
+) -> Option<String> {
+    let json = to_pretty_json(profile).ok()?;
+    let parsed = parse_profile_str(&json).ok()?;
+    let resolved = resolve_inherits(&parsed, registry).ok()?;
+    let problem = unpack_lone_double_problem(&resolved)?;
+    has_unpack_targets_in_inactive_sets(&resolved).then_some(problem)
 }
 
 /// 꺼진 규칙 세트까지 켠다고 가정해 빌드했을 때의 거부 사유. 실제 활성 세트가 멀쩡한데(저장·가져오기는
@@ -273,6 +316,108 @@ mod tests {
         let mut unset = original;
         unset.supports_vowel_pull = None;
         assert!(!to_pretty_json(&unset).unwrap().contains("supports_vowel_pull"));
+    }
+
+    /// 홀로 쌍자음 풀어쓰기 값: 적으면(`true`·`false` 모두) 저장하고 v4 로 올리며, 안 적으면 생략한다.
+    #[test]
+    fn unpack_lone_double_roundtrip_keeps_value_and_version() {
+        for name in ["ko_2bul_noshift", "ko_3bul_noshift"] {
+            let original = load_builtin_profile(name).unwrap();
+            assert_eq!(original.unpack_lone_double_on_space, Some(false), "{name}");
+            let json = to_pretty_json(&original).unwrap();
+            assert!(json.contains("\"unpack_lone_double_on_space\": false"), "{name}");
+            assert!(json.contains("\"schema_version\": 4"), "{name}");
+            let back = parse_profile_str(&json).unwrap();
+            assert_eq!(back.unpack_lone_double_on_space, Some(false), "{name}");
+        }
+        // 낮은 버전에 값을 적어도 저장 때 4 로 올린다(그대로 쓰면 로더가 거부한다).
+        let mut p = load_builtin_profile("ko_3bul390").unwrap();
+        assert!(p.schema_version < 4 && p.unpack_lone_double_on_space.is_none());
+        let plain = to_pretty_json(&p).unwrap();
+        assert!(!plain.contains("unpack_lone_double_on_space"));
+        p.unpack_lone_double_on_space = Some(true);
+        let json = to_pretty_json(&p).unwrap();
+        assert!(json.contains("\"unpack_lone_double_on_space\": true"));
+        let back = parse_profile_str(&json).unwrap();
+        assert_eq!(back.schema_version, 4);
+        assert_eq!(back.unpack_lone_double_on_space, Some(true));
+    }
+
+    /// 대상 쌍초성 규칙이 없는 자판에 켜 두면 저장 전 검사가 알린다(상속 해석이 값을 끄기 전 기준).
+    #[test]
+    fn validate_flags_unpack_without_double_rules() {
+        let reg = ProfileRegistry::new();
+        let mut std2 = load_builtin_profile("ko_2bulstd").unwrap();
+        std2.name = "tmp_unpack_std".into();
+        std2.unpack_lone_double_on_space = Some(true);
+        assert!(validate_profile(&std2, &reg).is_err());
+        std2.unpack_lone_double_on_space = Some(false);
+        assert!(validate_profile(&std2, &reg).is_ok());
+        // 세벌식 390 은 쌍초성 규칙이 있어 통과한다.
+        let mut s390 = load_builtin_profile("ko_3bul390").unwrap();
+        s390.name = "tmp_unpack_390".into();
+        s390.unpack_lone_double_on_space = Some(true);
+        assert!(validate_profile(&s390, &reg).is_ok());
+        assert!(unpack_lone_double_needs_rule_set(&s390, &reg).is_none());
+    }
+
+    /// 쌍초성 규칙이 꺼진 규칙 세트에만 있으면 저장은 허용하고 알림만 낸다. 어디에도 없으면 거부한다.
+    #[test]
+    fn unpack_target_only_in_inactive_rule_set_is_allowed_with_note() {
+        let reg = ProfileRegistry::new();
+        let mut p = load_builtin_profile("ko_2bulstd").unwrap();
+        p.name = "tmp_unpack_inactive".into();
+        p.unpack_lone_double_on_space = Some(true);
+        p.rule_sets.insert(
+            "dbl".into(),
+            RuleSet {
+                active: false,
+                combinations: vec![unim::keystroke::profile::RawTriple {
+                    first: "ㄱ".into(),
+                    second: "ㄱ".into(),
+                    result: "ㄲ".into(),
+                }],
+                ..Default::default()
+            },
+        );
+        p.active_rule_sets = Some(Vec::new());
+        assert!(validate_profile(&p, &reg).is_ok(), "{:?}", validate_profile(&p, &reg));
+        assert!(unpack_lone_double_needs_rule_set(&p, &reg).is_some());
+        // 규칙 세트를 켜면 알림도 사라진다.
+        p.rule_sets.get_mut("dbl").unwrap().active = true;
+        p.active_rule_sets = Some(vec!["dbl".into()]);
+        assert!(validate_profile(&p, &reg).is_ok());
+        assert!(unpack_lone_double_needs_rule_set(&p, &reg).is_none());
+        // 깨진 다른 꺼진 세트가 함께 있어도 멀쩡한 쌍초성 세트를 찾는다(저장 허용, 알림 유지).
+        let mut mixed = load_builtin_profile("ko_2bulstd").unwrap();
+        mixed.name = "tmp_unpack_mixed".into();
+        mixed.unpack_lone_double_on_space = Some(true);
+        mixed.active_rule_sets = Some(Vec::new());
+        mixed.rule_sets = p.rule_sets.clone();
+        mixed.rule_sets.get_mut("dbl").unwrap().active = false;
+        mixed.rule_sets.insert(
+            "bad".into(),
+            RuleSet {
+                active: false,
+                combinations: vec![unim::keystroke::profile::RawTriple {
+                    first: "x".into(),
+                    second: "ㄱ".into(),
+                    result: "ㄲ".into(),
+                }],
+                ..Default::default()
+            },
+        );
+        assert!(validate_profile(&mixed, &reg).is_ok(), "{:?}", validate_profile(&mixed, &reg));
+        assert!(unpack_lone_double_needs_rule_set(&mixed, &reg).is_some());
+        // 깨진 세트만 있고 쌍초성 규칙이 없으면 거부.
+        mixed.rule_sets.remove("dbl");
+        assert!(validate_profile(&mixed, &reg).is_err());
+        // 규칙 세트가 아예 없으면 거부.
+        let mut none = load_builtin_profile("ko_2bulstd").unwrap();
+        none.name = "tmp_unpack_none".into();
+        none.unpack_lone_double_on_space = Some(true);
+        assert!(validate_profile(&none, &reg).is_err());
+        assert!(unpack_lone_double_needs_rule_set(&none, &reg).is_none());
     }
 
     #[test]

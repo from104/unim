@@ -25,7 +25,7 @@ use slint::{Model, ModelRc, SharedString, StandardListViewItem, VecModel};
 use unim::config::{
     english_layout_display_name, normalize_korean_layout_name,
     AppRule, AutoTypeFixConfig, CommitUnit, Config, HanjaOutputFormat, InputCategory,
-    ModeSharingMode, NotifyConfig, NotifyCorner, NotifyLanguage, NOTIFY_DURATION_MAX,
+    ModeSharingMode, NotifyConfig, NotifyCorner, NotifyLanguage, UnpackLoneDouble, NOTIFY_DURATION_MAX,
     NOTIFY_DURATION_MIN,
     ENGLISH_LAYOUT_BUILTINS, KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT,
     AUTO_TYPEFIX_ENG_MIN_LENGTH_MAX, AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN,
@@ -43,6 +43,7 @@ use unim::typefix_userdict::{ReverseWord, UserDictionary};
 slint::include_modules!();
 
 mod platform;
+mod snippet_ui;
 mod voice_probe;
 #[cfg(any(target_os = "linux", windows))]
 mod voice_models_ui;
@@ -869,7 +870,14 @@ fn push_moachigi_to_ui(ui: &SettingsWindow, cfg: &Config, profile: Option<&Layou
             && unim::input_engine::vowel_pull_active_for(cfg),
     );
     ui.set_vowel_pull_stretch_cancel(cfg.engine.korean.vowel_pull.stretch_cancel);
-    ui.set_vowel_pull_unpack_lone_on_space(cfg.engine.korean.vowel_pull.unpack_lone_on_space);
+    // 홀로 쌍자음 풀어쓰기 — 끌어오기와 무관하게 활성 조합에 X+X=쌍초성 규칙이 있을 때 노출.
+    ui.set_unpack_lone_supported(unim::input_engine::unpack_lone_double_available_for(cfg));
+    ui.set_unpack_lone_index(
+        UnpackLoneDouble::all()
+            .iter()
+            .position(|m| *m == cfg.engine.korean.unpack_lone_double)
+            .unwrap_or(0) as i32,
+    );
 }
 
 /// 선택된 한글 자판이 '세벌식 순아래'인지 — 접근성 추천 배지 노출 판정.
@@ -1106,9 +1114,10 @@ fn merge_field<T: Clone + std::fmt::Debug>(dst: &mut T, baseline: Option<&T>, ui
 ///
 /// UI-소유 필드(이 설정앱이 실제 편집하는 것):
 ///   engine.{default_category, mode_sharing, toggle_keys, hanja_keys, app_rules,
-///           toggle_announce_beep, auto_typefix, auto_english, notify},
+///           toggle_announce_beep, auto_typefix, auto_english, notify,
+///           snippet.{enabled, trigger, exclude_apps, register_keys, undo_keys}},
 ///   engine.korean.{layout, active_rule_sets, layout_rule_sets, bidirectional_combine,
-///                  chord_window_ms, vowel_pull.stretch_cancel, vowel_pull.unpack_lone_on_space, commit_unit, hanja_output_format, word_mode_apps},
+///                  chord_window_ms, vowel_pull.stretch_cancel, unpack_lone_double, commit_unit, hanja_output_format, word_mode_apps},
 ///   engine.english.layout.
 /// `ignore_key_repeat` 는 양 플랫폼 UI-소유(Windows·Linux 모두 설정에 노출)라 UI 값으로
 ///   덮어쓴다 — Linux 는 데몬 repeat 게이트가 이 값을 집행한다.
@@ -1139,6 +1148,24 @@ fn merge_ui_owned(disk: &mut Config, ui: &Config) {
     merge_field(&mut d.auto_typefix, be.map(|e| &e.auto_typefix), &u.auto_typefix);
     merge_field(&mut d.auto_english, be.map(|e| &e.auto_english), &u.auto_english);
     merge_field(&mut d.notify, be.map(|e| &e.notify), &u.notify);
+    // 상용구 설정: 필드별로 합친다(창이 열린 동안 CLI 가 바꾼 다른 필드를 되돌리지 않는다).
+    merge_field(&mut d.snippet.enabled, be.map(|e| &e.snippet.enabled), &u.snippet.enabled);
+    merge_field(&mut d.snippet.trigger, be.map(|e| &e.snippet.trigger), &u.snippet.trigger);
+    merge_field(
+        &mut d.snippet.exclude_apps,
+        be.map(|e| &e.snippet.exclude_apps),
+        &u.snippet.exclude_apps,
+    );
+    merge_field(
+        &mut d.snippet.register_keys,
+        be.map(|e| &e.snippet.register_keys),
+        &u.snippet.register_keys,
+    );
+    merge_field(
+        &mut d.snippet.undo_keys,
+        be.map(|e| &e.snippet.undo_keys),
+        &u.snippet.undo_keys,
+    );
     merge_field(&mut d.korean.layout, bk.map(|k| &k.layout), &u.korean.layout);
     merge_field(
         &mut d.korean.active_rule_sets,
@@ -1161,9 +1188,9 @@ fn merge_ui_owned(disk: &mut Config, ui: &Config) {
         &u.korean.vowel_pull.stretch_cancel,
     );
     merge_field(
-        &mut d.korean.vowel_pull.unpack_lone_on_space,
-        bk.map(|k| &k.vowel_pull.unpack_lone_on_space),
-        &u.korean.vowel_pull.unpack_lone_on_space,
+        &mut d.korean.unpack_lone_double,
+        bk.map(|k| &k.unpack_lone_double),
+        &u.korean.unpack_lone_double,
     );
     merge_field(
         &mut d.korean.chord_window_ms,
@@ -1604,6 +1631,8 @@ enum DeleteSnapshot {
     /// 오타 교정 '기본값으로 복원' 직전의 AutoTypeFix 설정. 되돌리기 시 그대로
     /// 되돌려 사용자가 실수로 복원해도 이전 튜닝을 잃지 않게 한다(WCAG 3.3.4).
     AtfDefaults(AutoTypeFixConfig),
+    /// 상용구 삭제 1건. 되돌리기는 `snippet_ui::undo_delete`.
+    Snippet(snippet_ui::SnippetUndo),
 }
 
 /// fontconfig(`fc-match`)로 한국어 지원 폰트의 실제 패밀리명을 질의한다.
@@ -1668,7 +1697,35 @@ fn install_backend_with_app_id() {
     }
 }
 
+/// 백엔드 선택(양 플랫폼 winit-skia 고정). 창을 만들기 전에 한 번 부른다. 설정 창과
+/// 상용구 등록 창(`--snippet-add`)이 같은 설정을 쓴다.
+pub(crate) fn init_slint_backend() {
+    // 백엔드는 양 플랫폼 공통 winit-skia 고정이다. Qt 백엔드는 Cargo.toml 에서
+    // 컴파일 자체를 제외했다 — Slint 의 Qt 의존은 하드 링크라 포함하는 순간 GTK
+    // 데스크톱 사용자에게 libQt6 런타임을 강제하게 돼 UNIM 컨셉과 상충한다.
+    // Skia 렌더러 명시 이유: 기본 FemtoVG 는 힌팅이 없어 작은 한글(14px) 획 굵기가
+    // 불균일하고, Skia 는 네이티브(FreeType/DirectWrite) 글리프 힌팅을 탄다.
+    // 설정앱 내 한글 입력은 X11=XIM / Wayland=text-input-v3 경로를 탄다.
+    // SLINT_BACKEND 형식은 "<backend>-<renderer>". 사용자/개발자가 이미
+    // 지정했다면(예: 디버깅용 winit-software) 존중한다.
+    // SAFETY: SettingsWindow::new() 이전, 단일 스레드 진입부에서만 호출한다.
+    if std::env::var("SLINT_BACKEND").is_err() {
+        std::env::set_var("SLINT_BACKEND", "winit-skia");
+
+        // Linux 한정: 같은 조건에서 백엔드를 직접 만들어 창의 app_id 를 박는다.
+        // 환경변수 경로와 결과(winit + skia)는 동일하고, app_id 지정만 추가된다.
+        // 사용자가 SLINT_BACKEND 를 직접 지정한 경우에는 그 선택을 존중해 건드리지
+        // 않는다(디버깅용 winit-software 등이 이 블록에 막히면 안 된다).
+        #[cfg(target_os = "linux")]
+        install_backend_with_app_id();
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // 상용구 등록 창: 설정 창의 단일 인스턴스 잠금·마법사 경로를 타지 않는다.
+    if std::env::args().skip(1).any(|a| a == "--snippet-add") {
+        return snippet_ui::run_add_window();
+    }
     // autostart(--first-run-if-needed): 마법사 완료 기록(seen)이 있으면 창·싱글턴 락·
     // 알림 전부 없이 즉시 종료한다. acquire_singleton_or_foreground() 이전에 검사해
     // flock·notify 비용까지 없앤다 (매 로그인 마법사 재출현 방지). 비용 = 파일 read 1회.
@@ -1689,25 +1746,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // enter 해도 남의 스레드라 소용없다. 실제 가드는 unim-gui-common 의 ksni
     // default-features = false (async-io 백엔드) 선언이다.
 
-    // 백엔드는 양 플랫폼 공통 winit-skia 고정이다. Qt 백엔드는 Cargo.toml 에서
-    // 컴파일 자체를 제외했다 — Slint 의 Qt 의존은 하드 링크라 포함하는 순간 GTK
-    // 데스크톱 사용자에게 libQt6 런타임을 강제하게 돼 UNIM 컨셉과 상충한다.
-    // Skia 렌더러 명시 이유: 기본 FemtoVG 는 힌팅이 없어 작은 한글(14px) 획 굵기가
-    // 불균일하고, Skia 는 네이티브(FreeType/DirectWrite) 글리프 힌팅을 탄다.
-    // 설정앱 내 한글 입력은 X11=XIM / Wayland=text-input-v3 경로를 탄다.
-    // SLINT_BACKEND 형식은 "<backend>-<renderer>". 사용자/개발자가 이미
-    // 지정했다면(예: 디버깅용 winit-software) 존중한다.
-    // SAFETY: SettingsWindow::new() 이전, 단일 스레드 진입부에서만 호출한다.
-    if std::env::var("SLINT_BACKEND").is_err() {
-        std::env::set_var("SLINT_BACKEND", "winit-skia");
-
-        // Linux 한정: 같은 조건에서 백엔드를 직접 만들어 창의 app_id 를 박는다.
-        // 환경변수 경로와 결과(winit + skia)는 동일하고, app_id 지정만 추가된다.
-        // 사용자가 SLINT_BACKEND 를 직접 지정한 경우에는 그 선택을 존중해 건드리지
-        // 않는다(디버깅용 winit-software 등이 이 블록에 막히면 안 된다).
-        #[cfg(target_os = "linux")]
-        install_backend_with_app_id();
-    }
+    init_slint_backend();
 
     // GAP-first-05: 창 생성 실패(예: 렌더러/디스플레이 초기화 불가)를 그냥 `?` 로
     // 전파하면 autostart(`--first-run-if-needed`) 경로에서 "매 로그인마다 조용히 재시도
@@ -1838,6 +1877,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .unwrap_or(0) as i32,
         );
 
+        // 홀로 쌍자음 풀어쓰기 (자판 설정을 따름/켬/끔) — UnpackLoneDouble::all() 순서 = 콤보 인덱스.
+        {
+            let tr = ui.global::<Tr>();
+            ui.set_unpack_lone_options(string_model(vec![
+                tr.get_unpack_follow_layout(),
+                tr.get_unpack_on(),
+                tr.get_unpack_off(),
+            ]));
+        }
+
         // 한자 출력 형식 (漢字/한글(한자)/한자(한글)) — HanjaOutputFormat::all() 순서 = 콤보 인덱스.
         ui.set_hanja_output_format_options(string_model(
             HanjaOutputFormat::all()
@@ -1933,6 +1982,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }));
     hanja_refresh(&ui, &hanja);
 
+    // ── 상용구: 설정·목록·가져오기·내보내기 배선(+ 2초 mtime 폴링 타이머) ──
+    let (snippet_state, snippet_timer) = snippet_ui::wire(&ui, &config, &delete_snapshot);
+
     // ── 자동 저장 (config.yaml) — 컨트롤 변경 즉시 호출 ──
     {
         let ui_weak = ui.as_weak();
@@ -1966,6 +2018,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let cu_all = CommitUnit::all();
             let cu_idx = (ui.get_commit_unit_index().max(0) as usize).min(cu_all.len() - 1);
             e.korean.commit_unit = cu_all[cu_idx];
+
+            // 홀로 쌍자음 풀어쓰기 — 콤보 인덱스 = UnpackLoneDouble::all() 순서.
+            let ul_all = UnpackLoneDouble::all();
+            let ul_idx = (ui.get_unpack_lone_index().max(0) as usize).min(ul_all.len() - 1);
+            e.korean.unpack_lone_double = ul_all[ul_idx];
 
             // 한자 출력 형식 (漢字/한글(한자)/한자(한글)) — 콤보 인덱스 = HanjaOutputFormat::all() 순서.
             let hof_all = HanjaOutputFormat::all();
@@ -2088,6 +2145,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             persist_and_report(&ui, &cfg, "rule_set_toggled", tr.get_applied());
             // 끌어오기 대상은 활성 규칙 세트에 달려 있다.
             ui.set_vowel_pull_supported(unim::input_engine::vowel_pull_active_for(&cfg));
+            ui.set_unpack_lone_supported(unim::input_engine::unpack_lone_double_available_for(&cfg));
             item.active = on;
             rule_model.set_row_data(idx as usize, item);
         });
@@ -2298,24 +2356,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 &ui,
                 &cfg,
                 "korean_vowel_pull_stretch_cancel",
-                tr.get_applied(),
-            );
-        });
-    }
-
-    // ── 홀로 쌍자음 풀어쓰기 스위치 → vowel_pull.unpack_lone_on_space ──
-    {
-        let ui_weak = ui.as_weak();
-        let config = config.clone();
-        ui.on_vowel_pull_unpack_lone_on_space_toggled(move |v| {
-            let ui = ui_weak.unwrap();
-            let tr = ui.global::<Tr>();
-            let mut cfg = config.borrow_mut();
-            cfg.engine.korean.vowel_pull.unpack_lone_on_space = v;
-            persist_and_report(
-                &ui,
-                &cfg,
-                "korean_vowel_pull_unpack_lone_on_space",
                 tr.get_applied(),
             );
         });
@@ -2836,6 +2876,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let config = config.clone();
         let delete_snapshot = delete_snapshot.clone();
         let hanja = hanja.clone();
+        let snippet_state = snippet_state.clone();
         ui.on_undo_restore(move || {
             let ui = ui_weak.unwrap();
             let tr = ui.global::<Tr>();
@@ -2885,6 +2926,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                     }
+                }
+                Some(DeleteSnapshot::Snippet(undo)) => {
+                    snippet_ui::undo_delete(&ui, &snippet_state, undo);
                 }
                 None => {}
             }
@@ -2988,6 +3032,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     ui.run()?;
     drop(hanja_timer);
+    drop(snippet_timer);
     Ok(())
 }
 
@@ -3625,8 +3670,28 @@ mod translation_tests {
     }
 
     /// 영어 번역의 `{}` 자리표시자 개수가 원문과 같아야 한다(어긋나면 값이 빠지거나 `{}` 가 그대로 보인다).
+    /// 어순을 바꾸려고 번호를 붙인 `{0}`·`{1}` 도 같은 개수로 센다.
     #[test]
     fn english_placeholders_match_msgid() {
+        let count = |s: &str| {
+            let b = s.as_bytes();
+            let mut n = 0;
+            let mut i = 0;
+            while i < b.len() {
+                if b[i] == b'{' {
+                    let mut j = i + 1;
+                    while j < b.len() && b[j].is_ascii_digit() {
+                        j += 1;
+                    }
+                    if j < b.len() && b[j] == b'}' {
+                        n += 1;
+                        i = j;
+                    }
+                }
+                i += 1;
+            }
+            n
+        };
         let (_, entries) = parse_po(PO_EN);
         let bad: Vec<&str> = entries
             .iter()
@@ -3636,7 +3701,7 @@ mod translation_tests {
                     .iter()
                     .map(|l| l.trim().trim_start_matches("msgstr").trim().trim_matches('"'))
                     .collect();
-                !msgstr.is_empty() && msgstr.matches("{}").count() != e.msgid.matches("{}").count()
+                !msgstr.is_empty() && count(&msgstr) != count(&e.msgid)
             })
             .map(|e| e.msgid.as_str())
             .collect();

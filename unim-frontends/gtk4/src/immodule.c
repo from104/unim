@@ -982,6 +982,9 @@ unim_load_atf_hotkeys(UnimIMContext *context)
         "auto_typefix_toggle_forward_keys",
         "auto_typefix_toggle_reverse_keys",
         "voice_toggle_keys",
+        /* 상용구 등록·되돌리기 단축키 — 수정자 조합·기능키 우회에서 빼 데몬에 닿게 한다. */
+        "snippet_register_keys",
+        "snippet_undo_keys",
     };
 
     context->atf_hotkeys = NULL;
@@ -1454,7 +1457,7 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
         }
         /* 방향키 */
         if (keyval >= GDK_KEY_Left && keyval <= GDK_KEY_Down) {
-            unim_dbus_voice_key_hint(unim->dbus_ctx, keyval, mod_state);
+            unim_dbus_bypass_key_hint(unim->dbus_ctx, keyval, mod_state);
             return FALSE;
         }
         /* 네비게이션 키 */
@@ -1462,7 +1465,7 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
             keyval == GDK_KEY_Page_Up || keyval == GDK_KEY_Page_Down ||
             keyval == GDK_KEY_Insert || keyval == GDK_KEY_Delete) {
             if (keyval != GDK_KEY_Insert) {
-                unim_dbus_voice_key_hint(unim->dbus_ctx, keyval, mod_state);
+                unim_dbus_bypass_key_hint(unim->dbus_ctx, keyval, mod_state);
             }
             return FALSE;
         }
@@ -1475,14 +1478,19 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
         /* 편집/제어 키: 조합 중이 아니면 IM 우회
          * (ghostty 등 일부 GTK4 앱은 filter_keypress가 FALSE라도
          *  DBus 라운드트립 후 전파가 끊김. Escape와 동일 패턴으로 조기 바이패스) */
-        if (keyval == GDK_KEY_BackSpace ||
+        /* Shift 만 누른 BackSpace 는 데몬에 보낸다 — 상용구 되돌리기 키(Shift+Backspace)다.
+         * 엔진이 소비하지 않으면 FALSE 로 돌아와 앱이 그대로 처리한다. */
+        if (keyval == GDK_KEY_BackSpace &&
+            (state & (GDK_SHIFT_MASK | GDK_CONTROL_MASK | GDK_ALT_MASK | GDK_SUPER_MASK)) == GDK_SHIFT_MASK) {
+            /* 아래 DBus 경로로 진행 */
+        } else if (keyval == GDK_KEY_BackSpace ||
             keyval == GDK_KEY_Return ||
             keyval == GDK_KEY_KP_Enter ||
             keyval == GDK_KEY_ISO_Enter ||
             keyval == GDK_KEY_Tab ||
             keyval == GDK_KEY_ISO_Left_Tab ||
             keyval == GDK_KEY_KP_Tab) {
-            unim_dbus_voice_key_hint(unim->dbus_ctx, keyval, mod_state);
+            unim_dbus_bypass_key_hint(unim->dbus_ctx, keyval, mod_state);
             return FALSE;
         }
     }

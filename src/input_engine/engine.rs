@@ -171,6 +171,8 @@ pub struct InputEngine {
     /// false(기본)면 버퍼 글자를 포함하는 접미(대상① `RecentWord`)를 채택하지 않아
     /// IMM32·`unim-capi` 소비자는 종전 단음절과 바이트 동일. `reset()`·재구성에서 보존.
     pub(super) hanja_word_replace_capable: bool,
+    /// 상용구 확정 글 추적·치환 상태(`snippet_track.rs`).
+    pub(super) snippet: super::snippet_track::SnippetState,
     /// surrounding text 가 preedit(조합 텍스트)을 포함하는 호스트(TSF)만 true.
     /// 접두 정합성 검증의 `prefix+pre` 절을 이 플래그로 게이트한다. `reset()` 에서 보존.
     pub(super) surrounding_includes_preedit: bool,
@@ -293,6 +295,11 @@ pub struct InputEngine {
     /// 음성 입력이 듣는 중인가 — 호스트가 `set_voice_active` 로 알린다(엔진은 D-Bus 를 모른다).
     /// 켜져 있고 조합·팝업이 없을 때만 맨 Esc 가 음성 중지 신호가 된다. 기본 false.
     pub(super) voice_active: bool,
+    /// 이번 키 프레임이 실제로 낱말 경계 키(Space·Enter·Tab·Esc)의 처리 분기까지 갔는가.
+    /// `press_key` 래퍼가 프레임 시작에 내리고, `process_korean_key`·`process_english_key` 의 해당
+    /// 분기가 올린다. UNIM 이 제어용으로 소비한 키(음성 중지 Esc·단축키·전환키·팝업 조작)는
+    /// 그 분기에 닿지 않으므로 경계가 아니다.
+    pub(super) frame_boundary: bool,
     /// `press_key` 에서 Esc 로 세운 음성 중지 요청 — 호스트가 `take_voice_stop()` 으로 드레인.
     pub(super) pending_voice_stop: bool,
     /// `press_key` 에서 "본문·커서를 바꾸는 키"로 세운 음성 중단 요청 — 호스트가
@@ -442,6 +449,7 @@ impl InputEngine {
             pending_pull_retract: 0,
             hanja_output_format: config.engine.korean.hanja_output_format,
             hanja_word_replace_capable: false,
+            snippet: Default::default(),
             surrounding_includes_preedit: false,
             surrounding_prefix_unverifiable: false,
             popup_reprocessed: false,
@@ -493,6 +501,7 @@ impl InputEngine {
             pending_voice_toggle: false,
             voice_key_repeat: false,
             voice_active: false,
+            frame_boundary: false,
             pending_voice_stop: false,
             pending_voice_interrupt: false,
             voice_key_interrupt: config.engine.voice.key_interrupt
@@ -528,6 +537,8 @@ impl InputEngine {
         if commit_unit == CommitUnit::Word {
             engine.korean_context.set_accumulate_word(true);
         }
+        // 상용구 트리거·단축키. 켜기와 색인은 호스트가 정한다(`snippet_track.rs`).
+        engine.set_snippet_config(config);
 
         engine
     }
@@ -1085,7 +1096,11 @@ impl InputEngine {
         if self.input_category == category {
             return false;
         }
+        let before_len = self.commit_buffer.len();
         self.flush_preedit();
+        // 상용구 꼬리는 문서를 따라간다 — flush 된 조합 글을 붙인다(전환 자체는 끊지 않는다).
+        let delta = self.commit_buffer.get(before_len..).unwrap_or("").to_string();
+        self.snippet_absorb_external(&delta);
         // 한/영 전환은 최근 확정 음절 문맥을 끊는다(HANJA_WORD_SPEC §2.2.1).
         self.recent_clear();
         self.input_category = category;
@@ -1197,6 +1212,8 @@ impl InputEngine {
     ///   로 명시 지정한다(예: `auto_typefix`).
     pub fn reset(&mut self) {
         self.korean_context.clear();
+        // 리셋·포커스 변경은 낱말 경계다(홀로 쌍초성 풀어쓰기의 "앞 글자 없음" 표시를 내린다).
+        self.korean_context.note_word_boundary();
         self.commit_buffer.clear();
         self.preedit_cache.clear();
         self.chord_buffer.clear();
@@ -1219,6 +1236,8 @@ impl InputEngine {
         self.recent_mark = 0;
         self.learn_obs = None;
         self.pending_hanja_replacement = None;
+        // 상용구 꼬리·되돌리기도 끊는다(포커스 이동·클릭 뒤 무엇이 앞에 있는지 모른다).
+        self.snippet_reset();
 
         // 고정키 래치 마스킹 잔류도 비운다 — 조합 리셋 시점의 미소비 마스크가
         // 이후 무관한 첫 키의 수정자를 잘못 지우지 않게 한다.
@@ -1271,6 +1290,7 @@ impl InputEngine {
         if text.is_empty() {
             None
         } else {
+            self.note_text_committed();
             self.note_surrounding_commit();
             Some(text)
         }
@@ -1307,7 +1327,11 @@ impl InputEngine {
         } else {
             // 타이머 경로는 press_key 래퍼를 거치지 않으므로 여기서 최근 확정 음절
             // 버퍼를 채운다(비밀번호 차단 중이면 recent_push_char 가 스스로 비운다).
+            let mark = self.recent_mark.min(self.commit_buffer.len());
+            let delta = self.commit_buffer[mark..].to_string();
+            self.snippet_absorb_external(&delta);
             self.recent_absorb_commit_delta();
+            self.note_text_committed();
             Some(std::mem::take(&mut self.commit_buffer))
         };
         self.recent_mark = 0;
@@ -1368,11 +1392,11 @@ impl InputEngine {
             snapshot.engine.korean.active_rule_sets = None;
             // 스냅샷은 기본 설정이라 사용자 선호(끌어오기 늘여쓰기)는 앞 컨텍스트에서 옮긴다.
             let stretch = self.korean_context.vowel_pull_stretch_cancel();
-            let unpack = self.korean_context.vowel_pull_unpack_lone_on_space();
+            let unpack = self.korean_context.unpack_lone_double_override();
             let retract = self.korean_context.vowel_pull_retract_allowed();
             self.korean_context = build_korean_context(&registry, &snapshot, composer_type);
             self.korean_context.set_vowel_pull_stretch_cancel(stretch);
-            self.korean_context.set_vowel_pull_unpack_lone_on_space(unpack);
+            self.korean_context.set_unpack_lone_double_override(unpack);
             self.korean_context.set_vowel_pull_retract_allowed(retract);
             self.korean_context
                 .set_vowel_pull_suspended(self.content_purpose.should_block_hangul());
