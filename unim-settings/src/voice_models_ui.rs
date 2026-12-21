@@ -532,6 +532,7 @@ pub fn wire(ui: &SettingsWindow) {
             }
             let l = Labels::from_ui(&ui);
             let dest = voice_models::user_dir().map(|p| p.display().to_string()).unwrap_or_default();
+            ui.set_voice_dialog_danger(false);
             ui.set_voice_dialog_title(l.consent_title.clone().into());
             ui.set_voice_dialog_text(consent_text(entry, &dest, &l).into());
             ui.set_voice_dialog_ok_label(fill(&l.consent_ok, &[&format_size(voice_models::total_size(entry))]).into());
@@ -546,6 +547,7 @@ pub fn wire(ui: &SettingsWindow) {
             let Some(m) = VoiceModel::parse(id.as_str()) else { return };
             let Some(entry) = voice_models::catalog_entry(&m) else { return };
             let l = Labels::from_ui(&ui);
+            ui.set_voice_dialog_danger(true);
             ui.set_voice_dialog_title(l.remove_title.clone().into());
             ui.set_voice_dialog_text(fill(&l.remove_body, &[entry.title, &format_size(voice_models::total_size(entry))]).into());
             ui.set_voice_dialog_ok_label(l.btn_remove.clone().into());

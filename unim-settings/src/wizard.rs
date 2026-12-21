@@ -114,6 +114,20 @@ fn build_wizard_pages(mode: WizardMode, seen: Option<&str>) -> Vec<i32> {
     pages
 }
 
+/// 머리줄 'n / N' 표시용 단계 위치 → (현재 단계 번호, 전체 단계 수).
+/// 환영 페이지는 단계에 세지 않는다(번호 0). 건너뛰어 목록에 없는 페이지(언어팩·기본 입력기 등)도
+/// 세지 않으므로 전체 수는 실제로 거치는 단계 수다.
+fn wizard_step_position(pages: &[i32], index: usize) -> (i32, i32) {
+    let total = pages.iter().filter(|&&k| k != WIZ_WELCOME).count() as i32;
+    let current = match pages.get(index) {
+        Some(&k) if k != WIZ_WELCOME => {
+            pages[..=index].iter().filter(|&&p| p != WIZ_WELCOME).count() as i32
+        }
+        _ => 0,
+    };
+    (current, total)
+}
+
 /// 설치 마법사(`--first-run` / `--whats-new`) 배선.
 ///
 /// CLI 인자가 없으면 통째로 건너뛰어 기존 일반 설정 모드로 동작(무회귀).
@@ -165,6 +179,9 @@ pub fn wire(ui: &SettingsWindow, config: &Rc<RefCell<Config>>) {
                 if let Some(ui) = ui_weak.upgrade() {
                     let i = *idx.borrow();
                     ui.set_wiz_current_kind(pages[i]);
+                    let (step, total) = wizard_step_position(&pages, i);
+                    ui.set_wiz_step_index(step);
+                    ui.set_wiz_step_total(total);
                     ui.set_wiz_is_first(i == 0);
                     ui.set_wiz_is_last(i + 1 >= pages.len());
                     // 완료 페이지 진입 시 UNIM 데몬 상태를 백그라운드로 감지(1회).
@@ -430,5 +447,24 @@ mod tests {
         assert!(!should_exit_quietly_from(args(&["--first-run"]), Some("0.3.63")));
         assert!(!should_exit_quietly_from(args(&["--whats-new"]), None));
         assert!(!should_exit_quietly_from(args(&[]), Some("0.3.63")));
+    }
+
+    #[test]
+    fn step_position_counts_only_visible_steps() {
+        // 전체 페이지(언어팩·기본 입력기 포함): 환영 제외 5단계.
+        let all = [WIZ_WELCOME, WIZ_LICENSE, WIZ_LANGPACK, WIZ_DEFAULT_IME, WIZ_TYPEFIX, WIZ_FINISH];
+        assert_eq!(wizard_step_position(&all, 0), (0, 5));
+        assert_eq!(wizard_step_position(&all, 1), (1, 5));
+        assert_eq!(wizard_step_position(&all, 5), (5, 5));
+        // 언어팩·기본 입력기를 건너뛰면 3단계: 라이선스 1, 오타교정 2, 완료 3.
+        let skip = [WIZ_WELCOME, WIZ_LICENSE, WIZ_TYPEFIX, WIZ_FINISH];
+        assert_eq!(wizard_step_position(&skip, 0), (0, 3));
+        assert_eq!(wizard_step_position(&skip, 2), (2, 3));
+        assert_eq!(wizard_step_position(&skip, 3), (3, 3));
+        // 새 기능 안내에서 완료만 남은 경우: 1단계.
+        let only = [WIZ_WELCOME, WIZ_FINISH];
+        assert_eq!(wizard_step_position(&only, 1), (1, 1));
+        // 범위 밖 인덱스는 0 번(표시 안 함).
+        assert_eq!(wizard_step_position(&only, 9), (0, 1));
     }
 }

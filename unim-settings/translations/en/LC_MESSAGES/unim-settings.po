@@ -136,9 +136,6 @@ msgstr "{}    [{} · {}]    {} hits"
 msgid "UNIM 설정"
 msgstr "UNIM Settings"
 
-msgid "설정"
-msgstr "Settings"
-
 msgid "자판"
 msgstr "Layout"
 
@@ -292,9 +289,6 @@ msgstr "e.g. key:Escape, char:/, key:Ctrl+B"
 msgid "접근성"
 msgstr "Accessibility"
 
-msgid "원클릭 프리셋으로 접근성 관련 설정을 한 번에 맞출 수 있습니다. 적용 후 아래 개별 항목에서 세부 조정도 가능합니다."
-msgstr "One-click presets configure accessibility-related settings at once. After applying, you can fine-tune the individual items below."
-
 msgid "한 손 사용"
 msgstr "One-handed"
 
@@ -306,9 +300,6 @@ msgstr "Relaxed timing"
 
 msgid "넉넉한 타이밍 프리셋 적용"
 msgstr "Apply the relaxed-timing preset"
-
-msgid "‘한 손 사용’: 세벌식 순아래 자판 + 비수정자 토글키 + 모아치기 끔 + 자동반복 억제.  ‘넉넉한 타이밍’: 자동반복 억제 + 오타 교정 판정 시간 확대 + 모아치기 조합창을 넉넉하게(지원 자판)."
-msgstr "'One-handed': Sebeolsik Sun-arae layout + non-modifier toggle key + moachigi off + key-repeat suppression.  'Relaxed timing': key-repeat suppression + a longer typo-correction decision window + a wider moachigi combine window (on supported layouts)."
 
 msgid "한/영 전환 소리 알림"
 msgstr "Korean/English Switch Sound"
@@ -334,9 +325,6 @@ msgstr "Use auto typo correction"
 msgid "교정 강도"
 msgstr "Correction Strength"
 
-msgid "미리 준비된 강도를 고르면 임계값·단어 길이·감지창이 한 번에 맞춰집니다. 세부 값은 아래 '고급 설정'에서 조정할 수 있습니다."
-msgstr "Choosing a preset strength sets the threshold, word length, and detection window at once. You can adjust the details under 'Advanced Settings' below."
-
 msgid "보수적 강도 적용"
 msgstr "Apply conservative strength"
 
@@ -345,9 +333,6 @@ msgstr "Apply standard strength"
 
 msgid "적극적 강도 적용"
 msgstr "Apply aggressive strength"
-
-msgid "교정 방향"
-msgstr "Correction Direction"
 
 msgid "영문으로 잘못 입력한 글자를 한글로 교정합니다."
 msgstr "Corrects characters mistyped in English back into Korean."
@@ -487,17 +472,11 @@ msgstr "Add Word"
 msgid "단어"
 msgstr "Word"
 
-msgid "역방향 교정에서 영문으로 보존할 단어입니다."
-msgstr "A word to keep as English during reverse correction."
-
 msgid "추가할 단어"
 msgstr "Word to add"
 
 msgid "메모"
 msgstr "Note"
-
-msgid "단어를 구분하기 위한 선택 사항입니다."
-msgstr "Optional, to help you tell words apart."
 
 msgid "메모(선택)"
 msgstr "Note (optional)"
@@ -672,9 +651,6 @@ msgstr "Open Settings"
 
 msgid "마침 후 UNIM 설정 창을 이어서 엽니다."
 msgstr "Opens the UNIM settings window after finishing."
-
-msgid "마침 후 설정 열기"
-msgstr "Open settings after finishing"
 
 msgid "이전"
 msgstr "Back"
@@ -876,9 +852,6 @@ msgstr "Bottom left"
 msgid "알림"
 msgstr "Notifications"
 
-msgid "상황 알림"
-msgstr "Situation Notifications"
-
 msgid "자동 교정 발동·비밀번호 칸 진입 같은 입력기 상황을 짧은 알림으로 알립니다. 포커스를 가져가지 않고 자동으로 사라집니다."
 msgstr "Briefly reports input-method situations such as auto-fix firing or entering a password field. It never takes focus and disappears automatically."
 
@@ -1034,7 +1007,7 @@ msgid "뜻이 너무 깁니다 ({}자). {}자까지 가능합니다."
 msgstr "The meaning is too long ({} characters). Up to {} characters are allowed."
 
 msgid "{}개 항목"
-msgstr "{} entries"
+msgstr "Items: {}"
 
 msgid "{} → {}    {}"
 msgstr "{} → {}    {}"
@@ -1063,9 +1036,6 @@ msgstr "Add Hanja Entry"
 msgid "한글(읽기)"
 msgstr "Hangul (reading)"
 
-msgid "예: 서기현"
-msgstr "e.g. 서기현"
-
 msgid "한자"
 msgstr "Hanja"
 
@@ -1073,12 +1043,6 @@ msgid "한글을 쓰고 한자키로 한 글자씩 바꿔 넣으세요 (예: 서
 msgstr "Type the Hangul, then use the Hanja key to replace one character at a time (e.g. 서 → 徐)"
 
 msgid "뜻 (선택)"
-msgstr "Meaning (optional)"
-
-msgid "비우면 글자별 뜻이 자동으로 붙습니다."
-msgstr "If left empty, per-character meanings are added automatically."
-
-msgid "뜻(선택)"
 msgstr "Meaning (optional)"
 
 msgid "뜻"
@@ -1383,3 +1347,116 @@ msgstr "On"
 
 msgid "끔"
 msgstr "Off"
+
+# 새 디자인(2026-12) 추가 문자열
+
+msgid "1개 선택"
+msgstr "1 selected"
+
+msgid "{}개 규칙"
+msgstr "Rules: {}"
+
+msgid "{}개 항목 · 1개 선택"
+msgstr "Items: {} · 1 selected"
+
+msgid "검색 결과 · {}"
+msgstr "Search results · {}"
+
+msgid "검색어 지우기"
+msgstr "Clear search"
+
+msgid "교정"
+msgstr "Correction"
+
+msgid "글자를 언제 확정하고 어떤 모드로 시작할지 정합니다"
+msgstr "Choose when characters are committed and which mode to start in"
+
+msgid "도움"
+msgstr "Assistance"
+
+msgid "말로 입력하기 · 모델은 이 컴퓨터에 받아 씁니다"
+msgstr "Voice typing · models are downloaded to this computer"
+
+msgid "모아치기 끔"
+msgstr "Moachigi off"
+
+msgid "모아치기 조합창 넉넉하게"
+msgstr "Wider moachigi window"
+
+msgid "사전·기타"
+msgstr "Dictionaries & more"
+
+msgid "세벌식 순아래 자판"
+msgstr "Sebeolsik Sun-arae layout"
+
+msgid "수정자 없는 한/영 토글 키"
+msgstr "Han/Eng toggle key without modifiers"
+
+msgid "오타 교정 판정 시간 확대"
+msgstr "Longer typo-correction detection time"
+
+msgid "이 프리셋 적용"
+msgstr "Apply this preset"
+
+msgid "임계값·단어 길이·감지창을 한 번에 맞춥니다. 세부 값은 아래 '고급 설정'에서 조정할 수 있습니다."
+msgstr "Sets the threshold, word length and detection window at once. Fine-tune them under 'Advanced settings' below."
+
+msgid "입력"
+msgstr "Input"
+
+msgid "입력기 상황을 화면 구석에 잠깐 보여 줍니다"
+msgstr "Briefly shows input method status in a screen corner"
+
+msgid "자동반복 억제"
+msgstr "Key-repeat suppression"
+
+msgid "한 번에 맞추는 프리셋과 입력 보조 기능"
+msgstr "One-step presets and typing aids"
+
+msgid "한/영 전환을 깜빡한 단어를 자동으로 고칩니다"
+msgstr "Automatically fixes words typed in the wrong Han/Eng mode"
+
+msgid "한/영·한자 키와 자동 전환 규칙"
+msgstr "Han/Eng and Hanja keys, and auto-switch rules"
+
+msgid "한글·영문 자판과 자판별 규칙을 고릅니다"
+msgstr "Choose Hangul and English layouts and per-layout rules"
+
+msgid "{} / {}"
+msgstr "{} / {}"
+
+msgid "✓ 적용됨"
+msgstr "✓ Applied"
+
+msgid "적용됨"
+msgstr "Applied"
+
+msgid "직접 조정한 값"
+msgstr "Custom values"
+
+msgid "{}개"
+msgstr "{}"
+
+msgid "{}초"
+msgstr "{}s"
+
+msgid "기본값"
+msgstr "Default"
+
+msgid "남은 시간 {}초"
+msgstr "{} seconds left"
+
+msgid "{0}단계 중 {1}단계"
+msgstr "Step {1} of {0}"
+
+msgid "음절 단위"
+msgstr "Syllable"
+
+msgid "단어 단위"
+msgstr "Word"
+
+msgid "스마트"
+msgstr "Smart"
+
+msgid "마침 후 설정 열기"
+msgstr "Open settings after finishing"

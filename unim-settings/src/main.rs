@@ -224,7 +224,10 @@ pub(crate) fn fully_invalid_required_field(cfg: &Config) -> Option<usize> {
 /// 새 Slint 조합 문자열(+ .po 항목)이 필요해진다. 자기 문구가 정보성인 경로
 /// (강도 적용·모아치기 창 ms·기본값 복원)는 슬라이더/스위치/토스트가 이미 시각
 /// 피드백을 주므로 문구를 양보해도 정보 손실이 없다.
-fn persist_and_report(ui: &SettingsWindow, cfg: &Config, label: &str, own: SharedString) {
+///
+/// 반환값은 "실제로 저장됐는가" — 반려·저장 실패면 false. 호출부는 되돌리기 토스트처럼
+/// '저장됐다'를 전제한 표시를 이 값으로 가른다. 프리셋 '적용됨' 표시도 저장된 뒤에만 갱신한다.
+fn persist_and_report(ui: &SettingsWindow, cfg: &Config, label: &str, own: SharedString) -> bool {
     let tr = ui.global::<Tr>();
     // 전 항목 무효인 필수 키 필드가 있으면 저장 자체를 반려 — config 는 통째로
     // 저장되므로 무관한 항목의 저장이라도 그 파일 쓰기가 죽은 키 목록을 함께
@@ -236,14 +239,19 @@ fn persist_and_report(ui: &SettingsWindow, cfg: &Config, label: &str, own: Share
             _ => tr.get_key_field_auto_english(),
         };
         ui.set_status_text(tr.invoke_keys_all_invalid(field));
-        return;
+        return false;
     }
     match persist_config(cfg, label) {
         Ok(()) => {
             let invalid = collect_invalid_keys(cfg);
             ui.set_status_text(invalid_keys_status(ui, &invalid).unwrap_or(own));
+            push_preset_state(ui, cfg);
+            true
         }
-        Err(err) => ui.set_status_text(tr.invoke_save_failed(err.to_string().into())),
+        Err(err) => {
+            ui.set_status_text(tr.invoke_save_failed(err.to_string().into()));
+            false
+        }
     }
 }
 
@@ -921,21 +929,115 @@ fn push_atf_to_ui(ui: &SettingsWindow, a: &AutoTypeFixConfig) {
     ui.set_atf_toggle_reverse_keys(a.toggle_reverse_keys.join(", ").into());
 }
 
+/// 오타 교정 강도 프리셋 (0=보수적, 1=표준, 2=적극적)이 세팅하는 값: (한글 음절 임계값, 영문 최소 길이, 감지창 ms).
+/// 적용(`apply_atf_preset`)과 '현재 적용됨' 판정(`active_atf_preset`)이 같은 표를 쓴다.
+fn atf_preset_values(preset: i32) -> (u8, u8, u32) {
+    match preset {
+        0 => (4, 7, 2000), // 보수적: 더 많은 근거를 모은 뒤 교정 → 오탐 최소
+        2 => (2, 3, 5000), // 적극적: 짧은 입력·긴 감지창으로 더 자주 교정
+        _ => (3, 5, 3500), // 표준(1): 균형
+    }
+}
+
 /// 오타 교정 강도 프리셋 (0=보수적, 1=표준, 2=적극적).
 /// 인지부하가 큰 임계값·단어 길이·감지창만 일괄 세팅하고, 만료/관찰 타임아웃과
 /// 불리언 옵션(사전·롤백 등)은 사용자가 고급에서 정한 값을 존중해 건드리지 않는다.
 /// 세 프리셋은 단조 증가(보수적→적극적)로 교정 적극성이 커진다. 모든 값은
 /// config clamp 허용 범위(kor 2~6, eng 3~8, window 500~5000) 안이다.
 fn apply_atf_preset(a: &mut AutoTypeFixConfig, preset: i32) {
-    let (kor, eng, window): (u8, u8, u32) = match preset {
-        0 => (4, 7, 2000), // 보수적: 더 많은 근거를 모은 뒤 교정 → 오탐 최소
-        2 => (2, 3, 5000), // 적극적: 짧은 입력·긴 감지창으로 더 자주 교정
-        _ => (3, 5, 3500), // 표준(1): 균형
-    };
+    let (kor, eng, window) = atf_preset_values(preset);
     a.kor_syllable_threshold = kor;
     a.eng_word_min_length = eng;
     a.forward_time_window_ms = window;
     a.reverse_time_window_ms = window;
+}
+
+/// 지금 값이 가리키는 강도 프리셋 번호(0~2). 프리셋이 건드리는 네 값이 모두 같을 때만
+/// 일치로 보며, 하나라도 다르면(고급에서 직접 조정함) -1.
+fn active_atf_preset(a: &AutoTypeFixConfig) -> i32 {
+    (0..3)
+        .find(|&p| {
+            let (kor, eng, window) = atf_preset_values(p);
+            a.kor_syllable_threshold == kor
+                && a.eng_word_min_length == eng
+                && a.forward_time_window_ms == window
+                && a.reverse_time_window_ms == window
+        })
+        .unwrap_or(-1)
+}
+
+/// 강도 네 값이 출하 기본값 그대로인가. 기본값은 세 프리셋 어느 것과도 다르므로
+/// (kor 2·eng 5·감지창 5000) '직접 조정한 값'이 아니라 '기본값'으로 따로 알려 준다.
+fn atf_strength_is_default(a: &AutoTypeFixConfig) -> bool {
+    let d = AutoTypeFixConfig::default();
+    a.kor_syllable_threshold == d.kor_syllable_threshold
+        && a.eng_word_min_length == d.eng_word_min_length
+        && a.forward_time_window_ms == d.forward_time_window_ms
+        && a.reverse_time_window_ms == d.reverse_time_window_ms
+}
+
+/// 접근성 프리셋 '한 손 사용'(0)이 만드는 상태와 지금 설정이 같은가.
+/// 적용 로직(`on_apply_accessibility_preset`)이 정하는 값을 비교하되 실제 효과 기준이다:
+/// 토글 키는 순서와 무관하고, 모아치기는 `Some(0)`(명시 끔)이거나 현재 자판이 모아치기를
+/// 지원하지 않아 값이 무시되면 꺼진 것으로 본다(`moachigi_supported` 는 필요할 때만 평가).
+fn onehand_preset_applied(cfg: &Config, moachigi_supported: impl FnOnce() -> bool) -> bool {
+    let mut keys: Vec<&str> = cfg.engine.toggle_keys.iter().map(String::as_str).collect();
+    keys.sort_unstable();
+    cfg.engine.korean.effective_layout_name() == KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT
+        && keys == ["Korean", "RightAlt"]
+        && cfg.engine.ignore_key_repeat
+        && (!moachigi_enabled_effective(cfg, moachigi_supported))
+}
+
+/// 모아치기가 실제로 켜져 있는가: 값이 유효 범위이고 현재 자판이 지원할 때.
+fn moachigi_enabled_effective(cfg: &Config, supported: impl FnOnce() -> bool) -> bool {
+    moachigi_is_enabled(cfg.engine.korean.chord_window_ms) && supported()
+}
+
+/// 접근성 프리셋 '넉넉한 타이밍'(1)이 만드는 상태와 지금 설정이 같은가.
+/// 모아치기 조합창 150ms 는 현재 자판이 모아치기를 지원할 때만 프리셋이 건드리므로
+/// 지원 여부(`moachigi_supported`, 필요할 때만 평가)가 거짓이면 비교에서 뺀다.
+fn relaxed_preset_applied(cfg: &Config, moachigi_supported: impl FnOnce() -> bool) -> bool {
+    let a = &cfg.engine.auto_typefix;
+    cfg.engine.ignore_key_repeat
+        && a.forward_time_window_ms == AUTO_TYPEFIX_TIME_WINDOW_MAX
+        && a.reverse_time_window_ms == AUTO_TYPEFIX_TIME_WINDOW_MAX
+        && a.observation_timeout_secs == AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MAX
+        && (!moachigi_supported() || cfg.engine.korean.chord_window_ms == Some(RELAXED_CHORD_WINDOW_MS))
+}
+
+/// '넉넉한 타이밍' 프리셋이 지원 자판에 거는 모아치기 조합창(ms).
+const RELAXED_CHORD_WINDOW_MS: u16 = 150;
+
+thread_local! {
+    /// (자판 이름, 모아치기 지원 여부) 캐시 — 프리셋 판정이 저장 때마다 프로필 레지스트리를
+    /// 다시 읽지 않게 한다. 자판 이름이 바뀌면 다시 계산한다.
+    static MOACHIGI_SUPPORT_CACHE: RefCell<Option<(String, bool)>> = const { RefCell::new(None) };
+}
+
+/// 현재 한글 자판이 모아치기를 지원하는가(자판 이름 기준 캐시).
+fn layout_supports_moachigi(cfg: &Config) -> bool {
+    let name = cfg.engine.korean.effective_layout_name();
+    MOACHIGI_SUPPORT_CACHE.with(|c| {
+        if let Some((n, v)) = c.borrow().as_ref() {
+            if *n == name {
+                return *v;
+            }
+        }
+        let v = load_profile(&name).map(|p| p.moachigi.is_some()).unwrap_or(false);
+        *c.borrow_mut() = Some((name, v));
+        v
+    })
+}
+
+/// 프리셋 '현재 적용됨' 표시 → UI. 저장이 성공한 경로(`persist_and_report`)와 초기 로드에서
+/// 호출한다(비교는 여기서만, Slint 는 표시만).
+fn push_preset_state(ui: &SettingsWindow, cfg: &Config) {
+    let a = &cfg.engine.auto_typefix;
+    ui.set_atf_active_preset(active_atf_preset(a));
+    ui.set_atf_strength_default(atf_strength_is_default(a));
+    ui.set_preset_onehand_active(onehand_preset_applied(cfg, || layout_supports_moachigi(cfg)));
+    ui.set_preset_relaxed_active(relaxed_preset_applied(cfg, || layout_supports_moachigi(cfg)));
 }
 
 /// config.yaml 저장 + (Linux) 데몬 통지를 한 곳으로 수렴하는 헬퍼.
@@ -1119,8 +1221,38 @@ fn app_rule_to_item(r: &AppRule) -> AppRuleItem {
     }
 }
 
+/// 되돌리기 가능 시간(ms). 삭제·복원 직후 토스트의 남은 시간 표시와 [되돌리기] 단추 수명이
+/// 같은 카운터(`toast-remaining-ms`)를 쓰고, 그 시작값이 이 상수다. 확인창·설명 문구의 "5초"와
+/// 같아야 하며 시험(`undo_window_matches_slint_and_texts`)이 확인한다.
+const UNDO_WINDOW_MS: i32 = 5000;
+
+/// 삭제·복원 직후의 되돌리기 토스트를 띄운다(이미 떠 있으면 남은 시간을 다시 채운다).
+fn show_undo_toast(ui: &SettingsWindow, message: SharedString) {
+    ui.set_toast_message(message);
+    ui.set_toast_undoable(true);
+    ui.set_toast_remaining_ms(UNDO_WINDOW_MS);
+    ui.set_toast_visible(true);
+}
+
+/// 억제 단어 목록의 상태별 개수 (확정, 임시, 비활성) — 삭제 확인창 상세 행용.
+fn blacklist_status_counts(entries: &[BlacklistEntry]) -> (i32, i32, i32) {
+    let mut c = (0, 0, 0);
+    for e in entries {
+        match e.status {
+            EntryStatus::Confirmed => c.0 += 1,
+            EntryStatus::Tentative => c.1 += 1,
+            EntryStatus::Inactive => c.2 += 1,
+        }
+    }
+    c
+}
+
 fn refresh_blacklist(ui: &SettingsWindow, bl: &Blacklist) {
     let tr = ui.global::<Tr>();
+    let (confirmed, tentative, inactive) = blacklist_status_counts(&bl.entries);
+    ui.set_bl_count_confirmed(confirmed);
+    ui.set_bl_count_tentative(tentative);
+    ui.set_bl_count_inactive(inactive);
     let items: Vec<StandardListViewItem> = bl
         .entries
         .iter()
@@ -1679,6 +1811,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // ── 초기값 주입 ──
     {
+        let tr = ui.global::<Tr>();
         let cfg = config.borrow();
         let e = &cfg.engine;
 
@@ -1691,7 +1824,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ui.set_commit_unit_options(string_model(
             CommitUnit::all()
                 .iter()
-                .map(|u| SharedString::from(u.display_name()))
+                .map(|u| match u {
+                    CommitUnit::Syllable => tr.get_commit_unit_syllable(),
+                    CommitUnit::Word => tr.get_commit_unit_word(),
+                    CommitUnit::Smart => tr.get_commit_unit_smart(),
+                })
                 .collect(),
         ));
         ui.set_commit_unit_index(
@@ -1716,7 +1853,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         );
 
         // 시작 입력 모드: 0=영문, 1=한글 (DLL 다이얼로그와 동일 순서).
-        let tr = ui.global::<Tr>();
         ui.set_category_options(string_model(vec![
             tr.get_cat_english(),
             tr.get_cat_korean(),
@@ -1780,7 +1916,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             &cfg,
             load_profile(&cfg.engine.korean.effective_layout_name()).as_ref(),
         );
+        push_preset_state(&ui, &cfg);
     }
+    ui.set_toast_duration_ms(UNDO_WINDOW_MS);
     refresh_blacklist(&ui, &blacklist.borrow());
     refresh_userdict(&ui, &userdict.borrow());
 
@@ -2081,9 +2219,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 Some(DeleteSnapshot::AtfDefaults(cfg.engine.auto_typefix.clone()));
             cfg.engine.auto_typefix = AutoTypeFixConfig::default();
             push_atf_to_ui(&ui, &cfg.engine.auto_typefix);
-            persist_and_report(&ui, &cfg, "atf_restore_defaults", tr.get_atf_restored());
-            ui.set_toast_message(tr.get_atf_restored());
-            ui.set_toast_visible(true);
+            // 저장되지 않았으면(반려·실패) 복원 성공 토스트를 띄우지 않는다 — 상태줄의 오류를 가리지 않게.
+            if persist_and_report(&ui, &cfg, "atf_restore_defaults", tr.get_atf_restored()) {
+                show_undo_toast(&ui, tr.get_atf_restored());
+            }
         });
     }
 
@@ -2238,7 +2377,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let prof = load_profile(&cfg.engine.korean.effective_layout_name());
                 if prof.as_ref().map(|p| p.moachigi.is_some()).unwrap_or(false) {
                     // 지원 자판이면 조합창을 넉넉히(150ms) — 천천히 눌러도 모아짐.
-                    cfg.engine.korean.chord_window_ms = Some(150);
+                    cfg.engine.korean.chord_window_ms = Some(RELAXED_CHORD_WINDOW_MS);
                 }
 
                 ui.set_ignore_key_repeat(true);
@@ -2292,8 +2431,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if bl_commit(&ui, &mut bl, fresh) {
                 *delete_snapshot.borrow_mut() = Some(DeleteSnapshot::Blacklist(snap));
                 ui.set_status_text(tr.get_bl_removed());
-                ui.set_toast_message(tr.get_bl_removed());
-                ui.set_toast_visible(true);
+                show_undo_toast(&ui, tr.get_bl_removed());
             }
         });
     }
@@ -2334,6 +2472,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ui.set_status_text(tr.get_bl_confirmed());
         });
     }
+    // ── 억제 단어 모두 삭제 확인창을 열기 직전 — 디스크를 다시 읽어 개수를 최신으로 맞춘다 ──
+    // (삭제 자체가 디스크 기준이라 창에 보이는 개수와 지워질 개수가 어긋나지 않게)
+    {
+        let ui_weak = ui.as_weak();
+        let blacklist = blacklist.clone();
+        ui.on_blacklist_clear_prepare(move || {
+            let ui = ui_weak.unwrap();
+            let mut bl = blacklist.borrow_mut();
+            *bl = Blacklist::load_from_default_path();
+            refresh_blacklist(&ui, &bl);
+        });
+    }
     // ── 억제 단어 모두 삭제 (확인 다이얼로그 통과 후 호출) ──
     {
         let ui_weak = ui.as_weak();
@@ -2355,8 +2505,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if bl_commit(&ui, &mut bl, fresh) {
                 *delete_snapshot.borrow_mut() = Some(DeleteSnapshot::Blacklist(snap));
                 ui.set_status_text(tr.get_bl_cleared());
-                ui.set_toast_message(tr.get_bl_cleared());
-                ui.set_toast_visible(true);
+                show_undo_toast(&ui, tr.get_bl_cleared());
             }
         });
     }
@@ -2425,8 +2574,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if ud_commit(&ui, &mut ud, fresh) {
                 *delete_snapshot.borrow_mut() = Some(DeleteSnapshot::Userdict(snap));
                 ui.set_status_text(tr.get_ud_removed());
-                ui.set_toast_message(tr.get_ud_removed());
-                ui.set_toast_visible(true);
+                show_undo_toast(&ui, tr.get_ud_removed());
             }
         });
     }
@@ -2582,8 +2730,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let n = hanja.borrow().dict.entries.len() as i32;
                     ui.set_hanja_selected(if n == 0 { -1 } else { (pos as i32).min(n - 1) });
                     ui.set_status_text(tr.get_hd_removed());
-                    ui.set_toast_message(tr.get_hd_removed());
-                    ui.set_toast_visible(true);
+                    show_undo_toast(&ui, tr.get_hd_removed());
                 }
                 Err(e) => ui.set_status_text(tr.invoke_save_failed(e.to_string().as_str().into())),
             }
@@ -2847,6 +2994,129 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 억제 단어 상태별 개수가 상태별로 정확히 센다.
+    #[test]
+    fn blacklist_counts_by_status() {
+        assert_eq!(blacklist_status_counts(&[]), (0, 0, 0));
+        let mk = |st: EntryStatus| BlacklistEntry {
+            ascii: "dkssud".into(),
+            direction: Direction::Forward,
+            korean_layout: "ko_2bul_std".into(),
+            english_layout: "en_qwerty".into(),
+            status: st,
+            observed_at: 0,
+            last_seen_at: 0,
+            hit_count: 1,
+        };
+        let v = vec![
+            mk(EntryStatus::Confirmed),
+            mk(EntryStatus::Confirmed),
+            mk(EntryStatus::Tentative),
+            mk(EntryStatus::Inactive),
+            mk(EntryStatus::Tentative),
+            mk(EntryStatus::Tentative),
+        ];
+        assert_eq!(blacklist_status_counts(&v), (2, 3, 1));
+    }
+
+    /// 되돌리기 가능 시간 상수가 Slint 기본값과 안내 문구의 '5초'와 어긋나지 않는다.
+    #[test]
+    fn undo_window_matches_slint_and_texts() {
+        let src = include_str!("../ui/settings.slint");
+        let secs = UNDO_WINDOW_MS / 1000;
+        assert_eq!(UNDO_WINDOW_MS % 1000, 0);
+        assert!(
+            src.contains(&format!("toast-duration-ms: {UNDO_WINDOW_MS};")),
+            "Slint toast-duration-ms 기본값이 UNDO_WINDOW_MS 와 달라 보임"
+        );
+        assert!(
+            src.contains(&format!("삭제 후 {secs}초 안에 되돌릴 수 있습니다")),
+            "확인창 안내 문구의 초가 UNDO_WINDOW_MS 와 달라 보임"
+        );
+    }
+
+    /// 강도 프리셋을 적용하면 그 프리셋만 '적용됨' 으로 잡힌다(세 프리셋 값이 서로 달라 모호하지 않다).
+    #[test]
+    fn atf_preset_roundtrip_and_custom() {
+        let mut a = AutoTypeFixConfig::default();
+        for p in 0..3 {
+            apply_atf_preset(&mut a, p);
+            assert_eq!(active_atf_preset(&a), p, "프리셋 {p} 적용 직후 일치해야 함");
+        }
+        // 고급에서 값 하나만 바꿔도 어느 프리셋도 아니다.
+        apply_atf_preset(&mut a, 1);
+        a.reverse_time_window_ms += 100;
+        assert_eq!(active_atf_preset(&a), -1);
+        // 프리셋이 건드리지 않는 값(관찰 타임아웃·불리언)은 판정에 영향이 없다.
+        apply_atf_preset(&mut a, 2);
+        a.observation_timeout_secs = AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MIN;
+        a.rollback_detection = !a.rollback_detection;
+        assert_eq!(active_atf_preset(&a), 2);
+    }
+
+    /// 출하 기본값은 어느 강도 프리셋과도 다르다(그래서 '기본값'으로 따로 표시한다).
+    /// 기본값이 프리셋 표 중 하나와 같아지면 이 시험이 실패해 표시 방식을 다시 정하게 한다.
+    #[test]
+    fn atf_default_is_flagged_default_not_a_preset() {
+        let d = AutoTypeFixConfig::default();
+        assert_eq!(active_atf_preset(&d), -1, "기본값은 프리셋이 아니다");
+        assert!(atf_strength_is_default(&d));
+        // 프리셋을 적용하면 기본값 표시는 꺼지고, 기본값으로 되돌리면 다시 켜진다.
+        let mut a = AutoTypeFixConfig::default();
+        apply_atf_preset(&mut a, 1);
+        assert!(!atf_strength_is_default(&a));
+        a = AutoTypeFixConfig::default();
+        assert!(atf_strength_is_default(&a));
+    }
+
+    /// '한 손 사용' — 네 조건 중 하나라도 어긋나면 적용됨이 아니다.
+    #[test]
+    fn onehand_preset_detection() {
+        let mut cfg = Config::default();
+        assert!(!onehand_preset_applied(&cfg, || true), "출하 기본값은 한 손 프리셋이 아님");
+        cfg.engine.korean.switch_layout(KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT, None);
+        cfg.engine.toggle_keys = vec!["Korean".to_string(), "RightAlt".to_string()];
+        cfg.engine.korean.chord_window_ms = None;
+        cfg.engine.ignore_key_repeat = true;
+        assert!(onehand_preset_applied(&cfg, || true));
+        cfg.engine.ignore_key_repeat = false;
+        assert!(!onehand_preset_applied(&cfg, || true), "자동반복 억제를 끄면 해제");
+        cfg.engine.ignore_key_repeat = true;
+        // 모아치기: 지원 자판에서 켜져 있으면 해제, 명시 끔(Some(0))·미지원 자판의 잔류값은 꺼진 것.
+        cfg.engine.korean.chord_window_ms = Some(60);
+        assert!(!onehand_preset_applied(&cfg, || true), "모아치기를 켜면 해제");
+        assert!(onehand_preset_applied(&cfg, || false), "미지원 자판의 잔류값은 무시");
+        cfg.engine.korean.chord_window_ms = Some(0);
+        assert!(onehand_preset_applied(&cfg, || true), "Some(0) 은 명시 끔");
+        cfg.engine.korean.chord_window_ms = None;
+        // 토글 키는 순서와 무관, 구성이 다르면 해제.
+        cfg.engine.toggle_keys = vec!["RightAlt".to_string(), "Korean".to_string()];
+        assert!(onehand_preset_applied(&cfg, || true), "토글 키 순서는 무관");
+        cfg.engine.toggle_keys = vec!["Korean".to_string()];
+        assert!(!onehand_preset_applied(&cfg, || true), "토글 키가 다르면 해제");
+    }
+
+    /// '넉넉한 타이밍' — 모아치기 150ms 는 지원 자판에서만 비교한다.
+    #[test]
+    fn relaxed_preset_detection() {
+        let mut cfg = Config::default();
+        assert!(!relaxed_preset_applied(&cfg, || false), "출하 기본값은 아님");
+        cfg.engine.ignore_key_repeat = true;
+        let a = &mut cfg.engine.auto_typefix;
+        a.forward_time_window_ms = AUTO_TYPEFIX_TIME_WINDOW_MAX;
+        a.reverse_time_window_ms = AUTO_TYPEFIX_TIME_WINDOW_MAX;
+        a.observation_timeout_secs = AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MAX;
+        // 모아치기 미지원 자판: 조합창 값은 보지 않는다.
+        assert!(relaxed_preset_applied(&cfg, || false));
+        // 지원 자판: 150ms 여야 한다.
+        assert!(!relaxed_preset_applied(&cfg, || true));
+        cfg.engine.korean.chord_window_ms = Some(RELAXED_CHORD_WINDOW_MS);
+        assert!(relaxed_preset_applied(&cfg, || true));
+        // 감지창 하나만 줄어도 해제.
+        cfg.engine.auto_typefix.forward_time_window_ms = AUTO_TYPEFIX_TIME_WINDOW_MAX - 1;
+        assert!(!relaxed_preset_applied(&cfg, || false));
+    }
 
     /// S3-1/S3-3: 한글 자판 목록에 안마태(모아치기) 자판이 포함되고 친화명이 비어있지 않다.
     #[test]
@@ -3352,6 +3622,59 @@ mod translation_tests {
             .collect();
         let missing: Vec<&String> = contexts.keys().filter(|id| !translated.contains(id.as_str())).collect();
         assert!(missing.is_empty(), "영어 번역 없는 @tr {}건: {:?}", missing.len(), missing);
+    }
+
+    /// 영어 번역의 `{}` 자리표시자 개수가 원문과 같아야 한다(어긋나면 값이 빠지거나 `{}` 가 그대로 보인다).
+    #[test]
+    fn english_placeholders_match_msgid() {
+        let (_, entries) = parse_po(PO_EN);
+        let bad: Vec<&str> = entries
+            .iter()
+            .filter(|e| {
+                let msgstr: String = e
+                    .raw_msgstr
+                    .iter()
+                    .map(|l| l.trim().trim_start_matches("msgstr").trim().trim_matches('"'))
+                    .collect();
+                !msgstr.is_empty() && msgstr.matches("{}").count() != e.msgid.matches("{}").count()
+            })
+            .map(|e| e.msgid.as_str())
+            .collect();
+        assert!(bad.is_empty(), "자리표시자 개수가 다른 번역: {bad:?}");
+    }
+
+    /// `@tr` 은 settings.slint 에서만 수집된다 — 다른 .slint 에 문자열을 두면 영어 번역에서 통째로 빠진다.
+    #[test]
+    fn only_settings_slint_carries_tr_strings() {
+        let widgets = include_str!("../ui/widgets.slint");
+        assert!(!widgets.contains("@tr("), "widgets.slint 에는 @tr 를 두지 않는다(settings.slint 에서 넘겨 받을 것)");
+    }
+
+    /// 안내 문구의 '몇 초' 숫자(한국어 'N초 안에', 영어 'N seconds')가 되돌리기 시간과 모두 같다.
+    #[test]
+    fn undo_seconds_in_texts_match_window() {
+        let secs = crate::UNDO_WINDOW_MS / 1000;
+        let numbers_before = |text: &str, pat: &str| -> Vec<i32> {
+            text.match_indices(pat)
+                .filter_map(|(i, _)| {
+                    let head = &text[..i];
+                    let digits: String = head
+                        .chars()
+                        .rev()
+                        .take_while(|c| c.is_ascii_digit())
+                        .collect::<Vec<_>>()
+                        .into_iter()
+                        .rev()
+                        .collect();
+                    digits.parse().ok()
+                })
+                .collect()
+        };
+        let ko = numbers_before(SLINT, "초 안에");
+        assert!(!ko.is_empty());
+        assert!(ko.iter().all(|&n| n == secs), "한국어 안내의 초가 다름: {ko:?}");
+        let en = numbers_before(PO_EN, " seconds");
+        assert!(en.iter().any(|&n| n == secs), "영어 안내에 {secs} seconds 가 있어야 함");
     }
 
     /// 문맥 없는 .po 항목이 쓰인 컴포넌트마다 msgctxt 를 달고 복제돼야 한다.

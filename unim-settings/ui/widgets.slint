@@ -1,0 +1,904 @@
+// UNIM 설정 앱 전용 위젯 모음.
+//
+// std-widgets 의 Switch·Button·Slider·CheckBox·LineEdit·ComboBox 는 스타일(fluent 등)이 모양을
+// 정해서 UNIM 디자인 토큰(unim-gui-common/ui/theme.slint)으로 바꿀 수 없다. 같은 속성·콜백
+// 이름으로 다시 만들어 호출부가 이름만 바꿔 쓰게 한다.
+//
+// 이 파일에는 @tr 문자열을 두지 않는다. build.rs 의 번역 문맥 수집(collect_tr_contexts)은
+// ui/settings.slint 한 파일만 읽기 때문이다. 사용자에게 보이는 문구는 호출부가 넘긴다.
+//
+// 콜백(toggled·selected·released·edited)은 사용자 조작에서만 발화한다. 'changed' 로
+// 저장을 걸면 초기 set_* 호출마다 저장이 폭주한다(settings.slint 머리말 계약).
+
+import { Theme } from "../../unim-gui-common/ui/theme.slint";
+import { ScrollView } from "std-widgets.slint";
+
+// 창 높이. UnimSelect 가 목록을 위로 열지 아래로 열지 정할 때 쓴다(SettingsWindow 가 채운다).
+export global PopupArea {
+    in-out property <length> h: 100000px;
+}
+
+// ── 키보드 포커스 링 (design-tokens §5): 바깥 3px accent-soft + 안쪽 1.5px accent 테두리 ──
+// 라이트 모드에서 accent-soft 만으로는 보이지 않아 안쪽 테두리를 함께 그린다.
+// 부모 요소 크기에 맞춰 바깥으로 그려지므로 부모의 자식으로 둔다. 클릭을 가로채지 않는다.
+export component FocusRing inherits Rectangle {
+    in property <bool> active;
+    in property <length> inner-radius: Theme.radius-md;
+    in property <color> ring: Theme.accent;
+    in property <color> ring-soft: Theme.accent-soft;
+    width: 100%;
+    height: 100%;
+    visible: root.active;
+    Rectangle {
+        x: -Theme.focus-ring;
+        y: -Theme.focus-ring;
+        width: parent.width + 2 * Theme.focus-ring;
+        height: parent.height + 2 * Theme.focus-ring;
+        border-radius: root.inner-radius + Theme.focus-ring;
+        border-width: Theme.focus-ring;
+        border-color: root.ring-soft;
+        Rectangle {
+            x: Theme.focus-ring - Theme.focus-width;
+            y: Theme.focus-ring - Theme.focus-width;
+            width: parent.width - 2 * (Theme.focus-ring - Theme.focus-width);
+            height: parent.height - 2 * (Theme.focus-ring - Theme.focus-width);
+            border-radius: root.inner-radius + Theme.focus-width;
+            border-width: Theme.focus-width;
+            border-color: root.ring;
+        }
+    }
+}
+
+// ── 스위치 (44×26, 손잡이 20) ──
+export component UnimSwitch inherits Rectangle {
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled;
+    width: Theme.size-switch-w;
+    height: Theme.size-switch-h;
+    border-radius: self.height / 2;
+    background: root.checked ? Theme.accent-bg : Theme.off;
+    opacity: root.enabled ? 1.0 : 0.4;
+    accessible-role: switch;
+    accessible-enabled: root.enabled;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-action-default => { root.flip(); }
+    function flip() {
+        if (root.enabled) {
+            root.checked = !root.checked;
+            root.toggled();
+        }
+    }
+    animate background { duration: 120ms; easing: ease-out; }
+    FocusRing {
+        active: fs.has-focus && root.enabled;
+        inner-radius: root.height / 2;
+    }
+    Rectangle {
+        x: root.checked ? parent.width - self.width - 3px : 3px;
+        y: (parent.height - self.height) / 2;
+        width: Theme.size-switch-knob;
+        height: Theme.size-switch-knob;
+        border-radius: self.height / 2;
+        background: Theme.on-accent;
+        animate x { duration: 120ms; easing: ease-out; }
+    }
+    fs := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.flip();
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            fs.focus();
+            root.flip();
+        }
+    }
+}
+
+// ── 버튼 ──
+// 기본=raised, primary=accent-bg, danger=error-bg(삭제 확정), outline-danger=투명+error 글자.
+export component UnimButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> outline-danger: false;
+    in property <bool> outline-warn: false;
+    in property <bool> outline: false;   // 투명 + line-strong 테두리(기본 글자색)
+    in property <bool> enabled: true;
+    in property <length> font-size: Theme.text-body-sm;
+    callback clicked;
+    forward-focus: fs;
+    // 키보드 포커스가 이 버튼에 있는지(모달에서 Tab 순환을 직접 돌릴 때 쓴다).
+    out property <bool> focused: fs.has-focus;
+    property <color> base: root.danger ? Theme.error-bg
+        : (root.primary ? Theme.accent-bg
+        : ((root.outline-danger || root.outline-warn || root.outline) ? transparent : Theme.raised));
+    property <color> label-color: (root.danger || root.primary) ? Theme.on-accent
+        : (root.outline-danger ? Theme.error
+        : (root.outline-warn ? Theme.warn : Theme.text));
+    min-height: Theme.size-button-sm;
+    preferred-height: Theme.size-button-sm;
+    horizontal-stretch: 0;
+    vertical-stretch: 0;
+    min-width: lbl.preferred-width + 24px;
+    preferred-width: lbl.preferred-width + 24px;
+    border-radius: Theme.radius-md;
+    // 눌림·올림 색: 투명(outline) 버튼은 raised 를 쓰고, 나머지는 라이트에서 어둡게·다크에서 밝게.
+    property <color> hover-bg: root.base == transparent ? Theme.raised
+        : (Theme.dark ? root.base.brighter(0.12) : root.base.darker(0.08));
+    property <color> press-bg: root.base == transparent ? Theme.raised.darker(0.1)
+        : (Theme.dark ? root.base.brighter(0.25) : root.base.darker(0.2));
+    background: ta.pressed && root.enabled ? root.press-bg
+        : (ta.has-hover && root.enabled ? root.hover-bg : root.base);
+    border-width: (root.outline-danger || root.outline-warn || root.outline) ? Theme.focus-width : 0px;
+    border-color: root.outline-warn ? Theme.warn-line : (root.outline-danger ? Theme.error : Theme.line-strong);
+    opacity: root.enabled ? 1.0 : 0.45;
+    accessible-role: button;
+    accessible-enabled: root.enabled;
+    accessible-label: root.text;
+    accessible-action-default => { root.activate(); }
+    function activate() {
+        if (root.enabled) { root.clicked(); }
+    }
+    animate background { duration: 100ms; easing: ease-out; }
+    FocusRing {
+        active: fs.has-focus && root.enabled;
+        inner-radius: Theme.radius-md;
+    }
+    lbl := Text {
+        text: root.text;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        font-size: root.font-size;
+        font-weight: 700;
+        color: root.label-color;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    fs := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.activate();
+                accept
+            } else if (event.text == Key.UpArrow || event.text == Key.DownArrow) {
+                // 위쪽 포커스 범위(사이드바 페이지 이동 등)로 새어 페이지가 바뀌지 않게 삼킨다.
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            fs.focus();
+            root.activate();
+        }
+    }
+}
+
+// ── 글자만 있는 버튼(도움말·지우기·토스트 되돌리기 등) ──
+// 내용은 자식으로 넣는다. 키보드 포커스·Space/Enter·포커스 링·접근성 동작을 UnimButton 과 같게 갖춘다.
+export component UnimGhost inherits Rectangle {
+    in property <bool> enabled: true;
+    in property <color> hover-bg: Theme.raised.with-alpha(0.55);
+    in property <color> idle-bg: transparent;
+    in property <color> ring: Theme.accent;
+    in property <color> ring-soft: Theme.accent-soft;
+    callback clicked;
+    forward-focus: fs;
+    background: ta.pressed && root.enabled ? root.hover-bg.darker(0.15)
+        : (ta.has-hover && root.enabled ? root.hover-bg : root.idle-bg);
+    border-radius: Theme.radius-sm;
+    opacity: root.enabled ? 1.0 : 0.45;
+    accessible-role: button;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { root.activate(); }
+    function activate() {
+        if (root.enabled) { root.clicked(); }
+    }
+    FocusRing {
+        active: fs.has-focus && root.enabled;
+        inner-radius: root.border-radius;
+        ring: root.ring;
+        ring-soft: root.ring-soft;
+    }
+    @children
+    fs := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.activate();
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            fs.focus();
+            root.activate();
+        }
+    }
+}
+
+// ── 수치 슬라이더 (트랙 4, 손잡이 16). 드래그를 놓을 때(released)만 저장을 부른다 ──
+export component UnimSlider inherits Rectangle {
+    in property <float> minimum: 0;
+    in property <float> maximum: 100;
+    in property <float> step: 1;
+    in property <bool> enabled: true;
+    in-out property <float> value;
+    callback released(float);
+    preferred-width: 150px;
+    min-width: 80px;
+    height: 20px;
+    opacity: root.enabled ? 1.0 : 0.4;
+    property <length> thumb: 16px;
+    property <float> frac: root.maximum > root.minimum
+        ? Math.clamp((root.value - root.minimum) / (root.maximum - root.minimum), 0, 1) : 0;
+    property <bool> dragging: false;
+    accessible-role: slider;
+    accessible-enabled: root.enabled;
+    accessible-value: "\{Math.round(root.value)}";
+    accessible-value-minimum: root.minimum;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: root.step;
+    accessible-action-increment => { root.commit(root.value + (root.step > 0 ? root.step : 1)); }
+    accessible-action-decrement => { root.commit(root.value - (root.step > 0 ? root.step : 1)); }
+    accessible-action-set-value(v) => {
+        // 숫자가 아닌 문자열(단위 붙은 값 등)은 무시 — 0 으로 읽혀 최소값으로 떨어지지 않게.
+        if (v.is-float()) { root.commit(v.to-float()); }
+    }
+    // 키보드·보조기술 조작용: 값이 실제로 바뀔 때만 저장(released)을 부른다.
+    function commit(raw: float) {
+        if (!root.enabled) { return; }
+        let next = root.snap(raw);
+        if (next != root.value) {
+            root.value = next;
+            root.released(next);
+        }
+    }
+    function set-from-x(x: length) {
+        if (!root.enabled || root.width <= root.thumb) { return; }
+        root.value = root.snap(root.minimum
+            + Math.clamp((x - root.thumb / 2) / (root.width - root.thumb), 0, 1) * (root.maximum - root.minimum));
+    }
+    pure function snap(raw: float) -> float {
+        return Math.clamp(
+            root.minimum + Math.round((raw - root.minimum) / (root.step > 0 ? root.step : 1)) * (root.step > 0 ? root.step : 1),
+            root.minimum, root.maximum);
+    }
+    Rectangle {
+        y: 8px;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.raised;
+    }
+    Rectangle {
+        y: 8px;
+        height: 4px;
+        width: root.frac * (root.width - root.thumb) + root.thumb / 2;
+        border-radius: 2px;
+        background: Theme.accent-bg;
+    }
+    Rectangle {
+        x: root.frac * (root.width - root.thumb);
+        y: 2px;
+        width: root.thumb;
+        height: root.thumb;
+        border-radius: root.thumb / 2;
+        background: Theme.on-accent;
+        border-width: 1px;
+        border-color: fs.has-focus ? Theme.accent : Theme.line-strong;
+        drop-shadow-blur: 3px;
+        drop-shadow-offset-y: 1px;
+        drop-shadow-color: Theme.shadow-raised-color;
+        FocusRing {
+            active: fs.has-focus && root.enabled;
+            inner-radius: root.thumb / 2;
+        }
+    }
+    fs := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
+                root.commit(root.value - (root.step > 0 ? root.step : 1));
+                accept
+            } else if (event.text == Key.RightArrow || event.text == Key.UpArrow) {
+                root.commit(root.value + (root.step > 0 ? root.step : 1));
+                accept
+            } else if (event.text == Key.Home) {
+                root.commit(root.minimum);
+                accept
+            } else if (event.text == Key.End) {
+                root.commit(root.maximum);
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        pointer-event(event) => {
+            // 누른 채 시작한 드래그만 저장한다. 취소(창 밖으로 잡힘 등)도 바뀐 값은 저장한다.
+            if (event.kind == PointerEventKind.cancel) {
+                if (root.dragging) {
+                    root.dragging = false;
+                    root.released(root.value);
+                }
+            } else if (event.button == PointerEventButton.left) {
+                if (event.kind == PointerEventKind.down) {
+                    root.dragging = true;
+                    fs.focus();
+                    root.set-from-x(ta.mouse-x);
+                } else if (event.kind == PointerEventKind.up) {
+                    if (root.dragging) {
+                        root.dragging = false;
+                        root.released(root.value);
+                    }
+                }
+            }
+        }
+        moved => {
+            // 왼쪽 버튼으로 시작한 드래그만 값을 바꾼다(다른 버튼 드래그는 저장 경로가 없다).
+            if (root.dragging) { root.set-from-x(ta.mouse-x); }
+        }
+    }
+}
+
+// ── 값(mono)을 오른쪽에 병기한 슬라이더 ──
+export component NumSlider {
+    in property <int> minimum;
+    in property <int> maximum;
+    in property <int> step: 1;
+    in property <bool> enabled: true;
+    in property <string> suffix;
+    in property <string> a11y;
+    in-out property <float> value;
+    callback released(float);
+    HorizontalLayout {
+        spacing: Theme.space-3;
+        alignment: end;
+        UnimSlider {
+            width: 150px;
+            enabled: root.enabled;
+            minimum: root.minimum;
+            maximum: root.maximum;
+            step: root.step;
+            value <=> root.value;
+            accessible-label: root.a11y;
+            released(v) => { root.released(v); }
+        }
+        Text {
+            text: root.suffix == ""
+                ? "\{Math.round(root.value)}"
+                : "\{Math.round(root.value)} \{root.suffix}";
+            vertical-alignment: center;
+            horizontal-alignment: right;
+            min-width: 64px;
+            font-size: Theme.text-caption;
+            font-weight: 500;
+            font-family: Theme.font-mono;
+            color: root.enabled ? Theme.text : Theme.text-dim;
+        }
+    }
+}
+
+// ── 선택칸 (ComboBox 대체: 36 높이, field 바탕, 펼침 목록) ──
+export component UnimSelect inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current-index;
+    in property <bool> enabled: true;
+    callback selected(string);
+    preferred-width: 200px;
+    min-width: 96px;
+    min-height: Theme.size-control;
+    preferred-height: Theme.size-control;
+    border-radius: Theme.radius-md;
+    background: Theme.field;
+    border-width: fs.has-focus ? Theme.focus-width : 1px;
+    border-color: fs.has-focus ? Theme.accent : Theme.line-strong;
+    opacity: root.enabled ? 1.0 : 0.45;
+    accessible-role: combobox;
+    accessible-enabled: root.enabled;
+    // 라벨은 호출부가 정하고, 현재 선택값은 value 로 따로 알린다.
+    accessible-value: root.model.length > 0 && root.current-index >= 0 && root.current-index < root.model.length
+        ? root.model[root.current-index] : "";
+    accessible-expandable: true;
+    accessible-action-default => { root.open(); }
+    accessible-action-expand => { root.open(); }
+    property <int> hi: 0;
+    property <bool> up: false;
+    property <length> pop-h: Math.min(root.model.length * 32px + 8px, 248px);
+    // 목록 스크롤 위치(PopupWindow 안의 요소는 밖에서 직접 못 읽어 속성으로 잇는다).
+    property <length> sy;
+    function open() {
+        if (root.enabled && root.model.length > 0) {
+            root.hi = Math.clamp(root.current-index, 0, root.model.length - 1);
+            // 창 아래쪽에 자리가 모자라고 위쪽에는 있으면 위로 연다.
+            root.up = root.absolute-position.y + root.height + 4px + root.pop-h > PopupArea.h - 8px
+                && root.absolute-position.y > root.pop-h + 8px;
+            root.sy = 0px;
+            popup.show();
+            root.reveal(root.hi);
+        }
+    }
+    function reveal(i: int) {
+        // 첫 줄은 위쪽 여백(4px)까지 보이도록 0 까지 올린다.
+        let top = i == 0 ? 0px : 4px + i * 32px;
+        let bottom = top + 32px + 4px;
+        if (top < -root.sy) {
+            root.sy = -top;
+        } else if (bottom > -root.sy + root.pop-h) {
+            root.sy = -(bottom - root.pop-h);
+        }
+    }
+    function pick(i: int) {
+        // 범위를 벗어났거나(팝업이 열린 사이 목록이 줄어든 경우) 이미 고른 항목이면 저장을 부르지 않는다.
+        if (i >= 0 && i < root.model.length && i != root.current-index) {
+            root.current-index = i;
+            root.selected(root.model[i]);
+        }
+        popup.close();
+        fs.focus();
+    }
+    FocusRing {
+        active: fs.has-focus && root.enabled;
+        inner-radius: Theme.radius-md;
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: Theme.space-2;
+        Text {
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            overflow: elide;
+            text: root.model.length > 0 && root.current-index >= 0 && root.current-index < root.model.length ? root.model[root.current-index] : "";
+            font-size: Theme.text-body-sm;
+            color: Theme.text;
+        }
+        Path {
+            width: 12px;
+            height: 12px;
+            y: (parent.height - self.height) / 2;
+            viewbox-width: 12;
+            viewbox-height: 12;
+            commands: "M 2 4 L 6 8 L 10 4";
+            stroke: Theme.text-dim;
+            stroke-width: 1.5px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+        }
+    }
+    fs := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return || event.text == Key.DownArrow || event.text == Key.UpArrow) {
+                root.open();
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            fs.focus();
+            root.open();
+        }
+    }
+    popup := PopupWindow {
+        x: 0px;
+        y: root.up ? -root.pop-h - 4px : root.height + 4px;
+        width: root.width;
+        height: root.pop-h;
+        close-policy: close-on-click-outside;
+        Rectangle {
+            background: Theme.surface;
+            border-radius: Theme.radius-md;
+            border-width: 1px;
+            border-color: Theme.line-strong;
+            drop-shadow-blur: Theme.shadow-popup-blur;
+            drop-shadow-offset-y: Theme.shadow-popup-y;
+            drop-shadow-color: Theme.shadow-popup-color;
+            pfs := FocusScope {
+                init => { self.focus(); }
+                key-pressed(event) => {
+                    if (event.text == Key.DownArrow) {
+                        root.hi = Math.min(root.model.length - 1, root.hi + 1);
+                        root.reveal(root.hi);
+                        accept
+                    } else if (event.text == Key.UpArrow) {
+                        root.hi = Math.max(0, root.hi - 1);
+                        root.reveal(root.hi);
+                        accept
+                    } else if (event.text == Key.Home) {
+                        root.hi = 0;
+                        root.reveal(root.hi);
+                        accept
+                    } else if (event.text == Key.End) {
+                        root.hi = root.model.length - 1;
+                        root.reveal(root.hi);
+                        accept
+                    } else if (event.text == Key.Return || event.text == " ") {
+                        root.pick(root.hi);
+                        accept
+                    } else if (event.text == Key.Escape || event.text == Key.Tab || event.text == Key.Backtab) {
+                        // Tab 도 팝업을 닫고 선택칸으로 돌아온다(열린 채 포커스가 빠져나가지 않게).
+                        popup.close();
+                        fs.focus();
+                        accept
+                    } else {
+                        reject
+                    }
+                }
+            }
+            ScrollView {
+                content-y <=> root.sy;
+                content-width: self.visible-width;
+                content-height: opts.preferred-height;
+                opts := VerticalLayout {
+                    padding: 4px;
+                    for opt[i] in root.model: Rectangle {
+                        height: 32px;
+                        border-radius: Theme.radius-xs;
+                        background: i == root.hi ? Theme.raised : transparent;
+                        accessible-role: list-item;
+                        accessible-label: opt;
+                        accessible-item-selectable: true;
+                        accessible-item-selected: i == root.current-index;
+                        accessible-action-default => { root.pick(i); }
+                        HorizontalLayout {
+                            padding-left: 8px;
+                            padding-right: 8px;
+                            Text {
+                                vertical-alignment: center;
+                                overflow: elide;
+                                text: opt;
+                                font-size: Theme.text-body-sm;
+                                font-weight: i == root.current-index ? 700 : 500;
+                                color: i == root.current-index ? Theme.accent : Theme.text;
+                            }
+                        }
+                        TouchArea {
+                            pointer-event(event) => {
+                                if (event.kind == PointerEventKind.move) { root.hi = i; }
+                            }
+                            clicked => { root.pick(i); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ── 세그먼트 (옵션 2~3개 고정인 행): 바탕 raised, 선택 칸 surface + 그림자 ──
+export component UnimSeg inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current-index;
+    in property <bool> enabled: true;
+    callback selected(string);
+    preferred-width: hl.preferred-width;
+    min-width: hl.preferred-width;
+    min-height: Theme.size-control;
+    preferred-height: Theme.size-control;
+    border-radius: Theme.radius-md;
+    background: Theme.raised;
+    opacity: root.enabled ? 1.0 : 0.45;
+    accessible-role: tab-list;
+    accessible-enabled: root.enabled;
+    // 값이 바뀔 때만 selected 를 부른다(끝에서 방향키를 눌러도 저장이 반복되지 않게).
+    function pick(i: int) {
+        if (root.enabled && i >= 0 && i < root.model.length && i != root.current-index) {
+            root.current-index = i;
+            root.selected(root.model[i]);
+        }
+    }
+    function step(d: int) {
+        if (root.model.length > 0) {
+            root.pick(Math.clamp(root.current-index + d, 0, root.model.length - 1));
+        }
+    }
+    FocusRing {
+        active: fs.has-focus && root.enabled;
+        inner-radius: Theme.radius-md;
+    }
+    fs := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow) {
+                root.step(-1);
+                accept
+            } else if (event.text == Key.RightArrow) {
+                root.step(1);
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+    hl := HorizontalLayout {
+        padding: 3px;
+        spacing: 2px;
+        for opt[i] in root.model: Rectangle {
+            property <bool> on: i == root.current-index;
+            border-radius: 7px;
+            background: self.on ? Theme.surface : transparent;
+            drop-shadow-blur: self.on ? Theme.shadow-raised-blur : 0px;
+            drop-shadow-offset-y: self.on ? Theme.shadow-raised-y : 0px;
+            drop-shadow-color: self.on ? Theme.shadow-raised-color : transparent;
+            min-width: t.preferred-width + 24px;
+            preferred-width: t.preferred-width + 24px;
+            accessible-role: tab;
+            accessible-label: opt;
+            accessible-enabled: root.enabled;
+            accessible-checkable: true;
+            accessible-checked: self.on;
+            accessible-action-default => { root.pick(i); }
+            t := Text {
+                text: opt;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                font-size: Theme.text-caption;
+                font-weight: 600;
+                color: parent.on ? Theme.text : Theme.text-dim;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            TouchArea {
+                enabled: root.enabled;
+                clicked => {
+                    fs.focus();
+                    root.pick(i);
+                }
+            }
+        }
+    }
+}
+
+// ── 입력칸 (LineEdit 대체: 36 높이, field 바탕, 포커스 시 accent 테두리 + 링) ──
+export component UnimField inherits Rectangle {
+    in-out property <string> text <=> ti.text;
+    in property <string> placeholder-text;
+    // accessible-label 은 role 이 있는 요소에서만 쓸 수 있어, 안쪽 TextInput 에 넘기는 별도 이름.
+    in property <string> a11y-label;
+    in property <bool> enabled: true;
+    in property <bool> read-only: false;
+    in property <bool> mono: false;
+    in property <length> font-size: Theme.text-body-sm;
+    callback edited(string);
+    callback accepted(string);
+    forward-focus: ti;
+    public function select-all() { ti.select-all(); }
+    public function copy() { ti.copy(); }
+    public function clear-selection() { ti.clear-selection(); }
+    preferred-width: 200px;
+    min-width: 64px;
+    min-height: Theme.size-control;
+    preferred-height: Theme.size-control;
+    border-radius: Theme.radius-md;
+    background: Theme.field;
+    border-width: ti.has-focus ? Theme.focus-width : 1px;
+    border-color: ti.has-focus ? Theme.accent : Theme.line-strong;
+    opacity: root.enabled ? 1.0 : 0.45;
+    property <length> pad: 10px;
+    FocusRing {
+        active: ti.has-focus && !root.read-only;
+        inner-radius: Theme.radius-md;
+    }
+    // 좌우 여백을 눌러도 입력칸에 포커스가 간다.
+    TouchArea {
+        enabled: root.enabled;
+        clicked => { ti.focus(); }
+    }
+    HorizontalLayout {
+        padding-left: root.pad;
+        padding-right: root.pad;
+        Rectangle {
+            clip: true;
+            if ti.text == "" && root.placeholder-text != "": Text {
+                x: 0px;
+                width: parent.width;
+                height: parent.height;
+                text: root.placeholder-text;
+                overflow: elide;
+                vertical-alignment: center;
+                font-size: root.font-size;
+                color: Theme.text-dim;
+            }
+            // 칸보다 긴 글은 커서를 따라 가로로 민다(std LineEdit 과 같은 방식).
+            ti := TextInput {
+                property <length> computed-x;
+                x: min(0px, max(parent.width - self.width - self.text-cursor-width, self.computed-x));
+                width: max(parent.width - self.text-cursor-width, self.preferred-width);
+                height: parent.height;
+                enabled: root.enabled;
+                read-only: root.read-only;
+                vertical-alignment: center;
+                font-size: root.font-size;
+                font-family: root.mono ? Theme.font-mono : "";
+                color: Theme.text;
+                selection-background-color: Theme.accent-bg.with-alpha(0.45);
+                selection-foreground-color: Theme.text;
+                single-line: true;
+                accessible-label: root.a11y-label;
+                edited => { root.edited(self.text); }
+                accepted => { root.accepted(self.text); }
+                // 포커스 없이 글이 통째로 바뀌면(Rust 가 다른 행 내용을 채움) 스크롤을 처음으로 되돌린다.
+                changed text => {
+                    if (!self.has-focus) { self.computed-x = 0px; }
+                }
+                cursor-position-changed(pos) => {
+                    if (pos.x + self.computed-x < 4px) {
+                        self.computed-x = 4px - pos.x;
+                    } else if (pos.x + self.computed-x > parent.width - 4px - self.text-cursor-width) {
+                        self.computed-x = parent.width - pos.x - 4px - self.text-cursor-width;
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ── 진행 막대 (4 높이). indeterminate 면 흐르는 토막 ──
+export component UnimBar inherits Rectangle {
+    in property <float> progress;
+    in property <bool> indeterminate: false;
+    height: 4px;
+    border-radius: 2px;
+    background: Theme.raised;
+    clip: true;
+    accessible-role: progress-indicator;
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 1;
+    accessible-value: root.indeterminate ? "" : "\{Math.round(Math.clamp(root.progress, 0, 1) * 100)}%";
+    if !root.indeterminate: Rectangle {
+        width: parent.width * Math.clamp(root.progress, 0, 1);
+        height: parent.height;
+        border-radius: 2px;
+        background: Theme.accent-bg;
+    }
+    if root.indeterminate: Rectangle {
+        property <length> seg: parent.width * 0.35;
+        x: -self.seg + ((animation-tick() / 1.4s) - Math.floor(animation-tick() / 1.4s)) * (parent.width + self.seg);
+        width: self.seg;
+        height: parent.height;
+        border-radius: 2px;
+        background: Theme.accent-bg;
+    }
+}
+
+// ── 목록 (StandardListViewItem 모델): 한 줄 40, 단일 선택(선택 줄 accent-soft + 왼쪽 accent 막대) ──
+export component UnimList inherits Rectangle {
+    in property <[StandardListViewItem]> model;
+    in-out property <int> current-item: -1;
+    in property <string> a11y;
+    callback current-item-changed(int);
+    preferred-height: 200px;
+    min-height: 120px;
+    accessible-role: list;
+    accessible-label: root.a11y;
+    function select(i: int) {
+        if (i >= 0 && i < root.model.length) {
+            // 이미 선택된 줄을 다시 고르면 알리지 않는다(표준 목록과 같음) — 한자 사전처럼
+            // 선택 변경 때 폼을 다시 채우는 쪽이 저장 전 편집 내용을 잃지 않도록.
+            if (i != root.current-item) {
+                root.current-item = i;
+                root.current-item-changed(i);
+            }
+            root.reveal(i);
+        }
+    }
+    function move(d: int) {
+        if (root.model.length > 0) {
+            root.select(Math.clamp(root.current-item < 0 ? (d > 0 ? 0 : root.model.length - 1) : root.current-item + d, 0, root.model.length - 1));
+        }
+    }
+    function reveal(i: int) {
+        let top = i * Theme.size-table-row;
+        let bottom = top + Theme.size-table-row;
+        if (top < -sv.content-y) {
+            sv.content-y = -top;
+        } else if (bottom > -sv.content-y + sv.visible-height) {
+            sv.content-y = -(bottom - sv.visible-height);
+        }
+    }
+    fs := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.UpArrow) {
+                root.move(-1);
+                accept
+            } else if (event.text == Key.DownArrow) {
+                root.move(1);
+                accept
+            } else if (event.text == Key.PageUp) {
+                root.move(-Math.max(1, Math.floor(sv.visible-height / Theme.size-table-row) - 1));
+                accept
+            } else if (event.text == Key.PageDown) {
+                root.move(Math.max(1, Math.floor(sv.visible-height / Theme.size-table-row) - 1));
+                accept
+            } else if (event.text == Key.Home) {
+                root.select(0);
+                accept
+            } else if (event.text == Key.End) {
+                root.select(root.model.length - 1);
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+    sv := ScrollView {
+        content-width: self.visible-width;
+        content-height: lay.preferred-height;
+        lay := VerticalLayout {
+            for item[i] in root.model: row := Rectangle {
+                property <bool> on: i == root.current-item;
+                height: Theme.size-table-row;
+                background: self.on ? Theme.accent-soft : (ta.has-hover ? Theme.raised.with-alpha(0.5) : transparent);
+                accessible-role: list-item;
+                accessible-label: item.text;
+                accessible-item-selectable: true;
+                accessible-item-selected: self.on;
+                accessible-action-default => { root.select(i); }
+                Rectangle {
+                    y: parent.height - 1px;
+                    height: 1px;
+                    background: Theme.line;
+                }
+                if row.on: Rectangle {
+                    x: 0px;
+                    width: 3px;
+                    background: Theme.accent-bg;
+                }
+                HorizontalLayout {
+                    padding-left: Theme.space-4;
+                    padding-right: Theme.space-4;
+                    spacing: Theme.space-3;
+                    Text {
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        text: item.text;
+                        font-size: Theme.text-body-sm;
+                        font-weight: row.on ? 600 : 400;
+                        color: Theme.text;
+                    }
+                }
+                ta := TouchArea {
+                    clicked => {
+                        fs.focus();
+                        root.select(i);
+                    }
+                }
+            }
+        }
+    }
+    // 키보드 포커스 표시: 안쪽 accent 테두리(목록이 카드 안에 있어 바깥 링은 잘린다).
+    Rectangle {
+        x: 4px;
+        y: 4px;
+        width: parent.width - 8px;
+        height: parent.height - 8px;
+        border-radius: Theme.radius-sm;
+        border-width: fs.has-focus ? Theme.focus-width : 0px;
+        border-color: Theme.accent;
+    }
+}
