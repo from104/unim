@@ -330,6 +330,17 @@ pub fn vowel_pull_targets(map: &CombinedJamoMap) -> Vec<(Cho, Cho)> {
     v
 }
 
+/// 프로필의 활성 조합(기본 `combinations` + 켜진 `rule_sets`)에서 홀로 쌍자음 풀어쓰기 대상
+/// `(X, XX)`. `supports_vowel_pull` 과 무관하게 계산한다(세벌식 포함).
+///
+/// 조합 맵을 못 만들면 빈 목록이다. 사용자 설정이 규칙 세트를 바꾼 뒤의 최종 대상은 엔진이
+/// 조합기의 맵으로 다시 구한다.
+pub fn unpack_lone_double_targets(p: &LayoutProfile) -> Vec<(Cho, Cho)> {
+    build_combined_jamo_map(p)
+        .map(|m| vowel_pull_targets(&m))
+        .unwrap_or_default()
+}
+
 fn build_from_block(block: &CombinationsBlock) -> Result<CombinedJamoMap, BuildError> {
     let mut m = CombinedJamoMap::new();
     for t in &block.cho {

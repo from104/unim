@@ -236,6 +236,7 @@ impl InputEngine {
                     abs_index
                 );
                 self.commit_buffer.push_str(&emoji);
+                self.note_text_committed();
                 let _ = crate::emoji::touch_recent(&emoji);
                 self.cancel_emoji_popup();
                 self.popup_pending_action = Some(PopupAction::HidePopup);
@@ -253,11 +254,13 @@ impl InputEngine {
             let text = self.hanja_cancel_text();
             if !text.is_empty() {
                 self.commit_buffer.push_str(&text);
+                self.note_text_committed();
             }
             self.cancel_hanja();
         } else if self.special_char_mode {
             if !self.special_char_target.is_empty() {
                 self.commit_buffer.push_str(&self.special_char_target);
+                self.note_text_committed();
             }
             self.cancel_special_char();
         } else if self.is_emoji_popup_active() {

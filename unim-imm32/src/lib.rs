@@ -211,7 +211,7 @@ pub unsafe extern "system" fn ImeSetActiveContext(h_imc: HIMC, f_activate: BOOL)
 pub unsafe extern "system" fn ImeProcessKey(
     h_imc: HIMC,
     v_key: u32,
-    _l_key_data: LPARAM,
+    l_key_data: LPARAM,
     lpb_key_state: *const u8,
 ) -> BOOL {
     // 락 순서 registry → config: with_context(registry) 바깥, with_config 안.
@@ -220,7 +220,16 @@ pub unsafe extern "system" fn ImeProcessKey(
             // Global 한/영 공유: 소비 판정은 현재 카테고리에 달려 있으므로 다른 프로세스의 변경을 먼저 맞춘다
             // (조합 중·비밀번호 칸이면 건너뛰고, 순번이 그대로면 원자 로드 한 번으로 끝난다).
             input::adopt_shared_mode(ctx, cfg, false);
-            input::should_consume(ctx, cfg, v_key, lpb_key_state)
+            let eaten = input::should_consume(ctx, cfg, v_key, lpb_key_state);
+            // 떼기(`l_key_data` bit 31)도 이 함수로 온다(IME_PROP_IGNORE_UPKEYS 없음). 표시는 누를 때만 바꾼다 —
+            // 롤오버로 앞 키의 떼기가 뒤 키 누름 뒤에 오면 표시가 뒤집힌다.
+            let key_up = (l_key_data.0 as u32) & 0x8000_0000 != 0;
+            if !eaten && !key_up {
+                // 앱으로 곧장 가는 키는 `ImeToAsciiEx` → `press_key` 에 닿지 않는다. 낱말 경계 키·영문
+                // 글자는 여기서 엔진에 알린다(홀로 쌍초성 풀어쓰기의 "앞 글자" 표시, 확정 상태가 아니다).
+                input::note_passthrough_key(ctx, v_key, lpb_key_state);
+            }
+            eaten
         })
     })
     .unwrap_or(false);

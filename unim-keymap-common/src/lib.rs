@@ -24,6 +24,7 @@ pub use keyboard_widget::qwerty_position;
 pub use locale::{detect_locale, init_locale};
 pub use serializable::{
     is_safe_file_name, is_valid_profile_name, layout_user_dir, layout_user_path, save_profile_json,
-    has_ignored_row1_hangul, inactive_rule_set_warning, validate_profile, SaveError,
+    has_ignored_row1_hangul, inactive_rule_set_warning, unpack_lone_double_needs_rule_set,
+    validate_profile, SaveError,
 };
 pub use state::SharedRegistry;

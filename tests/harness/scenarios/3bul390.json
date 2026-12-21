@@ -115,5 +115,42 @@
       { "keys": ["k", "g", "w"], "expect": { "preedit": "글" } },
       { "key": "space", "expect": { "committed": "한\n글 " } }
     ]
+  },
+  {
+    "name": "unpack-lone-double-on",
+    "desc": "세벌식 390: 홀로 쌍자음 풀어쓰기를 켜면 연타 ㄱㄱ(=ㄲ) 하나만 조합 중일 때 Space 가 낱자음 둘로 확정한다",
+    "layout": "ko_3bul390",
+    "korean": true,
+    "field": "core.plain",
+    "config": { "korean_unpack_lone_double": "on" },
+    "steps": [
+      { "keys": ["k", "k"], "expect": { "rendered": "ㄲ" } },
+      { "key": "space", "expect": { "preedit": "", "committed": "ㄱㄱ " } },
+      { "keys": ["k", "f", "space"], "expect": { "preedit": "", "committed": "ㄱㄱ 가 " } }
+    ]
+  },
+  {
+    "name": "unpack-lone-double-untouched-cases",
+    "desc": "세벌식 390: 풀어쓰기를 켜도 모음이 붙은 글자(까)·종성 ㄲ(갂)·앞 글자 뒤 ㄲ(가ㄲ)은 그대로다",
+    "layout": "ko_3bul390",
+    "korean": true,
+    "field": "core.plain",
+    "config": { "korean_unpack_lone_double": "on" },
+    "steps": [
+      { "keys": ["k", "k", "f", "space"], "expect": { "preedit": "", "committed": "까 " } },
+      { "keys": ["k", "f", "x", "x", "space"], "expect": { "preedit": "", "committed": "까 갂 " } },
+      { "keys": ["k", "f", "k", "k", "space"], "expect": { "preedit": "", "committed": "까 갂 가ㄲ " } }
+    ]
+  },
+  {
+    "name": "unpack-lone-double-default-off",
+    "desc": "세벌식 390: 홀로 쌍자음 풀어쓰기 기본(자판 설정을 따름, 명세는 꺼짐)에서는 연타 ㄲ 을 그대로 확정한다",
+    "layout": "ko_3bul390",
+    "korean": true,
+    "field": "core.plain",
+    "config": { "korean_unpack_lone_double": "layout" },
+    "steps": [
+      { "keys": ["k", "k", "space"], "expect": { "preedit": "", "committed": "ㄲ " } }
+    ]
   }
 ]

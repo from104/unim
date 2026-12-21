@@ -10,6 +10,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ### 추가됨
 
+- 홀로 쌍자음 풀어쓰기 추가: 같은 자음을 연타해 만든 쌍초성 하나만 조합 중일 때(모음 없음, 낱말 안 앞 글자 없음) Space 를 치면 낱자음 둘로 확정(`ㄱ`,`ㄱ`,Space = `ㄱㄱ `). 세벌식과 두벌식 순아래에서 쓴다. 자판 명세에 `unpack_lone_double_on_space` 필드 추가(schema_version 4, 기본 꺼짐, `ko_2bul_noshift`·`ko_3bul_noshift` 는 `false` 명시), 사용자 설정 `engine.korean.unpack_lone_double`(`layout`·`on`·`off`, 기본 `layout`)이 이를 덮어쓴다. 옛 키 `engine.korean.vowel_pull.unpack_lone_on_space` 는 읽기만 하며 `true` 면 `on` 으로 옮김. 설정 앱·`unim-cli config set korean-unpack-lone-double`·D-Bus `korean_unpack_lone_double`·Windows 예비 설정창·키맵 스튜디오에서 다룬다. `ko_3bul_noshift` 는 다른 변경 없이 schema_version 4(자판 버전 1.1)로 올림
 - 음성 모델별 옵션 추가: 문장부호(그대로·문장 끝만 지우기·모두 지우기), 받아쓰기 언어(한국어·영어·자동 판별), 숫자 변환(ITN). 모델이 지원하는 옵션만 보인다. 설정 앱 음성 입력의 「모델 옵션」이나 `unim-cli voice model option` 으로 정하며 다음에 음성 입력을 켤 때부터 반영된다. 시험용으로 `unim-voice --wav` 에 `--language`·`--itn`·`--punctuation` 추가
 
 ### 변경됨

@@ -220,6 +220,11 @@ pub trait HangulComposer {
         None
     }
 
+    /// `jamo_queue` 와 평행한 메타 전체(입력 순서). 키마다 출처(`JamoOrigin`)를 볼 때 쓴다.
+    fn queued_metas(&self) -> Vec<JamoMeta> {
+        Vec::new()
+    }
+
     /// jamo_queue + meta_queue 를 동시에 비움 (동기화 보장).
     fn clear_queues_synced(&mut self);
 }
@@ -565,6 +570,10 @@ fn extract_incomplete_compat_char(current: &HangulChar) -> Option<char> {
 impl HangulComposer for BaseHangulComposer {
     fn last_queued_meta(&self) -> Option<JamoMeta> {
         BaseHangulComposer::last_queued_meta(self)
+    }
+
+    fn queued_metas(&self) -> Vec<JamoMeta> {
+        self.meta_queue.iter().copied().collect()
     }
 
     /// 한국어 자모를 입력받아 현재 조합 상태에 추가합니다.

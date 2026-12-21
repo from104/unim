@@ -177,5 +177,6 @@
   "active_rule_sets": [
     "noshift"
   ],
-  "supports_vowel_pull": true
+  "supports_vowel_pull": true,
+  "unpack_lone_double_on_space": false
 }
