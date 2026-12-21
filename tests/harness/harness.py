@@ -354,7 +354,26 @@ class Injector:
             args += ["keyup", keys[-1]]
         self._run(*args)
 
+    def pointer(self) -> tuple[int, int] | None:
+        r = subprocess.run(["xdotool", "getmouselocation", "--shell"],
+                           capture_output=True, text=True)
+        if r.returncode != 0:
+            print(f"    ⚠ xdotool getmouselocation 실패: {r.stderr.strip()}", file=sys.stderr)
+            return None
+        pos = dict(line.split("=", 1) for line in r.stdout.splitlines() if "=" in line)
+        try:
+            return int(pos["X"]), int(pos["Y"])
+        except (KeyError, ValueError):
+            return None
+
     def click(self, x: int, y: int) -> None:
+        # ⚠️ 포인터가 이미 (x, y) 에 있으면 `mousemove --sync` 는 움직임 사건을
+        #    기다리다 약 15 초 뒤에야 돌아온다(xdotool 3.20160805, 2026-12-21 실측:
+        #    같은 필드를 누르는 시나리오가 이어지면 매번 move=15.2s — 기능시험
+        #    47분의 대부분이 여기서 나왔다). 이때는 1px 옆에 먼저 갔다가 돌아와
+        #    움직임 사건과 최종 좌표를 그대로 지킨다.
+        if self.pointer() == (x, y):
+            self._run("mousemove", "--sync", str(x + 1 if x == 0 else x - 1), str(y))
         self._run("mousemove", "--sync", str(x), str(y))
         self._run("click", "1")
 

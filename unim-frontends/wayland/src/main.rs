@@ -151,7 +151,6 @@ fn main() {
 
     // mio Poll 기반 이벤트 루프
     let mut events = mio::Events::with_capacity(8);
-
     // Wayland fd 등록
     if let Err(err) = poll.registry().register(
         &mut mio::unix::SourceFd(&conn.as_fd().as_raw_fd()),

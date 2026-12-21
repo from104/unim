@@ -14,6 +14,8 @@ path = "src/main.rs"
 
 [dependencies]
 unim = { path = ".." }
+# 상용구 목록의 등록·수정일을 지역 시각으로 보인다(루트 크레이트와 같은 버전).
+chrono = "0.4"
 # default-features 해제 + winit/skia 명시: 기본 feature 는 Qt 백엔드를 포함하는데,
 # Slint 의 Qt 의존은 dlopen 이 아닌 하드 링크라 빌드 머신에 Qt 가 있으면 바이너리가
 # libQt6 에 묶인다 → GTK 데스크톱 사용자에게 Qt 런타임을 강제하게 돼 UNIM 컨셉과
@@ -42,7 +44,7 @@ unim-gui-common = { path = "../unim-gui-common", default-features = false }
 # Windows 작업표시줄·탐색기 아이콘: exe 의 **아이콘 리소스**에서 온다. Slint 의
 # `Window { icon: ... }` 은 창 좌상단·Alt+Tab 만 바꾸므로 리소스가 없으면 작업표시줄은
 # 기본 exe 아이콘이 뜬다. build.rs 가 build-support/version_rc.rs 의
-# embed_version_rc() 로 installer/assets/unim.ico + VERSIONINFO 를 매 빌드
+# embed_version_rc() 로 installer/assets/unim-settings.ico + VERSIONINFO 를 매 빌드
 # 생성해 임베드한다 (unim-tsf 가 언어바 아이콘에 쓰는 것과 같은 방식).
 [target.'cfg(windows)'.build-dependencies]
 embed-resource = "2"

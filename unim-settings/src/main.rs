@@ -43,6 +43,7 @@ use unim::typefix_userdict::{ReverseWord, UserDictionary};
 slint::include_modules!();
 
 mod platform;
+mod snippet_ui;
 mod voice_probe;
 #[cfg(any(target_os = "linux", windows))]
 mod voice_models_ui;
@@ -1011,7 +1012,8 @@ fn merge_field<T: Clone + std::fmt::Debug>(dst: &mut T, baseline: Option<&T>, ui
 ///
 /// UI-소유 필드(이 설정앱이 실제 편집하는 것):
 ///   engine.{default_category, mode_sharing, toggle_keys, hanja_keys, app_rules,
-///           toggle_announce_beep, auto_typefix, auto_english, notify},
+///           toggle_announce_beep, auto_typefix, auto_english, notify,
+///           snippet.{enabled, trigger, exclude_apps, register_keys, undo_keys}},
 ///   engine.korean.{layout, active_rule_sets, layout_rule_sets, bidirectional_combine,
 ///                  chord_window_ms, vowel_pull.stretch_cancel, unpack_lone_double, commit_unit, hanja_output_format, word_mode_apps},
 ///   engine.english.layout.
@@ -1044,6 +1046,24 @@ fn merge_ui_owned(disk: &mut Config, ui: &Config) {
     merge_field(&mut d.auto_typefix, be.map(|e| &e.auto_typefix), &u.auto_typefix);
     merge_field(&mut d.auto_english, be.map(|e| &e.auto_english), &u.auto_english);
     merge_field(&mut d.notify, be.map(|e| &e.notify), &u.notify);
+    // 상용구 설정: 필드별로 합친다(창이 열린 동안 CLI 가 바꾼 다른 필드를 되돌리지 않는다).
+    merge_field(&mut d.snippet.enabled, be.map(|e| &e.snippet.enabled), &u.snippet.enabled);
+    merge_field(&mut d.snippet.trigger, be.map(|e| &e.snippet.trigger), &u.snippet.trigger);
+    merge_field(
+        &mut d.snippet.exclude_apps,
+        be.map(|e| &e.snippet.exclude_apps),
+        &u.snippet.exclude_apps,
+    );
+    merge_field(
+        &mut d.snippet.register_keys,
+        be.map(|e| &e.snippet.register_keys),
+        &u.snippet.register_keys,
+    );
+    merge_field(
+        &mut d.snippet.undo_keys,
+        be.map(|e| &e.snippet.undo_keys),
+        &u.snippet.undo_keys,
+    );
     merge_field(&mut d.korean.layout, bk.map(|k| &k.layout), &u.korean.layout);
     merge_field(
         &mut d.korean.active_rule_sets,
@@ -1479,6 +1499,8 @@ enum DeleteSnapshot {
     /// 오타 교정 '기본값으로 복원' 직전의 AutoTypeFix 설정. 되돌리기 시 그대로
     /// 되돌려 사용자가 실수로 복원해도 이전 튜닝을 잃지 않게 한다(WCAG 3.3.4).
     AtfDefaults(AutoTypeFixConfig),
+    /// 상용구 삭제 1건. 되돌리기는 `snippet_ui::undo_delete`.
+    Snippet(snippet_ui::SnippetUndo),
 }
 
 /// fontconfig(`fc-match`)로 한국어 지원 폰트의 실제 패밀리명을 질의한다.
@@ -1543,7 +1565,35 @@ fn install_backend_with_app_id() {
     }
 }
 
+/// 백엔드 선택(양 플랫폼 winit-skia 고정). 창을 만들기 전에 한 번 부른다. 설정 창과
+/// 상용구 등록 창(`--snippet-add`)이 같은 설정을 쓴다.
+pub(crate) fn init_slint_backend() {
+    // 백엔드는 양 플랫폼 공통 winit-skia 고정이다. Qt 백엔드는 Cargo.toml 에서
+    // 컴파일 자체를 제외했다 — Slint 의 Qt 의존은 하드 링크라 포함하는 순간 GTK
+    // 데스크톱 사용자에게 libQt6 런타임을 강제하게 돼 UNIM 컨셉과 상충한다.
+    // Skia 렌더러 명시 이유: 기본 FemtoVG 는 힌팅이 없어 작은 한글(14px) 획 굵기가
+    // 불균일하고, Skia 는 네이티브(FreeType/DirectWrite) 글리프 힌팅을 탄다.
+    // 설정앱 내 한글 입력은 X11=XIM / Wayland=text-input-v3 경로를 탄다.
+    // SLINT_BACKEND 형식은 "<backend>-<renderer>". 사용자/개발자가 이미
+    // 지정했다면(예: 디버깅용 winit-software) 존중한다.
+    // SAFETY: SettingsWindow::new() 이전, 단일 스레드 진입부에서만 호출한다.
+    if std::env::var("SLINT_BACKEND").is_err() {
+        std::env::set_var("SLINT_BACKEND", "winit-skia");
+
+        // Linux 한정: 같은 조건에서 백엔드를 직접 만들어 창의 app_id 를 박는다.
+        // 환경변수 경로와 결과(winit + skia)는 동일하고, app_id 지정만 추가된다.
+        // 사용자가 SLINT_BACKEND 를 직접 지정한 경우에는 그 선택을 존중해 건드리지
+        // 않는다(디버깅용 winit-software 등이 이 블록에 막히면 안 된다).
+        #[cfg(target_os = "linux")]
+        install_backend_with_app_id();
+    }
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // 상용구 등록 창: 설정 창의 단일 인스턴스 잠금·마법사 경로를 타지 않는다.
+    if std::env::args().skip(1).any(|a| a == "--snippet-add") {
+        return snippet_ui::run_add_window();
+    }
     // autostart(--first-run-if-needed): 마법사 완료 기록(seen)이 있으면 창·싱글턴 락·
     // 알림 전부 없이 즉시 종료한다. acquire_singleton_or_foreground() 이전에 검사해
     // flock·notify 비용까지 없앤다 (매 로그인 마법사 재출현 방지). 비용 = 파일 read 1회.
@@ -1564,25 +1614,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // enter 해도 남의 스레드라 소용없다. 실제 가드는 unim-gui-common 의 ksni
     // default-features = false (async-io 백엔드) 선언이다.
 
-    // 백엔드는 양 플랫폼 공통 winit-skia 고정이다. Qt 백엔드는 Cargo.toml 에서
-    // 컴파일 자체를 제외했다 — Slint 의 Qt 의존은 하드 링크라 포함하는 순간 GTK
-    // 데스크톱 사용자에게 libQt6 런타임을 강제하게 돼 UNIM 컨셉과 상충한다.
-    // Skia 렌더러 명시 이유: 기본 FemtoVG 는 힌팅이 없어 작은 한글(14px) 획 굵기가
-    // 불균일하고, Skia 는 네이티브(FreeType/DirectWrite) 글리프 힌팅을 탄다.
-    // 설정앱 내 한글 입력은 X11=XIM / Wayland=text-input-v3 경로를 탄다.
-    // SLINT_BACKEND 형식은 "<backend>-<renderer>". 사용자/개발자가 이미
-    // 지정했다면(예: 디버깅용 winit-software) 존중한다.
-    // SAFETY: SettingsWindow::new() 이전, 단일 스레드 진입부에서만 호출한다.
-    if std::env::var("SLINT_BACKEND").is_err() {
-        std::env::set_var("SLINT_BACKEND", "winit-skia");
-
-        // Linux 한정: 같은 조건에서 백엔드를 직접 만들어 창의 app_id 를 박는다.
-        // 환경변수 경로와 결과(winit + skia)는 동일하고, app_id 지정만 추가된다.
-        // 사용자가 SLINT_BACKEND 를 직접 지정한 경우에는 그 선택을 존중해 건드리지
-        // 않는다(디버깅용 winit-software 등이 이 블록에 막히면 안 된다).
-        #[cfg(target_os = "linux")]
-        install_backend_with_app_id();
-    }
+    init_slint_backend();
 
     // GAP-first-05: 창 생성 실패(예: 렌더러/디스플레이 초기화 불가)를 그냥 `?` 로
     // 전파하면 autostart(`--first-run-if-needed`) 경로에서 "매 로그인마다 조용히 재시도
@@ -1811,6 +1843,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         model: hanja_model,
     }));
     hanja_refresh(&ui, &hanja);
+
+    // ── 상용구: 설정·목록·가져오기·내보내기 배선(+ 2초 mtime 폴링 타이머) ──
+    let (snippet_state, snippet_timer) = snippet_ui::wire(&ui, &config, &delete_snapshot);
 
     // ── 자동 저장 (config.yaml) — 컨트롤 변경 즉시 호출 ──
     {
@@ -2694,6 +2729,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let config = config.clone();
         let delete_snapshot = delete_snapshot.clone();
         let hanja = hanja.clone();
+        let snippet_state = snippet_state.clone();
         ui.on_undo_restore(move || {
             let ui = ui_weak.unwrap();
             let tr = ui.global::<Tr>();
@@ -2743,6 +2779,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         }
                     }
+                }
+                Some(DeleteSnapshot::Snippet(undo)) => {
+                    snippet_ui::undo_delete(&ui, &snippet_state, undo);
                 }
                 None => {}
             }
@@ -2846,6 +2885,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     ui.run()?;
     drop(hanja_timer);
+    drop(snippet_timer);
     Ok(())
 }
 

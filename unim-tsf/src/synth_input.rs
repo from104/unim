@@ -57,6 +57,31 @@ const EXTRA_INFO_MARK: usize = 0x554E_494D; // "UNIM"
 
 /// 아직 sink 에 도착하지 않은 합성 keydown 수(BS + 머리 UNICODE PACKET echo).
 static PENDING: AtomicI32 = AtomicI32::new(0);
+
+/// PENDING 가운데 아직 돌아오지 않은 합성 삭제 keydown(BS·Delete) 수. 배치는 삭제를 삽입보다
+/// 먼저 보내고 입력큐는 FIFO 라 삭제 echo 가 먼저 온다. 이 수가 0 이 된 뒤의 BS·Delete 는
+/// 사용자 키다. 메모장처럼 UNICODE 삽입분 keydown 을 echo 하지 않는 앱에서는 PENDING 이
+/// STALE_MS 까지 남는데, 그동안 사용자가 누른 Backspace(상용구 되돌리기 Shift+Backspace 포함)를
+/// 합성 echo 로 오인해 앱으로 흘리던 문제를 막는다.
+static PENDING_DEL: AtomicI32 = AtomicI32::new(0);
+
+/// 합성 echo 로 볼 키인가. BS·Delete 는 남은 합성 삭제가 있을 때만 합성으로 보고 그 수를 줄인다.
+fn take_synth_echo(vk: u16) -> bool {
+    if !is_synth_vk(vk) {
+        return false;
+    }
+    if vk == VK_PACKET.0 {
+        return true;
+    }
+    let mut n = PENDING_DEL.load(Ordering::SeqCst);
+    while n > 0 {
+        match PENDING_DEL.compare_exchange(n, n - 1, Ordering::SeqCst, Ordering::SeqCst) {
+            Ok(_) => return true,
+            Err(cur) => n = cur,
+        }
+    }
+    false
+}
 /// head-tail 순방향 배치의 머리 UNICODE 유닛 수. conhost/Blink 은 머리 UNICODE 의
 /// keydown(VK_PACKET) echo 를 흘리지 않아 BS echo 전량 복귀 후에도 PENDING 이 이 값에서
 /// 멈춘다(0 도달 불가). 그래서 "삭제(BS) 적용 완료" 판정을 PENDING==0 이 아니라
@@ -206,6 +231,7 @@ fn send_batch(delete_after: u32, delete_chars: u32, text: &str) {
     if inputs.is_empty() {
         // del=0 && text 빈 → no-op
         PENDING.store(0, Ordering::SeqCst);
+        PENDING_DEL.store(0, Ordering::SeqCst);
         crate::register::dbg_log("synth_input: batch no-op (del=0, text empty)");
         return;
     }
@@ -217,7 +243,9 @@ fn send_batch(delete_after: u32, delete_chars: u32, text: &str) {
     //   "도착한 down(=앞으로 echo 될 수)"과 정확히 일치 → 과집계 0.
     //   ※ STA 단일스레드: 우리가 handle_key_down 안에서 동기 실행 중이라
     //     메시지펌프가 안 돌고, 따라서 어떤 echo 도 이 store 이전에 도착 불가.
-    PENDING.store((sent as usize).div_ceil(2) as i32, Ordering::SeqCst);
+    let downs = (sent as usize).div_ceil(2) as i32;
+    PENDING.store(downs, Ordering::SeqCst);
+    PENDING_DEL.store(downs.min((delete_after + delete_chars) as i32), Ordering::SeqCst);
     *SEND_INSTANT.lock().unwrap() = Some(Instant::now());
     crate::register::dbg_log(&format!(
         "synth_input: batch del_after={} del={} uni_units={} pending={} sent={}/{}",
@@ -264,6 +292,7 @@ pub fn has_pending_insert() -> bool {
 pub fn discard_pending_insert() -> bool {
     let had = PENDING_INSERT.lock().unwrap().take().is_some();
     PENDING.store(0, Ordering::SeqCst);
+    PENDING_DEL.store(0, Ordering::SeqCst);
     SYNTH_HEAD_RESIDUAL.store(0, Ordering::SeqCst); // 위생 — 다음 배치 리셋에만 의존 금지
     disarm_readback_gate();
     discard_pending_restart();
@@ -349,6 +378,7 @@ fn pending_active() -> bool {
         .unwrap_or(true);
     if stale {
         PENDING.store(0, Ordering::SeqCst);
+        PENDING_DEL.store(0, Ordering::SeqCst);
         return false;
     }
     true
@@ -365,7 +395,7 @@ pub fn observe_test_key_down(vk: u16) -> Option<bool> {
     // 단일배치: UNICODE 주입분이 VK_PACKET(0xE7) keydown 으로 sink 에 echo 되므로
     // BS·PACKET 둘 다 정상 카운트한다(PENDING = 한 배치의 합성 down 총수). PENDING>0
     // 게이트 위에서만 fetch_sub 하므로 음수로 떨어지지 않는다.
-    if is_synth_vk(vk) {
+    if take_synth_echo(vk) {
         PENDING.fetch_sub(1, Ordering::SeqCst);
         LAST_WAS_SYNTH.store(true, Ordering::SeqCst);
         // 통과 → 앱이 직접 삭제 처리.
@@ -412,7 +442,7 @@ pub fn observe_key_down(vk: u16) -> Option<SynthKeyAction> {
     // 0 이라 미진입), 이들 앱에선 UNICODE head 가 keydown echo 가 없어 PENDING 이 최대 STALE_MS
     // 까지 잔존할 수 있다. BS 는 eaten=FALSE 로 앱에 그대로 전달돼 삭제 자체는 일어나며, 잔여
     // 카운터는 STALE 폴백으로 닫힌다(수용 가능 — 적대검증 #2).
-    if is_synth_vk(vk) && pending_active() {
+    if pending_active() && take_synth_echo(vk) {
         PENDING.fetch_sub(1, Ordering::SeqCst);
         return Some(SynthKeyAction::PassThrough);
     }
@@ -513,6 +543,7 @@ pub fn synth_echo_state() -> (i32, i32) {
 /// PENDING 은 이미 0 이라 무해).
 pub fn clear_synth_echo() {
     PENDING.store(0, Ordering::SeqCst);
+    PENDING_DEL.store(0, Ordering::SeqCst);
     SYNTH_HEAD_RESIDUAL.store(0, Ordering::SeqCst);
     *SEND_INSTANT.lock().unwrap() = None;
 }
@@ -595,4 +626,24 @@ pub fn append_tail_batch(text: &str) {
         (sent as usize).div_ceil(2),
         PENDING.load(Ordering::SeqCst)
     );
+}
+
+#[cfg(test)]
+mod pending_del_tests {
+    use super::*;
+
+    #[test]
+    fn backspace_after_synth_deletes_is_user_key() {
+        PENDING.store(5, Ordering::SeqCst);
+        PENDING_DEL.store(2, Ordering::SeqCst);
+        *SEND_INSTANT.lock().unwrap() = Some(Instant::now());
+        // 합성 삭제 두 개는 echo 로 통과한다.
+        assert!(matches!(observe_key_down(VK_BACK.0), Some(SynthKeyAction::PassThrough)));
+        assert!(matches!(observe_key_down(VK_BACK.0), Some(SynthKeyAction::PassThrough)));
+        // 삽입분(VK_PACKET) echo 가 오지 않아 PENDING 이 남아 있어도, 그 뒤 BS 는 사용자 키다.
+        assert!(observe_key_down(VK_BACK.0).is_none());
+        assert!(matches!(observe_key_down(VK_PACKET.0), Some(SynthKeyAction::PassThrough)));
+        clear_synth_echo();
+        assert_eq!(PENDING_DEL.load(Ordering::SeqCst), 0);
+    }
 }

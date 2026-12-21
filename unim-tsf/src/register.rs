@@ -58,6 +58,80 @@ pub fn launch_settings_app() -> bool {
     }
 }
 
+/// 상용구 등록 창(`unim-settings.exe --snippet-add`)을 띄운다.
+///
+/// 선택 글은 **표준 입력**으로 넘긴다(명령줄 인자는 프로세스 목록에 노출된다). 빈 문자열이면 선택 없음.
+/// exe 탐색·`CreateProcess`·입력 쓰기는 별도 스레드가 맡아 TSF 키 경로(STA)를 막지 않는다 —
+/// 선택 글이 크면(최대 1만 자) 자식이 읽기 전에는 파이프가 차서 쓰기가 막힐 수 있다.
+/// 분리 프로세스(`DETACHED_PROCESS`)로 띄우고 기다리지 않는다. 글 평문은 로그에 남기지 않는다
+/// (글자 수만). 홀드·연타로 창이 여러 개 뜨지 않게 1.5초 안의 재요청은 버린다.
+pub fn launch_snippet_register(selection: String) {
+    use std::sync::Mutex;
+    use std::time::{Duration, Instant};
+
+    static LAST: Mutex<Option<Instant>> = Mutex::new(None);
+    {
+        let mut last = LAST.lock().unwrap();
+        if let Some(prev) = *last {
+            if prev.elapsed() < Duration::from_millis(1500) {
+                dbg_log("snippet register: 재요청 무시(1.5초 이내)");
+                return;
+            }
+        }
+        *last = Some(Instant::now());
+    }
+    // DLL 경로는 스레드 밖(TSF 스레드)에서 얻는다 — 모듈 핸들 조회뿐이라 가볍다.
+    let exe = match get_dll_path() {
+        Ok(p) => std::path::Path::new(&p)
+            .parent()
+            .map(|dir| dir.join("unim-settings.exe")),
+        Err(_) => None,
+    };
+    let spawned = std::thread::Builder::new()
+        .name("unim-snippet-register".into())
+        .spawn(move || run_snippet_register(exe, &selection));
+    if spawned.is_err() {
+        dbg_log("snippet register: 스레드 생성 실패");
+    }
+}
+
+fn run_snippet_register(exe: Option<std::path::PathBuf>, selection: &str) {
+    use std::io::Write;
+    use std::os::windows::process::CommandExt;
+    use std::process::{Command, Stdio};
+
+    /// `DETACHED_PROCESS` — 콘솔·부모와 분리.
+    const DETACHED_PROCESS: u32 = 0x0000_0008;
+
+    let Some(exe) = exe.filter(|p| p.exists()) else {
+        dbg_log("snippet register: unim-settings.exe 를 찾지 못함");
+        return;
+    };
+    let mut child = match Command::new(&exe)
+        .arg("--snippet-add")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(DETACHED_PROCESS)
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            dbg_log(&format!("snippet register: spawn 실패 kind={:?}", e.kind()));
+            return;
+        }
+    };
+    if let Some(mut stdin) = child.stdin.take() {
+        // 쓰기 뒤 닫아 자식이 EOF 를 읽게 한다. 자식이 먼저 끝나 깨진 파이프여도 무시한다.
+        let r = stdin.write_all(selection.as_bytes());
+        drop(stdin);
+        dbg_log(&format!(
+            "snippet register: 창 실행 selection_len={} write_ok={}",
+            selection.chars().count(),
+            r.is_ok()
+        ));
+    }
+}
 
 unsafe fn register_com_server() -> Result<()> {
     let dll_path = get_dll_path()?;

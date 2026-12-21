@@ -22,6 +22,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 - 음성 모델 자동 선택 순서 변경: GPU 는 Cohere 2.0 → Qwen3-ASR 0.6B → Whisper 구음장애판 → Nano, CPU 는 Qwen3-ASR 0.6B → Nano → Cohere 2.0. CPU 권장 모델이 Nano 에서 Qwen3-ASR 0.6B 로 바뀜
 - 고를 모델이 없는 음성 인식 엔진(지금 sherpa-onnx)을 설정 앱·CLI 의 엔진 목록에서 숨김. 엔진 자체는 그대로 둔다
 - 설정·키맵 스튜디오·타자 연습의 Slint 를 1.12.1 에서 1.19.1 로 올림. 빌드에 필요한 Rust 하한이 1.95 로 올라감(워크스페이스 `rust-version`, deb·rpm 빌드 검사)
+- Windows 설정 앱의 exe·작업표시줄·창·시작 메뉴 바로가기 아이콘을 대표 로고에서 설정 앱 전용 아이콘(톱니바퀴, `installer/assets/unim-settings.ico`)으로 바꿈. 리눅스와 같은 그림이다.
 
 ### 수정됨
 

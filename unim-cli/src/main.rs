@@ -33,6 +33,7 @@ use unim::unim_log;
 rust_i18n::i18n!("locales");
 
 mod hanja_dict;
+mod snippet_cmd;
 mod voice_model;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -217,6 +218,15 @@ enum Commands {
     Dict {
         #[command(subcommand)]
         command: Option<DictCommands>,
+    },
+    /// Manage text snippets (abbreviation expansion)
+    #[command(
+        about = h("help_cmd_snippet_about"),
+        long_about = h("help_cmd_snippet_long"),
+    )]
+    Snippet {
+        #[command(subcommand)]
+        command: snippet_cmd::SnippetCommand,
     },
 }
 
@@ -882,6 +892,21 @@ enum ConfigKey {
     /// 켤 알림 이벤트 목록 (쉼표 구분)
     #[value(name = "notify-events", help = h("help_ck_notify_events"))]
     NotifyEvents,
+    /// 상용구 켜기/끄기 (true, false)
+    #[value(name = "snippet-enabled", help = h("help_ck_snippet_enabled"))]
+    SnippetEnabled,
+    /// 상용구 확장 트리거 (공백·글자·숫자가 아닌 1~4자, 기본 ..)
+    #[value(name = "snippet-trigger", help = h("help_ck_snippet_trigger"))]
+    SnippetTrigger,
+    /// 상용구를 쓰지 않을 앱 (쉼표 구분)
+    #[value(name = "snippet-exclude-apps", help = h("help_ck_snippet_exclude_apps"))]
+    SnippetExcludeApps,
+    /// 상용구 등록 창 단축키 (쉼표 구분, 비우면 사용 안 함. 기본 Ctrl+Shift+F8)
+    #[value(name = "snippet-register-keys", help = h("help_ck_snippet_register_keys"))]
+    SnippetRegisterKeys,
+    /// 상용구 확장 직후 되돌리기 단축키 (쉼표 구분, 비우면 사용 안 함. 기본 Shift+Backspace)
+    #[value(name = "snippet-undo-keys", help = h("help_ck_snippet_undo_keys"))]
+    SnippetUndoKeys,
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1179,6 +1204,32 @@ fn config_show() {
         t!("voice_toggle_keys_label"),
         display_keys(&config.engine.voice.toggle_keys)
     );
+    {
+        let sn = &config.engine.snippet;
+        println!(
+            "{}: {}",
+            t!("snippet_label"),
+            if sn.enabled { t!("enabled") } else { t!("disabled") }
+        );
+        if sn.enabled {
+            println!(
+                "{}",
+                t!(
+                    "config_snippet_line",
+                    trigger = sn.trigger.clone(),
+                    register = display_keys(&sn.register_keys),
+                    undo = display_keys(&sn.undo_keys),
+                    count = unim::snippet::SnippetStore::load_from_default_path()
+                        .len()
+                        .to_string()
+                )
+            );
+            println!(
+                "{}",
+                t!("config_snippet_exclude_line", apps = display_keys(&sn.exclude_apps))
+            );
+        }
+    }
     println!(
         "{}: {}",
         t!("voice_backend_label"),
@@ -1404,6 +1455,8 @@ fn voice_hotkey_warnings(keys: &[String], config: &UnimConfig) -> (Vec<String>, 
 enum HotkeyRole {
     Atf,
     Voice,
+    SnippetRegister,
+    SnippetUndo,
 }
 
 fn hotkey_warnings_impl(
@@ -1415,15 +1468,40 @@ fn hotkey_warnings_impl(
     use unim::keycode::KeyCode;
     // 같은 조합(수정자까지 정확 일치)이 이미 지정된 **다른 기능**의 토글 단축키 목록.
     // 지금 교체되는 같은 역할의 목록은 제외한다(호출부는 대입 **전**에 부른다).
+    let atf = &config.engine.auto_typefix;
+    let snippet = &config.engine.snippet;
     let other_hotkeys: Vec<_> = match role {
-        HotkeyRole::Atf => config.engine.voice.toggle_keys.iter().collect::<Vec<_>>(),
-        HotkeyRole::Voice => config
+        HotkeyRole::Atf => config
             .engine
-            .auto_typefix
+            .voice
+            .toggle_keys
+            .iter()
+            .chain(snippet.register_keys.iter())
+            .chain(snippet.undo_keys.iter())
+            .collect::<Vec<_>>(),
+        HotkeyRole::Voice => atf
             .toggle_enabled_keys
             .iter()
-            .chain(config.engine.auto_typefix.toggle_forward_keys.iter())
-            .chain(config.engine.auto_typefix.toggle_reverse_keys.iter())
+            .chain(atf.toggle_forward_keys.iter())
+            .chain(atf.toggle_reverse_keys.iter())
+            .chain(snippet.register_keys.iter())
+            .chain(snippet.undo_keys.iter())
+            .collect(),
+        HotkeyRole::SnippetRegister => atf
+            .toggle_enabled_keys
+            .iter()
+            .chain(atf.toggle_forward_keys.iter())
+            .chain(atf.toggle_reverse_keys.iter())
+            .chain(config.engine.voice.toggle_keys.iter())
+            .chain(snippet.undo_keys.iter())
+            .collect(),
+        HotkeyRole::SnippetUndo => atf
+            .toggle_enabled_keys
+            .iter()
+            .chain(atf.toggle_forward_keys.iter())
+            .chain(atf.toggle_reverse_keys.iter())
+            .chain(config.engine.voice.toggle_keys.iter())
+            .chain(snippet.register_keys.iter())
             .collect(),
     }
     .into_iter()
@@ -1580,6 +1658,32 @@ fn parse_bool_value(value: &str) -> Result<bool, String> {
         "false" | "off" | "0" | "no" => Ok(false),
         _ => Err(format!("Invalid bool: {}", value)),
     }
+}
+
+/// 쉼표로 나눠 앞뒤 공백을 다듬고 빈 항목을 버린다.
+fn parse_key_list(value: &str) -> Vec<String> {
+    value
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect()
+}
+
+/// 앱 목록: [`parse_key_list`] 에 더해 대소문자만 다른 중복을 뺀다(제외 판정이 대소문자를 무시한다).
+fn parse_app_list(value: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for app in parse_key_list(value) {
+        if !out.iter().any(|a| a.eq_ignore_ascii_case(&app)) {
+            out.push(app);
+        }
+    }
+    out
+}
+
+/// 엔진 단축키 표기(`parse_atf_hotkey`)로 읽을 수 없는 첫 항목.
+fn first_unparseable_hotkey(keys: &[String]) -> Option<&String> {
+    keys.iter()
+        .find(|k| unim::input_engine::InputEngine::parse_atf_hotkey(k).is_none())
 }
 
 fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
@@ -2395,6 +2499,65 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
                 t!("notify_events_label"),
                 display_keys(&config.engine.notify.events)
             );
+        }
+        ConfigKey::SnippetEnabled => {
+            let enabled = parse_bool_value(value)?;
+            config.engine.snippet.enabled = enabled;
+            println!(
+                "{}: {}",
+                t!("snippet_label"),
+                if enabled { t!("enabled") } else { t!("disabled") }
+            );
+        }
+        // 트리거 규칙은 코어 `validate_trigger` 가 단일 진실 공급원이다(설정 앱과 같은 함수).
+        ConfigKey::SnippetTrigger => {
+            unim::snippet::validate_trigger(value).map_err(|_| {
+                t!(
+                    "snippet_trigger_invalid",
+                    max = unim::snippet::MAX_TRIGGER_CHARS.to_string()
+                )
+                .to_string()
+            })?;
+            config.engine.snippet.trigger = value.to_string();
+            println!("{}: {}", t!("snippet_trigger_label"), value);
+        }
+        ConfigKey::SnippetExcludeApps => {
+            config.engine.snippet.exclude_apps = parse_app_list(value);
+            println!(
+                "{}: {}",
+                t!("snippet_exclude_apps_label"),
+                display_keys(&config.engine.snippet.exclude_apps)
+            );
+        }
+        ConfigKey::SnippetRegisterKeys | ConfigKey::SnippetUndoKeys => {
+            let keys = parse_key_list(value);
+            // 읽을 수 없는 표기는 저장하지 않는다 — 엔진이 그 항목을 버리면 단축키가 조용히 안 먹는다.
+            if let Some(bad) = first_unparseable_hotkey(&keys) {
+                return Err(t!("snippet_hotkey_invalid", key = bad.clone()).to_string());
+            }
+            let register = matches!(key, ConfigKey::SnippetRegisterKeys);
+            let role = if register {
+                HotkeyRole::SnippetRegister
+            } else {
+                HotkeyRole::SnippetUndo
+            };
+            let (warnings, _) = hotkey_warnings_impl(&keys, &config, role);
+            for w in &warnings {
+                eprintln!("{}", w);
+            }
+            let label = if register {
+                config.engine.snippet.register_keys = keys;
+                t!("snippet_register_keys_label")
+            } else {
+                config.engine.snippet.undo_keys = keys;
+                t!("snippet_undo_keys_label")
+            };
+            let shown = if register {
+                &config.engine.snippet.register_keys
+            } else {
+                &config.engine.snippet.undo_keys
+            };
+            println!("{}: {}", label, display_keys(shown));
         }
     }
 
@@ -3525,6 +3688,10 @@ fn main() -> io::Result<()> {
             handle_dict(command);
             Ok(())
         }
+        Some(Commands::Snippet { command }) => {
+            snippet_cmd::handle(command);
+            Ok(())
+        }
         None => {
             let config = ConvertConfig::from_cli(&cli);
 
@@ -3730,8 +3897,8 @@ mod tests {
         let (w, unknown) = voice_hotkey_warnings(&keys(&["Shift+F8"]), &config);
         assert!(!unknown);
         assert_eq!(w.len(), 1, "ATF 키와 같은 조합: {w:?}");
-        // 수정자가 다르면 충돌 아님.
-        let (w, _) = voice_hotkey_warnings(&keys(&["Ctrl+Shift+F8"]), &config);
+        // 수정자가 다르면 충돌 아님(Ctrl+Shift+F8 은 상용구 등록 기본이라 다른 조합을 쓴다).
+        let (w, _) = voice_hotkey_warnings(&keys(&["Alt+Shift+F8"]), &config);
         assert!(w.is_empty(), "{w:?}");
         // 반대 방향: ATF 키를 음성 기본(Ctrl+Shift+Insert)과 같게 → 충돌 경고.
         let (w, _) = atf_hotkey_warnings(&keys(&["Ctrl+Shift+Insert"]), &config);
@@ -3881,5 +4048,221 @@ mod tests {
             ),
             other => panic!("{other:?}"),
         }
+    }
+    // ── snippet 서브커맨드 파싱·설정 키 (상용구) ──────────────────────────────
+
+    fn parse_snippet(args: &[&str]) -> snippet_cmd::SnippetCommand {
+        let mut full = vec!["unim-cli", "snippet"];
+        full.extend_from_slice(args);
+        let cli = Cli::try_parse_from(full).expect("파싱 성공해야 함");
+        match cli.command {
+            Some(Commands::Snippet { command }) => command,
+            other => panic!("snippet 서브커맨드 기대, 실제: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn snippet_list_parses_defaults_and_options() {
+        use snippet_cmd::{SnippetCommand, SnippetSort};
+        match parse_snippet(&["list"]) {
+            SnippetCommand::List {
+                sort,
+                desc,
+                search,
+                full,
+            } => {
+                assert_eq!(sort, SnippetSort::Abbr);
+                assert!(!desc && !full);
+                assert_eq!(search, None);
+            }
+            other => panic!("List 기대, 실제: {other:?}"),
+        }
+        match parse_snippet(&["list", "--sort", "updated", "--desc", "--search", "메일", "--full"]) {
+            SnippetCommand::List {
+                sort,
+                desc,
+                search,
+                full,
+            } => {
+                assert_eq!(sort, SnippetSort::Updated);
+                assert!(desc && full);
+                assert_eq!(search.as_deref(), Some("메일"));
+            }
+            other => panic!("List 기대, 실제: {other:?}"),
+        }
+        for v in ["abbr", "text", "created", "updated"] {
+            assert!(Cli::try_parse_from(["unim-cli", "snippet", "list", "--sort", v]).is_ok());
+        }
+        assert!(Cli::try_parse_from(["unim-cli", "snippet", "list", "--sort", "size"]).is_err());
+    }
+
+    #[test]
+    fn snippet_add_parses_text_forms() {
+        use snippet_cmd::SnippetCommand;
+        match parse_snippet(&["add", "mail", "me@example.com", "--force"]) {
+            SnippetCommand::Add { abbr, text, force } => {
+                assert_eq!(abbr, "mail");
+                assert_eq!(text.as_deref(), Some("me@example.com"));
+                assert!(force);
+            }
+            other => panic!("Add 기대, 실제: {other:?}"),
+        }
+        match parse_snippet(&["add", "sig"]) {
+            SnippetCommand::Add { text, force, .. } => assert!(text.is_none() && !force),
+            other => panic!("Add 기대, 실제: {other:?}"),
+        }
+        match parse_snippet(&["add", "sig", "-"]) {
+            SnippetCommand::Add { text, .. } => assert_eq!(text.as_deref(), Some("-")),
+            other => panic!("Add 기대, 실제: {other:?}"),
+        }
+        assert!(Cli::try_parse_from(["unim-cli", "snippet", "add"]).is_err());
+    }
+
+    #[test]
+    fn snippet_remove_accepts_multiple_abbrs_and_yes() {
+        use snippet_cmd::SnippetCommand;
+        match parse_snippet(&["remove", "mail", "sig", "-y"]) {
+            SnippetCommand::Remove { abbrs, yes } => {
+                assert_eq!(abbrs, vec!["mail", "sig"]);
+                assert!(yes);
+            }
+            other => panic!("Remove 기대, 실제: {other:?}"),
+        }
+        match parse_snippet(&["remove", "mail", "--yes"]) {
+            SnippetCommand::Remove { yes, .. } => assert!(yes),
+            other => panic!("Remove 기대, 실제: {other:?}"),
+        }
+        match parse_snippet(&["remove", "mail"]) {
+            SnippetCommand::Remove { yes, .. } => assert!(!yes),
+            other => panic!("Remove 기대, 실제: {other:?}"),
+        }
+        let err = Cli::try_parse_from(["unim-cli", "snippet", "remove"]).unwrap_err();
+        assert_eq!(err.kind(), clap::error::ErrorKind::MissingRequiredArgument);
+    }
+
+    #[test]
+    fn snippet_edit_needs_a_change_and_text_options_conflict() {
+        use snippet_cmd::SnippetCommand;
+        let err = Cli::try_parse_from(["unim-cli", "snippet", "edit", "mail"]).unwrap_err();
+        assert_eq!(err.kind(), clap::error::ErrorKind::MissingRequiredArgument);
+        match parse_snippet(&["edit", "mail", "--abbr", "email", "--text", "x"]) {
+            SnippetCommand::Edit {
+                abbr,
+                new_abbr,
+                text,
+                text_stdin,
+            } => {
+                assert_eq!(abbr, "mail");
+                assert_eq!(new_abbr.as_deref(), Some("email"));
+                assert_eq!(text.as_deref(), Some("x"));
+                assert!(!text_stdin);
+            }
+            other => panic!("Edit 기대, 실제: {other:?}"),
+        }
+        match parse_snippet(&["edit", "mail", "--text-stdin"]) {
+            SnippetCommand::Edit { text_stdin, .. } => assert!(text_stdin),
+            other => panic!("Edit 기대, 실제: {other:?}"),
+        }
+        let err = Cli::try_parse_from([
+            "unim-cli", "snippet", "edit", "mail", "--text", "x", "--text-stdin",
+        ])
+        .unwrap_err();
+        assert_eq!(err.kind(), clap::error::ErrorKind::ArgumentConflict);
+    }
+
+    #[test]
+    fn snippet_import_export_path_parse() {
+        use snippet_cmd::SnippetCommand;
+        match parse_snippet(&["import", "a.tsv", "--overwrite"]) {
+            SnippetCommand::Import { file, overwrite } => {
+                assert_eq!(file, "a.tsv");
+                assert!(overwrite);
+            }
+            other => panic!("Import 기대, 실제: {other:?}"),
+        }
+        match parse_snippet(&["import", "-"]) {
+            SnippetCommand::Import { file, overwrite } => assert!(file == "-" && !overwrite),
+            other => panic!("Import 기대, 실제: {other:?}"),
+        }
+        assert!(Cli::try_parse_from(["unim-cli", "snippet", "import"]).is_err());
+        match parse_snippet(&["export"]) {
+            SnippetCommand::Export { file } => assert!(file.is_none()),
+            other => panic!("Export 기대, 실제: {other:?}"),
+        }
+        match parse_snippet(&["export", "out.tsv"]) {
+            SnippetCommand::Export { file } => assert_eq!(file.as_deref(), Some("out.tsv")),
+            other => panic!("Export 기대, 실제: {other:?}"),
+        }
+        assert!(matches!(parse_snippet(&["path"]), SnippetCommand::Path));
+        assert!(Cli::try_parse_from(["unim-cli", "snippet"]).is_err());
+    }
+
+    #[test]
+    fn snippet_config_keys_parse() {
+        for key in [
+            "snippet-enabled",
+            "snippet-trigger",
+            "snippet-exclude-apps",
+            "snippet-register-keys",
+            "snippet-undo-keys",
+        ] {
+            let cli = Cli::try_parse_from(["unim-cli", "config", "set", key, ".."])
+                .unwrap_or_else(|e| panic!("{key}: {e}"));
+            assert!(matches!(cli.command, Some(Commands::Config { .. })));
+        }
+    }
+
+    #[test]
+    fn first_unparseable_hotkey_finds_bad_entries() {
+        assert_eq!(first_unparseable_hotkey(&keys(&["Ctrl+Alt+S", "Shift+Backspace"])), None);
+        assert_eq!(first_unparseable_hotkey(&[]), None);
+        let bad = keys(&["Ctrl+Alt+S", "Ctrl+Nonsense"]);
+        assert_eq!(first_unparseable_hotkey(&bad), Some(&bad[1]));
+    }
+
+    #[test]
+    fn parse_app_list_trims_and_dedups_case_insensitively() {
+        assert_eq!(parse_app_list(" soffice , Code,,CODE ,kitty"), keys(&["soffice", "Code", "kitty"]));
+        assert!(parse_app_list("").is_empty());
+        assert_eq!(parse_key_list("a, b,,c"), keys(&["a", "b", "c"]));
+    }
+
+    #[test]
+    fn snippet_default_hotkeys_have_no_warnings() {
+        let config = UnimConfig::default();
+        let (w, unknown) = hotkey_warnings_impl(
+            &config.engine.snippet.register_keys,
+            &config,
+            HotkeyRole::SnippetRegister,
+        );
+        assert!(w.is_empty() && !unknown, "{w:?}");
+        let (w, unknown) = hotkey_warnings_impl(
+            &config.engine.snippet.undo_keys,
+            &config,
+            HotkeyRole::SnippetUndo,
+        );
+        assert!(w.is_empty() && !unknown, "{w:?}");
+    }
+
+    #[test]
+    fn snippet_hotkeys_warn_on_clash_with_other_shortcuts() {
+        let config = UnimConfig::default();
+        // 음성 입력 기본 키와 같은 조합.
+        let (w, _) = hotkey_warnings_impl(
+            &keys(&["Ctrl+Shift+Insert"]),
+            &config,
+            HotkeyRole::SnippetRegister,
+        );
+        assert_eq!(w.len(), 1, "{w:?}");
+        // 등록 키와 되돌리기 키가 같은 조합.
+        let (w, _) = hotkey_warnings_impl(
+            &keys(&["Ctrl+Shift+F8"]),
+            &config,
+            HotkeyRole::SnippetUndo,
+        );
+        assert_eq!(w.len(), 1, "{w:?}");
+        // 반대 방향: 오타 교정 키를 상용구 등록 키와 같게.
+        let (w, _) = atf_hotkey_warnings(&keys(&["Ctrl+Shift+F8"]), &config);
+        assert_eq!(w.len(), 1, "{w:?}");
     }
 }

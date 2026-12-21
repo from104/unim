@@ -6467,6 +6467,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_yaml",
+ "toml 0.8.23",
  "unim-asr",
  "windows",
  "x11",
@@ -6679,6 +6680,7 @@ dependencies = [
 name = "unim-settings"
 version = "0.5.1"
 dependencies = [
+ "chrono",
  "embed-resource",
  "i-slint-backend-winit",
  "rustix 0.38.44",

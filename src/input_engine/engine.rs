@@ -171,6 +171,8 @@ pub struct InputEngine {
     /// false(기본)면 버퍼 글자를 포함하는 접미(대상① `RecentWord`)를 채택하지 않아
     /// IMM32·`unim-capi` 소비자는 종전 단음절과 바이트 동일. `reset()`·재구성에서 보존.
     pub(super) hanja_word_replace_capable: bool,
+    /// 상용구 확정 글 추적·치환 상태(`snippet_track.rs`).
+    pub(super) snippet: super::snippet_track::SnippetState,
     /// surrounding text 가 preedit(조합 텍스트)을 포함하는 호스트(TSF)만 true.
     /// 접두 정합성 검증의 `prefix+pre` 절을 이 플래그로 게이트한다. `reset()` 에서 보존.
     pub(super) surrounding_includes_preedit: bool,
@@ -447,6 +449,7 @@ impl InputEngine {
             pending_pull_retract: 0,
             hanja_output_format: config.engine.korean.hanja_output_format,
             hanja_word_replace_capable: false,
+            snippet: Default::default(),
             surrounding_includes_preedit: false,
             surrounding_prefix_unverifiable: false,
             popup_reprocessed: false,
@@ -534,6 +537,8 @@ impl InputEngine {
         if commit_unit == CommitUnit::Word {
             engine.korean_context.set_accumulate_word(true);
         }
+        // 상용구 트리거·단축키. 켜기와 색인은 호스트가 정한다(`snippet_track.rs`).
+        engine.set_snippet_config(config);
 
         engine
     }
@@ -1091,7 +1096,11 @@ impl InputEngine {
         if self.input_category == category {
             return false;
         }
+        let before_len = self.commit_buffer.len();
         self.flush_preedit();
+        // 상용구 꼬리는 문서를 따라간다 — flush 된 조합 글을 붙인다(전환 자체는 끊지 않는다).
+        let delta = self.commit_buffer.get(before_len..).unwrap_or("").to_string();
+        self.snippet_absorb_external(&delta);
         // 한/영 전환은 최근 확정 음절 문맥을 끊는다(HANJA_WORD_SPEC §2.2.1).
         self.recent_clear();
         self.input_category = category;
@@ -1227,6 +1236,8 @@ impl InputEngine {
         self.recent_mark = 0;
         self.learn_obs = None;
         self.pending_hanja_replacement = None;
+        // 상용구 꼬리·되돌리기도 끊는다(포커스 이동·클릭 뒤 무엇이 앞에 있는지 모른다).
+        self.snippet_reset();
 
         // 고정키 래치 마스킹 잔류도 비운다 — 조합 리셋 시점의 미소비 마스크가
         // 이후 무관한 첫 키의 수정자를 잘못 지우지 않게 한다.
@@ -1316,6 +1327,9 @@ impl InputEngine {
         } else {
             // 타이머 경로는 press_key 래퍼를 거치지 않으므로 여기서 최근 확정 음절
             // 버퍼를 채운다(비밀번호 차단 중이면 recent_push_char 가 스스로 비운다).
+            let mark = self.recent_mark.min(self.commit_buffer.len());
+            let delta = self.commit_buffer[mark..].to_string();
+            self.snippet_absorb_external(&delta);
             self.recent_absorb_commit_delta();
             self.note_text_committed();
             Some(std::mem::take(&mut self.commit_buffer))

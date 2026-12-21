@@ -114,6 +114,11 @@ impl InputEngine {
         // pull 경로의 대상③ 소진 표시는 "다음 키 처리"에서 내린다 — 이번 키의 한자 idle
         // 분기만 값을 본다(HANJA_WORD_SPEC §2.4b.3).
         self.sw_exhausted_key = std::mem::take(&mut self.surrounding_word_exhausted);
+        // 상용구: 직전 확장 되돌리기 키면 여기서 소비한다(조합·팝업이 없을 때만).
+        if let Some(r) = self.snippet_try_undo(keycode, modifier, was_popup) {
+            self.sw_exhausted_key = false;
+            return r;
+        }
         let r = self.press_key_inner(keycode, modifier, config);
         self.sw_exhausted_key = false;
         self.track_word_text_after_key(before_len);
@@ -129,6 +134,7 @@ impl InputEngine {
         }
         self.recent_track_after_key(keycode, modifier, &r, before_len, was_popup, cat_before);
         self.surrounding_track_after_key(keycode, modifier, &r, before_len, was_popup);
+        self.snippet_track_after_key(keycode, modifier, &r, before_len, was_popup);
         r
     }
 

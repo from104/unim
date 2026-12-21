@@ -253,9 +253,9 @@ unim_dbus_voice_active(UnimDbusContext *ctx)
 }
 
 void
-unim_dbus_voice_key_hint(UnimDbusContext *ctx, guint32 keyval, guint32 mod_state)
+unim_dbus_bypass_key_hint(UnimDbusContext *ctx, guint32 keyval, guint32 mod_state)
 {
-    if (!ctx || !ctx->voice_active) return;
+    if (!ctx) return;
     unim_dbus_surrounding_hint(ctx, UNIM_HINT_KEY, keyval, mod_state);
 }
 

@@ -42,6 +42,9 @@ pub struct ImeContext {
 impl ImeContext {
     fn new(config: &Config) -> Self {
         let mut engine = InputEngine::new(config);
+        // 상용구는 이번 단계에서 IMM32 를 제외하기로 결정했다 — 엔진 기본값(비활성, 교체·등록 능력
+        // 없음)을 그대로 둔다. 그 상태에서 등록(Ctrl+Shift+F8)·되돌리기(Shift+Backspace) 단축키 는 엔진이 소비 대상으로 보지
+        // 않으므로 앱으로 그대로 통과한다. 나중에 켜려면 한영 오타 교정의 BS 합성 교체를 재사용한다.
         // Global: 새 컨텍스트는 다른 앱에서 마지막으로 바꾼 한/영으로 시작한다(미게시·공유 불가면 default_category).
         let mut mode_seq_seen = 0;
         if config.engine.mode_sharing == unim::config::ModeSharingMode::Global {
