@@ -152,8 +152,8 @@ jobs:
         # dbus           — dbus-run-session 제공(세션 버스 격리, 실세션 버스와 무관).
         # gettext        — make gnome-extension 이 po/*.po 를 .mo 로 컴파일(msgfmt).
         # libglib2.0-bin — glib-compile-schemas(gschemas.compiled 생성).
-        # dconf-cli      — smoke 스크립트가 확장의 enable-ime 키를 dconf write 로 켠다
-        #                  (확장 스키마는 표준 검색경로 밖이라 gsettings 로는 못 씀).
+        # dconf-cli      — 격리 dconf 도구. smoke 스크립트는 더 이상 enable-ime 를 쓰지 않는다
+        #                  (기본값 true 를 그대로 검사). 다른 단계가 쓸 수 있어 남긴다.
         run: |
           set -euo pipefail
           sudo apt-get update -qq
