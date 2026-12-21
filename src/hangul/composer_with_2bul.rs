@@ -361,6 +361,10 @@ impl HangulComposer for HangulComposer2Bul {
         self.base_composer.last_queued_meta()
     }
 
+    fn queued_metas(&self) -> Vec<JamoMeta> {
+        self.base_composer.queued_metas()
+    }
+
     fn last_jamo_queue(&mut self) -> &mut VecDeque<JamoEnum> {
         self.base_composer.last_jamo_queue()
     }

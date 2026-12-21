@@ -295,6 +295,11 @@ pub struct InputEngine {
     /// 음성 입력이 듣는 중인가 — 호스트가 `set_voice_active` 로 알린다(엔진은 D-Bus 를 모른다).
     /// 켜져 있고 조합·팝업이 없을 때만 맨 Esc 가 음성 중지 신호가 된다. 기본 false.
     pub(super) voice_active: bool,
+    /// 이번 키 프레임이 실제로 낱말 경계 키(Space·Enter·Tab·Esc)의 처리 분기까지 갔는가.
+    /// `press_key` 래퍼가 프레임 시작에 내리고, `process_korean_key`·`process_english_key` 의 해당
+    /// 분기가 올린다. UNIM 이 제어용으로 소비한 키(음성 중지 Esc·단축키·전환키·팝업 조작)는
+    /// 그 분기에 닿지 않으므로 경계가 아니다.
+    pub(super) frame_boundary: bool,
     /// `press_key` 에서 Esc 로 세운 음성 중지 요청 — 호스트가 `take_voice_stop()` 으로 드레인.
     pub(super) pending_voice_stop: bool,
     /// `press_key` 에서 "본문·커서를 바꾸는 키"로 세운 음성 중단 요청 — 호스트가
@@ -496,6 +501,7 @@ impl InputEngine {
             pending_voice_toggle: false,
             voice_key_repeat: false,
             voice_active: false,
+            frame_boundary: false,
             pending_voice_stop: false,
             pending_voice_interrupt: false,
             voice_key_interrupt: config.engine.voice.key_interrupt
@@ -1206,6 +1212,8 @@ impl InputEngine {
     ///   로 명시 지정한다(예: `auto_typefix`).
     pub fn reset(&mut self) {
         self.korean_context.clear();
+        // 리셋·포커스 변경은 낱말 경계다(홀로 쌍초성 풀어쓰기의 "앞 글자 없음" 표시를 내린다).
+        self.korean_context.note_word_boundary();
         self.commit_buffer.clear();
         self.preedit_cache.clear();
         self.chord_buffer.clear();
@@ -1282,6 +1290,7 @@ impl InputEngine {
         if text.is_empty() {
             None
         } else {
+            self.note_text_committed();
             self.note_surrounding_commit();
             Some(text)
         }
@@ -1322,6 +1331,7 @@ impl InputEngine {
             let delta = self.commit_buffer[mark..].to_string();
             self.snippet_absorb_external(&delta);
             self.recent_absorb_commit_delta();
+            self.note_text_committed();
             Some(std::mem::take(&mut self.commit_buffer))
         };
         self.recent_mark = 0;
@@ -1382,11 +1392,11 @@ impl InputEngine {
             snapshot.engine.korean.active_rule_sets = None;
             // 스냅샷은 기본 설정이라 사용자 선호(끌어오기 늘여쓰기)는 앞 컨텍스트에서 옮긴다.
             let stretch = self.korean_context.vowel_pull_stretch_cancel();
-            let unpack = self.korean_context.vowel_pull_unpack_lone_on_space();
+            let unpack = self.korean_context.unpack_lone_double_override();
             let retract = self.korean_context.vowel_pull_retract_allowed();
             self.korean_context = build_korean_context(&registry, &snapshot, composer_type);
             self.korean_context.set_vowel_pull_stretch_cancel(stretch);
-            self.korean_context.set_vowel_pull_unpack_lone_on_space(unpack);
+            self.korean_context.set_unpack_lone_double_override(unpack);
             self.korean_context.set_vowel_pull_retract_allowed(retract);
             self.korean_context
                 .set_vowel_pull_suspended(self.content_purpose.should_block_hangul());

@@ -244,6 +244,7 @@ impl InputEngine {
         self.remove_preedit();
         self.cancel_hanja();
         self.note_surrounding_commit(); // 확정은 문서를 바꾼다 — 낡음 + 선택 표시 해제
+        self.note_text_committed();
         Some(text)
     }
 
@@ -408,6 +409,7 @@ impl InputEngine {
 
         self.cancel_special_char();
         self.note_surrounding_commit();
+        self.note_text_committed();
         Some(selected)
     }
 

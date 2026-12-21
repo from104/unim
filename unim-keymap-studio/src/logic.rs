@@ -176,6 +176,7 @@ pub fn blank_layout(
     p.active_rule_sets = None;
     p.key_meta = None;
     p.moachigi = None;
+    p.unpack_lone_double_on_space = None;
     for rows in [&mut p.layout.lower, &mut p.layout.upper] {
         for v in [
             &mut rows.row1,

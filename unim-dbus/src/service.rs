@@ -1243,10 +1243,8 @@ impl InputMethodService {
             "korean_vowel_pull_stretch_cancel" => {
                 config.engine.korean.vowel_pull.stretch_cancel.to_string()
             }
-            // 홀로 연타 쌍초성 + Space → 낱자음 둘 (supports_vowel_pull 자판 전용, 기본 false)
-            "korean_vowel_pull_unpack_lone_on_space" => {
-                config.engine.korean.vowel_pull.unpack_lone_on_space.to_string()
-            }
+            // 홀로 연타 쌍초성 + Space → 낱자음 둘: layout(자판 명세를 따름, 기본)·on·off
+            "korean_unpack_lone_double" => config.engine.korean.unpack_lone_double.as_str().to_string(),
             _ => {
                 return Err(zbus::fdo::Error::InvalidArgs(format!(
                     "Unknown key: {}",
@@ -1712,11 +1710,13 @@ impl InputMethodService {
                         .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
                     config.engine.korean.vowel_pull.stretch_cancel = v;
                 }
-                "korean_vowel_pull_unpack_lone_on_space" => {
-                    let v: bool = value
-                        .parse()
-                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
-                    config.engine.korean.vowel_pull.unpack_lone_on_space = v;
+                "korean_unpack_lone_double" => {
+                    config.engine.korean.unpack_lone_double =
+                        unim::config::UnpackLoneDouble::parse(value).ok_or_else(|| {
+                            zbus::fdo::Error::InvalidArgs(
+                                "Invalid value (layout, on, off)".to_string(),
+                            )
+                        })?;
                 }
                 "korean_chord_window_ms" => {
                     if value.is_empty() || value == "default" {

@@ -389,7 +389,7 @@ fn is_mid_composition(engine: &InputEngine) -> bool {
 fn korean_context_fingerprint(config: &Config) -> String {
     let k = &config.engine.korean;
     format!(
-        "{}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{}|{}|{:?}",
+        "{}|{:?}|{:?}|{:?}|{:?}|{:?}|{}|{:?}|{}|{:?}",
         k.effective_layout_name(),
         k.active_rule_sets,
         k.bidirectional_combine,
@@ -398,7 +398,8 @@ fn korean_context_fingerprint(config: &Config) -> String {
         k.word_mode_apps,
         // 끌어오기 늘여쓰기 되돌리기 — 엔진 컨텍스트 생성 시 주입되므로 지문에 포함.
         k.vowel_pull.stretch_cancel,
-        k.vowel_pull.unpack_lone_on_space,
+        // 홀로 쌍자음 풀어쓰기(layout/on/off) — 컨텍스트 생성 시 주입된다.
+        k.unpack_lone_double,
         // 영어 자판은 한국어 키맵 생성(`create_keyboard_map`)의 짝이므로 함께 본다.
         config.engine.english.layout,
         // 사용자 자판 프로필 디렉토리의 변화(파일 추가·삭제·제자리 편집).
@@ -1124,6 +1125,7 @@ fn cancel_hanja_if_active(engine: &mut InputEngine) -> Option<String> {
     engine.cancel_hanja();
     if !t.is_empty() {
         engine.mark_surrounding_stale(); // 원문 재커밋 — 문서가 바뀐다
+        engine.note_text_committed(); // 낱말 안 앞 글자(홀로 쌍초성 풀어쓰기 판정)
     }
     Some(t)
 }
@@ -2907,6 +2909,12 @@ fn run_engine_worker(
                                         }
                                         (String::new(), full_word)
                                     } else {
+                                        // reset 이 지운 "낱말 안 앞 글자 있음" 표시를 되살린다: 이미 문서에
+                                        // 확정된 앞 음절(fix.commit_text)이 있으면 재생한 마지막 음절은
+                                        // 낱말 첫 글자가 아니다(홀로 쌍초성 풀어쓰기 판정).
+                                        if !fix.commit_text.is_empty() {
+                                            engine.note_text_committed();
+                                        }
                                         // replay 키(마지막 음절)를 엔진에 밀어넣기
                                         for (key, modifier) in &fix.replay_keys {
                                             engine.press_key(*key, *modifier, &config);
@@ -2961,6 +2969,11 @@ fn run_engine_worker(
                                         context_id,
                                     );
                                     engine.set_word_mode(desired);
+                                    // reset 이 지운 "낱말 안 앞 글자 있음" 표시를 되살린다: 교정한 영문
+                                    // 단어(fix.commit_text)가 공백 없이 문서에 확정된다.
+                                    if !fix.commit_text.is_empty() {
+                                        engine.note_text_committed();
+                                    }
 
                                     // delete_chars = trigger 키 제외한 키스트로크의 eng_to_kor 글자 수.
                                     // trigger 키의 commit은 억제(final_commit=None)되고
@@ -3488,6 +3501,9 @@ fn run_engine_worker(
                         );
                         // 받아쓴 글이 문서에 들어간다 — surrounding 낡음 표시(대상③ 신선도).
                         engine.note_surrounding_commit();
+                        // 글이 비어 있으면 서비스가 이 요청을 보내지 않는다(`commit_external_text`).
+                        // 위 flush(엔진 재생성)가 내린 "낱말 안 앞 글자 있음" 표시를 되살린다.
+                        engine.note_text_committed();
                         let before = flushed.as_deref().and_then(|f| f.chars().last()).or(before_cursor);
                         ExternalCommitPrep::Ready { context_id, flushed, before }
                     }
@@ -3779,6 +3795,7 @@ fn run_engine_worker(
                         engine.cancel_emoji_popup();
                         if committed {
                             engine.note_surrounding_commit(); // 이모지가 문서에 들어갔다
+                            engine.note_text_committed(); // 낱말 안 앞 글자
                         }
                         Some(target_id)
                     } else {
@@ -3869,6 +3886,9 @@ fn run_engine_worker(
                     let result = if !t.is_empty() { Some(t) } else { None };
                     engine.cancel_special_char();
                     engine.snippet_reset(); // 되돌려 주는 글이 꼬리 밖으로 문서에 들어간다
+                    if result.is_some() {
+                        engine.note_text_committed(); // 원문 재커밋 — 낱말 안 앞 글자
+                    }
                     result
                 } else {
                     None
@@ -4556,8 +4576,10 @@ mod tests {
         assert_ne!(korean_context_fingerprint(&pull), fp, "vowel_pull.stretch_cancel");
 
         let mut unpack = base.clone();
-        unpack.engine.korean.vowel_pull.unpack_lone_on_space = true;
-        assert_ne!(korean_context_fingerprint(&unpack), fp, "vowel_pull.unpack_lone_on_space");
+        unpack.engine.korean.unpack_lone_double = unim::config::UnpackLoneDouble::On;
+        assert_ne!(korean_context_fingerprint(&unpack), fp, "unpack_lone_double");
+        unpack.engine.korean.unpack_lone_double = unim::config::UnpackLoneDouble::Off;
+        assert_ne!(korean_context_fingerprint(&unpack), fp, "unpack_lone_double off");
 
         let mut eng = base.clone();
         eng.engine.english.layout = "dvorak".to_string();
@@ -5602,6 +5624,35 @@ mod tests {
         assert!(e.is_hanja_mode());
         assert!(cancel_hanja_if_active(&mut e).is_some());
         assert!(!e.is_hanja_mode());
+    }
+
+    /// CancelHanja RPC 가 원문을 재확정하면 그 글은 낱말 안 앞 글자다 — 이어 친 쌍자음을 풀지 않는다.
+    #[test]
+    fn cancel_hanja_recommit_counts_as_text_for_lone_double_unpack() {
+        let mut config = Config::default();
+        config.engine.korean.layout = "ko_3bul390".into();
+        config.engine.korean.unpack_lone_double = unim::config::UnpackLoneDouble::On;
+        let mut e = new_daemon_engine(&config, "gtk4-test");
+        e.set_input_category(unim::config::InputCategory::Korean);
+        let m = ModifierState::default();
+        e.press_key(KeyCode::K, m, &config);
+        e.press_key(KeyCode::F, m, &config);
+        e.start_hanja_conversion();
+        assert!(e.is_hanja_mode());
+        assert_eq!(cancel_hanja_if_active(&mut e).as_deref(), Some("가"));
+        e.clear_commit();
+        for k in [KeyCode::K, KeyCode::K, KeyCode::Space] {
+            e.press_key(k, m, &config);
+        }
+        assert_eq!(e.commit_str(), "ㄲ ", "앞 글자가 있으면 풀지 않는다");
+        // 비교: 재확정이 없으면(리셋 직후) 풀어쓴다.
+        let mut e = new_daemon_engine(&config, "gtk4-test");
+        e.set_input_category(unim::config::InputCategory::Korean);
+        e.reset();
+        for k in [KeyCode::K, KeyCode::K, KeyCode::Space] {
+            e.press_key(k, m, &config);
+        }
+        assert_eq!(e.commit_str(), "ㄱㄱ ");
     }
 
     /// IBus 호환 컨텍스트는 능력을 선언하지 않는다 → 대상③ 은 꺼져 있다(종전 동작).

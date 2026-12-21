@@ -175,7 +175,12 @@ fn syllable_mode_capability_survives_config_rebuild() {
 fn unpack_engine(word_mode: bool, on: bool) -> (InputEngine, Config) {
     let mut c = Config::default();
     c.engine.korean.layout = "ko_2bul_noshift".into();
-    c.engine.korean.vowel_pull.unpack_lone_on_space = on;
+    // 자판 명세 기본은 꺼짐이라 켜려면 사용자 설정 `on` 이 필요하다. 끔은 `off`.
+    c.engine.korean.unpack_lone_double = if on {
+        crate::config::UnpackLoneDouble::On
+    } else {
+        crate::config::UnpackLoneDouble::Off
+    };
     let mut e = InputEngine::new(&c);
     e.set_input_category(InputCategory::Korean);
     e.set_word_mode(word_mode);

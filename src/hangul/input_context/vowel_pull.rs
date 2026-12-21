@@ -7,8 +7,9 @@
 //! - 반복 판정은 "방금 넣은 모음과 같은 키이고 그 모음이 아직 겹모음이 안 된 단모음"일 때만.
 //! - 끌어온 직후 ⌫ 는 끌어오기를 되돌린다(하꾜 → 학교). 끌어온 직후 같은 모음을 또 치면
 //!   (`stretch_cancel`, 기본 켜짐) 끌어오기를 되돌리고 반복 모음 둘을 살린다(축구ㅜㅜ).
-//! - 연타로 만든 쌍초성 하나만 조합 중일 때 Space 를 치면(`unpack_lone_on_space`, 기본 꺼짐)
-//!   낱자음 둘로 풀어 확정한다(`ㄱㄱ` + Space = `ㄱㄱ `).
+//! - 연타로 만든 쌍초성 하나만 조합 중일 때 Space 를 치면(홀로 쌍자음 풀어쓰기, 자판 명세
+//!   `unpack_lone_double_on_space` 와 사용자 설정이 정한다) 낱자음 둘로 풀어 확정한다
+//!   (`ㄱㄱ` + Space = `ㄱㄱ `). 끌어오기와 무관하게 세벌식에서도 동작한다.
 //! - Shift 로 친 자음·이미 끌어온 쌍자음은 X 로 보지 않는다(입력 이력 `JamoOrigin`).
 //!
 //! # 구현
@@ -40,8 +41,13 @@ pub(super) struct VowelPull {
     targets: Vec<(Cho, Cho)>,
     /// 끌어온 직후 같은 모음을 또 치면 되돌리고 모음 둘을 살린다.
     stretch_cancel: bool,
-    /// 연타 쌍초성 하나만 조합 중일 때 Space 로 낱자음 둘을 확정.
-    unpack_lone_on_space: bool,
+    /// 홀로 쌍자음 풀어쓰기 대상 `(X, 쌍초성)`. 끌어오기 능력과 무관하게 활성 조합에서 구한다.
+    /// 비어 있으면 풀어쓰기는 꺼진 것으로 본다.
+    unpack_targets: Vec<(Cho, Cho)>,
+    /// 자판 명세의 풀어쓰기 기본값(`unpack_lone_double_on_space`).
+    unpack_layout_default: bool,
+    /// 사용자 설정: `None` = 자판 명세를 따름, `Some(on)` = 켬/끔 강제.
+    unpack_override: Option<bool>,
     /// 낱말 경계(Space·Enter·리셋) 뒤 앱에 글자가 확정됐는지. `reset_run` 은 지우지 않는다
     /// (⌫ 로 run 을 버려도 앞 음절은 화면에 남아 있다).
     text_since_boundary: bool,
@@ -78,7 +84,9 @@ impl VowelPull {
         Self {
             targets,
             stretch_cancel: true,
-            unpack_lone_on_space: false,
+            unpack_targets: Vec::new(),
+            unpack_layout_default: false,
+            unpack_override: None,
             text_since_boundary: false,
             retract_allowed: false,
             suspended: false,
@@ -95,6 +103,17 @@ impl VowelPull {
 
     fn double_of(&self, x: Cho) -> Option<Cho> {
         self.targets.iter().find(|(a, _)| *a == x).map(|(_, d)| *d)
+    }
+
+    /// 풀어쓰기를 지금 시도할 수 있는지(대상 조합이 있고, 설정이 켜졌고, 일시 정지가 아님).
+    fn unpack_on(&self) -> bool {
+        !self.unpack_targets.is_empty()
+            && !self.suspended
+            && self.unpack_override.unwrap_or(self.unpack_layout_default)
+    }
+
+    fn unpack_double_of(&self, x: Cho) -> Option<Cho> {
+        self.unpack_targets.iter().find(|(a, _)| *a == x).map(|(_, d)| *d)
     }
 
     /// run 을 버린다(낱말 경계). 엔진이 아직 가져가지 않은 지울 개수는 남긴다.
@@ -126,53 +145,62 @@ impl HangulInputContext {
         self.pull.stretch_cancel = on;
     }
 
-    /// 홀로 쌍초성 풀어쓰기(`unpack_lone_on_space`) 설정값.
-    pub fn vowel_pull_unpack_lone_on_space(&self) -> bool {
-        self.pull.unpack_lone_on_space
+    /// 홀로 쌍자음 풀어쓰기를 컨텍스트에 넣는다. `targets`: 활성 조합의 `(X, XX)`,
+    /// `layout_default`: 자판 명세 기본값. 컨텍스트를 만들 때 한 번 부른다.
+    pub(super) fn set_unpack_lone_double_spec(&mut self, targets: Vec<(Cho, Cho)>, layout_default: bool) {
+        self.pull.unpack_targets = targets;
+        self.pull.unpack_layout_default = layout_default;
     }
 
-    /// 사용자 설정을 넣는다. `unpack_lone_on_space`: 연타 쌍초성 하나 + Space → 낱자음 둘.
-    pub fn set_vowel_pull_unpack_lone_on_space(&mut self, on: bool) {
-        self.pull.unpack_lone_on_space = on;
+    /// 사용자 설정(`engine.korean.unpack_lone_double`). `None` = 자판 명세를 따름,
+    /// `Some(true)` = 켬, `Some(false)` = 끔.
+    pub fn unpack_lone_double_override(&self) -> Option<bool> {
+        self.pull.unpack_override
     }
 
-    /// Space 직전에 부른다. 연타 `X, X` 로 만든 쌍초성 하나만 조합 중이면(모음·받침 없음,
+    /// 사용자 설정을 넣는다. 자판에 대상 조합이 없으면 켬이어도 풀어쓰지 않는다.
+    pub fn set_unpack_lone_double_override(&mut self, value: Option<bool>) {
+        self.pull.unpack_override = value;
+    }
+
+    /// 이 자판(활성 조합)에 홀로 쌍자음 풀어쓰기 대상 조합이 있는지. 설정 화면이 항목을 보일지
+    /// 정하는 데 쓴다.
+    pub fn unpack_lone_double_available(&self) -> bool {
+        !self.pull.unpack_targets.is_empty()
+    }
+
+    /// 자판 명세와 사용자 설정을 합친 현재 유효값(대상 조합 유무 포함, 일시 정지는 보지 않음).
+    pub fn unpack_lone_double_effective(&self) -> bool {
+        self.unpack_lone_double_available()
+            && self.pull.unpack_override.unwrap_or(self.pull.unpack_layout_default)
+    }
+
+    /// Space 직전에 부른다. 같은 자음 X 를 연타해 만든 쌍초성 하나만 조합 중이면(모음·받침 없음,
     /// 이 낱말에 다른 글자 없음) 조합을 버리고 낱자음 X 둘을 `committed` 에 붙인 뒤 `true`.
     ///
-    /// Shift 로 친 쌍자음, 받침 쌍자음(밖), 앞 글자가 붙은 경우는 건드리지 않는다.
-    /// 포커스 이탈·리셋 경로는 부르지 않으므로 그쪽 확정은 그대로 쌍자음이다.
-    pub fn vowel_pull_unpack_lone_double(&mut self) -> bool {
-        if !self.pull.unpack_lone_on_space
-            || !self.pull.active()
-            || self.composer_type != ComposerType::TwoBul
-        {
+    /// 끌어오기가 켜진 두벌식은 입력 키열(`run_keys`)로, 그 밖의 자판(세벌식 등)은 조합기 큐로
+    /// 판정한다. Shift 등으로 한 키에 친 쌍자음, 받침 쌍자음, 앞 글자가 붙은 경우는 건드리지
+    /// 않는다. 포커스 이탈·리셋 경로는 부르지 않으므로 그쪽 확정은 그대로 쌍자음이다.
+    pub fn unpack_lone_double(&mut self) -> bool {
+        if !self.pull.unpack_on() {
             return false;
         }
-        let keys = &self.pull.run_keys;
-        if keys.len() != 2
-            || self.pull.text_since_boundary
+        if self.pull.text_since_boundary
             || !self.pull.run_committed.is_empty()
             || !self.word_buffer.is_empty()
+            || !self.chord_input_order.is_empty()
         {
             return false;
         }
-        let ((a, am), (b, bm)) = (keys[0], keys[1]);
-        let (JamoEnum::Cho(x), JamoEnum::Cho(y)) = (a, b) else {
+        let lone = if self.pull.active() && self.composer_type == ComposerType::TwoBul {
+            self.lone_double_by_run_keys()
+        } else {
+            self.lone_double_by_queue()
+        };
+        let Some(x) = lone else {
             return false;
         };
-        if x != y || am.origin != JamoOrigin::Plain || bm.origin != JamoOrigin::Plain {
-            return false;
-        }
-        let Some(xx) = self.pull.double_of(x) else {
-            return false;
-        };
-        let lone = self.composer.get_current_cho() == Some(xx)
-            && self.composer.get_current_jung().is_none()
-            && self.composer.get_current_jong().is_none();
-        if !lone {
-            return false;
-        }
-        let (_, single) = self.pull_simulate(&keys[..1]);
+        let (_, single) = self.pull_simulate(&[(JamoEnum::Cho(x), JamoMeta::default())]);
         if single.chars().count() != 1 {
             return false;
         }
@@ -184,11 +212,63 @@ impl HangulInputContext {
         self.word_keys.clear();
         self.committed.push_str(&single);
         self.committed.push_str(&single);
-        unim_log!("CONTEXT", "vowel_pull: 홀로 쌍초성 → Space 로 낱자음 둘 확정");
+        unim_log!("CONTEXT", "unpack_lone_double: 홀로 쌍초성 → Space 로 낱자음 둘 확정");
         true
     }
 
+    /// 끌어오기 두벌식: 입력 키열이 정확히 같은 홑자음 둘(둘 다 Shift 없이)이고 조합 중인
+    /// 글자가 그 쌍초성 하나뿐이면 홑자음 X.
+    fn lone_double_by_run_keys(&self) -> Option<Cho> {
+        let keys = &self.pull.run_keys;
+        if keys.len() != 2 {
+            return None;
+        }
+        let ((a, am), (b, bm)) = (keys[0], keys[1]);
+        let (JamoEnum::Cho(x), JamoEnum::Cho(y)) = (a, b) else {
+            return None;
+        };
+        if x != y || am.origin != JamoOrigin::Plain || bm.origin != JamoOrigin::Plain {
+            return None;
+        }
+        let xx = self.pull.unpack_double_of(x)?;
+        self.only_current_cho_is(xx).then_some(x)
+    }
+
+    /// 그 밖의 자판: 조합기 큐가 정확히 `[Cho(X), Cho(X)]` 이고 조합 중인 초성이 쌍초성이면 X.
+    /// Shift 로 한 키에 친 쌍자음(큐에 쌍자음 하나)이나 종성 쌍자음은 이 모양이 아니다.
+    fn lone_double_by_queue(&mut self) -> Option<Cho> {
+        let q = self.composer.jamo_queue();
+        if q.len() != 2 {
+            return None;
+        }
+        let (JamoEnum::Cho(x), JamoEnum::Cho(y)) = (q[0], q[1]) else {
+            return None;
+        };
+        if x != y {
+            return None;
+        }
+        // 두 키 모두 Shift 없이 친 홑자음이어야 한다(Shift 자리에 홑자음을 둔 사용자 자판 배제).
+        // `lone_double_by_run_keys` 와 같은 기준이다.
+        let metas = self.composer.queued_metas();
+        if metas.len() != 2 || metas.iter().any(|m| m.origin != JamoOrigin::Plain) {
+            return None;
+        }
+        let xx = self.pull.unpack_double_of(x)?;
+        self.only_current_cho_is(xx).then_some(x)
+    }
+
+    /// 조합 중인 글자가 초성 `cho` 하나뿐인지(중성·종성 없음).
+    fn only_current_cho_is(&self, cho: Cho) -> bool {
+        self.composer.get_current_cho() == Some(cho)
+            && self.composer.get_current_jung().is_none()
+            && self.composer.get_current_jong().is_none()
+    }
+
     /// 낱말 경계(Space·Enter·리셋)를 알린다. 홀로 쌍초성 풀어쓰기의 "앞 글자 없음" 판정용.
+    ///
+    /// 규칙(`text_since_boundary`): 엔진이 앱에 글자를 확정하면 `true`(`note_text_committed`),
+    /// 명시적 경계 키·엔진 리셋·칸 용도 변경이면 `false`(`note_word_boundary`). 조합을 확정 없이
+    /// 버리는 `clear()` 나 확정할 것이 없는 flush 는 값을 바꾸지 않는다.
     pub(super) fn pull_note_boundary(&mut self) {
         self.pull.text_since_boundary = false;
     }
@@ -242,13 +322,14 @@ impl HangulInputContext {
 
     /// 키 하나를 정상 조합한 뒤 run 에 기록. `committed_before` 는 조합 전 `committed` 길이(바이트).
     pub(super) fn pull_note_key(&mut self, jamo: JamoEnum, meta: JamoMeta, committed_before: usize) {
+        // 앞 글자 유무는 풀어쓰기 판정에 쓰이므로 끌어오기가 꺼진 자판(세벌식 등)에서도 센다.
+        let added = self.committed.get(committed_before..).unwrap_or("");
+        let syllable_committed = !added.is_empty();
+        self.pull.text_since_boundary |= syllable_committed;
         if !self.pull.active() {
             return;
         }
         self.pull.run_keys.push((jamo, meta));
-        let added = self.committed.get(committed_before..).unwrap_or("");
-        let syllable_committed = !added.is_empty();
-        self.pull.text_since_boundary |= syllable_committed;
         self.pull.run_committed.push_str(added);
         if self.pull.run_keys.len() > RUN_KEYS_MAX {
             self.pull.reset_run();

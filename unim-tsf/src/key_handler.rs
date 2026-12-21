@@ -256,6 +256,13 @@ pub fn test_key_down(
         return true;
     }
 
+    // 영문 모드의 글자 키가 위 소비 조건에 못 들어 앱으로 직행하는 경우(ATF 순방향 꺼짐·자체 설정
+    // GUI): 엔진은 이 글자를 못 보지만 낱말 안 글자다 — 홀로 쌍초성 풀어쓰기가 "hi" 뒤 한/영
+    // 전환 직후 쌍자음을 풀지 않게 알린다(비밀번호 칸은 엔진이 무시한다).
+    if engine.input_category() == InputCategory::English && keycode.is_character_key() {
+        engine.note_text_committed();
+    }
+
     // 조합 중: Backspace, Space, Enter 등 소비
     if engine.is_composing() {
         matches!(
@@ -273,8 +280,21 @@ pub fn test_key_down(
     } else {
         // 음성(Windows): 듣는 중 맨 Esc 는 엔진이 소비하고 멈춤 신호를 세우므로(`try_voice_stop`)
         // OnKeyDown 이 불리게 먹는다. 조합·팝업 중이면 위에서 이미 갈렸고, 비밀번호 칸은 엔진이 안 먹는다.
-        crate::voice_gate::voice_stop_key(crate::voice_commit::active(), keycode, modifiers)
-            && !engine.content_purpose().should_block_hangul()
+        let voice_stop =
+            crate::voice_gate::voice_stop_key(crate::voice_commit::active(), keycode, modifiers)
+                && !engine.content_purpose().should_block_hangul();
+        // 조합이 없을 때의 Space·Enter·Tab·Esc 는 엔진에 닿지 않고 앱으로 곧장 간다. 낱말 경계이므로
+        // 엔진에 알린다(홀로 쌍초성 풀어쓰기의 "앞 글자 없음" 판정). 음성 중지 Esc 는 경계가 아니다.
+        // 이 지점은 Ctrl/Alt/Super 조합이 이미 걸러진 뒤다.
+        if !voice_stop
+            && matches!(
+                keycode,
+                KeyCode::Space | KeyCode::Enter | KeyCode::Tab | KeyCode::Escape
+            )
+        {
+            engine.note_word_boundary();
+        }
+        voice_stop
     }
 }
 
@@ -607,6 +627,15 @@ pub fn handle_key_down(
         && (is_commit_passthrough_key(keycode) || is_numpad_vk(vk))
     {
         comp_mgr.confirm_english_hold(context, tid);
+        // press_key 를 거치지 않으므로 홀로 쌍초성 풀어쓰기 표시를 여기서 맞춘다: 수정자 없는
+        // Enter·Tab·Esc 는 낱말 경계, 그 밖(화살표·넘패드)은 확정된 낱말 안 글자다.
+        if matches!(keycode, KeyCode::Enter | KeyCode::Tab | KeyCode::Escape)
+            && !(modifiers.control || modifiers.alt || modifiers.super_key)
+        {
+            engine.note_word_boundary();
+        } else {
+            engine.note_text_committed();
+        }
         crate::register::dbg_log_ev!(
             "handle_key_down: 보유 영문 경계확정(navkey/numpad) → 통과(eaten=false)",
             "handle_key_down: 보유 영문 경계확정(navkey/numpad vk=0x{:02X}) → 통과(eaten=false)",

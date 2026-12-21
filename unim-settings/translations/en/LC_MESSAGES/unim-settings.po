@@ -220,11 +220,17 @@ msgstr "Undo pull on repeated vowel"
 msgid "끌어온 직후 같은 모음을 또 치면 끌어오기를 취소하고 모음을 그대로 둡니다(축구ㅜㅜ)."
 msgstr "Typing the same vowel again right after a pull cancels the pull and keeps the vowels as typed (e.g. 축구ㅜㅜ)."
 
+msgid "쌍자음 풀어쓰기"
+msgstr "Splitting double consonants"
+
 msgid "홀로 쌍자음 풀어쓰기"
 msgstr "Split a lone double consonant"
 
-msgid "같은 자음을 두 번 쳐 만든 쌍자음 하나만 조합 중일 때 Space 를 치면 낱자음 둘로 확정합니다(ㄱㄱ). Shift 로 친 쌍자음은 그대로입니다."
-msgstr "When the only thing being composed is a double consonant made by typing the same consonant twice, Space commits it as two single consonants (ㄱㄱ). A double consonant typed with Shift is left as is."
+msgid "같은 자음을 두 번 쳐 만든 쌍자음 하나만 조합 중일 때 Space 를 치면 낱자음 둘로 확정합니다(ㄱㄱ). Shift 로 친 쌍자음은 그대로입니다. ‘자판 설정을 따름’은 자판 명세의 기본값을 씁니다."
+msgstr "When the only thing being composed is a double consonant made by typing the same consonant twice, Space commits it as two single consonants (ㄱㄱ). A double consonant typed with Shift is left as is. \"Follow layout\" uses the default set by the keyboard layout."
+
+msgid "자판 설정을 따름"
+msgstr "Follow layout"
 
 msgid "모아치기 (모아 입력)"
 msgstr "Moachigi (Combined Input)"
