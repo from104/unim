@@ -76,6 +76,9 @@ fn check_2bul_violation(base: &mut BaseHangulComposer) -> Option<Compose2BulViol
 #[derive(Debug, Default)]
 pub struct HangulComposer2Bul {
     base_composer: BaseHangulComposer,
+    /// `lone_jong_to_cho_before` 가 종성을 초성으로 바꾼 자음. 지우기로 큐가 그 초성 하나로
+    /// 돌아오면 종성으로 되돌려, 키열을 처음부터 다시 넣는 단어 모드 지우기와 같은 상태를 만든다.
+    lone_jong_cho: Option<Cho>,
 }
 
 impl HangulComposer2Bul {
@@ -101,6 +104,7 @@ impl HangulComposer2Bul {
         let map = crate::keystroke::profile::build_combined_jamo_map(profile)?;
         let mut composer = HangulComposer2Bul {
             base_composer: BaseHangulComposer::new(),
+            lone_jong_cho: None,
         };
         *composer.base_composer.combined_jamo() = map;
         Ok(composer)
@@ -135,16 +139,93 @@ impl HangulComposer2Bul {
     /// 초성→종성 변환 처리
     ///
     /// 초성+중성이 채워진 상태에서 초성이 입력되면 종성으로 변환합니다.
-    fn handle_cho_after_jung(&mut self, jamo: JamoEnum) -> Option<Option<char>> {
+    fn handle_cho_after_jung(&mut self, jamo: JamoEnum, meta: JamoMeta) -> Option<Option<char>> {
         if self.base_composer.is_filled_cho() && self.base_composer.is_filled_jung() {
             if let JamoEnum::Cho(cho) = jamo {
                 if let Ok(jong) = cho.to_jong() {
-                    return Some(self.add_jamo(JamoEnum::Jong(jong)));
+                    return Some(self.base_composer.add_jamo_with(
+                        JamoEnum::Jong(jong),
+                        meta,
+                        compose_2bul,
+                    ));
                 }
             }
         }
         None
     }
+
+    /// 홀로 남은 종성 뒤 초성이 그 자음과 초성 조합을 이루면 종성을 초성으로 바꾼다.
+    ///
+    /// 받침 뒤 자음이 겹받침으로 붙지 못하면 앞 음절이 확정되고 그 자음은 종성인 채로 큐에
+    /// 홀로 남는다(표준 두벌식의 `한` + `ㄹㅌ` 홀로 자모쌍은 이 상태를 일부러 유지한다).
+    /// 순아래 두벌식처럼 초성 조합(ㄱ+ㄱ=ㄲ)이 있는 자판에서는 그 종성이 초성이어야 다음 초성과
+    /// 묶인다. 바꾸지 않으면 `강` 뒤 `ㄱㄱㅗ` 가 `강꼬` 가 아니라 `강ㄱ고` 가 된다.
+    /// 초성 조합이 없으면 아무것도 바꾸지 않는다. 메타는 유지한다.
+    fn lone_jong_to_cho_before(&mut self, jamo: JamoEnum) {
+        let JamoEnum::Cho(next) = jamo else {
+            return;
+        };
+        let queue = self.base_composer.jamo_queue();
+        let (1, Some(JamoEnum::Jong(jong))) = (queue.len(), queue.front().copied()) else {
+            return;
+        };
+        let Ok(cho) = jong.to_cho() else {
+            return;
+        };
+        let pair = (JamoEnum::Cho(cho), JamoEnum::Cho(next));
+        if !matches!(self.base_composer.combined_jamo().get(&pair), Some(JamoEnum::Cho(_))) {
+            return;
+        }
+        let meta = self.base_composer.last_queued_meta().unwrap_or_default();
+        self.base_composer.pop_back_synced();
+        self.base_composer.push_back_synced(JamoEnum::Cho(cho), meta);
+        self.base_composer.clear();
+        compose_2bul(&mut self.base_composer);
+        self.lone_jong_cho = Some(cho);
+    }
+
+    /// 지우기 뒤 큐가 `lone_jong_to_cho_before` 가 바꾼 초성 하나만 남았으면 종성으로 되돌린다.
+    fn restore_lone_jong_after_remove(&mut self) {
+        let Some(cho) = self.lone_jong_cho else {
+            return;
+        };
+        let queue = self.base_composer.jamo_queue();
+        match (queue.len(), queue.front().copied()) {
+            (0, _) => self.lone_jong_cho = None,
+            (1, Some(JamoEnum::Cho(c))) if c == cho => {
+                self.lone_jong_cho = None;
+                let Ok(jong) = cho.to_jong() else {
+                    return;
+                };
+                let meta = self.base_composer.last_queued_meta().unwrap_or_default();
+                self.base_composer.pop_back_synced();
+                self.base_composer.push_back_synced(JamoEnum::Jong(jong), meta);
+                self.base_composer.clear();
+                compose_2bul(&mut self.base_composer);
+            }
+            _ => {}
+        }
+    }
+
+    /// 새 음절이 시작되면(앞 음절 확정) 바꾼 초성 기록은 더 이상 큐 맨 앞을 가리키지 않는다.
+    fn forget_lone_jong_if_split(&mut self, completed: Option<char>) -> Option<char> {
+        if completed.is_some() {
+            self.lone_jong_cho = None;
+        }
+        completed
+    }
+}
+
+/// 두벌식 조합 시도: 빈 큐는 비우고, 두벌식 규칙 위반이면 실패, 아니면 기본 조합.
+fn compose_2bul(base: &mut BaseHangulComposer) -> bool {
+    if base.jamo_queue().is_empty() {
+        base.clear();
+        return true;
+    }
+    if check_2bul_violation(base).is_some() {
+        return false;
+    }
+    base.compose_korean()
 }
 
 impl HangulComposer for HangulComposer2Bul {
@@ -153,33 +234,26 @@ impl HangulComposer for HangulComposer2Bul {
             return None;
         }
 
+        // 0. 홀로 남은 종성 + 초성 조합 → 종성을 초성으로
+        self.lone_jong_to_cho_before(jamo);
+
         // 1. 초성+중성 상태에서 초성 → 종성 변환
-        if let Some(result) = self.handle_cho_after_jung(jamo) {
-            return result;
+        if let Some(result) = self.handle_cho_after_jung(jamo, JamoMeta::default()) {
+            return self.forget_lone_jong_if_split(result);
         }
 
         // 2. 도깨비불 현상 처리
         if let Some(result) = self.handle_dokkaebi_effect(jamo) {
-            return result;
+            return self.forget_lone_jong_if_split(result);
         }
 
         // 3. 조합 규칙 검사를 포함한 자모 추가 (default meta — 두벌식은 룰 A 미적용 자판이므로
         //    모든 ㅗ/ㅜ가 결합 가능. press_key가 process_jamo_with_meta로 들어오면
         //    `add_jamo_with_meta` override가 받은 meta를 사용한다.)
-        self.base_composer
-            .add_jamo_with(jamo, JamoMeta::default(), |base| {
-                if base.jamo_queue().is_empty() {
-                    base.clear();
-                    return true;
-                }
-
-                // 2벌식 규칙 위반 검사
-                if check_2bul_violation(base).is_some() {
-                    return false;
-                }
-
-                base.compose_korean()
-            })
+        let completed = self
+            .base_composer
+            .add_jamo_with(jamo, JamoMeta::default(), compose_2bul);
+        self.forget_lone_jong_if_split(completed)
     }
 
     fn add_jamo_with_meta(&mut self, jamo: JamoEnum, meta: JamoMeta) -> Option<char> {
@@ -187,29 +261,25 @@ impl HangulComposer for HangulComposer2Bul {
             return None;
         }
 
-        // handle_cho_after_jung / handle_dokkaebi_effect는 default meta로 충분 —
-        // 두벌식 도깨비불은 종성→초성 자동 변환이며 키 출처와 무관.
-        if let Some(result) = self.handle_cho_after_jung(jamo) {
-            return result;
+        self.lone_jong_to_cho_before(jamo);
+
+        // 초성→종성 변환은 받은 meta 를 그대로 싣는다. 도깨비불은 옮겨 간 초성과 들어온 모음을
+        // default meta 로 다시 넣는다(기존 동작).
+        if let Some(result) = self.handle_cho_after_jung(jamo, meta) {
+            return self.forget_lone_jong_if_split(result);
         }
         if let Some(result) = self.handle_dokkaebi_effect(jamo) {
-            return result;
+            return self.forget_lone_jong_if_split(result);
         }
 
-        self.base_composer.add_jamo_with(jamo, meta, |base| {
-            if base.jamo_queue().is_empty() {
-                base.clear();
-                return true;
-            }
-            if check_2bul_violation(base).is_some() {
-                return false;
-            }
-            base.compose_korean()
-        })
+        let completed = self.base_composer.add_jamo_with(jamo, meta, compose_2bul);
+        self.forget_lone_jong_if_split(completed)
     }
 
     fn remove_jamo(&mut self) -> Option<JamoEnum> {
-        self.base_composer.remove_jamo()
+        let removed = self.base_composer.remove_jamo();
+        self.restore_lone_jong_after_remove();
+        removed
     }
 
     fn compose_korean(&mut self) -> bool {
@@ -226,6 +296,7 @@ impl HangulComposer for HangulComposer2Bul {
     }
 
     fn force_compose_korean(&mut self) -> Option<char> {
+        self.lone_jong_cho = None;
         self.base_composer.force_compose_korean()
     }
 
@@ -250,6 +321,7 @@ impl HangulComposer for HangulComposer2Bul {
     }
 
     fn clear_jamo(&mut self) {
+        self.lone_jong_cho = None;
         self.base_composer.clear_jamo()
     }
 
@@ -310,6 +382,7 @@ impl HangulComposer for HangulComposer2Bul {
     }
 
     fn clear_queues_synced(&mut self) {
+        self.lone_jong_cho = None;
         self.base_composer.clear_queues_synced()
     }
 }
