@@ -352,26 +352,7 @@ impl HangulInputContext {
         // ── chord inject 모드 ──────────────────────────────────────────────
         if !self.chord_input_order.is_empty() {
             // 종성 → 중성 → 초성 순으로 가장 뒤쪽 자모 1개를 제거.
-            let pos = self
-                .chord_input_order
-                .iter()
-                .rposition(|j| matches!(j, JamoEnum::Jong(_)))
-                .or_else(|| {
-                    self.chord_input_order
-                        .iter()
-                        .rposition(|j| matches!(j, JamoEnum::Jung(_)))
-                })
-                .or_else(|| {
-                    self.chord_input_order
-                        .iter()
-                        .rposition(|j| matches!(j, JamoEnum::Cho(_)))
-                });
-            if let Some(idx) = pos {
-                self.chord_input_order.remove(idx);
-            } else {
-                // 알 수 없는 자모 종류만 남은 이상 상태 — 안전하게 마지막 1개 제거.
-                self.chord_input_order.pop();
-            }
+            Self::chord_order_pop(&mut self.chord_input_order);
             if self.chord_input_order.is_empty() {
                 // 자모 전부 제거 → preedit 비움
                 self.composer.clear_queues_synced();
@@ -379,41 +360,47 @@ impl HangulInputContext {
                 self.preedit.clear();
                 return true;
             }
-            // 남은 자모로 chord_compose 재실행
-            let remaining = self.chord_input_order.clone();
+            // 남은 자모로 chord_compose 재실행. 남은 자모만으로 음절이 안 되면(예: 핥 의 ᇂ 를
+            // 지워 ᆯ+ᆮ 만 남음 — 결합표에 없는 중간 단계) 같은 우선순위로 한 개씩 더 지워
+            // 음절이 되는 데까지 줄인다. 조합 전체가 사라지는 것을 막는다.
             let combined_jamo = self.composer.get_combined_jamo().clone();
-            let entries: Vec<ChordEntry> = remaining
-                .iter()
-                .enumerate()
-                .map(|(i, j)| ChordEntry {
-                    kind: ChordEntryKind::Jamo(*j),
-                    input_order: i as u8,
-                    meta: JamoMeta::default(),
-                })
-                .collect();
-            let result = compose_chord(&entries, &combined_jamo);
-            // inject_to_preedit=true면 재inject (비자모·fallback 없음 보장)
-            if result.inject_to_preedit && result.non_jamos.is_empty() {
-                self.composer.clear_queues_synced();
-                self.composer.clear_jamo();
-                let default_meta = JamoMeta::default();
-                if let Some(c) = result.cho {
-                    self.composer.push_back_synced(JamoEnum::Cho(c), default_meta);
+            loop {
+                let entries: Vec<ChordEntry> = self
+                    .chord_input_order
+                    .iter()
+                    .enumerate()
+                    .map(|(i, j)| ChordEntry {
+                        kind: ChordEntryKind::Jamo(*j),
+                        input_order: i as u8,
+                        meta: JamoMeta::default(),
+                    })
+                    .collect();
+                let result = compose_chord(&entries, &combined_jamo);
+                let valid = !(result.jong.is_some() && result.jung.is_none());
+                if result.inject_to_preedit && result.non_jamos.is_empty() && valid {
+                    self.composer.clear_queues_synced();
+                    self.composer.clear_jamo();
+                    let default_meta = JamoMeta::default();
+                    if let Some(c) = result.cho {
+                        self.composer.push_back_synced(JamoEnum::Cho(c), default_meta);
+                    }
+                    if let Some(j) = result.jung {
+                        self.composer.push_back_synced(JamoEnum::Jung(j), default_meta);
+                    }
+                    if let Some(jo) = result.jong {
+                        self.composer.push_back_synced(JamoEnum::Jong(jo), default_meta);
+                    }
+                    self.composer.compose_korean();
+                    self.update_preedit();
+                    break;
                 }
-                if let Some(j) = result.jung {
-                    self.composer.push_back_synced(JamoEnum::Jung(j), default_meta);
+                Self::chord_order_pop(&mut self.chord_input_order);
+                if self.chord_input_order.is_empty() {
+                    self.composer.clear_queues_synced();
+                    self.composer.clear_jamo();
+                    self.preedit.clear();
+                    break;
                 }
-                if let Some(jo) = result.jong {
-                    self.composer.push_back_synced(JamoEnum::Jong(jo), default_meta);
-                }
-                self.composer.compose_korean();
-                self.update_preedit();
-            } else {
-                // 재합성 실패(조합 안 되는 자모 조합 등) → preedit 비움
-                self.chord_input_order.clear();
-                self.composer.clear_queues_synced();
-                self.composer.clear_jamo();
-                self.preedit.clear();
             }
             return true;
         }
@@ -705,6 +692,50 @@ impl HangulInputContext {
         // compose_korean() 으로 current_korean_char 갱신 → update_preedit() 로 preedit 설정.
         self.composer.compose_korean();
         self.update_preedit();
+    }
+
+    /// chord 입력 순서에서 종성 → 중성 → 초성 우선으로 가장 뒤쪽 자모 1개를 지운다.
+    fn chord_order_pop(order: &mut Vec<JamoEnum>) {
+        let pos = order
+            .iter()
+            .rposition(|j| matches!(j, JamoEnum::Jong(_)))
+            .or_else(|| order.iter().rposition(|j| matches!(j, JamoEnum::Jung(_))))
+            .or_else(|| order.iter().rposition(|j| matches!(j, JamoEnum::Cho(_))));
+        match pos {
+            Some(idx) => {
+                order.remove(idx);
+            }
+            // 알 수 없는 자모 종류만 남은 이상 상태 — 안전하게 마지막 1개 제거.
+            None => {
+                order.pop();
+            }
+        }
+    }
+
+    /// 모아치기 병합 기준 — 지금 조합 중인 한 음절의 (초성, 중성, 종성, 입력 순서 자모).
+    ///
+    /// preedit 이 정확히 한 글자일 때만 돌려준다(홀로 자모가 둘 이상 늘어선 상태·단어 모드
+    /// 누적은 병합 대상이 아니다). 입력 순서는 chord inject 상태면 `chord_input_order`,
+    /// 풀어쓰기 상태면 composer 큐를 그대로 쓴다(Backspace 재구성용).
+    #[allow(clippy::type_complexity)]
+    pub fn chord_base_parts(
+        &mut self,
+    ) -> Option<(Option<Cho>, Option<Jung>, Option<Jong>, Vec<JamoEnum>)> {
+        if !self.word_buffer.is_empty() || self.preedit.chars().count() != 1 {
+            return None;
+        }
+        let cho = self.composer.get_current_cho();
+        let jung = self.composer.get_current_jung();
+        let jong = self.composer.get_current_jong();
+        if cho.is_none() && jung.is_none() && jong.is_none() {
+            return None;
+        }
+        let order = if self.chord_input_order.is_empty() {
+            self.composer.jamo_queue().iter().copied().collect()
+        } else {
+            self.chord_input_order.clone()
+        };
+        Some((cho, jung, jong, order))
     }
 
     /// 현재 자모 조합 테이블을 반환합니다 (chord_compose 에 전달용).

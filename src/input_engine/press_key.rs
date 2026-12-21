@@ -10,9 +10,53 @@ use crate::input_engine::chord_compose::{ChordEntryKind, ChordResult};
 use crate::input_engine::chord_compose::compose_chord;
 use super::types::{AtfHotkey, AutoEnglishTrigger, InputResult};
 use crate::config::{Config, InputCategory};
-use crate::hangul::jamo::JamoEnum;
+use crate::hangul::jamo::{Cho, JamoEnum, Jong, Jung};
 use crate::keycode::{KeyCode, ModifierState};
 use crate::unim_log;
+
+/// 모아치기 병합 기준 음절: (초성, 중성, 종성, 입력 순서 자모).
+pub(crate) type ChordBase = (Option<Cho>, Option<Jung>, Option<Jong>, Vec<JamoEnum>);
+
+/// chord 결과를 앞 음절에 합칠 수 있으면 합친 (초성, 중성, 종성) 을 돌려준다.
+///
+/// 세벌식 풀어쓰기의 "빈 자리 채우기"를 chord 에도 적용한다 — 앞 음절에 아직 없는
+/// 뒤쪽 영역만 chord 가 채울 때 한 음절로 본다.
+/// - 앞 음절 = 초성만: chord 에 초성이 없고 중성이 있으면 (앞 초성, chord 중성, chord 종성)
+/// - 앞 음절 = 초성+중성(종성 없음): chord 가 종성만이면 (앞 초성, 앞 중성, chord 종성)
+/// - 그 밖(앞 음절에 종성이 있음, 초성이 없음, chord 에 초성이 있음)은 합치지 않는다.
+fn chord_merge(
+    base: &ChordBase,
+    cho: Option<Cho>,
+    jung: Option<Jung>,
+    jong: Option<Jong>,
+) -> Option<(Option<Cho>, Option<Jung>, Option<Jong>)> {
+    let (b_cho, b_jung, b_jong, _) = base;
+    if b_cho.is_none() || b_jong.is_some() || cho.is_some() {
+        return None;
+    }
+    match b_jung {
+        None if jung.is_some() => Some((*b_cho, jung, jong)),
+        Some(_) if jung.is_none() && jong.is_some() => Some((*b_cho, *b_jung, jong)),
+        _ => None,
+    }
+}
+
+/// 자모를 호환 자모 글자로 (Case C fallback 용).
+fn compat_char(j: &JamoEnum) -> Option<char> {
+    use crate::hangul::jamo::Jamo;
+    match j {
+        JamoEnum::Cho(c) => Some(Jamo::get_unicode_compat(c)),
+        JamoEnum::Jung(c) => Some(Jamo::get_unicode_compat(c)),
+        JamoEnum::Jong(c) => Some(Jamo::get_unicode_compat(c)),
+        _ => None,
+    }
+}
+
+/// 중성 없이 종성이 있는 chord 결과는 그 자체로 음절이 되지 못한다(주입하면 preedit 이
+/// 비어 자모가 사라진다).
+fn chord_syllable_valid(r: &ChordResult) -> bool {
+    !(r.jong.is_some() && r.jung.is_none())
+}
 
 /// ATF 토글 핫키 오토리핏 디바운스 창.
 ///
@@ -404,6 +448,8 @@ impl InputEngine {
             // 앱으로 반드시 전달돼야 함). char 커밋도 하지 않는다 — 조합 중이면
             // 직전 preedit 만 flush(committed_passthrough), idle 이면 not_consumed.
             if self.match_auto_english_trigger(keycode, modifier).is_some() {
+                // 대기 중인 모아치기 chord 도 같이 확정한다(남겨 두면 idle 타이머가 나중에 흘린다).
+                self.finalize_chord_buffer();
                 let was_composing = self.korean_context.is_composing();
                 if was_composing {
                     self.flush_preedit();
@@ -428,6 +474,7 @@ impl InputEngine {
             // 순서는 Enter·Home 등과 같은 `committed_passthrough` 경로가 프런트별로
             // 이미 보장한다(GNOME 확장은 미소비+커밋 키를 한 회차 미루고, XIM 은 XTest
             // 재주입). UNIM 자신의 단축키(음성·한자·토글·ATF)는 이 앞에서 소비된다.
+            self.finalize_chord_buffer();
             if self.korean_context.is_composing() {
                 self.flush_preedit();
                 return InputResult::committed_passthrough();
@@ -526,6 +573,7 @@ impl InputEngine {
             if matches!(keycode, KeyCode::Space | KeyCode::Enter | KeyCode::Tab | KeyCode::Escape) {
                 self.frame_boundary = true;
             }
+            self.finalize_chord_buffer();
             let was_composing = self.korean_context.is_composing();
             if was_composing {
                 self.flush_preedit();
@@ -619,7 +667,7 @@ impl InputEngine {
         if keycode == KeyCode::Escape {
             self.frame_boundary = true;
             // chord 버퍼 폐기 (Escape는 입력 취소 의미)
-            self.chord_buffer.clear();
+            self.clear_chord_state();
             if self.korean_context.is_composing() {
                 self.flush_preedit();
                 unim_log!("ENGINE", "Escape -> 조합 커밋 후 키 통과");
@@ -764,11 +812,7 @@ impl InputEngine {
                                     } else {
                                         // MAX flush: buffer 가 비었고 entries 는 이전 + 현재 자모 전체.
                                         // preview 흔적을 정확히 되돌린 뒤 전체 재적용.
-                                        if prev_was_atomic {
-                                            self.korean_context.clear_composing();
-                                        } else {
-                                            self.korean_context.pop_last_jamo();
-                                        }
+                                        self.undo_chord_preview(prev_was_atomic);
                                         self.apply_chord_entries(entries);
                                     }
                                 } else {
@@ -856,11 +900,7 @@ impl InputEngine {
                                 // flush_preedit + commit 처리. 직전 preview 컴포저 상태 그대로 둠.
                             } else {
                                 // MAX flush — 정확한 undo 후 전체 재적용
-                                if prev_was_atomic {
-                                    self.korean_context.clear_composing();
-                                } else {
-                                    self.korean_context.pop_last_jamo();
-                                }
+                                self.undo_chord_preview(prev_was_atomic);
                                 self.apply_chord_entries(entries);
                             }
                         } else {
@@ -1447,14 +1487,21 @@ impl InputEngine {
         if entries.len() == 1 {
             // 단일 키 chord — sequential 결합 경로.
             // 직전 컴포저 상태(이전 chord 결과 또는 sequential 누적)와 그대로 결합.
+            // 새 chord 의 첫 키이므로 직전 chord 의 병합 기준은 더 쓰지 않는다.
+            self.chord_merge_base = None;
             let entry = &entries[0];
             match entry.kind {
                 ChordEntryKind::Jamo(jamo) => {
+                    // 이 키가 앞 자모와 결합하면(양방향 역순 결합 등) 큐의 마지막 자모가 결합 자모로
+                    // 바뀌어 pop 으로는 되돌릴 수 없다 — 키 전 음절을 기억해 두고 되돌릴 때 복원한다.
+                    let pre = self.korean_context.chord_base_parts();
                     self.korean_context.process_jamo_with_meta(jamo, entry.meta);
                     let committed = self.korean_context.get_committed();
                     if !committed.is_empty() {
                         self.commit_buffer.push_str(committed);
                         self.korean_context.clear_committed();
+                    } else {
+                        self.chord_merge_base = pre;
                     }
                     self.chord_buffer.mark_preview_injected(true);
                     self.chord_buffer.mark_preview_atomic(false);
@@ -1471,40 +1518,68 @@ impl InputEngine {
             // 다중 키 chord — atomic 모아쓰기 경로.
             let combined_jamo = self.korean_context.get_combined_jamo();
             let result = compose_chord(&entries, combined_jamo);
-            let case_a = result.inject_to_preedit && result.non_jamos.is_empty();
+            let reducible = result.inject_to_preedit && result.non_jamos.is_empty();
 
-            if case_a {
-                if was_preview_active && !was_atomic {
-                    // sequential→atomic 전이: 직전 sequential 자모 1개를 되돌리고 prior commit.
-                    self.korean_context.pop_last_jamo();
-                }
-                if !was_atomic {
-                    // sequential→atomic 또는 첫 atomic 진입 — prior 조합을 commit.
-                    // (atomic→atomic mid-chord 갱신은 inject_chord_syllable 이 자체적으로 큐를 재구성)
-                    self.flush_preedit();
-                }
-                self.korean_context.inject_chord_syllable(
-                    result.cho,
-                    result.jung,
-                    result.jong,
-                    result.input_order_jamos,
-                );
-                self.chord_buffer.mark_preview_injected(true);
-                self.chord_buffer.mark_preview_atomic(true);
-            } else if was_preview_active {
-                // Case A → B/C 전이: 직전 preview 폐기.
-                if was_atomic {
-                    self.korean_context.clear_composing();
-                } else {
-                    // sequential 상태에서 결합 실패 — 추가된 자모 1개만 되돌림.
-                    self.korean_context.pop_last_jamo();
-                }
-                self.chord_buffer.mark_preview_injected(false);
-                self.chord_buffer.mark_preview_atomic(false);
+            // 1) 직전 preview 를 되돌려 composer 를 이 chord 시작 전 상태로 맞춘다.
+            if was_preview_active {
+                self.undo_chord_preview(was_atomic);
             }
+            // 2) 앞 음절과 병합 / 단독 주입 / (B·C) 만료 때 처리.
+            let injected = reducible && self.chord_inject_atomic(&result);
+            self.chord_buffer.mark_preview_injected(injected);
+            self.chord_buffer.mark_preview_atomic(injected);
         }
 
         self.update_preedit_cache();
+    }
+
+    /// 직전 chord preview 를 되돌린다.
+    /// - atomic preview: composer 를 비우고, 앞 음절과 병합돼 있었다면 그 음절을 복원.
+    /// - sequential preview: 키 전 음절을 기억했으면 복원, 아니면(빈 조합에서 시작했거나 그 키가
+    ///   앞 글자를 확정시킨 경우) 마지막으로 더한 자모 1개만 되돌림.
+    pub(super) fn undo_chord_preview(&mut self, was_atomic: bool) {
+        if was_atomic {
+            self.korean_context.clear_composing();
+            if let Some((c, j, o, order)) = self.chord_merge_base.take() {
+                self.korean_context.inject_chord_syllable(c, j, o, order);
+            }
+        } else if let Some((c, j, o, order)) = self.chord_merge_base.take() {
+            // 단일 키 preview 전 음절 복원 (pop 은 결합 자모를 통째로 지운다).
+            self.korean_context.clear_composing();
+            self.korean_context.inject_chord_syllable(c, j, o, order);
+        } else {
+            self.korean_context.pop_last_jamo();
+        }
+    }
+
+    /// 축약에 성공한(비자모 없는) chord 를 주입한다. composer 는 chord 시작 전 상태여야 한다.
+    ///
+    /// 앞 음절에 합칠 수 있으면 합쳐서(병합 기준 보관), 그렇지 않고 혼자 음절이 되면 앞 조합을
+    /// 확정한 뒤 단독으로 주입한다. 둘 다 아니면(예: 초성+종성뿐) 아무것도 하지 않고 `false`
+    /// — 호출자가 만료 때 풀어쓰기로 처리한다.
+    pub(super) fn chord_inject_atomic(&mut self, result: &ChordResult) -> bool {
+        self.chord_merge_base = None;
+        if let Some(base) = self.korean_context.chord_base_parts() {
+            if let Some((c, j, o)) = chord_merge(&base, result.cho, result.jung, result.jong) {
+                let mut order = base.3.clone();
+                order.extend(result.input_order_jamos.iter().copied());
+                self.korean_context.clear_composing();
+                self.korean_context.inject_chord_syllable(c, j, o, order);
+                self.chord_merge_base = Some(base);
+                return true;
+            }
+        }
+        if !chord_syllable_valid(result) {
+            return false;
+        }
+        self.flush_preedit();
+        self.korean_context.inject_chord_syllable(
+            result.cho,
+            result.jung,
+            result.jong,
+            result.input_order_jamos.clone(),
+        );
+        true
     }
 
     /// chord 버퍼를 강제 비우고, preview 가 이미 inject 된 상태면 중복 처리 회피.
@@ -1517,6 +1592,7 @@ impl InputEngine {
         let Some(entries) = self.chord_buffer.force_flush() else {
             return;
         };
+        self.chord_merge_base = None;
         if !preview_was_injected {
             self.apply_chord_entries(entries);
         }
@@ -1562,7 +1638,11 @@ impl InputEngine {
             // → composer inline retry 가 시간차 결합 시도, 결과는 preedit 으로 유지.
             // (사용자 결정: chord_window 만료 = preedit 갱신만, commit 안 함.
             //  단 Case A 는 inject_chord_syllable, Case C 는 비자모 강제 종결 그대로.)
-            if !result.inject_to_preedit && result.non_jamos.is_empty() {
+            let reducible = result.inject_to_preedit && result.non_jamos.is_empty();
+            if reducible && self.chord_inject_atomic(&result) {
+                // 병합 또는 단독 주입 완료.
+            } else if result.non_jamos.is_empty() {
+                // Case B (축약 실패, 또는 축약은 됐지만 혼자 음절이 못 되는 초성+종성 등):
                 let mut sorted = entries.clone();
                 sorted.sort_by_key(|e| e.input_order);
                 for entry in &sorted {
@@ -1611,7 +1691,7 @@ impl InputEngine {
         } else {
             // Case C: 비자모 포함 → 자모 부분 처리 후 비자모 commit
             self.flush_preedit();
-            if result.inject_to_preedit {
+            if result.inject_to_preedit && chord_syllable_valid(&result) {
                 // 자모 결합 성공 — syllable 을 inject 한 뒤 즉시 flush (commit 로 변환).
                 // Case C 는 즉시 commit 되므로 input_order 추적 불필요 (빈 Vec 전달).
                 self.korean_context.inject_chord_syllable(
@@ -1621,10 +1701,18 @@ impl InputEngine {
                     Vec::new(),
                 );
                 self.flush_preedit();
-            } else {
+            } else if !result.fallback_jamos.is_empty() {
                 // 자모 결합 실패 — 호환자모 commit
                 for c in &result.fallback_jamos {
                     self.commit_buffer.push(*c);
+                }
+            } else {
+                // 영역 축약은 됐지만 음절이 못 됨(초성+종성 등) — fallback 이 비어 있으므로
+                // 입력 순서대로 호환자모를 낸다(자모 유실 방지).
+                for j in &result.input_order_jamos {
+                    if let Some(c) = compat_char(j) {
+                        self.commit_buffer.push(c);
+                    }
                 }
             }
             // 비자모 commit (입력 순서 보존)

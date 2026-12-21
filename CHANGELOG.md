@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Fixed
 
+- Ahnmatae layout chord input (with the chord window on): a chord holding only an initial and a final consonant at a window boundary no longer vanishes from the screen (e.g. fast overlapped `안녕` gave `아ㅕㅇ`), and a syllable split as [initial] then [medial+final], or [initial+medial] then [final], now merges into the previous syllable instead of scattering jamo at normal typing speed (`한글` gave `ㅎㅏㄴㄱㅡㄹ`). Also fixed: jamo dropped from chords mixed with non-jamo keys or right after a reversed bidirectional combination, ⌫ after a three-key final cluster (ㄾ etc.) erasing the whole syllable, and a pending chord left behind (to be flushed later) on entering a password field, input-category sync, auto-English switch or shortcuts
 - The settings app, keymap studio, and typing practice no longer abort at startup with an `accesskit_unix` panic when the accessibility (AT-SPI) bus socket is missing. They start without the accessibility connection.
 
 ### Fixed
