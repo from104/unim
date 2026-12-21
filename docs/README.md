@@ -65,4 +65,4 @@
 
 | 경로 | 겹치는 곳 |
 |---|---|
-| [`branding/`](branding/) | 로고 인상 기록 1건 |
+| [`branding/`](branding/) | 로고 인상 기록 1건 · [디자인 토큰](branding/design-tokens.md) (세 앱 공통 색·글꼴·간격) |

@@ -16,7 +16,8 @@ def load(p):
     return d
 ko=load('locales/ko.yml'); en=load('locales/en.yml')
 rev={}
-for k,v in ko.items():
+# 같은 한국어가 여러 키에 있으면 화면 문구(ui_ 등)를 먼저 따른다. change_ 키는 문장 중간에 쓰는 말이라 뒤로 미룬다.
+for k,v in sorted(ko.items(), key=lambda kv: kv[0].startswith('change_')):
     if k in en: rev.setdefault(v,en[k])
 manual=dict(l.split('\t') for l in open(sys.argv[1],encoding='utf-8').read().splitlines() if '\t' in l) if len(sys.argv)>1 else {}
 strs=[]
@@ -25,9 +26,14 @@ for f in sorted(glob.glob('ui/*.slint')):
     for line in open(f,encoding='utf-8'):
         m=re.match(r'^(?:export\s+)?(?:component|global)\s+([A-Za-z0-9_-]+)',line)
         if m: comp=m.group(1)
-        for m in re.finditer(r'@tr\("((?:[^"\\]|\\.)*)"(?:\s*=>\s*"((?:[^"\\]|\\.)*)")?\)',line):
+        n_tr=line.count('@tr(')
+        n_hit=0
+        for m in re.finditer(r'@tr\("((?:[^"\\]|\\.)*)"(?:\s*=>\s*"((?:[^"\\]|\\.)*)")?(?:\s*,[^)]*)?\)',line):
             key=(comp,m.group(1)) if m.group(2) is None else (m.group(1),m.group(2))
+            n_hit+=1
             if key not in strs: strs.append(key)
+        if n_hit!=n_tr:
+            sys.exit(f'{f}: @tr 를 못 읽은 줄(여러 줄·복수형·중첩 @tr 은 지원하지 않는다): {line.strip()[:80]}')
 out=['msgid ""','msgstr ""','"Project-Id-Version: unim-keymap-studio\\n"','"POT-Creation-Date: 2026-12-15 00:00+0900\\n"','"PO-Revision-Date: 2026-12-15 00:00+0900\\n"','"Last-Translator: UNIM\\n"','"Language-Team: English\\n"','"Language: en\\n"','"MIME-Version: 1.0\\n"','"Content-Type: text/plain; charset=UTF-8\\n"','"Content-Transfer-Encoding: 8bit\\n"','"Plural-Forms: nplurals=2; plural=(n != 1);\\n"','']
 miss=[]
 esc=lambda x:x.replace('\\','\\\\').replace('"','\\"')

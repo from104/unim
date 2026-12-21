@@ -1,7 +1,8 @@
 // 자판 탭의 106키 보드. 키 배치·라벨은 Rust(keyboard.rs)가 채운다.
 // 격자 전체가 탭 정지 하나다: 방향키로 칸을 옮기고 Enter/Space 로 편집한다.
+// 키캡은 2×2 격자: 왼쪽 위·아래는 영문(Shift/기본), 오른쪽 위·아래는 한글(또는 편집 중인 영문 자판).
 
-import { Palette } from "std-widgets.slint";
+import { Theme } from "../../unim-gui-common/ui/theme.slint";
 import { Tokens } from "widgets.slint";
 
 export struct KeyCap {
@@ -15,6 +16,9 @@ export struct KeyCap {
     eng-lower: string,
     han-upper: string,
     han-lower: string,
+    // 오른쪽 글자의 분류: 0 없음, 1 초성, 2 중성, 3 종성, 4 영문, 5 숫자·기호.
+    han-upper-role: int,
+    han-lower-role: int,
     // 글자키의 논리 좌표. 특수키는 -1.
     row: int,
     col: int,
@@ -23,22 +27,37 @@ export struct KeyCap {
 
 export component KeyboardView inherits Rectangle {
     in property <[KeyCap]> keys;
-    // 영문 라벨 글꼴. 한글 글꼴은 `\` 를 원화 기호로 그리므로 고정폭 글꼴을 따로 쓴다.
-    in property <string> mono-font: "monospace";
+    // 영문 자판 편집이면 왼쪽(물리 키)을 흐리게, 오른쪽(편집 중인 글자)을 강조한다.
+    in property <bool> english-edit: false;
     in property <length> board-width;
     in property <length> board-height;
+    // Rust 가 만든 키 좌표의 기준 크기. 칸 사이 간격(5)은 크기와 무관하게 유지한 채 늘이고 줄인다.
+    in property <length> base-width: 690px;
+    in property <length> base-height: 270px;
+    in property <length> key-gap: 5px;
     in property <int> sel-row: -1;
     in property <int> sel-col: -1;
     in property <int> focus-row: 1;
     in property <int> focus-col: 0;
     callback activated(int, int);
     callback move(int, int);
-    // 값이 바뀔 때마다 보드에 포커스를 준다(대화상자를 닫은 뒤).
+    // 값이 바뀔 때마다 보드에 포커스를 준다(편집 칸을 나온 뒤).
     in property <int> focus-request;
     changed focus-request => { fs.focus(); }
     // 탭을 열 때 보드가 포커스를 잡아 방향키가 바로 먹게 한다.
     in property <bool> auto-focus;
     init => { if root.auto-focus { fs.focus(); } }
+
+    property <float> sx: root.board-width / root.base-width;
+    property <float> sy: root.board-height / root.base-height;
+
+    function role-color(r: int) -> color {
+        r == 1 ? Theme.cat-cho
+            : r == 2 ? Theme.cat-jung
+            : r == 3 ? Theme.cat-jong
+            : r == 4 ? Theme.cat-en
+            : Theme.cat-sym
+    }
 
     width: root.board-width;
     height: root.board-height;
@@ -61,20 +80,18 @@ export component KeyboardView inherits Rectangle {
         property <bool> letter: k.row >= 0;
         property <bool> selected: self.letter && k.row == root.sel-row && k.col == root.sel-col;
         property <bool> focused: self.letter && fs.has-focus && k.row == root.focus-row && k.col == root.focus-col;
-        x: k.x;
-        y: k.y;
-        width: k.w;
-        height: k.h;
-        border-radius: 7px;
-        background: self.selected ? Palette.accent-background.with-alpha(0.30)
-            : (self.letter && ta.has-hover) ? Palette.accent-background.with-alpha(0.12)
-            : Palette.control-background;
-        border-width: (self.selected || self.focused) ? 2px : 1px;
-        border-color: (self.selected || self.focused || (self.letter && ta.has-hover))
-            ? Palette.accent-background : Palette.border;
-        drop-shadow-blur: Tokens.is-dark ? 0px : 2px;
-        drop-shadow-offset-y: 1px;
-        drop-shadow-color: #00000020;
+        x: (k.x - root.key-gap / 2) * root.sx + root.key-gap / 2;
+        y: (k.y - root.key-gap / 2) * root.sy + root.key-gap / 2;
+        width: (k.w + root.key-gap) * root.sx - root.key-gap;
+        height: (k.h + root.key-gap) * root.sy - root.key-gap;
+        border-radius: Theme.kbd-key-radius;
+        background: self.selected ? Theme.accent-soft
+            : (self.letter && ta.has-hover) ? Theme.raised
+            : self.letter ? Theme.key : Theme.key-mod;
+        border-width: self.selected ? Theme.focus-width : 1px;
+        border-color: self.selected ? Theme.accent
+            : (self.focused || (self.letter && ta.has-hover)) ? Theme.accent.with-alpha(0.7)
+            : Theme.key-line;
         accessible-role: button;
         accessible-enabled: self.letter;
         accessible-label: k.a11y;
@@ -82,61 +99,89 @@ export component KeyboardView inherits Rectangle {
             if self.letter { root.activated(k.row, k.col); }
         }
 
-        // 포커스 고리.
-        if self.focused: Rectangle {
+        // 선택 고리(3px) / 포커스 고리.
+        if cell.selected || cell.focused: Rectangle {
             x: -3px;
             y: -3px;
             width: parent.width + 6px;
             height: parent.height + 6px;
-            border-radius: 9px;
-            border-width: 2px;
-            border-color: Palette.accent-background.with-alpha(0.5);
+            border-radius: Theme.kbd-key-radius + 3px;
+            border-width: 3px;
+            border-color: cell.selected ? Theme.accent.with-alpha(0.25) : Theme.accent.with-alpha(0.5);
         }
 
         if !cell.letter: Text {
             text: k.special;
-            font-size: 12px;
-            font-weight: 600;
-            color: Palette.foreground.with-alpha(0.7);
+            font-size: Theme.text-micro;
+            font-weight: 500;
+            color: Theme.text-dim;
             horizontal-alignment: center;
             vertical-alignment: center;
         }
 
         if cell.letter: Rectangle {
+            // 키캡 안쪽(테두리 1px 안)을 가로·세로 절반씩 네 칸으로 나누고, 각 글자를 그 칸의 한가운데에 둔다.
             // 좌상 영문 upper / 좌하 영문 lower / 우상 한글 upper / 우하 한글 lower.
+            property <length> qw: (self.width - 2px) / 2;
+            property <length> qh: (self.height - 2px) / 2;
             Text {
-                x: 5px;
-                y: 3px;
+                x: 1px;
+                y: 1px;
+                width: parent.qw;
+                height: parent.qh;
+                horizontal-alignment: center;
+                vertical-alignment: center;
                 text: k.eng-upper;
-                font-size: 12px;
-                font-weight: 500;
-                font-family: root.mono-font;
-                color: Palette.foreground.with-alpha(0.55);
+                font-size: Theme.text-micro;
+                font-family: Tokens.mono;
+                color: Theme.text-dim;
             }
             Text {
-                x: 5px;
-                y: parent.height - self.height - 3px;
+                x: 1px;
+                y: 1px + parent.qh;
+                width: parent.qw;
+                height: parent.qh;
+                horizontal-alignment: center;
+                vertical-alignment: center;
                 text: k.eng-lower;
-                font-size: 14px;
-                font-weight: 700;
-                font-family: root.mono-font;
-                color: Palette.foreground;
+                font-size: 15px;
+                font-weight: root.english-edit ? 400 : 600;
+                font-family: Tokens.mono;
+                color: root.english-edit ? Theme.text-dim : Theme.text;
             }
             Text {
-                x: parent.width - self.width - 5px;
-                y: 3px;
+                x: 1px + parent.qw;
+                y: 1px;
+                width: parent.qw;
+                height: parent.qh;
+                horizontal-alignment: center;
+                vertical-alignment: center;
                 text: k.han-upper;
                 font-size: 12px;
-                font-weight: 500;
-                color: Palette.accent-background.with-alpha(0.75);
+                font-family: root.english-edit ? Tokens.mono : "";
+                color: root.role-color(k.han-upper-role);
             }
             Text {
-                x: parent.width - self.width - 5px;
-                y: parent.height - self.height - 3px;
+                x: 1px + parent.qw;
+                y: 1px + parent.qh;
+                width: parent.qw;
+                height: parent.qh;
+                horizontal-alignment: center;
+                vertical-alignment: center;
                 text: k.han-lower;
-                font-size: 15px;
-                font-weight: 700;
-                color: Palette.accent-background;
+                font-size: 17px;
+                font-weight: 500;
+                font-family: root.english-edit ? Tokens.mono : "";
+                color: root.role-color(k.han-lower-role);
+            }
+            // 손가락 표시(f·j).
+            if k.row == 2 && (k.col == 3 || k.col == 6): Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: parent.height - self.height - 5px;
+                width: 10px;
+                height: 2px;
+                border-radius: 1px;
+                background: Theme.text-dim.with-alpha(0.6);
             }
         }
 
