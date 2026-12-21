@@ -61,7 +61,11 @@ impl TrayController {
             popup_tx: self.popup_tx.clone(),
             dbus_action_tx: self.dbus_action_tx.clone(),
         };
-        match tray.spawn() {
+        // 패널(StatusNotifierWatcher)보다 먼저 떠도 포기하지 않는다. 기본값(false)이면
+        // 로그인 때 autostart 가 패널보다 빠를 때 `ServiceUnknown` 으로 spawn 이 실패하고
+        // 다시 시도하지 않아 트레이가 끝까지 안 보였다(Xfce·KDE·sway 재현). true 면 그
+        // 오류를 `watcher_offline` 으로 돌리고, 패널이 뜨면 ksni 가 스스로 등록한다.
+        match tray.assume_sni_available(true).spawn() {
             Ok(h) => {
                 unim_log!("INDICATOR", "[TrayController] 트레이 시작됨");
                 *guard = Some(h);
@@ -159,9 +163,12 @@ impl ksni::Tray for UnimTray {
             .read()
             .map(|s| s.category)
             .unwrap_or(InputCategory::English);
+        // `-symbolic` 판을 쓴다: GTK 계열 패널(Xfce·waybar 등)은 이름의 `-symbolic` 을 보고
+        // 테마 글자색으로 다시 칠하고, KDE 는 SVG 안의 `ColorScheme-Text` 스타일로 칠한다.
+        // 흰색 고정인 `unim-korean.svg` 는 밝은 패널에서 보이지 않아 GNOME 확장 전용으로 둔다.
         match category {
-            InputCategory::Korean => "unim-korean".into(),
-            InputCategory::English => "unim-english".into(),
+            InputCategory::Korean => "unim-korean-symbolic".into(),
+            InputCategory::English => "unim-english-symbolic".into(),
         }
     }
 
@@ -212,54 +219,40 @@ impl ksni::Tray for UnimTray {
     }
 
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
+        let current_category = self
+            .state
+            .read()
+            .map(|s| s.category)
+            .unwrap_or(InputCategory::English);
         vec![
-            {
-                let current_category = self
-                    .state
-                    .read()
-                    .map(|s| s.category)
-                    .unwrap_or(InputCategory::English);
-                let label_body = t!("tray_menu_korean");
-                let korean_label = if current_category == InputCategory::Korean {
-                    format!("✓ {}", label_body)
-                } else {
-                    format!("   {}", label_body)
-                };
-                StandardItem {
-                    label: korean_label,
-                    activate: Box::new(|this: &mut Self| {
-                        unim_log!("INDICATOR", "메뉴 → 한국어 모드로 전환 요청");
-                        let _ = this.dbus_action_tx.try_send(GuiAction::SetGlobalMode(true));
-                    }),
-                    ..Default::default()
-                }
-            }
-            .into(),
-            {
-                let current_category = self
-                    .state
-                    .read()
-                    .map(|s| s.category)
-                    .unwrap_or(InputCategory::English);
-                let label_body = t!("tray_menu_english");
-                let english_label = if current_category == InputCategory::English {
-                    format!("✓ {}", label_body)
-                } else {
-                    format!("   {}", label_body)
-                };
-                StandardItem {
-                    label: english_label,
-                    activate: Box::new(|this: &mut Self| {
-                        unim_log!("INDICATOR", "메뉴 → 영어 모드로 전환 요청");
-                        let _ = this.dbus_action_tx.try_send(GuiAction::SetGlobalMode(false));
-                    }),
-                    ..Default::default()
-                }
+            // 한/영은 라디오 묶음으로 낸다. 예전처럼 라벨 앞에 "✓ "·공백을 붙여 맞추면
+            // 비례 글꼴에서 줄이 어긋나고(KDE 실측) 화면 읽기 프로그램도 선택 상태를 모른다.
+            RadioGroup {
+                selected: match current_category {
+                    InputCategory::Korean => 0,
+                    InputCategory::English => 1,
+                },
+                select: Box::new(|this: &mut Self, index| {
+                    let korean = index == 0;
+                    unim_log!("INDICATOR", "메뉴 → 모드 전환 요청: korean={}", korean);
+                    let _ = this.dbus_action_tx.try_send(GuiAction::SetGlobalMode(korean));
+                }),
+                options: vec![
+                    RadioItem {
+                        label: t!("tray_menu_korean").into(),
+                        ..Default::default()
+                    },
+                    RadioItem {
+                        label: t!("tray_menu_english").into(),
+                        ..Default::default()
+                    },
+                ],
             }
             .into(),
             ksni::MenuItem::Separator,
             StandardItem {
                 label: t!("tray_menu_settings").into(),
+                icon_name: "preferences-system".into(),
                 activate: Box::new(|_: &mut Self| {
                     open_settings();
                 }),

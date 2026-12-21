@@ -258,6 +258,7 @@ install-frontends:
 install-icons:
 	install -d $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps
 	install -m 644 data/icons/unim-korean.svg data/icons/unim-english.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
+	install -m 644 data/icons/unim-korean-symbolic.svg data/icons/unim-english-symbolic.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
 	install -m 644 data/icons/io.github.from104.unim.Indicator.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
 
 install-indicator:
@@ -338,6 +339,8 @@ uninstall-frontends:
 uninstall-icons:
 	rm -f $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/unim-korean.svg \
 	      $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/unim-english.svg \
+	      $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/unim-korean-symbolic.svg \
+	      $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/unim-english-symbolic.svg \
 	      $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/io.github.from104.unim.Settings.svg \
 	      $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/io.github.from104.unim.Indicator.svg
 

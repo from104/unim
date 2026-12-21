@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Fixed
 
+- Three tray icon problems on non-GNOME desktops (KDE, Xfce, sway, …): the icon never appeared when the indicator started before the panel (it now appears as soon as the panel is up); the fixed white icon was invisible on light panels (new tray icons `unim-korean-symbolic` and `unim-english-symbolic` follow the theme's text colour); the Korean/English marks in the menu were a "✓" character plus spaces and lined up badly (now radio items). The Settings item also gets an icon
 - The settings app, keymap studio, and typing practice no longer abort at startup with an `accesskit_unix` panic when the accessibility (AT-SPI) bus socket is missing. They start without the accessibility connection.
 
 ### Fixed
