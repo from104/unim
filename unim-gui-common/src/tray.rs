@@ -54,15 +54,27 @@ impl TrayController {
         }
     }
 
-    /// 트레이가 이미 떠 있으면 no-op.
+    /// 트레이를 띄운다. 이미 떠 있거나 gnome-shell 때문에 내린 상태면 no-op.
     ///
-    /// 주의: 내부적으로 `ksni::blocking::TrayMethods::spawn`이 자체 tokio runtime을
-    /// `block_on`하므로, 호출자가 이미 tokio runtime 컨텍스트(예: `rt.block_on(...)`) 안이면
-    /// "Cannot start a runtime from within a runtime" panic이 발생한다. 그런 경우
-    /// `Arc<TrayController>::spawn_start()`로 별도 OS 스레드에 위임하라.
+    /// ksni 의 blocking API 는 이 크레이트에서 `async-io` 백엔드로 돌므로 tokio 안에서
+    /// 불러도 panic 하지 않는다. 다만 D-Bus 왕복을 기다리며 **막으므로**, async 코드에서는
+    /// [`Self::start_async`] 처럼 블로킹 스레드로 넘겨 부른다.
     pub fn start(&self) {
         let mut guard = self.handle.lock().unwrap();
-        if guard.is_some() {
+        self.start_locked(&mut guard);
+    }
+
+    /// 트레이를 종료한다. 이미 꺼져 있으면 no-op. 막는 호출이다 — [`Self::start`] 참고.
+    pub fn stop(&self) {
+        let mut guard = self.handle.lock().unwrap();
+        self.stop_locked(&mut guard);
+    }
+
+    /// `handle` 잠금을 쥔 채로 띄운다. 숨김 여부도 잠금 안에서 다시 본다 —
+    /// 그래야 [`Self::ensure_registered`] 와 [`Self::spawn_stop`] 이 엇갈려도
+    /// 내린 트레이가 되살아나지 않는다.
+    fn start_locked(&self, guard: &mut Option<ksni::blocking::Handle<UnimTray>>) {
+        if guard.is_some() || self.suppressed.load(Ordering::SeqCst) {
             return;
         }
         let tray = UnimTray {
@@ -87,12 +99,7 @@ impl TrayController {
         }
     }
 
-    /// 트레이를 종료한다. 이미 꺼져 있으면 no-op.
-    ///
-    /// 주의: `ksni::blocking::Handle::shutdown` 역시 자체 tokio runtime을 사용하므로
-    /// tokio runtime 컨텍스트 안에서 직접 호출하면 panic. `spawn_stop()`을 사용하라.
-    pub fn stop(&self) {
-        let mut guard = self.handle.lock().unwrap();
+    fn stop_locked(&self, guard: &mut Option<ksni::blocking::Handle<UnimTray>>) {
         if let Some(h) = guard.take() {
             // 옛 연결이 실제로 닫힐 때까지 기다린다. 기다리지 않으면 곧이은 start() 의
             // 새 항목과 잠깐 겹쳐 아이콘이 둘 보이거나 깜빡일 수 있다.
@@ -101,24 +108,35 @@ impl TrayController {
         }
     }
 
-    /// `start()`를 별도 OS 스레드에서 실행하고 완료까지 대기한다.
-    ///
-    /// tokio runtime 안(`rt.block_on(async { ... })`)에서 호출해도 안전하다.
-    /// ksni가 내부적으로 자체 `current_thread` runtime을 만들어 `block_on`하기 때문에
-    /// runtime-in-runtime panic을 피하려면 이 메서드를 사용해야 한다.
-    /// 트레이를 보이라는 요청이므로 gnome-shell 때문에 내린 상태도 푼다.
+    /// 트레이를 보이라는 요청(gnome-shell 이 빠졌을 때 등). 숨김 상태를 풀고 띄운다.
+    /// 막는 호출이다 — 동기 코드용. async 코드에서는 [`Self::start_async`].
     pub fn spawn_start(self: &Arc<Self>) {
         self.suppressed.store(false, Ordering::SeqCst);
         let me = self.clone();
         let _ = thread::spawn(move || me.start()).join();
     }
 
-    /// `stop()`을 별도 OS 스레드에서 실행하고 완료까지 대기한다.
-    /// 트레이를 내리라는 요청이므로 [`Self::ensure_registered`] 도 되살리지 않는다.
+    /// 트레이를 내리라는 요청(gnome-shell 확장이 대신 표시할 때). 숨김 상태로 두므로
+    /// [`Self::ensure_registered`] 도 되살리지 않는다. 동기 코드용 — async 는 [`Self::stop_async`].
     pub fn spawn_stop(self: &Arc<Self>) {
         self.suppressed.store(true, Ordering::SeqCst);
         let me = self.clone();
         let _ = thread::spawn(move || me.stop()).join();
+    }
+
+    /// [`Self::spawn_start`] 의 async 판. 막는 일은 tokio 블로킹 스레드에서 해서,
+    /// 느린 패널을 기다리는 동안에도 같은 런타임의 D-Bus 감시(모드·팝업 시그널)가 멈추지 않는다.
+    pub async fn start_async(self: &Arc<Self>) {
+        self.suppressed.store(false, Ordering::SeqCst);
+        let me = self.clone();
+        let _ = tokio::task::spawn_blocking(move || me.start()).await;
+    }
+
+    /// [`Self::spawn_stop`] 의 async 판.
+    pub async fn stop_async(self: &Arc<Self>) {
+        self.suppressed.store(true, Ordering::SeqCst);
+        let me = self.clone();
+        let _ = tokio::task::spawn_blocking(move || me.stop()).await;
     }
 
     /// 패널(StatusNotifierWatcher)이 떠 있는데 트레이가 거기 등록돼 있지 않으면
@@ -128,25 +146,33 @@ impl TrayController {
     /// 구독하므로, 그 사이에 패널이 뜨면 시그널을 놓치고 다시 시도하지 않는다.
     /// `ServiceUnknown` 이 아닌 오류로 spawn 이 실패해도 마찬가지다.
     /// 그런 경우를 `dbus_client::watch_sni_watcher` 가 이 메서드로 메운다.
-    /// 별도 OS 스레드에서 돌므로 tokio runtime 안에서 불러도 된다.
-    pub fn ensure_registered(self: &Arc<Self>) {
+    ///
+    /// 내리고 다시 띄우는 일 전체를 `handle` 잠금 하나 안에서 해서, 그 사이에
+    /// `spawn_stop` 이 끼어들어도 그 stop 은 이 일이 끝난 뒤에 돈다.
+    ///
+    /// 알려진 한계: 등록 오류 뒤 패널 이름의 주인이 바로 바뀌면(옛 주인 → 새 주인)
+    /// ksni 0.3.5 는 다시 등록하면서도 `watcher_online` 을 부르지 않아 `offline` 이 남고,
+    /// 그러면 여기서 멀쩡한 트레이를 한 번 더 띄운다. 깜빡임 한 번으로 끝난다.
+    pub fn ensure_registered(&self) {
+        let mut guard = self.handle.lock().unwrap();
         if self.suppressed.load(Ordering::SeqCst) {
             return;
         }
-        let missing = !self.is_running() || self.offline.load(Ordering::SeqCst);
-        if !missing {
+        if guard.is_some() && !self.offline.load(Ordering::SeqCst) {
             return;
         }
         unim_log!(
             "INDICATOR",
             "[TrayController] 패널이 떠 있는데 트레이가 등록되지 않음 → 다시 띄움"
         );
+        self.stop_locked(&mut guard);
+        self.start_locked(&mut guard);
+    }
+
+    /// [`Self::ensure_registered`] 의 async 판.
+    pub async fn ensure_registered_async(self: &Arc<Self>) {
         let me = self.clone();
-        let _ = thread::spawn(move || {
-            me.stop();
-            me.start();
-        })
-        .join();
+        let _ = tokio::task::spawn_blocking(move || me.ensure_registered()).await;
     }
 
     pub fn is_running(&self) -> bool {
@@ -215,7 +241,9 @@ impl ksni::Tray for UnimTray {
     /// 빌드에 `UNIM_DATADIR` 가 없으면 비워 두고 패널의 기본 검색에 맡긴다.
     fn icon_theme_path(&self) -> String {
         option_env!("UNIM_DATADIR")
-            .map(|d| format!("{}/icons", d.trim_end_matches('/')))
+            .map(|d| d.trim_end_matches('/'))
+            .filter(|d| !d.is_empty())
+            .map(|d| format!("{d}/icons"))
             .unwrap_or_default()
     }
 
