@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Changed the automatic model order: Cohere 2.0, Qwen3-ASR 0.6B, Whisper dysarthria, then Nano on a GPU; Qwen3-ASR 0.6B, Nano, then Cohere 2.0 on a CPU. The recommended CPU model is now Qwen3-ASR 0.6B instead of Nano.
 - Speech engines with no model to choose (currently sherpa-onnx) are hidden from the engine lists in the settings app and the CLI. The engine itself stays.
 - Slint for the settings app, keymap studio, and typing practice moves from 1.12.1 to 1.19.1. Building UNIM now needs Rust 1.95 or later (workspace `rust-version` and the deb/rpm build checks).
+- On Windows, the settings app now uses its own gear icon (`installer/assets/unim-settings.ico`) for the exe, taskbar, window and Start menu shortcut instead of the product logo, matching Linux.
 
 ### Fixed
 
