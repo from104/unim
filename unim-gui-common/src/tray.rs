@@ -4,6 +4,7 @@
 //! 툴킷에 무관한 코드로, 향후 `unim-gui-common`으로 추출될 대상입니다.
 
 use std::sync::mpsc::Sender;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use std::time::Duration;
@@ -29,6 +30,12 @@ pub struct TrayController {
     dbus_action_tx: TokioSender<GuiAction>,
     /// ksni handle 보관. None = 트레이 꺼진 상태.
     handle: Mutex<Option<ksni::blocking::Handle<UnimTray>>>,
+    /// gnome-shell 확장이 대신 표시해서 트레이를 일부러 내린 상태.
+    /// 이때는 [`Self::ensure_registered`] 가 트레이를 되살리지 않는다.
+    suppressed: AtomicBool,
+    /// 패널(StatusNotifierWatcher)에 등록되지 못한 채 떠 있는 상태.
+    /// ksni 의 `watcher_offline`/`watcher_online` 이 켜고 끈다.
+    offline: Arc<AtomicBool>,
 }
 
 impl TrayController {
@@ -42,6 +49,8 @@ impl TrayController {
             popup_tx,
             dbus_action_tx,
             handle: Mutex::new(None),
+            suppressed: AtomicBool::new(false),
+            offline: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -60,7 +69,9 @@ impl TrayController {
             state: self.state.clone(),
             popup_tx: self.popup_tx.clone(),
             dbus_action_tx: self.dbus_action_tx.clone(),
+            offline: self.offline.clone(),
         };
+        self.offline.store(false, Ordering::SeqCst);
         // 패널(StatusNotifierWatcher)보다 먼저 떠도 포기하지 않는다. 기본값(false)이면
         // 로그인 때 autostart 가 패널보다 빠를 때 `ServiceUnknown` 으로 spawn 이 실패하고
         // 다시 시도하지 않아 트레이가 끝까지 안 보였다(Xfce·KDE·sway 재현). true 면 그
@@ -83,7 +94,9 @@ impl TrayController {
     pub fn stop(&self) {
         let mut guard = self.handle.lock().unwrap();
         if let Some(h) = guard.take() {
-            h.shutdown();
+            // 옛 연결이 실제로 닫힐 때까지 기다린다. 기다리지 않으면 곧이은 start() 의
+            // 새 항목과 잠깐 겹쳐 아이콘이 둘 보이거나 깜빡일 수 있다.
+            h.shutdown().wait();
             unim_log!("INDICATOR", "[TrayController] 트레이 종료됨");
         }
     }
@@ -93,15 +106,47 @@ impl TrayController {
     /// tokio runtime 안(`rt.block_on(async { ... })`)에서 호출해도 안전하다.
     /// ksni가 내부적으로 자체 `current_thread` runtime을 만들어 `block_on`하기 때문에
     /// runtime-in-runtime panic을 피하려면 이 메서드를 사용해야 한다.
+    /// 트레이를 보이라는 요청이므로 gnome-shell 때문에 내린 상태도 푼다.
     pub fn spawn_start(self: &Arc<Self>) {
+        self.suppressed.store(false, Ordering::SeqCst);
         let me = self.clone();
         let _ = thread::spawn(move || me.start()).join();
     }
 
     /// `stop()`을 별도 OS 스레드에서 실행하고 완료까지 대기한다.
+    /// 트레이를 내리라는 요청이므로 [`Self::ensure_registered`] 도 되살리지 않는다.
     pub fn spawn_stop(self: &Arc<Self>) {
+        self.suppressed.store(true, Ordering::SeqCst);
         let me = self.clone();
         let _ = thread::spawn(move || me.stop()).join();
+    }
+
+    /// 패널(StatusNotifierWatcher)이 떠 있는데 트레이가 거기 등록돼 있지 않으면
+    /// 트레이를 새로 띄운다. 등록돼 있거나 일부러 내린 상태면 아무것도 안 한다.
+    ///
+    /// ksni 는 첫 등록이 `ServiceUnknown` 으로 실패한 뒤에야 패널 등장 시그널을
+    /// 구독하므로, 그 사이에 패널이 뜨면 시그널을 놓치고 다시 시도하지 않는다.
+    /// `ServiceUnknown` 이 아닌 오류로 spawn 이 실패해도 마찬가지다.
+    /// 그런 경우를 `dbus_client::watch_sni_watcher` 가 이 메서드로 메운다.
+    /// 별도 OS 스레드에서 돌므로 tokio runtime 안에서 불러도 된다.
+    pub fn ensure_registered(self: &Arc<Self>) {
+        if self.suppressed.load(Ordering::SeqCst) {
+            return;
+        }
+        let missing = !self.is_running() || self.offline.load(Ordering::SeqCst);
+        if !missing {
+            return;
+        }
+        unim_log!(
+            "INDICATOR",
+            "[TrayController] 패널이 떠 있는데 트레이가 등록되지 않음 → 다시 띄움"
+        );
+        let me = self.clone();
+        let _ = thread::spawn(move || {
+            me.stop();
+            me.start();
+        })
+        .join();
     }
 
     pub fn is_running(&self) -> bool {
@@ -146,6 +191,18 @@ pub struct UnimTray {
     pub popup_tx: Sender<GuiAction>,
     /// 트레이 → DBus watcher: SetGlobalMode 전달 채널 (tokio mpsc)
     pub dbus_action_tx: TokioSender<GuiAction>,
+    /// 패널에 등록되지 못한 상태 — [`TrayController`] 와 공유.
+    pub offline: Arc<AtomicBool>,
+}
+
+impl UnimTray {
+    fn request_mode(&self, korean: bool) {
+        if let Err(e) = self.dbus_action_tx.try_send(GuiAction::SetGlobalMode(korean)) {
+            // 데몬이 다시 뜨는 중이거나 요청이 밀렸다. 모드는 바뀌지 않았고, 메뉴는
+            // 다음 GlobalModeChanged 에서 실제 상태로 다시 그려진다.
+            unim_log!("INDICATOR", "모드 전환 요청 전달 실패(korean={}): {}", korean, e);
+        }
+    }
 }
 
 impl ksni::Tray for UnimTray {
@@ -153,8 +210,25 @@ impl ksni::Tray for UnimTray {
         "unim-indicator".into()
     }
 
+    /// 아이콘 테마 **루트**(그 아래에 `hicolor/…`)를 알린다. 설치 접두사가 패널의
+    /// 기본 검색 경로(`XDG_DATA_DIRS`)에 없을 때(예: `/opt`)를 위한 것이다.
+    /// 빌드에 `UNIM_DATADIR` 가 없으면 비워 두고 패널의 기본 검색에 맡긴다.
     fn icon_theme_path(&self) -> String {
-        "/usr/share/icons/hicolor/scalable/apps".into()
+        option_env!("UNIM_DATADIR")
+            .map(|d| format!("{}/icons", d.trim_end_matches('/')))
+            .unwrap_or_default()
+    }
+
+    fn watcher_online(&self) {
+        self.offline.store(false, Ordering::SeqCst);
+        unim_log!("INDICATOR", "[TrayController] 패널 등장 → 트레이 등록");
+    }
+
+    fn watcher_offline(&self, reason: ksni::OfflineReason) -> bool {
+        self.offline.store(true, Ordering::SeqCst);
+        unim_log!("INDICATOR", "[TrayController] 패널 없음, 기다림: {:?}", reason);
+        // true = 트레이 서비스를 살려 두고 패널이 뜨길 기다린다.
+        true
     }
 
     fn icon_name(&self) -> String {
@@ -163,9 +237,10 @@ impl ksni::Tray for UnimTray {
             .read()
             .map(|s| s.category)
             .unwrap_or(InputCategory::English);
-        // `-symbolic` 판을 쓴다: GTK 계열 패널(Xfce·waybar 등)은 이름의 `-symbolic` 을 보고
-        // 테마 글자색으로 다시 칠하고, KDE 는 SVG 안의 `ColorScheme-Text` 스타일로 칠한다.
-        // 흰색 고정인 `unim-korean.svg` 는 밝은 패널에서 보이지 않아 GNOME 확장 전용으로 둔다.
+        // `-symbolic` 판을 쓴다: Xfce 처럼 symbolic 을 아는 GTK 패널은 이름의 `-symbolic` 을
+        // 보고 테마 글자색으로 다시 칠하고, KDE 는 SVG 안의 `ColorScheme-Text` 스타일로 칠한다.
+        // 둘 다 안 하는 패널(waybar 등)에서는 SVG 기본값인 밝은 흰색으로 보인다.
+        // 흰색 고정인 `unim-korean.svg` 는 GNOME 확장 전용으로 둔다.
         match category {
             InputCategory::Korean => "unim-korean-symbolic".into(),
             InputCategory::English => "unim-english-symbolic".into(),
@@ -215,7 +290,7 @@ impl ksni::Tray for UnimTray {
             InputCategory::English => true,
         };
         unim_log!("INDICATOR", "트레이 좌클릭 → 모드 토글: korean={}", next_korean);
-        let _ = self.dbus_action_tx.try_send(GuiAction::SetGlobalMode(next_korean));
+        self.request_mode(next_korean);
     }
 
     fn menu(&self) -> Vec<ksni::MenuItem<Self>> {
@@ -233,9 +308,17 @@ impl ksni::Tray for UnimTray {
                     InputCategory::English => 1,
                 },
                 select: Box::new(|this: &mut Self, index| {
-                    let korean = index == 0;
+                    // 순서는 아래 options 와 같다: 0 = 한국어, 1 = 영어.
+                    let korean = match index {
+                        0 => true,
+                        1 => false,
+                        other => {
+                            unim_log!("INDICATOR", "메뉴 → 알 수 없는 모드 항목: {}", other);
+                            return;
+                        }
+                    };
                     unim_log!("INDICATOR", "메뉴 → 모드 전환 요청: korean={}", korean);
-                    let _ = this.dbus_action_tx.try_send(GuiAction::SetGlobalMode(korean));
+                    this.request_mode(korean);
                 }),
                 options: vec![
                     RadioItem {

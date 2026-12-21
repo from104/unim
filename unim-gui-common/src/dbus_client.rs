@@ -28,6 +28,11 @@ pub async fn watch_dbus_signals(
 ) {
     use futures_util::StreamExt;
 
+    // 패널(StatusNotifierWatcher) 등장 감시 — 트레이가 등록을 놓친 경우를 메운다.
+    if let Some(c) = controller.clone() {
+        tokio::spawn(watch_sni_watcher(c));
+    }
+
     // ActiveFrontendsChanged 감시 태스크는 하나만 둔다. 데몬이 다시 뜰 때마다 새로 띄우면서
     // 옛것을 두면 태스크와 매치 룰이 재시작 횟수만큼 쌓인다.
     let mut af_task: Option<tokio::task::JoinHandle<()>> = None;
@@ -283,6 +288,59 @@ pub async fn watch_active_frontends(connection: zbus::Connection, controller: Op
     }
 
     unim_log!("INDICATOR", "[ActiveFrontends] 시그널 스트림 종료");
+}
+
+/// 패널(`org.kde.StatusNotifierWatcher`)이 뜨는 것을 지켜보다가, 트레이가 거기에
+/// 등록돼 있지 않으면 다시 띄운다([`TrayController::ensure_registered`]).
+///
+/// 구독을 **먼저** 걸고 나서 지금 소유자가 있는지 본다. 그래서 그 사이에 패널이
+/// 떠도 둘 중 하나로는 반드시 잡힌다 — ksni 자체 재등록에 있는 틈을 메우는 자리다.
+pub async fn watch_sni_watcher(controller: Arc<TrayController>) {
+    use futures_util::StreamExt;
+    const WATCHER: &str = "org.kde.StatusNotifierWatcher";
+
+    let Ok(connection) = zbus::Connection::session().await else {
+        unim_log!("INDICATOR", "[SNI] 세션 버스 연결 실패 — 패널 감시 생략");
+        return;
+    };
+    let Ok(proxy) = zbus::fdo::DBusProxy::new(&connection).await else {
+        unim_log!("INDICATOR", "[SNI] DBusProxy 생성 실패 — 패널 감시 생략");
+        return;
+    };
+    let mut stream = match proxy
+        .receive_name_owner_changed_with_args(&[(0, WATCHER)])
+        .await
+    {
+        Ok(s) => s,
+        Err(e) => {
+            unim_log!("INDICATOR", "[SNI] 패널 감시 구독 실패: {}", e);
+            return;
+        }
+    };
+
+    // ksni 가 스스로 재등록할 틈을 준 뒤에 본다 — 둘이 겹쳐 항목을 두 번 만들지 않게.
+    let settle = Duration::from_secs(1);
+    let check = |c: Arc<TrayController>| async move {
+        tokio::time::sleep(settle).await;
+        c.ensure_registered();
+    };
+
+    let owned = match WATCHER.try_into() {
+        Ok(name) => proxy.name_has_owner(name).await.unwrap_or(false),
+        Err(_) => false,
+    };
+    if owned {
+        check(controller.clone()).await;
+    }
+
+    while let Some(signal) = stream.next().await {
+        let Ok(args) = signal.args() else { continue };
+        if args.new_owner.is_some() {
+            unim_log!("INDICATOR", "[SNI] 패널 등장 감지");
+            check(controller.clone()).await;
+        }
+    }
+    unim_log!("INDICATOR", "[SNI] 패널 감시 스트림 종료");
 }
 
 /// Qt tray 전용: SetGlobalMode 액션만 처리하는 경량 DBus 태스크.
