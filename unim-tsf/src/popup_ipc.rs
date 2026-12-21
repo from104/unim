@@ -528,6 +528,7 @@ pub fn to_render_state(vm: &unim::popup::PopupViewModel) -> RenderState {
     let cols = vm.cells.first().map_or(0, |r| r.len());
     let mut cells = Vec::with_capacity(rows * cols);
     // column-major: 바깥 루프 = 열, 안쪽 = 행.
+    #[allow(clippy::needless_range_loop)] // 열 우선 순회라 두 인덱스를 함께 쓴다.
     for c in 0..cols {
         for r in 0..rows {
             match vm.cells[r][c].as_ref() {
@@ -1016,8 +1017,10 @@ mod worker {
     /// overlapped WriteFile 을 동기처럼 수행. 전송 바이트 수 반환. 실패 시 Err.
     fn overlapped_write(handle: HANDLE, bytes: &[u8]) -> Result<u32, ()> {
         let ovl_ev = OvlEvent::new().ok_or(())?;
-        let mut ovl = OVERLAPPED::default();
-        ovl.hEvent = ovl_ev.event;
+        let mut ovl = OVERLAPPED {
+            hEvent: ovl_ev.event,
+            ..Default::default()
+        };
         let mut written: u32 = 0;
         let r = unsafe { WriteFile(handle, Some(bytes), Some(&mut written), Some(&mut ovl)) };
         if r.is_err() {
@@ -1043,8 +1046,10 @@ mod worker {
     /// 직전에 와서 CancelIoEx 가 취소할 것이 없었더라도, 신호가 남아 있어 영영 막히지 않는다.
     fn overlapped_read(handle: HANDLE, stop: HANDLE, buf: &mut [u8]) -> Result<u32, ()> {
         let ovl_ev = OvlEvent::new().ok_or(())?;
-        let mut ovl = OVERLAPPED::default();
-        ovl.hEvent = ovl_ev.event;
+        let mut ovl = OVERLAPPED {
+            hEvent: ovl_ev.event,
+            ..Default::default()
+        };
         let mut read: u32 = 0;
         let r = unsafe { ReadFile(handle, Some(buf), Some(&mut read), Some(&mut ovl)) };
         if r.is_err() {
@@ -1869,8 +1874,10 @@ mod spawn {
                 .encode_utf16()
                 .chain(std::iter::once(0))
                 .collect();
-            let mut si = STARTUPINFOW::default();
-            si.cb = std::mem::size_of::<STARTUPINFOW>() as u32;
+            let si = STARTUPINFOW {
+                cb: std::mem::size_of::<STARTUPINFOW>() as u32,
+                ..Default::default()
+            };
             let mut pi = PROCESS_INFORMATION::default();
             let r = CreateProcessW(
                 PCWSTR::null(),
@@ -1911,6 +1918,22 @@ fn worker_loop(
     worker::run(rx, active, rev);
 }
 
+/// 연결한 파이프의 서버 프로세스가 이 프로세스와 같은 로그온 세션에 있는가.
+/// `\\.\pipe\` 는 세션을 가리지 않는 전역 이름공간이라, 다른 사용자가 같은 이름으로
+/// 먼저 서버를 열어 두는 사칭을 이 검사로 막는다.
+#[cfg(windows)]
+fn pipe_server_in_my_session(h: windows::Win32::Foundation::HANDLE) -> bool {
+    use windows::Win32::System::Pipes::GetNamedPipeServerSessionId;
+    use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+    let mut server = 0u32;
+    let mut mine = 0u32;
+    unsafe {
+        GetNamedPipeServerSessionId(h, &mut server).is_ok()
+            && ProcessIdToSessionId(std::process::id(), &mut mine).is_ok()
+            && server == mine
+    }
+}
+
 // ════════════════════════════════════════════════════════════════════════════
 // §10.1 to_render_state 단위 테스트
 // ════════════════════════════════════════════════════════════════════════════
@@ -1922,7 +1945,7 @@ mod tests {
     use unim::popup::PopupState;
 
     /// 평탄화된 column-major cells 에서 (row, col) 셀 조회.
-    fn cell_at<'a>(rs: &'a RenderState, row: u32, col: u32) -> &'a WireCell {
+    fn cell_at(rs: &RenderState, row: u32, col: u32) -> &WireCell {
         &rs.cells[(col * rs.rows + row) as usize]
     }
 
@@ -2232,21 +2255,5 @@ mod tests {
             reser, GOLDEN_RENDER_LINE,
             "reverse fields must not appear in forward serialization"
         );
-    }
-}
-
-/// 연결한 파이프의 서버 프로세스가 이 프로세스와 같은 로그온 세션에 있는가.
-/// `\\.\pipe\` 는 세션을 가리지 않는 전역 이름공간이라, 다른 사용자가 같은 이름으로
-/// 먼저 서버를 열어 두는 사칭을 이 검사로 막는다.
-#[cfg(windows)]
-fn pipe_server_in_my_session(h: windows::Win32::Foundation::HANDLE) -> bool {
-    use windows::Win32::System::Pipes::GetNamedPipeServerSessionId;
-    use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
-    let mut server = 0u32;
-    let mut mine = 0u32;
-    unsafe {
-        GetNamedPipeServerSessionId(h, &mut server).is_ok()
-            && ProcessIdToSessionId(std::process::id(), &mut mine).is_ok()
-            && server == mine
     }
 }

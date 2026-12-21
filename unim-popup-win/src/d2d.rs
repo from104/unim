@@ -136,10 +136,7 @@ unsafe fn create_state(font_px: f32) -> Option<D2dState> {
         }
     };
     // TextFormat — 현재 DPI 반영 글리프 크기로 생성(크기 변경 시 재생성됨).
-    let format = match unsafe { create_text_format(&dwrite, font_px) } {
-        Some(f) => f,
-        None => return None, // 로그는 create_text_format 내부에서.
-    };
+    let format = unsafe { create_text_format(&dwrite, font_px) }?;
     // 본문(흰)·대비(검정) 브러시.
     let white = D2D1_COLOR_F { r: 0.804, g: 0.839, b: 0.957, a: 1.0 }; // #cdd6f4
     let black = D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 1.0 };

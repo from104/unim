@@ -19,7 +19,7 @@ use crate::hangul::jamo::JamoEnum;
 use crate::keycode::{KeyCode, ModifierState};
 use crate::keystroke::EnglishKeymap;
 use crate::popup::PopupState;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use std::collections::HashMap;
 use std::sync::Mutex;
 
@@ -45,8 +45,8 @@ pub(super) struct PreeditLearnObs {
 /// 알려진 한계: 개발 로그 파일(`UNIM_DEVELOP`)은 프로세스 × **날짜**로 갈리는데 메모는
 /// 프로세스 수명 전체를 덮으므로, 데몬이 자정을 넘기면 새 날짜 파일에는 직전 경고가
 /// 없을 수 있다(설정이 다시 바뀌면 재발화). 진단 로그 한정이라 수용한다.
-static LOG_STATE_MEMO: Lazy<Mutex<HashMap<&'static str, String>>> =
-    Lazy::new(|| Mutex::new(HashMap::new()));
+static LOG_STATE_MEMO: LazyLock<Mutex<HashMap<&'static str, String>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// `field` 그룹의 무효 키 서명(`signature`)이 직전에 로그로 남긴 것과 **다를 때만** `true`.
 ///

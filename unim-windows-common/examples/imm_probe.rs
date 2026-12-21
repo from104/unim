@@ -31,7 +31,7 @@ fn main() {
 
     #[repr(C)]
     #[derive(Default, Debug)]
-    #[allow(non_snake_case)]
+    #[allow(non_snake_case, clippy::upper_case_acronyms)] // Win32 구조체 이름 그대로
     struct IMEINFO {
         dwPrivateDataSize: u32,
         fdwProperty: u32,
@@ -74,7 +74,7 @@ fn main() {
         println!();
 
         // (3) ImeInquire
-        let p = unsafe { GetProcAddress(h, b"ImeInquire\0".as_ptr()) };
+        let p = unsafe { GetProcAddress(h, c"ImeInquire".as_ptr().cast()) };
         if p.is_null() {
             println!("[3] ImeInquire MISSING");
         } else {

@@ -202,8 +202,10 @@ impl Drop for OvlEvent {
 /// 0 바이트/실패는 Err — 호출부가 EOF/broken 으로 간주한다.
 fn overlapped_read(handle: HANDLE, buf: &mut [u8]) -> Result<u32, ()> {
     let ovl_ev = OvlEvent::new().ok_or(())?;
-    let mut ovl = OVERLAPPED::default();
-    ovl.hEvent = ovl_ev.event;
+    let mut ovl = OVERLAPPED {
+        hEvent: ovl_ev.event,
+        ..Default::default()
+    };
     let mut read: u32 = 0;
     let r = unsafe { ReadFile(handle, Some(buf), Some(&mut read), Some(&mut ovl)) };
     if r.is_err() {
@@ -232,8 +234,10 @@ fn overlapped_read(handle: HANDLE, buf: &mut [u8]) -> Result<u32, ()> {
 /// 한 핸들에서 overlapped WriteFile 을 동기처럼 수행. 전체 바이트 전송 시 Ok.
 fn overlapped_write(handle: HANDLE, bytes: &[u8]) -> Result<u32, ()> {
     let ovl_ev = OvlEvent::new().ok_or(())?;
-    let mut ovl = OVERLAPPED::default();
-    ovl.hEvent = ovl_ev.event;
+    let mut ovl = OVERLAPPED {
+        hEvent: ovl_ev.event,
+        ..Default::default()
+    };
     let mut written: u32 = 0;
     let r = unsafe { WriteFile(handle, Some(bytes), Some(&mut written), Some(&mut ovl)) };
     if r.is_err() {
@@ -258,8 +262,10 @@ fn overlapped_write(handle: HANDLE, bytes: &[u8]) -> Result<u32, ()> {
 /// Ok, 그 외 실패는 Err. (이벤트 시그널 후 GetOverlappedResult 로 완료 확인.)
 fn overlapped_connect(handle: HANDLE) -> Result<(), ()> {
     let ovl_ev = OvlEvent::new().ok_or(())?;
-    let mut ovl = OVERLAPPED::default();
-    ovl.hEvent = ovl_ev.event;
+    let mut ovl = OVERLAPPED {
+        hEvent: ovl_ev.event,
+        ..Default::default()
+    };
     let r = unsafe { ConnectNamedPipe(handle, Some(&mut ovl)) };
     if r.is_ok() {
         // overlapped 모드에서 즉시 성공은 드물지만 허용.

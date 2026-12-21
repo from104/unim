@@ -11,7 +11,7 @@ authors.workspace = true
 unim-test-common = { path = "../common-rs", features = ["dbus"] }
 
 # Wayland
-wayland-client = "0.31"
+wayland-client.workspace = true
 # staging: text-input-v3 / unstable: primary-selection-v1 (PRIMARY 소유)
 wayland-protocols = { version = "0.32", features = ["client", "staging", "unstable"] }
 smithay-client-toolkit = { version = "0.19", default-features = false, features = ["calloop", "xkbcommon"] }

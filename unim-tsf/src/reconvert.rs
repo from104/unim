@@ -131,8 +131,10 @@ fn parse(bytes: &[u8]) -> Option<ReconvWord> {
         return None;
     }
     let units: Vec<u16> = bytes[str_off..str_end]
-        .chunks_exact(2)
-        .map(|c| u16::from_le_bytes([c[0], c[1]]))
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes(*c))
         .collect();
     let text = String::from_utf16(&units).ok()?;
     // UTF-16 유닛 오프셋 → char 오프셋(서로게이트 쌍 = 1 char). 쌍 중간을 가리키면 거절.

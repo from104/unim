@@ -8,23 +8,21 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
-once_cell = "1.19"
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
 serde_yaml = "0.9"
 # 상용구 저장 파일(snippets.toml). 워크스페이스가 이미 0.8 을 쓴다.
 toml = "0.8"
-dirs = "5.0"
+dirs.workspace = true
 # 음성 설정 값의 형·모델 카탈로그(config::Voice*, voice_models). 기본 기능만 — 엔진·받기는 unim-voice 가 켠다.
 unim-asr = { path = "unim-asr" }
-chrono = "0.4"
+chrono.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-x11 = "2.18.2"
-libc = "0.2"
+libc.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = [
+windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
@@ -75,9 +73,44 @@ members = [
     "tools/gen-help",
 ]
 resolver = "2"
+
 # sherpa-onnx 엔진은 빌드 때 정적 라이브러리를 내려받고 Rust 1.88 을 요구한다 — `--workspace` 명령에서 빼고
 # unim-asr 의 `sherpa` 기능(unim-voice 의 `sherpa` 가 넘긴다)으로만 빌드한다(unim-voice-engines/sherpa-onnx/Cargo.toml).
 exclude = ["unim-voice-engines/sherpa-onnx"]
+
+# ── 공용 의존성 버전 ─────────────────────────────────────────────────────
+# 여러 멤버가 함께 쓰는 외부 크레이트의 버전은 여기 한 곳에서 정한다. 멤버는
+# `이름.workspace = true` 또는 `{ workspace = true, features = [...] }` 로 받는다.
+# features 는 멤버마다 따로 켠다(워크스페이스 쪽은 버전과 default-features 만).
+# default-features = false 인 항목(zbus·ksni·slint·i-slint-backend-winit)은 멤버가
+# 기본 기능을 다시 켤 수 없으므로, 기본 기능이 필요하면 features 에 이름을 적는다.
+# 메이저가 다른 xkbcommon(0.7/0.8)·wayland-protocols(0.31/0.32)와 멤버마다
+# default-features 가 다른 rustix 는 멤버 쪽에 둔다.
+[workspace.dependencies]
+chrono = "0.4"
+clap = "4.5.1"
+dirs = "5.0"
+embed-resource = "2"
+env_logger = "0.11"
+futures-util = "0.3"
+gtk4 = "0.9"
+i-slint-backend-winit = { version = "=1.19.1", default-features = false }
+ksni = { version = "0.3", default-features = false }
+libadwaita = "0.7"
+libc = "0.2"
+log = "0.4"
+rust-i18n = "3"
+serde = "1.0"
+serde_json = "1.0"
+slint = { version = "=1.19.1", default-features = false }
+slint-build = "=1.19.1"
+tokio = "1"
+wayland-client = "0.31"
+wayland-protocols-misc = "0.3"
+windows = "0.62"
+windows-core = "0.62"
+x11 = "2.21"
+zbus = { version = "4", default-features = false }
 
 # ── xim 크레이트 포크 (일시적) ────────────────────────────────────────────
 # xim 0.5.0 은 XIM_PREEDIT_START 를 동기 요청으로 다루지 않는다 — 응답

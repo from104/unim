@@ -452,9 +452,11 @@ mod tests {
 
     #[test]
     fn worst_label_shows_both_layers_and_falls_back() {
-        let mut c = KeyCell::default();
-        c.el = "f".into();
-        c.hl = "ㄹ".into();
+        let mut c = KeyCell {
+            el: "f".into(),
+            hl: "ㄹ".into(),
+            ..Default::default()
+        };
         assert_eq!(worst_label(&c), "f(ㄹ)");
         c.hl = "f".into();
         assert_eq!(worst_label(&c), "f", "한글 라벨이 영문과 같으면 한 번만");

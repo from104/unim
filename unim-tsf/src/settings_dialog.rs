@@ -362,6 +362,7 @@ unsafe fn create_groupbox(
     ).unwrap_or_default()
 }
 
+#[allow(clippy::too_many_arguments)]
 unsafe fn create_checkbox(
     parent: HWND,
     text: &str,
@@ -387,6 +388,7 @@ unsafe fn create_checkbox(
     hwnd
 }
 
+#[allow(clippy::too_many_arguments)]
 unsafe fn create_trackbar(
     parent: HWND,
     id: u32,
@@ -430,6 +432,7 @@ unsafe fn create_value_label(
     ).unwrap_or_default()
 }
 
+#[allow(clippy::too_many_arguments)]
 unsafe fn create_combobox(
     parent: HWND,
     id: u32,
@@ -524,8 +527,7 @@ unsafe fn edit_get_text(hwnd: HWND) -> String {
     }
     let mut buf: Vec<u16> = vec![0u16; (len + 1) as usize];
     GetWindowTextW(hwnd, &mut buf);
-    let s = String::from_utf16_lossy(&buf[..len as usize]);
-    s
+    String::from_utf16_lossy(&buf[..len as usize])
 }
 
 /// "a, b, c" → Vec<String> (공백 trim, 빈 항목 제거)
@@ -1380,7 +1382,7 @@ unsafe fn build_all_controls(hwnd: HWND, state: &mut DlgState) {
     let btn_y = DLG_H - 44;
     create_button(hwnd, "확인",   ID_BTN_OK,     DLG_W - 3 * 88 - 8, btn_y, 80, 28);
     create_button(hwnd, "취소",   ID_BTN_CANCEL, DLG_W - 2 * 88 - 8, btn_y, 80, 28);
-    create_button(hwnd, "적용",   ID_BTN_APPLY,  DLG_W - 1 * 88 - 8, btn_y, 80, 28);
+    create_button(hwnd, "적용",   ID_BTN_APPLY,  DLG_W - 88 - 8, btn_y, 80, 28);
 }
 
 // ─── 탭 페이지 전환 ─────────────────────────────────────────────────────────
@@ -1461,7 +1463,7 @@ unsafe fn collect_general(state: &mut DlgState) {
     if let Some(h) = get_ctrl(pg, ID_TRK_CHORD_MS) {
         let v = trackbar_get_pos(h) as u16;
         // 유효값: 0(OFF) 또는 10-200
-        let validated = if v == 0 || (v >= 10 && v <= 200) { v } else { 0 };
+        let validated = if v == 0 || (10..=200).contains(&v) { v } else { 0 };
         state.config.engine.korean.chord_window_ms = Some(validated);
     }
     if let Some(h) = get_ctrl(pg, ID_CHK_VOWEL_PULL_STRETCH_CANCEL) {
@@ -1530,7 +1532,7 @@ unsafe fn collect_typefix(state: &mut DlgState) {
     let pg = state.hwnd_page_typefix;
 
     let chk = |id: u32| -> bool {
-        get_ctrl(pg, id).map_or(false, |h| checkbox_checked(h))
+        get_ctrl(pg, id).is_some_and(|h| checkbox_checked(h))
     };
     let trk = |id: u32| -> i32 {
         get_ctrl(pg, id).map_or(0, |h| trackbar_get_pos(h))

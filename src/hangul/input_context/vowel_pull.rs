@@ -463,7 +463,7 @@ impl HangulInputContext {
         let has_final = format!("{pc}{pp}")
             .chars()
             .last()
-            .is_some_and(|ch| ('가'..='힣').contains(&ch) && (ch as u32 - 0xAC00) % 28 != 0);
+            .is_some_and(|ch| ('가'..='힣').contains(&ch) && !(ch as u32 - 0xAC00).is_multiple_of(28));
         if !has_final {
             return false;
         }

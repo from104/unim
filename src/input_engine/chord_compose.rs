@@ -270,7 +270,7 @@ fn heap_permutation<T: Clone>(arr: &mut Vec<T>, k: usize, result: &mut Vec<Vec<T
     }
     for i in 0..k {
         heap_permutation(arr, k - 1, result);
-        if k % 2 == 0 {
+        if k.is_multiple_of(2) {
             arr.swap(i, k - 1);
         } else {
             arr.swap(0, k - 1);

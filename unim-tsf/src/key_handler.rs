@@ -21,6 +21,7 @@ use crate::preedit_window::PreeditWindow;
 /// `schedule_flush=true` 이면 순방향/역방향 synth 폴백이 Phase1(BS×N)만 수행하고
 /// PendingInsert 를 적재했으므로, 호출부(text_service)가 SetTimer 로 Phase2 삽입을
 /// 예약해야 한다.
+#[derive(Default)]
 pub struct KeyDownOutcome {
     pub eaten: bool,
     pub schedule_flush: bool,
@@ -38,17 +39,6 @@ pub struct KeyDownOutcome {
     pub snippet_backspace: bool,
 }
 
-impl Default for KeyDownOutcome {
-    fn default() -> Self {
-        Self {
-            eaten: false,
-            schedule_flush: false,
-            atf_fallback: false,
-            snippet_register: None,
-            snippet_backspace: false,
-        }
-    }
-}
 
 /// 현재 Win32 수정자 키 상태를 조회합니다.
 pub fn get_modifier_state() -> ModifierState {
@@ -221,10 +211,8 @@ pub fn test_key_down(
     }
 
     // 한국어 모드: 문자 키 소비
-    if engine.input_category() == InputCategory::Korean {
-        if keycode.is_character_key() {
-            return true;
-        }
+    if engine.input_category() == InputCategory::Korean && keycode.is_character_key() {
+        return true;
     }
 
     // 영문 모드 + ATF 순방향 ON: 문자 키를 소비해 IME 경로로 커밋한다.
@@ -451,6 +439,7 @@ fn get_composition_screen_rect(context: &ITfContext, tid: u32) -> Option<(i32, i
 }
 
 /// OnKeyDown: 실제 키 처리 + 조합 갱신 + 팝업 라우팅 + AutoTypeFix
+#[allow(clippy::too_many_arguments)]
 pub fn handle_key_down(
     engine: &mut InputEngine,
     config: &Config,
@@ -524,7 +513,7 @@ pub fn handle_key_down(
             let outcome = comp_mgr.replace_surrounding(
                 context,
                 tid,
-                delete_count as u32,
+                delete_count,
                 &replacement,
                 "",
                 comp_sink,
@@ -1773,6 +1762,7 @@ pub fn flush_restart_phase_b(
 /// - PENDING<=head_residual(BS 드레인 완료, 머리 no-echo 잔류 포함): start_composition 시도.
 ///   성공=라이브(set_tail_live + clear_synth_echo, 엔진 preedit 보존),
 ///   거부=append_tail_batch degrade.
+///
 /// degrade 시 엔진 preedit 클리어(문서=확정/엔진=빈조합 동기). SendInput 은 edit session
 /// 밖에서만 호출되므로(이 함수는 wndproc/OnKeyDown 비-세션 컨텍스트에서 호출) 안전.
 /// 반환: degrade(확정 폴백)했으면 true, 라이브 유지면 false.
@@ -1893,6 +1883,7 @@ fn drain_popup_actions(
 /// - cell 선택 → `handle_click` 으로 sel 이동 후 `press_key(Enter)` (Enter→Select→popup_select)
 /// - 외부 취소 → `press_key(Escape)` (Escape→Cancel→popup_cancel: 원본 한글 커밋+HidePopup)
 /// - 탭 전환 → `press_key(CatLetter 키)` (엔진 카테고리 점프 + ShowEmoji 재발행)
+///
 /// 키보드 경로와 **완전 동일한 엔진 상태 전이**를 재사용하므로 SoT 일관성이 보장된다.
 ///
 /// 적용 후 `drain_popup_actions` 로 view_model 재전송/hide 하고, `commit_buffer` 가

@@ -9,7 +9,7 @@
 
 use std::collections::HashSet;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::keycode::{KeyCode, ModifierState};
 
@@ -33,7 +33,7 @@ pub use reverse::{check_reverse, check_reverse_outcome};
 static ENGLISH_WORDS: &str = include_str!("../data/english_words.txt");
 
 /// 영어 사전 HashSet (lazy 초기화)
-pub(crate) static DICTIONARY: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+pub(crate) static DICTIONARY: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     ENGLISH_WORDS
         .lines()
         .filter(|line| !line.is_empty())

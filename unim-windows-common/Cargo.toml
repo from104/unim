@@ -13,8 +13,8 @@ name = "unim_windows_common"
 
 [target.'cfg(windows)'.dependencies]
 unim = { path = ".." }
-windows-core = "0.62"
-windows = { version = "0.62", features = [
+windows-core.workspace = true
+windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",

@@ -555,6 +555,7 @@ unsafe fn paint_compact(hdc: HDC, rs: &RenderState, scale: f64, w: i32, _h: i32,
     let _ = DeleteObject(font_label.into());
 }
 
+#[allow(clippy::too_many_arguments)]
 unsafe fn paint_grid(
     hdc: HDC,
     rs: &RenderState,

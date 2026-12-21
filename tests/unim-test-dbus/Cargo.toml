@@ -13,5 +13,5 @@ path = "src/main.rs"
 
 [dependencies]
 unim-dbus = { path = "../../unim-dbus" }
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
-futures-util = "0.3"
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+futures-util.workspace = true

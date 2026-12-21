@@ -198,7 +198,7 @@ fn find_retrigger_layouts(
         .map(|r| (r.korean_layout.clone(), r.english_layout.clone()))
 }
 
-fn observe_rollback_event(recent: &mut Vec<RecentCorrection>, erasure: bool, switch: bool) {
+fn observe_rollback_event(recent: &mut [RecentCorrection], erasure: bool, switch: bool) {
     for r in recent.iter_mut() {
         if erasure {
             r.erasure_observed = true;
@@ -273,6 +273,7 @@ pub fn observe_mode_switch(
 /// - `preedit_str`: press_key 결과의 preedit (None = 변경 없음)
 ///
 /// Some(apply) 이면 호출자가 composition_mgr.replace_surrounding 을 호출해야 함.
+#[allow(clippy::too_many_arguments)]
 pub fn process_after_key(
     state: &mut AutoTypeFixState,
     engine: &mut InputEngine,

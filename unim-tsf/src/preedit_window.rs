@@ -64,19 +64,12 @@ unsafe fn ensure_wnd_class() {
 
 // ─── 상태 ──────────────────────────────────────────────────────────────────
 
+#[derive(Default)]
 struct PreeditState {
     visible: bool,
     text: String,
 }
 
-impl Default for PreeditState {
-    fn default() -> Self {
-        Self {
-            visible: false,
-            text: String::new(),
-        }
-    }
-}
 
 fn to_wide(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()

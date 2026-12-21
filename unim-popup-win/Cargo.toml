@@ -11,18 +11,18 @@ authors.workspace = true
 # embed-resource 버전(워크스페이스 일관성). 이 크레이트는 기존 아이콘 리소스가
 # 없었으므로 VERSIONINFO 만 담는다(build-support/version_rc.rs).
 [target.'cfg(windows)'.build-dependencies]
-embed-resource = "2"
+embed-resource.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
 # IMM32 IME 사용자 활성화(ensure_imm32_active) — 진단 보고서 §2-A 대응.
 unim-windows-common = { path = "../unim-windows-common" }
 # 음성 톱니 패널이 설정 파일(engine.voice.*)을 읽고 쓴다(Config::load/save_to_default_path).
 # unim-windows-common 이 이미 끌어오는 크레이트라 의존 그래프는 늘지 않는다.
 unim = { path = ".." }
-windows-core = "0.62"
-windows = { version = "0.62", features = [
+windows-core.workspace = true
+windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     # Win11 라운드 코너 + DWM 드롭섀도(window.rs apply_modern_frame).
@@ -63,5 +63,5 @@ windows = { version = "0.62", features = [
 
 # protocol.rs 는 cfg(any(windows, test)) — 리눅스 단위 테스트에도 serde 가 필요하다.
 [dev-dependencies]
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true

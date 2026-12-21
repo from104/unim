@@ -3739,7 +3739,7 @@ mod translation_tests {
         assert!(!ko.is_empty());
         assert!(ko.iter().all(|&n| n == secs), "한국어 안내의 초가 다름: {ko:?}");
         let en = numbers_before(PO_EN, " seconds");
-        assert!(en.iter().any(|&n| n == secs), "영어 안내에 {secs} seconds 가 있어야 함");
+        assert!(en.contains(&secs), "영어 안내에 {secs} seconds 가 있어야 함");
     }
 
     /// 문맥 없는 .po 항목이 쓰인 컴포넌트마다 msgctxt 를 달고 복제돼야 한다.

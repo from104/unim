@@ -1,10 +1,10 @@
-/// ui_window.rs — UI window class registration + UIWndProc body (owner: ui)
-///
-/// The #[no_mangle] extern "system" fn UIWndProc symbol lives in lib.rs and is a
-/// one-line forwarder to `ui_wndproc_impl` here. This keeps the export table in
-/// one file (lib.rs owns all exports) while ui owns the behaviour.
-///
-/// Candidate / hanja popup window is a stub (TODO(unim-imm32)).
+//! ui_window.rs — UI window class registration + UIWndProc body (owner: ui)
+//!
+//! The #[no_mangle] extern "system" fn UIWndProc symbol lives in lib.rs and is a
+//! one-line forwarder to `ui_wndproc_impl` here. This keeps the export table in
+//! one file (lib.rs owns all exports) while ui owns the behaviour.
+//!
+//! Candidate / hanja popup window is a stub (TODO(unim-imm32)).
 
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{

@@ -1,7 +1,7 @@
 //! composition.rs — engine output → IMCC COMPOSITIONSTRING + transmsg (owner: core)
 //!
-//! The crux of the IME (DESIGN.md §5). Mirrors mozc `ime_composition_string.cc`
-//! + `ime_message_queue.cc`. We keep a fixed-capacity [`UnimCompositionString`]
+//! The crux of the IME (DESIGN.md §5). Mirrors mozc `ime_composition_string.cc` +
+//! `ime_message_queue.cc`. We keep a fixed-capacity [`UnimCompositionString`]
 //! in the context's `hCompStr` IMCC and, on each keystroke, populate it then emit
 //! the matching `WM_IME_*` transmsg sequence into the caller's `TRANSMSGLIST`,
 //! returning the count (the standard WDK/mozc `ImeToAsciiEx` protocol).

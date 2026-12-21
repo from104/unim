@@ -15,13 +15,13 @@ crate-type = ["cdylib"]
 # Embeds unim_imm32.rc (STRINGTABLE id 1 = "UNIM Korean (IMM32)") into the .ime so
 # the indirect "Layout Display Name" = "@...unim_imm32.ime,-1" resolves. Same crate
 # version as unim-tsf/Cargo.toml for workspace consistency.
-embed-resource = "2"
+embed-resource.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 unim = { path = ".." }
 unim-windows-common = { path = "../unim-windows-common" }
-windows-core = "0.62"
-windows = { version = "0.62", features = [
+windows-core.workspace = true
+windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_System_LibraryLoader",
     "Win32_System_SystemServices",

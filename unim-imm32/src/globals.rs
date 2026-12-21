@@ -28,7 +28,7 @@ extern "system" {
     pub fn ImmReleaseContext(hwnd: HWND, himc: HIMC) -> BOOL;
 }
 
-/// Identity constants
+// Identity constants
 
 /// KLID for the static keyboard-layout registration. E0xx0412, 0412 = ko-KR.
 /// MUST stay identical to installer/wix/unim.wxs.

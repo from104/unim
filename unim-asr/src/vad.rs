@@ -153,7 +153,7 @@ impl Segmenter {
     /// 바닥은 `push` 와 같은 규칙(말하는 중이면 더 천천히 오름)으로 배운다. 아직 바닥이 없으면 `pcm` 의
     /// 가장 조용한 틀로 시작한다 — 말소리로 시작하는 조각이 바닥을 말 크기로 올려 두지 않게.
     pub fn prime(&mut self, pcm: &[f32], in_speech: bool) {
-        let levels: Vec<f32> = pcm.chunks_exact(FRAME).map(rms).collect();
+        let levels: Vec<f32> = pcm.as_chunks::<FRAME>().0.iter().map(|f| rms(f)).collect();
         if self.noise_floor.is_nan() {
             if let Some(min) = levels.iter().copied().reduce(f32::min) {
                 self.noise_floor = min;

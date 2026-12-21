@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::hangul::composer::CombinedJamoMap;
 use crate::hangul::jamo::{Cho, Jamo, JamoEnum, Jong, Jung};
@@ -81,7 +81,7 @@ impl std::error::Error for BuildError {}
 
 /// `Cho::from_sequence`을 0부터 순차 호출해 모든 변이체에 대해
 /// `get_unicode()`(조합형)·`get_unicode_compat()`(호환) 두 문자를 키로 등록.
-static CHO_BY_CHAR: Lazy<HashMap<char, Cho>> = Lazy::new(|| {
+static CHO_BY_CHAR: LazyLock<HashMap<char, Cho>> = LazyLock::new(|| {
     let mut m = HashMap::new();
     for i in 0..256 {
         if let Some(c) = Cho::from_sequence(i) {
@@ -94,7 +94,7 @@ static CHO_BY_CHAR: Lazy<HashMap<char, Cho>> = Lazy::new(|| {
     m
 });
 
-static JUNG_BY_CHAR: Lazy<HashMap<char, Jung>> = Lazy::new(|| {
+static JUNG_BY_CHAR: LazyLock<HashMap<char, Jung>> = LazyLock::new(|| {
     let mut m = HashMap::new();
     for i in 0..256 {
         if let Some(j) = Jung::from_sequence(i) {
@@ -107,7 +107,7 @@ static JUNG_BY_CHAR: Lazy<HashMap<char, Jung>> = Lazy::new(|| {
     m
 });
 
-static JONG_BY_CHAR: Lazy<HashMap<char, Jong>> = Lazy::new(|| {
+static JONG_BY_CHAR: LazyLock<HashMap<char, Jong>> = LazyLock::new(|| {
     let mut m = HashMap::new();
     for i in 0..256 {
         if let Some(j) = Jong::from_sequence(i) {

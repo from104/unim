@@ -355,10 +355,12 @@ mod tests {
         assert!(diff(&a2, &b2).contains(&ChangeItem::ActiveRuleSets));
     }
 
+    type FieldEdit = (BasicField, Box<dyn Fn(&mut LayoutProfile)>);
+
     #[test]
     fn every_basic_field_is_detected() {
         let a = p();
-        let edits: Vec<(BasicField, Box<dyn Fn(&mut LayoutProfile)>)> = vec![
+        let edits: Vec<FieldEdit> = vec![
             (BasicField::Name, Box::new(|p| p.name.push('x'))),
             (BasicField::Language, Box::new(|p| p.language = "english".into())),
             (BasicField::Inherits, Box::new(|p| p.inherits = Some("zz".into()))),

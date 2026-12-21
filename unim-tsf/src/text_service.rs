@@ -1850,7 +1850,7 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         let is_toggle = engine.is_toggle_key(kc);
         // 수정자 키 자체의 키다운(제네릭 0x10/0x11/0x12 포함)은 조합 경계가 아니다.
         let is_bare_modifier =
-            (kc.is_modifier() || matches!(raw_vk, 0x10 | 0x11 | 0x12)) && !is_toggle;
+            (kc.is_modifier() || matches!(raw_vk, 0x10..=0x12)) && !is_toggle;
         let is_combo = !is_bare_modifier
             && !is_toggle
             && (m.control || m.alt || m.super_key || (m.shift && !kc.is_character_key()));
@@ -1991,7 +1991,7 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
             if !b.as_bool() {
                 let raw_vk = wparam.0 as u16;
                 let kc = unim::keycode::KeyCode::from_win32_vk(raw_vk);
-                if !(kc.is_modifier() || matches!(raw_vk, 0x10 | 0x11 | 0x12)) {
+                if !(kc.is_modifier() || matches!(raw_vk, 0x10..=0x12)) {
                     self.engine.lock().unwrap().snippet_reset();
                 }
             }
@@ -2058,7 +2058,7 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         {
             let raw_vk = wparam.0 as u16;
             let kc = unim::keycode::KeyCode::from_win32_vk(raw_vk);
-            let is_bare_modifier = kc.is_modifier() || matches!(raw_vk, 0x10 | 0x11 | 0x12);
+            let is_bare_modifier = kc.is_modifier() || matches!(raw_vk, 0x10..=0x12);
             if !is_bare_modifier {
                 // 타이머 선점: 먼저 끄고(없으면 무해) 보류 삽입·재시작·꼬리를 완료한다.
                 if let Some(w) = self.rev_window.lock().unwrap().as_ref() {
@@ -2811,7 +2811,7 @@ fn process_basename_for_hwnd(hwnd: HWND) -> Option<String> {
         res.ok()?;
         let path = String::from_utf16_lossy(&buf[..len as usize]);
         let base = path
-            .rsplit(|c| c == '\\' || c == '/')
+            .rsplit(['\\', '/'])
             .next()
             .unwrap_or(path.as_str())
             .to_ascii_lowercase();

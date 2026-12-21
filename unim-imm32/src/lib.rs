@@ -15,6 +15,9 @@
 //! all `WPARAM/LPARAM` payloads use `usize`/`isize` and IMCC offsets are computed
 //! with `offset_of!`, so bitness is handled structurally.
 
+// ImeInquire 등은 imm32.dll 이 부르는 내보내기라 호출 계약이 IMM32 규약 그 자체다.
+#![allow(clippy::missing_safety_doc)]
+
 // TODO(NOTIFY P4 후속): 상황 알림(토스트, docs/dev/specs/NOTIFY_SPEC.md §3.4)은 v1 에서 TSF 경로만
 // 다룬다 — IMM32 `.ime` 는 범위 밖이다(NOTIFY_SPEC §3.4 마지막 항목). 붙이려면 TSF 의
 // `unim_tsf::toast_bridge`(게이트·문구) 와 `popup_ipc` 의 `cmd="toast"` 와이어를 재사용하되, 키 경로는

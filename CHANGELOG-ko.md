@@ -17,6 +17,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ### 변경됨
 
+- 개발: 여러 크레이트가 함께 쓰는 의존성 버전을 `[workspace.dependencies]` 한 곳에서 정함. 리눅스 CI 가 clippy(경고 하나라도 실패)와 `cargo deny`(보안 권고·라이선스·출처, `deny.toml`)를 돌리고, Windows CI 가 Windows 크레이트 clippy 를 돌린다(아직 막지 않음). 로컬은 `make clippy`·`make clippy-windows`·`make deny`. 보안 권고가 있던 의존성을 올림(tokio 1.51.6, serde_json 1.0.157, bytes, url, crossbeam-epoch, pulldown-cmark, zip). `once_cell` 을 `std::sync::LazyLock` 으로 바꿈
 - GNOME 확장 `enable-ime` 기본값을 켬으로 변경. GNOME Wayland 세션에서만 적용되며 X11 에서는 값과 무관하게 IME 경로를 건너뛴다. 값을 저장한 적 없는(옛 기본값 꺼짐을 그대로 쓰던) Wayland 사용자도 업그레이드 뒤 켜지며, 설정에서 명시적으로 끈 값만 유지된다. 켜진 뒤에는 IBus 대신 확장이 한글 입력을 처리한다. IME 가 꺼져 있으면 패널 아이콘·헤더가 데몬 연결 상태와 모드를 보이고, 변환 단축키는 "변환 완료" 대신 IME 꺼짐을 알림. `<Super>e` 는 기본 GNOME 의 홈 폴더 단축키와 겹칠 수 있으므로 설정에서 바꿀 수 있음(기본값 유지)
 - `unim-asr` 에 언어 판별(`LangId`, VoxLingua107 ECAPA Q8_0 27 MB, 인식 모델 목록과 따로 둔 `LANGID_CATALOG`)과 마이크(`capture` 기능: `list_mics`, 녹음 프로그램 넘김, 끊김 알림 `MicEvent::Lost`) 추가. 설정 앱·음성 막대의 마이크 목록도 같은 해석을 쓴다
 - `unim-asr` 에 다른 앱용 확장 추가: 구간별 언어·멈춤·낱말 시각(`recognize_with`), 오류 분류(`AsrError`, 잘린 출력의 앞부분 살리기), VAD 구간 위치(`Span`·`Cut`·`prime`), 리샘플러, 녹취용 환각 규칙·언어별 의심 판정, 진행 이벤트·멈춤을 받는 모델 받기(`download`), 연산 장치 판정(`decide_device`). `unim-voice` 동작은 그대로

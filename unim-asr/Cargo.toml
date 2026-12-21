@@ -44,14 +44,14 @@ capture = []
 download = ["dep:ureq", "dep:rustls", "dep:rustls-native-certs", "dep:webpki-roots", "dep:sha2", "dep:rustix"]
 
 [dependencies]
-serde = { version = "1.0", features = ["derive"] }
+serde = { workspace = true, features = ["derive"] }
 # 설정 값 읽기(VoiceEngine·VoiceModel 의 Deserialize 가 serde_yaml::Value 로 받아 알 수 없는 값을 auto 로 읽는다).
 serde_yaml = "0.9"
 unim-voice-api = { path = "../unim-voice-api", optional = true }
 unim-voice-engine-transcribe-cpp = { path = "../unim-voice-engines/transcribe-cpp", optional = true }
 unim-voice-engine-sherpa-onnx = { path = "../unim-voice-engines/sherpa-onnx", optional = true }
 hound = { version = "3", optional = true }
-clap = { version = "4.5.1", features = ["derive"], optional = true }
+clap = { workspace = true, features = ["derive"], optional = true }
 # ureq 3 은 MSRV 1.85(unim-voice 1.82)이고 rustls 기본 공급자가 aws-lc-rs(Windows CI 에 NASM 없음)라
 # MSRV 1.71·ring 공급자인 ureq 2 를 쓴다. gzip 은 끈다 — 모델 파일은 압축 전송이 아니고 Range 와도 섞이지 않게.
 ureq = { version = "2.12", default-features = false, features = ["tls"], optional = true }

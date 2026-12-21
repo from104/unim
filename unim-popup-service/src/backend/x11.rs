@@ -337,6 +337,8 @@ pub(crate) fn x11_move_window(
             gtk4::glib::translate::ToGlibPtr::to_glib_none(x11_surface).0,
         );
 
+        // libX11 을 직접 링크한다(배포판 gtk4-x11.pc 가 -lX11 을 Requires.private 로만 둘 수 있다).
+        #[link(name = "X11")]
         extern "C" {
             fn XMoveWindow(
                 display: *mut std::ffi::c_void,
@@ -395,6 +397,8 @@ pub(crate) fn x11_set_popup_type(display: &gtk4::gdk::Display, x11_surface: &gdk
             gtk4::glib::translate::ToGlibPtr::to_glib_none(x11_surface).0,
         );
 
+        // libX11 을 직접 링크한다(배포판 gtk4-x11.pc 가 -lX11 을 Requires.private 로만 둘 수 있다).
+        #[link(name = "X11")]
         extern "C" {
             fn XInternAtom(
                 display: *mut std::ffi::c_void,
@@ -545,6 +549,8 @@ pub(crate) fn x11_pointer_root(display: &gtk4::gdk::Display) -> Option<(i32, i32
         let xdisplay = gdk4_x11::ffi::gdk_x11_display_get_xdisplay(
             gtk4::glib::translate::ToGlibPtr::to_glib_none(x11_display).0,
         );
+        // libX11 을 직접 링크한다(배포판 gtk4-x11.pc 가 -lX11 을 Requires.private 로만 둘 수 있다).
+        #[link(name = "X11")]
         extern "C" {
             fn XDefaultRootWindow(display: *mut std::ffi::c_void) -> std::ffi::c_ulong;
             fn XQueryPointer(

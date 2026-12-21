@@ -17,6 +17,9 @@ UNIM은 커널 수준의 안정성을 지향하는 핵심 시스템 소프트웨
 1. **경고(Warning) 0개 유지**
    - `cargo build --workspace` 실행 시 단 1개의 경고도 허용하지 않습니다.
    - `make build` 실행(C/C++ 프론트엔드 포함) 역시 경고 없이 완료되어야 합니다.
+   - `make clippy`(Windows 전용 코드는 `make clippy-windows`)도 경고 0이어야 합니다. CI 가 막습니다.
+   - 의존성을 바꾸면 `make deny`(보안 권고·라이선스·출처, 설정은 `deny.toml`)를 통과해야 합니다.
+   - 여러 크레이트가 함께 쓰는 외부 의존성의 버전은 루트 `Cargo.toml` 의 `[workspace.dependencies]` 에서 정합니다.
 2. **모든 테스트 통과**
    - `cargo test --workspace` 실행 시 모든 유닛/통합 테스트가 통과해야 합니다.
    - 어떠한 이유로든 테스트 실패를 방치해서는 안 됩니다.
@@ -111,6 +114,10 @@ make build
 
 # Rust 유닛 테스트
 cargo test --workspace
+
+# 정적 분석·공급망 검사
+make clippy
+make deny
 
 # Debian 패키지 빌드
 make deb

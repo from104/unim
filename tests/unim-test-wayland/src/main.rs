@@ -24,8 +24,6 @@
 //! `tests/harness` 의 자동시험 대상이 아니다(`harness.py` 의 `xtest: False`).
 //! 대신 로그를 과하게 남겨 **사람이 눈으로 보는 검증**을 돕는다.
 
-// as_chunks 는 Rust 1.88 부터라 MSRV(1.78) 에선 chunks_exact 를 쓴다.
-#![allow(clippy::chunks_exact_to_as_chunks)]
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::ffi::{c_char, c_int, c_void};
@@ -136,7 +134,7 @@ struct Canvas<'a> {
 impl Canvas<'_> {
     fn fill_all(&mut self, rgb: u32) {
         let (r, g, b) = ((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8);
-        for px in self.buf.chunks_exact_mut(4) {
+        for px in self.buf.as_chunks_mut::<4>().0 {
             px[0] = b;
             px[1] = g;
             px[2] = r;
@@ -1042,7 +1040,7 @@ fn dump_ppm(buf: &[u8], w: i32, h: i32, path: &str) {
     let mut out = Vec::with_capacity((w * h * 3) as usize + 32);
     out.extend_from_slice(format!("P6\n{w} {h}\n255\n").as_bytes());
     // 버퍼는 B,G,R,A 순서다 (Argb8888 리틀엔디언).
-    for px in buf.chunks_exact(4) {
+    for px in buf.as_chunks::<4>().0 {
         out.push(px[2]);
         out.push(px[1]);
         out.push(px[0]);

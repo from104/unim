@@ -160,8 +160,8 @@ mod tests {
         assert!(l[0].contains('J'), "{}", l[0]);
         assert!(l[0].contains('x'), "{}", l[0]);
         // 키가 많이 바뀌면 상한 줄로 줄이고 마지막 줄은 "외 N건".
-        for c in 0..10 {
-            b.layout.lower.row2[c] = "z".into();
+        for key in b.layout.lower.row2.iter_mut().take(10) {
+            *key = "z".into();
         }
         let l = lines(&diff(&a, &b), 4);
         assert_eq!(l.len(), 4);

@@ -18,15 +18,15 @@ unim-gui-common = { path = "../unim-gui-common" }
 unim-dbus = { path = "../unim-dbus" }
 
 # GTK4 메인 루프 (트레이 백그라운드 호스트)
-gtk4 = "0.9"
-libadwaita = { version = "0.7", features = ["v1_4"] }
+gtk4.workspace = true
+libadwaita = { workspace = true, features = ["v1_4"] }
 
 # System tray (StatusNotifierItem)
-ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"] } # zbus5 tokio 금지 — unim-gui-common Cargo.toml 참조
+ksni = { workspace = true, features = ["blocking", "async-io"] } # zbus5 tokio 금지 — unim-gui-common Cargo.toml 참조
 
 # Async runtime for DBus
-tokio = { version = "1", features = ["rt", "sync"] }
-zbus = { version = "4", default-features = false, features = ["tokio"] }
+tokio = { workspace = true, features = ["rt", "sync"] }
+zbus = { workspace = true, features = ["tokio"] }
 
 # i18n (locales/{ko,en}.yml)
-rust-i18n = "3"
+rust-i18n.workspace = true

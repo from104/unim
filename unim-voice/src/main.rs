@@ -13,7 +13,7 @@
 //! **Windows**: `--serve`(허브 파이프)·`--wav`·`--list-devices`·`--list-mics`·`--probe-hotkey`·`--log-file` 이 된다.
 //! `--commit`(D-Bus 커밋)만 Linux 전용이다. Windows `--wav` 는 결과를 표준 출력으로만 낸다.
 
-// as_chunks 는 Rust 1.88 부터라 MSRV(1.78) 에선 chunks_exact 를 쓴다.
+// as_chunks 는 Rust 1.88 부터라 이 크레이트의 MSRV(1.82)에선 chunks_exact 를 쓴다.
 #![allow(clippy::chunks_exact_to_as_chunks)]
 
 mod beep;

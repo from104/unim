@@ -59,6 +59,7 @@ endef
 # ─── Phony ───────────────────────────────────────────────────────────────────
 
 .PHONY: all help build build-rust build-voice build-frontends build-tests clean clean-all xim-fork-diff \
+        clippy clippy-windows deny \
         test-apps test-app test-apps-list check-runtime-x11 \
         gen-popup-css gen-popup-css-check \
         help-html check-help-html \
@@ -103,6 +104,7 @@ help:
 	@echo "  install-gnome-extension / uninstall-gnome-extension / pack"
 	@echo "  install-systemd / enable-systemd / disable-systemd / status-systemd"
 	@echo "  help-html          Regenerate help/unim-help-{ko,en}.html from docs/user/"
+	@echo "  clippy / clippy-windows / deny  Lint (zero warnings) and supply-chain check"
 	@echo "  deb / clean / clean-all"
 
 # ─── Build ───────────────────────────────────────────────────────────────────
@@ -641,6 +643,22 @@ smoke-gnome-extension:
 # GNOME 이 없는 기계에서는 두 스크립트가 스스로 건너뛰므로 그냥 통과한다.
 check-compat: check-gnome-api test-gnome-logic smoke-gnome-extension
 	@echo "✅ 이 기계의 GNOME 에서 확장 호환성 확인 완료."
+
+# ── 정적 분석·공급망 게이트 (CI linux-ci.yml·windows-msi.yml 과 같은 기준) ──
+# clippy: 경고 0 이 기준이다. CI 는 RUSTFLAGS=-Dwarnings 로 막는다.
+clippy:
+	cargo clippy --workspace --all-targets --locked -- -D warnings
+
+# Windows 전용 코드(cfg(windows))를 Linux 에서 린트한다. 링크하지 않으므로 MSVC 없이 된다.
+# 준비: rustup target add x86_64-pc-windows-msvc. ring 을 빌드하는 크레이트(설정·음성 등)는 빠진다.
+clippy-windows:
+	cargo clippy --target x86_64-pc-windows-msvc --all-targets --locked \
+		-p unim -p unim-capi -p unim-tsf -p unim-imm32 -p unim-windows-common -p unim-popup-win \
+		-- -D warnings
+
+# 보안 권고(RustSec)·라이선스·출처 검사. 설정은 deny.toml. 준비: cargo install cargo-deny --locked
+deny:
+	cargo deny --workspace check
 
 
 test:

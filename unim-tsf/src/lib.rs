@@ -3,6 +3,11 @@
 //! Windows 시스템 전역 한국어 입력기 COM 서버.
 //! regsvr32로 등록하면 모든 앱에서 한글 입력 가능.
 
+// DllGetClassObject 등은 OS(COM)가 부르는 내보내기라 호출 계약이 COM 규약 그 자체다.
+#![allow(clippy::missing_safety_doc)]
+// TSF 객체는 STA 한 스레드에서만 산다. Arc 는 스레드 공유가 아니라 COM 콜백 사이 공유용이다.
+#![allow(clippy::arc_with_non_send_sync)]
+
 pub mod globals;
 /// 플랫폼 중립 키 소비 판정(순수 로직) — Linux 에서도 단위 테스트 가능하도록 cfg 미게이트.
 pub mod key_gate;
@@ -130,7 +135,7 @@ pub unsafe extern "system" fn DllGetClassObject(
 
     let factory = class_factory::UnimClassFactory::new();
     let unknown: IUnknown = factory.into();
-    unknown.query(&*riid, ppv).into()
+    unknown.query(&*riid, ppv)
 }
 
 #[cfg(windows)]

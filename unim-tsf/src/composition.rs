@@ -12,6 +12,9 @@ use windows::Win32::UI::TextServices::*;
 
 use crate::globals::UNIM_DISPLAY_ATTR_INPUT;
 
+/// 합성 입력 폴백 슬롯: (삭제할 글자 수, 확정문, 조합문, 삭제 전 커서 앞 글자 수).
+pub type SynthSlot = Arc<Mutex<Option<(u32, String, String, Option<u32>)>>>;
+
 /// composition range 에 `GUID_PROP_ATTRIBUTE` display-attribute 속성을 부여한다.
 ///
 /// CUAS(Cicero Unaware Application Support — wezterm/텔레그램 등 IMM32 소비 앱)는
@@ -319,7 +322,7 @@ pub struct CompositionManager {
     /// 단일배치 전환 후 미사용(과거 D3 readback 게이트 기준선)이나, edit session 쪽
     /// 기록 코드 회귀 면적을 줄이기 위해 슬롯 형태는 유지하고 replace_surrounding 이
     /// `_before_len` 으로 무시한다.
-    synth_slot: Arc<Mutex<Option<(u32, String, String, Option<u32>)>>>,
+    synth_slot: SynthSlot,
     /// 단어별 preedit caret 정책 힌트(`set_word_mode_hint` 로 키 처리 직전 갱신).
     ///
     /// `engine.is_word_mode()`(코어 — Windows TSF 에서는 winword.exe 포커스 게이트)를
@@ -1359,7 +1362,7 @@ pub struct ReplaceSurroundingEditSession {
     /// 문서를 변형하지 않고 (delete_chars, commit_text, preedit_text, before_len)를
     /// 여기에 기록한 뒤 즉시 반환한다 — edit session 밖에서 SendInput 으로 폴백한다.
     /// before_len: D3 read-back 베이스라인(삭제 전 커서 앞 글자 수, None=읽기 실패).
-    pub synth_slot: std::sync::Arc<std::sync::Mutex<Option<(u32, String, String, Option<u32>)>>>,
+    pub synth_slot: SynthSlot,
     /// composition range 에 부여할 display-attribute atom (None 이면 skip).
     pub attr_atom: Option<u32>,
 }
@@ -1380,8 +1383,7 @@ impl ITfEditSession_Impl for ReplaceSurroundingEditSession_Impl {
                     .context
                     .GetSelection(ec, TF_DEFAULT_SELECTION, &mut sel, &mut fetched);
                 let sel_range = if got.is_ok() && fetched > 0 {
-                    let r = ManuallyDrop::take(&mut sel[0].range);
-                    r
+                    ManuallyDrop::take(&mut sel[0].range)
                 } else {
                     None
                 };

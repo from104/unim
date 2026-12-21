@@ -57,6 +57,8 @@ jobs:
 
       - name: Install Rust toolchain (stable)
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
 
       - name: Cargo cache
         uses: Swatinem/rust-cache@v2
@@ -84,6 +86,27 @@ jobs:
       - name: GTK frontend pure-logic tests (make test-gtk-logic)
         # 대상③ 교체 전 expect 대조(unim_replace_expect_matches)를 시험한다. glib dev 는 build-dep 로 이미 설치됨.
         run: make test-gtk-logic
+
+      - name: Clippy (cargo clippy --workspace --all-targets)
+        # 위 RUSTFLAGS=-Dwarnings 로 clippy 경고도 실패다. 로컬: `make clippy`.
+        timeout-minutes: 15
+        run: cargo clippy --workspace --all-targets --locked
+
+  # 공급망 게이트: 의존성의 보안 권고(RustSec)·라이선스·출처를 deny.toml 기준으로 본다.
+  # 빌드 없이 Cargo.lock 만 읽으므로 1분 안팎이다. 로컬: `make deny`.
+  supply-chain:
+    name: Supply chain (cargo deny)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: cargo deny check
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: --workspace
 
   # 다음 LTS 를 미리 밟아 둔다. 24.04 에서 개발하고 26.04 에서 처음 돌려 보면
   # 시스템 라이브러리가 조용히 갈라진 것을 사용자 기계에서 알게 된다 —
