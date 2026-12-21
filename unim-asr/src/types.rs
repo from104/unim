@@ -15,7 +15,7 @@ pub enum VoiceBackend {
     /// CPU 강제
     Cpu,
     /// GPU(Vulkan) 우선, 없으면 CPU. 알 수 없는 값도 여기로 읽는다 — 오타 하나로
-    /// config.yaml 전체가 손상 판정돼 초기화되는 일을 막는다. (`other` 는 마지막 변형이어야 한다)
+    /// config.json 전체가 손상 판정돼 초기화되는 일을 막는다. (`other` 는 마지막 변형이어야 한다)
     #[default]
     #[serde(other)]
     Auto,
@@ -107,10 +107,10 @@ impl Serialize for VoiceEngine {
 }
 
 impl<'de> Deserialize<'de> for VoiceEngine {
-    /// 알 수 없는 값·빈 값·문자열이 아닌 값은 `auto` — 오타 하나로 config.yaml 전체가 손상 판정되지 않게.
+    /// 알 수 없는 값·빈 값·문자열이 아닌 값은 `auto` — 오타 하나로 config.json 전체가 손상 판정되지 않게.
     /// 고를 모델이 없는 엔진(카탈로그에서 모델이 빠진 sherpa-onnx 등)도 `auto` 로 읽는다.
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let v = serde_yaml::Value::deserialize(d)?;
+        let v = serde_json::Value::deserialize(d)?;
         Ok(v.as_str().and_then(Self::parse_selectable).unwrap_or_default())
     }
 }
@@ -214,9 +214,9 @@ impl Serialize for VoiceModel {
 }
 
 impl<'de> Deserialize<'de> for VoiceModel {
-    /// 알 수 없는 값·문자열이 아닌 값은 `auto` — 오타 하나로 config.yaml 전체가 손상 판정되지 않게.
+    /// 알 수 없는 값·문자열이 아닌 값은 `auto` — 오타 하나로 config.json 전체가 손상 판정되지 않게.
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let v = serde_yaml::Value::deserialize(d)?;
+        let v = serde_json::Value::deserialize(d)?;
         Ok(v.as_str().and_then(Self::parse).unwrap_or_default())
     }
 }
@@ -316,9 +316,9 @@ impl VoiceModelOptions {
 }
 
 /// `true`/`false` 와 CLI 표기 `on`/`off`(대소문자 무시)를 받는다. 그 밖의 값(오타 등)은 `None` — 오타 하나로
-/// config.yaml 전체가 손상 판정되지 않게.
+/// config.json 전체가 손상 판정되지 않게.
 fn lenient_opt_bool<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
-    let v = serde_yaml::Value::deserialize(d)?;
+    let v = serde_json::Value::deserialize(d)?;
     Ok(v.as_bool().or_else(|| v.as_str().and_then(parse_on_off)))
 }
 

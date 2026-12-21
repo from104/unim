@@ -3,7 +3,7 @@
 //! 스티커 메모·계산기 등 packaged(UWP/MSIX) 앱 안에서는 `SHGetKnownFolderPath`
 //! (= `dirs::config_dir()` 내부 구현)가 RoamingAppData/LocalAppData 를 패키지
 //! 전용 경로로 **리다이렉트**한다. 그 결과 UNIM DLL 이 사용자의 실제
-//! `%APPDATA%\unim\config.yaml` 을 못 읽어 기본값(2벌식)으로 폴백한다.
+//! `%APPDATA%\unim\config.json` 을 못 읽어 기본값(2벌식)으로 폴백한다.
 //!
 //! `KF_FLAG_NO_PACKAGE_REDIRECTION` 플래그를 주면 packaged 프로세스 안에서도
 //! *리다이렉트되지 않은* 실제 경로를 돌려준다. 이를 `UNIM_CONFIG_DIR` /
@@ -54,7 +54,7 @@ fn env_path(key: &str) -> Option<PathBuf> {
 /// 거부될 수 있으므로 env 폴백으로 실제 로밍을 잡는다.
 ///
 /// 반환값은 `dirs::config_dir()` 와 동일한 **베이스 로밍**(예
-/// `C:\Users\from1\AppData\Roaming`) — config.rs 가 뒤에 `unim/config.yaml` 을 붙인다.
+/// `C:\Users\from1\AppData\Roaming`) — config.rs 가 뒤에 `unim/config.json` 을 붙인다.
 /// 두 번째 반환값은 소스 라벨(진단 로그용).
 fn resolve_roaming_base() -> Option<(PathBuf, &'static str)> {
     if let Some(p) = real_known_folder(&FOLDERID_RoamingAppData) {
@@ -105,14 +105,14 @@ pub fn init() {
                     "sandbox_paths::init: roaming source={src} base={roaming:?}"
                 ));
                 // 세만틱: dirs::config_dir() 계약과 동일한 **베이스 로밍**으로 set.
-                // (config.rs 가 뒤에 unim/config.yaml 을 join — 절대 roaming\\unim 으로 set 금지)
+                // (config.rs 가 뒤에 unim/config.json 을 join — 절대 roaming\\unim 으로 set 금지)
                 std::env::set_var("UNIM_CONFIG_DIR", &roaming);
                 std::env::set_var("UNIM_DATA_DIR", &roaming);
                 crate::register::dbg_log(&format!(
                     "sandbox_paths::init: UNIM_CONFIG_DIR={roaming:?} UNIM_DATA_DIR={roaming:?}"
                 ));
 
-                // AppContainer(스티커 메모 등 UWP) 토큰이 실제 config.yaml 을 읽으려면
+                // AppContainer(스티커 메모 등 UWP) 토큰이 실제 config.json 을 읽으려면
                 // "ALL APPLICATION PACKAGES" 읽기 ACE 가 필요하다. 설치관리자(WiX)는
                 // per-user %APPDATA% 를 다루지 못하므로 런타임에 보강한다(B5 근본 수정).
                 // 디렉터리가 없으면 먼저 만든다(없으면 ACE 부여 대상 자체가 없음).
@@ -160,7 +160,7 @@ pub fn init() {
 
 /// 디렉터리(및 하위 상속)에 "ALL APPLICATION PACKAGES"(S-1-15-2-1) 읽기 ACE 를
 /// 추가한다. AppContainer 토큰으로 도는 UWP/패키지 앱(스티커 메모 등)이
-/// config.yaml 을 읽을 수 있게 한다(B5). 실패는 비치명적(로그만, default 폴백).
+/// config.json 을 읽을 수 있게 한다(B5). 실패는 비치명적(로그만, default 폴백).
 ///
 /// 기존 DACL 을 보존하고(GetNamedSecurityInfo) GENERIC_READ + EXECUTE(디렉터리
 /// traverse)만 grant 한다(쓰기 미부여 → 보안 노출 최소). 상속 플래그로 하위

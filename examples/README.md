@@ -40,7 +40,7 @@ Core 전용 예제 외에 계층별 하위 디렉토리를 두어 C-API·DBus·�
 |------|------|------|
 | [`capi-c/`](capi-c/) | C-API 최소 샘플 (C에서 UNIM 엔진 직접 호출, 43줄) | ✅ 존재 — `minimal_session.c` |
 | [`dbus-client/`](dbus-client/) | DBus 클라이언트 스니펫 (Python/Rust로 데몬과 대화) | 🏗️ 골격만 — `README.md`에 `busctl` 수동 예제, 코드 예제는 계획 |
-| [`config/`](config/) | 주석 포함 `config.yaml` 템플릿 | ✅ 존재 — `example.yaml` (전체 필드 + 범위 주석) |
+| [`config/`](config/) | `config.json` 예시 | ✅ 존재 — `example.json` + 필드 설명표 |
 | `frontend-minimal/` | GTK4/Qt6 최소 로더 앱 (IM 모듈 로드 검증용) | 계획 |
 
 신규 예제 추가 시:

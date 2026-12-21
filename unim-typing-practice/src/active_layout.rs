@@ -2,7 +2,7 @@
 //!
 //! 우선순위:
 //! 1. 데몬 DBus `GetConfig("korean_layout")` 메서드 (blocking, 일반 Proxy::call).
-//! 2. 폴백: `~/.config/unim/config.yaml` 의 `korean.layout` 직접 파싱
+//! 2. 폴백: `~/.config/unim/config.json` 의 `korean.layout` 직접 파싱
 //!    (`unim::config::Config::load_from_default_path`).
 //! 3. 최종 폴백: `ko_2bulstd` (두벌식 표준).
 //!
@@ -16,7 +16,7 @@ const FALLBACK_LAYOUT: &str = "ko_2bulstd";
 const FALLBACK_EN_LAYOUT: &str = "en_qwerty";
 
 /// 데몬 DBus 로 임의 config 키 값을 읽는다 (blocking). 실패하면 None.
-/// Windows 는 데몬이 없어 늘 None — config 파일(`%APPDATA%\unim\config.yaml`)을 읽는다.
+/// Windows 는 데몬이 없어 늘 None — config 파일(`%APPDATA%\unim\config.json`)을 읽는다.
 #[cfg(not(target_os = "linux"))]
 fn read_config_via_dbus(_key: &str) -> Option<String> {
     None

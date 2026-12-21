@@ -12,7 +12,7 @@
 - **v1.8 상태(2026-11-13)**: **GNOME push 경로 다듬기 — 기현님 승인(2026-11-13)·구현 반영(미커밋, 실기 M2 확인 전).** 목적은 GNOME 에서 대상③ 이 앱·상황마다 이모지로 떨어지던 네 유형(보고 누락·빈 문맥·앱 창 클릭 미감지·PRIMARY 로 선 거부 플래그의 미해제)을 근거 있는 신호로 풀어 주는 것이다. 바뀐 절: 상태·**§2.4b.6**(보고 유도·nosur 보류)·**§2.4b.7**(앱 창 클릭·PRIMARY_EMPTY 해제·이유 코드)·§2.4b.8·§2.8(이유 코드)·§2.10.1(주석)·§4.6(kind 7)·§6.5 (10)·§8. **GTK·Qt·TSF(caps 에 S 있음)의 판정은 바이트 동일** — 엔진 변경은 모두 `sw_push()` 안에서만 효력이 있고, 확장 변경은 GNOME 전용이다. 계획·실측 근거는 `docs/dev/architecture/target3-gnome-path-plan.md`. §2.4b.8 "실측 대기" 줄은 M2(기현님 실기 재시험) 결과로 바꾼다.
 - **v1.9 상태(2026-11-15)**: **Firefox 한자키 직전 낡음 표시 — 기현님 승인(2026-11-15), 실세션 실측 반영.** v1.8 실세션 확인(TextEditor·gedit·LibreOffice·Chrome 기대대로)에서 Firefox 만 두 문제가 드러났다. ① 키 이동 뒤 보고하지 않아 대상③ 이 늘 이모지로 떨어진다. ② 확정 직후의 보고가 그 확정 전 내용이라(한 박자 늦음) 엔진이 신선한 보고로 믿고 엉뚱한 단어를 고른다(`학교 ␣` 직후 한자키 → 「학」 팝업 → 확정하면 공백이 지워져 `학교學`). ②는 한자키 직전 낡음 표시로 막는다. ①을 풀려고 Firefox 에도 보고 유도(빈 preedit 왕복)를 시험했으나 **빈 조합이 선택을 지웠다**(실측) — 기현님 결정대로 Firefox 왕복은 빼고, Firefox 대상③ 은 이모지로 가는 안전한 실패로 둔다. 바뀐 절: §2.4b.6(Firefox)·§2.4b.8(실측 결과)·§8. 엔진·데몬은 바뀌지 않는다(기존 KEY 힌트 재사용).
 - **v1.10 상태(2026-11-16)**: **GNOME 대상③ 스위치 기본 켬 — 기현님 승인(2026-11-16), 0.4.5.** v1.8·v1.9 실세션 실측(TextEditor·gedit·LibreOffice·Chrome 교체 `REPLACE_VERIFY ok`, Firefox 는 낡음 표시로 이모지)을 마쳐 GSettings `surrounding-word-replace` 기본값을 `true` 로 바꾼다(§6.5 (10)). 끄면 종전대로 대상③ 이 이모지로 돌아간다.
-- **v1.11 상태(2026-11-16)**: **한자 사용자 사전 — 기현님 승인(2026-11-16), 0.4.5.** 후보·단어 판정에 사용자 사전(`~/.config/unim/hanja-userdict.yaml`)을 더한다 — §2.5.1. 규격은 `docs/dev/specs/HANJA_USERDICT_SPEC.md`.
+- **v1.11 상태(2026-11-16)**: **한자 사용자 사전 — 기현님 승인(2026-11-16), 0.4.5.** 후보·단어 판정에 사용자 사전(`~/.config/unim/hanja-userdict.json`)을 더한다 — §2.5.1. 규격은 `docs/dev/specs/HANJA_USERDICT_SPEC.md`.
 - **v1.12b 상태(2026-11-19)**: **문서만 — 동작 변경 없음.** 옛 입력 API(Windows IMM32 앱·Linux XIM 등)에서 되는 것과 안 되는 것을 경로별로 한곳에 모았다(**§2.11 신설**). 2026-11-19 기현님 회사컴 실측(IMM32 계열 앱은 방금 입력한 단어만 되고 이미 쓴 단어는 이모지, Telegram 은 재변환으로 됨)과 VM r13 실측을 반영해 §1.3·§2.4b.9·§2.10 의 Windows 행을 TSF 네이티브 문서 / CUAS 문서(Qt·그 밖) / `unim-imm32`(MSI 미탑재) 로 나눴다.
 - 관련 문서: `POPUP_SPEC.md`(팝업 규격), `unim-dbus/SPEC.md`(DBus), `ROADMAP.md` ① 항목, 사용자 매뉴얼 §4.2.
 
@@ -547,7 +547,7 @@ README "알려진 한계와 도움 요청" 절이 이 목록을 사용자 말로
 
 - 위치: `engine.korean.hanja_output_format` (`KoreanConfig`, `commit_unit` 옆). 근거: 단축키류(`hanja_keys`)는 `EngineConfig` 최상위, 조합·변환 동작류(`commit_unit`, `word_mode_apps`)는 `KoreanConfig` — 출력 서식은 후자.
 - 값(serde 태그 = variant 이름, `CommitUnit` 관례): `Hanja`(기본, `漢字`, 종전 동작) / `HangulHanja`(`한자(漢字)`) / `HanjaHangul`(`漢字(한자)`). CLI 값: `hanja` / `hangul-hanja` / `hanja-hangul`.
-- 구 config.yaml 은 필드 없음 → 기본 `Hanja`. `KoreanConfig` 는 `KoreanConfigCompat` 을 거쳐 역직렬화되므로(`config.rs:605`) **Compat 에도 필드를 넣어야** YAML 값이 살아남는다.
+- 구 config.json 은 필드 없음 → 기본 `Hanja`. `KoreanConfig` 는 `KoreanConfigCompat` 을 거쳐 역직렬화되므로(`config.rs:605`) **Compat 에도 필드를 넣어야** YAML 값이 살아남는다.
 - 핫리로드: 비파괴 setter(조합 끊김 없음). 리로드 fingerprint 에는 넣지 않는다(AutoTypeFix 핫키 선례).
 
 ### 3.2 동기화 지점
@@ -801,7 +801,7 @@ Mutter `vfunc_set_surrounding` 호출 빈도·오프셋 단위(바이트/문자 
 목적: GNOME 확장 경로에서 `delete_surrounding(-a, a+b)` 가 한글 **정확히 a+b 자**를 지우는지(문자 단위) 앱별로 확인한다. 손으로 앱마다 몇 번 시험하면 끝나도록 데몬이 교체 직후 문서를 비교해 판정을 로그 한 줄로 남긴다(관측 전용 — 동작은 바꾸지 않는다).
 
 **장치**
-- 켜는 스위치: GSettings `org.gnome.shell.extensions.unim` 의 `surrounding-word-replace`(boolean, prefs UI 미노출). 실측 동안 **기본 false** 였고, v1.10(0.4.5)부터 **기본 true** 다. 켜지면 확장이 `SetClientCapabilities` 에 `0x5`(`REPLACE_SURROUNDING | POINTER_HINTS`)를, 꺼지면 `0x4` 를 보낸다. 키를 바꾸면 **재로그인 없이** 현재 컨텍스트에 능력이 다시 선언된다. GUI·CLI(`config.yaml`) 설정 동기 대상이 아닌 GNOME 전용 GSettings 키 예외(`unim-gnome-extension/SPEC.md` §5.1).
+- 켜는 스위치: GSettings `org.gnome.shell.extensions.unim` 의 `surrounding-word-replace`(boolean, prefs UI 미노출). 실측 동안 **기본 false** 였고, v1.10(0.4.5)부터 **기본 true** 다. 켜지면 확장이 `SetClientCapabilities` 에 `0x5`(`REPLACE_SURROUNDING | POINTER_HINTS`)를, 꺼지면 `0x4` 를 보낸다. 키를 바꾸면 **재로그인 없이** 현재 컨텍스트에 능력이 다시 선언된다. GUI·CLI(`config.json`) 설정 동기 대상이 아닌 GNOME 전용 GSettings 키 예외(`unim-gnome-extension/SPEC.md` §5.1).
 - 판정 로그(데몬, `engine_worker.rs` + `replace_verify.rs`): `ReplaceSurroundingText` 를 낼 때(키보드·마우스 확정 공통, 모든 프런트) 그 컨텍스트의 직전 surrounding(메모리에만)과 a·b·commit 길이를 보관하고, **같은 컨텍스트의 다음 `SetSurroundingText`**(발행 3초 이내, 그 사이 FocusIn·FocusOut·컨텍스트 파괴 없을 때)와 코드포인트 단위로 비교한다. 로그에는 평문 없이 길이·판정만 남는다(§2.8). **v1.8**: GNOME 경로는 삭제와 커밋이 따로 적용돼 앱이 보고를 두 번 보내기도 한다(삭제만 반영된 중간 문서 → 최종). 첫 보고가 커서에 닿는 순수 삭제(ins=0)면 그 관측값을 보관한 채 최종 보고를 기다려, 중간 보고를 건너뛰고 기대와 정확히 일치하는 최종 보고만 비교한다. 최종이 끝내 오지 않으면(만료·취소·덮어쓰기) 보관한 관측값으로 `mismatch`(ins=0)를 남겨 커밋 누락을 계속 잡는다.
   `[REPLACE_VERIFY] ctx=N frontend=GNOME expect(before=a, after=b, ins=k) actual(before=x, after=y, ins=z) verdict=…`
 

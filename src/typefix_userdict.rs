@@ -4,7 +4,7 @@
 //! 미만인 단어를 사용자가 직접 whitelist로 등록할 수 있다. 주 용도는 `git`, `ls`,
 //! `kubectl`, `cargo` 같은 CLI 명령어·축약어·고유명사.
 //!
-//! 파일: `~/.config/unim/typefix-userdict.yaml`
+//! 파일: `~/.config/unim/typefix-userdict.json`
 //!
 //! 블랙리스트([`crate::typefix_blacklist`])와 의미가 반대이므로 파일을 분리한다.
 //! 단어는 영문 그 자체만 저장한다 — 키스트로크 버퍼의 `to_ascii_string(english_layout)`
@@ -100,9 +100,9 @@ fn normalize(word: &str) -> String {
 }
 
 impl UserDictionary {
-    /// 기본 경로: `~/.config/unim/typefix-userdict.yaml`
+    /// 기본 경로: `~/.config/unim/typefix-userdict.json`
     pub fn default_path() -> Option<PathBuf> {
-        crate::paths::config_dir().map(|p| p.join("unim").join("typefix-userdict.yaml"))
+        crate::paths::config_dir().map(|p| p.join("unim").join("typefix-userdict.json"))
     }
 
     /// 파일이 있으나 읽을 수 없어(파싱 실패·미지원 버전) 읽기 전용 빈 사전으로 동작 중인지.
@@ -116,11 +116,11 @@ impl UserDictionary {
     }
 
     pub fn load_from_path(path: &Path) -> Self {
-        use crate::atomic_io::{read_yaml, YamlRead};
-        let mut ud = match read_yaml::<UserDictionary>(path, "typefix-userdict", true) {
-            YamlRead::Missing => Self::default(),
-            YamlRead::Parsed(ud) if ud.version <= 1 => ud,
-            YamlRead::Parsed(_) => {
+        use crate::atomic_io::{read_json, FileRead};
+        let mut ud = match read_json::<UserDictionary>(path, "typefix-userdict", true) {
+            FileRead::Missing => Self::default(),
+            FileRead::Parsed(ud) if ud.version <= 1 => ud,
+            FileRead::Parsed(_) => {
                 crate::unim_log!(
                     "ENGINE",
                     "typefix-userdict 지원하지 않는 버전 — 읽기 전용(빈 목록)으로 동작"
@@ -130,7 +130,7 @@ impl UserDictionary {
                     ..Self::default()
                 }
             }
-            YamlRead::Unreadable => Self {
+            FileRead::Unreadable => Self {
                 unreadable: true,
                 ..Self::default()
             },
@@ -157,15 +157,15 @@ impl UserDictionary {
         if self.unreadable {
             return Err(crate::atomic_io::unreadable_error(path));
         }
-        use crate::atomic_io::{read_yaml, YamlRead};
-        match read_yaml::<UserDictionary>(path, "typefix-userdict", false) {
-            YamlRead::Unreadable => return Err(crate::atomic_io::unreadable_error(path)),
-            YamlRead::Parsed(d) if d.version > 1 => {
+        use crate::atomic_io::{read_json_current, FileRead};
+        match read_json_current::<UserDictionary>(path, "typefix-userdict", false) {
+            FileRead::Unreadable => return Err(crate::atomic_io::unreadable_error(path)),
+            FileRead::Parsed(d) if d.version > 1 => {
                 return Err(crate::atomic_io::unreadable_error(path))
             }
             _ => {}
         }
-        let content = serde_yaml::to_string(self)
+        let content = serde_json::to_string_pretty(self)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         crate::atomic_io::atomic_write(path, content)
     }
@@ -318,7 +318,7 @@ mod tests {
             .map(|d| d.as_nanos())
             .unwrap_or(0);
         std::env::temp_dir().join(format!(
-            "unim-ud-test-{}-{}-{}.yaml",
+            "unim-ud-test-{}-{}-{}.json",
             std::process::id(),
             nanos,
             name
@@ -394,7 +394,7 @@ mod tests {
     }
 
     #[test]
-    fn yaml_round_trip() {
+    fn json_round_trip() {
         let path = unique_temp_path("round-trip");
         let mut ud = UserDictionary::default();
         ud.add("git", Some("git command".into()));
@@ -458,7 +458,7 @@ mod tests {
     #[test]
     fn newer_version_is_unreadable() {
         let path = unique_temp_path("newer");
-        let body = "version: 9\n";
+        let body = r#"{"version":9}"#;
         fs::write(&path, body).unwrap();
         let d = UserDictionary::load_from_path(&path);
         assert!(d.is_unreadable());

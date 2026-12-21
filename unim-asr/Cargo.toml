@@ -2,7 +2,7 @@
 name = "unim-asr"
 version.workspace = true
 # 기본(카탈로그·id 형)은 코어·TSF 가 함께 쓰므로 워크스페이스 MSRV 그대로(Cargo.lock 기준. 새로 잠그면
-# serde_yaml 의 indexmap 등 전이 의존성이 더 높은 Rust 를 요구할 수 있다). transcribe-cpp 기능은 엔진 크레이트가
+# 전이 의존성이 더 높은 Rust 를 요구할 수 있다). transcribe-cpp 기능은 엔진 크레이트가
 # 1.82, sherpa 기능은 1.88 을 요구한다.
 rust-version.workspace = true
 edition = "2021"
@@ -14,7 +14,7 @@ authors.workspace = true
 # 음성 인식 공용 크레이트. UNIM 설정·D-Bus·IME 에 기대지 않는다 — unim-voice(IME 상주 서비스)와 다른 앱이
 # 같은 엔진·카탈로그를 쓴다. 모델 폴더 위치 규칙은 부르는 쪽이 정해 넘긴다(UNIM 규칙은 코어 voice_models).
 [features]
-# 기본: 엔진 id·모델 id 형과 카탈로그(std + serde·serde_yaml). 코어 unim 이 다시 내보낸다.
+# 기본: 엔진 id·모델 id 형과 카탈로그(std + serde·serde_json). 코어 unim 이 다시 내보낸다.
 # 시험: 기본 기능만으로는 카탈로그 시험만 돈다. 전부는 `cargo test -p unim-asr --features engine,download,clap`
 # (CI 의 `cargo test --workspace` 는 unim-voice 와 기능이 합쳐져 전부 돈다).
 default = []
@@ -45,8 +45,8 @@ download = ["dep:ureq", "dep:rustls", "dep:rustls-native-certs", "dep:webpki-roo
 
 [dependencies]
 serde = { workspace = true, features = ["derive"] }
-# 설정 값 읽기(VoiceEngine·VoiceModel 의 Deserialize 가 serde_yaml::Value 로 받아 알 수 없는 값을 auto 로 읽는다).
-serde_yaml = "0.9"
+# 설정 값 읽기(VoiceEngine·VoiceModel 의 Deserialize 가 serde_json::Value 로 받아 알 수 없는 값을 auto 로 읽는다).
+serde_json.workspace = true
 unim-voice-api = { path = "../unim-voice-api", optional = true }
 unim-voice-engine-transcribe-cpp = { path = "../unim-voice-engines/transcribe-cpp", optional = true }
 unim-voice-engine-sherpa-onnx = { path = "../unim-voice-engines/sherpa-onnx", optional = true }

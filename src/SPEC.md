@@ -15,7 +15,7 @@
 src/
 ├── lib.rs                  # 크레이트 루트 — 모듈 선언
 ├── input_engine.rs         # ★ 최상위 엔진 — 키 입력 진입점
-├── config.rs               # 설정 구조체 (YAML 직렬화)
+├── config.rs               # 설정 구조체 (JSON 직렬화)
 ├── keycode.rs              # 키코드 추상화 (evdev/X11 → KeyCode)
 ├── status.rs               # 상태 파일 공유 (~/.cache/unim/status)
 ├── logging.rs              # 통합 로깅 (unim_log! 매크로)
@@ -310,8 +310,10 @@ pub fn set_english_layout(&mut self, layout: EnglishLayout) {
 
 ### 3.1 구조 계층
 
+파일은 JSON 이다(0.5.x 의 `config.yaml` 은 처음 읽을 때 한 번 옮긴다, `src/legacy_yaml.rs`). 아래는 계층을 짧게 보이려고 YAML 꼴로 적었다.
+
 ```yaml
-# ~/.config/unim/config.yaml
+# ~/.config/unim/config.json 의 계층
 engine:
   default_category: Korean          # InputCategory
   mode_sharing: Global              # ModeSharingMode
@@ -430,7 +432,7 @@ pub struct EngineConfig {
 | 메서드 | 기능 |
 |--------|------|
 | `Config::new()` | 기본값 생성 |
-| `Config::default_config_path()` | `~/.config/unim/config.yaml` |
+| `Config::default_config_path()` | `~/.config/unim/config.json` |
 | `Config::load_from_default_path()` | 파일 로드 (없으면 기본값 + 파일 생성) |
 | `Config::save_to_default_path()` | 파일 저장 |
 | `Config::reload_if_changed()` | 파일 수정 시간 비교, 변경 시 리로드 (Throttling) |
@@ -918,7 +920,7 @@ struct SpecialCharCategory {
 
 | 항목 | 값 |
 |------|---|
-| 사용자 파일 | `~/.config/unim/typefix-blacklist.yaml` |
+| 사용자 파일 | `~/.config/unim/typefix-blacklist.json` |
 | 구현 모듈 | `src/typefix_blacklist.rs` |
 | 핵심 타입 | `TypefixBlacklist`, `BlacklistEntry`, `EntryState` |
 | 설정 원본 | [`AutoTypeFixConfig` §3.1.1](#311-autotypefixconfig) (`rollback_detection`, `tentative_expiry_hours`, `observation_timeout_secs`) |
@@ -973,7 +975,7 @@ struct SpecialCharCategory {
 
 ### 8A.5 핫리로드
 
-데몬은 `typefix-blacklist.yaml`의 mtime을 주기적으로 감시하여 변경 시
+데몬은 `typefix-blacklist.json`의 mtime을 주기적으로 감시하여 변경 시
 in-memory 사본을 자동 리로드한다. 외부 편집·GUI 수정 모두 즉시 반영된다.
 
 ### 8A.6 GUI 표시 규칙 (참고)

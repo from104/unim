@@ -1,14 +1,14 @@
-//! GSettings → config.yaml 1회성 마이그레이션 (v2)
+//! GSettings → config.json 1회성 마이그레이션 (v2)
 //!
 //! UNIM 설정 시스템 개편(Phase 4)에서 GNOME gschema에서 삭제된 13개 키의
-//! 사용자 커스터마이징 값을 `~/.config/unim/config.yaml`로 이관한다.
+//! 사용자 커스터마이징 값을 `~/.config/unim/config.json`로 이관한다.
 //!
 //! # 동작 원리
 //!
 //! 1. 가드 파일 `~/.config/unim/.migrated-v2` 존재 시 즉시 skip
 //! 2. `dconf read /org/gnome/shell/extensions/unim/<key>`로 구 값 조회
 //!    (schema 삭제 후에도 dconf DB에는 값이 남아있음)
-//! 3. config.yaml이 **아직 기본값**인 필드에 한해 dconf 값으로 덮어씀
+//! 3. config.json이 **아직 기본값**인 필드에 한해 dconf 값으로 덮어씀
 //!    (사용자가 GTK/CLI에서 이미 수정한 값은 보존)
 //! 4. 저장 성공 시 가드 파일 생성
 //!
@@ -112,7 +112,7 @@ pub fn migrate_v2() {
     if let ConfigLoadStatus::Recovered { reason } = &load_status {
         unim_log!(
             "DAEMON",
-            "마이그레이션 v2: config.yaml 손상 복구 감지(사유: {}) — 기본값으로 초기화된 뒤 진행합니다",
+            "마이그레이션 v2: config.json 손상 복구 감지(사유: {}) — 기본값으로 초기화된 뒤 진행합니다",
             reason
         );
     }
@@ -145,14 +145,14 @@ pub fn migrate_v2() {
             }
             unim_log!(
                 "DAEMON",
-                "마이그레이션 v2 완료: GSettings → config.yaml ({}개 키 이관)",
+                "마이그레이션 v2 완료: GSettings → config.json ({}개 키 이관)",
                 applied
             );
         }
         Err(e) => {
             unim_log!(
                 "DAEMON",
-                "마이그레이션 v2 경고: config.yaml 저장 실패 (가드 미생성, 다음 기동 재시도): {}",
+                "마이그레이션 v2 경고: config.json 저장 실패 (가드 미생성, 다음 기동 재시도): {}",
                 e
             );
         }
@@ -511,7 +511,7 @@ mod tests {
 
     #[test]
     fn test_user_modified_config_is_preserved() {
-        // config.yaml에 이미 사용자 값이 있다 (기본값과 다름)
+        // config.json에 이미 사용자 값이 있다 (기본값과 다름)
         let mut config = Config::default();
         config.engine.korean.layout = "ko_3bul391".to_string();
         config.engine.auto_typefix.forward_time_window_ms = 4500;

@@ -7,11 +7,11 @@
 //!
 //! ## 한자 단어(4) — 격리 데몬 전용
 //!
-//! `test_hanja_word`의 케이스 (4)는 `SetConfigYaml`로 `~/.config/unim/config.yaml`을
+//! `test_hanja_word`의 케이스 (4)는 `SetConfigJson`로 `~/.config/unim/config.json`을
 //! 고쳐 쓰고 원복하는 유일한 케이스다. 이 바이너리는 기본적으로 **실행 중인
 //! 세션 데몬**(실사용 `unim-daemon`)에 붙는다 — `make test-dbus-auto`·`make
 //! dev-test`가 그렇게 부른다. 그 상태로 케이스 4를 돌리면 실사용
-//! `~/.config/unim/config.yaml`을 실제로 덮어썼다가 되돌리게 되므로, 환경변수
+//! `~/.config/unim/config.json`을 실제로 덮어썼다가 되돌리게 되므로, 환경변수
 //! `UNIM_TEST_ISOLATED=1`이 설정돼 있을 때만 실행하고 그 외에는 SKIP한다.
 //!
 //! 격리 실행 레시피(§ 계획 문서 U13 "절대 규칙" 참조):
@@ -993,7 +993,7 @@ async fn hw_case3_unmatched_selection(
 }
 
 /// §6.2 케이스 (4, 선택): `hanja_output_format=HangulHanja` → `대한민국(大韓民國)`.
-/// `GetConfigYaml` → 키 패치 → `SetConfigYaml`, 종료 시 원문 YAML로 원복.
+/// `GetConfigJson` → 키 패치 → `SetConfigJson`, 종료 시 원문 JSON으로 원복.
 async fn hw_case4_output_format(
     im: &InputMethodProxy<'_>,
     ic: &InputContextProxy<'_>,
@@ -1002,32 +1002,32 @@ async fn hw_case4_output_format(
 ) -> TestResult {
     let name = "한자 단어(4) hanja_output_format=HangulHanja → 대한민국(大韓民國)".to_string();
 
-    // 이 케이스만 실세션 config.yaml을 SetConfigYaml로 고쳐 쓴다 — 격리 데몬
+    // 이 케이스만 실세션 config.json을 SetConfigJson으로 고쳐 쓴다 — 격리 데몬
     // (UNIM_TEST_ISOLATED=1)에서만 실행한다. 파일 상단 문서 주석의 레시피 참조.
     if std::env::var("UNIM_TEST_ISOLATED").as_deref() != Ok("1") {
         return skipped(
             &name,
-            "UNIM_TEST_ISOLATED=1 미설정 — 실세션 데몬 config.yaml 훼손 방지를 위해 격리 데몬에서만 실행(파일 상단 문서 주석 레시피 참조)",
+            "UNIM_TEST_ISOLATED=1 미설정 — 실세션 데몬 config.json 훼손 방지를 위해 격리 데몬에서만 실행(파일 상단 문서 주석 레시피 참조)",
         );
     }
 
-    let original = match im.get_config_yaml().await {
+    let original = match im.get_config_json().await {
         Ok(y) => y,
-        Err(e) => return TestResult { name, passed: false, detail: Some(format!("GetConfigYaml 실패: {}", e)) },
+        Err(e) => return TestResult { name, passed: false, detail: Some(format!("GetConfigJson 실패: {}", e)) },
     };
-    if !original.contains("hanja_output_format: Hanja\n") {
+    if !original.contains(r#""hanja_output_format":"Hanja""#) {
         return TestResult {
             name,
             passed: false,
-            detail: Some("YAML에서 'hanja_output_format: Hanja' 기본값 라인을 찾을 수 없음".to_string()),
+            detail: Some("JSON에서 'hanja_output_format: Hanja' 기본값을 찾을 수 없음".to_string()),
         };
     }
-    let patched = original.replacen("hanja_output_format: Hanja\n", "hanja_output_format: HangulHanja\n", 1);
+    let patched = original.replacen(r#""hanja_output_format":"Hanja""#, r#""hanja_output_format":"HangulHanja""#, 1);
 
     let result = hw_case4_inner(im, ic, &patched, keys, verbose).await;
 
     // 원복 — 결과와 무관하게 항상 되돌린다.
-    if let Err(e) = im.set_config_yaml(&original).await {
+    if let Err(e) = im.set_config_json(&original).await {
         return TestResult {
             name: result.name,
             passed: false,
@@ -1039,10 +1039,10 @@ async fn hw_case4_output_format(
     // 실제로 적용됐는지 보장하려면 그 창을 넘겨야 한다.
     tokio::time::sleep(Duration::from_millis(2100)).await;
 
-    // 원복 검증 — SetConfigYaml 호출이 성공해도 실제로 원본과 같은 내용으로
-    // 저장됐는지는 별개다. GetConfigYaml을 재호출해 `original`(이미 같은
+    // 원복 검증 — SetConfigJson 호출이 성공해도 실제로 원본과 같은 내용으로
+    // 저장됐는지는 별개다. GetConfigJson을 재호출해 `original`(이미 같은
     // serde 직렬화를 한 번 거친 값)과 바이트 단위로 비교한다.
-    match im.get_config_yaml().await {
+    match im.get_config_json().await {
         Ok(restored) if restored == original => result,
         Ok(restored) => TestResult {
             name: result.name,
@@ -1057,7 +1057,7 @@ async fn hw_case4_output_format(
         Err(e) => TestResult {
             name: result.name,
             passed: false,
-            detail: Some(format!("{} + [원복 검증용 GetConfigYaml 실패: {}]", result.detail.unwrap_or_default(), e)),
+            detail: Some(format!("{} + [원복 검증용 GetConfigJson 실패: {}]", result.detail.unwrap_or_default(), e)),
         },
     }
 }
@@ -1065,14 +1065,14 @@ async fn hw_case4_output_format(
 async fn hw_case4_inner(
     im: &InputMethodProxy<'_>,
     ic: &InputContextProxy<'_>,
-    patched_yaml: &str,
+    patched_json: &str,
     keys: &[u32],
     verbose: bool,
 ) -> TestResult {
     let name = "한자 단어(4) hanja_output_format=HangulHanja → 대한민국(大韓民國)".to_string();
 
-    if let Err(e) = im.set_config_yaml(patched_yaml).await {
-        return TestResult { name, passed: false, detail: Some(format!("SetConfigYaml 실패: {}", e)) };
+    if let Err(e) = im.set_config_json(patched_json).await {
+        return TestResult { name, passed: false, detail: Some(format!("SetConfigJson 실패: {}", e)) };
     }
     // 위와 동일한 2초 throttle 회피 — 이전 케이스들의 잦은 요청이 `last_checked`
     // 를 방금 갱신해 놨을 수 있어 300ms로는 부족했다(실측: 서식 미적용 FAIL).

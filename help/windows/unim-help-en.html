@@ -301,7 +301,7 @@ Goal of this document: get a first-time user to type one Korean syllable within 
 <h3 id="user-guide--1-what-is-unim-30-second-pitch">1. What is UNIM (30-second pitch)</h3>
 <ul>
 <li><strong>IME</strong> (Input Method Editor): the system component that translates alphabet keystrokes into Korean syllables and shows them in your application. The Microsoft IME bundled with Windows is the obvious example; UNIM is an alternative you can use in its place.</li>
-<li><strong>🪟 What sets UNIM apart on Windows</strong>: the very same Rust core, plugged into Windows through <strong>TSF</strong>. Notepad, Chrome, Word, your terminal — the same composition rules, the same hanja popup, the same AutoTypeFix, and the same <code>config.yaml</code> format as the Linux build. Two copies of the input method are installed, one for 64-bit apps and one for 32-bit apps, so 32-bit-only programs such as KakaoTalk and Hancom Office work too.</li>
+<li><strong>🪟 What sets UNIM apart on Windows</strong>: the very same Rust core, plugged into Windows through <strong>TSF</strong>. Notepad, Chrome, Word, your terminal — the same composition rules, the same hanja popup, the same AutoTypeFix, and the same <code>config.json</code> format as the Linux build. Two copies of the input method are installed, one for 64-bit apps and one for 32-bit apps, so 32-bit-only programs such as KakaoTalk and Hancom Office work too.</li>
 <li><strong>30-second summary</strong>: "Toggle Korean mode → type Korean → Hanja key for Chinese characters → ㄱㄴㄷ for special characters → automatic recovery when you accidentally typed in the wrong mode." That is the entire user-facing value proposition.</li>
 </ul>
 <blockquote>
@@ -701,7 +701,7 @@ Digit 1   만세 大韓民國| 만만세
 <li>The same <code>hangul → hanja</code> pair can only be registered once. One hangul may have several hanja.</li>
 </ul>
 </li>
-<li><strong>File</strong>: <!-- @platform:linux --><code>~/.config/unim/hanja-userdict.yaml</code><!-- @endplatform --><!-- @platform:windows --><code>%APPDATA%\unim\hanja-userdict.yaml</code><!-- @endplatform --> — everything is stored only there, so <strong>back it up</strong> (§8). You may edit it by hand, but if it becomes unreadable the dictionary is switched off and neither the settings window nor the CLI will overwrite it. "Archive and start fresh" in the settings window (or <code>clear</code>) keeps the broken file as <code>.broken-&lt;date&gt;</code> and starts a new one.</li>
+<li><strong>File</strong>: <!-- @platform:linux --><code>~/.config/unim/hanja-userdict.json</code><!-- @endplatform --><!-- @platform:windows --><code>%APPDATA%\unim\hanja-userdict.json</code><!-- @endplatform --> — everything is stored only there, so <strong>back it up</strong> (§8). You may edit it by hand, but if it becomes unreadable the dictionary is switched off and neither the settings window nor the CLI will overwrite it. "Archive and start fresh" in the settings window (or <code>clear</code>) keeps the broken file as <code>.broken-&lt;date&gt;</code> and starts a new one.</li>
 </ul>
 <blockquote>
 <p>This dictionary is for <strong>hanja conversion</strong>. It is separate from the "Auto-correction Dictionary" used by typo correction (§5.7).</p>
@@ -738,7 +738,7 @@ Digit 1   만세 大韓民國| 만만세
 <li>The next time the same word triggers AutoTypeFix, the attempt is suppressed and the word is registered as <strong>Tentative</strong>.</li>
 <li>In the GUI's "Suppressed Words" page, select an entry and press <strong>Activate Permanently</strong> to promote Tentative → <strong>Confirmed</strong>. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to <strong>Inactive</strong>. An Inactive entry is removed 30 days after it was last triggered; the same typo is learned again if it comes back.</li>
 </ol>
-<p><strong>Storage</strong>: <code>%APPDATA%\unim\typefix-blacklist.yaml</code>. Changes to the file are picked up automatically a moment later.</p>
+<p><strong>Storage</strong>: <code>%APPDATA%\unim\typefix-blacklist.json</code>. Changes to the file are picked up automatically a moment later.</p>
 <blockquote>
 <p><strong>Auto-correction dictionary (reverse whitelist)</strong> — new in 0.2.0. Select text and use a shortcut to call the <code>RegisterUserDictFromSelection</code> DBus method, registering an English-side entry. Manage entries in the GUI's "Auto-correction Dictionary" page.</p>
 </blockquote>
@@ -827,12 +827,16 @@ appear as an inverted block instead of an underline.</p>
 <p><strong>Turning it on</strong></p>
 <p>Pick it from the <strong>Korean commit unit</strong> combo on the <strong>Input Behavior</strong> page of the settings window (§5).</p>
 <p>With <strong>Smart</strong> (the default), word-unit applies <strong>only in MS Word (<code>winword.exe</code>)</strong> and every other app stays syllable-unit. To add another app, put its <strong>executable name</strong> in the "Word-mode apps" list (exact match, case-insensitive). You can find the executable name in Task Manager → <strong>Details</strong> tab.</p>
-<pre><code class="language-yaml"># %APPDATA%\unim\config.yaml — safe to edit by hand; it is picked up shortly after saving
-korean:
-  commit_unit: Smart          # Syllable / Word / Smart — capitalized
-  hanja_output_format: Hanja  # Hanja / HangulHanja / HanjaHangul — capitalized
-  word_mode_apps:
-    - winword.exe
+<p><code>%APPDATA%\unim\config.json</code> is safe to edit by hand; it is picked up shortly after saving. The relevant part (<code>commit_unit</code> is <code>Syllable</code> / <code>Word</code> / <code>Smart</code>, <code>hanja_output_format</code> is <code>Hanja</code> / <code>HangulHanja</code> / <code>HanjaHangul</code>, both capitalized):</p>
+<pre><code class="language-json">{
+  "engine": {
+    "korean": {
+      "commit_unit": "Smart",
+      "hanja_output_format": "Hanja",
+      "word_mode_apps": ["winword.exe"]
+    }
+  }
+}
 </code></pre>
 <p><strong>When it doesn't apply (safety net)</strong></p>
 <ul>
@@ -987,25 +991,25 @@ korean:
 <li>English: QWERTY, Dvorak, Colemak, Colemak-DH, Workman</li>
 </ul>
 <h4 id="user-guide--72-editing-the-config-file">7.2 Editing the config file</h4>
-<p>Open <code>%APPDATA%\unim\config.yaml</code> in Notepad or any text editor. Pasting <code>%APPDATA%\unim</code> into the Explorer address bar takes you straight to the folder.</p>
+<p>Open <code>%APPDATA%\unim\config.json</code> in Notepad or any text editor. Pasting <code>%APPDATA%\unim</code> into the Explorer address bar takes you straight to the folder.</p>
 <pre><code class="language-powershell"># Open the settings folder in Explorer
 explorer "$env:APPDATA\unim"
 
 # Or open the file directly in Notepad
-notepad "$env:APPDATA\unim\config.yaml"
+notepad "$env:APPDATA\unim\config.json"
 </code></pre>
 <p>Saving is enough — the change <strong>is picked up shortly afterwards</strong>, with no reboot and no restarting the input method.</p>
 <blockquote>
-<p>⚠️ In YAML, indentation is syntax. Use <strong>spaces, never tabs</strong>, and keep a copy of the file before you edit it. If the file becomes unparseable, UNIM falls back to its default settings.</p>
+<p>⚠️ The file is JSON: keep every <code>"key": value</code> pair inside the braces, put commas between pairs (but not after the last one), and keep a copy of the file before you edit it. If the file becomes unparseable, UNIM falls back to its default settings. Settings files from 0.5.x (<code>config.yaml</code>) are converted to <code>config.json</code> once on first start; the old file is left in place.</p>
 </blockquote>
 <hr />
 <h3 id="user-guide--8-config-files--backup">8. Config files / backup</h3>
 <p>Everything lives under <strong><code>%APPDATA%\unim\</code></strong> — usually <code>C:\Users\&lt;you&gt;\AppData\Roaming\unim\</code>. <code>AppData</code> is a hidden folder, so pasting <code>%APPDATA%\unim</code> into the Explorer address bar is the quickest way there.</p>
 <div class="tablewrap"><table><thead><tr><th>File</th><th>Purpose</th><th>Back up?</th></tr></thead><tbody>
-<tr><td><code>config.yaml</code></td><td>General settings (layout, mode, type correction, …)</td><td>YES</td></tr>
-<tr><td><code>typefix-blacklist.yaml</code></td><td>Learned suppressions</td><td>YES</td></tr>
-<tr><td><code>typefix-userdict.yaml</code></td><td>Reverse auto-correction dictionary</td><td>YES</td></tr>
-<tr><td><code>hanja-userdict.yaml</code></td><td>Hanja user dictionary (your own hangul→hanja entries)</td><td>YES</td></tr>
+<tr><td><code>config.json</code></td><td>General settings (layout, mode, type correction, …)</td><td>YES</td></tr>
+<tr><td><code>typefix-blacklist.json</code></td><td>Learned suppressions</td><td>YES</td></tr>
+<tr><td><code>typefix-userdict.json</code></td><td>Reverse auto-correction dictionary</td><td>YES</td></tr>
+<tr><td><code>hanja-userdict.json</code></td><td>Hanja user dictionary (your own hangul→hanja entries)</td><td>YES</td></tr>
 </tbody></table>
 </div>
 <pre><code class="language-powershell"># Back up everything to a dated zip on your Desktop
@@ -1206,9 +1210,9 @@ Each answer carries at least one line of "why it works that way" so you can use 
 <p><strong>🪟 Windows</strong></p>
 <h4 id="faq--location">Location</h4>
 <pre><code>%APPDATA%\unim\
-├── config.yaml                # General settings (source of truth)
-├── typefix-blacklist.yaml     # Learned suppressions (Suppressed Words tab)
-├── typefix-userdict.yaml      # Reverse auto-correction dictionary (Auto-correction Dictionary tab)
+├── config.json                # General settings (source of truth)
+├── typefix-blacklist.json     # Learned suppressions (Suppressed Words tab)
+├── typefix-userdict.json      # Reverse auto-correction dictionary (Auto-correction Dictionary tab)
 └── layouts\                   # Custom v1 layouts
     └── my_3bul_variant.json
 </code></pre>
@@ -1309,14 +1313,18 @@ cargo --version              # 1.95.0+
 </tbody></table>
 </div>
 <p>Set to <code>0</code> to disable moachigi entirely.</p>
-<p><strong>🪟 Windows</strong> — adjust with the slider under <strong>Settings window → Layout page → Moachigi (chord input)</strong>. Since 0.5.1 <code>unim-cli config set</code> works too, as does editing <code>%APPDATA%\unim\config.yaml</code> directly (takes effect after about 2 seconds).</p>
+<p><strong>🪟 Windows</strong> — adjust with the slider under <strong>Settings window → Layout page → Moachigi (chord input)</strong>. Since 0.5.1 <code>unim-cli config set</code> works too, as does editing <code>%APPDATA%\unim\config.json</code> directly (takes effect after about 2 seconds).</p>
 <h3 id="faq--q20-when-i-hold-a-key-too-long-the-same-letter-is-typed-several-times">Q20. When I hold a key too long, the same letter is typed several times.</h3>
 <p>If you hold a key down (e.g. because of a tremor), the OS re-fires the same key rapidly (auto-repeat). UNIM has a <strong>Suppress Composition Key Auto-repeat (accessibility)</strong> option that makes the daemon ignore those repeats. Suppression applies to the <strong>Korean/English toggle key and character keys in Korean mode</strong>; repeats of editing keys (Backspace, arrows) and direct English typing are left alone. The default is off, so nothing changes until you enable it.</p>
 <p><strong>🪟 Windows</strong></p>
-<p>To enable it — turn on Suppress Composition Key Auto-repeat in the <strong>settings window</strong>. If opening the settings window is awkward, editing <code>%APPDATA%\unim\config.yaml</code> works just as well (takes effect after about 2 seconds).</p>
-<pre><code class="language-yaml">engine:
-  ignore_key_repeat: true
+<p>To enable it — turn on Suppress Composition Key Auto-repeat in the <strong>settings window</strong>. If opening the settings window is awkward, editing <code>%APPDATA%\unim\config.json</code> works just as well (takes effect after about 2 seconds).</p>
+<pre><code class="language-json">{
+  "engine": {
+    "ignore_key_repeat": true
+  }
+}
 </code></pre>
+<p>(Just add the <code>"ignore_key_repeat": true</code> line inside the existing <code>"engine"</code> object.)</p>
 <p>It behaves <strong>the same way as on Linux</strong> — only the Korean/English toggle key and character keys in Korean mode are covered; repeats of editing keys (Backspace, arrows) and direct English typing are left alone. The default is off.</p>
 <blockquote>
 <p>If repeats still get through with this on, also slow down Windows' own key repeat settings (<strong>Control Panel → Keyboard → Repeat delay / Repeat rate</strong>). The two settings are independent, so using both together is fine.</p>
@@ -1732,7 +1740,7 @@ taskkill /f /im ctfmon.exe
 <p>To look at the configuration files directly, paste this into the Explorer address bar:</p>
 <pre><code>%APPDATA%\unim
 </code></pre>
-<p><code>config.yaml</code> (all settings) and <code>typefix-blacklist.yaml</code> (suppression words) live there.</p>
+<p><code>config.json</code> (all settings) and <code>typefix-blacklist.json</code> (suppression words) live there.</p>
 <h4 id="troubleshooting--fix-4">Fix</h4>
 <ul>
 <li>Master toggle off → flip ON in the GUI.</li>
@@ -1771,7 +1779,7 @@ taskkill /f /im ctfmon.exe
 <tr><td>One specific word</td><td>BS + Hangul to roll back → next time the same word triggers, it auto-registers as Tentative</td></tr>
 <tr><td>Frequent regrets</td><td>Settings app → "Typo Correction" → bump tentative-expiry hours</td></tr>
 <tr><td>Reverse fires in English mode</td><td>Check the reverse-correction options on the settings app's "Typo Correction" page</td></tr>
-<tr><td>Hand-edit</td><td>Open <code>%APPDATA%\unim\typefix-blacklist.yaml</code> in Notepad</td></tr>
+<tr><td>Hand-edit</td><td>Open <code>%APPDATA%\unim\typefix-blacklist.json</code> in Notepad</td></tr>
 </tbody></table>
 </div>
 <blockquote>
@@ -1781,18 +1789,18 @@ taskkill /f /im ctfmon.exe
 <h3 id="troubleshooting--10-settings-wont-save--changes-dont-take-effect">10. "Settings won't save / changes don't take effect"</h3>
 <p><strong>🪟 Windows</strong></p>
 <h4 id="troubleshooting--diagnosis-3">Diagnosis</h4>
-<p>All settings live in one file, <code>%APPDATA%\unim\config.yaml</code>. Paste <code>%APPDATA%\unim</code> into the Explorer address bar to open the folder.</p>
+<p>All settings live in one file, <code>%APPDATA%\unim\config.json</code>. Paste <code>%APPDATA%\unim</code> into the Explorer address bar to open the folder.</p>
 <ol>
-<li>Check that <code>config.yaml</code> exists and that its <strong>Date modified</strong> matches when you last saved.</li>
+<li>Check that <code>config.json</code> exists and that its <strong>Date modified</strong> matches when you last saved.</li>
 <li>If the timestamp did not change, the save itself failed — close the settings app, reopen it, and save again.</li>
 <li>If the timestamp did change but typing does not reflect it, go to the fixes below.</li>
 </ol>
 <h4 id="troubleshooting--fix-7">Fix</h4>
 <ul>
-<li><strong>Most common cause — when the change takes effect.</strong> Windows has no daemon pushing settings out. UNIM checks whether <code>config.yaml</code> changed <strong>when input focus returns to the app</strong>, and reloads then. After changing a setting, <strong>click away from the app you are typing in and back again</strong> and it will apply.</li>
+<li><strong>Most common cause — when the change takes effect.</strong> Windows has no daemon pushing settings out. UNIM checks whether <code>config.json</code> changed <strong>when input focus returns to the app</strong>, and reloads then. After changing a setting, <strong>click away from the app you are typing in and back again</strong> and it will apply.</li>
 <li>If that does not work, fully close and reopen the app.</li>
 <li>If it stays wrong across several apps, sign out and back in.</li>
-<li>A <strong>read-only</strong> <code>%APPDATA%\unim</code> folder or <code>config.yaml</code> blocks saving. Right-click the file → <code>Properties</code> → clear <strong>Read-only</strong>.</li>
+<li>A <strong>read-only</strong> <code>%APPDATA%\unim</code> folder or <code>config.json</code> blocks saving. Right-click the file → <code>Properties</code> → clear <strong>Read-only</strong>.</li>
 <li>On a managed PC, <code>%APPDATA%</code> may be locked down by policy, which prevents saving — that one is a question for your administrator.</li>
 </ul>
 <hr />
@@ -1886,13 +1894,13 @@ taskkill /f /im ctfmon.exe
 <li><strong>Windows version</strong> — <code>Win</code>+<code>R</code> → <code>winver</code>. Report the version and build number from the dialog.</li>
 <li><strong>UNIM version</strong> — from the settings app (<code>unim-settings.exe</code>), or the <code>About</code> item in the UNIM language-bar button menu.</li>
 <li><strong>Name and version of the app where it happens</strong> — this matters most, since behavior varies per app. Whether the app is 32-bit or 64-bit also helps (Task Manager → Details → right-click the process → <code>Properties</code>).</li>
-<li><strong>Configuration file</strong> — <code>%APPDATA%\unim\config.yaml</code>.</li>
+<li><strong>Configuration file</strong> — <code>%APPDATA%\unim\config.json</code>.</li>
 <li><strong>Diagnostic log</strong> — turn on <code>UNIM_DEBUG_LOG</code> as described at the top of this document, reproduce the symptom, then collect <code>%TEMP%\unim-tsf.log</code>. For popup problems, include <code>%TEMP%\unim-popup-win.log</code> as well.</li>
 </ol>
 <p>Pasting this into a Command Prompt gathers the logs onto your Desktop:</p>
 <pre><code class="language-bat">copy "%TEMP%\unim-tsf.log" "%USERPROFILE%\Desktop\unim-report-tsf.log"
 copy "%TEMP%\unim-popup-win.log" "%USERPROFILE%\Desktop\unim-report-popup.log"
-copy "%APPDATA%\unim\config.yaml" "%USERPROFILE%\Desktop\unim-report-config.yaml"
+copy "%APPDATA%\unim\config.json" "%USERPROFILE%\Desktop\unim-report-config.json"
 </code></pre>
 <blockquote>
 <p>⚠️ <strong>Open and skim the files before attaching them.</strong> If you also had <code>UNIM_DEBUG_CONTENT</code> on, the text you actually typed is in the log. Remove anything with passwords or personal information before uploading.</p>

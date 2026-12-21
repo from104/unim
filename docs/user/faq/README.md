@@ -183,9 +183,9 @@ For mechanics see [user manual §4.2](../user-guide/README.md#42-hanja-conversio
 
 ```
 ~/.config/unim/
-├── config.yaml              # General settings (source of truth)
-├── typefix-blacklist.yaml   # Learned suppressions
-├── userdict.yaml            # Reverse auto-correction dict (new in 0.2.0)
+├── config.json              # General settings (source of truth)
+├── typefix-blacklist.json   # Learned suppressions
+├── typefix-userdict.json            # Reverse auto-correction dict (new in 0.2.0)
 └── layouts/                 # Custom v1 layouts
     └── my_3bul_variant.json
 ```
@@ -204,7 +204,7 @@ tar -xzf ~/unim-backup-2026-04-26.tar.gz -C ~/.config
 systemctl --user start unim-daemon
 ```
 
-> The daemon hot-reloads `typefix-blacklist.yaml` and `userdict.yaml` on mtime change, so you can restore them without stopping the daemon. `config.yaml` caches some keys at start, so a restart is safer for it.
+> The daemon hot-reloads `typefix-blacklist.json` and `typefix-userdict.json` on mtime change, so you can restore them without stopping the daemon. `config.json` caches some keys at start, so a restart is safer for it.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
@@ -214,9 +214,9 @@ systemctl --user start unim-daemon
 
 ```
 %APPDATA%\unim\
-├── config.yaml                # General settings (source of truth)
-├── typefix-blacklist.yaml     # Learned suppressions (Suppressed Words tab)
-├── typefix-userdict.yaml      # Reverse auto-correction dictionary (Auto-correction Dictionary tab)
+├── config.json                # General settings (source of truth)
+├── typefix-blacklist.json     # Learned suppressions (Suppressed Words tab)
+├── typefix-userdict.json      # Reverse auto-correction dictionary (Auto-correction Dictionary tab)
 └── layouts\                   # Custom v1 layouts
     └── my_3bul_variant.json
 ```
@@ -344,7 +344,7 @@ Mostly automatic. Two normalizations:
 
 - `korean.layout` written as an enum (`Dubeolsik`) is auto-converted to a string (`ko_2bulstd`).
 - `english.layout` written as an enum is auto-converted (`qwerty`, etc.).
-- `typefix-blacklist.yaml`'s old keys go through a serde compat layer.
+- `typefix-blacklist.json`'s old keys go through a serde compat layer.
 
 C API: `UnimEnglishLayout` / `UnimKoreanLayout` enums removed → setters/getters now take/return C strings. Affects only C/C++ clients.
 
@@ -435,10 +435,10 @@ No response means the package is not installed or the D-Bus service file is miss
 
 Yes. All user data lives under `~/.config/unim/` and is independent of the package format:
 
-- `~/.config/unim/config.yaml` — main settings
+- `~/.config/unim/config.json` — main settings
 - `~/.config/unim/layouts/*.json` — custom keyboard profiles
-- `~/.config/unim/typefix-blacklist.yaml` — AutoTypeFix suppression dictionary
-- `~/.config/unim/typefix-userdict.yaml` — auto-correction dictionary
+- `~/.config/unim/typefix-blacklist.json` — AutoTypeFix suppression dictionary
+- `~/.config/unim/typefix-userdict.json` — auto-correction dictionary
 
 Uninstalling one package format and installing the other leaves these files untouched. Note that the `unim-gui-qt` package was removed in 0.3.0 — the tray icon, settings window, and popup renderer are now split between `unim-desktop` (indicator + legacy settings dialog + `unim-popup-service`, bundled together) and `unim-settings` (the Slint settings app). For the current full list of 11 packages, check `debian/control` or `dpkg -l 'unim*'`.
 
@@ -488,7 +488,7 @@ unim-cli config set korean-chord-window-ms 80
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**🪟 Windows** — adjust with the slider under **Settings window → Layout page → Moachigi (chord input)**. Since 0.5.1 `unim-cli config set` works too, as does editing `%APPDATA%\unim\config.yaml` directly (takes effect after about 2 seconds).
+**🪟 Windows** — adjust with the slider under **Settings window → Layout page → Moachigi (chord input)**. Since 0.5.1 `unim-cli config set` works too, as does editing `%APPDATA%\unim\config.json` directly (takes effect after about 2 seconds).
 <!-- @endplatform -->
 
 ## Q20. When I hold a key too long, the same letter is typed several times.
@@ -510,12 +510,17 @@ unim-cli config set ignore-key-repeat true
 <!-- @platform:windows -->
 **🪟 Windows**
 
-To enable it — turn on Suppress Composition Key Auto-repeat in the **settings window**. If opening the settings window is awkward, editing `%APPDATA%\unim\config.yaml` works just as well (takes effect after about 2 seconds).
+To enable it — turn on Suppress Composition Key Auto-repeat in the **settings window**. If opening the settings window is awkward, editing `%APPDATA%\unim\config.json` works just as well (takes effect after about 2 seconds).
 
-```yaml
-engine:
-  ignore_key_repeat: true
+```json
+{
+  "engine": {
+    "ignore_key_repeat": true
+  }
+}
 ```
+
+(Just add the `"ignore_key_repeat": true` line inside the existing `"engine"` object.)
 
 It behaves **the same way as on Linux** — only the Korean/English toggle key and character keys in Korean mode are covered; repeats of editing keys (Backspace, arrows) and direct English typing are left alone. The default is off.
 

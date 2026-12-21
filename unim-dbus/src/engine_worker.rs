@@ -379,10 +379,10 @@ fn is_mid_composition(engine: &InputEngine) -> bool {
 /// 전자는 데몬이 읽지 않고, 후자는 비파괴 재적용(`set_atf_hotkeys`/`set_switch_keys`)
 /// 이라 조합을 끊지 않는다.
 ///
-/// ⚠️ config.yaml **밖의** 입력도 한 항목 들어간다 — 사용자 자판 프로필 디렉토리
+/// ⚠️ config.json **밖의** 입력도 한 항목 들어간다 — 사용자 자판 프로필 디렉토리
 /// (`~/.config/unim/layouts/`). `build_korean_context`(`src/input_engine/mod.rs`)와
 /// `compute_chord_window_ms`(`src/input_engine/engine.rs`)는 재구성 때마다
-/// `ProfileRegistry::new()` 로 이 디렉토리를 새로 스캔한다. 종전에는 config.yaml 의
+/// `ProfileRegistry::new()` 로 이 디렉토리를 새로 스캔한다. 종전에는 config.json 의
 /// 아무 값이나 바뀌면 재구성이 돌아 프로필 편집이 딸려 반영됐는데, 지문 게이트를
 /// 달면 한국어 필드가 바뀌어야만 돈다. 그래서 디렉토리·파일 mtime 지문
 /// (`user_dir_fingerprint`)을 넣어 그 경로를 되살린다.
@@ -1922,8 +1922,8 @@ fn run_engine_worker(
     // 설정 리로드 시 한국어 컨텍스트를 정말 다시 지어야 하는지 판정하는 지문.
     // (필드 목록·제외 근거는 `korean_context_fingerprint` 문서 주석)
     let mut korean_fp = korean_context_fingerprint(&config);
-    // 사용자 자판 폴더(`~/.config/unim/layouts/`) 변화는 config.yaml 과 **따로** 본다 —
-    // 키맵 스튜디오에서 자판을 저장해도 config.yaml 은 그대로라 설정 리로드 게이트에
+    // 사용자 자판 폴더(`~/.config/unim/layouts/`) 변화는 config.json 과 **따로** 본다 —
+    // 키맵 스튜디오에서 자판을 저장해도 config.json 은 그대로라 설정 리로드 게이트에
     // 걸리지 않기 때문이다. 폴더 지문은 read_dir+stat 이라 1초에 한 번만 확인한다.
     let mut layouts_fp = unim::keystroke::profile::user_dir_fingerprint();
     let mut layouts_checked = Instant::now();
@@ -1978,7 +1978,7 @@ fn run_engine_worker(
         //         때까지 = 단어 모드면 단어 경계까지)이다. 자판 변경이 "다음 한 글자"
         //         가 아니라 "다음 조합"부터 보이는 것이 정상이다.
         //
-        // 사용자가 config.yaml 을 직접 편집하는 외부 경로도 그대로 살아 있다 —
+        // 사용자가 config.json 을 직접 편집하는 외부 경로도 그대로 살아 있다 —
         // (b) 는 '값이 진짜 바뀌었나' 만 보고 '누가 썼나' 는 보지 않기 때문이다.
         let mut layouts_changed = false;
         if layouts_checked.elapsed() >= Duration::from_secs(1) {
@@ -4586,7 +4586,7 @@ mod tests {
         assert_ne!(korean_context_fingerprint(&eng), fp, "영어 자판");
     }
 
-    /// config.yaml 밖의 입력 — 사용자 자판 프로필 디렉토리 — 도 지문에 실린다.
+    /// config.json 밖의 입력 — 사용자 자판 프로필 디렉토리 — 도 지문에 실린다.
     ///
     /// 이 항목이 빠지면 프로필 파일을 고쳐도(= `ProfileRegistry` 가 다시 스캔해야
     /// 하는데) 한국어 필드가 그대로인 한 재구성이 돌지 않는다. 디렉토리 지문이
@@ -5074,7 +5074,7 @@ mod tests {
 
     // 주의: 재트리거 등록 경로의 end-to-end 테스트는 작성하지 않는다.
     // 성공 시 `Blacklist::save_to_default_path()`가 실제 사용자
-    // `~/.config/unim/typefix-blacklist.yaml`을 덮어써 기존 엔트리를 파괴하기 때문이다.
+    // `~/.config/unim/typefix-blacklist.json`을 덮어써 기존 엔트리를 파괴하기 때문이다.
     // 로직은 `rollback_threshold_met` + `find_retrigger_layouts` + `observe_rollback_event`의
     // 순수 함수 검증으로 충분히 커버된다.
 

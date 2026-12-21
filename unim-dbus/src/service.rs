@@ -418,7 +418,7 @@ pub struct EngineResponse {
     ///
     /// `config_changed(key,value)` 만으로는 GNOME 확장에 피드백이 닿지 않는다 — 확장은
     /// `ConfigChangedJson`(전체 config 페이로드)만 구독하고 수신 시 캐시를 통째로 교체한다.
-    /// 그래서 SetConfigYaml 선례처럼 전체 config JSON 을 동반 방출해야 확장 메뉴 체크가
+    /// 그래서 SetConfigJson 선례처럼 전체 config JSON 을 동반 방출해야 확장 메뉴 체크가
     /// 즉시 갱신된다. InputContextHandler 는 공유 config 에 접근하지 못하므로, 그 config 를
     /// 소유하고 토글을 실측한 `engine_worker` 가 직렬화해 실어 보낸다(stale 위험 0).
     /// `atf_toggled` 가 Some 일 때만 Some.
@@ -974,7 +974,7 @@ impl InputMethodService {
         value: &str,
     ) -> zbus::Result<()>;
 
-    /// 설정 전체 변경 시그널 (YAML 통짜 수신 → JSON 브로드캐스트)
+    /// 설정 전체 변경 시그널 (SetConfigJson 통짜 수신 → JSON 브로드캐스트)
     ///
     /// payload는 전체 Config의 JSON 직렬화. GNOME extension / GTK GUI /
     /// Qt GUI 등 모든 클라이언트가 이 한 번의 시그널로 전 설정을 갱신한다.
@@ -1121,7 +1121,7 @@ impl InputMethodService {
     /// **internal-only**: 외부 frontend 는 popup-service `org.atit.unim.Popup`
     /// interface 의 `GetEmojiRecent` 를 호출. 본 method 는 popup-service forward 전용.
     ///
-    /// `~/.config/unim/emoji-recent.yaml` 에서 사용자별 MRU (최대 81개) 를 읽어
+    /// `~/.config/unim/emoji-recent.json` 에서 사용자별 MRU (최대 81개) 를 읽어
     /// 반환한다. 일반적으로는 `ShowEmojiPopupV2` 시그널의 `recent` payload 가
     /// frontend 에 푸시되므로 이 RPC 를 호출할 필요가 없지만, GUI 가 명시적
     /// refresh 가 필요할 때 사용한다.
@@ -1768,20 +1768,10 @@ impl InputMethodService {
         Ok(())
     }
 
-    /// 전체 설정을 YAML 문자열로 조회 (`~/.config/unim/config.yaml`와 동일 포맷)
-    ///
-    /// 클라이언트가 단일 메서드 호출로 전체 설정을 읽을 수 있다.
-    async fn get_config_yaml(&self) -> zbus::fdo::Result<String> {
-        let config = self.config.read().await;
-        let yaml = serde_yaml::to_string(&*config)
-            .map_err(|e| zbus::fdo::Error::Failed(format!("Config YAML 직렬화 실패: {}", e)))?;
-        Ok(yaml)
-    }
-
     /// 전체 설정을 JSON 문자열로 조회
     ///
     /// `ConfigChangedJson` signal payload와 동일한 직렬화. GNOME extension 등
-    /// JS 클라이언트가 YAML 파서 없이 시작 시점의 전체 Config를 읽기 위한 메서드.
+    /// JS 클라이언트가 시작 시점의 전체 Config를 읽기 위한 메서드.
     async fn get_config_json(&self) -> zbus::fdo::Result<String> {
         let config = self.config.read().await;
         let json = serde_json::to_string(&*config)
@@ -1789,30 +1779,33 @@ impl InputMethodService {
         Ok(json)
     }
 
-    /// 전체 설정을 YAML 문자열로 수신하여 저장·반영·브로드캐스트
+    /// 전체 설정을 JSON 문자열로 수신하여 저장·반영·브로드캐스트
+    ///
+    /// 0.5.x 의 `SetConfigYaml`·`GetConfigYaml` 을 대신한다(설정 파일이 config.json 으로 바뀌면서
+    /// YAML 메서드는 없앴다). 읽기는 [`Self::get_config_json`].
     ///
     /// 동작 순서:
-    /// 1. YAML 파싱 — 실패 시 `InvalidArgs`
+    /// 1. JSON 파싱 — 실패 시 `InvalidArgs`
     /// 2. `AutoTypeFixConfig::clamp_ranges()` 방어 호출
     /// 3. `save_to_default_path()` — 실패 시 `Failed`
     /// 4. 공유 Config(Arc<RwLock>) 갱신 (lock 범위 최소화)
     /// 5. lock 해제 후 `ConfigChangedJson` signal 방출 (payload = JSON)
-    async fn set_config_yaml(
+    async fn set_config_json(
         &self,
         #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
-        yaml: String,
+        config_json: String,
     ) -> zbus::fdo::Result<()> {
         // 0. 크기 상한 — 실제 설정 파일은 수십 KB 다. 큰 문서로 데몬 메모리·CPU 를 묶지 않게 한다.
-        if yaml.len() > MAX_CONFIG_YAML_BYTES {
+        if config_json.len() > MAX_CONFIG_JSON_BYTES {
             return Err(zbus::fdo::Error::InvalidArgs(format!(
-                "YAML 이 너무 크다({} 바이트, 상한 {})",
-                yaml.len(),
-                MAX_CONFIG_YAML_BYTES
+                "JSON 이 너무 크다({} 바이트, 상한 {})",
+                config_json.len(),
+                MAX_CONFIG_JSON_BYTES
             )));
         }
         // 1. 파싱
-        let mut new_config: Config = serde_yaml::from_str(&yaml)
-            .map_err(|e| zbus::fdo::Error::InvalidArgs(format!("YAML 파싱 실패: {}", e)))?;
+        let mut new_config: Config = serde_json::from_str(&config_json)
+            .map_err(|e| zbus::fdo::Error::InvalidArgs(format!("JSON 파싱 실패: {}", e)))?;
 
         // 2. 범위 방어
         new_config.engine.auto_typefix.clamp_ranges();
@@ -1863,14 +1856,14 @@ impl InputMethodService {
             if unim::snippet::validate_trigger(&eng.snippet.trigger).is_err() {
                 unim_log!(
                     "DBUS",
-                    "[DBus] SetConfigYaml snippet_trigger: 규칙 밖 표기 — 엔진이 기본값(..)으로 읽음"
+                    "[DBus] SetConfigJson snippet_trigger: 규칙 밖 표기 — 엔진이 기본값(..)으로 읽음"
                 );
             }
         }
 
         // 3. 파일 저장
         if let Err(e) = new_config.save_to_default_path() {
-            unim_log!("DBUS", "[DBus] SetConfigYaml save 실패: {}", e);
+            unim_log!("DBUS", "[DBus] SetConfigJson save 실패: {}", e);
             return Err(zbus::fdo::Error::Failed(format!(
                 "Config 파일 저장 실패: {}",
                 e
@@ -1895,8 +1888,8 @@ impl InputMethodService {
 
         unim_log!(
             "DBUS",
-            "[DBus] SetConfigYaml: {} bytes, ConfigChangedJson emitted ({} bytes)",
-            yaml.len(),
+            "[DBus] SetConfigJson: {} bytes, ConfigChangedJson emitted ({} bytes)",
+            config_json.len(),
             json.len()
         );
         Ok(())
@@ -2190,7 +2183,7 @@ impl InputMethodService {
         if emoji.is_empty() {
             return Ok(());
         }
-        // MRU 최근 사용 갱신 (~/.config/unim/emoji-recent.yaml).
+        // MRU 최근 사용 갱신 (~/.config/unim/emoji-recent.json).
         unim::emoji::touch_recent(emoji);
 
         let target_path_str = match self.last_active_input_context_path.lock().unwrap().clone() {
@@ -2564,8 +2557,8 @@ pub struct InputContextHandler {
 
 /// 팝업 중계 서비스의 버스 이름. 팝업 메서드를 팝업 소유 컨텍스트로 대신 호출하므로
 /// 컨텍스트 소유자가 아니어도 허용한다.
-/// `SetConfigYaml` 입력 크기 상한.
-const MAX_CONFIG_YAML_BYTES: usize = 1024 * 1024;
+/// `SetConfigJson` 입력 크기 상한.
+const MAX_CONFIG_JSON_BYTES: usize = 1024 * 1024;
 
 const POPUP_SERVICE_BUS_NAME: &str = "org.atit.unim.PopupService";
 
@@ -3540,7 +3533,7 @@ impl InputContextHandler {
                 .ok();
             // config_changed 는 (key,value) 구독자(인디케이터 등)용. GNOME 확장은
             // ConfigChangedJson(전체 config) 만 구독하므로 동반 방출해야 메뉴 체크가
-            // 즉시 갱신된다(SetConfigYaml 선례). 페이로드는 engine_worker 가 토글·persist
+            // 즉시 갱신된다(SetConfigJson 선례). 페이로드는 engine_worker 가 토글·persist
             // 직후 직렬화해 실어 보낸 전체 config JSON.
             if let Some(ref json) = response.atf_config_json {
                 InputMethodService::config_changed_json(&im_signal_ctx, json)

@@ -48,8 +48,7 @@ rust-i18n.workspace = true
 # 단일 인스턴스 lock (flock)
 libc.workspace = true
 
-# Config serialization
-serde_yaml = "0.9"
+# Config serialization (JSON)
 serde_json.workspace = true
 
 [features]

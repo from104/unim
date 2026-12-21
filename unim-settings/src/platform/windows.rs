@@ -71,7 +71,7 @@ pub fn acquire_singleton_or_foreground() -> bool {
     false
 }
 
-/// 저장 후 데몬 통지 — Windows 는 no-op. TSF DLL 이 config.yaml mtime 폴링으로
+/// 저장 후 데몬 통지 — Windows 는 no-op. TSF DLL 이 config.json mtime 폴링으로
 /// 스스로 reload 하므로(text_service.rs::maybe_reload_config) 별도 IPC 가 없다.
 /// Linux 백엔드와 함수 표면을 맞추기 위한 대칭 no-op.
 pub fn notify_config_saved(_cfg: &Config, _label: &str) {}

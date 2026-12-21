@@ -649,7 +649,7 @@ class UnimIndicator extends PanelMenu.Button {
 
     /**
      * UNIM 메인 설정 앱(unim-settings) 실행.
-     * GNOME 확장 설정창과는 별도로, config.yaml을 편집하는 단일 창구.
+     * GNOME 확장 설정창과는 별도로, config.json을 편집하는 단일 창구.
      */
     _openUnimSettings() {
         try {

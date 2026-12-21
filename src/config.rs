@@ -529,7 +529,7 @@ pub struct AutoTypeFixConfig {
     /// 재트리거 관찰 창 (초) — 첫 교정 후 이 시간 내에 동일 입력이 재트리거되면 오탐으로 판정 (5~15, 기본 10)
     #[serde(default = "default_auto_typefix_observation_timeout_secs")]
     pub observation_timeout_secs: u8,
-    /// 역방향 사용자 사전(`~/.config/unim/typefix-userdict.yaml`) 사용 여부.
+    /// 역방향 사용자 사전(`~/.config/unim/typefix-userdict.json`) 사용 여부.
     /// 활성 시 사전 등록 단어는 `eng_word_min_length` 및 내장 영어 사전 검사를 우회하여 즉시 교정.
     #[serde(default = "default_auto_typefix_user_dict_enabled")]
     pub user_dict_enabled: bool,
@@ -1143,7 +1143,7 @@ pub struct KoreanConfig {
     ///   되돌리지 **않으며** 이 의도가 그대로 유지된다.
     ///
     /// `None`은 `serde(skip_serializing_if = "Option::is_none")`로 YAML에서 필드 자체가
-    /// 누락된다(기본 상태에서 config.yaml이 깔끔). `Some(vec![])`은 `[]`로 명시 저장.
+    /// 누락된다(기본 상태에서 config.json이 깔끔). `Some(vec![])`은 `[]`로 명시 저장.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_rule_sets: Option<Vec<String>>,
 
@@ -1193,7 +1193,7 @@ pub struct KoreanConfig {
 
     /// 한자 출력 형식 — 한자 팝업 확정 문자열의 서식 (기본 `Hanja`, 한자만).
     ///
-    /// 단음절 변환과 한자 단어 변환에 공통 적용된다. 구 config.yaml 에는 필드가
+    /// 단음절 변환과 한자 단어 변환에 공통 적용된다. 구 config.json 에는 필드가
     /// 없으므로 `KoreanConfigCompat` 브리지를 거쳐 기본값 `Hanja`(종전 동작)로
     /// 채워진다.
     #[serde(default)]
@@ -1205,7 +1205,7 @@ pub struct KoreanConfig {
     /// 켠다(그 외는 음절 단위). Windows TSF 는 프로세스 실행 파일명, Linux `unim-daemon`
     /// 은 `desired_word_mode` 게이트가 app_id(대소문자 무시)로 비교하며 터미널·XIM 은 제외.
     /// 기본값 `["winword.exe"]`. wmux 는 역방향 음절모드 synth 라우팅 동작 확인 후 제외됨.
-    /// 앱 호환을 코드 릴리스와 분리(config.yaml/CLI 로 편집, `maybe_reload_config` 핫리로드).
+    /// 앱 호환을 코드 릴리스와 분리(config.json/CLI 로 편집, `maybe_reload_config` 핫리로드).
     #[serde(default = "default_word_mode_apps")]
     pub word_mode_apps: Vec<String>,
 
@@ -1359,7 +1359,7 @@ struct KoreanConfigCompat {
     /// `Some(_)` = 명시 설정(브리지보다 우선).
     #[serde(default)]
     commit_unit: Option<CommitUnit>,
-    /// 한자 출력 형식. 구 config.yaml 에는 필드 자체가 없으므로 `#[serde(default)]`
+    /// 한자 출력 형식. 구 config.json 에는 필드 자체가 없으므로 `#[serde(default)]`
     /// 로 `Hanja`(종전 동작)를 채운다.
     #[serde(default)]
     hanja_output_format: HanjaOutputFormat,
@@ -1604,11 +1604,11 @@ impl Config {
 
     /// 기본 설정 파일 경로를 반환합니다.
     ///
-    /// - Linux: `~/.config/unim/config.yaml`
-    /// - macOS: `~/Library/Application Support/unim/config.yaml`
-    /// - Windows: `%APPDATA%\unim\config.yaml`
+    /// - Linux: `~/.config/unim/config.json`
+    /// - macOS: `~/Library/Application Support/unim/config.json`
+    /// - Windows: `%APPDATA%\unim\config.json`
     pub fn default_config_path() -> Option<PathBuf> {
-        crate::paths::config_dir().map(|p| p.join("unim").join("config.yaml"))
+        crate::paths::config_dir().map(|p| p.join("unim").join("config.json"))
     }
 
     /// 기본 경로에서 설정을 로드합니다.
@@ -1628,7 +1628,7 @@ impl Config {
     /// 발생했는지 상태로 함께 반환합니다.
     ///
     /// GAP-config-06/M-11: v2 마이그레이션 등이 `Config::load_from_default_path()`의
-    /// 결과만 보고 "정상 마이그레이션"으로 로그를 남기면, config.yaml이 손상돼
+    /// 결과만 보고 "정상 마이그레이션"으로 로그를 남기면, config.json이 손상돼
     /// 기본값으로 초기화됐다는 사실 자체가 영구히 사라진다. 기존 함수의 시그니처를
     /// 바꾸지 않기 위해(다른 배치가 동시에 수정하는 호출부 파손 방지) 새 함수를
     /// 추가하는 방식으로 노출한다.
@@ -1780,7 +1780,12 @@ impl Config {
             .duration_since(SystemTime::UNIX_EPOCH)
             .map(|d| d.as_nanos())
             .unwrap_or(0);
-        let backup_path = path.with_extension(format!("yaml.corrupt-{}", ts));
+        // `<원래 이름>.corrupt-<시각>` — prune_corrupt_backups 가 같은 접두어로 찾는다.
+        let backup_path = {
+            let mut name = path.as_os_str().to_owned();
+            name.push(format!(".corrupt-{}", ts));
+            PathBuf::from(name)
+        };
         match fs::copy(path, &backup_path) {
             Ok(_) => {
                 eprintln!("[UNIM] 손상된 설정 파일을 백업했습니다: {:?}", backup_path);
@@ -1846,12 +1851,22 @@ impl Config {
     ///
     /// 로드된 설정 또는 오류
     pub fn load_from_path(path: &PathBuf) -> Result<Self, ConfigError> {
+        // 0.5.x 의 config.yaml 만 있으면 한 번 config.json 으로 옮긴다(옛 파일은 남는다).
+        // JSON 을 쓰지 못하면 이번 실행은 옛 YAML 값으로 돈다.
+        if let crate::legacy_yaml::Migration::Unwritable(mut config) =
+            crate::legacy_yaml::migrate::<Self>(path, "config")
+        {
+            config.engine.auto_typefix.clamp_ranges();
+            config.engine.notify.clamp_ranges();
+            config.last_checked = Some(SystemTime::now());
+            return Ok(config);
+        }
         let metadata = fs::metadata(path).map_err(|e| ConfigError::IoError(e.to_string()))?;
         let mtime = metadata.modified().ok();
 
         let content = fs::read_to_string(path).map_err(|e| ConfigError::IoError(e.to_string()))?;
         let mut config: Self =
-            serde_yaml::from_str(&content).map_err(|e| ConfigError::ParseError(e.to_string()))?;
+            serde_json::from_str(&content).map_err(|e| ConfigError::ParseError(e.to_string()))?;
         // 구(舊) time_window_ms 필드 역호환: forward/reverse에 주입 + 범위 clamp.
         config.engine.auto_typefix.clamp_ranges();
         config.engine.notify.clamp_ranges();
@@ -1874,7 +1889,7 @@ impl Config {
     /// (`typefix_userdict.rs`/`typefix_blacklist.rs`/`unim-keymap-common`의
     /// 사용자 키맵 저장과 동일한 공유 헬퍼). `fs::write`를 대상 경로에 직접
     /// 쓰면 O_TRUNC로 먼저 파일을 비우므로, 저장 도중 전원 단절·OOM-kill
-    /// 등이 발생하면 config.yaml이 빈 파일/잘린 YAML로 남아 다음 기동 시
+    /// 등이 발생하면 config.json이 빈 파일/잘린 YAML로 남아 다음 기동 시
     /// 전체 설정이 소실된다. tmp 파일명이 고정이면 두 프로세스(데몬 + 설정
     /// GUI 등)가 동시에 저장할 때 서로의 tmp/rename과 경합할 수 있어, tmp
     /// 이름에 PID+나노초를 넣어 프로세스별로 고유하게 만든다
@@ -1887,7 +1902,7 @@ impl Config {
     /// * `path` - 저장할 경로
     pub fn save_to_path(&self, path: &Path) -> Result<(), ConfigError> {
         let content =
-            serde_yaml::to_string(self).map_err(|e| ConfigError::SerializeError(e.to_string()))?;
+            serde_json::to_string_pretty(self).map_err(|e| ConfigError::SerializeError(e.to_string()))?;
 
         crate::atomic_io::atomic_write(path, content).map_err(|e| ConfigError::IoError(e.to_string()))
     }
@@ -2126,8 +2141,8 @@ mod tests {
         let mut kc = KoreanConfig::default();
         kc.layout = "ko_3bul390".to_string();
         kc.active_rule_sets = Some(vec!["set_a".to_string(), "set_b".to_string()]);
-        let yaml = serde_yaml::to_string(&kc).unwrap();
-        let back: KoreanConfig = serde_yaml::from_str(&yaml).unwrap();
+        let yaml = serde_json::to_string(&kc).unwrap();
+        let back: KoreanConfig = serde_json::from_str(&yaml).unwrap();
         assert_eq!(back.layout, "ko_3bul390");
         assert_eq!(
             back.active_rule_sets,
@@ -2141,8 +2156,8 @@ mod tests {
     fn korean_config_serde_roundtrips_explicit_all_off() {
         let mut kc = KoreanConfig::default();
         kc.active_rule_sets = Some(Vec::new());
-        let yaml = serde_yaml::to_string(&kc).unwrap();
-        let back: KoreanConfig = serde_yaml::from_str(&yaml).unwrap();
+        let yaml = serde_json::to_string(&kc).unwrap();
+        let back: KoreanConfig = serde_json::from_str(&yaml).unwrap();
         assert_eq!(
             back.active_rule_sets,
             Some(Vec::<String>::new()),
@@ -2155,12 +2170,12 @@ mod tests {
     fn korean_config_none_skips_field_in_yaml() {
         let kc = KoreanConfig::default();
         assert!(kc.active_rule_sets.is_none());
-        let yaml = serde_yaml::to_string(&kc).unwrap();
+        let yaml = serde_json::to_string(&kc).unwrap();
         assert!(
             !yaml.contains("active_rule_sets"),
             "None일 때 active_rule_sets 키가 직렬화 결과에 없어야 함: {yaml}"
         );
-        let back: KoreanConfig = serde_yaml::from_str(&yaml).unwrap();
+        let back: KoreanConfig = serde_json::from_str(&yaml).unwrap();
         assert_eq!(back.active_rule_sets, None);
     }
 
@@ -2172,7 +2187,7 @@ layout: ko_2bulstd
 preedit_johab: false
 word_commit: false
 "#;
-        let kc: KoreanConfig = serde_yaml::from_str(yaml).unwrap();
+        let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(kc.active_rule_sets, None);
     }
 
@@ -2192,8 +2207,8 @@ word_commit: false
     fn commit_unit_serde_roundtrips_word() {
         let mut kc = KoreanConfig::default();
         kc.commit_unit = CommitUnit::Word;
-        let yaml = serde_yaml::to_string(&kc).unwrap();
-        let back: KoreanConfig = serde_yaml::from_str(&yaml).unwrap();
+        let yaml = serde_json::to_string(&kc).unwrap();
+        let back: KoreanConfig = serde_json::from_str(&yaml).unwrap();
         assert_eq!(back.commit_unit, CommitUnit::Word);
     }
 
@@ -2202,8 +2217,8 @@ word_commit: false
     fn commit_unit_serde_roundtrips_smart() {
         let mut kc = KoreanConfig::default();
         kc.commit_unit = CommitUnit::Smart;
-        let yaml = serde_yaml::to_string(&kc).unwrap();
-        let back: KoreanConfig = serde_yaml::from_str(&yaml).unwrap();
+        let yaml = serde_json::to_string(&kc).unwrap();
+        let back: KoreanConfig = serde_json::from_str(&yaml).unwrap();
         assert_eq!(back.commit_unit, CommitUnit::Smart);
     }
 
@@ -2214,7 +2229,7 @@ word_commit: false
 layout: ko_2bulstd
 word_commit: true
 "#;
-        let kc: KoreanConfig = serde_yaml::from_str(yaml).unwrap();
+        let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(kc.commit_unit, CommitUnit::Word);
     }
 
@@ -2230,7 +2245,7 @@ word_commit: true
 layout: ko_2bulstd
 word_commit: false
 "#;
-        let kc: KoreanConfig = serde_yaml::from_str(yaml).unwrap();
+        let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(kc.commit_unit, CommitUnit::Smart);
     }
 
@@ -2242,7 +2257,7 @@ layout: ko_2bulstd
 word_commit: true
 commit_unit: Syllable
 "#;
-        let kc: KoreanConfig = serde_yaml::from_str(yaml).unwrap();
+        let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(
             kc.commit_unit,
             CommitUnit::Syllable,
@@ -2254,7 +2269,7 @@ commit_unit: Syllable
     #[test]
     fn commit_unit_legacy_missing_field_uses_default_smart() {
         let yaml = "layout: ko_2bulstd\n";
-        let kc: KoreanConfig = serde_yaml::from_str(yaml).unwrap();
+        let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(kc.commit_unit, CommitUnit::Smart);
     }
 
@@ -2271,7 +2286,7 @@ commit_unit: Syllable
     // hanja_output_format (한자 단어 입력 U1) — 기본값 + Compat 브리지 라운드트립
     // ─────────────────────────────────────────────
 
-    /// 필드 없는 구 config.yaml → 기본값 `Hanja`(종전 동작, 무회귀).
+    /// 필드 없는 구 config.json → 기본값 `Hanja`(종전 동작, 무회귀).
     #[test]
     fn hanja_output_format_legacy_missing_field_uses_default_hanja() {
         let yaml = r#"
@@ -2280,7 +2295,7 @@ engine:
   korean:
     layout: ko_2bulstd
 "#;
-        let config: Config = serde_yaml::from_str(yaml).unwrap();
+        let config: Config = serde_norway::from_str(yaml).unwrap();
         assert_eq!(
             config.engine.korean.hanja_output_format,
             HanjaOutputFormat::Hanja
@@ -2296,7 +2311,7 @@ engine:
   korean:
     hanja_output_format: HanjaHangul
 "#;
-        let config: Config = serde_yaml::from_str(yaml).unwrap();
+        let config: Config = serde_norway::from_str(yaml).unwrap();
         assert_eq!(
             config.engine.korean.hanja_output_format,
             HanjaOutputFormat::HanjaHangul
@@ -2331,8 +2346,8 @@ engine:
     fn word_mode_apps_serde_roundtrips() {
         let mut kc = KoreanConfig::default();
         kc.word_mode_apps = vec!["winword.exe".to_string(), "foo.exe".to_string()];
-        let yaml = serde_yaml::to_string(&kc).unwrap();
-        let back: KoreanConfig = serde_yaml::from_str(&yaml).unwrap();
+        let yaml = serde_json::to_string(&kc).unwrap();
+        let back: KoreanConfig = serde_json::from_str(&yaml).unwrap();
         assert_eq!(
             back.word_mode_apps,
             vec!["winword.exe".to_string(), "foo.exe".to_string()]
@@ -2340,14 +2355,14 @@ engine:
     }
 
     /// 레거시 YAML(필드 부재) → 플랫폼 기본값. Windows=winword.exe, 리눅스=빈 목록.
-    /// 기존 config.yaml 무회귀.
+    /// 기존 config.json 무회귀.
     #[test]
     fn word_mode_apps_legacy_missing_field_uses_default() {
         let yaml = r#"
 layout: ko_2bulstd
 word_commit: false
 "#;
-        let kc: KoreanConfig = serde_yaml::from_str(yaml).unwrap();
+        let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         #[cfg(target_os = "windows")]
         assert_eq!(
             kc.word_mode_apps,
@@ -2371,7 +2386,7 @@ layout: ko_2bulstd
 word_mode_apps:
   - winword.exe
 "#;
-        let kc: KoreanConfig = serde_yaml::from_str(yaml).unwrap();
+        let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         #[cfg(target_os = "windows")]
         assert_eq!(kc.word_mode_apps, vec!["winword.exe".to_string()]);
         #[cfg(not(target_os = "windows"))]
@@ -2390,7 +2405,7 @@ word_mode_apps:
 layout: ko_2bulstd
 word_mode_apps: []
 "#;
-        let kc: KoreanConfig = serde_yaml::from_str(yaml).unwrap();
+        let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(kc.word_mode_apps, Vec::<String>::new());
     }
 
@@ -2404,7 +2419,7 @@ word_mode_apps:
   - wmux.exe
   - kakaotalk.exe
 "#;
-        let kc: KoreanConfig = serde_yaml::from_str(yaml).unwrap();
+        let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(
             kc.word_mode_apps,
             vec![
@@ -2431,12 +2446,12 @@ word_mode_apps:
     fn toggle_announce_beep_serde_roundtrips() {
         let mut config = Config::default();
         config.engine.toggle_announce_beep = true;
-        let yaml = serde_yaml::to_string(&config).unwrap();
-        let back: Config = serde_yaml::from_str(&yaml).unwrap();
+        let yaml = serde_json::to_string(&config).unwrap();
+        let back: Config = serde_json::from_str(&yaml).unwrap();
         assert!(back.engine.toggle_announce_beep);
     }
 
-    /// 레거시 YAML(필드 부재) → false (기존 config.yaml 무회귀).
+    /// 레거시 YAML(필드 부재) → false (기존 config.json 무회귀).
     #[test]
     fn toggle_announce_beep_legacy_missing_field_is_false() {
         let yaml = r#"
@@ -2446,7 +2461,7 @@ engine:
     - Korean
     - RightAlt
 "#;
-        let config: Config = serde_yaml::from_str(yaml).unwrap();
+        let config: Config = serde_norway::from_str(yaml).unwrap();
         assert!(
             !config.engine.toggle_announce_beep,
             "필드 부재 시 false(현행 무음 동작)로 채워져야 함"
@@ -2469,12 +2484,12 @@ engine:
     fn ignore_key_repeat_serde_roundtrips() {
         let mut config = Config::default();
         config.engine.ignore_key_repeat = true;
-        let yaml = serde_yaml::to_string(&config).unwrap();
-        let back: Config = serde_yaml::from_str(&yaml).unwrap();
+        let yaml = serde_json::to_string(&config).unwrap();
+        let back: Config = serde_json::from_str(&yaml).unwrap();
         assert!(back.engine.ignore_key_repeat);
     }
 
-    /// 레거시 YAML(필드 부재) → false (기존 config.yaml 무회귀).
+    /// 레거시 YAML(필드 부재) → false (기존 config.json 무회귀).
     #[test]
     fn ignore_key_repeat_legacy_missing_field_is_false() {
         let yaml = r#"
@@ -2484,7 +2499,7 @@ engine:
     - Korean
     - RightAlt
 "#;
-        let config: Config = serde_yaml::from_str(yaml).unwrap();
+        let config: Config = serde_norway::from_str(yaml).unwrap();
         assert!(
             !config.engine.ignore_key_repeat,
             "필드 부재 시 false(현행 자동반복 동작)로 채워져야 함"
@@ -2519,8 +2534,8 @@ engine:
         config.engine.auto_typefix.toggle_enabled_keys = vec!["F10".to_string()];
         config.engine.auto_typefix.toggle_forward_keys = vec!["F11".to_string()];
         config.engine.auto_typefix.toggle_reverse_keys = vec!["F12".to_string()];
-        let yaml = serde_yaml::to_string(&config).unwrap();
-        let back: Config = serde_yaml::from_str(&yaml).unwrap();
+        let yaml = serde_json::to_string(&config).unwrap();
+        let back: Config = serde_json::from_str(&yaml).unwrap();
         assert_eq!(back.engine.auto_typefix.toggle_enabled_keys, vec!["F10"]);
         assert_eq!(back.engine.auto_typefix.toggle_forward_keys, vec!["F11"]);
         assert_eq!(back.engine.auto_typefix.toggle_reverse_keys, vec!["F12"]);
@@ -2528,7 +2543,7 @@ engine:
 
     /// 레거시 YAML(필드 부재) → serde default 로 기본값이 채워진다.
     ///
-    /// 기존 config.yaml 에 이 필드가 없던 사용자도 전체 토글 `Shift+F8` 를 얻는다
+    /// 기존 config.json 에 이 필드가 없던 사용자도 전체 토글 `Shift+F8` 를 얻는다
     /// (기본값 제공이 의도 — 필드가 명시돼 있으면 그 값이 그대로 존중된다).
     #[test]
     fn atf_toggle_keys_legacy_missing_field_uses_default() {
@@ -2538,7 +2553,7 @@ engine:
     enabled: true
     forward: true
 "#;
-        let config: Config = serde_yaml::from_str(yaml).unwrap();
+        let config: Config = serde_norway::from_str(yaml).unwrap();
         assert_eq!(
             config.engine.auto_typefix.toggle_enabled_keys,
             vec!["Shift+F8"],
@@ -2556,7 +2571,7 @@ engine:
   auto_typefix:
     toggle_enabled_keys: []
 "#;
-        let config: Config = serde_yaml::from_str(yaml).unwrap();
+        let config: Config = serde_norway::from_str(yaml).unwrap();
         assert!(
             config.engine.auto_typefix.toggle_enabled_keys.is_empty(),
             "명시적 빈 목록은 기본값으로 덮이면 안 됨"
@@ -2583,8 +2598,8 @@ engine:
     fn voice_toggle_keys_serde_roundtrips() {
         let mut config = Config::default();
         config.engine.voice.toggle_keys = vec!["Super+F10".to_string(), "Ctrl+Alt+V".to_string()];
-        let yaml = serde_yaml::to_string(&config).unwrap();
-        let back: Config = serde_yaml::from_str(&yaml).unwrap();
+        let yaml = serde_json::to_string(&config).unwrap();
+        let back: Config = serde_json::from_str(&yaml).unwrap();
         assert_eq!(back.engine.voice.toggle_keys, vec!["Super+F10", "Ctrl+Alt+V"]);
     }
 
@@ -2597,11 +2612,11 @@ engine:
     enabled: true
 "#;
         let want = "Ctrl+Shift+Insert";
-        let config: Config = serde_yaml::from_str(yaml).unwrap();
+        let config: Config = serde_norway::from_str(yaml).unwrap();
         assert_eq!(config.engine.voice.toggle_keys, vec![want]);
 
         let yaml = "engine:\n  voice: {}\n";
-        let config: Config = serde_yaml::from_str(yaml).unwrap();
+        let config: Config = serde_norway::from_str(yaml).unwrap();
         assert_eq!(config.engine.voice.toggle_keys, vec![want]);
     }
 
@@ -2609,7 +2624,7 @@ engine:
     #[test]
     fn voice_toggle_keys_explicit_empty_is_respected() {
         let yaml = "engine:\n  voice:\n    toggle_keys: []\n";
-        let config: Config = serde_yaml::from_str(yaml).unwrap();
+        let config: Config = serde_norway::from_str(yaml).unwrap();
         assert!(config.engine.voice.toggle_keys.is_empty());
     }
 
@@ -2617,25 +2632,25 @@ engine:
     #[test]
     fn voice_backend_default_legacy_roundtrip_and_unknown() {
         assert_eq!(VoiceConfig::default().backend, VoiceBackend::Auto);
-        let config: Config = serde_yaml::from_str("engine:\n  voice: {}\n").unwrap();
+        let config: Config = serde_norway::from_str("engine:\n  voice: {}\n").unwrap();
         assert_eq!(config.engine.voice.backend, VoiceBackend::Auto);
         let config: Config =
-            serde_yaml::from_str("engine:\n  voice:\n    toggle_keys: []\n").unwrap();
+            serde_norway::from_str("engine:\n  voice:\n    toggle_keys: []\n").unwrap();
         assert_eq!(config.engine.voice.backend, VoiceBackend::Auto);
 
         for b in [VoiceBackend::Auto, VoiceBackend::Gpu, VoiceBackend::Cpu] {
             let mut c = Config::default();
             c.engine.voice.backend = b;
-            let yaml = serde_yaml::to_string(&c).unwrap();
-            assert!(yaml.contains(&format!("backend: {}", b.as_str())), "{yaml}");
-            let back: Config = serde_yaml::from_str(&yaml).unwrap();
+            let yaml = serde_json::to_string(&c).unwrap();
+            assert!(yaml.contains(&format!(r#""backend":"{}""#, b.as_str())), "{yaml}");
+            let back: Config = serde_json::from_str(&yaml).unwrap();
             assert_eq!(back.engine.voice.backend, b);
             assert_eq!(VoiceBackend::parse(b.as_str()), Some(b));
         }
         assert_eq!(VoiceBackend::parse(" GPU "), Some(VoiceBackend::Gpu));
         assert_eq!(VoiceBackend::parse("npu"), None);
         // 알 수 없는 값은 오류가 아니라 Auto — 설정 전체가 손상 판정되지 않게 한다.
-        let c: Config = serde_yaml::from_str("engine:\n  voice:\n    backend: npu\n").unwrap();
+        let c: Config = serde_norway::from_str("engine:\n  voice:\n    backend: npu\n").unwrap();
         assert_eq!(c.engine.voice.backend, VoiceBackend::Auto);
     }
 
@@ -2643,7 +2658,7 @@ engine:
     #[test]
     fn voice_model_default_legacy_roundtrip_and_unknown() {
         assert_eq!(VoiceConfig::default().model, VoiceModel::Auto);
-        let config: Config = serde_yaml::from_str("engine:\n  voice: {}\n").unwrap();
+        let config: Config = serde_norway::from_str("engine:\n  voice: {}\n").unwrap();
         assert_eq!(config.engine.voice.model, VoiceModel::Auto);
 
         for m in [
@@ -2653,16 +2668,16 @@ engine:
         ] {
             let mut c = Config::default();
             c.engine.voice.model = m.clone();
-            let yaml = serde_yaml::to_string(&c).unwrap();
-            assert!(yaml.contains(&format!("model: {}", m.as_str())), "{yaml}");
-            let back: Config = serde_yaml::from_str(&yaml).unwrap();
+            let yaml = serde_json::to_string(&c).unwrap();
+            assert!(yaml.contains(&format!(r#""model":"{}""#, m.as_str())), "{yaml}");
+            let back: Config = serde_json::from_str(&yaml).unwrap();
             assert_eq!(back.engine.voice.model, m);
             assert_eq!(VoiceModel::parse(m.as_str()), Some(m));
         }
         assert_eq!(VoiceModel::parse(" Cohere-Transcribe-2.0 "), Some(VoiceModel::CohereTranscribe2));
         assert_eq!(VoiceModel::parse("gpt"), None);
         assert_eq!(VoiceModel::parse("whisper-turbo"), None);
-        let c: Config = serde_yaml::from_str("engine:\n  voice:\n    model: gpt\n").unwrap();
+        let c: Config = serde_norway::from_str("engine:\n  voice:\n    model: gpt\n").unwrap();
         assert_eq!(c.engine.voice.model, VoiceModel::Auto);
     }
 
@@ -2670,7 +2685,7 @@ engine:
     #[test]
     fn voice_engine_and_local_model_roundtrip() {
         assert_eq!(VoiceConfig::default().engine, VoiceEngine::Auto);
-        let c: Config = serde_yaml::from_str("engine:\n  voice:\n    model: auto\n").unwrap();
+        let c: Config = serde_norway::from_str("engine:\n  voice:\n    model: auto\n").unwrap();
         assert_eq!(c.engine.voice.engine, VoiceEngine::Auto, "필드 부재는 auto");
         for e in VoiceEngine::ALL {
             assert_eq!(VoiceEngine::parse(e.as_str()), Some(e));
@@ -2678,7 +2693,7 @@ engine:
         assert_eq!(VoiceEngine::parse(" Transcribe-CPP "), Some(VoiceEngine::TranscribeCpp));
         assert_eq!(VoiceEngine::parse("sherpa"), None);
         let c: Config =
-            serde_yaml::from_str("engine:\n  voice:\n    engine: no-such-engine\n    model: 3\n").unwrap();
+            serde_norway::from_str("engine:\n  voice:\n    engine: no-such-engine\n    model: 3\n").unwrap();
         assert_eq!(c.engine.voice.engine, VoiceEngine::Auto);
         assert_eq!(c.engine.voice.model, VoiceModel::Auto, "문자열이 아닌 값도 auto");
 
@@ -2700,13 +2715,13 @@ engine:
         }
         assert_eq!(VoiceModel::parse(&format!("local:{}.gguf", "a".repeat(260))), None);
         for y in ["engine:\n  voice:\n    engine:\n", "engine:\n  voice:\n    engine: 1\n", "engine:\n  voice:\n    engine: true\n"] {
-            let c: Config = serde_yaml::from_str(y).unwrap();
+            let c: Config = serde_norway::from_str(y).unwrap();
             assert_eq!(c.engine.voice.engine, VoiceEngine::Auto, "{y:?}");
         }
         let mut c = Config::default();
         c.engine.voice.engine = VoiceEngine::TranscribeCpp;
         c.engine.voice.model = m.clone();
-        let back: Config = serde_yaml::from_str(&serde_yaml::to_string(&c).unwrap()).unwrap();
+        let back: Config = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
         assert_eq!(back.engine.voice.engine, VoiceEngine::TranscribeCpp);
         assert_eq!(back.engine.voice.model, m);
     }
@@ -2714,7 +2729,7 @@ engine:
     #[test]
     fn voice_model_options_roundtrip_and_lenient() {
         let y = "engine:\n  voice:\n    model_options:\n      qwen3-asr-0.6b:\n        punctuation: strip_end\n        language: auto\n      local:Fun-ASR-MLT-Nano-2512-Q8_0.gguf:\n        itn: false\n      bad:\n        punctuation: nope\n        language: 3\n        itn: maybe\n      on-key:\n        itn: \"On\"\n";
-        let c: Config = serde_yaml::from_str(y).unwrap();
+        let c: Config = serde_norway::from_str(y).unwrap();
         let v = &c.engine.voice;
         assert_eq!(v.options_for("qwen3-asr-0.6b").punctuation, Punctuation::StripEnd);
         assert_eq!(v.options_for("qwen3-asr-0.6b").language, VoiceLanguage::Auto);
@@ -2724,7 +2739,7 @@ engine:
         assert!(v.options_for("없는-모델").is_default());
         // CLI 표기(on/off, 대소문자 무시)도 읽는다
         assert_eq!(v.options_for("on-key").itn, Some(true));
-        let back: Config = serde_yaml::from_str(&serde_yaml::to_string(&c).unwrap()).unwrap();
+        let back: Config = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
         assert_eq!(back.engine.voice.model_options, c.engine.voice.model_options);
         // 기본값으로 되돌리면 항목이 빠지고, 모두 빠지면 설정 파일에 키가 남지 않는다
         let mut v = VoiceConfig::default();
@@ -2732,7 +2747,7 @@ engine:
         assert_eq!(v.model_options.len(), 1);
         v.set_options_for("x", VoiceModelOptions::default());
         assert!(v.model_options.is_empty());
-        assert!(!serde_yaml::to_string(&v).unwrap().contains("model_options"));
+        assert!(!serde_json::to_string(&v).unwrap().contains("model_options"));
     }
 
     #[test]
@@ -2748,7 +2763,7 @@ engine:
             let y = format!(
                 "engine:\n  voice:\n    model: {old}\n    backend: cpu\n    bar_visible: false\n    key_interrupt: continue\n    toggle_keys: [\"Super+F10\"]\n"
             );
-            let c: Config = serde_yaml::from_str(&y).unwrap();
+            let c: Config = serde_norway::from_str(&y).unwrap();
             assert_eq!(c.engine.voice.model, VoiceModel::Auto, "{old}");
             assert_eq!(c.engine.voice.backend, VoiceBackend::Cpu, "{old}");
             assert!(!c.engine.voice.bar_visible, "{old}");
@@ -2756,9 +2771,9 @@ engine:
             assert_eq!(c.engine.voice.toggle_keys, vec!["Super+F10".to_string()], "{old}");
         }
         // 모델이 빠진 엔진은 자동으로 읽는다(2026-12-19 Zipformer·Dolphin 제외 뒤 sherpa-onnx)
-        let c: Config = serde_yaml::from_str("engine:\n  voice:\n    engine: sherpa-onnx\n").unwrap();
+        let c: Config = serde_norway::from_str("engine:\n  voice:\n    engine: sherpa-onnx\n").unwrap();
         assert_eq!(c.engine.voice.engine, VoiceEngine::Auto);
-        let c: Config = serde_yaml::from_str("engine:\n  voice:\n    model: qwen3-asr-0.6b\n").unwrap();
+        let c: Config = serde_norway::from_str("engine:\n  voice:\n    model: qwen3-asr-0.6b\n").unwrap();
         assert_eq!(c.engine.voice.model.as_str(), "qwen3-asr-0.6b");
     }
 
@@ -2766,24 +2781,24 @@ engine:
     #[test]
     fn voice_key_interrupt_default_legacy_roundtrip_and_unknown() {
         assert_eq!(VoiceConfig::default().key_interrupt, VoiceKeyInterrupt::Stop);
-        let c: Config = serde_yaml::from_str("engine:\n  voice: {}\n").unwrap();
+        let c: Config = serde_norway::from_str("engine:\n  voice: {}\n").unwrap();
         assert_eq!(c.engine.voice.key_interrupt, VoiceKeyInterrupt::Stop);
         for k in [VoiceKeyInterrupt::Stop, VoiceKeyInterrupt::Continue] {
             let mut c = Config::default();
             c.engine.voice.key_interrupt = k;
-            let yaml = serde_yaml::to_string(&c).unwrap();
-            assert!(yaml.contains(&format!("key_interrupt: {}", k.as_str())), "{yaml}");
-            let back: Config = serde_yaml::from_str(&yaml).unwrap();
+            let yaml = serde_json::to_string(&c).unwrap();
+            assert!(yaml.contains(&format!(r#""key_interrupt":"{}""#, k.as_str())), "{yaml}");
+            let back: Config = serde_json::from_str(&yaml).unwrap();
             assert_eq!(back.engine.voice.key_interrupt, k);
             assert_eq!(VoiceKeyInterrupt::parse(k.as_str()), Some(k));
         }
         assert_eq!(VoiceKeyInterrupt::parse(" Continue "), Some(VoiceKeyInterrupt::Continue));
         assert_eq!(VoiceKeyInterrupt::parse("pause"), None);
         let c: Config =
-            serde_yaml::from_str("engine:\n  voice:\n    key_interrupt: pause\n").unwrap();
+            serde_norway::from_str("engine:\n  voice:\n    key_interrupt: pause\n").unwrap();
         assert_eq!(c.engine.voice.key_interrupt, VoiceKeyInterrupt::Stop);
         let c: Config =
-            serde_yaml::from_str("engine:\n  voice:\n    key_interrupt: continue\n").unwrap();
+            serde_norway::from_str("engine:\n  voice:\n    key_interrupt: continue\n").unwrap();
         assert_eq!(c.engine.voice.key_interrupt, VoiceKeyInterrupt::Continue);
     }
 
@@ -2794,24 +2809,24 @@ engine:
         assert!(d.bar_visible);
         assert!(d.beep);
         assert!(d.microphone.is_empty());
-        let c: Config = serde_yaml::from_str("engine:\n  voice: {}\n").unwrap();
+        let c: Config = serde_norway::from_str("engine:\n  voice: {}\n").unwrap();
         assert!(c.engine.voice.bar_visible && c.engine.voice.beep);
         assert!(c.engine.voice.microphone.is_empty());
         let c: Config =
-            serde_yaml::from_str("engine:\n  voice:\n    backend: gpu\n").unwrap();
+            serde_norway::from_str("engine:\n  voice:\n    backend: gpu\n").unwrap();
         assert!(c.engine.voice.bar_visible && c.engine.voice.beep);
 
         let mut c = Config::default();
         c.engine.voice.bar_visible = false;
         c.engine.voice.beep = false;
         c.engine.voice.microphone = "alsa_input.usb-Mic.analog-stereo".to_string();
-        let yaml = serde_yaml::to_string(&c).unwrap();
-        let back: Config = serde_yaml::from_str(&yaml).unwrap();
+        let yaml = serde_json::to_string(&c).unwrap();
+        let back: Config = serde_json::from_str(&yaml).unwrap();
         assert!(!back.engine.voice.bar_visible);
         assert!(!back.engine.voice.beep);
         assert_eq!(back.engine.voice.microphone, "alsa_input.usb-Mic.analog-stereo");
         // 모르는 키(미래 버전)가 있어도 읽힌다 — 손상 판정으로 초기화되지 않게.
-        let c: Config = serde_yaml::from_str(
+        let c: Config = serde_norway::from_str(
             "engine:\n  voice:\n    future_key: 1\n    beep: false\n",
         )
         .unwrap();
@@ -2945,8 +2960,8 @@ engine:
             .insert("ko_2bulstd".to_string(), vec!["a".to_string()]);
         kc.layout_rule_sets
             .insert("ko_3bul390".to_string(), vec!["b".to_string(), "c".to_string()]);
-        let yaml = serde_yaml::to_string(&kc).unwrap();
-        let back: KoreanConfig = serde_yaml::from_str(&yaml).unwrap();
+        let yaml = serde_json::to_string(&kc).unwrap();
+        let back: KoreanConfig = serde_json::from_str(&yaml).unwrap();
         assert_eq!(back.layout_rule_sets.len(), 2);
         assert_eq!(
             back.layout_rule_sets.get("ko_2bulstd"),
@@ -2958,7 +2973,7 @@ engine:
     fn korean_config_empty_layout_rule_sets_skips_field_in_yaml() {
         let kc = KoreanConfig::default();
         assert!(kc.layout_rule_sets.is_empty());
-        let yaml = serde_yaml::to_string(&kc).unwrap();
+        let yaml = serde_json::to_string(&kc).unwrap();
         assert!(
             !yaml.contains("layout_rule_sets"),
             "빈 BTreeMap일 때 YAML에 layout_rule_sets 키 없어야 함: {yaml}"
@@ -2975,7 +2990,7 @@ preedit_johab: false
 word_commit: false
 active_rule_sets: []
 "#;
-        let kc: KoreanConfig = serde_yaml::from_str(yaml).unwrap();
+        let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(kc.active_rule_sets, Some(Vec::<String>::new()));
     }
 
@@ -2987,7 +3002,7 @@ layout: Dubeolsik
 preedit_johab: false
 word_commit: false
 "#;
-        let kc: KoreanConfig = serde_yaml::from_str(yaml).unwrap();
+        let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(kc.layout, "ko_2bulstd");
         assert_eq!(kc.active_rule_sets, None);
         assert_eq!(kc.effective_layout_name(), "ko_2bulstd");
@@ -3002,7 +3017,7 @@ custom_layout: my_custom
 preedit_johab: false
 word_commit: false
 "#;
-        let kc: KoreanConfig = serde_yaml::from_str(yaml).unwrap();
+        let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(
             kc.layout, "my_custom",
             "custom_layout이 Some이면 layout을 덮어씀"
@@ -3021,8 +3036,8 @@ word_commit: false
     #[test]
     fn test_config_serialize_deserialize() {
         let config = Config::default();
-        let yaml = serde_yaml::to_string(&config).unwrap();
-        let deserialized: Config = serde_yaml::from_str(&yaml).unwrap();
+        let yaml = serde_json::to_string(&config).unwrap();
+        let deserialized: Config = serde_json::from_str(&yaml).unwrap();
         assert_eq!(
             deserialized.engine.default_category,
             config.engine.default_category
@@ -3123,12 +3138,12 @@ word_commit: false
         let dir = std::env::temp_dir().join("unim_test_corrupt_prune");
         let _ = std::fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("config.yaml");
+        let path = dir.join("config.json");
 
         // MAX_CORRUPT_BACKUPS(3)보다 많은 5개를 mtime 순서를 명확히 두고 생성.
         let mut backup_paths = Vec::new();
         for i in 0..5u64 {
-            let backup = path.with_extension(format!("yaml.corrupt-{}", i));
+            let backup = path.with_extension(format!("json.corrupt-{}", i));
             fs::write(&backup, format!("backup-{i}")).unwrap();
             let mtime = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000 + i);
             // Windows 는 `SetFileTime` 에 쓰기 권한 핸들을 요구한다 — 읽기 전용
@@ -3144,7 +3159,7 @@ word_commit: false
             .unwrap()
             .filter_map(|e| e.ok())
             .map(|e| e.file_name().to_string_lossy().into_owned())
-            .filter(|n| n.starts_with("config.yaml.corrupt-"))
+            .filter(|n| n.starts_with("config.json.corrupt-"))
             .collect();
 
         assert_eq!(
@@ -3154,9 +3169,9 @@ word_commit: false
             remaining
         );
         // 가장 오래된 2개(인덱스 0, 1)는 지워지고 최신 3개(2, 3, 4)만 남아야 함.
-        assert!(!remaining.contains(&"config.yaml.corrupt-0".to_string()));
-        assert!(!remaining.contains(&"config.yaml.corrupt-1".to_string()));
-        assert!(remaining.contains(&"config.yaml.corrupt-4".to_string()));
+        assert!(!remaining.contains(&"config.json.corrupt-0".to_string()));
+        assert!(!remaining.contains(&"config.json.corrupt-1".to_string()));
+        assert!(remaining.contains(&"config.json.corrupt-4".to_string()));
 
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -3267,14 +3282,14 @@ word_commit: false
 layout: Qwerty
 preferred_direct: true
 "#;
-        let ec: EnglishConfig = serde_yaml::from_str(yaml).unwrap();
+        let ec: EnglishConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(ec.layout, "qwerty");
 
         let yaml2 = r#"
 layout: ColemakDh
 preferred_direct: false
 "#;
-        let ec2: EnglishConfig = serde_yaml::from_str(yaml2).unwrap();
+        let ec2: EnglishConfig = serde_norway::from_str(yaml2).unwrap();
         assert_eq!(ec2.layout, "colemak_dh");
     }
 
@@ -3309,26 +3324,26 @@ preferred_direct: false
     fn vowel_pull_stretch_cancel_default_and_deserialize() {
         assert!(Config::default().engine.korean.vowel_pull.stretch_cancel);
         // 키 없음 → true
-        let c: Config = serde_yaml::from_str("engine:\n  korean:\n    layout: ko_2bulstd\n").unwrap();
+        let c: Config = serde_norway::from_str("engine:\n  korean:\n    layout: ko_2bulstd\n").unwrap();
         assert!(c.engine.korean.vowel_pull.stretch_cancel);
-        let c: Config = serde_yaml::from_str("engine:\n  korean:\n    vowel_pull: {}\n").unwrap();
+        let c: Config = serde_norway::from_str("engine:\n  korean:\n    vowel_pull: {}\n").unwrap();
         assert!(c.engine.korean.vowel_pull.stretch_cancel);
         // 명시 false
-        let c: Config = serde_yaml::from_str(
+        let c: Config = serde_norway::from_str(
             "engine:\n  korean:\n    vowel_pull:\n      stretch_cancel: false\n",
         )
         .unwrap();
         assert!(!c.engine.korean.vowel_pull.stretch_cancel);
         // 왕복
-        let y = serde_yaml::to_string(&c).unwrap();
-        let c2: Config = serde_yaml::from_str(&y).unwrap();
+        let y = serde_json::to_string(&c).unwrap();
+        let c2: Config = serde_json::from_str(&y).unwrap();
         assert!(!c2.engine.korean.vowel_pull.stretch_cancel);
     }
 
     #[test]
     fn unpack_lone_double_default_and_roundtrip() {
         use super::UnpackLoneDouble as U;
-        let from = |y: &str| serde_yaml::from_str::<Config>(y).unwrap().engine.korean;
+        let from = |y: &str| serde_norway::from_str::<Config>(y).unwrap().engine.korean;
         // 키 없음 → layout
         assert_eq!(Config::default().engine.korean.unpack_lone_double, U::Layout);
         assert_eq!(from("engine:\n  korean:\n    layout: ko_2bulstd\n").unpack_lone_double, U::Layout);
@@ -3340,8 +3355,8 @@ preferred_direct: false
             assert_eq!(U::parse(word), Some(v));
             let mut c = Config::default();
             c.engine.korean.unpack_lone_double = v;
-            let y = serde_yaml::to_string(&c).unwrap();
-            assert!(y.contains(&format!("unpack_lone_double: {word}")), "{y}");
+            let y = serde_json::to_string(&c).unwrap();
+            assert!(y.contains(&format!(r#""unpack_lone_double":"{word}""#)), "{y}");
             assert_eq!(from(&y).unpack_lone_double, v);
         }
         assert_eq!(U::parse("ON"), Some(U::On));
@@ -3354,7 +3369,7 @@ preferred_direct: false
     #[test]
     fn unpack_lone_double_migrates_legacy_key() {
         use super::UnpackLoneDouble as U;
-        let from = |y: &str| serde_yaml::from_str::<Config>(y).unwrap().engine.korean;
+        let from = |y: &str| serde_norway::from_str::<Config>(y).unwrap().engine.korean;
         let legacy = |v: &str| format!("engine:\n  korean:\n    vowel_pull:\n      unpack_lone_on_space: {v}\n");
         // true → on
         let k = from(&legacy("true"));
@@ -3370,7 +3385,7 @@ preferred_direct: false
         // 옛 키는 다시 저장하지 않는다.
         let mut c = Config::default();
         c.engine.korean = k;
-        let y = serde_yaml::to_string(&c).unwrap();
+        let y = serde_json::to_string(&c).unwrap();
         assert!(!y.contains("unpack_lone_on_space"), "{y}");
     }
 
@@ -3409,8 +3424,8 @@ preferred_direct: false
         config.engine.english.layout = "dvorak".to_string();
         config.engine.mode_sharing = ModeSharingMode::PerApp;
 
-        let yaml = serde_yaml::to_string(&config).unwrap();
-        let loaded: Config = serde_yaml::from_str(&yaml).unwrap();
+        let yaml = serde_json::to_string(&config).unwrap();
+        let loaded: Config = serde_json::from_str(&yaml).unwrap();
 
         assert_eq!(loaded.engine.korean.layout, "ko_3bul390");
         assert_eq!(loaded.engine.english.layout, "dvorak");
@@ -3502,7 +3517,7 @@ preferred_direct: false
         assert_eq!(c2.reverse_time_window_ms, AUTO_TYPEFIX_TIME_WINDOW_MAX);
     }
 
-    /// 구(旧) config.yaml (신규 필드 없음) 파싱 역호환성 검증.
+    /// 구(旧) config.json (신규 필드 없음) 파싱 역호환성 검증.
     #[test]
     fn test_legacy_yaml_backcompat_autotypefix() {
         let legacy = r#"
@@ -3515,7 +3530,7 @@ engine:
     forward: true
     reverse: true
 "#;
-        let mut cfg: Config = serde_yaml::from_str(legacy).expect("legacy yaml must parse");
+        let mut cfg: Config = serde_norway::from_str(legacy).expect("legacy yaml must parse");
         // 구 필드가 forward/reverse 두 신 필드로 주입되도록 clamp_ranges 호출.
         cfg.engine.auto_typefix.clamp_ranges();
         // 누락 필드는 serde default로 채워져야 함.
@@ -3536,7 +3551,7 @@ engine:
     forward_time_window_ms: 2500
     reverse_time_window_ms: 4000
 "#;
-        let mut cfg: Config = serde_yaml::from_str(yaml).unwrap();
+        let mut cfg: Config = serde_norway::from_str(yaml).unwrap();
         cfg.engine.auto_typefix.clamp_ranges();
         assert_eq!(cfg.engine.auto_typefix.forward_time_window_ms, 2500);
         assert_eq!(cfg.engine.auto_typefix.reverse_time_window_ms, 4000);
@@ -3551,7 +3566,7 @@ engine:
     time_window_ms: 1500
     forward_time_window_ms: 3500
 "#;
-        let mut cfg: Config = serde_yaml::from_str(yaml).unwrap();
+        let mut cfg: Config = serde_norway::from_str(yaml).unwrap();
         cfg.engine.auto_typefix.clamp_ranges();
         assert_eq!(cfg.engine.auto_typefix.forward_time_window_ms, 3500);
         // reverse는 신 필드 미지정 → 기본값이었으므로 legacy 값(1500) 주입.
@@ -3561,18 +3576,18 @@ engine:
     #[test]
     fn test_empty_yaml_full_defaults() {
         // 완전히 빈 YAML에서도 모든 기본값이 채워져야 함.
-        let cfg: Config = serde_yaml::from_str("{}").unwrap();
+        let cfg: Config = serde_norway::from_str("{}").unwrap();
         assert!(cfg.engine.auto_typefix.skip_on_english_word);
         assert!(cfg.engine.auto_typefix.skip_on_complete_syllable);
     }
 
     /// 제거된 필드(auto_switch, manual_shortcuts)가 포함된 구 yaml도
-    /// 파싱 실패 없이 무시되어야 한다 (serde_yaml 기본 동작: unknown field ignore).
+    /// 파싱 실패 없이 무시되어야 한다 (YAML 읽기 기본 동작: unknown field ignore).
     #[test]
     fn test_legacy_yaml_removed_fields_ignored() {
         let yaml = "engine:\n  auto_switch:\n    enabled: true\n    threshold: 0.7\n  manual_shortcuts:\n    forward: ['<Super>k']\n    reverse: ['<Shift><Super>k']\n";
         let _: crate::config::Config =
-            serde_yaml::from_str(yaml).expect("legacy yaml must still parse");
+            serde_norway::from_str(yaml).expect("legacy yaml must still parse");
     }
 
     // === AutoEnglish 설정 테스트 ===
@@ -3594,8 +3609,8 @@ engine:
         cfg.engine.auto_english.enabled = true;
         cfg.engine.auto_english.trigger_keys = vec!["Escape".into(), "Period".into()];
 
-        let yaml = serde_yaml::to_string(&cfg).unwrap();
-        let loaded: Config = serde_yaml::from_str(&yaml).unwrap();
+        let yaml = serde_json::to_string(&cfg).unwrap();
+        let loaded: Config = serde_json::from_str(&yaml).unwrap();
         assert!(loaded.engine.auto_english.enabled);
         assert_eq!(
             loaded.engine.auto_english.trigger_keys,
@@ -3611,7 +3626,7 @@ engine:
   auto_typefix:
     enabled: true
 "#;
-        let cfg: Config = serde_yaml::from_str(legacy).expect("legacy yaml must parse");
+        let cfg: Config = serde_norway::from_str(legacy).expect("legacy yaml must parse");
         assert!(!cfg.engine.auto_english.enabled);
         assert_eq!(
             cfg.engine.auto_english.trigger_keys,
@@ -3669,21 +3684,21 @@ engine:
             corner: NotifyCorner::TopLeft,
             events: vec!["mode_changed".to_string(), "password_leave".to_string()],
         };
-        let yaml = serde_yaml::to_string(&config).unwrap();
-        assert!(yaml.contains("corner: top_left"), "{yaml}");
-        let back: Config = serde_yaml::from_str(&yaml).unwrap();
+        let yaml = serde_json::to_string(&config).unwrap();
+        assert!(yaml.contains(r#""corner":"top_left""#), "{yaml}");
+        let back: Config = serde_json::from_str(&yaml).unwrap();
         assert_eq!(back.engine.notify, config.engine.notify);
     }
 
-    /// 레거시 YAML(notify 섹션 부재) → 기본값 (기존 config.yaml 무회귀).
+    /// 레거시 YAML(notify 섹션 부재) → 기본값 (기존 config.json 무회귀).
     /// 일부 키만 있어도 나머지는 기본값.
     #[test]
     fn notify_legacy_and_partial_yaml_use_defaults() {
-        let cfg: Config = serde_yaml::from_str("engine:\n  toggle_keys: [Korean]\n").unwrap();
+        let cfg: Config = serde_norway::from_str("engine:\n  toggle_keys: [Korean]\n").unwrap();
         assert_eq!(cfg.engine.notify, NotifyConfig::default());
 
         let cfg: Config =
-            serde_yaml::from_str("engine:\n  notify:\n    show_text: true\n    language: en\n")
+            serde_norway::from_str("engine:\n  notify:\n    show_text: true\n    language: en\n")
                 .unwrap();
         assert!(cfg.engine.notify.show_text);
         assert_eq!(cfg.engine.notify.language, NotifyLanguage::En);
@@ -3714,8 +3729,8 @@ engine:
     fn notify_load_from_path_clamps() {
         let dir = std::env::temp_dir().join(format!("unim-notify-clamp-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("config.yaml");
-        std::fs::write(&path, "engine:\n  notify:\n    duration_ms: 90000\n").unwrap();
+        let path = dir.join("config.json");
+        std::fs::write(&path, r#"{"engine":{"notify":{"duration_ms":90000}}}"#).unwrap();
         let cfg = Config::load_from_path(&path).unwrap();
         assert_eq!(cfg.engine.notify.duration_ms, NOTIFY_DURATION_MAX);
         let _ = std::fs::remove_dir_all(&dir);
@@ -3755,5 +3770,45 @@ engine:
         ] {
             assert_eq!(NotifyCorner::parse(c.as_str()), Some(c));
         }
+    }
+
+    /// 0.5.x 가 쓰던 config.yaml(serde_yaml 0.9 표기 = serde_norway 표기)만 있으면
+    /// load_from_path 가 config.json 으로 옮기고, 값은 그대로이며 옛 파일은 남는다.
+    #[test]
+    fn legacy_config_yaml_migrates_to_json_with_same_values() {
+        let dir = std::env::temp_dir().join(format!(
+            "unim-config-migrate-{}-{}",
+            std::process::id(),
+            SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap().as_nanos()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let mut old = Config::default();
+        old.engine.korean.layout = "ko_3bul390".into();
+        old.engine.toggle_keys = vec!["RightAlt".into()];
+        old.engine.auto_typefix.enabled = false;
+        old.engine.notify.corner = NotifyCorner::TopLeft;
+        old.engine.voice.backend = VoiceBackend::Cpu;
+        let yaml = serde_norway::to_string(&old).unwrap();
+        let yaml_path = dir.join("config.yaml");
+        fs::write(&yaml_path, &yaml).unwrap();
+
+        let json_path = dir.join("config.json");
+        let loaded = Config::load_from_path(&json_path).unwrap();
+        assert!(json_path.exists(), "config.json 이 생겨야 한다");
+        assert_eq!(fs::read_to_string(&yaml_path).unwrap(), yaml, "옛 YAML 은 그대로");
+        assert_eq!(
+            serde_json::to_value(&loaded).unwrap(),
+            serde_json::to_value(&old).unwrap(),
+            "옮긴 뒤 값이 같아야 한다"
+        );
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// examples/config/example.json 이 지금 Config 로 읽히는지(예시가 낡지 않게).
+    #[test]
+    fn example_config_json_parses() {
+        let text = include_str!("../examples/config/example.json");
+        let c: Config = serde_json::from_str(text).expect("example.json must parse");
+        assert_eq!(c.engine.korean.layout, "ko_2bulstd");
     }
 }

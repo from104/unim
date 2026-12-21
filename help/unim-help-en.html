@@ -698,7 +698,7 @@ unim-cli dict hanja path                                   # file location
 <li>The same <code>hangul → hanja</code> pair can only be registered once. One hangul may have several hanja.</li>
 </ul>
 </li>
-<li><strong>File</strong>: <!-- @platform:linux --><code>~/.config/unim/hanja-userdict.yaml</code><!-- @endplatform --><!-- @platform:windows --><code>%APPDATA%\unim\hanja-userdict.yaml</code><!-- @endplatform --> — everything is stored only there, so <strong>back it up</strong> (§8). You may edit it by hand, but if it becomes unreadable the dictionary is switched off and neither the settings window nor the CLI will overwrite it. "Archive and start fresh" in the settings window (or <code>clear</code>) keeps the broken file as <code>.broken-&lt;date&gt;</code> and starts a new one.</li>
+<li><strong>File</strong>: <!-- @platform:linux --><code>~/.config/unim/hanja-userdict.json</code><!-- @endplatform --><!-- @platform:windows --><code>%APPDATA%\unim\hanja-userdict.json</code><!-- @endplatform --> — everything is stored only there, so <strong>back it up</strong> (§8). You may edit it by hand, but if it becomes unreadable the dictionary is switched off and neither the settings window nor the CLI will overwrite it. "Archive and start fresh" in the settings window (or <code>clear</code>) keeps the broken file as <code>.broken-&lt;date&gt;</code> and starts a new one.</li>
 </ul>
 <blockquote>
 <p>This dictionary is for <strong>hanja conversion</strong>. It is separate from the "Auto-correction Dictionary" used by typo correction (§5.7).</p>
@@ -735,7 +735,7 @@ unim-cli dict hanja path                                   # file location
 <li>The next time the same word triggers AutoTypeFix, the attempt is suppressed and the word is registered as <strong>Tentative</strong>.</li>
 <li>In the GUI's "Suppressed Words" page, select an entry and press <strong>Activate Permanently</strong> to promote Tentative → <strong>Confirmed</strong>. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to <strong>Inactive</strong>. An Inactive entry is removed 30 days after it was last triggered; the same typo is learned again if it comes back.</li>
 </ol>
-<p><strong>Storage</strong>: <code>~/.config/unim/typefix-blacklist.yaml</code>. The daemon hot-reloads on mtime change.</p>
+<p><strong>Storage</strong>: <code>~/.config/unim/typefix-blacklist.json</code>. The daemon hot-reloads on mtime change.</p>
 <blockquote>
 <p><strong>Auto-correction dictionary (reverse whitelist)</strong> — new in 0.2.0. Select text and use a shortcut to call the <code>RegisterUserDictFromSelection</code> DBus method, registering an English-side entry. Manage entries in the GUI's "Auto-correction Dictionary" page.</p>
 </blockquote>
@@ -896,7 +896,7 @@ unim-cli config set word-mode-apps "winword.exe,soffice"
 
 unim-cli config set hanja-output-format hangul-hanja
 </code></pre>
-<p>In the settings GUI, pick it from the <strong>Korean commit unit</strong> combo on the Input Behavior page. <code>word-mode-apps</code> is edited under "Word-mode apps" on the same page or via CLI/<code>config.yaml</code> (exact match, case-insensitive). Example Linux app ID: LibreOffice is <code>soffice</code> — app IDs can be checked in the log when Mode share is set to Per-app.</p>
+<p>In the settings GUI, pick it from the <strong>Korean commit unit</strong> combo on the Input Behavior page. <code>word-mode-apps</code> is edited under "Word-mode apps" on the same page or via CLI/<code>config.json</code> (exact match, case-insensitive). Example Linux app ID: LibreOffice is <code>soffice</code> — app IDs can be checked in the log when Mode share is set to Per-app.</p>
 <p><strong>When it doesn't apply (safety net)</strong></p>
 <ul>
 <li><strong>Terminals</strong> (ghostty, kitty, wezterm, alacritty, foot, gnome-terminal, konsole, xterm, etc.): preedit is fragile there, so it's always syllable-unit.</li>
@@ -1123,15 +1123,15 @@ unim-cli config layout describe ko_3bul390     # profile details
 unim-cli config layout validate my.json        # validate a custom layout
 </code></pre>
 <blockquote>
-<p>Setting changes apply to the daemon immediately. config.yaml ↔ <code>unim-cli</code> ↔ the settings GUI (<code>unim-settings</code>) are kept in sync at all three points by design.</p>
+<p>Setting changes apply to the daemon immediately. config.json ↔ <code>unim-cli</code> ↔ the settings GUI (<code>unim-settings</code>) are kept in sync at all three points by design.</p>
 </blockquote>
 <hr />
 <h3 id="user-guide--8-config-files--backup">8. Config files / backup</h3>
 <div class="tablewrap"><table><thead><tr><th>File</th><th>Purpose</th><th>Back up?</th></tr></thead><tbody>
-<tr><td><code>~/.config/unim/config.yaml</code></td><td>General settings</td><td>YES</td></tr>
-<tr><td><code>~/.config/unim/typefix-blacklist.yaml</code></td><td>Learned suppressions</td><td>YES</td></tr>
-<tr><td><code>~/.config/unim/typefix-userdict.yaml</code></td><td>Reverse auto-correction dict</td><td>YES</td></tr>
-<tr><td><code>~/.config/unim/hanja-userdict.yaml</code></td><td>Hanja user dictionary (your own hangul→hanja entries)</td><td>YES</td></tr>
+<tr><td><code>~/.config/unim/config.json</code></td><td>General settings</td><td>YES</td></tr>
+<tr><td><code>~/.config/unim/typefix-blacklist.json</code></td><td>Learned suppressions</td><td>YES</td></tr>
+<tr><td><code>~/.config/unim/typefix-userdict.json</code></td><td>Reverse auto-correction dict</td><td>YES</td></tr>
+<tr><td><code>~/.config/unim/hanja-userdict.json</code></td><td>Hanja user dictionary (your own hangul→hanja entries)</td><td>YES</td></tr>
 <tr><td><code>~/.config/unim/layouts/*.json</code></td><td>Custom v1 layouts</td><td>YES</td></tr>
 <tr><td><code>~/.unim-errors.log</code></td><td>Debug log (<code>UNIM_DEVELOP=1</code>)</td><td>NO</td></tr>
 </tbody></table>
@@ -1410,9 +1410,9 @@ Each answer carries at least one line of "why it works that way" so you can use 
 <p><strong>🐧 Linux</strong></p>
 <h4 id="faq--location">Location</h4>
 <pre><code>~/.config/unim/
-├── config.yaml              # General settings (source of truth)
-├── typefix-blacklist.yaml   # Learned suppressions
-├── userdict.yaml            # Reverse auto-correction dict (new in 0.2.0)
+├── config.json              # General settings (source of truth)
+├── typefix-blacklist.json   # Learned suppressions
+├── typefix-userdict.json            # Reverse auto-correction dict (new in 0.2.0)
 └── layouts/                 # Custom v1 layouts
     └── my_3bul_variant.json
 </code></pre>
@@ -1425,7 +1425,7 @@ tar -xzf ~/unim-backup-2026-04-26.tar.gz -C ~/.config
 systemctl --user start unim-daemon
 </code></pre>
 <blockquote>
-<p>The daemon hot-reloads <code>typefix-blacklist.yaml</code> and <code>userdict.yaml</code> on mtime change, so you can restore them without stopping the daemon. <code>config.yaml</code> caches some keys at start, so a restart is safer for it.</p>
+<p>The daemon hot-reloads <code>typefix-blacklist.json</code> and <code>typefix-userdict.json</code> on mtime change, so you can restore them without stopping the daemon. <code>config.json</code> caches some keys at start, so a restart is safer for it.</p>
 </blockquote>
 <hr />
 <h3 id="faq--q7-what-layouts-exist-and-can-i-add-my-own">Q7. What layouts exist, and can I add my own?</h3>
@@ -1489,7 +1489,7 @@ unim-cli config set korean-layout my
 <ul>
 <li><code>korean.layout</code> written as an enum (<code>Dubeolsik</code>) is auto-converted to a string (<code>ko_2bulstd</code>).</li>
 <li><code>english.layout</code> written as an enum is auto-converted (<code>qwerty</code>, etc.).</li>
-<li><code>typefix-blacklist.yaml</code>'s old keys go through a serde compat layer.</li>
+<li><code>typefix-blacklist.json</code>'s old keys go through a serde compat layer.</li>
 </ul>
 <p>C API: <code>UnimEnglishLayout</code> / <code>UnimKoreanLayout</code> enums removed → setters/getters now take/return C strings. Affects only C/C++ clients.</p>
 <p>Full migration: <a href="https://github.com/from104/unim/blob/main/CHANGELOG.md#020-2026-04-26">changelog 0.2.0</a>.</p>
@@ -1540,10 +1540,10 @@ cargo --version              # 1.95.0+
 <h3 id="faq--q17-will-my-settings-survive-a-deb-to-rpm-or-rpm-to-deb-migration">Q17. Will my settings survive a deb to rpm (or rpm to deb) migration?</h3>
 <p>Yes. All user data lives under <code>~/.config/unim/</code> and is independent of the package format:</p>
 <ul>
-<li><code>~/.config/unim/config.yaml</code> — main settings</li>
+<li><code>~/.config/unim/config.json</code> — main settings</li>
 <li><code>~/.config/unim/layouts/*.json</code> — custom keyboard profiles</li>
-<li><code>~/.config/unim/typefix-blacklist.yaml</code> — AutoTypeFix suppression dictionary</li>
-<li><code>~/.config/unim/typefix-userdict.yaml</code> — auto-correction dictionary</li>
+<li><code>~/.config/unim/typefix-blacklist.json</code> — AutoTypeFix suppression dictionary</li>
+<li><code>~/.config/unim/typefix-userdict.json</code> — auto-correction dictionary</li>
 </ul>
 <p>Uninstalling one package format and installing the other leaves these files untouched. Note that the <code>unim-gui-qt</code> package was removed in 0.3.0 — the tray icon, settings window, and popup renderer are now split between <code>unim-desktop</code> (indicator + legacy settings dialog + <code>unim-popup-service</code>, bundled together) and <code>unim-settings</code> (the Slint settings app). For the current full list of 11 packages, check <code>debian/control</code> or <code>dpkg -l 'unim*'</code>.</p>
 <hr />
@@ -1960,7 +1960,7 @@ grep -i 'ToggleExpanded\|9x9\|expanded' ~/.unim-errors.log
 <h4 id="troubleshooting--diagnosis-6">Diagnosis</h4>
 <p><strong>🐧 Linux</strong></p>
 <pre><code class="language-bash">unim-cli config show | grep -i typefix         # master/forward/reverse enabled state
-cat ~/.config/unim/typefix-blacklist.yaml | head -50
+cat ~/.config/unim/typefix-blacklist.json | head -50
 </code></pre>
 <h4 id="troubleshooting--fix-8">Fix</h4>
 <ul>
@@ -2000,7 +2000,7 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50
 <tr><td>One specific word</td><td>BS + Hangul to roll back → next time the same word triggers, it auto-registers as Tentative</td></tr>
 <tr><td>Frequent regrets</td><td>Settings → "Typo Correction" → bump tentative-expiry hours</td></tr>
 <tr><td>Reverse fires in English mode</td><td>Turn ON <code>auto_typefix.reverse.skip_incomplete_syllable</code></td></tr>
-<tr><td>Hand-edit</td><td>Open <code>~/.config/unim/typefix-blacklist.yaml</code> — daemon hot-reloads on mtime change</td></tr>
+<tr><td>Hand-edit</td><td>Open <code>~/.config/unim/typefix-blacklist.json</code> — daemon hot-reloads on mtime change</td></tr>
 </tbody></table>
 </div>
 <hr />
@@ -2008,13 +2008,13 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50
 <p><strong>🐧 Linux</strong></p>
 <h4 id="troubleshooting--diagnosis-7">Diagnosis</h4>
 <pre><code class="language-bash">ls -la ~/.config/unim/
-test -w ~/.config/unim/config.yaml &amp;&amp; echo writable || echo BLOCKED
+test -w ~/.config/unim/config.json &amp;&amp; echo writable || echo BLOCKED
 unim-cli config show 2&gt;&amp;1 | head -5
 journalctl --user -u unim-daemon -n 50
 </code></pre>
 <h4 id="troubleshooting--fix-11">Fix</h4>
 <ul>
-<li>Permission issue → <code>chmod 644 ~/.config/unim/*.yaml</code>, <code>chmod 755 ~/.config/unim</code>.</li>
+<li>Permission issue → <code>chmod 644 ~/.config/unim/*.json</code>, <code>chmod 755 ~/.config/unim</code>.</li>
 <li>Root-owned files → <code>sudo chown -R $USER:$USER ~/.config/unim</code>.</li>
 <li>Changed in GUI but daemon doesn't pick it up → <code>systemctl --user restart unim-daemon</code>.</li>
 </ul>

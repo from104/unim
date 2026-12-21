@@ -75,7 +75,7 @@ setx UNIM_DEBUG_LOG 1
 copy "%TEMP%\unim-tsf.log" "%USERPROFILE%\Desktop\unim-report-tsf.log"
 copy "%TEMP%\unim-tsf.log.1" "%USERPROFILE%\Desktop\unim-report-tsf.log.1"
 copy "%TEMP%\unim-popup-win.log" "%USERPROFILE%\Desktop\unim-report-popup.log"
-copy "%APPDATA%\unim\config.yaml" "%USERPROFILE%\Desktop\unim-report-config.yaml"
+copy "%APPDATA%\unim\config.json" "%USERPROFILE%\Desktop\unim-report-config.json"
 ```
 
 (`.1` 파일이 없으면 `copy` 가 "찾을 수 없습니다" 라고만 뜨고 지나간다 — 정상, 회전이

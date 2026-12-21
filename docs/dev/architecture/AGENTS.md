@@ -43,8 +43,8 @@
 ```
 
 - **DBus 서비스명**: `org.atit.unim.InputMethod`
-- **설정 파일**: `~/.config/unim/config.yaml`
-- **AutoTypeFix 억제 사전** (사용자 데이터): `~/.config/unim/typefix-blacklist.yaml` — 데몬이 mtime 감시로 자동 리로드
+- **설정 파일**: `~/.config/unim/config.json`
+- **AutoTypeFix 억제 사전** (사용자 데이터): `~/.config/unim/typefix-blacklist.json` — 데몬이 mtime 감시로 자동 리로드
 - **로그 파일**: `~/.unim-errors.log` (`UNIM_DEVELOP=1` 시 활성화)
 
 ### 팝업 아키텍처 (0.3.0 — 단일 SoT)

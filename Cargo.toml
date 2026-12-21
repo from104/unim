@@ -10,7 +10,8 @@ authors.workspace = true
 [dependencies]
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
-serde_yaml = "0.9"
+# 0.5.x 의 옛 YAML 사용자 파일을 JSON 으로 한 번 옮길 때만 읽는다(src/legacy_yaml.rs). serde_yaml(보관됨)의 유지 포크.
+serde_norway = "0.9"
 # 상용구 저장 파일(snippets.toml). 워크스페이스가 이미 0.8 을 쓴다.
 toml = "0.8"
 dirs.workspace = true

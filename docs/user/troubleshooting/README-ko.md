@@ -454,7 +454,7 @@ XIM(`unim-frontends/xim`)에서 이모지 popup을 띄우면 카테고리 탭(�
 
 ```bash
 unim-cli config show | grep -i typefix         # 전체/순방향/역방향 사용 여부 확인
-cat ~/.config/unim/typefix-blacklist.yaml | head -50  # 등록된 억제 단어
+cat ~/.config/unim/typefix-blacklist.json | head -50  # 등록된 억제 단어
 ```
 <!-- @endplatform -->
 
@@ -473,7 +473,7 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50  # 등록된 억제 단어
 %APPDATA%\unim
 ```
 
-`config.yaml`(전체 설정)과 `typefix-blacklist.yaml`(억제 단어)이 여기에 있다.
+`config.json`(전체 설정)과 `typefix-blacklist.json`(억제 단어)이 여기에 있다.
 <!-- @endplatform -->
 
 ### 처방
@@ -527,7 +527,7 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50  # 등록된 억제 단어
 | 특정 단어 한 개만 문제 | BS + 한/영로 롤백 → 다음에 같은 단어 칠 때 자동으로 Tentative 등록됨 |
 | 자주 후회한다 | 설정 → 「오타 교정」 → 임시 만료 시간을 늘려 학습 기회 확보 |
 | 영문 모드에서도 reverse가 동작 | `auto_typefix.reverse.skip_incomplete_syllable` ON |
-| 직접 단어 추가 | `~/.config/unim/typefix-blacklist.yaml`을 텍스트 에디터로 편집 → 데몬이 mtime 자동 리로드 |
+| 직접 단어 추가 | `~/.config/unim/typefix-blacklist.json`을 텍스트 에디터로 편집 → 데몬이 mtime 자동 리로드 |
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
@@ -538,7 +538,7 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50  # 등록된 억제 단어
 | 특정 단어 한 개만 문제 | BS + 한/영로 롤백 → 다음에 같은 단어 칠 때 자동으로 Tentative 등록됨 |
 | 자주 후회한다 | 설정 앱 → 「오타 교정」 → 임시 만료 시간을 늘려 학습 기회 확보 |
 | 영문 모드에서도 reverse가 동작 | 설정 앱 「오타 교정」 페이지에서 역방향 관련 항목을 확인 |
-| 직접 단어 추가 | `%APPDATA%\unim\typefix-blacklist.yaml`을 메모장으로 편집 |
+| 직접 단어 추가 | `%APPDATA%\unim\typefix-blacklist.json`을 메모장으로 편집 |
 
 > 설정 파일을 손으로 고쳤다면 **입력할 앱을 한 번 벗어났다 돌아온다**(다른 창 클릭 후 복귀). Windows에는 설정을 밀어 주는 데몬이 없어서, UNIM은 파일이 바뀌었는지를 **포커스가 돌아올 때** 확인해 다시 읽는다. 그래서 반영이 즉시가 아닐 수 있다.
 <!-- @endplatform -->
@@ -554,14 +554,14 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50  # 등록된 억제 단어
 
 ```bash
 ls -la ~/.config/unim/
-test -w ~/.config/unim/config.yaml && echo writable || echo BLOCKED
+test -w ~/.config/unim/config.json && echo writable || echo BLOCKED
 unim-cli config show 2>&1 | head -5
 journalctl --user -u unim-daemon -n 50
 ```
 
 ### 처방
 
-- 권한 문제 → `chmod 644 ~/.config/unim/*.yaml`, `chmod 755 ~/.config/unim`.
+- 권한 문제 → `chmod 644 ~/.config/unim/*.json`, `chmod 755 ~/.config/unim`.
 - `~/.config/unim`을 root가 만든 흔적이 있으면 `sudo chown -R $USER:$USER ~/.config/unim`.
 - GUI에서 변경했는데 데몬에 반영 안 됨 → 데몬 재시작: `systemctl --user restart unim-daemon`.
 <!-- @endplatform -->
@@ -571,18 +571,18 @@ journalctl --user -u unim-daemon -n 50
 
 ### 진단
 
-설정은 `%APPDATA%\unim\config.yaml` 한 파일에 저장된다. 탐색기 주소창에 `%APPDATA%\unim`을 붙여넣어 연다.
+설정은 `%APPDATA%\unim\config.json` 한 파일에 저장된다. 탐색기 주소창에 `%APPDATA%\unim`을 붙여넣어 연다.
 
-1. `config.yaml`이 있는지, **수정한 날짜**가 방금 저장한 시각인지 본다.
+1. `config.json`이 있는지, **수정한 날짜**가 방금 저장한 시각인지 본다.
 2. 날짜가 안 바뀌었으면 저장 자체가 실패한 것 — 설정 앱을 닫고 다시 열어 저장해 본다.
 3. 날짜는 바뀌었는데 입력에 반영이 안 되면 아래 처방으로 간다.
 
 ### 처방
 
-- **가장 흔한 원인 — 반영 시점.** Windows에는 설정을 밀어 주는 데몬이 없다. UNIM은 `config.yaml`이 바뀌었는지를 **입력 포커스가 그 앱으로 돌아올 때** 확인해 다시 읽는다. 설정을 바꾼 뒤 **입력할 앱을 한 번 벗어났다 돌아오면** 적용된다(다른 창 클릭 → 원래 창 클릭).
+- **가장 흔한 원인 — 반영 시점.** Windows에는 설정을 밀어 주는 데몬이 없다. UNIM은 `config.json`이 바뀌었는지를 **입력 포커스가 그 앱으로 돌아올 때** 확인해 다시 읽는다. 설정을 바꾼 뒤 **입력할 앱을 한 번 벗어났다 돌아오면** 적용된다(다른 창 클릭 → 원래 창 클릭).
 - 그래도 안 되면 해당 앱을 완전히 종료했다가 다시 연다.
 - 여러 앱에 걸쳐 계속 안 맞으면 로그아웃 후 재로그인한다.
-- `%APPDATA%\unim` 폴더나 `config.yaml`이 **읽기 전용**이면 저장이 막힌다. 파일 우클릭 → `속성` → **읽기 전용** 체크 해제.
+- `%APPDATA%\unim` 폴더나 `config.json`이 **읽기 전용**이면 저장이 막힌다. 파일 우클릭 → `속성` → **읽기 전용** 체크 해제.
 - 회사 PC 등에서 `%APPDATA%`가 정책으로 잠겨 있으면 저장이 안 될 수 있다 — 이 경우는 관리자 문의가 맞다.
 <!-- @endplatform -->
 
@@ -990,7 +990,7 @@ make build 2>&1 | tee /tmp/unim-build.log
 1. **Windows 버전** — `Win`+`R` → `winver` 입력. 나오는 창의 버전·빌드 번호.
 2. **UNIM 버전** — 설정 앱(`unim-settings.exe`) 또는 언어바 UNIM 버튼 메뉴의 `정보`.
 3. **증상이 나는 앱의 이름과 버전** — 앱마다 동작이 다르므로 이게 가장 중요하다. 32비트 앱인지 64비트 앱인지도 알면 좋다(작업 관리자 → 세부 정보 → 프로세스 우클릭 → `속성`).
-4. **설정 파일** — `%APPDATA%\unim\config.yaml`.
+4. **설정 파일** — `%APPDATA%\unim\config.json`.
 5. **진단 로그** — 문서 맨 위 절차대로 `UNIM_DEBUG_LOG`를 켜고 증상을 재현한 뒤 `%TEMP%\unim-tsf.log`. 팝업 문제면 `%TEMP%\unim-popup-win.log`도 함께.
 
 아래를 명령 프롬프트에 붙여넣으면 바탕 화면에 로그가 모인다.
@@ -998,7 +998,7 @@ make build 2>&1 | tee /tmp/unim-build.log
 ```bat
 copy "%TEMP%\unim-tsf.log" "%USERPROFILE%\Desktop\unim-report-tsf.log"
 copy "%TEMP%\unim-popup-win.log" "%USERPROFILE%\Desktop\unim-report-popup.log"
-copy "%APPDATA%\unim\config.yaml" "%USERPROFILE%\Desktop\unim-report-config.yaml"
+copy "%APPDATA%\unim\config.json" "%USERPROFILE%\Desktop\unim-report-config.json"
 ```
 
 > ⚠️ **첨부 전에 반드시 열어서 훑어본다.** `UNIM_DEBUG_CONTENT`를 함께 켰다면 실제로 입력한 문자열이 로그에 남아 있다. 비밀번호·개인 정보가 보이면 지우고 올린다.

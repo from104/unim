@@ -1,4 +1,4 @@
-//! `unim-cli dict hanja` — 한자 사용자 사전(`hanja-userdict.yaml`) 관리.
+//! `unim-cli dict hanja` — 한자 사용자 사전(`hanja-userdict.json`) 관리.
 //!
 //! 규약: `docs/dev/specs/HANJA_USERDICT_SPEC.md` §5(CLI)·§8(오류 처리·데이터 보호).
 //!
@@ -384,7 +384,7 @@ mod tests {
         ));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        dir.join("hanja-userdict.yaml")
+        dir.join("hanja-userdict.json")
     }
 
     fn cleanup(p: &Path) {
@@ -465,7 +465,7 @@ mod tests {
     #[test]
     fn newer_version_is_read_only() {
         let p = tmp("newer");
-        fs::write(&p, "version: 9\nentries: []\n").unwrap();
+        fs::write(&p, r#"{"version":9,"entries":[]}"#).unwrap();
         let before = fs::read(&p).unwrap();
         assert!(add(&p, "가", "家", None).is_err());
         assert!(clear(&p, true).is_err());
@@ -489,7 +489,7 @@ mod tests {
         let p = tmp("invalid");
         fs::write(
             &p,
-            "version: 1\nentries:\n- hangul: 가나다\n  hanja: 家那\n- hangul: 라\n  hanja: 羅\n",
+            r#"{"version":1,"entries":[{"hangul":"가나다","hanja":"家那"},{"hangul":"라","hanja":"羅"}]}"#,
         )
         .unwrap();
         let out = list(&p, None).unwrap();

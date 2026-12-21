@@ -3,7 +3,7 @@
 //! PR #1 (emoji overhaul) 에서 검색 기능을 제거하고, 즐겨찾기(favorites)를
 //! 최근 사용(recent) 으로 의미 재정의했다.
 //!
-//! - 영속화 파일: `~/.config/unim/emoji-recent.yaml` (스키마: `Vec<String>`).
+//! - 영속화 파일: `~/.config/unim/emoji-recent.json` (스키마: `Vec<String>`).
 //! - 최대 보관 수: `RECENT_MAX = 81` (9×9 그리드 첫 페이지 채움 보장).
 //! - LRU/MRU 정책: `touch_recent(emoji)` 호출 시
 //!   1. 동일 emoji 가 있으면 제거 (dedup).
@@ -17,17 +17,17 @@
 use super::data::{CATEGORIES, EMOJIS};
 use std::path::PathBuf;
 
-/// 최근 사용 영속화 파일 경로 — `~/.config/unim/emoji-recent.yaml`.
+/// 최근 사용 영속화 파일 경로 — `~/.config/unim/emoji-recent.json`.
 ///
 /// XDG config dir 식별 실패 시 None.
 pub fn recent_path() -> Option<PathBuf> {
-    crate::paths::config_dir().map(|d| d.join("unim").join("emoji-recent.yaml"))
+    crate::paths::config_dir().map(|d| d.join("unim").join("emoji-recent.json"))
 }
 
 /// 최근 사용 최대 보관 개수 (9×9 그리드 첫 페이지 = 81).
 pub const RECENT_MAX: usize = 81;
 
-/// 최근 사용 읽기 (YAML: 이모지 문자열 배열).
+/// 최근 사용 읽기 (JSON: 이모지 문자열 배열). 0.5.x 의 옛 YAML 은 처음 읽을 때 옮긴다.
 ///
 /// 파일이 없거나 파싱 실패 시 빈 vec 를 반환한다 (silent fallback).
 pub fn load_recent() -> Vec<String> {
@@ -35,11 +35,16 @@ pub fn load_recent() -> Vec<String> {
         Some(p) => p,
         None => return Vec::new(),
     };
+    if let crate::legacy_yaml::Migration::Unwritable(list) =
+        crate::legacy_yaml::migrate::<Vec<String>>(&path, "emoji-recent")
+    {
+        return list;
+    }
     let content = match std::fs::read_to_string(&path) {
         Ok(c) => c,
         Err(_) => return Vec::new(),
     };
-    serde_yaml::from_str::<Vec<String>>(&content).unwrap_or_default()
+    serde_json::from_str::<Vec<String>>(&content).unwrap_or_default()
 }
 
 /// 최근 사용 MRU 갱신 후 저장.
@@ -53,13 +58,9 @@ pub fn touch_recent(emoji: &str) -> Vec<String> {
     list.truncate(RECENT_MAX);
 
     if let Some(path) = recent_path() {
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        if let Ok(yaml) = serde_yaml::to_string(&list) {
-            if std::fs::write(&path, yaml).is_ok() {
-                crate::private_files::protect_if_private(&path);
-            }
+        // atomic_write 가 폴더를 만들고, 개인 파일 거부(UWP)를 쓰기 전에 건다.
+        if let Ok(json) = serde_json::to_string(&list) {
+            let _ = crate::atomic_io::atomic_write(&path, json);
         }
     }
     list

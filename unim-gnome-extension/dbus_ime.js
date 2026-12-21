@@ -151,7 +151,7 @@ export class UnimDbusIME {
     /**
      * 현재 캐시된 Config 객체 반환 (없으면 null)
      *
-     * 단일 진실 공급원(config.yaml)의 스냅샷. 시작 시 GetConfigJson으로
+     * 단일 진실 공급원(config.json)의 스냅샷. 시작 시 GetConfigJson으로
      * 로드되고 ConfigChangedJson signal로 갱신된다.
      * 매 키스트로크 DBus 호출 방지 목적.
      *

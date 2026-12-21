@@ -8,7 +8,7 @@
 //! - OK/적용: 모든 탭 컨트롤 수집 후 save_to_default_path()
 //! - 취소/WM_CLOSE: 미저장 닫기
 //! - 패닉 금지, save 실패는 MessageBox
-//! - 억제 단어/사용자 사전: config.yaml 와 독립된 별도 yaml, 변경 즉시 저장
+//! - 억제 단어/사용자 사전: config.json 와 독립된 별도 yaml, 변경 즉시 저장
 
 #![allow(non_snake_case)]
 
@@ -859,7 +859,7 @@ unsafe fn build_page_general_rest(page: HWND, config: &Config, mut y: i32) {
 
     // ── 단어 모드 앱 ─────────────────────────────────────────────────────────
     // Smart 확정 단위 게이트가 단어 단위로 조합할 앱(실행 파일명 정확일치, 쉼표 구분).
-    // 기본값 winword.exe/wmux.exe. 앱 호환을 코드 릴리스와 분리(config.yaml 핫리로드).
+    // 기본값 winword.exe/wmux.exe. 앱 호환을 코드 릴리스와 분리(config.json 핫리로드).
     create_static(page, "[ 단어 모드 ]", lm, y, 200, row_h);
     y += row_h + 2;
     create_static(page, "단어 모드 앱:", lm, y, lbl_w, row_h);
@@ -1602,7 +1602,7 @@ unsafe fn collect_all(state: &mut DlgState) {
 
 // M-09: 다이얼로그는 열릴 때 config 스냅샷 하나를 들고 있다가 [확인]/[적용] 시
 // 그 스냅샷을 통째로 되쓴다. 그런데 다이얼로그가 열려 있는 동안 ATF 토글 핫키
-// (text_service.rs OnKeyDown)가 config.yaml 에 enabled/forward/reverse 를 직접
+// (text_service.rs OnKeyDown)가 config.json 에 enabled/forward/reverse 를 직접
 // 저장할 수 있다 — 스냅샷을 그대로 되쓰면 그 변경이 사라진다.
 // 해법: 저장 직전 디스크를 재로드하고, 다이얼로그를 연 뒤 사용자가 실제로 건드리지
 // 않은 플래그(체크박스 값 == 베이스라인)만 재로드한 디스크 값으로 되살린다.

@@ -676,7 +676,7 @@ fn main() {
         }
     }
 
-    // GSettings → config.yaml 1회성 마이그레이션 (v2)
+    // GSettings → config.json 1회성 마이그레이션 (v2)
     // 가드 파일(.migrated-v2) 기반으로 첫 기동 시에만 동작.
     // DBus/엔진 초기화 전에 실행해 이관된 값이 엔진에 바로 반영되도록 한다.
     migration::migrate_v2();

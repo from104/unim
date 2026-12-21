@@ -1152,7 +1152,7 @@ impl InputEngine {
     /// 플랫폼 분기 — Windows=`["winword.exe"]`, 리눅스=빈 목록(wmux 는 양 플랫폼 모두
     /// 역방향 음절모드 synth 라우팅 동작 확인 후 제외) — 대소문자 구분·부분일치 없음. `Smart` 확정 단위
     /// 게이트(OnKeyDown 매-키 재적용 + OnSetFocus)가 앱별 단어 모드 desired 판정에 쓴다.
-    /// 앱 호환 목록이 코드 릴리스와 분리되어 config.yaml/CLI 로 확장 가능하다.
+    /// 앱 호환 목록이 코드 릴리스와 분리되어 config.json/CLI 로 확장 가능하다.
     pub fn is_word_mode_app(&self, name: &str) -> bool {
         self.word_mode_apps.iter().any(|app| app == name)
     }
@@ -1444,7 +1444,7 @@ impl InputEngine {
 
         // commit_unit 도 config 에서 재동기화 (hot-reload 경로).
         self.commit_unit = config.engine.korean.commit_unit;
-        // 단어 모드 앱 목록도 재동기화 (config.yaml/CLI 편집 → maybe_reload_config 반영).
+        // 단어 모드 앱 목록도 재동기화 (config.json/CLI 편집 → maybe_reload_config 반영).
         self.word_mode_apps = config.engine.korean.word_mode_apps.clone();
         // 한자 출력 형식 캐시 재동기화 + 최근 확정 음절 버퍼 폐기(자판이 바뀌면 문맥 무의미).
         self.hanja_output_format = config.engine.korean.hanja_output_format;

@@ -166,9 +166,8 @@ pub struct EngineResponse {
 | `GetGlobalMode` | — | `b` | 현재 전역 모드 조회 |
 | `GetConfig` | `key: s` | `s` | (legacy) 키 단위 설정 조회 — 프론트엔드 호환용 |
 | `SetConfig` | `key: s, value: s` | — | (legacy) 키 단위 설정 변경 + 저장 + 시그널 |
-| `GetConfigYaml` | — | `s` | 전체 Config를 YAML 문자열로 반환 (파일 포맷과 동일) |
 | `GetConfigJson` | — | `s` | 전체 Config를 JSON 문자열로 반환 (JS 친화) |
-| `SetConfigYaml` | `yaml: s` | — | YAML 파싱 → `clamp_ranges()` → 저장 → `ConfigChangedJson` 방출 |
+| `SetConfigJson` | `config_json: s` | — | JSON 파싱 → `clamp_ranges()` → 저장 → `ConfigChangedJson` 방출 |
 | `RegisterFrontend` | `name: s` | — | **등록형 서비스 목록**에 이름 추가 (멱등). 호출자 unique name 을 등록자로 기록(§5.5). IM 프런트엔드 레지스트리가 아님 |
 | `UnregisterFrontend` | `name: s` | — | **호출자 자신의** 등록만 제거, 등록자가 없어진 이름은 목록에서 빠짐 (없으면 no-op). §5.5 |
 | `GetActiveFrontends` | — | `as` | 현재 등록된 이름 목록 조회 (정렬됨) |
@@ -190,7 +189,7 @@ pub struct EngineResponse {
 |--------|----------|-----------|
 | `GlobalModeChanged` | `is_korean: b` | 모드 변경, FocusIn, ProcessKey 모드 변경 |
 | `ConfigChanged` | `key: s, value: s` | (legacy) SetConfig 호출 시 |
-| `ConfigChangedJson` | `json: s` | SetConfigYaml 호출 시 전체 Config JSON payload |
+| `ConfigChangedJson` | `json: s` | SetConfigJson 호출 시 전체 Config JSON payload |
 | `ActiveFrontendsChanged` | `names: as` | RegisterFrontend/UnregisterFrontend 로, 또는 등록자 소멸(`NameOwnerChanged`, §5.5)로 등록형 서비스 목록이 실제로 바뀔 때만 (no-op 재호출은 미발행) |
 | `Notify` | `kind: s, title: s, body: s, duration_ms: u, flags: u` | 상황 알림(토스트) 표시 요청. 알림 전담 태스크가 **`gnome-shell-notify` 등록자가 1명 이상일 때만** 발행하고, 없으면 데몬이 `org.freedesktop.Notifications` 를 직접 호출한다(시그널 미발행). `kind` 는 snake_case 이벤트 종류(`atf_corrected_forward`·`atf_corrected_reverse`·`atf_suppressed`·`blacklist_learned`·`password_enter`·`password_leave`·`mode_toggle_suppressed`·`mode_changed`·`feature_toggled`, 테스트 액션은 `test`). `flags`: 0x01=text_shown(`notify.show_text` 로 입력 텍스트 포함 — 수신측 로그 금지), 0x02=replace(직전 알림 교체). `title`/`body` 는 데몬이 `engine.notify.language` 로 렌더링한 완성 문구이며 **로그에 남기지 않는다**(`kind` 만). 설계 [`NOTIFY_SPEC.md`](../docs/dev/specs/NOTIFY_SPEC.md) §3.2 |
 
@@ -243,8 +242,8 @@ CreateInputContext("qt5-unim", "qt5-ctx-0x...")
 
 ### 5.4 설정 키 매핑
 
-legacy `GetConfig`/`SetConfig` 디스패치에서 인식하는 키. YAML/JSON 엔드포인트
-(`GetConfigYaml` / `SetConfigYaml` / `GetConfigJson`)는 serde로 전체
+legacy `GetConfig`/`SetConfig` 디스패치에서 인식하는 키. JSON 엔드포인트
+(`GetConfigJson` / `SetConfigJson`)는 serde로 전체
 `Config` 구조체를 자동 처리하므로 **신규 필드 추가 시 여기 5.4 표만 갱신**하면 된다.
 
 | 키 | 타입 | 유효값 / 구조체 경로 |
@@ -488,9 +487,9 @@ let mut context_windows: HashMap<u32, String> = HashMap::new();
     → 모든 엔진의 korean/english 레이아웃 업데이트
 ```
 
-추가로 데몬은 `~/.config/unim/typefix-blacklist.yaml`의 mtime도 함께 감시하여
+추가로 데몬은 `~/.config/unim/typefix-blacklist.json`의 mtime도 함께 감시하여
 변경 시 in-memory 억제 사전을 자동 리로드한다. GUI에서의 Confirm/Deactivate/
-Remove/Reactivate 뿐 아니라 외부 편집기로 YAML을 직접 수정해도 즉시 반영된다.
+Remove/Reactivate 뿐 아니라 외부 편집기로 JSON 을 직접 수정해도 즉시 반영된다.
 (4315dce. 자세한 스키마는 `src/SPEC.md §8A`.)
 
 ### 7.4 모드 공유 전략

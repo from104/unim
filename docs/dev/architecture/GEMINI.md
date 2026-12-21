@@ -34,7 +34,7 @@
 ## 개요
 
 UNIM의 설정 항목(`src/config.rs`)이 변경될 때는 **모든 관련 컴포넌트에 동일한 설정이 반영**되어야 합니다.
-Phase 1~7 설정 개편(2026-04) 이후 일반 설정은 `~/.config/unim/config.yaml` 단일 소스이며,
+Phase 1~7 설정 개편(2026-04) 이후 일반 설정은 `~/.config/unim/config.json` 단일 소스이며,
 GSettings(gschema)는 **GNOME Shell 의존 키만** 남겨졌습니다(18→6키). 일반 사용자 설정은 GTK GUI
 (`unim-gui-gtk --settings`)가 유일한 창구이고, Qt 트레이·GNOME Extension `prefs.js`는 이 GUI로 리다이렉트합니다.
 
@@ -52,7 +52,7 @@ GNOME Shell 의존 키(예: indicator 토글 등)만 `unim-gnome-extension/prefs
 `*.gschema.xml`도 함께 업데이트합니다. 그 외 일반 설정은 gschema에 추가하지 마세요.
 
 > **사용자 데이터 파일은 5지점 동기 대상이 아닙니다.**
-> AutoTypeFix 억제 사전 `~/.config/unim/typefix-blacklist.yaml`은 설정이 아닌
+> AutoTypeFix 억제 사전 `~/.config/unim/typefix-blacklist.json`은 설정이 아닌
 > 사용자 데이터이며 `src/typefix_blacklist.rs`가 관리합니다. 데몬이 mtime
 > 감시로 자동 리로드하므로 5지점 체크리스트에 포함되지 않습니다.
 
@@ -79,7 +79,7 @@ GNOME Shell 의존 키(예: indicator 토글 등)만 `unim-gnome-extension/prefs
 ## 마이그레이션 (Phase 6)
 
 `unim-daemon` 기동 시 1회성 루틴(`unim-daemon/src/migration.rs`)이 legacy GSettings
-값을 `config.yaml`로 이관합니다. 가드 파일 `~/.config/unim/.migrated-v2`가 존재하거나
+값을 `config.json`로 이관합니다. 가드 파일 `~/.config/unim/.migrated-v2`가 존재하거나
 `dconf` 미설치 환경이면 스킵됩니다. 이관 성공 후에만 가드를 touch하여 재실행을 방지합니다.
 
 ## 예시: `mode_sharing` 설정 추가 시

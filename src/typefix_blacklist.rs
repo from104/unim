@@ -2,7 +2,7 @@
 //!
 //! 사용자가 자동교정 결과를 **백스페이스로 corrected 전체를 지우고** 바로
 //! **언어 모드를 전환**하는 자연스러운 롤백 패턴을 관찰해, 해당 ASCII 시퀀스를
-//! 임시 억제 단어로 `~/.config/unim/typefix-blacklist.yaml`에 기록한다.
+//! 임시 억제 단어로 `~/.config/unim/typefix-blacklist.json`에 기록한다.
 //!
 //! 엔트리 상태:
 //! - `Tentative`: 자동 감지된 의심 단어. 억제 효과 있음. 기본 4시간 내 수동 확정 안 되면 Inactive로 전환.
@@ -188,9 +188,9 @@ fn get_mtime(path: &Path) -> Option<SystemTime> {
 }
 
 impl Blacklist {
-    /// 기본 경로: `~/.config/unim/typefix-blacklist.yaml`
+    /// 기본 경로: `~/.config/unim/typefix-blacklist.json`
     pub fn default_path() -> Option<PathBuf> {
-        crate::paths::config_dir().map(|p| p.join("unim").join("typefix-blacklist.yaml"))
+        crate::paths::config_dir().map(|p| p.join("unim").join("typefix-blacklist.json"))
     }
 
     /// 파일이 있으나 읽을 수 없어(파싱 실패·미지원 버전) 읽기 전용 빈 목록으로 동작 중인지.
@@ -205,11 +205,11 @@ impl Blacklist {
 
     /// 지정된 경로에서 로드. 파일이 없으면 빈 Blacklist. 파싱 실패 시 빈 목록 + 저장 금지.
     pub fn load_from_path(path: &Path) -> Self {
-        use crate::atomic_io::{read_yaml, YamlRead};
-        let mut bl = match read_yaml::<Blacklist>(path, "typefix-blacklist", true) {
-            YamlRead::Missing => Self::default(),
-            YamlRead::Parsed(bl) if bl.version <= 1 => bl,
-            YamlRead::Parsed(_) => {
+        use crate::atomic_io::{read_json, FileRead};
+        let mut bl = match read_json::<Blacklist>(path, "typefix-blacklist", true) {
+            FileRead::Missing => Self::default(),
+            FileRead::Parsed(bl) if bl.version <= 1 => bl,
+            FileRead::Parsed(_) => {
                 crate::unim_log!(
                     "ENGINE",
                     "typefix-blacklist 지원하지 않는 버전 — 읽기 전용(빈 목록)으로 동작"
@@ -219,7 +219,7 @@ impl Blacklist {
                     ..Self::default()
                 }
             }
-            YamlRead::Unreadable => Self {
+            FileRead::Unreadable => Self {
                 unreadable: true,
                 ..Self::default()
             },
@@ -246,15 +246,15 @@ impl Blacklist {
         if self.unreadable {
             return Err(crate::atomic_io::unreadable_error(path));
         }
-        use crate::atomic_io::{read_yaml, YamlRead};
-        match read_yaml::<Blacklist>(path, "typefix-blacklist", false) {
-            YamlRead::Unreadable => return Err(crate::atomic_io::unreadable_error(path)),
-            YamlRead::Parsed(d) if d.version > 1 => {
+        use crate::atomic_io::{read_json_current, FileRead};
+        match read_json_current::<Blacklist>(path, "typefix-blacklist", false) {
+            FileRead::Unreadable => return Err(crate::atomic_io::unreadable_error(path)),
+            FileRead::Parsed(d) if d.version > 1 => {
                 return Err(crate::atomic_io::unreadable_error(path))
             }
             _ => {}
         }
-        let content = serde_yaml::to_string(self)
+        let content = serde_json::to_string_pretty(self)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         crate::atomic_io::atomic_write(path, content)
     }
@@ -417,7 +417,7 @@ mod tests {
             .map(|d| d.as_nanos())
             .unwrap_or(0);
         std::env::temp_dir().join(format!(
-            "unim-test-{}-{}-{}.yaml",
+            "unim-test-{}-{}-{}.json",
             std::process::id(),
             nanos,
             name
@@ -560,7 +560,7 @@ mod tests {
     }
 
     #[test]
-    fn yaml_round_trip() {
+    fn json_round_trip() {
         let path = unique_temp_path("round-trip");
 
         let mut bl = Blacklist::default();
@@ -625,7 +625,7 @@ mod tests {
     #[test]
     fn newer_version_is_unreadable() {
         let path = unique_temp_path("newer");
-        let body = "version: 9\n";
+        let body = r#"{"version":9}"#;
         fs::write(&path, body).unwrap();
         let d = Blacklist::load_from_path(&path);
         assert!(d.is_unreadable());

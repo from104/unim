@@ -9,8 +9,8 @@
 
 | 파일 | 언어 | 목적 |
 |------|------|------|
-| `get_config_yaml.py` | Python (dbus-python 또는 jeepney) | `GetConfigYaml` 호출 결과 출력 |
-| `set_config_yaml.py` | Python | `SetConfigYaml` 으로 `auto_typefix.enabled` 토글 |
+| `get_config_json.py` | Python (dbus-python 또는 jeepney) | `GetConfigJson` 호출 결과 출력 |
+| `set_config_json.py` | Python | `SetConfigJson` 으로 `auto_typefix.enabled` 토글 |
 | `watch_preedit_signal.rs` | Rust (zbus) | `UpdatePreeditText` 시그널 subscribe + 출력 |
 | `watch_config_changed.py` | Python | `ConfigChangedJson` 시그널 관찰 |
 | `send_keypress.rs` | Rust (zbus) | 컨텍스트 생성 → `ProcessKeyEvent` 호출 → 결과 확인 |
@@ -20,10 +20,10 @@
 예제 코드가 생기기 전까지는 `busctl`/`dbus-send`로 직접 호출 가능:
 
 ```bash
-# YAML 전체 설정 조회
+# 전체 설정 조회 (JSON)
 busctl --user call org.atit.unim.InputMethod \
   /org/atit/unim/InputMethod \
-  org.atit.unim.InputMethod GetConfigYaml
+  org.atit.unim.InputMethod GetConfigJson
 
 # 전역 입력 모드 조회
 busctl --user call org.atit.unim.InputMethod \

@@ -1,7 +1,7 @@
 /**
  * UNIM GNOME Shell Extension — Preferences
  *
- * 단일 창구화(SSoT = config.yaml) 정책에 따라 GNOME Shell API에 직접
+ * 단일 창구화(SSoT = config.json) 정책에 따라 GNOME Shell API에 직접
  * 의존하는 5개 설정만 노출한다. 자판·입력 모드·오타 교정 등 일반 설정은
  * `unim-settings`로 리다이렉트한다.
  */

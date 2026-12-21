@@ -15,7 +15,7 @@ Date: 2026-05-05 (UNIM 0.3.0 릴리즈)
 | `schema_version` 값 | `1` 또는 `2` | `1`, `2`, **`3`** |
 | 모아치기 (chord) 지원 | 비목표 (v2 §12) | **구현**: `chord_buffer` + `bidirectional_combine` + `chord_window_ms` |
 | 모아치기 capability 마커 | — | **신설**: `supports_moachigi: bool` (top-level) |
-| 모아치기 옵션 저장 위치 | — | **사용자 config 일원화** (`~/.config/unim/config.yaml`의 `korean.*`). 키맵 JSON에는 옵션 값 없음. |
+| 모아치기 옵션 저장 위치 | — | **사용자 config 일원화** (`~/.config/unim/config.json`의 `korean.*`). 키맵 JSON에는 옵션 값 없음. |
 | 옛한글(古韓글) 자모 | 별도 정책 없음 (사실상 무시) | **명시적 거부** — loader가 `LoadError::ArchaicJamoNotSupported`로 reject |
 | 동시 입력(chord) 디폴트 | — | **OFF (opt-in)**. 사용자가 명시 활성화 필요. |
 | 음절 경계 알고리즘 | 영역 외 jamo 시퀀스 의존 | **시간 기반 chord** + 영역 채움 (chord 활성 시) |
@@ -99,7 +99,7 @@ Phase 7에서 결정. 이유:
 
 ## 3. 사용자 config 키 (`korean.*`)
 
-모아치기 옵션은 `~/.config/unim/config.yaml`의 `korean` 섹션에 산다. CLI/DBus/GUI에서 모두 동일 키.
+모아치기 옵션은 `~/.config/unim/config.json`의 `korean` 섹션에 산다. CLI/DBus/GUI에서 모두 동일 키.
 
 ### 3.1 `korean.bidirectional_combine: Option<bool>`
 
@@ -334,7 +334,7 @@ v2 trait `HangulComposer::add_jamo_with_meta(&mut self, jamo, meta)` 그대로. 
 - chord를 쓰려면 GTK 설정 → 자판 선택 → "안마태 자판 (2003)" → 아래 Moachigi 그룹에서:
   1. **양방향 자모 결합** 토글 ON
   2. **동시 입력 시간 (ms)** 슬라이더를 0에서 50ms 등으로 끌어올림
-- 옵션 값은 `~/.config/unim/config.yaml`에 저장되어 자판 전환 후에도 보존.
+- 옵션 값은 `~/.config/unim/config.json`에 저장되어 자판 전환 후에도 보존.
 
 ### 8.3 코드 변경 영향 (라이브러리 사용자)
 

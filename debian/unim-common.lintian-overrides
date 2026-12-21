@@ -4,7 +4,8 @@
 # embedded-library libyaml
 # ─────────────────────────────────────────────────────────────────────────────
 # UNIM is a Rust workspace. YAML deserialisation is provided by the crate
-# `unsafe-libyaml` (transitively via `serde_yaml`), a pure-Rust rewrite of
+# `unsafe-libyaml-norway` (transitively via `serde_norway`, used only to migrate
+# 0.5.x YAML settings files to JSON once), a pure-Rust rewrite of
 # the libyaml C library — its symbols match the upstream C API closely
 # enough for lintian's heuristic to flag every Rust binary that embeds it.
 # There is no system libyaml.so dependency: nothing is dynamically linked,

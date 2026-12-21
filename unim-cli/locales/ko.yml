@@ -277,10 +277,10 @@ help_cli_english_keyboard_long: "변환에 사용할 영어 자판 종류.\n  qw
 
 # ── 1차 서브커맨드 ───────────────────────────────────────────────────────────
 help_cmd_config_about: "데몬 설정 조회·변경·초기화"
-help_cmd_config_long: "UNIM 데몬의 설정(~/.config/unim/config.yaml)을 다룹니다.\n\n자식 서브커맨드:\n  show         현재 설정 요약 출력\n  set          설정 항목 변경 후 저장\n  path         설정 파일 절대 경로 출력\n  reset        설정을 기본값으로 초기화\n  interactive  대화형 편집 세션\n  layout       자판 프로필 조회·검증 (Layout Profile v1)\n\n사전(단어 목록) 관리는 'unim-cli dict' 참고 (역방향 자동 교정 사전·AutoTypeFix 블랙리스트).\n\n자세히는 'unim-cli help config <SUB>' 사용."
+help_cmd_config_long: "UNIM 데몬의 설정(~/.config/unim/config.json)을 다룹니다.\n\n자식 서브커맨드:\n  show         현재 설정 요약 출력\n  set          설정 항목 변경 후 저장\n  path         설정 파일 절대 경로 출력\n  reset        설정을 기본값으로 초기화\n  interactive  대화형 편집 세션\n  layout       자판 프로필 조회·검증 (Layout Profile v1)\n\n사전(단어 목록) 관리는 'unim-cli dict' 참고 (역방향 자동 교정 사전·AutoTypeFix 블랙리스트).\n\n자세히는 'unim-cli help config <SUB>' 사용."
 
 help_cmd_blacklist_about: "AutoTypeFix 학습형 억제 목록 (블랙리스트) 관리"
-help_cmd_blacklist_long: "AutoTypeFix 블랙리스트 파일(~/.config/unim/typefix-blacklist.yaml)을 조회·관리합니다.\n\n블랙리스트는 자동 교정 후 사용자가 롤백한 단어를 기록해\n반복 오교정을 억제합니다.\n\n자식 서브커맨드:\n  list                    모든 항목 표시 (상태·방향·ASCII·레이아웃)\n  remove <index>... [-y]  1-based 인덱스로 항목 제거 (여러 개 가능, 2개 이상은 확인 필요)\n  clear                   전체 삭제 (확인 필요)\n  path                    블랙리스트 파일 경로 출력"
+help_cmd_blacklist_long: "AutoTypeFix 블랙리스트 파일(~/.config/unim/typefix-blacklist.json)을 조회·관리합니다.\n\n블랙리스트는 자동 교정 후 사용자가 롤백한 단어를 기록해\n반복 오교정을 억제합니다.\n\n자식 서브커맨드:\n  list                    모든 항목 표시 (상태·방향·ASCII·레이아웃)\n  remove <index>... [-y]  1-based 인덱스로 항목 제거 (여러 개 가능, 2개 이상은 확인 필요)\n  clear                   전체 삭제 (확인 필요)\n  path                    블랙리스트 파일 경로 출력"
 
 help_cmd_dict_about: "사전(단어 목록) 관리: 역방향 자동 교정 사전·AutoTypeFix 블랙리스트·한자 사용자 사전"
 help_cmd_dict_long: "AutoTypeFix 관련 사전(단어 목록) 파일을 다룹니다.\n(구버전과의 호환을 위해 'unim-cli config user-dict'/'config blacklist' 로도\n계속 동작하지만, 앞으로는 여기를 사용하세요.)\n\n자식 서브커맨드:\n  user-dict    역방향 자동 교정 사전 관리 (한→영 교정 whitelist)\n  blacklist    AutoTypeFix 학습형 억제 목록 관리\n  hanja        한자 사용자 사전 관리 (내장 사전에 없는 이름·용어 등록)\n\n자세히는 'unim-cli help dict <SUB>' 사용."
@@ -326,7 +326,7 @@ help_cfg_set_value_short: "새 설정 값"
 help_cfg_set_value_long: "키에 따라 형식이 달라집니다.\n  • bool 항목: true / false\n  • 키 목록: 쉼표 구분 (예: 'Korean,RightAlt')\n  • 정수: 범위 안의 숫자 (예: auto-typefix-kor-threshold 는 2~6)\n  • 열거형: 허용된 식별자 중 하나\n잘못된 값은 거부되고 가능한 값 목록이 안내됩니다."
 
 help_cfg_path_about: "설정 파일 절대 경로 출력"
-help_cfg_path_long: "현재 사용 중인 설정 파일의 절대 경로를 표준 출력으로 한 줄 출력합니다.\n기본 경로: $XDG_CONFIG_HOME/unim/config.yaml (보통 ~/.config/unim/config.yaml).\n스크립트에서 직접 편집할 때 활용하세요."
+help_cfg_path_long: "현재 사용 중인 설정 파일의 절대 경로를 표준 출력으로 한 줄 출력합니다.\n기본 경로: $XDG_CONFIG_HOME/unim/config.json (보통 ~/.config/unim/config.json).\n스크립트에서 직접 편집할 때 활용하세요."
 
 help_cfg_reset_about: "설정을 기본값으로 초기화 (확인 필요)"
 help_cfg_reset_long: "설정 파일을 기본값으로 되돌립니다. 실행 전 확인 프롬프트가 표시됩니다.\n저장된 toggle-keys, hanja-keys, 자동 오타 교정 설정, 앱별 모드 규칙 등이\n모두 초기화되므로 신중히 사용하세요. 자동 교정 사전(user-dict)은 별도 파일이라\n영향받지 않습니다."
@@ -399,7 +399,7 @@ help_bl_clear_about: "모든 블랙리스트 항목 삭제 (확인 필요)"
 help_bl_clear_long: "블랙리스트 전체를 삭제합니다. 실행 전 확인 프롬프트가 표시됩니다. 되돌릴 수 없습니다."
 
 help_bl_path_about: "블랙리스트 파일 경로 출력"
-help_bl_path_long: "블랙리스트 파일의 절대 경로를 출력합니다.\n기본 경로: $XDG_CONFIG_HOME/unim/typefix-blacklist.yaml (보통 ~/.config/unim/typefix-blacklist.yaml)."
+help_bl_path_long: "블랙리스트 파일의 절대 경로를 출력합니다.\n기본 경로: $XDG_CONFIG_HOME/unim/typefix-blacklist.json (보통 ~/.config/unim/typefix-blacklist.json)."
 
 # -y/--yes 공용 플래그 (dict user-dict remove, dict blacklist remove)
 help_dict_yes_short: "확인 프롬프트 생략 (스크립트용)"
@@ -491,7 +491,7 @@ hanja_dict_err_meaning_control: "뜻은 %{max}자 이하, 줄바꿈 없이 써 �
 
 # ── dict hanja 도움말 ────────────────────────────────────────────────────────
 help_hd_about: "한자 사용자 사전 관리 (내장 사전에 없는 이름·용어 등록)"
-help_hd_long: "내장 한자 사전에 없는 이름·용어를 직접 등록합니다 (~/.config/unim/hanja-userdict.yaml).\n등록한 항목은 한자 변환 후보에서 내장 사전보다 앞에 나옵니다.\n\n자식 서브커맨드:\n  list [<한글>]                         등록 목록 (한글을 주면 그 읽기만)\n  add <한글> <한자> [--meaning <뜻>]    항목 추가\n  edit <한글> <한자> [--hangul ..] [--hanja ..] [--meaning ..]  항목 수정\n  remove <한글> [<한자>] [-y]           항목 제거 (한자를 생략하면 그 한글의 전부)\n  clear [-y]                            전체 삭제 (확인 필요)\n  path                                  사전 파일 경로 출력\n\n예: unim-cli dict hanja add 서기현 徐基鉉 --meaning '내 이름'"
+help_hd_long: "내장 한자 사전에 없는 이름·용어를 직접 등록합니다 (~/.config/unim/hanja-userdict.json).\n등록한 항목은 한자 변환 후보에서 내장 사전보다 앞에 나옵니다.\n\n자식 서브커맨드:\n  list [<한글>]                         등록 목록 (한글을 주면 그 읽기만)\n  add <한글> <한자> [--meaning <뜻>]    항목 추가\n  edit <한글> <한자> [--hangul ..] [--hanja ..] [--meaning ..]  항목 수정\n  remove <한글> [<한자>] [-y]           항목 제거 (한자를 생략하면 그 한글의 전부)\n  clear [-y]                            전체 삭제 (확인 필요)\n  path                                  사전 파일 경로 출력\n\n예: unim-cli dict hanja add 서기현 徐基鉉 --meaning '내 이름'"
 help_hd_list_about: "등록된 항목 목록 (한글을 주면 그 읽기만)"
 help_hd_list_long: "한자 사용자 사전의 항목을 번호·한글·한자·뜻 순으로 출력합니다.\n한글을 주면 그 읽기의 항목만 보입니다. 규칙에 어긋나는 항목은 '⚠ 이유' 가 붙으며\n파일에는 그대로 남습니다 (edit/remove 로 고치거나 지울 수 있음)."
 help_hd_add_about: "항목 추가: add <한글> <한자> [--meaning <뜻>]"
@@ -503,7 +503,7 @@ help_hd_remove_long: "(한글, 한자) 쌍 하나를 지웁니다. 한자를 생
 help_hd_clear_about: "전체 삭제 (확인 필요)"
 help_hd_clear_long: "사전의 모든 항목을 삭제합니다. 실행 전 확인을 받으며 되돌릴 수 없습니다.\n사전 파일이 깨져 읽을 수 없으면 지우지 않고 '.broken-날짜' 이름으로 보관한 뒤\n빈 사전으로 시작합니다."
 help_hd_path_about: "사전 파일의 절대 경로 출력"
-help_hd_path_long: "한자 사용자 사전 파일의 절대 경로를 한 줄 출력합니다.\n기본 경로: ~/.config/unim/hanja-userdict.yaml (UNIM_CONFIG_DIR 로 바꿀 수 있음)."
+help_hd_path_long: "한자 사용자 사전 파일의 절대 경로를 한 줄 출력합니다.\n기본 경로: ~/.config/unim/hanja-userdict.json (UNIM_CONFIG_DIR 로 바꿀 수 있음)."
 help_hd_arg_hangul_short: "한글 읽기 (예: 서기현)"
 help_hd_arg_hangul_long: "한글 읽기. 완성형 한글 1~18자 (예: 서기현)."
 help_hd_arg_hanja_short: "한자 (예: 徐基鉉)"

@@ -26,14 +26,11 @@ trait InputMethod {
     /// 설정값 변경
     fn set_config(&self, key: &str, value: &str) -> Result<()>;
 
-    /// 전체 설정을 YAML 문자열로 조회
-    fn get_config_yaml(&self) -> Result<String>;
-
     /// 전체 설정을 JSON 문자열로 조회 (ConfigChangedJson signal과 동일 직렬화)
     fn get_config_json(&self) -> Result<String>;
 
-    /// 전체 설정을 YAML 문자열로 수신하여 저장·반영·브로드캐스트
-    fn set_config_yaml(&self, yaml: &str) -> Result<()>;
+    /// 전체 설정을 JSON 문자열로 수신하여 저장·반영·브로드캐스트
+    fn set_config_json(&self, json: &str) -> Result<()>;
 
     /// 외부 단축키 우회 트리거 — InputContext 비보유 클라이언트(CLI, 외부 단축키 도구)용.
     ///

@@ -9,7 +9,7 @@
 //! - 오타 교정: AutoTypeFix 방향·임계값·옵션
 //! - 억제 단어: blacklist 조회/삭제 (변경 즉시 저장)
 //! - 자동 교정 사전: AutoTypeFix userdict 추가/삭제 (변경 즉시 저장)
-//! - 한자 사용자 사전: hanja-userdict.yaml 추가/수정/삭제 (쓰기마다 디스크에서 다시 읽고
+//! - 한자 사용자 사전: hanja-userdict.json 추가/수정/삭제 (쓰기마다 디스크에서 다시 읽고
 //!   `(한글, 한자)` 쌍으로 대상을 찾는다. 2초 mtime 폴링으로 CLI·GTK 변경도 반영)
 //
 // GUI 전용 앱이므로 콘솔 창을 띄우지 않는다(무조건). debug 빌드에서도 빈
@@ -186,7 +186,7 @@ pub(crate) fn invalid_keys_status(ui: &SettingsWindow, inv: &InvalidKeys) -> Opt
 /// 필수 키 필드 중 "비어 있지 않은데 전 항목 무효"인 첫 필드의 인덱스.
 ///
 /// 0=한/영 토글, 1=한자, 2=자동 영문 트리거. CLI(`all_keys_invalid`)·DBus(SetConfig/
-/// SetConfigYaml)와 동일 정책 — 전 항목 무효는 엔진 파서가 전부 걸러 빈 목록 저장과
+/// SetConfigJson)와 동일 정책 — 전 항목 무효는 엔진 파서가 전부 걸러 빈 목록 저장과
 /// 결과가 같아지므로(한/영 전환 불능 등) 저장 자체를 반려한다. 부분 무효는 경고 후
 /// 저장(warn-not-block) 유지. ATF 토글 3종은 빈 목록이 정상 옵트아웃이라 제외.
 pub(crate) fn fully_invalid_required_field(cfg: &Config) -> Option<usize> {
@@ -1048,12 +1048,12 @@ fn push_preset_state(ui: &SettingsWindow, cfg: &Config) {
     ui.set_preset_relaxed_active(relaxed_preset_applied(cfg, || layout_supports_moachigi(cfg)));
 }
 
-/// config.yaml 저장 + (Linux) 데몬 통지를 한 곳으로 수렴하는 헬퍼.
+/// config.json 저장 + (Linux) 데몬 통지를 한 곳으로 수렴하는 헬퍼.
 ///
 /// 기존 GTK 설정창의 `save_and_notify` 와 동일했던 계약:
 ///   ① `Config::save_to_default_path()` 로 파일 선저장
 ///   ② 성공 시에만 `platform::notify_config_saved` 로 데몬에 통지
-///      (Linux = DBus `SetConfigYaml` fire-and-forget → 데몬이 저장 +
+///      (Linux = DBus `SetConfigJson` fire-and-forget → 데몬이 저장 +
 ///       `ConfigChangedJson` 브로드캐스트, Windows = no-op — TSF DLL 이 mtime 폴링).
 /// 저장 실패 시 통지하지 않고 `Err` 를 그대로 돌려 호출부가 상태 문구를 정하게 한다.
 /// 모든 config 저장 사이트를 이 헬퍼로 수렴해 통지 누락을 구조적으로 막는다
@@ -1985,7 +1985,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // ── 상용구: 설정·목록·가져오기·내보내기 배선(+ 2초 mtime 폴링 타이머) ──
     let (snippet_state, snippet_timer) = snippet_ui::wire(&ui, &config, &delete_snapshot);
 
-    // ── 자동 저장 (config.yaml) — 컨트롤 변경 즉시 호출 ──
+    // ── 자동 저장 (config.json) — 컨트롤 변경 즉시 호출 ──
     {
         let ui_weak = ui.as_weak();
         let config = config.clone();

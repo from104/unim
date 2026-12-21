@@ -301,7 +301,7 @@ li { margin: 0.35rem 0; }
 <h3 id="user-guide--1-unim이-무엇인가-30초-설명">1. UNIM이 무엇인가 (30초 설명)</h3>
 <ul>
 <li><strong>IME</strong> (Input Method Editor, 입력기): 키보드의 알파벳 키 두드림을 한글 음절로 바꿔서 앱 화면에 보여주는 시스템 컴포넌트. Windows 에 기본 내장된 「Microsoft 입력기」가 대표적인 예이고, UNIM 은 그것을 대신할 수 있는 또 하나의 선택지다.</li>
-<li><strong>🪟 Windows에서의 차별점</strong>: 리눅스판과 <strong>똑같은 Rust 코어</strong>가 Windows에서는 <strong>TSF</strong> 방식으로 꽂힌다. 즉 메모장·크롬·워드·터미널 어디서 쳐도 같은 조합 규칙·같은 한자 팝업·같은 자동 오타 교정이 동작하고, 같은 <code>config.yaml</code> 형식을 쓴다. 64비트 앱용과 32비트 앱용 두 벌이 함께 설치되어 카카오톡·한컴 같은 32비트 전용 앱에서도 동작한다.</li>
+<li><strong>🪟 Windows에서의 차별점</strong>: 리눅스판과 <strong>똑같은 Rust 코어</strong>가 Windows에서는 <strong>TSF</strong> 방식으로 꽂힌다. 즉 메모장·크롬·워드·터미널 어디서 쳐도 같은 조합 규칙·같은 한자 팝업·같은 자동 오타 교정이 동작하고, 같은 <code>config.json</code> 형식을 쓴다. 64비트 앱용과 32비트 앱용 두 벌이 함께 설치되어 카카오톡·한컴 같은 32비트 전용 앱에서도 동작한다.</li>
 <li><strong>30초 요약</strong>: "한/영 키로 모드 전환 → 한글 입력 → 한자키로 한자 변환 → ㄱㄴㄷ로 특수문자 변환 → 영타가 한글로 잘못 나가도 자동 복구". 이게 UNIM이 사용자에게 제공하는 가치 전부다.</li>
 </ul>
 <blockquote>
@@ -701,7 +701,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <li>같은 <code>한글 → 한자</code> 쌍은 한 번만 등록된다. 한글 하나에 한자를 여러 개 등록할 수는 있다.</li>
 </ul>
 </li>
-<li><strong>파일</strong>: <!-- @platform:linux --><code>~/.config/unim/hanja-userdict.yaml</code><!-- @endplatform --><!-- @platform:windows --><code>%APPDATA%\unim\hanja-userdict.yaml</code><!-- @endplatform --> — 이 파일에만 저장되니 <strong>백업 대상</strong>이다(§8). 손으로 고쳐도 되지만 파일이 깨지면 사전이 꺼지고 설정 창·CLI 는 덮어쓰지 않는다. 설정 창의 [보관하고 새로 시작] 이나 <code>clear</code> 를 쓰면 깨진 파일을 <code>.broken-날짜</code> 이름으로 남겨 둔 뒤 새로 시작한다.</li>
+<li><strong>파일</strong>: <!-- @platform:linux --><code>~/.config/unim/hanja-userdict.json</code><!-- @endplatform --><!-- @platform:windows --><code>%APPDATA%\unim\hanja-userdict.json</code><!-- @endplatform --> — 이 파일에만 저장되니 <strong>백업 대상</strong>이다(§8). 손으로 고쳐도 되지만 파일이 깨지면 사전이 꺼지고 설정 창·CLI 는 덮어쓰지 않는다. 설정 창의 [보관하고 새로 시작] 이나 <code>clear</code> 를 쓰면 깨진 파일을 <code>.broken-날짜</code> 이름으로 남겨 둔 뒤 새로 시작한다.</li>
 </ul>
 <blockquote>
 <p>이 사전은 <strong>한자 변환용</strong>이다. 자동 오타 교정 쪽의 「자동 교정 사전」(§5.7)과는 다른 것이다.</p>
@@ -738,7 +738,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <li>같은 단어가 또 교정 시도되면 → <strong>그 시도를 억제하고 동시에</strong> 「승인 대기(Tentative)」로 등록.</li>
 <li>설정 GUI 「억제 단어」 페이지에서 단어를 고르고 [선택 영구 활성] 을 누르면 <strong>Confirmed</strong>(영구 억제), 기본 4시간 동안 재트리거가 없으면 <strong>Inactive</strong>(만료). 만료 시간은 1~12시간 사이로 조절할 수 있다. Inactive 항목은 마지막으로 걸린 지 30일이 지나면 목록에서 지워지고 같은 오타가 다시 나면 새로 학습된다.</li>
 </ol>
-<p><strong>저장 위치</strong>: <code>%APPDATA%\unim\typefix-blacklist.yaml</code>. 파일이 바뀌면 잠시 뒤 자동으로 다시 읽어들인다.</p>
+<p><strong>저장 위치</strong>: <code>%APPDATA%\unim\typefix-blacklist.json</code>. 파일이 바뀌면 잠시 뒤 자동으로 다시 읽어들인다.</p>
 <blockquote>
 <p><strong>자동 교정 사전 (역방향 화이트리스트)</strong>: 0.2.0 신규. 텍스트 선택 후 단축키로 <code>RegisterUserDictFromSelection</code> DBus 메서드 호출 → 영어 사전 항목으로 등록. 설정 GUI 「자동 교정 사전」 페이지에서 추가/제거/수정.</p>
 </blockquote>
@@ -826,12 +826,16 @@ IMM32 로 입력을 받는 앱은 「단어」로 두어도 음절 단위로 조
 <p><strong>켜는 법</strong></p>
 <p>설정 창(§5)의 「입력 동작」 페이지에서 <strong>한글 확정 단위</strong> 콤보로 고른다.</p>
 <p><strong>스마트</strong>(기본)로 두면 <strong>MS Word(<code>winword.exe</code>)에서만</strong> 단어 단위가 되고 나머지 앱은 음절 단위다. 다른 앱도 단어 단위로 쓰려면 그 앱의 <strong>실행 파일 이름</strong>을 「단어 모드 앱」 목록에 추가한다(정확일치, 대소문자 무시). 실행 파일 이름은 작업 관리자 → <strong>세부 정보</strong> 탭에서 확인할 수 있다.</p>
-<pre><code class="language-yaml"># %APPDATA%\unim\config.yaml — 직접 편집해도 되고, 잠시 뒤 자동 반영된다
-korean:
-  commit_unit: Smart          # Syllable / Word / Smart — 대문자로 시작
-  hanja_output_format: Hanja  # Hanja / HangulHanja / HanjaHangul — 대문자로 시작
-  word_mode_apps:
-    - winword.exe
+<p><code>%APPDATA%\unim\config.json</code> 은 직접 편집해도 되고, 잠시 뒤 자동 반영된다. 해당 부분은 다음과 같다(<code>commit_unit</code> 은 <code>Syllable</code> / <code>Word</code> / <code>Smart</code>, <code>hanja_output_format</code> 은 <code>Hanja</code> / <code>HangulHanja</code> / <code>HanjaHangul</code>, 둘 다 대문자로 시작).</p>
+<pre><code class="language-json">{
+  "engine": {
+    "korean": {
+      "commit_unit": "Smart",
+      "hanja_output_format": "Hanja",
+      "word_mode_apps": ["winword.exe"]
+    }
+  }
+}
 </code></pre>
 <p><strong>적용되지 않는 경우 (안전장치)</strong></p>
 <ul>
@@ -985,25 +989,25 @@ korean:
 <li>영어: QWERTY, Dvorak, Colemak, Colemak-DH, Workman</li>
 </ul>
 <h4 id="user-guide--72-설정-파일-직접-편집">7.2 설정 파일 직접 편집</h4>
-<p><code>%APPDATA%\unim\config.yaml</code> 을 메모장 등으로 연다. 주소창에 <code>%APPDATA%\unim</code> 을 붙여 넣으면 바로 그 폴더가 열린다.</p>
+<p><code>%APPDATA%\unim\config.json</code> 을 메모장 등으로 연다. 주소창에 <code>%APPDATA%\unim</code> 을 붙여 넣으면 바로 그 폴더가 열린다.</p>
 <pre><code class="language-powershell"># 탐색기로 설정 폴더 열기
 explorer "$env:APPDATA\unim"
 
 # 메모장으로 바로 열기
-notepad "$env:APPDATA\unim\config.yaml"
+notepad "$env:APPDATA\unim\config.json"
 </code></pre>
 <p>저장하면 <strong>잠시 뒤 자동으로 반영</strong>된다 — 재부팅이나 입력기 재시작이 필요 없다.</p>
 <blockquote>
-<p>⚠️ YAML 은 들여쓰기가 문법이다. 탭 대신 <strong>스페이스</strong>를 쓰고, 편집 전에 파일을 한 벌 복사해 두는 것이 안전하다. 파일이 깨지면 UNIM 은 기본 설정으로 되돌아간다.</p>
+<p>⚠️ 파일은 JSON 이다. <code>"키": 값</code> 쌍을 중괄호 안에 두고, 쌍 사이에는 쉼표를 넣되 마지막 쌍 뒤에는 넣지 않는다. 편집 전에 파일을 한 벌 복사해 두는 것이 안전하다. 파일이 깨지면 UNIM 은 기본 설정으로 되돌아간다. 0.5.x 의 설정 파일(<code>config.yaml</code>)은 처음 실행할 때 한 번 <code>config.json</code> 으로 옮겨지고, 옛 파일은 그대로 남는다.</p>
 </blockquote>
 <hr />
 <h3 id="user-guide--8-설정-파일-위치--백업">8. 설정 파일 위치 / 백업</h3>
 <p>설정은 전부 <strong><code>%APPDATA%\unim\</code></strong> 아래에 있다. 보통 <code>C:\Users\&lt;사용자이름&gt;\AppData\Roaming\unim\</code> 이며, <code>AppData</code> 는 숨김 폴더라 탐색기 주소창에 <code>%APPDATA%\unim</code> 을 붙여 넣는 편이 빠르다.</p>
 <div class="tablewrap"><table><thead><tr><th>파일</th><th>용도</th><th>백업 권장</th></tr></thead><tbody>
-<tr><td><code>config.yaml</code></td><td>일반 설정 (자판·모드·오타 교정 등)</td><td>YES</td></tr>
-<tr><td><code>typefix-blacklist.yaml</code></td><td>학습된 교정 억제 사전</td><td>YES</td></tr>
-<tr><td><code>typefix-userdict.yaml</code></td><td>역방향 자동 교정 사전</td><td>YES</td></tr>
-<tr><td><code>hanja-userdict.yaml</code></td><td>한자 사용자 사전 (직접 등록한 한글→한자)</td><td>YES</td></tr>
+<tr><td><code>config.json</code></td><td>일반 설정 (자판·모드·오타 교정 등)</td><td>YES</td></tr>
+<tr><td><code>typefix-blacklist.json</code></td><td>학습된 교정 억제 사전</td><td>YES</td></tr>
+<tr><td><code>typefix-userdict.json</code></td><td>역방향 자동 교정 사전</td><td>YES</td></tr>
+<tr><td><code>hanja-userdict.json</code></td><td>한자 사용자 사전 (직접 등록한 한글→한자)</td><td>YES</td></tr>
 </tbody></table>
 </div>
 <pre><code class="language-powershell"># 통째 백업 — 바탕화면에 날짜가 붙은 zip 을 만든다
@@ -1204,9 +1208,9 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <p><strong>🪟 Windows</strong></p>
 <h4 id="faq--위치">위치</h4>
 <pre><code>%APPDATA%\unim\
-├── config.yaml                # 일반 설정 (소스 오브 트루스)
-├── typefix-blacklist.yaml     # 학습된 억제 사전 (억제 단어 탭)
-├── typefix-userdict.yaml      # 역방향 자동 교정 사전 (자동 교정 사전 탭)
+├── config.json                # 일반 설정 (소스 오브 트루스)
+├── typefix-blacklist.json     # 학습된 억제 사전 (억제 단어 탭)
+├── typefix-userdict.json      # 역방향 자동 교정 사전 (자동 교정 사전 탭)
 └── layouts\                   # 사용자 정의 v1 자판
     └── my_3bul_variant.json
 </code></pre>
@@ -1307,14 +1311,18 @@ cargo --version              # 1.95.0 이상
 </tbody></table>
 </div>
 <p><code>chord_window_ms</code>를 0으로 설정하면 모아치기가 완전히 꺼진다.</p>
-<p><strong>🪟 Windows</strong> — <strong>설정 창 → 「자판」 페이지 → 모아치기 (모아 입력)</strong> 의 슬라이더로 조정한다. 0.5.1 부터는 <code>unim-cli config set</code> 으로도 바꿀 수 있고, <code>%APPDATA%\unim\config.yaml</code> 을 직접 고쳐도 된다(약 2초 뒤 반영).</p>
+<p><strong>🪟 Windows</strong> — <strong>설정 창 → 「자판」 페이지 → 모아치기 (모아 입력)</strong> 의 슬라이더로 조정한다. 0.5.1 부터는 <code>unim-cli config set</code> 으로도 바꿀 수 있고, <code>%APPDATA%\unim\config.json</code> 을 직접 고쳐도 된다(약 2초 뒤 반영).</p>
 <h3 id="faq--q20-키를-오래-누르면-글자가-여러-번-입력돼요">Q20. 키를 오래 누르면 글자가 여러 번 입력돼요.</h3>
 <p>손 떨림 등으로 키를 오래 누르고 있으면 운영체제가 같은 키를 빠르게 반복 입력한다(자동 반복). UNIM에는 이 반복을 데몬이 무시하는 <strong>조합키 자동반복 억제(접근성)</strong> 옵션이 있다. 억제 대상은 <strong>한/영 토글 키와 한글 모드의 문자 키</strong>이며, 백스페이스·방향키 같은 편집키와 영문 직접 입력의 반복은 그대로 둔다. 기본값은 꺼짐이라 켜기 전에는 동작이 바뀌지 않는다.</p>
 <p><strong>🪟 Windows</strong></p>
-<p>켜는 법 — <strong>설정 창</strong>에서 조합키 자동반복 억제를 켠다. 설정 창을 열기 어렵다면 <code>%APPDATA%\unim\config.yaml</code> 을 직접 고쳐도 된다(약 2초 뒤 반영).</p>
-<pre><code class="language-yaml">engine:
-  ignore_key_repeat: true
+<p>켜는 법 — <strong>설정 창</strong>에서 조합키 자동반복 억제를 켠다. 설정 창을 열기 어렵다면 <code>%APPDATA%\unim\config.json</code> 을 직접 고쳐도 된다(약 2초 뒤 반영).</p>
+<pre><code class="language-json">{
+  "engine": {
+    "ignore_key_repeat": true
+  }
+}
 </code></pre>
+<p>(이미 있는 <code>"engine"</code> 안에 <code>"ignore_key_repeat": true</code> 한 줄만 넣으면 된다.)</p>
 <p>동작 방식은 <strong>리눅스와 동일</strong>하다 — 한/영 토글 키와 한글 모드의 문자 키만 대상이고, 백스페이스·방향키 같은 편집키와 영문 직접 입력의 반복은 그대로 둔다. 기본값은 꺼짐이다.</p>
 <blockquote>
 <p>억제를 켜도 키를 오래 눌렀을 때 반복이 남는다면, Windows 자체의 키 반복 설정(<strong>제어판 → 키보드 → 반복 지연/반복 속도</strong>)을 함께 늦춰 보는 편이 확실하다. 두 설정은 서로 독립적이라 같이 써도 충돌하지 않는다.</p>
@@ -1730,7 +1738,7 @@ taskkill /f /im ctfmon.exe
 <p>설정 파일을 직접 보고 싶으면 탐색기 주소창에 아래를 붙여넣는다.</p>
 <pre><code>%APPDATA%\unim
 </code></pre>
-<p><code>config.yaml</code>(전체 설정)과 <code>typefix-blacklist.yaml</code>(억제 단어)이 여기에 있다.</p>
+<p><code>config.json</code>(전체 설정)과 <code>typefix-blacklist.json</code>(억제 단어)이 여기에 있다.</p>
 <h4 id="troubleshooting--처방-4">처방</h4>
 <ul>
 <li>마스터 토글 OFF → 설정 GUI에서 ON.</li>
@@ -1769,7 +1777,7 @@ taskkill /f /im ctfmon.exe
 <tr><td>특정 단어 한 개만 문제</td><td>BS + 한/영로 롤백 → 다음에 같은 단어 칠 때 자동으로 Tentative 등록됨</td></tr>
 <tr><td>자주 후회한다</td><td>설정 앱 → 「오타 교정」 → 임시 만료 시간을 늘려 학습 기회 확보</td></tr>
 <tr><td>영문 모드에서도 reverse가 동작</td><td>설정 앱 「오타 교정」 페이지에서 역방향 관련 항목을 확인</td></tr>
-<tr><td>직접 단어 추가</td><td><code>%APPDATA%\unim\typefix-blacklist.yaml</code>을 메모장으로 편집</td></tr>
+<tr><td>직접 단어 추가</td><td><code>%APPDATA%\unim\typefix-blacklist.json</code>을 메모장으로 편집</td></tr>
 </tbody></table>
 </div>
 <blockquote>
@@ -1779,18 +1787,18 @@ taskkill /f /im ctfmon.exe
 <h3 id="troubleshooting--10-설정이-저장-안-됨--변경이-안-먹힘">10. "설정이 저장 안 됨 / 변경이 안 먹힘"</h3>
 <p><strong>🪟 Windows</strong></p>
 <h4 id="troubleshooting--진단-3">진단</h4>
-<p>설정은 <code>%APPDATA%\unim\config.yaml</code> 한 파일에 저장된다. 탐색기 주소창에 <code>%APPDATA%\unim</code>을 붙여넣어 연다.</p>
+<p>설정은 <code>%APPDATA%\unim\config.json</code> 한 파일에 저장된다. 탐색기 주소창에 <code>%APPDATA%\unim</code>을 붙여넣어 연다.</p>
 <ol>
-<li><code>config.yaml</code>이 있는지, <strong>수정한 날짜</strong>가 방금 저장한 시각인지 본다.</li>
+<li><code>config.json</code>이 있는지, <strong>수정한 날짜</strong>가 방금 저장한 시각인지 본다.</li>
 <li>날짜가 안 바뀌었으면 저장 자체가 실패한 것 — 설정 앱을 닫고 다시 열어 저장해 본다.</li>
 <li>날짜는 바뀌었는데 입력에 반영이 안 되면 아래 처방으로 간다.</li>
 </ol>
 <h4 id="troubleshooting--처방-7">처방</h4>
 <ul>
-<li><strong>가장 흔한 원인 — 반영 시점.</strong> Windows에는 설정을 밀어 주는 데몬이 없다. UNIM은 <code>config.yaml</code>이 바뀌었는지를 <strong>입력 포커스가 그 앱으로 돌아올 때</strong> 확인해 다시 읽는다. 설정을 바꾼 뒤 <strong>입력할 앱을 한 번 벗어났다 돌아오면</strong> 적용된다(다른 창 클릭 → 원래 창 클릭).</li>
+<li><strong>가장 흔한 원인 — 반영 시점.</strong> Windows에는 설정을 밀어 주는 데몬이 없다. UNIM은 <code>config.json</code>이 바뀌었는지를 <strong>입력 포커스가 그 앱으로 돌아올 때</strong> 확인해 다시 읽는다. 설정을 바꾼 뒤 <strong>입력할 앱을 한 번 벗어났다 돌아오면</strong> 적용된다(다른 창 클릭 → 원래 창 클릭).</li>
 <li>그래도 안 되면 해당 앱을 완전히 종료했다가 다시 연다.</li>
 <li>여러 앱에 걸쳐 계속 안 맞으면 로그아웃 후 재로그인한다.</li>
-<li><code>%APPDATA%\unim</code> 폴더나 <code>config.yaml</code>이 <strong>읽기 전용</strong>이면 저장이 막힌다. 파일 우클릭 → <code>속성</code> → <strong>읽기 전용</strong> 체크 해제.</li>
+<li><code>%APPDATA%\unim</code> 폴더나 <code>config.json</code>이 <strong>읽기 전용</strong>이면 저장이 막힌다. 파일 우클릭 → <code>속성</code> → <strong>읽기 전용</strong> 체크 해제.</li>
 <li>회사 PC 등에서 <code>%APPDATA%</code>가 정책으로 잠겨 있으면 저장이 안 될 수 있다 — 이 경우는 관리자 문의가 맞다.</li>
 </ul>
 <hr />
@@ -1884,13 +1892,13 @@ taskkill /f /im ctfmon.exe
 <li><strong>Windows 버전</strong> — <code>Win</code>+<code>R</code> → <code>winver</code> 입력. 나오는 창의 버전·빌드 번호.</li>
 <li><strong>UNIM 버전</strong> — 설정 앱(<code>unim-settings.exe</code>) 또는 언어바 UNIM 버튼 메뉴의 <code>정보</code>.</li>
 <li><strong>증상이 나는 앱의 이름과 버전</strong> — 앱마다 동작이 다르므로 이게 가장 중요하다. 32비트 앱인지 64비트 앱인지도 알면 좋다(작업 관리자 → 세부 정보 → 프로세스 우클릭 → <code>속성</code>).</li>
-<li><strong>설정 파일</strong> — <code>%APPDATA%\unim\config.yaml</code>.</li>
+<li><strong>설정 파일</strong> — <code>%APPDATA%\unim\config.json</code>.</li>
 <li><strong>진단 로그</strong> — 문서 맨 위 절차대로 <code>UNIM_DEBUG_LOG</code>를 켜고 증상을 재현한 뒤 <code>%TEMP%\unim-tsf.log</code>. 팝업 문제면 <code>%TEMP%\unim-popup-win.log</code>도 함께.</li>
 </ol>
 <p>아래를 명령 프롬프트에 붙여넣으면 바탕 화면에 로그가 모인다.</p>
 <pre><code class="language-bat">copy "%TEMP%\unim-tsf.log" "%USERPROFILE%\Desktop\unim-report-tsf.log"
 copy "%TEMP%\unim-popup-win.log" "%USERPROFILE%\Desktop\unim-report-popup.log"
-copy "%APPDATA%\unim\config.yaml" "%USERPROFILE%\Desktop\unim-report-config.yaml"
+copy "%APPDATA%\unim\config.json" "%USERPROFILE%\Desktop\unim-report-config.json"
 </code></pre>
 <blockquote>
 <p>⚠️ <strong>첨부 전에 반드시 열어서 훑어본다.</strong> <code>UNIM_DEBUG_CONTENT</code>를 함께 켰다면 실제로 입력한 문자열이 로그에 남아 있다. 비밀번호·개인 정보가 보이면 지우고 올린다.</p>

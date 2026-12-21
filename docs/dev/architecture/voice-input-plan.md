@@ -284,7 +284,7 @@ Windows 음성 입력 막대처럼 화면에 **작은 막대를 늘 띄워 두�
   클릭을 받는다(`reactive`) — 명세 갱신 필요(기현님 승인 대상).
 - **톱니 창**: ① 마이크 고르기(`engine.voice.microphone`, 빈 값 = 시스템 기본) ② 마이크 볼륨(시스템 입력 장치 음량을 직접 바꿈,
   지금 소리 크기 표시) ③ 신호음 켜기/끄기(`engine.voice.beep`, 기본 true) ④ 연산 장치(`engine.voice.backend`).
-  설정 값은 데몬을 거쳐 config.yaml 에 쓰고(설정 앱·CLI 와 같은 값), 설정 앱·CLI 에도 같은 항목을 둔다.
+  설정 값은 데몬을 거쳐 config.json 에 쓰고(설정 앱·CLI 와 같은 값), 설정 앱·CLI 에도 같은 항목을 둔다.
 - **마이크 선택의 적용**: unim-voice 가 녹음 프로그램에 장치를 넘긴다(`pw-record --target`, `parecord -d`, `arecord -D`).
   설정은 듣기 시작할 때마다 다시 읽는다(재시작 불필요).
 - **렌더러**: GNOME Wayland = 확장 `voice_bar.js`(St, 마이크 목록·음량은 Gvc), X11·layer-shell = popup-service `popup/voice.rs`

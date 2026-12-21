@@ -698,7 +698,7 @@ unim-cli dict hanja path                                   # 파일 위치
 <li>같은 <code>한글 → 한자</code> 쌍은 한 번만 등록된다. 한글 하나에 한자를 여러 개 등록할 수는 있다.</li>
 </ul>
 </li>
-<li><strong>파일</strong>: <!-- @platform:linux --><code>~/.config/unim/hanja-userdict.yaml</code><!-- @endplatform --><!-- @platform:windows --><code>%APPDATA%\unim\hanja-userdict.yaml</code><!-- @endplatform --> — 이 파일에만 저장되니 <strong>백업 대상</strong>이다(§8). 손으로 고쳐도 되지만 파일이 깨지면 사전이 꺼지고 설정 창·CLI 는 덮어쓰지 않는다. 설정 창의 [보관하고 새로 시작] 이나 <code>clear</code> 를 쓰면 깨진 파일을 <code>.broken-날짜</code> 이름으로 남겨 둔 뒤 새로 시작한다.</li>
+<li><strong>파일</strong>: <!-- @platform:linux --><code>~/.config/unim/hanja-userdict.json</code><!-- @endplatform --><!-- @platform:windows --><code>%APPDATA%\unim\hanja-userdict.json</code><!-- @endplatform --> — 이 파일에만 저장되니 <strong>백업 대상</strong>이다(§8). 손으로 고쳐도 되지만 파일이 깨지면 사전이 꺼지고 설정 창·CLI 는 덮어쓰지 않는다. 설정 창의 [보관하고 새로 시작] 이나 <code>clear</code> 를 쓰면 깨진 파일을 <code>.broken-날짜</code> 이름으로 남겨 둔 뒤 새로 시작한다.</li>
 </ul>
 <blockquote>
 <p>이 사전은 <strong>한자 변환용</strong>이다. 자동 오타 교정 쪽의 「자동 교정 사전」(§5.7)과는 다른 것이다.</p>
@@ -735,7 +735,7 @@ unim-cli dict hanja path                                   # 파일 위치
 <li>같은 단어가 또 교정 시도되면 → <strong>그 시도를 억제하고 동시에</strong> 「승인 대기(Tentative)」로 등록.</li>
 <li>설정 GUI 「억제 단어」 페이지에서 단어를 고르고 [선택 영구 활성] 을 누르면 <strong>Confirmed</strong>(영구 억제), 기본 4시간 동안 재트리거가 없으면 <strong>Inactive</strong>(만료). 만료 시간은 1~12시간 사이로 조절할 수 있다. Inactive 항목은 마지막으로 걸린 지 30일이 지나면 목록에서 지워지고 같은 오타가 다시 나면 새로 학습된다.</li>
 </ol>
-<p><strong>저장 위치</strong>: <code>~/.config/unim/typefix-blacklist.yaml</code>. 데몬은 mtime 감시로 자동 리로드한다.</p>
+<p><strong>저장 위치</strong>: <code>~/.config/unim/typefix-blacklist.json</code>. 데몬은 mtime 감시로 자동 리로드한다.</p>
 <blockquote>
 <p><strong>자동 교정 사전 (역방향 화이트리스트)</strong>: 0.2.0 신규. 텍스트 선택 후 단축키로 <code>RegisterUserDictFromSelection</code> DBus 메서드 호출 → 영어 사전 항목으로 등록. 설정 GUI 「자동 교정 사전」 페이지에서 추가/제거/수정.</p>
 </blockquote>
@@ -897,7 +897,7 @@ unim-cli config set word-mode-apps "winword.exe,soffice"
 
 unim-cli config set hanja-output-format hangul-hanja
 </code></pre>
-<p>설정 GUI 에서는 「입력 동작」 페이지의 <strong>한글 확정 단위</strong> 콤보에서 고른다. <code>word-mode-apps</code> 는 같은 페이지의 「단어 모드 앱」 또는 CLI/<code>config.yaml</code> 로 편집한다(정확일치, 대소문자 무시). 리눅스 앱 ID 예시: LibreOffice <code>soffice</code>, 앱 ID 는 창별 독립 모드에서 로그로 확인할 수 있다.</p>
+<p>설정 GUI 에서는 「입력 동작」 페이지의 <strong>한글 확정 단위</strong> 콤보에서 고른다. <code>word-mode-apps</code> 는 같은 페이지의 「단어 모드 앱」 또는 CLI/<code>config.json</code> 로 편집한다(정확일치, 대소문자 무시). 리눅스 앱 ID 예시: LibreOffice <code>soffice</code>, 앱 ID 는 창별 독립 모드에서 로그로 확인할 수 있다.</p>
 <p><strong>적용되지 않는 경우 (안전장치)</strong></p>
 <ul>
 <li><strong>터미널</strong> (ghostty·kitty·wezterm·alacritty·foot·gnome-terminal·konsole·xterm 등): preedit 이 취약해 항상 음절 단위.</li>
@@ -1130,16 +1130,16 @@ unim-cli config layout describe ko_3bul390     # 프로필 상세
 unim-cli config layout validate my.json        # 사용자 정의 자판 검증
 </code></pre>
 <blockquote>
-<p>설정 변경은 데몬에 즉시 반영된다. config.yaml ↔ unim-cli ↔ 설정 GUI(<code>unim-settings</code>) 3지점이 항상 싱크되도록 설계됐다.</p>
+<p>설정 변경은 데몬에 즉시 반영된다. config.json ↔ unim-cli ↔ 설정 GUI(<code>unim-settings</code>) 3지점이 항상 싱크되도록 설계됐다.</p>
 <p><strong>한 가지 예외 — 자판을 바꾸는 순간 글자를 조합 중이라면</strong>: 새 자판은 <strong>지금 조합 중인 글자가 끝난 뒤부터</strong> 적용된다(음절 하나가 아니라 밑줄이 사라질 때까지 = 단어 단위 확정을 쓰면 단어 경계까지). 조합을 중간에 끊어 글자를 망가뜨리지 않으려는 의도된 동작이다. 바로 확인하고 싶으면 스페이스나 <code>Esc</code>로 조합을 끝낸 뒤 입력하면 된다.</p>
 </blockquote>
 <hr />
 <h3 id="user-guide--8-설정-파일-위치--백업">8. 설정 파일 위치 / 백업</h3>
 <div class="tablewrap"><table><thead><tr><th>파일</th><th>용도</th><th>백업 권장</th></tr></thead><tbody>
-<tr><td><code>~/.config/unim/config.yaml</code></td><td>일반 설정 (자판·모드·자동 영문 등)</td><td>YES</td></tr>
-<tr><td><code>~/.config/unim/typefix-blacklist.yaml</code></td><td>학습된 교정 억제 사전</td><td>YES</td></tr>
-<tr><td><code>~/.config/unim/typefix-userdict.yaml</code></td><td>reverse 자동 교정 사전</td><td>YES</td></tr>
-<tr><td><code>~/.config/unim/hanja-userdict.yaml</code></td><td>한자 사용자 사전 (직접 등록한 한글→한자)</td><td>YES</td></tr>
+<tr><td><code>~/.config/unim/config.json</code></td><td>일반 설정 (자판·모드·자동 영문 등)</td><td>YES</td></tr>
+<tr><td><code>~/.config/unim/typefix-blacklist.json</code></td><td>학습된 교정 억제 사전</td><td>YES</td></tr>
+<tr><td><code>~/.config/unim/typefix-userdict.json</code></td><td>reverse 자동 교정 사전</td><td>YES</td></tr>
+<tr><td><code>~/.config/unim/hanja-userdict.json</code></td><td>한자 사용자 사전 (직접 등록한 한글→한자)</td><td>YES</td></tr>
 <tr><td><code>~/.config/unim/layouts/*.json</code></td><td>사용자 정의 자판 v1 프로필</td><td>YES</td></tr>
 <tr><td><code>~/.unim-errors.log</code></td><td>디버그 로그 (<code>UNIM_DEVELOP=1</code> 시)</td><td>NO (휘발)</td></tr>
 </tbody></table>
@@ -1419,9 +1419,9 @@ xbindkeys      # 다시 시작
 <p><strong>🐧 리눅스</strong></p>
 <h4 id="faq--위치">위치</h4>
 <pre><code>~/.config/unim/
-├── config.yaml              # 일반 설정 (소스 오브 트루스)
-├── typefix-blacklist.yaml   # 학습된 억제 사전
-├── userdict.yaml            # reverse 자동 교정 사전 (0.2.0 신규)
+├── config.json              # 일반 설정 (소스 오브 트루스)
+├── typefix-blacklist.json   # 학습된 억제 사전
+├── typefix-userdict.json            # reverse 자동 교정 사전 (0.2.0 신규)
 └── layouts/                 # 사용자 정의 v1 자판
     └── my_3bul_variant.json
 </code></pre>
@@ -1435,7 +1435,7 @@ tar -xzf ~/unim-backup-2026-04-26.tar.gz -C ~/.config
 systemctl --user start unim-daemon
 </code></pre>
 <blockquote>
-<p>데몬은 <code>typefix-blacklist.yaml</code>과 <code>userdict.yaml</code>을 mtime 감시로 자동 리로드하므로 데몬을 멈추지 않고도 복원할 수 있다. 다만 <code>config.yaml</code>은 일부 키가 데몬 시작 시 캐시되므로 재시작이 안전.</p>
+<p>데몬은 <code>typefix-blacklist.json</code>과 <code>typefix-userdict.json</code>을 mtime 감시로 자동 리로드하므로 데몬을 멈추지 않고도 복원할 수 있다. 다만 <code>config.json</code>은 일부 키가 데몬 시작 시 캐시되므로 재시작이 안전.</p>
 </blockquote>
 <hr />
 <h3 id="faq--q7-자판은-어떤-게-있고-새로-추가할-수-있나">Q7. 자판은 어떤 게 있고, 새로 추가할 수 있나?</h3>
@@ -1498,9 +1498,9 @@ unim-cli config set korean-layout my
 <h3 id="faq--q10-01x에서-020으로-업그레이드-시-주의">Q10. 0.1.x에서 0.2.0으로 업그레이드 시 주의?</h3>
 <p>대부분 자동. 단 두 군데 자동 정규화가 있다.</p>
 <ul>
-<li><code>config.yaml</code>의 <code>korean.layout</code>이 enum 형식(<code>Dubeolsik</code>)이면 → <code>ko_2bulstd</code> 같은 문자열로 자동 변환.</li>
+<li><code>config.json</code>의 <code>korean.layout</code>이 enum 형식(<code>Dubeolsik</code>)이면 → <code>ko_2bulstd</code> 같은 문자열로 자동 변환.</li>
 <li><code>english.layout</code>이 enum이면 → <code>qwerty</code> 등 문자열로 자동 변환.</li>
-<li><code>typefix-blacklist.yaml</code>의 옛 키도 serde compat 레이어로 자동 정규화.</li>
+<li><code>typefix-blacklist.json</code>의 옛 키도 serde compat 레이어로 자동 정규화.</li>
 </ul>
 <p>C-API: <code>UnimEnglishLayout</code>/<code>UnimKoreanLayout</code> enum 제거 → C 문자열 setter/getter로 변경. C/C++ 클라이언트 사용자만 영향.</p>
 <p>자세한 마이그레이션은 <a href="https://github.com/from104/unim/blob/main/CHANGELOG-ko.md#020-2026-04-26">변경 이력 0.2.0</a>.</p>
@@ -1551,10 +1551,10 @@ cargo --version              # 1.95.0 이상
 <h3 id="faq--q17-deb에서-rpm으로-또는-그-반대로-마이그레이션할-때-설정이-유지되나">Q17. deb에서 rpm으로 또는 그 반대로 마이그레이션할 때 설정이 유지되나?</h3>
 <p>예. 사용자 설정과 레이아웃은 <code>~/.config/unim/</code> 아래에 저장되며, 패키지 형식과 무관하다.</p>
 <ul>
-<li><code>~/.config/unim/config.yaml</code> — 주 설정 파일</li>
+<li><code>~/.config/unim/config.json</code> — 주 설정 파일</li>
 <li><code>~/.config/unim/layouts/*.json</code> — 사용자 자판 프로필</li>
-<li><code>~/.config/unim/typefix-blacklist.yaml</code> — AutoTypeFix 억제 사전</li>
-<li><code>~/.config/unim/typefix-userdict.yaml</code> — 자동 교정 사전</li>
+<li><code>~/.config/unim/typefix-blacklist.json</code> — AutoTypeFix 억제 사전</li>
+<li><code>~/.config/unim/typefix-userdict.json</code> — 자동 교정 사전</li>
 </ul>
 <p>패키지를 제거하고 다른 형식으로 재설치해도 위 파일들은 건드리지 않는다. 단, <code>unim-gui-qt</code> 패키지는 0.3.0에서 제거됐다 — 트레이 아이콘·설정창·팝업 렌더러는 지금 <code>unim-desktop</code>(인디케이터+레거시 설정창+<code>unim-popup-service</code> 묶음) 과 <code>unim-settings</code>(Slint 설정 앱) 두 패키지가 나눠 담당한다. 현재 배포되는 11개 패키지 전체 목록은 <code>debian/control</code> 또는 <code>dpkg -l 'unim*'</code> 로 확인.</p>
 <hr />
@@ -1970,7 +1970,7 @@ grep -i 'ToggleExpanded\|9x9\|expanded' ~/.unim-errors.log
 <h4 id="troubleshooting--진단-6">진단</h4>
 <p><strong>🐧 리눅스</strong></p>
 <pre><code class="language-bash">unim-cli config show | grep -i typefix         # 전체/순방향/역방향 사용 여부 확인
-cat ~/.config/unim/typefix-blacklist.yaml | head -50  # 등록된 억제 단어
+cat ~/.config/unim/typefix-blacklist.json | head -50  # 등록된 억제 단어
 </code></pre>
 <h4 id="troubleshooting--처방-8">처방</h4>
 <ul>
@@ -2010,7 +2010,7 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50  # 등록된 억제 단어
 <tr><td>특정 단어 한 개만 문제</td><td>BS + 한/영로 롤백 → 다음에 같은 단어 칠 때 자동으로 Tentative 등록됨</td></tr>
 <tr><td>자주 후회한다</td><td>설정 → 「오타 교정」 → 임시 만료 시간을 늘려 학습 기회 확보</td></tr>
 <tr><td>영문 모드에서도 reverse가 동작</td><td><code>auto_typefix.reverse.skip_incomplete_syllable</code> ON</td></tr>
-<tr><td>직접 단어 추가</td><td><code>~/.config/unim/typefix-blacklist.yaml</code>을 텍스트 에디터로 편집 → 데몬이 mtime 자동 리로드</td></tr>
+<tr><td>직접 단어 추가</td><td><code>~/.config/unim/typefix-blacklist.json</code>을 텍스트 에디터로 편집 → 데몬이 mtime 자동 리로드</td></tr>
 </tbody></table>
 </div>
 <hr />
@@ -2018,13 +2018,13 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50  # 등록된 억제 단어
 <p><strong>🐧 리눅스</strong></p>
 <h4 id="troubleshooting--진단-7">진단</h4>
 <pre><code class="language-bash">ls -la ~/.config/unim/
-test -w ~/.config/unim/config.yaml &amp;&amp; echo writable || echo BLOCKED
+test -w ~/.config/unim/config.json &amp;&amp; echo writable || echo BLOCKED
 unim-cli config show 2&gt;&amp;1 | head -5
 journalctl --user -u unim-daemon -n 50
 </code></pre>
 <h4 id="troubleshooting--처방-11">처방</h4>
 <ul>
-<li>권한 문제 → <code>chmod 644 ~/.config/unim/*.yaml</code>, <code>chmod 755 ~/.config/unim</code>.</li>
+<li>권한 문제 → <code>chmod 644 ~/.config/unim/*.json</code>, <code>chmod 755 ~/.config/unim</code>.</li>
 <li><code>~/.config/unim</code>을 root가 만든 흔적이 있으면 <code>sudo chown -R $USER:$USER ~/.config/unim</code>.</li>
 <li>GUI에서 변경했는데 데몬에 반영 안 됨 → 데몬 재시작: <code>systemctl --user restart unim-daemon</code>.</li>
 </ul>

@@ -183,9 +183,9 @@ Windows 지원은 v0.4.0에서 들어갔다. 리눅스처럼 환경별 등급을
 
 ```
 ~/.config/unim/
-├── config.yaml              # 일반 설정 (소스 오브 트루스)
-├── typefix-blacklist.yaml   # 학습된 억제 사전
-├── userdict.yaml            # reverse 자동 교정 사전 (0.2.0 신규)
+├── config.json              # 일반 설정 (소스 오브 트루스)
+├── typefix-blacklist.json   # 학습된 억제 사전
+├── typefix-userdict.json            # reverse 자동 교정 사전 (0.2.0 신규)
 └── layouts/                 # 사용자 정의 v1 자판
     └── my_3bul_variant.json
 ```
@@ -205,7 +205,7 @@ tar -xzf ~/unim-backup-2026-04-26.tar.gz -C ~/.config
 systemctl --user start unim-daemon
 ```
 
-> 데몬은 `typefix-blacklist.yaml`과 `userdict.yaml`을 mtime 감시로 자동 리로드하므로 데몬을 멈추지 않고도 복원할 수 있다. 다만 `config.yaml`은 일부 키가 데몬 시작 시 캐시되므로 재시작이 안전.
+> 데몬은 `typefix-blacklist.json`과 `typefix-userdict.json`을 mtime 감시로 자동 리로드하므로 데몬을 멈추지 않고도 복원할 수 있다. 다만 `config.json`은 일부 키가 데몬 시작 시 캐시되므로 재시작이 안전.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
@@ -215,9 +215,9 @@ systemctl --user start unim-daemon
 
 ```
 %APPDATA%\unim\
-├── config.yaml                # 일반 설정 (소스 오브 트루스)
-├── typefix-blacklist.yaml     # 학습된 억제 사전 (억제 단어 탭)
-├── typefix-userdict.yaml      # 역방향 자동 교정 사전 (자동 교정 사전 탭)
+├── config.json                # 일반 설정 (소스 오브 트루스)
+├── typefix-blacklist.json     # 학습된 억제 사전 (억제 단어 탭)
+├── typefix-userdict.json      # 역방향 자동 교정 사전 (자동 교정 사전 탭)
 └── layouts\                   # 사용자 정의 v1 자판
     └── my_3bul_variant.json
 ```
@@ -344,9 +344,9 @@ explorer "$env:APPDATA\unim\layouts"
 
 대부분 자동. 단 두 군데 자동 정규화가 있다.
 
-- `config.yaml`의 `korean.layout`이 enum 형식(`Dubeolsik`)이면 → `ko_2bulstd` 같은 문자열로 자동 변환.
+- `config.json`의 `korean.layout`이 enum 형식(`Dubeolsik`)이면 → `ko_2bulstd` 같은 문자열로 자동 변환.
 - `english.layout`이 enum이면 → `qwerty` 등 문자열로 자동 변환.
-- `typefix-blacklist.yaml`의 옛 키도 serde compat 레이어로 자동 정규화.
+- `typefix-blacklist.json`의 옛 키도 serde compat 레이어로 자동 정규화.
 
 C-API: `UnimEnglishLayout`/`UnimKoreanLayout` enum 제거 → C 문자열 setter/getter로 변경. C/C++ 클라이언트 사용자만 영향.
 
@@ -437,10 +437,10 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/popup
 
 예. 사용자 설정과 레이아웃은 `~/.config/unim/` 아래에 저장되며, 패키지 형식과 무관하다.
 
-- `~/.config/unim/config.yaml` — 주 설정 파일
+- `~/.config/unim/config.json` — 주 설정 파일
 - `~/.config/unim/layouts/*.json` — 사용자 자판 프로필
-- `~/.config/unim/typefix-blacklist.yaml` — AutoTypeFix 억제 사전
-- `~/.config/unim/typefix-userdict.yaml` — 자동 교정 사전
+- `~/.config/unim/typefix-blacklist.json` — AutoTypeFix 억제 사전
+- `~/.config/unim/typefix-userdict.json` — 자동 교정 사전
 
 패키지를 제거하고 다른 형식으로 재설치해도 위 파일들은 건드리지 않는다. 단, `unim-gui-qt` 패키지는 0.3.0에서 제거됐다 — 트레이 아이콘·설정창·팝업 렌더러는 지금 `unim-desktop`(인디케이터+레거시 설정창+`unim-popup-service` 묶음) 과 `unim-settings`(Slint 설정 앱) 두 패키지가 나눠 담당한다. 현재 배포되는 11개 패키지 전체 목록은 `debian/control` 또는 `dpkg -l 'unim*'` 로 확인.
 
@@ -484,7 +484,7 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/popup
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**🪟 Windows** — **설정 창 → 「자판」 페이지 → 모아치기 (모아 입력)** 의 슬라이더로 조정한다. 0.5.1 부터는 `unim-cli config set` 으로도 바꿀 수 있고, `%APPDATA%\unim\config.yaml` 을 직접 고쳐도 된다(약 2초 뒤 반영).
+**🪟 Windows** — **설정 창 → 「자판」 페이지 → 모아치기 (모아 입력)** 의 슬라이더로 조정한다. 0.5.1 부터는 `unim-cli config set` 으로도 바꿀 수 있고, `%APPDATA%\unim\config.json` 을 직접 고쳐도 된다(약 2초 뒤 반영).
 <!-- @endplatform -->
 
 ## Q20. 키를 오래 누르면 글자가 여러 번 입력돼요.
@@ -506,12 +506,17 @@ unim-cli config set ignore-key-repeat true
 <!-- @platform:windows -->
 **🪟 Windows**
 
-켜는 법 — **설정 창**에서 조합키 자동반복 억제를 켠다. 설정 창을 열기 어렵다면 `%APPDATA%\unim\config.yaml` 을 직접 고쳐도 된다(약 2초 뒤 반영).
+켜는 법 — **설정 창**에서 조합키 자동반복 억제를 켠다. 설정 창을 열기 어렵다면 `%APPDATA%\unim\config.json` 을 직접 고쳐도 된다(약 2초 뒤 반영).
 
-```yaml
-engine:
-  ignore_key_repeat: true
+```json
+{
+  "engine": {
+    "ignore_key_repeat": true
+  }
+}
 ```
+
+(이미 있는 `"engine"` 안에 `"ignore_key_repeat": true` 한 줄만 넣으면 된다.)
 
 동작 방식은 **리눅스와 동일**하다 — 한/영 토글 키와 한글 모드의 문자 키만 대상이고, 백스페이스·방향키 같은 편집키와 영문 직접 입력의 반복은 그대로 둔다. 기본값은 꺼짐이다.
 

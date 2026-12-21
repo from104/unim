@@ -33,7 +33,7 @@ character streams and composed Hangul. It is independent of the running
 .IP \(bu 2
 \fBSettings management\fR (via the \fBconfig\fR subcommand): reads and
 writes the UNIM user configuration file
-.RB ( ~/.config/unim/config.yaml ),
+.RB ( ~/.config/unim/config.json ),
 using the same configuration backend as the
 .B unim\-gui\-gtk
 settings dialog and the daemon itself. This is the recommended way to
@@ -126,7 +126,7 @@ Delete all entries after confirmation.
 .TP
 .B dict user\-dict path
 Print the file path
-.RB ( typefix\-userdict.yaml ).
+.RB ( typefix\-userdict.json ).
 .SS dict blacklist
 AutoTypeFix suppression dictionary (corrections the user undid).
 .TP
@@ -142,7 +142,7 @@ Delete all entries after confirmation.
 .TP
 .B dict blacklist path
 Print the file path
-.RB ( typefix\-blacklist.yaml ).
+.RB ( typefix\-blacklist.json ).
 .SS dict hanja
 Hanja user dictionary: names and terms that are missing from the built\-in
 dictionary, as \fIhangul \-> hanja\fR (with an optional meaning). Candidates
@@ -175,12 +175,12 @@ skips it, and is required when not interactive).
 .B dict hanja clear
 Delete all entries after confirmation. If the file is unreadable it is first
 renamed to
-.B hanja\-userdict.yaml.broken\-\fIDATE\fR
+.B hanja\-userdict.json.broken\-\fIDATE\fR
 instead of being overwritten.
 .TP
 .B dict hanja path
 Print the file path
-.RB ( hanja\-userdict.yaml ).
+.RB ( hanja\-userdict.json ).
 .PP
 The exit status is 0 on success and 1 if any operation failed.
 .SH SNIPPET SUBCOMMANDS
@@ -323,16 +323,16 @@ unim\-cli voice toggle
 .B ~/.local/share/unim/models/
 Speech recognition model files downloaded by \fBvoice model download\fR.
 .TP
-.B ~/.config/unim/config.yaml
+.B ~/.config/unim/config.json
 The configuration file managed by the \fBconfig\fR subcommand.
 .TP
-.B ~/.config/unim/hanja\-userdict.yaml
+.B ~/.config/unim/hanja\-userdict.json
 The Hanja user dictionary managed by \fBdict hanja\fR.
 .TP
-.B ~/.config/unim/typefix\-userdict.yaml
+.B ~/.config/unim/typefix\-userdict.json
 The auto\-correction dictionary managed by \fBdict user\-dict\fR.
 .TP
-.B ~/.config/unim/typefix\-blacklist.yaml
+.B ~/.config/unim/typefix\-blacklist.json
 The suppression dictionary managed by \fBdict blacklist\fR.
 .SH SEE ALSO
 .BR unim (1),

@@ -13,10 +13,14 @@ use std::path::Path;
 
 /// 가릴 파일 이름(`%APPDATA%\unim\` 바로 아래).
 pub const PRIVATE_FILE_NAMES: &[&str] = &[
+    "hanja-userdict.json",
     "hanja-userdict.yaml",
     "hanja-bookmarks.json",
+    "typefix-userdict.json",
     "typefix-userdict.yaml",
+    "typefix-blacklist.json",
     "typefix-blacklist.yaml",
+    "emoji-recent.json",
     "emoji-recent.yaml",
     "snippets.toml",
 ];

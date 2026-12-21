@@ -1,4 +1,4 @@
-//! 원자적 파일 저장 헬퍼 (config.yaml, typefix-userdict.yaml, typefix-blacklist.yaml,
+//! 원자적 파일 저장 헬퍼 (config.json, typefix-userdict.json, typefix-blacklist.json,
 //! 사용자 키맵 JSON 등 여러 저장 경로가 공유).
 //!
 //! 같은 디렉터리에 프로세스·시각 고유의 tmp 파일을 쓴 뒤 `rename`으로 교체하는
@@ -93,6 +93,59 @@ pub fn atomic_write(path: &Path, content: impl AsRef<[u8]>) -> io::Result<()> {
     Ok(())
 }
 
+/// `content` 를 `path` 에 **없을 때만** 원자적으로 만든다. 이미 있으면 손대지 않고 `Ok(false)`.
+///
+/// 옛 파일 옮김처럼 "처음 한 번만" 쓰는 경로용이다. [`atomic_write`] 는 `rename` 으로 덮어쓰므로,
+/// 두 프로세스(데몬·설정 앱·여러 TSF 호스트)가 동시에 옮기면 늦게 끝난 쪽이 그사이 저장된 새 파일을
+/// 옛 스냅샷으로 덮을 수 있다. 여기서는 tmp 를 다 쓴 뒤 `hard_link` 로 붙여 이미 있으면 실패하게 한다.
+/// 하드 링크를 못 거는 파일시스템이면 `create_new` 로 직접 쓴다(원자성은 잃지만 덮어쓰지는 않는다).
+pub fn atomic_create_new(path: &Path, content: impl AsRef<[u8]>) -> io::Result<bool> {
+    if fs::symlink_metadata(path).is_ok() {
+        return Ok(false);
+    }
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    let tmp_path = unique_tmp_path(path);
+    let private = crate::private_files::is_private(path);
+    if private {
+        fs::write(&tmp_path, b"")?;
+        crate::private_files::protect(&tmp_path);
+    }
+    if let Err(e) = fs::write(&tmp_path, content.as_ref()) {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(e);
+    }
+    let linked = fs::hard_link(&tmp_path, path);
+    let _ = fs::remove_file(&tmp_path);
+    let created = match linked {
+        Ok(()) => true,
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => false,
+        Err(_) => {
+            use std::io::Write;
+            match fs::OpenOptions::new().write(true).create_new(true).open(path) {
+                Ok(mut f) => {
+                    if private {
+                        crate::private_files::protect(path);
+                    }
+                    if let Err(e) = f.write_all(content.as_ref()).and_then(|()| f.sync_all()) {
+                        drop(f);
+                        let _ = fs::remove_file(path);
+                        return Err(e);
+                    }
+                    true
+                }
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => false,
+                Err(e) => return Err(e),
+            }
+        }
+    };
+    if created && private {
+        crate::private_files::protect(path);
+    }
+    Ok(created)
+}
+
 /// 읽을 수 없는 사용자 파일(파싱 실패·지원하지 않는 버전·읽기 오류)에 대한 저장 거부 오류.
 ///
 /// `io::Error` 안에 실려 나가므로 호출자는 [`is_unreadable_err`] 로 구분해 사용자에게
@@ -121,8 +174,8 @@ pub fn is_unreadable_err(e: &io::Error) -> bool {
     e.get_ref().is_some_and(|i| i.is::<UnreadableFile>())
 }
 
-/// [`read_yaml`]·[`read_toml`] 결과.
-pub enum YamlRead<T> {
+/// [`read_json`]·[`read_toml`] 결과.
+pub enum FileRead<T> {
     /// 파일 없음 또는 빈 파일 — 새로 만들어도 안전.
     Missing,
     /// 정상 파싱.
@@ -131,57 +184,77 @@ pub enum YamlRead<T> {
     Unreadable,
 }
 
-/// YAML 파일을 읽는다. 실패 시 위치(줄·열)만 로그에 남긴다 — 단어는 사용자 데이터라
+/// JSON 파일을 읽는다. 실패 시 위치(줄·열)만 로그에 남긴다 — 단어는 사용자 데이터라
 /// serde 오류 문구를 싣지 않는다. `log` 는 true 일 때만 기록(저장 전 점검은 조용히).
-pub fn read_yaml<T: serde::de::DeserializeOwned>(path: &Path, what: &str, log: bool) -> YamlRead<T> {
+///
+/// JSON 이 없고 0.5.x 의 옛 YAML 짝(같은 이름 `.yaml`)이 있으면 먼저 한 번 옮긴다
+/// ([`crate::legacy_yaml::migrate`]). 옛 YAML 이 깨져 옮기지 못하면 JSON 이 없는 것으로 본다
+/// (옛 파일은 그대로 남는다).
+pub fn read_json<T: serde::de::DeserializeOwned + serde::Serialize>(
+    path: &Path,
+    what: &str,
+    log: bool,
+) -> FileRead<T> {
+    if let crate::legacy_yaml::Migration::Unwritable(v) = crate::legacy_yaml::migrate::<T>(path, what) {
+        return FileRead::Parsed(v);
+    }
+    read_json_current(path, what, log)
+}
+
+/// [`read_json`] 와 같되 옛 YAML 을 옮기지 않고 디스크의 JSON 만 본다(저장 전 점검용 —
+/// 곧 덮어쓸 파일을 옮기는 부수효과를 내지 않는다).
+pub fn read_json_current<T: serde::de::DeserializeOwned>(
+    path: &Path,
+    what: &str,
+    log: bool,
+) -> FileRead<T> {
     let content = match fs::read_to_string(path) {
         Ok(c) => c,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return YamlRead::Missing,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return FileRead::Missing,
         Err(_) => {
             if log {
                 crate::unim_log!("ENGINE", "{what} 읽기 실패 — 읽기 전용(빈 목록)으로 동작");
             }
-            return YamlRead::Unreadable;
+            return FileRead::Unreadable;
         }
     };
     if content.trim().is_empty() {
-        return YamlRead::Missing;
+        return FileRead::Missing;
     }
-    match serde_yaml::from_str::<T>(&content) {
-        Ok(v) => YamlRead::Parsed(v),
+    match serde_json::from_str::<T>(&content) {
+        Ok(v) => FileRead::Parsed(v),
         Err(e) => {
             if log {
-                let loc = e.location();
                 crate::unim_log!(
                     "ENGINE",
                     "{what} 파싱 실패 (줄 {}, 열 {}) — 읽기 전용(빈 목록)으로 동작",
-                    loc.as_ref().map_or(0, |l| l.line()),
-                    loc.as_ref().map_or(0, |l| l.column())
+                    e.line(),
+                    e.column()
                 );
             }
-            YamlRead::Unreadable
+            FileRead::Unreadable
         }
     }
 }
 
-/// TOML 파일을 읽는다. 규칙은 [`read_yaml`] 과 같다 — 실패하면 위치(바이트 오프셋)만
+/// TOML 파일을 읽는다. 규칙은 [`read_json`] 과 같다 — 실패하면 위치(바이트 오프셋)만
 /// 로그에 남기고 내용·serde 오류 문구는 싣지 않는다.
-pub fn read_toml<T: serde::de::DeserializeOwned>(path: &Path, what: &str, log: bool) -> YamlRead<T> {
+pub fn read_toml<T: serde::de::DeserializeOwned>(path: &Path, what: &str, log: bool) -> FileRead<T> {
     let content = match fs::read_to_string(path) {
         Ok(c) => c,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return YamlRead::Missing,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return FileRead::Missing,
         Err(_) => {
             if log {
                 crate::unim_log!("ENGINE", "{what} 읽기 실패 — 읽기 전용(빈 목록)으로 동작");
             }
-            return YamlRead::Unreadable;
+            return FileRead::Unreadable;
         }
     };
     if content.trim().is_empty() {
-        return YamlRead::Missing;
+        return FileRead::Missing;
     }
     match toml::from_str::<T>(&content) {
-        Ok(v) => YamlRead::Parsed(v),
+        Ok(v) => FileRead::Parsed(v),
         Err(e) => {
             if log {
                 crate::unim_log!(
@@ -190,7 +263,7 @@ pub fn read_toml<T: serde::de::DeserializeOwned>(path: &Path, what: &str, log: b
                     e.span().map_or(0, |r| r.start)
                 );
             }
-            YamlRead::Unreadable
+            FileRead::Unreadable
         }
     }
 }
@@ -244,6 +317,26 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).unwrap(), "hello");
         atomic_write(&path, "world").unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "world");
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn create_new_never_overwrites() {
+        let path = unique_temp_path("create-new");
+        assert!(atomic_create_new(&path, "first").unwrap(), "없으면 만든다");
+        assert!(!atomic_create_new(&path, "second").unwrap(), "있으면 손대지 않는다");
+        assert_eq!(fs::read_to_string(&path).unwrap(), "first");
+        let dir = path.parent().unwrap();
+        let stem = path.file_name().unwrap().to_string_lossy().to_string();
+        let leftovers = fs::read_dir(dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| {
+                let n = e.file_name().to_string_lossy().to_string();
+                n.starts_with(&stem) && n != stem
+            })
+            .count();
+        assert_eq!(leftovers, 0, "tmp 파일을 남기지 않는다");
         let _ = fs::remove_file(&path);
     }
 

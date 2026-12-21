@@ -1,0 +1,26 @@
+{
+  "engine": {
+    "default_category": "Korean",
+    "mode_sharing": "Global",
+    "korean": {
+      "layout": "ko_2bulstd"
+    },
+    "english": {
+      "layout": "Qwerty"
+    },
+    "toggle_keys": ["Korean", "RightAlt"],
+    "hanja_keys": ["Hanja", "F9"],
+    "auto_typefix": {
+      "enabled": true,
+      "kor_syllable_threshold": 2,
+      "eng_word_min_length": 5,
+      "forward": true,
+      "reverse": true,
+      "skip_on_english_word": true,
+      "skip_on_complete_syllable": true,
+      "rollback_detection": true,
+      "tentative_expiry_hours": 1,
+      "observation_timeout_secs": 10
+    }
+  }
+}

@@ -38,7 +38,7 @@ futures-util.workspace = true
 
 # Config serialization (for settings_dbus)
 serde.workspace = true
-serde_yaml = "0.9"
+serde_json.workspace = true
 
 # i18n (locales/{ko,en}.yml; LANG/LC_ALL 자동 감지)
 rust-i18n.workspace = true

@@ -15,7 +15,7 @@
 
 | # | 결정 | 근거 |
 |---|---|---|
-| D1 | 파일 `<config_dir>/unim/hanja-userdict.yaml`, YAML, `version: 1` | ATF 사전과 같은 위치·형식(`paths::config_dir()` — Windows `%APPDATA%\unim\`, TSF 샌드박스는 `UNIM_CONFIG_DIR` 로 자동 해결) |
+| D1 | 파일 `<config_dir>/unim/hanja-userdict.json`, JSON(0.6 전에는 YAML — 처음 읽을 때 한 번 옮긴다), `version: 1` | ATF 사전과 같은 위치·형식(`paths::config_dir()` — Windows `%APPDATA%\unim\`, TSF 샌드박스는 `UNIM_CONFIG_DIR` 로 자동 해결) |
 | D2 | 사용자 층은 **코어(`src/hanja/user_dict.rs`)의 프로세스 전역 캐시**로 두고, 엔진이 **한자키를 누를 때마다 1회 `stat`** 해 바뀌었으면 다시 읽는다 | 데몬·TSF·IMM32·capi 가 모두 `InputEngine` 을 쓰므로 호스트별 배선 0. ATF 처럼 데몬 워커가 들고 있으면 TSF 를 따로 배선해야 한다. 한자키는 드물어 throttle 불필요 → "다음 한자키부터 적용" 이 정확히 성립 |
 | D3 | 내장 사전(`OnceLock<Arc<HanjaDictionary>>`)은 **그대로 불변·공유**. 조회는 엔진 헬퍼 `hanja_search`/`hanja_contains` 가 두 층을 합친다 | 메모리(내장 ~100MB) 재파싱 없음 |
 | D4 | 후보 순서 = **즐겨찾기(기존 stable sort) → 사용자 항목(파일 순) → 내장(사전 순)**. 같은 한자는 1번만, 사용자 위치에 | 등록 의도 존중. 즐겨찾기 동작 무변경 |
@@ -29,8 +29,10 @@
 
 ## 1. 데이터 형식·경로
 
+아래는 필드를 짧게 보이려고 YAML 꼴로 적었다. 실제 파일은 같은 구조의 JSON 이다.
+
 ```yaml
-# ~/.config/unim/hanja-userdict.yaml   (Windows: %APPDATA%\unim\hanja-userdict.yaml)
+# ~/.config/unim/hanja-userdict.json   (Windows: %APPDATA%\unim\hanja-userdict.json)
 version: 1
 entries:
   - hangul: 서기현
@@ -43,7 +45,7 @@ entries:
 
 | 항목 | 규칙 |
 |---|---|
-| 경로 | `HanjaUserDict::default_path()` = `crate::paths::config_dir()/unim/hanja-userdict.yaml` (Linux `~/.config/unim/`, Windows `%APPDATA%\unim\`). 디렉터리가 없으면 첫 저장에서 만든다 |
+| 경로 | `HanjaUserDict::default_path()` = `crate::paths::config_dir()/unim/hanja-userdict.json` (Linux `~/.config/unim/`, Windows `%APPDATA%\unim\`). 디렉터리가 없으면 첫 저장에서 만든다 |
 | 저장 | `crate::atomic_io::atomic_write`(임시 파일 + rename, 심볼릭 링크 대상 추적) |
 | 순서 | `entries` 의 순서 = 같은 한글 안의 후보 순서. 수정은 위치·`added_at` 을 유지한다 |
 | 다중 | 한 한글에 한자 여러 개 허용. **`(hangul, hanja)` 쌍이 유일**해야 한다 |
@@ -62,7 +64,7 @@ entries:
 | 한자 | 글자 수 = 한글 글자 수(1:1 — 글자별 뜻 합성 `display_meaning` 이 이 전제로 동작) | `HanjaLenMismatch{hangul, hanja}` |
 | | 모든 글자가 CJK 표의문자: U+3400–4DBF(확장 A), U+4E00–9FFF, U+F900–FAFF(호환), U+20000–2A6DF(B), U+2A700–2EE5F(C–F·I), U+2F800–2FA1F(호환 보충), U+30000–323AF(G·H). 부수(U+2E80–2FDF)·〇·々 는 불가 | `HanjaNotHan{ch, pos}` |
 | 뜻 | 선택. 앞뒤 공백 제거 후 비면 "없음" | — |
-| | ≤ **60자**, 제어 문자(줄바꿈·탭 포함) 불가. `:` 등 일반 문장부호는 허용(YAML 이 인용 처리) | `MeaningTooLong{len}`, `MeaningControl` |
+| | ≤ **60자**, 제어 문자(줄바꿈·탭 포함) 불가. `:` 등 일반 문장부호는 허용(직렬화가 인용 처리) | `MeaningTooLong{len}`, `MeaningControl` |
 | 쌍 | `(hangul, hanja)` 중복 불가(수정 시 자기 자신 제외) | `Duplicate` |
 
 ---
@@ -166,7 +168,7 @@ entries:
 
 - 한글·한자·뜻 **평문을 로그에 남기지 않는다** — 개수·길이만.
   - 리로드: `사용자 한자 사전 로드: 유효 N개, 무효 M개`
-  - 파싱 실패: `사용자 한자 사전 파싱 실패(line L col C) — 내장 사전만 사용` — **serde_yaml 오류 문장은 로그 금지**(`invalid type: string "서기현"…` 처럼 내용이 섞인다). 위치만.
+  - 파싱 실패: `사용자 한자 사전 파싱 실패(line L col C) — 내장 사전만 사용` — **serde 오류 문장은 로그 금지**(`invalid type: string "서기현"…` 처럼 내용이 섞인다). 위치만.
   - 후보 로그(기존 `한자 후보 발견: N자 -> M 개`)에 `사용자 K개` 수치만 덧붙인다.
   - 설정앱·CLI 의 `unim_log!` 도 같은 규칙. CLI 가 **사용자 터미널에 출력**하는 결과·오류 문장은 로그가 아니므로 평문 허용.
 - 비밀번호 필드: 기존 게이트(`should_block_hangul`)가 대상 결정 전에 막으므로 추가 조치 없음.
@@ -178,7 +180,7 @@ entries:
 | 상황 | 엔진 | CLI·설정앱(쓰기) |
 |---|---|---|
 | 파일 없음 | 빈 층 | 빈 사전으로 시작, 첫 저장에서 생성 |
-| 파싱 실패 | 빈 층 + 경고 1회, 내장 사전 정상 | **쓰기 거부**. CLI `clear`/설정앱 [보관하고 새로 시작]만 허용 → `hanja-userdict.yaml.broken-YYYYMMDD-HHMMSS` 로 이름 바꾼 뒤 빈 사전 |
+| 파싱 실패 | 빈 층 + 경고 1회, 내장 사전 정상 | **쓰기 거부**. CLI `clear`/설정앱 [보관하고 새로 시작]만 허용 → `hanja-userdict.json.broken-YYYYMMDD-HHMMSS` 로 이름 바꾼 뒤 빈 사전 |
 | `version` > 1 | 최선으로 읽음 | 쓰기 거부(읽기 전용 안내) |
 | 개별 항목 무효(손 편집 등) | 그 항목만 조회 제외 | **파일에 보존**, 목록에 ⚠ 표시, 편집·삭제 가능 |
 | 저장 실패 | — | 오류 표시, 원자적 저장이라 부분 기록 없음 |
@@ -200,5 +202,5 @@ entries:
 ## 10. 기현님 결정 (2026-11-16)
 
 1. **POPUP_SPEC §3.7 규칙 3 보강 — 승인.** "사용자 한자 사전 항목이 내장 사전보다 앞(HANJA_USERDICT_SPEC §3)" 한 문장을 넣는다. HANJA_WORD_SPEC 은 v1.11 로 §2.5.1 에 같은 취지의 참조 한 줄을 단다.
-2. **페이지 이름 — 「한자 사용자 사전」**(en "Hanja User Dictionary"). 헷갈림을 막으려고 ATF 쪽 표시 문구 「사용자 사전」은 **「자동 교정 사전」**(en "Auto-correction Dictionary")으로 바꾼다 — 화면·도움말 문구만 바꾸고 파일(`typefix-userdict.yaml`)·CLI 명령(`dict user-dict`)·설정 키는 그대로 둔다.
+2. **페이지 이름 — 「한자 사용자 사전」**(en "Hanja User Dictionary"). 헷갈림을 막으려고 ATF 쪽 표시 문구 「사용자 사전」은 **「자동 교정 사전」**(en "Auto-correction Dictionary")으로 바꾼다 — 화면·도움말 문구만 바꾸고 파일(`typefix-userdict.json`)·CLI 명령(`dict user-dict`)·설정 키는 그대로 둔다.
 3. **0.4.5 싣는 방식 — 승인.** `c43c7dc release: 0.4.5` 위에 기능 커밋을 얹고 CHANGELOG `[0.4.5]` 에 항목을 더한 뒤, 태그는 최종 커밋에 단다(develop→main·태그·push 는 별도 승인).

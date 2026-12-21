@@ -16,7 +16,7 @@
 //!
 //! # v3 모아치기 (Phase 7 options-cleanup)
 //! - `supports_moachigi: bool` — 자판이 모아치기를 지원하는지. GUI 활성화 게이트.
-//!   자판은 capability만 선언. 실제 동작 옵션은 사용자 config(~/.config/unim/config.yaml)에서만 읽힘.
+//!   자판은 capability만 선언. 실제 동작 옵션은 사용자 config(~/.config/unim/config.json)에서만 읽힘.
 //! - `bidirectional_combine` / `chord_window_ms` 키맵 필드는 Phase 7에서 deprecated:
 //!   JSON에 남아 있어도 파싱 후 무시됨. 두 값의 진실 공급원은 사용자 config.
 //!
@@ -35,7 +35,7 @@ use super::localized::LocalizedText;
 /// v3 — 모아치기 capability 마커 (정규화된 런타임 표현).
 ///
 /// Phase 7 options-cleanup: 두 동작 옵션(bidirectional_combine/chord_window_ms)은
-/// 키맵에서 제거되어 사용자 config(~/.config/unim/config.yaml)가 진실 공급원이 됨.
+/// 키맵에서 제거되어 사용자 config(~/.config/unim/config.json)가 진실 공급원이 됨.
 /// `MoachigiSpec`은 "이 자판이 모아치기를 지원함"의 capability 마커 역할만 보유.
 /// 두 필드는 하위 호환용으로 남기되 항상 false/0 (사용자 config에서 주입됨).
 #[derive(Debug, Clone, Default)]

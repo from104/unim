@@ -365,7 +365,7 @@ enum DictCommands {
     },
 }
 
-/// 한자 사용자 사전(`hanja-userdict.yaml`) 관리 서브커맨드.
+/// 한자 사용자 사전(`hanja-userdict.json`) 관리 서브커맨드.
 /// 위치 인자(현재 쌍)와 옵션(새 값 `--hangul`/`--hanja`)은 필드 id 가 달라 충돌하지 않는다.
 #[derive(Subcommand, Debug)]
 enum HanjaDictCommand {

@@ -3,13 +3,13 @@
 //! 내장 한자 사전(libhangul `hanja.txt`)에 없는 이름·기관명·전문용어를 사용자가
 //! `한글 → 한자(+뜻)` 로 등록한다. 규격: `docs/dev/specs/HANJA_USERDICT_SPEC.md`.
 //!
-//! - 파일: `<config_dir>/unim/hanja-userdict.yaml` (`version: 1`)
+//! - 파일: `<config_dir>/unim/hanja-userdict.json` (`version: 1`)
 //! - 읽을 수 없는 파일은 **절대 덮어쓰지 않는다**(호출자는 [`HanjaUserDict::load`] 의
 //!   `Err` 를 보고 쓰기를 거부하고, [`HanjaUserDict::quarantine`] 으로 보관만 한다).
 //! - 무효 항목은 파일·메모리에 **보존**하되 조회 인덱스([`HanjaUserIndex`])에서 뺀다.
 //! - 프로세스 전역 캐시 [`shared_index`] 는 호출마다 `stat` 1회, 서명 `(mtime, len)` 이
 //!   바뀐 때만 다시 파싱한다.
-//! - 로그에는 개수·행·열만 남긴다. 한글·한자·뜻 평문과 serde_yaml 오류 문장은 금지.
+//! - 로그에는 개수·행·열만 남긴다. 한글·한자·뜻 평문과 serde 오류 문장은 금지.
 
 use super::dict::HanjaEntry;
 use crate::input_engine::HANJA_MAX_KEY_CHARS;
@@ -187,9 +187,9 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
 // ───────────────────────── HanjaUserDict ─────────────────────────
 
 impl HanjaUserDict {
-    /// 기본 경로: `<config_dir>/unim/hanja-userdict.yaml`
+    /// 기본 경로: `<config_dir>/unim/hanja-userdict.json`
     pub fn default_path() -> Option<PathBuf> {
-        crate::paths::config_dir().map(|p| p.join("unim").join("hanja-userdict.yaml"))
+        crate::paths::config_dir().map(|p| p.join("unim").join("hanja-userdict.json"))
     }
 
     /// 파일을 읽는다. 파일이 없으면 빈 사전. `version > 1` 이면 `NewerVersion`.
@@ -207,6 +207,11 @@ impl HanjaUserDict {
         // 읽기 전에 막아 어느 쪽이든 I/O 오류로 통일한다.
         if path.is_dir() {
             return Err(LoadError::Io(std::io::Error::other("path is a directory")));
+        }
+        if let crate::legacy_yaml::Migration::Unwritable(d) =
+            crate::legacy_yaml::migrate::<Self>(path, "hanja-userdict")
+        {
+            return Ok(d);
         }
         let bytes = match fs::read(path) {
             Ok(b) => b,
@@ -228,13 +233,10 @@ impl HanjaUserDict {
         if content.trim().is_empty() {
             return Ok(Self::default());
         }
-        serde_yaml::from_str::<Self>(&content).map_err(|e| {
-            let loc = e.location();
-            LoadError::Parse {
-                line: loc.as_ref().map(|l| l.line()),
-                column: loc.as_ref().map(|l| l.column()),
-                message: e.to_string(),
-            }
+        serde_json::from_str::<Self>(&content).map_err(|e| LoadError::Parse {
+            line: Some(e.line()),
+            column: Some(e.column()),
+            message: e.to_string(),
         })
     }
 
@@ -253,7 +255,7 @@ impl HanjaUserDict {
                 "hanja-userdict: 더 새 버전 파일은 수정하지 않는다",
             ));
         }
-        let content = serde_yaml::to_string(self)
+        let content = serde_json::to_string_pretty(self)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         crate::atomic_io::atomic_write(path, content)
     }
@@ -534,7 +536,11 @@ impl UserLayerCache {
         if self.loaded && sig == self.sig {
             return Arc::clone(&self.index);
         }
-        if sig.is_none() {
+        // 첫 로드에서 JSON 이 없고 0.5.x 의 옛 YAML 이 있으면 `load_lenient` 로 넘겨 옮기게 한다
+        // (설정 앱·CLI 를 열지 않아도 입력 엔진이 옛 사전을 쓴다).
+        let legacy_pending =
+            !self.loaded && sig.is_none() && crate::legacy_yaml::legacy_path(&path).is_file();
+        if sig.is_none() && !legacy_pending {
             // 파일 없음(또는 stat 실패) → 빈 층. 옛 내용을 붙들지 않는다.
             let had = self.index.valid_count() + self.index.invalid_count();
             self.index = Arc::new(HanjaUserIndex::empty());
@@ -631,7 +637,7 @@ mod tests {
             .map(|d| d.as_nanos())
             .unwrap_or(0);
         std::env::temp_dir().join(format!(
-            "unim-hanja-ud-test-{}-{}-{}.yaml",
+            "unim-hanja-ud-test-{}-{}-{}.json",
             std::process::id(),
             nanos,
             name
@@ -969,7 +975,7 @@ mod tests {
     #[test]
     fn newer_version_load_and_save_refused() {
         let p = unique_temp_path("newer");
-        let body = "version: 2\nentries:\n  - hangul: 서\n    hanja: 徐\n    future_field: x\n";
+        let body = r#"{"version":2,"entries":[{"hangul":"서","hanja":"徐","future_field":"x"}]}"#;
         fs::write(&p, body).unwrap();
         assert!(matches!(
             HanjaUserDict::load(&p),
@@ -997,14 +1003,14 @@ mod tests {
         assert_eq!(r.version, 1);
         assert_eq!(r.entries, d.entries);
         let text = fs::read_to_string(&p).unwrap();
-        assert!(!text.contains("meaning: null"), "None 은 키 생략");
+        assert!(!text.contains(r#""meaning": null"#), "None 은 키 생략");
         let _ = fs::remove_file(&p);
     }
 
     #[test]
     fn invalid_entries_preserved_through_save() {
         let p = unique_temp_path("invalid");
-        let body = "version: 1\nentries:\n  - hangul: 서기현\n    hanja: 徐基鉉\n    added_at: 7\n  - hangul: 다온\n    hanja: 多온\n    added_at: 8\n  - hangul: ㄱ\n    hanja: 徐\n";
+        let body = r#"{"version":1,"entries":[{"hangul":"서기현","hanja":"徐基鉉","added_at":7},{"hangul":"다온","hanja":"多온","added_at":8},{"hangul":"ㄱ","hanja":"徐"}]}"#;
         fs::write(&p, body).unwrap();
         let mut d = HanjaUserDict::load(&p).unwrap();
         assert_eq!(d.entries.len(), 3, "무효 항목도 로드된다");
@@ -1074,7 +1080,7 @@ mod tests {
         let p = base
             .with_extension("d")
             .join("sub")
-            .join("hanja-userdict.yaml");
+            .join("hanja-userdict.json");
         let d = HanjaUserDict::default();
         d.save(&p).unwrap();
         assert!(p.exists());
@@ -1203,6 +1209,24 @@ mod tests {
     }
 
     #[test]
+    fn cache_migrates_legacy_yaml_on_first_load() {
+        // 설정 앱·CLI 를 거치지 않고 입력 엔진 캐시가 먼저 읽어도 0.5.x 사전을 옮겨 쓴다.
+        let p = unique_temp_path("cache-legacy");
+        let yaml = crate::legacy_yaml::legacy_path(&p);
+        let mut d = HanjaUserDict::default();
+        d.add("서", "徐", None).unwrap();
+        fs::write(&yaml, serde_norway::to_string(&d).unwrap()).unwrap();
+
+        let mut c = UserLayerCache::new(Some(p.clone()));
+        assert!(c.refresh().contains("서"), "옛 YAML 내용이 엔진 층에 보인다");
+        assert!(p.is_file(), "JSON 으로 옮겨 썼다");
+        assert!(yaml.is_file(), "옛 YAML 은 남긴다");
+        assert!(c.refresh().contains("서"));
+        let _ = fs::remove_file(&p);
+        let _ = fs::remove_file(&yaml);
+    }
+
+    #[test]
     fn cache_parse_failure_gives_empty_then_recovers() {
         let p = unique_temp_path("cache-bad");
         let mut c = UserLayerCache::new(Some(p.clone()));
@@ -1232,7 +1256,7 @@ mod tests {
     #[test]
     fn cache_newer_version_read_best_effort() {
         let p = unique_temp_path("cache-v2");
-        fs::write(&p, "version: 2\nentries:\n  - hangul: 서\n    hanja: 徐\n").unwrap();
+        fs::write(&p, r#"{"version":2,"entries":[{"hangul":"서","hanja":"徐"}]}"#).unwrap();
         let mut c = UserLayerCache::new(Some(p.clone()));
         assert!(c.refresh().contains("서"));
         let _ = fs::remove_file(&p);

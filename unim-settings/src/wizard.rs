@@ -331,7 +331,7 @@ pub fn wire(ui: &SettingsWindow, config: &Rc<RefCell<Config>>) {
 
 /// 완료 페이지 진입 시 UNIM 데몬 상태를 감지해 `wiz-daemon-state` 를 갱신한다(Linux).
 ///
-/// detach 스레드 + tokio current-thread 런타임(`settings_dbus::spawn_set_config_yaml` 패턴)
+/// detach 스레드 + tokio current-thread 런타임(`settings_dbus::spawn_set_config_json` 패턴)
 /// 으로 세션 버스를 조회한다 — 이벤트 루프를 차단하지 않는다. 창이 먼저 닫히면
 /// `invoke_from_event_loop` 가 실패하고 no-op(weak upgrade 실패)로 안전 강하한다.
 #[cfg(target_os = "linux")]

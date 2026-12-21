@@ -7,7 +7,7 @@
     <!--                                              -->
     <!-- 이 스키마는 GNOME Shell API에 직접 의존하는    -->
     <!-- 항목만 유지합니다. 자판·입력 모드·오타 교정    -->
-    <!-- 등 일반 설정은 config.yaml(SSoT)에서 관리하고 -->
+    <!-- 등 일반 설정은 config.json(SSoT)에서 관리하고 -->
     <!-- DBus GetConfigJson / ConfigChangedJson 으로   -->
     <!-- 갱신합니다.                                   -->
     <!-- ============================================ -->
@@ -61,7 +61,7 @@
       <description>Enable real-time Korean input method (Clutter.InputMethod). Default on. Applied only in a GNOME Wayland session: on X11 the key is ignored and the GTK, Qt and XIM front ends handle input. A value already stored by the user is kept.</description>
     </key>
 
-    <!-- 대상③ 스위치 — prefs UI 에 노출하지 않는다. GUI·CLI(config.yaml) 설정 동기 대상이 아닌
+    <!-- 대상③ 스위치 — prefs UI 에 노출하지 않는다. GUI·CLI(config.json) 설정 동기 대상이 아닌
          GNOME 전용 GSettings 키 예외(unim-gnome-extension/SPEC.md §5.1). 0.4.5 부터 기본 켬(실측 완료). -->
     <key type="b" name="surrounding-word-replace">
       <default>true</default>

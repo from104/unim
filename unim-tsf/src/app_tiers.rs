@@ -178,7 +178,7 @@ impl AppTierCache {
     }
 }
 
-/// `%APPDATA%\unim\app_tiers.json` 경로. config.yaml 과 동일한 베이스
+/// `%APPDATA%\unim\app_tiers.json` 경로. config.json 과 동일한 베이스
 /// (`unim::paths::config_dir()` → `unim/`)를 쓴다(UWP 리다이렉트 우회 env 포함).
 fn tiers_path() -> Option<PathBuf> {
     unim::paths::config_dir().map(|p| p.join("unim").join("app_tiers.json"))

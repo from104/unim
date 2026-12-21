@@ -80,7 +80,7 @@ pub enum DictEntry {
 
 | | typefix-userdict (기존) | user-dictionary (신규) |
 |---|---|---|
-| 파일 | `typefix-userdict.yaml` | `user-dictionary.yaml` |
+| 파일 | `typefix-userdict.json` | `user-dictionary.yaml` |
 | 의미 | 역방향 한→영 교정 **허용** whitelist | 낱말 보호·한자 후보·상용구 **확장** |
 | 문자 | ASCII 알파벳만 | 유니코드 전체(한글 포함) |
 | 참조 지점 | `auto_typefix::check_reverse` (UserDictGate) | ATF forward 억제 + 한자 팝업 + 커밋 파이프라인 |

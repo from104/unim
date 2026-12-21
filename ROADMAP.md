@@ -91,7 +91,7 @@
 
 - [ ] **문맥 감지**: 입력 필드 상태나 언어 문맥을 보고 한/영을 **자동으로 전환**하는 것. 이 프로젝트의 원래 목표이며, 다음 큰 걸음입니다. `surrounding_text`(3단계 완료)가 기반 자산이 됩니다.
 - [x] **자동 교정 엔진 (AutoTypeFix)**: 실시간 오타 감지 구현. forward(영→한: `gksrmf` → `한글`), reverse(한→영: `ㅈㅁㅍㄷ` → `wave`) 양방향 지원. XIM·GTK3/4·Qt5/6·Wayland·GNOME Shell·Windows(TSF·IMM32) 전 프론트엔드 통합. 전체 / 순방향 / 역방향 토글 단축키를 각각 지정할 수 있습니다(전체 기본값 `Shift+F8`). (`src/auto_typefix/`)
-- [x] **사용자 학습 — 억제 사전(Blacklist)**: 롤백 관측(BS + 모드 전환) + 재시도 시점 자동 등록 방식으로 "원치 않는 교정" 단어를 Tentative로 학습. GUI에서 Confirm 시 Confirmed, 시간 만료 시 Inactive. `~/.config/unim/typefix-blacklist.yaml`에 저장, 데몬 mtime 핫리로드. (`src/typefix_blacklist.rs`)
+- [x] **사용자 학습 — 억제 사전(Blacklist)**: 롤백 관측(BS + 모드 전환) + 재시도 시점 자동 등록 방식으로 "원치 않는 교정" 단어를 Tentative로 학습. GUI에서 Confirm 시 Confirmed, 시간 만료 시 Inactive. `~/.config/unim/typefix-blacklist.json`에 저장, 데몬 mtime 핫리로드. (`src/typefix_blacklist.rs`)
 - [x] **비밀번호 필드 보호**: `content_purpose` 를 근거로 비밀번호 칸에서 영문 모드로 강제 전환하고, 그동안의 키를 버퍼·실행취소·학습 사전 어디에도 남기지 않습니다. 리눅스 전 경로 + Windows TSF 는 배선 완료, IMM32 는 최선노력 수준입니다.
 - [ ] **사용자 학습 — 양성 사전**: 사용자별 타이핑 패턴 기반의 *긍정적* 로컬 사전(오타 교정 promotion)은 미구현입니다. 현재 Blacklist는 교정 제외만 담당합니다.
 
@@ -100,7 +100,7 @@
 - [x] **Windows 네이티브 입력기**: TSF 텍스트 서비스(`unim-tsf`) + IMM32 폴백(`unim-imm32`) 구현. 조합·팝업·자동 오타 교정·설정·언어바가 단일 DLL(32/64비트)에 들어가며, 데몬 없이 코어를 in-process 로 링크합니다. 트레이·팝업은 `unim-popup-win`, 배포는 MSI. **리눅스 코어를 수정하지 않는다**는 제약을 지켜 포팅했습니다.
 - [x] **IBus 호환 레이어**: `unim-dbus/src/ibus_compat/`(약 1,300줄, address·context·portal·service·types)로 IBus 클라이언트 경로를 수용합니다. 검증 스크립트는 `tests/test_ibus_compat.py`.
 - [x] **Windows 도구 이식 (0.5.1 완료)**: 0.5.0 까지 Windows 설치본에는 입력기 본체·설정 앱·팝업 렌더러(+선택 설치 음성)만 들어 있었습니다. 0.5.1 에서 아래 넷을 모두 MSI 에 넣었습니다.
-  - [x] **`unim-cli`** (0.5.1): 설정·사전·변환 명령이 Windows 에서 직접 동작하고 MSI 설치 폴더에 들어가고 시스템 PATH 에 등록된다. 데몬이 필요한 명령은 미지원 안내 후 종료한다. 아래는 착수 전 메모: 리눅스판은 D-Bus 로 데몬에 명령하는데 Windows 에는 데몬이 없습니다(엔진이 앱 안 TSF 에서 돎). 설정 읽기·쓰기(`config get/set`)·자판 검증(`config layout validate`)처럼 `%APPDATA%\unim\config.yaml`·자판 파일만 다루는 명령부터 Windows 에서 직접 동작하게 합니다. 음성 명령은 음성 막대·단축키가 대신하므로 뒤로 미룹니다.
+  - [x] **`unim-cli`** (0.5.1): 설정·사전·변환 명령이 Windows 에서 직접 동작하고 MSI 설치 폴더에 들어가고 시스템 PATH 에 등록된다. 데몬이 필요한 명령은 미지원 안내 후 종료한다. 아래는 착수 전 메모: 리눅스판은 D-Bus 로 데몬에 명령하는데 Windows 에는 데몬이 없습니다(엔진이 앱 안 TSF 에서 돎). 설정 읽기·쓰기(`config get/set`)·자판 검증(`config layout validate`)처럼 `%APPDATA%\unim\config.json`·자판 파일만 다루는 명령부터 Windows 에서 직접 동작하게 합니다. 음성 명령은 음성 막대·단축키가 대신하므로 뒤로 미룹니다.
   - [x] **자판 편집기(`unim-keymap-studio`)** (0.5.1): Slint 로 다시 만들어 리눅스·Windows 가 같은 화면을 쓰고, MSI 에 시작 메뉴 바로가기와 함께 들어갑니다. 자판 처리 로직(`unim-keymap-common`)은 그대로 씁니다.
   - [x] **타자 연습기(`unim-typing-practice`)** (0.5.1): Slint 로 다시 만들어 MSI 에 넣었습니다. Windows 에서는 데몬 대신 UNIM 설정 파일의 자판을 읽습니다.
   - [x] **앱별 기본 한/영 규칙(`app_rules`)**: TSF·IMM32 에 실행 파일 이름 부분 일치(대소문자 무시)로 구현, 설정 앱 안내 문구를 Windows 용으로 가름. 아래는 착수 전 메모: 리눅스 데몬에만 구현돼 있고 Windows(TSF·IMM32)와 Windows 설정 앱에는 없습니다. 0.5.0 의 「모든 창이 한/영 상태 공유」 다음 단계로, 앱을 처음 볼 때 규칙을 적용합니다(리눅스와 같은 순서).

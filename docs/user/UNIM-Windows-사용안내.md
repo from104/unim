@@ -105,7 +105,7 @@
 **② 억제를 오래 유지하기**
 ①로 학습된 억제는 기본 **4시간 뒤 사라집니다**. 오래 유지하려면:
 - 설정에서 **임시 항목 만료**를 최대 **12시간**으로 올리거나,
-- 파일 `%APPDATA%\unim\typefix-blacklist.yaml`에서 해당 항목의 `status`를 `confirmed`(영구)로 직접 수정.
+- 파일 `%APPDATA%\unim\typefix-blacklist.json`에서 해당 항목의 `status`를 `confirmed`(영구)로 직접 수정.
   *(현재 GUI에는 "영구 확정" 버튼이 없어, 완전 영구화는 이 파일 편집이 필요합니다.)*
 
 **③ 방향만 문제라면 그 방향을 끄기**
@@ -144,7 +144,7 @@
 
 ## 7. 참고
 
-- 설정 파일 위치: **`%APPDATA%\unim\`** (`config.yaml`, `typefix-blacklist.yaml`, `typefix-userdict.yaml`, `hanja-userdict.yaml`) — 편집 시 약 2초 뒤 자동 반영됩니다.
+- 설정 파일 위치: **`%APPDATA%\unim\`** (`config.json`, `typefix-blacklist.json`, `typefix-userdict.json`, `hanja-userdict.json`) — 편집 시 약 2초 뒤 자동 반영됩니다.
 - **앱별 강제 모드**: 설정의 「앱별 강제 모드」 카드에 실행 파일 이름(예 `kakaotalk`, `wezterm`, 대소문자 무시·부분 일치)과 한글/영문을 넣으면, 그 앱을 켜고 처음 입력란에 들어갈 때 그 모드로 시작합니다(규칙을 고치면 그 뒤 새로 켠 앱부터 적용). 「모든 창이 한/영 상태 공유」(기본값)에서는 그 뒤 다른 창에서 바꾼 상태가 다시 따라오므로, 앱마다 따로 두려면 모드 공유 방식을 「앱별 분리」으로 바꾸세요.
 - **명령줄 도구**: 설치 폴더의 **`C:\Program Files\UNIM\unim-cli.exe`** 로 설정 읽기·쓰기(`config show`·`config set`), 사전 관리(`dict`), 한영 변환을 할 수 있습니다. 설치할 때 PATH 에 등록되므로 설치 뒤 새로 연 터미널에서 `unim-cli` 로 바로 실행됩니다. `config set` 으로 바꾼 값은 앱에서 다음에 입력란을 고르거나 키를 칠 때 반영됩니다. 데몬이 있어야 하는 명령(`trigger`·`commit-text`·`daemon`·`voice toggle/start/stop`)은 Windows 에서 지원하지 않습니다. Windows PowerShell 에서 JSON 값을 넣을 때는 큰따옴표 앞에 `\` 를 붙입니다: `unim-cli config set app-rules '[{\"app_pattern\":\"kakaotalk\",\"default_category\":\"Korean\"}]'`
 - **MS Word 등 일부 앱은 "단어 단위"로 조합**됩니다(스마트 확정 단위, 기본값 `winword.exe`·`wmux.exe`). 다른 앱을 이 방식으로 쓰려면 설정의 **단어 모드 앱**에 실행 파일명을 추가하세요(Windows 전용).

@@ -212,18 +212,18 @@ impl SnippetStore {
     }
 
     pub fn load_from_path(path: &Path) -> Self {
-        use crate::atomic_io::{read_toml, YamlRead};
+        use crate::atomic_io::{read_toml, FileRead};
         let mut store = match read_toml::<SnippetFile>(path, "snippets", true) {
-            YamlRead::Missing => Self::default(),
-            YamlRead::Parsed(f) if f.version <= FILE_VERSION => Self::from_file(f),
-            YamlRead::Parsed(_) => {
+            FileRead::Missing => Self::default(),
+            FileRead::Parsed(f) if f.version <= FILE_VERSION => Self::from_file(f),
+            FileRead::Parsed(_) => {
                 crate::unim_log!("ENGINE", "snippets 지원하지 않는 버전 — 읽기 전용(빈 목록)으로 동작");
                 Self {
                     unreadable: true,
                     ..Self::default()
                 }
             }
-            YamlRead::Unreadable => Self {
+            FileRead::Unreadable => Self {
                 unreadable: true,
                 ..Self::default()
             },
@@ -278,10 +278,10 @@ impl SnippetStore {
         if self.unreadable {
             return Err(crate::atomic_io::unreadable_error(path));
         }
-        use crate::atomic_io::{read_toml, YamlRead};
+        use crate::atomic_io::{read_toml, FileRead};
         match read_toml::<SnippetFile>(path, "snippets", false) {
-            YamlRead::Unreadable => return Err(crate::atomic_io::unreadable_error(path)),
-            YamlRead::Parsed(f) if f.version > FILE_VERSION => {
+            FileRead::Unreadable => return Err(crate::atomic_io::unreadable_error(path)),
+            FileRead::Parsed(f) if f.version > FILE_VERSION => {
                 return Err(crate::atomic_io::unreadable_error(path))
             }
             _ => {}

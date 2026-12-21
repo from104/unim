@@ -52,7 +52,7 @@ pub struct UnimTextService {
     /// `ITfSource::UnadviseSink(cookie)` 로 정확히 해제한다. context 가 바뀌면
     /// 먼저 옛 것을 Unadvise 후 새 것을 Advise(누수·이중 advise 방지).
     pub(crate) text_edit_sink: Mutex<Option<(u32, ITfContext)>>,
-    /// 마지막으로 로드한 config.yaml의 mtime. OnSetFocus 시 변경 감지에 사용.
+    /// 마지막으로 로드한 config.json의 mtime. OnSetFocus 시 변경 감지에 사용.
     pub(crate) config_mtime: Mutex<Option<SystemTime>>,
     /// 한자/특수문자/이모지 팝업 IPC 클라이언트 (out-of-process 렌더러로 송신).
     /// 비차단 worker 스레드를 소유. 렌더러 부재 시에도 타이핑 무영향 (§6.2).
@@ -100,7 +100,7 @@ pub struct UnimTextService {
     /// (wezterm)" 인지 "한참 뒤 종료(포커스 이탈)" 인지 구분하는 데 쓴다.
     pub(crate) last_key_instant: Mutex<Option<Instant>>,
 
-    /// 마지막으로 config.yaml 변경을 확인한 시각. 키 입력 경로(OnKeyDown)에서
+    /// 마지막으로 config.json 변경을 확인한 시각. 키 입력 경로(OnKeyDown)에서
     /// 매 키마다 fs::metadata 를 때리지 않도록 스로틀링하는 데 쓴다.
     pub(crate) last_reload_check: Mutex<Option<Instant>>,
     /// `mode_sharing: Global` — 이 인스턴스가 마지막으로 맞춰 본 공유 칸 순번(`mode_sync`).
@@ -113,7 +113,7 @@ pub struct UnimTextService {
     /// 포커스 진입 채택이 규칙을 되돌리지 않는다 — 다른 앱에서 한/영을 바꿔 순번이 오르면 따른다.
     pub(crate) app_rule_seq: std::sync::atomic::AtomicU64,
     /// 사용자 자판 폴더(`~/.config/unim/layouts/`)의 마지막 반영 지문 — 키맵 스튜디오 저장 등
-    /// 폴더 변화를 config.yaml 변경 없이도 엔진 재생성으로 반영하기 위한 것.
+    /// 폴더 변화를 config.json 변경 없이도 엔진 재생성으로 반영하기 위한 것.
     pub(crate) layouts_fingerprint: Mutex<Option<String>>,
     /// 지문을 마지막으로 확인한 시각(1초에 한 번만 본다).
     pub(crate) last_layouts_check: Mutex<Option<Instant>>,
@@ -968,7 +968,7 @@ impl UnimTextService {
         }
     }
 
-    /// config.yaml mtime 을 확인해 변경됐으면 엔진·설정을 조용히 reload 한다.
+    /// config.json mtime 을 확인해 변경됐으면 엔진·설정을 조용히 reload 한다.
     /// 설정 GUI 가 저장하면 포커스 전환 없이도 다음 키 입력 시 즉시 반영된다.
     ///
     /// - `throttle=true`(키 입력 경로): 최근 검사 후 300ms 이내면 디스크 접근 없이 건너뜀.
@@ -988,7 +988,7 @@ impl UnimTextService {
             *last = Some(Instant::now());
         }
 
-        // 상용구 파일 변경 확인 — 설정(config.yaml)과 별개 파일이라 아래 설정 변경 판정에 앞서 본다.
+        // 상용구 파일 변경 확인 — 설정(config.json)과 별개 파일이라 아래 설정 변경 판정에 앞서 본다.
         self.maybe_reload_snippets();
 
         let Some(path) = Config::default_config_path() else {
@@ -1183,7 +1183,7 @@ impl UnimTextService {
     ///   - `Smart` → config `word_mode_apps` 화이트리스트(기본 winword.exe 만, 정확일치)만
     ///     true + `!comp_unsupported`, 그 외 false. wmux(xterm.js/Blink)는 역방향 음절모드
     ///     synth 라우팅(sink_asymmetric)으로 동작 확인돼 제외됨 → 이제 syllable. 목록은
-    ///     config.yaml/CLI 로 확장 가능(코드 릴리스와 분리).
+    ///     config.json/CLI 로 확장 가능(코드 릴리스와 분리).
     ///
     /// 무회귀: 화이트리스트는 정확일치라 wezterm/chrome/notepad 등 비대상 앱은 syllable 유지.
     /// winword 는 보통 comp_unsupported=false 라 `&& !comp_unsupported` 추가에도 바이트 동일.
@@ -2082,7 +2082,7 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         }
         // OnCompositionTerminated 의 "즉시 종료" 판별용 타임스탬프.
         *self.last_key_instant.lock().unwrap() = Some(Instant::now());
-        // 설정 GUI 가 config.yaml 을 저장하면 포커스 전환 없이도 다음 키 입력 시
+        // 설정 GUI 가 config.json 을 저장하면 포커스 전환 없이도 다음 키 입력 시
         // 즉시 반영. 스로틀(300ms) + 조합 중 미룸으로 글자 깨짐·디스크 부담 방지.
         // 반드시 아래 락 취득 전에 호출(내부에서 동일 락을 잡으므로 재진입 데드락 방지).
         self.maybe_reload_config(true);

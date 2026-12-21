@@ -373,7 +373,7 @@ Tentative는 기본 **4시간** 뒤 만료되며(설정으로 1~12시간), 만�
 **2. 영구 억제로 확정하실 수 있습니다**
 
 설정 창의 「억제 단어」 페이지에서 단어를 고르고 [선택 영구 활성]을 누르시면 Confirmed가 되어
-계속 억제됩니다. 목록은 `~/.config/unim/typefix-blacklist.yaml`(Windows는 `%APPDATA%\unim\`)에
+계속 억제됩니다. 목록은 `~/.config/unim/typefix-blacklist.json`(Windows는 `%APPDATA%\unim\`)에
 있으며, 파일을 직접 고치시면 데몬이 알아서 다시 읽습니다.
 
 억제 키는 `(ascii, 방향, 한글자판, 영문자판)` 조합입니다. 같은 키 시퀀스라도 자판이 다르면
@@ -384,7 +384,7 @@ Tentative는 기본 **4시간** 뒤 만료되며(설정으로 1~12시간), 만�
 역방향 교정은 내장 영어 사전을 기준으로 판정하므로, 사전에 없거나 최소 길이보다 짧은
 단어는 그냥 지나갑니다. `git`, `ls`, `cargo`, `kubectl` 같은 명령어가 대표적입니다.
 설정 창의 「자동 교정 사전」 페이지에서 그런 단어를 등록하시면 역방향 판정에서 우선 매칭됩니다.
-저장 위치는 `~/.config/unim/typefix-userdict.yaml`입니다.
+저장 위치는 `~/.config/unim/typefix-userdict.json`입니다.
 
 **4. 판정 기준을 조이실 수 있습니다**
 
