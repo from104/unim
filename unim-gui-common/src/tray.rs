@@ -60,13 +60,13 @@ impl TrayController {
     /// 불러도 panic 하지 않는다. 다만 D-Bus 왕복을 기다리며 **막으므로**, async 코드에서는
     /// [`Self::start_async`] 처럼 블로킹 스레드로 넘겨 부른다.
     pub fn start(&self) {
-        let mut guard = self.handle.lock().unwrap();
+        let mut guard = self.lock_handle();
         self.start_locked(&mut guard);
     }
 
     /// 트레이를 종료한다. 이미 꺼져 있으면 no-op. 막는 호출이다 — [`Self::start`] 참고.
     pub fn stop(&self) {
-        let mut guard = self.handle.lock().unwrap();
+        let mut guard = self.lock_handle();
         self.stop_locked(&mut guard);
     }
 
@@ -99,6 +99,26 @@ impl TrayController {
         }
     }
 
+    /// `handle` 잠금. 앞선 호출이 패닉해 잠금이 오염됐어도 트레이를 영영 잃지 않도록
+    /// 기록만 남기고 안의 값을 그대로 쓴다(`Option<Handle>` 은 어느 시점에 끊겨도 온전하다).
+    fn lock_handle(&self) -> std::sync::MutexGuard<'_, Option<ksni::blocking::Handle<UnimTray>>> {
+        self.handle.lock().unwrap_or_else(|e| {
+            unim_log!("INDICATOR", "[TrayController] 잠금 오염 복구(앞선 호출 패닉)");
+            // 한 번 복구했으면 오염 표시를 지워 다음 호출부터는 평소대로 잠근다.
+            self.handle.clear_poison();
+            e.into_inner()
+        })
+    }
+
+    /// 숨김 요청용 stop: 잠금을 쥔 **뒤에** 숨김 상태를 다시 본다. 그 사이 다른 요청이
+    /// 트레이를 다시 보이라고 했다면(`suppressed == false`) 늦게 도착한 이 stop 은 버린다.
+    fn stop_if_suppressed(&self) {
+        let mut guard = self.lock_handle();
+        if self.suppressed.load(Ordering::SeqCst) {
+            self.stop_locked(&mut guard);
+        }
+    }
+
     fn stop_locked(&self, guard: &mut Option<ksni::blocking::Handle<UnimTray>>) {
         if let Some(h) = guard.take() {
             // 옛 연결이 실제로 닫힐 때까지 기다린다. 기다리지 않으면 곧이은 start() 의
@@ -121,7 +141,7 @@ impl TrayController {
     pub fn spawn_stop(self: &Arc<Self>) {
         self.suppressed.store(true, Ordering::SeqCst);
         let me = self.clone();
-        let _ = thread::spawn(move || me.stop()).join();
+        let _ = thread::spawn(move || me.stop_if_suppressed()).join();
     }
 
     /// [`Self::spawn_start`] 의 async 판. 막는 일은 tokio 블로킹 스레드에서 해서,
@@ -129,14 +149,14 @@ impl TrayController {
     pub async fn start_async(self: &Arc<Self>) {
         self.suppressed.store(false, Ordering::SeqCst);
         let me = self.clone();
-        let _ = tokio::task::spawn_blocking(move || me.start()).await;
+        log_join(tokio::task::spawn_blocking(move || me.start()).await);
     }
 
     /// [`Self::spawn_stop`] 의 async 판.
     pub async fn stop_async(self: &Arc<Self>) {
         self.suppressed.store(true, Ordering::SeqCst);
         let me = self.clone();
-        let _ = tokio::task::spawn_blocking(move || me.stop()).await;
+        log_join(tokio::task::spawn_blocking(move || me.stop_if_suppressed()).await);
     }
 
     /// 패널(StatusNotifierWatcher)이 떠 있는데 트레이가 거기 등록돼 있지 않으면
@@ -154,7 +174,7 @@ impl TrayController {
     /// ksni 0.3.5 는 다시 등록하면서도 `watcher_online` 을 부르지 않아 `offline` 이 남고,
     /// 그러면 여기서 멀쩡한 트레이를 한 번 더 띄운다. 깜빡임 한 번으로 끝난다.
     pub fn ensure_registered(&self) {
-        let mut guard = self.handle.lock().unwrap();
+        let mut guard = self.lock_handle();
         if self.suppressed.load(Ordering::SeqCst) {
             return;
         }
@@ -169,19 +189,21 @@ impl TrayController {
         self.start_locked(&mut guard);
     }
 
-    /// [`Self::ensure_registered`] 의 async 판.
+    /// [`Self::ensure_registered`] 의 async 판. 기다리는 쪽이 취소돼도 이미 넘긴 블로킹
+    /// 작업은 끝까지 돈다(숨김 상태는 잠금 안에서 다시 보므로 숨긴 트레이를 되살리지는 않는다).
     pub async fn ensure_registered_async(self: &Arc<Self>) {
         let me = self.clone();
-        let _ = tokio::task::spawn_blocking(move || me.ensure_registered()).await;
+        log_join(tokio::task::spawn_blocking(move || me.ensure_registered()).await);
     }
 
     pub fn is_running(&self) -> bool {
-        self.handle.lock().unwrap().is_some()
+        self.lock_handle().is_some()
     }
 
     /// 트레이 아이콘 업데이트 요청.
     pub fn update(&self) {
-        if let Ok(guard) = self.handle.lock() {
+        {
+            let guard = self.lock_handle();
             if let Some(h) = guard.as_ref() {
                 h.update(|_| {});
             }
@@ -207,6 +229,13 @@ impl TrayController {
                 }
             }
         });
+    }
+}
+
+/// 블로킹 스레드에서 돈 트레이 작업이 패닉했으면 기록한다(조용히 묻히지 않게).
+fn log_join(r: Result<(), tokio::task::JoinError>) {
+    if let Err(e) = r {
+        unim_log!("INDICATOR", "[TrayController] 트레이 작업 실패: {}", e);
     }
 }
 
