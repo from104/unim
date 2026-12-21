@@ -108,7 +108,10 @@ impl HangulInputContext {
             // HangulComposer3Bul이 moachigi.bidirectional_combine 옵션으로 처리.
             "3bul" | "moachigi_3bul" | "anmatae" => {
                 let composer = HangulComposer3Bul::new_with_profile(profile)?;
-                Ok(Self {
+                // 홀로 쌍자음 풀어쓰기 대상: 최종 조합 맵(설정의 active_rule_sets 반영 뒤)에서 구한다.
+                let unpack_targets =
+                    crate::keystroke::profile::vowel_pull_targets(composer.get_combined_jamo());
+                let mut ctx = Self {
                     composer: Box::new(composer),
                     preedit: String::new(),
                     committed: String::new(),
@@ -118,7 +121,17 @@ impl HangulInputContext {
                     word_buffer: String::new(),
                     word_keys: Vec::new(),
                     pull: VowelPull::default(),
-                })
+                };
+                if profile.unpack_lone_double_default() && unpack_targets.is_empty() {
+                    unim_log!(
+                        "CONTEXT",
+                        "WARNING: layout profile '{}': unpack_lone_double_on_space is on but no active rule \
+                         makes a double initial → ignored",
+                        profile.name
+                    );
+                }
+                ctx.set_unpack_lone_double_spec(unpack_targets, profile.unpack_lone_double_default());
+                Ok(ctx)
             }
             // "2bul" 또는 영문 계열(qwerty/dvorak/...): 한글 조합 경로는 2벌식 기반.
             _ => {
@@ -133,7 +146,9 @@ impl HangulInputContext {
                 if profile.vowel_pull_enabled() && targets.is_empty() {
                     unim_log!("CONTEXT", "vowel_pull: 대상 쌍초성 규칙 없음 → 끌어오기 끔");
                 }
-                Ok(Self {
+                let unpack_targets =
+                    crate::keystroke::profile::vowel_pull_targets(composer.get_combined_jamo());
+                let mut ctx = Self {
                     composer: Box::new(composer),
                     preedit: String::new(),
                     committed: String::new(),
@@ -143,7 +158,17 @@ impl HangulInputContext {
                     word_buffer: String::new(),
                     word_keys: Vec::new(),
                     pull: VowelPull::new(targets),
-                })
+                };
+                if profile.unpack_lone_double_default() && unpack_targets.is_empty() {
+                    unim_log!(
+                        "CONTEXT",
+                        "WARNING: layout profile '{}': unpack_lone_double_on_space is on but no active rule \
+                         makes a double initial → ignored",
+                        profile.name
+                    );
+                }
+                ctx.set_unpack_lone_double_spec(unpack_targets, profile.unpack_lone_double_default());
+                Ok(ctx)
             }
         }
     }
@@ -443,7 +468,6 @@ impl HangulInputContext {
     pub fn commit(&mut self) -> Option<char> {
         self.chord_input_order.clear();
         self.pull.reset_run();
-        self.pull_note_boundary();
         // 화면에 보이던 조합 글자. 완성 음절이 못 되는 자모열(예: 두벌식 "ㅋㅋ")은
         // `force_compose_korean` 이 글자 하나(또는 아무것도) 돌려줘 나머지를 잃으므로,
         // 두 글자 이상 보이던 조합은 그 문자열을 그대로 확정한다.
@@ -459,10 +483,17 @@ impl HangulInputContext {
             // 진행 중 음절을 word_buffer 에 합치고, 단어 전체를 일괄 확정.
             self.word_buffer.push_str(&text);
             let last = self.word_buffer.chars().last();
+            // 실제로 글을 확정했을 때만 "낱말 안 글자 있음". 확정할 것이 없는 flush 는 상태를 건드리지 않는다.
+            if last.is_some() {
+                self.pull_note_text();
+            }
             self.committed.push_str(&self.word_buffer);
             self.word_buffer.clear();
             self.word_keys.clear();
             return last;
+        }
+        if !text.is_empty() {
+            self.pull_note_text();
         }
         self.committed.push_str(&text);
         last
@@ -483,10 +514,12 @@ impl HangulInputContext {
     }
 
     /// 입력 컨텍스트를 완전히 초기화합니다.
+    ///
+    /// 낱말 경계는 건드리지 않는다. 확정 없이 조합만 버리는 경로(한자·특수문자 선택, flush 뒤 정리)가
+    /// 부르므로, 경계는 엔진이 경계 키·리셋·칸 용도 변경에서 따로 알린다(`note_word_boundary`).
     pub fn clear(&mut self) {
         self.chord_input_order.clear();
         self.pull.reset_run();
-        self.pull_note_boundary();
         self.composer.force_compose_korean();
         self.preedit.clear();
         self.committed.clear();

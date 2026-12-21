@@ -587,6 +587,10 @@ pub fn process_after_key(
                     }
                     (String::new(), full_word)
                 } else {
+                    // reset 이 지운 "낱말 안 앞 글자 있음" 표시를 되살린다(engine_worker.rs 미러).
+                    if !fix.commit_text.is_empty() {
+                        engine.note_text_committed();
+                    }
                     for (k, m) in &fix.replay_keys {
                         engine.press_key(*k, *m, config);
                     }
@@ -648,6 +652,10 @@ pub fn process_after_key(
                 engine.reset();
                 engine.set_input_category(current_cat);
                 engine.set_word_mode(config.engine.korean.commit_unit == unim::config::CommitUnit::Word);
+                // reset 이 지운 "낱말 안 앞 글자 있음" 표시를 되살린다(engine_worker.rs 미러).
+                if !fix.commit_text.is_empty() {
+                    engine.note_text_committed();
+                }
 
                 let committed = fix
                     .delete_chars

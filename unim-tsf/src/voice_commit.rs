@@ -156,6 +156,8 @@ pub fn handle_commit(env: &CommitEnv<'_>, id: u64, text: &str) {
         }
     }
 
+    // 받아쓴 글(위에서 비어 있지 않음을 확인)이 낱말 안 앞 글자가 된다(홀로 쌍초성 풀어쓰기 판정).
+    env.engine.lock().unwrap().note_text_committed();
     insert_with_retry(env, id, &context, text);
 }
 

@@ -223,6 +223,7 @@ export component StudioWindow inherits Window {
     in-out property <string> b-desc-en;
     in-out property <string> b-tags;
     in-out property <bool> b-moachigi;
+    in-out property <bool> b-unpack-lone;
 
     // ── 자판 탭 ──
     in property <[KeyCap]> keys;
@@ -308,6 +309,7 @@ export component StudioWindow inherits Window {
     callback basic-edited(string, string);
     callback basic-lang(int);
     callback basic-moachigi(bool);
+    callback basic-unpack-lone(bool);
     callback key-activated(int, int);
     callback key-move(int, int);
     callback combo-add(int);
@@ -555,6 +557,12 @@ export component StudioWindow inherits Window {
                                 hint: @tr("켜면 schema_version=3 으로 저장됩니다");
                                 checked <=> root.b-moachigi;
                                 toggled(v) => { root.basic-moachigi(v); }
+                            }
+                            LabeledSwitch {
+                                label: @tr("홀로 쌍자음 풀어쓰기 기본값");
+                                hint: @tr("켜면 연타한 쌍초성 하나만 조합 중일 때 Space 가 낱자음 둘로 확정합니다. 사용자 설정이 ‘자판 설정을 따름’일 때 적용되며 schema_version=4 로 저장됩니다");
+                                checked <=> root.b-unpack-lone;
+                                toggled(v) => { root.basic-unpack-lone(v); }
                             }
                         }
                     }

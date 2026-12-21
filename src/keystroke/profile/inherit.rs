@@ -18,7 +18,7 @@
 
 use std::fmt;
 
-use super::builder::{build_combined_jamo_map, vowel_pull_targets};
+use super::builder::{build_combined_jamo_map, unpack_lone_double_targets, vowel_pull_targets};
 use super::registry::ProfileRegistry;
 use super::schema::{KeyLayout, LayoutMetadata, LayoutProfile, LayoutRows};
 
@@ -113,6 +113,22 @@ pub fn vowel_pull_problem(p: &LayoutProfile) -> Option<String> {
     })
 }
 
+/// 홀로 쌍자음 풀어쓰기를 켠 자판인데 활성 조합에 대상(`X+X=XX` 된소리 쌍초성)이 없으면 그 사유.
+///
+/// `supports_vowel_pull` 과 무관하게 계산한다(세벌식 포함). 상속 해석은 값을 바꾸지 않는다.
+/// 활성 규칙 세트는 사용자 설정이 상속 해석 **뒤에** 덮어쓰므로, 엔진이 최종 조합 맵으로 대상을
+/// 구해 비어 있으면 풀어쓰기만 끄고(`new_with_profile`), 키맵 스튜디오는 저장 전에 알린다.
+pub fn unpack_lone_double_problem(p: &LayoutProfile) -> Option<String> {
+    if !p.unpack_lone_double_default() {
+        return None;
+    }
+    unpack_lone_double_targets(p).is_empty().then(|| {
+        "unpack_lone_double_on_space is on but no active rule makes a double initial \
+         (ㄱ+ㄱ=ㄲ, ㄷ+ㄷ=ㄸ, ㅂ+ㅂ=ㅃ, ㅅ+ㅅ=ㅆ, ㅈ+ㅈ=ㅉ)"
+            .to_string()
+    })
+}
+
 fn resolve_with_chain(
     profile: &LayoutProfile,
     registry: &ProfileRegistry,
@@ -171,6 +187,9 @@ fn merge(base: LayoutProfile, child: LayoutProfile) -> LayoutProfile {
         moachigi: child.moachigi.or(base.moachigi),
         // v4 필드: 자식이 적었으면 자식 값(false 포함), 아니면 base.
         supports_vowel_pull: child.supports_vowel_pull.or(base.supports_vowel_pull),
+        unpack_lone_double_on_space: child
+            .unpack_lone_double_on_space
+            .or(base.unpack_lone_double_on_space),
         key_meta: match (base.key_meta, child.key_meta) {
             (None, None) => None,
             (Some(b), None) => Some(b),
@@ -677,6 +696,54 @@ mod tests {
         let p = resolve(&unset, &reg_builtin_only()).unwrap();
         assert!(p.vowel_pull_enabled());
         assert_eq!(p.schema_version, 4);
+    }
+
+    #[test]
+    fn unpack_lone_double_inherits_child_value_wins() {
+        let parse = |inherits: &str, field: &str| {
+            parse_profile_str(&format!(
+                r#"{{"schema_version":4,"language":"korean","name":"x","type":"3bul",
+                    "inherits":"{inherits}","layout":{{"upper":{{}},"lower":{{}}}}{field}}}"#
+            ))
+            .unwrap()
+        };
+        let reg = reg_builtin_only();
+        // 적지 않으면 base(3bul_noshift 의 명시 false)를 따른다.
+        let p = resolve(&parse("ko_3bul_noshift", ""), &reg).unwrap();
+        assert_eq!(p.unpack_lone_double_on_space, Some(false));
+        // 자식 값이 이긴다.
+        let on = parse("ko_3bul_noshift", r#","unpack_lone_double_on_space":true"#);
+        let p = resolve(&on, &reg).unwrap();
+        assert_eq!(p.unpack_lone_double_on_space, Some(true));
+        assert_eq!(p.schema_version, 4);
+        // base 가 값을 적지 않은 자판(ko_3bul390, schema 2)에서는 그대로 None → false.
+        let p = resolve(&parse("ko_3bul390", ""), &reg).unwrap();
+        assert_eq!(p.unpack_lone_double_on_space, None);
+        assert!(!p.unpack_lone_double_default());
+    }
+
+    #[test]
+    fn unpack_lone_double_without_targets_is_reported_not_rejected_or_rewritten() {
+        let child = parse_profile_str(
+            r#"{"schema_version":4,"language":"korean","name":"x","type":"2bul",
+                "inherits":"ko_2bulstd","layout":{"upper":{},"lower":{}},
+                "unpack_lone_double_on_space":true}"#,
+        )
+        .unwrap();
+        // 대상이 없다는 사실은 알리되, 상속 해석은 값을 바꾸지 않는다(활성 규칙 세트는 사용자 설정이
+        // 해석 뒤에 덮어쓰므로 여기서 값을 끄면 안 된다. 엔진이 최종 조합 맵으로 정한다).
+        assert!(unpack_lone_double_problem(&child).is_some());
+        let p = resolve(&child, &reg_builtin_only()).unwrap();
+        assert_eq!(p.unpack_lone_double_on_space, Some(true));
+        assert!(unpack_lone_double_problem(&p).is_some());
+        // 꺼 둔 값에는 문제가 없다.
+        let off = parse_profile_str(
+            r#"{"schema_version":4,"language":"korean","name":"x","type":"2bul",
+                "inherits":"ko_2bulstd","layout":{"upper":{},"lower":{}},
+                "unpack_lone_double_on_space":false}"#,
+        )
+        .unwrap();
+        assert!(unpack_lone_double_problem(&off).is_none());
     }
 
     // ── 테스트 유틸 ─────────────────────────────────────────────

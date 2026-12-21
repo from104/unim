@@ -3,7 +3,7 @@
 > 이 문서는 자판을 직접 만들거나 기존 자판의 옵션을 켜고 끄려는 사용자를 위한 안내입니다. 코드 내부 동작이 궁금하면 [LAYOUT_PROFILE_V2.md](../../archive/plans/LAYOUT_PROFILE_V2.md)를 참고하세요.
 
 대상 UNIM 버전: 0.2.0 이후
-지원 스키마: `schema_version: 1` (간단), `schema_version: 2` (키별 메타데이터 사용)
+지원 스키마: `schema_version: 1` (간단), `schema_version: 2` (키별 메타데이터 사용), `schema_version: 4` (홀로 쌍자음 풀어쓰기 등, §8.2)
 
 ---
 
@@ -436,6 +436,30 @@ unim-cli config set korean-active-rule-sets default
 
 → 결과: `/` 키는 두 속성 모두 적용 (`vowel_combine_head: true` + `context_alt: {...}`).
 
+### 8.2 홀로 쌍자음 풀어쓰기 — `unpack_lone_double_on_space` (v4)
+
+같은 자음을 연타해 만든 쌍초성 하나만 조합 중일 때 Space 를 치면 쌍자음 대신 낱자음 둘을 확정한다. `ㄱ`,`ㄱ`,Space 는 `ㄲ ` 이 아니라 `ㄱㄱ ` 이 된다. 세벌식과 두벌식 순아래 모두에서 쓴다.
+
+자판 JSON 에 불리언 필드를 적는다. 이 필드는 `schema_version` 4 이상에서만 쓸 수 있다.
+
+```json
+{
+  "schema_version": 4,
+  "language": "korean",
+  "name": "my_3bul390_unpack",
+  "type": "3bul",
+  "inherits": "ko_3bul390",
+  "unpack_lone_double_on_space": true,
+  "layout": { "upper": {}, "lower": {} }
+}
+```
+
+- 적지 않으면 `false` 이고 상속하면 부모 값을 따른다. 자식이 `false` 를 적으면 부모의 `true` 를 끈다.
+- 활성 조합에 `ㄱ+ㄱ=ㄲ` 처럼 같은 자음의 쌍초성 규칙이 없으면 `true` 라도 무시된다(로그에 경고). 안마태처럼 서로 다른 자음끼리 쌍자음을 만드는 자판이 그렇다.
+- 자판 값은 기본값일 뿐이다. 사용자가 설정 앱(자판 페이지), `unim-cli config set korean-unpack-lone-double layout|on|off`, 설정 파일 `engine.korean.unpack_lone_double` 로 `켬`·`끔`을 고르면 그 값이 이긴다. 기본 `layout` 은 자판 값을 따른다.
+- 모음이 붙은 글자(까), 종성 쌍자음(갂), 앞 글자 뒤의 쌍자음(가ㄲ), Shift 로 한 번에 친 쌍자음, Enter·포커스 이탈로 확정하는 경우는 그대로 쌍자음이다.
+- 내장 자판은 모두 꺼짐이 기본이다.
+
 ---
 
 ## 9. 빌트인 자판 사례
@@ -462,6 +486,7 @@ rule_sets:
 ### 9.3 ko_3bul_noshift / ko_3bul_qwerty
 
 세벌식의 다른 변종. `key_meta`를 안 써서 모든 ㅗ가 결합 가능한 느슨한 모드로 동작합니다.
+`ko_3bul_noshift` 는 §8.2 의 `unpack_lone_double_on_space` 를 `false` 로 명시하므로 `schema_version` 4 이다.
 
 ---
 

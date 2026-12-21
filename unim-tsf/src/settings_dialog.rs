@@ -26,7 +26,7 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 use unim::config::{
     CommitUnit, Config, HanjaOutputFormat, InputCategory, ModeSharingMode, NotifyCorner,
-    NotifyLanguage, NOTIFY_DURATION_MAX, NOTIFY_DURATION_MIN, NOTIFY_EVENT_NAMES,
+    NotifyLanguage, UnpackLoneDouble, NOTIFY_DURATION_MAX, NOTIFY_DURATION_MIN, NOTIFY_EVENT_NAMES,
     ENGLISH_LAYOUT_BUILTINS, KOREAN_LAYOUT_BUILTINS,
     AUTO_TYPEFIX_ENG_MIN_LENGTH_MAX, AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN,
     AUTO_TYPEFIX_KOR_THRESHOLD_MAX, AUTO_TYPEFIX_KOR_THRESHOLD_MIN,
@@ -77,7 +77,7 @@ const ID_CHK_BIDIR_COMBINE: u32 = 5001;
 const ID_TRK_CHORD_MS: u32 = 5002;
 const ID_LBL_CHORD_MS: u32 = 5003;
 const ID_CHK_VOWEL_PULL_STRETCH_CANCEL: u32 = 5004;
-const ID_CHK_VOWEL_PULL_UNPACK_LONE: u32 = 5005;
+const ID_CMB_UNPACK_LONE_DOUBLE: u32 = 5005;
 
 const ID_EDT_TOGGLE_KEYS: u32 = 5010;
 const ID_EDT_HANJA_KEYS: u32 = 5011;
@@ -767,11 +767,19 @@ unsafe fn build_page_general_rest(page: HWND, config: &Config, mut y: i32) {
     create_static(page, "[ 모아치기 · 끌어오기 ]", lm, y, 200, row_h);
     // 페이지에 스크롤이 없어 끌어오기(두벌식 순아래 전용, 모아치기와 배타) 체크박스는
     // 오른쪽 절반에 둔다(높이 그대로). 이 예비 설정창은 자판별로 숨기지 못해 이름에
-    // "(순아래)" 를 붙인다. 홀로 쌍자음 풀어쓰기는 제목 줄, 늘여쓰기 되돌리기는 그 아래 줄.
+    // "(순아래)" 를 붙인다. 홀로 쌍자음 풀어쓰기(자판 따름/켬/끔)는 제목 줄, 늘여쓰기 되돌리기는
+    // 그 아래 줄. 풀어쓰기는 쌍초성 규칙이 있는 모든 자판(세벌식 포함)에서 의미가 있다.
     let half_w = (full_w - 10) / 2;
-    create_checkbox(page, "쌍자음 풀어쓰기 (순아래)", ID_CHK_VOWEL_PULL_UNPACK_LONE,
-        lm + 10 + half_w, y, half_w, row_h, config.engine.korean.vowel_pull.unpack_lone_on_space);
-    y += row_h + 2;
+    let ul_lbl_w = 118i32;
+    create_static(page, "쌍자음 풀어쓰기:", lm + 10 + half_w, y, ul_lbl_w, row_h);
+    let ul_items: &[&str] = &["자판 따름", "켬", "끔"];
+    let ul_sel = UnpackLoneDouble::all().iter()
+        .position(|&m| m == config.engine.korean.unpack_lone_double)
+        .unwrap_or(0);
+    create_combobox(page, ID_CMB_UNPACK_LONE_DOUBLE, lm + 10 + half_w + ul_lbl_w + 2, y,
+        half_w - ul_lbl_w - 2, 120, ul_items, ul_sel);
+    // 콤보박스 줄은 다른 콤보와 같은 간격(row_h + gap)을 둔다.
+    y += row_h + gap;
 
     let bidir = config.engine.korean.bidirectional_combine.unwrap_or(false);
     create_checkbox(page, "양방향 조합 (모아치기)", ID_CHK_BIDIR_COMBINE,
@@ -1459,8 +1467,12 @@ unsafe fn collect_general(state: &mut DlgState) {
     if let Some(h) = get_ctrl(pg, ID_CHK_VOWEL_PULL_STRETCH_CANCEL) {
         state.config.engine.korean.vowel_pull.stretch_cancel = checkbox_checked(h);
     }
-    if let Some(h) = get_ctrl(pg, ID_CHK_VOWEL_PULL_UNPACK_LONE) {
-        state.config.engine.korean.vowel_pull.unpack_lone_on_space = checkbox_checked(h);
+    if let Some(h) = get_ctrl(pg, ID_CMB_UNPACK_LONE_DOUBLE) {
+        let idx = combobox_get_sel(h);
+        let all = UnpackLoneDouble::all();
+        if idx < all.len() {
+            state.config.engine.korean.unpack_lone_double = all[idx];
+        }
     }
 
     // 시작 입력 모드

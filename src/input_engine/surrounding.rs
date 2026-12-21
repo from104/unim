@@ -87,6 +87,9 @@ impl InputEngine {
                 self.update_status_file();
             }
         }
+        // 칸 용도가 바뀌면 낱말은 끊긴다. 비밀번호·PIN 칸의 입력 흔적이 일반 칸으로 넘어가지 않고,
+        // 위 flush 가 올린 표시도 남지 않는다(홀로 쌍초성 풀어쓰기의 "앞 글자 없음" 판정).
+        self.korean_context.note_word_boundary();
     }
 
     /// 현재 content purpose를 반환합니다.

@@ -25,7 +25,7 @@ use slint::{Model, ModelRc, SharedString, StandardListViewItem, VecModel};
 use unim::config::{
     english_layout_display_name, normalize_korean_layout_name,
     AppRule, AutoTypeFixConfig, CommitUnit, Config, HanjaOutputFormat, InputCategory,
-    ModeSharingMode, NotifyConfig, NotifyCorner, NotifyLanguage, NOTIFY_DURATION_MAX,
+    ModeSharingMode, NotifyConfig, NotifyCorner, NotifyLanguage, UnpackLoneDouble, NOTIFY_DURATION_MAX,
     NOTIFY_DURATION_MIN,
     ENGLISH_LAYOUT_BUILTINS, KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT,
     AUTO_TYPEFIX_ENG_MIN_LENGTH_MAX, AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN,
@@ -861,7 +861,14 @@ fn push_moachigi_to_ui(ui: &SettingsWindow, cfg: &Config, profile: Option<&Layou
             && unim::input_engine::vowel_pull_active_for(cfg),
     );
     ui.set_vowel_pull_stretch_cancel(cfg.engine.korean.vowel_pull.stretch_cancel);
-    ui.set_vowel_pull_unpack_lone_on_space(cfg.engine.korean.vowel_pull.unpack_lone_on_space);
+    // 홀로 쌍자음 풀어쓰기 — 끌어오기와 무관하게 활성 조합에 X+X=쌍초성 규칙이 있을 때 노출.
+    ui.set_unpack_lone_supported(unim::input_engine::unpack_lone_double_available_for(cfg));
+    ui.set_unpack_lone_index(
+        UnpackLoneDouble::all()
+            .iter()
+            .position(|m| *m == cfg.engine.korean.unpack_lone_double)
+            .unwrap_or(0) as i32,
+    );
 }
 
 /// 선택된 한글 자판이 '세벌식 순아래'인지 — 접근성 추천 배지 노출 판정.
@@ -1006,7 +1013,7 @@ fn merge_field<T: Clone + std::fmt::Debug>(dst: &mut T, baseline: Option<&T>, ui
 ///   engine.{default_category, mode_sharing, toggle_keys, hanja_keys, app_rules,
 ///           toggle_announce_beep, auto_typefix, auto_english, notify},
 ///   engine.korean.{layout, active_rule_sets, layout_rule_sets, bidirectional_combine,
-///                  chord_window_ms, vowel_pull.stretch_cancel, vowel_pull.unpack_lone_on_space, commit_unit, hanja_output_format, word_mode_apps},
+///                  chord_window_ms, vowel_pull.stretch_cancel, unpack_lone_double, commit_unit, hanja_output_format, word_mode_apps},
 ///   engine.english.layout.
 /// `ignore_key_repeat` 는 양 플랫폼 UI-소유(Windows·Linux 모두 설정에 노출)라 UI 값으로
 ///   덮어쓴다 — Linux 는 데몬 repeat 게이트가 이 값을 집행한다.
@@ -1059,9 +1066,9 @@ fn merge_ui_owned(disk: &mut Config, ui: &Config) {
         &u.korean.vowel_pull.stretch_cancel,
     );
     merge_field(
-        &mut d.korean.vowel_pull.unpack_lone_on_space,
-        bk.map(|k| &k.vowel_pull.unpack_lone_on_space),
-        &u.korean.vowel_pull.unpack_lone_on_space,
+        &mut d.korean.unpack_lone_double,
+        bk.map(|k| &k.unpack_lone_double),
+        &u.korean.unpack_lone_double,
     );
     merge_field(
         &mut d.korean.chord_window_ms,
@@ -1701,6 +1708,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .unwrap_or(0) as i32,
         );
 
+        // 홀로 쌍자음 풀어쓰기 (자판 설정을 따름/켬/끔) — UnpackLoneDouble::all() 순서 = 콤보 인덱스.
+        {
+            let tr = ui.global::<Tr>();
+            ui.set_unpack_lone_options(string_model(vec![
+                tr.get_unpack_follow_layout(),
+                tr.get_unpack_on(),
+                tr.get_unpack_off(),
+            ]));
+        }
+
         // 한자 출력 형식 (漢字/한글(한자)/한자(한글)) — HanjaOutputFormat::all() 순서 = 콤보 인덱스.
         ui.set_hanja_output_format_options(string_model(
             HanjaOutputFormat::all()
@@ -1829,6 +1846,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let cu_idx = (ui.get_commit_unit_index().max(0) as usize).min(cu_all.len() - 1);
             e.korean.commit_unit = cu_all[cu_idx];
 
+            // 홀로 쌍자음 풀어쓰기 — 콤보 인덱스 = UnpackLoneDouble::all() 순서.
+            let ul_all = UnpackLoneDouble::all();
+            let ul_idx = (ui.get_unpack_lone_index().max(0) as usize).min(ul_all.len() - 1);
+            e.korean.unpack_lone_double = ul_all[ul_idx];
+
             // 한자 출력 형식 (漢字/한글(한자)/한자(한글)) — 콤보 인덱스 = HanjaOutputFormat::all() 순서.
             let hof_all = HanjaOutputFormat::all();
             let hof_idx = (ui.get_hanja_output_format_index().max(0) as usize).min(hof_all.len() - 1);
@@ -1950,6 +1972,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             persist_and_report(&ui, &cfg, "rule_set_toggled", tr.get_applied());
             // 끌어오기 대상은 활성 규칙 세트에 달려 있다.
             ui.set_vowel_pull_supported(unim::input_engine::vowel_pull_active_for(&cfg));
+            ui.set_unpack_lone_supported(unim::input_engine::unpack_lone_double_available_for(&cfg));
             item.active = on;
             rule_model.set_row_data(idx as usize, item);
         });
@@ -2159,24 +2182,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 &ui,
                 &cfg,
                 "korean_vowel_pull_stretch_cancel",
-                tr.get_applied(),
-            );
-        });
-    }
-
-    // ── 홀로 쌍자음 풀어쓰기 스위치 → vowel_pull.unpack_lone_on_space ──
-    {
-        let ui_weak = ui.as_weak();
-        let config = config.clone();
-        ui.on_vowel_pull_unpack_lone_on_space_toggled(move |v| {
-            let ui = ui_weak.unwrap();
-            let tr = ui.global::<Tr>();
-            let mut cfg = config.borrow_mut();
-            cfg.engine.korean.vowel_pull.unpack_lone_on_space = v;
-            persist_and_report(
-                &ui,
-                &cfg,
-                "korean_vowel_pull_unpack_lone_on_space",
                 tr.get_applied(),
             );
         });

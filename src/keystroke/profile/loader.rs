@@ -215,6 +215,13 @@ pub fn parse_profile_str(json: &str) -> Result<LayoutProfile, LoadError> {
             min_version: 4,
         });
     }
+    if raw.unpack_lone_double_on_space.is_some() && raw.schema_version.unwrap_or(1) < 4 {
+        return Err(LoadError::FieldNeedsVersion {
+            profile_name: raw.name.clone(),
+            field: "unpack_lone_double_on_space",
+            min_version: 4,
+        });
+    }
     if raw.is_v3() {
         Ok(LayoutProfile::from_raw_v3(raw))
     } else {
@@ -480,12 +487,14 @@ mod tests {
         assert!(profile.moachigi.is_none());
     }
 
-    /// R3c: ko_3bul_noshift 로드 → v1/v2 경로.
+    /// R3c: ko_3bul_noshift 로드 → v4 경로(홀로 쌍자음 풀어쓰기 필드 때문에 올림), moachigi·끌어오기 없음.
     #[test]
-    fn r3c_ko_3bul_noshift_is_v1_path() {
+    fn r3c_ko_3bul_noshift_is_v4_path_without_moachigi() {
         let profile = load_builtin_profile("ko_3bul_noshift").unwrap();
-        assert!(matches!(profile.schema_version, 1 | 2));
+        assert_eq!(profile.schema_version, 4);
         assert!(profile.moachigi.is_none());
+        assert!(profile.supports_vowel_pull.is_none());
+        assert_eq!(profile.unpack_lone_double_on_space, Some(false));
     }
 
     /// ko_3bul_anmatae: 내장 안마태 로드 → v3, supports_moachigi=true, moachigi capability 마커.
@@ -670,6 +679,31 @@ mod tests {
                 "{off}"
             );
         }
+    }
+
+    #[test]
+    fn unpack_lone_double_needs_schema_v4() {
+        for v in ["", r#""schema_version":1,"#, r#""schema_version":2,"#, r#""schema_version":3,"#] {
+            let json = format!(
+                r#"{{{v}"language":"korean","name":"x","type":"3bul","layout":{{"upper":{{}},"lower":{{}}}},
+                    "combinations":{{"cho":[],"jung":[],"jong":[]}},"unpack_lone_double_on_space":true}}"#
+            );
+            assert!(
+                matches!(parse_profile_str(&json), Err(LoadError::FieldNeedsVersion { .. })),
+                "{json}"
+            );
+            let off = json.replace("\"unpack_lone_double_on_space\":true", "\"unpack_lone_double_on_space\":false");
+            assert!(
+                matches!(parse_profile_str(&off), Err(LoadError::FieldNeedsVersion { .. })),
+                "{off}"
+            );
+        }
+        let ok = r#"{"schema_version":4,"language":"korean","name":"x","type":"3bul",
+            "layout":{"upper":{},"lower":{}},"combinations":{"cho":[],"jung":[],"jong":[]},
+            "unpack_lone_double_on_space":true}"#;
+        let p = parse_profile_str(ok).unwrap();
+        assert_eq!(p.unpack_lone_double_on_space, Some(true));
+        assert!(p.unpack_lone_double_default());
     }
 
     /// v4 는 v3 경로(`from_raw_v3`)로 정규화된다 — 모아치기 표시가 v4 에서도 살아 있어야 한다.

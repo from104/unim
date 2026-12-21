@@ -8,7 +8,7 @@ use std::process;
 use unim::config::{
     english_layout_display_name, korean_layout_display_name, normalize_english_layout_name,
     normalize_korean_layout_name, CommitUnit, Config as UnimConfig, HanjaOutputFormat,
-    InputCategory, KoreanConfig, ModeSharingMode, NotifyCorner, NotifyLanguage,
+    InputCategory, KoreanConfig, ModeSharingMode, NotifyCorner, NotifyLanguage, UnpackLoneDouble,
     AUTO_TYPEFIX_ENG_MIN_LENGTH_MAX, AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN,
     AUTO_TYPEFIX_KOR_THRESHOLD_MAX, AUTO_TYPEFIX_KOR_THRESHOLD_MIN,
     AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MAX, AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MIN,
@@ -837,12 +837,12 @@ enum ConfigKey {
         help = h("help_ck_korean_vowel_pull_stretch_cancel")
     )]
     KoreanVowelPullStretchCancel,
-    /// 홀로 연타 쌍초성 + Space → 낱자음 둘로 확정 (true, false). supports_vowel_pull 자판 전용.
+    /// 홀로 연타 쌍초성 + Space → 낱자음 둘로 확정 (layout, on, off). 쌍초성 규칙이 있는 자판 전용.
     #[value(
-        name = "korean-vowel-pull-unpack-lone-on-space",
-        help = h("help_ck_korean_vowel_pull_unpack_lone_on_space")
+        name = "korean-unpack-lone-double",
+        help = h("help_ck_korean_unpack_lone_double")
     )]
-    KoreanVowelPullUnpackLoneOnSpace,
+    KoreanUnpackLoneDouble,
     /// 조합 확정 단위 (syllable, word, smart). 단어 단위는 터미널·XIM 비대상, 스마트는 word-mode-apps 목록 앱만 단어 조합.
     #[value(name = "commit-unit", help = h("help_ck_commit_unit"))]
     CommitUnit,
@@ -1356,9 +1356,10 @@ fn config_show() {
         "  korean-vowel-pull-stretch-cancel: {}",
         config.engine.korean.vowel_pull.stretch_cancel
     );
+    println!("-- 쌍자음 풀어쓰기 --");
     println!(
-        "  korean-vowel-pull-unpack-lone-on-space: {}",
-        config.engine.korean.vowel_pull.unpack_lone_on_space
+        "  korean-unpack-lone-double: {}",
+        config.engine.korean.unpack_lone_double.as_str()
     );
     println!();
     if let Some(path) = UnimConfig::default_config_path() {
@@ -2206,11 +2207,17 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
             let status = if enabled { "활성화" } else { "비활성화" };
             println!("korean.vowel_pull.stretch_cancel: {status}");
         }
-        ConfigKey::KoreanVowelPullUnpackLoneOnSpace => {
-            let enabled = parse_bool_value(value)?;
-            config.engine.korean.vowel_pull.unpack_lone_on_space = enabled;
-            let status = if enabled { "활성화" } else { "비활성화" };
-            println!("korean.vowel_pull.unpack_lone_on_space: {status}");
+        ConfigKey::KoreanUnpackLoneDouble => {
+            let mode = UnpackLoneDouble::parse(value).ok_or_else(|| {
+                t!(
+                    "error_invalid_unpack_lone_double",
+                    value = value,
+                    allowed = "layout, on, off"
+                )
+                .to_string()
+            })?;
+            config.engine.korean.unpack_lone_double = mode;
+            println!("korean.unpack_lone_double: {}", mode.as_str());
         }
         ConfigKey::CommitUnit => {
             // ModeSharing 패턴 미러 — 영문 키워드 + 한국어 별칭 수용.

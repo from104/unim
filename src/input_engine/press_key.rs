@@ -105,6 +105,7 @@ impl InputEngine {
         if self.sw_pending_defer.is_some() && !keycode.is_modifier() {
             self.sw_cancel_defer("key");
         }
+        self.frame_boundary = false;
         let before_len = self.commit_buffer.len();
         // 한자키 분기가 같은 키 안의 chord 확정 델타를 중간 흡수하는 기준점.
         self.recent_mark = before_len;
@@ -115,6 +116,7 @@ impl InputEngine {
         self.sw_exhausted_key = std::mem::take(&mut self.surrounding_word_exhausted);
         let r = self.press_key_inner(keycode, modifier, config);
         self.sw_exhausted_key = false;
+        self.track_word_text_after_key(before_len);
         // 모음 끌어오기가 확정된 앞 글자를 고쳤다: 최근 확정 버퍼에서 그만큼 떼고(한자 단어
         // 변환의 지울 수가 어긋나지 않게) 커서 주변 글은 낡음으로 본다.
         let retract = self.korean_context.take_pull_retract();
@@ -128,6 +130,38 @@ impl InputEngine {
         self.recent_track_after_key(keycode, modifier, &r, before_len, was_popup, cat_before);
         self.surrounding_track_after_key(keycode, modifier, &r, before_len, was_popup);
         r
+    }
+
+    /// 홀로 쌍초성 풀어쓰기가 보는 "이 낱말에 앞 글자 있음" 표시(`text_since_boundary`)를 키 프레임
+    /// 끝에서 한 번에 갱신한다. 경로마다 따로 알리지 않고 이 규칙 하나로 모은다.
+    ///
+    /// - 경계: 이번 프레임이 실제로 Space·Enter·Tab·Esc 처리 분기(`frame_boundary`)에 닿았으면 표시를
+    ///   내린다(한글·영문 모드, 소비·통과 무관). 키 코드를 겉에서 보지 않으므로 고정키 잔류 수정자
+    ///   마스킹 뒤의 키, 음성 중지 Esc·단축키·전환키로 소비된 키, 팝업 조작 키는 경계가 아니다.
+    ///   팝업이 닫히고 키가 재처리되면 그 재처리가 분기에 닿으므로 경계가 된다.
+    /// - 그 밖에 이번 프레임에 `commit_buffer` 가 자랐으면(한자·특수문자·이모지 확정, 조합 flush,
+    ///   기호·영문·chord 비자모 확정 포함) 표시를 올린다.
+    /// - 비밀번호·PIN 칸에서는 추적하지 않고 표시를 내려 둔다.
+    fn track_word_text_after_key(&mut self, before_len: usize) {
+        if self.content_purpose.should_block_hangul() || self.frame_boundary {
+            self.korean_context.note_word_boundary();
+        } else if self.commit_buffer.len() > before_len {
+            self.korean_context.note_text_committed();
+        }
+    }
+
+    /// 호스트가 엔진을 거치지 않고 처리한 낱말 경계 키(Space·Enter·Tab·Esc)를 알린다
+    /// (Windows TSF·IMM32 의 비조합 통과 경로). 홀로 쌍초성 풀어쓰기의 "앞 글자 없음" 판정용.
+    pub fn note_word_boundary(&mut self) {
+        self.korean_context.note_word_boundary();
+    }
+
+    /// 키 프레임 밖(마우스 선택·타이머 flush·교정 재생)에서 엔진이 앱에 글자를 확정했음을 알린다.
+    /// 비밀번호·PIN 칸에서는 추적하지 않는다.
+    pub fn note_text_committed(&mut self) {
+        if !self.content_purpose.should_block_hangul() {
+            self.korean_context.note_text_committed();
+        }
     }
 
     /// 음성 입력 토글 단축키 매칭 — 매칭하면 키를 소비하고(`Some`), 아니면 `None`.
@@ -482,6 +516,10 @@ impl InputEngine {
         // press_key() 상위의 단축키 가드에서 이미 처리돼 여기 도달하지 않는다(정확-일치로
         // 조합 트리거는 modifier 전부 false 인 이 지점의 매처와 절대 일치하지 않음).
         if let Some(trigger) = self.match_auto_english_trigger(keycode, modifier) {
+            // 트리거가 경계 키(기본 `key:Escape`)면 이 키가 곧 낱말 경계다.
+            if matches!(keycode, KeyCode::Space | KeyCode::Enter | KeyCode::Tab | KeyCode::Escape) {
+                self.frame_boundary = true;
+            }
             let was_composing = self.korean_context.is_composing();
             if was_composing {
                 self.flush_preedit();
@@ -549,9 +587,8 @@ impl InputEngine {
 
         // Enter 처리 - 조합 커밋 후 키 통과
         if keycode == KeyCode::Enter {
+            self.frame_boundary = true;
             self.finalize_chord_buffer();
-            // 낱말 경계: 조합이 없어도 알린다(홀로 쌍초성 풀어쓰기의 앞 글자 판정).
-            self.korean_context.note_word_boundary();
             if self.korean_context.is_composing() {
                 self.flush_preedit();
                 unim_log!("ENGINE", "Enter -> 조합 커밋 후 키 통과");
@@ -562,9 +599,8 @@ impl InputEngine {
 
         // Tab 처리 - 조합 커밋 후 키 통과
         if keycode == KeyCode::Tab {
+            self.frame_boundary = true;
             self.finalize_chord_buffer();
-            // 낱말 경계: 조합이 없어도 알린다(홀로 쌍초성 풀어쓰기의 앞 글자 판정).
-            self.korean_context.note_word_boundary();
             if self.korean_context.is_composing() {
                 self.flush_preedit();
                 unim_log!("ENGINE", "Tab -> 조합 커밋 후 키 통과");
@@ -575,9 +611,9 @@ impl InputEngine {
 
         // Escape 처리 - 조합 커밋 후 키 통과
         if keycode == KeyCode::Escape {
+            self.frame_boundary = true;
             // chord 버퍼 폐기 (Escape는 입력 취소 의미)
             self.chord_buffer.clear();
-            self.korean_context.note_word_boundary();
             if self.korean_context.is_composing() {
                 self.flush_preedit();
                 unim_log!("ENGINE", "Escape -> 조합 커밋 후 키 통과");
@@ -588,10 +624,11 @@ impl InputEngine {
 
         // Space 처리
         if keycode == KeyCode::Space {
+            self.frame_boundary = true;
             self.finalize_chord_buffer();
             if self.korean_context.is_composing() {
-                // 순아래 자판: 연타 쌍초성 하나만 조합 중이면 낱자음 둘로 풀어 확정.
-                if self.korean_context.vowel_pull_unpack_lone_double() {
+                // 연타 쌍초성 하나만 조합 중이면(자판 명세·사용자 설정이 켠 경우) 낱자음 둘로 풀어 확정.
+                if self.korean_context.unpack_lone_double() {
                     let committed = self.korean_context.get_committed();
                     self.commit_buffer.push_str(committed);
                     self.korean_context.clear();
@@ -600,7 +637,6 @@ impl InputEngine {
                     self.flush_preedit();
                 }
             }
-            self.korean_context.note_word_boundary();
             self.commit_buffer.push(' ');
             return InputResult::committed();
         }
@@ -643,7 +679,6 @@ impl InputEngine {
                             );
                             self.flush_preedit();
                             self.commit_buffer.push_str(&alt.fallback);
-                            self.korean_context.note_text_committed();
                             return InputResult::committed();
                         }
                         let normal = self.keyboard_map.as_ref().and_then(|m| m.get(&c).copied());
@@ -670,7 +705,6 @@ impl InputEngine {
                         self.finalize_chord_buffer();
                         self.flush_preedit();
                         self.commit_buffer.push(ch_to_commit);
-                        self.korean_context.note_text_committed();
                         return InputResult::committed();
                     }
 
@@ -841,8 +875,6 @@ impl InputEngine {
                 self.finalize_chord_buffer();
                 self.flush_preedit();
                 self.commit_buffer.push(c);
-                // 조합기를 거치지 않은 글자(기호·숫자)도 낱말 안 글자로 센다.
-                self.korean_context.note_text_committed();
                 return InputResult::committed();
             }
         }
@@ -873,9 +905,13 @@ impl InputEngine {
         // GNOME 경로는 이미 Korean 모드에서 Space를 commit=' '로 받고 있었으므로,
         // 영문 모드에서도 같은 전략으로 통일한다.
         if keycode == KeyCode::Space {
+            self.frame_boundary = true;
             self.commit_buffer.push(' ');
-            self.korean_context.note_word_boundary();
             return InputResult::committed();
+        }
+        // Enter·Tab·Esc 는 영문 키맵에 없어 아래에서 통과(not_consumed)하지만 낱말 경계다.
+        if matches!(keycode, KeyCode::Enter | KeyCode::Tab | KeyCode::Escape) {
+            self.frame_boundary = true;
         }
 
         // JSON 키맵 기반으로 레이아웃에 따른 문자 변환
@@ -897,8 +933,6 @@ impl InputEngine {
 
         if let Some(c) = ch {
             self.commit_buffer.push(c);
-            // 영문 글자 뒤에 한글로 바꿔 친 쌍초성은 낱말 안 글자다(홀로 쌍초성 풀어쓰기 판정).
-            self.korean_context.note_text_committed();
             return InputResult::committed();
         }
 

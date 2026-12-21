@@ -1750,6 +1750,16 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
                 // flush 와는 독립적(헬퍼는 카테고리 필드만 건드림)이라 순서 무관.
                 engine.try_auto_english_combo(kc, m);
                 self.commit_for_passthrough(&mut engine, context);
+                // 홀로 쌍초성 풀어쓰기 표시: Shift 만 붙은 Enter·Tab·Esc(Shift+Enter 줄바꿈 등)는
+                // 코어·비조합 경로(test_key_down)와 같이 낱말 경계다. 투기적 2차 호출(조합이 이미
+                // 비어 test_key_down 으로 감)과도 결과가 같다. 그 밖의 조합 키는 확정된 낱말 안 글자다.
+                if matches!(kc, unim::keycode::KeyCode::Enter | unim::keycode::KeyCode::Tab | unim::keycode::KeyCode::Escape)
+                    && !(m.control || m.alt || m.super_key)
+                {
+                    engine.note_word_boundary();
+                } else {
+                    engine.note_text_committed();
+                }
                 crate::register::dbg_log_ev!(
                     "OnTestKeyDown: commit+passthrough modifier-combo",
                     "OnTestKeyDown: commit+passthrough modifier-combo vk=0x{:02X}",
@@ -1772,6 +1782,19 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         {
             if let Some(context) = pic.as_ref() {
                 self.commit_for_passthrough(&mut engine, context);
+                // 이 분기는 수정자 없는 키만 온다(수정자 조합은 위 is_combo 분기). Enter·Tab·Esc 는
+                // 낱말 경계이고, 화살표 등은 확정된 조합 글이 낱말 안 글자로 남는다. 이 경로는
+                // `press_key` 를 거치지 않으므로 엔진에 직접 알린다(홀로 쌍초성 풀어쓰기 판정).
+                if matches!(
+                    kc,
+                    unim::keycode::KeyCode::Enter
+                        | unim::keycode::KeyCode::Tab
+                        | unim::keycode::KeyCode::Escape
+                ) {
+                    engine.note_word_boundary();
+                } else {
+                    engine.note_text_committed();
+                }
                 crate::register::dbg_log_ev!(
                     "OnTestKeyDown: commit+passthrough navkey",
                     "OnTestKeyDown: commit+passthrough navkey vk=0x{:02X}",
@@ -1798,6 +1821,7 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         {
             if let Some(context) = pic.as_ref() {
                 self.commit_for_passthrough(&mut engine, context);
+                engine.note_text_committed();
                 crate::register::dbg_log_ev!(
                     "OnTestKeyDown: commit+passthrough numpad",
                     "OnTestKeyDown: commit+passthrough numpad vk=0x{:02X}",

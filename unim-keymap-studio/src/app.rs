@@ -306,6 +306,11 @@ fn wire(ui: &StudioWindow, app: &Shared) {
             ed.set_supports_moachigi(v);
         }
     });
+    on_bg!(on_basic_unpack_lone, |a, v: bool| {
+        if let Some(ed) = a.borrow_mut().editor.as_mut() {
+            ed.set_unpack_lone_double_on_space(v);
+        }
+    });
     on_bg!(on_key_activated, |a, row: i32, col: i32| {
         open_key_edit(a, row, col)
     });
@@ -697,6 +702,7 @@ fn fill_basic(ui: &StudioWindow, ed: Option<&EditorState>) {
     ui.set_b_desc_en(ss(localized_lang(p.metadata.description.as_ref(), "en")));
     ui.set_b_tags(ss(p.metadata.tags.join(", ")));
     ui.set_b_moachigi(p.moachigi.is_some());
+    ui.set_b_unpack_lone(p.unpack_lone_double_default());
 }
 
 fn render_keys(app: &Shared) {
@@ -1333,6 +1339,9 @@ fn warn_ignored_row1(app: &Shared) {
             }
             crate::state::editor_state::SaveNote::InactiveBroken(why) => {
                 toast(app, t!("toast_inactive_set_broken", err = why))
+            }
+            crate::state::editor_state::SaveNote::UnpackNeedsRuleSet => {
+                toast(app, t!("toast_unpack_needs_rule_set"))
             }
         }
     }
