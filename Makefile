@@ -258,7 +258,13 @@ install-frontends:
 install-icons:
 	install -d $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps
 	install -m 644 data/icons/unim-korean.svg data/icons/unim-english.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
+	install -m 644 data/icons/unim-korean-symbolic.svg data/icons/unim-english-symbolic.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
 	install -m 644 data/icons/io.github.from104.unim.Indicator.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
+	@# 패키지가 아닌 직접 설치(DESTDIR 없음)는 아이콘 캐시를 스스로 갱신해야 새 아이콘이 보인다.
+	@# deb·rpm 은 배포판 트리거가 맡는다.
+	@if [ -z "$(DESTDIR)" ] && command -v gtk-update-icon-cache >/dev/null 2>&1; then \
+		gtk-update-icon-cache -q -t -f $(DATADIR)/icons/hicolor || true; \
+	fi
 
 install-indicator:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(SYSCONFDIR)/xdg/autostart
@@ -338,8 +344,13 @@ uninstall-frontends:
 uninstall-icons:
 	rm -f $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/unim-korean.svg \
 	      $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/unim-english.svg \
+	      $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/unim-korean-symbolic.svg \
+	      $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/unim-english-symbolic.svg \
 	      $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/io.github.from104.unim.Settings.svg \
 	      $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/io.github.from104.unim.Indicator.svg
+	@if [ -z "$(DESTDIR)" ] && command -v gtk-update-icon-cache >/dev/null 2>&1; then \
+		gtk-update-icon-cache -q -t -f $(DATADIR)/icons/hicolor || true; \
+	fi
 
 uninstall-indicator:
 	rm -f $(DESTDIR)$(BINDIR)/unim-indicator \

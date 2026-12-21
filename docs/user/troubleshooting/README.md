@@ -161,6 +161,27 @@ journalctl --user -u gnome-shell -b | grep -i unim
 - If not, `make dev-extension` (source) or install the `unim-gnome` package.
 - Enable: `gnome-extensions enable unim-gnome@from104.github.io` → Alt+F2 → `r` (X11) or log out/in (Wayland).
 - Verify Shell version compatibility in `metadata.json`'s `shell-version` array.
+
+---
+
+## 4-1. "No tray icon" — KDE, Xfce, sway and other non-GNOME desktops
+
+Outside GNOME, `unim-indicator` shows a StatusNotifierItem (SNI) tray icon. If the panel starts after the indicator, the icon appears as soon as the panel is up.
+
+### Diagnosis
+
+```bash
+pgrep -a unim-indicator
+busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher \
+  org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems
+```
+
+### Fix
+
+- **The indicator is not running**: plain window managers such as sway and i3 do not run `/etc/xdg/autostart`. Start it from their config (sway: `exec unim-indicator`). Start it again too if you closed it with "Quit" in its menu.
+- **It runs, but the list is empty or the service is missing**: the panel does not host SNI items. Trays that only speak XEmbed (i3bar, stalonetray, older tint2) behave this way. Use a panel that hosts SNI, such as waybar's `tray` module, or run a bridge such as `snixembed` or `xembedsniproxy` next to it.
+- **It is listed but the icon looks wrong**: the tray uses `unim-korean-symbolic` and `unim-english-symbolic`. GTK panels and KDE paint them in the theme's text colour; panels that do neither, such as waybar, show them white as before, so on a light bar darken the bar or use a panel that recolours SNI icons. Without the packages, install the icons with `sudo make install-icons`.
+- On GNOME the UNIM GNOME extension (§4) shows the mode in the top bar instead of a tray icon.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->

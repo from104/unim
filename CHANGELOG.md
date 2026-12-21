@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Fixed
 
+- Three tray icon problems on non-GNOME desktops (KDE, Xfce, sway, …): the icon never appeared when the indicator started before the panel (it now appears as soon as the panel is up); the fixed white icon was invisible on light panels (new tray icons `unim-korean-symbolic` and `unim-english-symbolic` follow the theme's text colour; panels that do not recolour icons, such as waybar, still show them white); the Korean/English marks in the menu were a "✓" character plus spaces and lined up badly (now radio items). The Settings item also gets an icon
 - In the no-Shift 2-set layout, typing the same consonant twice after a final consonant now makes a double initial: `강` followed by `ㄱㄱㅗ` gives `강꼬` instead of `강ㄱ고`. A consonant left alone after failing to join the final becomes an initial when it forms an initial combination with the next consonant. The standard 2-set layout is unchanged.
 - The settings app, keymap studio, and typing practice no longer abort at startup with an `accesskit_unix` panic when the accessibility (AT-SPI) bus socket is missing. They start without the accessibility connection.
 
