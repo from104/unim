@@ -30,6 +30,8 @@ pub struct EditorState {
     pub buf: LayoutProfile,
     pub original: LayoutProfile,
     pub dirty: bool,
+    /// 새로 만들었거나 복제해 아직 디스크에 없는 자판. 편집이 없어도 저장 확인 대상이다.
+    pub unsaved_new: bool,
     /// 상속 대상(체인 해석 완료). `None` 이면 `buf` 를 그대로 저장한다.
     base: Option<LayoutProfile>,
     /// 마지막 저장이 남긴 안내 — UI 가 한 번 보여 주고 비운다(`take_save_notes`).
@@ -99,6 +101,7 @@ impl EditorState {
             original: profile.clone(),
             buf: profile,
             dirty: false,
+            unsaved_new: false,
             base: None,
             save_notes: Vec::new(),
         }
@@ -261,9 +264,25 @@ impl EditorState {
         std::mem::take(&mut self.save_notes)
     }
 
+    /// 기준(`original`)과 실제로 달라졌는지. 고쳤다가 되돌려 같아졌으면 false — `dirty` 가 true 여도.
+    pub fn is_modified(&self) -> bool {
+        self.dirty && (self.unsaved_new || !self.changes().is_empty())
+    }
+
+    /// 새 자판·복제본 표시. 저장하기 전까지 편집 내역이 없어도 버릴 때 확인한다.
+    pub fn mark_unsaved_new(&mut self) {
+        self.unsaved_new = true;
+        self.dirty = true;
+    }
+
+    /// 기준과 지금의 차이 목록.
+    pub fn changes(&self) -> Vec<super::changes::ChangeItem> {
+        super::changes::diff(&self.original, &self.buf)
+    }
+
     pub fn revert(&mut self) {
         self.buf = self.original.clone();
-        self.dirty = false;
+        self.dirty = self.unsaved_new;
     }
 
     pub fn set_metadata_author(&mut self, author: Option<String>) {
@@ -420,6 +439,7 @@ impl EditorState {
             self.save_notes.push(SaveNote::InactiveBroken(why));
         }
         self.dirty = false;
+        self.unsaved_new = false;
         self.original = self.buf.clone();
         Ok(path)
     }
@@ -753,6 +773,32 @@ mod tests {
         assert!(!ed.dirty);
         ed.set_metadata_author(Some("modified".into()));
         assert!(ed.dirty);
+    }
+
+    #[test]
+    fn unsaved_new_profile_counts_as_modified_without_edits() {
+        let p = load_builtin_profile("ko_2bulstd").unwrap();
+        let mut ed = EditorState::new(p);
+        ed.mark_unsaved_new();
+        assert!(ed.is_modified(), "편집 전에도 저장 확인 대상");
+        ed.revert();
+        assert!(ed.is_modified(), "되돌려도 아직 파일이 없다");
+    }
+
+    #[test]
+    fn is_modified_follows_real_difference() {
+        let p = load_builtin_profile("ko_2bulstd").unwrap();
+        let mut ed = EditorState::new(p);
+        assert!(!ed.is_modified());
+        let before = ed.buf.layout.lower.row2[0].clone();
+        ed.set_key_label(false, 1, 0, "x".into());
+        assert!(ed.dirty && ed.is_modified());
+        assert_eq!(ed.changes().len(), 1);
+        // 되돌리면 dirty 는 남아도 달라진 곳은 없다.
+        ed.set_key_label(false, 1, 0, before);
+        assert!(ed.dirty);
+        assert!(!ed.is_modified());
+        assert!(ed.changes().is_empty());
     }
 
     #[test]

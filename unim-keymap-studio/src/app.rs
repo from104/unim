@@ -27,7 +27,7 @@ use crate::keyboard::{self, SPECIAL_HANGUL, SPECIAL_HANJA};
 use crate::logic;
 use crate::state::editor_state::{is_builtin_selection, localized_lang};
 use crate::state::{ComboKind, EditorState};
-use crate::{ComboRow, DropRow, KeyCap, MetaRow, RuleSetRow, StudioWindow};
+use crate::{ComboRow, DropRow, KeyCap, MetaRow, RuleSetRow, StudioWindow, TagChip, TagRow};
 
 /// 알림 하나를 보여 주는 시간.
 const TOAST_DURATION: Duration = Duration::from_millis(4500);
@@ -35,7 +35,6 @@ const TOAST_DURATION: Duration = Duration::from_millis(4500);
 /// 대화상자 번호(studio.slint 의 Dlg 와 같다).
 mod dlg {
     pub const SAVE_AS: i32 = 1;
-    pub const KEY_EDIT: i32 = 2;
     pub const COMBO: i32 = 3;
     pub const RULE_SET: i32 = 4;
     pub const KEY_META: i32 = 5;
@@ -67,10 +66,6 @@ enum GuardNext {
 enum Ctx {
     None,
     SaveAs,
-    KeyEdit {
-        row: u8,
-        col: u8,
-    },
     Combo {
         target: ComboTarget,
         idx: Option<usize>,
@@ -114,7 +109,8 @@ pub struct App {
     drop_sections: Vec<DropSection>,
     drop_expanded: HashMap<usize, bool>,
     rs_expanded: HashSet<String>,
-    toasts: VecDeque<String>,
+    /// (글, 오류 여부). 오류 알림은 빨간 표식으로 보인다.
+    toasts: VecDeque<(String, bool)>,
     toast_timer: slint::Timer,
     toast_busy: bool,
     keys_model: Rc<VecModel<KeyCap>>,
@@ -130,6 +126,11 @@ type Shared = Rc<RefCell<App>>;
 
 fn ss(s: impl AsRef<str>) -> SharedString {
     SharedString::from(s.as_ref())
+}
+
+/// 화면에 그릴 자모 목록(첫가끝 자모는 호환 자모로). 저장되는 값은 원본 목록의 같은 위치.
+fn jamo_view(v: &[String]) -> ModelRc<SharedString> {
+    strings(v.iter().map(|s| keyboard::display_jamo(s)).collect())
 }
 
 fn strings(v: Vec<String>) -> ModelRc<SharedString> {
@@ -178,6 +179,9 @@ pub fn install(ui: &StudioWindow) -> Shared {
     ui.set_jamo_cho(strings(jamo_catalog::combo_string_list(Scope::Cho)));
     ui.set_jamo_jung(strings(jamo_catalog::combo_string_list(Scope::Jung)));
     ui.set_jamo_jong(strings(jamo_catalog::combo_string_list(Scope::Jong)));
+    ui.set_jamo_view_cho(jamo_view(&jamo_catalog::combo_string_list(Scope::Cho)));
+    ui.set_jamo_view_jung(jamo_view(&jamo_catalog::combo_string_list(Scope::Jung)));
+    ui.set_jamo_view_jong(jamo_view(&jamo_catalog::combo_string_list(Scope::Jong)));
 
     wire(ui, &app);
 
@@ -256,8 +260,8 @@ fn wire(ui: &StudioWindow, app: &Shared) {
         ui.on_drop_row_top(move |i| {
             let Some(a) = w2.upgrade() else { return 0.0 };
             let b = a.borrow();
-            // studio.slint 의 줄 높이·간격과 같아야 한다(안쪽 여백 8, 줄 사이 1).
-            let mut top = 8.0;
+            // studio.slint 의 줄 높이·간격과 같아야 한다(안쪽 여백 6, 줄 사이 1).
+            let mut top = 6.0;
             for r in 0..i.max(0) as usize {
                 let h = match b.drop_model.row_data(r).map(|d| d.kind) {
                     Some(0) => 30.0,
@@ -295,6 +299,68 @@ fn wire(ui: &StudioWindow, app: &Shared) {
             basic_edited(a, field.as_str(), value.to_string())
         }
     );
+    on_bg!(on_basic_type_pick, |a, i: i32| {
+        // 마지막 칸은 "직접 입력"이다. 값은 그대로 두고 입력칸만 연다.
+        let picked = a.borrow().ui().and_then(|ui| {
+            let m = ui.get_b_type_model();
+            (i >= 0 && (i as usize) + 1 < m.row_count()).then(|| m.row_data(i as usize)).flatten()
+        });
+        if let Some(v) = picked {
+            basic_edited(a, "type", v.to_string());
+            if let Some(ui) = a.borrow().ui() {
+                ui.set_b_type(v);
+            }
+        }
+    });
+    on_bg!(on_basic_inherits_pick, |a, i: i32| {
+        let picked = a.borrow().ui().and_then(|ui| ui.get_b_inh_model().row_data(i.max(0) as usize));
+        if let Some(v) = picked {
+            let name = if i <= 0 { String::new() } else { v.to_string() };
+            basic_edited(a, "inherits", name.clone());
+            if let Some(ui) = a.borrow().ui() {
+                ui.set_b_inherits(ss(name));
+            }
+        }
+    });
+    on_bg!(on_basic_tag_add, |a, text: SharedString| {
+        let tags = {
+            let mut b = a.borrow_mut();
+            let Some(ed) = b.editor.as_mut() else { return };
+            let next = logic::add_tags(&ed.buf.metadata.tags, &text);
+            if next != ed.buf.metadata.tags {
+                ed.set_tags(next);
+            }
+            ed.buf.metadata.tags.clone()
+        };
+        if let Some(ui) = a.borrow().ui() {
+            fill_tags(&ui, &tags);
+            ui.set_b_tag_input(SharedString::default());
+        }
+    });
+    on_bg!(on_basic_tag_typing, |a, text: SharedString| {
+        // 쉼표를 치면 그때까지의 글이 태그로 바뀐다.
+        if text.contains(',') {
+            let ui = a.borrow().ui();
+            if let Some(ui) = ui {
+                ui.invoke_basic_tag_add(text.clone());
+            }
+        }
+    });
+    on_bg!(on_basic_tag_remove, |a, idx: i32| {
+        let tags = {
+            let mut b = a.borrow_mut();
+            let Some(ed) = b.editor.as_mut() else { return };
+            let mut next = ed.buf.metadata.tags.clone();
+            if idx >= 0 && (idx as usize) < next.len() {
+                next.remove(idx as usize);
+                ed.set_tags(next);
+            }
+            ed.buf.metadata.tags.clone()
+        };
+        if let Some(ui) = a.borrow().ui() {
+            fill_tags(&ui, &tags);
+        }
+    });
     on_bg!(on_basic_lang, |a, idx: i32| {
         if let Some(ed) = a.borrow_mut().editor.as_mut() {
             ed.set_language(if idx == 0 { "korean" } else { "english" });
@@ -307,8 +373,9 @@ fn wire(ui: &StudioWindow, app: &Shared) {
         }
     });
     on_bg!(on_key_activated, |a, row: i32, col: i32| {
-        open_key_edit(a, row, col)
+        select_key(a, row, col)
     });
+    on_bg!(on_key_edited, |a| { key_edited(a) });
     on_bg!(on_key_move, |a, dr: i32, dc: i32| {
         if let Some(ui) = a.borrow().ui.upgrade() {
             if let Some((r, c)) =
@@ -435,9 +502,9 @@ fn wire(ui: &StudioWindow, app: &Shared) {
         }
         if let Some(ui) = a.borrow().ui.upgrade() {
             let list = jamo_catalog::combo_string_list(scope);
-            ui.set_cd_first_model(strings(list.clone()));
-            ui.set_cd_second_model(strings(list.clone()));
-            ui.set_cd_result_model(strings(list));
+            ui.set_cd_first_model(jamo_view(&list));
+            ui.set_cd_second_model(jamo_view(&list));
+            ui.set_cd_result_model(jamo_view(&list));
             ui.set_cd_first(0);
             ui.set_cd_second(0);
             ui.set_cd_result(0);
@@ -450,9 +517,10 @@ fn wire(ui: &StudioWindow, app: &Shared) {
         let Some(a) = w.upgrade() else {
             return slint::CloseRequestResponse::HideWindow;
         };
+        flush_tag_input(&a);
         let dirty = {
             let b = a.borrow();
-            !b.allow_close && b.editor.as_ref().is_some_and(|e| e.dirty)
+            !b.allow_close && b.editor.as_ref().is_some_and(|e| e.is_modified())
         };
         if dirty {
             if matches!(a.borrow().ctx, Ctx::None) {
@@ -609,7 +677,7 @@ fn apply_profile_selection(app: &Shared, name: &str) {
         err
     };
     if let Some(e) = err {
-        toast(app, t!("toast_inherits_unresolved", err = e));
+        toast_err(app, t!("toast_inherits_unresolved", err = e));
     }
     refresh(app);
 }
@@ -639,7 +707,6 @@ fn refresh(app: &Shared) {
         } else {
             name.clone()
         };
-        ui.set_subtitle(ss(&subtitle));
         ui.set_window_title(ss(if subtitle.is_empty() {
             t!("app_title").to_string()
         } else {
@@ -656,7 +723,19 @@ fn refresh(app: &Shared) {
                 .unwrap_or(name)
         };
         ui.set_dropdown_label(ss(label));
-        fill_basic(&ui, b.editor.as_ref());
+        let source = if b.current_name.as_deref().unwrap_or_default().is_empty() {
+            String::new()
+        } else if b.is_builtin {
+            t!("dropdown_source_builtin").to_string()
+        } else {
+            t!("dropdown_source_user").to_string()
+        };
+        ui.set_dropdown_source(ss(source));
+        // 자판이 바뀌었으면 선택한 키도 풀어 낡은 글자가 남지 않게 한다.
+        ui.set_sel_row(-1);
+        ui.set_sel_col(-1);
+        ui.set_ke_problem(SharedString::default());
+        fill_basic(&ui, b.editor.as_ref(), &b.drop_sections);
     }
     render_dropdown(app);
     render_keys(app);
@@ -664,7 +743,7 @@ fn refresh(app: &Shared) {
     render_extended(app);
 }
 
-fn fill_basic(ui: &StudioWindow, ed: Option<&EditorState>) {
+fn fill_basic(ui: &StudioWindow, ed: Option<&EditorState>, sections: &[DropSection]) {
     let Some(ed) = ed else {
         for set in [
             StudioWindow::set_b_type,
@@ -677,10 +756,17 @@ fn fill_basic(ui: &StudioWindow, ed: Option<&EditorState>) {
             StudioWindow::set_b_license,
             StudioWindow::set_b_desc_ko,
             StudioWindow::set_b_desc_en,
-            StudioWindow::set_b_tags,
+            StudioWindow::set_b_tag_input,
         ] {
             set(ui, SharedString::default());
         }
+        ui.set_b_type_model(strings(Vec::new()));
+        ui.set_b_inh_model(strings(Vec::new()));
+        ui.set_b_type_idx(0);
+        ui.set_b_inh_idx(0);
+        ui.set_b_lang(0);
+        ui.set_b_moachigi(false);
+        ui.set_b_tag_rows(ModelRc::default());
         return;
     };
     let p = &ed.buf;
@@ -695,8 +781,48 @@ fn fill_basic(ui: &StudioWindow, ed: Option<&EditorState>) {
     ui.set_b_license(ss(p.metadata.license.clone().unwrap_or_default()));
     ui.set_b_desc_ko(ss(localized_lang(p.metadata.description.as_ref(), "ko")));
     ui.set_b_desc_en(ss(localized_lang(p.metadata.description.as_ref(), "en")));
-    ui.set_b_tags(ss(p.metadata.tags.join(", ")));
+    ui.set_b_tag_input(SharedString::default());
+    fill_tags(ui, &p.metadata.tags);
     ui.set_b_moachigi(p.moachigi.is_some());
+    // 자판 유형·상속 선택칸. 알려진 값 목록은 자판 선택 목록(빌트인·사용자)에서 모은다.
+    let lang_idx = if p.language == "korean" { 0 } else { 1 };
+    let in_lang = || sections.iter().filter(|s| s.lang_idx == lang_idx).flat_map(|s| s.items.iter());
+    let custom = t!("type_custom_entry").to_string();
+    let types: Vec<String> = in_lang().map(|i| i.2.clone()).filter(|t| *t != custom).collect();
+    let (mut tlist, tidx) = logic::type_choices(&types, &p.layout_type);
+    tlist.push(custom);
+    ui.set_b_type_idx(tidx as i32);
+    ui.set_b_type_model(strings(tlist));
+    // 상속은 레지스트리의 어느 자판이든 가리킬 수 있다(언어 무관).
+    let names: Vec<String> = sections
+        .iter()
+        .flat_map(|s| s.items.iter())
+        .map(|i| i.0.clone())
+        .filter(|n| *n != p.name)
+        .collect();
+    let (ilist, iidx) = logic::inherits_choices(&names, p.inherits.as_deref().unwrap_or(""));
+    let ilist: Vec<String> = ilist
+        .into_iter()
+        .enumerate()
+        .map(|(i, n)| if i == 0 { t!("dropdown_empty").to_string() } else { n })
+        .collect();
+    ui.set_b_inh_idx(iidx as i32);
+    ui.set_b_inh_model(strings(ilist));
+}
+
+/// 태그 칩을 줄 나눔해 그린다.
+fn fill_tags(ui: &StudioWindow, tags: &[String]) {
+    let rows: Vec<TagRow> = logic::wrap_tags(tags, 34)
+        .into_iter()
+        .map(|row| TagRow {
+            chips: ModelRc::from(Rc::new(VecModel::from(
+                row.into_iter()
+                    .map(|(t, i)| TagChip { text: ss(t), index: i as i32 })
+                    .collect::<Vec<_>>(),
+            ))),
+        })
+        .collect();
+    ui.set_b_tag_rows(ModelRc::from(Rc::new(VecModel::from(rows))));
 }
 
 fn render_keys(app: &Shared) {
@@ -704,7 +830,7 @@ fn render_keys(app: &Shared) {
     let caps = match b.editor.as_ref() {
         None => keyboard::key_caps(None, None),
         Some(ed) if ed.buf.language == "korean" => keyboard::key_caps(Some(&ed.buf), None),
-        Some(ed) => keyboard::key_caps(None, Some(&ed.buf)),
+        Some(ed) => keyboard::key_caps_editing_english(&ed.buf),
     };
     let rows: Vec<KeyCap> = caps
         .into_iter()
@@ -735,6 +861,8 @@ fn render_keys(app: &Shared) {
                 eng_lower: ss(k.eng_lower),
                 han_upper: ss(k.han_upper),
                 han_lower: ss(k.han_lower),
+                han_upper_role: k.han_upper_role,
+                han_lower_role: k.han_lower_role,
                 row: k.row,
                 col: k.col,
                 a11y: ss(a11y),
@@ -742,10 +870,16 @@ fn render_keys(app: &Shared) {
         })
         .collect();
     b.keys_model.set_vec(rows);
+    refresh_changes(app);
 }
 
 fn combo_text(t: &RawTriple) -> String {
-    format!("{} + {} → {}", t.first, t.second, t.result)
+    format!(
+        "{} + {} → {}",
+        keyboard::display_jamo(&t.first),
+        keyboard::display_jamo(&t.second),
+        keyboard::display_jamo(&t.result)
+    )
 }
 
 fn combo_rows(list: Vec<RawTriple>) -> Vec<ComboRow> {
@@ -754,6 +888,9 @@ fn combo_rows(list: Vec<RawTriple>) -> Vec<ComboRow> {
         .map(|(i, t)| ComboRow {
             text: ss(combo_text(t)),
             idx: i as i32,
+            a: ss(keyboard::display_jamo(&t.first)),
+            b: ss(keyboard::display_jamo(&t.second)),
+            c: ss(keyboard::display_jamo(&t.result)),
         })
         .collect()
 }
@@ -810,11 +947,21 @@ fn render_extended(app: &Shared) {
     refocus_list_tab(app);
 }
 
+/// 규칙 세트 description 을 한 줄로. 현재 UI 언어를 먼저, 없으면 다른 언어.
+fn rule_set_desc(ed: &EditorState, name: &str) -> String {
+    let Some(rs) = ed.rule_sets().get(name) else { return String::new() };
+    let ko_first = rust_i18n::locale().starts_with("ko");
+    let (a, b) = if ko_first { ("ko", "en") } else { ("en", "ko") };
+    let pick = |l: &str| localized_lang(rs.description.as_ref(), l);
+    logic::one_line_desc(&pick(a), &pick(b))
+}
+
 fn render_extended_inner(app: &Shared) {
     let b = app.borrow();
     let Some(ui) = b.ui() else { return };
     let Some(ed) = b.editor.as_ref() else {
         ui.set_override_active(false);
+        ui.set_rs_any_expanded(false);
         b.rs_model.set_vec(Vec::new());
         b.meta_model.set_vec(Vec::new());
         return;
@@ -828,10 +975,13 @@ fn render_extended_inner(app: &Shared) {
             expanded: b.rs_expanded.contains(&name),
             combos: ModelRc::new(VecModel::from(combo_rows(ed.rule_set_combos(&name)))),
             metas: ModelRc::new(VecModel::from(meta_rows(ed.rule_set_key_meta_iter(&name)))),
+            desc: ss(rule_set_desc(ed, &name)),
             name: ss(name),
         })
         .collect();
+    let any_expanded = rows.iter().any(|r| r.expanded);
     b.rs_model.set_vec(rows);
+    ui.set_rs_any_expanded(any_expanded);
     b.meta_model.set_vec(meta_rows(ed.key_meta_iter()));
 }
 
@@ -840,7 +990,24 @@ fn basic_edited(app: &Shared, field: &str, v: String) {
     let Some(ed) = b.editor.as_mut() else { return };
     let non_empty = |v: String| Some(v).filter(|s| !s.is_empty());
     match field {
-        "type" => ed.set_layout_type(&v),
+        "type" => {
+            ed.set_layout_type(&v);
+            let is_korean = ed.buf.language == "korean";
+            // 두벌식 여부가 바뀌면 자판 탭의 선택한 키 상태(읽기 전용·자모 도우미)도 맞춘다.
+            if let Some(ui) = b.ui() {
+                let row = ui.get_sel_row();
+                if row >= 0 {
+                    let is_2bul = logic::is_2bul_type(&v);
+                    let readonly = is_2bul && row == 0;
+                    ui.set_ke_is_2bul(is_2bul);
+                    ui.set_ke_readonly(readonly);
+                    ui.set_ke_helper(is_korean && !readonly);
+                    if is_2bul && ui.get_ke_scope() > 1 {
+                        ui.set_ke_scope(0);
+                    }
+                }
+            }
+        }
         "name" => ed.rename(v),
         "display-ko" => ed.set_display_name_ko(Some(v)),
         "display-en" => ed.set_display_name_en(Some(v)),
@@ -860,7 +1027,6 @@ fn basic_edited(app: &Shared, field: &str, v: String) {
         "license" => ed.set_license(Some(v)),
         "desc-ko" => ed.set_description_ko(Some(v)),
         "desc-en" => ed.set_description_en(Some(v)),
-        "tags" => ed.set_tags(logic::parse_tags(&v)),
         _ => {}
     }
 }
@@ -868,7 +1034,16 @@ fn basic_edited(app: &Shared, field: &str, v: String) {
 // ───────────────────────────── 알림 ─────────────────────────────
 
 fn toast(app: &Shared, text: impl Into<String>) {
-    app.borrow_mut().toasts.push_back(text.into());
+    push_toast(app, text.into(), false);
+}
+
+/// 실패·거부를 알리는 알림.
+fn toast_err(app: &Shared, text: impl Into<String>) {
+    push_toast(app, text.into(), true);
+}
+
+fn push_toast(app: &Shared, text: String, error: bool) {
+    app.borrow_mut().toasts.push_back((text, error));
     if !app.borrow().toast_busy {
         next_toast(app);
     }
@@ -877,13 +1052,14 @@ fn toast(app: &Shared, text: impl Into<String>) {
 fn next_toast(app: &Shared) {
     let mut b = app.borrow_mut();
     let Some(ui) = b.ui() else { return };
-    let Some(text) = b.toasts.pop_front() else {
+    let Some((text, error)) = b.toasts.pop_front() else {
         b.toast_busy = false;
         ui.set_toast_visible(false);
         return;
     };
     b.toast_busy = true;
     ui.set_toast_text(ss(text));
+    ui.set_toast_error(error);
     ui.set_toast_visible(true);
     let w: Weak<RefCell<App>> = Rc::downgrade(app);
     b.toast_timer
@@ -927,7 +1103,7 @@ fn action(app: &Shared, name: &str) {
         "help" => open_dialog(app, Ctx::Help, dlg::HELP),
         "settings" => {
             if let Err(e) = spawn_detached(std::process::Command::new(settings_program())) {
-                toast(app, t!("toast_settings_launch_failed", err = e.to_string()));
+                toast_err(app, t!("toast_settings_launch_failed", err = e.to_string()));
             }
         }
         _ => {}
@@ -999,18 +1175,47 @@ fn open_user_folder(app: &Shared) {
         spawn_detached(cmd).is_ok()
     });
     if !ok {
-        toast(app, t!("toast_open_folder_failed"));
+        toast_err(app, t!("toast_open_folder_failed"));
     }
 }
 
 /// 저장하지 않은 변경이 있으면 확인 대화상자를 띄우고, 없으면 바로 이어 한다.
 fn guard(app: &Shared, next: GuardNext) {
-    let dirty = app.borrow().editor.as_ref().is_some_and(|e| e.dirty);
+    flush_tag_input(app);
+    let dirty = app.borrow().editor.as_ref().is_some_and(|e| e.is_modified());
     if dirty {
+        set_guard_info(app);
         open_dialog(app, Ctx::Guard(next), dlg::GUARD);
     } else {
         proceed(app, next);
     }
+}
+
+/// 저장 확인창에 보일 "무엇이 바뀌었나" 목록.
+fn set_guard_info(app: &Shared) {
+    let b = app.borrow();
+    let (Some(ui), Some(ed)) = (b.ui(), b.editor.as_ref()) else { return };
+    let name = ui.get_dropdown_label();
+    ui.set_guard_title(ss(t!("change_title", name = name.to_string())));
+    let lines = crate::change_text::lines(&ed.changes(), 8);
+    ui.set_guard_lines(strings(lines));
+}
+
+/// 키 단위 변경 표시(선택한 키의 "바뀜" 칩, "바꾼 키 N개")를 맞춘다.
+fn refresh_changes(app: &Shared) {
+    let b = app.borrow();
+    let Some(ui) = b.ui() else { return };
+    let Some(ed) = b.editor.as_ref() else {
+        ui.set_changed_key_count(0);
+        ui.set_sel_changed(false);
+        return;
+    };
+    let n = crate::state::changes::key_changes(&ed.original, &ed.buf).len();
+    ui.set_changed_key_count(n as i32);
+    let (r, c) = (ui.get_sel_row(), ui.get_sel_col());
+    ui.set_sel_changed(
+        r >= 0 && c >= 0 && crate::state::changes::key_changed(&ed.original, &ed.buf, r as u8, c as u8),
+    );
 }
 
 fn proceed(app: &Shared, next: GuardNext) {
@@ -1087,23 +1292,9 @@ fn dialog_ok(app: &Shared) {
                     warn_ignored_row1(app);
                     select_profile(app, &name);
                 }
-                Some(Err(e)) => toast(app, save_error_text(&e)),
+                Some(Err(e)) => toast_err(app, save_error_text(&e)),
                 None => {}
             }
-        }
-        Ctx::KeyEdit { row, col } => {
-            close_dialog(app);
-            let upper = logic::normalize_label(&ui.get_ke_upper());
-            let lower = logic::normalize_label(&ui.get_ke_lower());
-            if upper.chars().count() > 1 || lower.chars().count() > 1 {
-                toast(app, t!("key_edit_validation_one_char"));
-                return;
-            }
-            if let Some(ed) = app.borrow_mut().editor.as_mut() {
-                ed.set_key_label(false, row, col, lower);
-                ed.set_key_label(true, row, col, upper);
-            }
-            render_keys(app);
         }
         Ctx::Combo {
             target,
@@ -1148,7 +1339,7 @@ fn dialog_ok(app: &Shared) {
             close_dialog(app);
             let name = edit.clone().unwrap_or_else(|| ui.get_rs_name().to_string());
             if name.is_empty() {
-                toast(app, t!("rule_set_name_required"));
+                toast_err(app, t!("rule_set_name_required"));
                 return;
             }
             let added = {
@@ -1167,7 +1358,7 @@ fn dialog_ok(app: &Shared) {
                 }
             };
             if !added {
-                toast(app, t!("rule_set_name_exists"));
+                toast_err(app, t!("rule_set_name_exists"));
                 return;
             }
             render_extended(app);
@@ -1190,7 +1381,7 @@ fn dialog_ok(app: &Shared) {
                     edit,
                     existing,
                 };
-                toast(app, t!(p));
+                toast_err(app, t!(p));
                 return;
             }
             close_dialog(app);
@@ -1241,7 +1432,7 @@ fn dialog_ok(app: &Shared) {
             let mut copy = *base;
             copy.name = name.clone();
             let mut ed = EditorState::new(copy);
-            ed.dirty = true;
+            ed.mark_unsaved_new();
             {
                 let mut b = app.borrow_mut();
                 b.editor = Some(ed);
@@ -1257,13 +1448,13 @@ fn dialog_ok(app: &Shared) {
 /// 새 이름 검사(새로 만들기·복제). 문제가 있으면 알리고 None.
 fn checked_new_name(app: &Shared, text: &str) -> Option<String> {
     if text.is_empty() {
-        toast(app, t!("rule_set_name_required"));
+        toast_err(app, t!("rule_set_name_required"));
         return None;
     }
     let name = text.trim().to_string();
     let conflict = validate_new_name(&name, &app.borrow().registry.borrow(), None);
     if conflict != NameConflict::None {
-        toast(app, name_conflict_text(conflict));
+        toast_err(app, name_conflict_text(conflict));
         return None;
     }
     Some(name)
@@ -1295,7 +1486,7 @@ fn create_new_profile(app: &Shared, ui: &StudioWindow) {
     };
     let profile = logic::blank_layout(base_profile, name.clone(), language, layout_type);
     let mut ed = EditorState::new(profile);
-    ed.dirty = true;
+    ed.mark_unsaved_new();
     {
         let mut b = app.borrow_mut();
         b.editor = Some(ed);
@@ -1324,22 +1515,40 @@ fn warn_ignored_row1(app: &Shared) {
         )
     };
     if row1 {
-        toast(app, t!("toast_row1_ignored"));
+        toast_err(app, t!("toast_row1_ignored"));
     }
     for note in notes {
         match note {
             crate::state::editor_state::SaveNote::InheritanceBroken => {
-                toast(app, t!("toast_inheritance_broken"))
+                toast_err(app, t!("toast_inheritance_broken"))
             }
             crate::state::editor_state::SaveNote::InactiveBroken(why) => {
-                toast(app, t!("toast_inactive_set_broken", err = why))
+                toast_err(app, t!("toast_inactive_set_broken", err = why))
             }
         }
     }
 }
 
 /// 현재 자판을 제자리에 저장한다. 성공하면 true.
+/// 태그 입력칸에 확정 전 글이 남아 있으면 태그로 넣는다(저장·전환·닫기 직전).
+fn flush_tag_input(app: &Shared) {
+    let ui = app.borrow().ui();
+    if let Some(ui) = ui {
+        let t = ui.get_b_tag_input();
+        if !t.trim().is_empty() {
+            ui.invoke_basic_tag_add(t);
+        }
+    }
+}
+
 fn save_current(app: &Shared) -> bool {
+    flush_tag_input(app);
+    // 선택한 키 칸이 오류 상태면(한 글자가 아님) 화면과 다른 값으로 저장하지 않는다.
+    let problem = app.borrow().ui().is_some_and(|ui| !ui.get_ke_problem().is_empty());
+    if problem {
+        toast_err(app, t!("key_edit_validation_one_char").to_string());
+        return false;
+    }
     let (is_builtin, has_editor) = {
         let b = app.borrow();
         (b.is_builtin, b.editor.is_some())
@@ -1348,7 +1557,7 @@ fn save_current(app: &Shared) -> bool {
         return false;
     }
     if is_builtin {
-        toast(app, t!("toast_builtin_save_blocked"));
+        toast_err(app, t!("toast_builtin_save_blocked"));
         return false;
     }
     // 식별자 앞뒤 공백은 파일 이름에 들어가지 않게 저장 전에 떼어 낸다.
@@ -1375,7 +1584,7 @@ fn save_current(app: &Shared) -> bool {
         validate_save_name(&ed.buf.name, &reg, &ed.original.name)
     };
     if conflict != NameConflict::None {
-        toast(app, name_conflict_text(conflict));
+        toast_err(app, name_conflict_text(conflict));
         return false;
     }
     let res = {
@@ -1397,7 +1606,7 @@ fn save_current(app: &Shared) -> bool {
             true
         }
         Err(e) => {
-            toast(app, save_error_text(&e));
+            toast_err(app, save_error_text(&e));
             false
         }
     }
@@ -1406,6 +1615,7 @@ fn save_current(app: &Shared) -> bool {
 // ───────────────────────────── 대화상자 열기 ─────────────────────────────
 
 fn open_save_as(app: &Shared) {
+    flush_tag_input(app);
     let prefill = {
         let b = app.borrow();
         if b.editor.is_none() {
@@ -1420,6 +1630,7 @@ fn open_save_as(app: &Shared) {
     };
     if let Some(ui) = app.borrow().ui() {
         ui.set_sa_text(ss(&prefill));
+        ui.set_sa_subtitle(ss(t!("save_as_subtitle_named", name = ui.get_dropdown_label().to_string())));
     }
     update_save_as_hint(app, &prefill);
     open_dialog(app, Ctx::SaveAs, dlg::SAVE_AS);
@@ -1440,31 +1651,82 @@ fn update_save_as_hint(app: &Shared, text: &str) {
     ui.set_sa_path(ss(path));
 }
 
-fn open_key_edit(app: &Shared, row: i32, col: i32) {
+/// 자판 탭 보드에서 키를 고른다. "선택한 키" 카드가 그 키의 위·아래 글자를 보이고 고친다.
+fn select_key(app: &Shared, row: i32, col: i32) {
     if row < 0 || col < 0 {
         return;
     }
     let b = app.borrow();
     let Some(ui) = b.ui() else { return };
+    if b.editor.is_none() {
+        return;
+    }
     ui.set_sel_row(row);
     ui.set_sel_col(col);
     ui.set_focus_row(row);
     ui.set_focus_col(col);
+    ui.set_ke_problem(SharedString::default());
     let Some(ed) = b.editor.as_ref() else { return };
     let (r, c) = (row as u8, col as u8);
     let is_korean = ed.buf.language == "korean";
     let is_2bul = logic::is_2bul_type(&ed.buf.layout_type);
     let readonly = is_2bul && row == 0;
-    ui.set_ke_title(ss(t!("key_edit_title", row = row + 1, col = col + 1)));
-    ui.set_ke_upper(ss(cell_label_at(&ed.buf.layout.upper, r, c)));
-    ui.set_ke_lower(ss(cell_label_at(&ed.buf.layout.lower, r, c)));
+    let (upper, lower) = (
+        cell_label_at(&ed.buf.layout.upper, r, c),
+        cell_label_at(&ed.buf.layout.lower, r, c),
+    );
+    ui.set_ke_upper(ss(upper));
+    ui.set_ke_lower(ss(lower));
+    ui.set_ke_orig_upper(ss(upper));
+    ui.set_ke_orig_lower(ss(lower));
+    ui.set_ke_physical(ss(keyboard::physical_label(row, col)));
     ui.set_ke_readonly(readonly);
     ui.set_ke_is_2bul(is_2bul);
     ui.set_ke_helper(is_korean && !readonly);
     ui.set_ke_scope(0);
-    ui.set_ke_jamo(0);
-    drop(b);
-    open_dialog(app, Ctx::KeyEdit { row: r, col: c }, dlg::KEY_EDIT);
+    refresh_changes(app);
+}
+
+/// "선택한 키" 카드의 위·아래 글자가 바뀌었다. 한 글자씩이면 곧바로 자판에 반영한다.
+fn key_edited(app: &Shared) {
+    let (row, col, upper, lower) = {
+        let b = app.borrow();
+        let Some(ui) = b.ui() else { return };
+        (
+            ui.get_sel_row(),
+            ui.get_sel_col(),
+            logic::normalize_label(&ui.get_ke_upper()),
+            logic::normalize_label(&ui.get_ke_lower()),
+        )
+    };
+    if row < 0 || col < 0 {
+        return;
+    }
+    if upper.chars().count() > 1 || lower.chars().count() > 1 {
+        if let Some(ui) = app.borrow().ui() {
+            ui.set_ke_problem(ss(t!("key_edit_validation_one_char")));
+        }
+        return;
+    }
+    if let Some(ui) = app.borrow().ui() {
+        ui.set_ke_problem(SharedString::default());
+    }
+    // 값이 그대로면 편집 내역(dirty)을 세우지 않는다.
+    let changed = {
+        let mut b = app.borrow_mut();
+        let Some(ed) = b.editor.as_mut() else { return };
+        let (r, c) = (row as u8, col as u8);
+        let same = cell_label_at(&ed.buf.layout.lower, r, c) == lower
+            && cell_label_at(&ed.buf.layout.upper, r, c) == upper;
+        if !same {
+            ed.set_key_label(false, r, c, lower);
+            ed.set_key_label(true, r, c, upper);
+        }
+        !same
+    };
+    if changed {
+        render_keys(app);
+    }
 }
 
 fn open_combo(app: &Shared, target: ComboTarget, idx: Option<usize>) {
@@ -1507,9 +1769,9 @@ fn open_combo(app: &Shared, target: ComboTarget, idx: Option<usize>) {
     ui.set_cd_show_scope(matches!(target, ComboTarget::RuleSet(_)));
     ui.set_cd_scope(logic::scope_to_index(scope));
     let [m0, m1, m2] = models;
-    ui.set_cd_first_model(strings(m0));
-    ui.set_cd_second_model(strings(m1));
-    ui.set_cd_result_model(strings(m2));
+    ui.set_cd_first_model(jamo_view(&m0));
+    ui.set_cd_second_model(jamo_view(&m1));
+    ui.set_cd_result_model(jamo_view(&m2));
     ui.set_cd_first(sel[0]);
     ui.set_cd_second(sel[1]);
     ui.set_cd_result(sel[2]);
@@ -1643,7 +1905,7 @@ fn export_json(app: &Shared) {
     let (json, name) = match json_and_name {
         (Ok(j), n) => (j, n),
         (Err(e), _) => {
-            toast(app, t!("toast_save_failed", err = e.to_string()));
+            toast_err(app, t!("toast_save_failed", err = e.to_string()));
             return;
         }
     };
@@ -1661,7 +1923,7 @@ fn export_json(app: &Shared) {
         let path: PathBuf = handle.path().to_path_buf();
         match unim::atomic_io::atomic_write(&path, &json) {
             Ok(()) => toast(&a, t!("toast_exported", path = path.display().to_string())),
-            Err(e) => toast(&a, t!("toast_save_failed", err = e.to_string())),
+            Err(e) => toast_err(&a, t!("toast_save_failed", err = e.to_string())),
         }
     });
 }
@@ -1686,14 +1948,14 @@ fn import_from_path(app: &Shared, path: &std::path::Path) {
     let txt = match std::fs::read_to_string(path) {
         Ok(t) => t,
         Err(e) => {
-            toast(app, t!("toast_import_read_failed", err = e.to_string()));
+            toast_err(app, t!("toast_import_read_failed", err = e.to_string()));
             return;
         }
     };
     let profile = match unim::keystroke::profile::parse_profile_str(&txt) {
         Ok(p) => p,
         Err(e) => {
-            toast(app, t!("toast_import_invalid", err = e.to_string()));
+            toast_err(app, t!("toast_import_invalid", err = e.to_string()));
             return;
         }
     };
@@ -1708,7 +1970,7 @@ fn import_from_path(app: &Shared, path: &std::path::Path) {
             })
     };
     if let Err(msg) = check {
-        toast(app, msg);
+        toast_err(app, msg);
         return;
     }
     match unim_keymap_common::save_profile_json(&profile) {
@@ -1720,10 +1982,10 @@ fn import_from_path(app: &Shared, path: &std::path::Path) {
                 unim_keymap_common::inactive_rule_set_warning(&profile, &reg)
             };
             if let Some(why) = warn {
-                toast(app, t!("toast_inactive_set_broken", err = why));
+                toast_err(app, t!("toast_inactive_set_broken", err = why));
             }
             select_profile(app, &profile.name);
         }
-        Err(e) => toast(app, t!("toast_save_failed", err = e.to_string())),
+        Err(e) => toast_err(app, t!("toast_save_failed", err = e.to_string())),
     }
 }

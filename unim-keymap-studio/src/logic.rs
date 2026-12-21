@@ -199,9 +199,124 @@ pub fn parse_tags(text: &str) -> Vec<String> {
         .collect()
 }
 
+/// 자판 유형 선택 목록. `known` 은 알려진 유형들(중복 가능). 돌려주는 값은 정렬·중복 제거한 목록과
+/// 현재 값의 위치이고, 목록에 없거나 비어 있으면 위치는 `목록.len()` 이다(= "직접 입력").
+pub fn type_choices(known: &[String], current: &str) -> (Vec<String>, usize) {
+    let mut list: Vec<String> = known.iter().filter(|t| !t.is_empty()).cloned().collect();
+    list.sort();
+    list.dedup();
+    let idx = list.iter().position(|t| t == current).unwrap_or(list.len());
+    (list, idx)
+}
+
+/// 상속 대상 선택 목록. 첫 칸은 "상속 없음"(빈 문자열)이다. 알려진 이름은 받은 순서를 지키고,
+/// 목록에 없는 현재 값은 끝에 덧붙여 잃지 않게 한다. 돌려주는 위치는 현재 값의 칸.
+pub fn inherits_choices(known: &[String], current: &str) -> (Vec<String>, usize) {
+    let mut list = vec![String::new()];
+    for n in known {
+        if !n.is_empty() && !list.contains(n) {
+            list.push(n.clone());
+        }
+    }
+    if !current.is_empty() && !list.iter().any(|n| n == current) {
+        list.push(current.to_string());
+    }
+    let idx = list.iter().position(|n| n == current).unwrap_or(0);
+    (list, idx)
+}
+
+/// 설명 한 줄 요약: 우선 언어 글이 공백뿐이면 건너뛰고 다른 언어를 쓴다. 줄바꿈·연속 공백은 한 칸으로 줄인다.
+pub fn one_line_desc(primary: &str, secondary: &str) -> String {
+    let one = |s: &str| s.split_whitespace().collect::<Vec<_>>().join(" ");
+    let p = one(primary);
+    if p.is_empty() { one(secondary) } else { p }
+}
+
+/// 태그 입력(쉼표 구분 가능)을 기존 목록에 더한다. 이미 있는 태그는 건너뛴다.
+pub fn add_tags(existing: &[String], input: &str) -> Vec<String> {
+    let mut out = existing.to_vec();
+    for t in parse_tags(input) {
+        if !out.contains(&t) {
+            out.push(t);
+        }
+    }
+    out
+}
+
+/// 태그를 `max_cost` 글자 안팎으로 줄 나눔한다. 한 줄에 칩 하나는 항상 들어간다.
+/// 돌려주는 값은 줄마다 (태그, 원래 위치).
+pub fn wrap_tags(tags: &[String], max_cost: usize) -> Vec<Vec<(String, usize)>> {
+    let mut rows: Vec<Vec<(String, usize)>> = Vec::new();
+    let mut used = 0usize;
+    for (i, t) in tags.iter().enumerate() {
+        // 한글 같은 전각 글자는 폭이 두 배로 센다.
+        let cost = t.chars().map(|c| if c.is_ascii() { 1 } else { 2 }).sum::<usize>() + 5;
+        if rows.is_empty() || used + cost > max_cost {
+            rows.push(Vec::new());
+            used = 0;
+        }
+        rows.last_mut().unwrap().push((t.clone(), i));
+        used += cost;
+    }
+    rows
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_line_desc_skips_blank_primary() {
+        assert_eq!(one_line_desc("  \n ", "English  desc"), "English desc");
+        assert_eq!(one_line_desc("가\n나   다", "x"), "가 나 다");
+        assert_eq!(one_line_desc("", ""), "");
+    }
+
+    #[test]
+    fn type_choices_keep_unknown_current_as_custom() {
+        let known: Vec<String> = ["3bul", "2bul", "3bul", ""].iter().map(|s| s.to_string()).collect();
+        let (list, idx) = type_choices(&known, "2bul");
+        assert_eq!(list, vec!["2bul", "3bul"]);
+        assert_eq!(idx, 0);
+        // 목록에 없는 값은 직접 입력 칸(= len)이 된다. 값 자체는 호출자가 그대로 둔다.
+        let (list, idx) = type_choices(&known, "my-type");
+        assert_eq!(idx, list.len());
+        let (_, idx) = type_choices(&known, "");
+        assert_eq!(idx, 2);
+    }
+
+    #[test]
+    fn inherits_choices_preserve_current() {
+        let known: Vec<String> = ["ko_a", "ko_b"].iter().map(|s| s.to_string()).collect();
+        let (list, idx) = inherits_choices(&known, "");
+        assert_eq!((list.clone(), idx), (vec!["".into(), "ko_a".into(), "ko_b".into()], 0));
+        let (_, idx) = inherits_choices(&known, "ko_b");
+        assert_eq!(idx, 2);
+        // 목록에 없는 기존 값은 끝에 보존한다.
+        let (list, idx) = inherits_choices(&known, "gone");
+        assert_eq!(list.last().map(String::as_str), Some("gone"));
+        assert_eq!(idx, list.len() - 1);
+    }
+
+    #[test]
+    fn tags_add_dedup_and_wrap() {
+        let base = vec!["a".to_string(), "b".to_string()];
+        assert_eq!(add_tags(&base, " b, c ,, d"), vec!["a", "b", "c", "d"]);
+        assert_eq!(add_tags(&base, "  "), base);
+        let tags: Vec<String> = (0..6).map(|i| format!("tag-number-{i}")).collect();
+        let rows = wrap_tags(&tags, 40);
+        assert!(rows.len() > 1);
+        assert_eq!(rows.iter().map(Vec::len).sum::<usize>(), 6);
+        assert_eq!(rows[0][0].1, 0);
+        assert!(wrap_tags(&[], 40).is_empty());
+        // 전각 글자는 두 배로 센다: 같은 글자 수라도 한글 태그가 먼저 줄을 바꾼다.
+        let ascii: Vec<String> = vec!["abcdef".into(); 3];
+        let hangul: Vec<String> = vec!["가나다라마바".into(); 3];
+        assert_eq!(wrap_tags(&ascii, 34).len(), 1);
+        assert_eq!(wrap_tags(&hangul, 34).len(), 2);
+        // 아주 긴 태그 하나도 한 줄에 칩 하나는 들어간다.
+        assert_eq!(wrap_tags(&["x".repeat(200)], 34).len(), 1);
+    }
 
     #[test]
     fn conjoining_labels_become_compat() {
