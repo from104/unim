@@ -303,3 +303,98 @@ fn unpack_skips_after_english_letters_and_resets_on_english_space() {
     let s = e.commit_str().to_string();
     assert!(s.ends_with(" ㄱㄱ "), "{s}");
 }
+
+#[test]
+fn double_initial_after_unmergeable_final_composes() {
+    // 받침(ㅇ·ㄴ)에 ㄱ 이 겹받침으로 붙지 못하면 앞 음절이 끝나고 ㄱ 은 새 음절의 초성이 된다.
+    // 이어 친 ㄱ 과 초성 조합(ㄱ+ㄱ=ㄲ)을 해야 한다(옛 동작: 강ㄱ고).
+    for word in [false, true] {
+        for (first, want) in [(KeyCode::D, "강꼬"), (KeyCode::S, "간꼬")] {
+            let (mut e, c) = noshift_engine(word);
+            press(&mut e, &c, &[KeyCode::R, KeyCode::K, first, KeyCode::R, KeyCode::R, KeyCode::H]);
+            let shown = format!("{}{}", e.commit_str(), e.preedit_str());
+            assert_eq!(shown, want, "word={word}");
+        }
+        // ㅆ 받침 뒤도 같다: 갔 + ㄱㄱㅗ → 갔꼬.
+        let (mut e, c) = noshift_engine(word);
+        press(
+            &mut e,
+            &c,
+            &[KeyCode::R, KeyCode::K, KeyCode::T, KeyCode::T, KeyCode::R, KeyCode::R, KeyCode::H],
+        );
+        let shown = format!("{}{}", e.commit_str(), e.preedit_str());
+        assert_eq!(shown, "갔꼬", "word={word}");
+    }
+}
+
+#[test]
+fn double_initial_after_final_is_not_unpacked_on_space() {
+    // 앞 글자(강)가 있으므로 풀어쓰기 켬·끔과 상관없이 쌍자음 그대로 확정한다.
+    for on in [false, true] {
+        for word in [false, true] {
+            let (mut e, c) = unpack_engine(word, on);
+            press(
+                &mut e,
+                &c,
+                &[KeyCode::R, KeyCode::K, KeyCode::D, KeyCode::R, KeyCode::R, KeyCode::Space],
+            );
+            assert_eq!(e.commit_str(), "강ㄲ ", "on={on} word={word}");
+        }
+    }
+}
+
+#[test]
+fn standard_2bul_keeps_separate_initials_after_final() {
+    // 표준 두벌식에는 ㄱ+ㄱ 초성 조합이 없다: 강 + ㄱ ㄱ ㅗ → 강ㄱ고 (변함 없음).
+    let mut c = Config::default();
+    c.engine.korean.layout = "ko_2bulstd".into();
+    for word in [false, true] {
+        let mut e = InputEngine::new(&c);
+        e.set_input_category(InputCategory::Korean);
+        e.set_word_mode(word);
+        press(&mut e, &c, &[KeyCode::R, KeyCode::K, KeyCode::D, KeyCode::R, KeyCode::R, KeyCode::H]);
+        let shown = format!("{}{}", e.commit_str(), e.preedit_str());
+        assert_eq!(shown, "강ㄱ고", "word={word}");
+        // 강 + ㄱ ⌫ 은 강 으로 돌아간다(새 음절 초성 ㄱ 만 지운다).
+        let mut e = InputEngine::new(&c);
+        e.set_input_category(InputCategory::Korean);
+        e.set_word_mode(word);
+        press(&mut e, &c, &[KeyCode::R, KeyCode::K, KeyCode::D, KeyCode::R, KeyCode::Backspace]);
+        let shown = format!("{}{}", e.commit_str(), e.preedit_str());
+        assert_eq!(shown, "강", "word={word}");
+    }
+}
+
+#[test]
+fn backspace_after_double_initial_following_final() {
+    // 강 + ㄱㄱ(ㄲ) 에서 ⌫ 은 뒤 ㄱ 만 지운다.
+    let bs = KeyCode::Backspace;
+    let m = ModifierState::default();
+    for word in [false, true] {
+        let (mut e, c) = noshift_engine(word);
+        press(&mut e, &c, &[KeyCode::R, KeyCode::K, KeyCode::D, KeyCode::R, KeyCode::R]);
+        assert_eq!(format!("{}{}", e.commit_str(), e.preedit_str()), "강ㄲ", "word={word}");
+        e.press_key(bs, m, &c);
+        assert_eq!(format!("{}{}", e.commit_str(), e.preedit_str()), "강ㄱ", "word={word}");
+        // 남은 ㄱ 에 모음이 오면 새 음절이 된다.
+        press(&mut e, &c, &[KeyCode::H]);
+        assert_eq!(format!("{}{}", e.commit_str(), e.preedit_str()), "강고", "word={word}");
+    }
+    // ⌫ 뒤 남은 ㄱ 은 처음 친 ㄱ 과 같은 상태여야 한다: 이어 ㅌ ⌫ 을 쳐도 ㄱ 이 살아 있다.
+    // (음절 모드 지우기와 단어 모드 재생 지우기가 같은 결과)
+    for word in [false, true] {
+        for (tail, want) in [
+            (&[KeyCode::K][..], "강가"),
+            (&[KeyCode::R, KeyCode::H][..], "강꼬"),
+        ] {
+            let (mut e, c) = noshift_engine(word);
+            press(&mut e, &c, &[KeyCode::R, KeyCode::K, KeyCode::D, KeyCode::R, KeyCode::R]);
+            e.press_key(bs, m, &c);
+            e.press_key(KeyCode::X, m, &c);
+            e.press_key(bs, m, &c);
+            press(&mut e, &c, tail);
+            let shown = format!("{}{}", e.commit_str(), e.preedit_str());
+            assert_eq!(shown, want, "word={word}");
+        }
+    }
+}

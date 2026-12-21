@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Fixed
 
+- In the no-Shift 2-set layout, typing the same consonant twice after a final consonant now makes a double initial: `강` followed by `ㄱㄱㅗ` gives `강꼬` instead of `강ㄱ고`. A consonant left alone after failing to join the final becomes an initial when it forms an initial combination with the next consonant. The standard 2-set layout is unchanged.
 - The settings app, keymap studio, and typing practice no longer abort at startup with an `accesskit_unix` panic when the accessibility (AT-SPI) bus socket is missing. They start without the accessibility connection.
 
 ### Fixed
