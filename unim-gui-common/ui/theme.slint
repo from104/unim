@@ -1,0 +1,128 @@
+// UNIM 공용 디자인 토큰. 설정·키맵 스튜디오·타자 연습이 함께 쓴다.
+// 값의 출처: docs/branding/design-tokens.md (§7 기준값 적용).
+// 이 파일을 고치면 세 앱을 모두 다시 빌드해 확인한다.
+
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    // 다크·라이트 판단. 기본은 std 위젯 Palette 를 따른다. 앱이 직접 덮어쓸 수 있다.
+    in-out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+
+    // §1.1 바탕과 면
+    out property <color> bg: dark ? #0f1115 : #f5f6f8;
+    out property <color> surface: dark ? #16181d : #ffffff;
+    out property <color> raised: dark ? #1f2228 : #eceef2;
+    out property <color> field: dark ? #1b1e24 : #ffffff;
+    out property <color> key: dark ? #21242b : #f5f6f8;
+    out property <color> key-mod: dark ? #1b1e24 : #eceef2;
+    out property <color> off: dark ? #3a3f4a : #c9cdd5;
+
+    // §1.2 선
+    out property <color> line: dark ? #ffffff12 : #10182814;          // .07 / .08
+    out property <color> line-strong: dark ? #ffffff29 : #1018282e;   // .16 / .18
+    out property <color> key-line: dark ? #ffffff0f : #10182814;      // .06 / .08
+
+    // §1.3 글자
+    out property <color> text: dark ? #e8eaef : #161922;
+    out property <color> text-dim: dark ? #8c93a3 : #5d6473;
+    out property <color> on-accent: #ffffff;
+
+    // §1.4 강조와 상태
+    out property <color> accent: dark ? #6ea6ff : #2563eb;
+    out property <color> accent-bg: dark ? #3b82f6 : #2563eb;
+    out property <color> accent-soft: dark ? #6ea6ff29 : #2563eb1a;   // .16 / .10
+    out property <color> ok: dark ? #4ade9a : #15803d;
+    out property <color> ok-bg: #16a34a;
+    out property <color> warn: dark ? #e8c04a : #a16207;
+    out property <color> warn-soft: dark ? #e8c04a1f : #a1620717;     // .12 / .09
+    out property <color> warn-line: dark ? #e8c04a73 : #a1620773;     // .45
+    out property <color> error: dark ? #ff8f66 : #c2410c;
+    out property <color> error-bg: dark ? #e5603a : #c2410c;
+    out property <color> error-soft: dark ? #ff8f6629 : #ea580c1f;    // .16 / .12
+
+    // §1.5 겹침
+    out property <color> scrim: dark ? #05070a9e : #10182861;         // .62 / .38
+    out property <color> scrim-light: dark ? #05070a40 : #1018281f;   // .25 / .12
+    out property <color> toast-bg: dark ? #e8eaef : #161922;          // 테마와 반대 색
+    out property <color> toast-text: dark ? #16181d : #f5f6f8;
+    out property <color> toast-accent: dark ? #2563eb : #8db8ff;
+
+    // §1.6 편집 대상 분류 색 (자판 글자처럼 편집 대상에만 쓴다)
+    out property <color> cat-cho: dark ? #6ea6ff : #2563eb;
+    out property <color> cat-jung: dark ? #3dd6a3 : #047857;
+    out property <color> cat-jong: dark ? #e8c04a : #a16207;
+    out property <color> cat-en: dark ? #d59be0 : #a21caf;
+    out property <color> cat-sym: dark ? #a3aab8 : #5b6472;
+
+    // §2 글꼴
+    out property <string> font-sans: "Noto Sans KR";
+    out property <string> font-mono: "JetBrains Mono";
+    out property <length> text-display: 52px;
+    out property <length> text-page-title: 20px;
+    out property <length> text-dialog-title: 16px;
+    out property <length> text-app-title: 14px;
+    out property <length> text-body: 14px;
+    out property <length> text-body-sm: 13px;
+    out property <length> text-section: 13px;
+    out property <length> text-caption: 12px;
+    out property <length> text-micro: 11px;
+
+    // §3.1 간격
+    out property <length> space-1: 4px;
+    out property <length> space-2: 8px;
+    out property <length> space-3: 12px;
+    out property <length> space-4: 16px;
+    out property <length> space-5: 20px;
+    out property <length> space-6: 24px;
+
+    // §3.2 고정 크기
+    out property <length> size-header: 56px;
+    out property <length> size-app-icon: 28px;
+    out property <length> size-nav-width: 196px;
+    out property <length> size-nav-item: 34px;
+    out property <length> size-row: 56px;
+    out property <length> size-row-compact: 44px;
+    out property <length> size-table-row: 40px;
+    out property <length> size-control: 36px;
+    out property <length> size-button: 44px;
+    out property <length> size-button-md: 40px;
+    out property <length> size-button-sm: 34px;
+    out property <length> size-switch-w: 44px;
+    out property <length> size-switch-h: 26px;
+    out property <length> size-switch-knob: 20px;
+    out property <length> size-checkbox: 18px;
+    out property <length> size-seg-item: 30px;
+
+    // §3.4 키보드
+    out property <length> kbd-key-radius: 9px;
+
+    // §4 모서리
+    out property <length> radius-xs: 6px;
+    out property <length> radius-sm: 8px;
+    out property <length> radius-md: 10px;
+    out property <length> radius-lg: 12px;
+    out property <length> radius-card: 16px;
+    out property <length> radius-dialog: 18px;
+    out property <length> radius-pill: 999px;
+
+    // §5 그림자 (Slint 는 그림자 한 겹만 그린다: 가장 큰 겹을 옮김)
+    out property <color> shadow-card-color: dark ? transparent : #1018280d;     // .05
+    out property <length> shadow-card-blur: 24px;
+    out property <length> shadow-card-y: 8px;
+    out property <color> shadow-raised-color: dark ? #00000066 : #1018281f;   // .4 / .12
+    out property <length> shadow-raised-blur: 2px;
+    out property <length> shadow-raised-y: 1px;
+    out property <color> shadow-popup-color: #00000066;                       // .4
+    out property <length> shadow-popup-blur: 48px;
+    out property <length> shadow-popup-y: 18px;
+    out property <color> shadow-dialog-color: dark ? #0000008c : #10182840;   // .55 / .25
+    out property <length> shadow-dialog-blur: 60px;
+    out property <length> shadow-dialog-y: 24px;
+    out property <color> shadow-toast-color: #00000059;                      // .35
+    out property <length> shadow-toast-blur: 30px;
+    out property <length> shadow-toast-y: 10px;
+
+    // 포커스 링: 1.5px accent 테두리 + 3px accent-soft 바깥 링
+    out property <length> focus-width: 1.5px;
+    out property <length> focus-ring: 3px;
+}

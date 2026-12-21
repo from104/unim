@@ -105,7 +105,7 @@ GNOME extension 고유 사항:
 
 ### 2.5 TypeFIX (오타 보정 단축키)
 
-사용자 단축키(`<Super>k`, `<Shift><Super>k`)로 최근 포커스된 컨텍스트의 선택/주변 텍스트를 변환.
+사용자 단축키(`<Super>k`, `<Shift><Super>k`)로 최근 포커스된 컨텍스트의 **선택 영역**을 변환한다(선택이 없으면 엔진이 `None` 을 돌려 아무것도 바꾸지 않는다). `<Super>k` 는 방향 자동 판별, `<Shift><Super>k` 는 한→영 고정이다. GNOME Wayland 에서만 바인딩한다(X11 에서는 변환 경로가 없어 키를 가로채지 않는다).
 
 - **엔진 API**: `GlobalTypeFix` (InputMethod iface, 43fbb43에서 도입) — 클립보드 미사용
 - **흐름**:
@@ -113,8 +113,9 @@ GNOME extension 고유 사항:
   2. `request_surrounding()` 후 50ms 대기 (gedit/gnome-text-editor 호환)
   3. `TypeFix(direction)` DBus 호출 → `(deleteOffset, deleteCount, replacement)` 수신
   4. `delete_surrounding(offset, count)` + `commitText(replacement)` 로 치환
-  5. `show-notification` 활성 시 `Main.notify()` 로 알림
-- **direction**: 0=자동, 1=영→한, 2=한→영 (`shortcut-normal-reverse` 사용 시 2)
+  5. `show-notification` 활성 시(데몬 `engine.notify` 와 AND) `Main.notify()` 로 알림
+  - IME 경로(`enable-ime` 켬 + Wayland)가 없으면 변환 결과를 앱에 넣을 수 없으므로 데몬을 호출하지 않고 "실시간 입력기가 꺼져 있어 변환할 수 없다"는 알림만 띄운다.
+- **direction**: 0=자동(`shortcut-normal`), 1=영→한, 2=한→영 (`shortcut-normal-reverse`)
 
 ### 2.6 AutoTypeFix (조합 중 자동 교정)
 
@@ -383,31 +384,40 @@ text-input-v3 → mutter 경로에서 GTK3·LibreOffice(gtk3/gtk4 VCL)·Firefox 
 
 | 키 | 타입 | 설명 |
 |----|------|------|
-| `enable-extension` | bool | 확장 전체 활성 |
-| `show-notification` | bool | TypeFIX 변환 시 `Main.notify()` 알림 |
-| `show-panel-indicator` | bool | 상단 패널 한/영 아이콘 표시 |
+| `enable-extension` | bool | 변환 단축키 3종 활성(prefs 에 노출하지 않음). 꺼지면 바인딩 자체를 걸지 않는다. 확장 전체를 끄지 않는다 |
+| `show-notification` | bool | 변환·사전 등록 단축키 결과를 `Main.notify()` 로 알림(데몬 `engine.notify` 와 AND) |
+| `show-panel-indicator` | bool | 폐기. 값은 읽지 않는다 |
 | `panel-click-action` | enum(`toggle-mode`\|`menu`) | 인디케이터 좌클릭 동작 |
-| `enable-ime` | bool | Clutter.InputMethod 기반 실시간 IME (Wayland) |
-| `shortcut-normal` | strv | 영→한 변환 단축키 (기본 `<Super>k`) |
-| `shortcut-normal-reverse` | strv | 한→영 변환 단축키 (기본 `<Shift><Super>k`) |
+| `voice-bar-x`, `voice-bar-y` | int | 음성 막대 위치 기억(-1 = 기본) |
+| `enable-ime` | bool | Clutter.InputMethod 기반 실시간 IME. 기본 `true`. GNOME Wayland 세션에서만 적용되고 X11 에서는 값과 무관하게 건너뛴다 |
+| `surrounding-word-replace` | bool | 대상③ 스위치(아래) |
+| `shortcut-normal` | strv | 변환 단축키, 방향 자동 판별 (기본 `<Super>k`). 빈 값 = 사용 안 함 |
+| `shortcut-normal-reverse` | strv | 한→영 고정 변환 단축키 (기본 `<Shift><Super>k`). 빈 값 = 사용 안 함 |
+| `shortcut-register-userdict` | strv | 선택 영역을 역방향 교정 사전에 등록 (기본 `<Super>e`). 빈 값 = 사용 안 함 |
 
-총 **7개 키** (enable + 표시 4 + IME 1 + 단축키 2) + 실측 전용 1개. 이전 버전의 18개 키에서 대폭 축소되었다.
+총 **11개 키**. 이전 버전의 18개 키에서 대폭 축소되었다. `<Super>e` 는 기본 GNOME 에서 홈 폴더 열기 단축키와 겹칠 수 있다. 겹치면 prefs 에서 다른 조합으로 바꾼다(기본값은 바꾸지 않는다).
 
 **GNOME 전용 GSettings 키 예외 — `surrounding-word-replace`** (bool, 기본 `true` — 0.4.5 부터, 2026-11 실측 완료 뒤 기현님 승인. 그 전에는 `false` 실측용): 대상③ 스위치. 켜면 `SetClientCapabilities` 가 `0x5`, 끄면 `0x4`(§2.8). 이 키는 **prefs UI 에 노출하지 않으며**(`gsettings --schemadir <확장 schemas 경로> set …` 로만 바꾼다), **"설정은 엔진·GUI·CLI 3지점 싱크" 원칙의 대상이 아닌 GNOME 전용 GSettings 키 예외**다 — 실측(TextEditor·gedit·LibreOffice·Chrome 교체 정상, Firefox 는 v1.9 낡음 표시로 이모지)을 마쳐 기본으로 켰고, 끄면 커서가 걸친 단어에서 한자키가 이모지로 돌아간다(비상 스위치).
 
 ### 5.2 `prefs.js` UX
 
-- 첫 페이지 상단의 **"UNIM 설정 앱 열기"** 행이 `Gio.Subprocess`로 `unim-gui-gtk --settings`를 띄운다. 자판·AutoTypeFix·한자키 등 일반 설정은 모두 GTK GUI에서 편집.
-- 이어서 표시(indicator/notification/click-action), IME 활성, TypeFIX 단축키만 직접 편집.
-- Wayland 세션이 아니면 `enable-ime` 행은 비활성화되고 부제가 안내문으로 바뀐다.
-- `unim-gui-gtk` 실행 실패 시 `Adw.Toast`로 폴백 안내.
+- 첫 페이지 상단의 **"UNIM 설정 앱 열기"** 행이 `Gio.Subprocess`로 `unim-settings`를 띄운다. 자판·AutoTypeFix·한자키 등 일반 설정은 모두 그 앱에서 편집.
+- 이어서 표시(notification/click-action), IME 활성, 변환 단축키만 직접 편집.
+- Wayland 세션이 아니면 `enable-ime` 행은 비활성화되고 부제가 안내문으로 바뀐다. 변환 단축키 그룹 설명에도 IME 가 꺼져 있으면 변환되지 않는다는 조건이 붙는다.
+- 단축키 행을 누르면 키 캡처 대화상자가 열려 다음에 누른 조합을 받는다. Esc = 취소, Backspace = 사용 안 함(빈 값 저장). Ctrl·Alt·Super 중 하나가 없는 조합과 다른 단축키가 이미 쓰는 조합은 받지 않는다. 대화상자는 키 이벤트를 CAPTURE 단계에서 받고 Wayland 컴포지터 단축키를 억제한다.
+- `unim-settings` 실행 실패 시 `Adw.Toast`로 폴백 안내.
 
 ### 5.3 인디케이터 메뉴
 
-- 헤더: 데몬 연결 상태 / 입력 대기 / 현재 모드 표시
-- "한국어 모드", "영어 모드" 선택 (체크 오너먼트)
-- "UNIM 설정 (Settings)..." → GTK GUI 실행
-- "GNOME 확장 설정 (Extension)..." → `prefs.js`
+- 헤더: 데몬 연결 상태 / 입력 대기 / 현재 모드. IME 경로가 꺼져 있으면 "입력 대기"는 쓰지 않고 데몬 연결 상태와 모드만 보인다. 상태는 색 클래스(`unim-state-*`)로도 구분한다.
+- "한국어 모드", "영어 모드" 선택 (체크 오너먼트). 데몬에 연결되기 전에는 체크를 숨기고 항목을 잠근다.
+- "자동 오타 교정 (AutoTypeFix)" 체크 항목: 데몬 `GetConfig`/`SetConfig` 의 `auto_typefix` 가 원본이며 메뉴를 열 때마다 다시 읽는다.
+- "UNIM 설정 (Settings)..." → `unim-settings` 실행. 실패하면 `Main.notify`.
+- "GNOME 확장 설정 (Extension)..." → `Extension.openPreferences()` (`prefs.js`)
+- "키맵 스튜디오", "타자 연습" → 실행 파일이 PATH 에 있을 때만 보인다.
+- "음성 입력 켜기/끄기" → `unim-voice` 가 있을 때만 보이며 `voice_settings.js` 의 `voiceToggle()` 을 부른다.
+- "UNIM 데몬 다시 연결" → 데몬 연결이 없을 때만 보이며 D-Bus 활성화를 다시 시도한다. 데몬이 나타나면 처음 연결에 실패했던 확장 쪽 D-Bus 세션과 IME 경로도 다시 세운다(`ensureDaemonSession`). 연결이 없을 때는 패널 좌클릭이 한/영 전환 대신 메뉴를 연다.
+- 패널 버튼의 접근성 이름은 현재 상태 문구를 따른다.
 
 ### 5.4 구 GSettings → config.yaml 마이그레이션
 

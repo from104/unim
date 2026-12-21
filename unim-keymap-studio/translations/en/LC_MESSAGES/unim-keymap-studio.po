@@ -28,32 +28,16 @@ msgid "영문"
 msgstr "English"
 
 msgctxt "StudioWindow"
-msgid "초성 (Cho)"
-msgstr "Choseong (Cho)"
+msgid "초성"
+msgstr "Initial"
 
 msgctxt "StudioWindow"
-msgid "중성 (Jung)"
-msgstr "Jungseong (Jung)"
+msgid "중성"
+msgstr "Medial"
 
 msgctxt "StudioWindow"
-msgid "종성 (Jong)"
-msgstr "Jongseong (Jong)"
-
-msgctxt "StudioWindow"
-msgid "기본"
-msgstr "Basic"
-
-msgctxt "tab"
-msgid "자판"
-msgstr "Keymap"
-
-msgctxt "StudioWindow"
-msgid "조합"
-msgstr "Combos"
-
-msgctxt "StudioWindow"
-msgid "확장"
-msgstr "Extended"
+msgid "종성"
+msgstr "Final"
 
 msgctxt "StudioWindow"
 msgid "빌트인 자판입니다 — 편집 후 '다른 이름으로 저장'으로만 보관됩니다"
@@ -68,8 +52,16 @@ msgid "언어"
 msgstr "Language"
 
 msgctxt "StudioWindow"
-msgid "자판 유형 (예 2bul, 3bul, qwerty)"
-msgstr "Layout type (e.g. 2bul, 3bul, qwerty)"
+msgid "자판 유형"
+msgstr "Layout type"
+
+msgctxt "StudioWindow"
+msgid "직접 입력 (예 2bul, 3bul, qwerty)"
+msgstr "Custom (e.g. 2bul, 3bul, qwerty)"
+
+msgctxt "StudioWindow"
+msgid "자판 유형 직접 입력"
+msgstr "Layout type, custom"
 
 msgctxt "StudioWindow"
 msgid "이름과 표시"
@@ -116,8 +108,20 @@ msgid "설명 (English)"
 msgstr "Description (English)"
 
 msgctxt "StudioWindow"
-msgid "태그 (쉼표 구분)"
-msgstr "Tags (comma separated)"
+msgid "태그"
+msgstr "Tags"
+
+msgctxt "StudioWindow"
+msgid "태그 지우기"
+msgstr "Remove tag"
+
+msgctxt "StudioWindow"
+msgid "태그를 쓰고 Enter 또는 쉼표"
+msgstr "Type a tag, then Enter or comma"
+
+msgctxt "StudioWindow"
+msgid "태그 추가"
+msgstr "Add tag"
 
 msgctxt "StudioWindow"
 msgid "고급"
@@ -132,6 +136,105 @@ msgid "켜면 schema_version=3 으로 저장됩니다"
 msgstr "Turning this on saves as schema_version=3"
 
 msgctxt "StudioWindow"
+msgid "선택한 키"
+msgstr "Selected key"
+
+msgctxt "StudioWindow"
+msgid "아래 자판에서 키를 누르거나 방향키로 옮기세요"
+msgstr "Press a key on the board below, or move with the arrow keys"
+
+msgctxt "StudioWindow"
+msgid "바뀜"
+msgstr "Changed"
+
+msgctxt "StudioWindow"
+msgid "위 글자 (Shift)"
+msgstr "Upper (Shift)"
+
+msgctxt "StudioWindow"
+msgid "아래 글자"
+msgstr "Lower"
+
+msgctxt "StudioWindow"
+msgid "키를 고르면 여기서 위·아래 글자를 고칠 수 있습니다"
+msgstr "Pick a key to edit its upper and lower characters here"
+
+msgctxt "StudioWindow"
+msgid "입력하면 바로 반영됩니다. Esc 는 이 키를 고른 때의 값으로 되돌리고, 방향키는 보드로 돌아갑니다."
+msgstr "Changes apply as you type. Esc restores the value from when the key was picked; arrow keys return to the board."
+
+msgctxt "StudioWindow"
+msgid "두벌식에서는 엔진이 1행(숫자 행)을 읽지 않아 편집할 수 없습니다"
+msgstr "In 2-beol layouts the engine ignores row 1 (the number row), so it cannot be edited"
+
+msgctxt "StudioWindow"
+msgid "자모 도우미"
+msgstr "Jamo helper"
+
+msgctxt "StudioWindow"
+msgid "자모를 넣을 칸"
+msgstr "Field to insert into"
+
+msgctxt "StudioWindow"
+msgid "위 글자"
+msgstr "Upper"
+
+msgctxt "StudioWindow"
+msgid "이 키"
+msgstr "This key"
+
+msgctxt "StudioWindow"
+msgid "줄"
+msgstr "Row"
+
+msgctxt "StudioWindow"
+msgid "칸"
+msgstr "Column"
+
+msgctxt "StudioWindow"
+msgid "물리 키"
+msgstr "Physical key"
+
+msgctxt "StudioWindow"
+msgid "칸마다 한 글자씩 넣습니다. 영문 자판에는 조합·확장 탭이 없습니다."
+msgstr "One character per field. English layouts have no Combos or Extended tab."
+
+msgctxt "StudioWindow"
+msgid "자판 정보"
+msgstr "Layout info"
+
+msgctxt "StudioWindow"
+msgid "유형"
+msgstr "Type"
+
+msgctxt "StudioWindow"
+msgid "출처"
+msgstr "Source"
+
+msgctxt "StudioWindow"
+msgid "바꾼 키"
+msgstr "Changed keys"
+
+msgctxt "StudioWindow"
+msgid "{}개"
+msgstr "{}"
+
+msgctxt "StudioWindow"
+msgid "글자 색 구분"
+msgstr "Character color key"
+
+msgctxt "StudioWindow"
+msgid "숫자·기호"
+msgstr "Digits and symbols"
+
+msgctxt "StudioWindow"
+msgid "원본으로 복원"
+msgstr "Revert"
+
+msgctxt "StudioWindow"
+msgid "다른 이름으로 저장"
+msgstr "Save As"
+
 msgid "홀로 쌍자음 풀어쓰기 기본값"
 msgstr "Default for splitting a lone double consonant"
 
@@ -148,8 +251,12 @@ msgid "초성 조합 (Cho)"
 msgstr "Choseong combinations (Cho)"
 
 msgctxt "StudioWindow"
-msgid "추가"
-msgstr "Add"
+msgid "중성 조합 (Jung)"
+msgstr "Jungseong combinations (Jung)"
+
+msgctxt "StudioWindow"
+msgid "종성 조합 (Jong)"
+msgstr "Jongseong combinations (Jong)"
 
 msgctxt "StudioWindow"
 msgid "등록된 조합이 없습니다"
@@ -164,20 +271,8 @@ msgid "삭제"
 msgstr "Remove"
 
 msgctxt "StudioWindow"
-msgid "중성 조합 (Jung)"
-msgstr "Jungseong combinations (Jung)"
-
-msgctxt "StudioWindow"
-msgid "종성 조합 (Jong)"
-msgstr "Jongseong combinations (Jong)"
-
-msgctxt "StudioWindow"
-msgid "규칙 세트 (Rule Sets)"
-msgstr "Rule sets"
-
-msgctxt "StudioWindow"
-msgid "새 규칙 세트"
-msgstr "New rule set"
+msgid "조합 추가"
+msgstr "Add combination"
 
 msgctxt "StudioWindow"
 msgid "UNIM 설정 앱의 규칙 선택이 적용 중입니다"
@@ -186,6 +281,14 @@ msgstr "The UNIM Settings app's rule choice applies"
 msgctxt "StudioWindow"
 msgid "이 자판이 사용 중이면 설정 앱의 규칙 세트 선택이 아래 활성 설정보다 우선합니다 (읽기 전용 안내)"
 msgstr "While this layout is active, the rule set choice in the Settings app overrides the activation below (read-only note)"
+
+msgctxt "StudioWindow"
+msgid "규칙 세트 (Rule Sets)"
+msgstr "Rule sets"
+
+msgctxt "StudioWindow"
+msgid "새 규칙 세트"
+msgstr "New rule set"
 
 msgctxt "StudioWindow"
 msgid "등록된 규칙 세트가 없습니다"
@@ -199,6 +302,10 @@ msgctxt "StudioWindow"
 msgid "펼치기"
 msgstr "Expand"
 
+msgctxt "StudioWindow"
+msgid "키 메타"
+msgstr "Key meta"
+
 msgctxt "badge"
 msgid "활성"
 msgstr "active"
@@ -206,22 +313,6 @@ msgstr "active"
 msgctxt "badge"
 msgid "비활성"
 msgstr "inactive"
-
-msgctxt "StudioWindow"
-msgid "활성"
-msgstr "Active"
-
-msgctxt "StudioWindow"
-msgid "조합 추가…"
-msgstr "Add combination…"
-
-msgctxt "StudioWindow"
-msgid "키 메타데이터 (이 세트 한정)"
-msgstr "Key metadata (this set only)"
-
-msgctxt "StudioWindow"
-msgid "키 메타 추가…"
-msgstr "Add key meta…"
 
 msgctxt "StudioWindow"
 msgid "전역 키 메타데이터 (Key Meta)"
@@ -232,12 +323,44 @@ msgid "활성 규칙 세트의 키 메타가 전역보다 우선합니다"
 msgstr "An active rule set's key metadata takes precedence over global"
 
 msgctxt "StudioWindow"
+msgid "등록된 키 메타가 없습니다"
+msgstr "No key metadata registered"
+
+msgctxt "StudioWindow"
 msgid "새 키 메타"
 msgstr "New key meta"
 
 msgctxt "StudioWindow"
-msgid "등록된 키 메타가 없습니다"
-msgstr "No key metadata registered"
+msgid "세트 안의 키 메타"
+msgstr "Key meta in sets"
+
+msgctxt "StudioWindow"
+msgid "키 메타데이터 (이 세트 한정)"
+msgstr "Key metadata (this set only)"
+
+msgctxt "StudioWindow"
+msgid "키 메타 추가…"
+msgstr "Add key meta…"
+
+msgctxt "StudioWindow"
+msgid "규칙 세트를 펼치면 그 세트의 키 메타가 여기에 보입니다"
+msgstr "Expand a rule set to see its key meta here"
+
+msgctxt "StudioWindow"
+msgid "기본"
+msgstr "Basic"
+
+msgctxt "tab"
+msgid "자판"
+msgstr "Keymap"
+
+msgctxt "StudioWindow"
+msgid "조합"
+msgstr "Combos"
+
+msgctxt "StudioWindow"
+msgid "확장"
+msgstr "Extended"
 
 msgctxt "StudioWindow"
 msgid "자판 선택 (언어 > 출처 > 자판명)"
@@ -246,10 +369,6 @@ msgstr "Pick a layout (Language > Source > Name)"
 msgctxt "StudioWindow"
 msgid "저장"
 msgstr "Save"
-
-msgctxt "StudioWindow"
-msgid "다른 이름으로 저장"
-msgstr "Save As"
 
 msgctxt "StudioWindow"
 msgid "사용법과 단축키 (F1)"
@@ -270,10 +389,6 @@ msgstr "New layout"
 msgctxt "StudioWindow"
 msgid "현재 자판 복제"
 msgstr "Duplicate current layout"
-
-msgctxt "StudioWindow"
-msgid "원본으로 복원"
-msgstr "Revert"
 
 msgctxt "StudioWindow"
 msgid "JSON으로 내보내기…"
@@ -300,56 +415,36 @@ msgid "취소"
 msgstr "Cancel"
 
 msgctxt "StudioWindow"
+msgid "닫기 (Esc)"
+msgstr "Close (Esc)"
+
+msgctxt "StudioWindow"
 msgid "새 식별자 (name)"
 msgstr "New identifier (name)"
-
-msgctxt "StudioWindow"
-msgid "적용"
-msgstr "Apply"
-
-msgctxt "StudioWindow"
-msgid "위쪽 (Shift)"
-msgstr "Upper (Shift)"
-
-msgctxt "StudioWindow"
-msgid "아래쪽 (평문)"
-msgstr "Lower (plain)"
-
-msgctxt "StudioWindow"
-msgid "두벌식에서는 엔진이 1행(숫자 행)을 읽지 않아 편집할 수 없습니다"
-msgstr "In 2-beol layouts the engine ignores row 1 (the number row), so it cannot be edited"
-
-msgctxt "StudioWindow"
-msgid "한글 자모 빠른 선택"
-msgstr "Hangul jamo quick pick"
-
-msgctxt "StudioWindow"
-msgid "스코프"
-msgstr "Scope"
-
-msgctxt "StudioWindow"
-msgid "자모"
-msgstr "Jamo"
-
-msgctxt "StudioWindow"
-msgid "위쪽에 채우기"
-msgstr "Fill upper"
-
-msgctxt "StudioWindow"
-msgid "아래쪽에 채우기"
-msgstr "Fill lower"
-
-msgctxt "StudioWindow"
-msgid "조합 추가"
-msgstr "Add combination"
 
 msgctxt "StudioWindow"
 msgid "조합 편집"
 msgstr "Edit combination"
 
 msgctxt "StudioWindow"
+msgid "두 자모를 이어 눌러 한 자모를 만듭니다"
+msgstr "Two jamo typed in a row make one jamo"
+
+msgctxt "StudioWindow"
+msgid "추가"
+msgstr "Add"
+
+msgctxt "StudioWindow"
 msgid "확인"
 msgstr "OK"
+
+msgctxt "StudioWindow"
+msgid "스코프"
+msgstr "Scope"
+
+msgctxt "StudioWindow"
+msgid "범위"
+msgstr "Scope"
 
 msgctxt "StudioWindow"
 msgid "첫 번째 자모"
@@ -376,12 +471,28 @@ msgid "규칙 세트 편집"
 msgstr "Edit rule set"
 
 msgctxt "StudioWindow"
+msgid "조합과 키 메타는 만든 뒤 세트를 펼쳐 넣습니다"
+msgstr "Add combos and key meta after creating it, by expanding the set"
+
+msgctxt "StudioWindow"
 msgid "이름"
 msgstr "Name"
 
 msgctxt "StudioWindow"
+msgid "활성"
+msgstr "Active"
+
+msgctxt "StudioWindow"
+msgid "켜 두면 이 자판을 쓸 때 바로 적용됩니다. 설정 앱에서 고른 규칙이 있으면 그쪽이 우선합니다."
+msgstr "When on, it applies as soon as this layout is used. A rule chosen in the Settings app takes precedence."
+
+msgctxt "StudioWindow"
 msgid "키 메타데이터"
 msgstr "Key metadata"
+
+msgctxt "StudioWindow"
+msgid "키 하나의 결합·분기 규칙"
+msgstr "Combine and branch rules for a single key"
 
 msgctxt "StudioWindow"
 msgid "키 식별자"
@@ -452,8 +563,28 @@ msgid "조건(when)이 참이면 변환(to) 자모를, 아니면 폴백(fallback
 msgstr "When the condition (when) holds, the target (to) jamo is entered; otherwise the fallback character is"
 
 msgctxt "StudioWindow"
-msgid "헤더 좌측 드롭다운에서 자판을 고르고, 네 탭(기본·자판·조합·확장)에서 편집합니다. 빌트인 자판은 '다른 이름으로 저장'으로만 보관할 수 있습니다."
-msgstr "Pick a layout from the header dropdown, then edit it across the four tabs (Basic, Keymap, Combos, Extended). Built-in layouts can only be kept via 'Save As'."
+msgid "F1 로 언제든 다시 열 수 있습니다"
+msgstr "Press F1 to open this again at any time"
+
+msgctxt "StudioWindow"
+msgid "닫기"
+msgstr "Close"
+
+msgctxt "StudioWindow"
+msgid "머리줄 오른쪽에서 언어 › 출처 › 자판을 고릅니다."
+msgstr "Pick Language > Source > Layout at the right of the header."
+
+msgctxt "StudioWindow"
+msgid "탭을 옮겨 가며 편집합니다. 조합·확장 탭은 한글 자판에만 있습니다."
+msgstr "Edit tab by tab. The Combos and Extended tabs exist only for Korean layouts."
+
+msgctxt "StudioWindow"
+msgid "내 자판은 Ctrl+S, 빌트인이나 새 이름은 Ctrl+Shift+S 로 저장합니다."
+msgstr "Save your own layout with Ctrl+S; built-in layouts and new names with Ctrl+Shift+S."
+
+msgctxt "StudioWindow"
+msgid "빌트인 자판은 '다른 이름으로 저장'으로만 보관할 수 있습니다."
+msgstr "A built-in layout can only be kept with 'Save As'."
 
 msgctxt "StudioWindow"
 msgid "이 도움말"
@@ -472,8 +603,16 @@ msgid "탭 전환 (기본·자판·조합·확장)"
 msgstr "Switch tabs (Basic/Keymap/Combos/Extended)"
 
 msgctxt "StudioWindow"
+msgid "대화상자 닫기"
+msgstr "Close dialog"
+
+msgctxt "StudioWindow"
 msgid "변경 사항이 저장되지 않았습니다"
 msgstr "You have unsaved changes"
+
+msgctxt "StudioWindow"
+msgid "계속하기 전에 저장하시겠습니까?"
+msgstr "Save them before continuing?"
 
 msgctxt "StudioWindow"
 msgid "저장하고 계속"
@@ -484,8 +623,24 @@ msgid "버리고 계속"
 msgstr "Discard and continue"
 
 msgctxt "StudioWindow"
-msgid "저장하지 않은 변경 사항이 있습니다. 계속하기 전에 저장하시겠습니까?"
-msgstr "You have unsaved changes. Save them before continuing?"
+msgid "만들기"
+msgstr "Create"
+
+msgctxt "StudioWindow"
+msgid "자판 유형 (예 2bul, 3bul, qwerty)"
+msgstr "Layout type (e.g. 2bul, 3bul, qwerty)"
+
+msgctxt "StudioWindow"
+msgid "자주 쓰는 유형"
+msgstr "Common types"
+
+msgctxt "StudioWindow"
+msgid "현재 자판의 배치·조합·규칙을 그대로 가져옵니다"
+msgstr "Copies the layout, combos and rules of the current layout as they are"
+
+msgctxt "StudioWindow"
+msgid "복제"
+msgstr "Duplicate"
 
 msgctxt "StudioWindow"
 msgid "새 이름"

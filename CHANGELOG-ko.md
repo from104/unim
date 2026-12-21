@@ -10,11 +10,14 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ### 추가됨
 
+- GNOME 확장 인디케이터 메뉴에 자동 오타 교정 체크 항목·데몬 다시 연결·키맵 스튜디오·타자 연습·음성 입력 켜기/끄기 추가. 데몬 연결이 없을 때 패널 좌클릭이 메뉴를 열고, 패널 버튼 접근성 이름이 상태를 따름
+- GNOME 확장 설정 창의 변환 단축키 행이 키 캡처 대화상자로 바뀜(Esc 취소, Backspace 사용 안 함). 빈 값은 단축키 사용 안 함
 - 홀로 쌍자음 풀어쓰기 추가: 같은 자음을 연타해 만든 쌍초성 하나만 조합 중일 때(모음 없음, 낱말 안 앞 글자 없음) Space 를 치면 낱자음 둘로 확정(`ㄱ`,`ㄱ`,Space = `ㄱㄱ `). 세벌식과 두벌식 순아래에서 쓴다. 자판 명세에 `unpack_lone_double_on_space` 필드 추가(schema_version 4, 기본 꺼짐, `ko_2bul_noshift`·`ko_3bul_noshift` 는 `false` 명시), 사용자 설정 `engine.korean.unpack_lone_double`(`layout`·`on`·`off`, 기본 `layout`)이 이를 덮어쓴다. 옛 키 `engine.korean.vowel_pull.unpack_lone_on_space` 는 읽기만 하며 `true` 면 `on` 으로 옮김. 설정 앱·`unim-cli config set korean-unpack-lone-double`·D-Bus `korean_unpack_lone_double`·Windows 예비 설정창·키맵 스튜디오에서 다룬다. `ko_3bul_noshift` 는 다른 변경 없이 schema_version 4(자판 버전 1.1)로 올림
 - 음성 모델별 옵션 추가: 문장부호(그대로·문장 끝만 지우기·모두 지우기), 받아쓰기 언어(한국어·영어·자동 판별), 숫자 변환(ITN). 모델이 지원하는 옵션만 보인다. 설정 앱 음성 입력의 「모델 옵션」이나 `unim-cli voice model option` 으로 정하며 다음에 음성 입력을 켤 때부터 반영된다. 시험용으로 `unim-voice --wav` 에 `--language`·`--itn`·`--punctuation` 추가
 
 ### 변경됨
 
+- GNOME 확장 `enable-ime` 기본값을 켬으로 변경. GNOME Wayland 세션에서만 적용되며 X11 에서는 값과 무관하게 IME 경로를 건너뛴다. 값을 저장한 적 없는(옛 기본값 꺼짐을 그대로 쓰던) Wayland 사용자도 업그레이드 뒤 켜지며, 설정에서 명시적으로 끈 값만 유지된다. 켜진 뒤에는 IBus 대신 확장이 한글 입력을 처리한다. IME 가 꺼져 있으면 패널 아이콘·헤더가 데몬 연결 상태와 모드를 보이고, 변환 단축키는 "변환 완료" 대신 IME 꺼짐을 알림. `<Super>e` 는 기본 GNOME 의 홈 폴더 단축키와 겹칠 수 있으므로 설정에서 바꿀 수 있음(기본값 유지)
 - `unim-asr` 에 언어 판별(`LangId`, VoxLingua107 ECAPA Q8_0 27 MB, 인식 모델 목록과 따로 둔 `LANGID_CATALOG`)과 마이크(`capture` 기능: `list_mics`, 녹음 프로그램 넘김, 끊김 알림 `MicEvent::Lost`) 추가. 설정 앱·음성 막대의 마이크 목록도 같은 해석을 쓴다
 - `unim-asr` 에 다른 앱용 확장 추가: 구간별 언어·멈춤·낱말 시각(`recognize_with`), 오류 분류(`AsrError`, 잘린 출력의 앞부분 살리기), VAD 구간 위치(`Span`·`Cut`·`prime`), 리샘플러, 녹취용 환각 규칙·언어별 의심 판정, 진행 이벤트·멈춤을 받는 모델 받기(`download`), 연산 장치 판정(`decide_device`). `unim-voice` 동작은 그대로
 - 음성 인식 엔진 등록 목록·모델 카탈로그·VAD·후처리·모델 받기를 새 크레이트 `unim-asr` 로 분리. UNIM 설정·D-Bus·IME 에 기대지 않아 다른 앱도 같은 엔진·카탈로그를 쓴다. 코어 `unim::config`·`unim::voice_models` 경로와 설정 값, `unim-voice` 동작은 그대로
