@@ -207,6 +207,9 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
                 }
             return Ok(BOOL::from(eaten));
         }
+        if Self::swallow_while_deferred(wparam) {
+            return Ok(TRUE);
+        }
         // R6b: 합성 echo 가 아닌 실제 사용자 키 관찰 시점 → fragile 라이브 꼬리 가드
         // 해제(M-3). 연장(update_composition)·passthrough-commit(navkey)·무관키 전부 공통 통과.
         crate::synth_input::clear_tail_live();
@@ -261,6 +264,9 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
             None => {}
         }
         count_user_key();
+        if Self::swallow_while_deferred(wparam) {
+            return Ok(TRUE);
+        }
 
         self.flush_pending_before_key(wparam);
         self.refresh_before_key(context);
@@ -398,6 +404,8 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
 
             self.schedule_flush(&comp_sink);
         }
+
+        self.arm_deferred_poll();
 
         // ── I8 접근성 UI element 통지 ──────────────────────────────────────
         // 위에서 뜬 소유 스냅샷으로 조합/후보 UI element 를 show/update/hide 한다.

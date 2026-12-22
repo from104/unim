@@ -287,6 +287,37 @@ impl UnimTextService_Impl {
         None
     }
 
+    /// Ctrl 을 뗄 때까지 미룬 되돌리기가 있을 때 온 키를 가린다. 먹기만 할 키면 `true`.
+    ///
+    /// 반복된 Ctrl+Z 를 앱에 넘기면 앱의 실행 취소와 되돌리기가 겹친다. 다른 키는 문서를 바꾸므로 미룬
+    /// 것을 버리고 평소대로 처리한다.
+    pub(super) fn swallow_while_deferred(wparam: WPARAM) -> bool {
+        if !crate::synth_input::has_deferred_batch() {
+            return false;
+        }
+        let vk = unim_num::loword(wparam.0);
+        let kc = unim::keycode::KeyCode::from_win32_vk(vk);
+        if kc.is_modifier() || matches!(vk, 0x10..=0x12) {
+            return false;
+        }
+        if crate::auto_typefix::is_undo_key(kc, key_handler::get_modifier_state()) {
+            return true;
+        }
+        crate::synth_input::discard_deferred_batch();
+        false
+    }
+
+    /// 미룬 되돌리기가 있으면 Ctrl 을 뗐는지 보는 타이머를 건다.
+    pub(super) fn arm_deferred_poll(&self) {
+        if !crate::synth_input::has_deferred_batch() {
+            return;
+        }
+        match self.rev_window.lock().unwrap().as_ref() {
+            Some(w) => w.arm_flush_timer(super::DEFERRED_TIMER_ID, super::DEFERRED_POLL_MS),
+            None => crate::synth_input::discard_deferred_batch(),
+        }
+    }
+
     /// 이 키가 방금 한 자동 교정을 되돌릴 Ctrl+Z 인가. 문서를 읽기만 하고 고치지 않는다.
     fn typefix_undo_ready(
         &self,
@@ -305,7 +336,7 @@ impl UnimTextService_Impl {
             return false;
         };
         let comp_mgr = self.composition_mgr.lock().unwrap();
-        key_handler::undo_delete_span(context, self.client_id(), &comp_mgr, engine.preedit_str(), &corrected).is_ok()
+        key_handler::undo_delete_span(context, self.client_id(), &comp_mgr, &corrected).is_ok()
     }
 
     /// `OnTestKeyDown` 의 소비 판정. 판정에 쓰는 락은 여기서 잡고 여기서 푼다.

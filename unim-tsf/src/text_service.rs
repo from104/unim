@@ -294,6 +294,10 @@ pub(crate) fn finalize_composition(
 /// b1 Phase2 — `SetTimer` one-shot 식별자.
 const FLUSH_TIMER_ID: usize = 0xB1;
 
+/// 미룬 되돌리기를 보낼지 보는 반복 타이머와 그 간격(ms). Ctrl 을 떼면 보낸다.
+const DEFERRED_TIMER_ID: usize = 0xB2;
+const DEFERRED_POLL_MS: u32 = 10;
+
 /// b1 Phase2 — BS×N 이 Blink 문서에 적용될 시간을 보수적으로 기다린다(ms).
 ///
 /// BS 는 sink 로 echo 되지 않고 Blink 문서로 직행하므로 "적용 완료"를 직접 관찰할

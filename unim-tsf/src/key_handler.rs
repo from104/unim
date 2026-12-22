@@ -527,6 +527,8 @@ impl KeyDown<'_> {
         // 비번 필드(atf_active=false)에서는 관찰 금지 — recent_corrections 에 잔류 방지.
         if k.atf_active && k.keycode == KeyCode::Backspace {
             auto_typefix::observe_backspace(self.atf_state, &self.config.engine.auto_typefix);
+            // 교정문 일부를 지웠으므로 커서 앞이 더는 교정문이 아니다.
+            self.atf_state.discard_undo();
         }
 
         let (hanja_key_read, reconv_word) = self.feed_hanja_surrounding(k);
@@ -602,6 +604,11 @@ impl KeyDown<'_> {
         }
 
         if !result.consumed && !result.commit_changed && !result.preedit_changed {
+            // 앱이 처리할 키(화살표·붙여넣기 등) 뒤에는 캐럿 앞이 교정문이 아닐 수 있다. OnTestKeyDown 을
+            // 부르지 않는 앱은 여기서만 알 수 있다. 수정자만 누른 것은 Ctrl+Z 의 앞 단계라 뺀다.
+            if !(k.keycode.is_modifier() || matches!(k.vk, 0x10..=0x12)) {
+                self.atf_state.discard_undo();
+            }
             // 팝업 중에도 소비하지 않은 키면 팝업 닫기 (Esc 등은 엔진이 HidePopup emit)
             return KeyDownOutcome { eaten: false, schedule_flush: false, ..Default::default() };
         }
@@ -729,7 +736,6 @@ impl KeyDown<'_> {
             self.context,
             self.tid,
             self.comp_mgr,
-            self.engine.preedit_str(),
             &corrected,
         ) {
             Ok(n) => n,
@@ -763,6 +769,12 @@ impl KeyDown<'_> {
             &apply.replay_preedit,
             self.comp_sink,
         );
+        if self.comp_mgr.take_edit_failed() {
+            // 앱이 편집을 거부했다 — 문서에는 교정문이 확정된 채 남았고 엔진 조합도 비어 서로 맞는다.
+            // 되돌리지 못했으므로 키를 앱에 돌려준다.
+            crate::register::dbg_log("ATF undo: 편집 세션 실패 → 앱에 전달");
+            return Some(KeyDownOutcome { eaten: false, ..Default::default() });
+        }
         // undo 는 replay_preedit="" 라 Normal(native) 또는 SynthBatch(synth)만 발생한다
         // (PhaseSplit 은 미발생 — exhaustive 위해 arm 만 존재).
         let mut schedule_flush = false;
@@ -1544,14 +1556,13 @@ impl KeyDown<'_> {
 /// 클릭이나 앱이 처리한 키로 캐럿이 옮겨졌을 수 있어 글자 수만 믿고 지우면 엉뚱한 글이 사라진다.
 ///
 /// 문서를 보여 주지 않는 앱(옛 메모장·터미널 등)은 다음 둘 중 하나일 때만 글자 수로 되돌린다.
-/// - 교정이 남긴 조합(`preedit`)이 아직 떠 있다 — 클릭하면 조합이 끝나므로 캐럿이 그대로다.
+/// - 교정이 남긴 조합이 아직 떠 있다 — 클릭하면 조합이 끝나므로 캐럿이 그대로다.
 /// - `OnTestKeyDown` 을 부르지 않는 앱(터미널류)이다 — Ctrl+Z 를 넘기면 실행 취소가 아니라 셸 멈춤
 ///   같은 다른 뜻이 되므로 종전 동작을 지킨다.
 pub(crate) fn undo_delete_span(
     context: &ITfContext,
     tid: u32,
     comp_mgr: &CompositionManager,
-    preedit: &str,
     corrected: &str,
 ) -> Result<u32, &'static str> {
     let by_count = || u32::try_from(corrected.chars().count()).unwrap_or(u32::MAX);
@@ -1560,7 +1571,7 @@ pub(crate) fn undo_delete_span(
     let read = composition::read_hanja_surrounding(context, tid, collapse);
     let hidden = read
         .as_ref()
-        .is_none_or(|r| crate::snippet_gate::doc_hidden(&r.surrounding_text, r.cursor, preedit, corrected));
+        .is_none_or(|r| crate::snippet_gate::doc_hidden(&r.surrounding_text, r.cursor, corrected));
     if hidden && (collapse || crate::synth_input::sink_asymmetric()) {
         return Ok(by_count());
     }

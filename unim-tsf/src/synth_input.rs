@@ -44,8 +44,8 @@ use std::time::Instant;
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
-    GetAsyncKeyState, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_UNICODE, VIRTUAL_KEY, VK_BACK, VK_DELETE,
-    VK_LCONTROL, VK_PACKET, VK_RCONTROL,
+    GetAsyncKeyState, KEYEVENTF_UNICODE, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_LBUTTON,
+    VK_MBUTTON, VK_PACKET, VK_RBUTTON,
 };
 
 /// 합성 배치가 보내는 키(BS·Delete·UNICODE=`VK_PACKET`)인지 — echo 식별용.
@@ -214,13 +214,6 @@ fn send_batch(delete_after: u32, delete_chars: u32, text: &str) {
     // 배치 뒤 composition.rs 가 set_head_residual 로 덮어쓴다. no-op 조기 return 보다 앞에 둔다.
     SYNTH_HEAD_RESIDUAL.store(0, Ordering::SeqCst);
     let mut inputs: Vec<INPUT> = Vec::new();
-    // (-1) 단축키(Ctrl+Z 등)로 불려 Ctrl 이 눌린 채면 배치 동안만 떼었다가 끝에 다시 누른다. 안 그러면
-    // 앱이 Ctrl+Backspace(낱말 지우기)와 Ctrl+글자로 받아 앞 글을 지우고 원문은 버린다. 배치는 입력 큐에
-    // 한 덩어리로 들어가므로, 사용자가 그 사이 손을 떼도 떼는 이벤트가 뒤에 와서 Ctrl 이 남지 않는다.
-    let held = held_ctrl_keys();
-    for &(vk, ext) in &held {
-        inputs.push(key_event(vk, 0, ext | KEYEVENTF_KEYUP));
-    }
     // (0) 커서 뒤 삭제: Delete down/up × delete_after (대상③ 전용, 그 밖에는 0)
     for _ in 0..delete_after {
         inputs.push(key_event(VK_DELETE.0, 0, KEYBD_EVENT_FLAGS(0)));
@@ -236,20 +229,14 @@ fn send_batch(delete_after: u32, delete_chars: u32, text: &str) {
         inputs.push(key_event(0, cu, KEYEVENTF_UNICODE));
         inputs.push(key_event(0, cu, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP));
     }
-    if inputs.len() == held.len() {
+    if inputs.is_empty() {
         // del=0 && text 빈 → no-op
         PENDING.store(0, Ordering::SeqCst);
         PENDING_DEL.store(0, Ordering::SeqCst);
         crate::register::dbg_log("synth_input: batch no-op (del=0, text empty)");
         return;
     }
-    let body_events = inputs.len() - held.len();
-    for &(vk, ext) in &held {
-        inputs.push(key_event(vk, 0, ext));
-    }
     let sent = unsafe { SendInput(&inputs, unim_num::size_i32::<INPUT>()) };
-    // 앞뒤의 Ctrl 이벤트는 echo 로 세지 않는다.
-    let body_sent = body_events_sent(sent as usize, held.len(), body_events);
     // PENDING = 실제 전송된 합성 keydown 수.
     //   모든 이벤트가 down/up 쌍 → 전송분 중 down 수 = ceil(sent/2).
     //   전송(full)이면 inputs.len()/2 = delete_chars + utf16_units.
@@ -257,36 +244,97 @@ fn send_batch(delete_after: u32, delete_chars: u32, text: &str) {
     //   "도착한 down(=앞으로 echo 될 수)"과 정확히 일치 → 과집계 0.
     //   ※ STA 단일스레드: 우리가 KeyDown::handle 안에서 동기 실행 중이라
     //     메시지펌프가 안 돌고, 따라서 어떤 echo 도 이 store 이전에 도착 불가.
-    let downs = i32::try_from(body_sent.div_ceil(2)).unwrap_or(i32::MAX);
+    let downs = i32::try_from((sent as usize).div_ceil(2)).unwrap_or(i32::MAX);
     PENDING.store(downs, Ordering::SeqCst);
     PENDING_DEL.store(downs.min((delete_after + delete_chars).cast_signed()), Ordering::SeqCst);
     *SEND_INSTANT.lock().unwrap() = Some(Instant::now());
     crate::register::dbg_log(&format!(
-        "synth_input: batch del_after={} del={} uni_units={} pending={} ctrl_held={} sent={}/{}",
+        "synth_input: batch del_after={} del={} uni_units={} pending={} sent={}/{}",
         delete_after,
         delete_chars,
         text.encode_utf16().count(),
         downs,
-        held.len(),
         sent,
         inputs.len()
     ));
 }
 
-/// 지금 눌려 있는 Ctrl 키와 그 확장 비트.
-fn held_ctrl_keys() -> Vec<(u16, KEYBD_EVENT_FLAGS)> {
-    [
-        (VK_LCONTROL.0, KEYBD_EVENT_FLAGS(0)),
-        (VK_RCONTROL.0, KEYEVENTF_EXTENDEDKEY),
-    ]
-    .into_iter()
-    .filter(|&(vk, _)| unsafe { GetAsyncKeyState(i32::from(vk)) } < 0)
-    .collect()
+/// Ctrl 이 눌려 있어 미뤄 둔 교체 배치 `(삭제 글자 수, 넣을 글, 미룬 시각)`.
+///
+/// Ctrl+Z 로 불린 교체를 그 자리에서 보내면 앱이 합성 Backspace 를 Ctrl+Backspace(낱말 지우기)로 받아
+/// 앞 글까지 지운다. 배치 안에서 Ctrl 을 떼었다 다시 누르는 방법은 쓰지 않는다 — 실제 Ctrl 떼기가
+/// 배치 중간에 끼어들어 Ctrl 이 눌린 채 남았다(Chrome, VM 실측 2026-12-22).
+static DEFERRED_BATCH: Mutex<Option<(u32, String, Instant)>> = Mutex::new(None);
+
+/// 미룬 배치를 이 시간 안에 못 보내면 버린다(고정 키로 Ctrl 이 잠긴 경우 등).
+const DEFERRED_MAX_MS: u128 = 10_000;
+
+/// 미룬 배치를 어떻게 할지.
+#[derive(Debug, PartialEq, Eq)]
+enum DeferredStep {
+    Wait,
+    Send,
+    Drop,
 }
 
-/// 전송된 이벤트 가운데 앞(`lead` 개)·뒤의 Ctrl 이벤트를 뺀 본문(삭제·삽입) 수.
-fn body_events_sent(sent: usize, lead: usize, body: usize) -> usize {
-    sent.saturating_sub(lead).min(body)
+/// 마우스를 누르면 캐럿이 옮겨지므로 버린다. 오래 기다려도 버린다.
+fn deferred_step(ctrl_down: bool, mouse_down: bool, waited_ms: u128) -> DeferredStep {
+    if mouse_down || waited_ms > DEFERRED_MAX_MS {
+        DeferredStep::Drop
+    } else if ctrl_down {
+        DeferredStep::Wait
+    } else {
+        DeferredStep::Send
+    }
+}
+
+fn key_is_down(vk: VIRTUAL_KEY) -> bool {
+    unsafe { GetAsyncKeyState(i32::from(vk.0)) < 0 }
+}
+
+/// 교체 배치를 보내거나, Ctrl 이 눌려 있으면 뗄 때까지 미룬다(호출부가 타이머로 `poll_deferred_batch`).
+pub fn send_or_defer_replacement(delete_chars: u32, text: &str) {
+    if key_is_down(VK_CONTROL) {
+        *DEFERRED_BATCH.lock().unwrap() = Some((delete_chars, text.to_string(), Instant::now()));
+        crate::register::dbg_log("synth_input: Ctrl 눌림 → 교체 배치를 미룸");
+    } else {
+        send_replacement_batch(delete_chars, text);
+    }
+}
+
+pub fn has_deferred_batch() -> bool {
+    DEFERRED_BATCH.lock().is_ok_and(|g| g.is_some())
+}
+
+/// 미룬 배치를 버린다. 문서에는 교정문이 그대로 남는다.
+pub fn discard_deferred_batch() {
+    if DEFERRED_BATCH.lock().unwrap().take().is_some() {
+        crate::register::dbg_log("synth_input: 미룬 교체 배치 폐기");
+    }
+}
+
+/// 타이머마다 부른다. Ctrl 을 뗐으면 보낸다. 더 기다려야 하면 `true`.
+pub fn poll_deferred_batch() -> bool {
+    let mut slot = DEFERRED_BATCH.lock().unwrap();
+    let Some((delete_chars, text, since)) = slot.take() else {
+        return false;
+    };
+    let mouse = key_is_down(VK_LBUTTON) || key_is_down(VK_RBUTTON) || key_is_down(VK_MBUTTON);
+    match deferred_step(key_is_down(VK_CONTROL), mouse, since.elapsed().as_millis()) {
+        DeferredStep::Wait => {
+            *slot = Some((delete_chars, text, since));
+            true
+        }
+        DeferredStep::Send => {
+            drop(slot);
+            send_replacement_batch(delete_chars, &text);
+            false
+        }
+        DeferredStep::Drop => {
+            crate::register::dbg_log("synth_input: 미룬 교체 배치 폐기(마우스·시간 초과)");
+            false
+        }
+    }
 }
 
 /// b1 Phase2 보류 삽입 슬롯에 (확정문, 마지막 음절)을 적재한다 (Phase1 호출).
@@ -320,6 +368,7 @@ pub fn has_pending_insert() -> bool {
 /// b1 — 포커스 전환/Deactivate 시 보류 삽입을 폐기한다(stale 삽입 방지).
 /// 반환: 폐기된 삽입이 있었으면 true.
 pub fn discard_pending_insert() -> bool {
+    discard_deferred_batch();
     let had = PENDING_INSERT.lock().unwrap().take().is_some();
     PENDING.store(0, Ordering::SeqCst);
     PENDING_DEL.store(0, Ordering::SeqCst);
@@ -662,14 +711,12 @@ mod pending_del_tests {
     use super::*;
 
     #[test]
-    fn ctrl_events_are_not_counted_as_echo() {
-        // Ctrl 이 안 눌렸으면 종전과 같다.
-        assert_eq!(body_events_sent(14, 0, 14), 14);
-        // Ctrl 떼기 1 + 본문 14 + 다시 누르기 1.
-        assert_eq!(body_events_sent(16, 1, 14), 14);
-        // 부분 전송: Ctrl 떼기까지만, 본문 중간까지만.
-        assert_eq!(body_events_sent(1, 1, 14), 0);
-        assert_eq!(body_events_sent(6, 1, 14), 5);
+    fn deferred_batch_waits_for_ctrl_release() {
+        assert_eq!(deferred_step(true, false, 50), DeferredStep::Wait);
+        assert_eq!(deferred_step(false, false, 50), DeferredStep::Send);
+        // 클릭하면 캐럿이 옮겨지므로 Ctrl 을 뗐어도 보내지 않는다.
+        assert_eq!(deferred_step(false, true, 50), DeferredStep::Drop);
+        assert_eq!(deferred_step(true, false, DEFERRED_MAX_MS + 1), DeferredStep::Drop);
     }
 
     #[test]

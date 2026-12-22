@@ -46,7 +46,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Typing practice: composing Korean in the middle of the input field appended the text at the end, and a passage could not be renamed when only letter case changed.
 - `unim-cli` printed internal message names instead of text when the system language was neither Korean nor English (including `C.UTF-8`). It now falls back to English.
 - Windows: the file descriptions of the UNIM programs had a garbled dash (`UNIM Korean IME â€” Settings`), which also showed in the installer's "files in use" window.
-- Windows: pressing `Ctrl+Z` right after an automatic typo correction now restores what you typed. Before, Chrome could delete the corrected word together with the text before it (the deletion keys were sent while Ctrl was still held), Chrome with word-by-word commit could duplicate the text on the next key, apps such as WPF ran their own undo instead, and undoing a Korean-to-English correction only removed the word. If the text before the caret is no longer the corrected word, `Ctrl+Z` goes to the app untouched
+- Windows: pressing `Ctrl+Z` right after an automatic typo correction now restores what you typed. Before, Chrome could delete the corrected word together with the text before it (the deletion keys were sent while Ctrl was still held; they are now sent once Ctrl is released), Chrome with word-by-word commit could duplicate the text on the next key, apps such as WPF ran their own undo instead, and undoing a Korean-to-English correction only removed the word. If the text before the caret is no longer the corrected word, `Ctrl+Z` goes to the app untouched
 
 ### Known issues
 
