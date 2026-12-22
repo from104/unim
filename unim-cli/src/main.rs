@@ -31,7 +31,7 @@ use config_interactive::config_interactive;
 use dict_cmd::{MultiRemoveGate, confirm_multi_removal, handle_blacklist, user_dict_add_many, user_dict_clear, user_dict_list, user_dict_path, user_dict_remove_many};
 use layout_cmd::{layout_describe, layout_list, layout_validate};
 
-rust_i18n::i18n!("locales");
+rust_i18n::i18n!("locales", fallback = "en");
 
 mod hanja_dict;
 

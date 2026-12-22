@@ -70,7 +70,7 @@ fn main() {
     {
         embed_version_rc(
             Some("../installer/assets/unim-settings.ico"),
-            "UNIM Korean IME — Settings",
+            "UNIM Korean IME - Settings",
             "unim-settings.exe",
             "VFT_APP",
         );

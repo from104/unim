@@ -20,7 +20,7 @@ fn main() {
     {
         embed_version_rc(
             Some("icons/unim-signature.ico"),
-            "UNIM Korean IME — TSF text service",
+            "UNIM Korean IME - TSF text service",
             "unim_tsf.dll",
             "VFT_DLL",
         );

@@ -44,6 +44,8 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Linux voice input no longer fails to start when the first recorder (`pw-record`) exits without sending audio. It falls back to `parecord`, then `arecord`.
 - The settings app, keymap studio, and typing practice no longer abort at startup with an `accesskit_unix` panic when the accessibility (AT-SPI) bus socket is missing. They start without the accessibility connection.
 - Typing practice: composing Korean in the middle of the input field appended the text at the end, and a passage could not be renamed when only letter case changed.
+- `unim-cli` printed internal message names instead of text when the system language was neither Korean nor English (including `C.UTF-8`). It now falls back to English.
+- Windows: the file descriptions of the UNIM programs had a garbled dash (`UNIM Korean IME â€” Settings`), which also showed in the installer's "files in use" window.
 
 ### Known issues
 

@@ -17,7 +17,7 @@ fn main() {
     {
         embed_version_rc(
             Some("../installer/assets/unim-typing-practice.ico"),
-            "UNIM Korean IME — Typing Practice",
+            "UNIM Korean IME - Typing Practice",
             "unim-typing-practice.exe",
             "VFT_APP",
         );

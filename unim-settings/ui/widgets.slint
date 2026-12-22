@@ -288,6 +288,8 @@ export component UnimSlider inherits Rectangle {
         background: Theme.raised;
     }
     Rectangle {
+        // x 를 비우면 Slint 가 가운데 맞춤한다.
+        x: 0;
         y: 8px;
         height: 4px;
         width: root.frac * (root.width - root.thumb) + root.thumb / 2;

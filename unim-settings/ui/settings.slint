@@ -1072,7 +1072,7 @@ export component SettingsWindow inherits Window {
                             apply => { root.apply-accessibility-preset(0); }
                         }
                         PresetCard {
-                            icon: "⏱";
+                            clock: true;
                             name: @tr("넉넉한 타이밍");
                             items: [
                                 @tr("자동반복 억제"),
@@ -2648,7 +2648,7 @@ export component SettingsWindow inherits Window {
 
                     // 페이지 5: 완료
                     if root.wiz-current-kind == 5: WizHero {
-                        mark: "✓";
+                        done: true;
                         title: root.wiz-whats-new ? @tr("업데이트를 마쳤습니다") : @tr("설정을 마쳤습니다");
                     }
                     if root.wiz-current-kind == 5: Text {

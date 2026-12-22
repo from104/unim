@@ -219,13 +219,28 @@ export component WizHero inherits HorizontalLayout {
     in property <string> mark;
     in property <string> title;
     in property <bool> warn: false;
+    // 완료 화면의 체크. 글꼴에 없을 수 있는 「✓」 글자 대신 그림으로 그린다.
+    in property <bool> done: false;
     spacing: 14px;
     Rectangle {
         width: 48px;
         height: 48px;
         border-radius: 14px;
         background: root.warn ? Theme.warn-soft : Theme.accent-soft;
-        Text {
+        if root.done: Path {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 20px;
+            height: 20px;
+            viewbox-width: 10;
+            viewbox-height: 10;
+            commands: "M 1.5 5.5 L 4 8 L 8.5 2";
+            stroke: Theme.accent;
+            stroke-width: 2.5px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+        }
+        if !root.done: Text {
             text: root.mark;
             font-size: 22px;
             font-weight: 700;
@@ -383,6 +398,8 @@ export component PageHeader inherits VerticalLayout {
 // ── 접근성 프리셋 카드: 아이콘 + 이름 + 바뀌는 항목 목록 + 적용 버튼 ──
 export component PresetCard inherits Rectangle {
     in property <string> icon;
+    // 참이면 icon 글자 대신 시계 그림(⏱ 글자는 Windows 글꼴에서 네모로 나온다).
+    in property <bool> clock: false;
     in property <string> name;
     in property <[string]> items;
     in property <string> button-text;
@@ -411,7 +428,20 @@ export component PresetCard inherits Rectangle {
                 height: 32px;
                 border-radius: 9px;
                 background: Theme.accent-soft;
-                Text {
+                if root.clock: Path {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 18px;
+                    height: 18px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    commands: "M 21 13 A 9 9 0 1 1 3 13 A 9 9 0 1 1 21 13 M 12 8 L 12 13 L 15 15 M 9 1.5 L 15 1.5";
+                    stroke: Theme.accent;
+                    stroke-width: 1.5px;
+                    stroke-line-cap: round;
+                    stroke-line-join: round;
+                }
+                if !root.clock: Text {
                     text: root.icon;
                     color: Theme.accent;
                     font-size: 16px;
