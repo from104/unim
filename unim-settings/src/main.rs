@@ -569,11 +569,10 @@ fn voice_opts_store(ui: &SettingsWindow) {
         let mut o = o;
         // 설정 파일에 손으로 적은, 이 모델이 고를 수 없는 언어는 화면이 한국어(첫 칸)로 보일 뿐이다 — 사용자가
         // 언어 콤보를 건드리지 않았으면 원래 값을 지킨다.
-        if let Some(old) = st.map.get(&key) {
-            if !langs.contains(&old.language) && o.language == unim::config::VoiceLanguage::Ko {
+        if let Some(old) = st.map.get(&key)
+            && !langs.contains(&old.language) && o.language == unim::config::VoiceLanguage::Ko {
                 o.language = old.language;
             }
-        }
         if o.is_default() {
             st.map.remove(&key);
         } else {
@@ -1025,11 +1024,10 @@ thread_local! {
 fn layout_supports_moachigi(cfg: &Config) -> bool {
     let name = cfg.engine.korean.effective_layout_name();
     MOACHIGI_SUPPORT_CACHE.with(|c| {
-        if let Some((n, v)) = c.borrow().as_ref() {
-            if *n == name {
+        if let Some((n, v)) = c.borrow().as_ref()
+            && *n == name {
                 return *v;
             }
-        }
         let v = load_profile(&name).is_some_and(|p| p.moachigi.is_some());
         *c.borrow_mut() = Some((name, v));
         v
@@ -1702,7 +1700,7 @@ pub(crate) fn init_slint_backend() {
     // 지정했다면(예: 디버깅용 winit-software) 존중한다.
     // SAFETY: SettingsWindow::new() 이전, 단일 스레드 진입부에서만 호출한다.
     if std::env::var("SLINT_BACKEND").is_err() {
-        std::env::set_var("SLINT_BACKEND", "winit-skia");
+        unsafe { std::env::set_var("SLINT_BACKEND", "winit-skia") };
 
         // Linux 한정: 같은 조건에서 백엔드를 직접 만들어 창의 app_id 를 박는다.
         // 환경변수 경로와 결과(winit + skia)는 동일하고, app_id 지정만 추가된다.

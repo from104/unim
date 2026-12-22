@@ -135,11 +135,10 @@ pub fn suspicion(text: &str) -> Option<&'static str> {
 ///
 /// 라틴 글자 비율·말 빠르기는 보지 않는다 — 기술 용어("git push origin main")를 말로 넣는다.
 pub fn suspicion_for(text: &str, lang: &str) -> Option<&'static str> {
-    if let Some(allowed) = script_of(lang) {
-        if text.chars().any(|c| c.is_alphabetic() && !is_latin(c) && !allowed(c)) {
+    if let Some(allowed) = script_of(lang)
+        && text.chars().any(|c| c.is_alphabetic() && !is_latin(c) && !allowed(c)) {
             return Some("다른 나라 글자가 섞임");
         }
-    }
 
     let mut run = 1;
     let mut prev = None;

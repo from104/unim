@@ -25,9 +25,11 @@ pub mod test_env {
         let _ = std::fs::remove_dir_all(&root);
         let layouts = root.join("unim").join("layouts");
         std::fs::create_dir_all(&layouts).unwrap();
-        std::env::set_var("UNIM_CONFIG_DIR", &root);
+        // SAFETY: 이 변수를 만지는 시험은 위 잠금으로 한 번에 하나씩 돈다. C 쪽 getenv 를 부르는 스레드도 없다.
+        unsafe { std::env::set_var("UNIM_CONFIG_DIR", &root) };
         let r = f(&root, &layouts);
-        std::env::remove_var("UNIM_CONFIG_DIR");
+        // SAFETY: 이 변수를 만지는 시험은 위 잠금으로 한 번에 하나씩 돈다. C 쪽 getenv 를 부르는 스레드도 없다.
+        unsafe { std::env::remove_var("UNIM_CONFIG_DIR") };
         let _ = std::fs::remove_dir_all(&root);
         r
     }

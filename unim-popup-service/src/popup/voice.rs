@@ -289,11 +289,10 @@ fn move_x11(window: &gtk4::Window, origin: (i32, i32), scale: i32) {
     if !window.is_realized() {
         WidgetExt::realize(window);
     }
-    if let Some(surface) = window.surface() {
-        if let Some(xs) = surface.downcast_ref::<gdk4_x11::X11Surface>() {
+    if let Some(surface) = window.surface()
+        && let Some(xs) = surface.downcast_ref::<gdk4_x11::X11Surface>() {
             popup_positioning::x11_move_window(&surface.display(), xs, origin.0 * scale, origin.1 * scale);
         }
-    }
 }
 
 #[cfg(not(feature = "x11-backend"))]
@@ -338,11 +337,10 @@ pub(super) fn prepare_surface(window: &gtk4::Window, display_server: DisplayServ
 #[cfg(feature = "x11-backend")]
 fn prepare_x11(window: &gtk4::Window) -> bool {
     window.connect_realize(|win| {
-        if let Some(surface) = win.surface() {
-            if let Some(xs) = surface.downcast_ref::<gdk4_x11::X11Surface>() {
+        if let Some(surface) = win.surface()
+            && let Some(xs) = surface.downcast_ref::<gdk4_x11::X11Surface>() {
                 popup_positioning::x11_set_popup_type(&surface.display(), xs);
             }
-        }
     });
     true
 }
@@ -1012,11 +1010,10 @@ impl VoiceBar {
             if moved && inner.display_server != DisplayServer::X11 {
                 let w = Rc::downgrade(inner);
                 inner.window.add_tick_callback(move |_, _| {
-                    if let Some(inner) = w.upgrade() {
-                        if let Some(s) = inner.model.borrow_mut().drag.as_mut() {
+                    if let Some(inner) = w.upgrade()
+                        && let Some(s) = inner.model.borrow_mut().drag.as_mut() {
                             s.waiting = false;
                         }
-                    }
                     glib::ControlFlow::Break
                 });
             }

@@ -206,7 +206,7 @@ fn open() {
     spawn_mic_list(PANEL.with(|p| p.borrow().hwnd));
 }
 
-unsafe fn ensure_window() -> Option<HWND> {
+unsafe fn ensure_window() -> Option<HWND> { unsafe {
     if let Some(h) = PANEL.with(|p| p.borrow().hwnd) {
         return Some(h);
     }
@@ -244,7 +244,7 @@ unsafe fn ensure_window() -> Option<HWND> {
     let _ = SetLayeredWindowAttributes(hwnd, COLORREF(0), 245, LWA_ALPHA);
     PANEL.with(|p| p.borrow_mut().hwnd = Some(hwnd));
     Some(hwnd)
-}
+}}
 
 // ── 마이크 목록(작업 스레드) ────────────────────────────────────────────
 
@@ -295,7 +295,7 @@ fn update_cfg(f: impl FnOnce(&mut unim::config::VoiceConfig)) {
     }
 }
 
-unsafe fn endpoint(id: &str) -> Option<IAudioEndpointVolume> {
+unsafe fn endpoint(id: &str) -> Option<IAudioEndpointVolume> { unsafe {
     // 스레드당 한 번만 초기화한다. 돌려주는 인터페이스가 함수 밖에서 살아 있어 여기서
     // 풀 수 없고, 매번 부르면 슬라이더를 끌 때마다 초기화 횟수만 쌓인다.
     thread_local! {
@@ -313,7 +313,7 @@ unsafe fn endpoint(id: &str) -> Option<IAudioEndpointVolume> {
         en.GetDevice(PCWSTR(wid.as_ptr())).ok()?
     };
     dev.Activate::<IAudioEndpointVolume>(CLSCTX_ALL, None).ok()
-}
+}}
 
 fn read_volume(id: &str) -> Option<u32> {
     unsafe {
@@ -439,7 +439,7 @@ fn layout(p: &Panel) -> Layout {
     }
 }
 
-unsafe fn place(hwnd: HWND) {
+unsafe fn place(hwnd: HWND) { unsafe {
     let Some(anchor) = PANEL.with(|p| p.borrow().anchor) else {
         return;
     };
@@ -464,12 +464,12 @@ unsafe fn place(hwnd: HWND) {
     let radius = render::s(20, sc);
     let rgn = CreateRoundRectRgn(0, 0, size.0 + 1, size.1 + 1, radius * 2, radius * 2);
     let _ = SetWindowRgn(hwnd, Some(rgn), true);
-}
+}}
 
 // ── 도색 ────────────────────────────────────────────────────────────────
 
 #[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
-unsafe fn paint(hdc: HDC, w: i32, h: i32) {
+unsafe fn paint(hdc: HDC, w: i32, h: i32) { unsafe {
     PANEL.with(|p| {
         let p = p.borrow();
         let sc = p.scale.max(1.0);
@@ -525,10 +525,10 @@ unsafe fn paint(hdc: HDC, w: i32, h: i32) {
             fill_round(hdc, &fr, (lr.bottom - lr.top) / 2, COL_ACTIVE, None);
         }
     });
-}
+}}
 
 /// 마이크 한 줄(라디오 단추 + 이름).
-unsafe fn paint_mic_row(hdc: HDC, p: &Panel, row: Option<&(String, String)>, r: &RECT, cy: i32, sc: f64) {
+unsafe fn paint_mic_row(hdc: HDC, p: &Panel, row: Option<&(String, String)>, r: &RECT, cy: i32, sc: f64) { unsafe {
     let s = |v: i32| render::s(v, sc);
     let sel = row.is_some_and(|m| m.0 == p.mic_sel);
     radio(hdc, r.left + s(14), cy, s(11), sel);
@@ -546,10 +546,10 @@ unsafe fn paint_mic_row(hdc: HDC, p: &Panel, row: Option<&(String, String)>, r: 
         rgb(COL_TEXT),
         DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX,
     );
-}
+}}
 
 /// 신호음 크기 슬라이더. 크기를 모르면 손잡이 없이 「—」 를 쓴다.
-unsafe fn paint_volume(hdc: HDC, volume: Option<u32>, r: &RECT, cy: i32, sc: f64) {
+unsafe fn paint_volume(hdc: HDC, volume: Option<u32>, r: &RECT, cy: i32, sc: f64) { unsafe {
     let s = |v: i32| render::s(v, sc);
     let (tl, trr) = slider_span(r, sc);
     let track_h = s(10);
@@ -592,10 +592,10 @@ unsafe fn paint_volume(hdc: HDC, volume: Option<u32>, r: &RECT, cy: i32, sc: f64
             DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
         );
     }
-}
+}}
 
 /// 신호음 켜기·끄기 스위치.
-unsafe fn paint_beep_switch(hdc: HDC, on: bool, r: &RECT, cy: i32, sc: f64) {
+unsafe fn paint_beep_switch(hdc: HDC, on: bool, r: &RECT, cy: i32, sc: f64) { unsafe {
     let s = |v: i32| render::s(v, sc);
     let tr = RECT {
         left: r.left + s(6),
@@ -636,10 +636,10 @@ unsafe fn paint_beep_switch(hdc: HDC, on: bool, r: &RECT, cy: i32, sc: f64) {
         sh / 2 - s(4),
         if on { COL_DARK } else { COL_TEXT },
     );
-}
+}}
 
 /// 연산 장치 단추 하나.
-unsafe fn paint_backend(hdc: HDC, i: usize, sel: bool, r: &RECT, sc: f64) {
+unsafe fn paint_backend(hdc: HDC, i: usize, sel: bool, r: &RECT, sc: f64) { unsafe {
     let s = |v: i32| render::s(v, sc);
     let label = backend_label(i);
     let rr = RECT {
@@ -662,14 +662,14 @@ unsafe fn paint_backend(hdc: HDC, i: usize, sel: bool, r: &RECT, sc: f64) {
         rgb(if sel { COL_DARK } else { COL_TEXT }),
         DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
     );
-}
+}}
 
-unsafe fn radio(hdc: HDC, cx: i32, cy: i32, r: i32, selected: bool) {
+unsafe fn radio(hdc: HDC, cx: i32, cy: i32, r: i32, selected: bool) { unsafe {
     fill_circle(hdc, cx, cy, r, COL_BTN);
     if selected {
         fill_circle(hdc, cx, cy, r - r / 3, COL_ACTIVE);
     }
-}
+}}
 
 /// 슬라이더 트랙의 가로 범위(오른쪽에 % 글자 자리를 남긴다).
 fn slider_span(r: &RECT, sc: f64) -> (i32, i32) {
@@ -716,7 +716,7 @@ fn slider_value_at(x: i32) -> Option<u32> {
     })
 }
 
-unsafe fn set_volume_from_x(hwnd: HWND, x: i32) {
+unsafe fn set_volume_from_x(hwnd: HWND, x: i32) { unsafe {
     let Some(v) = slider_value_at(x) else { return };
     let mic = PANEL.with(|p| {
         let mut p = p.borrow_mut();
@@ -725,9 +725,9 @@ unsafe fn set_volume_from_x(hwnd: HWND, x: i32) {
     });
     write_volume(&mic, v);
     let _ = InvalidateRect(Some(hwnd), None, false);
-}
+}}
 
-unsafe fn on_down(hwnd: HWND, lp: LPARAM) {
+unsafe fn on_down(hwnd: HWND, lp: LPARAM) { unsafe {
     touch();
     let (x, y) = lparam_xy(lp);
     let k = hit(x, y);
@@ -737,16 +737,16 @@ unsafe fn on_down(hwnd: HWND, lp: LPARAM) {
         SetCapture(hwnd);
         set_volume_from_x(hwnd, x);
     }
-}
+}}
 
-unsafe fn on_move(hwnd: HWND, lp: LPARAM) {
+unsafe fn on_move(hwnd: HWND, lp: LPARAM) { unsafe {
     if PANEL.with(|p| p.borrow().slider_drag) {
         touch();
         set_volume_from_x(hwnd, lparam_xy(lp).0);
     }
-}
+}}
 
-unsafe fn on_up(hwnd: HWND, lp: LPARAM) {
+unsafe fn on_up(hwnd: HWND, lp: LPARAM) { unsafe {
     touch();
     let (x, y) = lparam_xy(lp);
     let (down, was_drag) = PANEL.with(|p| {
@@ -794,7 +794,7 @@ unsafe fn on_up(hwnd: HWND, lp: LPARAM) {
         _ => {}
     }
     let _ = InvalidateRect(Some(hwnd), None, false);
-}
+}}
 
 extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {

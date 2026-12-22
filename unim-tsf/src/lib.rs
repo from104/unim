@@ -96,7 +96,7 @@ pub fn dll_release() {
 ///
 /// OS 로더가 DLL 진입점 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
 #[cfg(windows)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn DllMain(
     hinst_dll: HMODULE,
     fdw_reason: u32,
@@ -119,12 +119,12 @@ pub unsafe extern "system" fn DllMain(
 ///
 /// COM 런타임이 COM 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
 #[cfg(windows)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn DllGetClassObject(
     rclsid: *const GUID,
     riid: *const GUID,
     ppv: *mut *mut core::ffi::c_void,
-) -> HRESULT {
+) -> HRESULT { unsafe {
     if ppv.is_null() {
         return E_INVALIDARG;
     }
@@ -137,10 +137,10 @@ pub unsafe extern "system" fn DllGetClassObject(
     let factory = class_factory::UnimClassFactory::new();
     let unknown: IUnknown = factory.into();
     unknown.query(&raw const *riid, ppv)
-}
+}}
 
 #[cfg(windows)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "system" fn DllCanUnloadNow() -> HRESULT {
     // 언로드를 허락하지 않는다. DLL_REF_COUNT 는 ActivateEx/Deactivate 만 세고, 살아 있는
     // COM 객체(클래스 팩터리·언어바 버튼·열거자)와 분리 실행 중인 스레드(popup_ipc reader·
@@ -154,7 +154,7 @@ pub extern "system" fn DllCanUnloadNow() -> HRESULT {
 ///
 /// COM 런타임이 COM 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
 #[cfg(windows)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn DllRegisterServer() -> HRESULT {
     match register::register_server() {
         Ok(()) => S_OK,
@@ -166,7 +166,7 @@ pub unsafe extern "system" fn DllRegisterServer() -> HRESULT {
 ///
 /// COM 런타임이 COM 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
 #[cfg(windows)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn DllUnregisterServer() -> HRESULT {
     match register::unregister_server() {
         Ok(()) => S_OK,

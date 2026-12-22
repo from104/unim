@@ -151,13 +151,11 @@ impl ProfileRegistry {
     /// Returns `true` if a rescan was performed.
     pub fn reload_if_changed(&mut self) -> bool {
         let now = SystemTime::now();
-        if let Some(last) = self.last_checked {
-            if let Ok(dur) = now.duration_since(last) {
-                if dur.as_secs() < RELOAD_THROTTLE_SECS {
+        if let Some(last) = self.last_checked
+            && let Ok(dur) = now.duration_since(last)
+                && dur.as_secs() < RELOAD_THROTTLE_SECS {
                     return false;
                 }
-            }
-        }
         self.last_checked = Some(now);
 
         let Some(dir) = self.user_dir.as_deref() else {

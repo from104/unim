@@ -35,7 +35,7 @@ fn main() {
     }
 
     #[link(name = "kernel32")]
-    extern "system" {
+    unsafe extern "system" {
         fn CreateToolhelp32Snapshot(dwflags: u32, th32processid: u32) -> isize;
         fn Module32FirstW(hsnapshot: isize, lpme: *mut ModuleEntry32W) -> i32;
         fn Module32NextW(hsnapshot: isize, lpme: *mut ModuleEntry32W) -> i32;

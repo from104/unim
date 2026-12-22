@@ -292,13 +292,11 @@ impl Blacklist {
     /// 파일 변경 시 재로드 (2초 throttling).
     pub fn reload_if_changed(&mut self) -> bool {
         let now = SystemTime::now();
-        if let Some(last) = self.last_checked {
-            if let Ok(dur) = now.duration_since(last) {
-                if dur.as_secs() < 2 {
+        if let Some(last) = self.last_checked
+            && let Ok(dur) = now.duration_since(last)
+                && dur.as_secs() < 2 {
                     return false;
                 }
-            }
-        }
         self.last_checked = Some(now);
 
         let Some(path) = Self::default_path() else {

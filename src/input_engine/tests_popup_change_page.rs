@@ -212,7 +212,7 @@ fn unbookmark_restores_candidate_to_natural_dict_position() {
     let natural: Vec<String> = initial
         .iter()
         .zip(initial_flags.iter())
-        .filter(|(_, &b)| !b)
+        .filter(|&(_, &b)| !b)
         .map(|(p, _)| p.0.clone())
         .collect();
     if natural.len() < 5 {

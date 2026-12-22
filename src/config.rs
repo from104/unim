@@ -2061,11 +2061,10 @@ impl Config {
     /// 파일 mtime 을 못 읽으면 아무것도 하지 않는다 — 그 경우 다음 리로드가
     /// 한 번 더 도는 것뿐이라 안전한 쪽으로 실패한다.
     pub fn sync_last_modified(&mut self) {
-        if let Some(path) = Self::default_config_path() {
-            if let Some(mtime) = Self::get_config_mtime(&path) {
+        if let Some(path) = Self::default_config_path()
+            && let Some(mtime) = Self::get_config_mtime(&path) {
                 self.last_modified = Some(mtime);
             }
-        }
     }
 
     /// 설정 파일이 변경되어 다시 로드가 필요한지 확인합니다.
@@ -2100,13 +2099,11 @@ impl Config {
         let now = SystemTime::now();
 
         // 2초 이내에 이미 확인했다면 건너뜀 (성능 최적화)
-        if let Some(last) = self.last_checked {
-            if let Ok(duration) = now.duration_since(last) {
-                if duration.as_secs() < 2 {
+        if let Some(last) = self.last_checked
+            && let Ok(duration) = now.duration_since(last)
+                && duration.as_secs() < 2 {
                     return false;
                 }
-            }
-        }
 
         self.last_checked = Some(now);
         self.reload_now()

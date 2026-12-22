@@ -104,11 +104,10 @@ fn requested_korean_layout_name() -> String {
 fn resolve_profile(registry: &ProfileRegistry, name: &str) -> Option<(String, LayoutProfile)> {
     let normalized = unim::config::normalize_korean_layout_name(name);
     for cand in [name.to_string(), normalized] {
-        if let Some(raw) = registry.find_raw(&cand) {
-            if let Ok(p) = unim::keystroke::profile::resolve_inherits(&raw, registry) {
+        if let Some(raw) = registry.find_raw(&cand)
+            && let Ok(p) = unim::keystroke::profile::resolve_inherits(&raw, registry) {
                 return Some((cand, p));
             }
-        }
     }
     None
 }

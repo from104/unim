@@ -903,8 +903,7 @@ impl KeyDown<'_> {
             && !self.popup.is_active()
             && k.keycode.is_character_key()
             && !(k.modifiers.control || k.modifiers.alt || k.modifiers.super_key)
-        {
-            if let Some(r) = composition::read_hanja_surrounding(self.context, self.tid, false) {
+            && let Some(r) = composition::read_hanja_surrounding(self.context, self.tid, false) {
                 // 커서 뒤 글은 엔진에 넘기지 않는다(경계 판정에 필요한 건 커서 앞뿐이다).
                 let text_before: String = r.surrounding_text.chars().take(r.cursor as usize).collect();
                 crate::register::dbg_log(&format!(
@@ -916,7 +915,6 @@ impl KeyDown<'_> {
                 self.engine.set_surrounding_text(text_before, r.cursor, r.anchor);
                 return true;
             }
-        }
         false
     }
 

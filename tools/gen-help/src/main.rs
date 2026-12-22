@@ -634,11 +634,10 @@ fn render_doc(
             }
             other => {
                 // 헤딩 텍스트는 슬러그 계산에 쓰이므로 따로 모은다.
-                if let Some((_, _, text)) = heading.as_mut() {
-                    if let Event::Text(t) | Event::Code(t) = &other {
+                if let Some((_, _, text)) = heading.as_mut()
+                    && let Event::Text(t) | Event::Code(t) = &other {
                         text.push_str(t);
                     }
-                }
                 push(&mut heading, &mut out_events, other);
             }
         }

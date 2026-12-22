@@ -529,11 +529,10 @@ pub fn merge_candidates(user: &[HanjaEntry], builtin: Vec<HanjaEntry>) -> Vec<Ha
             continue;
         }
         let mut e = u.clone();
-        if e.meaning.is_empty() {
-            if let Some(b) = builtin.iter().find(|b| b.hanja == u.hanja) {
+        if e.meaning.is_empty()
+            && let Some(b) = builtin.iter().find(|b| b.hanja == u.hanja) {
                 e.meaning.clone_from(&b.meaning);
             }
-        }
         out.push(e);
     }
     out.extend(

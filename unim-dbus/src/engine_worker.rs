@@ -862,27 +862,24 @@ fn handle_focus_in(
     let app_id = extract_app_id(window_id);
 
     // PerApp 모드: 앱별 저장된 입력 카테고리 복원
-    if config.engine.mode_sharing == unim::config::ModeSharingMode::PerApp {
-        if let Some(engine) = contexts.get_mut(&context_id) {
-            if let Some(&saved_mode) = app_modes.get(app_id) {
+    if config.engine.mode_sharing == unim::config::ModeSharingMode::PerApp
+        && let Some(engine) = contexts.get_mut(&context_id)
+            && let Some(&saved_mode) = app_modes.get(app_id) {
                 engine.set_input_category(saved_mode);
             }
-        }
-    }
 
     // Global 모드: default_category 를 engine 에 적용 — 다른 context 에서 토글로
     // 갱신된 전역 모드를 FocusIn 시 자동 동기화. press_key 직후 propagate 와 별개로
     // 새로 생성된 context · stale context · timing race 모두 보호.
-    if config.engine.mode_sharing == unim::config::ModeSharingMode::Global {
-        if let Some(engine) = contexts.get_mut(&context_id) {
+    if config.engine.mode_sharing == unim::config::ModeSharingMode::Global
+        && let Some(engine) = contexts.get_mut(&context_id) {
             engine.set_input_category(config.engine.default_category);
         }
-    }
 
     // 앱별 기본 모드 규칙 적용 (해당 앱을 처음 본 경우에만)
-    if !config.engine.app_rules.is_empty() {
-        if let Some(engine) = contexts.get_mut(&context_id) {
-            if !app_modes.contains_key(app_id) {
+    if !config.engine.app_rules.is_empty()
+        && let Some(engine) = contexts.get_mut(&context_id)
+            && !app_modes.contains_key(app_id) {
                 for rule in &config.engine.app_rules {
                     if window_id.contains(&rule.app_pattern) {
                         engine.set_input_category(rule.default_category);
@@ -898,8 +895,6 @@ fn handle_focus_in(
                     }
                 }
             }
-        }
-    }
 
     // word 모드 게이트 재적용 (앱 전환 시 재판정 — TSF OnSetFocus 등가).
     // preedit 은 FocusIn 시점에 비어 있어 set_word_mode 의 flush 무해.
@@ -3224,15 +3219,14 @@ impl Worker {
                     Some(note)
                 };
                 let ok = self.st.user_dict.update_at(index as usize, &word, note_opt);
-                if ok {
-                    if let Err(e) = self.st.user_dict.save_to_default_path() {
+                if ok
+                    && let Err(e) = self.st.user_dict.save_to_default_path() {
                         unim_log!(
                             "ENGINE_WORKER",
                             "[Engine Worker] user-dict 저장 실패: {}",
                             e
                         );
                     }
-                }
                 let _ = response.send(ok);
             }
             EngineRequest::RegisterUserDictFromSelection { response } => {
@@ -3346,13 +3340,12 @@ impl Worker {
             window_id,
         );
         // 다른 컨텍스트에서 옮겨 왔으면 비밀번호 진입/이탈 알림(같은 컨텍스트 재포커스는 전이 없음)
-        if !refocus {
-            if let Some(new_purpose) =
+        if !refocus
+            && let Some(new_purpose) =
                 self.contexts.get(&context_id).map(unim::input_engine::InputEngine::content_purpose)
             {
                 self.st.notify.on_focus_change(&self.st.config, prev_focus, context_id, new_purpose);
             }
-        }
         unim_log!(
             "ENGINE_WORKER",
             "[Engine Worker] FocusIn: context_id={}, window_id={}, is_korean={}",
@@ -3677,11 +3670,10 @@ impl WorkerState {
     fn observe_before_key(&mut self, input: KeyInput) {
         let KeyInput { context_id, key, .. } = input;
         // 만료된 undo 상태 정리 (10초 타임아웃)
-        if let Some(obs) = self.undo_states.get(&context_id) {
-            if obs.is_expired() {
+        if let Some(obs) = self.undo_states.get(&context_id)
+            && obs.is_expired() {
                 self.undo_states.remove(&context_id);
             }
-        }
 
         // 만료된 recent_corrections 정리 (관찰 창)
         let observation_window =
@@ -3721,8 +3713,8 @@ impl WorkerState {
         // Ctrl+Z: AutoTypeFix 되돌리기 (헬퍼에 위임). 순방향 word 되돌리기는
         // 엔진 라이브 조합 폐기가 필요하므로 engine·config·context_windows 를 넘긴다.
         // 비번 필드에서는 undo 경로 자체를 우회(undo_states 는 진입 시 이미 클리어됨).
-        if !input.password_block {
-            if let Some(undo_resp) = try_autotypefix_undo(
+        if !input.password_block
+            && let Some(undo_resp) = try_autotypefix_undo(
                 &mut self.undo_states,
                 &mut self.keystroke_buffers,
                 engine,
@@ -3734,7 +3726,6 @@ impl WorkerState {
             ) {
                 return ControlFlow::Break(undo_resp);
             }
-        }
 
         // 처리 전 상태 저장
         let prev_mode = engine.input_category();
@@ -3899,8 +3890,8 @@ impl WorkerState {
         self.keystroke_buffers.remove(&context_id);
 
         // PerApp 모드에서는 앱별 모드 저장
-        if self.config.engine.mode_sharing == unim::config::ModeSharingMode::PerApp {
-            if let Some(window_id) = self.context_windows.get(&context_id) {
+        if self.config.engine.mode_sharing == unim::config::ModeSharingMode::PerApp
+            && let Some(window_id) = self.context_windows.get(&context_id) {
                 let app_id = extract_app_id(window_id);
                 app_modes_insert(&mut self.app_modes, app_id, current_mode);
                 unim_log!(
@@ -3910,7 +3901,6 @@ impl WorkerState {
                     current_mode
                 );
             }
-        }
         // Global 모드: default_category 도 함께 갱신. FocusOut 시
         // reset 이 default 를 적용하더라도 같은 모드 유지되고, 다른
         // context FocusIn 시에도 동일 모드로 동기화 (블록 종료 후
@@ -4052,11 +4042,10 @@ impl WorkerState {
         // (:1052 계산 직후가 아님 — ATF 자동 전환 블록이 mode_changed 를 mut
         // 재설정하므로 최종 소비 지점 훅이어야 두 경로 모두 통지된다. Windows
         // text_service.rs 의 트리거 무관 통지와 패리티.) 접근성 옵션(기본 false).
-        if self.config.engine.toggle_announce_beep {
-            if let Some(is_korean) = step.mode_changed {
+        if self.config.engine.toggle_announce_beep
+            && let Some(is_korean) = step.mode_changed {
                 crate::beep::announce_mode(is_korean);
             }
-        }
         // 상황 알림 mode_changed — 같은 최종 소비 지점. ATF 유발 전환은 게이트
         // (`offer_batch`)가 교정 알림이 통과했을 때 제거한다(규칙 6).
         if let Some(is_korean) = step.mode_changed {

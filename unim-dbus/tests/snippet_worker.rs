@@ -36,9 +36,10 @@ fn init_env() {
     ENV.call_once(|| {
         let tmp = tempfile::tempdir().expect("tempdir");
         let root = tmp.keep();
-        std::env::set_var("HOME", &root);
-        std::env::set_var("XDG_CONFIG_HOME", root.join("config"));
-        std::env::set_var("XDG_DATA_HOME", root.join("data"));
+        // SAFETY: 서버와 연결을 띄우기 전에 프로세스에서 한 번만 부른다.
+        unsafe { std::env::set_var("HOME", &root) };
+        unsafe { std::env::set_var("XDG_CONFIG_HOME", root.join("config")) };
+        unsafe { std::env::set_var("XDG_DATA_HOME", root.join("data")) };
         let dir = root.join("config").join("unim");
         std::fs::create_dir_all(&dir).expect("config dir");
         std::fs::write(

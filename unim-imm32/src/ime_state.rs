@@ -47,14 +47,13 @@ impl ImeContext {
         // 않으므로 앱으로 그대로 통과한다. 나중에 켜려면 한영 오타 교정의 BS 합성 교체를 재사용한다.
         // Global: 새 컨텍스트는 다른 앱에서 마지막으로 바꾼 한/영으로 시작한다(미게시·공유 불가면 default_category).
         let mut mode_seq_seen = 0;
-        if config.engine.mode_sharing == unim::config::ModeSharingMode::Global {
-            if let Some(snap) = crate::input::shared_snapshot() {
+        if config.engine.mode_sharing == unim::config::ModeSharingMode::Global
+            && let Some(snap) = crate::input::shared_snapshot() {
                 mode_seq_seen = snap.seq;
                 if let Some(cat) = snap.category {
                     let _ = engine.sync_input_category(cat);
                 }
             }
-        }
         ImeContext {
             engine,
             comp_open: false,

@@ -27,7 +27,7 @@ pub fn ui_language_is_korean() -> bool {
 /// (원시 포인터라 스코프 이탈만으로는 커널 핸들이 닫히지 않는다).
 pub fn acquire_singleton_or_foreground() -> bool {
     use std::ffi::c_void;
-    extern "system" {
+    unsafe extern "system" {
         fn CreateMutexW(attrs: *const c_void, owner: i32, name: *const u16) -> *mut c_void;
         fn GetLastError() -> u32;
         fn FindWindowW(class: *const u16, window: *const u16) -> *mut c_void;

@@ -391,17 +391,16 @@ impl UnimHandler {
 
     /// Expose 이벤트 처리
     pub fn expose(&mut self, window: u32) {
-        if let Some(w) = NonZeroU32::new(window) {
-            if let Some(pe) = self.preedit_windows.get_mut(&w) {
+        if let Some(w) = NonZeroU32::new(window)
+            && let Some(pe) = self.preedit_windows.get_mut(&w) {
                 pe.expose(self.display);
             }
-        }
     }
 
     /// `ConfigureNotify` 이벤트 처리
     pub fn configure_notify(&mut self, event: &ConfigureNotifyEvent) {
-        if let Some(win) = NonZeroU32::new(event.window) {
-            if let Some(pe) = self.preedit_windows.get_mut(&win) {
+        if let Some(win) = NonZeroU32::new(event.window)
+            && let Some(pe) = self.preedit_windows.get_mut(&win) {
                 unim_log!(
                     "XIM_HANDLER",
                     "ConfigureNotify: window={}, width={}, height={}",
@@ -411,7 +410,6 @@ impl UnimHandler {
                 );
                 pe.configure_notify(*event, self.display);
             }
-        }
     }
 
     /// `PeWindow` 가 받는 X 이벤트(Expose 등)를 처리한다. 메인 루프가 매 회 부른다.
@@ -435,13 +433,11 @@ impl UnimHandler {
                 if ev.get_type() == x11::xlib::MappingNotify {
                     // 이 연결의 키맵 캐시(XKeysymToKeycode 등)를 새로 고친다.
                     x11::xlib::XRefreshKeyboardMapping(&raw mut ev.mapping);
-                } else if ev.get_type() == x11::xlib::Expose && ev.expose.count == 0 {
-                    if let Some(w) = NonZeroU32::new(u32::try_from(ev.expose.window).unwrap_or(u32::MAX)) {
-                        if let Some(pe) = self.preedit_windows.get_mut(&w) {
+                } else if ev.get_type() == x11::xlib::Expose && ev.expose.count == 0
+                    && let Some(w) = NonZeroU32::new(u32::try_from(ev.expose.window).unwrap_or(u32::MAX))
+                        && let Some(pe) = self.preedit_windows.get_mut(&w) {
                             pe.expose(self.display);
                         }
-                    }
-                }
             }
         }
     }
@@ -477,12 +473,11 @@ impl UnimHandler {
 
             if preedit_str.is_empty() {
                 // PeWindow 정리
-                if let Some(pe_id) = user_ic.user_data.pe_window.take() {
-                    if let Some(pe) = self.preedit_windows.remove(&pe_id) {
+                if let Some(pe_id) = user_ic.user_data.pe_window.take()
+                    && let Some(pe) = self.preedit_windows.remove(&pe_id) {
                         unim_log!("XIM_HANDLER", "PeWindow 삭제: id={}", pe_id);
                         pe.clean(self.display, self.screen);
                     }
-                }
                 return Ok(());
             }
 
@@ -518,12 +513,11 @@ impl UnimHandler {
 
     /// Over-The-Spot preedit 윈도우 정리 (`PREEDIT_CALLBACKS` 에서는 없으므로 noop).
     fn drop_pe_window(&mut self, user_ic: &mut UserInputContext<UnimInputContext>) {
-        if let Some(pe_id) = user_ic.user_data.pe_window.take() {
-            if let Some(pe) = self.preedit_windows.remove(&pe_id) {
+        if let Some(pe_id) = user_ic.user_data.pe_window.take()
+            && let Some(pe) = self.preedit_windows.remove(&pe_id) {
                 unim_log!("XIM_HANDLER", "PeWindow 삭제: id={}", pe_id);
                 pe.clean(self.display, self.screen);
             }
-        }
     }
 
     fn clear_preedit<C: Connection + xim::x11rb::HasConnection>(
@@ -546,12 +540,11 @@ impl UnimHandler {
         }
 
         // PeWindow도 정리
-        if let Some(pe_id) = user_ic.user_data.pe_window.take() {
-            if let Some(pe) = self.preedit_windows.remove(&pe_id) {
+        if let Some(pe_id) = user_ic.user_data.pe_window.take()
+            && let Some(pe) = self.preedit_windows.remove(&pe_id) {
                 unim_log!("XIM_HANDLER", "PeWindow 삭제: id={}", pe_id);
                 pe.clean(self.display, self.screen);
             }
-        }
 
         // clear_preedit 은 handle_reset_ic(캐럿 위치에 동기 커밋 동반)·
         // handle_unset_focus(focus-out 직전 캐럿 위치 커밋 동반) 뒤에서
@@ -1084,13 +1077,12 @@ impl UnimHandler {
             // preedit 없이 끝나는 교정(역방향·한자 교체)은 엔진을 비운다. 체인 중에 친
             // 키는 보류했다가 아래에서 다시 넣으므로, 이 Reset 이 그 키의 조합을 지우지
             // 않는다(요청은 같은 DBus 큐로 직렬 처리된다: Reset → 보류 키).
-            if !has_preedit {
-                if let Some(path) = self.autofix_context_path.take() {
+            if !has_preedit
+                && let Some(path) = self.autofix_context_path.take() {
                     let _ = self
                         .dbus_tx
                         .blocking_send(DbusRequest::Reset { context_path: path });
                 }
-            }
         }
         self.autofix_context_path = None;
         self.redispatch_held_keys(server, user_ic)
@@ -1145,8 +1137,8 @@ impl UnimHandler {
             response: None,
         });
 
-        if let Some(DbusResponse::HanjaCandidates { target, candidates }) = response {
-            if !candidates.is_empty() {
+        if let Some(DbusResponse::HanjaCandidates { target, candidates }) = response
+            && !candidates.is_empty() {
                 unim_log!(
                     "XIM_HANDLER",
                     "한자 후보 있음 (Standalone) → 키 consumed: target={}자, count={}",
@@ -1156,7 +1148,6 @@ impl UnimHandler {
                 // ShowHanjaPopup 시그널은 GetHanjaCandidates RPC 응답에서 데몬이 이미 발행.
                 return true;
             }
-        }
 
         // 2. 한자 후보 없으면 특수문자 후보로 폴백
         let special_response = self.send_dbus_request(DbusRequest::GetSpecialCharCandidates {
@@ -1169,8 +1160,7 @@ impl UnimHandler {
             characters,
             top_row: _,
         }) = special_response
-        {
-            if !characters.is_empty() {
+            && !characters.is_empty() {
                 unim_log!(
                     "XIM_HANDLER",
                     "특수문자 후보 있음 (Standalone) → 키 consumed: target={}자",
@@ -1179,7 +1169,6 @@ impl UnimHandler {
                 // ShowSpecialPopup 시그널은 GetSpecialCharCandidates RPC 응답에서 데몬이 이미 발행.
                 return true;
             }
-        }
         unim_log!(
             "XIM_HANDLER",
             "한자/특수문자 후보 없음 → idle Hanja: ProcessKey 위임"
@@ -1339,11 +1328,10 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
             context_path: user_ic.user_data.context_path.clone(),
         });
 
-        if let Some(pe_id) = user_ic.user_data.pe_window {
-            if let Some(pe) = self.preedit_windows.remove(&pe_id) {
+        if let Some(pe_id) = user_ic.user_data.pe_window
+            && let Some(pe) = self.preedit_windows.remove(&pe_id) {
                 pe.clean(self.display, self.screen);
             }
-        }
 
         Ok(())
     }
@@ -1607,13 +1595,12 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
         if user_ic.user_data.pe_window.is_some() && !user_ic.user_data.preedit_cache.is_empty() {
             let preedit = user_ic.user_data.preedit_cache.clone();
             // PeWindow만 갱신 (XIM preedit 상태는 건드리지 않음)
-            if let Some(pe_id) = user_ic.user_data.pe_window {
-                if let Some(pe) = self.preedit_windows.get_mut(&pe_id) {
+            if let Some(pe_id) = user_ic.user_data.pe_window
+                && let Some(pe) = self.preedit_windows.get_mut(&pe_id) {
                     pe.set_preedit(&preedit);
                     pe.refresh(self.display);
                     pe.move_to(self.display, &spot);
                 }
-            }
         }
 
         Ok(())
@@ -1653,15 +1640,14 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
         // 가로채 Ok(false)로 반환하여 클라이언트(앱)가 직접 처리하도록 한다.
         // KeyPress/KeyRelease 쌍 모두 통과시키되, 카운터는 KeyPress에서만 감소.
         let bs_keysym = unsafe { u32::try_from(x11::xlib::XKeycodeToKeysym(self.display, xev.detail, 0)).unwrap_or(u32::MAX) };
-        if bs_keysym == 0xff08 && xev.response_type != KEY_RELEASE {
-            if let Some((at, path)) = self.stale_self_bs.take() {
+        if bs_keysym == 0xff08 && xev.response_type != KEY_RELEASE
+            && let Some((at, path)) = self.stale_self_bs.take() {
                 // 짧게만 유효하고 같은 IC 의 BS 일 때만 흡수한다. 아니면 사용자 키다.
                 if at.elapsed() < Self::STALE_SELF_BS_TTL && path == user_ic.user_data.context_path {
                     unim_log!("XIM_HANDLER", "포기한 체인의 자가 BackSpace 흡수");
                     return Ok(true);
                 }
             }
-        }
         // 주입을 미루는 동안 보이는 BackSpace 는 사용자의 물리 키(반복 포함)다. 자가 BS 로 세지 않는다.
         if bs_keysym == 0xff08 && self.self_backspace_pending > 0 && !self.bs_inject_waiting {
             if xev.response_type != KEY_RELEASE {
@@ -1847,7 +1833,7 @@ static X_ERROR_SEEN: AtomicBool = AtomicBool::new(false);
 /// 않고 서버에서 새로 읽는다. 이 연결은 이벤트를 읽지 않아 `MappingNotify` 로 캐시가
 /// 갱신되지 않는다 — 키맵이 바뀐 뒤(xdotool 의 임시 키코드 재배치 등)에는 캐시가
 /// 낡을 수 있다. 못 찾으면 0.
-unsafe fn fresh_backspace_keycode(display: *mut x11::xlib::Display) -> u8 {
+unsafe fn fresh_backspace_keycode(display: *mut x11::xlib::Display) -> u8 { unsafe {
     let (mut min, mut max) = (0 as c_int, 0 as c_int);
     x11::xlib::XDisplayKeycodes(display, &raw mut min, &raw mut max);
     if min <= 0 || max < min {
@@ -1868,7 +1854,7 @@ unsafe fn fresh_backspace_keycode(display: *mut x11::xlib::Display) -> u8 {
     }
     x11::xlib::XFree(syms.cast());
     found
-}
+}}
 
 /// 기본 X 에러 핸들러 — Xlib 기본값은 프로세스를 끝내므로(BadValue 하나에 XIM 서버
 /// 전체가 죽고 모든 앱의 입력이 끊긴다) 기록만 하고 계속한다. 국소 처리가 필요한 곳은
@@ -1876,7 +1862,7 @@ unsafe fn fresh_backspace_keycode(display: *mut x11::xlib::Display) -> u8 {
 unsafe extern "C" fn log_x_error(
     _display: *mut x11::xlib::Display,
     event: *mut x11::xlib::XErrorEvent,
-) -> c_int {
+) -> c_int { unsafe {
     if let Some(e) = event.as_ref() {
         unim_log!(
             "XIM_HANDLER",
@@ -1888,7 +1874,7 @@ unsafe extern "C" fn log_x_error(
         );
     }
     0
-}
+}}
 
 unsafe extern "C" fn ignore_x_error(
     _display: *mut x11::xlib::Display,

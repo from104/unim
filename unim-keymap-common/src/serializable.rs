@@ -163,11 +163,10 @@ pub fn validate_profile(profile: &LayoutProfile, registry: &ProfileRegistry) -> 
     // 홀로 쌍자음 풀어쓰기를 켰는데 대상 쌍초성 규칙이 없으면 엔진은 값을 무시한다. 단 지금 꺼진
     // 규칙 세트에 대상 규칙이 있으면 사용자가 그 세트를 켜는 순간 동작하므로 막지 않고
     // [`unpack_lone_double_needs_rule_set`] 이 알린다.
-    if let Some(problem) = unpack_lone_double_problem(&resolved) {
-        if !has_unpack_targets_in_inactive_sets(&resolved) {
+    if let Some(problem) = unpack_lone_double_problem(&resolved)
+        && !has_unpack_targets_in_inactive_sets(&resolved) {
             return Err(problem);
         }
-    }
     Ok(())
 }
 
@@ -523,9 +522,11 @@ mod tests {
         let root = std::env::temp_dir().join(format!("unim-kc-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
-        std::env::set_var("UNIM_CONFIG_DIR", &root);
+        // SAFETY: 이 변수를 만지는 시험은 위 잠금으로 한 번에 하나씩 돈다. C 쪽 getenv 를 부르는 스레드도 없다.
+        unsafe { std::env::set_var("UNIM_CONFIG_DIR", &root) };
         let r = f(&root);
-        std::env::remove_var("UNIM_CONFIG_DIR");
+        // SAFETY: 이 변수를 만지는 시험은 위 잠금으로 한 번에 하나씩 돈다. C 쪽 getenv 를 부르는 스레드도 없다.
+        unsafe { std::env::remove_var("UNIM_CONFIG_DIR") };
         let _ = std::fs::remove_dir_all(&root);
         r
     }

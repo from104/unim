@@ -396,11 +396,10 @@ impl VoiceHub {
         if self.focus.as_ref().is_some_and(|f| f.conn.id == conn_id) {
             logln!("hub: focus cleared (conn_id={conn_id} closed)");
             // 앱이 blur 없이 닫혀도(충돌·강제 종료) 포커스 이탈로 본다.
-            if self.focus_guard_armed() {
-                if let Some(f) = &self.focus {
+            if self.focus_guard_armed()
+                && let Some(f) = &self.focus {
                     self.focus_guard.on_blur((u64::from(f.pid), f.hwnd, f.doc), Instant::now());
                 }
-            }
             self.focus = None;
         }
         if self.active_to.as_ref().is_some_and(|c| c.id == conn_id) {
@@ -583,11 +582,10 @@ impl VoiceHub {
             }
         }
         if mine {
-            if self.focus_guard_armed() {
-                if let Some(f) = &self.focus {
+            if self.focus_guard_armed()
+                && let Some(f) = &self.focus {
                     self.focus_guard.on_blur((u64::from(f.pid), f.hwnd, f.doc), Instant::now());
                 }
-            }
             self.focus = None;
             if self.active_to.as_ref().is_some_and(|c| c.id == conn_id) {
                 Self::send_to(conn_handle, VoiceMsg::VoiceActive { active: false });
@@ -664,11 +662,10 @@ impl VoiceHub {
             self.interrupt_for_focus_change("focus moved to another field/window");
         }
         // 이전 주인이 다른 연결이고 true 를 받았다면 false 를 보낸다.
-        if let Some(prev) = self.active_to.take() {
-            if prev.id != conn_id {
+        if let Some(prev) = self.active_to.take()
+            && prev.id != conn_id {
                 Self::send_to(prev.handle, VoiceMsg::VoiceActive { active: false });
             }
-        }
         self.focus = Some(Focus {
             conn: Conn {
                 id: conn_id,
@@ -700,12 +697,11 @@ impl VoiceHub {
                 self.active_to = Some(cur);
             }
         }
-        if d && self.active_to.is_none() {
-            if let Some((id, handle)) = focus_conn {
+        if d && self.active_to.is_none()
+            && let Some((id, handle)) = focus_conn {
                 Self::send_to(handle, VoiceMsg::VoiceActive { active: true });
                 self.active_to = Some(Conn { id, handle });
             }
-        }
     }
 
     fn on_from_voice(&mut self, msg: VoiceMsg) {

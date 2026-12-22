@@ -4,7 +4,7 @@ name = "unim-voice-engine-sherpa-onnx"
 version = "0.5.1"
 # 의존성 zip 9(sherpa-onnx-sys 빌드)의 MSRV
 rust-version = "1.88"
-edition = "2021"
+edition = "2024"
 description = "UNIM voice input: sherpa-onnx speech engine (ONNX models, CPU)"
 license = "MIT"
 repository = "https://github.com/from104/unim"

@@ -61,8 +61,8 @@ pub fn focus_is_password(pdimfocus: Option<&ITfDocumentMgr>, tid: u32) -> bool {
 
     // 락 결과를 bool 로 복사한 뒤 반환. (MutexGuard 임시값을 tail 식에 두면 locals 보다
     // 늦게 드롭돼 `result` 보다 오래 살아 빌림 오류가 나므로 let 으로 즉시 해제한다.)
-    let is_password = *result.lock().unwrap();
-    is_password
+    
+    *result.lock().unwrap()
 }
 
 /// 읽기 전용 `InputScope` 조회 edit session (문서 미변형).
@@ -120,7 +120,7 @@ pub fn context_is_password(context: &ITfContext, ec: u32) -> bool {
 /// VARIANT(`VT_UNKNOWN` = `ITfInputScope`) 에 비밀번호/PIN 계열 `InputScope` 가 있는지.
 ///
 /// `VT_UNKNOWN` 이 아니거나 QueryInterface/GetInputScopes 실패 시 `false`.
-unsafe fn variant_has_password_scope(var: &VARIANT) -> bool {
+unsafe fn variant_has_password_scope(var: &VARIANT) -> bool { unsafe {
     let inner = &*var.Anonymous.Anonymous; // VARIANT_0_0
     if inner.vt != VT_UNKNOWN {
         return false;
@@ -148,7 +148,7 @@ unsafe fn variant_has_password_scope(var: &VARIANT) -> bool {
     // GetInputScopes 가 CoTaskMemAlloc 으로 할당한 배열 해제(메모리 누수 방지).
     CoTaskMemFree(Some(scopes_ptr as *const core::ffi::c_void));
     found
-}
+}}
 
 /// 한글 입력을 차단해야 하는 비밀번호/PIN 계열 `InputScope` 인지.
 fn is_password_like_scope(scope: InputScope) -> bool {

@@ -603,24 +603,22 @@ impl EditorState {
     }
 
     pub fn update_rule_set_combo(&mut self, name: &str, idx: usize, triple: RawTriple) -> bool {
-        if let Some(rs) = self.buf.rule_sets.get_mut(name) {
-            if idx < rs.combinations.len() {
+        if let Some(rs) = self.buf.rule_sets.get_mut(name)
+            && idx < rs.combinations.len() {
                 rs.combinations[idx] = triple;
                 self.dirty = true;
                 return true;
             }
-        }
         false
     }
 
     pub fn remove_rule_set_combo(&mut self, name: &str, idx: usize) -> bool {
-        if let Some(rs) = self.buf.rule_sets.get_mut(name) {
-            if idx < rs.combinations.len() {
+        if let Some(rs) = self.buf.rule_sets.get_mut(name)
+            && idx < rs.combinations.len() {
                 rs.combinations.remove(idx);
                 self.dirty = true;
                 return true;
             }
-        }
         false
     }
 

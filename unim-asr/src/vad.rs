@@ -159,11 +159,10 @@ impl Segmenter {
     /// 가장 조용한 틀로 시작한다 — 말소리로 시작하는 조각이 바닥을 말 크기로 올려 두지 않게.
     pub fn prime(&mut self, pcm: &[f32], in_speech: bool) {
         let levels: Vec<f32> = pcm.as_chunks::<FRAME>().0.iter().map(|f| rms(f)).collect();
-        if self.noise_floor.is_nan() {
-            if let Some(min) = levels.iter().copied().reduce(f32::min) {
+        if self.noise_floor.is_nan()
+            && let Some(min) = levels.iter().copied().reduce(f32::min) {
                 self.noise_floor = min;
             }
-        }
         // 구간·위치는 건드리지 않고 말/쉼 판정만 따라간다.
         let (mut speaking, mut onset, mut silence) = (self.in_speech, 0, 0);
         for r in levels {

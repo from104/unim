@@ -15,15 +15,12 @@ pub fn is_2bul_type(t: &str) -> bool {
 pub fn normalize_label(label: &str) -> String {
     use unim_keymap_common::normalize::{canonical_char, infer_scope, JamoScope};
     let mut it = label.chars();
-    if let (Some(c), None) = (it.next(), it.next()) {
-        if matches!(c as u32, 0x1100..=0x1112 | 0x1161..=0x1175) {
-            if let Some(scope @ (JamoScope::Cho | JamoScope::Jung)) = infer_scope(c) {
-                if let Some(n) = canonical_char(scope, c) {
+    if let (Some(c), None) = (it.next(), it.next())
+        && matches!(c as u32, 0x1100..=0x1112 | 0x1161..=0x1175)
+            && let Some(scope @ (JamoScope::Cho | JamoScope::Jung)) = infer_scope(c)
+                && let Some(n) = canonical_char(scope, c) {
                     return n.to_string();
                 }
-            }
-        }
-    }
     label.to_string()
 }
 

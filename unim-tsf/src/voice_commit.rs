@@ -260,7 +260,7 @@ fn describe(r: &Result<HRESULT>) -> String {
 }
 
 /// 커서 바로 앞 글자 1개(없거나 못 읽으면 None). 서로게이트 쌍이 잘렸으면 None.
-unsafe fn char_before_cursor(context: &ITfContext, ec: u32) -> Option<char> {
+unsafe fn char_before_cursor(context: &ITfContext, ec: u32) -> Option<char> { unsafe {
     let mut sel = TF_SELECTION::default();
     let mut fetched: u32 = 0;
     if context
@@ -288,7 +288,7 @@ unsafe fn char_before_cursor(context: &ITfContext, ec: u32) -> Option<char> {
     let n = (got as usize).min(buf.len());
     let c = String::from_utf16_lossy(&buf[..n]).chars().last()?;
     (c != '\u{FFFD}').then_some(c)
-}
+}}
 
 /// 삽입 edit session — 같은 세션 안에서 비밀번호 재검사 → 커서 앞 글자 읽기 → 띄어쓰기 → `SetText`.
 #[implement(ITfEditSession)]
@@ -302,7 +302,7 @@ struct VoiceInsertSession {
 }
 
 impl VoiceInsertSession_Impl {
-    unsafe fn run(&self, ec: u32) -> (bool, &'static str) {
+    unsafe fn run(&self, ec: u32) -> (bool, &'static str) { unsafe {
         // 게이트 재검사(READ 세션 이후 InputScope 가 바뀌었을 수 있다).
         if crate::input_scope::context_is_password(&self.context, ec)
             || crate::compartment::context_keyboard_disabled(Some(&self.context))
@@ -320,8 +320,8 @@ impl VoiceInsertSession_Impl {
             }
         };
         if self.wrap {
-            if let Ok(ctx_comp) = self.context.cast::<ITfContextComposition>() {
-                if let Ok(composition) = ctx_comp.StartComposition(ec, &range, &self.comp_sink) {
+            if let Ok(ctx_comp) = self.context.cast::<ITfContextComposition>()
+                && let Ok(composition) = ctx_comp.StartComposition(ec, &range, &self.comp_sink) {
                     let _ = composition::select_replacement_range(&self.context, ec, &range);
                     let set = range.SetText(ec, 0, &wide);
                     let _ = range.Collapse(ec, TF_ANCHOR_END);
@@ -333,7 +333,6 @@ impl VoiceInsertSession_Impl {
                         (false, "edit_failed")
                     };
                 }
-            }
             dbg_log("voice: StartComposition 거부 → 원시 SetText 폴백");
             let _ = composition::select_replacement_range(&self.context, ec, &range);
         }
@@ -342,7 +341,7 @@ impl VoiceInsertSession_Impl {
         }
         let _ = composition::move_caret_to_end(&self.context, ec, &range);
         (true, "")
-    }
+    }}
 }
 
 impl ITfEditSession_Impl for VoiceInsertSession_Impl {

@@ -187,11 +187,10 @@ impl TsfNotify {
         let prev = self.focus;
         self.focus = new;
         // 규칙 2(컨텍스트당 1회) 리셋 — 떠나는 문서만. 규칙 4 맵은 건드리지 않는다.
-        if let Some((prev_id, _)) = prev {
-            if new.map(|(id, _)| id) != Some(prev_id) {
+        if let Some((prev_id, _)) = prev
+            && new.map(|(id, _)| id) != Some(prev_id) {
                 self.gate.on_focus_out(prev_id);
             }
-        }
         let (new_id, new_purpose) = new.unwrap_or((0, ContentPurpose::Normal));
         match focus_transition_event(prev, new_id, new_purpose, atf_on) {
             Some(ev) => self.dispatch(vec![ev], new_purpose, cfg, now),

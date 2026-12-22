@@ -419,11 +419,10 @@ impl ksni::Tray for UnimTray {
 
 /// 내장 설정 다이얼로그를 GTK 이벤트 루프에 `GuiAction`으로 요청
 fn open_settings() {
-    if let Ok(tx) = SETTINGS_TX.lock() {
-        if let Some(tx) = tx.as_ref() {
+    if let Ok(tx) = SETTINGS_TX.lock()
+        && let Some(tx) = tx.as_ref() {
             let _ = tx.send(GuiAction::OpenSettings);
         }
-    }
 }
 
 /// 오프라인 매뉴얼 열기를 호스트 이벤트 루프에 `GuiAction`으로 요청.
@@ -432,9 +431,8 @@ fn open_settings() {
 /// 채널을 타며, 실제 `xdg-open` 은 `unim-indicator` 의 GTK 루프가 수행한다.
 fn open_help() {
     unim_log!("INDICATOR", "메뉴 → 도움말 열기 요청");
-    if let Ok(tx) = SETTINGS_TX.lock() {
-        if let Some(tx) = tx.as_ref() {
+    if let Ok(tx) = SETTINGS_TX.lock()
+        && let Some(tx) = tx.as_ref() {
             let _ = tx.send(GuiAction::OpenHelp);
         }
-    }
 }

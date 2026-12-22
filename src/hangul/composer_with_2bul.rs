@@ -129,8 +129,8 @@ impl HangulComposer2Bul {
     fn handle_dokkaebi_effect(&mut self, jamo: JamoEnum) -> ControlFlow<Option<char>> {
         let last_jamo = self.base_composer.jamo_queue().back().copied();
 
-        if let Some(JamoEnum::Jong(jong)) = last_jamo {
-            if jamo.is_jung() {
+        if let Some(JamoEnum::Jong(jong)) = last_jamo
+            && jamo.is_jung() {
                 // 평행 meta_queue도 동시 pop. 도깨비불 처리는 키 출처와 무관하므로
                 // pop된 meta는 폐기.
                 self.base_composer.pop_back_synced();
@@ -142,7 +142,6 @@ impl HangulComposer2Bul {
                     return ControlFlow::Break(completed);
                 }
             }
-        }
         ControlFlow::Continue(())
     }
 
@@ -150,17 +149,15 @@ impl HangulComposer2Bul {
     ///
     /// 초성+중성이 채워진 상태에서 초성이 입력되면 종성으로 변환합니다.
     fn handle_cho_after_jung(&mut self, jamo: JamoEnum, meta: JamoMeta) -> ControlFlow<Option<char>> {
-        if self.base_composer.is_filled_cho() && self.base_composer.is_filled_jung() {
-            if let JamoEnum::Cho(cho) = jamo {
-                if let Ok(jong) = cho.to_jong() {
+        if self.base_composer.is_filled_cho() && self.base_composer.is_filled_jung()
+            && let JamoEnum::Cho(cho) = jamo
+                && let Ok(jong) = cho.to_jong() {
                     return ControlFlow::Break(self.base_composer.add_jamo_with(
                         JamoEnum::Jong(jong),
                         meta,
                         compose_2bul,
                     ));
                 }
-            }
-        }
         ControlFlow::Continue(())
     }
 

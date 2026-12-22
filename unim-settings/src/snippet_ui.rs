@@ -255,11 +255,10 @@ fn refresh(ui: &SettingsWindow, st: &SnippetState) {
             corrupt && SnippetStore::default_path().is_some_and(|f| f.exists()),
         );
         // 폼이 묶인 항목이 사라졌으면(다른 곳에서 삭제·이름 변경) 묶임만 푼다(입력값은 둔다).
-        if let Some(a) = p.editing.clone() {
-            if p.store.get(&a).is_none() {
+        if let Some(a) = p.editing.clone()
+            && p.store.get(&a).is_none() {
                 p.editing = None;
             }
-        }
         ui.set_snippet_editing(p.editing.is_some());
     }
     validate_form(ui, st);
@@ -745,12 +744,11 @@ pub(crate) fn wire(
         ui.on_snippet_quarantine(move || {
             let ui = w.unwrap();
             let tr = ui.global::<Tr>();
-            if let Some(path) = SnippetStore::default_path() {
-                if SnippetStore::quarantine(&path).is_err() {
+            if let Some(path) = SnippetStore::default_path()
+                && SnippetStore::quarantine(&path).is_err() {
                     refresh(&ui, &st);
                     return;
                 }
-            }
             refresh(&ui, &st);
             ui.set_status_text(tr.get_sn_quarantined());
         });
@@ -939,11 +937,10 @@ fn read_primary_selection() -> String {
         ("xsel", &["-p", "-o"]),
     ];
     for (cmd, args) in TOOLS {
-        if let Some(s) = run_with_timeout(cmd, args, Duration::from_millis(500)) {
-            if !s.trim().is_empty() {
+        if let Some(s) = run_with_timeout(cmd, args, Duration::from_millis(500))
+            && !s.trim().is_empty() {
                 return s;
             }
-        }
     }
     String::new()
 }

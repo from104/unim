@@ -198,8 +198,8 @@ pub fn draw_emoji_cells(hdc: HDC, full: &RECT, font_px: f32, cells: &[EmojiCell]
         // 혼합 DPI 멀티모니터: 최초 렌더 DPI 에 동결된 글리프 크기를 갱신한다.
         // font_px 가 바뀌면(WM_DPICHANGED/모니터 이동으로 scale 재계산) TextFormat 을
         // 재생성해 캐시 무효화. 실패 시 이번 프레임은 옛 크기 유지(공백/폴백 회피).
-        if let D2dSlot::Ready(st) = &mut *slot {
-            if (st.font_px - font_px).abs() > 0.5 {
+        if let D2dSlot::Ready(st) = &mut *slot
+            && (st.font_px - font_px).abs() > 0.5 {
                 match unsafe { create_text_format(&st.dwrite, font_px) } {
                     Some(fmt) => {
                         st.format = fmt;
@@ -211,7 +211,6 @@ pub fn draw_emoji_cells(hdc: HDC, full: &RECT, font_px: f32, cells: &[EmojiCell]
                     }
                 }
             }
-        }
         let D2dSlot::Ready(st) = &*slot else {
             return false; // 생성 실패 캐시됨 → GDI 흑백 폴백.
         };

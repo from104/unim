@@ -13,7 +13,7 @@ use unim::unim_log;
 // libX11 을 직접 링크한다(배포판 gtk4-x11.pc 가 -lX11 을 Requires.private 로만 둘 수 있다).
 #[cfg(feature = "x11-backend")]
 #[link(name = "X11")]
-extern "C" {
+unsafe extern "C" {
     fn XMoveWindow(
         display: *mut std::ffi::c_void,
         w: std::ffi::c_ulong,
@@ -145,15 +145,14 @@ fn position_popup_x11(window: &gtk4::Window, _cursor_x: i32, _cursor_y: i32, _cu
     {
         // 이미 realize된 경우: 직접 이동
         if window.is_realized() {
-            if let Some(surface) = window.surface() {
-                if let Some(x11_surface) = surface.downcast_ref::<gdk4_x11::X11Surface>() {
+            if let Some(surface) = window.surface()
+                && let Some(x11_surface) = surface.downcast_ref::<gdk4_x11::X11Surface>() {
                     unim_log!(
                         "INDICATOR",
                         "[Popup] window 이미 realized → 직접 XMoveWindow"
                     );
                     x11_move_window(&surface.display(), x11_surface, popup_x, popup_y);
                 }
-            }
             return;
         }
 

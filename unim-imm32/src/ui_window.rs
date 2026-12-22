@@ -43,7 +43,7 @@ pub fn ensure_ui_class_registered(hinst: HINSTANCE) -> Result<()> {
     // match the WNDPROC type alias (LRESULT is repr(transparent) over isize, so the
     // ABI is identical to lib.rs's `-> isize` definition). The fn item is coerced to a
     // WNDPROC fn pointer via an explicit binding.
-    extern "system" {
+    unsafe extern "system" {
         fn UIWndProc(
             hwnd: HWND,
             msg: u32,

@@ -110,12 +110,11 @@ fn main() {
     // 이벤트 루프
     loop {
         // 쓰기 버퍼 플러시
-        if let Err(err) = conn.flush() {
-            if !would_block(&err) {
+        if let Err(err) = conn.flush()
+            && !would_block(&err) {
                 unim_log!("WAYLAND", "연결 플러시 오류: {}", err);
                 break;
             }
-        }
 
         // 이벤트 대기
         if let Err(err) = poll.poll(&mut events, None) {
@@ -231,14 +230,12 @@ fn would_block(err: &WaylandError) -> bool {
 /// 도착한 Wayland 이벤트를 읽어 나눠 준다. 오류면 `false`.
 fn read_events(conn: &Connection, event_queue: &mut EventQueue<AppState>, app: &mut AppState) -> bool {
     // Wayland 이벤트 읽기
-    if let Some(guard) = conn.prepare_read() {
-        if let Err(err) = guard.read() {
-            if !would_block(&err) {
+    if let Some(guard) = conn.prepare_read()
+        && let Err(err) = guard.read()
+            && !would_block(&err) {
                 unim_log!("WAYLAND", "읽기 오류: {}", err);
                 return false;
             }
-        }
-    }
 
     // 대기 중인 이벤트 디스패치
     if let Err(err) = event_queue.dispatch_pending(app) {

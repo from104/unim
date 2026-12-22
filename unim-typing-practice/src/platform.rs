@@ -88,7 +88,7 @@ fn conf_value(text: &str, key: &str) -> Option<String> {
 #[cfg(windows)]
 fn windows_ui_is_korean() -> bool {
     #[link(name = "kernel32")]
-    extern "system" {
+    unsafe extern "system" {
         fn GetUserDefaultUILanguage() -> u16;
     }
     // 하위 10비트가 primary language id. LANG_KOREAN = 0x12.
@@ -163,7 +163,7 @@ mod tests {
     use super::{conf_value, locale_from};
     use std::collections::HashMap;
 
-    fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+    fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> + use<> {
         let m: HashMap<String, String> = pairs
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))

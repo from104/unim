@@ -156,11 +156,10 @@ pub fn probe_full() -> DeviceProbe {
         return unknown;
     }
     let mut out = String::new();
-    if let Some(mut so) = child.stdout.take() {
-        if so.read_to_string(&mut out).is_err() {
+    if let Some(mut so) = child.stdout.take()
+        && so.read_to_string(&mut out).is_err() {
             return unknown;
         }
-    }
     let gpus = parse_gpu_lines(&out);
     let gpu = if gpus.is_empty() { GpuProbe::None } else { GpuProbe::Found(gpus) };
     DeviceProbe { gpu, auto_gpu: parse_auto_line(&out), engines: Some(parse_engine_lines(&out)) }
@@ -348,11 +347,10 @@ pub fn list_mics() -> Vec<MicDevice> {
         }
     };
     let mut out = String::new();
-    if let Some(mut so) = child.stdout.take() {
-        if !status.success() || so.read_to_string(&mut out).is_err() {
+    if let Some(mut so) = child.stdout.take()
+        && (!status.success() || so.read_to_string(&mut out).is_err()) {
             return Vec::new();
         }
-    }
     parse_mic_lines(&out)
 }
 

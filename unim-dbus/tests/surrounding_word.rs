@@ -67,12 +67,13 @@ async fn setup_virtual() -> zbus::Result<Harness> {
 }
 
 async fn setup_full(collect_signals: bool, virtual_clock: bool) -> zbus::Result<Harness> {
-    // 호스트 설정·데이터 디렉터리 격리 — 프로세스 전체에서 한 번만 (edition 2021 — set_var 는 안전 함수)
+    // 호스트 설정·데이터 디렉터리 격리 — 프로세스 전체에서 한 번만
     let tmp = HOME.get_or_init(|| {
         let tmp = tempfile::tempdir().expect("tempdir");
-        std::env::set_var("HOME", tmp.path());
-        std::env::set_var("XDG_CONFIG_HOME", tmp.path().join("config"));
-        std::env::set_var("XDG_DATA_HOME", tmp.path().join("data"));
+        // SAFETY: 서버와 연결을 띄우기 전에 프로세스에서 한 번만 부른다.
+        unsafe { std::env::set_var("HOME", tmp.path()) };
+        unsafe { std::env::set_var("XDG_CONFIG_HOME", tmp.path().join("config")) };
+        unsafe { std::env::set_var("XDG_DATA_HOME", tmp.path().join("data")) };
         tmp
     });
     let _ = tmp;

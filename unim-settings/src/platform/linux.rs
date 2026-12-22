@@ -400,11 +400,10 @@ pub fn set_wizard_seen_version(v: &str) {
     let Some(path) = wizard_seen_version_path() else {
         return;
     };
-    if let Some(parent) = path.parent() {
-        if std::fs::create_dir_all(parent).is_err() {
+    if let Some(parent) = path.parent()
+        && std::fs::create_dir_all(parent).is_err() {
             return;
         }
-    }
     let _ = std::fs::write(path, format!("{v}\n"));
 }
 
@@ -433,7 +432,8 @@ mod tests {
         assert!(tmp.is_absolute());
 
         let prev = std::env::var_os("XDG_STATE_HOME");
-        std::env::set_var("XDG_STATE_HOME", &tmp);
+        // SAFETY: 시험 전용. std 의 env 함수끼리는 안에서 잠그고, C 쪽 getenv 를 부르는 스레드는 없다.
+        unsafe { std::env::set_var("XDG_STATE_HOME", &tmp) };
 
         // 최초에는 파일이 없어 None.
         assert_eq!(wizard_seen_version(), None);
@@ -457,8 +457,9 @@ mod tests {
 
         // 환경 원복 + 정리.
         match prev {
-            Some(v) => std::env::set_var("XDG_STATE_HOME", v),
-            None => std::env::remove_var("XDG_STATE_HOME"),
+            // SAFETY: 시험 전용. std 의 env 함수끼리는 안에서 잠그고, C 쪽 getenv 를 부르는 스레드는 없다.
+            Some(v) => unsafe { std::env::set_var("XDG_STATE_HOME", v) },
+            None => unsafe { std::env::remove_var("XDG_STATE_HOME") },
         }
         let _ = std::fs::remove_dir_all(&tmp);
     }
@@ -544,36 +545,43 @@ mod tests {
         let prev_desktop = std::env::var_os("XDG_CURRENT_DESKTOP");
         let prev_mode = std::env::var_os("GNOME_SHELL_SESSION_MODE");
 
-        std::env::set_var("XDG_SESSION_TYPE", "wayland");
-        std::env::set_var("XDG_CURRENT_DESKTOP", "ubuntu:GNOME");
-        std::env::remove_var("GNOME_SHELL_SESSION_MODE");
+        // SAFETY: 시험 전용. std 의 env 함수끼리는 안에서 잠그고, C 쪽 getenv 를 부르는 스레드는 없다.
+        unsafe { std::env::set_var("XDG_SESSION_TYPE", "wayland") };
+        unsafe { std::env::set_var("XDG_CURRENT_DESKTOP", "ubuntu:GNOME") };
+        unsafe { std::env::remove_var("GNOME_SHELL_SESSION_MODE") };
         assert!(is_gnome_wayland_session(), "Wayland + GNOME 데스크톱 → true");
 
-        std::env::set_var("XDG_SESSION_TYPE", "x11");
+        // SAFETY: 시험 전용. std 의 env 함수끼리는 안에서 잠그고, C 쪽 getenv 를 부르는 스레드는 없다.
+        unsafe { std::env::set_var("XDG_SESSION_TYPE", "x11") };
         assert!(!is_gnome_wayland_session(), "X11 세션은 대상 아님(false)");
 
-        std::env::set_var("XDG_SESSION_TYPE", "wayland");
-        std::env::set_var("XDG_CURRENT_DESKTOP", "KDE");
+        // SAFETY: 시험 전용. std 의 env 함수끼리는 안에서 잠그고, C 쪽 getenv 를 부르는 스레드는 없다.
+        unsafe { std::env::set_var("XDG_SESSION_TYPE", "wayland") };
+        unsafe { std::env::set_var("XDG_CURRENT_DESKTOP", "KDE") };
         assert!(!is_gnome_wayland_session(), "비-GNOME 데스크톱은 false");
 
-        std::env::remove_var("XDG_CURRENT_DESKTOP");
-        std::env::set_var("GNOME_SHELL_SESSION_MODE", "user");
+        // SAFETY: 시험 전용. std 의 env 함수끼리는 안에서 잠그고, C 쪽 getenv 를 부르는 스레드는 없다.
+        unsafe { std::env::remove_var("XDG_CURRENT_DESKTOP") };
+        unsafe { std::env::set_var("GNOME_SHELL_SESSION_MODE", "user") };
         assert!(
             is_gnome_wayland_session(),
             "XDG_CURRENT_DESKTOP 부재라도 GNOME_SHELL_SESSION_MODE 로 판정"
         );
 
         match prev_session {
-            Some(v) => std::env::set_var("XDG_SESSION_TYPE", v),
-            None => std::env::remove_var("XDG_SESSION_TYPE"),
+            // SAFETY: 시험 전용. std 의 env 함수끼리는 안에서 잠그고, C 쪽 getenv 를 부르는 스레드는 없다.
+            Some(v) => unsafe { std::env::set_var("XDG_SESSION_TYPE", v) },
+            None => unsafe { std::env::remove_var("XDG_SESSION_TYPE") },
         }
         match prev_desktop {
-            Some(v) => std::env::set_var("XDG_CURRENT_DESKTOP", v),
-            None => std::env::remove_var("XDG_CURRENT_DESKTOP"),
+            // SAFETY: 시험 전용. std 의 env 함수끼리는 안에서 잠그고, C 쪽 getenv 를 부르는 스레드는 없다.
+            Some(v) => unsafe { std::env::set_var("XDG_CURRENT_DESKTOP", v) },
+            None => unsafe { std::env::remove_var("XDG_CURRENT_DESKTOP") },
         }
         match prev_mode {
-            Some(v) => std::env::set_var("GNOME_SHELL_SESSION_MODE", v),
-            None => std::env::remove_var("GNOME_SHELL_SESSION_MODE"),
+            // SAFETY: 시험 전용. std 의 env 함수끼리는 안에서 잠그고, C 쪽 getenv 를 부르는 스레드는 없다.
+            Some(v) => unsafe { std::env::set_var("GNOME_SHELL_SESSION_MODE", v) },
+            None => unsafe { std::env::remove_var("GNOME_SHELL_SESSION_MODE") },
         }
     }
 
@@ -593,7 +601,8 @@ mod tests {
         std::fs::create_dir_all(&home).unwrap();
 
         let prev_home = std::env::var_os("HOME");
-        std::env::set_var("HOME", &home);
+        // SAFETY: 시험 전용. std 의 env 함수끼리는 안에서 잠그고, C 쪽 getenv 를 부르는 스레드는 없다.
+        unsafe { std::env::set_var("HOME", &home) };
 
         let xinputrc = home.join(".xinputrc");
         std::fs::write(&xinputrc, "run_im my-custom-ime\n").unwrap();
@@ -613,8 +622,9 @@ mod tests {
         );
 
         match prev_home {
-            Some(v) => std::env::set_var("HOME", v),
-            None => std::env::remove_var("HOME"),
+            // SAFETY: 시험 전용. std 의 env 함수끼리는 안에서 잠그고, C 쪽 getenv 를 부르는 스레드는 없다.
+            Some(v) => unsafe { std::env::set_var("HOME", v) },
+            None => unsafe { std::env::remove_var("HOME") },
         }
         let _ = std::fs::remove_dir_all(&home);
     }

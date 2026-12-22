@@ -95,7 +95,7 @@ pub struct Field {
 pub type TextWidthFn =
     extern "C" fn(utf8: *const c_char, nbytes: usize, user: *mut std::ffi::c_void) -> c_int;
 
-extern "C" {
+unsafe extern "C" {
     /* 스펙 */
     fn unim_spec_metrics() -> *const SpecMetrics;
     fn unim_spec_core_field(i: c_int) -> *const SpecField;
@@ -187,9 +187,9 @@ fn cstr(s: &str) -> CString {
     CString::new(s).unwrap_or_else(|_| CString::new("<NUL 포함 문자열>").unwrap())
 }
 
-unsafe fn to_str<'a>(p: *const c_char) -> &'a str {
+unsafe fn to_str<'a>(p: *const c_char) -> &'a str { unsafe {
     if p.is_null() { "" } else { CStr::from_ptr(p).to_str().unwrap_or("") }
-}
+}}
 
 #[must_use]
 pub fn metrics() -> &'static SpecMetrics {
@@ -514,9 +514,9 @@ pub fn hit(fields: &[Box<Field>], x: i32, y: i32) -> Option<usize> {
 /// `user` 는 `m` 이 해석할 수 있는 유효한 포인터여야 하고, `m` 이 실행되는
 /// 동안 살아 있어야 한다. `m` 안에서 이 함수를 다시 부르면 안 된다.
 pub unsafe fn caret_from_x(f: &Field, x: i32, m: TextWidthFn,
-                           user: *mut std::ffi::c_void) -> i32 {
+                           user: *mut std::ffi::c_void) -> i32 { unsafe {
     unim_field_caret_from_x(f, x, m, user)
-}
+}}
 
 /* ─── 데몬 연결·상태 패널 (`dbus` 기능) ───────────────────────────────── */
 
@@ -546,7 +546,7 @@ pub mod daemon {
 
     type ChangedFn = extern "C" fn(user: *mut c_void);
 
-    extern "C" {
+    unsafe extern "C" {
         fn unim_daemon_connect(cb: Option<ChangedFn>, user: *mut c_void) -> *mut CDaemon;
         fn unim_daemon_free(d: *mut CDaemon);
         fn unim_daemon_connected(d: *const CDaemon) -> c_int;

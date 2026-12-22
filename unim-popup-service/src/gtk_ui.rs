@@ -585,9 +585,8 @@ fn connect_mode_button(
 /// 내장 설정 다이얼로그를 GTK 이벤트 루프에 `GuiAction`으로 요청
 fn open_settings() {
     use unim_gui_common::types::SETTINGS_TX;
-    if let Ok(tx) = SETTINGS_TX.lock() {
-        if let Some(tx) = tx.as_ref() {
+    if let Ok(tx) = SETTINGS_TX.lock()
+        && let Some(tx) = tx.as_ref() {
             let _ = tx.send(GuiAction::OpenSettings);
         }
-    }
 }

@@ -736,8 +736,8 @@ impl App {
         let mut changed = false;
 
         // 1) 주변 문맥 삭제
-        if let Some((before, after)) = p.delete {
-            if before > 0 || after > 0 {
+        if let Some((before, after)) = p.delete
+            && (before > 0 || after > 0) {
                 tc::log_surrounding("delete", "", -1, -(i32::try_from(before).unwrap_or(i32::MAX)), i32::try_from(after).unwrap_or(i32::MAX));
                 // preedit 은 IM 소유다. 삭제 전에 걷어내야 확정 텍스트만 지운다.
                 if !old_preedit.is_empty() {
@@ -747,10 +747,9 @@ impl App {
                 self.cur_mut().delete_surrounding_bytes(before, after);
                 changed = true;
             }
-        }
         // 2) 확정
-        if let Some(t) = p.commit {
-            if !t.is_empty() {
+        if let Some(t) = p.commit
+            && !t.is_empty() {
                 if !self.cur().preedit_str().is_empty() {
                     self.cur_mut().set_preedit("", 0);
                 }
@@ -759,7 +758,6 @@ impl App {
                 self.cur_mut().commit(&t);
                 changed = true;
             }
-        }
         // 3) 새 preedit
         let new_preedit = p.preedit.clone().map_or_default(|(t, _, _)| t);
         match p.preedit {
@@ -876,13 +874,12 @@ impl App {
             }
             _ => {
                 // IM 이 삼키지 않고 넘어온 문자(영문 모드 등). 제어코드는 뺀다.
-                if let Some(t) = ev.utf8.as_deref() {
-                    if !t.is_empty() && !t.chars().any(char::is_control) {
+                if let Some(t) = ev.utf8.as_deref()
+                    && !t.is_empty() && !t.chars().any(char::is_control) {
                         self.last_commit = t.to_string();
                         tc::log_commit(self.cur().id(), t);
                         self.cur_mut().commit(t);
                     }
-                }
             }
         }
         self.update_primary();

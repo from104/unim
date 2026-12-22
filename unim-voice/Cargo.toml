@@ -1,9 +1,8 @@
 [package]
 name = "unim-voice"
 version.workspace = true
-# transcribe-cpp 0.6.0 이 Rust 1.82 를 요구해 워크스페이스(1.78)와 따로 올린다.
-rust-version = "1.82"
-edition = "2021"
+rust-version.workspace = true
+edition = "2024"
 description = "UNIM on-device voice input (speech-to-text) service"
 license.workspace = true
 repository.workspace = true

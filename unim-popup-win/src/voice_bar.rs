@@ -143,7 +143,7 @@ pub(crate) fn monitors() -> Vec<MonitorInfo> {
         _: HDC,
         _: *mut RECT,
         lp: LPARAM,
-    ) -> windows::core::BOOL {
+    ) -> windows::core::BOOL { unsafe {
         let v = &mut *(lp.0 as *mut Vec<(MonitorInfo, bool)>);
         let mut mi = MONITORINFOEXW::default();
         mi.monitorInfo.cbSize = unim_num::size_u32::<MONITORINFOEXW>();
@@ -164,7 +164,7 @@ pub(crate) fn monitors() -> Vec<MonitorInfo> {
             ));
         }
         true.into()
-    }
+    }}
     let mut v: Vec<(MonitorInfo, bool)> = Vec::new();
     unsafe {
         let _ = EnumDisplayMonitors(None, None, Some(cb), LPARAM(&raw mut v as isize));
@@ -186,7 +186,7 @@ pub(crate) fn scale_at(x: i32, y: i32) -> f64 {
 }
 
 /// 아이콘 글리프용 폰트(Segoe MDL2 Assets / Segoe Fluent Icons).
-pub(crate) unsafe fn icon_font(px: i32, scale: f64) -> HFONT {
+pub(crate) unsafe fn icon_font(px: i32, scale: f64) -> HFONT { unsafe {
     CreateFontW(
         -render::s(px, scale),
         0,
@@ -203,7 +203,7 @@ pub(crate) unsafe fn icon_font(px: i32, scale: f64) -> HFONT {
         u32::from(DEFAULT_PITCH.0 | FF_DONTCARE.0),
         w!("Segoe MDL2 Assets"),
     )
-}
+}}
 
 pub(crate) const GLYPH_MIC: &str = "\u{E720}";
 pub(crate) const GLYPH_GEAR: &str = "\u{E713}";
@@ -220,7 +220,7 @@ pub(crate) unsafe fn fill_round(
     radius: i32,
     fill: u32,
     border: Option<(u32, i32)>,
-) {
+) { unsafe {
     let brush = CreateSolidBrush(rgb(fill));
     let (pen, pw) = match border {
         Some((c, w)) => (CreatePen(PS_INSIDEFRAME, w, rgb(c)), w),
@@ -242,9 +242,9 @@ pub(crate) unsafe fn fill_round(
     SelectObject(hdc, op);
     let _ = DeleteObject(brush.into());
     let _ = DeleteObject(pen.into());
-}
+}}
 
-pub(crate) unsafe fn fill_circle(hdc: HDC, cx: i32, cy: i32, r: i32, color: u32) {
+pub(crate) unsafe fn fill_circle(hdc: HDC, cx: i32, cy: i32, r: i32, color: u32) { unsafe {
     let brush = CreateSolidBrush(rgb(color));
     let pen = CreatePen(PS_NULL, 0, rgb(color));
     let ob = SelectObject(hdc, brush.into());
@@ -254,9 +254,9 @@ pub(crate) unsafe fn fill_circle(hdc: HDC, cx: i32, cy: i32, r: i32, color: u32)
     SelectObject(hdc, op);
     let _ = DeleteObject(brush.into());
     let _ = DeleteObject(pen.into());
-}
+}}
 
-pub(crate) unsafe fn draw_glyph(hdc: HDC, glyph: &str, r: &RECT, color: u32, px: i32, scale: f64) {
+pub(crate) unsafe fn draw_glyph(hdc: HDC, glyph: &str, r: &RECT, color: u32, px: i32, scale: f64) { unsafe {
     let f = icon_font(px, scale);
     let old = SelectObject(hdc, f.into());
     render::draw_text(
@@ -268,7 +268,7 @@ pub(crate) unsafe fn draw_glyph(hdc: HDC, glyph: &str, r: &RECT, color: u32, px:
     );
     SelectObject(hdc, old);
     let _ = DeleteObject(f.into());
-}
+}}
 
 /// Windows 설정 > 개인 정보 > 마이크를 연다. 막대는 포커스를 받지 않고(NOACTIVATE) 설정 창만 앞에 온다.
 pub(crate) fn open_mic_privacy() {
@@ -542,7 +542,7 @@ fn size_for(mode: BarMode, scale: f64) -> (i32, i32) {
     }
 }
 
-unsafe fn place(hwnd: HWND, mode: BarMode) {
+unsafe fn place(hwnd: HWND, mode: BarMode) { unsafe {
     let mons = monitors();
     if mons.is_empty() {
         return;
@@ -592,7 +592,7 @@ unsafe fn place(hwnd: HWND, mode: BarMode) {
         b.rect = Some(rect);
     });
     crate::voice_panel::reposition(rect);
-}
+}}
 
 // ── 도색 ────────────────────────────────────────────────────────────────
 
@@ -619,7 +619,7 @@ fn blend(a: u32, b: u32, t: f64) -> u32 {
         | mix(a & 0xff, b & 0xff)
 }
 
-unsafe fn paint(hdc: HDC, w: i32, h: i32) {
+unsafe fn paint(hdc: HDC, w: i32, h: i32) { unsafe {
     let (mode, look, result, phase, level, scale, pressed, panel_open, blocked) = BAR.with(|b| {
         let b = b.borrow();
         let look = logic::look_for(&b.state, b.speaking, b.result.as_ref().map(|r| r.0));
@@ -660,7 +660,7 @@ unsafe fn paint(hdc: HDC, w: i32, h: i32) {
             }
         }
     }
-}
+}}
 
 fn small_rects(scale: f64) -> (RECT, RECT) {
     let s = |v: i32| render::s(v, scale);
@@ -691,7 +691,7 @@ unsafe fn paint_small(
     pressed: Option<Hit>,
     panel_open: bool,
     blocked: bool,
-) {
+) { unsafe {
     let b = render::s(BORDER, scale);
     let r = RECT {
         left: 0,
@@ -723,7 +723,7 @@ unsafe fn paint_small(
         );
         draw_glyph(hdc, glyph, &rc, fg, 26, scale);
     }
-}
+}}
 
 #[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
 #[allow(clippy::too_many_arguments)]
@@ -736,7 +736,7 @@ unsafe fn paint_big(
     result_text: &str,
     phase: u64,
     level: f64,
-) {
+) { unsafe {
     let s = |v: i32| render::s(v, scale);
     let sf = |v: f64| unim_num::f64_to_i32((v * scale).round());
     let color = look.color();
@@ -830,7 +830,7 @@ unsafe fn paint_big(
     SelectObject(hdc, old);
     let _ = DeleteObject(ft.into());
     let _ = DeleteObject(fs.into());
-}
+}}
 
 /// 소리 크기 막대들. `p` 는 움직임 박자.
 #[allow(clippy::too_many_arguments)]
@@ -843,7 +843,7 @@ unsafe fn paint_meter(
     p: f64,
     level: f64,
     animate: bool,
-) {
+) { unsafe {
     let sf = |v: f64| unim_num::f64_to_i32((v * scale).round());
     let color = look.color();
     let brush = CreateSolidBrush(rgb(color));
@@ -879,7 +879,7 @@ unsafe fn paint_meter(
     SelectObject(hdc, op);
     let _ = DeleteObject(brush.into());
     let _ = DeleteObject(pen.into());
-}
+}}
 
 /// 큰 막대에 쓸 제목과 부제.
 fn big_texts(look: Look, result_text: &str) -> (String, String) {
@@ -899,13 +899,13 @@ fn big_texts(look: Look, result_text: &str) -> (String, String) {
     }
 }
 
-unsafe fn text_height(hdc: HDC, font: HFONT) -> i32 {
+unsafe fn text_height(hdc: HDC, font: HFONT) -> i32 { unsafe {
     let old = SelectObject(hdc, font.into());
     let mut tm = TEXTMETRICW::default();
     let _ = GetTextMetricsW(hdc, &raw mut tm);
     SelectObject(hdc, old);
     tm.tmHeight
-}
+}}
 
 // ── 마우스 ──────────────────────────────────────────────────────────────
 
@@ -935,7 +935,7 @@ fn lparam_xy(lp: LPARAM) -> (i32, i32) {
     )
 }
 
-unsafe fn on_lbutton_down(hwnd: HWND, lp: LPARAM) {
+unsafe fn on_lbutton_down(hwnd: HWND, lp: LPARAM) { unsafe {
     let (x, y) = lparam_xy(lp);
     let hit = hit_test(x, y);
     let mut cur = POINT::default();
@@ -964,9 +964,9 @@ unsafe fn on_lbutton_down(hwnd: HWND, lp: LPARAM) {
     crate::voice_panel::touch();
     SetCapture(hwnd);
     let _ = InvalidateRect(Some(hwnd), None, false);
-}
+}}
 
-unsafe fn on_mouse_move(hwnd: HWND) {
+unsafe fn on_mouse_move(hwnd: HWND) { unsafe {
     let mut cur = POINT::default();
     let _ = GetCursorPos(&raw mut cur);
     let moved = BAR.with(|b| {
@@ -998,9 +998,9 @@ unsafe fn on_mouse_move(hwnd: HWND) {
         BAR.with(|b| b.borrow_mut().center = Some(c));
         place(hwnd, mode);
     }
-}
+}}
 
-unsafe fn on_lbutton_up(hwnd: HWND) {
+unsafe fn on_lbutton_up(hwnd: HWND) { unsafe {
     // drag 를 먼저 꺼낸 뒤 캡처를 푼다 — ReleaseCapture 가 곧바로 WM_CAPTURECHANGED 를 보내
     // 그 처리기가 drag 를 비우므로, 순서가 바뀌면 클릭·끌기 저장이 모두 사라진다(VM 실측).
     let taken = BAR.with(|b| {
@@ -1051,7 +1051,7 @@ unsafe fn on_lbutton_up(hwnd: HWND) {
         Hit::Gear => crate::voice_panel::toggle(),
         Hit::Other => {}
     }
-}
+}}
 
 fn save_position() {
     let Some(center) = BAR.with(|b| b.borrow().center) else {

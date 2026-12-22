@@ -58,7 +58,7 @@ impl UnimCompositionString {
     /// # Safety
     /// `self` must point to a `size_of::<UnimCompositionString>()`-byte region
     /// (guaranteed by [`with_comp_string`] before this is called).
-    pub unsafe fn initialize(&mut self) {
+    pub unsafe fn initialize(&mut self) { unsafe {
         // Zero everything (offsets/lens/strings).
         core::ptr::write_bytes(core::ptr::from_mut(self).cast::<u8>(), 0, size_of::<Self>());
 
@@ -75,7 +75,7 @@ impl UnimCompositionString {
         self.info.dwResultClauseOffset = u32::try_from(offset_of!(Self, result_clause)).unwrap_or(u32::MAX);
         self.info.dwResultReadStrOffset = u32::try_from(offset_of!(Self, result_reading_str)).unwrap_or(u32::MAX);
         self.info.dwResultReadClauseOffset = u32::try_from(offset_of!(Self, result_reading_clause)).unwrap_or(u32::MAX);
-    }
+    }}
 
     /// Write the preedit (composition) string + attrs + clause + cursor.
     pub fn set_preedit(&mut self, preedit_utf16: &[u16]) {
@@ -138,7 +138,7 @@ impl UnimCompositionString {
 ///
 /// # Safety
 /// `himc` must be a valid IMM32 input context handle (from an IMM32 callback).
-unsafe fn with_comp_string<R>(himc: HIMC, f: impl FnOnce(&mut UnimCompositionString) -> R) -> Option<R> {
+unsafe fn with_comp_string<R>(himc: HIMC, f: impl FnOnce(&mut UnimCompositionString) -> R) -> Option<R> { unsafe {
     let need = unim_num::size_u32::<UnimCompositionString>();
 
     let ic = ImmLockIMC(himc).cast::<INPUTCONTEXT>();
@@ -178,7 +178,7 @@ unsafe fn with_comp_string<R>(himc: HIMC, f: impl FnOnce(&mut UnimCompositionStr
     let _ = ImmUnlockIMCC((*ic).hCompStr);
     let _ = ImmUnlockIMC(himc);
     Some(r)
-}
+}}
 
 /// Convert a Rust `&str` to a NUL-free UTF-16 vector (no terminator — IMM32
 /// counts by `dw*Len`, not NUL).
@@ -199,7 +199,7 @@ struct Msg {
 /// # Safety
 /// `transbuf` must be a valid `*mut TRANSMSGLIST` whose `TransMsg` flexible array
 /// has at least `uMsgCount` entries (the IMM32 caller guarantees this).
-unsafe fn write_transmsgs(transbuf: *mut TRANSMSGLIST, msgs: &[Msg]) -> u32 {
+unsafe fn write_transmsgs(transbuf: *mut TRANSMSGLIST, msgs: &[Msg]) -> u32 { unsafe {
     if transbuf.is_null() {
         return 0;
     }
@@ -215,7 +215,7 @@ unsafe fn write_transmsgs(transbuf: *mut TRANSMSGLIST, msgs: &[Msg]) -> u32 {
         };
     }
     u32::try_from(n).unwrap_or(u32::MAX)
-}
+}}
 
 /// Composition flag set carried by an updating `WM_IME_COMPOSITION` for the
 /// preedit (comp) portion.
@@ -263,7 +263,7 @@ pub unsafe fn build_and_emit(
     result: &str,
     preedit: &str,
     comp_open: bool,
-) -> (u32, bool) {
+) -> (u32, bool) { unsafe {
     let result_u16 = to_utf16(result);
     let preedit_u16 = to_utf16(preedit);
 
@@ -364,7 +364,7 @@ pub unsafe fn build_and_emit(
 
     let n = write_transmsgs(transbuf, &msgs);
     (n, now_open)
-}
+}}
 
 /// Append `msgs` into the INPUTCONTEXT's message buffer (`hMsgBuf`) and bump
 /// `dwNumMsgBuf`. Used OUTSIDE `ImeToAsciiEx` (e.g. `NotifyIME`) where there is
@@ -376,7 +376,7 @@ pub unsafe fn build_and_emit(
 ///
 /// # Safety
 /// `himc` must be a valid IMM32 input context handle.
-unsafe fn enqueue_messages(himc: HIMC, msgs: &[Msg]) -> bool {
+unsafe fn enqueue_messages(himc: HIMC, msgs: &[Msg]) -> bool { unsafe {
     if msgs.is_empty() {
         return true;
     }
@@ -419,7 +419,7 @@ unsafe fn enqueue_messages(himc: HIMC, msgs: &[Msg]) -> bool {
     let _ = ImmUnlockIMCC((*ic).hMsgBuf);
     let _ = ImmUnlockIMC(himc);
     true
-}
+}}
 
 /// Finalize the current composition by committing `result` to the host: write
 /// `result` into the IMCC result slot, clear the preedit, and enqueue
@@ -433,7 +433,7 @@ unsafe fn enqueue_messages(himc: HIMC, msgs: &[Msg]) -> bool {
 ///
 /// # Safety
 /// `himc` valid IMM32 handle.
-pub unsafe fn commit_composition(himc: HIMC, result: &str) {
+pub unsafe fn commit_composition(himc: HIMC, result: &str) { unsafe {
     let result_u16 = to_utf16(result);
     let has_result = !result_u16.is_empty();
     let last_result_char: usize = result_u16.last().copied().unwrap_or(0) as usize;
@@ -460,7 +460,7 @@ pub unsafe fn commit_composition(himc: HIMC, result: &str) {
     msgs.push(Msg { message: WM_IME_ENDCOMPOSITION, wparam: 0, lparam: 0 });
 
     let _ = enqueue_messages(himc, &msgs);
-}
+}}
 
 /// Force-terminate any active composition: empty the comp string and enqueue
 /// `WM_IME_COMPOSITION(0,0)` + `WM_IME_ENDCOMPOSITION(0,0)` into the context
@@ -470,7 +470,7 @@ pub unsafe fn commit_composition(himc: HIMC, result: &str) {
 ///
 /// # Safety
 /// `himc` valid IMM32 handle.
-pub unsafe fn clear_composition(himc: HIMC) {
+pub unsafe fn clear_composition(himc: HIMC) { unsafe {
     let _ = with_comp_string(himc, |cs| {
         cs.clear_preedit();
         cs.clear_result();
@@ -484,4 +484,4 @@ pub unsafe fn clear_composition(himc: HIMC) {
         Msg { message: WM_IME_ENDCOMPOSITION, wparam: 0, lparam: 0 },
     ];
     let _ = enqueue_messages(himc, &msgs);
-}
+}}

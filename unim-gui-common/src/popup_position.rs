@@ -30,16 +30,14 @@ pub fn is_gnome_wayland() -> bool {
     if std::env::var("GNOME_SHELL_SESSION_MODE").is_ok() {
         return true;
     }
-    if let Ok(desktop) = std::env::var("XDG_CURRENT_DESKTOP") {
-        if desktop.to_uppercase().contains("GNOME") {
+    if let Ok(desktop) = std::env::var("XDG_CURRENT_DESKTOP")
+        && desktop.to_uppercase().contains("GNOME") {
             return true;
         }
-    }
-    if let Ok(session) = std::env::var("DESKTOP_SESSION") {
-        if session.to_lowercase().contains("gnome") {
+    if let Ok(session) = std::env::var("DESKTOP_SESSION")
+        && session.to_lowercase().contains("gnome") {
             return true;
         }
-    }
 
     false
 }

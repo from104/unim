@@ -156,11 +156,10 @@ pub fn parse_sources(text: &str) -> Vec<MicInfo> {
     let mut cur: Option<MicInfo> = None;
     let mut monitor = false;
     let flush = |cur: &mut Option<MicInfo>, monitor: bool, out: &mut Vec<MicInfo>| {
-        if let Some(m) = cur.take() {
-            if !monitor && !m.id.is_empty() && !m.id.ends_with(".monitor") {
+        if let Some(m) = cur.take()
+            && !monitor && !m.id.is_empty() && !m.id.ends_with(".monitor") {
                 out.push(m);
             }
-        }
     };
     for line in text.lines() {
         if line.starts_with("Source #") {

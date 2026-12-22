@@ -312,11 +312,10 @@ impl InputEngine {
         // Ctrl+Shift+Insert 같은 조합이 팝업을 닫거나 입력으로 새 버려 토글이 안 된다. 수정자 없는
         // 표기는 팝업 키(숫자·방향·Enter 등)와 겹칠 수 있어 종전처럼 팝업이 우선한다 — 조합
         // 표기만 앞세우므로 기존 팝업 키는 영향이 없다. 팝업은 그대로 열려 있고 키만 소비된다.
-        if modifier.control || modifier.alt || modifier.super_key {
-            if let Some(r) = self.try_voice_hotkey(keycode, modifier) {
+        if (modifier.control || modifier.alt || modifier.super_key)
+            && let Some(r) = self.try_voice_hotkey(keycode, modifier) {
                 return r;
             }
-        }
 
         // 음성 입력 중 본문·커서를 바꾸는 키 = 음성 중단(키는 그대로 아래 경로로 처리된다).
         self.note_voice_interrupt(keycode, modifier);
@@ -359,11 +358,10 @@ impl InputEngine {
         // 단, 토글키가 자신이 부여하는 수정자(RightAlt→Alt) 외의 단축키 수정자
         // (Ctrl/Super, 또는 토글키가 수정자가 아닌데 Alt)와 함께 눌리면 단축키로 보고
         // 토글하지 않는다(예: Ctrl+한/영, Ctrl+RightAlt 는 그대로 통과).
-        if is_toggle_key {
-            if let Some(r) = self.try_toggle_key(keycode, modifier) {
+        if is_toggle_key
+            && let Some(r) = self.try_toggle_key(keycode, modifier) {
                 return r;
             }
-        }
 
         // AutoTypeFix 토글 단축키 (설정 기반 — 기본 `Shift+F8` 가 전체 토글).
         //
@@ -764,8 +762,7 @@ impl InputEngine {
             && self.popup_state.is_none()
             && !self.candidate_mode.hanja
             && !self.candidate_mode.special_char
-        {
-            if let Some(alt) = self.key_meta_map.get(&c).and_then(|m| m.context_alt.clone()) {
+            && let Some(alt) = self.key_meta_map.get(&c).and_then(|m| m.context_alt.clone()) {
                 if !self.context_condition_met(&alt.when) {
                     unim_log!("ENGINE", "key_meta.context_alt 불충족 → fallback commit");
                     self.flush_preedit();
@@ -779,7 +776,6 @@ impl InputEngine {
                     normal,
                 );
             }
-        }
 
         // 키보드 맵에서 자모 찾기 (맵이 없으면 `context_alt` 자모도 쓰지 않는다)
         let mapped = self
@@ -1391,8 +1387,8 @@ impl InputEngine {
         // key_meta.context_alt 가 있으면 process_korean_key 의 룰 B 분기와 동일하게 평가.
         // 한글 모드에서 fallback 경로를 타는 키(예: 세벌식390 의 빈 preedit `/`)는
         // 사용자에게 실제로 char 가 commit 되므로 자동 영문 트리거 후보가 되어야 한다.
-        if let Some(meta) = self.key_meta_map.get(&en_ch) {
-            if let Some(alt) = meta.context_alt.as_ref() {
+        if let Some(meta) = self.key_meta_map.get(&en_ch)
+            && let Some(alt) = meta.context_alt.as_ref() {
                 use crate::keystroke::profile::ContextCondition as C;
                 let cond_ok = match alt.when {
                     C::Empty => !self.korean_context.is_composing(),
@@ -1411,7 +1407,6 @@ impl InputEngine {
                     alt.fallback.chars().next()
                 };
             }
-        }
 
         let Some(ref kmap) = self.keyboard_map else {
             return Some(en_ch);
@@ -1558,8 +1553,8 @@ impl InputEngine {
     /// — 호출자가 만료 때 풀어쓰기로 처리한다.
     pub(super) fn chord_inject_atomic(&mut self, result: &ChordResult) -> bool {
         self.chord_merge_base = None;
-        if let Some(base) = self.korean_context.chord_base_parts() {
-            if let Some((c, j, o)) = chord_merge(&base, result.cho, result.jung, result.jong) {
+        if let Some(base) = self.korean_context.chord_base_parts()
+            && let Some((c, j, o)) = chord_merge(&base, result.cho, result.jung, result.jong) {
                 let mut order = base.3.clone();
                 order.extend(result.input_order_jamos.iter().copied());
                 self.korean_context.clear_composing();
@@ -1567,7 +1562,6 @@ impl InputEngine {
                 self.chord_merge_base = Some(base);
                 return true;
             }
-        }
         if !chord_syllable_valid(result) {
             return false;
         }

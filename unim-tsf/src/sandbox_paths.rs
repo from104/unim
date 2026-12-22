@@ -106,8 +106,9 @@ pub fn init() {
                 ));
                 // 세만틱: dirs::config_dir() 계약과 동일한 **베이스 로밍**으로 set.
                 // (config.rs 가 뒤에 unim/config.json 을 join — 절대 roaming\\unim 으로 set 금지)
-                std::env::set_var("UNIM_CONFIG_DIR", &roaming);
-                std::env::set_var("UNIM_DATA_DIR", &roaming);
+                // SAFETY: Windows 의 환경 변수 함수는 여러 스레드에서 불러도 안전하다(OS 가 잠근다).
+                unsafe { std::env::set_var("UNIM_CONFIG_DIR", &roaming) };
+                unsafe { std::env::set_var("UNIM_DATA_DIR", &roaming) };
                 crate::register::dbg_log(&format!(
                     "sandbox_paths::init: UNIM_CONFIG_DIR={0} UNIM_DATA_DIR={0}", roaming.display()
                 ));
@@ -144,7 +145,8 @@ pub fn init() {
                 crate::register::dbg_log(&format!(
                     "sandbox_paths::init: local source={src} base={}", local.display()
                 ));
-                std::env::set_var("UNIM_CACHE_DIR", &local);
+                // SAFETY: Windows 의 환경 변수 함수는 여러 스레드에서 불러도 안전하다(OS 가 잠근다).
+                unsafe { std::env::set_var("UNIM_CACHE_DIR", &local) };
                 crate::register::dbg_log(&format!(
                     "sandbox_paths::init: UNIM_CACHE_DIR={}", local.display()
                 ));
@@ -249,11 +251,11 @@ fn grant_appcontainer_read(dir: &Path) {
     }
 }
 
-unsafe fn free_sd(psd: &PSECURITY_DESCRIPTOR) {
+unsafe fn free_sd(psd: &PSECURITY_DESCRIPTOR) { unsafe {
     if !psd.0.is_null() {
         let _ = LocalFree(Some(HLOCAL(psd.0)));
     }
-}
+}}
 
 /// `SHGetKnownFolderPath(rfid, KF_FLAG_NO_PACKAGE_REDIRECTION)` 로 실제 경로 해석.
 ///

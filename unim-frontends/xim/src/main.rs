@@ -22,12 +22,11 @@ pub static DEBUG_ENABLED: AtomicBool = AtomicBool::new(false);
 
 /// `UNIM_DEVELOP` 환경변수 체크 및 디버그 모드 초기화
 fn init_debug_mode() -> bool {
-    if let Ok(val) = std::env::var("UNIM_DEVELOP") {
-        if val == "1" {
+    if let Ok(val) = std::env::var("UNIM_DEVELOP")
+        && val == "1" {
             DEBUG_ENABLED.store(true, Ordering::Relaxed);
             return true;
         }
-    }
     false
 }
 

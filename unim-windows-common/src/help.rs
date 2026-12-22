@@ -101,7 +101,8 @@ pub fn open_help(korean: bool) -> bool {
         return false;
     };
     // SAFETY: 널이 아닌 UTF-16 문자열 포인터만 전달하는 셸 호출.
-    let ok = unsafe {
+    
+    unsafe {
         let file: HSTRING = path.as_os_str().into();
         let op: HSTRING = "open".into();
         let hinst = ShellExecuteW(
@@ -114,8 +115,7 @@ pub fn open_help(korean: bool) -> bool {
         );
         // ShellExecuteW 는 성공 시 32 초과의 값을 돌려준다(레거시 계약).
         hinst.0 as usize > 32
-    };
-    ok
+    }
 }
 
 /// OS UI 언어가 한국어인지 — `GetUserDefaultUILanguage()` 하위 10비트(primary
@@ -127,7 +127,7 @@ pub fn open_help(korean: bool) -> bool {
 /// 쓴다(인자 없는 순수 조회라 바인딩 이득이 없다).
 #[must_use]
 pub fn ui_language_is_korean() -> bool {
-    extern "system" {
+    unsafe extern "system" {
         fn GetUserDefaultUILanguage() -> u16;
     }
     // SAFETY: 인자 없는 순수 조회 Win32 API.

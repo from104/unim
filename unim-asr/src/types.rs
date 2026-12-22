@@ -193,11 +193,10 @@ impl VoiceModel {
     #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
         let t = s.trim();
-        if let Some(rest) = t.get(..Self::LOCAL_PREFIX.len()) {
-            if rest.eq_ignore_ascii_case(Self::LOCAL_PREFIX) {
+        if let Some(rest) = t.get(..Self::LOCAL_PREFIX.len())
+            && rest.eq_ignore_ascii_case(Self::LOCAL_PREFIX) {
                 return Self::local(&t[Self::LOCAL_PREFIX.len()..]);
             }
-        }
         let l = t.to_ascii_lowercase();
         if l == "auto" {
             return Some(Self::Auto);

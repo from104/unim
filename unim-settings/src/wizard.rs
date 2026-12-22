@@ -410,7 +410,7 @@ mod tests {
     use super::*;
 
     /// &[&str] → String 이터레이터 (인자 주입 헬퍼).
-    fn args(v: &[&str]) -> impl Iterator<Item = String> {
+    fn args(v: &[&str]) -> impl Iterator<Item = String> + use<> {
         v.iter().map(std::string::ToString::to_string).collect::<Vec<_>>().into_iter()
     }
 

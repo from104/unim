@@ -125,8 +125,8 @@ async fn run_scenario(
                 total_commit.push_str(&commit);
 
                 // Step-by-step 검증
-                if let Some(ref steps) = scenario.steps {
-                    if let Some((exp_preedit, exp_commit)) = steps.get(i) {
+                if let Some(ref steps) = scenario.steps
+                    && let Some((exp_preedit, exp_commit)) = steps.get(i) {
                         if preedit != *exp_preedit {
                             step_failures.push(format!(
                                 "step {i}: preedit 기대=\"{exp_preedit}\" 실제=\"{preedit}\""
@@ -138,7 +138,6 @@ async fn run_scenario(
                             ));
                         }
                     }
-                }
             }
             Err(e) => {
                 let _ = ic.reset().await;

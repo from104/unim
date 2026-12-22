@@ -112,11 +112,10 @@ pub fn split_mic_error(e: &str) -> (&'static str, &str) {
     // 와이어 모듈은 Linux 비시험 빌드에 없어 문자열을 여기에 둔다 — 시험이 `voice_wire::error_kind` 와 같은지 본다.
     const MIC_OTHER: &str = "mic_other";
     for kind in ["mic_permission", "mic_busy", "mic_missing", MIC_OTHER] {
-        if let Some(rest) = e.strip_prefix('[').and_then(|r| r.strip_prefix(kind)) {
-            if let Some(msg) = rest.strip_prefix("] ") {
+        if let Some(rest) = e.strip_prefix('[').and_then(|r| r.strip_prefix(kind))
+            && let Some(msg) = rest.strip_prefix("] ") {
                 return (kind, msg);
             }
-        }
     }
     (MIC_OTHER, e)
 }
@@ -637,11 +636,9 @@ impl Worker {
         let mut action = need_model(loaded, resolved);
         // 같은 파일이어도 연산 장치가 바뀌었으면(Windows 설정 반영) 새 장치로 다시 올린다.
         if let (ModelAction::Ready, Some(l), Some(b)) = (&action, &self.loaded, self.loaded_backend)
-        {
-            if b != self.reload.backend {
+            && b != self.reload.backend {
                 action = ModelAction::Load(l.clone());
             }
-        }
         match action {
             ModelAction::Ready => {}
             ModelAction::Missing => {
@@ -1012,8 +1009,8 @@ mod tests {
             options: unim::config::VoiceModelOptions::default(),
         };
         run(Box::new(link), Box::new(host), &rx, tx, cancel, opts(model)).unwrap();
-        let v = log.lock().unwrap().clone();
-        v
+        
+        log.lock().unwrap().clone()
     }
 
     fn strs(v: &[&str]) -> Vec<String> {

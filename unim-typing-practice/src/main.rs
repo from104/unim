@@ -26,7 +26,8 @@ fn main() -> Result<(), slint::PlatformError> {
     // 키열 탐색(unim::typefix 시뮬레이터)은 음절 하나에 조합 로그 수만 줄을 남긴다.
     // UNIM_DEVELOP=1 세션에서 띄우면 그 로그 쓰기로 메인 스레드가 수십 초 멈추므로
     // 이 앱에서는 엔진 개발 로그를 끈다. 스레드를 만들기 전이라 안전하다.
-    std::env::remove_var("UNIM_DEVELOP");
+    // SAFETY: 스레드를 만들기 전, 진입부의 단일 스레드에서만 부른다.
+    unsafe { std::env::remove_var("UNIM_DEVELOP") };
     // 창을 띄우기 전에 명령줄 인자를 본다(man 페이지의 --help, 그리고 --version).
     if let Some(arg) = std::env::args().nth(1) {
         match arg.as_str() {

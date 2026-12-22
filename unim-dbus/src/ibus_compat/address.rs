@@ -171,11 +171,10 @@ fn get_hostname() -> String {
 /// 3. 폴백: "0"
 fn get_display_id() -> String {
     // Wayland: WAYLAND_DISPLAY=wayland-0 → "wayland-0" (전체 사용)
-    if let Ok(wayland) = std::env::var("WAYLAND_DISPLAY") {
-        if !wayland.is_empty() {
+    if let Ok(wayland) = std::env::var("WAYLAND_DISPLAY")
+        && !wayland.is_empty() {
             return file_safe(&wayland);
         }
-    }
     // X11: DISPLAY=:0 or :0.0 → "0"
     if let Ok(display) = std::env::var("DISPLAY") {
         let stripped = display.trim_start_matches(':');

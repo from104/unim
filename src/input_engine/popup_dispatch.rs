@@ -122,8 +122,8 @@ impl InputEngine {
                         .map_or(prev_cat_index, super::super::popup::popup_state::PopupState::emoji_cat_index);
                     if cur_cat != prev_cat_index {
                         self.refresh_emoji_category_items(cur_cat);
-                        if let Some(state) = self.popup_state.as_ref() {
-                            if state.kind() == PopupKind::Emoji {
+                        if let Some(state) = self.popup_state.as_ref()
+                            && state.kind() == PopupKind::Emoji {
                                 let cats: Vec<(String, String, String, u32)> = state
                                     .emoji_categories()
                                     .iter()
@@ -154,7 +154,6 @@ impl InputEngine {
                                 });
                                 return InputResult::preedit_updated();
                             }
-                        }
                     }
                 }
                 // PopupState 내부 상태가 변경됨 → PopupNavigate 액션 발행

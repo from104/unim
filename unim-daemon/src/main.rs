@@ -72,19 +72,18 @@ impl Module {
         }
 
         // 2. 현재 실행 파일 기준 탐색
-        if let Ok(exe_path) = std::env::current_exe() {
-            if let Some(exe_dir) = exe_path.parent() {
+        if let Ok(exe_path) = std::env::current_exe()
+            && let Some(exe_dir) = exe_path.parent() {
                 // 같은 디렉토리 (주로 libexec)
                 let sibling_path = exe_dir.join(name);
                 if sibling_path.exists() {
                     return sibling_path;
                 }
             }
-        }
 
         // 3. 빌드 디렉토리 (개발용)
-        if std::env::var("UNIM_DEVELOP").is_ok() {
-            if let Ok(cwd) = std::env::current_dir() {
+        if std::env::var("UNIM_DEVELOP").is_ok()
+            && let Ok(cwd) = std::env::current_dir() {
                 let dev_paths = [
                     cwd.join("target/release").join(name),
                     cwd.join("target/debug").join(name),
@@ -97,7 +96,6 @@ impl Module {
                     }
                 }
             }
-        }
 
         // 4. 시스템 표준 경로
         let system_paths = [
@@ -214,11 +212,10 @@ fn configure_flatpak_im_env() {
     // 최초 1회 가드: 이미 처리(성공이든 스킵이든)했다면 매 기동마다 다시
     // 확인·override 하지 않는다.
     let guard_path = flatpak_im_env_guard_path();
-    if let Some(guard) = &guard_path {
-        if guard.exists() {
+    if let Some(guard) = &guard_path
+        && guard.exists() {
             return;
         }
-    }
 
     // 기존 override 가 있으면(다른 입력기가 설정했을 수 있음) 덮어쓰지 않는다.
     if flatpak_env_override_exists("QT_IM_MODULE") || flatpak_env_override_exists("GTK_IM_MODULE")
@@ -465,8 +462,8 @@ fn kill_existing_daemon(pid_file: &PathBuf) {
     let my_pid = std::process::id();
 
     // 1. PID 파일에서 읽은 PID 먼저 시도
-    if let Some(pid) = read_pid_file(pid_file) {
-        if pid != my_pid && is_process_running(pid) {
+    if let Some(pid) = read_pid_file(pid_file)
+        && pid != my_pid && is_process_running(pid) {
             unim_log!(
                 "DAEMON",
                 "PID 파일에서 기존 데몬 감지 (PID: {}), 종료 시도",
@@ -475,7 +472,6 @@ fn kill_existing_daemon(pid_file: &PathBuf) {
             let _ = Command::new("kill").arg(pid.to_string()).status();
             std::thread::sleep(Duration::from_millis(200));
         }
-    }
 
     // 2. pgrep으로 모든 unim-daemon 프로세스 PID 조회 (폴백)
     // `-f`(전체 커맨드라인 매치) 대신 `-x`(comm 정확 매치)를 쓴다. `-f` 는

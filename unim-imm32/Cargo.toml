@@ -1,7 +1,7 @@
 [package]
 name = "unim-imm32"
 version.workspace = true
-edition = "2021"
+edition = "2024"
 description = "UNIM Korean IME - Windows IMM32 (.ime) DLL for legacy/IMM32 apps"
 license.workspace = true
 repository.workspace = true

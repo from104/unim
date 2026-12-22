@@ -193,11 +193,10 @@ impl PopupState {
             return;
         }
         self.sel_col = col;
-        if !exists(self, self.sel_row, col) {
-            if let Some(r) = (0..self.rows).rev().find(|&r| exists(self, r, col)) {
+        if !exists(self, self.sel_row, col)
+            && let Some(r) = (0..self.rows).rev().find(|&r| exists(self, r, col)) {
                 self.sel_row = r;
             }
-        }
     }
 
     /// 특수문자·이모지 격자에서 방향키로 한 칸 옮긴다(끝에서는 돌아간다).

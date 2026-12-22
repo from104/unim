@@ -11,7 +11,7 @@ use windows::core::{BOOL, PCWSTR};
 // called from every build; allow dead_code rather than dropping the contract.
 #[allow(dead_code)]
 #[link(name = "imm32")]
-extern "system" {
+unsafe extern "system" {
     // INPUTCONTEXT lock (returns *mut INPUTCONTEXT)
     pub fn ImmLockIMC(himc: HIMC) -> *mut core::ffi::c_void;
     pub fn ImmUnlockIMC(himc: HIMC) -> BOOL;

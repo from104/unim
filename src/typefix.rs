@@ -74,11 +74,10 @@ fn throttled_user_fingerprint() -> String {
 fn throttled_fingerprint_with(compute: impl FnOnce() -> String) -> String {
     FP_CHECK.with(|c| {
         let mut c = c.borrow_mut();
-        if let Some((at, fp)) = c.as_ref() {
-            if at.elapsed() < FP_RECHECK {
+        if let Some((at, fp)) = c.as_ref()
+            && at.elapsed() < FP_RECHECK {
                 return fp.clone();
             }
-        }
         let fp = compute();
         *c = Some((std::time::Instant::now(), fp.clone()));
         fp

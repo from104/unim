@@ -472,19 +472,17 @@ impl LangBarState {
     /// 비프음을 울려 무시각 사용자가 현재 모드를 확인할 수 있다.
     pub fn update(&self, is_korean: bool, announce_beep: bool) {
         self.is_korean.store(is_korean, Ordering::SeqCst);
-        if let Ok(guard) = self.sink.lock() {
-            if let Some(ref sink) = *guard {
+        if let Ok(guard) = self.sink.lock()
+            && let Some(ref sink) = *guard {
                 unsafe {
                     let _ = sink.OnUpdate(TF_LBI_STATUS | TF_LBI_ICON | TF_LBI_TEXT);
                 }
             }
-        }
         // OS 입력 표시기 동기화 (compartment 2개). thread_mgr 미주입 시 skip.
-        if let Ok(guard) = self.tsf.lock() {
-            if let Some((ref tmgr, tid)) = *guard {
+        if let Ok(guard) = self.tsf.lock()
+            && let Some((ref tmgr, tid)) = *guard {
                 crate::compartment::sync_keyboard_mode(tmgr, tid, is_korean);
             }
-        }
         // I7: 한/영 전환 능동 통지 — 스크린리더(NVDA/Narrator)가 토글 즉시 낭독하도록
         // 이벤트를 발생시키고, 옵션이 켜져 있으면 차등 비프로 무시각 확인을 돕는다.
         Self::announce_mode_change(is_korean, announce_beep);
@@ -501,13 +499,12 @@ impl LangBarState {
             return;
         }
         // 툴팁/설명 텍스트가 바뀌므로 랭바에 갱신을 알린다.
-        if let Ok(guard) = self.sink.lock() {
-            if let Some(ref sink) = *guard {
+        if let Ok(guard) = self.sink.lock()
+            && let Some(ref sink) = *guard {
                 unsafe {
                     let _ = sink.OnUpdate(TF_LBI_TEXT);
                 }
             }
-        }
         // 제한 진입 시 전경 창에 이름 변경 이벤트를 발생시켜 스크린리더가 즉시 낭독하게 한다.
         if limited {
             unsafe {

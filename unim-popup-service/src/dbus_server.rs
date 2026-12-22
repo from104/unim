@@ -83,16 +83,13 @@ impl PopupServer {
         if self.conn.unique_name().is_some_and(|me| me.as_str() == sender.as_str()) {
             return Ok(());
         }
-        if let Ok(dbus) = zbus::fdo::DBusProxy::new(&self.conn).await {
-            if let Ok(pid) = dbus
+        if let Ok(dbus) = zbus::fdo::DBusProxy::new(&self.conn).await
+            && let Ok(pid) = dbus
                 .get_connection_unix_process_id(zbus::names::BusName::from(sender.to_owned()))
                 .await
-            {
-                if trusted_popup_caller_pid(pid) {
+                && trusted_popup_caller_pid(pid) {
                     return Ok(());
                 }
-            }
-        }
         unim_log!("INDICATOR", "[PopupServer] 호출 거부: sender={}", sender);
         Err(zbus::fdo::Error::AccessDenied("not a UNIM popup frontend".into()))
     }

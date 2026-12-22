@@ -161,13 +161,12 @@ pub fn show(p: &ToastPayload, owner_hwnd: u64) {
     let (x, y, w, h, scale) = unsafe { place(hwnd, owner_hwnd, &title, &body, corner) };
 
     // 후보 팝업(한자·특수문자·이모지)이 보이고 토스트 자리와 겹치면 팝업 우선 — 토스트는 뜨지 않는다.
-    if let Some(pr) = crate::window::visible_rect() {
-        if rects_overlap((x, y, x + w, y + h), pr) {
+    if let Some(pr) = crate::window::visible_rect()
+        && rects_overlap((x, y, x + w, y + h), pr) {
             logln!("toast: overlaps popup — suppressed kind={}", p.kind);
             hide();
             return;
         }
-    }
 
     let (spoken, provider) = TOAST.with(|t| {
         let mut t = t.borrow_mut();
@@ -267,7 +266,7 @@ unsafe fn place(
     title: &str,
     body: &str,
     corner: Corner,
-) -> (i32, i32, i32, i32, f64) {
+) -> (i32, i32, i32, i32, f64) { unsafe {
     // 1. owner — 전달된 HWND 가 살아 있으면 그것, 아니면 포그라운드.
     let owner = if owner_hwnd != 0 {
         let h = HWND(owner_hwnd as *mut _);
@@ -319,18 +318,18 @@ unsafe fn place(
         render::s(MARGIN, scale),
     );
     (x, y, w, h, scale)
-}
+}}
 
-unsafe fn line_height(hdc: HDC, font: HFONT) -> i32 {
+unsafe fn line_height(hdc: HDC, font: HFONT) -> i32 { unsafe {
     let old = SelectObject(hdc, font.into());
     let mut tm = TEXTMETRICW::default();
     let _ = GetTextMetricsW(hdc, &raw mut tm);
     SelectObject(hdc, old);
     tm.tmHeight
-}
+}}
 
 /// 창 크기(px). 본문은 최대 폭에서 줄바꿈하고 [`BODY_MAX_LINES`] 줄까지만 센다.
-unsafe fn measure(hwnd: HWND, title: &str, body: &str, scale: f64) -> (i32, i32) {
+unsafe fn measure(hwnd: HWND, title: &str, body: &str, scale: f64) -> (i32, i32) { unsafe {
     let screen_dc = GetDC(Some(hwnd));
     let dc = CreateCompatibleDC(Some(screen_dc));
     let f_title = render::make_font(FONT_TITLE, scale, true);
@@ -372,12 +371,12 @@ unsafe fn measure(hwnd: HWND, title: &str, body: &str, scale: f64) -> (i32, i32)
     let w = render::s(ACCENT_W, scale) + render::s(PAD, scale) * 2 + text_w;
     let h = render::s(PAD, scale) * 2 + text_h;
     (w, h)
-}
+}}
 
 // ─── 도색 ───────────────────────────────────────────────────────────────────
 
 #[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
-unsafe fn paint(hdc: HDC, w: i32, h: i32, scale: f64, title: &str, body: &str, c: &ToastColors) {
+unsafe fn paint(hdc: HDC, w: i32, h: i32, scale: f64, title: &str, body: &str, c: &ToastColors) { unsafe {
     // 배경 + 1px 테두리.
     let full = RECT { left: 0, top: 0, right: w, bottom: h };
     render::fill(hdc, &full, c.border);
@@ -412,7 +411,7 @@ unsafe fn paint(hdc: HDC, w: i32, h: i32, scale: f64, title: &str, body: &str, c
         SelectObject(hdc, old);
         let _ = DeleteObject(f.into());
     }
-}
+}}
 
 extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
@@ -565,7 +564,7 @@ fn uia_notification_fn() -> Option<UiaRaiseNotificationEventFn> {
 }
 
 /// 스크린리더(Narrator 등)에 토스트 문구를 알린다. 실패는 로그만 남기고 무시한다.
-unsafe fn raise_uia_notification(provider: &IRawElementProviderSimple, text: &str) {
+unsafe fn raise_uia_notification(provider: &IRawElementProviderSimple, text: &str) { unsafe {
     if text.is_empty() {
         return;
     }
@@ -585,4 +584,4 @@ unsafe fn raise_uia_notification(provider: &IRawElementProviderSimple, text: &st
     if hr < 0 {
         logln!("toast: UIA notification failed hr={hr:#x} — ignored");
     }
-}
+}}

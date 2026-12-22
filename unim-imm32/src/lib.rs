@@ -69,18 +69,18 @@ const DLL_PROCESS_ATTACH: u32 = 1;
 /// # Safety
 ///
 /// OS 로더가 DLL 진입점 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn DllMain(
     hinst: HMODULE,
     reason: u32,
     _reserved: *mut c_void,
-) -> BOOL {
+) -> BOOL { unsafe {
     if reason == DLL_PROCESS_ATTACH {
         ime_state::set_hinst(hinst.0 as isize);
         let _ = DisableThreadLibraryCalls(hinst);
     }
     TRUE
-}
+}}
 
 // ===========================================================================
 // Lifecycle / inquiry
@@ -91,12 +91,12 @@ pub unsafe extern "system" fn DllMain(
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn ImeInquire(
     lp_ime_info: *mut IMEINFO,
     lpsz_wnd_class: PWSTR,
     _dw_system_info_flags: u32,
-) -> BOOL {
+) -> BOOL { unsafe {
     if lp_ime_info.is_null() {
         return FALSE;
     }
@@ -130,14 +130,14 @@ pub unsafe extern "system" fn ImeInquire(
     let _ = ui_window::ensure_ui_class_registered(hinst);
 
     TRUE
-}
+}}
 
 /// Process unload cleanup. Return TRUE when `uReserved == 0`.
 ///
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn ImeDestroy(u_reserved: u32) -> BOOL {
     if u_reserved == 0 {
         TRUE
@@ -152,12 +152,12 @@ pub unsafe extern "system" fn ImeDestroy(u_reserved: u32) -> BOOL {
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn ImeEscape(
     _h_imc: HIMC,
     u_sub_func: u32,
     lp_data: *mut c_void,
-) -> isize {
+) -> isize { unsafe {
     if u_sub_func == IME_ESC_IME_NAME.0 && !lp_data.is_null() {
         // Caller buffer is >= 64 wchars (IMM32 contract for IME_ESC_IME_NAME).
         let dst = lp_data.cast::<u16>();
@@ -170,14 +170,14 @@ pub unsafe extern "system" fn ImeEscape(
         return TRUE.0 as isize;
     }
     0
-}
+}}
 
 /// Open IME settings. Deferred — return FALSE honestly rather than fake success.
 ///
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn ImeConfigure(
     _h_kl: HKL,
     _h_wnd: HWND,
@@ -197,7 +197,7 @@ pub unsafe extern "system" fn ImeConfigure(
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn ImeSelect(h_imc: HIMC, f_select: BOOL) -> BOOL {
     if f_select.0 != 0 {
         // Ensure the UI class exists before any composition starts.
@@ -219,7 +219,7 @@ pub unsafe extern "system" fn ImeSelect(h_imc: HIMC, f_select: BOOL) -> BOOL {
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn ImeSetActiveContext(h_imc: HIMC, f_activate: BOOL) -> BOOL {
     if f_activate.0 == 0 {
         ime_state::on_deactivate(h_imc);
@@ -239,7 +239,7 @@ pub unsafe extern "system" fn ImeSetActiveContext(h_imc: HIMC, f_activate: BOOL)
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn ImeProcessKey(
     h_imc: HIMC,
     v_key: u32,
@@ -279,7 +279,7 @@ pub unsafe extern "system" fn ImeProcessKey(
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn ImeToAsciiEx(
     u_v_key: u32,
     _u_scan_code: u32,
@@ -287,7 +287,7 @@ pub unsafe extern "system" fn ImeToAsciiEx(
     lp_trans_buf: *mut TRANSMSGLIST,
     _fu_state: u32,
     h_imc: HIMC,
-) -> u32 {
+) -> u32 { unsafe {
     ime_state::with_context(h_imc, |ctx| {
         // 락 순서 registry → config: config 락은 엔진 키 처리 + ATF 토글 드레인
         // 구간(feed_key)으로만 한정하고, 아래 build_and_emit(IMM32 메시지 방출)에는
@@ -317,20 +317,20 @@ pub unsafe extern "system" fn ImeToAsciiEx(
         count
     })
     .unwrap_or(0)
-}
+}}
 
 /// IME notifications. `CPS_CANCEL` resets the engine; others default to TRUE.
 ///
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn NotifyIME(
     h_imc: HIMC,
     dw_action: u32,
     dw_index: u32,
     _dw_value: u32,
-) -> BOOL {
+) -> BOOL { unsafe {
     if dw_action == NI_COMPOSITIONSTR.0 {
         match dw_index {
             // CPS_CANCEL: discard the in-flight composition.
@@ -368,12 +368,11 @@ pub unsafe extern "system" fn NotifyIME(
                     ctx.comp_open = false;
                     (was_open, committed)
                 });
-                if let Some((was_open, committed)) = result {
-                    if was_open || !committed.is_empty() {
+                if let Some((was_open, committed)) = result
+                    && (was_open || !committed.is_empty()) {
                         composition::commit_composition(h_imc, &committed);
                         let _ = globals::ImmGenerateMessage(h_imc);
                     }
-                }
             }
             // CPS_CONVERT / CPS_REVERT: not supported (no conversion model).
             _ => {}
@@ -381,14 +380,14 @@ pub unsafe extern "system" fn NotifyIME(
     }
     // NI_CONTEXTUPDATED / NI_OPENCANDIDATE / NI_CLOSECANDIDATE: accept silently.
     TRUE
-}
+}}
 
 /// `SCS_SETSTR` reconversion seed. Deferred — return FALSE honestly.
 ///
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn ImeSetCompositionString(
     _h_imc: HIMC,
     _dw_index: u32,
@@ -410,7 +409,7 @@ pub unsafe extern "system" fn ImeSetCompositionString(
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn UIWndProc(
     h_wnd: HWND,
     u_msg: u32,
@@ -427,7 +426,7 @@ pub unsafe extern "system" fn UIWndProc(
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn ImeRegisterWord(
     _lpsz_reading: windows::core::PCWSTR,
     _dw_style: u32,
@@ -440,7 +439,7 @@ pub unsafe extern "system" fn ImeRegisterWord(
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn ImeUnregisterWord(
     _lpsz_reading: windows::core::PCWSTR,
     _dw_style: u32,
@@ -453,7 +452,7 @@ pub unsafe extern "system" fn ImeUnregisterWord(
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn ImeGetRegisterWordStyle(
     _n_item: u32,
     _lp_style_buf: *mut STYLEBUFW,
@@ -465,7 +464,7 @@ pub unsafe extern "system" fn ImeGetRegisterWordStyle(
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn ImeEnumRegisterWord(
     _lpfn_enum_proc: *const c_void,
     _lpsz_reading: windows::core::PCWSTR,
@@ -480,7 +479,7 @@ pub unsafe extern "system" fn ImeEnumRegisterWord(
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn ImeGetImeMenuItems(
     _h_imc: HIMC,
     _dw_flags: u32,
@@ -496,7 +495,7 @@ pub unsafe extern "system" fn ImeGetImeMenuItems(
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn ImeConversionList(
     _h_imc: HIMC,
     _lp_src: windows::core::PCWSTR,
@@ -538,7 +537,7 @@ const E_FAIL: HRESULT = HRESULT(0x8000_4005u32.cast_signed());
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn DllRegisterServer() -> HRESULT {
     match register::register_ime() {
         Ok(()) => S_OK,
@@ -561,7 +560,7 @@ pub unsafe extern "system" fn DllRegisterServer() -> HRESULT {
 /// # Safety
 ///
 /// imm32.dll 이 IMM32 IME 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn DllUnregisterServer() -> HRESULT {
     register::unregister_ime();
     S_OK

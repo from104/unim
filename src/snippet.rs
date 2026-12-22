@@ -343,11 +343,10 @@ impl SnippetStore {
     /// 파일이 바뀌었으면 다시 읽는다(2초 간격 제한). 다시 읽었으면 true.
     pub fn reload_if_changed_at(&mut self, path: &Path) -> bool {
         let now = SystemTime::now();
-        if let Some(last) = self.last_checked {
-            if now.duration_since(last).is_ok_and(|d| d.as_secs() < 2) {
+        if let Some(last) = self.last_checked
+            && now.duration_since(last).is_ok_and(|d| d.as_secs() < 2) {
                 return false;
             }
-        }
         self.last_checked = Some(now);
         let current = get_mtime(path);
         if current == self.last_modified {

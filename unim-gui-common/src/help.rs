@@ -17,15 +17,14 @@ fn is_c_locale(v: &str) -> bool {
 fn ui_language_is_korean_from(get: impl Fn(&str) -> Option<String>) -> bool {
     // ① `LANGUAGE` 는 사용자가 명시한 우선순위 목록(콜론 구분, 예: `ko:en`)이라
     //    가장 강한 의사 표시다. C/POSIX 항목은 건너뛰고 첫 실질 항목을 본다.
-    if let Some(s) = get("LANGUAGE") {
-        if let Some(first) = s
+    if let Some(s) = get("LANGUAGE")
+        && let Some(first) = s
             .split(':')
             .map(str::trim)
             .find(|e| !e.is_empty() && !is_c_locale(e))
         {
             return first.starts_with("ko");
         }
-    }
     // ② 그다음 `LC_ALL` → `LC_MESSAGES` → `LANG`. **C/POSIX 는 건너뛴다** —
     //    개발 환경에서 출력 형식 고정용으로 `LC_ALL=C.UTF-8` 을 걸어 두는 일이
     //    흔한데, 그 값 하나 때문에 한국어 데스크톱에서 영문 매뉴얼이 열렸다
@@ -247,8 +246,7 @@ fn open_in_default_browser(path: &std::path::Path) -> bool {
     if let Some((prog, args)) = find_desktop_file(&desktop_id)
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|c| parse_desktop_exec(&c))
-    {
-        if supports_new_window(&prog)
+        && supports_new_window(&prog)
             && std::process::Command::new(&prog)
                 .args(&args)
                 .arg("--new-window")
@@ -258,7 +256,6 @@ fn open_in_default_browser(path: &std::path::Path) -> bool {
         {
             return true;
         }
-    }
 
     // ② gtk-launch 폴백. 앱을 띄우고 즉시 종료하므로 `status()` 대기는 짧고,
     //    종료 코드가 실제 실행 성공을 알려 준다(spawn 성공만으로는 미지 데스크톱

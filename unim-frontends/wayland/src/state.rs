@@ -723,11 +723,9 @@ impl AppState {
         });
         if let Ok(DbusResponse::CommitText { text }) =
             rx.recv_timeout(std::time::Duration::from_millis(500))
-        {
-            if !text.is_empty() {
+            && !text.is_empty() {
                 self.im_commit_string(&text);
             }
-        }
         self.im_set_preedit("");
         self.im_done();
         // FocusOut 으로 끊긴 엔진 포커스를 되살린다(입력란은 그대로 활성 상태).
@@ -798,7 +796,7 @@ impl AppState {
 
         // virtual keyboard에 먼저 포워딩 (v2 전용, borrow)
         if !self.grab.keymap_init {
-            if let (Some(ref vk), WEnum::Value(fmt)) = (&self.virtual_keyboard, format) {
+            if let (Some(vk), WEnum::Value(fmt)) = (&self.virtual_keyboard, format) {
                 vk.keymap(fmt as u32, fd.as_fd(), size);
                 unim_log!("WAYLAND", "Keymap → virtual_keyboard 포워딩");
             }
@@ -822,15 +820,14 @@ impl AppState {
 
             if consumed {
                 // 소비된 키 → 키 반복 시작
-                if let Some(ref info) = self.repeat_info {
-                    if !self.press_state.is_pressing(key) {
+                if let Some(ref info) = self.repeat_info
+                    && !self.press_state.is_pressing(key) {
                         self.repeat_timer.set_delay(info.delay);
                         self.press_state = PressState::Pressing {
                             key,
                             is_repeating: false,
                         };
                     }
-                }
             } else {
                 // 미소비 키 → 반복 취소 (포워딩은 process_key_via_dbus에서 처리)
                 self.repeat_timer.cancel();
@@ -960,11 +957,9 @@ impl AppState {
             });
             if let Ok(DbusResponse::CommitText { text }) =
                 rx.recv_timeout(std::time::Duration::from_millis(500))
-            {
-                if !text.is_empty() {
+                && !text.is_empty() {
                     self.im_commit_string(&text);
                 }
-            }
         }
         {
             let (tx, rx) = std_mpsc::channel();
@@ -974,11 +969,9 @@ impl AppState {
             });
             if let Ok(DbusResponse::CommitText { text }) =
                 rx.recv_timeout(std::time::Duration::from_millis(500))
-            {
-                if !text.is_empty() {
+                && !text.is_empty() {
                     self.im_commit_string(&text);
                 }
-            }
         }
 
         // DBus FocusOut으로 조합 중 텍스트 가져오기
@@ -990,11 +983,9 @@ impl AppState {
 
         if let Ok(DbusResponse::CommitText { text }) =
             response_rx.recv_timeout(std::time::Duration::from_millis(500))
-        {
-            if !text.is_empty() {
+            && !text.is_empty() {
                 self.im_commit_string(&text);
             }
-        }
 
         // preedit 클리어
         if !self.last_preedit.is_empty() {

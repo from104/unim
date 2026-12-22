@@ -183,33 +183,30 @@ pub fn apply_migration(config: &mut Config, default: &Config, reader: &dyn Setti
     let atf_def = &def.auto_typefix;
     let atf = &mut engine.auto_typefix;
 
-    if atf.enabled == atf_def.enabled {
-        if let Some(v) = reader
+    if atf.enabled == atf_def.enabled
+        && let Some(v) = reader
             .read("auto-typefix-enabled")
             .and_then(|r| parse_bool(&r))
         {
             atf.enabled = v;
             applied += 1;
         }
-    }
-    if atf.forward == atf_def.forward {
-        if let Some(v) = reader
+    if atf.forward == atf_def.forward
+        && let Some(v) = reader
             .read("auto-typefix-forward")
             .and_then(|r| parse_bool(&r))
         {
             atf.forward = v;
             applied += 1;
         }
-    }
-    if atf.reverse == atf_def.reverse {
-        if let Some(v) = reader
+    if atf.reverse == atf_def.reverse
+        && let Some(v) = reader
             .read("auto-typefix-reverse")
             .and_then(|r| parse_bool(&r))
         {
             atf.reverse = v;
             applied += 1;
         }
-    }
 
     // auto-typefix-time-window (u32). 주의: 구 gschema default=2000이지만
     // config.rs default=5000. 사용자가 설정하지 않아도 dconf에 2000이 남아있을 수 있음.
@@ -217,8 +214,7 @@ pub fn apply_migration(config: &mut Config, default: &Config, reader: &dyn Setti
     // 구 gschema는 단일 키. forward/reverse 두 신 필드 모두 기본값일 때만 주입.
     if atf.forward_time_window_ms == atf_def.forward_time_window_ms
         && atf.reverse_time_window_ms == atf_def.reverse_time_window_ms
-    {
-        if let Some(v) = reader
+        && let Some(v) = reader
             .read("auto-typefix-time-window")
             .and_then(|r| parse_uint(&r))
         {
@@ -226,25 +222,22 @@ pub fn apply_migration(config: &mut Config, default: &Config, reader: &dyn Setti
             atf.reverse_time_window_ms = v;
             applied += 1;
         }
-    }
-    if atf.kor_syllable_threshold == atf_def.kor_syllable_threshold {
-        if let Some(v) = reader
+    if atf.kor_syllable_threshold == atf_def.kor_syllable_threshold
+        && let Some(v) = reader
             .read("auto-typefix-kor-threshold")
             .and_then(|r| parse_uint(&r))
         {
             atf.kor_syllable_threshold = u8::try_from(v).unwrap_or(u8::MAX);
             applied += 1;
         }
-    }
-    if atf.eng_word_min_length == atf_def.eng_word_min_length {
-        if let Some(v) = reader
+    if atf.eng_word_min_length == atf_def.eng_word_min_length
+        && let Some(v) = reader
             .read("auto-typefix-eng-min-length")
             .and_then(|r| parse_uint(&r))
         {
             atf.eng_word_min_length = u8::try_from(v).unwrap_or(u8::MAX);
             applied += 1;
         }
-    }
 
     applied
 }

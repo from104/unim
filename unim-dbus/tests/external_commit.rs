@@ -43,9 +43,10 @@ struct Harness {
 async fn setup() -> zbus::Result<Harness> {
     let _ = HOME.get_or_init(|| {
         let tmp = tempfile::tempdir().expect("tempdir");
-        std::env::set_var("HOME", tmp.path());
-        std::env::set_var("XDG_CONFIG_HOME", tmp.path().join("config"));
-        std::env::set_var("XDG_DATA_HOME", tmp.path().join("data"));
+        // SAFETY: 서버와 연결을 띄우기 전에 프로세스에서 한 번만 부른다.
+        unsafe { std::env::set_var("HOME", tmp.path()) };
+        unsafe { std::env::set_var("XDG_CONFIG_HOME", tmp.path().join("config")) };
+        unsafe { std::env::set_var("XDG_DATA_HOME", tmp.path().join("data")) };
         tmp
     });
 

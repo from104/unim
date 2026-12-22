@@ -124,7 +124,7 @@ impl IBusInputContextHandler {
         // IBus 컨텍스트에서 surrounding 비트가 있을 때만 상용구를 켜고, ATF·한자 단어 교체는
         // IBus 에서 켜지 않으므로 이 경로에 오는 교체는 상용구뿐이다. 이 프레임의 commit 은
         // 워커가 이미 억제했다(Some("") 또는 None).
-        if let (true, Some((delete_chars, ref text, _))) =
+        if let (true, Some((delete_chars, text, _))) =
             (response.snippet_replace, &response.auto_typefix)
         {
             let delete_chars = *delete_chars;
@@ -150,14 +150,13 @@ impl IBusInputContextHandler {
         }
 
         // CommitText
-        if let Some(ref commit) = response.commit {
-            if !commit.is_empty() {
+        if let Some(ref commit) = response.commit
+            && !commit.is_empty() {
                 let text = ibus_types::serialize_ibus_text(commit);
                 if let Err(e) = Self::commit_text(signal_ctx, text).await {
                     unim_log!("DAEMON", "[IBus Compat] CommitText 시그널 실패: {}", e);
                 }
             }
-        }
 
         // UpdatePreeditText
         match &response.preedit {
@@ -323,15 +322,14 @@ impl IBusInputContextHandler {
             .await;
 
         // 잔여 preedit 커밋
-        if let Ok(Some(commit)) = response_rx.await {
-            if !commit.is_empty() {
+        if let Ok(Some(commit)) = response_rx.await
+            && !commit.is_empty() {
                 let text = ibus_types::serialize_ibus_text(&commit);
                 let _ = Self::commit_text(&signal_ctx, text).await;
                 let empty = ibus_types::serialize_ibus_text("");
                 self.emit_update_preedit(&signal_ctx, empty, 0, false).await;
                 let _ = Self::hide_preedit_text(&signal_ctx).await;
             }
-        }
 
         // 이탈 시 Normal 복귀(fail-safe): IBus 클라이언트가 필드를 옮기며
         // SetContentType(0)을 별도로 보내지 않는 경우에도 Password/Pin 이 이
@@ -366,15 +364,14 @@ impl IBusInputContextHandler {
             })
             .await;
 
-        if let Ok(Some(commit)) = response_rx.await {
-            if !commit.is_empty() {
+        if let Ok(Some(commit)) = response_rx.await
+            && !commit.is_empty() {
                 let text = ibus_types::serialize_ibus_text(&commit);
                 let _ = Self::commit_text(&signal_ctx, text).await;
                 let empty = ibus_types::serialize_ibus_text("");
                 self.emit_update_preedit(&signal_ctx, empty, 0, false).await;
                 let _ = Self::hide_preedit_text(&signal_ctx).await;
             }
-        }
         Ok(())
     }
 

@@ -464,8 +464,8 @@ impl UnimTextService {
         // `mode_sharing: Global` — 새 프로세스는 다른 앱에서 마지막으로 바꾼 한/영으로 시작한다
         // (게시된 값이 없거나 공유 불가 호스트면 `default_category` 그대로).
         let mut mode_seq_seen = 0u64;
-        if config.engine.mode_sharing == unim::config::ModeSharingMode::Global {
-            if let Some(snap) = crate::mode_sync::read() {
+        if config.engine.mode_sharing == unim::config::ModeSharingMode::Global
+            && let Some(snap) = crate::mode_sync::read() {
                 mode_seq_seen = snap.seq;
                 if let Some(cat) = snap.category {
                     let _ = engine.sync_input_category(cat);
@@ -475,7 +475,6 @@ impl UnimTextService {
                     ));
                 }
             }
-        }
         // 초기 한/영 모드 (기본 카테고리 기준)
         let is_korean = engine.input_category() == InputCategory::Korean;
         Self {
@@ -704,11 +703,10 @@ impl UnimTextService {
             }
         }
         let tid = self.client_id();
-        if let Some(s) = crate::composition::read_hanja_surrounding(context, tid, false) {
-            if !s.surrounding_text.is_empty() {
+        if let Some(s) = crate::composition::read_hanja_surrounding(context, tid, false)
+            && !s.surrounding_text.is_empty() {
                 return None; // TSF 가 텍스트를 준다 — 종전 경로
             }
-        }
         let hwnd = unsafe { GetFocus() };
         // 선택 부작용(답하면서 단어를 선택)은 Qt 에서만 실측했다 — 다른 앱은 답하더라도 선택을
         // 안 바꿀 수 있어 "선택 풀기" 다시 치기가 단어를 두 번 쓴다. Qt 창(`Qt…QWindow…`)만.
@@ -893,11 +891,10 @@ impl UnimTextService {
         crate::register::dbg_log(&format!(
             "app_rules: 규칙 적용 exe={exe} rule={cat:?} before={before:?} after={after:?}"
         ));
-        if after != before {
-            if let Some(ref state) = *self.langbar_state.lock().unwrap() {
+        if after != before
+            && let Some(ref state) = *self.langbar_state.lock().unwrap() {
                 state.update(after == InputCategory::Korean, false);
             }
-        }
     }
 
     /// `mode_sharing: Global` — 다른 프로세스가 게시한 한/영을 이 엔진에 채택한다.
@@ -987,11 +984,10 @@ impl UnimTextService {
     pub(crate) fn maybe_reload_config(&self, throttle: bool) {
         if throttle {
             let mut last = self.last_reload_check.lock().unwrap();
-            if let Some(prev) = *last {
-                if prev.elapsed() < std::time::Duration::from_millis(300) {
+            if let Some(prev) = *last
+                && prev.elapsed() < std::time::Duration::from_millis(300) {
                     return;
                 }
-            }
             *last = Some(Instant::now());
         }
 
@@ -1089,11 +1085,10 @@ impl UnimTextService {
             *config_guard = new_config;
             if default_changed {
                 self.publish_shared_mode(sharing_now, before_cat, after_cat);
-                if before_cat != after_cat {
-                    if let Some(ref state) = *self.langbar_state.lock().unwrap() {
+                if before_cat != after_cat
+                    && let Some(ref state) = *self.langbar_state.lock().unwrap() {
                         state.update(after_cat == InputCategory::Korean, false);
                     }
-                }
             }
             *self.config_mtime.lock().unwrap() = Some(new_mtime);
             if let Some(fp) = new_fingerprint {
@@ -1492,8 +1487,8 @@ impl UnimTextService_Impl {
             );
             return Some(false);
         }
-        if is_combo {
-            if let Some(context) = pic {
+        if is_combo
+            && let Some(context) = pic {
                 // D-1: 이 분기는 test_key_down(key_handler.rs) 보다 먼저 반환하므로
                 // (조합 중 수정자 조합은 여기서 커밋+패스쓰루로 끝남) 거기 심어둔
                 // try_auto_english_combo 호출이 이 케이스엔 도달하지 않는다. 조합
@@ -1525,7 +1520,6 @@ impl UnimTextService_Impl {
                 );
                 return Some(snippet_register);
             }
-        }
 
         // NavilIME 패턴: 조합 중 Enter/화살표/Tab/Esc 등 네비게이션 키는 여기서
         // 현재 조합을 확정하고 pIsEaten=FALSE 로 통과시킨다. 그래야 OnKeyDown 이
@@ -1533,8 +1527,8 @@ impl UnimTextService_Impl {
         // (commit 을 OnKeyDown 에서 한 뒤 false 반환하면 CUAS 가 이미 claim 된 키를
         // 앱으로 안 흘려보낸다 — Enter/화살표가 동작하지 않던 원인.)
         // 팝업 활성 시에는 이 키들이 후보 내비게이션이므로 제외한다.
-        if key_handler::is_commit_passthrough_key(kc) {
-            if let Some(context) = pic {
+        if key_handler::is_commit_passthrough_key(kc)
+            && let Some(context) = pic {
                 self.commit_for_passthrough(engine, context);
                 // 이 분기는 수정자 없는 키만 온다(수정자 조합은 위 is_combo 분기). Enter·Tab·Esc 는
                 // 낱말 경계이고, 화살표 등은 확정된 조합 글이 낱말 안 글자로 남는다. 이 경로는
@@ -1556,7 +1550,6 @@ impl UnimTextService_Impl {
                 );
                 return Some(false);
             }
-        }
 
         // ── 버그①: 조합 중 넘패드(NumLock ON) 숫자/기호 패스쓰루 ──
         //
@@ -1569,8 +1562,8 @@ impl UnimTextService_Impl {
         // (Ctrl/Alt/Shift+넘패드 등 수정자 조합은 위 is_combo 분기가 이미 동일하게
         //  커밋+패스쓰루하므로 여기엔 수정자 없는 순수 넘패드만 도달한다. NumLock OFF
         //  면 VK 가 0x60-0x6F 가 아니라 VK_HOME/VK_LEFT 등이라 위 navkey 가 처리한다.)
-        if key_handler::is_numpad_vk(raw_vk) {
-            if let Some(context) = pic {
+        if key_handler::is_numpad_vk(raw_vk)
+            && let Some(context) = pic {
                 self.commit_for_passthrough(engine, context);
                 engine.note_text_committed();
                 crate::register::dbg_log_ev!(
@@ -1580,7 +1573,6 @@ impl UnimTextService_Impl {
                 );
                 return Some(false);
             }
-        }
         None
     }
 
@@ -1656,11 +1648,10 @@ impl UnimTextService_Impl {
         }
 
         // 조합(또는 보유 영문) 중 앱으로 넘겨야 하는 키면 먼저 확정한다.
-        if !popup_active && (engine.is_composing() || has_english_hold) {
-            if let Some(eaten) = self.commit_before_passthrough(&mut engine, pic, kc, wparam) {
+        if !popup_active && (engine.is_composing() || has_english_hold)
+            && let Some(eaten) = self.commit_before_passthrough(&mut engine, pic, kc, wparam) {
                 return eaten;
             }
-        }
 
         // ── Phase 4(S1): 보유 영문 라이브 조합 중 Backspace 소비 ──
         //
@@ -1752,11 +1743,10 @@ impl UnimTextService_Impl {
         match config.save_to_default_path() {
             Ok(()) => {
                 // 자기 저장 mtime 재감지 차단 → 다음 키 spurious rebuild 방지.
-                if let Some(path) = Config::default_config_path() {
-                    if let Ok(mtime) = std::fs::metadata(&path).and_then(|m| m.modified()) {
+                if let Some(path) = Config::default_config_path()
+                    && let Ok(mtime) = std::fs::metadata(&path).and_then(|m| m.modified()) {
                         *self.config_mtime.lock().unwrap() = Some(mtime);
                     }
-                }
             }
             Err(e) => {
                 crate::register::dbg_log(&format!("ATF 토글 config 저장 실패: {e:?}"));
@@ -1873,8 +1863,8 @@ impl UnimTextService_Impl {
         // focus HWND 를 cuas_windows 에 미리 넣어 첫 키부터 known_cuas=true 로 만든다
         // → 재기동 후 첫 단어가 실험 대상(composition 시도→즉시-terminate)이 되지 않는다.
         // 프로세스명 취득은 포커스 전환당 1회 시스템콜(저빈도). 지연된 저장도 함께 flush.
-        if focus_hwnd != 0 {
-            if let Some(name) = process_basename_for_hwnd(focus_win) {
+        if focus_hwnd != 0
+            && let Some(name) = process_basename_for_hwnd(focus_win) {
                 let mut tiers = self.app_tiers.lock().unwrap();
                 // Chromium 자체 스토어 문서는 CUAS 가 아니다 — 예전 판이 오학습한 chrome.exe·
                 // Electron 항목이 파일에 남아 있어도 주입하지 않는다(파일 수정 없이 무해화).
@@ -1883,7 +1873,6 @@ impl UnimTextService_Impl {
                 }
                 tiers.maybe_flush();
             }
-        }
     }
 
     /// 포커스가 옮겨졌다 — 이전 문서에 넣으려던 보류 삽입·꼬리를 버린다.
@@ -2040,11 +2029,10 @@ impl UnimTextService_Impl {
         {
             // 이미 같은 context 에 advise 돼 있으면 재advise 불필요.
             let cur = self.text_edit_sink.lock().unwrap();
-            if let Some((_, ref c)) = *cur {
-                if c == context {
+            if let Some((_, ref c)) = *cur
+                && c == context {
                     return;
                 }
-            }
         }
         // 옛 advise 해제(context 변경).
         self.unadvise_text_edit_sink();
@@ -2470,11 +2458,10 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
             // R6b 게이트: 머리 배치 echo 전량 복귀(PENDING==0) + 보류 꼬리 존재 → 라이브 꼬리
             // 트리거. OnTestKeyDown 은 edit session 불가 → wndproc(WM_UNIM_TAIL)에 위임
             // (1회성 take 로 중복 무해).
-            if crate::synth_input::tail_gate_ready() {
-                if let Some(w) = self.rev_window.lock().unwrap().as_ref() {
+            if crate::synth_input::tail_gate_ready()
+                && let Some(w) = self.rev_window.lock().unwrap().as_ref() {
                     w.post_tail();
                 }
-            }
             return Ok(BOOL::from(eaten));
         }
         // R6b: 합성 echo 가 아닌 실제 사용자 키 관찰 시점 → fragile 라이브 꼬리 가드
@@ -2710,11 +2697,9 @@ impl ITfCompositionSink_Impl for UnimTextService_Impl {
         if let Some(r) = pcomposition
             .as_ref()
             .and_then(|c| unsafe { c.GetRange() }.ok())
-        {
-            if let Ok(ctx) = unsafe { r.GetContext() } {
+            && let Ok(ctx) = unsafe { r.GetContext() } {
                 unsafe { crate::composition::clear_composition_attribute(&ctx, ecwrite, &r) };
             }
-        }
         // OnCompositionTerminated 는 "우리 외의 주체(앱/CUAS)" 가 composition 을
         // 강제 종료할 때만 호출된다. 두 경우를 시간으로 구분한다:
         //

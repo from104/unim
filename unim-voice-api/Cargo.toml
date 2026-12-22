@@ -2,7 +2,7 @@
 name = "unim-voice-api"
 version.workspace = true
 rust-version.workspace = true
-edition = "2021"
+edition = "2024"
 description = "UNIM voice input: the contract between the voice service and speech engines"
 license.workspace = true
 repository.workspace = true

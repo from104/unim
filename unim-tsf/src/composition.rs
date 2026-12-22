@@ -28,7 +28,7 @@ pub type SynthSlot = Arc<Mutex<Option<(u32, String, String, Option<u32>)>>>;
 /// `SetValue` 실패는 치명적이지 않으므로 패닉/조기 return 하지 않되, HRESULT 와 직후
 /// `GetValue` 재확인 결과를 `dbg_log` 로 남긴다(지식베이스 P1 진단 — attribute 무음 실패 A vs
 /// lifecycle 종료 B 분리). 잘못된 VARIANT 로 정상 앱 조합까지 깨지면 안 되기 때문(리스크3 완화).
-unsafe fn set_composition_attribute(context: &ITfContext, ec: u32, range: &ITfRange, atom: u32) {
+unsafe fn set_composition_attribute(context: &ITfContext, ec: u32, range: &ITfRange, atom: u32) { unsafe {
     let Ok(prop) = context.GetProperty(&GUID_PROP_ATTRIBUTE) else { return };
     // VARIANT 는 0.62 에 From<i32> 가 없어 VT_I4 를 union 필드로 직접 구성한다.
     // 레이아웃: VARIANT.Anonymous(VARIANT_0) → .Anonymous(ManuallyDrop<VARIANT_0_0>)
@@ -64,7 +64,7 @@ unsafe fn set_composition_attribute(context: &ITfContext, ec: u32, range: &ITfRa
             "set_composition_attribute: SetValue FAILED hr={e:?}"
         )),
     }
-}
+}}
 
 /// composition range 의 `GUID_PROP_ATTRIBUTE`(밑줄 display attribute)를 지운다.
 ///
@@ -74,15 +74,14 @@ unsafe fn set_composition_attribute(context: &ITfContext, ec: u32, range: &ITfRa
 /// 표준 관행(SampleIME `_ClearCompositionDisplayAttributes`, weasel, mozc)대로 조합을
 /// 끝내기 전/끝나는 즉시 ecWrite 로 지운다. 실패는 치명적이지 않다(best-effort).
 /// READING 속성은 건드리지 않는다(CUAS 계약 — `set_composition_reading` 주석 참고).
-pub(crate) unsafe fn clear_composition_attribute(context: &ITfContext, ec: u32, range: &ITfRange) {
-    if let Ok(prop) = context.GetProperty(&GUID_PROP_ATTRIBUTE) {
-        if let Err(e) = prop.Clear(ec, range) {
+pub(crate) unsafe fn clear_composition_attribute(context: &ITfContext, ec: u32, range: &ITfRange) { unsafe {
+    if let Ok(prop) = context.GetProperty(&GUID_PROP_ATTRIBUTE)
+        && let Err(e) = prop.Clear(ec, range) {
             crate::register::dbg_log(&format!(
                 "clear_composition_attribute: Clear FAILED hr={e:?}"
             ));
         }
-    }
-}
+}}
 
 /// composition range 에 `GUID_PROP_READING` reading 속성(`VT_BSTR`)을 부여한다.
 ///
@@ -102,7 +101,7 @@ pub(crate) unsafe fn clear_composition_attribute(context: &ITfContext, ec: u32, 
 /// `bstrVal` 은 `ManuallyDrop<BSTR>`(BSTR Drop=SysFreeString)이라, `SetValue` 직후
 /// `ManuallyDrop::drop` 으로 우리 BSTR 을 직접 해제해야 누수가 없다. `SetValue` 실패는
 /// 비치명(조합 계속, 정상 앱 무영향)이라 패닉/조기 return 없이 `dbg_log` 만 남긴다.
-unsafe fn set_composition_reading(context: &ITfContext, ec: u32, range: &ITfRange, reading: &str) {
+unsafe fn set_composition_reading(context: &ITfContext, ec: u32, range: &ITfRange, reading: &str) { unsafe {
     if reading.is_empty() {
         return;
     }
@@ -126,14 +125,14 @@ unsafe fn set_composition_reading(context: &ITfContext, ec: u32, range: &ITfRang
     if let Err(e) = r {
         crate::register::dbg_log(&format!("set_composition_reading: SetValue FAILED hr={e:?}"));
     }
-}
+}}
 
 /// `SetText` 후 문서 selection(caret) 을 range 끝으로 이동한다.
 ///
 /// TSF 는 `ITfRange::SetText` 만으로는 문서의 caret 을 옮기지 않는다. 옮기지 않으면
 /// 다음 `InsertTextAtSelection` 이 직전 텍스트 "앞"에서 일어나 음절이 거꾸로 쌓인다
 /// ("안녕" → "녕안"). 매 `SetText` 직후 호출해 방지한다.
-pub(crate) unsafe fn move_caret_to_end(context: &ITfContext, ec: u32, range: &ITfRange) -> Result<()> {
+pub(crate) unsafe fn move_caret_to_end(context: &ITfContext, ec: u32, range: &ITfRange) -> Result<()> { unsafe {
     let end = range.Clone()?;
     end.Collapse(ec, TF_ANCHOR_END)?;
     let mut sel = TF_SELECTION {
@@ -147,7 +146,7 @@ pub(crate) unsafe fn move_caret_to_end(context: &ITfContext, ec: u32, range: &IT
     // 우리가 만든 ITfRange 참조 해제 (SetSelection 은 내부에서 AddRef 한다)
     ManuallyDrop::drop(&mut sel.range);
     r
-}
+}}
 
 /// composition range 전체를 selection 으로 설정한다 (`SampleIME` `_SetComposition` 방식).
 ///
@@ -161,7 +160,7 @@ pub(crate) unsafe fn move_caret_to_end(context: &ITfContext, ec: u32, range: &IT
 /// 즉시 호출된다(조합이 매 자모 초기화되는 근본 원인). `SampleIME` 처럼 collapse
 /// 하지 않고 range 전체를 `TF_AE_NONE` selection 으로 두면 브리지가 composition
 /// 을 유지한다.
-unsafe fn select_composition_range(context: &ITfContext, ec: u32, range: &ITfRange) -> Result<()> {
+unsafe fn select_composition_range(context: &ITfContext, ec: u32, range: &ITfRange) -> Result<()> { unsafe {
     let r = range.Clone()?;
     let mut sel = TF_SELECTION {
         range: ManuallyDrop::new(Some(r)),
@@ -179,7 +178,7 @@ unsafe fn select_composition_range(context: &ITfContext, ec: u32, range: &ITfRan
     // 우리가 만든 ITfRange 참조 해제 (SetSelection 은 내부에서 AddRef)
     ManuallyDrop::drop(&mut sel.range);
     res
-}
+}}
 
 /// 조합 selection 을 `end_caret` 여부(`crate::selection_style::use_end_caret_selection` 결과)에 맞게 설정한다.
 ///
@@ -193,13 +192,13 @@ unsafe fn select_composition(
     ec: u32,
     range: &ITfRange,
     end_caret: bool,
-) -> Result<()> {
+) -> Result<()> { unsafe {
     if end_caret {
         move_caret_to_end(context, ec, range)
     } else {
         select_composition_range(context, ec, range)
     }
-}
+}}
 
 /// 교체 대상 range 전체를 selection 으로 설정한다(확정 selection, fInterimChar=FALSE).
 ///
@@ -208,7 +207,7 @@ unsafe fn select_composition(
 /// 있는데, 교체 range 를 selection 으로 명시하면 그 영역이 reconversion 대상으로
 /// 확정돼 result-string 까지 안전히 덮어쓴다. 조합용(interim-char) selection 과
 /// 달리 fInterimChar=FALSE 로 둔다(미확정 표시 불필요, 즉시 교체 확정).
-pub(crate) unsafe fn select_replacement_range(context: &ITfContext, ec: u32, range: &ITfRange) -> Result<()> {
+pub(crate) unsafe fn select_replacement_range(context: &ITfContext, ec: u32, range: &ITfRange) -> Result<()> { unsafe {
     let r = range.Clone()?;
     let mut sel = TF_SELECTION {
         range: ManuallyDrop::new(Some(r)),
@@ -220,7 +219,7 @@ pub(crate) unsafe fn select_replacement_range(context: &ITfContext, ec: u32, ran
     let res = context.SetSelection(ec, std::slice::from_ref(&sel));
     ManuallyDrop::drop(&mut sel.range);
     res
-}
+}}
 
 /// 텍스트를 삽입할 range 를 얻는다.
 ///
@@ -230,7 +229,7 @@ pub(crate) unsafe fn select_replacement_range(context: &ITfContext, ec: u32, ran
 /// `TF_E_DISCONNECTED` 를 돌려주는 경우가 많은데, 폴백이 없으면 조합 자체가
 /// 조용히 실패한다(= wezterm 에서 한글 입력 안 됨). GUI 클라이언트는 1순위
 /// 경로를 그대로 타므로 동작 변화 없음. (`SampleIME` `_InsertAtSelection` 패턴)
-pub(crate) unsafe fn acquire_insert_range(context: &ITfContext, ec: u32) -> Result<ITfRange> {
+pub(crate) unsafe fn acquire_insert_range(context: &ITfContext, ec: u32) -> Result<ITfRange> { unsafe {
     match context.cast::<ITfInsertAtSelection>() {
         Ok(insert) => match insert.InsertTextAtSelection(ec, TF_IAS_QUERYONLY, &[]) {
             Ok(range) => {
@@ -270,7 +269,7 @@ pub(crate) unsafe fn acquire_insert_range(context: &ITfContext, ec: u32) -> Resu
     // GetSelection 이 채운 참조 해제 (위에서 clone 으로 새 참조 확보)
     ManuallyDrop::drop(&mut sel.range);
     result
-}
+}}
 
 /// `replace_surrounding` 의 결과 신호 (b1: bool → enum).
 ///
@@ -703,8 +702,8 @@ impl CompositionManager {
             let _ = context.RequestEditSession(tid, &session_intf, TF_ES_READWRITE | TF_ES_SYNC);
         }
         self.composition = self.composition_slot.lock().unwrap().take();
-        let was_applied = *applied.lock().unwrap();
-        was_applied
+        
+        *applied.lock().unwrap()
     }
 
     pub fn insert_text(&self, context: &ITfContext, tid: u32, text: &str) {
@@ -1358,7 +1357,7 @@ pub struct ReplaceSurroundingEditSession {
 
 impl ReplaceSurroundingEditSession {
     /// 지금 캐럿(선택)의 범위.
-    unsafe fn caret_range(&self, ec: u32) -> windows::core::Result<ITfRange> {
+    unsafe fn caret_range(&self, ec: u32) -> windows::core::Result<ITfRange> { unsafe {
         // 1. 실제 caret range 획득.
         //    과거엔 InsertTextAtSelection(QUERYONLY) 로 삽입 위치를 얻었으나,
         //    Blink/CUAS 에서는 그 range 가 확정 텍스트 뒤로 ShiftStart 역확장을
@@ -1380,12 +1379,12 @@ impl ReplaceSurroundingEditSession {
         }
         let insert: ITfInsertAtSelection = self.context.cast()?;
         insert.InsertTextAtSelection(ec, TF_IAS_QUERYONLY, &[])
-    }
+    }}
 
     /// 범위를 커서 앞 `delete_chars` 글자만큼 넓힌다.
     ///
     /// 못 넓히면 문서를 건드리지 않고 synth 슬롯에 요청을 남긴 뒤 `false`.
-    unsafe fn cover_deleted_text(&self, ec: u32, range: &ITfRange) -> bool {
+    unsafe fn cover_deleted_text(&self, ec: u32, range: &ITfRange) -> bool { unsafe {
         // 2. 커서 앞으로 ShiftStart (-delete_chars) — 교체 대상 범위 확보.
         //    shifted(실제 이동량)를 반드시 검증한다. 경계/확정 텍스트 거부로
         //    부족(shifted<delete_chars)하면 교체 대상이 비어 원문이 잔류하므로
@@ -1465,10 +1464,10 @@ impl ReplaceSurroundingEditSession {
             return false;
         }
         true
-    }
+    }}
 
     /// 순방향: 범위를 확정문 + 조합 글 전체를 담은 미확정 조합 하나로 바꾼다.
-    unsafe fn write_as_composition(&self, ec: u32, range: &ITfRange) -> windows::core::Result<()> {
+    unsafe fn write_as_composition(&self, ec: u32, range: &ITfRange) -> windows::core::Result<()> { unsafe {
         // (A) 순방향: full 조합 생성(삭제+commit+preedit 를 하나의 미확정 조합으로).
         let full: String = format!("{}{}", self.commit_text, self.preedit_text);
         let wide: Vec<u16> = full.encode_utf16().collect();
@@ -1507,10 +1506,10 @@ impl ReplaceSurroundingEditSession {
             }
         }
         Ok(())
-    }
+    }}
 
     /// 역방향·확정만: 범위를 확정 글로 바꾼다.
-    unsafe fn write_as_commit(&self, ec: u32, range: &ITfRange) -> windows::core::Result<()> {
+    unsafe fn write_as_commit(&self, ec: u32, range: &ITfRange) -> windows::core::Result<()> { unsafe {
         // (B) 역방향/commit-only: 종전 commit-wrap 확정(후속 조합 없음 → 유실 무관).
         let wide: Vec<u16> = self.commit_text.encode_utf16().collect();
         let ctx_comp: ITfContextComposition = self.context.cast()?;
@@ -1534,7 +1533,7 @@ impl ReplaceSurroundingEditSession {
             }
         }
         Ok(())
-    }
+    }}
 }
 
 impl ITfEditSession_Impl for ReplaceSurroundingEditSession_Impl {
@@ -1746,8 +1745,8 @@ pub fn read_selection_text(
         let _ = context.RequestEditSession(tid, &session_intf, TF_ES_READ | TF_ES_SYNC);
     }
 
-    let result = slot.lock().unwrap().take();
-    result
+    
+    slot.lock().unwrap().take()
 }
 
 // ── EditSession: 한자키 surrounding 읽기 (한자 단어 — HANJA_WORD_SPEC §4.4) ──
@@ -1860,9 +1859,9 @@ impl ITfEditSession_Impl for ReadHanjaSurroundingEditSession_Impl {
             //    실패·거부는 빈 뒤로 퇴화한다(엔진이 구간 없음 → 이모지, fail-closed).
             let mut after_buf = [0u16; HANJA_AFTER_CURSOR_WINDOW];
             let mut after_n = 0usize;
-            if !self.collapse && sel_n == 0 {
-                if let Ok(after_range) = sel_range.Clone() {
-                    if after_range.Collapse(ec, TF_ANCHOR_END).is_ok() {
+            if !self.collapse && sel_n == 0
+                && let Ok(after_range) = sel_range.Clone()
+                    && after_range.Collapse(ec, TF_ANCHOR_END).is_ok() {
                         let mut shifted_end: i32 = 0;
                         let moved = after_range.ShiftEnd(
                             ec,
@@ -1878,8 +1877,6 @@ impl ITfEditSession_Impl for ReadHanjaSurroundingEditSession_Impl {
                             }
                         }
                     }
-                }
-            }
 
             *self.result_slot.lock().unwrap() =
                 hanja_surrounding_from_utf16(&buf[..n], &sel_buf[..sel_n], &after_buf[..after_n]);
@@ -1910,8 +1907,8 @@ pub fn read_hanja_surrounding(
         // ReadOnly 세션 — TF_ES_READ | TF_ES_SYNC. 거부되면 슬롯이 None 으로 남는다.
         let _ = context.RequestEditSession(tid, &session_intf, TF_ES_READ | TF_ES_SYNC);
     }
-    let result = slot.lock().unwrap().take();
-    result
+    
+    slot.lock().unwrap().take()
 }
 
 /// 대상③ 확정 전 내용 대조 — 범위 텍스트(UTF-16)가 `expect` 와 완전히 같고 길이가 `a+b`
@@ -1940,7 +1937,7 @@ struct ReplaceAroundCursorEditSession {
 }
 
 impl ReplaceAroundCursorEditSession_Impl {
-    unsafe fn run(&self, ec: u32) -> std::result::Result<(), &'static str> {
+    unsafe fn run(&self, ec: u32) -> std::result::Result<(), &'static str> { unsafe {
         // 1. 실제 캐럿 range. 얻지 못하면 범위를 알 수 없으니 문서를 건드리지 않는다.
         let mut sel = [TF_SELECTION::default()];
         let mut fetched: u32 = 0;
@@ -2017,7 +2014,7 @@ impl ReplaceAroundCursorEditSession_Impl {
         let _ = range.Collapse(ec, TF_ANCHOR_END);
         let _ = move_caret_to_end(&self.context, ec, &range);
         Ok(())
-    }
+    }}
 }
 
 impl ITfEditSession_Impl for ReplaceAroundCursorEditSession_Impl {

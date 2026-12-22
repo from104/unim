@@ -958,14 +958,13 @@ impl InputMethodService {
         // 보이는 조합 글자로 시작하면 조합창을 비운다(GTK3·GTK4·XIM). GNOME 확장·Qt 는 확정이
         // 오면 조합을 늘 비운다.
         let combined_flush = !flushed.is_empty();
-        if !combined_flush {
-            if let Err(e) = conn
+        if !combined_flush
+            && let Err(e) = conn
                 .emit_signal(None::<&str>, path, IFACE, "UpdatePreeditText", &(String::new(), 0u32, false))
                 .await
             {
                 emit_failed("UpdatePreeditText", e);
             }
-        }
         let commit = if combined_flush { format!("{flushed}{text}") } else { text.to_string() };
         if let Err(e) = conn
             .emit_signal(None::<&str>, path, IFACE, "CommitText", &(commit,))
@@ -974,14 +973,13 @@ impl InputMethodService {
             emit_failed("CommitText", e);
             return false;
         }
-        if combined_flush {
-            if let Err(e) = conn
+        if combined_flush
+            && let Err(e) = conn
                 .emit_signal(None::<&str>, path, IFACE, "UpdatePreeditText", &(String::new(), 0u32, false))
                 .await
             {
                 emit_failed("UpdatePreeditText", e);
             }
-        }
         true
     }
 }
@@ -3619,8 +3617,8 @@ impl InputContextHandler {
                 })
                 .await
                 .is_ok();
-            if sent {
-                if let Ok(DeferOutcome::Resolved(popup)) = rx.await {
+            if sent
+                && let Ok(DeferOutcome::Resolved(popup)) = rx.await {
                     Self::emit_deferred_popup(
                         &signal_ctx,
                         &self.cursor_rect,
@@ -3631,7 +3629,6 @@ impl InputContextHandler {
                     )
                     .await;
                 }
-            }
             return Ok(());
         }
         self.engine_tx

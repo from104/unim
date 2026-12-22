@@ -169,11 +169,10 @@ async fn run_job(job: Job) {
 }
 
 fn enqueue(method: &'static str, only_if_running: bool) {
-    if let Some(tx) = queue() {
-        if tx.send(Job { method, only_if_running }).is_err() {
+    if let Some(tx) = queue()
+        && tx.send(Job { method, only_if_running }).is_err() {
             unim_log!("VOICE", "[Voice] 호출 스레드가 없어 {} 호출 포기", method);
         }
-    }
 }
 
 /// [`call`] 을 호출자를 막지 않고 실행한다 (fire-and-forget, 호출 순서 보존).
@@ -316,11 +315,10 @@ async fn watch_state(connection: zbus::Connection) -> zbus::Result<()> {
     let mut owners = dbus.receive_name_owner_changed_with_args(&[(0, VOICE_BUS_NAME)]).await?;
 
     let name = zbus::names::BusName::try_from(VOICE_BUS_NAME)?;
-    if dbus.name_has_owner(name).await.unwrap_or(false) {
-        if let Some(state) = read_state(&proxy).await {
+    if dbus.name_has_owner(name).await.unwrap_or(false)
+        && let Some(state) = read_state(&proxy).await {
             apply_state(&state);
         }
-    }
 
     loop {
         tokio::select! {

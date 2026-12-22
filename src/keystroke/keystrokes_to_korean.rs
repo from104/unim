@@ -95,11 +95,10 @@ pub fn keystrokes_to_korean<T: HangulComposer, S: ::std::hash::BuildHasher>(
 /// 여러 시점(특수 문자 만남, 비한국어 문자 만남, 처리 완료 등)에서 호출됩니다.
 #[inline]
 fn flush_composer_to_result<T: HangulComposer>(composer: &mut T, result: &mut String) {
-    if composer.is_compose() {
-        if let Some(korean_char) = composer.force_compose_korean() {
+    if composer.is_compose()
+        && let Some(korean_char) = composer.force_compose_korean() {
             result.push(korean_char);
         }
-    }
 }
 
 // --- 유닛 테스트 (HangulInputContext 구조 및 KeyboardMap 필요) ---

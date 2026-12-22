@@ -421,26 +421,20 @@ impl EnglishKeymap {
 
         for &(keycode, row, index) in KEYCODE_ROW_INDEX {
             // lower case
-            if let Some(chars) = keymap["layout"]["lower"][row].as_array() {
-                if let Some(char_val) = chars.get(index) {
-                    if let Some(s) = char_val.as_str() {
-                        if let Some(c) = s.chars().next() {
+            if let Some(chars) = keymap["layout"]["lower"][row].as_array()
+                && let Some(char_val) = chars.get(index)
+                    && let Some(s) = char_val.as_str()
+                        && let Some(c) = s.chars().next() {
                             lower_map.insert(keycode, c);
                         }
-                    }
-                }
-            }
 
             // upper case
-            if let Some(chars) = keymap["layout"]["upper"][row].as_array() {
-                if let Some(char_val) = chars.get(index) {
-                    if let Some(s) = char_val.as_str() {
-                        if let Some(c) = s.chars().next() {
+            if let Some(chars) = keymap["layout"]["upper"][row].as_array()
+                && let Some(char_val) = chars.get(index)
+                    && let Some(s) = char_val.as_str()
+                        && let Some(c) = s.chars().next() {
                             upper_map.insert(keycode, c);
                         }
-                    }
-                }
-            }
         }
 
         Self {

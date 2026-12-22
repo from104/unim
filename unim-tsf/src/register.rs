@@ -70,12 +70,11 @@ pub fn launch_snippet_register(selection: String) {
     static LAST: Mutex<Option<Instant>> = Mutex::new(None);
     {
         let mut last = LAST.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if let Some(prev) = *last {
-            if prev.elapsed() < Duration::from_millis(1500) {
+        if let Some(prev) = *last
+            && prev.elapsed() < Duration::from_millis(1500) {
                 dbg_log("snippet register: 재요청 무시(1.5초 이내)");
                 return;
             }
-        }
         *last = Some(Instant::now());
     }
     // DLL 경로는 스레드 밖(TSF 스레드)에서 얻는다 — 모듈 핸들 조회뿐이라 가볍다.
@@ -131,7 +130,7 @@ fn run_snippet_register(exe: Option<std::path::PathBuf>, selection: &str) {
     }
 }
 
-unsafe fn register_com_server() -> Result<()> {
+unsafe fn register_com_server() -> Result<()> { unsafe {
     let dll_path = get_dll_path()?;
     let clsid_str = format!("{{{UNIM_CLSID:?}}}");
 
@@ -156,15 +155,15 @@ unsafe fn register_com_server() -> Result<()> {
     let _ = RegCloseKey(hkey_inproc);
 
     Ok(())
-}
+}}
 
-unsafe fn unregister_com_server() {
+unsafe fn unregister_com_server() { unsafe {
     let clsid_str = format!("{{{UNIM_CLSID:?}}}");
     let inproc_path: HSTRING = format!("CLSID\\{clsid_str}\\InProcServer32").into();
     let _ = RegDeleteKeyW(HKEY_CLASSES_ROOT, &inproc_path);
     let key_path: HSTRING = format!("CLSID\\{clsid_str}").into();
     let _ = RegDeleteKeyW(HKEY_CLASSES_ROOT, &key_path);
-}
+}}
 
 /// TSF 텍스트 서비스(COM 서버·프로필·분류)를 레지스트리에 등록한다.
 ///

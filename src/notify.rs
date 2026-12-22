@@ -374,11 +374,10 @@ impl NotifyGate {
         }
 
         let key = (ev.kind, ev.dedupe_key(cfg.show_text).to_string());
-        if let Some(t) = self.last_shown.get(&key) {
-            if now.saturating_duration_since(*t) < DEDUPE_WINDOW {
+        if let Some(t) = self.last_shown.get(&key)
+            && now.saturating_duration_since(*t) < DEDUPE_WINDOW {
                 return None;
             }
-        }
 
         // 통과 — 상태 기록.
         self.prune(now);

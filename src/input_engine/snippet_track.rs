@@ -130,11 +130,10 @@ impl SnippetState {
 
     /// 확정 글을 붙인다. 꼬리가 비어 경계를 모르면 키 직전 surrounding 으로 정한다.
     fn push(&mut self, delta: &str) {
-        if self.tail.is_empty() && !self.start_boundary {
-            if let Some(b) = self.pre_key_boundary {
+        if self.tail.is_empty() && !self.start_boundary
+            && let Some(b) = self.pre_key_boundary {
                 self.start_boundary = b;
             }
-        }
         self.pre_key_boundary = None;
         self.tail.push_str(delta);
         self.trim();

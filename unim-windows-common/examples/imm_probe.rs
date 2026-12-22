@@ -16,18 +16,18 @@ fn main() {}
 #[cfg(windows)]
 fn main() {
     #[link(name = "user32")]
-    extern "system" {
+    unsafe extern "system" {
         fn LoadKeyboardLayoutW(pwszklid: PCWSTR, flags: u32) -> isize;
     }
     use windows::core::{w, PCWSTR};
     use windows::Win32::Foundation::GetLastError;
 
     #[link(name = "imm32")]
-    extern "system" {
+    unsafe extern "system" {
         fn ImmInstallIMEW(lpsz_ime_file_name: PCWSTR, lpsz_layout_text: PCWSTR) -> isize;
     }
     #[link(name = "kernel32")]
-    extern "system" {
+    unsafe extern "system" {
         fn LoadLibraryW(p: PCWSTR) -> isize;
         fn GetProcAddress(h: isize, name: *const u8) -> *const core::ffi::c_void;
         fn FreeLibrary(h: isize) -> i32;

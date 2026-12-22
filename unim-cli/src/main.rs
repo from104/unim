@@ -3180,8 +3180,8 @@ fn user_dict_add_many(words: &[String], note: Option<&str>) -> bool {
         println!("{}", t!("user_dict_added", word = word.clone()));
         changed = true;
     }
-    if changed {
-        if let Err(e) = ud.save_to_default_path() {
+    if changed
+        && let Err(e) = ud.save_to_default_path() {
             eprintln!(
                 "{}: {}",
                 t!("error_label"),
@@ -3189,7 +3189,6 @@ fn user_dict_add_many(words: &[String], note: Option<&str>) -> bool {
             );
             return false;
         }
-    }
     all_ok
 }
 
@@ -3212,8 +3211,8 @@ fn user_dict_remove_many(words: &[String]) -> bool {
             all_ok = false;
         }
     }
-    if changed {
-        if let Err(e) = ud.save_to_default_path() {
+    if changed
+        && let Err(e) = ud.save_to_default_path() {
             eprintln!(
                 "{}: {}",
                 t!("error_label"),
@@ -3221,7 +3220,6 @@ fn user_dict_remove_many(words: &[String]) -> bool {
             );
             return false;
         }
-    }
     all_ok
 }
 

@@ -5,7 +5,7 @@ version.workspace = true
 # 전이 의존성이 더 높은 Rust 를 요구할 수 있다). transcribe-cpp 기능은 엔진 크레이트가
 # 1.82, sherpa 기능은 1.88 을 요구한다.
 rust-version.workspace = true
-edition = "2021"
+edition = "2024"
 description = "UNIM speech recognition: model catalog, engine registry, VAD, post-processing, model download"
 license.workspace = true
 repository.workspace = true

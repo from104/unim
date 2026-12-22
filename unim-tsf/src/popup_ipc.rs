@@ -1398,12 +1398,11 @@ mod worker {
             if !self.ensure() {
                 return;
             }
-            if let Some(msg) = pending.take_fresh(Instant::now()) {
-                if !self.write_msg(&msg) {
+            if let Some(msg) = pending.take_fresh(Instant::now())
+                && !self.write_msg(&msg) {
                     // 연결 직후 쓰기까지 실패한 드문 경우 — 토스트는 일회성 안내라 더 붙들지 않는다.
                     dbg_log("popup_ipc: pending toast write failed — dropped");
                 }
-            }
         }
 
         /// 음성 프레임 1건 전송. `focus` 만 연결을 만든다(필요 시 허브 기동 폴백 포함). 입력기 전환
@@ -1729,12 +1728,11 @@ mod spawn {
             return;
         }
         // (4) rate-limit: 마지막 시도 후 5초 이내 재시도 금지.
-        if let Some(prev) = *last_spawn {
-            if prev.elapsed() < SPAWN_RATE_LIMIT {
+        if let Some(prev) = *last_spawn
+            && prev.elapsed() < SPAWN_RATE_LIMIT {
                 dbg_log("popup_ipc: spawn rate-limited (<5s since last attempt)");
                 return;
             }
-        }
         *last_spawn = Some(Instant::now());
 
         // (2) exe 탐색: ① DLL 모듈 디렉터리 ② HKLM InstallDir.

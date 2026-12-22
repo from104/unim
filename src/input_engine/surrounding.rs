@@ -192,11 +192,10 @@ impl InputEngine {
             return;
         }
         let head: String = before.chars().take(before_len - pre_len).collect();
-        if let Some(prev) = &self.learn_obs {
-            if prev.tail != tail && prev.head == head {
+        if let Some(prev) = &self.learn_obs
+            && prev.tail != tail && prev.head == head {
                 self.surrounding_preedit.learned_included = true;
             }
-        }
         self.learn_obs = Some(super::engine::PreeditLearnObs { head, tail });
     }
 
@@ -268,8 +267,8 @@ impl InputEngine {
         let jong = hchar.get_jong();
 
         // 종성이 있으면 종성을 제거
-        if let Some(j) = jong {
-            if j != Jong::E {
+        if let Some(j) = jong
+            && j != Jong::E {
                 // 종성을 제거하고 초+중으로 재조합
                 let new_char = HangulChar::from_jamo_sequences(
                     cho? as i32,
@@ -278,11 +277,10 @@ impl InputEngine {
                 );
                 return Some((1, new_char.to_string()));
             }
-        }
 
         // 중성이 있으면 중성을 제거 → 초성만 남음
-        if jung.is_some() {
-            if let Some(c) = cho {
+        if jung.is_some()
+            && let Some(c) = cho {
                 // 초성만으로 HangulChar 생성
                 let result = HangulChar::from_jamo_sequences(
                     c as i32, -1, // 중성 없음
@@ -290,7 +288,6 @@ impl InputEngine {
                 );
                 return Some((1, result.to_string()));
             }
-        }
 
         // 초성만 있으면 글자 전체 삭제 (빈 문자열 반환)
         Some((1, String::new()))
@@ -383,8 +380,8 @@ impl InputEngine {
 
         if let Some(ref repl) = replacement {
             // 변환 결과 언어로 입력 모드 자동 전환
-            if let Some(mode) = target_mode {
-                if self.input_category != mode {
+            if let Some(mode) = target_mode
+                && self.input_category != mode {
                     unim_log!(
                         "ENGINE",
                         "TypeFix 모드 전환: {:?} → {:?}",
@@ -394,7 +391,6 @@ impl InputEngine {
                     self.input_category = mode;
                     self.update_status_file();
                 }
-            }
             Some((offset_from_cursor, delete_chars, repl.clone()))
         } else {
             None

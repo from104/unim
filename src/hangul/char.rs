@@ -749,12 +749,11 @@ impl HangulChar {
             s.push(JamoEnum::Jung(jung).get_unicode_compat());
         }
         // 종성은 None이 아닌 경우, 그리고 실제 종성 값이 있는 경우 (Jong::E 제외)에만 추가
-        if let Some(jong) = self.jongseong {
-            if jong != Jong::E {
+        if let Some(jong) = self.jongseong
+            && jong != Jong::E {
                 // 종성 없음을 나타내는 Jong::E는 추가하지 않음
                 s.push(JamoEnum::Jong(jong).get_unicode_compat());
             }
-        }
         s
     }
 }

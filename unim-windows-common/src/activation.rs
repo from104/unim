@@ -136,11 +136,10 @@ fn to_wide(s: &str) -> Vec<u16> {
 /// `name` `REG_SZ` 값을 idempotent 로 기록(기존값이 같으면 write 스킵, 다르면 갱신).
 /// 반환: true=write 수행, false=이미 일치해 스킵.
 fn upsert_string(hkey: HKEY, name: &str, value: &str) -> windows::core::Result<bool> {
-    if let Some(cur) = query_string_value(hkey, name) {
-        if cur.eq_ignore_ascii_case(value) {
+    if let Some(cur) = query_string_value(hkey, name)
+        && cur.eq_ignore_ascii_case(value) {
             return Ok(false);
         }
-    }
     let name_w = to_wide(name);
     let value_w = to_wide(value);
     let bytes =
@@ -151,11 +150,10 @@ fn upsert_string(hkey: HKEY, name: &str, value: &str) -> windows::core::Result<b
 
 /// `name` `REG_DWORD` 값을 idempotent 로 기록(기존값이 같으면 write 스킵).
 fn upsert_dword(hkey: HKEY, name: &str, value: u32) -> windows::core::Result<bool> {
-    if let Some(cur) = query_dword_value(hkey, name) {
-        if cur == value {
+    if let Some(cur) = query_dword_value(hkey, name)
+        && cur == value {
             return Ok(false);
         }
-    }
     let name_w = to_wide(name);
     let bytes = value.to_ne_bytes();
     unsafe { RegSetValueExW(hkey, PCWSTR(name_w.as_ptr()), Some(0), REG_DWORD, Some(&bytes)) }

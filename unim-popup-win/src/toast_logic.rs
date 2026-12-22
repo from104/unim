@@ -32,11 +32,10 @@ impl ToastDedupe {
     /// 표시해도 되면 true 를 돌려주고 시각을 기록한다. 3 초 안의 동일 키 재발이면 false
     /// (기록은 갱신하지 않는다 — 계속 들어와도 창이 밀리지 않고 3 초마다 한 번씩 통과).
     pub fn admit(&mut self, kind: &str, key_hash: u64, now: Instant) -> bool {
-        if let Some(t) = self.last.get(&(kind.to_string(), key_hash)) {
-            if now.saturating_duration_since(*t) < DEDUPE_WINDOW {
+        if let Some(t) = self.last.get(&(kind.to_string(), key_hash))
+            && now.saturating_duration_since(*t) < DEDUPE_WINDOW {
                 return false;
             }
-        }
         if self.last.len() >= PRUNE_THRESHOLD {
             self.last
                 .retain(|_, t| now.saturating_duration_since(*t) < DEDUPE_WINDOW);

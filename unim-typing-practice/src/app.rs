@@ -414,11 +414,10 @@ impl Ctrl {
             (false, false, K::Named(NamedKey::Backspace)) => {
                 let has_text =
                     !ui.get_input_text().is_empty() || !ui.get_input_preedit().is_empty();
-                if has_text && ui.get_input_focused() && self.practice_active() {
-                    if let Some(s) = self.st.borrow_mut().session.as_mut() {
+                if has_text && ui.get_input_focused() && self.practice_active()
+                    && let Some(s) = self.st.borrow_mut().session.as_mut() {
                         s.backspace_count += 1;
                     }
-                }
                 false
             }
             _ => false,
@@ -504,11 +503,10 @@ impl Ctrl {
     fn focus_input_later(self: &Rc<Self>) {
         let w = self.ui.clone();
         Timer::single_shot(Duration::from_millis(0), move || {
-            if let Some(ui) = w.upgrade() {
-                if ui.get_view() == 0 && !ui.get_any_dialog() {
+            if let Some(ui) = w.upgrade()
+                && ui.get_view() == 0 && !ui.get_any_dialog() {
                     ui.invoke_focus_input();
                 }
-            }
         });
     }
 
@@ -517,7 +515,7 @@ impl Ctrl {
     fn flash(self: &Rc<Self>, code: KeyCode) {
         let Some(idx) = self.st.borrow().practice_kb.index_of(code) else { return };
         self.set_pressed(idx, true);
-        let gen = {
+        let flash_no = {
             let mut g = self.flash_gen.borrow_mut();
             let e = g.entry(idx).or_insert(0);
             *e += 1;
@@ -525,21 +523,19 @@ impl Ctrl {
         };
         let w = Rc::downgrade(self);
         Timer::single_shot(Duration::from_millis(FLASH_MS), move || {
-            if let Some(c) = w.upgrade() {
-                if c.flash_gen.borrow().get(&idx) == Some(&gen) {
+            if let Some(c) = w.upgrade()
+                && c.flash_gen.borrow().get(&idx) == Some(&flash_no) {
                     c.set_pressed(idx, false);
                 }
-            }
         });
     }
 
     fn set_pressed(&self, idx: usize, on: bool) {
-        if let Some(mut cell) = self.practice_keys.row_data(idx) {
-            if cell.pressed != on {
+        if let Some(mut cell) = self.practice_keys.row_data(idx)
+            && cell.pressed != on {
                 cell.pressed = on;
                 self.practice_keys.set_row_data(idx, cell);
             }
-        }
     }
 
     // ── 평가 ────────────────────────────────────────────────────────────
@@ -670,11 +666,10 @@ impl Ctrl {
     fn paint_current_line(&self) {
         let st = self.st.borrow();
         let i = st.line_idx;
-        if i < self.lines_model.row_count() {
-            if let Some(row) = line_row(&st, i) {
+        if i < self.lines_model.row_count()
+            && let Some(row) = line_row(&st, i) {
                 self.lines_model.set_row_data(i, row);
             }
-        }
     }
 
     /// 목표 줄 모델을 다시 칠하고 지금 줄이 보이게 스크롤한다.
@@ -882,15 +877,14 @@ impl Ctrl {
             st.entries.push(CorpusEntry::User(u));
         }
         let mut idx = 0;
-        if let Some(name) = select_name {
-            if let Some(i) = st
+        if let Some(name) = select_name
+            && let Some(i) = st
                 .entries
                 .iter()
                 .position(|e| matches!(e, CorpusEntry::User(u) if u.name == name))
             {
                 idx = i;
             }
-        }
         st.selected = idx;
         let items: Vec<CorpusItem> = st
             .entries

@@ -188,7 +188,7 @@ const PAGE_CLASS_NAME: PCWSTR = w!("UNIM_TabPage");
 static WND_CLASS_ATOM: OnceLock<u16> = OnceLock::new();
 static PAGE_CLASS_ATOM: OnceLock<u16> = OnceLock::new();
 
-unsafe fn ensure_wnd_class() {
+unsafe fn ensure_wnd_class() { unsafe {
     WND_CLASS_ATOM.get_or_init(|| {
         let wc = WNDCLASSEXW {
             cbSize: unim_num::size_u32::<WNDCLASSEXW>(),
@@ -223,7 +223,7 @@ unsafe fn ensure_wnd_class() {
         };
         RegisterClassExW(&raw const wc)
     });
-}
+}}
 
 // ─── 페이지 WndProc (WM_HSCROLL 부모 전달) ───────────────────────────────────
 
@@ -232,7 +232,7 @@ unsafe extern "system" fn page_wnd_proc(
     msg: u32,
     wparam: WPARAM,
     lparam: LPARAM,
-) -> LRESULT {
+) -> LRESULT { unsafe {
     match msg {
         WM_HSCROLL => {
             // 트랙바 스크롤 알림을 메인 다이얼로그로 전달
@@ -258,7 +258,7 @@ unsafe extern "system" fn page_wnd_proc(
         }
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
-}
+}}
 
 // ─── 다이얼로그 상태 ─────────────────────────────────────────────────────────
 
@@ -340,7 +340,7 @@ unsafe fn create_static(
     parent: HWND,
     text: &str,
     x: i32, y: i32, w: i32, h: i32,
-) -> HWND {
+) -> HWND { unsafe {
     let text_w = to_wide_nul(text);
     CreateWindowExW(
         WINDOW_EX_STYLE::default(),
@@ -353,13 +353,13 @@ unsafe fn create_static(
         Some(crate::dll_instance().into()),
         None,
     ).unwrap_or_default()
-}
+}}
 
 unsafe fn create_groupbox(
     parent: HWND,
     text: &str,
     x: i32, y: i32, w: i32, h: i32,
-) -> HWND {
+) -> HWND { unsafe {
     let text_w = to_wide_nul(text);
     CreateWindowExW(
         WINDOW_EX_STYLE::default(),
@@ -372,7 +372,7 @@ unsafe fn create_groupbox(
         Some(crate::dll_instance().into()),
         None,
     ).unwrap_or_default()
-}
+}}
 
 #[allow(clippy::too_many_arguments)]
 unsafe fn create_checkbox(
@@ -381,7 +381,7 @@ unsafe fn create_checkbox(
     id: u32,
     x: i32, y: i32, w: i32, h: i32,
     checked: bool,
-) -> HWND {
+) -> HWND { unsafe {
     let text_w = to_wide_nul(text);
     let hwnd = CreateWindowExW(
         WINDOW_EX_STYLE::default(),
@@ -398,7 +398,7 @@ unsafe fn create_checkbox(
         SendMessageW(hwnd, BM_SETCHECK, Some(WPARAM(BST_CHECKED.0 as usize)), Some(LPARAM(0)));
     }
     hwnd
-}
+}}
 
 #[allow(clippy::too_many_arguments)]
 unsafe fn create_trackbar(
@@ -406,7 +406,7 @@ unsafe fn create_trackbar(
     id: u32,
     x: i32, y: i32, w: i32, h: i32,
     min: i32, max: i32, pos: i32,
-) -> HWND {
+) -> HWND { unsafe {
     let hwnd = CreateWindowExW(
         WINDOW_EX_STYLE::default(),
         w!("msctls_trackbar32"),
@@ -426,14 +426,14 @@ unsafe fn create_trackbar(
     SendMessageW(hwnd, TBM_SETRANGE, Some(WPARAM(1)), Some(LPARAM(range_param)));
     SendMessageW(hwnd, TBM_SETPOS, Some(WPARAM(1)), Some(LPARAM(pos as isize)));
     hwnd
-}
+}}
 
 unsafe fn create_value_label(
     parent: HWND,
     id: u32,
     text: &str,
     x: i32, y: i32, w: i32, h: i32,
-) -> HWND {
+) -> HWND { unsafe {
     let text_w = to_wide_nul(text);
     CreateWindowExW(
         WINDOW_EX_STYLE::default(),
@@ -446,7 +446,7 @@ unsafe fn create_value_label(
         Some(crate::dll_instance().into()),
         None,
     ).unwrap_or_default()
-}
+}}
 
 #[allow(clippy::too_many_arguments)]
 unsafe fn create_combobox(
@@ -455,7 +455,7 @@ unsafe fn create_combobox(
     x: i32, y: i32, w: i32, h: i32,
     items: &[&str],
     selected_idx: usize,
-) -> HWND {
+) -> HWND { unsafe {
     let hwnd = CreateWindowExW(
         WINDOW_EX_STYLE::default(),
         w!("COMBOBOX"),
@@ -473,14 +473,14 @@ unsafe fn create_combobox(
     }
     SendMessageW(hwnd, CB_SETCURSEL, Some(WPARAM(selected_idx)), Some(LPARAM(0)));
     hwnd
-}
+}}
 
 unsafe fn create_edit(
     parent: HWND,
     id: u32,
     text: &str,
     x: i32, y: i32, w: i32, h: i32,
-) -> HWND {
+) -> HWND { unsafe {
     let text_w = to_wide_nul(text);
     CreateWindowExW(
         WINDOW_EX_STYLE(WS_EX_CLIENTEDGE.0),
@@ -493,14 +493,14 @@ unsafe fn create_edit(
         Some(crate::dll_instance().into()),
         None,
     ).unwrap_or_default()
-}
+}}
 
 unsafe fn create_button(
     parent: HWND,
     text: &str,
     id: u32,
     x: i32, y: i32, w: i32, h: i32,
-) -> HWND {
+) -> HWND { unsafe {
     let text_w = to_wide_nul(text);
     CreateWindowExW(
         WINDOW_EX_STYLE::default(),
@@ -513,30 +513,30 @@ unsafe fn create_button(
         Some(crate::dll_instance().into()),
         None,
     ).unwrap_or_default()
-}
+}}
 
 // ─── 헬퍼: 값 읽기 ──────────────────────────────────────────────────────────
 
-unsafe fn trackbar_get_pos(hwnd: HWND) -> i32 {
+unsafe fn trackbar_get_pos(hwnd: HWND) -> i32 { unsafe {
     i32::try_from(SendMessageW(hwnd, TBM_GETPOS, Some(WPARAM(0)), Some(LPARAM(0))).0).unwrap_or(i32::MAX)
-}
+}}
 
-unsafe fn checkbox_checked(hwnd: HWND) -> bool {
+unsafe fn checkbox_checked(hwnd: HWND) -> bool { unsafe {
     SendMessageW(hwnd, BM_GETCHECK, Some(WPARAM(0)), Some(LPARAM(0))).0 == isize::try_from(BST_CHECKED.0).unwrap_or(isize::MAX)
-}
+}}
 
 /// M-09: 저장 시 외부(ATF 토글 핫키)에서 갱신된 값으로 체크박스를 재동기화할 때 사용.
-unsafe fn set_checkbox_checked(hwnd: HWND, checked: bool) {
+unsafe fn set_checkbox_checked(hwnd: HWND, checked: bool) { unsafe {
     let state = if checked { BST_CHECKED.0 } else { BST_UNCHECKED.0 };
     SendMessageW(hwnd, BM_SETCHECK, Some(WPARAM(state as usize)), Some(LPARAM(0)));
-}
+}}
 
-unsafe fn combobox_get_sel(hwnd: HWND) -> usize {
+unsafe fn combobox_get_sel(hwnd: HWND) -> usize { unsafe {
     let r = SendMessageW(hwnd, CB_GETCURSEL, Some(WPARAM(0)), Some(LPARAM(0))).0;
     if r < 0 { 0 } else { r.cast_unsigned() }
-}
+}}
 
-unsafe fn edit_get_text(hwnd: HWND) -> String {
+unsafe fn edit_get_text(hwnd: HWND) -> String { unsafe {
     let len = GetWindowTextLengthW(hwnd);
     if len <= 0 {
         return String::new();
@@ -544,7 +544,7 @@ unsafe fn edit_get_text(hwnd: HWND) -> String {
     let mut buf: Vec<u16> = vec![0u16; usize::try_from(len + 1).unwrap_or(0)];
     GetWindowTextW(hwnd, &mut buf);
     String::from_utf16_lossy(&buf[..usize::try_from(len).unwrap_or(0)])
-}
+}}
 
 /// "a, b, c" → Vec<String> (공백 trim, 빈 항목 제거)
 fn parse_key_list(s: &str) -> Vec<String> {
@@ -556,20 +556,20 @@ fn parse_key_list(s: &str) -> Vec<String> {
 
 // ─── 헬퍼: 라벨 업데이트 ────────────────────────────────────────────────────
 
-unsafe fn update_value_label(hwnd_dlg: HWND, label_id: u32, value: i32) {
+unsafe fn update_value_label(hwnd_dlg: HWND, label_id: u32, value: i32) { unsafe {
     let text = value.to_string();
     let text_w = to_wide_nul(&text);
     // 라벨은 page 컨테이너 자식 — FindDlgItem 대신 재귀 탐색
     if let Some(lbl) = find_child_by_id(hwnd_dlg, label_id) {
         let _ = SetWindowTextW(lbl, PCWSTR(text_w.as_ptr()));
     }
-}
+}}
 
 /// hwnd 와 모든 자식 창에서 컨트롤 ID 로 HWND 찾기 (1단계 깊이 탐색)
-unsafe fn find_child_by_id(hwnd: HWND, id: u32) -> Option<HWND> {
+unsafe fn find_child_by_id(hwnd: HWND, id: u32) -> Option<HWND> { unsafe {
     struct SearchCtx { id: u32, found: *mut Option<HWND> }
 
-    unsafe extern "system" fn enum_cb(child: HWND, lparam: LPARAM) -> BOOL {
+    unsafe extern "system" fn enum_cb(child: HWND, lparam: LPARAM) -> BOOL { unsafe {
         let ctx = &mut *(lparam.0 as *mut SearchCtx);
         let cid = (GetDlgCtrlID(child)).cast_unsigned();
         if cid == ctx.id {
@@ -582,14 +582,13 @@ unsafe fn find_child_by_id(hwnd: HWND, id: u32) -> Option<HWND> {
             return FALSE;
         }
         TRUE
-    }
+    }}
 
     // 직접 자식에서 찾기
-    if let Ok(h) = GetDlgItem(Some(hwnd), id.cast_signed()) {
-        if !h.is_invalid() {
+    if let Ok(h) = GetDlgItem(Some(hwnd), id.cast_signed())
+        && !h.is_invalid() {
             return Some(h);
         }
-    }
     // 자식 창을 열거하며 재귀
     let mut found: Option<HWND> = None;
     let found_ptr = &raw mut found;
@@ -598,19 +597,19 @@ unsafe fn find_child_by_id(hwnd: HWND, id: u32) -> Option<HWND> {
 
     let _ = EnumChildWindows(Some(hwnd), Some(enum_cb), LPARAM(ctx_ptr));
     found
-}
+}}
 
 // ─── 헬퍼: 부모 복구 ────────────────────────────────────────────────────────
 
-unsafe fn restore_parent(parent: HWND) {
+unsafe fn restore_parent(parent: HWND) { unsafe {
     if !parent.is_invalid() {
         let _ = EnableWindow(parent, true);
     }
-}
+}}
 
 // ─── 탭 삽입 헬퍼 ───────────────────────────────────────────────────────────
 
-unsafe fn tab_insert(hwnd_tab: HWND, idx: usize, label: &str) {
+unsafe fn tab_insert(hwnd_tab: HWND, idx: usize, label: &str) { unsafe {
     let mut label_w = to_wide_mut(label);
     let mut ti = TCITEMW {
         mask: TCITEMHEADERA_MASK(TCIF_TEXT_VALUE),
@@ -624,7 +623,7 @@ unsafe fn tab_insert(hwnd_tab: HWND, idx: usize, label: &str) {
         Some(WPARAM(idx)),
         Some(LPARAM(&raw mut ti as isize)),
     );
-}
+}}
 
 // ─── 룰셋 체크박스 동적 재구성 ───────────────────────────────────────────────
 
@@ -637,7 +636,7 @@ unsafe fn rebuild_rule_sets(
     state: &mut DlgState,
     layout_name: &str,
     start_y: i32,
-) -> i32 {
+) -> i32 { unsafe {
     let lm = 12i32;
     let row_h = 22i32;
     let gap = 4i32;
@@ -680,10 +679,10 @@ unsafe fn rebuild_rule_sets(
     }
 
     y + gap
-}
+}}
 
 /// 현재 `rule_set_entries` 체크박스 상태를 config 에 반영
-unsafe fn collect_rule_sets(state: &mut DlgState) {
+unsafe fn collect_rule_sets(state: &mut DlgState) { unsafe {
     if state.rule_set_entries.is_empty() {
         // 룰셋 없는 자판은 None 유지
         return;
@@ -695,13 +694,13 @@ unsafe fn collect_rule_sets(state: &mut DlgState) {
         }
     }
     state.config.engine.korean.active_rule_sets = Some(active);
-}
+}}
 
 // ─── 탭1 "일반" 페이지 컨트롤 생성 ─────────────────────────────────────────
 
 /// 일반 탭 컨트롤 배치. 룰셋은 `rebuild_rule_sets` 호출로 별도 구성.
 /// 반환: (룰셋 시작 y, 룰셋 이후 컨트롤 배치용 state 저장을 위해 필요한 `chord_y`)
-unsafe fn build_page_general(page: HWND, config: &Config) -> i32 {
+unsafe fn build_page_general(page: HWND, config: &Config) -> i32 { unsafe {
     let lm = 12i32;
     let mut y = 10i32;
     let row_h = 22i32;
@@ -760,10 +759,10 @@ unsafe fn build_page_general(page: HWND, config: &Config) -> i32 {
 
     // 룰셋 체크박스 시작 y 반환 (build_controls_general 의 caller 에서 rebuild_rule_sets 호출)
     y
-}
+}}
 
 /// 룰셋 이후 나머지 일반 탭 컨트롤 배치.
-unsafe fn build_page_general_rest(page: HWND, config: &Config, mut y: i32) {
+unsafe fn build_page_general_rest(page: HWND, config: &Config, mut y: i32) { unsafe {
     let lm = 12i32;
     let row_h = 22i32;
     let gap = 6i32;
@@ -897,7 +896,7 @@ unsafe fn build_page_general_rest(page: HWND, config: &Config, mut y: i32) {
     y += row_h + 4;
     create_button(page, "기본 입력기로 설정", ID_BTN_SET_DEFAULT, lm, y, 150, 26);
     let _ = y;
-}
+}}
 
 // ─── 탭5 "알림" 페이지 컨트롤 생성 ─────────────────────────────────────────
 
@@ -914,7 +913,7 @@ const NOTIFY_EVENT_LABELS: [&str; 9] = [
     "기능 결과 (GNOME 확장 전용)",
 ];
 
-unsafe fn build_page_notify(page: HWND, config: &Config) {
+unsafe fn build_page_notify(page: HWND, config: &Config) { unsafe {
     let n = &config.engine.notify;
     let lm = 12i32;
     let mut y = 10i32;
@@ -985,11 +984,11 @@ unsafe fn build_page_notify(page: HWND, config: &Config) {
         y += row_h + 2;
     }
     let _ = y;
-}
+}}
 
 // ─── 탭2 "오타 교정" 페이지 컨트롤 생성 ────────────────────────────────────
 
-unsafe fn build_page_typefix(page: HWND, config: &Config) {
+unsafe fn build_page_typefix(page: HWND, config: &Config) { unsafe {
     let atf = &config.engine.auto_typefix;
     let lm = 12i32;
     let mut y = 10i32;
@@ -1079,34 +1078,34 @@ unsafe fn build_page_typefix(page: HWND, config: &Config) {
         i32::from(AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MIN), i32::from(AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MAX),
         i32::from(atf.observation_timeout_secs));
     let _ = y;
-}
+}}
 
 // ─── 헬퍼: ListBox 항목 추가 / 전체 리프레시 ────────────────────────────────
 
-unsafe fn listbox_clear(hwnd: HWND) {
+unsafe fn listbox_clear(hwnd: HWND) { unsafe {
     SendMessageW(hwnd, LB_RESETCONTENT, Some(WPARAM(0)), Some(LPARAM(0)));
-}
+}}
 
-unsafe fn listbox_add(hwnd: HWND, text: &str) {
+unsafe fn listbox_add(hwnd: HWND, text: &str) { unsafe {
     let w = to_wide_nul(text);
     SendMessageW(hwnd, LB_ADDSTRING, Some(WPARAM(0)), Some(LPARAM(w.as_ptr() as isize)));
-}
+}}
 
-unsafe fn listbox_get_sel(hwnd: HWND) -> Option<usize> {
+unsafe fn listbox_get_sel(hwnd: HWND) -> Option<usize> { unsafe {
     let r = SendMessageW(hwnd, LB_GETCURSEL, Some(WPARAM(0)), Some(LPARAM(0))).0;
     if r < 0 { None } else { Some(r.cast_unsigned()) }
-}
+}}
 
 // ─── 단어 목록 저장 실패 안내 ────────────────────────────────────────────────
 
-unsafe fn tsf_msgbox(hwnd: HWND, text: &str, flags: MESSAGEBOX_STYLE) {
+unsafe fn tsf_msgbox(hwnd: HWND, text: &str, flags: MESSAGEBOX_STYLE) { unsafe {
     let msg_w = to_wide_nul(text);
     let title_w = to_wide_nul("UNIM 설정");
     MessageBoxW(Some(hwnd), PCWSTR(msg_w.as_ptr()), PCWSTR(title_w.as_ptr()), flags);
-}
+}}
 
 /// 단어 목록(억제 단어·사용자 사전) 저장 실패 안내. 읽을 수 없는 파일 때문이면 위치와 함께 알린다.
-unsafe fn report_list_save_err(hwnd: HWND, e: &std::io::Error, path: Option<std::path::PathBuf>) {
+unsafe fn report_list_save_err(hwnd: HWND, e: &std::io::Error, path: Option<std::path::PathBuf>) { unsafe {
     let text = if unim::atomic_io::is_unreadable_err(e) {
         format!(
             "단어 파일을 읽을 수 없어(깨졌거나 더 새 버전) 단어가 사라지지 않도록 저장하지 않았습니다.\n파일은 그대로입니다:\n{}\n\n직접 고치거나, 명령 프롬프트에서 unim-cli dict user-dict clear / dict blacklist clear 로 보관하고 새로 시작할 수 있습니다.",
@@ -1116,11 +1115,11 @@ unsafe fn report_list_save_err(hwnd: HWND, e: &std::io::Error, path: Option<std:
         format!("저장 실패:\n{e}")
     };
     tsf_msgbox(hwnd, &text, MB_OK | MB_ICONERROR);
-}
+}}
 
 // ─── 억제 단어 탭 리프레시 ──────────────────────────────────────────────────
 
-unsafe fn refresh_blacklist_page(page: HWND, blacklist: &Blacklist) {
+unsafe fn refresh_blacklist_page(page: HWND, blacklist: &Blacklist) { unsafe {
     if let Some(lb) = find_child_by_id(page, ID_BL_LIST) {
         listbox_clear(lb);
         for entry in &blacklist.entries {
@@ -1137,11 +1136,11 @@ unsafe fn refresh_blacklist_page(page: HWND, blacklist: &Blacklist) {
             listbox_add(lb, &text);
         }
     }
-}
+}}
 
 // ─── 사용자 사전 탭 리프레시 ────────────────────────────────────────────────
 
-unsafe fn refresh_userdict_page(page: HWND, userdict: &UserDictionary) {
+unsafe fn refresh_userdict_page(page: HWND, userdict: &UserDictionary) { unsafe {
     if let Some(lb) = find_child_by_id(page, ID_UD_LIST) {
         listbox_clear(lb);
         for entry in &userdict.reverse_words {
@@ -1154,11 +1153,11 @@ unsafe fn refresh_userdict_page(page: HWND, userdict: &UserDictionary) {
             listbox_add(lb, &text);
         }
     }
-}
+}}
 
 // ─── 탭3 "억제 단어" 페이지 컨트롤 생성 ────────────────────────────────────
 
-unsafe fn build_page_blacklist(page: HWND, blacklist: &Blacklist) {
+unsafe fn build_page_blacklist(page: HWND, blacklist: &Blacklist) { unsafe {
     let lm = 12i32;
     let mut y = 10i32;
     let row_h = 22i32;
@@ -1208,11 +1207,11 @@ unsafe fn build_page_blacklist(page: HWND, blacklist: &Blacklist) {
             listbox_add(lb, &text);
         }
     }
-}
+}}
 
 // ─── 탭4 "사용자 사전" 페이지 컨트롤 생성 ──────────────────────────────────
 
-unsafe fn build_page_userdict(page: HWND, userdict: &UserDictionary) {
+unsafe fn build_page_userdict(page: HWND, userdict: &UserDictionary) { unsafe {
     let lm = 12i32;
     let mut y = 10i32;
     let row_h = 22i32;
@@ -1268,11 +1267,11 @@ unsafe fn build_page_userdict(page: HWND, userdict: &UserDictionary) {
             listbox_add(lb, &text);
         }
     }
-}
+}}
 
 // ─── 전체 컨트롤 빌드 ───────────────────────────────────────────────────────
 
-unsafe fn build_all_controls(hwnd: HWND, state: &mut DlgState) {
+unsafe fn build_all_controls(hwnd: HWND, state: &mut DlgState) { unsafe {
     // InitCommonControlsEx: trackbar + tab 클래스 등록
     let icc = INITCOMMONCONTROLSEX {
         dwSize: unim_num::size_u32::<INITCOMMONCONTROLSEX>(),
@@ -1395,11 +1394,11 @@ unsafe fn build_all_controls(hwnd: HWND, state: &mut DlgState) {
     create_button(hwnd, "확인",   ID_BTN_OK,     DLG_W - 3 * 88 - 8, btn_y, 80, 28);
     create_button(hwnd, "취소",   ID_BTN_CANCEL, DLG_W - 2 * 88 - 8, btn_y, 80, 28);
     create_button(hwnd, "적용",   ID_BTN_APPLY,  DLG_W - 88 - 8, btn_y, 80, 28);
-}
+}}
 
 // ─── 탭 페이지 전환 ─────────────────────────────────────────────────────────
 
-unsafe fn switch_tab(state: &mut DlgState, tab_idx: i32) {
+unsafe fn switch_tab(state: &mut DlgState, tab_idx: i32) { unsafe {
     state.cur_tab = tab_idx;
 
     let pages: &[(HWND, i32)] = &[
@@ -1417,15 +1416,15 @@ unsafe fn switch_tab(state: &mut DlgState, tab_idx: i32) {
             ((style & !WS_VISIBLE.0) | show).cast_signed());
         let _ = ShowWindow(hwnd_page, if tab_idx == idx { SW_SHOW } else { SW_HIDE });
     }
-}
+}}
 
 // ─── 컨트롤 수집: 현재 상태 → Config 반영 ───────────────────────────────────
 
-unsafe fn get_ctrl(page: HWND, id: u32) -> Option<HWND> {
+unsafe fn get_ctrl(page: HWND, id: u32) -> Option<HWND> { unsafe {
     GetDlgItem(Some(page), id.cast_signed()).ok().filter(|h| !h.is_invalid())
-}
+}}
 
-unsafe fn collect_general(state: &mut DlgState) {
+unsafe fn collect_general(state: &mut DlgState) { unsafe {
     let pg = state.hwnd_page_general;
 
     // 한국어 자판
@@ -1538,9 +1537,9 @@ unsafe fn collect_general(state: &mut DlgState) {
     if let Some(h) = get_ctrl(pg, ID_CHK_IGNORE_REPEAT) {
         state.config.engine.ignore_key_repeat = checkbox_checked(h);
     }
-}
+}}
 
-unsafe fn collect_typefix(state: &mut DlgState) {
+unsafe fn collect_typefix(state: &mut DlgState) { unsafe {
     let pg = state.hwnd_page_typefix;
 
     let chk = |id: u32| -> bool {
@@ -1564,9 +1563,9 @@ unsafe fn collect_typefix(state: &mut DlgState) {
     state.config.engine.auto_typefix.reverse_time_window_ms    = (trk(ID_TRK_REV_TIME)).cast_unsigned();
     state.config.engine.auto_typefix.tentative_expiry_hours    = u16::try_from(trk(ID_TRK_TENTATIVE)).unwrap_or(0);
     state.config.engine.auto_typefix.observation_timeout_secs  = u8::try_from(trk(ID_TRK_OBS_TIMEOUT)).unwrap_or(0);
-}
+}}
 
-unsafe fn collect_notify(state: &mut DlgState) {
+unsafe fn collect_notify(state: &mut DlgState) { unsafe {
     let pg = state.hwnd_page_notify;
     let n = &mut state.config.engine.notify;
 
@@ -1602,13 +1601,13 @@ unsafe fn collect_notify(state: &mut DlgState) {
             n.set_event(name, checkbox_checked(h));
         }
     }
-}
+}}
 
-unsafe fn collect_all(state: &mut DlgState) {
+unsafe fn collect_all(state: &mut DlgState) { unsafe {
     collect_general(state);
     collect_typefix(state);
     collect_notify(state);
-}
+}}
 
 // ─── 저장 시도 ───────────────────────────────────────────────────────────────
 
@@ -1619,7 +1618,7 @@ unsafe fn collect_all(state: &mut DlgState) {
 // 해법: 저장 직전 디스크를 재로드하고, 다이얼로그를 연 뒤 사용자가 실제로 건드리지
 // 않은 플래그(체크박스 값 == 베이스라인)만 재로드한 디스크 값으로 되살린다.
 // 사용자가 이 다이얼로그에서 직접 바꾼 플래그는 사용자 입력이 우선한다.
-unsafe fn try_save(hwnd: HWND, state: &mut DlgState) {
+unsafe fn try_save(hwnd: HWND, state: &mut DlgState) { unsafe {
     let fresh = Config::load_from_default_path();
 
     let atf = &mut state.config.engine.auto_typefix;
@@ -1660,11 +1659,11 @@ unsafe fn try_save(hwnd: HWND, state: &mut DlgState) {
     if let Some(h) = get_ctrl(pg, ID_CHK_ATF_REVERSE) {
         set_checkbox_checked(h, reverse);
     }
-}
+}}
 
 // ─── WM_HSCROLL 처리 ─────────────────────────────────────────────────────────
 
-unsafe fn handle_hscroll(hwnd_dlg: HWND, hwnd_ctrl: HWND) {
+unsafe fn handle_hscroll(hwnd_dlg: HWND, hwnd_ctrl: HWND) { unsafe {
     let ctrl_id = (GetDlgCtrlID(hwnd_ctrl)).cast_unsigned();
 
     // 오타 교정 탭 슬라이더
@@ -1698,20 +1697,20 @@ unsafe fn handle_hscroll(hwnd_dlg: HWND, hwnd_ctrl: HWND) {
             let _ = SetWindowTextW(lbl, PCWSTR(display_w.as_ptr()));
         }
     }
-}
+}}
 
 // ─── WM_COMMAND 처리 (자판 콤보 변경 시 룰셋 재구성) ────────────────────────
 
 /// 창 닫기를 메시지로 미룬다. 여기서 바로 `DestroyWindow` 하면 `WM_DESTROY` 가 `DlgState` 를
 /// 해제하는데, 호출한 `WM_COMMAND` 프레임은 아직 그 상태의 `&mut` 를 쥐고 있다(해제 뒤 참조).
 /// `WM_CLOSE` 가 부모 복원과 파괴를 한다.
-unsafe fn close_later(hwnd: HWND) {
+unsafe fn close_later(hwnd: HWND) { unsafe {
     let _ = PostMessageW(Some(hwnd), WM_CLOSE, WPARAM(0), LPARAM(0));
-}
+}}
 
 /// 부모를 되살리고 창을 파괴한다. 아무 `WM_COMMAND` 도 상태를 쥐고 있지 않을 때만 부른다
 /// (`WM_DESTROY` 가 `DlgState` 를 해제한다).
-unsafe fn close_now(hwnd: HWND, ptr: *mut DlgState) {
+unsafe fn close_now(hwnd: HWND, ptr: *mut DlgState) { unsafe {
     if (*ptr).closing {
         return;
     }
@@ -1720,9 +1719,9 @@ unsafe fn close_now(hwnd: HWND, ptr: *mut DlgState) {
     let parent = (*ptr).parent;
     restore_parent(parent);
     let _ = DestroyWindow(hwnd);
-}
+}}
 
-unsafe fn handle_command(hwnd: HWND, state: &mut DlgState, ctrl_id: u32, notify_code: u32) {
+unsafe fn handle_command(hwnd: HWND, state: &mut DlgState, ctrl_id: u32, notify_code: u32) { unsafe {
     match ctrl_id {
         ID_BTN_OK => {
             collect_all(state);
@@ -1774,10 +1773,10 @@ unsafe fn handle_command(hwnd: HWND, state: &mut DlgState, ctrl_id: u32, notify_
 
         _ => {}
     }
-}
+}}
 
 /// 한국어 자판 콤보 변경: 새 자판으로 옮기고 규칙 세트를 다시 그린다.
-unsafe fn change_korean_layout(state: &mut DlgState) {
+unsafe fn change_korean_layout(state: &mut DlgState) { unsafe {
     // 한국어 자판 변경 → 룰셋 재구성
     let pg = state.hwnd_page_general;
     if let Some(h) = get_ctrl(pg, ID_CMB_KOR_LAYOUT) {
@@ -1794,10 +1793,10 @@ unsafe fn change_korean_layout(state: &mut DlgState) {
             // 룰셋 수가 달라지면 겹칠 수 있음 — 향후 스크롤 창으로 개선 예정
         }
     }
-}
+}}
 
 /// 억제 단어 탭의 삭제·확정·활성 전환 버튼.
-unsafe fn edit_blacklist(hwnd: HWND, state: &mut DlgState, ctrl_id: u32) {
+unsafe fn edit_blacklist(hwnd: HWND, state: &mut DlgState, ctrl_id: u32) { unsafe {
     let pg = state.hwnd_page_blacklist;
     let Some(lb) = find_child_by_id(pg, ID_BL_LIST) else { return };
     let Some(sel) = listbox_get_sel(lb) else { return };
@@ -1838,10 +1837,10 @@ unsafe fn edit_blacklist(hwnd: HWND, state: &mut DlgState, ctrl_id: u32) {
             refresh_blacklist_page(pg, &state.blacklist);
         }
     }
-}
+}}
 
 /// 사용자 사전 탭의 추가 버튼.
-unsafe fn add_userdict_word(hwnd: HWND, state: &mut DlgState) {
+unsafe fn add_userdict_word(hwnd: HWND, state: &mut DlgState) { unsafe {
     let pg = state.hwnd_page_userdict;
     let word = find_child_by_id(pg, ID_UD_EDT_WORD)
         .map_or_default(|h| edit_get_text(h));
@@ -1880,10 +1879,10 @@ unsafe fn add_userdict_word(hwnd: HWND, state: &mut DlgState) {
             tsf_msgbox(hwnd, "추가 실패: 이미 존재하거나 영문이 아닌 단어입니다.", MB_OK | MB_ICONWARNING);
         }
     }
-}
+}}
 
 /// 사용자 사전 탭의 수정·삭제 버튼.
-unsafe fn edit_userdict_word(hwnd: HWND, state: &mut DlgState, ctrl_id: u32) {
+unsafe fn edit_userdict_word(hwnd: HWND, state: &mut DlgState, ctrl_id: u32) { unsafe {
     let pg = state.hwnd_page_userdict;
     let Some(lb) = find_child_by_id(pg, ID_UD_LIST) else { return };
     let Some(sel) = listbox_get_sel(lb) else { return };
@@ -1931,7 +1930,7 @@ unsafe fn edit_userdict_word(hwnd: HWND, state: &mut DlgState, ctrl_id: u32) {
             refresh_userdict_page(pg, &state.userdict);
         }
     }
-}
+}}
 
 // ─── WndProc ─────────────────────────────────────────────────────────────────
 
@@ -1940,7 +1939,7 @@ unsafe extern "system" fn settings_wnd_proc(
     msg: u32,
     wparam: WPARAM,
     lparam: LPARAM,
-) -> LRESULT {
+) -> LRESULT { unsafe {
     match msg {
         WM_CREATE => {
             let cs = &*(lparam.0 as *const CREATESTRUCTW);
@@ -2012,13 +2011,13 @@ unsafe extern "system" fn settings_wnd_proc(
 
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
-}
+}}
 
 /// 다이얼로그 좌표(cx, cy)를 해당 모니터의 작업 영역(작업 표시줄 제외) 안으로 clamp 한다.
 /// DPI awareness 를 별도로 설정하지 않으므로 `DLG_W/DLG_H` 는 항상 논리 픽셀 기준이며,
 /// 부모 중앙 배치만으로는 작업 표시줄이나 화면 경계를 벗어날 수 있어 캡션·버튼이
 /// 가려지는 것을 막기 위해 호출한다.
-unsafe fn clamp_to_work_area(hwnd_dlg: HWND, cx: i32, cy: i32) -> (i32, i32) {
+unsafe fn clamp_to_work_area(hwnd_dlg: HWND, cx: i32, cy: i32) -> (i32, i32) { unsafe {
     let hmon = MonitorFromWindow(hwnd_dlg, MONITOR_DEFAULTTONEAREST);
     let mut mi = MONITORINFO {
         cbSize: unim_num::size_u32::<MONITORINFO>(),
@@ -2033,7 +2032,7 @@ unsafe fn clamp_to_work_area(hwnd_dlg: HWND, cx: i32, cy: i32) -> (i32, i32) {
         return (cx, cy);
     }
     (cx, cy)
-}
+}}
 
 // ─── 공개 진입점 ─────────────────────────────────────────────────────────────
 

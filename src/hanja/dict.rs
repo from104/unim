@@ -115,8 +115,8 @@ impl HanjaDictionary {
                 };
 
                 // 단음절 표제어만 글자별 뜻 역색인 대상으로 삼는다.
-                if entry.hangul.chars().count() == 1 {
-                    if let (Some(hangul_char), Some(hanja_char)) =
+                if entry.hangul.chars().count() == 1
+                    && let (Some(hangul_char), Some(hanja_char)) =
                         (entry.hangul.chars().next(), entry.first_hanja_char())
                     {
                         let first_meaning = entry
@@ -134,7 +134,6 @@ impl HanjaDictionary {
                                 .or_insert_with(|| first_meaning.to_string());
                         }
                     }
-                }
 
                 entries.entry(hangul).or_default().push(entry);
             }

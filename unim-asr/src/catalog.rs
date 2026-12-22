@@ -653,18 +653,16 @@ pub fn install_state(m: &VoiceModel, dirs: &[PathBuf]) -> InstallState {
         let mut any_part = false;
         for (n, _, sha) in entry_files(e) {
             let f = ed.join(n);
-            if let Ok(md) = std::fs::metadata(part_path(&f, sha)) {
-                if md.is_file() && md.len() > 0 {
+            if let Ok(md) = std::fs::metadata(part_path(&f, sha))
+                && md.is_file() && md.len() > 0 {
                     have += md.len();
                     any_part = true;
                     continue;
                 }
-            }
-            if let Ok(md) = std::fs::metadata(&f) {
-                if md.is_file() {
+            if let Ok(md) = std::fs::metadata(&f)
+                && md.is_file() {
                     have += md.len();
                 }
-            }
         }
         if any_part || have > 0 {
             return InstallState::Partial(have);

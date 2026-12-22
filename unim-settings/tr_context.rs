@@ -43,11 +43,10 @@ pub fn collect_tr_contexts(slint_src: &str) -> BTreeMap<String, BTreeSet<String>
             if w == Some("export") {
                 w = words.next();
             }
-            if matches!(w, Some("component" | "global")) {
-                if let Some(name) = words.next() {
+            if matches!(w, Some("component" | "global"))
+                && let Some(name) = words.next() {
                     context = name.trim_end_matches('{').to_string();
                 }
-            }
         }
         let mut rest = line;
         while let Some(pos) = rest.find("@tr(") {

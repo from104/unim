@@ -102,11 +102,10 @@ impl HanjaBookmarkStore {
             .iter()
             .map(|(k, v)| (k, v.iter().collect()))
             .collect();
-        if let Ok(content) = serde_json::to_string_pretty(&raw) {
-            if std::fs::write(p, content).is_ok() {
+        if let Ok(content) = serde_json::to_string_pretty(&raw)
+            && std::fs::write(p, content).is_ok() {
                 crate::private_files::protect_if_private(p);
             }
-        }
     }
 
     /// 테스트용: 경로 설정

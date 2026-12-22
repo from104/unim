@@ -42,7 +42,7 @@ const COLOR_UNDERLINE: COLORREF = COLORREF(0x00D7_7800); // 파랑(#0078D7) — 
 
 static WND_CLASS_ATOM: OnceLock<u16> = OnceLock::new();
 
-unsafe fn ensure_wnd_class() {
+unsafe fn ensure_wnd_class() { unsafe {
     WND_CLASS_ATOM.get_or_init(|| {
         let wc = WNDCLASSEXW {
             cbSize: unim_num::size_u32::<WNDCLASSEXW>(),
@@ -60,7 +60,7 @@ unsafe fn ensure_wnd_class() {
         };
         RegisterClassExW(&raw const wc)
     });
-}
+}}
 
 // ─── 상태 ──────────────────────────────────────────────────────────────────
 
@@ -76,7 +76,7 @@ fn to_wide(s: &str) -> Vec<u16> {
 }
 
 /// preedit 전용 폰트를 생성한다(호출자가 `DeleteObject` 책임).
-unsafe fn create_font() -> HFONT {
+unsafe fn create_font() -> HFONT { unsafe {
     CreateFontW(
         FONT_H,
         0,
@@ -93,7 +93,7 @@ unsafe fn create_font() -> HFONT {
         u32::from(DEFAULT_PITCH.0 | FF_DONTCARE.0),
         w!("맑은 고딕"),
     )
-}
+}}
 
 /// 측정을 못 할 때 쓰는 추정 폭: 글자 수 × 글자당 추정 폭(넘치면 `i32::MAX` 로 포화).
 fn fallback_text_w(text: &str) -> i32 {
@@ -101,7 +101,7 @@ fn fallback_text_w(text: &str) -> i32 {
 }
 
 /// 텍스트 폭(px)을 측정한다. 측정 실패 시 글자수×추정폭으로 대체.
-unsafe fn measure_text_w(text: &str) -> i32 {
+unsafe fn measure_text_w(text: &str) -> i32 { unsafe {
     let hdc = GetDC(None);
     if hdc == HDC::default() {
         return fallback_text_w(text);
@@ -119,10 +119,10 @@ unsafe fn measure_text_w(text: &str) -> i32 {
     } else {
         fallback_text_w(text)
     }
-}
+}}
 
 /// `PreeditState` 를 HDC 에 렌더한다.
-unsafe fn render(hdc: HDC, state: &PreeditState, win_w: i32, win_h: i32) {
+unsafe fn render(hdc: HDC, state: &PreeditState, win_w: i32, win_h: i32) { unsafe {
     if !state.visible || state.text.is_empty() {
         return;
     }
@@ -175,7 +175,7 @@ unsafe fn render(hdc: HDC, state: &PreeditState, win_w: i32, win_h: i32) {
     let ul = CreateSolidBrush(COLOR_UNDERLINE);
     let _ = FillRect(hdc, &raw const underline, ul);
     let _ = DeleteObject(ul.into());
-}
+}}
 
 // ─── 윈도우 프로시저 ────────────────────────────────────────────────────────
 
@@ -184,7 +184,7 @@ unsafe extern "system" fn preedit_wnd_proc(
     msg: u32,
     wparam: WPARAM,
     lparam: LPARAM,
-) -> LRESULT {
+) -> LRESULT { unsafe {
     match msg {
         WM_PAINT => {
             let state_ptr = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut PreeditState;
@@ -203,7 +203,7 @@ unsafe extern "system" fn preedit_wnd_proc(
         WM_ERASEBKGND => LRESULT(1),
         _ => DefWindowProcW(hwnd, msg, wparam, lparam),
     }
-}
+}}
 
 // ─── 공개 API ───────────────────────────────────────────────────────────────
 

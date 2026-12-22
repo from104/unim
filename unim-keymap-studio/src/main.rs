@@ -97,7 +97,8 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
 
     // 백엔드는 winit + skia(작은 한글 획 힌팅). 사용자가 SLINT_BACKEND 를 지정했으면 따른다.
     if std::env::var("SLINT_BACKEND").is_err() {
-        std::env::set_var("SLINT_BACKEND", "winit-skia");
+        // SAFETY: 스레드를 만들기 전, 진입부의 단일 스레드에서만 부른다.
+        unsafe { std::env::set_var("SLINT_BACKEND", "winit-skia") };
         #[cfg(target_os = "linux")]
         install_backend_with_app_id();
     }

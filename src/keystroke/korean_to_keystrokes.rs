@@ -231,8 +231,8 @@ fn append_syllable_keystrokes(
         );
     }
     // 종성 처리 (종성이 있는 경우 '\u{11A7}' (Jong::E - 없음)이 아님)
-    if let Some(jong) = korean_char.get_jong() {
-        if jong != Jong::E {
+    if let Some(jong) = korean_char.get_jong()
+        && jong != Jong::E {
             append_jamo_keystrokes(
                 JamoEnum::Jong(jong),
                 reverse_map,
@@ -241,7 +241,6 @@ fn append_syllable_keystrokes(
                 result,
             );
         }
-    }
 }
 
 /// 단일 `JamoEnum` (초성, 중성, 또는 종성)을 받아 해당하는 키스트로크(들)를
@@ -266,8 +265,8 @@ fn append_jamo_keystrokes(
     match jamo_enum {
         JamoEnum::Cho(cho) => {
             // 3벌식이고 복합 초성(쌍자음)인 경우 분해
-            if is_3bul {
-                if let Some(components) = compound_maps.cho.get(&cho) {
+            if is_3bul
+                && let Some(components) = compound_maps.cho.get(&cho) {
                     for &base_cho in components {
                         if let Some(&key) = reverse_map.get(&JamoEnum::Cho(base_cho)) {
                             result.push(key);
@@ -275,7 +274,6 @@ fn append_jamo_keystrokes(
                     }
                     return; // 분해 처리 했으므로 종료
                 }
-            }
             // 단일 초성 또는 2벌식의 경우
             if let Some(&key) = reverse_map.get(&jamo_enum) {
                 result.push(key);

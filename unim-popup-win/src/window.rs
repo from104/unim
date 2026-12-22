@@ -63,9 +63,9 @@ struct UiState {
     a11y_provider: Option<IRawElementProviderSimple>,
 }
 
-unsafe fn now_ms() -> u64 {
+unsafe fn now_ms() -> u64 { unsafe {
     windows::Win32::System::SystemInformation::GetTickCount64()
-}
+}}
 
 /// 역방향 비차단 송신 채널 핸들을 UI 스레드 상태에 등록한다 (UI 스레드에서 1회 호출).
 /// 이후 모든 역이벤트는 이 채널로 `try_send` 되어 UI 스레드가 절대 블록되지 않는다(B4).
@@ -136,7 +136,7 @@ pub fn create() -> windows::core::Result<HWND> {
 ///   창 밖 그림자만 남는다. DWM 컴포지션 미가용(예: Aero 미사용 Win7) 시 실패 → 무시.
 ///
 /// 어느 호출이 실패해도 창 자체는 정상 표시되며(성공 경로 무회귀), 저하만 발생한다.
-pub(crate) unsafe fn apply_modern_frame(hwnd: HWND) {
+pub(crate) unsafe fn apply_modern_frame(hwnd: HWND) { unsafe {
     // 1) 라운드 코너 (Win11 전용, 그 외 폴백).
     let pref = DWMWCP_ROUND;
     if let Err(e) = DwmSetWindowAttribute(
@@ -157,7 +157,7 @@ pub(crate) unsafe fn apply_modern_frame(hwnd: HWND) {
     if let Err(e) = DwmExtendFrameIntoClientArea(hwnd, &raw const margins) {
         logln!("window: DWM 드롭섀도 미적용(컴포지션 미가용) — 그림자 없음 폴백 ({e})");
     }
-}
+}}
 
 /// render 처리 — 상태 교체 + 중앙 배치 + 표시. flash=true 면 선택 셀 flash 시작.
 ///
@@ -181,12 +181,11 @@ pub fn show_render(rs: RenderState, owner_hwnd: u64, flash: bool, conn_handle: i
         st.last = Some(rs);
         st.visible = true;
         // I11: 접근성 스냅샷 갱신(루트 Name). rs 는 last 로 이동했으므로 last 에서 읽는다.
-        if let Some(rs_a) = st.last.as_ref() {
-            if let Ok(mut snap) = st.a11y_snap.lock() {
+        if let Some(rs_a) = st.last.as_ref()
+            && let Ok(mut snap) = st.a11y_snap.lock() {
                 snap.name = a11y_name(rs_a);
                 snap.visible = true;
             }
-        }
         // 위치·크기 계산 (메시지 디스패치 없는 쿼리만 — borrow 보유 중 안전).
         let rs_ref = st.last.as_ref().unwrap();
         let (x, y, w, h, scale) = unsafe { compute_placement(hwnd, owner_hwnd, rs_ref) };
@@ -272,7 +271,7 @@ unsafe fn compute_placement(
     hwnd: HWND,
     owner_hwnd: u64,
     rs: &RenderState,
-) -> (i32, i32, i32, i32, f64) {
+) -> (i32, i32, i32, i32, f64) { unsafe {
     // 1. owner 결정.
     let owner = if owner_hwnd != 0 {
         let h = HWND(owner_hwnd as *mut _);
@@ -361,10 +360,10 @@ unsafe fn compute_placement(
         rc_work.left, rc_work.top, rc_work.right, rc_work.bottom
     );
     (x, y, w, h, scale)
-}
+}}
 
 /// 마지막 상태를 더블 버퍼로 그린다.
-unsafe fn on_paint(hwnd: HWND) {
+unsafe fn on_paint(hwnd: HWND) { unsafe {
     let mut ps = PAINTSTRUCT::default();
     let hdc = BeginPaint(hwnd, &raw mut ps);
     if !hdc.is_invalid() {
@@ -390,7 +389,7 @@ unsafe fn on_paint(hwnd: HWND) {
         });
         let _ = EndPaint(hwnd, &raw const ps);
     }
-}
+}}
 
 extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {

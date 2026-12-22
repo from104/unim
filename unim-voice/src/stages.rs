@@ -137,11 +137,10 @@ pub fn vad_stage(rx: &Receiver<VadIn>, asr: &Sender<AsrIn>, out: &Sender<Msg>) {
                 }
             }
             VadIn::End { session, keep_last } => {
-                if let Some(mut a) = cur.take_if_session(session) {
-                    if let (true, Some(last)) = (keep_last, a.segmenter.finish()) {
+                if let Some(mut a) = cur.take_if_session(session)
+                    && let (true, Some(last)) = (keep_last, a.segmenter.finish()) {
                         let _ = asr.send(AsrIn::Segment { session, pcm: last.pcm });
                     }
-                }
                 let _ = asr.send(AsrIn::Ended { session });
             }
             #[cfg(test)]

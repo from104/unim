@@ -20,7 +20,7 @@ pub fn dbg_log(component: &str, file: &str, msg: &str, also_output_debug_string:
 
     if also_output_debug_string {
         #[link(name = "kernel32")]
-        extern "system" {
+        unsafe extern "system" {
             fn OutputDebugStringW(lpoutputstring: windows::core::PCWSTR);
         }
         let tagged = format!("[{component} {}] {msg}\0", std::process::id());

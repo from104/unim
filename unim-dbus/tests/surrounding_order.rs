@@ -51,11 +51,12 @@ async fn send_no_reply(
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn set_surrounding_is_applied_before_following_call() -> zbus::Result<()> {
-    // 호스트 설정·데이터 디렉터리 격리 (edition 2021 — set_var 는 안전 함수)
+    // 호스트 설정·데이터 디렉터리 격리
     let tmp = tempfile::tempdir().expect("tempdir");
-    std::env::set_var("HOME", tmp.path());
-    std::env::set_var("XDG_CONFIG_HOME", tmp.path().join("config"));
-    std::env::set_var("XDG_DATA_HOME", tmp.path().join("data"));
+    // SAFETY: 서버와 연결을 띄우기 전에 프로세스에서 한 번만 부른다.
+    unsafe { std::env::set_var("HOME", tmp.path()) };
+    unsafe { std::env::set_var("XDG_CONFIG_HOME", tmp.path().join("config")) };
+    unsafe { std::env::set_var("XDG_DATA_HOME", tmp.path().join("data")) };
 
     let (a, b) = UnixStream::pair().expect("socketpair");
     let guid = zbus::Guid::generate();

@@ -394,14 +394,13 @@ fn wire_keys(ui: &StudioWindow, app: &Shared) {
     });
     on_bg!(ui, app, on_key_edited, |a| { key_edited(a) });
     on_bg!(ui, app, on_key_move, |a, dr: i32, dc: i32| {
-        if let Some(ui) = a.borrow().ui.upgrade() {
-            if let Some((r, c)) =
+        if let Some(ui) = a.borrow().ui.upgrade()
+            && let Some((r, c)) =
                 keyboard::move_focus(ui.get_focus_row(), ui.get_focus_col(), dr, dc)
             {
                 ui.set_focus_row(r);
                 ui.set_focus_col(c);
             }
-        }
     });
     on_bg!(ui, app, on_combo_add, |a, kind: i32| {
         open_combo(a, ComboTarget::Base(logic::kind_from_index(kind)), None);
@@ -440,12 +439,11 @@ fn wire_extended(ui: &StudioWindow, app: &Shared) {
             ed.toggle_rule_set(name.as_str(), v);
             let active = ed.rule_set_effective_active(name.as_str());
             for i in 0..b.rs_model.row_count() {
-                if let Some(mut row) = b.rs_model.row_data(i) {
-                    if row.name == name {
+                if let Some(mut row) = b.rs_model.row_data(i)
+                    && row.name == name {
                         row.active = active;
                         b.rs_model.set_row_data(i, row);
                     }
-                }
             }
         }
     });
@@ -939,11 +937,10 @@ fn refocus_list_tab(app: &Shared) {
     if !matches!(b.ctx, Ctx::None) {
         return;
     }
-    if let Some(ui) = b.ui() {
-        if matches!(ui.get_current_tab(), 2 | 3) && ui.get_dialog() == 0 {
+    if let Some(ui) = b.ui()
+        && matches!(ui.get_current_tab(), 2 | 3) && ui.get_dialog() == 0 {
             ui.invoke_focus_main();
         }
-    }
 }
 
 fn render_combos(app: &Shared) {
@@ -1639,11 +1636,10 @@ fn save_current(app: &Shared) -> bool {
             Some(t)
         }
     };
-    if let Some(t) = trimmed {
-        if let Some(ui) = app.borrow().ui() {
+    if let Some(t) = trimmed
+        && let Some(ui) = app.borrow().ui() {
             ui.set_b_name(ss(t));
         }
-    }
     let conflict = {
         let b = app.borrow();
         let ed = b.editor.as_ref().expect("editor");

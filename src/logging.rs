@@ -67,11 +67,10 @@ fn process_name() -> String {
             return sanitize_tag(trimmed);
         }
     }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(name) = exe.file_name().and_then(|n| n.to_str()) {
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(name) = exe.file_name().and_then(|n| n.to_str()) {
             return sanitize_tag(name);
         }
-    }
     "unknown".to_string()
 }
 
@@ -85,11 +84,10 @@ fn ensure_private_dir(dir: &std::path::Path) {
             .recursive(true)
             .mode(0o700)
             .create(dir);
-        if let Ok(meta) = std::fs::metadata(dir) {
-            if meta.permissions().mode() & 0o077 != 0 {
+        if let Ok(meta) = std::fs::metadata(dir)
+            && meta.permissions().mode() & 0o077 != 0 {
                 let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
             }
-        }
     }
     #[cfg(not(unix))]
     {

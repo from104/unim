@@ -508,8 +508,8 @@ impl InputEngine {
         if !self.sw_push() {
             return;
         }
-        if let Some(prev) = self.sw.last_report {
-            if !prev.keys_since && prev.cursor != cursor {
+        if let Some(prev) = self.sw.last_report
+            && !prev.keys_since && prev.cursor != cursor {
                 // 포커스 직후 SETTLE 안의 이동은 앱이 스스로 옮긴 것(select-on-focus·선택 복원 등)일 수
                 // 있어 클릭 후보로 세지 않는다(기준점만 갱신) — 선택이 남은 채 한자로 풀리는 것을 막는다.
                 let near_focus = self
@@ -519,7 +519,6 @@ impl InputEngine {
                     self.sw.move_at = Some(self.sw.now_ms);
                 }
             }
-        }
         self.sw.last_report = Some(SwReport { cursor, keys_since: false });
     }
 
@@ -560,8 +559,8 @@ impl InputEngine {
             DeferTrigger::Report => now_ms,
         };
         self.sw.now_ms = now;
-        if trigger == DeferTrigger::Report && now < deadline {
-            if let Some(next) = self.sw_peek_defer_deadline() {
+        if trigger == DeferTrigger::Report && now < deadline
+            && let Some(next) = self.sw_peek_defer_deadline() {
                 let cap = self
                     .sw.defer_start
                     .saturating_add(super::types::SURROUNDING_DEFER_TOTAL_MAX_MS);
@@ -580,7 +579,6 @@ impl InputEngine {
                     return None;
                 }
             }
-        }
         Some(self.resume_deferred_hanja(now))
     }
 
@@ -793,8 +791,7 @@ impl InputEngine {
                 self.selection.flag_cause,
                 SelFlagCause::FocusIn | SelFlagCause::FieldFocus
             )
-        {
-            if let Some(at) = self.sw.move_at {
+            && let Some(at) = self.sw.move_at {
                 if self.sw_settle_ok(at) {
                     // R6 — 포커스 원인 플래그만 푼다. 실제 선택 신호로 선 플래그는 원인이 달라 풀리지 않는다.
                     flag_on = false;
@@ -809,7 +806,6 @@ impl InputEngine {
                     };
                 }
             }
-        }
         if self.selection.unknown_once || flag_on {
             return reject("selpossible", 0);
         }

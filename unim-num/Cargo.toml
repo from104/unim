@@ -2,7 +2,7 @@
 name = "unim-num"
 version.workspace = true
 rust-version.workspace = true
-edition = "2021"
+edition = "2024"
 description = "UNIM: 수 형 변환 도우미(포화 변환·정밀도 손실을 한곳에서 밝힌다)"
 license.workspace = true
 repository.workspace = true

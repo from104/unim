@@ -167,11 +167,10 @@ impl DownloadJob {
 
     /// 받기를 멈춘다(프로세스 종료). `.part` 는 남아 다음에 이어 받는다. 곧 `Exited` 가 온다.
     pub fn cancel(&self) {
-        if let Ok(mut g) = self.child.lock() {
-            if let Some(c) = g.as_mut() {
+        if let Ok(mut g) = self.child.lock()
+            && let Some(c) = g.as_mut() {
                 let _ = c.kill();
             }
-        }
     }
 }
 

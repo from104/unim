@@ -439,8 +439,8 @@ fn handle_line(
         }
     };
     // 음성 확장은 pid/seq 가 없을 수도 있어 먼저 머리(v, cmd)만 읽어 분기한다.
-    if let Ok(head) = serde_json::from_str::<WireHead>(text) {
-        if voice_wire::is_voice_cmd(&head.cmd) {
+    if let Ok(head) = serde_json::from_str::<WireHead>(text)
+        && voice_wire::is_voice_cmd(&head.cmd) {
             if head.v != WIRE_VERSION {
                 logln!("pipe: voice version mismatch v={} conn_id={conn_id} — ignored", head.v);
                 return;
@@ -462,7 +462,6 @@ fn handle_line(
             }
             return;
         }
-    }
     let msg: WireMsg = match serde_json::from_str(text) {
         Ok(m) => m,
         Err(e) => {
