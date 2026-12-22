@@ -18,7 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     RegisterClassExW, SetTimer, SetWindowLongPtrW, GWLP_USERDATA, HWND_MESSAGE, WINDOW_EX_STYLE,
     WINDOW_STYLE, WM_TIMER, WNDCLASSEXW,
 };
-use super::{DEFERRED_TIMER_ID, FLUSH_TIMER_ID, WM_UNIM_FLUSH, WM_UNIM_FLUSH2, WM_UNIM_TAIL};
+use super::{DEFERRED_POLL_MS, DEFERRED_TIMER_ID, FLUSH_TIMER_ID, WM_UNIM_FLUSH, WM_UNIM_FLUSH2, WM_UNIM_TAIL};
 
 // ════════════════════════════════════════════════════════════════════════════
 // §11.G 역채널 message-only 창 — 렌더러 클릭 이벤트를 TSF(STA) 스레드로 마샬링.
@@ -138,6 +138,11 @@ impl RevWindow {
         }
     }
 
+    /// 미룬 교체 배치가 있으면 Ctrl 을 뗐는지 보는 타이머를 건다.
+    pub(super) fn arm_deferred_poll(&self) {
+        arm_deferred_timer(self.hwnd);
+    }
+
     /// b1 Phase2 — 보류 중인 flush 타이머를 끈다(race-flush 선점·Drop·포커스 전환).
     pub(super) fn kill_flush_timer(&self) {
         unsafe {
@@ -182,6 +187,15 @@ impl Drop for RevWindow {
     }
 }
 
+/// 미룬 교체 배치가 있으면 폴링 타이머를 건다. 걸지 못하면 보낼 길이 없으므로 버린다.
+fn arm_deferred_timer(hwnd: HWND) {
+    if crate::synth_input::has_deferred_batch()
+        && unsafe { SetTimer(Some(hwnd), DEFERRED_TIMER_ID, DEFERRED_POLL_MS, None) } == 0
+    {
+        crate::synth_input::discard_deferred_batch();
+    }
+}
+
 /// 역채널 message-only 창 프로시저 — `WM_UNIM_REV` 에서 큐를 drain 해 엔진 적용.
 extern "system" fn rev_wnd_proc(
     hwnd: HWND,
@@ -198,7 +212,11 @@ extern "system" fn rev_wnd_proc(
                 return;
             }
             let ctx = &*ptr;
+            // 음성·팝업 확정이 문서를 바꾸면 미뤄 둔 되돌리기의 글자 수가 어긋난다 — 먼저 버린다.
+            crate::synth_input::discard_deferred_batch();
             rev_drain_and_apply(ctx);
+            // Ctrl 을 누른 채 후보를 클릭하면 교체가 새로 미뤄진다.
+            arm_deferred_timer(hwnd);
         });
         return LRESULT(0);
     }

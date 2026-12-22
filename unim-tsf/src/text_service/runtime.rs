@@ -309,11 +309,8 @@ impl UnimTextService_Impl {
 
     /// 미룬 되돌리기가 있으면 Ctrl 을 뗐는지 보는 타이머를 건다.
     pub(super) fn arm_deferred_poll(&self) {
-        if !crate::synth_input::has_deferred_batch() {
-            return;
-        }
         match self.rev_window.lock().unwrap().as_ref() {
-            Some(w) => w.arm_flush_timer(super::DEFERRED_TIMER_ID, super::DEFERRED_POLL_MS),
+            Some(w) => w.arm_deferred_poll(),
             None => crate::synth_input::discard_deferred_batch(),
         }
     }
@@ -882,6 +879,8 @@ impl UnimTextService_Impl {
 
         let is_password = crate::input_scope::context_is_password(context, ecreadonly);
         let purpose = if is_password {
+            // 미뤄 둔 되돌리기가 비밀번호 칸에 들어가지 않게 한다.
+            crate::synth_input::discard_deferred_batch();
             unim::config::ContentPurpose::Password
         } else {
             unim::config::ContentPurpose::Normal

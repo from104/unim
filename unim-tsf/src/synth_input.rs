@@ -45,7 +45,7 @@ use std::time::Instant;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
     GetAsyncKeyState, KEYEVENTF_UNICODE, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_LBUTTON,
-    VK_MBUTTON, VK_PACKET, VK_RBUTTON,
+    VK_MBUTTON, VK_PACKET, VK_RBUTTON, VK_SHIFT,
 };
 
 /// 합성 배치가 보내는 키(BS·Delete·UNICODE=`VK_PACKET`)인지 — echo 식별용.
@@ -278,10 +278,10 @@ enum DeferredStep {
 }
 
 /// 마우스를 누르면 캐럿이 옮겨지므로 버린다. 오래 기다려도 버린다.
-fn deferred_step(ctrl_down: bool, mouse_down: bool, waited_ms: u128) -> DeferredStep {
+fn deferred_step(modifier_down: bool, mouse_down: bool, waited_ms: u128) -> DeferredStep {
     if mouse_down || waited_ms > DEFERRED_MAX_MS {
         DeferredStep::Drop
-    } else if ctrl_down {
+    } else if modifier_down {
         DeferredStep::Wait
     } else {
         DeferredStep::Send
@@ -320,7 +320,9 @@ pub fn poll_deferred_batch() -> bool {
         return false;
     };
     let mouse = key_is_down(VK_LBUTTON) || key_is_down(VK_RBUTTON) || key_is_down(VK_MBUTTON);
-    match deferred_step(key_is_down(VK_CONTROL), mouse, since.elapsed().as_millis()) {
+    // Ctrl+Shift 단축키로 미뤘으면 Shift 도 떼야 Shift+Backspace 로 나가지 않는다.
+    let modifier = key_is_down(VK_CONTROL) || key_is_down(VK_SHIFT);
+    match deferred_step(modifier, mouse, since.elapsed().as_millis()) {
         DeferredStep::Wait => {
             *slot = Some((delete_chars, text, since));
             true
