@@ -91,6 +91,7 @@ preedit 메시지를 풀어내는 `preedit_flush_queued()`(2026-12-15, 3e03748),
 
 - 상류 0.6.0 에도 `PreeditStartReply` 무시가 남아 있어 포크를 유지한다. 서버 쪽 소스는 import 순서만 바뀌었다.
 - 0.6.0 의 변경: edition 2024(MSRV 1.88), `x11rb` 0.14, `xim-parser` 0.3(소스는 0.2.2 와 같음), `xim-ctext` 0.5(디코더 수정, 서버가 쓰는 `utf8_to_compound_text` 는 그대로).
+- `x11rb` 0.14 의 `RustConnection::connect` 는 Linux abstract 소켓을 시도하지 않고 `/tmp/.X11-unix/X<N>` 파일 소켓만 쓴다. 파일 소켓 없이 abstract 소켓만 보이는 컨테이너에서는 `unim-xim` 이 X 서버에 붙지 못한다.
 - `x11rb` 0.13 은 winit 등 다른 의존성이 계속 써서 `Cargo.lock` 에 두 버전이 함께 있다.
 
 ## 현재 상태 (2026-08-07)
@@ -121,8 +122,8 @@ commit 보다 먼저 보내도록 바꿔 고쳤다(`IME_BEHAVIOR.md` §8.1 예�
 `X11rbClient::handle_xim_protocol` 에 `UNIM_XIM_TRACE` 환경변수 게이트 `eprintln!`
 계측을 추가했다(기본 완전 무음, 동작 변경 없음) — 송신 분기(direct-ClientMessage
 vs Property)·opcode·atom·PropMode, XIM_ERROR 전문, PREEDIT_DRAW/FORWARD_EVENT/COMMIT
-의 property 경로 완주 여부를 opcode 별로 구분해 찍는다. 패치 파일은 만들지 않았다
-(동작 불변 로깅이라 PR 대상 델타가 아님). 상류 복귀 시 그대로 버려도 무방.
+의 property 경로 완주 여부를 opcode 별로 구분해 찍는다. 동작 불변 로깅이라 상류에 낼
+델타가 아니며, 상류 복귀 시 그대로 버려도 무방하다.
 
 ## 결정 (2026-08-26, 이슈 C 종결) — CALLBACKS 를 광고하지 않는다
 

@@ -408,7 +408,7 @@
 +}
 +
 +// UNIM trace: 와이어 버퍼 선두 바이트(메이저 opcode)를 XIM 프로토콜 이름으로
-+// 변환한다. 계측 전용 — xim-parser 0.2.2 `Request::read` 의 opcode 표와 동일하게
++// 변환한다. 계측 전용 — xim-parser 0.3.0 `Request::read` 의 opcode 표와 동일하게
 +// 맞춰 두었다(상류 표가 바뀌면 여기도 갱신 필요).
 +fn xim_opcode_name(opcode: u8) -> String {
 +    match opcode {

@@ -29,7 +29,8 @@ LTS 에서 조용히 죽어 있어도 안 된다. 이 문서는 그 두 방향�
 |---|---|---|
 | 우분투 | 현행 LTS 와 다음 LTS | CI 두 잡 — 러너(현행) + 컨테이너(다음) |
 | GNOME Shell | 45 ~ 50 | `metadata.json` 의 `shell-version` + 기능 탐지 |
-| GTK | 3 / 4, 버전 하한 없음 | `pkg-config` 로 잡고 버전을 박지 않음 |
+| GTK (IM 모듈) | 3 / 4, 버전 하한 없음 | `pkg-config` 로 잡고 버전을 박지 않음 |
+| GTK (팝업·트레이) | GTK 4.10, libadwaita 1.4 이상 | `gtk4`·`libadwaita` 크레이트의 버전 기능이 빌드 때 `pkg-config` 로 검사 |
 | Qt | 5 / 6, 버전 하한 없음 | `find_package` 가 찾는 것을 씀 |
 | Rust | 1.95 이상 | 워크스페이스 `rust-version`, 배포 빌드 검사(`debian/rules`·`rpm/unim.spec`) |
 
