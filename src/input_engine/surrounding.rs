@@ -72,6 +72,9 @@ impl InputEngine {
                 self.popup_pending_action = Some(PopupAction::HidePopup);
             }
 
+            // 대기 중인 모아치기 chord 를 지금 끝낸다 — 남겨 두면 idle 타이머가 비밀번호 칸에
+            // 한글을 흘린다. 카테고리가 이미 영문이어도 버퍼는 비워야 한다.
+            self.finalize_chord_buffer();
             // 비밀번호/PIN 진입: 직전 카테고리 저장(최초 1회) + 영문 강제.
             if self.saved_category.is_none() {
                 self.saved_category = Some(self.input_category);
