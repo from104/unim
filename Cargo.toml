@@ -94,10 +94,10 @@ dirs = "5.0"
 embed-resource = "2"
 env_logger = "0.11"
 futures-util = "0.3"
-gtk4 = "0.9"
+gtk4 = { version = "0.11", features = ["v4_10"] }
 i-slint-backend-winit = { version = "=1.19.1", default-features = false }
 ksni = { version = "0.3", default-features = false }
-libadwaita = "0.7"
+libadwaita = "0.9"
 libc = "0.2"
 log = "0.4"
 rust-i18n = "3"

@@ -302,7 +302,7 @@ fn move_x11(_window: &gtk4::Window, _origin: (i32, i32), _scale: i32) {}
 #[cfg(feature = "wayland-backend")]
 fn move_layer(window: &gtk4::Window, origin: (i32, i32), mon: &MonGeom, info: &MonitorInfo) {
     use gtk4_layer_shell::{Edge, LayerShell};
-    window.set_monitor(&mon.gdk);
+    window.set_monitor(Some(&mon.gdk));
     window.set_margin(Edge::Left, origin.0 - info.rect.x);
     window.set_margin(Edge::Top, origin.1 - info.rect.y);
 }

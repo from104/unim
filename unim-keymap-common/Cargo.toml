@@ -18,7 +18,7 @@ dirs.workspace = true
 
 # 옛 GTK4 키보드 위젯 전용(기능 `gtk`). Slint 로 옮긴 앱은 켜지 않는다.
 gtk4 = { workspace = true, optional = true }
-cairo-rs = { version = "0.20", optional = true }
+cairo-rs = { version = "0.22", optional = true }
 
 # Serde
 serde = { workspace = true, features = ["derive"] }

@@ -20,9 +20,8 @@ dirs.workspace = true
 
 # GTK4 + libadwaita
 gtk4.workspace = true
-gdk4-x11 = { version = "0.9", optional = true }
-gdk4-wayland = { version = "0.9", optional = true }
-gtk4-layer-shell = { version = "0.4", optional = true }
+gdk4-x11 = { version = "0.11", optional = true }
+gtk4-layer-shell = { version = "0.9", optional = true }
 libadwaita = { workspace = true, features = ["v1_4"] }
 
 # System tray (StatusNotifierItem)
@@ -30,11 +29,6 @@ ksni = { workspace = true, features = ["blocking", "async-io"] } # zbus5 tokio �
 
 # X11 direct access (override-redirect, outside-click)
 xcb = { version = "1.7", optional = true }
-
-# Wayland direct (input_popup_surface_v2 Phase 5)
-wayland-client = { workspace = true, optional = true }
-wayland-protocols = { version = "0.31", features = ["unstable", "client"], optional = true }
-wayland-protocols-misc = { workspace = true, features = ["client"], optional = true }
 
 # Async runtime for DBus
 tokio = { workspace = true, features = ["rt", "sync"] }
@@ -55,4 +49,4 @@ serde_json.workspace = true
 default = ["x11-backend"]
 # wayland-backend은 시스템에 libgtk4-layer-shell-dev 가 있을 때만 enable (Phase 4).
 x11-backend = ["dep:xcb", "dep:gdk4-x11"]
-wayland-backend = ["dep:wayland-client", "dep:wayland-protocols", "dep:gdk4-wayland", "dep:gtk4-layer-shell"]
+wayland-backend = ["dep:gtk4-layer-shell"]
