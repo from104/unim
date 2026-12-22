@@ -36,7 +36,9 @@ impl UnimTextService {
         // 현재 config 파일의 mtime 초기화
         let config_mtime = Config::default_config_path()
             .and_then(|p| std::fs::metadata(p).ok())
-            .and_then(|m| m.modified().ok());
+            .and_then(|m| m.modified().ok())
+            // 읽지 못해 기본값으로 떴으면 비워 둬, 다음 키에서 다시 읽게 한다.
+            .filter(|_| !config.load_failed);
         let mut engine = InputEngine::new(&config);
         // 상용구 — 목록을 읽어 색인을 만들고 엔진에 능력을 알린다(재생성 때마다 반복).
         let snippet_store = SnippetStore::load_from_default_path();
@@ -589,20 +591,18 @@ impl UnimTextService {
         let Some(path) = Config::default_config_path() else {
             return;
         };
-        let Ok(meta) = std::fs::metadata(&path) else {
+        let read_mtime = || std::fs::metadata(&path).and_then(|m| m.modified()).ok();
+        let new_mtime = read_mtime();
+        // 파일이 없으면 볼 것이 없다. 단, 옛 config.yaml 을 읽지 못해 기본값으로 도는 중이면
+        // 아직 config.json 이 없는 것이 정상이므로 다시 읽어 옮기게 한다.
+        if new_mtime.is_none() && !self.config.lock().unwrap().load_failed {
             return;
-        };
-        let Ok(new_mtime) = meta.modified() else {
-            return;
-        };
+        }
 
         // mtime 변화 여부만 먼저 싸게 확인.
         let config_changed = {
             let stored = self.config_mtime.lock().unwrap();
-            match *stored {
-                Some(prev) => new_mtime != prev,
-                None => true,
-            }
+            stored.is_none() || *stored != new_mtime
         };
 
         // 사용자 자판 폴더 변화 — 최대 1초에 한 번만 stat/read_dir 한다.
@@ -682,7 +682,7 @@ impl UnimTextService {
                         state.update(after_cat == InputCategory::Korean, false);
                     }
             }
-            *self.config_mtime.lock().unwrap() = Some(new_mtime);
+            *self.config_mtime.lock().unwrap() = new_mtime.or_else(read_mtime);
             if let Some(fp) = new_fingerprint {
                 *self.layouts_fingerprint.lock().unwrap() = fp;
             }

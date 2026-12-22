@@ -249,6 +249,7 @@ pub unsafe extern "system" fn ImeProcessKey(
     // 락 순서 registry → config: with_context(registry) 바깥, with_config 안.
     let consume = ime_state::with_context(h_imc, |ctx| {
         ime_state::with_config(|cfg| {
+            ctx.rebuild_after_recovery(cfg);
             // Global 한/영 공유: 소비 판정은 현재 카테고리에 달려 있으므로 다른 프로세스의 변경을 먼저 맞춘다
             // (조합 중·비밀번호 칸이면 건너뛰고, 순번이 그대로면 원자 로드 한 번으로 끝난다).
             input::adopt_shared_mode(ctx, cfg, false);

@@ -47,6 +47,8 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - `unim-cli` printed internal message names instead of text when the system language was neither Korean nor English (including `C.UTF-8`). It now falls back to English.
 - Windows: the file descriptions of the UNIM programs had a garbled dash (`UNIM Korean IME â€” Settings`), which also showed in the installer's "files in use" window.
 - Windows: pressing `Ctrl+Z` right after an automatic typo correction now restores what you typed. Before, Chrome could delete the corrected word together with the text before it (the deletion keys were sent while Ctrl was still held; they are now sent once Ctrl is released), Chrome with word-by-word commit could duplicate the text on the next key, apps such as WPF ran their own undo instead, and undoing a Korean-to-English correction only removed the word. If the text before the caret is no longer the corrected word, `Ctrl+Z` goes to the app untouched
+- Settings could be reset to defaults when the settings file could not be read for a moment (locked by another program, access denied). UNIM now leaves the file alone, runs on defaults without saving them, and picks the settings up again once the file is readable. The same goes for the old `config.yaml` and user dictionaries during the upgrade to JSON, and a damaged settings file is replaced only after it has been backed up.
+- A setting changed elsewhere (CLI, tray menu, shortcut) while the settings app was open was put back by the second save in the app. On Windows, the AutoTypeFix shortcut in apps such as KakaoTalk also put back settings changed after the app had started.
 
 ### Known issues
 

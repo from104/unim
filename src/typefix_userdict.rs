@@ -199,6 +199,22 @@ impl UserDictionary {
         Ok(())
     }
 
+    /// 읽기 전용 상태인데 JSON 이 없을 때 다시 읽어 본다. 풀렸으면 true.
+    ///
+    /// 깨진 파일이 보관(이동)돼 사라졌으면 빈 목록으로 새로 시작한다. 옛 YAML 을 아직 읽지
+    /// 못하는 중이면 그대로 둔다 — 여기서 풀면 빈 JSON 이 저장돼 옛 목록을 영영 옮기지 못한다.
+    fn recover_without_file(&mut self, path: &Path) -> bool {
+        if !self.unreadable {
+            return false;
+        }
+        let fresh = Self::load_from_path(path);
+        if fresh.unreadable {
+            return false;
+        }
+        *self = fresh;
+        true
+    }
+
     /// 파일 변경 시 재로드 (2초 throttle). 외부 편집 또는 CLI/GUI 변경을 반영.
     pub fn reload_if_changed(&mut self) -> bool {
         let now = SystemTime::now();
@@ -213,13 +229,7 @@ impl UserDictionary {
             return false;
         };
         let Some(current) = get_mtime(&path) else {
-            // 깨진 파일이 보관(이동)돼 사라졌다면 새로 시작할 수 있게 푼다.
-            if self.unreadable {
-                *self = Self::default();
-                self.last_checked = Some(now);
-                return true;
-            }
-            return false;
+            return self.recover_without_file(&path);
         };
         let should_reload = match self.last_modified {
             Some(saved) => current > saved,
@@ -498,5 +508,27 @@ mod tests {
         assert!(path.exists());
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(&kept);
+    }
+
+    /// 옛 YAML 을 읽지 못하는 동안에는 저장 금지를 풀지 않고, 읽히면 풀린다.
+    #[test]
+    fn locked_legacy_yaml_keeps_save_blocked() {
+        let dir = std::env::temp_dir().join(format!("unim-typefix-userdict-locked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let yaml = dir.join("typefix-userdict.yaml");
+        std::fs::create_dir_all(&yaml).unwrap(); // 폴더라서 읽기 오류가 난다
+        let json = dir.join("typefix-userdict.json");
+        let mut d = UserDictionary::load_from_path(&json);
+        assert!(d.is_unreadable());
+        assert!(!d.recover_without_file(&json));
+        assert!(d.save_to_path(&json).is_err());
+        assert!(!json.exists());
+
+        std::fs::remove_dir(&yaml).unwrap();
+        std::fs::write(&yaml, "version: 1\n").unwrap();
+        assert!(d.recover_without_file(&json));
+        assert!(!d.is_unreadable());
+        assert!(json.exists(), "옛 파일이 옮겨져야 한다");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

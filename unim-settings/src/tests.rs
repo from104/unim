@@ -473,6 +473,33 @@ fn merge_ui_owned_overwrites_notify() {
     assert!(disk.engine.notify.event_enabled("mode_changed"));
 }
 
+/// 창이 열린 동안 밖에서 바뀐 값은 첫 저장뿐 아니라 그다음 저장에서도 살아남아야 한다.
+#[test]
+fn external_change_survives_second_save() {
+    let mut ui = Config::default();
+    set_config_baseline(&ui);
+    let mut disk = Config::default();
+    disk.engine.toggle_keys = vec!["ExternalCli".to_string()];
+
+    ui.engine.hanja_keys = vec!["First".to_string()];
+    merge_ui_owned(&mut disk, &ui);
+    set_config_baseline(&ui); // persist_config 와 같은 갱신
+
+    ui.engine.hanja_keys = vec!["Second".to_string()];
+    merge_ui_owned(&mut disk, &ui);
+    assert_eq!(disk.engine.hanja_keys, vec!["Second".to_string()]);
+    assert_eq!(disk.engine.toggle_keys, vec!["ExternalCli".to_string()]);
+
+    CONFIG_BASELINE.with(|b| *b.borrow_mut() = None);
+}
+
+/// 설정을 읽지 못한 채 열린 창의 저장은 디스크에 닿기 전에 거부된다.
+#[test]
+fn save_is_refused_when_window_opened_on_fallback() {
+    let cfg = Config { load_failed: true, ..Config::default() };
+    assert!(crate::persist_config(&cfg, "test").is_err());
+}
+
 /// M-07(GAP-config-02) 회귀 가드: baseline 대비 세션 중 안 건드린 UI-소유 필드는
 /// disk(외부 변경, 예: CLI) 값을 보존하고, 실제로 건드린 필드는 ui 값을 확정한다.
 /// 테스트 종료 시 baseline 을 반드시 리셋해 스레드 재사용 시 다른 테스트로
@@ -532,8 +559,8 @@ fn toggle_off_then_on_in_same_session_is_saved() {
         !disk.engine.toggle_announce_beep,
         "1차 저장(끔)은 항상 반영돼야 함"
     );
-    // persist_config 계약: 저장 성공 직후 baseline 을 방금 저장한 값으로 갱신.
-    set_config_baseline(&disk);
+    // persist_config 계약: 저장 성공 직후 baseline 을 방금 저장한 화면 값으로 갱신.
+    set_config_baseline(&ui);
 
     // 2차 저장: 사용자가 다시 켬(=세션 시작값과 동일하게 복귀).
     let mut disk2 = disk.clone(); // 디스크 재로드 시뮬레이션(1차 저장 결과 그대로).

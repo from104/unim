@@ -205,8 +205,10 @@ pub fn read_json<T: serde::de::DeserializeOwned + serde::Serialize>(
     what: &str,
     log: bool,
 ) -> FileRead<T> {
-    if let crate::legacy_yaml::Migration::Unwritable(v) = crate::legacy_yaml::migrate::<T>(path, what) {
-        return FileRead::Parsed(v);
+    match crate::legacy_yaml::migrate::<T>(path, what) {
+        crate::legacy_yaml::Migration::Unwritable(v) => return FileRead::Parsed(v),
+        crate::legacy_yaml::Migration::ReadFailed(_) => return FileRead::Unreadable,
+        _ => {}
     }
     read_json_current(path, what, log)
 }

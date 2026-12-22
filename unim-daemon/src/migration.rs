@@ -115,6 +115,15 @@ pub fn migrate_v2() {
             reason
         );
     }
+    // 읽지 못한 상태의 기본값에 이관하면 저장도 거부된다. 가드를 만들지 않고 다음 기동에 다시 한다.
+    if let ConfigLoadStatus::Unreadable { reason } = &load_status {
+        unim_log!(
+            "DAEMON",
+            "마이그레이션 v2 보류: config.json 을 읽지 못함(사유: {}) — 다음 기동에 재시도",
+            reason
+        );
+        return;
+    }
     let default_config = Config::default();
     let reader = DconfReader;
 

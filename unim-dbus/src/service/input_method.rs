@@ -116,6 +116,10 @@ fn spawn_input_target_watcher(connection: zbus::Connection) {
     });
 }
 
+fn config_unreadable_error() -> zbus::fdo::Error {
+    zbus::fdo::Error::Failed("설정 파일을 읽지 못하는 중입니다 (기존 설정 보호)".to_string())
+}
+
 impl InputMethodService {
     /// 새 서비스 생성
     ///
@@ -140,6 +144,13 @@ impl InputMethodService {
             contexts: ContextRegistry::new(),
             notify_tx: None,
             test_clock: None,
+        }
+    }
+
+    /// 기동 때 설정 파일을 읽지 못했으면 다시 읽어 본다. 이 `Config` 는 mtime 폴링을 타지 않는다.
+    async fn retry_failed_config_load(&self) {
+        if self.config.read().await.load_failed {
+            let _ = self.config.write().await.reload_now();
         }
     }
 
@@ -845,6 +856,7 @@ impl InputMethodService {
 
     /// 설정값 조회
     async fn get_config(&self, key: &str) -> zbus::fdo::Result<String> {
+        self.retry_failed_config_load().await;
         let config = self.config.read().await;
         crate::config_kv::get(&config, key)
     }
@@ -856,8 +868,12 @@ impl InputMethodService {
         key: &str,
         value: &str,
     ) -> zbus::fdo::Result<()> {
+        self.retry_failed_config_load().await;
         {
             let mut config = self.config.write().await;
+            if config.load_failed {
+                return Err(config_unreadable_error());
+            }
             crate::config_kv::set(&mut config, key, value)?;
             // 파일에도 저장
             //
@@ -894,7 +910,12 @@ impl InputMethodService {
     /// `ConfigChangedJson` signal payload와 동일한 직렬화. GNOME extension 등
     /// JS 클라이언트가 시작 시점의 전체 Config를 읽기 위한 메서드.
     async fn get_config_json(&self) -> zbus::fdo::Result<String> {
+        self.retry_failed_config_load().await;
         let config = self.config.read().await;
+        // 기본값을 설정인 것처럼 내주면 호출자가 고쳐서 SetConfigJson 으로 되돌려 보낼 수 있다.
+        if config.load_failed {
+            return Err(config_unreadable_error());
+        }
         let json = serde_json::to_string(&*config)
             .map_err(|e| zbus::fdo::Error::Failed(format!("Config JSON 직렬화 실패: {e}")))?;
         Ok(json)
@@ -982,7 +1003,11 @@ impl InputMethodService {
             }
         }
 
-        // 3. 파일 저장
+        // 3. 파일 저장 — 지금 파일을 읽지 못하면 받은 JSON 도 기본값에서 나왔을 수 있어 거부한다.
+        self.retry_failed_config_load().await;
+        if self.config.read().await.load_failed {
+            return Err(config_unreadable_error());
+        }
         if let Err(e) = new_config.save_to_default_path() {
             unim_log!("DBUS", "[DBus] SetConfigJson save 실패: {}", e);
             return Err(zbus::fdo::Error::Failed(format!(
