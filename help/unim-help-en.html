@@ -271,6 +271,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#troubleshooting--2-broken-only-in-gtk-apps-gnome-text-editor-etc">2. &quot;Broken only in GTK apps (GNOME Text Editor, etc.)&quot;</a></li>
 <li><a href="#troubleshooting--3-broken-only-in-qt-apps-kate-krita">3. &quot;Broken only in Qt apps (Kate, Krita)&quot;</a></li>
 <li><a href="#troubleshooting--4-gnome-extension-not-in-the-menu">4. &quot;GNOME extension not in the menu&quot;</a></li>
+<li><a href="#troubleshooting--4-1-no-tray-icon--kde-xfce-sway-and-other-non-gnome-desktops">4-1. &quot;No tray icon&quot; — KDE, Xfce, sway and other non-GNOME desktops</a></li>
 <li><a href="#troubleshooting--5-hanja-popup-never-appears">5. &quot;Hanja popup never appears&quot;</a></li>
 <li><a href="#troubleshooting--6-special-character-popup-never-appears">6. &quot;Special-character popup never appears&quot;</a></li>
 <li><a href="#troubleshooting--7-hanja-popup-shows-only-9-cells-period-toggle-does-nothing">7. &quot;Hanja popup shows only 9 cells, period toggle does nothing&quot;</a></li>
@@ -1855,12 +1856,27 @@ journalctl --user -u gnome-shell -b | grep -i unim
 <li>Verify Shell version compatibility in <code>metadata.json</code>'s <code>shell-version</code> array.</li>
 </ul>
 <hr />
+<h3 id="troubleshooting--4-1-no-tray-icon--kde-xfce-sway-and-other-non-gnome-desktops">4-1. "No tray icon" — KDE, Xfce, sway and other non-GNOME desktops</h3>
+<p>Outside GNOME, <code>unim-indicator</code> shows a StatusNotifierItem (SNI) tray icon. If the panel starts after the indicator, the icon appears as soon as the panel is up.</p>
+<h4 id="troubleshooting--diagnosis-3">Diagnosis</h4>
+<pre><code class="language-bash">pgrep -a unim-indicator
+busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher \
+  org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems
+</code></pre>
+<h4 id="troubleshooting--fix-3">Fix</h4>
+<ul>
+<li><strong>The indicator is not running</strong>: plain window managers such as sway and i3 do not run <code>/etc/xdg/autostart</code>. Start it from their config (sway: <code>exec unim-indicator</code>). Start it again too if you closed it with "Quit" in its menu.</li>
+<li><strong>It runs, but the list is empty or the service is missing</strong>: the panel does not host SNI items. Trays that only speak XEmbed (i3bar, stalonetray, older tint2) behave this way. Use a panel that hosts SNI, such as waybar's <code>tray</code> module, or run a bridge such as <code>snixembed</code> or <code>xembedsniproxy</code> next to it.</li>
+<li><strong>It is listed but the icon looks wrong</strong>: the tray uses <code>unim-korean-symbolic</code> and <code>unim-english-symbolic</code>. GTK panels and KDE paint them in the theme's text colour; panels that do neither, such as waybar, show them white as before, so on a light bar darken the bar or use a panel that recolours SNI icons. Without the packages, install the icons with <code>sudo make install-icons</code>.</li>
+<li>On GNOME the UNIM GNOME extension (§4) shows the mode in the top bar instead of a tray icon.</li>
+</ul>
+<hr />
 <h3 id="troubleshooting--5-hanja-popup-never-appears">5. "Hanja popup never appears"</h3>
 <blockquote>
 <p><strong>If the emoji popup appears instead of hanja, or only one character changes instead of the word,</strong> it is usually a behavior rule, not a fault. See <a href="#faq--q33-i-pressed-hanja-and-got-the-emoji-popup-instead-of-hanja">FAQ Q33</a> and <a href="#faq--q32-only-one-character-changes-instead-of-the-whole-word">Q32</a> first. If only words you already typed fail to convert in some app, see <a href="#faq--q37-some-apps-cannot-convert-words-i-already-typed">Q37</a>. Continue below only if the popup <strong>never</strong> appears.</p>
 </blockquote>
 <p><strong>🐧 Linux</strong></p>
-<h4 id="troubleshooting--diagnosis-3">Diagnosis</h4>
+<h4 id="troubleshooting--diagnosis-4">Diagnosis</h4>
 <pre><code class="language-bash"># Is the popup renderer alive? (X11/KDE/Xfce — if not, see §16)
 pgrep -a unim-popup
 # On GNOME Wayland, is the extension enabled?
@@ -1870,7 +1886,7 @@ gnome-extensions list --enabled | grep unim
 busctl --user monitor org.atit.unim.InputMethod
 # Then type Korean and press Hanja → ShowHanjaPopup signal should appear
 </code></pre>
-<h4 id="troubleshooting--fix-3">Fix</h4>
+<h4 id="troubleshooting--fix-4">Fix</h4>
 <div class="tablewrap"><table><thead><tr><th>Environment</th><th>Popup renderer (0.3.0+)</th><th>Note</th></tr></thead><tbody>
 <tr><td>GNOME+Wayland</td><td>GNOME extension <code>popup_view.js</code> (St widget)</td><td>Extension receives <code>PopupRender</code> and paints directly</td></tr>
 <tr><td>GNOME X11 / KDE / Xfce / X11 WM</td><td><code>unim-popup-service</code> (GTK4)</td><td>Auto-launched via D-Bus activation</td></tr>
@@ -1894,12 +1910,12 @@ extension). Diagnosis therefore checks whether the renderer process is alive, no
 <hr />
 <h3 id="troubleshooting--7-hanja-popup-shows-only-9-cells-period-toggle-does-nothing">7. "Hanja popup shows only 9 cells, period toggle does nothing"</h3>
 <p><strong>🐧 Linux</strong></p>
-<h4 id="troubleshooting--diagnosis-4">Diagnosis</h4>
+<h4 id="troubleshooting--diagnosis-5">Diagnosis</h4>
 <pre><code class="language-bash">UNIM_DEVELOP=1 systemctl --user restart unim-daemon
 # Open the Hanja popup, hit `.`, then:
 grep -i 'ToggleExpanded\|9x9\|expanded' ~/.unim-errors.log
 </code></pre>
-<h4 id="troubleshooting--fix-4">Fix</h4>
+<h4 id="troubleshooting--fix-5">Fix</h4>
 <ul>
 <li>Old IM modules from 0.1.x may still be installed → <code>make build &amp;&amp; sudo make install</code>.</li>
 <li>Check that your keymap actually emits <code>.</code> for the period key.</li>
@@ -1911,7 +1927,7 @@ grep -i 'ToggleExpanded\|9x9\|expanded' ~/.unim-errors.log
 <p>On <code>unim-frontends/wayland</code> popups (compositors: GNOME mutter, KWin, Sway, etc.) the ◀/▶ buttons render correctly but a mouse left-click on them produces no reaction.</p>
 <h4 id="troubleshooting--cause">Cause</h4>
 <p>Wayland popups are drawn on <code>zwp_input_popup_surface_v2</code>. For pointer events to reach this surface, the compositor must route them into the IM popup. Some compositors (notably some GNOME mutter versions) treat the IM popup as pass-through, so the click falls through to the application below.</p>
-<h4 id="troubleshooting--fix-5">Fix</h4>
+<h4 id="troubleshooting--fix-6">Fix</h4>
 <ul>
 <li><strong>Immediate workaround</strong>: keyboard <code>←</code> / <code>→</code> (or <code>Page Up</code> / <code>Page Down</code>). 100 % equivalent to the mouse buttons.</li>
 <li><strong>GNOME users</strong>: the GNOME Shell extension popup takes over and renders outside mutter, so ◀/▶ clicks work there. If they still fail on GNOME, the extension is probably disabled or missing — check with <code>gnome-extensions list --enabled | grep unim</code>.</li>
@@ -1926,7 +1942,7 @@ grep -i 'ToggleExpanded\|9x9\|expanded' ~/.unim-errors.log
 <p>In XIM (<code>unim-frontends/xim</code>) the emoji popup shows category tabs (smileys, animals, food, …) along the top <em>and</em> ◀/▶ paginate buttons at the bottom. Both react to left-click, which can be confusing.</p>
 <h4 id="troubleshooting--cause--status">Cause / status</h4>
 <p><strong>Working as intended.</strong> The XIM emoji popup has two distinct controls: (1) category tabs along the top (left-click switches category), (2) ◀/▶ in the footer (left-click moves one page within the active category). Both use left-click but they live in different regions.</p>
-<h4 id="troubleshooting--fix-6">Fix</h4>
+<h4 id="troubleshooting--fix-7">Fix</h4>
 <ul>
 <li>Memorize the layout: category tabs on top, page nav on the bottom.</li>
 <li>Or use the keyboard:
@@ -1941,12 +1957,12 @@ grep -i 'ToggleExpanded\|9x9\|expanded' ~/.unim-errors.log
 </blockquote>
 <hr />
 <h3 id="troubleshooting--8-autotypefix-not-firing">8. "AutoTypeFix not firing"</h3>
-<h4 id="troubleshooting--diagnosis-5">Diagnosis</h4>
+<h4 id="troubleshooting--diagnosis-6">Diagnosis</h4>
 <p><strong>🐧 Linux</strong></p>
 <pre><code class="language-bash">unim-cli config show | grep -i typefix         # master/forward/reverse enabled state
 cat ~/.config/unim/typefix-blacklist.yaml | head -50
 </code></pre>
-<h4 id="troubleshooting--fix-7">Fix</h4>
+<h4 id="troubleshooting--fix-8">Fix</h4>
 <ul>
 <li>Master toggle off → flip ON in the GUI.</li>
 <li>Particular word always blacklisted → "Suppressed Words" page, mark as Inactive or remove.</li>
@@ -1967,7 +1983,7 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50
 <blockquote>
 <p><strong>This table is still sparse — reports are wanted.</strong> Which applications report password fields correctly and which do not can only be filled in from real-world use. On Linux and Windows alike there are not enough cases yet, so per-application handling is incomplete. If you find an app where correction fires inside a password field, please report the <strong>app name and version</strong> on <a href="https://github.com/from104/unim/issues">GitHub Issues</a>. That is the only way this table gets filled in.</p>
 </blockquote>
-<h4 id="troubleshooting--fix-8">Fix</h4>
+<h4 id="troubleshooting--fix-9">Fix</h4>
 <ul>
 <li>In undetectable environments, verify <strong>English mode</strong> with the Hangul key before typing your password. In English mode, forward (English→Korean) correction is suppressed by default, so it is effectively safe.</li>
 <li>If a specific app hits this often, temporarily turn AutoTypeFix off with a toggle hotkey (<a href="#user-guide">User Guide</a> 4.4).</li>
@@ -1978,7 +1994,7 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50
 </blockquote>
 <hr />
 <h3 id="troubleshooting--9-autotypefix-corrects-too-aggressively--wrongly">9. "AutoTypeFix corrects too aggressively / wrongly"</h3>
-<h4 id="troubleshooting--fix-9">Fix</h4>
+<h4 id="troubleshooting--fix-10">Fix</h4>
 <p><strong>🐧 Linux</strong></p>
 <div class="tablewrap"><table><thead><tr><th>Case</th><th>Fix</th></tr></thead><tbody>
 <tr><td>One specific word</td><td>BS + Hangul to roll back → next time the same word triggers, it auto-registers as Tentative</td></tr>
@@ -1990,13 +2006,13 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50
 <hr />
 <h3 id="troubleshooting--10-settings-wont-save--changes-dont-take-effect">10. "Settings won't save / changes don't take effect"</h3>
 <p><strong>🐧 Linux</strong></p>
-<h4 id="troubleshooting--diagnosis-6">Diagnosis</h4>
+<h4 id="troubleshooting--diagnosis-7">Diagnosis</h4>
 <pre><code class="language-bash">ls -la ~/.config/unim/
 test -w ~/.config/unim/config.yaml &amp;&amp; echo writable || echo BLOCKED
 unim-cli config show 2&gt;&amp;1 | head -5
 journalctl --user -u unim-daemon -n 50
 </code></pre>
-<h4 id="troubleshooting--fix-10">Fix</h4>
+<h4 id="troubleshooting--fix-11">Fix</h4>
 <ul>
 <li>Permission issue → <code>chmod 644 ~/.config/unim/*.yaml</code>, <code>chmod 755 ~/.config/unim</code>.</li>
 <li>Root-owned files → <code>sudo chown -R $USER:$USER ~/.config/unim</code>.</li>
@@ -2008,16 +2024,16 @@ journalctl --user -u unim-daemon -n 50
 <p>Symptom: after one keystroke, the terminal freezes IME-wise.</p>
 <h4 id="troubleshooting--cause-2">Cause</h4>
 <p>Missing <code>preedit-end</code> signal in GTK3/4 IM (a 0.1.x leftover; resolved in 0.2.0 via the <code>unim_emit_preedit</code> helper).</p>
-<h4 id="troubleshooting--fix-11">Fix</h4>
+<h4 id="troubleshooting--fix-12">Fix</h4>
 <pre><code class="language-bash">unim-cli --version       # 0.2.0+ contains the fix
 </code></pre>
 <p>If 0.1.x, rebuild and reinstall: <code>make build &amp;&amp; sudo make install</code>.</p>
 <hr />
 <h3 id="troubleshooting--12-korean-broken-in-flatpak-apps-telegram-vs-code">12. "Korean broken in Flatpak apps (Telegram, VS Code)"</h3>
-<h4 id="troubleshooting--diagnosis-7">Diagnosis</h4>
+<h4 id="troubleshooting--diagnosis-8">Diagnosis</h4>
 <pre><code class="language-bash">flatpak list --columns=application,environment | grep -E 'GTK_IM|QT_IM'
 </code></pre>
-<h4 id="troubleshooting--fix-12">Fix</h4>
+<h4 id="troubleshooting--fix-13">Fix</h4>
 <p>In a Wayland session (GNOME, KDE, Sway, …) the host's IM env vars leak into the Flatpak sandbox and block input. Auto-handling should clear them.</p>
 <pre><code class="language-bash"># Verify auto-handling worked
 journalctl --user -u unim-daemon | grep -i flatpak
@@ -2045,12 +2061,12 @@ flatpak kill org.telegram.desktop
 <li><strong><code>input-method-v2</code> compositors such as sway and labwc</strong>: moving to another window drops the composing text — the protocol offers no way to commit the composition of a window that lost focus.</li>
 </ul>
 <p>(The UNIM-side bug that dropped composing text on focus changes across Wayland was fixed in 0.5.1.)</p>
-<h4 id="troubleshooting--fix-13">Fix</h4>
+<h4 id="troubleshooting--fix-14">Fix</h4>
 <p>Commit with <code>Space</code> or <code>Enter</code> before switching windows, or on GNOME switch with the mouse.</p>
 <hr />
 <h3 id="troubleshooting--13-korean-broken-in-snap-apps">13. "Korean broken in Snap apps"</h3>
 <p>Snap inherits host env vars but offers no global-override mechanism.</p>
-<h4 id="troubleshooting--fix-14">Fix</h4>
+<h4 id="troubleshooting--fix-15">Fix</h4>
 <p>Conditional export in <code>~/.profile</code>:</p>
 <pre><code class="language-bash">if [ "$XDG_SESSION_TYPE" = "wayland" ] &amp;&amp; echo "$XDG_CURRENT_DESKTOP" | grep -q "GNOME"; then
     export GTK_IM_MODULE=
@@ -2066,11 +2082,11 @@ export XMODIFIERS="@im=unim"
 </code></pre>
 <hr />
 <h3 id="troubleshooting--14-daemon-eats-too-much-memory-rss-500-mb">14. "Daemon eats too much memory (RSS 500 MB+)"</h3>
-<h4 id="troubleshooting--diagnosis-8">Diagnosis</h4>
+<h4 id="troubleshooting--diagnosis-9">Diagnosis</h4>
 <pre><code class="language-bash">grep -E 'VmRSS|VmData|Threads' /proc/$(pidof unim-daemon)/status
 cat /proc/$(pidof unim-daemon)/smaps_rollup | grep -E 'Rss|Anonymous'
 </code></pre>
-<h4 id="troubleshooting--fix-15">Fix</h4>
+<h4 id="troubleshooting--fix-16">Fix</h4>
 <p>UNIM 0.2.0 ships with <code>tikv_jemallocator</code> + <code>MALLOC_ARENA_MAX=2</code> + a 60-second <code>malloc_trim(0)</code> task, which keeps RSS in the low MB. If you still cross 500 MB:</p>
 <pre><code class="language-bash"># Quick recovery
 systemctl --user restart unim-daemon

@@ -104,38 +104,10 @@ export default class UnimExtension extends Extension {
             this._bindAllShortcuts();
 
             // DBus 연결 (IME 모드 무관 — 인디케이터 모드 동기화 공용)
-            // PR #3 부터 emoji 트리거 키바인딩은 제거됨 (engine 이 직접 키 받음).
-            this._dbusIME = new UnimDbusIME();
-            // 대상③ 실측 스위치(HANJA_WORD_SPEC §6.5 (10)) — 연결·FocusIn 전에 주입해 첫 능력 선언부터 반영.
-            this._dbusIME.setSurroundingWordReplace(this._readSurroundingWordReplace());
-            // 데몬 교체(`--replace`)·재시작을 확장이 스스로 따라가게 한다.
-            this._dbusIME.setDaemonLifecycleCallbacks({
-                onReady: () => this._onDaemonReady(),
-                onLost: () => this._onDaemonLost(),
-            });
-            const windowId = this._getActiveWindowId();
-            const connected = this._dbusIME.connect(windowId, (isKorean) => {
-                if (this._indicator) this._indicator._onModeChanged(isKorean);
-            });
-            if (!connected) {
-                unimError('EXTENSION', 'unim-daemon DBus 연결 실패 — 모드 동기화 비활성');
-                // 인스턴스를 버리기 전에 이름 감시를 걷는다 — 안 그러면 주인 없는
-                // 감시가 남아 데몬이 떠도 아무도 받지 못하는 콜백을 부른다.
-                this._dbusIME.destroy();
-                this._dbusIME = null;
-            } else {
-                // 데몬에 프런트엔드 등록
-                try {
-                    this._dbusIME.registerFrontend('gnome-shell');
-                } catch (e) {
-                    console.warn(`[unim] RegisterFrontend 실패: ${e.message}`);
-                }
-                // 알림 브리지 — 구독이 만들어진 뒤에만 gnome-shell-notify 를 등록한다
-                this._enableNotifyBridge();
-            }
+            this._connectDaemon();
 
-            // IME 활성화
-            if (this._settings.get_boolean('enable-ime')) {
+            // IME 활성화 — 기본 켬이지만 Wayland 세션에서만 켠다(X11 은 GTK·XIM 프런트가 맡는다).
+            if (this._imeWanted()) {
                 this._enableIME();
             }
 
@@ -145,9 +117,10 @@ export default class UnimExtension extends Extension {
                 this._dbusIME?.setSurroundingWordReplace(this._readSurroundingWordReplace());
             });
 
+            this._connectSettingChanged('enable-extension', () => this._bindAllShortcuts());
+
             this._connectSettingChanged('enable-ime', () => {
-                const enabled = this._settings.get_boolean('enable-ime');
-                if (enabled) this._enableIME();
+                if (this._imeWanted()) this._enableIME();
                 else this._disableIME();
             });
 
@@ -155,6 +128,55 @@ export default class UnimExtension extends Extension {
         } catch (e) {
             unimError('EXTENSION', `Enable 실패: ${e.message}`);
         }
+    }
+
+    /**
+     * 데몬 D-Bus 세션을 만든다(IME 모드와 무관). 실패하면 인스턴스를 버리고 false.
+     * enable() 과, 처음 연결에 실패한 뒤 데몬이 나타났을 때(`ensureDaemonSession`)가 공유한다.
+     * @returns {boolean}
+     * @private
+     */
+    _connectDaemon() {
+        // PR #3 부터 emoji 트리거 키바인딩은 제거됨 (engine 이 직접 키 받음).
+        this._dbusIME = new UnimDbusIME();
+        // 대상③ 실측 스위치(HANJA_WORD_SPEC §6.5 (10)) — 연결·FocusIn 전에 주입해 첫 능력 선언부터 반영.
+        this._dbusIME.setSurroundingWordReplace(this._readSurroundingWordReplace());
+        // 데몬 교체(`--replace`)·재시작을 확장이 스스로 따라가게 한다.
+        this._dbusIME.setDaemonLifecycleCallbacks({
+            onReady: () => this._onDaemonReady(),
+            onLost: () => this._onDaemonLost(),
+        });
+        const windowId = this._getActiveWindowId();
+        const connected = this._dbusIME.connect(windowId, (isKorean) => {
+            if (this._indicator) this._indicator._onModeChanged(isKorean);
+        });
+        if (!connected) {
+            unimError('EXTENSION', 'unim-daemon DBus 연결 실패 — 모드 동기화 비활성');
+            // 인스턴스를 버리기 전에 이름 감시를 걷는다 — 안 그러면 주인 없는
+            // 감시가 남아 데몬이 떠도 아무도 받지 못하는 콜백을 부른다.
+            this._dbusIME.destroy();
+            this._dbusIME = null;
+        } else {
+            // 데몬에 프런트엔드 등록
+            try {
+                this._dbusIME.registerFrontend('gnome-shell');
+            } catch (e) {
+                console.warn(`[unim] RegisterFrontend 실패: ${e.message}`);
+            }
+            // 알림 브리지 — 구독이 만들어진 뒤에만 gnome-shell-notify 를 등록한다
+            this._enableNotifyBridge();
+        }
+        return this._dbusIME !== null;
+    }
+
+    /**
+     * 처음 데몬 연결에 실패해 `_dbusIME` 가 없는 상태에서 데몬이 나타나면 세션과 IME 경로를
+     * 다시 세운다(인디케이터의 이름 감시가 부른다). 이미 있으면 아무것도 하지 않는다.
+     */
+    ensureDaemonSession() {
+        if (this._dbusIME || !this._settings) return;
+        if (this._connectDaemon() && this._imeWanted())
+            this._enableIME();
     }
 
     disable() {
@@ -212,6 +234,16 @@ export default class UnimExtension extends Extension {
      * 3. KeyHandler 시작
      * 4. 포커스 감시 시작
      */
+    /**
+     * IME 경로를 켤지 판정한다: `enable-ime` 가 켜져 있고 GNOME Wayland 세션일 때만.
+     * 키가 true 여도 X11 에서는 Clutter.InputMethod 를 등록하지 않는다.
+     * @returns {boolean}
+     * @private
+     */
+    _imeWanted() {
+        return this._settings?.get_boolean('enable-ime') === true && isWaylandCompositor();
+    }
+
     _enableIME() {
         if (this._keyHandler) return; // 이미 활성화됨
 
@@ -412,6 +444,8 @@ export default class UnimExtension extends Extension {
             // user app window click 을 stage 에 안 전달해 fire 되지 않아 폐기.)
 
             this._inputMethod.setActive(true);
+            // 인디케이터: 이제 포커스 기반 "입력 대기/입력 중" 표시가 유효하다.
+            this._indicator?.setImeEnabled(true);
             unimLog('EXTENSION', 'IME 활성화 완료');
         } catch (e) {
             unimError('EXTENSION', `IME 활성화 실패: ${e.message}`);
@@ -574,8 +608,11 @@ export default class UnimExtension extends Extension {
         this._replaceTimerIds = [];
         this._pendingReplace = null;
         this._replaceQueue = [];
-        // 인디케이터 비활성
-        if (this._indicator) this._indicator.setInputActive(false);
+        // 인디케이터 비활성 — IME 경로가 없으면 데몬 연결·모드를 그대로 보인다.
+        if (this._indicator) {
+            this._indicator.setImeEnabled(false);
+            this._indicator.setInputActive(false);
+        }
 
         // (이모지 accelerator는 disable()이 정리 — IME 토글 시 유지)
 
@@ -721,6 +758,9 @@ export default class UnimExtension extends Extension {
         }
         // 데몬 재시작으로 등록 목록이 비었다 — 브리지가 켜져 있으면 다시 등록한다
         this._registerNotifyBridge();
+        // 켜 두었어야 할 IME 경로가 (처음 연결 전 등으로) 아직 없으면 지금 세운다.
+        if (!this._inputMethod && this._imeWanted())
+            this._enableIME();
         // IME 를 쓰고 있을 때만 포커스를 되살린다 — 꺼둔 상태에서 포커스를
         // 심으면 데몬이 쓰지도 않을 컨텍스트를 활성으로 본다.
         if (this._inputMethod) {
@@ -922,17 +962,22 @@ export default class UnimExtension extends Extension {
     // 별도 단축키 트리거는 제공하지 않는다.
     // ===========================================
 
+    // 바인딩하지 않는 경우: `enable-extension` 이 꺼져 있으면 셋 다(죽은 키로 남기지 않는다),
+    // X11 세션이면 변환 단축키 둘(변환은 Clutter.InputMethod 경로 전용이라 X11 에서는 할 일이 없고,
+    // 가로채면 앱에 키만 안 간다). 사전 등록 단축키는 IME 없이 데몬만 부르므로 X11 에서도 둔다.
     _bindAllShortcuts() {
         this._unbindAllShortcuts();
-        this._bindShortcut('shortcut-normal', false);
-        this._bindShortcut('shortcut-normal-reverse', true);
+        if (!this._settings?.get_boolean('enable-extension')) return;
+        if (isWaylandCompositor()) {
+            this._bindShortcut('shortcut-normal', false);
+            this._bindShortcut('shortcut-normal-reverse', true);
+        }
         this._bindRegisterUserDictShortcut();
     }
 
+    // 값이 비어 있으면 "사용 안 함"이다. 그래도 바인딩은 걸어 둔다: Mutter 가 빈 accelerator 를
+    // 동작 없음으로 처리하고, 설정이 나중에 채워지면 재시작 없이 바로 살아난다.
     _bindShortcut(settingKey, isReverse) {
-        const shortcut = this._settings.get_strv(settingKey);
-        if (!shortcut || shortcut.length === 0) return;
-
         Main.wm.addKeybinding(
             settingKey,
             this._settings,
@@ -946,8 +991,6 @@ export default class UnimExtension extends Extension {
 
     _bindRegisterUserDictShortcut() {
         const settingKey = 'shortcut-register-userdict';
-        const shortcut = this._settings.get_strv(settingKey);
-        if (!shortcut || shortcut.length === 0) return;
 
         Main.wm.addKeybinding(
             settingKey,
@@ -969,6 +1012,13 @@ export default class UnimExtension extends Extension {
 
     _onShortcutTriggered(isReverse) {
         if (!this._settings.get_boolean('enable-extension')) return;
+        // 변환 결과는 IME 경로(_inputMethod)로만 앱에 넣을 수 있다. 없으면 데몬 호출도 하지 않는다.
+        if (!this._inputMethod) {
+            unimLog('EXTENSION', 'TypeFIX: IME 경로 없음 — 변환하지 않음');
+            Main.notify(_('UNIM TypeFIX'),
+                _('실시간 입력기(IME 모드)가 꺼져 있어 변환할 수 없습니다.'));
+            return;
+        }
         if (this._conversionInProgress) {
             unimLog('EXTENSION', 'TypeFIX: 이미 변환이 진행 중입니다. 무시합니다.');
             return;

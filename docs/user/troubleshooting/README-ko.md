@@ -163,6 +163,27 @@ journalctl --user -u gnome-shell -b | grep -i unim
 - 없으면 `make dev-extension`(소스 빌드) 또는 `unim-gnome` 패키지 설치.
 - 활성화: `gnome-extensions enable unim-gnome@from104.github.io` → Alt+F2 → `r` (X11) 또는 로그아웃/로그인 (Wayland).
 - GNOME Shell 버전 호환: `metadata.json`의 `shell-version` 배열에 현재 버전이 들어 있는지 확인.
+
+---
+
+## 4-1. "트레이 아이콘이 안 보임" — KDE·Xfce·sway 등 GNOME 아닌 데스크톱
+
+GNOME 이 아닌 데스크톱에서는 `unim-indicator` 가 StatusNotifierItem(SNI) 트레이 아이콘을 띄운다. 패널이 인디케이터보다 늦게 떠도 패널이 뜨는 대로 아이콘이 붙는다.
+
+### 진단
+
+```bash
+pgrep -a unim-indicator
+busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher \
+  org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems
+```
+
+### 처방
+
+- **인디케이터가 안 떠 있음**: sway·i3 같은 창 관리자만 쓰는 환경은 `/etc/xdg/autostart` 를 실행하지 않는다. 설정 파일에 직접 넣는다(sway: `exec unim-indicator`). 메뉴의 「종료」로 끈 경우에도 다시 실행해야 한다.
+- **떠 있는데 목록이 비었거나 서비스가 없다고 나옴**: 패널이 SNI 를 받지 않는다. i3bar·stalonetray·옛 tint2 처럼 XEmbed 방식만 받는 트레이가 그렇다. waybar 의 `tray` 모듈처럼 SNI 를 받는 패널로 바꾸거나, `snixembed`·`xembedsniproxy` 같은 중계 프로그램을 함께 띄운다.
+- **목록에는 있는데 아이콘이 이상함**: 트레이 아이콘은 `unim-korean-symbolic`·`unim-english-symbolic` 이다. GTK 패널과 KDE 는 테마 글자색으로 칠하고, waybar 처럼 둘 다 못 하는 패널에서는 예전처럼 흰색으로 보이므로, 밝은 막대라면 막대 색을 어둡게 하거나 SNI 아이콘을 다시 칠하는 패널을 쓴다. 패키지로 깔지 않았다면 `sudo make install-icons` 로 아이콘을 넣는다.
+- GNOME 은 트레이 대신 UNIM GNOME 확장(§4)이 상단 막대에 표시한다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->

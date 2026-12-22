@@ -21,7 +21,7 @@ use crate::corpus::{self, CorpusEntry, CorpusKind, UserCorpus, USER_CORPUS_MAX_B
 use crate::keyboard::Keyboard;
 use crate::logic::*;
 use crate::practice_engine::{target_char_marks, CharMark, PracticeSession};
-use crate::{AppWindow, CharCell, CorpusItem, KeyCell, LineData};
+use crate::{AppWindow, CharCell, CorpusItem, KeyCell, LineData, RenameCheck};
 
 /// 키 반짝임 유지 시간.
 const FLASH_MS: u64 = 150;
@@ -196,7 +196,16 @@ fn wire_callbacks(ui: &AppWindow, ctrl: &Rc<Ctrl>) {
     on!(on_request_delete, |c| c.request_delete(None));
     on!(on_request_rename_at, |c, idx| c.request_rename(Some(idx.max(0) as usize)));
     on!(on_request_delete_at, |c, idx| c.request_delete(Some(idx.max(0) as usize)));
-    on!(on_confirm_rename, |c, name| c.confirm_rename(name.as_str()));
+    on!(on_confirm_rename, |c, text, preedit, cursor| {
+        c.confirm_rename(&compose_with_preedit(text.as_str(), preedit.as_str(), cursor))
+    });
+    {
+        let w = w.clone();
+        ui.on_check_rename(move |text, preedit, cursor| match w.upgrade() {
+            Some(c) => c.rename_check(&compose_with_preedit(text.as_str(), preedit.as_str(), cursor)),
+            None => RenameCheck { ok: true, kind: 0, msg: SharedString::new() },
+        });
+    }
     on!(on_confirm_delete, |c| c.confirm_delete());
     on!(on_input_edited, |c| {
         if c.practice_active() {
@@ -244,6 +253,10 @@ impl Ctrl {
                 WindowEvent::Ime(_) | WindowEvent::KeyboardInput { .. } => eprintln!("[tp] {ev:?}"),
                 _ => {}
             }
+        }
+        // 마우스를 누르면 지문 목록이 닫혔을 수 있다(바깥 클릭) — 가리킨 줄 기억을 거둔다.
+        if matches!(ev, WindowEvent::MouseInput { state: ElementState::Pressed, .. }) {
+            ui.invoke_corpus_pointer_down();
         }
         match ev {
             WindowEvent::ModifiersChanged(m) => {
@@ -346,7 +359,8 @@ impl Ctrl {
                 true
             }
             (false, false, K::Named(NamedKey::F2)) => {
-                self.request_rename(None);
+                // 지문 목록에서 키보드로 가리킨 사용자 지문이 있으면 그 지문, 없으면 지금 지문.
+                self.request_rename(usize::try_from(ui.invoke_highlighted_user_corpus()).ok());
                 true
             }
             (false, false, K::Named(NamedKey::F4)) => {
@@ -390,7 +404,7 @@ impl Ctrl {
                 true
             }
             (true, true, K::Named(NamedKey::Delete)) => {
-                self.request_delete(None);
+                self.request_delete(usize::try_from(ui.invoke_highlighted_user_corpus()).ok());
                 true
             }
             (false, false, K::Named(NamedKey::Tab)) if self.practice_active() && ui.get_input_focused() => {
@@ -619,6 +633,12 @@ impl Ctrl {
         for (i, cell) in heat_kb.cells.iter().enumerate() {
             self.heat_keys.set_row_data(i, cell.clone());
         }
+        let (worst_key, worst_count) = match heat_kb.worst_key(&sess.key_stats) {
+            Some((key, n)) => (key, rust_i18n::t!("result_worst_count", n = n).to_string()),
+            None => (String::new(), String::new()),
+        };
+        ui.set_kc_worst_key(worst_key.into());
+        ui.set_kc_worst_count(worst_count.into());
         ui.set_big_wpm(wpm.into());
         ui.set_big_cpm(cpm.into());
         ui.set_big_acc(acc.into());
@@ -636,11 +656,14 @@ impl Ctrl {
         self.paint_lines();
         ui.set_has_result(true);
         ui.set_view(1);
-        self.toast(&rust_i18n::t!(
-            "toast_practice_done",
-            wpm = format!("{:.0}", stats.wpm()),
-            acc = format!("{:.0}", stats.accuracy())
-        ));
+        self.toast_done(
+            &rust_i18n::t!("toast_done_title"),
+            &rust_i18n::t!(
+                "toast_done_detail",
+                wpm = format!("{:.0}", stats.wpm()),
+                acc = format!("{:.0}", stats.accuracy())
+            ),
+        );
     }
 
     /// 지금 줄만 다시 칠한다(타자 한 번마다).
@@ -737,6 +760,8 @@ impl Ctrl {
             AppWindow::set_kc_errors,
             AppWindow::set_kc_bs,
             AppWindow::set_kc_time,
+            AppWindow::set_kc_worst_key,
+            AppWindow::set_kc_worst_count,
         ] {
             set(&ui, SharedString::new());
         }
@@ -811,7 +836,7 @@ impl Ctrl {
                         c.reload_layout();
                     }
                     if let Some(name) = notice {
-                        c.toast(&rust_i18n::t!("toast_layout_fallback", name = name));
+                        c.toast_error(&rust_i18n::t!("toast_layout_fallback", name = name));
                     }
                 });
             })
@@ -872,6 +897,7 @@ impl Ctrl {
             .iter()
             .map(|e| CorpusItem {
                 label: e.display_label().into(),
+                meta: corpus_meta(corpus_line_count(e)).into(),
                 user: matches!(e, CorpusEntry::User(_)),
             })
             .collect();
@@ -905,7 +931,7 @@ impl Ctrl {
         if let Some(ui) = self.ui() {
             ui.set_selected_corpus(prev as i32);
         }
-        self.toast(&rust_i18n::t!("toast_corpus_empty", name = label));
+        self.toast_error(&rust_i18n::t!("toast_corpus_empty", name = label));
     }
 
     fn selected_user_corpus(&self) -> Option<UserCorpus> {
@@ -924,7 +950,7 @@ impl Ctrl {
                 self.start_session();
             }
             Err(msg) => {
-                self.toast(&rust_i18n::t!("toast_corpus_import_failed", reason = msg));
+                self.toast_error(&rust_i18n::t!("toast_corpus_import_failed", reason = msg));
             }
         }
     }
@@ -952,7 +978,7 @@ impl Ctrl {
             Ok(Some(v)) => v,
             Ok(None) => return,
             Err(e) => {
-                self.toast(&rust_i18n::t!("toast_corpus_import_failed", reason = e));
+                self.toast_error(&rust_i18n::t!("toast_corpus_import_failed", reason = e));
                 return;
             }
         };
@@ -968,7 +994,7 @@ impl Ctrl {
         let text = ui.invoke_read_clipboard().to_string();
         ui.invoke_clear_clipboard_buffer();
         if text.trim().is_empty() {
-            self.toast(&rust_i18n::t!(
+            self.toast_error(&rust_i18n::t!(
                 "toast_corpus_import_failed",
                 reason = rust_i18n::t!("reason_clipboard_empty", limit = USER_CORPUS_MAX_BYTES)
             ));
@@ -997,10 +1023,26 @@ impl Ctrl {
         }
     }
 
+    /// 이름 변경 입력 판정 — 저장 때 쓰는 규칙(`corpus::check_rename`)과 같은 기준.
+    fn rename_check(&self, typed: &str) -> RenameCheck {
+        let Some(old) = self.pending_target.borrow().clone() else {
+            return RenameCheck { ok: true, kind: 0, msg: SharedString::new() };
+        };
+        let (ok, kind, key, name) = rename_check_view(&corpus::check_rename(&old, typed), typed);
+        let msg = if key.is_empty() {
+            String::new()
+        } else {
+            rust_i18n::t!(key, name = name).to_string()
+        };
+        RenameCheck { ok, kind, msg: msg.into() }
+    }
+
     fn confirm_rename(self: &Rc<Self>, new_name: &str) {
         let Some(old) = self.pending_target.borrow_mut().take() else { return };
         let was_selected = self.selected_user_corpus().is_some_and(|u| u.name == old.name);
         match corpus::rename_user_corpus(&old, new_name) {
+            // 이름이 그대로면 바꿀 것이 없다(안내 토스트도 띄우지 않는다).
+            Ok(renamed) if renamed.name == old.name => {}
             Ok(renamed) => {
                 // 지금 지문이 아니면 선택을 그대로 둔다.
                 if was_selected {
@@ -1014,14 +1056,17 @@ impl Ctrl {
                     new = renamed.name.clone()
                 ));
             }
-            Err(msg) => self.toast(&rust_i18n::t!("toast_corpus_rename_failed", reason = msg)),
+            Err(msg) => self.toast_error(&rust_i18n::t!("toast_corpus_rename_failed", reason = msg)),
         }
     }
 
     fn request_delete(&self, at: Option<usize>) {
         let Some(ui) = self.ui() else { return };
         if let Some(u) = self.user_corpus_at(at) {
-            ui.set_delete_body(rust_i18n::t!("dialog_delete_body", name = u.name.clone()).to_string().into());
+            ui.set_delete_name(u.name.clone().into());
+            ui.set_delete_meta(
+                delete_meta(corpus_line_count(&CorpusEntry::User(u.clone()))).into(),
+            );
             *self.pending_target.borrow_mut() = Some(u);
             ui.set_delete_open(true);
         }
@@ -1040,7 +1085,7 @@ impl Ctrl {
                 }
                 self.toast(&rust_i18n::t!("toast_corpus_deleted", name = target.name.clone()));
             }
-            Err(msg) => self.toast(&rust_i18n::t!("toast_corpus_delete_failed", reason = msg)),
+            Err(msg) => self.toast_error(&rust_i18n::t!("toast_corpus_delete_failed", reason = msg)),
         }
     }
 
@@ -1064,16 +1109,65 @@ impl Ctrl {
 
     // ── 토스트 ──────────────────────────────────────────────────────────
 
+    /// 일반 토스트.
     fn toast(&self, msg: &str) {
+        self.show_toast(0, "", msg);
+    }
+
+    /// 오류·실패 토스트(빨간 경고 원).
+    fn toast_error(&self, msg: &str) {
+        self.show_toast(2, "", msg);
+    }
+
+    /// 완료 토스트: 초록 체크 원 + 굵은 제목 + 보조 문구.
+    fn toast_done(&self, title: &str, detail: &str) {
+        self.show_toast(1, title, detail);
+    }
+
+    fn show_toast(&self, kind: i32, title: &str, msg: &str) {
         let Some(ui) = self.ui() else { return };
+        ui.set_toast_kind(kind);
+        ui.set_toast_title(title.into());
         ui.set_toast(msg.into());
         let w = ui.as_weak();
         self.toast_timer.start(TimerMode::SingleShot, Duration::from_millis(TOAST_MS), move || {
             if let Some(ui) = w.upgrade() {
                 ui.set_toast(SharedString::new());
+                ui.set_toast_title(SharedString::new());
+                ui.set_toast_kind(0);
             }
         });
     }
+}
+
+/// 줄 수 표시(1줄은 단수형 문구).
+fn corpus_meta(n: usize) -> String {
+    if n == 1 {
+        rust_i18n::t!("corpus_meta_line_one").to_string()
+    } else {
+        rust_i18n::t!("corpus_meta_lines", n = n).to_string()
+    }
+}
+
+fn delete_meta(n: usize) -> String {
+    if n == 1 {
+        rust_i18n::t!("dialog_delete_meta_one").to_string()
+    } else {
+        rust_i18n::t!("dialog_delete_meta", n = n).to_string()
+    }
+}
+
+/// 지문의 연습 줄 수. 연습을 시작할 때 줄을 나누는 방식과 같다(`start_session`).
+/// 너무 큰 파일·일반 파일이 아닌 것은 목록을 그릴 때마다 읽지 않도록 0 으로 둔다.
+fn corpus_line_count(entry: &CorpusEntry) -> usize {
+    // 읽기 상한을 넘거나 일반 파일이 아닌 사용자 파일은 `text()` 가 빈 글로 돌려준다.
+    entry
+        .text()
+        .split('\n')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|l| split_long_line(l, MAX_CHARS_PER_LINE).len())
+        .sum()
 }
 
 /// 목표 줄 하나의 그림 자료(글자별 표식·상태·글 폭).
@@ -1089,6 +1183,11 @@ fn line_row(st: &State, i: usize) -> Option<LineData> {
     } else {
         (0, text.chars().map(|_| CharMark::Pending).collect())
     };
+    let cursor = if state == 1 {
+        cursor_index(&marks, sess.last_input().ends_with(char::is_whitespace))
+    } else {
+        -1
+    };
     let chars: Vec<CharCell> = text
         .chars()
         .zip(marks)
@@ -1101,7 +1200,23 @@ fn line_row(st: &State, i: usize) -> Option<LineData> {
             },
         })
         .collect();
-    Some(LineData { chars: ModelRc::new(VecModel::from(chars)), state, em: text_em_width(text) })
+    Some(LineData { chars: ModelRc::new(VecModel::from(chars)), state, em: text_em_width(text), cursor })
+}
+
+/// 지금 칠 자리(세로 커서가 놓일 글자 번호) — 마지막으로 판정된 글자의 바로 뒤.
+/// 아직 친 글자가 없으면 0, 줄을 다 쳤으면 글자 수(줄 끝).
+/// 입력이 공백으로 끝났으면(`typed_space`) 판정에서 빠지는 공백 칸을 넘어 다음 글자 앞에 놓는다.
+fn cursor_index(marks: &[CharMark], typed_space: bool) -> i32 {
+    let mut at = marks
+        .iter()
+        .rposition(|m| matches!(m, CharMark::Correct | CharMark::Wrong))
+        .map_or(0, |i| i + 1);
+    if typed_space {
+        while marks.get(at) == Some(&CharMark::Space) {
+            at += 1;
+        }
+    }
+    at as i32
 }
 
 /// 글 폭을 글자 크기(em) 단위로 어림한다 — 한글·한자 등 넓은 글자는 1, 나머지는 0.62.
@@ -1132,8 +1247,52 @@ fn debug_events() -> bool {
     ON.with(|v| *v)
 }
 
+/// 조합 중인 글(`preedit`)을 입력칸의 커서 자리(`cursor`, 바이트)에 끼워 넣는다.
+/// 칸 중간에서 한글을 쳐도 화면에 보이는 이름과 같은 글로 판정·저장하게 한다.
+fn compose_with_preedit(text: &str, preedit: &str, cursor: i32) -> String {
+    let mut at = usize::try_from(cursor).unwrap_or(0).min(text.len());
+    while !text.is_char_boundary(at) {
+        at -= 1;
+    }
+    format!("{}{}{}", &text[..at], preedit, &text[at..])
+}
+
+/// 이름 변경 판정을 화면용 (저장 가능, 종류, 문구 키, 문구에 넣을 이름)으로 바꾼다.
+/// 종류: 0 중립, 1 사용 가능, 2 알림(이름이 달라져 저장됨), 3 저장 불가.
+fn rename_check_view(c: &corpus::NameCheck, typed: &str) -> (bool, i32, &'static str, String) {
+    use corpus::NameCheck as N;
+    let (kind, key, name) = match c {
+        N::Empty => (3, "rename_check_empty", String::new()),
+        N::Invalid => (3, "rename_check_invalid", String::new()),
+        N::Duplicate(n) => (3, "rename_check_duplicate", n.clone()),
+        N::Unchanged => (0, "rename_check_unchanged", String::new()),
+        N::Ok(n) if n == typed => (1, "rename_check_ok", String::new()),
+        N::Ok(n) => (2, "rename_check_saved_as", n.clone()),
+    };
+    (c.can_save(), kind, key, name)
+}
+
+/// 줄별 WPM 요약에 쓸 (줄 번호, 정수 WPM) 목록. 너무 길어지지 않게 앞 30줄까지.
+fn line_wpm_items(data: &[f64]) -> Vec<(usize, u32)> {
+    data.iter()
+        .take(30)
+        .enumerate()
+        .map(|(i, w)| (i + 1, if w.is_finite() && *w > 0.0 { w.round() as u32 } else { 0 }))
+        .collect()
+}
+
+/// 결과 화면 "줄별 WPM" 카드 오른쪽 요약(예: "1줄 12 · 2줄 11 · 3줄 10").
+fn line_wpm_summary(data: &[f64]) -> String {
+    line_wpm_items(data)
+        .into_iter()
+        .map(|(n, w)| rust_i18n::t!("result_line_wpm_item", n = n, wpm = w).to_string())
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
 /// 줄별 WPM 꺾은선 — 1000×100 좌표계의 SVG 경로로 넘긴다.
 fn set_sparkline(ui: &AppWindow, data: &[f64]) {
+    ui.set_line_wpm_summary(line_wpm_summary(data).into());
     match sparkline_paths(data) {
         Some((fill, line, dx, dy)) => {
             ui.set_spark_fill(fill.into());
@@ -1250,5 +1409,75 @@ mod tests {
         assert!(fill.ends_with('Z'));
         assert!((x - 0.994).abs() < 1e-3);
         assert!((y - 0.06).abs() < 1e-3);
+    }
+
+    #[test]
+    fn cursor_sits_after_last_judged_char() {
+        use CharMark::{Correct as C, Pending as P, Space as S, Wrong as W};
+        assert_eq!(cursor_index(&[P, P, S, P], false), 0, "아직 친 글자 없음");
+        assert_eq!(cursor_index(&[C, C, P, S, P], false), 2);
+        assert_eq!(cursor_index(&[C, W, S, P], false), 2, "공백을 아직 안 쳤으면 공백 자리에 놓인다");
+        assert_eq!(cursor_index(&[C, W, S, P], true), 3, "공백을 쳤으면 다음 글자 앞");
+        assert_eq!(cursor_index(&[C, W, S, C], false), 4, "줄 끝");
+        assert_eq!(cursor_index(&[], false), 0);
+    }
+
+    #[test]
+    fn cursor_follows_real_marks_past_typed_space() {
+        let target = "하늘이 푸르고";
+        let marks = target_char_marks(target, "하늘이 ", false);
+        assert_eq!(cursor_index(&marks, true), 4, "공백 뒤 '푸' 앞");
+        let marks = target_char_marks(target, "하늘이", false);
+        assert_eq!(cursor_index(&marks, false), 3, "공백 자리");
+    }
+
+    #[test]
+    fn preedit_is_inserted_at_cursor() {
+        assert_eq!(compose_with_preedit("연습문", "ㄱ", "연".len() as i32), "연ㄱ습문");
+        assert_eq!(compose_with_preedit("abc", "ㅎ", 99), "abcㅎ");
+        assert_eq!(compose_with_preedit("abc", "", -1), "abc");
+        // 글자 경계가 아닌 바이트 자리는 앞쪽 경계로 맞춘다.
+        assert_eq!(compose_with_preedit("한글", "x", 4), "한x글");
+    }
+
+    #[test]
+    fn oversize_or_non_file_corpus_has_zero_lines() {
+        let dir = std::env::temp_dir().join(format!("unim-tp-lines-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let big = dir.join("big.txt");
+        std::fs::write(&big, "가나다\n".repeat(30_000)).unwrap();
+        let sub = dir.join("sub.txt");
+        std::fs::create_dir_all(&sub).unwrap();
+        let ok = dir.join("ok.txt");
+        std::fs::write(&ok, "가나다\n라마바\n").unwrap();
+        let mk = |p: &std::path::PathBuf| CorpusEntry::User(UserCorpus { name: "t".into(), path: p.clone() });
+        assert_eq!(corpus_line_count(&mk(&big)), 0);
+        assert_eq!(corpus_line_count(&mk(&sub)), 0);
+        assert_eq!(corpus_line_count(&mk(&ok)), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rename_check_view_maps_every_case() {
+        use corpus::NameCheck as N;
+        assert_eq!(rename_check_view(&N::Empty, ""), (false, 3, "rename_check_empty", String::new()));
+        assert_eq!(rename_check_view(&N::Invalid, "!!"), (false, 3, "rename_check_invalid", String::new()));
+        assert_eq!(
+            rename_check_view(&N::Duplicate("a".into()), "a"),
+            (false, 3, "rename_check_duplicate", "a".to_string())
+        );
+        assert_eq!(rename_check_view(&N::Unchanged, "x"), (true, 0, "rename_check_unchanged", String::new()));
+        assert_eq!(rename_check_view(&N::Ok("a_b".into()), "a_b"), (true, 1, "rename_check_ok", String::new()));
+        assert_eq!(
+            rename_check_view(&N::Ok("a_b".into()), "a b"),
+            (true, 2, "rename_check_saved_as", "a_b".to_string())
+        );
+    }
+
+    #[test]
+    fn line_wpm_items_rounds_and_caps() {
+        assert!(line_wpm_items(&[]).is_empty());
+        assert_eq!(line_wpm_items(&[12.4, 10.6, f64::NAN, -3.0]), vec![(1, 12), (2, 11), (3, 0), (4, 0)]);
+        assert_eq!(line_wpm_items(&vec![50.0; 40]).len(), 30);
     }
 }

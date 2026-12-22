@@ -15,13 +15,13 @@
     <key type="b" name="enable-extension">
       <default>true</default>
       <summary>Enable Extension</summary>
-      <description>Whether to enable the entire UNIM extension</description>
+      <description>Whether the conversion shortcuts (shortcut-normal, shortcut-normal-reverse, shortcut-register-userdict) are active. Not shown in preferences. It does not disable the rest of the extension.</description>
     </key>
 
     <key type="b" name="show-notification">
       <default>true</default>
       <summary>Show Notification</summary>
-      <description>Whether to show a notification when text is converted (Main.notify)</description>
+      <description>Whether to show a notification with the result of the conversion shortcuts and of the dictionary registration shortcut (Main.notify). Notifications from automatic correction are controlled by the UNIM settings app.</description>
     </key>
 
     <!-- DEPRECATED: show-panel-indicator is preserved for dconf compatibility.
@@ -56,9 +56,9 @@
     </key>
 
     <key type="b" name="enable-ime">
-      <default>false</default>
+      <default>true</default>
       <summary>Enable IME Mode</summary>
-      <description>Enable real-time Korean input method (Clutter.InputMethod, Wayland only)</description>
+      <description>Enable real-time Korean input method (Clutter.InputMethod). Default on. Applied only in a GNOME Wayland session: on X11 the key is ignored and the GTK, Qt and XIM front ends handle input. A value already stored by the user is kept.</description>
     </key>
 
     <!-- 대상③ 스위치 — prefs UI 에 노출하지 않는다. GUI·CLI(config.yaml) 설정 동기 대상이 아닌
@@ -76,13 +76,13 @@
     <key type="as" name="shortcut-normal">
       <default>['&lt;Super&gt;k']</default>
       <summary>Normal Conversion</summary>
-      <description>Convert English to Korean and paste</description>
+      <description>Convert the selected text between English and Korean (direction auto). Empty value disables the shortcut.</description>
     </key>
 
     <key type="as" name="shortcut-normal-reverse">
       <default>['&lt;Shift&gt;&lt;Super&gt;k']</default>
       <summary>Reverse Conversion</summary>
-      <description>Convert Korean to English and paste</description>
+      <description>Convert the selected Korean text to English. Empty value disables the shortcut.</description>
     </key>
 
     <key type="as" name="shortcut-register-userdict">

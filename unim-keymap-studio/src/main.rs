@@ -2,6 +2,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod app;
+mod change_text;
 mod helpers;
 mod keyboard;
 mod logic;
@@ -120,6 +121,12 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
     {
         ui.set_ui_font_family("Segoe UI".into());
         ui.set_mono_font_family("Consolas".into());
+    }
+
+    // 개발용: 디버그 빌드에서만 UNIM_STUDIO_SCHEME=dark|light 로 다크·라이트를 고정한다(스크린샷 비교용).
+    #[cfg(debug_assertions)]
+    if let Ok(v) = std::env::var("UNIM_STUDIO_SCHEME") {
+        ui.global::<Theme>().set_dark(v == "dark");
     }
 
     // 첫 컴포넌트 생성 뒤에 골라야 한다. 빈 문자열은 원문(한국어).
