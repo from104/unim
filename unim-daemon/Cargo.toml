@@ -16,7 +16,6 @@ unim = { path = ".." }
 unim-dbus = { path = "../unim-dbus" }
 log.workspace = true
 env_logger.workspace = true
-daemonize = "0.5"
 dirs.workspace = true
 which = "6.0"
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "time"] }

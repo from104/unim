@@ -560,7 +560,7 @@ async fn subscribe_popup_signals(
     context_path: &str,
     popup_tx: std_mpsc::Sender<PopupEvent>,
 ) {
-    use zbus::export::futures_util::StreamExt;
+    use futures_util::StreamExt;
 
     let proxy = match build_ctx_proxy(connection, context_path).await {
         Ok(p) => p,

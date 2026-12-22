@@ -288,7 +288,7 @@ pub fn spawn_state_watcher(connection: zbus::Connection) {
     });
 }
 
-/// `State` 한 번 읽기 — **반드시 시간 제한**. zbus 4 는 메서드 호출 제한이 없고, 이 태스크가
+/// `State` 한 번 읽기 — **반드시 시간 제한**. zbus 는 기본으로 메서드 호출 제한이 없고, 이 태스크가
 /// 응답을 기다리는 동안 구독 대기열이 차면 소켓 읽기가 멈춰 데몬 연결 전체(키 처리 포함)가
 /// 교착할 수 있다.
 async fn read_state(proxy: &zbus::Proxy<'_>) -> Option<String> {

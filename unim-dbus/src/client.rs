@@ -10,7 +10,7 @@ use zbus::{proxy, Connection, Result};
     default_service = "org.atit.unim.InputMethod",
     default_path = "/org/atit/unim/InputMethod"
 )]
-trait InputMethod {
+pub trait InputMethod {
     /// 새 입력 컨텍스트 생성 (`window_id`: 창 식별자, 빈 문자열이면 `client_name` 사용)
     fn create_input_context(&self, client_name: &str, window_id: &str) -> Result<String>;
 
@@ -113,7 +113,7 @@ trait InputMethod {
     interface = "org.atit.unim.InputContext",
     default_service = "org.atit.unim.InputMethod"
 )]
-trait InputContext {
+pub trait InputContext {
     /// 키 이벤트 처리 - 반환: (consumed, preedit, commit)
     fn process_key_event(
         &self,

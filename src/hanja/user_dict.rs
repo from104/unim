@@ -432,7 +432,7 @@ impl HanjaUserDict {
     ///
     /// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
     pub fn quarantine(path: &Path) -> std::io::Result<PathBuf> {
-        let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
+        let stamp = jiff::Zoned::now().strftime("%Y%m%d-%H%M%S").to_string();
         let make = |suffix: &str| -> PathBuf {
             let mut s: OsString = path.as_os_str().to_owned();
             s.push(format!(".broken-{stamp}{suffix}"));

@@ -27,7 +27,7 @@ gtk4-layer-shell = { version = "0.4", optional = true }
 libadwaita = { workspace = true, features = ["v1_4"] }
 
 # System tray (StatusNotifierItem)
-ksni = { workspace = true, features = ["blocking", "async-io"] } # zbus5 tokio 금지 — unim-gui-common Cargo.toml 참조
+ksni = { workspace = true, features = ["blocking", "async-io"] }
 
 # X11 direct access (override-redirect, outside-click)
 xcb = { version = "1.7", optional = true }

@@ -1,7 +1,7 @@
 //! 외부 입력원 커밋(`org.atit.unim.InputMethod.CommitExternalText`) p2p 시험.
 //!
 //! 음성 입력(unim-voice)이 받아쓴 글을 마지막 활성 입력 컨텍스트로 보내는 경로다.
-//! 하네스는 `surrounding_word.rs` 와 같다(`ObjectServerReady` — zbus 4.4 등록 경합 회피,
+//! 하네스는 `surrounding_word.rs` 와 같다(`ObjectServerReady` — zbus 등록 경합 회피,
 //! HOME·XDG 임시 디렉터리 격리). 클라이언트 `MessageStream` 으로 시그널을 수집한다.
 //!
 //! 확인하는 것:

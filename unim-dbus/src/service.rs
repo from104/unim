@@ -7,12 +7,17 @@
 //! `InputEngine`은 `Send + Sync`를 구현하지 않으므로 (`HangulComposer` trait object),
 //! 엔진은 별도의 전용 스레드에서 실행하고 채널을 통해 통신합니다.
 
+// zbus `#[interface]` 가 시그널마다 만드는 함수·트레이트의 인자 수는 D-Bus 시그니처가 정한다.
+// 트레이트는 impl 밖에 생겨 impl 에 붙인 allow 가 닿지 않으므로 파일 전체에 둔다.
+#![allow(clippy::too_many_arguments)]
+
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 
 use tokio::sync::{mpsc, oneshot, RwLock};
-use zbus::{interface, Connection, SignalContext};
+use zbus::object_server::SignalEmitter;
+use zbus::{interface, Connection};
 
 use crate::context_registry::{self, ContextKind, ContextRegistry};
 use crate::interfaces::InputMode;
@@ -583,13 +588,13 @@ fn spawn_frontend_watcher(
                 gone,
                 names
             );
-            match SignalContext::new(&connection, crate::INPUT_METHOD_PATH) {
+            match SignalEmitter::new(&connection, crate::INPUT_METHOD_PATH) {
                 Ok(ctx) => {
                     if let Err(e) = InputMethodService::active_frontends_changed(&ctx, names).await {
                         unim_log!("DBUS", "[DBus] ActiveFrontendsChanged 발행 실패: {}", e);
                     }
                 }
-                Err(e) => unim_log!("DBUS", "[DBus] SignalContext 생성 실패: {}", e),
+                Err(e) => unim_log!("DBUS", "[DBus] SignalEmitter 생성 실패: {}", e),
             }
         }
     });
@@ -632,7 +637,7 @@ fn spawn_input_target_watcher(connection: zbus::Connection) {
                 let ready = !shown;
                 INPUT_TARGET_SHOWN.store(ready, Ordering::SeqCst);
                 unim_log!("DBUS", "[DBus] InputTargetChanged ready={}", ready);
-                if let Ok(ctx) = SignalContext::new(&connection, crate::INPUT_METHOD_PATH) {
+                if let Ok(ctx) = SignalEmitter::new(&connection, crate::INPUT_METHOD_PATH) {
                     let _ = InputMethodService::input_target_changed(&ctx, ready).await;
                 }
             }
@@ -1079,7 +1084,7 @@ impl InputMethodService {
     /// 전역 입력 모드 설정
     async fn set_global_mode(
         &self,
-        #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>,
         is_korean: bool,
     ) -> zbus::fdo::Result<()> {
         let new_mode = if is_korean {
@@ -1123,7 +1128,7 @@ impl InputMethodService {
     /// 호출자(unique name)를 등록자로 기록한다 — 연결이 끊기면 `NameOwnerChanged` 로 정리된다.
     async fn register_frontend(
         &self,
-        #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>,
         #[zbus(header)] hdr: zbus::message::Header<'_>,
         name: String,
     ) -> zbus::fdo::Result<()> {
@@ -1147,7 +1152,7 @@ impl InputMethodService {
     /// **호출자 자신의** 등록만 지운다. 다른 등록자가 남으면 이름은 목록에 유지된다.
     async fn unregister_frontend(
         &self,
-        #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>,
         #[zbus(header)] hdr: zbus::message::Header<'_>,
         name: String,
     ) -> zbus::fdo::Result<()> {
@@ -1174,7 +1179,7 @@ impl InputMethodService {
 
     /// 넣을 칸 유무가 바뀜(없음은 0.3초 늦춰 알린다). 음성 막대가 마이크를 사선·붉은색으로 그린다.
     #[zbus(signal)]
-    async fn input_target_changed(signal_ctx: &SignalContext<'_>, ready: bool) -> zbus::Result<()>;
+    async fn input_target_changed(signal_ctx: &SignalEmitter<'_>, ready: bool) -> zbus::Result<()>;
 
     /// 현재 등록된 프런트엔드 목록 조회 (정렬된 Vec<String>)
     async fn get_active_frontends(&self) -> Vec<String> {
@@ -1184,7 +1189,7 @@ impl InputMethodService {
     /// 활성 프런트엔드 목록 변경 시그널
     #[zbus(signal)]
     async fn active_frontends_changed(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         names: Vec<String>,
     ) -> zbus::Result<()>;
 
@@ -1194,7 +1199,7 @@ impl InputMethodService {
     /// 한다. 여기 선언은 인트로스펙션용이다. `title`/`body` 는 로그에 남기지 않는다.
     #[zbus(signal)]
     async fn notify(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         kind: &str,
         title: &str,
         body: &str,
@@ -1205,14 +1210,14 @@ impl InputMethodService {
     /// 전역 모드 변경 시그널
     #[zbus(signal)]
     async fn global_mode_changed(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         is_korean: bool,
     ) -> zbus::Result<()>;
 
     /// 설정 변경 시그널 (레거시 단일 키)
     #[zbus(signal)]
     async fn config_changed(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         key: &str,
         value: &str,
     ) -> zbus::Result<()>;
@@ -1222,7 +1227,7 @@ impl InputMethodService {
     /// payload는 전체 Config의 JSON 직렬화. GNOME extension / GTK GUI /
     /// Qt GUI 등 모든 클라이언트가 이 한 번의 시그널로 전 설정을 갱신한다.
     #[zbus(signal)]
-    async fn config_changed_json(signal_ctx: &SignalContext<'_>, json: &str) -> zbus::Result<()>;
+    async fn config_changed_json(signal_ctx: &SignalEmitter<'_>, json: &str) -> zbus::Result<()>;
 
     /// 글로벌 `TypeFix` 변환 (마지막 포커스된 컨텍스트 대상)
     /// direction: 0=자동, 1=영→한, 2=한→영
@@ -1382,7 +1387,7 @@ impl InputMethodService {
     /// 설정값 변경 및 시그널 브로드캐스트
     async fn set_config(
         &self,
-        #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>,
         key: &str,
         value: &str,
     ) -> zbus::fdo::Result<()> {
@@ -1443,7 +1448,7 @@ impl InputMethodService {
     /// 5. lock 해제 후 `ConfigChangedJson` signal 방출 (payload = JSON)
     async fn set_config_json(
         &self,
-        #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>,
         config_json: String,
     ) -> zbus::fdo::Result<()> {
         // 0. 크기 상한 — 실제 설정 파일은 수십 KB 다. 큰 문서로 데몬 메모리·CPU 를 묶지 않게 한다.
@@ -2513,7 +2518,7 @@ impl InputContextHandler {
 
     /// 팝업을 여는 시그널(한자·특수문자·이모지)을 낸다.
     async fn emit_popup_show(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         cursor_rect: &std::sync::Mutex<(i32, i32, i32, i32)>,
         popup: &PopupAction,
     ) {
@@ -2613,7 +2618,7 @@ impl InputContextHandler {
     }
 
     /// 떠 있는 팝업의 닫기·이동·즐겨찾기 변경 시그널을 낸다.
-    async fn emit_popup_change(signal_ctx: &SignalContext<'_>, popup: &PopupAction) {
+    async fn emit_popup_change(signal_ctx: &SignalEmitter<'_>, popup: &PopupAction) {
         // 시그널 인자는 i32 다.
         let signed = |v: usize| i32::try_from(v).unwrap_or(i32::MAX);
         match popup {
@@ -2716,7 +2721,7 @@ impl InputContextHandler {
     }
 
     /// 확정된 글 교체 시그널(ATF·상용구·한자 단어, 커서 주변 단어)을 낸다.
-    async fn emit_replacements(signal_ctx: &SignalContext<'_>, response: &EngineResponse) {
+    async fn emit_replacements(signal_ctx: &SignalEmitter<'_>, response: &EngineResponse) {
         // AutoTypeFix: 교정 결과가 있으면 비동기 시그널로 발행
         if let Some((delete_chars, commit_text, preedit_text)) = &response.auto_typefix {
             // 한자 단어 교체도 이 채널을 탄다 — 입력 평문 대신 글자 수만 남긴다(§2.8).
@@ -2772,7 +2777,7 @@ impl InputContextHandler {
         // 실어 보냈으면, GUI/GNOME 확장이 토글 상태를 즉시 반영하도록 config_changed 를
         // 방출한다. 이 시그널은 팩토리(InputMethodService) 인터페이스 소속이라 per-context
         // signal_ctx 로는 못 보낸다 — global_mode_changed 선례대로 INPUT_METHOD_PATH 에
-        // 바인딩한 SignalContext 로 방출해 set_config 경로와 같은 오브젝트 경로로 도달시킨다.
+        // 바인딩한 SignalEmitter 로 방출해 set_config 경로와 같은 오브젝트 경로로 도달시킨다.
         // 키명은 config_get/set 규약과 일치(auto_typefix[_forward|_reverse])시켜 리스너가
         // 별도 매핑 없이 인식한다.
         if let Some((kind, new_value)) = response.atf_toggled {
@@ -2789,7 +2794,7 @@ impl InputContextHandler {
                 value
             );
             let im_signal_ctx =
-                zbus::SignalContext::new(&self.connection, crate::INPUT_METHOD_PATH).map_err(
+                zbus::object_server::SignalEmitter::new(&self.connection, crate::INPUT_METHOD_PATH).map_err(
                     |e| zbus::fdo::Error::Failed(format!("Signal context error: {e}")),
                 )?;
             InputMethodService::config_changed(&im_signal_ctx, key, &value)
@@ -2837,7 +2842,7 @@ impl InputContextHandler {
             };
             // CommitText (자모/비자모 종결분) + UpdatePreeditText (진행 중 음절) 발행
             if let Ok(ctx) =
-                zbus::SignalContext::new(&connection_clone, path_clone.as_str())
+                zbus::object_server::SignalEmitter::new(&connection_clone, path_clone.as_str())
             {
                 if let Some(commit_text) = commit_opt {
                     unim_log!(
@@ -2871,7 +2876,7 @@ impl InputContextHandler {
     /// `popup_action` 을 알맞은 시그널로, 이어서 `render_state` 를 `PopupRender` 로 내보낸다.
     /// 팝업 위치는 **발행 시점**의 `cursor_rect` 를 읽는다(보류 중 커서가 움직였을 수 있다).
     async fn emit_popup_response(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         cursor_rect: &std::sync::Mutex<(i32, i32, i32, i32)>,
         popup_action: Option<&PopupAction>,
         render_state: Option<&PopupRenderPayload>,
@@ -2937,7 +2942,7 @@ impl InputContextHandler {
                         deadline = deadline_ms;
                     }
                     Ok(DeferOutcome::Resolved(popup)) => {
-                        if let Ok(ctx) = zbus::SignalContext::new(&connection, path.as_str()) {
+                        if let Ok(ctx) = zbus::object_server::SignalEmitter::new(&connection, path.as_str()) {
                             Self::emit_deferred_popup(
                                 &ctx,
                                 &cursor_rect,
@@ -2960,7 +2965,7 @@ impl InputContextHandler {
 
     /// 판정 보류의 재판정 결과를 내보낸다 — 기존 팝업 발행 경로(`emit_popup_response`)를 그대로 쓴다.
     async fn emit_deferred_popup(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         cursor_rect: &std::sync::Mutex<(i32, i32, i32, i32)>,
         popup_action: Option<&PopupAction>,
         render_state: Option<&PopupRenderPayload>,
@@ -2984,7 +2989,7 @@ impl InputContextHandler {
 
     /// `PopupRender` 시그널 발행 헬퍼 — engine `view_model` 페이로드를 unpack 하여 emit.
     /// frontend (GNOME / gui-gtk) 가 본 시그널로 헤더·푸터·셀·탭·확장 아이콘 모두 즉시 렌더.
-    async fn emit_popup_render(signal_ctx: &SignalContext<'_>, rs: &PopupRenderPayload) {
+    async fn emit_popup_render(signal_ctx: &SignalEmitter<'_>, rs: &PopupRenderPayload) {
         Self::popup_render(
             signal_ctx,
             rs.kind,
@@ -3023,25 +3028,20 @@ impl InputContextHandler {
     }
 }
 
-// zbus `#[interface]` 매크로가 자동 생성하는 trampoline 메서드는 시그널 컨텍스트 등을
-// 위해 인자가 7개를 초과하기 쉽다. 매크로 외부에서 조정 불가하므로 impl 블록 전체에
-// `too_many_arguments` 를 silence (실제 사용자 facing API 는 DBus 시그니처로 제한됨).
-//
-// [직렬 디스패치] zbus_macros 4.4.0 iface.rs:377 은 `spawn` 속성을 반전해 읽는다
-// (`!spawn.unwrap_or(false)`). 즉 `spawn = true` 일 때 메서드별 태스크 생성이 꺼진다.
+// [직렬 디스패치] `spawn = false` 는 메서드마다 태스크를 새로 만들지 않고 받은 순서대로 처리하게 한다.
+// (zbus 4.4 는 이 속성을 반대로 읽어 `spawn = true` 로 적었다.)
 // 같은 연결에서 SetSurroundingText(응답 없이 보냄) → GetHanjaCandidates/ProcessKeyEvent 가
 // 도착한 순서대로 엔진 채널에 들어가게 하려는 것이다(태스크가 갈라지면 순서가 뒤집혀
-// 낡은 선택으로 한자 변환이 일어난다). zbus 5 로 올리면 `spawn = false` 로 바꿀 것 —
+// 낡은 선택으로 한자 변환이 일어난다).
 // 테스트(unim-dbus/tests/surrounding_order.rs)가 spawn_tasks_for_methods()==false 를 단언한다.
-#[allow(clippy::too_many_arguments)]
-#[interface(name = "org.atit.unim.InputContext", spawn = true)]
+#[interface(name = "org.atit.unim.InputContext", spawn = false)]
 impl InputContextHandler {
     /// 키 이벤트 처리
     /// 반환값: (consumed, preedit, commit)
     async fn process_key_event(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>,
         keyval: u32,
         keycode: u32,
         state: u32,
@@ -3073,7 +3073,7 @@ impl InputContextHandler {
         if let Some(is_korean) = response.mode_changed {
             unim_log!("DBUS", "[DBus] 모드 변경 감지: is_korean={}", is_korean);
             let im_signal_ctx =
-                zbus::SignalContext::new(&self.connection, crate::INPUT_METHOD_PATH).map_err(
+                zbus::object_server::SignalEmitter::new(&self.connection, crate::INPUT_METHOD_PATH).map_err(
                     |e| zbus::fdo::Error::Failed(format!("Signal context error: {e}")),
                 )?;
             InputMethodService::global_mode_changed(&im_signal_ctx, is_korean)
@@ -3162,7 +3162,7 @@ impl InputContextHandler {
                 window_id,
                 if is_korean { "Korean" } else { "English" }
             );
-            let signal_ctx = zbus::SignalContext::new(&self.connection, crate::INPUT_METHOD_PATH)
+            let signal_ctx = zbus::object_server::SignalEmitter::new(&self.connection, crate::INPUT_METHOD_PATH)
                 .map_err(|e| {
                 zbus::fdo::Error::Failed(format!("Signal context error: {e}"))
             })?;
@@ -3186,7 +3186,7 @@ impl InputContextHandler {
     async fn focus_out(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>,
     ) -> zbus::fdo::Result<String> {
         self.check_caller(&caller_hdr).await?;
         let _order = self.defer.ordered().await;
@@ -3222,7 +3222,7 @@ impl InputContextHandler {
     async fn reset(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>,
     ) -> zbus::fdo::Result<()> {
         self.check_caller(&caller_hdr).await?;
         let _order = self.defer.ordered().await;
@@ -3283,7 +3283,7 @@ impl InputContextHandler {
     /// Preedit 텍스트 업데이트 시그널
     #[zbus(signal)]
     async fn update_preedit_text(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         text: &str,
         cursor_pos: u32,
         visible: bool,
@@ -3291,7 +3291,7 @@ impl InputContextHandler {
 
     /// 텍스트 커밋 시그널
     #[zbus(signal)]
-    async fn commit_text(signal_ctx: &SignalContext<'_>, text: &str) -> zbus::Result<()>;
+    async fn commit_text(signal_ctx: &SignalEmitter<'_>, text: &str) -> zbus::Result<()>;
 
     // =========================================
     // 팝업 관련 시그널 — **internal-only** (popup-service forwarding 전용)
@@ -3315,7 +3315,7 @@ impl InputContextHandler {
     /// expanded(9x9) 컬럼 헤더와 Letter 키 점프에 사용한다. 특수문자 팝업과 동일 source.
     #[zbus(signal)]
     async fn show_hanja_popup(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         target: &str,
         candidates: Vec<(String, String)>,
         top_row: &str,
@@ -3328,7 +3328,7 @@ impl InputContextHandler {
     /// 특수문자 팝업 표시 시그널
     #[zbus(signal)]
     async fn show_special_popup(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         target: &str,
         characters: Vec<String>,
         top_row: &str,
@@ -3351,9 +3351,8 @@ impl InputContextHandler {
     /// - `recent`: 'Recent' 탭 캐시 (MRU 81개).
     /// - `categories`: 좌측 9 탭 메타 — `(id, ko, en, count)` 튜플 9개 (Recent + 8).
     #[zbus(signal)]
-    #[allow(clippy::too_many_arguments)]
     async fn show_emoji_popup_v2(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         target_cat_id: &str,
         items: Vec<String>,
         top_row: &str,
@@ -3368,12 +3367,12 @@ impl InputContextHandler {
 
     /// 팝업 숨김 시그널
     #[zbus(signal)]
-    async fn hide_popup(signal_ctx: &SignalContext<'_>) -> zbus::Result<()>;
+    async fn hide_popup(signal_ctx: &SignalEmitter<'_>) -> zbus::Result<()>;
 
     /// 팝업 네비게이션 시그널 (페이지/선택 변경)
     #[zbus(signal)]
     async fn popup_navigate(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         page: i32,
         total_pages: i32,
         selected: i32,
@@ -3398,9 +3397,8 @@ impl InputContextHandler {
     /// - `col_headers`/`row_headers`: `(text, is_active)`.
     /// - `tab_labels`: 이모지 좌측 탭 라벨 (단축키 prefix 포함).
     #[zbus(signal)]
-    #[allow(clippy::too_many_arguments)]
     async fn popup_render(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         kind: u32,
         texts: (String, String, String, String),
         layout: (u32, u32, u32, u32, u32, u32),
@@ -3415,7 +3413,7 @@ impl InputContextHandler {
     /// 한자 즐겨찾기 상태 변경 시그널 (Space 토글 등으로 상태가 바뀐 경우)
     #[zbus(signal)]
     async fn hanja_bookmark_changed(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         index: u32,
         bookmarked: bool,
     ) -> zbus::Result<()>;
@@ -3427,10 +3425,9 @@ impl InputContextHandler {
     /// `new_cursor`는 토글된 한자의 새 전체 인덱스(편의용).
     /// `was_bookmarked` 는 토글 직전 상태 — frontend 가 OFF→ON 인지 ON→OFF 인지
     /// 분기해 시각 신호(예: 별 해제 시 원위치 점프 flash)를 띄우는 용도.
-    #[allow(clippy::too_many_arguments)]
     #[zbus(signal)]
     async fn hanja_candidates_reordered(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         target: &str,
         hanjas: Vec<String>,
         meanings: Vec<String>,
@@ -3464,7 +3461,7 @@ impl InputContextHandler {
     async fn trigger_action(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>,
         action: &str,
     ) -> zbus::fdo::Result<()> {
         self.check_caller(&caller_hdr).await?;
@@ -3563,7 +3560,7 @@ impl InputContextHandler {
     async fn set_content_type(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>,
         purpose: u32,
     ) -> zbus::fdo::Result<()> {
         self.check_caller(&caller_hdr).await?;
@@ -3601,7 +3598,7 @@ impl InputContextHandler {
     async fn set_surrounding_text(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>,
         text: &str,
         cursor_pos: u32,
         anchor_pos: u32,
@@ -3699,7 +3696,7 @@ impl InputContextHandler {
     async fn smart_backspace(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>,
     ) -> zbus::fdo::Result<(u32, String)> {
         self.check_caller(&caller_hdr).await?;
         let (response_tx, response_rx) = oneshot::channel();
@@ -3740,7 +3737,7 @@ impl InputContextHandler {
     /// `delete_surrounding_text` 시그널 (엔진 → 프론트엔드)
     #[zbus(signal)]
     async fn delete_surrounding_text(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         offset: i32,
         n_chars: u32,
     ) -> zbus::Result<()>;
@@ -3749,7 +3746,7 @@ impl InputContextHandler {
     /// `delete_chars` 글자를 삭제 → `commit_text` 커밋 → `preedit_text`를 preedit으로 설정
     #[zbus(signal)]
     async fn auto_typefix_apply(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         delete_chars: u32,
         commit_text: &str,
         preedit_text: &str,
@@ -3764,7 +3761,7 @@ impl InputContextHandler {
     /// 구독하지 않고, 같은 프레임에 `AutoTypefixApply` 도 나가지 않는다(이중 적용 방지).
     #[zbus(signal)]
     async fn auto_typefix_apply_bytes(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         delete_bytes: u32,
         commit_text: &str,
         preedit_text: &str,
@@ -3776,7 +3773,7 @@ impl InputContextHandler {
     /// `expect_text` 와 완전 일치할 때만 실행한다.
     #[zbus(signal)]
     async fn replace_surrounding_text(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         delete_before: u32,
         delete_after: u32,
         commit_text: &str,
@@ -3804,7 +3801,7 @@ impl InputContextHandler {
     async fn get_hanja_candidates(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>,
     ) -> zbus::fdo::Result<(String, Vec<(String, String)>)> {
         self.check_caller(&caller_hdr).await?;
         let (response_tx, response_rx) = oneshot::channel();
@@ -3967,7 +3964,7 @@ impl InputContextHandler {
     async fn toggle_hanja_bookmark(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>,
         index: u32,
     ) -> zbus::fdo::Result<(u32, bool)> {
         self.check_caller(&caller_hdr).await?;
@@ -4050,7 +4047,7 @@ impl InputContextHandler {
     async fn popup_change_page(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>,
         direction: i32,
     ) -> zbus::fdo::Result<()> {
         self.check_caller(&caller_hdr).await?;
@@ -4113,7 +4110,7 @@ impl InputContextHandler {
     async fn toggle_popup_expand(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>,
     ) -> zbus::fdo::Result<()> {
         self.check_caller(&caller_hdr).await?;
         let (response_tx, response_rx) = oneshot::channel();
@@ -4204,7 +4201,7 @@ impl InputContextHandler {
     async fn get_special_char_candidates(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>,
     ) -> zbus::fdo::Result<(String, Vec<String>, String)> {
         self.check_caller(&caller_hdr).await?;
         let (response_tx, response_rx) = oneshot::channel();
@@ -4335,7 +4332,7 @@ impl InputContextHandler {
     async fn commit_emoji(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: SignalEmitter<'_>,
         emoji: &str,
     ) -> zbus::fdo::Result<()> {
         self.check_caller(&caller_hdr).await?;

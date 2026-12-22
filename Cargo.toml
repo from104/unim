@@ -17,7 +17,7 @@ toml = "0.8"
 dirs.workspace = true
 # 음성 설정 값의 형·모델 카탈로그(config::Voice*, voice_models). 기본 기능만 — 엔진·받기는 unim-voice 가 켠다.
 unim-asr = { path = "unim-asr" }
-chrono.workspace = true
+jiff.workspace = true
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
@@ -97,7 +97,6 @@ doc_broken_link = "allow"
 
 [workspace.dependencies]
 unim-num = { path = "unim-num" }
-chrono = "0.4"
 clap = "4.5.1"
 dirs = "5.0"
 embed-resource = "2"
@@ -105,6 +104,7 @@ env_logger = "0.11"
 futures-util = "0.3"
 gtk4 = "0.9"
 i-slint-backend-winit = { version = "=1.19.1", default-features = false }
+jiff = "0.2"
 ksni = { version = "0.3", default-features = false }
 libadwaita = "0.7"
 libc = "0.2"
@@ -120,7 +120,9 @@ wayland-protocols-misc = "0.3"
 windows = "0.62"
 windows-core = "0.62"
 x11 = "2.21"
-zbus = { version = "4", default-features = false }
+# 5.19 부터 tokio·async-io 기능이 함께 켜져도 연결마다 실행 환경을 골라 쓴다. 그 전 판은 tokio 가 켜지면
+# AccessKit(설정 창 접근성)까지 tokio 런타임을 요구해 시작하다 죽는다 — 하한을 내리지 않는다.
+zbus = { version = "5.19", default-features = false }
 
 # ── xim 크레이트 포크 (일시적) ────────────────────────────────────────────
 # xim 0.5.0 은 XIM_PREEDIT_START 를 동기 요청으로 다루지 않는다 — 응답

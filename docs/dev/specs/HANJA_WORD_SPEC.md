@@ -172,7 +172,7 @@ preedit 이 있으면 대상① 이 우선한다(모호성 제거).
 
 **선택은 한자키를 처리하기 전에 엔진에 반영되어야 한다.** 엔진은 한자키 시점의 `SetSurroundingText` 값만 읽는다. 프런트가 선택(anchor)을 `SetSurroundingText` 로 보낸 직후 `GetHanjaCandidates`/`ProcessKeyEvent` 를 부르는데 두 호출이 엔진 채널에 **도착 순서대로** 들어가지 않으면 낡은 선택으로 대상이 잡힌다(2026-10-05 실측: GTK4 에서 앱 선택 "서사" 의 target 이 낡은 부분 선택으로 "사" 1자가 되어, 확정 시 앱 선택 "서사" 전체가 치환되며 '서' 가 유실됐다). 이를 두 층으로 보장한다.
 
-- **데몬**: `org.atit.unim.InputContext` 인터페이스는 메서드별 태스크를 만들지 않고 **직렬로 처리**한다(zbus 4.4 의 반전된 `spawn` 속성 — `unim-dbus/SPEC.md` §4). 같은 연결에서 응답 없이 보낸 `SetSurroundingText` 가 이후 호출보다 먼저 엔진 채널에 들어간다.
+- **데몬**: `org.atit.unim.InputContext` 인터페이스는 메서드별 태스크를 만들지 않고 **직렬로 처리**한다(`#[interface(spawn = false)]` — `unim-dbus/SPEC.md` §4). 같은 연결에서 응답 없이 보낸 `SetSurroundingText` 가 이후 호출보다 먼저 엔진 채널에 들어간다.
 - **GTK3 프런트**: 한자키 직전 복원은 `SetSurroundingText` 를 **동기**(`g_dbus_connection_call_sync`)로 보낸다. 실패하면 선택 복원을 포기하고 종전 동작으로 간다.
 - (v1.6) 대상③ 의 힌트(`SurroundingHint`)·능력(`SetClientCapabilities`)도 같은 InputContext 직렬 처리에 기대어 한자키보다 먼저 엔진에 반영된다(§4.6).
 

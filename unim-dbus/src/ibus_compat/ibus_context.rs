@@ -118,7 +118,7 @@ impl IBusInputContextHandler {
     async fn emit_engine_response(
         &self,
         response: &EngineResponse,
-        signal_ctx: &zbus::SignalContext<'_>,
+        signal_ctx: &zbus::object_server::SignalEmitter<'_>,
     ) {
         // 교체 프레임(상용구 확장·되돌리기): 커서 앞 글을 지우고 새 글을 확정한다. 워커는
         // IBus 컨텍스트에서 surrounding 비트가 있을 때만 상용구를 켜고, ATF·한자 단어 교체는
@@ -198,7 +198,7 @@ impl IBusInputContextHandler {
     /// 달라서다 — 여기서 베끼면 회귀다.
     async fn emit_update_preedit(
         &self,
-        signal_ctx: &zbus::SignalContext<'_>,
+        signal_ctx: &zbus::object_server::SignalEmitter<'_>,
         text: Value<'_>,
         cursor_pos: u32,
         visible: bool,
@@ -246,7 +246,7 @@ impl IBusInputContextHandler {
     async fn process_key_event(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: zbus::SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: zbus::object_server::SignalEmitter<'_>,
         keyval: u32,
         keycode: u32,
         state: u32,
@@ -310,7 +310,7 @@ impl IBusInputContextHandler {
     async fn focus_out(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: zbus::SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: zbus::object_server::SignalEmitter<'_>,
     ) -> zbus::fdo::Result<()> {
         self.check_caller(&caller_hdr)?;
         let (response_tx, response_rx) = tokio::sync::oneshot::channel();
@@ -354,7 +354,7 @@ impl IBusInputContextHandler {
     async fn reset(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: zbus::SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: zbus::object_server::SignalEmitter<'_>,
     ) -> zbus::fdo::Result<()> {
         self.check_caller(&caller_hdr)?;
         let (response_tx, response_rx) = tokio::sync::oneshot::channel();
@@ -609,7 +609,7 @@ impl IBusInputContextHandler {
     }
 
     #[zbus(property, name = "ClientCommitPreedit")]
-    // 속성 setter 는 zbus 4.4 에서 메시지 헤더를 받지 못해 소유자를 확인할 수 없다. 이 값은
+    // 속성 setter 라 부른 쪽이 소유자인지 확인하지 않는다. 이 값은
     // 포커스 이탈 때 조합 중 글자를 앱이 확정할지만 정하므로 남이 바꿔도 글이 새지 않는다.
     fn set_client_commit_preedit(&mut self, value: (bool,)) {
         self.client_commit_preedit = value.0;
@@ -621,14 +621,14 @@ impl IBusInputContextHandler {
     /// 커서 기준 `offset` 글자부터 `nchars` 글자를 지우라는 시그널(상용구 교체).
     #[zbus(signal, name = "DeleteSurroundingText")]
     async fn delete_surrounding_text(
-        ctx: &zbus::SignalContext<'_>,
+        ctx: &zbus::object_server::SignalEmitter<'_>,
         offset: i32,
         nchars: u32,
     ) -> zbus::Result<()>;
 
     /// 확정 텍스트 시그널
     #[zbus(signal, name = "CommitText")]
-    async fn commit_text(ctx: &zbus::SignalContext<'_>, text: Value<'_>) -> zbus::Result<()>;
+    async fn commit_text(ctx: &zbus::object_server::SignalEmitter<'_>, text: Value<'_>) -> zbus::Result<()>;
 
     /// Preedit 업데이트 시그널 (3-인자, 구버전 폴백)
     ///
@@ -637,7 +637,7 @@ impl IBusInputContextHandler {
     /// 없다. 실제 발신 분기는 `emit_update_preedit` 참고.
     #[zbus(signal, name = "UpdatePreeditText")]
     async fn update_preedit_text(
-        ctx: &zbus::SignalContext<'_>,
+        ctx: &zbus::object_server::SignalEmitter<'_>,
         text: Value<'_>,
         cursor_pos: u32,
         visible: bool,
@@ -649,7 +649,7 @@ impl IBusInputContextHandler {
     /// 항상 CLEAR(0) 고정(`emit_update_preedit` 의 주석 참고).
     #[zbus(signal, name = "UpdatePreeditTextWithMode")]
     async fn update_preedit_text_with_mode(
-        ctx: &zbus::SignalContext<'_>,
+        ctx: &zbus::object_server::SignalEmitter<'_>,
         text: Value<'_>,
         cursor_pos: u32,
         visible: bool,
@@ -658,16 +658,16 @@ impl IBusInputContextHandler {
 
     /// Preedit 표시 시그널
     #[zbus(signal, name = "ShowPreeditText")]
-    async fn show_preedit_text(ctx: &zbus::SignalContext<'_>) -> zbus::Result<()>;
+    async fn show_preedit_text(ctx: &zbus::object_server::SignalEmitter<'_>) -> zbus::Result<()>;
 
     /// Preedit 숨김 시그널
     #[zbus(signal, name = "HidePreeditText")]
-    async fn hide_preedit_text(ctx: &zbus::SignalContext<'_>) -> zbus::Result<()>;
+    async fn hide_preedit_text(ctx: &zbus::object_server::SignalEmitter<'_>) -> zbus::Result<()>;
 
     /// 키 이벤트 전달 시그널
     #[zbus(signal, name = "ForwardKeyEvent")]
     async fn forward_key_event(
-        ctx: &zbus::SignalContext<'_>,
+        ctx: &zbus::object_server::SignalEmitter<'_>,
         keyval: u32,
         keycode: u32,
         state: u32,
@@ -675,11 +675,11 @@ impl IBusInputContextHandler {
 
     /// 엔진 활성화 시그널
     #[zbus(signal, name = "Enabled")]
-    async fn enabled_signal(ctx: &zbus::SignalContext<'_>) -> zbus::Result<()>;
+    async fn enabled_signal(ctx: &zbus::object_server::SignalEmitter<'_>) -> zbus::Result<()>;
 
     /// 엔진 비활성화 시그널
     #[zbus(signal, name = "Disabled")]
-    async fn disabled_signal(ctx: &zbus::SignalContext<'_>) -> zbus::Result<()>;
+    async fn disabled_signal(ctx: &zbus::object_server::SignalEmitter<'_>) -> zbus::Result<()>;
 }
 
 /// `IBusText` `GVariant`에서 문자열 추출

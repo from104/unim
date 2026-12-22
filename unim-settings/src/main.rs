@@ -3031,12 +3031,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
-    // Linux 주의: AccessKit(AT-SPI)의 zbus 5 는 반드시 async-io 모드여야 한다.
-    // 어느 워크스페이스 멤버라도 zbus 5 의 tokio feature 를 켜면(feature 통일)
-    // AccessKit 이 자기 내부 스레드에서 앰비언트 tokio 런타임을 요구해 창 생성 시
-    // "there is no reactor running" 패닉이 난다 — 이 프로세스에서 런타임을 만들어
-    // enter 해도 남의 스레드라 소용없다. 실제 가드는 unim-gui-common 의 ksni
-    // default-features = false (async-io 백엔드) 선언이다.
+    // Linux: AccessKit(AT-SPI)과 우리 D-Bus 코드가 같은 zbus 5 를 쓴다. AccessKit 스레드에는 tokio 런타임이
+    // 없으므로 async-io 로, 우리 쪽은 tokio 런타임 안이라 tokio 로 돈다. zbus 가 연결마다 고르는 것은 5.19
+    // 부터이고, 그 전 판에서는 창을 만들 때 "there is no reactor running" 패닉이 났다(Cargo.toml 의 하한 참조).
 
     init_slint_backend();
 

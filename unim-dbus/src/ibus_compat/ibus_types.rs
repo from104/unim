@@ -236,14 +236,14 @@ mod tests {
     }
 
     /// `ClientCommitPreedit` 속성의 와이어 타입 계약 — 값은 `(b)` 튜플이지
-    /// bool 단일 `b` 가 아니다. zbus 4 property 는 러스트 타입을 그대로
+    /// bool 단일 `b` 가 아니다. zbus property 는 러스트 타입을 그대로
     /// `GVariant` 로 직렬화하므로, 게터/세터를 `(bool,)` 로 선언하지 않고
     /// `bool` 로 선언하면 클라이언트가 기대하는 `(b)` 대신 `b` 가 나가
     /// GTK im-ibus 의 Get 응답 파싱이 깨진다.
     #[test]
     fn test_client_commit_preedit_property_wire_signature() {
         use zbus::zvariant::Type;
-        assert_eq!(<(bool,)>::signature(), "(b)");
+        assert_eq!(<(bool,)>::SIGNATURE.to_string(), "(b)");
     }
 
     #[test]

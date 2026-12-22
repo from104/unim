@@ -15,7 +15,12 @@
 //! Phase 2 : daemon `InputContext` signal 구독 → 본 인터페이스 signal 재발행.
 //! Phase 3 : method body 를 daemon `InputContext` popup method forward 로 구현.
 
-use zbus::{interface, Connection, SignalContext};
+// zbus `#[interface]` 가 시그널마다 만드는 함수·트레이트의 인자 수는 D-Bus 시그니처가 정한다.
+// 트레이트는 impl 밖에 생겨 impl 에 붙인 allow 가 닿지 않으므로 파일 전체에 둔다.
+#![allow(clippy::too_many_arguments)]
+
+use zbus::object_server::SignalEmitter;
+use zbus::{interface, Connection};
 
 use unim::unim_log;
 use unim_dbus::client::{InputContextProxy, InputMethodProxy};
@@ -116,7 +121,6 @@ impl PopupServer {
     }
 }
 
-#[allow(clippy::too_many_arguments)] // zbus #[interface] 자동 생성 trampoline 의 인자 수는 외부 조정 불가
 #[interface(name = "org.atit.unim.Popup")]
 impl PopupServer {
     // =========================================
@@ -126,7 +130,7 @@ impl PopupServer {
     /// 한자 popup 표시 (daemon `InputContext` signal 미러).
     #[zbus(signal)]
     pub async fn show_hanja_popup(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         target: &str,
         candidates: Vec<(String, String)>,
         top_row: &str,
@@ -139,7 +143,7 @@ impl PopupServer {
     /// 특수문자 popup 표시.
     #[zbus(signal)]
     pub async fn show_special_popup(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         target: &str,
         characters: Vec<String>,
         top_row: &str,
@@ -151,9 +155,8 @@ impl PopupServer {
 
     /// 이모지 popup 표시 v2.
     #[zbus(signal)]
-    #[allow(clippy::too_many_arguments)]
     pub async fn show_emoji_popup_v2(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         target_cat_id: &str,
         items: Vec<String>,
         top_row: &str,
@@ -168,13 +171,12 @@ impl PopupServer {
 
     /// popup 숨김.
     #[zbus(signal)]
-    pub async fn hide_popup(signal_ctx: &SignalContext<'_>) -> zbus::Result<()>;
+    pub async fn hide_popup(signal_ctx: &SignalEmitter<'_>) -> zbus::Result<()>;
 
     /// popup 페이지·선택 이동.
     #[zbus(signal)]
-    #[allow(clippy::too_many_arguments)]
     pub async fn popup_navigate(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         page: i32,
         total_pages: i32,
         selected: i32,
@@ -186,9 +188,8 @@ impl PopupServer {
 
     /// popup 통합 view-model (engine `PopupViewModel` 평면 표현).
     #[zbus(signal)]
-    #[allow(clippy::too_many_arguments)]
     pub async fn popup_render(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         kind: u32,
         texts: (String, String, String, String),
         layout: (u32, u32, u32, u32, u32, u32),
@@ -203,16 +204,15 @@ impl PopupServer {
     /// 한자 즐겨찾기 상태 변경.
     #[zbus(signal)]
     pub async fn hanja_bookmark_changed(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         index: u32,
         bookmarked: bool,
     ) -> zbus::Result<()>;
 
     /// 한자 후보 재정렬 (즐겨찾기 토글 후 promote/restore).
     #[zbus(signal)]
-    #[allow(clippy::too_many_arguments)]
     pub async fn hanja_candidates_reordered(
-        signal_ctx: &SignalContext<'_>,
+        signal_ctx: &SignalEmitter<'_>,
         target: &str,
         hanjas: Vec<String>,
         meanings: Vec<String>,
@@ -418,10 +418,10 @@ pub async fn forward_daemon_popup_signals(connection: Connection) {
             }
         };
 
-    let signal_ctx = match SignalContext::new(&connection, POPUP_OBJECT_PATH) {
+    let signal_ctx = match SignalEmitter::new(&connection, POPUP_OBJECT_PATH) {
         Ok(c) => c,
         Err(e) => {
-            unim_log!("INDICATOR", "[Popup] SignalContext 생성 실패: {}", e);
+            unim_log!("INDICATOR", "[Popup] SignalEmitter 생성 실패: {}", e);
             return;
         }
     };
@@ -452,7 +452,7 @@ pub async fn forward_daemon_popup_signals(connection: Connection) {
 /// drift 의 신호이므로 ERROR 로그.
 #[allow(clippy::type_complexity)] // DBus signature 평면 tuple 형태가 SoT — alias 추출 시 가독성 저하
 async fn re_emit(
-    ctx: &SignalContext<'_>,
+    ctx: &SignalEmitter<'_>,
     msg: &zbus::Message,
     member: &str,
 ) -> zbus::Result<()> {
@@ -511,7 +511,7 @@ async fn re_emit(
 
 /// 이모지 팝업 표시를 다시 발행한다.
 #[allow(clippy::type_complexity)] // DBus signature 평면 tuple 형태가 SoT — alias 추출 시 가독성 저하
-async fn re_emit_show_emoji(ctx: &SignalContext<'_>, msg: &zbus::Message) -> zbus::Result<()> {
+async fn re_emit_show_emoji(ctx: &SignalEmitter<'_>, msg: &zbus::Message) -> zbus::Result<()> {
     let (target_cat_id, items, top_row, recent, categories, x, y, w, h, home_row): (
         String,
         Vec<String>,
@@ -541,7 +541,7 @@ async fn re_emit_show_emoji(ctx: &SignalContext<'_>, msg: &zbus::Message) -> zbu
 }
 
 /// 쪽·선택 이동을 다시 발행한다.
-async fn re_emit_navigate(ctx: &SignalContext<'_>, msg: &zbus::Message) -> zbus::Result<()> {
+async fn re_emit_navigate(ctx: &SignalEmitter<'_>, msg: &zbus::Message) -> zbus::Result<()> {
     let (page, total_pages, selected, rows, cols, sel_row, sel_col): (
         i32,
         i32,
@@ -565,7 +565,7 @@ async fn re_emit_navigate(ctx: &SignalContext<'_>, msg: &zbus::Message) -> zbus:
 }
 
 /// 화면 모델을 다시 발행한다.
-async fn re_emit_render(ctx: &SignalContext<'_>, msg: &zbus::Message) -> zbus::Result<()> {
+async fn re_emit_render(ctx: &SignalEmitter<'_>, msg: &zbus::Message) -> zbus::Result<()> {
     type PopupRenderTuple = (
         u32,
         (String, String, String, String),
@@ -596,7 +596,7 @@ async fn re_emit_render(ctx: &SignalContext<'_>, msg: &zbus::Message) -> zbus::R
 
 /// 한자 후보 재정렬을 다시 발행한다.
 #[allow(clippy::type_complexity)] // DBus signature 평면 tuple 형태가 SoT — alias 추출 시 가독성 저하
-async fn re_emit_reordered(ctx: &SignalContext<'_>, msg: &zbus::Message) -> zbus::Result<()> {
+async fn re_emit_reordered(ctx: &SignalEmitter<'_>, msg: &zbus::Message) -> zbus::Result<()> {
     let (
         target,
         hanjas,

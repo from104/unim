@@ -145,7 +145,7 @@ Wayland 키 이벤트 → vfunc_filter_key_event → KeyHandler → DBus Process
 
 핸들러가 남으면 zbus 내부 라우팅 테이블이 세션 수명 동안 계속 커진다.
 
-**주의 — zbus 4.4 `spawn` 반전, InputContext 는 직렬**: zbus_macros 4.4.0 의 `#[interface(spawn = …)]` 는 방향이 거꾸로라 `spawn = true` 가 메서드별 태스크를 **끈다**(5.x 는 정상). `org.atit.unim.InputContext` 는 `SetSurroundingText`→`GetHanjaCandidates` 도착 순서 보장을 위해 `spawn = true`(직렬)이며 zbus 5 로 올릴 때 `spawn = false` 로 바꿔야 한다 — `unim-dbus/SPEC.md` §4.4, 시험 `unim-dbus/tests/surrounding_order.rs`.
+**주의 — InputContext 는 직렬**: `org.atit.unim.InputContext` 는 `SetSurroundingText`→`GetHanjaCandidates` 도착 순서 보장을 위해 `#[interface(spawn = false)]`(메서드별 태스크 끔)이다 — `unim-dbus/SPEC.md` §4.4, 시험 `unim-dbus/tests/surrounding_order.rs`.
 
 ### 진단 명령 (의심 시)
 

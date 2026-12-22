@@ -352,7 +352,7 @@ ATF 비프와 겹치지 않게 높이가 다른 두 음이다. 시작음은 **�
   데몬이 `Stop`(Esc)이나 켜진 상태의 `Toggle` 을 보낸 뒤에는 다음 `listening` 이 올 때까지
   `processing`(마지막 구간 마무리)도 거짓으로 친다 — 끈 직후 누른 Esc(vim normal 모드 등)가
   앱에 가야 하기 때문이다. 상태 감시는 `NameOwnerChanged` 를 음성 서비스 이름으로 거르고
-  `State` 읽기에 500 ms 제한을 둔다(zbus 4 는 호출 제한이 없어, 응답을 기다리는 동안 구독
+  `State` 읽기에 500 ms 제한을 둔다(zbus 는 기본으로 호출 제한이 없어, 응답을 기다리는 동안 구독
   대기열이 차면 데몬 연결 전체가 교착할 수 있다).
 - **엔진은 D-Bus 를 모른다**: 호스트가 `set_voice_active(bool)` 로 알리고(데몬은 키마다 갱신 —
   컨텍스트가 몇 개든 값이 같다), `press_key` 가 세운 `pending_voice_stop` 을 `take_voice_stop()`

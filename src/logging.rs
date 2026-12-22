@@ -134,7 +134,7 @@ pub fn log_file_path() -> Option<PathBuf> {
     let home = dirs::home_dir()?;
     let log_dir = home.join(".unim-log");
     ensure_private_dir(&log_dir);
-    let date = chrono::Local::now().format("%Y-%m-%d");
+    let date = jiff::Zoned::now().strftime("%Y-%m-%d");
     let pid = std::process::id();
     Some(log_dir.join(format!(
         "{}_{}_{}-{}.log",
@@ -158,7 +158,7 @@ pub fn log_message(module: &str, message: &str) {
         return;
     }
 
-    let timestamp = chrono::Local::now().format("%Y/%m/%d %H:%M:%S");
+    let timestamp = jiff::Zoned::now().strftime("%Y/%m/%d %H:%M:%S");
     let log_line = format!("[{timestamp}] - [{module}] - {message}");
 
     // 콘솔 출력

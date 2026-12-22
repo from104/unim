@@ -38,7 +38,7 @@
 | `wayland-protocols-misc` | 0.3 | 기타 프로토콜 (virtual-keyboard-v1) |
 | `xkbcommon` | 0.8 | 키맵 파싱, keycode→keysym 변환 |
 | `tokio` | 1 | DBus 비동기 런타임 |
-| `zbus` | 4 | DBus 통신 |
+| `zbus` | 5.19+ | DBus 통신 |
 | `mio` | 1 | epoll 기반 이벤트 루프 (키 반복 타이머 통합) |
 | `nix` | 0.29 | timerfd 시스템 호출, memfd 생성 |
 | `tiny-skia` | 0.11 | 팝업 UI 2D 렌더링 (CPU 기반) |

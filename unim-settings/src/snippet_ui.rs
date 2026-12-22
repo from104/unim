@@ -70,12 +70,9 @@ fn fmt_date(ts: u64) -> String {
     if ts == 0 {
         return "-".to_string();
     }
-    match chrono::DateTime::from_timestamp(i64::try_from(ts).unwrap_or(i64::MAX), 0) {
-        Some(utc) => utc
-            .with_timezone(&chrono::Local)
-            .format("%Y-%m-%d")
-            .to_string(),
-        None => "-".to_string(),
+    match jiff::Timestamp::from_second(i64::try_from(ts).unwrap_or(i64::MAX)) {
+        Ok(at) => at.to_zoned(jiff::tz::TimeZone::system()).strftime("%Y-%m-%d").to_string(),
+        Err(_) => "-".to_string(),
     }
 }
 
@@ -101,7 +98,7 @@ fn expand_path(raw: &str) -> Option<std::path::PathBuf> {
 
 /// 가져오기·내보내기 칸의 처음 값: 홈 폴더의 날짜 붙은 새 파일 이름.
 fn default_io_path() -> String {
-    let name = format!("unim-snippets-{}.tsv", chrono::Local::now().format("%Y%m%d"));
+    let name = format!("unim-snippets-{}.tsv", jiff::Zoned::now().strftime("%Y%m%d"));
     match home_dir() {
         Some(h) => h.join(name).display().to_string(),
         None => name,

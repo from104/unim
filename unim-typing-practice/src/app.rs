@@ -1331,7 +1331,7 @@ fn sparkline_paths(data: &[f64]) -> Option<(String, String, f32, f32)> {
 
 /// 클립보드 지문 이름용 지역 시각 `YYYYMMDD_HHMMSS`.
 fn local_timestamp() -> String {
-    chrono::Local::now().format("%Y%m%d_%H%M%S").to_string()
+    jiff::Zoned::now().strftime("%Y%m%d_%H%M%S").to_string()
 }
 
 /// 지문 파일을 읽는다. 보통 파일만 받고, 크기 상한 + 1 바이트까지만 읽어 상한을 넘으면 거절한다

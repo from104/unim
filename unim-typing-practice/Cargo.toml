@@ -16,7 +16,7 @@ path = "src/main.rs"
 unim-num.workspace = true
 unim = { path = ".." }
 
-chrono.workspace = true
+jiff.workspace = true
 slint = { workspace = true, features = [
     "std",
     "backend-winit",
@@ -34,7 +34,7 @@ rust-i18n.workspace = true
 [target.'cfg(target_os = "linux")'.dependencies]
 unim-dbus = { path = "../unim-dbus" }
 # DBus 가용성 확인·자판 조회·파일 포털용 — blocking 짧은 호출만 사용.
-zbus = { workspace = true, features = ["blocking"] }
+zbus = { workspace = true, features = ["async-io", "blocking-api"] }
 i-slint-backend-winit = { workspace = true, features = [
     "renderer-skia",
     "wayland",

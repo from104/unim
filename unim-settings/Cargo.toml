@@ -16,7 +16,7 @@ path = "src/main.rs"
 unim-num.workspace = true
 unim = { path = ".." }
 # 상용구 목록의 등록·수정일을 지역 시각으로 보인다(루트 크레이트와 같은 버전).
-chrono.workspace = true
+jiff.workspace = true
 # default-features 해제 + winit/skia 명시: 기본 feature 는 Qt 백엔드를 포함하는데,
 # Slint 의 Qt 의존은 dlopen 이 아닌 하드 링크라 빌드 머신에 Qt 가 있으면 바이너리가
 # libQt6 에 묶인다 → GTK 데스크톱 사용자에게 Qt 런타임을 강제하게 돼 UNIM 컨셉과
@@ -39,7 +39,7 @@ slint = { workspace = true, features = [
 [target.'cfg(windows)'.dependencies]
 unim-windows-common = { path = "../unim-windows-common" }
 # 음성 입력 카드(마이크 조사·GPU 조사·모델 받기/지우기)의 공용 구현. default-features = false 로 트레이(ksni)는
-# 뺀다. zbus 4·tokio 는 gui-common 의 일반 의존이라 따라온다(unim-cli 가 이미 Windows 에서 같은 그래프를 쓴다).
+# 뺀다. zbus·tokio 는 gui-common 의 일반 의존이라 따라온다(unim-cli 가 이미 Windows 에서 같은 그래프를 쓴다).
 unim-gui-common = { path = "../unim-gui-common", default-features = false }
 
 # Windows 작업표시줄·탐색기 아이콘: exe 의 **아이콘 리소스**에서 온다. Slint 의
@@ -53,8 +53,7 @@ embed-resource.workspace = true
 # Linux 실동작: 저장 후 데몬 통지(settings_dbus::save_config_via_dbus — GTK 앱과 동일
 # 메커니즘)와 flock 단일 인스턴스 가드. unim-gui-common 은 워크스페이스에서 이미
 # 빌드 중이라 신규 시스템 deps 가 없고, rustix 0.38 은 락파일 트리에 이미 존재한다.
-# default-features = false: tray(ksni) 제외 — ksni 가 zbus 5 의 tokio feature 를
-# 켜면 AccessKit(AT-SPI) 의 zbus 까지 tokio 실행기를 요구해 시작 패닉이 난다.
+# default-features = false: 설정 앱에는 트레이(ksni)가 필요 없다.
 [target.'cfg(target_os = "linux")'.dependencies]
 unim-gui-common = { path = "../unim-gui-common", default-features = false }
 rustix = { version = "0.38", features = ["fs"] }
@@ -70,9 +69,7 @@ i-slint-backend-winit = { workspace = true, features = [
     "x11",
 ] }
 # (S6) 마법사 완료 페이지의 UNIM 데몬 감지: NameHasOwner(비활성 조회) + Peer.Ping(자동활성).
-# zbus 4 는 이미 unim-gui-common 을 통해 그래프에 존재(동일 버전). tokio feature 를 여기서
-# 새로 켜지 않는다(default-features = false) — feature 통일은 gui-common 이 이미 한 상태라
-# AccessKit 의 zbus 5(async-io)에는 영향이 없다(main.rs 의 zbus 5 tokio 금지 주석 근거).
+# zbus 의 tokio feature 는 gui-common 이 켠다(AccessKit 은 async-io 를 켠다 — 함께 켜져도 된다, 루트 Cargo.toml 참조).
 # 런타임 생성용 tokio 는 settings_dbus 의 current-thread 패턴을 그대로 복제한다.
 zbus.workspace = true
 tokio = { workspace = true, features = ["rt"] }

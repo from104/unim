@@ -3,7 +3,7 @@
 //! p2p 연결에는 버스가 없어 `NameOwnerChanged` 도, 메시지 sender 도 없다. 그래서
 //! (1) p2p 로 만든 컨텍스트는 추적 대상이 아님을 확인하고, (2) 소유자를 수동 등록한 뒤
 //! 감시 태스크가 부르는 `reclaim_owner` 를 직접 불러 회수·멱등·`Destroy` 경합을 검증한다.
-//! 하네스는 `surrounding_word.rs` 와 같다(`ObjectServerReady` — zbus 4.4 등록 경합 회피,
+//! 하네스는 `surrounding_word.rs` 와 같다(`ObjectServerReady` — zbus 등록 경합 회피,
 //! HOME·XDG 임시 디렉터리 격리).
 
 use std::sync::OnceLock;

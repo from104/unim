@@ -8,7 +8,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Mutex};
 
-use zbus::{interface, SignalContext};
+use zbus::object_server::SignalEmitter;
+use zbus::interface;
 
 use crate::serve::{self, Cmd, Msg, ServeOptions, SystemHost, VoiceLink, VoiceState};
 
@@ -63,30 +64,30 @@ impl VoiceIface {
     }
 
     #[zbus(signal, name = "StateChanged")]
-    async fn notify_state(ctxt: &SignalContext<'_>, state: &str) -> zbus::Result<()>;
+    async fn notify_state(ctxt: &SignalEmitter<'_>, state: &str) -> zbus::Result<()>;
 
     /// 인식한 글과 실제로 입력됐는지(`false`: 데몬 거부 — 포커스된 입력칸 없음·비밀번호 칸 등).
     #[zbus(signal, name = "Result")]
-    async fn notify_result(ctxt: &SignalContext<'_>, text: &str, committed: bool) -> zbus::Result<()>;
+    async fn notify_result(ctxt: &SignalEmitter<'_>, text: &str, committed: bool) -> zbus::Result<()>;
 
     /// 말은 들었는데 알아듣지 못해 입력하지 않음 — 막대가 "다시 말해 주세요"를 보인다.
     /// 소리 게이트·알려진 무음 환각으로 버린 구간에는 보내지 않는다(조용히 버린다).
     #[zbus(signal, name = "Unrecognized")]
-    async fn notify_unrecognized(ctxt: &SignalContext<'_>) -> zbus::Result<()>;
+    async fn notify_unrecognized(ctxt: &SignalEmitter<'_>) -> zbus::Result<()>;
 
     /// 듣는 중 마이크 소리 크기(0~1, 약 0.1초마다)와 말로 보고 있는지 — 막대의 소리 막대용.
     #[zbus(signal, name = "Level")]
-    async fn notify_level(ctxt: &SignalContext<'_>, level: f64, speaking: bool) -> zbus::Result<()>;
+    async fn notify_level(ctxt: &SignalEmitter<'_>, level: f64, speaking: bool) -> zbus::Result<()>;
 
     /// 켜 달라고 했는데 인식 모델 파일이 없다 — 막대가 "모델 없음"과 설정 안내를 보인다.
     #[zbus(signal, name = "ModelMissing")]
-    async fn notify_model_missing(ctxt: &SignalContext<'_>) -> zbus::Result<()>;
+    async fn notify_model_missing(ctxt: &SignalEmitter<'_>) -> zbus::Result<()>;
 }
 
 /// 상태 기계의 알림을 D-Bus 시그널로, 커밋을 데몬의 `CommitExternalText` 로 옮긴다.
 struct DbusLink {
     rt: Arc<tokio::runtime::Runtime>,
-    ctxt: SignalContext<'static>,
+    ctxt: SignalEmitter<'static>,
     state: Arc<Mutex<VoiceState>>,
     client: Mutex<Option<unim_dbus::client::UnimClient>>,
 }
@@ -160,7 +161,7 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
                 .await
         })
         .map_err(|e| format!("D-Bus 이름 {BUS_NAME} 을 잡지 못함(이미 실행 중?): {e}"))?;
-    let ctxt = SignalContext::new(&conn, OBJECT_PATH)
+    let ctxt = SignalEmitter::new(&conn, OBJECT_PATH)
         .map_err(|e| format!("시그널 컨텍스트 실패: {e}"))?
         .into_owned();
     match &opts.model {

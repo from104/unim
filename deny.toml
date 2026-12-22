@@ -24,9 +24,6 @@ ignore = [
     #   최악은 설정 앱 하나의 지연·메모리 증가다. 상류(xcb·wayland-scanner·zbus_xml)가 올리면 뺀다.
     { id = "RUSTSEC-2026-0194", reason = "quick-xml: 빌드 시점 고정 XML + 같은 세션 버스 인트로스펙션만 파싱" },
     { id = "RUSTSEC-2026-0195", reason = "quick-xml: 빌드 시점 고정 XML + 같은 세션 버스 인트로스펙션만 파싱" },
-    # 유지보수 끊김(취약점 아님). 대체는 현대화 3단계 계획에서 다룬다.
-    { id = "RUSTSEC-2026-0543", reason = "chrono 유지보수 중단 — 대체 크레이트 검토 예정" },
-    { id = "RUSTSEC-2025-0069", reason = "daemonize 유지보수 중단 — std/rustix 로 직접 구현 검토 예정" },
 ]
 
 [licenses]

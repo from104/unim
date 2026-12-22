@@ -28,7 +28,7 @@ static HOME: OnceLock<tempfile::TempDir> = OnceLock::new();
 
 /// 서버 연결을 `Builder::serve_at` 으로 만들기 위한 빈 인터페이스.
 ///
-/// zbus 4.4 의 `Connection::object_server()` 는 메서드 호출 수신 태스크를 띄우기만 하고
+/// zbus 의 `Connection::object_server()` 는 메서드 호출 수신 태스크를 띄우기만 하고
 /// 그 태스크가 수신 구독(`add_match`)을 마칠 때까지 기다리지 않는다. 그 사이 도착한 메서드
 /// 호출은 받을 스트림이 없어 응답 없이 버려진다 — 병렬 실행으로 CPU 가 붐비면 첫
 /// `CreateInputContext` 가 이 틈에 떨어져 시험이 영원히 멈췄다. `Builder` 는 인터페이스가
@@ -123,7 +123,7 @@ impl Harness {
     where
         B: serde::Serialize + zbus::zvariant::DynamicType,
     {
-        let msg = Message::method(self.path.as_str(), member)?
+        let msg = Message::method_call(self.path.as_str(), member)?
             .interface(IC_IFACE)?
             .with_flags(Flags::NoReplyExpected)?
             .build(body)?;

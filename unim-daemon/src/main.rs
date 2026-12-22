@@ -25,6 +25,7 @@ use unim_dbus::engine_worker::spawn_engine_worker;
 use unim_dbus::service::InputMethodService;
 use unim_dbus::{BUS_NAME, INPUT_METHOD_PATH};
 
+mod detach;
 mod migration;
 
 /// UNIM 입력기 데몬
@@ -677,26 +678,25 @@ fn main() {
     // DBus/엔진 초기화 전에 실행해 이관된 값이 엔진에 바로 반영되도록 한다.
     migration::migrate_v2();
 
-    // 데몬화
-    if args.no_daemon {
+    // 데몬화. 잠긴 PID 파일은 끝날 때까지 쥔다(둘째 데몬 방지).
+    let _pid_lock = if args.no_daemon {
         // 포그라운드 모드에서는 수동으로 PID 파일 작성
         if let Err(err) = write_pid_file(&pid_file) {
             unim_log!("DAEMON", "PID 파일 작성 실패: {}", err);
         }
+        None
     } else {
-        match daemonize::Daemonize::new()
-            .pid_file(&pid_file)
-            // 누구나 쓰는 /tmp 대신 루트 — 상대 경로 탐색이 남의 파일을 집지 않게.
-            .working_directory("/")
-            .start()
-        {
-            Ok(()) => unim_log!("DAEMON", "데몬화 성공"),
+        match detach::detach(&pid_file) {
+            Ok(lock) => {
+                unim_log!("DAEMON", "데몬화 성공");
+                Some(lock)
+            }
             Err(err) => {
                 unim_log!("DAEMON", "데몬화 실패: {}", err);
                 std::process::exit(1);
             }
         }
-    }
+    };
 
     // 종료 플래그
     tokio::runtime::Builder::new_multi_thread()
