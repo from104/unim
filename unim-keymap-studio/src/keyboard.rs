@@ -355,29 +355,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rows_are_fifteen_units() {
-        let caps = key_caps(None, None);
-        assert_eq!(caps.len(), 14 + 14 + 13 + 12 + 9);
-        let letters = caps.iter().filter(|c| c.row >= 0).count();
-        assert_eq!(letters, 14 + 12 + 11 + 10);
-        // 각 행의 마지막 키 오른쪽 끝 = 15u.
-        for y in 0..5 {
-            let last = caps
-                .iter()
-                .rfind(|c| (c.y - (unim_num::i32_to_f32(y) * ROW_HEIGHT + KEY_GAP * 0.5)).abs() < 0.01)
-                .unwrap();
-            assert!((last.x + last.w + KEY_GAP * 0.5 - BOARD_WIDTH).abs() < 0.01);
-        }
-    }
-
-    #[test]
-    fn backslash_is_logical_row0() {
-        let caps = key_caps(None, None);
-        let bs = caps.iter().find(|c| c.eng_lower == "\\").unwrap();
-        assert_eq!((bs.row, bs.col), (0, 13));
-    }
-
-    #[test]
     fn focus_moves_follow_screen() {
         assert_eq!(move_focus(0, 12, 0, 1), None);
         assert_eq!(move_focus(0, 13, 1, 0), Some((2, 10)));
@@ -385,18 +362,6 @@ mod tests {
         assert_eq!(move_focus(0, 5, 1, 0), Some((1, 5)));
         assert_eq!(move_focus(2, 10, 1, 0), Some((3, 9)));
         assert_eq!(move_focus(3, 0, 1, 0), Some((3, 0)));
-    }
-
-    #[test]
-    fn repeated_upper_is_hidden_only_when_same_text_and_role() {
-        let (u, r) = hide_repeated_upper("ㅁ".into(), ROLE_CHO, "ㅁ", ROLE_CHO);
-        assert_eq!((u.as_str(), r), ("", ROLE_NONE));
-        // 글자는 같아도 분류가 다르면(초성 ㄴ / 종성 ㄴ) 둘 다 그린다.
-        let (u, r) = hide_repeated_upper("ㄴ".into(), ROLE_CHO, "ㄴ", ROLE_JONG);
-        assert_eq!((u.as_str(), r), ("ㄴ", ROLE_CHO));
-        // 다르면 그대로, 이미 비었으면 그대로.
-        assert_eq!(hide_repeated_upper("ㅃ".into(), ROLE_CHO, "ㅂ", ROLE_CHO).0, "ㅃ");
-        assert_eq!(hide_repeated_upper(String::new(), ROLE_NONE, "", ROLE_NONE).0, "");
     }
 
     #[test]

@@ -188,7 +188,7 @@ impl InputContextHandler {
 // 같은 연결에서 SetSurroundingText(응답 없이 보냄) → GetHanjaCandidates/ProcessKeyEvent 가
 // 도착한 순서대로 엔진 채널에 들어가게 하려는 것이다(태스크가 갈라지면 순서가 뒤집혀
 // 낡은 선택으로 한자 변환이 일어난다).
-// 테스트(unim-dbus/tests/surrounding_order.rs)가 spawn_tasks_for_methods()==false 를 단언한다.
+// 테스트(unim-dbus/tests/p2p/field_state.rs)가 spawn_tasks_for_methods()==false 를 단언한다.
 #[interface(name = "org.atit.unim.InputContext", spawn = false)]
 impl InputContextHandler {
     /// 키 이벤트 처리

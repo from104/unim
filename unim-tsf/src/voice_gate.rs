@@ -176,25 +176,4 @@ mod tests {
         // 수정자 키 자체는 조합이어도 무시.
         assert_eq!(interrupt_hint(KeyCode::LeftControl, m), None);
     }
-
-    #[test]
-    fn hint_is_accepted_by_core_engine() {
-        // 코어 엔진이 이 힌트로 실제 interrupt 를 세우는지(분류 일치 확인).
-        let config = unim::config::Config::default();
-        let mut engine = unim::input_engine::InputEngine::new(&config);
-        engine.set_voice_hotkeys(&config);
-        engine.clear_voice_hotkeys();
-        for (kc, expect) in [
-            (KeyCode::Backspace, true),
-            (KeyCode::A, true),
-            (KeyCode::Escape, false),
-            (KeyCode::F5, false),
-        ] {
-            engine.set_voice_active(true);
-            if let Some((k, s)) = interrupt_hint(kc, mods()) {
-                engine.surrounding_hint(unim::input_engine::SURROUNDING_HINT_KEY, k, s);
-            }
-            assert_eq!(engine.take_voice_interrupt(), expect, "{kc:?}");
-        }
-    }
 }

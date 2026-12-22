@@ -10,7 +10,6 @@
  *
  * 실행:
  *   QT_IM_MODULE=unim unim-test-qt6
- *   unim-test-qt6 --auto           DBus 스모크만 돌리고 종료
  */
 
 /* ⚠️ glib/gio 헤더를 Qt 보다 **먼저** 넣는다.
@@ -20,7 +19,6 @@
  * 깨진다. 순서를 바꾸지 말 것. */
 #include <glib.h>
 
-#include "unim_test.h"
 #include "unim_test_dbus.h"
 #include "unim_test_field.h"
 #include "unim_test_log.h"
@@ -664,29 +662,9 @@ static void on_daemon_changed(void *) {
 int main(int argc, char *argv[]) {
     unim_log_init(APP_NAME, argc, argv);
 
-    bool autoMode = false, verbose = false;
-    for (int i = 1; i < argc; i++) {
-        if (!std::strcmp(argv[i], "--auto")) autoMode = true;
-        if (!std::strcmp(argv[i], "-v") || !std::strcmp(argv[i], "--verbose"))
-            verbose = true;
-    }
-
     char tv[64];
     g_snprintf(tv, sizeof tv, "Qt %s", qVersion());
     unim_log_env(tv);
-
-    if (autoMode) {
-        unim_log_note("--auto: DBus 스모크만 돌리고 종료한다 "
-                      "(프런트엔드 경로 회귀는 tests/harness 가 본다)");
-        UnimTestRunner *r = unim_test_runner_new(verbose);
-        if (!r) { unim_log_error("러너 생성 실패"); unim_log_shutdown(); return 2; }
-        unim_test_run_suite(r, UNIM_TEST_SUITE_AUTO);
-        unim_test_print_summary(r);
-        int ret = r->failed > 0 ? 1 : 0;
-        unim_test_runner_free(r);
-        unim_log_shutdown();
-        return ret;
-    }
 
     /*
      * HiDPI 배율을 Qt 에 맡긴다 — 켜야 위젯 좌표가 **논리 단위**가 되어

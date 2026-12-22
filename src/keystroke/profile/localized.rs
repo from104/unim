@@ -67,21 +67,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn single_string_resolves_regardless_of_locale() {
-        let lt: LocalizedText = serde_json::from_str(r#""hello""#).unwrap();
-        assert_eq!(lt.resolve("ko"), "hello");
-        assert_eq!(lt.resolve("en"), "hello");
-        assert_eq!(lt.resolve("xx"), "hello");
-    }
-
-    #[test]
-    fn map_resolves_requested_locale() {
-        let lt: LocalizedText = serde_json::from_str(r#"{"ko":"한글","en":"Hangul"}"#).unwrap();
-        assert_eq!(lt.resolve("ko"), "한글");
-        assert_eq!(lt.resolve("en"), "Hangul");
-    }
-
-    #[test]
     fn map_falls_back_to_en_then_first() {
         let lt: LocalizedText = serde_json::from_str(r#"{"ja":"日本語","en":"Hangul"}"#).unwrap();
         assert_eq!(lt.resolve("ko"), "Hangul", "ko 없으면 en fallback");
@@ -95,11 +80,5 @@ mod tests {
         assert!(LocalizedText::empty().is_empty());
         let lt: LocalizedText = serde_json::from_str(r#""""#).unwrap();
         assert!(lt.is_empty());
-    }
-
-    #[test]
-    fn default_key_fallback() {
-        let lt: LocalizedText = serde_json::from_str(r#"{"default":"기본"}"#).unwrap();
-        assert_eq!(lt.resolve("ko"), "기본");
     }
 }

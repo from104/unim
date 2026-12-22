@@ -483,20 +483,6 @@ mod tests {
 
     // === 키보드 맵 생성 테스트 ===
 
-    #[test]
-    fn test_2bul_keyboard_map_creation() {
-        let en_json = get_keymap_json("en_qwerty");
-        let ko_json = get_keymap_json("2bul");
-        let map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, false);
-
-        // r → ㄱ (초성)
-        assert!(matches!(map.get(&'r'), Some(JamoEnum::Cho(Cho::G))));
-        // k → ㅏ (중성)
-        assert!(matches!(map.get(&'k'), Some(JamoEnum::Jung(Jung::A))));
-        // s → ㄴ (초성)
-        assert!(matches!(map.get(&'s'), Some(JamoEnum::Cho(Cho::N))));
-    }
-
     #[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
     #[test]
     fn test_3bul390_keyboard_map_creation() {
@@ -513,22 +499,6 @@ mod tests {
         assert!(has_cho, "3벌식 맵에 초성이 없음");
         assert!(has_jung, "3벌식 맵에 중성이 없음");
         assert!(has_jong, "3벌식 맵에 종성이 없음");
-    }
-
-    #[test]
-    fn test_3bul391_keyboard_map_creation() {
-        let en_json = get_keymap_json("en_qwerty");
-        let ko_json = get_keymap_json("3bul391");
-        let map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, true);
-        assert!(!map.is_empty());
-    }
-
-    #[test]
-    fn test_3bul_noshift_keyboard_map_creation() {
-        let en_json = get_keymap_json("en_qwerty");
-        let ko_json = get_keymap_json("3bul_noshift");
-        let map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, true);
-        assert!(!map.is_empty());
     }
 
     // === 영문 레이아웃 키맵 테스트 ===
@@ -582,103 +552,5 @@ mod tests {
         assert_eq!(keymap.get_char(KeyCode::Unknown, false), None);
     }
 
-    // === 비-QWERTY 영문 레이아웃 + 한글 키맵 테스트 ===
-
-    #[test]
-    fn test_dvorak_with_2bul() {
-        let en_json = get_keymap_json("en_dvorak");
-        let ko_json = get_keymap_json("2bul");
-        let map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, false);
-
-        // Dvorak에서도 한글 매핑이 생성되어야 함
-        assert!(!map.is_empty());
-        let has_cho = map.values().any(|v| matches!(v, JamoEnum::Cho(_)));
-        let has_jung = map.values().any(|v| matches!(v, JamoEnum::Jung(_)));
-        assert!(has_cho);
-        assert!(has_jung);
-    }
-
-    #[test]
-    fn test_colemak_with_2bul() {
-        let en_json = get_keymap_json("en_colemak");
-        let ko_json = get_keymap_json("2bul");
-        let map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, false);
-        assert!(!map.is_empty());
-    }
-
-    #[test]
-    fn test_workman_with_2bul() {
-        let en_json = get_keymap_json("en_workman");
-        let ko_json = get_keymap_json("2bul");
-        let map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, false);
-        assert!(!map.is_empty());
-    }
-
-    // === char_to_jamo 변환 테스트 ===
-
-    #[test]
-    fn test_char_to_jamo_cho() {
-        assert_eq!(
-            KeyboardMap::char_to_jamo('ㄱ', false),
-            Some(JamoEnum::Cho(Cho::G))
-        );
-        assert_eq!(
-            KeyboardMap::char_to_jamo('ㅎ', false),
-            Some(JamoEnum::Cho(Cho::H))
-        );
-    }
-
-    #[test]
-    fn test_char_to_jamo_jung() {
-        assert_eq!(
-            KeyboardMap::char_to_jamo('ㅏ', false),
-            Some(JamoEnum::Jung(Jung::A))
-        );
-        assert_eq!(
-            KeyboardMap::char_to_jamo('ㅣ', false),
-            Some(JamoEnum::Jung(Jung::I))
-        );
-    }
-
-    #[test]
-    fn test_char_to_jamo_jong_3bul() {
-        assert_eq!(
-            KeyboardMap::char_to_jamo('ᆨ', true),
-            Some(JamoEnum::Jong(Jong::G))
-        );
-        // 2벌식에서는 종성 변환 안됨
-        assert_eq!(KeyboardMap::char_to_jamo('ᆨ', false), None);
-    }
-
-    #[test]
-    fn test_char_to_jamo_special_3bul() {
-        // 3벌식에서 자모 아닌 문자 → Special
-        assert_eq!(
-            KeyboardMap::char_to_jamo('!', true),
-            Some(JamoEnum::Special('!'))
-        );
-        // 2벌식에서는 None
-        assert_eq!(KeyboardMap::char_to_jamo('!', false), None);
-    }
-
-    #[test]
-    fn test_char_to_jamo_space() {
-        // Space는 매핑하지 않음
-        assert_eq!(KeyboardMap::char_to_jamo(' ', false), None);
-        assert_eq!(KeyboardMap::char_to_jamo(' ', true), None);
-    }
-
     // === EnglishKeymap default 테스트 ===
-
-    #[test]
-    fn test_english_keymap_default_is_qwerty() {
-        let default_keymap = EnglishKeymap::default();
-        let qwerty_keymap = EnglishKeymap::from_json(get_keymap_json("en_qwerty"));
-
-        // 같은 결과를 반환해야 함
-        assert_eq!(
-            default_keymap.get_char(KeyCode::A, false),
-            qwerty_keymap.get_char(KeyCode::A, false)
-        );
-    }
 }

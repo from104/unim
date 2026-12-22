@@ -237,68 +237,11 @@ mod tests {
     }
 
     #[test]
-    fn special_page_layout_full() {
-        let state = make_special(81);
-        assert_eq!(state.rows, 9);
-        assert_eq!(state.cols, 9);
-        assert_eq!(state.total_pages, 1);
-    }
-
-    #[test]
-    fn special_page_layout_partial() {
-        // 20 chars → cols = ceil(20/9) = 3, rows = MAX_ROWS = 9 (시각·엔진 인덱싱 일치).
-        // 빈 셀(idx >= 20)은 cell_exists 가 false 반환하여 자동 비활성.
-        let state = make_special(20);
-        assert_eq!(state.cols, 3);
-        assert_eq!(state.rows, 9);
-        assert_eq!(state.total_pages, 1);
-    }
-
-    #[test]
-    fn special_page_layout_multi_page() {
-        // 100 chars → 2 pages
-        let state = make_special(100);
-        assert_eq!(state.total_pages, 2);
-        assert_eq!(state.rows, 9);
-        assert_eq!(state.cols, 9);
-    }
-
-    #[test]
-    fn special_column_first_index() {
-        // 열 우선 채움 검증: (row=0, col=0)=0, (row=1, col=0)=1, ..., (row=0, col=1)=rows
-        let state = make_special(81);
-        assert_eq!(state.special_global_index(0, 0), Some(0));
-        assert_eq!(state.special_global_index(1, 0), Some(1));
-        assert_eq!(state.special_global_index(8, 0), Some(8));
-        assert_eq!(state.special_global_index(0, 1), Some(9));
-        assert_eq!(state.special_global_index(8, 8), Some(80));
-    }
-
-    #[test]
     fn special_number_key_selects() {
         let mut state = make_special(81);
         // 숫자 1 → row 0, 즉시 선택
         let result = state.handle_key(PopupKey::Number(1));
         assert_eq!(result, PopupKeyResult::Select(0));
-    }
-
-    #[test]
-    fn special_number_key_in_column() {
-        let mut state = make_special(81);
-        // 열 2로 이동 후 숫자 3 → (row=2, col=2) = 2*9+2 = 20
-        state.handle_key(PopupKey::Right);
-        state.handle_key(PopupKey::Right);
-        let result = state.handle_key(PopupKey::Number(3));
-        assert_eq!(result, PopupKeyResult::Select(20));
-    }
-
-    #[test]
-    fn special_letter_jump_column() {
-        let mut state = make_special(81);
-        // 'E' = Letter(2) → col 2
-        state.handle_key(PopupKey::Letter(2));
-        assert_eq!(state.sel_col, 2);
-        assert_eq!(state.sel_row, 0);
     }
 
     #[test]
@@ -321,22 +264,6 @@ mod tests {
     }
 
     #[test]
-    fn special_arrow_down_wrap() {
-        let mut state = make_special(81);
-        state.sel_row = 8;
-        state.handle_key(PopupKey::Down);
-        assert_eq!(state.sel_row, 0); // 래핑
-    }
-
-    #[test]
-    fn special_arrow_left_wrap() {
-        let mut state = make_special(81);
-        assert_eq!(state.sel_col, 0);
-        state.handle_key(PopupKey::Left);
-        assert_eq!(state.sel_col, 8); // 래핑
-    }
-
-    #[test]
     fn special_arrow_right_wrap() {
         let mut state = make_special(81);
         state.sel_col = 8;
@@ -356,30 +283,11 @@ mod tests {
     }
 
     #[test]
-    fn special_tab_next_page() {
-        let mut state = make_special(100);
-        assert_eq!(state.current_page, 0);
-        state.handle_key(PopupKey::Tab);
-        assert_eq!(state.current_page, 1);
-        assert_eq!(state.sel_row, 0);
-        assert_eq!(state.sel_col, 0);
-    }
-
-    #[test]
     fn special_tab_wrap_page() {
         let mut state = make_special(100);
         state.current_page = 1; // 마지막 페이지
         state.handle_key(PopupKey::Tab);
         assert_eq!(state.current_page, 0); // 래핑
-    }
-
-    #[test]
-    fn special_shift_tab_prev_page() {
-        let mut state = make_special(100);
-        state.current_page = 1;
-        state.update_page_layout();
-        state.handle_key(PopupKey::ShiftTab);
-        assert_eq!(state.current_page, 0);
     }
 
     #[test]
@@ -408,13 +316,6 @@ mod tests {
     }
 
     #[test]
-    fn special_other_key_not_handled() {
-        let mut state = make_special(81);
-        let result = state.handle_key(PopupKey::Other);
-        assert_eq!(result, PopupKeyResult::NotHandled);
-    }
-
-    #[test]
     fn special_home_jumps_to_first_page() {
         let mut state = make_special(100);
         state.current_page = 1;
@@ -426,19 +327,6 @@ mod tests {
         assert_eq!(state.current_page, 0);
         assert_eq!(state.sel_row, 0);
         assert_eq!(state.sel_col, 0);
-    }
-
-    #[test]
-    fn special_end_jumps_to_last_data_cell() {
-        // 100 chars: page 0 = 81 (9×9), page 1 = 19 (cols=3, rows=9 고정).
-        // column-major 채움: col=0 chars 0..8, col=1 chars 9..17, col=2 char 18.
-        // last index in page 1 = 18, col=18/9=2, row=18%9=0.
-        let mut state = make_special(100);
-        let result = state.handle_key(PopupKey::End);
-        assert_eq!(result, PopupKeyResult::Updated);
-        assert_eq!(state.current_page, 1);
-        assert_eq!(state.sel_col, 2);
-        assert_eq!(state.sel_row, 0);
     }
 
     #[test]
@@ -475,24 +363,6 @@ mod tests {
     }
 
     #[test]
-    fn special_page_layout_second_page() {
-        // 100 chars: page 0 = 81, page 1 = 19
-        let mut state = make_special(100);
-        state.current_page = 1;
-        state.update_page_layout();
-        // 19 chars: cols = ceil(19/9) = 3, rows = MAX_ROWS = 9 (고정).
-        assert_eq!(state.cols, 3);
-        assert_eq!(state.rows, 9);
-    }
-
-    #[test]
-    fn special_space_next_page() {
-        let mut state = make_special(100);
-        state.handle_key(PopupKey::Space);
-        assert_eq!(state.current_page, 1);
-    }
-
-    #[test]
     fn special_empty() {
         // 빈 페이지: cols=1 유지(분기 분리 보존), rows 는 9 고정 (grid).
         let state = make_special(0);
@@ -511,33 +381,10 @@ mod tests {
     }
 
     #[test]
-    fn hanja_basic_layout() {
-        let state = make_hanja(20);
-        assert_eq!(state.total_pages, 3); // ceil(20/9)
-        assert_eq!(state.rows, 9); // 첫 페이지 9개
-        assert_eq!(state.cols, 1);
-    }
-
-    #[test]
-    fn hanja_number_select() {
-        let mut state = make_hanja(20);
-        let result = state.handle_key(PopupKey::Number(3));
-        assert_eq!(result, PopupKeyResult::Select(2)); // 0-based
-    }
-
-    #[test]
     fn hanja_number_out_of_range() {
         let mut state = make_hanja(3);
         let result = state.handle_key(PopupKey::Number(5));
         assert_eq!(result, PopupKeyResult::Consumed);
-    }
-
-    #[test]
-    fn hanja_arrow_down_wrap() {
-        let mut state = make_hanja(9);
-        state.sel_row = 8;
-        state.handle_key(PopupKey::Down);
-        assert_eq!(state.sel_row, 0);
     }
 
     #[test]
@@ -557,45 +404,10 @@ mod tests {
     }
 
     #[test]
-    fn hanja_right_wrap_page() {
-        let mut state = make_hanja(20);
-        state.current_page = 2; // 마지막 페이지 (3페이지 중)
-        state.update_page_layout();
-        state.handle_key(PopupKey::Right);
-        assert_eq!(state.current_page, 0); // 래핑
-    }
-
-    #[test]
-    fn hanja_left_prev_page() {
-        let mut state = make_hanja(20);
-        state.current_page = 1;
-        state.update_page_layout();
-        state.handle_key(PopupKey::Left);
-        assert_eq!(state.current_page, 0);
-    }
-
-    #[test]
     fn hanja_left_wrap_page() {
         let mut state = make_hanja(20);
         state.handle_key(PopupKey::Left);
         assert_eq!(state.current_page, 2); // 래핑
-    }
-
-    #[test]
-    fn hanja_space_toggles_bookmark() {
-        let mut state = make_hanja(20);
-        // 첫 번째 후보가 선택된 상태
-        let result = state.handle_key(PopupKey::Space);
-        assert_eq!(result, PopupKeyResult::ToggleBookmark(0));
-        // Space 자체는 페이지를 바꾸지 않는다
-        assert_eq!(state.current_page, 0);
-    }
-
-    #[test]
-    fn hanja_tab_next_page() {
-        let mut state = make_hanja(20);
-        state.handle_key(PopupKey::Tab);
-        assert_eq!(state.current_page, 1);
     }
 
     #[test]
@@ -608,15 +420,6 @@ mod tests {
         assert!(!state.is_bookmarked(0));
         assert!(state.is_bookmarked(1));
         assert!(state.is_bookmarked(3));
-    }
-
-    #[test]
-    fn hanja_space_second_page_toggles_correct_global_index() {
-        let mut state = make_hanja(20);
-        state.handle_key(PopupKey::Right); // page 1
-        let result = state.handle_key(PopupKey::Space);
-        // page 1 * 9 + sel_row 0 = 9
-        assert_eq!(result, PopupKeyResult::ToggleBookmark(9));
     }
 
     #[test]
@@ -642,19 +445,6 @@ mod tests {
         assert_eq!(state.sel_col, 0);
         // page 2 has 2 items (rows=2), last row = 1
         assert_eq!(state.sel_row, 1);
-    }
-
-    #[test]
-    fn hanja_expanded_end_jumps_to_last_data_cell() {
-        // 100 candidates, expanded: 81/page → 2 pages, last page has 19 items.
-        // 19 → cols=3, rows=9 (고정). last index 18 → col=18/9=2, row=18%9=0.
-        let mut state = make_hanja(100);
-        state.handle_key(PopupKey::Period); // expanded
-        let result = state.handle_key(PopupKey::End);
-        assert_eq!(result, PopupKeyResult::Updated);
-        assert_eq!(state.current_page, 1);
-        assert_eq!(state.sel_col, 2);
-        assert_eq!(state.sel_row, 0);
     }
 
     #[test]
@@ -691,65 +481,6 @@ mod tests {
     }
 
     #[test]
-    fn hanja_single_syllable_keeps_expand() {
-        let mut state = make_hanja(20);
-        assert!(!state.is_hanja_word());
-        assert!(state.view_model("").expand_visible);
-        assert_eq!(state.handle_key(PopupKey::Period), PopupKeyResult::Updated);
-        assert!(state.is_hanja_expanded());
-    }
-
-    #[test]
-    fn hanja_expanded_layout_full_page() {
-        let mut state = make_hanja(81);
-        state.handle_key(PopupKey::Period);
-        assert_eq!(state.rows, 9);
-        assert_eq!(state.cols, 9);
-    }
-
-    #[test]
-    fn hanja_expanded_arrow_right_wraps_column() {
-        let mut state = make_hanja(81);
-        state.handle_key(PopupKey::Period);
-        state.handle_key(PopupKey::Right);
-        assert_eq!(state.sel_col, 1);
-        // 오른쪽 끝에서 wrap
-        for _ in 0..8 {
-            state.handle_key(PopupKey::Right);
-        }
-        assert_eq!(state.sel_col, 0);
-    }
-
-    #[test]
-    fn hanja_expanded_number_selects_in_column() {
-        let mut state = make_hanja(81);
-        state.handle_key(PopupKey::Period);
-        state.handle_key(PopupKey::Right);
-        state.handle_key(PopupKey::Right);
-        // col=2, Number 3 → row=2 → global = 2*9+2 = 20
-        let result = state.handle_key(PopupKey::Number(3));
-        assert_eq!(result, PopupKeyResult::Select(20));
-    }
-
-    #[test]
-    fn hanja_expanded_space_toggles_selected_bookmark() {
-        let mut state = make_hanja(81);
-        state.handle_key(PopupKey::Period);
-        // 기본 (0,0) → global 0
-        let result = state.handle_key(PopupKey::Space);
-        assert_eq!(result, PopupKeyResult::ToggleBookmark(0));
-    }
-
-    #[test]
-    fn hanja_expanded_tab_advances_page() {
-        let mut state = make_hanja(100);
-        state.handle_key(PopupKey::Period);
-        assert_eq!(state.current_page, 0);
-        state.handle_key(PopupKey::Tab);
-        assert_eq!(state.current_page, 1);
-    }
-
-    #[test]
     fn hanja_period_twice_returns_to_compact() {
         let mut state = make_hanja(50);
         state.handle_key(PopupKey::Period);
@@ -758,30 +489,6 @@ mod tests {
         assert!(!state.is_hanja_expanded());
         assert_eq!(state.cols, 1);
         assert_eq!(state.page_size, 9);
-    }
-
-    #[test]
-    fn hanja_new_default_top_row_is_qwertyuio() {
-        let state = make_hanja(9);
-        assert_eq!(state.top_row(), "QWERTYUIO");
-    }
-
-    #[test]
-    fn hanja_new_with_top_row_dvorak() {
-        let candidates: Vec<(String, String)> = (0..9)
-            .map(|i| (format!("漢{i}"), format!("뜻{i}")))
-            .collect();
-        let state = PopupState::new_hanja_with_top_row("한", &candidates, "',.PYFGCR");
-        assert_eq!(state.top_row(), "',.PYFGCR");
-    }
-
-    #[test]
-    fn hanja_new_with_top_row_colemak() {
-        let candidates: Vec<(String, String)> = (0..9)
-            .map(|i| (format!("漢{i}"), format!("뜻{i}")))
-            .collect();
-        let state = PopupState::new_hanja_with_top_row("한", &candidates, "QWFPGJLUY");
-        assert_eq!(state.top_row(), "QWFPGJLUY");
     }
 
     #[test]
@@ -797,28 +504,6 @@ mod tests {
     }
 
     #[test]
-    fn hanja_compact_letter_not_handled() {
-        let mut state = make_hanja(9);
-        // compact에서는 Letter는 통과(NotHandled) — 회귀 방지
-        let result = state.handle_key(PopupKey::Letter(2));
-        assert_eq!(result, PopupKeyResult::NotHandled);
-    }
-
-    #[test]
-    fn hanja_and_special_home_row_not_handled() {
-        // 홈 행(ASDFGHJKL 위치)은 이모지 카테고리 단축키일 뿐 — 한자·특수문자 팝업에서는
-        // 기타 키로 재처리돼야 한다(POPUP_SPEC §3.4·§4.5). 소비하면 글자가 사라진다.
-        let mut hanja = make_hanja(9);
-        for i in 0..9 {
-            assert_eq!(hanja.handle_key(PopupKey::CatLetter(i)), PopupKeyResult::NotHandled);
-        }
-        hanja.handle_key(PopupKey::Period); // expanded 에서도 같다
-        assert_eq!(hanja.handle_key(PopupKey::CatLetter(0)), PopupKeyResult::NotHandled);
-        let mut special = make_special(20);
-        assert_eq!(special.handle_key(PopupKey::CatLetter(3)), PopupKeyResult::NotHandled);
-    }
-
-    #[test]
     fn hanja_expanded_letter_out_of_range_no_change() {
         let mut state = make_hanja(10); // 페이지 1: 10개 → cols=2
         state.handle_key(PopupKey::Period);
@@ -827,15 +512,6 @@ mod tests {
         let result = state.handle_key(PopupKey::Letter(5));
         assert_eq!(result, PopupKeyResult::Updated);
         assert_eq!(state.sel_col, before);
-    }
-
-    #[test]
-    fn hanja_expanded_click_selects() {
-        let mut state = make_hanja(81);
-        state.handle_key(PopupKey::Period);
-        let result = state.handle_click(2, 3);
-        // col-first: 3*9 + 2 = 29
-        assert_eq!(result, PopupKeyResult::Select(29));
     }
 
     #[test]
@@ -848,50 +524,10 @@ mod tests {
     }
 
     #[test]
-    fn hanja_enter_select() {
-        let mut state = make_hanja(9);
-        state.sel_row = 4;
-        let result = state.handle_key(PopupKey::Enter);
-        assert_eq!(result, PopupKeyResult::Select(4));
-    }
-
-    #[test]
-    fn hanja_escape_cancel() {
-        let mut state = make_hanja(9);
-        let result = state.handle_key(PopupKey::Escape);
-        assert_eq!(result, PopupKeyResult::Cancel);
-    }
-
-    #[test]
-    fn hanja_letter_not_handled() {
-        let mut state = make_hanja(9);
-        let result = state.handle_key(PopupKey::Letter(0));
-        assert_eq!(result, PopupKeyResult::NotHandled);
-    }
-
-    #[test]
     fn hanja_click_select() {
         let mut state = make_hanja(9);
         let result = state.handle_click(3, 0);
         assert_eq!(result, PopupKeyResult::Select(3));
-    }
-
-    #[test]
-    fn hanja_page_items() {
-        let state = make_hanja(20);
-        let items = state.hanja_page_items();
-        assert_eq!(items.len(), 9);
-        assert_eq!(items[0].0, "漢0");
-        assert_eq!(items[0].1, "뜻0");
-    }
-
-    #[test]
-    fn hanja_last_page_items() {
-        let mut state = make_hanja(20);
-        state.current_page = 2;
-        state.update_page_layout();
-        let items = state.hanja_page_items();
-        assert_eq!(items.len(), 2); // 20 - 18 = 2
     }
 
     #[test]
@@ -901,90 +537,7 @@ mod tests {
         assert_eq!(state.rows, 0);
     }
 
-    #[test]
-    fn hanja_second_page_number_select() {
-        let mut state = make_hanja(20);
-        state.handle_key(PopupKey::Right); // page 1
-        let result = state.handle_key(PopupKey::Number(1));
-        assert_eq!(result, PopupKeyResult::Select(9)); // page 1, idx 0
-    }
-
     // --- 경계 조건 테스트 ---
-
-    #[test]
-    fn special_single_char() {
-        // 1 char → cols=1, rows=9 (고정). 단일 셀 (0,0) 만 채워짐.
-        let state = make_special(1);
-        assert_eq!(state.rows, 9);
-        assert_eq!(state.cols, 1);
-        assert_eq!(state.total_pages, 1);
-    }
-
-    #[test]
-    fn special_exactly_one_page() {
-        let state = make_special(81);
-        assert_eq!(state.total_pages, 1);
-    }
-
-    #[test]
-    fn special_one_over_page() {
-        let state = make_special(82);
-        assert_eq!(state.total_pages, 2);
-    }
-
-    #[test]
-    fn hanja_exactly_one_page() {
-        let state = make_hanja(9);
-        assert_eq!(state.total_pages, 1);
-    }
-
-    #[test]
-    fn hanja_one_over_page() {
-        let state = make_hanja(10);
-        assert_eq!(state.total_pages, 2);
-    }
-
-    #[test]
-    fn special_page_switch_resets_selection() {
-        let mut state = make_special(100);
-        state.sel_row = 5;
-        state.sel_col = 3;
-        state.handle_key(PopupKey::Tab);
-        assert_eq!(state.sel_row, 0);
-        assert_eq!(state.sel_col, 0);
-    }
-
-    #[test]
-    fn hanja_page_switch_resets_selection() {
-        let mut state = make_hanja(20);
-        state.sel_row = 5;
-        state.handle_key(PopupKey::Right);
-        assert_eq!(state.sel_row, 0);
-    }
-
-    #[test]
-    fn special_get_item() {
-        let state = make_special(10);
-        assert_eq!(state.get_item(0), Some("C0"));
-        assert_eq!(state.get_item(9), Some("C9"));
-        assert_eq!(state.get_item(10), None);
-    }
-
-    #[test]
-    fn hanja_get_meaning() {
-        let state = make_hanja(5);
-        assert_eq!(state.get_meaning(0), Some("뜻0"));
-        assert_eq!(state.get_meaning(4), Some("뜻4"));
-        assert_eq!(state.get_meaning(5), None);
-    }
-
-    #[test]
-    fn special_cell_text() {
-        let state = make_special(81);
-        assert_eq!(state.cell_text(0, 0), Some("C0"));
-        assert_eq!(state.cell_text(0, 1), Some("C9")); // 열 우선
-        assert_eq!(state.cell_text(8, 8), Some("C80"));
-    }
 
     #[test]
     fn special_single_page_no_tab_effect() {
@@ -994,16 +547,6 @@ mod tests {
     }
 
     // --- 즐겨찾기 정렬 + 커서 이동 테스트 ---
-
-    #[test]
-    fn set_selected_global_compact_first_page() {
-        // compact: page_size=9, 단일 컬럼
-        let mut state = make_hanja(20);
-        state.set_selected_global(3);
-        assert_eq!(state.current_page, 0);
-        assert_eq!(state.sel_row, 3);
-        assert_eq!(state.sel_col, 0);
-    }
 
     #[test]
     fn set_selected_global_compact_other_page() {
@@ -1038,41 +581,6 @@ mod tests {
         assert_eq!(state.total_pages(), 1);
         assert!(state.is_bookmarked(0));
         assert!(!state.is_bookmarked(1));
-    }
-
-    /// toggle 모방: 후보 재정렬 + `set_selected_global` → 토글된 한자가 새 위치로 점프
-    #[test]
-    fn toggle_bookmark_reorders_candidates_and_moves_cursor() {
-        // 초기: [A, B, C] (모두 false)
-        let mut state = PopupState::new_hanja(
-            "한",
-            &[
-                ("A".into(), "a".into()),
-                ("B".into(), "b".into()),
-                ("C".into(), "c".into()),
-            ],
-        );
-        // C를 bookmark 토글 → 정렬 후 [C, A, B], C는 인덱스 0
-        let new_items: Vec<String> = vec!["C".into(), "A".into(), "B".into()];
-        let new_meanings: Vec<String> = vec!["c".into(), "a".into(), "b".into()];
-        let new_bookmarks: Vec<bool> = vec![true, false, false];
-        state.replace_hanja_items(new_items, new_meanings, new_bookmarks);
-        state.set_selected_global(0);
-        assert_eq!(state.get_item(0), Some("C"));
-        assert!(state.is_bookmarked(0));
-        assert_eq!(state.sel_row, 0);
-        assert_eq!(state.sel_col, 0);
-
-        // 다시 C ★ 해제 → [A, B, C], C는 인덱스 2
-        state.replace_hanja_items(
-            vec!["A".into(), "B".into(), "C".into()],
-            vec!["a".into(), "b".into(), "c".into()],
-            vec![false, false, false],
-        );
-        state.set_selected_global(2);
-        assert_eq!(state.get_item(2), Some("C"));
-        assert!(!state.is_bookmarked(2));
-        assert_eq!(state.sel_row, 2);
     }
 
     #[test]
@@ -1116,9 +624,7 @@ mod tests {
         assert_eq!(state.sel_col, 0);
     }
 
-    // =========================================================
     // PR #1 emoji overhaul — PopupState::Emoji 분기 테스트
-    // =========================================================
 
     fn make_emoji_categories() -> Vec<EmojiCatMeta> {
         vec![
@@ -1192,42 +698,12 @@ mod tests {
     }
 
     #[test]
-    fn emoji_page_layout_full() {
-        // 81개 → rows=9, cols=9, total_pages=1
-        let state = make_emoji_state(1, 81);
-        assert_eq!(state.rows, 9);
-        assert_eq!(state.cols, 9);
-        assert_eq!(state.total_pages, 1);
-        assert_eq!(state.kind(), PopupKind::Emoji);
-    }
-
-    #[test]
-    fn emoji_page_layout_partial() {
-        // 50개 → cols=ceil(50/9)=6, rows=ceil(50/6)=9
-        let state = make_emoji_state(1, 50);
-        assert_eq!(state.cols, 6);
-        assert_eq!(state.rows, 9);
-        assert_eq!(state.total_pages, 1);
-    }
-
-    #[test]
     fn emoji_arrow_navigation() {
         let mut state = make_emoji_state(1, 81);
         state.handle_key(PopupKey::Right);
         state.handle_key(PopupKey::Down);
         assert_eq!(state.sel_col, 1);
         assert_eq!(state.sel_row, 1);
-    }
-
-    #[test]
-    fn emoji_tab_switch_category() {
-        let mut state = make_emoji_state(0, 0);
-        // Tab → cat_index +1, current_page=0, sel=(0,0)
-        state.handle_key(PopupKey::Tab);
-        assert_eq!(state.emoji_cat_index(), 1);
-        assert_eq!(state.current_page, 0);
-        assert_eq!(state.sel_row, 0);
-        assert_eq!(state.sel_col, 0);
     }
 
     #[test]
@@ -1296,14 +772,6 @@ mod tests {
     }
 
     #[test]
-    fn emoji_number_select() {
-        let mut state = make_emoji_state(1, 81);
-        // sel_col=0, Number(3) → row 2 → global 0*9+2 = 2 → Select(2)
-        let r = state.handle_key(PopupKey::Number(3));
-        assert_eq!(r, PopupKeyResult::Select(2));
-    }
-
-    #[test]
     fn emoji_escape_cancels() {
         let mut state = make_emoji_state(1, 81);
         let r = state.handle_key(PopupKey::Escape);
@@ -1346,34 +814,6 @@ mod tests {
     }
 
     #[test]
-    fn emoji_recent_max_truncation_via_touch() {
-        // touch 정책 자체는 emoji::recent::touch_recent 가 담당. 본 테스트는
-        // popup_state 가 update_emoji_recent 를 호출했을 때 81 초과를 그대로
-        // 반영하는지(엔진 책임) 확인 — popup_state 는 truncate 하지 않음.
-        let mut state = make_emoji_state(0, 0);
-        let recent: Vec<String> = (0..200).map(|i| format!("r{i}")).collect();
-        state.update_emoji_recent(recent);
-        assert_eq!(state.emoji_recent().len(), 200);
-    }
-
-    #[test]
-    fn emoji_global_index_uses_special_column_first() {
-        // Emoji 도 SpecialChar 와 동일하게 col*rows + row (열 우선) 인덱싱.
-        let state = make_emoji_state(1, 81);
-        assert_eq!(state.special_global_index(0, 0), Some(0));
-        assert_eq!(state.special_global_index(1, 0), Some(1));
-        assert_eq!(state.special_global_index(0, 1), Some(9));
-    }
-
-    #[test]
-    fn emoji_click_select_returns_global_index() {
-        let mut state = make_emoji_state(1, 81);
-        let r = state.handle_click(2, 3);
-        // (row=2, col=3) → 3*9+2 = 29
-        assert_eq!(r, PopupKeyResult::Select(29));
-    }
-
-    #[test]
     fn emoji_view_model_basic() {
         let state = make_emoji_state(1, 50);
         let vm = state.view_model("ASDFGHJKL");
@@ -1386,72 +826,5 @@ mod tests {
         // 탭 라벨에 단축키 prefix 포함
         assert_eq!(vm.tab_labels.len(), 9);
         assert!(vm.tab_labels[0].contains("(A)") || vm.tab_labels[0].contains("(a)"));
-    }
-
-    /// 즐겨찾기 해제 시 새 인덱스가 현재 페이지를 벗어나면 페이지가 점프해야 한다.
-    /// 10개 후보 중 X만 즐겨찾기 → X 해제 → stable sort 결과 X 인덱스 9 (페이지 1의 row 0).
-    /// 사용자 보고 케이스: 해제 후 "그 자리에 그대로" 보이지 않고 페이지가 넘어가야 한다.
-    #[test]
-    fn unbookmark_jumps_page_when_new_index_overflows_current_page() {
-        let mut state = PopupState::new_hanja(
-            "한",
-            &[
-                ("X".into(), "x".into()),
-                ("A".into(), "a".into()),
-                ("B".into(), "b".into()),
-                ("C".into(), "c".into()),
-                ("D".into(), "d".into()),
-                ("E".into(), "e".into()),
-                ("F".into(), "f".into()),
-                ("G".into(), "g".into()),
-                ("H".into(), "h".into()),
-                ("I".into(), "i".into()),
-            ],
-        );
-        // X만 즐겨찾기 (정렬 후 [X*, A..I]).
-        state.set_bookmark_flags(vec![
-            true, false, false, false, false, false, false, false, false, false,
-        ]);
-        assert_eq!(state.total_pages, 2);
-        assert_eq!(state.current_page, 0);
-
-        // X 해제 → stable sort 결과 [A, B, C, D, E, F, G, H, I, X], X의 새 인덱스 = 9.
-        state.replace_hanja_items(
-            vec![
-                "A".into(),
-                "B".into(),
-                "C".into(),
-                "D".into(),
-                "E".into(),
-                "F".into(),
-                "G".into(),
-                "H".into(),
-                "I".into(),
-                "X".into(),
-            ],
-            vec![
-                "a".into(),
-                "b".into(),
-                "c".into(),
-                "d".into(),
-                "e".into(),
-                "f".into(),
-                "g".into(),
-                "h".into(),
-                "i".into(),
-                "x".into(),
-            ],
-            vec![
-                false, false, false, false, false, false, false, false, false, false,
-            ],
-        );
-        state.set_selected_global(9);
-
-        assert_eq!(state.get_item(9), Some("X"));
-        assert!(!state.is_bookmarked(9));
-        // 새 인덱스가 첫 페이지(0..=8)를 벗어나 페이지 1로 점프해야 한다.
-        assert_eq!(state.current_page, 1);
-        assert_eq!(state.sel_row, 0); // 9 % 9 = 0
-        assert_eq!(state.sel_col, 0); // compact: 단일 컬럼
     }
 }

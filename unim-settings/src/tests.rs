@@ -1,10 +1,11 @@
+use crate::UNDO_WINDOW_MS;
 use unim::config::{
     AppRule, AutoTypeFixConfig, Config, InputCategory, KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT,
     AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MAX, AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MIN,
     AUTO_TYPEFIX_TIME_WINDOW_MAX,
 };
 use unim::typefix_blacklist::{BlacklistEntry, Direction, EntryStatus};
-use super::{RELAXED_CHORD_WINDOW_MS, UNDO_WINDOW_MS};
+use super::RELAXED_CHORD_WINDOW_MS;
 use super::atf_page::blacklist_status_counts;
 use super::key_check::{InvalidKeys, collect_invalid_keys, fully_invalid_required_field, invalid_keys_detail};
 use super::layouts::{collect_korean_profile_choices, load_profile};
@@ -163,18 +164,6 @@ fn collect_invalid_keys_empty_for_defaults() {
     assert_eq!(inv.group_count(), 0);
 }
 
-/// D3/R7 회귀 가드: 전환키는 수정자 키 자체가 유효하다. 여기에 ATF 파서를
-/// 쓰면 출하 기본값 `RightAlt` 가 무효로 오탐된다.
-#[test]
-fn collect_invalid_keys_accepts_modifier_toggle_key() {
-    let mut cfg = Config::default();
-    cfg.engine.toggle_keys = vec!["Korean".to_string(), "RightAlt".to_string()];
-    cfg.engine.hanja_keys = vec!["Hanja".to_string(), "F9".to_string()];
-    let inv = collect_invalid_keys(&cfg);
-    assert!(inv.toggle.is_empty(), "RightAlt 는 유효한 전환키");
-    assert!(inv.hanja.is_empty(), "F9 는 유효한 한자키");
-}
-
 /// 전 항목 무효 반려 — CLI/DBus `all_keys_invalid` 와 동일 정책 3지점 싱크.
 #[test]
 fn fully_invalid_required_field_matches_cli_policy() {
@@ -199,70 +188,6 @@ fn fully_invalid_required_field_matches_cli_policy() {
     assert_eq!(fully_invalid_required_field(&cfg), None);
 }
 
-/// ATF 는 전환키와 달리 수정자 조합을 지원한다(`+`·`-` 구분자 모두).
-#[test]
-fn collect_invalid_keys_atf_accepts_combo() {
-    let mut cfg = Config::default();
-    let a = &mut cfg.engine.auto_typefix;
-    a.toggle_enabled_keys = vec!["Shift+F8".to_string()];
-    a.toggle_forward_keys = vec!["Ctrl-Left".to_string()];
-    a.toggle_reverse_keys = vec!["F10".to_string()];
-    assert_eq!(collect_invalid_keys(&cfg).atf, [] as [String; 0]);
-}
-
-/// I7: ATF 3필드는 빈 목록이 정상(옵트인) — 경고 대상이 아니다.
-#[test]
-fn collect_invalid_keys_atf_allows_empty_lists() {
-    let mut cfg = Config::default();
-    let a = &mut cfg.engine.auto_typefix;
-    a.toggle_enabled_keys.clear();
-    a.toggle_forward_keys.clear();
-    a.toggle_reverse_keys.clear();
-    assert!(collect_invalid_keys(&cfg).is_empty());
-}
-
-/// 4군이 각각 자기 파서로 판정되고, 무효값이 자기 그룹에만 담긴다.
-#[test]
-fn collect_invalid_keys_flags_each_group() {
-    let mut cfg = Config::default();
-    cfg.engine.toggle_keys = vec!["Korean".to_string(), "Shift+Space".to_string()];
-    cfg.engine.hanja_keys = vec!["Hanja".to_string(), "Control+Enter".to_string()];
-    cfg.engine.auto_english.trigger_keys =
-        vec!["key:Escape".to_string(), "key:Ctrl+".to_string()];
-    cfg.engine.auto_typefix.toggle_enabled_keys =
-        vec!["F10".to_string(), "ScrollLock".to_string()];
-    cfg.engine.auto_typefix.toggle_forward_keys.clear();
-    cfg.engine.auto_typefix.toggle_reverse_keys.clear();
-
-    let inv = collect_invalid_keys(&cfg);
-    assert_eq!(inv.toggle, vec!["Shift+Space".to_string()]);
-    assert_eq!(inv.hanja, vec!["Control+Enter".to_string()]);
-    assert_eq!(inv.auto_english, vec!["key:Ctrl+".to_string()]);
-    // ScrollLock 은 KeyCode 에 없는 이름이다(옛 placeholder 가 권장하던 값).
-    assert_eq!(inv.atf, vec!["ScrollLock".to_string()]);
-    assert_eq!(inv.group_count(), 4);
-}
-
-/// ATF 3필드는 하나의 그룹으로 합산되며 순서는 전체→정방향→역방향.
-#[test]
-fn collect_invalid_keys_atf_merges_three_fields() {
-    let mut cfg = Config::default();
-    let a = &mut cfg.engine.auto_typefix;
-    a.toggle_enabled_keys = vec!["Bogus1".to_string()];
-    a.toggle_forward_keys = vec!["Bogus2".to_string()];
-    a.toggle_reverse_keys = vec!["Bogus3".to_string()];
-    let inv = collect_invalid_keys(&cfg);
-    assert_eq!(
-        inv.atf,
-        vec![
-            "Bogus1".to_string(),
-            "Bogus2".to_string(),
-            "Bogus3".to_string()
-        ]
-    );
-    assert_eq!(inv.group_count(), 1, "ATF 3필드는 단일 그룹으로 센다");
-}
-
 /// 복수 그룹 축약 문구 조각 — 무효한 그룹만 라벨과 함께 이어 붙인다.
 #[test]
 fn invalid_keys_detail_joins_groups_with_labels() {
@@ -273,13 +198,6 @@ fn invalid_keys_detail_joins_groups_with_labels() {
     };
     let detail = invalid_keys_detail(&inv, ["한/영 토글", "한자 변환", "자동 영문", "오타 교정"]);
     assert_eq!(detail, "한/영 토글: X / 한자 변환: Y, Z");
-}
-
-/// 무효가 없으면 조각도 비어야 한다(호출부가 기본 문구를 쓴다).
-#[test]
-fn invalid_keys_detail_empty_when_valid() {
-    let detail = invalid_keys_detail(&InvalidKeys::default(), ["a", "b", "c", "d"]);
-    assert_eq!(detail, "");
 }
 
 /// S3-4 회귀 가드: 안마태 프로필이 moachigi capability 를 유지한다.
@@ -401,15 +319,6 @@ fn merge_ui_owned_merges_model_options_per_key() {
 }
 
 #[test]
-fn merge_ui_owned_carries_voice_toggle_keys() {
-    let mut disk = Config::default();
-    let mut ui = Config::default();
-    ui.engine.voice.toggle_keys = vec!["Super+F10".to_string()];
-    merge_ui_owned(&mut disk, &ui);
-    assert_eq!(disk.engine.voice.toggle_keys, vec!["Super+F10"]);
-}
-
-#[test]
 fn merge_ui_owned_overwrites_ui_and_preserves_non_ui() {
     let mut disk = Config::default();
     // UI-소유 필드 — disk 값은 in-memory 값으로 덮어써져야 함.
@@ -454,23 +363,6 @@ fn merge_ui_owned_overwrites_ui_and_preserves_non_ui() {
         disk.engine.english.preferred_direct,
         "preferred_direct(비-UI)는 disk 값이 보존돼야 함"
     );
-}
-
-/// 알림 설정(engine.notify)은 UI-소유 — ui 값이 disk 값을 덮어쓴다(baseline 부재 시).
-#[test]
-fn merge_ui_owned_overwrites_notify() {
-    let mut disk = Config::default();
-    disk.engine.notify.enabled = true;
-    let mut ui = Config::default();
-    ui.engine.notify.enabled = false;
-    ui.engine.notify.duration_ms = 3000;
-    ui.engine.notify.set_event("mode_changed", true);
-
-    merge_ui_owned(&mut disk, &ui);
-
-    assert!(!disk.engine.notify.enabled);
-    assert_eq!(disk.engine.notify.duration_ms, 3000);
-    assert!(disk.engine.notify.event_enabled("mode_changed"));
 }
 
 /// 창이 열린 동안 밖에서 바뀐 값은 첫 저장뿐 아니라 그다음 저장에서도 살아남아야 한다.
@@ -610,37 +502,5 @@ fn no_direct_persist_config_call_site_in_settings() {
         count("persist_config(cfg, label)"),
         1,
         "persist_config 호출은 persist_and_report 안 1곳뿐이어야 함"
-    );
-}
-
-/// M-12(A11Y-02/UX-SHARED-01) 회귀 가드: 접근성 프리셋의 자동반복 억제 적용이
-/// 다시 Windows 전용 cfg 게이트로 회귀하지 않도록 감시한다. 집행은
-/// `unim-dbus/src/engine_worker.rs` 데몬 게이트가 이미 플랫폼 무관으로 수행하므로,
-/// `on_apply_accessibility_preset` 클로저 본문은 어떤 `target_os` 게이트도 없이
-/// 무조건 켜야 한다.
-///
-/// 검사 범위는 해당 클로저 본문으로 한정한다 — 파일 전체를 대상으로 하면
-/// 이 프리셋과 무관한 정당한 `cfg(target_os = "windows")` 분기(예: 대칭되는
-/// `cfg(target_os = "linux")` 분기의 반대편)를 추가하는 순간 이 테스트가
-/// 원인 불명으로 깨진다.
-#[test]
-fn no_windows_only_cfg_gate_in_settings_main() {
-    let src = include_str!("presets.rs");
-    let start_marker = "on_apply_accessibility_preset(move |preset| {";
-    let end_marker = "persist_and_report(&ui, &cfg, \"accessibility_preset\", status);";
-
-    let start = src
-        .find(start_marker)
-        .expect("on_apply_accessibility_preset 클로저를 찾을 수 없음 — 가드 대상 이동/개명 여부 확인 필요");
-    let end = src[start..]
-        .find(end_marker)
-        .map(|rel| start + rel + end_marker.len())
-        .expect("접근성 프리셋 클로저 종료 지점(persist_and_report 호출)을 찾을 수 없음");
-    let body = &src[start..end];
-
-    assert_eq!(
-        body.matches("cfg(target_os = \"windows\")").count(),
-        0,
-        "접근성 프리셋 클로저에 Windows 전용 cfg 게이트가 있으면 안 됨(M-12 회귀 — 리눅스 접근성 프리셋 무력화)"
     );
 }

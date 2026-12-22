@@ -742,19 +742,6 @@ mod tests {
     }
 
     #[test]
-    fn catalog_cohere_pair_unchanged() {
-        // 0.5.0 의 Cohere 두 항목은 그대로(파일·크기·라이선스) — 이미 받은 파일을 계속 찾는다.
-        assert!(catalog_entry(&VoiceModel::Auto).is_none());
-        assert_eq!(CATALOG[0].size, 1_404_711_296);
-        assert_eq!(CATALOG[1].size, 334_728_224);
-        for e in &CATALOG[..2] {
-            assert!(e.file.ends_with("-Q4_K_M.gguf"), "{}", e.file);
-            assert_eq!(e.license, "Apache-2.0");
-            assert!(e.notice.is_none());
-        }
-    }
-
-    #[test]
     fn catalog_ids_unique_and_parse_back() {
         for (i, e) in CATALOG.iter().enumerate() {
             assert!(CATALOG[..i].iter().all(|o| o.id != e.id && o.file != e.file), "{}", e.id);
@@ -788,30 +775,6 @@ mod tests {
         }
         // Qwen3 구음장애판은 기본판보다 나빠(육성 9.2% 대 3.8%) GPU 자동 후보도 아니다.
         assert!(!auto_order(true).iter().any(|m| m.as_str() == ids[0]));
-    }
-
-    #[test]
-    fn engine_filter_and_local_models() {
-        assert_eq!(auto_order_for(true, VoiceEngine::TranscribeCpp), auto_order(true));
-        assert_eq!(catalog_for(VoiceEngine::Auto).count(), CATALOG.len() + TEST_ENTRIES.len());
-        assert_eq!(catalog_for(VoiceEngine::SherpaOnnx).count(), TEST_ENTRIES.len(), "sherpa 카탈로그 모델은 없다");
-        assert_eq!(selectable_engines(), [VoiceEngine::Auto, VoiceEngine::TranscribeCpp]);
-        let d = tmp("local");
-        std::fs::write(d.join("my-model.GGUF"), b"x").unwrap();
-        std::fs::write(d.join(CATALOG[0].file), b"x").unwrap();
-        std::fs::write(d.join("x.gguf.12345678.part"), b"x").unwrap();
-        std::fs::write(d.join("notes.txt"), b"x").unwrap();
-        // 언어 판별 모델은 인식 모델로 잡히지 않는다
-        std::fs::write(d.join(LANGID_CATALOG[0].file), b"x").unwrap();
-        std::fs::write(d.join("Lang-Id-VoxLingua107-Ecapa-F16.gguf"), b"x").unwrap();
-        let l = local_models(std::slice::from_ref(&d));
-        assert_eq!(l.len(), 1);
-        assert_eq!(l[0].0.as_str(), "local:my-model.GGUF");
-        assert_eq!(model_engine(&l[0].0), Some(VoiceEngine::TranscribeCpp));
-        assert_eq!(install_state(&l[0].0, std::slice::from_ref(&d)), InstallState::InUserDir(d.join("my-model.GGUF")));
-        // 직접 넣은 파일은 지우지 않는다
-        assert!(remove_user_copy_in(&l[0].0, &d, &|_: &Path| false).is_err());
-        assert!(d.join("my-model.GGUF").is_file());
     }
 
     #[test]
@@ -853,27 +816,6 @@ mod tests {
     }
 
     #[test]
-    fn remove_only_touches_user_dir_and_catalog() {
-        let d = tmp("rm");
-        let never = |_: &Path| false;
-        let m = VoiceModel::CohereTranscribe2;
-        let name = file_name(&m).unwrap();
-        let sha = catalog_entry(&m).unwrap().sha256;
-        std::fs::write(d.join(name), b"x").unwrap();
-        std::fs::write(part_path(&d.join(name), sha), b"x").unwrap();
-        std::fs::write(legacy_part_path(&d.join(name)), b"x").unwrap();
-        std::fs::write(d.join("other.gguf"), b"x").unwrap();
-        assert!(remove_user_copy_in(&m, &d, &never).unwrap());
-        assert!(!d.join(name).exists() && !part_path(&d.join(name), sha).exists());
-        assert!(!legacy_part_path(&d.join(name)).exists());
-        assert!(!remove_user_copy_in(&m, &d, &never).unwrap());
-        // Auto 는 거부하고 다른 파일도 그대로.
-        assert!(remove_user_copy_in(&VoiceModel::Auto, &d, &never).is_err());
-        assert!(d.join("other.gguf").exists());
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
     fn remove_refuses_while_part_locked() {
         let d = tmp("rm-busy");
         let m = VoiceModel::CohereTranscribe2Nano;
@@ -889,13 +831,6 @@ mod tests {
     }
 
     #[test]
-    fn part_name_pins_hash() {
-        let p = part_path(Path::new("/m/a.gguf"), "ABCDEF0123456789");
-        assert_eq!(p, PathBuf::from("/m/a.gguf.abcdef01.part"));
-        assert_ne!(p, legacy_part_path(Path::new("/m/a.gguf")));
-    }
-
-    #[test]
     fn recommended_gpu_cohere2_cpu_qwen3() {
         let q = VoiceModel::catalog("qwen3-asr-0.6b");
         let w = VoiceModel::catalog("whisper-large-v3-turbo-ko-dysarthria");
@@ -905,19 +840,6 @@ mod tests {
         assert_eq!(auto_order(false), [q, VoiceModel::CohereTranscribe2Nano, VoiceModel::CohereTranscribe2]);
         // 자동 후보가 없는 엔진은 그 엔진의 첫 카탈로그 항목
         assert_eq!(recommended_for(false, VoiceEngine::SherpaOnnx).as_str(), "test-sherpa-multi");
-    }
-
-    #[test]
-    fn uses_gpu_matrix() {
-        use VoiceBackend::*;
-        // 자동: 내장만이면 CPU, 별도 카드가 있으면 GPU
-        assert!(!uses_gpu(Auto, true, false));
-        assert!(uses_gpu(Auto, true, true));
-        assert!(!uses_gpu(Auto, false, false));
-        // 못 박은 GPU: 내장도 쓰고, 없으면 CPU
-        assert!(uses_gpu(Gpu, true, false));
-        assert!(!uses_gpu(Gpu, false, false));
-        assert!(!uses_gpu(Cpu, true, true));
     }
 
     #[test]

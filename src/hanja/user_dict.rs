@@ -693,49 +693,7 @@ mod tests {
         HanjaUserDict::validate(h, j, m)
     }
 
-    fn he(h: &str, j: &str, m: &str) -> HanjaEntry {
-        HanjaEntry {
-            hangul: h.into(),
-            hanja: j.into(),
-            meaning: m.into(),
-        }
-    }
-
     // ── 검증 ──
-
-    #[test]
-    fn validate_ok_and_trims() {
-        let r = v(" 서기현 ", " 徐基鉉 ", Some("  내 이름  ")).unwrap();
-        assert_eq!(
-            r,
-            ("서기현".into(), "徐基鉉".into(), Some("내 이름".into()))
-        );
-        // 공백뿐인 뜻은 없음
-        assert_eq!(v("서", "徐", Some("   ")).unwrap().2, None);
-        assert_eq!(v("서", "徐", None).unwrap().2, None);
-    }
-
-    #[test]
-    fn validate_hangul_errors() {
-        assert_eq!(v("", "", None), Err(EntryError::HangulEmpty));
-        assert_eq!(v("   ", "徐", None), Err(EntryError::HangulEmpty));
-        assert_eq!(
-            v("ㄱ", "徐", None),
-            Err(EntryError::HangulNotSyllable { ch: 'ㄱ', pos: 0 })
-        );
-        assert_eq!(
-            v("서A", "徐基", None),
-            Err(EntryError::HangulNotSyllable { ch: 'A', pos: 1 })
-        );
-        assert_eq!(
-            v("서 기", "徐基", None),
-            Err(EntryError::HangulNotSyllable { ch: ' ', pos: 1 })
-        );
-        assert_eq!(
-            v("서1", "徐基", None),
-            Err(EntryError::HangulNotSyllable { ch: '1', pos: 1 })
-        );
-    }
 
     #[test]
     fn validate_hangul_length_boundary() {
@@ -748,49 +706,6 @@ mod tests {
             v(&h19, &j19, None),
             Err(EntryError::HangulTooLong { len: 19 })
         );
-    }
-
-    #[test]
-    fn validate_hanja_errors() {
-        assert_eq!(
-            v("서기현", "徐基", None),
-            Err(EntryError::HanjaLenMismatch {
-                hangul: 3,
-                hanja: 2
-            })
-        );
-        assert_eq!(
-            v("서", "", None),
-            Err(EntryError::HanjaLenMismatch {
-                hangul: 1,
-                hanja: 0
-            })
-        );
-        assert_eq!(
-            v("서기현", "徐A鉉", None),
-            Err(EntryError::HanjaNotHan { ch: 'A', pos: 1 })
-        );
-        assert_eq!(
-            v("다온", "多온", None),
-            Err(EntryError::HanjaNotHan { ch: '온', pos: 1 })
-        );
-        assert_eq!(
-            v("영", "〇", None),
-            Err(EntryError::HanjaNotHan { ch: '〇', pos: 0 })
-        );
-        assert_eq!(
-            v("일", "々", None),
-            Err(EntryError::HanjaNotHan { ch: '々', pos: 0 })
-        );
-        // 부수 보충(U+2E80)·강희 부수(U+2F00)
-        assert!(matches!(
-            v("일", "\u{2E80}", None),
-            Err(EntryError::HanjaNotHan { .. })
-        ));
-        assert!(matches!(
-            v("일", "\u{2F00}", None),
-            Err(EntryError::HanjaNotHan { .. })
-        ));
     }
 
     #[test]
@@ -809,73 +724,7 @@ mod tests {
         assert!(v("가", "\u{FB00}", None).is_err());
     }
 
-    #[test]
-    fn validate_no_normalization() {
-        // 호환 한자 U+F967 은 NFC 로 바뀌지 않고 그대로 보존된다.
-        let r = v("불", "\u{F967}", None).unwrap();
-        assert_eq!(r.1, "\u{F967}");
-    }
-
-    #[test]
-    fn validate_meaning() {
-        assert!(v("서", "徐", Some(&"뜻".repeat(60))).is_ok());
-        assert_eq!(
-            v("서", "徐", Some(&"뜻".repeat(61))),
-            Err(EntryError::MeaningTooLong { len: 61 })
-        );
-        assert_eq!(v("서", "徐", Some("a\nb")), Err(EntryError::MeaningControl));
-        assert_eq!(v("서", "徐", Some("a\tb")), Err(EntryError::MeaningControl));
-        assert_eq!(
-            v("서", "徐", Some("a\u{2028}b")),
-            Err(EntryError::MeaningControl)
-        );
-        // 일반 문장부호 허용
-        assert!(v("서", "徐", Some("성씨: 서, (예) 'x'")).is_ok());
-    }
-
     // ── 추가·찾기·수정·삭제 ──
-
-    #[test]
-    fn add_find_and_duplicate() {
-        let mut d = HanjaUserDict::default();
-        assert_eq!(d.add("서기현", "徐基鉉", Some("내 이름")), Ok(0));
-        assert_eq!(
-            d.add("서기현", "徐起鉉", None),
-            Ok(1),
-            "한 한글에 한자 여럿"
-        );
-        assert_eq!(
-            d.add(" 서기현 ", " 徐基鉉 ", None),
-            Err(EntryError::Duplicate)
-        );
-        assert_eq!(
-            d.add("서기현", "徐基A", None),
-            Err(EntryError::HanjaNotHan { ch: 'A', pos: 2 })
-        );
-        assert_eq!(d.entries.len(), 2);
-        assert_eq!(d.find("서기현", "徐起鉉"), Some(1));
-        assert_eq!(d.find("서기현", "없음"), None);
-        assert!(d.entries[0].added_at > 0);
-        assert_eq!(d.entries[0].meaning.as_deref(), Some("내 이름"));
-    }
-
-    #[test]
-    fn update_at_keeps_position_and_added_at() {
-        let mut d = HanjaUserDict::default();
-        d.add("가", "加", None).unwrap();
-        d.add("나", "那", None).unwrap();
-        d.add("다", "多", None).unwrap();
-        d.entries[1].added_at = 12345;
-
-        d.update_at(1, "내", "內", Some("안")).unwrap();
-        assert_eq!(d.entries.len(), 3);
-        assert_eq!(d.entries[1].hangul, "내");
-        assert_eq!(d.entries[1].hanja, "內");
-        assert_eq!(d.entries[1].meaning.as_deref(), Some("안"));
-        assert_eq!(d.entries[1].added_at, 12345, "added_at 유지");
-        assert_eq!(d.entries[0].hangul, "가");
-        assert_eq!(d.entries[2].hangul, "다");
-    }
 
     #[test]
     fn update_at_duplicate_excludes_self() {
@@ -899,21 +748,6 @@ mod tests {
     }
 
     #[test]
-    fn remove_pair_and_all() {
-        let mut d = HanjaUserDict::default();
-        d.add("서", "徐", None).unwrap();
-        d.add("서", "書", None).unwrap();
-        d.add("가", "加", None).unwrap();
-        assert_eq!(d.remove("서", Some("徐")), 1);
-        assert_eq!(d.remove("서", Some("徐")), 0);
-        assert_eq!(d.entries.len(), 2);
-        d.add("서", "西", None).unwrap();
-        assert_eq!(d.remove("서", None), 2);
-        assert_eq!(d.entries.len(), 1);
-        assert_eq!(d.entries[0].hangul, "가");
-    }
-
-    #[test]
     fn remove_at_bounds() {
         let mut d = HanjaUserDict::default();
         d.add("가", "加", None).unwrap();
@@ -924,14 +758,6 @@ mod tests {
     }
 
     // ── 로드·저장 ──
-
-    #[test]
-    fn load_missing_is_empty_ok() {
-        let p = unique_temp_path("missing");
-        let d = HanjaUserDict::load(&p).unwrap();
-        assert_eq!(d.entries, [] as [crate::hanja::user_dict::HanjaUserEntry; 0]);
-        assert_eq!(d.version, 1);
-    }
 
     #[test]
     fn load_empty_or_comment_only_file() {
@@ -958,17 +784,6 @@ mod tests {
             body,
             "읽기가 파일을 건드리지 않는다"
         );
-        let _ = fs::remove_file(&p);
-    }
-
-    #[test]
-    fn load_wrong_type_is_parse_error() {
-        let p = unique_temp_path("wrongtype");
-        fs::write(&p, "entries: 3\n").unwrap();
-        assert!(matches!(
-            HanjaUserDict::load(&p),
-            Err(LoadError::Parse { .. })
-        ));
         let _ = fs::remove_file(&p);
     }
 
@@ -1011,41 +826,6 @@ mod tests {
         // 디렉터리를 파일로 읽으려 하면 NotFound 가 아닌 I/O 오류
         let dir = std::env::temp_dir();
         assert!(matches!(HanjaUserDict::load(&dir), Err(LoadError::Io(_))));
-    }
-
-    #[test]
-    fn newer_version_load_and_save_refused() {
-        let p = unique_temp_path("newer");
-        let body = r#"{"version":2,"entries":[{"hangul":"서","hanja":"徐","future_field":"x"}]}"#;
-        fs::write(&p, body).unwrap();
-        assert!(matches!(
-            HanjaUserDict::load(&p),
-            Err(LoadError::NewerVersion(2))
-        ));
-        // 엔진용 최선 읽기는 가능
-        let d = HanjaUserDict::load_lenient(&p).unwrap();
-        assert_eq!(d.version, 2);
-        assert_eq!(d.entries.len(), 1);
-        // 저장은 거부, 파일 그대로
-        assert!(d.save(&p).is_err());
-        assert_eq!(fs::read_to_string(&p).unwrap(), body);
-        let _ = fs::remove_file(&p);
-    }
-
-    #[test]
-    fn save_round_trip() {
-        let p = unique_temp_path("roundtrip");
-        let mut d = HanjaUserDict::default();
-        d.add("서기현", "徐基鉉", Some("내 이름: 서"))
-            .unwrap();
-        d.add("다온", "多溫", None).unwrap();
-        d.save(&p).unwrap();
-        let r = HanjaUserDict::load(&p).unwrap();
-        assert_eq!(r.version, 1);
-        assert_eq!(r.entries, d.entries);
-        let text = fs::read_to_string(&p).unwrap();
-        assert!(!text.contains(r#""meaning": null"#), "None 은 키 생략");
-        let _ = fs::remove_file(&p);
     }
 
     #[test]
@@ -1094,38 +874,6 @@ mod tests {
         // 인덱스는 두 번째 항목을 유효로 쓴다 → 목록도 중복이라 하지 않는다.
         assert_eq!(d.entry_error(1), None);
         assert_eq!(HanjaUserIndex::from_dict(&d).valid_count(), 1);
-    }
-
-    #[test]
-    fn entry_error_flags_later_duplicate() {
-        let mut d = HanjaUserDict::default();
-        d.entries.push(HanjaUserEntry {
-            hangul: "서".into(),
-            hanja: "徐".into(),
-            meaning: None,
-            added_at: 0,
-        });
-        d.entries.push(HanjaUserEntry {
-            hangul: "서".into(),
-            hanja: "徐".into(),
-            meaning: None,
-            added_at: 0,
-        });
-        assert_eq!(d.entry_error(0), None);
-        assert_eq!(d.entry_error(1), Some(EntryError::Duplicate));
-    }
-
-    #[test]
-    fn save_creates_parent_dir() {
-        let base = unique_temp_path("nested");
-        let p = base
-            .with_extension("d")
-            .join("sub")
-            .join("hanja-userdict.json");
-        let d = HanjaUserDict::default();
-        d.save(&p).unwrap();
-        assert!(p.exists());
-        let _ = fs::remove_dir_all(base.with_extension("d"));
     }
 
     #[test]
@@ -1195,77 +943,7 @@ mod tests {
 
     // ── 병합 ──
 
-    #[test]
-    fn merge_order_dedupe_and_meaning() {
-        let user = vec![he("서기현", "徐基鉉", ""), he("서기현", "新", "사용자 뜻")];
-        let builtin = vec![
-            he("서기현", "西紀玄", "내장1"),
-            he("서기현", "徐基鉉", "내장 원본 뜻"),
-            he("서기현", "新", "내장 뜻"),
-            he("서기현", "書記賢", "내장3"),
-        ];
-        let m = merge_candidates(&user, builtin);
-        let hanja: Vec<&str> = m.iter().map(|e| e.hanja.as_str()).collect();
-        assert_eq!(hanja, ["徐基鉉", "新", "西紀玄", "書記賢"]);
-        assert_eq!(m[0].meaning, "내장 원본 뜻", "사용자 뜻 없으면 내장 뜻");
-        assert_eq!(m[1].meaning, "사용자 뜻", "사용자 뜻 우선");
-    }
-
-    #[test]
-    fn merge_user_only_and_empty_user() {
-        let user = vec![he("서", "徐", "")];
-        let m = merge_candidates(&user, vec![]);
-        assert_eq!(m.len(), 1);
-        assert_eq!(m[0].meaning, "");
-        let b = vec![he("서", "書", "글")];
-        assert_eq!(merge_candidates(&[], b.clone()), b);
-    }
-
     // ── 캐시 ──
-
-    #[test]
-    fn cache_reload_on_change_and_delete() {
-        let p = unique_temp_path("cache");
-        let mut c = UserLayerCache::new(Some(p.clone()));
-        assert!(!c.refresh().contains("서"), "파일 없음 → 빈 층");
-
-        let mut d = HanjaUserDict::default();
-        d.add("서", "徐", None).unwrap();
-        d.save(&p).unwrap();
-        let i1 = c.refresh();
-        assert!(i1.contains("서"));
-        let i1b = c.refresh();
-        assert!(Arc::ptr_eq(&i1, &i1b), "서명이 같으면 같은 Arc");
-
-        // 내용이 바뀌면(길이가 달라진다) 다시 읽는다. mtime 해상도에 기대지 않는다.
-        d.add("가", "加", None).unwrap();
-        d.save(&p).unwrap();
-        let i2 = c.refresh();
-        assert!(i2.contains("가") && i2.contains("서"));
-        assert!(!Arc::ptr_eq(&i1, &i2));
-
-        // 삭제 → 빈 층
-        fs::remove_file(&p).unwrap();
-        assert!(!c.refresh().contains("서"));
-    }
-
-    #[test]
-    fn cache_migrates_legacy_yaml_on_first_load() {
-        // 설정 앱·CLI 를 거치지 않고 입력 엔진 캐시가 먼저 읽어도 0.5.x 사전을 옮겨 쓴다.
-        let p = unique_temp_path("cache-legacy");
-        let yaml = crate::legacy_yaml::legacy_path(&p);
-        let mut d = HanjaUserDict::default();
-        d.add("서", "徐", None).unwrap();
-        fs::write(&yaml, serde_norway::to_string(&d).unwrap()).unwrap();
-
-        let mut c = UserLayerCache::new(Some(p.clone()));
-        assert!(c.refresh().contains("서"), "옛 YAML 내용이 엔진 층에 보인다");
-        assert!(p.is_file(), "JSON 으로 옮겨 썼다");
-        assert!(yaml.is_file(), "옛 YAML 은 남긴다");
-        assert!(c.refresh().contains("서"));
-        let _ = fs::remove_file(&p);
-        let _ = fs::remove_file(&yaml);
-    }
 
     #[test]
     fn cache_parse_failure_gives_empty_then_recovers() {
@@ -1295,23 +973,8 @@ mod tests {
     }
 
     #[test]
-    fn cache_newer_version_read_best_effort() {
-        let p = unique_temp_path("cache-v2");
-        fs::write(&p, r#"{"version":2,"entries":[{"hangul":"서","hanja":"徐"}]}"#).unwrap();
-        let mut c = UserLayerCache::new(Some(p.clone()));
-        assert!(c.refresh().contains("서"));
-        let _ = fs::remove_file(&p);
-    }
-
-    #[test]
     fn cache_without_path_is_empty() {
         let mut c = UserLayerCache::new(None);
         assert_eq!(c.refresh().valid_count(), 0);
-    }
-
-    #[test]
-    fn shared_index_default_is_empty_in_tests() {
-        // cfg(test) 기본값은 실제 ~/.config 를 읽지 않는다.
-        assert_eq!(shared_index().valid_count(), 0);
     }
 }

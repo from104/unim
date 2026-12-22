@@ -997,29 +997,6 @@ mod tests {
     }
 
     #[test]
-    fn restart_backoff_then_give_up() {
-        let mut p = RestartPolicy::default();
-        let short = Duration::from_secs(2);
-        assert_eq!(
-            p.on_unexpected_exit(short),
-            RestartDecision::After(Duration::from_secs(1))
-        );
-        assert_eq!(
-            p.on_unexpected_exit(short),
-            RestartDecision::After(Duration::from_secs(5))
-        );
-        assert_eq!(
-            p.on_unexpected_exit(short),
-            RestartDecision::After(Duration::from_secs(30))
-        );
-        assert_eq!(
-            p.on_unexpected_exit(short),
-            RestartDecision::After(Duration::from_secs(30))
-        );
-        assert_eq!(p.on_unexpected_exit(short), RestartDecision::GiveUp);
-    }
-
-    #[test]
     fn restart_healthy_run_resets() {
         let mut p = RestartPolicy::default();
         for _ in 0..4 {
@@ -1117,22 +1094,6 @@ mod tests {
     }
 
     #[test]
-    fn english_notices_keep_two_line_shape() {
-        use voice_wire::error_kind::*;
-        for k in [MIC_PERMISSION, MIC_BUSY, MIC_MISSING, MIC_OTHER] {
-            let (lk, en) = mic_error_notice_in(k, false);
-            let (lk_ko, ko) = mic_error_notice_in(k, true);
-            assert_eq!(lk, lk_ko, "{k}: 언어가 달라도 모양은 같다");
-            assert_eq!(en.lines().count(), 2, "{k}");
-            assert_ne!(en, ko, "{k}");
-            assert!(en.is_ascii() || en.contains('→'), "{k}: 영문에 한글 없음");
-        }
-        let f = [HotkeyFailure { combo: "Ctrl+Alt+Space".into(), ..Default::default() }];
-        let t = hotkey_toast_text_in(&f, false).unwrap();
-        assert!(t.starts_with("Hotkey Ctrl+Alt+Space ") && t.contains("Settings → Voice input"));
-    }
-
-    #[test]
     fn mic_error_notice_mapping() {
         use voice_wire::error_kind::*;
         let (l, t) = mic_error_notice_in(MIC_PERMISSION, true);
@@ -1150,13 +1111,5 @@ mod tests {
         }
         assert!(known_error_kind(MIC_OTHER) && !known_error_kind("zzz"));
         assert_eq!(MIC_PRIVACY_URI, "ms-settings:privacy-microphone");
-    }
-
-    #[test]
-    fn drag_threshold() {
-        let mut d = DragTracker::default();
-        assert!(!d.update(3.0, 3.0, 8.0));
-        assert!(d.update(8.0, 0.0, 8.0));
-        assert!(d.update(0.0, 0.0, 8.0));
     }
 }

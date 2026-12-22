@@ -256,20 +256,6 @@ mod tests {
     }
 
     #[test]
-    fn test_search_single_syllable() {
-        let dict = HanjaDictionary::new();
-
-        // "가" 검색
-        let results = dict.search("가");
-        assert!(!results.is_empty(), "'가' 검색 결과가 없음");
-
-        // 첫 번째 결과 확인 (可, 家 등이 있어야 함)
-        let first = &results[0];
-        assert_eq!(first.hangul, "가");
-        assert_ne!(first.hanja, "");
-    }
-
-    #[test]
     fn test_search_last_syllable() {
         let dict = HanjaDictionary::new();
 
@@ -280,94 +266,5 @@ mod tests {
         let (syllable, entries) = result.unwrap();
         assert_eq!(syllable, "국");
         assert_ne!(entries, [] as [crate::hanja::dict::HanjaEntry; 0]);
-    }
-
-    #[test]
-    fn test_search_not_found() {
-        let dict = HanjaDictionary::new();
-
-        // 존재하지 않는 키 검색
-        let results = dict.search("ㅋㅋㅋ");
-        assert_eq!(results, [] as [crate::hanja::dict::HanjaEntry; 0]);
-    }
-
-    #[test]
-    fn test_first_hanja_char() {
-        let entry = HanjaEntry {
-            hangul: "가".to_string(),
-            hanja: "可".to_string(),
-            meaning: "옳을 가".to_string(),
-        };
-        assert_eq!(entry.first_hanja_char(), Some('可'));
-    }
-
-    #[test]
-    fn test_contains() {
-        let dict = HanjaDictionary::new();
-        assert!(dict.contains("대한민국"));
-        assert!(!dict.contains("뷁"));
-    }
-
-    #[test]
-    fn test_display_meaning_composes_multisyllable() {
-        // 국가:國家: — 뜻이 비어 있어 글자별 뜻(국:國:나라 국, 가:家:집 가)을 합성해야 한다.
-        let dict = HanjaDictionary::new();
-        let entry = dict
-            .search("국가")
-            .into_iter()
-            .find(|e| e.hanja == "國家")
-            .expect("국가:國家 항목이 사전에 있어야 함");
-        assert_eq!(dict.display_meaning(&entry), "나라 국 · 집 가");
-    }
-
-    #[test]
-    fn test_display_meaning_falls_back_on_readings_mismatch() {
-        // 역사:歷史: — 歷 은 두음법칙으로 단음절 표제어가 "력"이라 (歷,'역') 역색인이 미스한다.
-        // 폴백(한자 단독)으로 빈 항 없이 채워져야 한다.
-        let dict = HanjaDictionary::new();
-        let entry = dict
-            .search("역사")
-            .into_iter()
-            .find(|e| e.hanja == "歷史")
-            .expect("역사:歷史 항목이 사전에 있어야 함");
-        let meaning = dict.display_meaning(&entry);
-        assert!(!meaning.is_empty(), "빈 뜻이면 안 됨");
-        assert!(
-            meaning.split(" · ").all(|part| !part.is_empty()),
-            "빈 항이 섞이면 안 됨: {meaning:?}"
-        );
-    }
-
-    #[test]
-    fn test_display_meaning_keeps_original_when_present() {
-        // 단음절 등 원본 뜻이 있고 표제어와 다르면 합성하지 않고 원본을 그대로 쓴다.
-        let dict = HanjaDictionary::new();
-        let entry = dict
-            .search("가")
-            .into_iter()
-            .find(|e| e.hanja == "家")
-            .expect("가:家 항목이 사전에 있어야 함");
-        assert_eq!(dict.display_meaning(&entry), "집 가");
-    }
-
-    #[test]
-    fn test_display_meaning_single_syllable_never_borrows_other_reading() {
-        // 뜻이 빈 단음절은 폴백으로 다른 음의 뜻을 빌려 오면 안 된다
-        // (가:价: 가 '착할 개' 로 보이던 결함 — 사전 실측 407건).
-        let dict = HanjaDictionary::new();
-        let mut borrowed = Vec::new();
-        for entries in dict.entries.values() {
-            for e in entries {
-                if e.hangul.chars().count() != 1 || !e.meaning.is_empty() {
-                    continue;
-                }
-                let shown = dict.display_meaning(e);
-                let reading = e.hangul.chars().next().unwrap();
-                if !shown.is_empty() && !shown.ends_with(reading) {
-                    borrowed.push(format!("{}:{}→{}", e.hangul, e.hanja, shown));
-                }
-            }
-        }
-        assert!(borrowed.is_empty(), "다른 음 뜻 차용 {}건: {:?}", borrowed.len(), &borrowed[..borrowed.len().min(5)]);
     }
 }

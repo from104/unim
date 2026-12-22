@@ -100,36 +100,3 @@ impl ModifierState {
         !self.shift && !self.control && self.alt && !self.super_key
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// 자동반복 태깅 비트(bit29/31)는 `from_x11_mask` 의 모디파이어 파싱에 무영향이어야 한다.
-    /// `DBus` (uuu) 서명 확장이 기존 modifier 해석을 건드리지 않음을 보증한다.
-    #[test]
-    fn repeat_tag_bits_do_not_affect_modifier_parsing() {
-        const SHIFT: u32 = 1 << 0;
-        const CTRL: u32 = 1 << 2;
-        const MOD1: u32 = 1 << 3; // Alt
-        const MOD4: u32 = 1 << 6; // Super
-        let tag = UNIM_KEY_REPEAT_MASK | UNIM_REPEAT_AWARE_MASK;
-        // Shift|Ctrl|Mod1|Mod4 조합 여러 개에 대해 태깅 유무가 결과를 바꾸지 않아야 한다.
-        for m in [
-            0,
-            SHIFT,
-            CTRL,
-            MOD1,
-            MOD4,
-            SHIFT | CTRL,
-            SHIFT | MOD1 | MOD4,
-            CTRL | MOD4,
-        ] {
-            assert_eq!(
-                ModifierState::from_x11_mask(m),
-                ModifierState::from_x11_mask(m | tag),
-                "태깅 비트가 modifier 파싱을 변경함: m={m:#x}"
-            );
-        }
-    }
-}

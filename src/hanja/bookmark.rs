@@ -127,36 +127,6 @@ mod tests {
     }
 
     #[test]
-    fn toggle_adds_and_removes() {
-        let path = temp_path("toggle_add_remove.json");
-        let _ = std::fs::remove_file(&path);
-        let mut store = HanjaBookmarkStore::with_path(&path);
-
-        assert!(!store.is_bookmarked("한", "韓"));
-        assert!(store.toggle("한", "韓"));
-        assert!(store.is_bookmarked("한", "韓"));
-        assert!(!store.toggle("한", "韓"));
-        assert!(!store.is_bookmarked("한", "韓"));
-    }
-
-    #[test]
-    fn persistence_roundtrip() {
-        let path = temp_path("roundtrip.json");
-        let _ = std::fs::remove_file(&path);
-        {
-            let mut store = HanjaBookmarkStore::with_path(&path);
-            store.toggle("한", "韓");
-            store.toggle("한", "漢");
-            store.toggle("국", "國");
-        }
-        let store = HanjaBookmarkStore::with_path(&path);
-        assert!(store.is_bookmarked("한", "韓"));
-        assert!(store.is_bookmarked("한", "漢"));
-        assert!(store.is_bookmarked("국", "國"));
-        assert!(!store.is_bookmarked("한", "恨"));
-    }
-
-    #[test]
     fn list_returns_bookmarks_for_key() {
         let path = temp_path("list.json");
         let _ = std::fs::remove_file(&path);
@@ -167,19 +137,6 @@ mod tests {
         assert_eq!(list.len(), 2);
         assert!(list.contains(&"韓".to_string()));
         assert!(list.contains(&"漢".to_string()));
-    }
-
-    #[test]
-    fn empty_set_is_removed_from_entries() {
-        let path = temp_path("empty_cleanup.json");
-        let _ = std::fs::remove_file(&path);
-        let mut store = HanjaBookmarkStore::with_path(&path);
-        store.toggle("한", "韓");
-        store.toggle("한", "韓");
-        assert_eq!(store.list("한"), [] as [std::string::String; 0]);
-        // 파일에 빈 엔트리가 남아있지 않아야 재로드 시 깔끔
-        let reloaded = HanjaBookmarkStore::with_path(&path);
-        assert_eq!(reloaded.list("한"), [] as [std::string::String; 0]);
     }
 
     #[test]

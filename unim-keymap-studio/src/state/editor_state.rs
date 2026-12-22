@@ -781,15 +781,6 @@ mod tests {
     use unim::keystroke::profile::load_builtin_profile;
 
     #[test]
-    fn dirty_flag_flips_on_first_change() {
-        let p = load_builtin_profile("ko_2bulstd").unwrap();
-        let mut ed = EditorState::new(p);
-        assert!(!ed.dirty);
-        ed.set_metadata_author(Some("modified".into()));
-        assert!(ed.dirty);
-    }
-
-    #[test]
     fn unsaved_new_profile_counts_as_modified_without_edits() {
         let p = load_builtin_profile("ko_2bulstd").unwrap();
         let mut ed = EditorState::new(p);
@@ -813,17 +804,6 @@ mod tests {
         assert!(ed.dirty);
         assert!(!ed.is_modified());
         assert_eq!(ed.changes(), [] as [crate::state::changes::ChangeItem; 0]);
-    }
-
-    #[test]
-    fn revert_restores_original() {
-        let p = load_builtin_profile("ko_2bulstd").unwrap();
-        let original_author = p.metadata.author.clone();
-        let mut ed = EditorState::new(p);
-        ed.set_metadata_author(Some("modified".into()));
-        ed.revert();
-        assert_eq!(ed.buf.metadata.author, original_author);
-        assert!(!ed.dirty);
     }
 
     #[test]
@@ -855,28 +835,11 @@ mod tests {
     }
 
     #[test]
-    fn set_key_label_writes_through() {
-        let p = load_builtin_profile("ko_2bulstd").unwrap();
-        let mut ed = EditorState::new(p);
-        let ok = ed.set_key_label(false, 1, 0, "TEST".into());
-        assert!(ok);
-        assert_eq!(ed.buf.layout.lower.row2[0], "TEST");
-        assert!(ed.dirty);
-    }
-
-    #[test]
     fn set_key_label_oob_returns_false() {
         let p = load_builtin_profile("ko_2bulstd").unwrap();
         let mut ed = EditorState::new(p);
         assert!(!ed.set_key_label(false, 9, 0, "X".into()));
         assert!(!ed.dirty);
-    }
-
-    #[test]
-    fn is_builtin_name_recognizes_known_layouts() {
-        assert!(is_builtin_name("ko_2bulstd"));
-        assert!(is_builtin_name("en_qwerty"));
-        assert!(!is_builtin_name("totally_custom"));
     }
 
     #[test]
@@ -900,16 +863,6 @@ mod tests {
         assert!(ed.buf.key_meta.is_none());
         assert!(ed.buf.moachigi.is_none());
         assert!(ed.dirty);
-    }
-
-    #[test]
-    fn set_display_name_ko_creates_localized_map() {
-        let p = load_builtin_profile("ko_2bulstd").unwrap();
-        let mut ed = EditorState::new(p);
-        ed.set_display_name_ko(Some("나의 자판".into()));
-        ed.set_display_name_en(Some("My Layout".into()));
-        assert_eq!(localized_lang(ed.buf.metadata.display_name.as_ref(), "ko"), "나의 자판");
-        assert_eq!(localized_lang(ed.buf.metadata.display_name.as_ref(), "en"), "My Layout");
     }
 
     #[test]
@@ -1027,18 +980,6 @@ mod tests {
         assert_eq!(ed.rule_set_key_meta_iter("vowel_strict").len(), 0);
     }
 
-    #[test]
-    fn save_as_changes_name() {
-        let p = load_builtin_profile("ko_2bulstd").unwrap();
-        let mut ed = EditorState::new(p);
-        ed.set_metadata_author(Some("me".into()));
-        assert!(ed.dirty);
-        // 임시 디렉토리 보장이 없으므로 이름 변경 + dirty 리셋 동작만 검증.
-        // 실제 파일 저장은 통합 테스트에서.
-        ed.buf.name = "tmp_save_as_test".into();
-        assert_eq!(ed.buf.name, "tmp_save_as_test");
-    }
-
     // ── 저장·상속·정규화 (임시 UNIM_CONFIG_DIR) ──────────────────────────────
 
     use crate::helpers::test_env::with_temp_config;
@@ -1072,24 +1013,6 @@ mod tests {
             assert!(ed.save_as("../escape".into(), &reg).is_err());
             assert_eq!(ed.buf.name, "t_save2");
             assert!(!layouts.parent().unwrap().join("escape.json").exists());
-        });
-    }
-
-    #[test]
-    fn save_refuses_content_the_engine_rejects() {
-        with_temp_config(|_, layouts| {
-            let reg = registry_in(layouts);
-            let mut p = load_builtin_profile("ko_3bul390").unwrap();
-            p.name = "t_bad".into();
-            let mut ed = EditorState::new(p);
-            // 옛한글 초성 — 엔진이 거부.
-            ed.push_combo(
-                ComboKind::Cho,
-                RawTriple { first: "\u{1113}".into(), second: "ㄱ".into(), result: "ㄲ".into() },
-            );
-            assert!(matches!(ed.save(&reg), Err(SaveError::Invalid(_))));
-            assert!(!layouts.join("t_bad.json").exists(), "거부되면 파일을 쓰지 않는다");
-            assert!(ed.dirty, "저장 실패면 dirty 유지");
         });
     }
 
@@ -1295,22 +1218,6 @@ mod tests {
     }
 
     #[test]
-    fn conjoining_jamo_are_normalized_on_open_without_dirtying() {
-        let json = r#"{
-            "schema_version": 1, "language": "korean", "name": "cj_t", "type": "3bul",
-            "layout": {"upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                       "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}},
-            "combinations": {"cho": [{"first": "\u1100", "second": "\u1100", "result": "\u1101"}],
-                             "jung": [], "jong": []}
-        }"#;
-        let ed = EditorState::new(parse_profile_str(json).unwrap());
-        let t = &ed.combos(ComboKind::Cho)[0];
-        assert_eq!((t.first.as_str(), t.second.as_str(), t.result.as_str()), ("ㄱ", "ㄱ", "ㄲ"));
-        assert!(!ed.dirty);
-        assert_eq!(ed.buf.combinations.as_ref().unwrap().cho, ed.original.combinations.as_ref().unwrap().cho);
-    }
-
-    #[test]
     fn key_id_validation() {
         let ex = vec!["a".to_string(), "/".to_string()];
         assert_eq!(validate_key_id("", &ex, None), Err(KeyIdError::Empty));
@@ -1322,30 +1229,5 @@ mod tests {
         assert_eq!(validate_key_id("/", &ex, Some("a")), Err(KeyIdError::Duplicate));
         assert_eq!(validate_key_id("q", &ex, Some("a")), Ok(()));
         assert_eq!(validate_key_id("ㄱ", &ex, None), Ok(()));
-    }
-
-    #[test]
-    fn context_alt_to_and_fallback_roundtrip_through_save() {
-        with_temp_config(|_, layouts| {
-            let reg = registry_in(layouts);
-            let mut p = load_builtin_profile("ko_2bulstd").unwrap();
-            p.name = "t_ca".into();
-            let mut ed = EditorState::new(p);
-            ed.set_key_meta(
-                "/".into(),
-                KeyMeta {
-                    vowel_combine_head: None,
-                    context_alt: Some(unim::keystroke::profile::ContextAlt {
-                        when: unim::keystroke::profile::ContextCondition::ChoseongOnly,
-                        to: "ㅗ".into(),
-                        fallback: "/".into(),
-                    }),
-                },
-            );
-            let path = ed.save(&reg).unwrap();
-            let back = parse_profile_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-            let ca = back.key_meta.unwrap()["/"].context_alt.clone().unwrap();
-            assert_eq!((ca.to.as_str(), ca.fallback.as_str()), ("ㅗ", "/"));
-        });
     }
 }

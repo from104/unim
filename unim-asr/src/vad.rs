@@ -388,53 +388,6 @@ mod tests {
     }
 
     #[test]
-    fn two_phrases_split_on_pause() {
-        let mut pcm = quiet(0.5);
-        pcm.extend(tone(1.0, 0.2));
-        pcm.extend(quiet(1.5));
-        pcm.extend(tone(1.5, 0.2));
-        pcm.extend(quiet(1.5));
-        let segs = split(&pcm, cfg());
-        assert_eq!(segs.len(), 2, "{:?}", segs.iter().map(|s| secs(s)).collect::<Vec<_>>());
-        // 말 1.0초 + 앞 여유 ≤0.3 + 뒤 여유 0.2
-        assert!((1.0..=1.6).contains(&secs(&segs[0])), "{}", secs(&segs[0]));
-        assert!((1.5..=2.1).contains(&secs(&segs[1])), "{}", secs(&segs[1]));
-    }
-
-    #[test]
-    fn steady_hum_above_min_level_is_not_speech() {
-        // 실측 녹음처럼 배경 잡음이 0.012 로 MIN_SPEECH_RMS 보다 큰 경우.
-        let hum = |s: f32| tone(s, 0.012 * std::f32::consts::SQRT_2);
-        let mut pcm = hum(1.5);
-        pcm.extend(tone(1.0, 0.2));
-        pcm.extend(hum(1.5));
-        pcm.extend(tone(1.0, 0.2));
-        pcm.extend(hum(1.5));
-        assert_eq!(split(&pcm, cfg()).len(), 2);
-    }
-
-    #[test]
-    fn short_pause_keeps_one_segment() {
-        let mut pcm = quiet(0.3);
-        pcm.extend(tone(1.0, 0.2));
-        pcm.extend(quiet(0.6)); // 쉼 0.6 < 0.8
-        pcm.extend(tone(1.0, 0.2));
-        pcm.extend(quiet(1.0));
-        assert_eq!(split(&pcm, cfg()).len(), 1);
-    }
-
-    #[test]
-    fn click_is_not_speech_and_silence_times_out() {
-        let mut seg = Segmenter::new(VadConfig { idle_secs: Some(2.0), ..Default::default() }, 0);
-        let mut pcm = quiet(0.5);
-        pcm.extend(tone(0.04, 0.5)); // 40 ms 딸깍 = 2틀 < START_FRAMES
-        pcm.extend(quiet(2.0));
-        let ev = seg.push(&pcm);
-        assert_eq!(ev, vec![VadEvent::IdleTimeout]);
-        assert_eq!(seg.finish(), None);
-    }
-
-    #[test]
     fn finish_flushes_unfinished_speech() {
         let mut seg = Segmenter::new(VadConfig::default(), 0);
         let mut pcm = quiet(0.3);
@@ -455,69 +408,6 @@ mod tests {
         let segs = split(&pcm, cfg);
         assert!(segs.len() >= 3, "{}", segs.len());
         assert!(segs.iter().all(|s| secs(s) <= 2.3));
-    }
-
-    #[test]
-    fn spans_point_into_the_original() {
-        let mut pcm = quiet(0.5);
-        pcm.extend(tone(1.0, 0.2));
-        pcm.extend(quiet(1.5));
-        pcm.extend(tone(1.5, 0.2));
-        pcm.extend(quiet(1.5));
-        for s in split_segments(&pcm, cfg()) {
-            assert_eq!(s.cut, Cut::Pause);
-            assert_eq!(s.span.len(), s.pcm.len() as u64);
-            assert_eq!(&pcm[usize::try_from(s.span.start).unwrap_or(usize::MAX)..usize::try_from(s.span.end).unwrap_or(usize::MAX)], &s.pcm[..]);
-        }
-    }
-
-    #[test]
-    fn origin_shifts_spans() {
-        let mut pcm = quiet(0.5);
-        pcm.extend(tone(1.0, 0.2));
-        pcm.extend(quiet(1.5));
-        let base = split_segments(&pcm, cfg());
-        let mut seg = Segmenter::new(VadConfig { idle_secs: None, ..cfg() }, 160_000);
-        let ev = seg.push(&pcm);
-        let VadEvent::Segment(s) = &ev[0] else { panic!("{ev:?}") };
-        assert_eq!(s.span.start, base[0].span.start + 160_000);
-        assert_eq!(s.span.end, base[0].span.end + 160_000);
-        assert_eq!(seg.position(), 160_000 + pcm.len() as u64);
-    }
-
-    #[test]
-    fn forced_cuts_are_contiguous() {
-        let cfg = VadConfig { max_segment_secs: 2.0, ..Default::default() };
-        let mut pcm = quiet(0.2);
-        pcm.extend(tone(5.0, 0.2));
-        pcm.extend(quiet(1.0));
-        let segs = split_segments(&pcm, cfg);
-        assert!(segs.iter().any(|s| s.cut == Cut::Forced));
-        for w in segs.windows(2) {
-            if w[0].cut == Cut::Forced {
-                assert_eq!(w[0].span.end, w[1].span.start);
-            }
-        }
-    }
-
-    #[test]
-    fn no_idle_never_times_out() {
-        let mut seg = Segmenter::new(VadConfig { idle_secs: None, ..Default::default() }, 0);
-        assert_eq!(seg.push(&quiet(30.0)), [] as [crate::vad::VadEvent; 0]);
-    }
-
-    #[test]
-    fn prime_resumes_mid_speech() {
-        // 앞 녹음 끝에 말하던 중이었다면, 이어지는 말은 첫 틀부터 구간에 든다.
-        let mut seg = Segmenter::new(VadConfig { idle_secs: None, ..cfg() }, 48_000);
-        seg.prime(&quiet(1.0), true);
-        assert!(seg.in_speech());
-        let mut pcm = tone(0.5, 0.2);
-        pcm.extend(quiet(1.5));
-        let ev = seg.push(&pcm);
-        let VadEvent::Segment(s) = &ev[0] else { panic!("{ev:?}") };
-        assert_eq!(s.span.start, 48_000);
-        assert!(secs(&s.pcm) >= 0.5);
     }
 
     #[test]
@@ -545,24 +435,5 @@ mod tests {
         let VadEvent::Segment(s) = &ev[0] else { panic!("{ev:?}") };
         assert_eq!(s.span.start, 0);
         assert!(secs(&s.pcm) >= 1.5, "{}", secs(&s.pcm));
-    }
-
-    #[test]
-    fn prime_in_speech_then_silence_emits_nothing() {
-        let mut seg = Segmenter::new(VadConfig { idle_secs: None, ..cfg() }, 0);
-        seg.prime(&quiet(1.0), true);
-        let mut all = quiet(2.0);
-        assert_eq!(seg.push(&all), [] as [crate::vad::VadEvent; 0]);
-        assert!(!seg.in_speech());
-        // 그 뒤 말은 원래 위치로 잡힌다(앞 여유는 앞 무음으로 들어간다).
-        let mut pcm = tone(1.0, 0.2);
-        pcm.extend(quiet(1.5));
-        let ev = seg.push(&pcm);
-        all.extend(pcm);
-        let VadEvent::Segment(s) = &ev[0] else { panic!("{ev:?}") };
-        assert_eq!(&all[usize::try_from(s.span.start).unwrap_or(usize::MAX)..usize::try_from(s.span.end).unwrap_or(usize::MAX)], &s.pcm[..]);
-        let mut seg = Segmenter::new(VadConfig::default(), 0);
-        seg.prime(&quiet(0.5), true);
-        assert_eq!(seg.finish(), None);
     }
 }

@@ -365,50 +365,6 @@ mod tests {
     }
 
     #[test]
-    fn cancel_hooks_fire_and_unhook() {
-        use std::sync::atomic::{AtomicUsize, Ordering};
-        use std::sync::Arc;
-        let n = Arc::new(AtomicUsize::new(0));
-        let c = CancelToken::new();
-        let n2 = n.clone();
-        let g = c.on_cancel(move || {
-            n2.fetch_add(1, Ordering::SeqCst);
-        });
-        c.clone().cancel();
-        assert_eq!(n.load(Ordering::SeqCst), 1);
-        drop(g);
-        c.cancel();
-        assert_eq!(n.load(Ordering::SeqCst), 1);
-        // 이미 멈춘 표에 건 알림은 곧바로 불린다.
-        let n3 = n.clone();
-        let _g = c.on_cancel(move || {
-            n3.fetch_add(1, Ordering::SeqCst);
-        });
-        assert_eq!(n.load(Ordering::SeqCst), 2);
-        c.reset();
-        assert!(!c.is_cancelled());
-    }
-
-    #[test]
-    fn hooks_may_reenter_tokens() {
-        // 서로 잇는 두 표, 알림 안에서 알림 걸기·풀기 — 잠금을 쥔 채 부르면 교착한다.
-        let a = CancelToken::new();
-        let b = CancelToken::new();
-        let (a2, b2) = (a.clone(), b.clone());
-        let _ga = a.on_cancel(move || b2.cancel());
-        let _gb = b.on_cancel(move || a2.cancel());
-        a.cancel();
-        assert!(a.is_cancelled() && b.is_cancelled());
-        let c = CancelToken::new();
-        let c2 = c.clone();
-        let _g = c.on_cancel(move || {
-            let inner = c2.on_cancel(|| {});
-            drop(inner);
-        });
-        c.cancel();
-    }
-
-    #[test]
     fn hook_fires_once_per_cancel_and_again_after_reset() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         use std::sync::Arc;

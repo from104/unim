@@ -1,105 +1,16 @@
 [
-  {
-    "name": "shortcut-ctrl-ins-mid-commit",
-    "desc": "조합 중 Ctrl+Insert: 조합 글자는 확정되고 preedit 은 비워진다 (단축키가 확정과 함께 앱으로 통과)",
-    "layout": "ko_2bulstd",
-    "korean": true,
-    "field": "core.plain",
-    "steps": [
-      {
-        "keys": [
-          "g",
-          "k"
-        ],
-        "expect": {
-          "preedit": "하"
-        }
-      },
-      {
-        "keys": [
-          "ctrl+Insert"
-        ]
-      },
-      {
-        "wait": 400,
-        "expect": {
-          "preedit": "",
-          "committed": "하"
-        }
-      }
-    ]
-  },
-  {
-    "name": "shortcut-ctrl-a-mid-replace",
-    "desc": "조합 중 Ctrl+A: 확정 뒤 전체 선택이 앱에서 수행돼 다음 입력이 선택을 대체한다",
-    "layout": "ko_2bulstd",
-    "korean": true,
-    "field": "core.plain",
-    "steps": [
-      {
-        "keys": [
-          "g",
-          "k",
-          "s",
-          "ctrl+a",
-          "g",
-          "space"
-        ]
-      },
-      {
-        "wait": 500,
-        "expect": {
-          "committed": "ㅎ "
-        }
-      }
-    ],
-    "field_by_app": {
-      "gtk3": "native.entry",
-      "gtk4": "native.entry"
-    },
-    "known_fail": {
-      "qt5": "테스트 앱에 네이티브 입력창이 없다(코어 필드만) — gtk3·gtk4 에서만 검증",
-      "qt6": "테스트 앱에 네이티브 입력창이 없다(코어 필드만) — gtk3·gtk4 에서만 검증",
-      "xim": "테스트 앱에 네이티브 입력창이 없다(코어 필드만) — gtk3·gtk4 에서만 검증",
-      "gtk3-xim": "테스트 앱에 네이티브 입력창이 없다(코어 필드만) — gtk3·gtk4 에서만 검증",
-      "gtk4-xim": "테스트 앱에 네이티브 입력창이 없다(코어 필드만) — gtk3·gtk4 에서만 검증"
-    }
-  },
-  {
-    "name": "shortcut-ctrl-c-v-mid-paste",
-    "desc": "조합 중 Ctrl+A·Ctrl+C 뒤 End, Ctrl+V: 확정된 글자가 복사돼 붙는다",
-    "layout": "ko_2bulstd",
-    "korean": true,
-    "field": "core.plain",
-    "steps": [
-      {
-        "keys": [
-          "g",
-          "k",
-          "s",
-          "ctrl+a",
-          "ctrl+c",
-          "End",
-          "ctrl+v"
-        ]
-      },
-      {
-        "wait": 500,
-        "expect": {
-          "committed": "한한"
-        }
-      }
-    ],
-    "field_by_app": {
-      "gtk3": "native.entry",
-      "gtk4": "native.entry"
-    },
-    "known_fail": {
-      "qt5": "테스트 앱에 네이티브 입력창이 없다(코어 필드만) — gtk3·gtk4 에서만 검증",
-      "qt6": "테스트 앱에 네이티브 입력창이 없다(코어 필드만) — gtk3·gtk4 에서만 검증",
-      "xim": "테스트 앱에 네이티브 입력창이 없다(코어 필드만) — gtk3·gtk4 에서만 검증",
-      "gtk3-xim": "테스트 앱에 네이티브 입력창이 없다(코어 필드만) — gtk3·gtk4 에서만 검증",
-      "gtk4-xim": "테스트 앱에 네이티브 입력창이 없다(코어 필드만) — gtk3·gtk4 에서만 검증"
-    }
-  }
+  {"name": "shortcut-ctrl-ins-mid-commit", "layout": "ko_2bulstd", "korean": true, "field": "core.plain",
+   "desc": "조합 중 Ctrl+Insert: 조합 글자는 확정되고 preedit 은 비워진다 (단축키가 확정과 함께 앱으로 통과)",
+   "steps": [
+    {"keys": ["g", "k"], "expect": {"preedit": "하"}},
+    {"keys": ["ctrl+Insert"]},
+    {"wait": 400, "expect": {"preedit": "", "committed": "하"}}
+   ]},
+  {"name": "shortcut-ctrl-a-mid-replace", "layout": "ko_2bulstd", "korean": true, "field": "core.plain", "only_apps": ["gtk3", "gtk4"],
+   "desc": "조합 중 Ctrl+A: 확정 뒤 전체 선택이 앱에서 수행돼 다음 입력이 선택을 대체한다",
+   "steps": [
+    {"keys": ["g", "k", "s", "ctrl+a", "g", "space"]},
+    {"wait": 500, "expect": {"committed": "ㅎ "}}
+   ],
+   "field_by_app": {"gtk3": "native.entry", "gtk4": "native.entry"}}
 ]

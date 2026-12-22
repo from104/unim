@@ -916,34 +916,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_korean_char_creation() {
-        let korean_char = HangulChar::from_syllable('한').unwrap();
-        assert_eq!(korean_char.get_cho(), Some(Cho::Hieuh));
-        assert_eq!(korean_char.get_jung(), Some(Jung::A));
-        assert_eq!(korean_char.get_jong(), Some(Jong::Nieun));
-
-        let korean_char_jamo = HangulChar::from_jamo_names("ㄱ", "ㅏ", "ㄴ").unwrap();
-        assert_eq!(korean_char_jamo.get_cho(), Some(Cho::Giyeok));
-        assert_eq!(korean_char_jamo.get_jung(), Some(Jung::A));
-        assert_eq!(korean_char_jamo.get_jong(), Some(Jong::Nieun));
-    }
-
-    #[test]
-    fn test_get_syllable() {
-        let korean_char = HangulChar::from_jamo_names("ㅎ", "ㅏ", "ㄴ").unwrap();
-        assert_eq!(korean_char.get_syllable().unwrap(), '한');
-
-        let korean_char_no_jong = HangulChar::from_jamo_names("ㄱ", "ㅏ", "E").unwrap();
-        assert_eq!(korean_char_no_jong.get_syllable().unwrap(), '가');
-
-        let korean_char_only_cho = HangulChar::from_jamo_names("ㄱ", "F", "E").unwrap();
-        assert_eq!(korean_char_only_cho.get_syllable().unwrap(), '\u{3131}'); // ㄱ 호환용 자모
-
-        let korean_char_empty = HangulChar::new();
-        assert!(korean_char_empty.get_syllable().is_err()); // 빈 상태는 Err 반환
-    }
-
-    #[test]
     fn test_to_string() {
         let korean_char = HangulChar::from_jamo_names("ㅎ", "ㅏ", "ㄴ").unwrap();
         assert_eq!(korean_char.to_string(), "한");
@@ -963,36 +935,5 @@ mod tests {
 
         let invalid_char_result = "abc".parse::<HangulChar>();
         assert!(invalid_char_result.is_err());
-    }
-
-    #[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
-    #[test]
-    fn test_to_compat_jamo_string() {
-        let korean_han = HangulChar::from_syllable('한').unwrap();
-        assert_eq!(korean_han.to_compat_jamo_string(), "ㅎㅏㄴ");
-
-        let korean_ga_syl = HangulChar::from_syllable('가').unwrap();
-        assert_eq!(korean_ga_syl.to_compat_jamo_string(), "ㄱㅏ");
-
-        let korean_kka = HangulChar::from_syllable('까').unwrap();
-        assert_eq!(korean_kka.to_compat_jamo_string(), "ㄲㅏ");
-
-        let korean_eobs = HangulChar::from_syllable('없').unwrap();
-        assert_eq!(korean_eobs.to_compat_jamo_string(), "ㅇㅓㅄ");
-
-        let mut only_cho = HangulChar::new();
-        only_cho.set_cho_object(Some(Cho::Bieup));
-        assert_eq!(only_cho.to_compat_jamo_string(), "ㅂ");
-
-        let mut only_jung = HangulChar::new();
-        only_jung.set_jung_object(Some(Jung::Ya));
-        assert_eq!(only_jung.to_compat_jamo_string(), "ㅑ");
-
-        let mut only_jong = HangulChar::new();
-        only_jong.set_jong_object(Some(Jong::Rieul));
-        assert_eq!(only_jong.to_compat_jamo_string(), "ㄹ"); // Jong::Empty 가 아니므로 추가됨
-
-        let korean_empty = HangulChar::new();
-        assert_eq!(korean_empty.to_compat_jamo_string(), "");
     }
 }

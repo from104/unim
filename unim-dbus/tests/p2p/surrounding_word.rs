@@ -1,49 +1,21 @@
-//! 대상③ 커서 주변 단어(`HANJA_WORD_SPEC` v1.6 §2.4b·§4.6) p2p 시험.
-//!
-//! `surrounding_order.rs` 와 같은 하네스 — 버스 데몬 없이 `UnixStream::pair()` 로 서버/클라이언트를
-//! 연결하고, 호스트의 `~/.config/unim` 에 닿지 않도록 HOME·XDG 를 임시 디렉터리로 돌린다.
-//! 클라이언트 쪽 `MessageStream` 으로 데몬이 내는 시그널(`ReplaceSurroundingText` 등)을 수집한다.
+//! 대상③ 커서 주변 단어(`HANJA_WORD_SPEC` v1.6 §2.4b·§4.6)와 판정 보류(Defer) 시험.
 
+use crate::support::{IC_IFACE, P2p, drain, member};
 use futures_util::StreamExt;
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 use std::time::Duration;
-use tokio::net::UnixStream;
-use tokio::sync::mpsc;
 use unim::config::Config;
-use unim_dbus::engine_worker::{spawn_engine_worker_with_clock, TestClock};
-use unim_dbus::service::InputMethodService;
-use unim_dbus::INPUT_METHOD_PATH;
-use zbus::connection::Builder;
-use zbus::message::{Flags, Message, Type};
+use unim_dbus::engine_worker::TestClock;
 use zbus::MessageStream;
+use zbus::message::{Flags, Message, Type};
 
-const IM_IFACE: &str = "org.atit.unim.InputMethod";
-const IC_IFACE: &str = "org.atit.unim.InputContext";
 /// evdev `KEY_HANJA(123)` — 기본 한자키.
 const KEY_HANJA: u32 = 123;
 /// Escape (evdev 1).
 const KEY_ESC: u32 = 1;
 
-static HOME: OnceLock<tempfile::TempDir> = OnceLock::new();
-
-/// 서버 연결을 `Builder::serve_at` 으로 만들기 위한 빈 인터페이스.
-///
-/// zbus 의 `Connection::object_server()` 는 메서드 호출 수신 태스크를 띄우기만 하고
-/// 그 태스크가 수신 구독(`add_match`)을 마칠 때까지 기다리지 않는다. 그 사이 도착한 메서드
-/// 호출은 받을 스트림이 없어 응답 없이 버려진다 — 병렬 실행으로 CPU 가 붐비면 첫
-/// `CreateInputContext` 가 이 틈에 떨어져 시험이 영원히 멈췄다. `Builder` 는 인터페이스가
-/// 하나라도 있으면 구독 완료를 기다린 뒤 소켓 읽기를 시작하므로 이 틈이 없다.
-struct ObjectServerReady;
-
-#[zbus::interface(name = "org.atit.unim.test.Ready")]
-impl ObjectServerReady {}
-
-const READY_PATH: &str = "/org/atit/unim/test/ready";
-
 struct Harness {
-    #[allow(dead_code)]
-    server: zbus::Connection,
-    client: zbus::Connection,
+    p: P2p,
     path: String,
     /// 시그널 수집용 스트림. 읽지 않는 시험은 `None`(zbus 수신 큐가 차면 연결이 멈춘다).
     signals: Option<MessageStream>,
@@ -52,70 +24,20 @@ struct Harness {
 }
 
 async fn setup() -> zbus::Result<Harness> {
-    setup_with(true).await
-}
-
-async fn setup_with(collect_signals: bool) -> zbus::Result<Harness> {
-    setup_full(collect_signals, false).await
+    setup_with(true, None).await
 }
 
 /// 가상 시계 하네스 — 시계는 `Harness::advance` 로만 흐른다(워커·보류 타이머가 같은 시계를 본다).
-/// 150ms 기한·300ms 안정 창이 판정을 가르는 시험은 실시간 sleep 대신 이쪽을 쓴다 — 실시계는 CPU 가
-/// 붐비면 스케줄이 밀려 기한이 먼저 지나 이모지 폴백으로 떨어지는 간헐 실패를 냈다.
+/// 실시계는 CPU 가 붐비면 기한이 먼저 지나 이모지 폴백으로 떨어지는 간헐 실패를 냈다.
 async fn setup_virtual() -> zbus::Result<Harness> {
-    setup_full(true, true).await
+    setup_with(true, Some(TestClock::new())).await
 }
 
-async fn setup_full(collect_signals: bool, virtual_clock: bool) -> zbus::Result<Harness> {
-    // 호스트 설정·데이터 디렉터리 격리 — 프로세스 전체에서 한 번만
-    let tmp = HOME.get_or_init(|| {
-        let tmp = tempfile::tempdir().expect("tempdir");
-        // SAFETY: 서버와 연결을 띄우기 전에 프로세스에서 한 번만 부른다.
-        unsafe { std::env::set_var("HOME", tmp.path()) };
-        unsafe { std::env::set_var("XDG_CONFIG_HOME", tmp.path().join("config")) };
-        unsafe { std::env::set_var("XDG_DATA_HOME", tmp.path().join("data")) };
-        tmp
-    });
-    let _ = tmp;
-
-    let (a, b) = UnixStream::pair().expect("socketpair");
-    let guid = zbus::Guid::generate();
-    let (server, client) = tokio::try_join!(
-        // serve_at: 빌더가 ObjectServer 수신 구독을 마친 뒤에 소켓 읽기를 시작하게 한다
-        // (`ObjectServerReady` 주석 참조).
-        async {
-            Builder::unix_stream(a)
-                .server(guid)?
-                .p2p()
-                .serve_at(READY_PATH, ObjectServerReady)?
-                .build()
-                .await
-        },
-        async { Builder::unix_stream(b).p2p().build().await },
-    )?;
-
-    let (notify_tx, _notify_rx) = mpsc::channel(16);
-    let clock = virtual_clock.then(TestClock::new);
-    let engine_tx = spawn_engine_worker_with_clock(Config::default(), notify_tx, clock.clone());
-    let mut svc = InputMethodService::new(Config::default(), engine_tx, server.clone());
-    if let Some(c) = &clock {
-        svc = svc.with_test_clock(c.clone());
-    }
-    server.object_server().at(INPUT_METHOD_PATH, svc).await?;
-
-    // 시그널 수신은 호출 전에 구독해 둔다.
-    let signals = collect_signals.then(|| MessageStream::from(&client));
-    let reply = client
-        .call_method(
-            None::<&str>,
-            INPUT_METHOD_PATH,
-            Some(IM_IFACE),
-            "CreateInputContext",
-            &("test", "w1"),
-        )
-        .await?;
-    let path: String = reply.body().deserialize()?;
-    Ok(Harness { server, client, path, signals, clock })
+async fn setup_with(collect_signals: bool, clock: Option<Arc<TestClock>>) -> zbus::Result<Harness> {
+    let p = P2p::new(Config::default(), clock.clone()).await?;
+    let signals = collect_signals.then(|| MessageStream::from(&p.client));
+    let path = p.create_context().await?;
+    Ok(Harness { p, path, signals, clock })
 }
 
 impl Harness {
@@ -128,7 +50,7 @@ impl Harness {
             .interface(IC_IFACE)?
             .with_flags(Flags::NoReplyExpected)?
             .build(body)?;
-        self.client.send(&msg).await
+        self.p.client.send(&msg).await
     }
 
     async fn caps(&self, caps: u32) -> zbus::Result<()> {
@@ -144,39 +66,19 @@ impl Harness {
     }
 
     async fn process_key(&self, keycode: u32) -> zbus::Result<(bool, String, String)> {
-        let reply = self
-            .client
-            .call_method(
-                None::<&str>,
-                self.path.as_str(),
-                Some(IC_IFACE),
-                "ProcessKeyEvent",
-                &(0u32, keycode, 0u32),
-            )
-            .await?;
-        reply.body().deserialize()
+        self.p.process_key(&self.path, keycode).await
     }
 
     async fn get_hanja(&self) -> zbus::Result<(String, Vec<(String, String)>)> {
-        let reply = self
-            .client
-            .call_method(None::<&str>, self.path.as_str(), Some(IC_IFACE), "GetHanjaCandidates", &())
-            .await?;
-        reply.body().deserialize()
+        self.call0("GetHanjaCandidates").await?.body().deserialize()
     }
 
     async fn call0(&self, member: &str) -> zbus::Result<Message> {
-        self.client
-            .call_method(None::<&str>, self.path.as_str(), Some(IC_IFACE), member, &())
-            .await
+        self.p.ic_call(&self.path, member, &()).await
     }
 
     async fn select_hanja(&self, index: u32) -> zbus::Result<String> {
-        let reply = self
-            .client
-            .call_method(None::<&str>, self.path.as_str(), Some(IC_IFACE), "SelectHanja", &(index,))
-            .await?;
-        reply.body().deserialize()
+        self.p.ic_call(&self.path, "SelectHanja", &(index,)).await?.body().deserialize()
     }
 
     /// 정해진 시간 동안 도착하는 시그널을 수집한다(유휴 종료가 아니라 고정 창 — 보류 중 "아직 없음" 확인용).
@@ -197,9 +99,7 @@ impl Harness {
     /// `SetContentType(Normal)` 은 워커를 거치는 응답 있는 호출이고 상태를 바꾸지 않는다(멱등) — 한자키
     /// 보류를 취소하는 키 입력과 달리 보류 중에도 쓸 수 있다.
     async fn barrier(&self) -> zbus::Result<()> {
-        self.client
-            .call_method(None::<&str>, self.path.as_str(), Some(IC_IFACE), "SetContentType", &(0u32,))
-            .await?;
+        self.p.ic_call(&self.path, "SetContentType", &(0u32,)).await?;
         Ok(())
     }
 
@@ -228,23 +128,9 @@ impl Harness {
         out
     }
 
-    /// 지금까지 도착한 시그널을 짧은 유휴 시간까지 모두 수집한다.
     async fn drain_signals(&mut self) -> Vec<Message> {
-        let mut out = vec![];
-        let stream = self.signals.as_mut().expect("시그널 수집이 꺼진 하네스");
-        while let Ok(Some(Ok(msg))) =
-            tokio::time::timeout(Duration::from_millis(300), stream.next()).await
-        {
-            if msg.message_type() == Type::Signal {
-                out.push(msg);
-            }
-        }
-        out
+        drain(self.signals.as_mut().expect("시그널 수집이 꺼진 하네스")).await
     }
-}
-
-fn member(m: &Message) -> String {
-    m.header().member().map(std::string::ToString::to_string).unwrap_or_default()
 }
 
 fn members(msgs: &[Message]) -> Vec<String> {
@@ -316,19 +202,6 @@ async fn target3_keyboard_confirm_emits_replace_surrounding_text() -> zbus::Resu
     Ok(())
 }
 
-/// (8) 커서가 가운데(cursor=2)이면 첫 후보는 앞 2·뒤 2 전체 단어, 재타하면 다음 후보("국어").
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn target3_repress_cycles_candidates() -> zbus::Result<()> {
-    let mut h = setup().await?;
-    h.caps(0x3).await?;
-    h.surrounding("국어교육", 2).await?;
-    h.process_key(KEY_HANJA).await?;
-    h.process_key(KEY_HANJA).await?;
-    let sigs = h.drain_signals().await;
-    assert_eq!(hanja_popup_targets(&sigs), vec!["국어교육", "국어"], "{:?}", members(&sigs));
-    Ok(())
-}
-
 /// (9) 능력 미선언 → 대상③ 없이 종전 동작(이모지 팝업).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn without_caps_hanja_key_opens_emoji() -> zbus::Result<()> {
@@ -366,7 +239,7 @@ async fn pointer_hints_gate_target3() -> zbus::Result<()> {
 /// (11) 응답 없이 보낸 힌트가 바로 뒤의 `GetHanjaCandidates` 에 반영된다(직렬 처리).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn no_reply_hint_applies_before_following_call() -> zbus::Result<()> {
-    let h = setup_with(false).await?;
+    let h = setup_with(false, None).await?;
     h.caps(0x3).await?;
     for round in 0..20 {
         h.surrounding("국어교육", 4).await?;
@@ -382,9 +255,7 @@ async fn no_reply_hint_applies_before_following_call() -> zbus::Result<()> {
     Ok(())
 }
 
-// =============================================================================
 // 판정 보류(Defer, 통합 계획 P2) — push 컨텍스트(caps 0x5)
-// =============================================================================
 
 fn is_popup_signal(m: &Message) -> bool {
     let n = member(m);

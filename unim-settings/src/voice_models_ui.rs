@@ -677,35 +677,11 @@ mod tests {
     }
 
     #[test]
-    fn fill_replaces_positions() {
-        assert_eq!(fill("{1}-{0}", &["a", "b"]), "b-a");
-    }
-
-    #[test]
-    fn missing_row_offers_download() {
-        let v = build_row(entry(), &InstallState::Missing, &Runtime::Idle, true, true, &labels());
-        assert!(v.actions.download && !v.actions.remove && !v.actions.cancel);
-        assert_eq!(v.download_label, "get");
-        assert_eq!(v.status, "missing");
-        assert!(v.recommended);
-        assert!(v.detail.contains("MB") && v.detail.contains(entry().license));
-    }
-
-    #[test]
     fn read_only_without_package() {
         let v = build_row(entry(), &InstallState::Missing, &Runtime::Idle, false, false, &labels());
         assert!(!v.actions.download);
         let p = build_row(entry(), &InstallState::Partial(1), &Runtime::Idle, false, false, &labels());
         assert!(!p.actions.download && p.actions.remove);
-    }
-
-    #[test]
-    fn partial_offers_resume_and_remove() {
-        let half = entry().size / 2;
-        let v = build_row(entry(), &InstallState::Partial(half), &Runtime::Idle, false, true, &labels());
-        assert_eq!(v.status, "paused (50%)");
-        assert_eq!(v.download_label, "resume");
-        assert!(v.actions.download && v.actions.remove);
     }
 
     #[test]

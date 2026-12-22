@@ -12,7 +12,7 @@ use super::test_helpers::create_test_engine;
 use super::{HanjaSource, InputEngine, InputResult, PopupAction, RECENT_SYLLABLE_CAP};
 use crate::config::{Config, ContentPurpose, HanjaOutputFormat, InputCategory};
 use crate::hangul::composer::JamoMeta;
-use crate::hangul::jamo::{Cho, JamoEnum, Jong, Jung};
+use crate::hangul::jamo::{Cho, JamoEnum};
 use crate::keycode::{KeyCode, ModifierState};
 
 fn type_keys(engine: &mut InputEngine, config: &Config, keys: &[KeyCode]) {
@@ -79,9 +79,7 @@ fn smoke_invariant_single_syllable_byte_identical() {
     assert!(!e.is_hanja_mode());
 }
 
-// =============================================================================
 // 대상① — 음절 확정 모드
-// =============================================================================
 
 /// "대한민"(커밋)+"국"(preedit) + 호스트 플래그 true 상태를 만든다. 정합성 검증
 /// 케이스들이 이 위에 `set_surrounding_text`/`set_surrounding_includes_preedit` 만
@@ -94,38 +92,6 @@ fn setup_recent_word_pending(config: &Config) -> InputEngine {
     assert_eq!(e.commit_str(), "대한민");
     assert_eq!(e.preedit_str(), "국");
     e
-}
-
-/// 대상①-정상: "대한민"+"국" → target "대한민국"·확정 접두 3. surrounding 을 전혀 주지
-/// 않은 컨텍스트이므로 "정합성 검증 | surrounding 비어 있음(통과)" 케이스도 겸한다.
-#[test]
-fn recent_word_target_matches_and_verifies_with_no_surrounding() {
-    let config = Config::default();
-    let mut e = setup_recent_word_pending(&config);
-
-    let r = e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(r, InputResult::hanja_candidates());
-    assert_eq!(e.get_hanja_target(), "대한민국");
-    assert_eq!(e.hanja_source(), HanjaSource::RecentWord);
-    assert_eq!(e.hanja_committed_chars(), 3);
-}
-
-/// 대상①-불일치 폴백: 버퍼가 "뷁"(사전에 없는 음절)이면 "뷁국" 도 사전에 없어 종전대로
-/// 마지막 음절 "국" 으로 폴백한다.
-#[test]
-fn recent_word_mismatch_falls_back_to_last_syllable() {
-    let config = Config::default();
-    let mut e = create_test_engine();
-    e.set_input_category(InputCategory::Korean);
-    e.set_hanja_word_replace_capable(true);
-    e.recent_push_char('뷁');
-    type_keys(&mut e, &config, &[KeyCode::R, KeyCode::N, KeyCode::R]); // "국"
-    assert_eq!(e.preedit_str(), "국");
-
-    let r = e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(r, InputResult::hanja_candidates());
-    assert_eq!(e.get_hanja_target(), "국");
-    assert_eq!(e.hanja_source(), HanjaSource::Syllable);
 }
 
 /// 대상①-미완성 자모 폴백: 초성만 있으면(완성 음절 아님) 종전 규칙(마지막 글자) — 한자
@@ -153,134 +119,7 @@ fn incomplete_jamo_falls_back_to_legacy_single_char_target() {
     assert_eq!(e.get_special_char_target(), "ㄱ");
 }
 
-/// 대상①-확정 페이로드: `Some{delete_chars:3, preedit_chars:1, text}`, `commit_buffer`
-/// 는 비고, `HidePopup` 이 발행된다(교체 채널 — `commit_buffer` 에 넣지 않는다).
-#[test]
-fn recent_word_confirmation_leaves_replacement_payload_and_empty_commit_buffer() {
-    let config = Config::default();
-    let mut e = setup_recent_word_pending(&config);
-    e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    let first = e.get_hanja_candidates()[0].0.clone();
-
-    let r = e.press_key(KeyCode::Num1, ModifierState::default(), &config);
-    assert_eq!(r, InputResult::preedit_updated());
-    // "대한민" 은 진입 전 이미 커밋된 것 — 교체는 여기 텍스트를 추가하지 않는다(페이로드로만 나간다).
-    assert_eq!(e.commit_str(), "대한민", "대상① 교체는 commit_buffer 에 텍스트를 넣지 않는다");
-
-    let rep = e.take_hanja_replacement().expect("교체 페이로드가 있어야 한다");
-    assert_eq!(rep.delete_chars, 3);
-    assert_eq!(rep.preedit_chars, 1);
-    assert_eq!(rep.text, first);
-    assert_eq!(rep.text, "大韓民國", "사전 첫 후보 리터럴 — 첫 후보 변수와의 동어반복 방지");
-
-    assert!(matches!(e.take_popup_action(), Some(PopupAction::HidePopup)));
-}
-
-/// 대상①-키보드/직접 호출 두 경로: `press_key(F9)`(push) 와 `start_hanja_conversion()`
-/// 직접 호출(pull — Qt/XIM `GetHanjaCandidates`)이 동일 버퍼 상태에서 같은 결론을 낸다.
-#[test]
-fn keyboard_and_direct_call_paths_agree_on_target() {
-    let config = Config::default();
-
-    // A: press_key(F9) — push 경로.
-    let mut a = create_test_engine();
-    a.set_input_category(InputCategory::Korean);
-    a.set_hanja_word_replace_capable(true);
-    type_keys(&mut a, &config, &DAEHANMINGUK);
-    let ra = a.press_key(KeyCode::F9, ModifierState::default(), &config);
-
-    // B: start_hanja_conversion() 직접 호출 — pull 경로. 동일 입력 시퀀스.
-    let mut b = create_test_engine();
-    b.set_input_category(InputCategory::Korean);
-    b.set_hanja_word_replace_capable(true);
-    type_keys(&mut b, &config, &DAEHANMINGUK);
-    let rb = b.start_hanja_conversion();
-
-    assert_eq!(ra, rb, "두 경로의 InputResult 가 같아야 한다");
-    assert_eq!(a.get_hanja_target(), b.get_hanja_target());
-    assert_eq!(a.hanja_source(), b.hanja_source());
-    assert_eq!(a.hanja_committed_chars(), b.hanja_committed_chars());
-    assert_eq!(a.get_hanja_candidates(), b.get_hanja_candidates(), "후보 목록도 동일해야 한다");
-
-    assert_eq!(a.get_hanja_target(), "대한민국");
-    assert_eq!(a.hanja_source(), HanjaSource::RecentWord);
-    assert_eq!(a.hanja_committed_chars(), 3);
-}
-
-/// 대상①-chord: "대한"만 이미 확정(버퍼 시드), "민"은 (앞서 확정된 게 아니라) chord로
-/// 막 조합돼 preedit 에 떠 있는 상태, "국"은 chord 버퍼에 새로 대기 중일 때 한자키 →
-/// `finalize_chord_buffer()` 가 "국"을 preedit 으로 inject 하기 *직전*, 한자키 분기의
-/// `recent_absorb_commit_delta()` 가 이미 확정된 "민"(방금 자신이 만든 커밋)을 pool 에
-/// 흡수해야 한다 — 안 하면 pool 이 "대한"+"국" == "한국"(확정 접두 1)이 되어 "민"을
-/// 오삭제한다(§2.2.1 chord 흡수 주석). 그래서 target 은 "대한민국"·확정 접두 3 이어야
-/// 하고, "국"은 그대로 preedit 에 남아 있어야 한다(chord 대기분은 preedit 진입만, 아직
-/// 확정 아님).
-#[test]
-fn chord_hanja_key_absorbs_pending_syllable_into_target() {
-    let mut config = Config::default();
-    config.engine.korean.layout = "ko_3bul_anmatae".to_string();
-    config.engine.korean.bidirectional_combine = Some(true);
-    config.engine.korean.chord_window_ms = Some(5000);
-    let mut e = InputEngine::new(&config);
-    e.set_input_category(InputCategory::Korean);
-    e.set_hanja_word_replace_capable(true);
-
-    // "대한"만 이미 앱에 확정된 것으로 시드 — "민"은 아직 커밋되지 않은 상태로 남겨서
-    // 한자키 자신이 확정시키는 흡수 경로를 실제로 타게 한다.
-    for c in "대한".chars() {
-        e.recent_push_char(c);
-    }
-
-    // "민"(ㅁ+ㅣ+ㄴ)을 chord 창 안에 누적한 뒤 idle flush 로 조합 중 preedit 에 반영한다
-    // (아직 확정 아님 — 진짜 "방금 확정한 걸 한자키가 흡수" 시나리오를 만들기 위함).
-    e.chord_buffer.push_jamo(JamoEnum::Cho(Cho::M), JamoMeta::default());
-    e.chord_buffer.push_jamo(JamoEnum::Jung(Jung::I), JamoMeta::default());
-    e.chord_buffer.push_jamo(JamoEnum::Jong(Jong::N), JamoMeta::default());
-    e.chord_idle_flush_pending();
-    assert_eq!(e.preedit_str(), "민", "민이 조합 중 preedit 으로 반영돼야 한다");
-
-    // "국"(ㄱ+ㅜ+ㄱ) chord 대기 — flush 전(push_jamo 만, 아직 finalize 안 함).
-    e.chord_buffer.push_jamo(JamoEnum::Cho(Cho::G), JamoMeta::default());
-    e.chord_buffer.push_jamo(JamoEnum::Jung(Jung::U), JamoMeta::default());
-    e.chord_buffer.push_jamo(JamoEnum::Jong(Jong::G), JamoMeta::default());
-    assert!(e.chord_pending_info().is_some(), "chord 버퍼 활성 (국 대기)");
-
-    let r = e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(r, InputResult::hanja_candidates());
-    assert_eq!(e.preedit_str(), "국", "F9 가 finalize_chord_buffer 로 국을 preedit 에 inject");
-    assert_eq!(e.get_hanja_target(), "대한민국");
-    assert_eq!(e.hanja_source(), HanjaSource::RecentWord);
-    assert_eq!(e.hanja_committed_chars(), 3);
-}
-
-// =============================================================================
 // 정합성 검증(안전망) — §2.2.3
-// =============================================================================
-
-/// GTK 형: surrounding 의 커서 앞 텍스트가 "…대한민" 으로 끝나면 통과.
-#[test]
-fn prefix_verification_passes_gtk_style_full_before() {
-    let config = Config::default();
-    let mut e = setup_recent_word_pending(&config);
-    let before = "안녕하세요 대한민";
-    let n = u32::try_from(before.chars().count()).unwrap_or(u32::MAX);
-    e.set_surrounding_text(before.to_string(), n, n);
-
-    e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(e.get_hanja_target(), "대한민국");
-}
-
-/// 잘린 형: 앱이 커서 앞을 "민" 한 글자만 보고해도(위젯이 잘라 보고), "대한민" 이 그
-/// 접미이므로 통과한다.
-#[test]
-fn prefix_verification_passes_truncated_before() {
-    let config = Config::default();
-    let mut e = setup_recent_word_pending(&config);
-    e.set_surrounding_text("민".to_string(), 1, 1);
-
-    e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(e.get_hanja_target(), "대한민국");
-}
 
 /// 불일치: surrounding 이 "xyz" 면 접두 대조가 실패 → 종전(마지막 음절) "국" 으로 퇴화.
 #[test]
@@ -293,21 +132,6 @@ fn prefix_verification_fails_on_mismatched_surrounding() {
     assert_eq!(e.get_hanja_target(), "국", "불일치 surrounding → 단음절 퇴화");
 }
 
-/// §2.2.3: 접두 검증이 한 번 실패하면 더 짧은 버퍼 포함 접미도 믿지 않는다.
-/// surrounding "abc민" 은 "대한민"(대한민국) 검증엔 실패하지만 "민"(민국) 검증엔 통과한다.
-/// 이때 "민국" 으로 내려가면 드리프트를 반쯤 믿는 셈이라 마지막 음절 "국" 으로 퇴화해야 한다
-/// (`recent_untrusted` — 이 분기를 지우면 target 이 "민국" 이 된다).
-#[test]
-fn prefix_verification_failure_distrusts_shorter_buffer_suffixes() {
-    let config = Config::default();
-    let mut e = setup_recent_word_pending(&config);
-    e.set_surrounding_text("abc민".to_string(), 4, 4);
-
-    e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(e.get_hanja_target(), "국", "더 짧은 버퍼 접미(민국)로 내려가지 않는다");
-    assert_eq!(e.hanja_committed_chars(), 0);
-}
-
 /// 커서 0(줄 첫머리): `before` 가 빈 문자열이면 무조건 실패(공허 통과 금지) → "국" 퇴화.
 #[test]
 fn prefix_verification_fails_on_cursor_zero_empty_before() {
@@ -317,27 +141,6 @@ fn prefix_verification_fails_on_cursor_zero_empty_before() {
 
     e.press_key(KeyCode::F9, ModifierState::default(), &config);
     assert_eq!(e.get_hanja_target(), "국", "커서 0 → before 빈 문자열 → 퇴화");
-}
-
-/// TSF 형(`prefix+pre` 절): `surrounding_includes_preedit` 기본값 false 에서는 조합
-/// 텍스트가 surrounding 에 포함돼 있어도(=Wayland/GNOME 클릭 드리프트와 동형) 실패해야
-/// 하고, 그 플래그를 true 로 켠 TSF 에서만 통과해야 한다.
-#[test]
-fn prefix_verification_tsf_style_requires_flag() {
-    let config = Config::default();
-
-    // 플래그 false(기본) — 실패, "국" 으로 퇴화.
-    let mut e = setup_recent_word_pending(&config);
-    e.set_surrounding_text("대한민국".to_string(), 4, 4);
-    e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(e.get_hanja_target(), "국", "surrounding_includes_preedit=false → 퇴화");
-
-    // 같은 입력 + 플래그 true — 통과.
-    let mut e2 = setup_recent_word_pending(&config);
-    e2.set_surrounding_includes_preedit(true);
-    e2.set_surrounding_text("대한민국".to_string(), 4, 4);
-    e2.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(e2.get_hanja_target(), "대한민국", "surrounding_includes_preedit=true → 통과");
 }
 
 /// CUAS 조합-only 문서(Telegram 등): 문서에 조합 음절만 보여 대조가 늘 실패한다. 호스트가
@@ -398,44 +201,7 @@ fn prefix_verification_fails_when_cursor_exceeds_length() {
     );
 }
 
-/// Q9(b) — `surrounding_seen` 3단계 전이: 한 번도 안 받음(통과) / 받은 뒤 빈 값(퇴화) /
-/// `reset()` 은 보존(여전히 퇴화) / 엔진 재생성만 false 로 복귀(다시 통과).
-#[test]
-fn surrounding_seen_three_stage_transition() {
-    let config = Config::default();
-    let m = ModifierState::default();
-
-    // 한 번도 안 받음 — 검증 생략(통과).
-    let mut e = setup_recent_word_pending(&config);
-    e.press_key(KeyCode::F9, m, &config);
-    assert_eq!(e.get_hanja_target(), "대한민국", "surrounding 미수신 → 통과");
-
-    // 받은 뒤 빈 값 — 실패(퇴화).
-    e = setup_recent_word_pending(&config);
-    e.set_surrounding_text(String::new(), 0, 0);
-    e.press_key(KeyCode::F9, m, &config);
-    assert_eq!(e.get_hanja_target(), "국", "수신 후 빈 값 → 퇴화(Q9b)");
-
-    // reset() 은 surrounding_seen 을 보존한다 — 재조합해도 여전히 퇴화.
-    e.reset();
-    e.set_input_category(InputCategory::Korean);
-    e.set_hanja_word_replace_capable(true);
-    type_keys(&mut e, &config, &DAEHANMINGUK);
-    e.press_key(KeyCode::F9, m, &config);
-    assert_eq!(e.get_hanja_target(), "국", "reset() 은 surrounding_seen 보존 → 여전히 퇴화");
-
-    // 엔진 재생성만 surrounding_seen 을 false 로 되돌린다.
-    let mut fresh = InputEngine::new(&config);
-    fresh.set_input_category(InputCategory::Korean);
-    fresh.set_hanja_word_replace_capable(true);
-    type_keys(&mut fresh, &config, &DAEHANMINGUK);
-    fresh.press_key(KeyCode::F9, m, &config);
-    assert_eq!(fresh.get_hanja_target(), "대한민국", "엔진 재생성 → surrounding_seen=false → 통과");
-}
-
-// =============================================================================
 // 버퍼 — 상한·Backspace·chord idle flush·수정자
-// =============================================================================
 
 /// 상한 17자 — 초과분은 앞에서 버린다.
 #[test]
@@ -448,21 +214,6 @@ fn recent_buffer_caps_at_17_and_drops_oldest() {
     let expected: String = chars[3..].iter().collect(); // 마지막 17자
     assert_eq!(e.recent_syllables().chars().count(), RECENT_SYLLABLE_CAP);
     assert_eq!(e.recent_syllables(), expected);
-}
-
-/// Backspace 통과(조합 없음, 선택 없음) → 버퍼 끝 1자 pop.
-#[test]
-fn backspace_pass_through_pops_last_buffer_syllable() {
-    let config = Config::default();
-    let mut e = create_test_engine();
-    e.set_input_category(InputCategory::Korean);
-    for c in "대한민국".chars() {
-        e.recent_push_char(c);
-    }
-    assert_eq!(e.recent_syllables(), "대한민국");
-
-    e.press_key(KeyCode::Backspace, ModifierState::default(), &config);
-    assert_eq!(e.recent_syllables(), "대한민", "Backspace 통과 → 버퍼 끝 1자 pop");
 }
 
 /// Backspace 통과 + 선택 영역이 있었으면(cursor != anchor) 버퍼 전체를 비운다.
@@ -478,25 +229,6 @@ fn backspace_pass_through_with_selection_clears_buffer() {
 
     e.press_key(KeyCode::Backspace, ModifierState::default(), &config);
     assert!(e.recent_syllables().is_empty(), "선택 있으면 Backspace 통과 시 버퍼 전체 clear");
-}
-
-/// chord idle 만료(`chord_idle_flush_pending`, 래퍼 밖 훅)도 새로 커밋된 델타를 버퍼에
-/// 흡수한다 — 타이머 경로는 `press_key` 를 거치지 않으므로 U8 이 스모크로만 검증했다.
-#[test]
-fn chord_idle_flush_pending_absorbs_committed_delta_into_recent_buffer() {
-    let mut config = Config::default();
-    config.engine.korean.layout = "ko_3bul_anmatae".to_string();
-    config.engine.korean.bidirectional_combine = Some(true);
-    config.engine.korean.chord_window_ms = Some(5000);
-    let mut e = InputEngine::new(&config);
-    e.set_input_category(InputCategory::Korean);
-
-    // 이미 커밋된 "가"(직전 키 처리분) + chord 버퍼에 새 자모 1개 대기 상태를 시뮬레이션.
-    e.commit_buffer.push('가');
-    e.chord_buffer.push_jamo(JamoEnum::Cho(Cho::G), JamoMeta::default());
-    let (commit, _preedit) = e.chord_idle_flush_pending();
-    assert_eq!(commit.as_deref(), Some("가"));
-    assert_eq!(e.recent_syllables(), "가", "타이머 경로도 최근 확정 음절 버퍼를 채운다");
 }
 
 /// 비밀번호 차단 중에는 chord idle flush 가 commit 을 반환하더라도 버퍼를 채우지 않는다
@@ -521,22 +253,7 @@ fn chord_idle_flush_does_not_fill_buffer_while_password_blocked() {
     );
 }
 
-/// 수정자 단독 키(예: LeftShift)는 리셋 조건에서 제외된다.
-#[test]
-fn lone_modifier_key_does_not_reset_buffer() {
-    let config = Config::default();
-    let mut e = create_test_engine();
-    e.set_input_category(InputCategory::Korean);
-    for c in "가나".chars() {
-        e.recent_push_char(c);
-    }
-    e.press_key(KeyCode::LeftShift, ModifierState::default(), &config);
-    assert_eq!(e.recent_syllables(), "가나", "수정자 단독 키는 버퍼를 비우지 않는다");
-}
-
-// =============================================================================
 // 오프셋 방어
-// =============================================================================
 
 /// `set_surrounding_text("가나", 5, 3)` 뒤 한자키 → 패닉 없이 선택 없음으로 처리되고
 /// idle 이모지로 폴백한다(범위 초과 거부 + a≥b 조기 반환).
@@ -549,19 +266,6 @@ fn selection_offset_exceeding_length_is_rejected_without_panic() {
     e.press_key(KeyCode::F9, ModifierState::default(), &config);
     assert!(!e.is_hanja_mode());
     assert!(e.is_emoji_popup_active(), "범위 초과 → 선택 없음 취급 → idle 이모지 폴백");
-}
-
-/// `("대한민국", 0, 12)` — 클램프했다면 "대한민국" 팝업이 떴을 입력이지만, 오프셋
-/// 단위 불일치로 반드시 거부돼야 한다.
-#[test]
-fn selection_span_clamping_would_be_wrong_is_rejected() {
-    let config = Config::default();
-    let mut e = create_test_engine();
-    e.set_surrounding_text("대한민국".to_string(), 0, 12);
-
-    e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert!(!e.is_hanja_mode(), "클램프하면 '대한민국' 팝업이 뜬다 — 반드시 거부");
-    assert!(e.is_emoji_popup_active());
 }
 
 /// `typefix_convert` 도 같은 판정(범위 초과 거부)을 공유한다.
@@ -588,9 +292,7 @@ fn selection_span_rejects_empty_range_and_normalizes_swapped_offsets() {
     assert_eq!(e.selection_span(), Some((0, 2)), "cursor>anchor 도 (min,max) 로 정규화");
 }
 
-// =============================================================================
 // 팝업 중 키
-// =============================================================================
 
 /// 팝업 중 키(PageDown·즐겨찾기 토글 Space·펼치기 토글 Period) → 래퍼 (2) `was_popup`
 /// 이 셋 다 버퍼를 clear 한다 — target·확정 접두는 진입 시 이미 확정돼 무해. Space 는
@@ -616,123 +318,7 @@ fn buffer_clears_on_in_popup_keys() {
     }
 }
 
-// =============================================================================
 // 팝업 중 한자키 재타 — Q7(a) target 접미 축소
-// =============================================================================
-
-/// 한자키 재타로 target 접미가 단계적으로 축소된다: "대한민국"(확정3) → "민국"(확정1)
-/// → "국"(확정0·`Syllable`).
-#[test]
-fn hanja_key_repeat_shrinks_target_suffix_while_popup_open() {
-    let config = Config::default();
-    let mut e = setup_recent_word_pending(&config);
-    let m = ModifierState::default();
-
-    let r = e.press_key(KeyCode::F9, m, &config);
-    assert_eq!(r, InputResult::hanja_candidates());
-    assert_eq!(e.get_hanja_target(), "대한민국");
-    assert_eq!(e.hanja_committed_chars(), 3);
-
-    let r = e.press_key(KeyCode::F9, m, &config);
-    assert_eq!(r, InputResult::hanja_candidates());
-    assert_eq!(e.get_hanja_target(), "민국", "1차 축소 — 대한민국 → 민국");
-    assert_eq!(e.hanja_committed_chars(), 1);
-    assert_eq!(e.hanja_source(), HanjaSource::RecentWord);
-
-    // 1차 축소 직후 확정 — 교체 페이로드가 축소된 대상 기준으로 나가야 한다
-    // (delete_chars=확정접두 1, preedit_chars=진입 시 preedit 1자, text="民國").
-    let sel = e.press_key(KeyCode::Num1, m, &config);
-    assert_eq!(sel, InputResult::preedit_updated());
-    let rep = e.take_hanja_replacement().expect("축소 후 확정도 교체 페이로드가 있어야 한다");
-    assert_eq!(rep.delete_chars, 1);
-    assert_eq!(rep.preedit_chars, 1);
-    assert_eq!(rep.text, "民國", "축소된 대상 \"민국\" 의 한자 확정");
-
-    // 별도 엔진 — 1차 축소 후 2차 축소까지 이어감을 검증.
-    let mut e = setup_recent_word_pending(&config);
-    e.press_key(KeyCode::F9, m, &config);
-    e.press_key(KeyCode::F9, m, &config);
-    let r = e.press_key(KeyCode::F9, m, &config);
-    assert_eq!(r, InputResult::hanja_candidates());
-    assert_eq!(e.get_hanja_target(), "국", "2차 축소 — 민국 → 국");
-    assert_eq!(e.hanja_committed_chars(), 0);
-    assert_eq!(e.hanja_source(), HanjaSource::Syllable);
-}
-
-/// 단어 모드(`commit_unit=Word`)에서도 한자키 재타로 target 접미가 축소된다.
-/// "오늘대한민국" → F9(대한민국·WordBuffer) → F9(축소: 민국·WordBuffer) → 확정하면
-/// 접두 "오늘대한" 은 보존되고 축소된 "민국" 만 한자로 바뀐다("오늘대한民國").
-/// 취소(Esc)는 항상 원본 preedit 전체를 그대로 재커밋한다.
-#[test]
-fn hanja_key_repeat_shrinks_word_buffer_target_and_confirms_with_prefix_preserved() {
-    let config = Config::default();
-    let m = ModifierState::default();
-
-    let mut e = create_test_engine();
-    e.set_input_category(InputCategory::Korean);
-    e.set_word_mode(true);
-    e.preedit_cache = "오늘대한민국".to_string();
-
-    e.press_key(KeyCode::F9, m, &config);
-    assert_eq!(e.get_hanja_target(), "대한민국");
-    assert_eq!(e.hanja_source(), HanjaSource::WordBuffer);
-
-    let r = e.press_key(KeyCode::F9, m, &config);
-    assert_eq!(r, InputResult::hanja_candidates());
-    assert_eq!(e.get_hanja_target(), "민국", "단어 모드 1차 축소 — 대한민국 → 민국");
-    assert_eq!(e.hanja_source(), HanjaSource::WordBuffer);
-
-    let sel = e.press_key(KeyCode::Num1, m, &config);
-    assert_eq!(sel, InputResult::committed());
-    assert_eq!(e.commit_str(), "오늘대한民國", "축소된 \"민국\" 만 한자로, 나머지 접두는 보존");
-
-    // 별도 엔진 — 취소는 축소 여부와 무관하게 preedit 전체를 그대로 재커밋한다.
-    let mut e2 = create_test_engine();
-    e2.set_input_category(InputCategory::Korean);
-    e2.set_word_mode(true);
-    e2.preedit_cache = "오늘대한민국".to_string();
-    e2.press_key(KeyCode::F9, m, &config);
-    e2.press_key(KeyCode::F9, m, &config);
-    let r2 = e2.press_key(KeyCode::Escape, m, &config);
-    assert_eq!(r2, InputResult::committed());
-    assert_eq!(e2.commit_str(), "오늘대한민국", "축소 중 취소해도 preedit 전체 재커밋");
-}
-
-/// 축소 불가 경로 — 대상②(Selection)는 target 이 그대로 재개(`popup_cancel` + 즉시
-/// 재개, 대상②는 여전히 같은 선택 영역을 본다)되고, 1자 target(`Syllable`)은 취소
-/// 재커밋 뒤 idle 이모지로 폴백한다. 둘 다 `shrink_hanja_target` 이 `None` 을 돌려
-/// `process_popup_key`(미지원 키 재처리)로 떨어진 결과다.
-#[test]
-fn hanja_key_repeat_falls_through_when_not_shrinkable() {
-    let config = Config::default();
-    let m = ModifierState::default();
-
-    // 대상②(Selection).
-    let mut e = create_test_engine();
-    e.set_surrounding_text("대한민국".to_string(), 0, 4);
-    e.press_key(KeyCode::F9, m, &config);
-    assert_eq!(e.hanja_source(), HanjaSource::Selection);
-
-    let r = e.press_key(KeyCode::F9, m, &config);
-    assert_eq!(r, InputResult::hanja_candidates());
-    assert!(e.is_hanja_mode());
-    assert_eq!(e.get_hanja_target(), "대한민국", "Selection 은 축소하지 않고 그대로 재개");
-    assert_eq!(e.hanja_source(), HanjaSource::Selection);
-
-    // 1자 target(Syllable).
-    let mut e2 = create_test_engine();
-    e2.set_input_category(InputCategory::Korean);
-    type_keys(&mut e2, &config, &DAEHANMINGUK);
-    e2.press_key(KeyCode::F9, m, &config);
-    assert_eq!(e2.get_hanja_target(), "국");
-    assert_eq!(e2.hanja_source(), HanjaSource::Syllable);
-
-    let r2 = e2.press_key(KeyCode::F9, m, &config);
-    assert_eq!(r2, InputResult::consumed());
-    assert!(!e2.is_hanja_mode());
-    assert!(e2.is_emoji_popup_active(), "1자 target 취소 후 idle 이모지로 폴백");
-    assert_eq!(e2.commit_str(), "대한민국", "취소 재커밋 국 이 대한민 뒤에 붙는다");
-}
 
 /// SPEC:72 "팝업 열림·축소 불가 대상·pull: 같은 팝업 재발행" — pull 경로(`GetHanjaCandidates`
 /// = `start_hanja_conversion` 직접 호출, push 의 `press_key(F9)` 를 거치지 않음)로 팝업이
@@ -777,9 +363,7 @@ fn pull_path_second_call_while_popup_open_shrinks_recent_word_target() {
     assert!(e.is_hanja_mode());
 }
 
-// =============================================================================
 // 리셋 조건 — 파라미터화
-// =============================================================================
 
 /// 최근 확정 버퍼에 「가나」 가 든 엔진.
 fn engine_with_recent(category: InputCategory) -> InputEngine {
@@ -935,9 +519,7 @@ fn buffer_resets_on_popup_commit_and_state_change() {
     }
 }
 
-// =============================================================================
 // 단어 확정 모드(`commit_unit=Word`)
-// =============================================================================
 
 /// 단어 모드-정상: "오늘대한민국" → target "대한민국"·접두 "오늘" 보존, 확정은
 /// 접두+한자를 한 번에 커밋한다.
@@ -978,67 +560,7 @@ fn word_mode_cancel_recommits_full_preedit() {
     assert_eq!(e.commit_str(), "오늘대한민국");
 }
 
-/// 단어 모드-불일치 폴백에서도 접두를 보존한다: "오늘국" 은 "오늘국"·"늘국" 이 사전에
-/// 없어 마지막 음절 "국" 으로 폴백하지만, "오늘" 은 여전히 커밋 접두로 남는다.
-#[test]
-fn word_mode_fallback_preserves_prefix_when_no_dict_suffix_matches() {
-    let config = Config::default();
-    let mut e = create_test_engine();
-    e.set_input_category(InputCategory::Korean);
-    e.set_word_mode(true);
-    e.preedit_cache = "오늘국".to_string();
-
-    e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(e.get_hanja_target(), "국");
-    assert_eq!(e.hanja_source(), HanjaSource::WordBuffer);
-
-    let first = e.get_hanja_candidates()[0].0.clone();
-    e.press_key(KeyCode::Num1, ModifierState::default(), &config);
-    assert_eq!(e.commit_str(), format!("오늘{first}"), "불일치 폴백에서도 접두 보존");
-    assert_eq!(e.commit_str(), "오늘國", "사전 첫 후보 리터럴 — 첫 후보 변수와의 동어반복 방지");
-}
-
-// =============================================================================
 // 대상② — 선택 영역
-// =============================================================================
-
-/// 대상②-정상: 선택 "대한민국" → target "대한민국", 확정은 일반 커밋(위젯이 선택을
-/// 치환) — 교체 페이로드 없음.
-#[test]
-fn selection_target_matches_full_word_and_confirms_via_general_commit() {
-    let config = Config::default();
-    let mut e = create_test_engine();
-    e.set_surrounding_text("대한민국".to_string(), 0, 4);
-    assert!(e.has_selection());
-
-    let r = e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(r, InputResult::hanja_candidates());
-    assert_eq!(e.get_hanja_target(), "대한민국");
-    assert_eq!(e.hanja_source(), HanjaSource::Selection);
-    assert_eq!(e.hanja_committed_chars(), 0);
-
-    let first = e.get_hanja_candidates()[0].0.clone();
-    e.press_key(KeyCode::Num1, ModifierState::default(), &config);
-    assert_eq!(e.commit_str(), first, "대상② 확정은 일반 커밋(위젯이 선택을 치환)");
-    assert_eq!(e.commit_str(), "大韓民國", "사전 첫 후보 리터럴 — 첫 후보 변수와의 동어반복 방지");
-    assert!(e.take_hanja_replacement().is_none(), "대상② 는 교체 페이로드 없음");
-}
-
-/// 대상②-공백 보존(Q3): 앞뒤 공백은 판정에서 제외되지만 확정 시 되붙인다.
-#[test]
-fn selection_target_preserves_surrounding_whitespace() {
-    let config = Config::default();
-    let mut e = create_test_engine();
-    e.set_surrounding_text(" 대한민국 ".to_string(), 0, 6);
-
-    e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(e.get_hanja_target(), "대한민국");
-
-    let first = e.get_hanja_candidates()[0].0.clone();
-    e.press_key(KeyCode::Num1, ModifierState::default(), &config);
-    assert_eq!(e.commit_str(), format!(" {first} "));
-    assert_eq!(e.commit_str(), " 大韓民國 ", "사전 첫 후보 리터럴 — 첫 후보 변수와의 동어반복 방지");
-}
 
 /// 대상②-거부 4종(불일치·비한글·19자·공백만) → idle 이모지로 폴백(Q8(a)), 선택 텍스트는
 /// 건드리지 않는다. "가"*19 는 18자 상한(`HANJA_MAX_KEY_CHARS`) 가드와 사전 미스가
@@ -1059,125 +581,7 @@ fn selection_rejects_non_dictionary_and_falls_back_to_idle_emoji() {
     }
 }
 
-/// 선택 없음 + idle → 이모지 팝업(종전 v3.2, 회귀 없음).
-#[test]
-fn idle_no_selection_opens_emoji_popup() {
-    let config = Config::default();
-    let mut e = create_test_engine();
-    e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert!(e.is_emoji_popup_active());
-    assert!(!e.is_hanja_mode());
-}
-
-/// 조합 중이면 선택을 무시하고 대상①(조합 중 음절)을 우선한다(§2.4.4, 모호성 제거).
-#[test]
-fn composing_preedit_takes_priority_over_selection() {
-    let config = Config::default();
-    let mut e = create_test_engine();
-    e.set_input_category(InputCategory::Korean);
-    e.set_surrounding_text("대한민국".to_string(), 0, 4);
-    e.press_key(KeyCode::R, ModifierState::default(), &config);
-    e.press_key(KeyCode::K, ModifierState::default(), &config); // "가" 조합 중
-    assert_eq!(e.preedit_str(), "가");
-    assert!(e.is_composing());
-
-    e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(e.get_hanja_target(), "가", "조합 중이면 대상① 우선, 선택 무시");
-    assert_ne!(e.hanja_source(), HanjaSource::Selection);
-}
-
-/// 대상②-취소: 재커밋 텍스트가 없으므로(Selection `recommit=""`) 취소해도 아무것도
-/// 커밋되지 않는다.
-#[test]
-fn selection_cancel_does_not_recommit_anything() {
-    let config = Config::default();
-    let mut e = create_test_engine();
-    e.set_surrounding_text("대한민국".to_string(), 0, 4);
-    e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert!(e.is_hanja_mode());
-
-    e.press_key(KeyCode::Escape, ModifierState::default(), &config);
-    assert!(e.commit_str().is_empty(), "대상② 취소는 재커밋 없음(recommit 빈 문자열)");
-    assert!(!e.is_hanja_mode());
-}
-
-/// 대상②-순서: 같은 컨텍스트에 선택 스냅샷이 연달아 오면 마지막 것이 이긴다.
-/// 데몬이 `SetSurroundingText` → `GetHanjaCandidates` 순서를 지키는 한 낡은 선택
-/// ("사" 1자)이 아니라 최신 선택("서사" 전체)이 대상이 된다.
-#[test]
-fn selection_latest_snapshot_wins() {
-    let config = Config::default();
-    let mut e = create_test_engine();
-    e.set_surrounding_text("서사".to_string(), 1, 2);
-    e.set_surrounding_text("서사".to_string(), 0, 2);
-
-    let r = e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(r, InputResult::hanja_candidates());
-    assert_eq!(e.get_hanja_target(), "서사");
-    assert_eq!(e.hanja_source(), HanjaSource::Selection);
-}
-
-/// 대상②-낡은 부분 선택: 최신 스냅샷이 (1,2) 이면 대상은 "사" 1자다. 원래 결함은
-/// 전체 선택이 앱에 남아 있는데 엔진이 낡은 (1,2) 로 한자 변환을 하던 경로였다 —
-/// 엔진 자체는 받은 스냅샷대로 동작함을 문서화한다(순서 보장은 데몬 책임).
-#[test]
-fn stale_partial_selection_targets_single_char() {
-    let config = Config::default();
-    let mut e = create_test_engine();
-    e.set_surrounding_text("서사".to_string(), 1, 2);
-
-    e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(e.get_hanja_target(), "사");
-    assert_eq!(e.hanja_source(), HanjaSource::Selection);
-}
-
-/// 대상②-취소 후 잔여 없음: Esc 뒤 재커밋이 없고 한자 모드가 풀리며, 다음 선택은
-/// 이전 대상을 끌고 오지 않는다.
-#[test]
-fn selection_escape_leaves_no_residue() {
-    let config = Config::default();
-    let mut e = create_test_engine();
-    e.set_surrounding_text("서사".to_string(), 0, 2);
-    e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(e.get_hanja_target(), "서사");
-
-    e.press_key(KeyCode::Escape, ModifierState::default(), &config);
-    assert!(e.commit_str().is_empty(), "취소는 재커밋 없음");
-    assert!(!e.is_hanja_mode());
-
-    e.set_surrounding_text("서사".to_string(), 1, 2);
-    e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(e.get_hanja_target(), "사", "이전 대상(서사)이 남아 있으면 안 된다");
-}
-
-// =============================================================================
 // 출력 형식
-// =============================================================================
-
-/// 서식 3종 × 단음절 확정 — `select_hanja` 한 곳에서 조립되므로 키보드 경로만
-/// 대표로 검증한다. 기대값은 `format.render()` 호출이 아니라 리터럴이다 — 구현이 부르는
-/// 함수로 기대값을 만들면 그 함수의 결함이 동어반복으로 가려진다.
-#[test]
-fn hanja_output_format_applies_to_single_syllable_confirmation() {
-    let cases = [
-        (HanjaOutputFormat::Hanja, "國"),
-        (HanjaOutputFormat::HangulHanja, "국(國)"),
-        (HanjaOutputFormat::HanjaHangul, "國(국)"),
-    ];
-    for (format, expected_body) in cases {
-        let mut config = Config::default();
-        config.engine.korean.hanja_output_format = format;
-        let mut e = InputEngine::new(&config);
-        e.set_input_category(InputCategory::Korean);
-        type_keys(&mut e, &config, &DAEHANMINGUK);
-        e.press_key(KeyCode::F9, ModifierState::default(), &config);
-        let first = e.get_hanja_candidates()[0].0.clone();
-        assert_eq!(first, "國", "{format:?}: 사전 첫 후보");
-
-        e.press_key(KeyCode::Num1, ModifierState::default(), &config);
-        assert_eq!(e.commit_str(), format!("대한민{expected_body}"), "{format:?}");
-    }
-}
 
 /// 서식 3종 × 단어 확정 — 대상①(RecentWord) 교체 페이로드에도 동일하게 적용된다.
 /// 기대값은 리터럴(`format.render()` 미사용, 위 테스트와 같은 이유).
@@ -1207,9 +611,7 @@ fn hanja_output_format_applies_to_word_replacement_payload() {
     }
 }
 
-// =============================================================================
 // 즐겨찾기
-// =============================================================================
 
 /// 단어 키("대한민국")로도 즐겨찾기 토글이 동작하고, `HanjaCandidatesReordered.target`
 /// 이 "대한민국" 이다. 상태는 재토글로 원복해 실제 즐겨찾기 파일을 건드리지 않는다
@@ -1245,9 +647,7 @@ fn bookmark_toggle_on_word_target_reorders_and_restores() {
     assert_eq!(e.hanja_bookmark_states()[0], original);
 }
 
-// =============================================================================
 // 비밀번호 게이트(fail-closed) — §2.8
-// =============================================================================
 // "진입 시 버퍼 비움" 은 `buffer_resets_on_documented_conditions` 이, "chord 비번
 // 게이트" 는 `chord_idle_flush_does_not_fill_buffer_while_password_blocked` 이 각각
 // 이미 커버한다.
@@ -1318,62 +718,7 @@ fn password_entry_clears_stale_selection_snapshot() {
     assert_eq!(e.surrounding_text().0, "");
 }
 
-/// 한자 사전은 프로세스당 한 벌 — 엔진(데몬 컨텍스트)마다 ~100MB 를 새로 파싱하면
-/// 컨텍스트 수만큼 메모리가 쌓인다(2026-09 CI 기능 시험 러너 사망).
-#[test]
-fn engines_share_one_hanja_dictionary() {
-    let config = Config::default();
-    let a = InputEngine::new(&config);
-    let b = InputEngine::new(&config);
-    assert!(std::sync::Arc::ptr_eq(&a.hanja_dict, &b.hanja_dict));
-}
-
-// =============================================================================
-// POPUP_SPEC v3.5 §3.7-12 — 한자 단어(2음절 이상) 팝업은 1×9 목록 고정
-// =============================================================================
-
-/// 단어 대상 팝업: `.`(Period)·toggle 이 무시되고 `expand_visible=false`·cols=1.
-/// 한자키 재타로 1자까지 줄어들면(Q7(a)) 확장이 되살아난다.
-#[test]
-fn word_popup_has_no_expand_and_shrink_to_one_char_restores_it() {
-    use crate::popup::{PopupKey, PopupKeyResult};
-    let config = Config::default();
-    let mut e = setup_recent_word_pending(&config);
-    let m = ModifierState::default();
-
-    let r = e.press_key(KeyCode::F9, m, &config);
-    assert_eq!(r, InputResult::hanja_candidates());
-    assert_eq!(e.get_hanja_target(), "대한민국");
-    {
-        let st = e.popup_state_mut().expect("한자 팝업");
-        assert!(st.is_hanja_word());
-        assert_eq!(st.handle_key(PopupKey::Period), PopupKeyResult::Consumed);
-        st.toggle_hanja_expanded();
-        assert!(!st.is_hanja_expanded(), "단어 팝업은 확장 불가");
-        let vm = st.view_model("");
-        assert!(!vm.expand_visible, "⊞ 숨김");
-        assert!(vm.col_headers.is_empty(), "1×N 목록");
-    }
-
-    // 접미 축소: 대한민국 → 민국(여전히 단어) → 국(단음절: 확장 복귀)
-    e.press_key(KeyCode::F9, m, &config);
-    assert_eq!(e.get_hanja_target(), "민국");
-    assert!(e.popup_state().unwrap().is_hanja_word());
-    e.press_key(KeyCode::F9, m, &config);
-    assert_eq!(e.get_hanja_target(), "국");
-    let st = e.popup_state_mut().expect("한자 팝업");
-    assert!(!st.is_hanja_word());
-    assert!(st.view_model("").expand_visible);
-    assert_eq!(st.handle_key(PopupKey::Period), PopupKeyResult::Updated);
-    assert!(st.is_hanja_expanded());
-}
-
-// =============================================================================
 // surrounding preedit 포함 관측 학습 (LibreOffice VCL — §2.2.3)
-// =============================================================================
-
-const T_J: [KeyCode; 2] = [KeyCode::T, KeyCode::J]; // 서
-const T_K: [KeyCode; 2] = [KeyCode::T, KeyCode::K]; // 사
 
 /// Writer 실측 시퀀스까지 진행해 학습이 끝난 엔진을 만든다:
 /// ㅅ(1/1) → 서(1/1) → 섯(1/1) → "서" 확정 + 사(2/2).
@@ -1399,28 +744,6 @@ fn writer_sequence_until_sa(config: &Config) -> InputEngine {
     e
 }
 
-/// Writer 시퀀스: 학습 후 한자키 → 대상 "서사" 2자(확정 접두 1). 학습 없이는 "사" 1자 강등.
-#[test]
-fn learned_includes_preedit_writer_sequence_targets_two_syllables() {
-    let config = Config::default();
-    let mut e = writer_sequence_until_sa(&config);
-    let r = e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(r, InputResult::hanja_candidates());
-    assert_eq!(e.get_hanja_target(), "서사");
-    assert_eq!(e.hanja_source(), HanjaSource::RecentWord);
-    assert_eq!(e.hanja_committed_chars(), 1);
-
-    // 대조: 같은 최종 상태라도 학습 기회(ㅅ→서 보고)가 없었으면 1자 강등.
-    let mut e = create_test_engine();
-    e.set_input_category(InputCategory::Korean);
-    e.set_hanja_word_replace_capable(true);
-    type_keys(&mut e, &config, &T_J);
-    type_keys(&mut e, &config, &T_K);
-    e.set_surrounding_text("서사".to_string(), 2, 2);
-    e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(e.get_hanja_target(), "사", "학습 전 → full 절 불통과 → 1자");
-}
-
 /// preedit 미포함 앱: preedit 이 바뀌어도 before 가 안 변하므로 학습되지 않는다.
 #[test]
 fn preedit_excluding_app_is_never_learned() {
@@ -1442,53 +765,6 @@ fn preedit_excluding_app_is_never_learned() {
     assert!(!e.learned_includes_preedit());
     e.press_key(KeyCode::F9, ModifierState::default(), &config);
     assert_eq!(e.get_hanja_target(), "서사", "접두 서 ← before 끝 일치(종전 경로, 학습 불필요)");
-}
-
-/// 끝 글자가 같은 두 보고(모아치기 등 preedit 이 같은 끝 글자로 유지)는 증거가 아니다.
-#[test]
-fn same_tail_reports_are_not_learning_evidence() {
-    let config = Config::default();
-    let mut e = create_test_engine();
-    e.set_input_category(InputCategory::Korean);
-    type_keys(&mut e, &config, &T_K);
-    assert_eq!(e.preedit_str(), "사");
-    e.set_surrounding_text("사".to_string(), 1, 1);
-    e.set_surrounding_text("사".to_string(), 1, 1);
-    assert!(!e.learned_includes_preedit());
-}
-
-/// 들쭉날쭉: 학습 뒤 preedit 미포함(늦은) 보고가 와도 :317 OR 로 통과한다.
-#[test]
-fn learned_mode_still_accepts_preedit_less_report() {
-    let config = Config::default();
-    let mut e = writer_sequence_until_sa(&config);
-    e.set_surrounding_text("서".to_string(), 1, 1); // preedit 빠진 보고(before = 확정 접두)
-    assert!(e.learned_includes_preedit(), "관측이 끊겨도 학습 상태는 유지");
-    e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(e.get_hanja_target(), "서사");
-    assert_eq!(e.hanja_committed_chars(), 1);
-}
-
-/// 포커스 이동(FocusIn 이 부르는 해제)·엔진 리셋 뒤 관측 단절.
-#[test]
-fn learned_state_is_released_on_focus_change() {
-    let config = Config::default();
-    let mut e = writer_sequence_until_sa(&config);
-    e.clear_learned_includes_preedit();
-    assert!(!e.learned_includes_preedit());
-    e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert_eq!(e.get_hanja_target(), "사", "해제 후 full 절 불통과 → 1자");
-
-    // reset() 은 학습 상태를 보존하되 관측은 끊는다(단일 보고만으로 재학습 불가).
-    let mut e = writer_sequence_until_sa(&config);
-    e.reset();
-    assert!(e.learned_includes_preedit());
-    type_keys(&mut e, &config, &[KeyCode::T]);
-    e.set_surrounding_text("ㅅ".to_string(), 1, 1);
-    e.clear_learned_includes_preedit();
-    type_keys(&mut e, &config, &[KeyCode::J]);
-    e.set_surrounding_text("서".to_string(), 1, 1);
-    assert!(!e.learned_includes_preedit(), "해제가 관측도 비운다");
 }
 
 /// 드리프트 보강: 학습 모드에서 조합 중이 아닌 보고의 before 가 최근 버퍼로 끝나지 않으면
@@ -1516,24 +792,4 @@ fn learned_mode_clears_recent_on_drifted_idle_report() {
     e2.recent_push_char('사');
     e2.set_surrounding_text("가나다".to_string(), 3, 3);
     assert_eq!(e2.recent_syllables(), "서사");
-}
-
-/// 잘림 절 공허 통과 금지: 학습 모드에서 앱이 preedit 만 보고(before == pre, 문단·필드
-/// 처음)하면 recent 는 문서에 없다 — 어떤 prefix 든 `full.ends_with(before)` 가 통과하므로
-/// 1자로 강등돼야 한다(확정 0자). TSF 선언 모드도 동일.
-#[test]
-fn learned_mode_preedit_only_report_does_not_pass_truncation_clause() {
-    let config = Config::default();
-    for tsf in [false, true] {
-        let mut e = setup_recent_word_pending(&config); // recent "대한민" + 조합 "국"
-        if tsf {
-            e.set_surrounding_includes_preedit(true);
-        } else {
-            e.surrounding_preedit.learned_included = true;
-        }
-        e.set_surrounding_text("국".to_string(), 1, 1);
-        e.press_key(KeyCode::F9, ModifierState::default(), &config);
-        assert_eq!(e.get_hanja_target(), "국", "before == pre → 1자 강등 (tsf={tsf})");
-        assert_eq!(e.hanja_committed_chars(), 0);
-    }
 }

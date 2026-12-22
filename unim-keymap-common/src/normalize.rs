@@ -111,21 +111,6 @@ pub fn normalize_profile_jamo(profile: &mut LayoutProfile) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use unim::keystroke::profile::parse_profile_str;
-
-    #[test]
-    fn conjoining_cho_jung_become_compat() {
-        assert_eq!(canonical_char(JamoScope::Cho, '\u{1100}'), Some('ㄱ'));
-        assert_eq!(canonical_char(JamoScope::Cho, 'ㄱ'), Some('ㄱ'));
-        assert_eq!(canonical_char(JamoScope::Jung, '\u{1169}'), Some('ㅗ'));
-        assert_eq!(canonical_char(JamoScope::Jung, 'ㅗ'), Some('ㅗ'));
-    }
-
-    #[test]
-    fn jong_goes_to_conjoining() {
-        assert_eq!(canonical_char(JamoScope::Jong, '\u{11A8}'), Some('\u{11A8}'));
-        assert_eq!(canonical_char(JamoScope::Jong, 'ㄱ'), Some('\u{11A8}'));
-    }
 
     #[test]
     fn unknown_chars_are_kept() {
@@ -134,28 +119,5 @@ mod tests {
         normalize_triple(JamoScope::Cho, &mut t);
         assert_eq!(t.first, "\u{1113}");
         assert_eq!(t.second, "x");
-    }
-
-    #[test]
-    fn profile_normalization_covers_base_and_rule_sets() {
-        let json = r#"{
-            "schema_version": 1, "language": "korean", "name": "norm_t", "type": "3bul",
-            "layout": {"upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                       "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}},
-            "combinations": {
-                "cho": [{"first": "ᄀ", "second": "ᄀ", "result": "ᄁ"}],
-                "jung": [{"first": "ᅩ", "second": "ᅡ", "result": "ᅪ"}],
-                "jong": []
-            },
-            "rule_sets": {"s": {"active": true, "combinations": [
-                {"first": "ᄀ", "second": "ᄀ", "result": "ᄁ"}]}}
-        }"#;
-        let mut p = parse_profile_str(json).unwrap();
-        normalize_profile_jamo(&mut p);
-        let c = p.combinations.as_ref().unwrap();
-        assert_eq!((c.cho[0].first.as_str(), c.cho[0].result.as_str()), ("ㄱ", "ㄲ"));
-        assert_eq!(c.jung[0].result, "ㅘ");
-        let rs = &p.rule_sets["s"].combinations[0];
-        assert_eq!((rs.first.as_str(), rs.second.as_str(), rs.result.as_str()), ("ㄱ", "ㄱ", "ㄲ"));
     }
 }

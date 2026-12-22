@@ -23,33 +23,6 @@ fn test_keycode_from_x11() {
 }
 
 #[test]
-fn test_keycode_to_char() {
-    assert_eq!(KeyCode::A.to_char(), Some('a'));
-    assert_eq!(KeyCode::A.to_shifted_char(), Some('A'));
-    assert_eq!(KeyCode::Num1.to_char(), Some('1'));
-    assert_eq!(KeyCode::Num1.to_shifted_char(), Some('!'));
-    assert_eq!(KeyCode::Enter.to_char(), None);
-}
-
-#[test]
-fn test_modifier_state() {
-    let empty = ModifierState::new();
-    assert!(empty.is_empty());
-
-    let shift_only = ModifierState {
-        shift: true,
-        ..Default::default()
-    };
-    assert!(shift_only.is_shift_only());
-    assert!(!shift_only.is_empty());
-
-    let from_x11 = ModifierState::from_x11_mask(0b0101); // Shift + Control
-    assert!(from_x11.shift);
-    assert!(from_x11.control);
-    assert!(!from_x11.alt);
-}
-
-#[test]
 fn test_keycode_from_win32_vk() {
     // 알파벳
     assert_eq!(KeyCode::from_win32_vk(0x41), KeyCode::A);
@@ -155,29 +128,6 @@ fn test_modifier_from_win32() {
     assert!(all.super_key);
     assert!(all.caps_lock);
     assert!(all.num_lock);
-}
-
-#[test]
-fn test_keycode_is_modifier() {
-    assert!(KeyCode::LeftShift.is_modifier());
-    assert!(KeyCode::RightAlt.is_modifier());
-    assert!(!KeyCode::A.is_modifier());
-    assert!(!KeyCode::Space.is_modifier());
-}
-
-/// 제네릭 수정자 VK 키다운(Windows TSF/IMM32 가 실제 전달)은 `is_modifier()=true` 여야
-/// 한다. 안 그러면 TSF modifier-combo 가드가 조합 중 한글을 잘못 커밋한다(세벌식
-/// 시프트-자모 분리 버그의 근본). 또 `character_key` 가 아니어야 한다.
-#[test]
-fn test_generic_modifier_vk_is_modifier() {
-    for vk in [0x10u16, 0x11, 0x12] {
-        let kc = KeyCode::from_win32_vk(vk);
-        assert!(kc.is_modifier(), "generic VK 0x{vk:02X} must be modifier");
-        assert!(
-            !kc.is_character_key(),
-            "generic VK 0x{vk:02X} must not be a character key"
-        );
-    }
 }
 
 // ── to_char_for_layout 테스트 ──

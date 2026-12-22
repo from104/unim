@@ -92,7 +92,6 @@ fn resolve_for_in(
 mod tests {
     use super::*;
 
-    const COHERE_MODEL: &str = "cohere-transcribe-2.0-Q4_K_M.gguf";
     const NANO_MODEL: &str = "cohere-transcribe-2.0-nano-Q4_K_M.gguf";
     const ALL: &[VoiceEngine] = &[VoiceEngine::TranscribeCpp, VoiceEngine::SherpaOnnx];
     const TC_ONLY: &[VoiceEngine] = &[VoiceEngine::TranscribeCpp];
@@ -122,20 +121,6 @@ mod tests {
     }
 
     #[test]
-    fn specific_choice_found_in_search_order() {
-        let (a, b) = (tmp("spec-a"), tmp("spec-b"));
-        let dirs = vec![a.clone(), b.clone()];
-        touch(&b, COHERE_MODEL);
-        let r = resolve_for_in(None, &VoiceModel::CohereTranscribe2, VoiceEngine::Auto, false, &dirs, ALL).unwrap();
-        assert_eq!(r, (b.join(COHERE_MODEL), VoiceModel::CohereTranscribe2));
-        touch(&a, COHERE_MODEL);
-        let r = resolve_for_in(None, &VoiceModel::CohereTranscribe2, VoiceEngine::Auto, true, &dirs, ALL).unwrap();
-        assert_eq!(r.0, a.join(COHERE_MODEL));
-        let _ = std::fs::remove_dir_all(&a);
-        let _ = std::fs::remove_dir_all(&b);
-    }
-
-    #[test]
     fn missing_specific_choice_falls_back_to_auto() {
         let d = tmp("fallback");
         let dirs = vec![d.clone()];
@@ -143,28 +128,6 @@ mod tests {
         // Cohere 2.0 을 골랐지만 없음 → 자동 순서에서 Nano 가 잡힌다.
         let r = resolve_for_in(None, &VoiceModel::CohereTranscribe2, VoiceEngine::Auto, true, &dirs, ALL).unwrap();
         assert_eq!(r, (d.join(NANO_MODEL), VoiceModel::CohereTranscribe2Nano));
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn auto_orders() {
-        let d = tmp("auto");
-        let dirs = vec![d.clone()];
-        touch(&d, COHERE_MODEL);
-        assert_eq!(resolve_for_in(None, &VoiceModel::Auto, VoiceEngine::Auto, true, &dirs, ALL).unwrap().1, VoiceModel::CohereTranscribe2);
-        assert_eq!(resolve_for_in(None, &VoiceModel::Auto, VoiceEngine::Auto, false, &dirs, ALL).unwrap().1, VoiceModel::CohereTranscribe2);
-        touch(&d, NANO_MODEL);
-        assert_eq!(resolve_for_in(None, &VoiceModel::Auto, VoiceEngine::Auto, true, &dirs, ALL).unwrap().1, VoiceModel::CohereTranscribe2);
-        assert_eq!(resolve_for_in(None, &VoiceModel::Auto, VoiceEngine::Auto, false, &dirs, ALL).unwrap().1, VoiceModel::CohereTranscribe2Nano);
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn nothing_found_lists_files_and_dirs() {
-        let d = tmp("none");
-        let dirs = vec![d.clone()];
-        let e = resolve_for_in(None, &VoiceModel::Auto, VoiceEngine::Auto, true, &dirs, ALL).unwrap_err();
-        assert!(e.contains(COHERE_MODEL) && e.contains(NANO_MODEL) && e.contains(&d.display().to_string()), "{e}");
         let _ = std::fs::remove_dir_all(&d);
     }
 

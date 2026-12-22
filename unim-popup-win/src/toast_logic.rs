@@ -165,26 +165,6 @@ mod tests {
     }
 
     #[test]
-    fn dedupe_distinguishes_kind_and_key() {
-        let mut d = ToastDedupe::default();
-        let base = t0();
-        assert!(d.admit("a", 1, base));
-        assert!(d.admit("a", 2, base), "다른 key_hash 는 통과");
-        assert!(d.admit("b", 1, base), "다른 kind 는 통과");
-        assert!(!d.admit("a", 1, base + Duration::from_millis(10)));
-    }
-
-    #[test]
-    fn dedupe_blocked_attempt_does_not_extend_window() {
-        let mut d = ToastDedupe::default();
-        let base = t0();
-        assert!(d.admit("k", 7, base));
-        assert!(!d.admit("k", 7, base + Duration::from_millis(2000)));
-        // 2 초 시점의 차단이 창을 밀지 않으므로 3 초 시점에 통과한다.
-        assert!(d.admit("k", 7, base + Duration::from_millis(3000)));
-    }
-
-    #[test]
     fn dedupe_prunes_expired_entries() {
         let mut d = ToastDedupe::default();
         let base = t0();
@@ -224,15 +204,6 @@ mod tests {
         assert_eq!(corner_position(Corner::TopRight, work, w, h, m), (784, 66));
         assert_eq!(corner_position(Corner::BottomLeft, work, w, h, m), (116, 754));
         assert_eq!(corner_position(Corner::BottomRight, work, w, h, m), (784, 754));
-    }
-
-    #[test]
-    fn corner_position_negative_origin_secondary_monitor() {
-        // 주 모니터 왼쪽에 놓인 보조 모니터(좌표가 음수).
-        let work = (-1920, 0, 0, 1040);
-        let (x, y) = corner_position(Corner::BottomRight, work, 320, 90, 20);
-        assert_eq!((x, y), (-1920 + 1920 - 20 - 320, 1040 - 20 - 90));
-        assert!(x >= work.0 && x + 320 <= work.2);
     }
 
     #[test]

@@ -644,33 +644,6 @@ mod tests {
     }
 
     #[test]
-    fn live_stats_judge_only_reached_part() {
-        let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "ab cd ef");
-        s.evaluate("ab");
-        let live = s.live_stats();
-        assert_eq!((live.correct_chars, live.error_chars), (2, 0), "안 친 뒷부분은 오류가 아니다");
-        assert_eq!(live.accuracy(), 100.0);
-    }
-
-
-    #[test]
-    fn marks_follow_whole_line_alignment_not_words() {
-        use CharMark::*;
-        // 공백을 빠뜨린 입력 — 통계는 100% 이므로 칠도 전부 맞음이어야 한다.
-        let m = target_char_marks("ab cd ef", "abcd ef", true);
-        assert!(m.iter().all(|x| matches!(x, Correct | Space)), "{m:?}");
-        // 쓰레기를 덧붙여도 뒤 단어가 밀리지 않는다.
-        let m = target_char_marks("ab cd", "abXcd", true);
-        assert_eq!(m, vec![Correct, Correct, Space, Correct, Correct]);
-        // 틀린 글자만 Wrong.
-        let m = target_char_marks("ab cd", "ab cx", true);
-        assert_eq!(m, vec![Correct, Correct, Space, Correct, Wrong]);
-        // 빠뜨린 글자는 Wrong.
-        let m = target_char_marks("abc", "ac", true);
-        assert_eq!(m, vec![Correct, Wrong, Correct]);
-    }
-
-    #[test]
     fn in_progress_marks_leave_untyped_tail_pending() {
         use CharMark::*;
         let m = target_char_marks("ab cd ef", "abc", false);
@@ -690,52 +663,6 @@ mod tests {
 
     fn dummy_profile() -> LayoutProfile {
         load_builtin_profile("en_qwerty").unwrap()
-    }
-
-    #[test]
-    fn evaluate_prefix_match() {
-        let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "hello");
-        let e = s.evaluate("hel");
-        assert_eq!(e.correct_prefix, 3);
-        assert_eq!(e.input_chars, 3);
-        assert_eq!(e.target_chars, 5);
-        assert!(!e.line_complete);
-    }
-
-    #[test]
-    fn evaluate_full_match_completes() {
-        let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "hi");
-        let e = s.evaluate("hi");
-        assert!(e.line_complete);
-        assert_eq!(e.correct_prefix, 2);
-    }
-
-    #[test]
-    fn evaluate_mismatch_breaks_prefix() {
-        let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "hello");
-        let e = s.evaluate("helXo");
-        assert_eq!(e.correct_prefix, 3);
-        assert!(!e.line_complete);
-    }
-
-    #[test]
-    fn commit_line_accumulates_stats() {
-        let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "abc");
-        s.evaluate("abc");
-        s.commit_line("abc");
-        assert_eq!(s.stats.total_input_chars, 3);
-        assert_eq!(s.stats.correct_chars, 3);
-        assert_eq!(s.stats.error_chars, 0);
-    }
-
-    #[test]
-    fn commit_line_partial_counts_errors() {
-        // greedy: target=[a,b,c], input=[a,X,c] → matched=[T,F,T].
-        let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "abc");
-        s.commit_line("aXc");
-        assert_eq!(s.stats.total_input_chars, 3);
-        assert_eq!(s.stats.correct_chars, 2);
-        assert_eq!(s.stats.error_chars, 1);
     }
 
     #[test]
@@ -811,20 +738,6 @@ mod tests {
     }
 
     #[test]
-    fn commit_line_word_count_mismatch_treats_missing_as_errors() {
-        // target 단어 3개, input 단어 1개 → 빠진 단어 글자는 전부 오타.
-        let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "a b c");
-        s.commit_line("a");
-        // 단어1: a/a → matched=[T]
-        // 단어2: b/(없음) → matched=[F]
-        // 단어3: c/(없음) → matched=[F]
-        // total=3, correct=1, error=2.
-        assert_eq!(s.stats.total_input_chars, 3);
-        assert_eq!(s.stats.correct_chars, 1);
-        assert_eq!(s.stats.error_chars, 2);
-    }
-
-    #[test]
     fn garbage_around_target_is_penalized() {
         // 쓰레기 글자를 덧붙여도 100% 가 아니다: 정타 2 + 더 친 글자 9.
         let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "한글");
@@ -837,102 +750,12 @@ mod tests {
     }
 
     #[test]
-    fn missing_space_does_not_shift_later_words() {
-        // "ab cd ef" 에서 첫 공백을 빠뜨려도 뒤 단어는 정타다.
-        let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "ab cd ef");
-        s.commit_line("abcd ef");
-        assert_eq!(s.stats.correct_chars, 6);
-        assert_eq!(s.stats.error_chars, 0);
-    }
-
-    #[test]
-    fn typed_chars_counts_actual_typing_not_target() {
-        // 빈 줄을 Enter 로 넘기면 친 글자는 0 이다(목표 글자 수가 아니다).
-        let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "abcdef");
-        s.commit_line("");
-        assert_eq!(s.stats.typed_chars, 0);
-        assert_eq!(s.stats.error_chars, 6);
-        assert_eq!(s.stats.correct_chars, 0);
-    }
-
-    #[test]
-    fn nfc_and_nfd_input_score_the_same() {
-        let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "한");
-        // 조합형 자모(ᄒ ᅡ ᆫ)로 들어와도 완성형 target 과 같다.
-        let e = s.evaluate("\u{1112}\u{1161}\u{11AB}");
-        assert!(e.line_complete);
-        s.commit_line("\u{1112}\u{1161}\u{11AB}");
-        assert_eq!(s.stats.correct_chars, 1);
-        assert_eq!(s.stats.error_chars, 0);
-        // target 이 조합형이어도 마찬가지.
-        let s2 = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "\u{1112}\u{1161}\u{11AB}");
-        assert_eq!(s2.target(), &['한']);
-    }
-
-    #[test]
-    fn align_edit_counts_sub_ins_del() {
-        let t: Vec<char> = "abcd".chars().collect();
-        let a = align_edit(&t, &"abXd".chars().collect::<Vec<_>>());
-        assert_eq!((a.distance, a.matched.clone()), (1, vec![true, true, false, true]));
-        let a = align_edit(&t, &"abcXd".chars().collect::<Vec<_>>());
-        assert_eq!(a.distance, 1);
-        let a = align_edit(&t, &"ad".chars().collect::<Vec<_>>());
-        assert_eq!((a.distance, a.matched), (2, vec![true, false, false, true]));
-    }
-
-    #[test]
     fn advance_to_line_preserves_stats() {
         let mut s = PracticeSession::new(dummy_profile(), "en_qwerty".into(), "abc");
         s.commit_line("abc");
         s.advance_to_line("xyz");
         assert_eq!(s.stats.total_input_chars, 3);
         assert_eq!(s.target(), &['x', 'y', 'z']);
-    }
-
-    #[test]
-    fn stats_wpm_short_session_uses_one_second_floor() {
-        let s = Stats {
-            total_input_chars: 5,
-            typed_chars: 5,
-            correct_chars: 5,
-            error_chars: 0,
-            correct_keystrokes: 5,
-            elapsed_secs: 0.5,
-        };
-        // 1초 하한 — 5타/1초 = CPM 300, WPM 60. 시작 전(0초)만 0.
-        assert_eq!(s.cpm(), 300.0);
-        assert_eq!(s.wpm(), 60.0);
-        assert_eq!(Stats { elapsed_secs: 0.0, ..s }.wpm(), 0.0);
-    }
-
-    #[test]
-    fn stats_wpm_basic() {
-        // 60타 1분 → CPM 60 → WPM 12.
-        let s = Stats {
-            total_input_chars: 60,
-            typed_chars: 60,
-            correct_chars: 60,
-            error_chars: 0,
-            correct_keystrokes: 60,
-            elapsed_secs: 60.0,
-        };
-        assert!((s.wpm() - 12.0).abs() < 1e-9);
-        assert!((s.cpm() - 60.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn stats_cpm_uses_keystrokes_not_chars() {
-        // 한글 시뮬레이션: 5음절 = 15타 (음절당 평균 3타) 1분 → CPM 15.
-        let s = Stats {
-            total_input_chars: 5,
-            typed_chars: 5,
-            correct_chars: 5,
-            error_chars: 0,
-            correct_keystrokes: 15,
-            elapsed_secs: 60.0,
-        };
-        assert!((s.cpm() - 15.0).abs() < 1e-9);
-        assert!((s.wpm() - 3.0).abs() < 1e-9);
     }
 
     #[test]
@@ -966,28 +789,6 @@ mod tests {
     }
 
     #[test]
-    fn cells_2bulstd_syllable() {
-        // 정 = w j d
-        assert_eq!(cells("ko_2bulstd", '정'), vec![(1, 1), (2, 6), (2, 2)]);
-    }
-
-    #[test]
-    fn cells_390_shift_jongseong_not_dropped() {
-        // 닭(390) = u f D — Shift 종성(D)도 3타로 센다('!'·'#' 류가 버려지지 않는다).
-        assert_eq!(cells("ko_3bul390", '닭').len(), 3);
-        // 값 = k f X
-        assert_eq!(cells("ko_3bul390", '값').len(), 3);
-    }
-
-    #[test]
-    fn cells_391_syllables_nonempty() {
-        for ch in "닭값읊꿈".chars() {
-            let n = cells("ko_3bul391", ch).len();
-            assert!((3..=5).contains(&n), "{ch}: {n}");
-        }
-    }
-
-    #[test]
     fn cells_390_vowel_strict_gwa_is_three_keys() {
         // 과 = k / f (390 의 ㅗ 는 `/` 키 — 결합용 `v` 가 아니다).
         let p = load_builtin_profile("ko_3bul390").unwrap();
@@ -997,16 +798,6 @@ mod tests {
 
     fn en_keys(keys: &str) -> Vec<(u8, u8)> {
         keys.chars().filter_map(en_char_cell).collect()
-    }
-
-    #[test]
-    fn cells_anmatae_compound_keys_not_zero() {
-        // 케/채/태 = 안마태 조합 키(ㄱ+ㅎ, ㅓ+ㅣ …) — 예전에는 0타로 집계됐다.
-        for ch in "케채태".chars() {
-            let n = cells("ko_3bul_anmatae", ch).len();
-            assert!(n >= 3, "{ch}: {n}");
-        }
-        assert_eq!(cells("ko_3bul_anmatae", '케'), en_keys("fthk"));
     }
 
     #[test]

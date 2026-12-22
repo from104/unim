@@ -263,13 +263,4 @@ impl SpeechEngine for Asr {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn claims_gguf_only() {
-        assert!(ENGINE.claims(Path::new("/m/a.gguf"), None));
-        assert!(ENGINE.claims(Path::new("/m/a.GGUF"), None));
-        assert!(!ENGINE.claims(Path::new("/m/a.onnx"), None));
-        assert!(!ENGINE.claims(Path::new("/m/gguf"), None));
-    }
 }

@@ -370,6 +370,8 @@ v2 trait `HangulComposer::add_jamo_with_meta(&mut self, jamo, meta)` 그대로. 
 
 ### 10.1 단위 (schema · loader · composer)
 
+> 0.5.2 에서 겹치는 시험을 걷어 내면서 아래 이름 가운데 일부는 없어졌다.
+
 | 테스트 | 위치 | 검증 |
 |---|---|---|
 | `sv3_supports_moachigi_parses_correctly` | schema.rs:775 | `supports_moachigi=true` → `MoachigiSpec` capability `Some(_)` |

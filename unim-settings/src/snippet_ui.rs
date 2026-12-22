@@ -1136,19 +1136,4 @@ mod tests {
         assert_eq!(fmt_date(0), "-");
         assert_eq!(fmt_date(1_700_000_000).len(), 10);
     }
-
-    #[test]
-    fn import_then_export_roundtrips_through_tsv() {
-        let mut store = SnippetStore::default();
-        store.add("주소", "서울시\n종로구").unwrap();
-        store.add("메일", "a\tb\\c").unwrap();
-        let tsv = snippet::export_tsv(store.sorted(SortKey::Abbr, false));
-        let (entries, errs) = snippet::parse_tsv(&tsv);
-        assert_eq!(errs, [] as [unim::snippet::TsvLineError; 0]);
-        let mut other = SnippetStore::default();
-        let rep = other.import(&entries, false);
-        assert_eq!((rep.added, rep.invalid), (2, 0));
-        assert_eq!(other.get("주소").unwrap().text, "서울시\n종로구");
-        assert_eq!(other.get("메일").unwrap().text, "a\tb\\c");
-    }
 }

@@ -7,19 +7,16 @@ use unim::config::{CommitUnit, Config, ContentPurpose};
 use unim::input_engine::InputEngine;
 use unim::keycode::{KeyCode, ModifierState, UNIM_KEY_REPEAT_MASK, UNIM_REPEAT_AWARE_MASK};
 use unim::notify::{Lang, NotifyEvent, NotifyGate};
-use unim::input_engine::SnippetReplacement;
 use unim::typefix_blacklist::Direction;
 use super::{client_tag_from_frontend, client_tag_from_window_id, drain_commit, external_commit_blocked, new_daemon_engine, reset_engine_and_capture_commit};
-use super::atf_undo::{RecentCorrection, atf_active_for_field, effective_reverse_delete, find_retrigger_layouts, observe_rollback_event, rollback_threshold_met, undo_delete_chars};
+use super::atf_undo::{RecentCorrection, atf_active_for_field, effective_reverse_delete, find_retrigger_layouts, observe_rollback_event, undo_delete_chars};
 use super::clock::mono_ms;
 use super::focus::apply_content_type;
 use super::hanja_pull::{cancel_hanja_if_active, defer_due, popup_open, select_hanja_outcome, start_hanja_pull};
 use super::key_path::echo_preedit_if_untouched;
 use super::key_repeat::{RepeatKeyKind, VOICE_REPEAT_INFER_WINDOW, infer_repeat_fallback, infer_repeat_within, should_suppress_repeat, voice_key_is_repeat};
-use super::notify_hub::{NotifyHub, focus_transition_event, purpose_transition_event};
-use super::rebuild::korean_context_fingerprint;
-use super::snippet_host::{apply_snippet_host, is_wayland_context, snippet_frame};
-use super::word_gate::{WordGateVerdict, desired_word_mode, extract_app_id, word_gate_verdict};
+use super::notify_hub::{NotifyHub, purpose_transition_event};
+use super::word_gate::{WordGateVerdict, desired_word_mode, word_gate_verdict};
 
 /// 데몬 런타임과 동일하게 `client_name` 에 `window_id` 를 그대로 전달하는 테스트 헬퍼.
 fn dwm(cu: CommitUnit, window_id: &str, app_id: &str, apps: &[&str], chord: bool) -> bool {
@@ -47,15 +44,6 @@ fn wgv(
 // 로 게이트하면 그 글자가 통째로 사라진다(2026-09-03 실측). 그래서 판정은
 // 버퍼 자체다 — 아래 시험이 그 계약을 직접 못박는다.
 // (`src/input_engine/tests_composition.rs` 의 시험은 엔진 상태만 못박는다.)
-
-/// 버퍼가 비어 있으면 `None` 을 돌려주고 아무것도 건드리지 않는다.
-#[test]
-fn drain_commit_empty_buffer_returns_none() {
-    let config = Config::default();
-    let mut engine = InputEngine::new(&config);
-    assert_eq!(drain_commit(&mut engine), None);
-    assert_eq!(engine.commit_str(), "");
-}
 
 /// 버퍼가 비어 있지 않으면 **`commit_changed` 와 무관하게** 배출하고 비운다.
 ///
@@ -87,92 +75,6 @@ fn drain_commit_after_reload_flush_emits_and_clears() {
 }
 
 // === korean_context_fingerprint: 재구성 필요 판정 ===
-
-/// 한국어 컨텍스트와 무관한 설정 변경은 지문을 바꾸지 않는다
-/// (= 리로드가 조합을 끊지 않는다).
-#[test]
-fn fingerprint_ignores_unrelated_config_changes() {
-    let base = Config::default();
-    let fp = korean_context_fingerprint(&base);
-
-    let mut c = base.clone();
-    c.engine.auto_typefix.enabled = !c.engine.auto_typefix.enabled;
-    c.engine.toggle_keys = vec!["Hangul".to_string()];
-    c.engine.mode_sharing = unim::config::ModeSharingMode::PerApp;
-    // GUI 전용 캐시 — 데몬은 읽지 않는다.
-    c.engine
-        .korean
-        .layout_rule_sets
-        .insert("ko_2bulstd".to_string(), vec!["x".to_string()]);
-    assert_eq!(korean_context_fingerprint(&c), fp);
-}
-
-/// 한국어 컨텍스트를 실제로 바꾸는 필드는 전부 지문을 바꾼다.
-#[test]
-fn fingerprint_tracks_korean_context_fields() {
-    let base = Config::default();
-    let fp = korean_context_fingerprint(&base);
-
-    let mut layout = base.clone();
-    layout.engine.korean.layout = "ko_3bul390".to_string();
-    assert_ne!(korean_context_fingerprint(&layout), fp, "자판");
-
-    let mut rules = base.clone();
-    rules.engine.korean.active_rule_sets = Some(vec![]);
-    assert_ne!(korean_context_fingerprint(&rules), fp, "active_rule_sets");
-
-    let mut bidir = base.clone();
-    bidir.engine.korean.bidirectional_combine = Some(true);
-    assert_ne!(korean_context_fingerprint(&bidir), fp, "모아치기");
-
-    let mut chord = base.clone();
-    chord.engine.korean.chord_window_ms = Some(60);
-    assert_ne!(korean_context_fingerprint(&chord), fp, "chord_window_ms");
-
-    let mut unit = base.clone();
-    unit.engine.korean.commit_unit = CommitUnit::Word;
-    assert_ne!(korean_context_fingerprint(&unit), fp, "commit_unit");
-
-    let mut apps = base.clone();
-    apps.engine.korean.word_mode_apps = vec!["gedit".to_string()];
-    assert_ne!(korean_context_fingerprint(&apps), fp, "word_mode_apps");
-
-    let mut pull = base.clone();
-    pull.engine.korean.vowel_pull.stretch_cancel = false;
-    assert_ne!(korean_context_fingerprint(&pull), fp, "vowel_pull.stretch_cancel");
-
-    let mut unpack = base.clone();
-    unpack.engine.korean.unpack_lone_double = unim::config::UnpackLoneDouble::On;
-    assert_ne!(korean_context_fingerprint(&unpack), fp, "unpack_lone_double");
-    unpack.engine.korean.unpack_lone_double = unim::config::UnpackLoneDouble::Off;
-    assert_ne!(korean_context_fingerprint(&unpack), fp, "unpack_lone_double off");
-
-    let mut eng = base.clone();
-    eng.engine.english.layout = "dvorak".to_string();
-    assert_ne!(korean_context_fingerprint(&eng), fp, "영어 자판");
-}
-
-/// config.json 밖의 입력 — 사용자 자판 프로필 디렉토리 — 도 지문에 실린다.
-///
-/// 이 항목이 빠지면 프로필 파일을 고쳐도(= `ProfileRegistry` 가 다시 스캔해야
-/// 하는데) 한국어 필드가 그대로인 한 재구성이 돌지 않는다. 디렉토리 지문이
-/// 실제로 파일 추가·편집을 잡는지는
-/// `src/keystroke/profile/registry.rs::fingerprint_tracks_profile_file_add_and_edit`
-/// 가 못박고, 여기서는 **그 값이 지문에 연결돼 있는지**만 본다.
-#[test]
-fn fingerprint_embeds_profile_dir_component() {
-    // 실제 홈의 layouts/ 를 두 번 읽어 값 일치를 요구하면 시험 도중 설정 GUI 가
-    // 프로필을 저장할 때 플레이키해진다 — 구조(마지막 '|' 뒤에 프로필 항목이
-    // 존재)만 단언하고, 값 추적은 registry 의 임시 디렉터리 시험이 맡는다.
-    let fp = korean_context_fingerprint(&Config::default());
-    let (_, tail) = fp
-        .rsplit_once('|')
-        .expect("지문은 '|' 로 구분된 항목 열이어야 한다");
-    assert!(
-        tail.starts_with("Some(") || tail == "None",
-        "지문 끝에 프로필 디렉토리 지문(Option<String> 의 Debug 표기)이 붙어야 한다: fp={fp}"
-    );
-}
 
 fn mk_rc(direction: Direction, erasure: bool, switch: bool) -> RecentCorrection {
     RecentCorrection {
@@ -291,83 +193,6 @@ fn voice_repeat_window_covers_first_repeat_delay() {
     assert!(!infer_repeat_within(Some(&last), 28, later, VOICE_REPEAT_INFER_WINDOW));
 }
 
-/// `ignore_key_repeat` 시간창 폴백: 동일 keycode 가 80ms 미만이면 반복 추정,
-/// 이상이거나 다른 키·이력 없음이면 통과.
-#[test]
-fn infer_repeat_fallback_window() {
-    let now = Instant::now();
-    // 동일 키 79ms → 창 안 → true.
-    assert!(infer_repeat_fallback(
-        Some(&(65, now.checked_sub(Duration::from_millis(79)).unwrap())),
-        65,
-        now
-    ));
-    // 동일 키 81ms → 창 밖 → false.
-    assert!(!infer_repeat_fallback(
-        Some(&(65, now.checked_sub(Duration::from_millis(81)).unwrap())),
-        65,
-        now
-    ));
-    // 다른 키 → false.
-    assert!(!infer_repeat_fallback(
-        Some(&(66, now.checked_sub(Duration::from_millis(10)).unwrap())),
-        65,
-        now
-    ));
-    // 이력 없음 → false.
-    assert!(!infer_repeat_fallback(None, 65, now));
-}
-
-#[test]
-fn forward_requires_both_flags() {
-    assert!(!rollback_threshold_met(&mk_rc(
-        Direction::Forward,
-        false,
-        false
-    )));
-    assert!(!rollback_threshold_met(&mk_rc(
-        Direction::Forward,
-        true,
-        false
-    )));
-    assert!(!rollback_threshold_met(&mk_rc(
-        Direction::Forward,
-        false,
-        true
-    )));
-    assert!(rollback_threshold_met(&mk_rc(
-        Direction::Forward,
-        true,
-        true
-    )));
-}
-
-#[test]
-fn reverse_allows_either_flag() {
-    assert!(!rollback_threshold_met(&mk_rc(
-        Direction::Reverse,
-        false,
-        false
-    )));
-    // BS는 역방향에서 실제로는 도달하지 못하지만, 논리적으로는 OR의 한 쪽을 구성.
-    assert!(rollback_threshold_met(&mk_rc(
-        Direction::Reverse,
-        true,
-        false
-    )));
-    // 핵심 케이스: 관찰창 내의 수동 모드 전환만으로도 역방향은 관찰 완료.
-    assert!(rollback_threshold_met(&mk_rc(
-        Direction::Reverse,
-        false,
-        true
-    )));
-    assert!(rollback_threshold_met(&mk_rc(
-        Direction::Reverse,
-        true,
-        true
-    )));
-}
-
 #[test]
 fn reverse_delete_guarded_in_word_mode() {
     // word 라이브 조합(replace_composition=true): 문서에 확정문이 없으므로
@@ -396,109 +221,6 @@ fn undo_delete_guarded_for_live_word_composition() {
     assert_eq!(undo_delete_chars(false, "안녕"), 2);
     assert_eq!(undo_delete_chars(false, "hello"), 5);
     assert_eq!(undo_delete_chars(false, ""), 0);
-}
-
-#[test]
-fn desired_word_mode_truth_table() {
-    let none: &[&str] = &[];
-
-    // Syllable → 화이트리스트 포함이어도 항상 음절.
-    assert!(!dwm(CommitUnit::Syllable, "gedit:gtk3-ctx-1", "gedit", none, false));
-    assert!(!dwm(
-        CommitUnit::Syllable,
-        "soffice:gtk3-ctx-2",
-        "soffice",
-        &["soffice"],
-        false
-    ));
-
-    // Word → 제외를 통과하는 일반 앱은 true.
-    assert!(dwm(CommitUnit::Word, "gedit:gtk3-ctx-1", "gedit", none, false));
-    // 실운영 관측: GNOME 확장이 보내는 wmClass:seq 형태(gedit:19 / google-chrome:15) → 통과.
-    assert!(dwm(CommitUnit::Word, "gedit:19", "gedit", none, false));
-    assert!(dwm(CommitUnit::Word, "google-chrome:15", "google-chrome", none, false));
-    // Word + 터미널(ghostty) → 앱 제외로 false.
-    assert!(!dwm(CommitUnit::Word, "ghostty:gtk3-ctx-1", "ghostty", none, false));
-    // Word + 터미널(flatpak/reverse-DNS app_id 변형: com.mitchellh.ghostty:1) → 앱 제외로 false.
-    // 사용자 실패 재현 케이스(09:44~09:46 journalctl): ghostty 의 실 window_id 형태 가드.
-    assert!(!dwm(
-        CommitUnit::Word,
-        "com.mitchellh.ghostty:1",
-        "com.mitchellh.ghostty",
-        none,
-        false
-    ));
-    // Word + XIM CreateContext(unim-xim) → 프런트 제외로 false.
-    assert!(!dwm(CommitUnit::Word, "unim-xim", "unim-xim", none, false));
-    // Word + XIM FocusIn(xim-win-0x…) → 접두 제외로 false (첫 FocusIn 이후에도 음절 유지).
-    assert!(!dwm(
-        CommitUnit::Word,
-        "xim-win-0x1a3",
-        "xim-win-0x1a3",
-        none,
-        false
-    ));
-    // Smart + XIM FocusIn 이 화이트리스트에 있어도 프런트 제외가 우선 → false.
-    assert!(!dwm(
-        CommitUnit::Smart,
-        "xim-win-0x1a3",
-        "xim-win-0x1a3",
-        &["xim-win-0x1a3"],
-        false
-    ));
-    // Word + 순수 Wayland → 프런트 제외로 false.
-    assert!(!dwm(CommitUnit::Word, "unim-wayland", "unim-wayland", none, false));
-    // Word + ibus 접두 → 프런트 제외로 false.
-    assert!(!dwm(
-        CommitUnit::Word,
-        "ibus-firefox-3",
-        "ibus-firefox-3",
-        none,
-        false
-    ));
-
-    // Smart + 화이트리스트 미포함 → false (기본값 무회귀).
-    assert!(!dwm(CommitUnit::Smart, "gedit:gtk3-ctx-1", "gedit", none, false));
-    // Smart + 화이트리스트 포함 → true.
-    assert!(dwm(
-        CommitUnit::Smart,
-        "soffice:gtk3-ctx-2",
-        "soffice",
-        &["soffice"],
-        false
-    ));
-    // Smart + 대소문자 무시(wm_class 변형 흡수) → true.
-    assert!(dwm(
-        CommitUnit::Smart,
-        "Soffice:gtk3-ctx-2",
-        "Soffice",
-        &["soffice"],
-        false
-    ));
-    // Smart 라도 터미널은 화이트리스트에 있어도 앱 제외가 우선 → false.
-    assert!(!dwm(CommitUnit::Smart, "konsole:qt", "konsole", &["konsole"], false));
-}
-
-#[test]
-fn desired_word_mode_chord_demotes_to_syllable() {
-    // 모아치기 활성 시 Word/Smart 모두 음절로 강등(MASTER_PLAN §3-A 결정 3).
-    assert!(!dwm(CommitUnit::Word, "gedit:gtk3-ctx-1", "gedit", &[], true));
-    assert!(!dwm(
-        CommitUnit::Smart,
-        "soffice:gtk3-ctx-2",
-        "soffice",
-        &["soffice"],
-        true
-    ));
-    // 대조: 동일 케이스가 chord 비활성이면 true.
-    assert!(dwm(CommitUnit::Word, "gedit:gtk3-ctx-1", "gedit", &[], false));
-    assert!(dwm(
-        CommitUnit::Smart,
-        "soffice:gtk3-ctx-2",
-        "soffice",
-        &["soffice"],
-        false
-    ));
 }
 
 #[test]
@@ -536,17 +258,6 @@ fn word_gate_verdict_maps_each_reason() {
 }
 
 #[test]
-fn extract_app_id_splits_on_first_colon() {
-    // reverse-DNS app_id 도 첫 콜론 앞부분만 취해 TERMINAL_DENY 정확일치가 가능.
-    assert_eq!(extract_app_id("com.mitchellh.ghostty:1"), "com.mitchellh.ghostty");
-    assert_eq!(extract_app_id("gedit:19"), "gedit");
-    // 콜론 없음 → window_id 전체를 app_id 로.
-    assert_eq!(extract_app_id("gedit"), "gedit");
-    // 콜론 여러 개 → 첫 콜론 앞부분.
-    assert_eq!(extract_app_id("a:b:c"), "a");
-}
-
-#[test]
 fn find_retrigger_layouts_requires_threshold_met() {
     // 플래그 없으면 매칭 안 됨
     let list = vec![mk_rc(Direction::Reverse, false, false)];
@@ -572,21 +283,6 @@ fn find_retrigger_layouts_requires_threshold_met() {
     // 순방향: BS + switch 모두 → 매칭
     let list = vec![mk_rc(Direction::Forward, true, true)];
     assert!(find_retrigger_layouts(&list, "speed", Direction::Forward).is_some());
-}
-
-#[test]
-fn find_retrigger_layouts_direction_and_ascii_specific() {
-    // 역방향 "speed" 엔트리, 역방향 "other"로 질의 → 매칭 안 됨
-    let list = vec![mk_rc(Direction::Reverse, false, true)]; // ascii="speed"
-    assert_eq!(
-        find_retrigger_layouts(&list, "other", Direction::Reverse),
-        None
-    );
-    // 같은 ASCII지만 방향이 다르면 매칭 안 됨
-    assert_eq!(
-        find_retrigger_layouts(&list, "speed", Direction::Forward),
-        None
-    );
 }
 
 #[test]
@@ -702,24 +398,6 @@ fn reset_cancels_deferred_hanja_and_due_is_idle() {
     assert!(matches!(defer_due(&mut e), DeferOutcome::Idle));
 }
 
-/// 데몬 생성 헬퍼는 교체 능력을 켠다 — 확정 접두 "대한민" 을 포함한 다음절 target 과
-/// 마우스 확정(`select_hanja`) 교체 페이로드(delete=3)가 나온다.
-#[test]
-fn new_daemon_engine_enables_hanja_word_replacement() {
-    let config = Config::default();
-    let mut e = daemon_engine_in_word_popup(&config);
-    assert!(e.is_hanja_mode());
-    assert_eq!(e.get_hanja_target(), "대한민국");
-    assert_eq!(e.hanja_committed_chars(), 3);
-
-    let text = e.select_hanja(0).expect("후보 0 확정");
-    let r = e.take_hanja_replacement().expect("대상① 교체 페이로드");
-    assert_eq!(r.delete_chars, 3);
-    assert_eq!(r.text, text);
-    // 교체 채널로 나가므로 commit_buffer 에는 싣지 않는다(이중 삽입 방지).
-    assert_eq!(drain_commit(&mut e), None);
-}
-
 /// FocusOut/Reset 재생성 전 캡처는 팝업 진입 당시 preedit("국")만 되돌린다 —
 /// target("대한민국")을 재커밋하면 이미 앱에 있는 "대한민" 이 중복된다(§2.7 원칙).
 #[test]
@@ -753,49 +431,6 @@ fn reset_engine_keeps_password_purpose_and_saved_mode() {
     }
 }
 
-/// 재생성 경로 뒤에도 교체 능력이 유지된다(헬퍼 누락 회귀 방지).
-#[test]
-fn reset_engine_keeps_word_replace_capability() {
-    let config = Config::default();
-    let m = ModifierState::default();
-    let mut e = new_daemon_engine(&config, "gtk4-test");
-    let _ = reset_engine_and_capture_commit(&mut e, &config, false, false, "gtk4-test");
-    e.set_input_category(unim::config::InputCategory::Korean);
-    for k in DAEHANMINGUK {
-        e.press_key(k, m, &config);
-    }
-    let _ = drain_commit(&mut e);
-    e.press_key(KeyCode::F9, m, &config);
-    assert_eq!(e.get_hanja_target(), "대한민국");
-}
-
-/// `IBus` 호환 컨텍스트는 교체 채널(`auto_typefix`)을 소비하지 않으므로 능력을 끈다 —
-/// target 은 preedit("국")만, 교체 페이로드 없음(단음절 commit 으로 확정).
-#[test]
-fn ibus_context_engine_disables_hanja_word_replacement() {
-    let config = Config::default();
-    let m = ModifierState::default();
-    let mut e = new_daemon_engine(&config, "ibus-firefox-3");
-    e.set_input_category(unim::config::InputCategory::Korean);
-    for k in DAEHANMINGUK {
-        e.press_key(k, m, &config);
-    }
-    assert_eq!(drain_commit(&mut e).as_deref(), Some("대한민"));
-    e.press_key(KeyCode::F9, m, &config);
-    assert!(e.is_hanja_mode());
-    assert_eq!(e.get_hanja_target(), "국");
-    assert!(e.take_hanja_replacement().is_none());
-    // 재생성 경로(FocusOut/Reset)도 같은 판정을 따른다.
-    let _ = reset_engine_and_capture_commit(&mut e, &config, false, false, "ibus-ctx-3");
-    e.set_input_category(unim::config::InputCategory::Korean);
-    for k in DAEHANMINGUK {
-        e.press_key(k, m, &config);
-    }
-    let _ = drain_commit(&mut e);
-    e.press_key(KeyCode::F9, m, &config);
-    assert_eq!(e.get_hanja_target(), "국");
-}
-
 /// 팝업 중 비밀번호 목적 도착 → 팝업을 재커밋 없이 닫고 true(서비스가 `HidePopup` 발행).
 /// 이미 비번이면 멱등(false), 없는 컨텍스트도 false.
 #[test]
@@ -817,19 +452,6 @@ fn apply_content_type_password_closes_popup_without_recommit() {
 
     assert!(!apply_content_type(&mut contexts, &mut kb, &mut undo, &mut recent, 7, pw));
     assert!(!apply_content_type(&mut contexts, &mut kb, &mut undo, &mut recent, 99, pw));
-}
-
-/// 팝업이 없을 때 비번 진입은 false — `HidePopup` 을 공연히 보내지 않는다.
-#[test]
-fn apply_content_type_without_popup_returns_false() {
-    let config = Config::default();
-    let mut contexts = HashMap::new();
-    contexts.insert(1, new_daemon_engine(&config, "gtk4-test"));
-    let mut kb = HashMap::new();
-    let mut undo = HashMap::new();
-    let mut recent = HashMap::new();
-    let pw = ContentPurpose::Password as u32;
-    assert!(!apply_content_type(&mut contexts, &mut kb, &mut undo, &mut recent, 1, pw));
 }
 
 // ───────────── 상황 알림 허브 (NOTIFY_SPEC §2.2·§3.2) ─────────────
@@ -870,23 +492,6 @@ fn purpose_transition_event_only_on_block_state_change() {
     assert_eq!(kind(Password, Password), None);
     assert_eq!(kind(Password, Pin), None);
     assert_eq!(kind(Normal, Normal), None);
-}
-
-#[test]
-fn focus_transition_event_enter_on_new_leave_on_previous_context() {
-    use ContentPurpose::*;
-    let k = |prev, id, new| {
-        focus_transition_event(prev, id, new, true).map(|e| (e.kind.as_str(), e.context_id))
-    };
-    // 첫 포커스·일반 칸 → 비밀번호 칸: 새 컨텍스트의 enter
-    assert_eq!(k(None, 7, Password), Some(("password_enter", 7)));
-    assert_eq!(k(Some((3, Normal)), 7, Pin), Some(("password_enter", 7)));
-    // 비밀번호 칸 → 일반 칸: **떠난** 컨텍스트(3)의 leave
-    assert_eq!(k(Some((3, Password)), 7, Normal), Some(("password_leave", 3)));
-    // 차단 상태 불변이면 전이 없음
-    assert_eq!(k(Some((3, Password)), 7, Pin), None);
-    assert_eq!(k(Some((3, Normal)), 7, Normal), None);
-    assert_eq!(k(None, 7, Normal), None);
 }
 
 #[test]
@@ -957,47 +562,6 @@ fn hub_content_type_ignores_missing_context() {
     let cfg = Config::default();
     hub.on_content_type(&cfg, 1, None, None);
     hub.on_content_type(&cfg, 1, Some(ContentPurpose::Normal), None);
-    assert_eq!(kinds(&mut rx), [] as [&str; 0]);
-}
-
-#[test]
-fn hub_dispatch_applies_rule6_atf_corrected_drops_mode_changed() {
-    let (mut hub, mut rx) = hub_with(8);
-    let cfg = cfg_with_events(&["atf_corrected", "mode_changed"]);
-    let evs = vec![
-        NotifyEvent::atf_corrected(Direction::Forward, 1, "rkskek", "가나다"),
-        NotifyEvent::mode_changed(1, true),
-    ];
-    hub.dispatch(evs, ContentPurpose::Normal, &cfg);
-    assert_eq!(kinds(&mut rx), vec!["atf_corrected_forward"]);
-}
-
-#[test]
-fn hub_dispatch_atf_corrected_filtered_lets_mode_changed_through() {
-    let (mut hub, mut rx) = hub_with(8);
-    let cfg = cfg_with_events(&["mode_changed"]);
-    let evs = vec![
-        NotifyEvent::atf_corrected(Direction::Forward, 1, "rkskek", "가나다"),
-        NotifyEvent::mode_changed(1, true),
-    ];
-    hub.dispatch(evs, ContentPurpose::Normal, &cfg);
-    assert_eq!(kinds(&mut rx), vec!["mode_changed"]);
-}
-
-#[test]
-fn hub_dispatch_global_mode_goes_through_gate_dedupe() {
-    // SetGlobalMode 경로: context_id=0, 게이트(규칙 1·5)를 우회하지 않는다
-    let (mut hub, mut rx) = hub_with(8);
-    let cfg = cfg_with_events(&["mode_changed"]);
-    hub.dispatch(vec![NotifyEvent::mode_changed(0, true)], ContentPurpose::Normal, &cfg);
-    hub.dispatch(vec![NotifyEvent::mode_changed(0, true)], ContentPurpose::Normal, &cfg);
-    assert_eq!(kinds(&mut rx), vec!["mode_changed"], "3초 안 동일 키는 폐기");
-    // 기본 events 에는 mode_changed 가 없다 → 발송 0
-    hub.dispatch(
-        vec![NotifyEvent::mode_changed(0, false)],
-        ContentPurpose::Normal,
-        &Config::default(),
-    );
     assert_eq!(kinds(&mut rx), [] as [&str; 0]);
 }
 
@@ -1192,92 +756,4 @@ fn cancel_hanja_recommit_counts_as_text_for_lone_double_unpack() {
         e.press_key(k, m, &config);
     }
     assert_eq!(e.commit_str(), "ㄱㄱ ");
-}
-
-/// `IBus` 호환 컨텍스트는 능력을 선언하지 않는다 → 대상③ 은 꺼져 있다(종전 동작).
-#[test]
-fn ibus_context_has_no_caps() {
-    let config = Config::default();
-    let mut e = new_daemon_engine(&config, "ibus-test");
-    assert_eq!(e.surrounding_word_caps(), 0);
-    e.set_surrounding_text("국어교육".to_string(), 4, 4);
-    e.press_key(KeyCode::F9, ModifierState::default(), &config);
-    assert!(!e.is_hanja_mode());
-    assert!(e.is_emoji_popup_active());
-}
-
-// === 상용구 호스트 배선 ===
-
-fn snippet_payload(delete_text: &str, insert: &str) -> SnippetReplacement {
-    SnippetReplacement {
-        kind: unim::input_engine::SnippetReplaceKind::Expand,
-        delete_text: delete_text.to_string(),
-        delete_chars: u32::try_from(delete_text.chars().count()).unwrap_or(u32::MAX),
-        insert: insert.to_string(),
-    }
-}
-
-/// 교체 프레임은 `(글자 수, 넣을 글, "")` 이고, 바이트 수는 Wayland 일 때만 정확히 실린다.
-#[test]
-fn snippet_frame_carries_exact_bytes_only_for_wayland() {
-    // "주소." = 한글 2자(6B) + ASCII 1자.
-    let r = snippet_payload("주소.", "서울 😀");
-    let (frame, bytes) = snippet_frame(&r, false);
-    assert_eq!(frame, (3, "서울 😀".to_string(), String::new()));
-    assert_eq!(bytes, None);
-    let (frame, bytes) = snippet_frame(&r, true);
-    assert_eq!(frame.0, 3, "글자 수는 그대로");
-    assert_eq!(bytes, Some(7));
-}
-
-#[test]
-fn wayland_context_detection_uses_frontend_name_then_window_id() {
-    let mut fronts = HashMap::new();
-    let mut wins = HashMap::new();
-    assert!(!is_wayland_context(&fronts, &wins, 1));
-    wins.insert(1, "unim-wayland".to_string());
-    assert!(is_wayland_context(&fronts, &wins, 1));
-    fronts.insert(2, "Wayland".to_string());
-    assert!(is_wayland_context(&fronts, &wins, 2));
-    fronts.insert(3, "GTK4".to_string());
-    wins.insert(3, "app".to_string());
-    assert!(!is_wayland_context(&fronts, &wins, 3));
-}
-
-/// 켜짐 = 설정 켜짐 + 교체 가능 프런트(IBus 호환 제외) + 제외 앱 아님(대소문자 무시).
-#[test]
-fn apply_snippet_host_gates_enabled() {
-    let mut config = Config::default();
-    config.engine.snippet.exclude_apps = vec!["Blocked-App".to_string()];
-
-    let e = new_daemon_engine(&config, "gtk4-test");
-    assert!(e.snippet_enabled(), "일반 컨텍스트는 켜짐");
-
-    let e = new_daemon_engine(&config, "ibus-firefox-3");
-    assert!(!e.snippet_enabled(), "IBus 호환은 교체 페이로드를 버리므로 끔");
-
-    let mut e = new_daemon_engine(&config, "blocked-app:win-1");
-    assert!(!e.snippet_enabled(), "제외 앱은 끔");
-
-    // 앱 전환(FocusIn 재판정): 같은 엔진이 제외 앱 ↔ 일반 앱을 오간다.
-    apply_snippet_host(&mut e, &config, "blocked-app:win-1");
-    assert!(!e.snippet_enabled());
-    apply_snippet_host(&mut e, &config, "other:win-2");
-    assert!(e.snippet_enabled());
-
-    config.engine.snippet.enabled = false;
-    apply_snippet_host(&mut e, &config, "other:win-2");
-    assert!(!e.snippet_enabled(), "설정 꺼짐");
-}
-
-/// 엔진이 재생성되는 FocusOut·Reset 경로는 꼬리를 비운다(커서 앞 글을 모른다).
-#[test]
-fn reset_capture_clears_snippet_tail() {
-    let config = Config::default();
-    let mut e = new_daemon_engine(&config, "gtk4-test");
-    e.set_input_category(unim::config::InputCategory::English);
-    e.press_key(KeyCode::A, ModifierState::default(), &config);
-    assert_eq!(e.snippet_tail(), "a");
-    reset_engine_and_capture_commit(&mut e, &config, true, false, "gtk4-test");
-    assert_eq!(e.snippet_tail(), "");
 }

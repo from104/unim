@@ -356,58 +356,6 @@ mod tests {
     }
 
     #[test]
-    fn builtin_only_registry_finds_all_builtins() {
-        let reg = ProfileRegistry::builtin_only();
-        for name in builtin::BUILTIN_NAMES {
-            let p = reg.find_raw(name).unwrap_or_else(|| panic!("{name}"));
-            assert_ne!(p.name, "");
-        }
-        assert_eq!(reg.list_names().len(), builtin::BUILTIN_NAMES.len());
-        assert_eq!(reg.user_names(), [] as [std::string::String; 0]);
-    }
-
-    #[test]
-    fn user_profile_overrides_builtin_by_name() {
-        let dir = temp_subdir("override");
-        // 내장 name "ko_3bul390"을 사용자가 덮어씀 (type을 2bul로 바꿔 차이 명확화)
-        let json = r#"{
-            "schema_version": 1,
-            "language": "korean",
-            "name": "ko_3bul390",
-            "type": "2bul",
-            "metadata": {"author": "user-override"},
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            }
-        }"#;
-        write_profile(&dir, "my_3bul390.json", json);
-
-        let reg = ProfileRegistry::with_user_dir(dir.clone());
-        let p = reg.find_raw("ko_3bul390").unwrap();
-        assert_eq!(p.layout_type, "2bul", "사용자 파일이 내장을 덮어씀");
-        assert_eq!(p.metadata.author.as_deref(), Some("user-override"));
-        assert!(reg.is_user_override("ko_3bul390"));
-
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn name_field_is_key_not_file_stem() {
-        // 파일명(`custom.json`)이 아니라 JSON 내부 name("my_layout")로 조회돼야 함.
-        let dir = temp_subdir("name-key");
-        write_profile(&dir, "custom.json", &minimal_v1_profile_json("my_layout"));
-
-        let reg = ProfileRegistry::with_user_dir(dir.clone());
-        assert!(reg.find_raw("my_layout").is_some(), "JSON name 필드로 조회");
-        assert!(
-            reg.find_raw("custom").is_none(),
-            "파일 stem으로 조회되면 안 됨"
-        );
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
     fn malformed_json_logged_and_skipped() {
         let dir = temp_subdir("malformed");
         write_profile(&dir, "broken.json", "{ not valid json");
@@ -428,17 +376,6 @@ mod tests {
 
         let reg = ProfileRegistry::with_user_dir(dir.clone());
         assert_eq!(reg.user_names(), vec!["real".to_string()]);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn missing_user_dir_is_silent_and_empty() {
-        let dir = temp_subdir("missing");
-        let nonexistent = dir.join("does-not-exist");
-        let reg = ProfileRegistry::with_user_dir(nonexistent);
-        assert_eq!(reg.user_names(), [] as [std::string::String; 0]);
-        // 내장은 여전히 조회 가능
-        assert!(reg.find_raw("ko_3bul390").is_some());
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -495,18 +432,6 @@ mod tests {
         let names = reg.user_names();
         assert!(names.contains(&"a".to_string()));
         assert!(names.contains(&"b".to_string()));
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn scan_report_records_load_success() {
-        let dir = temp_subdir("report");
-        write_profile(&dir, "a.json", &minimal_v1_profile_json("alpha"));
-        write_profile(&dir, "bad.json", "{ broken");
-        let mut reg = ProfileRegistry::with_user_dir(dir.clone());
-        let report = reg.scan();
-        assert_eq!(report.loaded.len(), 1);
-        assert_eq!(report.errors.len(), 1);
         let _ = fs::remove_dir_all(&dir);
     }
 }

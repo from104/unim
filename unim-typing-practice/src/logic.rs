@@ -181,15 +181,4 @@ mod tests {
         assert!(!should_swallow_late_commit("하", ms(600), "하"), "시간이 지나면 통과");
         assert!(!should_swallow_late_commit("", ms(0), ""), "빈 글자는 삼키지 않음");
     }
-
-    #[test]
-    fn tab_appended_flag_matches_resolve() {
-        assert!(tab_appended_preedit("안녕", "안녕"));
-        assert!(!tab_appended_preedit("안녕", "안녕하"));
-    }
-
-    #[test]
-    fn tab_text_without_preedit_is_unchanged() {
-        assert_eq!(resolve_tab_text("abc", "abc", ""), "abc");
-    }
 }

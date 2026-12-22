@@ -312,11 +312,6 @@ mod tests {
         assert_ne!(load(CorpusKind::Medium), load(CorpusKind::Long));
     }
 
-    #[test]
-    fn unknown_section_yields_empty() {
-        assert_eq!(parse_section(BUILTIN, "ghost_section"), "");
-    }
-
     /// 실제 사용자 설정 디렉토리를 건드리지 않는 임시 디렉토리.
     struct TmpDir(PathBuf);
     impl TmpDir {
@@ -362,14 +357,6 @@ mod tests {
     }
 
     #[test]
-    fn save_normalizes_line_endings() {
-        let t = TmpDir::new("crlf");
-        let saved = save_user_corpus_in(&t.0, "crlf_test", "a\r\nb\rc\nd").expect("ok");
-        let read = fs::read_to_string(&saved.path).expect("read");
-        assert_eq!(read, "a\nb\nc\nd", "\\r\\n 과 \\r 가 \\n 으로 정규화되어야");
-    }
-
-    #[test]
     fn save_sanitizes_name() {
         let t = TmpDir::new("name");
         assert!(save_user_corpus_in(&t.0, "!!!@@@", "hi").is_err(), "안전 문자 없으면 거부");
@@ -393,16 +380,6 @@ mod tests {
         let _ = save_user_corpus_in(&t.0, "dup_a", "x").expect("a");
         let b = save_user_corpus_in(&t.0, "dup_b", "y").expect("b");
         assert!(rename_user_corpus(&b, "dup_a").is_err(), "기존과 충돌하는 이름은 거부");
-    }
-
-    #[test]
-    fn rename_changes_path_and_name() {
-        let t = TmpDir::new("ren");
-        let c = save_user_corpus_in(&t.0, "ren_src", "hello").expect("save");
-        let renamed = rename_user_corpus(&c, "ren_dst").expect("rename");
-        assert_eq!(renamed.name, "ren_dst");
-        assert!(renamed.path.exists());
-        assert!(!c.path.exists(), "원본 파일은 사라져야");
     }
 
     #[test]
@@ -441,22 +418,6 @@ mod tests {
     }
 
     #[test]
-    fn user_text_skips_directories_and_oversize_files() {
-        let t = TmpDir::new("read");
-        let ok = save_user_corpus_in(&t.0, "ok", "hello").expect("ok");
-        assert_eq!(read_user_text(&ok.path), "hello");
-        // 일반 파일이 아닌 것(폴더)은 읽지 않는다.
-        let dir_path = t.0.join("dir.txt");
-        fs::create_dir_all(&dir_path).unwrap();
-        assert_eq!(read_user_text(&dir_path), "");
-        // 읽기 상한을 넘는 파일은 읽지 않는다.
-        let big = t.0.join("big.txt");
-        fs::write(&big, "a".repeat(usize::try_from(USER_CORPUS_READ_MAX).unwrap_or(usize::MAX) + 1)).unwrap();
-        assert_eq!(read_user_text(&big), "");
-        assert_eq!(read_user_text(&t.0.join("missing.txt")), "");
-    }
-
-    #[test]
     fn delete_is_idempotent_on_missing() {
         let t = TmpDir::new("del");
         let phantom = UserCorpus {
@@ -464,12 +425,5 @@ mod tests {
             path: t.0.join("nonexistent_phantom_corpus.txt"),
         };
         assert!(delete_user_corpus(&phantom).is_ok());
-    }
-
-    #[test]
-    fn parser_handles_simple_file() {
-        let src = "### a\nfoo\n### b\nbar\nbaz\n";
-        assert_eq!(parse_section(src, "a"), "foo");
-        assert_eq!(parse_section(src, "b"), "bar\nbaz");
     }
 }

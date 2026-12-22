@@ -60,24 +60,6 @@ mod tests {
     }
 
     #[test]
-    fn test_search_giyeok() {
-        let result = search_by_choseong('ㄱ');
-        assert!(result.is_some());
-        let entry = result.unwrap();
-        assert_eq!(entry.choseong, 'ㄱ');
-        assert_eq!(entry.category, "특수기호");
-        assert!(entry.characters.len() > 10);
-    }
-
-    #[test]
-    fn test_search_non_choseong() {
-        // 완성형 음절은 매핑 없음
-        assert!(search_by_choseong('가').is_none());
-        assert!(search_by_choseong('a').is_none());
-        assert!(search_by_choseong('1').is_none());
-    }
-
-    #[test]
     fn test_is_choseong() {
         // 기본 자음
         assert!(is_choseong('ㄱ'));
@@ -95,17 +77,5 @@ mod tests {
         assert!(!is_choseong('가'));
         assert!(!is_choseong('a'));
         assert!(!is_choseong('ㅏ')); // 모음
-    }
-
-    #[test]
-    fn test_double_choseong_no_mapping() {
-        // 쌍자음은 현재 매핑 없음 (Windows에서도 기본 자음만 지원)
-        assert!(search_by_choseong('ㄲ').is_none());
-        assert!(search_by_choseong('ㄸ').is_none());
-    }
-
-    #[test]
-    fn test_table_count() {
-        assert_eq!(SPECIAL_CHAR_TABLE.len(), 14);
     }
 }

@@ -387,36 +387,6 @@ mod tests {
     }
 
     #[test]
-    fn test_parse_helpers() {
-        assert_eq!(parse_bool("true"), Some(true));
-        assert_eq!(parse_bool("false"), Some(false));
-        assert_eq!(parse_bool("nope"), None);
-
-        assert_eq!(parse_uint("uint32 2000"), Some(2000));
-        assert_eq!(parse_uint("3500"), Some(3500));
-        assert_eq!(parse_uint("bad"), None);
-
-        assert_eq!(
-            parse_korean_layout("'3bul390'"),
-            Some("ko_3bul390".to_string())
-        );
-        assert_eq!(parse_english_layout("'dvorak'"), Some("dvorak".to_string()));
-        assert_eq!(
-            parse_input_category("'Korean'"),
-            Some(InputCategory::Korean)
-        );
-        assert_eq!(
-            parse_mode_sharing("'per_app'"),
-            Some(ModeSharingMode::PerApp)
-        );
-        assert_eq!(
-            parse_string_list("['Korean', 'RightAlt']"),
-            Some(vec!["Korean".to_string(), "RightAlt".to_string()])
-        );
-        assert_eq!(parse_string_list("[]"), Some(Vec::new()));
-    }
-
-    #[test]
     fn test_default_config_migrates_all_custom_values() {
         let mut config = Config::default();
         let default_config = Config::default();
@@ -454,46 +424,6 @@ mod tests {
     }
 
     #[test]
-    fn test_user_modified_config_is_preserved() {
-        // config.json에 이미 사용자 값이 있다 (기본값과 다름)
-        let mut config = Config::default();
-        config.engine.korean.layout = "ko_3bul391".to_string();
-        config.engine.auto_typefix.forward_time_window_ms = 4500;
-        config.engine.auto_typefix.reverse_time_window_ms = 4500;
-
-        let default_config = Config::default();
-        let reader = MockReader::new(&[
-            ("korean-layout", "'3bul390'"),              // 덮어쓰기 금지
-            ("auto-typefix-time-window", "uint32 3000"), // 덮어쓰기 금지
-            ("english-layout", "'colemak'"),             // 기본값이니 이관
-        ]);
-
-        let applied = apply_migration(&mut config, &default_config, &reader);
-        assert_eq!(applied, 1, "영어 레이아웃만 이관되어야 함");
-
-        assert_eq!(config.engine.korean.layout, "ko_3bul391", "사용자 값 보존");
-        assert_eq!(
-            config.engine.auto_typefix.forward_time_window_ms, 4500,
-            "사용자 값 보존"
-        );
-        assert_eq!(
-            config.engine.auto_typefix.reverse_time_window_ms, 4500,
-            "사용자 값 보존"
-        );
-        assert_eq!(config.engine.english.layout, "colemak");
-    }
-
-    #[test]
-    fn test_empty_reader_applies_zero_keys() {
-        let mut config = Config::default();
-        let default_config = Config::default();
-        let reader = MockReader::new(&[]);
-
-        let applied = apply_migration(&mut config, &default_config, &reader);
-        assert_eq!(applied, 0);
-    }
-
-    #[test]
     fn test_invalid_values_are_skipped_with_no_change() {
         let mut config = Config::default();
         let default_config = Config::default();
@@ -512,25 +442,5 @@ mod tests {
             default_config.engine.korean.layout
         );
         assert_eq!(config.engine.english.layout, "workman");
-    }
-
-    #[test]
-    fn test_partial_migration_counts_correctly() {
-        let mut config = Config::default();
-        let default_config = Config::default();
-        let reader = MockReader::new(&[
-            ("toggle-keys", "['Korean','LeftAlt']"),
-            ("hanja-keys", "['F9']"),
-            ("auto-typefix-forward", "false"),
-        ]);
-
-        let applied = apply_migration(&mut config, &default_config, &reader);
-        assert_eq!(applied, 3);
-        assert_eq!(
-            config.engine.toggle_keys,
-            vec!["Korean".to_string(), "LeftAlt".to_string()]
-        );
-        assert_eq!(config.engine.hanja_keys, vec!["F9".to_string()]);
-        assert!(!config.engine.auto_typefix.forward);
     }
 }

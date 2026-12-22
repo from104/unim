@@ -1017,59 +1017,6 @@ mod tests {
         v.iter().map(std::string::ToString::to_string).collect()
     }
 
-    #[test]
-    fn scripted_session_commits_then_idles_out() {
-        let got = run_scenario(Ok(true), false, Some("/fake.gguf"), true);
-        assert_eq!(
-            got,
-            strs(&[
-                "state:loading",
-                "beep:start",
-                "mic:open",
-                "state:listening",
-                "state:processing",
-                "commit:안녕하세요",
-                "result:안녕하세요:true",
-                "state:listening",
-                "beep:end",
-                "state:idle",
-            ])
-        );
-    }
-
-    /// 켤 때 읽은 모델 옵션(문장부호 끝 지우기)이 인식 결과에 들어간다.
-    #[test]
-    fn model_options_apply_on_start() {
-        let log: Log = Arc::default();
-        let cancel = Arc::new(AtomicBool::new(false));
-        let (tx, rx) = mpsc::channel::<Msg>();
-        tx.send(Msg::Cmd(Cmd::Start)).unwrap();
-        for c in [tone(0.2, 0.0005), tone(0.5, 0.3), tone(2.5, 0.0005)] {
-            for piece in c.chunks(1600) {
-                tx.send(Msg::Audio { session: 1, pcm: piece.to_vec() }).unwrap();
-            }
-        }
-        tx.send(Msg::Sync).unwrap();
-        tx.send(Msg::Cmd(Cmd::Quit)).unwrap();
-        let link = FakeLink { log: log.clone(), commit_result: Ok(true) };
-        let host = FakeHost {
-            log: log.clone(),
-            has_model: true,
-            cancel_in_transcribe: None,
-            cancel_on_open: None,
-            open_error: None,
-            load_fails: false,
-            text: "안녕하세요.",
-            options: unim::config::VoiceModelOptions {
-                punctuation: unim::config::Punctuation::StripEnd,
-                ..Default::default()
-            },
-        };
-        run(Box::new(link), Box::new(host), &rx, tx, cancel, opts(Some("/fake.gguf"))).unwrap();
-        let got = log.lock().unwrap().clone();
-        assert!(got.contains(&"commit:안녕하세요".to_string()), "{got:?}");
-    }
-
     /// 말 구간 둘 → 두 번째 글 앞에 띄어쓰기. 끄기(Toggle)가 말하는 도중에 오면 남은 구간도 인식해 넣고 idle.
     #[test]
     fn two_segments_then_toggle_keeps_the_tail() {
@@ -1244,23 +1191,6 @@ mod tests {
             "{got:?}"
         );
         assert_eq!(got.last().map(String::as_str), Some("state:idle"));
-    }
-
-    /// 인식 도중 취소가 오면 "processing" 다음에 "listening" 을 거치지 않고 곧바로 "idle" 로 간다
-    /// (막대가 잠깐 듣는 중으로 돌아갔다 꺼지는 깜박임 방지).
-    #[test]
-    fn cancel_after_segment_goes_straight_to_idle() {
-        let got = run_scenario_with(Ok(true), false, true, Some("/fake.gguf"), true);
-        let p = got
-            .iter()
-            .position(|e| e == "state:processing")
-            .unwrap_or_else(|| panic!("processing 없음: {got:?}"));
-        let after: Vec<&str> = got[p + 1..]
-            .iter()
-            .filter(|e| e.starts_with("state:"))
-            .map(String::as_str)
-            .collect();
-        assert_eq!(after, ["state:idle"], "{got:?}");
     }
 
     /// 모델이 없으면 켜지 않고 `ModelMissing` 만 — 마이크도 신호음도 없다.

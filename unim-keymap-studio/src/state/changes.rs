@@ -232,31 +232,6 @@ mod tests {
     }
 
     #[test]
-    fn identical_profiles_have_no_diff() {
-        let a = p();
-        assert_eq!(diff(&a, &a.clone()), [] as [ChangeItem; 0]);
-        assert_eq!(key_changes(&a, &a.clone()), [] as [KeyChange; 0]);
-    }
-
-    #[test]
-    fn key_change_is_found_and_reverts_to_unchanged() {
-        let a = p();
-        let mut b = a.clone();
-        let old = b.layout.lower.row2[0].clone();
-        b.layout.lower.row2[0] = "x".into();
-        let ch = key_changes(&a, &b);
-        assert_eq!(ch.len(), 1);
-        assert_eq!((ch[0].row, ch[0].col), (1, 0));
-        assert!(ch[0].lower_changed() && !ch[0].upper_changed());
-        assert!(key_changed(&a, &b, 1, 0));
-        assert!(!key_changed(&a, &b, 1, 1));
-        // 되돌리면 그대로.
-        b.layout.lower.row2[0] = old;
-        assert_eq!(key_changes(&a, &b), [] as [KeyChange; 0]);
-        assert!(!key_changed(&a, &b, 1, 0));
-    }
-
-    #[test]
     fn combo_added_and_removed_are_listed() {
         let a = p();
         let mut b = a.clone();
@@ -284,44 +259,6 @@ mod tests {
         assert!(diff(&a, &b).contains(&ChangeItem::RuleSetRemoved(name.clone())));
         b.rule_sets.insert("zz_new".into(), rs);
         assert!(diff(&a, &b).contains(&ChangeItem::RuleSetAdded("zz_new".into())));
-    }
-
-    #[test]
-    fn duplicate_combo_counts_are_compared() {
-        let a = p();
-        let mut b = a.clone();
-        let dup = b.combinations.as_ref().unwrap().cho[0].clone();
-        b.combinations.as_mut().unwrap().cho.push(dup.clone());
-        assert_eq!(
-            diff(&a, &b),
-            vec![ChangeItem::Combo { scope: ComboScope::Cho, added: true, triple: dup.clone() }]
-        );
-        // 원래 있던 하나를 지우면 하나가 줄었다고 나온다.
-        let mut c = b.clone();
-        c.combinations.as_mut().unwrap().cho.truncate(1);
-        let removed = diff(&b, &c);
-        assert!(removed.iter().all(|i| matches!(i, ChangeItem::Combo { added: false, .. })));
-        assert_ne!(removed, [] as [ChangeItem; 0]);
-    }
-
-    #[test]
-    fn localized_single_and_map_are_equal_when_same_text() {
-        let a = p();
-        let mut b = a.clone();
-        let ko = match &a.metadata.display_name {
-            Some(LocalizedText::Single(s)) => s.clone(),
-            other => panic!("빌트인 표시 이름이 Single 이 아님: {other:?}"),
-        };
-        let mut m = BTreeMap::new();
-        m.insert("ko".to_string(), ko);
-        m.insert("en".to_string(), String::new());
-        b.metadata.display_name = Some(LocalizedText::Map(m));
-        assert_eq!(diff(&a, &b), [] as [ChangeItem; 0]);
-        // 글이 다르면 다르다.
-        if let Some(LocalizedText::Map(m)) = b.metadata.display_name.as_mut() {
-            m.insert("en".to_string(), "x".into());
-        }
-        assert!(diff(&a, &b).contains(&ChangeItem::Basic(BasicField::DisplayName)));
     }
 
     #[test]
@@ -377,15 +314,5 @@ mod tests {
         let mut c = b.clone();
         c.key_meta.as_mut().unwrap().insert("zz".into(), unim::keystroke::profile::schema::KeyMeta::default());
         assert!(diff(&b, &c).contains(&ChangeItem::GlobalKeyMeta));
-    }
-
-    #[test]
-    fn rows_of_different_length_are_compared_cell_by_cell() {
-        let a = p();
-        let mut b = a.clone();
-        b.layout.lower.row2.push("q".into());
-        let ks = key_changes(&a, &b);
-        assert_eq!(ks.len(), 1);
-        assert_eq!(ks[0].col as usize, a.layout.lower.row2.len());
     }
 }

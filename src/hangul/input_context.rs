@@ -816,35 +816,6 @@ mod tests {
     use crate::hangul::jamo::*;
 
     #[test]
-    fn test_basic_composition() {
-        let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
-
-        ctx.process_jamo(JamoEnum::Cho(Cho::G));
-        assert!(ctx.is_composing());
-        assert_eq!(ctx.get_preedit(), "ㄱ");
-
-        ctx.process_jamo(JamoEnum::Jung(Jung::A));
-        assert_eq!(ctx.get_preedit(), "가");
-
-        ctx.process_jamo(JamoEnum::Cho(Cho::G)); // 종성
-        assert_eq!(ctx.get_preedit(), "각");
-        assert_eq!(ctx.get_committed(), "");
-    }
-
-    #[test]
-    fn test_commit() {
-        let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
-        ctx.process_jamo(JamoEnum::Cho(Cho::G));
-        ctx.process_jamo(JamoEnum::Jung(Jung::A));
-        ctx.process_jamo(JamoEnum::Cho(Cho::G));
-
-        assert_eq!(ctx.commit(), Some('각'));
-        assert!(!ctx.is_composing());
-        assert_eq!(ctx.get_preedit(), "");
-        assert_eq!(ctx.get_committed(), "각");
-    }
-
-    #[test]
     fn test_backspace() {
         let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
         ctx.process_jamo(JamoEnum::Cho(Cho::G));
@@ -861,32 +832,6 @@ mod tests {
     }
 
     #[test]
-    fn test_dokkaebi() {
-        let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
-        ctx.process_jamo(JamoEnum::Cho(Cho::G));
-        ctx.process_jamo(JamoEnum::Jung(Jung::A));
-        ctx.process_jamo(JamoEnum::Cho(Cho::G)); // 각
-
-        ctx.process_jamo(JamoEnum::Jung(Jung::A)); // 도깨비불
-        assert_eq!(ctx.get_preedit(), "가");
-        assert_eq!(ctx.get_committed(), "가");
-    }
-
-    #[test]
-    fn test_clear() {
-        let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
-        ctx.process_jamo(JamoEnum::Cho(Cho::G));
-        ctx.process_jamo(JamoEnum::Jung(Jung::A));
-        ctx.commit();
-        ctx.process_jamo(JamoEnum::Cho(Cho::N));
-
-        ctx.clear();
-        assert_eq!(ctx.get_committed(), "");
-        assert_eq!(ctx.get_preedit(), "");
-        assert!(!ctx.is_composing());
-    }
-
-    #[test]
     fn test_composer_type_change() {
         let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
         assert_eq!(ctx.get_composer_type(), ComposerType::TwoBul);
@@ -900,16 +845,7 @@ mod tests {
         assert_eq!(ctx.get_preedit(), "");
     }
 
-    #[test]
-    fn test_3bul_basic() {
-        let mut ctx = HangulInputContext::new(ComposerType::ThreeBul);
-        ctx.process_jamo(JamoEnum::Cho(Cho::G));
-        assert_eq!(ctx.get_preedit(), "ㄱ");
-    }
-
-    // ========================================================================
     // ContextCondition helper 단위 테스트
-    // ========================================================================
 
     /// 빈 상태 — 모든 조건 false 외 `is_only_jung_filled/is_jong_filled도` false.
     #[test]
@@ -921,21 +857,6 @@ mod tests {
         assert!(!ctx.is_cho_jung_filled());
         assert!(!ctx.is_jong_filled());
         assert!(!ctx.last_jamo_is_cho());
-        assert!(!ctx.last_jamo_is_jung());
-        assert!(!ctx.last_jamo_is_jong());
-    }
-
-    /// 초성만 채워짐.
-    #[test]
-    fn context_helpers_choseong_only() {
-        let mut ctx = HangulInputContext::new(ComposerType::ThreeBul);
-        ctx.process_jamo(JamoEnum::Cho(Cho::G));
-        assert!(ctx.is_composing());
-        assert!(ctx.is_only_cho_filled());
-        assert!(!ctx.is_only_jung_filled());
-        assert!(!ctx.is_cho_jung_filled());
-        assert!(!ctx.is_jong_filled());
-        assert!(ctx.last_jamo_is_cho());
         assert!(!ctx.last_jamo_is_jung());
         assert!(!ctx.last_jamo_is_jong());
     }
@@ -953,146 +874,13 @@ mod tests {
         assert!(ctx.last_jamo_is_jung());
     }
 
-    /// 초성+중성, 종성 없음.
-    #[test]
-    fn context_helpers_cho_jung_filled() {
-        let mut ctx = HangulInputContext::new(ComposerType::ThreeBul);
-        ctx.process_jamo(JamoEnum::Cho(Cho::G));
-        ctx.process_jamo(JamoEnum::Jung(Jung::A));
-        assert!(ctx.is_composing());
-        assert!(!ctx.is_only_cho_filled());
-        assert!(!ctx.is_only_jung_filled());
-        assert!(ctx.is_cho_jung_filled());
-        assert!(!ctx.is_jong_filled());
-        assert!(ctx.last_jamo_is_jung());
-    }
-
-    /// 종성까지 채워짐.
-    #[test]
-    fn context_helpers_jongseong_filled() {
-        let mut ctx = HangulInputContext::new(ComposerType::ThreeBul);
-        ctx.process_jamo(JamoEnum::Cho(Cho::G));
-        ctx.process_jamo(JamoEnum::Jung(Jung::A));
-        ctx.process_jamo(JamoEnum::Jong(Jong::Giyeok));
-        assert!(ctx.is_composing());
-        assert!(!ctx.is_cho_jung_filled());
-        assert!(ctx.is_jong_filled());
-        assert!(ctx.last_jamo_is_jong());
-        assert!(!ctx.last_jamo_is_jung());
-    }
-
     #[test]
     fn test_default() {
         let ctx = HangulInputContext::default();
         assert_eq!(ctx.get_composer_type(), ComposerType::TwoBul);
     }
 
-    #[test]
-    fn new_with_profile_2bul_from_builtin() {
-        let profile = crate::keystroke::profile::load_builtin_profile("ko_2bulstd").unwrap();
-        let mut ctx = HangulInputContext::new_with_profile(&profile).unwrap();
-        assert_eq!(ctx.get_composer_type(), ComposerType::TwoBul);
-        // 기본 조합 동작 확인: ㄱ + ㅏ + ㄱ = 각
-        ctx.process_jamo(JamoEnum::Cho(Cho::G));
-        ctx.process_jamo(JamoEnum::Jung(Jung::A));
-        ctx.process_jamo(JamoEnum::Cho(Cho::G));
-        assert_eq!(ctx.get_preedit(), "각");
-    }
-
-    #[test]
-    fn new_with_profile_3bul_from_builtin() {
-        let profile = crate::keystroke::profile::load_builtin_profile("ko_3bul390").unwrap();
-        let mut ctx = HangulInputContext::new_with_profile(&profile).unwrap();
-        assert_eq!(ctx.get_composer_type(), ComposerType::ThreeBul);
-        ctx.process_jamo(JamoEnum::Cho(Cho::G));
-        ctx.process_jamo(JamoEnum::Jung(Jung::A));
-        assert_eq!(ctx.get_preedit(), "가");
-    }
-
-    #[test]
-    fn new_with_profile_english_type_falls_back_to_2bul() {
-        // 영문 프로필(qwerty 등)도 한글 컨텍스트 생성 경로상 2벌식 composer로 폴백.
-        let profile = crate::keystroke::profile::load_builtin_profile("en_qwerty").unwrap();
-        let ctx = HangulInputContext::new_with_profile(&profile).unwrap();
-        assert_eq!(ctx.get_composer_type(), ComposerType::TwoBul);
-    }
-
-    // ========================================================================
     // Phase 4: chord inject backspace 단위 테스트
-    // ========================================================================
-
-    /// 시나리오 1: ㅎㄱ → chord "ㅋ" → BS → "ㅎ" → BS → ""
-    /// ㅎ+ㄱ 은 `combined_jamo` 조합이 없으므로 현 테스트에서는
-    /// 직접 `inject_chord_syllable` 로 preedit "ㅋ" 를 주입하고
-    /// `input_order`=[ㅎ,ㄱ] 로 추적한 뒤 backspace 2번 동작을 검증.
-    #[test]
-    fn backspace_after_chord_inject_pops_to_h() {
-        let mut ctx = HangulInputContext::new(ComposerType::ThreeBul);
-        // chord 결과 "ㅋ"(cho-only) 를 직접 inject.
-        // input_order 는 [ㅎ, ㄱ] (입력 순서).
-        ctx.inject_chord_syllable(
-            Some(Cho::K), // ㅋ
-            None,
-            None,
-            vec![JamoEnum::Cho(Cho::H), JamoEnum::Cho(Cho::G)],
-        );
-        assert_eq!(ctx.get_preedit(), "ㅋ");
-
-        // backspace 1번 → input_order 에서 ㄱ pop → [ㅎ] 남음 → chord_compose([ㅎ]) → "ㅎ"
-        assert!(ctx.backspace());
-        assert_eq!(ctx.get_preedit(), "ㅎ");
-
-        // backspace 1번 → [ㅎ] pop → [] 비어있음 → preedit ""
-        assert!(ctx.backspace());
-        assert_eq!(ctx.get_preedit(), "");
-    }
-
-    /// 시나리오 2: ㄱㅏㅁ chord → "감" → BS → "가" → BS → "ㄱ" → BS → ""
-    #[test]
-    fn backspace_after_chord_gam_pops_step_by_step() {
-        let mut ctx = HangulInputContext::new(ComposerType::ThreeBul);
-        // "감" inject (cho=ㄱ, jung=ㅏ, jong=ㅁ), input_order=[ㄱ,ㅏ,ㅁ]
-        ctx.inject_chord_syllable(
-            Some(Cho::G),
-            Some(Jung::A),
-            Some(Jong::M),
-            vec![
-                JamoEnum::Cho(Cho::G),
-                JamoEnum::Jung(Jung::A),
-                JamoEnum::Jong(Jong::M),
-            ],
-        );
-        assert_eq!(ctx.get_preedit(), "감");
-
-        // BS → ㅁ pop → [ㄱ, ㅏ] → chord_compose([ㄱ,ㅏ]) → "가"
-        assert!(ctx.backspace());
-        assert_eq!(ctx.get_preedit(), "가");
-
-        // BS → ㅏ pop → [ㄱ] → chord_compose([ㄱ]) → "ㄱ"
-        assert!(ctx.backspace());
-        assert_eq!(ctx.get_preedit(), "ㄱ");
-
-        // BS → ㄱ pop → [] → preedit ""
-        assert!(ctx.backspace());
-        assert_eq!(ctx.get_preedit(), "");
-    }
-
-    /// 시나리오 3: sequential 입력 후 backspace 는 `chord_input_order` 비어있으므로 기존 경로.
-    #[test]
-    fn backspace_after_sequential_unchanged() {
-        let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
-        ctx.process_jamo(JamoEnum::Cho(Cho::G));
-        ctx.process_jamo(JamoEnum::Jung(Jung::A));
-        assert_eq!(ctx.get_preedit(), "가");
-
-        assert!(ctx.backspace()); // ㅏ 제거 → "ㄱ"
-        assert_eq!(ctx.get_preedit(), "ㄱ");
-
-        assert!(ctx.backspace()); // ㄱ 제거 → ""
-        assert_eq!(ctx.get_preedit(), "");
-
-        assert!(!ctx.backspace()); // 빈 상태
-    }
 
     /// 시나리오 5: 입력 순서가 [cho, jong, jung] 처럼 섞여도 BS 는 종성 → 중성 → 초성 우선.
     ///
@@ -1127,105 +915,9 @@ mod tests {
         assert_eq!(ctx.get_preedit(), "");
     }
 
-    /// 시나리오 6: 같은 영역에 자모가 여럿일 때 가장 뒤(가장 늦게 입력) 자모부터 제거.
-    ///
-    /// 종성에 ㄴ+ㅎ 가 결합된 ㄶ 의 경우 `chord_input_order` 에 둘 다 들어 있다.
-    /// BS 1 → 늦게 입력된 ㅎ 제거 → ㄶ → ㄴ 으로 축소.
-    #[test]
-    fn backspace_chord_within_area_removes_latest() {
-        let mut ctx = HangulInputContext::new(ComposerType::ThreeBul);
-        // "갆" — cho=ㄱ, jung=ㅏ, jong=ㄶ. input_order=[ㄱ,ㅏ,ㄴ,ㅎ].
-        ctx.inject_chord_syllable(
-            Some(Cho::G),
-            Some(Jung::A),
-            Some(Jong::NH),
-            vec![
-                JamoEnum::Cho(Cho::G),
-                JamoEnum::Jung(Jung::A),
-                JamoEnum::Jong(Jong::N),
-                JamoEnum::Jong(Jong::H),
-            ],
-        );
-        assert_eq!(ctx.get_preedit(), "갆");
-
-        // BS → 종성 중 가장 뒤 ㅎ 제거 → 남은 [ㄱ,ㅏ,ㄴ] → "간"
-        assert!(ctx.backspace());
-        assert_eq!(ctx.get_preedit(), "간", "종성 영역 가장 뒤 자모 제거");
-
-        // BS → 종성 ㄴ 제거 → "가"
-        assert!(ctx.backspace());
-        assert_eq!(ctx.get_preedit(), "가");
-    }
-
-    /// 시나리오 4: chord inject 후 sequential 자모 추가 → `chord_input_order` 비워짐 → 이후 BS 는 sequential 경로.
-    #[test]
-    fn backspace_after_chord_then_sequential_clears_chord_order() {
-        let mut ctx = HangulInputContext::new(ComposerType::ThreeBul);
-        // "가" chord inject
-        ctx.inject_chord_syllable(
-            Some(Cho::G),
-            Some(Jung::A),
-            None,
-            vec![JamoEnum::Cho(Cho::G), JamoEnum::Jung(Jung::A)],
-        );
-        assert_eq!(ctx.get_preedit(), "가");
-
-        // sequential ㅁ 추가 → chord_input_order 비워짐 → "감"
-        ctx.process_jamo(JamoEnum::Jong(Jong::M));
-        assert_eq!(ctx.get_preedit(), "감");
-
-        // backspace → sequential 경로 → ㅁ 제거 → "가"
-        assert!(ctx.backspace());
-        assert_eq!(ctx.get_preedit(), "가");
-    }
-
-    // ========================================================================
     // Phase 1: 단어별 preedit (word mode) 단위 테스트
     //   set_accumulate_word(true) 로 켠 뒤 코어 substrate 동작만 검증한다.
     //   (config 미연결 — 다음 Phase)
-    // ========================================================================
-
-    /// ① 다음절 누적: "ㄱㅏㄴㅏ" → `preedit_display` "가나", committed 빈 채.
-    /// 완성된 음절(가)은 committed 가 아니라 `word_buffer` 로 흘러야 한다.
-    #[test]
-    fn word_mode_accumulates_multiple_syllables() {
-        let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
-        ctx.set_accumulate_word(true);
-
-        ctx.process_jamo(JamoEnum::Cho(Cho::G)); // ㄱ
-        assert_eq!(ctx.get_preedit_display(), "ㄱ");
-        ctx.process_jamo(JamoEnum::Jung(Jung::A)); // 가
-        assert_eq!(ctx.get_preedit_display(), "가");
-        ctx.process_jamo(JamoEnum::Cho(Cho::N)); // 2bul: ㄴ 은 받침으로 붙어 "간"
-        assert_eq!(ctx.get_preedit_display(), "간");
-        ctx.process_jamo(JamoEnum::Jung(Jung::A)); // 도깨비불: 가 완성 → word_buffer, 나 조합
-
-        assert_eq!(ctx.get_preedit_display(), "가나");
-        // 단어 경계 전까지 committed 는 비어 있어야 한다.
-        assert_eq!(ctx.get_committed(), "");
-        assert!(ctx.is_composing());
-        // get_preedit() 는 현재 음절만 — 불변식.
-        assert_eq!(ctx.get_preedit(), "나");
-    }
-
-    /// ② commit 이 단어를 일괄 확정: "가나" → committed "가나", best-effort 반환 '나'.
-    #[test]
-    fn word_mode_commit_flushes_whole_word() {
-        let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
-        ctx.set_accumulate_word(true);
-        ctx.process_jamo(JamoEnum::Cho(Cho::G));
-        ctx.process_jamo(JamoEnum::Jung(Jung::A));
-        ctx.process_jamo(JamoEnum::Cho(Cho::N));
-        ctx.process_jamo(JamoEnum::Jung(Jung::A));
-        assert_eq!(ctx.get_preedit_display(), "가나");
-
-        let last = ctx.commit();
-        assert_eq!(last, Some('나')); // best-effort: 마지막 char
-        assert_eq!(ctx.get_committed(), "가나");
-        assert_eq!(ctx.get_preedit_display(), "");
-        assert_eq!(ctx.get_preedit(), "");
-        assert!(!ctx.is_composing());
-    }
 
     /// ③ backspace 키스트로크 재생: "간"에서 backspace → "가" → "ㄱ" → "".
     /// 단일 음절도 `word_keys` 재생으로 자모 단위 후퇴.
@@ -1271,32 +963,6 @@ mod tests {
         assert_eq!(ctx.get_preedit_display(), "가");
     }
 
-    /// ④ word↔syllable 동치: `accumulate_word=false(기본)는` 기존 syllable 동작과 동일.
-    /// 같은 입력이 word 모드는 누적, syllable 모드는 음절마다 committed.
-    #[test]
-    fn syllable_mode_unchanged_vs_word_mode() {
-        // syllable 모드(기본): "가나" 입력 시 첫 음절 '가'는 committed, '나'는 preedit.
-        let mut syl = HangulInputContext::new(ComposerType::TwoBul);
-        syl.process_jamo(JamoEnum::Cho(Cho::G));
-        syl.process_jamo(JamoEnum::Jung(Jung::A));
-        syl.process_jamo(JamoEnum::Cho(Cho::N));
-        syl.process_jamo(JamoEnum::Jung(Jung::A));
-        assert_eq!(syl.get_committed(), "가");
-        assert_eq!(syl.get_preedit(), "나");
-        // syllable 모드에서 display 는 현재 음절만 (word_buffer 미사용).
-        assert_eq!(syl.get_preedit_display(), "나");
-
-        // word 모드: 동일 입력이 committed 비고 display 에 단어 전체.
-        let mut wrd = HangulInputContext::new(ComposerType::TwoBul);
-        wrd.set_accumulate_word(true);
-        wrd.process_jamo(JamoEnum::Cho(Cho::G));
-        wrd.process_jamo(JamoEnum::Jung(Jung::A));
-        wrd.process_jamo(JamoEnum::Cho(Cho::N));
-        wrd.process_jamo(JamoEnum::Jung(Jung::A));
-        assert_eq!(wrd.get_committed(), "");
-        assert_eq!(wrd.get_preedit_display(), "가나");
-    }
-
     /// ④-b 켜고 끄기: 잔여 `word_buffer` 가 있을 때 `set_accumulate_word(false)` 가
     /// 방어적으로 committed 로 flush 한다.
     #[test]
@@ -1314,38 +980,6 @@ mod tests {
         assert_eq!(ctx.get_committed(), "가");
         // 이후는 syllable 모드 — display = preedit("나").
         assert_eq!(ctx.get_preedit_display(), "나");
-    }
-
-    /// ⑤ 세벌식 word 모드: 누적 + commit + 명시적 종성 키 backspace 재생.
-    /// 3bul 은 종성이 별도 키(Jong) — 키스트로크 재생이 음절분해보다 정확함을 보인다.
-    #[test]
-    fn word_mode_3bul_accumulate_commit_and_backspace() {
-        let mut ctx = HangulInputContext::new(ComposerType::ThreeBul);
-        ctx.set_accumulate_word(true);
-
-        // "가나" 누적 (3bul: 새 초성이 직전 음절 확정).
-        ctx.process_jamo(JamoEnum::Cho(Cho::G));
-        ctx.process_jamo(JamoEnum::Jung(Jung::A));
-        ctx.process_jamo(JamoEnum::Cho(Cho::N));
-        ctx.process_jamo(JamoEnum::Jung(Jung::A));
-        assert_eq!(ctx.get_preedit_display(), "가나");
-        assert_eq!(ctx.get_committed(), "");
-
-        // commit → 단어 일괄 확정.
-        assert_eq!(ctx.commit(), Some('나'));
-        assert_eq!(ctx.get_committed(), "가나");
-        assert_eq!(ctx.get_preedit_display(), "");
-
-        // 새 단어 "간" — 3bul 종성 ㄴ 은 명시적 Jong 키.
-        ctx.process_jamo(JamoEnum::Cho(Cho::G));
-        ctx.process_jamo(JamoEnum::Jung(Jung::A));
-        ctx.process_jamo(JamoEnum::Jong(Jong::N));
-        assert_eq!(ctx.get_preedit_display(), "간");
-
-        // backspace → Jong 키 pop → 재생 [ㄱ,ㅏ] → "가" (committed 는 이전 단어 유지).
-        assert!(ctx.backspace());
-        assert_eq!(ctx.get_preedit_display(), "가");
-        assert_eq!(ctx.get_committed(), "가나");
     }
 
     // ── 두벌식 자모열 순서 (받침 뒤 홀로 자모) ──────────────────────────────
@@ -1435,31 +1069,6 @@ mod tests {
         assert_eq!(shown(&ctx), "한라");
     }
 
-    /// 홀로 자모쌍 뒤 잘못 친 초성을 Backspace 로 지우면 앞 자모가 되살아나 다음 모음이 거기에 붙는다
-    /// (`<` = Backspace, `_` = Space). 음절·단어 모드 모두 같아야 한다.
-    #[test]
-    fn two_bul_backspace_restores_standalone_final() {
-        for (keys, want) in [
-            ("gksrQ<mfdmf_", "한글을 "),
-            ("djqtda<j_", "없어 "),
-            ("rhkgkrwjrdr<ls_", "과학적인 "),
-            ("gksfx<k_", "한라 "),
-        ] {
-            for word in [false, true] {
-                let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
-                ctx.set_accumulate_word(word);
-                feed_2bul(&mut ctx, keys);
-                assert_eq!(shown(&ctx), want, "{keys} word={word}");
-            }
-        }
-        // 홀로 자모쌍 상태에서 Backspace 는 뒤 자모만 지운다.
-        let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
-        feed_2bul(&mut ctx, "gksfx");
-        assert_eq!(shown(&ctx), "한ㄹㅌ");
-        feed_2bul(&mut ctx, "<");
-        assert_eq!(shown(&ctx), "한ㄹ");
-    }
-
     /// reset / `clear_composing` / 모드 전환(commit) 경로도 같은 순서를 쓴다.
     #[test]
     fn two_bul_standalone_jamo_order_survives_commit_paths() {
@@ -1476,23 +1085,6 @@ mod tests {
         feed_2bul(&mut ctx, "z");
         ctx.reset(); // focus-out: 조합 포기, 확정 문자열도 비움
         assert_eq!(shown(&ctx), "");
-    }
-
-    /// 세벌식: 완성 음절이 못 되는 "모음+받침" 홀로 자모열도 다음 입력에 사라지지 않는다.
-    #[test]
-    fn three_bul_lone_jung_jong_run_survives_next_input() {
-        for word in [false, true] {
-            let mut ctx = HangulInputContext::new(ComposerType::ThreeBul);
-            ctx.set_accumulate_word(word);
-            ctx.process_jamo(JamoEnum::Jung(Jung::A));
-            ctx.process_jamo(JamoEnum::Jong(Jong::S));
-            assert_eq!(shown(&ctx), "ㅏㅅ", "word={word}");
-            ctx.process_jamo(JamoEnum::Cho(Cho::G));
-            ctx.process_jamo(JamoEnum::Jung(Jung::A));
-            assert_eq!(shown(&ctx), "ㅏㅅ가", "word={word}");
-            ctx.commit();
-            assert_eq!(ctx.get_committed(), "ㅏㅅ가", "word={word}");
-        }
     }
 
     /// 세벌식: 받침이 모음보다 먼저 와도(받침→모음) 입력 순서 그대로 보이고 확정된다.

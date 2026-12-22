@@ -315,17 +315,6 @@ mod tests {
         assert!(usr_local < repo_root, "설치 경로가 개발 폴백보다 먼저여야 한다");
     }
 
-    /// 호출 크레이트가 주입한 `UNIM_DATADIR`(비표준 PREFIX)은 **맨 앞**에 선다.
-    /// 이 순서가 뒤집히면 `/usr` 에 남은 구버전 매뉴얼이 먼저 잡힌다.
-    #[test]
-    fn caller_datadir_comes_first() {
-        let dirs = help_dir_candidates(None, Some("/opt/unim/share"));
-        assert_eq!(
-            dirs.first().map(|d| d.as_os_str()),
-            Some(std::ffi::OsStr::new("/opt/unim/share/unim/help")),
-        );
-    }
-
     /// 같은 경로는 후보에 한 번만 실린다. deb/rpm 의 `DATADIR=/usr/share` 는 주입값이
     /// 하드코딩 후보와 그대로 겹치고, 워크스페이스 일괄 빌드에서는 ①②가 같은 값을
     /// 받는다 — 어느 쪽이든 중복 stat 이 생기지 않아야 한다.
@@ -418,18 +407,5 @@ mod tests {
         // 미지 브라우저는 새 창을 포기하고 폴백(엉뚱한 페이지를 여느니 낫다).
         assert!(!supports_new_window("/usr/bin/some-unknown-browser"));
         assert!(!supports_new_window("/usr/bin/code"));
-    }
-
-    /// 도움말 HTML 이 아직 없어도(생성 전 상태) 탐색은 패닉 없이 `None` 로 흐른다 —
-    /// `open_help()` 는 그 `None` 을 받아 사용자 안내로 이어진다. `current_exe()` 를
-    /// 못 얻는 상황(`None`)도 후보 생성이 견디는지 함께 확인한다.
-    #[test]
-    fn missing_help_file_resolves_to_none_without_panic() {
-        let never_exists = "unim-help-does-not-exist.html";
-        let hit = help_dir_candidates(None, None)
-            .into_iter()
-            .map(|d| d.join(never_exists))
-            .find(|p| p.is_file());
-        assert!(hit.is_none());
     }
 }

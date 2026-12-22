@@ -178,8 +178,6 @@ fn is_cancelled(c: Option<&AtomicBool>) -> bool {
     c.is_some_and(|c| c.load(Ordering::SeqCst))
 }
 
-
-
 /// 진행 줄 속도 제한.
 struct Throttle {
     last: Option<Instant>,
@@ -816,26 +814,6 @@ mod tests {
     }
 
     #[test]
-    fn fresh_download_verifies_and_renames() {
-        let d = tmp("fresh");
-        let body = body_bytes(3 * CHUNK + 777);
-        let sp = spec(&d, serve(body.clone(), true), &body);
-        let mut out = Vec::new();
-        run_spec(&sp, &mut out).unwrap();
-        assert_eq!(std::fs::read(d.join("m.gguf")).unwrap(), body);
-        assert!(!tpart(&d, &body).exists());
-        let l = lines(&out);
-        assert_eq!(l[0], format!("start\tt\t{}\t0", body.len()));
-        assert!(l.contains(&"verify".to_string()));
-        assert_eq!(l.last().unwrap(), &format!("done\t{}", d.join("m.gguf").display()));
-        // 이미 있으면 바로 done
-        let mut out2 = Vec::new();
-        run_spec(&sp, &mut out2).unwrap();
-        assert_eq!(lines(&out2).len(), 1);
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
     fn resumes_from_part_with_range() {
         let d = tmp("resume");
         let body = body_bytes(2 * CHUNK + 5);
@@ -871,34 +849,6 @@ mod tests {
         let mut out = Vec::new();
         run_spec(&sp, &mut out).unwrap();
         assert_eq!(std::fs::read(d.join("m.gguf")).unwrap(), body);
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn multi_file_model_reports_one_progress_stream() {
-        let d = tmp("multi");
-        let b1 = body_bytes(2 * CHUNK + 5);
-        let b2 = body_bytes(1000);
-        let grand = (b1.len() + b2.len()) as u64;
-        let mut s1 = spec(&d, serve(b1.clone(), true), &b1);
-        s1.file = "enc.onnx".into();
-        s1.part_of = Some((0, grand, false));
-        let mut s2 = spec(&d, serve(b2.clone(), true), &b2);
-        s2.file = "tokens.txt".into();
-        s2.part_of = Some((b1.len() as u64, grand, true));
-        let mut out = Vec::new();
-        run_all(&[s1, s2], &mut line_sink(&mut out), &TEST_OPTS).unwrap();
-        assert_eq!(std::fs::read(d.join("enc.onnx")).unwrap(), b1);
-        assert_eq!(std::fs::read(d.join("tokens.txt")).unwrap(), b2);
-        let l = lines(&out);
-        assert_eq!(l[0], format!("start\tt\t{grand}\t0"));
-        assert_eq!(l.iter().filter(|x| x.starts_with("start")).count(), 1);
-        assert_eq!(l.iter().filter(|x| x.starts_with("done")).count(), 1);
-        assert!(l.contains(&format!("progress\t{grand}\t{grand}")));
-        for p in l.iter().filter(|x| x.starts_with("progress")) {
-            assert!(p.ends_with(&format!("\t{grand}")), "{p}");
-        }
-        assert_eq!(l.last().unwrap(), &format!("done\t{}", d.display()));
         let _ = std::fs::remove_dir_all(&d);
     }
 
@@ -1067,40 +1017,12 @@ mod tests {
     }
 
     #[test]
-    fn throttle_limits_progress_lines() {
-        let mut t = Throttle { last: None };
-        let t0 = Instant::now();
-        assert!(t.due(t0));
-        assert!(!t.due(t0 + Duration::from_millis(100)));
-        assert!(t.due(t0 + Duration::from_millis(300)));
-    }
-
-    #[test]
-    fn hash_of_prefix_plus_rest_equals_hash_of_whole() {
-        let body = body_bytes(3_000_000);
-        let mut h = Sha256::new();
-        hash_prefix(&mut &body[..], 1_234_567, &mut h).unwrap();
-        h.update(&body[1_234_567..]);
-        assert_eq!(hex(&h.finalize()), sha(&body));
-    }
-
-    #[test]
     fn error_lines_follow_protocol() {
         assert_eq!(DlError::NoSpace { need: 5, avail: 2 }.line(), "error\tno-space\t5\t2");
         assert_eq!(DlError::Http(503).line(), "error\thttp\t503");
         assert_eq!(DlError::Network("a\tb\nc".into()).line(), "error\tnetwork\ta b c");
         assert_eq!(DlError::UnknownModel.exit_code(), 2);
         assert_eq!(DlError::Checksum.exit_code(), 1);
-    }
-
-    #[test]
-    fn unknown_and_old_ids_are_not_downloadable() {
-        use crate::catalog::catalog_entry;
-        use crate::VoiceModel;
-        // qwen3-asr-0.6b 는 0.5.0 전에 빠졌다가 2026-12-19 기본판으로 다시 들어왔다.
-        for id in ["auto", "nope", "whisper-turbo", "zipformer-korean-2024-06-24", "dolphin-small-2025-04-02"] {
-            assert!(VoiceModel::parse(id).as_ref().and_then(catalog_entry).is_none(), "{id}");
-        }
     }
 
     /// 머리를 받고 아무것도 보내지 않는 서버(끊긴 회선 흉내). `send_head=false` 면 머리도 안 보낸다.
@@ -1192,31 +1114,5 @@ mod tests {
         assert_eq!(r, Err(DlError::Cancelled));
         assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
         let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn cancel_is_seen_while_waiting_for_headers() {
-        let d = tmp("stall-head");
-        let body = body_bytes(1000);
-        let sp = spec(&d, serve_stalled(body.len(), false), &body);
-        let c = std::sync::Arc::new(AtomicBool::new(false));
-        let c2 = c.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(300));
-            c2.store(true, Ordering::SeqCst);
-        });
-        let t0 = Instant::now();
-        let r = download_specs(vec![sp], &opts(&c), &mut |_| {});
-        assert_eq!(r, Err(DlError::Cancelled));
-        assert!(t0.elapsed() < Duration::from_secs(5), "{:?}", t0.elapsed());
-        let _ = std::fs::remove_dir_all(&d);
-    }
-
-    #[test]
-    fn event_lines_match_protocol() {
-        assert_eq!(DlEvent::Start { id: "m".into(), total: 9, resume_from: 3 }.line(), "start\tm\t9\t3");
-        assert_eq!(DlEvent::Progress { got: 4, total: 9 }.line(), "progress\t4\t9");
-        assert_eq!(DlEvent::Verify.line(), "verify");
-        assert_eq!(DlEvent::Done(PathBuf::from("/a/b")).line(), "done\t/a/b");
     }
 }

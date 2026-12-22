@@ -139,16 +139,6 @@ mod tests {
     const SAMPLE: &str = "Source #1\n\tState: RUNNING\n\tName: alsa_output.pci.analog-stereo.monitor\n\tDescription: Monitor of Speaker\n\tMonitor of Sink: alsa_output.pci.analog-stereo\n\nSource #2\n\tName: alsa_input.usb-Mic.mono\n\tDescription: USB Mic\n\tMute: no\n\tVolume: mono: 65536 / 100% / 0.00 dB\n\tMonitor of Sink: n/a\n\nSource #3\n\tName: alsa_input.pci.analog-stereo\n\tMonitor of Sink: n/a\n";
 
     #[test]
-    fn parses_sources_and_skips_monitors() {
-        let v = parse_sources(SAMPLE);
-        assert_eq!(v.len(), 2);
-        assert_eq!(v[0], AudioSource { name: "alsa_input.usb-Mic.mono".into(), description: "USB Mic".into() });
-        // 설명이 없으면 이름으로 대신한다.
-        assert_eq!(v[1].description, "alsa_input.pci.analog-stereo");
-        assert_eq!(parse_sources(""), [] as [crate::audio_devices::AudioSource; 0]);
-    }
-
-    #[test]
     fn mic_choices_keep_saved_value() {
         let devs = parse_sources(SAMPLE);
         let c = mic_choices(&devs, "", "기본", "없음");

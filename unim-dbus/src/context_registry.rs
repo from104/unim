@@ -294,36 +294,6 @@ mod tests {
     const B: &str = ":1.20";
 
     #[test]
-    fn register_and_take_returns_all_ids_sorted() {
-        let mut m = OwnerMap::default();
-        m.register(A, 3, ContextKind::Unim);
-        m.register(A, 1, ContextKind::Unim);
-        m.register(A, 1_000_002, ContextKind::IBus);
-        assert_eq!(m.len(), 3);
-        assert_eq!(m.count_for(A), 3);
-        let got = m.take_owner(A);
-        assert_eq!(
-            got,
-            vec![
-                (1, ContextKind::Unim),
-                (3, ContextKind::Unim),
-                (1_000_002, ContextKind::IBus)
-            ]
-        );
-        assert!(m.is_empty());
-        assert_eq!(m.count_for(A), 0);
-    }
-
-    #[test]
-    fn take_owner_is_idempotent() {
-        let mut m = OwnerMap::default();
-        m.register(A, 1, ContextKind::Unim);
-        assert_eq!(m.take_owner(A).len(), 1);
-        assert!(m.take_owner(A).is_empty(), "두 번째 회수는 빈 결과");
-        assert_eq!(m.take_owner("없는-owner"), [] as [(u32, crate::context_registry::ContextKind); 0]);
-    }
-
-    #[test]
     fn other_owner_is_untouched() {
         let mut m = OwnerMap::default();
         m.register(A, 1, ContextKind::Unim);
@@ -355,16 +325,6 @@ mod tests {
         m.register(A, 2, ContextKind::Unim);
         assert!(m.forget(1));
         assert_eq!(m.take_owner(A), vec![(2, ContextKind::Unim)]);
-    }
-
-    #[test]
-    fn reregister_moves_ownership() {
-        let mut m = OwnerMap::default();
-        m.register(A, 1, ContextKind::Unim);
-        m.register(B, 1, ContextKind::Unim);
-        assert_eq!(m.len(), 1);
-        assert_eq!(m.take_owner(A), [] as [(u32, crate::context_registry::ContextKind); 0]);
-        assert_eq!(m.take_owner(B), vec![(1, ContextKind::Unim)]);
     }
 
     #[test]

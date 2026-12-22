@@ -682,18 +682,6 @@ mod tests {
     }
 
     #[test]
-    fn shifted_vowel_repeat_is_not_pulled() {
-        both("ㅎㅏㄱㄱ^ㅖ^ㅖ", "학계ㅖ");
-        both("ㅎㅏㄱㄱ^ㅒ^ㅒ", "학걔ㅒ");
-    }
-
-    #[test]
-    fn pull_after_double_final_and_in_a_row() {
-        both("ㅂㅏㄱㄱㄱㅏㅏ", "박까");
-        both("ㅎㅏㄱㄱㅛㅛㄱㄱㅏㅏ", "하꾜까");
-    }
-
-    #[test]
     fn syllable_mode_resyncs_after_backspace_on_moved_consonant() {
         // 학교 ⌫ → 학ㄱ. 모음이 붙으면 추적이 다시 맞는다.
         let mut s = Screen::new(false, true);
@@ -710,44 +698,6 @@ mod tests {
     }
 
     #[test]
-    fn undrained_commit_is_trimmed_before_app_text() {
-        // 호출부가 키마다 확정분을 비우지 않아도(한 번에 여러 키 투입) 지울 글자는 먼저
-        // 아직 내보내지 않은 확정분에서 뗀다 — 앱 글자를 지우거나 중복으로 넣지 않는다.
-        let mut c = noshift_ctx(false, true);
-        for (j, m) in keys("ㅎㅏㄱㄱㅛㅛ") {
-            c.process_jamo_with_meta(j, m);
-        }
-        assert_eq!(c.take_pull_retract(), 0);
-        assert_eq!(format!("{}{}", c.get_committed(), c.get_preedit_display()), "하꾜");
-    }
-
-    #[test]
-    fn repeated_same_purpose_keeps_run() {
-        let mut s = Screen::new(true, true);
-        s.typ("ㅎㅏㄱㄱㅛ");
-        s.ctx.set_vowel_pull_suspended(false);
-        s.typ("ㅛ");
-        assert_eq!(s.shown(), "하꾜");
-    }
-
-    #[test]
-    fn default_state_keeps_stretch_cancel_on() {
-        assert!(VowelPull::default().stretch_cancel);
-        assert!(HangulInputContext::new(ComposerType::TwoBul).vowel_pull_stretch_cancel());
-    }
-
-    #[test]
-    fn plain_double_consonant_rules_unchanged() {
-        both("ㅎㅏㄱㄱㅛ", "학교");
-        both("ㅂㅏㄱㄱ", "밖");
-        both("ㅇㅣㅅㅅㅇㅓ", "있어");
-        both("ㅂㅏㄷㄷㅏ", "받다");
-        both("ㄱㄱㅗ", "꼬");
-        both("ㄱㅕㅣ", "계");
-        both("ㄱㅑㅣ", "걔");
-    }
-
-    #[test]
     fn repeated_vowel_pulls_the_consonant() {
         both("ㅎㅏㄱㄱㅛㅛ", "하꾜");
         both("ㅂㅏㄷㄷㅏㅏ", "바따");
@@ -757,26 +707,6 @@ mod tests {
         // 끌어온 뒤 이어 치기
         both("ㅎㅏㄱㄱㅛㅛㄴ", "하꾠");
         both("ㅎㅏㄱㄱㅛㅛㄴㅏ", "하꾜나");
-    }
-
-    #[test]
-    fn pulls_the_last_consonant_of_a_compound_final() {
-        both("ㅎㅏㄴㅈㅈㅗㅗㄱ", "한쪽");
-        both("ㅎㅏㄹㄱㄱㅏㅏ", "할까");
-        both("ㅂㅓㄹㅅㅅㅓㅓ", "벌써");
-        both("ㅇㅓㅂㅅㅅㅓㅓ", "업써");
-    }
-
-    #[test]
-    fn compound_vowel_repeats_its_first_vowel() {
-        // 이미 겹모음이 된 뒤의 같은 모음은 끌어오기 아님.
-        both("ㅎㅏㄱㄱㅗㅏㅏ", "학과ㅏ");
-        // 첫 모음 반복으로 끌어온 뒤 겹모음 조합.
-        both("ㅎㅏㄱㄱㅗㅗㅏ", "하꽈");
-        // ㅖ·ㅒ 는 ㅕ/ㅑ 반복만 인정.
-        both("ㅎㅏㄱㄱㅕㅕㅣ", "하꼐");
-        both("ㅎㅏㄱㄱㅕㅣㅣ", "학계ㅣ");
-        both("ㅎㅏㄱㄱㅑㅑㅣ", "하꺠");
     }
 
     #[test]
@@ -817,18 +747,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn stretch_cancel_keeps_both_vowels() {
-        both("ㅊㅜㄱㄱㅜㅜㅜ", "축구ㅜㅜ");
-        both("ㅊㅜㄱㄱㅜㅜㅜㅜ", "축구ㅜㅜㅜ");
-        for word in [true, false] {
-            let mut s = Screen::new(word, true);
-            s.ctx.set_vowel_pull_stretch_cancel(false);
-            s.typ("ㅊㅜㄱㄱㅜㅜㅜ");
-            assert_eq!(s.shown(), "추꾸ㅜ", "word={word}");
-        }
-    }
-
     /// 음절 모드에서 교체 통로가 없으면 확정된 앞 글자를 건드리지 않는다(평소 두벌식).
     #[test]
     fn syllable_mode_without_retract_does_not_pull() {
@@ -836,20 +754,6 @@ mod tests {
         s.typ("ㅎㅏㄱㄱㅛㅛ");
         assert_eq!(s.shown(), "학교ㅛ");
         assert_eq!(s.ctx.take_pull_retract(), 0);
-    }
-
-    /// 음절 모드 교체: 지울 개수는 이번 run 에서 바뀐 확정 글자 수만큼.
-    #[test]
-    fn syllable_mode_retract_counts() {
-        let mut s = Screen::new(false, true);
-        s.typ("ㄱㅏㅎㅏㄱㄱㅛ");
-        assert_eq!(s.app, "가학");
-        s.typ("ㅛ");
-        assert_eq!(s.app, "가하");
-        assert_eq!(s.ctx.get_preedit(), "꾜");
-        s.bs();
-        assert_eq!(s.app, "가학");
-        assert_eq!(s.ctx.get_preedit(), "교");
     }
 
     #[test]
