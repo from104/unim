@@ -14,8 +14,8 @@ path = "src/main.rs"
 [dependencies]
 unim = { path = "../.." }
 unim-dbus = { path = "../../unim-dbus" }
-x11rb = { version = "0.13", features = ["allow-unsafe-code"] }
-xim = { version = "0.5", features = ["x11rb-xcb", "x11rb-server", "server"] }
+x11rb = { version = "0.14", features = ["allow-unsafe-code"] }
+xim = { version = "0.6", features = ["x11rb-xcb", "x11rb-server", "server"] }
 x11 = { workspace = true, features = ["xlib", "xft", "xrender", "xtest"] }
 ahash = "0.8"
 log.workspace = true

@@ -1,8 +1,8 @@
-# xim 0.5.0 — UNIM 포크
+# xim 0.6.0 — UNIM 포크
 
 > **이 포크는 일시적이다. 상류가 고쳐지면 지운다.**
 
-`third_party/xim` 은 crates.io 의 `xim 0.5.0` **원본 그대로**에 최소 패치 세 건을
+`third_party/xim` 은 crates.io 의 `xim 0.6.0` **원본 그대로**에 `unim-patches/` 의 패치 네 건을
 얹은 것이다. 루트 `Cargo.toml` 의 `[patch.crates-io]` 로 물려 있다.
 
 ## 상류 복귀 (되돌리는 법)
@@ -20,7 +20,7 @@ xim = { path = "third_party/xim" }
 
 ## 왜 포크했나
 
-`xim 0.5.0` 은 **`XIM_PREEDIT_START` 를 동기 요청으로 다루지 않는다.**
+`xim 0.6.0`(0.5.0 도 같다) 은 **`XIM_PREEDIT_START` 를 동기 요청으로 다루지 않는다.**
 
 XIM 명세상 `XIM_PREEDIT_START` 는 클라이언트가
 `XIM_PREEDIT_START_REPLY` 로 답해야 하는 동기 요청이고, 서버는 그 답을 받은 뒤에
@@ -58,6 +58,17 @@ Request::PreeditStartReply { .. } => {}
 다시 내줘 남은 연결과 겹쳤다(L3 실측) — 그래서 고르는 기준은 호출자의 `user_data` 에 맡긴다.
 기존 동작 영향 없음 — 상류에 그대로 낼 수 있다.
 
+`unim-patches/0003-callback-queue-and-client-lookup.patch` — libX11 콜백 큐에 갇힌
+preedit 메시지를 풀어내는 `preedit_flush_queued()`(2026-12-15, 3e03748), 클라이언트 창으로
+연결을 찾는 `XimConnections::com_wins_of_client()`.
+
+`unim-patches/0004-x11rb-client-cleanup-and-trace.patch` — `XIM_DISCONNECT` 없이 사라진
+클라이언트의 연결·통신 창 회수, property 길이 단위와 읽기 위치 수정(2026-12-15, 15d9b6b·b910ee4),
+`UNIM_XIM_TRACE` 계측.
+
+패치 네 건을 원본에 순서대로 적용한 결과는 `third_party/xim` 과 같아야 한다. 포크 소스를
+고치면 패치 파일도 같은 커밋에서 다시 만든다.
+
 동작은 그대로 하위 호환이다 — `PreeditStart` 를 쓰지 않는 OVER-THE-SPOT
 (`PREEDIT_POSITION`) 경로는 이 코드에 닿지 않는다.
 
@@ -73,7 +84,14 @@ Request::PreeditStartReply { .. } => {}
 
 1. 새 원본을 `third_party/.xim-pristine` 에 받고
 2. `unim-patches/*.patch` 를 `patch -p1` 로 재적용
-3. `make xim-fork-diff` 로 원본 대비 델타가 이 문서의 표와 일치하는지 확인
+3. `make xim-fork-diff` 로 원본 대비 델타가 이 문서와 일치하는지 확인
+4. 소스가 바뀐 만큼 `unim-patches/*.patch` 를 새 원본 기준으로 다시 만든다
+
+## 0.6.0 으로 올림 (2026-12-22)
+
+- 상류 0.6.0 에도 `PreeditStartReply` 무시가 남아 있어 포크를 유지한다. 서버 쪽 소스는 import 순서만 바뀌었다.
+- 0.6.0 의 변경: edition 2024(MSRV 1.88), `x11rb` 0.14, `xim-parser` 0.3(소스는 0.2.2 와 같음), `xim-ctext` 0.5(디코더 수정, 서버가 쓰는 `utf8_to_compound_text` 는 그대로).
+- `x11rb` 0.13 은 winit 등 다른 의존성이 계속 써서 `Cargo.lock` 에 두 버전이 함께 있다.
 
 ## 현재 상태 (2026-08-07)
 
@@ -96,6 +114,8 @@ commit 보다 먼저 보내도록 바꿔 고쳤다(`IME_BEHAVIOR.md` §8.1 예�
 - 키 주입은 `xdotool key`(XTEST). XWayland 클라이언트에는 먹는다
 
 ## 계측 (2026-08-26, 이슈 C Phase 0)
+
+패치 파일: `unim-patches/0004-x11rb-client-cleanup-and-trace.patch`.
 
 `src/x11rb.rs` 의 `send_req_impl` · `X11rbServer::handle_xim_protocol` ·
 `X11rbClient::handle_xim_protocol` 에 `UNIM_XIM_TRACE` 환경변수 게이트 `eprintln!`

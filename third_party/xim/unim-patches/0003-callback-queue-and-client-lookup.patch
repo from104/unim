@@ -1,0 +1,143 @@
+--- a/src/server/connection.rs
++++ b/src/server/connection.rs
+@@ -33,6 +33,11 @@
+     /// UNIM patch: PreeditStart 응답 대기 때문에 미뤄 둔 XIM_SYNC_REPLY.
+     /// 동기 키 전달에서 SyncReply 를 먼저 보내면 클라이언트가 Error 로 응답한다.
+     pub(super) pending_sync_reply: bool,
++    /// UNIM patch: 이 IC 에 콜백 메시지(PreeditStart/Draw/Done)를 보낸 적이 있는지.
++    /// `Server::preedit_flush_queued` 참고.
++    pub(super) callbacks_unflushed: bool,
++    /// UNIM patch: 이 IC 에 마지막으로 보낸 SetEventMask 값(forward, synchronous).
++    pub(super) event_masks: core::cell::Cell<Option<(u32, u32)>>,
+     locale: String,
+ }
+ 
+@@ -56,6 +61,8 @@
+             preedit_start_pending: false,
+             pending_preedit: None,
+             pending_sync_reply: false,
++            callbacks_unflushed: false,
++            event_masks: core::cell::Cell::new(None),
+             locale,
+         }
+     }
+@@ -425,6 +432,8 @@
+                         preedit_string: xim_ctext::utf8_to_compound_text(&ret),
+                     },
+                 )?;
++                // UNIM patch: 응답 앞에 보낸 조합 지우기가 libX11 큐에 갇혀 있으므로 푼다.
++                server.preedit_flush_queued(&mut ic.ic)?;
+             }
+             Request::GetImValues {
+                 input_method_id,
+@@ -539,6 +548,10 @@
+                         input_context_id,
+                     },
+                 )?;
++                // UNIM patch: 클라이언트가 응답을 기다리는 동안 보낸 PreeditDraw 는
++                // libX11 이 큐에 넣고 그리지 않는다. 응답 뒤에 큐를 비운다
++                // (server.rs `preedit_flush_queued`).
++                server.preedit_flush_queued(&mut ic.ic)?;
+ 
+                 handler.handle_set_ic_values(server, ic)?;
+             }
+@@ -699,6 +712,16 @@
+         self.connections.remove(&com_win)
+     }
+ 
++    /// UNIM patch: 클라이언트 창 `client_win` 에 묶인 연결들의 com_win 목록.
++    /// 클라이언트 창이 파괴됐을 때(DestroyNotify) 회수 대상을 찾는 데 쓴다.
++    pub fn com_wins_of_client(&self, client_win: u32) -> Vec<u32> {
++        self.connections
++            .iter()
++            .filter(|(_, c)| c.client_win == client_win)
++            .map(|(com, _)| *com)
++            .collect()
++    }
++
+     /// UNIM patch: 연결이 살아 있는 모든 입력 컨텍스트를 돈다(순서 없음).
+     ///
+     /// 핸들러 콜백 밖(예: 다른 프로세스가 보낸 확정 요청)에서 IC 의 preedit 을
+--- a/src/server.rs
++++ b/src/server.rs
+@@ -133,6 +133,19 @@
+     /// 클라이언트가 세션을 닫아 다음 조합이 깨진다. 내용만 지우고 사이클은
+     /// 남겨 두는 경로가 따로 필요한 이유다.
+     fn preedit_clear_keep_session(&mut self, ic: &mut InputContext) -> Result<(), ServerError>;
++    /// UNIM patch: libX11 콜백 큐에 갇혔을 수 있는 PreeditStart/Draw/Done 을 풀어낸다.
++    ///
++    /// libX11 은 XSetICValues·XmbResetIC 의 응답을 기다리는 동안(`waitCallback`) 들어온
++    /// 콜백 메시지를 IC 별 큐에 넣는다(imCallbk.c `_XimCbDispatch`). 그 큐는 같은 IC 앞으로
++    /// 다음 메시지가 디스패치될 때에야 처리된다. 그래서 앱이 스팟을 갱신하는 순간과
++    /// PreeditDraw 가 겹치면, 오토마타는 맞게 돌았는데 그 자모가 다음 키를 칠 때까지
++    /// 화면에 나오지 않는다. PreeditStart 가 갇히면 StartReply 가 오지 않아 조합 표시가
++    /// 멎는다.
++    ///
++    /// 응답(SetIcValuesReply·ResetIcReply)을 보낸 직후 부른다. 앞서 보낸 것과 같은
++    /// SetEventMask 를 다시 보낸다 — `_XimCbDispatch` 는 opcode 를 보기 전에 큐부터 비우고,
++    /// SetEventMask 자체는 앱 콜백을 부르지 않아 화면과 앱 상태를 바꾸지 않는다.
++    fn preedit_flush_queued(&mut self, ic: &mut InputContext) -> Result<(), ServerError>;
+     fn commit(&mut self, ic: &InputContext, s: &str) -> Result<(), ServerError>;
+ 
+     fn set_event_mask(
+@@ -216,6 +229,7 @@
+                 )?;
+                 ic.preedit_started = false;
+                 ic.prev_preedit_length = 0;
++                ic.callbacks_unflushed = true;
+                 // UNIM patch: 사이클이 끝났으므로 보류분도 버린다.
+                 ic.pending_preedit = None;
+             }
+@@ -229,6 +243,7 @@
+                     },
+                 )?;
+                 ic.preedit_started = true;
++                ic.callbacks_unflushed = true;
+ 
+                 // UNIM patch: PreeditStart 는 동기 요청이다. PreeditStartReply 가
+                 // 올 때까지 PreeditDraw 를 보내지 않고 보류한다. 응답 처리는
+@@ -253,11 +268,26 @@
+             )?;
+ 
+             ic.prev_preedit_length = preedit_length;
++            ic.callbacks_unflushed = true;
+         }
+ 
+         Ok(())
+     }
+ 
++    fn preedit_flush_queued(&mut self, ic: &mut InputContext) -> Result<(), ServerError> {
++        // 콜백을 보낸 적이 없는 IC(ON-THE-SPOT 이 아닌 IC)는 큐에 쌓일 것이 없다.
++        // 보낸 적이 있으면 매 응답마다 보낸다 — 앱이 응답을 받자마자 다시
++        // XSetICValues 를 부르면 앞의 SetEventMask 가 그 대기 중에 소비되어 큐를
++        // 비우지 못하기 때문이다(그다음 응답 뒤의 것이 비운다).
++        if !ic.callbacks_unflushed {
++            return Ok(());
++        }
++        let Some((forward, sync)) = ic.event_masks.get() else {
++            return Ok(());
++        };
++        self.set_event_mask(ic, forward, sync)
++    }
++
+     // UNIM patch: 선언부 주석 참조.
+     fn preedit_clear_keep_session(&mut self, ic: &mut InputContext) -> Result<(), ServerError> {
+         if ic.preedit_start_pending {
+@@ -283,6 +313,7 @@
+             },
+         )?;
+         ic.prev_preedit_length = 0;
++        ic.callbacks_unflushed = true;
+         Ok(())
+     }
+ 
+@@ -306,6 +337,9 @@
+         forward_event_mask: u32,
+         synchronous_event_mask: u32,
+     ) -> Result<(), ServerError> {
++        // UNIM patch: `preedit_flush_queued` 가 같은 값을 다시 보낼 수 있게 남긴다.
++        ic.event_masks
++            .set(Some((forward_event_mask, synchronous_event_mask)));
+         self.send_req(
+             ic.client_win(),
+             Request::SetEventMask {
