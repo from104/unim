@@ -737,7 +737,7 @@ If it fails in one specific app, include the **app name and whether it is 32- or
 
 | Item | Linux | Windows |
 |------|-------|---------|
-| Settings window | settings app (`unim-settings`) | settings app (`unim-settings.exe`) — Layout / Input Behavior / Keys & Switching / Accessibility / Typo Correction / Suppressed Words / Auto-correction Dictionary / Hanja User Dictionary / Notifications, 9 pages (10 with Voice Input in builds that support it) |
+| Settings window | settings app (`unim-settings`) | settings app (`unim-settings.exe`) — Layout / Input Behavior / Keys & Switching / Accessibility / Typo Correction / Suppressed Words / Auto-correction Dictionary / Hanja User Dictionary / Notifications / Snippets, 10 pages (11 with Voice Input in builds that support it) |
 | Applying settings | daemon propagates immediately | immediate from the settings window; ~2 seconds when you edit the file directly |
 | `unim-cli` command-line tool | yes | yes (since 0.5.1; daemon commands `trigger`, `commit-text`, `daemon`, `voice toggle/start/stop` are unsupported) |
 | Keymap Studio · Typing Practice | yes | yes (since 0.5.1, Start menu) |

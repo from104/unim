@@ -9,6 +9,7 @@ license=('MIT')
 depends=(
     'gtk3'
     'gtk4'
+    'libadwaita'
     'qt5-base'
     'qt6-base'
     'dbus'
@@ -23,6 +24,7 @@ makedepends=(
     'pkg-config'
     'gtk3'
     'gtk4'
+    'libadwaita'
     'qt5-base'
     'qt6-base'
 )
@@ -40,6 +42,13 @@ sha256sums=('SKIP')
 
 build() {
     cd "$srcdir/$pkgname-$pkgver"
+    # rustup 패키지는 버전 없는 rust 를 제공하므로 makedepends 로는 하한을 못 건다.
+    local _rust
+    _rust=$(rustc --version | cut -d' ' -f2)
+    if [ "$(vercmp "$_rust" 1.95.0)" -lt 0 ]; then
+        echo "Rust 1.95 or newer is required (found $_rust)"
+        return 1
+    fi
     make build
 }
 

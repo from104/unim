@@ -20,7 +20,6 @@ default = ["transcribe-cpp"]
 transcribe-cpp = ["unim-asr/transcribe-cpp"]
 vulkan = ["unim-asr/vulkan"]
 dynamic-backends = ["unim-asr/dynamic-backends"]
-# 켜면 Rust 1.88 이상이 필요하다(의존성 zip 9 의 MSRV). 끈 기본 빌드는 rust-version 그대로.
 sherpa = ["unim-asr/sherpa"]
 
 [dependencies]

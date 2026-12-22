@@ -851,7 +851,7 @@ appear as an inverted block instead of an underline.</p>
 <p>Register text you use often under a short abbreviation, then type the abbreviation followed by <code>..</code> to replace it with that text. For example, if <code>mail</code> holds your e-mail address, <code>mail..</code> becomes the address.</p>
 <div class="tablewrap"><table><thead><tr><th>Task</th><th>How</th></tr></thead><tbody>
 <tr><td>Add</td><td>Press <code>Ctrl+Shift+F8</code> to open the add window. Text you had selected goes into the abbreviation field. The Snippets page in the settings app works too</td></tr>
-<tr><td>Use</td><td><code>abbreviation..</code> — the abbreviation must follow a space, a line start or punctuation</td></tr>
+<tr><td>Use</td><td><code>abbreviation..</code> — the abbreviation must follow a space, a line start or punctuation other than <code>_</code></td></tr>
 <tr><td>Undo</td><td><code>Shift+Backspace</code> right after the replacement. Once you type another key it can no longer be undone</td></tr>
 </tbody></table>
 </div>
@@ -859,6 +859,7 @@ appear as an inverted block instead of an underline.</p>
 <li>With no snippets registered, nothing happens. Snippets are applied before AutoTypeFix.</li>
 <li>They are off in password fields. Abbreviations and texts are never logged.</li>
 <li>An abbreviation is 2 to 32 characters and cannot contain <code>.</code> or spaces. The text can be up to 10,000 characters and span several lines.</li>
+<li>Command line: <code>unim-cli snippet add mail "me@example.com"</code>, <code>unim-cli snippet list</code>, <code>unim-cli snippet export file.tsv</code>.</li>
 <li>Snippets do not expand in legacy fields whose text cannot be read (WinForms and others) or in IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others). What you typed stays as is.</li>
 </ul>
 <hr />
@@ -1461,7 +1462,7 @@ $env:UNIM_VERSION='v0.5.2'; irm https://raw.githubusercontent.com/from104/unim/m
 <h3 id="faq--q31-does-the-windows-build-have-the-same-features-as-the-linux-build">Q31. Does the Windows build have the same features as the Linux build?</h3>
 <p><strong>🪟 Windows</strong> — <strong>The input core is identical; the surrounding tooling differs.</strong> Hangul composition, layout selection, the Hanja / special character / emoji popups, AutoTypeFix (forward, reverse, and learning), suppressed words, and the auto-correction dictionary all run on the <strong>same Rust core</strong>. This table is the complete list of differences.</p>
 <div class="tablewrap"><table><thead><tr><th>Item</th><th>Linux</th><th>Windows</th></tr></thead><tbody>
-<tr><td>Settings window</td><td>settings app (<code>unim-settings</code>)</td><td>settings app (<code>unim-settings.exe</code>) — Layout / Input Behavior / Keys &amp; Switching / Accessibility / Typo Correction / Suppressed Words / Auto-correction Dictionary / Hanja User Dictionary / Notifications, 9 pages (10 with Voice Input in builds that support it)</td></tr>
+<tr><td>Settings window</td><td>settings app (<code>unim-settings</code>)</td><td>settings app (<code>unim-settings.exe</code>) — Layout / Input Behavior / Keys &amp; Switching / Accessibility / Typo Correction / Suppressed Words / Auto-correction Dictionary / Hanja User Dictionary / Notifications / Snippets, 10 pages (11 with Voice Input in builds that support it)</td></tr>
 <tr><td>Applying settings</td><td>daemon propagates immediately</td><td>immediate from the settings window; ~2 seconds when you edit the file directly</td></tr>
 <tr><td><code>unim-cli</code> command-line tool</td><td>yes</td><td>yes (since 0.5.1; daemon commands <code>trigger</code>, <code>commit-text</code>, <code>daemon</code>, <code>voice toggle/start/stop</code> are unsupported)</td></tr>
 <tr><td>Keymap Studio · Typing Practice</td><td>yes</td><td>yes (since 0.5.1, Start menu)</td></tr>

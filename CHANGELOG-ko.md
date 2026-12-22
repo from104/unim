@@ -22,7 +22,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 ### 변경됨
 
 - 설정·사용자 파일을 JSON 으로 저장: `config.json`·`typefix-userdict.json`·`typefix-blacklist.json`·`hanja-userdict.json`·`emoji-recent.json` 이 `.yaml` 파일을 대신한다. 올린 뒤 처음 실행할 때 0.5.1 까지의 YAML 파일을 한 번 옮기고 옛 파일은 그대로 남기므로, 0.5.1 로 되돌아가도 옛 설정을 읽는다(올린 뒤에 바꾼 값은 옛 파일에 들어가지 않는다). 읽을 수 없는 YAML 파일은 옮기지 않고 손대지 않으며, 그 파일은 기본값으로 시작한다. D-Bus 의 `GetConfigYaml`·`SetConfigYaml` 은 `GetConfigJson`·`SetConfigJson` 으로 바뀜. `examples/config/example.yaml` 대신 `example.json`
-- 자동 오타 교정 설정: 교정을 미루는 조건을 정하는 켜고 끄기 넷을 묶음. `skip_on_english_word`·`skip_on_complete_syllable`·`rollback_detection` 은 `engine.auto_typefix.suppress.english_word`·`.complete_syllable`·`.rollback` 으로, `user_dict_enabled` 는 `engine.auto_typefix.user_dict.enabled` 로 바뀜. 기존 설정 파일의 옛 키는 읽을 때 옮기고, 다음 저장부터 새 키만 남음. CLI·D-Bus 키 이름(`auto_typefix_skip_on_english_word` 등)은 그대로
+- 자동 오타 교정 설정: 교정을 미루는 조건을 정하는 켜고 끄기 넷을 묶음. `skip_on_english_word`·`skip_on_complete_syllable`·`rollback_detection` 은 `engine.auto_typefix.suppress.english_word`·`.complete_syllable`·`.rollback` 으로, `user_dict_enabled` 는 `engine.auto_typefix.user_dict.enabled` 로 바뀜. 기존 설정 파일의 옛 키는 읽을 때 옮기고, 다음 저장부터 새 키만 남음. CLI 키(`auto-typefix-skip-english-word` 등)와 D-Bus 키(`auto_typefix_skip_on_english_word` 등)의 이름은 그대로
 - 설정·키맵 스튜디오·타자 연습 화면을 새 디자인으로 바꿈. 세 앱과 GNOME 확장의 메뉴·설정 창이 같은 색·크기 값을 쓰고 다크·라이트를 따른다. 키맵 스튜디오는 고른 키를 옆 카드에서 바로 고치고, 바꾼 키를 표시해 저장 전에 목록으로 보여 준다. 타자 연습은 자판을 창 폭으로 넓히고, 결과에 줄별 WPM 과 많이 틀린 키를 보여 준다
 - GNOME 확장 `enable-ime` 기본값을 켬으로 변경. GNOME Wayland 세션에서만 적용되며 X11 에서는 값과 무관하게 IME 경로를 건너뛴다. 값을 저장한 적 없는(옛 기본값 꺼짐을 그대로 쓰던) Wayland 사용자도 업그레이드 뒤 켜지며, 설정에서 명시적으로 끈 값만 유지된다. 켜진 뒤에는 IBus 대신 확장이 한글 입력을 처리한다. IME 가 꺼져 있으면 패널 아이콘·헤더가 데몬 연결 상태와 모드를 보이고, 변환 단축키는 "변환 완료" 대신 IME 꺼짐을 알림. `<Super>e` 는 기본 GNOME 의 홈 폴더 단축키와 겹칠 수 있으므로 설정에서 바꿀 수 있음(기본값 유지)
 - 음성 인식 모델 카탈로그를 다섯 개로 정리: Cohere Transcribe 2.0·Nano·Qwen3-ASR 0.6B(새로 추가, Q8_0 약 850MB)·Qwen3 구음장애판·Whisper 구음장애판. 실제 음성 평가에서 인식률이 낮았던 Zipformer Korean·Dolphin small 제외. 이미 받은 두 모델의 파일(모델 폴더 아래 `zipformer-korean-2024-06-24/`·`dolphin-small-ctc-multi-lang-int8-2025-04-02/` 폴더)은 남으므로 필요 없으면 직접 지운다. Windows 는 본체와 음성 MSI 를 같은 버전으로 올린다(옛 음성 MSI 는 `qwen3-asr-0.6b` 를 모른다)
@@ -35,7 +35,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 - `unim-asr` 에 언어 판별(`LangId`, VoxLingua107 ECAPA Q8_0 27 MB, 인식 모델 목록과 따로 둔 `LANGID_CATALOG`)과 마이크(`capture` 기능: `list_mics`, 녹음 프로그램 넘김, 끊김 알림 `MicEvent::Lost`) 추가. 설정 앱·음성 막대의 마이크 목록도 같은 해석을 쓴다
 - 개발: 여러 크레이트가 함께 쓰는 의존성 버전을 `[workspace.dependencies]` 한 곳에서 정함. 리눅스 CI 가 clippy(경고 하나라도 실패)와 `cargo deny`(보안 권고·라이선스·출처, `deny.toml`)를 돌리고, Windows CI 가 Windows 크레이트 clippy 를 돌린다(아직 막지 않음). 로컬은 `make clippy`·`make clippy-windows`·`make deny`. 보안 권고가 있던 의존성을 올림(tokio 1.51.6, serde_json 1.0.157, bytes, url, crossbeam-epoch, pulldown-cmark, zip). `once_cell` 을 `std::sync::LazyLock` 으로 바꿈
 - 개발: 모든 크레이트에 clippy 의 깐깐한 묶음(`pedantic`)을 켬(예외는 이유를 적어 항목 하나씩만 둠). 긴 함수를 쪼갬. 실수·정수 변환을 모은 내부 크레이트 `unim-num` 을 새로 둠. 정수를 좁히는 변환은 넘치면 감기지 않고 끝값에 멈춤
-- 개발: 의존성 큰 판 올림(zbus 5, gtk4 0.11·libadwaita 0.9, xim 포크 0.6·x11rb 0.14)과 Rust edition 2024 전환(`third_party/xim` 제외). `chrono` 는 `jiff` 로, `daemonize` 는 자체 코드로 바꿈. 큰 소스 파일을 역할별 모듈로 나눔(동작 그대로)
+- 개발: 의존성 큰 판 올림(zbus 5, gtk4 0.11·libadwaita 0.9, xim 포크 0.6·x11rb 0.14)과 Rust edition 2024 전환. `chrono` 는 `jiff` 로, `daemonize` 는 자체 코드로 바꿈. 큰 소스 파일을 역할별 모듈로 나눔(동작 그대로)
 
 ### 수정됨
 
@@ -57,6 +57,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 - GNOME 48 이상에서 조합 중 키보드로 창을 바꾸면(Alt+Tab 등) 조합 글자가 사라짐 — mutter 상류 결함(mutter#4293). 마우스 클릭 전환은 정상
 - sway·labwc 등 `input-method-v2` 컴포지터에서 조합 중 창을 옮기면 조합 글자가 사라짐 — 프로토콜 한계
 - X11 세션의 Flatpak Qt 앱은 자동 설정이 없어 한글 입력 불가 — 앱별로 `QT_IM_MODULE=ibus` override 필요(사용자 안내서 §3.1)
+- XIM: X 서버의 파일 소켓(`/tmp/.X11-unix/X<N>`) 없이 abstract 소켓만 보이는 컨테이너 안에서는 `unim-xim` 이 켜지지 않는다. 일반 데스크톱은 해당 없음
 - Windows: 카카오톡·한글(한컴)·텔레그램처럼 옛 입력 방식(IMM32)으로 입력받는 앱은 확정 단위가 「단어」여도 음절 단위로 조합 — 그 경로는 조합 중 글자를 한 자만 다룸
 
 ## [0.5.1] 2026-12-16

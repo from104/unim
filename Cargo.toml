@@ -76,7 +76,7 @@ members = [
 ]
 resolver = "3"
 
-# sherpa-onnx 엔진은 빌드 때 정적 라이브러리를 내려받고 Rust 1.88 을 요구한다 — `--workspace` 명령에서 빼고
+# sherpa-onnx 엔진은 빌드 때 정적 라이브러리를 내려받는다 — `--workspace` 명령에서 빼고
 # unim-asr 의 `sherpa` 기능(unim-voice 의 `sherpa` 가 넘긴다)으로만 빌드한다(unim-voice-engines/sherpa-onnx/Cargo.toml).
 exclude = ["unim-voice-engines/sherpa-onnx"]
 
@@ -86,7 +86,7 @@ exclude = ["unim-voice-engines/sherpa-onnx"]
 # features 는 멤버마다 따로 켠다(워크스페이스 쪽은 버전과 default-features 만).
 # default-features = false 인 항목(zbus·ksni·slint·i-slint-backend-winit)은 멤버가
 # 기본 기능을 다시 켤 수 없으므로, 기본 기능이 필요하면 features 에 이름을 적는다.
-# 메이저가 다른 xkbcommon(0.7/0.8)·wayland-protocols(0.31/0.32)와 멤버마다
+# 메이저가 다른 xkbcommon(0.7/0.8)와 멤버마다
 # default-features 가 다른 rustix 는 멤버 쪽에 둔다.
 [workspace.lints.clippy]
 # 깐깐한 묶음(pedantic)을 통째로 켠다. 예외는 이유를 적고 하나씩만 둔다.

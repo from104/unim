@@ -1035,15 +1035,13 @@ unim-cli config set hanja-output-format hangul-hanja
 | 하고 싶은 일 | 방법 |
 |------|------|
 | 등록 | `Ctrl+Shift+F8` 로 등록 창을 연다. 글을 선택하고 누르면 그 글이 약어 칸에 들어간다. 설정 앱 「상용구」 페이지에서도 된다 |
-| 쓰기 | `약어..` — 약어 앞은 공백·줄 시작·구두점이어야 한다 |
+| 쓰기 | `약어..` — 약어 앞은 공백·줄 시작·구두점(밑줄 `_` 제외)이어야 한다 |
 | 되돌리기 | 바뀐 직후 `Shift+Backspace`. 다른 키를 치고 나면 되돌릴 수 없다 |
 
 - 등록한 항목이 없으면 아무 일도 하지 않는다. 자동 오타 교정보다 먼저 적용된다.
 - 비밀번호 칸에서는 꺼진다. 약어와 내용은 로그에 남기지 않는다.
 - 약어는 2~32자이며 `.` 과 공백은 쓸 수 없다. 내용은 1만 자까지, 여러 줄도 된다.
-<!-- @platform:linux -->
 - 명령줄: `unim-cli snippet add 메일 "me@example.com"`, `unim-cli snippet list`, `unim-cli snippet export 파일.tsv`.
-<!-- @endplatform -->
 <!-- @platform:windows -->
 - 글을 읽을 수 없는 옛 입력란(WinForms 등)과 IMM32 앱(카카오톡·한글(한컴)·텔레그램 등)에서는 바뀌지 않는다. 친 글은 그대로 남는다.
 <!-- @endplatform -->

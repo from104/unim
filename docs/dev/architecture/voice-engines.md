@@ -15,7 +15,7 @@
 
 엔진 크레이트끼리는 서로 모른다. 엔진은 코어 설정·모델 표·처리 단계도 모른다. 카탈로그가 엔진에 넘기는 값은 파일 경로, 언어 힌트, 엔진만 해석하는 모델 종류(`kind`) 문자열 셋이다.
 
-sherpa-onnx 엔진 크레이트는 워크스페이스 멤버가 아니다(`Cargo.toml` 의 `exclude`). sherpa-onnx-sys 는 빌드 때 정적 라이브러리를 받고 Rust 1.88 을 요구하므로 `cargo … --workspace` 가 끌어들이지 않게 했다. `unim-asr` 의 `sherpa` 기능(`unim-voice` 의 `sherpa` 가 넘긴다)으로만 빌드된다.
+sherpa-onnx 엔진 크레이트는 워크스페이스 멤버가 아니다(`Cargo.toml` 의 `exclude`). sherpa-onnx-sys 는 빌드 때 정적 라이브러리를 받으므로 `cargo … --workspace` 가 끌어들이지 않게 했다. `unim-asr` 의 `sherpa` 기능(`unim-voice` 의 `sherpa` 가 넘긴다)으로만 빌드된다.
 
 ## unim-voice 기능
 

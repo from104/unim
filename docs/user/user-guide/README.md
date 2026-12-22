@@ -1034,15 +1034,13 @@ Register text you use often under a short abbreviation, then type the abbreviati
 | Task | How |
 |------|------|
 | Add | Press `Ctrl+Shift+F8` to open the add window. Text you had selected goes into the abbreviation field. The Snippets page in the settings app works too |
-| Use | `abbreviation..` — the abbreviation must follow a space, a line start or punctuation |
+| Use | `abbreviation..` — the abbreviation must follow a space, a line start or punctuation other than `_` |
 | Undo | `Shift+Backspace` right after the replacement. Once you type another key it can no longer be undone |
 
 - With no snippets registered, nothing happens. Snippets are applied before AutoTypeFix.
 - They are off in password fields. Abbreviations and texts are never logged.
 - An abbreviation is 2 to 32 characters and cannot contain `.` or spaces. The text can be up to 10,000 characters and span several lines.
-<!-- @platform:linux -->
 - Command line: `unim-cli snippet add mail "me@example.com"`, `unim-cli snippet list`, `unim-cli snippet export file.tsv`.
-<!-- @endplatform -->
 <!-- @platform:windows -->
 - Snippets do not expand in legacy fields whose text cannot be read (WinForms and others) or in IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others). What you typed stays as is.
 <!-- @endplatform -->
