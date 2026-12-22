@@ -725,7 +725,7 @@ build-tests: build-frontends
 # ─── 테스트 앱 자동시험 (XTEST 로 실제 키를 넣는다) ─────────────────────────
 #
 # 판정 기준은 앱이 남긴 `field.render` — 화면에 실제로 나타나는 문자열이다.
-# 데몬 스모크(`--auto`, `smoke-test`)와 달리 툴킷·IM 모듈 경로를 전부 탄다.
+# 데몬 스모크(`smoke-test`)와 달리 툴킷·IM 모듈 경로를 전부 탄다.
 # 설계: docs/dev/testing/TEST_APPS.md
 
 test-apps: build-tests

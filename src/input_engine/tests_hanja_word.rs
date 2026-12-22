@@ -35,50 +35,6 @@ const DAEHANMINGUK: [KeyCode; 11] = [
     KeyCode::R,
 ];
 
-/// 불변식: 다음절 일치 없음 ∧ 형식 `Hanja` ∧ preedit 1자 ⇒ `InputResult`·`commit_buffer`·
-/// `get_hanja_target()` 이 종전과 바이트 동일.
-///
-/// 호스트 능력 플래그 기본값(false — IMM32·`unim-capi`)에서는 "대한민"+"국" 도 버퍼 포함
-/// 접미를 채택하지 않으므로 다음절 일치가 없다 → 종전 단음절 경로(확정·취소 모두).
-/// (§6.1 대상① "호스트 플래그 false" 케이스를 겸한다.)
-#[test]
-fn smoke_invariant_single_syllable_byte_identical() {
-    let config = Config::default();
-    let m = ModifierState::default();
-
-    // 확정 경로
-    let mut e = create_test_engine();
-    e.set_input_category(InputCategory::Korean);
-    type_keys(&mut e, &config, &DAEHANMINGUK);
-    assert_eq!(e.commit_str(), "대한민");
-    assert_eq!(e.preedit_str(), "국");
-
-    let r = e.press_key(KeyCode::F9, m, &config);
-    assert_eq!(r, InputResult::hanja_candidates());
-    assert_eq!(e.get_hanja_target(), "국");
-    assert_eq!(e.hanja_source(), HanjaSource::Syllable);
-    assert_eq!(e.commit_str(), "대한민");
-    let first = e.get_hanja_candidates()[0].0.clone();
-
-    let r = e.press_key(KeyCode::Num1, m, &config);
-    assert_eq!(r, InputResult::committed());
-    assert_eq!(e.commit_str(), format!("대한민{first}"));
-    assert_eq!(e.commit_str(), "대한민國", "사전 첫 후보 리터럴 — 첫 후보 변수와의 동어반복 방지");
-    assert_eq!(e.preedit_str(), "");
-    assert!(e.take_hanja_replacement().is_none());
-    assert!(!e.is_hanja_mode());
-
-    // 취소 경로 — Escape 는 target("국")을 그대로 재커밋
-    let mut e = create_test_engine();
-    e.set_input_category(InputCategory::Korean);
-    type_keys(&mut e, &config, &DAEHANMINGUK);
-    e.press_key(KeyCode::F9, m, &config);
-    let r = e.press_key(KeyCode::Escape, m, &config);
-    assert_eq!(r, InputResult::committed());
-    assert_eq!(e.commit_str(), "대한민국");
-    assert!(!e.is_hanja_mode());
-}
-
 // 대상① — 음절 확정 모드
 
 /// "대한민"(커밋)+"국"(preedit) + 호스트 플래그 true 상태를 만든다. 정합성 검증

@@ -83,6 +83,36 @@ fn test_reverse_not_in_dictionary() {
     assert!(result.is_none());
 }
 
+#[test]
+fn test_reverse_skip_on_complete_syllable_on_suppresses() {
+    // 완성 음절만 있고 preedit 없음 → ON이면 억제되어야 한다.
+    let mut buf = KeystrokeBuffer::new();
+    for key in [KeyCode::H, KeyCode::E, KeyCode::L, KeyCode::L, KeyCode::O] {
+        buf.push(key, ModifierState::default());
+    }
+    buf.committed_chars = 4;
+    buf.has_preedit = false; // 모두 완성 음절
+
+    let on = AutoTypeFixConfig {
+        suppress: crate::config::AtfSuppress { complete_syllable: true, ..crate::config::AtfSuppress::default() },
+        eng_word_min_length: 5,
+        // 기존 테스트는 사전 hit 즉시 발화하는 종전 동작을 가정한다.
+        ..AutoTypeFixConfig::default()
+    };
+    assert!(
+        check_reverse(
+            &buf,
+            &on,
+            "ko_2bulstd",
+            "qwerty",
+            &empty_bl(),
+            &EmptyUserDict
+        )
+        .is_none(),
+        "모두 완성 음절(preedit 없음)이면 ON에서 억제되어야 함"
+    );
+}
+
 // ── 다중 영문 키맵 테스트 ──
 
 // === Phase 2: 학습형 Blacklist 억제 게이트 ===
@@ -113,6 +143,55 @@ fn forward_suppressed_by_confirmed_blacklist() {
     );
     let outcome = check_forward_outcome(&buf, &config, "ko_2bulstd", "qwerty", &bl);
     assert_eq!(outcome.suppressed(), Some(AtfSuppressReason::Blacklist));
+}
+
+#[test]
+fn forward_layout_mismatch_not_suppressed() {
+    // blacklist는 Qwerty 기준, 검사는 Dvorak → 매칭 안 됨.
+    let mut buf = KeystrokeBuffer::new();
+    for key in [
+        KeyCode::G,
+        KeyCode::K,
+        KeyCode::S,
+        KeyCode::R,
+        KeyCode::M,
+        KeyCode::F,
+    ] {
+        buf.push(key, ModifierState::default());
+    }
+    let config = AutoTypeFixConfig::default();
+
+    let mut bl = Blacklist::default();
+    // Qwerty 기준 "gksrmf" 등록
+    bl.add_or_hit_tentative("gksrmf", Direction::Forward, "ko_2bulstd", "qwerty");
+
+    // Dvorak로 같은 물리키 시퀀스 → to_ascii_string 결과가 다름 → 매칭 실패 → 억제되지 않음
+    let result = check_forward(&buf, &config, "ko_2bulstd", "dvorak", &bl);
+    assert!(result.is_some(), "레이아웃 불일치면 blacklist 억제 안 됨");
+}
+
+#[test]
+fn reverse_direction_mismatch_not_suppressed() {
+    // 같은 ASCII지만 방향이 다르면 매칭 안 됨.
+    let mut buf = KeystrokeBuffer::new();
+    for key in [KeyCode::H, KeyCode::E, KeyCode::L, KeyCode::L, KeyCode::O] {
+        buf.push(key, ModifierState::default());
+    }
+    buf.committed_chars = 3;
+    buf.has_preedit = true;
+
+    let config = AutoTypeFixConfig {
+        eng_word_min_length: 5,
+        // 기존 테스트는 사전 hit 즉시 발화하는 종전 동작을 가정한다.
+        ..AutoTypeFixConfig::default()
+    };
+
+    let mut bl = Blacklist::default();
+    // Forward로 등록 — Reverse 검사와 방향 불일치
+    bl.add_or_hit_tentative("hello", Direction::Forward, "ko_2bulstd", "qwerty");
+
+    let result = check_reverse(&buf, &config, "ko_2bulstd", "qwerty", &bl, &EmptyUserDict);
+    assert!(result.is_some(), "방향 불일치면 억제 안 됨");
 }
 
 // === 역방향 사용자 사전 (UserDictionary) 통합 (PR #6) ===
@@ -183,6 +262,35 @@ fn reverse_user_dict_respects_blacklist() {
         check_reverse(&buf, &config, "ko_2bulstd", "qwerty", &bl, &ud).is_none(),
         "blacklist가 user dict보다 우선"
     );
+}
+
+/// word 모드의 라이브 조합만 `SetText` 로 치환하고, 음절 모드나 확정이 섞인 버퍼는 삭제 경로를 쓴다.
+#[test]
+fn replace_composition_only_for_live_word_mode() {
+    use KeyCode::{E, F, G, H, K, L, M, O, R, S};
+    let config = AutoTypeFixConfig { eng_word_min_length: 5, ..AutoTypeFixConfig::default() };
+    let filled = |keys: &[KeyCode], word_mode: bool| {
+        let mut buf = KeystrokeBuffer::new();
+        for &key in keys {
+            buf.push(key, ModifierState::default());
+        }
+        buf.word_mode = word_mode;
+        buf
+    };
+    for word_mode in [true, false] {
+        let buf = filled(&[G, K, S, R, M, F], word_mode);
+        let r = check_forward(&buf, &config, "ko_2bulstd", "qwerty", &empty_bl()).unwrap();
+        assert_eq!((r.corrected.as_str(), r.replace_composition), ("한글", word_mode));
+    }
+    // (word_mode, 확정 글자 수, 조합 치환 여부) — 조합 중인 한 글자가 더해져 지울 수는 확정+1.
+    for (word_mode, committed, replace) in [(true, 0, true), (true, 3, false), (false, 3, false)] {
+        let mut buf = filled(&[H, E, L, L, O], word_mode);
+        buf.committed_chars = committed;
+        buf.has_preedit = true;
+        let r = check_reverse(&buf, &config, "ko_2bulstd", "qwerty", &empty_bl(), &EmptyUserDict).unwrap();
+        assert_eq!(r.corrected, "hello");
+        assert_eq!((r.delete_chars as usize, r.replace_composition), (committed + 1, replace));
+    }
 }
 
 // === AtfOutcome: 억제(Suppressed)와 미해당(NoMatch)의 구분 ===

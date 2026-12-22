@@ -594,6 +594,22 @@ const sf = await import('data:text/javascript;base64,' + Buffer.from(read('surro
     eq('PRIMARY 는 개수만 읽는다(get_mimetypes → length, 내용 읽기 API 없음)', mc.includes('.get_mimetypes(') && mc.includes('mimes.length') &&
         !/get_mimetype_content|transfer_async|\.get_content\(|read_async/.test(khSrc), true);
 }
+// 확정된 글 교체·비밀번호 칸 배선 — 자동 화면 시험이 GNOME 경로를 돌리지 않으므로 소스로 지킨다.
+{
+    const rs = bodyOf(extSrc, 'onReplaceSurrounding:') ?? '';
+    const verifyAt = rs.indexOf('verifyReplaceExpectation(');
+    eq('교체: 포커스가 없으면 버린다', rs.includes('!this._inputMethod?._hasFocus'), true);
+    eq('교체: 캐시 대조 뒤에만 실행', verifyAt >= 0 && verifyAt < rs.indexOf('.replaceSurrounding(') && /if \(!v\.ok\) \{[\s\S]*?return;/.test(rs), true);
+    eq('교체: 버림 로그는 이유 코드와 길이만', rs.includes('expectLen=${v.expectLen}') && !/\$\{(expectText|commitText)\}/.test(rs), true);
+    eq('교체: 앞뒤 삭제 범위', imSrc.includes('delete_surrounding(-deleteBefore, deleteBefore + deleteAfter)'), true);
+    eq('비밀번호 칸이 되면 보관한 본문을 비운다',
+        /if \(this\.isSensitivePurpose\(\)\) this\._facts = factsOnSensitive\(this\._facts\)/.test(bodyOf(imSrc, '_applyContentPurpose() {') ?? ''), true);
+    eq('surrounding 저장은 비밀번호 여부를 넘긴다',
+        /vfunc_set_surrounding\([^)]*\) \{[\s\S]*?factsOnSurrounding\([\s\S]*?sensitive: this\.isSensitivePurpose\(\)/.test(imSrc), true);
+    const re = bodyOf(imSrc, 'resendSurroundingFacts(trigger) {') ?? '';
+    eq('재송신은 비밀번호를 판정하고 길이만 로그', re.includes('isSensitivePurpose()') && !/\$\{c\.text\}/.test(re), true);
+    eq('포커스가 나가면 surrounding 을 비운다', (bodyOf(imSrc, 'vfunc_focus_out() {') ?? '').includes("this._lastSurrounding = { text: '', cursor: 0, anchor: 0 };"), true);
+}
 // 평문 로그 전수 (이 확장의 사용자 텍스트·키 로그는 길이/종류만)
 eq('TypeFIX 완료 로그: replacement 평문 없음', extSrc.includes("replacement='${replacement}'"), false);
 eq('UserDict 등록 로그: word 평문 없음', extSrc.includes("UserDict 등록: '${word}'"), false);

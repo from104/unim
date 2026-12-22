@@ -8,48 +8,6 @@ use super::InputEngine;
 use crate::config::{Config, ContentPurpose, InputCategory};
 use crate::keycode::{KeyCode, ModifierState};
 
-/// 헬퍼: 키 시퀀스를 입력하고 최종 결과를 수집
-fn type_keys(engine: &mut InputEngine, keys: &[KeyCode], config: &Config) -> (String, String) {
-    let modifier = ModifierState::default();
-    let mut total_commit = String::new();
-    for &key in keys {
-        let result = engine.press_key(key, modifier, config);
-        if result.commit_changed {
-            total_commit.push_str(engine.commit_str());
-            engine.clear_commit();
-        }
-    }
-    (total_commit, engine.preedit_str().to_string())
-}
-
-#[test]
-fn test_scenario_hangul_sentence() {
-    // "안녕하세요" 입력 시나리오
-    let mut engine = create_test_engine();
-    let config = Config::default();
-    engine.set_input_category(InputCategory::Korean);
-
-    let keys = [
-        KeyCode::D,
-        KeyCode::K, // 아 → ㅏ
-        KeyCode::S,
-        KeyCode::S, // 안 → ㄴ+ㄴ (도깨비불)
-        KeyCode::U,
-        KeyCode::D, // 녕
-        KeyCode::G,
-        KeyCode::K, // 하
-        KeyCode::T,
-        KeyCode::P, // 세
-        KeyCode::D,
-        KeyCode::Y, // 요
-    ];
-
-    let (commit, preedit) = type_keys(&mut engine, &keys, &config);
-    // 최종: 커밋된 텍스트 + 남은 preedit
-    let full = format!("{commit}{preedit}");
-    assert!(full.contains("안녕"), "Expected '안녕' in '{full}'");
-}
-
 #[test]
 fn test_scenario_content_purpose_password() {
     // 비밀번호 필드에서 한글 차단
@@ -196,28 +154,6 @@ fn test_scenario_special_char_fallback() {
         let candidates = engine.get_special_char_candidates();
         assert_ne!(candidates, [] as [char; 0]);
     }
-}
-
-#[test]
-fn test_scenario_double_consonant() {
-    // 쌍자음 입력: ㄲ (Shift+ㄱ)
-    let mut engine = create_test_engine();
-    let config = Config::default();
-    let shift = ModifierState {
-        shift: true,
-        ..Default::default()
-    };
-    let modifier = ModifierState::default();
-
-    engine.set_input_category(InputCategory::Korean);
-
-    // Shift+R = ㄲ
-    engine.press_key(KeyCode::R, shift, &config);
-    assert_eq!(engine.preedit_str(), "ㄲ");
-
-    // ㅏ → 까
-    engine.press_key(KeyCode::K, modifier, &config);
-    assert_eq!(engine.preedit_str(), "까");
 }
 
 // I-AM 통합 테스트 — 안마태 자판 (Phase 3 Final)

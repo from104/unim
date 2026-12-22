@@ -127,6 +127,23 @@ mod tests {
     }
 
     #[test]
+    fn persistence_roundtrip() {
+        let path = temp_path("roundtrip.json");
+        let _ = std::fs::remove_file(&path);
+        {
+            let mut store = HanjaBookmarkStore::with_path(&path);
+            store.toggle("한", "韓");
+            store.toggle("한", "漢");
+            store.toggle("국", "國");
+        }
+        let store = HanjaBookmarkStore::with_path(&path);
+        assert!(store.is_bookmarked("한", "韓"));
+        assert!(store.is_bookmarked("한", "漢"));
+        assert!(store.is_bookmarked("국", "國"));
+        assert!(!store.is_bookmarked("한", "恨"));
+    }
+
+    #[test]
     fn list_returns_bookmarks_for_key() {
         let path = temp_path("list.json");
         let _ = std::fs::remove_file(&path);

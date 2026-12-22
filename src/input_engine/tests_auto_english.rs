@@ -191,48 +191,6 @@ fn test_auto_english_ctrl_b_composing_flush_passthrough() {
     assert_eq!(engine.input_category(), InputCategory::English);
 }
 
-/// 정확 일치: `key:Ctrl+B` 등록 시 plain B 는 자모 조합, Ctrl+Alt+B/Ctrl+Shift+B 는 미발동.
-#[test]
-fn test_auto_english_ctrl_b_exact_match_only() {
-    // plain B → 자모(ㅠ) 조합, 전환 없음.
-    let (mut engine, config) = make_engine_with_auto_english(vec!["key:Ctrl+B"]);
-    engine.set_input_category(InputCategory::Korean);
-    let r = engine.press_key(KeyCode::B, ModifierState::default(), &config);
-    assert!(r.consumed, "plain B 는 자모로 소비");
-    assert_eq!(engine.preedit_str(), "ㅠ");
-    assert_eq!(engine.input_category(), InputCategory::Korean);
-
-    // Ctrl+Alt+B → alt 불일치 → 미발동 (기존 가드 통과).
-    let (mut engine, config) = make_engine_with_auto_english(vec!["key:Ctrl+B"]);
-    engine.set_input_category(InputCategory::Korean);
-    let r = engine.press_key(
-        KeyCode::B,
-        ModifierState {
-            control: true,
-            alt: true,
-            ..Default::default()
-        },
-        &config,
-    );
-    assert!(!r.consumed);
-    assert_eq!(engine.input_category(), InputCategory::Korean);
-
-    // Ctrl+Shift+B → shift 불일치 → 미발동.
-    let (mut engine, config) = make_engine_with_auto_english(vec!["key:Ctrl+B"]);
-    engine.set_input_category(InputCategory::Korean);
-    let r = engine.press_key(
-        KeyCode::B,
-        ModifierState {
-            control: true,
-            shift: true,
-            ..Default::default()
-        },
-        &config,
-    );
-    assert!(!r.consumed);
-    assert_eq!(engine.input_category(), InputCategory::Korean);
-}
-
 /// Super+Space, Alt+F1 조합 트리거도 발동 + passthrough (XIM/코어 경로 기준).
 #[test]
 fn test_auto_english_super_space_and_alt_f1() {

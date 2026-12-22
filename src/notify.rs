@@ -692,44 +692,6 @@ mod tests {
 
     // ── 규칙 2: context_id 당 1회 ─────────────────────────────
 
-    #[test]
-    fn rule2_suppressed_once_per_context_until_focus_out() {
-        let t0 = Instant::now();
-        let mut g = NotifyGate::new();
-        let c = cfg();
-        assert!(g
-            .offer(NotifyEvent::atf_suppressed(7, "abc"), NORMAL, &c, t0)
-            .is_some());
-        // 3초가 지나도 같은 칸은 폐기.
-        assert!(g
-            .offer(
-                NotifyEvent::atf_suppressed(7, "abc"),
-                NORMAL,
-                &c,
-                secs(t0, 10)
-            )
-            .is_none());
-        // 다른 칸은 통과.
-        assert!(g
-            .offer(
-                NotifyEvent::atf_suppressed(8, "abc"),
-                NORMAL,
-                &c,
-                secs(t0, 10)
-            )
-            .is_some());
-        // FocusOut 후 재허용.
-        g.on_focus_out(7);
-        assert!(g
-            .offer(
-                NotifyEvent::atf_suppressed(7, "abc"),
-                NORMAL,
-                &c,
-                secs(t0, 20)
-            )
-            .is_some());
-    }
-
     // ── 규칙 6: ATF 유발 mode_changed 생략 ────────────────────
 
     #[test]

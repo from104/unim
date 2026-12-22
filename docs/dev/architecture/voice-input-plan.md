@@ -61,7 +61,7 @@ async fn commit_external_text(&self, text: &str, source: &str) -> zbus::fdo::Res
 1. **비밀번호 게이트**: 대상 컨텍스트의 `ContentPurpose::should_block_hangul()` (Password·Pin, `src/config.rs:356`)이 참이면 커밋을 거부하고 `false`를 반환한다. 음성 결과가 비밀번호 칸에 들어가면 안 된다.
 2. **preedit 정리**: 조합 중인 글자가 있으면 먼저 확정(flush)하거나 비운 뒤 커밋한다. `engine_worker.rs` 의 기존 커밋 경로(~1124행)를 참고해서 순서가 꼬이지 않게 한다.
 3. emoji MRU 갱신 같은 이모지 전용 부수효과는 공통 헬퍼에서 뺀다.
-4. `unim-dbus/src/client.rs` 의 클라이언트 트레잇에도 같은 메서드를 추가한다. `tests/unim-test-dbus` 에 테스트를 넣는다:
+4. `unim-dbus/src/client.rs` 의 클라이언트 트레잇에도 같은 메서드를 추가한다. `unim-dbus/tests/p2p/` 에 테스트를 넣는다:
    - 컨텍스트 없음 → false
    - Password 컨텍스트 → false
    - Normal 컨텍스트 → CommitText 시그널 1회

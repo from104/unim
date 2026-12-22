@@ -255,6 +255,19 @@ mod tests {
     }
 
     #[test]
+    fn test_ibus_attr_list_wire_signature() {
+        // IBusAttrList = (sa{sv}av)
+        assert_eq!(sig_of(&empty_attr_list()), "(sa{sv}av)");
+    }
+
+    #[test]
+    fn test_ibus_attribute_wire_signature() {
+        // IBusAttribute = (sa{sv}uuuu)
+        let attr = serialize_ibus_attribute(IBusAttrType::Underline, 1, 0, 3);
+        assert_eq!(sig_of(&attr), "(sa{sv}uuuu)");
+    }
+
+    #[test]
     fn test_serialize_preedit_text_empty() {
         let value = serialize_preedit_text("");
         let fields = as_struct_fields(&value);

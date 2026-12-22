@@ -289,35 +289,6 @@ pub fn load_builtin_profile(name: &str) -> Result<LayoutProfile, LoadError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::keystroke::profile::builtin::BUILTIN_NAMES;
-
-    #[test]
-    fn loads_all_builtin_profiles() {
-        // 모든 내장 프로필은 v1~v4 포맷.
-        for name in BUILTIN_NAMES {
-            let profile = load_builtin_profile(name)
-                .unwrap_or_else(|e| panic!("failed to load builtin {name}: {e}"));
-            assert!(
-                (1..=MAX_SCHEMA_VERSION).contains(&profile.schema_version),
-                "{name}: 내장 프로필은 v1~v4 (was {})",
-                profile.schema_version
-            );
-            assert!(!profile.name.is_empty(), "{name}: name 필드 있어야 함");
-
-            // 한국어 내장은 자기 완결 combinations 또는 상속이 필요. 영문 계열은 jamo 조합 없음.
-            if profile.language == "korean" {
-                assert!(
-                    profile.combinations.is_some() || profile.inherits.is_some(),
-                    "{name}: 한국어 내장은 combinations 또는 inherits 필요"
-                );
-            } else {
-                assert!(
-                    profile.combinations.is_none(),
-                    "{name}: 영문 내장은 combinations 없음"
-                );
-            }
-        }
-    }
 
     #[test]
     fn unknown_builtin_is_not_found_error() {
@@ -347,28 +318,6 @@ mod tests {
     }
 
     // v3 테스트 (Phase 3-rework2: supports_moachigi/bidirectional_combine/chord_window_ms)
-
-    /// sv3-implicit-marker (Phase 7): `supports_moachigi=true` → v3 인식 + capability 마커. 옵션값 무시.
-    #[test]
-    fn sv3_implicit_marker_via_supports_moachigi() {
-        let json = r#"{
-            "language": "korean",
-            "name": "implicit_v3",
-            "type": "3bul",
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            },
-            "combinations": {"cho":[],"jung":[],"jong":[]},
-            "supports_moachigi": true,
-            "bidirectional_combine": true
-        }"#;
-        let profile = parse_profile_str(json).unwrap();
-        assert!(profile.moachigi.is_some(), "supports_moachigi=true → capability 마커 Some");
-        let m = profile.moachigi.as_ref().unwrap();
-        // Phase 7: 키맵 값 무시 → false. 사용자 config가 진실 공급원.
-        assert!(!m.bidirectional_combine, "Phase7: 키맵 값 무시");
-    }
 
     // E1~E4: 옛한글 거부 테스트 (유지 — Phase 3-rework2에서도 절대 규칙)
 

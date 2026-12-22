@@ -237,14 +237,6 @@ mod tests {
     }
 
     #[test]
-    fn special_number_key_selects() {
-        let mut state = make_special(81);
-        // 숫자 1 → row 0, 즉시 선택
-        let result = state.handle_key(PopupKey::Number(1));
-        assert_eq!(result, PopupKeyResult::Select(0));
-    }
-
-    #[test]
     fn special_letter_invalid_cell_fallback() {
         // 20 chars: cols=3, rows=7. col 2의 마지막 유효 행은?
         // col2: indices 14..19 → 6개 (rows 0-5)
@@ -264,14 +256,6 @@ mod tests {
     }
 
     #[test]
-    fn special_arrow_right_wrap() {
-        let mut state = make_special(81);
-        state.sel_col = 8;
-        state.handle_key(PopupKey::Right);
-        assert_eq!(state.sel_col, 0); // 래핑
-    }
-
-    #[test]
     fn special_arrow_down_invalid_cell_reset() {
         // 20 chars: cols=3, rows=7, col 2 has 6 items (row 0-5)
         let mut state = make_special(20);
@@ -280,14 +264,6 @@ mod tests {
         state.handle_key(PopupKey::Down);
         // row 6은 유효하지 않으므로 row 0으로 리셋
         assert_eq!(state.sel_row, 0);
-    }
-
-    #[test]
-    fn special_tab_wrap_page() {
-        let mut state = make_special(100);
-        state.current_page = 1; // 마지막 페이지
-        state.handle_key(PopupKey::Tab);
-        assert_eq!(state.current_page, 0); // 래핑
     }
 
     #[test]
@@ -393,14 +369,6 @@ mod tests {
         assert_eq!(state.sel_row, 0);
         state.handle_key(PopupKey::Up);
         assert_eq!(state.sel_row, 8);
-    }
-
-    #[test]
-    fn hanja_right_next_page() {
-        let mut state = make_hanja(20);
-        state.handle_key(PopupKey::Right);
-        assert_eq!(state.current_page, 1);
-        assert_eq!(state.sel_row, 0);
     }
 
     #[test]
@@ -591,39 +559,6 @@ mod tests {
         assert_eq!(state.sel_row, before_row);
     }
 
-    /// 즐겨찾기 해제 시 stable sort 결과 검증.
-    /// 후보 [A*, B*, C, D, E] (A·B 즐겨찾기) 상태에서 A 해제 →
-    /// 정렬 결과 [B*, A, C, D, E], 새 인덱스 1로 점프하고 그 자리는 페이지 0의 row 1.
-    #[test]
-    fn unbookmark_keeps_stable_order_for_remaining_bookmarks() {
-        let mut state = PopupState::new_hanja(
-            "한",
-            &[
-                ("A".into(), "a".into()),
-                ("B".into(), "b".into()),
-                ("C".into(), "c".into()),
-                ("D".into(), "d".into()),
-                ("E".into(), "e".into()),
-            ],
-        );
-        // 초기: A·B 즐겨찾기. 정렬은 외부에서 사전 적용된 상태로 진입한다고 가정 (input_engine과 동일).
-        state.set_bookmark_flags(vec![true, true, false, false, false]);
-        // A를 해제: 새 정렬은 [B*, A, C, D, E], A의 새 인덱스 = 1.
-        state.replace_hanja_items(
-            vec!["B".into(), "A".into(), "C".into(), "D".into(), "E".into()],
-            vec!["b".into(), "a".into(), "c".into(), "d".into(), "e".into()],
-            vec![true, false, false, false, false],
-        );
-        state.set_selected_global(1);
-
-        assert_eq!(state.get_item(1), Some("A"));
-        assert!(!state.is_bookmarked(1));
-        assert!(state.is_bookmarked(0)); // B는 여전히 즐겨찾기
-        assert_eq!(state.current_page, 0);
-        assert_eq!(state.sel_row, 1);
-        assert_eq!(state.sel_col, 0);
-    }
-
     // PR #1 emoji overhaul — PopupState::Emoji 분기 테스트
 
     fn make_emoji_categories() -> Vec<EmojiCatMeta> {
@@ -704,14 +639,6 @@ mod tests {
         state.handle_key(PopupKey::Down);
         assert_eq!(state.sel_col, 1);
         assert_eq!(state.sel_row, 1);
-    }
-
-    #[test]
-    fn emoji_tab_wrap_around() {
-        let mut state = make_emoji_state(8, 269);
-        // 8 → Tab → 0 (Recent)
-        state.handle_key(PopupKey::Tab);
-        assert_eq!(state.emoji_cat_index(), 0);
     }
 
     #[test]

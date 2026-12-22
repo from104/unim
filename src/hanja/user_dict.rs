@@ -829,6 +829,25 @@ mod tests {
     }
 
     #[test]
+    fn newer_version_load_and_save_refused() {
+        let p = unique_temp_path("newer");
+        let body = r#"{"version":2,"entries":[{"hangul":"서","hanja":"徐","future_field":"x"}]}"#;
+        fs::write(&p, body).unwrap();
+        assert!(matches!(
+            HanjaUserDict::load(&p),
+            Err(LoadError::NewerVersion(2))
+        ));
+        // 엔진용 최선 읽기는 가능
+        let d = HanjaUserDict::load_lenient(&p).unwrap();
+        assert_eq!(d.version, 2);
+        assert_eq!(d.entries.len(), 1);
+        // 저장은 거부, 파일 그대로
+        assert!(d.save(&p).is_err());
+        assert_eq!(fs::read_to_string(&p).unwrap(), body);
+        let _ = fs::remove_file(&p);
+    }
+
+    #[test]
     fn invalid_entries_preserved_through_save() {
         let p = unique_temp_path("invalid");
         let body = r#"{"version":1,"entries":[{"hangul":"서기현","hanja":"徐基鉉","added_at":7},{"hangul":"다온","hanja":"多온","added_at":8},{"hangul":"ㄱ","hanja":"徐"}]}"#;
@@ -969,6 +988,15 @@ mod tests {
 
         d.save(&p).unwrap();
         assert!(c.refresh().contains("서"), "고치면 복구");
+        let _ = fs::remove_file(&p);
+    }
+
+    #[test]
+    fn cache_newer_version_read_best_effort() {
+        let p = unique_temp_path("cache-v2");
+        fs::write(&p, r#"{"version":2,"entries":[{"hangul":"서","hanja":"徐"}]}"#).unwrap();
+        let mut c = UserLayerCache::new(Some(p.clone()));
+        assert!(c.refresh().contains("서"));
         let _ = fs::remove_file(&p);
     }
 

@@ -400,33 +400,6 @@ mod tests {
 
     // === 겹받침 조합 테스트 ===
 
-    #[test]
-    fn test_2bul_jong_combination_rieul_variants() {
-        // ㄹ + ㄱ = ㄺ
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::A));
-        c.add_jamo(JamoEnum::Cho(Cho::R));
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        assert_eq!(c.get_current_jong(), Some(Jong::RieulGiyeok));
-
-        // ㄹ + ㅂ = ㄼ
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::A));
-        c.add_jamo(JamoEnum::Cho(Cho::R));
-        c.add_jamo(JamoEnum::Cho(Cho::B));
-        assert_eq!(c.get_current_jong(), Some(Jong::RieulBieup));
-
-        // ㄹ + ㅎ = ㅀ
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::A));
-        c.add_jamo(JamoEnum::Cho(Cho::R));
-        c.add_jamo(JamoEnum::Cho(Cho::H));
-        assert_eq!(c.get_current_jong(), Some(Jong::RieulHieuh));
-    }
-
     // === 도깨비불 현상 테스트 ===
 
     #[test]

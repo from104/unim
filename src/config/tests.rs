@@ -2,6 +2,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use unim_asr::{Punctuation, VoiceBackend, VoiceEngine, VoiceLanguage, VoiceModel, VoiceModelOptions};
+use super::auto_typefix::{
+    AUTO_TYPEFIX_ENG_MIN_LENGTH_MAX, AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN, AUTO_TYPEFIX_KOR_THRESHOLD_MAX,
+    AUTO_TYPEFIX_KOR_THRESHOLD_MIN, AUTO_TYPEFIX_TIME_WINDOW_MAX, AUTO_TYPEFIX_TIME_WINDOW_MIN,
+};
+use super::notify::{NOTIFY_DURATION_MAX, NOTIFY_DURATION_MIN};
 use super::{Config, ConfigError, ConfigLoadStatus};
 use super::auto_typefix::{AtfSuppress, AutoTypeFixConfig};
 use super::korean::KoreanConfig;
@@ -680,6 +685,35 @@ fn test_auto_typefix_defaults() {
     assert_eq!(c.observation_timeout_secs, 10);
 }
 
+#[test]
+fn test_auto_typefix_clamp() {
+    let mut c = AutoTypeFixConfig {
+        kor_syllable_threshold: 10,
+        eng_word_min_length: 1,
+        forward_time_window_ms: 100,
+        reverse_time_window_ms: 100,
+        ..Default::default()
+    };
+    c.clamp_ranges();
+    assert_eq!(c.kor_syllable_threshold, AUTO_TYPEFIX_KOR_THRESHOLD_MAX);
+    assert_eq!(c.eng_word_min_length, AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN);
+    assert_eq!(c.forward_time_window_ms, AUTO_TYPEFIX_TIME_WINDOW_MIN);
+    assert_eq!(c.reverse_time_window_ms, AUTO_TYPEFIX_TIME_WINDOW_MIN);
+
+    let mut c2 = AutoTypeFixConfig {
+        kor_syllable_threshold: 0,
+        eng_word_min_length: 99,
+        forward_time_window_ms: 99999,
+        reverse_time_window_ms: 99999,
+        ..Default::default()
+    };
+    c2.clamp_ranges();
+    assert_eq!(c2.kor_syllable_threshold, AUTO_TYPEFIX_KOR_THRESHOLD_MIN);
+    assert_eq!(c2.eng_word_min_length, AUTO_TYPEFIX_ENG_MIN_LENGTH_MAX);
+    assert_eq!(c2.forward_time_window_ms, AUTO_TYPEFIX_TIME_WINDOW_MAX);
+    assert_eq!(c2.reverse_time_window_ms, AUTO_TYPEFIX_TIME_WINDOW_MAX);
+}
+
 /// 0.5.x 의 config.yaml 만 있는 상태에서 처음 읽어도 옛 키 값이 config.json 까지 살아남는다.
 #[test]
 fn atf_legacy_keys_survive_yaml_to_json_migration() {
@@ -742,6 +776,23 @@ fn notify_legacy_and_partial_yaml_use_defaults() {
     assert!(cfg.engine.notify.enabled);
     assert_eq!(cfg.engine.notify.duration_ms, 2000);
     assert_eq!(cfg.engine.notify.events, default_notify_events());
+}
+
+/// `duration_ms` 는 500~5000 으로 clamp.
+#[test]
+fn notify_clamp_duration() {
+    let mut n = NotifyConfig {
+        duration_ms: 10,
+        ..NotifyConfig::default()
+    };
+    n.clamp_ranges();
+    assert_eq!(n.duration_ms, NOTIFY_DURATION_MIN);
+    n.duration_ms = 99_999;
+    n.clamp_ranges();
+    assert_eq!(n.duration_ms, NOTIFY_DURATION_MAX);
+    n.duration_ms = 2500;
+    n.clamp_ranges();
+    assert_eq!(n.duration_ms, 2500);
 }
 
 /// `set_event` 는 멱등이고 다른 원소(미지 원소 포함)를 보존한다.

@@ -24,4 +24,10 @@ mod selection_style_tests {
     fn syllable_standard_doc_uses_end_caret() {
         assert!(f(false, false, true)); // 메모장·WPF syllable
     }
+
+    #[test]
+    fn cuas_keeps_full_range() {
+        assert!(!f(false, true, true)); // 학습 CUAS 창은 doc 이 표준이어도 전체 range
+        assert!(!f(false, true, false));
+    }
 }

@@ -19,7 +19,7 @@
     {"key": "1", "expect": {"committed": "大韓民國 ", "preedit": "", "rendered": "大韓民國 "}}
    ]},
   {"name": "word-popup-no-expand", "layout": "ko_2bulstd", "korean": true, "field": "core.plain", "only_apps": ["gtk3"],
-   "desc": "한자 단어 팝업은 1×9 목록 고정 — 팝업이 열린 채 `.`(Period)를 눌러도 팝업이 닫히거나 `.` 가 입력되지 않고 후보 확정이 그대로 된다 (POPUP_SPEC v3.5 §3.7 규칙 12). 9×9 확장 없음의 렌더 판정은 L2(unim-test-dbus 2b)",
+   "desc": "한자 단어 팝업은 1×9 목록 고정 — 팝업이 열린 채 `.`(Period)를 눌러도 팝업이 닫히거나 `.` 가 입력되지 않고 후보 확정이 그대로 된다 (POPUP_SPEC v3.5 §3.7 규칙 12). 9×9 확장 없음은 팝업 단위시험이 본다",
    "steps": [
     {"keys": ["e", "o", "g", "k", "s", "a", "l", "s", "r", "n", "r"], "expect": {"committed": "대한민", "preedit": "국"}},
     {"key": "F9"},

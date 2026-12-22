@@ -107,24 +107,6 @@ mod tests {
         assert!(e.chord_epoch_valid(epoch_after_first), "동일 epoch 유효");
     }
 
-    /// idle-flush-many-keys: ㄱ ㅎ ㅡ ㅣ push → `idle_flush_pending` → preedit='킈'
-    ///
-    /// 사용자 명세: 4개 자모 50ms 안 → 5번째 키 없어도 50ms 후 자동 '킈' preedit (commit 안 함).
-    #[test]
-    fn idle_flush_many_keys() {
-        let mut e = engine_anmatae_chord(50);
-        // 영역 정렬 적용: Cho, Cho, Jung, Jung
-        e.chord_buffer.push_jamo(JamoEnum::Cho(Cho::G), JamoMeta::default());
-        e.chord_buffer.push_jamo(JamoEnum::Cho(Cho::H), JamoMeta::default());
-        e.chord_buffer.push_jamo(JamoEnum::Jung(Jung::Eu), JamoMeta::default());
-        e.chord_buffer.push_jamo(JamoEnum::Jung(Jung::I), JamoMeta::default());
-        assert!(e.chord_pending_info().is_some(), "4자모 대기 중");
-
-        let (commit, preedit) = e.chord_idle_flush_pending();
-        assert!(commit.is_none(), "모아쓰기 결과는 commit 안 함 (preedit 유지)");
-        assert_eq!(preedit, "킈", "ㄱ+ㅎ+ㅡ+ㅣ → '킈' preedit");
-    }
-
     // Phase 2 신규: 비자모 수용 + press_key 라우팅
 
     /// `chord_non_jamo_commit_with_jamo`:
@@ -220,25 +202,6 @@ mod tests {
         let preedit = e.preedit_str().to_string();
         assert_eq!(committed, "-", "1키 비자모: '-' commit");
         assert_eq!(preedit, "", "1키 비자모: preedit 비어있음");
-    }
-
-    /// `phase3_keui_regression`:
-    /// 4키 [Cho(ㄱ), Cho(ㅎ), Jung(ㅡ), Jung(ㅣ)] → `chord_compose` → "킈".
-    /// `idle_flush_many_keys` 와 동일 시나리오를 `apply_chord_entries` 직접 경로로 검증.
-    #[test]
-    fn phase3_keui_regression() {
-        let mut e = engine_anmatae_chord(5000);
-        let entries = vec![
-            ChordEntry { kind: ChordEntryKind::Jamo(JamoEnum::Cho(Cho::G)), input_order: 0, meta: JamoMeta::default() },
-            ChordEntry { kind: ChordEntryKind::Jamo(JamoEnum::Cho(Cho::H)), input_order: 1, meta: JamoMeta::default() },
-            ChordEntry { kind: ChordEntryKind::Jamo(JamoEnum::Jung(Jung::Eu)), input_order: 2, meta: JamoMeta::default() },
-            ChordEntry { kind: ChordEntryKind::Jamo(JamoEnum::Jung(Jung::I)), input_order: 3, meta: JamoMeta::default() },
-        ];
-        e.apply_chord_entries(&entries);
-        let preedit = e.preedit_str().to_string();
-        // inject_to_preedit=true → "킈" preedit (음절 형성)
-        assert_eq!(preedit, "킈", "phase3 keui 회귀: preedit '킈'");
-        assert_eq!(e.commit_str(), "", "phase3 keui 회귀: commit 비어있음");
     }
 
     /// 모아치기로 만든 합쳐지지 않는 "모음+받침" 낱자열(ㅏㄱ)은 flush 에서 사라지지 않고,

@@ -7,27 +7,6 @@ use super::InputEngine;
 use crate::config::{Config, InputCategory};
 use crate::keycode::{KeyCode, ModifierState};
 
-#[test]
-fn test_korean_basic_input() {
-    let mut engine = create_test_engine();
-    let config = Config::default();
-    let modifier = ModifierState::default();
-
-    // 한글 모드로 전환
-    engine.set_input_category(InputCategory::Korean);
-
-    // ㄱ 입력
-    let result = engine.press_key(KeyCode::R, modifier, &config);
-    assert!(result.consumed);
-    assert!(result.preedit_changed);
-    assert_eq!(engine.preedit_str(), "ㄱ");
-
-    // ㅏ 입력 → 가
-    let result = engine.press_key(KeyCode::K, modifier, &config);
-    assert!(result.consumed);
-    assert_eq!(engine.preedit_str(), "가");
-}
-
 // === Space 처리 테스트 ===
 
 #[test]

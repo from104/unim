@@ -525,6 +525,41 @@ mod tests {
     }
 
     #[test]
+    fn build_outs_show_text_sets_flag_and_escapes_markup_copy_only() {
+        let mut gate = NotifyGate::new();
+        let c = NotifyConfig {
+            show_text: true,
+            ..cfg()
+        };
+        let ev = NotifyEvent::atf_corrected(Direction::Forward, 1, "a<b", "c&d");
+        let outs = build_notify_outs(
+            &mut gate,
+            vec![ev],
+            ContentPurpose::Normal,
+            &c,
+            Lang::En,
+            Instant::now(),
+        );
+        assert_eq!(outs.len(), 1);
+        assert!(outs[0].text_shown);
+        assert!(
+            outs[0].body.contains("a<b"),
+            "시그널용은 평문: {}",
+            outs[0].body
+        );
+        assert!(
+            outs[0].body_markup.contains("a&lt;b"),
+            "{}",
+            outs[0].body_markup
+        );
+        assert!(
+            outs[0].body_markup.contains("c&amp;d"),
+            "{}",
+            outs[0].body_markup
+        );
+    }
+
+    #[test]
     fn test_out_has_fixed_text_and_kind() {
         let o = NotifyOut::test(&cfg(), Lang::Ko);
         assert_eq!(o.kind, "test");

@@ -419,7 +419,7 @@ if let Some(text) = self.select_hanja(abs_index) {
 ### Stage 3 (U11 완료 후)
 
 **U13 L2·L3** — 쉬움
-- 파일: `tests/unim-test-dbus/src/main.rs`, `tests/harness/scenarios/hanja_word.json`(신규), (선택) `tests/harness/harness.py`
+- 파일: `unim-dbus/tests/p2p/`(처음에는 `tests/unim-test-dbus`, 0.5.2 에서 통합), `tests/harness/scenarios/hanja_word.json`(신규), (선택) `tests/harness/harness.py`
 - 선행: U11, U3(L3 케이스 3)
 - 지침: §6.2 L2 4케이스(`test_hanja_popup:169` 옆, evdev `18 24 34 37 31 30 38 31 19 49 19`, `Layout::Dubeolsik` 분기·세벌식은 스킵 표기, `auto_typefix_apply` 스트림 `unim-dbus/src/client.rs:259`, `set_surrounding_text` `:173`). §6.3 L3 3시나리오(`harness.py:498-514` `key/keys` 어휘, `expect` 3키 `:353-356`). GTK4 앱 필드는 `harness.py:35-86` 앱 표에서 지정, 없으면 케이스 2 생략. `commit_unit`/서식 자동 적용은 **선택** — 채택 시 `harness.py` 에 `set_config_field(path, value)` 헬퍼(`GetConfigYaml` → 키 패치 → `SetConfigYaml`, 시나리오 종료 시 원본 YAML 복원)를 **필수**로 추가한다. `:398-409` layout 패턴(`get_config`/`set_config` = 레거시 `GetConfig`/`SetConfig` 키 API)은 복제 금지 — `service.rs:719-733/812-891` 레거시 match 에 `commit_unit`·`hanja_output_format` 암이 없어 unknown key 로 조용히 실패한다. L2 에 (5) 팝업 중 `SetContentType(Password)` → HidePopup, (6) ATF 순방향 시드 추가(스펙 §6.2).
 - 검증: `make test-dbus`(타깃명 Makefile 확인) 그린; L3 러너로 3케이스.
@@ -452,7 +452,7 @@ if let Some(text) = self.select_hanja(abs_index) {
 |---|---|---|---|
 | L1 | `src/input_engine/tests_hanja_word.rs` | 스펙 §6.1 표(≈31): 대상① 7(호스트 플래그 false → "국"·commit "國" 바이트 동일, chord 한자키 확정 음절 흡수 → "대한민국"·committed 3 포함), 검증 6(`surrounding_includes_preedit` false/true 대비, cursor 초과 실패 포함), 버퍼 4, 오프셋 거부 2(`("가나",5,3)` 무패닉·`("대한민국",0,12)` 선택 없음), 리셋 조건 파라미터화 1(≈15 지점), 단어 모드 3, 대상② 7, 서식 4, 즐겨찾기 1, 비밀번호 4(진입 시 surrounding 잔류 제거 포함) + 회귀 전량 | `cargo test -p unim`, `cargo test --workspace` |
 | L1 config | `src/config.rs` 테스트 | 필드 없는 YAML → `Hanja`; `HanjaHangul` 파싱(Compat 경유) | 동상 |
-| L2 | `tests/unim-test-dbus/src/main.rs` | 단어 교체 시그널 `(3,"大韓民國","")`; 선택 → `CommitText`; 불일치 → 이모지 미발행; (선택) 서식 `SetConfigYaml` | `make test-dbus` |
+| L2 | `unim-dbus/tests/p2p/` | 단어 교체 시그널 `(3,"大韓民國","")`; 선택 → `CommitText`; 불일치 → 이모지 미발행; (선택) 서식 `SetConfigYaml` | `cargo test -p unim-dbus --test p2p` |
 | L3 | `tests/harness/scenarios/hanja_word.json` | `hanja-word-syllable`(2bul) / `hanja-word-selection`(GTK4 필드) / `selection-kept-on-consumed-key`(래퍼 게이트 회귀) | L3 러너(Xvfb). Wayland 네이티브 앱은 스킵(harness.py:388-390) |
 | Windows | — | `make check-windows`, popup-win gnu check. VM: 확정 2지점·CUAS synth·오버레이·`insert_text` 치환·OnSetFocus·렌더러 폭 | cross-compile 만 |
 | 수동 | — | GTK4 gedit(X11) 선택→F9→Esc 유지; kate; xterm 마우스 확정 잔상; sway/labwc `한자(漢字)` 형식 문서 무결; GNOME gnome-text-editor 선택 변환 | — |

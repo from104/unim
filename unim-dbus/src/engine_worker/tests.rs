@@ -8,6 +8,7 @@ use unim::input_engine::InputEngine;
 use unim::keycode::{KeyCode, ModifierState, UNIM_KEY_REPEAT_MASK, UNIM_REPEAT_AWARE_MASK};
 use unim::notify::{Lang, NotifyEvent, NotifyGate};
 use unim::typefix_blacklist::Direction;
+use super::rebuild::korean_context_fingerprint;
 use super::{client_tag_from_frontend, client_tag_from_window_id, drain_commit, external_commit_blocked, new_daemon_engine, reset_engine_and_capture_commit};
 use super::atf_undo::{RecentCorrection, atf_active_for_field, effective_reverse_delete, find_retrigger_layouts, observe_rollback_event, undo_delete_chars};
 use super::clock::mono_ms;
@@ -72,6 +73,70 @@ fn drain_commit_after_reload_flush_emits_and_clears() {
     // 그리고 비워진다 — 두 번 배출되면 글자가 중복 입력된다.
     assert_eq!(engine.commit_str(), "");
     assert_eq!(drain_commit(&mut engine), None);
+}
+
+/// 한국어 컨텍스트와 무관한 설정 변경은 지문을 바꾸지 않는다
+/// (= 리로드가 조합을 끊지 않는다).
+#[test]
+fn fingerprint_ignores_unrelated_config_changes() {
+    let base = Config::default();
+    let fp = korean_context_fingerprint(&base);
+
+    let mut c = base.clone();
+    c.engine.auto_typefix.enabled = !c.engine.auto_typefix.enabled;
+    c.engine.toggle_keys = vec!["Hangul".to_string()];
+    c.engine.mode_sharing = unim::config::ModeSharingMode::PerApp;
+    // GUI 전용 캐시 — 데몬은 읽지 않는다.
+    c.engine
+        .korean
+        .layout_rule_sets
+        .insert("ko_2bulstd".to_string(), vec!["x".to_string()]);
+    assert_eq!(korean_context_fingerprint(&c), fp);
+}
+
+/// 한국어 컨텍스트를 실제로 바꾸는 필드는 전부 지문을 바꾼다.
+#[test]
+fn fingerprint_tracks_korean_context_fields() {
+    let base = Config::default();
+    let fp = korean_context_fingerprint(&base);
+
+    let mut layout = base.clone();
+    layout.engine.korean.layout = "ko_3bul390".to_string();
+    assert_ne!(korean_context_fingerprint(&layout), fp, "자판");
+
+    let mut rules = base.clone();
+    rules.engine.korean.active_rule_sets = Some(vec![]);
+    assert_ne!(korean_context_fingerprint(&rules), fp, "active_rule_sets");
+
+    let mut bidir = base.clone();
+    bidir.engine.korean.bidirectional_combine = Some(true);
+    assert_ne!(korean_context_fingerprint(&bidir), fp, "모아치기");
+
+    let mut chord = base.clone();
+    chord.engine.korean.chord_window_ms = Some(60);
+    assert_ne!(korean_context_fingerprint(&chord), fp, "chord_window_ms");
+
+    let mut unit = base.clone();
+    unit.engine.korean.commit_unit = CommitUnit::Word;
+    assert_ne!(korean_context_fingerprint(&unit), fp, "commit_unit");
+
+    let mut apps = base.clone();
+    apps.engine.korean.word_mode_apps = vec!["gedit".to_string()];
+    assert_ne!(korean_context_fingerprint(&apps), fp, "word_mode_apps");
+
+    let mut pull = base.clone();
+    pull.engine.korean.vowel_pull.stretch_cancel = false;
+    assert_ne!(korean_context_fingerprint(&pull), fp, "vowel_pull.stretch_cancel");
+
+    let mut unpack = base.clone();
+    unpack.engine.korean.unpack_lone_double = unim::config::UnpackLoneDouble::On;
+    assert_ne!(korean_context_fingerprint(&unpack), fp, "unpack_lone_double");
+    unpack.engine.korean.unpack_lone_double = unim::config::UnpackLoneDouble::Off;
+    assert_ne!(korean_context_fingerprint(&unpack), fp, "unpack_lone_double off");
+
+    let mut eng = base.clone();
+    eng.engine.english.layout = "dvorak".to_string();
+    assert_ne!(korean_context_fingerprint(&eng), fp, "영어 자판");
 }
 
 // === korean_context_fingerprint: 재구성 필요 판정 ===
@@ -429,6 +494,33 @@ fn reset_engine_keeps_password_purpose_and_saved_mode() {
             assert_eq!(e.input_category(), InputCategory::Korean);
         }
     }
+}
+
+/// `IBus` 호환 컨텍스트는 교체 채널(`auto_typefix`)을 소비하지 않으므로 능력을 끈다 —
+/// target 은 preedit("국")만, 교체 페이로드 없음(단음절 commit 으로 확정).
+#[test]
+fn ibus_context_engine_disables_hanja_word_replacement() {
+    let config = Config::default();
+    let m = ModifierState::default();
+    let mut e = new_daemon_engine(&config, "ibus-firefox-3");
+    e.set_input_category(unim::config::InputCategory::Korean);
+    for k in DAEHANMINGUK {
+        e.press_key(k, m, &config);
+    }
+    assert_eq!(drain_commit(&mut e).as_deref(), Some("대한민"));
+    e.press_key(KeyCode::F9, m, &config);
+    assert!(e.is_hanja_mode());
+    assert_eq!(e.get_hanja_target(), "국");
+    assert!(e.take_hanja_replacement().is_none());
+    // 재생성 경로(FocusOut/Reset)도 같은 판정을 따른다.
+    let _ = reset_engine_and_capture_commit(&mut e, &config, false, false, "ibus-ctx-3");
+    e.set_input_category(unim::config::InputCategory::Korean);
+    for k in DAEHANMINGUK {
+        e.press_key(k, m, &config);
+    }
+    let _ = drain_commit(&mut e);
+    e.press_key(KeyCode::F9, m, &config);
+    assert_eq!(e.get_hanja_target(), "국");
 }
 
 /// 팝업 중 비밀번호 목적 도착 → 팝업을 재커밋 없이 닫고 true(서비스가 `HidePopup` 발행).

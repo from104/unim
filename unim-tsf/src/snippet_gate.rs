@@ -234,6 +234,16 @@ mod tests {
     }
 
     #[test]
+    fn plan_adds_preedit_in_doc() {
+        let p = plan_replace(&rep("ab..", "내용"), "").unwrap();
+        assert_eq!(p.expected, "ab..");
+        // 조합 글("소")이 문서에 있었으면 함께 지운다.
+        let p = plan_replace(&rep("a", "내용"), "소").unwrap();
+        assert_eq!(p.expected, "a소");
+        assert_eq!(p.insert, "내용");
+    }
+
+    #[test]
     fn plan_rejects_non_bmp_and_oversize() {
         assert_eq!(plan_replace(&rep("a😀..", "x"), "").unwrap_err(), "non_bmp");
         // 넣을 글에 비-BMP 는 상관없다.

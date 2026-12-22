@@ -434,7 +434,7 @@ impl InputEngine {
         }
     }
 
-    /// [`Self::compute_chord_window_ms`] 의 레지스트리 주입 판.
+    /// 레지스트리를 주입받아 chord 윈도우(ms)를 계산한다.
     pub(crate) fn compute_chord_window_ms_with(
         registry: &crate::keystroke::profile::ProfileRegistry,
         config: &Config,
