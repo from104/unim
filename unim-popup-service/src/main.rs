@@ -114,11 +114,14 @@ fn main() {
                     Ok(_) => unim_log!("INDICATOR", "[Popup] /org/atit/unim/popup 등록됨"),
                     Err(e) => unim_log!("INDICATOR", "[Popup] object 등록 실패: {}", e),
                 }
+                // zbus 5 의 기본 플래그는 이름을 내주는 `AllowReplacement` 를 포함한다. 나중에 뜬 프로세스가 이름을
+                // 빼앗지 못하게 뺀다.
+                let flags = zbus::fdo::RequestNameFlags::ReplaceExisting | zbus::fdo::RequestNameFlags::DoNotQueue;
                 match conn
-                    .request_name("org.atit.unim.PopupService")
+                    .request_name_with_flags("org.atit.unim.PopupService", flags)
                     .await
                 {
-                    Ok(()) => unim_log!("INDICATOR", "[Popup] bus name org.atit.unim.PopupService 획득"),
+                    Ok(_) => unim_log!("INDICATOR", "[Popup] bus name org.atit.unim.PopupService 획득"),
                     Err(e) => unim_log!("INDICATOR", "[Popup] bus name 획득 실패: {}", e),
                 }
 

@@ -21,7 +21,7 @@ pub fn detect_locale() -> &'static str {
 
 #[cfg(windows)]
 fn windows_ui_is_korean() -> bool {
-    extern "system" {
+    unsafe extern "system" {
         fn GetUserDefaultUILanguage() -> u16;
     }
     // SAFETY: 인자 없는 조회 전용 Win32 API.

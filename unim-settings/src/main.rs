@@ -52,6 +52,7 @@ use presets::{push_preset_state, wire_accessibility_preset};
 use atf_page::{bl_commit, push_atf_to_ui, refresh_blacklist, refresh_userdict, ud_commit, wire_atf, wire_atf_quarantine, wire_blacklist, wire_userdict};
 use hanja_page::{HanjaPage, HanjaSig, HanjaState, hanja_file_sig, hanja_load_for_write, hanja_refresh, start_hanja_poll, wire_hanja_edit, wire_hanja_form, wire_hanja_quarantine};
 use general_page::{init_app_rule_model, init_compose_options, init_engine_values, init_rule_model, wire_app_rules, wire_auto_save, wire_korean_options, wire_rule_sets};
+#[cfg(target_os = "linux")]
 use backend::linux_korean_font_family;
 pub(crate) use backend::init_slint_backend;
 

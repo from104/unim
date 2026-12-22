@@ -32,11 +32,11 @@ const RATE: u32 = 16_000;
 const CHUNK: usize = 1600;
 /// 이만큼 계속 무음(전부 0)이면 경고 로그 — 음소거·권한·잘못 고른 장치.
 const DEAD_AIR_WARN: Duration = Duration::from_secs(3);
-const E_ACCESSDENIED: i32 = 0x8007_0005_u32 as i32;
+const E_ACCESSDENIED: i32 = 0x8007_0005_u32.cast_signed();
 /// 기본 마이크가 아예 없을 때 `GetDefaultAudioEndpoint` 가 내는 `HRESULT_FROM_WIN32(ERROR_NOT_FOUND)`.
-const E_NOTFOUND: i32 = 0x8007_0490_u32 as i32;
-const AUDCLNT_E_DEVICE_INVALIDATED: i32 = 0x8889_0004_u32 as i32;
-const AUDCLNT_E_DEVICE_IN_USE: i32 = 0x8889_000A_u32 as i32;
+const E_NOTFOUND: i32 = 0x8007_0490_u32.cast_signed();
+const AUDCLNT_E_DEVICE_INVALIDATED: i32 = 0x8889_0004_u32.cast_signed();
+const AUDCLNT_E_DEVICE_IN_USE: i32 = 0x8889_000A_u32.cast_signed();
 
 /// `PKEY_Device_FriendlyName` — {a45c254e-df1c-4efd-8020-67d146a850e0}, 14.
 const PKEY_DEVICE_FRIENDLY_NAME: PROPERTYKEY = PROPERTYKEY {
@@ -68,13 +68,13 @@ fn describe(e: &windows::core::Error, what: &str) -> String {
         E_ACCESSDENIED => PERMISSION_MSG.to_string(),
         AUDCLNT_E_DEVICE_IN_USE => format!("{what}: 다른 프로그램이 마이크를 독점하고 있어요"),
         AUDCLNT_E_DEVICE_INVALIDATED => format!("{what}: 마이크가 빠졌거나 바뀌었어요"),
-        c => format!("{what}: {} (0x{:08X})", e.message().trim(), c as u32),
+        c => format!("{what}: {} (0x{:08X})", e.message().trim(), c.cast_unsigned()),
     }
 }
 
 /// 열기 실패의 종류 — `voice_error.kind`. 허브 막대가 이걸로 안내 글을 고른다.
 fn classify(e: &windows::core::Error) -> &'static str {
-    use crate::wire::voice_wire::error_kind::*;
+    use crate::wire::voice_wire::error_kind::{MIC_BUSY, MIC_MISSING, MIC_OTHER, MIC_PERMISSION};
     match e.code().0 {
         E_ACCESSDENIED => MIC_PERMISSION,
         AUDCLNT_E_DEVICE_IN_USE => MIC_BUSY,
@@ -110,10 +110,10 @@ fn friendly_name(d: &IMMDevice) -> String {
     let Ok(mut pv) = (unsafe { store.GetValue(&PKEY_DEVICE_FRIENDLY_NAME) }) else {
         return String::new();
     };
-    let name = unsafe { PropVariantToStringAlloc(&pv) }
+    let name = unsafe { PropVariantToStringAlloc(&raw const pv) }
         .map(pwstr_to_string)
         .unwrap_or_default();
-    let _ = unsafe { PropVariantClear(&mut pv) };
+    let _ = unsafe { PropVariantClear(&raw mut pv) };
     name
 }
 
@@ -149,7 +149,7 @@ pub fn list_mics() -> Result<Vec<MicInfo>, String> {
         }
         let mut name = friendly_name(&d);
         if name.is_empty() {
-            name = id.clone();
+            name.clone_from(&id);
         }
         let is_default = id == default_id;
         out.push(MicInfo {
@@ -216,7 +216,7 @@ pub fn open(mic: &str, sink: AudioSink) -> Result<Box<dyn Recording>, String> {
     let (mic_s, flag) = (mic.to_string(), stop.clone());
     let thread = std::thread::Builder::new()
         .name("unim-voice-capture".into())
-        .spawn(move || capture_thread(&mic_s, sink, &flag, stop_raw, ready_tx))
+        .spawn(move || capture_thread(&mic_s, &sink, &flag, stop_raw, &ready_tx))
         .map_err(|e| format!("캡처 스레드를 만들지 못함: {e}"))?;
     match ready_rx.recv_timeout(Duration::from_secs(10)) {
         Ok(Ok(label)) => Ok(Box::new(Capture {
@@ -290,7 +290,7 @@ fn open_device(mic: &str) -> Result<Opened, String> {
         | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY
         | AUDCLNT_STREAMFLAGS_EVENTCALLBACK;
     // 버퍼 0.2초(100 ns 단위). 이벤트 구동 공유 모드는 주기 0.
-    unsafe { client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 2_000_000, 0, &fmt, None) }
+    unsafe { client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 2_000_000, 0, &raw const fmt, None) }
         .map_err(|e| open_err(&e, "마이크를 열지 못함"))?;
     let event = unsafe { CreateEventW(None, false, false, PCWSTR::null()) }
         .map_err(|e| open_err(&e, "이벤트를 만들지 못함"))?;
@@ -322,10 +322,10 @@ fn open_device(mic: &str) -> Result<Opened, String> {
 
 fn capture_thread(
     mic: &str,
-    sink: AudioSink,
+    sink: &AudioSink,
     stop: &AtomicBool,
     stop_raw: isize,
-    ready: mpsc::Sender<Result<String, String>>,
+    ready: &mpsc::Sender<Result<String, String>>,
 ) {
     let _com = ComGuard::new();
     let opened = match open_device(mic) {
@@ -344,7 +344,7 @@ fn capture_thread(
     }
     let _ = ready.send(Ok(opened.label.clone()));
     let stop_event = HANDLE(stop_raw as *mut _);
-    let ended_by_stop = pump(&opened, &sink, stop, stop_event);
+    let ended_by_stop = pump(&opened, sink, stop, stop_event);
     unsafe {
         let _ = opened.client.Stop();
         let _ = CloseHandle(opened.event);
@@ -382,7 +382,7 @@ fn pump(o: &Opened, sink: &AudioSink, stop: &AtomicBool, stop_event: HANDLE) -> 
             let mut flags = 0u32;
             if let Err(e) = unsafe {
                 o.capture
-                    .GetBuffer(&mut data, &mut frames, &mut flags, None, None)
+                    .GetBuffer(&raw mut data, &raw mut frames, &raw mut flags, None, None)
             } {
                 return device_error(&e);
             }

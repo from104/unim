@@ -17,6 +17,7 @@ pub mod ibus_portal;
 pub mod ibus_service;
 pub mod ibus_types;
 
+use zbus::fdo::RequestNameFlags;
 use tokio::sync::mpsc;
 use unim::unim_log;
 
@@ -52,9 +53,12 @@ pub async fn start_ibus_compat(
         .at(IBUS_OBJECT_PATH, ibus_handler)
         .await?;
 
-    // IBus 서비스명 등록 (이미 사용 중이면 대기열에 등록)
-    match connection.request_name(IBUS_BUS_NAME).await {
-        Ok(()) => {
+    // IBus 서비스명 등록 (이미 사용 중이면 실패로 끝낸다)
+    // zbus 5 의 기본 플래그는 이름을 내주는 `AllowReplacement` 를 포함한다. 나중에 뜬 프로세스가 이름을
+    // 빼앗지 못하게 뺀다.
+    let name_flags = RequestNameFlags::ReplaceExisting | RequestNameFlags::DoNotQueue;
+    match connection.request_name_with_flags(IBUS_BUS_NAME, name_flags).await {
+        Ok(_) => {
             unim_log!(
                 "DAEMON",
                 "[IBus Compat] '{}' 서비스명 등록 성공",
@@ -82,8 +86,8 @@ pub async fn start_ibus_compat(
         .at(IBUS_OBJECT_PATH, portal_handler)
         .await?;
 
-    match connection.request_name(IBUS_PORTAL_BUS_NAME).await {
-        Ok(()) => {
+    match connection.request_name_with_flags(IBUS_PORTAL_BUS_NAME, name_flags).await {
+        Ok(_) => {
             unim_log!(
                 "DAEMON",
                 "[IBus Compat] '{}' Portal 서비스명 등록 성공",

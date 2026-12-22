@@ -9,6 +9,8 @@ use unim::config::{
     ModeSharingMode, UnpackLoneDouble,
 };
 use super::string_model;
+#[cfg(windows)]
+use super::voice_models_ui;
 use super::atf_page::{pull_atf_from_ui, push_atf_to_ui};
 use super::key_check::split_keys;
 use super::layouts::{is_noshift_layout, load_profile, moachigi_is_enabled, push_moachigi_to_ui, rule_set_items_for};

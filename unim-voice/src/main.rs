@@ -271,7 +271,7 @@ fn print_mics() -> Result<(), String> {
                 u8::from(m.is_default)
             );
         }
-        return Ok(());
+        Ok(())
     }
     #[cfg(not(windows))]
     return Err("--list-mics 는 Windows 전용이다".to_string());
@@ -439,10 +439,13 @@ fn run(cli: &Cli) -> Result<(), String> {
     if cli.list.list_mics {
         return print_mics();
     }
-    if let Some(_combos) = &cli.probe_hotkey {
-        #[cfg(windows)]
-        return hotkey::probe(_combos);
-        #[cfg(not(windows))]
+    #[cfg(windows)]
+    if let Some(combos) = &cli.probe_hotkey {
+        hotkey::probe(combos);
+        return Ok(());
+    }
+    #[cfg(not(windows))]
+    if cli.probe_hotkey.is_some() {
         return Err("--probe-hotkey 는 Windows 전용이다".to_string());
     }
     #[cfg(windows)]

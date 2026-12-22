@@ -94,7 +94,7 @@ mod tests {
             "0.1초 간격 — 350ms 에 3~5조각, 실제 {n}"
         );
         assert!(v.iter().all(|c| c.len() == CHUNK));
-        assert!(v[0].iter().all(|&s| (s - 0.5).abs() < f32::EPSILON));
+        assert!(v[0].iter().all(|&s| s.to_bits() == 0.5_f32.to_bits()));
         assert_eq!(v[1][99], 0.5);
         assert_eq!(v[1][100], 0.0, "wav 끝 뒤는 무음");
         assert!(v[2].iter().all(|&s| s == 0.0));

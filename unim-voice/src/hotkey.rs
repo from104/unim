@@ -8,7 +8,7 @@
 //!
 //! 이미 다른 앱이 쥐고 있으면 `ERROR_HOT_KEY_ALREADY_REGISTERED`(1409) 로 실패한다.
 //! 조합 표기는 엔진의 `InputEngine::parse_atf_hotkey`(Ctrl+Alt+F11 · Super+Shift+A …)를 그대로 쓰고,
-//! KeyCode → VK 는 `KeyCode::from_win32_vk` 를 0..=255 로 거꾸로 찾는다(새 표 없음).
+//! `KeyCode` → VK 는 `KeyCode::from_win32_vk` 를 0..=255 로 거꾸로 찾는다(새 표 없음).
 //! 출력은 조합마다 한 줄: `hotkey\t<조합>\tok` 또는 `hotkey\t<조합>\tfail <win32 오류 코드>`.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -34,7 +34,7 @@ use crate::wire::voice_wire::HotkeyFailure;
 const HOTKEY_ID: i32 = 0x554E; // "UN"
 
 /// 인자가 없을 때 시험하는 후보 (Windows 기본값 Ctrl+Shift+Insert 를 먼저).
-/// `Korean` = 한/영 키(VK_HANGUL) — 기현님 요청으로 Alt+한/영 계열도 시험한다.
+/// `Korean` = 한/영 키(`VK_HANGUL`) — 기현님 요청으로 Alt+한/영 계열도 시험한다.
 const CANDIDATES: [&str; 8] = [
     "Ctrl+Shift+Insert",
     "Alt+Korean",
@@ -85,10 +85,10 @@ fn try_register(combo: &str) -> Result<(), String> {
     }
 }
 
-pub fn probe(combos: &[String]) -> Result<(), String> {
+pub fn probe(combos: &[String]) {
     let owned: Vec<String>;
     let list: &[String] = if combos.is_empty() {
-        owned = CANDIDATES.iter().map(|s| s.to_string()).collect();
+        owned = CANDIDATES.iter().map(ToString::to_string).collect();
         &owned
     } else {
         combos
@@ -100,7 +100,6 @@ pub fn probe(combos: &[String]) -> Result<(), String> {
         }
     }
     println!("hotkey\t(fail 1409 = 다른 프로그램이 이미 사용 중, parse = 표기 오류)");
-    Ok(())
 }
 
 // ───────────────────────── 상주 모드 ─────────────────────────
@@ -129,8 +128,7 @@ fn configured_keys() -> Vec<String> {
     use unim::config::{Config, VoiceConfig};
     Config::default_config_path()
         .and_then(|p| Config::load_from_path(&p).ok())
-        .map(|c| c.engine.voice.toggle_keys)
-        .unwrap_or_else(|| VoiceConfig::default().toggle_keys)
+        .map_or_else(|| VoiceConfig::default().toggle_keys, |c| c.engine.voice.toggle_keys)
 }
 
 fn config_mtime() -> Option<SystemTime> {
@@ -144,12 +142,11 @@ fn register_all(registered: &mut Vec<i32>, keys: &[String]) -> (Vec<String>, Vec
         let _ = unsafe { UnregisterHotKey(None, id) };
     }
     let (mut ok, mut failed) = (Vec::new(), Vec::new());
-    for (i, combo) in keys.iter().enumerate() {
+    for (id, combo) in (ID_BASE..).zip(keys) {
         let combo = combo.trim();
         if combo.is_empty() {
             continue;
         }
-        let id = ID_BASE + i as i32;
         match parse_combo(combo) {
             Err(_) => failed.push(HotkeyFailure {
                 combo: combo.to_string(),
@@ -203,14 +200,14 @@ pub fn spawn(
         .spawn(move || {
             // 메시지 큐를 먼저 만들어 둔다 — 다른 스레드의 PostThreadMessage 가 실패하지 않게.
             let mut msg = MSG::default();
-            let _ = unsafe { PeekMessageW(&mut msg, None, 0, 0, PM_NOREMOVE) };
+            let _ = unsafe { PeekMessageW(&raw mut msg, None, 0, 0, PM_NOREMOVE) };
             let _ = id_tx.send(unsafe { GetCurrentThreadId() });
             let mut registered = Vec::new();
             let mut mtime = config_mtime();
             let (ok, failed) = register_all(&mut registered, &configured_keys());
             on_status(ok, failed);
             unsafe { SetTimer(None, 1, POLL_MS, None) };
-            while unsafe { GetMessageW(&mut msg, None, 0, 0) }.0 > 0 {
+            while unsafe { GetMessageW(&raw mut msg, None, 0, 0) }.0 > 0 {
                 match msg.message {
                     WM_HOTKEY => {
                         let ready = TARGET_READY.load(Ordering::SeqCst);

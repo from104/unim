@@ -7,7 +7,7 @@
 ///
 /// 반환:
 /// - `true` — 데몬 활성. 정상 UI 진입.
-/// - `false` — 세션 버스 연결 실패 또는 NameOwner 없음. 사용자에게 dialog 표시 후 종료.
+/// - `false` — 세션 버스 연결 실패 또는 `NameOwner` 없음. 사용자에게 dialog 표시 후 종료.
 ///
 /// Windows 는 데몬이 없다(TSF DLL 이 앱 안에서 돈다) — 늘 `true`.
 #[cfg(not(target_os = "linux"))]

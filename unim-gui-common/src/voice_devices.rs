@@ -210,7 +210,7 @@ pub fn voice_exe_path() -> Option<std::path::PathBuf> {
         }
         if let Some(dir) = std::env::current_exe()
             .ok()
-            .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+            .and_then(|p| p.parent().map(std::path::Path::to_path_buf))
         {
             cands.push(dir.join("voice").join(exe));
         }
@@ -259,7 +259,7 @@ mod win {
     pub fn voice_install_dir() -> Option<std::path::PathBuf> {
         for view in [RRF_SUBKEY_WOW6464KEY, RRF_SUBKEY_WOW6432KEY] {
             let mut buf = [0u16; 520];
-            let mut size: u32 = (buf.len() * std::mem::size_of::<u16>()) as u32;
+            let mut size: u32 = u32::try_from(std::mem::size_of_val(&buf)).unwrap_or(0);
             // SAFETY: 읽기 전용 조회. 버퍼 크기는 바이트 단위로 정확히 넘긴다.
             let rc = unsafe {
                 RegGetValueW(
@@ -268,8 +268,8 @@ mod win {
                     w!("InstallDir"),
                     RRF_RT_REG_SZ | view,
                     None,
-                    Some(buf.as_mut_ptr() as *mut core::ffi::c_void),
-                    Some(&mut size),
+                    Some(buf.as_mut_ptr().cast()),
+                    Some(&raw mut size),
                 )
             };
             if rc.is_ok() {

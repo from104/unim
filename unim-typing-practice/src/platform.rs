@@ -130,8 +130,7 @@ pub fn config_base_dir() -> PathBuf {
     {
         std::env::var_os("APPDATA")
             .filter(|s| !s.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("."))
+            .map_or_else(|| PathBuf::from("."), PathBuf::from)
     }
     #[cfg(not(windows))]
     {

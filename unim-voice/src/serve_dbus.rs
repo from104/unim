@@ -156,6 +156,9 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
         .block_on(async {
             zbus::connection::Builder::session()?
                 .name(BUS_NAME)?
+                // zbus 5 의 기본 플래그는 이름을 내주는 `AllowReplacement` 를 포함한다. 나중에 뜬 프로세스가 이름을
+                // 빼앗지 못하게 뺀다.
+                .allow_name_replacements(false)
                 .serve_at(OBJECT_PATH, iface)?
                 .build()
                 .await
