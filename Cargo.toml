@@ -1,30 +1,29 @@
 [package]
 name = "unim"
 version.workspace = true
-edition = "2021"
+edition = "2024"
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 authors.workspace = true
 
 [dependencies]
-once_cell = "1.19"
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
-serde_yaml = "0.9"
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+# 0.5.x 의 옛 YAML 사용자 파일을 JSON 으로 한 번 옮길 때만 읽는다(src/legacy_yaml.rs). serde_yaml(보관됨)의 유지 포크.
+serde_norway = "0.9"
 # 상용구 저장 파일(snippets.toml). 워크스페이스가 이미 0.8 을 쓴다.
 toml = "0.8"
-dirs = "5.0"
+dirs.workspace = true
 # 음성 설정 값의 형·모델 카탈로그(config::Voice*, voice_models). 기본 기능만 — 엔진·받기는 unim-voice 가 켠다.
 unim-asr = { path = "unim-asr" }
-chrono = "0.4"
+jiff.workspace = true
 
 [target.'cfg(unix)'.dependencies]
-x11 = "2.18.2"
-libc = "0.2"
+libc.workspace = true
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = [
+windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Security_Authorization",
@@ -36,7 +35,7 @@ name = "unim"
 path = "src/lib.rs"
 
 [workspace.package]
-version = "0.5.1"
+version = "0.5.2"
 # slint 1.19 (settings, keymap studio, typing practice) requires Rust 1.95, and the
 # locked dependencies already need 1.87+. Checked with `cargo +1.95 check --workspace`.
 rust-version = "1.95"
@@ -46,6 +45,7 @@ authors = ["from104 <from104@github.com>"]
 
 [workspace]
 members = [
+    "unim-num",
     "unim-cli",
     "unim-capi",
     "unim-frontends/xim",
@@ -68,19 +68,61 @@ members = [
     "unim-settings",
     "unim-popup-win",
     "unim-windows-common",
-    "tests/common-rs",
-    "tests/unim-test-wayland",
-    "tests/unim-test-dbus",
     # 개발 도구 — 배포 바이너리가 아니다 (install/deb/rpm/MSI 어디에도 담기지 않는다).
     "tools/gen-help",
 ]
-resolver = "2"
-# sherpa-onnx 엔진은 빌드 때 정적 라이브러리를 내려받고 Rust 1.88 을 요구한다 — `--workspace` 명령에서 빼고
+resolver = "3"
+
+# sherpa-onnx 엔진은 빌드 때 정적 라이브러리를 내려받는다 — `--workspace` 명령에서 빼고
 # unim-asr 의 `sherpa` 기능(unim-voice 의 `sherpa` 가 넘긴다)으로만 빌드한다(unim-voice-engines/sherpa-onnx/Cargo.toml).
 exclude = ["unim-voice-engines/sherpa-onnx"]
 
+# ── 공용 의존성 버전 ─────────────────────────────────────────────────────
+# 여러 멤버가 함께 쓰는 외부 크레이트의 버전은 여기 한 곳에서 정한다. 멤버는
+# `이름.workspace = true` 또는 `{ workspace = true, features = [...] }` 로 받는다.
+# features 는 멤버마다 따로 켠다(워크스페이스 쪽은 버전과 default-features 만).
+# default-features = false 인 항목(zbus·ksni·slint·i-slint-backend-winit)은 멤버가
+# 기본 기능을 다시 켤 수 없으므로, 기본 기능이 필요하면 features 에 이름을 적는다.
+# 메이저가 다른 xkbcommon(0.7/0.8)와 멤버마다
+# default-features 가 다른 rustix 는 멤버 쪽에 둔다.
+[workspace.lints.clippy]
+# 깐깐한 묶음(pedantic)을 통째로 켠다. 예외는 이유를 적고 하나씩만 둔다.
+pedantic = { level = "warn", priority = -1 }
+# clippy 0.1.100 은 한글(다바이트) 문서 주석에서 이 규칙을 돌리다 컴파일러가 죽는다
+# (rustc_span 단언 실패, unim-asr 에서 재현). clippy 가 고쳐지면 다시 켠다.
+doc_broken_link = "allow"
+
+[workspace.dependencies]
+unim-num = { path = "unim-num" }
+clap = "4.5.1"
+dirs = "5.0"
+embed-resource = "2"
+env_logger = "0.11"
+futures-util = "0.3"
+gtk4 = { version = "0.11", features = ["v4_10"] }
+i-slint-backend-winit = { version = "=1.19.1", default-features = false }
+jiff = "0.2"
+ksni = { version = "0.3", default-features = false }
+libadwaita = "0.9"
+libc = "0.2"
+log = "0.4"
+rust-i18n = "3"
+serde = "1.0"
+serde_json = "1.0"
+slint = { version = "=1.19.1", default-features = false }
+slint-build = "=1.19.1"
+tokio = "1"
+wayland-client = "0.31"
+wayland-protocols-misc = "0.3"
+windows = "0.62"
+windows-core = "0.62"
+x11 = "2.21"
+# 5.19 부터 tokio·async-io 기능이 함께 켜져도 연결마다 실행 환경을 골라 쓴다. 그 전 판은 tokio 가 켜지면
+# AccessKit(설정 창 접근성)까지 tokio 런타임을 요구해 시작하다 죽는다 — 하한을 내리지 않는다.
+zbus = { version = "5.19", default-features = false }
+
 # ── xim 크레이트 포크 (일시적) ────────────────────────────────────────────
-# xim 0.5.0 은 XIM_PREEDIT_START 를 동기 요청으로 다루지 않는다 — 응답
+# xim 0.6.0 은 XIM_PREEDIT_START 를 동기 요청으로 다루지 않는다 — 응답
 # (XIM_PREEDIT_START_REPLY)을 `// Ignore start reply` 로 버리고 곧바로
 # PreeditDraw 를 보내서, ON-THE-SPOT(PREEDIT_CALLBACKS) 클라이언트가 그
 # PreeditDraw 를 유실한다. 상류에 그대로 낼 수 있는 최소 패치를
@@ -102,3 +144,6 @@ panic = "abort"
 
 [profile.dev]
 panic = "abort"
+
+[lints]
+workspace = true

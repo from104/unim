@@ -267,7 +267,7 @@ pub fn check_reverse(...) -> Option<AutoTypeFixResult>;
 
 ## 5. 설정 키 (5지점 동기화)
 
-`engine.notify` 섹션(Q7, 선례 `engine.auto_typefix`; `Config`(`src/config.rs:1075`)는 현재 `engine` 하나만 갖는다). YAML:
+`engine.notify` 섹션(Q7, 선례 `engine.auto_typefix`; `Config`(`src/config.rs:1075`)는 현재 `engine` 하나만 갖는다). 파일은 JSON 이며 아래는 YAML 꼴 요약:
 
 ```yaml
 engine:

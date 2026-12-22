@@ -1,18 +1,19 @@
 //! 음성 입력(Windows) — TSF 쪽 받아 넣기와 엔진 후크.
 //!
 //! 허브(`unim-popup-win`)가 `commit_text` 를 보내면 포커스 문서에 받아쓴 글을 넣고 `commit_ack` 로 답한다.
-//! Linux 데몬의 `CommitExternalText` 와 같은 규칙이다(IME_BEHAVIOR §3.13):
+//! Linux 데몬의 `CommitExternalText` 와 같은 규칙이다(`IME_BEHAVIOR` §3.13):
 //! 문맥 없음 → 포커스가 옮겨 감 → 비밀번호 칸이면 거절, 통과하면 조합 중 글자를 먼저 확정하고
 //! 커서 앞 글자를 보고 띄어쓰기(`unim::voice_text::voice_leading_space`)를 붙여 삽입한다.
 //!
 //! **음성이 설치돼 있지 않으면(`enabled()==false`) 이 모듈의 어떤 경로도 실행되지 않는다** — 종전과
 //! 비트 단위로 같은 동작(파이프 트래픽 0)이다. 받아쓴 글은 로그에 남기지 않는다(길이만).
 
+#![allow(clippy::ref_as_ptr, clippy::inline_always, reason = "windows-rs #[implement] 매크로가 만든 코드에서 나는 경고라 항목에 달 수 없다")]
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use windows::core::*;
-use windows::Win32::UI::TextServices::*;
+use windows::core::{implement, Interface, Result, HRESULT};
+use windows::Win32::UI::TextServices::{ITfDocumentMgr, ITfThreadMgr, ITfCompositionSink, ITfContext, ITfEditSession, TF_ES_READWRITE, TF_ES_SYNC, TF_ES_ASYNC, TF_SELECTION, TF_DEFAULT_SELECTION, TF_ANCHOR_END, ITfContextComposition, ITfEditSession_Impl};
 
 use unim::config::Config;
 use unim::input_engine::InputEngine;
@@ -200,7 +201,7 @@ impl SessionState {
     }
 }
 
-/// 동기(`TF_ES_SYNC`) 요청이 세션을 못 돌렸으면(호스트가 동기 편집을 거부 — TS_E_SYNCHRONOUS 등)
+/// 동기(`TF_ES_SYNC`) 요청이 세션을 못 돌렸으면(호스트가 동기 편집을 거부 — `TS_E_SYNCHRONOUS` 등)
 /// `TF_ES_ASYNC` 로 한 번 더 요청한다(계획 R2). 세션이 돌았다면 결과가 어떻든 재시도하지 않는다
 /// (중복 입력 방지). 어느 쪽도 못 하면 `edit_failed`.
 fn insert_with_retry(env: &CommitEnv<'_>, id: u64, context: &ITfContext, text: &str) {
@@ -253,13 +254,13 @@ fn insert_with_retry(env: &CommitEnv<'_>, id: u64, context: &ITfContext, text: &
 
 fn describe(r: &Result<HRESULT>) -> String {
     match r {
-        Ok(hr) => format!("session hr=0x{:08X}", hr.0 as u32),
-        Err(e) => format!("request hr=0x{:08X}", e.code().0 as u32),
+        Ok(hr) => format!("session hr=0x{:08X}", hr.0.cast_unsigned()),
+        Err(e) => format!("request hr=0x{:08X}", (e.code().0).cast_unsigned()),
     }
 }
 
 /// 커서 바로 앞 글자 1개(없거나 못 읽으면 None). 서로게이트 쌍이 잘렸으면 None.
-unsafe fn char_before_cursor(context: &ITfContext, ec: u32) -> Option<char> {
+unsafe fn char_before_cursor(context: &ITfContext, ec: u32) -> Option<char> { unsafe {
     let mut sel = TF_SELECTION::default();
     let mut fetched: u32 = 0;
     if context
@@ -267,7 +268,7 @@ unsafe fn char_before_cursor(context: &ITfContext, ec: u32) -> Option<char> {
             ec,
             TF_DEFAULT_SELECTION,
             std::slice::from_mut(&mut sel),
-            &mut fetched,
+            &raw mut fetched,
         )
         .is_err()
         || fetched == 0
@@ -280,28 +281,28 @@ unsafe fn char_before_cursor(context: &ITfContext, ec: u32) -> Option<char> {
     r.Collapse(ec, TF_ANCHOR_END).ok()?;
     let mut shifted: i32 = 0;
     // 서로게이트 쌍까지 담도록 2유닛. 문서 맨 앞이면 shifted 가 0 이라 GetText 가 빈 문자열이다.
-    r.ShiftStart(ec, -2, &mut shifted, std::ptr::null()).ok()?;
+    r.ShiftStart(ec, -2, &raw mut shifted, std::ptr::null()).ok()?;
     let mut buf = [0u16; 2];
     let mut got: u32 = 0;
-    r.GetText(ec, 0, &mut buf, &mut got).ok()?;
+    r.GetText(ec, 0, &mut buf, &raw mut got).ok()?;
     let n = (got as usize).min(buf.len());
     let c = String::from_utf16_lossy(&buf[..n]).chars().last()?;
     (c != '\u{FFFD}').then_some(c)
-}
+}}
 
-/// 삽입 edit session — 같은 세션 안에서 비밀번호 재검사 → 커서 앞 글자 읽기 → 띄어쓰기 → SetText.
+/// 삽입 edit session — 같은 세션 안에서 비밀번호 재검사 → 커서 앞 글자 읽기 → 띄어쓰기 → `SetText`.
 #[implement(ITfEditSession)]
 struct VoiceInsertSession {
     context: ITfContext,
     text: String,
-    /// Chromium 문서는 조합으로 감싸 넣는다(원시 SetText 는 selection 밖 편집으로 무시될 수 있다 — b1 Phase2 선례).
+    /// Chromium 문서는 조합으로 감싸 넣는다(원시 `SetText` 는 selection 밖 편집으로 무시될 수 있다 — b1 Phase2 선례).
     wrap: bool,
     comp_sink: ITfCompositionSink,
     state: Arc<SessionState>,
 }
 
 impl VoiceInsertSession_Impl {
-    unsafe fn run(&self, ec: u32) -> (bool, &'static str) {
+    unsafe fn run(&self, ec: u32) -> (bool, &'static str) { unsafe {
         // 게이트 재검사(READ 세션 이후 InputScope 가 바뀌었을 수 있다).
         if crate::input_scope::context_is_password(&self.context, ec)
             || crate::compartment::context_keyboard_disabled(Some(&self.context))
@@ -319,8 +320,8 @@ impl VoiceInsertSession_Impl {
             }
         };
         if self.wrap {
-            if let Ok(ctx_comp) = self.context.cast::<ITfContextComposition>() {
-                if let Ok(composition) = ctx_comp.StartComposition(ec, &range, &self.comp_sink) {
+            if let Ok(ctx_comp) = self.context.cast::<ITfContextComposition>()
+                && let Ok(composition) = ctx_comp.StartComposition(ec, &range, &self.comp_sink) {
                     let _ = composition::select_replacement_range(&self.context, ec, &range);
                     let set = range.SetText(ec, 0, &wide);
                     let _ = range.Collapse(ec, TF_ANCHOR_END);
@@ -332,7 +333,6 @@ impl VoiceInsertSession_Impl {
                         (false, "edit_failed")
                     };
                 }
-            }
             dbg_log("voice: StartComposition 거부 → 원시 SetText 폴백");
             let _ = composition::select_replacement_range(&self.context, ec, &range);
         }
@@ -341,7 +341,7 @@ impl VoiceInsertSession_Impl {
         }
         let _ = composition::move_caret_to_end(&self.context, ec, &range);
         (true, "")
-    }
+    }}
 }
 
 impl ITfEditSession_Impl for VoiceInsertSession_Impl {

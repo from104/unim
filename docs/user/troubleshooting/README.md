@@ -451,7 +451,7 @@ In XIM (`unim-frontends/xim`) the emoji popup shows category tabs (smileys, anim
 
 ```bash
 unim-cli config show | grep -i typefix         # master/forward/reverse enabled state
-cat ~/.config/unim/typefix-blacklist.yaml | head -50
+cat ~/.config/unim/typefix-blacklist.json | head -50
 ```
 <!-- @endplatform -->
 
@@ -470,7 +470,7 @@ To look at the configuration files directly, paste this into the Explorer addres
 %APPDATA%\unim
 ```
 
-`config.yaml` (all settings) and `typefix-blacklist.yaml` (suppression words) live there.
+`config.json` (all settings) and `typefix-blacklist.json` (suppression words) live there.
 <!-- @endplatform -->
 
 ### Fix
@@ -524,7 +524,7 @@ Password protection ([FAQ](../faq/README.md) Q9) works only when the app reports
 | One specific word | BS + Hangul to roll back → next time the same word triggers, it auto-registers as Tentative |
 | Frequent regrets | Settings → "Typo Correction" → bump tentative-expiry hours |
 | Reverse fires in English mode | Turn ON `auto_typefix.reverse.skip_incomplete_syllable` |
-| Hand-edit | Open `~/.config/unim/typefix-blacklist.yaml` — daemon hot-reloads on mtime change |
+| Hand-edit | Open `~/.config/unim/typefix-blacklist.json` — daemon hot-reloads on mtime change |
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
@@ -535,7 +535,7 @@ Password protection ([FAQ](../faq/README.md) Q9) works only when the app reports
 | One specific word | BS + Hangul to roll back → next time the same word triggers, it auto-registers as Tentative |
 | Frequent regrets | Settings app → "Typo Correction" → bump tentative-expiry hours |
 | Reverse fires in English mode | Check the reverse-correction options on the settings app's "Typo Correction" page |
-| Hand-edit | Open `%APPDATA%\unim\typefix-blacklist.yaml` in Notepad |
+| Hand-edit | Open `%APPDATA%\unim\typefix-blacklist.json` in Notepad |
 
 > After hand-editing a configuration file, **click away from the app you are typing in and back again**. Windows has no daemon pushing settings out, so UNIM checks whether the file changed **when input focus returns** to the app, and reloads then. Changes are therefore not always instant.
 <!-- @endplatform -->
@@ -551,14 +551,14 @@ Password protection ([FAQ](../faq/README.md) Q9) works only when the app reports
 
 ```bash
 ls -la ~/.config/unim/
-test -w ~/.config/unim/config.yaml && echo writable || echo BLOCKED
+test -w ~/.config/unim/config.json && echo writable || echo BLOCKED
 unim-cli config show 2>&1 | head -5
 journalctl --user -u unim-daemon -n 50
 ```
 
 ### Fix
 
-- Permission issue → `chmod 644 ~/.config/unim/*.yaml`, `chmod 755 ~/.config/unim`.
+- Permission issue → `chmod 644 ~/.config/unim/*.json`, `chmod 755 ~/.config/unim`.
 - Root-owned files → `sudo chown -R $USER:$USER ~/.config/unim`.
 - Changed in GUI but daemon doesn't pick it up → `systemctl --user restart unim-daemon`.
 <!-- @endplatform -->
@@ -568,18 +568,18 @@ journalctl --user -u unim-daemon -n 50
 
 ### Diagnosis
 
-All settings live in one file, `%APPDATA%\unim\config.yaml`. Paste `%APPDATA%\unim` into the Explorer address bar to open the folder.
+All settings live in one file, `%APPDATA%\unim\config.json`. Paste `%APPDATA%\unim` into the Explorer address bar to open the folder.
 
-1. Check that `config.yaml` exists and that its **Date modified** matches when you last saved.
+1. Check that `config.json` exists and that its **Date modified** matches when you last saved.
 2. If the timestamp did not change, the save itself failed — close the settings app, reopen it, and save again.
 3. If the timestamp did change but typing does not reflect it, go to the fixes below.
 
 ### Fix
 
-- **Most common cause — when the change takes effect.** Windows has no daemon pushing settings out. UNIM checks whether `config.yaml` changed **when input focus returns to the app**, and reloads then. After changing a setting, **click away from the app you are typing in and back again** and it will apply.
+- **Most common cause — when the change takes effect.** Windows has no daemon pushing settings out. UNIM checks whether `config.json` changed **when input focus returns to the app**, and reloads then. After changing a setting, **click away from the app you are typing in and back again** and it will apply.
 - If that does not work, fully close and reopen the app.
 - If it stays wrong across several apps, sign out and back in.
-- A **read-only** `%APPDATA%\unim` folder or `config.yaml` blocks saving. Right-click the file → `Properties` → clear **Read-only**.
+- A **read-only** `%APPDATA%\unim` folder or `config.json` blocks saving. Right-click the file → `Properties` → clear **Read-only**.
 - On a managed PC, `%APPDATA%` may be locked down by policy, which prevents saving — that one is a question for your administrator.
 <!-- @endplatform -->
 
@@ -989,7 +989,7 @@ Including these five things with your issue makes diagnosis far faster.
 1. **Windows version** — `Win`+`R` → `winver`. Report the version and build number from the dialog.
 2. **UNIM version** — from the settings app (`unim-settings.exe`), or the `About` item in the UNIM language-bar button menu.
 3. **Name and version of the app where it happens** — this matters most, since behavior varies per app. Whether the app is 32-bit or 64-bit also helps (Task Manager → Details → right-click the process → `Properties`).
-4. **Configuration file** — `%APPDATA%\unim\config.yaml`.
+4. **Configuration file** — `%APPDATA%\unim\config.json`.
 5. **Diagnostic log** — turn on `UNIM_DEBUG_LOG` as described at the top of this document, reproduce the symptom, then collect `%TEMP%\unim-tsf.log`. For popup problems, include `%TEMP%\unim-popup-win.log` as well.
 
 Pasting this into a Command Prompt gathers the logs onto your Desktop:
@@ -997,7 +997,7 @@ Pasting this into a Command Prompt gathers the logs onto your Desktop:
 ```bat
 copy "%TEMP%\unim-tsf.log" "%USERPROFILE%\Desktop\unim-report-tsf.log"
 copy "%TEMP%\unim-popup-win.log" "%USERPROFILE%\Desktop\unim-report-popup.log"
-copy "%APPDATA%\unim\config.yaml" "%USERPROFILE%\Desktop\unim-report-config.yaml"
+copy "%APPDATA%\unim\config.json" "%USERPROFILE%\Desktop\unim-report-config.json"
 ```
 
 > ⚠️ **Open and skim the files before attaching them.** If you also had `UNIM_DEBUG_CONTENT` on, the text you actually typed is in the log. Remove anything with passwords or personal information before uploading.
@@ -1157,9 +1157,9 @@ Progress is tracked in ROADMAP phase 3, "Sandboxed apps (Flatpak/Snap) input pat
 <!-- @platform:windows -->
 **🪟 Windows**
 
-## 16-W. Known Windows limitations (v0.5.1)
+## 16-W. Known Windows limitations (v0.5.2)
 
-Windows support was newly added in v0.4.0. Below are the limitations known as of v0.5.1. **Anything not listed here has simply not been verified yet** — if you run into it, please report it.
+Windows support was newly added in v0.4.0. Below are the limitations known as of v0.5.2. **Anything not listed here has simply not been verified yet** — if you run into it, please report it.
 
 | Item | Status | Notes |
 |------|--------|-------|
@@ -1169,6 +1169,7 @@ Windows support was newly added in v0.4.0. Below are the limitations known as of
 | 32-bit apps such as KakaoTalk and Hancom Office | ✅ Supported (limited verification) | Covered by also installing the 32-bit input method (`unim_tsf32.dll`). If it does not appear, see §2-W |
 | Individual symptoms inside 32-bit apps | ❓ Unverified | Hangul input itself is confirmed, but per-app details are outside what has been tested |
 | Word-level composition in legacy-input (IMM32) apps | ⚠️ Known limitation | Apps that take input through IMM32, such as KakaoTalk, Hancom Hangul and Telegram, compose one syllable at a time even when the commit unit is "word". That path handles only one composing character |
+| Fields where snippets do not expand | ⚠️ Known limitation | Snippets do not expand in legacy fields whose text cannot be read (WinForms and others) or in IMM32 apps. This is deliberate, so the wrong text is never deleted |
 | Tray icon / resident indicator | ❌ Not present | On Windows the **UNIM button in the language bar (input indicator)** fills that role |
 | `unim-cli` command-line tool | ⚠️ Partial | Ships in the MSI since 0.5.1 (added to the system PATH). Config read/write, dictionaries, Korean/English conversion and `voice model` commands work; commands that need the daemon (`trigger`, `commit-text`, `daemon`, `voice toggle/start/stop`) print a Windows-unsupported notice and exit |
 | Sandboxed Microsoft Store (UWP) apps | ⚠️ Known limitation | They cannot open the shared store behind "all windows share Korean/English state" (`mode_sharing: Global`, the default), so they keep their own Korean/English state. Other apps (including elevated ones) are shared |

@@ -107,7 +107,7 @@ impl Jamo for Cho {
 
         match *self as i32 {
             -1 => CHO_FILLER,
-            seq => char::from_u32(CHO_BASE + seq as u32).unwrap_or(CHO_FILLER),
+            seq => char::from_u32(CHO_BASE + u32::try_from(seq).unwrap_or(u32::MAX)).unwrap_or(CHO_FILLER),
         }
     }
 
@@ -140,7 +140,7 @@ impl Jamo for Cho {
             '\u{314e}', // H  ㅎ
         ];
 
-        let idx = (*self as i32 + 1) as usize; // -1 -> 0, 0 -> 1, ..., 18 -> 19
+        let idx = usize::try_from(*self as i32 + 1).unwrap_or(usize::MAX); // -1 -> 0, 0 -> 1, ..., 18 -> 19
         CHO_COMPAT.get(idx).copied().unwrap_or('\u{3164}')
     }
     fn to_char(&self) -> char {
@@ -177,6 +177,7 @@ impl Cho {
     /// assert_eq!(Cho::from_sequence(-1), Some(Cho::F));
     /// assert_eq!(Cho::from_sequence(19), None);
     /// ```
+    #[must_use]
     pub fn from_sequence(seq: i32) -> Option<Cho> {
         match seq {
             -1 => Some(Cho::F),
@@ -228,6 +229,10 @@ impl Cho {
     /// assert!(Cho::DD.to_jong().is_err()); // ㄸ는 변환 불가
     /// assert!(Cho::F.to_jong().is_err()); // 채움 문자는 변환 불가
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 `HangulError` 를 돌려준다.
     pub fn to_jong(&self) -> Result<Jong, HangulError> {
         match self {
             Cho::G => Ok(Jong::G),   // ㄱ

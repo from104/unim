@@ -22,7 +22,7 @@ use crate::hangul::jamo::{Cho, Jong, Jung, JamoEnum};
 pub enum ChordEntryKind {
     /// 자모 키 (cho/jung/jong).
     Jamo(JamoEnum),
-    /// 비자모 출력 키 (`-`, `,`, 영문 등 keyboard_map 미매핑 일반 문자).
+    /// 비자모 출력 키 (`-`, `,`, 영문 등 `keyboard_map` 미매핑 일반 문자).
     NonJamo(char),
 }
 
@@ -30,9 +30,9 @@ pub enum ChordEntryKind {
 #[derive(Debug, Clone, Copy)]
 pub struct ChordEntry {
     pub kind: ChordEntryKind,
-    /// 입력 순서 (0-based). force_flush 시 stable sort 기준.
+    /// 입력 순서 (0-based). `force_flush` 시 stable sort 기준.
     pub input_order: u8,
-    /// 자모 메타 (context_alt 조건 등). NonJamo의 경우 무시됨.
+    /// 자모 메타 (`context_alt` 조건 등). `NonJamo`의 경우 무시됨.
     pub meta: JamoMeta,
 }
 
@@ -53,7 +53,7 @@ pub struct ChordResult {
     pub fallback_jamos: Vec<char>,
     /// 비자모 (입력 순서 보존).
     pub non_jamos: Vec<char>,
-    /// 자모 input_order 큐 (backspace 용 — 입력 순서대로).
+    /// 자모 `input_order` 큐 (backspace 용 — 입력 순서대로).
     pub input_order_jamos: Vec<JamoEnum>,
     /// preedit inject 가능 여부.
     /// `true`면 syllable preedit. `false`면 모두 commit 필수.
@@ -64,7 +64,9 @@ pub struct ChordResult {
 
 /// chord 자모·비자모 목록을 받아 영역별 결합 후 `ChordResult`를 반환.
 ///
-/// `entries`는 input_order 순으로 정렬되어 있지 않아도 된다 (내부에서 정렬).
+/// `entries`는 `input_order` 순으로 정렬되어 있지 않아도 된다 (내부에서 정렬).
+#[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
+#[must_use]
 pub fn compose_chord(entries: &[ChordEntry], combined_jamo: &CombinedJamoMap) -> ChordResult {
     // ── 1. 영역 분리 ───────────────────────────────────────────────────────
     // input_order 기준 stable sort 후 분리.
@@ -270,7 +272,7 @@ fn heap_permutation<T: Clone>(arr: &mut Vec<T>, k: usize, result: &mut Vec<Vec<T
     }
     for i in 0..k {
         heap_permutation(arr, k - 1, result);
-        if k % 2 == 0 {
+        if k.is_multiple_of(2) {
             arr.swap(i, k - 1);
         } else {
             arr.swap(0, k - 1);

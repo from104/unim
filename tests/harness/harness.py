@@ -76,14 +76,18 @@ APPS: dict[str, dict] = {
         "xtest": True,
     },
     "gnome": {
-        "bin": "tests/unim-test-gnome/build/unim-test-gnome",
-        "env": {},                      # Wayland 네이티브 — 확장 경로
-        "xtest": False,
-    },
-    "wayland": {
-        "bin": "target/release/unim-test-wayland",
+        # GTK4 앱을 GTK_IM_MODULE 없이 Wayland 네이티브로 띄우면 확장 경로다
+        "bin": "tests/unim-test-gtk4/build/unim-test-gtk4",
         "env": {},
         "xtest": False,
+        "title": "gtk4",
+    },
+    "wayland": {
+        # text-input-v3 직결 — GTK4 앱을 Wayland 백엔드로 띄운다
+        "bin": "tests/unim-test-gtk4/build/unim-test-gtk4",
+        "env": {"GTK_IM_MODULE": "wayland", "GDK_BACKEND": "wayland"},
+        "xtest": False,
+        "title": "gtk4",
     },
 }
 
@@ -590,6 +594,12 @@ def run_scenario(app_name: str, sc: dict, *,
     skip_reason = (sc.get("skip_apps") or {}).get(app_name, "")
     if skip_reason:
         res.skipped = skip_reason
+        return res
+    # 툴킷과 무관한 동작은 대표 앱에서만 확인한다(실행 시간). 새 시나리오도 IM 모듈·프런트
+    # 코드를 타지 않으면 `only_apps` 를 둔다.
+    only = sc.get("only_apps")
+    if only and app_name not in only:
+        res.skipped = "대표 앱에서만 실행: " + ", ".join(only)
         return res
     # 실행 환경이 갖춰야 하는 환경변수(예: 음성 모델 경로) — 없으면 건너뛴다(CI 기본 경로 무영향).
     missing = [v for v in sc.get("requires_env", []) if not os.environ.get(v)]

@@ -1,6 +1,6 @@
 # UNIM FAQ (English)
 
-> The questions people actually ask about UNIM 0.5.1.
+> The questions people actually ask about UNIM 0.5.2.
 > Each answer carries at least one line of "why it works that way" so you can use it for your next decision, not just as a fact lookup.
 
 ---
@@ -34,11 +34,11 @@
 | Item | UNIM | Microsoft Korean IME | Nalgaeset (날개셋) | Saenaru (새나루) |
 |------|------|----------------------|--------------------|------------------|
 | Distribution | MSI installer | Built into Windows | MSI installer | Installer |
-| Latest release | 0.5.1 (2026) | Updated with Windows | 11.01 (2026-10) | 1.1.0-p1 (2010) — none since |
+| Latest release | 0.5.2 (2026) | Updated with Windows | 11.01 (2026-10) | 1.1.0-p1 (2010) — none since |
 | Open source | ✅ MIT, Rust | ✗ | — | ✅ |
 | Input framework | TSF | — | TSF | — |
 | 64-bit / 32-bit apps | ✅ / ✅ (`unim_tsf32.dll`, Q30) | ✅ / ✅ (built in) | x64, x86, ARM64 installers | — |
-| Korean layouts | Dubeolsik, Sebeolsik 390 / 391 / Sunarae, Anmatae | Dubeolsik, Sebeolsik 390 / Final | Dubeolsik, Sebeolsik and more | Dubeolsik, Sebeolsik 390 / Final / Sunarae (+ optional legacy layouts) |
+| Korean layouts | Dubeolsik, Dubeolsik no-shift, Sebeolsik 390 / 391 / Sunarae, Anmatae | Dubeolsik, Sebeolsik 390 / Final | Dubeolsik, Sebeolsik and more | Dubeolsik, Sebeolsik 390 / Final / Sunarae (+ optional legacy layouts) |
 | User layouts | ✅ JSON file (same format as Linux, Q7) | — | ✅ design your own | — |
 | Hanja word conversion | ✅ in TSF apps; legacy-input apps convert only the word just typed (Q37) | — | ✅ in TSF apps; other apps convert only the last character | ✅ word-unit editing mode |
 | Same engine and settings as Linux | ✅ | ✗ | ✗ | ✗ |
@@ -183,9 +183,9 @@ For mechanics see [user manual §4.2](../user-guide/README.md#42-hanja-conversio
 
 ```
 ~/.config/unim/
-├── config.yaml              # General settings (source of truth)
-├── typefix-blacklist.yaml   # Learned suppressions
-├── userdict.yaml            # Reverse auto-correction dict (new in 0.2.0)
+├── config.json              # General settings (source of truth)
+├── typefix-blacklist.json   # Learned suppressions
+├── typefix-userdict.json            # Reverse auto-correction dict (new in 0.2.0)
 └── layouts/                 # Custom v1 layouts
     └── my_3bul_variant.json
 ```
@@ -204,7 +204,7 @@ tar -xzf ~/unim-backup-2026-04-26.tar.gz -C ~/.config
 systemctl --user start unim-daemon
 ```
 
-> The daemon hot-reloads `typefix-blacklist.yaml` and `userdict.yaml` on mtime change, so you can restore them without stopping the daemon. `config.yaml` caches some keys at start, so a restart is safer for it.
+> The daemon hot-reloads `typefix-blacklist.json` and `typefix-userdict.json` on mtime change, so you can restore them without stopping the daemon. `config.json` caches some keys at start, so a restart is safer for it.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
@@ -214,9 +214,9 @@ systemctl --user start unim-daemon
 
 ```
 %APPDATA%\unim\
-├── config.yaml                # General settings (source of truth)
-├── typefix-blacklist.yaml     # Learned suppressions (Suppressed Words tab)
-├── typefix-userdict.yaml      # Reverse auto-correction dictionary (Auto-correction Dictionary tab)
+├── config.json                # General settings (source of truth)
+├── typefix-blacklist.json     # Learned suppressions (Suppressed Words tab)
+├── typefix-userdict.json      # Reverse auto-correction dictionary (Auto-correction Dictionary tab)
 └── layouts\                   # Custom v1 layouts
     └── my_3bul_variant.json
 ```
@@ -246,7 +246,18 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup.zip" -DestinationPath
 
 ### Built-in Korean layouts
 
-`ko_2bulstd` (Dubeolsik standard), `ko_3bul390` (Sebeolsik 390), `ko_3bul391`, `ko_3bul_noshift`, `ko_3bul_anmatae` (Ahnmatae, chord/moachigi).
+`ko_2bulstd` (Dubeolsik standard), `ko_2bul_noshift` (Dubeolsik without Shift), `ko_3bul390` (Sebeolsik 390), `ko_3bul391`, `ko_3bul_noshift`, `ko_3bul_anmatae` (Ahnmatae, chord/moachigi).
+
+#### Dubeolsik no-shift (`ko_2bul_noshift`)
+
+The 2-set layout without Shift. Keys are where the standard layout has them; only these rules are added.
+
+| Keys | Result | Note |
+|------|------|------|
+| `ㄱㄱㅗ` | 꼬 | the same consonant twice makes a double consonant |
+| `ㅕㅣ`, `ㅑㅣ` | ㅖ, ㅒ | |
+| `ㅎㅏㄱㄱㅛ` | 학교 | next to a final consonant it splits like the standard layout |
+| `ㅎㅏㄱㄱㅛㅛ` | 하꾜 | typing the last vowel once more pulls the final into a double initial. Backspace right after undoes it |
 
 > Note: Qwerty Sebeolsik (`ko_3bul_qwerty`) is preserved as a research reference, not as a built-in.
 > Copy `docs/references/keymaps/ko_3bul_qwerty_v2.json` to `~/.config/unim/layouts/ko_3bul_qwerty.json` to activate it as a user profile.
@@ -344,7 +355,7 @@ Mostly automatic. Two normalizations:
 
 - `korean.layout` written as an enum (`Dubeolsik`) is auto-converted to a string (`ko_2bulstd`).
 - `english.layout` written as an enum is auto-converted (`qwerty`, etc.).
-- `typefix-blacklist.yaml`'s old keys go through a serde compat layer.
+- `typefix-blacklist.json`'s old keys go through a serde compat layer.
 
 C API: `UnimEnglishLayout` / `UnimKoreanLayout` enums removed → setters/getters now take/return C strings. Affects only C/C++ clients.
 
@@ -435,10 +446,10 @@ No response means the package is not installed or the D-Bus service file is miss
 
 Yes. All user data lives under `~/.config/unim/` and is independent of the package format:
 
-- `~/.config/unim/config.yaml` — main settings
+- `~/.config/unim/config.json` — main settings
 - `~/.config/unim/layouts/*.json` — custom keyboard profiles
-- `~/.config/unim/typefix-blacklist.yaml` — AutoTypeFix suppression dictionary
-- `~/.config/unim/typefix-userdict.yaml` — auto-correction dictionary
+- `~/.config/unim/typefix-blacklist.json` — AutoTypeFix suppression dictionary
+- `~/.config/unim/typefix-userdict.json` — auto-correction dictionary
 
 Uninstalling one package format and installing the other leaves these files untouched. Note that the `unim-gui-qt` package was removed in 0.3.0 — the tray icon, settings window, and popup renderer are now split between `unim-desktop` (indicator + legacy settings dialog + `unim-popup-service`, bundled together) and `unim-settings` (the Slint settings app). For the current full list of 11 packages, check `debian/control` or `dpkg -l 'unim*'`.
 
@@ -462,7 +473,7 @@ Two GTK4 companion tools ship alongside UNIM.
   It measures WPM/CPM, accuracy, and a typo heatmap so you can see which keys you mistype most.
 
 Both tools share the same five-row keyboard widget, so the layout looks consistent across them.
-For shortcuts see [user manual §5.11](../user-guide/README.md#511-keyboard-layout-tools-keymap-studio--typing-practice).
+For shortcuts see [user manual §5.12](../user-guide/README.md#512-keyboard-layout-tools-keymap-studio--typing-practice).
 
 ---
 <!-- @endplatform -->
@@ -488,7 +499,7 @@ unim-cli config set korean-chord-window-ms 80
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**🪟 Windows** — adjust with the slider under **Settings window → Layout page → Moachigi (chord input)**. Since 0.5.1 `unim-cli config set` works too, as does editing `%APPDATA%\unim\config.yaml` directly (takes effect after about 2 seconds).
+**🪟 Windows** — adjust with the slider under **Settings window → Layout page → Moachigi (chord input)**. Since 0.5.1 `unim-cli config set` works too, as does editing `%APPDATA%\unim\config.json` directly (takes effect after about 2 seconds).
 <!-- @endplatform -->
 
 ## Q20. When I hold a key too long, the same letter is typed several times.
@@ -510,12 +521,17 @@ unim-cli config set ignore-key-repeat true
 <!-- @platform:windows -->
 **🪟 Windows**
 
-To enable it — turn on Suppress Composition Key Auto-repeat in the **settings window**. If opening the settings window is awkward, editing `%APPDATA%\unim\config.yaml` works just as well (takes effect after about 2 seconds).
+To enable it — turn on Suppress Composition Key Auto-repeat in the **settings window**. If opening the settings window is awkward, editing `%APPDATA%\unim\config.json` works just as well (takes effect after about 2 seconds).
 
-```yaml
-engine:
-  ignore_key_repeat: true
+```json
+{
+  "engine": {
+    "ignore_key_repeat": true
+  }
+}
 ```
+
+(Just add the `"ignore_key_repeat": true` line inside the existing `"engine"` object.)
 
 It behaves **the same way as on Linux** — only the Korean/English toggle key and character keys in Korean mode are covered; repeats of editing keys (Backspace, arrows) and direct English typing are left alone. The default is off.
 
@@ -634,7 +650,7 @@ If it is still missing after signing back in, work down this list.
 - Until then, verify integrity by **comparing the SHA256 hash** against `SHA256SUMS-msi`, which is published alongside the MSI in the release.
 
   ```powershell
-  Get-FileHash .\unim-0.5.1-x64.msi -Algorithm SHA256
+  Get-FileHash .\unim-0.5.2-x64.msi -Algorithm SHA256
   ```
 
 - If you install with `install.ps1`, the script does this comparison for you — twice (Q26).
@@ -654,7 +670,7 @@ If it is still missing after signing back in, work down this list.
    # Inspect first, then run
    & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
    # Pin a specific version
-   $env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+   $env:UNIM_VERSION='v0.5.2'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
    ```
 
 `-Check` (report installed vs latest version, change nothing), `-Update`, and `-Force` are available.
@@ -721,7 +737,7 @@ If it fails in one specific app, include the **app name and whether it is 32- or
 
 | Item | Linux | Windows |
 |------|-------|---------|
-| Settings window | settings app (`unim-settings`) | settings app (`unim-settings.exe`) — Layout / Input Behavior / Keys & Switching / Accessibility / Typo Correction / Suppressed Words / Auto-correction Dictionary / Hanja User Dictionary / Notifications, 9 pages (10 with Voice Input in builds that support it) |
+| Settings window | settings app (`unim-settings`) | settings app (`unim-settings.exe`) — Layout / Input Behavior / Keys & Switching / Accessibility / Typo Correction / Suppressed Words / Auto-correction Dictionary / Hanja User Dictionary / Notifications / Snippets, 10 pages (11 with Voice Input in builds that support it) |
 | Applying settings | daemon propagates immediately | immediate from the settings window; ~2 seconds when you edit the file directly |
 | `unim-cli` command-line tool | yes | yes (since 0.5.1; daemon commands `trigger`, `commit-text`, `daemon`, `voice toggle/start/stop` are unsupported) |
 | Keymap Studio · Typing Practice | yes | yes (since 0.5.1, Start menu) |

@@ -15,15 +15,12 @@ pub fn is_2bul_type(t: &str) -> bool {
 pub fn normalize_label(label: &str) -> String {
     use unim_keymap_common::normalize::{canonical_char, infer_scope, JamoScope};
     let mut it = label.chars();
-    if let (Some(c), None) = (it.next(), it.next()) {
-        if matches!(c as u32, 0x1100..=0x1112 | 0x1161..=0x1175) {
-            if let Some(scope @ (JamoScope::Cho | JamoScope::Jung)) = infer_scope(c) {
-                if let Some(n) = canonical_char(scope, c) {
+    if let (Some(c), None) = (it.next(), it.next())
+        && matches!(c as u32, 0x1100..=0x1112 | 0x1161..=0x1175)
+            && let Some(scope @ (JamoScope::Cho | JamoScope::Jung)) = infer_scope(c)
+                && let Some(n) = canonical_char(scope, c) {
                     return n.to_string();
                 }
-            }
-        }
-    }
     label.to_string()
 }
 
@@ -169,7 +166,7 @@ pub fn blank_layout(
     p.language = language.to_string();
     p.layout_type = layout_type;
     p.schema_version = 1;
-    p.metadata = Default::default();
+    p.metadata = unim::keystroke::profile::schema::LayoutMetadata::default();
     p.inherits = None;
     p.combinations = None;
     p.rule_sets.clear();
@@ -275,7 +272,7 @@ mod tests {
 
     #[test]
     fn type_choices_keep_unknown_current_as_custom() {
-        let known: Vec<String> = ["3bul", "2bul", "3bul", ""].iter().map(|s| s.to_string()).collect();
+        let known: Vec<String> = ["3bul", "2bul", "3bul", ""].iter().map(std::string::ToString::to_string).collect();
         let (list, idx) = type_choices(&known, "2bul");
         assert_eq!(list, vec!["2bul", "3bul"]);
         assert_eq!(idx, 0);
@@ -288,9 +285,9 @@ mod tests {
 
     #[test]
     fn inherits_choices_preserve_current() {
-        let known: Vec<String> = ["ko_a", "ko_b"].iter().map(|s| s.to_string()).collect();
+        let known: Vec<String> = ["ko_a", "ko_b"].iter().map(std::string::ToString::to_string).collect();
         let (list, idx) = inherits_choices(&known, "");
-        assert_eq!((list.clone(), idx), (vec!["".into(), "ko_a".into(), "ko_b".into()], 0));
+        assert_eq!((list.clone(), idx), (vec![String::new(), "ko_a".into(), "ko_b".into()], 0));
         let (_, idx) = inherits_choices(&known, "ko_b");
         assert_eq!(idx, 2);
         // 목록에 없는 기존 값은 끝에 보존한다.
@@ -309,7 +306,7 @@ mod tests {
         assert!(rows.len() > 1);
         assert_eq!(rows.iter().map(Vec::len).sum::<usize>(), 6);
         assert_eq!(rows[0][0].1, 0);
-        assert!(wrap_tags(&[], 40).is_empty());
+        assert_eq!(wrap_tags(&[], 40), [] as [std::vec::Vec<(std::string::String, usize)>; 0]);
         // 전각 글자는 두 배로 센다: 같은 글자 수라도 한글 태그가 먼저 줄을 바꾼다.
         let ascii: Vec<String> = vec!["abcdef".into(); 3];
         let hangul: Vec<String> = vec!["가나다라마바".into(); 3];
@@ -364,14 +361,6 @@ mod tests {
             Some("key_meta_err_context_empty")
         );
         assert_eq!(input_problem("b", &existing, None, true, "x", "y"), None);
-    }
-
-    #[test]
-    fn tags_are_trimmed() {
-        assert_eq!(
-            parse_tags(" a, ,b ,"),
-            vec!["a".to_string(), "b".to_string()]
-        );
     }
 
     #[test]

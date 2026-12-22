@@ -1,13 +1,13 @@
 //! unim-tsf 빌드 스크립트 — DLL 에 시그니처 아이콘 + VERSIONINFO 를 임베드한다.
 //!
-//! 임베드된 RT_GROUP_ICON(ID 1)으로 LanguageProfile IconFile=DLL, IconIndex=0
+//! 임베드된 `RT_GROUP_ICON`(`ID` 1)으로 `LanguageProfile` IconFile=DLL, IconIndex=0
 //! 이 UNIM 'UN' 아이콘을 가리킨다(IME 선택기·설치 목록 표시). rc.exe 는 빌드
 //! 래퍼(scripts/cargo-msvc.bat 의 vcvars)에서 PATH 에 잡힌다.
 //!
 //! VERSIONINFO: Windows Defender 오탐(Bearfoos.B!ml, 2026-09-03) 대응 — 배포
 //! 위생 3종(서명·버전정보·평판) 중 버전정보 공백을 메운다. unim.rc 는 아이콘만
-//! 담고 있었고 VS_VERSION_INFO 블록이 아예 없었다. 정적 unim.rc 를 고치는 대신
-//! OUT_DIR 에 아이콘+VERSIONINFO 를 합친 .rc 를 매 빌드 생성해 CARGO_PKG_VERSION
+//! 담고 있었고 `VS_VERSION_INFO` 블록이 아예 없었다. 정적 unim.rc 를 고치는 대신
+//! `OUT_DIR` 에 아이콘+VERSIONINFO 를 합친 .rc 를 매 빌드 생성해 `CARGO_PKG_VERSION`
 //! 을 그대로 굽는다(하드코딩 금지 — Cargo.toml 버전이 바뀌면 자동 추종).
 
 // 공유 헬퍼: build-support/version_rc.rs 의 embed_version_rc() (VERSIONINFO
@@ -20,7 +20,7 @@ fn main() {
     {
         embed_version_rc(
             Some("icons/unim-signature.ico"),
-            "UNIM Korean IME — TSF text service",
+            "UNIM Korean IME - TSF text service",
             "unim_tsf.dll",
             "VFT_DLL",
         );
@@ -43,26 +43,25 @@ fn main() {
 fn build_timestamp_utc() -> String {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let days = (secs / 86400) as i64;
+        .map_or(0, |d| d.as_secs());
+    let days = i64::try_from(secs / 86400).unwrap_or(i64::MAX);
     let rem = secs % 86400;
-    let (h, m, s) = (rem / 3600, (rem % 3600) / 60, rem % 60);
+    let (hour, min, sec) = (rem / 3600, (rem % 3600) / 60, rem % 60);
     let (y, mo, d) = civil_from_days(days);
-    format!("{y:04}-{mo:02}-{d:02} {h:02}:{m:02}:{s:02} UTC")
+    format!("{y:04}-{mo:02}-{d:02} {hour:02}:{min:02}:{sec:02} UTC")
 }
 
 /// days-since-epoch(1970-01-01) → (year, month, day). Howard Hinnant 의
-/// `civil_from_days` 이식 (http://howardhinnant.github.io/date_algorithms.html).
+/// `civil_from_days` 이식 (<http://howardhinnant.github.io/date_algorithms.html>).
 fn civil_from_days(z: i64) -> (i64, u32, u32) {
-    let z = z + 719468;
-    let era = if z >= 0 { z } else { z - 146096 } / 146097;
-    let doe = (z - era * 146097) as u64; // [0, 146096]
-    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365; // [0, 399]
-    let y = yoe as i64 + era * 400;
+    let z = z + 719_468;
+    let era = if z >= 0 { z } else { z - 146_096 } / 146_097;
+    let doe = u64::try_from(z - era * 146_097).unwrap_or(u64::MAX); // [0, 146096]
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365; // [0, 399]
+    let y = i64::try_from(yoe).unwrap_or(i64::MAX) + era * 400;
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100); // [0, 365]
     let mp = (5 * doy + 2) / 153; // [0, 11]
-    let d = (doy - (153 * mp + 2) / 5 + 1) as u32; // [1, 31]
-    let m = if mp < 10 { mp + 3 } else { mp - 9 } as u32; // [1, 12]
+    let d = u32::try_from(doy - (153 * mp + 2) / 5 + 1).unwrap_or(u32::MAX); // [1, 31]
+    let m = u32::try_from(if mp < 10 { mp + 3 } else { mp - 9 }).unwrap_or(u32::MAX); // [1, 12]
     (if m <= 2 { y + 1 } else { y }, m, d)
 }

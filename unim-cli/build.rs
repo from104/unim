@@ -10,6 +10,6 @@ include!("../build-support/version_rc.rs");
 fn main() {
     #[cfg(windows)]
     {
-        embed_version_rc(None, "UNIM Korean IME — Command Line Tool", "unim-cli.exe", "VFT_APP");
+        embed_version_rc(None, "UNIM Korean IME - Command Line Tool", "unim-cli.exe", "VFT_APP");
     }
 }

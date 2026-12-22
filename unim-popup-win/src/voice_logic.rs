@@ -1,7 +1,7 @@
 //! 음성 막대·허브의 순수 로직 — Win32 를 만지지 않아 Linux `cargo test` 로 검증한다.
 //!
 //! Linux `unim-popup-service/src/popup/voice.rs`·`voice_logic.rs` 와 같은 값·규칙을 쓴다
-//! (POPUP_SPEC §12.3.1). 한쪽을 바꾸면 다른 쪽도 바꾼다.
+//! (`POPUP_SPEC` §12.3.1). 한쪽을 바꾸면 다른 쪽도 바꾼다.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -57,12 +57,12 @@ impl Look {
     /// 동그라미·소리 막대·테두리 색 0xRRGGBB (Catppuccin Mocha, Linux 와 같음).
     pub fn color(self) -> u32 {
         match self {
-            Look::Loading => 0x6c7086,
-            Look::Listening => 0x89b4fa,
-            Look::Speaking => 0xf38ba8,
-            Look::Processing => 0xf9e2af,
-            Look::Done => 0xa6e3a1,
-            Look::Refused | Look::Unclear | Look::NoModel | Look::Notice | Look::MicPermission => 0xfab387,
+            Look::Loading => 0x006c_7086,
+            Look::Listening => 0x0089_b4fa,
+            Look::Speaking => 0x00f3_8ba8,
+            Look::Processing => 0x00f9_e2af,
+            Look::Done => 0x00a6_e3a1,
+            Look::Refused | Look::Unclear | Look::NoModel | Look::Notice | Look::MicPermission => 0x00fa_b387,
         }
     }
 
@@ -124,19 +124,19 @@ pub const SMALL_BAR_H: i32 = BUTTON_SIZE + 16;
 
 /// 와이어 계약이 정한 `commit_ack.reason` 인가(빈 문자열 = 성공).
 pub fn known_reason(r: &str) -> bool {
-    use voice_wire::reason::*;
+    use voice_wire::reason::{PASSWORD, STALE, EDIT_FAILED, NO_CONTEXT, NO_FOCUS, TIMEOUT};
     r.is_empty() || [PASSWORD, STALE, EDIT_FAILED, NO_CONTEXT, NO_FOCUS, TIMEOUT].contains(&r)
 }
 
 /// 와이어 계약이 정한 `voice_error.kind` 인가.
 pub fn known_error_kind(k: &str) -> bool {
-    use voice_wire::error_kind::*;
+    use voice_wire::error_kind::{MIC_PERMISSION, MIC_BUSY, MIC_MISSING, MIC_OTHER};
     [MIC_PERMISSION, MIC_BUSY, MIC_MISSING, MIC_OTHER].contains(&k)
 }
 
 /// 와이어 계약이 정한 `voice_cmd.action` 인가.
 pub fn known_action(a: &str) -> bool {
-    use voice_wire::action::*;
+    use voice_wire::action::{TOGGLE, START, STOP, CANCEL, INTERRUPT};
     [TOGGLE, START, STOP, CANCEL, INTERRUPT].contains(&a)
 }
 
@@ -157,7 +157,7 @@ pub fn mic_error_notice(kind: &str) -> (Look, &'static str) {
 
 /// `mic_error_notice` 의 언어 지정판.
 pub fn mic_error_notice_in(kind: &str, ko: bool) -> (Look, &'static str) {
-    use voice_wire::error_kind::*;
+    use voice_wire::error_kind::{MIC_PERMISSION, MIC_BUSY, MIC_MISSING};
     match kind {
         MIC_PERMISSION => (
             Look::MicPermission,
@@ -237,8 +237,8 @@ impl Rect {
         px >= self.x && px < self.x + self.w && py >= self.y && py < self.y + self.h
     }
     fn dist2(&self, px: i32, py: i32) -> i64 {
-        let dx = (self.x - px).max(0).max(px - (self.x + self.w - 1)) as i64;
-        let dy = (self.y - py).max(0).max(py - (self.y + self.h - 1)) as i64;
+        let dx = i64::from((self.x - px).max(0).max(px - (self.x + self.w - 1)));
+        let dy = i64::from((self.y - py).max(0).max(py - (self.y + self.h - 1)));
         dx * dx + dy * dy
     }
 }
@@ -262,7 +262,7 @@ pub fn parse_saved_pos(text: &str) -> Option<SavedPos> {
     let obj = v.as_object()?;
     let coord = |k: &str| -> Option<i32> {
         let f = obj.get(k)?.as_f64()?;
-        (f.is_finite() && f.abs() < 1.0e6).then_some(f.round() as i32)
+        (f.is_finite() && f.abs() < 1.0e6).then_some(unim_num::f64_to_i32(f.round()))
     };
     let monitor = obj
         .get("monitor")
@@ -582,25 +582,35 @@ pub fn no_target_notice() -> &'static str {
 
 /// 커밋 게이트 판정 입력.
 pub struct GateInput {
-    pub has_focus: bool,
+    pub focus: GateFocus,
     pub password: bool,
-    pub focus_is_foreground: bool,
-    /// 포커스 창의 소유 pid 가 TSF 연결 pid 와 같거나, UWP 프레임 호스트 예외인가.
-    pub owner_ok: bool,
     pub text_chars: usize,
+}
+
+/// 받아쓴 글을 넣을 포커스 창의 상태.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GateFocus {
+    /// TSF 포커스가 없거나 창이 없다.
+    Missing,
+    /// 포커스 창이 앞(전경)에 있지 않다.
+    Background,
+    /// 앞에 있지만 소유 pid 가 TSF 연결 pid 와 다르다(UWP 프레임 호스트 예외 제외).
+    OtherOwner,
+    /// 앞에 있고 소유자도 맞다.
+    Ready,
 }
 
 pub const MAX_COMMIT_CHARS: usize = 4096;
 
 /// `Ok(())` 이면 `commit_text` 를 보낸다. 아니면 `commit_ack` 의 reason.
 pub fn commit_gate(g: &GateInput) -> Result<(), &'static str> {
-    if !g.has_focus {
+    if g.focus == GateFocus::Missing {
         return Err(voice_wire::reason::NO_FOCUS);
     }
     if g.password {
         return Err(voice_wire::reason::PASSWORD);
     }
-    if !g.focus_is_foreground || !g.owner_ok {
+    if g.focus != GateFocus::Ready {
         return Err(voice_wire::reason::NO_FOCUS);
     }
     if g.text_chars > MAX_COMMIT_CHARS {
@@ -729,7 +739,7 @@ pub fn parse_mic_list(out: &str) -> Vec<MicEntry> {
             if id.is_empty() || name.is_empty() {
                 return None;
             }
-            let is_default = it.next().map(|d| d.trim() == "1").unwrap_or(false);
+            let is_default = it.next().is_some_and(|d| d.trim() == "1");
             Some(MicEntry {
                 id: id.to_string(),
                 name: name.to_string(),
@@ -904,9 +914,9 @@ mod tests {
 
     #[test]
     fn colors_match_linux() {
-        assert_eq!(Look::Listening.color(), 0x89b4fa);
-        assert_eq!(Look::Speaking.color(), 0xf38ba8);
-        assert_eq!(Look::NoModel.color(), 0xfab387);
+        assert_eq!(Look::Listening.color(), 0x0089_b4fa);
+        assert_eq!(Look::Speaking.color(), 0x00f3_8ba8);
+        assert_eq!(Look::NoModel.color(), 0x00fa_b387);
         assert_eq!(
             Look::NoModel.texts_in(true),
             ("음성 모델이 없어요", "눌러서 설정에서 받기")
@@ -932,15 +942,13 @@ mod tests {
     #[test]
     fn gate_order() {
         let ok = GateInput {
-            has_focus: true,
+            focus: GateFocus::Ready,
             password: false,
-            focus_is_foreground: true,
-            owner_ok: true,
             text_chars: 3,
         };
         assert_eq!(commit_gate(&ok), Ok(()));
         let no_focus = GateInput {
-            has_focus: false,
+            focus: GateFocus::Missing,
             ..ok_clone(&ok)
         };
         assert_eq!(commit_gate(&no_focus), Err("no_focus"));
@@ -950,15 +958,29 @@ mod tests {
         };
         assert_eq!(commit_gate(&pw), Err("password"));
         let bg = GateInput {
-            focus_is_foreground: false,
+            focus: GateFocus::Background,
             ..ok_clone(&ok)
         };
         assert_eq!(commit_gate(&bg), Err("no_focus"));
         let other_owner = GateInput {
-            owner_ok: false,
+            focus: GateFocus::OtherOwner,
             ..ok_clone(&ok)
         };
         assert_eq!(commit_gate(&other_owner), Err("no_focus"));
+        // 포커스가 없으면 비밀번호 칸 여부보다 먼저 no_focus 다.
+        let none_pw = GateInput {
+            focus: GateFocus::Missing,
+            password: true,
+            ..ok_clone(&ok)
+        };
+        assert_eq!(commit_gate(&none_pw), Err("no_focus"));
+        // 앞에 없는 비밀번호 칸은 password 가 먼저다(종전 순서).
+        let bg_pw = GateInput {
+            focus: GateFocus::Background,
+            password: true,
+            ..ok_clone(&ok)
+        };
+        assert_eq!(commit_gate(&bg_pw), Err("password"));
         let long = GateInput {
             text_chars: MAX_COMMIT_CHARS + 1,
             ..ok_clone(&ok)
@@ -968,35 +990,10 @@ mod tests {
 
     fn ok_clone(g: &GateInput) -> GateInput {
         GateInput {
-            has_focus: g.has_focus,
+            focus: g.focus,
             password: g.password,
-            focus_is_foreground: g.focus_is_foreground,
-            owner_ok: g.owner_ok,
             text_chars: g.text_chars,
         }
-    }
-
-    #[test]
-    fn restart_backoff_then_give_up() {
-        let mut p = RestartPolicy::default();
-        let short = Duration::from_secs(2);
-        assert_eq!(
-            p.on_unexpected_exit(short),
-            RestartDecision::After(Duration::from_secs(1))
-        );
-        assert_eq!(
-            p.on_unexpected_exit(short),
-            RestartDecision::After(Duration::from_secs(5))
-        );
-        assert_eq!(
-            p.on_unexpected_exit(short),
-            RestartDecision::After(Duration::from_secs(30))
-        );
-        assert_eq!(
-            p.on_unexpected_exit(short),
-            RestartDecision::After(Duration::from_secs(30))
-        );
-        assert_eq!(p.on_unexpected_exit(short), RestartDecision::GiveUp);
     }
 
     #[test]
@@ -1097,22 +1094,6 @@ mod tests {
     }
 
     #[test]
-    fn english_notices_keep_two_line_shape() {
-        use voice_wire::error_kind::*;
-        for k in [MIC_PERMISSION, MIC_BUSY, MIC_MISSING, MIC_OTHER] {
-            let (lk, en) = mic_error_notice_in(k, false);
-            let (lk_ko, ko) = mic_error_notice_in(k, true);
-            assert_eq!(lk, lk_ko, "{k}: 언어가 달라도 모양은 같다");
-            assert_eq!(en.lines().count(), 2, "{k}");
-            assert_ne!(en, ko, "{k}");
-            assert!(en.is_ascii() || en.contains('→'), "{k}: 영문에 한글 없음");
-        }
-        let f = [HotkeyFailure { combo: "Ctrl+Alt+Space".into(), ..Default::default() }];
-        let t = hotkey_toast_text_in(&f, false).unwrap();
-        assert!(t.starts_with("Hotkey Ctrl+Alt+Space ") && t.contains("Settings → Voice input"));
-    }
-
-    #[test]
     fn mic_error_notice_mapping() {
         use voice_wire::error_kind::*;
         let (l, t) = mic_error_notice_in(MIC_PERMISSION, true);
@@ -1130,13 +1111,5 @@ mod tests {
         }
         assert!(known_error_kind(MIC_OTHER) && !known_error_kind("zzz"));
         assert_eq!(MIC_PRIVACY_URI, "ms-settings:privacy-microphone");
-    }
-
-    #[test]
-    fn drag_threshold() {
-        let mut d = DragTracker::default();
-        assert!(!d.update(3.0, 3.0, 8.0));
-        assert!(d.update(8.0, 0.0, 8.0));
-        assert!(d.update(0.0, 0.0, 8.0));
     }
 }

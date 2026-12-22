@@ -1,7 +1,8 @@
 [package]
 name = "unim-gui-common"
 version.workspace = true
-edition = "2021"
+edition = "2024"
+rust-version.workspace = true
 description = "Common GUI logic for UNIM (DBus, Tray, Types)"
 license.workspace = true
 repository.workspace = true
@@ -9,14 +10,12 @@ authors.workspace = true
 
 [features]
 # tray = ksni 트레이 + 그것을 소비하는 dbus_client 모듈.
-# ksni 0.3 은 zbus 5 의 tokio feature 를 켜는데, cargo feature 통일로 같은
-# 바이너리의 AccessKit(AT-SPI, zbus 5)까지 tokio 실행기를 요구하게 돼 트레이가
-# 필요 없는 소비자(unim-settings)에서 시작 패닉을 유발했다. 트레이 소비자
-# (unim-indicator, unim-popup-service)는 default 그대로 무변경.
+# 트레이가 필요 없는 소비자(unim-settings)는 default-features = false 로 뺀다.
 default = ["tray"]
 tray = ["dep:ksni"]
 
 [dependencies]
+unim-num.workspace = true
 # Core
 unim = { path = ".." }
 unim-dbus = { path = "../unim-dbus" }
@@ -24,24 +23,20 @@ unim-dbus = { path = "../unim-dbus" }
 unim-asr = { path = "../unim-asr", features = ["capture"] }
 
 # System tray (StatusNotifierItem) — feature "tray" 로 게이트.
-# default-features = false 필수: ksni 의 default 는 tokio 백엔드(zbus/tokio)인데,
-# 워크스페이스 일괄 빌드의 feature 통일로 zbus 5 가 tokio 모드가 되면 AccessKit
-# (AT-SPI, unim-settings)의 zbus 가 내부 스레드에서 앰비언트 tokio 런타임을 요구해
-# 시작 패닉이 난다. async-io 백엔드는 자체 실행기라 이 요구가 없다.
-# 규칙: 어떤 워크스페이스 멤버도 zbus 5 의 tokio feature 를 켜지 말 것.
-ksni = { version = "0.3", default-features = false, features = ["blocking", "async-io"], optional = true }
+# blocking API 를 async-io 로 돌린다(자체 실행기라 런타임을 따로 띄우지 않는다).
+ksni = { workspace = true, features = ["blocking", "async-io"], optional = true }
 
 # Async runtime for DBus
-tokio = { version = "1", features = ["rt", "sync"] }
-zbus = { version = "4", default-features = false, features = ["tokio"] }
-futures-util = "0.3"
+tokio = { workspace = true, features = ["rt", "sync"] }
+zbus = { workspace = true, features = ["tokio"] }
+futures-util.workspace = true
 
 # Config serialization (for settings_dbus)
-serde = "1"
-serde_yaml = "0.9"
+serde.workspace = true
+serde_json.workspace = true
 
 # i18n (locales/{ko,en}.yml; LANG/LC_ALL 자동 감지)
-rust-i18n = "3"
+rust-i18n.workspace = true
 
 # 받는 중인 `.part` 잠금 검사(voice_model_download::part_locked) — unim-voice 의 flock 과 짝. Windows 는 share_mode(0) 이라 필요 없다.
 [target.'cfg(unix)'.dependencies]
@@ -49,4 +44,7 @@ rustix = { version = "0.38", default-features = false, features = ["std", "fs"] 
 
 # Windows: 음성 MSI 설치 위치(HKLM\SOFTWARE\atit.org\UNIM\Voice\InstallDir) 조회.
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Registry"] }
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Registry"] }
+
+[lints]
+workspace = true

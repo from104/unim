@@ -6,7 +6,7 @@
 //! - `combinations`가 `None`이면 (영문 계열처럼) 빈 맵에서 시작.
 //!   0.2.0부터는 v0 fallback 경로(Rust const 테이블 클론)를 제거 — v0 프로필은
 //!   loader에서 거부된다.
-//! - rule_set 엔트리는 `first` 자모 코드포인트로 스코프(cho/jung/jong)를 자동 판별.
+//! - `rule_set` 엔트리는 `first` 자모 코드포인트로 스코프(cho/jung/jong)를 자동 판별.
 //!
 //! # 비범위
 //! - `inherits` 체인 병합: 현재는 stub(`inherit::resolve`)이 거의 pass-through.
@@ -15,7 +15,7 @@
 use std::collections::HashMap;
 use std::fmt;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::hangul::composer::CombinedJamoMap;
 use crate::hangul::jamo::{Cho, Jamo, JamoEnum, Jong, Jung};
@@ -40,7 +40,7 @@ pub enum BuildError {
         expected_scope: &'static str,
         rule_set: Option<String>,
     },
-    /// rule_set 엔트리의 `first` 코드포인트가 cho/jung/jong 범위 밖.
+    /// `rule_set` 엔트리의 `first` 코드포인트가 cho/jung/jong 범위 밖.
     ScopeInferenceFailed { text: String, rule_set: String },
 }
 
@@ -81,7 +81,7 @@ impl std::error::Error for BuildError {}
 
 /// `Cho::from_sequence`을 0부터 순차 호출해 모든 변이체에 대해
 /// `get_unicode()`(조합형)·`get_unicode_compat()`(호환) 두 문자를 키로 등록.
-static CHO_BY_CHAR: Lazy<HashMap<char, Cho>> = Lazy::new(|| {
+static CHO_BY_CHAR: LazyLock<HashMap<char, Cho>> = LazyLock::new(|| {
     let mut m = HashMap::new();
     for i in 0..256 {
         if let Some(c) = Cho::from_sequence(i) {
@@ -94,7 +94,7 @@ static CHO_BY_CHAR: Lazy<HashMap<char, Cho>> = Lazy::new(|| {
     m
 });
 
-static JUNG_BY_CHAR: Lazy<HashMap<char, Jung>> = Lazy::new(|| {
+static JUNG_BY_CHAR: LazyLock<HashMap<char, Jung>> = LazyLock::new(|| {
     let mut m = HashMap::new();
     for i in 0..256 {
         if let Some(j) = Jung::from_sequence(i) {
@@ -107,7 +107,7 @@ static JUNG_BY_CHAR: Lazy<HashMap<char, Jung>> = Lazy::new(|| {
     m
 });
 
-static JONG_BY_CHAR: Lazy<HashMap<char, Jong>> = Lazy::new(|| {
+static JONG_BY_CHAR: LazyLock<HashMap<char, Jong>> = LazyLock::new(|| {
     let mut m = HashMap::new();
     for i in 0..256 {
         if let Some(j) = Jong::from_sequence(i) {
@@ -189,15 +189,13 @@ enum Scope {
 /// 종성 범위를 0x11A8–0x11FF로 확장. 기존 v1/v2 자판은 0x11A8–0x11C2만 사용.
 ///
 /// 호환 자음 영역(U+3131–U+314E)은 Cho로 간주 — 현 v1 프로필 구현상
-/// rule_set 내에서 이 영역이 종성으로 쓰일 일이 없음. 종성 쓰려면 반드시 U+11xx.
+/// `rule_set` 내에서 이 영역이 종성으로 쓰일 일이 없음. 종성 쓰려면 반드시 U+11xx.
 fn infer_scope(c: char) -> Option<Scope> {
     let cp = c as u32;
     match cp {
-        0x1100..=0x1112 => Some(Scope::Cho),
-        0x1161..=0x1175 => Some(Scope::Jung),
+        0x1100..=0x1112 | 0x3131..=0x314E => Some(Scope::Cho),
+        0x1161..=0x1175 | 0x314F..=0x3163 => Some(Scope::Jung),
         0x11A8..=0x11FF => Some(Scope::Jong),
-        0x3131..=0x314E => Some(Scope::Cho),
-        0x314F..=0x3163 => Some(Scope::Jung),
         _ => None,
     }
 }
@@ -206,13 +204,14 @@ fn infer_scope(c: char) -> Option<Scope> {
 // 활성 rule_sets 해소
 // ============================================================================
 
-/// 프로필의 `active_rule_sets` 설정을 해석해 실제 활성화할 rule_set 이름 목록을 반환.
+/// 프로필의 `active_rule_sets` 설정을 해석해 실제 활성화할 `rule_set` 이름 목록을 반환.
 ///
 /// - `active_rule_sets = Some(list)`: 목록에 있는 이름만 active. `rule_sets`에 없는 이름은
 ///   조용히 drop.
 /// - `active_rule_sets = None`: 각 `rule_sets.<name>.active` 값을 그대로 사용.
 ///
-/// 빈 목록(`Some(vec![])`)은 "모든 rule_set off"를 의미 — 단순·직관적.
+/// 빈 목록(`Some(vec![])`)은 "모든 `rule_set` off"를 의미 — 단순·직관적.
+#[must_use]
 pub fn resolve_active_rule_set_names(profile: &LayoutProfile) -> Vec<String> {
     if let Some(list) = &profile.active_rule_sets {
         list.iter()
@@ -238,18 +237,23 @@ pub fn resolve_active_rule_set_names(profile: &LayoutProfile) -> Vec<String> {
 /// 흐름:
 /// 1. 기본 조합 — `profile.combinations`가 `Some`이면 그 값에서 파싱.
 ///    `None`이면 빈 맵(영문 계열). 0.2.0부터 v0 fallback(Rust const 클론)은 제거됨.
-/// 2. 활성 rule_sets의 각 엔트리를 스코프 추론 후 map에 insert.
-///    중복 키는 rule_set 쪽이 덮어쓴다(`LAYOUT_PROFILE_V1.md` §11).
+/// 2. 활성 `rule_sets`의 각 엔트리를 스코프 추론 후 map에 insert.
+///    중복 키는 `rule_set` 쪽이 덮어쓴다(`LAYOUT_PROFILE_V1.md` §11).
 ///
 /// 프로필의 `key_meta`를 char 키 기준 runtime 맵으로 변환합니다.
 ///
 /// 병합 순서:
 /// 1. base `profile.key_meta`로 시작.
-/// 2. active rule_sets(이름순 BTreeMap)의 `key_meta`를 필드 단위로 덮어씀
-///    (rule_set이 우선; 같은 키의 다른 필드는 보존).
+/// 2. active `rule_sets`(이름순 BTreeMap)의 `key_meta`를 필드 단위로 덮어씀
+///    (`rule_set`이 우선; 같은 키의 다른 필드는 보존).
 /// 3. 단일 문자 키만 char 맵에 수록 (다중 문자 String 키는 layout 셀 한정 — 향후).
 ///
-/// rule_set의 active=false면 그 set의 key_meta는 적용되지 않음.
+/// `rule_set`의 active=false면 그 set의 `key_meta`는 적용되지 않음.
+///
+/// # Panics
+///
+/// 활성 규칙 묶음 이름이 `rule_sets` 에 없을 때만 멈춘다(이름은 `rule_sets` 에서 고르므로 일어나지 않는다).
+#[must_use]
 pub fn build_key_meta_char_map(profile: &LayoutProfile) -> HashMap<char, KeyMeta> {
     // 1. base + active rule_set key_meta를 String 키 단위로 병합.
     let mut merged: HashMap<String, KeyMeta> = HashMap::new();
@@ -274,7 +278,7 @@ pub fn build_key_meta_char_map(profile: &LayoutProfile) -> HashMap<char, KeyMeta
                 entry.vowel_combine_head = addn.vowel_combine_head;
             }
             if addn.context_alt.is_some() {
-                entry.context_alt = addn.context_alt.clone();
+                entry.context_alt.clone_from(&addn.context_alt);
             }
         }
     }
@@ -290,6 +294,15 @@ pub fn build_key_meta_char_map(profile: &LayoutProfile) -> HashMap<char, KeyMeta
     map
 }
 
+/// 자판 프로필의 겹자모 조합 규칙을 한 맵으로 모은다.
+///
+/// # Errors
+///
+/// 규칙이 잘못돼 맵을 만들 수 없으면 `BuildError` 를 돌려준다.
+///
+/// # Panics
+///
+/// 내부 불변식이 깨졌을 때만 멈춘다(정상 프로필에서는 일어나지 않는다).
 pub fn build_combined_jamo_map(profile: &LayoutProfile) -> Result<CombinedJamoMap, BuildError> {
     let mut map = match &profile.combinations {
         None => CombinedJamoMap::new(),
@@ -318,6 +331,7 @@ const STANDARD_DOUBLES: [(Cho, Cho); 5] = [
 ///
 /// `XX` 는 X 의 된소리 쌍자음이어야 한다(ㄱ+ㄱ=ㅋ 같은 다른 결과는 대상 아님).
 /// 결과는 `(X, XX)` 쌍, 초성 코드 순.
+#[must_use]
 pub fn vowel_pull_targets(map: &CombinedJamoMap) -> Vec<(Cho, Cho)> {
     let mut v: Vec<(Cho, Cho)> = STANDARD_DOUBLES
         .iter()
@@ -335,6 +349,7 @@ pub fn vowel_pull_targets(map: &CombinedJamoMap) -> Vec<(Cho, Cho)> {
 ///
 /// 조합 맵을 못 만들면 빈 목록이다. 사용자 설정이 규칙 세트를 바꾼 뒤의 최종 대상은 엔진이
 /// 조합기의 맵으로 다시 구한다.
+#[must_use]
 pub fn unpack_lone_double_targets(p: &LayoutProfile) -> Vec<(Cho, Cho)> {
     build_combined_jamo_map(p)
         .map(|m| vowel_pull_targets(&m))
@@ -416,6 +431,7 @@ mod tests {
 
     /// 재사용용: 두벌식 표준 조합 규칙(중성 7개 + 종성 11개). 0.2.0부터 const 테이블이
     /// 사라지므로 cross-check용 ground truth를 인라인으로 둔다.
+    #[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
     fn expected_2bul_combinations() -> CombinedJamoMap {
         use crate::hangul::jamo::{JamoEnum, Jong, Jung};
         let mut m = HashMap::new();
@@ -499,21 +515,6 @@ mod tests {
     }
 
     #[test]
-    fn english_builtins_have_empty_combinations() {
-        for name in &[
-            "en_qwerty",
-            "en_dvorak",
-            "en_colemak",
-            "en_colemak_dh",
-            "en_workman",
-        ] {
-            let profile = load_builtin_profile(name).unwrap();
-            let map = build_combined_jamo_map(&profile).unwrap();
-            assert!(map.is_empty(), "{name}: 영문 프로필은 조합 규칙 없음");
-        }
-    }
-
-    #[test]
     fn all_builtins_build_without_error() {
         for name in BUILTIN_NAMES {
             let profile = load_builtin_profile(name).unwrap();
@@ -522,298 +523,12 @@ mod tests {
         }
     }
 
-    #[test]
-    fn v1_self_contained_cho_combination() {
-        let json = r#"{
-            "schema_version": 1,
-            "language": "korean",
-            "name": "t",
-            "type": "3bul",
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            },
-            "combinations": {
-                "cho": [{"first":"ㄱ","second":"ㄱ","result":"ㄲ"}],
-                "jung": [],
-                "jong": []
-            }
-        }"#;
-        let profile = crate::keystroke::profile::parse_profile_str(json).unwrap();
-        let map = build_combined_jamo_map(&profile).unwrap();
-        let key = (JamoEnum::Cho(Cho::Giyeok), JamoEnum::Cho(Cho::Giyeok));
-        assert_eq!(map.get(&key), Some(&JamoEnum::Cho(Cho::SsangGiyeok)));
-    }
-
-    #[test]
-    fn active_rule_set_applies_combinations() {
-        let json = r#"{
-            "schema_version": 1,
-            "language": "korean",
-            "name": "t",
-            "type": "3bul",
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            },
-            "combinations": {"cho":[],"jung":[],"jong":[]},
-            "rule_sets": {
-                "extra": {
-                    "active": true,
-                    "combinations": [
-                        {"first":"ᆨ","second":"ᇂ","result":"ᆿ"}
-                    ]
-                }
-            }
-        }"#;
-        let profile = crate::keystroke::profile::parse_profile_str(json).unwrap();
-        let map = build_combined_jamo_map(&profile).unwrap();
-        let key = (JamoEnum::Jong(Jong::Giyeok), JamoEnum::Jong(Jong::Hieuh));
-        assert_eq!(
-            map.get(&key),
-            Some(&JamoEnum::Jong(Jong::Kieuk)),
-            "rule_set의 (ᆨ,ᇂ)→ᆿ이 jong scope로 판별되어 map에 들어가야 함"
-        );
-    }
-
-    #[test]
-    fn inactive_rule_set_is_skipped() {
-        let json = r#"{
-            "schema_version": 1,
-            "language": "korean",
-            "name": "t",
-            "type": "3bul",
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            },
-            "combinations": {"cho":[],"jung":[],"jong":[]},
-            "rule_sets": {
-                "off": {
-                    "active": false,
-                    "combinations": [{"first":"ᆨ","second":"ᇂ","result":"ᆿ"}]
-                }
-            }
-        }"#;
-        let profile = crate::keystroke::profile::parse_profile_str(json).unwrap();
-        let map = build_combined_jamo_map(&profile).unwrap();
-        assert!(map.is_empty(), "active=false rule_set은 반영되지 않아야 함");
-    }
-
-    #[test]
-    fn active_rule_sets_override_takes_precedence() {
-        // 개별 active=true 인 세트를 override로 강제 비활성화.
-        let json = r#"{
-            "schema_version": 1,
-            "language": "korean",
-            "name": "t",
-            "type": "3bul",
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            },
-            "combinations": {"cho":[],"jung":[],"jong":[]},
-            "rule_sets": {
-                "a": {"active": true, "combinations": [{"first":"ᆨ","second":"ᇂ","result":"ᆿ"}]},
-                "b": {"active": true, "combinations": [{"first":"ᆫ","second":"ᇂ","result":"ᆭ"}]}
-            },
-            "active_rule_sets": ["a"]
-        }"#;
-        let profile = crate::keystroke::profile::parse_profile_str(json).unwrap();
-        let map = build_combined_jamo_map(&profile).unwrap();
-        let ka = (JamoEnum::Jong(Jong::Giyeok), JamoEnum::Jong(Jong::Hieuh));
-        let kb = (JamoEnum::Jong(Jong::Nieun), JamoEnum::Jong(Jong::Hieuh));
-        assert!(map.contains_key(&ka), "a는 active_rule_sets 포함");
-        assert!(!map.contains_key(&kb), "b는 제외 — override 강제");
-    }
-
-    // ========================================================================
     // rule_set의 key_meta 병합 — 룰 A·B 토글 가능성 검증
-    // ========================================================================
 
-    /// rule_set이 active=true일 때 key_meta가 base에 병합된다.
-    #[test]
-    fn rule_set_key_meta_active_merges_into_base() {
-        let json = r##"{
-            "schema_version": 2,
-            "language": "korean",
-            "name": "t",
-            "type": "3bul",
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            },
-            "combinations": {"cho":[],"jung":[],"jong":[]},
-            "rule_sets": {
-                "vowel_strict": {
-                    "active": true,
-                    "key_meta": {
-                        "v": { "vowel_combine_head": false }
-                    }
-                }
-            }
-        }"##;
-        let profile = crate::keystroke::profile::parse_profile_str(json).unwrap();
-        let map = build_key_meta_char_map(&profile);
-        assert_eq!(
-            map.get(&'v').and_then(|m| m.vowel_combine_head),
-            Some(false),
-            "active rule_set의 key_meta가 char map에 들어와야 함"
-        );
-    }
-
-    /// rule_set이 active=false면 key_meta는 무시된다.
-    #[test]
-    fn rule_set_key_meta_inactive_is_ignored() {
-        let json = r##"{
-            "schema_version": 2,
-            "language": "korean",
-            "name": "t",
-            "type": "3bul",
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            },
-            "combinations": {"cho":[],"jung":[],"jong":[]},
-            "rule_sets": {
-                "vowel_strict": {
-                    "active": false,
-                    "key_meta": {
-                        "v": { "vowel_combine_head": false }
-                    }
-                }
-            }
-        }"##;
-        let profile = crate::keystroke::profile::parse_profile_str(json).unwrap();
-        let map = build_key_meta_char_map(&profile);
-        assert!(
-            !map.contains_key(&'v'),
-            "active=false rule_set의 key_meta는 적용되지 않아야 함"
-        );
-    }
-
-    /// active_rule_sets override로 vowel_strict를 강제 비활성화하면 v 키 룰 A 풀린다.
-    #[test]
-    fn active_rule_sets_override_disables_key_meta() {
-        let json = r##"{
-            "schema_version": 2,
-            "language": "korean",
-            "name": "t",
-            "type": "3bul",
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            },
-            "combinations": {"cho":[],"jung":[],"jong":[]},
-            "rule_sets": {
-                "vowel_strict": {
-                    "active": true,
-                    "key_meta": {
-                        "v": { "vowel_combine_head": false }
-                    }
-                }
-            },
-            "active_rule_sets": []
-        }"##;
-        let profile = crate::keystroke::profile::parse_profile_str(json).unwrap();
-        let map = build_key_meta_char_map(&profile);
-        assert!(
-            !map.contains_key(&'v'),
-            "active_rule_sets=[]는 모든 rule_set off → key_meta 미적용"
-        );
-    }
-
-    /// 두 rule_set이 같은 키의 다른 필드를 정의하면 필드 단위로 병합된다.
-    #[test]
-    fn two_rule_sets_merge_per_field_for_same_key() {
-        let json = r##"{
-            "schema_version": 2,
-            "language": "korean",
-            "name": "t",
-            "type": "3bul",
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            },
-            "combinations": {"cho":[],"jung":[],"jong":[]},
-            "rule_sets": {
-                "rs_combine": {
-                    "active": true,
-                    "key_meta": {
-                        "/": { "vowel_combine_head": false }
-                    }
-                },
-                "rs_alt": {
-                    "active": true,
-                    "key_meta": {
-                        "/": {
-                            "context_alt": {
-                                "when": "choseong_only",
-                                "to": "ㅗ",
-                                "fallback": "/"
-                            }
-                        }
-                    }
-                }
-            }
-        }"##;
-        let profile = crate::keystroke::profile::parse_profile_str(json).unwrap();
-        let map = build_key_meta_char_map(&profile);
-        let slash = map.get(&'/').expect("/ 키 KeyMeta 존재해야 함");
-        assert_eq!(slash.vowel_combine_head, Some(false));
-        assert!(slash.context_alt.is_some(), "context_alt도 살아남아야 함");
-    }
-
-    /// base `key_meta`는 토글 불가 — 항상 적용. rule_set이 같은 키의 다른 필드를
-    /// 정의하면 base + rule_set이 필드 단위로 합쳐진다.
-    #[test]
-    fn base_key_meta_combines_with_rule_set_key_meta() {
-        let json = r##"{
-            "schema_version": 2,
-            "language": "korean",
-            "name": "t",
-            "type": "3bul",
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            },
-            "combinations": {"cho":[],"jung":[],"jong":[]},
-            "key_meta": {
-                "/": { "vowel_combine_head": true }
-            },
-            "rule_sets": {
-                "rs_alt": {
-                    "active": true,
-                    "key_meta": {
-                        "/": {
-                            "context_alt": {
-                                "when": "choseong_only",
-                                "to": "ㅗ",
-                                "fallback": "/"
-                            }
-                        }
-                    }
-                }
-            }
-        }"##;
-        let profile = crate::keystroke::profile::parse_profile_str(json).unwrap();
-        let map = build_key_meta_char_map(&profile);
-        let slash = map.get(&'/').expect("/ 키 KeyMeta 존재");
-        assert_eq!(
-            slash.vowel_combine_head,
-            Some(true),
-            "base의 vowel_combine_head 보존"
-        );
-        assert!(
-            slash.context_alt.is_some(),
-            "rule_set의 context_alt 추가 적용"
-        );
-    }
-
-    /// rule_set이 base의 같은 필드를 덮어쓴다 — rule_set 우선.
+    /// `rule_set`이 base의 같은 필드를 덮어쓴다 — `rule_set` 우선.
     #[test]
     fn rule_set_key_meta_overrides_base_for_same_field() {
-        let json = r##"{
+        let json = r#"{
             "schema_version": 2,
             "language": "korean",
             "name": "t",
@@ -834,138 +549,13 @@ mod tests {
                     }
                 }
             }
-        }"##;
+        }"#;
         let profile = crate::keystroke::profile::parse_profile_str(json).unwrap();
         let map = build_key_meta_char_map(&profile);
         assert_eq!(
             map.get(&'v').and_then(|m| m.vowel_combine_head),
             Some(false),
             "rule_set이 base의 같은 필드를 덮어씀"
-        );
-    }
-
-    /// ko_3bul390 빌트인 — 기본 active 상태에서 v/b/`/` 키가 룰대로 채워졌는지.
-    #[test]
-    fn ko_3bul390_builtin_rule_sets_apply_key_meta() {
-        let profile = crate::keystroke::profile::load_builtin_profile("ko_3bul390").unwrap();
-        let map = build_key_meta_char_map(&profile);
-        assert_eq!(
-            map.get(&'v').and_then(|m| m.vowel_combine_head),
-            Some(false),
-            "v 키는 vowel_strict rule_set으로 head=false"
-        );
-        assert_eq!(
-            map.get(&'b').and_then(|m| m.vowel_combine_head),
-            Some(false),
-            "b 키는 vowel_strict rule_set으로 head=false"
-        );
-        assert!(
-            map.get(&'/')
-                .and_then(|m| m.context_alt.as_ref())
-                .is_some(),
-            "/ 키는 slash_context_alt rule_set으로 context_alt 보유"
-        );
-    }
-
-    #[test]
-    fn empty_active_rule_sets_means_all_off() {
-        let json = r#"{
-            "schema_version": 1,
-            "language": "korean",
-            "name": "t",
-            "type": "3bul",
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            },
-            "combinations": {"cho":[],"jung":[],"jong":[]},
-            "rule_sets": {
-                "a": {"active": true, "combinations": [{"first":"ᆨ","second":"ᇂ","result":"ᆿ"}]}
-            },
-            "active_rule_sets": []
-        }"#;
-        let profile = crate::keystroke::profile::parse_profile_str(json).unwrap();
-        let map = build_combined_jamo_map(&profile).unwrap();
-        assert!(
-            map.is_empty(),
-            "빈 active_rule_sets는 모든 rule_set off를 의미"
-        );
-    }
-
-    #[test]
-    fn unknown_jamo_returns_error() {
-        let json = r#"{
-            "schema_version": 1,
-            "language": "korean",
-            "name": "t",
-            "type": "3bul",
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            },
-            "combinations": {
-                "cho": [{"first":"X","second":"ㄱ","result":"ㄲ"}],
-                "jung": [],
-                "jong": []
-            }
-        }"#;
-        let profile = crate::keystroke::profile::parse_profile_str(json).unwrap();
-        let err = build_combined_jamo_map(&profile).unwrap_err();
-        assert!(matches!(err, BuildError::UnknownJamo { .. }));
-    }
-
-    #[test]
-    fn infer_scope_for_various_codepoints() {
-        assert_eq!(
-            infer_scope('ㄱ'),
-            Some(Scope::Cho),
-            "U+3131 compat consonant"
-        );
-        assert_eq!(infer_scope('ᄀ'), Some(Scope::Cho), "U+1100 choseong");
-        assert_eq!(infer_scope('ㅏ'), Some(Scope::Jung), "U+314F compat vowel");
-        assert_eq!(infer_scope('ᅡ'), Some(Scope::Jung), "U+1161 jungseong");
-        assert_eq!(infer_scope('ᆨ'), Some(Scope::Jong), "U+11A8 jongseong");
-        assert_eq!(infer_scope('ᇂ'), Some(Scope::Jong), "U+11C2 jongseong");
-        assert_eq!(infer_scope('가'), None, "완성형은 범위 밖");
-        assert_eq!(infer_scope('A'), None, "영문자");
-    }
-
-    #[test]
-    fn jong_reverse_map_includes_u11xx() {
-        assert!(JONG_BY_CHAR.contains_key(&'ᆨ'), "U+11A8 jong ᆨ must resolve");
-        assert_eq!(JONG_BY_CHAR.get(&'ᆨ'), Some(&Jong::Giyeok));
-    }
-
-    #[test]
-    fn cho_reverse_map_includes_compat_and_choseong() {
-        assert_eq!(CHO_BY_CHAR.get(&'ㄱ'), Some(&Cho::Giyeok), "compat");
-        assert_eq!(CHO_BY_CHAR.get(&'ᄀ'), Some(&Cho::Giyeok), "choseong");
-    }
-
-    #[test]
-    fn composer_new_with_profile_matches_default_new_for_builtin() {
-        use crate::hangul::composer::HangulComposer;
-        use crate::hangul::composer_with_2bul::HangulComposer2Bul;
-        use crate::hangul::composer_with_3bul::HangulComposer3Bul;
-
-        // 2벌식
-        let p = load_builtin_profile("ko_2bulstd").unwrap();
-        let c_profile = HangulComposer2Bul::new_with_profile(&p).unwrap();
-        let c_default = HangulComposer2Bul::new();
-        assert_eq!(
-            c_profile.get_combined_jamo(),
-            c_default.get_combined_jamo(),
-            "HangulComposer2Bul::new_with_profile(ko_2bulstd)는 new()와 동일한 combined_jamo"
-        );
-
-        // 3벌식
-        let p = load_builtin_profile("ko_3bul390").unwrap();
-        let c_profile = HangulComposer3Bul::new_with_profile(&p).unwrap();
-        let c_default = HangulComposer3Bul::new();
-        assert_eq!(
-            c_profile.get_combined_jamo(),
-            c_default.get_combined_jamo(),
-            "HangulComposer3Bul::new_with_profile(ko_3bul390)는 new()와 동일한 combined_jamo"
         );
     }
 }

@@ -9,7 +9,6 @@
  *
  * 실행:
  *   GTK_IM_MODULE=unim unim-test-gtk4
- *   unim-test-gtk4 --auto          DBus 스모크만 돌리고 종료
  */
 
 #include <gtk/gtk.h>
@@ -20,7 +19,6 @@
 #include <gdk/x11/gdkx.h>
 #endif
 
-#include "unim_test.h"
 #include "unim_test_dbus.h"
 #include "unim_test_field.h"
 #include "unim_test_log.h"
@@ -758,30 +756,10 @@ static void build_ui(void) {
 int main(int argc, char *argv[]) {
     unim_log_init(APP_NAME, argc, argv);
 
-    gboolean auto_mode = FALSE, verbose = FALSE;
-    for (int i = 1; i < argc; i++) {
-        if (g_strcmp0(argv[i], "--auto") == 0) auto_mode = TRUE;
-        if (g_strcmp0(argv[i], "-v") == 0 || g_strcmp0(argv[i], "--verbose") == 0)
-            verbose = TRUE;
-    }
-
     char tv[64];
     g_snprintf(tv, sizeof tv, "GTK %d.%d.%d", gtk_get_major_version(),
                gtk_get_minor_version(), gtk_get_micro_version());
     unim_log_env(tv);
-
-    if (auto_mode) {
-        unim_log_note("--auto: DBus 스모크만 돌리고 종료한다 "
-                      "(프런트엔드 경로 회귀는 tests/harness 가 본다)");
-        UnimTestRunner *r = unim_test_runner_new(verbose);
-        if (!r) { unim_log_error("러너 생성 실패"); unim_log_shutdown(); return 2; }
-        unim_test_run_suite(r, UNIM_TEST_SUITE_AUTO);
-        unim_test_print_summary(r);
-        int ret = r->failed > 0 ? 1 : 0;
-        unim_test_runner_free(r);
-        unim_log_shutdown();
-        return ret;
-    }
 
     gtk_init();
     unim_log_set_sink(log_sink, NULL);

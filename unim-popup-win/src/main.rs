@@ -4,8 +4,8 @@
 //! 화면 정중앙에 한자/특수문자/이모지 후보 팝업을 GDI 로 그린다.
 //!
 //! 금지 (§8.2):
-//! - 팝업 창 WM_DESTROY 에서 PostQuitMessage 금지 — shutdown/WM_ENDSESSION 단 한 곳만.
-//! - GetCursorPos 기반 위치 폴백 금지 (§5.5).
+//! - 팝업 창 `WM_DESTROY` 에서 `PostQuitMessage` 금지 — `shutdown/WM_ENDSESSION` 단 한 곳만.
+//! - `GetCursorPos` 기반 위치 폴백 금지 (§5.5).
 //!
 //! 크로스플랫폼 게이팅: 이 크레이트는 Windows 전용이지만 워크스페이스 멤버이므로
 //! Linux `make build`(cargo build --workspace) / `cargo test --workspace` 에 포함된다.
@@ -72,7 +72,7 @@ use windows::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext, DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2,
 };
 #[cfg(windows)]
-use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::Win32::UI::WindowsAndMessaging::{SetTimer, MSG, GetMessageW, WM_TIMER, TranslateMessage, DispatchMessageW, PostQuitMessage};
 
 #[cfg(windows)]
 use pipe_server::{Incoming, IncomingQueue, WM_APP_CMD};
@@ -129,12 +129,9 @@ fn main() {
     // --deactivate-imm32 핸들러(remove_substitute_and_assembly)가 담당한다.
 
     // 싱글턴 — 세션별 네임스페이스. 중복 기동이면 즉시 exit 0.
-    let _mutex = match acquire_singleton() {
-        Some(h) => h,
-        None => {
-            logln!("singleton: already running — exit 0");
-            std::process::exit(0);
-        }
+    let Some(_mutex) = acquire_singleton() else {
+        logln!("singleton: already running — exit 0");
+        std::process::exit(0);
     };
 
     // Per-Monitor V2 DPI awareness.
@@ -184,7 +181,7 @@ fn main() {
 
     // 메시지 루프.
     logln!("entering message loop");
-    run_message_loop(hwnd, queue, hub);
+    run_message_loop(hwnd, &queue, hub);
     voice_proc::shutdown();
     logln!("=== unim-popup-win exit ===");
 }
@@ -216,7 +213,7 @@ struct OwnerState {
 }
 
 #[cfg(windows)]
-fn run_message_loop(hwnd: HWND, queue: IncomingQueue, mut hub: voice_hub::VoiceHub) {
+fn run_message_loop(hwnd: HWND, queue: &IncomingQueue, mut hub: voice_hub::VoiceHub) {
     let mut owner = OwnerState {
         current_owner_pid: None,
         current_owner_conn: None,
@@ -225,14 +222,14 @@ fn run_message_loop(hwnd: HWND, queue: IncomingQueue, mut hub: voice_hub::VoiceH
     unsafe {
         let mut msg = MSG::default();
         loop {
-            let r = GetMessageW(&mut msg, None, 0, 0);
+            let r = GetMessageW(&raw mut msg, None, 0, 0);
             if r.0 <= 0 {
                 // WM_QUIT (0) 또는 에러 (-1) — 루프 종료.
                 break;
             }
             // WM_APP_CMD: reader 스레드가 큐를 채우고 깨운 신호.
             if msg.hwnd == hwnd && msg.message == WM_APP_CMD {
-                drain_queue(&queue, &mut owner, &mut hub);
+                drain_queue(queue, &mut owner, &mut hub);
                 continue;
             }
             if msg.hwnd == hwnd && msg.message == WM_TIMER && msg.wParam.0 == HUB_TIMER_ID {
@@ -246,8 +243,8 @@ fn run_message_loop(hwnd: HWND, queue: IncomingQueue, mut hub: voice_hub::VoiceH
             // WM_ENDSESSION 은 sent message 라 GetMessageW 큐에 나타나지 않는다 —
             // 로그오프/셧다운 종료 경로(§5.2)는 window::wnd_proc 의 WM_ENDSESSION
             // 케이스에서 처리한다 (§8.2 PostQuitMessage 허용 지점 1).
-            let _ = TranslateMessage(&msg);
-            DispatchMessageW(&msg);
+            let _ = TranslateMessage(&raw const msg);
+            DispatchMessageW(&raw const msg);
         }
     }
 }
@@ -307,7 +304,7 @@ fn handle_msg(conn_id: u64, conn_handle: isize, msg: WireMsg, owner: &mut OwnerS
             owner.current_owner_pid = Some(msg.pid);
             owner.current_owner_conn = Some(conn_id);
             owner.last_render_seq = msg.seq;
-            log_render_summary(conn_id, &msg.pid, msg.seq, msg.first, msg.flash, &rs);
+            log_render_summary(conn_id, msg.pid, msg.seq, msg.first, msg.flash, &rs);
             let flash = msg.flash.unwrap_or(false);
             let owner_hwnd = msg.owner_hwnd.unwrap_or(0);
             // 역방향 송신(§11.E)에 쓸 owner 연결 핸들·seq·owner_hwnd 를 window 에 보관.
@@ -365,7 +362,7 @@ fn handle_msg(conn_id: u64, conn_handle: isize, msg: WireMsg, owner: &mut OwnerS
 #[cfg(windows)]
 fn log_render_summary(
     conn_id: u64,
-    pid: &u32,
+    pid: u32,
     seq: u64,
     first: Option<bool>,
     flash: Option<bool>,
@@ -407,14 +404,14 @@ fn send_control(cmd: &str) {
             FILE_SHARE_READ | FILE_SHARE_WRITE,
             None,
             OPEN_EXISTING,
-            Default::default(),
+            windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES::default(),
             None,
         );
         match handle {
             Ok(h) => {
                 let bytes = line.as_bytes();
                 let mut written: u32 = 0;
-                let _ = WriteFile(h, Some(bytes), Some(&mut written), None);
+                let _ = WriteFile(h, Some(bytes), Some(&raw mut written), None);
                 logln!("send_control '{cmd}' wrote {written} bytes");
                 let _ = windows::Win32::Foundation::CloseHandle(h);
             }
@@ -440,13 +437,13 @@ fn run_ping() -> i32 {
             FILE_SHARE_READ | FILE_SHARE_WRITE,
             None,
             OPEN_EXISTING,
-            Default::default(),
+            windows::Win32::Storage::FileSystem::FILE_FLAGS_AND_ATTRIBUTES::default(),
             None,
         );
         match handle {
             Ok(h) => {
                 let mut written: u32 = 0;
-                let _ = WriteFile(h, Some(line.as_bytes()), Some(&mut written), None);
+                let _ = WriteFile(h, Some(line.as_bytes()), Some(&raw mut written), None);
                 let _ = windows::Win32::Foundation::CloseHandle(h);
                 logln!("--ping: connected, wrote {written} bytes");
                 0

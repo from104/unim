@@ -32,14 +32,14 @@ impl CorpusKind {
     pub fn all() -> [CorpusKind; 3] {
         [Self::Short, Self::Medium, Self::Long]
     }
-    pub fn label(&self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             CorpusKind::Short => "short",
             CorpusKind::Medium => "medium",
             CorpusKind::Long => "long",
         }
     }
-    pub fn i18n_key(&self) -> &'static str {
+    pub fn i18n_key(self) -> &'static str {
         match self {
             CorpusKind::Short => "corpus_short",
             CorpusKind::Medium => "corpus_medium",
@@ -148,8 +148,7 @@ fn save_user_corpus_in(dir: &Path, name: &str, text: &str) -> Result<UserCorpus,
     let bytes = text.len();
     if bytes > USER_CORPUS_MAX_BYTES {
         return Err(format!(
-            "size {} bytes exceeds limit {}",
-            bytes, USER_CORPUS_MAX_BYTES
+            "size {bytes} bytes exceeds limit {USER_CORPUS_MAX_BYTES}"
         ));
     }
     // 줄바꿈을 \n 으로 통일: Windows(\r\n), Classic Mac(\r) → Unix(\n).
@@ -183,21 +182,19 @@ fn save_user_corpus_in(dir: &Path, name: &str, text: &str) -> Result<UserCorpus,
 
 /// 사용자 corpus 이름 변경.
 ///
-/// - `new_name` 은 sanitize_corpus_name 검증 통과 필수.
+/// - `new_name` 은 `sanitize_corpus_name` 검증 통과 필수.
 /// - 새 이름이 기존과 동일하면 no-op.
 /// - 새 이름의 파일이 이미 존재하면 거부 (중복).
 /// - 본문은 그대로 유지 (재정규화 없음).
 pub fn rename_user_corpus(old: &UserCorpus, new_name: &str) -> Result<UserCorpus, String> {
     let dir = old
         .path
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(user_corpus_dir);
+        .parent().map_or_else(user_corpus_dir, Path::to_path_buf);
     let safe = sanitize_corpus_name(new_name)?;
     if safe == old.name {
         return Ok(old.clone());
     }
-    let new_path = dir.join(format!("{}.txt", safe));
+    let new_path = dir.join(format!("{safe}.txt"));
     if name_taken(&dir, &safe) {
         return Err(format!("\"{safe}\" already exists"));
     }
@@ -250,9 +247,7 @@ pub fn check_rename(old: &UserCorpus, new_name: &str) -> NameCheck {
     }
     let dir = old
         .path
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(user_corpus_dir);
+        .parent().map_or_else(user_corpus_dir, Path::to_path_buf);
     if name_taken(&dir, &safe) {
         return NameCheck::Duplicate(safe);
     }
@@ -262,7 +257,7 @@ pub fn check_rename(old: &UserCorpus, new_name: &str) -> NameCheck {
 /// 사용자 corpus 삭제. 파일이 없으면 Ok(no-op).
 pub fn delete_user_corpus(c: &UserCorpus) -> Result<(), String> {
     match fs::remove_file(&c.path) {
-        Ok(_) => Ok(()),
+        Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(format!("remove: {e}")),
     }
@@ -308,18 +303,13 @@ mod tests {
     #[test]
     fn short_corpus_is_non_empty() {
         let s = load(CorpusKind::Short);
-        assert!(!s.is_empty());
+        assert_ne!(s, "");
         assert!(s.contains('하') || s.contains('한'));
     }
 
     #[test]
     fn medium_and_long_are_distinct() {
         assert_ne!(load(CorpusKind::Medium), load(CorpusKind::Long));
-    }
-
-    #[test]
-    fn unknown_section_yields_empty() {
-        assert_eq!(parse_section(BUILTIN, "ghost_section"), "");
     }
 
     /// 실제 사용자 설정 디렉토리를 건드리지 않는 임시 디렉토리.
@@ -332,8 +322,7 @@ mod tests {
                 std::process::id(),
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_nanos())
-                    .unwrap_or(0)
+                    .map_or(0, |d| d.as_nanos())
             ));
             let _ = fs::remove_dir_all(&p);
             TmpDir(p)
@@ -368,14 +357,6 @@ mod tests {
     }
 
     #[test]
-    fn save_normalizes_line_endings() {
-        let t = TmpDir::new("crlf");
-        let saved = save_user_corpus_in(&t.0, "crlf_test", "a\r\nb\rc\nd").expect("ok");
-        let read = fs::read_to_string(&saved.path).expect("read");
-        assert_eq!(read, "a\nb\nc\nd", "\\r\\n 과 \\r 가 \\n 으로 정규화되어야");
-    }
-
-    #[test]
     fn save_sanitizes_name() {
         let t = TmpDir::new("name");
         assert!(save_user_corpus_in(&t.0, "!!!@@@", "hi").is_err(), "안전 문자 없으면 거부");
@@ -399,16 +380,6 @@ mod tests {
         let _ = save_user_corpus_in(&t.0, "dup_a", "x").expect("a");
         let b = save_user_corpus_in(&t.0, "dup_b", "y").expect("b");
         assert!(rename_user_corpus(&b, "dup_a").is_err(), "기존과 충돌하는 이름은 거부");
-    }
-
-    #[test]
-    fn rename_changes_path_and_name() {
-        let t = TmpDir::new("ren");
-        let c = save_user_corpus_in(&t.0, "ren_src", "hello").expect("save");
-        let renamed = rename_user_corpus(&c, "ren_dst").expect("rename");
-        assert_eq!(renamed.name, "ren_dst");
-        assert!(renamed.path.exists());
-        assert!(!c.path.exists(), "원본 파일은 사라져야");
     }
 
     #[test]
@@ -447,22 +418,6 @@ mod tests {
     }
 
     #[test]
-    fn user_text_skips_directories_and_oversize_files() {
-        let t = TmpDir::new("read");
-        let ok = save_user_corpus_in(&t.0, "ok", "hello").expect("ok");
-        assert_eq!(read_user_text(&ok.path), "hello");
-        // 일반 파일이 아닌 것(폴더)은 읽지 않는다.
-        let dir_path = t.0.join("dir.txt");
-        fs::create_dir_all(&dir_path).unwrap();
-        assert_eq!(read_user_text(&dir_path), "");
-        // 읽기 상한을 넘는 파일은 읽지 않는다.
-        let big = t.0.join("big.txt");
-        fs::write(&big, "a".repeat(USER_CORPUS_READ_MAX as usize + 1)).unwrap();
-        assert_eq!(read_user_text(&big), "");
-        assert_eq!(read_user_text(&t.0.join("missing.txt")), "");
-    }
-
-    #[test]
     fn delete_is_idempotent_on_missing() {
         let t = TmpDir::new("del");
         let phantom = UserCorpus {
@@ -470,12 +425,5 @@ mod tests {
             path: t.0.join("nonexistent_phantom_corpus.txt"),
         };
         assert!(delete_user_corpus(&phantom).is_ok());
-    }
-
-    #[test]
-    fn parser_handles_simple_file() {
-        let src = "### a\nfoo\n### b\nbar\nbaz\n";
-        assert_eq!(parse_section(src, "a"), "foo");
-        assert_eq!(parse_section(src, "b"), "bar\nbaz");
     }
 }

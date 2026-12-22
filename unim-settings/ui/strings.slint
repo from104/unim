@@ -1,0 +1,231 @@
+// Rust 가 쓰는 번역 문구(Tr)와 설정 검색 색인(Search).
+
+
+// ── Rust(main.rs)에서 설정하는 사용자 문자열의 번역 창구 ──
+// Slint 의 @tr 은 .slint 안에서만 동작하므로, Rust 가 상태바·콤보 옵션·목록
+// 포맷에 쓰는 문자열을 이 전역의 프로퍼티/함수로 노출해 같은 번들 번역
+// 카탈로그(ko/en)를 공유한다. Rust 는 ui.global::<Tr>() 로 접근한다.
+export global Tr {
+    // 상태바 메시지
+    out property <string> applied: @tr("변경 사항이 적용되었습니다.");
+    out property <string> atf-restored: @tr("오타 교정 설정을 기본값으로 복원했습니다.");
+    out property <string> moachigi-on: @tr("모아치기를 켰습니다.");
+    out property <string> moachigi-off: @tr("모아치기를 껐습니다.");
+    out property <string> bl-removed: @tr("억제 단어를 삭제했습니다.");
+    out property <string> bl-cleared: @tr("억제 단어를 모두 삭제했습니다.");
+    out property <string> bl-confirmed: @tr("억제 단어를 영구 활성했습니다.");
+    out property <string> ud-added: @tr("자동 교정 사전에 추가했습니다.");
+    out property <string> ud-dup: @tr("이미 등록된 단어입니다.");
+    out property <string> ud-removed: @tr("자동 교정 사전에서 삭제했습니다.");
+    // 한자 사용자 사전
+    out property <string> hd-added: @tr("한자 사용자 사전에 추가했습니다.");
+    out property <string> hd-saved: @tr("고친 내용을 저장했습니다.");
+    out property <string> hd-removed: @tr("한자 사용자 사전에서 삭제했습니다.");
+    out property <string> hd-gone: @tr("그 사이 항목이 바뀌어 작업하지 않았습니다. 목록을 새로 읽었습니다.");
+    out property <string> atf-gone: @tr("그 사이 목록이 바뀌어 그 항목을 찾지 못했습니다. 목록을 새로 읽었습니다.");
+    out property <string> atf-quarantined: @tr("읽을 수 없던 파일을 보관하고 새로 시작했습니다.");
+    public pure function atf-file-corrupt(path: string) -> string { @tr("단어 파일을 읽을 수 없어(깨졌거나 더 새 버전) 단어가 사라지지 않도록 저장을 막았습니다. 파일은 그대로입니다.\n{}", path) }
+    out property <string> hd-quarantined: @tr("읽을 수 없던 파일을 보관하고 새 사전으로 시작했습니다.");
+    out property <string> hd-meaning-auto: @tr("글자별 뜻 자동");
+    out property <string> hd-err-hangul-empty: @tr("한글을 입력하세요.");
+    out property <string> hd-err-meaning-control: @tr("뜻에는 줄바꿈·탭 같은 제어 문자를 쓸 수 없습니다.");
+    out property <string> hd-err-dup: @tr("이미 같은 한글·한자 쌍이 등록되어 있습니다.");
+    out property <string> hd-err-notfound: @tr("항목을 찾을 수 없습니다.");
+    out property <string> hd-corrupt-title: @tr("한자 사용자 사전 파일을 읽을 수 없습니다");
+    out property <string> hd-readonly-hint: @tr("파일을 건드리지 않았습니다. 이 앱에서는 추가·수정·삭제가 막혀 있습니다.");
+    out property <string> atf-undone: @tr("기본값 복원을 되돌렸습니다.");
+    out property <string> delete-undone: @tr("삭제를 되돌렸습니다.");
+    out property <string> preset-onehand: @tr("‘한 손 사용’ 프리셋을 적용했습니다.");
+    out property <string> preset-relaxed: @tr("‘넉넉한 타이밍’ 프리셋을 적용했습니다.");
+    out property <string> cmd-copied: @tr("명령을 클립보드에 복사했습니다.");
+    // 콤보 옵션 (main.rs 가 모델로 주입)
+    out property <string> cat-english: @tr("영문으로 시작");
+    out property <string> cat-korean: @tr("한글로 시작");
+    out property <string> unpack-follow-layout: @tr("자판 설정을 따름");
+    out property <string> unpack-on: @tr("켬");
+    out property <string> unpack-off: @tr("끔");
+    out property <string> share-global: @tr("전역 공유");
+    out property <string> share-perapp: @tr("앱별 분리");
+    // 알림 언어·모서리 콤보 — main.rs 가 notify-language-options / notify-corner-options 모델로 주입.
+    // 음성 입력 연산 장치 콤보 — main.rs 가 voice-backend-options 모델로 주입(GPU 이름은 조사 후 덧붙인다).
+    out property <string> voice-backend-auto: @tr("자동 (GPU 우선)");
+    out property <string> voice-backend-gpu: @tr("GPU");
+    out property <string> voice-backend-cpu: @tr("CPU");
+    // 음성 인식 모델 콤보 — main.rs 가 voice-model-options 모델로 주입.
+    out property <string> voice-model-auto: @tr("자동 (GPU: Cohere 2.0 · CPU: Qwen3 0.6B)");
+    out property <string> voice-engine-auto: @tr("자동 (모든 엔진)");
+    out property <string> voice-model-auto-engine: @tr("자동 (이 엔진에서)");
+    out property <string> voice-engine-missing: @tr("{0} (설치 안 됨)", "{0}");
+    out property <string> voice-engine-desc: @tr("음성을 글로 바꾸는 추론 엔진입니다. 고르면 인식 모델 목록과 자동 선택이 그 엔진의 모델로 좁혀져요.");
+    out property <string> voice-model-local: @tr("{0} (직접 넣은 파일)", "{0}");
+    out property <string> voice-model-fit-dysarthria: @tr("구음장애 음성에 맞춤");
+    out property <string> voice-model-cohere2: @tr("Cohere 2.0 (GPU 권장 · 정확도 우선)");
+    out property <string> voice-model-cohere: @tr("Cohere Nano (가장 가볍고 빠름)");
+    out property <string> voice-model-desc: @tr("모델은 ~/.local/share/unim/models/ 의 파일입니다 (Windows: %LOCALAPPDATA%\\unim\\models\\). 고른 파일이 없으면 있는 모델 중에서 고릅니다. 모델은 아래에서 받거나, 이 폴더에 GGUF 파일을 직접 넣어 고를 수 있어요.");
+    // ── 음성 인식 모델 파일 받기 — {0}·{1} 은 Rust 가 채우는 자리표시(번역에서도 그대로 둔다) ──
+    out property <string> voice-models-title: @tr("인식 모델 파일");
+    out property <string> voice-models-desc: @tr("음성 인식은 이 컴퓨터 안에서만 합니다. 처음 한 번 모델을 받아야 해요.");
+    out property <string> voice-models-banner: @tr("아직 음성 모델이 없어요. 이 컴퓨터에는 {0} 을(를) 권장해요.", "{0}");
+    out property <string> voice-models-need-package: @tr("음성 입력 패키지(unim-voice)를 설치하면 받을 수 있어요.");
+    out property <string> voice-model-chip: @tr("권장");
+    out property <string> voice-model-fit-gpu: @tr("GPU 권장 · 정확도 우선");
+    out property <string> voice-model-fit-cpu: @tr("CPU 에 알맞음");
+    // 모델별 옵션 콤보 — main.rs 가 voice-opt-* 모델로 주입.
+    out property <string> voice-opt-lang-ko: @tr("한국어");
+    out property <string> voice-opt-lang-en: @tr("영어");
+    out property <string> voice-opt-lang-auto: @tr("자동 판별");
+    out property <string> voice-opt-desc: @tr("고른 모델에만 적용됩니다. 모델이 지원하지 않는 항목은 보이지 않아요. 다음에 음성 입력을 켤 때부터 반영됩니다.");
+    out property <string> voice-state-missing: @tr("받지 않음");
+    out property <string> voice-state-partial: @tr("받다 멈춤 ({0}%)", "{0}");
+    out property <string> voice-state-downloading: @tr("{0}% · {1} / {2}", "{0}", "{1}", "{2}");
+    out property <string> voice-state-verifying: @tr("확인 중…");
+    out property <string> voice-state-installed: @tr("설치됨 ✓");
+    out property <string> voice-state-system: @tr("설치됨 (시스템)");
+    out property <string> voice-btn-download: @tr("받기…");
+    out property <string> voice-btn-resume: @tr("이어 받기…");
+    out property <string> voice-btn-cancel: @tr("취소");
+    out property <string> voice-btn-remove: @tr("지우기");
+    out property <string> voice-btn-retry: @tr("다시 시도…");
+    out property <string> voice-consent-title: @tr("음성 인식 모델 받기");
+    out property <string> voice-consent-body: @tr("음성 입력에 쓸 인식 모델을 인터넷에서 받습니다. 받은 뒤에는 인터넷 없이 이 컴퓨터 안에서만 인식합니다.");
+    out property <string> voice-consent-model: @tr("모델: {0} ({1})", "{0}", "{1}");
+    out property <string> voice-consent-source: @tr("출처: Hugging Face · {0}", "{0}");
+    out property <string> voice-consent-license: @tr("라이선스: {0}", "{0}");
+    out property <string> voice-consent-size: @tr("크기: {0}", "{0}");
+    out property <string> voice-consent-dest: @tr("저장 위치: {0}", "{0}");
+    out property <string> voice-consent-note: @tr("데이터 요금제라면 요금이 들 수 있어요. 받는 중에 취소해도 다음에 이어 받을 수 있어요.");
+    out property <string> voice-consent-ok: @tr("받기 ({0})", "{0}");
+    out property <string> voice-remove-title: @tr("모델 파일 지우기");
+    out property <string> voice-remove-body: @tr("{0} 모델 파일({1})을 지웁니다. 다시 쓰려면 다시 받아야 해요.", "{0}", "{1}");
+    out property <string> voice-remove-failed: @tr("모델 파일을 지우지 못했어요");
+    out property <string> voice-dl-err-network: @tr("인터넷에 연결하지 못했어요 (프록시를 쓰면 HTTPS_PROXY 를 확인하세요)");
+    out property <string> voice-dl-err-http: @tr("서버가 거절했어요 (HTTP {0})", "{0}");
+    out property <string> voice-dl-err-no-space: @tr("디스크 공간이 모자라요 ({0} 필요)", "{0}");
+    out property <string> voice-dl-err-no-space-unknown: @tr("디스크 공간이 모자라요");
+    out property <string> voice-dl-err-checksum: @tr("받은 파일이 손상됐어요 — 다시 받아 주세요");
+    out property <string> voice-dl-err-busy: @tr("다른 창에서 받는 중이에요");
+    out property <string> voice-dl-err-io: @tr("파일을 쓰지 못했어요");
+    out property <string> voice-dl-err-missing-binary: @tr("음성 입력 패키지(unim-voice)가 없어요 — 설치한 뒤 다시 시도하세요");
+    out property <string> voice-dl-err-outdated: @tr("설치된 unim-voice 가 오래돼 받을 수 없어요 — 새 버전으로 업데이트해 주세요");
+    out property <string> voice-dl-err-other: @tr("받지 못했어요: {0}", "{0}");
+    out property <string> voice-dl-interrupted: @tr("받기가 중간에 멈췄어요. 이어 받을 수 있어요.");
+    out property <string> voice-microphone-default: @tr("시스템 기본");
+    out property <string> voice-microphone-missing: @tr("(연결 안 됨)");
+    out property <string> voice-backend-desc: @tr("GPU 가 없거나 내장 그래픽뿐이면 CPU 로 받아씁니다. CPU 는 훨씬 느립니다(10초 말에 몇 초).");
+    out property <string> voice-backend-no-gpu: @tr("GPU 를 쓸 수 없어 CPU 로 받아씁니다 (GPU 가 없거나, 설치된 unim-voice 가 GPU 를 지원하지 않음).");
+    out property <string> notify-lang-auto: @tr("자동");
+    out property <string> notify-lang-ko: @tr("한국어");
+    out property <string> notify-lang-en: @tr("영어");
+    out property <string> notify-corner-auto: @tr("자동 (우하단)");
+    out property <string> notify-corner-top-right: @tr("우상단");
+    out property <string> notify-corner-bottom-right: @tr("우하단");
+    out property <string> notify-corner-top-left: @tr("좌상단");
+    out property <string> notify-corner-bottom-left: @tr("좌하단");
+    // 앱별 강제 모드 콤보(짧은 라벨) — main.rs 가 app-rule-category-options 모델로 주입.
+    out property <string> mode-english: @tr("영문");
+    out property <string> mode-korean: @tr("한글");
+    // 교정 강도 이름
+    out property <string> strength-conservative: @tr("보수적");
+    out property <string> strength-standard: @tr("표준");
+    out property <string> strength-aggressive: @tr("적극적");
+    // 억제 단어 목록 포맷 조각
+    out property <string> dir-forward: @tr("정방향");
+    out property <string> dir-reverse: @tr("역방향");
+    out property <string> st-tentative: @tr("임시");
+    out property <string> st-confirmed: @tr("확정");
+    out property <string> st-inactive: @tr("비활성");
+    // 한글 확정 단위 이름(코어의 display_name 은 한국어 고정이라 화면에서는 이 번역을 쓴다).
+    out property <string> commit-unit-syllable: @tr("음절 단위");
+    out property <string> commit-unit-word: @tr("단어 단위");
+    out property <string> commit-unit-smart: @tr("스마트");
+    // 키 필드 이름 — 2개 이상 필드가 동시에 무효일 때 상태줄 축약 문구에 쓴다.
+    out property <string> key-field-toggle: @tr("한/영 토글");
+    out property <string> key-field-hanja: @tr("한자 변환");
+    out property <string> key-field-auto-english: @tr("자동 영문 트리거");
+    out property <string> key-field-atf: @tr("오타 교정 토글");
+    // UX-SHARED-V02: 조합 트리거(`key:Ctrl+B` 등)는 Windows TSF 가 다중 키 조합을
+    // 인식하지 못해 미지원(단일 키만 유효)이다. main.rs 가 시작 시 플랫폼에 따라
+    // 설정한다 — Windows 는 예시·문구에서 조합 표기를 뺀다(기본 true = Linux 기준).
+    in property <bool> combo-trigger-supported: true;
+    // ── 상용구 ──
+    out property <string> sn-added: @tr("상용구를 추가했습니다.");
+    out property <string> sn-saved: @tr("상용구를 저장했습니다.");
+    out property <string> sn-overwritten: @tr("같은 약어의 내용을 바꿨습니다.");
+    out property <string> sn-removed: @tr("상용구를 삭제했습니다.");
+    out property <string> sn-gone: @tr("그 사이 상용구가 바뀌어 작업하지 않았습니다. 목록을 새로 읽었습니다.");
+    out property <string> sn-quarantined: @tr("읽을 수 없던 파일을 보관하고 새로 시작했습니다.");
+    out property <string> sn-err-abbr-short: @tr("약어는 2자 이상이어야 합니다.");
+    out property <string> sn-err-abbr-long: @tr("약어는 32자 이하여야 합니다.");
+    out property <string> sn-err-abbr-dot: @tr("약어에 '.' 을 쓸 수 없습니다.");
+    out property <string> sn-err-abbr-space: @tr("약어에 공백·제어 문자를 쓸 수 없습니다.");
+    out property <string> sn-err-text-empty: @tr("내용을 입력하세요.");
+    out property <string> sn-err-text-long: @tr("내용은 10000자 이하여야 합니다.");
+    out property <string> sn-err-dup: @tr("같은 약어가 이미 있습니다.");
+    out property <string> sn-err-notfound: @tr("약어를 찾을 수 없습니다.");
+    out property <string> sn-err-trigger: @tr("트리거는 공백·글자·숫자가 아닌 1~4자여야 합니다. 예: ..");
+    out property <string> sn-exclude-added: @tr("제외할 앱을 추가했습니다.");
+    out property <string> sn-exclude-removed: @tr("제외 목록에서 뺐습니다.");
+    out property <string> sn-exclude-dup: @tr("이미 제외 목록에 있는 앱입니다.");
+    out property <string> sn-corrupt-title: @tr("상용구 파일을 읽을 수 없습니다");
+    out property <string> sn-readonly-hint: @tr("파일을 건드리지 않았습니다. 이 앱에서는 추가·수정·삭제·가져오기가 막혀 있습니다.");
+    out property <string> sn-path-empty: @tr("파일 경로를 입력하세요.");
+    out property <string> sn-export-exists: @tr("이미 있는 파일입니다. 다른 이름을 쓰세요.");
+    out property <string> sn-import-too-big: @tr("파일이 너무 큽니다(8 MiB 초과).");
+    out property <string> sn-import-not-utf8: @tr("UTF-8 텍스트 파일이 아닙니다.");
+    out property <string> sn-reg-overwrite-ask: @tr("같은 약어가 이미 있습니다. 새 내용으로 바꿀까요?");
+    out property <string> sn-reg-saved: @tr("등록했습니다.");
+    public pure function sn-count(n: int) -> string { @tr("상용구 {}개", n) }
+    public pure function sn-count-shown(shown: int, total: int) -> string { @tr("상용구 {}개 중 {}개 표시", total, shown) }
+    public pure function sn-warn-rejected(n: int) -> string { @tr("규칙에 맞지 않거나 약어가 겹쳐 쓰이지 않는 항목이 {}개 있습니다. 목록의 ⚠ 표시를 확인하세요.", n) }
+    public pure function sn-corrupt-text(path: string) -> string { @tr("파일이 깨졌거나 더 새 버전의 형식입니다. 상용구가 사라지지 않도록 저장을 막았습니다.\n{}", path) }
+    public pure function sn-keys-invalid(keys: string) -> string { @tr("잘못된 상용구 단축키(저장 안 됨): {} — 예: Ctrl+Shift+F8, Shift+Backspace", keys) }
+    public pure function sn-import-result(added: int, updated: int, skipped: int, unchanged: int, invalid: int, bad-lines: int) -> string {
+        @tr("가져왔습니다 — 추가 {}, 덮어씀 {}, 건너뜀 {}, 변동 없음 {}, 규칙 위반 {}, 줄 오류 {}", added, updated, skipped, unchanged, invalid, bad-lines)
+    }
+    public pure function sn-export-done(n: int, path: string) -> string { @tr("{}개를 내보냈습니다: {}", n, path) }
+    public pure function sn-io-error(why: string) -> string { @tr("파일 작업 실패: {}", why) }
+    // 인자를 받는 포맷 문자열
+    public pure function save-failed(err: string) -> string { @tr("저장 실패: {}", err) }
+    public pure function strength-applied(name: string) -> string { @tr("{} 강도를 적용했습니다.", name) }
+    public pure function moachigi-window-set(ms: int) -> string { @tr("모아치기 조합창을 {}ms 로 설정했습니다.", ms) }
+    // 무효 키 표기 경고 — 문구 규칙: `잘못된 …(무시됨): {키들} — {문법 힌트 + 유효 예시}`.
+    // 필드마다 문법이 다르므로(전환키는 조합 불가, 자동 영문은 key:/char: 접두사,
+    // ATF 는 조합 가능) 예시도 필드별로 다르다. 원칙적으로 플랫폼 조건부 문구는 넣지
+    // 않되, 자동 영문의 `key:Ctrl+B` 조합 예시만 예외다(UX-SHARED-V02) — Windows TSF 는
+    // 실제로 다중 키 조합을 인식하지 못해, 예시 그대로 입력해도 동작하지 않는다.
+    public pure function atf-hotkey-invalid(keys: string) -> string { @tr("잘못된 오타 교정 토글 키(무시됨): {} — 예: Shift+F8, Ctrl+Left", keys) }
+    public pure function toggle-keys-invalid(keys: string) -> string { @tr("잘못된 한/영 토글 키(무시됨): {} — 조합 키는 쓸 수 없습니다. 예: Korean, RightAlt", keys) }
+    public pure function hanja-keys-invalid(keys: string) -> string { @tr("잘못된 한자 변환 키(무시됨): {} — 조합 키는 쓸 수 없습니다. 예: Hanja, F9", keys) }
+    public pure function auto-english-keys-invalid(keys: string) -> string {
+        root.combo-trigger-supported
+            ? @tr("잘못된 자동 영문 트리거 키(무시됨): {} — 예: key:Escape, char:/, key:Ctrl+B", keys)
+            : @tr("잘못된 자동 영문 트리거 키(무시됨): {} — 예: key:Escape, char:/", keys)
+    }
+    public pure function keys-invalid-multi(detail: string) -> string { @tr("무시된 키 표기가 있습니다 — {}", detail) }
+    // 전 항목 무효 반려 — CLI/DBus 의 "At least one valid key required" 와 동일 정책.
+    // 저장하면 엔진 파서가 전부 걸러 해당 기능이 통째로 죽으므로 저장 자체를 막는다.
+    public pure function keys-all-invalid(field: string) -> string { @tr("{}: 유효한 키가 하나도 없어 저장하지 않았습니다 — 마지막 저장값이 유지됩니다", field) }
+    public pure function hd-err-not-syllable(pos: int, ch: string) -> string { @tr("한글 {}번째 글자 ‘{}’ 는 완성된 한글 글자가 아닙니다. (자모·공백·숫자·영문 불가)", pos, ch) }
+    public pure function hd-err-too-long(len: int, max: int) -> string { @tr("한글이 너무 깁니다 ({}글자). {}글자까지 가능합니다.", len, max) }
+    public pure function hd-err-len-mismatch(hangul: int, hanja: int) -> string { @tr("한글 {}글자, 한자 {}글자 — 글자 수가 같아야 합니다.", hangul, hanja) }
+    public pure function hd-msg-more-hanja(need: int) -> string { @tr("한자를 {}글자 더 입력하세요.", need) }
+    public pure function hd-err-not-han(pos: int, ch: string) -> string { @tr("한자 {}번째 글자 ‘{}’ 는 한자가 아닙니다.", pos, ch) }
+    public pure function hd-err-meaning-long(len: int, max: int) -> string { @tr("뜻이 너무 깁니다 ({}자). {}자까지 가능합니다.", len, max) }
+    public pure function hd-count(n: int) -> string { @tr("{}개 항목", n) }
+    public pure function hd-row(hangul: string, hanja: string, note: string) -> string { @tr("{} → {}    {}", hangul, hanja, note) }
+    public pure function hd-row-invalid(hangul: string, hanja: string, why: string) -> string { @tr("⚠ {} → {}    ({})", hangul, hanja, why) }
+    public pure function hd-corrupt-parse(why: string, path: string) -> string { why + "\n" + path }
+    public pure function hd-corrupt-newer(version: int, path: string) -> string { @tr("이 파일은 더 새 버전(version {})의 형식입니다. 읽기 전용으로만 다룹니다.\n{}", version, path) }
+    public pure function blacklist-entry(ascii: string, dir: string, st: string, hits: int) -> string {
+        @tr("{}    [{} · {}]    감지 {}회", ascii, dir, st, hits)
+    }
+}
+
+// ── 설정 항목 검색 창구 ──
+// Slint 문자열엔 substring 검색이 없어(1.19 기준 starts-with·ends-with 까지) 실제 매칭은
+// Rust 가 설정하는 pure 콜백 `matches(query, title, description)` 에 위임한다.
+// SettingRow 가 자신의 제목·설명으로 이 콜백을 호출해 필터 표시 여부를 정한다.
+export global Search {
+    in-out property <string> query;
+    pure callback matches(string, string, string) -> bool;
+}

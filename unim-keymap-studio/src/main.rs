@@ -12,11 +12,11 @@ rust_i18n::i18n!("locales", fallback = "en");
 
 slint::include_modules!();
 
-/// 창의 app_id — 설치되는 `.desktop` 파일명(확장자 제외)과 같아야 작업표시줄 아이콘이 맞는다.
+/// 창의 `app_id` — 설치되는 `.desktop` 파일명(확장자 제외)과 같아야 작업표시줄 아이콘이 맞는다.
 #[cfg(target_os = "linux")]
 const APP_ID: &str = "io.github.from104.unim.KeymapStudio";
 
-/// winit 백엔드를 직접 만들어 창의 app_id 를 지정한다(Slint 에는 대응 API 가 없다).
+/// winit 백엔드를 직접 만들어 창의 `app_id` 를 지정한다(Slint 에는 대응 API 가 없다).
 /// 실패해도 기본 백엔드로 진행한다 — 아이콘만 기본값이 된다.
 #[cfg(target_os = "linux")]
 fn install_backend_with_app_id() {
@@ -97,7 +97,8 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
 
     // 백엔드는 winit + skia(작은 한글 획 힌팅). 사용자가 SLINT_BACKEND 를 지정했으면 따른다.
     if std::env::var("SLINT_BACKEND").is_err() {
-        std::env::set_var("SLINT_BACKEND", "winit-skia");
+        // SAFETY: 스레드를 만들기 전, 진입부의 단일 스레드에서만 부른다.
+        unsafe { std::env::set_var("SLINT_BACKEND", "winit-skia") };
         #[cfg(target_os = "linux")]
         install_backend_with_app_id();
     }

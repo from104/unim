@@ -34,9 +34,9 @@
 | `unim` | (로컬) | 코어 엔진, 설정, 로깅 |
 | `unim-dbus` | (로컬) | DBus 서비스/클라이언트 |
 | `tokio` | 1.x | 비동기 런타임 (rt-multi-thread, signal) |
-| `zbus` | 4.x | DBus 통신 |
+| `zbus` | 5.19+ | DBus 통신 |
 | `clap` | 4.4 | CLI 인수 파싱 |
-| `daemonize` | 0.5 | 프로세스 데몬화 |
+| `libc` | 0.2 | 데몬화(`fork`·`setsid`), 메모리 회수 |
 | `dirs` | 5.0 | XDG 런타임 디렉토리 |
 | `which` | 6.0 | PATH 탐색 |
 | `env_logger` | 0.11 | 로그 초기화 |
@@ -71,7 +71,7 @@ unim-daemon [옵션]
    → 없으면 → exit 1
 
 6. 데몬화 (tokio 런타임을 만들기 전 — 스레드가 생긴 뒤 fork 하면 자식에 스레드가 없다):
-   → --no-daemon 아니면 → daemonize (PID 파일 자동 생성)
+   → --no-daemon 아니면 → `detach::detach` (PID 파일 생성·잠금)
    → --no-daemon이면 → 수동 PID 파일 작성
 
 7. tokio 멀티스레드 런타임 생성 → run()
@@ -195,7 +195,7 @@ $XDG_RUNTIME_DIR/unim-daemon.pid
 
 | 단계 | 동작 |
 |------|------|
-| 데몬화 시 (`daemonize`) | PID 파일 자동 생성 |
+| 데몬화 시 (`detach`) | PID 파일 자동 생성 |
 | 포그라운드 (`-n`) | `write_pid_file()` 수동 생성 |
 | 종료 시 | `remove_pid_file()` 삭제 |
 | Stale 감지 | `/proc/{pid}` 확인 → 없으면 삭제 |
@@ -211,20 +211,16 @@ $XDG_RUNTIME_DIR/unim-daemon.pid
 
 ---
 
-## 7. 데몬화 (`daemonize`)
+## 7. 데몬화 (`src/detach.rs`)
 
 `--no-daemon` 미지정 시:
 
-```rust
-daemonize::Daemonize::new()
-    .pid_file(&pid_file)            // PID 파일 자동 생성
-    .working_directory("/")         // 작업 디렉토리 변경 (공용 /tmp 를 붙잡지 않는다)
-    .start()
-```
+`detach::detach(&pid_file)` 가 돌려주는 잠긴 PID 파일을 끝날 때까지 쥔다.
 
-- `fork()` → 부모 종료 → 자식이 새 세션 리더
-- stdout/stderr 분리
-- PID 파일에 자식 PID 기록
+- `fork()` → 부모는 자식의 종료 코드로 끝난다 → 자식이 새 세션 리더 → 다시 `fork()` 해 손자가 데몬이 된다
+- 작업 디렉토리는 `/`(공용 `/tmp` 를 붙잡지 않는다), umask 는 `027`
+- PID 파일을 잠그고(`flock`, 다른 데몬이 쥐고 있으면 실패) 손자 PID 를 쓴다
+- 표준 입출력은 `/dev/null`
 
 ---
 

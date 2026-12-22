@@ -215,12 +215,12 @@ export XDG_CACHE_HOME="$ISO/cache"
 export UNIM_CONFIG_DIR="$ISO/config/unim"
 export UNIM_DATA_DIR="$ISO/data/unim"
 export UNIM_CACHE_DIR="$ISO/cache/unim"
-# 실사용 설정으로 재현할 때: UNIM_FUNCTEST_SEED_CONFIG=<config.yaml> 을 격리 설정 폴더에 복사한다
+# 실사용 설정으로 재현할 때: UNIM_FUNCTEST_SEED_CONFIG=<config.json> 을 격리 설정 폴더에 복사한다
 # (원본은 건드리지 않는다). 시나리오의 layout 지정은 그대로 덮어쓴다.
 if [ -n "${UNIM_FUNCTEST_SEED_CONFIG:-}" ] && [ -f "$UNIM_FUNCTEST_SEED_CONFIG" ]; then
-    # 데몬은 UNIM_CONFIG_DIR 아래 unim/config.yaml 을 읽는다.
+    # 데몬은 UNIM_CONFIG_DIR 아래 unim/config.json 을 읽는다.
     mkdir -p "$UNIM_CONFIG_DIR/unim"
-    cp "$UNIM_FUNCTEST_SEED_CONFIG" "$UNIM_CONFIG_DIR/unim/config.yaml"
+    cp "$UNIM_FUNCTEST_SEED_CONFIG" "$UNIM_CONFIG_DIR/unim/config.json"
 fi
 
 # 상용구 시나리오(snippet-*)용 약어를 격리 설정 폴더에 심는다. 다른 시나리오의 키열과

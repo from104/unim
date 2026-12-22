@@ -18,7 +18,7 @@
 - **🐧 What sets UNIM apart on Linux**: a single Rust core plugged into five environments — GTK, Qt, XIM, Wayland, and the GNOME Shell. The exact same composition rules, hanja popup, and AutoTypeFix run regardless of whether you are typing in a terminal, a browser, a text editor, or an IDE.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-- **🪟 What sets UNIM apart on Windows**: the very same Rust core, plugged into Windows through **TSF**. Notepad, Chrome, Word, your terminal — the same composition rules, the same hanja popup, the same AutoTypeFix, and the same `config.yaml` format as the Linux build. Two copies of the input method are installed, one for 64-bit apps and one for 32-bit apps, so 32-bit-only programs such as KakaoTalk and Hancom Office work too.
+- **🪟 What sets UNIM apart on Windows**: the very same Rust core, plugged into Windows through **TSF**. Notepad, Chrome, Word, your terminal — the same composition rules, the same hanja popup, the same AutoTypeFix, and the same `config.json` format as the Linux build. Two copies of the input method are installed, one for 64-bit apps and one for 32-bit apps, so 32-bit-only programs such as KakaoTalk and Hancom Office work too.
 <!-- @endplatform -->
 - **30-second summary**: "Toggle Korean mode → type Korean → Hanja key for Chinese characters → ㄱㄴㄷ for special characters → automatic recovery when you accidentally typed in the wrong mode." That is the entire user-facing value proposition.
 
@@ -727,7 +727,7 @@ unim-cli dict hanja path                                   # file location
   - Hanja: must have the **same number of characters** as the hangul (one-to-one), and every character must be a hanja. Hangul, Latin letters, `〇` and `々` are rejected.
   - Meaning: up to 60 characters, no line breaks.
   - The same `hangul → hanja` pair can only be registered once. One hangul may have several hanja.
-- **File**: <!-- @platform:linux -->`~/.config/unim/hanja-userdict.yaml`<!-- @endplatform --><!-- @platform:windows -->`%APPDATA%\unim\hanja-userdict.yaml`<!-- @endplatform --> — everything is stored only there, so **back it up** (§8). You may edit it by hand, but if it becomes unreadable the dictionary is switched off and neither the settings window nor the CLI will overwrite it. "Archive and start fresh" in the settings window (or `clear`) keeps the broken file as `.broken-<date>` and starts a new one.
+- **File**: <!-- @platform:linux -->`~/.config/unim/hanja-userdict.json`<!-- @endplatform --><!-- @platform:windows -->`%APPDATA%\unim\hanja-userdict.json`<!-- @endplatform --> — everything is stored only there, so **back it up** (§8). You may edit it by hand, but if it becomes unreadable the dictionary is switched off and neither the settings window nor the CLI will overwrite it. "Archive and start fresh" in the settings window (or `clear`) keeps the broken file as `.broken-<date>` and starts a new one.
 
 > This dictionary is for **hanja conversion**. It is separate from the "Auto-correction Dictionary" used by typo correction (§5.7).
 
@@ -769,10 +769,10 @@ When a particular word keeps getting corrected against your wishes:
 3. In the GUI's "Suppressed Words" page, select an entry and press **Activate Permanently** to promote Tentative → **Confirmed**. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to **Inactive**. An Inactive entry is removed 30 days after it was last triggered; the same typo is learned again if it comes back.
 
 <!-- @platform:linux -->
-**Storage**: `~/.config/unim/typefix-blacklist.yaml`. The daemon hot-reloads on mtime change.
+**Storage**: `~/.config/unim/typefix-blacklist.json`. The daemon hot-reloads on mtime change.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-**Storage**: `%APPDATA%\unim\typefix-blacklist.yaml`. Changes to the file are picked up automatically a moment later.
+**Storage**: `%APPDATA%\unim\typefix-blacklist.json`. Changes to the file are picked up automatically a moment later.
 <!-- @endplatform -->
 
 > **Auto-correction dictionary (reverse whitelist)** — new in 0.2.0. Select text and use a shortcut to call the `RegisterUserDictFromSelection` DBus method, registering an English-side entry. Manage entries in the GUI's "Auto-correction Dictionary" page.
@@ -988,20 +988,25 @@ unim-cli config set word-mode-apps "winword.exe,soffice"
 unim-cli config set hanja-output-format hangul-hanja
 ```
 
-In the settings GUI, pick it from the **Korean commit unit** combo on the Input Behavior page. `word-mode-apps` is edited under "Word-mode apps" on the same page or via CLI/`config.yaml` (exact match, case-insensitive). Example Linux app ID: LibreOffice is `soffice` — app IDs can be checked in the log when Mode share is set to Per-app.
+In the settings GUI, pick it from the **Korean commit unit** combo on the Input Behavior page. `word-mode-apps` is edited under "Word-mode apps" on the same page or via CLI/`config.json` (exact match, case-insensitive). Example Linux app ID: LibreOffice is `soffice` — app IDs can be checked in the log when Mode share is set to Per-app.
 <!-- @endplatform -->
 <!-- @platform:windows -->
 Pick it from the **Korean commit unit** combo on the **Input Behavior** page of the settings window (§5).
 
 With **Smart** (the default), word-unit applies **only in MS Word (`winword.exe`)** and every other app stays syllable-unit. To add another app, put its **executable name** in the "Word-mode apps" list (exact match, case-insensitive). You can find the executable name in Task Manager → **Details** tab.
 
-```yaml
-# %APPDATA%\unim\config.yaml — safe to edit by hand; it is picked up shortly after saving
-korean:
-  commit_unit: Smart          # Syllable / Word / Smart — capitalized
-  hanja_output_format: Hanja  # Hanja / HangulHanja / HanjaHangul — capitalized
-  word_mode_apps:
-    - winword.exe
+`%APPDATA%\unim\config.json` is safe to edit by hand; it is picked up shortly after saving. The relevant part (`commit_unit` is `Syllable` / `Word` / `Smart`, `hanja_output_format` is `Hanja` / `HangulHanja` / `HanjaHangul`, both capitalized):
+
+```json
+{
+  "engine": {
+    "korean": {
+      "commit_unit": "Smart",
+      "hanja_output_format": "Hanja",
+      "word_mode_apps": ["winword.exe"]
+    }
+  }
+}
 ```
 <!-- @endplatform -->
 
@@ -1022,9 +1027,29 @@ korean:
 
 ---
 
+### 4.7 Text snippets (abbreviations)
+
+Register text you use often under a short abbreviation, then type the abbreviation followed by `..` to replace it with that text. For example, if `mail` holds your e-mail address, `mail..` becomes the address.
+
+| Task | How |
+|------|------|
+| Add | Press `Ctrl+Shift+F8` to open the add window. Text you had selected goes into the abbreviation field. The Snippets page in the settings app works too |
+| Use | `abbreviation..` — the abbreviation must follow a space, a line start or punctuation other than `_` |
+| Undo | `Shift+Backspace` right after the replacement. Once you type another key it can no longer be undone |
+
+- With no snippets registered, nothing happens. Snippets are applied before AutoTypeFix.
+- They are off in password fields. Abbreviations and texts are never logged.
+- An abbreviation is 2 to 32 characters and cannot contain `.` or spaces. The text can be up to 10,000 characters and span several lines.
+- Command line: `unim-cli snippet add mail "me@example.com"`, `unim-cli snippet list`, `unim-cli snippet export file.tsv`.
+<!-- @platform:windows -->
+- Snippets do not expand in legacy fields whose text cannot be read (WinForms and others) or in IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others). What you typed stays as is.
+<!-- @endplatform -->
+
+---
+
 ## 5. Settings GUI Tour
 
-**`unim-settings`** (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the pages below (ten in builds with voice input, nine otherwise) are **identical on both operating systems** — only the way you open the window differs.
+**`unim-settings`** (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the pages below (eleven in builds with voice input, ten otherwise) are **identical on both operating systems** — only the way you open the window differs.
 
 <!-- @platform:linux -->
 **🐧 Opening it on Linux** — the "UNIM Settings" app-menu item, the first-run wizard, and the tray menu all launch this same executable. You can also start it from a terminal.
@@ -1058,7 +1083,7 @@ unim-settings &
 
 Typing in "Search settings" at the top right shows the matching items from all settings pages, whichever page is open. Titles and descriptions are matched. The word lists of Suppressed Words, Auto-correction Dictionary and Hanja User Dictionary are not searched. Clearing the search returns to the page you were on.
 
-Ten pages (left-hand navigation; "Voice Input" appears only in builds that support voice input):
+Eleven pages (left-hand navigation; "Voice Input" appears only in builds that support voice input):
 
 ### 5.1 Page 1 — Layout
 
@@ -1172,7 +1197,13 @@ Short 1-2 second notifications for **input-method situations that are easy to mi
 
 The CLI works too: `unim-cli config set notify-enabled false`, `notify-duration-ms`, `notify-language`, `notify-show-text`, `notify-corner`, `notify-events` (comma-separated).
 
-### 5.10 Page 10 — Voice Input
+### 5.10 Page 10 — Snippets
+
+<!-- screenshot: settings-snippets -->
+
+Add, edit and delete abbreviations and their texts (§4.7). You can search, sort by column, and import or export a file. The on/off switch, the trigger (default `..`), the add and undo shortcuts and the apps where snippets stay off are set here too.
+
+### 5.11 Page 11 — Voice Input
 
 <!-- screenshot: settings-voice -->
 
@@ -1180,7 +1211,7 @@ The last page; it appears in the sidebar only in builds that support voice input
 
 <!-- @platform:windows -->
 
-## 5.11 Keyboard-layout tools (Keymap Studio / Typing Practice)
+## 5.12 Keyboard-layout tools (Keymap Studio / Typing Practice)
 
 **🪟 Included in the Windows installer (MSI) since 0.5.1.** Open **UNIM Keymap Studio** (view and edit layouts) and **UNIM Typing Practice** from the Start menu. Screens and features match the Linux versions (the Linux section below applies as written).
 
@@ -1190,7 +1221,7 @@ The last page; it appears in the sidebar only in builds that support voice input
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
-## 5.11 Keyboard-layout tools (Keymap Studio / Typing Practice)
+## 5.12 Keyboard-layout tools (Keymap Studio / Typing Practice)
 
 Separate from the settings GUI, two GTK4 companion tools ship with UNIM for viewing, editing,
 and practicing layouts. Each registers in the app list with its own icon
@@ -1201,7 +1232,7 @@ unim-keymap-studio &      # view / edit layouts
 unim-typing-practice &    # typing practice
 ```
 
-### 5.11.1 unim-keymap-studio — view / edit layouts
+### 5.12.1 unim-keymap-studio — view / edit layouts
 
 <!-- screenshot: keymap-studio -->
 
@@ -1233,7 +1264,7 @@ See which jamo/characters each key produces for Korean/English layouts, and buil
 | Ctrl + I | Import |
 | Ctrl + 1 / 2 / 3 / 4 | Switch tab (Basic / Keymap / Combos / Extended) |
 
-### 5.11.2 unim-typing-practice — typing practice
+### 5.12.2 unim-typing-practice — typing practice
 
 <!-- screenshot: typing-practice -->
 
@@ -1323,30 +1354,30 @@ when you switch layouts.
 <!-- @platform:windows -->
 ## 7. Changing settings by hand
 
-The Windows build does not ship a command-line tool (`unim-cli`). The **settings window (§5)** is the supported way to change settings; edit the config file directly only for the few things the window does not expose.
+The **settings window (§5)** is the supported way to change settings. On the command line you can use `unim-cli config set` (included in the installer since 0.5.1), and editing the config file directly works too.
 
 ### 7.1 Supported layouts
 
 Pick one on the **Layout** page of the settings window.
 
-- Korean: Dubeolsik standard (`ko_2bulstd`), Sebeolsik 390, Sebeolsik 391, Sebeolsik no-shift
+- Korean: Dubeolsik standard (`ko_2bulstd`), Dubeolsik no-shift (`ko_2bul_noshift`), Sebeolsik 390, Sebeolsik 391, Sebeolsik no-shift
 - English: QWERTY, Dvorak, Colemak, Colemak-DH, Workman
 
 ### 7.2 Editing the config file
 
-Open `%APPDATA%\unim\config.yaml` in Notepad or any text editor. Pasting `%APPDATA%\unim` into the Explorer address bar takes you straight to the folder.
+Open `%APPDATA%\unim\config.json` in Notepad or any text editor. Pasting `%APPDATA%\unim` into the Explorer address bar takes you straight to the folder.
 
 ```powershell
 # Open the settings folder in Explorer
 explorer "$env:APPDATA\unim"
 
 # Or open the file directly in Notepad
-notepad "$env:APPDATA\unim\config.yaml"
+notepad "$env:APPDATA\unim\config.json"
 ```
 
 Saving is enough — the change **is picked up shortly afterwards**, with no reboot and no restarting the input method.
 
-> ⚠️ In YAML, indentation is syntax. Use **spaces, never tabs**, and keep a copy of the file before you edit it. If the file becomes unparseable, UNIM falls back to its default settings.
+> ⚠️ The file is JSON: keep every `"key": value` pair inside the braces, put commas between pairs (but not after the last one), and keep a copy of the file before you edit it. If the file becomes unparseable, UNIM falls back to its default settings. Settings files from 0.5.1 or earlier (`config.yaml`) are converted to `config.json` once on first start; the old file is left in place.
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
@@ -1365,7 +1396,7 @@ unim-cli -o out.txt input.txt                 # File I/O
 ```
 
 Supported layouts:
-- Korean: `2bul`, `390`, `391`, `noshift`
+- Korean: `2bul`, `390`, `391`, `noshift` (Sebeolsik no-shift)
 - English: `qwerty`, `dvorak`, `colemak`, `colemak_dh`, `workman`
 
 ### 7.2 Settings management
@@ -1396,7 +1427,7 @@ unim-cli config layout describe ko_3bul390     # profile details
 unim-cli config layout validate my.json        # validate a custom layout
 ```
 
-> Setting changes apply to the daemon immediately. config.yaml ↔ `unim-cli` ↔ the settings GUI (`unim-settings`) are kept in sync at all three points by design.
+> Setting changes apply to the daemon immediately. config.json ↔ `unim-cli` ↔ the settings GUI (`unim-settings`) are kept in sync at all three points by design.
 <!-- @endplatform -->
 
 ---
@@ -1406,10 +1437,10 @@ unim-cli config layout validate my.json        # validate a custom layout
 <!-- @platform:linux -->
 | File | Purpose | Back up? |
 |------|------|----------|
-| `~/.config/unim/config.yaml` | General settings | YES |
-| `~/.config/unim/typefix-blacklist.yaml` | Learned suppressions | YES |
-| `~/.config/unim/typefix-userdict.yaml` | Reverse auto-correction dict | YES |
-| `~/.config/unim/hanja-userdict.yaml` | Hanja user dictionary (your own hangul→hanja entries) | YES |
+| `~/.config/unim/config.json` | General settings | YES |
+| `~/.config/unim/typefix-blacklist.json` | Learned suppressions | YES |
+| `~/.config/unim/typefix-userdict.json` | Reverse auto-correction dict | YES |
+| `~/.config/unim/hanja-userdict.json` | Hanja user dictionary (your own hangul→hanja entries) | YES |
 | `~/.config/unim/layouts/*.json` | Custom v1 layouts | YES |
 | `~/.unim-errors.log` | Debug log (`UNIM_DEVELOP=1`) | NO |
 
@@ -1425,10 +1456,10 @@ Everything lives under **`%APPDATA%\unim\`** — usually `C:\Users\<you>\AppData
 
 | File | Purpose | Back up? |
 |------|------|----------|
-| `config.yaml` | General settings (layout, mode, type correction, …) | YES |
-| `typefix-blacklist.yaml` | Learned suppressions | YES |
-| `typefix-userdict.yaml` | Reverse auto-correction dictionary | YES |
-| `hanja-userdict.yaml` | Hanja user dictionary (your own hangul→hanja entries) | YES |
+| `config.json` | General settings (layout, mode, type correction, …) | YES |
+| `typefix-blacklist.json` | Learned suppressions | YES |
+| `typefix-userdict.json` | Reverse auto-correction dictionary | YES |
+| `hanja-userdict.json` | Hanja user dictionary (your own hangul→hanja entries) | YES |
 
 ```powershell
 # Back up everything to a dated zip on your Desktop

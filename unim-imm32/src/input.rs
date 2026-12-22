@@ -146,34 +146,34 @@ pub fn get_modifier_state(key_state: *const u8) -> ModifierState {
 
 /// PURE should-consume probe — does this key get eaten by `ImeToAsciiEx`?
 ///
-/// Mirrors `key_handler::test_key_down` (the TSF OnTestKeyDown path) against the
+/// Mirrors `key_handler::test_key_down` (the TSF `OnTestKeyDown` path) against the
 /// engine WITHOUT mutating it: no `press_key`, no commit/preedit drain. The
 /// engine is borrowed `&` only (read-only `input_category`/`is_composing`).
 ///
 /// Decision order (identical to TSF, minus popup which IMM32 wires later):
 ///  - modifier-only key → false
-///  - Ctrl+Shift+Space (manual AutoTypeFix) → true
-///  - 한/영 (VK_HANGUL) → true
+///  - Ctrl+Shift+Space (manual `AutoTypeFix`) → true
+///  - 한/영 (`VK_HANGUL`) → true
 ///  - ATF 토글 핫키 (수정자 정확 일치 — 조합 포함) → true
 ///  - Ctrl/Alt/Super combo → false (system shortcut)
 ///  - Hanja / F9 → true
 ///  - Korean mode + character key → true
-///  - English mode + character key + AutoTypeFix forward → true
+///  - English mode + character key + `AutoTypeFix` forward → true
 ///  - composing + Back/Space/Enter/Tab/Esc/arrows → true
 ///  - else false
 ///
 /// ORDER MIRRORS `key_handler::test_key_down`: configured 한/영 toggle keys are
-/// resolved first (so a modifier toggle key like RightAlt bypasses the
+/// resolved first (so a modifier toggle key like `RightAlt` bypasses the
 /// `is_modifier()` guard), then the shortcut filters, then the per-mode rules.
 ///
-/// 한/영 토글키 처리 (RightAlt 포함): 엔진 `InputEngine::press_key` 가 설정된
-/// `toggle_keys` 를 is_modifier 가드 *앞에서* 처리하도록 고쳐졌으므로(RightAlt 가
+/// 한/영 토글키 처리 (`RightAlt` 포함): 엔진 `InputEngine::press_key` 가 설정된
+/// `toggle_keys` 를 `is_modifier` 가드 *앞에서* 처리하도록 고쳐졌으므로(RightAlt 가
 /// 자기 Alt 비트 때문에 단축키로 분류돼 토글이 죽던 버그 수정), 프로브도 동일하게
 /// `engine.is_toggle_key()` 로 판정해 토글키를 소비한다. 소비 여부와 실제 토글
-/// 동작을 정확히 일치시켜야 RightAlt 가 "먹히기만 하고 토글은 안 되는" 어긋남이
+/// 동작을 정확히 일치시켜야 `RightAlt` 가 "먹히기만 하고 토글은 안 되는" 어긋남이
 /// 생기지 않는다.
 pub fn should_consume(ctx: &ImeContext, cfg: &Config, vkey: u32, key_state: *const u8) -> bool {
-    let keycode = KeyCode::from_win32_vk(vkey as u16);
+    let keycode = KeyCode::from_win32_vk(unim_num::loword(vkey as usize));
     let modifiers = get_modifier_state(key_state);
     let engine = &ctx.engine;
 
@@ -268,7 +268,7 @@ pub fn should_consume(ctx: &ImeContext, cfg: &Config, vkey: u32, key_state: *con
 /// 글자(`note_text_committed`)다. 홀로 쌍초성 풀어쓰기의 "앞 글자 없음" 판정에만 쓰이는 표시이며
 /// 조합·확정 상태는 바꾸지 않는다. 수정자 단독·Ctrl/Alt/Super 조합(단축키)은 건드리지 않는다.
 pub fn note_passthrough_key(ctx: &mut ImeContext, vkey: u32, key_state: *const u8) {
-    let keycode = KeyCode::from_win32_vk(vkey as u16);
+    let keycode = KeyCode::from_win32_vk(unim_num::loword(vkey as usize));
     // 고정키 잔류 수정자는 TSF(`key_handler.rs`)와 같이 걸러 본다(전환 뒤 Enter 에 남은 Alt).
     let modifiers = ctx.engine.peek_sticky_masked_modifiers(get_modifier_state(key_state));
     if keycode.is_modifier() || modifiers.control || modifiers.alt || modifiers.super_key {
@@ -306,11 +306,11 @@ pub struct KeyFeed {
 
 /// Feed one key into the engine and drain its output.
 ///
-/// Mirrors the non-fallback branch of `handle_key_down`:
+/// Mirrors the non-fallback branch of `KeyDown::handle`:
 ///   `press_key` → if `commit_changed` take+clear `commit_str` → read `preedit_str`.
 /// MUTATES the engine — call only from `ImeToAsciiEx`, never from the probe.
 pub fn feed_key(ctx: &mut ImeContext, cfg: &mut Config, vkey: u32, key_state: *const u8) -> KeyFeed {
-    let keycode = KeyCode::from_win32_vk(vkey as u16);
+    let keycode = KeyCode::from_win32_vk(unim_num::loword(vkey as usize));
     let modifiers = get_modifier_state(key_state);
 
     // Global 한/영 공유: 키 처리 전에 다른 프로세스의 변경을 채택하고(ImeProcessKey 가 이미 했다면 no-op),
@@ -341,7 +341,16 @@ pub fn feed_key(ctx: &mut ImeContext, cfg: &mut Config, vkey: u32, key_state: *c
             *flag = !*flag;
             *flag
         };
-        if let Err(e) = cfg.save_to_default_path() {
+        // cfg 는 앱을 켤 때 읽은 값이다(리로드 없음). 통째로 쓰면 그 뒤에 바꾼 설정이 되돌아가므로
+        // 디스크 최신 값에 이 플래그만 얹어 저장한다.
+        let mut disk = Config::load_from_default_path();
+        let atf = &mut disk.engine.auto_typefix;
+        match kind {
+            AtfToggleKind::Enabled => atf.enabled = now_on,
+            AtfToggleKind::Forward => atf.forward = now_on,
+            AtfToggleKind::Reverse => atf.reverse = now_on,
+        }
+        if let Err(e) = disk.save_to_default_path() {
             crate::register::dbg_log(&format!("ATF 토글 config 저장 실패: {e:?}"));
         }
         crate::register::dbg_log(&format!("feed_key: ATF 토글 핫키 {kind:?} → on={now_on}"));

@@ -37,7 +37,7 @@ impl KeymapHandler {
 
     /// 컴포지터에서 수신한 키맵 fd로 xkb state 생성
     ///
-    /// keyboard_grab의 keymap 이벤트에서 호출됩니다.
+    /// `keyboard_grab`의 keymap 이벤트에서 호출됩니다.
     /// fd: 키맵 파일 디스크립터, size: 키맵 크기
     pub fn update_keymap(&mut self, fd: OwnedFd, size: u32) -> bool {
         let keymap = unsafe {
@@ -50,15 +50,12 @@ impl KeymapHandler {
             )
         };
 
-        match keymap {
-            Ok(Some(keymap)) => {
-                self.state = Some(State::new(&keymap));
-                true
-            }
-            _ => {
-                self.state = None;
-                false
-            }
+        if let Ok(Some(keymap)) = keymap {
+            self.state = Some(State::new(&keymap));
+            true
+        } else {
+            self.state = None;
+            false
         }
     }
 
@@ -78,7 +75,7 @@ impl KeymapHandler {
 
     /// 수정자 상태 업데이트
     ///
-    /// keyboard_grab의 modifiers 이벤트에서 호출됩니다.
+    /// `keyboard_grab`의 modifiers 이벤트에서 호출됩니다.
     /// Wayland modifier 비트를 GDK 호환 비트마스크로 변환합니다.
     pub fn update_modifiers(
         &mut self,

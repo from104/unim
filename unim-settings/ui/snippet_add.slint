@@ -1,0 +1,129 @@
+import { Theme } from "../../unim-gui-common/ui/theme.slint";
+import { UnimButton, UnimField, UnimTextArea } from "widgets.slint";
+import { FormField } from "parts.slint";
+import { Tr } from "strings.slint";
+
+// ── 상용구 등록 창(`unim-settings --snippet-add`) ──
+// 입력기가 등록 단축키에서 띄우는 작은 창. 선택 글이 있으면 Rust 가 약어 칸에 채우고
+// 내용 칸으로 포커스를 옮긴다. Enter(약어 칸) → 내용 칸, Ctrl+Enter → 저장, Esc → 닫기.
+// 저장·검사·덮어쓰기 확인은 전부 Rust(snippet_ui)가 한다.
+export component SnippetAddWindow inherits Window {
+    title: @tr("상용구 등록");
+    icon: @image-url("app-icon.png");
+    in property <string> ui-font-family: "Malgun Gothic";
+    default-font-family: root.ui-font-family;
+    default-font-size: Theme.text-body;
+    preferred-width: 460px;
+    preferred-height: 420px;
+    min-width: 380px;
+    min-height: 380px;
+    always-on-top: true;
+    background: Theme.bg;
+
+    in-out property <string> abbr;
+    in-out property <string> content;
+    in-out property <string> msg;
+    in-out property <bool> msg-error: false;
+    // 같은 약어가 있어 덮어쓸지 묻는 중. 참이면 입력 칸을 잠그고 [바꾸기]·[취소] 를 보인다.
+    in-out property <bool> confirm-overwrite: false;
+    in-out property <bool> read-only: false;
+    callback save();
+    callback overwrite();
+    callback cancel-confirm();
+    callback edited();
+    callback close-window();
+    public function focus-abbr() { abbr-edit.focus(); }
+    public function focus-text() { text-edit.focus(); }
+
+    FocusScope {
+        // Ctrl+Enter(여러 줄 내용 칸이 먼저 삼키지 못하게)와 Esc(입력 칸이 먼저 쓰지 못하게)는 가로챈다.
+        capture-key-pressed(event) => {
+            if (event.text == Key.Return && event.modifiers.control) {
+                if (root.confirm-overwrite) {
+                    root.overwrite();
+                } else {
+                    root.save();
+                }
+                accept
+            } else if (event.text == Key.Escape) {
+                if (root.confirm-overwrite) {
+                    root.cancel-confirm();
+                } else {
+                    root.close-window();
+                }
+                accept
+            } else {
+                reject
+            }
+        }
+        VerticalLayout {
+            padding: Theme.space-4;
+            spacing: Theme.space-3;
+            Text {
+                text: @tr("약어를 치고 트리거(기본 ..)를 이어 치면 아래 내용으로 바뀝니다.");
+                font-size: Theme.text-caption;
+                wrap: word-wrap;
+                color: Theme.text-dim;
+            }
+            FormField {
+                label: @tr("약어 (2~32자, 공백·'.' 불가)");
+                abbr-edit := UnimField {
+                    text <=> root.abbr;
+                    placeholder-text: @tr("약어");
+                    enabled: !root.read-only && !root.confirm-overwrite;
+                    a11y-label: @tr("약어");
+                    edited => { root.edited(); }
+                    accepted => { text-edit.focus(); }
+                }
+            }
+            FormField {
+                vertical-stretch: 1;
+                label: @tr("내용 (1~10000자, 줄바꿈 가능)");
+                text-edit := UnimTextArea {
+                    vertical-stretch: 1;
+                    min-height: 100px;
+                    text <=> root.content;
+                    enabled: !root.read-only && !root.confirm-overwrite;
+                    a11y-label: @tr("상용구 내용");
+                    edited => { root.edited(); }
+                }
+            }
+            Text {
+                text: root.confirm-overwrite ? Tr.sn-reg-overwrite-ask : root.msg;
+                min-height: 22px;
+                font-size: Theme.text-body-sm;
+                wrap: word-wrap;
+                color: root.confirm-overwrite ? Theme.text : (root.msg-error ? Theme.error : Theme.text-dim);
+                accessible-role: text;
+            }
+            HorizontalLayout {
+                spacing: Theme.space-2;
+                alignment: end;
+                if !root.confirm-overwrite: UnimButton {
+                    text: @tr("취소");
+                    clicked => { root.close-window(); }
+                }
+                if !root.confirm-overwrite: UnimButton {
+                    text: @tr("저장");
+                    primary: true;
+                    enabled: !root.read-only;
+                    clicked => { root.save(); }
+                }
+                if root.confirm-overwrite: UnimButton {
+                    text: @tr("취소");
+                    clicked => { root.cancel-confirm(); }
+                }
+                if root.confirm-overwrite: UnimButton {
+                    text: @tr("바꾸기");
+                    primary: true;
+                    clicked => { root.overwrite(); }
+                }
+            }
+            Text {
+                text: @tr("Ctrl+Enter 저장 · Esc 닫기");
+                font-size: Theme.text-caption;
+                color: Theme.text-dim;
+            }
+        }
+    }
+}

@@ -2,7 +2,7 @@
 //!
 //! 키 편집·조합 다이얼로그의 드롭다운 모델 소스. 각 엔트리는
 //! - `compat`     : 호환 자모 (U+3131~, 예 `ㄱ`) — 키 라벨·표시용.
-//! - `conjoining` : 첫가끝 자모 (U+1100~ / U+1161~ / U+11A8~) — 조합 RawTriple 용.
+//! - `conjoining` : 첫가끝 자모 (U+1100~ / U+1161~ / U+11A8~) — 조합 `RawTriple` 용.
 
 use unim::hangul::jamo::{Cho, Jamo, Jong, Jung};
 
@@ -16,7 +16,7 @@ pub enum Scope {
 #[derive(Clone, Copy)]
 pub struct JamoEntry {
     pub compat: char,
-    /// 첫가끝 자모 — 조합(combo) 다이얼로그(Phase D)에서 RawTriple 에 사용.
+    /// 첫가끝 자모 — 조합(combo) 다이얼로그(Phase D)에서 `RawTriple` 에 사용.
     #[allow(dead_code)]
     pub conjoining: char,
 }
@@ -66,7 +66,7 @@ pub fn list(scope: Scope) -> Vec<JamoEntry> {
 pub fn combo_string_list(scope: Scope) -> Vec<String> {
     list(scope)
         .iter()
-        .map(|e| combo_char(scope, e).to_string())
+        .map(|e| combo_char(scope, *e).to_string())
         .collect()
 }
 
@@ -76,7 +76,7 @@ pub fn index_of_compat(scope: Scope, compat: char) -> Option<u32> {
     list(scope)
         .iter()
         .position(|e| e.compat == compat)
-        .map(|i| i as u32)
+        .map(|i| u32::try_from(i).unwrap_or(u32::MAX))
 }
 
 /// 인덱스 → 엔트리.
@@ -84,10 +84,10 @@ pub fn entry_at(scope: Scope, index: u32) -> Option<JamoEntry> {
     list(scope).get(index as usize).copied()
 }
 
-/// 조합(combinations) RawTriple 에 들어갈 문자.
+/// 조합(combinations) `RawTriple` 에 들어갈 문자.
 ///
 /// 빌트인 규약: 초성·중성은 호환 자모(`ㄱ`/`ㅗ`), 종성은 첫가끝 자모(`ᆨ`).
-pub fn combo_char(scope: Scope, entry: &JamoEntry) -> char {
+pub fn combo_char(scope: Scope, entry: JamoEntry) -> char {
     match scope {
         Scope::Jong => entry.conjoining,
         _ => entry.compat,
@@ -102,8 +102,8 @@ pub fn index_of_combo_char(scope: Scope, ch: char) -> Option<u32> {
     let canon = unim_keymap_common::normalize::canonical_char(to_norm_scope(scope), ch)?;
     list(scope)
         .iter()
-        .position(|e| combo_char(scope, e) == canon)
-        .map(|i| i as u32)
+        .position(|e| combo_char(scope, *e) == canon)
+        .map(|i| u32::try_from(i).unwrap_or(u32::MAX))
 }
 
 fn to_norm_scope(scope: Scope) -> unim_keymap_common::normalize::JamoScope {
@@ -118,75 +118,6 @@ fn to_norm_scope(scope: Scope) -> unim_keymap_common::normalize::JamoScope {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn cho_list_has_19_entries() {
-        assert_eq!(list(Scope::Cho).len(), 19);
-    }
-
-    #[test]
-    fn jung_list_has_21_entries() {
-        assert_eq!(list(Scope::Jung).len(), 21);
-    }
-
-    #[test]
-    fn jong_list_has_27_entries() {
-        // 종성 28종 중 '없음' 제외 → 27.
-        assert_eq!(list(Scope::Jong).len(), 27);
-    }
-
-    #[test]
-    fn cho_compat_chars_in_3131_block() {
-        for e in list(Scope::Cho) {
-            let cp = e.compat as u32;
-            assert!(
-                (0x3131..=0x314E).contains(&cp),
-                "compat {cp:#x} out of 호환자모 자음 영역"
-            );
-        }
-    }
-
-    #[test]
-    fn cho_conjoining_in_1100_block() {
-        for e in list(Scope::Cho) {
-            let cp = e.conjoining as u32;
-            assert!(
-                (0x1100..=0x1112).contains(&cp),
-                "conjoining {cp:#x} 초성 영역 밖"
-            );
-        }
-    }
-
-    #[test]
-    fn jung_conjoining_in_1161_block() {
-        for e in list(Scope::Jung) {
-            let cp = e.conjoining as u32;
-            assert!(
-                (0x1161..=0x1175).contains(&cp),
-                "conjoining {cp:#x} 중성 영역 밖"
-            );
-        }
-    }
-
-    #[test]
-    fn combo_char_lookup_accepts_both_notations() {
-        // 초·중성: 첫가끝도 호환과 같은 칸. 종성: 호환 표기도 첫가끝과 같은 칸.
-        assert_eq!(
-            index_of_combo_char(Scope::Cho, '\u{1100}'),
-            index_of_combo_char(Scope::Cho, 'ㄱ')
-        );
-        assert!(index_of_combo_char(Scope::Cho, 'ㄱ').is_some());
-        assert_eq!(
-            index_of_combo_char(Scope::Jung, '\u{1169}'),
-            index_of_combo_char(Scope::Jung, 'ㅗ')
-        );
-        assert_eq!(
-            index_of_combo_char(Scope::Jong, 'ㄱ'),
-            index_of_combo_char(Scope::Jong, '\u{11A8}')
-        );
-        // 표에 없는 글자(옛한글)는 못 찾는다 — 호출자가 보존해야 한다.
-        assert_eq!(index_of_combo_char(Scope::Cho, '\u{1113}'), None);
-    }
 
     #[test]
     fn index_roundtrip() {

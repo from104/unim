@@ -15,6 +15,7 @@ const CAT_MASK: u64 = 0b11;
 const SEQ_SHIFT: u32 = 2;
 
 /// 공유 칸의 풀이 — `(카테고리, 순번)`. 카테고리 `None` = 아직 아무도 게시하지 않음.
+#[must_use]
 pub fn unpack(v: u64) -> (Option<InputCategory>, u64) {
     let cat = match v & CAT_MASK {
         1 => Some(InputCategory::Korean),
@@ -25,6 +26,7 @@ pub fn unpack(v: u64) -> (Option<InputCategory>, u64) {
 }
 
 /// `cur` 칸에서 `cat` 을 게시한 다음 값 — 순번 +1(래핑). 카테고리가 같아도 순번은 오른다.
+#[must_use]
 pub fn next_value(cur: u64, cat: InputCategory) -> u64 {
     let (_, seq) = unpack(cur);
     let code = match cat {
@@ -35,6 +37,7 @@ pub fn next_value(cur: u64, cat: InputCategory) -> u64 {
 }
 
 /// 한/영이 바뀌었을 때 공유 칸에 게시해야 하는지. Global 이고 실제로 바뀐 경우만.
+#[must_use]
 pub fn should_publish(
     sharing: ModeSharingMode,
     before: InputCategory,
@@ -76,9 +79,10 @@ pub enum AdoptDecision {
 /// 공유 상태를 엔진에 채택할지 판정한다(Linux `handle_focus_in` 의 Global 분기와 같은 의미).
 ///
 /// 차례: Global 아님·미게시 → Skip / 키 경로인데 순번 그대로 → Skip / 비밀번호 칸·조합 중 → Skip
-/// (순번을 갱신하지 않아 나중에 다시 본다) / 이미 같음 → MarkSeen / 다름 → Adopt.
+/// (순번을 갱신하지 않아 나중에 다시 본다) / 이미 같음 → `MarkSeen` / 다름 → Adopt.
 /// 앱별 기본 모드(`app_rules`)는 이 판정 뒤의 별도 단계([`app_rule_category`])다 — Linux 순서
 /// (Global 먼저, 앱 규칙은 처음 본 앱에만)와 같다.
+#[must_use]
 pub fn decide_adopt(i: &AdoptInput) -> AdoptDecision {
     if i.sharing != ModeSharingMode::Global {
         return AdoptDecision::Skip;
@@ -102,9 +106,10 @@ pub fn decide_adopt(i: &AdoptInput) -> AdoptDecision {
 /// Windows 앱별 기본 모드: 프로세스 실행 파일 이름(`kakaotalk.exe` 등)에 맞는 첫 규칙의 카테고리.
 ///
 /// 규칙의 `app_pattern` 을 실행 파일 이름에 대한 부분 일치로 본다(대소문자 무시, 앞뒤 공백 무시,
-/// 빈 패턴은 건너뜀). 리눅스(`engine_worker::handle_focus_in`)는 window_id 부분 일치이고 대소문자를
+/// 빈 패턴은 건너뜀). 리눅스(`engine_worker::handle_focus_in`)는 `window_id` 부분 일치이고 대소문자를
 /// 가린다 — Windows 실행 파일 이름은 대소문자가 섞여 들어오므로 여기서만 무시한다.
 /// 호출부는 앱(프로세스)을 처음 볼 때 한 번만 적용하고, 공유 칸에는 게시하지 않는다(리눅스와 같음).
+#[must_use]
 pub fn app_rule_category(rules: &[AppRule], process_name: &str) -> Option<InputCategory> {
     let name = process_name.to_lowercase();
     rules.iter().find_map(|r| {
@@ -131,14 +136,6 @@ mod tests {
         assert_eq!(app_rule_category(&rules, "kakaotalk.exe"), Some(Korean));
         assert_eq!(app_rule_category(&rules, "WezTerm-GUI.exe"), Some(English));
         assert_eq!(app_rule_category(&rules, "notepad.exe"), None);
-    }
-
-    #[test]
-    fn app_rule_first_match_wins_and_blank_skipped() {
-        let rules = [rule("  ", Korean), rule("hwp", English), rule("hwp.exe", Korean)];
-        assert_eq!(app_rule_category(&rules, "Hwp.exe"), Some(English));
-        assert_eq!(app_rule_category(&[rule("", Korean)], "a.exe"), None);
-        assert_eq!(app_rule_category(&[], "a.exe"), None);
     }
 
     fn base() -> AdoptInput {

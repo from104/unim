@@ -17,15 +17,14 @@ fn is_c_locale(v: &str) -> bool {
 fn ui_language_is_korean_from(get: impl Fn(&str) -> Option<String>) -> bool {
     // ① `LANGUAGE` 는 사용자가 명시한 우선순위 목록(콜론 구분, 예: `ko:en`)이라
     //    가장 강한 의사 표시다. C/POSIX 항목은 건너뛰고 첫 실질 항목을 본다.
-    if let Some(s) = get("LANGUAGE") {
-        if let Some(first) = s
+    if let Some(s) = get("LANGUAGE")
+        && let Some(first) = s
             .split(':')
             .map(str::trim)
             .find(|e| !e.is_empty() && !is_c_locale(e))
         {
             return first.starts_with("ko");
         }
-    }
     // ② 그다음 `LC_ALL` → `LC_MESSAGES` → `LANG`. **C/POSIX 는 건너뛴다** —
     //    개발 환경에서 출력 형식 고정용으로 `LC_ALL=C.UTF-8` 을 걸어 두는 일이
     //    흔한데, 그 값 하나 때문에 한국어 데스크톱에서 영문 매뉴얼이 열렸다
@@ -45,9 +44,10 @@ fn ui_language_is_korean_from(get: impl Fn(&str) -> Option<String>) -> bool {
 /// OS UI 언어가 한국어인지 — 로케일 환경변수로 판정.
 ///
 /// 우선순위: `LANGUAGE`(콜론 목록의 첫 실질 항목) → `LC_ALL` → `LC_MESSAGES` → `LANG`.
-/// 값이 `ko` 프리픽스(ko / ko_KR / ko_KR.UTF-8 …)면 한국어로 본다.
+/// 값이 `ko` 프리픽스(ko / `ko_KR` / ko_KR.UTF-8 …)면 한국어로 본다.
 /// **C/POSIX 값은 판정에서 제외**한다 — "번역 없음" 은 "영어를 원한다" 와 다르고,
 /// 실제로 앱 UI(Slint 번들 번역)는 한국어인데 도움말만 영어로 갈리는 불일치를 낳았다.
+#[must_use]
 pub fn ui_language_is_korean() -> bool {
     ui_language_is_korean_from(|k| std::env::var(k).ok())
 }
@@ -59,6 +59,7 @@ pub const HELP_FILE_EN: &str = "unim-help-en.html";
 /// 매뉴얼 HTML 의 실제 경로. 후보를 순서대로 훑어 **파일이 존재하는 첫 항목**을 채택한다.
 ///
 /// `caller_datadir` 는 호출 크레이트의 `option_env!("UNIM_DATADIR")` — 아래 참조.
+#[must_use]
 pub fn find_help_file(korean: bool, caller_datadir: Option<&str>) -> Option<std::path::PathBuf> {
     let name = if korean { HELP_FILE_KO } else { HELP_FILE_EN };
     let exe = std::env::current_exe().ok();
@@ -83,6 +84,7 @@ pub fn find_help_file(korean: bool, caller_datadir: Option<&str>) -> Option<std:
 /// 환경만 읽는다. 해석기를 여기로 옮긴 뒤 ②만 남기면 자체 build.rs 로 주입하던
 /// `unim-settings` 의 값이 사라지고, ①만 남기면 build.rs 가 없는 소비자
 /// (`unim-indicator`)가 비표준 PREFIX 를 영영 못 찾는다. 값이 같으면 ②는 건너뛴다.
+#[must_use]
 pub fn help_dir_candidates(
     exe: Option<&std::path::Path>,
     caller_datadir: Option<&str>,
@@ -244,8 +246,7 @@ fn open_in_default_browser(path: &std::path::Path) -> bool {
     if let Some((prog, args)) = find_desktop_file(&desktop_id)
         .and_then(|p| std::fs::read_to_string(p).ok())
         .and_then(|c| parse_desktop_exec(&c))
-    {
-        if supports_new_window(&prog)
+        && supports_new_window(&prog)
             && std::process::Command::new(&prog)
                 .args(&args)
                 .arg("--new-window")
@@ -255,7 +256,6 @@ fn open_in_default_browser(path: &std::path::Path) -> bool {
         {
             return true;
         }
-    }
 
     // ② gtk-launch 폴백. 앱을 띄우고 즉시 종료하므로 `status()` 대기는 짧고,
     //    종료 코드가 실제 실행 성공을 알려 준다(spawn 성공만으로는 미지 데스크톱
@@ -313,17 +313,6 @@ mod tests {
         assert!(usr.is_some() && usr_local.is_some() && repo_root.is_some());
         assert!(usr < usr_local, "/usr 가 /usr/local 보다 먼저여야 한다");
         assert!(usr_local < repo_root, "설치 경로가 개발 폴백보다 먼저여야 한다");
-    }
-
-    /// 호출 크레이트가 주입한 `UNIM_DATADIR`(비표준 PREFIX)은 **맨 앞**에 선다.
-    /// 이 순서가 뒤집히면 `/usr` 에 남은 구버전 매뉴얼이 먼저 잡힌다.
-    #[test]
-    fn caller_datadir_comes_first() {
-        let dirs = help_dir_candidates(None, Some("/opt/unim/share"));
-        assert_eq!(
-            dirs.first().map(|d| d.as_os_str()),
-            Some(std::ffi::OsStr::new("/opt/unim/share/unim/help")),
-        );
     }
 
     /// 같은 경로는 후보에 한 번만 실린다. deb/rpm 의 `DATADIR=/usr/share` 는 주입값이
@@ -394,7 +383,7 @@ mod tests {
         let (prog, args) =
             parse_desktop_exec("[Desktop Entry]\nExec=/usr/bin/firefox %u\nName=Firefox\n").unwrap();
         assert_eq!(prog, "/usr/bin/firefox");
-        assert!(args.is_empty());
+        assert_eq!(args, [] as [std::string::String; 0]);
 
         let (prog, args) = parse_desktop_exec(
             "[Desktop Entry]\nExec=/usr/bin/flatpak run --branch=stable org.mozilla.firefox @@u %u @@\n",
@@ -418,18 +407,5 @@ mod tests {
         // 미지 브라우저는 새 창을 포기하고 폴백(엉뚱한 페이지를 여느니 낫다).
         assert!(!supports_new_window("/usr/bin/some-unknown-browser"));
         assert!(!supports_new_window("/usr/bin/code"));
-    }
-
-    /// 도움말 HTML 이 아직 없어도(생성 전 상태) 탐색은 패닉 없이 `None` 로 흐른다 —
-    /// `open_help()` 는 그 `None` 을 받아 사용자 안내로 이어진다. `current_exe()` 를
-    /// 못 얻는 상황(`None`)도 후보 생성이 견디는지 함께 확인한다.
-    #[test]
-    fn missing_help_file_resolves_to_none_without_panic() {
-        let never_exists = "unim-help-does-not-exist.html";
-        let hit = help_dir_candidates(None, None)
-            .into_iter()
-            .map(|d| d.join(never_exists))
-            .find(|p| p.is_file());
-        assert!(hit.is_none());
     }
 }

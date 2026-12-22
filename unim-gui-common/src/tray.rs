@@ -1,4 +1,4 @@
-//! 시스템 트레이 (StatusNotifierItem)
+//! 시스템 트레이 (`StatusNotifierItem`)
 //!
 //! ksni 기반 트레이 아이콘 구현.
 //! 툴킷에 무관한 코드로, 향후 `unim-gui-common`으로 추출될 대상입니다.
@@ -12,7 +12,7 @@ use std::time::Duration;
 use tokio::sync::mpsc::Sender as TokioSender;
 
 use ksni::blocking::TrayMethods;
-use ksni::menu::*;
+use ksni::menu::{RadioGroup, RadioItem, StandardItem};
 use rust_i18n::t;
 use unim::status::InputCategory;
 use unim::unim_log;
@@ -67,7 +67,7 @@ impl TrayController {
     /// 트레이를 종료한다. 이미 꺼져 있으면 no-op. 막는 호출이다 — [`Self::start`] 참고.
     pub fn stop(&self) {
         let mut guard = self.lock_handle();
-        self.stop_locked(&mut guard);
+        Self::stop_locked(&mut guard);
     }
 
     /// `handle` 잠금을 쥔 채로 띄운다. 숨김 여부도 잠금 안에서 다시 본다 —
@@ -115,11 +115,11 @@ impl TrayController {
     fn stop_if_suppressed(&self) {
         let mut guard = self.lock_handle();
         if self.suppressed.load(Ordering::SeqCst) {
-            self.stop_locked(&mut guard);
+            Self::stop_locked(&mut guard);
         }
     }
 
-    fn stop_locked(&self, guard: &mut Option<ksni::blocking::Handle<UnimTray>>) {
+    fn stop_locked(guard: &mut Option<ksni::blocking::Handle<UnimTray>>) {
         if let Some(h) = guard.take() {
             // 옛 연결이 실제로 닫힐 때까지 기다린다. 기다리지 않으면 곧이은 start() 의
             // 새 항목과 잠깐 겹쳐 아이콘이 둘 보이거나 깜빡일 수 있다.
@@ -185,7 +185,7 @@ impl TrayController {
             "INDICATOR",
             "[TrayController] 패널이 떠 있는데 트레이가 등록되지 않음 → 다시 띄움"
         );
-        self.stop_locked(&mut guard);
+        Self::stop_locked(&mut guard);
         self.start_locked(&mut guard);
     }
 
@@ -244,7 +244,7 @@ fn log_join(r: Result<(), tokio::task::JoinError>) {
 pub struct UnimTray {
     pub state: Arc<RwLock<IndicatorState>>,
     pub popup_tx: Sender<GuiAction>,
-    /// 트레이 → DBus watcher: SetGlobalMode 전달 채널 (tokio mpsc)
+    /// 트레이 → `DBus` watcher: `SetGlobalMode` 전달 채널 (tokio mpsc)
     pub dbus_action_tx: TokioSender<GuiAction>,
     /// 패널에 등록되지 못한 상태 — [`TrayController`] 와 공유.
     pub offline: Arc<AtomicBool>,
@@ -272,8 +272,7 @@ impl ksni::Tray for UnimTray {
         option_env!("UNIM_DATADIR")
             .map(|d| d.trim_end_matches('/'))
             .filter(|d| !d.is_empty())
-            .map(|d| format!("{d}/icons"))
-            .unwrap_or_default()
+            .map(|d| format!("{d}/icons")).unwrap_or_default()
     }
 
     fn watcher_online(&self) {
@@ -292,8 +291,7 @@ impl ksni::Tray for UnimTray {
         let category = self
             .state
             .read()
-            .map(|s| s.category)
-            .unwrap_or(InputCategory::English);
+            .map_or(InputCategory::English, |s| s.category);
         // `-symbolic` 판을 쓴다: Xfce 처럼 symbolic 을 아는 GTK 패널은 이름의 `-symbolic` 을
         // 보고 테마 글자색으로 다시 칠하고, KDE 는 SVG 안의 `ColorScheme-Text` 스타일로 칠한다.
         // 둘 다 안 하는 패널(waybar 등)에서는 SVG 기본값인 밝은 흰색으로 보인다.
@@ -308,8 +306,7 @@ impl ksni::Tray for UnimTray {
         let category = self
             .state
             .read()
-            .map(|s| s.category)
-            .unwrap_or(InputCategory::English);
+            .map_or(InputCategory::English, |s| s.category);
         match category {
             InputCategory::Korean => t!("tray_title_korean").into(),
             InputCategory::English => t!("tray_title_english").into(),
@@ -320,8 +317,7 @@ impl ksni::Tray for UnimTray {
         let category = self
             .state
             .read()
-            .map(|s| s.category)
-            .unwrap_or(InputCategory::English);
+            .map_or(InputCategory::English, |s| s.category);
 
         let mode_desc = match category {
             InputCategory::Korean => t!("tray_tooltip_korean_mode"),
@@ -340,8 +336,7 @@ impl ksni::Tray for UnimTray {
         let current = self
             .state
             .read()
-            .map(|s| s.category)
-            .unwrap_or(InputCategory::English);
+            .map_or(InputCategory::English, |s| s.category);
         let next_korean = match current {
             InputCategory::Korean => false,
             InputCategory::English => true,
@@ -354,8 +349,7 @@ impl ksni::Tray for UnimTray {
         let current_category = self
             .state
             .read()
-            .map(|s| s.category)
-            .unwrap_or(InputCategory::English);
+            .map_or(InputCategory::English, |s| s.category);
         vec![
             // 한/영은 라디오 묶음으로 낸다. 예전처럼 라벨 앞에 "✓ "·공백을 붙여 맞추면
             // 비례 글꼴에서 줄이 어긋나고(KDE 실측) 화면 읽기 프로그램도 선택 상태를 모른다.
@@ -423,24 +417,22 @@ impl ksni::Tray for UnimTray {
     }
 }
 
-/// 내장 설정 다이얼로그를 GTK 이벤트 루프에 GuiAction으로 요청
+/// 내장 설정 다이얼로그를 GTK 이벤트 루프에 `GuiAction`으로 요청
 fn open_settings() {
-    if let Ok(tx) = SETTINGS_TX.lock() {
-        if let Some(tx) = tx.as_ref() {
+    if let Ok(tx) = SETTINGS_TX.lock()
+        && let Some(tx) = tx.as_ref() {
             let _ = tx.send(GuiAction::OpenSettings);
         }
-    }
 }
 
-/// 오프라인 매뉴얼 열기를 호스트 이벤트 루프에 GuiAction으로 요청.
+/// 오프라인 매뉴얼 열기를 호스트 이벤트 루프에 `GuiAction`으로 요청.
 ///
 /// 이 크레이트는 툴킷 무관이라 여기서 직접 열지 않는다 — `open_settings` 와 동일한
 /// 채널을 타며, 실제 `xdg-open` 은 `unim-indicator` 의 GTK 루프가 수행한다.
 fn open_help() {
     unim_log!("INDICATOR", "메뉴 → 도움말 열기 요청");
-    if let Ok(tx) = SETTINGS_TX.lock() {
-        if let Some(tx) = tx.as_ref() {
+    if let Ok(tx) = SETTINGS_TX.lock()
+        && let Some(tx) = tx.as_ref() {
             let _ = tx.send(GuiAction::OpenHelp);
         }
-    }
 }

@@ -4,7 +4,7 @@
 //! It simulates consecutive key presses and shows the state of composition including
 //! "Dokkaebibul" (shifting a consonant to the next syllable's initial position).
 
-use unim::hangul::{composer::HangulComposer, composer_with_2bul::HangulComposer2Bul, jamo::*};
+use unim::hangul::{composer::HangulComposer, composer_with_2bul::HangulComposer2Bul, jamo::{JamoEnum, Chosung, Jungsung, Jamo}};
 
 fn main() {
     let mut composer = HangulComposer2Bul::new();
@@ -41,15 +41,15 @@ fn main() {
 
         if let Some(c) = completed_char {
             result.push(c);
-            print!("Composed: '{}', ", c);
+            print!("Composed: '{c}', ");
         }
 
         // Check the character currently being composed.
         let current_syllable = composer.current_korean().to_char();
-        if current_syllable != '\0' {
-            println!("Current: '{}'", current_syllable);
-        } else {
+        if current_syllable == '\0' {
             println!("Current: -");
+        } else {
+            println!("Current: '{current_syllable}'");
         }
     }
 
@@ -58,7 +58,7 @@ fn main() {
         result.push(last_char);
     }
 
-    println!("\nFinal Result: {}", result);
+    println!("\nFinal Result: {result}");
     // Explanation:
     // 1. "한" + "ㄱ" -> composition waits.
     // 2. + "ㅡ" -> "한" finalized, "그" starts.

@@ -6,7 +6,7 @@
 //! - `commit(text)` 는 `voice_commit{id,text}` 를 보내고 같은 `id` 의 `commit_ack` 를 기다린다.
 //! - 읽기 스레드: `voice_cmd` → 상태 기계 명령(`interrupt`·`cancel` 은 **보내기 전에** 버림 플래그를 먼저 세운다 —
 //!   `serve_dbus` 의 `Cancel` 과 같다), `reload_config` → 단축키를 지금 다시 등록.
-//! - 파이프는 FILE_FLAG_OVERLAPPED 로 연다 — 같은 동기 핸들에서 읽기와 쓰기가 서로를 막지 않게(TSF `popup_ipc` 와 같은 까닭).
+//! - 파이프는 `FILE_FLAG_OVERLAPPED` 로 연다 — 같은 동기 핸들에서 읽기와 쓰기가 서로를 막지 않게(TSF `popup_ipc` 와 같은 까닭).
 //!
 //! 로그에는 글 내용을 남기지 않는다(글자 수만).
 
@@ -67,7 +67,7 @@ struct Shared {
 
 impl Shared {
     fn connected(&self) -> bool {
-        self.out.lock().map(|g| g.is_some()).unwrap_or(false)
+        self.out.lock().is_ok_and(|g| g.is_some())
     }
 
     /// 한 줄 보낸다. 연결이 없거나 쓰기가 실패하면 `false`(알림은 삼킨다).
@@ -89,7 +89,7 @@ impl Shared {
     }
 
     fn cur_state(&self) -> VoiceState {
-        self.state.lock().map(|s| *s).unwrap_or(VoiceState::Idle)
+        self.state.lock().map_or(VoiceState::Idle, |s| *s)
     }
 
     fn on_hotkey_status(&self, ok: Vec<String>, failed: Vec<HotkeyFailure>) {
@@ -197,12 +197,11 @@ impl VoiceLink for PipeLink {
         }) {
             return Err("허브로 voice_commit 을 보내지 못함".to_string());
         }
-        match sh.ack.wait(id, ACK_WAIT) {
-            Some(committed) => Ok(committed),
-            None => {
-                eprintln!("unim-voice: commit_ack 가 오지 않음 (id {id}) — 입력 안 된 것으로 본다");
-                Ok(false)
-            }
+        if let Some(committed) = sh.ack.wait(id, ACK_WAIT) {
+            Ok(committed)
+        } else {
+            eprintln!("unim-voice: commit_ack 가 오지 않음 (id {id}) — 입력 안 된 것으로 본다");
+            Ok(false)
         }
     }
 }
@@ -224,19 +223,19 @@ fn write_all(pipe: Pipe, data: &[u8]) -> Result<(), String> {
             ..Default::default()
         };
         let _ = unsafe { ResetEvent(ev) };
-        let started = unsafe { WriteFile(h, Some(&data[off..]), None, Some(&mut ov)) };
+        let started = unsafe { WriteFile(h, Some(&data[off..]), None, Some(&raw mut ov)) };
         if started.is_err() && unsafe { GetLastError() } != ERROR_IO_PENDING {
             return Err(format!("WriteFile 오류 {}", unsafe { GetLastError().0 }));
         }
         let mut n = 0u32;
         if unsafe { WaitForSingleObject(ev, WRITE_TIMEOUT_MS) } != WAIT_OBJECT_0 {
             unsafe {
-                let _ = CancelIoEx(h, Some(&ov));
-                let _ = GetOverlappedResult(h, &ov, &mut n, true); // 취소가 끝나 ov 를 놓을 때까지
+                let _ = CancelIoEx(h, Some(&raw const ov));
+                let _ = GetOverlappedResult(h, &raw const ov, &raw mut n, true); // 취소가 끝나 ov 를 놓을 때까지
             }
             return Err("쓰기 시간 초과".to_string());
         }
-        unsafe { GetOverlappedResult(h, &ov, &mut n, false) }
+        unsafe { GetOverlappedResult(h, &raw const ov, &raw mut n, false) }
             .map_err(|e| format!("쓰기 실패: {e}"))?;
         off += n as usize;
         if n == 0 {
@@ -253,7 +252,7 @@ fn read_some(h: HANDLE, ev: HANDLE, buf: &mut [u8]) -> Result<usize, String> {
         ..Default::default()
     };
     let _ = unsafe { ResetEvent(ev) };
-    let started = unsafe { ReadFile(h, Some(buf), None, Some(&mut ov)) };
+    let started = unsafe { ReadFile(h, Some(buf), None, Some(&raw mut ov)) };
     if started.is_err() {
         let err = unsafe { GetLastError() };
         if err != ERROR_IO_PENDING && err != ERROR_MORE_DATA {
@@ -261,7 +260,7 @@ fn read_some(h: HANDLE, ev: HANDLE, buf: &mut [u8]) -> Result<usize, String> {
         }
     }
     let mut n = 0u32;
-    match unsafe { GetOverlappedResult(h, &ov, &mut n, true) } {
+    match unsafe { GetOverlappedResult(h, &raw const ov, &raw mut n, true) } {
         Ok(()) => Ok(n as usize),
         Err(_) if unsafe { GetLastError() } == ERROR_MORE_DATA => Ok(n as usize), // 메시지 모드의 남은 조각
         Err(e) => Err(format!("읽기 끝: {e}")),
@@ -270,7 +269,7 @@ fn read_some(h: HANDLE, ev: HANDLE, buf: &mut [u8]) -> Result<usize, String> {
 
 fn pipe_name() -> Vec<u16> {
     let mut sid = 0u32;
-    if unsafe { ProcessIdToSessionId(std::process::id(), &mut sid) }.is_err() {
+    if unsafe { ProcessIdToSessionId(std::process::id(), &raw mut sid) }.is_err() {
         eprintln!("unim-voice: ProcessIdToSessionId 실패 — 세션 0 으로 본다");
     }
     format!(r"\\.\pipe\unim-popup-win.{sid}")
@@ -300,8 +299,8 @@ fn try_connect(name: &[u16]) -> Result<HANDLE, u32> {
         let mut server = 0u32;
         let mut mine = 0u32;
         let same = unsafe {
-            windows::Win32::System::Pipes::GetNamedPipeServerSessionId(h, &mut server).is_ok()
-                && ProcessIdToSessionId(std::process::id(), &mut mine).is_ok()
+            windows::Win32::System::Pipes::GetNamedPipeServerSessionId(h, &raw mut server).is_ok()
+                && ProcessIdToSessionId(std::process::id(), &raw mut mine).is_ok()
                 && server == mine
         };
         if same {
@@ -326,7 +325,7 @@ fn try_connect(name: &[u16]) -> Result<HANDLE, u32> {
 }
 
 /// 연결 스레드: 붙고 → 자기소개 → 읽다가 끊기면 정리하고 다시 붙는다. 프로세스가 끝날 때까지 돈다.
-fn connection_loop(sh: Arc<Shared>) {
+fn connection_loop(sh: &Arc<Shared>) {
     let name = pipe_name();
     let mut backoff = Duration::from_millis(500);
     let mut quiet = false; // 같은 실패를 로그에 반복하지 않는다
@@ -360,7 +359,7 @@ fn connection_loop(sh: Arc<Shared>) {
                 if let Some((ok, failed)) = hk {
                     sh.send(VoiceMsg::HotkeyStatus { ok, failed });
                 }
-                read_loop(&sh, h, rev);
+                read_loop(sh, h, rev);
                 // 쓰는 쪽이 더는 이 핸들을 못 잡게 먼저 치운 뒤 닫는다.
                 if let Ok(mut g) = sh.out.lock() {
                     *g = None;
@@ -391,16 +390,15 @@ fn read_loop(sh: &Shared, h: HANDLE, rev: HANDLE) {
     let mut lines = LineBuf::default();
     loop {
         let n = match read_some(h, rev, &mut buf) {
-            Ok(0) => return,
+            Ok(0) | Err(_) => return,
             Ok(n) => n,
-            Err(_) => return,
         };
-        match lines.push(&buf[..n]) {
-            Ok(ls) => ls.iter().for_each(|l| sh.on_line(l)),
-            Err(()) => {
-                eprintln!("unim-voice: 허브가 너무 긴 줄을 보냄 — 연결을 끊는다");
-                return;
-            }
+        let Ok(ls) = lines.push(&buf[..n]) else {
+            eprintln!("unim-voice: 허브가 너무 긴 줄을 보냄 — 연결을 끊는다");
+            return;
+        };
+        for l in &ls {
+            sh.on_line(l);
         }
     }
 }
@@ -452,7 +450,7 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
     let c = sh.clone();
     std::thread::Builder::new()
         .name("unim-voice-pipe".into())
-        .spawn(move || connection_loop(c))
+        .spawn(move || connection_loop(&c))
         .map_err(|e| format!("파이프 스레드를 만들지 못함: {e}"))?;
     let s2 = sh.clone();
     let s3 = sh.clone();
@@ -478,7 +476,7 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
     serve::run(
         Box::new(PipeLink(sh)),
         Box::new(SystemHost),
-        rx,
+        &rx,
         tx,
         cancel,
         opts,

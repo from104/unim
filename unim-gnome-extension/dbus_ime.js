@@ -151,7 +151,7 @@ export class UnimDbusIME {
     /**
      * 현재 캐시된 Config 객체 반환 (없으면 null)
      *
-     * 단일 진실 공급원(config.yaml)의 스냅샷. 시작 시 GetConfigJson으로
+     * 단일 진실 공급원(config.json)의 스냅샷. 시작 시 GetConfigJson으로
      * 로드되고 ConfigChangedJson signal로 갱신된다.
      * 매 키스트로크 DBus 호출 방지 목적.
      *
@@ -856,7 +856,7 @@ export class UnimDbusIME {
      * 인자는 UNIM 번호 체계(0 Normal,1 Password,2 Pin,3 Email,4 Number,5 Url,
      * 6 Terminal)이며, Clutter→UNIM 변환은 unim_input_method.js
      * CLUTTER_PURPOSE_TO_UNIM 이 이미 마쳤다 — 여기서는 raw 전달만 한다.
-     * 시그니처 (u)는 unim-dbus/src/service.rs:2625 set_content_type(purpose: u32)
+     * 시그니처 (u)는 unim-dbus/src/service/input_context.rs set_content_type(purpose: u32)
      * 계약과 일치. call_sync 사용은 FocusIn/FocusOut/Reset 과 동일 패턴 — 핵심 이유는
      * **호출 순서 보장**이다: 비동기로 보내면 FocusIn/FocusOut 과 SetContentType 의
      * 데몬 도착 순서가 뒤집혀 purpose 가 엉뚱한 포커스 구간에 적용될 수 있다.

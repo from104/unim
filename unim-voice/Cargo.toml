@@ -1,9 +1,8 @@
 [package]
 name = "unim-voice"
 version.workspace = true
-# transcribe-cpp 0.6.0 이 Rust 1.82 를 요구해 워크스페이스(1.78)와 따로 올린다.
-rust-version = "1.82"
-edition = "2021"
+rust-version.workspace = true
+edition = "2024"
 description = "UNIM on-device voice input (speech-to-text) service"
 license.workspace = true
 repository.workspace = true
@@ -21,26 +20,26 @@ default = ["transcribe-cpp"]
 transcribe-cpp = ["unim-asr/transcribe-cpp"]
 vulkan = ["unim-asr/vulkan"]
 dynamic-backends = ["unim-asr/dynamic-backends"]
-# 켜면 Rust 1.88 이상이 필요하다(의존성 zip 9 의 MSRV). 끈 기본 빌드는 rust-version 그대로.
 sherpa = ["unim-asr/sherpa"]
 
 [dependencies]
+unim-num.workspace = true
 unim = { path = ".." }
 unim-asr = { path = "../unim-asr", features = ["engine", "download", "clap", "capture"] }
-clap = { version = "4.5.1", features = ["derive"] }
+clap = { workspace = true, features = ["derive"] }
 # 허브 와이어(wire.rs)·Windows 파이프 전송. 워크스페이스 루트와 같은 요구 — 새 크레이트 없음.
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
 
 # 서비스 모드(--serve)·마이크 캡처·D-Bus 커밋은 Unix 전용. Windows 는 S0 에서 --wav·--list-devices 만(plan §3.2).
 [target.'cfg(unix)'.dependencies]
 unim-dbus = { path = "../unim-dbus" }
-tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread"] }
-zbus = { version = "4", default-features = false, features = ["tokio"] }
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
+zbus = { workspace = true, features = ["tokio"] }
 
 # Windows: 단축키(RegisterHotKey)·WASAPI 캡처·신호음(PlaySoundW)·허브 파이프. popup-win 과 같은 windows 0.62.
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = [
+windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_Storage_FileSystem",
@@ -60,4 +59,7 @@ windows = { version = "0.62", features = [
 
 # VERSIONINFO 임베드(build.rs, build-support/version_rc.rs). popup-win 과 같다.
 [target.'cfg(windows)'.build-dependencies]
-embed-resource = "2"
+embed-resource.workspace = true
+
+[lints]
+workspace = true

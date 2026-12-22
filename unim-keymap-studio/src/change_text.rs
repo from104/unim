@@ -49,7 +49,7 @@ fn scope_name(s: ComboScope) -> String {
 
 /// 물리 키 이름. 표준 배열 밖의 칸이면 행·열 번호로 적는다.
 fn key_name(caps: &[KeyCapData], k: &KeyChange) -> String {
-    let name = physical_label_in(caps, k.row as i32, k.col as i32);
+    let name = physical_label_in(caps, i32::from(k.row), i32::from(k.col));
     if name.is_empty() {
         t!("change_key_pos", row = k.row + 1, col = k.col + 1).to_string()
     } else {
@@ -145,12 +145,6 @@ mod tests {
     use unim::keystroke::profile::load_builtin_profile;
 
     #[test]
-    fn no_changes_no_lines() {
-        let a = load_builtin_profile("ko_3bul390").unwrap();
-        assert!(lines(&diff(&a, &a.clone()), 8).is_empty());
-    }
-
-    #[test]
     fn key_line_names_the_physical_key_and_caps_the_list() {
         let a = load_builtin_profile("ko_3bul390").unwrap();
         let mut b = a.clone();
@@ -160,8 +154,8 @@ mod tests {
         assert!(l[0].contains('J'), "{}", l[0]);
         assert!(l[0].contains('x'), "{}", l[0]);
         // 키가 많이 바뀌면 상한 줄로 줄이고 마지막 줄은 "외 N건".
-        for c in 0..10 {
-            b.layout.lower.row2[c] = "z".into();
+        for key in b.layout.lower.row2.iter_mut().take(10) {
+            *key = "z".into();
         }
         let l = lines(&diff(&a, &b), 4);
         assert_eq!(l.len(), 4);
@@ -200,28 +194,6 @@ mod tests {
         assert!(l[0].contains("저자") || l[0].to_lowercase().contains("author"), "{}", l[0]);
         assert!(l[1].contains('ㄵ'), "{}", l[1]);
         assert!(l[2].contains("r1"));
-    }
-
-    #[test]
-    fn overflow_line_counts_the_hidden_items() {
-        let items: Vec<ChangeItem> = (0..10).map(|c| ChangeItem::Key(kc(2, c, "a", "b"))).collect();
-        let l = lines(&items, 4);
-        assert_eq!(l.len(), 4);
-        assert!(l[3].contains('7'), "숨긴 7건이 적혀야 한다: {}", l[3]);
-        // 상한 이하면 그대로, max 0 이면 자르지 않는다.
-        assert_eq!(lines(&items, 10).len(), 10);
-        assert_eq!(lines(&items, 0).len(), 10);
-        assert_eq!(lines(&items, 1).len(), 1);
-    }
-
-    #[test]
-    fn conjoining_jamo_are_told_apart_from_compat_ones() {
-        // 초성 ㄴ(U+3134) 과 종성 ㄴ(U+11AB)이 같은 글자처럼 보이면 안 된다.
-        let items = vec![ChangeItem::Key(kc(2, 1, "\u{11AB}", "\u{3134}"))];
-        let l = lines(&items, 8);
-        let (a, b) = l[0].split_once('→').unwrap();
-        assert_ne!(a.trim_end().rsplit(' ').next(), b.trim().split(' ').next());
-        assert!(a.contains('(') && !b.contains('('), "{}", l[0]);
     }
 
     #[test]

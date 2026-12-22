@@ -1,7 +1,7 @@
 [package]
 name = "unim-typing-practice"
 version.workspace = true
-edition = "2021"
+edition = "2024"
 rust-version = "1.95"  # slint 1.19 요구
 description = "UNIM Typing Practice - WPM/accuracy/heatmap on any Hangul keymap (Slint)"
 license.workspace = true
@@ -13,10 +13,11 @@ name = "unim-typing-practice"
 path = "src/main.rs"
 
 [dependencies]
+unim-num.workspace = true
 unim = { path = ".." }
 
-chrono = "0.4"
-slint = { version = "=1.19.1", default-features = false, features = [
+jiff.workspace = true
+slint = { workspace = true, features = [
     "std",
     "backend-winit",
     "renderer-skia",
@@ -24,17 +25,17 @@ slint = { version = "=1.19.1", default-features = false, features = [
     "compat-1-2",
 ] }
 # winit 이벤트 선처리(Tab·단축키·붙여넣기 차단)·IME 재설정에 쓴다. 버전은 slint 와 같아야 한다.
-i-slint-backend-winit = { version = "=1.19.1", default-features = false, features = [
+i-slint-backend-winit = { workspace = true, features = [
     "renderer-skia",
 ] }
 
-rust-i18n = "3"
+rust-i18n.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 unim-dbus = { path = "../unim-dbus" }
 # DBus 가용성 확인·자판 조회·파일 포털용 — blocking 짧은 호출만 사용.
-zbus = { version = "4", default-features = false, features = ["blocking"] }
-i-slint-backend-winit = { version = "=1.19.1", default-features = false, features = [
+zbus = { workspace = true, features = ["async-io", "blocking-api"] }
+i-slint-backend-winit = { workspace = true, features = [
     "renderer-skia",
     "wayland",
     "x11",
@@ -42,7 +43,7 @@ i-slint-backend-winit = { version = "=1.19.1", default-features = false, feature
 
 # Windows: 파일 열기 대화상자(IFileOpenDialog).
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.62", features = [
+windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_System_Com",
     "Win32_UI_Shell",
@@ -50,8 +51,11 @@ windows = { version = "0.62", features = [
 ] }
 
 [build-dependencies]
-slint-build = "=1.19.1"
+slint-build.workspace = true
 
 # Windows exe 아이콘 리소스 + VERSIONINFO (unim-settings 와 같은 방식).
 [target.'cfg(windows)'.build-dependencies]
-embed-resource = "2"
+embed-resource.workspace = true
+
+[lints]
+workspace = true

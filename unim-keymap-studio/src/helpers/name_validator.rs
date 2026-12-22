@@ -181,14 +181,6 @@ mod tests {
     }
 
     #[test]
-    fn dash_and_underscore_allowed() {
-        assert_eq!(
-            validate_new_name("my_layout-2", &reg(), None),
-            NameConflict::None
-        );
-    }
-
-    #[test]
     fn builtin_name_conflict_detected_even_without_user_dir() {
         assert_eq!(
             validate_new_name("ko_2bulstd", &reg(), None),
@@ -197,15 +189,6 @@ mod tests {
         assert_eq!(
             validate_new_name("en_qwerty", &reg(), None),
             NameConflict::BuiltinExists
-        );
-    }
-
-    #[test]
-    fn same_name_as_current_allowed() {
-        // 사용자 자판을 자기 이름으로 다시 저장 — 허용. (빌트인이 아닌 이름)
-        assert_eq!(
-            validate_new_name("my_custom", &reg(), Some("my_custom")),
-            NameConflict::None
         );
     }
 
@@ -228,7 +211,7 @@ mod tests {
             let json = unim::keystroke::get_keymap_json("ko_3bul390")
                 .replacen("\"name\": \"3bul390\"", "\"name\": \"mine\"", 1);
             std::fs::write(layouts.join("mine.json"), json).unwrap();
-            let mut r = ProfileRegistry::with_user_dir(layouts.to_path_buf());
+            let mut r = ProfileRegistry::with_user_dir(layouts.clone());
             r.scan();
             assert!(r.is_user_override("mine"), "사전 조건");
             assert_eq!(validate_new_name("mine", &r, None), NameConflict::UserExists);

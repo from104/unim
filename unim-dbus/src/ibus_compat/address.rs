@@ -1,8 +1,8 @@
-//! IBus 주소 파일 관리
+//! `IBus` 주소 파일 관리
 //!
-//! IBus 클라이언트(`im-ibus.so`)는 `~/.config/ibus/bus/` 디렉토리의 주소 파일을 읽어
+//! `IBus` 클라이언트(`im-ibus.so`)는 `~/.config/ibus/bus/` 디렉토리의 주소 파일을 읽어
 //! ibus-daemon에 연결한다. UNIM은 session bus 주소를 이 파일에 기록하여
-//! `im-ibus.so`가 session bus를 통해 UNIM의 IBus 호환 서비스에 연결하게 한다.
+//! `im-ibus.so`가 session bus를 통해 UNIM의 `IBus` 호환 서비스에 연결하게 한다.
 //!
 //! Fcitx5도 동일한 방식을 사용한다.
 
@@ -11,9 +11,13 @@ use std::io;
 use std::path::PathBuf;
 use unim::unim_log;
 
-/// IBus 주소 파일 경로 생성
+/// `IBus` 주소 파일 경로 생성
 ///
 /// 형식: `~/.config/ibus/bus/<machine-id>-<hostname>-<display>`
+///
+/// # Errors
+///
+/// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
 pub fn ibus_address_file_path() -> io::Result<PathBuf> {
     let config_dir = dirs_config_dir()?;
     let dir = config_dir.join("ibus").join("bus");
@@ -22,14 +26,18 @@ pub fn ibus_address_file_path() -> io::Result<PathBuf> {
     let hostname = get_hostname();
     let display = get_display_id();
 
-    let filename = format!("{}-{}-{}", machine_id, hostname, display);
+    let filename = format!("{machine_id}-{hostname}-{display}");
     Ok(dir.join(filename))
 }
 
-/// IBus 주소 파일 작성
+/// `IBus` 주소 파일 작성
 ///
-/// Session bus 주소를 IBus 형식으로 기록한다.
+/// Session bus 주소를 `IBus` 형식으로 기록한다.
 /// `im-ibus.so`가 이 파일을 읽어 session bus에 연결하게 된다.
+///
+/// # Errors
+///
+/// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
 pub fn write_address_file() -> io::Result<PathBuf> {
     let path = ibus_address_file_path()?;
 
@@ -44,9 +52,8 @@ pub fn write_address_file() -> io::Result<PathBuf> {
     let content = format!(
         "# This file is created by unim-daemon (IBus compat), please do not modify it.\n\
          # Created by UNIM IBus compatibility layer\n\
-         IBUS_ADDRESS={}\n\
-         IBUS_DAEMON_PID={}\n",
-        bus_address, pid
+         IBUS_ADDRESS={bus_address}\n\
+         IBUS_DAEMON_PID={pid}\n"
     );
 
     fs::write(&path, &content)?;
@@ -64,7 +71,7 @@ fn parse_address_file_pid(content: &str) -> Option<u32> {
     })
 }
 
-/// IBus 주소 파일 삭제 — 자기 자신이 쓴 파일일 때만 지운다.
+/// `IBus` 주소 파일 삭제 — 자기 자신이 쓴 파일일 때만 지운다.
 ///
 /// SIGTERM 종료 경로가 `--replace`/D-Bus 재활성화 시에도 실행되게 되면서,
 /// `kill_existing_daemon` 이 구 인스턴스에 SIGTERM 을 보낸 뒤 200~500ms 만
@@ -164,11 +171,10 @@ fn get_hostname() -> String {
 /// 3. 폴백: "0"
 fn get_display_id() -> String {
     // Wayland: WAYLAND_DISPLAY=wayland-0 → "wayland-0" (전체 사용)
-    if let Ok(wayland) = std::env::var("WAYLAND_DISPLAY") {
-        if !wayland.is_empty() {
+    if let Ok(wayland) = std::env::var("WAYLAND_DISPLAY")
+        && !wayland.is_empty() {
             return file_safe(&wayland);
         }
-    }
     // X11: DISPLAY=:0 or :0.0 → "0"
     if let Ok(display) = std::env::var("DISPLAY") {
         let stripped = display.trim_start_matches(':');

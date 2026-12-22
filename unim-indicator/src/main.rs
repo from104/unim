@@ -1,7 +1,7 @@
 //! UNIM Indicator — 시스템 트레이 백그라운드 프로세스.
 //!
 //! 한 책임, 한 프로세스 원칙:
-//!   - 트레이 indicator + DBus watcher 만 담당.
+//!   - 트레이 indicator + `DBus` watcher 만 담당.
 //!   - 설정 다이얼로그는 `unim-settings` 프로세스 spawn.
 //!   - popup(한자/특수문자/이모지)은 `unim-popup-service` 별도 프로세스.
 

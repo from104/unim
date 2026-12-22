@@ -7,6 +7,7 @@ pub mod hanja;
 pub mod input_engine;
 pub mod keycode;
 pub mod keystroke;
+pub mod legacy_yaml;
 pub mod logging;
 pub mod mode_share;
 pub mod notify;

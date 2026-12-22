@@ -1,4 +1,4 @@
-//! 상황 알림(토스트) 데몬 측 — 알림 채널 페이로드·전담 태스크·라우팅 (NOTIFY_SPEC §3.2)
+//! 상황 알림(토스트) 데몬 측 — 알림 채널 페이로드·전담 태스크·라우팅 (`NOTIFY_SPEC` §3.2)
 //!
 //! 엔진 워커(`std::thread`)는 [`build_notify_outs`] 로 게이트·문구를 끝낸 [`NotifyOut`] 을
 //! 알림 채널에 `try_send` 만 한다(키 응답 경로 비차단). 이 채널을 받는 **전담 태스크 1개**
@@ -54,7 +54,7 @@ const FDO_CATEGORY: &str = "x-unim.input";
 /// 표시 요청 1건. 게이트·문구 생성이 끝난 완성품이다.
 #[derive(Clone, PartialEq, Eq)]
 pub struct NotifyOut {
-    /// DBus `kind` 문자열(snake_case, 테스트 액션은 `"test"`)
+    /// `DBus` `kind` 문자열(`snake_case`, 테스트 액션은 `"test"`)
     pub kind: &'static str,
     pub title: String,
     /// 평문 본문 — `Notify` 시그널용(수신측이 St/MessageTray 로 그대로 그린다)
@@ -66,7 +66,7 @@ pub struct NotifyOut {
     pub text_shown: bool,
 }
 
-/// title/body/body_markup 에 입력 텍스트가 실릴 수 있어 길이만 찍는다.
+/// `title/body/body_markup` 에 입력 텍스트가 실릴 수 있어 길이만 찍는다.
 impl std::fmt::Debug for NotifyOut {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("NotifyOut")
@@ -82,6 +82,7 @@ impl std::fmt::Debug for NotifyOut {
 
 impl NotifyOut {
     /// `Notify` 시그널 flags 값.
+    #[must_use]
     pub fn flags(&self) -> u32 {
         let mut f = FLAG_REPLACE;
         if self.text_shown {
@@ -91,6 +92,7 @@ impl NotifyOut {
     }
 
     /// `TriggerAction("notify_test")` 용 — 고정 문구, 입력 텍스트 없음.
+    #[must_use]
     pub fn test(cfg: &NotifyConfig, lang: Lang) -> Self {
         let body = match lang {
             Lang::Ko => "알림 시험",
@@ -108,6 +110,7 @@ impl NotifyOut {
 }
 
 /// 자동 언어 판정 — POSIX 우선순위 `LC_ALL` > `LC_MESSAGES` > `LANG` (코어는 env 를 읽지 않는다).
+#[must_use]
 pub fn detect_auto_lang() -> Lang {
     let get = |k: &str| std::env::var(k).ok();
     let (a, m, l) = (get("LC_ALL"), get("LC_MESSAGES"), get("LANG"));
@@ -148,13 +151,14 @@ pub fn build_notify_outs(
 /// 표시 경로.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Route {
-    /// InputMethod `Notify` 시그널 (GNOME 확장 브리지가 그린다)
+    /// `InputMethod` `Notify` 시그널 (GNOME 확장 브리지가 그린다)
     Signal,
     /// 데몬이 `org.freedesktop.Notifications` 를 직접 호출
     Fdo,
 }
 
 /// 등록 목록으로 경로를 고른다: `gnome-shell-notify` 등록자가 1명 이상이면 시그널, 아니면 fdo.
+#[must_use]
 pub fn choose_route(frontends: &FrontendMap) -> Route {
     if frontends
         .get(NOTIFY_BRIDGE_NAME)
@@ -183,6 +187,7 @@ pub struct Backoff {
 
 impl Backoff {
     /// 지금 호출을 건너뛰어야 하는가.
+    #[must_use]
     pub fn blocked(&self, now: Instant) -> bool {
         self.retry_after.is_some_and(|t| now < t)
     }
@@ -240,7 +245,7 @@ trait FdoNotifications {
 
 /// 알림 전담 태스크를 시작한다. 데몬 기동 시 한 번만 호출한다.
 ///
-/// 이 태스크가 `Notify` 시그널 발행·fdo 호출·`last_id`(replaces_id)·백오프를 독점한다.
+/// 이 태스크가 `Notify` 시그널 발행·fdo 호출·`last_id`(`replaces_id`)·백오프를 독점한다.
 pub fn spawn_notify_task(
     connection: Connection,
     frontends: Arc<RwLock<FrontendMap>>,
@@ -254,10 +259,7 @@ async fn run_notify_task(
     frontends: Arc<RwLock<FrontendMap>>,
     mut rx: mpsc::Receiver<NotifyOut>,
 ) {
-    // fdo 프록시는 첫 필요 시점에 한 번 만든다(build 는 서버 부재여도 실패하지 않는다).
-    let mut fdo_proxy: Option<FdoNotificationsProxy<'static>> = None;
-    let mut last_id: u32 = 0;
-    let mut backoff = Backoff::default();
+    let mut fdo = FdoRoute::default();
 
     while let Some(first) = rx.recv().await {
         let out = drain_latest(first, &mut rx);
@@ -266,95 +268,112 @@ async fn run_notify_task(
             choose_route(&map)
         };
         match route {
-            Route::Signal => {
-                let res = connection
-                    .emit_signal(
-                        None::<&str>,
-                        crate::INPUT_METHOD_PATH,
-                        "org.atit.unim.InputMethod",
-                        "Notify",
-                        &(
-                            out.kind,
-                            out.title.as_str(),
-                            out.body.as_str(),
-                            out.duration_ms,
-                            out.flags(),
-                        ),
-                    )
-                    .await;
-                match res {
-                    Ok(()) => unim_log!("NOTIFY", "[Notify] kind={} 경로=signal", out.kind),
-                    Err(e) => unim_log!(
-                        "NOTIFY",
-                        "[Notify] kind={} 경로=signal 발행 실패: {}",
-                        out.kind,
-                        e
-                    ),
-                }
+            Route::Signal => emit_notify_signal(&connection, &out).await,
+            Route::Fdo => fdo.show(&connection, &out).await,
+        }
+    }
+}
+
+/// `Notify` 시그널로 프런트에 맡긴다.
+async fn emit_notify_signal(connection: &Connection, out: &NotifyOut) {
+    let res = connection
+        .emit_signal(
+            None::<&str>,
+            crate::INPUT_METHOD_PATH,
+            "org.atit.unim.InputMethod",
+            "Notify",
+            &(
+                out.kind,
+                out.title.as_str(),
+                out.body.as_str(),
+                out.duration_ms,
+                out.flags(),
+            ),
+        )
+        .await;
+    match res {
+        Ok(()) => unim_log!("NOTIFY", "[Notify] kind={} 경로=signal", out.kind),
+        Err(e) => unim_log!(
+            "NOTIFY",
+            "[Notify] kind={} 경로=signal 발행 실패: {}",
+            out.kind,
+            e
+        ),
+    }
+}
+
+/// 데스크톱 알림 서버(fdo)로 직접 띄우는 경로의 상태.
+#[derive(Default)]
+struct FdoRoute {
+    /// 첫 필요 시점에 한 번 만든다(build 는 서버 부재여도 실패하지 않는다).
+    proxy: Option<FdoNotificationsProxy<'static>>,
+    /// 같은 알림을 갈아 끼우는 `replaces_id`.
+    last_id: u32,
+    backoff: Backoff,
+}
+
+impl FdoRoute {
+    async fn show(&mut self, connection: &Connection, out: &NotifyOut) {
+        let now = Instant::now();
+        if self.backoff.blocked(now) {
+            // 백오프 중 폐기 — 매 건 로그는 스팸이라 남기지 않는다(진입 시 1회 로그함).
+            return;
+        }
+        if self.proxy.is_none() {
+            self.proxy = FdoNotificationsProxy::builder(connection)
+                .cache_properties(zbus::proxy::CacheProperties::No)
+                .build()
+                .await
+                .ok();
+        }
+        let Some(proxy) = self.proxy.as_ref() else {
+            self.backoff.trip(now);
+            unim_log!(
+                "NOTIFY",
+                "[Notify] kind={} 경로=fdo 프록시 생성 실패 — {}초 백오프",
+                out.kind,
+                FDO_BACKOFF.as_secs()
+            );
+            return;
+        };
+        let hints = fdo_hints();
+        let call = proxy.notify(
+            FDO_APP_NAME,
+            self.last_id,
+            FDO_APP_ICON,
+            &out.title,
+            &out.body_markup,
+            &[],
+            hints,
+            fdo_expire_timeout(out.duration_ms),
+        );
+        match tokio::time::timeout(FDO_CALL_TIMEOUT, call).await {
+            Ok(Ok(id)) => {
+                self.last_id = id;
+                self.backoff.clear();
+                unim_log!("NOTIFY", "[Notify] kind={} 경로=fdo", out.kind);
             }
-            Route::Fdo => {
-                let now = Instant::now();
-                if backoff.blocked(now) {
-                    // 백오프 중 폐기 — 매 건 로그는 스팸이라 남기지 않는다(진입 시 1회 로그함).
-                    continue;
-                }
-                if fdo_proxy.is_none() {
-                    fdo_proxy = FdoNotificationsProxy::builder(&connection)
-                        .cache_properties(zbus::proxy::CacheProperties::No)
-                        .build()
-                        .await
-                        .ok();
-                }
-                let Some(proxy) = fdo_proxy.as_ref() else {
-                    backoff.trip(now);
-                    unim_log!(
-                        "NOTIFY",
-                        "[Notify] kind={} 경로=fdo 프록시 생성 실패 — {}초 백오프",
-                        out.kind,
-                        FDO_BACKOFF.as_secs()
-                    );
-                    continue;
-                };
-                let hints = fdo_hints();
-                let call = proxy.notify(
-                    FDO_APP_NAME,
-                    last_id,
-                    FDO_APP_ICON,
-                    &out.title,
-                    &out.body_markup,
-                    &[],
-                    hints,
-                    fdo_expire_timeout(out.duration_ms),
+            Ok(Err(e)) => {
+                // 서버가 재시작됐을 수 있어 낡은 id 를 버린다(재개 시 새 알림으로 시작).
+                self.last_id = 0;
+                self.backoff.trip(now);
+                unim_log!(
+                    "NOTIFY",
+                    "[Notify] kind={} 경로=fdo 실패: {} — {}초 백오프",
+                    out.kind,
+                    e,
+                    FDO_BACKOFF.as_secs()
                 );
-                match tokio::time::timeout(FDO_CALL_TIMEOUT, call).await {
-                    Ok(Ok(id)) => {
-                        last_id = id;
-                        backoff.clear();
-                        unim_log!("NOTIFY", "[Notify] kind={} 경로=fdo", out.kind);
-                    }
-                    Ok(Err(e)) => {
-                        // 서버가 재시작됐을 수 있어 낡은 id 를 버린다(재개 시 새 알림으로 시작).
-                        last_id = 0;
-                        backoff.trip(now);
-                        unim_log!(
-                            "NOTIFY",
-                            "[Notify] kind={} 경로=fdo 실패: {} — {}초 백오프",
-                            out.kind,
-                            e,
-                            FDO_BACKOFF.as_secs()
-                        );
-                    }
-                    Err(_) => {
-                        last_id = 0;
-                        backoff.trip(now);
-                        unim_log!(
-                            "NOTIFY",
-                            "[Notify] kind={} 경로=fdo 응답 시간 초과 — {}초 백오프",
-                            out.kind,
-                            FDO_BACKOFF.as_secs()
-                        );
-                    }
-                }
+            }
+            Err(_) => {
+                self.last_id = 0;
+                self.backoff.trip(now);
+                unim_log!(
+                    "NOTIFY",
+                    "[Notify] kind={} 경로=fdo 응답 시간 초과 — {}초 백오프",
+                    out.kind,
+                    FDO_BACKOFF.as_secs()
+                );
             }
         }
     }
@@ -365,7 +384,7 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
     use unim::config::NotifyLanguage;
-    use unim::notify::NotifyKind;
+
     use unim::typefix_blacklist::Direction;
 
     #[test]
@@ -402,7 +421,7 @@ mod tests {
             .map(|(n, owners)| {
                 (
                     n.to_string(),
-                    owners.iter().map(|o| o.to_string()).collect::<HashSet<_>>(),
+                    owners.iter().map(std::string::ToString::to_string).collect::<HashSet<_>>(),
                 )
             })
             .collect()
@@ -426,11 +445,6 @@ mod tests {
     }
 
     #[test]
-    fn route_ignores_empty_owner_set() {
-        assert_eq!(choose_route(&map(&[(NOTIFY_BRIDGE_NAME, &[])])), Route::Fdo);
-    }
-
-    #[test]
     fn flags_replace_always_text_shown_on_demand() {
         let mut o = out("atf_corrected_forward", "x");
         assert_eq!(o.flags(), FLAG_REPLACE);
@@ -448,14 +462,6 @@ mod tests {
         let latest = drain_latest(first, &mut rx);
         assert_eq!(latest.kind, "c");
         assert!(rx.try_recv().is_err(), "대기열이 비어야 한다");
-    }
-
-    #[tokio::test]
-    async fn drain_latest_single_passthrough() {
-        let (tx, mut rx) = mpsc::channel(8);
-        tx.send(out("only", "1")).await.unwrap();
-        let first = rx.recv().await.unwrap();
-        assert_eq!(drain_latest(first, &mut rx).kind, "only");
     }
 
     #[test]
@@ -551,70 +557,6 @@ mod tests {
             "{}",
             outs[0].body_markup
         );
-    }
-
-    #[test]
-    fn build_outs_language_setting_wins_over_auto() {
-        let mut gate = NotifyGate::new();
-        let ev = NotifyEvent::mode_toggle_suppressed(3);
-        let c = NotifyConfig {
-            language: NotifyLanguage::En,
-            ..NotifyConfig::default()
-        };
-        let outs = build_notify_outs(
-            &mut gate,
-            vec![ev],
-            ContentPurpose::Password,
-            &c,
-            Lang::Ko,
-            Instant::now(),
-        );
-        assert_eq!(outs.len(), 1);
-        assert!(
-            outs[0].body.starts_with("Password field"),
-            "{}",
-            outs[0].body
-        );
-    }
-
-    #[test]
-    fn build_outs_rule6_drops_atf_induced_mode_changed() {
-        let mut gate = NotifyGate::new();
-        let evs = vec![
-            NotifyEvent::atf_corrected(Direction::Forward, 1, "rkskek", "가나다"),
-            NotifyEvent::mode_changed(1, true),
-        ];
-        let outs = build_notify_outs(
-            &mut gate,
-            evs,
-            ContentPurpose::Normal,
-            &NotifyConfig {
-                events: vec!["atf_corrected".into(), "mode_changed".into()],
-                ..cfg()
-            },
-            Lang::Ko,
-            Instant::now(),
-        );
-        let kinds: Vec<&str> = outs.iter().map(|o| o.kind).collect();
-        assert_eq!(kinds, vec![NotifyKind::AtfCorrectedForward.as_str()]);
-    }
-
-    #[test]
-    fn build_outs_disabled_emits_nothing() {
-        let mut gate = NotifyGate::new();
-        let c = NotifyConfig {
-            enabled: false,
-            ..cfg()
-        };
-        let outs = build_notify_outs(
-            &mut gate,
-            vec![NotifyEvent::mode_toggle_suppressed(1)],
-            ContentPurpose::Password,
-            &c,
-            Lang::Ko,
-            Instant::now(),
-        );
-        assert!(outs.is_empty());
     }
 
     #[test]

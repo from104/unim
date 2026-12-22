@@ -1,8 +1,9 @@
-//! IClassFactory 구현
+//! `IClassFactory` 구현
 
-use windows::core::*;
-use windows::Win32::Foundation::*;
-use windows::Win32::System::Com::*;
+#![allow(clippy::ref_as_ptr, clippy::inline_always, reason = "windows-rs #[implement] 매크로가 만든 코드에서 나는 경고라 항목에 달 수 없다")]
+use windows::core::{implement, Interface, Ref, IUnknown, GUID, Result, BOOL};
+use windows::Win32::Foundation::{E_INVALIDARG, CLASS_E_NOAGGREGATION};
+use windows::Win32::System::Com::{IClassFactory, IClassFactory_Impl};
 
 use crate::text_service::UnimTextService;
 
@@ -34,7 +35,7 @@ impl IClassFactory_Impl for UnimClassFactory_Impl {
 
             let service = UnimTextService::new();
             let unknown: IUnknown = service.into();
-            let hr = unknown.query(&*riid, ppvobject);
+            let hr = unknown.query(&raw const *riid, ppvobject);
             hr.ok()
         }
     }

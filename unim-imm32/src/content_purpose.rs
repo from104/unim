@@ -1,4 +1,4 @@
-//! content_purpose.rs — 포커스 필드의 [`ContentPurpose`] 최선노력 감지 (owner: core)
+//! `content_purpose.rs` — 포커스 필드의 [`ContentPurpose`] 최선노력 감지 (owner: core)
 //!
 //! ## IMM32 의 구조적 한계 — 문서화-한계 결정
 //!
@@ -14,7 +14,7 @@
 //! [`ContentPurpose::Normal`].
 //!
 //! **Pin/Email/Number/Url/Terminal 은 IMM32 에서 감지 불가능** — 표준 Edit 계열
-//! 컨트롤은 이들을 구분할 스타일 비트를 두지 않고(TSF 의 InputScope 처럼 세분화된
+//! 컨트롤은 이들을 구분할 스타일 비트를 두지 않고(TSF 의 `InputScope` 처럼 세분화된
 //! 힌트 자체가 존재하지 않음), 커스텀 컨트롤(대부분의 최신 IMM32 legacy 앱 — 카톡,
 //! 한컴 등)은 애초에 어떤 스타일 힌트도 노출하지 않는다. 이는 구현 누락이 아니라
 //! IMM32 API 자체의 한계이며, 코드를 늘려서 메울 수 없다 — 이 한계 위에 안전장치만
@@ -47,7 +47,7 @@ use windows::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetWindowLongW, ES_
 
 use unim::config::ContentPurpose;
 
-/// `GetClassNameW` 대상 버퍼 크기. 표준 컨트롤 클래스명("Edit", "RichEdit20W" 등)은
+/// `GetClassNameW` 대상 버퍼 크기. 표준 컨트롤 클래스명("Edit", "`RichEdit20W`" 등)은
 /// 전부 20자 미만이라 64면 잘림 없이 충분하다(Win32 관례상 클래스명은 256자 이내지만,
 /// 우리가 인식하는 이름은 전부 이 안에 든다 — 더 긴 커스텀 클래스명은 인식 대상이
 /// 아니므로 잘려도 아래 비교에서 자연히 불일치 처리된다).
@@ -55,7 +55,7 @@ const CLASS_NAME_BUF_LEN: usize = 64;
 
 /// 클래스명이 `ES_PASSWORD` 를 의미 있게 해석하는 표준 Edit 계열인지.
 ///
-/// 정확히 "Edit" 이거나 "RichEdit" 로 시작하면(RichEdit20A/W, RICHEDIT50W 등) 인정한다.
+/// 정확히 "Edit" 이거나 "`RichEdit`" 로 시작하면(RichEdit20A/W, RICHEDIT50W 등) 인정한다.
 /// 그 외 클래스는 스타일 비트 0x20 이 `ES_PASSWORD` 와 무관한 의미(예: 버튼 계열의
 /// 다른 BS_* 비트)일 수 있으므로 오탐을 피하기 위해 제외한다.
 fn is_password_capable_class(class_name: &str) -> bool {
@@ -100,7 +100,7 @@ fn detect_from_hwnd(hwnd: HWND) -> ContentPurpose {
     if len <= 0 {
         return ContentPurpose::Normal;
     }
-    let class_name = String::from_utf16_lossy(&buf[..len as usize]);
+    let class_name = String::from_utf16_lossy(&buf[..usize::try_from(len).unwrap_or(0)]);
     // SAFETY: `hwnd` 는 방금 `GetFocus()` 가 반환한 유효 핸들(널 체크 완료).
     let style = unsafe { GetWindowLongW(hwnd, GWL_STYLE) };
     purpose_from_class_and_style(&class_name, style)

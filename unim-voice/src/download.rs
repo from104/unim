@@ -23,7 +23,7 @@ pub fn run_cli(id: &str) -> ExitCode {
         Err(e) => {
             let line = e.line();
             if !line.is_empty() {
-                let _ = writeln!(out, "{line}").and_then(|_| out.flush());
+                let _ = writeln!(out, "{line}").and_then(|()| out.flush());
             }
             ExitCode::from(e.exit_code())
         }

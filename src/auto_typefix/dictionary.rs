@@ -9,6 +9,7 @@ use super::DICTIONARY;
 /// - 호환 자모 중 모음 (ㅏ~ㅣ): preedit에서 초+중 조합 진행 중일 수 있으나
 ///   독립 모음은 카운트하지 않음
 /// - 독립 자음 (ㄱ~ㅎ): 카운트하지 않음
+#[must_use]
 pub fn count_korean_syllables(text: &str) -> usize {
     let mut count = 0;
     for c in text.chars() {
@@ -29,7 +30,7 @@ pub fn dictionary_contains(word: &str) -> bool {
 
 /// 정렬된 영어 사전(접두 질의용). 처음 쓸 때 한 번 만든다 — 접두 집합을 따로 만들면 수십 MB 라
 /// 단어 목록 슬라이스만 정렬해 이진 탐색한다.
-static SORTED_WORDS: once_cell::sync::Lazy<Vec<&'static str>> = once_cell::sync::Lazy::new(|| {
+static SORTED_WORDS: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(|| {
     let mut v: Vec<&'static str> = DICTIONARY.iter().copied().collect();
     v.sort_unstable();
     v

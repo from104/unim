@@ -16,7 +16,6 @@
  *
  * 실행:
  *   XMODIFIERS=@im=unim unim-test-xim
- *   unim-test-xim --auto           DBus 스모크만 돌리고 종료
  */
 
 #define _POSIX_C_SOURCE 200809L
@@ -35,7 +34,6 @@
 #include <string.h>
 #include <sys/select.h>
 
-#include "unim_test.h"
 #include "unim_test_dbus.h"
 #include "unim_test_field.h"
 #include "unim_test_log.h"
@@ -880,25 +878,7 @@ static void on_daemon_changed(void *user) { (void)user; redraw(); }
 int main(int argc, char *argv[]) {
     unim_log_init(APP_NAME, argc, argv);
 
-    int auto_mode = 0, verbose = 0;
-    for (int i = 1; i < argc; i++) {
-        if (!strcmp(argv[i], "--auto")) auto_mode = 1;
-        if (!strcmp(argv[i], "-v") || !strcmp(argv[i], "--verbose")) verbose = 1;
-    }
     unim_log_env("Xlib/Xft");
-
-    if (auto_mode) {
-        unim_log_note("--auto: DBus 스모크만 돌리고 종료한다 "
-                      "(프런트엔드 경로 회귀는 tests/harness 가 본다)");
-        UnimTestRunner *r = unim_test_runner_new(verbose);
-        if (!r) { unim_log_error("러너 생성 실패"); unim_log_shutdown(); return 2; }
-        unim_test_run_suite(r, UNIM_TEST_SUITE_AUTO);
-        unim_test_print_summary(r);
-        int ret = r->failed > 0 ? 1 : 0;
-        unim_test_runner_free(r);
-        unim_log_shutdown();
-        return ret;
-    }
 
     A.dpy = XOpenDisplay(NULL);
     if (!A.dpy) {

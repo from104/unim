@@ -60,9 +60,9 @@ engine:
 - 설정 GUI `unim-settings`(Slint): 「모델 옵션」 콤보로 모델을 고르면 그 모델의 옵션만 보인다. 없는 옵션은 숨긴다. 첫 선택은 인식 모델 콤보의 모델이고, 자동이면 서비스가 실제로 쓸 모델(자동 순서에서 받아 둔 첫 모델)이다. 저장할 때 `model_options` 는 키 단위로 합쳐, 창이 열린 동안 CLI 로 바꾼 다른 모델의 값을 덮지 않는다
 - CLI `unim-cli voice model option <모델> [--punctuation 값] [--language 값] [--itn on|off|default]`: 값을 주지 않으면 지금 값과 고를 수 있는 값을 보인다. 모델이 못 하는 값은 거절한다
 - `unim-voice --wav` 시험 플래그 `--language`·`--itn`·`--punctuation`(설정 값 위에 얹는다)
-- D-Bus `GetConfig`/`SetConfig` 에는 넣지 않았다. 키가 모델마다 달라 평평한 키 하나로 나타낼 수 없고 설정 앱·CLI 가 config.yaml 을 직접 고친다
+- D-Bus `GetConfig`/`SetConfig` 에는 넣지 않았다. 키가 모델마다 달라 평평한 키 하나로 나타낼 수 없고 설정 앱·CLI 가 config.json 을 직접 고친다
 - 번역 `unim-cli/locales/`, `unim-settings/translations/`
-- Windows: 같은 `unim-voice` 를 쓰므로 엔진·후처리는 공통. 설정은 `unim-settings` 가 같은 config.yaml 을 고친다. TSF 폴백 설정창(`unim-tsf/src/settings_dialog.rs`)에는 넣지 않는다
+- Windows: 같은 `unim-voice` 를 쓰므로 엔진·후처리는 공통. 설정은 `unim-settings` 가 같은 config.json 을 고친다. TSF 폴백 설정창(`unim-tsf/src/settings_dialog.rs`)에는 넣지 않는다
 - `docs/dev/architecture/FEATURES.md` 음성 입력 줄, `voice-engines.md`
 
 ## FEATURES.md 점검

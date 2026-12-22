@@ -6,16 +6,16 @@
 //! 있게 여기에 **동일 값을 복제**한다. 값이 절대 바뀌지 않는 상수라 드리프트 위험은
 //! 낮지만, globals.rs 를 바꾸면 여기도 반드시 맞춰야 한다(단위테스트로 자기점검).
 //!
-//! set_as_default() 는 unim-tsf/register.rs 에도 동등 구현이 있다(TSF DLL 자체용,
+//! `set_as_default()` 는 unim-tsf/register.rs 에도 동등 구현이 있다(TSF DLL 자체용,
 //! globals.rs 소비). 여기 것은 마법사 exe 전용 — 의도적 중복(unim-tsf 무접촉·회귀 0).
 
-use windows::core::*;
-use windows::Win32::Foundation::*;
-use windows::Win32::System::Com::*;
-use windows::Win32::System::Registry::*;
+use windows::core::{GUID, Result, Interface, HSTRING, PCWSTR};
+use windows::Win32::Foundation::E_FAIL;
+use windows::Win32::System::Com::{CoInitializeEx, COINIT_APARTMENTTHREADED, CoUninitialize, CoCreateInstance, CLSCTX_INPROC_SERVER};
+use windows::Win32::System::Registry::{HKEY, RegOpenKeyExW, HKEY_CURRENT_USER, KEY_READ, RegCloseKey, RegQueryValueExW, RegCreateKeyW, RegSetValueExW, REG_DWORD, REG_SZ};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyboardLayoutList, HKL};
 use windows::Win32::UI::Shell::ShellExecuteW;
-use windows::Win32::UI::TextServices::*;
+use windows::Win32::UI::TextServices::{ITfInputProcessorProfiles, CLSID_TF_InputProcessorProfiles, GUID_TFCAT_TIP_KEYBOARD, ITfInputProcessorProfileMgr, TF_PROFILETYPE_INPUTPROCESSOR, TF_IPPMF_ENABLEPROFILE, TF_IPPMF_FORSESSION};
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 
 // ── UNIM TSF GUID (globals.rs 와 동일해야 함 — 아래 test 로 자기점검) ──
@@ -30,7 +30,7 @@ const UNIM_LANGID_KOREAN: u16 = 0x0412;
 // SYSTEM 컨텍스트(deferred CA)에서는 무효.
 
 /// 이 스레드의 COM 초기화를 붙잡았다가 드롭할 때 짝 맞춰 푼다. 이미 다른 모드로
-/// 초기화돼 있으면(RPC_E_CHANGED_MODE) 그대로 쓰고 풀지 않는다.
+/// 초기화돼 있으면(`RPC_E_CHANGED_MODE`) 그대로 쓰고 풀지 않는다.
 struct ComGuard(bool);
 
 impl ComGuard {
@@ -51,8 +51,9 @@ impl Drop for ComGuard {
 ///
 /// `ITfInputProcessorProfiles::GetDefaultLanguageProfile` 의 (CLSID, profile) 이
 /// UNIM 과 일치하면 true. COM 실패·조회 실패 시 **보수적으로 false**(체크박스 노출 →
-/// 사용자가 직접 판단). GetDefaultLanguageProfile 이 HKCU Assemblies Default 와 항상
-/// 일치하는지는 device-QA 로 확인(TSF 문서 §GetDefault 참조).
+/// 사용자가 직접 판단). `GetDefaultLanguageProfile` 이 HKCU Assemblies Default 와 항상
+/// 일치하는지는 device-QA 로 확인(TSF 문서 §`GetDefault` 참조).
+#[must_use]
 pub fn is_default_ime() -> bool {
     unsafe {
         // 짝 맞춘 해제 — 이 함수가 만든 COM 객체가 먼저 드롭된 뒤 풀린다(선언 순서 역순).
@@ -70,8 +71,8 @@ pub fn is_default_ime() -> bool {
         match profiles.GetDefaultLanguageProfile(
             UNIM_LANGID_KOREAN,
             &GUID_TFCAT_TIP_KEYBOARD,
-            &mut clsid,
-            &mut profile,
+            &raw mut clsid,
+            &raw mut profile,
         ) {
             Ok(()) => clsid == UNIM_CLSID && profile == UNIM_PROFILE_GUID,
             Err(_) => false,
@@ -81,6 +82,10 @@ pub fn is_default_ime() -> bool {
 
 /// UNIM 을 한국어(0x0412)의 기본 입력 프로필로 지정하고 현재 세션에서 활성화한다.
 /// (unim-tsf/register.rs::set_as_default 와 동일 로직 — 마법사 exe 전용 복제.)
+///
+/// # Errors
+///
+/// 실패하면 `Err` 를 돌려준다(오류 형은 반환 형 참고).
 pub fn set_as_default() -> Result<()> {
     unsafe {
         // 짝 맞춘 해제 — 이 함수가 만든 COM 객체가 먼저 드롭된 뒤 풀린다(선언 순서 역순).
@@ -111,6 +116,7 @@ pub fn set_as_default() -> Result<()> {
 ///
 /// ⚠ 휴리스틱 — UNIM 자체가 0x0412 TIP 라 레이아웃 목록에 0x0412 를 넣을 수 있어
 /// (false-positive 여지), 레지스트리 User Profile 을 1차 신호로 둔다. 최종은 device-QA.
+#[must_use]
 pub fn is_korean_language_installed() -> bool {
     if user_profile_has_korean() {
         return true;
@@ -121,10 +127,10 @@ pub fn is_korean_language_installed() -> bool {
         if n <= 0 {
             return false;
         }
-        let n = (n as usize).min(list.len());
+        let n = usize::try_from(n).unwrap_or(0).min(list.len());
         list[..n]
             .iter()
-            .any(|hkl| (hkl.0 as usize & 0xFFFF) as u16 == UNIM_LANGID_KOREAN)
+            .any(|hkl| unim_num::loword(hkl.0 as usize) == UNIM_LANGID_KOREAN)
     }
 }
 
@@ -133,7 +139,7 @@ fn user_profile_has_korean() -> bool {
     unsafe {
         let subkey: HSTRING = "Control Panel\\International\\User Profile\\ko-KR".into();
         let mut hkey = HKEY::default();
-        if RegOpenKeyExW(HKEY_CURRENT_USER, &subkey, Some(0), KEY_READ, &mut hkey).is_ok() {
+        if RegOpenKeyExW(HKEY_CURRENT_USER, &subkey, Some(0), KEY_READ, &raw mut hkey).is_ok() {
             let _ = RegCloseKey(hkey);
             return true;
         }
@@ -156,9 +162,7 @@ fn user_profile_has_korean() -> bool {
 pub fn restart_explorer() -> bool {
     // 시스템 폴더의 절대 경로로 부른다 — 이름만 주면 PATH·실행 폴더 순으로 찾아 같은 이름의
     // 다른 실행 파일을 띄울 수 있다.
-    let windir = std::env::var_os("SystemRoot")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::path::PathBuf::from("C:\\Windows"));
+    let windir = std::env::var_os("SystemRoot").map_or_else(|| std::path::PathBuf::from("C:\\Windows"), std::path::PathBuf::from);
     let _ = std::process::Command::new(windir.join("System32").join("taskkill.exe"))
         .args(["/F", "/IM", "explorer.exe"])
         .status();
@@ -196,33 +200,39 @@ const WIZARD_SEEN_VALUE: &str = "WizardSeenVersion";
 const DEFAULT_ON_STARTUP_VALUE: &str = "DefaultOnStartup";
 
 /// 마법사가 마지막으로 완료된 버전("0.3.60" 등). 미기록이면 None(= 최초 실행).
+#[must_use]
 pub fn get_wizard_seen_version() -> Option<String> {
     read_hkcu_string(WIZARD_SEEN_VALUE)
 }
 
 /// 마법사 완료 버전을 기록한다.
+///
+/// # Errors
+///
+/// 실패하면 `Err` 를 돌려준다(오류 형은 반환 형 참고).
 pub fn set_wizard_seen_version(version: &str) -> Result<()> {
     write_hkcu_string(WIZARD_SEEN_VALUE, version)
 }
 
-/// "시작 시 기본 입력기로 설정" 선호값(REG_DWORD). unim-tsf/register.rs 와 동일 키.
+/// "시작 시 기본 입력기로 설정" 선호값(`REG_DWORD`). unim-tsf/register.rs 와 동일 키.
+#[must_use]
 pub fn get_default_on_startup() -> bool {
     unsafe {
         let subkey: HSTRING = PREF_SUBKEY.into();
         let value: HSTRING = DEFAULT_ON_STARTUP_VALUE.into();
         let mut hkey = HKEY::default();
-        if RegOpenKeyExW(HKEY_CURRENT_USER, &subkey, Some(0), KEY_READ, &mut hkey).is_err() {
+        if RegOpenKeyExW(HKEY_CURRENT_USER, &subkey, Some(0), KEY_READ, &raw mut hkey).is_err() {
             return false;
         }
         let mut data: u32 = 0;
-        let mut size = std::mem::size_of::<u32>() as u32;
+        let mut size = unim_num::size_u32::<u32>();
         let res = RegQueryValueExW(
             hkey,
             PCWSTR(value.as_ptr()),
             None,
             None,
-            Some(&mut data as *mut u32 as *mut u8),
-            Some(&mut size),
+            Some((&raw mut data).cast::<u8>()),
+            Some(&raw mut size),
         );
         let _ = RegCloseKey(hkey);
         res.is_ok() && data != 0
@@ -230,12 +240,16 @@ pub fn get_default_on_startup() -> bool {
 }
 
 /// "시작 시 기본 입력기로 설정" 선호값을 기록한다.
+///
+/// # Errors
+///
+/// 실패하면 `Err` 를 돌려준다(오류 형은 반환 형 참고).
 pub fn set_default_on_startup(enabled: bool) -> Result<()> {
     unsafe {
         let subkey: HSTRING = PREF_SUBKEY.into();
         let value: HSTRING = DEFAULT_ON_STARTUP_VALUE.into();
         let mut hkey = HKEY::default();
-        if RegCreateKeyW(HKEY_CURRENT_USER, &subkey, &mut hkey).is_err() {
+        if RegCreateKeyW(HKEY_CURRENT_USER, &subkey, &raw mut hkey).is_err() {
             return Err(E_FAIL.into());
         }
         let data: u32 = u32::from(enabled);
@@ -254,7 +268,7 @@ fn read_hkcu_string(name: &str) -> Option<String> {
         let subkey: HSTRING = PREF_SUBKEY.into();
         let value: HSTRING = name.into();
         let mut hkey = HKEY::default();
-        if RegOpenKeyExW(HKEY_CURRENT_USER, &subkey, Some(0), KEY_READ, &mut hkey).is_err() {
+        if RegOpenKeyExW(HKEY_CURRENT_USER, &subkey, Some(0), KEY_READ, &raw mut hkey).is_err() {
             return None;
         }
         // 크기 조회 → 버퍼 → 읽기.
@@ -265,7 +279,7 @@ fn read_hkcu_string(name: &str) -> Option<String> {
             None,
             None,
             None,
-            Some(&mut size),
+            Some(&raw mut size),
         );
         if probe.is_err() || size == 0 {
             let _ = RegCloseKey(hkey);
@@ -278,8 +292,8 @@ fn read_hkcu_string(name: &str) -> Option<String> {
             PCWSTR(value.as_ptr()),
             None,
             None,
-            Some(buf.as_mut_ptr() as *mut u8),
-            Some(&mut got),
+            Some(buf.as_mut_ptr().cast::<u8>()),
+            Some(&raw mut got),
         );
         let _ = RegCloseKey(hkey);
         if res.is_err() {
@@ -296,12 +310,12 @@ fn write_hkcu_string(name: &str, val: &str) -> Result<()> {
         let subkey: HSTRING = PREF_SUBKEY.into();
         let value: HSTRING = name.into();
         let mut hkey = HKEY::default();
-        if RegCreateKeyW(HKEY_CURRENT_USER, &subkey, &mut hkey).is_err() {
+        if RegCreateKeyW(HKEY_CURRENT_USER, &subkey, &raw mut hkey).is_err() {
             return Err(E_FAIL.into());
         }
         let mut wide: Vec<u16> = val.encode_utf16().collect();
         wide.push(0);
-        let bytes = std::slice::from_raw_parts(wide.as_ptr() as *const u8, wide.len() * 2);
+        let bytes = std::slice::from_raw_parts(wide.as_ptr().cast::<u8>(), wide.len() * 2);
         let err = RegSetValueExW(hkey, PCWSTR(value.as_ptr()), Some(0), REG_SZ, Some(bytes));
         let _ = RegCloseKey(hkey);
         if err.is_err() {

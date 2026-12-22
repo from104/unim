@@ -64,9 +64,9 @@ commit 이 **키와 키 사이(메시지 펌프가 도는 별도 edit session)**
 - `unim-tsf/src/composition.rs`: `ReplaceSurroundingEditSession::DoEditSession`(순방향 A / 역방향 B),
   `replace_surrounding`(PhaseSplit + store_pending_restart), `insert_pending`(synth case3),
   `insert_restart_phase_b`, `commit_and_restart`/`CommitRestartEditSession`(+commit_applied).
-- `unim-tsf/src/text_service.rs`: `WM_UNIM_FLUSH2`, `rev_wnd_proc`(FLUSH/TIMER→FLUSH2 포스팅),
+- `unim-tsf/src/text_service.rs`(`WM_UNIM_FLUSH2`), `text_service/rev_window.rs`: `rev_wnd_proc`(FLUSH/TIMER→FLUSH2 포스팅),
   `timer_flush_restart_phase_b`, `flush_restart_phase_b` 래퍼, race-flush 가드,
-  `OnCompositionTerminated` M1 가드.
+  `text_service/composition_sink.rs`: `OnCompositionTerminated` M1 가드.
 - `unim-tsf/src/synth_input.rs`: `PENDING_RESTART` 슬롯 + store/take/has/discard.
 - `unim-tsf/src/key_handler.rs`: `flush_restart_phase_b`.
 

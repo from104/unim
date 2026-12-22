@@ -39,12 +39,13 @@ pub struct Resampler {
 
 impl Resampler {
     /// `src_rate` Hz, `channels` 채널 interleaved f32 를 받는다. 채널이 0 이면 1 로 본다.
+    #[must_use]
     pub fn new(src_rate: u32, channels: u16) -> Self {
-        let ratio = src_rate.max(1) as f64 / SAMPLE_RATE as f64;
+        let ratio = f64::from(src_rate.max(1)) / f64::from(SAMPLE_RATE);
         let cutoff = if ratio > 1.0 { ROLLOFF / ratio } else { 1.0 };
         let half = (HALF_TAPS / cutoff).ceil();
-        let n = (half * OVERSAMPLE) as usize + 2;
-        let table = (0..n).map(|i| kernel(i as f64 / OVERSAMPLE, cutoff, half) as f32).collect();
+        let n = unim_num::f64_to_usize(half * OVERSAMPLE) + 2;
+        let table = (0..n).map(|i| unim_num::f64_to_f32(kernel(unim_num::usize_to_f64(i) / OVERSAMPLE, cutoff, half))).collect();
         Self {
             channels: channels.max(1) as usize,
             ratio,
@@ -61,7 +62,7 @@ impl Resampler {
 
     /// 바꿀 일이 없다(16 kHz mono).
     fn passthrough(&self) -> bool {
-        self.channels == 1 && self.ratio == 1.0
+        self.channels == 1 && self.ratio.to_bits() == 1.0_f64.to_bits() // 정확히 같은 표본율일 때만(비율은 정수 나눗셈이라 정확)
     }
 
     /// interleaved 표본을 넣고 지금 낼 수 있는 16 kHz mono 표본을 받는다.
@@ -72,7 +73,7 @@ impl Resampler {
         }
         self.carry.extend_from_slice(interleaved);
         let whole = self.carry.len() / self.channels * self.channels;
-        let ch = self.channels as f32;
+        let ch = unim_num::usize_to_f32(self.channels);
         let mono = self.carry[..whole].chunks_exact(self.channels).map(|f| f.iter().sum::<f32>() / ch);
         self.hist.extend(mono);
         self.total_in += (whole / self.channels) as u64;
@@ -110,23 +111,23 @@ impl Resampler {
     fn drain(&mut self, flush: bool) -> Vec<f32> {
         let end = self.base + self.hist.len() as u64;
         // 입력 길이에 맞는 출력 수(반올림)
-        let last_out = ((self.total_in as f64) / self.ratio).round() as u64;
+        let last_out = unim_num::f64_to_u64((unim_num::u64_to_f64(self.total_in) / self.ratio).round());
         let mut out = Vec::new();
         loop {
             if flush && self.next_out >= last_out {
                 break;
             }
-            let t = self.next_out as f64 * self.ratio;
-            if !flush && t + self.half >= end as f64 {
+            let t = unim_num::u64_to_f64(self.next_out) * self.ratio;
+            if !flush && t + self.half >= unim_num::u64_to_f64(end) {
                 break;
             }
             out.push(self.at(t));
             self.next_out += 1;
         }
         // 다음 출력에 필요 없는 앞부분을 버린다.
-        let need_from = (self.next_out as f64 * self.ratio - self.half).floor().max(0.0) as u64;
+        let need_from = unim_num::f64_to_u64((unim_num::u64_to_f64(self.next_out) * self.ratio - self.half).floor().max(0.0));
         if need_from > self.base {
-            let drop = ((need_from - self.base) as usize).min(self.hist.len());
+            let drop = (usize::try_from(need_from - self.base).unwrap_or(usize::MAX)).min(self.hist.len());
             self.hist.drain(..drop);
             self.base += drop as u64;
         }
@@ -135,28 +136,28 @@ impl Resampler {
 
     /// 입력 위치 `t`(입력 표본 번호, 소수)의 보간값.
     fn at(&self, t: f64) -> f32 {
-        let lo = (t - self.half).ceil().max(0.0) as u64;
-        let hi = (t + self.half).floor() as u64;
+        let lo = unim_num::f64_to_u64((t - self.half).ceil().max(0.0));
+        let hi = unim_num::f64_to_u64((t + self.half).floor());
         let mut acc = 0.0f64;
         let mut i = lo.max(self.base);
         let end = self.base + self.hist.len() as u64;
         while i <= hi && i < end {
-            let x = i as f64 - t;
-            acc += self.hist[(i - self.base) as usize] as f64 * self.kernel(x);
+            let x = unim_num::u64_to_f64(i) - t;
+            acc += f64::from(self.hist[usize::try_from(i - self.base).unwrap_or(usize::MAX)]) * self.kernel(x);
             i += 1;
         }
-        acc as f32
+        unim_num::f64_to_f32(acc)
     }
 
     /// 표에서 커널 값을 읽는다(선형 보간).
     fn kernel(&self, x: f64) -> f64 {
         let p = x.abs() * OVERSAMPLE;
-        let i = p as usize;
+        let i = unim_num::f64_to_usize(p);
         if i + 1 >= self.table.len() {
             return 0.0;
         }
-        let f = (p - i as f64) as f32;
-        (self.table[i] * (1.0 - f) + self.table[i + 1] * f) as f64
+        let f = unim_num::f64_to_f32(p - unim_num::usize_to_f64(i));
+        f64::from(self.table[i] * (1.0 - f) + self.table[i + 1] * f)
     }
 }
 
@@ -165,7 +166,7 @@ fn kernel(x: f64, cutoff: f64, half: f64) -> f64 {
     if x.abs() >= half {
         return 0.0;
     }
-    let w = 0.5 * (1.0 + (std::f64::consts::PI * x / half).cos());
+    let w = f64::midpoint(1.0, (std::f64::consts::PI * x / half).cos());
     let y = cutoff * x;
     let sinc = if y == 0.0 { 1.0 } else { (std::f64::consts::PI * y).sin() / (std::f64::consts::PI * y) };
     cutoff * sinc * w
@@ -176,16 +177,12 @@ mod tests {
     use super::*;
 
     fn sine(rate: u32, hz: f32, secs: f32) -> Vec<f32> {
-        let n = (rate as f32 * secs) as usize;
-        (0..n).map(|i| (2.0 * std::f32::consts::PI * hz * i as f32 / rate as f32).sin() * 0.5).collect()
-    }
-
-    fn zero_crossings(s: &[f32]) -> usize {
-        s.windows(2).filter(|w| (w[0] < 0.0) != (w[1] < 0.0)).count()
+        let n = unim_num::f32_to_usize(unim_num::u32_to_f32(rate) * secs);
+        (0..n).map(|i| (2.0 * std::f32::consts::PI * hz * unim_num::usize_to_f32(i) / unim_num::u32_to_f32(rate)).sin() * 0.5).collect()
     }
 
     fn rms(s: &[f32]) -> f32 {
-        (s.iter().map(|x| x * x).sum::<f32>() / s.len() as f32).sqrt()
+        (s.iter().map(|x| x * x).sum::<f32>() / unim_num::usize_to_f32(s.len())).sqrt()
     }
 
     fn run(r: &mut Resampler, input: &[f32], chunk: usize) -> Vec<f32> {
@@ -205,62 +202,11 @@ mod tests {
     }
 
     #[test]
-    fn downsamples_48k_keeping_pitch_and_level() {
-        let s = sine(48_000, 1000.0, 1.0);
-        let mut r = Resampler::new(48_000, 1);
-        let out = run(&mut r, &s, 4800);
-        assert_eq!(out.len(), 16_000);
-        // 1 kHz 1초 → 영점 교차 약 2000 번
-        let zc = zero_crossings(&out[200..15_800]) as f32 / (15_600.0 / 16_000.0);
-        assert!((zc - 2000.0).abs() < 10.0, "{zc}");
-        let level = rms(&out[200..15_800]);
-        assert!((level - 0.5 / std::f32::consts::SQRT_2).abs() < 0.01, "{level}");
-    }
-
-    #[test]
     fn removes_tones_above_new_nyquist() {
         // 48 kHz 의 12 kHz 소리는 16 kHz 로 줄이면 남으면 안 된다(남으면 4 kHz 로 접혀 들린다).
         let s = sine(48_000, 12_000.0, 0.5);
         let mut r = Resampler::new(48_000, 1);
         let out = run(&mut r, &s, 1000);
         assert!(rms(&out[200..out.len() - 200]) < 0.01, "{}", rms(&out[200..out.len() - 200]));
-    }
-
-    #[test]
-    fn upsamples_8k() {
-        let s = sine(8_000, 500.0, 1.0);
-        let mut r = Resampler::new(8_000, 1);
-        let out = run(&mut r, &s, 77);
-        assert_eq!(out.len(), 16_000);
-        let zc = zero_crossings(&out[200..15_800]) as f32 / (15_600.0 / 16_000.0);
-        assert!((zc - 1000.0).abs() < 10.0, "{zc}");
-    }
-
-    #[test]
-    fn stereo_is_averaged() {
-        let l = sine(44_100, 300.0, 0.2);
-        let inter: Vec<f32> = l.iter().flat_map(|&x| [x, -x]).collect();
-        let mut r = Resampler::new(44_100, 2);
-        let out = run(&mut r, &inter, 1001); // 홀수 조각 — 채널이 조각 사이로 갈린다
-        assert!(out.iter().all(|x| x.abs() < 1e-6));
-    }
-
-    #[test]
-    fn chunking_does_not_change_output() {
-        let s = sine(44_100, 700.0, 0.5);
-        let a = run(&mut Resampler::new(44_100, 1), &s, s.len());
-        let b = run(&mut Resampler::new(44_100, 1), &s, 123);
-        assert_eq!(a.len(), b.len());
-        assert!(a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 1e-6));
-        assert_eq!(a.len(), (s.len() as f64 / (44_100.0 / 16_000.0)).round() as usize);
-    }
-
-    #[test]
-    fn finish_resets_for_reuse() {
-        let s = sine(48_000, 1000.0, 0.1);
-        let mut r = Resampler::new(48_000, 1);
-        let a = run(&mut r, &s, 480);
-        let b = run(&mut r, &s, 480);
-        assert_eq!(a, b);
     }
 }

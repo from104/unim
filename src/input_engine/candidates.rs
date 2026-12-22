@@ -13,7 +13,7 @@ impl InputEngine {
 
     /// 한자 변환 모드를 시작합니다.
     ///
-    /// 대상은 `resolve_hanja_target` 이 정한다(HANJA_WORD_SPEC §2.1): 조합 중이면
+    /// 대상은 `resolve_hanja_target` 이 정한다(`HANJA_WORD_SPEC` §2.1): 조합 중이면
     /// 대상①(최근 확정 음절+preedit / 단어 모드 preedit 의 최장 사전 접미) 또는 종전
     /// (preedit 마지막 음절), idle 이면 대상②(앱 선택 영역). 다음절 일치가 없고 preedit 이
     /// 1자면 종전과 바이트 동일하다. 한자 후보가 없고 대상이 초성이면 특수문자로 전환.
@@ -22,7 +22,7 @@ impl InputEngine {
         // 재타다. push 경로(press_key)와 같이 대상① 접미 축소를 시도하고(Q7(a)), 못 하면
         // 종전대로 무시해 호출부가 같은 팝업을 재발행한다. push 경로는 press_key 가 팝업
         // 분기에서 먼저 가로채므로 한 번의 키가 두 번 축소되는 일은 없다.
-        if self.hanja_mode {
+        if self.candidate_mode.hanja {
             // 대상③ 은 다음 후보로 순환(소진되면 pull 표시), 그 외는 접미 축소.
             if let Some(r) = self.cycle_surrounding_word(true) {
                 return r;
@@ -51,13 +51,13 @@ impl InputEngine {
                     unim_log!("ENGINE", "한자/특수문자 후보 없음");
                     return InputResult::consumed();
                 }
-                self.hanja_sw_cands = cands;
-                self.hanja_sw_idx = 0;
+                self.hanja_sw.cands = cands;
+                self.hanja_sw.idx = 0;
                 self.open_hanja_popup(first, candidates);
                 return InputResult::hanja_candidates();
             }
             Resolve::Defer { deadline_ms } => {
-                debug_assert_eq!(self.sw_pending_defer, Some(deadline_ms));
+                debug_assert_eq!(self.sw.pending_defer, Some(deadline_ms));
                 // R7·R8 — 키는 소비, 팝업 없음. 호스트가 `deferred_hanja_deadline()` 에 다시 판정한다.
                 return InputResult::consumed();
             }
@@ -90,11 +90,11 @@ impl InputEngine {
             );
             self.special_char_target = target_syllable;
             self.special_char_candidates = entry.characters.to_vec();
-            self.special_char_mode = true;
+            self.candidate_mode.special_char = true;
             let chars: Vec<String> = self
                 .special_char_candidates
                 .iter()
-                .map(|c| c.to_string())
+                .map(std::string::ToString::to_string)
                 .collect();
             self.popup_state = Some(PopupState::new_special(
                 &self.special_char_target,
@@ -140,20 +140,20 @@ impl InputEngine {
             .iter()
             .map(|e| self.hanja_bookmarks.is_bookmarked(&target, &e.hanja))
             .collect();
-        self.hanja_target = target.clone();
+        self.hanja_target.clone_from(&target);
         self.hanja_source = spec.source;
         self.hanja_committed_chars = spec.committed;
         self.hanja_recommit = spec.recommit;
         self.hanja_commit_prefix = spec.prefix;
         self.hanja_commit_suffix = spec.suffix;
-        self.hanja_sw_before = spec.delete_before;
-        self.hanja_sw_after = spec.delete_after;
+        self.hanja_sw.before = spec.delete_before;
+        self.hanja_sw.after = spec.delete_after;
         self.hanja_candidates = candidates;
-        self.hanja_mode = true;
+        self.candidate_mode.hanja = true;
         // expanded(9x9) 컬럼 라벨에 키맵별 top_row를 그대로 흘려보낸다 (special과 동일 source).
         let mut popup_state = PopupState::new_hanja_with_top_row(
             &target,
-            hanja_pairs.clone(),
+            &hanja_pairs,
             &self.top_row_labels,
         );
         popup_state.set_bookmark_flags(bookmark_flags);
@@ -167,7 +167,7 @@ impl InputEngine {
     }
 
     /// 후보 목록을 팝업 표시용 `(한자, 뜻)` 쌍으로 조립한다. 뜻은 다음절 항목이면
-    /// 글자별 뜻 합성(`display_meaning`, HANJA_WORD_SPEC §2.5.3 Q5).
+    /// 글자별 뜻 합성(`display_meaning`, `HANJA_WORD_SPEC` §2.5.3 Q5).
     fn hanja_display_pairs(&self, candidates: &[crate::hanja::HanjaEntry]) -> Vec<(String, String)> {
         candidates
             .iter()
@@ -176,18 +176,21 @@ impl InputEngine {
     }
 
     /// 현재 한자 모드 상태를 반환합니다.
+    #[must_use]
     pub fn is_hanja_mode(&self) -> bool {
-        self.hanja_mode
+        self.candidate_mode.hanja
     }
 
     /// 현재 한자 후보 목록을 반환합니다.
     ///
     /// 각 항목은 (한자, 뜻풀이) 튜플입니다.
+    #[must_use]
     pub fn get_hanja_candidates(&self) -> Vec<(String, String)> {
         self.hanja_display_pairs(&self.hanja_candidates)
     }
 
     /// 한자 변환 대상 문자열(사전 키 — 어절일 수 있다)을 반환합니다.
+    #[must_use]
     pub fn get_hanja_target(&self) -> &str {
         &self.hanja_target
     }
@@ -200,11 +203,11 @@ impl InputEngine {
     ///
     /// # 반환
     ///
-    /// 확정 문자열 = `커밋 접두 + 서식(target, 한자) + 커밋 접미`(HANJA_WORD_SPEC §2.6).
+    /// 확정 문자열 = `커밋 접두 + 서식(target, 한자) + 커밋 접미`(`HANJA_WORD_SPEC` §2.6).
     /// 유효하지 않은 인덱스면 None. 대상①(`RecentWord`, 확정 접두 > 0)이면 교체 페이로드
     /// (`take_hanja_replacement`)도 남긴다 — 호출부는 이때 `commit_buffer` 에 넣지 않는다.
     pub fn select_hanja(&mut self, index: usize) -> Option<String> {
-        if !self.hanja_mode || index >= self.hanja_candidates.len() {
+        if !self.candidate_mode.hanja || index >= self.hanja_candidates.len() {
             return None;
         }
 
@@ -222,7 +225,7 @@ impl InputEngine {
             self.pending_hanja_replacement = Some(HanjaReplacement {
                 delete_chars: self.hanja_committed_chars,
                 delete_after_chars: 0,
-                preedit_chars: self.hanja_recommit.chars().count() as u32,
+                preedit_chars: u32::try_from(self.hanja_recommit.chars().count()).unwrap_or(u32::MAX),
                 text: text.clone(),
                 source: HanjaSource::RecentWord,
                 expect_text: String::new(),
@@ -230,8 +233,8 @@ impl InputEngine {
         } else if self.hanja_source == HanjaSource::SurroundingWord {
             // 대상③ — 커서 앞 a자·뒤 b자를 한자 문자열로 교체(프런트가 expect 와 대조).
             self.pending_hanja_replacement = Some(HanjaReplacement {
-                delete_chars: self.hanja_sw_before,
-                delete_after_chars: self.hanja_sw_after,
+                delete_chars: self.hanja_sw.before,
+                delete_after_chars: self.hanja_sw.after,
                 preedit_chars: 0,
                 text: text.clone(),
                 source: HanjaSource::SurroundingWord,
@@ -252,6 +255,7 @@ impl InputEngine {
     ///
     /// 반환된 `Vec<bool>`은 `get_hanja_candidates()`와 동일한 순서로
     /// 각 후보의 즐겨찾기 여부를 나타냅니다.
+    #[must_use]
     pub fn hanja_bookmark_states(&self) -> Vec<bool> {
         self.hanja_candidates
             .iter()
@@ -273,7 +277,7 @@ impl InputEngine {
     /// 또한 [`PopupAction::HanjaCandidatesReordered`] 액션을 발행해 frontend가
     /// 후보 리스트·즐겨찾기·커서 위치를 한 번에 교체하도록 한다.
     pub fn toggle_hanja_bookmark(&mut self, index: usize) -> Option<(usize, bool, bool)> {
-        if !self.hanja_mode || index >= self.hanja_candidates.len() {
+        if !self.candidate_mode.hanja || index >= self.hanja_candidates.len() {
             return None;
         }
         let hanja = self.hanja_candidates[index].hanja.clone();
@@ -353,7 +357,7 @@ impl InputEngine {
     /// (팝업 확정/취소는 버퍼 리셋 조건, §2.2.1 — `CancelHanja` RPC 등 래퍼 밖 경로 포함).
     /// 교체 페이로드는 호스트가 drain 하므로 건드리지 않는다.
     pub fn cancel_hanja(&mut self) {
-        self.hanja_mode = false;
+        self.candidate_mode.hanja = false;
         self.hanja_candidates.clear();
         self.hanja_target.clear();
         self.popup_state = None;
@@ -370,16 +374,19 @@ impl InputEngine {
     // =========================================
 
     /// 현재 특수문자 모드 상태를 반환합니다.
+    #[must_use]
     pub fn is_special_char_mode(&self) -> bool {
-        self.special_char_mode
+        self.candidate_mode.special_char
     }
 
     /// 현재 특수문자 후보 목록을 반환합니다.
+    #[must_use]
     pub fn get_special_char_candidates(&self) -> &[char] {
         &self.special_char_candidates
     }
 
     /// 특수문자 변환 대상 문자열(초성)을 반환합니다.
+    #[must_use]
     pub fn get_special_char_target(&self) -> &str {
         &self.special_char_target
     }
@@ -394,7 +401,7 @@ impl InputEngine {
     ///
     /// 선택된 특수문자. 유효하지 않은 인덱스면 None.
     pub fn select_special_char(&mut self, index: usize) -> Option<char> {
-        if !self.special_char_mode || index >= self.special_char_candidates.len() {
+        if !self.candidate_mode.special_char || index >= self.special_char_candidates.len() {
             return None;
         }
 
@@ -416,7 +423,7 @@ impl InputEngine {
     /// 특수문자 모드를 취소합니다.
     pub fn cancel_special_char(&mut self) {
         self.recent_clear();
-        self.special_char_mode = false;
+        self.candidate_mode.special_char = false;
         self.special_char_candidates.clear();
         self.special_char_target.clear();
         self.popup_state = None;

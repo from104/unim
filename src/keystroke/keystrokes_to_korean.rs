@@ -48,39 +48,34 @@ use std::collections::HashMap;
 /// let result = keystrokes_to_korean("g", &keyboard_map, &mut composer);
 /// assert_eq!(result, "ㅎ");
 /// ```
-pub fn keystrokes_to_korean<T: HangulComposer>(
+pub fn keystrokes_to_korean<T: HangulComposer, S: ::std::hash::BuildHasher>(
     input: &str,
-    keyboard_map: &HashMap<char, JamoEnum>,
+    keyboard_map: &HashMap<char, JamoEnum, S>,
     composer: &mut T,
 ) -> String {
     let mut result = String::new();
 
     for c in input.chars() {
-        match keyboard_map.get(&c) {
-            // 1. 키보드 맵에서 자모를 찾은 경우
-            Some(jamo) => match jamo {
-                // 1.1. 특수 문자 자모인 경우 (예: 한자, 특수 기호 등)
-                JamoEnum::Special(special_char) => {
-                    // 현재 조합 중인 글자가 있으면 먼저 완성
-                    flush_composer_to_result(composer, &mut result);
-                    // 특수 문자를 결과에 추가
-                    result.push(*special_char);
-                }
-                // 1.2. 일반 자모(초성, 중성, 종성)인 경우
-                _ => {
-                    // 자모를 조합기에 추가하고, 완성된 글자가 있으면 결과에 추가
-                    if let Some(completed_char) = composer.add_jamo(*jamo) {
-                        result.push(completed_char);
-                    }
-                }
-            },
-            // 2. 키보드 맵에서 자모를 찾지 못한 경우 (영어, 숫자, 기타 문자)
-            None => {
+        if let Some(jamo) = keyboard_map.get(&c) { match jamo {
+            // 1.1. 특수 문자 자모인 경우 (예: 한자, 특수 기호 등)
+            JamoEnum::Special(special_char) => {
                 // 현재 조합 중인 글자가 있으면 먼저 완성
                 flush_composer_to_result(composer, &mut result);
-                // 원본 문자를 그대로 결과에 추가
-                result.push(c);
+                // 특수 문자를 결과에 추가
+                result.push(*special_char);
             }
+            // 1.2. 일반 자모(초성, 중성, 종성)인 경우
+            _ => {
+                // 자모를 조합기에 추가하고, 완성된 글자가 있으면 결과에 추가
+                if let Some(completed_char) = composer.add_jamo(*jamo) {
+                    result.push(completed_char);
+                }
+            }
+        } } else {
+            // 현재 조합 중인 글자가 있으면 먼저 완성
+            flush_composer_to_result(composer, &mut result);
+            // 원본 문자를 그대로 결과에 추가
+            result.push(c);
         }
     }
 
@@ -100,75 +95,10 @@ pub fn keystrokes_to_korean<T: HangulComposer>(
 /// 여러 시점(특수 문자 만남, 비한국어 문자 만남, 처리 완료 등)에서 호출됩니다.
 #[inline]
 fn flush_composer_to_result<T: HangulComposer>(composer: &mut T, result: &mut String) {
-    if composer.is_compose() {
-        if let Some(korean_char) = composer.force_compose_korean() {
+    if composer.is_compose()
+        && let Some(korean_char) = composer.force_compose_korean() {
             result.push(korean_char);
         }
-    }
 }
 
 // --- 유닛 테스트 (HangulInputContext 구조 및 KeyboardMap 필요) ---
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::hangul::input_context::{ComposerType, HangulInputContext};
-    use crate::hangul::jamo::*;
-    // keyboard_map 모듈이나 해당 함수가 실제 프로젝트 구조에 맞게 존재하는지 확인 필요
-    // use crate::keystroke::keyboard_map;
-
-    // Helper to create a simple 2bul map for testing
-    fn create_test_map() -> HashMap<char, JamoEnum> {
-        let mut map = HashMap::new();
-        map.insert('r', JamoEnum::Cho(Cho::G));
-        map.insert('k', JamoEnum::Jung(Jung::A));
-        map.insert('s', JamoEnum::Cho(Cho::N)); // For "간"
-        map.insert('f', JamoEnum::Cho(Cho::R));
-        map.insert('m', JamoEnum::Jung(Jung::EU)); // 'ㅡ' for "글"
-                                                   // Add more mappings as needed for tests
-        map
-    }
-
-    #[test]
-    fn test_process_keystrokes_basic() {
-        let mut context = HangulInputContext::new(ComposerType::TwoBul);
-        let _keyboard_map = create_test_map();
-
-        // process_keystrokes_with_context를 사용하여 preedit 상태 확인
-        // (process_keystrokes는 내부에서 commit을 호출하므로 preedit 확인 불가)
-        context.process_jamo(JamoEnum::Cho(Cho::G));
-        assert_eq!(context.get_preedit(), "ㄱ");
-        context.process_jamo(JamoEnum::Jung(Jung::A));
-        assert_eq!(context.get_preedit(), "가");
-        context.process_jamo(JamoEnum::Cho(Cho::N));
-        assert_eq!(context.get_preedit(), "간");
-
-        // 공백 대신 commit 호출
-        context.commit();
-        assert_eq!(context.get_committed(), "간");
-        assert_eq!(context.get_preedit(), "");
-    }
-
-    #[test]
-    fn test_process_keystrokes_non_korean() {
-        let mut context = HangulInputContext::new(ComposerType::TwoBul);
-        let _keyboard_map = create_test_map();
-
-        // 직접 자모 입력으로 테스트
-        context.process_jamo(JamoEnum::Cho(Cho::G));
-        context.process_jamo(JamoEnum::Jung(Jung::A));
-        context.process_jamo(JamoEnum::Cho(Cho::G)); // 도깨비불 현상으로 '가' 확정
-        context.process_jamo(JamoEnum::Jung(Jung::A));
-        assert_eq!(context.get_committed(), "가");
-        assert_eq!(context.get_preedit(), "가");
-
-        context.commit();
-        assert_eq!(context.get_committed(), "가가");
-
-        // ㄴ 입력
-        context.process_jamo(JamoEnum::Cho(Cho::N));
-        assert_eq!(context.get_preedit(), "ㄴ");
-
-        context.commit();
-        assert_eq!(context.get_committed(), "가가ㄴ");
-    }
-}

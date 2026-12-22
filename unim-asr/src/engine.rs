@@ -16,11 +16,12 @@ pub use unim_voice_api::{
     Recognized, RunPrefs, SegmentError, SpeechEngine, Timestamps, Word,
 };
 
-/// 언어 판별(transcribe.cpp LangId 역할 모델). 모델 항목은 [`crate::catalog::LANGID_CATALOG`].
+/// 언어 판별(transcribe.cpp `LangId` 역할 모델). 모델 항목은 [`crate::catalog::LANGID_CATALOG`].
 #[cfg(feature = "transcribe-cpp")]
 pub use unim_voice_engine_transcribe_cpp::langid::{LangId, LangPick};
 
 /// 이 빌드에 들어 있는 엔진(등록 순서 = 카탈로그 밖 파일을 맡길 때 묻는 순서).
+#[must_use]
 pub fn registry() -> &'static [&'static dyn Engine] {
     static R: &[&dyn Engine] = &[
         #[cfg(feature = "transcribe-cpp")]
@@ -52,6 +53,7 @@ impl From<BackendChoice> for DevicePref {
 }
 
 /// 이 빌드에 들어 있는 엔진.
+#[must_use]
 pub fn compiled() -> Vec<VoiceEngine> {
     registry().iter().filter_map(|e| VoiceEngine::parse(e.id())).collect()
 }
@@ -65,6 +67,7 @@ pub fn quiet_logs() {
 
 /// 이 빌드의 엔진들이 볼 수 있는 GPU. 엔진 하나의 목록은 그대로 두고, 다른 엔진이 같은 장치(종류·이름이 같음)를
 /// 또 내면 뺀다. 소프트웨어 렌더러는 빠진다.
+#[must_use]
 pub fn gpu_devices() -> Vec<GpuDevice> {
     let mut out: Vec<GpuDevice> = Vec::new();
     for e in registry() {
@@ -97,6 +100,7 @@ pub struct ResolvedDevice {
 /// 자동이면 별도 그래픽카드가 있을 때만 GPU 를 쓴다. 내장 그래픽은 CPU 보다 느렸다(회사 PC UHD 630,
 /// 인식 RTF CPU 0.89~1.30 대 Vulkan 1.84~2.87, 2026-12-02). GPU 로 못 박았으면 내장 그래픽도 쓴다 —
 /// GPU 가 하나도 없으면 엔진이 올릴 때 CPU 로 내린다.
+#[must_use]
 pub fn decide_device(configured: BackendChoice) -> ResolvedDevice {
     resolve_device(configured, &gpu_devices())
 }
@@ -132,7 +136,7 @@ fn plan_for(engines: &[&'static dyn Engine], path: &Path) -> Result<Plan, String
     if let Some(e) = voice_models::entry_for_path(path).or_else(|| abs.as_deref().and_then(voice_models::entry_for_path)) {
         return Ok(Plan { engine: e.engine.as_str(), language: e.language, kind: e.kind });
     }
-    let language = VoiceModel::local(name).map(|m| voice_models::model_language(&m)).unwrap_or("ko");
+    let language = VoiceModel::local(name).map_or("ko", |m| voice_models::model_language(&m));
     if let Some(e) = unim_voice_api::claimant(engines, path, None) {
         return Ok(Plan { engine: e.id(), language, kind: None });
     }
@@ -149,6 +153,10 @@ pub fn apply_options(engine: &mut dyn SpeechEngine, o: &crate::VoiceModelOptions
 }
 
 /// 모델 파일을 그 엔진으로 올리고 예열까지 마친다.
+///
+/// # Errors
+///
+/// 실패하면 까닭을 적은 문자열을 돌려준다.
 pub fn load(path: &Path, backend: BackendChoice) -> Result<Box<dyn SpeechEngine>, String> {
     load_with(registry(), path, backend)
 }
@@ -281,7 +289,7 @@ mod tests {
         assert_eq!(plan_for(&engines, p).unwrap(), plan("fake-echo", "ko", None));
         let mut m = load_with(&engines, p, BackendChoice::Cpu).unwrap();
         let gate = crate::audio::SpeechGate::default();
-        let pcm: Vec<f32> = (0..16_000).map(|i| (i as f32 * 0.05).sin() * 0.3).collect();
+        let pcm: Vec<f32> = (0..16_000).map(|i| (unim_num::i32_to_f32(i) * 0.05).sin() * 0.3).collect();
         let t = crate::pipeline::transcribe(m.as_mut(), &gate, &pcm).unwrap();
         assert_eq!(t.text, "ko 16000");
         // 등록하지 않은 빌드에서는 맡을 엔진이 없다.

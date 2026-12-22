@@ -1,4 +1,4 @@
-//! Content purpose + surrounding text + smart_backspace + typefix_convert.
+//! Content purpose + surrounding text + `smart_backspace` + `typefix_convert`.
 
 use super::engine::InputEngine;
 use super::types::PopupAction;
@@ -15,7 +15,7 @@ impl InputEngine {
     /// 비밀번호/PIN 필드에 진입하면 직전 입력 카테고리를 저장하고 영문으로 강제
     /// 전환하며, 필드를 벗어나면(비-비밀번호 목적으로 전환) 저장한 직전 카테고리를
     /// 복구한다. 이로써 "비밀번호 칸 임시 영문 → 벗어나면 직전 한/영 복구"가 양
-    /// 플랫폼(Linux immodule focus_in / Windows TSF InputScope)에서 동작한다.
+    /// 플랫폼(Linux immodule `focus_in` / Windows TSF InputScope)에서 동작한다.
     ///
     /// 상태머신(멱등 — 동일 목적 반복 호출은 무시):
     /// - 비밀번호/PIN 진입(`should_block_hangul`) && 저장 없음: 현재 카테고리를
@@ -56,10 +56,10 @@ impl InputEngine {
             // push: 보류 중인 한자키 취소(R10) + 기준점·이동 후보 폐기.
             self.sw_cancel_defer("purpose");
             self.sw_drop_push_state();
-            let popup_open = if self.hanja_mode {
+            let popup_open = if self.candidate_mode.hanja {
                 self.cancel_hanja();
                 true
-            } else if self.special_char_mode {
+            } else if self.candidate_mode.special_char {
                 self.cancel_special_char();
                 true
             } else if self.is_emoji_popup_active() {
@@ -98,6 +98,7 @@ impl InputEngine {
     }
 
     /// 현재 content purpose를 반환합니다.
+    #[must_use]
     pub fn content_purpose(&self) -> ContentPurpose {
         self.content_purpose
     }
@@ -106,6 +107,7 @@ impl InputEngine {
     ///
     /// 엔진을 재생성하는 호출부가 목적과 함께 이관할 때 쓴다 — 저장값을 잃으면
     /// 비밀번호 칸을 벗어난 뒤 영문 강제가 풀리지 않는다.
+    #[must_use]
     pub fn saved_category(&self) -> Option<InputCategory> {
         self.saved_category
     }
@@ -120,13 +122,13 @@ impl InputEngine {
     ///
     /// 호출 사실 자체는 `surrounding_seen` 으로 기억한다(빈 값·비밀번호 필드 포함) — 이
     /// 컨텍스트에서는 이후 빈 surrounding 이 한자 대상①의 접두 검증 실패가 된다
-    /// (HANJA_WORD_SPEC Q9(b), Wayland 미수신 마커 `("",0,0)`).
+    /// (`HANJA_WORD_SPEC` Q9(b), Wayland 미수신 마커 `("",0,0)`).
     pub fn set_surrounding_text(&mut self, text: String, cursor_pos: u32, anchor_pos: u32) {
-        self.surrounding_seen = true;
+        self.surrounding_state.seen = true;
         // 보고 수신 = 신선(차단 여부와 무관). 대상③ 소진·선택 불명 표시도 새 보고로 해제(I3).
-        self.surrounding_stale = false;
-        self.surrounding_word_exhausted = false;
-        self.selection_unknown_once = false;
+        self.surrounding_state.stale = false;
+        self.surrounding_state.word_exhausted = false;
+        self.selection.unknown_once = false;
         if self.content_purpose.should_block_hangul() {
             self.surrounding_text.clear();
             self.surrounding_cursor = 0;
@@ -138,7 +140,7 @@ impl InputEngine {
         self.sw_note_report(cursor_pos);
         if self.sw_push() {
             // S3 — 문맥을 가진 보고를 마지막으로 받았을 때만 빈 문맥(nosur)을 일시적 공백으로 보고 보류한다.
-            self.sw_had_report = !text.is_empty();
+            self.sw.had_report = !text.is_empty();
         }
         self.observe_preedit_inclusion(&text, cursor_pos, anchor_pos);
         self.surrounding_text = text;
@@ -147,7 +149,7 @@ impl InputEngine {
     }
 
     /// surrounding 이 preedit 을 포함하는 앱(LibreOffice VCL 등)을 **관측으로 학습**한다
-    /// (HANJA_WORD_SPEC §2.2.3). 저장값은 건드리지 않고 비교만 한다.
+    /// (`HANJA_WORD_SPEC` §2.2.3). 저장값은 건드리지 않고 비교만 한다.
     ///
     /// 증거 = cursor==anchor 인 조합 중 보고 두 건이, 중간 확정 없이(`recent_*` 변경 시
     /// `learn_obs` 해제), preedit 끝 글자가 서로 다르고(P1≠P2 끝 글자), 각각 `before` 가
@@ -171,7 +173,7 @@ impl InputEngine {
         }
         if !composing {
             self.learn_obs = None;
-            if self.learned_includes_preedit
+            if self.surrounding_preedit.learned_included
                 && !self.recent_syllables.is_empty()
                 && !before.ends_with(self.recent_syllables.as_str())
             {
@@ -190,18 +192,18 @@ impl InputEngine {
             return;
         }
         let head: String = before.chars().take(before_len - pre_len).collect();
-        if let Some(prev) = &self.learn_obs {
-            if prev.tail != tail && prev.head == head {
-                self.learned_includes_preedit = true;
+        if let Some(prev) = &self.learn_obs
+            && prev.tail != tail && prev.head == head {
+                self.surrounding_preedit.learned_included = true;
             }
-        }
         self.learn_obs = Some(super::engine::PreeditLearnObs { head, tail });
     }
 
     /// 커서 바로 앞 글자 — 앱이 surrounding 을 알려 줬고 낡지 않았을 때만. 칸 맨 앞이면 `None`.
     /// 외부 입력원(음성) 커밋 앞에 띄어쓰기를 넣을지 정하는 데 쓴다.
+    #[must_use]
     pub fn char_before_cursor(&self) -> Option<char> {
-        if !self.surrounding_seen || self.surrounding_stale || self.surrounding_cursor == 0 {
+        if !self.surrounding_state.seen || self.surrounding_state.stale || self.surrounding_cursor == 0 {
             return None;
         }
         self.surrounding_text
@@ -210,6 +212,7 @@ impl InputEngine {
     }
 
     /// Surrounding text를 반환합니다.
+    #[must_use]
     pub fn surrounding_text(&self) -> (&str, u32, u32) {
         (
             &self.surrounding_text,
@@ -232,7 +235,12 @@ impl InputEngine {
     /// * `None` - surrounding text가 없거나 한글이 아님
     ///
     /// **미배선(실험적)** — 현재 호출자는 테스트뿐. 전 배선은 v0.4.x 이후 (FUNC-LINUX-05).
+    #[must_use]
+    #[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
     pub fn smart_backspace(&self) -> Option<(u32, String)> {
+        use crate::hangul::char::HangulChar;
+        use crate::hangul::jamo::Jong;
+
         if self.surrounding_text.is_empty() || self.surrounding_cursor == 0 {
             return None;
         }
@@ -252,31 +260,27 @@ impl InputEngine {
         }
 
         // 음절을 분해
-        use crate::hangul::char::HangulChar;
         let hchar = HangulChar::from_syllable(last_char).ok()?;
 
         let cho = hchar.get_cho();
         let jung = hchar.get_jung();
         let jong = hchar.get_jong();
 
-        use crate::hangul::jamo::Jong;
-
         // 종성이 있으면 종성을 제거
-        if let Some(j) = jong {
-            if j != Jong::E {
+        if let Some(j) = jong
+            && j != Jong::E {
                 // 종성을 제거하고 초+중으로 재조합
                 let new_char = HangulChar::from_jamo_sequences(
-                    cho.unwrap() as i32,
-                    jung.unwrap() as i32,
+                    cho? as i32,
+                    jung? as i32,
                     Jong::E as i32,
                 );
                 return Some((1, new_char.to_string()));
             }
-        }
 
         // 중성이 있으면 중성을 제거 → 초성만 남음
-        if jung.is_some() {
-            if let Some(c) = cho {
+        if jung.is_some()
+            && let Some(c) = cho {
                 // 초성만으로 HangulChar 생성
                 let result = HangulChar::from_jamo_sequences(
                     c as i32, -1, // 중성 없음
@@ -284,7 +288,6 @@ impl InputEngine {
                 );
                 return Some((1, result.to_string()));
             }
-        }
 
         // 초성만 있으면 글자 전체 삭제 (빈 문자열 반환)
         Some((1, String::new()))
@@ -294,7 +297,7 @@ impl InputEngine {
     // TypeFix (한/영 오타 변환)
     // =========================================
 
-    /// TypeFix 변환을 수행합니다.
+    /// `TypeFix` 변환을 수행합니다.
     ///
     /// 선택된 텍스트(cursor != anchor)만 변환합니다.
     /// 선택 영역이 없으면 변환하지 않습니다.
@@ -321,10 +324,10 @@ impl InputEngine {
         let chars: Vec<char> = self.surrounding_text.chars().collect();
         let cursor = self.surrounding_cursor as usize;
         let word: String = chars[start..end].iter().collect();
-        let delete_chars = word.chars().count() as u32;
+        let delete_chars = u32::try_from(word.chars().count()).ok()?;
 
         // 커서로부터의 오프셋 계산: 음수=커서 앞, 0=커서 뒤
-        let offset_from_cursor = (start as i32) - (cursor as i32);
+        let offset_from_cursor = i32::try_from(start).ok()? - i32::try_from(cursor).ok()?;
 
         if word.is_empty() {
             return None;
@@ -338,19 +341,19 @@ impl InputEngine {
             1 => {
                 // 영→한 강제
                 let converted = crate::typefix::eng_to_kor(&word, korean_layout, english_layout);
-                if converted != word {
-                    (Some(converted), Some(InputCategory::Korean))
-                } else {
+                if converted == word {
                     (None, None)
+                } else {
+                    (Some(converted), Some(InputCategory::Korean))
                 }
             }
             2 => {
                 // 한→영 강제
                 let converted = crate::typefix::kor_to_eng(&word, korean_layout, english_layout);
-                if converted != word {
-                    (Some(converted), Some(InputCategory::English))
-                } else {
+                if converted == word {
                     (None, None)
+                } else {
+                    (Some(converted), Some(InputCategory::English))
                 }
             }
             _ => {
@@ -358,18 +361,18 @@ impl InputEngine {
                 if crate::typefix::is_korean_text(&word) {
                     let converted =
                         crate::typefix::kor_to_eng(&word, korean_layout, english_layout);
-                    if converted != word {
-                        (Some(converted), Some(InputCategory::English))
-                    } else {
+                    if converted == word {
                         (None, None)
+                    } else {
+                        (Some(converted), Some(InputCategory::English))
                     }
                 } else {
                     let converted =
                         crate::typefix::eng_to_kor(&word, korean_layout, english_layout);
-                    if converted != word {
-                        (Some(converted), Some(InputCategory::Korean))
-                    } else {
+                    if converted == word {
                         (None, None)
+                    } else {
+                        (Some(converted), Some(InputCategory::Korean))
                     }
                 }
             }
@@ -377,8 +380,8 @@ impl InputEngine {
 
         if let Some(ref repl) = replacement {
             // 변환 결과 언어로 입력 모드 자동 전환
-            if let Some(mode) = target_mode {
-                if self.input_category != mode {
+            if let Some(mode) = target_mode
+                && self.input_category != mode {
                     unim_log!(
                         "ENGINE",
                         "TypeFix 모드 전환: {:?} → {:?}",
@@ -388,7 +391,6 @@ impl InputEngine {
                     self.input_category = mode;
                     self.update_status_file();
                 }
-            }
             Some((offset_from_cursor, delete_chars, repl.clone()))
         } else {
             None
@@ -427,7 +429,7 @@ mod tests {
         let mut engine = create_test_engine();
         engine.set_content_purpose(ContentPurpose::Pin);
         engine.set_surrounding_text("1234".to_string(), 4, 0);
-        assert!(engine.surrounding_text().0.is_empty());
+        assert_eq!(engine.surrounding_text().0, "");
     }
 
     /// 필드를 벗어나면(Normal) 이후 호출부터 정상 저장이 재개된다.
@@ -436,7 +438,7 @@ mod tests {
         let mut engine = create_test_engine();
         engine.set_content_purpose(ContentPurpose::Password);
         engine.set_surrounding_text("dkssud".to_string(), 6, 0);
-        assert!(engine.surrounding_text().0.is_empty());
+        assert_eq!(engine.surrounding_text().0, "");
 
         // 필드 벗어남 → 정상 저장 재개.
         engine.set_content_purpose(ContentPurpose::Normal);

@@ -5,7 +5,7 @@
 //!
 //! 로그 파일은 `~/.unim-log/{session-tag}_{YYYY-MM-DD}_{progname}-{pid}.log` 로
 //! 윈도우 세션·날짜·프로세스(앱) 단위로 분리 저장됩니다.
-//! session-tag 우선순위: XDG_SESSION_ID > WAYLAND_DISPLAY > DISPLAY.
+//! session-tag 우선순위: `XDG_SESSION_ID` > `WAYLAND_DISPLAY` > DISPLAY.
 //! progname 은 `/proc/self/comm` 의 호스트 프로세스 이름 (GTK/Qt IM 모듈은
 //! 호스트 앱 프로세스 안에서 동작하므로 자연스럽게 앱별 분리됨).
 
@@ -24,8 +24,7 @@ static DEVELOP_MODE: OnceLock<bool> = OnceLock::new();
 pub fn is_develop_mode() -> bool {
     *DEVELOP_MODE.get_or_init(|| {
         std::env::var("UNIM_DEVELOP")
-            .map(|v| v == "1")
-            .unwrap_or(false)
+            .is_ok_and(|v| v == "1")
     })
 }
 
@@ -68,11 +67,10 @@ fn process_name() -> String {
             return sanitize_tag(trimmed);
         }
     }
-    if let Ok(exe) = std::env::current_exe() {
-        if let Some(name) = exe.file_name().and_then(|n| n.to_str()) {
+    if let Ok(exe) = std::env::current_exe()
+        && let Some(name) = exe.file_name().and_then(|n| n.to_str()) {
             return sanitize_tag(name);
         }
-    }
     "unknown".to_string()
 }
 
@@ -86,11 +84,10 @@ fn ensure_private_dir(dir: &std::path::Path) {
             .recursive(true)
             .mode(0o700)
             .create(dir);
-        if let Ok(meta) = std::fs::metadata(dir) {
-            if meta.permissions().mode() & 0o077 != 0 {
+        if let Ok(meta) = std::fs::metadata(dir)
+            && meta.permissions().mode() & 0o077 != 0 {
                 let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
             }
-        }
     }
     #[cfg(not(unix))]
     {
@@ -100,6 +97,7 @@ fn ensure_private_dir(dir: &std::path::Path) {
 
 /// 로그용 키 표기. 글자를 만드는 키(인쇄 가능 keysym)는 값을 숨긴다 — 비밀번호 칸을
 /// 못 알아본 앱에서도 로그로 입력을 복원할 수 없게. 특수 키·제어 문자는 진단을 위해 남긴다.
+#[must_use]
 pub fn key_for_log(keyval: u32) -> String {
     if keysym_is_printable(keyval) {
         "printable".to_string()
@@ -118,6 +116,7 @@ fn keysym_is_printable(keyval: u32) -> bool {
 }
 
 /// 로그용 evdev 키코드 표기. 글자·숫자·기호·스페이스 줄의 키는 숨긴다(`key_for_log` 와 같은 이유).
+#[must_use]
 pub fn evdev_for_log(evdev: u32) -> String {
     let printable = matches!(evdev, 2..=13 | 16..=27 | 30..=41 | 43..=53 | 55 | 57 | 71..=83 | 86 | 96 | 98 | 117 | 121);
     if printable {
@@ -128,11 +127,12 @@ pub fn evdev_for_log(evdev: u32) -> String {
 }
 
 /// 현재 세션·날짜·프로세스에 해당하는 로그 파일 경로.
+#[must_use]
 pub fn log_file_path() -> Option<PathBuf> {
     let home = dirs::home_dir()?;
     let log_dir = home.join(".unim-log");
     ensure_private_dir(&log_dir);
-    let date = chrono::Local::now().format("%Y-%m-%d");
+    let date = jiff::Zoned::now().strftime("%Y-%m-%d");
     let pid = std::process::id();
     Some(log_dir.join(format!(
         "{}_{}_{}-{}.log",
@@ -156,11 +156,11 @@ pub fn log_message(module: &str, message: &str) {
         return;
     }
 
-    let timestamp = chrono::Local::now().format("%Y/%m/%d %H:%M:%S");
-    let log_line = format!("[{}] - [{}] - {}", timestamp, module, message);
+    let timestamp = jiff::Zoned::now().strftime("%Y/%m/%d %H:%M:%S");
+    let log_line = format!("[{timestamp}] - [{module}] - {message}");
 
     // 콘솔 출력
-    eprintln!("{}", log_line);
+    eprintln!("{log_line}");
 
     // 파일 출력
     if let Some(log_path) = log_file_path() {
@@ -172,7 +172,7 @@ pub fn log_message(module: &str, message: &str) {
             opts.mode(0o600);
         }
         if let Ok(mut file) = opts.open(&log_path) {
-            let _ = writeln!(file, "{}", log_line);
+            let _ = writeln!(file, "{log_line}");
         }
     }
 }

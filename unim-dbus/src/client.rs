@@ -1,17 +1,17 @@
-//! DBus 클라이언트 구현 (프론트엔드 측)
+//! `DBus` 클라이언트 구현 (프론트엔드 측)
 //!
-//! XIM, Wayland 프론트엔드 등에서 사용할 DBus 클라이언트 프록시를 제공합니다.
+//! XIM, Wayland 프론트엔드 등에서 사용할 `DBus` 클라이언트 프록시를 제공합니다.
 
 use zbus::{proxy, Connection, Result};
 
-/// InputMethod 서비스 프록시
+/// `InputMethod` 서비스 프록시
 #[proxy(
     interface = "org.atit.unim.InputMethod",
     default_service = "org.atit.unim.InputMethod",
     default_path = "/org/atit/unim/InputMethod"
 )]
-trait InputMethod {
-    /// 새 입력 컨텍스트 생성 (window_id: 창 식별자, 빈 문자열이면 client_name 사용)
+pub trait InputMethod {
+    /// 새 입력 컨텍스트 생성 (`window_id`: 창 식별자, 빈 문자열이면 `client_name` 사용)
     fn create_input_context(&self, client_name: &str, window_id: &str) -> Result<String>;
 
     /// 전역 입력 모드 설정
@@ -26,32 +26,29 @@ trait InputMethod {
     /// 설정값 변경
     fn set_config(&self, key: &str, value: &str) -> Result<()>;
 
-    /// 전체 설정을 YAML 문자열로 조회
-    fn get_config_yaml(&self) -> Result<String>;
-
-    /// 전체 설정을 JSON 문자열로 조회 (ConfigChangedJson signal과 동일 직렬화)
+    /// 전체 설정을 JSON 문자열로 조회 (`ConfigChangedJson` signal과 동일 직렬화)
     fn get_config_json(&self) -> Result<String>;
 
-    /// 전체 설정을 YAML 문자열로 수신하여 저장·반영·브로드캐스트
-    fn set_config_yaml(&self, yaml: &str) -> Result<()>;
+    /// 전체 설정을 JSON 문자열로 수신하여 저장·반영·브로드캐스트
+    fn set_config_json(&self, json: &str) -> Result<()>;
 
-    /// 외부 단축키 우회 트리거 — InputContext 비보유 클라이언트(CLI, 외부 단축키 도구)용.
+    /// 외부 단축키 우회 트리거 — `InputContext` 비보유 클라이언트(CLI, 외부 단축키 도구)용.
     ///
-    /// `InputContextProxy::trigger_action`은 InputContext를 가진 클라이언트(GNOME extension)용,
-    /// 본 메서드는 어느 InputContext인지 알 수 없는 환경(KDE/Hyprland/Sway, AHK 등)에서
+    /// `InputContextProxy::trigger_action`은 `InputContext`를 가진 클라이언트(GNOME extension)용,
+    /// 본 메서드는 어느 `InputContext`인지 알 수 없는 환경(KDE/Hyprland/Sway, AHK 등)에서
     /// 동일한 동작을 가능하게 한다. cursor 좌표는 마지막으로 보고된 전역 캐시 사용.
     /// 지원 액션: `"emoji_popup"`. 알 수 없는 액션은 데몬이 무시한다.
     ///
     /// 데몬은 본 호출에 대해 `org.atit.unim.InputContext` 인터페이스의
-    /// `ShowEmojiPopup` 시그널을 InputMethod path에서 발행한다 — 기존 GUI 구독
+    /// `ShowEmojiPopup` 시그널을 `InputMethod` path에서 발행한다 — 기존 GUI 구독
     /// (`path_namespace=/org/atit/unim`, `interface=org.atit.unim.InputContext`)이
     /// 그대로 수신한다. 별도의 InputMethod-level 시그널은 추가하지 않는다 (중복 방지).
     fn trigger_action(&self, action: &str) -> Result<()>;
 
-    /// 글로벌 이모지 커밋 — InputContext 비보유 경로에서 마지막 활성 입력 컨텍스트로 redirect.
+    /// 글로벌 이모지 커밋 — `InputContext` 비보유 경로에서 마지막 활성 입력 컨텍스트로 redirect.
     ///
-    /// GNOME extension처럼 자체 InputContext를 가진 클라이언트라도 GTK4_IM_MODULE=unim 환경에서는
-    /// extension의 컨텍스트로 commit하면 GTK4_IM 모듈을 우회하여 사용자 앱에 도달하지 못한다.
+    /// GNOME extension처럼 자체 `InputContext`를 가진 클라이언트라도 `GTK4_IM_MODULE=unim` 환경에서는
+    /// extension의 컨텍스트로 commit하면 `GTK4_IM` 모듈을 우회하여 사용자 앱에 도달하지 못한다.
     /// 본 메서드는 데몬이 캐시한 `last_active_input_context_path`(GTK3/4·Qt5/6·XIM·Wayland 중
     /// 마지막 포커스된 컨텍스트)를 향해 `CommitText` + `HidePopup` 시그널을 발행하여
     /// IM 모듈이 이를 받아 사용자 앱에 그대로 commit되게 한다. emoji MRU 즐겨찾기도 갱신.
@@ -67,7 +64,7 @@ trait InputMethod {
 
     /// 이모지 팝업 카테고리 변경 — GUI 가 마우스 클릭으로 좌측 탭을 직접 전환할 때 호출.
     ///
-    /// 데몬은 마지막 포커스 컨텍스트의 popup_state(Emoji) 의 cat_index/items 를 갱신한 후
+    /// 데몬은 마지막 포커스 컨텍스트의 `popup_state(Emoji)` 의 `cat_index/items` 를 갱신한 후
     /// `ShowEmojiPopupV2` 시그널을 `last_active_input_context_path` 로 재발행한다.
     /// 모든 V2 구독자(GTK4 GUI, GNOME extension, XIM, Wayland)가 동일하게 카테고리
     /// 전환에 반응한다.
@@ -111,12 +108,12 @@ trait InputMethod {
     fn active_frontends_changed(&self, names: Vec<String>) -> Result<()>;
 }
 
-/// InputContext 프록시 생성을 위한 trait
+/// `InputContext` 프록시 생성을 위한 trait
 #[proxy(
     interface = "org.atit.unim.InputContext",
     default_service = "org.atit.unim.InputMethod"
 )]
-trait InputContext {
+pub trait InputContext {
     /// 키 이벤트 처리 - 반환: (consumed, preedit, commit)
     fn process_key_event(
         &self,
@@ -125,7 +122,7 @@ trait InputContext {
         state: u32,
     ) -> Result<(bool, String, String)>;
 
-    /// 포커스 획득 (window_id: 창 식별자)
+    /// 포커스 획득 (`window_id`: 창 식별자)
     fn focus_in(&self, window_id: &str) -> Result<()>;
 
     /// 포커스 상실 - 반환: 커밋된 텍스트
@@ -143,7 +140,7 @@ trait InputContext {
     /// 한자 선택 - 반환: 선택된 한자 문자열
     fn select_hanja(&self, index: u32) -> Result<String>;
 
-    /// 현재 한자 후보 목록의 즐겨찾기 상태 조회 (GetHanjaCandidates 순서와 동일)
+    /// 현재 한자 후보 목록의 즐겨찾기 상태 조회 (`GetHanjaCandidates` 순서와 동일)
     fn get_hanja_bookmark_states(&self) -> Result<Vec<bool>>;
 
     /// 한자 후보 즐겨찾기 토글 - 반환: (index, bookmarked)
@@ -152,9 +149,9 @@ trait InputContext {
     /// 팝업(한자/특수문자/이모지) 페이지 이동 — 마우스 ◀/▶ 버튼 등 외부 RPC 진입점.
     ///
     /// `direction`: 0 = 이전 페이지, 1 = 다음 페이지.
-    /// 첫/마지막 페이지에서 wrap-around 한다. cursor (sel_row, sel_col) 은
+    /// 첫/마지막 페이지에서 wrap-around 한다. cursor (`sel_row`, `sel_col`) 은
     /// 가능한 한 보존된다 (셀이 없으면 마지막 유효 행/열로 보정).
-    /// total_pages <= 1 이거나 popup 활성 아니면 no-op (시그널 미발행).
+    /// `total_pages` <= 1 이거나 popup 활성 아니면 no-op (시그널 미발행).
     /// 페이지가 바뀌면 `PopupNavigate` 시그널을 발행한다.
     fn popup_change_page(&self, direction: i32) -> Result<()>;
 
@@ -167,7 +164,7 @@ trait InputContext {
     /// `resolve_popup_owner` 로 라우팅 보정한다.
     fn toggle_popup_expand(&self) -> Result<()>;
 
-    /// 특수문자 후보 조회 - 반환: (target, characters, top_row)
+    /// 특수문자 후보 조회 - 반환: (target, characters, `top_row`)
     fn get_special_char_candidates(&self) -> Result<(String, Vec<String>, String)>;
 
     /// 특수문자 선택 - 반환: 선택된 문자열
@@ -185,12 +182,12 @@ trait InputContext {
     /// Surrounding text 설정
     fn set_surrounding_text(&self, text: &str, cursor_pos: u32, anchor_pos: u32) -> Result<()>;
 
-    /// 클라이언트 능력 선언 (비트: 0x1 REPLACE_SURROUNDING · 0x2 SELECTION_RELIABLE ·
-    /// 0x4 POINTER_HINTS). 미선언은 0 — 대상③(커서 주변 단어) 꺼짐.
+    /// 클라이언트 능력 선언 (비트: 0x1 `REPLACE_SURROUNDING` · 0x2 `SELECTION_RELIABLE` ·
+    /// 0x4 `POINTER_HINTS`). 미선언은 0 — 대상③(커서 주변 단어) 꺼짐.
     fn set_client_capabilities(&self, caps: u32) -> Result<()>;
 
-    /// 프런트가 엔진 밖에서 관측한 사건 보고 (1 KEY · 2 POINTER_PLAIN · 3 POINTER_SELECT ·
-    /// 4 PRIMARY_CHANGED · 5 SELECTION_UNKNOWN). kind≠1 이면 keyval·state 는 0.
+    /// 프런트가 엔진 밖에서 관측한 사건 보고 (1 KEY · 2 `POINTER_PLAIN` · 3 `POINTER_SELECT` ·
+    /// 4 `PRIMARY_CHANGED` · 5 `SELECTION_UNKNOWN`). kind≠1 이면 keyval·state 는 0.
     fn surrounding_hint(&self, kind: u32, keyval: u32, state: u32) -> Result<()>;
 
     /// Smart Backspace (자모 단위 삭제)
@@ -204,7 +201,7 @@ trait InputContext {
     /// 지원 액션: `"emoji_popup"`. 알 수 없는 액션은 데몬이 무시한다.
     fn trigger_action(&self, action: &str) -> Result<()>;
 
-    /// delete_surrounding_text 시그널
+    /// `delete_surrounding_text` 시그널
     #[zbus(signal)]
     fn delete_surrounding_text(&self, offset: i32, n_chars: u32) -> Result<()>;
 
@@ -251,7 +248,7 @@ trait InputContext {
     /// GUI/extension 이 별도 sync RPC 를 호출할 필요가 없다.
     ///
     /// payload:
-    /// - `target_cat_id`: 시작 카테고리 id ("Recent" / "SmileysPeople" / ... / "Flags").
+    /// - `target_cat_id`: 시작 카테고리 id ("Recent" / "`SmileysPeople`" / ... / "Flags").
     /// - `items`: 시작 카테고리의 emoji 풀 (전체).
     /// - `top_row`: 활성 영문 키맵 상단 9 문자.
     /// - `recent`: 'Recent' 탭 캐시 (MRU 81개).
@@ -274,8 +271,8 @@ trait InputContext {
         home_row: String,
     ) -> Result<()>;
 
-    /// AutoTypeFix 교정 시그널 (엔진 → 프론트엔드)
-    /// delete_chars 삭제 → commit_text 커밋 → preedit_text를 preedit으로
+    /// `AutoTypeFix` 교정 시그널 (엔진 → 프론트엔드)
+    /// `delete_chars` 삭제 → `commit_text` 커밋 → `preedit_text`를 preedit으로
     #[zbus(signal)]
     fn auto_typefix_apply(
         &self,
@@ -295,8 +292,8 @@ trait InputContext {
     ) -> Result<()>;
 
     /// 커서 주변 교체 시그널 (엔진 → 프론트엔드) — 대상③ 한자 확정.
-    /// 커서 기준 앞 delete_before자·뒤 delete_after자(코드포인트)를 지우고 commit_text 를
-    /// 커밋한다. 프런트는 해당 구간이 expect_text 와 일치할 때만 실행한다.
+    /// 커서 기준 앞 `delete_before`자·뒤 `delete_after`자(코드포인트)를 지우고 `commit_text` 를
+    /// 커밋한다. 프런트는 해당 구간이 `expect_text` 와 일치할 때만 실행한다.
     #[zbus(signal)]
     fn replace_surrounding_text(
         &self,
@@ -347,7 +344,7 @@ trait InputContext {
         sel_col: i32,
     ) -> Result<()>;
 
-    /// 통합 view_model 시그널 (POPUP_SPEC §2.5 `PopupRender`) — 데몬이 팝업 상태가
+    /// 통합 `view_model` 시그널 (`POPUP_SPEC` §2.5 `PopupRender`) — 데몬이 팝업 상태가
     /// 바뀔 때마다 발행. 인자 묶음은 서버 시그니처와 같다: `texts=(target, header,
     /// footer, expand_text)`, `layout=(rows, cols, sel_row, sel_col, page, total_pages)`,
     /// `flags=(show_footer, expand_visible)`.
@@ -367,24 +364,36 @@ trait InputContext {
     ) -> Result<()>;
 }
 
-/// DBus 클라이언트 연결 관리자
+/// `DBus` 클라이언트 연결 관리자
 pub struct UnimClient {
     connection: Connection,
 }
 
 impl UnimClient {
     /// 세션 버스에 연결
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 `Err` 를 돌려준다(오류 형은 반환 형 참고).
     pub async fn connect() -> Result<Self> {
         let connection = Connection::session().await?;
         Ok(Self { connection })
     }
 
-    /// InputMethod 서비스 프록시 획득
+    /// `InputMethod` 서비스 프록시 획득
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 `Err` 를 돌려준다(오류 형은 반환 형 참고).
     pub async fn input_method(&self) -> Result<InputMethodProxy<'_>> {
         InputMethodProxy::new(&self.connection).await
     }
 
-    /// 특정 경로의 InputContext 프록시 획득
+    /// 특정 경로의 `InputContext` 프록시 획득
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 `Err` 를 돌려준다(오류 형은 반환 형 참고).
     pub async fn input_context<'a>(&'a self, path: &'a str) -> Result<InputContextProxy<'a>> {
         InputContextProxy::builder(&self.connection)
             .path(path)?
@@ -393,6 +402,10 @@ impl UnimClient {
     }
 
     /// 새 입력 컨텍스트 생성 후 경로 반환
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 `Err` 를 돌려준다(오류 형은 반환 형 참고).
     pub async fn create_context(&self, client_name: &str, window_id: &str) -> Result<String> {
         let im = self.input_method().await?;
         im.create_input_context(client_name, window_id).await

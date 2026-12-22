@@ -1,10 +1,10 @@
-/// ui_window.rs — UI window class registration + UIWndProc body (owner: ui)
-///
-/// The #[no_mangle] extern "system" fn UIWndProc symbol lives in lib.rs and is a
-/// one-line forwarder to `ui_wndproc_impl` here. This keeps the export table in
-/// one file (lib.rs owns all exports) while ui owns the behaviour.
-///
-/// Candidate / hanja popup window is a stub (TODO(unim-imm32)).
+//! `ui_window.rs` — UI window class registration + `UIWndProc` body (owner: ui)
+//!
+//! The #[`no_mangle`] extern "system" fn `UIWndProc` symbol lives in lib.rs and is a
+//! one-line forwarder to `ui_wndproc_impl` here. This keeps the export table in
+//! one file (lib.rs owns all exports) while ui owns the behaviour.
+//!
+//! Candidate / hanja popup window is a stub (TODO(unim-imm32)).
 
 use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, WPARAM};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -35,8 +35,23 @@ static CLASS_REGISTERED: AtomicBool = AtomicBool::new(false);
 /// or the first `ImeSelect`. Safe to call multiple times; subsequent calls are
 /// no-ops once the class exists.
 ///
-/// Style: `CS_IME`.  WndProc: the exported `UIWndProc` symbol in lib.rs.
+/// Style: `CS_IME`.  `WndProc`: the exported `UIWndProc` symbol in lib.rs.
 pub fn ensure_ui_class_registered(hinst: HINSTANCE) -> Result<()> {
+    const ERROR_CLASS_ALREADY_EXISTS: u32 = 1410;
+    // SAFETY: UIWndProc is the #[no_mangle] extern "system" symbol exported by lib.rs.
+    // It forwards directly to ui_wndproc_impl below. Declared with LRESULT return to
+    // match the WNDPROC type alias (LRESULT is repr(transparent) over isize, so the
+    // ABI is identical to lib.rs's `-> isize` definition). The fn item is coerced to a
+    // WNDPROC fn pointer via an explicit binding.
+    unsafe extern "system" {
+        fn UIWndProc(
+            hwnd: HWND,
+            msg: u32,
+            wparam: WPARAM,
+            lparam: LPARAM,
+        ) -> windows::Win32::Foundation::LRESULT;
+    }
+
     // Fast path: already registered in this process.
     if CLASS_REGISTERED.load(Ordering::Acquire) {
         return Ok(());
@@ -48,23 +63,10 @@ pub fn ensure_ui_class_registered(hinst: HINSTANCE) -> Result<()> {
         .chain(core::iter::once(0u16))
         .collect();
 
-    // SAFETY: UIWndProc is the #[no_mangle] extern "system" symbol exported by lib.rs.
-    // It forwards directly to ui_wndproc_impl below. Declared with LRESULT return to
-    // match the WNDPROC type alias (LRESULT is repr(transparent) over isize, so the
-    // ABI is identical to lib.rs's `-> isize` definition). The fn item is coerced to a
-    // WNDPROC fn pointer via an explicit binding.
-    extern "system" {
-        fn UIWndProc(
-            hwnd: HWND,
-            msg: u32,
-            wparam: WPARAM,
-            lparam: LPARAM,
-        ) -> windows::Win32::Foundation::LRESULT;
-    }
     let wndproc: WNDPROC = Some(UIWndProc);
 
     let wc = WNDCLASSEXW {
-        cbSize: core::mem::size_of::<WNDCLASSEXW>() as u32,
+        cbSize: unim_num::size_u32::<WNDCLASSEXW>(),
         style: CS_IME,
         lpfnWndProc: wndproc,
         cbClsExtra: 0,
@@ -79,12 +81,11 @@ pub fn ensure_ui_class_registered(hinst: HINSTANCE) -> Result<()> {
     };
 
     // SAFETY: all fields are valid; class_name_wide is alive for the duration of the call.
-    let atom = unsafe { RegisterClassExW(&wc) };
+    let atom = unsafe { RegisterClassExW(&raw const wc) };
     if atom == 0 {
         // Class may already be registered by a previous DLL load in this process.
         // Check the last error; ERROR_CLASS_ALREADY_EXISTS (1410) is not fatal.
         let err = unsafe { windows::Win32::Foundation::GetLastError() };
-        const ERROR_CLASS_ALREADY_EXISTS: u32 = 1410;
         if err.0 != ERROR_CLASS_ALREADY_EXISTS {
             return Err(windows::core::Error::from(err));
         }
@@ -114,49 +115,26 @@ pub fn ui_wndproc_impl(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
         // WM_IME_NOTIFY — dispatched per IMN_* sub-code in wParam
         // ------------------------------------------------------------------
         WM_IME_NOTIFY => {
-            let imn = wparam.0 as u32;
+            let imn = u32::try_from(wparam.0).unwrap_or(u32::MAX);
             match imn {
-                // Candidate list opened: show candidate window (stub).
-                IMN_OPENCANDIDATE => {
-                    // TODO(unim-imm32): create / show candidate popup child window.
-                    0
-                }
-
-                // Candidate list closed: hide candidate window (stub).
-                IMN_CLOSECANDIDATE => {
-                    // TODO(unim-imm32): hide / destroy candidate popup child window.
-                    0
-                }
-
-                // Candidate list contents changed: repaint (stub).
-                IMN_CHANGECANDIDATE => {
-                    // TODO(unim-imm32): refresh candidate popup contents.
-                    0
-                }
-
-                // Composition window position changed.
-                IMN_SETCOMPOSITIONWINDOW => {
-                    // TODO(unim-imm32): reposition any overlay composition window.
-                    0
-                }
-
-                // Candidate window position hint changed.
-                IMN_SETCANDIDATEPOS => {
-                    // TODO(unim-imm32): reposition candidate popup to follow caret.
-                    0
-                }
-
-                // IME guideline / error notification — no-op for now.
-                IMN_GUIDELINE => 0,
-
-                // Composition font changed.
-                IMN_SETCOMPOSITIONFONT => {
-                    // TODO(unim-imm32): update font used by any overlay window.
-                    0
-                }
-
-                // Conversion / sentence / open-status mode changed — no visible UI change needed.
-                IMN_SETCONVERSIONMODE | IMN_SETSENTENCEMODE | IMN_SETOPENSTATUS => 0,
+                // 아래는 모두 아직 할 일이 없는 stub 이다(0 을 돌려준다).
+                // - IMN_OPENCANDIDATE / IMN_CLOSECANDIDATE / IMN_CHANGECANDIDATE:
+                //   TODO(unim-imm32): 후보 팝업 자식 창을 만들어 보이기 / 숨기기 / 내용 다시 그리기.
+                // - IMN_SETCOMPOSITIONWINDOW / IMN_SETCANDIDATEPOS / IMN_SETCOMPOSITIONFONT:
+                //   TODO(unim-imm32): 조합 오버레이·후보 팝업의 위치와 글꼴을 따라가기.
+                // - IMN_GUIDELINE: IME 안내·오류 알림, 지금은 처리하지 않는다.
+                // - IMN_SETCONVERSIONMODE / IMN_SETSENTENCEMODE / IMN_SETOPENSTATUS:
+                //   변환·문장·열림 상태 변경, 보이는 UI 변화가 필요 없다.
+                IMN_OPENCANDIDATE
+                | IMN_CLOSECANDIDATE
+                | IMN_CHANGECANDIDATE
+                | IMN_SETCOMPOSITIONWINDOW
+                | IMN_SETCANDIDATEPOS
+                | IMN_GUIDELINE
+                | IMN_SETCOMPOSITIONFONT
+                | IMN_SETCONVERSIONMODE
+                | IMN_SETSENTENCEMODE
+                | IMN_SETOPENSTATUS => 0,
 
                 // All other IMN_* values: pass through.
                 _ => unsafe { DefWindowProcW(hwnd, msg, wparam, lparam).0 },
@@ -167,9 +145,7 @@ pub fn ui_wndproc_impl(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> 
         // Composition lifecycle — at the UI-window level these are no-ops:
         // apps draw the composition string at caret (IME_PROP_AT_CARET).
         // ------------------------------------------------------------------
-        WM_IME_STARTCOMPOSITION => 0,
-        WM_IME_ENDCOMPOSITION => 0,
-        WM_IME_COMPOSITION => 0,
+        WM_IME_STARTCOMPOSITION | WM_IME_ENDCOMPOSITION | WM_IME_COMPOSITION => 0,
 
         // ------------------------------------------------------------------
         // All other messages — pass to the default window procedure.

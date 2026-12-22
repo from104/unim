@@ -56,7 +56,8 @@ fn user_copy_of_390_types_like_builtin() {
         .replacen("\"name\": \"3bul390\"", "\"name\": \"my390\"", 1);
     assert!(json.contains("\"my390\""), "builtin name field not found");
     std::fs::write(layouts.join("my390.json"), json).unwrap();
-    std::env::set_var("UNIM_CONFIG_DIR", &root);
+    // SAFETY: 서버와 연결을 띄우기 전에 프로세스에서 한 번만 부른다.
+    unsafe { std::env::set_var("UNIM_CONFIG_DIR", &root) };
 
     // 알려진 값: k,f = 가 (내장은 물론 사용자 자판도).
     assert_eq!(run("ko_3bul390", &to_keys("kf")), "가");
@@ -73,7 +74,7 @@ fn user_copy_of_390_types_like_builtin() {
     for _ in 0..400 {
         let len = 3 + (next() % 8) as usize;
         let seq: Vec<(KeyCode, bool)> = (0..len)
-            .map(|_| (KEYS[(next() % KEYS.len() as u64) as usize], next() % 3 == 0))
+            .map(|_| (KEYS[usize::try_from(next() % KEYS.len() as u64).unwrap_or(usize::MAX)], next() % 3 == 0))
             .collect();
         assert_eq!(run("ko_3bul390", &seq), run("my390", &seq), "seq={seq:?}");
     }

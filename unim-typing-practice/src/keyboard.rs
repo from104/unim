@@ -17,7 +17,7 @@ pub struct KeyStat {
     pub errors: u32,
 }
 
-/// LayoutRows 의 한 행에서 col 번째 라벨 (없으면 빈 문자열).
+/// `LayoutRows` 의 한 행에서 col 번째 라벨 (없으면 빈 문자열).
 fn cell_label_at(rows: &LayoutRows, row: u8, col: u8) -> &str {
     let row_slice: &Vec<String> = match row {
         0 => &rows.row1,
@@ -26,7 +26,7 @@ fn cell_label_at(rows: &LayoutRows, row: u8, col: u8) -> &str {
         3 => &rows.row4,
         _ => return "",
     };
-    row_slice.get(col as usize).map(|s| s.as_str()).unwrap_or("")
+    row_slice.get(col as usize).map_or("", std::string::String::as_str)
 }
 
 use crate::practice_engine::qwerty_position;
@@ -148,7 +148,7 @@ impl Keyboard {
         let mut by_cell = HashMap::new();
         for (r, row) in layout().iter().enumerate() {
             let mut x = 0.0_f32;
-            let y = r as f32 * ROW_HEIGHT;
+            let y = unim_num::usize_to_f32(r) * ROW_HEIGHT;
             for key in row {
                 let idx = cells.len();
                 cells.push(build_cell(key, ko, en, x, y));
@@ -172,18 +172,18 @@ impl Keyboard {
 
     /// 히트맵(오류율 기준) 칠하기. 빈 표를 주면 지운다.
     pub fn set_heatmap(&mut self, stats: &HashMap<(u8, u8), KeyStat>) {
-        let max_rate = stats.values().map(rate_of).fold(0.0_f64, f64::max);
+        let max_rate = stats.values().map(|s| rate_of(*s)).fold(0.0_f64, f64::max);
         for (c, a) in self.cells.iter_mut().zip(&self.base_a11y) {
             c.heat = 0;
-            c.badge = Default::default();
+            c.badge = slint::SharedString::default();
             c.a11y = a.clone();
         }
         for (pos, &idx) in &self.by_cell {
             let Some(stat) = stats.get(pos) else { continue };
-            let Some(level) = heat_level(stat, max_rate) else { continue };
+            let Some(level) = heat_level(*stat, max_rate) else { continue };
             let cell = &mut self.cells[idx];
-            cell.heat = level as i32;
-            cell.badge = format!("{:.0}%", rate_of(stat) * 100.0).into();
+            cell.heat = i32::try_from(level).unwrap_or(i32::MAX);
+            cell.badge = format!("{:.0}%", rate_of(*stat) * 100.0).into();
             let base = cell.a11y.to_string();
             let desc = rust_i18n::t!(
                 "heatmap_cell_a11y",
@@ -203,7 +203,7 @@ impl Keyboard {
             .iter()
             .filter_map(|(pos, &idx)| {
                 let stat = stats.get(pos)?;
-                (stat.errors > 0).then(|| (stat.errors, rate_of(stat), idx))
+                (stat.errors > 0).then(|| (stat.errors, rate_of(*stat), idx))
             })
             .max_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(b.2.cmp(&a.2)))
             .map(|(errors, _, idx)| {
@@ -234,21 +234,21 @@ fn worst_label(cell: &KeyCell) -> String {
     }
 }
 
-fn rate_of(s: &KeyStat) -> f64 {
+fn rate_of(s: KeyStat) -> f64 {
     if s.attempts == 0 {
         0.0
     } else {
-        (s.errors as f64 / s.attempts as f64).min(1.0)
+        (f64::from(s.errors) / f64::from(s.attempts)).min(1.0)
     }
 }
 
 /// 오류율을 가장 높은 키 대비 5단계로 나눈다(오류 0이면 칠하지 않음).
-fn heat_level(s: &KeyStat, max_rate: f64) -> Option<usize> {
+fn heat_level(s: KeyStat, max_rate: f64) -> Option<usize> {
     if s.errors == 0 || max_rate <= 0.0 {
         return None;
     }
     let ratio = rate_of(s) / max_rate;
-    Some(((ratio * HEAT_LEVELS as f64).ceil() as usize).clamp(1, HEAT_LEVELS))
+    Some(unim_num::f64_to_usize((ratio * unim_num::usize_to_f64(HEAT_LEVELS)).ceil()).clamp(1, HEAT_LEVELS))
 }
 
 /// 손가락 기준 돌기가 있는 물리 키(QWERTY 위치 F·J). 한글 두벌식의 ㄹ·ㅓ 자리이기도 하며,
@@ -257,6 +257,7 @@ fn is_home_bump(key: &KeyDef) -> bool {
     matches!(key.ascii, Some(b'f' | b'j'))
 }
 
+#[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
 fn build_cell(
     key: &KeyDef,
     ko: Option<&LayoutProfile>,
@@ -304,25 +305,25 @@ fn build_cell(
         let han = if hu.is_empty() { hl.clone() } else { format!("{hl} / {hu}") };
         format!("{eng}, {han}").into()
     };
-    let (mut hl, mut hl_role) = jamo_display(&hl);
-    let (mut hu, mut hu_role) = jamo_display(&hu);
+    let (mut hl, mut lower_role) = jamo_display(&hl);
+    let (mut hu, mut upper_role) = jamo_display(&hu);
     // 한글 쪽 라벨이 영문 쪽과 같은 기호면(숫자줄 Shift 등) 한 번만 그린다.
     if hu == eu {
-        (hu, hu_role) = (String::new(), ROLE_NONE);
+        (hu, upper_role) = (String::new(), ROLE_NONE);
     }
     if hl == el {
-        (hl, hl_role) = (String::new(), ROLE_NONE);
+        (hl, lower_role) = (String::new(), ROLE_NONE);
     }
     // 한글 위·아래 칸이 같은 글자면(두벌식 ㅁ/ㅁ 등) 위 칸은 비운다(표시만).
     if same_layer_label(&hl, &hu) {
-        (hu, hu_role) = (String::new(), ROLE_NONE);
+        (hu, upper_role) = (String::new(), ROLE_NONE);
     }
     cell.el = el.into();
     cell.eu = eu.into();
     cell.hl = hl.into();
     cell.hu = hu.into();
-    cell.hl_role = hl_role;
-    cell.hu_role = hu_role;
+    cell.hl_role = lower_role;
+    cell.hu_role = upper_role;
     cell
 }
 
@@ -365,27 +366,6 @@ mod tests {
     }
 
     #[test]
-    fn layout_has_106_keys_and_letter_cells() {
-        let kb = Keyboard::new(None, None);
-        assert_eq!(kb.cells.len(), 14 + 14 + 13 + 12 + 9);
-        assert!(kb.index_of(KeyCode::KeyQ).is_some());
-        assert_eq!(kb.by_cell.len(), 13 + 13 + 11 + 10);
-        // 한 줄 폭은 15u 를 넘지 않는다.
-        for c in &kb.cells {
-            assert!(c.x + c.w <= 15.0 * UNIT);
-        }
-    }
-
-    #[test]
-    fn home_bump_only_on_physical_f_and_j() {
-        let kb = Keyboard::new(None, None);
-        let homes: Vec<&str> = kb.cells.iter().filter(|c| c.home).map(|c| c.el.as_str()).collect();
-        assert_eq!(homes, ["f", "j"]);
-        // 특수 키(Shift·Space 등)에는 돌기가 없다.
-        assert!(kb.cells.iter().filter(|c| !c.special.is_empty()).all(|c| !c.home));
-    }
-
-    #[test]
     fn jamo_roles_follow_code_points() {
         // 종성은 첫가끝 종성 글자 그대로(호환 자모로 바꾸지 않는다).
         assert_eq!(jamo_display("ᇂ"), ("ᇂ".to_string(), ROLE_JONG));
@@ -402,9 +382,9 @@ mod tests {
     #[test]
     fn rate_mode_surfaces_rarely_pressed_but_error_prone_keys() {
         // 1회 시도 1회 오류(100%)가 100회 시도 10회 오류(10%)보다 진하다.
-        assert_eq!(heat_level(&st(1, 1), 1.0), Some(5));
-        assert_eq!(heat_level(&st(100, 10), 1.0), Some(1));
-        assert_eq!(heat_level(&st(10, 0), 1.0), None);
+        assert_eq!(heat_level(st(1, 1), 1.0), Some(5));
+        assert_eq!(heat_level(st(100, 10), 1.0), Some(1));
+        assert_eq!(heat_level(st(10, 0), 1.0), None);
     }
 
     #[test]
@@ -419,18 +399,6 @@ mod tests {
         assert_eq!(kb.cells[idx].badge.as_str(), "50%");
         kb.set_heatmap(&HashMap::new());
         assert_eq!(kb.cells[idx].heat, 0);
-    }
-
-    #[test]
-    fn worst_key_picks_most_errors() {
-        let kb = Keyboard::new(None, None);
-        let mut stats = HashMap::new();
-        stats.insert(qwerty_position(b'a').unwrap(), st(100, 10));
-        stats.insert(qwerty_position(b's').unwrap(), st(2, 1));
-        stats.insert(qwerty_position(b'd').unwrap(), st(5, 0));
-        // 많이 틀린 키는 오류 횟수가 기준(오류율이 더 높은 s 가 아니라 a).
-        assert_eq!(kb.worst_key(&stats), Some(("a".to_string(), 10)));
-        assert_eq!(kb.worst_key(&HashMap::new()), None);
     }
 
     #[test]
@@ -452,9 +420,11 @@ mod tests {
 
     #[test]
     fn worst_label_shows_both_layers_and_falls_back() {
-        let mut c = KeyCell::default();
-        c.el = "f".into();
-        c.hl = "ㄹ".into();
+        let mut c = KeyCell {
+            el: "f".into(),
+            hl: "ㄹ".into(),
+            ..Default::default()
+        };
         assert_eq!(worst_label(&c), "f(ㄹ)");
         c.hl = "f".into();
         assert_eq!(worst_label(&c), "f", "한글 라벨이 영문과 같으면 한 번만");

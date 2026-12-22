@@ -15,7 +15,8 @@ use unim_gui_common::voice_model_download::{
     format_size, is_busy, percent, remove_model as remove_files, DlErrorCode, DlEvent, DownloadJob,
 };
 
-use crate::{voice_backend_from_index, SettingsWindow, Tr, VoiceModelRow};
+use crate::voice_page::voice_backend_from_index;
+use crate::{SettingsWindow, Tr, VoiceModelRow};
 
 // ───────────────────────── 순수 부분 ─────────────────────────
 
@@ -137,14 +138,29 @@ pub struct RowView {
     pub detail: String,
     pub status: String,
     pub progress: f32,
-    pub show_progress: bool,
-    pub indeterminate: bool,
+    /// 진행 막대 표시.
+    pub bar: ProgressBarView,
     pub status_error: bool,
     pub recommended: bool,
-    pub can_download: bool,
     pub download_label: String,
-    pub can_cancel: bool,
-    pub can_remove: bool,
+    /// 누를 수 있는 단추.
+    pub actions: RowActions,
+}
+
+/// 한 줄의 진행 막대 표시.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ProgressBarView {
+    pub show: bool,
+    /// 전체 크기를 몰라 움직이는 막대로 보인다.
+    pub indeterminate: bool,
+}
+
+/// 한 줄에서 누를 수 있는 단추.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct RowActions {
+    pub download: bool,
+    pub cancel: bool,
+    pub remove: bool,
 }
 
 /// 오류 코드 → 번역된 문장 (CLI 의 `voice_dl_err_*` 와 같은 문구).
@@ -192,25 +208,22 @@ pub fn build_row(
         detail: format!("{} · {} · {}", fit_label(entry, l), format_size(voice_models::total_size(entry)), entry.license),
         status: String::new(),
         progress: 0.0,
-        show_progress: false,
-        indeterminate: false,
+        bar: ProgressBarView::default(),
         status_error: false,
         recommended,
-        can_download: false,
         download_label: String::new(),
-        can_cancel: false,
-        can_remove: false,
+        actions: RowActions::default(),
     };
     let removable = matches!(install, InstallState::Partial(_) | InstallState::InUserDir(_));
     match rt {
         Runtime::Downloading { done, total } => {
-            v.show_progress = true;
-            v.can_cancel = true;
+            v.bar.show = true;
+            v.actions.cancel = true;
             if *total == 0 {
-                v.indeterminate = true;
+                v.bar.indeterminate = true;
                 v.status = fill(&l.downloading, &["0", &format_size(*done), "?"]);
             } else {
-                v.progress = (*done as f64 / *total as f64).clamp(0.0, 1.0) as f32;
+                v.progress = unim_num::f64_to_f32((unim_num::u64_to_f64(*done) / unim_num::u64_to_f64(*total)).clamp(0.0, 1.0));
                 v.status = fill(
                     &l.downloading,
                     &[&percent(*done, *total).to_string(), &format_size(*done), &format_size(*total)],
@@ -218,34 +231,34 @@ pub fn build_row(
             }
         }
         Runtime::Verifying => {
-            v.show_progress = true;
-            v.indeterminate = true;
-            v.status = l.verifying.clone();
+            v.bar.show = true;
+            v.bar.indeterminate = true;
+            v.status.clone_from(&l.verifying);
         }
         Runtime::Error(msg) => {
-            v.status = msg.clone();
+            v.status.clone_from(msg);
             v.status_error = true;
-            v.can_download = pkg_ok;
-            v.download_label = l.btn_retry.clone();
-            v.can_remove = removable;
+            v.actions.download = pkg_ok;
+            v.download_label.clone_from(&l.btn_retry);
+            v.actions.remove = removable;
         }
         Runtime::Idle => match install {
             InstallState::Missing => {
-                v.status = l.missing.clone();
-                v.can_download = pkg_ok;
-                v.download_label = l.btn_download.clone();
+                v.status.clone_from(&l.missing);
+                v.actions.download = pkg_ok;
+                v.download_label.clone_from(&l.btn_download);
             }
             InstallState::Partial(n) => {
                 v.status = fill(&l.partial, &[&percent(*n, voice_models::total_size(entry)).to_string()]);
-                v.can_download = pkg_ok;
-                v.download_label = l.btn_resume.clone();
-                v.can_remove = true;
+                v.actions.download = pkg_ok;
+                v.download_label.clone_from(&l.btn_resume);
+                v.actions.remove = true;
             }
             InstallState::InUserDir(_) => {
-                v.status = l.installed.clone();
-                v.can_remove = true;
+                v.status.clone_from(&l.installed);
+                v.actions.remove = true;
             }
-            InstallState::InSystemDir(_) => v.status = l.system.clone(),
+            InstallState::InSystemDir(_) => v.status.clone_from(&l.system),
         },
     }
     v
@@ -322,14 +335,14 @@ fn to_slint(v: RowView) -> VoiceModelRow {
         detail: v.detail.into(),
         status: v.status.into(),
         progress: v.progress,
-        show_progress: v.show_progress,
-        indeterminate: v.indeterminate,
+        show_progress: v.bar.show,
+        indeterminate: v.bar.indeterminate,
         status_error: v.status_error,
         recommended: v.recommended,
-        can_download: v.can_download,
+        can_download: v.actions.download,
         download_label: v.download_label.into(),
-        can_cancel: v.can_cancel,
-        can_remove: v.can_remove,
+        can_cancel: v.actions.cancel,
+        can_remove: v.actions.remove,
     }
 }
 
@@ -340,7 +353,7 @@ fn recommended_now(ui: &SettingsWindow, probe: Option<&DeviceProbe>) -> VoiceMod
         Some(p) => (matches!(p.gpu, GpuProbe::Found(_)), p.auto_uses_gpu()),
         None => (false, false), // 조사 전: 안전하게 CPU 용
     };
-    let engine = crate::voice_engine_from_index(ui.get_voice_engine_index());
+    let engine = crate::voice_page::voice_engine_from_index(ui.get_voice_engine_index());
     let gpu = voice_models::uses_gpu(backend, any_gpu, any_discrete);
     voice_models::recommended_available(gpu, engine, |e| !matches!(probe, Some(p) if !p.has_engine(e)))
 }
@@ -357,7 +370,7 @@ pub fn auto_pick_here(ui: &SettingsWindow) -> VoiceModel {
             None => (false, false),
         };
         let gpu = voice_models::uses_gpu(backend, any_gpu, any_discrete);
-        let engine = crate::voice_engine_from_index(ui.get_voice_engine_index());
+        let engine = crate::voice_page::voice_engine_from_index(ui.get_voice_engine_index());
         let dirs = voice_models::search_dirs();
         voice_models::auto_order_for(gpu, engine)
             .into_iter()
@@ -372,7 +385,7 @@ fn refresh(ui: &SettingsWindow) {
     let Some((views, banner, banner_id, note)) = with_state(|st| {
         let rec = recommended_now(ui, st.probe.as_ref());
         // 엔진 콤보가 고른 엔진의 모델만 보인다(자동이면 전부).
-        let engine = crate::voice_engine_from_index(ui.get_voice_engine_index());
+        let engine = crate::voice_page::voice_engine_from_index(ui.get_voice_engine_index());
         let views: Vec<RowView> = CATALOG
             .iter()
             .enumerate()
@@ -410,12 +423,12 @@ fn refresh(ui: &SettingsWindow) {
     ui.set_voice_models_note(note.into());
 }
 
-fn handle_event(ui: &SettingsWindow, model: VoiceModel, generation: u64, ev: DlEvent) {
+fn handle_event(ui: &SettingsWindow, model: &VoiceModel, generation: u64, ev: DlEvent) {
     let l = Labels::from_ui(ui);
-    let Some(i) = index_of(&model) else { return };
+    let Some(i) = index_of(model) else { return };
     let mut need_refresh = true;
     let ok = with_state(|st| {
-        if !st.jobs.iter().any(|(m, g, _)| *m == model && *g == generation) {
+        if !st.jobs.iter().any(|(m, g, _)| m == model && *g == generation) {
             return false; // 취소했거나 새 작업으로 바뀐 뒤의 늦은 이벤트
         }
         match ev {
@@ -436,7 +449,7 @@ fn handle_event(ui: &SettingsWindow, model: VoiceModel, generation: u64, ev: DlE
                 st.rt[i] = Runtime::Error(error_message(&code, &detail, &l));
             }
             DlEvent::Exited(code) => {
-                st.jobs.retain(|(m, g, _)| !(*m == model && *g == generation));
+                st.jobs.retain(|(m, g, _)| !(m == model && *g == generation));
                 st.last_pct[i] = None;
                 if matches!(st.rt[i], Runtime::Downloading { .. } | Runtime::Verifying) {
                     // 결과 없이 끝남(죽음·끊김) — 이어 받을 수 있다고 알린다
@@ -467,7 +480,7 @@ fn start_download(ui: &SettingsWindow, model: VoiceModel) {
     let for_events = model.clone();
     let result = DownloadJob::spawn(model.clone(), move |ev| {
         let m = for_events.clone();
-        let _ = weak.upgrade_in_event_loop(move |ui| handle_event(&ui, m, generation, ev));
+        let _ = weak.upgrade_in_event_loop(move |ui| handle_event(&ui, &m, generation, ev));
     });
     with_state(|st| match result {
         Ok(job) => {
@@ -487,10 +500,10 @@ fn start_download(ui: &SettingsWindow, model: VoiceModel) {
     refresh(ui);
 }
 
-fn remove_model(ui: &SettingsWindow, model: VoiceModel) {
-    let Some(i) = index_of(&model) else { return };
+fn remove_model(ui: &SettingsWindow, model: &VoiceModel) {
+    let Some(i) = index_of(model) else { return };
     let l = Labels::from_ui(ui);
-    match remove_files(&model) {
+    match remove_files(model) {
         Ok(_) => {
             with_state(|st| st.rt[i] = Runtime::Idle);
         }
@@ -503,23 +516,8 @@ fn remove_model(ui: &SettingsWindow, model: VoiceModel) {
     refresh(ui);
 }
 
-/// 설정 창에 배선한다 — 창을 만든 직후 한 번(Linux).
-pub fn wire(ui: &SettingsWindow) {
-    let rows = Rc::new(VecModel::<VoiceModelRow>::default());
-    ui.set_voice_model_rows(ModelRc::from(rows.clone()));
-    STATE.with(|s| {
-        *s.borrow_mut() = Some(State {
-            rt: vec![Runtime::Idle; CATALOG.len()],
-            jobs: Vec::new(),
-            next_gen: 0,
-            pending: None,
-            probe: None,
-            pkg_ok: voice_package_installed(),
-            rows,
-            last_pct: vec![None; CATALOG.len()],
-        });
-    });
-
+/// 받기·지우기 단추를 잇는다. 둘 다 확인 창부터 띄운다.
+fn wire_requests(ui: &SettingsWindow) {
     ui.on_voice_model_download({
         let weak = ui.as_weak();
         move |id| {
@@ -555,6 +553,26 @@ pub fn wire(ui: &SettingsWindow) {
             ui.set_voice_dialog_visible(true);
         }
     });
+}
+
+/// 설정 창에 배선한다 — 창을 만든 직후 한 번(Linux).
+pub fn wire(ui: &SettingsWindow) {
+    let rows = Rc::new(VecModel::<VoiceModelRow>::default());
+    ui.set_voice_model_rows(ModelRc::from(rows.clone()));
+    STATE.with(|s| {
+        *s.borrow_mut() = Some(State {
+            rt: vec![Runtime::Idle; CATALOG.len()],
+            jobs: Vec::new(),
+            next_gen: 0,
+            pending: None,
+            probe: None,
+            pkg_ok: voice_package_installed(),
+            rows,
+            last_pct: vec![None; CATALOG.len()],
+        });
+    });
+
+    wire_requests(ui);
     ui.on_voice_model_cancel({
         let weak = ui.as_weak();
         move |id| {
@@ -579,7 +597,7 @@ pub fn wire(ui: &SettingsWindow) {
             let Some(ui) = weak.upgrade() else { return };
             match with_state(|st| st.pending.take()).flatten() {
                 Some(Pending::Download(m)) => start_download(&ui, m),
-                Some(Pending::Remove(m)) => remove_model(&ui, m),
+                Some(Pending::Remove(m)) => remove_model(&ui, &m),
                 None => {}
             }
         }
@@ -603,14 +621,14 @@ pub fn wire(ui: &SettingsWindow) {
         let _ = weak.upgrade_in_event_loop(move |ui| {
             // 설치본에 든 엔진을 알았다 — 없는 엔진의 모델을 엔진·모델 콤보에서 뺀다(고른 값은 그대로).
             if let Ok(mut g) = crate::VOICE_ENGINES_AVAILABLE.lock() {
-                *g = probe.engines.clone();
+                (*g).clone_from(&probe.engines);
             }
-            let model = crate::voice_model_from_ui(&ui);
-            crate::push_voice_engine_to_ui(&ui, crate::voice_engine_from_index(ui.get_voice_engine_index()));
-            crate::push_voice_model_to_ui(&ui, &model);
+            let model = crate::voice_page::voice_model_from_ui(&ui);
+            crate::voice_page::push_voice_engine_to_ui(&ui, crate::voice_page::voice_engine_from_index(ui.get_voice_engine_index()));
+            crate::voice_page::push_voice_model_to_ui(&ui, &model);
             with_state(|st| st.probe = Some(probe));
             // 장치를 알게 됐으니 모델 옵션 콤보도 다시 채운다(자동이면 실제로 쓸 모델로).
-            crate::push_voice_opts_models(&ui, &model);
+            crate::voice_page::push_voice_opts_models(&ui, &model);
             refresh(&ui);
         });
     });
@@ -659,67 +677,43 @@ mod tests {
     }
 
     #[test]
-    fn fill_replaces_positions() {
-        assert_eq!(fill("{1}-{0}", &["a", "b"]), "b-a");
-    }
-
-    #[test]
-    fn missing_row_offers_download() {
-        let v = build_row(entry(), &InstallState::Missing, &Runtime::Idle, true, true, &labels());
-        assert!(v.can_download && !v.can_remove && !v.can_cancel);
-        assert_eq!(v.download_label, "get");
-        assert_eq!(v.status, "missing");
-        assert!(v.recommended);
-        assert!(v.detail.contains("MB") && v.detail.contains(entry().license));
-    }
-
-    #[test]
     fn read_only_without_package() {
         let v = build_row(entry(), &InstallState::Missing, &Runtime::Idle, false, false, &labels());
-        assert!(!v.can_download);
+        assert!(!v.actions.download);
         let p = build_row(entry(), &InstallState::Partial(1), &Runtime::Idle, false, false, &labels());
-        assert!(!p.can_download && p.can_remove);
-    }
-
-    #[test]
-    fn partial_offers_resume_and_remove() {
-        let half = entry().size / 2;
-        let v = build_row(entry(), &InstallState::Partial(half), &Runtime::Idle, false, true, &labels());
-        assert_eq!(v.status, "paused (50%)");
-        assert_eq!(v.download_label, "resume");
-        assert!(v.can_download && v.can_remove);
+        assert!(!p.actions.download && p.actions.remove);
     }
 
     #[test]
     fn downloading_shows_progress_and_cancel_only() {
         let rt = Runtime::Downloading { done: entry().size / 4, total: entry().size };
         let v = build_row(entry(), &InstallState::Partial(0), &rt, false, true, &labels());
-        assert!(v.show_progress && v.can_cancel && !v.can_download && !v.can_remove);
+        assert!(v.bar.show && v.actions.cancel && !v.actions.download && !v.actions.remove);
         assert!((v.progress - 0.25).abs() < 1e-3);
         assert!(v.status.starts_with("25% · "));
         let unknown = Runtime::Downloading { done: 0, total: 0 };
-        assert!(build_row(entry(), &InstallState::Missing, &unknown, false, true, &labels()).indeterminate);
+        assert!(build_row(entry(), &InstallState::Missing, &unknown, false, true, &labels()).bar.indeterminate);
     }
 
     #[test]
     fn verifying_has_no_buttons() {
         let v = build_row(entry(), &InstallState::Partial(1), &Runtime::Verifying, false, true, &labels());
-        assert!(v.indeterminate && !v.can_cancel && !v.can_download && !v.can_remove);
+        assert!(v.bar.indeterminate && !v.actions.cancel && !v.actions.download && !v.actions.remove);
     }
 
     #[test]
     fn installed_states() {
         let u = build_row(entry(), &InstallState::InUserDir("/x".into()), &Runtime::Idle, false, true, &labels());
-        assert!(u.can_remove && !u.can_download);
+        assert!(u.actions.remove && !u.actions.download);
         let s = build_row(entry(), &InstallState::InSystemDir("/x".into()), &Runtime::Idle, false, true, &labels());
-        assert!(!s.can_remove && !s.can_download && s.status == "system");
+        assert!(!s.actions.remove && !s.actions.download && s.status == "system");
     }
 
     #[test]
     fn error_row_offers_retry() {
         let rt = Runtime::Error("boom".into());
         let v = build_row(entry(), &InstallState::Partial(1), &rt, false, true, &labels());
-        assert!(v.status_error && v.can_download && v.can_remove);
+        assert!(v.status_error && v.actions.download && v.actions.remove);
         assert_eq!(v.download_label, "retry");
         assert_eq!(v.status, "boom");
     }

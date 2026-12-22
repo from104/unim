@@ -15,7 +15,7 @@ pub enum VoiceBackend {
     /// CPU 강제
     Cpu,
     /// GPU(Vulkan) 우선, 없으면 CPU. 알 수 없는 값도 여기로 읽는다 — 오타 하나로
-    /// config.yaml 전체가 손상 판정돼 초기화되는 일을 막는다. (`other` 는 마지막 변형이어야 한다)
+    /// config.json 전체가 손상 판정돼 초기화되는 일을 막는다. (`other` 는 마지막 변형이어야 한다)
     #[default]
     #[serde(other)]
     Auto,
@@ -23,6 +23,7 @@ pub enum VoiceBackend {
 
 impl VoiceBackend {
     /// 설정 파일·CLI 표기 문자열
+    #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Auto => "auto",
@@ -32,6 +33,7 @@ impl VoiceBackend {
     }
 
     /// 표기 문자열 → 값 (대소문자 무시). 알 수 없으면 `None`.
+    #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
             "auto" => Some(Self::Auto),
@@ -61,6 +63,7 @@ impl VoiceEngine {
     pub const SherpaOnnx: VoiceEngine = VoiceEngine("sherpa-onnx");
 
     /// 엔진 표의 id 로 만든다(검사하지 않는다 — `ENGINES` 상수용).
+    #[must_use]
     pub const fn id(id: &'static str) -> Self {
         VoiceEngine(id)
     }
@@ -77,11 +80,13 @@ impl VoiceEngine {
     };
 
     /// 설정 파일·CLI 표기 문자열
+    #[must_use]
     pub fn as_str(&self) -> &'static str {
         self.0
     }
 
     /// 표기 문자열 → 값 (대소문자 무시). 알 수 없으면 `None`.
+    #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
         let s = s.trim().to_ascii_lowercase();
         Self::ALL.into_iter().find(|e| e.as_str() == s)
@@ -89,6 +94,7 @@ impl VoiceEngine {
 
     /// 설정 값으로 받는 엔진 — [`parse`](Self::parse) 중 고를 모델이 있는 엔진만
     /// ([`crate::catalog::selectable_engines`]). 설정 파일·D-Bus·CLI 가 쓴다.
+    #[must_use]
     pub fn parse_selectable(s: &str) -> Option<Self> {
         Self::parse(s).filter(|e| crate::catalog::selectable_engines().contains(e))
     }
@@ -107,10 +113,10 @@ impl Serialize for VoiceEngine {
 }
 
 impl<'de> Deserialize<'de> for VoiceEngine {
-    /// 알 수 없는 값·빈 값·문자열이 아닌 값은 `auto` — 오타 하나로 config.yaml 전체가 손상 판정되지 않게.
+    /// 알 수 없는 값·빈 값·문자열이 아닌 값은 `auto` — 오타 하나로 config.json 전체가 손상 판정되지 않게.
     /// 고를 모델이 없는 엔진(카탈로그에서 모델이 빠진 sherpa-onnx 등)도 `auto` 로 읽는다.
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let v = serde_yaml::Value::deserialize(d)?;
+        let v = serde_json::Value::deserialize(d)?;
         Ok(v.as_str().and_then(Self::parse_selectable).unwrap_or_default())
     }
 }
@@ -132,9 +138,9 @@ pub struct VoiceModel(std::borrow::Cow<'static, str>);
 impl VoiceModel {
     /// 장치별 자동
     pub const Auto: VoiceModel = VoiceModel(std::borrow::Cow::Borrowed("auto"));
-    /// Cohere Transcribe 2.0 (Q4_K_M)
+    /// Cohere Transcribe 2.0 (`Q4_K_M`)
     pub const CohereTranscribe2: VoiceModel = VoiceModel(std::borrow::Cow::Borrowed("cohere-transcribe-2.0"));
-    /// Cohere Transcribe 2.0 Nano (Q4_K_M)
+    /// Cohere Transcribe 2.0 Nano (`Q4_K_M`)
     pub const CohereTranscribe2Nano: VoiceModel =
         VoiceModel(std::borrow::Cow::Borrowed("cohere-transcribe-2.0-nano"));
 
@@ -142,6 +148,7 @@ impl VoiceModel {
     pub const LOCAL_PREFIX: &'static str = "local:";
 
     /// 카탈로그 id 로 만든다(검사하지 않는다 — 카탈로그 상수용).
+    #[must_use]
     pub const fn catalog(id: &'static str) -> Self {
         VoiceModel(std::borrow::Cow::Borrowed(id))
     }
@@ -165,28 +172,31 @@ impl VoiceModel {
     }
 
     /// 설정 파일·CLI 표기 문자열
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
     }
 
+    #[must_use]
     pub fn is_auto(&self) -> bool {
         *self == Self::Auto
     }
 
     /// `local:` 모델이면 파일 이름
+    #[must_use]
     pub fn local_file(&self) -> Option<&str> {
         self.0.strip_prefix(Self::LOCAL_PREFIX)
     }
 
     /// 표기 문자열 → 값. `auto`·카탈로그 id 는 대소문자를 무시하고, `local:` 뒤의 파일 이름은 그대로
     /// 둔다. 알 수 없으면 `None`.
+    #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
         let t = s.trim();
-        if let Some(rest) = t.get(..Self::LOCAL_PREFIX.len()) {
-            if rest.eq_ignore_ascii_case(Self::LOCAL_PREFIX) {
+        if let Some(rest) = t.get(..Self::LOCAL_PREFIX.len())
+            && rest.eq_ignore_ascii_case(Self::LOCAL_PREFIX) {
                 return Self::local(&t[Self::LOCAL_PREFIX.len()..]);
             }
-        }
         let l = t.to_ascii_lowercase();
         if l == "auto" {
             return Some(Self::Auto);
@@ -214,9 +224,9 @@ impl Serialize for VoiceModel {
 }
 
 impl<'de> Deserialize<'de> for VoiceModel {
-    /// 알 수 없는 값·문자열이 아닌 값은 `auto` — 오타 하나로 config.yaml 전체가 손상 판정되지 않게.
+    /// 알 수 없는 값·문자열이 아닌 값은 `auto` — 오타 하나로 config.json 전체가 손상 판정되지 않게.
     fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
-        let v = serde_yaml::Value::deserialize(d)?;
+        let v = serde_json::Value::deserialize(d)?;
         Ok(v.as_str().and_then(Self::parse).unwrap_or_default())
     }
 }
@@ -239,6 +249,7 @@ impl Punctuation {
     pub const ALL: [Punctuation; 3] = [Punctuation::Keep, Punctuation::StripEnd, Punctuation::StripAll];
 
     /// 설정 파일·CLI 표기 문자열
+    #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Keep => "keep",
@@ -248,6 +259,7 @@ impl Punctuation {
     }
 
     /// 표기 문자열 → 값 (대소문자 무시, `-` 도 받음). 알 수 없으면 `None`.
+    #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
         let s = s.trim().to_ascii_lowercase().replace('-', "_");
         Self::ALL.into_iter().find(|p| p.as_str() == s)
@@ -272,6 +284,7 @@ impl VoiceLanguage {
     pub const ALL: [VoiceLanguage; 3] = [VoiceLanguage::Ko, VoiceLanguage::En, VoiceLanguage::Auto];
 
     /// 설정 파일·CLI 표기 문자열
+    #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Auto => "auto",
@@ -281,12 +294,14 @@ impl VoiceLanguage {
     }
 
     /// 표기 문자열 → 값 (대소문자 무시). 알 수 없으면 `None`.
+    #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
         let s = s.trim().to_ascii_lowercase();
         Self::ALL.into_iter().find(|l| l.as_str() == s)
     }
 
     /// 엔진에 넘길 언어 코드. `Auto` 는 `None`(모델이 판별).
+    #[must_use]
     pub fn code(&self) -> Option<&'static str> {
         match self {
             Self::Auto => None,
@@ -310,15 +325,16 @@ pub struct VoiceModelOptions {
 
 impl VoiceModelOptions {
     /// 기본값과 같은가(설정 파일에서 이 묶음을 뺄 때 쓴다).
+    #[must_use]
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }
 }
 
 /// `true`/`false` 와 CLI 표기 `on`/`off`(대소문자 무시)를 받는다. 그 밖의 값(오타 등)은 `None` — 오타 하나로
-/// config.yaml 전체가 손상 판정되지 않게.
+/// config.json 전체가 손상 판정되지 않게.
 fn lenient_opt_bool<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<bool>, D::Error> {
-    let v = serde_yaml::Value::deserialize(d)?;
+    let v = serde_json::Value::deserialize(d)?;
     Ok(v.as_bool().or_else(|| v.as_str().and_then(parse_on_off)))
 }
 

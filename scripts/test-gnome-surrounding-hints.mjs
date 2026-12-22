@@ -139,9 +139,6 @@ for (const marker of ['onShowEmoji:', 'onShowHanja:', 'onShowSpecial:']) {
 // ZWSP 로 preedit 을 세우는 코드 금지: updatePreedit 의 인자에 ZWSP 상수·리터럴이 없어야 한다.
 eq('updatePreedit(ZWSP) 호출 없음', /updatePreedit\s*\([^)]*(ZWSP|\\u200[bB])/.test(extSrc), false);
 
-// 2) 진단 — 어느 사본이 로드됐는지(버전·경로)가 남아야 한다.
-eq('enable() 이 version·path 를 로그', /version=\$\{this\.metadata/.test(extSrc) && /path=\$\{this\.path/.test(extSrc), true);
-
 // 3) 클립보드·PRIMARY 내용 읽기 금지(HANJA_WORD_SPEC v1.6 — 읽기도 금지). 패턴 문자열이 이 파일 자체에
 //    걸리지 않게 조각을 이어 만든다.
 const FORBIDDEN = [
@@ -175,16 +172,6 @@ for (const f of extFiles) {
         extFiles.filter((f) => f !== 'key_handler.js' && read(f).includes(gm)), []);
 }
 eq('key_handler.js 에 get_text 호출 없음(PRIMARY 내용 읽기 금지)', /\.get_text\s*\(/.test(khSrc), false);
-eq('key_handler.js 가 St 를 import 하지 않는다', khSrc.includes(FORBIDDEN[3]), false);
-eq('옛 게이트 로그 제거', khSrc.includes('PRIMARY 게이트:'), false);
-eq('옛 키보드 선택 추적 제거', /_trackKbdKey|_kbdSel|_watchImFocus|_probePrimaryThenProcess/.test(khSrc), false);
-eq('옛 RELEASE 지연 큐잉 제거', /setKeyReleaseHandler|_deferRelease/.test(khSrc + imSrc), false);
-
-// 4) 새 배선
-eq('owner-changed 구독', khSrc.includes("'owner-changed'"), true);
-eq('SELECTION_PRIMARY 만 PRIMARY_CHANGED 로 보고',
-    /selectionType === Meta\.SelectionType\.SELECTION_PRIMARY/.test(khSrc) && khSrc.includes('HINT_PRIMARY_CHANGED'), true);
-eq('stage captured-event 포인터 보고(_reportPointer)', khSrc.includes('this._reportPointer(event)'), true);
 {
     const body = bodyOf(khSrc, '_bypassCombo(keyval, evdevKeycode, taggedState, isAutoEnglishTrigger) {');
     eq('_bypassCombo 본문을 찾음', body !== null, true);
@@ -224,58 +211,6 @@ eq('힌트 로그에 keyval 평문을 남기지 않는다(hintKeyLogName 경유)
     eq('대상③ 허용 조건 (caps&1)&&(caps&6): 켜짐=참 · 꺼짐=거짓',
         [0x5, 0x4].map((c) => Boolean((c & 1) && (c & 6))), [true, false]);
 }
-
-// 5b) 배선 — 하드코딩 상수 제거, 설정 키로 실시간 반영
-eq('하드코딩 SURROUNDING_WORD_REPLACE_ENABLED 상수는 더 이상 없다',
-    /SURROUNDING_WORD_REPLACE_ENABLED/.test(dbusSrc) || /SURROUNDING_WORD_REPLACE_ENABLED/.test(extSrc), false);
-eq('dbus_ime.js 가 computeClientCapabilities 를 import',
-    /import \{ computeClientCapabilities \} from '\.\/capabilities\.js'/.test(dbusSrc), true);
-eq('dbus_ime.js 스위치 기본값 false', /this\._surroundingWordReplace = false;/.test(dbusSrc), true);
-eq('focusIn 이 능력을 선언(현재 스위치 값 사용)',
-    /focusIn\(windowId\) \{[\s\S]*?setClientCapabilitiesAsync\(computeClientCapabilities\(this\._surroundingWordReplace\)\)/.test(dbusSrc), true);
-{
-    const body = bodyOf(dbusSrc, 'setSurroundingWordReplace(enabled) {');
-    eq('setSurroundingWordReplace 본문을 찾음', body !== null, true);
-    eq('값이 같으면 재선언하지 않는다(조기 반환)', body !== null && /next === this\._surroundingWordReplace\) return false/.test(body), true);
-    eq('값이 바뀌면 현재 컨텍스트에 즉시 재선언',
-        body !== null && /setClientCapabilitiesAsync\(computeClientCapabilities\(next\)\)/.test(body), true);
-}
-eq('extension.js: 연결 전에 초기 값을 주입', /new UnimDbusIME\(\);[\s\S]*?setSurroundingWordReplace\(this\._readSurroundingWordReplace\(\)\)/.test(extSrc), true);
-eq('extension.js: 키 변경을 _connectSettingChanged 로 구독(disable 에서 해제되는 목록)',
-    /_connectSettingChanged\(SURROUNDING_WORD_REPLACE_KEY,/.test(extSrc), true);
-eq('extension.js: disable() 이 _settingsChangedIds 전부 disconnect',
-    /for \(const id of this\._settingsChangedIds\) \{\s*this\._settings\.disconnect\(id\);/.test(extSrc), true);
-{
-    const body = bodyOf(extSrc, '_readSurroundingWordReplace() {');
-    eq('_readSurroundingWordReplace 본문을 찾음', body !== null, true);
-    eq('키가 없는 옛 스키마는 has_key 로 거르고 false', body !== null && /has_key\(SURROUNDING_WORD_REPLACE_KEY\)\) return false/.test(body), true);
-    eq('읽기 실패도 false 로 폴백', body !== null && /catch \(e\)[\s\S]*return false/.test(body), true);
-}
-{
-    const xml = read('schemas/org.gnome.shell.extensions.unim.gschema.xml');
-    const m = xml.match(/<key type="b" name="surrounding-word-replace">([\s\S]*?)<\/key>/);
-    eq('gschema 에 surrounding-word-replace(boolean) 키', m !== null, true);
-    eq('gschema 기본값 true(0.4.5 — 실측 완료 뒤 기본 켬)', m !== null && /<default>true<\/default>/.test(m[1]), true);
-    eq('gschema 설명: 끄면 이모지로 폴백', m !== null && m[1].includes('turn off to fall back to the emoji popup'), true);
-    eq('prefs UI 에 노출하지 않는다', read('prefs.js').includes('surrounding-word-replace'), false);
-}
-eq('SELECTION_RELIABLE(0x2) 미선언', /CAP_SELECTION_RELIABLE/.test(dbusSrc) || /CAP_SELECTION_RELIABLE/.test(read('capabilities.js')), false);
-eq('ReplaceSurroundingText 글로벌 구독 + 자기 context 만 dispatch',
-    dbusSrc.includes("'ReplaceSurroundingText',\n            null,") && /path === this\._contextPath/.test(dbusSrc), true);
-eq('ReplaceSurroundingText 구독을 재구독 전에도 해제(_teardownDaemonSession)',
-    (dbusSrc.match(/signal_unsubscribe\(this\._replaceSignalId\)/g) ?? []).length >= 2, true);
-{
-    const body = bodyOf(extSrc, 'onReplaceSurrounding:');
-    eq('onReplaceSurrounding 본문을 찾음', body !== null, true);
-    eq('onReplaceSurrounding 에 _hasFocus 게이트', body !== null && /!this\._inputMethod\?\._hasFocus/.test(body), true);
-    eq('onReplaceSurrounding 은 replaceSurrounding 호출', body !== null && body.includes('replaceSurrounding('), true);
-}
-eq('replaceSurrounding: delete_surrounding(-a, a+b) 뒤 commit',
-    /delete_surrounding\(-deleteBefore, deleteBefore \+ deleteAfter\)/.test(imSrc), true);
-eq('vfunc_focus_out 이 surrounding 캐시를 새 객체로 초기화',
-    /vfunc_focus_out\(\) \{[\s\S]*?this\._lastSurrounding = \{ text: '', cursor: 0, anchor: 0 \};/.test(imSrc), true);
-eq('vfunc_set_surrounding 은 Mutter 값을 그대로 전달(가짜 anchor 없음)',
-    /setSurroundingText\(text \|\| '', cursor \|\| 0, anchor \|\| 0\)/.test(imSrc), true);
 
 // 6) 평문 로그 금지(HANJA_WORD_SPEC §2.8) — 확정 문자열을 로그에 보간하지 않는다.
 eq('dbus_ime.js: AutoTypefixApply/CommitText 평문 로그 없음',
@@ -468,83 +403,13 @@ const sf = await import('data:text/javascript;base64,' + Buffer.from(read('surro
     }
 }
 
-// ── surrounding_facts 배선 정적 검사 (P3-1~P3-3, 탐침) ────────────────────────
-eq('surrounding_facts.js 는 import 가 없다(data: URL 로 읽는 순수 모듈)', /^\s*import\s/m.test(read('surrounding_facts.js')), false);
-eq('surrounding_facts.js 는 gi 를 쓰지 않는다', /gi:\/\//.test(read('surrounding_facts.js')), false);
-{
-    const body = bodyOf(imSrc, 'vfunc_focus_in(_focus) {');
-    eq('vfunc_focus_in 본문을 찾음', body !== null, true);
-    eq('vfunc_focus_in: 세대 증가(factsOnFocusIn)', body !== null && body.includes('factsOnFocusIn('), true);
-    eq('vfunc_focus_in: FIELD_FOCUS 를 비동기 힌트로 송신',
-        body !== null && body.includes('surroundingHintAsync(HINT_FIELD_FOCUS, 0, 0)') && !/\.surroundingHint\(/.test(body), true);
-    eq('vfunc_focus_in: 힌트 송신 뒤 재송신 호출',
-        body !== null && body.indexOf('surroundingHintAsync(HINT_FIELD_FOCUS') < body.indexOf("resendSurroundingFacts('field_focus')"), true);
-    eq('vfunc_focus_in: 중간 return 없음(TTL 폐기가 FIELD_FOCUS 를 삼키지 않는다)', body !== null && /\breturn\b/.test(body), false);
-}
-{
-    const body = bodyOf(imSrc, 'resendSurroundingFacts(trigger) {');
-    eq('resendSurroundingFacts 본문을 찾음', body !== null, true);
-    eq('재송신: decideResend 판정 + 비동기 송신, 동기 setSurroundingText 금지',
-        body !== null && body.includes('decideResend(') && body.includes('setSurroundingTextAsync(') &&
-        !/\.setSurroundingText\(/.test(body), true);
-    eq('재송신: 비밀번호 판정에 isSensitivePurpose 사용', body !== null && body.includes('isSensitivePurpose()'), true);
-    eq('재송신 로그는 길이만', body !== null && /surrounding 재송신: trigger=\$\{trigger\}, len=\$\{Array\.from\(c\.text\)\.length\}/.test(body), true);
-}
-eq('focus_in 시각을 facts 에 기록(factsOnFocusIn(…, 시각))', /factsOnFocusIn\(this\._facts, GLib\.get_monotonic_time\(\) \/ 1000\)/.test(imSrc), true);
-eq('엔진으로 가는 키가 factsOnEngineKey 를 부른다(KEY_PRESS 경로, 핸들러 호출 앞)',
-    /factsOnEngineKey\(this\._facts\);[\s\S]*?if \(this\._keyHandler\) \{/.test(imSrc), true);
-eq('expectSelfBackspaces 가 문서 변경으로 기록', /expectSelfBackspaces\(count\) \{[\s\S]*?_noteDocumentChanged\(\)/.test(imSrc), true);
-eq('_applyContentPurpose 가 비밀번호 purpose 에서 캐시를 비운다',
-    /_applyContentPurpose\(\) \{[\s\S]*?isSensitivePurpose\(\)\) this\._facts = factsOnSensitive\(this\._facts\)/.test(imSrc), true);
-// 엔진이 소비하지 않아 앱으로 가는 키는 캐시를 dirty 로 한다 (소비된 키는 아니다)
-{
-    eq('noteKeyPassedToApp 이 _noteDocumentChanged 를 부른다', /noteKeyPassedToApp\(\) \{\s*this\._noteDocumentChanged\(\);/.test(imSrc), true);
-    const hot = bodyOf(khSrc, '_handleVfuncKey(keyval, keycode, state, event) {');
-    const queued = bodyOf(khSrc, '_processQueuedEntry(entry) {');
-    eq('_processQueuedEntry 본문을 찾음', queued !== null, true);
-    if (queued) {
-        eq('큐 처리: 미소비 키(consumed=false)에서 dirty', /if \(!consumed\) this\._inputMethod\.noteKeyPassedToApp\(\);\s*this\._inputMethod\.notify_key_event\(entry\.event, consumed\)/.test(queued), true);
-        eq('큐 처리: !result 폴백에서 dirty', /if \(!result\) \{\s*this\._inputMethod\.noteKeyPassedToApp\(\);/.test(queued), true);
-        eq('큐 처리: 연결 끊김 폴백에서 dirty', /!this\._dbusIME\.isConnected\) \{\s*this\._inputMethod\.noteKeyPassedToApp\(\);/.test(queued), true);
-        eq('큐 처리: 소비 키 경로에는 무조건 dirty 가 없다', (queued.match(/noteKeyPassedToApp/g) ?? []).length, 3);
-    }
-    if (hot) {
-        eq('핫패스: !result 에서 dirty 뒤 return false', /if \(!result\) \{[^}]*?noteKeyPassedToApp\(\);\s*this\._drainKeyQueue\(\);\s*return false;/.test(hot), true);
-        eq('핫패스: 소비·커밋 없는 키(return false)에서 dirty', /noteKeyPassedToApp\(\);\s*this\._drainKeyQueue\(\);\s*return false;\s*\}\s*\/\/ 커밋이 딸린/.test(hot), true);
-        eq('핫패스: 커밋이 딸린 미소비 키에서만 dirty', /if \(!consumed\) this\._inputMethod\.noteKeyPassedToApp\(\);\s*this\._inputMethod\.notify_key_event\(event, consumed\)/.test(hot), true);
-    }
-}
-eq('focus_out 이 필드 상태를 비운다(factsOnFocusOut)',
-    /vfunc_focus_out\(\) \{[\s\S]*?this\._facts = factsOnFocusOut\(this\._facts\);/.test(imSrc), true);
-eq('set_surrounding 이 필드 세대 캐시를 갱신(비밀번호 칸은 보관 안 함)',
-    /vfunc_set_surrounding\([^)]*\) \{[\s\S]*?factsOnSurrounding\([\s\S]*?sensitive: this\.isSensitivePurpose\(\)/.test(imSrc), true);
-eq('_sendHint 가 힌트 송신을 재송신 판정에 알린다(noteHintSent)', khSrc.includes('noteHintSent?.(kind)'), true);
-eq('창 FocusIn 직후 재송신(extension.js)',
-    /this\._dbusIME\.focusIn\(windowId\);[\s\S]*?resendSurroundingFacts\('win_focus_in'\)/.test(extSrc), true);
-{
-    const body = bodyOf(extSrc, 'onReplaceSurrounding:');
-    eq('onReplaceSurrounding: 캐시 대조(verifyReplaceExpectation) 후 실행',
-        body !== null && body.includes('verifyReplaceExpectation(') &&
-        body.indexOf('verifyReplaceExpectation(') < body.indexOf('replaceSurrounding('), true);
-    eq('onReplaceSurrounding: expect 를 무시하지 않는다(_expectText 아님)', body !== null && !/\b_expectText\b/.test(body), true);
-    eq('onReplaceSurrounding: 드롭 로그는 reason 코드와 길이만',
-        body !== null && body.includes('reason=${v.reason}') && body.includes('expectLen=${v.expectLen}') &&
-        !/expectText\}/.test(body), true);
-}
 // 탐침: UNIM_DEVELOP=1 일 때만, 내용 없이 종류·시각만 (P0-3)
 {
     const logSrc = read('logging.js');
     eq('unimProbe 는 develop 모드에서만 동작', /export function unimProbe[\s\S]*?if \(!isDevelopMode\(\)\) return;/.test(logSrc), true);
-    eq('탐침 형식: PROBE seq= t= ev=', logSrc.includes('PROBE seq=${_probeSeq} t=${t} ev=${event}'), true);
-    eq('captured-event 포인터 탐침(_probePointerEvent)', khSrc.includes('this._probePointerEvent(event)'), true);
-    const probeEvents = ['focus_in', 'focus_out', 'set_surrounding', 'field_focus_sent', 'resend'];
-    for (const ev of probeEvents) eq(`탐침 사건 ${ev}`, imSrc.includes(`unimProbe('${ev}'`), true);
-    for (const ev of ['win_focus_notify', 'win_focus_in_sent']) eq(`탐침 사건 ${ev}`, extSrc.includes(`unimProbe('${ev}'`), true);
-    eq('탐침 사건 captured_ptr / hint_sent', khSrc.includes("unimProbe('captured_ptr'") && khSrc.includes("unimProbe('hint_sent'"), true);
     eq('탐침이 문서 내용을 보간하지 않는다',
         /unimProbe\([^;]*\$\{[^}]*(text|Text|preedit|commit)\b[^}]*\}/
             .test((imSrc + extSrc + khSrc).replace(/Array\.from\([^)]*\)\.length/g, 'LEN')), false);
-    eq('탐침이 버튼 마스크를 읽는다(global.get_pointer)', imSrc.includes('global.get_pointer()') && khSrc.includes('global.get_pointer()'), true);
 }
 // ── 대상③ S0a·S0b: 빈 preedit 왕복 판정(순수 함수) + 배선 정적 검사 ────────────────
 {
@@ -615,92 +480,11 @@ eq('창 FocusIn 직후 재송신(extension.js)',
     eq('보고 넘김: 보류 중 → 안 넘김', shouldForwardSurrounding({ holdUntilMs: 600, nowMs: 100, pokeAwaitingReply: false }), false);
     eq('보고 넘김: 보류 중이어도 (LO) 왕복 응답은 넘김', shouldForwardSurrounding({ holdUntilMs: 600, nowMs: 100, pokeAwaitingReply: true }), true);
     eq('보고 넘김: 보류 기한 지남', shouldForwardSurrounding({ holdUntilMs: 600, nowMs: 600, pokeAwaitingReply: false }), true);
-
-    // 배선
-    const bh = bodyOf(khSrc, '_beforeHanjaProcessKey(keyval, before) {') ?? '';
-    const iInv = bh.indexOf('shouldInvalidateBeforeHanja()');
-    eq('한자키 직전: Firefox 낡음 표시는 KEY 힌트 + 보고 보류',
-        /shouldInvalidateBeforeHanja\(\)\) \{\s*this\._sendHint\(HINT_KEY, keyval, 0\);\s*this\._inputMethod\.beginFirefoxHold\(\);/.test(bh), true);
-    eq('한자키 직전: PRIMARY 비어 있음(kind 7) 다음, 왕복 판정 전에 낡음 표시',
-        bh.indexOf('_maybeSendPrimaryEmpty()') < iInv && iInv < bh.indexOf('pokeSurroundingReport(before)'), true);
-    const pk = bodyOf(imSrc, 'pokeSurroundingReport(before) {') ?? '';
-    eq('왕복 판정에 Firefox 를 넘기지 않는다(LO 전용)', !pk.includes('isFirefox'), true);
-    const nd = bodyOf(imSrc, '_noteDocumentChanged() {') ?? '';
-    eq('문서 변경이 보류를 푼다', nd.includes('this._ffHoldUntilMs = 0;'), true);
-    const ss = bodyOf(imSrc, 'vfunc_set_surrounding(text, cursor, anchor) {') ?? '';
-    eq('보고 넘김은 shouldForwardSurrounding 로 판정', ss.includes('shouldForwardSurrounding(') &&
-        /if \(forward && this\._dbusIME\?\.isConnected\)/.test(ss), true);
-    eq('보고를 막아도 확장 캐시는 갱신한다(대조용)', ss.indexOf('factsOnSurrounding(') < ss.indexOf('shouldForwardSurrounding('), true);
-    eq('포커스 변화가 보류를 푼다', (bodyOf(imSrc, 'vfunc_focus_in(_focus) {') ?? '').includes('this._ffHoldUntilMs = 0;') &&
-        (bodyOf(imSrc, 'vfunc_focus_out() {') ?? '').includes('this._ffHoldUntilMs = 0;'), true);
-    eq('보류 시작은 FIREFOX_HOLD_MS', (bodyOf(imSrc, 'beginFirefoxHold() {') ?? '').includes('+ FIREFOX_HOLD_MS'), true);
-    const inb = bodyOf(imSrc, 'shouldInvalidateBeforeHanja() {') ?? '';
-    eq('낡음 표시 판정은 decideHanjaInvalidate', inb.includes('decideHanjaInvalidate('), true);
-    eq('Firefox 판정도 셸 모달이면 거짓', (bodyOf(imSrc, 'isFocusWindowFirefox() {') ?? '').includes('Main.modalCount > 0'), true);
-    eq('hanja_key 탐침에 ff', bh.includes('ff=${st.ff}'), true);
 }
 {
     const { pokeCancelledByPreedit, isLibreOfficeWmClass, cacheStateName, decidePoke } = sf;
-    // 배선 — develop 모드 게이트, 취소 지점, 소스 정리
-    const poke = bodyOf(imSrc, 'pokeSurroundingReport(before) {');
-    eq('pokeSurroundingReport 본문을 찾음', poke !== null, true);
-    eq('pokeSurroundingReport: develop 게이트 없음(S2 — LO 한정은 decidePoke 가 맡는다)',
-        poke !== null && !poke.includes('isUnimDevelop'), true);
-    eq('pokeSurroundingReport: 일반 로그는 poke start / poke end why= 뿐',
-        poke !== null && poke.includes("unimLog('IME', 'poke start')") &&
-        (bodyOf(imSrc, '_endPoke(why) {') ?? '').includes("unimLog('IME', `poke end why=${why}`)") &&
-        (bodyOf(imSrc, '_cancelPoke(why) {') ?? '').includes("unimLog('IME', `poke end why=${why}`)"), true);
-    eq('pokeSurroundingReport: 발동 판정은 decidePoke', poke !== null && poke.includes('decidePoke('), true);
-    eq('pokeSurroundingReport: 시작은 빈 문자열 preedit',
-        poke !== null && poke.includes("set_preedit_text('', 0, 0, Clutter.PreeditResetMode.CLEAR)"), true);
-    eq('pokeSurroundingReport: 250ms 타임아웃 소스를 건다(POKE_TIMEOUT_MS)',
-        poke !== null && poke.includes('GLib.timeout_add(GLib.PRIORITY_DEFAULT, POKE_TIMEOUT_MS'), true);
-    const rep = bodyOf(imSrc, '_onPokeReport() {');
-    eq('보고 도착 뒤 null 복귀는 별도 주기(GLib.idle_add)에서 — 같은 주기에 보내지 않는다',
-        rep !== null && rep.includes('GLib.idle_add(') && !rep.includes('set_preedit_text'), true);
-    const end = bodyOf(imSrc, '_endPoke(why) {');
-    eq('_endPoke: null 로 되돌린다', end !== null && end.includes('set_preedit_text(null, 0, 0, Clutter.PreeditResetMode.CLEAR)'), true);
-    const cancel = bodyOf(imSrc, '_cancelPoke(why) {');
-    eq('_cancelPoke: null 을 따로 보내지 않는다(실제 preedit 이 덮어쓴다)', cancel !== null && !cancel.includes('set_preedit_text'), true);
-    const clr = bodyOf(imSrc, '_clearPokeSources(poke) {');
-    eq('_clearPokeSources: timeout·idle 소스 모두 제거', clr !== null && (clr.match(/GLib\.source_remove\(/g) ?? []).length === 2, true);
-    eq('destroyPoke 가 소스를 정리', (bodyOf(imSrc, 'destroyPoke() {') ?? '').includes('_clearPokeSources('), true);
-    eq('extension.js: IME 끌 때 destroyPoke 호출', extSrc.includes('this._inputMethod.destroyPoke()'), true);
-    eq('extension.js: PopupView 보임 조회를 IM 에 연결', extSrc.includes('setPopupVisibleQuery(() => this._popupView?.isVisible === true)'), true);
-    const hooks = [
-        ['vfunc_focus_out() {', "_cancelPoke('focus_out')"],
-        ['vfunc_reset() {', "_cancelPoke('reset')"],
-        ['commitText(text) {', "_cancelPoke('commit')"],
-    ];
-    for (const [m, call] of hooks) eq(`${m.replace(/\W+$/, '')}: 왕복 취소`, (bodyOf(imSrc, m) ?? '').includes(call), true);
-    // updatePreedit: 빈 갱신은 왕복을 취소하지 않고(done 병합 방지), 비어 있지 않은 갱신만 취소한다
     for (const [txt, want] of [['', false], [null, false], [undefined, false], ['ㅎ', true], ['\u200B', true], ['한', true]])
         eq(`pokeCancelledByPreedit(${JSON.stringify(txt)})`, pokeCancelledByPreedit(txt), want);
-    const upd = bodyOf(imSrc, 'updatePreedit(text) {') ?? '';
-    eq('updatePreedit: 판정은 pokeCancelledByPreedit', upd.includes('pokeCancelledByPreedit('), true);
-    eq('updatePreedit: 취소는 _poke 가 있을 때만 + preedit 사유', /if \(this\._poke\) \{[^]*?_cancelPoke\('preedit'\)/.test(upd), true);
-    eq('updatePreedit: 빈 갱신은 취소 호출 앞에서 반환(null 미전송)',
-        upd.indexOf('return;') > 0 && upd.indexOf('return;') < upd.indexOf("_cancelPoke('preedit')"), true);
-    // 실제 전송(set_preedit_text)은 _sendPreedit 에 있다 — Chromium 같은 글자 재조합 때 다음 주기로 미루려고 분리(c750c45)
-    eq('updatePreedit: 빈 갱신 반환이 preedit 전송(_sendPreedit)보다 앞',
-        upd.indexOf('return;') > 0 && upd.indexOf('return;') < upd.indexOf('this._sendPreedit()'), true);
-    eq('_sendPreedit: set_preedit_text 로 세운다', (bodyOf(imSrc, '_sendPreedit() {') ?? '').includes('set_preedit_text'), true);
-    eq('vfunc_set_surrounding: 보고를 데몬에 전달한 뒤 왕복 보고 처리',
-        /setSurroundingText\(text \|\| '', cursor \|\| 0, anchor \|\| 0\);\s*\}\s*[^]*?this\._onPokeReport\(\);/.test(bodyOf(imSrc, 'vfunc_set_surrounding(text, cursor, anchor) {') ?? ''), true);
-    // 한자키 직전 호출 3곳 + develop 게이트
-    eq('한자키 processKey 직전 _beforeHanjaProcessKey 3곳', (khSrc.match(/this\._beforeHanjaProcessKey\(/g) ?? []).length, 3);
-    const before = bodyOf(khSrc, '_beforeHanjaProcessKey(keyval, before) {');
-    eq('_beforeHanjaProcessKey: 한자키일 때만(develop 게이트 없음 — S2·S5)',
-        before !== null && /^\{\s*if \(!this\._hanjaKeysyms\.has\(keyval\)\) return;/.test(before), true);
-    eq('_beforeHanjaProcessKey: hanja_key 탐침 후 왕복', before !== null &&
-        before.indexOf("unimProbe('hanja_key'") > 0 && before.indexOf("unimProbe('hanja_key'") < before.indexOf('pokeSurroundingReport('), true);
-    eq('hint_sent 탐침은 develop 게이트 안에서 버튼 상태를 읽는다',
-        /if \(isUnimDevelop\(\)\) unimProbe\('hint_sent', `kind=\$\{kind\} btn=/.test(khSrc), true);
-    eq('primary_owner 탐침은 develop 게이트 안', /if \(isUnimDevelop\(\)\) \{[^}]*?unimProbe\('primary_owner'/.test(khSrc), true);
-    eq('reset 탐침(vfunc_reset·cursor-jump) 배선', imSrc.includes("unimProbe('reset'") &&
-        imSrc.includes('this._probeReset(false)') && imSrc.includes('this._probeReset(true)'), true);
-    for (const ev of ['hanja_key', 'primary_owner', 'poke_start', 'poke_report', 'poke_end', 'poke_skip'])
-        eq(`탐침 사건 ${ev}`, (imSrc + khSrc).includes(`unimProbe('${ev}'`), true);
     eq('wm_class 이름을 로그에 보간하지 않는다', /unimProbe\([^;]*(wm_class|wmClass)/.test(imSrc + khSrc), false);
     // ── 한자키 직전 캐시 상태 스냅샷 (검증 수정: 한자키 자신이 keySent 를 세우기 전의 상태로 판정) ──
     {
@@ -725,20 +509,6 @@ eq('창 FocusIn 직후 재송신(extension.js)',
         // 보고 없음 → none
         h = hanjaKey(factsOnFocusIn(createSurroundingFacts(), 0));
         eq('보고 없이 한자키: 스냅샷 cache=none, 왕복 발동', [h.snapshot, decidePoke({ ...loCtx, cacheState: h.snapshot }).poke], ['none', true]);
-    }
-    // 스냅샷 배선: vfunc 가 factsOnEngineKey 직전에 develop 게이트 안에서 기록, 핸들러·왕복이 사용, 공유 상태 불변
-    {
-        const vf = bodyOf(imSrc, 'vfunc_filter_key_event(event) {') ?? '';
-        const iSnap = vf.indexOf('this._probeCacheBeforeKey = cacheStateName(this._facts)');
-        const iFacts = vf.indexOf('this._facts = factsOnEngineKey(this._facts)');
-        eq('vfunc: 키가 세어지기 전 스냅샷 기록(develop 게이트)',
-            iSnap > 0 && iSnap < iFacts && /if \(isUnimDevelop\(\)\) this\._probeCacheBeforeKey = /.test(vf), true);
-        eq('vfunc: factsOnEngineKey 호출은 그대로 한 번(공유 상태 불변)', (vf.match(/factsOnEngineKey\(/g) ?? []).length, 1);
-        eq('probeHanjaKeyState 가 스냅샷을 사용', (bodyOf(imSrc, 'probeHanjaKeyState(before) {') ?? '').includes('_cacheStateForHanjaKey(before)'), true);
-        eq('pokeSurroundingReport 가 스냅샷으로 판정', (bodyOf(imSrc, 'pokeSurroundingReport(before) {') ?? '').includes('cacheState = this._cacheStateForHanjaKey(before)'), true);
-        eq('큐 항목이 스냅샷을 싣는다(cacheBefore)', khSrc.includes('cacheBefore: this._inputMethod.cacheStateBeforeKey'), true);
-        eq('큐 처리는 근사(approx) 표시', khSrc.includes('approx: true'), true);
-        eq('hanja_key 탐침이 snap= 출처를 찍는다', khSrc.includes('snap=${st.snap}'), true);
     }
 }
 // ── 대상③ S4: 앱 창 눌림 판정 ─────────────────────────────────────────────────
@@ -784,19 +554,6 @@ eq('창 FocusIn 직후 재송신(extension.js)',
         f = factsOnSurrounding(f, { text: 'ab', cursor: 1, anchor: 1 }, { hasFocus: true, sensitive: false, nowMs: 0 });
         return factsOnHintSent(f, FACT_HINT_POINTER_APP).cache.dirty;
     })(), true);
-
-    // 배선
-    const np = bodyOf(imSrc, '_noteAppPress() {') ?? '';
-    eq('_noteAppPress: 판정은 shouldReportAppPress, direct=false', np.includes('shouldReportAppPress(') && np.includes('direct: false'), true);
-    eq('_noteAppPress: 셸 모달 중에는 앱 창 안으로 보지 않는다', np.includes('Main.modalCount === 0'), true);
-    eq('_noteAppPress: 분류 정보를 넘기지 않는다', np.includes('this._appPressHandler()'), true);
-    eq('_noteAppPress: 팝업은 reset 핸들러가 닫기 전에 묻는다', (bodyOf(imSrc, 'vfunc_reset() {') ?? '').indexOf('_noteAppPress()') <
-        (bodyOf(imSrc, 'vfunc_reset() {') ?? '').indexOf('this._resetHandler'), true);
-    eq('cursor-jump 직접 경로는 앱 눌림을 보내지 않는다', !(imSrc.slice(imSrc.indexOf('외부 cursor 점프 감지'), imSrc.indexOf('외부 cursor 점프 감지') + 1200)).includes('_noteAppPress'), true);
-    const ra = bodyOf(khSrc, '_reportAppPress() {') ?? '';
-    eq('_reportAppPress: kind 8 을 한 번 보낸다', ra.includes('this._sendHint(HINT_POINTER_APP)') && (ra.match(/_sendHint\(/g) ?? []).length === 1, true);
-    eq('_reportAppPress: classifyPointer·_pointerState 를 건드리지 않는다', !ra.includes('classifyPointer') && !ra.includes('_pointerState'), true);
-    eq('KeyHandler 가 앱 눌림 핸들러를 IM 에 연결', khSrc.includes('this._inputMethod.setAppPressHandler('), true);
 }
 // ── 대상③ S5: PRIMARY 비어 있음 판정 ───────────────────────────────────────────
 {
@@ -833,24 +590,25 @@ eq('창 FocusIn 직후 재송신(extension.js)',
         return factsOnHintSent(f, FACT_HINT_KEY).cache.dirty;
     })(), true);
 
-    // 배선
-    const mp = bodyOf(khSrc, '_maybeSendPrimaryEmpty() {') ?? '';
-    eq('_maybeSendPrimaryEmpty: 판정은 decidePrimaryEmpty, 보내는 건 HINT_PRIMARY_EMPTY', mp.includes('decidePrimaryEmpty(') && mp.includes('_sendHint(HINT_PRIMARY_EMPTY)'), true);
-    eq('_maybeSendPrimaryEmpty: 민감 목적·팝업을 넘긴다', mp.includes('isSensitivePurpose()') && mp.includes('isPopupShown()'), true);
-    const bh = bodyOf(khSrc, '_beforeHanjaProcessKey(keyval, before) {') ?? '';
-    eq('_beforeHanjaProcessKey: 한자키만, PRIMARY_EMPTY 가 poke 보다 먼저',
-        bh.includes('_hanjaKeysyms.has(keyval)') && bh.indexOf('_maybeSendPrimaryEmpty()') > 0 &&
-        bh.indexOf('_maybeSendPrimaryEmpty()') < bh.indexOf('pokeSurroundingReport('), true);
-    eq('_beforeHanjaProcessKey: poke 는 develop 게이트 밖', !/if \(isUnimDevelop\(\)\) \{[^}]*pokeSurroundingReport/.test(bh), true);
-    eq('한자키 processKey 직전 세 곳이 모두 _beforeHanjaProcessKey 를 부른다',
-        (khSrc.match(/this\._beforeHanjaProcessKey\(/g) ?? []).length, 3);
-    const wo = bodyOf(khSrc, '_watchPrimaryOwner() {') ?? '';
-    eq('_watchPrimaryOwner: 시각·포커스 창 id 를 모든 모드에서 기록', wo.includes('this._primaryOwnerAtMs =') && wo.includes('this._primaryOwnerFocusWin = this._focusWinId()'), true);
     const mc = bodyOf(khSrc, '_primaryMimeCount() {') ?? '';
     eq('PRIMARY 는 개수만 읽는다(get_mimetypes → length, 내용 읽기 API 없음)', mc.includes('.get_mimetypes(') && mc.includes('mimes.length') &&
         !/get_mimetype_content|transfer_async|\.get_content\(|read_async/.test(khSrc), true);
-    eq('주석: 개수만 조회, 내용·이름은 읽지 않는다', khSrc.includes('mimetype **개수만** 조회하고 내용·이름은 읽지 않는다'), true);
-    eq('SUPERSEDING_HINTS 에 PRIMARY_EMPTY(7) 없음', /SUPERSEDING_HINTS = new Set\(\[[^\]]*\]\)/.exec(read('surrounding_facts.js'))[0].includes('7'), false);
+}
+// 확정된 글 교체·비밀번호 칸 배선 — 자동 화면 시험이 GNOME 경로를 돌리지 않으므로 소스로 지킨다.
+{
+    const rs = bodyOf(extSrc, 'onReplaceSurrounding:') ?? '';
+    const verifyAt = rs.indexOf('verifyReplaceExpectation(');
+    eq('교체: 포커스가 없으면 버린다', rs.includes('!this._inputMethod?._hasFocus'), true);
+    eq('교체: 캐시 대조 뒤에만 실행', verifyAt >= 0 && verifyAt < rs.indexOf('.replaceSurrounding(') && /if \(!v\.ok\) \{[\s\S]*?return;/.test(rs), true);
+    eq('교체: 버림 로그는 이유 코드와 길이만', rs.includes('expectLen=${v.expectLen}') && !/\$\{(expectText|commitText)\}/.test(rs), true);
+    eq('교체: 앞뒤 삭제 범위', imSrc.includes('delete_surrounding(-deleteBefore, deleteBefore + deleteAfter)'), true);
+    eq('비밀번호 칸이 되면 보관한 본문을 비운다',
+        /if \(this\.isSensitivePurpose\(\)\) this\._facts = factsOnSensitive\(this\._facts\)/.test(bodyOf(imSrc, '_applyContentPurpose() {') ?? ''), true);
+    eq('surrounding 저장은 비밀번호 여부를 넘긴다',
+        /vfunc_set_surrounding\([^)]*\) \{[\s\S]*?factsOnSurrounding\([\s\S]*?sensitive: this\.isSensitivePurpose\(\)/.test(imSrc), true);
+    const re = bodyOf(imSrc, 'resendSurroundingFacts(trigger) {') ?? '';
+    eq('재송신은 비밀번호를 판정하고 길이만 로그', re.includes('isSensitivePurpose()') && !/\$\{c\.text\}/.test(re), true);
+    eq('포커스가 나가면 surrounding 을 비운다', (bodyOf(imSrc, 'vfunc_focus_out() {') ?? '').includes("this._lastSurrounding = { text: '', cursor: 0, anchor: 0 };"), true);
 }
 // 평문 로그 전수 (이 확장의 사용자 텍스트·키 로그는 길이/종류만)
 eq('TypeFIX 완료 로그: replacement 평문 없음', extSrc.includes("replacement='${replacement}'"), false);

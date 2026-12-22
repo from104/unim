@@ -191,7 +191,7 @@ li { margin: 0.35rem 0; }
 <body>
 <div class="wrap">
 <header class="topbar">
-  <span class="brand">UNIM Help <span class="ver">v0.5.1</span></span>
+  <span class="brand">UNIM Help <span class="ver">v0.5.2</span></span>
   <a class="langswitch" href="unim-help-ko.html">한국어</a>
 </header>
 
@@ -208,7 +208,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#user-guide--3-per-environment-setup">3. Per-environment setup</a></li>
 <li><a href="#user-guide--4-daily-use">4. Daily use</a></li>
 <li><a href="#user-guide--5-settings-gui-tour">5. Settings GUI Tour</a></li>
-<li><a href="#user-guide--511-keyboard-layout-tools-keymap-studio--typing-practice">5.11 Keyboard-layout tools (Keymap Studio / Typing Practice)</a></li>
+<li><a href="#user-guide--512-keyboard-layout-tools-keymap-studio--typing-practice">5.12 Keyboard-layout tools (Keymap Studio / Typing Practice)</a></li>
 <li><a href="#user-guide--6-key-cheat-sheet">6. Key cheat sheet</a></li>
 <li><a href="#user-guide--7-cli-usage-unim-cli">7. CLI usage (unim-cli)</a></li>
 <li><a href="#user-guide--8-config-files--backup">8. Config files / backup</a></li>
@@ -698,7 +698,7 @@ unim-cli dict hanja path                                   # file location
 <li>The same <code>hangul → hanja</code> pair can only be registered once. One hangul may have several hanja.</li>
 </ul>
 </li>
-<li><strong>File</strong>: <!-- @platform:linux --><code>~/.config/unim/hanja-userdict.yaml</code><!-- @endplatform --><!-- @platform:windows --><code>%APPDATA%\unim\hanja-userdict.yaml</code><!-- @endplatform --> — everything is stored only there, so <strong>back it up</strong> (§8). You may edit it by hand, but if it becomes unreadable the dictionary is switched off and neither the settings window nor the CLI will overwrite it. "Archive and start fresh" in the settings window (or <code>clear</code>) keeps the broken file as <code>.broken-&lt;date&gt;</code> and starts a new one.</li>
+<li><strong>File</strong>: <!-- @platform:linux --><code>~/.config/unim/hanja-userdict.json</code><!-- @endplatform --><!-- @platform:windows --><code>%APPDATA%\unim\hanja-userdict.json</code><!-- @endplatform --> — everything is stored only there, so <strong>back it up</strong> (§8). You may edit it by hand, but if it becomes unreadable the dictionary is switched off and neither the settings window nor the CLI will overwrite it. "Archive and start fresh" in the settings window (or <code>clear</code>) keeps the broken file as <code>.broken-&lt;date&gt;</code> and starts a new one.</li>
 </ul>
 <blockquote>
 <p>This dictionary is for <strong>hanja conversion</strong>. It is separate from the "Auto-correction Dictionary" used by typo correction (§5.7).</p>
@@ -735,7 +735,7 @@ unim-cli dict hanja path                                   # file location
 <li>The next time the same word triggers AutoTypeFix, the attempt is suppressed and the word is registered as <strong>Tentative</strong>.</li>
 <li>In the GUI's "Suppressed Words" page, select an entry and press <strong>Activate Permanently</strong> to promote Tentative → <strong>Confirmed</strong>. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to <strong>Inactive</strong>. An Inactive entry is removed 30 days after it was last triggered; the same typo is learned again if it comes back.</li>
 </ol>
-<p><strong>Storage</strong>: <code>~/.config/unim/typefix-blacklist.yaml</code>. The daemon hot-reloads on mtime change.</p>
+<p><strong>Storage</strong>: <code>~/.config/unim/typefix-blacklist.json</code>. The daemon hot-reloads on mtime change.</p>
 <blockquote>
 <p><strong>Auto-correction dictionary (reverse whitelist)</strong> — new in 0.2.0. Select text and use a shortcut to call the <code>RegisterUserDictFromSelection</code> DBus method, registering an English-side entry. Manage entries in the GUI's "Auto-correction Dictionary" page.</p>
 </blockquote>
@@ -896,7 +896,7 @@ unim-cli config set word-mode-apps "winword.exe,soffice"
 
 unim-cli config set hanja-output-format hangul-hanja
 </code></pre>
-<p>In the settings GUI, pick it from the <strong>Korean commit unit</strong> combo on the Input Behavior page. <code>word-mode-apps</code> is edited under "Word-mode apps" on the same page or via CLI/<code>config.yaml</code> (exact match, case-insensitive). Example Linux app ID: LibreOffice is <code>soffice</code> — app IDs can be checked in the log when Mode share is set to Per-app.</p>
+<p>In the settings GUI, pick it from the <strong>Korean commit unit</strong> combo on the Input Behavior page. <code>word-mode-apps</code> is edited under "Word-mode apps" on the same page or via CLI/<code>config.json</code> (exact match, case-insensitive). Example Linux app ID: LibreOffice is <code>soffice</code> — app IDs can be checked in the log when Mode share is set to Per-app.</p>
 <p><strong>When it doesn't apply (safety net)</strong></p>
 <ul>
 <li><strong>Terminals</strong> (ghostty, kitty, wezterm, alacritty, foot, gnome-terminal, konsole, xterm, etc.): preedit is fragile there, so it's always syllable-unit.</li>
@@ -908,8 +908,23 @@ unim-cli config set hanja-output-format hangul-hanja
 <p>In word-unit mode, AutoTypeFix's reverse correction (Korean→English) only replaces the composition — it never touches already-committed text. In all of the excluded cases above, UNIM automatically falls back to syllable-unit, so it's safe to leave word-unit turned on without worrying about data loss.</p>
 </blockquote>
 <hr />
+<h4 id="user-guide--47-text-snippets-abbreviations">4.7 Text snippets (abbreviations)</h4>
+<p>Register text you use often under a short abbreviation, then type the abbreviation followed by <code>..</code> to replace it with that text. For example, if <code>mail</code> holds your e-mail address, <code>mail..</code> becomes the address.</p>
+<div class="tablewrap"><table><thead><tr><th>Task</th><th>How</th></tr></thead><tbody>
+<tr><td>Add</td><td>Press <code>Ctrl+Shift+F8</code> to open the add window. Text you had selected goes into the abbreviation field. The Snippets page in the settings app works too</td></tr>
+<tr><td>Use</td><td><code>abbreviation..</code> — the abbreviation must follow a space, a line start or punctuation other than <code>_</code></td></tr>
+<tr><td>Undo</td><td><code>Shift+Backspace</code> right after the replacement. Once you type another key it can no longer be undone</td></tr>
+</tbody></table>
+</div>
+<ul>
+<li>With no snippets registered, nothing happens. Snippets are applied before AutoTypeFix.</li>
+<li>They are off in password fields. Abbreviations and texts are never logged.</li>
+<li>An abbreviation is 2 to 32 characters and cannot contain <code>.</code> or spaces. The text can be up to 10,000 characters and span several lines.</li>
+<li>Command line: <code>unim-cli snippet add mail "me@example.com"</code>, <code>unim-cli snippet list</code>, <code>unim-cli snippet export file.tsv</code>.</li>
+</ul>
+<hr />
 <h3 id="user-guide--5-settings-gui-tour">5. Settings GUI Tour</h3>
-<p><strong><code>unim-settings</code></strong> (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the pages below (ten in builds with voice input, nine otherwise) are <strong>identical on both operating systems</strong> — only the way you open the window differs.</p>
+<p><strong><code>unim-settings</code></strong> (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the pages below (eleven in builds with voice input, ten otherwise) are <strong>identical on both operating systems</strong> — only the way you open the window differs.</p>
 <p><strong>🐧 Opening it on Linux</strong> — the "UNIM Settings" app-menu item, the first-run wizard, and the tray menu all launch this same executable. You can also start it from a terminal.</p>
 <pre><code class="language-bash">unim-settings &amp;
 </code></pre>
@@ -917,7 +932,7 @@ unim-cli config set hanja-output-format hangul-hanja
 <p><strong>About the legacy GTK dialog</strong>: the old GTK4+libadwaita settings window (<code>unim-settings-gtk</code>) was removed in 0.5.0 — <code>unim-settings</code> above is the only settings app. The Qt dialog (<code>unim-gui-qt</code>) has already been retired; the tray icon is now owned by <code>unim-indicator</code>, and the hanja/special-char/emoji popups are owned by <code>unim-popup-service</code>, each running as its own process (see §2.5).</p>
 </blockquote>
 <p>Typing in "Search settings" at the top right shows the matching items from all settings pages, whichever page is open. Titles and descriptions are matched. The word lists of Suppressed Words, Auto-correction Dictionary and Hanja User Dictionary are not searched. Clearing the search returns to the page you were on.</p>
-<p>Ten pages (left-hand navigation; "Voice Input" appears only in builds that support voice input):</p>
+<p>Eleven pages (left-hand navigation; "Voice Input" appears only in builds that support voice input):</p>
 <h4 id="user-guide--51-page-1--layout">5.1 Page 1 — Layout</h4>
 <!-- screenshot: settings-layout -->
 <div class="tablewrap"><table><thead><tr><th>Card</th><th>Widget</th><th>Note</th></tr></thead><tbody>
@@ -996,17 +1011,20 @@ unim-cli config set hanja-output-format hangul-hanja
 <p><strong>The "entered password field" notification is shown once per field</strong> and again after 10 minutes. In apps where one window is one input field (browsers), moving to another site's password field in the same window within 10 minutes of the first notification is not announced.</p>
 </blockquote>
 <p>The CLI works too: <code>unim-cli config set notify-enabled false</code>, <code>notify-duration-ms</code>, <code>notify-language</code>, <code>notify-show-text</code>, <code>notify-corner</code>, <code>notify-events</code> (comma-separated).</p>
-<h4 id="user-guide--510-page-10--voice-input">5.10 Page 10 — Voice Input</h4>
+<h4 id="user-guide--510-page-10--snippets">5.10 Page 10 — Snippets</h4>
+<!-- screenshot: settings-snippets -->
+<p>Add, edit and delete abbreviations and their texts (§4.7). You can search, sort by column, and import or export a file. The on/off switch, the trigger (default <code>..</code>), the add and undo shortcuts and the apps where snippets stay off are set here too.</p>
+<h4 id="user-guide--511-page-11--voice-input">5.11 Page 11 — Voice Input</h4>
 <!-- screenshot: settings-voice -->
 <p>The last page; it appears in the sidebar only in builds that support voice input. Download and pick the recognition model files in the "Voice Input" card. Shortcuts and usage are under "Voice input toggle hotkey (Linux)" and "Voice input (Windows)" in <a href="#user-guide--44-autotypefix">4.4</a>.</p>
-<h3 id="user-guide--511-keyboard-layout-tools-keymap-studio--typing-practice">5.11 Keyboard-layout tools (Keymap Studio / Typing Practice)</h3>
+<h3 id="user-guide--512-keyboard-layout-tools-keymap-studio--typing-practice">5.12 Keyboard-layout tools (Keymap Studio / Typing Practice)</h3>
 <p>Separate from the settings GUI, two GTK4 companion tools ship with UNIM for viewing, editing,
 and practicing layouts. Each registers in the app list with its own icon
 (<code>io.github.from104.unim.KeymapStudio</code>, <code>io.github.from104.unim.TypingPractice</code>).</p>
 <pre><code class="language-bash">unim-keymap-studio &amp;      # view / edit layouts
 unim-typing-practice &amp;    # typing practice
 </code></pre>
-<h4 id="user-guide--5111-unim-keymap-studio--view--edit-layouts">5.11.1 unim-keymap-studio — view / edit layouts</h4>
+<h4 id="user-guide--5121-unim-keymap-studio--view--edit-layouts">5.12.1 unim-keymap-studio — view / edit layouts</h4>
 <!-- screenshot: keymap-studio -->
 <p>See which jamo/characters each key produces for Korean/English layouts, and build your own.</p>
 <ul>
@@ -1034,7 +1052,7 @@ settings file is saved (any setting) or at the next login — it does not watch 
 <tr><td>Ctrl + I</td><td>Import</td></tr>
 <tr><td>Ctrl + 1 / 2 / 3 / 4</td><td>Switch tab (Basic / Keymap / Combos / Extended)</td></tr>
 </tbody></table>
-</div><h4 id="user-guide--5112-unim-typing-practice--typing-practice">5.11.2 unim-typing-practice — typing practice</h4>
+</div><h4 id="user-guide--5122-unim-typing-practice--typing-practice">5.12.2 unim-typing-practice — typing practice</h4>
 <!-- screenshot: typing-practice -->
 <p>Practice typing with the currently <strong>active layout</strong> (the one the daemon uses). It auto-reloads
 when you switch layouts.</p>
@@ -1094,7 +1112,7 @@ unim-cli -o out.txt input.txt                 # File I/O
 </code></pre>
 <p>Supported layouts:</p>
 <ul>
-<li>Korean: <code>2bul</code>, <code>390</code>, <code>391</code>, <code>noshift</code></li>
+<li>Korean: <code>2bul</code>, <code>390</code>, <code>391</code>, <code>noshift</code> (Sebeolsik no-shift)</li>
 <li>English: <code>qwerty</code>, <code>dvorak</code>, <code>colemak</code>, <code>colemak_dh</code>, <code>workman</code></li>
 </ul>
 <h4 id="user-guide--72-settings-management">7.2 Settings management</h4>
@@ -1123,15 +1141,15 @@ unim-cli config layout describe ko_3bul390     # profile details
 unim-cli config layout validate my.json        # validate a custom layout
 </code></pre>
 <blockquote>
-<p>Setting changes apply to the daemon immediately. config.yaml ↔ <code>unim-cli</code> ↔ the settings GUI (<code>unim-settings</code>) are kept in sync at all three points by design.</p>
+<p>Setting changes apply to the daemon immediately. config.json ↔ <code>unim-cli</code> ↔ the settings GUI (<code>unim-settings</code>) are kept in sync at all three points by design.</p>
 </blockquote>
 <hr />
 <h3 id="user-guide--8-config-files--backup">8. Config files / backup</h3>
 <div class="tablewrap"><table><thead><tr><th>File</th><th>Purpose</th><th>Back up?</th></tr></thead><tbody>
-<tr><td><code>~/.config/unim/config.yaml</code></td><td>General settings</td><td>YES</td></tr>
-<tr><td><code>~/.config/unim/typefix-blacklist.yaml</code></td><td>Learned suppressions</td><td>YES</td></tr>
-<tr><td><code>~/.config/unim/typefix-userdict.yaml</code></td><td>Reverse auto-correction dict</td><td>YES</td></tr>
-<tr><td><code>~/.config/unim/hanja-userdict.yaml</code></td><td>Hanja user dictionary (your own hangul→hanja entries)</td><td>YES</td></tr>
+<tr><td><code>~/.config/unim/config.json</code></td><td>General settings</td><td>YES</td></tr>
+<tr><td><code>~/.config/unim/typefix-blacklist.json</code></td><td>Learned suppressions</td><td>YES</td></tr>
+<tr><td><code>~/.config/unim/typefix-userdict.json</code></td><td>Reverse auto-correction dict</td><td>YES</td></tr>
+<tr><td><code>~/.config/unim/hanja-userdict.json</code></td><td>Hanja user dictionary (your own hangul→hanja entries)</td><td>YES</td></tr>
 <tr><td><code>~/.config/unim/layouts/*.json</code></td><td>Custom v1 layouts</td><td>YES</td></tr>
 <tr><td><code>~/.unim-errors.log</code></td><td>Debug log (<code>UNIM_DEVELOP=1</code>)</td><td>NO</td></tr>
 </tbody></table>
@@ -1271,7 +1289,7 @@ xbindkeys      # start again
 <p>The <code>Super+.</code> above is a desktop-global shortcut, but the two GTK4 layout tools that ship with
 UNIM have their own shortcuts that work <strong>only inside their windows</strong> (no compositor registration
 needed). For usage details see
-<a href="#user-guide--511-keyboard-layout-tools-keymap-studio--typing-practice">user manual §5.11</a>.</p>
+<a href="#user-guide--512-keyboard-layout-tools-keymap-studio--typing-practice">user manual §5.12</a>.</p>
 <h4 id="keyboard-shortcuts--unim-keymap-studio-view--edit-layouts">unim-keymap-studio (view / edit layouts)</h4>
 <div class="tablewrap"><table><thead><tr><th>Key</th><th>Action</th></tr></thead><tbody>
 <tr><td>F1</td><td>Help</td></tr>
@@ -1313,7 +1331,7 @@ needed). For usage details see
 <section class="doc" id="faq">
 <h2 id="faq--unim-faq-english">UNIM FAQ (English)</h2>
 <blockquote>
-<p>The questions people actually ask about UNIM 0.5.1.
+<p>The questions people actually ask about UNIM 0.5.2.
 Each answer carries at least one line of "why it works that way" so you can use it for your next decision, not just as a fact lookup.</p>
 </blockquote>
 <hr />
@@ -1410,9 +1428,9 @@ Each answer carries at least one line of "why it works that way" so you can use 
 <p><strong>🐧 Linux</strong></p>
 <h4 id="faq--location">Location</h4>
 <pre><code>~/.config/unim/
-├── config.yaml              # General settings (source of truth)
-├── typefix-blacklist.yaml   # Learned suppressions
-├── userdict.yaml            # Reverse auto-correction dict (new in 0.2.0)
+├── config.json              # General settings (source of truth)
+├── typefix-blacklist.json   # Learned suppressions
+├── typefix-userdict.json            # Reverse auto-correction dict (new in 0.2.0)
 └── layouts/                 # Custom v1 layouts
     └── my_3bul_variant.json
 </code></pre>
@@ -1425,12 +1443,21 @@ tar -xzf ~/unim-backup-2026-04-26.tar.gz -C ~/.config
 systemctl --user start unim-daemon
 </code></pre>
 <blockquote>
-<p>The daemon hot-reloads <code>typefix-blacklist.yaml</code> and <code>userdict.yaml</code> on mtime change, so you can restore them without stopping the daemon. <code>config.yaml</code> caches some keys at start, so a restart is safer for it.</p>
+<p>The daemon hot-reloads <code>typefix-blacklist.json</code> and <code>typefix-userdict.json</code> on mtime change, so you can restore them without stopping the daemon. <code>config.json</code> caches some keys at start, so a restart is safer for it.</p>
 </blockquote>
 <hr />
 <h3 id="faq--q7-what-layouts-exist-and-can-i-add-my-own">Q7. What layouts exist, and can I add my own?</h3>
 <h4 id="faq--built-in-korean-layouts">Built-in Korean layouts</h4>
-<p><code>ko_2bulstd</code> (Dubeolsik standard), <code>ko_3bul390</code> (Sebeolsik 390), <code>ko_3bul391</code>, <code>ko_3bul_noshift</code>, <code>ko_3bul_anmatae</code> (Ahnmatae, chord/moachigi).</p>
+<p><code>ko_2bulstd</code> (Dubeolsik standard), <code>ko_2bul_noshift</code> (Dubeolsik without Shift), <code>ko_3bul390</code> (Sebeolsik 390), <code>ko_3bul391</code>, <code>ko_3bul_noshift</code>, <code>ko_3bul_anmatae</code> (Ahnmatae, chord/moachigi).</p>
+<h5 id="faq--dubeolsik-no-shift-ko_2bul_noshift">Dubeolsik no-shift (<code>ko_2bul_noshift</code>)</h5>
+<p>The 2-set layout without Shift. Keys are where the standard layout has them; only these rules are added.</p>
+<div class="tablewrap"><table><thead><tr><th>Keys</th><th>Result</th><th>Note</th></tr></thead><tbody>
+<tr><td><code>ㄱㄱㅗ</code></td><td>꼬</td><td>the same consonant twice makes a double consonant</td></tr>
+<tr><td><code>ㅕㅣ</code>, <code>ㅑㅣ</code></td><td>ㅖ, ㅒ</td><td></td></tr>
+<tr><td><code>ㅎㅏㄱㄱㅛ</code></td><td>학교</td><td>next to a final consonant it splits like the standard layout</td></tr>
+<tr><td><code>ㅎㅏㄱㄱㅛㅛ</code></td><td>하꾜</td><td>typing the last vowel once more pulls the final into a double initial. Backspace right after undoes it</td></tr>
+</tbody></table>
+</div>
 <blockquote>
 <p>Note: Qwerty Sebeolsik (<code>ko_3bul_qwerty</code>) is preserved as a research reference, not as a built-in.
 Copy <code>docs/references/keymaps/ko_3bul_qwerty_v2.json</code> to <code>~/.config/unim/layouts/ko_3bul_qwerty.json</code> to activate it as a user profile.</p>
@@ -1489,7 +1516,7 @@ unim-cli config set korean-layout my
 <ul>
 <li><code>korean.layout</code> written as an enum (<code>Dubeolsik</code>) is auto-converted to a string (<code>ko_2bulstd</code>).</li>
 <li><code>english.layout</code> written as an enum is auto-converted (<code>qwerty</code>, etc.).</li>
-<li><code>typefix-blacklist.yaml</code>'s old keys go through a serde compat layer.</li>
+<li><code>typefix-blacklist.json</code>'s old keys go through a serde compat layer.</li>
 </ul>
 <p>C API: <code>UnimEnglishLayout</code> / <code>UnimKoreanLayout</code> enums removed → setters/getters now take/return C strings. Affects only C/C++ clients.</p>
 <p>Full migration: <a href="https://github.com/from104/unim/blob/main/CHANGELOG.md#020-2026-04-26">changelog 0.2.0</a>.</p>
@@ -1540,10 +1567,10 @@ cargo --version              # 1.95.0+
 <h3 id="faq--q17-will-my-settings-survive-a-deb-to-rpm-or-rpm-to-deb-migration">Q17. Will my settings survive a deb to rpm (or rpm to deb) migration?</h3>
 <p>Yes. All user data lives under <code>~/.config/unim/</code> and is independent of the package format:</p>
 <ul>
-<li><code>~/.config/unim/config.yaml</code> — main settings</li>
+<li><code>~/.config/unim/config.json</code> — main settings</li>
 <li><code>~/.config/unim/layouts/*.json</code> — custom keyboard profiles</li>
-<li><code>~/.config/unim/typefix-blacklist.yaml</code> — AutoTypeFix suppression dictionary</li>
-<li><code>~/.config/unim/typefix-userdict.yaml</code> — auto-correction dictionary</li>
+<li><code>~/.config/unim/typefix-blacklist.json</code> — AutoTypeFix suppression dictionary</li>
+<li><code>~/.config/unim/typefix-userdict.json</code> — auto-correction dictionary</li>
 </ul>
 <p>Uninstalling one package format and installing the other leaves these files untouched. Note that the <code>unim-gui-qt</code> package was removed in 0.3.0 — the tray icon, settings window, and popup renderer are now split between <code>unim-desktop</code> (indicator + legacy settings dialog + <code>unim-popup-service</code>, bundled together) and <code>unim-settings</code> (the Slint settings app). For the current full list of 11 packages, check <code>debian/control</code> or <code>dpkg -l 'unim*'</code>.</p>
 <hr />
@@ -1565,7 +1592,7 @@ user-defined layouts in Q7).</li>
 It measures WPM/CPM, accuracy, and a typo heatmap so you can see which keys you mistype most.</li>
 </ul>
 <p>Both tools share the same five-row keyboard widget, so the layout looks consistent across them.
-For shortcuts see <a href="#user-guide--511-keyboard-layout-tools-keymap-studio--typing-practice">user manual §5.11</a>.</p>
+For shortcuts see <a href="#user-guide--512-keyboard-layout-tools-keymap-studio--typing-practice">user manual §5.12</a>.</p>
 <hr />
 <h3 id="faq--q18-what-is-the-right-chord_window_ms-value">Q18. What is the right chord_window_ms value?</h3>
 <p>Valid range: <strong>10–200 ms</strong>. Default: <strong>60 ms</strong> (tuned for experienced typists).</p>
@@ -1960,7 +1987,7 @@ grep -i 'ToggleExpanded\|9x9\|expanded' ~/.unim-errors.log
 <h4 id="troubleshooting--diagnosis-6">Diagnosis</h4>
 <p><strong>🐧 Linux</strong></p>
 <pre><code class="language-bash">unim-cli config show | grep -i typefix         # master/forward/reverse enabled state
-cat ~/.config/unim/typefix-blacklist.yaml | head -50
+cat ~/.config/unim/typefix-blacklist.json | head -50
 </code></pre>
 <h4 id="troubleshooting--fix-8">Fix</h4>
 <ul>
@@ -2000,7 +2027,7 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50
 <tr><td>One specific word</td><td>BS + Hangul to roll back → next time the same word triggers, it auto-registers as Tentative</td></tr>
 <tr><td>Frequent regrets</td><td>Settings → "Typo Correction" → bump tentative-expiry hours</td></tr>
 <tr><td>Reverse fires in English mode</td><td>Turn ON <code>auto_typefix.reverse.skip_incomplete_syllable</code></td></tr>
-<tr><td>Hand-edit</td><td>Open <code>~/.config/unim/typefix-blacklist.yaml</code> — daemon hot-reloads on mtime change</td></tr>
+<tr><td>Hand-edit</td><td>Open <code>~/.config/unim/typefix-blacklist.json</code> — daemon hot-reloads on mtime change</td></tr>
 </tbody></table>
 </div>
 <hr />
@@ -2008,13 +2035,13 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50
 <p><strong>🐧 Linux</strong></p>
 <h4 id="troubleshooting--diagnosis-7">Diagnosis</h4>
 <pre><code class="language-bash">ls -la ~/.config/unim/
-test -w ~/.config/unim/config.yaml &amp;&amp; echo writable || echo BLOCKED
+test -w ~/.config/unim/config.json &amp;&amp; echo writable || echo BLOCKED
 unim-cli config show 2&gt;&amp;1 | head -5
 journalctl --user -u unim-daemon -n 50
 </code></pre>
 <h4 id="troubleshooting--fix-11">Fix</h4>
 <ul>
-<li>Permission issue → <code>chmod 644 ~/.config/unim/*.yaml</code>, <code>chmod 755 ~/.config/unim</code>.</li>
+<li>Permission issue → <code>chmod 644 ~/.config/unim/*.json</code>, <code>chmod 755 ~/.config/unim</code>.</li>
 <li>Root-owned files → <code>sudo chown -R $USER:$USER ~/.config/unim</code>.</li>
 <li>Changed in GUI but daemon doesn't pick it up → <code>systemctl --user restart unim-daemon</code>.</li>
 </ul>

@@ -1,4 +1,4 @@
-//! `config.yaml` 의 `engine.korean.active_rule_sets` 가 자판 프로필의 규칙 세트 선택을 덮는지 본다.
+//! `config.json` 의 `engine.korean.active_rule_sets` 가 자판 프로필의 규칙 세트 선택을 덮는지 본다.
 //!
 //! 설정 앱에서 규칙 세트를 고르면 활성 한글 자판에 한해 config 쪽 목록이 프로필의
 //! `active_rule_sets`/`rule_sets.<name>.active` 보다 우선한다. 편집기에서 토글해도 그 자판에선

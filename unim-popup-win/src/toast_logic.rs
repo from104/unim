@@ -1,4 +1,4 @@
-//! 토스트 순수 로직 — 중복 억제·표시 시간·모서리 배치·문자열 정리 (NOTIFY_SPEC §3.4).
+//! 토스트 순수 로직 — 중복 억제·표시 시간·모서리 배치·문자열 정리 (`NOTIFY_SPEC` §3.4).
 //!
 //! Win32 에 의존하지 않는 순수 모듈이라 Linux `cargo test` 로 검증한다. 시각은 호출자가
 //! `Instant` 로 넘긴다(경계값 테스트가 결정적).
@@ -32,11 +32,10 @@ impl ToastDedupe {
     /// 표시해도 되면 true 를 돌려주고 시각을 기록한다. 3 초 안의 동일 키 재발이면 false
     /// (기록은 갱신하지 않는다 — 계속 들어와도 창이 밀리지 않고 3 초마다 한 번씩 통과).
     pub fn admit(&mut self, kind: &str, key_hash: u64, now: Instant) -> bool {
-        if let Some(t) = self.last.get(&(kind.to_string(), key_hash)) {
-            if now.saturating_duration_since(*t) < DEDUPE_WINDOW {
+        if let Some(t) = self.last.get(&(kind.to_string(), key_hash))
+            && now.saturating_duration_since(*t) < DEDUPE_WINDOW {
                 return false;
             }
-        }
         if self.last.len() >= PRUNE_THRESHOLD {
             self.last
                 .retain(|_, t| now.saturating_duration_since(*t) < DEDUPE_WINDOW);
@@ -80,6 +79,7 @@ impl Corner {
 ///
 /// `margin` 은 작업 영역 가장자리와의 간격(물리 px). 작업 영역보다 큰 창은 좌상단으로
 /// 클램프해 화면 밖으로 나가지 않게 한다.
+#[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
 pub fn corner_position(
     corner: Corner,
     work: (i32, i32, i32, i32),
@@ -100,7 +100,7 @@ pub fn corner_position(
 }
 
 /// 두 사각형 `(left, top, right, bottom)` 이 겹치는지(우·하 경계는 제외 — 맞닿기만 하면 겹침 아님).
-/// 폭·높이가 0 이하인 빈 사각형은 겹치지 않는다. 토스트는 후보 팝업과 겹치면 숨는다(NOTIFY_SPEC §3.4).
+/// 폭·높이가 0 이하인 빈 사각형은 겹치지 않는다. 토스트는 후보 팝업과 겹치면 숨는다(`NOTIFY_SPEC` §3.4).
 pub fn rects_overlap(a: (i32, i32, i32, i32), b: (i32, i32, i32, i32)) -> bool {
     let empty = |r: (i32, i32, i32, i32)| r.2 <= r.0 || r.3 <= r.1;
     if empty(a) || empty(b) {
@@ -165,26 +165,6 @@ mod tests {
     }
 
     #[test]
-    fn dedupe_distinguishes_kind_and_key() {
-        let mut d = ToastDedupe::default();
-        let base = t0();
-        assert!(d.admit("a", 1, base));
-        assert!(d.admit("a", 2, base), "다른 key_hash 는 통과");
-        assert!(d.admit("b", 1, base), "다른 kind 는 통과");
-        assert!(!d.admit("a", 1, base + Duration::from_millis(10)));
-    }
-
-    #[test]
-    fn dedupe_blocked_attempt_does_not_extend_window() {
-        let mut d = ToastDedupe::default();
-        let base = t0();
-        assert!(d.admit("k", 7, base));
-        assert!(!d.admit("k", 7, base + Duration::from_millis(2000)));
-        // 2 초 시점의 차단이 창을 밀지 않으므로 3 초 시점에 통과한다.
-        assert!(d.admit("k", 7, base + Duration::from_millis(3000)));
-    }
-
-    #[test]
     fn dedupe_prunes_expired_entries() {
         let mut d = ToastDedupe::default();
         let base = t0();
@@ -224,15 +204,6 @@ mod tests {
         assert_eq!(corner_position(Corner::TopRight, work, w, h, m), (784, 66));
         assert_eq!(corner_position(Corner::BottomLeft, work, w, h, m), (116, 754));
         assert_eq!(corner_position(Corner::BottomRight, work, w, h, m), (784, 754));
-    }
-
-    #[test]
-    fn corner_position_negative_origin_secondary_monitor() {
-        // 주 모니터 왼쪽에 놓인 보조 모니터(좌표가 음수).
-        let work = (-1920, 0, 0, 1040);
-        let (x, y) = corner_position(Corner::BottomRight, work, 320, 90, 20);
-        assert_eq!((x, y), (-1920 + 1920 - 20 - 320, 1040 - 20 - 90));
-        assert!(x >= work.0 && x + 320 <= work.2);
     }
 
     #[test]

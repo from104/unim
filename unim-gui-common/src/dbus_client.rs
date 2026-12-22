@@ -1,7 +1,7 @@
-//! DBus 통신 클라이언트
+//! `DBus` 통신 클라이언트
 //!
-//! 엔진 데몬과의 DBus 시그널 구독 및 메서드 호출.
-//! GlobalModeChanged + InputContext 팝업 시그널을 모두 구독합니다.
+//! 엔진 데몬과의 `DBus` 시그널 구독 및 메서드 호출.
+//! `GlobalModeChanged` + `InputContext` 팝업 시그널을 모두 구독합니다.
 
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, RwLock};
@@ -14,16 +14,20 @@ use unim_dbus::client::InputMethodProxy;
 use crate::tray::TrayController;
 use crate::types::{GuiAction, IndicatorState, ACTIVE_CONTEXT_PATH, UNIM_BUS_NAME};
 
-/// DBus GlobalModeChanged 시그널 구독하여 트레이 업데이트 (비동기)
-/// NameOwnerChanged 시그널을 감시하여 데몬 시작/종료 시 자동 재연결
+/// `DBus` `GlobalModeChanged` 시그널 구독하여 트레이 업데이트 (비동기)
+/// `NameOwnerChanged` 시그널을 감시하여 데몬 시작/종료 시 자동 재연결
 ///
-/// `dbus_action_rx`: 트레이에서 보내는 SetGlobalMode 액션 수신 채널.
-/// `controller`: TrayController — ActiveFrontendsChanged 에 따라 start/stop.
+/// `dbus_action_rx`: 트레이에서 보내는 `SetGlobalMode` 액션 수신 채널.
+/// `controller`: `TrayController` — `ActiveFrontendsChanged` 에 따라 start/stop.
+///
+/// # Panics
+///
+/// 상수 버스 이름 `UNIM_BUS_NAME` 이 올바른 D-Bus 이름이 아닐 때만 멈춘다(상수라 일어나지 않는다).
 pub async fn watch_dbus_signals(
     state: Arc<RwLock<IndicatorState>>,
     tray_update_tx: std::sync::mpsc::Sender<()>,
     popup_tx: Sender<GuiAction>,
-    mut dbus_action_rx: tokio::sync::mpsc::Receiver<GuiAction>,
+    dbus_action_rx: tokio::sync::mpsc::Receiver<GuiAction>,
     controller: Option<Arc<TrayController>>,
 ) {
     use futures_util::StreamExt;
@@ -34,9 +38,14 @@ pub async fn watch_dbus_signals(
         .clone()
         .map(|c| AbortOnDrop(tokio::spawn(watch_sni_watcher(c))));
 
-    // ActiveFrontendsChanged 감시 태스크는 하나만 둔다. 데몬이 다시 뜰 때마다 새로 띄우면서
-    // 옛것을 두면 태스크와 매치 룰이 재시작 횟수만큼 쌓인다.
-    let mut af_task: Option<tokio::task::JoinHandle<()>> = None;
+    let mut service = ServiceFollower {
+        state,
+        tray_update_tx,
+        popup_tx,
+        dbus_action_rx,
+        controller,
+        af_task: None,
+    };
 
     loop {
         // DBus 연결
@@ -73,24 +82,7 @@ pub async fn watch_dbus_signals(
                 "[DBus] {} 서비스 발견, 연결 시도...",
                 UNIM_BUS_NAME
             );
-            // ActiveFrontendsChanged watcher 시작 (별도 태스크)
-            let af_controller = controller.clone();
-            let af_conn = connection.clone();
-            if let Some(old) = af_task.take() {
-                old.abort();
-            }
-            af_task = Some(tokio::spawn(async move {
-                watch_active_frontends(af_conn, af_controller).await;
-            }));
-            // 서비스가 있으면 즉시 연결 시도
-            watch_mode_signals(
-                &connection,
-                state.clone(),
-                tray_update_tx.clone(),
-                popup_tx.clone(),
-                &mut dbus_action_rx,
-            )
-            .await;
+            service.follow(&connection).await;
         } else {
             unim_log!(
                 "INDICATOR",
@@ -98,41 +90,8 @@ pub async fn watch_dbus_signals(
                 UNIM_BUS_NAME
             );
 
-            // DBus Activation: StartServiceByName 호출로 데몬 자동 시작
-            match dbus_proxy
-                .start_service_by_name(UNIM_BUS_NAME.try_into().unwrap(), 0)
-                .await
-            {
-                Ok(_) => {
-                    unim_log!("INDICATOR", "[DBus] {} 서비스 활성화 성공", UNIM_BUS_NAME);
-                    // 활성화 후 잠시 대기 후 연결
-                    tokio::time::sleep(Duration::from_millis(500)).await;
-                    // ActiveFrontendsChanged watcher 시작
-                    let af_controller = controller.clone();
-                    let af_conn = connection.clone();
-                    if let Some(old) = af_task.take() {
-                        old.abort();
-                    }
-                    af_task = Some(tokio::spawn(async move {
-                        watch_active_frontends(af_conn, af_controller).await;
-                    }));
-                    watch_mode_signals(
-                        &connection,
-                        state.clone(),
-                        tray_update_tx.clone(),
-                        popup_tx.clone(),
-                        &mut dbus_action_rx,
-                    )
-                    .await;
-                }
-                Err(e) => {
-                    unim_log!(
-                        "INDICATOR",
-                        "[DBus] {} 서비스 활성화 실패: {}, 대기 중...",
-                        UNIM_BUS_NAME,
-                        e
-                    );
-                }
+            if activate_daemon(&dbus_proxy).await {
+                service.follow(&connection).await;
             }
         }
 
@@ -154,8 +113,8 @@ pub async fn watch_dbus_signals(
                     continue;
                 }
 
-                let old_owner = args.old_owner.as_ref().map(|s| s.as_str()).unwrap_or("");
-                let new_owner = args.new_owner.as_ref().map(|s| s.as_str()).unwrap_or("");
+                let old_owner = args.old_owner.as_ref().map_or("", |s| s.as_str());
+                let new_owner = args.new_owner.as_ref().map_or("", |s| s.as_str());
 
                 if old_owner.is_empty() && !new_owner.is_empty() {
                     // 서비스 등장
@@ -166,31 +125,13 @@ pub async fn watch_dbus_signals(
                         new_owner
                     );
 
-                    // ActiveFrontendsChanged watcher 재시작
-                    let af_controller = controller.clone();
-                    let af_conn = connection.clone();
-                    if let Some(old) = af_task.take() {
-                        old.abort();
-                    }
-                    af_task = Some(tokio::spawn(async move {
-                        watch_active_frontends(af_conn, af_controller).await;
-                    }));
-
-                    // 모드 시그널 감시 시작 (서비스 종료될 때까지)
-                    watch_mode_signals(
-                        &connection,
-                        state.clone(),
-                        tray_update_tx.clone(),
-                        popup_tx.clone(),
-                        &mut dbus_action_rx,
-                    )
-                    .await;
+                    service.follow(&connection).await;
                 } else if !old_owner.is_empty() && new_owner.is_empty() {
                     // 서비스 소멸
                     unim_log!("INDICATOR", "[DBus] {} 서비스 소멸", UNIM_BUS_NAME);
 
                     // 연결 안됨 상태로 표시 (기본값 English로 리셋하지 않음)
-                    let _ = tray_update_tx.send(());
+                    let _ = service.tray_update_tx.send(());
                 }
             }
         }
@@ -201,6 +142,65 @@ pub async fn watch_dbus_signals(
             "[DBus] NameOwnerChanged 스트림 종료, 재연결 시도..."
         );
         tokio::time::sleep(Duration::from_secs(2)).await;
+    }
+}
+
+/// D-Bus 활성화로 데몬을 띄운다. 떴으면 `true`.
+async fn activate_daemon(dbus_proxy: &zbus::fdo::DBusProxy<'_>) -> bool {
+    // DBus Activation: StartServiceByName 호출로 데몬 자동 시작
+    match dbus_proxy
+        .start_service_by_name(UNIM_BUS_NAME.try_into().unwrap(), 0)
+        .await
+    {
+        Ok(_) => {
+            unim_log!("INDICATOR", "[DBus] {} 서비스 활성화 성공", UNIM_BUS_NAME);
+            // 활성화 후 잠시 대기 후 연결
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            true
+        }
+        Err(e) => {
+            unim_log!(
+                "INDICATOR",
+                "[DBus] {} 서비스 활성화 실패: {}, 대기 중...",
+                UNIM_BUS_NAME,
+                e
+            );
+            false
+        }
+    }
+}
+
+/// 데몬이 떠 있는 동안의 감시에 쓰는 통로와 상태.
+struct ServiceFollower {
+    state: Arc<RwLock<IndicatorState>>,
+    tray_update_tx: std::sync::mpsc::Sender<()>,
+    popup_tx: Sender<GuiAction>,
+    dbus_action_rx: tokio::sync::mpsc::Receiver<GuiAction>,
+    controller: Option<Arc<TrayController>>,
+    /// `ActiveFrontendsChanged` 감시 태스크는 하나만 둔다. 데몬이 다시 뜰 때마다 새로 띄우면서
+    /// 옛것을 두면 태스크와 매치 룰이 재시작 횟수만큼 쌓인다.
+    af_task: Option<tokio::task::JoinHandle<()>>,
+}
+
+impl ServiceFollower {
+    /// 데몬의 시그널을 듣는다. 연결이 끊길 때까지 돌아오지 않는다.
+    async fn follow(&mut self, connection: &zbus::Connection) {
+        if let Some(old) = self.af_task.take() {
+            old.abort();
+        }
+        self.af_task = Some(tokio::spawn(watch_active_frontends(
+            connection.clone(),
+            self.controller.clone(),
+        )));
+        // 모드 시그널 감시 시작 (서비스 종료될 때까지)
+        watch_mode_signals(
+            connection,
+            self.state.clone(),
+            self.tray_update_tx.clone(),
+            self.popup_tx.clone(),
+            &mut self.dbus_action_rx,
+        )
+        .await;
     }
 }
 
@@ -217,7 +217,7 @@ pub async fn fetch_active_frontends(connection: &zbus::Connection) -> Vec<String
     }
 }
 
-/// ActiveFrontendsChanged 시그널 구독 + debounce 200ms.
+/// `ActiveFrontendsChanged` 시그널 구독 + debounce 200ms.
 ///
 /// gnome-shell 등록 여부에 따라 `controller.start_async()` / `controller.stop_async()` 호출.
 pub async fn watch_active_frontends(connection: zbus::Connection, controller: Option<Arc<TrayController>>) {
@@ -251,7 +251,7 @@ pub async fn watch_active_frontends(connection: zbus::Connection, controller: Op
             tokio::time::sleep(debounce)
         } else {
             // 절대 만료하지 않을 sleep (signal이 오면 select!가 먼저 취소)
-            tokio::time::sleep(Duration::from_secs(86400))
+            tokio::time::sleep(Duration::from_hours(24))
         };
 
         tokio::select! {
@@ -262,10 +262,10 @@ pub async fn watch_active_frontends(connection: zbus::Connection, controller: Op
                         "[ActiveFrontends] 변경 이벤트: {:?}",
                         args.names
                     );
-                    pending = Some(args.names.to_vec());
+                    pending = Some(args.names.clone());
                 }
             }
-            _ = timeout, if pending.is_some() => {
+            () = timeout, if pending.is_some() => {
                 // debounce 만료 → 적용
                 if let Some(names) = pending.take() {
                     let has_gnome = names.iter().any(|n| n == "gnome-shell");
@@ -351,7 +351,7 @@ async fn watch_sni_watcher_once(controller: &Arc<TrayController>) {
     unim_log!("INDICATOR", "[SNI] 패널 감시 스트림 종료 — 5초 뒤 다시");
 }
 
-/// 떨어뜨리면 태스크를 멈추는 JoinHandle 감싸개.
+/// 떨어뜨리면 태스크를 멈추는 `JoinHandle` 감싸개.
 struct AbortOnDrop(tokio::task::JoinHandle<()>);
 
 impl Drop for AbortOnDrop {
@@ -360,10 +360,10 @@ impl Drop for AbortOnDrop {
     }
 }
 
-/// Qt tray 전용: SetGlobalMode 액션만 처리하는 경량 DBus 태스크.
+/// Qt tray 전용: `SetGlobalMode` 액션만 처리하는 경량 `DBus` 태스크.
 ///
-/// Qt GUI 에서는 bridge.rs 가 자체 DBus 스레드를 보유하므로 watch_dbus_signals 를
-/// 재사용하지 않는다. 이 함수는 tray 에서 SetGlobalMode 를 받으면 proxy 로 전달한다.
+/// Qt GUI 에서는 bridge.rs 가 자체 `DBus` 스레드를 보유하므로 `watch_dbus_signals` 를
+/// 재사용하지 않는다. 이 함수는 tray 에서 `SetGlobalMode` 를 받으면 proxy 로 전달한다.
 pub async fn handle_dbus_actions(mut rx: tokio::sync::mpsc::Receiver<GuiAction>) {
     loop {
         // DBus 연결
@@ -403,9 +403,9 @@ pub async fn handle_dbus_actions(mut rx: tokio::sync::mpsc::Receiver<GuiAction>)
     }
 }
 
-/// GlobalModeChanged + 팝업 시그널 감시 (서비스가 연결된 상태에서 호출)
+/// `GlobalModeChanged` + 팝업 시그널 감시 (서비스가 연결된 상태에서 호출)
 ///
-/// `dbus_action_rx`: 트레이 SetGlobalMode 액션을 수신해 proxy.set_global_mode() 호출.
+/// `dbus_action_rx`: 트레이 `SetGlobalMode` 액션을 수신해 `proxy.set_global_mode()` 호출.
 async fn watch_mode_signals(
     connection: &zbus::Connection,
     state: Arc<RwLock<IndicatorState>>,
@@ -482,7 +482,7 @@ async fn watch_mode_signals(
     loop {
         tokio::select! {
             Some(signal) = mode_stream.next() => {
-                handle_mode_signal(signal, &state, &tray_update_tx, &popup_tx);
+                handle_mode_signal(&signal, &state, &tray_update_tx, &popup_tx);
             }
             Some(Ok(msg)) = popup_stream.next() => {
                 handle_popup_signal(&msg, &popup_tx);
@@ -502,9 +502,9 @@ async fn watch_mode_signals(
     unim_log!("INDICATOR", "[DBus] 시그널 스트림 종료 (서비스 종료?)");
 }
 
-/// GlobalModeChanged 시그널 처리
+/// `GlobalModeChanged` 시그널 처리
 fn handle_mode_signal(
-    signal: unim_dbus::client::GlobalModeChanged,
+    signal: &unim_dbus::client::GlobalModeChanged,
     state: &Arc<RwLock<IndicatorState>>,
     tray_update_tx: &std::sync::mpsc::Sender<()>,
     popup_tx: &Sender<GuiAction>,
@@ -541,160 +541,32 @@ fn handle_mode_signal(
     }
 }
 
-/// InputContext 팝업 시그널 처리
+/// `InputContext` 팝업 시그널 처리
 fn handle_popup_signal(msg: &zbus::Message, popup_tx: &Sender<GuiAction>) {
     let header = msg.header();
     let member = match header.member() {
         Some(m) => m.to_string(),
         None => return,
     };
-    let context_path = header.path().map(|p| p.to_string()).unwrap_or_default();
+    let context_path = header.path().map(std::string::ToString::to_string).unwrap_or_default();
 
     match member.as_str() {
         "ShowHanjaPopup" => {
-            // 7-tuple: top_row가 3번째에 추가됨 (특수문자와 동일 시그니처).
-            if let Ok((target, candidates, top_row, x, y, w, h)) =
-                msg.body()
-                    .deserialize::<(String, Vec<(String, String)>, String, i32, i32, i32, i32)>()
-            {
-                // 활성 컨텍스트 경로 저장
-                if let Ok(mut path) = ACTIVE_CONTEXT_PATH.lock() {
-                    *path = Some(context_path.clone());
-                }
-                unim_log!(
-                    "INDICATOR",
-                    "[Popup] ShowHanjaPopup 수신: target={}자, count={}, top_row={}자, pos=({},{},{}x{}){}",
-                    target.chars().count(),
-                    candidates.len(),
-                    top_row.chars().count(),
-                    x,
-                    y,
-                    w,
-                    h,
-                    if x == 0 && y == 0 { " ⚠️ cursor_rect 미갱신 의심 (0,0)" } else { "" }
-                );
-                let _ = popup_tx.send(GuiAction::ShowHanjaPopup {
-                    context_path,
-                    target,
-                    candidates,
-                    top_row,
-                    x,
-                    y,
-                    w,
-                    h,
-                });
-            }
+            on_show_hanja(msg, context_path, popup_tx);
         }
         "ShowSpecialPopup" => {
-            if let Ok((target, characters, top_row, x, y, w, h)) =
-                msg.body()
-                    .deserialize::<(String, Vec<String>, String, i32, i32, i32, i32)>()
-            {
-                if let Ok(mut path) = ACTIVE_CONTEXT_PATH.lock() {
-                    *path = Some(context_path.clone());
-                }
-                unim_log!(
-                    "INDICATOR",
-                    "[Popup] ShowSpecialPopup 수신: target={}자, count={}, pos=({},{},{}x{}){}",
-                    target.chars().count(),
-                    characters.len(),
-                    x,
-                    y,
-                    w,
-                    h,
-                    if x == 0 && y == 0 { " ⚠️ cursor_rect 미갱신 의심 (0,0)" } else { "" }
-                );
-                let _ = popup_tx.send(GuiAction::ShowSpecialPopup {
-                    context_path,
-                    target,
-                    characters,
-                    top_row,
-                    x,
-                    y,
-                    w,
-                    h,
-                });
-            }
+            on_show_special(msg, context_path, popup_tx);
         }
         "ShowEmojiPopupV2" => {
-            // GNOME Wayland 한정: extension Clutter.InputMethod 가 같은 시그널을
-            // 받아 자체 St 위젯으로 표시한다. standalone GUI 도 같이 띄우면 두 popup
-            // 이 동시에 떠 키보드 포커스 race 가 난다 — GNOME+Wayland 에서만 skip.
-            // GNOME+X11 은 extension 이 동작하지 않으므로 standalone 표시 필요.
-            let is_gnome_wayland = std::env::var("XDG_SESSION_TYPE")
-                .ok()
-                .map(|v| v == "wayland")
-                .unwrap_or(false)
-                && std::env::var("XDG_CURRENT_DESKTOP")
-                    .ok()
-                    .map(|v| v.to_ascii_uppercase().contains("GNOME"))
-                    .unwrap_or(false);
-            if is_gnome_wayland {
-                unim_log!(
-                    "INDICATOR",
-                    "[Popup] ShowEmojiPopupV2 skip (GNOME Wayland — extension 처리)"
-                );
-            } else if let Ok((
-                target_cat_id,
-                items,
-                top_row,
-                recent,
-                categories,
-                x,
-                y,
-                w,
-                h,
-                _home_row,
-            )) = msg.body().deserialize::<(
-                String,
-                Vec<String>,
-                String,
-                Vec<String>,
-                Vec<(String, String, String, u32)>,
-                i32,
-                i32,
-                i32,
-                i32,
-                String,
-            )>() {
-                if let Ok(mut path) = ACTIVE_CONTEXT_PATH.lock() {
-                    *path = Some(context_path.clone());
-                }
-                unim_log!(
-                    "INDICATOR",
-                    "[Popup] ShowEmojiPopupV2 수신: cat='{}', items={}, recent={}, cats={}, pos=({},{},{},{}){}",
-                    target_cat_id,
-                    items.len(),
-                    recent.len(),
-                    categories.len(),
-                    x,
-                    y,
-                    w,
-                    h,
-                    if x == 0 && y == 0 { " ⚠️ cursor_rect 미갱신 의심 (0,0)" } else { "" }
-                );
-                let _ = popup_tx.send(GuiAction::ShowEmojiPopup {
-                    context_path,
-                    target_cat_id,
-                    items,
-                    top_row,
-                    recent,
-                    categories,
-                    x,
-                    y,
-                    w,
-                    h,
-                });
-            }
+            on_show_emoji(msg, context_path, popup_tx);
         }
         "HidePopup" => {
             unim_log!("INDICATOR", "[Popup] HidePopup 수신");
             // 숨긴 팝업의 컨텍스트로는 더 대리 호출하지 않는다(이모지 팝업과 같은 규칙).
-            if let Ok(mut path) = ACTIVE_CONTEXT_PATH.lock() {
-                if path.as_deref() == Some(context_path.as_str()) {
+            if let Ok(mut path) = ACTIVE_CONTEXT_PATH.lock()
+                && path.as_deref() == Some(context_path.as_str()) {
                     *path = None;
                 }
-            }
             let _ = popup_tx.send(GuiAction::HidePopup);
         }
         "HanjaBookmarkChanged" => {
@@ -709,57 +581,7 @@ fn handle_popup_signal(msg: &zbus::Message, popup_tx: &Sender<GuiAction>) {
             }
         }
         "HanjaCandidatesReordered" => {
-            // Phase 1+7 (mouse-paginate UX): 시그니처는 10-tuple — 마지막 두 필드가
-            // (bookmarked, was_bookmarked). 둘 다 GuiAction 으로 전달해 frontend 가
-            // ★ 해제 시 yellow flash 를 트리거할 수 있게 한다 (Phase 7).
-            if let Ok((
-                target,
-                hanjas,
-                meanings,
-                bookmarks,
-                new_cursor,
-                page,
-                sel_row,
-                sel_col,
-                bookmarked,
-                was_bookmarked,
-            )) = msg.body().deserialize::<(
-                String,
-                Vec<String>,
-                Vec<String>,
-                Vec<bool>,
-                u32,
-                i32,
-                i32,
-                i32,
-                bool,
-                bool,
-            )>() {
-                unim_log!(
-                    "INDICATOR",
-                    "[Popup] HanjaCandidatesReordered 수신: target={}자, count={}, new_cursor={}, page={}, was={} now={}",
-                    target.chars().count(),
-                    hanjas.len(),
-                    new_cursor,
-                    page,
-                    was_bookmarked,
-                    bookmarked
-                );
-                let pairs: Vec<(String, String)> = hanjas
-                    .into_iter()
-                    .zip(meanings.into_iter().chain(std::iter::repeat(String::new())))
-                    .collect();
-                let _ = popup_tx.send(GuiAction::HanjaCandidatesReordered {
-                    candidates: pairs,
-                    bookmarks,
-                    new_cursor,
-                    page,
-                    sel_row,
-                    sel_col,
-                    bookmarked,
-                    was_bookmarked,
-                });
-            }
+            on_hanja_reordered(msg, popup_tx);
         }
         "PopupNavigate" => {
             if let Ok((page, total_pages, selected, rows, cols, sel_row, sel_col)) = msg
@@ -778,54 +600,250 @@ fn handle_popup_signal(msg: &zbus::Message, popup_tx: &Sender<GuiAction>) {
             }
         }
         "PopupRender" => {
-            // 통합 view_model — daemon SoT. tuple 묶음:
-            // (kind, (target,header,footer,expand), layout 6, (showF,expV), cells,
-            //  col_headers, row_headers, tab_labels, active_tab_index)
-            type PopupRenderTuple = (
-                u32,
-                (String, String, String, String),
-                (u32, u32, u32, u32, u32, u32),
-                (bool, bool),
-                Vec<(String, String, u32)>,
-                Vec<(String, bool)>,
-                Vec<(String, bool)>,
-                Vec<String>,
-                u32,
-            );
-            if let Ok((
-                kind,
-                (target, header_text, footer_text, expand_text),
-                (rows, cols, sel_row, sel_col, current_page, total_pages),
-                (show_footer, expand_visible),
-                cells,
-                col_headers,
-                row_headers,
-                tab_labels,
-                active_tab_index,
-            )) = msg.body().deserialize::<PopupRenderTuple>()
-            {
-                let _ = popup_tx.send(GuiAction::PopupRender {
-                    kind,
-                    target,
-                    header_text,
-                    footer_text,
-                    show_footer,
-                    rows,
-                    cols,
-                    sel_row,
-                    sel_col,
-                    current_page,
-                    total_pages,
-                    cells,
-                    col_headers,
-                    row_headers,
-                    expand_visible,
-                    expand_text,
-                    tab_labels,
-                    active_tab_index,
-                });
-            }
+            on_popup_render(msg, popup_tx);
         }
         _ => {}
+    }
+}
+
+/// 한자 팝업 표시.
+fn on_show_hanja(msg: &zbus::Message, context_path: String, popup_tx: &Sender<GuiAction>) {
+    // 7-tuple: top_row가 3번째에 추가됨 (특수문자와 동일 시그니처).
+    if let Ok((target, candidates, top_row, x, y, w, h)) =
+        msg.body()
+            .deserialize::<(String, Vec<(String, String)>, String, i32, i32, i32, i32)>()
+    {
+        // 활성 컨텍스트 경로 저장
+        if let Ok(mut path) = ACTIVE_CONTEXT_PATH.lock() {
+            *path = Some(context_path.clone());
+        }
+        unim_log!(
+            "INDICATOR",
+            "[Popup] ShowHanjaPopup 수신: target={}자, count={}, top_row={}자, pos=({},{},{}x{}){}",
+            target.chars().count(),
+            candidates.len(),
+            top_row.chars().count(),
+            x,
+            y,
+            w,
+            h,
+            if x == 0 && y == 0 { " ⚠️ cursor_rect 미갱신 의심 (0,0)" } else { "" }
+        );
+        let _ = popup_tx.send(GuiAction::ShowHanjaPopup {
+            context_path,
+            target,
+            candidates,
+            top_row,
+            x,
+            y,
+            w,
+            h,
+        });
+    }
+}
+
+/// 특수문자 팝업 표시.
+fn on_show_special(msg: &zbus::Message, context_path: String, popup_tx: &Sender<GuiAction>) {
+    if let Ok((target, characters, top_row, x, y, w, h)) =
+        msg.body()
+            .deserialize::<(String, Vec<String>, String, i32, i32, i32, i32)>()
+    {
+        if let Ok(mut path) = ACTIVE_CONTEXT_PATH.lock() {
+            *path = Some(context_path.clone());
+        }
+        unim_log!(
+            "INDICATOR",
+            "[Popup] ShowSpecialPopup 수신: target={}자, count={}, pos=({},{},{}x{}){}",
+            target.chars().count(),
+            characters.len(),
+            x,
+            y,
+            w,
+            h,
+            if x == 0 && y == 0 { " ⚠️ cursor_rect 미갱신 의심 (0,0)" } else { "" }
+        );
+        let _ = popup_tx.send(GuiAction::ShowSpecialPopup {
+            context_path,
+            target,
+            characters,
+            top_row,
+            x,
+            y,
+            w,
+            h,
+        });
+    }
+}
+
+/// 이모지 팝업 표시.
+fn on_show_emoji(msg: &zbus::Message, context_path: String, popup_tx: &Sender<GuiAction>) {
+    // GNOME Wayland 한정: extension Clutter.InputMethod 가 같은 시그널을
+    // 받아 자체 St 위젯으로 표시한다. standalone GUI 도 같이 띄우면 두 popup
+    // 이 동시에 떠 키보드 포커스 race 가 난다 — GNOME+Wayland 에서만 skip.
+    // GNOME+X11 은 extension 이 동작하지 않으므로 standalone 표시 필요.
+    let is_gnome_wayland = std::env::var("XDG_SESSION_TYPE").is_ok_and(|v| v == "wayland")
+        && std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|v| v.to_ascii_uppercase().contains("GNOME"));
+    if is_gnome_wayland {
+        unim_log!(
+            "INDICATOR",
+            "[Popup] ShowEmojiPopupV2 skip (GNOME Wayland — extension 처리)"
+        );
+    } else if let Ok((
+        target_cat_id,
+        items,
+        top_row,
+        recent,
+        categories,
+        x,
+        y,
+        w,
+        h,
+        _home_row,
+    )) = msg.body().deserialize::<(
+        String,
+        Vec<String>,
+        String,
+        Vec<String>,
+        Vec<(String, String, String, u32)>,
+        i32,
+        i32,
+        i32,
+        i32,
+        String,
+    )>() {
+        if let Ok(mut path) = ACTIVE_CONTEXT_PATH.lock() {
+            *path = Some(context_path.clone());
+        }
+        unim_log!(
+            "INDICATOR",
+            "[Popup] ShowEmojiPopupV2 수신: cat='{}', items={}, recent={}, cats={}, pos=({},{},{},{}){}",
+            target_cat_id,
+            items.len(),
+            recent.len(),
+            categories.len(),
+            x,
+            y,
+            w,
+            h,
+            if x == 0 && y == 0 { " ⚠️ cursor_rect 미갱신 의심 (0,0)" } else { "" }
+        );
+        let _ = popup_tx.send(GuiAction::ShowEmojiPopup {
+            context_path,
+            target_cat_id,
+            items,
+            top_row,
+            recent,
+            categories,
+            x,
+            y,
+            w,
+            h,
+        });
+    }
+}
+
+/// 즐겨찾기 토글 뒤 한자 후보 재정렬.
+fn on_hanja_reordered(msg: &zbus::Message, popup_tx: &Sender<GuiAction>) {
+    // Phase 1+7 (mouse-paginate UX): 시그니처는 10-tuple — 마지막 두 필드가
+    // (bookmarked, was_bookmarked). 둘 다 GuiAction 으로 전달해 frontend 가
+    // ★ 해제 시 yellow flash 를 트리거할 수 있게 한다 (Phase 7).
+    if let Ok((
+        target,
+        hanjas,
+        meanings,
+        bookmarks,
+        new_cursor,
+        page,
+        sel_row,
+        sel_col,
+        bookmarked,
+        was_bookmarked,
+    )) = msg.body().deserialize::<(
+        String,
+        Vec<String>,
+        Vec<String>,
+        Vec<bool>,
+        u32,
+        i32,
+        i32,
+        i32,
+        bool,
+        bool,
+    )>() {
+        unim_log!(
+            "INDICATOR",
+            "[Popup] HanjaCandidatesReordered 수신: target={}자, count={}, new_cursor={}, page={}, was={} now={}",
+            target.chars().count(),
+            hanjas.len(),
+            new_cursor,
+            page,
+            was_bookmarked,
+            bookmarked
+        );
+        let pairs: Vec<(String, String)> = hanjas
+            .into_iter()
+            .zip(meanings.into_iter().chain(std::iter::repeat(String::new())))
+            .collect();
+        let _ = popup_tx.send(GuiAction::HanjaCandidatesReordered {
+            candidates: pairs,
+            bookmarks,
+            new_cursor,
+            page,
+            sel_row,
+            sel_col,
+            bookmarked,
+            was_bookmarked,
+        });
+    }
+}
+
+/// 데몬이 만든 화면 모델 그대로 그리기.
+fn on_popup_render(msg: &zbus::Message, popup_tx: &Sender<GuiAction>) {
+    // 통합 view_model — daemon SoT. tuple 묶음:
+    // (kind, (target,header,footer,expand), layout 6, (showF,expV), cells,
+    //  col_headers, row_headers, tab_labels, active_tab_index)
+    type PopupRenderTuple = (
+        u32,
+        (String, String, String, String),
+        (u32, u32, u32, u32, u32, u32),
+        (bool, bool),
+        Vec<(String, String, u32)>,
+        Vec<(String, bool)>,
+        Vec<(String, bool)>,
+        Vec<String>,
+        u32,
+    );
+    if let Ok((
+        kind,
+        (target, header_text, footer_text, expand_text),
+        (rows, cols, sel_row, sel_col, current_page, total_pages),
+        (show_footer, expand_visible),
+        cells,
+        col_headers,
+        row_headers,
+        tab_labels,
+        active_tab_index,
+    )) = msg.body().deserialize::<PopupRenderTuple>()
+    {
+        let _ = popup_tx.send(GuiAction::PopupRender {
+            kind,
+            target,
+            header_text,
+            footer_text,
+            show_footer,
+            rows,
+            cols,
+            sel_row,
+            sel_col,
+            current_page,
+            total_pages,
+            cells,
+            col_headers,
+            row_headers,
+            expand_visible,
+            expand_text,
+            tab_labels,
+            active_tab_index,
+        });
     }
 }

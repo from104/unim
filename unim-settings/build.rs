@@ -7,9 +7,12 @@ include!("../build-support/version_rc.rs");
 include!("tr_context.rs");
 
 /// translations/<lang>/LC_MESSAGES/unim-settings.po 를 문맥(msgctxt)을 붙인 사본으로
-/// OUT_DIR 에 만들고 그 폴더 경로를 돌려준다. 이유는 tr_context.rs 머리 주석 참고.
+/// `OUT_DIR` 에 만들고 그 폴더 경로를 돌려준다. 이유는 `tr_context.rs` 머리 주석 참고.
 fn contextualized_translations() -> std::path::PathBuf {
-    let slint_src = std::fs::read_to_string("ui/settings.slint").expect("read ui/settings.slint");
+    let slint_src: String = TR_SOURCES
+        .iter()
+        .map(|f| std::fs::read_to_string(format!("ui/{f}")).unwrap_or_else(|e| panic!("read ui/{f}: {e}")))
+        .collect();
     let contexts = collect_tr_contexts(&slint_src);
     let out_root = std::path::PathBuf::from(std::env::var("OUT_DIR").unwrap()).join("translations");
     println!("cargo:rerun-if-changed=translations");
@@ -67,7 +70,7 @@ fn main() {
     {
         embed_version_rc(
             Some("../installer/assets/unim-settings.ico"),
-            "UNIM Korean IME — Settings",
+            "UNIM Korean IME - Settings",
             "unim-settings.exe",
             "VFT_APP",
         );

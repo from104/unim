@@ -11,7 +11,7 @@
 //! - `ui_language_is_korean() -> bool`
 //! - `acquire_singleton_or_foreground() -> bool`
 //! - `notify_config_saved(cfg: &Config, label: &str)` — 저장 후 데몬 통지
-//!   (Linux = DBus fire-and-forget, Windows·fallback = no-op)
+//!   (Linux = `DBus` fire-and-forget, Windows·fallback = no-op)
 //! - `open_help()` — 오프라인 매뉴얼 HTML 을 기본 브라우저로 연다
 //!   (Linux = `xdg-open` + `$(DATADIR)/unim/help`, Windows = `ShellExecuteW` +
 //!   모듈 디렉터리 `help\`. 언어는 각 백엔드가 `ui_language_is_korean()` 으로 결정)

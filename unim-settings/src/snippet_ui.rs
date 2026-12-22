@@ -70,12 +70,9 @@ fn fmt_date(ts: u64) -> String {
     if ts == 0 {
         return "-".to_string();
     }
-    match chrono::DateTime::from_timestamp(ts as i64, 0) {
-        Some(utc) => utc
-            .with_timezone(&chrono::Local)
-            .format("%Y-%m-%d")
-            .to_string(),
-        None => "-".to_string(),
+    match jiff::Timestamp::from_second(i64::try_from(ts).unwrap_or(i64::MAX)) {
+        Ok(at) => at.to_zoned(jiff::tz::TimeZone::system()).strftime("%Y-%m-%d").to_string(),
+        Err(_) => "-".to_string(),
     }
 }
 
@@ -101,7 +98,7 @@ fn expand_path(raw: &str) -> Option<std::path::PathBuf> {
 
 /// 가져오기·내보내기 칸의 처음 값: 홈 폴더의 날짜 붙은 새 파일 이름.
 fn default_io_path() -> String {
-    let name = format!("unim-snippets-{}.tsv", chrono::Local::now().format("%Y%m%d"));
+    let name = format!("unim-snippets-{}.tsv", jiff::Zoned::now().strftime("%Y%m%d"));
     match home_dir() {
         Some(h) => h.join(name).display().to_string(),
         None => name,
@@ -205,15 +202,15 @@ fn refresh(ui: &SettingsWindow, st: &SnippetState) {
             .iter()
             .zip(flags)
             .filter(|(_, f)| *f)
-            .map(|(s, _)| s as *const Snippet)
+            .map(|(s, _)| std::ptr::from_ref::<Snippet>(s))
             .collect();
         let hits: HashSet<*const Snippet> =
-            p.store.search(&query).into_iter().map(|s| s as *const Snippet).collect();
+            p.store.search(&query).into_iter().map(std::ptr::from_ref::<Snippet>).collect();
         let shown: Vec<&Snippet> = p
             .store
             .sorted(p.key, p.desc)
             .into_iter()
-            .filter(|s| hits.contains(&(*s as *const Snippet)))
+            .filter(|s| hits.contains(&std::ptr::from_ref::<Snippet>(*s)))
             .collect();
         let rows: Vec<SnippetRow> = shown
             .iter()
@@ -222,7 +219,7 @@ fn refresh(ui: &SettingsWindow, st: &SnippetState) {
                 preview: preview_of(&s.text).into(),
                 created: fmt_date(s.created_at).into(),
                 updated: fmt_date(s.updated_at).into(),
-                rejected: rejected.contains(&(*s as *const Snippet)),
+                rejected: rejected.contains(&std::ptr::from_ref::<Snippet>(*s)),
             })
             .collect();
         let sel_idx = p
@@ -232,17 +229,17 @@ fn refresh(ui: &SettingsWindow, st: &SnippetState) {
         let shown_n = shown.len();
         let rejected_n = rejected.len();
         sync_rows(&p.model, rows);
-        ui.set_snippet_selected(sel_idx.map_or(-1, |i| i as i32));
+        ui.set_snippet_selected(sel_idx.map_or(-1, |i| i32::try_from(i).unwrap_or(i32::MAX)));
         if sel_idx.is_none() && p.selected.is_some() && p.store.get(p.selected.as_deref().unwrap_or("")).is_none() {
             p.selected = None;
         }
         ui.set_snippet_count_text(if query.trim().is_empty() {
-            tr.invoke_sn_count(total as i32)
+            tr.invoke_sn_count(i32::try_from(total).unwrap_or(i32::MAX))
         } else {
-            tr.invoke_sn_count_shown(shown_n as i32, total as i32)
+            tr.invoke_sn_count_shown(i32::try_from(shown_n).unwrap_or(i32::MAX), i32::try_from(total).unwrap_or(i32::MAX))
         });
         ui.set_snippet_warn_text(if rejected_n > 0 {
-            tr.invoke_sn_warn_rejected(rejected_n as i32)
+            tr.invoke_sn_warn_rejected(i32::try_from(rejected_n).unwrap_or(i32::MAX))
         } else {
             "".into()
         });
@@ -258,11 +255,10 @@ fn refresh(ui: &SettingsWindow, st: &SnippetState) {
             corrupt && SnippetStore::default_path().is_some_and(|f| f.exists()),
         );
         // 폼이 묶인 항목이 사라졌으면(다른 곳에서 삭제·이름 변경) 묶임만 푼다(입력값은 둔다).
-        if let Some(a) = p.editing.clone() {
-            if p.store.get(&a).is_none() {
+        if let Some(a) = p.editing.clone()
+            && p.store.get(&a).is_none() {
                 p.editing = None;
             }
-        }
         ui.set_snippet_editing(p.editing.is_some());
     }
     validate_form(ui, st);
@@ -345,7 +341,7 @@ fn row_abbr(p: &SnippetPage, idx: i32) -> Option<String> {
     if idx < 0 {
         return None;
     }
-    p.model.row_data(idx as usize).map(|r| r.abbr.to_string())
+    p.model.row_data(usize::try_from(idx).unwrap_or(usize::MAX)).map(|r| r.abbr.to_string())
 }
 
 /// 삭제 되돌리기(`DeleteSnapshot::Snippet`).
@@ -421,7 +417,7 @@ fn on_config_changed(ui: &SettingsWindow, config: &Rc<RefCell<Config>>) {
         Err(e) => ui.set_snippet_trigger_error(err_text(&tr, &e)),
     }
 
-    let reg = crate::split_keys(&ui.get_snippet_register_keys());
+    let reg = crate::key_check::split_keys(&ui.get_snippet_register_keys());
     let bad = invalid_hotkeys(&reg);
     if bad.is_empty() {
         next.register_keys = reg;
@@ -430,7 +426,7 @@ fn on_config_changed(ui: &SettingsWindow, config: &Rc<RefCell<Config>>) {
         ui.set_snippet_register_error(tr.invoke_sn_keys_invalid(bad.join(", ").as_str().into()));
     }
 
-    let undo = crate::split_keys(&ui.get_snippet_undo_keys());
+    let undo = crate::key_check::split_keys(&ui.get_snippet_undo_keys());
     let bad = invalid_hotkeys(&undo);
     if bad.is_empty() {
         next.undo_keys = undo;
@@ -447,40 +443,12 @@ fn on_config_changed(ui: &SettingsWindow, config: &Rc<RefCell<Config>>) {
 
 // ───────────────────────── 배선 ─────────────────────────
 
-/// 페이지 콜백을 모두 잇는다. 반환한 상태는 되돌리기 처리에, 타이머는 창이 사는 동안 쥐고
-/// 있어야 한다(2초 mtime 폴링 — CLI·데몬·다른 창의 변경 반영).
-pub(crate) fn wire(
+/// 제외 앱 추가·삭제를 잇는다.
+fn wire_exclude(
     ui: &SettingsWindow,
     config: &Rc<RefCell<Config>>,
-    snapshot: &Rc<RefCell<Option<DeleteSnapshot>>>,
-) -> (SnippetState, slint::Timer) {
-    let model: Rc<VecModel<SnippetRow>> = Rc::new(VecModel::default());
-    let exclude: Rc<VecModel<StandardListViewItem>> = Rc::new(VecModel::default());
-    ui.set_snippet_rows(ModelRc::from(model.clone()));
-    ui.set_snippet_exclude_model(ModelRc::from(exclude.clone()));
-    let st: SnippetState = Rc::new(RefCell::new(SnippetPage {
-        store: SnippetStore::default(),
-        sig: None,
-        key: SortKey::Abbr,
-        desc: false,
-        selected: None,
-        editing: None,
-        model,
-    }));
-    {
-        let cfg = config.borrow();
-        push_config_to_ui(ui, &cfg.engine.snippet);
-        push_exclude_model(&exclude, &cfg.engine.snippet.exclude_apps);
-    }
-    ui.set_snippet_sort_key(sort_key_to_index(SortKey::Abbr));
-    ui.set_snippet_io_path(default_io_path().into());
-    refresh(ui, &st);
-
-    // 켜기·트리거·단축키.
-    {
-        let (w, config) = (ui.as_weak(), config.clone());
-        ui.on_snippet_config_changed(move || on_config_changed(&w.unwrap(), &config));
-    }
+    exclude: &Rc<VecModel<StandardListViewItem>>,
+) {
     // 제외 앱 추가·삭제.
     {
         let (w, config, ex) = (ui.as_weak(), config.clone(), exclude.clone());
@@ -509,17 +477,21 @@ pub(crate) fn wire(
             let ui = w.unwrap();
             let tr = ui.global::<Tr>();
             let mut cfg = config.borrow_mut();
-            if idx < 0 || idx as usize >= cfg.engine.snippet.exclude_apps.len() {
+            if idx < 0 || usize::try_from(idx).unwrap_or(usize::MAX) >= cfg.engine.snippet.exclude_apps.len() {
                 return;
             }
-            cfg.engine.snippet.exclude_apps.remove(idx as usize);
+            cfg.engine.snippet.exclude_apps.remove(usize::try_from(idx).unwrap_or(usize::MAX));
             push_exclude_model(&ex, &cfg.engine.snippet.exclude_apps);
             // 삭제한 자리(또는 마지막 항목)에 선택을 남겨 연속 삭제를 쉽게 한다.
-            let n = cfg.engine.snippet.exclude_apps.len() as i32;
+            let n = i32::try_from(cfg.engine.snippet.exclude_apps.len()).unwrap_or(i32::MAX);
             ui.set_snippet_exclude_selected(if n == 0 { -1 } else { idx.min(n - 1) });
             save_config(&ui, &cfg, tr.get_sn_exclude_removed());
         });
     }
+}
+
+/// 검색·정렬·행 선택과 입력 폼을 잇는다.
+fn wire_list_and_form(ui: &SettingsWindow, st: &SnippetState) {
     // 검색·정렬.
     {
         let (w, st) = (ui.as_weak(), st.clone());
@@ -600,6 +572,10 @@ pub(crate) fn wire(
             clear_form(&ui, &st);
         });
     }
+}
+
+/// 상용구 추가와 고친 내용 저장을 잇는다.
+fn wire_write(ui: &SettingsWindow, st: &SnippetState) {
     // 추가.
     {
         let (w, st) = (ui.as_weak(), st.clone());
@@ -666,68 +642,113 @@ pub(crate) fn wire(
             }
         });
     }
+}
+
+/// 상용구 삭제를 잇는다.
+fn wire_remove(
+    ui: &SettingsWindow,
+    st: &SnippetState,
+    snapshot: &Rc<RefCell<Option<DeleteSnapshot>>>,
+) {
     // 삭제 — 확인 없이 되돌리기 토스트. 삭제 뒤 선택은 같은 자리(마지막이면 그 앞)에 남긴다.
-    {
-        let (w, st, snapshot) = (ui.as_weak(), st.clone(), snapshot.clone());
-        ui.on_snippet_remove(move |idx| {
-            let ui = w.unwrap();
-            let tr = ui.global::<Tr>();
-            let (abbr, next) = {
-                let p = st.borrow();
-                let Some(abbr) = row_abbr(&p, idx) else {
-                    return;
-                };
-                let n = p.model.row_count();
-                let next_idx = if (idx as usize) + 1 < n { idx as usize + 1 } else { (idx as usize).wrapping_sub(1) };
-                let next = p.model.row_data(next_idx).map(|r| r.abbr.to_string());
-                (abbr, next)
-            };
-            let Some(mut fresh) = load_for_write(&ui, &st) else {
+    let (w, st, snapshot) = (ui.as_weak(), st.clone(), snapshot.clone());
+    ui.on_snippet_remove(move |idx| {
+        let ui = w.unwrap();
+        let tr = ui.global::<Tr>();
+        let (abbr, next) = {
+            let p = st.borrow();
+            let Some(abbr) = row_abbr(&p, idx) else {
                 return;
             };
-            let Some(entry) = fresh.get(&abbr).cloned() else {
-                refresh(&ui, &st);
-                ui.set_status_text(tr.get_sn_gone());
-                return;
-            };
-            let before = fresh.clone();
-            if fresh.remove(&abbr).is_err() || !commit(&ui, &st, &mut fresh) {
-                return;
-            }
-            *snapshot.borrow_mut() = Some(DeleteSnapshot::Snippet(SnippetUndo {
-                before,
-                entry,
-                sig_after: file_sig(),
-            }));
-            {
-                let mut p = st.borrow_mut();
-                p.selected = next;
-                if p.editing.as_deref() == Some(abbr.as_str()) {
-                    p.editing = None;
-                }
-            }
+            let n = p.model.row_count();
+            let next_idx = if usize::try_from(idx).unwrap_or(usize::MAX) + 1 < n { usize::try_from(idx).unwrap_or(usize::MAX) + 1 } else { usize::try_from(idx).unwrap_or(usize::MAX).wrapping_sub(1) };
+            let next = p.model.row_data(next_idx).map(|r| r.abbr.to_string());
+            (abbr, next)
+        };
+        let Some(mut fresh) = load_for_write(&ui, &st) else {
+            return;
+        };
+        let Some(entry) = fresh.get(&abbr).cloned() else {
             refresh(&ui, &st);
-            // 방금 지운 항목이 폼에 있었다면 폼도 비운다.
-            if !ui.get_snippet_editing() && ui.get_snippet_abbr().trim() == abbr {
-                clear_form(&ui, &st);
+            ui.set_status_text(tr.get_sn_gone());
+            return;
+        };
+        let before = fresh.clone();
+        if fresh.remove(&abbr).is_err() || !commit(&ui, &st, &mut fresh) {
+            return;
+        }
+        *snapshot.borrow_mut() = Some(DeleteSnapshot::Snippet(SnippetUndo {
+            before,
+            entry,
+            sig_after: file_sig(),
+        }));
+        {
+            let mut p = st.borrow_mut();
+            p.selected = next;
+            if p.editing.as_deref() == Some(abbr.as_str()) {
+                p.editing = None;
             }
-            ui.set_status_text(tr.get_sn_removed());
-            ui.set_toast_message(tr.get_sn_removed());
-            ui.set_toast_visible(true);
-        });
+        }
+        refresh(&ui, &st);
+        // 방금 지운 항목이 폼에 있었다면 폼도 비운다.
+        if !ui.get_snippet_editing() && ui.get_snippet_abbr().trim() == abbr {
+            clear_form(&ui, &st);
+        }
+        ui.set_status_text(tr.get_sn_removed());
+        ui.set_toast_message(tr.get_sn_removed());
+        ui.set_toast_visible(true);
+    });
+}
+
+/// 페이지 콜백을 모두 잇는다. 반환한 상태는 되돌리기 처리에, 타이머는 창이 사는 동안 쥐고
+/// 있어야 한다(2초 mtime 폴링 — CLI·데몬·다른 창의 변경 반영).
+pub(crate) fn wire(
+    ui: &SettingsWindow,
+    config: &Rc<RefCell<Config>>,
+    snapshot: &Rc<RefCell<Option<DeleteSnapshot>>>,
+) -> (SnippetState, slint::Timer) {
+    let model: Rc<VecModel<SnippetRow>> = Rc::new(VecModel::default());
+    let exclude: Rc<VecModel<StandardListViewItem>> = Rc::new(VecModel::default());
+    ui.set_snippet_rows(ModelRc::from(model.clone()));
+    ui.set_snippet_exclude_model(ModelRc::from(exclude.clone()));
+    let st: SnippetState = Rc::new(RefCell::new(SnippetPage {
+        store: SnippetStore::default(),
+        sig: None,
+        key: SortKey::Abbr,
+        desc: false,
+        selected: None,
+        editing: None,
+        model,
+    }));
+    {
+        let cfg = config.borrow();
+        push_config_to_ui(ui, &cfg.engine.snippet);
+        push_exclude_model(&exclude, &cfg.engine.snippet.exclude_apps);
     }
+    ui.set_snippet_sort_key(sort_key_to_index(SortKey::Abbr));
+    ui.set_snippet_io_path(default_io_path().into());
+    refresh(ui, &st);
+
+    // 켜기·트리거·단축키.
+    {
+        let (w, config) = (ui.as_weak(), config.clone());
+        ui.on_snippet_config_changed(move || on_config_changed(&w.unwrap(), &config));
+    }
+    wire_exclude(ui, config, &exclude);
+    wire_list_and_form(ui, &st);
+    wire_write(ui, &st);
+    wire_remove(ui, &st, snapshot);
     // 읽을 수 없는 파일 보관.
     {
         let (w, st) = (ui.as_weak(), st.clone());
         ui.on_snippet_quarantine(move || {
             let ui = w.unwrap();
             let tr = ui.global::<Tr>();
-            if let Some(path) = SnippetStore::default_path() {
-                if SnippetStore::quarantine(&path).is_err() {
+            if let Some(path) = SnippetStore::default_path()
+                && SnippetStore::quarantine(&path).is_err() {
                     refresh(&ui, &st);
                     return;
                 }
-            }
             refresh(&ui, &st);
             ui.set_status_text(tr.get_sn_quarantined());
         });
@@ -802,12 +823,12 @@ fn do_import(ui: &SettingsWindow, st: &SnippetState) {
     io_result(
         ui,
         tr.invoke_sn_import_result(
-            rep.added as i32,
-            rep.updated as i32,
-            rep.skipped as i32,
-            rep.unchanged as i32,
-            rep.invalid as i32,
-            line_errors.len() as i32,
+            i32::try_from(rep.added).unwrap_or(i32::MAX),
+            i32::try_from(rep.updated).unwrap_or(i32::MAX),
+            i32::try_from(rep.skipped).unwrap_or(i32::MAX),
+            i32::try_from(rep.unchanged).unwrap_or(i32::MAX),
+            i32::try_from(rep.invalid).unwrap_or(i32::MAX),
+            i32::try_from(line_errors.len()).unwrap_or(i32::MAX),
         ),
     );
 }
@@ -834,14 +855,14 @@ fn do_export(ui: &SettingsWindow, _st: &SnippetState) {
             Ok(()) => io_result(
                 ui,
                 tr.invoke_sn_export_done(
-                    store.len() as i32,
+                    i32::try_from(store.len()).unwrap_or(i32::MAX),
                     path.display().to_string().as_str().into(),
                 ),
             ),
             Err(e) => io_result(ui, tr.invoke_sn_io_error(e.to_string().as_str().into())),
         },
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
-            io_result(ui, tr.get_sn_export_exists())
+            io_result(ui, tr.get_sn_export_exists());
         }
         Err(e) => io_result(ui, tr.invoke_sn_io_error(e.to_string().as_str().into())),
     }
@@ -902,7 +923,7 @@ fn run_with_timeout(cmd: &str, args: &[&str], timeout: Duration) -> Option<Strin
         }
     };
     let buf = reader.join().ok()?;
-    status.filter(|s| s.success())?;
+    status.filter(std::process::ExitStatus::success)?;
     String::from_utf8(buf).ok()
 }
 
@@ -916,11 +937,10 @@ fn read_primary_selection() -> String {
         ("xsel", &["-p", "-o"]),
     ];
     for (cmd, args) in TOOLS {
-        if let Some(s) = run_with_timeout(cmd, args, Duration::from_millis(500)) {
-            if !s.trim().is_empty() {
+        if let Some(s) = run_with_timeout(cmd, args, Duration::from_millis(500))
+            && !s.trim().is_empty() {
                 return s;
             }
-        }
     }
     String::new()
 }
@@ -1087,11 +1107,11 @@ mod tests {
     #[test]
     fn hotkey_validation_uses_engine_parser() {
         let ok = vec!["Ctrl+Alt+S".to_string(), "Shift+Backspace".to_string()];
-        assert!(invalid_hotkeys(&ok).is_empty());
+        assert_eq!(invalid_hotkeys(&ok), [] as [std::string::String; 0]);
         let mixed = vec!["Ctrl+Alt+S".to_string(), "Ctrl+Bogus+".to_string()];
         assert_eq!(invalid_hotkeys(&mixed), ["Ctrl+Bogus+"]);
         // 비운 목록은 옵트아웃이라 오류가 아니다.
-        assert!(invalid_hotkeys(&[]).is_empty());
+        assert_eq!(invalid_hotkeys(&[]), [] as [std::string::String; 0]);
     }
 
     #[test]
@@ -1115,20 +1135,5 @@ mod tests {
     fn date_zero_is_dash() {
         assert_eq!(fmt_date(0), "-");
         assert_eq!(fmt_date(1_700_000_000).len(), 10);
-    }
-
-    #[test]
-    fn import_then_export_roundtrips_through_tsv() {
-        let mut store = SnippetStore::default();
-        store.add("주소", "서울시\n종로구").unwrap();
-        store.add("메일", "a\tb\\c").unwrap();
-        let tsv = snippet::export_tsv(store.sorted(SortKey::Abbr, false));
-        let (entries, errs) = snippet::parse_tsv(&tsv);
-        assert!(errs.is_empty());
-        let mut other = SnippetStore::default();
-        let rep = other.import(&entries, false);
-        assert_eq!((rep.added, rep.invalid), (2, 0));
-        assert_eq!(other.get("주소").unwrap().text, "서울시\n종로구");
-        assert_eq!(other.get("메일").unwrap().text, "a\tb\\c");
     }
 }

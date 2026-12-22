@@ -1,16 +1,15 @@
 //! 특수문자 팝업 윈도우
 //!
-//! DBus ShowSpecialPopup 시그널을 받아 특수문자 그리드를 표시합니다.
-//! POPUP_SPEC.md Section 4 규격을 준수합니다.
+//! `DBus` `ShowSpecialPopup` 시그널을 받아 특수문자 그리드를 표시합니다.
+//! `POPUP_SPEC.md` Section 4 규격을 준수합니다.
 //! 9x9 그리드, 열 우선(column-major) 채움 레이아웃.
 //! GNOME extension과 동일한 디자인/레이아웃.
 
 use gtk4::prelude::*;
-use rust_i18n::t;
 use unim::unim_log;
 
 use unim_gui_common::popup_dbus::{
-    cancel_special_via_dbus, popup_change_page_via_dbus, select_special_via_dbus,
+    cancel_special_via_dbus, select_special_via_dbus,
 };
 
 use crate::backend::x11 as popup_positioning;
@@ -20,8 +19,6 @@ const MAX_ROWS: usize = 9;
 const MAX_COLS: usize = 9;
 const PAGE_SIZE: usize = MAX_ROWS * MAX_COLS; // 81
 
-const ICON_PREV_PAGE: &str = "◀";
-const ICON_NEXT_PAGE: &str = "▶";
 
 /// 특수문자 팝업 상태
 pub struct SpecialPopup {
@@ -47,9 +44,9 @@ pub struct SpecialPopup {
     /// 현재 선택 (col, row)
     sel_col: usize,
     sel_row: usize,
-    /// 열 헤더 라벨 (col_headers[col])
+    /// 열 헤더 라벨 (`col_headers`[col])
     col_headers: Vec<gtk4::Label>,
-    /// 행 번호 라벨 (row_numbers[row])
+    /// 행 번호 라벨 (`row_numbers`[row])
     row_numbers: Vec<gtk4::Label>,
     /// 그리드 셀 라벨들 (column-major: cells[col][row])
     cells: Vec<Vec<gtk4::Label>>,
@@ -99,7 +96,7 @@ impl SpecialPopup {
             let label = gtk4::Label::new(None);
             label.add_css_class("grid-header");
             label.set_halign(gtk4::Align::Center);
-            grid.attach(&label, (col + 1) as i32, 0, 1, 1);
+            grid.attach(&label, i32::try_from(col + 1).unwrap_or(i32::MAX), 0, 1, 1);
             col_headers.push(label);
         }
 
@@ -109,7 +106,7 @@ impl SpecialPopup {
             let num_label = gtk4::Label::new(Some(&format!("{}", row + 1)));
             num_label.add_css_class("grid-row-number");
             num_label.set_halign(gtk4::Align::Center);
-            grid.attach(&num_label, 0, (row + 1) as i32, 1, 1);
+            grid.attach(&num_label, 0, i32::try_from(row + 1).unwrap_or(i32::MAX), 1, 1);
             row_numbers.push(num_label);
         }
 
@@ -131,7 +128,7 @@ impl SpecialPopup {
                 });
                 label.add_controller(gesture);
 
-                grid.attach(&label, (col + 1) as i32, (row + 1) as i32, 1, 1);
+                grid.attach(&label, i32::try_from(col + 1).unwrap_or(i32::MAX), i32::try_from(row + 1).unwrap_or(i32::MAX), 1, 1);
                 col_cells.push(label);
             }
             cells.push(col_cells);
@@ -139,39 +136,7 @@ impl SpecialPopup {
 
         vbox.append(&grid);
 
-        // 푸터: [◀] [target n/N] [▶]
-        let footer_box = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
-        footer_box.add_css_class("popup-footer-box");
-        footer_box.set_halign(gtk4::Align::Fill);
-
-        let prev_page_btn = gtk4::Button::with_label(ICON_PREV_PAGE);
-        prev_page_btn.add_css_class("popup-page-btn");
-        prev_page_btn.add_css_class("flat");
-        prev_page_btn.set_can_focus(false);
-        prev_page_btn.set_focusable(false);
-        prev_page_btn.set_tooltip_text(Some(&t!("popup_previous_page")));
-        prev_page_btn.connect_clicked(|_| {
-            popup_change_page_via_dbus(0);
-        });
-        footer_box.append(&prev_page_btn);
-
-        let footer_label = gtk4::Label::new(None);
-        footer_label.add_css_class("popup-footer");
-        footer_label.set_halign(gtk4::Align::Center);
-        footer_label.set_hexpand(true);
-        footer_box.append(&footer_label);
-
-        let next_page_btn = gtk4::Button::with_label(ICON_NEXT_PAGE);
-        next_page_btn.add_css_class("popup-page-btn");
-        next_page_btn.add_css_class("flat");
-        next_page_btn.set_can_focus(false);
-        next_page_btn.set_focusable(false);
-        next_page_btn.set_tooltip_text(Some(&t!("popup_next_page")));
-        next_page_btn.connect_clicked(|_| {
-            popup_change_page_via_dbus(1);
-        });
-        footer_box.append(&next_page_btn);
-
+        let (footer_box, prev_page_btn, footer_label, next_page_btn) = super::build_footer("popup-footer");
         vbox.append(&footer_box);
 
         window.set_child(Some(&vbox));
@@ -282,7 +247,7 @@ impl SpecialPopup {
         );
     }
 
-    /// 열 헤더 업데이트 — 항상 9 컬럼 모두 표시 (top_row 가 짧으면 빈 라벨).
+    /// 열 헤더 업데이트 — 항상 9 컬럼 모두 표시 (`top_row` 가 짧으면 빈 라벨).
     /// 한자 popup expanded 모드와 마찬가지로 그리드 차원이 페이지마다 출렁이지
     /// 않도록 9×9 시각 일관성을 유지한다.
     fn update_col_headers(&self) {
@@ -312,7 +277,7 @@ impl SpecialPopup {
         self.update_col_headers();
 
         // 행 번호 항상 9 행 모두 가시
-        for num_label in self.row_numbers.iter() {
+        for num_label in &self.row_numbers {
             num_label.set_visible(true);
         }
 
@@ -386,10 +351,10 @@ impl SpecialPopup {
         }
     }
 
-    /// 네비게이션 업데이트 (PopupNavigate 시그널)
+    /// 네비게이션 업데이트 (`PopupNavigate` 시그널)
     ///
     /// 9×9 그리드는 시각적으로 항상 고정 — 엔진이 보내는 rows/cols 는 시각
-    /// 차원에 영향을 주지 않고, 선택 셀(sel_row/sel_col) 만 갱신한다.
+    /// 차원에 영향을 주지 않고, 선택 셀(`sel_row/sel_col`) 만 갱신한다.
     /// 한자 popup expanded 모드와 동일 정책.
     #[allow(clippy::too_many_arguments)] // PopupNavigate 시그널 payload 평면 매개변수
     pub fn navigate(
@@ -402,15 +367,15 @@ impl SpecialPopup {
         sel_row: i32,
         sel_col: i32,
     ) {
-        let new_page = page.max(0) as usize;
+        let new_page = usize::try_from(page.max(0)).unwrap_or(usize::MAX);
 
         if new_page != self.current_page {
             self.current_page = new_page;
             self.update_grid();
         }
 
-        self.sel_row = sel_row.max(0) as usize;
-        self.sel_col = sel_col.max(0) as usize;
+        self.sel_row = usize::try_from(sel_row.max(0)).unwrap_or(usize::MAX);
+        self.sel_col = usize::try_from(sel_col.max(0)).unwrap_or(usize::MAX);
         self.update_selection();
     }
 
@@ -424,10 +389,10 @@ impl SpecialPopup {
         self.window.is_visible()
     }
 
-    /// 통합 PopupRender 시그널 핸들러 (Phase B 통합 SoT).
+    /// 통합 `PopupRender` 시그널 핸들러 (Phase B 통합 `SoT`).
     ///
-    /// daemon 산출 view_model 의 미리 포맷된 문자열을 적용 — 헤더 ("「ㄱ」 → 특수문자")
-    /// + footer ("[ㄱ] 1/3") + show_footer (단일 페이지면 footer hide).
+    /// daemon 산출 `view_model` 의 미리 포맷된 문자열을 적용 — 헤더 ("「ㄱ」 → 특수문자")
+    /// + footer ("[ㄱ] 1/3") + `show_footer` (단일 페이지면 footer hide).
     pub fn update_from_render(
         &mut self,
         header_text: &str,
@@ -448,7 +413,7 @@ impl SpecialPopup {
 /// `tools/popup-styles/popup_tokens.toml` + `templates/gtk_hanja_popup.css.tmpl`
 /// 에서 `.unim-special-popup` 룰셋이 함께 생성되어 `popup_styles.generated.css`
 /// 에 포함된다 — `hanja_popup::popup_css()` 가 그 전체를 임베드하므로 본 함수는
-/// 빈 문자열만 반환한다 (gtk_ui::load_css 의 concat 호환용 stub).
+/// 빈 문자열만 반환한다 (`gtk_ui::load_css` 의 concat 호환용 stub).
 pub fn popup_css() -> &'static str {
     ""
 }

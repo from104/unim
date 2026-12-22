@@ -1,6 +1,6 @@
 //! 기본 디렉터리 해석 (UWP/MSIX 샌드박스 오버라이드 지원).
 //!
-//! Windows packaged 앱(UWP AppContainer) 내부에서는 `dirs::config_dir()` 등이
+//! Windows packaged 앱(UWP `AppContainer`) 내부에서는 `dirs::config_dir()` 등이
 //! 패키지 전용 경로로 리다이렉트되어, 사용자의 실제 `%APPDATA%\unim` 을 절대
 //! 읽지 못한다. Windows TSF DLL(unim-tsf)이 `SHGetKnownFolderPath` +
 //! `KF_FLAG_NO_PACKAGE_REDIRECTION` 로 *리다이렉트되지 않은* 실제 경로를 알아내

@@ -1,14 +1,13 @@
 //! 한자 팝업 윈도우
 //!
-//! DBus ShowHanjaPopup 시그널을 받아 한자 후보 목록을 표시합니다.
-//! POPUP_SPEC.md Section 3 규격을 준수합니다.
+//! `DBus` `ShowHanjaPopup` 시그널을 받아 한자 후보 목록을 표시합니다.
+//! `POPUP_SPEC.md` Section 3 규격을 준수합니다.
 
 use gtk4::prelude::*;
-use rust_i18n::t;
 use unim::unim_log;
 
 use unim_gui_common::popup_dbus::{
-    cancel_hanja_via_dbus, fetch_bookmark_states_async, popup_change_page_via_dbus,
+    cancel_hanja_via_dbus, fetch_bookmark_states_async,
     select_hanja_via_dbus, toggle_hanja_bookmark_via_dbus, toggle_popup_expand_via_dbus,
 };
 
@@ -21,8 +20,6 @@ const EXPANDED_COLS: usize = 9;
 const EXPANDED_ROWS: usize = 9;
 const ICON_EXPAND: &str = "⊞";
 const ICON_COMPACT: &str = "⊟";
-const ICON_PREV_PAGE: &str = "◀";
-const ICON_NEXT_PAGE: &str = "▶";
 
 /// ★ 해제 후 cursor 셀에 적용되는 yellow flash 지속시간 (ms).
 /// CSS `.bookmark-flash` 와 짝.
@@ -31,7 +28,7 @@ const BOOKMARK_FLASH_DURATION_MS: u32 = 140;
 /// 한자 팝업 상태
 pub struct HanjaPopup {
     pub window: gtk4::Window,
-    /// 본문 컨테이너 — list_box 또는 grid를 자식으로 보유
+    /// 본문 컨테이너 — `list_box` 또는 grid를 자식으로 보유
     body_container: gtk4::Box,
     page_label: gtk4::Label,
     target_label: gtk4::Label,
@@ -54,10 +51,10 @@ pub struct HanjaPopup {
     sel_col: usize,
     /// 엔진 측 cols (1=compact, >1=expanded). Period 키 토글은 엔진이 결정.
     cols: usize,
-    /// 저장된 context_path (DBus 콜백용)
+    /// 저장된 `context_path` (`DBus` 콜백용)
     context_path: String,
-    /// expanded(9x9) 컬럼 헤더 라벨 (활성 영문 키맵의 top_row).
-    /// show()에서 ShowHanjaPopup signal payload의 top_row로 매번 갱신된다.
+    /// expanded(9x9) 컬럼 헤더 라벨 (활성 영문 키맵의 `top_row`).
+    /// show()에서 `ShowHanjaPopup` signal payload의 `top_row`로 매번 갱신된다.
     /// QWERTYUIO는 안전망 default — payload 누락 시에도 렌더가 깨지지 않게 한다.
     top_row: String,
 }
@@ -118,36 +115,7 @@ impl HanjaPopup {
 
         // 푸터: [◀] [페이지 n/N] [▶]
         // 한자 popup 은 단일 페이지여도 항상 가시 — popup 크기 안정 정책.
-        let footer = gtk4::Box::new(gtk4::Orientation::Horizontal, 4);
-        footer.add_css_class("popup-footer-box");
-
-        let prev_page_btn = gtk4::Button::with_label(ICON_PREV_PAGE);
-        prev_page_btn.add_css_class("popup-page-btn");
-        prev_page_btn.add_css_class("flat");
-        prev_page_btn.set_can_focus(false);
-        prev_page_btn.set_focusable(false);
-        prev_page_btn.set_tooltip_text(Some(&t!("popup_previous_page")));
-        prev_page_btn.connect_clicked(|_| {
-            popup_change_page_via_dbus(0);
-        });
-        footer.append(&prev_page_btn);
-
-        let page_label = gtk4::Label::new(None);
-        page_label.add_css_class("page-label");
-        page_label.set_halign(gtk4::Align::Center);
-        page_label.set_hexpand(true);
-        footer.append(&page_label);
-
-        let next_page_btn = gtk4::Button::with_label(ICON_NEXT_PAGE);
-        next_page_btn.add_css_class("popup-page-btn");
-        next_page_btn.add_css_class("flat");
-        next_page_btn.set_can_focus(false);
-        next_page_btn.set_focusable(false);
-        next_page_btn.set_tooltip_text(Some(&t!("popup_next_page")));
-        next_page_btn.connect_clicked(|_| {
-            popup_change_page_via_dbus(1);
-        });
-        footer.append(&next_page_btn);
+        let (footer, prev_page_btn, page_label, next_page_btn) = super::build_footer("page-label");
 
         vbox.append(&footer);
 
@@ -262,7 +230,7 @@ impl HanjaPopup {
         self.cols = 1;
 
         self.target_label
-            .set_text(&format!("「{}」 → 한자", target));
+            .set_text(&format!("「{target}」 → 한자"));
         self.update_page();
 
         popup_positioning::position_popup(&self.window, x, y, h, self.display_server);
@@ -313,7 +281,7 @@ impl HanjaPopup {
         });
     }
 
-    /// compact 모드 렌더 (1×9 ListBox)
+    /// compact 모드 렌더 (1×9 `ListBox`)
     fn render_list(&self, start: usize, end: usize) {
         let list_box = gtk4::ListBox::new();
         list_box.add_css_class("hanja-list");
@@ -322,7 +290,7 @@ impl HanjaPopup {
         let scroll = gtk4::ScrolledWindow::builder()
             .hscrollbar_policy(gtk4::PolicyType::Never)
             .vscrollbar_policy(gtk4::PolicyType::Never)
-            .min_content_height(28 * COMPACT_PAGE_SIZE as i32)
+            .min_content_height(28 * i32::try_from(COMPACT_PAGE_SIZE).unwrap_or(i32::MAX))
             .build();
         scroll.set_child(Some(&list_box));
         self.body_container.append(&scroll);
@@ -364,7 +332,7 @@ impl HanjaPopup {
             // GestureClick 의 기본 button=0 은 모든 버튼이라, set_button(3) 으로 우클릭만.
             let right_gesture = gtk4::GestureClick::new();
             right_gesture.set_button(gtk4::gdk::BUTTON_SECONDARY);
-            let global_for_right = global_idx as u32;
+            let global_for_right = u32::try_from(global_idx).unwrap_or(u32::MAX);
             right_gesture.connect_released(move |_, _, _, _| {
                 toggle_hanja_bookmark_via_dbus(global_for_right);
             });
@@ -377,19 +345,19 @@ impl HanjaPopup {
         // compact: 좌클릭/Enter → global 인덱스로 SelectHanja
         let page_start = start;
         list_box.connect_row_activated(move |_lb, row| {
-            let global = page_start + row.index() as usize;
-            select_hanja_via_dbus(global as u32);
+            let global = page_start + usize::try_from(row.index()).unwrap_or(usize::MAX);
+            select_hanja_via_dbus(u32::try_from(global).unwrap_or(u32::MAX));
         });
 
         // 현재 선택 행 표시
-        if let Some(row) = list_box.row_at_index(self.sel_row as i32) {
+        if let Some(row) = list_box.row_at_index(i32::try_from(self.sel_row).unwrap_or(i32::MAX)) {
             list_box.select_row(Some(&row));
         }
     }
 
     /// expanded 모드 렌더 (9×9 Grid + 좌측 행 번호 + 상단 열 헤더).
     /// (0, 0) corner / row 0 = col 헤더 / col 0 = row 번호 / 셀은 (col+1, row+1).
-    /// special_popup.rs 레이아웃과 동일 정합 (UX 일관성).
+    /// `special_popup.rs` 레이아웃과 동일 정합 (UX 일관성).
     fn render_grid(&self, start: usize, end: usize) {
         let grid = gtk4::Grid::new();
         grid.add_css_class("hanja-grid");
@@ -414,7 +382,7 @@ impl HanjaPopup {
             if row == self.sel_row {
                 num_label.add_css_class("active");
             }
-            grid.attach(&num_label, 0, (row + 1) as i32, 1, 1);
+            grid.attach(&num_label, 0, i32::try_from(row + 1).unwrap_or(i32::MAX), 1, 1);
         }
 
         // GNOME extension JS와 동일하게 col 우선 인덱싱: idx = col * rows + row
@@ -422,14 +390,13 @@ impl HanjaPopup {
             // 가로 레이블 헤더 (Q/W/E/.../O — Letter 키 위치). sel_col이면 active CSS.
             let header_text = top_row_chars
                 .get(col)
-                .map(|c| c.to_string())
-                .unwrap_or_default();
+                .map(std::string::ToString::to_string).unwrap_or_default();
             let header = gtk4::Label::new(Some(&header_text));
             header.add_css_class("grid-header");
             if col == self.sel_col {
                 header.add_css_class("active");
             }
-            grid.attach(&header, (col + 1) as i32, 0, 1, 1);
+            grid.attach(&header, i32::try_from(col + 1).unwrap_or(i32::MAX), 0, 1, 1);
 
             for row in 0..EXPANDED_ROWS {
                 let offset = col * EXPANDED_ROWS + row;
@@ -447,24 +414,24 @@ impl HanjaPopup {
                 if self.bookmarks.get(global).copied().unwrap_or(false) {
                     cell.add_css_class("bookmarked");
                 }
-                let global_for_click = global as u32;
+                let global_for_click = u32::try_from(global).unwrap_or(u32::MAX);
                 cell.connect_clicked(move |_| {
                     select_hanja_via_dbus(global_for_click);
                 });
                 // 우클릭 → 즐겨찾기 토글 (compact 와 동일).
                 let right_gesture = gtk4::GestureClick::new();
                 right_gesture.set_button(gtk4::gdk::BUTTON_SECONDARY);
-                let global_for_right = global as u32;
+                let global_for_right = u32::try_from(global).unwrap_or(u32::MAX);
                 right_gesture.connect_released(move |_, _, _, _| {
                     toggle_hanja_bookmark_via_dbus(global_for_right);
                 });
                 cell.add_controller(right_gesture);
-                grid.attach(&cell, (col + 1) as i32, (row + 1) as i32, 1, 1);
+                grid.attach(&cell, i32::try_from(col + 1).unwrap_or(i32::MAX), i32::try_from(row + 1).unwrap_or(i32::MAX), 1, 1);
             }
         }
     }
 
-    /// 네비게이션 업데이트 (PopupNavigate 시그널)
+    /// 네비게이션 업데이트 (`PopupNavigate` 시그널)
     /// rows/cols 변화로 compact↔expanded 자동 전환을 감지한다.
     #[allow(clippy::too_many_arguments)] // PopupNavigate 시그널 payload 평면 매개변수
     pub fn navigate(
@@ -477,14 +444,14 @@ impl HanjaPopup {
         sel_row: i32,
         sel_col: i32,
     ) {
-        let new_page = page.max(0) as usize;
-        let new_cols = cols.max(1) as usize;
+        let new_page = usize::try_from(page.max(0)).unwrap_or(usize::MAX);
+        let new_cols = usize::try_from(cols.max(1)).unwrap_or(usize::MAX);
         let layout_changed = new_page != self.current_page || new_cols != self.cols;
 
         self.current_page = new_page;
         self.cols = new_cols;
-        self.sel_row = sel_row.max(0) as usize;
-        self.sel_col = sel_col.max(0) as usize;
+        self.sel_row = usize::try_from(sel_row.max(0)).unwrap_or(usize::MAX);
+        self.sel_col = usize::try_from(sel_col.max(0)).unwrap_or(usize::MAX);
 
         if layout_changed {
             self.update_page();
@@ -504,11 +471,11 @@ impl HanjaPopup {
         self.window.is_visible()
     }
 
-    /// 통합 PopupRender 시그널 핸들러 (Phase B 통합 SoT).
+    /// 통합 `PopupRender` 시그널 핸들러 (Phase B 통합 `SoT`).
     ///
-    /// daemon 산출 view_model 의 미리 포맷된 문자열을 적용 — header (target_label),
-    /// footer (page_label) text, expand 아이콘 (⊞/⊟) 텍스트/visibility.
-    /// 셀/그리드 갱신은 PopupNavigate 시그널이 dual-emit 되어 기존 `navigate()`
+    /// daemon 산출 `view_model` 의 미리 포맷된 문자열을 적용 — header (`target_label`),
+    /// footer (`page_label`) text, expand 아이콘 (⊞/⊟) 텍스트/visibility.
+    /// 셀/그리드 갱신은 `PopupNavigate` 시그널이 dual-emit 되어 기존 `navigate()`
     /// 가 그대로 처리.
     pub fn update_from_render(
         &mut self,
@@ -531,7 +498,7 @@ impl HanjaPopup {
         }
     }
 
-    /// 특정 후보의 즐겨찾기 상태를 갱신 (HanjaBookmarkChanged 시그널에서 호출)
+    /// 특정 후보의 즐겨찾기 상태를 갱신 (`HanjaBookmarkChanged` 시그널에서 호출)
     pub fn set_bookmark(&mut self, global_index: u32, bookmarked: bool) {
         let idx = global_index as usize;
         if idx >= self.candidates.len() {
@@ -554,7 +521,7 @@ impl HanjaPopup {
     /// 즐겨찾기 플래그를 일괄 설정한다 (fetch 결과 적용용).
     ///
     /// 길이가 다르면 candidates 길이에 맞춰 자르거나 false로 채운다.
-    /// 호출 후 무조건 update_page()를 호출해 첫 렌더에서도 색이 적용되도록 한다.
+    /// 호출 후 무조건 `update_page()`를 호출해 첫 렌더에서도 색이 적용되도록 한다.
     pub fn set_bookmark_flags(&mut self, flags: Vec<bool>) {
         let n = self.candidates.len();
         let mut bookmarks = flags;
@@ -580,9 +547,9 @@ impl HanjaPopup {
         let mut bm = bookmarks;
         bm.resize(n, false);
         self.bookmarks = bm;
-        self.current_page = page.max(0) as usize;
-        self.sel_row = sel_row.max(0) as usize;
-        self.sel_col = sel_col.max(0) as usize;
+        self.current_page = usize::try_from(page.max(0)).unwrap_or(usize::MAX);
+        self.sel_row = usize::try_from(sel_row.max(0)).unwrap_or(usize::MAX);
+        self.sel_col = usize::try_from(sel_col.max(0)).unwrap_or(usize::MAX);
         if self.window.is_visible() {
             self.update_page();
         }
@@ -591,7 +558,7 @@ impl HanjaPopup {
     /// 현재 cursor 셀(`sel_row`, `sel_col`)에 짧은 yellow flash 효과를 부여한다.
     ///
     /// `replace_candidates()` 직후 ★ 해제(true → false) 일 때 GTK UI 가 호출.
-    /// 적용 후 BOOKMARK_FLASH_DURATION_MS 후 클래스 자동 제거.
+    /// 적용 후 `BOOKMARK_FLASH_DURATION_MS` 후 클래스 자동 제거.
     pub fn flash_cursor_cell(&self) {
         if !self.window.is_visible() {
             return;
@@ -608,15 +575,15 @@ impl HanjaPopup {
             // (0,0) corner / row 0 헤더 / col 0 행번호. 셀은 (col+1, row+1).
             first_child
                 .downcast_ref::<gtk4::Grid>()
-                .and_then(|g| g.child_at((self.sel_col + 1) as i32, (self.sel_row + 1) as i32))
+                .and_then(|g| g.child_at(i32::try_from(self.sel_col + 1).unwrap_or(i32::MAX), i32::try_from(self.sel_row + 1).unwrap_or(i32::MAX)))
         } else {
             // compact: ScrolledWindow → ListBox → row_at_index(sel_row)
             first_child
                 .downcast_ref::<gtk4::ScrolledWindow>()
-                .and_then(|sw| sw.child())
+                .and_then(gtk4::ScrolledWindow::child)
                 .and_then(|w| w.downcast::<gtk4::ListBox>().ok())
-                .and_then(|lb| lb.row_at_index(self.sel_row as i32))
-                .map(|r| r.upcast::<gtk4::Widget>())
+                .and_then(|lb| lb.row_at_index(i32::try_from(self.sel_row).unwrap_or(i32::MAX)))
+                .map(gtk4::glib::object::Cast::upcast::<gtk4::Widget>)
         };
 
         let Some(widget) = target else {
@@ -625,7 +592,7 @@ impl HanjaPopup {
         widget.add_css_class("bookmark-flash");
         let weak = widget.downgrade();
         gtk4::glib::timeout_add_local_once(
-            std::time::Duration::from_millis(BOOKMARK_FLASH_DURATION_MS as u64),
+            std::time::Duration::from_millis(u64::from(BOOKMARK_FLASH_DURATION_MS)),
             move || {
                 if let Some(w) = weak.upgrade() {
                     w.remove_css_class("bookmark-flash");

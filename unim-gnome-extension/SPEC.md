@@ -268,7 +268,7 @@ text-input-v3 → mutter 경로에서 GTK3·LibreOffice(gtk3/gtk4 VCL)·Firefox 
 - 시작 시 **`GetConfigJson`** 1회 호출로 `_configCache`에 전체 설정 스냅샷 로드
 - **`ConfigChangedJson`** 시그널(InputMethod iface)로 실시간 갱신
 - `getCachedConfig()` / `setOnConfigChanged(cb)` API로 소비자(모드 스위치·AutoTypeFix 옵션 등)가 매 키 입력 DBus 호출 없이 최신 값을 참조
-- 단일 진실 공급원은 `~/.config/unim/config.yaml`
+- 단일 진실 공급원은 `~/.config/unim/config.json`
 
 ### 3.2 주요 DBus 메서드 (Context/Method)
 
@@ -380,7 +380,7 @@ text-input-v3 → mutter 경로에서 GTK3·LibreOffice(gtk3/gtk4 VCL)·Firefox 
 
 ### 5.1 GSettings 스키마 (`schemas/org.gnome.shell.extensions.unim.gschema.xml`)
 
-**Phase 8 Settings Cleanup (2026-04)** 이후, 이 스키마는 GNOME Shell API에 직접 의존하는 키만 남긴다. 일반 설정(자판·입력 모드·한자키·AutoTypeFix 등)은 모두 `~/.config/unim/config.yaml`(SSoT)에서 관리하며 `GetConfigJson`/`ConfigChangedJson`으로 동기화된다.
+**Phase 8 Settings Cleanup (2026-04)** 이후, 이 스키마는 GNOME Shell API에 직접 의존하는 키만 남긴다. 일반 설정(자판·입력 모드·한자키·AutoTypeFix 등)은 모두 `~/.config/unim/config.json`(SSoT)에서 관리하며 `GetConfigJson`/`ConfigChangedJson`으로 동기화된다.
 
 | 키 | 타입 | 설명 |
 |----|------|------|
@@ -419,9 +419,9 @@ text-input-v3 → mutter 경로에서 GTK3·LibreOffice(gtk3/gtk4 VCL)·Firefox 
 - "UNIM 데몬 다시 연결" → 데몬 연결이 없을 때만 보이며 D-Bus 활성화를 다시 시도한다. 데몬이 나타나면 처음 연결에 실패했던 확장 쪽 D-Bus 세션과 IME 경로도 다시 세운다(`ensureDaemonSession`). 연결이 없을 때는 패널 좌클릭이 한/영 전환 대신 메뉴를 연다.
 - 패널 버튼의 접근성 이름은 현재 상태 문구를 따른다.
 
-### 5.4 구 GSettings → config.yaml 마이그레이션
+### 5.4 구 GSettings → config.json 마이그레이션
 
-레거시 GSettings 트리에서 `config.yaml`로의 일회성 마이그레이션은 `unim-daemon/src/migration.rs`에서 수행하며, `~/.config/unim/.migrated-v2` 가드 파일로 재실행을 방지한다. extension 자체는 더 이상 일반 설정을 GSettings에 기록하지 않는다.
+레거시 GSettings 트리에서 `config.json`로의 일회성 마이그레이션은 `unim-daemon/src/migration.rs`에서 수행하며, `~/.config/unim/.migrated-v2` 가드 파일로 재실행을 방지한다. extension 자체는 더 이상 일반 설정을 GSettings에 기록하지 않는다.
 
 ---
 

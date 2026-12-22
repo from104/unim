@@ -18,7 +18,7 @@
 - **🐧 리눅스에서의 차별점**: Rust로 작성된 단일 코어를 GTK·Qt·XIM·Wayland·GNOME Shell 다섯 환경 모두에 그대로 꽂는다. 즉 어떤 앱(터미널, 브라우저, 메모장, IDE)에서 한글을 쳐도 같은 조합 규칙·같은 한자 팝업·같은 자동 오타 교정이 동작한다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-- **🪟 Windows에서의 차별점**: 리눅스판과 **똑같은 Rust 코어**가 Windows에서는 **TSF** 방식으로 꽂힌다. 즉 메모장·크롬·워드·터미널 어디서 쳐도 같은 조합 규칙·같은 한자 팝업·같은 자동 오타 교정이 동작하고, 같은 `config.yaml` 형식을 쓴다. 64비트 앱용과 32비트 앱용 두 벌이 함께 설치되어 카카오톡·한컴 같은 32비트 전용 앱에서도 동작한다.
+- **🪟 Windows에서의 차별점**: 리눅스판과 **똑같은 Rust 코어**가 Windows에서는 **TSF** 방식으로 꽂힌다. 즉 메모장·크롬·워드·터미널 어디서 쳐도 같은 조합 규칙·같은 한자 팝업·같은 자동 오타 교정이 동작하고, 같은 `config.json` 형식을 쓴다. 64비트 앱용과 32비트 앱용 두 벌이 함께 설치되어 카카오톡·한컴 같은 32비트 전용 앱에서도 동작한다.
 <!-- @endplatform -->
 - **30초 요약**: "한/영 키로 모드 전환 → 한글 입력 → 한자키로 한자 변환 → ㄱㄴㄷ로 특수문자 변환 → 영타가 한글로 잘못 나가도 자동 복구". 이게 UNIM이 사용자에게 제공하는 가치 전부다.
 
@@ -727,7 +727,7 @@ unim-cli dict hanja path                                   # 파일 위치
   - 한자는 한글과 **글자 수가 같아야** 하고(1글자씩 대응), 모든 글자가 한자여야 한다. 한글·영문·`〇`·`々` 는 안 된다.
   - 뜻은 60자 이하, 줄바꿈 없이.
   - 같은 `한글 → 한자` 쌍은 한 번만 등록된다. 한글 하나에 한자를 여러 개 등록할 수는 있다.
-- **파일**: <!-- @platform:linux -->`~/.config/unim/hanja-userdict.yaml`<!-- @endplatform --><!-- @platform:windows -->`%APPDATA%\unim\hanja-userdict.yaml`<!-- @endplatform --> — 이 파일에만 저장되니 **백업 대상**이다(§8). 손으로 고쳐도 되지만 파일이 깨지면 사전이 꺼지고 설정 창·CLI 는 덮어쓰지 않는다. 설정 창의 [보관하고 새로 시작] 이나 `clear` 를 쓰면 깨진 파일을 `.broken-날짜` 이름으로 남겨 둔 뒤 새로 시작한다.
+- **파일**: <!-- @platform:linux -->`~/.config/unim/hanja-userdict.json`<!-- @endplatform --><!-- @platform:windows -->`%APPDATA%\unim\hanja-userdict.json`<!-- @endplatform --> — 이 파일에만 저장되니 **백업 대상**이다(§8). 손으로 고쳐도 되지만 파일이 깨지면 사전이 꺼지고 설정 창·CLI 는 덮어쓰지 않는다. 설정 창의 [보관하고 새로 시작] 이나 `clear` 를 쓰면 깨진 파일을 `.broken-날짜` 이름으로 남겨 둔 뒤 새로 시작한다.
 
 > 이 사전은 **한자 변환용**이다. 자동 오타 교정 쪽의 「자동 교정 사전」(§5.7)과는 다른 것이다.
 
@@ -769,10 +769,10 @@ unim-cli dict hanja path                                   # 파일 위치
 3. 설정 GUI 「억제 단어」 페이지에서 단어를 고르고 [선택 영구 활성] 을 누르면 **Confirmed**(영구 억제), 기본 4시간 동안 재트리거가 없으면 **Inactive**(만료). 만료 시간은 1~12시간 사이로 조절할 수 있다. Inactive 항목은 마지막으로 걸린 지 30일이 지나면 목록에서 지워지고 같은 오타가 다시 나면 새로 학습된다.
 
 <!-- @platform:linux -->
-**저장 위치**: `~/.config/unim/typefix-blacklist.yaml`. 데몬은 mtime 감시로 자동 리로드한다.
+**저장 위치**: `~/.config/unim/typefix-blacklist.json`. 데몬은 mtime 감시로 자동 리로드한다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-**저장 위치**: `%APPDATA%\unim\typefix-blacklist.yaml`. 파일이 바뀌면 잠시 뒤 자동으로 다시 읽어들인다.
+**저장 위치**: `%APPDATA%\unim\typefix-blacklist.json`. 파일이 바뀌면 잠시 뒤 자동으로 다시 읽어들인다.
 <!-- @endplatform -->
 
 > **자동 교정 사전 (역방향 화이트리스트)**: 0.2.0 신규. 텍스트 선택 후 단축키로 `RegisterUserDictFromSelection` DBus 메서드 호출 → 영어 사전 항목으로 등록. 설정 GUI 「자동 교정 사전」 페이지에서 추가/제거/수정.
@@ -989,20 +989,25 @@ unim-cli config set word-mode-apps "winword.exe,soffice"
 unim-cli config set hanja-output-format hangul-hanja
 ```
 
-설정 GUI 에서는 「입력 동작」 페이지의 **한글 확정 단위** 콤보에서 고른다. `word-mode-apps` 는 같은 페이지의 「단어 모드 앱」 또는 CLI/`config.yaml` 로 편집한다(정확일치, 대소문자 무시). 리눅스 앱 ID 예시: LibreOffice `soffice`, 앱 ID 는 창별 독립 모드에서 로그로 확인할 수 있다.
+설정 GUI 에서는 「입력 동작」 페이지의 **한글 확정 단위** 콤보에서 고른다. `word-mode-apps` 는 같은 페이지의 「단어 모드 앱」 또는 CLI/`config.json` 로 편집한다(정확일치, 대소문자 무시). 리눅스 앱 ID 예시: LibreOffice `soffice`, 앱 ID 는 창별 독립 모드에서 로그로 확인할 수 있다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
 설정 창(§5)의 「입력 동작」 페이지에서 **한글 확정 단위** 콤보로 고른다.
 
 **스마트**(기본)로 두면 **MS Word(`winword.exe`)에서만** 단어 단위가 되고 나머지 앱은 음절 단위다. 다른 앱도 단어 단위로 쓰려면 그 앱의 **실행 파일 이름**을 「단어 모드 앱」 목록에 추가한다(정확일치, 대소문자 무시). 실행 파일 이름은 작업 관리자 → **세부 정보** 탭에서 확인할 수 있다.
 
-```yaml
-# %APPDATA%\unim\config.yaml — 직접 편집해도 되고, 잠시 뒤 자동 반영된다
-korean:
-  commit_unit: Smart          # Syllable / Word / Smart — 대문자로 시작
-  hanja_output_format: Hanja  # Hanja / HangulHanja / HanjaHangul — 대문자로 시작
-  word_mode_apps:
-    - winword.exe
+`%APPDATA%\unim\config.json` 은 직접 편집해도 되고, 잠시 뒤 자동 반영된다. 해당 부분은 다음과 같다(`commit_unit` 은 `Syllable` / `Word` / `Smart`, `hanja_output_format` 은 `Hanja` / `HangulHanja` / `HanjaHangul`, 둘 다 대문자로 시작).
+
+```json
+{
+  "engine": {
+    "korean": {
+      "commit_unit": "Smart",
+      "hanja_output_format": "Hanja",
+      "word_mode_apps": ["winword.exe"]
+    }
+  }
+}
 ```
 <!-- @endplatform -->
 
@@ -1023,9 +1028,29 @@ korean:
 
 ---
 
+### 4.7 상용구 (약어로 긴 글 넣기)
+
+자주 쓰는 글을 짧은 약어로 등록해 두고, 약어 뒤에 `..` 를 치면 등록한 글로 바뀐다. 예: 약어 `메일` 에 이메일 주소를 등록했다면 `메일..` 이 주소로 바뀐다.
+
+| 하고 싶은 일 | 방법 |
+|------|------|
+| 등록 | `Ctrl+Shift+F8` 로 등록 창을 연다. 글을 선택하고 누르면 그 글이 약어 칸에 들어간다. 설정 앱 「상용구」 페이지에서도 된다 |
+| 쓰기 | `약어..` — 약어 앞은 공백·줄 시작·구두점(밑줄 `_` 제외)이어야 한다 |
+| 되돌리기 | 바뀐 직후 `Shift+Backspace`. 다른 키를 치고 나면 되돌릴 수 없다 |
+
+- 등록한 항목이 없으면 아무 일도 하지 않는다. 자동 오타 교정보다 먼저 적용된다.
+- 비밀번호 칸에서는 꺼진다. 약어와 내용은 로그에 남기지 않는다.
+- 약어는 2~32자이며 `.` 과 공백은 쓸 수 없다. 내용은 1만 자까지, 여러 줄도 된다.
+- 명령줄: `unim-cli snippet add 메일 "me@example.com"`, `unim-cli snippet list`, `unim-cli snippet export 파일.tsv`.
+<!-- @platform:windows -->
+- 글을 읽을 수 없는 옛 입력란(WinForms 등)과 IMM32 앱(카카오톡·한글(한컴)·텔레그램 등)에서는 바뀌지 않는다. 친 글은 그대로 남는다.
+<!-- @endplatform -->
+
+---
+
 ## 5. 설정 GUI 투어
 
-**`unim-settings`**(Slint, 리눅스·Windows 공통 단일 코드베이스)가 유일한 설정 진입점이다. 즉 아래 페이지(음성 입력을 지원하는 빌드는 10개, 아니면 9개)의 구성과 항목은 **양쪽 운영체제가 동일**하다 — 다른 것은 창을 여는 방법뿐이다.
+**`unim-settings`**(Slint, 리눅스·Windows 공통 단일 코드베이스)가 유일한 설정 진입점이다. 즉 아래 페이지(음성 입력을 지원하는 빌드는 11개, 아니면 10개)의 구성과 항목은 **양쪽 운영체제가 동일**하다 — 다른 것은 창을 여는 방법뿐이다.
 
 <!-- @platform:linux -->
 **🐧 리눅스에서 여는 법** — 앱 메뉴의 「UNIM 설정」 항목, 첫 실행 마법사, 트레이 메뉴가 모두 이 실행 파일을 띄운다. 터미널에서 직접 띄워도 된다.
@@ -1057,7 +1082,7 @@ unim-settings &
 
 창 오른쪽 위 「설정 검색」에 검색어를 넣으면 지금 보는 페이지와 상관없이 모든 설정 페이지에서 제목·설명이 맞는 항목만 모아 보여 준다. 억제 단어·자동 교정 사전·한자 사용자 사전의 단어 목록은 검색 대상이 아니다. 검색어를 지우면 보던 페이지로 돌아간다.
 
-페이지 구성 (좌측 내비게이션 10개 — 「음성 입력」은 음성 입력을 지원하는 빌드에서만 나타난다):
+페이지 구성 (좌측 내비게이션 11개 — 「음성 입력」은 음성 입력을 지원하는 빌드에서만 나타난다):
 
 ### 5.1 페이지 1 — 자판 (Layout)
 
@@ -1170,7 +1195,13 @@ unim-settings &
 
 CLI 로도 바꿀 수 있다: `unim-cli config set notify-enabled false`, `notify-duration-ms`, `notify-language`, `notify-show-text`, `notify-corner`, `notify-events`(쉼표 구분).
 
-### 5.10 페이지 10 — 음성 입력 (Voice Input)
+### 5.10 페이지 10 — 상용구 (Snippets)
+
+<!-- screenshot: settings-snippets -->
+
+약어와 내용을 등록·수정·삭제한다(§4.7). 검색과 열 정렬이 되고, 파일로 가져오기·내보내기를 할 수 있다. 상용구 켜기, 트리거(기본 `..`), 등록·되돌리기 단축키, 상용구를 쓰지 않을 앱도 여기서 정한다.
+
+### 5.11 페이지 11 — 음성 입력 (Voice Input)
 
 <!-- screenshot: settings-voice -->
 
@@ -1178,7 +1209,7 @@ CLI 로도 바꿀 수 있다: `unim-cli config set notify-enabled false`, `notif
 
 <!-- @platform:windows -->
 
-## 5.11 자판 도구 (Keymap Studio / Typing Practice)
+## 5.12 자판 도구 (Keymap Studio / Typing Practice)
 
 **🪟 0.5.1 부터 Windows 설치본(MSI)에도 들어 있다.** 시작 메뉴의 **UNIM Keymap Studio**(자판을 눈으로 보며 편집)와 **UNIM Typing Practice**(타자 연습)로 연다. 화면과 기능은 리눅스판과 같다(아래 리눅스 절의 설명이 그대로 맞는다).
 
@@ -1188,7 +1219,7 @@ CLI 로도 바꿀 수 있다: `unim-cli config set notify-enabled false`, `notif
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
-## 5.11 자판 도구 (Keymap Studio / Typing Practice)
+## 5.12 자판 도구 (Keymap Studio / Typing Practice)
 
 설정 GUI와 별개로, 자판을 눈으로 보고·편집하고·연습하는 두 GTK4 도구가 함께 설치된다. 각자
 고유 아이콘으로 앱 목록에 등록된다(`io.github.from104.unim.KeymapStudio`,
@@ -1199,7 +1230,7 @@ unim-keymap-studio &      # 자판 보기·편집
 unim-typing-practice &    # 타자 연습
 ```
 
-### 5.11.1 unim-keymap-studio — 자판 보기·편집
+### 5.12.1 unim-keymap-studio — 자판 보기·편집
 
 <!-- screenshot: keymap-studio -->
 
@@ -1230,7 +1261,7 @@ unim-typing-practice &    # 타자 연습
 | Ctrl + I | 가져오기 (import) |
 | Ctrl + 1 / 2 / 3 / 4 | 탭 전환 (기본 / 자판 / 조합 / 확장) |
 
-### 5.11.2 unim-typing-practice — 타자 연습
+### 5.12.2 unim-typing-practice — 타자 연습
 
 <!-- screenshot: typing-practice -->
 
@@ -1318,30 +1349,30 @@ unim-typing-practice &    # 타자 연습
 <!-- @platform:windows -->
 ## 7. 설정을 손으로 바꾸기
 
-Windows 설치본에는 명령줄 도구(`unim-cli`)가 들어 있지 않다. 설정은 **설정 창(§5)** 에서 바꾸는 것이 정식 경로이고, 창에 노출되지 않은 항목만 설정 파일을 직접 편집한다.
+설정은 **설정 창(§5)** 에서 바꾸는 것이 정식 경로다. 명령줄에서는 `unim-cli config set` 을 쓸 수 있고(0.5.1 부터 설치본에 포함), 설정 파일을 직접 편집해도 된다.
 
 ### 7.1 지원 자판
 
 설정 창의 「자판」 페이지에서 고른다.
 
-- 한국어: 두벌식 표준(`ko_2bulstd`), 세벌식 390, 세벌식 391, 세벌식 순아래
+- 한국어: 두벌식 표준(`ko_2bulstd`), 두벌식 순아래(`ko_2bul_noshift`), 세벌식 390, 세벌식 391, 세벌식 순아래
 - 영어: QWERTY, Dvorak, Colemak, Colemak-DH, Workman
 
 ### 7.2 설정 파일 직접 편집
 
-`%APPDATA%\unim\config.yaml` 을 메모장 등으로 연다. 주소창에 `%APPDATA%\unim` 을 붙여 넣으면 바로 그 폴더가 열린다.
+`%APPDATA%\unim\config.json` 을 메모장 등으로 연다. 주소창에 `%APPDATA%\unim` 을 붙여 넣으면 바로 그 폴더가 열린다.
 
 ```powershell
 # 탐색기로 설정 폴더 열기
 explorer "$env:APPDATA\unim"
 
 # 메모장으로 바로 열기
-notepad "$env:APPDATA\unim\config.yaml"
+notepad "$env:APPDATA\unim\config.json"
 ```
 
 저장하면 **잠시 뒤 자동으로 반영**된다 — 재부팅이나 입력기 재시작이 필요 없다.
 
-> ⚠️ YAML 은 들여쓰기가 문법이다. 탭 대신 **스페이스**를 쓰고, 편집 전에 파일을 한 벌 복사해 두는 것이 안전하다. 파일이 깨지면 UNIM 은 기본 설정으로 되돌아간다.
+> ⚠️ 파일은 JSON 이다. `"키": 값` 쌍을 중괄호 안에 두고, 쌍 사이에는 쉼표를 넣되 마지막 쌍 뒤에는 넣지 않는다. 편집 전에 파일을 한 벌 복사해 두는 것이 안전하다. 파일이 깨지면 UNIM 은 기본 설정으로 되돌아간다. 0.5.1 까지의 설정 파일(`config.yaml`)은 처음 실행할 때 한 번 `config.json` 으로 옮겨지고, 옛 파일은 그대로 남는다.
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
@@ -1369,7 +1400,7 @@ unim-cli -o out.txt input.txt
 ```
 
 지원 자판:
-- 한국어: `2bul`, `390`, `391`, `noshift`
+- 한국어: `2bul`, `390`, `391`, `noshift`(세벌식 순아래)
 - 영어: `qwerty`, `dvorak`, `colemak`, `colemak_dh`, `workman`
 
 ### 7.2 설정 관리
@@ -1400,7 +1431,7 @@ unim-cli config layout describe ko_3bul390     # 프로필 상세
 unim-cli config layout validate my.json        # 사용자 정의 자판 검증
 ```
 
-> 설정 변경은 데몬에 즉시 반영된다. config.yaml ↔ unim-cli ↔ 설정 GUI(`unim-settings`) 3지점이 항상 싱크되도록 설계됐다.
+> 설정 변경은 데몬에 즉시 반영된다. config.json ↔ unim-cli ↔ 설정 GUI(`unim-settings`) 3지점이 항상 싱크되도록 설계됐다.
 >
 > **한 가지 예외 — 자판을 바꾸는 순간 글자를 조합 중이라면**: 새 자판은 **지금 조합 중인 글자가 끝난 뒤부터** 적용된다(음절 하나가 아니라 밑줄이 사라질 때까지 = 단어 단위 확정을 쓰면 단어 경계까지). 조합을 중간에 끊어 글자를 망가뜨리지 않으려는 의도된 동작이다. 바로 확인하고 싶으면 스페이스나 `Esc`로 조합을 끝낸 뒤 입력하면 된다.
 <!-- @endplatform -->
@@ -1412,10 +1443,10 @@ unim-cli config layout validate my.json        # 사용자 정의 자판 검증
 <!-- @platform:linux -->
 | 파일 | 용도 | 백업 권장 |
 |------|------|----------|
-| `~/.config/unim/config.yaml` | 일반 설정 (자판·모드·자동 영문 등) | YES |
-| `~/.config/unim/typefix-blacklist.yaml` | 학습된 교정 억제 사전 | YES |
-| `~/.config/unim/typefix-userdict.yaml` | reverse 자동 교정 사전 | YES |
-| `~/.config/unim/hanja-userdict.yaml` | 한자 사용자 사전 (직접 등록한 한글→한자) | YES |
+| `~/.config/unim/config.json` | 일반 설정 (자판·모드·자동 영문 등) | YES |
+| `~/.config/unim/typefix-blacklist.json` | 학습된 교정 억제 사전 | YES |
+| `~/.config/unim/typefix-userdict.json` | reverse 자동 교정 사전 | YES |
+| `~/.config/unim/hanja-userdict.json` | 한자 사용자 사전 (직접 등록한 한글→한자) | YES |
 | `~/.config/unim/layouts/*.json` | 사용자 정의 자판 v1 프로필 | YES |
 | `~/.unim-errors.log` | 디버그 로그 (`UNIM_DEVELOP=1` 시) | NO (휘발) |
 
@@ -1433,10 +1464,10 @@ systemctl --user restart unim-daemon
 
 | 파일 | 용도 | 백업 권장 |
 |------|------|----------|
-| `config.yaml` | 일반 설정 (자판·모드·오타 교정 등) | YES |
-| `typefix-blacklist.yaml` | 학습된 교정 억제 사전 | YES |
-| `typefix-userdict.yaml` | 역방향 자동 교정 사전 | YES |
-| `hanja-userdict.yaml` | 한자 사용자 사전 (직접 등록한 한글→한자) | YES |
+| `config.json` | 일반 설정 (자판·모드·오타 교정 등) | YES |
+| `typefix-blacklist.json` | 학습된 교정 억제 사전 | YES |
+| `typefix-userdict.json` | 역방향 자동 교정 사전 | YES |
+| `hanja-userdict.json` | 한자 사용자 사전 (직접 등록한 한글→한자) | YES |
 
 ```powershell
 # 통째 백업 — 바탕화면에 날짜가 붙은 zip 을 만든다

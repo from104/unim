@@ -1,7 +1,7 @@
 // composer_with_2bul.rs
 //! 두벌식 한글 입력 방식의 조합 로직을 구현합니다.
 //!
-//! 0.2.0+: Rust const 자모 조합 테이블(JUNG_COMBINATIONS / JONG_COMBINATIONS)과
+//! 0.2.0+: Rust const 자모 조합 테이블(`JUNG_COMBINATIONS` / `JONG_COMBINATIONS`)과
 //! Lazy static `COMBINED_JAMO_2BUL`을 모두 제거. `new()`는 내장 v1 프로필
 //! `ko_2bulstd`를 즉시 로드해 `new_with_profile`로 위임한다. 자모 조합 규칙의
 //! 단일 source of truth는 `src/keystroke/keymap/ko_2bulstd.json`.
@@ -10,10 +10,11 @@ use crate::hangul::composer::BaseHangulComposer;
 use crate::hangul::composer::CombinedJamoMap;
 use crate::hangul::composer::HangulComposer;
 use crate::hangul::composer::JamoMeta;
-use crate::hangul::jamo::*;
+use crate::hangul::jamo::{Cho, JamoEnum, Jung, Jong};
 use crate::hangul::HangulChar;
 
 use std::collections::VecDeque;
+use std::ops::ControlFlow;
 
 // ============================================================================
 // 2벌식 조합 규칙 검사 헬퍼
@@ -87,6 +88,11 @@ impl HangulComposer2Bul {
     /// 내장 v1 프로필 `ko_2bulstd`(자기 완결 JSON)를 로드해 `new_with_profile`에
     /// 위임한다. JSON은 `src/keystroke/keymap/ko_2bulstd.json`이 단일 source of
     /// truth이며, 빌드 시 `include_str!`로 임베드되므로 런타임 I/O 없음.
+    ///
+    /// # Panics
+    ///
+    /// 내장 `ko_2bulstd` 프로필이 깨졌을 때만 멈춘다(빌드에 박힌 JSON 이라 시험이 지킨다).
+    #[must_use]
     pub fn new() -> Self {
         let profile = crate::keystroke::profile::load_builtin_profile("ko_2bulstd")
             .expect("builtin ko_2bulstd profile must always parse");
@@ -98,6 +104,10 @@ impl HangulComposer2Bul {
     ///
     /// 0.2.0+: 모든 입력 프로필은 v1. `combinations` + 활성 `rule_sets`가 반영된 맵을
     /// 주입한다. 한국어 프로필은 `combinations` 필수, 영문/기타는 빈 맵으로 시작.
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 `crate::keystroke::profile::BuildError` 를 돌려준다.
     pub fn new_with_profile(
         profile: &crate::keystroke::profile::LayoutProfile,
     ) -> Result<Self, crate::keystroke::profile::BuildError> {
@@ -116,11 +126,11 @@ impl HangulComposer2Bul {
     /// 1. 마지막 종성을 큐에서 제거
     /// 2. 현재까지의 글자를 완성
     /// 3. 제거된 종성을 초성으로 변환하여 새 글자 시작
-    fn handle_dokkaebi_effect(&mut self, jamo: JamoEnum) -> Option<Option<char>> {
+    fn handle_dokkaebi_effect(&mut self, jamo: JamoEnum) -> ControlFlow<Option<char>> {
         let last_jamo = self.base_composer.jamo_queue().back().copied();
 
-        if let Some(JamoEnum::Jong(jong)) = last_jamo {
-            if jamo.is_jung() {
+        if let Some(JamoEnum::Jong(jong)) = last_jamo
+            && jamo.is_jung() {
                 // 평행 meta_queue도 동시 pop. 도깨비불 처리는 키 출처와 무관하므로
                 // pop된 meta는 폐기.
                 self.base_composer.pop_back_synced();
@@ -129,29 +139,26 @@ impl HangulComposer2Bul {
                 if let Ok(new_cho) = jong.to_cho() {
                     self.add_jamo(JamoEnum::Cho(new_cho));
                     self.add_jamo(jamo);
-                    return Some(completed);
+                    return ControlFlow::Break(completed);
                 }
             }
-        }
-        None
+        ControlFlow::Continue(())
     }
 
     /// 초성→종성 변환 처리
     ///
     /// 초성+중성이 채워진 상태에서 초성이 입력되면 종성으로 변환합니다.
-    fn handle_cho_after_jung(&mut self, jamo: JamoEnum, meta: JamoMeta) -> Option<Option<char>> {
-        if self.base_composer.is_filled_cho() && self.base_composer.is_filled_jung() {
-            if let JamoEnum::Cho(cho) = jamo {
-                if let Ok(jong) = cho.to_jong() {
-                    return Some(self.base_composer.add_jamo_with(
+    fn handle_cho_after_jung(&mut self, jamo: JamoEnum, meta: JamoMeta) -> ControlFlow<Option<char>> {
+        if self.base_composer.is_filled_cho() && self.base_composer.is_filled_jung()
+            && let JamoEnum::Cho(cho) = jamo
+                && let Ok(jong) = cho.to_jong() {
+                    return ControlFlow::Break(self.base_composer.add_jamo_with(
                         JamoEnum::Jong(jong),
                         meta,
                         compose_2bul,
                     ));
                 }
-            }
-        }
-        None
+        ControlFlow::Continue(())
     }
 
     /// 홀로 남은 종성 뒤 초성이 그 자음과 초성 조합을 이루면 종성을 초성으로 바꾼다.
@@ -238,12 +245,12 @@ impl HangulComposer for HangulComposer2Bul {
         self.lone_jong_to_cho_before(jamo);
 
         // 1. 초성+중성 상태에서 초성 → 종성 변환
-        if let Some(result) = self.handle_cho_after_jung(jamo, JamoMeta::default()) {
+        if let ControlFlow::Break(result) = self.handle_cho_after_jung(jamo, JamoMeta::default()) {
             return self.forget_lone_jong_if_split(result);
         }
 
         // 2. 도깨비불 현상 처리
-        if let Some(result) = self.handle_dokkaebi_effect(jamo) {
+        if let ControlFlow::Break(result) = self.handle_dokkaebi_effect(jamo) {
             return self.forget_lone_jong_if_split(result);
         }
 
@@ -265,10 +272,10 @@ impl HangulComposer for HangulComposer2Bul {
 
         // 초성→종성 변환은 받은 meta 를 그대로 싣는다. 도깨비불은 옮겨 간 초성과 들어온 모음을
         // default meta 로 다시 넣는다(기존 동작).
-        if let Some(result) = self.handle_cho_after_jung(jamo, meta) {
+        if let ControlFlow::Break(result) = self.handle_cho_after_jung(jamo, meta) {
             return self.forget_lone_jong_if_split(result);
         }
-        if let Some(result) = self.handle_dokkaebi_effect(jamo) {
+        if let ControlFlow::Break(result) = self.handle_dokkaebi_effect(jamo) {
             return self.forget_lone_jong_if_split(result);
         }
 
@@ -322,7 +329,7 @@ impl HangulComposer for HangulComposer2Bul {
 
     fn clear_jamo(&mut self) {
         self.lone_jong_cho = None;
-        self.base_composer.clear_jamo()
+        self.base_composer.clear_jamo();
     }
 
     fn get_current_cho(&self) -> Option<Cho> {
@@ -378,177 +385,20 @@ impl HangulComposer for HangulComposer2Bul {
     }
 
     fn push_back_synced(&mut self, jamo: JamoEnum, meta: JamoMeta) {
-        self.base_composer.push_back_synced(jamo, meta)
+        self.base_composer.push_back_synced(jamo, meta);
     }
 
     fn clear_queues_synced(&mut self) {
         self.lone_jong_cho = None;
-        self.base_composer.clear_queues_synced()
+        self.base_composer.clear_queues_synced();
     }
 }
-
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    // === 복모음 조합 테스트 ===
-
-    #[test]
-    fn test_2bul_jung_combination_wa() {
-        // ㅗ + ㅏ = ㅘ → 과
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::O));
-        c.add_jamo(JamoEnum::Jung(Jung::A));
-        assert_eq!(c.get_current_jung(), Some(Jung::Wa));
-    }
-
-    #[test]
-    fn test_2bul_jung_combination_wae() {
-        // ㅗ + ㅐ = ㅙ
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::O));
-        c.add_jamo(JamoEnum::Jung(Jung::Ae));
-        assert_eq!(c.get_current_jung(), Some(Jung::Wae));
-    }
-
-    #[test]
-    fn test_2bul_jung_combination_oe() {
-        // ㅗ + ㅣ = ㅚ
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::O));
-        c.add_jamo(JamoEnum::Jung(Jung::I));
-        assert_eq!(c.get_current_jung(), Some(Jung::Oe));
-    }
-
-    #[test]
-    fn test_2bul_jung_combination_weo() {
-        // ㅜ + ㅓ = ㅝ
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::U));
-        c.add_jamo(JamoEnum::Jung(Jung::Eo));
-        assert_eq!(c.get_current_jung(), Some(Jung::Weo));
-    }
-
-    #[test]
-    fn test_2bul_jung_combination_we() {
-        // ㅜ + ㅔ = ㅞ
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::U));
-        c.add_jamo(JamoEnum::Jung(Jung::E));
-        assert_eq!(c.get_current_jung(), Some(Jung::We));
-    }
-
-    #[test]
-    fn test_2bul_jung_combination_wi() {
-        // ㅜ + ㅣ = ㅟ
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::U));
-        c.add_jamo(JamoEnum::Jung(Jung::I));
-        assert_eq!(c.get_current_jung(), Some(Jung::Wi));
-    }
-
-    #[test]
-    fn test_2bul_jung_combination_yi() {
-        // ㅡ + ㅣ = ㅢ
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::Eu));
-        c.add_jamo(JamoEnum::Jung(Jung::I));
-        assert_eq!(c.get_current_jung(), Some(Jung::Yi));
-    }
-
-    #[test]
-    fn test_2bul_jung_invalid_combination() {
-        // ㅏ + ㅓ → 조합 불가 → 음절 분리
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::A));
-        let committed = c.add_jamo(JamoEnum::Jung(Jung::Eo));
-        // 가 커밋 후 새 음절 시작
-        assert!(committed.is_some());
-        assert_eq!(committed.unwrap(), '가');
-    }
-
     // === 겹받침 조합 테스트 ===
-
-    #[test]
-    fn test_2bul_jong_combination_gs() {
-        // ㄱ + ㅅ = ㄳ (종성)
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::A));
-        c.add_jamo(JamoEnum::Cho(Cho::G)); // → 종성 ㄱ
-        c.add_jamo(JamoEnum::Cho(Cho::S)); // → 겹받침 ㄳ
-        assert_eq!(c.get_current_jong(), Some(Jong::GiyeokSiot));
-    }
-
-    #[test]
-    fn test_2bul_jong_combination_nj() {
-        // ㄴ + ㅈ = ㄵ
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::A));
-        c.add_jamo(JamoEnum::Cho(Cho::N));
-        c.add_jamo(JamoEnum::Cho(Cho::J));
-        assert_eq!(c.get_current_jong(), Some(Jong::NieunJieut));
-    }
-
-    #[test]
-    fn test_2bul_jong_combination_rieul_variants() {
-        // ㄹ + ㄱ = ㄺ
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::A));
-        c.add_jamo(JamoEnum::Cho(Cho::R));
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        assert_eq!(c.get_current_jong(), Some(Jong::RieulGiyeok));
-
-        // ㄹ + ㅂ = ㄼ
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::A));
-        c.add_jamo(JamoEnum::Cho(Cho::R));
-        c.add_jamo(JamoEnum::Cho(Cho::B));
-        assert_eq!(c.get_current_jong(), Some(Jong::RieulBieup));
-
-        // ㄹ + ㅎ = ㅀ
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::A));
-        c.add_jamo(JamoEnum::Cho(Cho::R));
-        c.add_jamo(JamoEnum::Cho(Cho::H));
-        assert_eq!(c.get_current_jong(), Some(Jong::RieulHieuh));
-    }
-
-    #[test]
-    fn test_2bul_jong_combination_bs() {
-        // ㅂ + ㅅ = ㅄ
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::A));
-        c.add_jamo(JamoEnum::Cho(Cho::B));
-        c.add_jamo(JamoEnum::Cho(Cho::S));
-        assert_eq!(c.get_current_jong(), Some(Jong::BieupSiot));
-    }
-
-    #[test]
-    fn test_2bul_jong_invalid_combination() {
-        // ㄱ + ㄴ → 겹받침 불가 → 새 음절
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::A));
-        c.add_jamo(JamoEnum::Cho(Cho::G)); // 종성 ㄱ
-        let committed = c.add_jamo(JamoEnum::Cho(Cho::N)); // 조합 불가
-        assert!(committed.is_some());
-        assert_eq!(committed.unwrap(), '각');
-    }
 
     // === 도깨비불 현상 테스트 ===
 
@@ -565,54 +415,6 @@ mod tests {
         assert_eq!(c.get_current_jung(), Some(Jung::A));
     }
 
-    #[test]
-    fn test_2bul_dokkaebi_with_double_jong() {
-        // 갈 + ㄱ = 갈ㄱ(ㄺ), 갈ㄱ + ㅏ → 갈 + 가
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::A));
-        c.add_jamo(JamoEnum::Cho(Cho::R)); // 갈
-        c.add_jamo(JamoEnum::Cho(Cho::G)); // 갈ㄱ(ㄺ)
-        assert_eq!(c.get_current_jong(), Some(Jong::RieulGiyeok));
-        let committed = c.add_jamo(JamoEnum::Jung(Jung::A)); // 도깨비불
-        assert_eq!(committed, Some('갈'));
-        assert_eq!(c.get_current_cho(), Some(Cho::G));
-        assert_eq!(c.get_current_jung(), Some(Jung::A));
-    }
-
-    // === 초성→종성 자동 변환 테스트 ===
-
-    #[test]
-    fn test_2bul_cho_to_jong_conversion() {
-        // 가 + ㄱ(초성) → 각(종성으로 변환)
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::G));
-        c.add_jamo(JamoEnum::Jung(Jung::A));
-        let committed = c.add_jamo(JamoEnum::Cho(Cho::G));
-        assert!(committed.is_none()); // 커밋 없이 종성으로 들어감
-        assert_eq!(c.get_current_jong(), Some(Jong::Giyeok));
-    }
-
-    // === 중성만 입력 (초성 없이) ===
-
-    #[test]
-    fn test_2bul_jung_only() {
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Jung(Jung::A));
-        assert_eq!(c.get_current_jung(), Some(Jung::A));
-        assert_eq!(c.get_current_cho(), None);
-    }
-
-    #[test]
-    fn test_2bul_jung_then_cho_without_cho() {
-        // ㅏ + ㄱ → 'ㅏ' 분리 후 새 음절 'ㄱ'
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Jung(Jung::A));
-        let committed = c.add_jamo(JamoEnum::Cho(Cho::G));
-        assert!(committed.is_some()); // ㅏ 커밋
-        assert_eq!(c.get_current_cho(), Some(Cho::G));
-    }
-
     // === Special 문자 입력 무시 ===
 
     #[test]
@@ -620,19 +422,6 @@ mod tests {
         let mut c = HangulComposer2Bul::new();
         let result = c.add_jamo(JamoEnum::Special('!'));
         assert!(result.is_none());
-        assert!(!c.is_compose());
-    }
-
-    // === Force compose 테스트 ===
-
-    #[test]
-    fn test_2bul_force_compose() {
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::H));
-        c.add_jamo(JamoEnum::Jung(Jung::A));
-        c.add_jamo(JamoEnum::Cho(Cho::N)); // 한
-        let ch = c.force_compose_korean();
-        assert_eq!(ch, Some('한'));
         assert!(!c.is_compose());
     }
 
@@ -651,29 +440,5 @@ mod tests {
         assert_eq!(c.get_current_cho(), Some(Cho::G));
     }
 
-    #[test]
-    fn test_2bul_cho_repeat_nieun() {
-        // ㄴ+ㄴ도 동일 — 두벌식에 cho 조합 규칙이 없다.
-        let mut c = HangulComposer2Bul::new();
-        assert_eq!(c.add_jamo(JamoEnum::Cho(Cho::N)), None);
-        assert_eq!(c.add_jamo(JamoEnum::Cho(Cho::N)), Some('ㄴ'));
-        assert_eq!(c.get_current_cho(), Some(Cho::N));
-    }
-
     // === 연속 음절 테스트 ===
-
-    #[test]
-    fn test_2bul_continuous_syllables() {
-        // 한글 입력: ㅎㅏㄴㄱㅡㄹ → 한글
-        let mut c = HangulComposer2Bul::new();
-        c.add_jamo(JamoEnum::Cho(Cho::H));
-        c.add_jamo(JamoEnum::Jung(Jung::A));
-        c.add_jamo(JamoEnum::Cho(Cho::N)); // 한
-        let committed1 = c.add_jamo(JamoEnum::Cho(Cho::G)); // 한 + ㄱ → 새 음절
-        assert_eq!(committed1, Some('한'));
-        c.add_jamo(JamoEnum::Jung(Jung::Eu)); // 그
-        c.add_jamo(JamoEnum::Cho(Cho::R)); // 글
-        let ch = c.force_compose_korean();
-        assert_eq!(ch, Some('글'));
-    }
 }

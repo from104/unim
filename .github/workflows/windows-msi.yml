@@ -75,6 +75,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc,i686-pc-windows-msvc
+          components: clippy
 
       - name: Cargo cache
         uses: Swatinem/rust-cache@v2
@@ -96,7 +97,31 @@ jobs:
             -p unim-imm32 `
             -p unim-settings `
             -p unim-typing-practice `
-            -p unim-keymap-studio
+            -p unim-keymap-studio `
+            -p unim-cli
+
+      - name: 'cargo clippy (Windows crates, MSVC target) (승격 대기: 2회 연속 통과 후 필수화)'
+        # Linux CI 의 clippy 는 cfg(windows) 코드를 보지 않는다. 같은 크레이트들을 Windows 타깃으로 린트한다.
+        # unim·unim-capi·unim-tsf·unim-imm32·unim-popup-win·unim-windows-common 은 Linux 에서
+        # `--target x86_64-pc-windows-msvc` 로 경고 0 을 확인했다. 나머지는 ring 빌드가 MSVC 를 요구해 여기서 처음 본다.
+        # RUSTFLAGS 를 바꾸면 위 빌드 캐시·뒤 단계와 컴파일 결과가 갈리므로 `-- -D warnings` 로만 막는다.
+        continue-on-error: true
+        timeout-minutes: 20
+        run: |
+          cargo clippy --target ${{ env.WIN_TARGET }} --locked --all-targets `
+            -p unim `
+            -p unim-asr `
+            -p unim-capi `
+            -p unim-tsf `
+            -p unim-imm32 `
+            -p unim-windows-common `
+            -p unim-popup-win `
+            -p unim-settings `
+            -p unim-typing-practice `
+            -p unim-keymap-common `
+            -p unim-keymap-studio `
+            -p unim-cli `
+            -- -D warnings
 
       - name: cargo test (core + native Windows crates)
         # 릴리스 출하 전 동작 검증 게이트. 코어(unim) + MSVC 타깃으로

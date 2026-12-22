@@ -25,18 +25,26 @@ impl Transcript {
 }
 
 /// 문장부호를 모델이 낸 그대로 두고 [`transcribe_with`] 한다.
+///
+/// # Errors
+///
+/// 실패하면 까닭을 적은 문자열을 돌려준다.
 pub fn transcribe(engine: &mut dyn SpeechEngine, gate: &SpeechGate, pcm: &[f32]) -> Result<Transcript, String> {
     transcribe_with(engine, gate, pcm, crate::Punctuation::Keep)
 }
 
 /// 한 구간을 처리한다. 문장부호 처리(`punct`)는 지어낸 문장 거르기를 마친 뒤에 한다 — 거르기는 원문으로 판정한다.
+///
+/// # Errors
+///
+/// 실패하면 까닭을 적은 문자열을 돌려준다.
 pub fn transcribe_with(
     engine: &mut dyn SpeechEngine,
     gate: &SpeechGate,
     pcm: &[f32],
     punct: crate::Punctuation,
 ) -> Result<Transcript, String> {
-    let secs = pcm.len() as f32 / SAMPLE_RATE as f32;
+    let secs = unim_num::usize_to_f32(pcm.len()) / unim_num::u32_to_f32(SAMPLE_RATE);
     let v = gate.check(pcm);
     if v != GateVerdict::Pass {
         return Ok(Transcript::drop(format!("소리 게이트에서 버림 ({v:?}, {secs:.2}초)"), 0.0, false));

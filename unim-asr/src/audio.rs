@@ -7,6 +7,10 @@ use std::path::Path;
 pub use unim_voice_api::SAMPLE_RATE;
 
 /// 16 kHz mono wav 를 [-1, 1] f32 로 읽는다. 다른 형식은 오류(리샘플은 마이크 캡처 단계에서).
+///
+/// # Errors
+///
+/// 실패하면 까닭을 적은 문자열을 돌려준다.
 pub fn load_wav_16k_mono(path: &Path) -> Result<Vec<f32>, String> {
     let mut reader =
         hound::WavReader::open(path).map_err(|e| format!("{}: wav 열기 실패: {e}", path.display()))?;
@@ -22,8 +26,8 @@ pub fn load_wav_16k_mono(path: &Path) -> Result<Vec<f32>, String> {
     let pcm: Result<Vec<f32>, _> = match (spec.sample_format, spec.bits_per_sample) {
         (hound::SampleFormat::Float, 32) => reader.samples::<f32>().collect(),
         (hound::SampleFormat::Int, bits @ 8..=32) => {
-            let scale = (1i64 << (bits - 1)) as f32;
-            reader.samples::<i32>().map(|s| s.map(|v| v as f32 / scale)).collect()
+            let scale = unim_num::i64_to_f32(1i64 << (bits - 1));
+            reader.samples::<i32>().map(|s| s.map(|v| unim_num::i32_to_f32(v) / scale)).collect()
         }
         (fmt, bits) => {
             return Err(format!("{}: 지원하지 않는 표본 형식 {fmt:?}/{bits}bit", path.display()))
@@ -59,8 +63,9 @@ pub enum GateVerdict {
 }
 
 impl SpeechGate {
+    #[must_use]
     pub fn check(&self, pcm: &[f32]) -> GateVerdict {
-        let secs = pcm.len() as f32 / SAMPLE_RATE as f32;
+        let secs = unim_num::usize_to_f32(pcm.len()) / unim_num::u32_to_f32(SAMPLE_RATE);
         if secs < self.min_secs {
             return GateVerdict::TooShort;
         }
@@ -75,8 +80,8 @@ fn rms(pcm: &[f32]) -> f32 {
     if pcm.is_empty() {
         return 0.0;
     }
-    let sum: f64 = pcm.iter().map(|&s| (s as f64) * (s as f64)).sum();
-    (sum / pcm.len() as f64).sqrt() as f32
+    let sum: f64 = pcm.iter().map(|&s| f64::from(s) * f64::from(s)).sum();
+    unim_num::f64_to_f32((sum / unim_num::usize_to_f64(pcm.len())).sqrt())
 }
 
 #[cfg(test)]
@@ -84,9 +89,9 @@ mod tests {
     use super::*;
 
     fn tone(secs: f32, amp: f32) -> Vec<f32> {
-        let n = (secs * SAMPLE_RATE as f32) as usize;
+        let n = unim_num::f32_to_usize(secs * unim_num::u32_to_f32(SAMPLE_RATE));
         (0..n)
-            .map(|i| amp * (i as f32 * 440.0 * std::f32::consts::TAU / SAMPLE_RATE as f32).sin())
+            .map(|i| amp * (unim_num::usize_to_f32(i) * 440.0 * std::f32::consts::TAU / unim_num::u32_to_f32(SAMPLE_RATE)).sin())
             .collect()
     }
 

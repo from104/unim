@@ -15,7 +15,7 @@
 src/
 ├── lib.rs                  # 크레이트 루트 — 모듈 선언
 ├── input_engine.rs         # ★ 최상위 엔진 — 키 입력 진입점
-├── config.rs               # 설정 구조체 (YAML 직렬화)
+├── config.rs               # 설정 구조체 (JSON 직렬화)
 ├── keycode.rs              # 키코드 추상화 (evdev/X11 → KeyCode)
 ├── status.rs               # 상태 파일 공유 (~/.cache/unim/status)
 ├── logging.rs              # 통합 로깅 (unim_log! 매크로)
@@ -310,8 +310,10 @@ pub fn set_english_layout(&mut self, layout: EnglishLayout) {
 
 ### 3.1 구조 계층
 
+파일은 JSON 이다(0.5.x 의 `config.yaml` 은 처음 읽을 때 한 번 옮긴다, `src/legacy_yaml.rs`). 아래는 계층을 짧게 보이려고 YAML 꼴로 적었다.
+
 ```yaml
-# ~/.config/unim/config.yaml
+# ~/.config/unim/config.json 의 계층
 engine:
   default_category: Korean          # InputCategory
   mode_sharing: Global              # ModeSharingMode
@@ -332,9 +334,12 @@ engine:
     eng_word_min_length: 4
     forward: true                   # 영→한 오타 교정 (ASCII 흐름 중 한글 음절 감지)
     reverse: true                   # 한→영 오타 교정 (한글 preedit 중 영단어 감지)
-    skip_on_english_word: true      # 사전에 있는 영단어면 교정 보류
-    skip_on_complete_syllable: true # 이미 완성된 한글 음절이면 forward 차단
-    rollback_detection: true        # (4315dce) 롤백 관측 기반 Blacklist 자동 등록
+    suppress:                       # 교정을 억제하는 조건 (옛 평면 키는 읽을 때 옮김)
+      english_word: true            # 사전에 있는 영단어면 교정 보류 (옛 skip_on_english_word)
+      complete_syllable: true       # 이미 완성된 한글 음절이면 차단 (옛 skip_on_complete_syllable)
+      rollback: true                # (4315dce) 롤백 관측 기반 Blacklist 자동 등록 (옛 rollback_detection)
+    user_dict:
+      enabled: true                 # 역방향 사용자 사전 (옛 user_dict_enabled)
     tentative_expiry_hours: 1       # (4315dce, aeab5f5) Tentative 엔트리 Inactive 전환까지의 시간
     observation_timeout_secs: 10    # (aeab5f5) 롤백 관측 pending flag 유지 시간(초)
 ```
@@ -369,9 +374,10 @@ pub struct EngineConfig {
 | `eng_word_min_length` | u8 | 4 | 3..=8 | reverse 트리거 최소 영단어 길이 |
 | `forward` | bool | true | — | 영→한 교정 활성 (영어 모드인데 한글로 변환되는 ASCII 흐름 감지) |
 | `reverse` | bool | true | — | 한→영 교정 활성 (한글 모드 preedit이 사전상 영단어일 때) |
-| `skip_on_english_word` | bool | true | — | forward에서 한글 변환 결과를 영어 사전에 질의해 매치되면 보류 |
-| `skip_on_complete_syllable` | bool | true | — | forward에서 이미 완성된 한글 음절이 있으면 트리거 차단 |
-| `rollback_detection` | bool | true | — | **(4315dce)** 롤백 관측 기반 Blacklist 자동 등록 활성 |
+| `suppress.english_word` | bool | true | — | forward에서 한글 변환 결과를 영어 사전에 질의해 매치되면 보류 (옛 키 `skip_on_english_word`) |
+| `suppress.complete_syllable` | bool | true | — | 이미 완성된 한글 음절이 있으면 트리거 차단 (옛 키 `skip_on_complete_syllable`) |
+| `suppress.rollback` | bool | true | — | **(4315dce)** 롤백 관측 기반 Blacklist 자동 등록 활성 (옛 키 `rollback_detection`) |
+| `user_dict.enabled` | bool | true | — | 역방향 사용자 사전 사용 (옛 키 `user_dict_enabled`) |
 | `tentative_expiry_hours` | u16 | 1 | 1..=12 | **(4315dce, aeab5f5)** Tentative 엔트리의 Inactive 자동 전환 시간. 초기 구현에서 `tentative_expiry_days`(1..=90)였으나 aeab5f5에서 `hours`/1..=12로 개명·축소. 레코드는 보존, 억제 효과만 해제 |
 | `observation_timeout_secs` | u8 | 10 | 5..=15 | **(aeab5f5)** 롤백 관측 pending flag 유지 시간(초). BS/모드 전환 관찰이 이 시간 내에 재시도로 이어져야 Tentative 등록 |
 
@@ -430,7 +436,7 @@ pub struct EngineConfig {
 | 메서드 | 기능 |
 |--------|------|
 | `Config::new()` | 기본값 생성 |
-| `Config::default_config_path()` | `~/.config/unim/config.yaml` |
+| `Config::default_config_path()` | `~/.config/unim/config.json` |
 | `Config::load_from_default_path()` | 파일 로드 (없으면 기본값 + 파일 생성) |
 | `Config::save_to_default_path()` | 파일 저장 |
 | `Config::reload_if_changed()` | 파일 수정 시간 비교, 변경 시 리로드 (Throttling) |
@@ -918,10 +924,10 @@ struct SpecialCharCategory {
 
 | 항목 | 값 |
 |------|---|
-| 사용자 파일 | `~/.config/unim/typefix-blacklist.yaml` |
+| 사용자 파일 | `~/.config/unim/typefix-blacklist.json` |
 | 구현 모듈 | `src/typefix_blacklist.rs` |
 | 핵심 타입 | `TypefixBlacklist`, `BlacklistEntry`, `EntryState` |
-| 설정 원본 | [`AutoTypeFixConfig` §3.1.1](#311-autotypefixconfig) (`rollback_detection`, `tentative_expiry_hours`, `observation_timeout_secs`) |
+| 설정 원본 | [`AutoTypeFixConfig` §3.1.1](#311-autotypefixconfig) (`suppress.rollback`, `tentative_expiry_hours`, `observation_timeout_secs`) |
 | 등록 관측 절차 | [`IME_BEHAVIOR.md §9`](../IME_BEHAVIOR.md#9-autotypefix-억제-사전-blacklist--ime-레벨-관측-동작) |
 
 ### 8A.2 엔트리 상태 (3상태 머신)
@@ -973,7 +979,7 @@ struct SpecialCharCategory {
 
 ### 8A.5 핫리로드
 
-데몬은 `typefix-blacklist.yaml`의 mtime을 주기적으로 감시하여 변경 시
+데몬은 `typefix-blacklist.json`의 mtime을 주기적으로 감시하여 변경 시
 in-memory 사본을 자동 리로드한다. 외부 편집·GUI 수정 모두 즉시 반영된다.
 
 ### 8A.6 GUI 표시 규칙 (참고)

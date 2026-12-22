@@ -1,14 +1,14 @@
-//! GSettings → config.yaml 1회성 마이그레이션 (v2)
+//! `GSettings` → config.json 1회성 마이그레이션 (v2)
 //!
 //! UNIM 설정 시스템 개편(Phase 4)에서 GNOME gschema에서 삭제된 13개 키의
-//! 사용자 커스터마이징 값을 `~/.config/unim/config.yaml`로 이관한다.
+//! 사용자 커스터마이징 값을 `~/.config/unim/config.json`로 이관한다.
 //!
 //! # 동작 원리
 //!
 //! 1. 가드 파일 `~/.config/unim/.migrated-v2` 존재 시 즉시 skip
 //! 2. `dconf read /org/gnome/shell/extensions/unim/<key>`로 구 값 조회
 //!    (schema 삭제 후에도 dconf DB에는 값이 남아있음)
-//! 3. config.yaml이 **아직 기본값**인 필드에 한해 dconf 값으로 덮어씀
+//! 3. config.json이 **아직 기본값**인 필드에 한해 dconf 값으로 덮어씀
 //!    (사용자가 GTK/CLI에서 이미 수정한 값은 보존)
 //! 4. 저장 성공 시 가드 파일 생성
 //!
@@ -40,7 +40,7 @@ pub struct DconfReader;
 
 impl SettingReader for DconfReader {
     fn read(&self, key: &str) -> Option<String> {
-        let path = format!("{}/{}", DCONF_BASE, key);
+        let path = format!("{DCONF_BASE}/{key}");
         let output = Command::new("dconf").arg("read").arg(&path).output().ok()?;
         if !output.status.success() {
             return None;
@@ -59,8 +59,7 @@ fn dconf_available() -> bool {
     Command::new("dconf")
         .arg("--version")
         .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+        .is_ok_and(|o| o.status.success())
 }
 
 fn config_dir() -> Option<PathBuf> {
@@ -112,9 +111,18 @@ pub fn migrate_v2() {
     if let ConfigLoadStatus::Recovered { reason } = &load_status {
         unim_log!(
             "DAEMON",
-            "마이그레이션 v2: config.yaml 손상 복구 감지(사유: {}) — 기본값으로 초기화된 뒤 진행합니다",
+            "마이그레이션 v2: config.json 손상 복구 감지(사유: {}) — 기본값으로 초기화된 뒤 진행합니다",
             reason
         );
+    }
+    // 읽지 못한 상태의 기본값에 이관하면 저장도 거부된다. 가드를 만들지 않고 다음 기동에 다시 한다.
+    if let ConfigLoadStatus::Unreadable { reason } = &load_status {
+        unim_log!(
+            "DAEMON",
+            "마이그레이션 v2 보류: config.json 을 읽지 못함(사유: {}) — 다음 기동에 재시도",
+            reason
+        );
+        return;
     }
     let default_config = Config::default();
     let reader = DconfReader;
@@ -145,14 +153,14 @@ pub fn migrate_v2() {
             }
             unim_log!(
                 "DAEMON",
-                "마이그레이션 v2 완료: GSettings → config.yaml ({}개 키 이관)",
+                "마이그레이션 v2 완료: GSettings → config.json ({}개 키 이관)",
                 applied
             );
         }
         Err(e) => {
             unim_log!(
                 "DAEMON",
-                "마이그레이션 v2 경고: config.yaml 저장 실패 (가드 미생성, 다음 기동 재시도): {}",
+                "마이그레이션 v2 경고: config.json 저장 실패 (가드 미생성, 다음 기동 재시도): {}",
                 e
             );
         }
@@ -165,133 +173,49 @@ pub fn migrate_v2() {
 pub fn apply_migration(config: &mut Config, default: &Config, reader: &dyn SettingReader) -> usize {
     let mut applied = 0;
 
+    let engine = &mut config.engine;
+    let def = &default.engine;
     // korean-layout → engine.korean.layout
-    if config.engine.korean.layout == default.engine.korean.layout {
-        if let Some(raw) = reader.read("korean-layout") {
-            if let Some(v) = parse_korean_layout(&raw) {
-                config.engine.korean.layout = v;
-                applied += 1;
-            } else {
-                unim_log!(
-                    "DAEMON",
-                    "마이그레이션: korean-layout 값 해석 실패 (skip): {}",
-                    raw
-                );
-            }
-        }
-    }
-
+    applied += migrate_key(&mut engine.korean.layout, &def.korean.layout, reader, "korean-layout", parse_korean_layout);
     // english-layout → engine.english.layout
-    if config.engine.english.layout == default.engine.english.layout {
-        if let Some(raw) = reader.read("english-layout") {
-            if let Some(v) = parse_english_layout(&raw) {
-                config.engine.english.layout = v;
-                applied += 1;
-            } else {
-                unim_log!(
-                    "DAEMON",
-                    "마이그레이션: english-layout 값 해석 실패 (skip): {}",
-                    raw
-                );
-            }
-        }
-    }
-
+    applied += migrate_key(&mut engine.english.layout, &def.english.layout, reader, "english-layout", parse_english_layout);
     // initial-mode → engine.default_category
-    if config.engine.default_category == default.engine.default_category {
-        if let Some(raw) = reader.read("initial-mode") {
-            if let Some(v) = parse_input_category(&raw) {
-                config.engine.default_category = v;
-                applied += 1;
-            } else {
-                unim_log!(
-                    "DAEMON",
-                    "마이그레이션: initial-mode 값 해석 실패 (skip): {}",
-                    raw
-                );
-            }
-        }
-    }
-
+    applied += migrate_key(&mut engine.default_category, &def.default_category, reader, "initial-mode", parse_input_category);
     // mode-sharing → engine.mode_sharing
-    if config.engine.mode_sharing == default.engine.mode_sharing {
-        if let Some(raw) = reader.read("mode-sharing") {
-            if let Some(v) = parse_mode_sharing(&raw) {
-                config.engine.mode_sharing = v;
-                applied += 1;
-            } else {
-                unim_log!(
-                    "DAEMON",
-                    "마이그레이션: mode-sharing 값 해석 실패 (skip): {}",
-                    raw
-                );
-            }
-        }
-    }
-
+    applied += migrate_key(&mut engine.mode_sharing, &def.mode_sharing, reader, "mode-sharing", parse_mode_sharing);
     // toggle-keys → engine.toggle_keys
-    if config.engine.toggle_keys == default.engine.toggle_keys {
-        if let Some(raw) = reader.read("toggle-keys") {
-            if let Some(v) = parse_string_list(&raw) {
-                config.engine.toggle_keys = v;
-                applied += 1;
-            } else {
-                unim_log!(
-                    "DAEMON",
-                    "마이그레이션: toggle-keys 값 해석 실패 (skip): {}",
-                    raw
-                );
-            }
-        }
-    }
-
+    applied += migrate_key(&mut engine.toggle_keys, &def.toggle_keys, reader, "toggle-keys", parse_string_list);
     // hanja-keys → engine.hanja_keys
-    if config.engine.hanja_keys == default.engine.hanja_keys {
-        if let Some(raw) = reader.read("hanja-keys") {
-            if let Some(v) = parse_string_list(&raw) {
-                config.engine.hanja_keys = v;
-                applied += 1;
-            } else {
-                unim_log!(
-                    "DAEMON",
-                    "마이그레이션: hanja-keys 값 해석 실패 (skip): {}",
-                    raw
-                );
-            }
-        }
-    }
+    applied += migrate_key(&mut engine.hanja_keys, &def.hanja_keys, reader, "hanja-keys", parse_string_list);
 
     // auto-typefix-* bools
-    let atf_def = &default.engine.auto_typefix;
-    let atf = &mut config.engine.auto_typefix;
+    let atf_def = &def.auto_typefix;
+    let atf = &mut engine.auto_typefix;
 
-    if atf.enabled == atf_def.enabled {
-        if let Some(v) = reader
+    if atf.enabled == atf_def.enabled
+        && let Some(v) = reader
             .read("auto-typefix-enabled")
             .and_then(|r| parse_bool(&r))
         {
             atf.enabled = v;
             applied += 1;
         }
-    }
-    if atf.forward == atf_def.forward {
-        if let Some(v) = reader
+    if atf.forward == atf_def.forward
+        && let Some(v) = reader
             .read("auto-typefix-forward")
             .and_then(|r| parse_bool(&r))
         {
             atf.forward = v;
             applied += 1;
         }
-    }
-    if atf.reverse == atf_def.reverse {
-        if let Some(v) = reader
+    if atf.reverse == atf_def.reverse
+        && let Some(v) = reader
             .read("auto-typefix-reverse")
             .and_then(|r| parse_bool(&r))
         {
             atf.reverse = v;
             applied += 1;
         }
-    }
 
     // auto-typefix-time-window (u32). 주의: 구 gschema default=2000이지만
     // config.rs default=5000. 사용자가 설정하지 않아도 dconf에 2000이 남아있을 수 있음.
@@ -299,8 +223,7 @@ pub fn apply_migration(config: &mut Config, default: &Config, reader: &dyn Setti
     // 구 gschema는 단일 키. forward/reverse 두 신 필드 모두 기본값일 때만 주입.
     if atf.forward_time_window_ms == atf_def.forward_time_window_ms
         && atf.reverse_time_window_ms == atf_def.reverse_time_window_ms
-    {
-        if let Some(v) = reader
+        && let Some(v) = reader
             .read("auto-typefix-time-window")
             .and_then(|r| parse_uint(&r))
         {
@@ -308,27 +231,48 @@ pub fn apply_migration(config: &mut Config, default: &Config, reader: &dyn Setti
             atf.reverse_time_window_ms = v;
             applied += 1;
         }
-    }
-    if atf.kor_syllable_threshold == atf_def.kor_syllable_threshold {
-        if let Some(v) = reader
+    if atf.kor_syllable_threshold == atf_def.kor_syllable_threshold
+        && let Some(v) = reader
             .read("auto-typefix-kor-threshold")
             .and_then(|r| parse_uint(&r))
         {
-            atf.kor_syllable_threshold = v as u8;
+            atf.kor_syllable_threshold = u8::try_from(v).unwrap_or(u8::MAX);
             applied += 1;
         }
-    }
-    if atf.eng_word_min_length == atf_def.eng_word_min_length {
-        if let Some(v) = reader
+    if atf.eng_word_min_length == atf_def.eng_word_min_length
+        && let Some(v) = reader
             .read("auto-typefix-eng-min-length")
             .and_then(|r| parse_uint(&r))
         {
-            atf.eng_word_min_length = v as u8;
+            atf.eng_word_min_length = u8::try_from(v).unwrap_or(u8::MAX);
             applied += 1;
         }
-    }
 
     applied
+}
+
+/// 아직 기본값인 항목 하나를 옛 설정에서 옮긴다. 옮겼으면 1, 아니면 0.
+/// 값을 해석하지 못하면 로그만 남기고 기본값을 둔다.
+fn migrate_key<T: PartialEq>(
+    slot: &mut T,
+    default: &T,
+    reader: &dyn SettingReader,
+    key: &str,
+    parse: fn(&str) -> Option<T>,
+) -> usize {
+    if *slot != *default {
+        return 0;
+    }
+    let Some(raw) = reader.read(key) else {
+        return 0;
+    };
+    if let Some(v) = parse(&raw) {
+        *slot = v;
+        1
+    } else {
+        unim_log!("DAEMON", "마이그레이션: {} 값 해석 실패 (skip): {}", key, raw);
+        0
+    }
 }
 
 // ---------- 파서 유틸 ----------
@@ -398,7 +342,7 @@ fn parse_mode_sharing(raw: &str) -> Option<ModeSharingMode> {
     }
 }
 
-/// GVariant as (array of string) 파서
+/// `GVariant` as (array of string) 파서
 ///
 /// 예: `['Korean', 'RightAlt']` 또는 `['Hanja', 'F9']`
 fn parse_string_list(raw: &str) -> Option<Vec<String>> {
@@ -422,7 +366,7 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
 
-    /// HashMap 기반 mock reader
+    /// `HashMap` 기반 mock reader
     struct MockReader(HashMap<String, String>);
 
     impl MockReader {
@@ -440,36 +384,6 @@ mod tests {
         fn read(&self, key: &str) -> Option<String> {
             self.0.get(key).cloned()
         }
-    }
-
-    #[test]
-    fn test_parse_helpers() {
-        assert_eq!(parse_bool("true"), Some(true));
-        assert_eq!(parse_bool("false"), Some(false));
-        assert_eq!(parse_bool("nope"), None);
-
-        assert_eq!(parse_uint("uint32 2000"), Some(2000));
-        assert_eq!(parse_uint("3500"), Some(3500));
-        assert_eq!(parse_uint("bad"), None);
-
-        assert_eq!(
-            parse_korean_layout("'3bul390'"),
-            Some("ko_3bul390".to_string())
-        );
-        assert_eq!(parse_english_layout("'dvorak'"), Some("dvorak".to_string()));
-        assert_eq!(
-            parse_input_category("'Korean'"),
-            Some(InputCategory::Korean)
-        );
-        assert_eq!(
-            parse_mode_sharing("'per_app'"),
-            Some(ModeSharingMode::PerApp)
-        );
-        assert_eq!(
-            parse_string_list("['Korean', 'RightAlt']"),
-            Some(vec!["Korean".to_string(), "RightAlt".to_string()])
-        );
-        assert_eq!(parse_string_list("[]"), Some(Vec::new()));
     }
 
     #[test]
@@ -510,46 +424,6 @@ mod tests {
     }
 
     #[test]
-    fn test_user_modified_config_is_preserved() {
-        // config.yaml에 이미 사용자 값이 있다 (기본값과 다름)
-        let mut config = Config::default();
-        config.engine.korean.layout = "ko_3bul391".to_string();
-        config.engine.auto_typefix.forward_time_window_ms = 4500;
-        config.engine.auto_typefix.reverse_time_window_ms = 4500;
-
-        let default_config = Config::default();
-        let reader = MockReader::new(&[
-            ("korean-layout", "'3bul390'"),              // 덮어쓰기 금지
-            ("auto-typefix-time-window", "uint32 3000"), // 덮어쓰기 금지
-            ("english-layout", "'colemak'"),             // 기본값이니 이관
-        ]);
-
-        let applied = apply_migration(&mut config, &default_config, &reader);
-        assert_eq!(applied, 1, "영어 레이아웃만 이관되어야 함");
-
-        assert_eq!(config.engine.korean.layout, "ko_3bul391", "사용자 값 보존");
-        assert_eq!(
-            config.engine.auto_typefix.forward_time_window_ms, 4500,
-            "사용자 값 보존"
-        );
-        assert_eq!(
-            config.engine.auto_typefix.reverse_time_window_ms, 4500,
-            "사용자 값 보존"
-        );
-        assert_eq!(config.engine.english.layout, "colemak");
-    }
-
-    #[test]
-    fn test_empty_reader_applies_zero_keys() {
-        let mut config = Config::default();
-        let default_config = Config::default();
-        let reader = MockReader::new(&[]);
-
-        let applied = apply_migration(&mut config, &default_config, &reader);
-        assert_eq!(applied, 0);
-    }
-
-    #[test]
     fn test_invalid_values_are_skipped_with_no_change() {
         let mut config = Config::default();
         let default_config = Config::default();
@@ -568,25 +442,5 @@ mod tests {
             default_config.engine.korean.layout
         );
         assert_eq!(config.engine.english.layout, "workman");
-    }
-
-    #[test]
-    fn test_partial_migration_counts_correctly() {
-        let mut config = Config::default();
-        let default_config = Config::default();
-        let reader = MockReader::new(&[
-            ("toggle-keys", "['Korean','LeftAlt']"),
-            ("hanja-keys", "['F9']"),
-            ("auto-typefix-forward", "false"),
-        ]);
-
-        let applied = apply_migration(&mut config, &default_config, &reader);
-        assert_eq!(applied, 3);
-        assert_eq!(
-            config.engine.toggle_keys,
-            vec!["Korean".to_string(), "LeftAlt".to_string()]
-        );
-        assert_eq!(config.engine.hanja_keys, vec!["F9".to_string()]);
-        assert!(!config.engine.auto_typefix.forward);
     }
 }

@@ -1,7 +1,8 @@
 [package]
 name = "unim-xim"
 version.workspace = true
-edition = "2021"
+edition = "2024"
+rust-version.workspace = true
 description = "UNIM XIM (X Input Method) Frontend"
 license.workspace = true
 repository.workspace = true
@@ -12,14 +13,19 @@ name = "unim-xim"
 path = "src/main.rs"
 
 [dependencies]
+unim-num.workspace = true
 unim = { path = "../.." }
 unim-dbus = { path = "../../unim-dbus" }
-x11rb = { version = "0.13", features = ["allow-unsafe-code"] }
-xim = { version = "0.5", features = ["x11rb-xcb", "x11rb-server", "server"] }
-x11 = { version = "2.21", features = ["xlib", "xft", "xrender", "xtest"] }
+x11rb = { version = "0.14", features = ["allow-unsafe-code"] }
+xim = { version = "0.6", features = ["x11rb-xcb", "x11rb-server", "server"] }
+x11 = { workspace = true, features = ["xlib", "xft", "xrender", "xtest"] }
 ahash = "0.8"
-log = "0.4"
-env_logger = "0.11"
+log.workspace = true
+env_logger.workspace = true
 ctrlc = "3.4"
-tokio = { version = "1", features = ["rt", "sync"] }
-zbus = { version = "4", default-features = false, features = ["tokio"] }
+tokio = { workspace = true, features = ["rt", "sync"] }
+zbus = { workspace = true, features = ["tokio"] }
+futures-util.workspace = true
+
+[lints]
+workspace = true

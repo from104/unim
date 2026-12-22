@@ -1,924 +1,111 @@
 [
- {
-  "name": "stress-annyeong",
-  "desc": "빠른 연속 입력 후 확정 문자열 비교",
-  "layout": "ko_2bulstd",
-  "korean": true,
-  "field": "core.plain",
-  "steps": [
-   {
-    "keys": [
-     "d",
-     "k",
-     "s",
-     "s",
-     "u",
-     "d",
-     "g",
-     "k",
-     "t",
-     "p",
-     "d",
-     "y",
-     "space"
-    ],
-    "expect": {
-     "preedit": "",
-     "committed": "안녕하세요 "
-    }
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- },
- {
-  "name": "stress-sentence",
-  "desc": "빠른 연속 입력 후 확정 문자열 비교",
-  "layout": "ko_2bulstd",
-  "korean": true,
-  "field": "core.plain",
-  "steps": [
-   {
-    "keys": [
-     "g",
-     "k",
-     "s",
-     "r",
-     "m",
-     "f",
-     "space",
-     "d",
-     "l",
-     "q",
-     "f",
-     "u",
-     "r",
-     "space",
-     "x",
-     "p",
-     "t",
-     "m",
-     "x",
-     "m",
-     "f",
-     "m",
-     "f",
-     "space",
-     "g",
-     "k",
-     "q",
-     "s",
-     "l",
-     "e",
-     "k",
-     "space"
-    ],
-    "expect": {
-     "preedit": "",
-     "committed": "한글 입력 테스트를 합니다 "
-    }
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- },
- {
-  "name": "stress-shift",
-  "desc": "빠른 연속 입력 후 확정 문자열 비교",
-  "layout": "ko_2bulstd",
-  "korean": true,
-  "field": "core.plain",
-  "steps": [
-   {
-    "keys": [
-     "r",
-     "k",
-     "shift+t",
-     "space",
-     "d",
-     "l",
-     "shift+t",
-     "shift+e",
-     "k",
-     "space"
-    ],
-    "expect": {
-     "preedit": "",
-     "committed": "갔 있따 "
-    }
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- },
- {
-  "name": "stress-long",
-  "desc": "빠른 연속 입력 후 확정 문자열 비교",
-  "layout": "ko_2bulstd",
-  "korean": true,
-  "field": "core.plain",
-  "steps": [
-   {
-    "keys": [
-     "d",
-     "l",
-     "r",
-     "j",
-     "t",
-     "d",
-     "m",
-     "s",
-     "space",
-     "r",
-     "l",
-     "s",
-     "d",
-     "m",
-     "s",
-     "space",
-     "a",
-     "n",
-     "s",
-     "w",
-     "k",
-     "d",
-     "d",
-     "m",
-     "f",
-     "space",
-     "q",
-     "k",
-     "f",
-     "m",
-     "r",
-     "p",
-     "space",
-     "d",
-     "l",
-     "q",
-     "f",
-     "u",
-     "r",
-     "g",
-     "k",
-     "s",
-     "m",
-     "s",
-     "space",
-     "t",
-     "l",
-     "g",
-     "j",
-     "a",
-     "d",
-     "l",
-     "q",
-     "s",
-     "l",
-     "e",
-     "k",
-     "space"
-    ],
-    "expect": {
-     "preedit": "",
-     "committed": "이것은 긴은 문장을 바르게 입력하는 시험입니다 "
-    }
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- },
- {
-  "layout": "ko_2bulstd",
-  "korean": true,
-  "field": "core.plain",
-  "desc": "후보 재현",
-  "name": "cand-capslock-shift",
-  "steps": [
-   {
-    "key": "Caps_Lock"
-   },
-   {
-    "key": "r"
-   },
-   {
-    "key": "k",
-    "expect": {
-     "preedit": "가",
-     "committed": ""
-    }
-   },
-   {
-    "key": "Shift_L",
-    "expect": {
-     "preedit": "가",
-     "committed": ""
-    }
-   },
-   {
-    "key": "space",
-    "expect": {
-     "preedit": "",
-     "committed": "가 "
-    }
-   },
-   {
-    "key": "Caps_Lock"
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- },
- {
-  "layout": "ko_2bulstd",
-  "korean": true,
-  "field": "core.plain",
-  "desc": "후보 재현",
-  "name": "cand-shift-hold",
-  "steps": [
-   {
-    "key": "r"
-   },
-   {
-    "key": "k",
-    "expect": {
-     "preedit": "가",
-     "committed": ""
-    }
-   },
-   {
-    "key": "Shift_R",
-    "expect": {
-     "preedit": "가",
-     "committed": ""
-    }
-   },
-   {
-    "key": "space",
-    "expect": {
-     "preedit": "",
-     "committed": "가 "
-    }
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- },
- {
-  "layout": "ko_2bulstd",
-  "korean": true,
-  "field": "core.plain",
-  "desc": "키 겹침 빠른 입력",
-  "name": "roll-sentence-15",
-  "steps": [
-   {
-    "rollover": [
-     "g",
-     "k",
-     "s",
-     "r",
-     "m",
-     "f",
-     "space",
-     "d",
-     "l",
-     "q",
-     "f",
-     "u",
-     "r",
-     "space",
-     "x",
-     "p",
-     "t",
-     "m",
-     "x",
-     "m",
-     "space"
-    ],
-    "gap_ms": 15,
-    "expect": {
-     "preedit": "",
-     "committed": "한글 입력 테스트 "
-    }
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- },
- {
-  "layout": "ko_2bulstd",
-  "korean": true,
-  "field": "core.plain",
-  "desc": "키 겹침 빠른 입력",
-  "name": "roll-sentence-5",
-  "steps": [
-   {
-    "rollover": [
-     "g",
-     "k",
-     "s",
-     "r",
-     "m",
-     "f",
-     "space",
-     "d",
-     "l",
-     "q",
-     "f",
-     "u",
-     "r",
-     "space",
-     "x",
-     "p",
-     "t",
-     "m",
-     "x",
-     "m",
-     "space"
-    ],
-    "gap_ms": 5,
-    "expect": {
-     "preedit": "",
-     "committed": "한글 입력 테스트 "
-    }
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- },
- {
-  "layout": "ko_2bulstd",
-  "korean": true,
-  "field": "core.plain",
-  "desc": "키 겹침 빠른 입력",
-  "name": "roll-long-3",
-  "steps": [
-   {
-    "rollover": [
-     "d",
-     "l",
-     "r",
-     "j",
-     "t",
-     "d",
-     "m",
-     "s",
-     "space",
-     "r",
-     "l",
-     "s",
-     "d",
-     "m",
-     "s",
-     "space",
-     "a",
-     "n",
-     "s",
-     "w",
-     "k",
-     "d",
-     "d",
-     "m",
-     "f",
-     "space",
-     "q",
-     "k",
-     "f",
-     "m",
-     "r",
-     "p",
-     "space",
-     "d",
-     "l",
-     "q",
-     "f",
-     "u",
-     "r",
-     "g",
-     "k",
-     "s",
-     "m",
-     "s",
-     "space",
-     "t",
-     "l",
-     "g",
-     "j",
-     "a",
-     "d",
-     "l",
-     "q",
-     "s",
-     "l",
-     "e",
-     "k",
-     "space"
-    ],
-    "gap_ms": 3,
-    "expect": {
-     "preedit": "",
-     "committed": "이것은 긴은 문장을 바르게 입력하는 시험입니다 "
-    }
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- },
- {
-  "layout": "ko_2bulstd",
-  "korean": true,
-  "field": "core.plain",
-  "desc": "키 겹침 빠른 입력",
-  "name": "roll-ggg-2",
-  "steps": [
-   {
-    "rollover": [
-     "r",
-     "r",
-     "r",
-     "r",
-     "r",
-     "r",
-     "r",
-     "r",
-     "r",
-     "r",
-     "space"
-    ],
-    "gap_ms": 2,
-    "expect": {
-     "preedit": "",
-     "committed": "ㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱ "
-    }
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- },
- {
-  "layout": "ko_3bul390",
-  "korean": true,
-  "field": "core.plain",
-  "desc": "3벌식 키 겹침",
-  "name": "roll3-hangul-3",
-  "steps": [
-   {
-    "rollover": [
-     "m",
-     "f",
-     "s",
-     "space",
-     "k",
-     "g",
-     "w",
-     "space",
-     "m",
-     "f",
-     "s",
-     "space",
-     "k",
-     "g",
-     "w",
-     "space",
-     "m",
-     "f",
-     "s",
-     "space",
-     "k",
-     "g",
-     "w",
-     "space"
-    ],
-    "gap_ms": 3,
-    "expect": {
-     "preedit": "",
-     "committed": "한 글 한 글 한 글 "
-    }
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- },
- {
-  "layout": "ko_3bul390",
-  "korean": true,
-  "field": "core.plain",
-  "desc": "3벌식 키 겹침",
-  "name": "roll3-hangul-nospace-3",
-  "steps": [
-   {
-    "rollover": [
-     "m",
-     "f",
-     "s",
-     "k",
-     "g",
-     "w",
-     "m",
-     "f",
-     "s",
-     "k",
-     "g",
-     "w",
-     "space"
-    ],
-    "gap_ms": 3,
-    "expect": {
-     "preedit": "",
-     "committed": "한글한글 "
-    }
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- },
- {
-  "layout": "ko_3bul390",
-  "korean": true,
-  "field": "core.plain",
-  "desc": "3벌식 키 겹침",
-  "name": "keys3-hangul",
-  "steps": [
-   {
-    "keys": [
-     "m",
-     "f",
-     "s",
-     "k",
-     "g",
-     "w",
-     "m",
-     "f",
-     "s",
-     "k",
-     "g",
-     "w",
-     "space"
-    ],
-    "expect": {
-     "preedit": "",
-     "committed": "한글한글 "
-    }
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- },
- {
-  "layout": "ko_3bul390",
-  "korean": true,
-  "field": "core.multiline",
-  "desc": "3벌식 키 겹침",
-  "name": "enter3-fast",
-  "steps": [
-   {
-    "keys": [
-     "m",
-     "f",
-     "s",
-     "Return",
-     "k",
-     "g",
-     "w",
-     "space"
-    ],
-    "expect": {
-     "preedit": "",
-     "committed": "한\n글 "
-    }
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- },
- {
-  "layout": "ko_3bul390",
-  "korean": true,
-  "field": "core.multiline",
-  "desc": "3벌식 키 겹침",
-  "name": "enter3-roll",
-  "steps": [
-   {
-    "rollover": [
-     "m",
-     "f",
-     "s",
-     "Return",
-     "k",
-     "g",
-     "w",
-     "space"
-    ],
-    "gap_ms": 3,
-    "expect": {
-     "preedit": "",
-     "committed": "한\n글 "
-    }
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- },
- {
-  "layout": "ko_3bul390",
-  "korean": true,
-  "field": "core.plain",
-  "desc": "실설정 3벌식",
-  "name": "real3-keys",
-  "steps": [
-   {
-    "keys": [
-     "k",
-     "f",
-     "h",
-     "f",
-     "u",
-     "f",
-     "y",
-     "f",
-     "space",
-     "m",
-     "f",
-     "h",
-     "g",
-     "w",
-     "space",
-     "m",
-     "f",
-     "s",
-     "k",
-     "g",
-     "w",
-     "space"
-    ],
-    "expect": {
-     "preedit": "",
-     "committed": "가나다라 하늘 한글 "
-    }
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- },
- {
-  "layout": "ko_3bul390",
-  "korean": true,
-  "field": "core.plain",
-  "desc": "실설정 3벌식",
-  "name": "real3-roll-10",
-  "steps": [
-   {
-    "rollover": [
-     "k",
-     "f",
-     "h",
-     "f",
-     "u",
-     "f",
-     "y",
-     "f",
-     "space",
-     "m",
-     "f",
-     "h",
-     "g",
-     "w",
-     "space",
-     "m",
-     "f",
-     "s",
-     "k",
-     "g",
-     "w",
-     "space"
-    ],
-    "gap_ms": 10,
-    "expect": {
-     "preedit": "",
-     "committed": "가나다라 하늘 한글 "
-    }
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- },
- {
-  "layout": "ko_3bul390",
-  "korean": true,
-  "field": "core.plain",
-  "desc": "실설정 3벌식",
-  "name": "real3-roll-3",
-  "steps": [
-   {
-    "rollover": [
-     "k",
-     "f",
-     "h",
-     "f",
-     "u",
-     "f",
-     "y",
-     "f",
-     "space",
-     "m",
-     "f",
-     "h",
-     "g",
-     "w",
-     "space",
-     "m",
-     "f",
-     "s",
-     "k",
-     "g",
-     "w",
-     "space",
-     "k",
-     "f",
-     "h",
-     "f",
-     "u",
-     "f",
-     "y",
-     "f",
-     "space",
-     "m",
-     "f",
-     "h",
-     "g",
-     "w",
-     "space",
-     "m",
-     "f",
-     "s",
-     "k",
-     "g",
-     "w",
-     "space"
-    ],
-    "gap_ms": 3,
-    "expect": {
-     "preedit": "",
-     "committed": "가나다라 하늘 한글 가나다라 하늘 한글 "
-    }
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- },
- {
-  "layout": "ko_3bul390",
-  "korean": true,
-  "field": "core.plain",
-  "desc": "실설정 3벌식",
-  "name": "real3-step",
-  "steps": [
-   {
-    "key": "m",
-    "expect": {
-     "preedit": "ㅎ",
-     "committed": ""
-    }
-   },
-   {
-    "key": "f",
-    "expect": {
-     "preedit": "하",
-     "committed": ""
-    }
-   },
-   {
-    "key": "s",
-    "expect": {
-     "preedit": "한",
-     "committed": ""
-    }
-   },
-   {
-    "key": "k",
-    "expect": {
-     "preedit": "ㄱ",
-     "committed": "한"
-    }
-   },
-   {
-    "key": "g",
-    "expect": {
-     "preedit": "그",
-     "committed": "한"
-    }
-   },
-   {
-    "key": "w",
-    "expect": {
-     "preedit": "글",
-     "committed": "한"
-    }
-   },
-   {
-    "key": "space",
-    "expect": {
-     "preedit": "",
-     "committed": "한글 "
-    }
-   }
-  ],
-  "skip_apps": {
-   "gtk3": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk4": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt5": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "qt6": "XIM 전용 부하 시나리오 — CI 시간 예산",
-   "gtk3-xim": "XIM 전용 부하 시나리오 — CI 시간 예산"
-  }
- }
+  {"name": "stress-annyeong", "layout": "ko_2bulstd", "korean": true, "field": "core.plain", "only_apps": ["xim"],
+   "desc": "빠른 연속 입력 후 확정 문자열 비교",
+   "steps": [
+    {"keys": ["d", "k", "s", "s", "u", "d", "g", "k", "t", "p", "d", "y", "space"], "expect": {"preedit": "", "committed": "안녕하세요 "}}
+   ]},
+  {"name": "stress-sentence", "layout": "ko_2bulstd", "korean": true, "field": "core.plain", "only_apps": ["xim"],
+   "desc": "빠른 연속 입력 후 확정 문자열 비교",
+   "steps": [
+    {"keys": ["g", "k", "s", "r", "m", "f", "space", "d", "l", "q", "f", "u", "r", "space", "x", "p", "t", "m", "x", "m", "f", "m", "f", "space", "g", "k", "q", "s", "l", "e", "k", "space"], "expect": {"preedit": "", "committed": "한글 입력 테스트를 합니다 "}}
+   ]},
+  {"name": "stress-shift", "layout": "ko_2bulstd", "korean": true, "field": "core.plain", "only_apps": ["xim"],
+   "desc": "빠른 연속 입력 후 확정 문자열 비교",
+   "steps": [
+    {"keys": ["r", "k", "shift+t", "space", "d", "l", "shift+t", "shift+e", "k", "space"], "expect": {"preedit": "", "committed": "갔 있따 "}}
+   ]},
+  {"name": "stress-long", "layout": "ko_2bulstd", "korean": true, "field": "core.plain", "only_apps": ["xim"],
+   "desc": "빠른 연속 입력 후 확정 문자열 비교",
+   "steps": [
+    {"keys": ["d", "l", "r", "j", "t", "d", "m", "s", "space", "r", "l", "s", "d", "m", "s", "space", "a", "n", "s", "w", "k", "d", "d", "m", "f", "space", "q", "k", "f", "m", "r", "p", "space", "d", "l", "q", "f", "u", "r", "g", "k", "s", "m", "s", "space", "t", "l", "g", "j", "a", "d", "l", "q", "s", "l", "e", "k", "space"], "expect": {"preedit": "", "committed": "이것은 긴은 문장을 바르게 입력하는 시험입니다 "}}
+   ]},
+  {"layout": "ko_2bulstd", "korean": true, "field": "core.plain", "name": "cand-capslock-shift", "only_apps": ["xim"],
+   "desc": "후보 재현",
+   "steps": [
+    {"key": "Caps_Lock"},
+    {"key": "r"},
+    {"key": "k", "expect": {"preedit": "가", "committed": ""}},
+    {"key": "Shift_L", "expect": {"preedit": "가", "committed": ""}},
+    {"key": "space", "expect": {"preedit": "", "committed": "가 "}},
+    {"key": "Caps_Lock"}
+   ]},
+  {"layout": "ko_2bulstd", "korean": true, "field": "core.plain", "name": "cand-shift-hold", "only_apps": ["xim"],
+   "desc": "후보 재현",
+   "steps": [
+    {"key": "r"},
+    {"key": "k", "expect": {"preedit": "가", "committed": ""}},
+    {"key": "Shift_R", "expect": {"preedit": "가", "committed": ""}},
+    {"key": "space", "expect": {"preedit": "", "committed": "가 "}}
+   ]},
+  {"layout": "ko_2bulstd", "korean": true, "field": "core.plain", "name": "roll-sentence-15", "only_apps": ["xim"],
+   "desc": "키 겹침 빠른 입력",
+   "steps": [
+    {"rollover": ["g", "k", "s", "r", "m", "f", "space", "d", "l", "q", "f", "u", "r", "space", "x", "p", "t", "m", "x", "m", "space"], "gap_ms": 15, "expect": {"preedit": "", "committed": "한글 입력 테스트 "}}
+   ]},
+  {"layout": "ko_2bulstd", "korean": true, "field": "core.plain", "name": "roll-sentence-5", "only_apps": ["xim"],
+   "desc": "키 겹침 빠른 입력",
+   "steps": [
+    {"rollover": ["g", "k", "s", "r", "m", "f", "space", "d", "l", "q", "f", "u", "r", "space", "x", "p", "t", "m", "x", "m", "space"], "gap_ms": 5, "expect": {"preedit": "", "committed": "한글 입력 테스트 "}}
+   ]},
+  {"layout": "ko_2bulstd", "korean": true, "field": "core.plain", "name": "roll-long-3", "only_apps": ["xim"],
+   "desc": "키 겹침 빠른 입력",
+   "steps": [
+    {"rollover": ["d", "l", "r", "j", "t", "d", "m", "s", "space", "r", "l", "s", "d", "m", "s", "space", "a", "n", "s", "w", "k", "d", "d", "m", "f", "space", "q", "k", "f", "m", "r", "p", "space", "d", "l", "q", "f", "u", "r", "g", "k", "s", "m", "s", "space", "t", "l", "g", "j", "a", "d", "l", "q", "s", "l", "e", "k", "space"], "gap_ms": 3, "expect": {"preedit": "", "committed": "이것은 긴은 문장을 바르게 입력하는 시험입니다 "}}
+   ]},
+  {"layout": "ko_2bulstd", "korean": true, "field": "core.plain", "name": "roll-ggg-2", "only_apps": ["xim"],
+   "desc": "키 겹침 빠른 입력",
+   "steps": [
+    {"rollover": ["r", "r", "r", "r", "r", "r", "r", "r", "r", "r", "space"], "gap_ms": 2, "expect": {"preedit": "", "committed": "ㄱㄱㄱㄱㄱㄱㄱㄱㄱㄱ "}}
+   ]},
+  {"layout": "ko_3bul390", "korean": true, "field": "core.plain", "name": "roll3-hangul-3", "only_apps": ["xim"],
+   "desc": "3벌식 키 겹침",
+   "steps": [
+    {"rollover": ["m", "f", "s", "space", "k", "g", "w", "space", "m", "f", "s", "space", "k", "g", "w", "space", "m", "f", "s", "space", "k", "g", "w", "space"], "gap_ms": 3, "expect": {"preedit": "", "committed": "한 글 한 글 한 글 "}}
+   ]},
+  {"layout": "ko_3bul390", "korean": true, "field": "core.plain", "name": "roll3-hangul-nospace-3", "only_apps": ["xim"],
+   "desc": "3벌식 키 겹침",
+   "steps": [
+    {"rollover": ["m", "f", "s", "k", "g", "w", "m", "f", "s", "k", "g", "w", "space"], "gap_ms": 3, "expect": {"preedit": "", "committed": "한글한글 "}}
+   ]},
+  {"layout": "ko_3bul390", "korean": true, "field": "core.plain", "name": "keys3-hangul", "only_apps": ["xim"],
+   "desc": "3벌식 키 겹침",
+   "steps": [
+    {"keys": ["m", "f", "s", "k", "g", "w", "m", "f", "s", "k", "g", "w", "space"], "expect": {"preedit": "", "committed": "한글한글 "}}
+   ]},
+  {"layout": "ko_3bul390", "korean": true, "field": "core.multiline", "name": "enter3-fast", "only_apps": ["xim"],
+   "desc": "3벌식 키 겹침",
+   "steps": [
+    {"keys": ["m", "f", "s", "Return", "k", "g", "w", "space"], "expect": {"preedit": "", "committed": "한\n글 "}}
+   ]},
+  {"layout": "ko_3bul390", "korean": true, "field": "core.multiline", "name": "enter3-roll", "only_apps": ["xim"],
+   "desc": "3벌식 키 겹침",
+   "steps": [
+    {"rollover": ["m", "f", "s", "Return", "k", "g", "w", "space"], "gap_ms": 3, "expect": {"preedit": "", "committed": "한\n글 "}}
+   ]},
+  {"layout": "ko_3bul390", "korean": true, "field": "core.plain", "name": "real3-keys", "only_apps": ["xim"],
+   "desc": "실설정 3벌식",
+   "steps": [
+    {"keys": ["k", "f", "h", "f", "u", "f", "y", "f", "space", "m", "f", "h", "g", "w", "space", "m", "f", "s", "k", "g", "w", "space"], "expect": {"preedit": "", "committed": "가나다라 하늘 한글 "}}
+   ]},
+  {"layout": "ko_3bul390", "korean": true, "field": "core.plain", "name": "real3-roll-10", "only_apps": ["xim"],
+   "desc": "실설정 3벌식",
+   "steps": [
+    {"rollover": ["k", "f", "h", "f", "u", "f", "y", "f", "space", "m", "f", "h", "g", "w", "space", "m", "f", "s", "k", "g", "w", "space"], "gap_ms": 10, "expect": {"preedit": "", "committed": "가나다라 하늘 한글 "}}
+   ]},
+  {"layout": "ko_3bul390", "korean": true, "field": "core.plain", "name": "real3-roll-3", "only_apps": ["xim"],
+   "desc": "실설정 3벌식",
+   "steps": [
+    {"rollover": ["k", "f", "h", "f", "u", "f", "y", "f", "space", "m", "f", "h", "g", "w", "space", "m", "f", "s", "k", "g", "w", "space", "k", "f", "h", "f", "u", "f", "y", "f", "space", "m", "f", "h", "g", "w", "space", "m", "f", "s", "k", "g", "w", "space"], "gap_ms": 3, "expect": {"preedit": "", "committed": "가나다라 하늘 한글 가나다라 하늘 한글 "}}
+   ]},
+  {"layout": "ko_3bul390", "korean": true, "field": "core.plain", "name": "real3-step", "only_apps": ["xim"],
+   "desc": "실설정 3벌식",
+   "steps": [
+    {"key": "m", "expect": {"preedit": "ㅎ", "committed": ""}},
+    {"key": "f", "expect": {"preedit": "하", "committed": ""}},
+    {"key": "s", "expect": {"preedit": "한", "committed": ""}},
+    {"key": "k", "expect": {"preedit": "ㄱ", "committed": "한"}},
+    {"key": "g", "expect": {"preedit": "그", "committed": "한"}},
+    {"key": "w", "expect": {"preedit": "글", "committed": "한"}},
+    {"key": "space", "expect": {"preedit": "", "committed": "한글 "}}
+   ]}
 ]

@@ -1,4 +1,4 @@
-//! 한자 사전 합친 조회 — 내장 사전 + 사용자 층(HANJA_USERDICT_SPEC §3).
+//! 한자 사전 합친 조회 — 내장 사전 + 사용자 층(`HANJA_USERDICT_SPEC` §3).
 //!
 //! 엔진의 모든 한자 조회는 이 헬퍼를 지난다(`hanja_dict.search/contains` 직접 호출 금지).
 //! 사용자 층은 `Arc<HanjaUserIndex>` 스냅샷이며, 새 팝업을 여는 한자키

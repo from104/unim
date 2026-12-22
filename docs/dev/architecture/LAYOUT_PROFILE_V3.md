@@ -15,7 +15,7 @@ Date: 2026-05-05 (UNIM 0.3.0 릴리즈)
 | `schema_version` 값 | `1` 또는 `2` | `1`, `2`, **`3`** |
 | 모아치기 (chord) 지원 | 비목표 (v2 §12) | **구현**: `chord_buffer` + `bidirectional_combine` + `chord_window_ms` |
 | 모아치기 capability 마커 | — | **신설**: `supports_moachigi: bool` (top-level) |
-| 모아치기 옵션 저장 위치 | — | **사용자 config 일원화** (`~/.config/unim/config.yaml`의 `korean.*`). 키맵 JSON에는 옵션 값 없음. |
+| 모아치기 옵션 저장 위치 | — | **사용자 config 일원화** (`~/.config/unim/config.json`의 `korean.*`). 키맵 JSON에는 옵션 값 없음. |
 | 옛한글(古韓글) 자모 | 별도 정책 없음 (사실상 무시) | **명시적 거부** — loader가 `LoadError::ArchaicJamoNotSupported`로 reject |
 | 동시 입력(chord) 디폴트 | — | **OFF (opt-in)**. 사용자가 명시 활성화 필요. |
 | 음절 경계 알고리즘 | 영역 외 jamo 시퀀스 의존 | **시간 기반 chord** + 영역 채움 (chord 활성 시) |
@@ -99,7 +99,7 @@ Phase 7에서 결정. 이유:
 
 ## 3. 사용자 config 키 (`korean.*`)
 
-모아치기 옵션은 `~/.config/unim/config.yaml`의 `korean` 섹션에 산다. CLI/DBus/GUI에서 모두 동일 키.
+모아치기 옵션은 `~/.config/unim/config.json`의 `korean` 섹션에 산다. CLI/DBus/GUI에서 모두 동일 키.
 
 ### 3.1 `korean.bidirectional_combine: Option<bool>`
 
@@ -131,9 +131,9 @@ config 키 추가 표준 5지점 모두 반영:
 
 | 지점 | 파일·위치 | 비고 |
 |---|---|---|
-| 엔진 코어 | [`src/config.rs:516-540`](../../../src/config.rs#L516-L540) | `KoreanConfig.bidirectional_combine` / `.chord_window_ms` |
-| CLI | [`unim-cli/src/main.rs:443-450`](../../../unim-cli/src/main.rs#L443-L450), [1190-1212](../../../unim-cli/src/main.rs#L1190-L1212) | `ConfigKey::KoreanBidirectionalCombine` / `KoreanChordWindowMs` show/set |
-| DBus | [`unim-dbus/src/service.rs:755-763`](../../../unim-dbus/src/service.rs#L755-L763), [999-1010](../../../unim-dbus/src/service.rs#L999-L1010) | get/set 라우팅 |
+| 엔진 코어 | [`src/config/korean.rs`](../../../src/config/korean.rs) | `KoreanConfig.bidirectional_combine` / `.chord_window_ms` |
+| CLI | [`unim-cli/src/args.rs`](../../../unim-cli/src/args.rs), [`config_set.rs`](../../../unim-cli/src/config_set.rs) | `ConfigKey::KoreanBidirectionalCombine` / `KoreanChordWindowMs` show/set |
+| DBus | [`unim-dbus/src/config_kv.rs`](../../../unim-dbus/src/config_kv.rs) | get/set 라우팅 |
 | GTK GUI | `unim-settings-gtk/src/settings_dialog.rs` (0.5.0 에서 제거됨) | `MoachigiHandle` 그룹 |
 | Locales (ko/en) | `unim-settings-gtk/locales/{ko,en}.yml` | `row_moachigi_*` 키 |
 
@@ -247,7 +247,7 @@ match jamo {
 `tokio::spawn`은 비동기 타이머로 N ms 후 `ChordIdleFlush` 메시지를 engine_worker로 보낸다. 그동안 다른 키가 들어와 chord가 이미 flush되었으면 (epoch 증가), stale 메시지가 도착해도 무시한다:
 
 ```rust
-// engine_worker.rs:1639-1665
+// engine_worker/requests.rs (ChordIdleFlush)
 EngineRequest::ChordIdleFlush { context_id, epoch } => {
     if engine.chord_epoch() == epoch {
         engine.chord_idle_flush_commit()
@@ -257,7 +257,7 @@ EngineRequest::ChordIdleFlush { context_id, epoch } => {
 }
 ```
 
-코드: [chord_buffer.rs](../../../src/input_engine/chord_buffer.rs), [engine_worker.rs:283, 1639-1670](../../../unim-dbus/src/engine_worker.rs), [service.rs:203, 334, 1881-1920](../../../unim-dbus/src/service.rs).
+코드: [chord_buffer.rs](../../../src/input_engine/chord_buffer.rs), [`engine_worker/`](../../../unim-dbus/src/engine_worker), [`service/types.rs`](../../../unim-dbus/src/service/types.rs).
 
 ---
 
@@ -334,7 +334,7 @@ v2 trait `HangulComposer::add_jamo_with_meta(&mut self, jamo, meta)` 그대로. 
 - chord를 쓰려면 GTK 설정 → 자판 선택 → "안마태 자판 (2003)" → 아래 Moachigi 그룹에서:
   1. **양방향 자모 결합** 토글 ON
   2. **동시 입력 시간 (ms)** 슬라이더를 0에서 50ms 등으로 끌어올림
-- 옵션 값은 `~/.config/unim/config.yaml`에 저장되어 자판 전환 후에도 보존.
+- 옵션 값은 `~/.config/unim/config.json`에 저장되어 자판 전환 후에도 보존.
 
 ### 8.3 코드 변경 영향 (라이브러리 사용자)
 
@@ -353,15 +353,15 @@ v2 trait `HangulComposer::add_jamo_with_meta(&mut self, jamo, meta)` 그대로. 
 | `LayoutProfile.moachigi: Option<MoachigiSpec>` | [schema.rs:355, 421](../../../src/keystroke/profile/schema.rs) |
 | v3 capability 결정 (`Some` ↔ `None`) | [schema.rs:395-405](../../../src/keystroke/profile/schema.rs#L395-L405) |
 | `LoadError::ArchaicJamoNotSupported` | [loader.rs:38, 107](../../../src/keystroke/profile/loader.rs) |
-| `KoreanConfig.bidirectional_combine` / `.chord_window_ms` | [config.rs:516-540](../../../src/config.rs#L516-L540) |
+| `KoreanConfig.bidirectional_combine` / `.chord_window_ms` | [`src/config/korean.rs`](../../../src/config/korean.rs) |
 | `chord_buffer` 모듈 | [src/input_engine/chord_buffer.rs](../../../src/input_engine/chord_buffer.rs) |
 | chord 통합 (press_key) | [src/input_engine/press_key.rs](../../../src/input_engine/press_key.rs) |
-| `chord_idle_flush_commit` | [engine.rs](../../../src/input_engine/engine.rs), [engine_worker.rs:283](../../../unim-dbus/src/engine_worker.rs#L283) |
-| `EngineRequest::ChordIdleFlush` | [unim-dbus/src/service.rs:203, 334](../../../unim-dbus/src/service.rs), [engine_worker.rs:1639](../../../unim-dbus/src/engine_worker.rs#L1639) |
-| tokio::spawn idle 타이머 | [unim-dbus/src/service.rs:1881-1920](../../../unim-dbus/src/service.rs#L1881-L1920) |
+| `chord_idle_flush_commit` | [engine.rs](../../../src/input_engine/engine.rs), [`engine_worker/`](../../../unim-dbus/src/engine_worker) |
+| `EngineRequest::ChordIdleFlush` | [`service/types.rs`](../../../unim-dbus/src/service/types.rs), [`engine_worker/`](../../../unim-dbus/src/engine_worker) |
+| tokio::spawn idle 타이머 | [`service/input_context.rs`](../../../unim-dbus/src/service/input_context.rs) |
 | GTK Moachigi group | `unim-settings-gtk/src/settings_dialog.rs` (0.5.0 에서 제거됨) (`MoachigiHandle`) |
-| CLI ConfigKey (set/show) | [unim-cli/src/main.rs:443, 1190-1212](../../../unim-cli/src/main.rs) |
-| DBus get/set 라우팅 | [unim-dbus/src/service.rs:755, 999](../../../unim-dbus/src/service.rs) |
+| CLI ConfigKey (set/show) | [`unim-cli/src/args.rs`](../../../unim-cli/src/args.rs), [`config_set.rs`](../../../unim-cli/src/config_set.rs) |
+| DBus get/set 라우팅 | [`unim-dbus/src/config_kv.rs`](../../../unim-dbus/src/config_kv.rs) |
 | 빌트인 안마태 자판 | [src/keystroke/keymap/ko_3bul_anmatae.json](../../../src/keystroke/keymap/ko_3bul_anmatae.json) |
 
 ---
@@ -369,6 +369,8 @@ v2 trait `HangulComposer::add_jamo_with_meta(&mut self, jamo, meta)` 그대로. 
 ## 10. 테스트 매트릭스
 
 ### 10.1 단위 (schema · loader · composer)
+
+> 0.5.2 에서 겹치는 시험을 걷어 내면서 아래 이름 가운데 일부는 없어졌다.
 
 | 테스트 | 위치 | 검증 |
 |---|---|---|

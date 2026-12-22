@@ -69,7 +69,7 @@ use windows::core::BOOL;
 #[cfg(windows)]
 use windows::Win32::Foundation::{E_FAIL, E_INVALIDARG, HMODULE, S_FALSE, S_OK};
 #[cfg(windows)]
-const CLASS_E_CLASSNOTAVAILABLE: HRESULT = HRESULT(0x80040111_u32 as i32);
+const CLASS_E_CLASSNOTAVAILABLE: HRESULT = HRESULT(0x8004_0111_u32.cast_signed());
 
 #[cfg(windows)]
 static DLL_INSTANCE: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
@@ -79,7 +79,7 @@ static DLL_REF_COUNT: AtomicUsize = AtomicUsize::new(0);
 
 #[cfg(windows)]
 pub fn dll_instance() -> HMODULE {
-    HMODULE((*DLL_INSTANCE.lock().unwrap()) as *mut core::ffi::c_void)
+    HMODULE((*DLL_INSTANCE.lock().unwrap_or_else(std::sync::PoisonError::into_inner)) as *mut core::ffi::c_void)
 }
 
 #[cfg(windows)]
@@ -92,8 +92,11 @@ pub fn dll_release() {
     DLL_REF_COUNT.fetch_sub(1, Ordering::SeqCst);
 }
 
+/// # Safety
+///
+/// OS 로더가 DLL 진입점 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
 #[cfg(windows)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn DllMain(
     hinst_dll: HMODULE,
     fdw_reason: u32,
@@ -101,7 +104,7 @@ pub unsafe extern "system" fn DllMain(
 ) -> BOOL {
     if fdw_reason == 1 {
         // DLL_PROCESS_ATTACH
-        *DLL_INSTANCE.lock().unwrap() = hinst_dll.0 as usize;
+        *DLL_INSTANCE.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = hinst_dll.0 as usize;
         // I9 — 크래시 리포팅: panic=abort 하에서 abort 직전에 호출되는 panic hook 을
         // 1회 설치한다. 이로써 COM 경계 너머 패닉이 호스트 앱을 조용히 종료시키기
         // 전에 %APPDATA%\unim\crash\ 에 크래시 마커를 남겨 장애를 UNIM 에 귀속·가시화한다.
@@ -112,13 +115,16 @@ pub unsafe extern "system" fn DllMain(
     BOOL(1)
 }
 
+/// # Safety
+///
+/// COM 런타임이 COM 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
 #[cfg(windows)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn DllGetClassObject(
     rclsid: *const GUID,
     riid: *const GUID,
     ppv: *mut *mut core::ffi::c_void,
-) -> HRESULT {
+) -> HRESULT { unsafe {
     if ppv.is_null() {
         return E_INVALIDARG;
     }
@@ -130,11 +136,11 @@ pub unsafe extern "system" fn DllGetClassObject(
 
     let factory = class_factory::UnimClassFactory::new();
     let unknown: IUnknown = factory.into();
-    unknown.query(&*riid, ppv).into()
-}
+    unknown.query(&raw const *riid, ppv)
+}}
 
 #[cfg(windows)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub extern "system" fn DllCanUnloadNow() -> HRESULT {
     // 언로드를 허락하지 않는다. DLL_REF_COUNT 는 ActivateEx/Deactivate 만 세고, 살아 있는
     // COM 객체(클래스 팩터리·언어바 버튼·열거자)와 분리 실행 중인 스레드(popup_ipc reader·
@@ -144,8 +150,11 @@ pub extern "system" fn DllCanUnloadNow() -> HRESULT {
     S_FALSE
 }
 
+/// # Safety
+///
+/// COM 런타임이 COM 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
 #[cfg(windows)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn DllRegisterServer() -> HRESULT {
     match register::register_server() {
         Ok(()) => S_OK,
@@ -153,8 +162,11 @@ pub unsafe extern "system" fn DllRegisterServer() -> HRESULT {
     }
 }
 
+/// # Safety
+///
+/// COM 런타임이 COM 규약대로 부른다. 인자는 그 규약이 보장하는 유효한 핸들·포인터여야 하며, 다른 곳에서 직접 부르지 않는다.
 #[cfg(windows)]
-#[no_mangle]
+#[unsafe(no_mangle)]
 pub unsafe extern "system" fn DllUnregisterServer() -> HRESULT {
     match register::unregister_server() {
         Ok(()) => S_OK,

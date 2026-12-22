@@ -16,7 +16,6 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
-use std::sync::Arc;
 
 use crate::audio::SpeechGate;
 use crate::engine::BackendChoice;
@@ -94,7 +93,7 @@ struct Active {
 }
 
 /// 말 구간 자르기 단계. `rx` 가 닫히면 끝난다.
-pub fn vad_stage(rx: Receiver<VadIn>, asr: Sender<AsrIn>, out: Sender<Msg>) {
+pub fn vad_stage(rx: &Receiver<VadIn>, asr: &Sender<AsrIn>, out: &Sender<Msg>) {
     let ev = |e: StageEvent| {
         let _ = out.send(Msg::Stage(e));
     };
@@ -138,11 +137,10 @@ pub fn vad_stage(rx: Receiver<VadIn>, asr: Sender<AsrIn>, out: Sender<Msg>) {
                 }
             }
             VadIn::End { session, keep_last } => {
-                if let Some(mut a) = cur.take_if_session(session) {
-                    if let (true, Some(last)) = (keep_last, a.segmenter.finish()) {
+                if let Some(mut a) = cur.take_if_session(session)
+                    && let (true, Some(last)) = (keep_last, a.segmenter.finish()) {
                         let _ = asr.send(AsrIn::Segment { session, pcm: last.pcm });
                     }
-                }
                 let _ = asr.send(AsrIn::Ended { session });
             }
             #[cfg(test)]
@@ -172,10 +170,10 @@ impl TakeIfSession for Option<Active> {
 /// D-Bus 활성화·허브가 다시 띄운다.
 /// `cancel` 이 서 있으면 구간을 인식하지 않는다(시간 절약 — 상태 기계가 어차피 버린다).
 pub fn asr_stage(
-    rx: Receiver<AsrIn>,
-    out: Sender<Msg>,
-    host: Arc<dyn Host>,
-    cancel: Arc<AtomicBool>,
+    rx: &Receiver<AsrIn>,
+    out: &Sender<Msg>,
+    host: &dyn Host,
+    cancel: &AtomicBool,
 ) {
     let ev = |e: StageEvent| {
         let _ = out.send(Msg::Stage(e));
@@ -204,7 +202,7 @@ pub fn asr_stage(
                     eprintln!("unim-voice: 취소 요청 — 이 구간을 버림");
                     None
                 } else {
-                    rec.as_mut().map(|r| r.transcribe(&gate, &pcm))
+                    rec.as_mut().map(|r| r.transcribe(gate, &pcm))
                 };
                 ev(StageEvent::Heard { session, result });
             }

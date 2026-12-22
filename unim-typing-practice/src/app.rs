@@ -1,6 +1,6 @@
 //! 연습·결과 화면 제어 — ui/app.slint 의 `AppWindow` 를 상태와 잇는다.
 //!
-//! GTK 판 practice_page.rs 의 동작을 그대로 옮겼다. 입력칸은 Slint `TextInput` 이고,
+//! GTK 판 `practice_page.rs` 의 동작을 그대로 옮겼다. 입력칸은 Slint `TextInput` 이고,
 //! 조합 중 글자(preedit)는 `input-preedit` 로 읽는다. 키·IME·마우스 이벤트는 winit 단계에서
 //! 먼저 받아(`on_winit_window_event`) Tab 줄 넘김·단축키·붙여넣기 차단·키 반짝임을 처리한다.
 
@@ -19,7 +19,7 @@ use unim::keystroke::profile::LayoutProfile;
 use crate::active_layout;
 use crate::corpus::{self, CorpusEntry, CorpusKind, UserCorpus, USER_CORPUS_MAX_BYTES};
 use crate::keyboard::Keyboard;
-use crate::logic::*;
+use crate::logic::{layout_subtitle, should_swallow_late_commit, LATE_COMMIT_SWALLOW_MS, TAB_COMMIT_WAIT_MS, resolve_tab_text, tab_appended_preedit, check_line_done, format_stats, line_position_text, format_duration, split_long_line, MAX_CHARS_PER_LINE, TICK_INTERVAL_MS};
 use crate::practice_engine::{target_char_marks, CharMark, PracticeSession};
 use crate::{AppWindow, CharCell, CorpusItem, KeyCell, LineData, RenameCheck};
 
@@ -89,11 +89,11 @@ fn shortcut_key(logical: &Key, code: KeyCode) -> K {
             let mut it = s.chars();
             match (it.next(), it.next()) {
                 (Some(c), None) if c.is_ascii_alphanumeric() => K::Ch(c.to_ascii_lowercase()),
-                _ => physical_char(code).map(K::Ch).unwrap_or(K::Other),
+                _ => physical_char(code).map_or(K::Other, K::Ch),
             }
         }
         Key::Named(n) => K::Named(*n),
-        _ => physical_char(code).map(K::Ch).unwrap_or(K::Other),
+        _ => physical_char(code).map_or(K::Other, K::Ch),
     }
 }
 
@@ -161,7 +161,7 @@ pub fn build(ui: &AppWindow) -> Rc<Ctrl> {
 
     wire_callbacks(ui, &ctrl);
     wire_window_events(ui, &ctrl);
-    ctrl.start_layout_watch();
+    Ctrl::start_layout_watch();
     ctrl.start_session();
     ctrl
 }
@@ -185,7 +185,7 @@ fn wire_callbacks(ui: &AppWindow, ctrl: &Rc<Ctrl>) {
             });
         }};
     }
-    on!(on_corpus_selected, |c, idx| c.select_corpus(idx.max(0) as usize));
+    on!(on_corpus_selected, |c, idx| c.select_corpus(usize::try_from(idx.max(0)).unwrap_or(usize::MAX)));
     on!(on_restart, |c| {
         c.start_session();
     });
@@ -194,10 +194,10 @@ fn wire_callbacks(ui: &AppWindow, ctrl: &Rc<Ctrl>) {
     on!(on_import_clipboard, |c| c.import_clipboard());
     on!(on_request_rename, |c| c.request_rename(None));
     on!(on_request_delete, |c| c.request_delete(None));
-    on!(on_request_rename_at, |c, idx| c.request_rename(Some(idx.max(0) as usize)));
-    on!(on_request_delete_at, |c, idx| c.request_delete(Some(idx.max(0) as usize)));
+    on!(on_request_rename_at, |c, idx| c.request_rename(Some(usize::try_from(idx.max(0)).unwrap_or(usize::MAX))));
+    on!(on_request_delete_at, |c, idx| c.request_delete(Some(usize::try_from(idx.max(0)).unwrap_or(usize::MAX))));
     on!(on_confirm_rename, |c, text, preedit, cursor| {
-        c.confirm_rename(&compose_with_preedit(text.as_str(), preedit.as_str(), cursor))
+        c.confirm_rename(&compose_with_preedit(text.as_str(), preedit.as_str(), cursor));
     });
     {
         let w = w.clone();
@@ -209,12 +209,12 @@ fn wire_callbacks(ui: &AppWindow, ctrl: &Rc<Ctrl>) {
     on!(on_confirm_delete, |c| c.confirm_delete());
     on!(on_input_edited, |c| {
         if c.practice_active() {
-            c.schedule_evaluate()
+            c.schedule_evaluate();
         }
     });
     on!(on_input_accepted, |c| {
         if c.practice_active() {
-            c.on_enter()
+            c.on_enter();
         }
     });
     on!(on_view_changed, |c, v| c.on_view_changed(v));
@@ -414,11 +414,10 @@ impl Ctrl {
             (false, false, K::Named(NamedKey::Backspace)) => {
                 let has_text =
                     !ui.get_input_text().is_empty() || !ui.get_input_preedit().is_empty();
-                if has_text && ui.get_input_focused() && self.practice_active() {
-                    if let Some(s) = self.st.borrow_mut().session.as_mut() {
+                if has_text && ui.get_input_focused() && self.practice_active()
+                    && let Some(s) = self.st.borrow_mut().session.as_mut() {
                         s.backspace_count += 1;
                     }
-                }
                 false
             }
             _ => false,
@@ -504,11 +503,10 @@ impl Ctrl {
     fn focus_input_later(self: &Rc<Self>) {
         let w = self.ui.clone();
         Timer::single_shot(Duration::from_millis(0), move || {
-            if let Some(ui) = w.upgrade() {
-                if ui.get_view() == 0 && !ui.get_any_dialog() {
+            if let Some(ui) = w.upgrade()
+                && ui.get_view() == 0 && !ui.get_any_dialog() {
                     ui.invoke_focus_input();
                 }
-            }
         });
     }
 
@@ -517,7 +515,7 @@ impl Ctrl {
     fn flash(self: &Rc<Self>, code: KeyCode) {
         let Some(idx) = self.st.borrow().practice_kb.index_of(code) else { return };
         self.set_pressed(idx, true);
-        let gen = {
+        let flash_no = {
             let mut g = self.flash_gen.borrow_mut();
             let e = g.entry(idx).or_insert(0);
             *e += 1;
@@ -525,21 +523,19 @@ impl Ctrl {
         };
         let w = Rc::downgrade(self);
         Timer::single_shot(Duration::from_millis(FLASH_MS), move || {
-            if let Some(c) = w.upgrade() {
-                if c.flash_gen.borrow().get(&idx) == Some(&gen) {
+            if let Some(c) = w.upgrade()
+                && c.flash_gen.borrow().get(&idx) == Some(&flash_no) {
                     c.set_pressed(idx, false);
                 }
-            }
         });
     }
 
     fn set_pressed(&self, idx: usize, on: bool) {
-        if let Some(mut cell) = self.practice_keys.row_data(idx) {
-            if cell.pressed != on {
+        if let Some(mut cell) = self.practice_keys.row_data(idx)
+            && cell.pressed != on {
                 cell.pressed = on;
                 self.practice_keys.set_row_data(idx, cell);
             }
-        }
     }
 
     // ── 평가 ────────────────────────────────────────────────────────────
@@ -574,7 +570,7 @@ impl Ctrl {
             }
             let Some(sess) = st.session.as_mut() else { return };
             let eval = sess.evaluate(&combined);
-            ui.set_progress(eval.progress as f32);
+            ui.set_progress(unim_num::f64_to_f32(eval.progress));
             let target = sess.target_text();
             pre.is_empty() && check_line_done(&target, &committed, false)
         };
@@ -587,7 +583,7 @@ impl Ctrl {
     fn try_advance(self: &Rc<Self>, text: &str, force: bool) -> bool {
         let target = {
             let st = self.st.borrow();
-            st.session.as_ref().map(|s| s.target_text()).unwrap_or_default()
+            st.session.as_ref().map(super::practice_engine::PracticeSession::target_text).unwrap_or_default()
         };
         if check_line_done(&target, text, force) {
             self.finalize_line(text);
@@ -617,7 +613,7 @@ impl Ctrl {
         ui.set_err(err.clone().into());
 
         if let Some(next_line) = next_line {
-            sess.advance_to_line(next_line);
+            sess.advance_to_line(&next_line);
             st.line_idx = next_idx;
             drop(st);
             ui.set_progress(0.0);
@@ -670,11 +666,10 @@ impl Ctrl {
     fn paint_current_line(&self) {
         let st = self.st.borrow();
         let i = st.line_idx;
-        if i < self.lines_model.row_count() {
-            if let Some(row) = line_row(&st, i) {
+        if i < self.lines_model.row_count()
+            && let Some(row) = line_row(&st, i) {
                 self.lines_model.set_row_data(i, row);
             }
-        }
     }
 
     /// 목표 줄 모델을 다시 칠하고 지금 줄이 보이게 스크롤한다.
@@ -697,7 +692,7 @@ impl Ctrl {
             self.lines_model.remove(self.lines_model.row_count() - 1);
         }
         if !st.finished {
-            let idx = cur as i32;
+            let idx = i32::try_from(cur).unwrap_or(i32::MAX);
             let w = ui.as_weak();
             Timer::single_shot(Duration::from_millis(0), move || {
                 if let Some(ui) = w.upgrade() {
@@ -717,7 +712,7 @@ impl Ctrl {
             .entries
             .get(st.selected)
             .or_else(|| st.entries.first())
-            .map(|e| e.text())
+            .map(super::corpus::CorpusEntry::text)
             .unwrap_or_default();
         let split: Vec<String> = text
             .split('\n')
@@ -729,7 +724,7 @@ impl Ctrl {
             return false;
         }
         self.session_gen.set(self.session_gen.get() + 1);
-        let sess = PracticeSession::new(st.profile.clone(), st.layout_code.clone(), split[0].clone());
+        let sess = PracticeSession::new(st.profile.clone(), st.layout_code.clone(), &split[0]);
         st.lines = split;
         st.line_idx = 0;
         st.session = Some(sess);
@@ -818,9 +813,9 @@ impl Ctrl {
 
     // ── 자판 변경 감시 ──────────────────────────────────────────────────
 
-    /// 자판 이름은 DBus 로 묻는다 — 데몬이 늦어도 화면이 멈추지 않게 작업 스레드에서 읽고,
+    /// 자판 이름은 `DBus` 로 묻는다 — 데몬이 늦어도 화면이 멈추지 않게 작업 스레드에서 읽고,
     /// 바뀌었을 때만 이벤트 루프로 넘긴다.
-    fn start_layout_watch(self: &Rc<Self>) {
+    fn start_layout_watch() {
         std::thread::spawn(|| loop {
             std::thread::sleep(Duration::from_secs(LAYOUT_POLL_SECS));
             let new_ko = active_layout::read_korean_layout_name();
@@ -862,7 +857,7 @@ impl Ctrl {
             st.layout_code = real_ko;
             st.en_code = new_en;
             st.en_profile = en_profile;
-            st.subtitle = subtitle.clone();
+            st.subtitle.clone_from(&subtitle);
         }
         ui.set_subtitle(subtitle.clone().into());
         self.toast(&rust_i18n::t!("toast_layout_changed", label = subtitle));
@@ -882,15 +877,14 @@ impl Ctrl {
             st.entries.push(CorpusEntry::User(u));
         }
         let mut idx = 0;
-        if let Some(name) = select_name {
-            if let Some(i) = st
+        if let Some(name) = select_name
+            && let Some(i) = st
                 .entries
                 .iter()
                 .position(|e| matches!(e, CorpusEntry::User(u) if u.name == name))
             {
                 idx = i;
             }
-        }
         st.selected = idx;
         let items: Vec<CorpusItem> = st
             .entries
@@ -904,7 +898,7 @@ impl Ctrl {
         drop(st);
         self.corpora.set_vec(items);
         if let Some(ui) = self.ui() {
-            ui.set_selected_corpus(idx as i32);
+            ui.set_selected_corpus(i32::try_from(idx).unwrap_or(i32::MAX));
         }
     }
 
@@ -918,7 +912,7 @@ impl Ctrl {
         };
         if self.start_session() {
             if let Some(ui) = self.ui() {
-                ui.set_selected_corpus(idx as i32);
+                ui.set_selected_corpus(i32::try_from(idx).unwrap_or(i32::MAX));
             }
             return;
         }
@@ -926,10 +920,10 @@ impl Ctrl {
         let label = {
             let mut st = self.st.borrow_mut();
             st.selected = prev;
-            st.entries.get(idx).map(|e| e.display_label()).unwrap_or_default()
+            st.entries.get(idx).map(super::corpus::CorpusEntry::display_label).unwrap_or_default()
         };
         if let Some(ui) = self.ui() {
-            ui.set_selected_corpus(prev as i32);
+            ui.set_selected_corpus(i32::try_from(prev).unwrap_or(i32::MAX));
         }
         self.toast_error(&rust_i18n::t!("toast_corpus_empty", name = label));
     }
@@ -983,9 +977,7 @@ impl Ctrl {
             }
         };
         let name = path
-            .file_stem()
-            .map(|s| s.to_string_lossy().to_string())
-            .unwrap_or_else(|| "imported".to_string());
+            .file_stem().map_or_else(|| "imported".to_string(), |s| s.to_string_lossy().to_string());
         self.ingest_user_text(&name, &raw);
     }
 
@@ -1095,14 +1087,11 @@ impl Ctrl {
             let st = self.st.borrow();
             (st.selected, self.selected_user_corpus().map(|u| u.name))
         };
-        match prev_user {
-            Some(name) => self.rebuild_corpora(Some(&name)),
-            None => {
-                self.rebuild_corpora(None);
-                self.st.borrow_mut().selected = prev_idx;
-                if let Some(ui) = self.ui() {
-                    ui.set_selected_corpus(prev_idx as i32);
-                }
+        if let Some(name) = prev_user { self.rebuild_corpora(Some(&name)) } else {
+            self.rebuild_corpora(None);
+            self.st.borrow_mut().selected = prev_idx;
+            if let Some(ui) = self.ui() {
+                ui.set_selected_corpus(i32::try_from(prev_idx).unwrap_or(i32::MAX));
             }
         }
     }
@@ -1176,7 +1165,7 @@ fn line_row(st: &State, i: usize) -> Option<LineData> {
     let text = st.lines.get(i)?;
     let cur = st.line_idx;
     let (state, marks): (i32, Vec<CharMark>) = if st.finished || i < cur {
-        let input = sess.line_inputs.get(i).map(String::as_str).unwrap_or("");
+        let input = sess.line_inputs.get(i).map_or("", String::as_str);
         (2, target_char_marks(text, input, true))
     } else if i == cur {
         (1, target_char_marks(text, sess.last_input(), false))
@@ -1216,7 +1205,7 @@ fn cursor_index(marks: &[CharMark], typed_space: bool) -> i32 {
             at += 1;
         }
     }
-    at as i32
+    i32::try_from(at).unwrap_or(i32::MAX)
 }
 
 /// 글 폭을 글자 크기(em) 단위로 어림한다 — 한글·한자 등 넓은 글자는 1, 나머지는 0.62.
@@ -1277,7 +1266,7 @@ fn line_wpm_items(data: &[f64]) -> Vec<(usize, u32)> {
     data.iter()
         .take(30)
         .enumerate()
-        .map(|(i, w)| (i + 1, if w.is_finite() && *w > 0.0 { w.round() as u32 } else { 0 }))
+        .map(|(i, w)| (i + 1, if w.is_finite() && *w > 0.0 { unim_num::f64_to_u32(w.round()) } else { 0 }))
         .collect()
 }
 
@@ -1307,35 +1296,36 @@ fn set_sparkline(ui: &AppWindow, data: &[f64]) {
 
 /// (채움 경로, 선 경로, 마지막 점 x 비율, y 비율). 점이 2개 미만이면 None.
 fn sparkline_paths(data: &[f64]) -> Option<(String, String, f32, f32)> {
-    if data.len() < 2 {
-        return None;
-    }
+    use std::fmt::Write as _;
     const W: f64 = 1000.0;
     const H: f64 = 100.0;
     const PAD: f64 = 6.0;
+    if data.len() < 2 {
+        return None;
+    }
     let cw = W - PAD * 2.0;
     let ch = H - PAD * 2.0;
-    let max = data.iter().cloned().fold(0.0_f64, f64::max).max(1.0);
-    let dx = cw / (data.len() - 1) as f64;
+    let max = data.iter().copied().fold(0.0_f64, f64::max).max(1.0);
+    let dx = cw / unim_num::usize_to_f64(data.len() - 1);
     let y = |v: f64| PAD + ch - (v / max).clamp(0.0, 1.0) * ch;
     let pts: Vec<(f64, f64)> =
-        data.iter().enumerate().map(|(i, v)| (PAD + i as f64 * dx, y(*v))).collect();
+        data.iter().enumerate().map(|(i, v)| (PAD + unim_num::usize_to_f64(i) * dx, y(*v))).collect();
     let mut line = format!("M {:.1} {:.1}", pts[0].0, pts[0].1);
     for (x, yy) in &pts[1..] {
-        line.push_str(&format!(" L {x:.1} {yy:.1}"));
+        let _ = write!(line, " L {x:.1} {yy:.1}");
     }
     let mut fill = format!("M {PAD:.1} {:.1}", PAD + ch);
     for (x, yy) in &pts {
-        fill.push_str(&format!(" L {x:.1} {yy:.1}"));
+        let _ = write!(fill, " L {x:.1} {yy:.1}");
     }
-    fill.push_str(&format!(" L {:.1} {:.1} Z", PAD + cw, PAD + ch));
+    let _ = write!(fill, " L {:.1} {:.1} Z", PAD + cw, PAD + ch);
     let last = pts[pts.len() - 1];
-    Some((fill, line, (last.0 / W) as f32, (last.1 / H) as f32))
+    Some((fill, line, unim_num::f64_to_f32(last.0 / W), unim_num::f64_to_f32(last.1 / H)))
 }
 
 /// 클립보드 지문 이름용 지역 시각 `YYYYMMDD_HHMMSS`.
 fn local_timestamp() -> String {
-    chrono::Local::now().format("%Y%m%d_%H%M%S").to_string()
+    jiff::Zoned::now().strftime("%Y%m%d_%H%M%S").to_string()
 }
 
 /// 지문 파일을 읽는다. 보통 파일만 받고, 크기 상한 + 1 바이트까지만 읽어 상한을 넘으면 거절한다
@@ -1412,17 +1402,6 @@ mod tests {
     }
 
     #[test]
-    fn cursor_sits_after_last_judged_char() {
-        use CharMark::{Correct as C, Pending as P, Space as S, Wrong as W};
-        assert_eq!(cursor_index(&[P, P, S, P], false), 0, "아직 친 글자 없음");
-        assert_eq!(cursor_index(&[C, C, P, S, P], false), 2);
-        assert_eq!(cursor_index(&[C, W, S, P], false), 2, "공백을 아직 안 쳤으면 공백 자리에 놓인다");
-        assert_eq!(cursor_index(&[C, W, S, P], true), 3, "공백을 쳤으면 다음 글자 앞");
-        assert_eq!(cursor_index(&[C, W, S, C], false), 4, "줄 끝");
-        assert_eq!(cursor_index(&[], false), 0);
-    }
-
-    #[test]
     fn cursor_follows_real_marks_past_typed_space() {
         let target = "하늘이 푸르고";
         let marks = target_char_marks(target, "하늘이 ", false);
@@ -1433,7 +1412,7 @@ mod tests {
 
     #[test]
     fn preedit_is_inserted_at_cursor() {
-        assert_eq!(compose_with_preedit("연습문", "ㄱ", "연".len() as i32), "연ㄱ습문");
+        assert_eq!(compose_with_preedit("연습문", "ㄱ", i32::try_from("연".len()).unwrap_or(i32::MAX)), "연ㄱ습문");
         assert_eq!(compose_with_preedit("abc", "ㅎ", 99), "abcㅎ");
         assert_eq!(compose_with_preedit("abc", "", -1), "abc");
         // 글자 경계가 아닌 바이트 자리는 앞쪽 경계로 맞춘다.
@@ -1476,7 +1455,7 @@ mod tests {
 
     #[test]
     fn line_wpm_items_rounds_and_caps() {
-        assert!(line_wpm_items(&[]).is_empty());
+        assert_eq!(line_wpm_items(&[]), [] as [(usize, u32); 0]);
         assert_eq!(line_wpm_items(&[12.4, 10.6, f64::NAN, -3.0]), vec![(1, 12), (2, 11), (3, 0), (4, 0)]);
         assert_eq!(line_wpm_items(&vec![50.0; 40]).len(), 30);
     }

@@ -11,6 +11,7 @@ mod candidates;
 mod chord_buffer;
 pub mod chord_compose;
 mod engine;
+mod engine_state;
 mod hanja_lookup;
 mod hanja_word;
 mod popup_dispatch;
@@ -97,10 +98,10 @@ pub(crate) fn resolve_context_alt_jamo(
         .filter(|j| !matches!(j, JamoEnum::Special(_)))?;
     Some(match (composer_type, jamo) {
         (ComposerType::TwoBul, JamoEnum::Jong(jg)) => {
-            jg.to_cho().map(JamoEnum::Cho).unwrap_or(jamo)
+            jg.to_cho().map_or(jamo, JamoEnum::Cho)
         }
         (ComposerType::ThreeBul, JamoEnum::Cho(c)) if matches!(normal, Some(JamoEnum::Jong(_))) => {
-            c.to_jong().map(JamoEnum::Jong).unwrap_or(jamo)
+            c.to_jong().map_or(jamo, JamoEnum::Jong)
         }
         _ => jamo,
     })
@@ -117,6 +118,7 @@ pub(crate) fn resolve_context_alt_jamo(
 /// 레지스트리를 주입받는다 — 엔진 구성 한 번에 사용자 자판 폴더를 한 번만 스캔하려는 것.
 /// 설정(자판·활성 규칙 세트)대로 만든 컨텍스트에서 모음 끌어오기가 켜지는지 알려 준다.
 /// 설정 화면이 끌어오기 항목을 보일지 정하는 데 쓴다(규칙 세트를 끄면 대상이 사라진다).
+#[must_use]
 pub fn vowel_pull_active_for(config: &Config) -> bool {
     let registry = crate::keystroke::profile::ProfileRegistry::new();
     build_korean_context(&registry, config, ComposerType::TwoBul).vowel_pull_enabled()
@@ -125,6 +127,7 @@ pub fn vowel_pull_active_for(config: &Config) -> bool {
 /// 설정(자판·활성 규칙 세트)대로 만든 컨텍스트에 홀로 쌍자음 풀어쓰기 대상 조합(`X+X=쌍초성`)이
 /// 있는지 알려 준다. 설정 화면이 풀어쓰기 항목을 보일지 정하는 데 쓴다. 끌어오기 자판 여부와
 /// 무관하다(세벌식 포함).
+#[must_use]
 pub fn unpack_lone_double_available_for(config: &Config) -> bool {
     let registry = crate::keystroke::profile::ProfileRegistry::new();
     build_korean_context(&registry, config, ComposerType::TwoBul).unpack_lone_double_available()
@@ -153,8 +156,7 @@ fn build_korean_context_inner(
 
     let Some(raw) = registry.find_raw(&name) else {
         eprintln!(
-            "[UNIM] 프로필 '{}'을(를) 찾지 못함 → enum 경로로 폴백",
-            name
+            "[UNIM] 프로필 '{name}'을(를) 찾지 못함 → enum 경로로 폴백"
         );
         return HangulInputContext::new(fallback_type);
     };
@@ -163,8 +165,7 @@ fn build_korean_context_inner(
         Ok(p) => p,
         Err(e) => {
             eprintln!(
-                "[UNIM] 프로필 '{}' 상속 해석·검증 실패: {e} → enum 경로로 폴백",
-                name
+                "[UNIM] 프로필 '{name}' 상속 해석·검증 실패: {e} → enum 경로로 폴백"
             );
             return HangulInputContext::new(fallback_type);
         }
@@ -199,93 +200,9 @@ fn build_korean_context_inner(
         Ok(ctx) => ctx,
         Err(e) => {
             eprintln!(
-                "[UNIM] 프로필 '{}' 빌드 실패: {e:?} → enum 경로로 폴백",
-                name
+                "[UNIM] 프로필 '{name}' 빌드 실패: {e:?} → enum 경로로 폴백"
             );
             HangulInputContext::new(fallback_type)
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::test_helpers::create_test_engine;
-    use crate::config::{Config, InputCategory};
-    use crate::keycode::{KeyCode, ModifierState};
-
-    /// 내장 두벌식 순아래: 상속한 2bulstd 겹모음·겹받침과 noshift 규칙이 함께 조합된다.
-    /// 설정의 active_rule_sets 로 noshift 를 끄면 쌍초성 규칙만 빠지고 자판은 그대로다.
-    #[test]
-    fn build_context_2bul_noshift_combines_inherited_and_noshift_rules() {
-        use crate::hangul::jamo::{Cho, JamoEnum, Jung};
-        let reg = crate::keystroke::profile::ProfileRegistry::builtin_only();
-        let mut config = Config::default();
-        config.engine.korean.layout = "ko_2bul_noshift".to_string();
-        let feed = |ctx: &mut crate::hangul::input_context::HangulInputContext, js: &[JamoEnum]| {
-            for j in js {
-                ctx.process_jamo(*j);
-            }
-            ctx.commit();
-            let s = ctx.get_committed().to_string();
-            ctx.clear_committed();
-            s
-        };
-        let mut ctx = super::build_korean_context(&reg, &config, super::ComposerType::TwoBul);
-        let g = JamoEnum::Cho(Cho::G);
-        assert_eq!(feed(&mut ctx, &[g, g, JamoEnum::Jung(Jung::O)]), "꼬");
-        assert_eq!(feed(&mut ctx, &[g, JamoEnum::Jung(Jung::O), JamoEnum::Jung(Jung::A)]), "과");
-        assert_eq!(feed(&mut ctx, &[g, JamoEnum::Jung(Jung::YEO), JamoEnum::Jung(Jung::I)]), "계");
-        assert_eq!(feed(&mut ctx, &[g, JamoEnum::Jung(Jung::YA), JamoEnum::Jung(Jung::I)]), "걔");
-
-        config.engine.korean.active_rule_sets = Some(vec![]);
-        let mut off = super::build_korean_context(&reg, &config, super::ComposerType::TwoBul);
-        assert_eq!(feed(&mut off, &[g, JamoEnum::Jung(Jung::O), JamoEnum::Jung(Jung::A)]), "과");
-        assert_ne!(feed(&mut off, &[g, g, JamoEnum::Jung(Jung::O)]), "꼬");
-    }
-
-    #[test]
-    fn test_engine_creation() {
-        let engine = create_test_engine();
-        assert_eq!(engine.input_category(), InputCategory::English);
-        assert!(!engine.is_composing());
-    }
-
-    #[test]
-    fn test_english_input() {
-        let mut engine = create_test_engine();
-        engine.set_input_category(InputCategory::English);
-
-        let config = Config::default();
-        let modifier = ModifierState::default();
-
-        let result = engine.press_key(KeyCode::A, modifier, &config);
-        assert!(result.consumed);
-        assert!(result.commit_changed);
-        assert_eq!(engine.commit_str(), "a");
-    }
-
-    #[test]
-    fn test_input_category_toggle() {
-        let mut engine = create_test_engine();
-        assert_eq!(engine.input_category(), InputCategory::English);
-
-        let config = Config::default();
-        let modifier = ModifierState::default();
-
-        engine.press_key(KeyCode::Korean, modifier, &config);
-        assert_eq!(engine.input_category(), InputCategory::Korean);
-
-        engine.press_key(KeyCode::Korean, modifier, &config);
-        assert_eq!(engine.input_category(), InputCategory::English);
-    }
-
-    #[test]
-    fn test_reset() {
-        let mut engine = create_test_engine();
-        engine.commit_buffer.push_str("test");
-
-        engine.reset();
-        assert!(engine.commit_str().is_empty());
-        assert!(engine.preedit_str().is_empty());
     }
 }

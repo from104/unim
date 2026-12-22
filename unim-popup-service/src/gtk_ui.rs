@@ -40,7 +40,7 @@ pub fn run_gtk_app(
         adw::StyleManager::default().set_color_scheme(adw::ColorScheme::Default);
 
         load_css();
-        let mode_window = build_popup_window(app, state.clone());
+        let mode_window = build_popup_window(app, &state);
 
         // 한자/특수문자/이모지 팝업 생성
         let hanja_popup = Rc::new(RefCell::new(HanjaPopup::new(app)));
@@ -65,240 +65,12 @@ pub fn run_gtk_app(
             });
         }
 
-        let mode_window_clone = mode_window.clone();
-        let popup_rx_clone = popup_rx.clone();
-        let app_clone = app.clone();
-        let hanja_clone = hanja_popup.clone();
-        let special_clone = special_popup.clone();
-        let emoji_clone = emoji_popup.clone();
-
+        let popups = Popups { mode_window, hanja: hanja_popup, special: special_popup, emoji: emoji_popup };
+        let popup_rx = popup_rx.clone();
         glib::timeout_add_local(Duration::from_millis(50), move || {
-            if let Ok(rx) = popup_rx_clone.lock() {
+            if let Ok(rx) = popup_rx.lock() {
                 while let Ok(action) = rx.try_recv() {
-                    match action {
-                        GuiAction::ShowModePopup => {
-                            mode_window_clone.present();
-                        }
-                        GuiAction::UpdateCategory(_category) => {
-                            // UI 업데이트는 창이 표시될 때 자동 처리
-                        }
-                        // DBus watcher 스레드가 처리 — UI 루프에서는 무시
-                        GuiAction::SetGlobalMode(_) => {}
-                        GuiAction::OpenSettings => {
-                            // settings GUI는 unim-settings 별도 프로세스가 담당. popup-service는 spawn만.
-                            let _ = std::process::Command::new("unim-settings").spawn();
-                            let _ = &app_clone; // unused 경고 회피
-                        }
-                        // 도움말은 트레이(unim-indicator)와 GNOME 확장이 연다.
-                        // popup-service 는 팝업 렌더 전용이라 이 이벤트를 받지 않는다.
-                        GuiAction::OpenHelp => {}
-                        GuiAction::ShowHanjaPopup {
-                            context_path,
-                            target,
-                            candidates,
-                            top_row,
-                            x,
-                            y,
-                            w,
-                            h,
-                        } => {
-                            // 특수문자 팝업이 열려있으면 닫기
-                            special_clone.borrow().hide();
-                            hanja_clone.borrow_mut().show(
-                                context_path,
-                                &target,
-                                candidates,
-                                &top_row,
-                                x,
-                                y,
-                                w,
-                                h,
-                            );
-                        }
-                        GuiAction::ShowSpecialPopup {
-                            context_path,
-                            target,
-                            characters,
-                            top_row,
-                            x,
-                            y,
-                            w,
-                            h,
-                        } => {
-                            // 한자 팝업이 열려있으면 닫기
-                            hanja_clone.borrow().hide();
-                            emoji_clone.borrow().hide();
-                            special_clone.borrow_mut().show(
-                                context_path,
-                                &target,
-                                characters,
-                                top_row,
-                                x,
-                                y,
-                                w,
-                                h,
-                            );
-                        }
-                        GuiAction::ShowEmojiPopup {
-                            context_path,
-                            target_cat_id,
-                            items,
-                            top_row,
-                            recent,
-                            categories,
-                            x,
-                            y,
-                            w,
-                            h,
-                        } => {
-                            hanja_clone.borrow().hide();
-                            special_clone.borrow().hide();
-                            emoji_clone.borrow_mut().show(
-                                context_path,
-                                target_cat_id,
-                                items,
-                                top_row,
-                                recent,
-                                categories,
-                                x,
-                                y,
-                                w,
-                                h,
-                            );
-                        }
-                        GuiAction::HidePopup => {
-                            hanja_clone.borrow().hide();
-                            special_clone.borrow().hide();
-                            emoji_clone.borrow().hide();
-                        }
-                        GuiAction::HanjaBookmarkChanged { index, bookmarked } => {
-                            if hanja_clone.borrow().is_visible() {
-                                hanja_clone.borrow_mut().set_bookmark(index, bookmarked);
-                            }
-                        }
-                        GuiAction::HanjaBookmarkStatesFetched { states } => {
-                            // 첫 렌더 색상 누락 방지: 가시성 확인 없이 일괄 setter 호출.
-                            // set_bookmark_flags 내부에서 visible 일 때만 update_page 를
-                            // 호출하므로, 응답이 set_visible(true) 직전에 도착해도 state 는
-                            // 보존되고 다음 렌더에서 자연 반영된다.
-                            hanja_clone.borrow_mut().set_bookmark_flags(states);
-                        }
-                        GuiAction::HanjaCandidatesReordered {
-                            candidates,
-                            bookmarks,
-                            new_cursor: _,
-                            page,
-                            sel_row,
-                            sel_col,
-                            bookmarked,
-                            was_bookmarked,
-                        } => {
-                            // 즐겨찾기 토글 후 재정렬 — 후보·즐겨찾기·커서 일괄 갱신.
-                            // ★ 해제 (was=true → now=false) 시 cursor 셀 140ms yellow flash.
-                            if hanja_clone.borrow().is_visible() {
-                                hanja_clone.borrow_mut().replace_candidates(
-                                    candidates, bookmarks, page, sel_row, sel_col,
-                                );
-                                if was_bookmarked && !bookmarked {
-                                    hanja_clone.borrow().flash_cursor_cell();
-                                }
-                            }
-                        }
-                        GuiAction::PopupNavigate {
-                            page,
-                            total_pages,
-                            selected,
-                            rows,
-                            cols,
-                            sel_row,
-                            sel_col,
-                        } => {
-                            if hanja_clone.borrow().is_visible() {
-                                hanja_clone.borrow_mut().navigate(
-                                    page,
-                                    total_pages,
-                                    selected,
-                                    rows,
-                                    cols,
-                                    sel_row,
-                                    sel_col,
-                                );
-                            }
-                            if special_clone.borrow().is_visible() {
-                                special_clone.borrow_mut().navigate(
-                                    page,
-                                    total_pages,
-                                    selected,
-                                    rows,
-                                    cols,
-                                    sel_row,
-                                    sel_col,
-                                );
-                            }
-                            if emoji_clone.borrow().is_visible() {
-                                emoji_clone.borrow_mut().navigate(
-                                    page,
-                                    total_pages,
-                                    selected,
-                                    rows,
-                                    cols,
-                                    sel_row,
-                                    sel_col,
-                                );
-                            }
-                        }
-                        GuiAction::PopupRender {
-                            kind,
-                            target: _,
-                            header_text,
-                            footer_text,
-                            show_footer,
-                            rows: _,
-                            cols: _,
-                            sel_row: _,
-                            sel_col: _,
-                            current_page: _,
-                            total_pages: _,
-                            cells: _,
-                            col_headers: _,
-                            row_headers: _,
-                            expand_visible,
-                            expand_text,
-                            tab_labels,
-                            active_tab_index: _,
-                        } => {
-                            // 통합 view_model — daemon SoT. 헤더/푸터/탭 라벨/확장 아이콘 등
-                            // 미리 포맷된 문자열을 그대로 적용. 셀/그리드 갱신은 PopupNavigate
-                            // 가 dual-emit 되어 기존 navigate() 가 처리.
-                            match kind {
-                                0 if hanja_clone.borrow().is_visible() => {
-                                    hanja_clone.borrow_mut().update_from_render(
-                                        &header_text,
-                                        &footer_text,
-                                        show_footer,
-                                        expand_visible,
-                                        &expand_text,
-                                    );
-                                }
-                                1 if special_clone.borrow().is_visible() => {
-                                    special_clone.borrow_mut().update_from_render(
-                                        &header_text,
-                                        &footer_text,
-                                        show_footer,
-                                    );
-                                }
-                                2 if emoji_clone.borrow().is_visible() => {
-                                    emoji_clone.borrow_mut().update_from_render(
-                                        &header_text,
-                                        &footer_text,
-                                        show_footer,
-                                        &tab_labels,
-                                    );
-                                }
-                                _ => {}
-                            }
-                        }
-                    }
+                    popups.handle(action);
                 }
             }
             glib::ControlFlow::Continue
@@ -306,6 +78,260 @@ pub fn run_gtk_app(
     });
 
     app.run_with_args::<String>(&[]);
+}
+
+/// 이 프로세스가 그리는 창들.
+struct Popups {
+    mode_window: adw::Window,
+    hanja: Rc<RefCell<HanjaPopup>>,
+    special: Rc<RefCell<SpecialPopup>>,
+    emoji: Rc<RefCell<EmojiPopup>>,
+}
+
+impl Popups {
+    /// 채널로 온 동작 하나를 창에 반영한다.
+    fn handle(&self, action: GuiAction) {
+        match action {
+            GuiAction::ShowModePopup => {
+                self.mode_window.present();
+            }
+            GuiAction::UpdateCategory(_category) => {
+                // UI 업데이트는 창이 표시될 때 자동 처리
+            }
+            GuiAction::OpenSettings => {
+                // settings GUI는 unim-settings 별도 프로세스가 담당. popup-service는 spawn만.
+                let _ = std::process::Command::new("unim-settings").spawn();
+            }
+            // SetGlobalMode: DBus watcher 스레드가 처리 — UI 루프에서는 무시.
+            // OpenHelp: 도움말은 트레이(unim-indicator)와 GNOME 확장이 연다.
+            // popup-service 는 팝업 렌더 전용이라 이 이벤트를 받지 않는다.
+            GuiAction::SetGlobalMode(_) | GuiAction::OpenHelp => {}
+            GuiAction::HidePopup => {
+                self.hanja.borrow().hide();
+                self.special.borrow().hide();
+                self.emoji.borrow().hide();
+            }
+            GuiAction::HanjaBookmarkChanged { index, bookmarked } => {
+                if self.hanja.borrow().is_visible() {
+                    self.hanja.borrow_mut().set_bookmark(index, bookmarked);
+                }
+            }
+            GuiAction::HanjaBookmarkStatesFetched { states } => {
+                // 첫 렌더 색상 누락 방지: 가시성 확인 없이 일괄 setter 호출.
+                // set_bookmark_flags 내부에서 visible 일 때만 update_page 를
+                // 호출하므로, 응답이 set_visible(true) 직전에 도착해도 state 는
+                // 보존되고 다음 렌더에서 자연 반영된다.
+                self.hanja.borrow_mut().set_bookmark_flags(states);
+            }
+            GuiAction::HanjaCandidatesReordered {
+                candidates,
+                bookmarks,
+                new_cursor: _,
+                page,
+                sel_row,
+                sel_col,
+                bookmarked,
+                was_bookmarked,
+            } => {
+                // 즐겨찾기 토글 후 재정렬 — 후보·즐겨찾기·커서 일괄 갱신.
+                // ★ 해제 (was=true → now=false) 시 cursor 셀 140ms yellow flash.
+                if self.hanja.borrow().is_visible() {
+                    self.hanja.borrow_mut().replace_candidates(
+                        candidates, bookmarks, page, sel_row, sel_col,
+                    );
+                    if was_bookmarked && !bookmarked {
+                        self.hanja.borrow().flash_cursor_cell();
+                    }
+                }
+            }
+            GuiAction::ShowHanjaPopup { .. }
+            | GuiAction::ShowSpecialPopup { .. }
+            | GuiAction::ShowEmojiPopup { .. } => self.show(action),
+            GuiAction::PopupNavigate { .. } | GuiAction::PopupRender { .. } => self.follow_engine(action),
+        }
+    }
+
+    /// 후보 팝업 하나를 띄운다(다른 팝업은 닫는다).
+    fn show(&self, action: GuiAction) {
+        match action {
+            GuiAction::ShowHanjaPopup {
+                context_path,
+                target,
+                candidates,
+                top_row,
+                x,
+                y,
+                w,
+                h,
+            } => {
+                // 특수문자 팝업이 열려있으면 닫기
+                self.special.borrow().hide();
+                self.hanja.borrow_mut().show(
+                    context_path,
+                    &target,
+                    candidates,
+                    &top_row,
+                    x,
+                    y,
+                    w,
+                    h,
+                );
+            }
+            GuiAction::ShowSpecialPopup {
+                context_path,
+                target,
+                characters,
+                top_row,
+                x,
+                y,
+                w,
+                h,
+            } => {
+                // 한자 팝업이 열려있으면 닫기
+                self.hanja.borrow().hide();
+                self.emoji.borrow().hide();
+                self.special.borrow_mut().show(
+                    context_path,
+                    &target,
+                    characters,
+                    top_row,
+                    x,
+                    y,
+                    w,
+                    h,
+                );
+            }
+            GuiAction::ShowEmojiPopup {
+                context_path,
+                target_cat_id,
+                items,
+                top_row,
+                recent,
+                categories,
+                x,
+                y,
+                w,
+                h,
+            } => {
+                self.hanja.borrow().hide();
+                self.special.borrow().hide();
+                self.emoji.borrow_mut().show(
+                    context_path,
+                    target_cat_id,
+                    items,
+                    &top_row,
+                    recent,
+                    &categories,
+                    x,
+                    y,
+                    w,
+                    h,
+                );
+            }
+            _ => unreachable!("handle 이 팝업 표시만 넘긴다"),
+        }
+    }
+
+    /// 떠 있는 팝업을 엔진이 보낸 선택·화면 모델에 맞춘다.
+    fn follow_engine(&self, action: GuiAction) {
+        match action {
+            GuiAction::PopupNavigate {
+                page,
+                total_pages,
+                selected,
+                rows,
+                cols,
+                sel_row,
+                sel_col,
+            } => {
+                if self.hanja.borrow().is_visible() {
+                    self.hanja.borrow_mut().navigate(
+                        page,
+                        total_pages,
+                        selected,
+                        rows,
+                        cols,
+                        sel_row,
+                        sel_col,
+                    );
+                }
+                if self.special.borrow().is_visible() {
+                    self.special.borrow_mut().navigate(
+                        page,
+                        total_pages,
+                        selected,
+                        rows,
+                        cols,
+                        sel_row,
+                        sel_col,
+                    );
+                }
+                if self.emoji.borrow().is_visible() {
+                    self.emoji.borrow_mut().navigate(
+                        page,
+                        total_pages,
+                        selected,
+                        rows,
+                        cols,
+                        sel_row,
+                        sel_col,
+                    );
+                }
+            }
+            GuiAction::PopupRender {
+                kind,
+                target: _,
+                header_text,
+                footer_text,
+                show_footer,
+                rows: _,
+                cols: _,
+                sel_row: _,
+                sel_col: _,
+                current_page: _,
+                total_pages: _,
+                cells: _,
+                col_headers: _,
+                row_headers: _,
+                expand_visible,
+                expand_text,
+                tab_labels,
+                active_tab_index: _,
+            } => {
+                // 통합 view_model — daemon SoT. 헤더/푸터/탭 라벨/확장 아이콘 등
+                // 미리 포맷된 문자열을 그대로 적용. 셀/그리드 갱신은 PopupNavigate
+                // 가 dual-emit 되어 기존 navigate() 가 처리.
+                match kind {
+                    0 if self.hanja.borrow().is_visible() => {
+                        self.hanja.borrow_mut().update_from_render(
+                            &header_text,
+                            &footer_text,
+                            show_footer,
+                            expand_visible,
+                            &expand_text,
+                        );
+                    }
+                    1 if self.special.borrow().is_visible() => {
+                        self.special.borrow_mut().update_from_render(
+                            &header_text,
+                            &footer_text,
+                            show_footer,
+                        );
+                    }
+                    2 if self.emoji.borrow().is_visible() => {
+                        self.emoji.borrow_mut().update_from_render(
+                            &header_text,
+                            &footer_text,
+                            show_footer,
+                            &tab_labels,
+                        );
+                    }
+                    _ => {}
+                }
+            }
+            _ => unreachable!("handle 이 이동·그리기만 넘긴다"),
+        }
+    }
 }
 
 // settings 다이얼로그는 unim-settings 별도 프로세스가 담당하므로 popup-service에서는 run_settings_only 제거.
@@ -333,7 +359,7 @@ fn load_css() {
 }
 
 /// 모드 팝업 CSS (기존)
-const MODE_POPUP_CSS: &str = r#"
+const MODE_POPUP_CSS: &str = r"
     /* 프리미엄 다크 테마 디자인 */
     window.popup-window {
         background-color: #1e1e2e;
@@ -417,10 +443,10 @@ const MODE_POPUP_CSS: &str = r#"
         background: rgba(255, 255, 255, 0.05);
         color: white;
     }
-"#;
+";
 
 /// 팝업 윈도우 생성
-fn build_popup_window(app: &adw::Application, state: Arc<RwLock<IndicatorState>>) -> adw::Window {
+fn build_popup_window(app: &adw::Application, state: &Arc<RwLock<IndicatorState>>) -> adw::Window {
     let window = adw::Window::builder()
         .application(app)
         .default_width(320)
@@ -432,8 +458,7 @@ fn build_popup_window(app: &adw::Application, state: Arc<RwLock<IndicatorState>>
 
     let current_category = state
         .read()
-        .map(|s| s.category)
-        .unwrap_or(InputCategory::English);
+        .map_or(InputCategory::English, |s| s.category);
 
     // 메인 컨테이너
     let main_box = gtk4::Box::new(gtk4::Orientation::Vertical, 0);
@@ -503,33 +528,8 @@ fn build_popup_window(app: &adw::Application, state: Arc<RwLock<IndicatorState>>
     window.set_content(Some(&main_box));
 
     // 이벤트 핸들러
-    let status_badge_clone = status_badge.clone();
-    let korean_btn_clone = korean_btn.clone();
-    let english_btn_clone = english_btn.clone();
-    let state_clone = state.clone();
-    korean_btn.connect_clicked(move |_| {
-        if let Ok(mut s) = state_clone.write() {
-            s.category = InputCategory::Korean;
-            korean_btn_clone.add_css_class("mode-active");
-            english_btn_clone.remove_css_class("mode-active");
-            status_badge_clone.set_text(&t!("modepopup_status_korean"));
-            unim_log!("INDICATOR", "한국어 모드로 전환");
-        }
-    });
-
-    let status_badge_clone2 = status_badge.clone();
-    let korean_btn_clone2 = korean_btn.clone();
-    let english_btn_clone2 = english_btn.clone();
-    let state_clone2 = state.clone();
-    english_btn.connect_clicked(move |_| {
-        if let Ok(mut s) = state_clone2.write() {
-            s.category = InputCategory::English;
-            english_btn_clone2.add_css_class("mode-active");
-            korean_btn_clone2.remove_css_class("mode-active");
-            status_badge_clone2.set_text(&t!("modepopup_status_english"));
-            unim_log!("INDICATOR", "영어 모드로 전환");
-        }
-    });
+    connect_mode_button(&korean_btn, &english_btn, &status_badge, state, InputCategory::Korean);
+    connect_mode_button(&english_btn, &korean_btn, &status_badge, state, InputCategory::English);
 
     settings_btn.connect_clicked(|_| {
         open_settings();
@@ -558,12 +558,35 @@ fn build_popup_window(app: &adw::Application, state: Arc<RwLock<IndicatorState>>
     window
 }
 
-/// 내장 설정 다이얼로그를 GTK 이벤트 루프에 GuiAction으로 요청
+/// 모드 버튼: 누르면 상태를 바꾸고 두 버튼의 강조와 상태 글을 맞춘다.
+fn connect_mode_button(
+    button: &gtk4::Button,
+    other: &gtk4::Button,
+    status_badge: &gtk4::Label,
+    state: &Arc<RwLock<IndicatorState>>,
+    category: InputCategory,
+) {
+    let (other, status_badge, state) = (other.clone(), status_badge.clone(), state.clone());
+    button.connect_clicked(move |button| {
+        if let Ok(mut s) = state.write() {
+            s.category = category;
+            button.add_css_class("mode-active");
+            other.remove_css_class("mode-active");
+            let (text, name) = match category {
+                InputCategory::Korean => (t!("modepopup_status_korean"), "한국어"),
+                InputCategory::English => (t!("modepopup_status_english"), "영어"),
+            };
+            status_badge.set_text(&text);
+            unim_log!("INDICATOR", "{} 모드로 전환", name);
+        }
+    });
+}
+
+/// 내장 설정 다이얼로그를 GTK 이벤트 루프에 `GuiAction`으로 요청
 fn open_settings() {
     use unim_gui_common::types::SETTINGS_TX;
-    if let Ok(tx) = SETTINGS_TX.lock() {
-        if let Some(tx) = tx.as_ref() {
+    if let Ok(tx) = SETTINGS_TX.lock()
+        && let Some(tx) = tx.as_ref() {
             let _ = tx.send(GuiAction::OpenSettings);
         }
-    }
 }

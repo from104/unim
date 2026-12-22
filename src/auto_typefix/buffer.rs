@@ -1,6 +1,6 @@
 //! 키스트로크 버퍼
 //!
-//! AutoTypeFix 컨텍스트별로 키스트로크를 보관하고 ASCII로 변환한다.
+//! `AutoTypeFix` 컨텍스트별로 키스트로크를 보관하고 ASCII로 변환한다.
 
 use std::collections::VecDeque;
 use std::time::Instant;
@@ -24,7 +24,7 @@ pub struct KeystrokeBuffer {
     /// 역방향: 현재 preedit이 있는지
     pub has_preedit: bool,
     /// 라이브 조합(word 모드) 여부 — 호출자가 `engine.is_word_mode()`를 매 키 check 직전에
-    /// 반영한다. ATF 순/역방향이 결과의 `replace_composition`(조합 SetText 치환) 여부를
+    /// 반영한다. ATF 순/역방향이 결과의 `replace_composition`(조합 `SetText` 치환) 여부를
     /// 판정할 때 읽는다. 기본 `false`(음절 모드) → 기존 surrounding-text 삭제 경로 바이트 동일.
     pub word_mode: bool,
 }
@@ -41,6 +41,7 @@ impl Default for KeystrokeBuffer {
 }
 
 impl KeystrokeBuffer {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -78,23 +79,26 @@ impl KeystrokeBuffer {
 
     /// 마지막 키스트로크 엔트리를 1개 제거한다(Backspace 동기 축소용). 비어 있으면 false.
     ///
-    /// TSF 보유 영문(english_hold) 라이브 조합에서 Backspace 가 들어오면, 보유 문자열과
-    /// 키스트로크 버퍼 길이를 키당 1자로 함께 줄여(둘 다 -1) 순방향 교정의 delete_chars
+    /// TSF 보유 영문(`english_hold`) 라이브 조합에서 Backspace 가 들어오면, 보유 문자열과
+    /// 키스트로크 버퍼 길이를 키당 1자로 함께 줄여(둘 다 -1) 순방향 교정의 `delete_chars`
     /// 매칭 불변식을 유지하기 위한 추가 API. 코어 조합/영문 처리 로직과는 무관.
     pub fn pop_last(&mut self) -> bool {
         self.entries.pop_back().is_some()
     }
 
     /// 현재 키스트로크 수
+    #[must_use]
     pub fn len(&self) -> usize {
         self.entries.len()
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.entries.is_empty()
     }
 
     /// 엔트리를 Vec으로 복사해서 반환
+    #[must_use]
     pub fn entries_vec(&self) -> Vec<KeystrokeEntry> {
         self.entries.iter().cloned().collect()
     }
@@ -102,7 +106,7 @@ impl KeystrokeBuffer {
     /// 시간 윈도우 밖의 오래된 엔트리 제거
     pub fn expire(&mut self, time_window_ms: u32) {
         let now = Instant::now();
-        let window = std::time::Duration::from_millis(time_window_ms as u64);
+        let window = std::time::Duration::from_millis(u64::from(time_window_ms));
         while let Some(front) = self.entries.front() {
             if now.duration_since(front.timestamp) > window {
                 self.entries.pop_front();
@@ -113,6 +117,7 @@ impl KeystrokeBuffer {
     }
 
     /// 버퍼의 keycode들을 지정된 영문 레이아웃 기준 ASCII 문자열로 변환
+    #[must_use]
     pub fn to_ascii_string(&self, english_layout: &str) -> String {
         let mut s = String::with_capacity(self.entries.len());
         for entry in &self.entries {
@@ -126,12 +131,12 @@ impl KeystrokeBuffer {
         s
     }
 
-    /// commit 발생 시 committed_chars 업데이트
+    /// commit 발생 시 `committed_chars` 업데이트
     pub fn update_on_commit(&mut self, commit_str: &str) {
         self.committed_chars += commit_str.chars().count();
     }
 
-    /// preedit 변경 시 has_preedit 업데이트
+    /// preedit 변경 시 `has_preedit` 업데이트
     pub fn update_on_preedit(&mut self, preedit_str: &str) {
         self.has_preedit = !preedit_str.is_empty();
     }

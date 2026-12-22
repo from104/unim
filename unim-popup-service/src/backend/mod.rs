@@ -1,8 +1,8 @@
 //! popup backend — X11/Wayland 환경별 분기.
 //!
 //! - x11: override-redirect + XCB outside-click polling (default)
-//! - wayland_standalone: layer-shell anchor (feature `wayland-backend`)
-//! - (Phase 5) wayland_input_popup: zwp_input_popup_surface_v2 (TODO)
+//! - `wayland_standalone`: layer-shell anchor (feature `wayland-backend`)
+//! - (Phase 5) `wayland_input_popup`: `zwp_input_popup_surface_v2` (TODO)
 
 pub mod x11;
 

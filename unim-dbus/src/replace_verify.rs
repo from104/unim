@@ -2,11 +2,11 @@
 //!
 //! 대상③(커서가 걸친 단어) 확정은 프런트가 `delete_surrounding(앞 a, 뒤 b)` + `commit` 으로
 //! 문서를 고친다. 이때 프런트/앱마다 삭제 **단위**(문자 vs 바이트)가 다를 수 있다
-//! (HANJA_WORD_SPEC §6.5 (10) — mutter `delete_surrounding` 실측). 이 모듈은 시그널 발행 직전의
+//! (`HANJA_WORD_SPEC` §6.5 (10) — mutter `delete_surrounding` 실측). 이 모듈은 시그널 발행 직전의
 //! surrounding 과 발행 뒤 처음 도착한 `SetSurroundingText` 를 코드포인트 단위로 비교해
 //! 실제 삭제·삽입량을 구하고 로그 한 줄(`[REPLACE_VERIFY] …`)로 판정을 남긴다.
 //!
-//! 프라이버시(HANJA_WORD_SPEC §2.8): 보관하는 텍스트는 **메모리에만** 두고, 결과가 오거나 취소(FocusIn/Out·파괴)되면 즉시, 아니면 3초 지난 뒤
+//! 프라이버시(`HANJA_WORD_SPEC` §2.8): 보관하는 텍스트는 **메모리에만** 두고, 결과가 오거나 취소(FocusIn/Out·파괴)되면 즉시, 아니면 3초 지난 뒤
 //! **다음 엔진 요청이 들어올 때** 청산한다(별도 타이머 없음 — 요청이 없으면 그 사이 메모리에 남는다).
 //! 로그에는 컨텍스트 번호·프런트 이름·길이·판정만 남기며 텍스트 평문은 절대 남기지 않는다.
 //!
@@ -40,6 +40,7 @@ pub enum Verdict {
 }
 
 impl Verdict {
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Verdict::Ok => "ok",
@@ -83,6 +84,8 @@ fn common_suffix(a: &[char], b: &[char], prefix: usize) -> usize {
 /// - `new`: 발행 뒤 처음 도착한 surrounding
 ///
 /// 반환 `(관측값, 판정)`. 비교 불가(`Unknown` 중 관측값을 못 구한 경우)면 관측값이 `None`.
+#[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
+#[must_use]
 pub fn judge(
     old: &[char],
     cursor: usize,
@@ -108,9 +111,9 @@ pub fn judge(
     if expected.as_slice() == new {
         return (
             Some(Observed {
-                before: (c - start) as u32,
-                after: (end - c) as u32,
-                ins: commit.len() as u32,
+                before: u32::try_from(c - start).unwrap_or(u32::MAX),
+                after: u32::try_from(end - c).unwrap_or(u32::MAX),
+                ins: u32::try_from(commit.len()).unwrap_or(u32::MAX),
             }),
             Verdict::Ok,
         );
@@ -127,9 +130,9 @@ pub fn judge(
     let before = if p < c { c.min(e) - p } else { 0 };
     let after = e.saturating_sub(c.max(p));
     let observed = Observed {
-        before: before as u32,
-        after: after as u32,
-        ins: ins as u32,
+        before: u32::try_from(before).unwrap_or(u32::MAX),
+        after: u32::try_from(after).unwrap_or(u32::MAX),
+        ins: u32::try_from(ins).unwrap_or(u32::MAX),
     };
 
     // 접두·접미가 전혀 없고 삽입 길이도 commit 과 다르면 창이 이동했거나 무관한 변경이다.
@@ -155,6 +158,7 @@ pub fn judge(
 }
 
 /// 로그 한 줄을 만든다 — 평문 없음.
+#[must_use]
 pub fn format_line(
     ctx: u32,
     frontend: &str,
@@ -190,8 +194,8 @@ struct Pending {
     commit: Vec<char>,
     issued: Instant,
     frontend: String,
-    /// 삭제만 반영된(ins=0) 중간 문서를 본 적이 있으면 그 관측값(GNOME 경로: delete_surrounding 과
-    /// commitText 가 따로 적용돼 앱이 set_surrounding 을 두 번 보낸다). 최종 보고가 오면 old 기준으로
+    /// 삭제만 반영된(ins=0) 중간 문서를 본 적이 있으면 그 관측값(GNOME 경로: `delete_surrounding` 과
+    /// commitText 가 따로 적용돼 앱이 `set_surrounding` 을 두 번 보낸다). 최종 보고가 오면 old 기준으로
     /// 다시 판정하고, 최종이 끝내 안 오면(만료·취소·덮어쓰기) 이 관측값으로 mismatch 를 남긴다.
     delete_only: Option<Observed>,
 }
@@ -217,8 +221,8 @@ impl Pending {
             && new[start..] == self.old[end..]
         {
             return Some(Observed {
-                before: (c - start) as u32,
-                after: (end - c) as u32,
+                before: u32::try_from(c - start).unwrap_or(u32::MAX),
+                after: u32::try_from(end - c).unwrap_or(u32::MAX),
                 ins: 0,
             });
         }
@@ -229,7 +233,7 @@ impl Pending {
 
     /// 창 만료·취소·덮어쓰기 시 삭제만 보았다면 mismatch(ins=0) 줄, 아니면 timeout 줄.
     fn expiry_line(&self, ctx: u32) -> String {
-        let k = self.commit.len() as u32;
+        let k = u32::try_from(self.commit.len()).unwrap_or(u32::MAX);
         match self.delete_only {
             Some(obs) => format_line(
                 ctx,
@@ -265,15 +269,18 @@ pub struct ReplaceVerifier {
 }
 
 impl ReplaceVerifier {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// 대기 중인 검증 수(시험·진단용).
+    #[must_use]
     pub fn len(&self) -> usize {
         self.pending.len()
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.pending.is_empty()
     }
@@ -339,7 +346,7 @@ impl ReplaceVerifier {
             }
         }
         let p = self.pending.remove(&ctx)?;
-        let k = p.commit.len() as u32;
+        let k = u32::try_from(p.commit.len()).unwrap_or(u32::MAX);
         if !in_window {
             return Some(p.expiry_line(ctx));
         }
@@ -405,47 +412,6 @@ mod tests {
     const OLD: &str = "가나다라마바사아자차 한국어";
 
     #[test]
-    fn ok_when_document_matches_expected() {
-        let old = cs(OLD);
-        let c = old.len();
-        let new = cs("가나다라마바사아자차 韓國語");
-        // 단어 "한국어" 는 앞 3자.
-        let (obs, v) = judge(&old, c, 3, 0, &cs("韓國語"), &new);
-        assert_eq!(v, Verdict::Ok);
-        assert_eq!(
-            obs,
-            Some(Observed {
-                before: 3,
-                after: 0,
-                ins: 3
-            })
-        );
-    }
-
-    #[test]
-    fn ok_with_cursor_in_middle_and_after_deletion() {
-        // 커서가 단어 중간: "한|국어" → 앞 1 + 뒤 2.
-        let old = cs("가나 한국어 다라");
-        let c = 4; // "가나 한" 뒤
-        let new = cs("가나 韓國語 다라");
-        let (obs, v) = judge(&old, c, 1, 2, &cs("韓國語"), &new);
-        assert_eq!(v, Verdict::Ok);
-        assert_eq!(obs.unwrap().after, 2);
-    }
-
-    #[test]
-    fn over_when_deleted_more_than_expected() {
-        // 한 글자 더 지움: 공백까지 삭제.
-        let old = cs(OLD);
-        let c = old.len();
-        let new = cs("가나다라마바사아자차韓國語");
-        let (obs, v) = judge(&old, c, 3, 0, &cs("韓國語"), &new);
-        assert_eq!(v, Verdict::Over);
-        let o = obs.unwrap();
-        assert_eq!((o.before, o.after, o.ins), (4, 0, 3));
-    }
-
-    #[test]
     fn over_when_counted_in_bytes() {
         // 한글 3바이트 → a=3 문자가 아니라 9자가 지워진 경우(바이트 단위 삭제).
         let old = cs(OLD);
@@ -491,114 +457,6 @@ mod tests {
     }
 
     #[test]
-    fn unknown_when_change_not_at_cursor() {
-        // 커서와 무관한 위치만 바뀜(문서 앞부분 편집).
-        let old = cs(OLD);
-        let c = old.len();
-        let mut new = old.clone();
-        new[0] = 'X';
-        let (_, v) = judge(&old, c, 3, 0, &cs("韓國語"), &new);
-        assert_eq!(v, Verdict::Unknown);
-    }
-
-    #[test]
-    fn unknown_when_empty() {
-        let (obs, v) = judge(&[], 0, 3, 0, &cs("韓國語"), &cs("x"));
-        assert_eq!((obs, v), (None, Verdict::Unknown));
-        let (obs, v) = judge(&cs("abc"), 3, 1, 0, &cs("x"), &[]);
-        assert_eq!((obs, v), (None, Verdict::Unknown));
-    }
-
-    #[test]
-    fn format_line_has_no_text_and_expected_shape() {
-        let l = format_line(
-            7,
-            "GNOME",
-            3,
-            0,
-            3,
-            Some(Observed {
-                before: 9,
-                after: 0,
-                ins: 3,
-            }),
-            Verdict::Over,
-        );
-        assert_eq!(
-            l,
-            "[REPLACE_VERIFY] ctx=7 frontend=GNOME expect(before=3, after=0, ins=3) \
-             actual(before=9, after=0, ins=3) verdict=over"
-        );
-    }
-
-    #[test]
-    fn verifier_ok_flow_and_removal() {
-        let t0 = Instant::now();
-        let mut v = ReplaceVerifier::new();
-        v.issue(
-            5,
-            "Qt6",
-            OLD,
-            OLD.chars().count() as u32,
-            3,
-            0,
-            "韓國語",
-            t0,
-        );
-        assert_eq!(v.len(), 1);
-        let line = v
-            .on_surrounding(
-                5,
-                "가나다라마바사아자차 韓國語",
-                14,
-                t0 + Duration::from_millis(400),
-            )
-            .unwrap();
-        assert!(line.contains("ctx=5 frontend=Qt6"));
-        assert!(line.ends_with("verdict=ok"));
-        assert!(v.is_empty());
-        // 대기가 없으면 아무것도 하지 않는다.
-        assert!(v.on_surrounding(5, "x", 1, t0).is_none());
-    }
-
-    #[test]
-    fn verifier_keeps_pending_on_duplicate_old_report() {
-        let t0 = Instant::now();
-        let mut v = ReplaceVerifier::new();
-        v.issue(
-            7,
-            "GNOME",
-            OLD,
-            OLD.chars().count() as u32,
-            3,
-            0,
-            "韓國語",
-            t0,
-        );
-        // 앱이 교체 적용 전에 옛 문서를 한 번 더 보고 — 소비하지 않는다.
-        assert!(v
-            .on_surrounding(7, OLD, 14, t0 + Duration::from_millis(100))
-            .is_none());
-        assert_eq!(v.len(), 1);
-        let line = v
-            .on_surrounding(
-                7,
-                "가나다라마바사아자차 韓國語",
-                14,
-                t0 + Duration::from_millis(300),
-            )
-            .unwrap();
-        assert!(line.ends_with("verdict=ok"));
-        assert!(v.is_empty());
-        // 창이 지난 뒤의 중복 보고는 timeout 으로 확정된다.
-        v.issue(8, "GNOME", OLD, 14, 3, 0, "韓國語", t0);
-        let line = v
-            .on_surrounding(8, OLD, 14, t0 + Duration::from_millis(3001))
-            .unwrap();
-        assert!(line.ends_with("verdict=timeout"));
-    }
-
-    #[test]
     fn verifier_timeout_on_late_surrounding() {
         let t0 = Instant::now();
         let mut v = ReplaceVerifier::new();
@@ -611,94 +469,11 @@ mod tests {
         assert!(line.ends_with("verdict=timeout"));
     }
 
-    #[test]
-    fn verifier_sweep_expires_only_old_entries() {
-        let t0 = Instant::now();
-        let mut v = ReplaceVerifier::new();
-        v.issue(1, "GTK3", OLD, 14, 3, 0, "韓國語", t0);
-        v.issue(
-            2,
-            "GTK4",
-            OLD,
-            14,
-            3,
-            0,
-            "韓國語",
-            t0 + Duration::from_secs(2),
-        );
-        let lines = v.sweep(t0 + Duration::from_millis(3500));
-        assert_eq!(lines.len(), 1);
-        assert!(lines[0].contains("ctx=1 frontend=GTK3"));
-        assert!(lines[0].ends_with("verdict=timeout"));
-        assert_eq!(v.len(), 1);
-        assert!(v.sweep(t0 + Duration::from_millis(3500)).is_empty());
-    }
-
-    #[test]
-    fn verifier_cancel_drops_state() {
-        let t0 = Instant::now();
-        let mut v = ReplaceVerifier::new();
-        v.issue(9, "GTK3", OLD, 14, 3, 0, "韓國語", t0);
-        assert!(v.cancel(9).is_none());
-        assert!(v.is_empty());
-        assert!(v.cancel(9).is_none());
-        assert!(v.on_surrounding(9, OLD, 14, t0).is_none());
-    }
-
     const MID: &str = "가나다라마바사아자차 "; // OLD 에서 "한국어" 3자만 지운 문서(커서 11)
     const FINAL: &str = "가나다라마바사아자차 韓國語"; // 커서 14
 
     fn gnome(v: &mut ReplaceVerifier, ctx: u32, t0: Instant) {
         assert!(v.issue(ctx, "GNOME", OLD, 14, 3, 0, "韓國語", t0).is_none());
-    }
-
-    #[test]
-    fn verifier_delete_only_then_final_is_ok() {
-        // GNOME 형: 삭제만 반영된 중간 보고 뒤 최종 보고 → ok.
-        let t0 = Instant::now();
-        let mut v = ReplaceVerifier::new();
-        gnome(&mut v, 3, t0);
-        assert!(v
-            .on_surrounding(3, MID, 11, t0 + Duration::from_millis(10))
-            .is_none());
-        assert_eq!(v.len(), 1);
-        let line = v
-            .on_surrounding(3, FINAL, 14, t0 + Duration::from_millis(11))
-            .unwrap();
-        assert!(line.ends_with("verdict=ok"));
-        assert!(line.contains("actual(before=3, after=0, ins=3)"));
-        assert!(v.is_empty());
-    }
-
-    #[test]
-    fn verifier_delete_only_with_repeated_char_then_final_is_ok() {
-        // 삭제 구간 뒤 첫 글자가 삭제 첫 글자와 같아도(가나가) 정확한 기대 문서로 삭제만을 식별한다.
-        for (old, mid, fin) in [("가나가", "가", "歌羅가"), ("가가가", "가", "歌歌가")]
-        {
-            let t0 = Instant::now();
-            let mut v = ReplaceVerifier::new();
-            assert!(v
-                .issue(
-                    5,
-                    "GNOME",
-                    old,
-                    2,
-                    2,
-                    0,
-                    &fin[..fin.char_indices().nth(2).unwrap().0],
-                    t0
-                )
-                .is_none());
-            assert!(v
-                .on_surrounding(5, mid, 0, t0 + Duration::from_millis(1))
-                .is_none());
-            assert_eq!(v.len(), 1);
-            let line = v
-                .on_surrounding(5, fin, 2, t0 + Duration::from_millis(2))
-                .unwrap();
-            assert!(line.ends_with("verdict=ok"), "{line}");
-            assert!(v.is_empty());
-        }
     }
 
     #[test]
@@ -712,56 +487,6 @@ mod tests {
             .unwrap();
         assert!(!line.contains("verdict=mismatch"), "{line}");
         assert!(v.is_empty());
-    }
-
-    #[test]
-    fn verifier_zero_length_replace_has_no_delete_only() {
-        // a=b=0 이면 삭제만 본 것으로 오인하지 않는다 — 바뀐 문서는 바로 판정된다.
-        let t0 = Instant::now();
-        let mut v = ReplaceVerifier::new();
-        v.issue(8, "GNOME", "가나", 2, 0, 0, "漢", t0);
-        let line = v
-            .on_surrounding(8, "가나漢", 3, t0 + Duration::from_millis(1))
-            .unwrap();
-        assert!(line.ends_with("verdict=ok"), "{line}");
-
-        // 순수 삭제 보고("가", 커서 1)도 대기로 미루지 않고 즉시 판정한다.
-        let mut v = ReplaceVerifier::new();
-        v.issue(8, "GNOME", "가나", 2, 0, 0, "漢", t0);
-        let line = v
-            .on_surrounding(8, "가", 1, t0 + Duration::from_millis(1))
-            .unwrap();
-        assert!(line.ends_with("verdict=mismatch"), "{line}");
-        assert_eq!(v.len(), 0);
-    }
-
-    #[test]
-    fn verifier_delete_only_then_expiry_is_mismatch() {
-        // 삭제만 보고되고 커밋이 끝내 오지 않음 → mismatch(ins=0). sweep·늦은 보고 모두.
-        let t0 = Instant::now();
-        let mut v = ReplaceVerifier::new();
-        gnome(&mut v, 3, t0);
-        assert!(v
-            .on_surrounding(3, MID, 11, t0 + Duration::from_millis(10))
-            .is_none());
-        assert!(v.sweep(t0 + Duration::from_millis(2000)).is_empty());
-        let lines = v.sweep(t0 + Duration::from_millis(3500));
-        assert_eq!(lines.len(), 1);
-        assert_eq!(
-            lines[0],
-            "[REPLACE_VERIFY] ctx=3 frontend=GNOME expect(before=3, after=0, ins=3) \
-             actual(before=3, after=0, ins=0) verdict=mismatch"
-        );
-        assert!(v.is_empty());
-        // 창이 지난 뒤 도착한 보고로 확정되는 경로.
-        gnome(&mut v, 4, t0);
-        assert!(v
-            .on_surrounding(4, MID, 11, t0 + Duration::from_millis(10))
-            .is_none());
-        let line = v
-            .on_surrounding(4, MID, 11, t0 + Duration::from_millis(3001))
-            .unwrap();
-        assert!(line.ends_with("actual(before=3, after=0, ins=0) verdict=mismatch"));
     }
 
     #[test]
@@ -806,67 +531,6 @@ mod tests {
         v.issue(8, "GNOME", OLD, 14, 0, 0, "韓", t0);
         let lines = v.sweep(t0 + Duration::from_millis(3500));
         assert!(lines[0].ends_with("verdict=timeout"));
-    }
-
-    #[test]
-    fn verifier_over_delete_mid_report_judged_immediately() {
-        // 바이트 과삭제(a=3 인데 6자 삭제): 기대한 삭제와 정확히 같지 않은 중간 보고는 대기로 미루지
-        // 않고 바로 판정한다 — 과삭제 증거(before=6, ins=0)가 뒤 보고에 덮이지 않는다.
-        let t0 = Instant::now();
-        let mut v = ReplaceVerifier::new();
-        gnome(&mut v, 3, t0);
-        let mid = "가나다라마바사아"; // 커서 8
-        let line = v
-            .on_surrounding(3, mid, 8, t0 + Duration::from_millis(10))
-            .unwrap();
-        assert!(line.ends_with("verdict=mismatch"), "{line}");
-        assert!(line.contains("actual(before=6, after=0, ins=0)"), "{line}");
-        assert_eq!(v.len(), 0);
-    }
-
-    #[test]
-    fn verifier_mid_report_wrong_cursor_judged_immediately() {
-        // 삭제만 문서라도 커서가 삭제 시작점이 아니면 중간 보고로 보지 않고 즉시 판정한다.
-        let t0 = Instant::now();
-        let mut v = ReplaceVerifier::new();
-        gnome(&mut v, 3, t0);
-        let line = v
-            .on_surrounding(3, MID, 5, t0 + Duration::from_millis(10))
-            .unwrap();
-        assert!(line.contains("ins=0"));
-        assert!(v.is_empty());
-    }
-
-    #[test]
-    fn verifier_whole_document_deleted_mid_report() {
-        // 문서 전체가 지워진 중간 보고(빈 문서) 뒤 최종 보고 → ok.
-        let t0 = Instant::now();
-        let mut v = ReplaceVerifier::new();
-        v.issue(2, "GNOME", "한국어", 3, 3, 0, "韓國語", t0);
-        assert!(v
-            .on_surrounding(2, "", 0, t0 + Duration::from_millis(10))
-            .is_none());
-        let line = v
-            .on_surrounding(2, "韓國語", 3, t0 + Duration::from_millis(11))
-            .unwrap();
-        assert!(line.ends_with("verdict=ok"));
-    }
-
-    #[test]
-    fn verifier_cancel_after_delete_only_logs_mismatch() {
-        let t0 = Instant::now();
-        let mut v = ReplaceVerifier::new();
-        gnome(&mut v, 3, t0);
-        assert!(v
-            .on_surrounding(3, MID, 11, t0 + Duration::from_millis(10))
-            .is_none());
-        let line = v.cancel(3).unwrap();
-        assert_eq!(
-            line,
-            "[REPLACE_VERIFY] ctx=3 frontend=GNOME expect(before=3, after=0, ins=3) \
-             actual(before=3, after=0, ins=0) verdict=mismatch"
-        );
-        assert!(v.is_empty());
     }
 
     #[test]

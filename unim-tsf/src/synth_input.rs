@@ -1,33 +1,33 @@
-//! AutoTypeFix CUAS 폴백 — 합성 키 주입 (SendInput).
+//! `AutoTypeFix` CUAS 폴백 — 합성 키 주입 (`SendInput`).
 //!
-//! CUAS(IMM32 브리지)·Blink 앱의 가상 문서는 이미 확정(commit)된 텍스트를 ITfRange
-//! 로 노출하지 않아 ShiftStart 가 요청량만큼 이동하지 못한다(shifted 부족 = full=false,
+//! CUAS(IMM32 브리지)·Blink 앱의 가상 문서는 이미 확정(commit)된 텍스트를 `ITfRange`
+//! 로 노출하지 않아 `ShiftStart` 가 요청량만큼 이동하지 못한다(shifted 부족 = full=false,
 //! wezterm/telegram). 그 경우 범위 편집 대신 이 모듈이
-//! `[BS×N + KEYEVENTF_UNICODE(교정문 전체)]` 를 **한 SendInput 배치**로 입력 큐에
+//! `[BS×N + KEYEVENTF_UNICODE(교정문 전체)]` 를 **한 `SendInput` 배치**로 입력 큐에
 //! 적재한다(`send_replacement_batch`).
 //!
 //! ## 단일배치 (삭제+삽입을 한 입력큐 FIFO)
-//! 삭제(BS×N)와 삽입(교정문 전체 UNICODE)을 같은 SendInput 배치에 순차 적재하면
+//! 삭제(BS×N)와 삽입(교정문 전체 UNICODE)을 같은 `SendInput` 배치에 순차 적재하면
 //! 입력큐 FIFO 로 [삭제 N → 삽입] 순서가 보장되어, 과거 b1(삭제=입력큐 BS /
 //! 삽입=TSF edit session)의 **2채널 레이스**(readback 거짓양성·뒤늦은 BS 가 삽입
 //! 글자를 먹음)가 구조적으로 소멸한다. 교정문 전체(commit+마지막음절)를 즉시 확정하므로
 //! 라이브 마지막음절 조합은 포기한다(브리지앱은 어차피 조합을 terminate — 수용).
 //!
-//! 재진입 차단: 주입한 BS·UNICODE(VK_PACKET 0xE7) keydown 은 앱 메시지 루프를 거쳐
+//! 재진입 차단: 주입한 BS·UNICODE(`VK_PACKET` 0xE7) keydown 은 앱 메시지 루프를 거쳐
 //! 우리 자신의 ITfKeyEventSink(OnTestKeyDown/OnKeyDown)로 echo 될 수 있다. dwExtraInfo
 //! 는 TSF 콜백까지 전파가 보장되지 않으므로, 대신 "남은 합성 keydown 수"(BS·PACKET
 //! 둘 다) 카운터(PENDING)로 식별해 엔진을 거치지 않고 통과시킨다.
 //!
-//! ⚠ 앱별 echo 비대칭: 대부분의 앱(wezterm/CUAS/메모장)은 합성 echo 를 OnTestKeyDown→
-//! OnKeyDown 양쪽으로 흘려 `observe_test_key_down` 이 PENDING 을 감산하지만, **wmux/xterm.js
-//! 등 Blink contenteditable 호스트는 OnTestKeyDown 을 아예 발화하지 않고 OnKeyDown 으로만**
-//! echo 한다(실측 wmux OnTestKeyDown=0). 그래서 `observe_key_down` 이 OnTestKeyDown 페어링
-//! (LAST_WAS_SYNTH) 없이도 합성 echo 를 직접 식별·감산하는 Case B 를 갖는다(없으면 race-flush
-//! 오발로 꼬리가 깨졌다). 또한 이들 앱에선 합성 UNICODE(head)가 WM_CHAR 로만 처리돼 keydown
-//! echo 가 없어 PENDING 이 head 길이(SYNTH_HEAD_RESIDUAL)에서 멈춘다(0 도달 불가). 그래서
-//! "삭제 완료" 판정을 PENDING==0 이 아니라 PENDING<=head_units 로 하여, 60ms 안전망 타이머
-//! 시점(머리 WM_CHAR 가 문서에 정착한 뒤)에 라이브 꼬리 조합(start_composition)으로 수렴한다.
-//! start_composition 거부 시에만 degrade 확정으로 폴백한다(꼬리에 종성을 이어쳐도 결합 유지).
+//! ⚠ 앱별 echo 비대칭: 대부분의 앱(wezterm/CUAS/메모장)은 합성 echo 를 `OnTestKeyDown`→
+//! `OnKeyDown` 양쪽으로 흘려 `observe_test_key_down` 이 PENDING 을 감산하지만, **wmux/xterm.js
+//! 등 Blink contenteditable 호스트는 `OnTestKeyDown` 을 아예 발화하지 않고 `OnKeyDown` 으로만**
+//! echo 한다(실측 wmux OnTestKeyDown=0). 그래서 `observe_key_down` 이 `OnTestKeyDown` 페어링
+//! (`LAST_WAS_SYNTH`) 없이도 합성 echo 를 직접 식별·감산하는 Case B 를 갖는다(없으면 race-flush
+//! 오발로 꼬리가 깨졌다). 또한 이들 앱에선 합성 UNICODE(head)가 `WM_CHAR` 로만 처리돼 keydown
+//! echo 가 없어 PENDING 이 head 길이(`SYNTH_HEAD_RESIDUAL`)에서 멈춘다(0 도달 불가). 그래서
+//! "삭제 완료" 판정을 PENDING==0 이 아니라 PENDING<=`head_units` 로 하여, 60ms 안전망 타이머
+//! 시점(머리 `WM_CHAR` 가 문서에 정착한 뒤)에 라이브 꼬리 조합(`start_composition`)으로 수렴한다.
+//! `start_composition` 거부 시에만 degrade 확정으로 폴백한다(꼬리에 종성을 이어쳐도 결합 유지).
 //!
 //! TSF 삽입/readback/펌프-분할(`store_pending_insert`/`arm_readback_gate`/`insert_pending`)
 //! 은 synth 경로에서 미사용 — native(full=true, chrome) 펌프-분할 전용으로 잔존한다.
@@ -35,7 +35,7 @@
 //! (참고) v0.3.31 의 `[BS+UNICODE]` 단일배치는 Blink(Chrome/WebView2)가 같은 배치의
 //! BS 와 UNICODE 를 비동기로 재정렬/병합해 첫 한글 글자를 유실했었다. 그러나 지금
 //! 크롬 주 입력면은 native(full=true)라 synth 를 타지 않으며, 주 타깃 wezterm
-//! (conhost)·telegram(Qt)은 WM_KEYDOWN/WM_CHAR 큐를 동기 FIFO 처리해 재정렬이
+//! (conhost)·telegram(Qt)은 `WM_KEYDOWN/WM_CHAR` 큐를 동기 FIFO 처리해 재정렬이
 //! 성립하지 않는다(잔여 노출면 = contenteditable 등 full=false 진입 표면 한정).
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
@@ -44,10 +44,11 @@ use std::time::Instant;
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
-    KEYEVENTF_UNICODE, VIRTUAL_KEY, VK_BACK, VK_DELETE, VK_PACKET,
+    GetAsyncKeyState, KEYEVENTF_UNICODE, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_LBUTTON,
+    VK_MBUTTON, VK_PACKET, VK_RBUTTON, VK_SHIFT,
 };
 
-/// 합성 배치가 보내는 키(BS·Delete·UNICODE=VK_PACKET)인지 — echo 식별용.
+/// 합성 배치가 보내는 키(BS·Delete·UNICODE=`VK_PACKET`)인지 — echo 식별용.
 fn is_synth_vk(vk: u16) -> bool {
     vk == VK_BACK.0 || vk == VK_PACKET.0 || vk == VK_DELETE.0
 }
@@ -61,7 +62,7 @@ static PENDING: AtomicI32 = AtomicI32::new(0);
 /// PENDING 가운데 아직 돌아오지 않은 합성 삭제 keydown(BS·Delete) 수. 배치는 삭제를 삽입보다
 /// 먼저 보내고 입력큐는 FIFO 라 삭제 echo 가 먼저 온다. 이 수가 0 이 된 뒤의 BS·Delete 는
 /// 사용자 키다. 메모장처럼 UNICODE 삽입분 keydown 을 echo 하지 않는 앱에서는 PENDING 이
-/// STALE_MS 까지 남는데, 그동안 사용자가 누른 Backspace(상용구 되돌리기 Shift+Backspace 포함)를
+/// `STALE_MS` 까지 남는데, 그동안 사용자가 누른 Backspace(상용구 되돌리기 Shift+Backspace 포함)를
 /// 합성 echo 로 오인해 앱으로 흘리던 문제를 막는다.
 static PENDING_DEL: AtomicI32 = AtomicI32::new(0);
 
@@ -83,22 +84,22 @@ fn take_synth_echo(vk: u16) -> bool {
     false
 }
 /// head-tail 순방향 배치의 머리 UNICODE 유닛 수. conhost/Blink 은 머리 UNICODE 의
-/// keydown(VK_PACKET) echo 를 흘리지 않아 BS echo 전량 복귀 후에도 PENDING 이 이 값에서
+/// `keydown(VK_PACKET)` echo 를 흘리지 않아 BS echo 전량 복귀 후에도 PENDING 이 이 값에서
 /// 멈춘다(0 도달 불가). 그래서 "삭제(BS) 적용 완료" 판정을 PENDING==0 이 아니라
-/// PENDING<=이 값으로 해야 한다. 역방향(꼬리 없음) 배치에선 send_replacement_batch
-/// 최상단이 0 으로 기저 리셋하고 flush_pending_tail 이 이 값을 아예 참조하지 않는다.
+/// PENDING<=이 값으로 해야 한다. 역방향(꼬리 없음) 배치에선 `send_replacement_batch`
+/// 최상단이 0 으로 기저 리셋하고 `flush_pending_tail` 이 이 값을 아예 참조하지 않는다.
 static SYNTH_HEAD_RESIDUAL: AtomicI32 = AtomicI32::new(0);
-/// 직전 OnTestKeyDown 이 합성 키였음 (OnKeyDown 까지 호출하는 앱 대비).
+/// 직전 `OnTestKeyDown` 이 합성 키였음 (`OnKeyDown` 까지 호출하는 앱 대비).
 static LAST_WAS_SYNTH: AtomicBool = AtomicBool::new(false);
 /// 주입 시각 — 일부 이벤트가 유실돼 카운터가 남는 경우의 부패(stale) 방지.
 static SEND_INSTANT: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// b1 Phase2 보류 삽입 슬롯.
 ///
-/// Phase1(send_replacement_delete)이 BS×N 만 주입한 뒤, 삭제가 Blink 문서에
+/// Phase1(`send_replacement_delete`)이 BS×N 만 주입한 뒤, 삭제가 Blink 문서에
 /// 적용될 시간을 벌기 위해 (마지막 음절 제외 확정문 + 마지막 음절 조합문)을 여기
-/// 보관한다. text_service 의 SetTimer(WM_TIMER)가 발화하거나, 그 전에 사용자가 다음
-/// 키를 누르면(race-flush) take_pending_insert 로 꺼내 TSF edit session 으로 삽입한다.
+/// 보관한다. `text_service` 의 `SetTimer`(`WM_TIMER`)가 발화하거나, 그 전에 사용자가 다음
+/// 키를 누르면(race-flush) `take_pending_insert` 로 꺼내 TSF edit session 으로 삽입한다.
 pub struct PendingInsert {
     /// 마지막 음절 제외분 — 확정(commit) 삽입 (예 "서").
     pub commit_text: String,
@@ -110,18 +111,18 @@ pub struct PendingInsert {
 static PENDING_INSERT: Mutex<Option<PendingInsert>> = Mutex::new(None);
 
 /// R6b — 보류 꼬리(마지막 음절) 슬롯. 순방향 synth 분기가 머리를 단일배치로 확정한 뒤
-/// 꼬리를 여기 적재한다. WM_UNIM_TAIL 게이트(PENDING<=0, 머리 echo 있는 wezterm) 또는
-/// 60ms 타이머/race-flush 가 take 해, BS 삭제 완료(PENDING<=head_residual) 시 라이브 조합을
+/// 꼬리를 여기 적재한다. `WM_UNIM_TAIL` 게이트(PENDING<=0, 머리 echo 있는 wezterm) 또는
+/// 60ms 타이머/race-flush 가 take 해, BS 삭제 완료(PENDING<=`head_residual`) 시 라이브 조합을
 /// 시도하고 미복귀(PENDING>residual) 시 degrade 확정한다.
 static PENDING_TAIL: Mutex<Option<String>> = Mutex::new(None);
-/// R6b — 라이브 꼬리 조합이 살아있는지. start_composition 성공 시 set, 사용자 키 관찰 시
-/// (OnTestKeyDown) clear, terminate 가드/포커스 전환/Drop 에서 폐기.
+/// R6b — 라이브 꼬리 조합이 살아있는지. `start_composition` 성공 시 set, 사용자 키 관찰 시
+/// (`OnTestKeyDown`) clear, terminate 가드/포커스 전환/Drop 에서 폐기.
 static TAIL_LIVE: AtomicBool = AtomicBool::new(false);
 
-/// D3 read-back 게이트 — OnEndEdit 가 BS 삭제 적용을 검증할지 여부.
+/// D3 read-back 게이트 — `OnEndEdit` 가 BS 삭제 적용을 검증할지 여부.
 ///
-/// Phase1 직후(schedule_flush 무장 시) `arm_readback_gate` 로 set, flush(또는 폐기)
-/// 시 clear. OnEndEdit 는 `readback_gate_armed() && has_pending_insert()` 이중 가드
+/// Phase1 직후(`schedule_flush` 무장 시) `arm_readback_gate` 로 set, flush(또는 폐기)
+/// 시 clear. `OnEndEdit` 는 `readback_gate_armed() && has_pending_insert()` 이중 가드
 /// 통과 시에만 read-back 검증을 수행한다(무관 편집 무시 — atomic load 2회).
 static READBACK_ARMED: AtomicBool = AtomicBool::new(false);
 
@@ -129,7 +130,7 @@ static READBACK_ARMED: AtomicBool = AtomicBool::new(false);
 ///
 /// `before_len - delete_chars`. read-back 으로 측정한 `cur_len <= expected` 이면 BS×N
 /// 이 문서에 적용 완료된 것으로 보고 즉시 flush 한다. `-1` 이면 게이트 비활성
-/// (before_len read-back 실패 → 타이머 단독 폴백 = 현행 b1 동작).
+/// (`before_len` read-back 실패 → 타이머 단독 폴백 = 현행 b1 동작).
 static EXPECTED_AFTER_DELETE: AtomicI32 = AtomicI32::new(-1);
 
 /// 합성 이벤트가 이 시간 안에 모두 돌아오지 않으면 잔여 카운터를 버린다.
@@ -150,29 +151,29 @@ fn key_event(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
     }
 }
 
-/// synth 단일배치 — delete_chars 글자 삭제(VK_BACK) + 교정문 전체(KEYEVENTF_UNICODE)를
-/// **한 SendInput 배치**로 입력큐에 적재한다. 입력큐 FIFO 로 [삭제 N → 삽입] 순서가
+/// synth 단일배치 — `delete_chars` 글자 삭제(`VK_BACK`) + 교정문 전체(`KEYEVENTF_UNICODE`)를
+/// **한 `SendInput` 배치**로 입력큐에 적재한다. 입력큐 FIFO 로 [삭제 N → 삽입] 순서가
 /// 보장되어, 과거 b1(삭제=입력큐 BS / 삽입=TSF edit session)의 2채널 레이스가 소멸한다.
 ///
 /// 주의: BS 1회 = 화면 글자 1개 삭제 가정 — ATF 대상(한글 음절 AC00..D7A3·ASCII)은
 /// 모두 BMP 1 코드유닛이라 글자수=UTF-16 코드유닛수가 성립한다(서로게이트 미대상).
 ///
-/// 호출부: composition.rs replace_surrounding 이 (1) ReplaceSurroundingEditSession
-/// 의 ShiftStart 누적 이동량이 delete_chars 에 미달(CUAS/Blink — 확정 텍스트 뒤로
-/// 역확장 거부)하거나, (2) sink_asymmetric(OnTestKeyDown 미발화 앱 = wmux/xterm.js —
-/// ShiftStart 는 phantom-성공하나 committed SetText 가 pty 화면에 렌더 안 됨) 일 때
+/// 호출부: composition.rs `replace_surrounding` 이 (1) `ReplaceSurroundingEditSession`
+/// 의 `ShiftStart` 누적 이동량이 `delete_chars` 에 미달(CUAS/Blink — 확정 텍스트 뒤로
+/// 역확장 거부)하거나, (2) `sink_asymmetric`(`OnTestKeyDown` 미발화 앱 = wmux/xterm.js —
+/// `ShiftStart` 는 phantom-성공하나 committed `SetText` 가 pty 화면에 렌더 안 됨) 일 때
 /// 동적으로 폴백 호출한다. 둘 다 앱 이름 휴리스틱이 아니라 실측 신호(이동량 부족 /
-/// TSF sink 발화 패턴)로 분기한다. 정식 TSF 앱(메모장/Word — OnTestKeyDown 발화 +
-/// ShiftStart 성공)은 두 조건 모두 불충족이라 이 경로를 타지 않는다(회귀 0).
-/// SendInput 은 반드시 edit session(COM lock) 밖에서 호출한다(호출부가 보장).
-/// 실제 키처럼 처리될 키 한 번(down/up)을 보낸다 — 표식(EXTRA_INFO_MARK) 없이 스캔코드와
-/// 함께. echo 카운터 대상(VK_PACKET·BS·DELETE)이 아니므로 우리 TIP 이 보통 키로 처리한다.
+/// TSF sink 발화 패턴)로 분기한다. 정식 TSF 앱(메모장/Word — `OnTestKeyDown` 발화 +
+/// `ShiftStart` 성공)은 두 조건 모두 불충족이라 이 경로를 타지 않는다(회귀 0).
+/// `SendInput` 은 반드시 edit session(COM lock) 밖에서 호출한다(호출부가 보장).
+/// 실제 키처럼 처리될 키 한 번(down/up)을 보낸다 — 표식(`EXTRA_INFO_MARK`) 없이 스캔코드와
+/// 함께. echo 카운터 대상(`VK_PACKET`·BS·DELETE)이 아니므로 우리 TIP 이 보통 키로 처리한다.
 /// 앞서 보낸 배치 뒤에 입력 큐 순서대로 도착한다(재변환 선택 풀기 뒤 키 재주입).
 pub fn send_key_tap(vk: u16) {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         MapVirtualKeyW, KEYEVENTF_EXTENDEDKEY, MAPVK_VK_TO_VSC,
     };
-    let scan = unsafe { MapVirtualKeyW(vk as u32, MAPVK_VK_TO_VSC) } as u16;
+    let scan = u16::try_from(unsafe { MapVirtualKeyW(u32::from(vk), MAPVK_VK_TO_VSC) }).unwrap_or(u16::MAX);
     let mk = |flags: KEYBD_EVENT_FLAGS| INPUT {
         r#type: INPUT_KEYBOARD,
         Anonymous: INPUT_0 {
@@ -192,7 +193,7 @@ pub fn send_key_tap(vk: u16) {
         KEYBD_EVENT_FLAGS(0)
     };
     let inputs = [mk(ext), mk(ext | KEYEVENTF_KEYUP)];
-    let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+    let sent = unsafe { SendInput(&inputs, unim_num::size_i32::<INPUT>()) };
     crate::register::dbg_log(&format!("synth_input: key tap vk=0x{vk:02X} sent={sent}/2"));
 }
 
@@ -201,7 +202,7 @@ pub fn send_replacement_batch(delete_chars: u32, text: &str) {
 }
 
 /// 한자 대상③ synth — 커서 뒤 `delete_after` 자(Delete)·앞 `delete_before` 자(BS)를 지우고
-/// `text` 를 넣는다. 한 SendInput 배치라 입력큐 FIFO 로 [Delete → BS → 삽입] 순서가 보장된다.
+/// `text` 를 넣는다. 한 `SendInput` 배치라 입력큐 FIFO 로 [Delete → BS → 삽입] 순서가 보장된다.
 /// Chrome(Blink)은 캐럿을 걸친 범위의 TSF `SetText` 에서 캐럿 뒤 부분을 반영하지 않아(실측)
 /// `composition::replace_around_cursor` 가 sink 비대칭 앱에서 이 경로로 보낸다.
 pub fn send_around_cursor_batch(delete_before: u32, delete_after: u32, text: &str) {
@@ -235,27 +236,107 @@ fn send_batch(delete_after: u32, delete_chars: u32, text: &str) {
         crate::register::dbg_log("synth_input: batch no-op (del=0, text empty)");
         return;
     }
-    let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
+    let sent = unsafe { SendInput(&inputs, unim_num::size_i32::<INPUT>()) };
     // PENDING = 실제 전송된 합성 keydown 수.
     //   모든 이벤트가 down/up 쌍 → 전송분 중 down 수 = ceil(sent/2).
     //   전송(full)이면 inputs.len()/2 = delete_chars + utf16_units.
     //   부분 전송(UIPI 등): SendInput 이 앞에서부터 채우므로 ceil(sent/2)가
     //   "도착한 down(=앞으로 echo 될 수)"과 정확히 일치 → 과집계 0.
-    //   ※ STA 단일스레드: 우리가 handle_key_down 안에서 동기 실행 중이라
+    //   ※ STA 단일스레드: 우리가 KeyDown::handle 안에서 동기 실행 중이라
     //     메시지펌프가 안 돌고, 따라서 어떤 echo 도 이 store 이전에 도착 불가.
-    let downs = (sent as usize).div_ceil(2) as i32;
+    let downs = i32::try_from((sent as usize).div_ceil(2)).unwrap_or(i32::MAX);
     PENDING.store(downs, Ordering::SeqCst);
-    PENDING_DEL.store(downs.min((delete_after + delete_chars) as i32), Ordering::SeqCst);
+    PENDING_DEL.store(downs.min((delete_after + delete_chars).cast_signed()), Ordering::SeqCst);
     *SEND_INSTANT.lock().unwrap() = Some(Instant::now());
     crate::register::dbg_log(&format!(
         "synth_input: batch del_after={} del={} uni_units={} pending={} sent={}/{}",
         delete_after,
         delete_chars,
         text.encode_utf16().count(),
-        (sent as usize).div_ceil(2),
+        downs,
         sent,
         inputs.len()
     ));
+}
+
+/// Ctrl 이 눌려 있어 미뤄 둔 교체 배치 `(삭제 글자 수, 넣을 글, 미룬 시각)`.
+///
+/// Ctrl+Z 로 불린 교체를 그 자리에서 보내면 앱이 합성 Backspace 를 Ctrl+Backspace(낱말 지우기)로 받아
+/// 앞 글까지 지운다. 배치 안에서 Ctrl 을 떼었다 다시 누르는 방법은 쓰지 않는다 — 실제 Ctrl 떼기가
+/// 배치 중간에 끼어들어 Ctrl 이 눌린 채 남았다(Chrome, VM 실측 2026-12-22).
+static DEFERRED_BATCH: Mutex<Option<(u32, String, Instant)>> = Mutex::new(None);
+
+/// 미룬 배치를 이 시간 안에 못 보내면 버린다(고정 키로 Ctrl 이 잠긴 경우 등).
+const DEFERRED_MAX_MS: u128 = 10_000;
+
+/// 미룬 배치를 어떻게 할지.
+#[derive(Debug, PartialEq, Eq)]
+enum DeferredStep {
+    Wait,
+    Send,
+    Drop,
+}
+
+/// 마우스를 누르면 캐럿이 옮겨지므로 버린다. 오래 기다려도 버린다.
+fn deferred_step(modifier_down: bool, mouse_down: bool, waited_ms: u128) -> DeferredStep {
+    if mouse_down || waited_ms > DEFERRED_MAX_MS {
+        DeferredStep::Drop
+    } else if modifier_down {
+        DeferredStep::Wait
+    } else {
+        DeferredStep::Send
+    }
+}
+
+fn key_is_down(vk: VIRTUAL_KEY) -> bool {
+    unsafe { GetAsyncKeyState(i32::from(vk.0)) < 0 }
+}
+
+/// 교체 배치를 보내거나, Ctrl 이 눌려 있으면 뗄 때까지 미룬다(호출부가 타이머로 `poll_deferred_batch`).
+pub fn send_or_defer_replacement(delete_chars: u32, text: &str) {
+    if key_is_down(VK_CONTROL) {
+        *DEFERRED_BATCH.lock().unwrap() = Some((delete_chars, text.to_string(), Instant::now()));
+        crate::register::dbg_log("synth_input: Ctrl 눌림 → 교체 배치를 미룸");
+    } else {
+        send_replacement_batch(delete_chars, text);
+    }
+}
+
+pub fn has_deferred_batch() -> bool {
+    DEFERRED_BATCH.lock().is_ok_and(|g| g.is_some())
+}
+
+/// 미룬 배치를 버린다. 문서에는 교정문이 그대로 남는다.
+pub fn discard_deferred_batch() {
+    if DEFERRED_BATCH.lock().unwrap().take().is_some() {
+        crate::register::dbg_log("synth_input: 미룬 교체 배치 폐기");
+    }
+}
+
+/// 타이머마다 부른다. Ctrl 을 뗐으면 보낸다. 더 기다려야 하면 `true`.
+pub fn poll_deferred_batch() -> bool {
+    let mut slot = DEFERRED_BATCH.lock().unwrap();
+    let Some((delete_chars, text, since)) = slot.take() else {
+        return false;
+    };
+    let mouse = key_is_down(VK_LBUTTON) || key_is_down(VK_RBUTTON) || key_is_down(VK_MBUTTON);
+    // Ctrl+Shift 단축키로 미뤘으면 Shift 도 떼야 Shift+Backspace 로 나가지 않는다.
+    let modifier = key_is_down(VK_CONTROL) || key_is_down(VK_SHIFT);
+    match deferred_step(modifier, mouse, since.elapsed().as_millis()) {
+        DeferredStep::Wait => {
+            *slot = Some((delete_chars, text, since));
+            true
+        }
+        DeferredStep::Send => {
+            drop(slot);
+            send_replacement_batch(delete_chars, &text);
+            false
+        }
+        DeferredStep::Drop => {
+            crate::register::dbg_log("synth_input: 미룬 교체 배치 폐기(마우스·시간 초과)");
+            false
+        }
+    }
 }
 
 /// b1 Phase2 보류 삽입 슬롯에 (확정문, 마지막 음절)을 적재한다 (Phase1 호출).
@@ -283,13 +364,13 @@ pub fn take_pending_insert() -> Option<PendingInsert> {
 pub fn has_pending_insert() -> bool {
     PENDING_INSERT
         .lock()
-        .map(|g| g.is_some())
-        .unwrap_or(false)
+        .is_ok_and(|g| g.is_some())
 }
 
 /// b1 — 포커스 전환/Deactivate 시 보류 삽입을 폐기한다(stale 삽입 방지).
 /// 반환: 폐기된 삽입이 있었으면 true.
 pub fn discard_pending_insert() -> bool {
+    discard_deferred_batch();
     let had = PENDING_INSERT.lock().unwrap().take().is_some();
     PENDING.store(0, Ordering::SeqCst);
     PENDING_DEL.store(0, Ordering::SeqCst);
@@ -299,13 +380,13 @@ pub fn discard_pending_insert() -> bool {
     had
 }
 
-/// b1[D] Phase2b 보류 재시작 슬롯 — (commit_text, last_syllable).
+/// b1[D] Phase2b 보류 재시작 슬롯 — (`commit_text`, `last_syllable`).
 ///
 /// 방식 D 펌프-분할: Phase2a(세션A `start_composition(full)`)가 성공하면 이 슬롯에
-/// (commit, tail)을 적재하고 PostMessage(WM_UNIM_FLUSH2)로 **메시지 펌프를 한 번 돌린
+/// (commit, tail)을 적재하고 `PostMessage`(`WM_UNIM_FLUSH2`)로 **메시지 펌프를 한 번 돌린
 /// 뒤** Phase2b(세션B `commit_and_restart`)가 take 해 확정한다. 크롬(Blink)은 세션A↔
 /// 세션B 사이에 실제 펌프가 없으면(같은 틱 연속 lock) 세션A 조합을 등록하지 못해
-/// 세션B EndComposition 의 commit 이 정착하지 않는다(앞 확정문 유실) — 펌프가 그 정착
+/// 세션B `EndComposition` 의 commit 이 정착하지 않는다(앞 확정문 유실) — 펌프가 그 정착
 /// 경계를 만든다.
 static PENDING_RESTART: Mutex<Option<(String, String)>> = Mutex::new(None);
 
@@ -319,15 +400,14 @@ pub fn take_pending_restart() -> Option<(String, String)> {
     PENDING_RESTART.lock().unwrap().take()
 }
 
-/// b1[D] — Phase2b 재시작이 보류 중인지 확인 (WM_UNIM_FLUSH2 포스팅 판정용).
+/// b1[D] — Phase2b 재시작이 보류 중인지 확인 (`WM_UNIM_FLUSH2` 포스팅 판정용).
 pub fn has_pending_restart() -> bool {
     PENDING_RESTART
         .lock()
-        .map(|g| g.is_some())
-        .unwrap_or(false)
+        .is_ok_and(|g| g.is_some())
 }
 
-/// b1[D] — 보류 재시작 폐기 (stale 방지; discard_pending_insert·Drop 에서 호출).
+/// b1[D] — 보류 재시작 폐기 (stale 방지; `discard_pending_insert·Drop` 에서 호출).
 pub fn discard_pending_restart() -> bool {
     PENDING_RESTART.lock().unwrap().take().is_some()
 }
@@ -335,7 +415,7 @@ pub fn discard_pending_restart() -> bool {
 /// D3 — read-back 게이트를 무장한다(Phase1 직후, expected 기준선과 함께).
 ///
 /// `expected`: `before_len - delete_chars`(읽기 실패면 `-1` → 게이트 비활성). 이후
-/// OnEndEdit 가 `cur_len <= expected` 를 검증해 통과하면 즉시 flush 를 트리거한다.
+/// `OnEndEdit` 가 `cur_len <= expected` 를 검증해 통과하면 즉시 flush 를 트리거한다.
 ///
 /// synth 단일배치 전환으로 현재 호출부가 없다(롤백 보험 + native 잔존 인프라 일관성).
 #[allow(dead_code)]
@@ -351,19 +431,19 @@ pub fn disarm_readback_gate() {
     EXPECTED_AFTER_DELETE.store(-1, Ordering::SeqCst);
 }
 
-/// D3 — read-back 게이트가 무장됐는지(가볍게) 확인. OnEndEdit 가드 진입 판정용.
+/// D3 — read-back 게이트가 무장됐는지(가볍게) 확인. `OnEndEdit` 가드 진입 판정용.
 pub fn readback_gate_armed() -> bool {
     READBACK_ARMED.load(Ordering::SeqCst)
 }
 
-/// D3 — OnEndEdit read-back 검증: 측정한 커서 앞 글자 수가 기대값 이하인가.
+/// D3 — `OnEndEdit` read-back 검증: 측정한 커서 앞 글자 수가 기대값 이하인가.
 ///
 /// `cur_len <= expected_after_delete` 면 BS×N 이 문서에 적용된 것으로 보고 true.
-/// 게이트 비활성(expected<0)이면 항상 false(타이머에 위임). 부분 삭제(조기 OnEndEdit)
+/// 게이트 비활성(expected<0)이면 항상 false(타이머에 위임). 부분 삭제(조기 `OnEndEdit`)
 /// 면 false → 다음 OnEndEdit/타이머 대기(설계 약점 1 방어).
 pub fn readback_delete_applied(cur_len: u32) -> bool {
     let expected = EXPECTED_AFTER_DELETE.load(Ordering::SeqCst);
-    expected >= 0 && (cur_len as i64) <= (expected as i64)
+    expected >= 0 && i64::from(cur_len) <= i64::from(expected)
 }
 
 fn pending_active() -> bool {
@@ -384,7 +464,7 @@ fn pending_active() -> bool {
     true
 }
 
-/// OnTestKeyDown 최상단에서 호출. 합성 키면 Some(eaten) 반환 —
+/// `OnTestKeyDown` 최상단에서 호출. 합성 키면 Some(eaten) 반환 —
 /// 호출자는 그 값을 그대로 반환하고 엔진 처리를 생략해야 한다.
 pub fn observe_test_key_down(vk: u16) -> Option<bool> {
     // 새 keydown 이벤트마다 직전 플래그는 무효 (사용자 키 오인 방지).
@@ -405,28 +485,28 @@ pub fn observe_test_key_down(vk: u16) -> Option<bool> {
     None
 }
 
-/// OnKeyDown 최상단에서 호출했을 때의 처리 지시.
+/// `OnKeyDown` 최상단에서 호출했을 때의 처리 지시.
 pub enum SynthKeyAction {
-    /// 합성 BS/UNICODE 키가 OnKeyDown 으로 도착한 경우 — 엔진 생략, eaten=false(앱 직접 삭제).
+    /// 합성 BS/UNICODE 키가 `OnKeyDown` 으로 도착한 경우 — 엔진 생략, eaten=false(앱 직접 삭제).
     PassThrough,
 }
 
-/// OnKeyDown 최상단에서 호출. None 이면 일반 키 처리 계속.
+/// `OnKeyDown` 최상단에서 호출. None 이면 일반 키 처리 계속.
 ///
 /// 두 경로로 합성 echo 를 식별한다:
-/// - **Case A (OnTestKeyDown 발화 앱: wezterm/CUAS/메모장 등)**: 직전 OnTestKeyDown
-///   (observe_test_key_down)이 이 합성 키를 이미 식별·카운트(PENDING 감산)하며
-///   LAST_WAS_SYNTH 를 set 했다 → 페어링으로 통과(여기선 재감산하지 않는다).
-/// - **Case B (OnTestKeyDown 미발화 앱: wmux/xterm.js 등 Blink contenteditable)**: 해당 TSF
-///   는 OnTestKeyDown 을 호출하지 않아(실측 wmux=0회) 합성 BS/UNICODE echo 가 OnKeyDown 으로만
-///   도착한다. LAST_WAS_SYNTH 가 set 되지 않으므로, 진행 중 합성 배치(pending_active)+합성
+/// - **Case A (`OnTestKeyDown` 발화 앱: wezterm/CUAS/메모장 등)**: 직전 `OnTestKeyDown`
+///   (`observe_test_key_down`)이 이 합성 키를 이미 식별·카운트(PENDING 감산)하며
+///   `LAST_WAS_SYNTH` 를 set 했다 → 페어링으로 통과(여기선 재감산하지 않는다).
+/// - **Case B (`OnTestKeyDown` 미발화 앱: wmux/xterm.js 등 Blink contenteditable)**: 해당 TSF
+///   는 `OnTestKeyDown` 을 호출하지 않아(실측 wmux=0회) 합성 BS/UNICODE echo 가 `OnKeyDown` 으로만
+///   도착한다. `LAST_WAS_SYNTH` 가 set 되지 않으므로, 진행 중 합성 배치(`pending_active`)+합성
 ///   vk(BS/PACKET)로 **직접** 식별해 PENDING 을 감산하고 통과시킨다. 이게 없으면 합성 BS echo
-///   가 아래 race-flush 가드(text_service OnKeyDown)로 흘러 "사용자 다음 키"로 오분류되어,
+///   가 아래 race-flush 가드(`text_service` OnKeyDown)로 흘러 "사용자 다음 키"로 오분류되어,
 ///   머리 echo 미복귀(PENDING>0) 중 꼬리가 조기 degrade 되고 뒤이어 도착하는 나머지 합성 BS
 ///   가 방금 삽입한 꼬리를 다시 지워 출력이 깨졌다(wmux 한글 자동교정 결함).
 ///
-/// Case A 가 LAST_WAS_SYNTH 를 swap 으로 소비(true→false)하므로 OnTestKeyDown 발화 앱은
-/// Case B 에 진입하지 않는다 → PENDING 이중감산 없음. pending_active 는 STALE_MS 경과분을
+/// Case A 가 `LAST_WAS_SYNTH` 를 swap 으로 소비(true→false)하므로 `OnTestKeyDown` 발화 앱은
+/// Case B 에 진입하지 않는다 → PENDING 이중감산 없음. `pending_active` 는 `STALE_MS` 경과분을
 /// 폐기하므로, 합성 배치가 없을 때의 사용자 실제 BS 는 Case B 를 타지 않는다.
 pub fn observe_key_down(vk: u16) -> Option<SynthKeyAction> {
     // Case A — OnTestKeyDown 페어링(재감산 금지).
@@ -469,25 +549,25 @@ pub fn take_pending_tail() -> Option<String> {
 
 /// R6b — 보류 꼬리가 남아있는지(가볍게) 확인. 게이트·가드 진입 판정용.
 pub fn has_pending_tail() -> bool {
-    PENDING_TAIL.lock().map(|g| g.is_some()).unwrap_or(false)
+    PENDING_TAIL.lock().is_ok_and(|g| g.is_some())
 }
 
-/// R6b — 보류 꼬리 슬롯을 폐기하고 TAIL_LIVE 도 false 로 만든다(포커스 전환·Drop·
+/// R6b — 보류 꼬리 슬롯을 폐기하고 `TAIL_LIVE` 도 false 로 만든다(포커스 전환·Drop·
 /// terminate 가드·no-context). 반환: 폐기된 꼬리가 있었으면 true. PENDING 카운터는
 /// 건드리지 않는다(머리 echo 추적과 분리 — 포커스 전환 PENDING 리셋은 함께 호출되는
-/// discard_pending_insert 가 수행).
+/// `discard_pending_insert` 가 수행).
 pub fn discard_pending_tail() -> bool {
     let had = PENDING_TAIL.lock().unwrap().take().is_some();
     TAIL_LIVE.store(false, Ordering::SeqCst);
     had
 }
 
-/// R6b — 라이브 꼬리 조합이 성립했음(start_composition 성공).
+/// R6b — 라이브 꼬리 조합이 성립했음(`start_composition` 성공).
 pub fn set_tail_live() {
     TAIL_LIVE.store(true, Ordering::SeqCst);
 }
 
-/// R6b — 사용자 키 관찰로 꼬리 adopt/종료 시 플래그 해제(M-3 — OnTestKeyDown 실제 키).
+/// R6b — 사용자 키 관찰로 꼬리 adopt/종료 시 플래그 해제(M-3 — `OnTestKeyDown` 실제 키).
 pub fn clear_tail_live() {
     TAIL_LIVE.store(false, Ordering::SeqCst);
 }
@@ -497,14 +577,14 @@ pub fn tail_live() -> bool {
     TAIL_LIVE.load(Ordering::SeqCst)
 }
 
-/// R6b — OnTestKeyDown 게이트: 머리 배치 echo 전량 복귀(PENDING<=0) + 보류 꼬리 존재.
-/// (echo 직후 호출이라 pending_active 의 stale 보정 불필요.)
+/// R6b — `OnTestKeyDown` 게이트: 머리 배치 echo 전량 복귀(PENDING<=0) + 보류 꼬리 존재.
+/// (echo 직후 호출이라 `pending_active` 의 stale 보정 불필요.)
 pub fn tail_gate_ready() -> bool {
     PENDING.load(Ordering::SeqCst) <= 0 && has_pending_tail()
 }
 
 /// R6b — 머리 echo 가 아직 복귀 중인가(PENDING>0, stale 보정 포함)의 pub 래퍼.
-/// deletes_still_pending 으로 대체됨(head_residual 임계치 미반영이라 conhost/Blink 머리
+/// `deletes_still_pending` 으로 대체됨(`head_residual` 임계치 미반영이라 conhost/Blink 머리
 /// no-echo 케이스에서 영영 참) — 롤백 보험으로 잔존.
 #[allow(dead_code)]
 pub fn pending_echo_active() -> bool {
@@ -520,13 +600,13 @@ pub fn set_head_residual(units: i32) {
 /// R6b — BS 삭제 echo 가 아직 복귀 중인가(라이브 불가) 판정. PENDING 이 머리 residual 보다
 /// 크면 아직 삭제 BS 가 큐/비행 중이라는 뜻 → degrade. 머리 residual 만 남았으면
 /// (PENDING<=residual, conhost/Blink 는 머리 no-echo 로 여기서 정체) 삭제 완료로 보고
-/// 라이브 조합을 시도한다. pending_active() 의 stale 폴백을 그대로 이용해, 합성 배치가
+/// 라이브 조합을 시도한다. `pending_active()` 의 stale 폴백을 그대로 이용해, 합성 배치가
 /// 없으면 거짓 → 정식 TSF 앱(PENDING=0)은 미진입.
 pub fn deletes_still_pending() -> bool {
     pending_active() && PENDING.load(Ordering::SeqCst) > SYNTH_HEAD_RESIDUAL.load(Ordering::SeqCst)
 }
 
-/// R6b — 라이브 성립 로그용 (PENDING, SYNTH_HEAD_RESIDUAL) 스냅샷. device-QA 에서
+/// R6b — 라이브 성립 로그용 (PENDING, `SYNTH_HEAD_RESIDUAL`) 스냅샷. device-QA 에서
 /// conhost/Blink(pending==residual>0)와 wezterm(pending<=0) 경로를 로그만으로 구분한다.
 pub fn synth_echo_state() -> (i32, i32) {
     (
@@ -536,10 +616,10 @@ pub fn synth_echo_state() -> (i32, i32) {
 }
 
 /// R6b — 라이브 꼬리 조합 성립 시 호출 — 합성 echo 회계를 정리한다. 머리 UNICODE 는
-/// conhost/Blink 에서 keydown echo 가 없어 PENDING 이 residual 만큼 STALE_MS 까지 잔존하는데,
-/// 그 창의 사용자 실제 BS 오분류(observe_key_down Case B)와 뒤늦은 stray echo 를 막기 위해
+/// conhost/Blink 에서 keydown echo 가 없어 PENDING 이 residual 만큼 `STALE_MS` 까지 잔존하는데,
+/// 그 창의 사용자 실제 BS 오분류(`observe_key_down` Case B)와 뒤늦은 stray echo 를 막기 위해
 /// 카운터를 즉시 0 으로 닫는다. conhost/Blink 전용 경로라 안전하다(wezterm 은 머리 echo 로
-/// PENDING 이 0 에 도달해 WM_UNIM_TAIL 로 처리되므로 라이브 분기의 이 clear 에 도달하되
+/// PENDING 이 0 에 도달해 `WM_UNIM_TAIL` 로 처리되므로 라이브 분기의 이 clear 에 도달하되
 /// PENDING 은 이미 0 이라 무해).
 pub fn clear_synth_echo() {
     PENDING.store(0, Ordering::SeqCst);
@@ -569,12 +649,12 @@ pub fn clear_synth_echo() {
 static SINK_TEST_KD: AtomicU32 = AtomicU32::new(0);
 static SINK_USER_KD: AtomicU32 = AtomicU32::new(0);
 
-/// OnTestKeyDown 진입 시(합성/사용자 무관) 호출 — 이 앱이 OnTestKeyDown 을 발화함을 기록.
+/// `OnTestKeyDown` 진입 시(합성/사용자 무관) 호출 — 이 앱이 `OnTestKeyDown` 을 발화함을 기록.
 pub fn note_test_key_down() {
     SINK_TEST_KD.fetch_add(1, Ordering::SeqCst);
 }
 
-/// OnKeyDown 에서 **실제 사용자 키**(observe_key_down 통과)일 때만 호출.
+/// `OnKeyDown` 에서 **실제 사용자 키**(`observe_key_down` 통과)일 때만 호출.
 pub fn note_user_key_down() {
     SINK_USER_KD.fetch_add(1, Ordering::SeqCst);
 }
@@ -585,13 +665,13 @@ pub fn reset_sink_counters() {
     SINK_USER_KD.store(0, Ordering::SeqCst);
 }
 
-/// OnTestKeyDown 미발화(test==0) + 사용자 키다운 2회 이상(kd>=2) → committed 삭제를
+/// `OnTestKeyDown` 미발화(test==0) + 사용자 키다운 2회 이상(kd>=2) → committed 삭제를
 /// synth 로 강제 라우팅해야 하는 앱(wmux/Blink 터미널). 로그용 (test, kd) 도 반환.
 pub fn sink_asymmetric() -> bool {
     SINK_TEST_KD.load(Ordering::SeqCst) == 0 && SINK_USER_KD.load(Ordering::SeqCst) >= 2
 }
 
-/// 로그용 (test_kd, user_kd) 스냅샷.
+/// 로그용 (`test_kd`, `user_kd`) 스냅샷.
 pub fn sink_counters() -> (u32, u32) {
     (
         SINK_TEST_KD.load(Ordering::SeqCst),
@@ -600,9 +680,9 @@ pub fn sink_counters() -> (u32, u32) {
 }
 
 /// R6b degrade 전용 — 꼬리를 UNICODE 단일배치로 입력큐에 적재하되 PENDING 을 **덮어쓰지
-/// 않고 누적(fetch_add)** 한다(M-1). 머리 echo 미복귀(PENDING>0) 중 호출돼도 잔여 머리
+/// 않고 누적(`fetch_add`)** 한다(M-1). 머리 echo 미복귀(PENDING>0) 중 호출돼도 잔여 머리
 /// echo 수를 잃지 않아 echo 오분류가 없다. 입력큐 FIFO 로 꼬리는 머리 뒤에 적재돼
-/// 위치도 정확하다. SendInput 은 반드시 edit session(COM lock) 밖에서 호출(호출부 보장).
+/// 위치도 정확하다. `SendInput` 은 반드시 edit session(COM lock) 밖에서 호출(호출부 보장).
 pub fn append_tail_batch(text: &str) {
     let mut inputs: Vec<INPUT> = Vec::new();
     for cu in text.encode_utf16() {
@@ -612,8 +692,8 @@ pub fn append_tail_batch(text: &str) {
     if inputs.is_empty() {
         return;
     }
-    let sent = unsafe { SendInput(&inputs, std::mem::size_of::<INPUT>() as i32) };
-    PENDING.fetch_add((sent as usize).div_ceil(2) as i32, Ordering::SeqCst);
+    let sent = unsafe { SendInput(&inputs, unim_num::size_i32::<INPUT>()) };
+    PENDING.fetch_add(i32::try_from((sent as usize).div_ceil(2)).unwrap_or(i32::MAX), Ordering::SeqCst);
     *SEND_INSTANT.lock().unwrap() = Some(Instant::now());
     crate::register::dbg_log_ev!(
         &format!(
@@ -631,6 +711,15 @@ pub fn append_tail_batch(text: &str) {
 #[cfg(test)]
 mod pending_del_tests {
     use super::*;
+
+    #[test]
+    fn deferred_batch_waits_for_ctrl_release() {
+        assert_eq!(deferred_step(true, false, 50), DeferredStep::Wait);
+        assert_eq!(deferred_step(false, false, 50), DeferredStep::Send);
+        // 클릭하면 캐럿이 옮겨지므로 Ctrl 을 뗐어도 보내지 않는다.
+        assert_eq!(deferred_step(false, true, 50), DeferredStep::Drop);
+        assert_eq!(deferred_step(true, false, DEFERRED_MAX_MS + 1), DeferredStep::Drop);
+    }
 
     #[test]
     fn backspace_after_synth_deletes_is_user_key() {

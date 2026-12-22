@@ -12,7 +12,7 @@
 - **자판 유형**: 세벌식(3벌식), 4행 배열
 - **특징**: cho(초성)/jung(중성)/jong(종성) 영역 고정, **선택적** 양방향 자모 결합, **선택적** 동시 입력(모아치기) 시간
 - **빌트인 프로파일 이름**: `ko_3bul_anmatae`
-- **모아치기 옵션 저장 위치**: 사용자 config (`~/.config/unim/config.yaml`의 `korean.bidirectional_combine` / `korean.chord_window_ms`). 키맵 JSON에는 `supports_moachigi: true` 표시만 들어 있다.
+- **모아치기 옵션 저장 위치**: 사용자 config (`~/.config/unim/config.json`의 `korean.bidirectional_combine` / `korean.chord_window_ms`). 키맵 JSON에는 `supports_moachigi: true` 표시만 들어 있다.
 
 > **옛한글(고어) 미지원**: 안마태 원본 자판의 옛한글 자모 위치(W·T·G·J·B·N upper)는 한글 조판 기호로 대체된다. 옛한글 입력은 v0.3.0에서 지원하지 않으며, 향후 별도 검토 예정이다.
 
@@ -173,7 +173,7 @@
 
 GTK 설정 다이얼로그 > 자판 선택 > 자판을 "안마태 자판 (2003)"으로 선택하면 **모아치기** 그룹이 자동으로 나타난다. 이 그룹은 `supports_moachigi=true`인 자판에서만 표시된다.
 
-> **두 옵션 모두 디폴트는 OFF다 (opt-in)**. 사용자가 GTK 설정에서 명시적으로 켜야 동작하며, 켠 값은 키맵이 아니라 사용자 config (`~/.config/unim/config.yaml`)에 저장된다. 자판을 다른 안마태 호환 자판으로 바꿔도 같은 사용자 설정이 그대로 적용된다. 키맵 JSON 자체에는 옵션 값이 들어 있지 않다.
+> **두 옵션 모두 디폴트는 OFF다 (opt-in)**. 사용자가 GTK 설정에서 명시적으로 켜야 동작하며, 켠 값은 키맵이 아니라 사용자 config (`~/.config/unim/config.json`)에 저장된다. 자판을 다른 안마태 호환 자판으로 바꿔도 같은 사용자 설정이 그대로 적용된다. 키맵 JSON 자체에는 옵션 값이 들어 있지 않다.
 
 ### 옵션 1 — 양방향 자모 결합 (Bidirectional Combine)
 

@@ -1,11 +1,10 @@
 [package]
 name = "unim-asr"
 version.workspace = true
-# 기본(카탈로그·id 형)은 코어·TSF 가 함께 쓰므로 워크스페이스 MSRV 그대로(Cargo.lock 기준. 새로 잠그면
-# serde_yaml 의 indexmap 등 전이 의존성이 더 높은 Rust 를 요구할 수 있다). transcribe-cpp 기능은 엔진 크레이트가
-# 1.82, sherpa 기능은 1.88 을 요구한다.
+# 엔진 기능을 켜도 워크스페이스 MSRV 그대로다(Cargo.lock 기준. 새로 잠그면 전이 의존성이 더 높은
+# Rust 를 요구할 수 있다).
 rust-version.workspace = true
-edition = "2021"
+edition = "2024"
 description = "UNIM speech recognition: model catalog, engine registry, VAD, post-processing, model download"
 license.workspace = true
 repository.workspace = true
@@ -14,7 +13,7 @@ authors.workspace = true
 # 음성 인식 공용 크레이트. UNIM 설정·D-Bus·IME 에 기대지 않는다 — unim-voice(IME 상주 서비스)와 다른 앱이
 # 같은 엔진·카탈로그를 쓴다. 모델 폴더 위치 규칙은 부르는 쪽이 정해 넘긴다(UNIM 규칙은 코어 voice_models).
 [features]
-# 기본: 엔진 id·모델 id 형과 카탈로그(std + serde·serde_yaml). 코어 unim 이 다시 내보낸다.
+# 기본: 엔진 id·모델 id 형과 카탈로그(std + serde·serde_json). 코어 unim 이 다시 내보낸다.
 # 시험: 기본 기능만으로는 카탈로그 시험만 돈다. 전부는 `cargo test -p unim-asr --features engine,download,clap`
 # (CI 의 `cargo test --workspace` 는 unim-voice 와 기능이 합쳐져 전부 돈다).
 default = []
@@ -34,7 +33,6 @@ dynamic-backends = ["transcribe-cpp", "unim-voice-engine-transcribe-cpp/dynamic-
 # sherpa-onnx 엔진(ONNX Runtime 정적 링크, CPU). 빌드 때 sherpa-onnx-sys 가 k2-fsa GitHub 릴리스에서
 # 정적 라이브러리 묶음을 체크섬 없이 받는다. 배포 빌드(make build-voice, Windows 음성 CI)는
 # scripts/fetch-sherpa-onnx.sh 로 받아 sha256 을 대조한 폴더를 SHERPA_ONNX_LIB_DIR 로 넘긴다.
-# 이 기능을 켜면 Rust 1.88 이상이 필요하다(의존성 zip 9 의 MSRV).
 sherpa = ["engine", "dep:unim-voice-engine-sherpa-onnx"]
 # 명령줄 값 파싱: engine::BackendChoice 에 clap::ValueEnum 을 붙인다(unim-voice 의 --backend).
 clap = ["engine", "dep:clap"]
@@ -44,14 +42,15 @@ capture = []
 download = ["dep:ureq", "dep:rustls", "dep:rustls-native-certs", "dep:webpki-roots", "dep:sha2", "dep:rustix"]
 
 [dependencies]
-serde = { version = "1.0", features = ["derive"] }
-# 설정 값 읽기(VoiceEngine·VoiceModel 의 Deserialize 가 serde_yaml::Value 로 받아 알 수 없는 값을 auto 로 읽는다).
-serde_yaml = "0.9"
+unim-num.workspace = true
+serde = { workspace = true, features = ["derive"] }
+# 설정 값 읽기(VoiceEngine·VoiceModel 의 Deserialize 가 serde_json::Value 로 받아 알 수 없는 값을 auto 로 읽는다).
+serde_json.workspace = true
 unim-voice-api = { path = "../unim-voice-api", optional = true }
 unim-voice-engine-transcribe-cpp = { path = "../unim-voice-engines/transcribe-cpp", optional = true }
 unim-voice-engine-sherpa-onnx = { path = "../unim-voice-engines/sherpa-onnx", optional = true }
 hound = { version = "3", optional = true }
-clap = { version = "4.5.1", features = ["derive"], optional = true }
+clap = { workspace = true, features = ["derive"], optional = true }
 # ureq 3 은 MSRV 1.85(unim-voice 1.82)이고 rustls 기본 공급자가 aws-lc-rs(Windows CI 에 NASM 없음)라
 # MSRV 1.71·ring 공급자인 ureq 2 를 쓴다. gzip 은 끈다 — 모델 파일은 압축 전송이 아니고 Range 와도 섞이지 않게.
 ureq = { version = "2.12", default-features = false, features = ["tls"], optional = true }
@@ -65,3 +64,6 @@ sha2 = { version = "0.10", optional = true }
 [target.'cfg(unix)'.dependencies]
 # 받는 중 파일 잠금(flock)·남은 공간(statvfs). Windows 는 share_mode(0) 이라 필요 없다.
 rustix = { version = "0.38", default-features = false, features = ["std", "fs"], optional = true }
+
+[lints]
+workspace = true

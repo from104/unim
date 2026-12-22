@@ -162,7 +162,7 @@ GUI 경로: `설정 → 시간 및 언어 → 한국어 → 키보드 → 키보
 
 ## 4c. AutoTypeFix (Phase 4 — 자동 한영 오타 교정)
 
-설정에서 AutoTypeFix `enabled`/`forward`/`reverse` 가 켜져 있어야 한다(5절 설정 또는 config.yaml).
+설정에서 AutoTypeFix `enabled`/`forward`/`reverse` 가 켜져 있어야 한다(5절 설정 또는 config.json).
 
 | # | 동작 | 입력 | 기대 결과 | 결과 |
 |---|------|------|-----------|------|
@@ -197,7 +197,7 @@ GUI 경로: `설정 → 시간 및 언어 → 한국어 → 키보드 → 키보
 ## 5. 랭귀지바 / 설정 다이얼로그 / config reload (TSF 네이티브)
 
 별도 트레이 앱(unim-windows)은 제거됐다. 모든 UI 는 `unim_tsf.dll` 내부 네이티브 Win32.
-설정 저장소는 `%APPDATA%\unim\config.yaml`. UNIM TIP 가 활성(입력 가능)인 상태에서 검증.
+설정 저장소는 `%APPDATA%\unim\config.json`. UNIM TIP 가 활성(입력 가능)인 상태에서 검증.
 
 > 언어바에 UNIM 이 아예 노출되지 않는 경우(설치/갱신 직후 D-2)는 5.1 이전에
 > **[D2-tray-after-install-checklist.md](D2-tray-after-install-checklist.md)** 의
@@ -216,9 +216,9 @@ GUI 경로: `설정 → 시간 및 언어 → 한국어 → 키보드 → 키보
 | 5.6a3 | 키·전환 페이지 | 전환/한자키·트리거키 EDIT, 앱별 강제 모드 규칙 추가 | ☐ |
 | 5.6a4 | 접근성 페이지 | 접근성 프리셋, 한/영 전환 소리 알림·조합키 자동반복 억제 스위치 | ☐ |
 | 5.6b | 오타 교정 페이지 | AutoTypeFix 체크박스 7 + 슬라이더 6 | ☐ |
-| 5.6c | 억제 단어 페이지 | 블랙리스트 ListBox + 삭제/비활성화/확정 → typefix-blacklist.yaml 즉시 저장 | ☐ |
-| 5.6d | 자동 교정 사전 페이지 | 단어/메모 추가·수정·삭제 → typefix-userdict.yaml 즉시 저장 | ☐ |
-| 5.7 | 설정 저장 | 확인/적용 시 config.yaml 갱신, 취소 시 미저장(블랙/사전은 즉시 저장) | ☐ |
+| 5.6c | 억제 단어 페이지 | 블랙리스트 ListBox + 삭제/비활성화/확정 → typefix-blacklist.json 즉시 저장 | ☐ |
+| 5.6d | 자동 교정 사전 페이지 | 단어/메모 추가·수정·삭제 → typefix-userdict.json 즉시 저장 | ☐ |
+| 5.7 | 설정 저장 | 확인/적용 시 config.json 갱신, 취소 시 미저장(블랙/사전은 즉시 저장) | ☐ |
 | 5.8 | "기본 입력기로 설정" 버튼/메뉴 | UNIM 이 한국어 기본 프로필로 지정(`SetDefaultLanguageProfile`) | ☐ |
 | 5.9 | config reload | 설정 다이얼로그에서 변경·저장 후 타깃 앱 포커스 이동 시 TSF 가 새 설정 반영(OnSetFocus mtime) | ☐ |
 

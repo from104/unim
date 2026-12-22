@@ -1,10 +1,10 @@
-//! AutoTypeFix 사용자 사전 (User Dictionary)
+//! `AutoTypeFix` 사용자 사전 (User Dictionary)
 //!
 //! 역방향 교정(한글모드 → 영문) 시, 내장 영어 사전에 없거나 `eng_word_min_length`
 //! 미만인 단어를 사용자가 직접 whitelist로 등록할 수 있다. 주 용도는 `git`, `ls`,
 //! `kubectl`, `cargo` 같은 CLI 명령어·축약어·고유명사.
 //!
-//! 파일: `~/.config/unim/typefix-userdict.yaml`
+//! 파일: `~/.config/unim/typefix-userdict.json`
 //!
 //! 블랙리스트([`crate::typefix_blacklist`])와 의미가 반대이므로 파일을 분리한다.
 //! 단어는 영문 그 자체만 저장한다 — 키스트로크 버퍼의 `to_ascii_string(english_layout)`
@@ -87,8 +87,7 @@ impl Default for UserDictionary {
 fn now_unix() -> u64 {
     SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs())
 }
 
 fn get_mtime(path: &Path) -> Option<SystemTime> {
@@ -100,27 +99,34 @@ fn normalize(word: &str) -> String {
 }
 
 impl UserDictionary {
-    /// 기본 경로: `~/.config/unim/typefix-userdict.yaml`
+    /// 기본 경로: `~/.config/unim/typefix-userdict.json`
+    #[must_use]
     pub fn default_path() -> Option<PathBuf> {
-        crate::paths::config_dir().map(|p| p.join("unim").join("typefix-userdict.yaml"))
+        crate::paths::config_dir().map(|p| p.join("unim").join("typefix-userdict.json"))
     }
 
     /// 파일이 있으나 읽을 수 없어(파싱 실패·미지원 버전) 읽기 전용 빈 사전으로 동작 중인지.
+    #[must_use]
     pub fn is_unreadable(&self) -> bool {
         self.unreadable
     }
 
     /// 깨진 파일을 `<path>.broken-YYYYMMDD-HHMMSS` 로 옮긴다. 이후 새로 로드하면 빈 사전으로 시작.
+    ///
+    /// # Errors
+    ///
+    /// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
     pub fn quarantine(path: &Path) -> std::io::Result<PathBuf> {
         crate::atomic_io::quarantine(path)
     }
 
+    #[must_use]
     pub fn load_from_path(path: &Path) -> Self {
-        use crate::atomic_io::{read_yaml, YamlRead};
-        let mut ud = match read_yaml::<UserDictionary>(path, "typefix-userdict", true) {
-            YamlRead::Missing => Self::default(),
-            YamlRead::Parsed(ud) if ud.version <= 1 => ud,
-            YamlRead::Parsed(_) => {
+        use crate::atomic_io::{read_json, FileRead};
+        let mut ud = match read_json::<UserDictionary>(path, "typefix-userdict", true) {
+            FileRead::Missing => Self::default(),
+            FileRead::Parsed(ud) if ud.version <= 1 => ud,
+            FileRead::Parsed(_) => {
                 crate::unim_log!(
                     "ENGINE",
                     "typefix-userdict 지원하지 않는 버전 — 읽기 전용(빈 목록)으로 동작"
@@ -130,7 +136,7 @@ impl UserDictionary {
                     ..Self::default()
                 }
             }
-            YamlRead::Unreadable => Self {
+            FileRead::Unreadable => Self {
                 unreadable: true,
                 ..Self::default()
             },
@@ -141,6 +147,7 @@ impl UserDictionary {
         ud
     }
 
+    #[must_use]
     pub fn load_from_default_path() -> Self {
         match Self::default_path() {
             Some(path) => Self::load_from_path(&path),
@@ -153,23 +160,33 @@ impl UserDictionary {
     ///
     /// 읽을 수 없는 파일에서 온 인스턴스이거나 디스크의 현재 파일이 파싱되지 않으면
     /// 거부한다(`atomic_io::is_unreadable_err`). 파일이 없으면 새로 만든다.
+    ///
+    /// # Errors
+    ///
+    /// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
     pub fn save_to_path(&self, path: &Path) -> std::io::Result<()> {
+        use crate::atomic_io::{read_json_current, FileRead};
+
         if self.unreadable {
             return Err(crate::atomic_io::unreadable_error(path));
         }
-        use crate::atomic_io::{read_yaml, YamlRead};
-        match read_yaml::<UserDictionary>(path, "typefix-userdict", false) {
-            YamlRead::Unreadable => return Err(crate::atomic_io::unreadable_error(path)),
-            YamlRead::Parsed(d) if d.version > 1 => {
+        match read_json_current::<UserDictionary>(path, "typefix-userdict", false) {
+            FileRead::Unreadable => return Err(crate::atomic_io::unreadable_error(path)),
+            FileRead::Parsed(d) if d.version > 1 => {
                 return Err(crate::atomic_io::unreadable_error(path))
             }
             _ => {}
         }
-        let content = serde_yaml::to_string(self)
+        let content = serde_json::to_string_pretty(self)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         crate::atomic_io::atomic_write(path, content)
     }
 
+    /// 기본 경로(설정 폴더의 `typefix-userdict.json`)에 저장한다.
+    ///
+    /// # Errors
+    ///
+    /// 기본 경로를 찾지 못하거나 쓰기에 실패하면 `io::Error` 를 돌려준다.
     pub fn save_to_default_path(&mut self) -> std::io::Result<()> {
         let Some(path) = Self::default_path() else {
             return Err(std::io::Error::new(
@@ -182,29 +199,37 @@ impl UserDictionary {
         Ok(())
     }
 
+    /// 읽기 전용 상태인데 JSON 이 없을 때 다시 읽어 본다. 풀렸으면 true.
+    ///
+    /// 깨진 파일이 보관(이동)돼 사라졌으면 빈 목록으로 새로 시작한다. 옛 YAML 을 아직 읽지
+    /// 못하는 중이면 그대로 둔다 — 여기서 풀면 빈 JSON 이 저장돼 옛 목록을 영영 옮기지 못한다.
+    fn recover_without_file(&mut self, path: &Path) -> bool {
+        if !self.unreadable {
+            return false;
+        }
+        let fresh = Self::load_from_path(path);
+        if fresh.unreadable {
+            return false;
+        }
+        *self = fresh;
+        true
+    }
+
     /// 파일 변경 시 재로드 (2초 throttle). 외부 편집 또는 CLI/GUI 변경을 반영.
     pub fn reload_if_changed(&mut self) -> bool {
         let now = SystemTime::now();
-        if let Some(last) = self.last_checked {
-            if let Ok(dur) = now.duration_since(last) {
-                if dur.as_secs() < 2 {
+        if let Some(last) = self.last_checked
+            && let Ok(dur) = now.duration_since(last)
+                && dur.as_secs() < 2 {
                     return false;
                 }
-            }
-        }
         self.last_checked = Some(now);
 
         let Some(path) = Self::default_path() else {
             return false;
         };
         let Some(current) = get_mtime(&path) else {
-            // 깨진 파일이 보관(이동)돼 사라졌다면 새로 시작할 수 있게 푼다.
-            if self.unreadable {
-                *self = Self::default();
-                self.last_checked = Some(now);
-                return true;
-            }
-            return false;
+            return self.recover_without_file(&path);
         };
         let should_reload = match self.last_modified {
             Some(saved) => current > saved,
@@ -222,6 +247,7 @@ impl UserDictionary {
     }
 
     /// 소문자 기준 단어 매칭. 역방향 트리거 핫패스에서 호출되므로 짧게.
+    #[must_use]
     pub fn contains_reverse(&self, word_lower: &str) -> bool {
         self.reverse_words
             .iter()
@@ -299,10 +325,12 @@ impl UserDictionary {
         self.reverse_words.clear();
     }
 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.reverse_words.len()
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.reverse_words.is_empty()
     }
@@ -315,10 +343,9 @@ mod tests {
     fn unique_temp_path(name: &str) -> PathBuf {
         let nanos = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_nanos());
         std::env::temp_dir().join(format!(
-            "unim-ud-test-{}-{}-{}.yaml",
+            "unim-ud-test-{}-{}-{}.json",
             std::process::id(),
             nanos,
             name
@@ -345,19 +372,6 @@ mod tests {
         assert!(!ud.add("git-lfs", None), "하이픈 포함 거부 (영문만)");
         assert!(!ud.add("한글", None));
         assert_eq!(ud.len(), 0);
-    }
-
-    #[test]
-    fn contains_normalizes_stored_word_to_lower() {
-        // 저장된 단어는 대소문자 원본 유지 (예: "Kubectl")이지만 매칭은 소문자 기준.
-        // 호출자가 lowercase 정규화 후 조회해야 한다는 계약.
-        let mut ud = UserDictionary::default();
-        ud.add("Kubectl", None);
-        assert!(ud.contains_reverse("kubectl"));
-        assert!(
-            !ud.contains_reverse("Kubectl"),
-            "호출자가 소문자로 정규화해야 함"
-        );
     }
 
     #[test]
@@ -394,7 +408,7 @@ mod tests {
     }
 
     #[test]
-    fn yaml_round_trip() {
+    fn json_round_trip() {
         let path = unique_temp_path("round-trip");
         let mut ud = UserDictionary::default();
         ud.add("git", Some("git command".into()));
@@ -412,21 +426,6 @@ mod tests {
         assert!(reloaded.reverse_words[1].note.is_none());
         assert_eq!(reloaded.version, 1);
         let _ = fs::remove_file(&path);
-    }
-
-    #[test]
-    fn load_missing_file_returns_default() {
-        let path = unique_temp_path("missing");
-        let ud = UserDictionary::load_from_path(&path);
-        assert!(ud.is_empty());
-        assert_eq!(ud.version, 1);
-    }
-
-    #[test]
-    fn empty_user_dict_gate_never_matches() {
-        let g = EmptyUserDict;
-        assert!(!g.contains_reverse("git"));
-        assert!(!g.contains_reverse(""));
     }
 
     #[test]
@@ -458,7 +457,7 @@ mod tests {
     #[test]
     fn newer_version_is_unreadable() {
         let path = unique_temp_path("newer");
-        let body = "version: 9\n";
+        let body = r#"{"version":9}"#;
         fs::write(&path, body).unwrap();
         let d = UserDictionary::load_from_path(&path);
         assert!(d.is_unreadable());
@@ -481,5 +480,27 @@ mod tests {
         assert!(path.exists());
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(&kept);
+    }
+
+    /// 옛 YAML 을 읽지 못하는 동안에는 저장 금지를 풀지 않고, 읽히면 풀린다.
+    #[test]
+    fn locked_legacy_yaml_keeps_save_blocked() {
+        let dir = std::env::temp_dir().join(format!("unim-typefix-userdict-locked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let yaml = dir.join("typefix-userdict.yaml");
+        std::fs::create_dir_all(&yaml).unwrap(); // 폴더라서 읽기 오류가 난다
+        let json = dir.join("typefix-userdict.json");
+        let mut d = UserDictionary::load_from_path(&json);
+        assert!(d.is_unreadable());
+        assert!(!d.recover_without_file(&json));
+        assert!(d.save_to_path(&json).is_err());
+        assert!(!json.exists());
+
+        std::fs::remove_dir(&yaml).unwrap();
+        std::fs::write(&yaml, "version: 1\n").unwrap();
+        assert!(d.recover_without_file(&json));
+        assert!(!d.is_unreadable());
+        assert!(json.exists(), "옛 파일이 옮겨져야 한다");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

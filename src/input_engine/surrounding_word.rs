@@ -1,4 +1,4 @@
-//! 한자 단어 대상③ — 커서 주변 단어 (HANJA_WORD_SPEC v1.6 §2.4b·§2.8).
+//! 한자 단어 대상③ — 커서 주변 단어 (`HANJA_WORD_SPEC` v1.6 §2.4b·§2.8).
 //!
 //! 프런트가 보고한 surrounding(커서 앞뒤 문서)에서 커서가 걸친 한글 구간의 사전 일치
 //! 후보를 만들고, 한자키 재타로 순환한다. 문서를 건드리는 사건(확정·통과 키·포인터)이
@@ -7,7 +7,7 @@
 
 use super::engine::InputEngine;
 use super::types::{
-    InputResult, SurroundingWordCarry, HANJA_MAX_KEY_CHARS, SURROUNDING_CAP_POINTER_HINTS,
+    InputResult, SelectionCarry, SurroundingWordCarry, HANJA_MAX_KEY_CHARS, SURROUNDING_CAP_POINTER_HINTS,
     SURROUNDING_CAP_REPLACE, SURROUNDING_CAP_SELECTION_RELIABLE, SURROUNDING_DEFER_WAIT_MS,
     SURROUNDING_HINT_FIELD_FOCUS, SURROUNDING_HINT_KEY, SURROUNDING_HINT_POINTER_PLAIN, SURROUNDING_HINT_POINTER_SELECT,
     SURROUNDING_HINT_PRIMARY_CHANGED, SURROUNDING_HINT_POINTER_APP, SURROUNDING_HINT_PRIMARY_EMPTY, SURROUNDING_HINT_SELECTION_UNKNOWN,
@@ -242,7 +242,7 @@ impl InputEngine {
     /// `POINTER_PLAIN`/`SELECT` 는 셸 화면 요소 클릭도 포함하므로 세지 않는다.
     /// unim-voice 의 `CommitExternalText` 는 키·포인터 사건이 아니라 이 경로를 일으키지 않는다.
     pub(super) fn note_voice_interrupt_hint(&mut self, kind: u32, keyval: u32, state: u32) {
-        if !self.voice_active || !self.voice_key_interrupt {
+        if !self.voice.active || !self.voice.key_interrupt {
             return;
         }
         let interrupt = match kind {
@@ -253,7 +253,7 @@ impl InputEngine {
             _ => false,
         };
         if interrupt {
-            self.pending_voice_interrupt = true;
+            self.pending_voice.interrupt = true;
         }
     }
 }
@@ -284,12 +284,13 @@ impl InputEngine {
 
     /// 클라이언트 능력 비트를 설정한다(`SURROUNDING_CAP_*`). 0(기본)이면 v1.5 와 같다.
     pub fn set_surrounding_word_caps(&mut self, caps: u32) {
-        self.surrounding_caps = caps;
+        self.surrounding_state.caps = caps;
     }
 
     /// 현재 능력 비트.
+    #[must_use]
     pub fn surrounding_word_caps(&self) -> u32 {
-        self.surrounding_caps
+        self.surrounding_state.caps
     }
 
     /// 프런트 종류 꼬리표를 설정한다(대상③ 판정 로그 `client=` 전용 — 동작 무관).
@@ -299,20 +300,21 @@ impl InputEngine {
     }
 
     /// 현재 프런트 종류 꼬리표.
+    #[must_use]
     pub fn client_tag(&self) -> &'static str {
         self.client_tag
     }
 
     fn set_sel_flag(&mut self, cause: SelFlagCause) {
-        self.selection_possible = true;
-        self.selection_flag_cause = cause;
-        self.sel_cause_bits |= cause.bit();
+        self.selection.possible = true;
+        self.selection.flag_cause = cause;
+        self.selection.cause_bits |= cause.bit();
     }
 
     pub(super) fn clear_sel_flag(&mut self) {
-        self.selection_possible = false;
-        self.selection_flag_cause = SelFlagCause::None;
-        self.sel_cause_bits = 0;
+        self.selection.possible = false;
+        self.selection.flag_cause = SelFlagCause::None;
+        self.selection.cause_bits = 0;
     }
 
     fn apply_sel_effect(&mut self, e: SelKeyEffect) {
@@ -333,7 +335,7 @@ impl InputEngine {
                     return; // 수정자 단독 키는 문서를 바꾸지 않는다
                 }
                 self.snippet_note_bypassed_key(keyval, state);
-                self.surrounding_stale = true;
+                self.surrounding_state.stale = true;
                 self.sw_cancel_defer("hint_key");
                 self.sw_note_key_event();
                 self.apply_sel_effect(effect);
@@ -345,14 +347,14 @@ impl InputEngine {
                 );
             }
             SURROUNDING_HINT_POINTER_PLAIN => {
-                self.surrounding_stale = true;
+                self.surrounding_state.stale = true;
                 self.clear_sel_flag();
                 // R10 — 다른 위치를 눌렀다: 보류한 한자키는 옛 위치 기준이라 조용히 취소한다.
                 self.sw_cancel_defer("pointer");
                 unim_log!("ENGINE", "SurroundingHint: kind={} (pointer_plain)", kind);
             }
             SURROUNDING_HINT_POINTER_SELECT => {
-                self.surrounding_stale = true;
+                self.surrounding_state.stale = true;
                 self.sw_cancel_defer("pointer");
                 self.sw_note_select_signal();
                 self.set_sel_flag(SelFlagCause::PointerSelect);
@@ -376,8 +378,8 @@ impl InputEngine {
                 // 원인이 PRIMARY 변화 단독일 때만 푼다 — 키·포인터 선택·포커스 표시가 섞였으면 그대로 둔다.
                 // 낡음·보류·select 신호 시각은 건드리지 않는다(한자키 직전에 오는 힌트, R6 veto 는 보수적으로 유지).
                 if self.sw_push()
-                    && self.selection_possible
-                    && self.sel_cause_bits == SelFlagCause::PrimaryChanged.bit()
+                    && self.selection.possible
+                    && self.selection.cause_bits == SelFlagCause::PrimaryChanged.bit()
                 {
                     self.clear_sel_flag();
                     unim_log!("ENGINE", "SurroundingHint: kind={} (primary_empty) → flag_cleared", kind);
@@ -386,7 +388,7 @@ impl InputEngine {
                         "ENGINE",
                         "SurroundingHint: kind={} (primary_empty) → kept cause_bits={:#x}",
                         kind,
-                        self.sel_cause_bits
+                        self.selection.cause_bits
                     );
                 }
             }
@@ -397,10 +399,10 @@ impl InputEngine {
                 }
                 // 눌린 곳이 글 영역인지 모른다 — 문서가 바뀔 수 있다는 낡음·보류 취소만 하고, 선택 가능 표시는
                 // 포커스 원인(FocusIn·FieldFocus)뿐일 때만 푼다. 선택의 생김·풀림은 PRIMARY(kind 4·7)에 맡긴다.
-                self.surrounding_stale = true;
+                self.surrounding_state.stale = true;
                 self.sw_cancel_defer("pointer");
                 let focus_bits = SelFlagCause::FocusIn.bit() | SelFlagCause::FieldFocus.bit();
-                if self.sel_cause_bits != 0 && self.sel_cause_bits & !focus_bits == 0 {
+                if self.selection.cause_bits != 0 && self.selection.cause_bits & !focus_bits == 0 {
                     self.clear_sel_flag();
                     unim_log!("ENGINE", "SurroundingHint: kind={} (pointer_app) → cleared", kind);
                 } else {
@@ -408,12 +410,12 @@ impl InputEngine {
                         "ENGINE",
                         "SurroundingHint: kind={} (pointer_app) → kept cause_bits={:#x}",
                         kind,
-                        self.sel_cause_bits
+                        self.selection.cause_bits
                     );
                 }
             }
             SURROUNDING_HINT_SELECTION_UNKNOWN => {
-                self.selection_unknown_once = true;
+                self.selection.unknown_once = true;
                 unim_log!("ENGINE", "SurroundingHint: kind={} (selection_unknown)", kind);
             }
             _ => {
@@ -422,22 +424,22 @@ impl InputEngine {
         }
     }
 
-    /// FocusIn — 이전 앱의 상태를 믿지 않는다(낡음·선택 가능 표시, 소진·불명 해제).
+    /// `FocusIn` — 이전 앱의 상태를 믿지 않는다(낡음·선택 가능 표시, 소진·불명 해제).
     pub fn surrounding_word_focus_in(&mut self) {
         self.sw_focus_mark(SelFlagCause::FocusIn, "focus_in");
     }
 
-    /// FocusIn(창)·FIELD_FOCUS(필드) 공통 표시. push 상태(기준점·후보·보류)도 함께 비운다 —
+    /// FocusIn(창)·`FIELD_FOCUS`(필드) 공통 표시. push 상태(기준점·후보·보류)도 함께 비운다 —
     /// 포커스 뒤 첫 보고(캐시 재송신 포함)는 기준점으로만 쓰이고 "커서 이동"으로 세지 않는다.
     fn sw_focus_mark(&mut self, cause: SelFlagCause, why: &'static str) {
-        self.surrounding_stale = true;
+        self.surrounding_state.stale = true;
         self.set_sel_flag(cause);
-        self.surrounding_word_exhausted = false;
-        self.selection_unknown_once = false;
-        self.sw_last_report = None;
-        self.sw_had_report = false;
-        self.sw_move_at = None;
-        self.sw_focus_at = Some(self.sw_now_ms);
+        self.surrounding_state.word_exhausted = false;
+        self.selection.unknown_once = false;
+        self.sw.last_report = None;
+        self.sw.had_report = false;
+        self.sw.move_at = None;
+        self.sw.focus_at = Some(self.sw.now_ms);
         self.sw_cancel_defer(why);
     }
 
@@ -448,24 +450,26 @@ impl InputEngine {
     /// 호스트의 단조 ms 를 설정한다. push 컨텍스트의 사건(보고·힌트·한자키)을 엔진에 넣기
     /// **직전에** 호출한다. 코어는 시계를 읽지 않는다(결정적). S 비트가 있는 컨텍스트는 쓰지 않는다.
     pub fn set_now_ms(&mut self, now_ms: u64) {
-        self.sw_now_ms = now_ms;
+        self.sw.now_ms = now_ms;
     }
 
     /// push 컨텍스트 = 선택을 신뢰할 수 없고(`S` 없음) 포인터 힌트를 받는다(`P`).
     pub(super) fn sw_push(&self) -> bool {
-        self.surrounding_caps & SURROUNDING_CAP_SELECTION_RELIABLE == 0
-            && self.surrounding_caps & SURROUNDING_CAP_POINTER_HINTS != 0
+        self.surrounding_state.caps & SURROUNDING_CAP_SELECTION_RELIABLE == 0
+            && self.surrounding_state.caps & SURROUNDING_CAP_POINTER_HINTS != 0
     }
 
     /// 판정을 미룬 한자키의 기한(ms). 없으면 `None`. 호스트는 이 시각이나 다음 surrounding
     /// 보고 도착 때 `resume_deferred_hanja` 를 부른다.
+    #[must_use]
     pub fn deferred_hanja_deadline(&self) -> Option<u64> {
-        self.sw_pending_defer
+        self.sw.pending_defer
     }
 
     /// 마지막 대상③ 판정 이유 코드(`ok`·`stale`·`defer`·…). 진단·적합성 시험용.
+    #[must_use]
     pub fn surrounding_word_last_reason(&self) -> &'static str {
-        self.sw_last_reason
+        self.sw.last_reason
     }
 
     /// 보류 중인 한자키를 조용히 취소한다(호스트가 엔진을 재생성하기 전 등). 보류가 없으면 무동작.
@@ -474,8 +478,8 @@ impl InputEngine {
     }
 
     pub(super) fn sw_cancel_defer(&mut self, why: &'static str) {
-        if self.sw_pending_defer.take().is_some() {
-            self.sw_last_reason = "defer_cancel";
+        if self.sw.pending_defer.take().is_some() {
+            self.sw.last_reason = "defer_cancel";
             unim_log!(
                 "ENGINE",
                 "대상③: reason=defer_cancel client={} why={}",
@@ -487,15 +491,15 @@ impl InputEngine {
 
     /// 키·KEY 힌트·커밋 — 마지막 보고 뒤 문서가 키로 바뀌었다(R5: 이동 후보를 무효화).
     pub(super) fn sw_note_key_event(&mut self) {
-        if let Some(r) = self.sw_last_report.as_mut() {
+        if let Some(r) = self.sw.last_report.as_mut() {
             r.keys_since = true;
         }
-        self.sw_move_at = None;
+        self.sw.move_at = None;
     }
 
     fn sw_note_select_signal(&mut self) {
         if self.sw_push() {
-            self.sw_last_select_ms = Some(self.sw_now_ms);
+            self.sw.last_select_ms = Some(self.sw.now_ms);
         }
     }
 
@@ -504,35 +508,34 @@ impl InputEngine {
         if !self.sw_push() {
             return;
         }
-        if let Some(prev) = self.sw_last_report {
-            if !prev.keys_since && prev.cursor != cursor {
+        if let Some(prev) = self.sw.last_report
+            && !prev.keys_since && prev.cursor != cursor {
                 // 포커스 직후 SETTLE 안의 이동은 앱이 스스로 옮긴 것(select-on-focus·선택 복원 등)일 수
                 // 있어 클릭 후보로 세지 않는다(기준점만 갱신) — 선택이 남은 채 한자로 풀리는 것을 막는다.
                 let near_focus = self
-                    .sw_focus_at
-                    .is_some_and(|f| self.sw_now_ms.saturating_sub(f) < super::types::SURROUNDING_SETTLE_MS);
+                    .sw.focus_at
+                    .is_some_and(|f| self.sw.now_ms.saturating_sub(f) < super::types::SURROUNDING_SETTLE_MS);
                 if !near_focus {
-                    self.sw_move_at = Some(self.sw_now_ms);
+                    self.sw.move_at = Some(self.sw.now_ms);
                 }
             }
-        }
-        self.sw_last_report = Some(SwReport { cursor, keys_since: false });
+        self.sw.last_report = Some(SwReport { cursor, keys_since: false });
     }
 
     /// 비밀번호 진입 등으로 push 상태 전체를 버린다.
     pub(super) fn sw_drop_push_state(&mut self) {
-        self.sw_last_report = None;
-        self.sw_had_report = false;
-        self.sw_move_at = None;
+        self.sw.last_report = None;
+        self.sw.had_report = false;
+        self.sw.move_at = None;
     }
 
     /// R6 — `now − at ≥ SETTLE` 이고 `[at−SETTLE, now]` 에 select 신호가 없는가.
     fn sw_settle_ok(&self, at: u64) -> bool {
-        let now = self.sw_now_ms;
+        let now = self.sw.now_ms;
         if now.saturating_sub(at) < super::types::SURROUNDING_SETTLE_MS {
             return false;
         }
-        match self.sw_last_select_ms {
+        match self.sw.last_select_ms {
             Some(sig) => sig.saturating_add(super::types::SURROUNDING_SETTLE_MS) < at,
             None => true,
         }
@@ -548,18 +551,18 @@ impl InputEngine {
     ///   기다린다. 단 **한자키 시점부터 총 대기가 `SURROUNDING_DEFER_TOTAL_MAX_MS`(SETTLE+WAIT=450ms)를
     ///   넘지 않게** 기한을 자른다. 기한이 이미 지났으면 곧장 재판정한다.
     pub fn poll_deferred_hanja(&mut self, now_ms: u64, trigger: DeferTrigger) -> Option<InputResult> {
-        let Some(deadline) = self.sw_pending_defer else {
+        let Some(deadline) = self.sw.pending_defer else {
             return Some(InputResult::not_consumed());
         };
         let now = match trigger {
             DeferTrigger::Deadline => now_ms.max(deadline),
             DeferTrigger::Report => now_ms,
         };
-        self.sw_now_ms = now;
-        if trigger == DeferTrigger::Report && now < deadline {
-            if let Some(next) = self.sw_peek_defer_deadline() {
+        self.sw.now_ms = now;
+        if trigger == DeferTrigger::Report && now < deadline
+            && let Some(next) = self.sw_peek_defer_deadline() {
                 let cap = self
-                    .sw_defer_start
+                    .sw.defer_start
                     .saturating_add(super::types::SURROUNDING_DEFER_TOTAL_MAX_MS);
                 let next = next.min(cap);
                 if next > now {
@@ -569,20 +572,19 @@ impl InputEngine {
                             "대상③: reason=defer_extend client={} wait_ms={} total_ms={}",
                             self.client_tag,
                             next - now,
-                            next.saturating_sub(self.sw_defer_start)
+                            next.saturating_sub(self.sw.defer_start)
                         );
                     }
-                    self.sw_pending_defer = Some(next);
+                    self.sw.pending_defer = Some(next);
                     return None;
                 }
             }
-        }
         Some(self.resume_deferred_hanja(now))
     }
 
     /// 지금 상태로 판정하면 Defer 가 날지 미리 본다(상태 불변). 앱 선택(대상②)·소진은 Defer 가 없다.
     fn sw_peek_defer_deadline(&self) -> Option<u64> {
-        if self.has_selection() || self.surrounding_word_exhausted {
+        if self.has_selection() || self.surrounding_state.word_exhausted {
             return None;
         }
         match self.surrounding_word_judge(true) {
@@ -597,14 +599,14 @@ impl InputEngine {
     /// 반환: 보류가 없으면 `not_consumed()`(무동작). 한자 팝업이 열리면 `hanja_candidates()`,
     /// 거절이면 지금의 이모지 폴백을 열고 `consumed()`.
     pub fn resume_deferred_hanja(&mut self, now_ms: u64) -> InputResult {
-        if self.sw_pending_defer.take().is_none() {
+        if self.sw.pending_defer.take().is_none() {
             return InputResult::not_consumed();
         }
-        self.sw_now_ms = now_ms;
-        self.sw_no_defer = true;
+        self.sw.now_ms = now_ms;
+        self.sw.no_defer = true;
         let r = self.start_hanja_conversion();
-        self.sw_no_defer = false;
-        if self.hanja_mode {
+        self.sw.no_defer = false;
+        if self.candidate_mode.hanja {
             return r;
         }
         self.start_emoji_popup();
@@ -612,71 +614,77 @@ impl InputEngine {
     }
 
     /// 엔진 재생성(Reset·FocusOut)을 건너 옮길 신선도·거부 상태.
+    #[must_use]
     pub fn surrounding_word_carry(&self) -> SurroundingWordCarry {
         SurroundingWordCarry {
-            caps: self.surrounding_caps,
+            caps: self.surrounding_state.caps,
             client_tag: self.client_tag,
-            stale: self.surrounding_stale,
-            selection_possible: self.selection_possible,
-            flag_cause: self.selection_flag_cause.as_u8(),
-            sel_cause_bits: self.sel_cause_bits,
-            had_report: self.sw_had_report,
-            exhausted: self.surrounding_word_exhausted,
-            move_at: self.sw_move_at,
-            last_select_ms: self.sw_last_select_ms,
-            focus_at: self.sw_focus_at,
-            now_ms: self.sw_now_ms,
+            stale: self.surrounding_state.stale,
+            selection: SelectionCarry {
+                possible: self.selection.possible,
+                flag_cause: self.selection.flag_cause.as_u8(),
+                cause_bits: self.selection.cause_bits,
+            },
+            had_report: self.sw.had_report,
+            exhausted: self.surrounding_state.word_exhausted,
+            move_at: self.sw.move_at,
+            last_select_ms: self.sw.last_select_ms,
+            focus_at: self.sw.focus_at,
+            now_ms: self.sw.now_ms,
         }
     }
 
     /// `surrounding_word_carry` 로 받아 둔 상태를 되돌린다.
     pub fn restore_surrounding_word_carry(&mut self, c: SurroundingWordCarry) {
-        self.surrounding_caps = c.caps;
+        self.surrounding_state.caps = c.caps;
         if !c.client_tag.is_empty() {
             self.client_tag = c.client_tag;
         }
-        self.surrounding_stale = c.stale;
-        self.selection_possible = c.selection_possible;
-        self.selection_flag_cause = SelFlagCause::from_u8(c.flag_cause);
-        self.sel_cause_bits = c.sel_cause_bits;
-        self.sw_had_report = c.had_report;
-        self.surrounding_word_exhausted = c.exhausted;
+        self.surrounding_state.stale = c.stale;
+        self.selection.possible = c.selection.possible;
+        self.selection.flag_cause = SelFlagCause::from_u8(c.selection.flag_cause);
+        self.selection.cause_bits = c.selection.cause_bits;
+        self.sw.had_report = c.had_report;
+        self.surrounding_state.word_exhausted = c.exhausted;
         // 기준점(`sw_last_report`)·보류(`sw_pending_defer`)는 이월하지 않는다 — Reset 은 둘 다 비운다.
-        self.sw_move_at = c.move_at;
-        self.sw_last_select_ms = c.last_select_ms;
+        self.sw.move_at = c.move_at;
+        self.sw.last_select_ms = c.last_select_ms;
         // 포커스 시각도 이월한다 — 안 그러면 FIELD_FOCUS 뒤 SETTLE 안에 엔진이 재생성될 때
         // 기준 보고 뒤 앱 자체 이동이 클릭 후보가 되고, 300ms 뒤 R6 가 포커스 플래그를 푼다.
-        self.sw_focus_at = c.focus_at;
-        self.sw_now_ms = c.now_ms;
+        self.sw.focus_at = c.focus_at;
+        self.sw.now_ms = c.now_ms;
     }
 
     /// 문서가 바뀌었음을 알린다(낡음만 — 거부 플래그는 그대로).
     pub fn mark_surrounding_stale(&mut self) {
-        self.surrounding_stale = true;
+        self.surrounding_state.stale = true;
         self.sw_note_key_event();
     }
 
     /// 확정이 앱 문서에 텍스트를 넣었음을 알린다(낡음 + 거부 플래그 해제 — 선택은 대체됨).
     pub fn note_surrounding_commit(&mut self) {
-        self.surrounding_stale = true;
+        self.surrounding_state.stale = true;
         self.sw_note_key_event();
         self.clear_sel_flag();
     }
 
     /// 마지막 surrounding 보고 뒤 낡았는가(진단·테스트용).
+    #[must_use]
     pub fn surrounding_stale(&self) -> bool {
-        self.surrounding_stale
+        self.surrounding_state.stale
     }
 
     /// 앱에 선택이 있을 수 있다고 표시돼 있는가(진단·테스트용).
+    #[must_use]
     pub fn selection_possible(&self) -> bool {
-        self.selection_possible
+        self.selection.possible
     }
 
     /// 현재 대상③ 팝업의 `(앞 a자, 뒤 b자)`. 대상③ 팝업이 아니면 `None`.
+    #[must_use]
     pub fn surrounding_word_span(&self) -> Option<(u32, u32)> {
-        (self.hanja_mode && self.hanja_source == super::types::HanjaSource::SurroundingWord)
-            .then_some((self.hanja_sw_before, self.hanja_sw_after))
+        (self.candidate_mode.hanja && self.hanja_source == super::types::HanjaSource::SurroundingWord)
+            .then_some((self.hanja_sw.before, self.hanja_sw.after))
     }
 
     // =========================================
@@ -690,7 +698,7 @@ impl InputEngine {
         &mut self,
         keycode: KeyCode,
         modifier: ModifierState,
-        r: &super::types::InputResult,
+        r: super::types::InputResult,
         before_len: usize,
         was_popup: bool,
     ) {
@@ -698,7 +706,7 @@ impl InputEngine {
             self.note_surrounding_commit();
         }
         if !r.consumed && !keycode.is_modifier() {
-            self.surrounding_stale = true;
+            self.surrounding_state.stale = true;
         }
         let is_hanja = self.hanja_keys.contains(&keycode);
         if (!was_popup || !r.consumed) && !is_hanja {
@@ -706,7 +714,7 @@ impl InputEngine {
             self.apply_sel_effect(effect);
         }
         if !is_hanja {
-            self.selection_unknown_once = false;
+            self.selection.unknown_once = false;
             if !keycode.is_modifier() {
                 self.sw_note_key_event();
             }
@@ -740,7 +748,7 @@ impl InputEngine {
         if self.content_purpose.should_block_hangul() {
             return reject("sensitive", 0);
         }
-        let caps = self.surrounding_caps;
+        let caps = self.surrounding_state.caps;
         if caps & SURROUNDING_CAP_REPLACE == 0
             || caps & (SURROUNDING_CAP_SELECTION_RELIABLE | SURROUNDING_CAP_POINTER_HINTS) == 0
         {
@@ -752,10 +760,10 @@ impl InputEngine {
         let cursor = self.surrounding_cursor as usize;
         let anchor = self.surrounding_anchor as usize;
         if n == 0 || cursor > n || anchor > n {
-            if push && allow_defer && self.sw_had_report {
+            if push && allow_defer && self.sw.had_report {
                 // S3 — 직전 보고가 비어 있지 않던 필드의 빈 문맥은 Reset·재생성 직후의 일시적 공백일 수 있어 새 보고를 기다린다.
                 return SwJudge::Defer {
-                    deadline_ms: self.sw_now_ms.saturating_add(SURROUNDING_DEFER_WAIT_MS),
+                    deadline_ms: self.sw.now_ms.saturating_add(SURROUNDING_DEFER_WAIT_MS),
                     reason: "nosur",
                 };
             }
@@ -764,33 +772,32 @@ impl InputEngine {
         if cursor != anchor {
             return reject("selection", 0);
         }
-        if self.surrounding_stale {
+        if self.surrounding_state.stale {
             if push && allow_defer {
                 // R7
                 return SwJudge::Defer {
-                    deadline_ms: self.sw_now_ms.saturating_add(SURROUNDING_DEFER_WAIT_MS),
+                    deadline_ms: self.sw.now_ms.saturating_add(SURROUNDING_DEFER_WAIT_MS),
                     reason: "stale",
                 };
             }
             return reject("stale", 0);
         }
         let mut settled = false;
-        let mut flag_on = caps & SURROUNDING_CAP_SELECTION_RELIABLE == 0 && self.selection_possible;
+        let mut flag_on = caps & SURROUNDING_CAP_SELECTION_RELIABLE == 0 && self.selection.possible;
         if push
             && flag_on
-            && !self.selection_unknown_once
+            && !self.selection.unknown_once
             && matches!(
-                self.selection_flag_cause,
+                self.selection.flag_cause,
                 SelFlagCause::FocusIn | SelFlagCause::FieldFocus
             )
-        {
-            if let Some(at) = self.sw_move_at {
+            && let Some(at) = self.sw.move_at {
                 if self.sw_settle_ok(at) {
                     // R6 — 포커스 원인 플래그만 푼다. 실제 선택 신호로 선 플래그는 원인이 달라 풀리지 않는다.
                     flag_on = false;
                     settled = true;
                 } else if allow_defer
-                    && self.sw_now_ms.saturating_sub(at) < super::types::SURROUNDING_SETTLE_MS
+                    && self.sw.now_ms.saturating_sub(at) < super::types::SURROUNDING_SETTLE_MS
                 {
                     // R8 — 안정될 때까지(`at + SETTLE`) 미룬다.
                     return SwJudge::Defer {
@@ -799,8 +806,7 @@ impl InputEngine {
                     };
                 }
             }
-        }
-        if self.selection_unknown_once || flag_on {
+        if self.selection.unknown_once || flag_on {
             return reject("selpossible", 0);
         }
         let c = cursor;
@@ -815,10 +821,21 @@ impl InputEngine {
         while e < n && chars[e].is_hangul_syllable() {
             e += 1;
         }
-        let run = (e - s) as u32;
+        let run = u32::try_from(e - s).unwrap_or(u32::MAX);
         if s == e {
             return SwJudge::Reject { reason: "norun", run: 0, settled };
         }
+        let cands = self.sw_candidates(&chars, s, e, c);
+        if cands.is_empty() {
+            return SwJudge::Reject { reason: "nomatch", run, settled };
+        }
+        SwJudge::Ok { cands, settled }
+    }
+
+    /// 한글 연속 구간 `s..e` 에서 커서 `c` 에 닿는 사전 낱말을 좋은 순서로 모은다.
+    ///
+    /// 길이 내림차순 → 등급(커서에서 끝:0, 커서에서 시작:1, 가로지름:2) → 시작 위치 오름차순.
+    fn sw_candidates(&self, chars: &[char], s: usize, e: usize, c: usize) -> Vec<SwCand> {
         // (길이, 등급, 시작, 후보)
         let mut found: Vec<(usize, u8, usize, SwCand)> = Vec::new();
         for i in s.max(c.saturating_sub(HANJA_MAX_KEY_CHARS))..=c {
@@ -840,14 +857,11 @@ impl InputEngine {
                     j - i,
                     grade,
                     i,
-                    SwCand { key, a: (c - i) as u32, b: (j - c) as u32 },
+                    SwCand { key, a: u32::try_from(c - i).unwrap_or(u32::MAX), b: u32::try_from(j - c).unwrap_or(u32::MAX) },
                 ));
             }
         }
-        if found.is_empty() {
-            return SwJudge::Reject { reason: "nomatch", run, settled };
-        }
         found.sort_by(|x, y| y.0.cmp(&x.0).then(x.1.cmp(&y.1)).then(x.2.cmp(&y.2)));
-        SwJudge::Ok { cands: found.into_iter().map(|t| t.3).collect(), settled }
+        found.into_iter().map(|t| t.3).collect()
     }
 }

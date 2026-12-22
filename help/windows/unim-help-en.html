@@ -191,7 +191,7 @@ li { margin: 0.35rem 0; }
 <body>
 <div class="wrap">
 <header class="topbar">
-  <span class="brand">UNIM Help <span class="ver">v0.5.1</span></span>
+  <span class="brand">UNIM Help <span class="ver">v0.5.2</span></span>
   <a class="langswitch" href="unim-help-ko.html">한국어</a>
 </header>
 
@@ -208,7 +208,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#user-guide--3-per-environment-setup">3. Per-environment setup</a></li>
 <li><a href="#user-guide--4-daily-use">4. Daily use</a></li>
 <li><a href="#user-guide--5-settings-gui-tour">5. Settings GUI Tour</a></li>
-<li><a href="#user-guide--511-keyboard-layout-tools-keymap-studio--typing-practice">5.11 Keyboard-layout tools (Keymap Studio / Typing Practice)</a></li>
+<li><a href="#user-guide--512-keyboard-layout-tools-keymap-studio--typing-practice">5.12 Keyboard-layout tools (Keymap Studio / Typing Practice)</a></li>
 <li><a href="#user-guide--6-key-cheat-sheet">6. Key cheat sheet</a></li>
 <li><a href="#user-guide--7-changing-settings-by-hand">7. Changing settings by hand</a></li>
 <li><a href="#user-guide--8-config-files--backup">8. Config files / backup</a></li>
@@ -283,7 +283,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#troubleshooting--build-failure">Build failure</a></li>
 <li><a href="#troubleshooting--diagnostic-bundle-for-issue-reports">Diagnostic bundle (for issue reports)</a></li>
 <li><a href="#troubleshooting--read-more">Read more</a></li>
-<li><a href="#troubleshooting--16-w-known-windows-limitations-v051">16-W. Known Windows limitations (v0.5.1)</a></li>
+<li><a href="#troubleshooting--16-w-known-windows-limitations-v052">16-W. Known Windows limitations (v0.5.2)</a></li>
 </ol>
 </li>
 </ol>
@@ -301,7 +301,7 @@ Goal of this document: get a first-time user to type one Korean syllable within 
 <h3 id="user-guide--1-what-is-unim-30-second-pitch">1. What is UNIM (30-second pitch)</h3>
 <ul>
 <li><strong>IME</strong> (Input Method Editor): the system component that translates alphabet keystrokes into Korean syllables and shows them in your application. The Microsoft IME bundled with Windows is the obvious example; UNIM is an alternative you can use in its place.</li>
-<li><strong>🪟 What sets UNIM apart on Windows</strong>: the very same Rust core, plugged into Windows through <strong>TSF</strong>. Notepad, Chrome, Word, your terminal — the same composition rules, the same hanja popup, the same AutoTypeFix, and the same <code>config.yaml</code> format as the Linux build. Two copies of the input method are installed, one for 64-bit apps and one for 32-bit apps, so 32-bit-only programs such as KakaoTalk and Hancom Office work too.</li>
+<li><strong>🪟 What sets UNIM apart on Windows</strong>: the very same Rust core, plugged into Windows through <strong>TSF</strong>. Notepad, Chrome, Word, your terminal — the same composition rules, the same hanja popup, the same AutoTypeFix, and the same <code>config.json</code> format as the Linux build. Two copies of the input method are installed, one for 64-bit apps and one for 32-bit apps, so 32-bit-only programs such as KakaoTalk and Hancom Office work too.</li>
 <li><strong>30-second summary</strong>: "Toggle Korean mode → type Korean → Hanja key for Chinese characters → ㄱㄴㄷ for special characters → automatic recovery when you accidentally typed in the wrong mode." That is the entire user-facing value proposition.</li>
 </ul>
 <blockquote>
@@ -701,7 +701,7 @@ Digit 1   만세 大韓民國| 만만세
 <li>The same <code>hangul → hanja</code> pair can only be registered once. One hangul may have several hanja.</li>
 </ul>
 </li>
-<li><strong>File</strong>: <!-- @platform:linux --><code>~/.config/unim/hanja-userdict.yaml</code><!-- @endplatform --><!-- @platform:windows --><code>%APPDATA%\unim\hanja-userdict.yaml</code><!-- @endplatform --> — everything is stored only there, so <strong>back it up</strong> (§8). You may edit it by hand, but if it becomes unreadable the dictionary is switched off and neither the settings window nor the CLI will overwrite it. "Archive and start fresh" in the settings window (or <code>clear</code>) keeps the broken file as <code>.broken-&lt;date&gt;</code> and starts a new one.</li>
+<li><strong>File</strong>: <!-- @platform:linux --><code>~/.config/unim/hanja-userdict.json</code><!-- @endplatform --><!-- @platform:windows --><code>%APPDATA%\unim\hanja-userdict.json</code><!-- @endplatform --> — everything is stored only there, so <strong>back it up</strong> (§8). You may edit it by hand, but if it becomes unreadable the dictionary is switched off and neither the settings window nor the CLI will overwrite it. "Archive and start fresh" in the settings window (or <code>clear</code>) keeps the broken file as <code>.broken-&lt;date&gt;</code> and starts a new one.</li>
 </ul>
 <blockquote>
 <p>This dictionary is for <strong>hanja conversion</strong>. It is separate from the "Auto-correction Dictionary" used by typo correction (§5.7).</p>
@@ -738,7 +738,7 @@ Digit 1   만세 大韓民國| 만만세
 <li>The next time the same word triggers AutoTypeFix, the attempt is suppressed and the word is registered as <strong>Tentative</strong>.</li>
 <li>In the GUI's "Suppressed Words" page, select an entry and press <strong>Activate Permanently</strong> to promote Tentative → <strong>Confirmed</strong>. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to <strong>Inactive</strong>. An Inactive entry is removed 30 days after it was last triggered; the same typo is learned again if it comes back.</li>
 </ol>
-<p><strong>Storage</strong>: <code>%APPDATA%\unim\typefix-blacklist.yaml</code>. Changes to the file are picked up automatically a moment later.</p>
+<p><strong>Storage</strong>: <code>%APPDATA%\unim\typefix-blacklist.json</code>. Changes to the file are picked up automatically a moment later.</p>
 <blockquote>
 <p><strong>Auto-correction dictionary (reverse whitelist)</strong> — new in 0.2.0. Select text and use a shortcut to call the <code>RegisterUserDictFromSelection</code> DBus method, registering an English-side entry. Manage entries in the GUI's "Auto-correction Dictionary" page.</p>
 </blockquote>
@@ -827,12 +827,16 @@ appear as an inverted block instead of an underline.</p>
 <p><strong>Turning it on</strong></p>
 <p>Pick it from the <strong>Korean commit unit</strong> combo on the <strong>Input Behavior</strong> page of the settings window (§5).</p>
 <p>With <strong>Smart</strong> (the default), word-unit applies <strong>only in MS Word (<code>winword.exe</code>)</strong> and every other app stays syllable-unit. To add another app, put its <strong>executable name</strong> in the "Word-mode apps" list (exact match, case-insensitive). You can find the executable name in Task Manager → <strong>Details</strong> tab.</p>
-<pre><code class="language-yaml"># %APPDATA%\unim\config.yaml — safe to edit by hand; it is picked up shortly after saving
-korean:
-  commit_unit: Smart          # Syllable / Word / Smart — capitalized
-  hanja_output_format: Hanja  # Hanja / HangulHanja / HanjaHangul — capitalized
-  word_mode_apps:
-    - winword.exe
+<p><code>%APPDATA%\unim\config.json</code> is safe to edit by hand; it is picked up shortly after saving. The relevant part (<code>commit_unit</code> is <code>Syllable</code> / <code>Word</code> / <code>Smart</code>, <code>hanja_output_format</code> is <code>Hanja</code> / <code>HangulHanja</code> / <code>HanjaHangul</code>, both capitalized):</p>
+<pre><code class="language-json">{
+  "engine": {
+    "korean": {
+      "commit_unit": "Smart",
+      "hanja_output_format": "Hanja",
+      "word_mode_apps": ["winword.exe"]
+    }
+  }
+}
 </code></pre>
 <p><strong>When it doesn't apply (safety net)</strong></p>
 <ul>
@@ -843,8 +847,24 @@ korean:
 <p>In word-unit mode, AutoTypeFix's reverse correction (Korean→English) only replaces the composition — it never touches already-committed text. In all of the excluded cases above, UNIM automatically falls back to syllable-unit, so it's safe to leave word-unit turned on without worrying about data loss.</p>
 </blockquote>
 <hr />
+<h4 id="user-guide--47-text-snippets-abbreviations">4.7 Text snippets (abbreviations)</h4>
+<p>Register text you use often under a short abbreviation, then type the abbreviation followed by <code>..</code> to replace it with that text. For example, if <code>mail</code> holds your e-mail address, <code>mail..</code> becomes the address.</p>
+<div class="tablewrap"><table><thead><tr><th>Task</th><th>How</th></tr></thead><tbody>
+<tr><td>Add</td><td>Press <code>Ctrl+Shift+F8</code> to open the add window. Text you had selected goes into the abbreviation field. The Snippets page in the settings app works too</td></tr>
+<tr><td>Use</td><td><code>abbreviation..</code> — the abbreviation must follow a space, a line start or punctuation other than <code>_</code></td></tr>
+<tr><td>Undo</td><td><code>Shift+Backspace</code> right after the replacement. Once you type another key it can no longer be undone</td></tr>
+</tbody></table>
+</div>
+<ul>
+<li>With no snippets registered, nothing happens. Snippets are applied before AutoTypeFix.</li>
+<li>They are off in password fields. Abbreviations and texts are never logged.</li>
+<li>An abbreviation is 2 to 32 characters and cannot contain <code>.</code> or spaces. The text can be up to 10,000 characters and span several lines.</li>
+<li>Command line: <code>unim-cli snippet add mail "me@example.com"</code>, <code>unim-cli snippet list</code>, <code>unim-cli snippet export file.tsv</code>.</li>
+<li>Snippets do not expand in legacy fields whose text cannot be read (WinForms and others) or in IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others). What you typed stays as is.</li>
+</ul>
+<hr />
 <h3 id="user-guide--5-settings-gui-tour">5. Settings GUI Tour</h3>
-<p><strong><code>unim-settings</code></strong> (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the pages below (ten in builds with voice input, nine otherwise) are <strong>identical on both operating systems</strong> — only the way you open the window differs.</p>
+<p><strong><code>unim-settings</code></strong> (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the pages below (eleven in builds with voice input, ten otherwise) are <strong>identical on both operating systems</strong> — only the way you open the window differs.</p>
 <p><strong>🪟 Opening it on Windows</strong> — three ways, whichever suits you.</p>
 <div class="tablewrap"><table><thead><tr><th>Route</th><th>Steps</th></tr></thead><tbody>
 <tr><td><strong>A. Language bar</strong> (recommended)</td><td><strong>Right-click</strong> the <code>한</code> / <code>A</code> indicator near the clock → <strong>Settings</strong></td></tr>
@@ -862,7 +882,7 @@ korean:
 <p>The <strong>[Help]</strong> button at the bottom of the sidebar opens this manual in your default browser.</p>
 </blockquote>
 <p>Typing in "Search settings" at the top right shows the matching items from all settings pages, whichever page is open. Titles and descriptions are matched. The word lists of Suppressed Words, Auto-correction Dictionary and Hanja User Dictionary are not searched. Clearing the search returns to the page you were on.</p>
-<p>Ten pages (left-hand navigation; "Voice Input" appears only in builds that support voice input):</p>
+<p>Eleven pages (left-hand navigation; "Voice Input" appears only in builds that support voice input):</p>
 <h4 id="user-guide--51-page-1--layout">5.1 Page 1 — Layout</h4>
 <!-- screenshot: settings-layout -->
 <div class="tablewrap"><table><thead><tr><th>Card</th><th>Widget</th><th>Note</th></tr></thead><tbody>
@@ -940,10 +960,13 @@ korean:
 <p><strong>The "entered password field" notification is shown once per field</strong> and again after 10 minutes. In apps where one window is one input field (browsers), moving to another site's password field in the same window within 10 minutes of the first notification is not announced.</p>
 </blockquote>
 <p>The CLI works too: <code>unim-cli config set notify-enabled false</code>, <code>notify-duration-ms</code>, <code>notify-language</code>, <code>notify-show-text</code>, <code>notify-corner</code>, <code>notify-events</code> (comma-separated).</p>
-<h4 id="user-guide--510-page-10--voice-input">5.10 Page 10 — Voice Input</h4>
+<h4 id="user-guide--510-page-10--snippets">5.10 Page 10 — Snippets</h4>
+<!-- screenshot: settings-snippets -->
+<p>Add, edit and delete abbreviations and their texts (§4.7). You can search, sort by column, and import or export a file. The on/off switch, the trigger (default <code>..</code>), the add and undo shortcuts and the apps where snippets stay off are set here too.</p>
+<h4 id="user-guide--511-page-11--voice-input">5.11 Page 11 — Voice Input</h4>
 <!-- screenshot: settings-voice -->
 <p>The last page; it appears in the sidebar only in builds that support voice input. Download and pick the recognition model files in the "Voice Input" card. Shortcuts and usage are under "Voice input toggle hotkey (Linux)" and "Voice input (Windows)" in <a href="#user-guide--44-autotypefix">4.4</a>.</p>
-<h3 id="user-guide--511-keyboard-layout-tools-keymap-studio--typing-practice">5.11 Keyboard-layout tools (Keymap Studio / Typing Practice)</h3>
+<h3 id="user-guide--512-keyboard-layout-tools-keymap-studio--typing-practice">5.12 Keyboard-layout tools (Keymap Studio / Typing Practice)</h3>
 <p><strong>🪟 Included in the Windows installer (MSI) since 0.5.1.</strong> Open <strong>UNIM Keymap Studio</strong> (view and edit layouts) and <strong>UNIM Typing Practice</strong> from the Start menu. Screens and features match the Linux versions (the Linux section below applies as written).</p>
 <ul>
 <li>Layouts saved by Keymap Studio go to <code>%APPDATA%\unim\layouts\</code> and are chosen on the Layout page of the settings window. The import and export dialogs open in your Documents folder.</li>
@@ -979,33 +1002,33 @@ korean:
 </div>
 <hr />
 <h3 id="user-guide--7-changing-settings-by-hand">7. Changing settings by hand</h3>
-<p>The Windows build does not ship a command-line tool (<code>unim-cli</code>). The <strong>settings window (§5)</strong> is the supported way to change settings; edit the config file directly only for the few things the window does not expose.</p>
+<p>The <strong>settings window (§5)</strong> is the supported way to change settings. On the command line you can use <code>unim-cli config set</code> (included in the installer since 0.5.1), and editing the config file directly works too.</p>
 <h4 id="user-guide--71-supported-layouts">7.1 Supported layouts</h4>
 <p>Pick one on the <strong>Layout</strong> page of the settings window.</p>
 <ul>
-<li>Korean: Dubeolsik standard (<code>ko_2bulstd</code>), Sebeolsik 390, Sebeolsik 391, Sebeolsik no-shift</li>
+<li>Korean: Dubeolsik standard (<code>ko_2bulstd</code>), Dubeolsik no-shift (<code>ko_2bul_noshift</code>), Sebeolsik 390, Sebeolsik 391, Sebeolsik no-shift</li>
 <li>English: QWERTY, Dvorak, Colemak, Colemak-DH, Workman</li>
 </ul>
 <h4 id="user-guide--72-editing-the-config-file">7.2 Editing the config file</h4>
-<p>Open <code>%APPDATA%\unim\config.yaml</code> in Notepad or any text editor. Pasting <code>%APPDATA%\unim</code> into the Explorer address bar takes you straight to the folder.</p>
+<p>Open <code>%APPDATA%\unim\config.json</code> in Notepad or any text editor. Pasting <code>%APPDATA%\unim</code> into the Explorer address bar takes you straight to the folder.</p>
 <pre><code class="language-powershell"># Open the settings folder in Explorer
 explorer "$env:APPDATA\unim"
 
 # Or open the file directly in Notepad
-notepad "$env:APPDATA\unim\config.yaml"
+notepad "$env:APPDATA\unim\config.json"
 </code></pre>
 <p>Saving is enough — the change <strong>is picked up shortly afterwards</strong>, with no reboot and no restarting the input method.</p>
 <blockquote>
-<p>⚠️ In YAML, indentation is syntax. Use <strong>spaces, never tabs</strong>, and keep a copy of the file before you edit it. If the file becomes unparseable, UNIM falls back to its default settings.</p>
+<p>⚠️ The file is JSON: keep every <code>"key": value</code> pair inside the braces, put commas between pairs (but not after the last one), and keep a copy of the file before you edit it. If the file becomes unparseable, UNIM falls back to its default settings. Settings files from 0.5.1 or earlier (<code>config.yaml</code>) are converted to <code>config.json</code> once on first start; the old file is left in place.</p>
 </blockquote>
 <hr />
 <h3 id="user-guide--8-config-files--backup">8. Config files / backup</h3>
 <p>Everything lives under <strong><code>%APPDATA%\unim\</code></strong> — usually <code>C:\Users\&lt;you&gt;\AppData\Roaming\unim\</code>. <code>AppData</code> is a hidden folder, so pasting <code>%APPDATA%\unim</code> into the Explorer address bar is the quickest way there.</p>
 <div class="tablewrap"><table><thead><tr><th>File</th><th>Purpose</th><th>Back up?</th></tr></thead><tbody>
-<tr><td><code>config.yaml</code></td><td>General settings (layout, mode, type correction, …)</td><td>YES</td></tr>
-<tr><td><code>typefix-blacklist.yaml</code></td><td>Learned suppressions</td><td>YES</td></tr>
-<tr><td><code>typefix-userdict.yaml</code></td><td>Reverse auto-correction dictionary</td><td>YES</td></tr>
-<tr><td><code>hanja-userdict.yaml</code></td><td>Hanja user dictionary (your own hangul→hanja entries)</td><td>YES</td></tr>
+<tr><td><code>config.json</code></td><td>General settings (layout, mode, type correction, …)</td><td>YES</td></tr>
+<tr><td><code>typefix-blacklist.json</code></td><td>Learned suppressions</td><td>YES</td></tr>
+<tr><td><code>typefix-userdict.json</code></td><td>Reverse auto-correction dictionary</td><td>YES</td></tr>
+<tr><td><code>hanja-userdict.json</code></td><td>Hanja user dictionary (your own hangul→hanja entries)</td><td>YES</td></tr>
 </tbody></table>
 </div>
 <pre><code class="language-powershell"># Back up everything to a dated zip on your Desktop
@@ -1111,7 +1134,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <section class="doc" id="faq">
 <h2 id="faq--unim-faq-english">UNIM FAQ (English)</h2>
 <blockquote>
-<p>The questions people actually ask about UNIM 0.5.1.
+<p>The questions people actually ask about UNIM 0.5.2.
 Each answer carries at least one line of "why it works that way" so you can use it for your next decision, not just as a fact lookup.</p>
 </blockquote>
 <hr />
@@ -1119,11 +1142,11 @@ Each answer carries at least one line of "why it works that way" so you can use 
 <p><strong>🪟 Windows</strong> — compared with Microsoft Korean IME, Nalgaeset, Saenaru</p>
 <div class="tablewrap"><table><thead><tr><th>Item</th><th>UNIM</th><th>Microsoft Korean IME</th><th>Nalgaeset (날개셋)</th><th>Saenaru (새나루)</th></tr></thead><tbody>
 <tr><td>Distribution</td><td>MSI installer</td><td>Built into Windows</td><td>MSI installer</td><td>Installer</td></tr>
-<tr><td>Latest release</td><td>0.5.1 (2026)</td><td>Updated with Windows</td><td>11.01 (2026-10)</td><td>1.1.0-p1 (2010) — none since</td></tr>
+<tr><td>Latest release</td><td>0.5.2 (2026)</td><td>Updated with Windows</td><td>11.01 (2026-10)</td><td>1.1.0-p1 (2010) — none since</td></tr>
 <tr><td>Open source</td><td>✅ MIT, Rust</td><td>✗</td><td>—</td><td>✅</td></tr>
 <tr><td>Input framework</td><td>TSF</td><td>—</td><td>TSF</td><td>—</td></tr>
 <tr><td>64-bit / 32-bit apps</td><td>✅ / ✅ (<code>unim_tsf32.dll</code>, Q30)</td><td>✅ / ✅ (built in)</td><td>x64, x86, ARM64 installers</td><td>—</td></tr>
-<tr><td>Korean layouts</td><td>Dubeolsik, Sebeolsik 390 / 391 / Sunarae, Anmatae</td><td>Dubeolsik, Sebeolsik 390 / Final</td><td>Dubeolsik, Sebeolsik and more</td><td>Dubeolsik, Sebeolsik 390 / Final / Sunarae (+ optional legacy layouts)</td></tr>
+<tr><td>Korean layouts</td><td>Dubeolsik, Dubeolsik no-shift, Sebeolsik 390 / 391 / Sunarae, Anmatae</td><td>Dubeolsik, Sebeolsik 390 / Final</td><td>Dubeolsik, Sebeolsik and more</td><td>Dubeolsik, Sebeolsik 390 / Final / Sunarae (+ optional legacy layouts)</td></tr>
 <tr><td>User layouts</td><td>✅ JSON file (same format as Linux, Q7)</td><td>—</td><td>✅ design your own</td><td>—</td></tr>
 <tr><td>Hanja word conversion</td><td>✅ in TSF apps; legacy-input apps convert only the word just typed (Q37)</td><td>—</td><td>✅ in TSF apps; other apps convert only the last character</td><td>✅ word-unit editing mode</td></tr>
 <tr><td>Same engine and settings as Linux</td><td>✅</td><td>✗</td><td>✗</td><td>✗</td></tr>
@@ -1206,9 +1229,9 @@ Each answer carries at least one line of "why it works that way" so you can use 
 <p><strong>🪟 Windows</strong></p>
 <h4 id="faq--location">Location</h4>
 <pre><code>%APPDATA%\unim\
-├── config.yaml                # General settings (source of truth)
-├── typefix-blacklist.yaml     # Learned suppressions (Suppressed Words tab)
-├── typefix-userdict.yaml      # Reverse auto-correction dictionary (Auto-correction Dictionary tab)
+├── config.json                # General settings (source of truth)
+├── typefix-blacklist.json     # Learned suppressions (Suppressed Words tab)
+├── typefix-userdict.json      # Reverse auto-correction dictionary (Auto-correction Dictionary tab)
 └── layouts\                   # Custom v1 layouts
     └── my_3bul_variant.json
 </code></pre>
@@ -1226,7 +1249,16 @@ Each answer carries at least one line of "why it works that way" so you can use 
 <hr />
 <h3 id="faq--q7-what-layouts-exist-and-can-i-add-my-own">Q7. What layouts exist, and can I add my own?</h3>
 <h4 id="faq--built-in-korean-layouts">Built-in Korean layouts</h4>
-<p><code>ko_2bulstd</code> (Dubeolsik standard), <code>ko_3bul390</code> (Sebeolsik 390), <code>ko_3bul391</code>, <code>ko_3bul_noshift</code>, <code>ko_3bul_anmatae</code> (Ahnmatae, chord/moachigi).</p>
+<p><code>ko_2bulstd</code> (Dubeolsik standard), <code>ko_2bul_noshift</code> (Dubeolsik without Shift), <code>ko_3bul390</code> (Sebeolsik 390), <code>ko_3bul391</code>, <code>ko_3bul_noshift</code>, <code>ko_3bul_anmatae</code> (Ahnmatae, chord/moachigi).</p>
+<h5 id="faq--dubeolsik-no-shift-ko_2bul_noshift">Dubeolsik no-shift (<code>ko_2bul_noshift</code>)</h5>
+<p>The 2-set layout without Shift. Keys are where the standard layout has them; only these rules are added.</p>
+<div class="tablewrap"><table><thead><tr><th>Keys</th><th>Result</th><th>Note</th></tr></thead><tbody>
+<tr><td><code>ㄱㄱㅗ</code></td><td>꼬</td><td>the same consonant twice makes a double consonant</td></tr>
+<tr><td><code>ㅕㅣ</code>, <code>ㅑㅣ</code></td><td>ㅖ, ㅒ</td><td></td></tr>
+<tr><td><code>ㅎㅏㄱㄱㅛ</code></td><td>학교</td><td>next to a final consonant it splits like the standard layout</td></tr>
+<tr><td><code>ㅎㅏㄱㄱㅛㅛ</code></td><td>하꾜</td><td>typing the last vowel once more pulls the final into a double initial. Backspace right after undoes it</td></tr>
+</tbody></table>
+</div>
 <blockquote>
 <p>Note: Qwerty Sebeolsik (<code>ko_3bul_qwerty</code>) is preserved as a research reference, not as a built-in.
 Copy <code>docs/references/keymaps/ko_3bul_qwerty_v2.json</code> to <code>~/.config/unim/layouts/ko_3bul_qwerty.json</code> to activate it as a user profile.</p>
@@ -1309,14 +1341,18 @@ cargo --version              # 1.95.0+
 </tbody></table>
 </div>
 <p>Set to <code>0</code> to disable moachigi entirely.</p>
-<p><strong>🪟 Windows</strong> — adjust with the slider under <strong>Settings window → Layout page → Moachigi (chord input)</strong>. Since 0.5.1 <code>unim-cli config set</code> works too, as does editing <code>%APPDATA%\unim\config.yaml</code> directly (takes effect after about 2 seconds).</p>
+<p><strong>🪟 Windows</strong> — adjust with the slider under <strong>Settings window → Layout page → Moachigi (chord input)</strong>. Since 0.5.1 <code>unim-cli config set</code> works too, as does editing <code>%APPDATA%\unim\config.json</code> directly (takes effect after about 2 seconds).</p>
 <h3 id="faq--q20-when-i-hold-a-key-too-long-the-same-letter-is-typed-several-times">Q20. When I hold a key too long, the same letter is typed several times.</h3>
 <p>If you hold a key down (e.g. because of a tremor), the OS re-fires the same key rapidly (auto-repeat). UNIM has a <strong>Suppress Composition Key Auto-repeat (accessibility)</strong> option that makes the daemon ignore those repeats. Suppression applies to the <strong>Korean/English toggle key and character keys in Korean mode</strong>; repeats of editing keys (Backspace, arrows) and direct English typing are left alone. The default is off, so nothing changes until you enable it.</p>
 <p><strong>🪟 Windows</strong></p>
-<p>To enable it — turn on Suppress Composition Key Auto-repeat in the <strong>settings window</strong>. If opening the settings window is awkward, editing <code>%APPDATA%\unim\config.yaml</code> works just as well (takes effect after about 2 seconds).</p>
-<pre><code class="language-yaml">engine:
-  ignore_key_repeat: true
+<p>To enable it — turn on Suppress Composition Key Auto-repeat in the <strong>settings window</strong>. If opening the settings window is awkward, editing <code>%APPDATA%\unim\config.json</code> works just as well (takes effect after about 2 seconds).</p>
+<pre><code class="language-json">{
+  "engine": {
+    "ignore_key_repeat": true
+  }
+}
 </code></pre>
+<p>(Just add the <code>"ignore_key_repeat": true</code> line inside the existing <code>"engine"</code> object.)</p>
 <p>It behaves <strong>the same way as on Linux</strong> — only the Korean/English toggle key and character keys in Korean mode are covered; repeats of editing keys (Backspace, arrows) and direct English typing are left alone. The default is off.</p>
 <blockquote>
 <p>If repeats still get through with this on, also slow down Windows' own key repeat settings (<strong>Control Panel → Keyboard → Repeat delay / Repeat rate</strong>). The two settings are independent, so using both together is fine.</p>
@@ -1342,7 +1378,7 @@ cargo --version              # 1.95.0+
 </li>
 <li>
 <p>Until then, verify integrity by <strong>comparing the SHA256 hash</strong> against <code>SHA256SUMS-msi</code>, which is published alongside the MSI in the release.</p>
-<pre><code class="language-powershell">Get-FileHash .\unim-0.5.1-x64.msi -Algorithm SHA256
+<pre><code class="language-powershell">Get-FileHash .\unim-0.5.2-x64.msi -Algorithm SHA256
 </code></pre>
 </li>
 <li>
@@ -1367,7 +1403,7 @@ cargo --version              # 1.95.0+
 <pre><code class="language-powershell"># Inspect first, then run
 &amp; ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
 # Pin a specific version
-$env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+$env:UNIM_VERSION='v0.5.2'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 </code></pre>
 </li>
 </ol>
@@ -1426,7 +1462,7 @@ $env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/m
 <h3 id="faq--q31-does-the-windows-build-have-the-same-features-as-the-linux-build">Q31. Does the Windows build have the same features as the Linux build?</h3>
 <p><strong>🪟 Windows</strong> — <strong>The input core is identical; the surrounding tooling differs.</strong> Hangul composition, layout selection, the Hanja / special character / emoji popups, AutoTypeFix (forward, reverse, and learning), suppressed words, and the auto-correction dictionary all run on the <strong>same Rust core</strong>. This table is the complete list of differences.</p>
 <div class="tablewrap"><table><thead><tr><th>Item</th><th>Linux</th><th>Windows</th></tr></thead><tbody>
-<tr><td>Settings window</td><td>settings app (<code>unim-settings</code>)</td><td>settings app (<code>unim-settings.exe</code>) — Layout / Input Behavior / Keys &amp; Switching / Accessibility / Typo Correction / Suppressed Words / Auto-correction Dictionary / Hanja User Dictionary / Notifications, 9 pages (10 with Voice Input in builds that support it)</td></tr>
+<tr><td>Settings window</td><td>settings app (<code>unim-settings</code>)</td><td>settings app (<code>unim-settings.exe</code>) — Layout / Input Behavior / Keys &amp; Switching / Accessibility / Typo Correction / Suppressed Words / Auto-correction Dictionary / Hanja User Dictionary / Notifications / Snippets, 10 pages (11 with Voice Input in builds that support it)</td></tr>
 <tr><td>Applying settings</td><td>daemon propagates immediately</td><td>immediate from the settings window; ~2 seconds when you edit the file directly</td></tr>
 <tr><td><code>unim-cli</code> command-line tool</td><td>yes</td><td>yes (since 0.5.1; daemon commands <code>trigger</code>, <code>commit-text</code>, <code>daemon</code>, <code>voice toggle/start/stop</code> are unsupported)</td></tr>
 <tr><td>Keymap Studio · Typing Practice</td><td>yes</td><td>yes (since 0.5.1, Start menu)</td></tr>
@@ -1732,7 +1768,7 @@ taskkill /f /im ctfmon.exe
 <p>To look at the configuration files directly, paste this into the Explorer address bar:</p>
 <pre><code>%APPDATA%\unim
 </code></pre>
-<p><code>config.yaml</code> (all settings) and <code>typefix-blacklist.yaml</code> (suppression words) live there.</p>
+<p><code>config.json</code> (all settings) and <code>typefix-blacklist.json</code> (suppression words) live there.</p>
 <h4 id="troubleshooting--fix-4">Fix</h4>
 <ul>
 <li>Master toggle off → flip ON in the GUI.</li>
@@ -1771,7 +1807,7 @@ taskkill /f /im ctfmon.exe
 <tr><td>One specific word</td><td>BS + Hangul to roll back → next time the same word triggers, it auto-registers as Tentative</td></tr>
 <tr><td>Frequent regrets</td><td>Settings app → "Typo Correction" → bump tentative-expiry hours</td></tr>
 <tr><td>Reverse fires in English mode</td><td>Check the reverse-correction options on the settings app's "Typo Correction" page</td></tr>
-<tr><td>Hand-edit</td><td>Open <code>%APPDATA%\unim\typefix-blacklist.yaml</code> in Notepad</td></tr>
+<tr><td>Hand-edit</td><td>Open <code>%APPDATA%\unim\typefix-blacklist.json</code> in Notepad</td></tr>
 </tbody></table>
 </div>
 <blockquote>
@@ -1781,18 +1817,18 @@ taskkill /f /im ctfmon.exe
 <h3 id="troubleshooting--10-settings-wont-save--changes-dont-take-effect">10. "Settings won't save / changes don't take effect"</h3>
 <p><strong>🪟 Windows</strong></p>
 <h4 id="troubleshooting--diagnosis-3">Diagnosis</h4>
-<p>All settings live in one file, <code>%APPDATA%\unim\config.yaml</code>. Paste <code>%APPDATA%\unim</code> into the Explorer address bar to open the folder.</p>
+<p>All settings live in one file, <code>%APPDATA%\unim\config.json</code>. Paste <code>%APPDATA%\unim</code> into the Explorer address bar to open the folder.</p>
 <ol>
-<li>Check that <code>config.yaml</code> exists and that its <strong>Date modified</strong> matches when you last saved.</li>
+<li>Check that <code>config.json</code> exists and that its <strong>Date modified</strong> matches when you last saved.</li>
 <li>If the timestamp did not change, the save itself failed — close the settings app, reopen it, and save again.</li>
 <li>If the timestamp did change but typing does not reflect it, go to the fixes below.</li>
 </ol>
 <h4 id="troubleshooting--fix-7">Fix</h4>
 <ul>
-<li><strong>Most common cause — when the change takes effect.</strong> Windows has no daemon pushing settings out. UNIM checks whether <code>config.yaml</code> changed <strong>when input focus returns to the app</strong>, and reloads then. After changing a setting, <strong>click away from the app you are typing in and back again</strong> and it will apply.</li>
+<li><strong>Most common cause — when the change takes effect.</strong> Windows has no daemon pushing settings out. UNIM checks whether <code>config.json</code> changed <strong>when input focus returns to the app</strong>, and reloads then. After changing a setting, <strong>click away from the app you are typing in and back again</strong> and it will apply.</li>
 <li>If that does not work, fully close and reopen the app.</li>
 <li>If it stays wrong across several apps, sign out and back in.</li>
-<li>A <strong>read-only</strong> <code>%APPDATA%\unim</code> folder or <code>config.yaml</code> blocks saving. Right-click the file → <code>Properties</code> → clear <strong>Read-only</strong>.</li>
+<li>A <strong>read-only</strong> <code>%APPDATA%\unim</code> folder or <code>config.json</code> blocks saving. Right-click the file → <code>Properties</code> → clear <strong>Read-only</strong>.</li>
 <li>On a managed PC, <code>%APPDATA%</code> may be locked down by policy, which prevents saving — that one is a question for your administrator.</li>
 </ul>
 <hr />
@@ -1886,13 +1922,13 @@ taskkill /f /im ctfmon.exe
 <li><strong>Windows version</strong> — <code>Win</code>+<code>R</code> → <code>winver</code>. Report the version and build number from the dialog.</li>
 <li><strong>UNIM version</strong> — from the settings app (<code>unim-settings.exe</code>), or the <code>About</code> item in the UNIM language-bar button menu.</li>
 <li><strong>Name and version of the app where it happens</strong> — this matters most, since behavior varies per app. Whether the app is 32-bit or 64-bit also helps (Task Manager → Details → right-click the process → <code>Properties</code>).</li>
-<li><strong>Configuration file</strong> — <code>%APPDATA%\unim\config.yaml</code>.</li>
+<li><strong>Configuration file</strong> — <code>%APPDATA%\unim\config.json</code>.</li>
 <li><strong>Diagnostic log</strong> — turn on <code>UNIM_DEBUG_LOG</code> as described at the top of this document, reproduce the symptom, then collect <code>%TEMP%\unim-tsf.log</code>. For popup problems, include <code>%TEMP%\unim-popup-win.log</code> as well.</li>
 </ol>
 <p>Pasting this into a Command Prompt gathers the logs onto your Desktop:</p>
 <pre><code class="language-bat">copy "%TEMP%\unim-tsf.log" "%USERPROFILE%\Desktop\unim-report-tsf.log"
 copy "%TEMP%\unim-popup-win.log" "%USERPROFILE%\Desktop\unim-report-popup.log"
-copy "%APPDATA%\unim\config.yaml" "%USERPROFILE%\Desktop\unim-report-config.yaml"
+copy "%APPDATA%\unim\config.json" "%USERPROFILE%\Desktop\unim-report-config.json"
 </code></pre>
 <blockquote>
 <p>⚠️ <strong>Open and skim the files before attaching them.</strong> If you also had <code>UNIM_DEBUG_CONTENT</code> on, the text you actually typed is in the log. Remove anything with passwords or personal information before uploading.</p>
@@ -1907,8 +1943,8 @@ copy "%APPDATA%\unim\config.yaml" "%USERPROFILE%\Desktop\unim-report-config.yaml
 </ul>
 <hr />
 <p><strong>🪟 Windows</strong></p>
-<h3 id="troubleshooting--16-w-known-windows-limitations-v051">16-W. Known Windows limitations (v0.5.1)</h3>
-<p>Windows support was newly added in v0.4.0. Below are the limitations known as of v0.5.1. <strong>Anything not listed here has simply not been verified yet</strong> — if you run into it, please report it.</p>
+<h3 id="troubleshooting--16-w-known-windows-limitations-v052">16-W. Known Windows limitations (v0.5.2)</h3>
+<p>Windows support was newly added in v0.4.0. Below are the limitations known as of v0.5.2. <strong>Anything not listed here has simply not been verified yet</strong> — if you run into it, please report it.</p>
 <div class="tablewrap"><table><thead><tr><th>Item</th><th>Status</th><th>Notes</th></tr></thead><tbody>
 <tr><td>Composition breaks / previous character lost in some apps</td><td>⚠️ Known limitation</td><td>Behavioral differences in the Windows compatibility layer (CUAS) used when an app does not draw the composition string itself. UNIM falls back, but not perfectly in every app. See §3-W</td></tr>
 <tr><td>Windows Defender flags <code>unim_tsf.dll</code> as a trojan (<code>*.B!ml</code> ML heuristic)</td><td>⚠️ Known false positive</td><td>No hooking/injection APIs in the binary — the trigger is an unsigned DLL with an empty <code>VERSIONINFO</code> block, not actual behavior. Signing + metadata planned for an upcoming release. See §4-W</td></tr>
@@ -1916,6 +1952,7 @@ copy "%APPDATA%\unim\config.yaml" "%USERPROFILE%\Desktop\unim-report-config.yaml
 <tr><td>32-bit apps such as KakaoTalk and Hancom Office</td><td>✅ Supported (limited verification)</td><td>Covered by also installing the 32-bit input method (<code>unim_tsf32.dll</code>). If it does not appear, see §2-W</td></tr>
 <tr><td>Individual symptoms inside 32-bit apps</td><td>❓ Unverified</td><td>Hangul input itself is confirmed, but per-app details are outside what has been tested</td></tr>
 <tr><td>Word-level composition in legacy-input (IMM32) apps</td><td>⚠️ Known limitation</td><td>Apps that take input through IMM32, such as KakaoTalk, Hancom Hangul and Telegram, compose one syllable at a time even when the commit unit is "word". That path handles only one composing character</td></tr>
+<tr><td>Fields where snippets do not expand</td><td>⚠️ Known limitation</td><td>Snippets do not expand in legacy fields whose text cannot be read (WinForms and others) or in IMM32 apps. This is deliberate, so the wrong text is never deleted</td></tr>
 <tr><td>Tray icon / resident indicator</td><td>❌ Not present</td><td>On Windows the <strong>UNIM button in the language bar (input indicator)</strong> fills that role</td></tr>
 <tr><td><code>unim-cli</code> command-line tool</td><td>⚠️ Partial</td><td>Ships in the MSI since 0.5.1 (added to the system PATH). Config read/write, dictionaries, Korean/English conversion and <code>voice model</code> commands work; commands that need the daemon (<code>trigger</code>, <code>commit-text</code>, <code>daemon</code>, <code>voice toggle/start/stop</code>) print a Windows-unsupported notice and exit</td></tr>
 <tr><td>Sandboxed Microsoft Store (UWP) apps</td><td>⚠️ Known limitation</td><td>They cannot open the shared store behind "all windows share Korean/English state" (<code>mode_sharing: Global</code>, the default), so they keep their own Korean/English state. Other apps (including elevated ones) are shared</td></tr>

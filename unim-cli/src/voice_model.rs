@@ -49,7 +49,7 @@ pub enum VoiceModelCommands {
         /// Model id or local:<file name> (see `voice model list`)
         #[arg(help = h("help_voice_model_option_id"))]
         id: String,
-        /// keep · strip_end · strip_all
+        /// keep · `strip_end` · `strip_all`
         #[arg(long, help = h("help_voice_model_option_punctuation"))]
         punctuation: Option<String>,
         /// ko · en · auto
@@ -166,9 +166,9 @@ fn option(id: &str, punct: Option<&str>, lang: Option<&str>, itn: Option<&str>) 
             VoiceLanguage::En => caps.english,
             VoiceLanguage::Auto => caps.auto_language,
         })
-        .map(|l| l.as_str())
+        .map(unim::config::VoiceLanguage::as_str)
         .collect();
-    let puncts: Vec<&str> = Punctuation::ALL.iter().map(|p| p.as_str()).collect();
+    let puncts: Vec<&str> = Punctuation::ALL.iter().map(unim::config::Punctuation::as_str).collect();
     println!("{key}");
     println!("  punctuation: {}  ({})", o.punctuation.as_str(), puncts.join(" · "));
     println!("  language:    {}  ({})", o.language.as_str(), langs.join(" · "));
@@ -219,7 +219,7 @@ fn list() {
         println!();
         println!("{}", t!("voice_model_local_title"));
         for (m, p) in &local {
-            let eng = voice_models::model_engine(m).map(|e| e.as_str()).unwrap_or("?");
+            let eng = voice_models::model_engine(m).map_or("?", |e| e.as_str());
             println!("{}  {}  {}", m.as_str(), eng, p.display());
         }
     }
@@ -378,7 +378,7 @@ fn download(id: &str, yes: bool) {
                 }
                 break;
             }
-            _ => {}
+            DlEvent::Start { .. } => {}
         }
     }
     if failed {

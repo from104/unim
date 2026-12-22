@@ -10,8 +10,8 @@
 //! - 객체 이름은 `Local\` (세션 네임스페이스). DACL = 모든 사용자(WD) + ALL APPLICATION PACKAGES(AC)
 //!   읽기/쓰기, SACL = Low 무결성 라벨 — 팝업 파이프(`PIPE_SDDL`)와 같은 보안 기술자라 Low-IL 호스트
 //!   (보호 모드 브라우저 등)와 상승(elevated) 호스트도 열고 쓸 수 있다.
-//! - **AppContainer(UWP) 호스트는 공유하지 못한다.** `Local\` 이 AppContainer 전용 네임스페이스로
-//!   리다이렉트돼 일반 프로세스의 객체가 보이지 않는다(`Global\` 은 SeCreateGlobalPrivilege 필요).
+//! - **AppContainer(UWP) 호스트는 공유하지 못한다.** `Local\` 이 `AppContainer` 전용 네임스페이스로
+//!   리다이렉트돼 일반 프로세스의 객체가 보이지 않는다(`Global\` 은 `SeCreateGlobalPrivilege` 필요).
 //!   그런 프로세스는 만들지 않고 [`Err`] 를 돌려 호출부가 프로세스별 동작(예전 방식)으로 degrade 한다.
 //!
 //! 칸은 첫 프로세스가 만들고(커널이 0 으로 채움) 마지막 핸들이 닫히면 사라진다 — 그러면 "미게시"로
@@ -64,7 +64,7 @@ fn wide(s: &str) -> Vec<u16> {
 fn is_app_container() -> bool {
     unsafe {
         let mut token = HANDLE::default();
-        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
+        if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token).is_err() {
             return false;
         }
         let mut is_ac: u32 = 0;
@@ -72,9 +72,9 @@ fn is_app_container() -> bool {
         let ok = GetTokenInformation(
             token,
             TokenIsAppContainer,
-            Some(&mut is_ac as *mut u32 as *mut core::ffi::c_void),
-            std::mem::size_of::<u32>() as u32,
-            &mut ret_len,
+            Some((&raw mut is_ac).cast::<core::ffi::c_void>()),
+            unim_num::size_u32::<u32>(),
+            &raw mut ret_len,
         )
         .is_ok();
         let _ = CloseHandle(token);
@@ -91,23 +91,23 @@ fn create_mapping(name: &[u16]) -> Result<HANDLE, String> {
         ConvertStringSecurityDescriptorToSecurityDescriptorW(
             PCWSTR(sddl.as_ptr()),
             1, // SDDL_REVISION_1
-            &mut psd,
+            &raw mut psd,
             None,
         )
     }
     .is_ok();
     let sa = SECURITY_ATTRIBUTES {
-        nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+        nLength: unim_num::size_u32::<SECURITY_ATTRIBUTES>(),
         lpSecurityDescriptor: if have_sd { psd.0 } else { std::ptr::null_mut() },
         bInheritHandle: false.into(),
     };
     let res = unsafe {
         CreateFileMappingW(
             INVALID_HANDLE_VALUE,
-            Some(&sa as *const SECURITY_ATTRIBUTES),
+            Some(&raw const sa),
             PAGE_READWRITE,
             0,
-            std::mem::size_of::<u64>() as u32,
+            unim_num::size_u32::<u64>(),
             PCWSTR(name.as_ptr()),
         )
     }
@@ -168,6 +168,10 @@ fn slot() -> Result<&'static AtomicU64, &'static str> {
 
 /// 공유 칸을 읽는다. 열 수 없으면(AppContainer·권한·실패) 사유를 돌려준다 — 같은 프로세스에서는
 /// 매번 같은 사유라, 호출부가 한 번만 로그하면 된다.
+///
+/// # Errors
+///
+/// 실패하면 `&'static str` 를 돌려준다.
 pub fn read() -> Result<Snapshot, &'static str> {
     let v = slot()?.load(Ordering::Acquire);
     let (category, seq) = unpack(v);
@@ -175,6 +179,10 @@ pub fn read() -> Result<Snapshot, &'static str> {
 }
 
 /// 카테고리를 게시하고 순번을 올린다. 새 순번을 돌려준다.
+///
+/// # Errors
+///
+/// 실패하면 `&'static str` 를 돌려준다.
 pub fn publish(cat: InputCategory) -> Result<u64, &'static str> {
     let s = slot()?;
     let mut cur = s.load(Ordering::Acquire);

@@ -1,7 +1,7 @@
 //! `org.freedesktop.IBus.InputContext` 구현
 //!
-//! IBus 클라이언트의 키 이벤트, 포커스, 커서 위치를 처리하고
-//! CommitText, UpdatePreeditText 시그널을 발행한다.
+//! `IBus` 클라이언트의 키 이벤트, 포커스, 커서 위치를 처리하고
+//! `CommitText`, `UpdatePreeditText` 시그널을 발행한다.
 
 use tokio::sync::mpsc;
 use zbus::interface;
@@ -13,8 +13,8 @@ use super::ibus_types;
 use crate::context_registry::{self, ContextKind, ContextRegistry};
 use crate::service::{EngineRequest, EngineResponse};
 
-/// IBusInputPurpose(값 체계는 GtkInputPurpose 와 완전 동일 — 로컬
-/// gir1.2-ibus-1.0 1.5.29 실측: FREE_FORM 0, ALPHA 1, DIGITS 2, NUMBER 3,
+/// IBusInputPurpose(값 체계는 `GtkInputPurpose` 와 완전 동일 — 로컬
+/// gir1.2-ibus-1.0 1.5.29 실측: `FREE_FORM` 0, ALPHA 1, DIGITS 2, NUMBER 3,
 /// PHONE 4, URL 5, EMAIL 6, NAME 7, PASSWORD 8, PIN 9, TERMINAL 10)
 /// → UNIM `ContentPurpose` 원시값(u32) 변환.
 ///
@@ -25,7 +25,7 @@ use crate::service::{EngineRequest, EngineResponse};
 ///
 /// gtk3/src/immodule.c 의 `gtk3_input_purpose_to_unim`, gtk4/src/immodule.c 의
 /// `gtk_input_purpose_to_unim` 과 반드시 1:1 동일해야 한다 — 같은 enum
-/// (GtkInputPurpose == IBusInputPurpose)이므로 이 표가 갈리면 프런트별로 같은
+/// (`GtkInputPurpose` == IBusInputPurpose)이므로 이 표가 갈리면 프런트별로 같은
 /// 필드가 다르게 판정되는 회귀가 생긴다. DIGITS(2)·ALPHA(1)·PHONE(4)·NAME(7)이
 /// Normal 로 떨어지는 것은 GTK 표와의 의도적 일치이지 누락이 아니다.
 fn ibus_purpose_to_unim(purpose: u32) -> u32 {
@@ -41,7 +41,7 @@ fn ibus_purpose_to_unim(purpose: u32) -> u32 {
     }
 }
 
-/// IBus InputContext 핸들러
+/// `IBus` `InputContext` 핸들러
 pub struct IBusInputContextHandler {
     /// UNIM 엔진 컨텍스트 ID
     context_id: u32,
@@ -52,20 +52,20 @@ pub struct IBusInputContextHandler {
     /// 커서 위치
     cursor_x: i32,
     cursor_y: i32,
-    /// 윈도우 ID (FocusIn용)
+    /// 윈도우 ID (`FocusIn`용)
     window_id: String,
     /// 클라이언트가 `ClientCommitPreedit` 속성으로 알려온 값. true 면
-    /// GTK im-ibus(libibus >= 1.5.20) 계열로 판단해 UpdatePreeditTextWithMode
-    /// 4-인자 시그널만 발신한다 — emit_update_preedit 참고.
+    /// GTK im-ibus(libibus >= 1.5.20) 계열로 판단해 `UpdatePreeditTextWithMode`
+    /// 4-인자 시그널만 발신한다 — `emit_update_preedit` 참고.
     ///
-    /// 이 구조체 인스턴스는 zbus ObjectServer 가 `Arc<RwLock<dyn Interface>>`
+    /// 이 구조체 인스턴스는 zbus `ObjectServer` 가 `Arc<RwLock<dyn Interface>>`
     /// 로 감싸 보관하고, `&self`/`&mut self` 메서드 호출이 전부 그 락을 거쳐
-    /// 들어온다. 발신 지점(emit_update_preedit, emit_engine_response,
-    /// FocusOut, Reset)이 전부 이 객체의 `&self` 메서드 안이라 락 밖의
+    /// 들어온다. 발신 지점(`emit_update_preedit`, `emit_engine_response`,
+    /// `FocusOut`, Reset)이 전부 이 객체의 `&self` 메서드 안이라 락 밖의
     /// 스폰된 태스크가 따로 접근하지 않으므로, Arc<AtomicBool> 없이 평범한
     /// 필드로 충분하다.
     client_commit_preedit: bool,
-    /// SetCapabilities 로 클라이언트가 보고한 기능 비트마스크. 위와 같은
+    /// `SetCapabilities` 로 클라이언트가 보고한 기능 비트마스크. 위와 같은
     /// 이유로 평범한 필드 — 아직 동작 분기에는 쓰지 않고 저장만 한다.
     caps: u32,
     /// 컨텍스트 소유자 레지스트리 — `Destroy` 가 자기 항목을 제거한다.
@@ -75,6 +75,7 @@ pub struct IBusInputContextHandler {
 }
 
 impl IBusInputContextHandler {
+    #[must_use]
     pub fn new(
         context_id: u32,
         engine_tx: mpsc::Sender<EngineRequest>,
@@ -87,7 +88,7 @@ impl IBusInputContextHandler {
             connection,
             cursor_x: 0,
             cursor_y: 0,
-            window_id: format!("ibus-ctx-{}", context_id),
+            window_id: format!("ibus-ctx-{context_id}"),
             client_commit_preedit: false,
             caps: 0,
             contexts,
@@ -96,6 +97,7 @@ impl IBusInputContextHandler {
     }
 
     /// 생성한 연결의 unique name 을 기록한다(`IBusServiceHandler::create_input_context`).
+    #[must_use]
     pub fn with_owner(mut self, owner: Option<String>) -> Self {
         self.owner = owner;
         self
@@ -112,17 +114,17 @@ impl IBusInputContextHandler {
         }
     }
 
-    /// 엔진 응답에서 IBus 시그널 발행
+    /// 엔진 응답에서 `IBus` 시그널 발행
     async fn emit_engine_response(
         &self,
         response: &EngineResponse,
-        signal_ctx: &zbus::SignalContext<'_>,
+        signal_ctx: &zbus::object_server::SignalEmitter<'_>,
     ) {
         // 교체 프레임(상용구 확장·되돌리기): 커서 앞 글을 지우고 새 글을 확정한다. 워커는
         // IBus 컨텍스트에서 surrounding 비트가 있을 때만 상용구를 켜고, ATF·한자 단어 교체는
         // IBus 에서 켜지 않으므로 이 경로에 오는 교체는 상용구뿐이다. 이 프레임의 commit 은
         // 워커가 이미 억제했다(Some("") 또는 None).
-        if let (true, Some((delete_chars, ref text, _))) =
+        if let (true, Some((delete_chars, text, _))) =
             (response.snippet_replace, &response.auto_typefix)
         {
             let delete_chars = *delete_chars;
@@ -134,7 +136,7 @@ impl IBusInputContextHandler {
                 let _ = Self::hide_preedit_text(signal_ctx).await;
             }
             if delete_chars > 0 {
-                let n = delete_chars as i32;
+                let n = i32::try_from(delete_chars).unwrap_or(i32::MAX);
                 if let Err(e) = Self::delete_surrounding_text(signal_ctx, -n, delete_chars).await {
                     unim_log!("DAEMON", "[IBus Compat] DeleteSurroundingText 시그널 실패: {}", e);
                 }
@@ -148,20 +150,19 @@ impl IBusInputContextHandler {
         }
 
         // CommitText
-        if let Some(ref commit) = response.commit {
-            if !commit.is_empty() {
+        if let Some(ref commit) = response.commit
+            && !commit.is_empty() {
                 let text = ibus_types::serialize_ibus_text(commit);
                 if let Err(e) = Self::commit_text(signal_ctx, text).await {
                     unim_log!("DAEMON", "[IBus Compat] CommitText 시그널 실패: {}", e);
                 }
             }
-        }
 
         // UpdatePreeditText
         match &response.preedit {
             Some(preedit) if !preedit.is_empty() => {
                 let text = ibus_types::serialize_preedit_text(preedit);
-                let cursor_pos = preedit.chars().count() as u32;
+                let cursor_pos = u32::try_from(preedit.chars().count()).unwrap_or(u32::MAX);
                 self.emit_update_preedit(signal_ctx, text, cursor_pos, true)
                     .await;
                 let _ = Self::show_preedit_text(signal_ctx).await;
@@ -180,23 +181,23 @@ impl IBusInputContextHandler {
         // IBus에서는 ProcessKeyEvent의 반환값으로 처리하므로 별도 시그널 불필요
     }
 
-    /// UpdatePreeditText 발신 분기: `ClientCommitPreedit` 속성값에 따라
+    /// `UpdatePreeditText` 발신 분기: `ClientCommitPreedit` 속성값에 따라
     /// 3-인자(UpdatePreeditText)/4-인자(UpdatePreeditTextWithMode) 중 하나만
     /// 보낸다 — 최신 GTK im-ibus(libibus >= 1.5.20)는 4-인자만 구독하고
     /// 3-인자는 무시하므로 둘 다 보내면 그쪽이 화면에 안 보인다(이 수정의
     /// 발단이 된 근본 원인).
     ///
-    /// mode 는 항상 CLEAR(0) 로 고정한다. IBusEngine 의 COMMIT(1)은
+    /// mode 는 항상 CLEAR(0) 로 고정한다. `IBusEngine` 의 COMMIT(1)은
     /// 클라이언트측 `ibus_im_context_clear_preedit_text` 가 포커스 아웃·클릭
     /// 시 데몬 RPC 응답보다 먼저 로컬로 실행되며, mode==COMMIT 이면 화면에
     /// 남아있던 preedit 문자열을 클라이언트가 자체적으로 다시 커밋해
-    /// 버린다. 우리 데몬은 FocusOut/Reset 에서 이미 CommitText 로 같은
+    /// 버린다. 우리 데몬은 FocusOut/Reset 에서 이미 `CommitText` 로 같은
     /// 문자열을 커밋하므로 COMMIT 을 쓰면 이중 커밋이 된다. fcitx5 는
     /// COMMIT 을 쓰지만 그건 fcitx5 프레임워크의 커밋 순서 전제가 우리와
     /// 달라서다 — 여기서 베끼면 회귀다.
     async fn emit_update_preedit(
         &self,
-        signal_ctx: &zbus::SignalContext<'_>,
+        signal_ctx: &zbus::object_server::SignalEmitter<'_>,
         text: Value<'_>,
         cursor_pos: u32,
         visible: bool,
@@ -238,13 +239,13 @@ impl IBusInputContextHandler {
 impl IBusInputContextHandler {
     /// 키 이벤트 처리
     ///
-    /// IBus 프로토콜: keyval, keycode, state → consumed (bool)
-    /// state bit 30 (1<<30) = IBus RELEASE flag
+    /// `IBus` 프로토콜: keyval, keycode, state → consumed (bool)
+    /// state bit 30 (1<<30) = `IBus` RELEASE flag
     #[zbus(name = "ProcessKeyEvent")]
     async fn process_key_event(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: zbus::SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: zbus::object_server::SignalEmitter<'_>,
         keyval: u32,
         keycode: u32,
         state: u32,
@@ -272,11 +273,11 @@ impl IBusInputContextHandler {
                 response: response_tx,
             })
             .await
-            .map_err(|e| zbus::fdo::Error::Failed(format!("Engine error: {}", e)))?;
+            .map_err(|e| zbus::fdo::Error::Failed(format!("Engine error: {e}")))?;
 
         let response: EngineResponse = response_rx
             .await
-            .map_err(|e| zbus::fdo::Error::Failed(format!("Response error: {}", e)))?;
+            .map_err(|e| zbus::fdo::Error::Failed(format!("Response error: {e}")))?;
 
         self.emit_engine_response(&response, &signal_ctx).await;
 
@@ -308,7 +309,7 @@ impl IBusInputContextHandler {
     async fn focus_out(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: zbus::SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: zbus::object_server::SignalEmitter<'_>,
     ) -> zbus::fdo::Result<()> {
         self.check_caller(&caller_hdr)?;
         let (response_tx, response_rx) = tokio::sync::oneshot::channel();
@@ -321,15 +322,14 @@ impl IBusInputContextHandler {
             .await;
 
         // 잔여 preedit 커밋
-        if let Ok(Some(commit)) = response_rx.await {
-            if !commit.is_empty() {
+        if let Ok(Some(commit)) = response_rx.await
+            && !commit.is_empty() {
                 let text = ibus_types::serialize_ibus_text(&commit);
                 let _ = Self::commit_text(&signal_ctx, text).await;
                 let empty = ibus_types::serialize_ibus_text("");
                 self.emit_update_preedit(&signal_ctx, empty, 0, false).await;
                 let _ = Self::hide_preedit_text(&signal_ctx).await;
             }
-        }
 
         // 이탈 시 Normal 복귀(fail-safe): IBus 클라이언트가 필드를 옮기며
         // SetContentType(0)을 별도로 보내지 않는 경우에도 Password/Pin 이 이
@@ -352,7 +352,7 @@ impl IBusInputContextHandler {
     async fn reset(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] signal_ctx: zbus::SignalContext<'_>,
+        #[zbus(signal_emitter)] signal_ctx: zbus::object_server::SignalEmitter<'_>,
     ) -> zbus::fdo::Result<()> {
         self.check_caller(&caller_hdr)?;
         let (response_tx, response_rx) = tokio::sync::oneshot::channel();
@@ -364,21 +364,20 @@ impl IBusInputContextHandler {
             })
             .await;
 
-        if let Ok(Some(commit)) = response_rx.await {
-            if !commit.is_empty() {
+        if let Ok(Some(commit)) = response_rx.await
+            && !commit.is_empty() {
                 let text = ibus_types::serialize_ibus_text(&commit);
                 let _ = Self::commit_text(&signal_ctx, text).await;
                 let empty = ibus_types::serialize_ibus_text("");
                 self.emit_update_preedit(&signal_ctx, empty, 0, false).await;
                 let _ = Self::hide_preedit_text(&signal_ctx).await;
             }
-        }
         Ok(())
     }
 
     /// 클라이언트 기능 플래그 설정
     ///
-    /// 아직 동작 분기(예: SURROUNDING_TEXT 유무에 따른 처리 변경)에는 쓰지
+    /// 아직 동작 분기(예: `SURROUNDING_TEXT` 유무에 따른 처리 변경)에는 쓰지
     /// 않고 저장만 한다.
     #[zbus(name = "SetCapabilities")]
     async fn set_capabilities(
@@ -469,14 +468,16 @@ impl IBusInputContextHandler {
     }
 
     /// 엔진 활성 여부
+    #[allow(clippy::unused_self, reason = "zbus #[interface] 메서드는 객체 상태를 쓰지 않아도 &self 를 받아야 한다")]
     #[zbus(name = "IsEnabled")]
-    async fn is_enabled(&self) -> bool {
+    fn is_enabled(&self) -> bool {
         true
     }
 
     /// 엔진 활성화 (stub)
+    #[allow(clippy::needless_pass_by_value, reason = "zbus 가 #[zbus(header)] 인자를 값으로 넘긴다")]
     #[zbus(name = "Enable")]
-    async fn enable(
+    fn enable(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
     ) -> zbus::fdo::Result<()> {
@@ -485,8 +486,9 @@ impl IBusInputContextHandler {
     }
 
     /// 엔진 비활성화 (stub)
+    #[allow(clippy::needless_pass_by_value, reason = "zbus 가 #[zbus(header)] 인자를 값으로 넘긴다")]
     #[zbus(name = "Disable")]
-    async fn disable(
+    fn disable(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
     ) -> zbus::fdo::Result<()> {
@@ -495,39 +497,43 @@ impl IBusInputContextHandler {
     }
 
     /// 엔진 설정 (stub)
+    #[allow(clippy::needless_pass_by_value, reason = "zbus 가 #[zbus(header)] 인자를 값으로 넘긴다")]
     #[zbus(name = "SetEngine")]
-    async fn set_engine(
+    #[allow(unused_variables, reason = "D-Bus 규격상 받기만 하고 쓰지 않는 인자")]
+    fn set_engine(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        _engine_name: &str,
+        engine_name: &str,
     ) -> zbus::fdo::Result<()> {
         self.check_caller(&caller_hdr)?;
         Ok(())
     }
 
     /// 현재 엔진 조회 (stub)
+    #[allow(clippy::unused_self, reason = "zbus #[interface] 메서드는 객체 상태를 쓰지 않아도 &self 를 받아야 한다")]
     #[zbus(name = "GetEngine")]
-    async fn get_engine(&self) -> Value<'_> {
+    fn get_engine(&self) -> Value<'_> {
         ibus_types::serialize_engine_desc()
     }
 
     /// 콘텐츠 타입 설정
     ///
-    /// `purpose` 는 IBus 번호 체계(IBusInputPurpose) → `ibus_purpose_to_unim`으로
+    /// `purpose` 는 `IBus` 번호 체계(IBusInputPurpose) → `ibus_purpose_to_unim`으로
     /// UNIM 번호 체계로 변환 후 엔진에 전달한다. `_hints`(IBusInputHints)는
     /// 무시한다 — 로컬 gir1.2-ibus-1.0 1.5.29 실측값(NONE 0, SPELLCHECK 1,
-    /// NO_SPELLCHECK 2, WORD_COMPLETION 4, LOWERCASE 8, UPPERCASE_CHARS 16,
-    /// UPPERCASE_WORDS 32, UPPERCASE_SENTENCES 64, INHIBIT_OSK 128,
-    /// VERTICAL_WRITING 256, EMOJI 512, NO_EMOJI 1024, PRIVATE 2048)에는
+    /// `NO_SPELLCHECK` 2, `WORD_COMPLETION` 4, LOWERCASE 8, `UPPERCASE_CHARS` 16,
+    /// `UPPERCASE_WORDS` 32, `UPPERCASE_SENTENCES` 64, `INHIBIT_OSK` 128,
+    /// `VERTICAL_WRITING` 256, EMOJI 512, `NO_EMOJI` 1024, PRIVATE 2048)에는
     /// hidden-text 계열이 없고, PRIVATE 는 Qt 의 `ImhSensitiveData` 와 같은
     /// '보이는 민감필드' 계열이라 차단 근거로 부적합하다
     /// (선례: qt5/src/input_context.cpp:499-502).
     #[zbus(name = "SetContentType")]
+    #[allow(unused_variables, reason = "D-Bus 규격상 받기만 하고 쓰지 않는 인자")]
     async fn set_content_type(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
         purpose: u32,
-        _hints: u32,
+        hints: u32,
     ) -> zbus::fdo::Result<()> {
         self.check_caller(&caller_hdr)?;
         let unim_purpose = ibus_purpose_to_unim(purpose);
@@ -573,12 +579,14 @@ impl IBusInputContextHandler {
     }
 
     /// 속성 활성화 (stub)
+    #[allow(clippy::needless_pass_by_value, reason = "zbus 가 #[zbus(header)] 인자를 값으로 넘긴다")]
     #[zbus(name = "PropertyActivate")]
-    async fn property_activate(
+    #[allow(unused_variables, reason = "D-Bus 규격상 받기만 하고 쓰지 않는 인자")]
+    fn property_activate(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        _prop_name: &str,
-        _state: i32,
+        prop_name: &str,
+        state: i32,
     ) -> zbus::fdo::Result<()> {
         self.check_caller(&caller_hdr)?;
         Ok(())
@@ -588,22 +596,21 @@ impl IBusInputContextHandler {
 
     /// GTK im-ibus(libibus >= 1.5.20)가 세팅하는 클라이언트 기능 속성.
     ///
-    /// 러스트 타입은 `bool` 이 아니라 `(bool,)` 튜플이다 — IBus 클라이언트가
-    /// 실제로 기대하는 GVariant 와이어 타입이 `(b)`(단일원소 구조체)이지
-    /// bool 그대로의 `b` 가 아니기 때문이다(ibus_types.rs 의
-    /// test_client_commit_preedit_property_wire_signature 참고).
+    /// 러스트 타입은 `bool` 이 아니라 `(bool,)` 튜플이다 — `IBus` 클라이언트가
+    /// 실제로 기대하는 `GVariant` 와이어 타입이 `(b)`(단일원소 구조체)이지
+    /// bool 그대로의 `b` 가 아니기 때문이다(`ibus_types.rs` 의
+    /// `test_client_commit_preedit_property_wire_signature` 참고).
     #[zbus(property, name = "ClientCommitPreedit")]
-    async fn client_commit_preedit(&self) -> (bool,) {
+    fn client_commit_preedit(&self) -> (bool,) {
         (self.client_commit_preedit,)
     }
 
     #[zbus(property, name = "ClientCommitPreedit")]
-    // 속성 setter 는 zbus 4.4 에서 메시지 헤더를 받지 못해 소유자를 확인할 수 없다. 이 값은
+    // 속성 setter 라 부른 쪽이 소유자인지 확인하지 않는다. 이 값은
     // 포커스 이탈 때 조합 중 글자를 앱이 확정할지만 정하므로 남이 바꿔도 글이 새지 않는다.
-    async fn set_client_commit_preedit(&mut self, value: (bool,)) -> zbus::fdo::Result<()> {
+    fn set_client_commit_preedit(&mut self, value: (bool,)) {
         self.client_commit_preedit = value.0;
         unim_log!("DAEMON", "[IBus Compat] ClientCommitPreedit 설정: {}", value.0);
-        Ok(())
     }
 
     // ─── 시그널 ───
@@ -611,35 +618,35 @@ impl IBusInputContextHandler {
     /// 커서 기준 `offset` 글자부터 `nchars` 글자를 지우라는 시그널(상용구 교체).
     #[zbus(signal, name = "DeleteSurroundingText")]
     async fn delete_surrounding_text(
-        ctx: &zbus::SignalContext<'_>,
+        ctx: &zbus::object_server::SignalEmitter<'_>,
         offset: i32,
         nchars: u32,
     ) -> zbus::Result<()>;
 
     /// 확정 텍스트 시그널
     #[zbus(signal, name = "CommitText")]
-    async fn commit_text(ctx: &zbus::SignalContext<'_>, text: Value<'_>) -> zbus::Result<()>;
+    async fn commit_text(ctx: &zbus::object_server::SignalEmitter<'_>, text: Value<'_>) -> zbus::Result<()>;
 
     /// Preedit 업데이트 시그널 (3-인자, 구버전 폴백)
     ///
     /// libibus < 1.5.20(ClientCommitPreedit 속성을 세팅하지 않는 클라이언트)
     /// 대비 방어적으로 유지하는 경로다 — 이 환경에는 그런 클라이언트 실물이
-    /// 없다. 실제 발신 분기는 emit_update_preedit 참고.
+    /// 없다. 실제 발신 분기는 `emit_update_preedit` 참고.
     #[zbus(signal, name = "UpdatePreeditText")]
     async fn update_preedit_text(
-        ctx: &zbus::SignalContext<'_>,
+        ctx: &zbus::object_server::SignalEmitter<'_>,
         text: Value<'_>,
         cursor_pos: u32,
         visible: bool,
     ) -> zbus::Result<()>;
 
-    /// Preedit 업데이트 시그널 (4-인자, WithMode)
+    /// Preedit 업데이트 시그널 (4-인자, `WithMode`)
     ///
     /// GTK im-ibus(libibus >= 1.5.20)가 실제로 구독하는 경로 — `mode` 는
-    /// 항상 CLEAR(0) 고정(emit_update_preedit 의 주석 참고).
+    /// 항상 CLEAR(0) 고정(`emit_update_preedit` 의 주석 참고).
     #[zbus(signal, name = "UpdatePreeditTextWithMode")]
     async fn update_preedit_text_with_mode(
-        ctx: &zbus::SignalContext<'_>,
+        ctx: &zbus::object_server::SignalEmitter<'_>,
         text: Value<'_>,
         cursor_pos: u32,
         visible: bool,
@@ -648,16 +655,16 @@ impl IBusInputContextHandler {
 
     /// Preedit 표시 시그널
     #[zbus(signal, name = "ShowPreeditText")]
-    async fn show_preedit_text(ctx: &zbus::SignalContext<'_>) -> zbus::Result<()>;
+    async fn show_preedit_text(ctx: &zbus::object_server::SignalEmitter<'_>) -> zbus::Result<()>;
 
     /// Preedit 숨김 시그널
     #[zbus(signal, name = "HidePreeditText")]
-    async fn hide_preedit_text(ctx: &zbus::SignalContext<'_>) -> zbus::Result<()>;
+    async fn hide_preedit_text(ctx: &zbus::object_server::SignalEmitter<'_>) -> zbus::Result<()>;
 
     /// 키 이벤트 전달 시그널
     #[zbus(signal, name = "ForwardKeyEvent")]
     async fn forward_key_event(
-        ctx: &zbus::SignalContext<'_>,
+        ctx: &zbus::object_server::SignalEmitter<'_>,
         keyval: u32,
         keycode: u32,
         state: u32,
@@ -665,14 +672,14 @@ impl IBusInputContextHandler {
 
     /// 엔진 활성화 시그널
     #[zbus(signal, name = "Enabled")]
-    async fn enabled_signal(ctx: &zbus::SignalContext<'_>) -> zbus::Result<()>;
+    async fn enabled_signal(ctx: &zbus::object_server::SignalEmitter<'_>) -> zbus::Result<()>;
 
     /// 엔진 비활성화 시그널
     #[zbus(signal, name = "Disabled")]
-    async fn disabled_signal(ctx: &zbus::SignalContext<'_>) -> zbus::Result<()>;
+    async fn disabled_signal(ctx: &zbus::object_server::SignalEmitter<'_>) -> zbus::Result<()>;
 }
 
-/// IBusText GVariant에서 문자열 추출
+/// `IBusText` `GVariant`에서 문자열 추출
 fn extract_ibus_text_string(value: &Value<'_>) -> Option<String> {
     // IBusText = (sa{sv}sv) → 3번째 필드가 문자열
     match value {
@@ -704,8 +711,8 @@ mod tests {
     use super::*;
     use unim::config::ContentPurpose as CP;
 
-    /// IBus/GTK 공유 InputPurpose enum 전 값(0..=10) + 미래값(999) 검증.
-    /// gtk3_input_purpose_to_unim(gtk3/src/immodule.c) / gtk_input_purpose_to_unim
+    /// IBus/GTK 공유 `InputPurpose` enum 전 값(0..=10) + 미래값(999) 검증.
+    /// `gtk3_input_purpose_to_unim(gtk3/src/immodule.c)` / `gtk_input_purpose_to_unim`
     /// (gtk4/src/immodule.c) 과 반드시 1:1 동일해야 한다 — 같은 enum 이므로 표가
     /// 갈리면 프런트별 동작 차이가 생긴다(회귀 방지 주석).
     #[test]

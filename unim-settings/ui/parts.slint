@@ -1,0 +1,848 @@
+// 설정 창이 함께 쓰는 카드·행·메뉴 같은 부품.
+
+import { ListView } from "std-widgets.slint";
+import { Theme } from "../../unim-gui-common/ui/theme.slint";
+import { UnimButton, FocusRing } from "widgets.slint";
+import { Search } from "strings.slint";
+
+// ── 카드: 그룹 컨테이너. 바탕 surface + line 테두리, 라이트는 얕은 그림자 ──
+// 행(SettingRow)은 아래쪽에 구분선 1px 을 갖는다. 마지막 행의 선은 본문을 1px 잘라 숨긴다.
+export component Card inherits Rectangle {
+    in property <string> title;
+    // 검색 중에만 보이는 출처 페이지 이름(모든 페이지의 카드가 한꺼번에 나오므로).
+    in property <string> page;
+    // 검색 중(질의 있음)에는 모든 설정 페이지의 카드가 한꺼번에 나온다. 행(SettingRow)이
+    // 전부 접힌 카드는 통째로 접어, 맞는 항목이 있는 카드만 남긴다. 행이 아닌 안내문·
+    // 버튼 줄은 각 카드에서 `if Search.query == ""` 로 검색 중에 빠진다.
+    // 접힌 카드 몫의 간격이 쌓이지 않도록, 검색 중에는 페이지 간격을 0 으로 두고 카드가
+    // 스스로 아래 여백을 가진다.
+    property <bool> search-empty: Search.query != "" && body.preferred-height < 1px;
+    // 제목 없는 카드(페이지의 첫 카드)는 검색 중에만 출처 페이지 이름을 제목으로 보인다.
+    property <string> shown-title: root.title != "" ? root.title : (Search.query != "" ? root.page : "");
+    visible: !root.search-empty;
+    min-height: root.search-empty ? 0px : wrap.min-height;
+    max-height: root.search-empty ? 0px : wrap.max-height;
+    wrap := VerticalLayout {
+        padding-bottom: Search.query != "" ? Theme.space-3 : 0px;
+        Rectangle {
+            background: Theme.surface;
+            border-radius: Theme.radius-card;
+            border-width: 1px;
+            border-color: Theme.line;
+            drop-shadow-blur: Theme.dark ? 0px : Theme.shadow-card-blur;
+            drop-shadow-color: Theme.shadow-card-color;
+            drop-shadow-offset-y: Theme.shadow-card-y;
+            VerticalLayout {
+                if root.shown-title != "": HorizontalLayout {
+                    padding-left: Theme.space-4;
+                    padding-right: Theme.space-4;
+                    padding-top: Theme.space-3;
+                    padding-bottom: Theme.space-1;
+                    spacing: Theme.space-2;
+                    Text {
+                        text: root.shown-title;
+                        vertical-alignment: center;
+                        font-size: Theme.text-section;
+                        font-weight: 700;
+                        color: Theme.text;
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    if root.title != "" && root.page != "" && Search.query != "": VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: pg.preferred-width + 16px;
+                            height: pg.preferred-height + 4px;
+                            border-radius: Theme.radius-pill;
+                            background: Theme.accent-soft;
+                            pg := Text {
+                                text: root.page;
+                                x: 8px;
+                                y: 2px;
+                                font-size: Theme.text-micro;
+                                font-weight: 700;
+                                color: Theme.accent;
+                            }
+                        }
+                    }
+                }
+                clipper := Rectangle {
+                    clip: true;
+                    // 제목 없는 카드는 첫 행이 둥근 윗 모서리에 닿으므로 모서리를 따라 자른다.
+                    border-top-left-radius: root.shown-title == "" ? Theme.radius-card : 0px;
+                    border-top-right-radius: root.shown-title == "" ? Theme.radius-card : 0px;
+                    border-bottom-left-radius: Theme.radius-card;
+                    border-bottom-right-radius: Theme.radius-card;
+                    min-height: Math.max(0px, body.preferred-height - 1px);
+                    max-height: Math.max(0px, body.preferred-height - 1px);
+                    body := VerticalLayout {
+                        y: 0px;
+                        height: self.preferred-height;
+                        @children
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ── 카드 안 안내 글 (좌우 16 여백) ──
+export component CardNote inherits VerticalLayout {
+    in property <string> text;
+    // 입력 검증 오류 문구면 error 색으로 그린다.
+    in property <bool> error: false;
+    padding-left: Theme.space-4;
+    padding-right: Theme.space-4;
+    padding-top: 10px;
+    padding-bottom: Theme.space-2;
+    Text {
+        text: root.text;
+        font-size: Theme.text-caption;
+        wrap: word-wrap;
+        color: root.error ? Theme.error : Theme.text-dim;
+    }
+}
+
+// ── 카드 안 버튼 줄 ──
+export component ActionBar inherits HorizontalLayout {
+    padding-left: Theme.space-4;
+    padding-right: Theme.space-4;
+    padding-top: Theme.space-3;
+    padding-bottom: Theme.space-3;
+    spacing: Theme.space-2;
+    alignment: end;
+}
+
+// ── 배너: 경고(기본)·안내(accent). 오른쪽에 버튼을 둘 수 있다(@children) ──
+export component Banner inherits VerticalLayout {
+    in property <string> title;
+    in property <string> text;
+    in property <bool> accent: false;
+    in property <bool> flush: false;   // 카드 밖에서 단독으로 쓸 때 바깥 여백 제거
+    padding-left: root.flush ? 0px : Theme.space-4;
+    padding-right: root.flush ? 0px : Theme.space-4;
+    padding-top: root.flush ? 0px : Theme.space-3;
+    padding-bottom: root.flush ? 0px : Theme.space-3;
+    Rectangle {
+        background: root.accent ? Theme.accent-soft : Theme.warn-soft;
+        border-radius: Theme.radius-lg;
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: Theme.space-3;
+            padding-top: Theme.space-3;
+            padding-bottom: Theme.space-3;
+            spacing: 10px;
+            VerticalLayout {
+                alignment: start;
+                padding-top: 1px;
+                Path {
+                    width: 16px;
+                    height: 16px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    commands: root.accent
+                        ? "M 21 12 A 9 9 0 1 1 3 12 A 9 9 0 1 1 21 12 M 12 11 L 12 16 M 12 8 L 12.01 8"
+                        : "M 12 3 L 2 20 L 22 20 Z M 12 10 L 12 14 M 12 17 L 12.01 17";
+                    stroke: root.accent ? Theme.accent : Theme.warn;
+                    stroke-width: 1.5px;
+                    stroke-line-join: round;
+                    stroke-line-cap: round;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Text {
+                    text: root.title;
+                    font-size: Theme.text-body-sm;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                    color: root.accent ? Theme.accent : Theme.warn;
+                }
+                if root.text != "": Text {
+                    text: root.text;
+                    font-size: Theme.text-caption;
+                    wrap: word-wrap;
+                    color: Theme.text-dim;
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                @children
+            }
+        }
+    }
+}
+
+// ── 목록 아래 줄: 위 구분선 + 개수·선택 안내(왼쪽) + 버튼들(@children, 오른쪽) ──
+export component ListFoot inherits VerticalLayout {
+    in property <string> text;
+    Rectangle {
+        height: 1px;
+        background: Theme.line;
+    }
+    // 개수 안내(위)와 버튼 줄(아래)을 나눠 영어 UI·좁은 창에서도 버튼이 잘리지 않게 한다.
+    VerticalLayout {
+        padding-left: Theme.space-4;
+        padding-right: Theme.space-4;
+        padding-top: 10px;
+        padding-bottom: Theme.space-3;
+        spacing: Theme.space-2;
+        if root.text != "": Text {
+            text: root.text;
+            overflow: elide;
+            font-size: Theme.text-caption;
+            color: Theme.text-dim;
+        }
+        HorizontalLayout {
+            spacing: Theme.space-2;
+            alignment: end;
+            @children
+        }
+    }
+}
+
+// ── 입력 칸 위에 작은 이름표를 붙인 폼 칸 ──
+export component FormField inherits VerticalLayout {
+    in property <string> label;
+    spacing: 5px;
+    Text {
+        text: root.label;
+        font-size: Theme.text-micro;
+        font-weight: 600;
+        color: Theme.text-dim;
+    }
+}
+
+// ── 마법사 머리 줄: 아이콘 상자 48 + 제목 ──
+export component WizHero inherits HorizontalLayout {
+    in property <string> mark;
+    in property <string> title;
+    in property <bool> warn: false;
+    // 완료 화면의 체크. 글꼴에 없을 수 있는 「✓」 글자 대신 그림으로 그린다.
+    in property <bool> done: false;
+    spacing: 14px;
+    Rectangle {
+        width: 48px;
+        height: 48px;
+        border-radius: 14px;
+        background: root.warn ? Theme.warn-soft : Theme.accent-soft;
+        if root.done: Path {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 20px;
+            height: 20px;
+            viewbox-width: 10;
+            viewbox-height: 10;
+            commands: "M 1.5 5.5 L 4 8 L 8.5 2";
+            stroke: Theme.accent;
+            stroke-width: 2.5px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+        }
+        if !root.done: Text {
+            text: root.mark;
+            font-size: 22px;
+            font-weight: 700;
+            color: root.warn ? Theme.warn : Theme.accent;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+    Text {
+        horizontal-stretch: 1;
+        vertical-alignment: center;
+        text: root.title;
+        wrap: word-wrap;
+        font-size: 22px;
+        font-weight: 700;
+        color: Theme.text;
+    }
+}
+
+// ── 마법사 선택 카드: 체크 + 제목·설명 + (선택) 예시 칩. 카드 어디를 눌러도 토글 ──
+export component ChoiceCard inherits Rectangle {
+    in-out property <bool> checked;
+    in property <string> title;
+    in property <string> desc;
+    in property <string> example;
+    callback toggled;
+    background: Theme.surface;
+    border-radius: Theme.radius-lg;
+    border-width: root.checked ? 1.5px : 1px;
+    border-color: root.checked ? Theme.accent : Theme.line;
+    drop-shadow-blur: Theme.dark ? 0px : Theme.shadow-card-blur;
+    drop-shadow-color: Theme.shadow-card-color;
+    drop-shadow-offset-y: Theme.shadow-card-y;
+    min-height: hl.preferred-height;
+    preferred-height: hl.preferred-height;
+    accessible-role: checkbox;
+    accessible-checkable: true;
+    accessible-checked: root.checked;
+    accessible-label: root.title;
+    accessible-description: root.desc;
+    accessible-action-default => { root.flip(); }
+    function flip() {
+        root.checked = !root.checked;
+        root.toggled();
+    }
+    fs := FocusScope {
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                root.flip();
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+    hl := HorizontalLayout {
+        padding-left: Theme.space-4;
+        padding-right: Theme.space-4;
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                border-radius: 6px;
+                background: root.checked ? Theme.accent-bg : transparent;
+                border-width: root.checked ? 0px : 1.5px;
+                border-color: Theme.line-strong;
+                if root.checked: Path {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 13px;
+                    height: 13px;
+                    viewbox-width: 10;
+                    viewbox-height: 10;
+                    commands: "M 1.5 5.5 L 4 8 L 8.5 2";
+                    stroke: Theme.on-accent;
+                    stroke-width: 1.8px;
+                    stroke-line-cap: round;
+                    stroke-line-join: round;
+                }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 3px;
+            Text {
+                text: root.title;
+                font-size: Theme.text-body;
+                font-weight: 600;
+                wrap: word-wrap;
+                color: Theme.text;
+            }
+            Text {
+                text: root.desc;
+                font-size: Theme.text-caption;
+                wrap: word-wrap;
+                color: Theme.text-dim;
+            }
+        }
+        if root.example != "": VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: ex.preferred-width + 16px;
+                height: ex.preferred-height + 8px;
+                border-radius: 7px;
+                background: Theme.raised;
+                ex := Text {
+                    text: root.example;
+                    x: 8px;
+                    y: 4px;
+                    font-size: Theme.text-caption;
+                    font-weight: 500;
+                    font-family: Theme.font-mono;
+                    color: Theme.text;
+                }
+            }
+        }
+    }
+    FocusRing {
+        active: fs.has-focus;
+        inner-radius: Theme.radius-lg;
+    }
+    TouchArea {
+        clicked => {
+            fs.focus();
+            root.flip();
+        }
+    }
+}
+
+// ── 페이지 머리: 제목 20/700 + 한 줄 설명 ──
+export component PageHeader inherits VerticalLayout {
+    in property <string> title;
+    in property <string> subtitle;
+    spacing: 3px;
+    Text {
+        text: root.title;
+        overflow: elide;
+        font-size: Theme.text-page-title;
+        font-weight: 700;
+        color: Theme.text;
+    }
+    Text {
+        text: root.subtitle;
+        font-size: Theme.text-caption;
+        wrap: word-wrap;
+        color: Theme.text-dim;
+    }
+}
+
+// ── 접근성 프리셋 카드: 아이콘 + 이름 + 바뀌는 항목 목록 + 적용 버튼 ──
+export component PresetCard inherits Rectangle {
+    in property <string> icon;
+    // 참이면 icon 글자 대신 시계 그림(⏱ 글자는 Windows 글꼴에서 네모로 나온다).
+    in property <bool> clock: false;
+    in property <string> name;
+    in property <[string]> items;
+    in property <string> button-text;
+    in property <string> a11y;
+    // 지금 설정이 이 프리셋과 같은가(Rust 가 판정). 참이면 강조 테두리 + '✓ 적용됨'.
+    in property <bool> applied;
+    callback apply;
+    horizontal-stretch: 1;
+    background: Theme.surface;
+    border-radius: Theme.radius-card;
+    border-width: root.applied ? 1.5px : 1px;
+    border-color: root.applied ? Theme.accent : Theme.line;
+    drop-shadow-blur: Theme.dark ? 0px : Theme.shadow-card-blur;
+    drop-shadow-color: Theme.shadow-card-color;
+    drop-shadow-offset-y: Theme.shadow-card-y;
+    VerticalLayout {
+        padding-left: Theme.space-4;
+        padding-right: Theme.space-4;
+        padding-top: 14px;
+        padding-bottom: 14px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 10px;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                border-radius: 9px;
+                background: Theme.accent-soft;
+                if root.clock: Path {
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    width: 18px;
+                    height: 18px;
+                    viewbox-width: 24;
+                    viewbox-height: 24;
+                    commands: "M 21 13 A 9 9 0 1 1 3 13 A 9 9 0 1 1 21 13 M 12 8 L 12 13 L 15 15 M 9 1.5 L 15 1.5";
+                    stroke: Theme.accent;
+                    stroke-width: 1.5px;
+                    stroke-line-cap: round;
+                    stroke-line-join: round;
+                }
+                if !root.clock: Text {
+                    text: root.icon;
+                    color: Theme.accent;
+                    font-size: 16px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+            Text {
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                text: root.name;
+                overflow: elide;
+                font-size: 15px;
+                font-weight: 700;
+                color: Theme.text;
+            }
+        }
+        VerticalLayout {
+            spacing: 3px;
+            for item in root.items: Text {
+                text: "•  " + item;
+                font-size: Theme.text-caption;
+                wrap: word-wrap;
+                color: Theme.text-dim;
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+        UnimButton {
+            vertical-stretch: 0;
+            text: root.applied ? @tr("✓ 적용됨") : root.button-text;
+            primary: !root.applied;
+            min-height: 38px;
+            accessible-label: root.applied ? root.a11y + ", " + @tr("적용됨") : root.a11y;
+            // 이미 적용된 프리셋이면 같은 값을 다시 저장하지 않는다.
+            clicked => { if (!root.applied) { root.apply(); } }
+        }
+    }
+}
+
+// ── 사이드바 묶음 제목 ──
+export component NavGroup inherits Rectangle {
+    in property <string> label;
+    preferred-height: 26px;
+    min-height: 22px;
+    Text {
+        x: 10px;
+        y: parent.height - self.height - 3px;
+        text: root.label;
+        font-size: Theme.text-micro;
+        font-weight: 600;
+        color: Theme.text-dim;
+    }
+}
+
+// ── 사이드바 내비 항목: 34 높이, 선택 시 raised 바탕 + accent 점 ──
+export component NavItem inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    in property <bool> focused;
+    callback clicked;
+    height: Theme.size-nav-item;
+    border-radius: 9px;
+    background: root.selected ? Theme.raised : (ta.has-hover ? Theme.raised.with-alpha(0.55) : transparent);
+    // 키보드 포커스 가시화: 사이드바가 포커스를 가지면 현재 항목에 포커스 링.
+    border-width: root.focused ? Theme.focus-width : 0px;
+    border-color: Theme.accent;
+    animate background { duration: 120ms; easing: ease-out; }
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 9px;
+        Rectangle {
+            width: 6px;
+            y: (parent.height - self.height) / 2;
+            height: 6px;
+            border-radius: 3px;
+            background: root.selected ? Theme.accent : transparent;
+        }
+        Text {
+            text: root.label;
+            vertical-alignment: center;
+            horizontal-stretch: 1;
+            font-size: Theme.text-body-sm;
+            font-weight: root.selected ? 600 : 400;
+            color: root.selected ? Theme.text : Theme.text-dim;
+            overflow: elide;
+        }
+    }
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+// ── 설정 행: 좌측(제목 + 설명) stretch, 우측 컨트롤(@children). 아래 구분선 1px ──
+export component SettingRow inherits Rectangle {
+    in property <string> title;
+    in property <string> description;
+    in property <bool> row-enabled: true;
+    // false 면 아래 구분선을 그리지 않는다(컨트롤을 아래 줄에 따로 두는 행).
+    in property <bool> divider: true;
+    out property <bool> hidden-by-search: root.match-hidden;
+    // 검색 필터: 질의가 있고 제목·설명 어느 쪽에도 매칭되지 않으면 행을 접어 숨긴다.
+    // (@children 은 조건부 요소 안에 둘 수 없으므로 행 자체 높이를 0 으로 접고 clip.)
+    property <bool> match-hidden:
+        Search.query != "" && !Search.matches(Search.query, root.title, root.description);
+    // 설명이 없으면 촘촘한 행(44), 있으면 보통 행(56). 내용이 더 크면 내용을 따른다.
+    property <length> h: Math.max(row.preferred-height,
+        root.description == "" ? Theme.size-row-compact : Theme.size-row) + 1px;
+    clip: true;
+    visible: !root.match-hidden;
+    min-height: root.match-hidden ? 0px : root.h;
+    max-height: root.match-hidden ? 0px : root.h;
+    row := HorizontalLayout {
+        y: 0px;
+        height: parent.height - 1px;
+        padding-left: Theme.space-4;
+        padding-right: Theme.space-4;
+        padding-top: Theme.space-2;
+        padding-bottom: Theme.space-2;
+        spacing: Theme.space-3;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: root.title;
+                font-size: root.description == "" ? Theme.text-body-sm : Theme.text-body;
+                font-weight: 500;
+                wrap: word-wrap;
+                color: root.row-enabled ? Theme.text : Theme.text.with-alpha(0.4);
+            }
+            if root.description != "": Text {
+                text: root.description;
+                font-size: Theme.text-caption;
+                wrap: word-wrap;
+                color: root.row-enabled ? Theme.text-dim : Theme.text-dim.with-alpha(0.5);
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+    }
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.line;
+        visible: root.divider;
+    }
+}
+
+// ── 키맵별 규칙 세트(자판 옵션) 항목 — Rust 가 프로필에서 동적 구성 ──
+export struct RuleSetItem {
+    name: string,
+    label: string,
+    active: bool,
+}
+
+// ── 음성 인식 모델 파일 한 줄(Linux 음성 카드) — Rust(voice_models_ui)가 만든다 ──
+export struct VoiceModelRow {
+    id: string,
+    title: string,
+    detail: string,
+    status: string,
+    progress: float,
+    show-progress: bool,
+    indeterminate: bool,
+    status-error: bool,
+    recommended: bool,
+    can-download: bool,
+    download-label: string,
+    can-cancel: bool,
+    can-remove: bool,
+}
+
+// ── 앱별 강제 모드 규칙 항목 — Rust(config.engine.app_rules)와 양방향 ──
+// category-index: 0=영문, 1=한글 (app-rule-category-options 순서).
+export struct AppRuleItem {
+    pattern: string,
+    category-index: int,
+}
+
+// ── 상용구 목록 한 줄 — Rust(snippet_ui)가 만든다 ──
+export struct SnippetRow {
+    abbr: string,
+    preview: string,
+    created: string,
+    updated: string,
+    // 규칙 위반·약어 겹침으로 매칭에서 빠지는 항목.
+    rejected: bool,
+}
+
+// ── 목록 머리글 칸: 누르면 그 열로 정렬, 같은 열을 다시 누르면 방향 반전 ──
+// 키보드로는 목록 위 정렬 기준 선택칸과 방향 버튼을 쓴다.
+export component SortHeader inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    in property <bool> descending;
+    callback clicked;
+    height: 32px;
+    background: ta.has-hover ? Theme.raised.with-alpha(0.5) : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Text {
+        x: Theme.space-3;
+        width: parent.width - Theme.space-3 - Theme.space-1;
+        text: root.label + (root.active ? (root.descending ? " ▼" : " ▲") : "");
+        vertical-alignment: center;
+        overflow: elide;
+        font-size: Theme.text-caption;
+        font-weight: 700;
+        color: root.active ? Theme.text : Theme.text-dim;
+    }
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+// ── 상용구 표: 머리글(정렬) + 키보드로 고르는 목록 ──
+// ↑↓ 이동, Home/End 처음·끝, Enter 내용 칸으로, Delete 삭제. 고른 행은 폼에 묶인다(Rust).
+// 모양은 UnimList 와 같다: 선택 줄 accent-soft + 왼쪽 accent 막대, 포커스는 안쪽 accent 테두리.
+export component SnippetTable inherits Rectangle {
+    in property <[SnippetRow]> rows;
+    in property <int> selected;
+    in property <int> sort-key;
+    in property <bool> sort-desc;
+    in property <string> a11y;
+    callback select(int);
+    callback remove(int);
+    callback activate();
+    callback header-clicked(int);
+    property <length> row-h: Theme.size-table-row;
+    property <length> col-abbr: 112px;
+    property <length> col-date: 96px;
+    min-height: 300px;
+    preferred-height: 300px;
+    max-height: 300px;
+    function reveal(i: int) {
+        if (i * root.row-h < -list.content-y) {
+            list.content-y = -i * root.row-h;
+        } else if ((i + 1) * root.row-h > -list.content-y + list.visible-height) {
+            list.content-y = list.visible-height - (i + 1) * root.row-h;
+        }
+    }
+    VerticalLayout {
+        // 머리글
+        HorizontalLayout {
+            height: 32px;
+            spacing: 0px;
+            SortHeader {
+                width: root.col-abbr;
+                label: @tr("약어");
+                active: root.sort-key == 0;
+                descending: root.sort-desc;
+                clicked => { root.header-clicked(0); }
+            }
+            SortHeader {
+                horizontal-stretch: 1;
+                label: @tr("내용");
+                active: root.sort-key == 1;
+                descending: root.sort-desc;
+                clicked => { root.header-clicked(1); }
+            }
+            SortHeader {
+                width: root.col-date;
+                label: @tr("등록일");
+                active: root.sort-key == 2;
+                descending: root.sort-desc;
+                clicked => { root.header-clicked(2); }
+            }
+            SortHeader {
+                width: root.col-date;
+                label: @tr("수정일");
+                active: root.sort-key == 3;
+                descending: root.sort-desc;
+                clicked => { root.header-clicked(3); }
+            }
+        }
+        Rectangle { height: 1px; background: Theme.line; }
+        scope := FocusScope {
+            accessible-role: AccessibleRole.list;
+            accessible-label: root.a11y;
+            key-pressed(event) => {
+                if (event.text == Key.UpArrow) {
+                    if (root.rows.length > 0) {
+                        root.select(Math.max(0, root.selected - 1));
+                        root.reveal(Math.max(0, root.selected - 1));
+                    }
+                    accept
+                } else if (event.text == Key.DownArrow) {
+                    if (root.rows.length > 0) {
+                        root.select(Math.min(root.rows.length - 1, root.selected + 1));
+                        root.reveal(Math.min(root.rows.length - 1, root.selected + 1));
+                    }
+                    accept
+                } else if (event.text == Key.Home) {
+                    if (root.rows.length > 0) { root.select(0); root.reveal(0); }
+                    accept
+                } else if (event.text == Key.End) {
+                    if (root.rows.length > 0) { root.select(root.rows.length - 1); root.reveal(root.rows.length - 1); }
+                    accept
+                } else if (event.text == Key.Return) {
+                    if (root.selected >= 0) { root.activate(); }
+                    accept
+                } else if (event.text == Key.Delete) {
+                    if (root.selected >= 0) { root.remove(root.selected); }
+                    accept
+                } else {
+                    reject
+                }
+            }
+            list := ListView {
+                for row[i] in root.rows: Rectangle {
+                    property <bool> on: i == root.selected;
+                    height: root.row-h;
+                    background: self.on ? Theme.accent-soft : (i-ta.has-hover ? Theme.raised.with-alpha(0.5) : transparent);
+                    accessible-role: list-item;
+                    accessible-label: row.abbr + " " + row.preview;
+                    accessible-item-selectable: true;
+                    accessible-item-selected: self.on;
+                    accessible-action-default => { root.select(i); }
+                    Rectangle {
+                        y: parent.height - 1px;
+                        height: 1px;
+                        background: Theme.line;
+                    }
+                    if self.on: Rectangle {
+                        x: 0px;
+                        width: 3px;
+                        background: Theme.accent-bg;
+                    }
+                    // 칸 시작 위치는 머리글(SortHeader)과 같게 왼쪽 여백 12 를 둔다.
+                    HorizontalLayout {
+                        HorizontalLayout {
+                            width: root.col-abbr;
+                            padding-left: Theme.space-3;
+                            Text {
+                                text: (row.rejected ? "⚠ " : "") + row.abbr;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                font-size: Theme.text-body-sm;
+                                font-weight: 600;
+                                color: row.rejected ? Theme.error : Theme.text;
+                            }
+                        }
+                        HorizontalLayout {
+                            horizontal-stretch: 1;
+                            padding-left: Theme.space-3;
+                            Text {
+                                text: row.preview;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                font-size: Theme.text-body-sm;
+                                color: Theme.text;
+                            }
+                        }
+                        HorizontalLayout {
+                            width: root.col-date;
+                            padding-left: Theme.space-3;
+                            Text {
+                                text: row.created;
+                                vertical-alignment: center;
+                                font-size: Theme.text-caption;
+                                color: Theme.text-dim;
+                            }
+                        }
+                        HorizontalLayout {
+                            width: root.col-date;
+                            padding-left: Theme.space-3;
+                            Text {
+                                text: row.updated;
+                                vertical-alignment: center;
+                                font-size: Theme.text-caption;
+                                color: Theme.text-dim;
+                            }
+                        }
+                    }
+                    i-ta := TouchArea {
+                        clicked => {
+                            scope.focus();
+                            root.select(i);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    // 키보드 포커스 표시: 안쪽 accent 테두리(표가 카드 안에 있어 바깥 링은 잘린다).
+    Rectangle {
+        x: 4px;
+        y: 4px;
+        width: parent.width - 8px;
+        height: parent.height - 8px;
+        border-radius: Theme.radius-sm;
+        border-width: scope.has-focus ? Theme.focus-width : 0px;
+        border-color: Theme.accent;
+    }
+}

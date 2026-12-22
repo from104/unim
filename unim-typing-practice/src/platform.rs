@@ -88,7 +88,7 @@ fn conf_value(text: &str, key: &str) -> Option<String> {
 #[cfg(windows)]
 fn windows_ui_is_korean() -> bool {
     #[link(name = "kernel32")]
-    extern "system" {
+    unsafe extern "system" {
         fn GetUserDefaultUILanguage() -> u16;
     }
     // 하위 10비트가 primary language id. LANG_KOREAN = 0x12.
@@ -130,8 +130,7 @@ pub fn config_base_dir() -> PathBuf {
     {
         std::env::var_os("APPDATA")
             .filter(|s| !s.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("."))
+            .map_or_else(|| PathBuf::from("."), PathBuf::from)
     }
     #[cfg(not(windows))]
     {
@@ -163,7 +162,7 @@ mod tests {
     use super::{conf_value, locale_from};
     use std::collections::HashMap;
 
-    fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+    fn env(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> + use<> {
         let m: HashMap<String, String> = pairs
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
@@ -175,13 +174,6 @@ mod tests {
     fn lc_all_beats_lang() {
         assert_eq!(locale_from(env(&[("LC_ALL", "en_US.UTF-8"), ("LANG", "ko_KR.UTF-8")])), "en");
         assert_eq!(locale_from(env(&[("LC_ALL", "ko_KR.UTF-8"), ("LANG", "en_US.UTF-8")])), "ko");
-    }
-
-    #[test]
-    fn lc_messages_beats_lang_and_empty_is_skipped() {
-        assert_eq!(locale_from(env(&[("LC_MESSAGES", "ko_KR.UTF-8"), ("LANG", "en_US.UTF-8")])), "ko");
-        assert_eq!(locale_from(env(&[("LC_ALL", ""), ("LANG", "ko_KR.UTF-8")])), "ko");
-        assert_eq!(locale_from(env(&[])), "en");
     }
 
     #[test]

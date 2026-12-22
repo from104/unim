@@ -136,7 +136,7 @@ mod tests {
     #[test]
     fn line_buf_splits_across_chunks_and_strips_crlf() {
         let mut b = LineBuf::default();
-        assert!(b.push(b"{\"a\":1}\n{\"b\"").unwrap().len() == 1);
+        assert_eq!(b.push(b"{\"a\":1}\n{\"b\"").unwrap().len(), 1);
         let l = b.push(b":2}\r\n\n").unwrap();
         assert_eq!(l, vec![b"{\"b\":2}".to_vec()]);
     }

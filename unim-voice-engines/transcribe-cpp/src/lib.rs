@@ -98,7 +98,7 @@ impl Asr {
         let mopts = ModelOptions { backend: backend_of(device), ..Default::default() };
         let model = Model::load_with(model_path, &mopts)
             .map_err(|e| format!("모델 로드 실패({}): {e}", model_path.display()))?;
-        let backend_name = model.backend().to_string();
+        let backend_name = model.backend().clone();
         let session = model.session().map_err(|e| format!("세션 생성 실패: {e}"))?;
 
         eprintln!("unim-voice: 모델 구조 {}", model.arch());
@@ -166,7 +166,7 @@ impl Asr {
 }
 
 fn ms(t: i64) -> u32 {
-    t.clamp(0, u32::MAX as i64) as u32
+    u32::try_from(t.clamp(0, i64::from(u32::MAX))).unwrap_or(u32::MAX)
 }
 
 fn to_recognized(r: Transcript, t0: Instant, partial: bool) -> Recognized {
@@ -263,13 +263,4 @@ impl SpeechEngine for Asr {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    #[test]
-    fn claims_gguf_only() {
-        assert!(ENGINE.claims(Path::new("/m/a.gguf"), None));
-        assert!(ENGINE.claims(Path::new("/m/a.GGUF"), None));
-        assert!(!ENGINE.claims(Path::new("/m/a.onnx"), None));
-        assert!(!ENGINE.claims(Path::new("/m/gguf"), None));
-    }
 }

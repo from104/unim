@@ -277,10 +277,10 @@ help_cli_english_keyboard_long: "English keyboard variant used during conversion
 
 # ── First-level subcommands ─────────────────────────────────────────────────
 help_cmd_config_about: "View, modify, and reset daemon settings"
-help_cmd_config_long: "Manage the UNIM daemon's settings file (~/.config/unim/config.yaml).\n\nChild subcommands:\n  show         Print a human-readable summary of current settings\n  set          Change one setting and save\n  path         Print absolute path of the config file\n  reset        Reset settings to defaults\n  interactive  Start an interactive editor session\n  layout       Inspect/validate keyboard layout profiles (Layout Profile v1)\n\nFor word dictionaries (reverse auto-correction dictionary, AutoTypeFix blacklist), see\n'unim-cli dict'.\n\nFor details: 'unim-cli help config <SUB>'."
+help_cmd_config_long: "Manage the UNIM daemon's settings file (~/.config/unim/config.json).\n\nChild subcommands:\n  show         Print a human-readable summary of current settings\n  set          Change one setting and save\n  path         Print absolute path of the config file\n  reset        Reset settings to defaults\n  interactive  Start an interactive editor session\n  layout       Inspect/validate keyboard layout profiles (Layout Profile v1)\n\nFor word dictionaries (reverse auto-correction dictionary, AutoTypeFix blacklist), see\n'unim-cli dict'.\n\nFor details: 'unim-cli help config <SUB>'."
 
 help_cmd_blacklist_about: "Manage AutoTypeFix learned suppression list (blacklist)"
-help_cmd_blacklist_long: "View and manage the AutoTypeFix blacklist file\n(~/.config/unim/typefix-blacklist.yaml).\n\nThe blacklist records words that AutoTypeFix has auto-corrected and the user\nthen rolled back — preventing repeated unwanted corrections.\n\nChild subcommands:\n  list                    Show all entries (status, direction, ascii)\n  remove <index>... [-y]  Remove entries by 1-based index (one or more; 2+ requires confirmation)\n  clear                   Delete all entries (with confirmation)\n  path                    Print blacklist file path"
+help_cmd_blacklist_long: "View and manage the AutoTypeFix blacklist file\n(~/.config/unim/typefix-blacklist.json).\n\nThe blacklist records words that AutoTypeFix has auto-corrected and the user\nthen rolled back — preventing repeated unwanted corrections.\n\nChild subcommands:\n  list                    Show all entries (status, direction, ascii)\n  remove <index>... [-y]  Remove entries by 1-based index (one or more; 2+ requires confirmation)\n  clear                   Delete all entries (with confirmation)\n  path                    Print blacklist file path"
 
 help_cmd_dict_about: "Manage word dictionaries: reverse auto-correction dictionary, AutoTypeFix blacklist and Hanja user dictionary"
 help_cmd_dict_long: "Manage AutoTypeFix's word-list files.\n(For backward compatibility, 'unim-cli config user-dict'/'config blacklist'\nstill work too, but prefer this from now on.)\n\nChild subcommands:\n  user-dict    Manage reverse auto-correction dictionary (KO->EN correction whitelist)\n  blacklist    Manage AutoTypeFix learned suppression list\n  hanja        Manage the Hanja user dictionary (register names/terms the built-in dictionary lacks)\n\nFor details: 'unim-cli help dict <SUB>'."
@@ -327,7 +327,7 @@ help_cfg_set_value_short: "New value for the key"
 help_cfg_set_value_long: "Format depends on the key:\n  • bool keys: true / false\n  • key lists: comma-separated (e.g. 'Korean,RightAlt')\n  • integers: number within the documented range (e.g. auto-typefix-kor-threshold is 2..6)\n  • enums: one of the allowed identifiers\nInvalid values are rejected with a list of allowed values."
 
 help_cfg_path_about: "Print the absolute path of the config file"
-help_cfg_path_long: "Prints one line containing the absolute path of the active config file.\nDefault: $XDG_CONFIG_HOME/unim/config.yaml (typically ~/.config/unim/config.yaml).\nUseful for scripts that edit the file directly."
+help_cfg_path_long: "Prints one line containing the absolute path of the active config file.\nDefault: $XDG_CONFIG_HOME/unim/config.json (typically ~/.config/unim/config.json).\nUseful for scripts that edit the file directly."
 
 help_cfg_reset_about: "Reset settings to defaults (with confirmation)"
 help_cfg_reset_long: "Restores the config file to defaults after a confirmation prompt.\nAll saved toggle-keys, hanja-keys, AutoTypeFix tuning, per-app rules, etc. are\nlost. The auto-correction dictionary (user-dict) lives in a separate file and is unaffected."
@@ -400,7 +400,7 @@ help_bl_clear_about: "Clear all blacklist entries (with confirmation)"
 help_bl_clear_long: "Delete all entries. A confirmation prompt is shown first. Cannot be undone."
 
 help_bl_path_about: "Print the blacklist file path"
-help_bl_path_long: "Print the absolute path of the blacklist file.\nDefault: $XDG_CONFIG_HOME/unim/typefix-blacklist.yaml (typically ~/.config/unim/typefix-blacklist.yaml)."
+help_bl_path_long: "Print the absolute path of the blacklist file.\nDefault: $XDG_CONFIG_HOME/unim/typefix-blacklist.json (typically ~/.config/unim/typefix-blacklist.json)."
 
 # -y/--yes shared flag (dict user-dict remove, dict blacklist remove)
 help_dict_yes_short: "Skip the confirmation prompt (for scripts)"
@@ -492,7 +492,7 @@ hanja_dict_err_meaning_control: "The meaning must be %{max} characters or fewer,
 
 # ── dict hanja help ─────────────────────────────────────────────────────────
 help_hd_about: "Manage the Hanja user dictionary (register names/terms missing from the built-in dictionary)"
-help_hd_long: "Register names and terms that the built-in Hanja dictionary lacks (~/.config/unim/hanja-userdict.yaml).\nRegistered entries appear before the built-in dictionary in Hanja conversion candidates.\n\nChild subcommands:\n  list [<hangul>]                       List entries (only that reading if given)\n  add <hangul> <hanja> [--meaning <m>]  Add an entry\n  edit <hangul> <hanja> [--hangul ..] [--hanja ..] [--meaning ..]  Edit an entry\n  remove <hangul> [<hanja>] [-y]        Remove an entry (all of that Hangul if hanja is omitted)\n  clear [-y]                            Delete everything (with confirmation)\n  path                                  Print the dictionary file path\n\nExample: unim-cli dict hanja add 서기현 徐基鉉 --meaning 'my name'"
+help_hd_long: "Register names and terms that the built-in Hanja dictionary lacks (~/.config/unim/hanja-userdict.json).\nRegistered entries appear before the built-in dictionary in Hanja conversion candidates.\n\nChild subcommands:\n  list [<hangul>]                       List entries (only that reading if given)\n  add <hangul> <hanja> [--meaning <m>]  Add an entry\n  edit <hangul> <hanja> [--hangul ..] [--hanja ..] [--meaning ..]  Edit an entry\n  remove <hangul> [<hanja>] [-y]        Remove an entry (all of that Hangul if hanja is omitted)\n  clear [-y]                            Delete everything (with confirmation)\n  path                                  Print the dictionary file path\n\nExample: unim-cli dict hanja add 서기현 徐基鉉 --meaning 'my name'"
 help_hd_list_about: "List entries (only that reading if a Hangul is given)"
 help_hd_list_long: "Print the Hanja user dictionary entries as number, Hangul, Hanja, meaning.\nGive a Hangul to see only that reading. Entries that break the rules get a\n'⚠ reason' line and stay in the file (fix or delete them with edit/remove)."
 help_hd_add_about: "Add an entry: add <hangul> <hanja> [--meaning <meaning>]"
@@ -504,7 +504,7 @@ help_hd_remove_long: "Remove one (Hangul, Hanja) pair. If the Hanja is omitted, 
 help_hd_clear_about: "Delete all entries (with confirmation)"
 help_hd_clear_long: "Delete every entry of the dictionary. Asks for confirmation and cannot be undone.\nIf the dictionary file is broken and unreadable, it is not deleted: it is set aside\nas '.broken-DATE' and an empty dictionary starts."
 help_hd_path_about: "Print the dictionary file's absolute path"
-help_hd_path_long: "Print the absolute path of the Hanja user dictionary file on a single line.\nDefault: ~/.config/unim/hanja-userdict.yaml (override the directory with UNIM_CONFIG_DIR)."
+help_hd_path_long: "Print the absolute path of the Hanja user dictionary file on a single line.\nDefault: ~/.config/unim/hanja-userdict.json (override the directory with UNIM_CONFIG_DIR)."
 help_hd_arg_hangul_short: "Hangul reading (e.g. 서기현)"
 help_hd_arg_hangul_long: "Hangul reading: 1-18 complete Hangul syllables (e.g. 서기현)."
 help_hd_arg_hanja_short: "Hanja (e.g. 徐基鉉)"

@@ -59,6 +59,7 @@ endef
 # ─── Phony ───────────────────────────────────────────────────────────────────
 
 .PHONY: all help build build-rust build-voice build-frontends build-tests clean clean-all xim-fork-diff \
+        clippy clippy-windows deny \
         test-apps test-app test-apps-list check-runtime-x11 \
         gen-popup-css gen-popup-css-check \
         help-html check-help-html \
@@ -103,6 +104,7 @@ help:
 	@echo "  install-gnome-extension / uninstall-gnome-extension / pack"
 	@echo "  install-systemd / enable-systemd / disable-systemd / status-systemd"
 	@echo "  help-html          Regenerate help/unim-help-{ko,en}.html from docs/user/"
+	@echo "  clippy / clippy-windows / deny  Lint (zero warnings) and supply-chain check"
 	@echo "  deb / clean / clean-all"
 
 # ─── Build ───────────────────────────────────────────────────────────────────
@@ -642,6 +644,22 @@ smoke-gnome-extension:
 check-compat: check-gnome-api test-gnome-logic smoke-gnome-extension
 	@echo "✅ 이 기계의 GNOME 에서 확장 호환성 확인 완료."
 
+# ── 정적 분석·공급망 게이트 (CI linux-ci.yml·windows-msi.yml 과 같은 기준) ──
+# clippy: 경고 0 이 기준이다. CI 는 RUSTFLAGS=-Dwarnings 로 막는다.
+clippy:
+	cargo clippy --workspace --all-targets --locked -- -D warnings
+
+# Windows 전용 코드(cfg(windows))를 Linux 에서 린트한다. 링크하지 않으므로 MSVC 없이 된다.
+# 준비: rustup target add x86_64-pc-windows-msvc. ring 을 빌드하는 크레이트(설정·음성 등)는 빠진다.
+clippy-windows:
+	cargo clippy --target x86_64-pc-windows-msvc --all-targets --locked \
+		-p unim -p unim-capi -p unim-tsf -p unim-imm32 -p unim-windows-common -p unim-popup-win \
+		-- -D warnings
+
+# 보안 권고(RustSec)·라이선스·출처 검사. 설정은 deny.toml. 준비: cargo install cargo-deny --locked
+deny:
+	cargo deny --workspace check
+
 
 test:
 	@echo "UNIM 설치 상태 확인"
@@ -661,14 +679,22 @@ test:
 # 띄울 IM 경로를 앱마다 못박는다 — 세션 값(GNOME Wayland 는 GTK_IM_MODULE=wayland)을
 # 물려받으면 GTK3·GTK4 앱이 UNIM 네이티브 모듈이 아니라 text-input-v3 → GNOME 확장 경로로 붙는다.
 #   gtk3·gtk4 : GTK_IM_MODULE=unim (네이티브 IM 모듈)
-#   gnome     : GTK_IM_MODULE 비움 (GNOME Shell IME 경로 — 앱이 설정돼 있으면 경고한다)
+#   gnome     : GTK_IM_MODULE 비움 (GNOME Shell IME 경로 — GTK4 앱을 쓴다)
 #   xim       : 세션 XMODIFIERS 그대로
 TEST_APP_ENV_gtk3  := GTK_IM_MODULE=unim
 TEST_APP_ENV_gtk4  := GTK_IM_MODULE=unim
 TEST_APP_ENV_gnome := -u GTK_IM_MODULE
+TEST_APP_ENV_wayland := GTK_IM_MODULE=wayland GDK_BACKEND=wayland
 TEST_APP_ENV_xim   :=
 
-test-gtk3 test-gtk4 test-xim test-gnome: test-%:
+#   wayland   : GTK4 앱을 text-input-v3 로 붙인다
+# GNOME 확장·Wayland 경로는 GTK4 앱을 그대로 쓴다(앱은 같고 환경만 다르다).
+test-gnome test-wayland: test-%:
+	$(call cmake_build,tests/unim-test-gtk4,gtk4 test app)
+	@echo "🚀 Launching unim-test-gtk4 ($(TEST_APP_ENV_$*)) ..."
+	@env $(TEST_APP_ENV_$*) ./tests/unim-test-gtk4/build/unim-test-gtk4 &
+
+test-gtk3 test-gtk4 test-xim: test-%:
 	$(call cmake_build,tests/unim-test-$*,$* test app)
 	@echo "🚀 Launching unim-test-$* ($(or $(TEST_APP_ENV_$*),세션 환경 그대로)) ..."
 	@env $(TEST_APP_ENV_$*) ./tests/unim-test-$*/build/unim-test-$* &
@@ -682,11 +708,6 @@ test-qt5 test-qt6: test-%:
 	@# Qt6 가 text-input(GNOME 확장)으로 가므로 둘 다 unim 으로 덮는다. Qt5 는 QT_IM_MODULES 를 모른다.
 	@env QT_IM_MODULE=unim QT_IM_MODULES=unim ./tests/unim-test-qt/build/unim-test-$* &
 
-test-wayland: build-rust
-	@$(CARGO) build --release -p unim-test-wayland
-	@echo "🚀 Launching unim-test-wayland ..."
-	@./target/release/unim-test-wayland &
-
 test-dbus: build-rust
 	@./target/release/unim-daemon -n &
 	@sleep 2
@@ -699,14 +720,12 @@ build-tests: build-frontends
 	$(call cmake_build,tests/unim-test-gtk4,GTK4 Test App)
 	$(call cmake_build,tests/unim-test-qt,Qt5/Qt6 Test App)
 	$(call cmake_build,tests/unim-test-xim,XIM Test App)
-	$(call cmake_build,tests/unim-test-gnome,GNOME Test App)
-	@$(CARGO) build --release -p unim-test-wayland
 	@echo "✅ 모든 테스트 앱 빌드 완료!"
 
 # ─── 테스트 앱 자동시험 (XTEST 로 실제 키를 넣는다) ─────────────────────────
 #
 # 판정 기준은 앱이 남긴 `field.render` — 화면에 실제로 나타나는 문자열이다.
-# 데몬 스모크(`--auto`, `smoke-test`)와 달리 툴킷·IM 모듈 경로를 전부 탄다.
+# 데몬 스모크(`smoke-test`)와 달리 툴킷·IM 모듈 경로를 전부 탄다.
 # 설계: docs/dev/testing/TEST_APPS.md
 
 test-apps: build-tests
@@ -759,7 +778,7 @@ clean:
 	        unim-frontends/qt5/build unim-frontends/qt6/build
 	@rm -rf tests/unim-test-gtk3/build tests/unim-test-gtk4/build \
 	        tests/unim-test-qt/build \
-	        tests/unim-test-xim/build tests/unim-test-gnome/build
+	        tests/unim-test-xim/build
 
 clean-all: clean clean-deb
 	@$(CARGO) clean
@@ -892,10 +911,6 @@ log-clear:
 smoke-test:
 	@./scripts/dbus-smoke-test.sh
 
-test-dbus-auto: build-rust
-	@$(CARGO) build --release -p unim-test-dbus
-	@./target/release/unim-test-dbus
-
 dev-test: build-rust
 	@echo ""
 	@echo "═══ UNIM Dev Test ═══"
@@ -915,11 +930,7 @@ dev-test: build-rust
 	@echo "── 4. DBus 스모크 테스트 ──"
 	@./scripts/dbus-smoke-test.sh
 	@echo ""
-	@echo "── 5. DBus 자동 테스트 ──"
-	@$(CARGO) build --release -p unim-test-dbus --quiet
-	@./target/release/unim-test-dbus
-	@echo ""
-	@echo "── 6. 로그 체크 ──"
+	@echo "── 5. 로그 체크 ──"
 	@./scripts/unim-log-check.sh
 	@echo ""
 	@echo "═══ Dev Test 완료 ═══"
