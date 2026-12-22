@@ -102,11 +102,11 @@ dirs = "5.0"
 embed-resource = "2"
 env_logger = "0.11"
 futures-util = "0.3"
-gtk4 = "0.9"
+gtk4 = { version = "0.11", features = ["v4_10"] }
 i-slint-backend-winit = { version = "=1.19.1", default-features = false }
 jiff = "0.2"
 ksni = { version = "0.3", default-features = false }
-libadwaita = "0.7"
+libadwaita = "0.9"
 libc = "0.2"
 log = "0.4"
 rust-i18n = "3"
@@ -125,7 +125,7 @@ x11 = "2.21"
 zbus = { version = "5.19", default-features = false }
 
 # ── xim 크레이트 포크 (일시적) ────────────────────────────────────────────
-# xim 0.5.0 은 XIM_PREEDIT_START 를 동기 요청으로 다루지 않는다 — 응답
+# xim 0.6.0 은 XIM_PREEDIT_START 를 동기 요청으로 다루지 않는다 — 응답
 # (XIM_PREEDIT_START_REPLY)을 `// Ignore start reply` 로 버리고 곧바로
 # PreeditDraw 를 보내서, ON-THE-SPOT(PREEDIT_CALLBACKS) 클라이언트가 그
 # PreeditDraw 를 유실한다. 상류에 그대로 낼 수 있는 최소 패치를
