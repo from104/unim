@@ -333,6 +333,10 @@ pub struct InputEngine {
     /// chord 윈도우 버퍼 — 안마태 모아치기 동시 입력 처리.
     /// `chord_window_ms == 0` 이면 비활성 (즉시 처리, 회귀 0).
     pub(super) chord_buffer: ChordBuffer,
+    /// 모아치기 병합 기준 음절 — 현재 chord 가 앞 음절(초성만 / 초성+중성)에 합쳐져
+    /// preview 됐을 때, 그 앞 음절의 원래 상태. preview 를 되돌릴 때 복원한다.
+    /// 새 chord 가 시작되면(첫 키) 비운다.
+    pub(super) chord_merge_base: Option<super::press_key::ChordBase>,
     /// 현재 입력 필드의 목적 (비밀번호 등)
     pub(super) content_purpose: ContentPurpose,
     /// Surrounding text (커서 주변 텍스트)
@@ -523,6 +527,7 @@ impl InputEngine {
             )
             .to_string(),
             chord_buffer: ChordBuffer::new(Self::compute_chord_window_ms_with(&registry, config)),
+            chord_merge_base: None,
             content_purpose: ContentPurpose::Normal,
             surrounding_text: String::new(),
             surrounding_cursor: 0,
@@ -1097,6 +1102,7 @@ impl InputEngine {
             return false;
         }
         let before_len = self.commit_buffer.len();
+        self.finalize_chord_buffer();
         self.flush_preedit();
         // 상용구 꼬리는 문서를 따라간다 — flush 된 조합 글을 붙인다(전환 자체는 끊지 않는다).
         let delta = self.commit_buffer.get(before_len..).unwrap_or("").to_string();
@@ -1216,7 +1222,7 @@ impl InputEngine {
         self.korean_context.note_word_boundary();
         self.commit_buffer.clear();
         self.preedit_cache.clear();
-        self.chord_buffer.clear();
+        self.clear_chord_state();
 
         // 팝업/한자/특수문자 모드 라우팅 상태 초기화 (new() 기본값과 동일).
         // 이들이 남아 있으면 press_key 가 조합 대신 팝업 디스패치로 흘러간다.
@@ -1252,6 +1258,12 @@ impl InputEngine {
     ///
     /// 반환값: `Some((epoch, window_ms))` — chord 버퍼에 자모가 대기 중.
     /// `None` — chord 비활성 또는 버퍼 비어있음.
+    /// 모아치기 chord 상태(버퍼 + 병합 기준)를 버린다.
+    pub(super) fn clear_chord_state(&mut self) {
+        self.chord_buffer.clear();
+        self.chord_merge_base = None;
+    }
+
     pub fn chord_pending_info(&self) -> Option<(u64, u16)> {
         if self.chord_buffer.has_pending() {
             Some((
@@ -1279,6 +1291,7 @@ impl InputEngine {
     /// 를 다시 호출하지 않고 preedit 만 `flush_preedit` 으로 commit. preview 가
     /// 없는 경우(Case B/C 또는 1키 풀어쓰기) 는 종전대로 entries 를 적용.
     pub fn chord_idle_flush_commit(&mut self) -> Option<String> {
+        self.chord_merge_base = None;
         let preview_was_injected = self.chord_buffer.was_preview_injected();
         let entries = self.chord_buffer.force_flush()?;
         if !preview_was_injected {
@@ -1309,6 +1322,7 @@ impl InputEngine {
     /// preview 가 이미 inject 된 상태이면 buffer 만 비우고 preedit 은 그대로 유지
     /// (apply_chord_entries 재호출 시 동일 음절이 commit 으로 흘러가는 중복을 차단).
     pub fn chord_idle_flush_pending(&mut self) -> (Option<String>, String) {
+        self.chord_merge_base = None;
         let preview_was_injected = self.chord_buffer.was_preview_injected();
         let Some(entries) = self.chord_buffer.force_flush() else {
             return (None, self.preedit_cache.clone());
@@ -1406,7 +1420,7 @@ impl InputEngine {
             }
             // chord_buffer: 레이아웃 변경 시 윈도우 재계산 (새 자판이 supports_moachigi=false면 0으로)
             let new_window = Self::compute_chord_window_ms_with(&registry, &snapshot);
-            self.chord_buffer.clear();
+            self.clear_chord_state();
             self.chord_buffer.set_window_ms(new_window);
             self.korean_layout = layout;
         }
@@ -1464,7 +1478,7 @@ impl InputEngine {
         }
         // chord_buffer: config 갱신 시 윈도우 재계산
         let new_window = Self::compute_chord_window_ms_with(&registry, config);
-        self.chord_buffer.clear();
+        self.clear_chord_state();
         self.chord_buffer.set_window_ms(new_window);
         self.korean_layout = new_layout;
     }

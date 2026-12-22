@@ -883,4 +883,140 @@ mod tests {
         out.push_str(e.commit_str());
         assert_eq!(out, "ㅏㄱ가");
     }
+
+    // =========================================================================
+    // 묶음 병합·유실 방지 (2026-12 안마태 모아치기 시나리오 시험 결함 1·2 회귀)
+    // 실제 시간 창(30ms)을 쓰고, 묶음 사이에는 데몬 idle 타이머처럼 chord_idle_flush_pending 을 부른다.
+    // =========================================================================
+
+    const W: u16 = 30;
+
+    /// 키를 누르고 확정분을 out 에 모은다.
+    fn tap(e: &mut InputEngine, out: &mut String, c: char) {
+        let (k, shift) = match c {
+            'f' => (KeyCode::F, false), 'j' => (KeyCode::J, false), 'i' => (KeyCode::I, false),
+            't' => (KeyCode::T, false), 'g' => (KeyCode::G, false), 'k' => (KeyCode::K, false),
+            'm' => (KeyCode::M, false), 'e' => (KeyCode::E, false), 'y' => (KeyCode::Y, false),
+            'b' => (KeyCode::B, false), 'v' => (KeyCode::V, false), 'd' => (KeyCode::D, false),
+            'x' => (KeyCode::X, false), '.' => (KeyCode::Period, false), '/' => (KeyCode::Slash, false),
+            '-' => (KeyCode::Minus, false), ' ' => (KeyCode::Space, false),
+            _ => panic!("{c}"),
+        };
+        let cfg = Config::default();
+        let _ = e.press_key(k, ModifierState { shift, ..Default::default() }, &cfg);
+        out.push_str(e.commit_str());
+        e.clear_commit();
+    }
+
+    /// 한 묶음(창 안)을 치고 창이 끝난 뒤 idle flush 까지.
+    fn chord(e: &mut InputEngine, out: &mut String, keys: &str) {
+        for c in keys.chars() {
+            tap(e, out, c);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(W as u64 + 15));
+        let (c, _) = e.chord_idle_flush_pending();
+        if let Some(c) = c {
+            out.push_str(&c);
+        }
+    }
+
+    fn finish(e: &mut InputEngine, out: &mut String) -> String {
+        if let Some(t) = e.chord_idle_flush_commit() {
+            out.push_str(&t);
+        }
+        e.flush_preedit();
+        out.push_str(e.commit_str());
+        e.clear_commit();
+        out.clone()
+    }
+
+    /// [ㄱ] 다음 [ㅡᆯ] → 글 (초성만 있는 앞 음절에 중성+종성 병합).
+    #[test]
+    fn merge_cho_then_jung_jong() {
+        let mut e = engine_anmatae_chord(W);
+        let mut out = String::new();
+        chord(&mut e, &mut out, "f");
+        chord(&mut e, &mut out, "i.");
+        assert_eq!(e.preedit_str(), "글");
+        assert_eq!(finish(&mut e, &mut out), "글");
+    }
+
+    /// [ㄷㅏ] 다음 [ᆯᆨ] → 닭 (초성+중성 앞 음절에 종성 병합), BS → 달.
+    #[test]
+    fn merge_jong_then_backspace() {
+        let mut e = engine_anmatae_chord(W);
+        let mut out = String::new();
+        chord(&mut e, &mut out, "dj");
+        chord(&mut e, &mut out, ".v");
+        assert_eq!(e.preedit_str(), "닭");
+        let _ = e.press_key(KeyCode::Backspace, ModifierState::default(), &Config::default());
+        assert_eq!(e.preedit_str(), "달");
+    }
+
+    /// [ㄱ] 다음 [ㅎㅏ] → ㄱ하 (초성이 든 묶음은 새 음절).
+    #[test]
+    fn no_merge_when_chord_has_cho() {
+        let mut e = engine_anmatae_chord(W);
+        let mut out = String::new();
+        chord(&mut e, &mut out, "f");
+        chord(&mut e, &mut out, "tj");
+        assert_eq!(finish(&mut e, &mut out), "ㄱ하");
+    }
+
+    /// 초성+종성뿐인 묶음 [ㄴᆫ] 이 사라지지 않는다.
+    #[test]
+    fn cho_jong_chord_not_lost() {
+        let mut e = engine_anmatae_chord(W);
+        let mut out = String::new();
+        chord(&mut e, &mut out, "em");
+        assert_eq!(finish(&mut e, &mut out), "ㄴㄴ");
+    }
+
+    /// 창 경계에 걸친 빠른 겹쳐치기: [ㅇㅏ] ᆫ|ㄴ [ㅕᆼ] → 안녕 (ᆫ·ㄴ 유실 회귀).
+    #[test]
+    fn rollover_across_window_keeps_jamo() {
+        let mut e = engine_anmatae_chord(W);
+        let mut out = String::new();
+        chord(&mut e, &mut out, "gj");
+        // ᆫ 이 새 창을 열고 ㄴ 이 같은 창에 들어온다 — {ᆫ, ㄴ} 묶음.
+        chord(&mut e, &mut out, "me");
+        chord(&mut e, &mut out, "yb");
+        assert_eq!(finish(&mut e, &mut out), "안녕");
+    }
+
+    /// 단일 키 preview 가 양방향 역순 결합(ㅎ+ㄱ→ㅋ)을 만든 뒤 묶음으로 바뀌어도 앞 ㅎ 이 남는다.
+    #[test]
+    fn single_key_bidir_combine_undo_restores_prior() {
+        let mut e = engine_anmatae_chord(W);
+        let mut out = String::new();
+        chord(&mut e, &mut out, "t");
+        chord(&mut e, &mut out, "fj");
+        assert_eq!(finish(&mut e, &mut out), "ㅎ가");
+    }
+
+    /// 비자모가 섞인 묶음(Case C)에서 초성+종성 자모가 사라지지 않는다.
+    #[test]
+    fn case_c_cho_jong_with_non_jamo_not_lost() {
+        let mut e = engine_anmatae_chord(5000);
+        let mut out = String::new();
+        tap(&mut e, &mut out, 'f');
+        tap(&mut e, &mut out, 'v');
+        tap(&mut e, &mut out, '-');
+        tap(&mut e, &mut out, ' ');
+        let got = finish(&mut e, &mut out);
+        assert!(got.starts_with("ㄱㄱ-"), "got {got:?}");
+    }
+
+    /// 3종성 겹받침(ᆯᆮᇂ → ㄾ) 묶음 뒤 Backspace 가 음절 전체를 지우지 않는다.
+    #[test]
+    fn backspace_on_triple_jong_keeps_syllable() {
+        let mut e = engine_anmatae_chord(5000);
+        let mut out = String::new();
+        for c in "tj.x/".chars() {
+            tap(&mut e, &mut out, c);
+        }
+        assert_eq!(e.preedit_str(), "핥");
+        let _ = e.press_key(KeyCode::Backspace, ModifierState::default(), &Config::default());
+        assert_eq!(e.preedit_str(), "할");
+    }
 }
