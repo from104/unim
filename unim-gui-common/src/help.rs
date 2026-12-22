@@ -45,9 +45,10 @@ fn ui_language_is_korean_from(get: impl Fn(&str) -> Option<String>) -> bool {
 /// OS UI 언어가 한국어인지 — 로케일 환경변수로 판정.
 ///
 /// 우선순위: `LANGUAGE`(콜론 목록의 첫 실질 항목) → `LC_ALL` → `LC_MESSAGES` → `LANG`.
-/// 값이 `ko` 프리픽스(ko / ko_KR / ko_KR.UTF-8 …)면 한국어로 본다.
+/// 값이 `ko` 프리픽스(ko / `ko_KR` / ko_KR.UTF-8 …)면 한국어로 본다.
 /// **C/POSIX 값은 판정에서 제외**한다 — "번역 없음" 은 "영어를 원한다" 와 다르고,
 /// 실제로 앱 UI(Slint 번들 번역)는 한국어인데 도움말만 영어로 갈리는 불일치를 낳았다.
+#[must_use]
 pub fn ui_language_is_korean() -> bool {
     ui_language_is_korean_from(|k| std::env::var(k).ok())
 }
@@ -59,6 +60,7 @@ pub const HELP_FILE_EN: &str = "unim-help-en.html";
 /// 매뉴얼 HTML 의 실제 경로. 후보를 순서대로 훑어 **파일이 존재하는 첫 항목**을 채택한다.
 ///
 /// `caller_datadir` 는 호출 크레이트의 `option_env!("UNIM_DATADIR")` — 아래 참조.
+#[must_use]
 pub fn find_help_file(korean: bool, caller_datadir: Option<&str>) -> Option<std::path::PathBuf> {
     let name = if korean { HELP_FILE_KO } else { HELP_FILE_EN };
     let exe = std::env::current_exe().ok();
@@ -83,6 +85,7 @@ pub fn find_help_file(korean: bool, caller_datadir: Option<&str>) -> Option<std:
 /// 환경만 읽는다. 해석기를 여기로 옮긴 뒤 ②만 남기면 자체 build.rs 로 주입하던
 /// `unim-settings` 의 값이 사라지고, ①만 남기면 build.rs 가 없는 소비자
 /// (`unim-indicator`)가 비표준 PREFIX 를 영영 못 찾는다. 값이 같으면 ②는 건너뛴다.
+#[must_use]
 pub fn help_dir_candidates(
     exe: Option<&std::path::Path>,
     caller_datadir: Option<&str>,
@@ -394,7 +397,7 @@ mod tests {
         let (prog, args) =
             parse_desktop_exec("[Desktop Entry]\nExec=/usr/bin/firefox %u\nName=Firefox\n").unwrap();
         assert_eq!(prog, "/usr/bin/firefox");
-        assert!(args.is_empty());
+        assert_eq!(args, [] as [std::string::String; 0]);
 
         let (prog, args) = parse_desktop_exec(
             "[Desktop Entry]\nExec=/usr/bin/flatpak run --branch=stable org.mozilla.firefox @@u %u @@\n",

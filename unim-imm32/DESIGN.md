@@ -549,7 +549,7 @@ pub fn register_ime() -> windows::core::Result<()>;
 //      "Layout Text"=REG_SZ UNIM_LAYOUT_TEXT
 //      "Layout Display Name"=REG_SZ "@%SystemRoot%\\System32\\unim_imm32.ime,-1000" (or plain text)
 //      "Layout Id"=REG_SZ "00d2"               (any free 4-hex id)
-pub fn unregister_ime() -> windows::core::Result<()>;  // UnloadKeyboardLayout + delete the KLID key
+pub fn unregister_ime();  // UnloadKeyboardLayout + delete the KLID key (best-effort, never fails)
 pub fn dbg_log(msg: &str);                              // OutputDebugStringW + optional %TEMP% file
 ```
 > ~~Keep KLID `E0200412` consistent with `installer/wix/unim.wxs` (packaging) and

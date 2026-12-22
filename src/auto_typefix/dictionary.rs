@@ -9,6 +9,7 @@ use super::DICTIONARY;
 /// - 호환 자모 중 모음 (ㅏ~ㅣ): preedit에서 초+중 조합 진행 중일 수 있으나
 ///   독립 모음은 카운트하지 않음
 /// - 독립 자음 (ㄱ~ㅎ): 카운트하지 않음
+#[must_use]
 pub fn count_korean_syllables(text: &str) -> usize {
     let mut count = 0;
     for c in text.chars() {

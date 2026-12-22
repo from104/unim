@@ -167,32 +167,37 @@ fn check_fields(hangul: &str, hanja: &str, meaning: Option<&str>) -> Result<(), 
 fn now_unix() -> u64 {
     SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs())
 }
 
 /// 파일 서명 `(mtime, 길이)`. 파일이 없거나 stat 실패면 `None`.
 pub type Signature = (SystemTime, u64);
 
 /// 파일 서명을 구한다(설정 앱이 "그 사이 파일이 바뀌었나" 를 판단할 때 쓴다).
+#[must_use]
 pub fn file_signature(path: &Path) -> Option<Signature> {
     let m = fs::metadata(path).ok()?;
     Some((m.modified().ok()?, m.len()))
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
-    m.lock().unwrap_or_else(|p| p.into_inner())
+    m.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 // ───────────────────────── HanjaUserDict ─────────────────────────
 
 impl HanjaUserDict {
     /// 기본 경로: `<config_dir>/unim/hanja-userdict.json`
+    #[must_use]
     pub fn default_path() -> Option<PathBuf> {
         crate::paths::config_dir().map(|p| p.join("unim").join("hanja-userdict.json"))
     }
 
     /// 파일을 읽는다. 파일이 없으면 빈 사전. `version > 1` 이면 `NewerVersion`.
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 `LoadError` 를 돌려준다.
     pub fn load(path: &Path) -> Result<Self, LoadError> {
         let d = Self::load_lenient(path)?;
         if d.version > USERDICT_VERSION {
@@ -220,16 +225,13 @@ impl HanjaUserDict {
         };
         // 읽었지만 UTF-8 이 아닌 파일(메모장 ANSI/CP949 저장 등)은 I/O 오류가 아니라
         // 내용 오류다 → Parse 로 분류해 보관(quarantine) 경로가 열리게 한다. 내용은 담지 않는다.
-        let content = match String::from_utf8(bytes) {
-            Ok(c) => c,
-            Err(_) => {
+        let Ok(content) = String::from_utf8(bytes) else {
                 return Err(LoadError::Parse {
                     line: None,
                     column: None,
                     message: "파일이 UTF-8 이 아닙니다 (not valid UTF-8)".to_string(),
                 })
-            }
-        };
+            };
         if content.trim().is_empty() {
             return Ok(Self::default());
         }
@@ -240,6 +242,11 @@ impl HanjaUserDict {
         })
     }
 
+    /// 기본 경로(설정 폴더의 `hanja-userdict.json`)에서 읽는다.
+    ///
+    /// # Errors
+    ///
+    /// 읽기·파싱에 실패하거나 더 새 버전 파일이면 `LoadError` 를 돌려준다.
     pub fn load_default() -> Result<Self, LoadError> {
         match Self::default_path() {
             Some(p) => Self::load(&p),
@@ -248,6 +255,10 @@ impl HanjaUserDict {
     }
 
     /// 원자적 저장. `version > 1` 이면 거부(모르는 필드 유실 방지).
+    ///
+    /// # Errors
+    ///
+    /// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
         if self.version > USERDICT_VERSION {
             return Err(std::io::Error::new(
@@ -260,6 +271,11 @@ impl HanjaUserDict {
         crate::atomic_io::atomic_write(path, content)
     }
 
+    /// 기본 경로(설정 폴더의 `hanja-userdict.json`)에 저장한다.
+    ///
+    /// # Errors
+    ///
+    /// 기본 경로를 찾지 못하거나 쓰기에 실패하면 `io::Error` 를 돌려준다.
     pub fn save_default(&self) -> std::io::Result<()> {
         let Some(path) = Self::default_path() else {
             return Err(std::io::Error::new(
@@ -272,6 +288,10 @@ impl HanjaUserDict {
 
     /// 입력을 다듬고(앞뒤 공백 제거, 유니코드 정규화 없음) 검증한다.
     /// 중복은 보지 않는다(`add`/`update_at` 이 본다).
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 `EntryError` 를 돌려준다.
     pub fn validate(
         hangul: &str,
         hanja: &str,
@@ -290,6 +310,7 @@ impl HanjaUserDict {
 
     /// 저장된 항목의 유효성(목록 ⚠ 표시용). 앞의 **유효** 항목과 같은 쌍이면 `Duplicate`
     /// (조회 인덱스·`scan_errors` 와 같은 규칙). 범위를 벗어난 `idx` 는 `None`.
+    #[must_use]
     pub fn entry_error(&self, idx: usize) -> Option<EntryError> {
         let e = self.entries.get(idx)?;
         if let Err(err) = check_fields(&e.hangul, &e.hanja, e.meaning.as_deref()) {
@@ -322,6 +343,7 @@ impl HanjaUserDict {
     }
 
     /// `(hangul, hanja)` 쌍의 위치(앞뒤 공백은 무시하고 찾는다).
+    #[must_use]
     pub fn find(&self, hangul: &str, hanja: &str) -> Option<usize> {
         let (h, j) = (hangul.trim(), hanja.trim());
         self.entries
@@ -330,13 +352,17 @@ impl HanjaUserDict {
     }
 
     /// 검증 후 맨 뒤에 추가하고 위치를 돌려준다.
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 `EntryError` 를 돌려준다.
     pub fn add(
         &mut self,
         hangul: &str,
         hanja: &str,
-        meaning: Option<String>,
+        meaning: Option<&str>,
     ) -> Result<usize, EntryError> {
-        let (h, j, m) = Self::validate(hangul, hanja, meaning.as_deref())?;
+        let (h, j, m) = Self::validate(hangul, hanja, meaning)?;
         if self.find(&h, &j).is_some() {
             return Err(EntryError::Duplicate);
         }
@@ -350,17 +376,21 @@ impl HanjaUserDict {
     }
 
     /// 위치·`added_at` 을 유지한 채 고친다. 자기 자신은 중복 검사에서 제외.
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 `EntryError` 를 돌려준다.
     pub fn update_at(
         &mut self,
         idx: usize,
         hangul: &str,
         hanja: &str,
-        meaning: Option<String>,
+        meaning: Option<&str>,
     ) -> Result<(), EntryError> {
         if idx >= self.entries.len() {
             return Err(EntryError::NotFound);
         }
-        let (h, j, m) = Self::validate(hangul, hanja, meaning.as_deref())?;
+        let (h, j, m) = Self::validate(hangul, hanja, meaning)?;
         let dup = self
             .entries
             .iter()
@@ -397,6 +427,10 @@ impl HanjaUserDict {
 
     /// 읽을 수 없는 파일을 `<path>.broken-YYYYMMDD-HHMMSS` 로 이름만 바꿔 보관한다.
     /// 같은 이름이 있으면 `-1`, `-2`… 를 붙여 덮어쓰지 않는다.
+    ///
+    /// # Errors
+    ///
+    /// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
     pub fn quarantine(path: &Path) -> std::io::Result<PathBuf> {
         let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
         let make = |suffix: &str| -> PathBuf {
@@ -432,11 +466,13 @@ pub struct HanjaUserIndex {
 }
 
 impl HanjaUserIndex {
+    #[must_use]
     pub fn empty() -> Self {
         Self::default()
     }
 
     /// 유효 항목만, 파일 순서대로. 무효·중복 항목은 `invalid_count` 로만 센다.
+    #[must_use]
     pub fn from_dict(d: &HanjaUserDict) -> Self {
         let mut idx = Self::default();
         for (e, err) in d.entries.iter().zip(d.scan_errors()) {
@@ -458,17 +494,20 @@ impl HanjaUserIndex {
     }
 
     pub fn get(&self, hangul: &str) -> &[HanjaEntry] {
-        self.map.get(hangul).map(Vec::as_slice).unwrap_or(&[])
+        self.map.get(hangul).map_or(&[], Vec::as_slice)
     }
 
+    #[must_use]
     pub fn contains(&self, hangul: &str) -> bool {
         self.map.contains_key(hangul)
     }
 
+    #[must_use]
     pub fn valid_count(&self) -> usize {
         self.valid
     }
 
+    #[must_use]
     pub fn invalid_count(&self) -> usize {
         self.invalid
     }
@@ -478,6 +517,7 @@ impl HanjaUserIndex {
 
 /// SPEC §3.1: 사용자 항목(순서) → 내장 항목(사용자와 같은 한자 제외).
 /// 사용자 뜻이 비면 같은 한자의 내장 뜻을 쓴다.
+#[must_use]
 pub fn merge_candidates(user: &[HanjaEntry], builtin: Vec<HanjaEntry>) -> Vec<HanjaEntry> {
     if user.is_empty() {
         return builtin;
@@ -491,7 +531,7 @@ pub fn merge_candidates(user: &[HanjaEntry], builtin: Vec<HanjaEntry>) -> Vec<Ha
         let mut e = u.clone();
         if e.meaning.is_empty() {
             if let Some(b) = builtin.iter().find(|b| b.hanja == u.hanja) {
-                e.meaning = b.meaning.clone();
+                e.meaning.clone_from(&b.meaning);
             }
         }
         out.push(e);
@@ -514,8 +554,12 @@ struct UserLayerCache {
     loaded: bool,
     index: Arc<HanjaUserIndex>,
     /// 경고를 이미 남긴 서명(같은 서명에 1회).
-    warned_sig: Option<Option<Signature>>,
+    warned_sig: Option<WarnedFor>,
 }
+
+/// 경고를 남긴 파일 서명. 파일이 없을 때의 `None` 서명도 하나의 상태로 기억한다.
+#[derive(PartialEq)]
+struct WarnedFor(Option<Signature>);
 
 impl UserLayerCache {
     fn new(path: Option<PathBuf>) -> Self {
@@ -567,8 +611,8 @@ impl UserLayerCache {
             Err(e) => {
                 // 내장 사전은 계속 쓴다 → 빈 층. 내용이 섞일 수 있어 메시지는 남기지 않는다.
                 self.index = Arc::new(HanjaUserIndex::empty());
-                if self.warned_sig != Some(sig) {
-                    self.warned_sig = Some(sig);
+                if self.warned_sig.as_ref() != Some(&WarnedFor(sig)) {
+                    self.warned_sig = Some(WarnedFor(sig));
                     match &e {
                         LoadError::Parse { line, column, .. } => crate::unim_log!(
                             "ENGINE",
@@ -583,13 +627,9 @@ impl UserLayerCache {
                         LoadError::NewerVersion(_) => {}
                     }
                 }
-                match e {
-                    // 파싱 실패는 같은 서명이면 다시 읽지 않는다. I/O 실패는 매번 재시도.
-                    LoadError::Io(_) => self.loaded = false,
-                    _ => {
-                        self.sig = sig;
-                        self.loaded = true;
-                    }
+                if let LoadError::Io(_) = e { self.loaded = false } else {
+                    self.sig = sig;
+                    self.loaded = true;
                 }
             }
         }
@@ -605,6 +645,7 @@ static SHARED: std::sync::OnceLock<Mutex<UserLayerCache>> = std::sync::OnceLock:
 /// 프로세스 전역 사용자 층. 호출마다 `stat` 1회, 서명이 바뀐 때만 재파싱한다.
 /// 패닉하지 않는다(Mutex 오염은 `into_inner` 로 계속).
 /// 단위 시험(`cfg(test)`)의 기본값은 개발자의 실제 `~/.config` 를 읽지 않는 빈 층.
+#[must_use]
 pub fn shared_index() -> Arc<HanjaUserIndex> {
     if let Some(o) = lock(&OVERRIDE).as_ref() {
         return Arc::clone(o);
@@ -634,8 +675,7 @@ mod tests {
     fn unique_temp_path(name: &str) -> PathBuf {
         let nanos = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_nanos());
         std::env::temp_dir().join(format!(
             "unim-hanja-ud-test-{}-{}-{}.json",
             std::process::id(),
@@ -797,7 +837,7 @@ mod tests {
     #[test]
     fn add_find_and_duplicate() {
         let mut d = HanjaUserDict::default();
-        assert_eq!(d.add("서기현", "徐基鉉", Some("내 이름".into())), Ok(0));
+        assert_eq!(d.add("서기현", "徐基鉉", Some("내 이름")), Ok(0));
         assert_eq!(
             d.add("서기현", "徐起鉉", None),
             Ok(1),
@@ -826,7 +866,7 @@ mod tests {
         d.add("다", "多", None).unwrap();
         d.entries[1].added_at = 12345;
 
-        d.update_at(1, "내", "內", Some("안".into())).unwrap();
+        d.update_at(1, "내", "內", Some("안")).unwrap();
         assert_eq!(d.entries.len(), 3);
         assert_eq!(d.entries[1].hangul, "내");
         assert_eq!(d.entries[1].hanja, "內");
@@ -842,7 +882,7 @@ mod tests {
         d.add("가", "加", None).unwrap();
         d.add("나", "那", None).unwrap();
         // 자기 자신과 같은 값으로 고치기(뜻만 변경)는 허용
-        assert!(d.update_at(1, "나", "那", Some("뜻".into())).is_ok());
+        assert!(d.update_at(1, "나", "那", Some("뜻")).is_ok());
         // 다른 항목과 같은 쌍은 거부
         assert_eq!(d.update_at(1, "가", "加", None), Err(EntryError::Duplicate));
         // 무효 값·범위 밖
@@ -879,7 +919,7 @@ mod tests {
         assert!(d.remove_at(5).is_none());
         let e = d.remove_at(0).unwrap();
         assert_eq!(e.hanja, "加");
-        assert!(d.entries.is_empty());
+        assert_eq!(d.entries, [] as [crate::hanja::user_dict::HanjaUserEntry; 0]);
     }
 
     // ── 로드·저장 ──
@@ -888,7 +928,7 @@ mod tests {
     fn load_missing_is_empty_ok() {
         let p = unique_temp_path("missing");
         let d = HanjaUserDict::load(&p).unwrap();
-        assert!(d.entries.is_empty());
+        assert_eq!(d.entries, [] as [crate::hanja::user_dict::HanjaUserEntry; 0]);
         assert_eq!(d.version, 1);
     }
 
@@ -896,7 +936,7 @@ mod tests {
     fn load_empty_or_comment_only_file() {
         let p = unique_temp_path("empty");
         fs::write(&p, "  \n").unwrap();
-        assert!(HanjaUserDict::load(&p).unwrap().entries.is_empty());
+        assert_eq!(HanjaUserDict::load(&p).unwrap().entries, [] as [crate::hanja::user_dict::HanjaUserEntry; 0]);
         let _ = fs::remove_file(&p);
     }
 
@@ -961,7 +1001,7 @@ mod tests {
         let q = HanjaUserDict::quarantine(&p).unwrap();
         assert!(!p.exists());
         assert_eq!(fs::read(&q).unwrap(), body);
-        assert!(HanjaUserDict::load(&p).unwrap().entries.is_empty());
+        assert_eq!(HanjaUserDict::load(&p).unwrap().entries, [] as [crate::hanja::user_dict::HanjaUserEntry; 0]);
         let _ = fs::remove_file(&q);
     }
 
@@ -995,7 +1035,7 @@ mod tests {
     fn save_round_trip() {
         let p = unique_temp_path("roundtrip");
         let mut d = HanjaUserDict::default();
-        d.add("서기현", "徐基鉉", Some("내 이름: 서".into()))
+        d.add("서기현", "徐基鉉", Some("내 이름: 서"))
             .unwrap();
         d.add("다온", "多溫", None).unwrap();
         d.save(&p).unwrap();
@@ -1120,7 +1160,7 @@ mod tests {
     #[test]
     fn index_from_dict_skips_invalid() {
         let mut d = HanjaUserDict::default();
-        d.add("서기현", "徐基鉉", Some("내 이름".into())).unwrap();
+        d.add("서기현", "徐基鉉", Some("내 이름")).unwrap();
         d.add("서기현", "徐起鉉", None).unwrap();
         d.entries.push(HanjaUserEntry {
             hangul: "다온".into(),
@@ -1148,8 +1188,8 @@ mod tests {
         assert_eq!(g[0].meaning, "내 이름");
         assert_eq!(g[1].hanja, "徐起鉉");
         assert_eq!(g[1].meaning, "");
-        assert!(idx.get("없음").is_empty());
-        assert!(HanjaUserIndex::empty().get("가").is_empty());
+        assert_eq!(idx.get("없음"), []);
+        assert_eq!(HanjaUserIndex::empty().get("가"), []);
     }
 
     // ── 병합 ──

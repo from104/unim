@@ -3,7 +3,7 @@
 //! `tests/common` 의 C 구현을 **그대로 링크**한다. 스펙·로그 형식·필드 동작을
 //! Rust 로 다시 쓰지 않으므로 GTK·Qt·XIM 앱과 어긋날 수 없다.
 //!
-//! 설계 근거: docs/dev/testing/TEST_APPS.md §6·§7
+//! 설계 근거: `docs/dev/testing/TEST_APPS.md` §6·§7
 
 use std::ffi::{c_char, c_int, c_uint, CStr, CString};
 
@@ -191,14 +191,17 @@ unsafe fn to_str<'a>(p: *const c_char) -> &'a str {
     if p.is_null() { "" } else { CStr::from_ptr(p).to_str().unwrap_or("") }
 }
 
+#[must_use]
 pub fn metrics() -> &'static SpecMetrics {
     unsafe { &*unim_spec_metrics() }
 }
 
+#[must_use]
 pub fn n_core_fields() -> usize {
-    unsafe { unim_spec_n_core_fields() as usize }
+    unsafe { usize::try_from(unim_spec_n_core_fields()).unwrap_or(usize::MAX) }
 }
 
+#[must_use]
 pub fn status_labels() -> Vec<&'static str> {
     unsafe {
         (0..unim_spec_n_status())
@@ -207,10 +210,13 @@ pub fn status_labels() -> Vec<&'static str> {
     }
 }
 
+#[must_use]
 pub fn font_ui() -> &'static str { unsafe { to_str(unim_spec_font_ui()) } }
+#[must_use]
 pub fn font_mono() -> &'static str { unsafe { to_str(unim_spec_font_mono()) } }
 
 /// 창 제목. 하네스가 이 문자열로 창을 찾으므로 스펙의 서식을 그대로 쓴다.
+#[must_use]
 pub fn win_title(frontend: &str) -> String {
     unsafe { to_str(unim_spec_win_title_fmt()) }.replace("%s", frontend)
 }
@@ -220,7 +226,7 @@ pub fn win_title(frontend: &str) -> String {
 pub fn log_init(app: &str) {
     let argv: Vec<CString> = std::env::args().map(|a| cstr(&a)).collect();
     let ptrs: Vec<*const c_char> = argv.iter().map(|c| c.as_ptr()).collect();
-    unsafe { unim_log_init(cstr(app).as_ptr(), ptrs.len() as c_int, ptrs.as_ptr()) }
+    unsafe { unim_log_init(cstr(app).as_ptr(), i32::try_from(ptrs.len()).unwrap_or(i32::MAX), ptrs.as_ptr()) }
 }
 
 pub fn log_env(toolkit_version: &str) {
@@ -239,14 +245,14 @@ pub fn log_key(phase: &str, keysym: u32, hw: u32, state: u32,
     let t = text.map(cstr);
     unsafe {
         unim_log_key(cstr(phase).as_ptr(), keysym, keysym, hw, state,
-                     t.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()), filtered)
+                     t.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()), filtered);
     }
 }
 
 pub fn log_im(phase: &str, field: &str, result: &str, elapsed_ms: f64) {
     unsafe {
         unim_log_im(cstr(phase).as_ptr(), cstr(field).as_ptr(),
-                    cstr(result).as_ptr(), elapsed_ms)
+                    cstr(result).as_ptr(), elapsed_ms);
     }
 }
 
@@ -258,8 +264,10 @@ pub fn log_reset(field: &str, reason: &str) {
     unsafe { unim_log_reset(cstr(field).as_ptr(), cstr(reason).as_ptr()) }
 }
 
-/// log_raw 에 넣을 JSON 문자열 값 이스케이프 — `escape_debug` 는 `\'`·`\u{..}` 를 내 JSON 이 깨진다.
+/// `log_raw` 에 넣을 JSON 문자열 값 이스케이프 — `escape_debug` 는 `\'`·`\u{..}` 를 내 JSON 이 깨진다.
+#[must_use]
 pub fn json_esc(s: &str) -> String {
+    use std::fmt::Write as _;
     let mut o = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
@@ -268,7 +276,9 @@ pub fn json_esc(s: &str) -> String {
             '\n' => o.push_str("\\n"),
             '\r' => o.push_str("\\r"),
             '\t' => o.push_str("\\t"),
-            c if (c as u32) < 0x20 => o.push_str(&format!("\\u{:04x}", c as u32)),
+            c if (c as u32) < 0x20 => {
+                let _ = write!(o, "\\u{:04x}", c as u32);
+            }
             c => o.push(c),
         }
     }
@@ -283,7 +293,7 @@ pub fn log_preedit(phase: &str, field: &str, text: &str, cursor: i32, attrs: Opt
     let a = attrs.map(cstr);
     unsafe {
         unim_log_preedit(cstr(phase).as_ptr(), cstr(field).as_ptr(), cstr(text).as_ptr(),
-                         cursor, a.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()))
+                         cursor, a.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()));
     }
 }
 
@@ -295,20 +305,20 @@ pub fn log_focus(phase: &str, field: &str, prev: Option<&str>) {
     let p = prev.map(cstr);
     unsafe {
         unim_log_focus(cstr(phase).as_ptr(), cstr(field).as_ptr(),
-                       p.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()))
+                       p.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()));
     }
 }
 
 pub fn log_dbus(kind: &str, iface: &str, member: &str, detail: &str, elapsed_ms: f64) {
     unsafe {
         unim_log_dbus(cstr(kind).as_ptr(), cstr(iface).as_ptr(), cstr(member).as_ptr(),
-                      cstr(detail).as_ptr(), elapsed_ms)
+                      cstr(detail).as_ptr(), elapsed_ms);
     }
 }
 
 pub fn log_surrounding(kind: &str, text: &str, cursor: i32, offset: i32, n_chars: i32) {
     unsafe {
-        unim_log_surrounding(cstr(kind).as_ptr(), cstr(text).as_ptr(), cursor, offset, n_chars)
+        unim_log_surrounding(cstr(kind).as_ptr(), cstr(text).as_ptr(), cursor, offset, n_chars);
     }
 }
 
@@ -339,14 +349,18 @@ pub fn set_log_sink(cb: fn(&str)) {
 
 impl Field {
     /// 스펙 i 번 필드로 초기화된 값을 만든다.
+    #[must_use]
     pub fn new(i: usize) -> Box<Field> {
         let mut f: Box<Field> = unsafe { Box::new(std::mem::zeroed()) };
-        unsafe { unim_field_init(&mut *f, unim_spec_core_field(i as c_int)) };
+        unsafe { unim_field_init(&raw mut *f, unim_spec_core_field(i32::try_from(i).unwrap_or(i32::MAX))) };
         f
     }
 
+    #[must_use]
     pub fn id(&self) -> &str { unsafe { to_str(self.id) } }
+    #[must_use]
     pub fn label(&self) -> &str { unsafe { to_str(self.label) } }
+    #[must_use]
     pub fn hint(&self) -> Hint {
         match self.hint {
             1 => Hint::Number,
@@ -377,8 +391,8 @@ impl Field {
     pub fn set_focus(&mut self, focused: bool, prev_id: Option<&str>) {
         let p = prev_id.map(cstr);
         unsafe {
-            unim_field_set_focus(self, focused as c_int,
-                                 p.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()))
+            unim_field_set_focus(self, c_int::from(focused),
+                                 p.as_ref().map_or(std::ptr::null(), |c| c.as_ptr()));
         }
     }
     pub fn log_render(&self) { unsafe { unim_field_log_render(self) } }
@@ -387,13 +401,13 @@ impl Field {
 
     /// Shift 확장 이동. `extend=false` 면 선택을 앞/뒤 끝으로 접는다.
     pub fn move_caret_ex(&mut self, dir: i32, extend: bool) {
-        unsafe { unim_field_move_caret_ex(self, dir, extend as c_int) }
+        unsafe { unim_field_move_caret_ex(self, dir, c_int::from(extend)) }
     }
     pub fn caret_home_ex(&mut self, extend: bool) {
-        unsafe { unim_field_caret_home_ex(self, extend as c_int) }
+        unsafe { unim_field_caret_home_ex(self, c_int::from(extend)) }
     }
     pub fn caret_end_ex(&mut self, extend: bool) {
-        unsafe { unim_field_caret_end_ex(self, extend as c_int) }
+        unsafe { unim_field_caret_end_ex(self, c_int::from(extend)) }
     }
     /// Ctrl+A / 트리플클릭.
     pub fn select_all(&mut self) { unsafe { unim_field_select_all(self) } }
@@ -418,17 +432,21 @@ impl Field {
         unsafe { unim_field_delete_surrounding_bytes(self, before, after) }
     }
     /// 유효한 anchor (선택 없으면 caret 과 같다) — surrounding 보고용.
+    #[must_use]
     pub fn anchor(&self) -> i32 { unsafe { unim_field_anchor(self) } }
+    #[must_use]
     pub fn has_selection(&self) -> bool { unsafe { unim_field_has_selection(self) != 0 } }
     /// 선택 `[start, end)` (committed 바이트). 선택이 없으면 None.
+    #[must_use]
     pub fn selection_range(&self) -> Option<(i32, i32)> {
         let (mut s, mut e) = (0, 0);
-        let has = unsafe { unim_field_selection_range(self, &mut s, &mut e) };
+        let has = unsafe { unim_field_selection_range(self, &raw mut s, &raw mut e) };
         (has != 0).then_some((s, e))
     }
     /// 선택 텍스트 (없으면 빈 문자열). 비밀번호여도 실물이다.
     pub fn selected_text(&self) -> String { self.read_buf(unim_field_selected_text) }
     /// PRIMARY 로 내보낼 텍스트. 선택이 없거나 비밀번호 필드면 None.
+    #[must_use]
     pub fn primary_text(&self) -> Option<String> {
         let mut buf = vec![0i8; FIELD_TEXT_MAX + FIELD_PREEDIT_MAX];
         unsafe {
@@ -437,9 +455,10 @@ impl Field {
         }
     }
     /// 그리기용 — `display()` 문자열 안의 선택 바이트 범위. 선택이 없으면 None.
+    #[must_use]
     pub fn selection_display_range(&self) -> Option<(i32, i32)> {
         let (mut s, mut e) = (0, 0);
-        let has = unsafe { unim_field_selection_display_range(self, &mut s, &mut e) };
+        let has = unsafe { unim_field_selection_display_range(self, &raw mut s, &raw mut e) };
         (has != 0).then_some((s, e))
     }
 
@@ -459,9 +478,11 @@ impl Field {
     /// 캐럿 앞부분 (캐럿 x 좌표 계산용).
     pub fn before_caret(&self) -> String { self.read_buf(unim_field_before_caret) }
 
+    #[must_use]
     pub fn committed_str(&self) -> String {
         unsafe { to_str(self.committed.as_ptr()).to_string() }
     }
+    #[must_use]
     pub fn preedit_str(&self) -> String {
         unsafe { to_str(self.preedit.as_ptr()).to_string() }
     }
@@ -473,13 +494,14 @@ pub fn layout(fields: &mut [Box<Field>], top: i32, width: i32, scale: f64) -> i3
     // 대신 필드마다 한 칸짜리 배열로 계산해 같은 결과를 얻는다.
     let mut y = top;
     for f in fields.iter_mut() {
-        let next = unsafe { unim_field_layout(&mut **f, 1, y, width, scale) };
+        let next = unsafe { unim_field_layout(&raw mut **f, 1, y, width, scale) };
         y = next;
     }
     y
 }
 
 /// (x, y) 를 품는 필드 index. 없으면 None.
+#[must_use]
 pub fn hit(fields: &[Box<Field>], x: i32, y: i32) -> Option<usize> {
     fields.iter().position(|f| {
         x >= f.x && x < f.x + f.w && y >= f.y && y < f.y + f.h
@@ -551,6 +573,7 @@ pub mod daemon {
     }
 
     /// 데몬이 상태 변화를 알려왔는가 (읽으면 깃발이 내려간다).
+    #[must_use]
     pub fn take_dirty() -> bool {
         DIRTY.with(|d| d.replace(false))
     }
@@ -563,15 +586,20 @@ pub mod daemon {
             Daemon(unsafe { unim_daemon_connect(Some(on_changed), std::ptr::null_mut()) })
         }
 
+        #[must_use]
         pub fn connected(&self) -> bool { unsafe { unim_daemon_connected(self.0) != 0 } }
+        #[must_use]
         pub fn korean(&self) -> bool { unsafe { unim_daemon_korean(self.0) != 0 } }
+        #[must_use]
         pub fn layout(&self) -> &str { unsafe { to_str(unim_daemon_layout(self.0)) } }
+        #[must_use]
         pub fn error(&self) -> &str { unsafe { to_str(unim_daemon_error(self.0)) } }
         pub fn toggle(&mut self) { unsafe { unim_daemon_toggle(self.0) } }
         pub fn refresh(&mut self) { unsafe { unim_daemon_refresh(self.0) } }
 
         /// 상태 패널 6줄의 **값** 문자열 (라벨은 `status_labels()`).
         #[allow(clippy::too_many_arguments)]
+        #[must_use]
         pub fn status(&self, frontend: &str, focus_field: &str, preedit: &str,
                       preedit_caret: i32, last_commit: &str) -> Vec<String> {
             let (f, ff, p, lc) = (cstr(frontend), cstr(focus_field),
@@ -586,7 +614,7 @@ pub mod daemon {
             };
             let n = super::status_labels().len();
             let mut buf = vec![0i8; n * STATUS_VALUE_MAX];
-            unsafe { unim_status_render(self.0, &input, buf.as_mut_ptr()) };
+            unsafe { unim_status_render(self.0, &raw const input, buf.as_mut_ptr()) };
             (0..n)
                 .map(|i| unsafe { to_str(buf.as_ptr().add(i * STATUS_VALUE_MAX)).to_string() })
                 .collect()
@@ -600,13 +628,14 @@ pub mod daemon {
     }
 
     /// 이 프로세스에서 결정된 IM 경로 요약.
+    #[must_use]
     pub fn im_path(frontend: &str) -> &'static str {
         unsafe { to_str(unim_status_im_path(cstr(frontend).as_ptr())) }
     }
 
-    /// GDBus 시그널을 받아 처리한다. Wayland/calloop 는 GMainContext 를 돌리지
+    /// `GDBus` 시그널을 받아 처리한다. Wayland/calloop 는 `GMainContext` 를 돌리지
     /// 않으므로 앱이 주기적으로 이걸 불러야 데몬 신호가 도착한다 (Qt 앱의
-    /// QTimer 펌프와 같은 이유).
+    /// `QTimer` 펌프와 같은 이유).
     pub fn pump() {
         unsafe {
             let mut guard = 0;

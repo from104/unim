@@ -1,11 +1,11 @@
-//! 한자 단어 입력(HANJA_WORD_SPEC) 엔진 테스트.
+//! 한자 단어 입력(`HANJA_WORD_SPEC`) 엔진 테스트.
 //!
 //! U8 단계 스모크(불변식 1개)에 이어, U10 이 §6.1 케이스 표 전량을 채운다. config
 //! serde 왕복(필드 없는 YAML → `Hanja`, `HanjaHangul` 이 Compat 경유로 살아남는지)은
 //! U1 에서 이미 `src/config.rs` 에 추가돼 있으므로 여기서 중복하지 않는다.
 //!
 //! 두벌식 키열 "대한민국" = `E O G K S A L S R N R` (대=E,O / 한=G,K,S / 민=A,L,S / 국=R,N,R).
-//! 검증된 부분 매핑: R=ㄱ, K=ㅏ, N=ㅜ, S=ㄴ (기존 tests_scenarios.rs·이 파일 스모크 테스트로
+//! 검증된 부분 매핑: R=ㄱ, K=ㅏ, N=ㅜ, S=ㄴ (기존 `tests_scenarios.rs`·이 파일 스모크 테스트로
 //! 교차 확인됨).
 
 use super::test_helpers::create_test_engine;
@@ -35,7 +35,7 @@ const DAEHANMINGUK: [KeyCode; 11] = [
     KeyCode::R,
 ];
 
-/// 불변식: 다음절 일치 없음 ∧ 형식 `Hanja` ∧ preedit 1자 ⇒ `InputResult`·commit_buffer·
+/// 불변식: 다음절 일치 없음 ∧ 형식 `Hanja` ∧ preedit 1자 ⇒ `InputResult`·`commit_buffer`·
 /// `get_hanja_target()` 이 종전과 바이트 동일.
 ///
 /// 호스트 능력 플래그 기본값(false — IMM32·`unim-capi`)에서는 "대한민"+"국" 도 버퍼 포함
@@ -154,7 +154,7 @@ fn incomplete_jamo_falls_back_to_legacy_single_char_target() {
 }
 
 /// 대상①-확정 페이로드: `Some{delete_chars:3, preedit_chars:1, text}`, `commit_buffer`
-/// 는 비고, `HidePopup` 이 발행된다(교체 채널 — commit_buffer 에 넣지 않는다).
+/// 는 비고, `HidePopup` 이 발행된다(교체 채널 — `commit_buffer` 에 넣지 않는다).
 #[test]
 fn recent_word_confirmation_leaves_replacement_payload_and_empty_commit_buffer() {
     let config = Config::default();
@@ -263,7 +263,7 @@ fn prefix_verification_passes_gtk_style_full_before() {
     let config = Config::default();
     let mut e = setup_recent_word_pending(&config);
     let before = "안녕하세요 대한민";
-    let n = before.chars().count() as u32;
+    let n = u32::try_from(before.chars().count()).unwrap_or(u32::MAX);
     e.set_surrounding_text(before.to_string(), n, n);
 
     e.press_key(KeyCode::F9, ModifierState::default(), &config);
@@ -698,7 +698,7 @@ fn hanja_key_repeat_shrinks_word_buffer_target_and_confirms_with_prefix_preserve
     assert_eq!(e2.commit_str(), "오늘대한민국", "축소 중 취소해도 preedit 전체 재커밋");
 }
 
-/// 축소 불가 경로 — 대상②(Selection)는 target 이 그대로 재개(popup_cancel + 즉시
+/// 축소 불가 경로 — 대상②(Selection)는 target 이 그대로 재개(`popup_cancel` + 즉시
 /// 재개, 대상②는 여전히 같은 선택 영역을 본다)되고, 1자 target(`Syllable`)은 취소
 /// 재커밋 뒤 idle 이모지로 폴백한다. 둘 다 `shrink_hanja_target` 이 `None` 을 돌려
 /// `process_popup_key`(미지원 키 재처리)로 떨어진 결과다.
@@ -781,6 +781,16 @@ fn pull_path_second_call_while_popup_open_shrinks_recent_word_target() {
 // 리셋 조건 — 파라미터화
 // =============================================================================
 
+/// 최근 확정 버퍼에 「가나」 가 든 엔진.
+fn engine_with_recent(category: InputCategory) -> InputEngine {
+    let mut e = create_test_engine();
+    e.set_input_category(category);
+    for c in "가나".chars() {
+        e.recent_push_char(c);
+    }
+    e
+}
+
 /// §2.2.1 리셋 조건표의 대표 지점들을 한 번에 훑는다(≈13 지점).
 #[test]
 fn buffer_resets_on_documented_conditions() {
@@ -788,61 +798,37 @@ fn buffer_resets_on_documented_conditions() {
 
     // Space — 비한글 커밋(공백).
     {
-        let mut e = create_test_engine();
-        e.set_input_category(InputCategory::Korean);
-        for c in "가나".chars() {
-            e.recent_push_char(c);
-        }
+        let mut e = engine_with_recent(InputCategory::Korean);
         e.press_key(KeyCode::Space, ModifierState::default(), &config);
         assert!(e.recent_syllables().is_empty(), "Space 커밋 후 버퍼 리셋");
     }
     // Enter — 앱으로 통과.
     {
-        let mut e = create_test_engine();
-        e.set_input_category(InputCategory::Korean);
-        for c in "가나".chars() {
-            e.recent_push_char(c);
-        }
+        let mut e = engine_with_recent(InputCategory::Korean);
         e.press_key(KeyCode::Enter, ModifierState::default(), &config);
         assert!(e.recent_syllables().is_empty(), "Enter 통과 후 버퍼 리셋");
     }
     // Tab — 앱으로 통과.
     {
-        let mut e = create_test_engine();
-        e.set_input_category(InputCategory::Korean);
-        for c in "가나".chars() {
-            e.recent_push_char(c);
-        }
+        let mut e = engine_with_recent(InputCategory::Korean);
         e.press_key(KeyCode::Tab, ModifierState::default(), &config);
         assert!(e.recent_syllables().is_empty(), "Tab 통과 후 버퍼 리셋");
     }
     // Escape — 앱으로 통과.
     {
-        let mut e = create_test_engine();
-        e.set_input_category(InputCategory::Korean);
-        for c in "가나".chars() {
-            e.recent_push_char(c);
-        }
+        let mut e = engine_with_recent(InputCategory::Korean);
         e.press_key(KeyCode::Escape, ModifierState::default(), &config);
         assert!(e.recent_syllables().is_empty(), "Escape 통과 후 버퍼 리셋");
     }
     // Left / Home / Delete — 내비게이션 통과 키.
     for key in [KeyCode::Left, KeyCode::Home, KeyCode::Delete] {
-        let mut e = create_test_engine();
-        e.set_input_category(InputCategory::Korean);
-        for c in "가나".chars() {
-            e.recent_push_char(c);
-        }
+        let mut e = engine_with_recent(InputCategory::Korean);
         e.press_key(key, ModifierState::default(), &config);
         assert!(e.recent_syllables().is_empty(), "{key:?} 통과 후 버퍼 리셋");
     }
     // Ctrl+A — 단축키 조합.
     {
-        let mut e = create_test_engine();
-        e.set_input_category(InputCategory::Korean);
-        for c in "가나".chars() {
-            e.recent_push_char(c);
-        }
+        let mut e = engine_with_recent(InputCategory::Korean);
         let m = ModifierState {
             control: true,
             ..Default::default()
@@ -852,41 +838,32 @@ fn buffer_resets_on_documented_conditions() {
     }
     // 토글키(한/영 전환).
     {
-        let mut e = create_test_engine();
-        e.set_input_category(InputCategory::Korean);
-        for c in "가나".chars() {
-            e.recent_push_char(c);
-        }
+        let mut e = engine_with_recent(InputCategory::Korean);
         e.press_key(KeyCode::Korean, ModifierState::default(), &config);
         assert!(e.recent_syllables().is_empty(), "한/영 전환 후 버퍼 리셋");
     }
     // 영문자 커밋(비한글).
     {
-        let mut e = create_test_engine();
-        e.set_input_category(InputCategory::English);
-        for c in "가나".chars() {
-            e.recent_push_char(c);
-        }
+        let mut e = engine_with_recent(InputCategory::English);
         e.press_key(KeyCode::A, ModifierState::default(), &config);
         assert!(e.recent_syllables().is_empty(), "영문 커밋 후 버퍼 리셋");
     }
     // 쉼표/숫자/기호 커밋(영문 모드).
     {
-        let mut e = create_test_engine();
-        e.set_input_category(InputCategory::English);
-        for c in "가나".chars() {
-            e.recent_push_char(c);
-        }
+        let mut e = engine_with_recent(InputCategory::English);
         e.press_key(KeyCode::Comma, ModifierState::default(), &config);
         assert!(e.recent_syllables().is_empty(), "쉼표 커밋 후 버퍼 리셋");
     }
+}
+
+/// §2.2.1 리셋 조건표 — 팝업 확정과 상태 변경.
+#[test]
+fn buffer_resets_on_popup_commit_and_state_change() {
+    let config = Config::default();
+
     // 이모지 확정(팝업).
     {
-        let mut e = create_test_engine();
-        e.set_input_category(InputCategory::Korean);
-        for c in "가나".chars() {
-            e.recent_push_char(c);
-        }
+        let mut e = engine_with_recent(InputCategory::Korean);
         e.press_key(KeyCode::F9, ModifierState::default(), &config); // idle, 선택 없음 → 이모지 팝업
         assert!(e.is_emoji_popup_active());
         e.press_key(KeyCode::Num1, ModifierState::default(), &config); // 이모지 확정
@@ -897,7 +874,7 @@ fn buffer_resets_on_documented_conditions() {
         let mut e = create_test_engine();
         e.set_input_category(InputCategory::Korean);
         type_keys(&mut e, &config, &DAEHANMINGUK);
-        assert!(!e.recent_syllables().is_empty());
+        assert_ne!(e.recent_syllables(), "");
         e.press_key(KeyCode::F9, ModifierState::default(), &config);
         e.press_key(KeyCode::Num1, ModifierState::default(), &config);
         assert!(e.recent_syllables().is_empty(), "한자 확정 후 버퍼 리셋");
@@ -913,31 +890,19 @@ fn buffer_resets_on_documented_conditions() {
     }
     // set_input_category(실제 변경).
     {
-        let mut e = create_test_engine();
-        e.set_input_category(InputCategory::Korean);
-        for c in "가나".chars() {
-            e.recent_push_char(c);
-        }
+        let mut e = engine_with_recent(InputCategory::Korean);
         e.set_input_category(InputCategory::English);
         assert!(e.recent_syllables().is_empty(), "카테고리 전환 후 버퍼 리셋");
     }
     // 비밀번호 진입.
     {
-        let mut e = create_test_engine();
-        e.set_input_category(InputCategory::Korean);
-        for c in "가나".chars() {
-            e.recent_push_char(c);
-        }
+        let mut e = engine_with_recent(InputCategory::Korean);
         e.set_content_purpose(ContentPurpose::Password);
         assert!(e.recent_syllables().is_empty(), "비밀번호 진입 후 버퍼 리셋");
     }
     // 한국어 모드 쉼표/숫자 커밋 — 영문 모드(위 "쉼표/숫자/기호 커밋")와 동일 경로.
     for key in [KeyCode::Comma, KeyCode::Num1] {
-        let mut e = create_test_engine();
-        e.set_input_category(InputCategory::Korean);
-        for c in "가나".chars() {
-            e.recent_push_char(c);
-        }
+        let mut e = engine_with_recent(InputCategory::Korean);
         e.press_key(key, ModifierState::default(), &config);
         assert!(e.recent_syllables().is_empty(), "한국어 모드 {key:?} 커밋 후 버퍼 리셋");
     }
@@ -961,11 +926,7 @@ fn buffer_resets_on_documented_conditions() {
     }
     // 특수문자 팝업 확정 — 미완성 자모 "ㄱ" → F9 특수문자 팝업 → Num1 확정.
     {
-        let mut e = create_test_engine();
-        e.set_input_category(InputCategory::Korean);
-        for c in "가나".chars() {
-            e.recent_push_char(c);
-        }
+        let mut e = engine_with_recent(InputCategory::Korean);
         e.press_key(KeyCode::R, ModifierState::default(), &config); // "ㄱ" 초성만
         let r = e.press_key(KeyCode::F9, ModifierState::default(), &config);
         assert!(r.special_char_candidates_available, "초성만 있으면 특수문자 후보가 있어야 한다");
@@ -1091,7 +1052,7 @@ fn selection_rejects_non_dictionary_and_falls_back_to_idle_emoji() {
     let cases = ["뷁뷁", "abcd", &"가".repeat(19), "   "];
     for sel in cases {
         let mut e = create_test_engine();
-        e.set_surrounding_text(sel.to_string(), 0, sel.chars().count() as u32);
+        e.set_surrounding_text(sel.to_string(), 0, u32::try_from(sel.chars().count()).unwrap_or(u32::MAX));
         e.press_key(KeyCode::F9, ModifierState::default(), &config);
         assert!(!e.is_hanja_mode(), "{sel:?} 는 한자 팝업으로 이어지면 안 된다");
         assert!(e.is_emoji_popup_active(), "{sel:?} → idle 이모지 폴백(Q8a)");
@@ -1141,7 +1102,7 @@ fn selection_cancel_does_not_recommit_anything() {
 }
 
 /// 대상②-순서: 같은 컨텍스트에 선택 스냅샷이 연달아 오면 마지막 것이 이긴다.
-/// 데몬이 SetSurroundingText → GetHanjaCandidates 순서를 지키는 한 낡은 선택
+/// 데몬이 `SetSurroundingText` → `GetHanjaCandidates` 순서를 지키는 한 낡은 선택
 /// ("사" 1자)이 아니라 최신 선택("서사" 전체)이 대상이 된다.
 #[test]
 fn selection_latest_snapshot_wins() {
@@ -1254,7 +1215,7 @@ fn hanja_output_format_applies_to_word_replacement_payload() {
 /// 이 "대한민국" 이다. 상태는 재토글로 원복해 실제 즐겨찾기 파일을 건드리지 않는다
 /// (기존 `tests_popup_change_page.rs` 의 double-toggle 관례와 동일).
 ///
-/// 알려진 한계(open_issues 참조): `HanjaBookmarkStore` 는 `InputEngine::new()` 안에서
+/// 알려진 한계(`open_issues` 참조): `HanjaBookmarkStore` 는 `InputEngine::new()` 안에서
 /// `load_default()`(실 `UNIM_DATA_DIR`/`~/.local/share`)로 고정 로드되고, 이 테스트
 /// 소유 파일 밖(엔진 생성자, `src/input_engine/engine.rs`)에 경로 주입 지점이 없어
 /// double-toggle 원복 외의 완전한 파일 격리는 이 U10 단위에서 하지 않는다.
@@ -1354,7 +1315,7 @@ fn password_entry_clears_stale_selection_snapshot() {
 
     e.set_content_purpose(ContentPurpose::Password);
     assert!(!e.has_selection());
-    assert!(e.surrounding_text().0.is_empty());
+    assert_eq!(e.surrounding_text().0, "");
 }
 
 /// 한자 사전은 프로세스당 한 벌 — 엔진(데몬 컨텍스트)마다 ~100MB 를 새로 파싱하면
@@ -1568,7 +1529,7 @@ fn learned_mode_preedit_only_report_does_not_pass_truncation_clause() {
         if tsf {
             e.set_surrounding_includes_preedit(true);
         } else {
-            e.learned_includes_preedit = true;
+            e.surrounding_preedit.learned_included = true;
         }
         e.set_surrounding_text("국".to_string(), 1, 1);
         e.press_key(KeyCode::F9, ModifierState::default(), &config);

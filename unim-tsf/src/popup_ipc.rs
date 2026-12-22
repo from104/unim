@@ -2,7 +2,7 @@
 //!
 //! in-proc HWND 팝업(구 `popup_window.rs`)을 폐기하고, 한자/특수문자/이모지 후보
 //! 렌더링을 별도 프로세스로 분리한다 (Linux `unim-popup-service` 와 대칭, Mozc/Weasel 노선).
-//! 본 모듈은 **클라이언트** 측 — 엔진 SoT `PopupViewModel` 을 와이어 타입으로
+//! 본 모듈은 **클라이언트** 측 — 엔진 `SoT` `PopupViewModel` 을 와이어 타입으로
 //! 평탄화해 fire-and-forget 으로 파이프에 쓴다.
 //!
 //! 근거 설계서: `docs/dev/windows/popup-renderer-design.md` §3·§4·§6 (동결 스펙).
@@ -76,14 +76,14 @@ pub struct RenderState {
     pub active_tab_index: u32,
     /// TIP 가 채우는 캐럿(조합 range) 스크린 rect (left, top, right, bottom, 물리 픽셀).
     /// 렌더러가 이 rect 하단에 팝업을 앵커링해 Windows 돋보기 확대 뷰포트를 따라간다.
-    /// `None`(GetTextExt 실패·미지원 앱)이면 렌더러가 모니터 중앙으로 폴백.
+    /// `None`(`GetTextExt` 실패·미지원 앱)이면 렌더러가 모니터 중앙으로 폴백.
     /// `skip_serializing_if=Option::is_none` → None 일 때 정방향 골든 라인 바이트 불변.
     /// 필드 추가 시 반드시 unim-popup-win/src/protocol.rs 사본과 동일하게 유지.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caret_rect: Option<(i32, i32, i32, i32)>,
 }
 
-/// 상황 알림(토스트) 페이로드 — `cmd="toast"` 전용 (NOTIFY_SPEC §3.4).
+/// 상황 알림(토스트) 페이로드 — `cmd="toast"` 전용 (`NOTIFY_SPEC` §3.4).
 ///
 /// 모든 필드 `#[serde(default)]` — 이후 필드가 늘어도 구 사본이 파싱하고, 구 메시지에서도
 /// 누락 필드가 기본값이 된다. `key_hash` 는 중복 억제 키의 FNV-1a 64 해시(원문 전송 금지).
@@ -91,7 +91,7 @@ pub struct RenderState {
 /// 필드 추가·변경 시 반드시 양 크레이트(unim-tsf/src/popup_ipc.rs ↔ unim-popup-win/src/protocol.rs) 사본을 동일하게.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToastPayload {
-    /// `NotifyKind::as_str()` (snake_case).
+    /// `NotifyKind::as_str()` (`snake_case`).
     #[serde(default)]
     pub kind: String,
     /// 렌더러 측 `(kind, key_hash)` 3초 중복 억제용.
@@ -137,7 +137,7 @@ pub struct WireMsg {
     // ── §11.D 역방향(렌더러 → TSF) 필드 (cmd="evt"). 전부 옵셔널 + skip_serializing_if
     //    → 정방향 직렬화 골든 라인 바이트 불변. 필드 순서(직렬화 키 순서)는 동결:
     //    v,cmd,pid,seq,first,flash,owner_hwnd,render,evt,row,col,dir,index ──
-    /// 역방향 서브타입: cell_click|page_click|tab_click|expand_toggle|outside_cancel.
+    /// 역방향 서브타입: `cell_click|page_click|tab_click|expand_toggle|outside_cancel`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evt: Option<String>,
     /// 격자 셀 행 (0-based). 한자 compact 는 col 항상 0.
@@ -395,7 +395,7 @@ pub mod evt_kind {
     pub const TAB_CLICK: &str = "tab_click";
     pub const EXPAND_TOGGLE: &str = "expand_toggle";
     pub const OUTSIDE_CANCEL: &str = "outside_cancel";
-    /// page_click.dir 값.
+    /// `page_click.dir` 값.
     pub const PAGE_DIR_PREV: u32 = 0;
     pub const PAGE_DIR_NEXT: u32 = 1;
 }
@@ -453,15 +453,15 @@ pub struct RevEnvelope {
 /// reader 서브스레드 → TSF 스레드 마샬링 채널.
 ///
 /// reader 가 `queue` 에 push 후 `notify_hwnd`(message-only HWND)로 `WM_UNIM_REV`
-/// PostMessage. wndproc 이 queue 를 drain 해 엔진에 적용한다.
+/// `PostMessage`. wndproc 이 queue 를 drain 해 엔진에 적용한다.
 pub struct RevChannel {
     pub queue: std::sync::Mutex<std::collections::VecDeque<RevEnvelope>>,
-    /// TSF 스레드의 message-only HWND (PostMessage 대상). raw isize(0=미설정).
+    /// TSF 스레드의 message-only HWND (`PostMessage` 대상). raw isize(0=미설정).
     notify_hwnd: std::sync::atomic::AtomicIsize,
 }
 
 /// `WM_UNIM_REV` — message-only HWND 로 보내는 "역이벤트 도착" wake 메시지.
-/// WM_APP(0x8000) + 0x21 — 다른 커스텀 메시지와 충돌 회피.
+/// `WM_APP(0x8000)` + 0x21 — 다른 커스텀 메시지와 충돌 회피.
 pub const WM_UNIM_REV: u32 = 0x8000 + 0x21;
 
 impl RevChannel {
@@ -513,19 +513,19 @@ impl RevChannel {
 // §4 PopupViewModel → RenderState 변환 (동결 — column-major 평탄화)
 // ════════════════════════════════════════════════════════════════════════════
 
-/// 엔진 SoT view model 을 와이어 `RenderState` 로 평탄화한다.
+/// 엔진 `SoT` view model 을 와이어 `RenderState` 로 평탄화한다.
 ///
 /// `cells` 는 **column-major** (`cells[col * rows + row]`). 좌표/치수는 일절
 /// 전송하지 않는다 — 위치는 렌더러가 화면 중앙 배치로 전담.
 ///
 /// 이 함수가 H3(전치)/H4(하이라이트)/H5(첫표시 격자)/H9(헤더·뜻)/H14(초기★) 일괄
-/// 해소 지점이다 — rows/cols/total_pages·헤더·뜻·탭·초기★ 가 전부 엔진 SoT 산출.
+/// 해소 지점이다 — `rows/cols/total_pages`·헤더·뜻·탭·초기★ 가 전부 엔진 `SoT` 산출.
 pub fn to_render_state(vm: &unim::popup::PopupViewModel) -> RenderState {
-    use cell_flags::*;
+    use cell_flags::{HAS_DATA, SELECTED, COL_HIGHLIGHT, ROW_HIGHLIGHT, BOOKMARKED};
     use unim::popup::PopupKind;
 
     let rows = vm.cells.len();
-    let cols = vm.cells.first().map_or(0, |r| r.len());
+    let cols = vm.cells.first().map_or(0, Vec::len);
     let mut cells = Vec::with_capacity(rows * cols);
     // column-major: 바깥 루프 = 열, 안쪽 = 행.
     #[allow(clippy::needless_range_loop)] // 열 우선 순회라 두 인덱스를 함께 쓴다.
@@ -537,10 +537,10 @@ pub fn to_render_state(vm: &unim::popup::PopupViewModel) -> RenderState {
                     if cd.is_selected {
                         f |= SELECTED;
                     }
-                    if cd.is_col_highlight {
+                    if cd.highlight.col {
                         f |= COL_HIGHLIGHT;
                     }
-                    if cd.is_row_highlight {
+                    if cd.highlight.row {
                         f |= ROW_HIGHLIGHT;
                     }
                     if cd.is_bookmarked {
@@ -574,12 +574,12 @@ pub fn to_render_state(vm: &unim::popup::PopupViewModel) -> RenderState {
         header_text: vm.header_text.clone(),
         footer_text: vm.footer_text.clone(),
         show_footer: vm.show_footer,
-        rows: rows as u32,
-        cols: cols as u32,
-        sel_row: vm.sel_row as u32,
-        sel_col: vm.sel_col as u32,
-        current_page: vm.current_page as u32,
-        total_pages: vm.total_pages as u32,
+        rows: u32::try_from(rows).unwrap_or(u32::MAX),
+        cols: u32::try_from(cols).unwrap_or(u32::MAX),
+        sel_row: u32::try_from(vm.sel_row).unwrap_or(u32::MAX),
+        sel_col: u32::try_from(vm.sel_col).unwrap_or(u32::MAX),
+        current_page: u32::try_from(vm.current_page).unwrap_or(u32::MAX),
+        total_pages: u32::try_from(vm.total_pages).unwrap_or(u32::MAX),
         cells,
         col_headers: vm
             .col_headers
@@ -596,7 +596,7 @@ pub fn to_render_state(vm: &unim::popup::PopupViewModel) -> RenderState {
         expand_visible: vm.expand_visible,
         expand_text: vm.expand_text.clone(),
         tab_labels: vm.tab_labels.clone(),
-        active_tab_index: vm.active_tab_index as u32,
+        active_tab_index: u32::try_from(vm.active_tab_index).unwrap_or(u32::MAX),
         // 캐럿 rect 는 view model 에 없음 — 호출자(key_handler)가 GetTextExt 결과로 채운다.
         caret_rect: None,
     }
@@ -606,11 +606,11 @@ pub fn to_render_state(vm: &unim::popup::PopupViewModel) -> RenderState {
 // §6.2 PopupClient — text_service/key_handler 가 보는 표면
 // ════════════════════════════════════════════════════════════════════════════
 
-/// worker 스레드로 보내는 명령. IME 스레드는 try_send 로만 enqueue.
+/// worker 스레드로 보내는 명령. IME 스레드는 `try_send` 로만 enqueue.
 enum Cmd {
     Render { msg: WireMsg },
     Hide { msg: WireMsg },
-    /// 상황 알림(NOTIFY_SPEC §3.4). `queued_at` = IME 스레드가 큐에 넣은 시각 — 렌더러 미연결 시
+    /// 상황 알림(`NOTIFY_SPEC` §3.4). `queued_at` = IME 스레드가 큐에 넣은 시각 — 렌더러 미연결 시
     /// 보류 수명(`PENDING_TOAST_TTL`)의 기준이다.
     Toast {
         msg: WireMsg,
@@ -623,16 +623,16 @@ enum Cmd {
 /// 팝업 IPC 클라이언트. worker 스레드를 소유하며 비차단 큐로 통신한다.
 pub struct PopupClient {
     tx: SyncSender<Cmd>,
-    /// 팝업 표시 중 여부 (로컬 미러 — test_key_down 의 popup_active 게이트용).
+    /// 팝업 표시 중 여부 (로컬 미러 — `test_key_down` 의 `popup_active` 게이트용).
     active: Arc<AtomicBool>,
     /// 클라이언트별 단조 증가 시퀀스.
     seq: u64,
     /// 역채널 마샬링 큐 (worker reader 서브스레드 → TSF 스레드 wndproc).
-    /// TextService 가 message-only HWND 를 등록하고 wndproc 에서 drain 한다.
+    /// `TextService` 가 message-only HWND 를 등록하고 wndproc 에서 drain 한다.
     rev: Arc<RevChannel>,
-    /// 마지막 send_render 의 owner_hwnd (역이벤트 stale 판정용).
+    /// 마지막 `send_render` 의 `owner_hwnd` (역이벤트 stale 판정용).
     last_owner_hwnd: u64,
-    /// 마지막 send_render 의 seq (역이벤트 stale 판정용).
+    /// 마지막 `send_render` 의 seq (역이벤트 stale 판정용).
     last_render_seq: u64,
 }
 
@@ -648,7 +648,7 @@ impl PopupClient {
 
         std::thread::Builder::new()
             .name("unim-popup-ipc".to_string())
-            .spawn(move || worker_loop(rx, active_worker, rev_worker))
+            .spawn(move || worker_loop(&rx, &active_worker, rev_worker))
             .ok(); // 스레드 기동 실패도 무시 — IME 영향 0.
 
         dbg_log(&format!("popup_ipc: PopupClient created pid={pid}"));
@@ -662,12 +662,12 @@ impl PopupClient {
         }
     }
 
-    /// 역채널 핸들 (TextService 가 message-only HWND 등록·큐 drain 에 사용).
+    /// 역채널 핸들 (`TextService` 가 message-only HWND 등록·큐 drain 에 사용).
     pub fn rev_channel(&self) -> Arc<RevChannel> {
         Arc::clone(&self.rev)
     }
 
-    /// 마지막 send_render 의 (owner_hwnd, seq) — 역이벤트 stale 판정용.
+    /// 마지막 `send_render` 의 (`owner_hwnd`, seq) — 역이벤트 stale 판정용.
     pub fn last_render_ident(&self) -> (u64, u64) {
         (self.last_owner_hwnd, self.last_render_seq)
     }
@@ -911,15 +911,15 @@ fn read_voice_install_dir() -> Option<String> {
         let subkey: HSTRING = "SOFTWARE\\atit.org\\UNIM\\Voice".into();
         let value: HSTRING = "InstallDir".into();
         let mut buf = [0u16; 520];
-        let mut size: u32 = (buf.len() * std::mem::size_of::<u16>()) as u32;
+        let mut size: u32 = u32::try_from(buf.len() * std::mem::size_of::<u16>()).unwrap_or(u32::MAX);
         let rc = RegGetValueW(
             HKEY_LOCAL_MACHINE,
             PCWSTR(subkey.as_ptr()),
             PCWSTR(value.as_ptr()),
             RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
             None,
-            Some(buf.as_mut_ptr() as *mut core::ffi::c_void),
-            Some(&mut size),
+            Some(buf.as_mut_ptr().cast::<core::ffi::c_void>()),
+            Some(&raw mut size),
         );
         if rc.is_err() {
             return None;
@@ -948,7 +948,7 @@ fn current_foreground_hwnd() -> u64 {
 // ════════════════════════════════════════════════════════════════════════════
 
 mod worker {
-    use super::*;
+    use super::{voice_wire, dbg_log, Arc, WireMsg, RevChannel, AtomicBool, Ordering, pipe_server_in_my_session, Serialize, MAX_LINE_BYTES, PIPE_BASE_NAME, WIRE_VERSION, evt_kind, RevEvent, RevEnvelope, voice_installed, VoiceText, Cmd};
     use std::sync::mpsc::{Receiver, RecvTimeoutError};
     use std::time::{Duration, Instant};
 
@@ -1014,7 +1014,7 @@ mod worker {
         }
     }
 
-    /// overlapped WriteFile 을 동기처럼 수행. 전송 바이트 수 반환. 실패 시 Err.
+    /// overlapped `WriteFile` 을 동기처럼 수행. 전송 바이트 수 반환. 실패 시 Err.
     fn overlapped_write(handle: HANDLE, bytes: &[u8]) -> Result<u32, ()> {
         let ovl_ev = OvlEvent::new().ok_or(())?;
         let mut ovl = OVERLAPPED {
@@ -1022,7 +1022,7 @@ mod worker {
             ..Default::default()
         };
         let mut written: u32 = 0;
-        let r = unsafe { WriteFile(handle, Some(bytes), Some(&mut written), Some(&mut ovl)) };
+        let r = unsafe { WriteFile(handle, Some(bytes), Some(&raw mut written), Some(&raw mut ovl)) };
         if r.is_err() {
             let e = unsafe { GetLastError() };
             if e != ERROR_IO_PENDING {
@@ -1032,7 +1032,7 @@ mod worker {
                 WaitForSingleObject(ovl_ev.event, INFINITE);
             }
             let mut transferred: u32 = 0;
-            let gr = unsafe { GetOverlappedResult(handle, &ovl, &mut transferred, false) };
+            let gr = unsafe { GetOverlappedResult(handle, &raw const ovl, &raw mut transferred, false) };
             if gr.is_err() {
                 return Err(());
             }
@@ -1041,9 +1041,9 @@ mod worker {
         Ok(written)
     }
 
-    /// overlapped ReadFile 을 동기처럼 수행. 읽은 바이트 수 반환. 0 바이트/실패는 Err.
-    /// `stop`(수동 리셋 이벤트)이 신호되면 걸린 읽기를 취소하고 Err — close 가 ReadFile
-    /// 직전에 와서 CancelIoEx 가 취소할 것이 없었더라도, 신호가 남아 있어 영영 막히지 않는다.
+    /// overlapped `ReadFile` 을 동기처럼 수행. 읽은 바이트 수 반환. 0 바이트/실패는 Err.
+    /// `stop`(수동 리셋 이벤트)이 신호되면 걸린 읽기를 취소하고 Err — close 가 `ReadFile`
+    /// 직전에 와서 `CancelIoEx` 가 취소할 것이 없었더라도, 신호가 남아 있어 영영 막히지 않는다.
     fn overlapped_read(handle: HANDLE, stop: HANDLE, buf: &mut [u8]) -> Result<u32, ()> {
         let ovl_ev = OvlEvent::new().ok_or(())?;
         let mut ovl = OVERLAPPED {
@@ -1051,7 +1051,7 @@ mod worker {
             ..Default::default()
         };
         let mut read: u32 = 0;
-        let r = unsafe { ReadFile(handle, Some(buf), Some(&mut read), Some(&mut ovl)) };
+        let r = unsafe { ReadFile(handle, Some(buf), Some(&raw mut read), Some(&raw mut ovl)) };
         if r.is_err() {
             let e = unsafe { GetLastError() };
             if e != ERROR_IO_PENDING {
@@ -1073,15 +1073,15 @@ mod worker {
                     // stop(또는 대기 실패): 이 읽기를 취소하고 끝날 때까지 기다린 뒤 나간다 —
                     // 버퍼·OVERLAPPED 가 스택에 있으므로 완료 전에 반환하면 안 된다.
                     unsafe {
-                        let _ = windows::Win32::System::IO::CancelIoEx(handle, Some(&ovl));
+                        let _ = windows::Win32::System::IO::CancelIoEx(handle, Some(&raw const ovl));
                         let mut n: u32 = 0;
-                        let _ = GetOverlappedResult(handle, &ovl, &mut n, true);
+                        let _ = GetOverlappedResult(handle, &raw const ovl, &raw mut n, true);
                     }
                     return Err(());
                 }
             }
             let mut transferred: u32 = 0;
-            let gr = unsafe { GetOverlappedResult(handle, &ovl, &mut transferred, false) };
+            let gr = unsafe { GetOverlappedResult(handle, &raw const ovl, &raw mut transferred, false) };
             if gr.is_err() {
                 return Err(());
             }
@@ -1124,7 +1124,7 @@ mod worker {
     struct PipeConn {
         handle: Option<Arc<OwnedPipe>>,
         pipe_name_w: Vec<u16>,
-        /// 마지막 render WireMsg 캐시 — 재연결 성공 시 active 면 재전송.
+        /// 마지막 render `WireMsg` 캐시 — 재연결 성공 시 active 면 재전송.
         last_render: Option<WireMsg>,
         /// 마지막 spawn 시도 시각 (5초 rate-limit).
         last_spawn: Option<Instant>,
@@ -1256,8 +1256,8 @@ mod worker {
 
         /// 현재 연결 핸들에서 역방향 라인을 읽는 reader 서브스레드를 기동한다.
         ///
-        /// 같은 DUPLEX 핸들에 worker 가 WriteFile, reader 가 ReadFile (방향 분리라 안전).
-        /// `close()` 가 핸들을 CloseHandle 하면 ReadFile 이 에러로 풀려 reader 가 종료.
+        /// 같은 DUPLEX 핸들에 worker 가 `WriteFile`, reader 가 `ReadFile` (방향 분리라 안전).
+        /// `close()` 가 핸들을 `CloseHandle` 하면 `ReadFile` 이 에러로 풀려 reader 가 종료.
         /// `reader_gen` 으로 옛 reader 의 stale push 를 차단한다.
         fn spawn_reader(&self, pipe: Arc<OwnedPipe>) {
             let rev = Arc::clone(&self.rev);
@@ -1267,7 +1267,7 @@ mod worker {
             let spawn_res = std::thread::Builder::new()
                 .name("unim-popup-rev".to_string())
                 .spawn(move || {
-                    reader_loop(pipe, rev, gen_arc, my_gen, dead);
+                    reader_loop(&pipe, &rev, &gen_arc, my_gen, &dead);
                 });
             if spawn_res.is_err() {
                 dbg_log("popup_ipc: reader thread spawn failed (reverse channel disabled)");
@@ -1277,10 +1277,7 @@ mod worker {
         /// 허브를 기동하지 않고 음성 프레임 1건을 쓴다 — 연결이 없거나 끊겼으면 떠 있는 허브에 한 번만
         /// 다시 잇는다. 캐시(`last_focus`·`last_render`) 재전송은 하지 않는다(닫힌 팝업이 되살아나지 않게).
         fn write_voice_no_spawn(&mut self, frame: &voice_wire::VoiceFrame) {
-            let mut line = match serde_json::to_string(frame) {
-                Ok(s) => s,
-                Err(_) => return,
-            };
+            let Ok(mut line) = serde_json::to_string(frame) else { return };
             line.push('\n');
             for attempt in 0..2 {
                 if self.handle.is_none() && !self.try_connect() {
@@ -1414,7 +1411,7 @@ mod worker {
         /// 하므로 허브가 떠 있으면 연결한다(기동은 하지 않는다). 그 밖(`blur`·`commit_ack`·`voice_stop`·
         /// `voice_interrupt`)은 이미 연결돼 있을 때만 보낸다.
         /// 실패해도 보류·재시도하지 않는다(재연결 시 마지막 `focus` 만 다시 보낸다).
-        fn send_voice(&mut self, frame: voice_wire::VoiceFrame) {
+        fn send_voice(&mut self, frame: &voice_wire::VoiceFrame) {
             use voice_wire::VoiceMsg;
             match &frame.msg {
                 VoiceMsg::Focus { .. } => {
@@ -1429,7 +1426,7 @@ mod worker {
                 }
                 VoiceMsg::Blur { ime_off, ime_on } if *ime_off || *ime_on => {
                     self.last_focus = None;
-                    self.write_voice_no_spawn(&frame);
+                    self.write_voice_no_spawn(frame);
                 }
                 VoiceMsg::Blur { .. } => {
                     self.last_focus = None;
@@ -1459,26 +1456,23 @@ mod worker {
             }
         }
 
-        /// 단일 overlapped WriteFile. 성공 true. 실패 시 close 하고 false.
-        /// B4-2: overlapped 라 reader 의 ReadFile 진행 중에도 즉시 시작된다(직렬화 없음).
+        /// 단일 overlapped `WriteFile`. 성공 true. 실패 시 close 하고 false.
+        /// B4-2: overlapped 라 reader 의 `ReadFile` 진행 중에도 즉시 시작된다(직렬화 없음).
         fn do_write(&mut self, bytes: &[u8]) -> bool {
             let Some(h) = self.handle.as_ref().map(|p| p.0) else {
                 return false;
             };
-            match overlapped_write(h, bytes) {
-                Ok(written) => {
-                    dbg_log(&format!("popup_ipc: wrote {written} bytes"));
-                    true
-                }
-                Err(()) => {
-                    let err = unsafe { GetLastError() };
-                    dbg_log(&format!(
-                        "popup_ipc: WriteFile failed GetLastError={}",
-                        err.0
-                    ));
-                    self.close();
-                    false
-                }
+            if let Ok(written) = overlapped_write(h, bytes) {
+                dbg_log(&format!("popup_ipc: wrote {written} bytes"));
+                true
+            } else {
+                let err = unsafe { GetLastError() };
+                dbg_log(&format!(
+                    "popup_ipc: WriteFile failed GetLastError={}",
+                    err.0
+                ));
+                self.close();
+                false
             }
         }
     }
@@ -1486,7 +1480,7 @@ mod worker {
     /// `<base>.<session_id>` 파이프 이름.
     fn pipe_name() -> String {
         let mut sid: u32 = 0;
-        let ok = unsafe { ProcessIdToSessionId(std::process::id(), &mut sid).is_ok() };
+        let ok = unsafe { ProcessIdToSessionId(std::process::id(), &raw mut sid).is_ok() };
         if !ok {
             let err = unsafe { GetLastError() };
             dbg_log(&format!(
@@ -1498,19 +1492,19 @@ mod worker {
     }
 
     /// 역채널 reader 서브스레드 본문 — DUPLEX 핸들에서 `\n` 종결 JSON 라인을 읽어
-    /// `RevEnvelope` 로 마샬링한다 (렌더러 reader_loop 동형).
+    /// `RevEnvelope` 로 마샬링한다 (렌더러 `reader_loop` 동형).
     ///
     /// `gen_arc`/`my_gen`: 핸들 close 시 worker 가 gen 을 증가시킨다. gen 이 바뀌면
     /// 이 reader 의 핸들은 더 이상 유효하지 않으므로 push 없이 종료한다.
     /// 어떤 실패도 panic 금지 — 로그 후 종료(타이핑 영향 0).
     fn reader_loop(
-        pipe: Arc<OwnedPipe>,
-        rev: Arc<RevChannel>,
-        gen_arc: Arc<std::sync::atomic::AtomicU64>,
+        pipe: &Arc<OwnedPipe>,
+        rev: &Arc<RevChannel>,
+        gen_arc: &Arc<std::sync::atomic::AtomicU64>,
         my_gen: u64,
-        dead: Arc<AtomicBool>,
+        dead: &Arc<AtomicBool>,
     ) {
-        reader_loop_inner(pipe.0, pipe.1, rev, &gen_arc, my_gen);
+        reader_loop_inner(pipe.0, pipe.1, rev, gen_arc, my_gen);
         // 세대가 그대로인데 끝났다면 상대(허브)가 연결을 끊은 것 — worker 가 닫고 다시 잇게 알린다.
         if gen_arc.load(Ordering::SeqCst) == my_gen {
             dead.store(true, Ordering::SeqCst);
@@ -1520,7 +1514,7 @@ mod worker {
     fn reader_loop_inner(
         handle: HANDLE,
         stop: HANDLE,
-        rev: Arc<RevChannel>,
+        rev: &Arc<RevChannel>,
         gen_arc: &Arc<std::sync::atomic::AtomicU64>,
         my_gen: u64,
     ) {
@@ -1534,16 +1528,13 @@ mod worker {
                 return;
             }
             // B4-2: overlapped read — worker 의 WriteFile(render) 을 막지 않는다.
-            let read = match overlapped_read(handle, stop, &mut buf) {
-                Ok(n) => n,
-                Err(()) => {
-                    let err = unsafe { GetLastError() };
-                    dbg_log(&format!(
-                        "popup_rev: ReadFile end/err GetLastError={} → stop",
-                        err.0
-                    ));
-                    return;
-                }
+            let Ok(read) = overlapped_read(handle, stop, &mut buf) else {
+                let err = unsafe { GetLastError() };
+                dbg_log(&format!(
+                    "popup_rev: ReadFile end/err GetLastError={} → stop",
+                    err.0
+                ));
+                return;
             };
             acc.extend_from_slice(&buf[..read as usize]);
             // 누적 버퍼 폭주 방지 (악성/깨진 스트림).
@@ -1563,14 +1554,14 @@ mod worker {
                     return;
                 }
                 match std::str::from_utf8(line) {
-                    Ok(s) => parse_and_push(s.trim(), &rev),
+                    Ok(s) => parse_and_push(s.trim(), rev),
                     Err(_) => dbg_log("popup_rev: non-utf8 reverse line, skipped"),
                 }
             }
         }
     }
 
-    /// 역방향 JSON 라인을 파싱해 RevEnvelope 로 변환 후 채널에 push.
+    /// 역방향 JSON 라인을 파싱해 `RevEnvelope` 로 변환 후 채널에 push.
     fn parse_and_push(line: &str, rev: &Arc<RevChannel>) {
         let msg: WireMsg = match serde_json::from_str(line) {
             Ok(m) => m,
@@ -1625,7 +1616,7 @@ mod worker {
         });
     }
 
-    /// 허브→TSF 음성 프레임(`commit_text`·`voice_active`)을 RevEvent 로 마샬링한다.
+    /// 허브→TSF 음성 프레임(`commit_text`·`voice_active`)을 `RevEvent` 로 마샬링한다.
     /// 음성 미설치면 무시한다. 받아쓴 글은 로그에 남기지 않는다(길이만).
     fn parse_voice_and_push(line: &str, cmd: &str, rev: &Arc<RevChannel>) {
         if !voice_installed() {
@@ -1654,7 +1645,7 @@ mod worker {
     }
 
     /// worker 메인 루프. 채널이 닫히면 종료.
-    pub fn run(rx: Receiver<Cmd>, active: Arc<AtomicBool>, rev: Arc<RevChannel>) {
+    pub fn run(rx: &Receiver<Cmd>, active: &Arc<AtomicBool>, rev: Arc<RevChannel>) {
         dbg_log("popup_ipc: worker started");
         let mut conn = PipeConn::new(rev);
         // 렌더러 기동 중 도착한 첫 토스트 1건 보류 슬롯(§3.4). 보류 중에만 짧은 주기로 깨어난다.
@@ -1695,7 +1686,7 @@ mod worker {
                 Some(Cmd::Toast { msg, queued_at }) => {
                     conn.send_toast(msg, queued_at, &mut pending);
                 }
-                Some(Cmd::Voice { frame }) => conn.send_voice(frame),
+                Some(Cmd::Voice { frame }) => conn.send_voice(&frame),
                 // 재시도 틱 — 보류 토스트가 있고 수명이 남았으면 연결을 다시 시도한다.
                 None => {
                     conn.flush_pending(&mut pending, true);
@@ -1713,7 +1704,7 @@ mod worker {
 // ════════════════════════════════════════════════════════════════════════════
 
 mod spawn {
-    use super::*;
+    use super::dbg_log;
     use std::time::{Duration, Instant};
 
     use windows::core::{HSTRING, PCWSTR, PWSTR};
@@ -1747,22 +1738,19 @@ mod spawn {
         *last_spawn = Some(Instant::now());
 
         // (2) exe 탐색: ① DLL 모듈 디렉터리 ② HKLM InstallDir.
-        let exe = match find_renderer_exe() {
-            Some(p) => p,
-            None => {
-                dbg_log("popup_ipc: renderer exe not found (module dir / HKLM InstallDir)");
-                return;
-            }
+        let Some(exe) = find_renderer_exe() else {
+            dbg_log("popup_ipc: renderer exe not found (module dir / HKLM InstallDir)");
+            return;
         };
-        dbg_log(&format!("popup_ipc: spawning renderer: {}", exe));
+        dbg_log(&format!("popup_ipc: spawning renderer: {exe}"));
         spawn_detached(&exe);
     }
 
-    /// 현재 프로세스 토큰이 AppContainer 인지.
+    /// 현재 프로세스 토큰이 `AppContainer` 인지.
     fn is_app_container() -> bool {
         unsafe {
             let mut token = HANDLE::default();
-            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
+            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token).is_err() {
                 dbg_log(&format!(
                     "popup_ipc: OpenProcessToken failed GetLastError={}",
                     GetLastError().0
@@ -1774,9 +1762,9 @@ mod spawn {
             let ok = GetTokenInformation(
                 token,
                 TokenIsAppContainer,
-                Some(&mut is_ac as *mut u32 as *mut core::ffi::c_void),
-                std::mem::size_of::<u32>() as u32,
-                &mut ret_len,
+                Some((&raw mut is_ac).cast::<core::ffi::c_void>()),
+                unim_num::size_u32::<u32>(),
+                &raw mut ret_len,
             )
             .is_ok();
             let _ = CloseHandle(token);
@@ -1847,15 +1835,15 @@ mod spawn {
             let subkey: HSTRING = "SOFTWARE\\atit.org\\UNIM".into();
             let value: HSTRING = "InstallDir".into();
             let mut buf = [0u16; 520];
-            let mut size: u32 = (buf.len() * std::mem::size_of::<u16>()) as u32;
+            let mut size: u32 = u32::try_from(buf.len() * std::mem::size_of::<u16>()).unwrap_or(u32::MAX);
             let rc = RegGetValueW(
                 HKEY_LOCAL_MACHINE,
                 PCWSTR(subkey.as_ptr()),
                 PCWSTR(value.as_ptr()),
                 RRF_RT_REG_SZ,
                 None,
-                Some(buf.as_mut_ptr() as *mut core::ffi::c_void),
-                Some(&mut size),
+                Some(buf.as_mut_ptr().cast::<core::ffi::c_void>()),
+                Some(&raw mut size),
             );
             if rc.is_err() {
                 dbg_log(&format!("popup_ipc: HKLM InstallDir read failed rc={}", rc.0));
@@ -1867,7 +1855,7 @@ mod spawn {
         }
     }
 
-    /// CREATE_NO_WINDOW | DETACHED_PROCESS, 상속 핸들 없음으로 분리 기동.
+    /// `CREATE_NO_WINDOW` | `DETACHED_PROCESS`, 상속 핸들 없음으로 분리 기동.
     fn spawn_detached(exe: &str) {
         unsafe {
             let mut cmdline: Vec<u16> = format!("\"{exe}\"")
@@ -1875,7 +1863,7 @@ mod spawn {
                 .chain(std::iter::once(0))
                 .collect();
             let si = STARTUPINFOW {
-                cb: std::mem::size_of::<STARTUPINFOW>() as u32,
+                cb: unim_num::size_u32::<STARTUPINFOW>(),
                 ..Default::default()
             };
             let mut pi = PROCESS_INFORMATION::default();
@@ -1888,8 +1876,8 @@ mod spawn {
                 CREATE_NO_WINDOW | DETACHED_PROCESS,
                 None,
                 PCWSTR::null(),
-                &si,
-                &mut pi,
+                &raw const si,
+                &raw mut pi,
             );
             match r {
                 Ok(()) => {
@@ -1911,8 +1899,8 @@ mod spawn {
 
 /// worker 스레드 진입점 — 실제 파이프 IPC 상태기계.
 fn worker_loop(
-    rx: std::sync::mpsc::Receiver<Cmd>,
-    active: Arc<AtomicBool>,
+    rx: &std::sync::mpsc::Receiver<Cmd>,
+    active: &Arc<AtomicBool>,
     rev: Arc<RevChannel>,
 ) {
     worker::run(rx, active, rev);
@@ -1928,8 +1916,8 @@ fn pipe_server_in_my_session(h: windows::Win32::Foundation::HANDLE) -> bool {
     let mut server = 0u32;
     let mut mine = 0u32;
     unsafe {
-        GetNamedPipeServerSessionId(h, &mut server).is_ok()
-            && ProcessIdToSessionId(std::process::id(), &mut mine).is_ok()
+        GetNamedPipeServerSessionId(h, &raw mut server).is_ok()
+            && ProcessIdToSessionId(std::process::id(), &raw mut mine).is_ok()
             && server == mine
     }
 }
@@ -1985,7 +1973,7 @@ mod tests {
             ("韓".to_string(), "나라 한".to_string()),
             ("漢".to_string(), "한나라 한".to_string()),
         ];
-        let state = PopupState::new_hanja("한", candidates);
+        let state = PopupState::new_hanja("한", &candidates);
         let rs = to_render_state(&state.view_model(""));
 
         assert_eq!(rs.kind, 0, "hanja kind == 0");
@@ -2030,7 +2018,7 @@ mod tests {
         // 골든 JSON 라인 — 사본 드리프트 검출 (양 크레이트 동일 문자열 박기).
         // 작은 결정적 케이스를 직렬화해 키 순서·필드명을 고정한다.
         let candidates = vec![("韓".to_string(), "나라 한".to_string())];
-        let state = PopupState::new_hanja("한", candidates);
+        let state = PopupState::new_hanja("한", &candidates);
         let rs = to_render_state(&state.view_model(""));
         let msg = WireMsg {
             v: WIRE_VERSION,
@@ -2103,7 +2091,7 @@ mod tests {
     const GOLDEN_REV_OUTSIDE_CANCEL: &str =
         r#"{"v":1,"cmd":"evt","pid":0,"seq":7,"owner_hwnd":123456,"evt":"outside_cancel"}"#;
 
-    /// 역방향 evt WireMsg 빌더 (테스트·검증 전용 — 렌더러 송신 형태 재현).
+    /// 역방향 evt `WireMsg` 빌더 (테스트·검증 전용 — 렌더러 송신 형태 재현).
     fn rev_msg(evt: &str) -> WireMsg {
         WireMsg {
             v: WIRE_VERSION,
@@ -2112,7 +2100,7 @@ mod tests {
             seq: 7,
             first: None,
             flash: None,
-            owner_hwnd: Some(123456),
+            owner_hwnd: Some(123_456),
             render: None,
             evt: Some(evt.to_string()),
             row: None,
@@ -2195,7 +2183,7 @@ mod tests {
             seq: 9,
             first: None,
             flash: None,
-            owner_hwnd: Some(123456),
+            owner_hwnd: Some(123_456),
             render: None,
             evt: None,
             row: None,
@@ -2204,7 +2192,7 @@ mod tests {
             index: None,
             toast: Some(ToastPayload {
                 kind: "atf_corrected_forward".to_string(),
-                key_hash: 1234567890123,
+                key_hash: 1_234_567_890_123,
                 title: "UNIM".to_string(),
                 body: "자동 교정했어요".to_string(),
                 duration_ms: 2000,

@@ -24,16 +24,17 @@ pub enum InputCategory {
 #[repr(C)]
 pub enum ModeSharingMode {
     /// 모든 앱/창이 동일한 한/영 상태를 공유 (기본). 어떤 context 에서 한/영 토글이
-    /// 일어나면 default_category 및 모든 활성 context 의 input_category 가 동기화됨
+    /// 일어나면 `default_category` 및 모든 활성 context 의 `input_category` 가 동기화됨
     /// — 같은 앱 안 여러 윈도우 간 모드 일관성 보장.
     #[default]
     Global,
-    /// 각 앱이 독립적인 한/영 상태를 유지. window_id 의 ':' 앞부분으로 앱 식별.
+    /// 각 앱이 독립적인 한/영 상태를 유지. `window_id` 의 ':' 앞부분으로 앱 식별.
     PerApp,
 }
 
 impl ModeSharingMode {
     /// 표시용 레이블을 반환합니다.
+    #[must_use]
     pub fn display_name(&self) -> &'static str {
         match self {
             ModeSharingMode::Global => "전역 공유",
@@ -42,6 +43,7 @@ impl ModeSharingMode {
     }
 
     /// 사용 가능한 모든 모드를 반환합니다.
+    #[must_use]
     pub fn all() -> &'static [ModeSharingMode] {
         &[ModeSharingMode::Global, ModeSharingMode::PerApp]
     }
@@ -52,7 +54,7 @@ impl ModeSharingMode {
 /// preedit 을 어느 경계까지 유지하다 commit 할지 결정한다.
 /// - `Syllable`: 음절이 완성되면 즉시 확정.
 /// - `Word`: 단어 경계(공백/문장부호)까지 preedit 으로 누적 — 자동교정이
-///   조합 전체를 SetText 로 치환할 수 있게 한다 (`accumulate_word` 코어 substrate).
+///   조합 전체를 `SetText` 로 치환할 수 있게 한다 (`accumulate_word` 코어 substrate).
 /// - `Smart`: 문맥에 따라 음절/단어 단위를 자동 선택 (기본값 — 아래 `Smart` 설명 참고).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[repr(C)]
@@ -75,6 +77,7 @@ pub enum CommitUnit {
 
 impl CommitUnit {
     /// 표시용 레이블을 반환합니다.
+    #[must_use]
     pub fn display_name(&self) -> &'static str {
         match self {
             CommitUnit::Syllable => "음절 단위",
@@ -84,6 +87,7 @@ impl CommitUnit {
     }
 
     /// 사용 가능한 모든 확정 단위를 반환합니다.
+    #[must_use]
     pub fn all() -> &'static [CommitUnit] {
         &[CommitUnit::Syllable, CommitUnit::Word, CommitUnit::Smart]
     }
@@ -108,6 +112,7 @@ pub enum UnpackLoneDouble {
 
 impl UnpackLoneDouble {
     /// 설정 문자열(`layout`·`on`·`off`, 대소문자 무시)을 읽는다.
+    #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
             "layout" => Some(Self::Layout),
@@ -118,6 +123,7 @@ impl UnpackLoneDouble {
     }
 
     /// 설정 문자열.
+    #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Layout => "layout",
@@ -127,6 +133,7 @@ impl UnpackLoneDouble {
     }
 
     /// 한글 컨텍스트에 넘기는 값: `None` = 자판 명세를 따름, `Some(켬/끔)` = 강제.
+    #[must_use]
     pub fn as_override(&self) -> Option<bool> {
         match self {
             Self::Layout => None,
@@ -136,6 +143,7 @@ impl UnpackLoneDouble {
     }
 
     /// 사용 가능한 모든 값을 반환합니다.
+    #[must_use]
     pub fn all() -> &'static [UnpackLoneDouble] {
         &[Self::Layout, Self::On, Self::Off]
     }
@@ -165,6 +173,7 @@ impl HanjaOutputFormat {
     pub const CLOSE: &'static str = ")";
 
     /// 표시용 레이블을 반환합니다. 코어 폴백 라벨이며, UI 는 i18n 로케일 문자열을 쓴다.
+    #[must_use]
     pub fn display_name(&self) -> &'static str {
         match self {
             HanjaOutputFormat::Hanja => "한자만",
@@ -174,6 +183,7 @@ impl HanjaOutputFormat {
     }
 
     /// 사용 가능한 모든 출력 형식을 반환합니다.
+    #[must_use]
     pub fn all() -> &'static [HanjaOutputFormat] {
         &[
             HanjaOutputFormat::Hanja,
@@ -183,6 +193,7 @@ impl HanjaOutputFormat {
     }
 
     /// 한글·한자 표제어로부터 이 형식의 확정 문자열을 조립합니다.
+    #[must_use]
     pub fn render(&self, hangul: &str, hanja: &str) -> String {
         match self {
             HanjaOutputFormat::Hanja => hanja.to_string(),
@@ -232,6 +243,7 @@ pub const KOREAN_LAYOUT_BUILTINS: &[&str] = &[
 ///
 /// 예: `"Dubeolsik"`·`"2bul"`·`"2bulstd"` → `"ko_2bulstd"`. 이미 정식 이름이거나
 /// 매칭 대상이 없으면 입력을 그대로 반환(사용자 프로필 이름 허용).
+#[must_use]
 pub fn normalize_korean_layout_name(raw: &str) -> String {
     match raw {
         "Dubeolsik" | "2bul" | "2bulstd" => KOREAN_LAYOUT_DUBEOLSIK.to_string(),
@@ -246,6 +258,7 @@ pub fn normalize_korean_layout_name(raw: &str) -> String {
 }
 
 /// 세벌식 계열 자판인지 판정. `ko_3bul*` 또는 `3bul*` 접두 또는 명시 리스트 매칭.
+#[must_use]
 pub fn is_sebeolsik_layout(name: &str) -> bool {
     matches!(
         name,
@@ -266,6 +279,7 @@ pub fn is_sebeolsik_layout(name: &str) -> bool {
 ///
 /// 반환값이 `""`이면 "내장이 아님"(= 사용자 프로필). GUI는 프로필 metadata의
 /// `display_name`을 resolve 해야 한다.
+#[must_use]
 pub fn korean_layout_display_name(name: &str) -> &'static str {
     match normalize_korean_layout_name(name).as_str() {
         KOREAN_LAYOUT_DUBEOLSIK => "두벌식 표준",
@@ -303,6 +317,7 @@ pub const ENGLISH_LAYOUT_BUILTINS: &[&str] = &[
 ];
 
 /// 레거시 enum 이름을 소문자 내장 이름으로 승격한다. 알 수 없는 값은 pass-through.
+#[must_use]
 pub fn normalize_english_layout_name(raw: &str) -> String {
     match raw {
         "Qwerty" => ENGLISH_LAYOUT_QWERTY.to_string(),
@@ -316,6 +331,7 @@ pub fn normalize_english_layout_name(raw: &str) -> String {
 
 /// 내장 영어 자판의 keymap JSON 파일명. 내장이 아니면 입력을 그대로 반환
 /// (사용자 프로필 이름이 곧 파일명 stem인 경우를 위해).
+#[must_use]
 pub fn english_layout_keymap_name(name: &str) -> String {
     let normalized = normalize_english_layout_name(name);
     match normalized.as_str() {
@@ -329,7 +345,8 @@ pub fn english_layout_keymap_name(name: &str) -> String {
 }
 
 /// 내장 영어 자판의 표시 레이블. 사용자 프로필이면 빈 문자열 — GUI는
-/// 프로필 metadata의 display_name을 resolve 해야 한다.
+/// 프로필 metadata의 `display_name`을 resolve 해야 한다.
+#[must_use]
 pub fn english_layout_display_name(name: &str) -> &'static str {
     match normalize_english_layout_name(name).as_str() {
         ENGLISH_LAYOUT_QWERTY => "QWERTY",
@@ -343,6 +360,7 @@ pub fn english_layout_display_name(name: &str) -> &'static str {
 
 /// 내장 영어 자판의 상단 행(2nd row) 앞 9개 키 레이블 — 특수문자 팝업 헤더용.
 /// 내장이 아니면 빈 문자열.
+#[must_use]
 pub fn english_layout_top_row_labels(name: &str) -> &'static str {
     match normalize_english_layout_name(name).as_str() {
         ENGLISH_LAYOUT_QWERTY => "QWERTYUIO",
@@ -358,6 +376,7 @@ pub fn english_layout_top_row_labels(name: &str) -> &'static str {
 /// 물리 키 위치 (qwerty 의 ASDFGHJKL) 는 `KeyCode::A..L` 로 고정 매핑되며, 본 함수는
 /// 사용자에게 보일 레이블만 레이아웃에 따라 변환한다.
 /// 내장이 아니면 빈 문자열.
+#[must_use]
 pub fn english_layout_home_row_labels(name: &str) -> &'static str {
     match normalize_english_layout_name(name).as_str() {
         ENGLISH_LAYOUT_QWERTY => "ASDFGHJKL",
@@ -395,26 +414,28 @@ pub enum ContentPurpose {
 
 impl ContentPurpose {
     /// u32 값에서 변환합니다.
+    #[must_use]
     pub fn from_u32(value: u32) -> Self {
         match value {
-            0 => ContentPurpose::Normal,
             1 => ContentPurpose::Password,
             2 => ContentPurpose::Pin,
             3 => ContentPurpose::Email,
             4 => ContentPurpose::Number,
             5 => ContentPurpose::Url,
             6 => ContentPurpose::Terminal,
+            // 0(Normal)과 모르는 값
             _ => ContentPurpose::Normal,
         }
     }
 
     /// 한글 입력을 차단해야 하는 목적인지 확인합니다.
+    #[must_use]
     pub fn should_block_hangul(&self) -> bool {
         matches!(self, ContentPurpose::Password | ContentPurpose::Pin)
     }
 }
 
-/// AutoTypeFix 값 범위 상수
+/// `AutoTypeFix` 값 범위 상수
 pub const AUTO_TYPEFIX_KOR_THRESHOLD_MIN: u8 = 2;
 pub const AUTO_TYPEFIX_KOR_THRESHOLD_MAX: u8 = 6;
 pub const AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN: u8 = 3;
@@ -483,61 +504,37 @@ fn default_auto_typefix_toggle_reverse_keys() -> Vec<String> {
     Vec::new()
 }
 
-/// 자동 오타 교정 (AutoTypeFix) 설정
+/// 자동 오타 교정 (`AutoTypeFix`) 설정
 #[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(default)]
+#[serde(default, from = "AutoTypeFixCompat")]
 pub struct AutoTypeFixConfig {
     /// 활성화 여부
-    #[serde(default = "default_auto_typefix_enabled")]
     pub enabled: bool,
     /// 순방향 (영→한) 시간 윈도우 (ms) — 이 시간 내의 키스트로크만 검사 (500~5000)
-    #[serde(default = "default_auto_typefix_forward_time_window_ms")]
     pub forward_time_window_ms: u32,
     /// 역방향 (한→영) 시간 윈도우 (ms) — 이 시간 내의 키스트로크만 검사 (500~5000)
-    #[serde(default = "default_auto_typefix_reverse_time_window_ms")]
     pub reverse_time_window_ms: u32,
-    /// [DEPRECATED] 구(舊) 통합 시간 윈도우. 후처리 단계에서 forward/reverse 두 필드에
-    /// 주입되고 제거된다. 직렬화에서는 `skip_serializing_if`로 숨겨 신규 config 파일에는
-    /// 남지 않는다. 역호환 용도로만 유지.
-    #[serde(default, skip_serializing)]
-    pub time_window_ms: Option<u32>,
     /// 순방향 (영→한) 트리거: 한글 완성 음절 수 (2~6)
-    #[serde(default = "default_auto_typefix_kor_syllable_threshold")]
     pub kor_syllable_threshold: u8,
     /// 역방향 (한→영) 트리거: 영문 단어 최소 길이 (3~8)
-    #[serde(default = "default_auto_typefix_eng_word_min_length")]
     pub eng_word_min_length: u8,
     /// 순방향 (영→한 교정) 활성화
-    #[serde(default = "default_auto_typefix_forward")]
     pub forward: bool,
     /// 역방향 (한→영 교정) 활성화
-    #[serde(default = "default_auto_typefix_reverse")]
     pub reverse: bool,
-    /// 순방향 트리거 시 영단어 매칭(사전 hit)이면 억제 (기본 true, 기존 동작 유지)
-    #[serde(default = "default_auto_typefix_skip_on_english_word")]
-    pub skip_on_english_word: bool,
-    /// 역방향 트리거 시 버퍼의 한글이 모두 완성 음절이면 억제 (기본 true, 기존 동작 유지)
-    #[serde(default = "default_auto_typefix_skip_on_complete_syllable")]
-    pub skip_on_complete_syllable: bool,
-    /// 재트리거 기반 학습형 억제. 동일 입력이 관찰 창 내에 재차 트리거되면
-    /// 오탐 후보로 간주해 해당 순간에도 교정을 억제하고 blacklist에 기록한다. (기본 true)
-    #[serde(default = "default_auto_typefix_rollback_detection")]
-    pub rollback_detection: bool,
+    /// 교정을 억제하는 조건들
+    pub suppress: AtfSuppress,
     /// 임시 억제 단어 만료 기간 (시간) — 이 기간 내 수동 확정 안 되면 inactive로 전환 (1~12, 기본 4)
-    #[serde(default = "default_auto_typefix_tentative_expiry_hours")]
     pub tentative_expiry_hours: u16,
     /// 재트리거 관찰 창 (초) — 첫 교정 후 이 시간 내에 동일 입력이 재트리거되면 오탐으로 판정 (5~15, 기본 10)
-    #[serde(default = "default_auto_typefix_observation_timeout_secs")]
     pub observation_timeout_secs: u8,
-    /// 역방향 사용자 사전(`~/.config/unim/typefix-userdict.json`) 사용 여부.
-    /// 활성 시 사전 등록 단어는 `eng_word_min_length` 및 내장 영어 사전 검사를 우회하여 즉시 교정.
-    #[serde(default = "default_auto_typefix_user_dict_enabled")]
-    pub user_dict_enabled: bool,
-    /// AutoTypeFix 전체(`enabled`) 토글 단축키 목록 (기본 `["Shift+F8"]`).
+    /// 역방향 사용자 사전 설정
+    pub user_dict: AtfUserDict,
+    /// `AutoTypeFix` 전체(`enabled`) 토글 단축키 목록 (기본 `["Shift+F8"]`).
     ///
     /// 표기 문법은 `[수정자+]* <KeyName>` — 수정자 토큰은 `Ctrl`/`Control`, `Alt`,
     /// `Super`/`Win`/`Meta`, `Shift` 이며 대소문자·순서 무관이다(예: `Shift+F8`,
-    /// `F10`, `Ctrl+Shift+F7`). `<KeyName>` 은 기존 KeyCode 이름(대소문자 구분).
+    /// `F10`, `Ctrl+Shift+F7`). `<KeyName>` 은 기존 `KeyCode` 이름(대소문자 구분).
     /// 구분자는 `+` 가 정식이며, `+` 가 전혀 없는 표기는 `-` 도 허용한다
     /// (`Ctrl-Left` = `Ctrl+Left`).
     ///
@@ -548,16 +545,152 @@ pub struct AutoTypeFixConfig {
     ///
     /// 파싱 규칙·환경별 상세(Windows TSF/IMM32 는 test 단계 정확-일치 소비로 조합
     /// 지원, GTK3/4 idle F 키 우회)는 `InputEngine::parse_atf_hotkey` rustdoc 참조.
-    #[serde(default = "default_auto_typefix_toggle_enabled_keys")]
     pub toggle_enabled_keys: Vec<String>,
     /// 순방향(영→한) 교정 토글 단축키 목록 (옵트인 — 기본 빈 목록).
     /// 문법·매칭 규칙은 [`Self::toggle_enabled_keys`] 와 동일.
-    #[serde(default = "default_auto_typefix_toggle_forward_keys")]
     pub toggle_forward_keys: Vec<String>,
     /// 역방향(한→영) 교정 토글 단축키 목록 (옵트인 — 기본 빈 목록).
     /// 문법·매칭 규칙은 [`Self::toggle_enabled_keys`] 와 동일.
-    #[serde(default = "default_auto_typefix_toggle_reverse_keys")]
     pub toggle_reverse_keys: Vec<String>,
+}
+
+/// [`AutoTypeFixConfig`] 를 읽을 때 거치는 형. 옛 버전이 쓴 키를 여기서 받아 새 필드로 옮긴다.
+///
+/// 읽는 단계에서 옮겨야 한다: `config.yaml` → `config.json` 옮김([`crate::legacy_yaml`])은 읽은 값을 곧바로
+/// 다시 쓰므로, 읽은 뒤의 후처리에 맡기면 옛 키 값이 저장에서 빠져 기본값으로 바뀐다.
+#[derive(Deserialize)]
+#[serde(default)]
+struct AutoTypeFixCompat {
+    enabled: bool,
+    forward_time_window_ms: u32,
+    reverse_time_window_ms: u32,
+    kor_syllable_threshold: u8,
+    eng_word_min_length: u8,
+    forward: bool,
+    reverse: bool,
+    suppress: AtfSuppress,
+    tentative_expiry_hours: u16,
+    observation_timeout_secs: u8,
+    user_dict: AtfUserDict,
+    toggle_enabled_keys: Vec<String>,
+    toggle_forward_keys: Vec<String>,
+    toggle_reverse_keys: Vec<String>,
+    /// 옛 통합 시간 창 → `forward_time_window_ms`·`reverse_time_window_ms`
+    time_window_ms: Option<u32>,
+    /// 옛 평면 키 → `suppress.english_word`
+    skip_on_english_word: Option<bool>,
+    /// 옛 평면 키 → `suppress.complete_syllable`
+    skip_on_complete_syllable: Option<bool>,
+    /// 옛 평면 키 → `suppress.rollback`
+    rollback_detection: Option<bool>,
+    /// 옛 평면 키 → `user_dict.enabled`
+    user_dict_enabled: Option<bool>,
+}
+
+impl Default for AutoTypeFixCompat {
+    fn default() -> Self {
+        let d = AutoTypeFixConfig::default();
+        Self {
+            enabled: d.enabled,
+            forward_time_window_ms: d.forward_time_window_ms,
+            reverse_time_window_ms: d.reverse_time_window_ms,
+            kor_syllable_threshold: d.kor_syllable_threshold,
+            eng_word_min_length: d.eng_word_min_length,
+            forward: d.forward,
+            reverse: d.reverse,
+            suppress: d.suppress,
+            tentative_expiry_hours: d.tentative_expiry_hours,
+            observation_timeout_secs: d.observation_timeout_secs,
+            user_dict: d.user_dict,
+            toggle_enabled_keys: d.toggle_enabled_keys,
+            toggle_forward_keys: d.toggle_forward_keys,
+            toggle_reverse_keys: d.toggle_reverse_keys,
+            time_window_ms: None,
+            skip_on_english_word: None,
+            skip_on_complete_syllable: None,
+            rollback_detection: None,
+            user_dict_enabled: None,
+        }
+    }
+}
+
+impl From<AutoTypeFixCompat> for AutoTypeFixConfig {
+    /// 옛 평면 bool 키는 있으면 그 값이 이긴다(옛 버전이 쓴 파일에만 있다). 옛 통합 시간 창은
+    /// 새 두 필드 가운데 기본값인 쪽에만 넣는다.
+    fn from(c: AutoTypeFixCompat) -> Self {
+        let window = |new: u32, default: u32| match c.time_window_ms {
+            Some(old) if new == default => old,
+            _ => new,
+        };
+        Self {
+            enabled: c.enabled,
+            forward_time_window_ms: window(
+                c.forward_time_window_ms,
+                default_auto_typefix_forward_time_window_ms(),
+            ),
+            reverse_time_window_ms: window(
+                c.reverse_time_window_ms,
+                default_auto_typefix_reverse_time_window_ms(),
+            ),
+            kor_syllable_threshold: c.kor_syllable_threshold,
+            eng_word_min_length: c.eng_word_min_length,
+            forward: c.forward,
+            reverse: c.reverse,
+            suppress: AtfSuppress {
+                english_word: c.skip_on_english_word.unwrap_or(c.suppress.english_word),
+                complete_syllable: c.skip_on_complete_syllable.unwrap_or(c.suppress.complete_syllable),
+                rollback: c.rollback_detection.unwrap_or(c.suppress.rollback),
+            },
+            tentative_expiry_hours: c.tentative_expiry_hours,
+            observation_timeout_secs: c.observation_timeout_secs,
+            user_dict: AtfUserDict { enabled: c.user_dict_enabled.unwrap_or(c.user_dict.enabled) },
+            toggle_enabled_keys: c.toggle_enabled_keys,
+            toggle_forward_keys: c.toggle_forward_keys,
+            toggle_reverse_keys: c.toggle_reverse_keys,
+        }
+    }
+}
+
+/// `AutoTypeFix` 가 교정을 억제하는 조건들 (`engine.auto_typefix.suppress`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AtfSuppress {
+    /// 순방향 트리거 시 영단어 매칭(사전 hit)이면 억제 (기본 true).
+    /// 옛 키: `skip_on_english_word`.
+    pub english_word: bool,
+    /// 역방향 트리거 시 버퍼의 한글이 모두 완성 음절이면 억제 (기본 true).
+    /// 옛 키: `skip_on_complete_syllable`.
+    pub complete_syllable: bool,
+    /// 재트리거 기반 학습형 억제. 동일 입력이 관찰 창 내에 재차 트리거되면
+    /// 오탐 후보로 간주해 해당 순간에도 교정을 억제하고 blacklist에 기록한다 (기본 true).
+    /// 옛 키: `rollback_detection`.
+    pub rollback: bool,
+}
+
+impl Default for AtfSuppress {
+    fn default() -> Self {
+        Self {
+            english_word: default_auto_typefix_skip_on_english_word(),
+            complete_syllable: default_auto_typefix_skip_on_complete_syllable(),
+            rollback: default_auto_typefix_rollback_detection(),
+        }
+    }
+}
+
+/// 역방향 사용자 사전 설정 (`engine.auto_typefix.user_dict`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AtfUserDict {
+    /// 역방향 사용자 사전(`~/.config/unim/typefix-userdict.json`) 사용 여부 (기본 true).
+    /// 활성 시 사전 등록 단어는 `eng_word_min_length` 및 내장 영어 사전 검사를 우회하여 즉시 교정.
+    /// 옛 키: `user_dict_enabled`.
+    pub enabled: bool,
+}
+
+impl Default for AtfUserDict {
+    fn default() -> Self {
+        Self { enabled: default_auto_typefix_user_dict_enabled() }
+    }
 }
 
 impl Default for AutoTypeFixConfig {
@@ -566,17 +699,14 @@ impl Default for AutoTypeFixConfig {
             enabled: default_auto_typefix_enabled(),
             forward_time_window_ms: default_auto_typefix_forward_time_window_ms(),
             reverse_time_window_ms: default_auto_typefix_reverse_time_window_ms(),
-            time_window_ms: None,
             kor_syllable_threshold: default_auto_typefix_kor_syllable_threshold(),
             eng_word_min_length: default_auto_typefix_eng_word_min_length(),
             forward: default_auto_typefix_forward(),
             reverse: default_auto_typefix_reverse(),
-            skip_on_english_word: default_auto_typefix_skip_on_english_word(),
-            skip_on_complete_syllable: default_auto_typefix_skip_on_complete_syllable(),
-            rollback_detection: default_auto_typefix_rollback_detection(),
+            suppress: AtfSuppress::default(),
             tentative_expiry_hours: default_auto_typefix_tentative_expiry_hours(),
             observation_timeout_secs: default_auto_typefix_observation_timeout_secs(),
-            user_dict_enabled: default_auto_typefix_user_dict_enabled(),
+            user_dict: AtfUserDict::default(),
             toggle_enabled_keys: default_auto_typefix_toggle_enabled_keys(),
             toggle_forward_keys: default_auto_typefix_toggle_forward_keys(),
             toggle_reverse_keys: default_auto_typefix_toggle_reverse_keys(),
@@ -597,18 +727,6 @@ impl AutoTypeFixConfig {
             AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN,
             AUTO_TYPEFIX_ENG_MIN_LENGTH_MAX,
         );
-        // 구(舊) 통합 필드가 남아있다면 신규 두 필드 중 기본값인 쪽에 주입.
-        // (역호환: 구 yaml은 forward/reverse를 직접 쓰지 않았으므로 둘 다 기본값이다.)
-        if let Some(legacy) = self.time_window_ms.take() {
-            let fwd_default = default_auto_typefix_forward_time_window_ms();
-            let rev_default = default_auto_typefix_reverse_time_window_ms();
-            if self.forward_time_window_ms == fwd_default {
-                self.forward_time_window_ms = legacy;
-            }
-            if self.reverse_time_window_ms == rev_default {
-                self.reverse_time_window_ms = legacy;
-            }
-        }
         self.forward_time_window_ms = self
             .forward_time_window_ms
             .clamp(AUTO_TYPEFIX_TIME_WINDOW_MIN, AUTO_TYPEFIX_TIME_WINDOW_MAX);
@@ -630,7 +748,7 @@ impl AutoTypeFixConfig {
 pub const NOTIFY_DURATION_MIN: u32 = 500;
 pub const NOTIFY_DURATION_MAX: u32 = 5000;
 
-/// `notify.events` 에 쓸 수 있는 이벤트 설정명 9종 (NOTIFY_SPEC §2.1 "설정명" 열).
+/// `notify.events` 에 쓸 수 있는 이벤트 설정명 9종 (`NOTIFY_SPEC` §2.1 "설정명" 열).
 ///
 /// 미지 원소는 게이트가 무시한다. `password_leave`·`mode_changed` 는 기본 목록에서 제외.
 pub const NOTIFY_EVENT_NAMES: [&str; 9] = [
@@ -667,7 +785,7 @@ fn default_notify_events() -> Vec<String> {
         "feature_result",
     ]
     .iter()
-    .map(|s| s.to_string())
+    .map(std::string::ToString::to_string)
     .collect()
 }
 
@@ -686,6 +804,7 @@ pub enum NotifyLanguage {
 
 impl NotifyLanguage {
     /// 설정 문자열(`auto|ko|en`)에서 변환합니다. 대소문자 무시, 미지 값은 `None`.
+    #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
             "auto" => Some(Self::Auto),
@@ -696,6 +815,7 @@ impl NotifyLanguage {
     }
 
     /// 설정 문자열 표기를 반환합니다.
+    #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Auto => "auto",
@@ -721,6 +841,7 @@ pub enum NotifyCorner {
 impl NotifyCorner {
     /// 설정 문자열(`auto|top_right|bottom_right|top_left|bottom_left`)에서 변환합니다.
     /// 대소문자 무시, `-` 도 `_` 로 받는다. 미지 값은 `None`.
+    #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().replace('-', "_").as_str() {
             "auto" => Some(Self::Auto),
@@ -733,6 +854,7 @@ impl NotifyCorner {
     }
 
     /// 설정 문자열 표기를 반환합니다.
+    #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Auto => "auto",
@@ -799,6 +921,7 @@ impl Default for SnippetConfig {
 
 impl SnippetConfig {
     /// 앱이 제외 목록에 있는가(대소문자 무시 정확 일치). 빈 app id 는 제외하지 않는다.
+    #[must_use]
     pub fn is_app_excluded(&self, app_id: &str) -> bool {
         !app_id.is_empty() && self.exclude_apps.iter().any(|a| a.eq_ignore_ascii_case(app_id))
     }
@@ -832,6 +955,7 @@ pub enum VoiceKeyInterrupt {
 
 impl VoiceKeyInterrupt {
     /// 설정 파일·CLI 표기 문자열
+    #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::Stop => "stop",
@@ -840,6 +964,7 @@ impl VoiceKeyInterrupt {
     }
 
     /// 표기 문자열 → 값 (대소문자 무시). 알 수 없으면 `None`.
+    #[must_use]
     pub fn parse(s: &str) -> Option<Self> {
         match s.trim().to_ascii_lowercase().as_str() {
             "stop" => Some(Self::Stop),
@@ -913,6 +1038,7 @@ pub struct VoiceConfig {
 
 impl VoiceConfig {
     /// 모델 키의 옵션(없으면 기본값).
+    #[must_use]
     pub fn options_for(&self, key: &str) -> VoiceModelOptions {
         self.model_options.get(key).cloned().unwrap_or_default()
     }
@@ -951,7 +1077,7 @@ impl Default for VoiceConfig {
     }
 }
 
-/// 상황 알림(토스트) 설정 — `engine.notify` (NOTIFY_SPEC §5)
+/// 상황 알림(토스트) 설정 — `engine.notify` (`NOTIFY_SPEC` §5)
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct NotifyConfig {
@@ -1000,6 +1126,7 @@ impl NotifyConfig {
     }
 
     /// 설정명(`atf_corrected` 등)이 켜져 있는지 확인합니다.
+    #[must_use]
     pub fn event_enabled(&self, setting_name: &str) -> bool {
         self.events.iter().any(|e| e == setting_name)
     }
@@ -1031,7 +1158,7 @@ fn default_auto_english_trigger_keys() -> Vec<String> {
 /// CLI 도구의 `/` prefix 같은 워크플로우를 편리하게 만든다.
 ///
 /// 트리거 키 표기 문법(접두사 기반):
-/// - `"key:<KeyCode>"`  — Functional 매칭. KeyCode 이름 직접 비교.
+/// - `"key:<KeyCode>"`  — Functional 매칭. `KeyCode` 이름 직접 비교.
 ///   예: `"key:Escape"`, `"key:Tab"`, `"key:F1"`, `"key:ShiftSemicolon"` (Shift 조합).
 /// - `"key:<mod>+…+<KeyCode>"` — Ctrl/Alt/Super 조합 트리거. modifier 토큰은
 ///   `ctrl`(=`control`) / `alt` / `super`(=`win`/`meta`) / `shift`, `'+'` 로 구분.
@@ -1039,7 +1166,7 @@ fn default_auto_english_trigger_keys() -> Vec<String> {
 ///   - modifier(ctrl/alt/super)는 **정확 일치** — 표기에 쓴 것만 필수, 나머지는
 ///     눌리지 않아야 발동. `"key:Ctrl+B"` 는 `Ctrl+Alt+B` 에는 발동하지 않는다.
 ///   - modifier 이름은 대소문자·순서 무관(`"key:shift+ctrl+B"` == `"key:Ctrl+Shift+B"`),
-///     base KeyCode 이름은 대소문자 구분(`"key:Ctrl+B"` OK, `"key:Ctrl+b"` 는 무시).
+///     base `KeyCode` 이름은 대소문자 구분(`"key:Ctrl+B"` OK, `"key:Ctrl+b"` 는 무시).
 ///   - 조합 트리거 발동 시 키는 **항상 앱으로 통과**한다(소비하지 않음) — tmux/wmux
 ///     prefix `Ctrl+B` 처럼 앱이 그 키를 그대로 받아야 하는 워크플로우용이다.
 ///   - **프런트엔드 제약(현재)**: 문자키 base(`"key:Ctrl+B"`·`"key:Super+Space"`
@@ -1085,7 +1212,7 @@ impl Default for AutoEnglishConfig {
 /// 매 앱마다 무의미하게 비교하게 만든다. 따라서 리눅스 기본값은 빈 목록으로 두고,
 /// 필요한 사용자만 config `word_mode_apps` 로 명시 추가한다(빈 목록이어도 Smart 는
 /// Syllable 과 동일 동작). wmux(xterm.js/Blink)는 양 플랫폼 모두 제외됨: 역방향 자동교정이
-/// 음절모드에서 synth 라우팅(sink_asymmetric, OnTestKeyDown 미발화 감지)으로 동작
+/// 음절모드에서 synth 라우팅(`sink_asymmetric`, `OnTestKeyDown` 미발화 감지)으로 동작
 /// 확인돼(device-QA PASS) 더는 단어 모드가 필요 없다.
 fn default_word_mode_apps() -> Vec<String> {
     #[cfg(target_os = "windows")]
@@ -1153,7 +1280,7 @@ pub struct KoreanConfig {
     /// 키맵 이름을 키로 매핑해 보존한다. 기본값은 빈 맵 (캐시 미사용 → 프로필 기본값).
     ///
     /// - **Key**: `effective_layout_name()` (정규화된 자판 이름, 예: `ko_2bulstd`).
-    /// - **Value**: 그 자판에서 사용자가 마지막으로 설정한 active rule_sets 이름 목록.
+    /// - **Value**: 그 자판에서 사용자가 마지막으로 설정한 active `rule_sets` 이름 목록.
     ///   빈 vec(`[]`)도 유효한 의도("모두 OFF") — `active_rule_sets: Some(vec![])` 의미와 동일.
     ///
     /// daemon은 본 캐시를 읽지 **않는다** — 활성 자판의 효과는 `active_rule_sets` 만 결정.
@@ -1178,7 +1305,7 @@ pub struct KoreanConfig {
     /// 유효 범위: 10-200ms (0=OFF, 1-9·201+ 은 거부). 권장 기본값 60ms.
     /// `supports_moachigi=false` 자판에서는 무시된다.
     /// `bidirectional_combine`과 독립적으로 동작 (Phase 5a~: 두 옵션 분리).
-    /// InputEngine 레벨 ChordBuffer로 구현됨 (idle flush + force_flush 패턴).
+    /// `InputEngine` 레벨 `ChordBuffer`로 구현됨 (idle flush + `force_flush` 패턴).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chord_window_ms: Option<u16>,
 
@@ -1203,7 +1330,7 @@ pub struct KoreanConfig {
     ///
     /// `Smart` 확정 단위 게이트가 이 목록에 정확히 일치하는 포그라운드 앱만 단어 모드로
     /// 켠다(그 외는 음절 단위). Windows TSF 는 프로세스 실행 파일명, Linux `unim-daemon`
-    /// 은 `desired_word_mode` 게이트가 app_id(대소문자 무시)로 비교하며 터미널·XIM 은 제외.
+    /// 은 `desired_word_mode` 게이트가 `app_id`(대소문자 무시)로 비교하며 터미널·XIM 은 제외.
     /// 기본값 `["winword.exe"]`. wmux 는 역방향 음절모드 synth 라우팅 동작 확인 후 제외됨.
     /// 앱 호환을 코드 릴리스와 분리(config.json/CLI 로 편집, `maybe_reload_config` 핫리로드).
     #[serde(default = "default_word_mode_apps")]
@@ -1240,6 +1367,7 @@ impl KoreanConfig {
     /// 실제 로드할 프로필 이름을 반환. 단순히 `layout`의 clone이며 정식 이름으로
     /// 정규화(`normalize_korean_layout_name`)를 거친다. 레지스트리의 별칭 처리도
     /// 있어 두 단계 모두 안전하다.
+    #[must_use]
     pub fn effective_layout_name(&self) -> String {
         normalize_korean_layout_name(&self.layout)
     }
@@ -1251,6 +1379,10 @@ impl KoreanConfig {
     /// - `Some(10..=200)` = OK (유효 범위)
     /// - `Some(1..=9)` = Err (너무 작음 — 입력 지연 유발)
     /// - `Some(201..)` = Err (너무 큼)
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 까닭을 적은 문자열을 돌려준다.
     pub fn validate_chord_window_ms(value: Option<u16>) -> Result<(), String> {
         match value {
             None | Some(0) => Ok(()),
@@ -1276,9 +1408,9 @@ impl KoreanConfig {
     /// - **새 자판**: `layout_rule_sets[new_layout]`이 존재하면 그 값으로
     ///   `active_rule_sets` 복원, 없으면 `None`(프로필 기본값).
     ///
-    /// 호출자가 새 프로필의 유효한 rule_set 이름 슬라이스를 알고 있으면
+    /// 호출자가 새 프로필의 유효한 `rule_set` 이름 슬라이스를 알고 있으면
     /// `valid_rule_set_names`에 넘기면 stale 이름을 자동 정리한다 (예: 사용자가
-    /// 캐시 후 프로필 JSON을 편집해 일부 rule_set을 제거한 경우). `None`이면 필터링
+    /// 캐시 후 프로필 JSON을 편집해 일부 `rule_set`을 제거한 경우). `None`이면 필터링
     /// 생략 — 다음 GUI/CLI 조작 때 정리된다.
     ///
     /// 같은 자판으로의 "전환"은 의미가 없으므로 무시한다 (캐시 변동 없음).
@@ -1295,7 +1427,7 @@ impl KoreanConfig {
         }
 
         // 2. 자판 변경.
-        self.layout = new_norm.clone();
+        self.layout.clone_from(&new_norm);
 
         // 3. 새 자판의 캐시 복원 (없으면 None → 프로필 기본값 사용).
         self.active_rule_sets = self.layout_rule_sets.get(&new_norm).cloned();
@@ -1343,7 +1475,7 @@ struct KoreanConfigCompat {
     /// 있으면 `Some(...)` (빈 list `[]` 포함, 이는 "모두 OFF" 의도).
     #[serde(default)]
     active_rule_sets: Option<Vec<String>>,
-    /// 키맵별 active_rule_sets 캐시 (GTK GUI 사용자 편의용).
+    /// 키맵별 `active_rule_sets` 캐시 (GTK GUI 사용자 편의용).
     #[serde(default)]
     layout_rule_sets: BTreeMap<String, Vec<String>>,
     /// 레거시 override 필드 — Some이면 `layout`을 덮어씀. 본 통합 이후 제거됨.
@@ -1366,7 +1498,7 @@ struct KoreanConfigCompat {
     /// 단어 모드 앱 목록 (정확일치). 미지정 → 기본값(winword.exe).
     #[serde(default = "default_word_mode_apps")]
     word_mode_apps: Vec<String>,
-    /// 끌어오기 사용자 선호. 미지정 → 기본값(stretch_cancel=true).
+    /// 끌어오기 사용자 선호. 미지정 → 기본값(`stretch_cancel`=true).
     #[serde(default)]
     vowel_pull: VowelPullConfig,
     /// 홀로 쌍자음 풀어쓰기. 미지정 → `layout`. `Option` 인 것은 "키 없음"과 `layout` 명시를
@@ -1503,7 +1635,7 @@ impl From<EnglishConfigCompat> for EnglishConfig {
 /// 예: 터미널은 항상 영문, 한글 에디터는 항상 한글
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AppRule {
-    /// 앱 패턴 (window_id 또는 client_name에 대한 부분 문자열 매칭)
+    /// 앱 패턴 (`window_id` 또는 `client_name`에 대한 부분 문자열 매칭)
     pub app_pattern: String,
     /// 해당 앱의 기본 입력 카테고리
     pub default_category: InputCategory,
@@ -1521,17 +1653,17 @@ pub struct EngineConfig {
     pub korean: KoreanConfig,
     /// 영어 설정
     pub english: EnglishConfig,
-    /// 한/영 전환 키 목록 (KeyCode 이름)
+    /// 한/영 전환 키 목록 (`KeyCode` 이름)
     pub toggle_keys: Vec<String>,
-    /// 한자/특수문자 키 목록 (KeyCode 이름)
+    /// 한자/특수문자 키 목록 (`KeyCode` 이름)
     pub hanja_keys: Vec<String>,
     /// 앱별 기본 모드 규칙
     pub app_rules: Vec<AppRule>,
-    /// 자동 오타 교정 (AutoTypeFix) 설정
+    /// 자동 오타 교정 (`AutoTypeFix`) 설정
     pub auto_typefix: AutoTypeFixConfig,
     /// 특정 키 입력 시 자동으로 영문 모드로 전환하는 설정
     pub auto_english: AutoEnglishConfig,
-    /// 상황 알림(토스트) 설정 (NOTIFY_SPEC)
+    /// 상황 알림(토스트) 설정 (`NOTIFY_SPEC`)
     pub notify: NotifyConfig,
     /// 음성 입력 설정 (단축키)
     pub voice: VoiceConfig,
@@ -1542,10 +1674,10 @@ pub struct EngineConfig {
     ///
     /// 시각장애 사용자가 화면 없이도 토글 후 현재 모드(한글/영문)를 소리 높낮이와
     /// 횟수로 확인할 수 있게 한다. 한글 모드는 높은 음(880Hz) 2번, 영문 모드는 낮은 음
-    /// (440Hz) 1번이다. AutoTypeFix 토글도 같은 규칙(켜짐 2번·꺼짐 1번)이다. Windows·Linux 모두 지원 — Windows 는 TSF lang_bar, Linux 는
+    /// (440Hz) 1번이다. `AutoTypeFix` 토글도 같은 규칙(켜짐 2번·꺼짐 1번)이다. Windows·Linux 모두 지원 — Windows 는 TSF `lang_bar`, Linux 는
     /// unim-daemon 이 paplay/pw-cat/aplay 로 합성 WAV 를 재생한다. 기본 false 로 현행
     /// 무음 동작을 바이트동일 보존한다.
-    /// (능동 스크린리더 통지 NotifyWinEvent 는 본 옵션과 무관하게 항상 발생.)
+    /// (능동 스크린리더 통지 `NotifyWinEvent` 는 본 옵션과 무관하게 항상 발생.)
     #[serde(default)]
     pub toggle_announce_beep: bool,
 
@@ -1598,6 +1730,7 @@ pub struct Config {
 
 impl Config {
     /// 새로운 기본 설정을 생성합니다.
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -1607,6 +1740,7 @@ impl Config {
     /// - Linux: `~/.config/unim/config.json`
     /// - macOS: `~/Library/Application Support/unim/config.json`
     /// - Windows: `%APPDATA%\unim\config.json`
+    #[must_use]
     pub fn default_config_path() -> Option<PathBuf> {
         crate::paths::config_dir().map(|p| p.join("unim").join("config.json"))
     }
@@ -1620,6 +1754,7 @@ impl Config {
     /// 손상 복구가 일어났는지 여부까지 알아야 하는 호출자(마이그레이션 등)는
     /// [`Self::load_from_default_path_with_status`]를 대신 쓸 것 — 이 함수의
     /// 시그니처는 기존 호출자를 위해 그대로 유지한다.
+    #[must_use]
     pub fn load_from_default_path() -> Self {
         Self::load_from_default_path_with_status().0
     }
@@ -1632,6 +1767,7 @@ impl Config {
     /// 기본값으로 초기화됐다는 사실 자체가 영구히 사라진다. 기존 함수의 시그니처를
     /// 바꾸지 않기 위해(다른 배치가 동시에 수정하는 호출부 파손 방지) 새 함수를
     /// 추가하는 방식으로 노출한다.
+    #[must_use]
     pub fn load_from_default_path_with_status() -> (Self, ConfigLoadStatus) {
         let Some(path) = Self::default_config_path() else {
             eprintln!("[UNIM] 설정 디렉터리 경로를 찾을 수 없습니다.");
@@ -1643,7 +1779,7 @@ impl Config {
             Err(e) => {
                 let status = Self::classify_load_error(&e);
                 // 오류 원인에 따라 복구 시도
-                let config = Self::handle_load_error(&path, e);
+                let config = Self::handle_load_error(&path, &e);
                 (config, status)
             }
         }
@@ -1672,16 +1808,16 @@ impl Config {
     }
 
     /// 설정 로드 오류를 처리하고 복구를 시도합니다.
-    fn handle_load_error(path: &PathBuf, error: ConfigError) -> Self {
+    fn handle_load_error(path: &Path, error: &ConfigError) -> Self {
         let mut default_config = Self::default();
 
-        match &error {
+        match error {
             ConfigError::IoError(msg) => {
                 if msg.contains("No such file") || msg.contains("찾을 수 없") {
                     // 파일이 없음 - 새로 생성
                     eprintln!(
-                        "[UNIM] 설정 파일이 없습니다. 기본 설정을 생성합니다: {:?}",
-                        path
+                        "[UNIM] 설정 파일이 없습니다. 기본 설정을 생성합니다: {}",
+                        path.display(),
                     );
                 } else if Self::is_permission_error(msg) {
                     // 퍼미션 문제 (Linux "Permission denied" / Windows "Access is denied" /
@@ -1691,8 +1827,7 @@ impl Config {
                     return default_config;
                 } else {
                     eprintln!(
-                        "[UNIM] 설정 파일 읽기 오류: {}. 기본 설정을 사용합니다.",
-                        msg
+                        "[UNIM] 설정 파일 읽기 오류: {msg}. 기본 설정을 사용합니다."
                     );
                 }
             }
@@ -1701,23 +1836,21 @@ impl Config {
                 // 자판·토글키·앱별 규칙 등 사용자 커스터마이징이 영구 소실되지
                 // 않게 한다(GAP-config-durability-and-write-races-01).
                 eprintln!(
-                    "[UNIM] 설정 파일 형식 오류: {}. 기본 설정으로 복구합니다.",
-                    msg
+                    "[UNIM] 설정 파일 형식 오류: {msg}. 기본 설정으로 복구합니다."
                 );
                 Self::backup_corrupt_config(path);
             }
-            _ => {
+            ConfigError::SerializeError(_) => {
                 eprintln!(
-                    "[UNIM] 설정 로드 오류: {:?}. 기본 설정을 사용합니다.",
-                    error
+                    "[UNIM] 설정 로드 오류: {error:?}. 기본 설정을 사용합니다."
                 );
             }
         }
 
         // 기본 설정 저장 시도
         match default_config.save_to_path(path) {
-            Ok(_) => {
-                eprintln!("[UNIM] 기본 설정 파일을 생성했습니다: {:?}", path);
+            Ok(()) => {
+                eprintln!("[UNIM] 기본 설정 파일을 생성했습니다: {}", path.display());
                 // 저장 후 mtime 갱신
                 default_config.last_modified = Self::get_config_mtime(path);
             }
@@ -1726,7 +1859,7 @@ impl Config {
                     if Self::is_permission_error(msg) {
                         Self::log_permission_error(path);
                     } else {
-                        eprintln!("[UNIM] 설정 파일 저장 실패: {}", msg);
+                        eprintln!("[UNIM] 설정 파일 저장 실패: {msg}");
                     }
                 }
             }
@@ -1750,13 +1883,13 @@ impl Config {
     }
 
     /// 퍼미션 오류 시 해결 방법을 로그로 안내합니다.
-    fn log_permission_error(path: &PathBuf) {
-        eprintln!("[UNIM] ⚠️ 설정 파일 접근 권한 오류: {:?}", path);
+    fn log_permission_error(path: &Path) {
+        eprintln!("[UNIM] ⚠️ 설정 파일 접근 권한 오류: {}", path.display());
         eprintln!("[UNIM] 다음 명령어로 해결할 수 있습니다:");
         if let Some(parent) = path.parent() {
-            eprintln!("[UNIM]   mkdir -p {:?} && chmod 755 {:?}", parent, parent);
+            eprintln!("[UNIM]   mkdir -p {} && chmod 755 {}", parent.display(), parent.display());
         }
-        eprintln!("[UNIM]   touch {:?} && chmod 644 {:?}", path, path);
+        eprintln!("[UNIM]   touch {} && chmod 644 {}", path.display(), path.display());
         eprintln!("[UNIM] 또는 관리자 권한으로 설정 도구를 실행하세요:");
         eprintln!("[UNIM]   unim-cli config");
     }
@@ -1775,24 +1908,23 @@ impl Config {
     /// 타임스탬프는 초가 아니라 나노초 단위 — 같은 초에 재기동(핸들러가 반복
     /// 실패하는 읽기전용 설정 디렉터리 등)해도 직전 백업을 덮어써 잃지 않는다.
     /// 백업 성공 시 `prune_corrupt_backups`로 오래된 백업을 정리해 무한 누적을 막는다.
-    fn backup_corrupt_config(path: &PathBuf) {
+    fn backup_corrupt_config(path: &Path) {
         let ts = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_nanos());
         // `<원래 이름>.corrupt-<시각>` — prune_corrupt_backups 가 같은 접두어로 찾는다.
         let backup_path = {
             let mut name = path.as_os_str().to_owned();
-            name.push(format!(".corrupt-{}", ts));
+            name.push(format!(".corrupt-{ts}"));
             PathBuf::from(name)
         };
         match fs::copy(path, &backup_path) {
             Ok(_) => {
-                eprintln!("[UNIM] 손상된 설정 파일을 백업했습니다: {:?}", backup_path);
+                eprintln!("[UNIM] 손상된 설정 파일을 백업했습니다: {}", backup_path.display());
                 Self::prune_corrupt_backups(path);
             }
             Err(e) => {
-                eprintln!("[UNIM] 손상된 설정 파일 백업 실패(계속 진행): {}", e);
+                eprintln!("[UNIM] 손상된 설정 파일 백업 실패(계속 진행): {e}");
             }
         }
     }
@@ -1813,7 +1945,7 @@ impl Config {
             return;
         };
         let mut backups: Vec<(PathBuf, SystemTime)> = entries
-            .filter_map(|e| e.ok())
+            .filter_map(std::result::Result::ok)
             .filter_map(|e| {
                 let name = e.file_name();
                 let name = name.to_str()?;
@@ -1834,8 +1966,8 @@ impl Config {
         for (old_path, _) in backups.into_iter().take(excess) {
             if let Err(e) = fs::remove_file(&old_path) {
                 eprintln!(
-                    "[UNIM] 오래된 손상 백업 정리 실패(계속 진행): {:?} ({})",
-                    old_path, e
+                    "[UNIM] 오래된 손상 백업 정리 실패(계속 진행): {} ({e})",
+                    old_path.display(),
                 );
             }
         }
@@ -1850,6 +1982,10 @@ impl Config {
     /// # Returns
     ///
     /// 로드된 설정 또는 오류
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 `ConfigError` 를 돌려준다.
     pub fn load_from_path(path: &PathBuf) -> Result<Self, ConfigError> {
         // 0.5.x 의 config.yaml 만 있으면 한 번 config.json 으로 옮긴다(옛 파일은 남는다).
         // JSON 을 쓰지 못하면 이번 실행은 옛 YAML 값으로 돈다.
@@ -1867,7 +2003,6 @@ impl Config {
         let content = fs::read_to_string(path).map_err(|e| ConfigError::IoError(e.to_string()))?;
         let mut config: Self =
             serde_json::from_str(&content).map_err(|e| ConfigError::ParseError(e.to_string()))?;
-        // 구(舊) time_window_ms 필드 역호환: forward/reverse에 주입 + 범위 clamp.
         config.engine.auto_typefix.clamp_ranges();
         config.engine.notify.clamp_ranges();
         config.last_modified = mtime;
@@ -1876,6 +2011,10 @@ impl Config {
     }
 
     /// 설정을 기본 경로에 저장합니다.
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 `ConfigError` 를 돌려준다.
     pub fn save_to_default_path(&self) -> Result<(), ConfigError> {
         let path = Self::default_config_path()
             .ok_or_else(|| ConfigError::IoError("설정 디렉터리를 찾을 수 없습니다.".to_string()))?;
@@ -1888,7 +2027,7 @@ impl Config {
     /// 파일을 쓴 뒤 `rename`으로 교체하는 원자적 저장을 사용한다
     /// (`typefix_userdict.rs`/`typefix_blacklist.rs`/`unim-keymap-common`의
     /// 사용자 키맵 저장과 동일한 공유 헬퍼). `fs::write`를 대상 경로에 직접
-    /// 쓰면 O_TRUNC로 먼저 파일을 비우므로, 저장 도중 전원 단절·OOM-kill
+    /// 쓰면 `O_TRUNC`로 먼저 파일을 비우므로, 저장 도중 전원 단절·OOM-kill
     /// 등이 발생하면 config.json이 빈 파일/잘린 YAML로 남아 다음 기동 시
     /// 전체 설정이 소실된다. tmp 파일명이 고정이면 두 프로세스(데몬 + 설정
     /// GUI 등)가 동시에 저장할 때 서로의 tmp/rename과 경합할 수 있어, tmp
@@ -1900,6 +2039,10 @@ impl Config {
     /// # Arguments
     ///
     /// * `path` - 저장할 경로
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 `ConfigError` 를 돌려준다.
     pub fn save_to_path(&self, path: &Path) -> Result<(), ConfigError> {
         let content =
             serde_json::to_string_pretty(self).map_err(|e| ConfigError::SerializeError(e.to_string()))?;
@@ -1930,6 +2073,7 @@ impl Config {
     /// # Returns
     ///
     /// 재로드가 필요하면 true
+    #[must_use]
     pub fn needs_reload(&self) -> bool {
         let Some(path) = Self::default_config_path() else {
             return false;
@@ -1996,7 +2140,7 @@ impl Config {
             }
             Err(e) => {
                 // 리로드 실패 시 현재 설정 유지
-                eprintln!("[UNIM] 설정 리로드 실패: {:?}. 현재 설정을 유지합니다.", e);
+                eprintln!("[UNIM] 설정 리로드 실패: {e:?}. 현재 설정을 유지합니다.");
                 false
             }
         }
@@ -2009,6 +2153,7 @@ impl Config {
     /// # Returns
     ///
     /// 설정 파일 경로 (성공 시)
+    #[must_use]
     pub fn ensure_config_file() -> Option<PathBuf> {
         let path = Self::default_config_path()?;
 
@@ -2017,7 +2162,7 @@ impl Config {
             // 기본 설정 저장
             let default_config = Self::default();
             if default_config.save_to_path(&path).is_ok() {
-                eprintln!("[UNIM] 설정 파일을 초기화했습니다: {:?}", path);
+                eprintln!("[UNIM] 설정 파일을 초기화했습니다: {}", path.display());
             }
         }
 
@@ -2025,7 +2170,7 @@ impl Config {
     }
 
     /// 파일의 수정 시간을 가져옵니다.
-    fn get_config_mtime(path: &PathBuf) -> Option<SystemTime> {
+    fn get_config_mtime(path: &Path) -> Option<SystemTime> {
         fs::metadata(path).ok()?.modified().ok()
     }
 }
@@ -2059,9 +2204,9 @@ pub enum ConfigError {
 impl std::fmt::Display for ConfigError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ConfigError::IoError(msg) => write!(f, "IO 오류: {}", msg),
-            ConfigError::ParseError(msg) => write!(f, "파싱 오류: {}", msg),
-            ConfigError::SerializeError(msg) => write!(f, "직렬화 오류: {}", msg),
+            ConfigError::IoError(msg) => write!(f, "IO 오류: {msg}"),
+            ConfigError::ParseError(msg) => write!(f, "파싱 오류: {msg}"),
+            ConfigError::SerializeError(msg) => write!(f, "직렬화 오류: {msg}"),
         }
     }
 }
@@ -2182,11 +2327,11 @@ mod tests {
     /// 레거시 YAML(필드 부재) → `None` (프로필 기본값 사용).
     #[test]
     fn korean_config_legacy_missing_field_is_none() {
-        let yaml = r#"
+        let yaml = r"
 layout: ko_2bulstd
 preedit_johab: false
 word_commit: false
-"#;
+";
         let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(kc.active_rule_sets, None);
     }
@@ -2202,7 +2347,7 @@ word_commit: false
         assert_eq!(KoreanConfig::default().commit_unit, CommitUnit::Smart);
     }
 
-    /// CommitUnit::Word 가 직렬화/역직렬화 라운드트립을 통과한다.
+    /// `CommitUnit::Word` 가 직렬화/역직렬화 라운드트립을 통과한다.
     #[test]
     fn commit_unit_serde_roundtrips_word() {
         let mut kc = KoreanConfig::default();
@@ -2222,18 +2367,18 @@ word_commit: false
         assert_eq!(back.commit_unit, CommitUnit::Smart);
     }
 
-    /// 레거시 `word_commit: true` + commit_unit 미지정 → Word 로 승격.
+    /// 레거시 `word_commit: true` + `commit_unit` 미지정 → Word 로 승격.
     #[test]
     fn commit_unit_bridges_legacy_word_commit_true() {
-        let yaml = r#"
+        let yaml = r"
 layout: ko_2bulstd
 word_commit: true
-"#;
+";
         let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(kc.commit_unit, CommitUnit::Word);
     }
 
-    /// 레거시 `word_commit: false`(또는 부재) + commit_unit 미지정 → 기본값(Smart).
+    /// 레거시 `word_commit: false`(또는 부재) + `commit_unit` 미지정 → 기본값(Smart).
     ///
     /// `word_commit` 는 출고된 사용자 가시 설정이 아니라 내부 전환기 브리지 필드라
     /// (CLI/GUI 어디에도 노출 안 됨) `false`/부재를 구분할 plain `bool` 이며, 둘 다
@@ -2241,22 +2386,22 @@ word_commit: true
     /// 이 매핑(Smart)은 그 출고 동작과 정합한다(회귀 아님).
     #[test]
     fn commit_unit_bridges_legacy_word_commit_false_uses_default() {
-        let yaml = r#"
+        let yaml = r"
 layout: ko_2bulstd
 word_commit: false
-"#;
+";
         let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(kc.commit_unit, CommitUnit::Smart);
     }
 
-    /// 명시 commit_unit 은 레거시 word_commit 브리지보다 우선한다 (구 config 보존).
+    /// 명시 `commit_unit` 은 레거시 `word_commit` 브리지보다 우선한다 (구 config 보존).
     #[test]
     fn commit_unit_explicit_overrides_legacy_word_commit() {
-        let yaml = r#"
+        let yaml = r"
 layout: ko_2bulstd
 word_commit: true
 commit_unit: Syllable
-"#;
+";
         let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(
             kc.commit_unit,
@@ -2265,7 +2410,7 @@ commit_unit: Syllable
         );
     }
 
-    /// 미지정(필드 부재) + word_commit 부재 → 기본값(Smart).
+    /// 미지정(필드 부재) + `word_commit` 부재 → 기본값(Smart).
     #[test]
     fn commit_unit_legacy_missing_field_uses_default_smart() {
         let yaml = "layout: ko_2bulstd\n";
@@ -2273,12 +2418,12 @@ commit_unit: Syllable
         assert_eq!(kc.commit_unit, CommitUnit::Smart);
     }
 
-    /// all()/display_name() 미러 정합성.
+    /// `all()/display_name()` 미러 정합성.
     #[test]
     fn commit_unit_all_and_display_name() {
         assert_eq!(CommitUnit::all().len(), 3);
         for u in CommitUnit::all() {
-            assert!(!u.display_name().is_empty());
+            assert_ne!(u.display_name(), "");
         }
     }
 
@@ -2289,12 +2434,12 @@ commit_unit: Syllable
     /// 필드 없는 구 config.json → 기본값 `Hanja`(종전 동작, 무회귀).
     #[test]
     fn hanja_output_format_legacy_missing_field_uses_default_hanja() {
-        let yaml = r#"
+        let yaml = r"
 engine:
   default_category: English
   korean:
     layout: ko_2bulstd
-"#;
+";
         let config: Config = serde_norway::from_str(yaml).unwrap();
         assert_eq!(
             config.engine.korean.hanja_output_format,
@@ -2306,11 +2451,11 @@ engine:
     /// 거쳐 살아남는다(`KoreanConfig` 는 `#[serde(from = "KoreanConfigCompat")]`).
     #[test]
     fn hanja_output_format_parses_via_compat_bridge() {
-        let yaml = r#"
+        let yaml = r"
 engine:
   korean:
     hanja_output_format: HanjaHangul
-"#;
+";
         let config: Config = serde_norway::from_str(yaml).unwrap();
         assert_eq!(
             config.engine.korean.hanja_output_format,
@@ -2358,10 +2503,10 @@ engine:
     /// 기존 config.json 무회귀.
     #[test]
     fn word_mode_apps_legacy_missing_field_uses_default() {
-        let yaml = r#"
+        let yaml = r"
 layout: ko_2bulstd
 word_commit: false
-"#;
+";
         let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         #[cfg(target_os = "windows")]
         assert_eq!(
@@ -2381,11 +2526,11 @@ word_commit: false
     /// 리눅스에서 빈 목록으로 치환되고, Windows 에서는 실제 대상이므로 보존된다.
     #[test]
     fn word_mode_apps_winword_singleton_migrates_on_linux() {
-        let yaml = r#"
+        let yaml = r"
 layout: ko_2bulstd
 word_mode_apps:
   - winword.exe
-"#;
+";
         let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         #[cfg(target_os = "windows")]
         assert_eq!(kc.word_mode_apps, vec!["winword.exe".to_string()]);
@@ -2401,24 +2546,24 @@ word_mode_apps:
     /// (= Smart 게이트가 어떤 앱도 단어 모드로 켜지 않음, 유효한 의도).
     #[test]
     fn word_mode_apps_explicit_empty_list_preserved() {
-        let yaml = r#"
+        let yaml = r"
 layout: ko_2bulstd
 word_mode_apps: []
-"#;
+";
         let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(kc.word_mode_apps, Vec::<String>::new());
     }
 
-    /// 사용자 지정 목록이 KoreanConfigCompat 브리지를 통해 그대로 흡수된다.
+    /// 사용자 지정 목록이 `KoreanConfigCompat` 브리지를 통해 그대로 흡수된다.
     #[test]
     fn word_mode_apps_explicit_list_overrides_default() {
-        let yaml = r#"
+        let yaml = r"
 layout: ko_2bulstd
 word_mode_apps:
   - winword.exe
   - wmux.exe
   - kakaotalk.exe
-"#;
+";
         let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(
             kc.word_mode_apps,
@@ -2454,13 +2599,13 @@ word_mode_apps:
     /// 레거시 YAML(필드 부재) → false (기존 config.json 무회귀).
     #[test]
     fn toggle_announce_beep_legacy_missing_field_is_false() {
-        let yaml = r#"
+        let yaml = r"
 engine:
   default_category: English
   toggle_keys:
     - Korean
     - RightAlt
-"#;
+";
         let config: Config = serde_norway::from_str(yaml).unwrap();
         assert!(
             !config.engine.toggle_announce_beep,
@@ -2492,13 +2637,13 @@ engine:
     /// 레거시 YAML(필드 부재) → false (기존 config.json 무회귀).
     #[test]
     fn ignore_key_repeat_legacy_missing_field_is_false() {
-        let yaml = r#"
+        let yaml = r"
 engine:
   default_category: English
   toggle_keys:
     - Korean
     - RightAlt
-"#;
+";
         let config: Config = serde_norway::from_str(yaml).unwrap();
         assert!(
             !config.engine.ignore_key_repeat,
@@ -2518,8 +2663,8 @@ engine:
     fn atf_toggle_keys_default_is_shift_f8() {
         let atf = AutoTypeFixConfig::default();
         assert_eq!(atf.toggle_enabled_keys, vec!["Shift+F8"]);
-        assert!(atf.toggle_forward_keys.is_empty());
-        assert!(atf.toggle_reverse_keys.is_empty());
+        assert_eq!(atf.toggle_forward_keys, [] as [std::string::String; 0]);
+        assert_eq!(atf.toggle_reverse_keys, [] as [std::string::String; 0]);
         // Config → EngineConfig 경유 기본값도 동일.
         assert_eq!(
             Config::default().engine.auto_typefix.toggle_enabled_keys,
@@ -2547,30 +2692,30 @@ engine:
     /// (기본값 제공이 의도 — 필드가 명시돼 있으면 그 값이 그대로 존중된다).
     #[test]
     fn atf_toggle_keys_legacy_missing_field_uses_default() {
-        let yaml = r#"
+        let yaml = r"
 engine:
   auto_typefix:
     enabled: true
     forward: true
-"#;
+";
         let config: Config = serde_norway::from_str(yaml).unwrap();
         assert_eq!(
             config.engine.auto_typefix.toggle_enabled_keys,
             vec!["Shift+F8"],
             "필드 부재 시 기본값(Shift+F8)으로 채워져야 함"
         );
-        assert!(config.engine.auto_typefix.toggle_forward_keys.is_empty());
-        assert!(config.engine.auto_typefix.toggle_reverse_keys.is_empty());
+        assert_eq!(config.engine.auto_typefix.toggle_forward_keys, [] as [std::string::String; 0]);
+        assert_eq!(config.engine.auto_typefix.toggle_reverse_keys, [] as [std::string::String; 0]);
     }
 
     /// 명시적 빈 목록은 존중된다 — 핫키를 완전히 끄는 opt-out 경로.
     #[test]
     fn atf_toggle_keys_explicit_empty_is_respected() {
-        let yaml = r#"
+        let yaml = r"
 engine:
   auto_typefix:
     toggle_enabled_keys: []
-"#;
+";
         let config: Config = serde_norway::from_str(yaml).unwrap();
         assert!(
             config.engine.auto_typefix.toggle_enabled_keys.is_empty(),
@@ -2589,7 +2734,7 @@ engine:
         assert_eq!(VoiceConfig::default().toggle_keys, vec![want]);
         assert_eq!(Config::default().engine.voice.toggle_keys, vec![want]);
         let hk = crate::input_engine::InputEngine::parse_atf_hotkey(want).expect("기본 표기는 파싱돼야 함");
-        assert!(hk.ctrl && hk.shift && !hk.alt && !hk.super_key);
+        assert!(hk.mods.control && hk.mods.shift && !hk.mods.alt && !hk.mods.super_key);
         assert_eq!(hk.code, crate::keycode::KeyCode::Insert);
     }
 
@@ -2606,11 +2751,11 @@ engine:
     /// 레거시 YAML(`voice` 섹션 부재, 또는 섹션만 있고 필드 부재)도 기본값으로 로드된다.
     #[test]
     fn voice_toggle_keys_legacy_missing_field_uses_default() {
-        let yaml = r#"
+        let yaml = r"
 engine:
   auto_typefix:
     enabled: true
-"#;
+";
         let want = "Ctrl+Shift+Insert";
         let config: Config = serde_norway::from_str(yaml).unwrap();
         assert_eq!(config.engine.voice.toggle_keys, vec![want]);
@@ -2625,7 +2770,7 @@ engine:
     fn voice_toggle_keys_explicit_empty_is_respected() {
         let yaml = "engine:\n  voice:\n    toggle_keys: []\n";
         let config: Config = serde_norway::from_str(yaml).unwrap();
-        assert!(config.engine.voice.toggle_keys.is_empty());
+        assert_eq!(config.engine.voice.toggle_keys, [] as [std::string::String; 0]);
     }
 
     /// 연산 장치: 기본 Auto, 레거시(필드 없음)→Auto, 라운드트립, 알 수 없는 값은 Auto.
@@ -2808,10 +2953,10 @@ engine:
         let d = VoiceConfig::default();
         assert!(d.bar_visible);
         assert!(d.beep);
-        assert!(d.microphone.is_empty());
+        assert_eq!(d.microphone, "");
         let c: Config = serde_norway::from_str("engine:\n  voice: {}\n").unwrap();
         assert!(c.engine.voice.bar_visible && c.engine.voice.beep);
-        assert!(c.engine.voice.microphone.is_empty());
+        assert_eq!(c.engine.voice.microphone, "");
         let c: Config =
             serde_norway::from_str("engine:\n  voice:\n    backend: gpu\n").unwrap();
         assert!(c.engine.voice.bar_visible && c.engine.voice.beep);
@@ -2984,12 +3129,12 @@ engine:
     /// "모두 OFF" 의도로 해석된다.
     #[test]
     fn korean_config_explicit_empty_list_is_some_empty() {
-        let yaml = r#"
+        let yaml = r"
 layout: ko_2bulstd
 preedit_johab: false
 word_commit: false
 active_rule_sets: []
-"#;
+";
         let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(kc.active_rule_sets, Some(Vec::<String>::new()));
     }
@@ -2997,11 +3142,11 @@ active_rule_sets: []
     #[test]
     fn korean_config_legacy_yaml_enum_variant_normalized() {
         // Phase 4 이전 포맷 (`layout: Dubeolsik`)도 로드 가능 — 자동 정식 이름 승격.
-        let yaml = r#"
+        let yaml = r"
 layout: Dubeolsik
 preedit_johab: false
 word_commit: false
-"#;
+";
         let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(kc.layout, "ko_2bulstd");
         assert_eq!(kc.active_rule_sets, None);
@@ -3011,12 +3156,12 @@ word_commit: false
     #[test]
     fn korean_config_legacy_custom_layout_overrides_layout() {
         // Phase 4b 포맷 (`layout: Dubeolsik, custom_layout: "my_x"`) 흡수.
-        let yaml = r#"
+        let yaml = r"
 layout: Dubeolsik
 custom_layout: my_custom
 preedit_johab: false
 word_commit: false
-"#;
+";
         let kc: KoreanConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(
             kc.layout, "my_custom",
@@ -3102,12 +3247,12 @@ word_commit: false
         assert!(matches!(error, ConfigError::ParseError(_)));
 
         // 손상 복구 경로를 그대로 태운다 (load_from_default_path와 동일 로직).
-        let _recovered = Config::handle_load_error(&path, error);
+        let _recovered = Config::handle_load_error(&path, &error);
 
         // 원본은 기본값으로 덮어써졌어야 하고, 손상 시점 원본은 백업으로 남아야 한다.
         let backup_exists = fs::read_dir(&dir)
             .unwrap()
-            .filter_map(|e| e.ok())
+            .filter_map(std::result::Result::ok)
             .any(|e| {
                 e.file_name()
                     .to_string_lossy()
@@ -3117,7 +3262,7 @@ word_commit: false
 
         let backed_up_content = fs::read_dir(&dir)
             .unwrap()
-            .filter_map(|e| e.ok())
+            .filter_map(std::result::Result::ok)
             .find(|e| {
                 e.file_name()
                     .to_string_lossy()
@@ -3143,7 +3288,7 @@ word_commit: false
         // MAX_CORRUPT_BACKUPS(3)보다 많은 5개를 mtime 순서를 명확히 두고 생성.
         let mut backup_paths = Vec::new();
         for i in 0..5u64 {
-            let backup = path.with_extension(format!("json.corrupt-{}", i));
+            let backup = path.with_extension(format!("json.corrupt-{i}"));
             fs::write(&backup, format!("backup-{i}")).unwrap();
             let mtime = SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_000 + i);
             // Windows 는 `SetFileTime` 에 쓰기 권한 핸들을 요구한다 — 읽기 전용
@@ -3157,7 +3302,7 @@ word_commit: false
 
         let remaining: Vec<String> = fs::read_dir(&dir)
             .unwrap()
-            .filter_map(|e| e.ok())
+            .filter_map(std::result::Result::ok)
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .filter(|n| n.starts_with("config.json.corrupt-"))
             .collect();
@@ -3165,8 +3310,7 @@ word_commit: false
         assert_eq!(
             remaining.len(),
             Config::MAX_CORRUPT_BACKUPS,
-            "MAX_CORRUPT_BACKUPS 개까지만 남아야 함: {:?}",
-            remaining
+            "MAX_CORRUPT_BACKUPS 개까지만 남아야 함: {remaining:?}"
         );
         // 가장 오래된 2개(인덱스 0, 1)는 지워지고 최신 3개(2, 3, 4)만 남아야 함.
         assert!(!remaining.contains(&"config.json.corrupt-0".to_string()));
@@ -3278,17 +3422,17 @@ word_commit: false
     #[test]
     fn english_config_legacy_yaml_enum_variant_normalized() {
         // 레거시 `layout: Qwerty` 포맷 로드 → 정식 소문자 이름으로 승격.
-        let yaml = r#"
+        let yaml = r"
 layout: Qwerty
 preferred_direct: true
-"#;
+";
         let ec: EnglishConfig = serde_norway::from_str(yaml).unwrap();
         assert_eq!(ec.layout, "qwerty");
 
-        let yaml2 = r#"
+        let yaml2 = r"
 layout: ColemakDh
 preferred_direct: false
-"#;
+";
         let ec2: EnglishConfig = serde_norway::from_str(yaml2).unwrap();
         assert_eq!(ec2.layout, "colemak_dh");
     }
@@ -3301,8 +3445,8 @@ preferred_direct: false
 
     #[test]
     fn test_mode_sharing_display_name() {
-        assert!(!ModeSharingMode::Global.display_name().is_empty());
-        assert!(!ModeSharingMode::PerApp.display_name().is_empty());
+        assert_ne!(ModeSharingMode::Global.display_name(), "");
+        assert_ne!(ModeSharingMode::PerApp.display_name(), "");
     }
 
     // === KoreanConfig 모아치기 설정 테스트 ===
@@ -3444,9 +3588,9 @@ preferred_direct: false
         assert_eq!(c.eng_word_min_length, 5);
         assert!(c.forward);
         assert!(c.reverse);
-        assert!(c.skip_on_english_word);
-        assert!(c.skip_on_complete_syllable);
-        assert!(c.rollback_detection);
+        assert!(c.suppress.english_word);
+        assert!(c.suppress.complete_syllable);
+        assert!(c.suppress.rollback);
         assert_eq!(c.tentative_expiry_hours, 4);
         assert_eq!(c.observation_timeout_secs, 10);
     }
@@ -3520,7 +3664,7 @@ preferred_direct: false
     /// 구(旧) config.json (신규 필드 없음) 파싱 역호환성 검증.
     #[test]
     fn test_legacy_yaml_backcompat_autotypefix() {
-        let legacy = r#"
+        let legacy = r"
 engine:
   auto_typefix:
     enabled: true
@@ -3529,43 +3673,114 @@ engine:
     eng_word_min_length: 5
     forward: true
     reverse: true
-"#;
+";
         let mut cfg: Config = serde_norway::from_str(legacy).expect("legacy yaml must parse");
-        // 구 필드가 forward/reverse 두 신 필드로 주입되도록 clamp_ranges 호출.
         cfg.engine.auto_typefix.clamp_ranges();
         // 누락 필드는 serde default로 채워져야 함.
-        assert!(cfg.engine.auto_typefix.skip_on_english_word);
-        assert!(cfg.engine.auto_typefix.skip_on_complete_syllable);
+        assert!(cfg.engine.auto_typefix.suppress.english_word);
+        assert!(cfg.engine.auto_typefix.suppress.complete_syllable);
         // 구 time_window_ms 값이 forward/reverse 양쪽에 주입되어야 함.
         assert_eq!(cfg.engine.auto_typefix.forward_time_window_ms, 3000);
         assert_eq!(cfg.engine.auto_typefix.reverse_time_window_ms, 3000);
-        assert!(cfg.engine.auto_typefix.time_window_ms.is_none());
+    }
+
+    /// 옛 평면 키(`skip_on_*`·`rollback_detection`·`user_dict_enabled`)는 묶음 구조로 옮겨지고,
+    /// 다시 저장하면 새 형식만 남는다.
+    #[test]
+    fn atf_legacy_flat_bools_migrate_to_groups() {
+        let legacy = r#"{"engine": {"auto_typefix": {
+            "skip_on_english_word": false,
+            "skip_on_complete_syllable": false,
+            "rollback_detection": false,
+            "user_dict_enabled": false
+        }}}"#;
+        let mut cfg: Config = serde_json::from_str(legacy).expect("legacy json must parse");
+        cfg.engine.auto_typefix.clamp_ranges();
+        let atf = &cfg.engine.auto_typefix;
+        assert_eq!(
+            atf.suppress,
+            AtfSuppress { english_word: false, complete_syllable: false, rollback: false }
+        );
+        assert!(!atf.user_dict.enabled);
+
+        let saved = serde_json::to_value(&cfg).unwrap();
+        let saved_atf = &saved["engine"]["auto_typefix"];
+        for old in ["skip_on_english_word", "skip_on_complete_syllable", "rollback_detection", "user_dict_enabled"] {
+            assert!(saved_atf.get(old).is_none(), "옛 키 {old} 가 다시 저장되면 안 된다");
+        }
+        assert_eq!(saved_atf["suppress"]["rollback"], serde_json::json!(false));
+        assert_eq!(saved_atf["user_dict"]["enabled"], serde_json::json!(false));
+
+        // 새 형식으로 저장한 것을 다시 읽어도 값이 그대로다.
+        let mut again: Config = serde_json::from_value(saved).unwrap();
+        again.engine.auto_typefix.clamp_ranges();
+        assert_eq!(again.engine.auto_typefix.suppress, cfg.engine.auto_typefix.suppress);
+        assert!(!again.engine.auto_typefix.user_dict.enabled);
+    }
+
+    /// 0.5.x 의 config.yaml 만 있는 상태에서 처음 읽어도 옛 키 값이 config.json 까지 살아남는다.
+    #[test]
+    fn atf_legacy_keys_survive_yaml_to_json_migration() {
+        let d = std::env::temp_dir().join(format!("unim-atf-yaml-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        let yaml = "engine:\n  auto_typefix:\n    time_window_ms: 3000\n    skip_on_english_word: false\n    \
+                    skip_on_complete_syllable: false\n    rollback_detection: false\n    user_dict_enabled: false\n";
+        fs::write(d.join("config.yaml"), yaml).unwrap();
+        let json = d.join("config.json");
+        // 첫 번째는 옮기며 읽고, 두 번째는 옮겨진 JSON 만 읽는다.
+        for _ in 0..2 {
+            let atf = Config::load_from_path(&json).unwrap().engine.auto_typefix;
+            assert_eq!(
+                atf.suppress,
+                AtfSuppress { english_word: false, complete_syllable: false, rollback: false }
+            );
+            assert!(!atf.user_dict.enabled);
+            assert_eq!((atf.forward_time_window_ms, atf.reverse_time_window_ms), (3000, 3000));
+        }
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    /// 옛 키가 일부만 있으면 그 값만 옮기고, 나머지 묶음 값은 새 형식(또는 기본값)을 따른다.
+    #[test]
+    fn atf_partial_legacy_keys_keep_new_group_values() {
+        let mixed = r#"{"engine": {"auto_typefix": {
+            "suppress": {"english_word": false, "complete_syllable": false},
+            "rollback_detection": false
+        }}}"#;
+        let mut cfg: Config = serde_json::from_str(mixed).unwrap();
+        cfg.engine.auto_typefix.clamp_ranges();
+        let s = &cfg.engine.auto_typefix.suppress;
+        assert!(!s.english_word);
+        assert!(!s.complete_syllable);
+        assert!(!s.rollback);
+        assert!(cfg.engine.auto_typefix.user_dict.enabled, "없는 키는 기본값(켜짐)");
     }
 
     /// 새 필드(forward/reverse)만 있는 yaml 파싱.
     #[test]
     fn test_new_yaml_separate_time_windows() {
-        let yaml = r#"
+        let yaml = r"
 engine:
   auto_typefix:
     forward_time_window_ms: 2500
     reverse_time_window_ms: 4000
-"#;
+";
         let mut cfg: Config = serde_norway::from_str(yaml).unwrap();
         cfg.engine.auto_typefix.clamp_ranges();
         assert_eq!(cfg.engine.auto_typefix.forward_time_window_ms, 2500);
         assert_eq!(cfg.engine.auto_typefix.reverse_time_window_ms, 4000);
     }
 
-    /// 구 time_window_ms + 신 forward_time_window_ms 혼재 시 신 필드 우선.
+    /// 구 `time_window_ms` + 신 `forward_time_window_ms` 혼재 시 신 필드 우선.
     #[test]
     fn test_mixed_yaml_new_field_wins() {
-        let yaml = r#"
+        let yaml = r"
 engine:
   auto_typefix:
     time_window_ms: 1500
     forward_time_window_ms: 3500
-"#;
+";
         let mut cfg: Config = serde_norway::from_str(yaml).unwrap();
         cfg.engine.auto_typefix.clamp_ranges();
         assert_eq!(cfg.engine.auto_typefix.forward_time_window_ms, 3500);
@@ -3577,11 +3792,11 @@ engine:
     fn test_empty_yaml_full_defaults() {
         // 완전히 빈 YAML에서도 모든 기본값이 채워져야 함.
         let cfg: Config = serde_norway::from_str("{}").unwrap();
-        assert!(cfg.engine.auto_typefix.skip_on_english_word);
-        assert!(cfg.engine.auto_typefix.skip_on_complete_syllable);
+        assert!(cfg.engine.auto_typefix.suppress.english_word);
+        assert!(cfg.engine.auto_typefix.suppress.complete_syllable);
     }
 
-    /// 제거된 필드(auto_switch, manual_shortcuts)가 포함된 구 yaml도
+    /// 제거된 필드(`auto_switch`, `manual_shortcuts`)가 포함된 구 yaml도
     /// 파싱 실패 없이 무시되어야 한다 (YAML 읽기 기본 동작: unknown field ignore).
     #[test]
     fn test_legacy_yaml_removed_fields_ignored() {
@@ -3621,11 +3836,11 @@ engine:
     /// 구 YAML에 `auto_english` 섹션이 없어도 기본값으로 채워져야 한다.
     #[test]
     fn test_auto_english_serde_backcompat() {
-        let legacy = r#"
+        let legacy = r"
 engine:
   auto_typefix:
     enabled: true
-"#;
+";
         let cfg: Config = serde_norway::from_str(legacy).expect("legacy yaml must parse");
         assert!(!cfg.engine.auto_english.enabled);
         assert_eq!(
@@ -3652,7 +3867,7 @@ engine:
     // engine.notify (상황 알림, NOTIFY_SPEC §5) — 기본값·직렬화·clamp
     // ─────────────────────────────────────────────
 
-    /// 기본값: 켜짐·2000ms·auto·가림·auto 모서리·ON 7종(password_leave/mode_changed 제외).
+    /// 기본값: 켜짐·2000ms·auto·가림·auto 모서리·ON 7종(`password_leave/mode_changed` 제외).
     #[test]
     fn notify_defaults() {
         let n = NotifyConfig::default();
@@ -3772,8 +3987,8 @@ engine:
         }
     }
 
-    /// 0.5.x 가 쓰던 config.yaml(serde_yaml 0.9 표기 = serde_norway 표기)만 있으면
-    /// load_from_path 가 config.json 으로 옮기고, 값은 그대로이며 옛 파일은 남는다.
+    /// 0.5.x 가 쓰던 config.yaml(`serde_yaml` 0.9 표기 = `serde_norway` 표기)만 있으면
+    /// `load_from_path` 가 config.json 으로 옮기고, 값은 그대로이며 옛 파일은 남는다.
     #[test]
     fn legacy_config_yaml_migrates_to_json_with_same_values() {
         let dir = std::env::temp_dir().join(format!(

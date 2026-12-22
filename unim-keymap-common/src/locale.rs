@@ -1,4 +1,4 @@
-//! LANG/LC_ALL 기반 로케일 감지 — 두 바이너리에서 한 줄로 호출.
+//! `LANG/LC_ALL` 기반 로케일 감지 — 두 바이너리에서 한 줄로 호출.
 //!
 //! `unim-gui-common::init_locale()`과 동일한 규칙이지만, 본 crate의 `i18n!`
 //! 매크로가 만든 별도 backend에도 같은 로케일을 적용해야 한다. 두 매크로는
@@ -6,6 +6,7 @@
 
 /// `LC_ALL` → `LC_MESSAGES` → `LANG` 순(POSIX 우선순위)으로 **비어 있지 않은** 첫 값을
 /// 보고, `ko*`이면 `"ko"`, 그 외 `"en"`.
+#[must_use]
 pub fn detect_locale() -> &'static str {
     // Windows 는 보통 LANG 이 없다. 그때는 OS 표시 언어를 따른다(설정 앱과 같은 판정).
     #[cfg(windows)]

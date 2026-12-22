@@ -1,4 +1,4 @@
-//! AutoTypeFix 토글 단축키(`atf_hotkeys_*`) 매칭 회귀 테스트.
+//! `AutoTypeFix` 토글 단축키(`atf_hotkeys_*`) 매칭 회귀 테스트.
 //!
 //! ATF 핫키는 `[수정자+]* <KeyName>` 표기를 **수정자 정확 일치**로 매칭한다: 표기에
 //! 등장한 수정자는 눌려 있어야 하고, 등장하지 않은 수정자는 눌리면 안 된다. 매칭 시
@@ -17,7 +17,7 @@ use crate::keycode::{KeyCode, ModifierState};
 /// ATF 핫키 3목록을 지정한 config 를 만든다 (그 외는 기본값).
 fn config_with_atf_hotkeys(enabled: &[&str], forward: &[&str], reverse: &[&str]) -> Config {
     let mut config = Config::default();
-    let to_vec = |xs: &[&str]| xs.iter().map(|s| s.to_string()).collect();
+    let to_vec = |xs: &[&str]| xs.iter().map(std::string::ToString::to_string).collect();
     config.engine.auto_typefix.toggle_enabled_keys = to_vec(enabled);
     config.engine.auto_typefix.toggle_forward_keys = to_vec(forward);
     config.engine.auto_typefix.toggle_reverse_keys = to_vec(reverse);
@@ -317,7 +317,7 @@ fn parser_accepts_hyphen_separator_fallback() {
     // 혼용 표기는 '+' 분할이 우선이라 base "Shift-F8" 이 미지 이름 → 종전대로 배제.
     let config = config_with_atf_hotkeys(&["Ctrl+Shift-F8"], &[], &[]);
     let engine = InputEngine::new(&config);
-    assert!(engine.atf_hotkeys_enabled.is_empty());
+    assert_eq!(engine.atf_hotkeys.enabled, [] as [crate::input_engine::types::AtfHotkey; 0]);
 
     // bare 표기는 '-' 폴백 경로에서도 무연산(분할 결과 1토큰) — 하위 호환.
     let config = config_with_atf_hotkeys(&["F10"], &[], &[]);
@@ -339,7 +339,7 @@ fn parser_rejects_malformed_specs() {
         let config = config_with_atf_hotkeys(&[spec], &[], &[]);
         let engine = InputEngine::new(&config);
         assert!(
-            engine.atf_hotkeys_enabled.is_empty(),
+            engine.atf_hotkeys.enabled.is_empty(),
             "'{spec}' 은 파싱 거부되어 목록이 비어야 함"
         );
     }
@@ -355,9 +355,9 @@ fn modifier_key_is_excluded_from_atf_hotkeys() {
     assert!(!engine.is_atf_hotkey(KeyCode::RightAlt, bare));
     assert!(!engine.is_atf_hotkey(KeyCode::LeftControl, bare));
     assert!(!engine.is_atf_hotkey(KeyCode::LeftShift, bare));
-    assert!(engine.atf_hotkeys_enabled.is_empty());
-    assert!(engine.atf_hotkeys_forward.is_empty());
-    assert!(engine.atf_hotkeys_reverse.is_empty());
+    assert_eq!(engine.atf_hotkeys.enabled, [] as [crate::input_engine::types::AtfHotkey; 0]);
+    assert_eq!(engine.atf_hotkeys.forward, [] as [crate::input_engine::types::AtfHotkey; 0]);
+    assert_eq!(engine.atf_hotkeys.reverse, [] as [crate::input_engine::types::AtfHotkey; 0]);
 }
 
 #[test]
@@ -437,7 +437,7 @@ fn re_toggle_after_debounce_window() {
     assert_eq!(engine.take_atf_toggle(), Some(AtfToggleKind::Enabled));
 
     // 마지막 매칭 시각을 400ms 과거로 밀어 디바운스 창(300ms) 밖으로 만든다.
-    let aged = std::time::Instant::now() - std::time::Duration::from_millis(400);
+    let aged = std::time::Instant::now().checked_sub(std::time::Duration::from_millis(400)).unwrap();
     engine.last_atf_hotkey = Some((KeyCode::F10, aged));
 
     engine.press_key(KeyCode::F10, ModifierState::default(), &config);

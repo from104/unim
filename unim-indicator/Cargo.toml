@@ -30,3 +30,6 @@ zbus = { workspace = true, features = ["tokio"] }
 
 # i18n (locales/{ko,en}.yml)
 rust-i18n.workspace = true
+
+[lints]
+workspace = true

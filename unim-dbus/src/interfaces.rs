@@ -1,4 +1,4 @@
-//! DBus 인터페이스 정의
+//! `DBus` 인터페이스 정의
 //!
 //! `org.atit.unim.InputMethod` 및 `org.atit.unim.InputContext` 인터페이스의
 //! 메서드/시그널 시그니처와 데이터 타입을 정의합니다.

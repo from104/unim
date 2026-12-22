@@ -20,6 +20,7 @@ fn pactl(args: &[&str]) -> Option<String> {
 }
 
 /// `pactl list sources` 출력에서 마이크 목록을 뽑는다(모니터 소스 제외). 해석은 `unim_asr::capture` 와 같다.
+#[must_use]
 pub fn parse_sources(out: &str) -> Vec<AudioSource> {
     unim_asr::capture::parse_sources(out)
         .into_iter()
@@ -28,11 +29,13 @@ pub fn parse_sources(out: &str) -> Vec<AudioSource> {
 }
 
 /// 입력 장치 목록(막는 호출, 최대 약 2초).
+#[must_use]
 pub fn list_sources() -> Vec<AudioSource> {
-    pactl(&["list", "sources"]).map(|o| parse_sources(&o)).unwrap_or_default()
+    pactl(&["list", "sources"]).map_or_default(|o| parse_sources(&o))
 }
 
 /// 시스템 기본 입력 장치 이름.
+#[must_use]
 pub fn default_source() -> Option<String> {
     pactl(&["get-default-source"])
         .map(|s| s.trim().to_string())
@@ -40,13 +43,14 @@ pub fn default_source() -> Option<String> {
 }
 
 /// `pactl get-source-volume` 출력에서 첫 채널의 퍼센트를 뽑는다. 예: `Volume: mono: 65536 / 100% / 0.00 dB`
+#[must_use]
 pub fn parse_volume_percent(out: &str) -> Option<u32> {
     let i = out.find('%')?;
     let head = &out[..i];
     let digits: String = head
         .chars()
         .rev()
-        .take_while(|c| c.is_ascii_digit())
+        .take_while(char::is_ascii_digit)
         .collect::<Vec<_>>()
         .into_iter()
         .rev()
@@ -68,12 +72,14 @@ fn source_arg(name: &str) -> Option<&str> {
 }
 
 /// `name`(빈 문자열 = 시스템 기본) 입력 장치의 음량 퍼센트(0~150 정도).
+#[must_use]
 pub fn get_volume(name: &str) -> Option<u32> {
     let target = source_arg(name)?;
     pactl(&["get-source-volume", target]).and_then(|o| parse_volume_percent(&o))
 }
 
 /// 입력 장치 음량을 `percent`(0~100, 넘으면 100으로 자름)로 바꾼다 — **시스템 장치 음량 자체**다.
+#[must_use]
 pub fn set_volume(name: &str, percent: u32) -> bool {
     let Some(target) = source_arg(name) else {
         return false;
@@ -95,6 +101,7 @@ pub struct MicChoices {
 
 /// 장치 목록과 저장된 마이크로 선택 목록을 만든다. 저장된 마이크가 지금 목록에 없으면
 /// `missing_label` 로 끝에 덧붙여 값을 잃지 않게 한다(저장값은 건드리지 않는다).
+#[must_use]
 pub fn mic_choices(
     devices: &[AudioSource],
     saved: &str,
@@ -107,13 +114,10 @@ pub fn mic_choices(
         labels.push(d.description.clone());
         names.push(d.name.clone());
     }
-    let selected = match names.iter().position(|n| n == saved) {
-        Some(i) => i,
-        None => {
-            labels.push(missing_label.to_string());
-            names.push(saved.to_string());
-            names.len() - 1
-        }
+    let selected = if let Some(i) = names.iter().position(|n| n == saved) { i } else {
+        labels.push(missing_label.to_string());
+        names.push(saved.to_string());
+        names.len() - 1
     };
     MicChoices { labels, names, selected }
 }
@@ -141,7 +145,7 @@ mod tests {
         assert_eq!(v[0], AudioSource { name: "alsa_input.usb-Mic.mono".into(), description: "USB Mic".into() });
         // 설명이 없으면 이름으로 대신한다.
         assert_eq!(v[1].description, "alsa_input.pci.analog-stereo");
-        assert!(parse_sources("").is_empty());
+        assert_eq!(parse_sources(""), [] as [crate::audio_devices::AudioSource; 0]);
     }
 
     #[test]

@@ -5,7 +5,7 @@
 //! `unim-gui-gtk::popup_positioning`에 남는다.
 //!
 //! `compute_popup_xy`: 커서 위치·윈도우 크기·화면 경계가 주어졌을 때 popup 좌상단
-//! (x, y)를 계산하는 순수 함수. 현재 X11은 항상 화면 정중앙, Wayland는 layer_shell
+//! (x, y)를 계산하는 순수 함수. 현재 X11은 항상 화면 정중앙, Wayland는 `layer_shell`
 //! margin 직접 설정 방식이므로 이 함수는 미래 Qt·다른 포지셔닝 정책을 위한 API로
 //! 준비만 한다. 좌표 산식 변경 금지 (셀 아래 폴백 + 화면 경계 클램프).
 
@@ -18,10 +18,10 @@ pub enum DisplayServer {
 }
 
 /// GNOME Wayland 환경인지 감지 (환경변수 기반, toolkit 무관)
+#[must_use]
 pub fn is_gnome_wayland() -> bool {
     let is_wayland = std::env::var("XDG_SESSION_TYPE")
-        .map(|v| v == "wayland")
-        .unwrap_or(false);
+        .is_ok_and(|v| v == "wayland");
 
     if !is_wayland {
         return false;
@@ -47,11 +47,12 @@ pub fn is_gnome_wayland() -> bool {
 /// 커서 위치/높이와 윈도우 크기, 화면 경계가 주어졌을 때 popup의
 /// 최종 (x, y) 좌상단 좌표를 반환한다. toolkit 무관 순수 계산.
 ///
-/// 기본 전략: cursor 아래(cursor_y + cursor_h + 4)에 배치.
-/// 화면 하단을 벗어나면 cursor 위로 폴백(cursor_y - win_h - 4).
+/// 기본 전략: cursor 아래(`cursor_y` + `cursor_h` + 4)에 배치.
+/// 화면 하단을 벗어나면 cursor 위로 폴백(`cursor_y` - `win_h` - 4).
 /// 수평은 오른쪽 경계를 넘지 않도록 클램프.
 /// 결과는 `(screen_x, screen_y)` 기준 절대 좌표.
 #[allow(clippy::too_many_arguments)] // 9 arg 는 cursor·win·screen 3 묶음 좌표계로 의미 명확
+#[must_use]
 pub fn compute_popup_xy(
     cursor_x: i32,
     cursor_y: i32,

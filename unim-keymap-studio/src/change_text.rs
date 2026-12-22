@@ -49,7 +49,7 @@ fn scope_name(s: ComboScope) -> String {
 
 /// 물리 키 이름. 표준 배열 밖의 칸이면 행·열 번호로 적는다.
 fn key_name(caps: &[KeyCapData], k: &KeyChange) -> String {
-    let name = physical_label_in(caps, k.row as i32, k.col as i32);
+    let name = physical_label_in(caps, i32::from(k.row), i32::from(k.col));
     if name.is_empty() {
         t!("change_key_pos", row = k.row + 1, col = k.col + 1).to_string()
     } else {
@@ -147,7 +147,7 @@ mod tests {
     #[test]
     fn no_changes_no_lines() {
         let a = load_builtin_profile("ko_3bul390").unwrap();
-        assert!(lines(&diff(&a, &a.clone()), 8).is_empty());
+        assert_eq!(lines(&diff(&a, &a.clone()), 8), [] as [std::string::String; 0]);
     }
 
     #[test]

@@ -13,6 +13,7 @@ name = "unim-typing-practice"
 path = "src/main.rs"
 
 [dependencies]
+unim-num.workspace = true
 unim = { path = ".." }
 
 chrono.workspace = true
@@ -55,3 +56,6 @@ slint-build.workspace = true
 # Windows exe 아이콘 리소스 + VERSIONINFO (unim-settings 와 같은 방식).
 [target.'cfg(windows)'.build-dependencies]
 embed-resource.workspace = true
+
+[lints]
+workspace = true

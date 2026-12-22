@@ -1,7 +1,7 @@
 //! 팝업 핵심 상태 및 생성자
 //!
 //! 한자/특수문자 팝업의 단일 진실 소스 `PopupState` 구조체와
-//! 생성자(new_hanja, new_special)를 정의합니다.
+//! 생성자(`new_hanja`, `new_special`)를 정의합니다.
 //!
 //! 키/클릭 처리는 [`super::popup_keys`], 레이아웃·접근자는
 //! [`super::popup_layout`] 형제 모듈에서 분산 `impl` 블록으로 제공됩니다.
@@ -9,19 +9,19 @@
 
 use super::popup_keys::{PopupKind, EMOJI_PAGE_SIZE, HANJA_PAGE_SIZE, SPECIAL_PAGE_SIZE};
 
-/// 이모지 카테고리 메타 (popup_state 가 보유, GUI 가 좌측 탭 그릴 때 사용).
+/// 이모지 카테고리 메타 (`popup_state` 가 보유, GUI 가 좌측 탭 그릴 때 사용).
 ///
-/// PR #1: 'Recent' 는 cat_index 0 에 위치하며 runtime 동적이다.
+/// PR #1: 'Recent' 는 `cat_index` 0 에 위치하며 runtime 동적이다.
 /// 이외 8개는 `src/emoji/data.rs::CATEGORIES` 에 정적으로 정의된다.
 #[derive(Debug, Clone)]
 pub struct EmojiCatMeta {
-    /// 카테고리 ID — "Recent" | "SmileysPeople" | "Animals" | ... | "Flags".
+    /// 카테고리 ID — "Recent" | "`SmileysPeople`" | "Animals" | ... | "Flags".
     pub id: String,
     /// 한국어 라벨 ("최근 사용", "표정·인물", ...).
     pub label_ko: String,
     /// 영어 라벨 ("Recent", "Smileys & people", ...).
     pub label_en: String,
-    /// 카테고리 내 총 emoji 수 (페이지 인디케이터 / total_pages 계산용).
+    /// 카테고리 내 총 emoji 수 (페이지 인디케이터 / `total_pages` 계산용).
     pub total: usize,
 }
 
@@ -59,7 +59,7 @@ pub struct PopupState {
     /// 한자 팝업 확장 모드 여부 (true면 9×9 그리드, false면 1×9 리스트)
     pub(super) hanja_expanded: bool,
     /// 한자 단어(대상 2음절 이상) 팝업 여부 — true 면 9×9 확장 없이 1×9 목록 고정
-    /// (POPUP_SPEC v3.5 §3.7 규칙 12). 단음절 한자·특수문자·이모지는 항상 false.
+    /// (`POPUP_SPEC` v3.5 §3.7 규칙 12). 단음절 한자·특수문자·이모지는 항상 false.
     pub(super) hanja_word: bool,
 
     // === Emoji 전용 필드 (다른 kind 에선 기본값 / 빈 컨테이너) ===
@@ -67,17 +67,18 @@ pub struct PopupState {
     pub(super) cat_index: usize,
     /// 카테고리 메타 — 좌측 9 탭. Hanja/SpecialChar 는 빈 벡터.
     pub(super) categories: Vec<EmojiCatMeta>,
-    /// 현재 'Recent' 탭에 표시할 emoji 캐시 (cat_index=0 일 때 items 와 동일).
+    /// 현재 'Recent' 탭에 표시할 emoji 캐시 (`cat_index=0` 일 때 items 와 동일).
     /// MRU bump 시 엔진이 갱신한다.
     pub(super) recent_emojis: Vec<String>,
 }
 
 impl PopupState {
-    /// 한자 팝업 생성 (기본 top_row "QWERTYUIO" 사용).
+    /// 한자 팝업 생성 (기본 `top_row` "QWERTYUIO" 사용).
     ///
     /// 키맵에 의존하는 컬럼 라벨이 필요하면 [`Self::new_hanja_with_top_row`]를
     /// 호출한다. 본 헬퍼는 기존 호출자(테스트 다수)의 호환을 위해 유지된다.
-    pub fn new_hanja(target: &str, candidates: Vec<(String, String)>) -> Self {
+    #[must_use]
+    pub fn new_hanja(target: &str, candidates: &[(String, String)]) -> Self {
         Self::new_hanja_with_top_row(target, candidates, "QWERTYUIO")
     }
 
@@ -87,9 +88,10 @@ impl PopupState {
     /// * `target` - 변환 대상 한글 문자열
     /// * `candidates` - (한자, 뜻) 쌍의 벡터
     /// * `top_row` - 활성 영문 키맵의 가장 위 9문자 (예: "QWERTYUIO", "',.PYFGCR")
+    #[must_use]
     pub fn new_hanja_with_top_row(
         target: &str,
-        candidates: Vec<(String, String)>,
+        candidates: &[(String, String)],
         top_row: &str,
     ) -> Self {
         let total = candidates.len();
@@ -131,6 +133,7 @@ impl PopupState {
     /// * `target` - 대상 초성
     /// * `characters` - 특수문자 벡터
     /// * `top_row` - 상단 키 레이블 (예: "QWERTYUIO")
+    #[must_use]
     pub fn new_special(target: &str, characters: Vec<String>, top_row: &str) -> Self {
         let total = characters.len();
         let total_pages = if total == 0 {
@@ -173,10 +176,11 @@ impl PopupState {
     ///
     /// * `cat_index` - 초기 카테고리 인덱스 (0=Recent, 1..=8=Smileys..Flags).
     /// * `items` - 현재 카테고리의 emoji 페이지 (이모지 문자열 vec).
-    /// * `total_in_cat` - 현재 카테고리의 전체 emoji 수 (total_pages 계산용).
+    /// * `total_in_cat` - 현재 카테고리의 전체 emoji 수 (`total_pages` 계산용).
     /// * `top_row` - 활성 영문 키맵의 상단 9 문자 (Letter 키 점프 + 컬럼 헤더).
     /// * `categories` - 좌측 9 탭 메타 (Recent + 8 카테고리).
-    /// * `recent_emojis` - 'Recent' 탭에 표시할 MRU 이모지 (cat_index=0 일 때 items 와 동일 가능).
+    /// * `recent_emojis` - 'Recent' 탭에 표시할 MRU 이모지 (`cat_index=0` 일 때 items 와 동일 가능).
+    #[must_use]
     pub fn new_emoji(
         cat_index: usize,
         items: Vec<String>,
@@ -228,7 +232,7 @@ mod tests {
     // --- 특수문자 팝업 테스트 ---
 
     fn make_special(n: usize) -> PopupState {
-        let chars: Vec<String> = (0..n).map(|i| format!("C{}", i)).collect();
+        let chars: Vec<String> = (0..n).map(|i| format!("C{i}")).collect();
         PopupState::new_special("ㄱ", chars, "QWERTYUIO")
     }
 
@@ -501,9 +505,9 @@ mod tests {
 
     fn make_hanja(n: usize) -> PopupState {
         let candidates: Vec<(String, String)> = (0..n)
-            .map(|i| (format!("漢{}", i), format!("뜻{}", i)))
+            .map(|i| (format!("漢{i}"), format!("뜻{i}")))
             .collect();
-        PopupState::new_hanja("한", candidates)
+        PopupState::new_hanja("한", &candidates)
     }
 
     #[test]
@@ -672,9 +676,9 @@ mod tests {
     fn hanja_word_target_ignores_expand() {
         // 2음절 이상 대상(한자 단어)은 1×9 목록 고정 — Period 소비, toggle no-op.
         let candidates: Vec<(String, String)> = (0..20)
-            .map(|i| (format!("漢{}", i), format!("뜻{}", i)))
+            .map(|i| (format!("漢{i}"), format!("뜻{i}")))
             .collect();
-        let mut state = PopupState::new_hanja("대한민국", candidates);
+        let mut state = PopupState::new_hanja("대한민국", &candidates);
         assert!(state.is_hanja_word());
         assert_eq!(state.handle_key(PopupKey::Period), PopupKeyResult::Consumed);
         state.toggle_hanja_expanded();
@@ -765,18 +769,18 @@ mod tests {
     #[test]
     fn hanja_new_with_top_row_dvorak() {
         let candidates: Vec<(String, String)> = (0..9)
-            .map(|i| (format!("漢{}", i), format!("뜻{}", i)))
+            .map(|i| (format!("漢{i}"), format!("뜻{i}")))
             .collect();
-        let state = PopupState::new_hanja_with_top_row("한", candidates, "',.PYFGCR");
+        let state = PopupState::new_hanja_with_top_row("한", &candidates, "',.PYFGCR");
         assert_eq!(state.top_row(), "',.PYFGCR");
     }
 
     #[test]
     fn hanja_new_with_top_row_colemak() {
         let candidates: Vec<(String, String)> = (0..9)
-            .map(|i| (format!("漢{}", i), format!("뜻{}", i)))
+            .map(|i| (format!("漢{i}"), format!("뜻{i}")))
             .collect();
-        let state = PopupState::new_hanja_with_top_row("한", candidates, "QWFPGJLUY");
+        let state = PopupState::new_hanja_with_top_row("한", &candidates, "QWFPGJLUY");
         assert_eq!(state.top_row(), "QWFPGJLUY");
     }
 
@@ -1036,13 +1040,13 @@ mod tests {
         assert!(!state.is_bookmarked(1));
     }
 
-    /// toggle 모방: 후보 재정렬 + set_selected_global → 토글된 한자가 새 위치로 점프
+    /// toggle 모방: 후보 재정렬 + `set_selected_global` → 토글된 한자가 새 위치로 점프
     #[test]
     fn toggle_bookmark_reorders_candidates_and_moves_cursor() {
         // 초기: [A, B, C] (모두 false)
         let mut state = PopupState::new_hanja(
             "한",
-            vec![
+            &[
                 ("A".into(), "a".into()),
                 ("B".into(), "b".into()),
                 ("C".into(), "c".into()),
@@ -1086,7 +1090,7 @@ mod tests {
     fn unbookmark_keeps_stable_order_for_remaining_bookmarks() {
         let mut state = PopupState::new_hanja(
             "한",
-            vec![
+            &[
                 ("A".into(), "a".into()),
                 ("B".into(), "b".into()),
                 ("C".into(), "c".into()),
@@ -1391,7 +1395,7 @@ mod tests {
     fn unbookmark_jumps_page_when_new_index_overflows_current_page() {
         let mut state = PopupState::new_hanja(
             "한",
-            vec![
+            &[
                 ("X".into(), "x".into()),
                 ("A".into(), "a".into()),
                 ("B".into(), "b".into()),

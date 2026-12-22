@@ -21,6 +21,7 @@ pub enum CommitGate {
 
 impl CommitGate {
     /// `commit_ack.reason` 문자열(`voice_wire::reason::*` 와 같은 값). 통과면 빈 문자열.
+    #[must_use]
     pub fn reason(self) -> &'static str {
         match self {
             CommitGate::Pass => "",
@@ -32,6 +33,7 @@ impl CommitGate {
 }
 
 /// 게이트 순서: 문맥 없음 → 낡음 → 비밀번호. (조합 확정은 이 뒤, 비밀번호 칸을 건드리지 않기 위해)
+#[must_use]
 pub fn commit_gate(has_context: bool, focus_moved: bool, is_password: bool) -> CommitGate {
     if !has_context {
         CommitGate::NoContext
@@ -47,6 +49,7 @@ pub fn commit_gate(has_context: bool, focus_moved: bool, is_password: bool) -> C
 /// 듣는 중 Esc 를 엔진이 소비하도록 `OnTestKeyDown` 이 먹어야 하는 키인지.
 ///
 /// 엔진 `try_voice_stop` 과 같은 전제(수정자 전무·조합 아님·팝업 아님)를 호출부가 미리 걸러 준다.
+#[must_use]
 pub fn voice_stop_key(active: bool, keycode: KeyCode, m: ModifierState) -> bool {
     active && keycode == KeyCode::Escape && !m.shift && !m.control && !m.alt && !m.super_key
 }
@@ -55,6 +58,7 @@ pub fn voice_stop_key(active: bool, keycode: KeyCode, m: ModifierState) -> bool 
 ///
 /// 멈춤: 글자·숫자·기호·Space·Backspace/Delete·Enter·Tab·화살표·Home/End·PgUp/PgDn 과 Ctrl/Alt/Super 조합.
 /// 무시: 수정자 단독·한/영·한자·Unknown, 조합 없는 Esc·CapsLock·Insert·F1~F12.
+#[must_use]
 pub fn interrupt_hint(keycode: KeyCode, m: ModifierState) -> Option<(u32, u32)> {
     if keycode.is_modifier()
         || matches!(keycode, KeyCode::Korean | KeyCode::Hanja | KeyCode::Unknown)

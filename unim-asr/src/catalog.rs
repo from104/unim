@@ -53,6 +53,7 @@ pub const ENGINES: [EngineInfo; 2] = [
 
 /// 설정에서 고를 수 있는 엔진 — 자동 + 고를 모델이 있는 엔진(카탈로그 모델이 있거나 `local:` 확장자가 있는 엔진).
 /// 모델이 하나도 없는 엔진(지금 sherpa-onnx)은 코드·등록은 남기되 고르게 하지 않는다 — 모델을 더하면 다시 보인다.
+#[must_use]
 pub fn selectable_engines() -> Vec<VoiceEngine> {
     VoiceEngine::ALL
         .into_iter()
@@ -65,11 +66,13 @@ pub fn selectable_engines() -> Vec<VoiceEngine> {
 }
 
 /// 엔진 정보. `Auto` 는 `None`.
+#[must_use]
 pub fn engine_info(e: VoiceEngine) -> Option<&'static EngineInfo> {
     ENGINES.iter().find(|i| i.id == e)
 }
 
 /// 파일 이름의 확장자로 엔진을 정한다.
+#[must_use]
 pub fn engine_for_file(name: &str) -> Option<VoiceEngine> {
     let l = name.to_ascii_lowercase();
     ENGINES.iter().find(|i| i.extensions.iter().any(|x| l.ends_with(x))).map(|i| i.id)
@@ -301,7 +304,7 @@ pub const CATALOG: [CatalogEntry; 5] = [
     },
 ];
 
-/// 언어 판별 모델(transcribe.cpp LangId 역할). 인식 모델과 따로 둔다 — [`entries`]·자동 선택·설정 목록에
+/// 언어 판별 모델(transcribe.cpp `LangId` 역할). 인식 모델과 따로 둔다 — [`entries`]·자동 선택·설정 목록에
 /// 나오지 않고, 같은 폴더에 있어도 `local:` 모델로 잡히지 않는다. 받기는 [`CatalogEntry`] 그대로 같은 길을 쓴다.
 pub const LANGID_CATALOG: [CatalogEntry; 1] = [CatalogEntry {
     id: "lang-id-voxlingua107-ecapa",
@@ -334,6 +337,7 @@ pub fn langid_entries() -> impl Iterator<Item = &'static CatalogEntry> {
 
 /// 언어 판별 모델 파일인가 — 카탈로그 파일이거나 같은 모델의 다른 양자화 판(`lang-id-voxlingua107-ecapa-F16.gguf`).
 /// 파일 이름에서 마지막 `-` 뒤(양자화 표시)를 뗀 앞부분으로 본다(대소문자 무시).
+#[must_use]
 pub fn is_langid_file(name: &str) -> bool {
     let n = name.to_ascii_lowercase();
     langid_entries().any(|e| {
@@ -343,6 +347,7 @@ pub fn is_langid_file(name: &str) -> bool {
 }
 
 /// id 로 언어 판별 모델 항목을 찾는다.
+#[must_use]
 pub fn langid_entry(id: &str) -> Option<&'static CatalogEntry> {
     langid_entries().find(|e| e.id == id)
 }
@@ -393,6 +398,7 @@ pub const TEST_ENTRIES: [CatalogEntry; 1] = [CatalogEntry {
 
 /// 모델 옵션(`engine.voice.model_options`)의 키 — 카탈로그 모델은 id, 카탈로그 밖 파일은 `local:<파일 이름>`.
 /// 경로로 정한다(자동 선택이 고른 모델도 같은 키를 쓴다).
+#[must_use]
 pub fn options_key(path: &Path) -> String {
     if let Some(e) = entry_for_path(path) {
         return e.id.to_string();
@@ -402,6 +408,7 @@ pub fn options_key(path: &Path) -> String {
 }
 
 /// 모델이 받는 옵션. 카탈로그 밖(`local:`)은 [`OptionCaps::UNKNOWN`], `auto` 는 `None`.
+#[must_use]
 pub fn option_caps(m: &VoiceModel) -> Option<OptionCaps> {
     match catalog_entry(m) {
         Some(e) => Some(e.options),
@@ -410,6 +417,7 @@ pub fn option_caps(m: &VoiceModel) -> Option<OptionCaps> {
 }
 
 /// 카탈로그 모델이면 그 항목. `Auto`·`local:` 은 `None`.
+#[must_use]
 pub fn catalog_entry(m: &VoiceModel) -> Option<&'static CatalogEntry> {
     entries().find(|e| e.id == m.as_str())
 }
@@ -420,16 +428,19 @@ pub fn catalog_for(engine: VoiceEngine) -> impl Iterator<Item = &'static Catalog
 }
 
 /// 내려받을 주소 — 커밋을 고정한다.
+#[must_use]
 pub fn download_url(e: &CatalogEntry) -> String {
     download_url_of(e, e.file)
 }
 
 /// 같은 저장소·커밋의 다른 파일 주소(여러 파일 모델).
+#[must_use]
 pub fn download_url_of(e: &CatalogEntry, name: &str) -> String {
     format!("https://huggingface.co/{}/resolve/{}/{}", e.repo, e.commit, name)
 }
 
 /// 모델의 모든 파일 (이름, 크기, sha256) — 주 파일이 먼저.
+#[must_use]
 pub fn entry_files(e: &CatalogEntry) -> Vec<(&'static str, u64, &'static str)> {
     std::iter::once((e.file, e.size, e.sha256))
         .chain(e.extra_files.iter().map(|f| (f.name, f.size, f.sha256)))
@@ -437,11 +448,13 @@ pub fn entry_files(e: &CatalogEntry) -> Vec<(&'static str, u64, &'static str)> {
 }
 
 /// 모델 파일 크기 합.
+#[must_use]
 pub fn total_size(e: &CatalogEntry) -> u64 {
     e.size + e.extra_files.iter().map(|f| f.size).sum::<u64>()
 }
 
 /// 모델 폴더 안에서 이 모델 파일들이 놓이는 폴더(한 파일 모델은 모델 폴더 그대로).
+#[must_use]
 pub fn entry_dir(e: &CatalogEntry, base: &Path) -> PathBuf {
     match e.subdir {
         Some(sd) => base.join(sd),
@@ -456,6 +469,7 @@ fn complete_in(e: &CatalogEntry, base: &Path) -> bool {
 }
 
 /// 주 파일 경로로 카탈로그 항목을 찾는다(여러 파일 모델은 하위 폴더 이름도 맞아야 한다).
+#[must_use]
 pub fn entry_for_path(path: &Path) -> Option<&'static CatalogEntry> {
     let name = path.file_name()?.to_str()?;
     let parent = path.parent().and_then(|p| p.file_name()).and_then(|n| n.to_str());
@@ -464,6 +478,7 @@ pub fn entry_for_path(path: &Path) -> Option<&'static CatalogEntry> {
 
 /// 모델 → 찾아볼 주 파일의 이름(카탈로그·`local:` 모델). `Auto` 는 `None`.
 /// 여러 파일 모델은 하위 폴더 안의 이름이다 — 경로는 [`find_model`] 이 정한다.
+#[must_use]
 pub fn file_name(m: &VoiceModel) -> Option<&str> {
     match catalog_entry(m) {
         Some(e) => Some(e.file),
@@ -472,13 +487,11 @@ pub fn file_name(m: &VoiceModel) -> Option<&str> {
 }
 
 /// 폴더들(우선순위 순)에서 모델의 주 파일 경로를 찾는다. 여러 파일 모델은 파일이 전부 있는 폴더만 본다.
+#[must_use]
 pub fn find_model(dirs: &[PathBuf], m: &VoiceModel) -> Option<PathBuf> {
-    match catalog_entry(m) {
-        Some(e) => dirs.iter().find(|d| complete_in(e, d)).map(|d| entry_dir(e, d).join(e.file)),
-        None => {
-            let n = m.local_file()?;
-            dirs.iter().map(|d| d.join(n)).find(|p| p.is_file())
-        }
+    if let Some(e) = catalog_entry(m) { dirs.iter().find(|d| complete_in(e, d)).map(|d| entry_dir(e, d).join(e.file)) } else {
+        let n = m.local_file()?;
+        dirs.iter().map(|d| d.join(n)).find(|p| p.is_file())
     }
 }
 
@@ -491,17 +504,20 @@ pub fn model_engine(m: &VoiceModel) -> Option<VoiceEngine> {
 }
 
 /// 엔진에 줄 언어 힌트. 카탈로그 밖 모델도 한국어로 고정한다.
+#[must_use]
 pub fn model_language(m: &VoiceModel) -> &'static str {
-    catalog_entry(m).map(|e| e.language).unwrap_or("ko")
+    catalog_entry(m).map_or("ko", |e| e.language)
 }
 
 /// 자동 선택의 후보 순서(모든 엔진). GPU 면 Cohere 2.0 → Qwen3 0.6B → Whisper 구음장애판 → Nano,
 /// CPU 면 Qwen3 0.6B → Nano → Cohere 2.0.
+#[must_use]
 pub fn auto_order(gpu: bool) -> Vec<VoiceModel> {
     auto_order_for(gpu, VoiceEngine::Auto)
 }
 
 /// 엔진을 좁힌 자동 선택 후보 순서 — 항목의 `auto_gpu`/`auto_cpu` 순위대로.
+#[must_use]
 pub fn auto_order_for(gpu: bool, engine: VoiceEngine) -> Vec<VoiceModel> {
     let mut v: Vec<(u8, &CatalogEntry)> = catalog_for(engine)
         .filter_map(|e| if gpu { e.auto_gpu } else { e.auto_cpu }.map(|r| (r, e)))
@@ -513,6 +529,7 @@ pub fn auto_order_for(gpu: bool, engine: VoiceEngine) -> Vec<VoiceModel> {
 /// 실제로 GPU 를 쓰는가. 자동이면 **별도** 그래픽카드가 있을 때만 쓴다(내장 그래픽은 CPU 보다 느렸다 —
 /// 회사 PC UHD 630, whisper RTF CPU 0.89~1.30 대 Vulkan 1.84~2.87, 2026-12-02). GPU 로 못 박았으면
 /// 내장 그래픽도 쓰고, 장치가 아예 없으면 CPU 다.
+#[must_use]
 pub fn uses_gpu(backend: VoiceBackend, any_gpu: bool, any_discrete: bool) -> bool {
     match backend {
         VoiceBackend::Auto => any_discrete,
@@ -522,12 +539,14 @@ pub fn uses_gpu(backend: VoiceBackend, any_gpu: bool, any_discrete: bool) -> boo
 }
 
 /// 이 장치에 권장하는 받을 수 있는 모델(모든 엔진) — GPU: Cohere 2.0, CPU: Qwen3-ASR 0.6B.
+#[must_use]
 pub fn recommended(gpu: bool) -> VoiceModel {
     recommended_for(gpu, VoiceEngine::Auto)
 }
 
 /// 엔진을 좁힌 권장 모델 — 자동 순서의 첫 항목. 자동 후보가 없는 엔진이면 그 엔진의 첫 카탈로그 항목,
 /// 그 엔진에 카탈로그 모델이 아예 없으면 모든 엔진의 권장 모델.
+#[must_use]
 pub fn recommended_for(gpu: bool, engine: VoiceEngine) -> VoiceModel {
     auto_order_for(gpu, engine)
         .into_iter()
@@ -547,6 +566,7 @@ pub fn recommended_available(gpu: bool, engine: VoiceEngine, available: impl Fn(
 }
 
 /// 엔진 설정을 바꿀 때 모델을 맞춘다 — 다른 엔진의 모델을 못 박아 두었으면 자동으로.
+#[must_use]
 pub fn model_for_engine(engine: VoiceEngine, model: &VoiceModel) -> VoiceModel {
     if engine == VoiceEngine::Auto || model.is_auto() || model_engine(model) == Some(engine) {
         model.clone()
@@ -556,6 +576,7 @@ pub fn model_for_engine(engine: VoiceEngine, model: &VoiceModel) -> VoiceModel {
 }
 
 /// 모델 설정을 바꿀 때 엔진을 맞춘다 — 엔진을 골라 두었는데 다른 엔진의 모델이면 그 모델의 엔진으로.
+#[must_use]
 pub fn engine_for_model(engine: VoiceEngine, model: &VoiceModel) -> VoiceEngine {
     match model_engine(model) {
         Some(e) if engine != VoiceEngine::Auto && !model.is_auto() && e != engine => e,
@@ -565,6 +586,7 @@ pub fn engine_for_model(engine: VoiceEngine, model: &VoiceModel) -> VoiceEngine 
 
 /// 폴더들에 직접 넣은 카탈로그 밖 모델 파일 — `local:<파일 이름>` 모델(이름 순, 같은 이름은 앞 폴더).
 /// 엔진이 다루는 확장자만 보고, 받는 중인 `.part` 와 카탈로그 파일(대소문자 무시 — Windows 는 같은 파일이다)은 뺀다.
+#[must_use]
 pub fn local_models(dirs: &[PathBuf]) -> Vec<(VoiceModel, PathBuf)> {
     let mut out: Vec<(VoiceModel, PathBuf)> = Vec::new();
     for d in dirs {
@@ -589,6 +611,7 @@ pub fn local_models(dirs: &[PathBuf]) -> Vec<(VoiceModel, PathBuf)> {
 
 /// `<파일>.<sha256 앞 8자>.part` — 받는 중인 파일. 모델 찾기는 이 이름을 무시한다.
 /// 이름에 고정 해시를 넣어 두면 나중에 카탈로그의 커밋·해시가 바뀌어도 옛 조각을 이어받거나 받아들이지 않는다.
+#[must_use]
 pub fn part_path(final_path: &Path, sha256: &str) -> PathBuf {
     let mut s = final_path.as_os_str().to_owned();
     s.push(format!(".{}.part", sha256.get(..8).unwrap_or(sha256).to_ascii_lowercase()));
@@ -596,6 +619,7 @@ pub fn part_path(final_path: &Path, sha256: &str) -> PathBuf {
 }
 
 /// 해시 없는 옛 이름 `<파일>.part` — 지울 때만 쓴다(0.5.0 시험판이 남겼을 수 있다).
+#[must_use]
 pub fn legacy_part_path(final_path: &Path) -> PathBuf {
     let mut s = final_path.as_os_str().to_owned();
     s.push(".part");
@@ -616,6 +640,7 @@ pub enum InstallState {
 }
 
 /// 주어진 폴더들(첫 폴더가 사용자 폴더)에서 모델 상태를 본다.
+#[must_use]
 pub fn install_state(m: &VoiceModel, dirs: &[PathBuf]) -> InstallState {
     if let Some(p) = find_model(dirs, m) {
         let in_user = dirs.first().is_some_and(|u| p.starts_with(u));
@@ -649,6 +674,7 @@ pub fn install_state(m: &VoiceModel, dirs: &[PathBuf]) -> InstallState {
 }
 
 /// 주어진 폴더들에 어느 모델이든 하나라도 설치돼 있는가(카탈로그·직접 넣은 파일) — "모델이 없다" 안내 판정용.
+#[must_use]
 pub fn any_model_installed_in(dirs: &[PathBuf]) -> bool {
     let dirs = dirs.to_vec();
     entries().any(|e| dirs.iter().any(|d| complete_in(e, d))) || !local_models(&dirs).is_empty()
@@ -656,6 +682,7 @@ pub fn any_model_installed_in(dirs: &[PathBuf]) -> bool {
 
 /// 여러 파일 모델을 받는 동안 다운로더가 배타 잠금을 쥐는 파일(모델 하위 폴더 안). 파일과 파일 사이에도
 /// 잠금이 비지 않게 하고, 지우기가 받는 중인지 알 수 있게 한다. 한 파일 모델은 `.part` 잠금으로 충분해 없다.
+#[must_use]
 pub fn download_lock_path(e: &CatalogEntry, base: &Path) -> Option<PathBuf> {
     (!e.extra_files.is_empty()).then(|| entry_dir(e, base).join(".download.lock"))
 }
@@ -664,6 +691,10 @@ pub fn download_lock_path(e: &CatalogEntry, base: &Path) -> Option<PathBuf> {
 /// 카탈로그에 없는 모델(`Auto`·직접 넣은 `local:` 파일)은 거부한다 — 다른 폴더는 건드리지 않는다.
 /// `busy(part)` 가 `true` 인 `.part`(다른 프로세스가 받는 중)가 하나라도 있으면 아무것도 지우지 않고
 /// `ErrorKind::WouldBlock` 으로 거절한다. 잠금 검사는 이 크레이트에 의존성을 늘리지 않으려고 부르는 쪽이 넘긴다.
+///
+/// # Errors
+///
+/// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
 pub fn remove_user_copy_in(m: &VoiceModel, dir: &Path, busy: &dyn Fn(&Path) -> bool) -> io::Result<bool> {
     let Some(entry) = catalog_entry(m) else {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "받을 수 있는 모델이 아니다"));
@@ -739,7 +770,7 @@ mod tests {
                 assert!(size > 0 && sha.len() == 64, "{n}");
                 assert!(!n.contains(['/', '\\']), "{n}");
             }
-            assert!(!e.language.is_empty());
+            assert_ne!(e.language, "");
         }
     }
 

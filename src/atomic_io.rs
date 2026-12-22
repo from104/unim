@@ -5,8 +5,8 @@
 //! 방식으로 두 가지 문제를 막는다:
 //!
 //! 1. **저장 도중 전원 단절/OOM-kill** — 대상 경로에 직접 `fs::write`하면
-//!    O_TRUNC로 먼저 파일을 비우므로, 쓰기 도중 중단되면 빈 파일/잘린 내용이
-//!    그대로 남아 다음 로드 시 ParseError → 기본값 초기화로 이어진다.
+//!    `O_TRUNC`로 먼저 파일을 비우므로, 쓰기 도중 중단되면 빈 파일/잘린 내용이
+//!    그대로 남아 다음 로드 시 `ParseError` → 기본값 초기화로 이어진다.
 //! 2. **동시 저장 프로세스 간 경합** — tmp 파일명이 고정(`foo.yaml.tmp`)이면,
 //!    두 프로세스(예: 데몬 + 설정 GUI)가 겹쳐 쓸 때 한쪽의 `fs::write`가 진행
 //!    중인 tmp를 다른 쪽이 `rename`해버리거나, 두 rename이 경합해 한쪽이
@@ -41,10 +41,9 @@ fn resolve_write_target(path: &Path) -> PathBuf {
 fn unique_tmp_path(target: &Path) -> PathBuf {
     let nanos = SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
+        .map_or(0, |d| d.as_nanos());
     let pid = std::process::id();
-    let mut name = target.file_name().map(|n| n.to_os_string()).unwrap_or_default();
+    let mut name = target.file_name().map(std::ffi::OsStr::to_os_string).unwrap_or_default();
     name.push(format!(".tmp.{pid}.{nanos}"));
     target.with_file_name(name)
 }
@@ -58,6 +57,10 @@ fn unique_tmp_path(target: &Path) -> PathBuf {
 /// - 기존 파일이 있으면 그 퍼미션을 tmp에 복사한다(그대로 두면 `rename`이
 ///   tmp의 모드를 가져와 umask에 따라 퍼미션이 바뀔 수 있다).
 /// - 쓰기 또는 rename이 실패하면 tmp 파일을 정리한다.
+///
+/// # Errors
+///
+/// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
 pub fn atomic_write(path: &Path, content: impl AsRef<[u8]>) -> io::Result<()> {
     let target = resolve_write_target(path);
     if let Some(parent) = target.parent() {
@@ -99,6 +102,10 @@ pub fn atomic_write(path: &Path, content: impl AsRef<[u8]>) -> io::Result<()> {
 /// 두 프로세스(데몬·설정 앱·여러 TSF 호스트)가 동시에 옮기면 늦게 끝난 쪽이 그사이 저장된 새 파일을
 /// 옛 스냅샷으로 덮을 수 있다. 여기서는 tmp 를 다 쓴 뒤 `hard_link` 로 붙여 이미 있으면 실패하게 한다.
 /// 하드 링크를 못 거는 파일시스템이면 `create_new` 로 직접 쓴다(원자성은 잃지만 덮어쓰지는 않는다).
+///
+/// # Errors
+///
+/// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
 pub fn atomic_create_new(path: &Path, content: impl AsRef<[u8]>) -> io::Result<bool> {
     if fs::symlink_metadata(path).is_ok() {
         return Ok(false);
@@ -165,13 +172,15 @@ impl std::fmt::Display for UnreadableFile {
 
 impl std::error::Error for UnreadableFile {}
 
+#[must_use]
 pub fn unreadable_error(path: &Path) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, UnreadableFile(path.to_path_buf()))
 }
 
 /// 저장이 [`UnreadableFile`] 때문에 거부된 오류인지.
+#[must_use]
 pub fn is_unreadable_err(e: &io::Error) -> bool {
-    e.get_ref().is_some_and(|i| i.is::<UnreadableFile>())
+    e.get_ref().is_some_and(<dyn std::error::Error + std::marker::Send + std::marker::Sync + 'static>::is::<UnreadableFile>)
 }
 
 /// [`read_json`]·[`read_toml`] 결과.
@@ -190,6 +199,7 @@ pub enum FileRead<T> {
 /// JSON 이 없고 0.5.x 의 옛 YAML 짝(같은 이름 `.yaml`)이 있으면 먼저 한 번 옮긴다
 /// ([`crate::legacy_yaml::migrate`]). 옛 YAML 이 깨져 옮기지 못하면 JSON 이 없는 것으로 본다
 /// (옛 파일은 그대로 남는다).
+#[must_use]
 pub fn read_json<T: serde::de::DeserializeOwned + serde::Serialize>(
     path: &Path,
     what: &str,
@@ -203,6 +213,7 @@ pub fn read_json<T: serde::de::DeserializeOwned + serde::Serialize>(
 
 /// [`read_json`] 와 같되 옛 YAML 을 옮기지 않고 디스크의 JSON 만 본다(저장 전 점검용 —
 /// 곧 덮어쓸 파일을 옮기는 부수효과를 내지 않는다).
+#[must_use]
 pub fn read_json_current<T: serde::de::DeserializeOwned>(
     path: &Path,
     what: &str,
@@ -239,6 +250,7 @@ pub fn read_json_current<T: serde::de::DeserializeOwned>(
 
 /// TOML 파일을 읽는다. 규칙은 [`read_json`] 과 같다 — 실패하면 위치(바이트 오프셋)만
 /// 로그에 남기고 내용·serde 오류 문구는 싣지 않는다.
+#[must_use]
 pub fn read_toml<T: serde::de::DeserializeOwned>(path: &Path, what: &str, log: bool) -> FileRead<T> {
     let content = match fs::read_to_string(path) {
         Ok(c) => c,
@@ -269,6 +281,10 @@ pub fn read_toml<T: serde::de::DeserializeOwned>(path: &Path, what: &str, log: b
 }
 
 /// 깨진 파일을 `<path>.broken-YYYYMMDD-HHMMSS` 로 옮긴다(덮어쓰지 않음). 새 파일로 시작할 때 쓴다.
+///
+/// # Errors
+///
+/// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
 pub fn quarantine(path: &Path) -> io::Result<PathBuf> {
     let stamp = chrono::Local::now().format("%Y%m%d-%H%M%S").to_string();
     let make = |suffix: &str| -> PathBuf {
@@ -300,8 +316,7 @@ mod tests {
     fn unique_temp_path(name: &str) -> PathBuf {
         let nanos = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_nanos());
         std::env::temp_dir().join(format!(
             "unim-atomic-io-test-{}-{}-{}",
             std::process::id(),
@@ -330,7 +345,7 @@ mod tests {
         let stem = path.file_name().unwrap().to_string_lossy().to_string();
         let leftovers = fs::read_dir(dir)
             .unwrap()
-            .filter_map(|e| e.ok())
+            .filter_map(std::result::Result::ok)
             .filter(|e| {
                 let n = e.file_name().to_string_lossy().to_string();
                 n.starts_with(&stem) && n != stem

@@ -117,7 +117,7 @@ impl Harness {
             tokio::time::timeout(Duration::from_millis(300), self.signals.next()).await
         {
             if msg.message_type() == Type::Signal
-                && msg.header().member().map(|m| m.as_str()) == Some("AutoTypefixApply")
+                && msg.header().member().map(zbus::names::MemberName::as_str) == Some("AutoTypefixApply")
             {
                 let m: &Message = &msg;
                 out.push(m.body().deserialize().expect("AutoTypefixApply 본문"));
@@ -143,7 +143,7 @@ async fn pull_replaces_committed_syllable_and_backspace_undoes() {
     let mut h = setup().await.expect("setup");
     let (_, preedit, _) = h.type_keys(&[G, K, R, R, Y]).await;
     assert_eq!(preedit, "교");
-    assert!(h.atf_signals().await.is_empty());
+    assert_eq!(h.atf_signals().await, [] as [(u32, std::string::String, std::string::String); 0]);
 
     let (consumed, preedit, commit) = h.process_key(Y).await.expect("Y");
     assert!(consumed);

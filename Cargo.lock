@@ -6499,6 +6499,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
+ "unim-num",
  "unim-voice-api",
  "unim-voice-engine-sherpa-onnx",
  "unim-voice-engine-transcribe-cpp",
@@ -6559,6 +6560,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "unim",
+ "unim-num",
  "unim-popup-types",
  "zbus 4.4.0",
 ]
@@ -6584,6 +6586,7 @@ dependencies = [
  "unim",
  "unim-asr",
  "unim-dbus",
+ "unim-num",
  "windows",
  "zbus 4.4.0",
 ]
@@ -6594,6 +6597,7 @@ version = "0.5.1"
 dependencies = [
  "embed-resource",
  "unim",
+ "unim-num",
  "unim-windows-common",
  "windows",
  "windows-core",
@@ -6642,7 +6646,12 @@ dependencies = [
  "slint-build",
  "unim",
  "unim-keymap-common",
+ "unim-num",
 ]
+
+[[package]]
+name = "unim-num"
+version = "0.5.1"
 
 [[package]]
 name = "unim-popup-service"
@@ -6663,6 +6672,7 @@ dependencies = [
  "unim",
  "unim-dbus",
  "unim-gui-common",
+ "unim-num",
  "wayland-client",
  "wayland-protocols 0.31.2",
  "wayland-protocols-misc",
@@ -6682,6 +6692,7 @@ dependencies = [
  "serde",
  "serde_json",
  "unim",
+ "unim-num",
  "unim-windows-common",
  "windows",
  "windows-core",
@@ -6700,6 +6711,7 @@ dependencies = [
  "tokio",
  "unim",
  "unim-gui-common",
+ "unim-num",
  "unim-windows-common",
  "zbus 4.4.0",
 ]
@@ -6729,6 +6741,7 @@ dependencies = [
  "calloop-wayland-source 0.3.0",
  "cosmic-text",
  "smithay-client-toolkit 0.19.2",
+ "unim-num",
  "unim-test-common",
  "wayland-client",
  "wayland-protocols 0.32.10",
@@ -6743,6 +6756,7 @@ dependencies = [
  "serde",
  "serde_json",
  "unim",
+ "unim-num",
  "unim-windows-common",
  "windows",
  "windows-core",
@@ -6760,6 +6774,7 @@ dependencies = [
  "slint-build",
  "unim",
  "unim-dbus",
+ "unim-num",
  "windows",
  "zbus 4.4.0",
 ]
@@ -6776,6 +6791,7 @@ dependencies = [
  "unim",
  "unim-asr",
  "unim-dbus",
+ "unim-num",
  "windows",
  "zbus 4.4.0",
 ]
@@ -6798,6 +6814,7 @@ version = "0.5.1"
 dependencies = [
  "transcribe-cpp",
  "transcribe-cpp-sys",
+ "unim-num",
  "unim-voice-api",
 ]
 
@@ -6823,6 +6840,7 @@ name = "unim-windows-common"
 version = "0.5.1"
 dependencies = [
  "unim",
+ "unim-num",
  "windows",
  "windows-core",
 ]
@@ -6838,6 +6856,7 @@ dependencies = [
  "tokio",
  "unim",
  "unim-dbus",
+ "unim-num",
  "x11",
  "x11rb",
  "xim",

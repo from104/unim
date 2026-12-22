@@ -1,4 +1,4 @@
-//! Modifier state assembly from Windows virtual key probes (GetKeyState / IMM32 key array).
+//! Modifier state assembly from Windows virtual key probes (`GetKeyState` / IMM32 key array).
 
 use unim::keycode::ModifierState;
 
@@ -12,7 +12,7 @@ pub fn modifier_state_from(
     down: impl Fn(u16) -> bool,
     toggled: impl Fn(u16) -> bool,
 ) -> ModifierState {
-    use windows::Win32::UI::Input::KeyboardAndMouse::*;
+    use windows::Win32::UI::Input::KeyboardAndMouse::{VK_SHIFT, VK_CONTROL, VK_MENU, VK_LWIN, VK_RWIN, VK_CAPITAL, VK_NUMLOCK};
     ModifierState {
         shift: down(VK_SHIFT.0),
         control: down(VK_CONTROL.0),
@@ -24,11 +24,12 @@ pub fn modifier_state_from(
 }
 
 /// TSF wrapper — live `GetKeyState`. (tsf key_handler.rs:20-38 대체)
+#[must_use]
 pub fn modifier_state_live() -> ModifierState {
     use windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState;
     modifier_state_from(
-        |vk| unsafe { GetKeyState(vk as i32) } < 0,
-        |vk| (unsafe { GetKeyState(vk as i32) } & 0x01) != 0,
+        |vk| unsafe { GetKeyState(i32::from(vk)) } < 0,
+        |vk| (unsafe { GetKeyState(i32::from(vk)) } & 0x01) != 0,
     )
 }
 
@@ -37,6 +38,7 @@ pub fn modifier_state_live() -> ModifierState {
 ///
 /// # Safety
 /// `key_state`는 읽을 수 있는 256바이트 배열을 가리켜야 한다(IMM32 콜백 계약).
+#[must_use]
 pub unsafe fn modifier_state_from_key_array(key_state: *const u8) -> ModifierState {
     if key_state.is_null() {
         return ModifierState::default();
@@ -51,14 +53,14 @@ pub unsafe fn modifier_state_from_key_array(key_state: *const u8) -> ModifierSta
 mod tests {
     use super::*;
 
-    /// modifier_state_from: all-zeros probes → default (all false).
+    /// `modifier_state_from`: all-zeros probes → default (all false).
     #[test]
     fn all_false_probes_produce_default() {
         let state = modifier_state_from(|_| false, |_| false);
         assert_eq!(state, ModifierState::default());
     }
 
-    /// modifier_state_from: shift bit set.
+    /// `modifier_state_from`: shift bit set.
     #[test]
     fn shift_probe_sets_shift() {
         use windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT;
@@ -71,7 +73,7 @@ mod tests {
         assert!(!state.num_lock);
     }
 
-    /// modifier_state_from: caps_lock toggled via toggle probe.
+    /// `modifier_state_from`: `caps_lock` toggled via toggle probe.
     #[test]
     fn caps_lock_via_toggle_probe() {
         use windows::Win32::UI::Input::KeyboardAndMouse::VK_CAPITAL;
@@ -80,7 +82,7 @@ mod tests {
         assert!(!state.shift);
     }
 
-    /// modifier_state_from: num_lock toggled.
+    /// `modifier_state_from`: `num_lock` toggled.
     #[test]
     fn num_lock_via_toggle_probe() {
         use windows::Win32::UI::Input::KeyboardAndMouse::VK_NUMLOCK;
@@ -89,7 +91,7 @@ mod tests {
         assert!(!state.caps_lock);
     }
 
-    /// modifier_state_from: super_key set by LWIN or RWIN.
+    /// `modifier_state_from`: `super_key` set by LWIN or RWIN.
     #[test]
     fn super_key_from_lwin_or_rwin() {
         use windows::Win32::UI::Input::KeyboardAndMouse::{VK_LWIN, VK_RWIN};
@@ -99,14 +101,14 @@ mod tests {
         assert!(rwin.super_key);
     }
 
-    /// modifier_state_from_key_array: null pointer → default.
+    /// `modifier_state_from_key_array`: null pointer → default.
     #[test]
     fn key_array_null_is_default() {
         let state = unsafe { modifier_state_from_key_array(std::ptr::null()) };
         assert_eq!(state, ModifierState::default());
     }
 
-    /// modifier_state_from_key_array: 256-byte array with bit7 set for VK_SHIFT.
+    /// `modifier_state_from_key_array`: 256-byte array with bit7 set for `VK_SHIFT`.
     #[test]
     fn key_array_shift_bit7() {
         use windows::Win32::UI::Input::KeyboardAndMouse::VK_SHIFT;
@@ -117,7 +119,7 @@ mod tests {
         assert!(!state.control);
     }
 
-    /// modifier_state_from_key_array: bit0 for VK_CAPITAL → caps_lock.
+    /// `modifier_state_from_key_array`: bit0 for `VK_CAPITAL` → `caps_lock`.
     #[test]
     fn key_array_caps_bit0() {
         use windows::Win32::UI::Input::KeyboardAndMouse::VK_CAPITAL;
@@ -128,7 +130,7 @@ mod tests {
         assert!(!state.shift);
     }
 
-    /// Win32-bit-decode round-trip via from_win32_modifiers helper on ModifierState itself.
+    /// Win32-bit-decode round-trip via `from_win32_modifiers` helper on `ModifierState` itself.
     #[test]
     fn win32_modifiers_round_trip() {
         // bit layout: bit0=Shift, bit1=Ctrl, bit2=Alt, bit3=Super, bit4=CapsLock, bit5=NumLock

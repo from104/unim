@@ -22,6 +22,7 @@ pub struct HanjaEntry {
 impl HanjaEntry {
     /// 한자의 첫 번째 문자를 반환합니다.
     /// 순수 한자 문자가 필요한 경우 사용합니다.
+    #[must_use]
     pub fn first_hanja_char(&self) -> Option<char> {
         self.hanja.chars().next()
     }
@@ -65,6 +66,7 @@ impl HanjaDictionary {
     /// 새 한자 사전을 생성합니다.
     ///
     /// 임베드된 사전 데이터를 파싱하여 초기화합니다.
+    #[must_use]
     pub fn new() -> Self {
         let (entries, char_meaning, char_meaning_fallback) = Self::parse_dictionary(HANJA_DATA);
         Self {
@@ -151,6 +153,7 @@ impl HanjaDictionary {
     ///
     /// 해당 발음의 한자 후보 목록. 없으면 빈 벡터.
     /// 결과는 빈도순 (사전 내 순서)으로 정렬되어 있습니다.
+    #[must_use]
     pub fn search(&self, hangul: &str) -> Vec<HanjaEntry> {
         self.entries.get(hangul).cloned().unwrap_or_default()
     }
@@ -159,6 +162,7 @@ impl HanjaDictionary {
     ///
     /// 선택 영역(대상②) 판정처럼 후보 목록 자체는 필요 없고
     /// 존재 여부만 필요할 때 `search` 대신 쓴다.
+    #[must_use]
     pub fn contains(&self, hangul: &str) -> bool {
         self.entries.contains_key(hangul)
     }
@@ -174,6 +178,7 @@ impl HanjaDictionary {
     /// # 반환
     ///
     /// (검색된 음절, 한자 후보 목록) 튜플. 음절이 없거나 결과가 없으면 None.
+    #[must_use]
     pub fn search_last_syllable(&self, text: &str) -> Option<(String, Vec<HanjaEntry>)> {
         let last_char = text.chars().last()?;
         let key = last_char.to_string();
@@ -195,6 +200,7 @@ impl HanjaDictionary {
     ///
     /// 단, 폴백은 **다음절에만** 쓴다. 단음절은 그 글자 자체가 표제어라 폴백이
     /// 곧 다른 음의 뜻이 된다(예: `가:价:` → '착할 개'). 뜻이 빈 단음절은 빈 채로 둔다.
+    #[must_use]
     pub fn display_meaning(&self, entry: &HanjaEntry) -> String {
         if !entry.meaning.is_empty() && entry.meaning != entry.hangul {
             return entry.meaning.clone();
@@ -226,11 +232,13 @@ impl HanjaDictionary {
     }
 
     /// 사전에 포함된 총 항목 수를 반환합니다.
+    #[must_use]
     pub fn entry_count(&self) -> usize {
-        self.entries.values().map(|v| v.len()).sum()
+        self.entries.values().map(std::vec::Vec::len).sum()
     }
 
     /// 사전에 포함된 고유 한글 키 수를 반환합니다.
+    #[must_use]
     pub fn key_count(&self) -> usize {
         self.entries.len()
     }
@@ -259,7 +267,7 @@ mod tests {
         // 첫 번째 결과 확인 (可, 家 등이 있어야 함)
         let first = &results[0];
         assert_eq!(first.hangul, "가");
-        assert!(!first.hanja.is_empty());
+        assert_ne!(first.hanja, "");
     }
 
     #[test]
@@ -272,7 +280,7 @@ mod tests {
 
         let (syllable, entries) = result.unwrap();
         assert_eq!(syllable, "국");
-        assert!(!entries.is_empty());
+        assert_ne!(entries, [] as [crate::hanja::dict::HanjaEntry; 0]);
     }
 
     #[test]
@@ -281,7 +289,7 @@ mod tests {
 
         // 존재하지 않는 키 검색
         let results = dict.search("ㅋㅋㅋ");
-        assert!(results.is_empty());
+        assert_eq!(results, [] as [crate::hanja::dict::HanjaEntry; 0]);
     }
 
     #[test]

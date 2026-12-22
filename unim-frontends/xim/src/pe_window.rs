@@ -1,9 +1,9 @@
 //! Over-The-Spot Preedit 윈도우 모듈
 //!
-//! PREEDIT_POSITION 스타일에서 서버가 직접 X11 윈도우를 생성하여
-//! preedit 문자열을 렌더링합니다. XftFont를 사용하여 한국어을 렌더링합니다.
+//! `PREEDIT_POSITION` 스타일에서 서버가 직접 X11 윈도우를 생성하여
+//! preedit 문자열을 렌더링합니다. `XftFont`를 사용하여 한국어을 렌더링합니다.
 //!
-//! 중요: Display 연결은 UnimHandler에서 관리하고 참조로 전달받음
+//! 중요: Display 연결은 `UnimHandler`에서 관리하고 참조로 전달받음
 
 use std::num::NonZeroU32;
 use std::os::raw::{c_int, c_ulong};
@@ -13,15 +13,15 @@ use xim::ServerError;
 
 /// Preedit 윈도우
 ///
-/// Display는 소유하지 않고 참조만 가짐 (UnimHandler가 소유)
+/// Display는 소유하지 않고 참조만 가짐 (`UnimHandler`가 소유)
 pub struct PeWindow {
     /// 윈도우 ID
     window: c_ulong,
-    /// XftDraw 컨텍스트
+    /// `XftDraw` 컨텍스트
     xft_draw: *mut x11::xft::XftDraw,
-    /// XftFont
+    /// `XftFont`
     xft_font: *mut x11::xft::XftFont,
-    /// XftColor (검은색)
+    /// `XftColor` (검은색)
     xft_color: x11::xft::XftColor,
     /// 현재 preedit 문자열
     preedit: String,
@@ -39,7 +39,7 @@ impl PeWindow {
         display: *mut x11::xlib::Display,
         screen: c_int,
         app_win: Option<NonZeroU32>,
-        spot_location: xim::Point,
+        spot_location: &xim::Point,
     ) -> Result<Self, ServerError> {
         let root = unsafe { x11::xlib::XRootWindow(display, screen) };
         let white_pixel = unsafe { x11::xlib::XWhitePixel(display, screen) };
@@ -49,16 +49,16 @@ impl PeWindow {
         let padding_x = 8u16; // 좌우 여백
         let padding_y = 4u16; // 상하 여백
         let size = (
-            (font_size as f32 * 1.5) as u16 + padding_x * 2, // 한국어 1글자 너비 + 좌우 여백
+            unim_num::f32_to_u16(f32::from(font_size) * 1.5) + padding_x * 2, // 한국어 1글자 너비 + 좌우 여백
             font_size + padding_y * 2,                       // 폰트 높이 + 상하 여백
         );
 
         // 앱 윈도우가 있으면 앱 윈도우를 부모로 사용 (앱 종료 시 자동 삭제)
         let parent = match app_win {
-            Some(win) => win.get() as c_ulong,
+            Some(win) => c_ulong::from(win.get()),
             None => root,
         };
-        let (pos_x, pos_y) = place_in_parent(display, parent, (spot_location.x as c_int, spot_location.y as c_int), size);
+        let (pos_x, pos_y) = place_in_parent(display, parent, (c_int::from(spot_location.x), c_int::from(spot_location.y)), size);
 
         // 화면 기본 visual·depth·colormap 을 명시한다. CopyFromParent 로 두면
         // 부모(앱 창)가 투명 창(32비트 ARGB visual, 예: Glasslet)일 때 이 창도
@@ -86,8 +86,8 @@ impl PeWindow {
                 parent,
                 pos_x,
                 pos_y,
-                size.0 as u32,
-                size.1 as u32,
+                u32::from(size.0),
+                u32::from(size.1),
                 0,
                 depth,
                 x11::xlib::InputOutput as u32,
@@ -97,7 +97,7 @@ impl PeWindow {
                     | x11::xlib::CWOverrideRedirect
                     | x11::xlib::CWEventMask
                     | x11::xlib::CWColormap,
-                &mut swa,
+                &raw mut swa,
             )
         };
 
@@ -105,52 +105,7 @@ impl PeWindow {
             return Err(ServerError::Internal("XCreateWindow failed".to_string()));
         }
 
-        // _NET_WM_WINDOW_TYPE 설정
-        unsafe {
-            let window_type_atom = x11::xlib::XInternAtom(
-                display,
-                c"_NET_WM_WINDOW_TYPE".as_ptr(),
-                x11::xlib::False,
-            );
-            let popup_atom = x11::xlib::XInternAtom(
-                display,
-                c"_NET_WM_WINDOW_TYPE_POPUP_MENU".as_ptr(),
-                x11::xlib::False,
-            );
-            let xa_atom = 4u64;
-
-            x11::xlib::XChangeProperty(
-                display,
-                window,
-                window_type_atom,
-                xa_atom,
-                32,
-                x11::xlib::PropModeReplace,
-                &popup_atom as *const u64 as *const u8,
-                1,
-            );
-        }
-
-        // WM_CLASS 설정
-        unsafe {
-            let wm_class: &[u8] = b"unim\0unim\0";
-            let xa_string = 31u64;
-            let xa_wm_class = x11::xlib::XInternAtom(
-                display,
-                c"WM_CLASS".as_ptr(),
-                x11::xlib::False,
-            );
-            x11::xlib::XChangeProperty(
-                display,
-                window,
-                xa_wm_class,
-                xa_string,
-                8,
-                x11::xlib::PropModeReplace,
-                wm_class.as_ptr(),
-                (wm_class.len() - 1) as i32,
-            );
-        }
+        set_window_hints(display, window);
 
         // 윈도우 표시
         unsafe {
@@ -168,28 +123,13 @@ impl PeWindow {
             return Err(ServerError::Internal("XftDrawCreate failed".to_string()));
         }
 
-        // XftFont 로드
-        let xft_font = unsafe {
-            let font_pattern = b"D2Coding:size=14\0";
-            x11::xft::XftFontOpenName(display, screen, font_pattern.as_ptr() as *const i8)
-        };
-
-        let xft_font = if xft_font.is_null() {
-            unsafe {
-                let fallback = b"monospace:size=14\0";
-                x11::xft::XftFontOpenName(display, screen, fallback.as_ptr() as *const i8)
-            }
-        } else {
-            xft_font
-        };
-
-        if xft_font.is_null() {
+        let Some(xft_font) = open_font(display, screen) else {
             unsafe {
                 x11::xft::XftDrawDestroy(xft_draw);
                 x11::xlib::XDestroyWindow(display, window);
             }
             return Err(ServerError::Internal("XftFontOpenName failed".to_string()));
-        }
+        };
 
         // XftColor 할당
         let mut xft_color: x11::xft::XftColor = unsafe { std::mem::zeroed() };
@@ -199,8 +139,8 @@ impl PeWindow {
                 display,
                 visual,
                 colormap,
-                color_name.as_ptr() as *const i8,
-                &mut xft_color,
+                color_name.as_ptr().cast::<i8>(),
+                &raw mut xft_color,
             );
         }
 
@@ -212,11 +152,11 @@ impl PeWindow {
             preedit: String::with_capacity(10),
             size,
             parent,
-            spot: (spot_location.x as c_int, spot_location.y as c_int),
+            spot: (c_int::from(spot_location.x), c_int::from(spot_location.y)),
         })
     }
 
-    /// 윈도우 정리 (Display는 닫지 않음 - UnimHandler가 소유)
+    /// 윈도우 정리 (Display는 닫지 않음 - `UnimHandler`가 소유)
     /// 앱이 먼저 종료되어 윈도우가 이미 삭제된 경우에도 안전하게 처리
     pub fn clean(self, display: *mut x11::xlib::Display, screen: c_int) {
         if display.is_null() {
@@ -235,7 +175,7 @@ impl PeWindow {
                 display,
                 visual,
                 colormap,
-                &self.xft_color as *const _ as *mut _,
+                (&raw const self.xft_color).cast_mut(),
             );
             x11::xft::XftFontClose(display, self.xft_font);
             x11::xft::XftDrawDestroy(self.xft_draw);
@@ -251,7 +191,7 @@ impl PeWindow {
 
     /// 윈도우 ID
     pub fn window(&self) -> NonZeroU32 {
-        NonZeroU32::new(self.window as u32).unwrap()
+        NonZeroU32::new(u32::try_from(self.window).unwrap_or(u32::MAX)).unwrap()
     }
 
     /// preedit 문자열 설정
@@ -285,20 +225,20 @@ impl PeWindow {
                 display,
                 self.xft_font,
                 text_bytes.as_ptr(),
-                text_bytes.len() as c_int,
-                &mut extents,
+                i32::try_from(text_bytes.len()).unwrap_or(i32::MAX),
+                &raw mut extents,
             );
             (extents.width as u16, extents.height as u16)
         };
 
         // 윈도우 크기를 텍스트에 맞게 조정
-        let new_width = text_width + (padding_x * 2) as u16;
-        let new_height = text_height.max(16) + (padding_y * 2) as u16;
+        let new_width = text_width + u16::try_from(padding_x * 2).unwrap_or(u16::MAX);
+        let new_height = text_height.max(16) + u16::try_from(padding_y * 2).unwrap_or(u16::MAX);
 
         if new_width != self.size.0 || new_height != self.size.1 {
             self.size = (new_width, new_height);
             unsafe {
-                x11::xlib::XResizeWindow(display, self.window, new_width as u32, new_height as u32);
+                x11::xlib::XResizeWindow(display, self.window, u32::from(new_width), u32::from(new_height));
             }
             // 넓어지면 오른쪽·아래 경계 보정이 달라진다.
             self.place(display);
@@ -310,17 +250,17 @@ impl PeWindow {
 
         // 텍스트 그리기 (가운데 정렬)
         let x_pos = padding_x;
-        let y_pos = self.size.1 as i32 - padding_y - 2;
+        let y_pos = i32::from(self.size.1) - padding_y - 2;
 
         unsafe {
             x11::xft::XftDrawStringUtf8(
                 self.xft_draw,
-                &self.xft_color,
+                &raw const self.xft_color,
                 self.xft_font,
                 x_pos,
                 y_pos,
                 text_bytes.as_ptr(),
-                text_bytes.len() as c_int,
+                i32::try_from(text_bytes.len()).unwrap_or(i32::MAX),
             );
             x11::xlib::XFlush(display);
         }
@@ -332,8 +272,8 @@ impl PeWindow {
     /// 재사용한다. 그동안 앱은 확정으로 커서를 옮기고 새 스팟을 보내는데, 창을 옮기지
     /// 않으면 새 자모가 이미 확정된 글자 위(단어 첫 자리)에 계속 그려진다 — 확정된
     /// 글자가 가려지고 조합 중인 자모는 엉뚱한 자리에 보인다.
-    pub fn move_to(&mut self, display: *mut x11::xlib::Display, spot: xim::Point) {
-        let spot = (spot.x as c_int, spot.y as c_int);
+    pub fn move_to(&mut self, display: *mut x11::xlib::Display, spot: &xim::Point) {
+        let spot = (c_int::from(spot.x), c_int::from(spot.y));
         if display.is_null() || spot == self.spot {
             return;
         }
@@ -361,7 +301,7 @@ impl PeWindow {
         self.redraw(display);
     }
 
-    /// ConfigureNotify 이벤트 처리
+    /// `ConfigureNotify` 이벤트 처리
     pub fn configure_notify(&mut self, e: ConfigureNotifyEvent, display: *mut x11::xlib::Display) {
         self.size = (e.width, e.height);
         self.redraw(display);
@@ -388,7 +328,7 @@ fn place_in_parent(
     let (parent_width, parent_height) = unsafe {
         let old_handler = x11::xlib::XSetErrorHandler(Some(dummy_error_handler));
         let mut attrs: x11::xlib::XWindowAttributes = std::mem::zeroed();
-        let ok = x11::xlib::XGetWindowAttributes(display, parent, &mut attrs) != 0;
+        let ok = x11::xlib::XGetWindowAttributes(display, parent, &raw mut attrs) != 0;
         x11::xlib::XSetErrorHandler(old_handler);
         if ok {
             (attrs.width as c_int, attrs.height as c_int)
@@ -396,11 +336,11 @@ fn place_in_parent(
             (10000, 10000)
         }
     };
-    if pos_x + (size.0 as c_int) > parent_width {
-        pos_x = parent_width - (size.0 as c_int);
+    if pos_x + c_int::from(size.0) > parent_width {
+        pos_x = parent_width - c_int::from(size.0);
     }
-    if pos_y + (size.1 as c_int) > parent_height {
-        pos_y = pos_y - (size.1 as c_int) - FONT_SIZE;
+    if pos_y + c_int::from(size.1) > parent_height {
+        pos_y = pos_y - c_int::from(size.1) - FONT_SIZE;
     }
     (pos_x.max(0), pos_y.max(0))
 }
@@ -412,4 +352,74 @@ unsafe extern "C" fn dummy_error_handler(
 ) -> c_int {
     // 에러 무시 (앱 종료 시 윈도우가 이미 삭제되었을 수 있음)
     0
+}
+
+/// 창 종류(팝업)와 `WM_CLASS` 를 붙인다.
+fn set_window_hints(display: *mut x11::xlib::Display, window: c_ulong) {
+    // _NET_WM_WINDOW_TYPE 설정
+    unsafe {
+        let window_type_atom = x11::xlib::XInternAtom(
+            display,
+            c"_NET_WM_WINDOW_TYPE".as_ptr(),
+            x11::xlib::False,
+        );
+        let popup_atom = x11::xlib::XInternAtom(
+            display,
+            c"_NET_WM_WINDOW_TYPE_POPUP_MENU".as_ptr(),
+            x11::xlib::False,
+        );
+        let xa_atom = 4u64;
+
+        x11::xlib::XChangeProperty(
+            display,
+            window,
+            window_type_atom,
+            xa_atom,
+            32,
+            x11::xlib::PropModeReplace,
+            (&raw const popup_atom).cast::<u8>(),
+            1,
+        );
+    }
+
+    // WM_CLASS 설정
+    unsafe {
+        let wm_class: &[u8] = b"unim\0unim\0";
+        let xa_string = 31u64;
+        let xa_wm_class = x11::xlib::XInternAtom(
+            display,
+            c"WM_CLASS".as_ptr(),
+            x11::xlib::False,
+        );
+        x11::xlib::XChangeProperty(
+            display,
+            window,
+            xa_wm_class,
+            xa_string,
+            8,
+            x11::xlib::PropModeReplace,
+            wm_class.as_ptr(),
+            i32::try_from(wm_class.len() - 1).unwrap_or(i32::MAX),
+        );
+    }
+}
+
+/// 조합 글을 그릴 글꼴을 연다. `D2Coding` 이 없으면 고정폭 글꼴로 대신한다.
+fn open_font(display: *mut x11::xlib::Display, screen: c_int) -> Option<*mut x11::xft::XftFont> {
+    // XftFont 로드
+    let xft_font = unsafe {
+        let font_pattern = b"D2Coding:size=14\0";
+        x11::xft::XftFontOpenName(display, screen, font_pattern.as_ptr().cast::<i8>())
+    };
+
+    let xft_font = if xft_font.is_null() {
+        unsafe {
+            let fallback = b"monospace:size=14\0";
+            x11::xft::XftFontOpenName(display, screen, fallback.as_ptr().cast::<i8>())
+        }
+    } else {
+        xft_font
+    };
+
+    (!xft_font.is_null()).then_some(xft_font)
 }

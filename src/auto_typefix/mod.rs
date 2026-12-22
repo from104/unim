@@ -1,4 +1,4 @@
-//! AutoTypeFix 모듈
+//! `AutoTypeFix` 모듈
 //!
 //! 키스트로크 버퍼 기반 실시간 한영 오타 자동 교정.
 //!
@@ -29,10 +29,10 @@ pub use forward::{
 };
 pub use reverse::{check_reverse, check_reverse_outcome};
 
-/// 영어 사전 (include_str! 임베드)
+/// 영어 사전 (`include_str`! 임베드)
 static ENGLISH_WORDS: &str = include_str!("../data/english_words.txt");
 
-/// 영어 사전 HashSet (lazy 초기화)
+/// 영어 사전 `HashSet` (lazy 초기화)
 pub(crate) static DICTIONARY: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     ENGLISH_WORDS
         .lines()
@@ -40,10 +40,10 @@ pub(crate) static DICTIONARY: LazyLock<HashSet<&'static str>> = LazyLock::new(||
         .collect()
 });
 
-/// AutoTypeFix 교정 결과
+/// `AutoTypeFix` 교정 결과
 ///
 /// `Debug` 는 수동 구현이다 — `commit_text`·`corrected`·`original`·`replay_keys` 는 사용자가
-/// 친 텍스트(비밀번호 오입력 포함)라 `{:?}` 로 로그·패닉 메시지에 새면 안 된다(NOTIFY_SPEC §2.3).
+/// 친 텍스트(비밀번호 오입력 포함)라 `{:?}` 로 로그·패닉 메시지에 새면 안 된다(`NOTIFY_SPEC` §2.3).
 /// 글자 수·불리언만 찍는다.
 #[derive(Clone, PartialEq)]
 pub struct AutoTypeFixResult {
@@ -65,7 +65,7 @@ pub struct AutoTypeFixResult {
     /// 라이브 조합에서만 `true`. 순방향은 word 모드면 `true`(보유 영문 라이브 조합),
     /// 역방향은 `word_mode && committed_chars == 0`(committed=0 단일 라이브 조합)일 때만
     /// `true`. 이때 프런트(Windows TSF)는 surrounding-text 삭제(비협조앱 차단·synth 강등)
-    /// 대신 조합 SetText(`update_composition`/`end_composition_with_text`)로 치환한다.
+    /// 대신 조합 `SetText`(`update_composition`/`end_composition_with_text`)로 치환한다.
     /// `false`(음절 모드/committed 섞임)면 기존 삭제 경로와 바이트 동일 — 무회귀 불변식.
     pub replace_composition: bool,
     /// 단어 경계(Space) 판정이 낸 교정인지. `true` 면 `commit_text == corrected`(단어 전체)이고
@@ -112,6 +112,7 @@ pub enum AtfSuppressReason {
 
 impl AtfOutcome {
     /// 교정 결과만 꺼낸다 (억제·미해당은 `None`).
+    #[must_use]
     pub fn into_fix(self) -> Option<AutoTypeFixResult> {
         match self {
             AtfOutcome::Fix(fix) => Some(fix),
@@ -120,6 +121,7 @@ impl AtfOutcome {
     }
 
     /// 억제 사유 (억제가 아니면 `None`).
+    #[must_use]
     pub fn suppressed(&self) -> Option<AtfSuppressReason> {
         match self {
             AtfOutcome::Suppressed(reason) => Some(*reason),

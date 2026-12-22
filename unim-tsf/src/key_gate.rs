@@ -16,13 +16,14 @@ use unim::keycode::ModifierState;
 /// 1. **한/영 전환키** (단축키 조합이 아닐 때) — 통과시키면 대부분의 호스트가
 ///    `OnKeyDown` 을 호출하지 않아 토글 자체가 죽는다. `test_key_down` 의
 ///    `is_toggle` 분기와 정확히 같은 `shortcut_combo` 판정을 쓴다.
-/// 2. **AutoTypeFix 토글 핫키** — 위와 동일한 이유(핫키가 죽는다).
+/// 2. **`AutoTypeFix` 토글 핫키** — 위와 동일한 이유(핫키가 죽는다).
 ///
 /// # Arguments
 /// * `is_toggle` - 이 키가 설정된 한/영 전환키인지 (`engine.is_toggle_key`)
 /// * `self_is_modifier` - 그 키 자체가 수정자 키인지 (우Alt 토글 등)
 /// * `is_atf_hotkey` - `engine.is_atf_hotkey(keycode, modifiers)` 결과
 /// * `modifiers` - 현재 수정자 상태
+#[must_use]
 pub fn keyboard_disabled_allows(
     is_toggle: bool,
     self_is_modifier: bool,

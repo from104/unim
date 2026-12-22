@@ -48,8 +48,8 @@ pub struct HangulInputContext {
     committed: String,
     composer_type: ComposerType,
     /// chord inject 후 보관하는 입력 순서 자모 목록.
-    /// backspace 시 마지막 자모를 pop 한 뒤 chord_compose 재실행 → 재inject.
-    /// inject 외 경로(sequential add_jamo, commit, clear, reset)에서는 비어있음.
+    /// backspace 시 마지막 자모를 pop 한 뒤 `chord_compose` 재실행 → 재inject.
+    /// inject 외 경로(sequential `add_jamo`, commit, clear, reset)에서는 비어있음.
     chord_input_order: Vec<JamoEnum>,
     /// 단어별 preedit 모드 on/off (기본 `false` = syllable 모드).
     ///
@@ -79,6 +79,7 @@ impl Default for HangulInputContext {
 
 impl HangulInputContext {
     /// 새로운 `HangulInputContext`를 생성합니다.
+    #[must_use]
     pub fn new(composer_type: ComposerType) -> Self {
         Self {
             composer: composer_type.create_composer(),
@@ -96,10 +97,14 @@ impl HangulInputContext {
     /// 자판 프로필(`LayoutProfile`)로부터 컨텍스트를 생성합니다.
     ///
     /// `profile.layout_type`(`"2bul"` / `"3bul"`)에 따라 해당 Composer를
-    /// `new_with_profile`로 만들고, combinations + 활성 rule_sets 병합을 적용합니다.
+    /// `new_with_profile`로 만들고, combinations + 활성 `rule_sets` 병합을 적용합니다.
     /// `layout_type`이 이 중 어느 것도 아니면 `TwoBul`로 안전 폴백(영문 계열).
     ///
     /// 스펙: `docs/archive/plans/LAYOUT_PROFILE_V1.md` §5.2, IMPL §2.4.
+    ///
+    /// # Errors
+    ///
+    /// 프로필의 조합 규칙이 잘못돼 조합기를 만들지 못하면 오류를 돌려준다.
     pub fn new_with_profile(
         profile: &crate::keystroke::profile::LayoutProfile,
     ) -> Result<Self, crate::keystroke::profile::BuildError> {
@@ -188,7 +193,7 @@ impl HangulInputContext {
     /// 자모와 키-출처 메타데이터를 함께 입력받아 처리합니다.
     ///
     /// 룰 A(`vowel_combine_head`) 같은 키-별 속성을 composer 큐까지 전달.
-    /// 키맵 → key_meta_map → JamoMeta 변환은 호출자(`press_key`)가 담당.
+    /// 키맵 → `key_meta_map` → `JamoMeta` 변환은 호출자(`press_key`)가 담당.
     ///
     /// # Returns
     /// 입력 처리 성공 여부
@@ -231,7 +236,7 @@ impl HangulInputContext {
         true
     }
 
-    /// compose + 완성음절 라우팅 코어 (process_jamo_with_meta / backspace 재생 공용).
+    /// compose + 완성음절 라우팅 코어 (`process_jamo_with_meta` / backspace 재생 공용).
     ///
     /// 자모를 composer 큐에 넣고, 음절이 완성되면
     /// - 단어 모드(`accumulate_word`)면 `word_buffer` 로 누적,
@@ -310,7 +315,7 @@ impl HangulInputContext {
     ///   - 남은 자모로 `compose_chord` 재실행 → 재inject.
     ///   - 자모가 0개 남으면 preedit 비우고 종료.
     ///
-    /// sequential 모드일 때: 기존 composer.remove_jamo() 경로.
+    /// sequential 모드일 때: 기존 `composer.remove_jamo()` 경로.
     ///
     /// 모음 끌어오기 직후의 ⌫ 는 끌어오기를 되돌린다. 음절 모드에서 교체가 허용돼 있으면
     /// 이때 `committed` 에 다시 넣을 글자가, `take_pull_retract()` 에 앱에서 먼저 지울 글자
@@ -371,7 +376,7 @@ impl HangulInputContext {
                     .enumerate()
                     .map(|(i, j)| ChordEntry {
                         kind: ChordEntryKind::Jamo(*j),
-                        input_order: i as u8,
+                        input_order: u8::try_from(i).unwrap_or(u8::MAX),
                         meta: JamoMeta::default(),
                     })
                     .collect();
@@ -425,6 +430,7 @@ impl HangulInputContext {
     /// **현재 음절만** 반환한다. 단어 모드에서 누적된 단어 전체를 보려면
     /// `get_preedit_display()` 를 사용한다. (내부 호출자·기존 테스트 불변.)
     #[inline]
+    #[must_use]
     pub fn get_preedit(&self) -> &str {
         &self.preedit
     }
@@ -433,6 +439,7 @@ impl HangulInputContext {
     ///
     /// 단어 모드면 누적된 `word_buffer` + 현재 음절(`preedit`)을 합쳐 반환하고,
     /// syllable 모드면 현재 음절(`preedit`)만 반환한다.
+    #[must_use]
     pub fn get_preedit_display(&self) -> String {
         if self.accumulate_word {
             format!("{}{}", self.word_buffer, self.preedit)
@@ -443,6 +450,7 @@ impl HangulInputContext {
 
     /// 현재 확정된 문자열(committed)을 반환합니다.
     #[inline]
+    #[must_use]
     pub fn get_committed(&self) -> &str {
         &self.committed
     }
@@ -567,6 +575,7 @@ impl HangulInputContext {
     /// 단어 모드에서는 누적된 `word_buffer` 가 남아 있어도 조합 중으로 본다.
     /// (syllable 모드에서는 `word_buffer` 가 항상 비어 있어 기존과 동일.)
     #[inline]
+    #[must_use]
     pub fn is_composing(&self) -> bool {
         self.composer.is_compose() || !self.preedit.is_empty() || !self.word_buffer.is_empty()
     }
@@ -589,6 +598,7 @@ impl HangulInputContext {
 
     /// 단어별 preedit 모드(단어 누적)가 켜져 있는지 반환합니다.
     #[inline]
+    #[must_use]
     pub fn is_accumulate_word(&self) -> bool {
         self.accumulate_word
     }
@@ -596,6 +606,7 @@ impl HangulInputContext {
     /// 현재 조합 상태가 "초성만" 채워진 상태인지 반환합니다.
     /// 세벌식 `key_meta.context_alt.when == "choseong_only"` 분기에서 사용.
     #[inline]
+    #[must_use]
     pub fn is_only_cho_filled(&self) -> bool {
         self.composer.get_current_cho().is_some()
             && self.composer.get_current_jung().is_none()
@@ -605,6 +616,7 @@ impl HangulInputContext {
     /// "중성만" 채워진 상태 (cho 없이 jung만, jong 없음).
     /// `context_alt.when == "jungseong_only"` 분기.
     #[inline]
+    #[must_use]
     pub fn is_only_jung_filled(&self) -> bool {
         self.composer.get_current_cho().is_none()
             && self.composer.get_current_jung().is_some()
@@ -614,6 +626,7 @@ impl HangulInputContext {
     /// "초성+중성" 채워짐, 종성 없음.
     /// `context_alt.when == "cho_jung_filled"` 분기.
     #[inline]
+    #[must_use]
     pub fn is_cho_jung_filled(&self) -> bool {
         self.composer.get_current_cho().is_some()
             && self.composer.get_current_jung().is_some()
@@ -623,6 +636,7 @@ impl HangulInputContext {
     /// 종성이 들어 있는 상태 (cho/jung 동반 여부 무관).
     /// `context_alt.when == "jongseong_filled"` 분기.
     #[inline]
+    #[must_use]
     pub fn is_jong_filled(&self) -> bool {
         self.composer.get_current_jong().is_some()
     }
@@ -647,10 +661,10 @@ impl HangulInputContext {
 
     /// chord 결합 결과를 preedit 에 직접 주입합니다 (Phase 3 모아쓰기 경로).
     ///
-    /// 호출 전 기존 preedit 는 flush_preedit() 으로 확정되어 있어야 합니다.
-    /// jamo_queue 를 [cho?, jung?, jong?] 순으로 재구성하고 compose_korean() 을 통해
-    /// current_korean_char 를 갱신한다. is_compose()=true 상태를 유지하므로
-    /// 이후 flush_preedit() → commit() → force_compose_korean() 경로가 올바르게 동작.
+    /// 호출 전 기존 preedit 는 `flush_preedit()` 으로 확정되어 있어야 합니다.
+    /// `jamo_queue` 를 [cho?, jung?, jong?] 순으로 재구성하고 `compose_korean()` 을 통해
+    /// `current_korean_char` 를 갱신한다. `is_compose()=true` 상태를 유지하므로
+    /// 이후 `flush_preedit()` → `commit()` → `force_compose_korean()` 경로가 올바르게 동작.
     ///
     /// # 인자
     /// - `cho`: 초성 (없으면 None)
@@ -659,6 +673,7 @@ impl HangulInputContext {
     /// - `input_order`: chord 입력 순서 자모 목록 (backspace 역제거용). 빈 Vec 이면 추적 비활성.
     ///
     /// 모두 None 이면 no-op (빈 preedit).
+    #[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
     pub fn inject_chord_syllable(
         &mut self,
         cho: Option<Cho>,
@@ -718,6 +733,7 @@ impl HangulInputContext {
     /// 누적은 병합 대상이 아니다). 입력 순서는 chord inject 상태면 `chord_input_order`,
     /// 풀어쓰기 상태면 composer 큐를 그대로 쓴다(Backspace 재구성용).
     #[allow(clippy::type_complexity)]
+    #[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
     pub fn chord_base_parts(
         &mut self,
     ) -> Option<(Option<Cho>, Option<Jung>, Option<Jong>, Vec<JamoEnum>)> {
@@ -738,14 +754,16 @@ impl HangulInputContext {
         Some((cho, jung, jong, order))
     }
 
-    /// 현재 자모 조합 테이블을 반환합니다 (chord_compose 에 전달용).
+    /// 현재 자모 조합 테이블을 반환합니다 (`chord_compose` 에 전달용).
     #[inline]
+    #[must_use]
     pub fn get_combined_jamo(&self) -> &CombinedJamoMap {
         self.composer.get_combined_jamo()
     }
 
     /// 현재 사용 중인 컴포저 타입을 반환합니다.
     #[inline]
+    #[must_use]
     pub fn get_composer_type(&self) -> ComposerType {
         self.composer_type
     }
@@ -776,20 +794,17 @@ impl HangulInputContext {
                 return;
             }
         }
-        self.preedit = match current.get_syllable() {
-            Ok(ch) => {
-                unim_log!("CONTEXT", "  -> get_syllable() = Ok");
-                ch.to_string()
-            }
-            Err(_) => {
-                let compat = current.to_compat_jamo_string();
-                unim_log!(
-                    "CONTEXT",
-                    "  -> get_syllable() = Err, to_compat_jamo_string()={}자",
-                    compat.chars().count()
-                );
-                compat
-            }
+        self.preedit = if let Ok(ch) = current.get_syllable() {
+            unim_log!("CONTEXT", "  -> get_syllable() = Ok");
+            ch.to_string()
+        } else {
+            let compat = current.to_compat_jamo_string();
+            unim_log!(
+                "CONTEXT",
+                "  -> get_syllable() = Err, to_compat_jamo_string()={}자",
+                compat.chars().count()
+            );
+            compat
         };
     }
 }
@@ -896,7 +911,7 @@ mod tests {
     // ContextCondition helper 단위 테스트
     // ========================================================================
 
-    /// 빈 상태 — 모든 조건 false 외 is_only_jung_filled/is_jong_filled도 false.
+    /// 빈 상태 — 모든 조건 false 외 `is_only_jung_filled/is_jong_filled도` false.
     #[test]
     fn context_helpers_empty_state() {
         let mut ctx = HangulInputContext::new(ComposerType::ThreeBul);
@@ -1007,9 +1022,9 @@ mod tests {
     // ========================================================================
 
     /// 시나리오 1: ㅎㄱ → chord "ㅋ" → BS → "ㅎ" → BS → ""
-    /// ㅎ+ㄱ 은 combined_jamo 조합이 없으므로 현 테스트에서는
-    /// 직접 inject_chord_syllable 로 preedit "ㅋ" 를 주입하고
-    /// input_order=[ㅎ,ㄱ] 로 추적한 뒤 backspace 2번 동작을 검증.
+    /// ㅎ+ㄱ 은 `combined_jamo` 조합이 없으므로 현 테스트에서는
+    /// 직접 `inject_chord_syllable` 로 preedit "ㅋ" 를 주입하고
+    /// `input_order`=[ㅎ,ㄱ] 로 추적한 뒤 backspace 2번 동작을 검증.
     #[test]
     fn backspace_after_chord_inject_pops_to_h() {
         let mut ctx = HangulInputContext::new(ComposerType::ThreeBul);
@@ -1062,7 +1077,7 @@ mod tests {
         assert_eq!(ctx.get_preedit(), "");
     }
 
-    /// 시나리오 3: sequential 입력 후 backspace 는 chord_input_order 비어있으므로 기존 경로.
+    /// 시나리오 3: sequential 입력 후 backspace 는 `chord_input_order` 비어있으므로 기존 경로.
     #[test]
     fn backspace_after_sequential_unchanged() {
         let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
@@ -1114,7 +1129,7 @@ mod tests {
 
     /// 시나리오 6: 같은 영역에 자모가 여럿일 때 가장 뒤(가장 늦게 입력) 자모부터 제거.
     ///
-    /// 종성에 ㄴ+ㅎ 가 결합된 ㄶ 의 경우 chord_input_order 에 둘 다 들어 있다.
+    /// 종성에 ㄴ+ㅎ 가 결합된 ㄶ 의 경우 `chord_input_order` 에 둘 다 들어 있다.
     /// BS 1 → 늦게 입력된 ㅎ 제거 → ㄶ → ㄴ 으로 축소.
     #[test]
     fn backspace_chord_within_area_removes_latest() {
@@ -1142,7 +1157,7 @@ mod tests {
         assert_eq!(ctx.get_preedit(), "가");
     }
 
-    /// 시나리오 4: chord inject 후 sequential 자모 추가 → chord_input_order 비워짐 → 이후 BS 는 sequential 경로.
+    /// 시나리오 4: chord inject 후 sequential 자모 추가 → `chord_input_order` 비워짐 → 이후 BS 는 sequential 경로.
     #[test]
     fn backspace_after_chord_then_sequential_clears_chord_order() {
         let mut ctx = HangulInputContext::new(ComposerType::ThreeBul);
@@ -1170,8 +1185,8 @@ mod tests {
     //   (config 미연결 — 다음 Phase)
     // ========================================================================
 
-    /// ① 다음절 누적: "ㄱㅏㄴㅏ" → preedit_display "가나", committed 빈 채.
-    /// 완성된 음절(가)은 committed 가 아니라 word_buffer 로 흘러야 한다.
+    /// ① 다음절 누적: "ㄱㅏㄴㅏ" → `preedit_display` "가나", committed 빈 채.
+    /// 완성된 음절(가)은 committed 가 아니라 `word_buffer` 로 흘러야 한다.
     #[test]
     fn word_mode_accumulates_multiple_syllables() {
         let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
@@ -1213,7 +1228,7 @@ mod tests {
     }
 
     /// ③ backspace 키스트로크 재생: "간"에서 backspace → "가" → "ㄱ" → "".
-    /// 단일 음절도 word_keys 재생으로 자모 단위 후퇴.
+    /// 단일 음절도 `word_keys` 재생으로 자모 단위 후퇴.
     #[test]
     fn word_mode_backspace_replays_keystrokes() {
         let mut ctx = HangulInputContext::new(ComposerType::TwoBul);
@@ -1236,7 +1251,7 @@ mod tests {
     }
 
     /// ③-b 다음절 backspace: "가나"에서 backspace 1회 → 마지막 키(ㅏ) 제거 후 재생.
-    /// 2bul 에서 [ㄱ,ㅏ,ㄴ] 재생은 받침이 붙어 "간"이 되고 word_buffer 는 비워진다
+    /// 2bul 에서 [ㄱ,ㅏ,ㄴ] 재생은 받침이 붙어 "간"이 되고 `word_buffer` 는 비워진다
     /// (도깨비불 분리가 마지막 ㅏ 입력에 의존하므로). 키스트로크 재생의 정확성 확인.
     #[test]
     fn word_mode_backspace_across_syllables() {
@@ -1256,7 +1271,7 @@ mod tests {
         assert_eq!(ctx.get_preedit_display(), "가");
     }
 
-    /// ④ word↔syllable 동치: accumulate_word=false(기본)는 기존 syllable 동작과 동일.
+    /// ④ word↔syllable 동치: `accumulate_word=false(기본)는` 기존 syllable 동작과 동일.
     /// 같은 입력이 word 모드는 누적, syllable 모드는 음절마다 committed.
     #[test]
     fn syllable_mode_unchanged_vs_word_mode() {
@@ -1282,7 +1297,7 @@ mod tests {
         assert_eq!(wrd.get_preedit_display(), "가나");
     }
 
-    /// ④-b 켜고 끄기: 잔여 word_buffer 가 있을 때 set_accumulate_word(false) 가
+    /// ④-b 켜고 끄기: 잔여 `word_buffer` 가 있을 때 `set_accumulate_word(false)` 가
     /// 방어적으로 committed 로 flush 한다.
     #[test]
     fn word_mode_disable_flushes_residual_to_committed() {
@@ -1445,7 +1460,7 @@ mod tests {
         assert_eq!(shown(&ctx), "한ㄹ");
     }
 
-    /// reset / clear_composing / 모드 전환(commit) 경로도 같은 순서를 쓴다.
+    /// reset / `clear_composing` / 모드 전환(commit) 경로도 같은 순서를 쓴다.
     #[test]
     fn two_bul_standalone_jamo_order_survives_commit_paths() {
         let mut ctx = HangulInputContext::new(ComposerType::TwoBul);

@@ -1,4 +1,4 @@
-//! GSettings → config.json 1회성 마이그레이션 (v2)
+//! `GSettings` → config.json 1회성 마이그레이션 (v2)
 //!
 //! UNIM 설정 시스템 개편(Phase 4)에서 GNOME gschema에서 삭제된 13개 키의
 //! 사용자 커스터마이징 값을 `~/.config/unim/config.json`로 이관한다.
@@ -40,7 +40,7 @@ pub struct DconfReader;
 
 impl SettingReader for DconfReader {
     fn read(&self, key: &str) -> Option<String> {
-        let path = format!("{}/{}", DCONF_BASE, key);
+        let path = format!("{DCONF_BASE}/{key}");
         let output = Command::new("dconf").arg("read").arg(&path).output().ok()?;
         if !output.status.success() {
             return None;
@@ -59,8 +59,7 @@ fn dconf_available() -> bool {
     Command::new("dconf")
         .arg("--version")
         .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+        .is_ok_and(|o| o.status.success())
 }
 
 fn config_dir() -> Option<PathBuf> {
@@ -165,105 +164,24 @@ pub fn migrate_v2() {
 pub fn apply_migration(config: &mut Config, default: &Config, reader: &dyn SettingReader) -> usize {
     let mut applied = 0;
 
+    let engine = &mut config.engine;
+    let def = &default.engine;
     // korean-layout → engine.korean.layout
-    if config.engine.korean.layout == default.engine.korean.layout {
-        if let Some(raw) = reader.read("korean-layout") {
-            if let Some(v) = parse_korean_layout(&raw) {
-                config.engine.korean.layout = v;
-                applied += 1;
-            } else {
-                unim_log!(
-                    "DAEMON",
-                    "마이그레이션: korean-layout 값 해석 실패 (skip): {}",
-                    raw
-                );
-            }
-        }
-    }
-
+    applied += migrate_key(&mut engine.korean.layout, &def.korean.layout, reader, "korean-layout", parse_korean_layout);
     // english-layout → engine.english.layout
-    if config.engine.english.layout == default.engine.english.layout {
-        if let Some(raw) = reader.read("english-layout") {
-            if let Some(v) = parse_english_layout(&raw) {
-                config.engine.english.layout = v;
-                applied += 1;
-            } else {
-                unim_log!(
-                    "DAEMON",
-                    "마이그레이션: english-layout 값 해석 실패 (skip): {}",
-                    raw
-                );
-            }
-        }
-    }
-
+    applied += migrate_key(&mut engine.english.layout, &def.english.layout, reader, "english-layout", parse_english_layout);
     // initial-mode → engine.default_category
-    if config.engine.default_category == default.engine.default_category {
-        if let Some(raw) = reader.read("initial-mode") {
-            if let Some(v) = parse_input_category(&raw) {
-                config.engine.default_category = v;
-                applied += 1;
-            } else {
-                unim_log!(
-                    "DAEMON",
-                    "마이그레이션: initial-mode 값 해석 실패 (skip): {}",
-                    raw
-                );
-            }
-        }
-    }
-
+    applied += migrate_key(&mut engine.default_category, &def.default_category, reader, "initial-mode", parse_input_category);
     // mode-sharing → engine.mode_sharing
-    if config.engine.mode_sharing == default.engine.mode_sharing {
-        if let Some(raw) = reader.read("mode-sharing") {
-            if let Some(v) = parse_mode_sharing(&raw) {
-                config.engine.mode_sharing = v;
-                applied += 1;
-            } else {
-                unim_log!(
-                    "DAEMON",
-                    "마이그레이션: mode-sharing 값 해석 실패 (skip): {}",
-                    raw
-                );
-            }
-        }
-    }
-
+    applied += migrate_key(&mut engine.mode_sharing, &def.mode_sharing, reader, "mode-sharing", parse_mode_sharing);
     // toggle-keys → engine.toggle_keys
-    if config.engine.toggle_keys == default.engine.toggle_keys {
-        if let Some(raw) = reader.read("toggle-keys") {
-            if let Some(v) = parse_string_list(&raw) {
-                config.engine.toggle_keys = v;
-                applied += 1;
-            } else {
-                unim_log!(
-                    "DAEMON",
-                    "마이그레이션: toggle-keys 값 해석 실패 (skip): {}",
-                    raw
-                );
-            }
-        }
-    }
-
+    applied += migrate_key(&mut engine.toggle_keys, &def.toggle_keys, reader, "toggle-keys", parse_string_list);
     // hanja-keys → engine.hanja_keys
-    if config.engine.hanja_keys == default.engine.hanja_keys {
-        if let Some(raw) = reader.read("hanja-keys") {
-            if let Some(v) = parse_string_list(&raw) {
-                config.engine.hanja_keys = v;
-                applied += 1;
-            } else {
-                unim_log!(
-                    "DAEMON",
-                    "마이그레이션: hanja-keys 값 해석 실패 (skip): {}",
-                    raw
-                );
-            }
-        }
-    }
+    applied += migrate_key(&mut engine.hanja_keys, &def.hanja_keys, reader, "hanja-keys", parse_string_list);
 
     // auto-typefix-* bools
-    let atf_def = &default.engine.auto_typefix;
-    let atf = &mut config.engine.auto_typefix;
+    let atf_def = &def.auto_typefix;
+    let atf = &mut engine.auto_typefix;
 
     if atf.enabled == atf_def.enabled {
         if let Some(v) = reader
@@ -314,7 +232,7 @@ pub fn apply_migration(config: &mut Config, default: &Config, reader: &dyn Setti
             .read("auto-typefix-kor-threshold")
             .and_then(|r| parse_uint(&r))
         {
-            atf.kor_syllable_threshold = v as u8;
+            atf.kor_syllable_threshold = u8::try_from(v).unwrap_or(u8::MAX);
             applied += 1;
         }
     }
@@ -323,12 +241,36 @@ pub fn apply_migration(config: &mut Config, default: &Config, reader: &dyn Setti
             .read("auto-typefix-eng-min-length")
             .and_then(|r| parse_uint(&r))
         {
-            atf.eng_word_min_length = v as u8;
+            atf.eng_word_min_length = u8::try_from(v).unwrap_or(u8::MAX);
             applied += 1;
         }
     }
 
     applied
+}
+
+/// 아직 기본값인 항목 하나를 옛 설정에서 옮긴다. 옮겼으면 1, 아니면 0.
+/// 값을 해석하지 못하면 로그만 남기고 기본값을 둔다.
+fn migrate_key<T: PartialEq>(
+    slot: &mut T,
+    default: &T,
+    reader: &dyn SettingReader,
+    key: &str,
+    parse: fn(&str) -> Option<T>,
+) -> usize {
+    if *slot != *default {
+        return 0;
+    }
+    let Some(raw) = reader.read(key) else {
+        return 0;
+    };
+    if let Some(v) = parse(&raw) {
+        *slot = v;
+        1
+    } else {
+        unim_log!("DAEMON", "마이그레이션: {} 값 해석 실패 (skip): {}", key, raw);
+        0
+    }
 }
 
 // ---------- 파서 유틸 ----------
@@ -398,7 +340,7 @@ fn parse_mode_sharing(raw: &str) -> Option<ModeSharingMode> {
     }
 }
 
-/// GVariant as (array of string) 파서
+/// `GVariant` as (array of string) 파서
 ///
 /// 예: `['Korean', 'RightAlt']` 또는 `['Hanja', 'F9']`
 fn parse_string_list(raw: &str) -> Option<Vec<String>> {
@@ -422,7 +364,7 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
 
-    /// HashMap 기반 mock reader
+    /// `HashMap` 기반 mock reader
     struct MockReader(HashMap<String, String>);
 
     impl MockReader {

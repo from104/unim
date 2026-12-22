@@ -14,7 +14,7 @@
 //! 종료 코드: 0 완료 · 1 오류 · 2 사용법(알 수 없는 id) · 3 표준 출력이 닫힘(설정 창이 닫힘 — `.part` 는 남긴다).
 //!
 //! 안전: 항상 `<파일>.part` 에만 쓰고 sha256 이 맞을 때만 이름을 바꾼다. 같은 파일을 동시에 받지 못하게
-//! `.part` 에 배타 잠금을 건다(unix flock · Windows share_mode(0)). 표준 출력이 닫혔을 때 `println!` 은
+//! `.part` 에 배타 잠금을 건다(unix flock · Windows `share_mode(0)`). 표준 출력이 닫혔을 때 `println!` 은
 //! `panic = "abort"` 라 코어 덤프가 나므로, 모든 줄을 `writeln!` 로 쓰고 실패하면 취소로 본다.
 
 use std::fs::{File, OpenOptions};
@@ -53,6 +53,7 @@ pub enum DlEvent {
 
 impl DlEvent {
     /// 프로토콜 줄(모듈 머리말).
+    #[must_use]
     pub fn line(&self) -> String {
         match self {
             Self::Start { id, total, resume_from } => format!("start\t{id}\t{total}\t{resume_from}"),
@@ -93,6 +94,7 @@ pub enum DlError {
 
 impl DlError {
     /// 프로토콜 `error` 줄. 취소(`Cancelled`)는 빈 문자열 — 쓸 곳이 닫혔다.
+    #[must_use]
     pub fn line(&self) -> String {
         // 탭·줄바꿈이 섞이면 파싱이 깨진다.
         let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
@@ -109,6 +111,7 @@ impl DlError {
     }
 
     /// 프로세스 종료 코드(모듈 머리말 참고).
+    #[must_use]
     pub fn exit_code(&self) -> u8 {
         match self {
             Self::UnknownModel => 2,
@@ -118,11 +121,13 @@ impl DlError {
     }
 }
 
-fn io_err(e: io::Error) -> DlError {
-    if is_disk_full(&e) {
-        DlError::NoSpace { need: 0, avail: 0 }
-    } else {
-        DlError::Io(e.to_string())
+impl From<io::Error> for DlError {
+    fn from(e: io::Error) -> Self {
+        if is_disk_full(&e) {
+            Self::NoSpace { need: 0, avail: 0 }
+        } else {
+            Self::Io(e.to_string())
+        }
     }
 }
 
@@ -276,7 +281,7 @@ fn open_locked(path: &Path) -> Result<File, DlError> {
         if cfg!(windows) && e.raw_os_error() == Some(32) {
             DlError::Busy
         } else {
-            io_err(e)
+            DlError::from(e)
         }
     })?;
     #[cfg(unix)]
@@ -294,7 +299,7 @@ fn hash_prefix<R: Read>(src: &mut R, len: u64, hasher: &mut Sha256) -> io::Resul
     let mut buf = vec![0u8; 1024 * 1024];
     let mut left = len;
     while left > 0 {
-        let want = left.min(buf.len() as u64) as usize;
+        let want = usize::try_from(left.min(buf.len() as u64)).unwrap_or(usize::MAX);
         let n = src.read(&mut buf[..want])?;
         if n == 0 {
             return Err(io::ErrorKind::UnexpectedEof.into());
@@ -325,7 +330,7 @@ fn pump<R: Read, W: Write>(
     let mut buf = vec![0u8; CHUNK];
     while done < total {
         em.check_cancel()?;
-        let want = (total - done).min(CHUNK as u64) as usize;
+        let want = usize::try_from((total - done).min(CHUNK as u64)).unwrap_or(usize::MAX);
         let n = match src.read(&mut buf[..want]) {
             Ok(0) => break,
             Ok(n) => n,
@@ -334,7 +339,7 @@ fn pump<R: Read, W: Write>(
         };
         hasher.update(&buf[..n]);
         if let Err(e) = dst.write_all(&buf[..n]) {
-            return Err(if is_disk_full(&e) { DlError::NoSpace { need: total - done, avail: 0 } } else { io_err(e) });
+            return Err(if is_disk_full(&e) { DlError::NoSpace { need: total - done, avail: 0 } } else { DlError::from(e) });
         }
         done += n as u64;
         em.progress(done, total, false)?;
@@ -415,13 +420,13 @@ fn run_all(specs: &[Spec], on: &mut Sink<'_>, o: &DlOptions) -> Result<(), DlErr
         return Ok(());
     }
     let dir = specs[0].dir.clone();
-    std::fs::create_dir_all(&dir).map_err(io_err)?;
+    std::fs::create_dir_all(&dir).map_err(DlError::from)?;
     let lock_path = dir.join(".download.lock");
     let lock = open_locked(&lock_path)?;
     let final_of = |s: &Spec| s.dir.join(&s.file);
-    let complete = |s: &Spec| std::fs::metadata(final_of(s)).map(|m| m.is_file() && m.len() == s.size).unwrap_or(false);
+    let complete = |s: &Spec| std::fs::metadata(final_of(s)).is_ok_and(|m| m.is_file() && m.len() == s.size);
     let part_len = |s: &Spec| {
-        std::fs::metadata(part_path(&final_of(s), &s.sha256)).map(|m| m.len().min(s.size)).unwrap_or(0)
+        std::fs::metadata(part_path(&final_of(s), &s.sha256)).map_or(0, |m| m.len().min(s.size))
     };
     let (done, todo): (Vec<&Spec>, Vec<&Spec>) = specs.iter().partition(|s| complete(s));
     if todo.is_empty() {
@@ -491,7 +496,7 @@ fn agent(o: &DlOptions) -> ureq::Agent {
 
 /// 탭 줄을 `out` 에 쓰는 받는 쪽. 쓰기가 실패하면 취소.
 fn line_sink<W: Write>(out: &mut W) -> impl FnMut(DlEvent) -> Result<(), DlError> + '_ {
-    move |ev| writeln!(out, "{}", ev.line()).and_then(|_| out.flush()).map_err(|_| DlError::Cancelled)
+    move |ev| writeln!(out, "{}", ev.line()).and_then(|()| out.flush()).map_err(|_| DlError::Cancelled)
 }
 
 #[cfg(test)]
@@ -499,56 +504,38 @@ fn run_spec<W: Write>(spec: &Spec, out: &mut W) -> Result<(), DlError> {
     run_spec_with(spec, &mut line_sink(out), &DlOptions { cancel: None, user_agent: "unim-asr-test" })
 }
 
-fn run_spec_with(spec: &Spec, on: &mut Sink<'_>, o: &DlOptions) -> Result<(), DlError> {
-    let (offset, grand, last) = match spec.part_of {
-        Some((o, g, l)) => (o, Some(g), l),
-        None => (0, None, true),
-    };
-    let mut em = Emitter { on, cancel: o.cancel, throttle: Throttle { last: None }, offset, grand };
-    em.check_cancel()?;
-    std::fs::create_dir_all(&spec.dir).map_err(io_err)?;
-    let final_path = spec.dir.join(&spec.file);
-    // 이미 받았다 — 크기만 믿는다(다시 해시하면 2초쯤 걸린다). 완성본은 이름 바꾸기로만 생기고 그 전에 sha256 을
-    // 확인하므로 크기가 맞는 파일은 우리가 받은 것으로 본다. 카탈로그 핀(커밋·해시)이 바뀌면 크기도 함께 바뀐다.
-    if std::fs::metadata(&final_path).map(|m| m.is_file() && m.len() == spec.size).unwrap_or(false) {
-        if !last {
-            return em.progress(spec.size, spec.size, true);
-        }
-        return em.emit(DlEvent::Done(done_path(spec)));
-    }
-    // 해시를 넣은 이름 — 핀이 바뀌면 옛 조각을 이어받지 않는다.
-    let part = part_path(&final_path, &spec.sha256);
-    // 해시 없는 옛 이름의 조각은 쓸모없다. 지워 둔다(누가 받는 중이면 Windows 는 실패하고 unix 는 이름만 사라진다 — 무해).
-    let _ = std::fs::remove_file(legacy_part_path(&final_path));
-    let mut file = open_locked(&part)?;
-    let mut part_len = file.metadata().map_err(io_err)?.len();
+/// 받을 준비가 끝난 상태.
+struct Opened {
+    /// 이미 받은 앞부분까지 넣은 해시
+    hasher: Sha256,
+    /// 응답 본문. `None` 이면 이미 다 받아 확인만 하면 된다.
+    body: Option<Box<dyn Read + Send + Sync>>,
+    /// 이어 받는 위치(바이트)
+    resumed: u64,
+}
 
-    if let Some(avail) = free_space(&spec.dir) {
-        let need = need_bytes(spec.size, part_len);
-        if avail < need {
-            return Err(DlError::NoSpace { need, avail });
-        }
-    }
-
+/// 요청을 보내 본문을 연다. 조각이 맞지 않거나 서버가 이어받기를 거절하면 비우고 한 번 더 한다.
+fn open_body(
+    spec: &Spec,
+    o: &DlOptions,
+    file: &mut std::fs::File,
+    mut part_len: u64,
+    em: &Emitter<'_, '_>,
+) -> Result<Opened, DlError> {
     let agent = agent(o);
-    let mut hasher: Sha256;
-    let mut verify_only = false;
     let mut attempt = 0;
-    // 받을 때 응답 본문
-    let mut body: Option<Box<dyn Read + Send + Sync>> = None;
     loop {
         if plan_resume(part_len, spec.size) == ResumePlan::Restart {
-            file.set_len(0).map_err(io_err)?;
+            file.set_len(0).map_err(DlError::from)?;
             part_len = 0;
         }
-        hasher = Sha256::new();
+        let mut hasher = Sha256::new();
         if part_len > 0 {
-            file.seek(SeekFrom::Start(0)).map_err(io_err)?;
-            hash_prefix(&mut file, part_len, &mut hasher).map_err(io_err)?;
+            file.seek(SeekFrom::Start(0)).map_err(DlError::from)?;
+            hash_prefix(file, part_len, &mut hasher).map_err(DlError::from)?;
         }
         if plan_resume(part_len, spec.size) == ResumePlan::VerifyOnly {
-            verify_only = true;
-            break;
+            return Ok(Opened { hasher, body: None, resumed: part_len });
         }
         let mut req = agent.get(&spec.url);
         if part_len > 0 {
@@ -566,7 +553,7 @@ fn run_spec_with(spec: &Spec, on: &mut Sink<'_>, o: &DlOptions) -> Result<(), Dl
                 // 서버가 다른 위치부터 보내면 이어 붙일 수 없다 — 처음부터 다시.
                 let start = r.header("Content-Range").and_then(content_range_start);
                 if start != Some(part_len) {
-                    file.set_len(0).map_err(io_err)?;
+                    file.set_len(0).map_err(DlError::from)?;
                     part_len = 0;
                     attempt += 1;
                     if attempt > 1 {
@@ -574,40 +561,71 @@ fn run_spec_with(spec: &Spec, on: &mut Sink<'_>, o: &DlOptions) -> Result<(), Dl
                     }
                     continue;
                 }
-                body = Some(Box::new(r.into_reader()));
+                return Ok(Opened { hasher, body: Some(Box::new(r.into_reader())), resumed: part_len });
             }
             Action::TruncateAndWrite => {
-                file.set_len(0).map_err(io_err)?;
-                part_len = 0;
-                hasher = Sha256::new();
-                body = Some(Box::new(resp.expect("응답이 있다").into_reader()));
+                file.set_len(0).map_err(DlError::from)?;
+                let body = resp.expect("응답이 있다").into_reader();
+                return Ok(Opened { hasher: Sha256::new(), body: Some(Box::new(body)), resumed: 0 });
             }
-            Action::VerifyOnly => verify_only = true,
+            Action::VerifyOnly => return Ok(Opened { hasher, body: None, resumed: part_len }),
             Action::TruncateAndRetry => {
                 attempt += 1;
                 if attempt > 1 {
                     return Err(DlError::Http(status));
                 }
-                file.set_len(0).map_err(io_err)?;
+                file.set_len(0).map_err(DlError::from)?;
                 part_len = 0;
-                continue;
             }
             Action::Fail(s) => return Err(DlError::Http(s)),
         }
-        break;
     }
+}
+
+fn run_spec_with(spec: &Spec, on: &mut Sink<'_>, o: &DlOptions) -> Result<(), DlError> {
+    let (offset, grand, last) = match spec.part_of {
+        Some((o, g, l)) => (o, Some(g), l),
+        None => (0, None, true),
+    };
+    let mut em = Emitter { on, cancel: o.cancel, throttle: Throttle { last: None }, offset, grand };
+    em.check_cancel()?;
+    std::fs::create_dir_all(&spec.dir).map_err(DlError::from)?;
+    let final_path = spec.dir.join(&spec.file);
+    // 이미 받았다 — 크기만 믿는다(다시 해시하면 2초쯤 걸린다). 완성본은 이름 바꾸기로만 생기고 그 전에 sha256 을
+    // 확인하므로 크기가 맞는 파일은 우리가 받은 것으로 본다. 카탈로그 핀(커밋·해시)이 바뀌면 크기도 함께 바뀐다.
+    if std::fs::metadata(&final_path).is_ok_and(|m| m.is_file() && m.len() == spec.size) {
+        if !last {
+            return em.progress(spec.size, spec.size, true);
+        }
+        return em.emit(DlEvent::Done(done_path(spec)));
+    }
+    // 해시를 넣은 이름 — 핀이 바뀌면 옛 조각을 이어받지 않는다.
+    let part = part_path(&final_path, &spec.sha256);
+    // 해시 없는 옛 이름의 조각은 쓸모없다. 지워 둔다(누가 받는 중이면 Windows 는 실패하고 unix 는 이름만 사라진다 — 무해).
+    let _ = std::fs::remove_file(legacy_part_path(&final_path));
+    let mut file = open_locked(&part)?;
+    let part_len = file.metadata().map_err(DlError::from)?.len();
+
+    if let Some(avail) = free_space(&spec.dir) {
+        let need = need_bytes(spec.size, part_len);
+        if avail < need {
+            return Err(DlError::NoSpace { need, avail });
+        }
+    }
+
+    let Opened { mut hasher, body, resumed: part_len } = open_body(spec, o, &mut file, part_len, &em)?;
 
     if spec.part_of.is_none() {
         em.emit(DlEvent::Start { id: spec.id.clone(), total: spec.size, resume_from: part_len })?;
     }
     if let Some(mut r) = body {
-        file.seek(SeekFrom::Start(part_len)).map_err(io_err)?;
+        file.seek(SeekFrom::Start(part_len)).map_err(DlError::from)?;
         let got = pump(&mut r, &mut file, &mut hasher, part_len, spec.size, &mut em)?;
         if got < spec.size {
             return Err(DlError::Network("연결이 중간에 끊김".into()));
         }
         em.progress(got, spec.size, true)?;
-    } else if verify_only {
+    } else {
         em.progress(spec.size, spec.size, true)?;
     }
     if last {
@@ -621,11 +639,11 @@ fn run_spec_with(spec: &Spec, on: &mut Sink<'_>, o: &DlOptions) -> Result<(), Dl
         let _ = std::fs::remove_file(&part);
         return Err(DlError::Checksum);
     }
-    file.sync_all().map_err(io_err)?;
+    file.sync_all().map_err(DlError::from)?;
     // Windows 는 닫아야 이름을 바꾼다. unix 는 잠금을 쥔 채 바꾸고 나서 놓는다.
     #[cfg(windows)]
     drop(file);
-    std::fs::rename(&part, &final_path).map_err(io_err)?;
+    std::fs::rename(&part, &final_path).map_err(DlError::from)?;
     if !last {
         return Ok(());
     }
@@ -647,6 +665,10 @@ fn done_path(spec: &Spec) -> PathBuf {
 /// 작업 스레드에 알리고 곧바로 `Cancelled` 로 돌아온다. 데이터가 오는 중이면 작업 스레드는 다음 조각에서
 /// 멈추고 `.part` 잠금을 놓는다. 회선이 끊겨 읽기에 묶여 있으면 시간 제한까지 잠금을 쥐므로, 그동안 같은
 /// 모델을 다시 받으면 `Busy` 다.
+///
+/// # Errors
+///
+/// 실패하면 `DlError` 를 돌려준다.
 pub fn download(
     e: &CatalogEntry,
     base: &Path,
@@ -702,6 +724,10 @@ fn download_specs(specs: Vec<Spec>, o: &DlOptions, on: &mut dyn FnMut(DlEvent)) 
 
 /// [`download`] 를 탭 구분 줄로 `out` 에 쓴다(모듈 머리말). UNIM `unim-voice --download-model` 이 쓴다.
 /// 실패하면 `error` 줄은 쓰지 않고 돌려준다 — 부르는 쪽이 [`DlError::line`] 을 쓴다.
+///
+/// # Errors
+///
+/// 실패하면 `DlError` 를 돌려준다.
 pub fn download_model<W: Write>(e: &CatalogEntry, base: PathBuf, out: &mut W) -> Result<(), DlError> {
     let o = DlOptions { cancel: None, user_agent: concat!("unim-voice/", env!("CARGO_PKG_VERSION")) };
     run_all(&Spec::all(e, base), &mut line_sink(out), &o)
@@ -725,7 +751,7 @@ mod tests {
     }
 
     fn body_bytes(n: usize) -> Vec<u8> {
-        (0..n).map(|i| (i * 31 % 251) as u8).collect()
+        (0..n).map(|i| u8::try_from(i * 31 % 251).unwrap_or(u8::MAX)).collect()
     }
 
     fn sha(b: &[u8]) -> String {
@@ -921,7 +947,7 @@ mod tests {
         let _held = open_locked(&d.join(".download.lock")).unwrap();
         let mut out = Vec::new();
         assert!(matches!(run_all(&[s], &mut line_sink(&mut out), &TEST_OPTS), Err(DlError::Busy)));
-        assert!(out.is_empty());
+        assert_eq!(out, [] as [u8; 0]);
         let _ = std::fs::remove_dir_all(&d);
     }
 

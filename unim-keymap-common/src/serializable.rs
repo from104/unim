@@ -6,7 +6,7 @@
 //! 저장하는 얇은 래퍼다.
 //!
 //! 라운드트립 보장:
-//! - 빈 metadata/rule_sets는 None으로 환원되어 출력 JSON에 노출되지 않는다.
+//! - 빈 `metadata/rule_sets`는 None으로 환원되어 출력 JSON에 노출되지 않는다.
 //! - deprecated 필드(`reinterpret`/`scope`/`bidirectional_combine`/`chord_window_ms`)는
 //!   `#[serde(skip_serializing)]`로 본체에서 제외됨.
 
@@ -22,6 +22,7 @@ use unim::keystroke::profile::{
 
 /// 사용자 자판 폴더 — 엔진의 `ProfileRegistry` 가 읽는 곳과 같다
 /// (`UNIM_CONFIG_DIR` 가 있으면 그 아래, 없으면 `dirs::config_dir()` 의 `unim/layouts/`).
+#[must_use]
 pub fn layout_user_dir() -> Option<PathBuf> {
     unim::paths::config_dir().map(|p| p.join("unim").join("layouts"))
 }
@@ -30,6 +31,7 @@ pub fn layout_user_dir() -> Option<PathBuf> {
 ///
 /// 허용: 영문 대소문자·숫자·`_`·`-` (1~64자). 저장 경계에서 마지막으로 막는 검증이라
 /// 다이얼로그 쪽 검사가 빠져도 `../x` 같은 이름으로 폴더 밖에 쓰지 못한다.
+#[must_use]
 pub fn is_valid_profile_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 64
@@ -43,6 +45,7 @@ pub fn is_valid_profile_name(name: &str) -> bool {
 /// 이름이 자판 폴더 **안**의 파일 이름으로 안전한지 — 경로 구분자·`..`·NUL·제어문자·선행 점·
 /// 빈 값만 거른다. 옛 버전이 만든 허용 밖 문자(한글·공백·별칭 등) 이름의 기존 자판을
 /// 제자리 저장할 수 있게 [`is_valid_profile_name`] 보다 느슨하다(새 이름은 UI 쪽이 엄격 검사).
+#[must_use]
 pub fn is_safe_file_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= 128
@@ -57,6 +60,7 @@ pub fn is_safe_file_name(name: &str) -> bool {
 ///
 /// 이름이 [`is_safe_file_name`] 을 통과하지 못하면 `None`. 결과 디렉토리는 호출자가
 /// 필요 시 생성해야 한다.
+#[must_use]
 pub fn layout_user_path(name: &str) -> Option<PathBuf> {
     if !is_safe_file_name(name) {
         return None;
@@ -66,7 +70,8 @@ pub fn layout_user_path(name: &str) -> Option<PathBuf> {
 
 /// `LayoutProfile`을 `RawProfile`로 역변환.
 ///
-/// 빈 metadata/rule_sets는 None으로 정규화해 직렬화 결과에서 누락되게 한다.
+/// 빈 `metadata/rule_sets`는 None으로 정규화해 직렬화 결과에서 누락되게 한다.
+#[must_use]
 pub fn to_raw(profile: &LayoutProfile) -> RawProfile {
     let metadata = if is_metadata_empty(&profile.metadata) {
         None
@@ -107,6 +112,10 @@ pub fn to_raw(profile: &LayoutProfile) -> RawProfile {
 }
 
 /// `LayoutProfile`을 pretty JSON 문자열로.
+///
+/// # Errors
+///
+/// 실패하면 `serde_json::Error` 를 돌려준다.
 pub fn to_pretty_json(profile: &LayoutProfile) -> Result<String, serde_json::Error> {
     serde_json::to_string_pretty(&to_raw(profile))
 }
@@ -118,6 +127,10 @@ pub fn to_pretty_json(profile: &LayoutProfile) -> Result<String, serde_json::Err
 /// `typefix_userdict.rs`/`typefix_blacklist.rs`와 동일한 공유 헬퍼). 저장
 /// 도중 전원 단절·OOM-kill이 발생해도 잘린 JSON이 남지 않는다
 /// (GAP-config-durability-and-write-races-01).
+///
+/// # Errors
+///
+/// 실패하면 `SaveError` 를 돌려준다.
 pub fn save_profile_json(profile: &LayoutProfile) -> Result<PathBuf, SaveError> {
     if !is_safe_file_name(&profile.name) {
         return Err(SaveError::InvalidName(profile.name.clone()));
@@ -134,6 +147,10 @@ pub fn save_profile_json(profile: &LayoutProfile) -> Result<PathBuf, SaveError> 
 /// 돌려 본다. 엔진처럼 실제 활성 규칙 세트만 빌드한다 — 꺼진 세트의 문제는 막지 않고
 /// [`inactive_rule_set_warning`] 이 따로 알린다.
 /// 거부 사유(옛한글 미지원·알 수 없는 자모·상속 대상 없음 등)를 사람이 읽을 문장으로 돌려준다.
+///
+/// # Errors
+///
+/// 실패하면 까닭을 적은 문자열을 돌려준다.
 pub fn validate_profile(profile: &LayoutProfile, registry: &ProfileRegistry) -> Result<(), String> {
     let json = to_pretty_json(profile).map_err(|e| e.to_string())?;
     let parsed = parse_profile_str(&json).map_err(|e| e.to_string())?;
@@ -175,6 +192,7 @@ fn has_unpack_targets_in_inactive_sets(resolved: &LayoutProfile) -> bool {
 
 /// 홀로 쌍자음 풀어쓰기를 켰는데 지금 활성 규칙 세트에는 대상이 없고 꺼진 규칙 세트에만 있으면
 /// 그 사실을 알린다(저장은 허용). 해당 없으면 `None`.
+#[must_use]
 pub fn unpack_lone_double_needs_rule_set(
     profile: &LayoutProfile,
     registry: &ProfileRegistry,
@@ -188,6 +206,7 @@ pub fn unpack_lone_double_needs_rule_set(
 
 /// 꺼진 규칙 세트까지 켠다고 가정해 빌드했을 때의 거부 사유. 실제 활성 세트가 멀쩡한데(저장·가져오기는
 /// 허용) 꺼진 세트만 깨졌으면 `Some` — 켜는 순간 터질 수 있다는 경고용이다. 문제가 없으면 `None`.
+#[must_use]
 pub fn inactive_rule_set_warning(profile: &LayoutProfile, registry: &ProfileRegistry) -> Option<String> {
     let json = to_pretty_json(profile).ok()?;
     let parsed = parse_profile_str(&json).ok()?;
@@ -201,6 +220,7 @@ pub fn inactive_rule_set_warning(profile: &LayoutProfile, registry: &ProfileRegi
 
 /// 두벌식(`type` 이 `2bul` 로 시작) 자판은 1행(숫자 행)을 엔진이 읽지 않는다
 /// (`keyboard_map.rs`: 2벌식은 2행부터). 그 행에 한글 자모가 적혀 있으면 효과가 없다는 경고용.
+#[must_use]
 pub fn has_ignored_row1_hangul(profile: &LayoutProfile) -> bool {
     if !profile.layout_type.starts_with("2bul") {
         return false;
@@ -499,7 +519,7 @@ mod tests {
     static ENV_LOCK: Mutex<()> = Mutex::new(());
 
     fn with_temp_config<R>(f: impl FnOnce(&std::path::Path) -> R) -> R {
-        let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let root = std::env::temp_dir().join(format!("unim-kc-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
@@ -511,7 +531,7 @@ mod tests {
     }
 
     /// 모든 내장(한글·영문) — 저장 → 파일 읽기 → 재파싱 후 전 필드(조합·규칙 세트·
-    /// active_rule_sets·key_meta·metadata·layout)가 JSON 으로 같아야 한다.
+    /// `active_rule_sets`·`key_meta`·metadata·layout)가 JSON 으로 같아야 한다.
     #[test]
     fn save_roundtrip_all_fields_for_every_builtin() {
         use unim::keystroke::profile::builtin::BUILTIN_NAMES;
@@ -619,7 +639,7 @@ mod tests {
         three.layout_type = "3bul".into();
         assert!(validate_profile(&three, &reg).is_err());
         let mut moa = load_builtin_profile("ko_2bul_noshift").unwrap();
-        moa.moachigi = Some(Default::default());
+        moa.moachigi = Some(unim::keystroke::profile::schema::MoachigiSpec::default());
         assert!(validate_profile(&moa, &reg).is_err());
         // 낮은 버전에서 끌어오기를 켜면 저장할 때 v4 로 올린다.
         let mut old = load_builtin_profile("ko_2bul_noshift").unwrap();

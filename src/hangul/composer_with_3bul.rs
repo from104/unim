@@ -1,7 +1,7 @@
 // composer_with_3bul.rs
 //! 세벌식 한글 입력 방식의 조합 로직을 구현합니다.
 //!
-//! 0.2.0+: Rust const 자모 조합 테이블(JUNG/JONG/CHO_COMBINATIONS)과 Lazy static
+//! 0.2.0+: Rust const 자모 조합 테이블(`JUNG/JONG/CHO_COMBINATIONS`)과 Lazy static
 //! `COMBINED_JAMO_3BUL`을 모두 제거. `new()`는 내장 v1 프로필 `ko_3bul390`을
 //! 즉시 로드해 `new_with_profile`로 위임한다. 자모 조합 규칙의 단일 source of
 //! truth는 `src/keystroke/keymap/ko_3bul390.json`(390/391/noshift는 base 동일).
@@ -9,13 +9,13 @@
 //! v3 부분 적용 (Phase 3-rework2):
 //! - `bidirectional_combine=true`이면 cho/jung/jong 영역별로 (a,b) 실패 시 (b,a) 재시도.
 //!   기존 `jong_unordered`를 일반화한 버전. 옵션 OFF 시 기존 동작 100% 동일 (회귀 0).
-//! - `chord_window_ms`: Phase 4 구현 완료. InputEngine 레벨 ChordBuffer가 담당.
+//! - `chord_window_ms`: Phase 4 구현 완료. `InputEngine` 레벨 `ChordBuffer`가 담당.
 
 use crate::hangul::composer::BaseHangulComposer;
 use crate::hangul::composer::CombinedJamoMap;
 use crate::hangul::composer::HangulComposer;
 use crate::hangul::composer::JamoMeta;
-use crate::hangul::jamo::*;
+use crate::hangul::jamo::{JamoEnum, Cho, Jung, Jong};
 use crate::hangul::HangulChar;
 use crate::keystroke::profile::MoachigiSpec;
 
@@ -94,6 +94,11 @@ impl HangulComposer3Bul {
     /// 내장 v1 프로필 `ko_3bul390`(자기 완결 JSON)을 로드해 `new_with_profile`에
     /// 위임한다. JSON은 `src/keystroke/keymap/ko_3bul390.json`이 단일 source of
     /// truth이며, 빌드 시 `include_str!`로 임베드되므로 런타임 I/O 없음.
+    ///
+    /// # Panics
+    ///
+    /// 내장 `ko_3bul390` 프로필이 깨졌을 때만 멈춘다(빌드에 박힌 JSON 이라 시험이 지킨다).
+    #[must_use]
     pub fn new() -> Self {
         let profile = crate::keystroke::profile::load_builtin_profile("ko_3bul390")
             .expect("builtin ko_3bul390 profile must always parse");
@@ -104,7 +109,11 @@ impl HangulComposer3Bul {
     /// `LayoutProfile`에서 추출한 조합 규칙을 주입해 생성.
     ///
     /// 0.2.0+: 모든 입력 프로필은 v1/v2/v3. `combinations` + 활성 `rule_sets`가 반영된 맵을
-    /// 주입한다. v3 프로필이면 merged_moachigi()를 적용.
+    /// 주입한다. v3 프로필이면 `merged_moachigi()`를 적용.
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 `crate::keystroke::profile::BuildError` 를 돌려준다.
     pub fn new_with_profile(
         profile: &crate::keystroke::profile::LayoutProfile,
     ) -> Result<Self, crate::keystroke::profile::BuildError> {
@@ -119,16 +128,17 @@ impl HangulComposer3Bul {
     }
 
     /// 현재 활성화된 moachigi 파라미터 참조.
+    #[must_use]
     pub fn effective_moachigi(&self) -> Option<&MoachigiSpec> {
         self.moachigi.as_ref()
     }
 
-    /// bidirectional_combine 활성 여부 편의 접근자.
+    /// `bidirectional_combine` 활성 여부 편의 접근자.
+    #[must_use]
     pub fn is_bidirectional_combine(&self) -> bool {
         self.moachigi
             .as_ref()
-            .map(|m| m.bidirectional_combine)
-            .unwrap_or(false)
+            .is_some_and(|m| m.bidirectional_combine)
     }
 }
 
@@ -226,7 +236,7 @@ impl HangulComposer for HangulComposer3Bul {
                         }
                     }
                 }
-                _ => {}
+                JamoEnum::Special(_) => {}
             }
         }
 
@@ -286,7 +296,7 @@ impl HangulComposer for HangulComposer3Bul {
     }
 
     fn clear_jamo(&mut self) {
-        self.base_composer.clear_jamo()
+        self.base_composer.clear_jamo();
     }
 
     fn get_current_cho(&self) -> Option<Cho> {
@@ -334,11 +344,11 @@ impl HangulComposer for HangulComposer3Bul {
     }
 
     fn push_back_synced(&mut self, jamo: JamoEnum, meta: JamoMeta) {
-        self.base_composer.push_back_synced(jamo, meta)
+        self.base_composer.push_back_synced(jamo, meta);
     }
 
     fn clear_queues_synced(&mut self) {
-        self.base_composer.clear_queues_synced()
+        self.base_composer.clear_queues_synced();
     }
 }
 
@@ -544,7 +554,7 @@ mod tests {
         assert_eq!(c.get_current_jong(), Some(Jong::GiyeokSiot));
     }
 
-    /// O1-jong-rev: bidirectional_combine=true (사용자 config 주입) → 역순 종성 결합 활성 검증.
+    /// O1-jong-rev: `bidirectional_combine=true` (사용자 config 주입) → 역순 종성 결합 활성 검증.
     ///
     /// Phase 7: 프로필 로드 후 moachigi 수동 주입 (사용자 config 주입 패턴).
     #[test]
@@ -563,13 +573,13 @@ mod tests {
         ac.add_jamo(JamoEnum::Jung(Jung::A));
         ac.add_jamo(JamoEnum::Jong(Jong::Giyeok));
         // 정순 ᆨ+ᆺ=ᆪ 규칙 있음, 역순 검증은 플래그로만 확인
-        assert!(ac.effective_moachigi().map(|m| m.bidirectional_combine).unwrap_or(false));
+        assert!(ac.effective_moachigi().is_some_and(|m| m.bidirectional_combine));
         // 수동으로 역순 세팅 확인 (단위 테스트)
         c.moachigi = Some(MoachigiSpec { bidirectional_combine: true, chord_window_ms: 0 });
         assert!(c.is_bidirectional_combine());
     }
 
-    /// O1-off: bidirectional_combine=false → 역순 경로 진입 안 함.
+    /// O1-off: `bidirectional_combine=false` → 역순 경로 진입 안 함.
     #[test]
     fn o1_off_bidirectional_combine_false() {
         let mut c = HangulComposer3Bul::new();
@@ -577,7 +587,7 @@ mod tests {
         assert!(!c.is_bidirectional_combine());
     }
 
-    /// O2-zero-default: chord_window_ms=0 → 기존 동작 (즉시 처리).
+    /// O2-zero-default: `chord_window_ms=0` → 기존 동작 (즉시 처리).
     #[test]
     fn o2_zero_chord_window_is_default_behavior() {
         let mut c = HangulComposer3Bul::new();
@@ -586,7 +596,7 @@ mod tests {
         assert_eq!(c.effective_moachigi().map(|m| m.chord_window_ms), Some(0));
     }
 
-    /// O2-off-when-O1-off: bidirectional_combine=false → chord_window_ms 무시.
+    /// O2-off-when-O1-off: `bidirectional_combine=false` → `chord_window_ms` 무시.
     #[test]
     fn o2_off_when_o1_off() {
         let mut c = HangulComposer3Bul::new();
@@ -604,7 +614,7 @@ mod tests {
     // O1-cho-rev / O1-jung-rev: cho·jung 영역 양방향 결합 (Phase 3-rework3)
     // ======================================================================
 
-    /// O1-cho-rev: bidirectional_combine=true (사용자 config 주입) → 역순 초성 결합 활성 검증.
+    /// O1-cho-rev: `bidirectional_combine=true` (사용자 config 주입) → 역순 초성 결합 활성 검증.
     ///
     /// 안마태 자판에 (ㄱ,ㅎ)→ㅋ 정방향 등록.
     /// 입력 순서: ㅎ(cho=H) → ㄱ(incoming=G).
@@ -628,7 +638,7 @@ mod tests {
         assert_eq!(ac.get_current_cho(), Some(Cho::K), "역순 cho 결합: (G,H)→K");
     }
 
-    /// O1-jung-rev: bidirectional_combine=true (사용자 config 주입) → 역순 중성 결합 활성 검증.
+    /// O1-jung-rev: `bidirectional_combine=true` (사용자 config 주입) → 역순 중성 결합 활성 검증.
     ///
     /// 안마태 자판에 (ㅗ,ㅏ)→ㅘ 정방향 등록.
     /// 입력 순서: ㅏ(jung=A) → ㅗ(incoming=O).
@@ -654,7 +664,7 @@ mod tests {
         assert_eq!(ac.get_current_jung(), Some(Jung::WA), "역순 jung 결합: (O,A)→WA");
     }
 
-    /// O1-cho-off-no-reverse: bidirectional_combine=false → cho 역순 결합 안 함.
+    /// O1-cho-off-no-reverse: `bidirectional_combine=false` → cho 역순 결합 안 함.
     ///
     /// 동일 입력(ㅎ→ㄱ) 시 (G,H)→K 역순 매치 없음.
     /// 새 음절 시작 (기존 동작: cho 충돌 시 flush 후 새 음절).
@@ -678,7 +688,7 @@ mod tests {
         assert_eq!(ac.get_current_cho(), Some(Cho::G), "OFF 시 새 음절 초성 = G");
     }
 
-    /// O1-jung-off-no-reverse: bidirectional_combine=false → jung 역순 결합 안 함.
+    /// O1-jung-off-no-reverse: `bidirectional_combine=false` → jung 역순 결합 안 함.
     #[test]
     fn o1_jung_off_no_reverse() {
         let profile = crate::keystroke::profile::load_builtin_profile("ko_3bul_anmatae")

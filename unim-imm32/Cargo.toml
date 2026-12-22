@@ -18,6 +18,7 @@ crate-type = ["cdylib"]
 embed-resource.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+unim-num.workspace = true
 unim = { path = ".." }
 unim-windows-common = { path = "../unim-windows-common" }
 windows-core.workspace = true
@@ -32,3 +33,6 @@ windows = { workspace = true, features = [
     "Win32_UI_WindowsAndMessaging",      # WM_IME_*, RegisterClass, DefWindowProc, HWND msgs
     "Win32_Graphics_Gdi",                # UI window paint (candidate window scaffold)
 ] }
+
+[lints]
+workspace = true

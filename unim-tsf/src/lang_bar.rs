@@ -1,14 +1,15 @@
-//! 언어 바 아이템 — 한/영 모드 표시 버튼 (ITfLangBarItemButton)
+//! 언어 바 아이템 — 한/영 모드 표시 버튼 (`ITfLangBarItemButton`)
 //!
 //! 갭1(엔진→langbar) · 갭2(langbar→엔진) 를 모두 닫는 구현.
-//! LangBarState (Arc 공유) 를 통해 text_service 와 UnimLangBarButton 이
-//! 동일 is_korean 플래그와 ITfLangBarItemSink 를 참조한다.
+//! `LangBarState` (Arc 공유) 를 통해 `text_service` 와 `UnimLangBarButton` 이
+//! 동일 `is_korean` 플래그와 `ITfLangBarItemSink` 를 참조한다.
 
+#![allow(clippy::ref_as_ptr, clippy::inline_always, reason = "windows-rs #[implement] 매크로가 만든 코드에서 나는 경고라 항목에 달 수 없다")]
 use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use windows::core::*;
-use windows::Win32::Foundation::*;
+use windows::core::{w, implement, link, PCWSTR, Interface, Result, BOOL, BSTR, Ref, GUID, IUnknown};
+use windows::Win32::Foundation::{HWND, RECT, COLORREF, TRUE, WPARAM, LPARAM, LRESULT, POINT, E_FAIL, E_INVALIDARG};
 use windows::Win32::Graphics::Gdi::{
     CreateBitmap, CreateCompatibleBitmap, CreateCompatibleDC, CreateFontW, DeleteDC, DeleteObject,
     DrawTextW, GetDC, PatBlt, ReleaseDC, SelectObject, SetBkColor, SetBkMode, SetTextColor,
@@ -21,7 +22,7 @@ use windows::Win32::System::Registry::{
     RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD,
 };
 use windows::Win32::UI::Accessibility::NotifyWinEvent;
-use windows::Win32::UI::TextServices::*;
+use windows::Win32::UI::TextServices::{ITfLangBarItemSink, ITfThreadMgr, TF_LBI_STATUS, TF_LBI_ICON, TF_LBI_TEXT, ITfLangBarItemButton, ITfLangBarItem, ITfSource, ITfLangBarItem_Impl, TF_LANGBARITEMINFO, GUID_LBI_INPUTMODE, TF_LBI_STYLE_BTN_BUTTON, TF_LBI_STYLE_BTN_MENU, TF_LBI_STYLE_SHOWNINTRAY, ITfLangBarItemButton_Impl, TfLBIClick, TF_LBI_CLK_LEFT, TF_LBI_CLK_RIGHT, ITfMenu, ITfSource_Impl};
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, CS_NOCLOSE,
     DefWindowProcW, DestroyMenu, DestroyWindow, GetForegroundWindow, GetSystemMetrics,
@@ -33,7 +34,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 
 /// 문자열 메뉴 항목 플래그. Win32 `MF_STRING` == 0x0 이지만 windows-rs 0.62 가
-/// 상수를 노출하지 않아 직접 정의한다 (AppendMenuW 의 uflags 인자용).
+/// 상수를 노출하지 않아 직접 정의한다 (`AppendMenuW` 의 uflags 인자용).
 const MF_STRING: MENU_ITEM_FLAGS = MENU_ITEM_FLAGS(0x0000_0000);
 
 // windows-rs 0.62 의 TrackPopupMenuEx 바인딩은 반환을 `BOOL` 로 감싸, TPM_RETURNCMD
@@ -74,7 +75,7 @@ fn system_uses_dark_theme() -> bool {
         .collect();
     let value: Vec<u16> = "SystemUsesLightTheme\0".encode_utf16().collect();
     let mut data: u32 = 1; // 기본=라이트
-    let mut size = std::mem::size_of::<u32>() as u32;
+    let mut size = unim_num::size_u32::<u32>();
     unsafe {
         let r = RegGetValueW(
             HKEY_CURRENT_USER,
@@ -82,8 +83,8 @@ fn system_uses_dark_theme() -> bool {
             PCWSTR(value.as_ptr()),
             RRF_RT_REG_DWORD,
             None,
-            Some(&mut data as *mut u32 as *mut core::ffi::c_void),
-            Some(&mut size),
+            Some((&raw mut data).cast::<core::ffi::c_void>()),
+            Some(&raw mut size),
         );
         if r.is_err() {
             return false; // 조회 실패 → 라이트로 폴백
@@ -99,8 +100,8 @@ fn system_uses_dark_theme() -> bool {
 /// 라이트 테마면 검은색으로 칠한다. 작업표시줄 어느 테마에서도 글자가 또렷하다.
 ///
 /// .ico 리소스를 DLL 에 임베드하지 않고 런타임에 그려, 현재 입력 상태와 테마를
-/// 함께 반영한다. 어떤 단계든 실패하면 `None` → 호출자(GetIcon)는 E_FAIL 폴백.
-/// 반환 HICON 의 소유권은 OS 에 있다(GetIcon 계약 — OS 가 DestroyIcon).
+/// 함께 반영한다. 어떤 단계든 실패하면 `None` → 호출자(GetIcon)는 `E_FAIL` 폴백.
+/// 반환 HICON 의 소유권은 OS 에 있다(GetIcon 계약 — OS 가 `DestroyIcon`).
 fn create_status_icon(text: &str) -> Option<HICON> {
     unsafe {
         let cx = GetSystemMetrics(SM_CXSMICON);
@@ -137,7 +138,7 @@ fn create_status_icon(text: &str) -> Option<HICON> {
             0,
             0,
             0,
-            FW_SEMIBOLD.0 as i32,
+            FW_SEMIBOLD.0.cast_signed(),
             0,
             0,
             0,
@@ -145,7 +146,7 @@ fn create_status_icon(text: &str) -> Option<HICON> {
             OUT_DEFAULT_PRECIS,
             CLIP_DEFAULT_PRECIS,
             CLEARTYPE_QUALITY,
-            (DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
+            u32::from(DEFAULT_PITCH.0 | FF_DONTCARE.0),
             w!("Malgun Gothic"),
         );
         let mut wide: Vec<u16> = text.encode_utf16().collect();
@@ -165,7 +166,7 @@ fn create_status_icon(text: &str) -> Option<HICON> {
             SetBkMode(mask_dc, OPAQUE);
             SetBkColor(mask_dc, COLORREF(0x00FF_FFFF)); // 배경=흰(1)
             SetTextColor(mask_dc, COLORREF(0x0000_0000)); // 글자=검(0)
-            let _ = DrawTextW(mask_dc, &mut wide, &mut rect, dt_flags);
+            let _ = DrawTextW(mask_dc, &mut wide, &raw mut rect, dt_flags);
             SelectObject(mask_dc, old_f);
             SelectObject(mask_dc, old);
             let _ = DeleteDC(mask_dc);
@@ -183,7 +184,7 @@ fn create_status_icon(text: &str) -> Option<HICON> {
         let old_font = SelectObject(mem_dc, HGDIOBJ(hfont.0));
         SetBkMode(mem_dc, TRANSPARENT);
         SetTextColor(mem_dc, text_color);
-        let _ = DrawTextW(mem_dc, &mut wide, &mut rect, dt_flags);
+        let _ = DrawTextW(mem_dc, &mut wide, &raw mut rect, dt_flags);
         SelectObject(mem_dc, old_font);
         SelectObject(mem_dc, old_bmp);
 
@@ -198,7 +199,7 @@ fn create_status_icon(text: &str) -> Option<HICON> {
             hbmColor: color_bmp,
         };
         // CreateIconIndirect 는 비트맵을 복사하므로 이후 우리 비트맵 삭제 가능.
-        let hicon = CreateIconIndirect(&ii).ok();
+        let hicon = CreateIconIndirect(&raw const ii).ok();
 
         let _ = DeleteObject(HGDIOBJ(color_bmp.0));
         let _ = DeleteObject(HGDIOBJ(mask_bmp.0));
@@ -222,7 +223,7 @@ const MENU_ID_HELP: u32 = 5;
 
 /// UX-WIN-V04: 언어바/트레이 메뉴 5항목 라벨 — ko/en 분기.
 ///
-/// InitMenu(레거시 플로팅 바)와 show_context_menu(Win11 트레이 우클릭) 두 경로가
+/// InitMenu(레거시 플로팅 바)와 `show_context_menu`(`Win11` 트레이 우클릭) 두 경로가
 /// 같은 5항목을 각자 그리므로, 라벨을 한 곳에 모아 두 경로가 갈라지지 않게 한다.
 fn menu_labels() -> [(&'static str, u32); 5] {
     if ui_language_is_korean() {
@@ -256,7 +257,7 @@ fn ui_language_is_korean() -> bool {
 ///
 /// 언어바 DLL 은 msctf 가 로드하는 **임의의 호스트 프로세스** 안에서 돈다.
 /// 스토어 앱·브라우저 렌더러 같은 AppContainer/저 무결성 프로세스에서는
-/// `ShellExecuteW` 가 실패할 수 있으므로(`popup_ipc.rs` 의 AppContainer 판별과
+/// `ShellExecuteW` 가 실패할 수 있으므로(`popup_ipc.rs` 의 `AppContainer` 판별과
 /// 같은 사유), 그때는 정상 무결성 프로세스인 `unim-settings.exe` 를 띄운다.
 ///
 /// **폴백은 2단계다**: 설정 창이 열릴 뿐이고, 사용자가 사이드바 하단의
@@ -286,7 +287,7 @@ fn open_help_or_fallback() {
 
 /// 정보(About) 다이얼로그를 띄운다.
 ///
-/// settings_dialog 의 본문(커스텀 창)을 건드리지 않고, Win32 `MessageBoxW`
+/// `settings_dialog` 의 본문(커스텀 창)을 건드리지 않고, Win32 `MessageBoxW`
 /// 로 UNIM 이름·버전·간단한 설명을 표시한다. TSF STA 스레드(OnMenuSelect)
 /// 에서 호출되며, 모달이므로 추가 메시지 펌프가 필요 없다.
 ///
@@ -322,9 +323,9 @@ fn show_about_dialog(hwnd: HWND) {
 
 // ── helper 창 WndProc ──────────────────────────────────────────────────────────
 
-/// TrackPopupMenuEx owner 용 helper 창의 메시지 처리기.
+/// `TrackPopupMenuEx` owner 용 helper 창의 메시지 처리기.
 ///
-/// 최소 구현: DefWindowProcW 에 위임. 이 창은 화면 밖에 있어 사용자에게 보이지 않는다.
+/// 최소 구현: `DefWindowProcW` 에 위임. 이 창은 화면 밖에 있어 사용자에게 보이지 않는다.
 unsafe extern "system" fn helper_wnd_proc(
     hwnd: HWND,
     msg: u32,
@@ -336,12 +337,12 @@ unsafe extern "system" fn helper_wnd_proc(
 
 // ── 공유 상태 ──────────────────────────────────────────────────────────────────
 
-/// text_service 와 UnimLangBarButton 이 Arc 로 공유하는 랭귀지바 상태.
+/// `text_service` 와 `UnimLangBarButton` 이 Arc 로 공유하는 랭귀지바 상태.
 ///
-/// - `is_korean`: 엔진 모드의 캐시. text_service(OnKeyDown 후) 와
+/// - `is_korean`: 엔진 모드의 캐시. `text_service`(`OnKeyDown` 후) 와
 ///   UnimLangBarButton(OnClick/OnMenuSelect) 양쪽에서 갱신.
-/// - `sink`: Windows 가 AdviseSink 로 등록한 ITfLangBarItemSink.
-///   갱신 시 OnUpdate() 를 발사해 랭귀지바에 변화를 알린다.
+/// - `sink`: Windows 가 `AdviseSink` 로 등록한 `ITfLangBarItemSink`.
+///   갱신 시 `OnUpdate()` 를 발사해 랭귀지바에 변화를 알린다.
 pub struct LangBarState {
     pub is_korean: AtomicBool,
     /// 현재 포커스 앱이 오버레이 폴백(composition 미지원 CUAS/IMM32 브리지)이라
@@ -349,17 +350,17 @@ pub struct LangBarState {
     /// 덧붙여 사용자에게 조용한 OFF 를 고지한다. OnSetFocus(정상 앱 복귀) 시 해제된다.
     pub atf_limited: AtomicBool,
     pub sink: Mutex<Option<ITfLangBarItemSink>>,
-    /// ActivateEx 에서 주입되는 thread_mgr + client id.
+    /// `ActivateEx` 에서 주입되는 `thread_mgr` + client id.
     /// `update()` 가 OS 입력 표시기 compartment 를 동기화할 때 사용한다.
-    /// 키 입력 경로(OnKeyDown)와 랭귀지바 클릭 경로(toggle_engine_mode) 양쪽이
+    /// 키 입력 경로(OnKeyDown)와 랭귀지바 클릭 경로(`toggle_engine_mode`) 양쪽이
     /// 모두 `update()` 를 거치므로, compartment 동기화를 여기 한 곳에 모은다.
     tsf: Mutex<Option<(ITfThreadMgr, u32)>>,
-    /// TrackPopupMenuEx 의 owner HWND fallback 용 helper 창.
+    /// `TrackPopupMenuEx` 의 owner HWND fallback 용 helper 창.
     ///
-    /// GetForegroundWindow() 가 NULL(HWND(0))을 반환하는 경우(트레이 인디케이터
-    /// 우클릭 시 전경 창이 없는 상황) TrackPopupMenuEx 에 NULL owner 를 전달하면
-    /// 메뉴가 표시되지 않는다. 이를 막기 위해 화면 밖 1×1 WS_POPUP 창을 지연
-    /// 생성해 보관한다. message-only(HWND_MESSAGE) 는 TrackPopupMenuEx dismiss 가
+    /// `GetForegroundWindow()` 가 NULL(HWND(0))을 반환하는 경우(트레이 인디케이터
+    /// 우클릭 시 전경 창이 없는 상황) `TrackPopupMenuEx` 에 NULL owner 를 전달하면
+    /// 메뉴가 표시되지 않는다. 이를 막기 위해 화면 밖 1×1 `WS_POPUP` 창을 지연
+    /// 생성해 보관한다. message-only(HWND_MESSAGE) 는 `TrackPopupMenuEx` dismiss 가
     /// 깨지므로 가시 창이어야 한다.
     helper_hwnd: Mutex<HWND>,
 }
@@ -380,21 +381,21 @@ impl LangBarState {
         })
     }
 
-    /// ActivateEx 에서 thread_mgr + client id 를 주입한다.
+    /// `ActivateEx` 에서 `thread_mgr` + client id 를 주입한다.
     /// 이후 `update()` 호출 시 compartment 동기화가 활성화된다.
     pub fn set_tsf(&self, thread_mgr: ITfThreadMgr, tid: u32) {
         *self.tsf.lock().unwrap() = Some((thread_mgr, tid));
     }
 
-    /// TrackPopupMenuEx owner 용 helper HWND 를 지연 생성·반환한다.
+    /// `TrackPopupMenuEx` owner 용 helper HWND 를 지연 생성·반환한다.
     ///
-    /// GetForegroundWindow() 가 NULL(HWND(0))일 때 TrackPopupMenuEx 에 NULL owner 를
+    /// `GetForegroundWindow()` 가 NULL(HWND(0))일 때 `TrackPopupMenuEx` 에 NULL owner 를
     /// 전달하면 메뉴가 표시되지 않는다. 이 함수는 화면 밖(-32000, -32000) 1×1
-    /// WS_POPUP 창을 한 번만 만들어 재사용한다.
+    /// `WS_POPUP` 창을 한 번만 만들어 재사용한다.
     ///
-    /// - message-only 창(HWND_MESSAGE)은 TrackPopupMenuEx 의 dismiss(클릭 아웃 닫기)가
+    /// - message-only 창(`HWND_MESSAGE`)은 `TrackPopupMenuEx` 의 dismiss(클릭 아웃 닫기)가
     ///   깨지므로 가시(visible) 창으로 만든다. 화면 밖 좌표라 사용자 눈에 보이지 않는다.
-    /// - DLL 수명 동안 유지되며 DeactivateEx 에서 명시적으로 파괴할 수도 있다.
+    /// - DLL 수명 동안 유지되며 `DeactivateEx` 에서 명시적으로 파괴할 수도 있다.
     ///
     /// 실패 시 HWND(0) 반환 → 호출자가 적절히 처리.
     pub fn get_or_create_helper_hwnd(&self) -> HWND {
@@ -409,7 +410,7 @@ impl LangBarState {
             // 창 클래스 최초 등록. RegisterClassExW 는 같은 클래스명이 이미 등록돼
             // 있으면 ERROR_CLASS_ALREADY_EXISTS(1410) 을 반환하므로 결과 무시해도 안전.
             let wc = WNDCLASSEXW {
-                cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+                cbSize: unim_num::size_u32::<WNDCLASSEXW>(),
                 style: CS_NOCLOSE,
                 lpfnWndProc: Some(helper_wnd_proc),
                 cbClsExtra: 0,
@@ -422,7 +423,7 @@ impl LangBarState {
                 lpszClassName: PCWSTR(class_name.as_ptr()),
                 hIconSm: HICON::default(),
             };
-            let _ = RegisterClassExW(&wc);
+            let _ = RegisterClassExW(&raw const wc);
 
             let title: Vec<u16> = "\0".encode_utf16().collect();
             // 화면 밖(-32000, -32000) 1×1 WS_POPUP 창. WS_VISIBLE 이어야
@@ -450,7 +451,7 @@ impl LangBarState {
         }
     }
 
-    /// helper HWND 를 파괴한다. DeactivateEx 또는 DLL_PROCESS_DETACH 에서 호출.
+    /// helper HWND 를 파괴한다. `DeactivateEx` 또는 `DLL_PROCESS_DETACH` 에서 호출.
     pub fn destroy_helper_hwnd(&self) {
         let mut guard = self.helper_hwnd.lock().unwrap();
         if guard.0 as isize != 0 {
@@ -461,10 +462,10 @@ impl LangBarState {
         }
     }
 
-    /// is_korean 을 갱신하고, sink OnUpdate 발사 + OS compartment 동기화 +
+    /// `is_korean` 을 갱신하고, sink `OnUpdate` 발사 + OS compartment 동기화 +
     /// 스크린리더 능동 통지(NotifyWinEvent) + (옵션) 비프를 한다.
     ///
-    /// OnKeyDown(엔진 토글)·toggle_engine_mode(랭귀지바 클릭) 양쪽이 이 한 곳을
+    /// OnKeyDown(엔진 토글)·`toggle_engine_mode`(랭귀지바 클릭) 양쪽이 이 한 곳을
     /// 거치므로, 모드 변경 시 랭귀지바와 OS 입력 표시기가 항상 함께 갱신된다.
     ///
     /// `announce_beep` = `config.engine.toggle_announce_beep`. true 면 한/영 차등
@@ -486,14 +487,14 @@ impl LangBarState {
         }
         // I7: 한/영 전환 능동 통지 — 스크린리더(NVDA/Narrator)가 토글 즉시 낭독하도록
         // 이벤트를 발생시키고, 옵션이 켜져 있으면 차등 비프로 무시각 확인을 돕는다.
-        self.announce_mode_change(is_korean, announce_beep);
+        Self::announce_mode_change(is_korean, announce_beep);
     }
 
     /// 오버레이 폴백(자동교정 제한) 상태를 설정하고, 전이 시에만 랭바 툴팁 갱신
-    /// (OnUpdate) + 스크린리더 능동 통지(NotifyWinEvent)를 발사한다.
+    /// (`OnUpdate`) + 스크린리더 능동 통지(NotifyWinEvent)를 발사한다.
     ///
     /// 매 폴백 키마다 호출돼도 값이 바뀔 때만 통지하므로(compare-and-swap) 과도
-    /// 알림이 없다. 호출부(text_service)는 HWND 집합으로 로그를 앱당 1회로 더 조인다.
+    /// 알림이 없다. 호출부(`text_service`)는 HWND 집합으로 로그를 앱당 1회로 더 조인다.
     pub fn set_atf_limited(&self, limited: bool) {
         let prev = self.atf_limited.swap(limited, Ordering::SeqCst);
         if prev == limited {
@@ -528,7 +529,7 @@ impl LangBarState {
     /// (b) `announce_beep` 가 true 면 한/영 차등 비프음(한글=높은 음 2번, 영문=낮은
     ///     음 1번)으로 무시각 확인을 제공한다. Beep 은 동기 블로킹이므로 입력 스레드
     ///     지연을 피하기 위해 별도 스레드에서 울린다.
-    fn announce_mode_change(&self, is_korean: bool, announce_beep: bool) {
+    fn announce_mode_change(is_korean: bool, announce_beep: bool) {
         unsafe {
             let hwnd = GetForegroundWindow();
             if hwnd.0 as isize != 0 {
@@ -546,7 +547,7 @@ impl LangBarState {
         }
     }
 
-    /// AutoTypeFix 토글 단축키(전체/순방향/역방향)를 무시각 사용자에게 능동 통지한다.
+    /// `AutoTypeFix` 토글 단축키(전체/순방향/역방향)를 무시각 사용자에게 능동 통지한다.
     ///
     /// `announce_mode_change`(한/영)와 동일 패턴이나 비프 음역을 달리해(한/영 880/440Hz
     /// 와 구별) ATF 토글임을 청각적으로 구별하게 한다: 켜짐=고음(1318Hz) 2번/꺼짐=저음
@@ -554,7 +555,7 @@ impl LangBarState {
     /// 구별은 하지 않는다(과도 신호 방지). `announce_beep` 는 `toggle_announce_beep`
     /// 설정을 존중한다(한/영 비프와 동일 게이트). Beep 은 별도 스레드에서 울려 TSF STA
     /// (키 입력) 스레드를 블로킹하지 않는다.
-    pub fn announce_atf_toggle(&self, on: bool, announce_beep: bool) {
+    pub fn announce_atf_toggle(on: bool, announce_beep: bool) {
         unsafe {
             let hwnd = GetForegroundWindow();
             if hwnd.0 as isize != 0 {
@@ -573,22 +574,22 @@ impl LangBarState {
 
 #[implement(ITfLangBarItemButton, ITfLangBarItem, ITfSource)]
 pub struct UnimLangBarButton {
-    /// text_service 와 공유하는 랭귀지바 상태 (is_korean 캐시 + sink).
+    /// `text_service` 와 공유하는 랭귀지바 상태 (`is_korean` 캐시 + sink).
     state: Arc<LangBarState>,
     /// 갭2: 랭귀지바 클릭 시 엔진을 직접 토글하기 위한 Arc 참조.
     engine: Arc<Mutex<InputEngine>>,
-    /// 갭2: set_input_category 호출 시 필요한 Config.
+    /// 갭2: `set_input_category` 호출 시 필요한 Config.
     config: Arc<Mutex<Config>>,
-    /// 상황 알림 게이트(text_service 와 공유) — 클릭 전환의 `mode_changed` 심사용.
+    /// 상황 알림 게이트(`text_service` 와 공유) — 클릭 전환의 `mode_changed` 심사용.
     notify: Arc<Mutex<TsfNotify>>,
-    /// 렌더러 IPC(text_service 와 공유) — 통과한 토스트 전송용.
+    /// 렌더러 IPC(`text_service` 와 공유) — 통과한 토스트 전송용.
     popup_ipc: Arc<Mutex<PopupClient>>,
-    /// AdviseSink 쿠키 (UnadviseSink 용).
+    /// `AdviseSink` 쿠키 (`UnadviseSink` 용).
     sink_cookie: Mutex<u32>,
 }
 
 impl UnimLangBarButton {
-    /// 엔진/설정 Arc 를 주입받아 생성. ActivateEx 에서 호출.
+    /// 엔진/설정 Arc 를 주입받아 생성. `ActivateEx` 에서 호출.
     pub fn new(
         state: Arc<LangBarState>,
         engine: Arc<Mutex<InputEngine>>,
@@ -765,13 +766,13 @@ impl ITfLangBarItemButton_Impl for UnimLangBarButton_Impl {
 impl UnimLangBarButton_Impl {
     /// 엔진 모드를 토글하고 랭귀지바를 갱신한다.
     ///
-    /// - engine.lock() → set_input_category() (반대 카테고리)
-    /// - state.update(new_is_korean) → OnUpdate 발사
+    /// - `engine.lock()` → `set_input_category()` (반대 카테고리)
+    /// - `state.update(new_is_korean)` → `OnUpdate` 발사
     /// - 상황 알림 `mode_changed` 를 키 경로와 같은 게이트·`popup_ipc` 로 보낸다(규칙 6 은 한 키
     ///   묶음 안의 규칙이라 단독 이벤트인 이 경로엔 해당 없음).
     ///
-    /// 호출 컨텍스트: TSF STA 스레드 (OnClick · OnMenuSelect).
-    /// text_service 의 OnKeyDown 과 동일 스레드이므로 재진입 없음.
+    /// 호출 컨텍스트: TSF STA 스레드 (`OnClick` · `OnMenuSelect`).
+    /// `text_service` 의 `OnKeyDown` 과 동일 스레드이므로 재진입 없음.
     fn toggle_engine_mode(&self) {
         let (new_is_korean, announce_beep, purpose, notify_cfg) = {
             let mut eng = self.engine.lock().unwrap();
@@ -816,7 +817,7 @@ impl UnimLangBarButton_Impl {
     }
 
     /// 메뉴 항목 선택을 처리한다. InitMenu/OnMenuSelect(플로팅 바) 경로와
-    /// show_context_menu(트레이 우클릭) 경로가 모두 이 한 곳으로 모인다.
+    /// `show_context_menu`(트레이 우클릭) 경로가 모두 이 한 곳으로 모인다.
     fn handle_menu_command(&self, wid: u32) {
         match wid {
             MENU_ID_TOGGLE => {
@@ -847,11 +848,11 @@ impl UnimLangBarButton_Impl {
         }
     }
 
-    /// 우클릭 컨텍스트 메뉴를 TrackPopupMenuEx 로 직접 띄운다 (Win11 트레이용).
+    /// 우클릭 컨텍스트 메뉴를 `TrackPopupMenuEx` 로 직접 띄운다 (Win11 트레이용).
     ///
-    /// Win11 트레이는 InitMenu 를 호출하지 않으므로 OnClick(우클릭)에서 직접
-    /// HMENU 를 만들어 표시한다. TPM_RETURNCMD 로 선택 ID 를 동기 반환받아
-    /// handle_menu_command 로 분기한다. 메뉴 표시 전 SetForegroundWindow 를
+    /// Win11 트레이는 `InitMenu` 를 호출하지 않으므로 OnClick(우클릭)에서 직접
+    /// HMENU 를 만들어 표시한다. `TPM_RETURNCMD` 로 선택 ID 를 동기 반환받아
+    /// `handle_menu_command` 로 분기한다. 메뉴 표시 전 `SetForegroundWindow` 를
     /// 호출해야 클릭-아웃 시 메뉴가 정상적으로 닫힌다(Win32 규약).
     fn show_context_menu(&self, pt: POINT) {
         // [B3 진단] OnClick(RIGHT)에서 진입한 직접 메뉴 경로. 이 줄이 찍히는데
@@ -919,12 +920,11 @@ impl UnimLangBarButton_Impl {
             let _ = DestroyMenu(hmenu);
 
             crate::register::dbg_log(&format!(
-                "lang_bar show_context_menu: TrackPopupMenuEx returned cmd={} (0=cancel/dismiss)",
-                cmd,
+                "lang_bar show_context_menu: TrackPopupMenuEx returned cmd={cmd} (0=cancel/dismiss)",
             ));
 
             if cmd != 0 {
-                self.handle_menu_command(cmd as u32);
+                self.handle_menu_command(cmd.cast_unsigned());
             }
         }
     }
@@ -939,7 +939,7 @@ impl ITfSource_Impl for UnimLangBarButton_Impl {
                 return Err(E_INVALIDARG.into());
             }
             if *riid != ITfLangBarItemSink::IID {
-                return Err(windows::core::HRESULT(0x80040202_u32 as i32).into());
+                return Err(windows::core::HRESULT(0x8004_0202_u32.cast_signed()).into());
             }
             let sink: ITfLangBarItemSink = punk.unwrap().cast()?;
             *self.state.sink.lock().unwrap() = Some(sink);
@@ -954,7 +954,7 @@ impl ITfSource_Impl for UnimLangBarButton_Impl {
             *self.state.sink.lock().unwrap() = None;
             Ok(())
         } else {
-            Err(windows::core::HRESULT(0x80040200_u32 as i32).into())
+            Err(windows::core::HRESULT(0x8004_0200_u32.cast_signed()).into())
         }
     }
 }

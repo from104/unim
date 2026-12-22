@@ -96,7 +96,7 @@ pub fn key_changes(orig: &LayoutProfile, cur: &LayoutProfile) -> Vec<KeyChange> 
             .max(row_len(&cur.layout.upper, r))
             .max(row_len(&cur.layout.lower, r));
         for c in 0..n {
-            let (rr, cc) = (r as u8, c as u8);
+            let (rr, cc) = (u8::try_from(r).unwrap_or(u8::MAX), u8::try_from(c).unwrap_or(u8::MAX));
             if key_changed(orig, cur, rr, cc) {
                 out.push(KeyChange {
                     row: rr,
@@ -160,8 +160,8 @@ fn same_rule_set(a: &RuleSet, b: &RuleSet) -> bool {
     same_localized(a.description.as_ref(), b.description.as_ref()) && strip(a) == strip(b)
 }
 
-fn sorted_names(v: &Option<Vec<String>>) -> Option<Vec<String>> {
-    v.as_ref().map(|v| {
+fn sorted_names(v: Option<&Vec<String>>) -> Option<Vec<String>> {
+    v.map(|v| {
         let mut v = v.clone();
         v.sort();
         v
@@ -194,13 +194,11 @@ pub fn diff(orig: &LayoutProfile, cur: &LayoutProfile) -> Vec<ChangeItem> {
     ] {
         let get = |p: &LayoutProfile| -> Vec<RawTriple> {
             p.combinations
-                .as_ref()
-                .map(|b| match pick {
+                .as_ref().map_or_else(|| empty.clone(), |b| match pick {
                     0 => b.cho.clone(),
                     1 => b.jung.clone(),
                     _ => b.jong.clone(),
                 })
-                .unwrap_or_else(|| empty.clone())
         };
         combo_diff(&mut out, scope, &get(orig), &get(cur));
     }
@@ -217,7 +215,7 @@ pub fn diff(orig: &LayoutProfile, cur: &LayoutProfile) -> Vec<ChangeItem> {
     if !same(&orig.key_meta, &cur.key_meta) {
         out.push(ChangeItem::GlobalKeyMeta);
     }
-    if sorted_names(&orig.active_rule_sets) != sorted_names(&cur.active_rule_sets) {
+    if sorted_names(orig.active_rule_sets.as_ref()) != sorted_names(cur.active_rule_sets.as_ref()) {
         out.push(ChangeItem::ActiveRuleSets);
     }
     out
@@ -236,8 +234,8 @@ mod tests {
     #[test]
     fn identical_profiles_have_no_diff() {
         let a = p();
-        assert!(diff(&a, &a.clone()).is_empty());
-        assert!(key_changes(&a, &a.clone()).is_empty());
+        assert_eq!(diff(&a, &a.clone()), [] as [ChangeItem; 0]);
+        assert_eq!(key_changes(&a, &a.clone()), [] as [KeyChange; 0]);
     }
 
     #[test]
@@ -254,7 +252,7 @@ mod tests {
         assert!(!key_changed(&a, &b, 1, 1));
         // 되돌리면 그대로.
         b.layout.lower.row2[0] = old;
-        assert!(key_changes(&a, &b).is_empty());
+        assert_eq!(key_changes(&a, &b), [] as [KeyChange; 0]);
         assert!(!key_changed(&a, &b, 1, 0));
     }
 
@@ -303,7 +301,7 @@ mod tests {
         c.combinations.as_mut().unwrap().cho.truncate(1);
         let removed = diff(&b, &c);
         assert!(removed.iter().all(|i| matches!(i, ChangeItem::Combo { added: false, .. })));
-        assert!(!removed.is_empty());
+        assert_ne!(removed, [] as [ChangeItem; 0]);
     }
 
     #[test]
@@ -318,7 +316,7 @@ mod tests {
         m.insert("ko".to_string(), ko);
         m.insert("en".to_string(), String::new());
         b.metadata.display_name = Some(LocalizedText::Map(m));
-        assert!(diff(&a, &b).is_empty());
+        assert_eq!(diff(&a, &b), [] as [ChangeItem; 0]);
         // 글이 다르면 다르다.
         if let Some(LocalizedText::Map(m)) = b.metadata.display_name.as_mut() {
             m.insert("en".to_string(), "x".into());
@@ -345,12 +343,12 @@ mod tests {
         let a = p();
         let mut b = a.clone();
         b.schema_version = a.schema_version + 1;
-        assert!(diff(&a, &b).is_empty());
+        assert_eq!(diff(&a, &b), [] as [ChangeItem; 0]);
         let mut a2 = a.clone();
         a2.active_rule_sets = Some(vec!["a".into(), "b".into()]);
         let mut b2 = a2.clone();
         b2.active_rule_sets = Some(vec!["b".into(), "a".into()]);
-        assert!(diff(&a2, &b2).is_empty());
+        assert_eq!(diff(&a2, &b2), [] as [ChangeItem; 0]);
         b2.active_rule_sets = Some(vec!["a".into()]);
         assert!(diff(&a2, &b2).contains(&ChangeItem::ActiveRuleSets));
     }
@@ -367,7 +365,7 @@ mod tests {
             (BasicField::Version, Box::new(|p| p.metadata.version = Some("9.9".into()))),
             (BasicField::License, Box::new(|p| p.metadata.license = Some("MIT".into()))),
             (BasicField::Tags, Box::new(|p| p.metadata.tags.push("t".into()))),
-            (BasicField::Moachigi, Box::new(|p| p.moachigi = Some(Default::default()))),
+            (BasicField::Moachigi, Box::new(|p| p.moachigi = Some(unim::keystroke::profile::schema::MoachigiSpec::default()))),
         ];
         for (field, f) in edits {
             let mut b = a.clone();
@@ -375,9 +373,9 @@ mod tests {
             assert!(diff(&a, &b).contains(&ChangeItem::Basic(field)), "{field:?}");
         }
         let mut b = a.clone();
-        b.key_meta = Some(Default::default());
+        b.key_meta = Some(std::collections::HashMap::default());
         let mut c = b.clone();
-        c.key_meta.as_mut().unwrap().insert("zz".into(), Default::default());
+        c.key_meta.as_mut().unwrap().insert("zz".into(), unim::keystroke::profile::schema::KeyMeta::default());
         assert!(diff(&b, &c).contains(&ChangeItem::GlobalKeyMeta));
     }
 

@@ -16,9 +16,12 @@
       "eng_word_min_length": 5,
       "forward": true,
       "reverse": true,
-      "skip_on_english_word": true,
-      "skip_on_complete_syllable": true,
-      "rollback_detection": true,
+      "suppress": {
+        "english_word": true,
+        "complete_syllable": true,
+        "rollback": true
+      },
+      "user_dict": { "enabled": true },
       "tentative_expiry_hours": 1,
       "observation_timeout_secs": 10
     }

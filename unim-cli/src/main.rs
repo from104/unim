@@ -53,7 +53,7 @@ fn voice_engine_help() -> String {
     let engines: Vec<&str> = unim::voice_models::selectable_engines()
         .iter()
         .filter(|e| **e != unim::config::VoiceEngine::Auto)
-        .map(|e| e.as_str())
+        .map(unim::config::VoiceEngine::as_str)
         .collect();
     t!("help_ck_voice_engine", engines = engines.join(" / ")).to_string()
 }
@@ -345,7 +345,7 @@ enum DictCommands {
         #[command(subcommand)]
         action: UserDictCommand,
     },
-    /// Manage AutoTypeFix blacklist (learned correction suppressions)
+    /// Manage `AutoTypeFix` blacklist (learned correction suppressions)
     #[command(
         about = h("help_cmd_blacklist_about"),
         long_about = h("help_cmd_blacklist_long"),
@@ -485,7 +485,7 @@ enum HanjaDictCommand {
     Path,
 }
 
-/// 역방향 자동 교정 사전 (AutoTypeFix reverse 전용 whitelist) 관리 서브커맨드.
+/// 역방향 자동 교정 사전 (`AutoTypeFix` reverse 전용 whitelist) 관리 서브커맨드.
 #[derive(Subcommand, Debug)]
 enum UserDictCommand {
     /// List dictionary words (placeholder)
@@ -549,7 +549,7 @@ enum UserDictCommand {
     Path,
 }
 
-/// AutoTypeFix 블랙리스트 관리 서브커맨드.
+/// `AutoTypeFix` 블랙리스트 관리 서브커맨드.
 #[derive(Subcommand, Debug)]
 enum BlacklistCommand {
     /// List blacklist entries (placeholder)
@@ -674,12 +674,12 @@ enum ConversionMode {
     EnglishToKorean,
 }
 
-#[derive(Clone, Debug, ValueEnum)]
+#[derive(Clone, Copy, Debug, ValueEnum)]
 enum ConfigKey {
-    /// 한국어 레이아웃 (2bul, 3bul390, 3bul391, 3bul_noshift, 3bul_qwerty)
+    /// 한국어 레이아웃 (2bul, 3bul390, 3bul391, `3bul_noshift`, `3bul_qwerty`)
     #[value(name = "korean-layout", help = h("help_ck_korean_layout"))]
     KoreanLayout,
-    /// 영어 레이아웃 (qwerty, dvorak, colemak, colemak_dh, workman)
+    /// 영어 레이아웃 (qwerty, dvorak, colemak, `colemak_dh`, workman)
     #[value(name = "english-layout", help = h("help_ck_english_layout"))]
     EnglishLayout,
     /// 한국어 자판 활성 규칙 세트 (쉼표 구분, 빈 문자열 = 프로필 기본값 사용)
@@ -829,19 +829,19 @@ enum ConfigKey {
     /// 앱별 모드 규칙 (JSON 형식)
     #[value(name = "app-rules", help = h("help_ck_app_rules"))]
     AppRules,
-    /// 모아치기 양방향 자모 결합 (true, false). supports_moachigi 자판 전용.
+    /// 모아치기 양방향 자모 결합 (true, false). `supports_moachigi` 자판 전용.
     #[value(
         name = "korean-bidirectional-combine",
         help = h("help_ck_korean_bidirectional_combine")
     )]
     KoreanBidirectionalCombine,
-    /// 모아치기 화음 윈도우 (ms, 0=OFF). supports_moachigi 자판 전용. Phase 4 예약.
+    /// 모아치기 화음 윈도우 (ms, 0=OFF). `supports_moachigi` 자판 전용. Phase 4 예약.
     #[value(
         name = "korean-chord-window-ms",
         help = h("help_ck_korean_chord_window_ms")
     )]
     KoreanChordWindowMs,
-    /// 끌어오기 늘여쓰기 되돌리기 (true, false). supports_vowel_pull 자판 전용.
+    /// 끌어오기 늘여쓰기 되돌리기 (true, false). `supports_vowel_pull` 자판 전용.
     #[value(
         name = "korean-vowel-pull-stretch-cancel",
         help = h("help_ck_korean_vowel_pull_stretch_cancel")
@@ -886,7 +886,7 @@ enum ConfigKey {
     /// 알림에 교정 전후 텍스트·단어 표시 (true, false). 기본 false(가림).
     #[value(name = "notify-show-text", help = h("help_ck_notify_show_text"))]
     NotifyShowText,
-    /// 알림 표시 모서리 (auto, top_right, bottom_right, top_left, bottom_left). Windows 전용.
+    /// 알림 표시 모서리 (auto, `top_right`, `bottom_right`, `top_left`, `bottom_left`). Windows 전용.
     #[value(name = "notify-corner", help = h("help_ck_notify_corner"))]
     NotifyCorner,
     /// 켤 알림 이벤트 목록 (쉼표 구분)
@@ -962,7 +962,7 @@ impl ConvertConfig {
     }
 }
 
-fn run_convert(config: ConvertConfig) -> io::Result<()> {
+fn run_convert(config: &ConvertConfig) -> io::Result<()> {
     let mut inputs: Vec<Box<dyn BufRead>> = Vec::new();
     if config.input_files.is_empty() {
         inputs.push(Box::new(BufReader::new(io::stdin())));
@@ -1053,7 +1053,7 @@ fn process_with_2bul(
                 continue;
             }
             let result = keystrokes_to_korean(&input_line, &keyboard_map, &mut korean_composer);
-            writeln!(output, "{}", result)?;
+            writeln!(output, "{result}")?;
         }
     }
     Ok(())
@@ -1076,7 +1076,7 @@ fn process_with_3bul(
                 continue;
             }
             let result = keystrokes_to_korean(&input_line, &keyboard_map, &mut korean_composer);
-            writeln!(output, "{}", result)?;
+            writeln!(output, "{result}")?;
         }
     }
     Ok(())
@@ -1099,7 +1099,7 @@ fn process_korean_to_english(
                 continue;
             }
             let result = korean_to_keystrokes(&input_line, &keyboard_map, is_three_bul);
-            writeln!(output, "{}", result)?;
+            writeln!(output, "{result}")?;
         }
     }
     Ok(())
@@ -1112,6 +1112,20 @@ fn process_korean_to_english(
 fn config_show() {
     let config = UnimConfig::load_from_default_path();
 
+    show_layout_and_mode(&config);
+    show_typefix_summary(&config);
+    show_snippet_and_voice(&config);
+    show_typefix_detail(&config);
+    show_behavior(&config);
+    show_korean_compose(&config);
+    println!();
+    if let Some(path) = UnimConfig::default_config_path() {
+        println!("{}: {}", t!("config_file_label"), path.display());
+    }
+}
+
+/// 자판·한/영 상태·전환키·확정 단위 설정을 보여준다.
+fn show_layout_and_mode(config: &UnimConfig) {
     let korean_name = korean_layout_display_name_localized(&config.engine.korean.layout);
     let english_name = english_layout_display_name(&config.engine.english.layout);
 
@@ -1180,6 +1194,10 @@ fn config_show() {
         t!("word_mode_apps_label"),
         config.engine.korean.word_mode_apps.join(", ")
     );
+}
+
+/// 자동 오타 교정이 켜졌는지와 토글 단축키를 보여준다.
+fn show_typefix_summary(config: &UnimConfig) {
     let auto_typefix_status = if config.engine.auto_typefix.enabled {
         t!("enabled")
     } else {
@@ -1199,6 +1217,10 @@ fn config_show() {
             )
         );
     }
+}
+
+/// 상용구와 음성 입력 설정을 보여준다.
+fn show_snippet_and_voice(config: &UnimConfig) {
     println!(
         "{}: {}",
         t!("voice_toggle_keys_label"),
@@ -1269,6 +1291,10 @@ fn config_show() {
         t!("voice_key_interrupt_label"),
         config.engine.voice.key_interrupt.as_str()
     );
+}
+
+/// 자동 오타 교정이 켜져 있을 때 세부 값을 보여준다.
+fn show_typefix_detail(config: &UnimConfig) {
     if config.engine.auto_typefix.enabled {
         let atf = &config.engine.auto_typefix;
         println!(
@@ -1299,7 +1325,7 @@ fn config_show() {
             "{}",
             t!(
                 "config_atfix_retrigger_line",
-                rb = if atf.rollback_detection { "ON" } else { "OFF" },
+                rb = if atf.suppress.rollback { "ON" } else { "OFF" },
                 obs = atf.observation_timeout_secs.to_string(),
                 exp = atf.tentative_expiry_hours.to_string()
             )
@@ -1309,11 +1335,15 @@ fn config_show() {
             "{}",
             t!(
                 "config_atfix_userdict_line",
-                state = if atf.user_dict_enabled { "ON" } else { "OFF" },
+                state = if atf.user_dict.enabled { "ON" } else { "OFF" },
                 count = ud.len().to_string()
             )
         );
     }
+}
+
+/// 영문 자동 전환·접근성·상황 알림·앱별 규칙 설정을 보여준다.
+fn show_behavior(config: &UnimConfig) {
     let auto_english_status = if config.engine.auto_english.enabled {
         t!("enabled")
     } else {
@@ -1387,6 +1417,10 @@ fn config_show() {
             format!("{} rules", config.engine.app_rules.len())
         }
     );
+}
+
+/// 모아치기·모음 끌어오기·쌍자음 풀어쓰기 설정을 보여준다.
+fn show_korean_compose(config: &UnimConfig) {
     // 모아치기 설정 (supports_moachigi 자판에서만 유효)
     if config.engine.korean.bidirectional_combine.is_some()
         || config.engine.korean.chord_window_ms.is_some()
@@ -1412,10 +1446,6 @@ fn config_show() {
         "  korean-unpack-lone-double: {}",
         config.engine.korean.unpack_lone_double.as_str()
     );
-    println!();
-    if let Some(path) = UnimConfig::default_config_path() {
-        println!("{}: {}", t!("config_file_label"), path.display());
-    }
 }
 
 /// 단축키 목록 표시용 — 비어 있으면 "(사용 안 함)" 라벨로 노출한다(옵트인 키 3종 공통).
@@ -1429,7 +1459,7 @@ fn display_keys(keys: &[String]) -> String {
 
 /// ATF 토글 핫키 값(키 이름 목록)을 검증해 경고 목록과 `Unknown` 포함 여부를 돌려준다.
 ///
-/// 차단하지 않고 경고만 낸다(toggle_keys 규약과 정합 — 저장은 호출부에서 그대로 수행).
+/// 차단하지 않고 경고만 낸다(`toggle_keys` 규약과 정합 — 저장은 호출부에서 그대로 수행).
 /// * 파싱 불가 표기 → 오타/미지원 경고. 호출부는 이 경우 성공 에코를 억제한다.
 /// * 수정자 없는 문자·편집키(A~Z, Space/Enter/Backspace/Tab/Delete) → 그 키로 입력이
 ///   불가능해지는 풋건 경고. 수정자 조합(`Ctrl+A` 등)은 맨 키 입력을 막지 않으므로 제외.
@@ -1515,7 +1545,7 @@ fn hotkey_warnings_impl(
             warnings.push(t!("atf_hotkey_warn_unknown", key = name.clone()).to_string());
             continue;
         };
-        let has_modifier = hotkey.ctrl || hotkey.alt || hotkey.super_key || hotkey.shift;
+        let has_modifier = !hotkey.is_bare();
         let kc = hotkey.code;
         let is_input_key = kc.is_character_key()
             || matches!(
@@ -1613,7 +1643,7 @@ fn switch_key_warnings(
             .chain(config.engine.voice.toggle_keys.iter())
             .filter_map(|k| InputEngine::parse_atf_hotkey(k))
             .any(|h| {
-                h.code == code && !(h.ctrl || h.alt || h.super_key || h.shift)
+                h.code == code && h.is_bare()
             });
         if dup_switch || dup_atf {
             warnings.push(t!("switch_key_warn_duplicate", key = name.clone()).to_string());
@@ -1644,7 +1674,7 @@ fn auto_english_key_warnings(keys: &[String]) -> (Vec<String>, bool) {
 /// 목록의 **모든** 항목이 파서에서 거부되는지 — 필수 키 목록이 통째로 비는 저장을 차단.
 ///
 /// 부분 무효는 경고 후 저장(warn-not-block)하지만, 전 항목 무효는 엔진 파서가 전부
-/// 걸러 빈 목록 저장과 결과가 같아진다(예: toggle_keys 전무효 → 한/영 전환 불능).
+/// 걸러 빈 목록 저장과 결과가 같아진다(예: `toggle_keys` 전무효 → 한/영 전환 불능).
 /// 명시적 빈 목록이 "At least one key required" 하드 에러인 것과 동일하게 반려한다.
 /// ATF 토글 3종은 빈 목록이 정상 옵트아웃이므로 이 검사를 적용하지 않는다.
 fn all_keys_invalid(keys: &[String], is_valid: impl Fn(&str) -> bool) -> bool {
@@ -1656,7 +1686,7 @@ fn parse_bool_value(value: &str) -> Result<bool, String> {
     match value.to_lowercase().as_str() {
         "true" | "on" | "1" | "yes" => Ok(true),
         "false" | "off" | "0" | "no" => Ok(false),
-        _ => Err(format!("Invalid bool: {}", value)),
+        _ => Err(format!("Invalid bool: {value}")),
     }
 }
 
@@ -1690,6 +1720,62 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
     let mut config = UnimConfig::load_from_default_path();
 
     match key {
+        ConfigKey::KoreanLayout | ConfigKey::EnglishLayout | ConfigKey::KoreanActiveRuleSets => config_set_layout(&mut config, key, value)?,
+        ConfigKey::DefaultCategory | ConfigKey::ModeSharing => config_set_mode(&mut config, key, value)?,
+        ConfigKey::AutoTypeFix | ConfigKey::AutoTypeFixForward | ConfigKey::AutoTypeFixReverse => config_set_atf_switch(&mut config, key, value)?,
+        ConfigKey::AutoTypeFixSkipEnglishWord
+        | ConfigKey::AutoTypeFixSkipCompleteSyllable
+        | ConfigKey::AutoTypeFixRollbackDetection
+        | ConfigKey::AutoTypeFixUserDictEnabled => config_set_atf_guard(&mut config, key, value)?,
+        ConfigKey::AutoTypeFixToggleKeys | ConfigKey::AutoTypeFixForwardToggleKeys | ConfigKey::AutoTypeFixReverseToggleKeys => config_set_atf_hotkey(&mut config, key, value),
+        ConfigKey::AutoTypeFixKorThreshold
+        | ConfigKey::AutoTypeFixEngMinLength
+        | ConfigKey::AutoTypeFixForwardTimeWindow
+        | ConfigKey::AutoTypeFixReverseTimeWindow
+        | ConfigKey::AutoTypeFixTentativeExpiryHours
+        | ConfigKey::AutoTypeFixObservationTimeoutSecs => config_set_atf_range(&mut config, key, value)?,
+        ConfigKey::VoiceBackend | ConfigKey::VoiceEngine | ConfigKey::VoiceModel => config_set_voice_model(&mut config, key, value)?,
+        ConfigKey::VoiceToggleKeys
+        | ConfigKey::VoiceBarVisible | ConfigKey::VoiceBeep
+        | ConfigKey::VoiceKeyInterrupt
+        | ConfigKey::VoiceMicrophone => config_set_voice(&mut config, key, value)?,
+        ConfigKey::NotifyEnabled
+        | ConfigKey::NotifyDurationMs
+        | ConfigKey::NotifyLanguage
+        | ConfigKey::NotifyShowText
+        | ConfigKey::NotifyCorner
+        | ConfigKey::NotifyEvents => config_set_notify(&mut config, key, value)?,
+        ConfigKey::SnippetEnabled
+        | ConfigKey::SnippetTrigger
+        | ConfigKey::SnippetExcludeApps
+        | ConfigKey::SnippetRegisterKeys | ConfigKey::SnippetUndoKeys => config_set_snippet(&mut config, key, value)?,
+        ConfigKey::ToggleKeys | ConfigKey::HanjaKeys | ConfigKey::HanjaOutputFormat => config_set_hotkey_hanja(&mut config, key, value)?,
+        ConfigKey::KoreanBidirectionalCombine
+        | ConfigKey::KoreanChordWindowMs
+        | ConfigKey::KoreanVowelPullStretchCancel
+        | ConfigKey::KoreanUnpackLoneDouble
+        | ConfigKey::CommitUnit
+        | ConfigKey::WordModeApps => config_set_korean(&mut config, key, value)?,
+        ConfigKey::AutoEnglish
+        | ConfigKey::AutoEnglishKeys
+        | ConfigKey::AppRules
+        | ConfigKey::ToggleAnnounceBeep
+        | ConfigKey::IgnoreKeyRepeat => config_set_behavior(&mut config, key, value)?,
+    }
+
+    config.engine.auto_typefix.clamp_ranges();
+    config.engine.notify.clamp_ranges();
+
+    config
+        .save_to_default_path()
+        .map_err(|e| t!("error_save_failed", error = e.to_string()).to_string())?;
+    println!("{}", t!("config_saved"));
+    Ok(())
+}
+
+/// 한글·영문 자판과 자판 규칙 묶음 키를 저장 전 설정에 반영한다.
+fn config_set_layout(config: &mut UnimConfig, key: ConfigKey, value: &str) -> Result<(), String> {
+    match key {
         ConfigKey::KoreanLayout => {
             let normalized = normalize_korean_layout_name(value);
             // ProfileRegistry 기반 검증 — `unim layout list`(동일 registry)와 통일.
@@ -1699,8 +1785,7 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
             let reg = ProfileRegistry::new();
             let is_korean = |name: &str| {
                 reg.find_raw(name)
-                    .map(|p| p.language == "korean")
-                    .unwrap_or(false)
+                    .is_some_and(|p| p.language == "korean")
             };
             if !is_korean(&normalized) {
                 let allowed: Vec<String> = reg
@@ -1774,6 +1859,14 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
             config.engine.korean.cache_active_rule_sets();
             println!("{}: {}", t!("korean_active_rule_sets_label"), display);
         }
+        _ => unreachable!("config_set_layout: 다른 묶음의 갈래"),
+    }
+    Ok(())
+}
+
+/// 한/영 기본 상태와 상태 공유 범위 키를 반영한다.
+fn config_set_mode(config: &mut UnimConfig, key: ConfigKey, value: &str) -> Result<(), String> {
+    match key {
         ConfigKey::DefaultCategory => {
             let category = match value.to_lowercase().as_str() {
                 "korean" | "ko" | "한글" | "한국어" => InputCategory::Korean,
@@ -1819,68 +1912,19 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
                 )
             );
         }
-        ConfigKey::ToggleKeys => {
-            let keys: Vec<String> = value
-                .split(',')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
-            if keys.is_empty() {
-                return Err("At least one key required".to_string());
-            }
-            if all_keys_invalid(&keys, |k| {
-                unim::input_engine::InputEngine::parse_switch_key(k).is_some()
-            }) {
-                return Err(t!("error_no_valid_key").to_string());
-            }
-            // 경고 계산은 대입 **전** — 반대편 역할(한자키) 비교가 구값 기준으로 성립한다.
-            let (warnings, any_unknown) =
-                switch_key_warnings(&keys, SwitchKeyRole::Toggle, &config);
-            config.engine.toggle_keys = keys;
-            for w in &warnings {
-                eprintln!("{}", w);
-            }
-            // 미지 키가 있으면 성공 에코를 억제(오타를 성공으로 오인 방지 — ATF 3키와 동일 정책).
-            if !any_unknown {
-                println!(
-                    "{}: {}",
-                    t!("toggle_keys_label"),
-                    config.engine.toggle_keys.join(", ")
-                );
-            }
-        }
-        ConfigKey::HanjaKeys => {
-            let keys: Vec<String> = value
-                .split(',')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
-            if keys.is_empty() {
-                return Err("At least one key required".to_string());
-            }
-            if all_keys_invalid(&keys, |k| {
-                unim::input_engine::InputEngine::parse_switch_key(k).is_some()
-            }) {
-                return Err(t!("error_no_valid_key").to_string());
-            }
-            let (warnings, any_unknown) = switch_key_warnings(&keys, SwitchKeyRole::Hanja, &config);
-            config.engine.hanja_keys = keys;
-            for w in &warnings {
-                eprintln!("{}", w);
-            }
-            if !any_unknown {
-                println!(
-                    "{}: {}",
-                    t!("hanja_keys_label"),
-                    config.engine.hanja_keys.join(", ")
-                );
-            }
-        }
+        _ => unreachable!("config_set_mode: 다른 묶음의 갈래"),
+    }
+    Ok(())
+}
+
+/// 자동 오타 교정 켜기(전체·순방향·역방향) 키를 반영한다.
+fn config_set_atf_switch(config: &mut UnimConfig, key: ConfigKey, value: &str) -> Result<(), String> {
+    match key {
         ConfigKey::AutoTypeFix => {
             let enabled = match value.to_lowercase().as_str() {
                 "true" | "on" | "1" | "yes" => true,
                 "false" | "off" | "0" | "no" => false,
-                _ => return Err(format!("Invalid value for auto-typefix: {}", value)),
+                _ => return Err(format!("Invalid value for auto-typefix: {value}")),
             };
             config.engine.auto_typefix.enabled = enabled;
             let status = if enabled {
@@ -1890,63 +1934,11 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
             };
             println!("{}", t!("auto_typefix_changed", status = status));
         }
-        ConfigKey::AutoTypeFixKorThreshold => {
-            let v: u8 = value
-                .parse()
-                .map_err(|_| format!("Invalid number: {}", value))?;
-            if !(AUTO_TYPEFIX_KOR_THRESHOLD_MIN..=AUTO_TYPEFIX_KOR_THRESHOLD_MAX).contains(&v) {
-                return Err(format!(
-                    "Range {}~{}, got {}",
-                    AUTO_TYPEFIX_KOR_THRESHOLD_MIN, AUTO_TYPEFIX_KOR_THRESHOLD_MAX, v
-                ));
-            }
-            config.engine.auto_typefix.kor_syllable_threshold = v;
-            println!("한글 음절 임계값: {}", v);
-        }
-        ConfigKey::AutoTypeFixEngMinLength => {
-            let v: u8 = value
-                .parse()
-                .map_err(|_| format!("Invalid number: {}", value))?;
-            if !(AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN..=AUTO_TYPEFIX_ENG_MIN_LENGTH_MAX).contains(&v) {
-                return Err(format!(
-                    "Range {}~{}, got {}",
-                    AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN, AUTO_TYPEFIX_ENG_MIN_LENGTH_MAX, v
-                ));
-            }
-            config.engine.auto_typefix.eng_word_min_length = v;
-            println!("영문 단어 최소 길이: {}", v);
-        }
-        ConfigKey::AutoTypeFixForwardTimeWindow => {
-            let v: u32 = value
-                .parse()
-                .map_err(|_| format!("Invalid number: {}", value))?;
-            if !(AUTO_TYPEFIX_TIME_WINDOW_MIN..=AUTO_TYPEFIX_TIME_WINDOW_MAX).contains(&v) {
-                return Err(format!(
-                    "Range {}~{}, got {}",
-                    AUTO_TYPEFIX_TIME_WINDOW_MIN, AUTO_TYPEFIX_TIME_WINDOW_MAX, v
-                ));
-            }
-            config.engine.auto_typefix.forward_time_window_ms = v;
-            println!("순방향 시간 윈도우: {}ms", v);
-        }
-        ConfigKey::AutoTypeFixReverseTimeWindow => {
-            let v: u32 = value
-                .parse()
-                .map_err(|_| format!("Invalid number: {}", value))?;
-            if !(AUTO_TYPEFIX_TIME_WINDOW_MIN..=AUTO_TYPEFIX_TIME_WINDOW_MAX).contains(&v) {
-                return Err(format!(
-                    "Range {}~{}, got {}",
-                    AUTO_TYPEFIX_TIME_WINDOW_MIN, AUTO_TYPEFIX_TIME_WINDOW_MAX, v
-                ));
-            }
-            config.engine.auto_typefix.reverse_time_window_ms = v;
-            println!("역방향 시간 윈도우: {}ms", v);
-        }
         ConfigKey::AutoTypeFixForward => {
             let enabled = match value.to_lowercase().as_str() {
                 "true" | "on" | "1" | "yes" => true,
                 "false" | "off" | "0" | "no" => false,
-                _ => return Err(format!("Invalid bool: {}", value)),
+                _ => return Err(format!("Invalid bool: {value}")),
             };
             config.engine.auto_typefix.forward = enabled;
             println!(
@@ -1961,7 +1953,7 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
             let enabled = match value.to_lowercase().as_str() {
                 "true" | "on" | "1" | "yes" => true,
                 "false" | "off" | "0" | "no" => false,
-                _ => return Err(format!("Invalid bool: {}", value)),
+                _ => return Err(format!("Invalid bool: {value}")),
             };
             config.engine.auto_typefix.reverse = enabled;
             println!(
@@ -1972,13 +1964,21 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
                 )
             );
         }
+        _ => unreachable!("config_set_atf_switch: 다른 묶음의 갈래"),
+    }
+    Ok(())
+}
+
+/// 자동 오타 교정을 막거나 되돌리는 조건 키를 반영한다.
+fn config_set_atf_guard(config: &mut UnimConfig, key: ConfigKey, value: &str) -> Result<(), String> {
+    match key {
         ConfigKey::AutoTypeFixSkipEnglishWord => {
             let enabled = match value.to_lowercase().as_str() {
                 "true" | "on" | "1" | "yes" => true,
                 "false" | "off" | "0" | "no" => false,
-                _ => return Err(format!("Invalid bool: {}", value)),
+                _ => return Err(format!("Invalid bool: {value}")),
             };
-            config.engine.auto_typefix.skip_on_english_word = enabled;
+            config.engine.auto_typefix.suppress.english_word = enabled;
             println!(
                 "{}: {}",
                 t!("auto_typefix_skip_english_word_label"),
@@ -1989,9 +1989,9 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
             let enabled = match value.to_lowercase().as_str() {
                 "true" | "on" | "1" | "yes" => true,
                 "false" | "off" | "0" | "no" => false,
-                _ => return Err(format!("Invalid bool: {}", value)),
+                _ => return Err(format!("Invalid bool: {value}")),
             };
-            config.engine.auto_typefix.skip_on_complete_syllable = enabled;
+            config.engine.auto_typefix.suppress.complete_syllable = enabled;
             println!(
                 "{}: {}",
                 t!("auto_typefix_skip_complete_syllable_label"),
@@ -2002,68 +2002,36 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
             let enabled = match value.to_lowercase().as_str() {
                 "true" | "on" | "1" | "yes" => true,
                 "false" | "off" | "0" | "no" => false,
-                _ => return Err(format!("Invalid bool: {}", value)),
+                _ => return Err(format!("Invalid bool: {value}")),
             };
-            config.engine.auto_typefix.rollback_detection = enabled;
+            config.engine.auto_typefix.suppress.rollback = enabled;
             println!(
                 "{}: {}",
                 t!("auto_typefix_rollback_detection_label"),
                 if enabled { "ON" } else { "OFF" }
             );
         }
-        ConfigKey::AutoTypeFixTentativeExpiryHours => {
-            let hours: u16 = value
-                .parse()
-                .map_err(|_| format!("Invalid number: {}", value))?;
-            if !(AUTO_TYPEFIX_TENTATIVE_EXPIRY_MIN..=AUTO_TYPEFIX_TENTATIVE_EXPIRY_MAX)
-                .contains(&hours)
-            {
-                return Err(format!(
-                    "Value must be between {} and {}",
-                    AUTO_TYPEFIX_TENTATIVE_EXPIRY_MIN, AUTO_TYPEFIX_TENTATIVE_EXPIRY_MAX
-                ));
-            }
-            config.engine.auto_typefix.tentative_expiry_hours = hours;
-            println!(
-                "{}: {} {}",
-                t!("auto_typefix_tentative_expiry_hours_label"),
-                hours,
-                t!("unit_hours")
-            );
-        }
-        ConfigKey::AutoTypeFixObservationTimeoutSecs => {
-            let secs: u8 = value
-                .parse()
-                .map_err(|_| format!("Invalid number: {}", value))?;
-            if !(AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MIN..=AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MAX)
-                .contains(&secs)
-            {
-                return Err(format!(
-                    "Value must be between {} and {}",
-                    AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MIN, AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MAX
-                ));
-            }
-            config.engine.auto_typefix.observation_timeout_secs = secs;
-            println!(
-                "{}: {} {}",
-                t!("auto_typefix_observation_timeout_secs_label"),
-                secs,
-                t!("unit_secs")
-            );
-        }
         ConfigKey::AutoTypeFixUserDictEnabled => {
             let enabled = match value.to_lowercase().as_str() {
                 "true" | "on" | "1" | "yes" => true,
                 "false" | "off" | "0" | "no" => false,
-                _ => return Err(format!("Invalid bool: {}", value)),
+                _ => return Err(format!("Invalid bool: {value}")),
             };
-            config.engine.auto_typefix.user_dict_enabled = enabled;
+            config.engine.auto_typefix.user_dict.enabled = enabled;
             println!(
                 "{}: {}",
                 t!("auto_typefix_user_dict_enabled_label"),
                 if enabled { "ON" } else { "OFF" }
             );
         }
+        _ => unreachable!("config_set_atf_guard: 다른 묶음의 갈래"),
+    }
+    Ok(())
+}
+
+/// 자동 오타 교정을 켜고 끄는 단축키를 반영한다.
+fn config_set_atf_hotkey(config: &mut UnimConfig, key: ConfigKey, value: &str) {
+    match key {
         // 오타 교정 토글 단축키 3종 — toggle-keys 와 달리 빈 목록 허용(옵트인, 비우면 사용 안 함).
         ConfigKey::AutoTypeFixToggleKeys => {
             let keys: Vec<String> = value
@@ -2071,10 +2039,10 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .collect();
-            let (warnings, any_unknown) = atf_hotkey_warnings(&keys, &config);
+            let (warnings, any_unknown) = atf_hotkey_warnings(&keys, config);
             config.engine.auto_typefix.toggle_enabled_keys = keys;
             for w in &warnings {
-                eprintln!("{}", w);
+                eprintln!("{w}");
             }
             // Unknown 키가 있으면 성공 에코를 억제(오타/미지원을 성공으로 오인 방지).
             if !any_unknown {
@@ -2091,10 +2059,10 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .collect();
-            let (warnings, any_unknown) = atf_hotkey_warnings(&keys, &config);
+            let (warnings, any_unknown) = atf_hotkey_warnings(&keys, config);
             config.engine.auto_typefix.toggle_forward_keys = keys;
             for w in &warnings {
-                eprintln!("{}", w);
+                eprintln!("{w}");
             }
             if !any_unknown {
                 println!(
@@ -2110,10 +2078,10 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .collect();
-            let (warnings, any_unknown) = atf_hotkey_warnings(&keys, &config);
+            let (warnings, any_unknown) = atf_hotkey_warnings(&keys, config);
             config.engine.auto_typefix.toggle_reverse_keys = keys;
             for w in &warnings {
-                eprintln!("{}", w);
+                eprintln!("{w}");
             }
             if !any_unknown {
                 println!(
@@ -2123,26 +2091,107 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
                 );
             }
         }
-        // 음성 입력 토글 단축키 — ATF 토글 단축키와 같은 표기·검증, 빈 목록 허용(사용 안 함).
-        ConfigKey::VoiceToggleKeys => {
-            let keys: Vec<String> = value
-                .split(',')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
-            let (warnings, any_unknown) = voice_hotkey_warnings(&keys, &config);
-            config.engine.voice.toggle_keys = keys;
-            for w in &warnings {
-                eprintln!("{}", w);
+        _ => unreachable!("config_set_atf_hotkey: 다른 묶음의 갈래"),
+    }
+}
+
+/// 자동 오타 교정의 수치(임계값·시간) 키를 범위 검사 뒤 반영한다.
+fn config_set_atf_range(config: &mut UnimConfig, key: ConfigKey, value: &str) -> Result<(), String> {
+    match key {
+        ConfigKey::AutoTypeFixKorThreshold => {
+            let v: u8 = value
+                .parse()
+                .map_err(|_| format!("Invalid number: {value}"))?;
+            if !(AUTO_TYPEFIX_KOR_THRESHOLD_MIN..=AUTO_TYPEFIX_KOR_THRESHOLD_MAX).contains(&v) {
+                return Err(format!(
+                    "Range {AUTO_TYPEFIX_KOR_THRESHOLD_MIN}~{AUTO_TYPEFIX_KOR_THRESHOLD_MAX}, got {v}"
+                ));
             }
-            if !any_unknown {
-                println!(
-                    "{}: {}",
-                    t!("voice_toggle_keys_label"),
-                    display_keys(&config.engine.voice.toggle_keys)
-                );
-            }
+            config.engine.auto_typefix.kor_syllable_threshold = v;
+            println!("한글 음절 임계값: {v}");
         }
+        ConfigKey::AutoTypeFixEngMinLength => {
+            let v: u8 = value
+                .parse()
+                .map_err(|_| format!("Invalid number: {value}"))?;
+            if !(AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN..=AUTO_TYPEFIX_ENG_MIN_LENGTH_MAX).contains(&v) {
+                return Err(format!(
+                    "Range {AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN}~{AUTO_TYPEFIX_ENG_MIN_LENGTH_MAX}, got {v}"
+                ));
+            }
+            config.engine.auto_typefix.eng_word_min_length = v;
+            println!("영문 단어 최소 길이: {v}");
+        }
+        ConfigKey::AutoTypeFixForwardTimeWindow => {
+            let v: u32 = value
+                .parse()
+                .map_err(|_| format!("Invalid number: {value}"))?;
+            if !(AUTO_TYPEFIX_TIME_WINDOW_MIN..=AUTO_TYPEFIX_TIME_WINDOW_MAX).contains(&v) {
+                return Err(format!(
+                    "Range {AUTO_TYPEFIX_TIME_WINDOW_MIN}~{AUTO_TYPEFIX_TIME_WINDOW_MAX}, got {v}"
+                ));
+            }
+            config.engine.auto_typefix.forward_time_window_ms = v;
+            println!("순방향 시간 윈도우: {v}ms");
+        }
+        ConfigKey::AutoTypeFixReverseTimeWindow => {
+            let v: u32 = value
+                .parse()
+                .map_err(|_| format!("Invalid number: {value}"))?;
+            if !(AUTO_TYPEFIX_TIME_WINDOW_MIN..=AUTO_TYPEFIX_TIME_WINDOW_MAX).contains(&v) {
+                return Err(format!(
+                    "Range {AUTO_TYPEFIX_TIME_WINDOW_MIN}~{AUTO_TYPEFIX_TIME_WINDOW_MAX}, got {v}"
+                ));
+            }
+            config.engine.auto_typefix.reverse_time_window_ms = v;
+            println!("역방향 시간 윈도우: {v}ms");
+        }
+        ConfigKey::AutoTypeFixTentativeExpiryHours => {
+            let hours: u16 = value
+                .parse()
+                .map_err(|_| format!("Invalid number: {value}"))?;
+            if !(AUTO_TYPEFIX_TENTATIVE_EXPIRY_MIN..=AUTO_TYPEFIX_TENTATIVE_EXPIRY_MAX)
+                .contains(&hours)
+            {
+                return Err(format!(
+                    "Value must be between {AUTO_TYPEFIX_TENTATIVE_EXPIRY_MIN} and {AUTO_TYPEFIX_TENTATIVE_EXPIRY_MAX}"
+                ));
+            }
+            config.engine.auto_typefix.tentative_expiry_hours = hours;
+            println!(
+                "{}: {} {}",
+                t!("auto_typefix_tentative_expiry_hours_label"),
+                hours,
+                t!("unit_hours")
+            );
+        }
+        ConfigKey::AutoTypeFixObservationTimeoutSecs => {
+            let secs: u8 = value
+                .parse()
+                .map_err(|_| format!("Invalid number: {value}"))?;
+            if !(AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MIN..=AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MAX)
+                .contains(&secs)
+            {
+                return Err(format!(
+                    "Value must be between {AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MIN} and {AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MAX}"
+                ));
+            }
+            config.engine.auto_typefix.observation_timeout_secs = secs;
+            println!(
+                "{}: {} {}",
+                t!("auto_typefix_observation_timeout_secs_label"),
+                secs,
+                t!("unit_secs")
+            );
+        }
+        _ => unreachable!("config_set_atf_range: 다른 묶음의 갈래"),
+    }
+    Ok(())
+}
+
+/// 음성 입력 엔진·장치·모델 키를 반영한다.
+fn config_set_voice_model(config: &mut UnimConfig, key: ConfigKey, value: &str) -> Result<(), String> {
+    match key {
         // 음성 입력 연산 장치 — 값 검증 후 저장. GPU 를 골랐는데 이 컴퓨터에서 GPU 가 확인되지
         // 않으면 경고만 한다(막지 않음 — 서비스가 CPU 로 내려간다).
         ConfigKey::VoiceBackend => {
@@ -2161,7 +2210,7 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
             let engine = unim::config::VoiceEngine::parse_selectable(value)
                 .ok_or_else(|| {
                     let allowed: Vec<&str> =
-                        unim::voice_models::selectable_engines().iter().map(|e| e.as_str()).collect();
+                        unim::voice_models::selectable_engines().iter().map(unim::config::VoiceEngine::as_str).collect();
                     t!("voice_engine_invalid", value = value, allowed = allowed.join(", "))
                         .to_string()
                 })?;
@@ -2187,11 +2236,39 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
             println!("{}: {}", t!("voice_model_label"), model.as_str());
             config.engine.voice.model = model;
         }
+        _ => unreachable!("config_set_voice_model: 다른 묶음의 갈래"),
+    }
+    Ok(())
+}
+
+/// 음성 입력 단축키·막대·마이크 키를 반영한다.
+fn config_set_voice(config: &mut UnimConfig, key: ConfigKey, value: &str) -> Result<(), String> {
+    match key {
+        // 음성 입력 토글 단축키 — ATF 토글 단축키와 같은 표기·검증, 빈 목록 허용(사용 안 함).
+        ConfigKey::VoiceToggleKeys => {
+            let keys: Vec<String> = value
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            let (warnings, any_unknown) = voice_hotkey_warnings(&keys, config);
+            config.engine.voice.toggle_keys = keys;
+            for w in &warnings {
+                eprintln!("{w}");
+            }
+            if !any_unknown {
+                println!(
+                    "{}: {}",
+                    t!("voice_toggle_keys_label"),
+                    display_keys(&config.engine.voice.toggle_keys)
+                );
+            }
+        }
         ConfigKey::VoiceBarVisible | ConfigKey::VoiceBeep => {
             let enabled = match value.to_lowercase().as_str() {
                 "true" | "on" | "1" | "yes" => true,
                 "false" | "off" | "0" | "no" => false,
-                _ => return Err(format!("Invalid bool: {}", value)),
+                _ => return Err(format!("Invalid bool: {value}")),
             };
             let label = if matches!(key, ConfigKey::VoiceBeep) {
                 config.engine.voice.beep = enabled;
@@ -2212,7 +2289,7 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
         // 듣기 시작 때 없으면 서비스가 기본으로 내려간다).
         ConfigKey::VoiceMicrophone => {
             let v = value.trim();
-            if v.chars().any(|c| c.is_control()) || v.len() > 256 {
+            if v.chars().any(char::is_control) || v.len() > 256 {
                 return Err(t!("voice_microphone_invalid").to_string());
             }
             if !v.is_empty() {
@@ -2228,189 +2305,14 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
                 if v.is_empty() { t!("voice_microphone_default").to_string() } else { v.to_string() }
             );
         }
-        ConfigKey::AutoEnglish => {
-            let enabled = match value.to_lowercase().as_str() {
-                "true" | "on" | "1" | "yes" => true,
-                "false" | "off" | "0" | "no" => false,
-                _ => return Err(format!("Invalid value for auto-english: {}", value)),
-            };
-            config.engine.auto_english.enabled = enabled;
-            let status = if enabled {
-                t!("enabled")
-            } else {
-                t!("disabled")
-            };
-            println!("{}", t!("auto_english_changed", status = status));
-        }
-        ConfigKey::AutoEnglishKeys => {
-            let keys: Vec<String> = value
-                .split(',')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
-            if keys.is_empty() {
-                return Err("At least one key required".to_string());
-            }
-            if all_keys_invalid(&keys, |k| {
-                unim::input_engine::InputEngine::is_valid_auto_english_key(k)
-            }) {
-                return Err(t!("error_no_valid_key").to_string());
-            }
-            let (warnings, any_unknown) = auto_english_key_warnings(&keys);
-            config.engine.auto_english.trigger_keys = keys;
-            for w in &warnings {
-                eprintln!("{}", w);
-            }
-            if !any_unknown {
-                println!(
-                    "{}: {}",
-                    t!("auto_english_keys_label"),
-                    config.engine.auto_english.trigger_keys.join(", ")
-                );
-            }
-        }
-        ConfigKey::AppRules => {
-            let rules: Vec<unim::config::AppRule> =
-                serde_json::from_str(value).map_err(|e| format!("Invalid JSON: {}", e))?;
-            config.engine.app_rules = rules;
-            println!(
-                "{}: {} rules",
-                t!("app_rules_label"),
-                config.engine.app_rules.len()
-            );
-        }
-        ConfigKey::KoreanBidirectionalCombine => {
-            if value.is_empty() {
-                config.engine.korean.bidirectional_combine = None;
-                println!("korean.bidirectional_combine: 미설정 (OFF)");
-            } else {
-                let enabled: bool = value
-                    .parse()
-                    .map_err(|_| "Invalid value, use true/false (or empty to reset)".to_string())?;
-                config.engine.korean.bidirectional_combine = Some(enabled);
-                let status = if enabled { "활성화" } else { "비활성화" };
-                println!("korean.bidirectional_combine: {status}");
-            }
-        }
-        ConfigKey::KoreanChordWindowMs => {
-            if value.is_empty() {
-                config.engine.korean.chord_window_ms = None;
-                println!("korean.chord_window_ms: 미설정 (모아치기 OFF)");
-            } else {
-                let ms: u16 = value
-                    .parse()
-                    .map_err(|_| "Invalid value, use 0 (OFF) or 10-200 ms (or empty to reset)".to_string())?;
-                KoreanConfig::validate_chord_window_ms(Some(ms))?;
-                config.engine.korean.chord_window_ms = Some(ms);
-                println!("korean.chord_window_ms: {ms}ms (범위 10-200, 0=OFF)");
-            }
-        }
-        ConfigKey::KoreanVowelPullStretchCancel => {
-            let enabled = parse_bool_value(value)?;
-            config.engine.korean.vowel_pull.stretch_cancel = enabled;
-            let status = if enabled { "활성화" } else { "비활성화" };
-            println!("korean.vowel_pull.stretch_cancel: {status}");
-        }
-        ConfigKey::KoreanUnpackLoneDouble => {
-            let mode = UnpackLoneDouble::parse(value).ok_or_else(|| {
-                t!(
-                    "error_invalid_unpack_lone_double",
-                    value = value,
-                    allowed = "layout, on, off"
-                )
-                .to_string()
-            })?;
-            config.engine.korean.unpack_lone_double = mode;
-            println!("korean.unpack_lone_double: {}", mode.as_str());
-        }
-        ConfigKey::CommitUnit => {
-            // ModeSharing 패턴 미러 — 영문 키워드 + 한국어 별칭 수용.
-            let unit = match value.to_lowercase().as_str() {
-                "syllable" | "음절" => CommitUnit::Syllable,
-                "word" | "단어" => CommitUnit::Word,
-                "smart" | "스마트" => CommitUnit::Smart,
-                _ => {
-                    return Err(t!(
-                        "error_invalid_commit_unit",
-                        value = value,
-                        allowed = "syllable, word, smart"
-                    )
-                    .to_string());
-                }
-            };
-            config.engine.korean.commit_unit = unit;
-            println!(
-                "{}",
-                t!(
-                    "commit_unit_changed",
-                    unit = commit_unit_display_name_localized(unit)
-                )
-            );
-        }
-        ConfigKey::HanjaOutputFormat => {
-            let fmt = match value.to_lowercase().as_str() {
-                "hanja" | "한자" => HanjaOutputFormat::Hanja,
-                "hangul-hanja" | "한글한자" => HanjaOutputFormat::HangulHanja,
-                "hanja-hangul" | "한자한글" => HanjaOutputFormat::HanjaHangul,
-                _ => {
-                    return Err(t!(
-                        "error_invalid_hanja_output_format",
-                        value = value,
-                        allowed = "hanja, hangul-hanja, hanja-hangul"
-                    )
-                    .to_string());
-                }
-            };
-            config.engine.korean.hanja_output_format = fmt;
-            println!(
-                "{}",
-                t!(
-                    "hanja_output_format_changed",
-                    fmt = hanja_output_format_display_name_localized(fmt)
-                )
-            );
-        }
-        ConfigKey::WordModeApps => {
-            // 실행 파일명 정확일치 목록. 빈 문자열/빈 목록도 유효(= Smart 게이트가 어떤
-            // 앱도 단어 모드로 켜지 않음). toggle-keys 와 달리 최소 1개 강제 없음.
-            let apps: Vec<String> = value
-                .split(',')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect();
-            config.engine.korean.word_mode_apps = apps;
-            println!(
-                "{}: {}",
-                t!("word_mode_apps_label"),
-                config.engine.korean.word_mode_apps.join(", ")
-            );
-        }
-        ConfigKey::ToggleAnnounceBeep => {
-            let enabled = match value.to_lowercase().as_str() {
-                "true" | "on" | "1" | "yes" => true,
-                "false" | "off" | "0" | "no" => false,
-                _ => return Err(format!("Invalid bool: {}", value)),
-            };
-            config.engine.toggle_announce_beep = enabled;
-            println!(
-                "{}: {}",
-                t!("toggle_announce_beep_label"),
-                if enabled { t!("enabled") } else { t!("disabled") }
-            );
-        }
-        ConfigKey::IgnoreKeyRepeat => {
-            let enabled = match value.to_lowercase().as_str() {
-                "true" | "on" | "1" | "yes" => true,
-                "false" | "off" | "0" | "no" => false,
-                _ => return Err(format!("Invalid bool: {}", value)),
-            };
-            config.engine.ignore_key_repeat = enabled;
-            println!(
-                "{}: {}",
-                t!("ignore_key_repeat_label"),
-                if enabled { t!("enabled") } else { t!("disabled") }
-            );
-        }
+        _ => unreachable!("config_set_voice: 다른 묶음의 갈래"),
+    }
+    Ok(())
+}
+
+/// 상황 알림 키를 반영한다.
+fn config_set_notify(config: &mut UnimConfig, key: ConfigKey, value: &str) -> Result<(), String> {
+    match key {
         ConfigKey::NotifyEnabled => {
             let enabled = parse_bool_value(value)?;
             config.engine.notify.enabled = enabled;
@@ -2427,11 +2329,10 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
         ConfigKey::NotifyDurationMs => {
             let v: u32 = value
                 .parse()
-                .map_err(|_| format!("Invalid number: {}", value))?;
+                .map_err(|_| format!("Invalid number: {value}"))?;
             if !(NOTIFY_DURATION_MIN..=NOTIFY_DURATION_MAX).contains(&v) {
                 return Err(format!(
-                    "Range {}~{}, got {}",
-                    NOTIFY_DURATION_MIN, NOTIFY_DURATION_MAX, v
+                    "Range {NOTIFY_DURATION_MIN}~{NOTIFY_DURATION_MAX}, got {v}"
                 ));
             }
             config.engine.notify.duration_ms = v;
@@ -2500,6 +2401,14 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
                 display_keys(&config.engine.notify.events)
             );
         }
+        _ => unreachable!("config_set_notify: 다른 묶음의 갈래"),
+    }
+    Ok(())
+}
+
+/// 상용구 키를 반영한다.
+fn config_set_snippet(config: &mut UnimConfig, key: ConfigKey, value: &str) -> Result<(), String> {
+    match key {
         ConfigKey::SnippetEnabled => {
             let enabled = parse_bool_value(value)?;
             config.engine.snippet.enabled = enabled;
@@ -2541,9 +2450,9 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
             } else {
                 HotkeyRole::SnippetUndo
             };
-            let (warnings, _) = hotkey_warnings_impl(&keys, &config, role);
+            let (warnings, _) = hotkey_warnings_impl(&keys, config, role);
             for w in &warnings {
-                eprintln!("{}", w);
+                eprintln!("{w}");
             }
             let label = if register {
                 config.engine.snippet.register_keys = keys;
@@ -2559,15 +2468,272 @@ fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
             };
             println!("{}: {}", label, display_keys(shown));
         }
+        _ => unreachable!("config_set_snippet: 다른 묶음의 갈래"),
     }
+    Ok(())
+}
 
-    config.engine.auto_typefix.clamp_ranges();
-    config.engine.notify.clamp_ranges();
+/// 한/영·한자 키와 한자 출력 형식 키를 반영한다.
+fn config_set_hotkey_hanja(config: &mut UnimConfig, key: ConfigKey, value: &str) -> Result<(), String> {
+    match key {
+        ConfigKey::ToggleKeys => {
+            let keys: Vec<String> = value
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            if keys.is_empty() {
+                return Err("At least one key required".to_string());
+            }
+            if all_keys_invalid(&keys, |k| {
+                unim::input_engine::InputEngine::parse_switch_key(k).is_some()
+            }) {
+                return Err(t!("error_no_valid_key").to_string());
+            }
+            // 경고 계산은 대입 **전** — 반대편 역할(한자키) 비교가 구값 기준으로 성립한다.
+            let (warnings, any_unknown) =
+                switch_key_warnings(&keys, SwitchKeyRole::Toggle, config);
+            config.engine.toggle_keys = keys;
+            for w in &warnings {
+                eprintln!("{w}");
+            }
+            // 미지 키가 있으면 성공 에코를 억제(오타를 성공으로 오인 방지 — ATF 3키와 동일 정책).
+            if !any_unknown {
+                println!(
+                    "{}: {}",
+                    t!("toggle_keys_label"),
+                    config.engine.toggle_keys.join(", ")
+                );
+            }
+        }
+        ConfigKey::HanjaKeys => {
+            let keys: Vec<String> = value
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            if keys.is_empty() {
+                return Err("At least one key required".to_string());
+            }
+            if all_keys_invalid(&keys, |k| {
+                unim::input_engine::InputEngine::parse_switch_key(k).is_some()
+            }) {
+                return Err(t!("error_no_valid_key").to_string());
+            }
+            let (warnings, any_unknown) = switch_key_warnings(&keys, SwitchKeyRole::Hanja, config);
+            config.engine.hanja_keys = keys;
+            for w in &warnings {
+                eprintln!("{w}");
+            }
+            if !any_unknown {
+                println!(
+                    "{}: {}",
+                    t!("hanja_keys_label"),
+                    config.engine.hanja_keys.join(", ")
+                );
+            }
+        }
+        ConfigKey::HanjaOutputFormat => {
+            let fmt = match value.to_lowercase().as_str() {
+                "hanja" | "한자" => HanjaOutputFormat::Hanja,
+                "hangul-hanja" | "한글한자" => HanjaOutputFormat::HangulHanja,
+                "hanja-hangul" | "한자한글" => HanjaOutputFormat::HanjaHangul,
+                _ => {
+                    return Err(t!(
+                        "error_invalid_hanja_output_format",
+                        value = value,
+                        allowed = "hanja, hangul-hanja, hanja-hangul"
+                    )
+                    .to_string());
+                }
+            };
+            config.engine.korean.hanja_output_format = fmt;
+            println!(
+                "{}",
+                t!(
+                    "hanja_output_format_changed",
+                    fmt = hanja_output_format_display_name_localized(fmt)
+                )
+            );
+        }
+        _ => unreachable!("config_set_hotkey_hanja: 다른 묶음의 갈래"),
+    }
+    Ok(())
+}
 
-    config
-        .save_to_default_path()
-        .map_err(|e| t!("error_save_failed", error = e.to_string()).to_string())?;
-    println!("{}", t!("config_saved"));
+/// 한글 조합과 확정 단위 키를 반영한다.
+fn config_set_korean(config: &mut UnimConfig, key: ConfigKey, value: &str) -> Result<(), String> {
+    match key {
+        ConfigKey::KoreanBidirectionalCombine => {
+            if value.is_empty() {
+                config.engine.korean.bidirectional_combine = None;
+                println!("korean.bidirectional_combine: 미설정 (OFF)");
+            } else {
+                let enabled: bool = value
+                    .parse()
+                    .map_err(|_| "Invalid value, use true/false (or empty to reset)".to_string())?;
+                config.engine.korean.bidirectional_combine = Some(enabled);
+                let status = if enabled { "활성화" } else { "비활성화" };
+                println!("korean.bidirectional_combine: {status}");
+            }
+        }
+        ConfigKey::KoreanChordWindowMs => {
+            if value.is_empty() {
+                config.engine.korean.chord_window_ms = None;
+                println!("korean.chord_window_ms: 미설정 (모아치기 OFF)");
+            } else {
+                let ms: u16 = value
+                    .parse()
+                    .map_err(|_| "Invalid value, use 0 (OFF) or 10-200 ms (or empty to reset)".to_string())?;
+                KoreanConfig::validate_chord_window_ms(Some(ms))?;
+                config.engine.korean.chord_window_ms = Some(ms);
+                println!("korean.chord_window_ms: {ms}ms (범위 10-200, 0=OFF)");
+            }
+        }
+        ConfigKey::KoreanVowelPullStretchCancel => {
+            let enabled = parse_bool_value(value)?;
+            config.engine.korean.vowel_pull.stretch_cancel = enabled;
+            let status = if enabled { "활성화" } else { "비활성화" };
+            println!("korean.vowel_pull.stretch_cancel: {status}");
+        }
+        ConfigKey::KoreanUnpackLoneDouble => {
+            let mode = UnpackLoneDouble::parse(value).ok_or_else(|| {
+                t!(
+                    "error_invalid_unpack_lone_double",
+                    value = value,
+                    allowed = "layout, on, off"
+                )
+                .to_string()
+            })?;
+            config.engine.korean.unpack_lone_double = mode;
+            println!("korean.unpack_lone_double: {}", mode.as_str());
+        }
+        ConfigKey::CommitUnit => {
+            // ModeSharing 패턴 미러 — 영문 키워드 + 한국어 별칭 수용.
+            let unit = match value.to_lowercase().as_str() {
+                "syllable" | "음절" => CommitUnit::Syllable,
+                "word" | "단어" => CommitUnit::Word,
+                "smart" | "스마트" => CommitUnit::Smart,
+                _ => {
+                    return Err(t!(
+                        "error_invalid_commit_unit",
+                        value = value,
+                        allowed = "syllable, word, smart"
+                    )
+                    .to_string());
+                }
+            };
+            config.engine.korean.commit_unit = unit;
+            println!(
+                "{}",
+                t!(
+                    "commit_unit_changed",
+                    unit = commit_unit_display_name_localized(unit)
+                )
+            );
+        }
+        ConfigKey::WordModeApps => {
+            // 실행 파일명 정확일치 목록. 빈 문자열/빈 목록도 유효(= Smart 게이트가 어떤
+            // 앱도 단어 모드로 켜지 않음). toggle-keys 와 달리 최소 1개 강제 없음.
+            let apps: Vec<String> = value
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            config.engine.korean.word_mode_apps = apps;
+            println!(
+                "{}: {}",
+                t!("word_mode_apps_label"),
+                config.engine.korean.word_mode_apps.join(", ")
+            );
+        }
+        _ => unreachable!("config_set_korean: 다른 묶음의 갈래"),
+    }
+    Ok(())
+}
+
+/// 영문 자동 전환·앱별 규칙·접근성 키를 반영한다.
+fn config_set_behavior(config: &mut UnimConfig, key: ConfigKey, value: &str) -> Result<(), String> {
+    match key {
+        ConfigKey::AutoEnglish => {
+            let enabled = match value.to_lowercase().as_str() {
+                "true" | "on" | "1" | "yes" => true,
+                "false" | "off" | "0" | "no" => false,
+                _ => return Err(format!("Invalid value for auto-english: {value}")),
+            };
+            config.engine.auto_english.enabled = enabled;
+            let status = if enabled {
+                t!("enabled")
+            } else {
+                t!("disabled")
+            };
+            println!("{}", t!("auto_english_changed", status = status));
+        }
+        ConfigKey::AutoEnglishKeys => {
+            let keys: Vec<String> = value
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            if keys.is_empty() {
+                return Err("At least one key required".to_string());
+            }
+            if all_keys_invalid(&keys, |k| {
+                unim::input_engine::InputEngine::is_valid_auto_english_key(k)
+            }) {
+                return Err(t!("error_no_valid_key").to_string());
+            }
+            let (warnings, any_unknown) = auto_english_key_warnings(&keys);
+            config.engine.auto_english.trigger_keys = keys;
+            for w in &warnings {
+                eprintln!("{w}");
+            }
+            if !any_unknown {
+                println!(
+                    "{}: {}",
+                    t!("auto_english_keys_label"),
+                    config.engine.auto_english.trigger_keys.join(", ")
+                );
+            }
+        }
+        ConfigKey::AppRules => {
+            let rules: Vec<unim::config::AppRule> =
+                serde_json::from_str(value).map_err(|e| format!("Invalid JSON: {e}"))?;
+            config.engine.app_rules = rules;
+            println!(
+                "{}: {} rules",
+                t!("app_rules_label"),
+                config.engine.app_rules.len()
+            );
+        }
+        ConfigKey::ToggleAnnounceBeep => {
+            let enabled = match value.to_lowercase().as_str() {
+                "true" | "on" | "1" | "yes" => true,
+                "false" | "off" | "0" | "no" => false,
+                _ => return Err(format!("Invalid bool: {value}")),
+            };
+            config.engine.toggle_announce_beep = enabled;
+            println!(
+                "{}: {}",
+                t!("toggle_announce_beep_label"),
+                if enabled { t!("enabled") } else { t!("disabled") }
+            );
+        }
+        ConfigKey::IgnoreKeyRepeat => {
+            let enabled = match value.to_lowercase().as_str() {
+                "true" | "on" | "1" | "yes" => true,
+                "false" | "off" | "0" | "no" => false,
+                _ => return Err(format!("Invalid bool: {value}")),
+            };
+            config.engine.ignore_key_repeat = enabled;
+            println!(
+                "{}: {}",
+                t!("ignore_key_repeat_label"),
+                if enabled { t!("enabled") } else { t!("disabled") }
+            );
+        }
+        _ => unreachable!("config_set_behavior: 다른 묶음의 갈래"),
+    }
     Ok(())
 }
 
@@ -2621,115 +2787,22 @@ fn config_interactive() {
 
         match selection {
             0 => {
-                let layouts = KOREAN_LAYOUT_BUILTINS;
-                let layout_names: Vec<String> = layouts
-                    .iter()
-                    .map(|n| korean_layout_display_name_localized(n))
-                    .collect();
-                let current_idx = layouts
-                    .iter()
-                    .position(|n| *n == config.engine.korean.layout.as_str())
-                    .unwrap_or(0);
-                let s = Select::with_theme(&theme)
-                    .with_prompt(t!("select_korean_layout").to_string())
-                    .items(&layout_names)
-                    .default(current_idx)
-                    .interact()
-                    .unwrap();
-
-                config.engine.korean.layout = layouts[s].to_string();
+                pick_korean_layout(&mut config, &theme);
             }
             1 => {
-                let layouts = ENGLISH_LAYOUT_BUILTINS;
-                let layout_names: Vec<&str> = layouts
-                    .iter()
-                    .map(|n| english_layout_display_name(n))
-                    .collect();
-                let current_idx = layouts
-                    .iter()
-                    .position(|n| *n == config.engine.english.layout.as_str())
-                    .unwrap_or(0);
-                let s = Select::with_theme(&theme)
-                    .with_prompt(t!("select_english_layout").to_string())
-                    .items(&layout_names)
-                    .default(current_idx)
-                    .interact()
-                    .unwrap();
-
-                config.engine.english.layout = layouts[s].to_string();
+                pick_english_layout(&mut config, &theme);
             }
             2 => {
-                let categories = [InputCategory::Korean, InputCategory::English];
-                let category_names: Vec<String> = categories
-                    .iter()
-                    .map(|c| match c {
-                        InputCategory::Korean => t!("korean_mode").to_string(),
-                        InputCategory::English => t!("english_mode").to_string(),
-                    })
-                    .collect();
-                let current_idx = categories
-                    .iter()
-                    .position(|c| *c == config.engine.default_category)
-                    .unwrap_or(0);
-                let s = Select::with_theme(&theme)
-                    .with_prompt(t!("select_default_category").to_string())
-                    .items(&category_names)
-                    .default(current_idx)
-                    .interact()
-                    .unwrap();
-
-                config.engine.default_category = categories[s];
+                pick_default_category(&mut config, &theme);
             }
             3 => {
-                let modes = ModeSharingMode::all();
-                let mode_names: Vec<String> = modes
-                    .iter()
-                    .map(|m| mode_sharing_display_name_localized(*m))
-                    .collect();
-                let current_idx = modes
-                    .iter()
-                    .position(|m| *m == config.engine.mode_sharing)
-                    .unwrap_or(0);
-                let s = Select::with_theme(&theme)
-                    .with_prompt(t!("select_mode_sharing").to_string())
-                    .items(&mode_names)
-                    .default(current_idx)
-                    .interact()
-                    .unwrap();
-
-                config.engine.mode_sharing = modes[s];
+                pick_mode_sharing(&mut config, &theme);
             }
             4 => {
-                let current = config.engine.toggle_keys.join(",");
-                let input: String = Input::with_theme(&theme)
-                    .with_prompt(t!("toggle_keys_label").to_string())
-                    .default(current)
-                    .interact_text()
-                    .unwrap();
-                let keys: Vec<String> = input
-                    .split(',')
-                    .map(|s| s.trim().to_string())
-                    .filter(|s| !s.is_empty())
-                    .collect();
-                if !keys.is_empty() {
-                    config.engine.toggle_keys = keys;
-                }
+                edit_key_list(&mut config.engine.toggle_keys, &t!("toggle_keys_label"), &theme);
             }
             5 => {
-                let current = config.engine.hanja_keys.join(",");
-                let input: String = Input::with_theme(&theme)
-                    .with_prompt(t!("hanja_keys_label").to_string())
-                    .default(current)
-                    .interact_text()
-                    .unwrap();
-                let keys: Vec<String> = input
-                    .split(',')
-                    .map(|s| s.trim().to_string())
-                    .filter(|s| !s.is_empty())
-                    .collect();
-                if !keys.is_empty() {
-                    config.engine.hanja_keys = keys;
-                }
+                edit_key_list(&mut config.engine.hanja_keys, &t!("hanja_keys_label"), &theme);
             }
             6 => {
                 if Confirm::with_theme(&theme)
@@ -2763,6 +2836,111 @@ fn config_interactive() {
             }
             _ => unreachable!(),
         }
+    }
+}
+
+/// 대화형 설정: 한글 자판을 고른다.
+fn pick_korean_layout(config: &mut UnimConfig, theme: &ColorfulTheme) {
+    let layouts = KOREAN_LAYOUT_BUILTINS;
+    let layout_names: Vec<String> = layouts
+        .iter()
+        .map(|n| korean_layout_display_name_localized(n))
+        .collect();
+    let current_idx = layouts
+        .iter()
+        .position(|n| *n == config.engine.korean.layout.as_str())
+        .unwrap_or(0);
+    let s = Select::with_theme(theme)
+        .with_prompt(t!("select_korean_layout").to_string())
+        .items(&layout_names)
+        .default(current_idx)
+        .interact()
+        .unwrap();
+
+    config.engine.korean.layout = layouts[s].to_string();
+}
+
+/// 대화형 설정: 영문 자판을 고른다.
+fn pick_english_layout(config: &mut UnimConfig, theme: &ColorfulTheme) {
+    let layouts = ENGLISH_LAYOUT_BUILTINS;
+    let layout_names: Vec<&str> = layouts
+        .iter()
+        .map(|n| english_layout_display_name(n))
+        .collect();
+    let current_idx = layouts
+        .iter()
+        .position(|n| *n == config.engine.english.layout.as_str())
+        .unwrap_or(0);
+    let s = Select::with_theme(theme)
+        .with_prompt(t!("select_english_layout").to_string())
+        .items(&layout_names)
+        .default(current_idx)
+        .interact()
+        .unwrap();
+
+    config.engine.english.layout = layouts[s].to_string();
+}
+
+/// 대화형 설정: 기본 한/영 상태를 고른다.
+fn pick_default_category(config: &mut UnimConfig, theme: &ColorfulTheme) {
+    let categories = [InputCategory::Korean, InputCategory::English];
+    let category_names: Vec<String> = categories
+        .iter()
+        .map(|c| match c {
+            InputCategory::Korean => t!("korean_mode").to_string(),
+            InputCategory::English => t!("english_mode").to_string(),
+        })
+        .collect();
+    let current_idx = categories
+        .iter()
+        .position(|c| *c == config.engine.default_category)
+        .unwrap_or(0);
+    let s = Select::with_theme(theme)
+        .with_prompt(t!("select_default_category").to_string())
+        .items(&category_names)
+        .default(current_idx)
+        .interact()
+        .unwrap();
+
+    config.engine.default_category = categories[s];
+}
+
+/// 대화형 설정: 한/영 상태를 공유하는 범위를 고른다.
+fn pick_mode_sharing(config: &mut UnimConfig, theme: &ColorfulTheme) {
+    let modes = ModeSharingMode::all();
+    let mode_names: Vec<String> = modes
+        .iter()
+        .map(|m| mode_sharing_display_name_localized(*m))
+        .collect();
+    let current_idx = modes
+        .iter()
+        .position(|m| *m == config.engine.mode_sharing)
+        .unwrap_or(0);
+    let s = Select::with_theme(theme)
+        .with_prompt(t!("select_mode_sharing").to_string())
+        .items(&mode_names)
+        .default(current_idx)
+        .interact()
+        .unwrap();
+
+    config.engine.mode_sharing = modes[s];
+}
+
+/// 대화형 설정: 쉼표로 나눈 키 목록을 고친다. 빈 입력이면 그대로 둔다.
+fn edit_key_list(target: &mut Vec<String>, prompt: &str, theme: &ColorfulTheme) {
+    let current = target.join(",");
+    let input: String = Input::with_theme(theme)
+        .with_prompt(prompt)
+        .default(current)
+        .interact_text()
+        .unwrap();
+    let keys: Vec<String> = input
+        .split(',')
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .collect();
+    if !keys.is_empty() {
+        *target = keys;
     }
 }
 
@@ -2824,21 +3002,21 @@ fn handle_dict(command: Option<DictCommands>) {
 
 fn dispatch_hanja_dict(action: HanjaDictCommand) {
     match action {
-        HanjaDictCommand::List { hangul } => hanja_dict::run_list(hangul),
+        HanjaDictCommand::List { hangul } => hanja_dict::run_list(hangul.as_deref()),
         HanjaDictCommand::Add {
             hangul,
             hanja,
             meaning,
-        } => hanja_dict::run_add(hangul, hanja, meaning),
+        } => hanja_dict::run_add(&hangul, &hanja, meaning.as_deref()),
         HanjaDictCommand::Edit {
             hangul,
             hanja,
             new_hangul,
             new_hanja,
             meaning,
-        } => hanja_dict::run_edit(hangul, hanja, new_hangul, new_hanja, meaning),
+        } => hanja_dict::run_edit(&hangul, &hanja, new_hangul, new_hanja, meaning),
         HanjaDictCommand::Remove { hangul, hanja, yes } => {
-            hanja_dict::run_remove(hangul, hanja, yes)
+            hanja_dict::run_remove(&hangul, hanja.as_deref(), yes);
         }
         HanjaDictCommand::Clear { yes } => hanja_dict::run_clear(yes),
         HanjaDictCommand::Path => hanja_dict::run_path(),
@@ -2849,7 +3027,7 @@ fn dispatch_user_dict(action: UserDictCommand) {
     match action {
         UserDictCommand::List => user_dict_list(),
         UserDictCommand::Add { words, note } => {
-            if !user_dict_add_many(&words, note) {
+            if !user_dict_add_many(&words, note.as_deref()) {
                 process::exit(1);
             }
         }
@@ -2890,16 +3068,17 @@ enum MultiRemoveGate {
 /// stdin 이 TTY 가 아니면(파이프 등) 조용히 삭제되는 사고를 막기 위해
 /// 프롬프트 대신 에러로 중단한다.
 fn confirm_multi_removal(targets: &[impl std::fmt::Display], yes: bool) -> MultiRemoveGate {
+    use std::io::IsTerminal;
+
     if targets.len() < 2 || yes {
         return MultiRemoveGate::Proceed;
     }
-    use std::io::IsTerminal;
     if !io::stdin().is_terminal() {
         return MultiRemoveGate::NeedsYes;
     }
     println!("{}", t!("dict_multi_remove_list_title"));
     for target in targets {
-        println!("  - {}", target);
+        println!("  - {target}");
     }
     let theme = ColorfulTheme::default();
     let ok = Confirm::with_theme(&theme)
@@ -2917,7 +3096,7 @@ fn confirm_multi_removal(targets: &[impl std::fmt::Display], yes: bool) -> Multi
 
 /// 읽을 수 없는(깨진·더 새 버전) 단어 목록 파일 안내. 저장은 코어가 막으므로 파일은 그대로다.
 fn dict_file_unreadable_notice(path: Option<std::path::PathBuf>) {
-    let p = path.map(|p| p.display().to_string()).unwrap_or_default();
+    let p = path.map_or_default(|p| p.display().to_string());
     eprintln!("{}: {}", t!("error_label"), t!("dict_file_unreadable", path = p));
 }
 
@@ -2976,7 +3155,7 @@ fn user_dict_list() {
 /// 여러 단어를 한 번에 추가. 단어별로 한 줄씩 결과를 출력하고, 저장은
 /// 하나라도 성공했을 때 한 번만 수행한다. 반환값은 전부 성공했는지 여부
 /// (하나라도 실패 — 형식 오류·중복 — 하면 false, 호출부는 이때 비영 종료).
-fn user_dict_add_many(words: &[String], note: Option<String>) -> bool {
+fn user_dict_add_many(words: &[String], note: Option<&str>) -> bool {
     let mut ud = UserDictionary::load_from_default_path();
     if ud.is_unreadable() {
         dict_file_unreadable_notice(UserDictionary::default_path());
@@ -2997,7 +3176,7 @@ fn user_dict_add_many(words: &[String], note: Option<String>) -> bool {
             all_ok = false;
             continue;
         }
-        ud.add(word, note.clone());
+        ud.add(word, note.map(String::from));
         println!("{}", t!("user_dict_added", word = word.clone()));
         changed = true;
     }
@@ -3264,19 +3443,15 @@ fn layout_list() {
             t!("layout_source_builtin")
         };
         let display = reg
-            .find_raw(name)
-            .map(|p| {
+            .find_raw(name).map_or_else(|| name.clone(), |p| {
                 let dn = p
                     .metadata
                     .display_name
-                    .as_ref()
-                    .map(|d| d.resolve(&locale).to_string())
-                    .unwrap_or_else(|| name.clone());
+                    .as_ref().map_or_else(|| name.clone(), |d| d.resolve(&locale).to_string());
                 format!("{dn} [{}]", p.layout_type)
-            })
-            .unwrap_or_else(|| name.clone());
+            });
 
-        println!("  [{}] {:<20} {}", source_label, name, display);
+        println!("  [{source_label}] {name:<20} {display}");
     }
     println!();
     println!("{}: {}", t!("layout_total_label"), names.len());
@@ -3284,16 +3459,13 @@ fn layout_list() {
 
 fn layout_describe(name: &str) {
     let reg = ProfileRegistry::new();
-    let raw = match reg.find_raw(name) {
-        Some(p) => p,
-        None => {
-            eprintln!(
-                "{}: {}",
-                t!("error_label"),
-                t!("layout_not_found", name = name)
-            );
-            process::exit(1);
-        }
+    let Some(raw) = reg.find_raw(name) else {
+        eprintln!(
+            "{}: {}",
+            t!("error_label"),
+            t!("layout_not_found", name = name)
+        );
+        process::exit(1);
     };
 
     let profile = match resolve_inherits(&raw, &reg) {
@@ -3371,8 +3543,7 @@ fn layout_describe(name: &str) {
             let desc = rs
                 .description
                 .as_ref()
-                .map(|d| format!(" — {}", d.resolve(&locale)))
-                .unwrap_or_default();
+                .map_or_default(|d| format!(" — {}", d.resolve(&locale)));
             println!(
                 "  {} {} ({} combinations){}",
                 active_mark,
@@ -3443,7 +3614,7 @@ fn layout_validate(file: &std::path::Path) -> i32 {
         for name in active {
             if !resolved.rule_sets.contains_key(name) {
                 warnings
-                    .push(t!("layout_validate_unknown_set", name = name.to_string()).into_owned());
+                    .push(t!("layout_validate_unknown_set", name = name.clone()).into_owned());
             }
         }
     }
@@ -3468,7 +3639,14 @@ fn layout_validate(file: &std::path::Path) -> i32 {
         eprintln!("  {} {}", t!("layout_validate_err_prefix"), e);
     }
 
-    if !errors.is_empty() {
+    if errors.is_empty() {
+        println!(
+            "{} ({} warnings)",
+            t!("layout_validate_warnings_only"),
+            warnings.len()
+        );
+        1
+    } else {
         eprintln!(
             "{} ({} errors, {} warnings)",
             t!("layout_validate_failed"),
@@ -3476,13 +3654,6 @@ fn layout_validate(file: &std::path::Path) -> i32 {
             warnings.len()
         );
         2
-    } else {
-        println!(
-            "{} ({} warnings)",
-            t!("layout_validate_warnings_only"),
-            warnings.len()
-        );
-        1
     }
 }
 
@@ -3494,20 +3665,20 @@ fn layout_validate(file: &std::path::Path) -> i32 {
 async fn run_daemon_frontends() -> Result<(), String> {
     let client = unim_dbus::client::UnimClient::connect()
         .await
-        .map_err(|e| format!("daemon unreachable: {}", e))?;
+        .map_err(|e| format!("daemon unreachable: {e}"))?;
     let im = client
         .input_method()
         .await
-        .map_err(|e| format!("input_method proxy failed: {}", e))?;
+        .map_err(|e| format!("input_method proxy failed: {e}"))?;
     let frontends = im
         .get_active_frontends()
         .await
-        .map_err(|e| format!("GetActiveFrontends failed: {}", e))?;
+        .map_err(|e| format!("GetActiveFrontends failed: {e}"))?;
     if frontends.is_empty() {
         println!("(none)");
     } else {
         for name in &frontends {
-            println!("{}", name);
+            println!("{name}");
         }
     }
     Ok(())
@@ -3518,8 +3689,8 @@ async fn run_daemon_frontends() -> Result<(), String> {
 
 /// 데몬의 `org.atit.unim.InputMethod.TriggerAction` RPC를 호출.
 ///
-/// GNOME extension처럼 자체 InputContext를 가지는 클라이언트와 달리, CLI는
-/// 어느 InputContext인지 알 수 없으므로 InputMethod-level RPC를 사용한다.
+/// GNOME extension처럼 자체 `InputContext`를 가지는 클라이언트와 달리, CLI는
+/// 어느 `InputContext`인지 알 수 없으므로 InputMethod-level RPC를 사용한다.
 /// 데몬은 마지막으로 보고된 cursor 좌표로 `ShowEmojiPopup` 시그널을 발행한다.
 async fn run_trigger(action: &str) -> Result<(), String> {
     let client = unim_dbus::client::UnimClient::connect()
@@ -3606,7 +3777,7 @@ fn main() -> io::Result<()> {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
-                .map_err(|e| io::Error::other(format!("tokio runtime build failed: {}", e)))?;
+                .map_err(|e| io::Error::other(format!("tokio runtime build failed: {e}")))?;
             if let Err(e) = runtime.block_on(run_trigger(&action)) {
                 eprintln!("{}", t!("execution_error", error = e));
                 process::exit(1);
@@ -3618,54 +3789,10 @@ fn main() -> io::Result<()> {
             delay,
             source,
         }) => {
-            #[cfg(windows)]
-            windows_unsupported("commit-text", None);
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(|e| io::Error::other(format!("tokio runtime build failed: {}", e)))?;
-            match runtime.block_on(run_commit_text(&text, delay, &source)) {
-                Ok(true) => {
-                    println!("{}", t!("commit_text_success", chars = text.chars().count()));
-                    Ok(())
-                }
-                Ok(false) => {
-                    eprintln!("{}", t!("commit_text_refused"));
-                    process::exit(2);
-                }
-                Err(e) => {
-                    eprintln!("{}", t!("execution_error", error = e));
-                    process::exit(1);
-                }
-            }
+            handle_commit_text(&text, delay, &source)
         }
         Some(Commands::Voice { command }) => {
-            let method = match command {
-                VoiceCommands::Toggle => "Toggle",
-                VoiceCommands::Start => "Start",
-                VoiceCommands::Stop => "Stop",
-                VoiceCommands::Model { command } => {
-                    voice_model::handle(command);
-                    return Ok(());
-                }
-            };
-            #[cfg(windows)]
-            windows_unsupported(
-                &format!("voice {}", method.to_lowercase()),
-                Some("windows_unsupported_voice_hint"),
-            );
-            let runtime = tokio::runtime::Builder::new_current_thread()
-                .enable_all()
-                .build()
-                .map_err(|e| io::Error::other(format!("tokio runtime build failed: {}", e)))?;
-            match runtime.block_on(unim_dbus::voice_client::call(method)) {
-                Ok(()) => println!("{}", t!("voice_call_success", method = method)),
-                Err(e) => {
-                    eprintln!("{}", t!("voice_call_failed", method = method, err = e));
-                    process::exit(1);
-                }
-            }
-            Ok(())
+            handle_voice(command)
         }
         Some(Commands::Daemon { command }) => {
             #[cfg(windows)]
@@ -3673,7 +3800,7 @@ fn main() -> io::Result<()> {
             let runtime = tokio::runtime::Builder::new_current_thread()
                 .enable_all()
                 .build()
-                .map_err(|e| io::Error::other(format!("tokio runtime build failed: {}", e)))?;
+                .map_err(|e| io::Error::other(format!("tokio runtime build failed: {e}")))?;
             match command {
                 DaemonCommands::Frontends => {
                     if let Err(e) = runtime.block_on(run_daemon_frontends()) {
@@ -3699,7 +3826,7 @@ fn main() -> io::Result<()> {
                 eprintln!("{}", t!("warning_label", warning = warning));
             }
 
-            if let Err(e) = run_convert(config) {
+            if let Err(e) = run_convert(&config) {
                 eprintln!("{}", t!("execution_error", error = e.to_string()));
                 process::exit(1);
             }
@@ -3707,6 +3834,60 @@ fn main() -> io::Result<()> {
             Ok(())
         }
     }
+}
+
+/// `commit-text` 명령: 글을 데몬에 넘겨 확정 입력한다.
+fn handle_commit_text(text: &str, delay: u64, source: &str) -> io::Result<()> {
+    #[cfg(windows)]
+    windows_unsupported("commit-text", None);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| io::Error::other(format!("tokio runtime build failed: {e}")))?;
+    match runtime.block_on(run_commit_text(text, delay, source)) {
+        Ok(true) => {
+            println!("{}", t!("commit_text_success", chars = text.chars().count()));
+            Ok(())
+        }
+        Ok(false) => {
+            eprintln!("{}", t!("commit_text_refused"));
+            process::exit(2);
+        }
+        Err(e) => {
+            eprintln!("{}", t!("execution_error", error = e));
+            process::exit(1);
+        }
+    }
+}
+
+/// `voice` 명령: 받아쓰기를 켜고 끄거나 모델을 관리한다.
+fn handle_voice(command: VoiceCommands) -> io::Result<()> {
+    let method = match command {
+        VoiceCommands::Toggle => "Toggle",
+        VoiceCommands::Start => "Start",
+        VoiceCommands::Stop => "Stop",
+        VoiceCommands::Model { command } => {
+            voice_model::handle(command);
+            return Ok(());
+        }
+    };
+    #[cfg(windows)]
+    windows_unsupported(
+        &format!("voice {}", method.to_lowercase()),
+        Some("windows_unsupported_voice_hint"),
+    );
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .map_err(|e| io::Error::other(format!("tokio runtime build failed: {e}")))?;
+    match runtime.block_on(unim_dbus::voice_client::call(method)) {
+        Ok(()) => println!("{}", t!("voice_call_success", method = method)),
+        Err(e) => {
+            eprintln!("{}", t!("voice_call_failed", method = method, err = e));
+            process::exit(1);
+        }
+    }
+    Ok(())
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -3721,7 +3902,7 @@ mod tests {
     use super::*;
 
     fn keys(xs: &[&str]) -> Vec<String> {
-        xs.iter().map(|s| s.to_string()).collect()
+        xs.iter().map(std::string::ToString::to_string).collect()
     }
 
     #[test]
@@ -4223,7 +4404,7 @@ mod tests {
     #[test]
     fn parse_app_list_trims_and_dedups_case_insensitively() {
         assert_eq!(parse_app_list(" soffice , Code,,CODE ,kitty"), keys(&["soffice", "Code", "kitty"]));
-        assert!(parse_app_list("").is_empty());
+        assert_eq!(parse_app_list(""), [] as [std::string::String; 0]);
         assert_eq!(parse_key_list("a, b,,c"), keys(&["a", "b", "c"]));
     }
 

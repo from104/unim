@@ -1,4 +1,4 @@
-//! 대상③ 커서 주변 단어(HANJA_WORD_SPEC v1.6 §2.4b·§4.6) p2p 시험.
+//! 대상③ 커서 주변 단어(`HANJA_WORD_SPEC` v1.6 §2.4b·§4.6) p2p 시험.
 //!
 //! `surrounding_order.rs` 와 같은 하네스 — 버스 데몬 없이 `UnixStream::pair()` 로 서버/클라이언트를
 //! 연결하고, 호스트의 `~/.config/unim` 에 닿지 않도록 HOME·XDG 를 임시 디렉터리로 돌린다.
@@ -19,7 +19,7 @@ use zbus::MessageStream;
 
 const IM_IFACE: &str = "org.atit.unim.InputMethod";
 const IC_IFACE: &str = "org.atit.unim.InputContext";
-/// evdev KEY_HANJA(123) — 기본 한자키.
+/// evdev `KEY_HANJA(123)` — 기본 한자키.
 const KEY_HANJA: u32 = 123;
 /// Escape (evdev 1).
 const KEY_ESC: u32 = 1;
@@ -29,7 +29,7 @@ static HOME: OnceLock<tempfile::TempDir> = OnceLock::new();
 /// 서버 연결을 `Builder::serve_at` 으로 만들기 위한 빈 인터페이스.
 ///
 /// zbus 4.4 의 `Connection::object_server()` 는 메서드 호출 수신 태스크를 띄우기만 하고
-/// 그 태스크가 수신 구독(add_match)을 마칠 때까지 기다리지 않는다. 그 사이 도착한 메서드
+/// 그 태스크가 수신 구독(`add_match`)을 마칠 때까지 기다리지 않는다. 그 사이 도착한 메서드
 /// 호출은 받을 스트림이 없어 응답 없이 버려진다 — 병렬 실행으로 CPU 가 붐비면 첫
 /// `CreateInputContext` 가 이 틈에 떨어져 시험이 영원히 멈췄다. `Builder` 는 인터페이스가
 /// 하나라도 있으면 구독 완료를 기다린 뒤 소켓 읽기를 시작하므로 이 틈이 없다.
@@ -243,7 +243,7 @@ impl Harness {
 }
 
 fn member(m: &Message) -> String {
-    m.header().member().map(|x| x.to_string()).unwrap_or_default()
+    m.header().member().map_or_default(std::string::ToString::to_string)
 }
 
 fn members(msgs: &[Message]) -> Vec<String> {
@@ -294,7 +294,7 @@ async fn target3_confirm_emits_replace_surrounding_text() -> zbus::Result<()> {
     Ok(())
 }
 
-/// (7b) 키보드 확정: 팝업이 열린 상태에서 숫자키 1 → 같은 InputContext path 로 교체 시그널.
+/// (7b) 키보드 확정: 팝업이 열린 상태에서 숫자키 1 → 같은 `InputContext` path 로 교체 시그널.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn target3_keyboard_confirm_emits_replace_surrounding_text() -> zbus::Result<()> {
     let mut h = setup().await?;
@@ -362,7 +362,7 @@ async fn pointer_hints_gate_target3() -> zbus::Result<()> {
     Ok(())
 }
 
-/// (11) 응답 없이 보낸 힌트가 바로 뒤의 GetHanjaCandidates 에 반영된다(직렬 처리).
+/// (11) 응답 없이 보낸 힌트가 바로 뒤의 `GetHanjaCandidates` 에 반영된다(직렬 처리).
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn no_reply_hint_applies_before_following_call() -> zbus::Result<()> {
     let h = setup_with(false).await?;
@@ -390,8 +390,8 @@ fn is_popup_signal(m: &Message) -> bool {
     n == "ShowHanjaPopup" || n.starts_with("ShowEmoji") || n == "ShowSpecialPopup"
 }
 
-/// 낡음 거절(R7): 한자키는 consumed(팝업 없음)로 즉시 답하고, 100ms 뒤 도착한 SetSurroundingText 가
-/// 재판정해 같은 InputContext path 로 한자 팝업을 낸다.
+/// 낡음 거절(R7): 한자키는 consumed(팝업 없음)로 즉시 답하고, 100ms 뒤 도착한 `SetSurroundingText` 가
+/// 재판정해 같은 `InputContext` path 로 한자 팝업을 낸다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn defer_stale_then_report_opens_hanja() -> zbus::Result<()> {
     let mut h = setup_virtual().await?;
@@ -509,7 +509,7 @@ async fn defer_settle_second_move_extends_deadline() -> zbus::Result<()> {
     Ok(())
 }
 
-/// R10: 보류 중 Reset·Destroy(컨텍스트 파괴)·POINTER_PLAIN 힌트가 오면 보류가 취소돼 늦은 팝업이 없다.
+/// R10: 보류 중 Reset·Destroy(컨텍스트 파괴)·`POINTER_PLAIN` 힌트가 오면 보류가 취소돼 늦은 팝업이 없다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn defer_cancelled_by_reset_destroy_and_pointer() -> zbus::Result<()> {
     for how in ["Reset", "Destroy", "Pointer"] {
@@ -535,7 +535,7 @@ async fn defer_cancelled_by_reset_destroy_and_pointer() -> zbus::Result<()> {
     Ok(())
 }
 
-/// W2: 기한 재판정(타이머)의 팝업 발행과 Esc 의 HidePopup 발행이 한 순서로 묶인다.
+/// W2: 기한 재판정(타이머)의 팝업 발행과 Esc 의 `HidePopup` 발행이 한 순서로 묶인다.
 /// Esc 를 기한(150ms) 전후로 훑으며 보내, 끝났을 때 마지막 팝업 수명 시그널이 `Show*` 면(= 닫힌 엔진 위에
 /// 팝업 창만 남은 상태) 실패한다. 경쟁 창이 좁아 이 시험만으론 미발행을 단언하지 못하지만, 순서 보장
 /// 자체는 `service.rs` 의 `defer_gate_tests` 가 결정적으로 확인한다.

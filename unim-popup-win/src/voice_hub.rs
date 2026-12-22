@@ -97,9 +97,9 @@ pub fn process_image_path(pid: u32) -> Option<String> {
     unsafe {
         let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
         let mut buf = vec![0u16; 1024];
-        let mut len = buf.len() as u32;
+        let mut len = u32::try_from(buf.len()).unwrap_or(u32::MAX);
         let r =
-            QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &mut len);
+            QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, PWSTR(buf.as_mut_ptr()), &raw mut len);
         let _ = CloseHandle(h);
         r.ok()?;
         Some(String::from_utf16_lossy(&buf[..len as usize]))
@@ -138,7 +138,7 @@ fn exe_name(pid: u32) -> String {
 }
 
 /// 입력기 전환 신호(`blur{ime_off|ime_on}`, 막대를 되살리는 `focus`)를 보낸 프로세스가 지금 전경의 주인인지 —
-/// [`foreground_owner_ok`] 보다 엄격하다: UWP 틀 창이면 그 아래 CoreWindow 를 그 프로세스가 가졌을 때만.
+/// [`foreground_owner_ok`] 보다 엄격하다: UWP 틀 창이면 그 아래 `CoreWindow` 를 그 프로세스가 가졌을 때만.
 /// 배경 앱의 정상 focus 가 UWP 앱을 쓰는 동안 숨긴 막대를 되살리지 않게.
 fn ime_signal_owner_ok(fg: HWND, conn_pid: u32) -> bool {
     use windows::core::{w, PCWSTR};
@@ -146,7 +146,7 @@ fn ime_signal_owner_ok(fg: HWND, conn_pid: u32) -> bool {
         return false;
     }
     let mut pid = 0u32;
-    unsafe { GetWindowThreadProcessId(fg, Some(&mut pid)) };
+    unsafe { GetWindowThreadProcessId(fg, Some(&raw mut pid)) };
     if pid != 0 && pid == conn_pid {
         return true;
     }
@@ -159,7 +159,7 @@ fn ime_signal_owner_ok(fg: HWND, conn_pid: u32) -> bool {
                 break;
             }
             let mut cpid = 0u32;
-            GetWindowThreadProcessId(core, Some(&mut cpid));
+            GetWindowThreadProcessId(core, Some(&raw mut cpid));
             if cpid == conn_pid {
                 return true;
             }
@@ -171,7 +171,7 @@ fn ime_signal_owner_ok(fg: HWND, conn_pid: u32) -> bool {
 
 fn foreground_owner_ok(hwnd: HWND, conn_pid: u32) -> bool {
     let mut pid = 0u32;
-    unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
+    unsafe { GetWindowThreadProcessId(hwnd, Some(&raw mut pid)) };
     if pid == 0 {
         return false;
     }
@@ -208,6 +208,15 @@ struct Pending {
     deadline: Instant,
 }
 
+/// 한 번만 알리는 안내의 기록.
+#[derive(Default)]
+struct NotifiedOnce {
+    /// 음성 서비스 판(version)이 허브와 다르다는 경고.
+    version: bool,
+    /// 음성 서비스를 되살리기를 포기했다는 알림.
+    gave_up: bool,
+}
+
 pub struct VoiceHub {
     voice: Option<Conn>,
     focus: Option<Focus>,
@@ -218,8 +227,8 @@ pub struct VoiceHub {
     pending: HashMap<u64, Pending>,
     /// 신원 거부 로그를 연결당 한 번만 남기려는 기록.
     rejected_logged: HashSet<u64>,
-    version_warned: bool,
-    gave_up_notified: bool,
+    /// 한 번만 알리는 안내를 이미 했는가.
+    notified: NotifiedOnce,
     tick_count: u32,
     config_mtime: Option<std::time::SystemTime>,
     bar_visible_cfg: bool,
@@ -244,8 +253,7 @@ impl VoiceHub {
             active_to: None,
             pending: HashMap::new(),
             rejected_logged: HashSet::new(),
-            version_warned: false,
-            gave_up_notified: false,
+            notified: NotifiedOnce::default(),
             tick_count: 0,
             config_mtime: None,
             bar_visible_cfg: true,
@@ -263,13 +271,13 @@ impl VoiceHub {
         self.voice.is_some() && logic::voice_active(&self.state, self.stopping)
     }
 
-    fn send_to(&self, handle: isize, msg: VoiceMsg) {
+    fn send_to(handle: isize, msg: VoiceMsg) {
         send_frame(handle, msg);
     }
 
     fn ack_voice(&self, id: u64, committed: bool, reason: &str) {
         if let Some(v) = &self.voice {
-            self.send_to(
+            Self::send_to(
                 v.handle,
                 VoiceMsg::CommitAck {
                     id,
@@ -353,7 +361,7 @@ impl VoiceHub {
     fn interrupt_for_focus_change(&mut self, why: &str) {
         let Some(v) = &self.voice else { return };
         logln!("hub: {why} while voice {} -> interrupt", self.state);
-        self.send_to(
+        Self::send_to(
             v.handle,
             VoiceMsg::VoiceCmd {
                 action: voice_wire::action::INTERRUPT.to_string(),
@@ -415,8 +423,8 @@ impl VoiceHub {
         match ev {
             HubEvent::InstallChanged => self.refresh_small_bar(),
             HubEvent::VoiceGaveUp => {
-                if !self.gave_up_notified {
-                    self.gave_up_notified = true;
+                if !self.notified.gave_up {
+                    self.notified.gave_up = true;
                     toast("voice_proc", logic::gave_up_text());
                 }
             }
@@ -486,8 +494,8 @@ impl VoiceHub {
                 self.stopping = false;
                 self.focus_guard.clear();
                 self.send_gate();
-                if version != env!("CARGO_PKG_VERSION") && !self.version_warned {
-                    self.version_warned = true;
+                if version != env!("CARGO_PKG_VERSION") && !self.notified.version {
+                    self.notified.version = true;
                     logln!(
                         "hub: voice version {version} != hub {}",
                         env!("CARGO_PKG_VERSION")
@@ -523,59 +531,18 @@ impl VoiceHub {
                 if is_voice_conn {
                     return;
                 }
-                let mine = self.focus.as_ref().is_some_and(|f| f.conn.id == conn_id);
-                logln!(
-                    "hub: blur conn_id={conn_id} pid={client_pid} cleared={mine} ime_off={ime_off} ime_on={ime_on}"
-                );
-                // 입력기 전환 표시는 포커스 주인이 아니어도 받는다 — 문서 없는 창에서 바꿔도 막대는 따라야 한다.
-                // TSF 는 전경 창이 그 스레드 것일 때만 세우고, 허브는 보낸 프로세스가 전경 창 주인인지 한 번 더 본다
-                // (아무 프로세스나 파이프로 막대를 숨기지 못하게).
-                // `ime_off` 는 포커스 주인이면 전경 확인을 건너뛴다 — 바꾸자마자 다른 창으로 옮겨 가도 잃지 않게.
-                if ime_off || ime_on {
-                    let fg = unsafe { GetForegroundWindow() };
-                    if !(ime_signal_owner_ok(fg, client_pid) || (ime_off && mine)) {
-                        logln!("hub: ime switch flag from non-foreground pid={client_pid} — ignored");
-                    } else if ime_off {
-                        self.ime_away.on_ime_off(Instant::now());
-                    } else {
-                        self.ime_back("no document");
-                    }
-                }
-                if mine {
-                    if self.focus_guard_armed() {
-                        if let Some(f) = &self.focus {
-                            self.focus_guard.on_blur((u64::from(f.pid), f.hwnd, f.doc), Instant::now());
-                        }
-                    }
-                    self.focus = None;
-                    if self.active_to.as_ref().is_some_and(|c| c.id == conn_id) {
-                        self.send_to(conn_handle, VoiceMsg::VoiceActive { active: false });
-                        self.active_to = None;
-                    }
-                }
-                self.update_target(Instant::now());
+                self.on_blur(conn_id, conn_handle, client_pid, ime_off, ime_on);
             }
             VoiceMsg::CommitAck {
                 id,
                 committed,
                 reason,
             } => {
-                match self.pending.get(&id) {
-                    Some(p) if p.tsf_conn == conn_id => {
-                        self.pending.remove(&id);
-                        if !logic::known_reason(&reason) {
-                            logln!("hub: commit_ack with unknown reason id={id} — relayed as edit_failed");
-                            self.ack_voice(id, committed, voice_wire::reason::EDIT_FAILED);
-                            return;
-                        }
-                        self.ack_voice(id, committed, &reason);
-                    }
-                    _ => logln!("hub: stray commit_ack id={id} conn_id={conn_id} — ignored"),
-                }
+                self.on_commit_ack(conn_id, id, committed, &reason);
             }
             VoiceMsg::VoiceStop => self.relay_from_focus(conn_id, voice_wire::action::STOP),
             VoiceMsg::VoiceInterrupt => {
-                self.relay_from_focus(conn_id, voice_wire::action::INTERRUPT)
+                self.relay_from_focus(conn_id, voice_wire::action::INTERRUPT);
             }
             // 허브가 만들어 보내는 방향 — 받아도 무시.
             VoiceMsg::CommitText { .. }
@@ -588,6 +555,64 @@ impl VoiceHub {
         }
     }
 
+    /// 앱이 포커스를 잃었거나 입력기를 바꿨다.
+    fn on_blur(
+        &mut self,
+        conn_id: u64,
+        conn_handle: isize,
+        client_pid: u32,
+        ime_off: bool,
+        ime_on: bool,
+    ) {
+        let mine = self.focus.as_ref().is_some_and(|f| f.conn.id == conn_id);
+        logln!(
+            "hub: blur conn_id={conn_id} pid={client_pid} cleared={mine} ime_off={ime_off} ime_on={ime_on}"
+        );
+        // 입력기 전환 표시는 포커스 주인이 아니어도 받는다 — 문서 없는 창에서 바꿔도 막대는 따라야 한다.
+        // TSF 는 전경 창이 그 스레드 것일 때만 세우고, 허브는 보낸 프로세스가 전경 창 주인인지 한 번 더 본다
+        // (아무 프로세스나 파이프로 막대를 숨기지 못하게).
+        // `ime_off` 는 포커스 주인이면 전경 확인을 건너뛴다 — 바꾸자마자 다른 창으로 옮겨 가도 잃지 않게.
+        if ime_off || ime_on {
+            let fg = unsafe { GetForegroundWindow() };
+            if !(ime_signal_owner_ok(fg, client_pid) || (ime_off && mine)) {
+                logln!("hub: ime switch flag from non-foreground pid={client_pid} — ignored");
+            } else if ime_off {
+                self.ime_away.on_ime_off(Instant::now());
+            } else {
+                self.ime_back("no document");
+            }
+        }
+        if mine {
+            if self.focus_guard_armed() {
+                if let Some(f) = &self.focus {
+                    self.focus_guard.on_blur((u64::from(f.pid), f.hwnd, f.doc), Instant::now());
+                }
+            }
+            self.focus = None;
+            if self.active_to.as_ref().is_some_and(|c| c.id == conn_id) {
+                Self::send_to(conn_handle, VoiceMsg::VoiceActive { active: false });
+                self.active_to = None;
+            }
+        }
+        self.update_target(Instant::now());
+    }
+
+    /// 받아쓴 글을 넣은 앱의 답을 음성 프로세스에 전한다.
+    fn on_commit_ack(&mut self, conn_id: u64, id: u64, committed: bool, reason: &str) {
+        match self.pending.get(&id) {
+            Some(p) if p.tsf_conn == conn_id => {
+                self.pending.remove(&id);
+                if !logic::known_reason(reason) {
+                    logln!("hub: commit_ack with unknown reason id={id} — relayed as edit_failed");
+                    self.ack_voice(id, committed, voice_wire::reason::EDIT_FAILED);
+                    return;
+                }
+                self.ack_voice(id, committed, reason);
+            }
+            _ => logln!("hub: stray commit_ack id={id} conn_id={conn_id} — ignored"),
+        }
+    }
+
     fn reject(&mut self, conn_id: u64, client_pid: u32, what: &str) {
         if self.rejected_logged.insert(conn_id) {
             logln!("hub: REJECTED {what} from conn_id={conn_id} kernel_pid={client_pid} (not the spawned voice process)");
@@ -596,12 +621,12 @@ impl VoiceHub {
 
     fn relay_from_focus(&mut self, conn_id: u64, action: &str) {
         // 포커스 주인의 연결에서 온 것만 인정한다.
-        if !self.focus.as_ref().is_some_and(|f| f.conn.id == conn_id) {
+        if self.focus.as_ref().is_none_or(|f| f.conn.id != conn_id) {
             logln!("hub: {action} from non-focus conn_id={conn_id} — ignored");
             return;
         }
         let Some(v) = &self.voice else { return };
-        self.send_to(
+        Self::send_to(
             v.handle,
             VoiceMsg::VoiceCmd {
                 action: action.to_string(),
@@ -641,7 +666,7 @@ impl VoiceHub {
         // 이전 주인이 다른 연결이고 true 를 받았다면 false 를 보낸다.
         if let Some(prev) = self.active_to.take() {
             if prev.id != conn_id {
-                self.send_to(prev.handle, VoiceMsg::VoiceActive { active: false });
+                Self::send_to(prev.handle, VoiceMsg::VoiceActive { active: false });
             }
         }
         self.focus = Some(Focus {
@@ -655,7 +680,7 @@ impl VoiceHub {
             doc,
         });
         let d = self.desired_active();
-        self.send_to(handle, VoiceMsg::VoiceActive { active: d });
+        Self::send_to(handle, VoiceMsg::VoiceActive { active: d });
         if d {
             self.active_to = Some(Conn {
                 id: conn_id,
@@ -670,14 +695,14 @@ impl VoiceHub {
         let focus_conn = self.focus.as_ref().map(|f| (f.conn.id, f.conn.handle));
         if let Some(cur) = self.active_to.take() {
             if !d || focus_conn.map(|f| f.0) != Some(cur.id) {
-                self.send_to(cur.handle, VoiceMsg::VoiceActive { active: false });
+                Self::send_to(cur.handle, VoiceMsg::VoiceActive { active: false });
             } else {
                 self.active_to = Some(cur);
             }
         }
         if d && self.active_to.is_none() {
             if let Some((id, handle)) = focus_conn {
-                self.send_to(handle, VoiceMsg::VoiceActive { active: true });
+                Self::send_to(handle, VoiceMsg::VoiceActive { active: true });
                 self.active_to = Some(Conn { id, handle });
             }
         }
@@ -762,11 +787,18 @@ impl VoiceHub {
             } else {
                 (false, false)
             };
+        let focus = if !has_focus || hwnd_raw == 0 {
+            logic::GateFocus::Missing
+        } else if !is_fg {
+            logic::GateFocus::Background
+        } else if owner_ok {
+            logic::GateFocus::Ready
+        } else {
+            logic::GateFocus::OtherOwner
+        };
         GateInput {
-            has_focus: has_focus && hwnd_raw != 0,
+            focus,
             password,
-            focus_is_foreground: is_fg,
-            owner_ok,
             text_chars: chars,
         }
     }
@@ -787,7 +819,7 @@ impl VoiceHub {
 
     fn send_gate(&self) {
         if let Some(v) = &self.voice {
-            self.send_to(v.handle, VoiceMsg::VoiceGate { ready: self.target.shown() });
+            Self::send_to(v.handle, VoiceMsg::VoiceGate { ready: self.target.shown() });
         }
     }
 
@@ -798,39 +830,36 @@ impl VoiceHub {
             None => (false, 0, 0, 0, 0),
         };
         let gate = self.gate_input(chars);
-        let (is_fg, owner_ok) = (gate.focus_is_foreground, gate.owner_ok);
-        match logic::commit_gate(&gate) {
-            Err(reason) => {
-                logln!("hub: commit rejected id={id} reason={reason} chars={chars}");
-                // 진단: 어느 조건에서 걸렸는지(포커스 앱·전경 창이 서로 어떤 프로세스인지).
-                let fg = unsafe { GetForegroundWindow() };
-                let mut fg_pid = 0u32;
-                unsafe { GetWindowThreadProcessId(fg, Some(&mut fg_pid)) };
-                logln!(
-                    "hub:   gate has_focus={has_focus} focus_pid={fpid}({}) focus_hwnd={hwnd_raw:#x} fg={:#x} fg_pid={fg_pid}({}) is_fg={is_fg} owner_ok={owner_ok}",
-                    exe_name(fpid),
-                    fg.0 as usize,
-                    exe_name(fg_pid)
-                );
-                self.ack_voice(id, false, reason);
-            }
-            Ok(()) => {
-                self.pending.insert(
-                    id,
-                    Pending {
-                        tsf_conn: fconn,
-                        deadline: Instant::now() + ACK_TIMEOUT,
-                    },
-                );
-                self.send_to(fhandle, VoiceMsg::CommitText { id, text });
-            }
+        let gate_focus = gate.focus;
+        if let Err(reason) = logic::commit_gate(&gate) {
+            logln!("hub: commit rejected id={id} reason={reason} chars={chars}");
+            // 진단: 어느 조건에서 걸렸는지(포커스 앱·전경 창이 서로 어떤 프로세스인지).
+            let fg = unsafe { GetForegroundWindow() };
+            let mut fg_pid = 0u32;
+            unsafe { GetWindowThreadProcessId(fg, Some(&raw mut fg_pid)) };
+            logln!(
+                "hub:   gate has_focus={has_focus} focus_pid={fpid}({}) focus_hwnd={hwnd_raw:#x} fg={:#x} fg_pid={fg_pid}({}) focus={gate_focus:?}",
+                exe_name(fpid),
+                fg.0 as usize,
+                exe_name(fg_pid)
+            );
+            self.ack_voice(id, false, reason);
+        } else {
+            self.pending.insert(
+                id,
+                Pending {
+                    tsf_conn: fconn,
+                    deadline: Instant::now() + ACK_TIMEOUT,
+                },
+            );
+            Self::send_to(fhandle, VoiceMsg::CommitText { id, text });
         }
     }
 }
 
 fn toast(kind: &str, body: &str) {
     let key_hash = body.bytes().fold(0xcbf2_9ce4_8422_2325u64, |h, b| {
-        (h ^ b as u64).wrapping_mul(0x100_0000_01b3)
+        (h ^ u64::from(b)).wrapping_mul(0x100_0000_01b3)
     });
     let p = ToastPayload {
         kind: kind.to_string(),
@@ -848,5 +877,5 @@ fn toast(kind: &str, body: &str) {
 fn window_class(hwnd: HWND) -> String {
     let mut buf = [0u16; 64];
     let n = unsafe { GetClassNameW(hwnd, &mut buf) };
-    String::from_utf16_lossy(&buf[..n.max(0) as usize])
+    String::from_utf16_lossy(&buf[..usize::try_from(n.max(0)).unwrap_or(0)])
 }

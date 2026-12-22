@@ -12,6 +12,7 @@ name = "unim-xim"
 path = "src/main.rs"
 
 [dependencies]
+unim-num.workspace = true
 unim = { path = "../.." }
 unim-dbus = { path = "../../unim-dbus" }
 x11rb = { version = "0.13", features = ["allow-unsafe-code"] }
@@ -23,3 +24,6 @@ env_logger.workspace = true
 ctrlc = "3.4"
 tokio = { workspace = true, features = ["rt", "sync"] }
 zbus = { workspace = true, features = ["tokio"] }
+
+[lints]
+workspace = true

@@ -1,5 +1,5 @@
 //! 한자 재변환 — `WM_IME_REQUEST`/`IMR_RECONVERTSTRING` 으로 커서 단어 읽기
-//! (HANJA_WORD_SPEC §2.4c).
+//! (`HANJA_WORD_SPEC` §2.4c).
 //!
 //! CUAS 로 TSF 를 쓰는 IMM32 앱(Telegram 등 Qt)은 TSF 문서에 조합 글자만 보여 조합이 없을
 //! 때 커서 앞 텍스트를 읽을 수 없다. 이런 앱 다수는 IMM32 재변환 요청에 답한다 — 문단
@@ -21,6 +21,7 @@ const MAX_BYTES: usize = 1 << 20;
 /// `RECONVERTSTRING` (imm.h) — 8 × DWORD.
 #[repr(C)]
 #[derive(Default, Clone, Copy)]
+#[allow(clippy::struct_field_names, reason = "imm.h RECONVERTSTRING 의 필드 이름(dw 접두어)을 그대로 따른다")]
 struct ReconvertString {
     dw_size: u32,
     dw_version: u32,
@@ -57,16 +58,16 @@ pub fn query(hwnd: HWND) -> Option<ReconvWord> {
         )
     }
     .0;
-    if size <= 0 || (size as usize) < hdr || (size as usize) > MAX_BYTES {
+    if size <= 0 || size.cast_unsigned() < hdr || size.cast_unsigned() > MAX_BYTES {
         return None;
     }
-    let size = size as usize;
+    let size = size.cast_unsigned();
     // 2) 본 요청 — u64 정렬 버퍼(헤더 DWORD 정렬 보장).
     let mut buf = vec![0u64; size.div_ceil(8)];
-    let base = buf.as_mut_ptr() as *mut u8;
+    let base = buf.as_mut_ptr().cast::<u8>();
     unsafe {
-        (base as *mut ReconvertString).write(ReconvertString {
-            dw_size: size as u32,
+        buf.as_mut_ptr().cast::<ReconvertString>().write(ReconvertString {
+            dw_size: u32::try_from(size).unwrap_or(u32::MAX),
             ..Default::default()
         });
     }
@@ -82,12 +83,12 @@ pub fn query(hwnd: HWND) -> Option<ReconvWord> {
     if r <= 0 {
         return None;
     }
-    let bytes = unsafe { std::slice::from_raw_parts(base as *const u8, size) };
+    let bytes = unsafe { std::slice::from_raw_parts(base.cast_const(), size) };
     parse(bytes)
 }
 
 /// Qt 최상위 창(클래스 `Qt5QWindowIcon`·`Qt6112QWindowIcon` 등)인지. Qt 위젯은 창 핸들이
-/// 없어 포커스 창이 곧 최상위 QWindow 다.
+/// 없어 포커스 창이 곧 최상위 `QWindow` 다.
 pub fn is_qt_window(hwnd: HWND) -> bool {
     use windows::Win32::UI::WindowsAndMessaging::GetClassNameW;
     if hwnd.0.is_null() {
@@ -98,7 +99,7 @@ pub fn is_qt_window(hwnd: HWND) -> bool {
     if n <= 0 {
         return false;
     }
-    is_qt_class(&String::from_utf16_lossy(&buf[..n as usize]))
+    is_qt_class(&String::from_utf16_lossy(&buf[..usize::try_from(n).unwrap_or(0)]))
 }
 
 fn is_qt_class(class: &str) -> bool {
@@ -142,7 +143,7 @@ fn parse(bytes: &[u8]) -> Option<ReconvWord> {
         if u > 0 && u < units.len() && (0xDC00..0xE000).contains(&units[u]) {
             return None;
         }
-        Some(char::decode_utf16(units[..u].iter().copied()).count() as u32)
+        Some(u32::try_from(char::decode_utf16(units[..u].iter().copied()).count()).unwrap_or(u32::MAX))
     };
     Some(ReconvWord {
         start: to_char(comp_start)?,
@@ -169,7 +170,7 @@ mod tests {
             comp_len_u16,
             comp_start_u16 * 2,
         ] {
-            v.extend_from_slice(&(d as u32).to_le_bytes());
+            v.extend_from_slice(&u32::try_from(d).unwrap_or(u32::MAX).to_le_bytes());
         }
         for u in units {
             v.extend_from_slice(&u.to_le_bytes());

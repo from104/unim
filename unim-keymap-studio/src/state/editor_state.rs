@@ -3,7 +3,7 @@
 //! `LayoutProfile`을 사본으로 받아 GUI에서 직접 mutate하다가 "저장" 시
 //! `unim_keymap_common::save_profile_json`을 통해 사용자 디렉토리에 직렬화한다.
 //!
-//! Phase B 이후 신규 메서드(rule_sets/key_meta CRUD, set_language 등)가 추가된다.
+//! Phase B 이후 신규 메서드(`rule_sets/key_meta` CRUD, `set_language` 등)가 추가된다.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -373,10 +373,7 @@ impl EditorState {
     }
 
     pub fn update_combo(&mut self, kind: ComboKind, idx: usize, triple: RawTriple) -> bool {
-        let block = match self.buf.combinations.as_mut() {
-            Some(b) => b,
-            None => return false,
-        };
+        let Some(block) = self.buf.combinations.as_mut() else { return false };
         let vec_ref: &mut Vec<RawTriple> = match kind {
             ComboKind::Cho => &mut block.cho,
             ComboKind::Jung => &mut block.jung,
@@ -392,10 +389,7 @@ impl EditorState {
     }
 
     pub fn remove_combo(&mut self, kind: ComboKind, idx: usize) -> bool {
-        let block = match self.buf.combinations.as_mut() {
-            Some(b) => b,
-            None => return false,
-        };
+        let Some(block) = self.buf.combinations.as_mut() else { return false };
         let vec_ref: &mut Vec<RawTriple> = match kind {
             ComboKind::Cho => &mut block.cho,
             ComboKind::Jung => &mut block.jung,
@@ -467,7 +461,7 @@ impl EditorState {
         Ok(path)
     }
 
-    /// 새 이름으로 저장 (Save As). 이름 검증은 호출자(name_validator) 책임.
+    /// 새 이름으로 저장 (Save As). 이름 검증은 호출자(`name_validator`) 책임.
     /// 실패하면 이름을 되돌린다.
     pub fn save_as(&mut self, new_name: String, registry: &ProfileRegistry) -> Result<PathBuf, SaveError> {
         let old = std::mem::replace(&mut self.buf.name, new_name);
@@ -482,8 +476,8 @@ impl EditorState {
 
     // ── 기본 탭 (Phase B) ─────────────────────────────────────────────────
 
-    /// 언어 변경. english 로 바꾸면 한글 전용 필드(combinations/rule_sets/
-    /// key_meta/moachigi)를 비운다.
+    /// 언어 변경. english 로 바꾸면 한글 전용 필드(`combinations/rule_sets`/
+    /// `key_meta/moachigi`)를 비운다.
     pub fn set_language(&mut self, lang: &str) {
         self.buf.language = lang.to_string();
         if lang == "english" {
@@ -546,12 +540,12 @@ impl EditorState {
 
     // ── 확장 탭: rule_sets (Phase E) ──────────────────────────────────────
 
-    /// rule_set 이름 목록 (정렬).
+    /// `rule_set` 이름 목록 (정렬).
     pub fn rule_set_names(&self) -> Vec<String> {
         self.buf.rule_sets.keys().cloned().collect()
     }
 
-    /// 새 rule_set 추가. 이미 있으면 false.
+    /// 새 `rule_set` 추가. 이미 있으면 false.
     pub fn add_rule_set(&mut self, name: String) -> bool {
         if name.is_empty() || self.buf.rule_sets.contains_key(&name) {
             return false;
@@ -561,7 +555,7 @@ impl EditorState {
         true
     }
 
-    /// rule_set 삭제. active_rule_sets 목록에서도 제거.
+    /// `rule_set` 삭제. `active_rule_sets` 목록에서도 제거.
     pub fn remove_rule_set(&mut self, name: &str) -> bool {
         let removed = self.buf.rule_sets.remove(name).is_some();
         if removed {
@@ -573,7 +567,7 @@ impl EditorState {
         removed
     }
 
-    /// rule_set 설명(ko/en) 설정.
+    /// `rule_set` 설명(ko/en) 설정.
     pub fn set_rule_set_description(&mut self, name: &str, ko: String, en: String) {
         if let Some(rs) = self.buf.rule_sets.get_mut(name) {
             let mut map: BTreeMap<String, String> = BTreeMap::new();
@@ -592,7 +586,7 @@ impl EditorState {
         }
     }
 
-    /// rule_set 의 조합 목록 (flat — scope 자동판별).
+    /// `rule_set` 의 조합 목록 (flat — scope 자동판별).
     pub fn rule_set_combos(&self, name: &str) -> Vec<RawTriple> {
         self.buf
             .rule_sets
@@ -632,7 +626,7 @@ impl EditorState {
 
     // ── 확장 탭: 전역 key_meta (Phase F) ──────────────────────────────────
 
-    /// 전역 key_meta 목록 (key, meta) — 키 순 정렬.
+    /// 전역 `key_meta` 목록 (key, meta) — 키 순 정렬.
     pub fn key_meta_iter(&self) -> Vec<(String, KeyMeta)> {
         let mut v: Vec<(String, KeyMeta)> = self
             .buf
@@ -644,7 +638,7 @@ impl EditorState {
         v
     }
 
-    /// 전역 key_meta 설정(추가/덮어쓰기).
+    /// 전역 `key_meta` 설정(추가/덮어쓰기).
     pub fn set_key_meta(&mut self, key: String, meta: KeyMeta) {
         self.buf
             .key_meta
@@ -657,16 +651,15 @@ impl EditorState {
         self.dirty = true;
     }
 
-    /// 전역 key_meta 제거. 비면 None 으로 정리.
+    /// 전역 `key_meta` 제거. 비면 None 으로 정리.
     pub fn remove_key_meta(&mut self, key: &str) -> bool {
         let removed = self
             .buf
             .key_meta
             .as_mut()
-            .map(|m| m.remove(key).is_some())
-            .unwrap_or(false);
+            .is_some_and(|m| m.remove(key).is_some());
         if removed {
-            if self.buf.key_meta.as_ref().map(|m| m.is_empty()).unwrap_or(false) {
+            if self.buf.key_meta.as_ref().is_some_and(std::collections::HashMap::is_empty) {
                 self.buf.key_meta = None;
             }
             self.dirty = true;
@@ -676,7 +669,7 @@ impl EditorState {
 
     // ── rule_set 한정 key_meta (Phase F) ─────────────────────────────────
 
-    /// 특정 rule_set 의 key_meta 목록 (키 순 정렬).
+    /// 특정 `rule_set` 의 `key_meta` 목록 (키 순 정렬).
     pub fn rule_set_key_meta_iter(&self, name: &str) -> Vec<(String, KeyMeta)> {
         self.buf
             .rule_sets
@@ -691,7 +684,7 @@ impl EditorState {
             .unwrap_or_default()
     }
 
-    /// rule_set 의 key_meta 설정(추가/덮어쓰기).
+    /// `rule_set` 의 `key_meta` 설정(추가/덮어쓰기).
     pub fn set_rule_set_key_meta(&mut self, name: &str, key: String, meta: KeyMeta) {
         if let Some(rs) = self.buf.rule_sets.get_mut(name) {
             rs.key_meta.get_or_insert_with(HashMap::new).insert(key, meta);
@@ -702,16 +695,15 @@ impl EditorState {
         }
     }
 
-    /// rule_set 의 key_meta 제거. 비면 None 으로 정리.
+    /// `rule_set` 의 `key_meta` 제거. 비면 None 으로 정리.
     pub fn remove_rule_set_key_meta(&mut self, name: &str, key: &str) -> bool {
         if let Some(rs) = self.buf.rule_sets.get_mut(name) {
             let removed = rs
                 .key_meta
                 .as_mut()
-                .map(|m| m.remove(key).is_some())
-                .unwrap_or(false);
+                .is_some_and(|m| m.remove(key).is_some());
             if removed {
-                if rs.key_meta.as_ref().map(|m| m.is_empty()).unwrap_or(false) {
+                if rs.key_meta.as_ref().is_some_and(std::collections::HashMap::is_empty) {
                     rs.key_meta = None;
                 }
                 self.dirty = true;
@@ -822,7 +814,7 @@ mod tests {
         ed.set_key_label(false, 1, 0, before);
         assert!(ed.dirty);
         assert!(!ed.is_modified());
-        assert!(ed.changes().is_empty());
+        assert_eq!(ed.changes(), [] as [crate::state::changes::ChangeItem; 0]);
     }
 
     #[test]
@@ -980,8 +972,7 @@ mod tests {
             .buf
             .active_rule_sets
             .as_ref()
-            .map(|l| !l.contains(&"s1".to_string()))
-            .unwrap_or(true));
+            .is_none_or(|l| !l.contains(&"s1".to_string())));
     }
 
     #[test]
@@ -1133,9 +1124,9 @@ mod tests {
                 serde_json::from_str(&std::fs::read_to_string(layouts.join("child_t.json")).unwrap())
                     .unwrap();
             assert_eq!(v["inherits"], "ko_3bul390", "inherits 보존");
-            assert!(v.get("combinations").is_none_or(|c| c.is_null()), "상속분 조합은 쓰지 않는다");
+            assert!(v.get("combinations").is_none_or(serde_json::Value::is_null), "상속분 조합은 쓰지 않는다");
             assert_eq!(v["layout"]["lower"]["2nd"][0], "Z");
-            let empty = |x: &serde_json::Value| x.is_null() || x.as_array().is_some_and(|a| a.is_empty());
+            let empty = |x: &serde_json::Value| x.is_null() || x.as_array().is_some_and(std::vec::Vec::is_empty);
             assert!(empty(&v["layout"]["lower"]["1st"]), "안 고친 행은 상속에 맡긴다");
             assert_eq!(v["metadata"]["author"], "kid");
 
@@ -1235,10 +1226,10 @@ mod tests {
             assert!(err.is_none());
             assert!(!ed2.buf.rule_sets.contains_key(&gone), "지운 세트가 되살아나면 안 된다");
             assert!(ed2.buf.metadata.author.is_none());
-            assert!(ed2.buf.metadata.tags.is_empty());
+            assert_eq!(ed2.buf.metadata.tags, [] as [std::string::String; 0]);
             assert_eq!(ed2.buf.metadata.version.as_deref(), Some("1"));
             assert!(ed2.buf.moachigi.is_some(), "지우지 않은 상속분은 그대로 남는다");
-            assert!(!ed2.buf.layout.lower.row2.is_empty());
+            assert_ne!(ed2.buf.layout.lower.row2, [] as [std::string::String; 0]);
         });
     }
 
@@ -1285,7 +1276,7 @@ mod tests {
     fn toggle_keeps_profile_level_active_list_in_sync() {
         let mut p = load_builtin_profile("ko_3bul390").unwrap();
         let names: Vec<String> = p.rule_sets.keys().cloned().collect();
-        assert!(!names.is_empty());
+        assert_ne!(names, [] as [std::string::String; 0]);
         let target = names[0].clone();
         // 가져온 자판 — 목록이 active 를 덮는다.
         p.active_rule_sets = Some(vec![]);

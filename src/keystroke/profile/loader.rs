@@ -86,13 +86,13 @@ impl fmt::Display for LoadError {
 impl std::error::Error for LoadError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            LoadError::NotFound(_) => None,
             LoadError::Parse(e) => Some(e),
-            LoadError::UnsupportedSchema { .. } => None,
-            LoadError::ArchaicJamoNotSupported { .. } => None,
-            LoadError::UnsupportedVersion { .. } => None,
-            LoadError::InvalidVersion { .. } => None,
-            LoadError::FieldNeedsVersion { .. } => None,
+            LoadError::NotFound(_)
+            | LoadError::UnsupportedSchema { .. }
+            | LoadError::ArchaicJamoNotSupported { .. }
+            | LoadError::UnsupportedVersion { .. }
+            | LoadError::InvalidVersion { .. }
+            | LoadError::FieldNeedsVersion { .. } => None,
         }
     }
 }
@@ -128,7 +128,7 @@ fn find_archaic_jamo(s: &str) -> Option<u32> {
     s.chars().map(|c| c as u32).find(|&cp| is_archaic_jamo(cp))
 }
 
-/// layout/combinations/rule_sets 전체에서 옛한글 자모 거부.
+/// `layout/combinations/rule_sets` 전체에서 옛한글 자모 거부.
 fn reject_archaic_jamo(raw: &RawProfile) -> Result<(), LoadError> {
     let check = |s: &str, loc: &str| -> Result<(), LoadError> {
         if let Some(cp) = find_archaic_jamo(s) {
@@ -151,7 +151,7 @@ fn reject_archaic_jamo(raw: &RawProfile) -> Result<(), LoadError> {
         ("layout.upper.3rd", &raw.layout.upper.row3),
         ("layout.upper.4th", &raw.layout.upper.row4),
     ] {
-        for cell in row.iter() {
+        for cell in row {
             check(cell, row_name)?;
         }
     }
@@ -193,6 +193,10 @@ fn reject_archaic_jamo(raw: &RawProfile) -> Result<(), LoadError> {
 ///
 /// v1 마커가 하나도 없으면 `LoadError::UnsupportedSchema`로 거부한다 (v0 거부).
 /// v3 마커가 존재하면 v3 경로로 파싱한다.
+///
+/// # Errors
+///
+/// 실패하면 `LoadError` 를 돌려준다.
 pub fn parse_profile_str(json: &str) -> Result<LayoutProfile, LoadError> {
     precheck_schema_version(json)?;
     let raw: RawProfile = serde_json::from_str(json)?;
@@ -272,6 +276,10 @@ fn precheck_schema_version(json: &str) -> Result<(), LoadError> {
 }
 
 /// 내장 프로필을 이름으로 로드. `name`은 정식 이름(`en_qwerty`) 또는 별칭(`qwerty`) 허용.
+///
+/// # Errors
+///
+/// 실패하면 `LoadError` 를 돌려준다.
 pub fn load_builtin_profile(name: &str) -> Result<LayoutProfile, LoadError> {
     let json =
         builtin::get_builtin_json(name).ok_or_else(|| LoadError::NotFound(name.to_string()))?;
@@ -359,7 +367,7 @@ mod tests {
     /// 0.2.0 신규 — v0 포맷(=v1 마커 모두 부재) JSON은 명시적으로 거부된다.
     #[test]
     fn legacy_v0_json_is_rejected_as_unsupported_schema() {
-        let v0_json = r##"{
+        let v0_json = r#"{
             "language": "korean",
             "name": "legacy_user_layout",
             "type": "2bul",
@@ -367,7 +375,7 @@ mod tests {
                 "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
                 "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
             }
-        }"##;
+        }"#;
         let err = parse_profile_str(v0_json).unwrap_err();
         match err {
             LoadError::UnsupportedSchema { profile_name } => {
@@ -381,8 +389,8 @@ mod tests {
     // v3 테스트 (Phase 3-rework2: supports_moachigi/bidirectional_combine/chord_window_ms)
     // ======================================================================
 
-    /// sv3-anmatae: supports_moachigi=true, bidirectional_combine=true → v3 경로.
-    /// Phase 7: supports_moachigi=true → capability 마커 Some. 두 옵션값은 무시.
+    /// sv3-anmatae: `supports_moachigi=true`, `bidirectional_combine=true` → v3 경로.
+    /// Phase 7: `supports_moachigi=true` → capability 마커 Some. 두 옵션값은 무시.
     #[test]
     fn sv3_anmatae_parses_correctly() {
         let json = r#"{
@@ -405,7 +413,7 @@ mod tests {
         assert!(!m.bidirectional_combine, "Phase7: 키맵 값 무시");
     }
 
-    /// sv3-missing-moachigi: supports_moachigi=false → moachigi None (정상).
+    /// sv3-missing-moachigi: `supports_moachigi=false` → moachigi None (정상).
     #[test]
     fn sv3_no_supports_moachigi_is_ok() {
         let json = r#"{
@@ -423,7 +431,7 @@ mod tests {
         assert!(profile.moachigi.is_none(), "supports_moachigi=false → moachigi None");
     }
 
-    /// sv3-chord (Phase 7): 키맵 chord_window_ms=50 → MoachigiSpec 무시. 파싱은 OK.
+    /// sv3-chord (Phase 7): 키맵 `chord_window_ms=50` → `MoachigiSpec` 무시. 파싱은 OK.
     #[test]
     fn sv3_chord_window_ms_parses() {
         let json = r#"{
@@ -446,7 +454,7 @@ mod tests {
         assert_eq!(m.chord_window_ms, 0, "Phase7: 키맵 chord_window_ms 무시");
     }
 
-    /// sv3-implicit-marker (Phase 7): supports_moachigi=true → v3 인식 + capability 마커. 옵션값 무시.
+    /// sv3-implicit-marker (Phase 7): `supports_moachigi=true` → v3 인식 + capability 마커. 옵션값 무시.
     #[test]
     fn sv3_implicit_marker_via_supports_moachigi() {
         let json = r#"{
@@ -468,7 +476,7 @@ mod tests {
         assert!(!m.bidirectional_combine, "Phase7: 키맵 값 무시");
     }
 
-    /// R3a: ko_3bul390 로드 → v1/v2 경로, moachigi None.
+    /// R3a: `ko_3bul390` 로드 → v1/v2 경로, moachigi None.
     #[test]
     fn r3a_ko_3bul390_is_v1_path_moachigi_none() {
         let profile = load_builtin_profile("ko_3bul390").unwrap();
@@ -479,7 +487,7 @@ mod tests {
         assert!(profile.moachigi.is_none(), "ko_3bul390 must have no moachigi");
     }
 
-    /// R3b: ko_3bul391 로드 → v1/v2 경로.
+    /// R3b: `ko_3bul391` 로드 → v1/v2 경로.
     #[test]
     fn r3b_ko_3bul391_is_v1_path() {
         let profile = load_builtin_profile("ko_3bul391").unwrap();
@@ -487,7 +495,7 @@ mod tests {
         assert!(profile.moachigi.is_none());
     }
 
-    /// R3c: ko_3bul_noshift 로드 → v4 경로(홀로 쌍자음 풀어쓰기 필드 때문에 올림), moachigi·끌어오기 없음.
+    /// R3c: `ko_3bul_noshift` 로드 → v4 경로(홀로 쌍자음 풀어쓰기 필드 때문에 올림), moachigi·끌어오기 없음.
     #[test]
     fn r3c_ko_3bul_noshift_is_v4_path_without_moachigi() {
         let profile = load_builtin_profile("ko_3bul_noshift").unwrap();
@@ -497,10 +505,10 @@ mod tests {
         assert_eq!(profile.unpack_lone_double_on_space, Some(false));
     }
 
-    /// ko_3bul_anmatae: 내장 안마태 로드 → v3, supports_moachigi=true, moachigi capability 마커.
+    /// `ko_3bul_anmatae`: 내장 안마태 로드 → v3, `supports_moachigi=true`, moachigi capability 마커.
     ///
-    /// Phase 7: 키맵 JSON의 bidirectional_combine/chord_window_ms 제거됨.
-    /// MoachigiSpec은 capability 마커(Some)만. 두 옵션값은 사용자 config 소관.
+    /// Phase 7: 키맵 JSON의 `bidirectional_combine/chord_window_ms` 제거됨.
+    /// `MoachigiSpec`은 capability 마커(Some)만. 두 옵션값은 사용자 config 소관.
     #[test]
     fn e4b_anmatae_layout_loads_with_moachigi() {
         let profile = load_builtin_profile("ko_3bul_anmatae")
@@ -517,7 +525,7 @@ mod tests {
     // E1~E4: 옛한글 거부 테스트 (유지 — Phase 3-rework2에서도 절대 규칙)
     // ======================================================================
 
-    /// E1: layout에 U+318D(ㆍ 아래아 compat) 진입 → ArchaicJamoNotSupported.
+    /// E1: layout에 U+318D(ㆍ 아래아 compat) 진입 → `ArchaicJamoNotSupported`.
     #[test]
     fn e1_layout_archaic_jamo_rejected() {
         let json = r#"{
@@ -566,7 +574,7 @@ mod tests {
         }
     }
 
-    /// E3: rule_sets combinations에 옛한글 코드포인트 → 거부.
+    /// E3: `rule_sets` combinations에 옛한글 코드포인트 → 거부.
     #[test]
     fn e3_rule_sets_archaic_jamo_rejected() {
         let json = r#"{
@@ -592,7 +600,7 @@ mod tests {
         }
     }
 
-    /// E4: 정상 자판(ko_3bul390) 로드 → 옛한글 거부 없음 (false positive 없음).
+    /// E4: 정상 자판(`ko_3bul390`) 로드 → 옛한글 거부 없음 (false positive 없음).
     #[test]
     fn e4_normal_layout_not_rejected() {
         let profile = load_builtin_profile("ko_3bul390")
@@ -600,7 +608,7 @@ mod tests {
         assert_eq!(profile.language, "korean");
     }
 
-    /// E4b: 정상 v3 자판(ko_3bul_anmatae) 로드 → 옛한글 거부 없음.
+    /// E4b: 정상 v3 자판(`ko_3bul_anmatae`) 로드 → 옛한글 거부 없음.
     #[test]
     fn e4b_anmatae_not_rejected_by_archaic_check() {
         load_builtin_profile("ko_3bul_anmatae")

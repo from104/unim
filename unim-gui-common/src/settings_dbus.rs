@@ -1,15 +1,15 @@
-//! toolkit-free DBus 헬퍼 — 설정 저장 전파
+//! toolkit-free `DBus` 헬퍼 — 설정 저장 전파
 //!
-//! Config 직렬화 + DBus `SetConfigJson` fire-and-forget.
+//! Config 직렬화 + `DBus` `SetConfigJson` fire-and-forget.
 //! GTK `save_and_notify`와 미래 Qt settings 다이얼로그 양쪽에서 재사용.
 
 use unim::config::Config;
 use unim::unim_log;
 
-/// Config를 JSON으로 직렬화하여 DBus `SetConfigJson`로 전파 (fire-and-forget).
+/// Config를 JSON으로 직렬화하여 `DBus` `SetConfigJson`로 전파 (fire-and-forget).
 ///
 /// - 파일 저장은 호출자 책임 (`Config::save_to_default_path`).
-/// - 이 함수는 직렬화 + DBus 전파만 담당.
+/// - 이 함수는 직렬화 + `DBus` 전파만 담당.
 /// - 실패해도 메인 스레드를 차단하지 않는다.
 pub fn save_config_via_dbus(config: &Config, label: &str) {
     match serde_json::to_string(config) {
@@ -18,7 +18,7 @@ pub fn save_config_via_dbus(config: &Config, label: &str) {
     }
 }
 
-/// DBus SetConfigJson fire-and-forget.
+/// `DBus` `SetConfigJson` fire-and-forget.
 ///
 /// 새로운 tokio current-thread 런타임을 임시로 생성하여 호출.
 /// 메인 스레드를 차단하지 않기 위해 별도 OS 스레드에 위임.

@@ -175,16 +175,16 @@ fn super_shift_a_with_hanja_popup_open_toggles_voice_and_keeps_popup() {
     let mut engine = voice_engine(&config);
     engine.popup_state = Some(PopupState::new_hanja(
         "한",
-        vec![("漢".to_string(), "한".to_string()), ("韓".to_string(), "한".to_string())],
+        &[("漢".to_string(), "한".to_string()), ("韓".to_string(), "한".to_string())],
     ));
-    engine.hanja_mode = true;
+    engine.candidate_mode.hanja = true;
     engine.hanja_target = "한".to_string();
 
     let r = engine.press_key(KeyCode::A, super_shift(), &config);
     assert!(r.consumed);
     assert!(engine.take_voice_toggle(), "팝업이 열려 있어도 음성 토글");
     assert!(!r.commit_changed, "후보가 선택(확정)되면 안 된다");
-    assert!(engine.hanja_mode && engine.popup_state.is_some(), "팝업은 그대로");
+    assert!(engine.candidate_mode.hanja && engine.popup_state.is_some(), "팝업은 그대로");
 
     // 맨 Enter 는 종전대로 팝업이 처리한다(선택) — 음성 신호 없음.
     let _ = engine.press_key(KeyCode::Enter, ModifierState::default(), &config);
@@ -273,14 +273,14 @@ fn esc_with_hanja_popup_closes_popup_and_voice_keeps_running() {
     engine.set_voice_active(true);
     engine.popup_state = Some(PopupState::new_hanja(
         "한",
-        vec![("漢".to_string(), "한".to_string()), ("韓".to_string(), "한".to_string())],
+        &[("漢".to_string(), "한".to_string()), ("韓".to_string(), "한".to_string())],
     ));
-    engine.hanja_mode = true;
+    engine.candidate_mode.hanja = true;
     engine.hanja_target = "한".to_string();
 
     let _ = engine.press_key(KeyCode::Escape, bare(), &config);
     assert!(!engine.take_voice_stop(), "팝업 Esc 는 음성을 멈추지 않는다");
-    assert!(!engine.hanja_mode && engine.popup_state.is_none(), "팝업은 종전대로 닫힌다");
+    assert!(!engine.candidate_mode.hanja && engine.popup_state.is_none(), "팝업은 종전대로 닫힌다");
     // 팝업이 닫힌 뒤의 Esc 는 음성을 멈춘다.
     assert!(engine.press_key(KeyCode::Escape, bare(), &config).consumed);
     assert!(engine.take_voice_stop());

@@ -31,6 +31,7 @@ fn unescape_slint(raw: &str) -> String {
 
 /// .slint 소스에서 `@tr("…")` 원문을 컴포넌트(문맥)별로 모은다.
 /// 반환: msgid → 그 msgid 를 쓰는 문맥 이름 집합.
+#[must_use]
 pub fn collect_tr_contexts(slint_src: &str) -> BTreeMap<String, BTreeSet<String>> {
     let mut map: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut context = String::new();
@@ -42,7 +43,7 @@ pub fn collect_tr_contexts(slint_src: &str) -> BTreeMap<String, BTreeSet<String>
             if w == Some("export") {
                 w = words.next();
             }
-            if matches!(w, Some("component") | Some("global")) {
+            if matches!(w, Some("component" | "global")) {
                 if let Some(name) = words.next() {
                     context = name.trim_end_matches('{').to_string();
                 }
@@ -88,6 +89,7 @@ pub struct PoEntry {
 }
 
 /// 머리 항목(msgid "")과 본 항목들을 나눠 돌려준다. 주석 줄은 버린다.
+#[must_use]
 pub fn parse_po(src: &str) -> (Vec<String>, Vec<PoEntry>) {
     let mut header = Vec::new();
     let mut entries = Vec::new();
@@ -131,14 +133,16 @@ pub fn parse_po(src: &str) -> (Vec<String>, Vec<PoEntry>) {
 }
 
 /// msgctxt 없는 .po 를 문맥별 복제본으로 바꾼다. .slint 에 없는 msgid 는 버린다.
+#[must_use]
 pub fn contextualize_po(po_src: &str, contexts: &BTreeMap<String, BTreeSet<String>>) -> String {
+    use std::fmt::Write as _;
     let (header, entries) = parse_po(po_src);
     let mut out = header.join("\n");
     out.push_str("\n\n");
     for e in &entries {
         let Some(ctxs) = contexts.get(&e.msgid) else { continue };
         for ctx in ctxs {
-            out.push_str(&format!("msgctxt \"{ctx}\"\n"));
+            let _ = writeln!(out, "msgctxt \"{ctx}\"");
             for l in &e.raw_msgid {
                 out.push_str(l);
                 out.push('\n');

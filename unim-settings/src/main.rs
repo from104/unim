@@ -6,9 +6,9 @@
 //! 코어 `unim::config::Config` 와 blacklist/userdict yaml 을 그대로 공유한다.
 //!
 //! - 일반: 한글/영문 자판, 시작 모드, 모드 공유, 토글/한자 키, 자동 영문 전환
-//! - 오타 교정: AutoTypeFix 방향·임계값·옵션
+//! - 오타 교정: `AutoTypeFix` 방향·임계값·옵션
 //! - 억제 단어: blacklist 조회/삭제 (변경 즉시 저장)
-//! - 자동 교정 사전: AutoTypeFix userdict 추가/삭제 (변경 즉시 저장)
+//! - 자동 교정 사전: `AutoTypeFix` userdict 추가/삭제 (변경 즉시 저장)
 //! - 한자 사용자 사전: hanja-userdict.json 추가/수정/삭제 (쓰기마다 디스크에서 다시 읽고
 //!   `(한글, 한자)` 쌍으로 대상을 찾는다. 2초 mtime 폴링으로 CLI·GTK 변경도 반영)
 //
@@ -24,7 +24,7 @@ use slint::{Model, ModelRc, SharedString, StandardListViewItem, VecModel};
 
 use unim::config::{
     english_layout_display_name, normalize_korean_layout_name,
-    AppRule, AutoTypeFixConfig, CommitUnit, Config, HanjaOutputFormat, InputCategory,
+    AppRule, AutoTypeFixConfig, CommitUnit, Config, EngineConfig, HanjaOutputFormat, InputCategory,
     ModeSharingMode, NotifyConfig, NotifyCorner, NotifyLanguage, UnpackLoneDouble, NOTIFY_DURATION_MAX,
     NOTIFY_DURATION_MIN,
     ENGLISH_LAYOUT_BUILTINS, KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT,
@@ -49,12 +49,12 @@ mod voice_probe;
 mod voice_models_ui;
 mod wizard;
 
-/// "a, b, c" → ["a","b","c"] (공백 trim, 빈 항목 제거).
+/// `"a, b, c"` → `["a","b","c"]` (공백 trim, 빈 항목 제거).
 fn split_keys(s: &str) -> Vec<String> {
     s.split(',')
-        .map(|k| k.trim())
+        .map(str::trim)
         .filter(|k| !k.is_empty())
-        .map(|k| k.to_string())
+        .map(std::string::ToString::to_string)
         .collect()
 }
 
@@ -92,7 +92,7 @@ impl InvalidKeys {
     }
 }
 
-/// Config 의 키 성격 필드를 엔진 파서로 검증한다. 저장 경로(auto_save·접근성 프리셋)가
+/// Config 의 키 성격 필드를 엔진 파서로 검증한다. 저장 경로(`auto_save`·접근성 프리셋)가
 /// 공유하는 단일 진입점 — 어느 경로로 저장하든 같은 판정이 나오게 한다.
 ///
 /// 정책은 "저장은 하되 경고" — 여기서 무효를 찾아도 저장은 그대로 진행한다.
@@ -263,7 +263,7 @@ fn build_layout_lists(
     builtins: &[&str],
     disp: fn(&str) -> &'static str,
 ) -> (Vec<String>, Vec<SharedString>, i32) {
-    let mut canon: Vec<String> = builtins.iter().map(|s| s.to_string()).collect();
+    let mut canon: Vec<String> = builtins.iter().map(std::string::ToString::to_string).collect();
     if !current.is_empty() && !canon.iter().any(|c| c == current) {
         canon.insert(0, current.to_string());
     }
@@ -278,7 +278,7 @@ fn build_layout_lists(
             }
         })
         .collect();
-    let index = canon.iter().position(|c| c == current).unwrap_or(0) as i32;
+    let index = i32::try_from(canon.iter().position(|c| c == current).unwrap_or(0)).unwrap_or(i32::MAX);
     (canon, display, index)
 }
 
@@ -301,9 +301,7 @@ fn collect_korean_profile_choices() -> Vec<(String, String)> {
             let disp = p
                 .metadata
                 .display_name
-                .as_ref()
-                .map(|d| d.resolve("ko").to_string())
-                .unwrap_or_else(|| name.clone());
+                .as_ref().map_or_else(|| name.clone(), |d| d.resolve("ko").to_string());
             out.push((name, disp));
         }
     }
@@ -333,7 +331,7 @@ fn build_layout_lists_from_pairs(
             SharedString::from(format!("{disp} ({name})"))
         });
     }
-    let index = canon.iter().position(|c| c == current).unwrap_or(0) as i32;
+    let index = i32::try_from(canon.iter().position(|c| c == current).unwrap_or(0)).unwrap_or(i32::MAX);
     (canon, display, index)
 }
 
@@ -364,7 +362,7 @@ fn push_voice_backend_to_ui(ui: &SettingsWindow, backend: unim::config::VoiceBac
 }
 
 /// 설치된 unim-voice 에 든 인식 엔진(`--list-devices` 조사 결과). 조사 전·실패면 `None` — 아무것도
-/// 숨기지 않는다. 조사가 끝나면 음성 모델 구역(voice_models_ui)이 채우고 엔진·모델 콤보를 다시 채운다.
+/// 숨기지 않는다. 조사가 끝나면 음성 모델 구역(`voice_models_ui`)이 채우고 엔진·모델 콤보를 다시 채운다.
 pub(crate) static VOICE_ENGINES_AVAILABLE: std::sync::Mutex<Option<Vec<unim::config::VoiceEngine>>> =
     std::sync::Mutex::new(None);
 
@@ -449,7 +447,7 @@ fn push_voice_engine_to_ui(ui: &SettingsWindow, engine: unim::config::VoiceEngin
         })
         .collect();
     ui.set_voice_engine_options(string_model(labels));
-    ui.set_voice_engine_index(engines.iter().position(|e| *e == engine).unwrap_or(0) as i32);
+    ui.set_voice_engine_index(i32::try_from(engines.iter().position(|e| *e == engine).unwrap_or(0)).unwrap_or(i32::MAX));
 }
 
 /// 인식 엔진 콤보 인덱스 → 설정 값.
@@ -472,7 +470,7 @@ fn push_voice_model_to_ui(ui: &SettingsWindow, model: &unim::config::VoiceModel)
     let ids: Vec<slint::SharedString> = choices.iter().map(|m| m.as_str().into()).collect();
     ui.set_voice_model_options(string_model(labels));
     ui.set_voice_model_ids(string_model(ids));
-    ui.set_voice_model_index(choices.iter().position(|m| m == model).unwrap_or(0) as i32);
+    ui.set_voice_model_index(i32::try_from(choices.iter().position(|m| m == model).unwrap_or(0)).unwrap_or(i32::MAX));
 }
 
 /// 인식 모델 콤보 → 설정 값(`voice-model-ids` 의 그 칸). 알 수 없으면 자동.
@@ -506,7 +504,7 @@ thread_local! {
 }
 
 /// 모델이 고를 수 있는 언어(콤보 순서: 한국어 · 영어 · 자동 판별).
-fn voice_opt_langs(caps: &unim::voice_models::OptionCaps) -> Vec<unim::config::VoiceLanguage> {
+fn voice_opt_langs(caps: unim::voice_models::OptionCaps) -> Vec<unim::config::VoiceLanguage> {
     use unim::config::VoiceLanguage;
     let mut v = vec![VoiceLanguage::Ko];
     if caps.english {
@@ -600,7 +598,7 @@ fn voice_opts_show(ui: &SettingsWindow) {
     let caps = unim::config::VoiceModel::parse(&key)
         .and_then(|m| unim::voice_models::option_caps(&m))
         .unwrap_or(unim::voice_models::OptionCaps::KO_ONLY);
-    let langs = voice_opt_langs(&caps);
+    let langs = voice_opt_langs(caps);
     let o = VOICE_OPTS.with(|st| st.borrow().map.get(&key).cloned().unwrap_or_default());
     let tr = ui.global::<Tr>();
     let labels: Vec<SharedString> = langs
@@ -612,7 +610,7 @@ fn voice_opts_show(ui: &SettingsWindow) {
         })
         .collect();
     ui.set_voice_opt_langs(string_model(labels));
-    ui.set_voice_opt_lang_index(langs.iter().position(|l| *l == o.language).unwrap_or(0) as i32);
+    ui.set_voice_opt_lang_index(i32::try_from(langs.iter().position(|l| *l == o.language).unwrap_or(0)).unwrap_or(i32::MAX));
     ui.set_voice_opt_punct_index(punct_to_index(o.punctuation));
     ui.set_voice_opt_itn_available(caps.itn);
     ui.set_voice_opt_itn_index(itn_to_index(o.itn));
@@ -643,7 +641,7 @@ fn push_voice_opts_models(ui: &SettingsWindow, prefer: &unim::config::VoiceModel
     let idx = opt_ids.iter().position(|id| id.as_str() == want.as_str()).unwrap_or(0);
     ui.set_voice_opt_ids(string_model(opt_ids));
     ui.set_voice_opt_models(string_model(opt_labels));
-    ui.set_voice_opt_model_index(idx as i32);
+    ui.set_voice_opt_model_index(i32::try_from(idx).unwrap_or(i32::MAX));
     voice_opts_show(ui);
 }
 
@@ -683,10 +681,10 @@ fn push_voice_microphone_to_ui(ui: &SettingsWindow, saved: &str) {
     let c = mic_choices(&devices, saved, tr.get_voice_microphone_default().as_str(), &missing);
     // 조사 전(목록 비어 있음)에 저장값이 없으면 "기본" 한 항목뿐이다 — mic_choices 가 이미 그렇게 만든다.
     if let Ok(mut g) = MIC_NAMES.lock() {
-        *g = c.names.clone();
+        (*g).clone_from(&c.names);
     }
     ui.set_voice_microphone_options(string_model(c.labels.iter().map(|s| s.as_str().into()).collect()));
-    ui.set_voice_microphone_index(c.selected as i32);
+    ui.set_voice_microphone_index(i32::try_from(c.selected).unwrap_or(i32::MAX));
 }
 
 /// 마이크 콤보 번호 → 저장할 장치 이름 (범위 밖·미조사는 `fallback` 그대로).
@@ -726,7 +724,7 @@ fn voice_backend_from_index(i: i32) -> unim::config::VoiceBackend {
 fn push_notify_to_ui(ui: &SettingsWindow, n: &NotifyConfig) {
     let tr = ui.global::<Tr>();
     ui.set_notify_enabled(n.enabled);
-    ui.set_notify_duration(n.duration_ms as f32);
+    ui.set_notify_duration(unim_num::u32_to_f32(n.duration_ms));
     // 콤보 순서: 언어 = 자동/한국어/영어, 모서리 = 자동/우상/우하/좌상/좌하 (GTK 와 동일).
     ui.set_notify_language_options(string_model(vec![
         tr.get_notify_lang_auto(),
@@ -770,7 +768,7 @@ fn pull_notify_from_ui(ui: &SettingsWindow, n: &mut NotifyConfig) {
     n.enabled = ui.get_notify_enabled();
     // Slider 는 float 값을 주므로 반올림 후 정수 범위로 clamp 한다.
     n.duration_ms =
-        (ui.get_notify_duration().round() as u32).clamp(NOTIFY_DURATION_MIN, NOTIFY_DURATION_MAX);
+        unim_num::f32_to_u32(ui.get_notify_duration().round()).clamp(NOTIFY_DURATION_MIN, NOTIFY_DURATION_MAX);
     n.language = match ui.get_notify_language_index() {
         1 => NotifyLanguage::Ko,
         2 => NotifyLanguage::En,
@@ -813,9 +811,9 @@ fn load_profile(name: &str) -> Option<LayoutProfile> {
 
 /// 선택된 자판 프로필의 규칙 세트 → UI 항목 목록.
 ///
-/// active 판정 (GTK settings_dialog 와 동일):
-///   config.active_rule_sets Some(list) → 명시 override (빈 list = 모두 OFF)
-///   None → 프로필의 active_rule_sets 또는 각 rule_set.active
+/// active 판정 (GTK `settings_dialog` 와 동일):
+///   `config.active_rule_sets` Some(list) → 명시 override (빈 list = 모두 OFF)
+///   None → 프로필의 `active_rule_sets` 또는 각 `rule_set.active`
 fn rule_set_items_for(cfg: &Config, profile: &LayoutProfile) -> Vec<RuleSetItem> {
     let config_active = &cfg.engine.korean.active_rule_sets;
     let profile_default = profile.active_rule_sets.as_ref();
@@ -844,39 +842,39 @@ fn rule_set_items_for(cfg: &Config, profile: &LayoutProfile) -> Vec<RuleSetItem>
         .collect()
 }
 
-/// 유효 활성 chord_window_ms 판정 — `Some(10..=200)` 만 "모아치기 켜짐".
+/// 유효 활성 `chord_window_ms` 판정 — `Some(10..=200)` 만 "모아치기 켜짐".
 /// `None`(미설정)·`Some(0)`(명시 OFF)·`Some(1..=9)`(무효)은 모두 꺼짐으로 본다.
 fn moachigi_is_enabled(chord_window_ms: Option<u16>) -> bool {
     matches!(chord_window_ms, Some(n) if (10..=200).contains(&n))
 }
 
-/// 현재 자판 프로필의 moachigi capability + config chord_window 상태를 UI 에 반영.
+/// 현재 자판 프로필의 moachigi capability + config `chord_window` 상태를 UI 에 반영.
 /// - supported: 프로필이 `moachigi` capability 를 선언한 자판인가(안마태 등).
-/// - enabled: chord_window_ms 가 유효 활성값인가.
+/// - enabled: `chord_window_ms` 가 유효 활성값인가.
 /// - window: 슬라이더 표시값(비활성이면 권장 기본 60ms).
 fn push_moachigi_to_ui(ui: &SettingsWindow, cfg: &Config, profile: Option<&LayoutProfile>) {
-    let supported = profile.map(|p| p.moachigi.is_some()).unwrap_or(false);
+    let supported = profile.is_some_and(|p| p.moachigi.is_some());
     let cw = cfg.engine.korean.chord_window_ms;
     let enabled = moachigi_is_enabled(cw);
     ui.set_moachigi_supported(supported);
     ui.set_moachigi_enabled(enabled);
-    ui.set_moachigi_window(if enabled { cw.unwrap() as f32 } else { 60.0 });
+    ui.set_moachigi_window(if enabled { f32::from(cw.unwrap()) } else { 60.0 });
     // bidirectional_combine 은 chord 활성과 독립 — GTK 표시 규칙(OPT-IN, None→OFF)과 동일.
     ui.set_moachigi_bidirectional(cfg.engine.korean.bidirectional_combine.unwrap_or(false));
     // 끌어오기(vowel pull) — 자판이 supports_vowel_pull 일 때만 스위치 노출.
     // 규칙 세트를 끄면 대상이 사라지므로 엔진과 같은 방식으로 최종 조합에서 판정한다.
     ui.set_vowel_pull_supported(
-        profile.map(|p| p.vowel_pull_enabled()).unwrap_or(false)
+        profile.is_some_and(unim::keystroke::profile::LayoutProfile::vowel_pull_enabled)
             && unim::input_engine::vowel_pull_active_for(cfg),
     );
     ui.set_vowel_pull_stretch_cancel(cfg.engine.korean.vowel_pull.stretch_cancel);
     // 홀로 쌍자음 풀어쓰기 — 끌어오기와 무관하게 활성 조합에 X+X=쌍초성 규칙이 있을 때 노출.
     ui.set_unpack_lone_supported(unim::input_engine::unpack_lone_double_available_for(cfg));
     ui.set_unpack_lone_index(
-        UnpackLoneDouble::all()
+        i32::try_from(UnpackLoneDouble::all()
             .iter()
             .position(|m| *m == cfg.engine.korean.unpack_lone_double)
-            .unwrap_or(0) as i32,
+            .unwrap_or(0)).unwrap_or(i32::MAX),
     );
 }
 
@@ -902,7 +900,7 @@ fn fmt_blacklist(tr: &Tr, e: &BlacklistEntry) -> String {
         Direction::Forward => format!("{} → {}", e.ascii, korean),
         Direction::Reverse => format!("{} → {}", korean, e.ascii),
     };
-    tr.invoke_blacklist_entry(pair.as_str().into(), dir, st, e.hit_count as i32)
+    tr.invoke_blacklist_entry(pair.as_str().into(), dir, st, i32::try_from(e.hit_count).unwrap_or(i32::MAX))
         .to_string()
 }
 
@@ -913,7 +911,7 @@ fn fmt_userdict(w: &ReverseWord) -> String {
     }
 }
 
-/// AutoTypeFix 설정 → UI 프로퍼티 일괄 반영. 초기 주입·프리셋 적용·기본값
+/// `AutoTypeFix` 설정 → UI 프로퍼티 일괄 반영. 초기 주입·프리셋 적용·기본값
 /// 복원·되돌리기 네 경로에서 공통 사용(중복 제거, 값 동기화 누락 방지).
 fn push_atf_to_ui(ui: &SettingsWindow, a: &AutoTypeFixConfig) {
     ui.set_atf_enabled(a.enabled);
@@ -921,16 +919,16 @@ fn push_atf_to_ui(ui: &SettingsWindow, a: &AutoTypeFixConfig) {
     ui.set_atf_reverse(a.reverse);
     // 수치 항목은 Slider(값 라벨 병기) 와 양방향 바인딩하므로 float 로 노출한다.
     // Rust 는 저장 시 반올림해 정수 config 필드로 되돌린다(모아치기 슬라이더와 동일 패턴).
-    ui.set_atf_kor_threshold(a.kor_syllable_threshold as f32);
-    ui.set_atf_eng_min_length(a.eng_word_min_length as f32);
-    ui.set_atf_forward_window(a.forward_time_window_ms as f32);
-    ui.set_atf_reverse_window(a.reverse_time_window_ms as f32);
-    ui.set_atf_tentative_expiry(a.tentative_expiry_hours as f32);
-    ui.set_atf_observation_timeout(a.observation_timeout_secs as f32);
-    ui.set_atf_skip_english_word(a.skip_on_english_word);
-    ui.set_atf_skip_complete_syllable(a.skip_on_complete_syllable);
-    ui.set_atf_rollback_detection(a.rollback_detection);
-    ui.set_atf_user_dict_enabled(a.user_dict_enabled);
+    ui.set_atf_kor_threshold(f32::from(a.kor_syllable_threshold));
+    ui.set_atf_eng_min_length(f32::from(a.eng_word_min_length));
+    ui.set_atf_forward_window(unim_num::u32_to_f32(a.forward_time_window_ms));
+    ui.set_atf_reverse_window(unim_num::u32_to_f32(a.reverse_time_window_ms));
+    ui.set_atf_tentative_expiry(f32::from(a.tentative_expiry_hours));
+    ui.set_atf_observation_timeout(f32::from(a.observation_timeout_secs));
+    ui.set_atf_skip_english_word(a.suppress.english_word);
+    ui.set_atf_skip_complete_syllable(a.suppress.complete_syllable);
+    ui.set_atf_rollback_detection(a.suppress.rollback);
+    ui.set_atf_user_dict_enabled(a.user_dict.enabled);
     // 토글 단축키 3종 (옵트인) — 빈 목록이면 빈 문자열로 노출.
     ui.set_atf_toggle_enabled_keys(a.toggle_enabled_keys.join(", ").into());
     ui.set_atf_toggle_forward_keys(a.toggle_forward_keys.join(", ").into());
@@ -1032,7 +1030,7 @@ fn layout_supports_moachigi(cfg: &Config) -> bool {
                 return *v;
             }
         }
-        let v = load_profile(&name).map(|p| p.moachigi.is_some()).unwrap_or(false);
+        let v = load_profile(&name).is_some_and(|p| p.moachigi.is_some());
         *c.borrow_mut() = Some((name, v));
         v
     })
@@ -1053,7 +1051,7 @@ fn push_preset_state(ui: &SettingsWindow, cfg: &Config) {
 /// 기존 GTK 설정창의 `save_and_notify` 와 동일했던 계약:
 ///   ① `Config::save_to_default_path()` 로 파일 선저장
 ///   ② 성공 시에만 `platform::notify_config_saved` 로 데몬에 통지
-///      (Linux = DBus `SetConfigJson` fire-and-forget → 데몬이 저장 +
+///      (Linux = `DBus` `SetConfigJson` fire-and-forget → 데몬이 저장 +
 ///       `ConfigChangedJson` 브로드캐스트, Windows = no-op — TSF DLL 이 mtime 폴링).
 /// 저장 실패 시 통지하지 않고 `Err` 를 그대로 돌려 호출부가 상태 문구를 정하게 한다.
 /// 모든 config 저장 사이트를 이 헬퍼로 수렴해 통지 누락을 구조적으로 막는다
@@ -1083,7 +1081,7 @@ thread_local! {
     static CONFIG_BASELINE: RefCell<Option<Config>> = const { RefCell::new(None) };
 }
 
-/// main() 시작 시 1회 호출 — 이후 세션 동안 `merge_ui_owned` 의 lost-update 판별
+/// `main()` 시작 시 1회 호출 — 이후 세션 동안 `merge_ui_owned` 의 lost-update 판별
 /// 기준선을 고정한다. 테스트 등 호출하지 않는 경로는 baseline 이 `None` 으로 남아
 /// 종전과 동일하게 "UI 값 무조건 우선" 으로 동작한다(회귀 0).
 fn set_config_baseline(cfg: &Config) {
@@ -1113,11 +1111,11 @@ fn merge_field<T: Clone + std::fmt::Debug>(dst: &mut T, baseline: Option<&T>, ui
 /// 창이 열려 있는 동안 외부(데몬/CLI)에서 바뀐 값을 저장 시 되돌리지 않게 한다.
 ///
 /// UI-소유 필드(이 설정앱이 실제 편집하는 것):
-///   engine.{default_category, mode_sharing, toggle_keys, hanja_keys, app_rules,
-///           toggle_announce_beep, auto_typefix, auto_english, notify,
-///           snippet.{enabled, trigger, exclude_apps, register_keys, undo_keys}},
-///   engine.korean.{layout, active_rule_sets, layout_rule_sets, bidirectional_combine,
-///                  chord_window_ms, vowel_pull.stretch_cancel, unpack_lone_double, commit_unit, hanja_output_format, word_mode_apps},
+///   `engine.{default_category`, `mode_sharing`, `toggle_keys`, `hanja_keys`, `app_rules`,
+///           `toggle_announce_beep`, `auto_typefix`, `auto_english`, notify,
+///           snippet.{enabled, trigger, `exclude_apps`, `register_keys`, `undo_keys`}},
+///   engine.korean.{layout, `active_rule_sets`, `layout_rule_sets`, `bidirectional_combine`,
+///                  `chord_window_ms`, `vowel_pull.stretch_cancel`, `unpack_lone_double`, `commit_unit`, `hanja_output_format`, `word_mode_apps`},
 ///   engine.english.layout.
 /// `ignore_key_repeat` 는 양 플랫폼 UI-소유(Windows·Linux 모두 설정에 노출)라 UI 값으로
 ///   덮어쓴다 — Linux 는 데몬 repeat 게이트가 이 값을 집행한다.
@@ -1379,7 +1377,7 @@ struct HanjaPage {
 type HanjaState = Rc<RefCell<HanjaPage>>;
 
 /// 화면에 보이던 행(`shown_idx`, 스냅샷 `snap`)이 방금 읽은 사전의 어느 위치인지 찾는다.
-/// 같은 (한글, 한자) 가 여럿이어도 **전체 필드(뜻·added_at 포함)가 같은** 항목만 인정한다:
+/// 같은 (한글, 한자) 가 여럿이어도 **전체 필드(뜻·`added_at` 포함)가 같은** 항목만 인정한다:
 /// 표시 위치의 항목이 스냅샷과 완전히 같으면 그것, 아니면 완전히 같은 마지막 항목, 없으면 `None`.
 fn hanja_locate(d: &HanjaUserDict, shown_idx: usize, snap: &HanjaUserEntry) -> Option<usize> {
     if d.entries.get(shown_idx) == Some(snap) {
@@ -1398,19 +1396,19 @@ fn hanja_err_text(tr: &Tr, e: &EntryError) -> String {
     match e {
         EntryError::HangulEmpty => tr.get_hd_err_hangul_empty().to_string(),
         EntryError::HangulNotSyllable { ch, pos } => tr
-            .invoke_hd_err_not_syllable(*pos as i32 + 1, ch.to_string().as_str().into())
+            .invoke_hd_err_not_syllable(i32::try_from(*pos).unwrap_or(i32::MAX) + 1, ch.to_string().as_str().into())
             .to_string(),
         EntryError::HangulTooLong { len } => tr
-            .invoke_hd_err_too_long(*len as i32, HANJA_MAX_KEY_CHARS as i32)
+            .invoke_hd_err_too_long(i32::try_from(*len).unwrap_or(i32::MAX), i32::try_from(HANJA_MAX_KEY_CHARS).unwrap_or(i32::MAX))
             .to_string(),
         EntryError::HanjaLenMismatch { hangul, hanja } => tr
-            .invoke_hd_err_len_mismatch(*hangul as i32, *hanja as i32)
+            .invoke_hd_err_len_mismatch(i32::try_from(*hangul).unwrap_or(i32::MAX), i32::try_from(*hanja).unwrap_or(i32::MAX))
             .to_string(),
         EntryError::HanjaNotHan { ch, pos } => tr
-            .invoke_hd_err_not_han(*pos as i32 + 1, ch.to_string().as_str().into())
+            .invoke_hd_err_not_han(i32::try_from(*pos).unwrap_or(i32::MAX) + 1, ch.to_string().as_str().into())
             .to_string(),
         EntryError::MeaningTooLong { len } => tr
-            .invoke_hd_err_meaning_long(*len as i32, unim::hanja::user_dict::MEANING_MAX_CHARS as i32)
+            .invoke_hd_err_meaning_long(i32::try_from(*len).unwrap_or(i32::MAX), i32::try_from(unim::hanja::user_dict::MEANING_MAX_CHARS).unwrap_or(i32::MAX))
             .to_string(),
         EntryError::MeaningControl => tr.get_hd_err_meaning_control().to_string(),
         EntryError::Duplicate => tr.get_hd_err_dup().to_string(),
@@ -1420,26 +1418,23 @@ fn hanja_err_text(tr: &Tr, e: &EntryError) -> String {
 
 fn hanja_row_text(tr: &Tr, d: &HanjaUserDict, idx: usize) -> String {
     let e = &d.entries[idx];
-    match d.entry_error(idx) {
-        Some(err) => tr
-            .invoke_hd_row_invalid(
-                e.hangul.as_str().into(),
-                e.hanja.as_str().into(),
-                hanja_err_text(tr, &err).as_str().into(),
-            )
-            .to_string(),
-        None => {
-            let note = match e.meaning.as_deref() {
-                Some(m) if !m.is_empty() => m.to_string(),
-                _ => format!("({})", tr.get_hd_meaning_auto()),
-            };
-            tr.invoke_hd_row(
-                e.hangul.as_str().into(),
-                e.hanja.as_str().into(),
-                note.as_str().into(),
-            )
-            .to_string()
-        }
+    if let Some(err) = d.entry_error(idx) { tr
+    .invoke_hd_row_invalid(
+        e.hangul.as_str().into(),
+        e.hanja.as_str().into(),
+        hanja_err_text(tr, &err).as_str().into(),
+    )
+    .to_string() } else {
+        let note = match e.meaning.as_deref() {
+            Some(m) if !m.is_empty() => m.to_string(),
+            _ => format!("({})", tr.get_hd_meaning_auto()),
+        };
+        tr.invoke_hd_row(
+            e.hangul.as_str().into(),
+            e.hanja.as_str().into(),
+            note.as_str().into(),
+        )
+        .to_string()
     }
 }
 
@@ -1485,7 +1480,7 @@ fn hanja_form_state(ui: &SettingsWindow, st: &HanjaPage) -> (String, i32, bool, 
             let msg = if hanja == 0 {
                 String::new()
             } else {
-                tr.invoke_hd_msg_more_hanja((hangul - hanja) as i32).to_string()
+                tr.invoke_hd_msg_more_hanja(i32::try_from(hangul - hanja).unwrap_or(i32::MAX)).to_string()
             };
             return (msg, 1, false, false);
         }
@@ -1551,7 +1546,7 @@ fn hanja_refresh(ui: &SettingsWindow, st: &HanjaState) {
                     .unwrap_or_default();
                 let text = match e {
                     LoadError::NewerVersion(v) => {
-                        tr.invoke_hd_corrupt_newer(*v as i32, path.as_str().into())
+                        tr.invoke_hd_corrupt_newer(i32::from(*v), path.as_str().into())
                     }
                     other => tr.invoke_hd_corrupt_parse(
                         other.to_string().as_str().into(),
@@ -1569,7 +1564,7 @@ fn hanja_refresh(ui: &SettingsWindow, st: &HanjaState) {
             .collect();
         let n = rows.len();
         sync_list_model(&p.model, rows);
-        ui.set_hanja_count_text(tr.invoke_hd_count(n as i32));
+        ui.set_hanja_count_text(tr.invoke_hd_count(i32::try_from(n).unwrap_or(i32::MAX)));
         // 편집 대상이 사라졌으면(다른 곳에서 삭제·이름 변경) 폼의 묶임만 푼다(입력값은 둔다).
         let located = p
             .editing
@@ -1581,8 +1576,8 @@ fn hanja_refresh(ui: &SettingsWindow, st: &HanjaState) {
         }
         ui.set_hanja_editing(p.editing.is_some());
         let sel = ui.get_hanja_selected();
-        if sel >= n as i32 {
-            ui.set_hanja_selected(n as i32 - 1);
+        if sel >= i32::try_from(n).unwrap_or(i32::MAX) {
+            ui.set_hanja_selected(i32::try_from(n).unwrap_or(i32::MAX) - 1);
         }
     }
     hanja_validate(ui, st);
@@ -1596,12 +1591,9 @@ fn hanja_meaning_arg(ui: &SettingsWindow) -> Option<String> {
 
 /// 읽기 실패(깨짐 등) 시 호출부가 쓰기를 중단하고 화면을 깨짐 상태로 돌린다.
 fn hanja_load_for_write(ui: &SettingsWindow, st: &HanjaState) -> Option<HanjaUserDict> {
-    match HanjaUserDict::load_default() {
-        Ok(d) => Some(d),
-        Err(_) => {
-            hanja_refresh(ui, st);
-            None
-        }
+    if let Ok(d) = HanjaUserDict::load_default() { Some(d) } else {
+        hanja_refresh(ui, st);
+        None
     }
 }
 
@@ -1628,7 +1620,7 @@ enum DeleteSnapshot {
     /// 한자 사용자 사전에서 지운 항목 1개 + 원래 위치 + 삭제 직후 파일 서명. 되돌리기는 파일이
     /// 그대로면 원래 위치에, 바뀌었으면 맨 뒤에(완전히 같은 항목이 없을 때만) 끼운다.
     HanjaDict(HanjaUserEntry, usize, HanjaSig),
-    /// 오타 교정 '기본값으로 복원' 직전의 AutoTypeFix 설정. 되돌리기 시 그대로
+    /// 오타 교정 '기본값으로 복원' 직전의 `AutoTypeFix` 설정. 되돌리기 시 그대로
     /// 되돌려 사용자가 실수로 복원해도 이전 튜닝을 잃지 않게 한다(WCAG 3.3.4).
     AtfDefaults(AutoTypeFixConfig),
     /// 상용구 삭제 1건. 되돌리기는 `snippet_ui::undo_delete`.
@@ -1657,16 +1649,16 @@ fn linux_korean_font_family() -> Option<String> {
     }
 }
 
-/// 창의 app_id — **설치되는 `.desktop` 파일명(확장자 제외)과 반드시 같아야 한다.**
+/// 창의 `app_id` — **설치되는 `.desktop` 파일명(확장자 제외)과 반드시 같아야 한다.**
 ///
-/// 데스크톱 셸은 창의 app_id 로 `applications/<app_id>.desktop` 을 찾아 그 파일의
+/// 데스크톱 셸은 창의 `app_id` 로 `applications/<app_id>.desktop` 을 찾아 그 파일의
 /// `Icon=` 으로 작업표시줄·오버뷰 아이콘을 정한다. 한 글자만 어긋나도 매칭이 실패해
 /// 조용히 기본 아이콘이 뜬다(설치 파일: `unim-settings/data/…SettingsSlint.desktop`,
 /// Makefile `install-settings`, `debian/unim-settings.install`).
 #[cfg(target_os = "linux")]
 const APP_ID: &str = "io.github.from104.unim.SettingsSlint";
 
-/// winit 백엔드를 직접 만들어 창의 app_id 를 지정한다.
+/// winit 백엔드를 직접 만들어 창의 `app_id` 를 지정한다.
 ///
 /// GTK 앱(`unim-indicator`·`unim-keymap-studio`)은 `application_id()` 한 줄로 끝나지만
 /// Slint 에는 대응 API 가 없어, winit 의 `WindowAttributes` 훅으로 직접 넣어야 한다.
@@ -1721,436 +1713,301 @@ pub(crate) fn init_slint_backend() {
     }
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    // 상용구 등록 창: 설정 창의 단일 인스턴스 잠금·마법사 경로를 타지 않는다.
-    if std::env::args().skip(1).any(|a| a == "--snippet-add") {
-        return snippet_ui::run_add_window();
-    }
-    // autostart(--first-run-if-needed): 마법사 완료 기록(seen)이 있으면 창·싱글턴 락·
-    // 알림 전부 없이 즉시 종료한다. acquire_singleton_or_foreground() 이전에 검사해
-    // flock·notify 비용까지 없앤다 (매 로그인 마법사 재출현 방지). 비용 = 파일 read 1회.
-    if wizard::autostart_should_exit_quietly() {
-        return Ok(());
-    }
-
-    // 단일 인스턴스 가드: 이미 설정 창이 떠 있으면 그 창을 전면화하고 즉시 종료한다.
-    // (중복 창이 뜨면 각자 저장해 마지막 창이 이전 변경을 덮어쓰는 문제를 차단.)
-    if !platform::acquire_singleton_or_foreground() {
-        return Ok(());
-    }
-
-    // Linux 주의: AccessKit(AT-SPI)의 zbus 5 는 반드시 async-io 모드여야 한다.
-    // 어느 워크스페이스 멤버라도 zbus 5 의 tokio feature 를 켜면(feature 통일)
-    // AccessKit 이 자기 내부 스레드에서 앰비언트 tokio 런타임을 요구해 창 생성 시
-    // "there is no reactor running" 패닉이 난다 — 이 프로세스에서 런타임을 만들어
-    // enter 해도 남의 스레드라 소용없다. 실제 가드는 unim-gui-common 의 ksni
-    // default-features = false (async-io 백엔드) 선언이다.
-
-    init_slint_backend();
-
-    // GAP-first-05: 창 생성 실패(예: 렌더러/디스플레이 초기화 불가)를 그냥 `?` 로
-    // 전파하면 autostart(`--first-run-if-needed`) 경로에서 "매 로그인마다 조용히 재시도
-    // 실패" 가 되어 사용자가 원인을 알 방법이 없다. 실패 시 로그 위치를 남기고(가능하면
-    // 데스크톱 알림) 계속 실패를 전파한다 — 성공 처리로 seen 을 찍지는 않는다(원인이
-    // 고쳐질 수도 있으므로 재시도 자체는 막지 않음).
-    let ui = match SettingsWindow::new() {
-        Ok(ui) => ui,
-        Err(e) => {
-            platform::log_wizard_render_failure(&e.to_string());
-            return Err(e.into());
-        }
-    };
-
-    // Linux: 기본 폰트 property(맑은 고딕 = Windows 기본값)를 시스템에 실제 설치된
-    // 한글 폰트로 교체한다. skia fontmgr 의 부재 패밀리 폴백이 fontconfig 치환과 다를 수
-    // 있어 명시 지정이 안전한데, 특정 패밀리 하드코딩("Noto Sans CJK KR")은 미설치
-    // 배포판에서 tofu(□) 위험이 있다. fontconfig(fc-match :lang=ko)로 실 설치 패밀리를
-    // 질의하고, 실패 시에만 Noto 로 폴백한다. Windows 는 이 호출이 컴파일되지 않아 불변.
-    #[cfg(target_os = "linux")]
-    ui.set_ui_font_family(
-        linux_korean_font_family()
-            .unwrap_or_else(|| "Noto Sans CJK KR".to_string())
-            .into(),
+/// 한글 조합 관련 콤보(확정 단위·홀로 쌍자음·한자 출력 형식)의 항목과 현재값을 채운다.
+fn init_compose_options(ui: &SettingsWindow, e: &EngineConfig) {
+    let tr = ui.global::<Tr>();
+    // 한글 확정 단위 (음절/단어/스마트) — CommitUnit::all() 순서 = 콤보 인덱스.
+    ui.set_commit_unit_options(string_model(
+        CommitUnit::all()
+            .iter()
+            .map(|u| match u {
+                CommitUnit::Syllable => tr.get_commit_unit_syllable(),
+                CommitUnit::Word => tr.get_commit_unit_word(),
+                CommitUnit::Smart => tr.get_commit_unit_smart(),
+            })
+            .collect(),
+    ));
+    ui.set_commit_unit_index(
+        i32::try_from(CommitUnit::all()
+            .iter()
+            .position(|u| *u == e.korean.commit_unit)
+            .unwrap_or(0)).unwrap_or(i32::MAX),
     );
 
-    // OS UI 언어 추종: 한국어면 원문(index 0), 그 외에는 영어 번들 번역 선택.
-    // select_bundled_translation 은 첫 컴포넌트 생성 이후에 호출해야 한다.
-    // 빈 문자열("")은 index 0(=소스 한국어)로 특수 처리된다.
-    let _ = slint::select_bundled_translation(if platform::ui_language_is_korean() { "" } else { "en" });
-
-    // UX-SHARED-V02: 조합 트리거(`key:Ctrl+B` 등)는 Windows TSF 가 다중 키 조합을
-    // 인식하지 못해 미지원(단일 키만 유효)이다. 안 되는 예시를 광고하지 않도록 Windows
-    // 만 false — Linux 는 기본값(true)을 그대로 둔다(회귀 0).
-    ui.global::<Tr>().set_combo_trigger_supported(!cfg!(target_os = "windows"));
-
-    // 설정 항목 검색: Slint 문자열엔 substring 매칭 내장이 없어(1.12: to-lowercase 만)
-    // 매칭을 Rust 순수 콜백으로 위임한다. 각 설정 행이 제목·설명을 넘겨 호출한다.
-    ui.global::<Search>().on_matches(|query, title, description| {
-        let q = query.as_str().trim().to_lowercase();
-        if q.is_empty() {
-            return true;
-        }
-        title.as_str().to_lowercase().contains(&q)
-            || description.as_str().to_lowercase().contains(&q)
-    });
-
-    let config = Rc::new(RefCell::new(Config::load_from_default_path()));
-    // M-07(GAP-config-02): 세션 시작 시점 스냅샷을 고정 — persist_config 의
-    // merge_ui_owned 가 "이 세션에서 사용자가 실제로 건드린 UI-소유 필드" 만 확정
-    // 저장하고, 안 건드린 필드는 외부(CLI/DBus) 변경을 되돌리지 않게 한다.
-    set_config_baseline(&config.borrow());
-    let blacklist = Rc::new(RefCell::new(Blacklist::load_from_default_path()));
-    let userdict = Rc::new(RefCell::new(UserDictionary::load_from_default_path()));
-    // I6: 되돌리기용 스냅샷 1개(마지막 삭제만 복원 가능).
-    let delete_snapshot: Rc<RefCell<Option<DeleteSnapshot>>> = Rc::new(RefCell::new(None));
-
-    // 자판 목록 구성 (정규 이름은 저장 시 인덱스→이름 변환에 사용).
-    let (kor_canon, kor_disp, kor_idx);
-    let (eng_canon, eng_disp, eng_idx);
-    {
-        let cfg = config.borrow();
-        // 한글 자판 목록 — 정적 4종 대신 ProfileRegistry 열거(내장 5종+사용자 프로필,
-        // 안마태 등 모아치기 자판 포함). GTK 설정앱과 동일 소스. 현재값은 정규화된
-        // effective_layout_name 으로 매칭한다(별칭 처리 포함).
-        let kor_pairs = collect_korean_profile_choices();
-        (kor_canon, kor_disp, kor_idx) =
-            build_layout_lists_from_pairs(&cfg.engine.korean.effective_layout_name(), &kor_pairs);
-        (eng_canon, eng_disp, eng_idx) = build_layout_lists(
-            &cfg.engine.english.layout,
-            ENGLISH_LAYOUT_BUILTINS,
-            english_layout_display_name,
-        );
-    }
-    let kor_canon = Rc::new(kor_canon);
-    let eng_canon = Rc::new(eng_canon);
-
-    // 키맵별 규칙 세트(자판 옵션) 모델 — 자판 변경 시 재구성.
-    let rule_model: Rc<VecModel<RuleSetItem>> = Rc::new(VecModel::default());
-    ui.set_rule_set_items(ModelRc::from(rule_model.clone()));
-    {
-        let cfg = config.borrow();
-        if let Some(profile) = load_profile(&cfg.engine.korean.effective_layout_name()) {
-            rule_model.set_vec(rule_set_items_for(&cfg, &profile));
-        }
-    }
-
-    // 앱별 강제 모드 규칙 모델 — config.engine.app_rules 와 양방향(추가/삭제/편집).
-    let app_rule_model: Rc<VecModel<AppRuleItem>> = Rc::new(VecModel::default());
-    ui.set_app_rule_items(ModelRc::from(app_rule_model.clone()));
-    {
-        let cfg = config.borrow();
-        app_rule_model.set_vec(
-            cfg.engine
-                .app_rules
-                .iter()
-                .map(app_rule_to_item)
-                .collect::<Vec<_>>(),
-        );
-    }
-
-    // ── 초기값 주입 ──
+    // 홀로 쌍자음 풀어쓰기 (자판 설정을 따름/켬/끔) — UnpackLoneDouble::all() 순서 = 콤보 인덱스.
     {
         let tr = ui.global::<Tr>();
-        let cfg = config.borrow();
-        let e = &cfg.engine;
+        ui.set_unpack_lone_options(string_model(vec![
+            tr.get_unpack_follow_layout(),
+            tr.get_unpack_on(),
+            tr.get_unpack_off(),
+        ]));
+    }
 
-        ui.set_korean_layouts(string_model(kor_disp));
-        ui.set_korean_layout_index(kor_idx);
-        ui.set_english_layouts(string_model(eng_disp));
-        ui.set_english_layout_index(eng_idx);
+    // 한자 출력 형식 (漢字/한글(한자)/한자(한글)) — HanjaOutputFormat::all() 순서 = 콤보 인덱스.
+    ui.set_hanja_output_format_options(string_model(
+        HanjaOutputFormat::all()
+            .iter()
+            .map(|f| SharedString::from(f.display_name()))
+            .collect(),
+    ));
+    ui.set_hanja_output_format_index(
+        i32::try_from(HanjaOutputFormat::all()
+            .iter()
+            .position(|f| *f == e.korean.hanja_output_format)
+            .unwrap_or(0)).unwrap_or(i32::MAX),
+    );
+}
 
-        // 한글 확정 단위 (음절/단어/스마트) — CommitUnit::all() 순서 = 콤보 인덱스.
-        ui.set_commit_unit_options(string_model(
-            CommitUnit::all()
-                .iter()
-                .map(|u| match u {
-                    CommitUnit::Syllable => tr.get_commit_unit_syllable(),
-                    CommitUnit::Word => tr.get_commit_unit_word(),
-                    CommitUnit::Smart => tr.get_commit_unit_smart(),
-                })
-                .collect(),
-        ));
-        ui.set_commit_unit_index(
-            CommitUnit::all()
-                .iter()
-                .position(|u| *u == e.korean.commit_unit)
-                .unwrap_or(0) as i32,
-        );
+/// 모드·전환키·접근성·음성·알림 카드에 현재 설정값을 채운다.
+fn init_engine_values(ui: &SettingsWindow, e: &EngineConfig) {
+    let tr = ui.global::<Tr>();
+    // 시작 입력 모드: 0=영문, 1=한글 (DLL 다이얼로그와 동일 순서).
+    ui.set_category_options(string_model(vec![
+        tr.get_cat_english(),
+        tr.get_cat_korean(),
+    ]));
+    ui.set_category_index(match e.default_category {
+        InputCategory::English => 0,
+        InputCategory::Korean => 1,
+    });
 
-        // 홀로 쌍자음 풀어쓰기 (자판 설정을 따름/켬/끔) — UnpackLoneDouble::all() 순서 = 콤보 인덱스.
-        {
-            let tr = ui.global::<Tr>();
-            ui.set_unpack_lone_options(string_model(vec![
-                tr.get_unpack_follow_layout(),
-                tr.get_unpack_on(),
-                tr.get_unpack_off(),
-            ]));
+    // 모드 공유: 0=전역, 1=앱별.
+    ui.set_mode_sharing_options(string_model(vec![
+        tr.get_share_global(),
+        tr.get_share_perapp(),
+    ]));
+    ui.set_mode_sharing_index(match e.mode_sharing {
+        ModeSharingMode::Global => 0,
+        ModeSharingMode::PerApp => 1,
+    });
+
+    ui.set_toggle_keys(e.toggle_keys.join(", ").into());
+    ui.set_hanja_keys(e.hanja_keys.join(", ").into());
+    // 단어 모드 앱 화이트리스트 (Smart 게이트 정확일치 대상, Windows 전용).
+    ui.set_word_mode_apps(e.korean.word_mode_apps.join(", ").into());
+    ui.set_auto_english_enabled(e.auto_english.enabled);
+    ui.set_auto_english_keys(e.auto_english.trigger_keys.join(", ").into());
+    // I7: 한/영 전환 비프 통지 (접근성).
+    ui.set_toggle_announce_beep(e.toggle_announce_beep);
+    // 조합키 자동반복 억제 (접근성, 지체장애) — Windows·Linux 양 플랫폼 노출.
+    ui.set_ignore_key_repeat(e.ignore_key_repeat);
+    // 음성 입력 카드(voice-supported) — Linux·Windows. Windows 는 음성 모듈(unim-voice MSI)이 없으면 조작을 막는다.
+    ui.set_voice_supported(cfg!(any(target_os = "linux", windows)));
+    // 앱별 강제 모드 안내 문구(Windows=실행 파일 이름)도 이 플래그로 가른다. 마법사 밖에서도
+    // 켜 둔다 — 마법사 카드들은 wiz-current-kind 로 따로 걸려 있어 일반 설정 화면엔 영향 없다.
+    ui.set_wiz_platform_windows(cfg!(windows));
+    #[cfg(windows)]
+    ui.set_voice_module_missing(!voice_models_ui::voice_package_installed());
+    ui.set_voice_toggle_keys(e.voice.toggle_keys.join(", ").into());
+    push_voice_backend_to_ui(ui, e.voice.backend);
+    // 손으로 고친 설정 파일이 엔진·모델을 어긋나게 적었으면 모델의 엔진을 보인다(서비스도 그렇게 돈다).
+    push_voice_engine_to_ui(ui, unim::voice_models::engine_for_model(e.voice.engine, &e.voice.model));
+    push_voice_model_to_ui(ui, &e.voice.model);
+    load_voice_opts(ui, &e.voice);
+    ui.set_voice_bar_visible(e.voice.bar_visible);
+    ui.set_voice_beep(e.voice.beep);
+    ui.set_voice_key_interrupt_index(voice_key_interrupt_to_index(e.voice.key_interrupt));
+    push_voice_microphone_to_ui(ui, &e.voice.microphone);
+    // 상황 알림(토스트) — engine.notify.
+    push_notify_to_ui(ui, &e.notify);
+    // 앱별 강제 모드 콤보 옵션(0=영문, 1=한글).
+    ui.set_app_rule_category_options(string_model(vec![
+        tr.get_mode_english(),
+        tr.get_mode_korean(),
+    ]));
+
+    push_atf_to_ui(ui, &e.auto_typefix);
+}
+
+/// 오타 교정 카드의 화면 값을 설정으로 옮긴다.
+fn pull_atf_from_ui(ui: &SettingsWindow, a: &mut AutoTypeFixConfig) {
+    a.enabled = ui.get_atf_enabled();
+    a.forward = ui.get_atf_forward();
+    a.reverse = ui.get_atf_reverse();
+    // Slider 는 float 값을 주므로 반올림 후 정수 범위로 clamp 한다.
+    a.kor_syllable_threshold = unim_num::f32_to_u8(ui.get_atf_kor_threshold().round())
+        .clamp(AUTO_TYPEFIX_KOR_THRESHOLD_MIN, AUTO_TYPEFIX_KOR_THRESHOLD_MAX);
+    a.eng_word_min_length = unim_num::f32_to_u8(ui.get_atf_eng_min_length().round())
+        .clamp(AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN, AUTO_TYPEFIX_ENG_MIN_LENGTH_MAX);
+    a.forward_time_window_ms = unim_num::f32_to_u32(ui.get_atf_forward_window().round())
+        .clamp(AUTO_TYPEFIX_TIME_WINDOW_MIN, AUTO_TYPEFIX_TIME_WINDOW_MAX);
+    a.reverse_time_window_ms = unim_num::f32_to_u32(ui.get_atf_reverse_window().round())
+        .clamp(AUTO_TYPEFIX_TIME_WINDOW_MIN, AUTO_TYPEFIX_TIME_WINDOW_MAX);
+    a.tentative_expiry_hours = unim_num::f32_to_u16(ui.get_atf_tentative_expiry().round())
+        .clamp(AUTO_TYPEFIX_TENTATIVE_EXPIRY_MIN, AUTO_TYPEFIX_TENTATIVE_EXPIRY_MAX);
+    a.observation_timeout_secs = unim_num::f32_to_u8(ui.get_atf_observation_timeout().round()).clamp(
+        AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MIN,
+        AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MAX,
+    );
+    a.suppress.english_word = ui.get_atf_skip_english_word();
+    a.suppress.complete_syllable = ui.get_atf_skip_complete_syllable();
+    a.suppress.rollback = ui.get_atf_rollback_detection();
+    a.user_dict.enabled = ui.get_atf_user_dict_enabled();
+    // 토글 단축키 3종 — 빈 목록 허용(옵트인, 비우면 사용 안 함).
+    a.toggle_enabled_keys = split_keys(&ui.get_atf_toggle_enabled_keys());
+    a.toggle_forward_keys = split_keys(&ui.get_atf_toggle_forward_keys());
+    a.toggle_reverse_keys = split_keys(&ui.get_atf_toggle_reverse_keys());
+}
+
+/// 컨트롤이 바뀌는 즉시 화면 값을 설정에 옮겨 저장한다.
+fn wire_auto_save(
+    ui: &SettingsWindow,
+    config: &Rc<RefCell<Config>>,
+    kor_canon: &Rc<Vec<String>>,
+    eng_canon: &Rc<Vec<String>>,
+    rule_model: &Rc<VecModel<RuleSetItem>>,
+) {
+    // ── 자동 저장 (config.json) — 컨트롤 변경 즉시 호출 ──
+    let ui_weak = ui.as_weak();
+    let config = config.clone();
+    let kor_canon = kor_canon.clone();
+    let eng_canon = eng_canon.clone();
+    let rule_model = rule_model.clone();
+    ui.on_auto_save(move || {
+        let ui = ui_weak.unwrap();
+        let tr = ui.global::<Tr>();
+        let mut cfg = config.borrow_mut();
+        let e = &mut cfg.engine;
+
+        let ki = usize::try_from(ui.get_korean_layout_index()).unwrap_or(0).min(kor_canon.len() - 1);
+        // 자판 전환은 switch_layout 경유 — 이전 자판의 active_rule_sets 를
+        // layout_rule_sets 캐시에 보존하고 새 자판의 캐시를 복원한다.
+        let new_kor = &kor_canon[ki];
+        let kor_changed = e.korean.effective_layout_name()
+            != unim::config::normalize_korean_layout_name(new_kor);
+        let new_profile = if kor_changed { load_profile(new_kor) } else { None };
+        if kor_changed {
+            let valid: Option<Vec<String>> = new_profile
+                .as_ref()
+                .map(|p| p.rule_sets.keys().cloned().collect());
+            e.korean.switch_layout(new_kor, valid.as_deref());
+        }
+        let ei = usize::try_from(ui.get_english_layout_index()).unwrap_or(0).min(eng_canon.len() - 1);
+        e.english.layout.clone_from(&eng_canon[ei]);
+
+        // 한글 확정 단위 (음절/단어/스마트) — 콤보 인덱스 = CommitUnit::all() 순서.
+        let cu_all = CommitUnit::all();
+        let cu_idx = usize::try_from(ui.get_commit_unit_index()).unwrap_or(0).min(cu_all.len() - 1);
+        e.korean.commit_unit = cu_all[cu_idx];
+
+        // 홀로 쌍자음 풀어쓰기 — 콤보 인덱스 = UnpackLoneDouble::all() 순서.
+        let ul_all = UnpackLoneDouble::all();
+        let ul_idx = usize::try_from(ui.get_unpack_lone_index()).unwrap_or(0).min(ul_all.len() - 1);
+        e.korean.unpack_lone_double = ul_all[ul_idx];
+
+        // 한자 출력 형식 (漢字/한글(한자)/한자(한글)) — 콤보 인덱스 = HanjaOutputFormat::all() 순서.
+        let hof_all = HanjaOutputFormat::all();
+        let hof_idx = usize::try_from(ui.get_hanja_output_format_index()).unwrap_or(0).min(hof_all.len() - 1);
+        e.korean.hanja_output_format = hof_all[hof_idx];
+
+        e.default_category = if ui.get_category_index() == 1 {
+            InputCategory::Korean
+        } else {
+            InputCategory::English
+        };
+        e.mode_sharing = if ui.get_mode_sharing_index() == 1 {
+            ModeSharingMode::PerApp
+        } else {
+            ModeSharingMode::Global
+        };
+
+        e.toggle_keys = split_keys(&ui.get_toggle_keys());
+        e.hanja_keys = split_keys(&ui.get_hanja_keys());
+        // 단어 모드 앱 목록 (빈 목록도 유효 = Smart 게이트가 어떤 앱도 단어 모드 안 켬).
+        e.korean.word_mode_apps = split_keys(&ui.get_word_mode_apps());
+        e.auto_english.enabled = ui.get_auto_english_enabled();
+        e.auto_english.trigger_keys = split_keys(&ui.get_auto_english_keys());
+        // I7: 한/영 전환 비프 통지 (접근성).
+        e.toggle_announce_beep = ui.get_toggle_announce_beep();
+        // 조합키 자동반복 억제 (접근성, 지체장애).
+        e.ignore_key_repeat = ui.get_ignore_key_repeat();
+        // 음성 입력 토글 단축키 — 빈 목록 허용(비우면 사용 안 함).
+        e.voice.toggle_keys = split_keys(&ui.get_voice_toggle_keys());
+        e.voice.backend = voice_backend_from_index(ui.get_voice_backend_index());
+        e.voice.engine = voice_engine_from_index(ui.get_voice_engine_index());
+        e.voice.model = voice_model_from_ui(&ui);
+        save_voice_opts(&ui, &mut e.voice);
+        e.voice.bar_visible = ui.get_voice_bar_visible();
+        e.voice.beep = ui.get_voice_beep();
+        e.voice.key_interrupt = voice_key_interrupt_from_index(ui.get_voice_key_interrupt_index());
+        e.voice.microphone =
+            voice_microphone_from_index(ui.get_voice_microphone_index(), &e.voice.microphone);
+        // 상황 알림(토스트).
+        pull_notify_from_ui(&ui, &mut e.notify);
+
+        pull_atf_from_ui(&ui, &mut e.auto_typefix);
+
+        // 자판이 바뀌었으면 규칙 세트 그룹 + 접근성 배지 + 모아치기 카드를
+        // 새 프로필 기준으로 재구성 (moachigi-supported 는 자판마다 다름).
+        if kor_changed {
+            if let Some(profile) = new_profile.as_ref() {
+                rule_model.set_vec(rule_set_items_for(&cfg, profile));
+            }
+            ui.set_korean_noshift_selected(is_noshift_layout(&cfg));
+            push_moachigi_to_ui(&ui, &cfg, new_profile.as_ref());
         }
 
-        // 한자 출력 형식 (漢字/한글(한자)/한자(한글)) — HanjaOutputFormat::all() 순서 = 콤보 인덱스.
-        ui.set_hanja_output_format_options(string_model(
-            HanjaOutputFormat::all()
-                .iter()
-                .map(|f| SharedString::from(f.display_name()))
-                .collect(),
-        ));
-        ui.set_hanja_output_format_index(
-            HanjaOutputFormat::all()
-                .iter()
-                .position(|f| *f == e.korean.hanja_output_format)
-                .unwrap_or(0) as i32,
-        );
+        // 무효 표기 검증 — 엔진 파서(단일 진실 공급원)가 버리는 표기는 데몬에서
+        // 조용히 사라진다(키가 죽음). CLI·D-Bus 와 같은 "저장은 하되 경고" 정책으로
+        // 저장은 그대로 하고 상태줄로 알린다. `a` 대여가 끝난 뒤라 `&cfg` 재대여 성립.
+        persist_and_report(&ui, &cfg, "auto_save", tr.get_applied());
+    });
+}
 
-        // 시작 입력 모드: 0=영문, 1=한글 (DLL 다이얼로그와 동일 순서).
-        ui.set_category_options(string_model(vec![
-            tr.get_cat_english(),
-            tr.get_cat_korean(),
-        ]));
-        ui.set_category_index(match e.default_category {
-            InputCategory::English => 0,
-            InputCategory::Korean => 1,
-        });
-
-        // 모드 공유: 0=전역, 1=앱별.
-        ui.set_mode_sharing_options(string_model(vec![
-            tr.get_share_global(),
-            tr.get_share_perapp(),
-        ]));
-        ui.set_mode_sharing_index(match e.mode_sharing {
-            ModeSharingMode::Global => 0,
-            ModeSharingMode::PerApp => 1,
-        });
-
-        ui.set_toggle_keys(e.toggle_keys.join(", ").into());
-        ui.set_hanja_keys(e.hanja_keys.join(", ").into());
-        // 단어 모드 앱 화이트리스트 (Smart 게이트 정확일치 대상, Windows 전용).
-        ui.set_word_mode_apps(e.korean.word_mode_apps.join(", ").into());
-        ui.set_auto_english_enabled(e.auto_english.enabled);
-        ui.set_auto_english_keys(e.auto_english.trigger_keys.join(", ").into());
-        // I7: 한/영 전환 비프 통지 (접근성).
-        ui.set_toggle_announce_beep(e.toggle_announce_beep);
-        // 조합키 자동반복 억제 (접근성, 지체장애) — Windows·Linux 양 플랫폼 노출.
-        ui.set_ignore_key_repeat(e.ignore_key_repeat);
-        // 음성 입력 카드(voice-supported) — Linux·Windows. Windows 는 음성 모듈(unim-voice MSI)이 없으면 조작을 막는다.
-        ui.set_voice_supported(cfg!(any(target_os = "linux", windows)));
-        // 앱별 강제 모드 안내 문구(Windows=실행 파일 이름)도 이 플래그로 가른다. 마법사 밖에서도
-        // 켜 둔다 — 마법사 카드들은 wiz-current-kind 로 따로 걸려 있어 일반 설정 화면엔 영향 없다.
-        ui.set_wiz_platform_windows(cfg!(windows));
-        #[cfg(windows)]
-        ui.set_voice_module_missing(!voice_models_ui::voice_package_installed());
-        ui.set_voice_toggle_keys(e.voice.toggle_keys.join(", ").into());
-        push_voice_backend_to_ui(&ui, e.voice.backend);
-        // 손으로 고친 설정 파일이 엔진·모델을 어긋나게 적었으면 모델의 엔진을 보인다(서비스도 그렇게 돈다).
-        push_voice_engine_to_ui(&ui, unim::voice_models::engine_for_model(e.voice.engine, &e.voice.model));
-        push_voice_model_to_ui(&ui, &e.voice.model);
-        load_voice_opts(&ui, &e.voice);
-        ui.set_voice_bar_visible(e.voice.bar_visible);
-        ui.set_voice_beep(e.voice.beep);
-        ui.set_voice_key_interrupt_index(voice_key_interrupt_to_index(e.voice.key_interrupt));
-        push_voice_microphone_to_ui(&ui, &e.voice.microphone);
-        // 상황 알림(토스트) — engine.notify.
-        push_notify_to_ui(&ui, &e.notify);
-        // 앱별 강제 모드 콤보 옵션(0=영문, 1=한글).
-        ui.set_app_rule_category_options(string_model(vec![
-            tr.get_mode_english(),
-            tr.get_mode_korean(),
-        ]));
-
-        push_atf_to_ui(&ui, &e.auto_typefix);
-
-        // 접근성 추천 배지 + 모아치기 카드 초기 상태.
-        ui.set_korean_noshift_selected(is_noshift_layout(&cfg));
-        push_moachigi_to_ui(
-            &ui,
-            &cfg,
-            load_profile(&cfg.engine.korean.effective_layout_name()).as_ref(),
-        );
-        push_preset_state(&ui, &cfg);
-    }
-    ui.set_toast_duration_ms(UNDO_WINDOW_MS);
-    refresh_blacklist(&ui, &blacklist.borrow());
-    refresh_userdict(&ui, &userdict.borrow());
-
-    // ── 한자 사용자 사전: 상태·모델 준비 + 최초 읽기 ──
-    let hanja_model: Rc<VecModel<StandardListViewItem>> = Rc::new(VecModel::default());
-    ui.set_hanja_model(ModelRc::from(hanja_model.clone()));
-    let hanja: HanjaState = Rc::new(RefCell::new(HanjaPage {
-        dict: HanjaUserDict::default(),
-        editing: None,
-        sig: None,
-        model: hanja_model,
-    }));
-    hanja_refresh(&ui, &hanja);
-
-    // ── 상용구: 설정·목록·가져오기·내보내기 배선(+ 2초 mtime 폴링 타이머) ──
-    let (snippet_state, snippet_timer) = snippet_ui::wire(&ui, &config, &delete_snapshot);
-
-    // ── 자동 저장 (config.json) — 컨트롤 변경 즉시 호출 ──
-    {
-        let ui_weak = ui.as_weak();
-        let config = config.clone();
-        let kor_canon = kor_canon.clone();
-        let eng_canon = eng_canon.clone();
-        let rule_model = rule_model.clone();
-        ui.on_auto_save(move || {
-            let ui = ui_weak.unwrap();
-            let tr = ui.global::<Tr>();
-            let mut cfg = config.borrow_mut();
-            let e = &mut cfg.engine;
-
-            let ki = (ui.get_korean_layout_index().max(0) as usize).min(kor_canon.len() - 1);
-            // 자판 전환은 switch_layout 경유 — 이전 자판의 active_rule_sets 를
-            // layout_rule_sets 캐시에 보존하고 새 자판의 캐시를 복원한다.
-            let new_kor = &kor_canon[ki];
-            let kor_changed = e.korean.effective_layout_name()
-                != unim::config::normalize_korean_layout_name(new_kor);
-            let new_profile = if kor_changed { load_profile(new_kor) } else { None };
-            if kor_changed {
-                let valid: Option<Vec<String>> = new_profile
-                    .as_ref()
-                    .map(|p| p.rule_sets.keys().cloned().collect());
-                e.korean.switch_layout(new_kor, valid.as_deref());
-            }
-            let ei = (ui.get_english_layout_index().max(0) as usize).min(eng_canon.len() - 1);
-            e.english.layout = eng_canon[ei].clone();
-
-            // 한글 확정 단위 (음절/단어/스마트) — 콤보 인덱스 = CommitUnit::all() 순서.
-            let cu_all = CommitUnit::all();
-            let cu_idx = (ui.get_commit_unit_index().max(0) as usize).min(cu_all.len() - 1);
-            e.korean.commit_unit = cu_all[cu_idx];
-
-            // 홀로 쌍자음 풀어쓰기 — 콤보 인덱스 = UnpackLoneDouble::all() 순서.
-            let ul_all = UnpackLoneDouble::all();
-            let ul_idx = (ui.get_unpack_lone_index().max(0) as usize).min(ul_all.len() - 1);
-            e.korean.unpack_lone_double = ul_all[ul_idx];
-
-            // 한자 출력 형식 (漢字/한글(한자)/한자(한글)) — 콤보 인덱스 = HanjaOutputFormat::all() 순서.
-            let hof_all = HanjaOutputFormat::all();
-            let hof_idx = (ui.get_hanja_output_format_index().max(0) as usize).min(hof_all.len() - 1);
-            e.korean.hanja_output_format = hof_all[hof_idx];
-
-            e.default_category = if ui.get_category_index() == 1 {
-                InputCategory::Korean
-            } else {
-                InputCategory::English
-            };
-            e.mode_sharing = if ui.get_mode_sharing_index() == 1 {
-                ModeSharingMode::PerApp
-            } else {
-                ModeSharingMode::Global
-            };
-
-            e.toggle_keys = split_keys(&ui.get_toggle_keys());
-            e.hanja_keys = split_keys(&ui.get_hanja_keys());
-            // 단어 모드 앱 목록 (빈 목록도 유효 = Smart 게이트가 어떤 앱도 단어 모드 안 켬).
-            e.korean.word_mode_apps = split_keys(&ui.get_word_mode_apps());
-            e.auto_english.enabled = ui.get_auto_english_enabled();
-            e.auto_english.trigger_keys = split_keys(&ui.get_auto_english_keys());
-            // I7: 한/영 전환 비프 통지 (접근성).
-            e.toggle_announce_beep = ui.get_toggle_announce_beep();
-            // 조합키 자동반복 억제 (접근성, 지체장애).
-            e.ignore_key_repeat = ui.get_ignore_key_repeat();
-            // 음성 입력 토글 단축키 — 빈 목록 허용(비우면 사용 안 함).
-            e.voice.toggle_keys = split_keys(&ui.get_voice_toggle_keys());
-            e.voice.backend = voice_backend_from_index(ui.get_voice_backend_index());
-            e.voice.engine = voice_engine_from_index(ui.get_voice_engine_index());
-            e.voice.model = voice_model_from_ui(&ui);
-            save_voice_opts(&ui, &mut e.voice);
-            e.voice.bar_visible = ui.get_voice_bar_visible();
-            e.voice.beep = ui.get_voice_beep();
-            e.voice.key_interrupt = voice_key_interrupt_from_index(ui.get_voice_key_interrupt_index());
-            e.voice.microphone =
-                voice_microphone_from_index(ui.get_voice_microphone_index(), &e.voice.microphone);
-            // 상황 알림(토스트).
-            pull_notify_from_ui(&ui, &mut e.notify);
-
-            let a = &mut e.auto_typefix;
-            a.enabled = ui.get_atf_enabled();
-            a.forward = ui.get_atf_forward();
-            a.reverse = ui.get_atf_reverse();
-            // Slider 는 float 값을 주므로 반올림 후 정수 범위로 clamp 한다.
-            a.kor_syllable_threshold = (ui.get_atf_kor_threshold().round() as u8)
-                .clamp(AUTO_TYPEFIX_KOR_THRESHOLD_MIN, AUTO_TYPEFIX_KOR_THRESHOLD_MAX);
-            a.eng_word_min_length = (ui.get_atf_eng_min_length().round() as u8)
-                .clamp(AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN, AUTO_TYPEFIX_ENG_MIN_LENGTH_MAX);
-            a.forward_time_window_ms = (ui.get_atf_forward_window().round() as u32)
-                .clamp(AUTO_TYPEFIX_TIME_WINDOW_MIN, AUTO_TYPEFIX_TIME_WINDOW_MAX);
-            a.reverse_time_window_ms = (ui.get_atf_reverse_window().round() as u32)
-                .clamp(AUTO_TYPEFIX_TIME_WINDOW_MIN, AUTO_TYPEFIX_TIME_WINDOW_MAX);
-            a.tentative_expiry_hours = (ui.get_atf_tentative_expiry().round() as u16)
-                .clamp(AUTO_TYPEFIX_TENTATIVE_EXPIRY_MIN, AUTO_TYPEFIX_TENTATIVE_EXPIRY_MAX);
-            a.observation_timeout_secs = (ui.get_atf_observation_timeout().round() as u8).clamp(
-                AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MIN,
-                AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MAX,
-            );
-            a.skip_on_english_word = ui.get_atf_skip_english_word();
-            a.skip_on_complete_syllable = ui.get_atf_skip_complete_syllable();
-            a.rollback_detection = ui.get_atf_rollback_detection();
-            a.user_dict_enabled = ui.get_atf_user_dict_enabled();
-            // 토글 단축키 3종 — 빈 목록 허용(옵트인, 비우면 사용 안 함).
-            a.toggle_enabled_keys = split_keys(&ui.get_atf_toggle_enabled_keys());
-            a.toggle_forward_keys = split_keys(&ui.get_atf_toggle_forward_keys());
-            a.toggle_reverse_keys = split_keys(&ui.get_atf_toggle_reverse_keys());
-
-            // 자판이 바뀌었으면 규칙 세트 그룹 + 접근성 배지 + 모아치기 카드를
-            // 새 프로필 기준으로 재구성 (moachigi-supported 는 자판마다 다름).
-            if kor_changed {
-                if let Some(profile) = new_profile.as_ref() {
-                    rule_model.set_vec(rule_set_items_for(&cfg, profile));
-                }
-                ui.set_korean_noshift_selected(is_noshift_layout(&cfg));
-                push_moachigi_to_ui(&ui, &cfg, new_profile.as_ref());
-            }
-
-            // 무효 표기 검증 — 엔진 파서(단일 진실 공급원)가 버리는 표기는 데몬에서
-            // 조용히 사라진다(키가 죽음). CLI·D-Bus 와 같은 "저장은 하되 경고" 정책으로
-            // 저장은 그대로 하고 상태줄로 알린다. `a` 대여가 끝난 뒤라 `&cfg` 재대여 성립.
-            persist_and_report(&ui, &cfg, "auto_save", tr.get_applied());
-        });
-    }
-
+/// 자판 옵션(규칙 세트) 스위치를 잇는다.
+fn wire_rule_sets(
+    ui: &SettingsWindow,
+    config: &Rc<RefCell<Config>>,
+    rule_model: &Rc<VecModel<RuleSetItem>>,
+) {
     // ── 규칙 세트(자판 옵션) 토글 ──
-    {
-        let ui_weak = ui.as_weak();
-        let config = config.clone();
-        let rule_model = rule_model.clone();
-        ui.on_rule_set_toggled(move |idx, on| {
-            use slint::Model;
-            let ui = ui_weak.unwrap();
-            let tr = ui.global::<Tr>();
-            let Some(mut item) = rule_model.row_data(idx as usize) else {
-                return;
-            };
-            let mut cfg = config.borrow_mut();
-            {
-                // 첫 토글 시 None → Some(현재 표시 중 활성 집합)으로 고정 —
-                // 이후 모든 토글이 명시 override 로 저장된다 (GTK 와 동일 의미).
-                let seed: Vec<String> = rule_model
-                    .iter()
-                    .filter(|it| it.active)
-                    .map(|it| it.name.to_string())
-                    .collect();
-                let list = cfg.engine.korean.active_rule_sets.get_or_insert(seed);
-                let name = item.name.to_string();
-                if on {
-                    if !list.contains(&name) {
-                        list.push(name);
-                    }
-                } else {
-                    list.retain(|x| x != &name);
+    let ui_weak = ui.as_weak();
+    let config = config.clone();
+    let rule_model = rule_model.clone();
+    ui.on_rule_set_toggled(move |idx, on| {
+        use slint::Model;
+        let ui = ui_weak.unwrap();
+        let tr = ui.global::<Tr>();
+        let Some(mut item) = rule_model.row_data(usize::try_from(idx).unwrap_or(usize::MAX)) else {
+            return;
+        };
+        let mut cfg = config.borrow_mut();
+        {
+            // 첫 토글 시 None → Some(현재 표시 중 활성 집합)으로 고정 —
+            // 이후 모든 토글이 명시 override 로 저장된다 (GTK 와 동일 의미).
+            let seed: Vec<String> = rule_model
+                .iter()
+                .filter(|it| it.active)
+                .map(|it| it.name.to_string())
+                .collect();
+            let list = cfg.engine.korean.active_rule_sets.get_or_insert(seed);
+            let name = item.name.to_string();
+            if on {
+                if !list.contains(&name) {
+                    list.push(name);
                 }
+            } else {
+                list.retain(|x| x != &name);
             }
-            // 현재 자판의 캐시도 동기화 — 자판 전환 시 본 상태가 보존된다.
-            cfg.engine.korean.cache_active_rule_sets();
-            persist_and_report(&ui, &cfg, "rule_set_toggled", tr.get_applied());
-            // 끌어오기 대상은 활성 규칙 세트에 달려 있다.
-            ui.set_vowel_pull_supported(unim::input_engine::vowel_pull_active_for(&cfg));
-            ui.set_unpack_lone_supported(unim::input_engine::unpack_lone_double_available_for(&cfg));
-            item.active = on;
-            rule_model.set_row_data(idx as usize, item);
-        });
-    }
+        }
+        // 현재 자판의 캐시도 동기화 — 자판 전환 시 본 상태가 보존된다.
+        cfg.engine.korean.cache_active_rule_sets();
+        persist_and_report(&ui, &cfg, "rule_set_toggled", tr.get_applied());
+        // 끌어오기 대상은 활성 규칙 세트에 달려 있다.
+        ui.set_vowel_pull_supported(unim::input_engine::vowel_pull_active_for(&cfg));
+        ui.set_unpack_lone_supported(unim::input_engine::unpack_lone_double_available_for(&cfg));
+        item.active = on;
+        rule_model.set_row_data(usize::try_from(idx).unwrap_or(usize::MAX), item);
+    });
+}
 
+/// 앱별 강제 모드 규칙의 추가·삭제·편집을 잇는다.
+fn wire_app_rules(
+    ui: &SettingsWindow,
+    config: &Rc<RefCell<Config>>,
+    app_rule_model: &Rc<VecModel<AppRuleItem>>,
+) {
     // ── 앱별 강제 모드 규칙: 추가 ──
     {
         let ui_weak = ui.as_weak();
@@ -2183,7 +2040,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if idx < 0 {
                 return;
             }
-            let i = idx as usize;
+            let i = usize::try_from(idx).unwrap_or(usize::MAX);
             let mut cfg = config.borrow_mut();
             if i >= cfg.engine.app_rules.len() {
                 return;
@@ -2207,7 +2064,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if idx < 0 {
                 return;
             }
-            let i = idx as usize;
+            let i = usize::try_from(idx).unwrap_or(usize::MAX);
             let mut cfg = config.borrow_mut();
             if i >= cfg.engine.app_rules.len() {
                 return;
@@ -2228,7 +2085,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if idx < 0 {
                 return;
             }
-            let i = idx as usize;
+            let i = usize::try_from(idx).unwrap_or(usize::MAX);
             let mut cfg = config.borrow_mut();
             if i >= cfg.engine.app_rules.len() {
                 return;
@@ -2243,7 +2100,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             persist_and_report(&ui, &cfg, "app_rule_category", tr.get_applied());
         });
     }
+}
 
+/// 오타 교정 강도 프리셋과 기본값 복원을 잇는다.
+fn wire_atf(
+    ui: &SettingsWindow,
+    config: &Rc<RefCell<Config>>,
+    delete_snapshot: &Rc<RefCell<Option<DeleteSnapshot>>>,
+) {
     // ── 오타 교정 강도 프리셋 (보수적/표준/적극적) 일괄 적용 ──
     {
         let ui_weak = ui.as_weak();
@@ -2283,7 +2147,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     }
+}
 
+/// 모아치기·양방향 결합·끌어오기 스위치를 잇는다.
+fn wire_korean_options(ui: &SettingsWindow, config: &Rc<RefCell<Config>>) {
     // ── 모아치기 사용 스위치 → chord_window_ms Some(60)/None 전환 ──
     {
         let ui_weak = ui.as_weak();
@@ -2294,7 +2161,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut cfg = config.borrow_mut();
             if on {
                 // 슬라이더 표시값(또는 권장 60ms)을 반올림·유효 범위로 clamp 해 활성화.
-                let w = (ui.get_moachigi_window().round() as u16).clamp(10, 200);
+                let w = unim_num::f32_to_u16(ui.get_moachigi_window().round()).clamp(10, 200);
                 cfg.engine.korean.chord_window_ms = Some(w);
             } else {
                 cfg.engine.korean.chord_window_ms = None;
@@ -2316,14 +2183,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut cfg = config.borrow_mut();
             // 슬라이더는 활성 상태에서만 노출 — 켜져 있을 때만 값을 반영한다.
             if moachigi_is_enabled(cfg.engine.korean.chord_window_ms) {
-                let w = (v.max(0.0).round() as u16).clamp(10, 200);
+                let w = unim_num::f32_to_u16(v.max(0.0).round()).clamp(10, 200);
                 cfg.engine.korean.chord_window_ms = Some(w);
-                ui.set_moachigi_window(w as f32);
+                ui.set_moachigi_window(f32::from(w));
                 persist_and_report(
                     &ui,
                     &cfg,
                     "moachigi_window",
-                    tr.invoke_moachigi_window_set(w as i32),
+                    tr.invoke_moachigi_window_set(i32::from(w)),
                 );
             }
         });
@@ -2360,90 +2227,90 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
         });
     }
+}
 
+/// 접근성 프리셋 단추를 잇는다.
+fn wire_accessibility_preset(
+    ui: &SettingsWindow,
+    config: &Rc<RefCell<Config>>,
+    kor_canon: &Rc<Vec<String>>,
+    rule_model: &Rc<VecModel<RuleSetItem>>,
+) {
     // ── 접근성 프리셋(0='한 손 사용', 1='넉넉한 타이밍') 일괄 적용 ──
-    {
-        let ui_weak = ui.as_weak();
-        let config = config.clone();
-        let kor_canon = kor_canon.clone();
-        let rule_model = rule_model.clone();
-        ui.on_apply_accessibility_preset(move |preset| {
-            let ui = ui_weak.unwrap();
-            let tr = ui.global::<Tr>();
-            let mut cfg = config.borrow_mut();
-            let status: SharedString = if preset == 0 {
-                // 한 손 사용: 순아래 자판 + 비수정자 토글 + 모아치기 OFF + 자동반복 억제.
-                let new_kor = KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT;
-                let changed = cfg.engine.korean.effective_layout_name() != new_kor;
-                let new_profile = load_profile(new_kor);
-                if changed {
-                    let valid: Option<Vec<String>> = new_profile
-                        .as_ref()
-                        .map(|p| p.rule_sets.keys().cloned().collect());
-                    cfg.engine.korean.switch_layout(new_kor, valid.as_deref());
-                }
-                // 비수정자 토글(한글키·오른쪽 Alt) — 한 손으로 누를 수 있는 기본값.
-                cfg.engine.toggle_keys = vec!["Korean".to_string(), "RightAlt".to_string()];
-                cfg.engine.korean.chord_window_ms = None; // 모아치기 OFF
-                // M-12(A11Y-02/UX-SHARED-01): 자동반복 억제는 Windows·Linux 양 플랫폼
-                // UI-소유 기능이다 — Linux 는 데몬 게이트(`unim-dbus/src/engine_worker.rs`
-                // 의 `should_suppress_repeat`)가 이미 집행하므로 여기서 cfg 로 걸러선 안 된다.
-                cfg.engine.ignore_key_repeat = true;
+    let ui_weak = ui.as_weak();
+    let config = config.clone();
+    let kor_canon = kor_canon.clone();
+    let rule_model = rule_model.clone();
+    ui.on_apply_accessibility_preset(move |preset| {
+        let ui = ui_weak.unwrap();
+        let tr = ui.global::<Tr>();
+        let mut cfg = config.borrow_mut();
+        let status: SharedString = if preset == 0 {
+            // 한 손 사용: 순아래 자판 + 비수정자 토글 + 모아치기 OFF + 자동반복 억제.
+            let new_kor = KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT;
+            let changed = cfg.engine.korean.effective_layout_name() != new_kor;
+            let new_profile = load_profile(new_kor);
+            if changed {
+                let valid: Option<Vec<String>> = new_profile
+                    .as_ref()
+                    .map(|p| p.rule_sets.keys().cloned().collect());
+                cfg.engine.korean.switch_layout(new_kor, valid.as_deref());
+            }
+            // 비수정자 토글(한글키·오른쪽 Alt) — 한 손으로 누를 수 있는 기본값.
+            cfg.engine.toggle_keys = vec!["Korean".to_string(), "RightAlt".to_string()];
+            cfg.engine.korean.chord_window_ms = None; // 모아치기 OFF
+            // M-12(A11Y-02/UX-SHARED-01): 자동반복 억제는 Windows·Linux 양 플랫폼
+            // UI-소유 기능이다 — Linux 는 데몬 게이트(`unim-dbus/src/engine_worker.rs`
+            // 의 `should_suppress_repeat`)가 이미 집행하므로 여기서 cfg 로 걸러선 안 된다.
+            cfg.engine.ignore_key_repeat = true;
 
-                // UI 재동기화.
-                if let Some(pos) = kor_canon
-                    .iter()
-                    .position(|c| normalize_korean_layout_name(c) == new_kor)
-                {
-                    ui.set_korean_layout_index(pos as i32);
-                }
-                if let Some(profile) = new_profile.as_ref() {
-                    rule_model.set_vec(rule_set_items_for(&cfg, profile));
-                }
-                ui.set_toggle_keys(cfg.engine.toggle_keys.join(", ").into());
-                ui.set_ignore_key_repeat(true);
-                ui.set_korean_noshift_selected(is_noshift_layout(&cfg));
-                push_moachigi_to_ui(&ui, &cfg, new_profile.as_ref());
-                tr.get_preset_onehand()
-            } else {
-                // 넉넉한 타이밍: 자동반복 억제(양 플랫폼) + 오타 교정 판정 시간 확대 +
-                // (지원 자판) 모아치기 조합창을 넉넉하게.
-                cfg.engine.ignore_key_repeat = true;
-                let a = &mut cfg.engine.auto_typefix;
-                a.forward_time_window_ms = AUTO_TYPEFIX_TIME_WINDOW_MAX;
-                a.reverse_time_window_ms = AUTO_TYPEFIX_TIME_WINDOW_MAX;
-                a.observation_timeout_secs = AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MAX;
+            // UI 재동기화.
+            if let Some(pos) = kor_canon
+                .iter()
+                .position(|c| normalize_korean_layout_name(c) == new_kor)
+            {
+                ui.set_korean_layout_index(i32::try_from(pos).unwrap_or(i32::MAX));
+            }
+            if let Some(profile) = new_profile.as_ref() {
+                rule_model.set_vec(rule_set_items_for(&cfg, profile));
+            }
+            ui.set_toggle_keys(cfg.engine.toggle_keys.join(", ").into());
+            ui.set_ignore_key_repeat(true);
+            ui.set_korean_noshift_selected(is_noshift_layout(&cfg));
+            push_moachigi_to_ui(&ui, &cfg, new_profile.as_ref());
+            tr.get_preset_onehand()
+        } else {
+            // 넉넉한 타이밍: 자동반복 억제(양 플랫폼) + 오타 교정 판정 시간 확대 +
+            // (지원 자판) 모아치기 조합창을 넉넉하게.
+            cfg.engine.ignore_key_repeat = true;
+            let a = &mut cfg.engine.auto_typefix;
+            a.forward_time_window_ms = AUTO_TYPEFIX_TIME_WINDOW_MAX;
+            a.reverse_time_window_ms = AUTO_TYPEFIX_TIME_WINDOW_MAX;
+            a.observation_timeout_secs = AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MAX;
 
-                let prof = load_profile(&cfg.engine.korean.effective_layout_name());
-                if prof.as_ref().map(|p| p.moachigi.is_some()).unwrap_or(false) {
-                    // 지원 자판이면 조합창을 넉넉히(150ms) — 천천히 눌러도 모아짐.
-                    cfg.engine.korean.chord_window_ms = Some(RELAXED_CHORD_WINDOW_MS);
-                }
+            let prof = load_profile(&cfg.engine.korean.effective_layout_name());
+            if prof.as_ref().is_some_and(|p| p.moachigi.is_some()) {
+                // 지원 자판이면 조합창을 넉넉히(150ms) — 천천히 눌러도 모아짐.
+                cfg.engine.korean.chord_window_ms = Some(RELAXED_CHORD_WINDOW_MS);
+            }
 
-                ui.set_ignore_key_repeat(true);
-                push_atf_to_ui(&ui, &cfg.engine.auto_typefix);
-                push_moachigi_to_ui(&ui, &cfg, prof.as_ref());
-                tr.get_preset_relaxed()
-            };
-            // 프리셋도 config 를 통째로 저장하므로 같은 검증을 태운다 — 죽은 키가
-            // 남아 있다는 정보가 프리셋 적용 안내보다 우선한다(상태줄은 "이 저장의 결과").
-            persist_and_report(&ui, &cfg, "accessibility_preset", status);
-        });
-    }
+            ui.set_ignore_key_repeat(true);
+            push_atf_to_ui(&ui, &cfg.engine.auto_typefix);
+            push_moachigi_to_ui(&ui, &cfg, prof.as_ref());
+            tr.get_preset_relaxed()
+        };
+        // 프리셋도 config 를 통째로 저장하므로 같은 검증을 태운다 — 죽은 키가
+        // 남아 있다는 정보가 프리셋 적용 안내보다 우선한다(상태줄은 "이 저장의 결과").
+        persist_and_report(&ui, &cfg, "accessibility_preset", status);
+    });
+}
 
-    // ── 닫기 ──
-    {
-        let ui_weak = ui.as_weak();
-        ui.on_close_clicked(move || {
-            let _ = ui_weak.unwrap().window().hide();
-        });
-    }
-
-    // ── 도움말 — 동봉된 오프라인 매뉴얼을 기본 브라우저로 연다 ──
-    // 경로 해석(플랫폼별 설치 위치)·언어 선택(UI 언어 추종)·실패 안내는 백엔드 몫이라
-    // 여기는 위임만 한다. UI 는 플랫폼을 모른다.
-    ui.on_open_help(platform::open_help);
-
+/// 억제 단어 목록의 삭제·확정·모두 삭제를 잇는다.
+fn wire_blacklist(
+    ui: &SettingsWindow,
+    blacklist: &Rc<RefCell<Blacklist>>,
+    delete_snapshot: &Rc<RefCell<Option<DeleteSnapshot>>>,
+) {
     // ── 억제 단어 삭제 (개별) — 삭제 직전 스냅샷 후 되돌리기 토스트 노출 ──
     {
         let ui_weak = ui.as_weak();
@@ -2454,7 +2321,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let tr = ui.global::<Tr>();
             let mut bl = blacklist.borrow_mut();
             // 순번이 아니라 행에 보인 항목 자체를 파일에서 다시 찾아 지운다(CLI·데몬이 바꿨을 수 있음).
-            let Some(shown) = (idx >= 0).then(|| bl.entries.get(idx as usize).cloned()).flatten()
+            let Some(shown) = (idx >= 0).then(|| bl.entries.get(usize::try_from(idx).unwrap_or(usize::MAX)).cloned()).flatten()
             else {
                 return;
             };
@@ -2485,7 +2352,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let ui = ui_weak.unwrap();
             let tr = ui.global::<Tr>();
             let mut bl = blacklist.borrow_mut();
-            let Some(shown) = (idx >= 0).then(|| bl.entries.get(idx as usize).cloned()).flatten()
+            let Some(shown) = (idx >= 0).then(|| bl.entries.get(usize::try_from(idx).unwrap_or(usize::MAX)).cloned()).flatten()
             else {
                 return;
             };
@@ -2549,7 +2416,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     }
+}
 
+/// 사용자 사전의 추가·삭제를 잇는다.
+fn wire_userdict(
+    ui: &SettingsWindow,
+    userdict: &Rc<RefCell<UserDictionary>>,
+    delete_snapshot: &Rc<RefCell<Option<DeleteSnapshot>>>,
+) {
     // ── 사용자 사전 추가 ──
     {
         let ui_weak = ui.as_weak();
@@ -2597,7 +2471,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let tr = ui.global::<Tr>();
             let mut ud = userdict.borrow_mut();
             let Some(shown) =
-                (idx >= 0).then(|| ud.reverse_words.get(idx as usize).cloned()).flatten()
+                (idx >= 0).then(|| ud.reverse_words.get(usize::try_from(idx).unwrap_or(usize::MAX)).cloned()).flatten()
             else {
                 return;
             };
@@ -2618,7 +2492,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     }
+}
 
+/// 한자 사용자 사전의 폼 검증·행 선택·추가를 잇는다.
+fn wire_hanja_form(ui: &SettingsWindow, hanja: &HanjaState) {
     // ── 한자 사용자 사전: 폼 입력 → 실시간 검증 ──
     {
         let ui_weak = ui.as_weak();
@@ -2641,13 +2518,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             // 선택 시점에 디스크를 다시 읽어, 그 시점의 행 내용으로 폼을 채운다.
             hanja_refresh(&ui, &hanja);
-            let entry = hanja.borrow().dict.entries.get(idx as usize).cloned();
+            let entry = hanja.borrow().dict.entries.get(usize::try_from(idx).unwrap_or(usize::MAX)).cloned();
             match entry {
                 Some(e) => {
                     ui.set_hanja_hangul(e.hangul.as_str().into());
                     ui.set_hanja_hanja(e.hanja.as_str().into());
                     ui.set_hanja_meaning(e.meaning.clone().unwrap_or_default().as_str().into());
-                    hanja.borrow_mut().editing = Some((idx as usize, e));
+                    hanja.borrow_mut().editing = Some((usize::try_from(idx).unwrap_or(usize::MAX), e));
                     ui.set_hanja_editing(true);
                     hanja_validate(&ui, &hanja);
                 }
@@ -2670,7 +2547,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ui.get_hanja_hangul().to_string(),
                 ui.get_hanja_hanja().to_string(),
             );
-            match d.add(&h, &j, hanja_meaning_arg(&ui)) {
+            match d.add(&h, &j, hanja_meaning_arg(&ui).as_deref()) {
                 Ok(_) => match d.save_default() {
                     Ok(()) => {
                         hanja_refresh(&ui, &hanja);
@@ -2687,7 +2564,40 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     }
+}
 
+/// 읽을 수 없는 한자 사용자 사전 파일을 보관하고 새로 시작하는 단추를 잇는다.
+fn wire_hanja_quarantine(ui: &SettingsWindow, hanja: &HanjaState) {
+    // ── 한자 사용자 사전: 읽을 수 없는 파일 보관(이름만 바꿈) 후 새로 시작 ──
+    let ui_weak = ui.as_weak();
+    let hanja = hanja.clone();
+    ui.on_hanja_quarantine(move || {
+        let ui = ui_weak.unwrap();
+        let tr = ui.global::<Tr>();
+        let Some(path) = HanjaUserDict::default_path() else {
+            return;
+        };
+        // 보관 직전에 다시 확인: 그 사이 고쳐져 읽을 수 있게 됐다면 건드리지 않는다.
+        if HanjaUserDict::load(&path).is_ok() {
+            hanja_refresh(&ui, &hanja);
+            return;
+        }
+        match HanjaUserDict::quarantine(&path) {
+            Ok(_) => {
+                hanja_refresh(&ui, &hanja);
+                ui.set_status_text(tr.get_hd_quarantined());
+            }
+            Err(e) => ui.set_status_text(tr.invoke_save_failed(e.to_string().as_str().into())),
+        }
+    });
+}
+
+/// 한자 사용자 사전의 고치기·삭제를 잇는다.
+fn wire_hanja_edit(
+    ui: &SettingsWindow,
+    hanja: &HanjaState,
+    delete_snapshot: &Rc<RefCell<Option<DeleteSnapshot>>>,
+) {
     // ── 한자 사용자 사전: 고친 내용 저장(편집 대상 쌍으로 찾아서) ──
     {
         let ui_weak = ui.as_weak();
@@ -2710,7 +2620,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 ui.get_hanja_hangul().to_string(),
                 ui.get_hanja_hanja().to_string(),
             );
-            match d.update_at(idx, &h, &j, hanja_meaning_arg(&ui)) {
+            match d.update_at(idx, &h, &j, hanja_meaning_arg(&ui).as_deref()) {
                 Ok(()) => match d.save_default() {
                     Ok(()) => {
                         // 저장된 값(다듬은 값)으로 편집 대상을 갱신하고 폼도 그 값으로 맞춘다.
@@ -2720,7 +2630,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         ui.set_hanja_meaning(e.meaning.clone().unwrap_or_default().as_str().into());
                         hanja.borrow_mut().editing = Some((idx, e));
                         hanja_refresh(&ui, &hanja);
-                        ui.set_hanja_selected(idx as i32);
+                        ui.set_hanja_selected(i32::try_from(idx).unwrap_or(i32::MAX));
                         ui.set_status_text(tr.get_hd_saved());
                     }
                     Err(e) => ui.set_status_text(tr.invoke_save_failed(e.to_string().as_str().into())),
@@ -2767,8 +2677,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     hanja_refresh(&ui, &hanja);
                     hanja_clear_form(&ui, &hanja);
                     // 목록 위치 유지: 지운 자리의 다음 행(마지막이었으면 앞 행)을 선택해 둔다.
-                    let n = hanja.borrow().dict.entries.len() as i32;
-                    ui.set_hanja_selected(if n == 0 { -1 } else { (pos as i32).min(n - 1) });
+                    let n = i32::try_from(hanja.borrow().dict.entries.len()).unwrap_or(i32::MAX);
+                    ui.set_hanja_selected(if n == 0 { -1 } else { (i32::try_from(pos).unwrap_or(i32::MAX)).min(n - 1) });
                     ui.set_status_text(tr.get_hd_removed());
                     show_undo_toast(&ui, tr.get_hd_removed());
                 }
@@ -2777,31 +2687,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         });
     }
 
-    // ── 한자 사용자 사전: 읽을 수 없는 파일 보관(이름만 바꿈) 후 새로 시작 ──
-    {
-        let ui_weak = ui.as_weak();
-        let hanja = hanja.clone();
-        ui.on_hanja_quarantine(move || {
-            let ui = ui_weak.unwrap();
-            let tr = ui.global::<Tr>();
-            let Some(path) = HanjaUserDict::default_path() else {
-                return;
-            };
-            // 보관 직전에 다시 확인: 그 사이 고쳐져 읽을 수 있게 됐다면 건드리지 않는다.
-            if HanjaUserDict::load(&path).is_ok() {
-                hanja_refresh(&ui, &hanja);
-                return;
-            }
-            match HanjaUserDict::quarantine(&path) {
-                Ok(_) => {
-                    hanja_refresh(&ui, &hanja);
-                    ui.set_status_text(tr.get_hd_quarantined());
-                }
-                Err(e) => ui.set_status_text(tr.invoke_save_failed(e.to_string().as_str().into())),
-            }
-        });
-    }
+}
 
+/// 깨진 억제 단어·사용자 사전 파일의 보관을 잇는다.
+fn wire_atf_quarantine(
+    ui: &SettingsWindow,
+    blacklist: &Rc<RefCell<Blacklist>>,
+    userdict: &Rc<RefCell<UserDictionary>>,
+) {
     // ── 억제 단어·자동 교정 사전: 깨진 파일 보관하고 새로 시작 ──
     {
         let ui_weak = ui.as_weak();
@@ -2852,8 +2745,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     }
+}
 
-    // ── 한자 사용자 사전: 2초 mtime 폴링 — CLI·GTK 앱이 바꾼 내용을 반영 ──
+/// 한자 사용자 사전 파일을 2초마다 살펴 바깥 변경을 반영하는 타이머. 창이 사는 동안 쥐고 있어야 한다.
+fn start_hanja_poll(ui: &SettingsWindow, hanja: &HanjaState) -> slint::Timer {
     let hanja_timer = slint::Timer::default();
     {
         let ui_weak = ui.as_weak();
@@ -2867,79 +2762,88 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     }
+    hanja_timer
+}
 
+/// 되돌리기 토스트: 마지막 삭제·복원 한 건을 되돌린다.
+fn wire_undo(
+    ui: &SettingsWindow,
+    config: &Rc<RefCell<Config>>,
+    blacklist: &Rc<RefCell<Blacklist>>,
+    userdict: &Rc<RefCell<UserDictionary>>,
+    delete_snapshot: &Rc<RefCell<Option<DeleteSnapshot>>>,
+    hanja: &HanjaState,
+    snippet_state: &snippet_ui::SnippetState,
+) {
     // ── I6: 되돌리기(undo) — 마지막 삭제 스냅샷 복원 ──
-    {
-        let ui_weak = ui.as_weak();
-        let blacklist = blacklist.clone();
-        let userdict = userdict.clone();
-        let config = config.clone();
-        let delete_snapshot = delete_snapshot.clone();
-        let hanja = hanja.clone();
-        let snippet_state = snippet_state.clone();
-        ui.on_undo_restore(move || {
-            let ui = ui_weak.unwrap();
-            let tr = ui.global::<Tr>();
-            match delete_snapshot.borrow_mut().take() {
-                Some(DeleteSnapshot::AtfDefaults(snap)) => {
-                    let mut cfg = config.borrow_mut();
-                    cfg.engine.auto_typefix = snap;
-                    push_atf_to_ui(&ui, &cfg.engine.auto_typefix);
-                    persist_and_report(&ui, &cfg, "undo_atf_defaults", tr.get_atf_undone());
+    let ui_weak = ui.as_weak();
+    let blacklist = blacklist.clone();
+    let userdict = userdict.clone();
+    let config = config.clone();
+    let delete_snapshot = delete_snapshot.clone();
+    let hanja = hanja.clone();
+    let snippet_state = snippet_state.clone();
+    ui.on_undo_restore(move || {
+        let ui = ui_weak.unwrap();
+        let tr = ui.global::<Tr>();
+        match delete_snapshot.borrow_mut().take() {
+            Some(DeleteSnapshot::AtfDefaults(snap)) => {
+                let mut cfg = config.borrow_mut();
+                cfg.engine.auto_typefix = snap;
+                push_atf_to_ui(&ui, &cfg.engine.auto_typefix);
+                persist_and_report(&ui, &cfg, "undo_atf_defaults", tr.get_atf_undone());
+            }
+            Some(DeleteSnapshot::Blacklist(snap)) => {
+                let mut bl = blacklist.borrow_mut();
+                if bl_commit(&ui, &mut bl, snap) {
+                    ui.set_status_text(tr.get_delete_undone());
                 }
-                Some(DeleteSnapshot::Blacklist(snap)) => {
-                    let mut bl = blacklist.borrow_mut();
-                    if bl_commit(&ui, &mut bl, snap) {
+            }
+            Some(DeleteSnapshot::Userdict(snap)) => {
+                let mut ud = userdict.borrow_mut();
+                if ud_commit(&ui, &mut ud, snap) {
+                    ui.set_status_text(tr.get_delete_undone());
+                }
+            }
+            Some(DeleteSnapshot::HanjaDict(entry, pos, sig)) => {
+                // 파일이 삭제 직후 그대로면 원래 위치에, 그 사이 바뀌었으면 맨 뒤에 끼운다.
+                // 완전히 같은 항목이 이미 있으면 아무것도 하지 않는다.
+                let unchanged = hanja_file_sig() == sig;
+                if let Some(mut d) = hanja_load_for_write(&ui, &hanja) {
+                    if d.entries.contains(&entry) {
+                        hanja_refresh(&ui, &hanja);
                         ui.set_status_text(tr.get_delete_undone());
-                    }
-                }
-                Some(DeleteSnapshot::Userdict(snap)) => {
-                    let mut ud = userdict.borrow_mut();
-                    if ud_commit(&ui, &mut ud, snap) {
-                        ui.set_status_text(tr.get_delete_undone());
-                    }
-                }
-                Some(DeleteSnapshot::HanjaDict(entry, pos, sig)) => {
-                    // 파일이 삭제 직후 그대로면 원래 위치에, 그 사이 바뀌었으면 맨 뒤에 끼운다.
-                    // 완전히 같은 항목이 이미 있으면 아무것도 하지 않는다.
-                    let unchanged = hanja_file_sig() == sig;
-                    if let Some(mut d) = hanja_load_for_write(&ui, &hanja) {
-                        if d.entries.contains(&entry) {
-                            hanja_refresh(&ui, &hanja);
-                            ui.set_status_text(tr.get_delete_undone());
+                    } else {
+                        let at = if unchanged {
+                            pos.min(d.entries.len())
                         } else {
-                            let at = if unchanged {
-                                pos.min(d.entries.len())
-                            } else {
-                                d.entries.len()
-                            };
-                            d.entries.insert(at, entry);
-                            match d.save_default() {
-                                Ok(()) => {
-                                    hanja_refresh(&ui, &hanja);
-                                    ui.set_hanja_selected(at as i32);
-                                    ui.set_status_text(tr.get_delete_undone());
-                                }
-                                Err(e) => ui.set_status_text(
-                                    tr.invoke_save_failed(e.to_string().as_str().into()),
-                                ),
+                            d.entries.len()
+                        };
+                        d.entries.insert(at, entry);
+                        match d.save_default() {
+                            Ok(()) => {
+                                hanja_refresh(&ui, &hanja);
+                                ui.set_hanja_selected(i32::try_from(at).unwrap_or(i32::MAX));
+                                ui.set_status_text(tr.get_delete_undone());
                             }
+                            Err(e) => ui.set_status_text(
+                                tr.invoke_save_failed(e.to_string().as_str().into()),
+                            ),
                         }
                     }
                 }
-                Some(DeleteSnapshot::Snippet(undo)) => {
-                    snippet_ui::undo_delete(&ui, &snippet_state, undo);
-                }
-                None => {}
             }
-            ui.set_toast_visible(false);
-        });
-    }
+            Some(DeleteSnapshot::Snippet(undo)) => {
+                snippet_ui::undo_delete(&ui, &snippet_state, undo);
+            }
+            None => {}
+        }
+        ui.set_toast_visible(false);
+    });
+}
 
-    // ── 설치 마법사(--first-run / --whats-new) 배선 ──
-    // 인자가 없으면 통째로 건너뛰고 기존 일반 설정 모드로 동작(무회귀).
-    wizard::wire(&ui, &config);
-
+/// 음성 입력 카드의 장치 조사와 엔진·모델 옵션 콜백을 잇는다.
+fn wire_voice(ui: &SettingsWindow) {
     // 이 컴퓨터의 GPU 조사(Linux 음성 입력 카드) — 백그라운드로 돌려 UI 를 막지 않고, 결과가 오면
     // 연산 장치 콤보에 GPU 이름을 붙이거나(없음이 확인되면) 잠근다. 저장된 값은 건드리지 않는다.
     #[cfg(any(target_os = "linux", windows))]
@@ -2981,9 +2885,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     }
-    // 음성 모델 파일 받기·지우기 구역(동의 후에만 받는다) — 행·배너·콜백 배선.
-    #[cfg(any(target_os = "linux", windows))]
-    voice_models_ui::wire(&ui);
+}
+
+/// 마이크 목록을 백그라운드로 조사해 콤보를 채운다.
+#[cfg(any(target_os = "linux", windows))]
+fn probe_microphones(ui: &SettingsWindow) {
     // 마이크 목록 조사(Linux pactl 2초 제한 / Windows unim-voice --list-mics) — 백그라운드로 돌려 UI 를 막지 않는다. 결과가 오면 콤보를 다시 채운다.
     #[cfg(windows)]
     {
@@ -3030,6 +2936,228 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             },
         );
     }
+}
+
+/// 설정 창을 만들고 글꼴·번역·검색처럼 설정값과 무관한 준비를 마친다.
+fn create_window() -> Result<SettingsWindow, Box<dyn std::error::Error>> {
+    // GAP-first-05: 창 생성 실패(예: 렌더러/디스플레이 초기화 불가)를 그냥 `?` 로
+    // 전파하면 autostart(`--first-run-if-needed`) 경로에서 "매 로그인마다 조용히 재시도
+    // 실패" 가 되어 사용자가 원인을 알 방법이 없다. 실패 시 로그 위치를 남기고(가능하면
+    // 데스크톱 알림) 계속 실패를 전파한다 — 성공 처리로 seen 을 찍지는 않는다(원인이
+    // 고쳐질 수도 있으므로 재시도 자체는 막지 않음).
+    let ui = match SettingsWindow::new() {
+        Ok(ui) => ui,
+        Err(e) => {
+            platform::log_wizard_render_failure(&e.to_string());
+            return Err(e.into());
+        }
+    };
+
+    // Linux: 기본 폰트 property(맑은 고딕 = Windows 기본값)를 시스템에 실제 설치된
+    // 한글 폰트로 교체한다. skia fontmgr 의 부재 패밀리 폴백이 fontconfig 치환과 다를 수
+    // 있어 명시 지정이 안전한데, 특정 패밀리 하드코딩("Noto Sans CJK KR")은 미설치
+    // 배포판에서 tofu(□) 위험이 있다. fontconfig(fc-match :lang=ko)로 실 설치 패밀리를
+    // 질의하고, 실패 시에만 Noto 로 폴백한다. Windows 는 이 호출이 컴파일되지 않아 불변.
+    #[cfg(target_os = "linux")]
+    ui.set_ui_font_family(
+        linux_korean_font_family()
+            .unwrap_or_else(|| "Noto Sans CJK KR".to_string())
+            .into(),
+    );
+
+    // OS UI 언어 추종: 한국어면 원문(index 0), 그 외에는 영어 번들 번역 선택.
+    // select_bundled_translation 은 첫 컴포넌트 생성 이후에 호출해야 한다.
+    // 빈 문자열("")은 index 0(=소스 한국어)로 특수 처리된다.
+    let _ = slint::select_bundled_translation(if platform::ui_language_is_korean() { "" } else { "en" });
+
+    // UX-SHARED-V02: 조합 트리거(`key:Ctrl+B` 등)는 Windows TSF 가 다중 키 조합을
+    // 인식하지 못해 미지원(단일 키만 유효)이다. 안 되는 예시를 광고하지 않도록 Windows
+    // 만 false — Linux 는 기본값(true)을 그대로 둔다(회귀 0).
+    ui.global::<Tr>().set_combo_trigger_supported(!cfg!(target_os = "windows"));
+
+    // 설정 항목 검색: Slint 문자열엔 substring 매칭 내장이 없어(1.12: to-lowercase 만)
+    // 매칭을 Rust 순수 콜백으로 위임한다. 각 설정 행이 제목·설명을 넘겨 호출한다.
+    ui.global::<Search>().on_matches(|query, title, description| {
+        let q = query.as_str().trim().to_lowercase();
+        if q.is_empty() {
+            return true;
+        }
+        title.as_str().to_lowercase().contains(&q)
+            || description.as_str().to_lowercase().contains(&q)
+    });
+
+    Ok(ui)
+}
+
+/// 키맵별 규칙 세트(자판 옵션) 모델을 만들어 창에 건다. 자판이 바뀌면 다시 채운다.
+fn init_rule_model(ui: &SettingsWindow, cfg: &Config) -> Rc<VecModel<RuleSetItem>> {
+    let rule_model: Rc<VecModel<RuleSetItem>> = Rc::new(VecModel::default());
+    ui.set_rule_set_items(ModelRc::from(rule_model.clone()));
+    if let Some(profile) = load_profile(&cfg.engine.korean.effective_layout_name()) {
+        rule_model.set_vec(rule_set_items_for(cfg, &profile));
+    }
+    rule_model
+}
+
+/// 앱별 강제 모드 규칙 모델을 만들어 창에 건다(`config.engine.app_rules` 와 양방향).
+fn init_app_rule_model(ui: &SettingsWindow, cfg: &Config) -> Rc<VecModel<AppRuleItem>> {
+    let app_rule_model: Rc<VecModel<AppRuleItem>> = Rc::new(VecModel::default());
+    ui.set_app_rule_items(ModelRc::from(app_rule_model.clone()));
+    app_rule_model.set_vec(
+        cfg.engine
+            .app_rules
+            .iter()
+            .map(app_rule_to_item)
+            .collect::<Vec<_>>(),
+    );
+    app_rule_model
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // 상용구 등록 창: 설정 창의 단일 인스턴스 잠금·마법사 경로를 타지 않는다.
+    if std::env::args().skip(1).any(|a| a == "--snippet-add") {
+        return snippet_ui::run_add_window();
+    }
+    // autostart(--first-run-if-needed): 마법사 완료 기록(seen)이 있으면 창·싱글턴 락·
+    // 알림 전부 없이 즉시 종료한다. acquire_singleton_or_foreground() 이전에 검사해
+    // flock·notify 비용까지 없앤다 (매 로그인 마법사 재출현 방지). 비용 = 파일 read 1회.
+    if wizard::autostart_should_exit_quietly() {
+        return Ok(());
+    }
+
+    // 단일 인스턴스 가드: 이미 설정 창이 떠 있으면 그 창을 전면화하고 즉시 종료한다.
+    // (중복 창이 뜨면 각자 저장해 마지막 창이 이전 변경을 덮어쓰는 문제를 차단.)
+    if !platform::acquire_singleton_or_foreground() {
+        return Ok(());
+    }
+
+    // Linux 주의: AccessKit(AT-SPI)의 zbus 5 는 반드시 async-io 모드여야 한다.
+    // 어느 워크스페이스 멤버라도 zbus 5 의 tokio feature 를 켜면(feature 통일)
+    // AccessKit 이 자기 내부 스레드에서 앰비언트 tokio 런타임을 요구해 창 생성 시
+    // "there is no reactor running" 패닉이 난다 — 이 프로세스에서 런타임을 만들어
+    // enter 해도 남의 스레드라 소용없다. 실제 가드는 unim-gui-common 의 ksni
+    // default-features = false (async-io 백엔드) 선언이다.
+
+    init_slint_backend();
+
+    let ui = create_window()?;
+
+    let config = Rc::new(RefCell::new(Config::load_from_default_path()));
+    // M-07(GAP-config-02): 세션 시작 시점 스냅샷을 고정 — persist_config 의
+    // merge_ui_owned 가 "이 세션에서 사용자가 실제로 건드린 UI-소유 필드" 만 확정
+    // 저장하고, 안 건드린 필드는 외부(CLI/DBus) 변경을 되돌리지 않게 한다.
+    set_config_baseline(&config.borrow());
+    let blacklist = Rc::new(RefCell::new(Blacklist::load_from_default_path()));
+    let userdict = Rc::new(RefCell::new(UserDictionary::load_from_default_path()));
+    // I6: 되돌리기용 스냅샷 1개(마지막 삭제만 복원 가능).
+    let delete_snapshot: Rc<RefCell<Option<DeleteSnapshot>>> = Rc::new(RefCell::new(None));
+
+    // 자판 목록 구성 (정규 이름은 저장 시 인덱스→이름 변환에 사용).
+    let (kor_canon, kor_disp, kor_idx);
+    let (eng_canon, eng_disp, eng_idx);
+    {
+        let cfg = config.borrow();
+        // 한글 자판 목록 — 정적 4종 대신 ProfileRegistry 열거(내장 5종+사용자 프로필,
+        // 안마태 등 모아치기 자판 포함). GTK 설정앱과 동일 소스. 현재값은 정규화된
+        // effective_layout_name 으로 매칭한다(별칭 처리 포함).
+        let kor_pairs = collect_korean_profile_choices();
+        (kor_canon, kor_disp, kor_idx) =
+            build_layout_lists_from_pairs(&cfg.engine.korean.effective_layout_name(), &kor_pairs);
+        (eng_canon, eng_disp, eng_idx) = build_layout_lists(
+            &cfg.engine.english.layout,
+            ENGLISH_LAYOUT_BUILTINS,
+            english_layout_display_name,
+        );
+    }
+    let kor_canon = Rc::new(kor_canon);
+    let eng_canon = Rc::new(eng_canon);
+
+    let rule_model = init_rule_model(&ui, &config.borrow());
+    let app_rule_model = init_app_rule_model(&ui, &config.borrow());
+
+    // ── 초기값 주입 ──
+    {
+        let cfg = config.borrow();
+        let e = &cfg.engine;
+
+        ui.set_korean_layouts(string_model(kor_disp));
+        ui.set_korean_layout_index(kor_idx);
+        ui.set_english_layouts(string_model(eng_disp));
+        ui.set_english_layout_index(eng_idx);
+
+        init_compose_options(&ui, e);
+
+        init_engine_values(&ui, e);
+
+        // 접근성 추천 배지 + 모아치기 카드 초기 상태.
+        ui.set_korean_noshift_selected(is_noshift_layout(&cfg));
+        push_moachigi_to_ui(
+            &ui,
+            &cfg,
+            load_profile(&cfg.engine.korean.effective_layout_name()).as_ref(),
+        );
+        push_preset_state(&ui, &cfg);
+    }
+    ui.set_toast_duration_ms(UNDO_WINDOW_MS);
+    refresh_blacklist(&ui, &blacklist.borrow());
+    refresh_userdict(&ui, &userdict.borrow());
+
+    // ── 한자 사용자 사전: 상태·모델 준비 + 최초 읽기 ──
+    let hanja_model: Rc<VecModel<StandardListViewItem>> = Rc::new(VecModel::default());
+    ui.set_hanja_model(ModelRc::from(hanja_model.clone()));
+    let hanja: HanjaState = Rc::new(RefCell::new(HanjaPage {
+        dict: HanjaUserDict::default(),
+        editing: None,
+        sig: None,
+        model: hanja_model,
+    }));
+    hanja_refresh(&ui, &hanja);
+
+    // ── 상용구: 설정·목록·가져오기·내보내기 배선(+ 2초 mtime 폴링 타이머) ──
+    let (snippet_state, snippet_timer) = snippet_ui::wire(&ui, &config, &delete_snapshot);
+
+    wire_auto_save(&ui, &config, &kor_canon, &eng_canon, &rule_model);
+    wire_rule_sets(&ui, &config, &rule_model);
+    wire_app_rules(&ui, &config, &app_rule_model);
+    wire_atf(&ui, &config, &delete_snapshot);
+    wire_korean_options(&ui, &config);
+    wire_accessibility_preset(&ui, &config, &kor_canon, &rule_model);
+
+    // ── 닫기 ──
+    {
+        let ui_weak = ui.as_weak();
+        ui.on_close_clicked(move || {
+            let _ = ui_weak.unwrap().window().hide();
+        });
+    }
+
+    // ── 도움말 — 동봉된 오프라인 매뉴얼을 기본 브라우저로 연다 ──
+    // 경로 해석(플랫폼별 설치 위치)·언어 선택(UI 언어 추종)·실패 안내는 백엔드 몫이라
+    // 여기는 위임만 한다. UI 는 플랫폼을 모른다.
+    ui.on_open_help(platform::open_help);
+
+    wire_blacklist(&ui, &blacklist, &delete_snapshot);
+    wire_userdict(&ui, &userdict, &delete_snapshot);
+    wire_hanja_form(&ui, &hanja);
+    wire_hanja_edit(&ui, &hanja, &delete_snapshot);
+    wire_hanja_quarantine(&ui, &hanja);
+    wire_atf_quarantine(&ui, &blacklist, &userdict);
+
+    // ── 한자 사용자 사전: 2초 mtime 폴링 — CLI·GTK 앱이 바꾼 내용을 반영 ──
+    let hanja_timer = start_hanja_poll(&ui, &hanja);
+
+    wire_undo(&ui, &config, &blacklist, &userdict, &delete_snapshot, &hanja, &snippet_state);
+
+    // ── 설치 마법사(--first-run / --whats-new) 배선 ──
+    // 인자가 없으면 통째로 건너뛰고 기존 일반 설정 모드로 동작(무회귀).
+    wizard::wire(&ui, &config);
+
+    wire_voice(&ui);
+    // 음성 모델 파일 받기·지우기 구역(동의 후에만 받는다) — 행·배너·콜백 배선.
+    #[cfg(any(target_os = "linux", windows))]
+    voice_models_ui::wire(&ui);
+    #[cfg(any(target_os = "linux", windows))]
+    probe_microphones(&ui);
     ui.run()?;
     drop(hanja_timer);
     drop(snippet_timer);
@@ -3096,7 +3224,7 @@ mod tests {
         // 프리셋이 건드리지 않는 값(관찰 타임아웃·불리언)은 판정에 영향이 없다.
         apply_atf_preset(&mut a, 2);
         a.observation_timeout_secs = AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MIN;
-        a.rollback_detection = !a.rollback_detection;
+        a.suppress.rollback = !a.suppress.rollback;
         assert_eq!(active_atf_preset(&a), 2);
     }
 
@@ -3192,7 +3320,7 @@ mod tests {
     }
 
     /// D3/R7 회귀 가드: 전환키는 수정자 키 자체가 유효하다. 여기에 ATF 파서를
-    /// 쓰면 출하 기본값 RightAlt 가 무효로 오탐된다.
+    /// 쓰면 출하 기본값 `RightAlt` 가 무효로 오탐된다.
     #[test]
     fn collect_invalid_keys_accepts_modifier_toggle_key() {
         let mut cfg = Config::default();
@@ -3235,7 +3363,7 @@ mod tests {
         a.toggle_enabled_keys = vec!["Shift+F8".to_string()];
         a.toggle_forward_keys = vec!["Ctrl-Left".to_string()];
         a.toggle_reverse_keys = vec!["F10".to_string()];
-        assert!(collect_invalid_keys(&cfg).atf.is_empty());
+        assert_eq!(collect_invalid_keys(&cfg).atf, [] as [String; 0]);
     }
 
     /// I7: ATF 3필드는 빈 목록이 정상(옵트인) — 경고 대상이 아니다.
@@ -3321,7 +3449,7 @@ mod tests {
     }
 
     /// F7: 저장 병합이 UI-소유 필드는 in-memory 값으로 덮어쓰고, 비-UI 필드는
-    /// disk 값을 보존한다(ignore_key_repeat 는 양 플랫폼 UI-소유).
+    /// disk 값을 보존한다(`ignore_key_repeat` 는 양 플랫폼 UI-소유).
     #[test]
     fn voice_backend_index_maps_and_merges() {
         use unim::config::VoiceBackend;
@@ -3357,7 +3485,7 @@ mod tests {
         assert!(!voice_model_choices(VoiceEngine::Auto, &[], &VoiceModel::Auto, sherpa_only).contains(&nano));
         assert_eq!(voice_model_choices(VoiceEngine::Auto, &[], &nano, sherpa_only).last(), Some(&nano));
         for (i, e) in unim::voice_models::selectable_engines().iter().enumerate() {
-            assert_eq!(voice_engine_from_index(i as i32), *e);
+            assert_eq!(voice_engine_from_index(i32::try_from(i).unwrap_or(i32::MAX)), *e);
         }
         assert_eq!(voice_engine_from_index(-1), VoiceEngine::Auto);
         assert_eq!(voice_engine_from_index(99), VoiceEngine::Auto);
@@ -3604,7 +3732,7 @@ mod tests {
     /// M-12(A11Y-02/UX-SHARED-01) 회귀 가드: 접근성 프리셋의 자동반복 억제 적용이
     /// 다시 Windows 전용 cfg 게이트로 회귀하지 않도록 감시한다. 집행은
     /// `unim-dbus/src/engine_worker.rs` 데몬 게이트가 이미 플랫폼 무관으로 수행하므로,
-    /// `on_apply_accessibility_preset` 클로저 본문은 어떤 target_os 게이트도 없이
+    /// `on_apply_accessibility_preset` 클로저 본문은 어떤 `target_os` 게이트도 없이
     /// 무조건 켜야 한다.
     ///
     /// 검사 범위는 해당 클로저 본문으로 한정한다 — 파일 전체를 대상으로 하면
@@ -3637,8 +3765,7 @@ mod tests {
     }
 }
 
-
-/// 번들 번역 문맥 보정(tr_context.rs) 회귀 시험.
+/// 번들 번역 문맥 보정(`tr_context.rs`) 회귀 시험.
 #[cfg(test)]
 #[path = "../tr_context.rs"]
 mod tr_context;
@@ -3726,7 +3853,7 @@ mod translation_tests {
                     let digits: String = head
                         .chars()
                         .rev()
-                        .take_while(|c| c.is_ascii_digit())
+                        .take_while(char::is_ascii_digit)
                         .collect::<Vec<_>>()
                         .into_iter()
                         .rev()
@@ -3736,7 +3863,7 @@ mod translation_tests {
                 .collect()
         };
         let ko = numbers_before(SLINT, "초 안에");
-        assert!(!ko.is_empty());
+        assert_ne!(ko, [] as [i32; 0]);
         assert!(ko.iter().all(|&n| n == secs), "한국어 안내의 초가 다름: {ko:?}");
         let en = numbers_before(PO_EN, " seconds");
         assert!(en.contains(&secs), "영어 안내에 {secs} seconds 가 있어야 함");

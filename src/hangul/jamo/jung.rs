@@ -111,7 +111,7 @@ impl Jamo for Jung {
 
         match *self as i32 {
             -1 => JUNG_FILLER,
-            seq => char::from_u32(JUNG_BASE + seq as u32).unwrap_or(JUNG_FILLER),
+            seq => char::from_u32(JUNG_BASE + u32::try_from(seq).unwrap_or(u32::MAX)).unwrap_or(JUNG_FILLER),
         }
     }
 
@@ -125,7 +125,7 @@ impl Jamo for Jung {
 
         match *self as i32 {
             -1 => JUNG_FILLER,
-            seq => char::from_u32(JUNG_COMPAT_BASE + seq as u32).unwrap_or(JUNG_FILLER),
+            seq => char::from_u32(JUNG_COMPAT_BASE + u32::try_from(seq).unwrap_or(u32::MAX)).unwrap_or(JUNG_FILLER),
         }
     }
     fn to_char(&self) -> char {
@@ -162,6 +162,7 @@ impl Jung {
     /// assert_eq!(Jung::from_sequence(-1), Some(Jung::F));
     /// assert_eq!(Jung::from_sequence(21), None);
     /// ```
+    #[must_use]
     pub fn from_sequence(seq: i32) -> Option<Jung> {
         match seq {
             -1 => Some(Jung::F),

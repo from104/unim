@@ -20,6 +20,10 @@ pub const VOICE_INTERFACE: &str = "org.atit.unim.Voice";
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// 인자 없는 메서드(`Toggle`·`Start`·`Stop`)를 세션 버스로 호출한다 (응답까지 기다림).
+///
+/// # Errors
+///
+/// 실패하면 까닭을 적은 문자열을 돌려준다.
 pub async fn call(method: &str) -> Result<(), String> {
     let connection = zbus::Connection::session()
         .await

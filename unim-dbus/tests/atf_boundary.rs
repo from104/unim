@@ -1,4 +1,4 @@
-//! 순방향 AutoTypeFix 의 단어 경계(Space) 판정 p2p 시험.
+//! 순방향 `AutoTypeFix` 의 단어 경계(Space) 판정 p2p 시험.
 //!
 //! 영어 단어의 앞부분과 겹치는 오타(thro=소개·antl=무시·rheo=고대)는 글자 키 판정이 다음 키를
 //! 기다리느라 교정하지 못하므로, 경계 키(Space)에서 대기 없이 한 번 더 판정한다. 교정은
@@ -117,7 +117,7 @@ impl Harness {
             tokio::time::timeout(Duration::from_millis(300), self.signals.next()).await
         {
             if msg.message_type() == Type::Signal
-                && msg.header().member().map(|m| m.as_str()) == Some("AutoTypefixApply")
+                && msg.header().member().map(zbus::names::MemberName::as_str) == Some("AutoTypefixApply")
             {
                 let m: &Message = &msg;
                 out.push(m.body().deserialize().expect("AutoTypefixApply 본문"));
@@ -163,7 +163,7 @@ async fn thro_is_corrected_at_space_with_trailing_space() {
 async fn antl_is_corrected_at_space() {
     let mut h = setup().await.expect("setup");
     h.type_keys(&[A, N, T, L]).await;
-    assert!(h.atf_signals().await.is_empty());
+    assert_eq!(h.atf_signals().await, [] as [(u32, std::string::String, std::string::String); 0]);
     h.process_key(KEY_SPACE).await.expect("space");
     assert_eq!(h.atf_signals().await, vec![(4, "무시 ".to_string(), String::new())]);
 }
@@ -177,7 +177,7 @@ async fn real_words_are_left_alone_at_space() {
     let (consumed, _, commit) = h.process_key(KEY_SPACE).await.expect("space");
     assert!(consumed);
     assert_eq!(commit, " ");
-    assert!(h.atf_signals().await.is_empty());
+    assert_eq!(h.atf_signals().await, [] as [(u32, std::string::String, std::string::String); 0]);
 }
 
 /// Enter 는 소비되지 않고 앱으로 전달되는 키라 경계 교정 대상이 아니다(버퍼만 비운다).
@@ -187,5 +187,5 @@ async fn enter_is_not_a_correction_boundary() {
     h.type_keys(&[T, H, R, O]).await;
     let (consumed, _, _) = h.process_key(KEY_ENTER).await.expect("enter");
     assert!(!consumed, "Enter 는 앱으로 통과");
-    assert!(h.atf_signals().await.is_empty());
+    assert_eq!(h.atf_signals().await, [] as [(u32, std::string::String, std::string::String); 0]);
 }

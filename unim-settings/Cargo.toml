@@ -13,6 +13,7 @@ name = "unim-settings"
 path = "src/main.rs"
 
 [dependencies]
+unim-num.workspace = true
 unim = { path = ".." }
 # 상용구 목록의 등록·수정일을 지역 시각으로 보인다(루트 크레이트와 같은 버전).
 chrono.workspace = true
@@ -78,3 +79,6 @@ tokio = { workspace = true, features = ["rt"] }
 
 [build-dependencies]
 slint-build.workspace = true
+
+[lints]
+workspace = true

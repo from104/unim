@@ -1,42 +1,51 @@
-//! 키 이벤트 처리 — VK → KeyCode → InputEngine
+//! 키 이벤트 처리 — VK → `KeyCode` → `InputEngine`
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use windows::core::BOOL;
-use windows::Win32::Foundation::*;
-use windows::Win32::UI::TextServices::*;
+use windows::Win32::Foundation::{WPARAM, RECT};
+use windows::Win32::UI::TextServices::{ITfContext, ITfContextView, TF_SELECTION, ITfCompositionSink};
 
 use unim::config::{Config, InputCategory};
-use unim::input_engine::{HanjaReplacement, HanjaSource, InputEngine};
+use unim::input_engine::{HanjaReplacement, HanjaSource, InputEngine, InputResult};
 use unim::keycode::{KeyCode, ModifierState};
 
-use crate::auto_typefix::{self, AutoTypeFixState};
+use crate::auto_typefix::{self, AutoFixApply, AutoTypeFixState};
 use crate::compartment;
 use crate::composition::{self, CompositionManager, ReplaceOutcome};
 use crate::popup_ipc::{to_render_state, PopupClient, RevEnvelope, RevEvent};
 use crate::preedit_window::PreeditWindow;
 
-/// `handle_key_down` 의 반환 — eaten + b1 Phase2 플러시 예약 신호.
+/// [`KeyDown::handle`] 의 반환 — eaten + b1 Phase2 플러시 예약 신호.
 ///
 /// `schedule_flush=true` 이면 순방향/역방향 synth 폴백이 Phase1(BS×N)만 수행하고
-/// PendingInsert 를 적재했으므로, 호출부(text_service)가 SetTimer 로 Phase2 삽입을
+/// `PendingInsert` 를 적재했으므로, 호출부(`text_service`)가 `SetTimer` 로 Phase2 삽입을
 /// 예약해야 한다.
 #[derive(Default)]
 pub struct KeyDownOutcome {
     pub eaten: bool,
     pub schedule_flush: bool,
     /// 오버레이 폴백(composition 미지원 앱) 경로로 진입해 이 키에서 ATF(자동교정)가
-    /// 조용히 비활성화됐음을 호출부에 알리는 신호. text_service 가 이를 받아
+    /// 조용히 비활성화됐음을 호출부에 알리는 신호. `text_service` 가 이를 받아
     /// **앱(HWND)당 1회** 로그 + 랭바 툴팁/스크린리더로 "이 앱은 자동교정 제한"을
     /// 고지한다(과도 알림 방지=HWND 기억). 폴백 외 경로에서는 항상 false.
     pub atf_fallback: bool,
+    /// 상용구 키가 호출부에 남긴 뒤처리(락을 모두 푼 뒤 한다).
+    pub snippet: SnippetFollowup,
+}
+
+/// 상용구 키 처리 뒤 호출부가 락 밖에서 할 일. 한 키에서 둘 중 하나만 생긴다.
+#[derive(Default)]
+pub enum SnippetFollowup {
+    #[default]
+    None,
     /// 상용구 등록 단축키가 눌렸다 — 등록 창에 넘길 선택 글(없으면 빈 문자열). 호출부가 락을 정리한
     /// 뒤 `register::launch_snippet_register` 로 창을 띄운다. 글 평문은 로그에 남기지 않는다.
-    pub snippet_register: Option<String>,
-    /// 상용구 되돌리기 키(Shift+Backspace)를 OnTestKeyDown 이 이미 먹었는데 문서 대조로 거부됐다 —
+    Register(String),
+    /// 상용구 되돌리기 키(Shift+Backspace)를 `OnTestKeyDown` 이 이미 먹었는데 문서 대조로 거부됐다 —
     /// 사용자의 Backspace 가 사라지지 않도록 호출부가 락 밖에서 Backspace 한 번을 보낸다.
     /// 엔진 꼬리는 비웠으므로 다시 들어온 키는 되돌리기로 잡히지 않고 앱으로 간다.
-    pub snippet_backspace: bool,
+    Backspace,
 }
 
 
@@ -46,8 +55,8 @@ pub fn get_modifier_state() -> ModifierState {
 }
 
 /// 호스트 프로세스가 UNIM 자체 설정 GUI(unim-settings.exe)인지 — 프로세스 상수라 1회
-/// 계산 캐시. DLL 은 자신이 로드된 프로세스에서 동작하므로 current_exe 가 곧 호스트 exe 다.
-/// winit/Slint 는 조합 이벤트·WM_CHAR 로만 텍스트를 받아 영문 ATF 소비(insert_text) 경로가
+/// 계산 캐시. DLL 은 자신이 로드된 프로세스에서 동작하므로 `current_exe` 가 곧 호스트 exe 다.
+/// winit/Slint 는 조합 이벤트·`WM_CHAR` 로만 텍스트를 받아 영문 ATF 소비(`insert_text`) 경로가
 /// 렌더 안 되므로, 자체 설정앱에선 영문 문자키를 소비하지 않고 passthrough 한다.
 fn is_own_gui_host() -> bool {
     use std::sync::OnceLock;
@@ -56,12 +65,28 @@ fn is_own_gui_host() -> bool {
         std::env::current_exe()
             .ok()
             .and_then(|p| p.file_name().and_then(|n| n.to_str()).map(str::to_ascii_lowercase))
-            .map(|name| name == "unim-settings.exe")
-            .unwrap_or(false)
+            .is_some_and(|name| name == "unim-settings.exe")
     })
 }
 
-/// OnTestKeyDown: 이 키를 소비할지 판단합니다.
+/// 후보 팝업이 떠 있을 때 이 키를 먹을까.
+fn popup_consumes_key(engine: &InputEngine, keycode: KeyCode, modifiers: ModifierState) -> bool {
+    // Ctrl/Alt/Super 조합은 팝업 중에도 통과 (시스템 단축키 허용).
+    // RightAlt 토글키도 Alt 비트를 세우므로 팝업 중엔 여기서 통과된다(종전 동작).
+    if modifiers.control || modifiers.alt || modifiers.super_key {
+        return false;
+    }
+    // 한자키 재타도 소비해야 OnKeyDown 이 불려 엔진이 대상을 접미 축소한다
+    // (HANJA_WORD_SPEC Q7(a)). 사용자 설정 hanja_keys 라 고정 목록에 넣을 수 없다.
+    // 한국어 모드의 문자 키도 소비한다 — 통과시키면 OnKeyDown 이 안 불려 POPUP_SPEC 「기타 키:
+    // 닫고 재처리」가 안 되고, 키가 팝업을 연 채 앱으로 곧장 간다(재변환 선택이 「/」 로 대체,
+    // 2026-11-19 VM 실측). 영문 모드는 종전대로(winit 설정 창 영문 통과 예외 보존).
+    is_popup_key(keycode)
+        || engine.is_hanja_key(keycode)
+        || (engine.input_category() == InputCategory::Korean && keycode.is_character_key())
+}
+
+/// `OnTestKeyDown`: 이 키를 소비할지 판단합니다.
 pub fn test_key_down(
     engine: &mut InputEngine,
     config: &Config,
@@ -69,7 +94,7 @@ pub fn test_key_down(
     context: Option<&ITfContext>,
     popup_active: bool,
 ) -> bool {
-    let vk = wparam.0 as u16;
+    let vk = unim_num::loword(wparam.0);
     let keycode = KeyCode::from_win32_vk(vk);
     // 고정키(Sticky Keys) 래치 잔류 마스킹 미리보기(비소비). 수정자 토글키(RightAlt
     // 등)로 전환이 성사된 직후라면, 고정키가 다음 키에 세워둔 잔류 수정자 비트를 지운
@@ -132,19 +157,7 @@ pub fn test_key_down(
     // 팝업 활성 시: 팝업 내비게이션 키를 모두 소비
     // (엔진이 press_key 내부에서 process_popup_key 로 처리)
     if popup_active {
-        // Ctrl/Alt/Super 조합은 팝업 중에도 통과 (시스템 단축키 허용).
-        // RightAlt 토글키도 Alt 비트를 세우므로 팝업 중엔 여기서 통과된다(종전 동작).
-        if modifiers.control || modifiers.alt || modifiers.super_key {
-            return false;
-        }
-        // 한자키 재타도 소비해야 OnKeyDown 이 불려 엔진이 대상을 접미 축소한다
-        // (HANJA_WORD_SPEC Q7(a)). 사용자 설정 hanja_keys 라 고정 목록에 넣을 수 없다.
-        // 한국어 모드의 문자 키도 소비한다 — 통과시키면 OnKeyDown 이 안 불려 POPUP_SPEC 「기타 키:
-        // 닫고 재처리」가 안 되고, 키가 팝업을 연 채 앱으로 곧장 간다(재변환 선택이 「/」 로 대체,
-        // 2026-11-19 VM 실측). 영문 모드는 종전대로(winit 설정 창 영문 통과 예외 보존).
-        return is_popup_key(keycode)
-            || engine.is_hanja_key(keycode)
-            || (engine.input_category() == InputCategory::Korean && keycode.is_character_key());
+        return popup_consumes_key(engine, keycode, modifiers);
     }
 
     // 한/영 전환 키는 소비 — RightAlt 같은 수정자 토글키도 포함하되, 단축키 조합
@@ -152,10 +165,9 @@ pub fn test_key_down(
     // (엔진 press_key 의 토글 판정과 정확히 일치시켜, 소비 여부와 실제 토글 동작이
     //  어긋나지 않게 한다 — 어긋나면 RightAlt 가 먹히기만 하고 토글은 안 되는 버그.)
     if is_toggle {
-        let self_is_modifier = keycode.is_modifier();
         let shortcut_combo = modifiers.control
             || modifiers.super_key
-            || (modifiers.alt && !self_is_modifier);
+            || (modifiers.alt && !keycode.is_modifier());
         if !shortcut_combo {
             return true;
         }
@@ -182,9 +194,11 @@ pub fn test_key_down(
         popup_active,
     ) || crate::snippet_gate::undo_key_consumed(
         engine.is_snippet_undo_armed(keycode, modifiers),
-        engine.is_composing(),
-        false,
-        popup_active,
+        crate::snippet_gate::UndoBusy {
+            composing: engine.is_composing(),
+            english_hold: false,
+            popup: popup_active,
+        },
     ) {
         return true;
     }
@@ -237,8 +251,7 @@ pub fn test_key_down(
             // 비밀번호/PIN 필드에서는 소비하지 않는다 — 소비하면 OnKeyDown 경로로 영문 키가
             // ATF 버퍼에 관찰돼 비번 키스트로크가 잔류한다. 미소비 시 앱이 문자를 직접 받아
             // (영문 강제 상태) 정상 입력되며 IME 무접촉.
-            engine.content_purpose().should_block_hangul(),
-            is_own_gui_host(),
+            engine.content_purpose().should_block_hangul() || is_own_gui_host(),
         )
     {
         return true;
@@ -288,10 +301,10 @@ pub fn test_key_down(
 
 /// 조합 중 "확정 후 앱으로 통과"시켜야 하는 네비게이션/기능 키.
 ///
-/// OnTestKeyDown 에서 이 키들은 현재 composition 을 확정하고 pIsEaten=FALSE 로
-/// 흘려보낸다(NavilIME 패턴). 그래야 OnKeyDown 이 호출되지 않아 키가 IME 에
+/// `OnTestKeyDown` 에서 이 키들은 현재 composition 을 확정하고 pIsEaten=FALSE 로
+/// 흘려보낸다(NavilIME 패턴). 그래야 `OnKeyDown` 이 호출되지 않아 키가 IME 에
 /// 먹히지 않고, 앱이 Enter(개행)·화살표(커서 이동)·Tab·Esc 를 직접 처리한다.
-/// (commit 을 OnKeyDown 에서 한 뒤 false 를 반환하면 CUAS 가 이미 test 단계에서
+/// (commit 을 `OnKeyDown` 에서 한 뒤 false 를 반환하면 CUAS 가 이미 test 단계에서
 /// claim 된 키를 앱으로 흘려보내지 않아 동작하지 않는다.) 팝업 활성 시에는
 /// 이 키들이 후보 내비게이션용이므로 적용하지 않는다(호출부에서 가드).
 pub fn is_commit_passthrough_key(keycode: KeyCode) -> bool {
@@ -313,16 +326,16 @@ pub fn is_commit_passthrough_key(keycode: KeyCode) -> bool {
 
 /// 넘패드(NumLock ON) 숫자/기호 키의 Win32 VK 인지 판단.
 ///
-/// VK_NUMPAD0..9(0x60-0x69) + VK_MULTIPLY/ADD/SEPARATOR/SUBTRACT/DECIMAL/DIVIDE
+/// VK_NUMPAD0..9(0x60-0x69) + `VK_MULTIPLY/ADD/SEPARATOR/SUBTRACT/DECIMAL/DIVIDE`
 /// (0x6A-0x6F). 이 VK 들은 `from_win32_vk` 가 매핑하지 않아 `KeyCode::Unknown` 이
-/// 되고 `is_character_key()=false` 라, 조합 중 OnTestKeyDown 의 문자/네비/커밋
-/// 패스쓰루 게이트를 전부 통과하지 못한다. 그 결과 OnKeyDown 이 호출되지 않아
+/// 되고 `is_character_key()=false` 라, 조합 중 `OnTestKeyDown` 의 문자/네비/커밋
+/// 패스쓰루 게이트를 전부 통과하지 못한다. 그 결과 `OnKeyDown` 이 호출되지 않아
 /// 한글이 확정되지 않은 채 앱이 넘패드 문자를 먼저 받아 입력 순서가 역전된다.
-/// 이 헬퍼로 식별해 조합을 먼저 확정(commit_for_passthrough)한 뒤 FALSE 로
+/// 이 헬퍼로 식별해 조합을 먼저 확정(`commit_for_passthrough`)한 뒤 FALSE 로
 /// 통과시켜 "한글 확정 → 넘패드 문자" 의 올바른 순서를 맞춘다.
 ///
-/// NumLock OFF 면 같은 물리 키가 VK_HOME/VK_LEFT 등 다른 VK 로 오므로
-/// (0x60-0x6F 범위 밖) 별도 NumLock 검사가 필요 없다 — 그 경우는 기존
+/// `NumLock` OFF 면 같은 물리 키가 `VK_HOME/VK_LEFT` 등 다른 VK 로 오므로
+/// (0x60-0x6F 범위 밖) 별도 `NumLock` 검사가 필요 없다 — 그 경우는 기존
 /// navkey(`is_commit_passthrough_key`) 경로가 동일하게 확정·통과한다.
 pub fn is_numpad_vk(vk: u16) -> bool {
     (0x60..=0x6F).contains(&vk)
@@ -394,7 +407,7 @@ fn get_composition_screen_pos(context: &ITfContext, tid: u32) -> Option<(i32, i3
         let mut sel = TF_SELECTION::default();
         let mut fetched: u32 = 0;
         context
-            .GetSelection(u32::MAX, 1, std::slice::from_mut(&mut sel), &mut fetched)
+            .GetSelection(u32::MAX, 1, std::slice::from_mut(&mut sel), &raw mut fetched)
             .ok()?;
         if fetched == 0 {
             return None;
@@ -403,7 +416,7 @@ fn get_composition_screen_pos(context: &ITfContext, tid: u32) -> Option<(i32, i3
         let range = std::mem::ManuallyDrop::take(&mut sel.range)?;
         let mut rect = RECT::default();
         let mut clipped = BOOL::default();
-        view.GetTextExt(tid, &range, &mut rect, &mut clipped)
+        view.GetTextExt(tid, &range, &raw mut rect, &raw mut clipped)
             .ok()?;
         // 텍스트 rect 의 아래쪽 왼쪽을 팝업 위치로 사용
         Some((rect.left, rect.bottom))
@@ -411,8 +424,8 @@ fn get_composition_screen_pos(context: &ITfContext, tid: u32) -> Option<(i32, i3
 }
 
 /// composition range 의 스크린 rect 전체(left, top, right, bottom, 물리 픽셀)를 구한다.
-/// 후보 팝업 캐럿 앵커링(돋보기 추종)용 — RenderState.caret_rect 에 담아 렌더러로 보낸다.
-/// GetTextExt 미지원·실패 앱은 `None` → 렌더러가 모니터 중앙으로 폴백.
+/// 후보 팝업 캐럿 앵커링(돋보기 추종)용 — `RenderState.caret_rect` 에 담아 렌더러로 보낸다.
+/// `GetTextExt` 미지원·실패 앱은 `None` → 렌더러가 모니터 중앙으로 폴백.
 /// 성공했으나 전(全) 0 rect(초기화 안 됨)면 무효로 보고 `None`.
 fn get_composition_screen_rect(context: &ITfContext, tid: u32) -> Option<(i32, i32, i32, i32)> {
     unsafe {
@@ -420,7 +433,7 @@ fn get_composition_screen_rect(context: &ITfContext, tid: u32) -> Option<(i32, i
         let mut sel = TF_SELECTION::default();
         let mut fetched: u32 = 0;
         context
-            .GetSelection(u32::MAX, 1, std::slice::from_mut(&mut sel), &mut fetched)
+            .GetSelection(u32::MAX, 1, std::slice::from_mut(&mut sel), &raw mut fetched)
             .ok()?;
         if fetched == 0 {
             return None;
@@ -429,7 +442,7 @@ fn get_composition_screen_rect(context: &ITfContext, tid: u32) -> Option<(i32, i
         let range = std::mem::ManuallyDrop::take(&mut sel.range)?;
         let mut rect = RECT::default();
         let mut clipped = BOOL::default();
-        view.GetTextExt(tid, &range, &mut rect, &mut clipped).ok()?;
+        view.GetTextExt(tid, &range, &raw mut rect, &raw mut clipped).ok()?;
         // 전 0 rect = GetTextExt 성공했으나 좌표 미산출(일부 앱) → 무효 처리.
         if rect.left == 0 && rect.top == 0 && rect.right == 0 && rect.bottom == 0 {
             return None;
@@ -438,121 +451,286 @@ fn get_composition_screen_rect(context: &ITfContext, tid: u32) -> Option<(i32, i
     }
 }
 
-/// OnKeyDown: 실제 키 처리 + 조합 갱신 + 팝업 라우팅 + AutoTypeFix
-#[allow(clippy::too_many_arguments)]
-pub fn handle_key_down(
-    engine: &mut InputEngine,
-    config: &Config,
-    comp_mgr: &mut CompositionManager,
-    popup: &mut PopupClient,
-    preedit_win: &mut Option<PreeditWindow>,
-    atf_state: &mut AutoTypeFixState,
-    context: &ITfContext,
-    tid: u32,
-    wparam: WPARAM,
-    comp_sink: &ITfCompositionSink,
-    // composition 미지원 앱(wezterm 등) 폴백 모드. text_service 가 전달.
-    composition_unsupported: bool,
-    // 폴백 모드에서 문서에 떠있는 미확정 글자 수 (다음 키에서 지울 양).
-    fallback_pending: &AtomicUsize,
-    // Phase 4 — 포커스 창이 cuas_windows 에 학습된 즉시-terminate(CUAS/IMM32 브리지) 앱인지.
-    // true 면 영문 라이브 보유를 하지 않는다(B2 즉시-terminate 학습 재발 차단). Word 는
-    // 정식 TSF 앱이라 cuas_windows 미등록 불변식 → 항상 false(방어적 게이트).
-    known_cuas: bool,
-    // 현재 문서가 정식 TSF 문서로 확정됐는지(`DOC_STANDARD`). 조합 selection 스타일 판정용.
-    standard_doc: bool,
-    // 한자 재변환 결과(HANJA_WORD_SPEC §2.4c) — text_service 가 락 밖에서 앱에 물어 얻었다.
-    // Some 이면 앱이 그 단어를 이미 선택했다.
-    reconv: Option<crate::reconvert::ReconvWord>,
-    // 재변환이 남긴 앱 선택의 원문(팝업이 확정 없이 닫히면 다시 쳐서 푼다).
-    reconv_live: &mut Option<String>,
-) -> KeyDownOutcome {
-    let vk = wparam.0 as u16;
-    let keycode = KeyCode::from_win32_vk(vk);
-    let modifiers = get_modifier_state();
+/// 누른 키 한 번의 정체와 진입 시점에 정해지는 값.
+#[derive(Clone, Copy)]
+struct Key {
+    vk: u16,
+    keycode: KeyCode,
+    modifiers: ModifierState,
+    /// ATF 관찰·교정·undo 를 허용하는가(비밀번호/PIN 칸이면 false).
+    atf_active: bool,
+}
 
-    // 재변환 팝업이 이 키 전에 이미 닫혔다(마우스 확정·포커스 이동 등) — 선택은 앱이 이미
-    // 정리했으므로 손대지 않고 잊는다(낡은 원문을 다시 치면 엉뚱한 곳에 글자가 생긴다).
-    if reconv_live.is_some() && !engine.is_hanja_mode() {
-        // 알려진 한계 진단용(HANJA_WORD_SPEC §2.4c): 바깥 클릭으로 확정 없이 닫혔다면 선택이
-        // 남아 있을 수 있다. 길이만 남긴다(§2.8).
-        crate::register::dbg_log(&format!(
-            "hanja reconvert: 팝업이 키 밖에서 닫힘 → 선택 상태 잊음 (word_len={})",
-            reconv_live.as_deref().map_or(0, |w| w.chars().count())
-        ));
-        *reconv_live = None;
+/// 엔진이 키를 처리하기 직전의 상태.
+#[derive(Clone, Copy)]
+struct Before {
+    was_composing: bool,
+    prev_mode: InputCategory,
+}
+
+/// `OnKeyDown` 한 번: 실제 키 처리 + 조합 갱신 + 팝업 라우팅 + `AutoTypeFix`.
+pub struct KeyDown<'a> {
+    pub engine: &'a mut InputEngine,
+    pub config: &'a Config,
+    pub comp_mgr: &'a mut CompositionManager,
+    pub popup: &'a mut PopupClient,
+    pub preedit_win: &'a mut Option<PreeditWindow>,
+    pub atf_state: &'a mut AutoTypeFixState,
+    pub context: &'a ITfContext,
+    pub tid: u32,
+    pub wparam: WPARAM,
+    pub comp_sink: &'a ITfCompositionSink,
+    /// composition 미지원 앱(wezterm 등) 폴백 모드. `text_service` 가 전달.
+    pub composition_unsupported: bool,
+    /// 폴백 모드에서 문서에 떠있는 미확정 글자 수 (다음 키에서 지울 양).
+    pub fallback_pending: &'a AtomicUsize,
+    /// Phase 4 — 포커스 창이 `cuas_windows` 에 학습된 즉시-terminate(CUAS/IMM32 브리지) 앱인지.
+    /// true 면 영문 라이브 보유를 하지 않는다(B2 즉시-terminate 학습 재발 차단). Word 는
+    /// 정식 TSF 앱이라 `cuas_windows` 미등록 불변식 → 항상 false(방어적 게이트).
+    pub known_cuas: bool,
+    /// 현재 문서가 정식 TSF 문서로 확정됐는지(`DOC_STANDARD`). 조합 selection 스타일 판정용.
+    pub standard_doc: bool,
+    /// 한자 재변환 결과(`HANJA_WORD_SPEC` §2.4c) — `text_service` 가 락 밖에서 앱에 물어 얻었다.
+    /// `Some` 이면 앱이 그 단어를 이미 선택했다.
+    pub reconv: Option<&'a crate::reconvert::ReconvWord>,
+    /// 재변환이 남긴 앱 선택의 원문(팝업이 확정 없이 닫히면 다시 쳐서 푼다).
+    pub reconv_live: &'a mut Option<String>,
+}
+
+impl KeyDown<'_> {
+    /// 키 하나를 처리한다.
+    pub fn handle(mut self) -> KeyDownOutcome {
+        let vk = unim_num::loword(self.wparam.0);
+        let keycode = KeyCode::from_win32_vk(vk);
+        let modifiers = get_modifier_state();
+
+        self.forget_closed_reconvert();
+
+        // 비밀번호/PIN 필드 여부 — AutoTypeFix 전 경로 런타임 AND-게이트. content_purpose 는
+        // OnSetFocus 에서 세팅되어 키 처리 중 불변이므로 진입 시 1회 산출한다. false 면 ATF
+        // 관찰·교정·undo 를 모두 차단해 비번 키스트로크가 어떤 버퍼·학습에도 잔류하지 않게
+        // 한다(수동 토글 상태는 config 무접촉이라 구조적으로 보존 — 이탈 시 자동 복원).
+        let atf_active = !self.engine.content_purpose().should_block_hangul();
+        let k = Key { vk, keycode, modifiers, atf_active };
+
+        if modifiers.control && modifiers.shift && keycode == KeyCode::Space {
+            return self.manual_typefix();
+        }
+        if let Some(outcome) = self.undo_typefix(k) {
+            return outcome;
+        }
+        if let Some(outcome) = self.handle_english_hold(k) {
+            return outcome;
+        }
+
+        // ── Backspace 관찰 (blacklist 재트리거 감지용) ──
+        // 비번 필드(atf_active=false)에서는 관찰 금지 — recent_corrections 에 잔류 방지.
+        if k.atf_active && k.keycode == KeyCode::Backspace {
+            auto_typefix::observe_backspace(self.atf_state, &self.config.engine.auto_typefix);
+        }
+
+        let (hanja_key_read, reconv_word) = self.feed_hanja_surrounding(k);
+        let before = Before {
+            was_composing: self.engine.is_composing(),
+            prev_mode: self.engine.input_category(),
+        };
+
+        // ── 상용구: 이 키 직전 상태 ──
+        // 엔진은 조합 중이던 글을 이번 키의 확정으로 보고 `delete_text` 에서 뺀다. 그 글이 문서 안에
+        // 조합으로 떠 있었다면 교체 때 함께 지워야 하므로 키 처리 전에 기억한다(영문 보유·오버레이
+        // 조합은 따로 다룬다 — `apply_snippet_replacement`). 꼬리가 비어 경계를 모르면 커서 앞
+        // 글자를 읽어 엔진에 알린다(엔진은 TSF 가 보지 못하는 키·클릭 뒤 낡은 꼬리를 `snippet_reset`
+        // 으로 비우므로, 새 글 시작이 줄 머리·공백 뒤인지는 문서에서만 알 수 있다).
+        let snippet_on = k.atf_active && self.engine.snippet_enabled();
+        let snippet_pre_preedit: String = if snippet_on
+            && before.was_composing
+            && self.comp_mgr.is_active()
+            && !self.composition_unsupported
+            && !self.comp_mgr.english_hold_active()
+        {
+            self.engine.preedit_str().to_string()
+        } else {
+            String::new()
+        };
+        let snippet_fed_surrounding = self.feed_snippet_context(k, before);
+        // 모음 끌어오기(순아래 두벌식)가 확정된 앞 음절을 고치려면 문서 안 조합과 커서 앞 삭제가
+        // 되어야 한다. 오버레이 폴백(조합 미지원)·CUAS 앱에서는 끄고, 그때 엔진은 끌지 않고 친
+        // 그대로 둔다.
+        self.engine.set_vowel_pull_retract_capable(!self.composition_unsupported && !self.known_cuas);
+        let result = self.engine.press_key(k.keycode, k.modifiers, self.config);
+        if snippet_fed_surrounding {
+            // 한자키가 읽어 넣은 평문과 같은 이유로 키 처리 직후 비운다(공용 엔진에 평문을 남기지 않는다).
+            self.engine.set_surrounding_text(String::new(), 0, 0);
+        }
+        // 상황 알림: 비밀번호 칸이라 한/영 전환이 거부됐다면 이벤트를 남긴다(NOTIFY_SPEC §2.1 E4).
+        // `last_toggle_blocked` 는 다음 press_key 진입 때 false 로 돌아가므로(ATF replay 의 press_key 포함)
+        // **반드시 이 키의 press_key 직후**에 읽는다. 게이트·표시는 호출자(text_service)가 한다.
+        if self.engine.last_toggle_blocked() {
+            self.atf_state.note_toggle_blocked();
+        }
+        if let Some(outcome) = self.take_snippet_register(k) {
+            return outcome;
+        }
+        // 한자키가 읽어 넣은 문서 평문·선택은 대상 해석(press_key) 직후 비운다 — 팝업 확정은
+        // surrounding 을 쓰지 않고 Q7(a) 재타는 다시 읽는다. 공용 엔진에 남기면 다른 앱·
+        // 수동 typefix 가 stale 선택을 쓰게 된다. 빈 값이라도 surrounding_seen 은 유지된다.
+        if hanja_key_read {
+            self.engine.set_surrounding_text(String::new(), 0, 0);
+            self.engine.set_surrounding_prefix_unverifiable(false);
+        }
+
+        let reinject_after_drain = self.settle_reconvert(reconv_word);
+
+        crate::register::dbg_log_ev!(
+            &format!(
+                "handle_key_down: consumed={} commit_changed={} preedit_changed={} was_composing={} comp_active={}",
+                result.consumed, result.commit_changed, result.preedit_changed, before.was_composing, self.comp_mgr.is_active()
+            ),
+            "handle_key_down: vk=0x{:02X} consumed={} commit_changed={} preedit_changed={} was_composing={} comp_active={}",
+            k.vk, result.consumed, result.commit_changed, result.preedit_changed, before.was_composing, self.comp_mgr.is_active()
+        );
+
+        // 모드 전환 관찰 (사용자 수동 전환 — ATF 자체 전환과 구분은 process_after_key 내부에서)
+        // 비번 필드(atf_active=false)에서는 관찰 금지.
+        let current_mode = self.engine.input_category();
+        if k.atf_active && before.prev_mode != current_mode {
+            auto_typefix::observe_mode_switch(self.atf_state, &self.config.engine.auto_typefix);
+        }
+
+        if let Some(word) = reinject_after_drain {
+            return self.reinject_key(k, result.consumed, &word);
+        }
+
+        if !result.consumed && !result.commit_changed && !result.preedit_changed {
+            // 팝업 중에도 소비하지 않은 키면 팝업 닫기 (Esc 등은 엔진이 HidePopup emit)
+            return KeyDownOutcome { eaten: false, schedule_flush: false, ..Default::default() };
+        }
+
+        // ── 팝업 액션 drain ──
+        // press_key 가 내부적으로 process_popup_key 를 수행했으면 PopupAction 이 쌓임.
+        // 액션 루프는 first(Show*)/hide(HidePopup)/flash(★해제) 플래그만 수집하고,
+        // 렌더 데이터는 엔진 SoT view_model → to_render_state(§4) → send_render 로 보낸다.
+        // 이것이 H3/H4/H5/H9/H14 일괄 해소 지점 (첫 Show 부터 격자·헤더·뜻·★ 정확).
+        // 캐럿 rect(조합 range 스크린 좌표)를 함께 넘겨 팝업을 캐럿 하단에 앵커링(돋보기 추종).
+        let caret_rect = get_composition_screen_rect(self.context, self.tid);
+        drain_popup_actions(self.engine, self.popup, caret_rect);
+
+        if let Some(outcome) = self.apply_engine_replacement(&snippet_pre_preedit) {
+            return outcome;
+        }
+
+        // ── 단어별 preedit caret 정책 힌트 ──
+        // 코어 word 모드(winword.exe 포커스 게이트 = engine.is_word_mode())를 조합 dispatch
+        // 직전에 CompositionManager 로 넘긴다. word 모드면 start/update/commit_and_restart 가
+        // 조합 selection 을 끝-caret 으로 둬 caret 이 마지막 글자를 따라가고, 그 외에는 기존
+        // 전체 range selection(CUAS 즉시-terminate 회피 불변식)을 그대로 쓴다. 코어 한글
+        // 조합 로직·ATF·synth 와 무관한 TSF 표시(selection) 분기다.
+        // syllable 모드라도 정식 TSF 문서(메모장·WPF)는 끝-caret 을 쓴다(전체 range selection 이
+        // 밑줄을 가림). CUAS·판정 불가는 전체 range 유지 — `use_end_caret_selection`.
+        self.comp_mgr.set_selection_style(
+            self.engine.is_word_mode(),
+            self.composition_unsupported || self.known_cuas,
+            self.standard_doc,
+        );
+
+        // ── commit / preedit 처리 ──
+        // atf_fallback: 오버레이 폴백 경로에서 ATF 를 조용히 끈 순간을 호출부에 알리는 신호(앱당 1회 고지용).
+        let (commit, preedit, atf_fallback) = if self.composition_unsupported {
+            (None, None, self.render_overlay(result))
+        } else {
+            let (commit, preedit) = self.render_in_document(result, k, before);
+            (commit, preedit, false)
+        };
+
+        let schedule_flush = self.run_typefix(k, before, commit.as_deref(), preedit.as_deref());
+        KeyDownOutcome {
+            eaten: result.consumed,
+            schedule_flush,
+            atf_fallback,
+            ..Default::default()
+        }
     }
 
-    // 비밀번호/PIN 필드 여부 — AutoTypeFix 전 경로 런타임 AND-게이트. content_purpose 는
-    // OnSetFocus 에서 세팅되어 키 처리 중 불변이므로 진입 시 1회 산출한다. false 면 ATF
-    // 관찰·교정·undo 를 모두 차단해 비번 키스트로크가 어떤 버퍼·학습에도 잔류하지 않게
-    // 한다(수동 토글 상태는 config 무접촉이라 구조적으로 보존 — 이탈 시 자동 복원).
-    let atf_active = !engine.content_purpose().should_block_hangul();
+    /// 키 처리 밖에서 재변환 팝업이 닫혔으면 앱 선택의 기억을 지운다.
+    fn forget_closed_reconvert(&mut self) {
+        // 재변환 팝업이 이 키 전에 이미 닫혔다(마우스 확정·포커스 이동 등) — 선택은 앱이 이미
+        // 정리했으므로 손대지 않고 잊는다(낡은 원문을 다시 치면 엉뚱한 곳에 글자가 생긴다).
+        if self.reconv_live.is_some() && !self.engine.is_hanja_mode() {
+            // 알려진 한계 진단용(HANJA_WORD_SPEC §2.4c): 바깥 클릭으로 확정 없이 닫혔다면 선택이
+            // 남아 있을 수 있다. 길이만 남긴다(§2.8).
+            crate::register::dbg_log(&format!(
+                "hanja reconvert: 팝업이 키 밖에서 닫힘 → 선택 상태 잊음 (word_len={})",
+                self.reconv_live.as_deref().map_or(0, |w| w.chars().count())
+            ));
+            *self.reconv_live = None;
+        }
+    }
 
-    // ── Ctrl+Shift+Space: 수동 AutoTypeFix (typefix_convert) ──
-    //
-    // 갭 2 수정: TSF ReadOnly EditSession 으로 선택 영역 텍스트를 읽어
-    // engine.set_surrounding_text() 설정 후 typefix_convert() 를 호출한다.
-    // 선택 읽기 실패(비선택 상태, 앱 거부 등) 시 surrounding 을 비운다(fail-closed) —
-    // 엔진은 컨텍스트 공용이고 reset() 이 surrounding 을 보존하므로, 이전 한자키(대상②)
-    // 등이 남긴 stale 선택을 typefix_convert 가 변환해 캐럿 앞 엉뚱한 글자를 지우지 않게.
-    // (typefix_convert 는 선택 구간 필수라 빈 값이면 None — 종전 비선택 동작과 동일.)
-    if modifiers.control && modifiers.shift && keycode == KeyCode::Space {
-        match composition::read_selection_text(context, tid) {
+    /// Ctrl+Shift+Space: 선택 영역을 한/영으로 바꾼다(수동 `AutoTypeFix`).
+    fn manual_typefix(&mut self) -> KeyDownOutcome {
+        // ── Ctrl+Shift+Space: 수동 AutoTypeFix (typefix_convert) ──
+        //
+        // 갭 2 수정: TSF ReadOnly EditSession 으로 선택 영역 텍스트를 읽어
+        // engine.set_surrounding_text() 설정 후 typefix_convert() 를 호출한다.
+        // 선택 읽기 실패(비선택 상태, 앱 거부 등) 시 surrounding 을 비운다(fail-closed) —
+        // 엔진은 컨텍스트 공용이고 reset() 이 surrounding 을 보존하므로, 이전 한자키(대상②)
+        // 등이 남긴 stale 선택을 typefix_convert 가 변환해 캐럿 앞 엉뚱한 글자를 지우지 않게.
+        // (typefix_convert 는 선택 구간 필수라 빈 값이면 None — 종전 비선택 동작과 동일.)
+        match composition::read_selection_text(self.context, self.tid) {
             // 선택 영역이 실제로 존재하는 경우만 (cursor != anchor)
             Some(sel) if sel.cursor != sel.anchor => {
-                engine.set_surrounding_text(sel.surrounding_text, sel.cursor, sel.anchor);
+                self.engine.set_surrounding_text(sel.surrounding_text, sel.cursor, sel.anchor);
             }
-            _ => engine.set_surrounding_text(String::new(), 0, 0),
+            _ => self.engine.set_surrounding_text(String::new(), 0, 0),
         }
         // surrounding 설정 여부에 무관하게 typefix_convert 호출
         let mut schedule_flush = false;
-        if let Some((_offset, delete_count, replacement)) = engine.typefix_convert(0) {
+        if let Some((_offset, delete_count, replacement)) = self.engine.typefix_convert(0) {
             // 문서가 바뀐다 — 상용구 꼬리가 낡는다.
-            engine.snippet_reset();
-            let outcome = comp_mgr.replace_surrounding(
-                context,
-                tid,
+            self.engine.snippet_reset();
+            let outcome = self.comp_mgr.replace_surrounding(
+                self.context,
+                self.tid,
                 delete_count,
                 &replacement,
                 "",
-                comp_sink,
+                self.comp_sink,
             );
             // 수동 typefix 는 preedit="" 라 Normal(native) 또는 SynthBatch(synth)만
             // 발생한다(PhaseSplit 은 미발생 — exhaustive 위해 arm 만 존재).
             match outcome {
                 ReplaceOutcome::Normal => {}
                 ReplaceOutcome::PhaseSplit => schedule_flush = true, // native(형식상 안전망)
-                ReplaceOutcome::SynthBatch => engine.remove_preedit(),
+                ReplaceOutcome::SynthBatch => self.engine.remove_preedit(),
                 ReplaceOutcome::SynthHeadTail => {
                     // preedit="" 경로라 미발생(방어적). 엔진 preedit 클리어 + 슬롯 폐기.
                     let _ = crate::synth_input::discard_pending_tail();
-                    engine.remove_preedit();
+                    self.engine.remove_preedit();
                 }
             }
         }
-        return KeyDownOutcome { eaten: true, schedule_flush, ..Default::default() };
+        KeyDownOutcome { eaten: true, schedule_flush, ..Default::default() }
     }
 
-    // ── Ctrl+Z AutoTypeFix 되돌리기 (press_key 전에 먼저 검사) ──
-    // 비번 필드(atf_active=false)에서는 진입 자체를 차단한다 — undo_states 는 이미
-    // 클리어됐고 관찰도 게이트돼 새 undo 가 형성되지 않으나, 방어적으로 try_undo 호출
-    // (내부 undo.take)까지 막아 일반 Ctrl+Z 로 자연 폴백시킨다.
-    let atf_undo = if atf_active {
-        auto_typefix::try_undo(atf_state, keycode, modifiers)
-    } else {
-        None
-    };
-    if let Some(apply) = atf_undo {
+    /// Ctrl+Z: 방금 한 교정을 되돌린다. 되돌릴 교정이 없으면 `None`.
+    fn undo_typefix(&mut self, k: Key) -> Option<KeyDownOutcome> {
+        // ── Ctrl+Z AutoTypeFix 되돌리기 (press_key 전에 먼저 검사) ──
+        // 비번 필드(atf_active=false)에서는 진입 자체를 차단한다 — undo_states 는 이미
+        // 클리어됐고 관찰도 게이트돼 새 undo 가 형성되지 않으나, 방어적으로 try_undo 호출
+        // (내부 undo.take)까지 막아 일반 Ctrl+Z 로 자연 폴백시킨다.
+        if !k.atf_active {
+            return None;
+        }
+        let apply = auto_typefix::try_undo(self.atf_state, k.keycode, k.modifiers)?;
         // 문서가 바뀐다 — 상용구 꼬리가 낡는다.
-        engine.snippet_reset();
-        let outcome = comp_mgr.replace_surrounding(
-            context,
-            tid,
+        self.engine.snippet_reset();
+        let outcome = self.comp_mgr.replace_surrounding(
+            self.context,
+            self.tid,
             apply.delete_chars,
             &apply.commit_text,
             &apply.replay_preedit,
-            comp_sink,
+            self.comp_sink,
         );
         // undo 는 replay_preedit="" 라 Normal(native) 또는 SynthBatch(synth)만 발생한다
         // (PhaseSplit 은 미발생 — exhaustive 위해 arm 만 존재).
@@ -560,221 +738,195 @@ pub fn handle_key_down(
         match outcome {
             ReplaceOutcome::Normal => {}
             ReplaceOutcome::PhaseSplit => schedule_flush = true,
-            ReplaceOutcome::SynthBatch => engine.remove_preedit(),
+            ReplaceOutcome::SynthBatch => self.engine.remove_preedit(),
             ReplaceOutcome::SynthHeadTail => {
                 // replay_preedit="" 경로라 미발생(방어적). 엔진 preedit 클리어 + 슬롯 폐기.
                 let _ = crate::synth_input::discard_pending_tail();
-                engine.remove_preedit();
+                self.engine.remove_preedit();
             }
         }
-        return KeyDownOutcome { eaten: true, schedule_flush, ..Default::default() };
+        Some(KeyDownOutcome { eaten: true, schedule_flush, ..Default::default() })
     }
 
-    // ── Phase 4(S1): 보유 영문 라이브 조합 중 Backspace ──
-    //
-    // 보유 영문(english_hold = committed=0 라이브 조합)은 코어 엔진이 추적하지 않는 TSF-측
-    // 조합이다. 이 상태의 Backspace 를 press_key 로 보내면(영문 모드라 엔진이 미소비) 앱으로
-    // 흘러가 english_hold 가 불변인 채 desync 가 나고, 다음 영문 키의 hold_english 가 전체를
-    // 덮어써 백스페이스가 무효화된다. 따라서 여기서 직접 처리한다(한글 word 모드 Backspace=
-    // 코어 키스트로크 재생과는 별개 — 보유 영문은 항상 영문 모드라 섞이지 않는다):
-    //  ① english_hold 마지막 문자 pop + 라이브 조합 재렌더(비면 조합 종료/보유 해제),
-    //  ② ATF 키스트로크 버퍼도 1개 동기 축소(둘 다 키당 1자 → 순방향 delete_chars 매칭 유지),
-    //  ③ 앱에는 전달하지 않고 소비(eaten=true).
-    // OnTestKeyDown 에서 이미 소비(eaten=TRUE)되어 OnKeyDown 호출이 보장된다.
-    if keycode == KeyCode::Backspace && comp_mgr.english_hold_active() && !popup.is_active() {
-        comp_mgr.backspace_english_hold(context, tid);
-        atf_state.pop_keystroke();
-        // 보유 영문은 엔진이 확정한 글(상용구 꼬리)에 들어 있다 — 꼬리도 한 글자 줄인다.
-        engine.snippet_note_host_backspace();
-        crate::register::dbg_log(
-            "handle_key_down: 보유 영문 Backspace → english_hold pop + ATF 버퍼 동기 축소(앱 미전달)",
-        );
-        return KeyDownOutcome {
-            eaten: true,
-            schedule_flush: false,
-            ..Default::default()
-        };
-    }
-
-    // ── 단어모드 GAP2: 보유 영문 경계확정 (OnTestKeyDown 미발화 앱 = wmux 전용 보강) ──
-    //
-    // 보유 영문(english_hold)은 코어가 추적하지 않는 TSF-측 committed=0 라이브 조합이다.
-    // 경계/네비키(Enter/Tab/Esc/방향/Home/End/PgUp·Dn) 또는 넘패드(NumLock 숫자)가 오면
-    // 보유분을 먼저 영문 그대로 확정한 뒤 키를 앱에 통과시켜야 한다. 정상 TSF 앱
-    // (wezterm/Word)은 OnTestKeyDown 의 commit_for_passthrough(text_service.rs:869/894)가
-    // 이를 처리하지만, wmux(xterm.js/Blink)는 OnTestKeyDown 을 발화하지 않아 그 게이트가
-    // 죽는다. 그러면 press_key 가 이 키를 미소비 → 아래 397 early-return 으로 빠져
-    // confirm_english_hold(:501)에 도달하지 못해 보유 조합이 문서에 잔류한 채 키만 앱으로
-    // 통과 → desync. 여기서 press_key 전에 직접 확정한다.
-    //
-    // 한글 라이브 단어(word 모드)는 여기서 건드리지 않는다 — 엔진 press_key 의
-    // committed_passthrough(press_key.rs:238/507)가 확정하므로. 그래서 게이트는
-    // english_hold_active 전용. 이중확정 안전: OnTestKeyDown 발화 앱은 거기서 이미 확정해
-    // english_hold 가 비어 active=false → 이 블록 미진입(앱별 상호배타).
-    if comp_mgr.english_hold_active()
-        && !popup.is_active()
-        && (is_commit_passthrough_key(keycode) || is_numpad_vk(vk))
-    {
-        comp_mgr.confirm_english_hold(context, tid);
-        // press_key 를 거치지 않으므로 홀로 쌍초성 풀어쓰기 표시를 여기서 맞춘다: 수정자 없는
-        // Enter·Tab·Esc 는 낱말 경계, 그 밖(화살표·넘패드)은 확정된 낱말 안 글자다.
-        if matches!(keycode, KeyCode::Enter | KeyCode::Tab | KeyCode::Escape)
-            && !(modifiers.control || modifiers.alt || modifiers.super_key)
-        {
-            engine.note_word_boundary();
-        } else {
-            engine.note_text_committed();
+    /// 보유 영문(라이브 조합)이 떠 있을 때의 Backspace 와 경계 키를 처리한다.
+    ///
+    /// 해당하지 않으면 `None` — 평소 경로로 간다.
+    fn handle_english_hold(&mut self, k: Key) -> Option<KeyDownOutcome> {
+        // ── Phase 4(S1): 보유 영문 라이브 조합 중 Backspace ──
+        //
+        // 보유 영문(english_hold = committed=0 라이브 조합)은 코어 엔진이 추적하지 않는 TSF-측
+        // 조합이다. 이 상태의 Backspace 를 press_key 로 보내면(영문 모드라 엔진이 미소비) 앱으로
+        // 흘러가 english_hold 가 불변인 채 desync 가 나고, 다음 영문 키의 hold_english 가 전체를
+        // 덮어써 백스페이스가 무효화된다. 따라서 여기서 직접 처리한다(한글 word 모드 Backspace=
+        // 코어 키스트로크 재생과는 별개 — 보유 영문은 항상 영문 모드라 섞이지 않는다):
+        //  ① english_hold 마지막 문자 pop + 라이브 조합 재렌더(비면 조합 종료/보유 해제),
+        //  ② ATF 키스트로크 버퍼도 1개 동기 축소(둘 다 키당 1자 → 순방향 delete_chars 매칭 유지),
+        //  ③ 앱에는 전달하지 않고 소비(eaten=true).
+        // OnTestKeyDown 에서 이미 소비(eaten=TRUE)되어 OnKeyDown 호출이 보장된다.
+        if k.keycode == KeyCode::Backspace && self.comp_mgr.english_hold_active() && !self.popup.is_active() {
+            self.comp_mgr.backspace_english_hold(self.context, self.tid);
+            self.atf_state.pop_keystroke();
+            // 보유 영문은 엔진이 확정한 글(상용구 꼬리)에 들어 있다 — 꼬리도 한 글자 줄인다.
+            self.engine.snippet_note_host_backspace();
+            crate::register::dbg_log(
+                "handle_key_down: 보유 영문 Backspace → english_hold pop + ATF 버퍼 동기 축소(앱 미전달)",
+            );
+            return Some(KeyDownOutcome {
+                eaten: true,
+                schedule_flush: false,
+                ..Default::default()
+            });
         }
-        crate::register::dbg_log_ev!(
-            "handle_key_down: 보유 영문 경계확정(navkey/numpad) → 통과(eaten=false)",
-            "handle_key_down: 보유 영문 경계확정(navkey/numpad vk=0x{:02X}) → 통과(eaten=false)",
-            vk
-        );
-        return KeyDownOutcome {
-            eaten: false,
-            schedule_flush: false,
-            ..Default::default()
-        };
+
+        // ── 단어모드 GAP2: 보유 영문 경계확정 (OnTestKeyDown 미발화 앱 = wmux 전용 보강) ──
+        //
+        // 보유 영문(english_hold)은 코어가 추적하지 않는 TSF-측 committed=0 라이브 조합이다.
+        // 경계/네비키(Enter/Tab/Esc/방향/Home/End/PgUp·Dn) 또는 넘패드(NumLock 숫자)가 오면
+        // 보유분을 먼저 영문 그대로 확정한 뒤 키를 앱에 통과시켜야 한다. 정상 TSF 앱
+        // (wezterm/Word)은 OnTestKeyDown 의 commit_for_passthrough(text_service.rs:869/894)가
+        // 이를 처리하지만, wmux(xterm.js/Blink)는 OnTestKeyDown 을 발화하지 않아 그 게이트가
+        // 죽는다. 그러면 press_key 가 이 키를 미소비 → 아래 397 early-return 으로 빠져
+        // confirm_english_hold(:501)에 도달하지 못해 보유 조합이 문서에 잔류한 채 키만 앱으로
+        // 통과 → desync. 여기서 press_key 전에 직접 확정한다.
+        //
+        // 한글 라이브 단어(word 모드)는 여기서 건드리지 않는다 — 엔진 press_key 의
+        // committed_passthrough(press_key.rs:238/507)가 확정하므로. 그래서 게이트는
+        // english_hold_active 전용. 이중확정 안전: OnTestKeyDown 발화 앱은 거기서 이미 확정해
+        // english_hold 가 비어 active=false → 이 블록 미진입(앱별 상호배타).
+        if self.comp_mgr.english_hold_active()
+            && !self.popup.is_active()
+            && (is_commit_passthrough_key(k.keycode) || is_numpad_vk(k.vk))
+        {
+            self.comp_mgr.confirm_english_hold(self.context, self.tid);
+            // press_key 를 거치지 않으므로 홀로 쌍초성 풀어쓰기 표시를 여기서 맞춘다: 수정자 없는
+            // Enter·Tab·Esc 는 낱말 경계, 그 밖(화살표·넘패드)은 확정된 낱말 안 글자다.
+            if matches!(k.keycode, KeyCode::Enter | KeyCode::Tab | KeyCode::Escape)
+                && !(k.modifiers.control || k.modifiers.alt || k.modifiers.super_key)
+            {
+                self.engine.note_word_boundary();
+            } else {
+                self.engine.note_text_committed();
+            }
+            crate::register::dbg_log_ev!(
+                "handle_key_down: 보유 영문 경계확정(navkey/numpad) → 통과(eaten=false)",
+                "handle_key_down: 보유 영문 경계확정(navkey/numpad vk=0x{:02X}) → 통과(eaten=false)",
+                k.vk
+            );
+            return Some(KeyDownOutcome {
+                eaten: false,
+                schedule_flush: false,
+                ..Default::default()
+            });
+        }
+        None
     }
 
-    // ── Backspace 관찰 (blacklist 재트리거 감지용) ──
-    // 비번 필드(atf_active=false)에서는 관찰 금지 — recent_corrections 에 잔류 방지.
-    if atf_active && keycode == KeyCode::Backspace {
-        auto_typefix::observe_backspace(atf_state, &config.engine.auto_typefix);
-    }
-
-    // ── 한자 단어: 한자키 직전 surrounding 갱신 (HANJA_WORD_SPEC §4.4, Q9) ──
-    //
-    // 조합 중이든 idle 이든 실제 문서의 커서 앞 텍스트를 읽어 넣는다. 이 컨텍스트는 한 번
-    // 이라도 surrounding 을 받으면(surrounding_seen) 이후 빈 값이 "검증 실패" 라, 조합 중에
-    // 빈 값을 넣으면 확정 접두가 있는 대상① 이 늘 단음절로 퇴화한다. 읽기 실패는 빈 값 →
-    // 안전한 쪽(단음절)으로 떨어진다.
-    // - 조합(조합 range 가 selection)이 떠 있으면 선택을 무시하고 선택 끝을 커서로 삼는다
-    //   (조합 중 선택 무시 §2.4.4 — selection 은 조합 range 이지 사용자 선택이 아니다).
-    // - `surrounding_includes_preedit` 는 조합 텍스트가 실제로 문서 안에 있을 때만 켠다.
-    //   오버레이 앱은 preedit 이 창에만 있어 `prefix+pre` 절을 열면 클릭 드리프트(문서의
-    //   기존 "…대한민국" 뒤 클릭 + 오버레이 "국")가 검증을 뚫는다(§2.2.3).
-    // 비번 필드(atf_active=false)에서는 문서 텍스트를 읽지 않는다(엔진도 차단).
-    //
-    // CUAS 조합-only 문서(HANJA_WORD_SPEC §2.2.3 CUAS 예외·§2.4c — Telegram 등 Qt IMM32 앱):
-    // - 조합 중: 문서가 조합 글자만 보여 접두 대조가 늘 실패한다. 학습된 CUAS 창에서 조합이
-    //   문서에 있고 읽은 값이 조합 글자뿐이면 이 키 한 번만 대조를 생략한다(버퍼를 믿는다).
-    //   클릭은 조합 종료(마우스 가드)·포커스 정리가 버퍼를 비운다.
-    // - idle: text_service 가 앱에서 받은 재변환 단어(`reconv`, 앱이 이미 선택)를 선택으로 넣는다.
-    let hanja_key_read = atf_active && engine.is_hanja_key(keycode);
-    let reconv_word: Option<String> = reconv.as_ref().filter(|_| hanja_key_read).map(|w| {
-        w.text
-            .chars()
-            .skip(w.start as usize)
-            .take(w.end.saturating_sub(w.start) as usize)
-            .collect()
-    });
-    if hanja_key_read {
-        let doc_composition = comp_mgr.is_active() && !composition_unsupported;
-        let collapse = engine.is_composing() || comp_mgr.is_active();
+    /// 한자키면 커서 주변 글(또는 재변환 단어)을 엔진에 넣는다.
+    ///
+    /// 반환: `(한자키라 읽었는가, 재변환 단어)`.
+    fn feed_hanja_surrounding(&mut self, k: Key) -> (bool, Option<String>) {
+        // ── 한자 단어: 한자키 직전 surrounding 갱신 (HANJA_WORD_SPEC §4.4, Q9) ──
+        //
+        // 조합 중이든 idle 이든 실제 문서의 커서 앞 텍스트를 읽어 넣는다. 이 컨텍스트는 한 번
+        // 이라도 surrounding 을 받으면(surrounding_seen) 이후 빈 값이 "검증 실패" 라, 조합 중에
+        // 빈 값을 넣으면 확정 접두가 있는 대상① 이 늘 단음절로 퇴화한다. 읽기 실패는 빈 값 →
+        // 안전한 쪽(단음절)으로 떨어진다.
+        // - 조합(조합 range 가 selection)이 떠 있으면 선택을 무시하고 선택 끝을 커서로 삼는다
+        //   (조합 중 선택 무시 §2.4.4 — selection 은 조합 range 이지 사용자 선택이 아니다).
+        // - `surrounding_includes_preedit` 는 조합 텍스트가 실제로 문서 안에 있을 때만 켠다.
+        //   오버레이 앱은 preedit 이 창에만 있어 `prefix+pre` 절을 열면 클릭 드리프트(문서의
+        //   기존 "…대한민국" 뒤 클릭 + 오버레이 "국")가 검증을 뚫는다(§2.2.3).
+        // 비번 필드(atf_active=false)에서는 문서 텍스트를 읽지 않는다(엔진도 차단).
+        //
+        // CUAS 조합-only 문서(HANJA_WORD_SPEC §2.2.3 CUAS 예외·§2.4c — Telegram 등 Qt IMM32 앱):
+        // - 조합 중: 문서가 조합 글자만 보여 접두 대조가 늘 실패한다. 학습된 CUAS 창에서 조합이
+        //   문서에 있고 읽은 값이 조합 글자뿐이면 이 키 한 번만 대조를 생략한다(버퍼를 믿는다).
+        //   클릭은 조합 종료(마우스 가드)·포커스 정리가 버퍼를 비운다.
+        // - idle: text_service 가 앱에서 받은 재변환 단어(`reconv`, 앱이 이미 선택)를 선택으로 넣는다.
+        if !(k.atf_active && self.engine.is_hanja_key(k.keycode)) {
+            return (false, None);
+        }
+        let reconv_word: Option<String> = self.reconv.as_ref().map(|w| {
+            w.text
+                .chars()
+                .skip(w.start as usize)
+                .take(w.end.saturating_sub(w.start) as usize)
+                .collect()
+        });
+        let doc_composition = self.comp_mgr.is_active() && !self.composition_unsupported;
+        let collapse = self.engine.is_composing() || self.comp_mgr.is_active();
         let mut unverifiable = false;
-        if let (Some(w), Some(_)) = (reconv.as_ref(), reconv_word.as_ref()) {
-            engine.set_surrounding_includes_preedit(false);
+        if let (Some(w), Some(_)) = (self.reconv.as_ref(), reconv_word.as_ref()) {
+            self.engine.set_surrounding_includes_preedit(false);
             crate::register::dbg_log(&format!(
                 "hanja surrounding: 재변환 len={} cursor={} anchor={}",
                 w.text.chars().count(),
                 w.end,
                 w.start
             ));
-            engine.set_surrounding_text(w.text.clone(), w.end, w.start);
+            self.engine.set_surrounding_text(w.text.clone(), w.end, w.start);
         } else {
-            engine.set_surrounding_includes_preedit(doc_composition);
-            match composition::read_hanja_surrounding(context, tid, collapse) {
-                Some(s) => {
-                    // 조합이 실제로 문서에 있을 때만(오버레이 폴백 모드는 클릭이 조합 종료를
-                    // 부르지 않아 버퍼가 옮겨진 캐럿을 모른다 — 종전대로 단음절로 퇴화).
-                    unverifiable = known_cuas
-                        && engine.is_composing()
-                        && doc_composition
-                        && !s.surrounding_text.is_empty()
-                        && s.surrounding_text == engine.preedit_str();
-                    crate::register::dbg_log(&format!(
-                        "hanja surrounding: len={} cursor={} anchor={} collapse={collapse} in_doc={doc_composition} cuas_comp_only={unverifiable}",
-                        s.surrounding_text.chars().count(),
-                        s.cursor,
-                        s.anchor
-                    ));
-                    engine.set_surrounding_text(s.surrounding_text, s.cursor, s.anchor);
-                }
-                None => {
-                    crate::register::dbg_log(
-                        "hanja surrounding: 읽기 실패 → 빈 값(확정 접두 대상① 단음절 퇴화)",
-                    );
-                    engine.set_surrounding_text(String::new(), 0, 0);
-                }
+            self.engine.set_surrounding_includes_preedit(doc_composition);
+            if let Some(s) = composition::read_hanja_surrounding(self.context, self.tid, collapse) {
+                // 조합이 실제로 문서에 있을 때만(오버레이 폴백 모드는 클릭이 조합 종료를
+                // 부르지 않아 버퍼가 옮겨진 캐럿을 모른다 — 종전대로 단음절로 퇴화).
+                unverifiable = self.known_cuas
+                    && self.engine.is_composing()
+                    && doc_composition
+                    && !s.surrounding_text.is_empty()
+                    && s.surrounding_text == self.engine.preedit_str();
+                crate::register::dbg_log(&format!(
+                    "hanja surrounding: len={} cursor={} anchor={} collapse={collapse} in_doc={doc_composition} cuas_comp_only={unverifiable}",
+                    s.surrounding_text.chars().count(),
+                    s.cursor,
+                    s.anchor
+                ));
+                self.engine.set_surrounding_text(s.surrounding_text, s.cursor, s.anchor);
+            } else {
+                crate::register::dbg_log(
+                    "hanja surrounding: 읽기 실패 → 빈 값(확정 접두 대상① 단음절 퇴화)",
+                );
+                self.engine.set_surrounding_text(String::new(), 0, 0);
             }
         }
-        engine.set_surrounding_prefix_unverifiable(unverifiable);
+        self.engine.set_surrounding_prefix_unverifiable(unverifiable);
+        (true, reconv_word)
     }
 
-    let was_composing = engine.is_composing();
-    let prev_mode = engine.input_category();
-
-    // ── 상용구: 이 키 직전 상태 ──
-    // 엔진은 조합 중이던 글을 이번 키의 확정으로 보고 `delete_text` 에서 뺀다. 그 글이 문서 안에
-    // 조합으로 떠 있었다면 교체 때 함께 지워야 하므로 키 처리 전에 기억한다(영문 보유·오버레이
-    // 조합은 따로 다룬다 — `apply_snippet_replacement`). 꼬리가 비어 경계를 모르면 커서 앞
-    // 글자를 읽어 엔진에 알린다(엔진은 TSF 가 보지 못하는 키·클릭 뒤 낡은 꼬리를 `snippet_reset`
-    // 으로 비우므로, 새 글 시작이 줄 머리·공백 뒤인지는 문서에서만 알 수 있다).
-    let snippet_on = atf_active && engine.snippet_enabled();
-    let snippet_pre_preedit: String = if snippet_on
-        && was_composing
-        && comp_mgr.is_active()
-        && !composition_unsupported
-        && !comp_mgr.english_hold_active()
-    {
-        engine.preedit_str().to_string()
-    } else {
-        String::new()
-    };
-    let mut snippet_fed_surrounding = false;
-    if snippet_on
-        && engine.snippet_tail().is_empty()
-        && !was_composing
-        && !comp_mgr.is_active()
-        && !popup.is_active()
-        && keycode.is_character_key()
-        && !(modifiers.control || modifiers.alt || modifiers.super_key)
-    {
-        if let Some(r) = composition::read_hanja_surrounding(context, tid, false) {
-            // 커서 뒤 글은 엔진에 넘기지 않는다(경계 판정에 필요한 건 커서 앞뿐이다).
-            let before: String = r.surrounding_text.chars().take(r.cursor as usize).collect();
-            crate::register::dbg_log(&format!(
-                "snippet feed: before_len={} cursor={} anchor={}",
-                before.chars().count(),
-                r.cursor,
-                r.anchor
-            ));
-            engine.set_surrounding_text(before, r.cursor, r.anchor);
-            snippet_fed_surrounding = true;
+    /// 상용구 꼬리가 비었으면 커서 앞 글을 엔진에 알린다. 넣었으면 `true`(키 처리 뒤 비워야 한다).
+    fn feed_snippet_context(&mut self, k: Key, before: Before) -> bool {
+        if k.atf_active
+            && self.engine.snippet_enabled()
+            && self.engine.snippet_tail().is_empty()
+            && !before.was_composing
+            && !self.comp_mgr.is_active()
+            && !self.popup.is_active()
+            && k.keycode.is_character_key()
+            && !(k.modifiers.control || k.modifiers.alt || k.modifiers.super_key)
+        {
+            if let Some(r) = composition::read_hanja_surrounding(self.context, self.tid, false) {
+                // 커서 뒤 글은 엔진에 넘기지 않는다(경계 판정에 필요한 건 커서 앞뿐이다).
+                let text_before: String = r.surrounding_text.chars().take(r.cursor as usize).collect();
+                crate::register::dbg_log(&format!(
+                    "snippet feed: before_len={} cursor={} anchor={}",
+                    text_before.chars().count(),
+                    r.cursor,
+                    r.anchor
+                ));
+                self.engine.set_surrounding_text(text_before, r.cursor, r.anchor);
+                return true;
+            }
         }
+        false
     }
-    // 모음 끌어오기(순아래 두벌식)가 확정된 앞 음절을 고치려면 문서 안 조합과 커서 앞 삭제가
-    // 되어야 한다. 오버레이 폴백(조합 미지원)·CUAS 앱에서는 끄고, 그때 엔진은 끌지 않고 친
-    // 그대로 둔다.
-    engine.set_vowel_pull_retract_capable(!composition_unsupported && !known_cuas);
-    let result = engine.press_key(keycode, modifiers, config);
-    if snippet_fed_surrounding {
-        // 한자키가 읽어 넣은 평문과 같은 이유로 키 처리 직후 비운다(공용 엔진에 평문을 남기지 않는다).
-        engine.set_surrounding_text(String::new(), 0, 0);
-    }
-    // 상황 알림: 비밀번호 칸이라 한/영 전환이 거부됐다면 이벤트를 남긴다(NOTIFY_SPEC §2.1 E4).
-    // `last_toggle_blocked` 는 다음 press_key 진입 때 false 로 돌아가므로(ATF replay 의 press_key 포함)
-    // **반드시 이 키의 press_key 직후**에 읽는다. 게이트·표시는 호출자(text_service)가 한다.
-    if engine.last_toggle_blocked() {
-        atf_state.note_toggle_blocked();
-    }
-    // ── 상용구 등록 단축키 ──
-    // 엔진은 TSF 에서 선택 글을 모른다(surrounding 을 키마다 받지 않는다) — 비어 있으면 문서에서
-    // 직접 읽는다(클립보드는 쓰지 않는다). 비밀번호 칸에서는 엔진이 이 신호를 내지 않는다.
-    if let Some(sel) = engine.take_snippet_register() {
-        let text = if sel.is_empty() && atf_active {
-            composition::read_selection_text(context, tid)
+
+    /// 상용구 등록 단축키였으면 넘길 선택 글을 담아 돌려준다.
+    fn take_snippet_register(&mut self, k: Key) -> Option<KeyDownOutcome> {
+        // 엔진은 TSF 에서 선택 글을 모른다(surrounding 을 키마다 받지 않는다) — 비어 있으면 문서에서
+        // 직접 읽는다(클립보드는 쓰지 않는다). 비밀번호 칸에서는 엔진이 이 신호를 내지 않는다.
+        let sel = self.engine.take_snippet_register()?;
+        let text = if sel.is_empty() && k.atf_active {
+            composition::read_selection_text(self.context, self.tid)
                 .and_then(|r| {
                     crate::snippet_gate::selection_from_read(&r.surrounding_text, r.cursor, r.anchor)
                 })
@@ -786,216 +938,194 @@ pub fn handle_key_down(
             "snippet register: 등록 단축키 selection_len={}",
             text.chars().count()
         ));
-        return KeyDownOutcome {
+        Some(KeyDownOutcome {
             eaten: true,
-            snippet_register: Some(text),
+            snippet: SnippetFollowup::Register(text),
             ..Default::default()
-        };
-    }
-    // 한자키가 읽어 넣은 문서 평문·선택은 대상 해석(press_key) 직후 비운다 — 팝업 확정은
-    // surrounding 을 쓰지 않고 Q7(a) 재타는 다시 읽는다. 공용 엔진에 남기면 다른 앱·
-    // 수동 typefix 가 stale 선택을 쓰게 된다. 빈 값이라도 surrounding_seen 은 유지된다.
-    if hanja_key_read {
-        engine.set_surrounding_text(String::new(), 0, 0);
-        engine.set_surrounding_prefix_unverifiable(false);
+        })
     }
 
-    // ── 한자 재변환 선택 정리 (HANJA_WORD_SPEC §2.4c) ──
-    let mut reinject_after_drain: Option<String> = None;
-    // 재변환 단어로 선택 변환 팝업이 떴으면 원문을 기억해 둔다(확정이 선택을 대체한다).
-    // 팝업이 안 떴거나(사전에 없음·공백 단어) 확정 없이 닫혔으면 원문을 그대로 다시 쳐서
-    // 앱 선택을 푼다 — 남겨 두면 다음 글자가 단어를 지운다. 합성 UNICODE 는 팝업이 떠 있어도
-    // sink 에서 통과한다(synth_input echo 카운터).
-    if let Some(word) = reconv_word {
-        if engine.is_hanja_mode() && engine.hanja_source() == HanjaSource::Selection {
-            *reconv_live = Some(word);
-        } else {
-            crate::register::dbg_log(&format!(
-                "hanja reconvert: 팝업 없음 → 선택 풀기 len={}",
-                word.chars().count()
-            ));
-            crate::synth_input::send_replacement_batch(0, &word);
+    /// 한자 재변환 선택을 정리한다(`HANJA_WORD_SPEC` §2.4c).
+    ///
+    /// 반환: 엔진 출력을 버리고 원문을 다시 친 뒤 이 키를 재주입해야 하면 그 원문.
+    fn settle_reconvert(&mut self, reconv_word: Option<String>) -> Option<String> {
+        // 재변환 단어로 선택 변환 팝업이 떴으면 원문을 기억해 둔다(확정이 선택을 대체한다).
+        // 팝업이 안 떴거나(사전에 없음·공백 단어) 확정 없이 닫혔으면 원문을 그대로 다시 쳐서
+        // 앱 선택을 푼다 — 남겨 두면 다음 글자가 단어를 지운다. 합성 UNICODE 는 팝업이 떠 있어도
+        // sink 에서 통과한다(synth_input echo 카운터).
+        if let Some(word) = reconv_word {
+            if self.engine.is_hanja_mode() && self.engine.hanja_source() == HanjaSource::Selection {
+                *self.reconv_live = Some(word);
+            } else {
+                crate::register::dbg_log(&format!(
+                    "hanja reconvert: 팝업 없음 → 선택 풀기 len={}",
+                    word.chars().count()
+                ));
+                crate::synth_input::send_replacement_batch(0, &word);
+            }
+        } else if self.reconv_live.is_some() && !self.engine.is_hanja_mode() {
+            let word = self.reconv_live.take().unwrap_or_default();
+            if self.engine.popup_reprocessed() {
+                // 팝업 미지원 키(자모·문장부호 등)로 닫혀 그 키가 재처리됐다. 그 출력을 지금 문서에
+                // 쓰면 아직 선택된 단어를 먼저 대체하고, 뒤늦게 도착한 원문 다시 치기가 그 뒤에 붙는다
+                // (「우리 ㅇ학교」, VM 실측). 엔진 출력을 버리고 [원문 다시 치기 → 같은 키 재주입]을
+                // 입력 큐 순서로 보내 「우리 학교ㅇ」 이 되게 한다 — 아래 조기 반환들보다 앞에서 처리.
+                return Some(word);
+            } else if !self.engine.commit_str().is_empty() {
+                // `commit_changed` 는 Esc 취소에도 켜진다(실측) — 확정 버퍼에 글자가 있어야 확정이다.
+                crate::register::dbg_log("hanja reconvert: 확정 → 선택 대체");
+            } else {
+                crate::register::dbg_log(&format!(
+                    "hanja reconvert: 확정 없이 닫힘 → 선택 풀기 len={}",
+                    word.chars().count()
+                ));
+                crate::synth_input::send_replacement_batch(0, &word);
+            }
         }
-    } else if reconv_live.is_some() && !engine.is_hanja_mode() {
-        let word = reconv_live.take().unwrap_or_default();
-        if engine.popup_reprocessed() {
-            // 팝업 미지원 키(자모·문장부호 등)로 닫혀 그 키가 재처리됐다. 그 출력을 지금 문서에
-            // 쓰면 아직 선택된 단어를 먼저 대체하고, 뒤늦게 도착한 원문 다시 치기가 그 뒤에 붙는다
-            // (「우리 ㅇ학교」, VM 실측). 엔진 출력을 버리고 [원문 다시 치기 → 같은 키 재주입]을
-            // 입력 큐 순서로 보내 「우리 학교ㅇ」 이 되게 한다 — 아래 조기 반환들보다 앞에서 처리.
-            reinject_after_drain = Some(word);
-        } else if !engine.commit_str().is_empty() {
-            // `commit_changed` 는 Esc 취소에도 켜진다(실측) — 확정 버퍼에 글자가 있어야 확정이다.
-            crate::register::dbg_log("hanja reconvert: 확정 → 선택 대체");
-        } else {
-            crate::register::dbg_log(&format!(
-                "hanja reconvert: 확정 없이 닫힘 → 선택 풀기 len={}",
-                word.chars().count()
-            ));
-            crate::synth_input::send_replacement_batch(0, &word);
-        }
+        None
     }
 
-    crate::register::dbg_log_ev!(
-        &format!(
-            "handle_key_down: consumed={} commit_changed={} preedit_changed={} was_composing={} comp_active={}",
-            result.consumed, result.commit_changed, result.preedit_changed, was_composing, comp_mgr.is_active()
-        ),
-        "handle_key_down: vk=0x{:02X} consumed={} commit_changed={} preedit_changed={} was_composing={} comp_active={}",
-        vk, result.consumed, result.commit_changed, result.preedit_changed, was_composing, comp_mgr.is_active()
-    );
-
-    // 모드 전환 관찰 (사용자 수동 전환 — ATF 자체 전환과 구분은 process_after_key 내부에서)
-    // 비번 필드(atf_active=false)에서는 관찰 금지.
-    let current_mode = engine.input_category();
-    if atf_active && prev_mode != current_mode {
-        auto_typefix::observe_mode_switch(atf_state, &config.engine.auto_typefix);
-    }
-
-    if let Some(word) = reinject_after_drain {
+    /// 원문 다시 치기로 앱 선택을 푼 뒤 이 키를 다시 보낸다.
+    fn reinject_key(&mut self, k: Key, consumed: bool, word: &str) -> KeyDownOutcome {
         // 팝업 hide 액션을 먼저 내보낸다(reset 이 대기 액션을 지운다). 재주입은 재처리가 글자를
         // 냈거나 엔진이 소비하지 않은 키만 — 소비만 하고 글자가 없는 키(한/영 전환 등)를 다시
         // 보내면 두 번 토글된다. 원 키는 이 경로에서 늘 먹는다(미소비 키를 통과시키면 앱이 아직
         // 선택된 단어에 적용해 Backspace 가 단어를 지운다).
-        let caret_rect = get_composition_screen_rect(context, tid);
-        drain_popup_actions(engine, popup, caret_rect);
-        let reinject = !result.consumed
-            || !engine.commit_str().is_empty()
-            || !engine.preedit_str().is_empty();
-        engine.reset();
+        let caret_rect = get_composition_screen_rect(self.context, self.tid);
+        drain_popup_actions(self.engine, self.popup, caret_rect);
+        let reinject = !consumed
+            || !self.engine.commit_str().is_empty()
+            || !self.engine.preedit_str().is_empty();
+        self.engine.reset();
         crate::register::dbg_log(&format!(
             "hanja reconvert: 재처리 키로 닫힘 → 선택 풀기(다시 치기) len={} 재주입={} vk=0x{:02X}",
             word.chars().count(),
             reinject,
-            vk
+            k.vk
         ));
         // 선택은 원문 다시 치기(UNICODE)로 푼다. → 키로 접는 방식은 CUAS 미러 선택이 늦게 갱신돼
         // 재주입 키의 조합이 선택된 단어를 대체했다(단어 삭제, r12 VM 실측) — 쓰지 않는다.
-        crate::synth_input::send_replacement_batch(0, &word);
+        crate::synth_input::send_replacement_batch(0, word);
         if reinject {
-            crate::synth_input::send_key_tap(vk);
+            crate::synth_input::send_key_tap(k.vk);
         }
-        return KeyDownOutcome {
+        KeyDownOutcome {
             eaten: true,
             ..Default::default()
-        };
+        }
     }
 
-    if !result.consumed && !result.commit_changed && !result.preedit_changed {
-        // 팝업 중에도 소비하지 않은 키면 팝업 닫기 (Esc 등은 엔진이 HidePopup emit)
-        return KeyDownOutcome { eaten: false, schedule_flush: false, ..Default::default() };
-    }
+    /// 엔진이 낸 교체 페이로드(한자 단어·상용구·모음 끌어오기)를 문서에 적용한다.
+    ///
+    /// 적용했거나 키를 먹어야 하면 결과를, 평소 경로로 이어 가야 하면 `None` 을 돌려준다.
+    fn apply_engine_replacement(&mut self, snippet_pre_preedit: &str) -> Option<KeyDownOutcome> {
+        // ── 한자 단어 대상① 확정 — 교체 페이로드 (HANJA_WORD_SPEC §4.4) ──
+        // 확정 접두가 있는 대상① 확정은 commit_buffer 가 아니라 페이로드로 나온다(preedit ""
+        // 갱신만 보고). 아래 commit/preedit 처리로 내려가면 조합 음절만 지워지고 접두가 남으므로
+        // 여기서 교체하고 끝낸다(ATF 오케스트레이션도 건너뛴다 — 버퍼는 교체 함수가 폐기).
+        if let Some(rep) = self.engine.take_hanja_replacement() {
+            let schedule_flush = apply_hanja_payload(
+                self.engine,
+                self.comp_mgr,
+                self.context,
+                self.tid,
+                self.comp_sink,
+                self.composition_unsupported,
+                self.preedit_win,
+                self.fallback_pending,
+                self.atf_state,
+                &rep,
+            );
+            return Some(KeyDownOutcome {
+                eaten: true,
+                schedule_flush,
+                ..Default::default()
+            });
+        }
 
-    // ── 팝업 액션 drain ──
-    // press_key 가 내부적으로 process_popup_key 를 수행했으면 PopupAction 이 쌓임.
-    // 액션 루프는 first(Show*)/hide(HidePopup)/flash(★해제) 플래그만 수집하고,
-    // 렌더 데이터는 엔진 SoT view_model → to_render_state(§4) → send_render 로 보낸다.
-    // 이것이 H3/H4/H5/H9/H14 일괄 해소 지점 (첫 Show 부터 격자·헤더·뜻·★ 정확).
-    // 캐럿 rect(조합 range 스크린 좌표)를 함께 넘겨 팝업을 캐럿 하단에 앵커링(돋보기 추종).
-    let caret_rect = get_composition_screen_rect(context, tid);
-    drain_popup_actions(engine, popup, caret_rect);
-
-    // ── 한자 단어 대상① 확정 — 교체 페이로드 (HANJA_WORD_SPEC §4.4) ──
-    // 확정 접두가 있는 대상① 확정은 commit_buffer 가 아니라 페이로드로 나온다(preedit ""
-    // 갱신만 보고). 아래 commit/preedit 처리로 내려가면 조합 음절만 지워지고 접두가 남으므로
-    // 여기서 교체하고 끝낸다(ATF 오케스트레이션도 건너뛴다 — 버퍼는 교체 함수가 폐기).
-    if let Some(rep) = engine.take_hanja_replacement() {
-        let schedule_flush = apply_hanja_payload(
-            engine,
-            comp_mgr,
-            context,
-            tid,
-            comp_sink,
-            composition_unsupported,
-            preedit_win,
-            fallback_pending,
-            atf_state,
-            &rep,
-        );
-        return KeyDownOutcome {
-            eaten: true,
-            schedule_flush,
-            ..Default::default()
-        };
-    }
-
-    // ── 상용구 교체 페이로드 (확장·되돌리기) ──
-    // 이 키의 확정 글은 앱에 보내지 않고, 커서 앞 약어+트리거(또는 확장 내용)를 지운 뒤 내용(또는
-    // 약어+트리거)을 넣는다. 커밋·preedit 처리와 AutoTypeFix 는 건너뛴다.
-    if let Some(rep) = engine.take_snippet_replacement() {
-        let key_commit = engine.commit_str().to_string();
-        match apply_snippet_replacement(
-            engine,
-            comp_mgr,
-            context,
-            tid,
-            comp_sink,
-            composition_unsupported,
-            preedit_win,
-            fallback_pending,
-            atf_state,
-            &rep,
-            &snippet_pre_preedit,
-            &key_commit,
-        ) {
-            SnippetApply::Done { schedule_flush } => {
-                engine.clear_commit();
-                return KeyDownOutcome {
-                    eaten: true,
-                    schedule_flush,
-                    ..Default::default()
-                };
-            }
-            SnippetApply::Rejected(reason) => {
-                // 문서가 엔진이 아는 모습과 다르다(클릭·미소비 키로 캐럿이 옮겨졌거나 읽을 수 없는
-                // 문서) — 문서는 그대로다. 꼬리를 버리고, 확장 키는 보통 글자로 계속 처리한다.
-                engine.snippet_reset();
-                crate::register::dbg_log(&format!(
-                    "snippet replace: 거부 reason={reason} kind={:?} delete_chars={}",
-                    rep.kind, rep.delete_chars
-                ));
-                if rep.kind == unim::input_engine::SnippetReplaceKind::Undo {
-                    return KeyDownOutcome {
+        // ── 상용구 교체 페이로드 (확장·되돌리기) ──
+        // 이 키의 확정 글은 앱에 보내지 않고, 커서 앞 약어+트리거(또는 확장 내용)를 지운 뒤 내용(또는
+        // 약어+트리거)을 넣는다. 커밋·preedit 처리와 AutoTypeFix 는 건너뛴다.
+        if let Some(rep) = self.engine.take_snippet_replacement() {
+            let key_commit = self.engine.commit_str().to_string();
+            match apply_snippet_replacement(
+                self.engine,
+                self.comp_mgr,
+                self.context,
+                self.tid,
+                self.comp_sink,
+                self.composition_unsupported,
+                self.preedit_win,
+                self.fallback_pending,
+                self.atf_state,
+                &rep,
+                snippet_pre_preedit,
+                &key_commit,
+            ) {
+                SnippetApply::Done { schedule_flush } => {
+                    self.engine.clear_commit();
+                    return Some(KeyDownOutcome {
                         eaten: true,
-                        snippet_backspace: true,
+                        schedule_flush,
                         ..Default::default()
-                    };
+                    });
+                }
+                SnippetApply::Rejected(reason) => {
+                    // 문서가 엔진이 아는 모습과 다르다(클릭·미소비 키로 캐럿이 옮겨졌거나 읽을 수 없는
+                    // 문서) — 문서는 그대로다. 꼬리를 버리고, 확장 키는 보통 글자로 계속 처리한다.
+                    self.engine.snippet_reset();
+                    crate::register::dbg_log(&format!(
+                        "snippet replace: 거부 reason={reason} kind={:?} delete_chars={}",
+                        rep.kind, rep.delete_chars
+                    ));
+                    if rep.kind == unim::input_engine::SnippetReplaceKind::Undo {
+                        return Some(KeyDownOutcome {
+                            eaten: true,
+                            snippet: SnippetFollowup::Backspace,
+                            ..Default::default()
+                        });
+                    }
                 }
             }
         }
+        self.apply_vowel_pull()
     }
 
-    // ── 모음 끌어오기 교체 (순아래 두벌식, 음절 모드) ──
-    // 엔진이 확정된 앞 음절을 고쳐 다시 확정했다(학 + 교 → 하 + 꾜). 역방향 교정과 같은 모양:
-    // 조합 중 음절을 글자로 남긴 채 끝내고, 앞 확정분과 함께 지운 뒤 확정문 + 새 조합을 넣는다
-    // (commit 과 새 조합은 replace_surrounding 이 펌프-분할로 나눠 넣는다 —
-    // docs/dev/windows/INVARIANT-chrome-pump-split.md). ATF 감지·되돌리기와는 무관하다.
-    let pull_retract = engine.take_pull_retract();
-    if pull_retract > 0 {
-        let commit = engine.commit_str().to_string();
-        engine.clear_commit();
-        let preedit = engine.preedit_str().to_string();
-        let mut span = pull_retract as u32;
-        if comp_mgr.is_active() {
-            comp_mgr.end_composition_keep_text(context, tid);
+    /// 모음 끌어오기 교체(순아래 두벌식, 음절 모드)를 적용한다.
+    fn apply_vowel_pull(&mut self) -> Option<KeyDownOutcome> {
+        // ── 모음 끌어오기 교체 (순아래 두벌식, 음절 모드) ──
+        // 엔진이 확정된 앞 음절을 고쳐 다시 확정했다(학 + 교 → 하 + 꾜). 역방향 교정과 같은 모양:
+        // 조합 중 음절을 글자로 남긴 채 끝내고, 앞 확정분과 함께 지운 뒤 확정문 + 새 조합을 넣는다
+        // (commit 과 새 조합은 replace_surrounding 이 펌프-분할로 나눠 넣는다 —
+        // docs/dev/windows/INVARIANT-chrome-pump-split.md). ATF 감지·되돌리기와는 무관하다.
+        let pull_retract = self.engine.take_pull_retract();
+        if pull_retract == 0 {
+            return None;
+        }
+        let commit = self.engine.commit_str().to_string();
+        self.engine.clear_commit();
+        let preedit = self.engine.preedit_str().to_string();
+        let mut span = u32::try_from(pull_retract).unwrap_or(u32::MAX);
+        if self.comp_mgr.is_active() {
+            self.comp_mgr.end_composition_keep_text(self.context, self.tid);
             span += 1;
         }
-        let outcome = comp_mgr.replace_surrounding(context, tid, span, &commit, &preedit, comp_sink);
+        let outcome = self.comp_mgr.replace_surrounding(self.context, self.tid, span, &commit, &preedit, self.comp_sink);
         // 문서와 ATF 키 버퍼·되돌리기 기준이 어긋나므로 둘 다 버린다(데몬의 키 버퍼·UndoState
         // 제거와 같은 처리).
-        atf_state.clear_keystrokes();
-        atf_state.discard_last_correction();
+        self.atf_state.clear_keystrokes();
+        self.atf_state.discard_last_correction();
         let mut schedule_flush = false;
-        if comp_mgr.take_edit_failed() {
+        if self.comp_mgr.take_edit_failed() {
             // 문서가 바뀌지 않았다(조합 음절은 위에서 글자로 남았다). 엔진을 비워 문서와 맞춘다 —
             // 끌어오기는 사라지고 친 글이 그대로 남는다.
-            engine.reset();
+            self.engine.reset();
             crate::register::dbg_log("vowel pull: replace_surrounding 편집 세션 실패 → 엔진 reset");
         } else {
             match outcome {
                 ReplaceOutcome::Normal => {}
                 ReplaceOutcome::PhaseSplit | ReplaceOutcome::SynthHeadTail => schedule_flush = true,
-                ReplaceOutcome::SynthBatch => engine.remove_preedit(),
+                ReplaceOutcome::SynthBatch => self.engine.remove_preedit(),
             }
             crate::register::dbg_log(&format!(
                 "vowel pull: 교체 span={} commit={}자 preedit={}자",
@@ -1004,30 +1134,13 @@ pub fn handle_key_down(
                 preedit.chars().count()
             ));
         }
-        return KeyDownOutcome { eaten: true, schedule_flush, ..Default::default() };
+        Some(KeyDownOutcome { eaten: true, schedule_flush, ..Default::default() })
     }
 
-    // ── 단어별 preedit caret 정책 힌트 ──
-    // 코어 word 모드(winword.exe 포커스 게이트 = engine.is_word_mode())를 조합 dispatch
-    // 직전에 CompositionManager 로 넘긴다. word 모드면 start/update/commit_and_restart 가
-    // 조합 selection 을 끝-caret 으로 둬 caret 이 마지막 글자를 따라가고, 그 외에는 기존
-    // 전체 range selection(CUAS 즉시-terminate 회피 불변식)을 그대로 쓴다. 코어 한글
-    // 조합 로직·ATF·synth 와 무관한 TSF 표시(selection) 분기다.
-    // syllable 모드라도 정식 TSF 문서(메모장·WPF)는 끝-caret 을 쓴다(전체 range selection 이
-    // 밑줄을 가림). CUAS·판정 불가는 전체 range 유지 — `use_end_caret_selection`.
-    comp_mgr.set_selection_style(
-        engine.is_word_mode(),
-        composition_unsupported || known_cuas,
-        standard_doc,
-    );
-
-    // ── commit / preedit 처리 ──
-    let commit_str_for_atf: Option<String>;
-    let preedit_str_for_atf: Option<String>;
-    // 오버레이 폴백 경로에서 ATF 를 조용히 끈 순간을 호출부에 알리는 신호(앱당 1회 고지용).
-    let mut atf_fallback = false;
-
-    if composition_unsupported {
+    /// 조합을 못 쓰는 앱: 확정 글만 문서에 넣고 조합은 오버레이 창에 그린다.
+    ///
+    /// 반환: 이 키에 조합 활동이 있었는가(= ATF 제한을 고지할 때).
+    fn render_overlay(&mut self, result: InputResult) -> bool {
         // ── 폴백 경로: client-side preedit (wezterm 등 터미널·레거시 앱) ──
         //
         // 과거 방식(매 키마다 문서를 del+재삽입)은 터미널에서 깨졌다: ShiftStart
@@ -1039,25 +1152,20 @@ pub fn handle_key_down(
         // append-only 라 절대 되돌릴 필요가 없으므로, 확정된 글자만 insert_text 로
         // 문서에 추가한다 → 삭제가 영원히 불필요.
         let commit = if result.commit_changed {
-            let c = engine.commit_str().to_string();
-            engine.clear_commit();
+            let c = self.engine.commit_str().to_string();
+            self.engine.clear_commit();
             c
         } else {
             String::new()
         };
-        let preedit = engine.preedit_str().to_string();
+        let preedit = self.engine.preedit_str().to_string();
         // 폴백 경로에서는 ATF(주변 텍스트 교체)도 동일 삭제 한계로 깨지므로 비활성.
-        commit_str_for_atf = None;
-        preedit_str_for_atf = None;
         // 실제 조합 활동(commit/preedit 변화)이 있는 키에서만 "이 앱은 자동교정 제한"을
         // 고지하도록 신호를 세운다. 순수 통과키(활동 없음)에는 노이즈를 내지 않는다.
         // (순방향 부활 가능성: 오버레이가 append-only 삽입만 하므로, 향후 순방향 교정은
         //  삭제 없이 SetText 치환으로 되살릴 여지가 있다 — 후속 과제.)
-        if result.commit_changed || result.preedit_changed {
-            atf_fallback = true;
-        }
-
-        if result.commit_changed || result.preedit_changed {
+        let active = result.commit_changed || result.preedit_changed;
+        if active {
             crate::register::dbg_log_ev!(
                 "fallback(overlay): commit/preedit changed",
                 "fallback(overlay): commit='{}' preedit='{}'",
@@ -1065,22 +1173,22 @@ pub fn handle_key_down(
             );
             // 1) 확정 글자 → 문서에 영구 삽입 (삭제 없음, wezterm 정상 동작)
             if !commit.is_empty() {
-                comp_mgr.insert_text(context, tid, &commit);
+                self.comp_mgr.insert_text(self.context, self.tid, &commit);
             }
             // 2) 조합 중 음절 → 오버레이 창 (캐럿 위치는 selection 기준)
             if preedit.is_empty() {
-                if let Some(win) = preedit_win.as_mut() {
+                if let Some(win) = self.preedit_win.as_mut() {
                     win.hide();
                 }
             } else {
-                let pos = get_composition_screen_pos(context, tid);
+                let pos = get_composition_screen_pos(self.context, self.tid);
                 // 오버레이 창 lazy 생성. panic=abort 하에서 이 경로는 COM 콜백(OnKeyDown)
                 // 내부이므로, 생성 실패(리소스 부족·세션0·핸들 고갈 등)에 .expect() 로
                 // 패닉하면 host(wezterm 등 터미널·레거시 앱)를 통째로 abort 시킨다.
                 // 로그 후 오버레이만 스킵한다 — 확정 글자 삽입·입력 기능은 정상 유지.
-                if preedit_win.is_none() {
+                if self.preedit_win.is_none() {
                     match PreeditWindow::create() {
-                        Ok(w) => *preedit_win = Some(w),
+                        Ok(w) => *self.preedit_win = Some(w),
                         Err(e) => {
                             crate::register::dbg_log(&format!(
                                 "PreeditWindow 생성 실패 → preedit 오버레이 스킵(host abort 회피): {e:?}"
@@ -1088,61 +1196,71 @@ pub fn handle_key_down(
                         }
                     }
                 }
-                if let Some(win) = preedit_win.as_mut() {
+                if let Some(win) = self.preedit_win.as_mut() {
                     win.show(&preedit, pos);
                 }
             }
             // reload-guard / is_busy 가 참조하는 "활성 preedit" 표식.
-            fallback_pending.store(preedit.chars().count(), Ordering::SeqCst);
+            self.fallback_pending.store(preedit.chars().count(), Ordering::SeqCst);
         }
-    } else {
+        active
+    }
+
+    /// 조합을 쓰는 앱: 확정과 조합을 문서에 반영한다. 반환: ATF 가 볼 `(확정, 조합)`.
+    fn render_in_document(&mut self, result: InputResult, k: Key, before: Before) -> (Option<String>, Option<String>) {
         // ── 정상 경로 (composition 지원 앱: 메모장 등) ──
         let commit = if result.commit_changed {
-            let c = engine.commit_str().to_string();
-            engine.clear_commit();
+            let c = self.engine.commit_str().to_string();
+            self.engine.clear_commit();
             c
         } else {
             String::new()
         };
-        let preedit = engine.preedit_str().to_string();
-        commit_str_for_atf = if !commit.is_empty() { Some(commit.clone()) } else { None };
-        preedit_str_for_atf = if result.preedit_changed { Some(preedit.clone()) } else { None };
+        let preedit = self.engine.preedit_str().to_string();
+        let commit_for_atf = if commit.is_empty() { None } else { Some(commit.clone()) };
+        let preedit_for_atf = if result.preedit_changed { Some(preedit.clone()) } else { None };
 
-        // ── 단어별 preedit Phase 4: Word 협조앱 영문 라이브 보유 ──
         // 영문 모드 + word 게이트(winword) + 협조앱(!known_cuas) + ATF 순방향 ON 이고,
         // 코어가 막 확정한 출력이 단일 영문 알파벳이면, 문서에 즉시 삽입(insert_text)하지 않고
         // committed=0 라이브 조합으로 누적한다(hold_english). 그래야 ATF 순방향이 이 조합을
         // 교정 한글로 SetText 치환할 수 있다(아래 word_live_forward). 게이트 불충족(비-word/
         // 비협조/한글/경계문자/forward off) → 종전 경로(보유분 있으면 먼저 영문 확정).
-        let hold_eligible = engine.is_word_mode()
-            && !known_cuas
-            && atf_active // 비번 필드에서는 순방향 교정용 영문 라이브 보유 금지
-            && config.engine.auto_typefix.enabled
-            && config.engine.auto_typefix.forward
-            && engine.input_category() == InputCategory::English
-            && prev_mode == InputCategory::English
+        let hold_eligible = self.engine.is_word_mode()
+            && !self.known_cuas
+            && k.atf_active // 비번 필드에서는 순방향 교정용 영문 라이브 보유 금지
+            && self.config.engine.auto_typefix.enabled
+            && self.config.engine.auto_typefix.forward
+            && self.engine.input_category() == InputCategory::English
+            && before.prev_mode == InputCategory::English
             && preedit.is_empty()
             && commit.chars().count() == 1
             && commit
                 .chars()
-                .all(|c| c.is_ascii_alphabetic() || (c.is_ascii() && engine.is_hangul_layout_char(c)));
+                .all(|c| c.is_ascii_alphabetic() || (c.is_ascii() && self.engine.is_hangul_layout_char(c)));
         if hold_eligible {
-            comp_mgr.hold_english(context, tid, &commit, comp_sink);
+            self.comp_mgr.hold_english(self.context, self.tid, &commit, self.comp_sink);
         } else {
+            self.write_composition(result, before, &commit, &preedit);
+        }
+        (commit_for_atf, preedit_for_atf)
+    }
+
+    /// 보유 영문을 먼저 확정한 뒤, 이 키의 확정·조합을 조합 수명주기에 맞춰 적는다.
+    fn write_composition(&mut self, result: InputResult, before: Before, commit: &str, preedit: &str) {
         // 보유 중이던 영문 조합이 있는데 비-연장 키(경계/한글/모드전환)가 왔으면, 종전 경로
         // 진입 전에 보유 영문을 영문 그대로 먼저 확정한다(미교정 영문 단어 경계 확정).
         // 순수 확정(경계 문자, 새 조합 없음)이면 보유와 한 세션으로 묶는다 — Word 가 같은 키의
         // 두 번째 sync 세션을 거부해 공백이 사라진다(`confirm_english_hold_with`).
         let mut commit_merged = false;
-        if comp_mgr.english_hold_active() {
-            if !commit.is_empty() && preedit.is_empty() && !was_composing {
-                comp_mgr.confirm_english_hold_with(context, tid, &commit);
+        if self.comp_mgr.english_hold_active() {
+            if !commit.is_empty() && preedit.is_empty() && !before.was_composing {
+                self.comp_mgr.confirm_english_hold_with(self.context, self.tid, commit);
                 commit_merged = true;
             } else {
-                comp_mgr.confirm_english_hold(context, tid);
+                self.comp_mgr.confirm_english_hold(self.context, self.tid);
             }
         }
-        let composing = was_composing || comp_mgr.is_active();
+        let composing = before.was_composing || self.comp_mgr.is_active();
 
         if !commit.is_empty() && result.preedit_changed && !preedit.is_empty() && composing {
             // 음절 전환(확정 + 새 조합)을 단일 edit session 으로 처리한다.
@@ -1152,12 +1270,12 @@ pub fn handle_key_down(
             // OnCompositionTerminated 시켰다(매 음절 전환마다 오버레이로 떨어짐).
             // 한 트랜잭션(EndComposition→StartComposition)으로 합치면 CUAS 가 연속
             // 조합으로 인식할 여지가 생긴다.
-            comp_mgr.commit_and_restart(context, tid, &commit, &preedit, comp_sink);
+            self.comp_mgr.commit_and_restart(self.context, self.tid, commit, preedit, self.comp_sink);
         } else {
             // commit 처리(보유와 묶어 이미 넣었으면 건너뜀)
             if !commit.is_empty() && !commit_merged {
                 if composing {
-                    comp_mgr.end_composition_with_text(context, tid, &commit);
+                    self.comp_mgr.end_composition_with_text(self.context, self.tid, commit);
                 } else {
                     // 비조합 commit(영문 문자 등)은 단순 삽입(InsertTextEditSession).
                     //
@@ -1168,227 +1286,228 @@ pub fn handle_key_down(
                     // 영구 폴백되어 교정이 아예 안 됨(B2 1차 원인). 단순 SetText 삽입은
                     // composition 라이프사이클을 만들지 않아 오학습을 막는다. (delete=0
                     // 삽입은 ShiftStart 역확장이 없어 Blink 첫 글자 누락과도 무관.)
-                    comp_mgr.insert_text(context, tid, &commit);
+                    self.comp_mgr.insert_text(self.context, self.tid, commit);
                 }
             }
             // preedit 처리
             if result.preedit_changed {
                 if preedit.is_empty() {
-                    if comp_mgr.is_active() {
-                        comp_mgr.end_composition(context, tid);
+                    if self.comp_mgr.is_active() {
+                        self.comp_mgr.end_composition(self.context, self.tid);
                     }
-                } else if comp_mgr.is_active() {
-                    comp_mgr.update_composition(context, tid, &preedit);
+                } else if self.comp_mgr.is_active() {
+                    self.comp_mgr.update_composition(self.context, self.tid, preedit);
                 } else {
-                    comp_mgr.start_composition(context, tid, &preedit, comp_sink);
+                    self.comp_mgr.start_composition(self.context, self.tid, preedit, self.comp_sink);
                 }
             }
         }
-        } // ← Phase 4: hold_eligible else (보유 확정 + 종전 경로)
     }
 
-    // ── AutoTypeFix 오케스트레이션 ──
-    // 팝업 활성 중에는 발동 금지 (엔진이 popup_key 처리 중).
-    //
-    // CUAS/폴백(터미널·레거시·카톡 등 IMM32 브리지) 경로에서도 ATF 를 적용한다.
-    // 과거엔 `!composition_unsupported` 가드로 CUAS 앱에서 ATF 가 전면 봉쇄돼
-    // 원문이 잔류했다(B2 1차 원인). replace_surrounding 이 GetSelection 기반
-    // ShiftStart 역확장 + shifted 검증으로 확정 텍스트(result-string)까지 교체
-    // 하도록 보강(composition.rs)됐으므로, CUAS 에서도 동일 경로로 교정한다.
-    let popup_active = popup.is_active();
-    let mut schedule_flush = false;
-    // 비번 필드(atf_active=false)에서는 ATF 오케스트레이션 전체를 건너뛴다 — 관찰·교정·
-    // 학습(blacklist/userdict) 원천 차단. 조합/commit 표시는 위에서 이미 처리됐다.
-    if !popup_active && atf_active {
+    /// 키 처리 뒤 `AutoTypeFix` 를 판정하고 문서에 적용한다. 반환: 2단계 플러시를 예약할까.
+    fn run_typefix(&mut self, k: Key, before: Before, commit: Option<&str>, preedit: Option<&str>) -> bool {
+        // ── AutoTypeFix 오케스트레이션 ──
+        // 팝업 활성 중에는 발동 금지 (엔진이 popup_key 처리 중).
+        //
+        // CUAS/폴백(터미널·레거시·카톡 등 IMM32 브리지) 경로에서도 ATF 를 적용한다.
+        // 과거엔 `!composition_unsupported` 가드로 CUAS 앱에서 ATF 가 전면 봉쇄돼
+        // 원문이 잔류했다(B2 1차 원인). replace_surrounding 이 GetSelection 기반
+        // ShiftStart 역확장 + shifted 검증으로 확정 텍스트(result-string)까지 교체
+        // 하도록 보강(composition.rs)됐으므로, CUAS 에서도 동일 경로로 교정한다.
+        if self.popup.is_active() || !k.atf_active {
+            return false;
+        }
         // Word 라이브 조합 치환 분기는 코어가 계산한 `apply.replace_composition` 을 신호로 쓴다.
         // 코어 check_forward/check_reverse 는 process_after_key 내부 engine.reset() **이전**의
         // `engine.is_word_mode()`(= 현재 포커스 word 모드; 순방향은 word 모드, 역방향은
         // word 모드 && committed=0)로 이 값을 판정하므로, 프런트가 호출 전에 word 모드를 따로
         // 포착할 필요가 없다(다음 키 reapply_word_gate 가 word 모드를 재보장 — text_service.rs).
-        let snippet_blocks_atf = engine.snippet_blocks_atf();
-        if let Some(apply) = auto_typefix::process_after_key(
-            atf_state,
-            engine,
-            config,
-            keycode,
-            modifiers,
-            prev_mode,
-            was_composing,
-            commit_str_for_atf.as_deref(),
-            preedit_str_for_atf.as_deref(),
+        let snippet_blocks_atf = self.engine.snippet_blocks_atf();
+        let Some(apply) = auto_typefix::process_after_key(
+            self.atf_state,
+            self.engine,
+            self.config,
+            k.keycode,
+            k.modifiers,
+            before.prev_mode,
+            before.was_composing,
+            commit,
+            preedit,
             // 상용구가 오타 교정보다 우선 — 커서 앞 낱말이 약어의 앞부분이면 교정 판정만 건너뛴다.
             snippet_blocks_atf,
-        ) {
-            // 교정은 문서를 바꾼다(재생 press_key 가 꼬리에 글을 더하기도 한다) — 꼬리를 버린다.
-            engine.snippet_reset();
-            let _ = engine.take_snippet_replacement();
-            // ── Word 모드 라이브 조합 영문 치환 (역방향 한→영) — Phase 3b ──
-            // Word(winword.exe 게이트)에서 한글 단어는 committed=0 인 단일 라이브 조합으로
-            // 떠 있다. 역방향 교정 시, 확정문 삭제(Word 가 차단)를 동반하는 replace_surrounding
-            // 대신 라이브 조합을 영문으로 SetText 치환·확정(end_composition_with_text)한다 —
-            // 미확정 조합 SetText 는 Word 가 허용(D1). 삭제·SendInput 0, 단일 edit session.
-            //
-            // 게이트(하나라도 불충족 → 기존 경로 바이트 동일): replace_composition(코어 word
-            // 모드 && committed=0) + 활성 조합 + 역방향(replay 비어있음 + 영문 commit) +
-            // committed 삭제 0(순수 라이브 조합). delete_chars==0 은 replace_composition 이
-            // 이미 함의하나 명시 유지(중복·무해).
-            let word_live_reverse = apply.replace_composition
-                && comp_mgr.is_active()
-                && apply.replay_preedit.is_empty()
-                && apply.delete_chars == 0
-                && !apply.commit_text.is_empty();
-            if word_live_reverse {
-                // 엔진은 process_after_key 가 이미 리셋(InputEngine::new)·영문 모드 전환 완료 →
-                // 라이브 조합만 영문으로 치환·확정하면 문서=영문 확정/엔진=빈 조합 동기.
-                comp_mgr.end_composition_with_text(context, tid, &apply.commit_text);
-                // N1(방어): 역방향(한→영)은 영문 보유와 양립하지 않으므로 논리상 도달하지
-                // 않으나, 만에 하나 보유가 잔존하면 후속 confirm_english_hold 가 중복 삽입할
-                // 수 있어 방어적으로 비운다(보유 없으면 no-op).
-                comp_mgr.clear_english_hold();
-                crate::register::dbg_log_ev!(
-                    "ATF word-rev: 라이브 조합 → SetText 치환·확정(delete=0, no SendInput)",
-                    "ATF word-rev: 라이브 조합 → '{}' SetText 치환·확정(delete=0, no SendInput)",
-                    apply.commit_text
-                );
-            } else if apply.replace_composition
-                && comp_mgr.english_hold_active()
-                && !apply.replay_preedit.is_empty()
-            {
-                // ── Phase 4 순방향(영→한) — 보유 영문 라이브 조합을 교정 한글로 SetText 치환 ──
-                // 보유 영문(committed=0 라이브 조합)을 교정 한글로 바꾼다. Word 가 차단하는 확정문
-                // 삭제(replace_surrounding) 대신 미확정 조합 SetText(update_composition)만 쓴다
-                // (삭제·SendInput 0, 단일 edit session). process_after_key 가 word 모드면 엔진을
-                // word 모드 + 전체 한글 누적으로 리셋하고 commit_text="" / replay_preedit=전체 한글
-                // (word_buffer+음절)을 돌려준다. 길이 일치(보유 영문 글자수 == delete_chars) +
-                // commit_text 비었음을 확인해 SetText 치환하고, 교정 한글은 word 모드 라이브 조합
-                // 으로 계속 보유한다(committed=0, 이어치기 → 다음 한글 키가 정상 word 경로로 연장).
-                if comp_mgr.is_active()
-                    && apply.commit_text.is_empty()
-                    && comp_mgr.english_hold_text().chars().count() == apply.delete_chars as usize
-                {
-                    comp_mgr.update_composition(context, tid, &apply.replay_preedit);
-                    if comp_mgr.take_edit_failed() {
-                        // SetText 치환 실패 — 문서는 보유 영문 그대로다. 길이 불일치 분기와 같은
-                        // 안전 degrade(영문 확정 + 엔진 reset·영문 복원)에 교정 흔적 폐기를 더한다.
-                        comp_mgr.confirm_english_hold(context, tid);
-                        atf_state.discard_last_correction();
-                        engine.reset();
-                        engine.set_input_category(InputCategory::English);
-                        crate::register::dbg_log(
-                            "ATF word-fwd: 보유 영문 SetText 치환 실패 → 영문 확정·교정 철회·영문 복원",
-                        );
-                        return KeyDownOutcome {
-                            eaten: result.consumed,
-                            schedule_flush,
-                            atf_fallback,
-                            ..Default::default()
-                        };
-                    }
-                    comp_mgr.clear_english_hold();
-                    crate::register::dbg_log_ev!(
-                        "ATF word-fwd: 보유 영문 라이브 조합 → SetText 치환(삭제0, live 유지)",
-                        "ATF word-fwd: 보유 영문 라이브 조합 → '{}' SetText 치환(삭제0, live 유지)",
-                        apply.replay_preedit
-                    );
-                } else {
-                    // 길이/형태 불일치(주로 expiry desync — 희귀) → 손상 0 안전책: 보유 영문 그대로
-                    // 확정하고 교정 스킵(replace_surrounding 미진입 — committed 삭제 오작동 방지).
-                    comp_mgr.confirm_english_hold(context, tid);
-                    // S2: process_after_key 가 엔진을 이미 한글 word(전체 한글 word_buffer +
-                    // 음절 preedit)로 리셋해둔 상태다. 영문만 확정하고 떠나면 문서=영문/엔진=한글
-                    // word 가 어긋나, 다음 키가 엔진의 잔존 한글 word 를 연장해 "english한글"
-                    // 이중출력이 난다. 엔진을 reset(빈 조합)한 뒤 영문 모드로 복원해 문서(영문
-                    // 확정)와 동기화한다 → 손상 0 안전 degrade 실현. reset 이 korean_context·
-                    // commit·preedit 를 모두 비우므로, 이어지는 set_input_category 의 flush_preedit
-                    // 가 stale 한글을 commit 으로 흘리지 않는다(reset → set 순서 필수).
-                    engine.reset();
-                    engine.set_input_category(InputCategory::English);
-                    crate::register::dbg_log(
-                        "ATF word-fwd: 보유 영문 길이 불일치 → 영문 확정 + 엔진 reset·영문복원(이중출력 제거, 손상 0)",
-                    );
-                }
-            } else {
-            // 역방향(한→영): 활성 composition(조합 중 음절)을 **텍스트를 지우지 않고**
-            // (keep_text) 종료해 조합 자모를 확정 텍스트로 materialize 한 뒤, committed +
-            // 조합(1) 전체 span 을 replace_surrounding 으로 통째 삭제한다.
-            //
-            // 과거엔 end_composition(clear=range.SetText(empty))로 조합 자모를 제거하고
-            // committed(apply.delete_chars)만 삭제했다. 그러나 xterm.js(wmux)/일부 CUAS 는
-            // 이 clear SetText 가 시각적으로 무효라 조합 자모가 화면에 잔류 →
-            // ShiftStart(-committed)가 뒤 committed 글자만 덮어써 첫 자모가 생존했다
-            // ("ㄹㅊㅊ"→"ㄹoo"). materialize 후 전체 span 삭제는 clear 성공 여부와 무관해
-            // 앱-독립적으로 정확하다(정상앱은 materialize→삭제 결과가 clear→삭제와 동일).
-            let mut delete_span = apply.delete_chars;
-            if apply.end_composition && comp_mgr.is_active() {
-                comp_mgr.end_composition_keep_text(context, tid);
-                // materialize 된 조합 음절(1자)을 삭제 span 에 포함. is_active 로 실제 종료를
-                // 확인한 경우에만 +1 하므로, 조합이 이미 없으면 committed 만 삭제(구 동작 동일).
-                delete_span += 1;
-            }
-            let outcome = comp_mgr.replace_surrounding(
-                context,
-                tid,
-                delete_span,
-                &apply.commit_text,
-                &apply.replay_preedit,
-                comp_sink,
+        ) else {
+            return false;
+        };
+        // 교정은 문서를 바꾼다(재생 press_key 가 꼬리에 글을 더하기도 한다) — 꼬리를 버린다.
+        self.engine.snippet_reset();
+        let _ = self.engine.take_snippet_replacement();
+        // ── Word 모드 라이브 조합 영문 치환 (역방향 한→영) — Phase 3b ──
+        // Word(winword.exe 게이트)에서 한글 단어는 committed=0 인 단일 라이브 조합으로
+        // 떠 있다. 역방향 교정 시, 확정문 삭제(Word 가 차단)를 동반하는 replace_surrounding
+        // 대신 라이브 조합을 영문으로 SetText 치환·확정(end_composition_with_text)한다 —
+        // 미확정 조합 SetText 는 Word 가 허용(D1). 삭제·SendInput 0, 단일 edit session.
+        //
+        // 게이트(하나라도 불충족 → 기존 경로 바이트 동일): replace_composition(코어 word
+        // 모드 && committed=0) + 활성 조합 + 역방향(replay 비어있음 + 영문 commit) +
+        // committed 삭제 0(순수 라이브 조합). delete_chars==0 은 replace_composition 이
+        // 이미 함의하나 명시 유지(중복·무해).
+        let word_live_reverse = apply.replace_composition
+            && self.comp_mgr.is_active()
+            && apply.replay_preedit.is_empty()
+            && apply.delete_chars == 0
+            && !apply.commit_text.is_empty();
+        if word_live_reverse {
+            // 엔진은 process_after_key 가 이미 리셋(InputEngine::new)·영문 모드 전환 완료 →
+            // 라이브 조합만 영문으로 치환·확정하면 문서=영문 확정/엔진=빈 조합 동기.
+            self.comp_mgr.end_composition_with_text(self.context, self.tid, &apply.commit_text);
+            // N1(방어): 역방향(한→영)은 영문 보유와 양립하지 않으므로 논리상 도달하지
+            // 않으나, 만에 하나 보유가 잔존하면 후속 confirm_english_hold 가 중복 삽입할
+            // 수 있어 방어적으로 비운다(보유 없으면 no-op).
+            self.comp_mgr.clear_english_hold();
+            crate::register::dbg_log_ev!(
+                "ATF word-rev: 라이브 조합 → SetText 치환·확정(delete=0, no SendInput)",
+                "ATF word-rev: 라이브 조합 → '{}' SetText 치환·확정(delete=0, no SendInput)",
+                apply.commit_text
             );
-            if comp_mgr.take_edit_failed() {
-                // 편집 세션 실패 — 교정이 문서에 적용되지 않았다. 성공 토스트·undo·최근 교정
-                // 기록을 버리고 엔진을 교정 이전 모드(prev_mode)로 되돌린다. 원 키 출력은 이
-                // 키에서 이미 문서에 들어갔으므로(위 insert/commit) 다시 넣지 않는다 — 재삽입은
-                // 세션이 거부된 같은 이유로 실패하거나, 문서가 안 바뀐 경우 글자를 겹친다.
-                atf_state.discard_last_correction();
-                engine.reset();
-                engine.set_input_category(prev_mode);
-                crate::register::dbg_log(
-                    "ATF: replace_surrounding 편집 세션 실패 → 교정 철회(토스트·undo 폐기)·모드 복원",
-                );
-                return KeyDownOutcome {
-                    eaten: result.consumed,
-                    schedule_flush,
-                    atf_fallback,
-                    ..Default::default()
-                };
-            }
-            match outcome {
-                ReplaceOutcome::Normal => {}
-                ReplaceOutcome::PhaseSplit => {
-                    // native(full=true) 펌프-분할: 세션1 이 full 조합을 만들었고 commit
-                    // 정착은 SetTimer → WM_UNIM_FLUSH2 → Phase2b(commit_and_restart)로
-                    // 수행한다. 마지막 음절("기")을 TSF 조합으로 유지하므로 엔진의 잔여
-                    // preedit("기")을 **보존**한다(remove_preedit 금지). 그래야 사용자가
-                    // 이어서 받침을 쳐도 엔진 상태가 일치한다(replay 후 engine.clear_commit()
-                    // 은 commit 만 비우고 preedit "기" 는 보존 — auto_typefix.rs:389 확인).
-                    schedule_flush = true;
-                    crate::register::dbg_log(
-                        "native: PhaseSplit → SetTimer→WM_UNIM_FLUSH2 Phase2b, 엔진 preedit 보존",
-                    );
-                }
-                ReplaceOutcome::SynthBatch => {
-                    // 단일배치가 교정문 전체(commit+마지막음절)를 확정했다 →
-                    // 보존돼 있던 마지막음절 preedit("기")까지 비워 문서=엔진 동기.
-                    // schedule_flush 는 false 유지(타이머/Phase2 미진입).
-                    engine.remove_preedit();
-                    crate::register::dbg_log("synth 단일배치 → 엔진 preedit 클리어(no flush)");
-                }
-                ReplaceOutcome::SynthHeadTail => {
-                    // R6b — 머리(commit "우간")만 단일배치 확정. 꼬리("다")는
-                    // store_pending_tail 에 적재돼 PENDING==0 게이트(WM_UNIM_TAIL) 후 라이브
-                    // 조합으로 띄운다. **엔진 preedit "다" 보존**(remove 금지) → 사용자가 다음
-                    // 자모를 치면 press_key 가 "다"→"단" 갱신, update_composition 라이브 연장.
-                    // 안전망 타이머 무장(게이트 누락·echo 미복귀·rev_window 부재 대비).
-                    schedule_flush = true;
-                    crate::register::dbg_log(
-                        "synth head-tail → 머리 확정 + 꼬리 라이브 예약(엔진 preedit 보존)",
-                    );
-                }
-            }
-            }
+            false
+        } else if apply.replace_composition
+            && self.comp_mgr.english_hold_active()
+            && !apply.replay_preedit.is_empty()
+        {
+            self.apply_word_forward(&apply);
+            false
+        } else {
+            self.apply_typefix_by_replace(&apply, before.prev_mode)
         }
     }
 
-    KeyDownOutcome { eaten: result.consumed, schedule_flush, atf_fallback, ..Default::default() }
+    /// 단어 모드 순방향(영→한): 보유 영문 라이브 조합을 교정 한글로 갈아 끼운다.
+    fn apply_word_forward(&mut self, apply: &AutoFixApply) {
+        // ── Phase 4 순방향(영→한) — 보유 영문 라이브 조합을 교정 한글로 SetText 치환 ──
+        // 보유 영문(committed=0 라이브 조합)을 교정 한글로 바꾼다. Word 가 차단하는 확정문
+        // 삭제(replace_surrounding) 대신 미확정 조합 SetText(update_composition)만 쓴다
+        // (삭제·SendInput 0, 단일 edit session). process_after_key 가 word 모드면 엔진을
+        // word 모드 + 전체 한글 누적으로 리셋하고 commit_text="" / replay_preedit=전체 한글
+        // (word_buffer+음절)을 돌려준다. 길이 일치(보유 영문 글자수 == delete_chars) +
+        // commit_text 비었음을 확인해 SetText 치환하고, 교정 한글은 word 모드 라이브 조합
+        // 으로 계속 보유한다(committed=0, 이어치기 → 다음 한글 키가 정상 word 경로로 연장).
+        if self.comp_mgr.is_active()
+            && apply.commit_text.is_empty()
+            && self.comp_mgr.english_hold_text().chars().count() == apply.delete_chars as usize
+        {
+            self.comp_mgr.update_composition(self.context, self.tid, &apply.replay_preedit);
+            if self.comp_mgr.take_edit_failed() {
+                // SetText 치환 실패 — 문서는 보유 영문 그대로다. 길이 불일치 분기와 같은
+                // 안전 degrade(영문 확정 + 엔진 reset·영문 복원)에 교정 흔적 폐기를 더한다.
+                self.comp_mgr.confirm_english_hold(self.context, self.tid);
+                self.atf_state.discard_last_correction();
+                self.engine.reset();
+                self.engine.set_input_category(InputCategory::English);
+                crate::register::dbg_log(
+                    "ATF word-fwd: 보유 영문 SetText 치환 실패 → 영문 확정·교정 철회·영문 복원",
+                );
+                return;
+            }
+            self.comp_mgr.clear_english_hold();
+            crate::register::dbg_log_ev!(
+                "ATF word-fwd: 보유 영문 라이브 조합 → SetText 치환(삭제0, live 유지)",
+                "ATF word-fwd: 보유 영문 라이브 조합 → '{}' SetText 치환(삭제0, live 유지)",
+                apply.replay_preedit
+            );
+        } else {
+            // 길이/형태 불일치(주로 expiry desync — 희귀) → 손상 0 안전책: 보유 영문 그대로
+            // 확정하고 교정 스킵(replace_surrounding 미진입 — committed 삭제 오작동 방지).
+            self.comp_mgr.confirm_english_hold(self.context, self.tid);
+            // S2: process_after_key 가 엔진을 이미 한글 word(전체 한글 word_buffer +
+            // 음절 preedit)로 리셋해둔 상태다. 영문만 확정하고 떠나면 문서=영문/엔진=한글
+            // word 가 어긋나, 다음 키가 엔진의 잔존 한글 word 를 연장해 "english한글"
+            // 이중출력이 난다. 엔진을 reset(빈 조합)한 뒤 영문 모드로 복원해 문서(영문
+            // 확정)와 동기화한다 → 손상 0 안전 degrade 실현. reset 이 korean_context·
+            // commit·preedit 를 모두 비우므로, 이어지는 set_input_category 의 flush_preedit
+            // 가 stale 한글을 commit 으로 흘리지 않는다(reset → set 순서 필수).
+            self.engine.reset();
+            self.engine.set_input_category(InputCategory::English);
+            crate::register::dbg_log(
+                "ATF word-fwd: 보유 영문 길이 불일치 → 영문 확정 + 엔진 reset·영문복원(이중출력 제거, 손상 0)",
+            );
+        }
+    }
+
+    /// 커서 앞 글을 지우고 교정문을 넣는다. 반환: 2단계 플러시를 예약할까.
+    fn apply_typefix_by_replace(&mut self, apply: &AutoFixApply, prev_mode: InputCategory) -> bool {
+        // 역방향(한→영): 활성 composition(조합 중 음절)을 **텍스트를 지우지 않고**
+        // (keep_text) 종료해 조합 자모를 확정 텍스트로 materialize 한 뒤, committed +
+        // 조합(1) 전체 span 을 replace_surrounding 으로 통째 삭제한다.
+        //
+        // 과거엔 end_composition(clear=range.SetText(empty))로 조합 자모를 제거하고
+        // committed(apply.delete_chars)만 삭제했다. 그러나 xterm.js(wmux)/일부 CUAS 는
+        // 이 clear SetText 가 시각적으로 무효라 조합 자모가 화면에 잔류 →
+        // ShiftStart(-committed)가 뒤 committed 글자만 덮어써 첫 자모가 생존했다
+        // ("ㄹㅊㅊ"→"ㄹoo"). materialize 후 전체 span 삭제는 clear 성공 여부와 무관해
+        // 앱-독립적으로 정확하다(정상앱은 materialize→삭제 결과가 clear→삭제와 동일).
+        let mut delete_span = apply.delete_chars;
+        if apply.end_composition && self.comp_mgr.is_active() {
+            self.comp_mgr.end_composition_keep_text(self.context, self.tid);
+            // materialize 된 조합 음절(1자)을 삭제 span 에 포함. is_active 로 실제 종료를
+            // 확인한 경우에만 +1 하므로, 조합이 이미 없으면 committed 만 삭제(구 동작 동일).
+            delete_span += 1;
+        }
+        let outcome = self.comp_mgr.replace_surrounding(
+            self.context,
+            self.tid,
+            delete_span,
+            &apply.commit_text,
+            &apply.replay_preedit,
+            self.comp_sink,
+        );
+        if self.comp_mgr.take_edit_failed() {
+            // 편집 세션 실패 — 교정이 문서에 적용되지 않았다. 성공 토스트·undo·최근 교정
+            // 기록을 버리고 엔진을 교정 이전 모드(prev_mode)로 되돌린다. 원 키 출력은 이
+            // 키에서 이미 문서에 들어갔으므로(위 insert/commit) 다시 넣지 않는다 — 재삽입은
+            // 세션이 거부된 같은 이유로 실패하거나, 문서가 안 바뀐 경우 글자를 겹친다.
+            self.atf_state.discard_last_correction();
+            self.engine.reset();
+            self.engine.set_input_category(prev_mode);
+            crate::register::dbg_log(
+                "ATF: replace_surrounding 편집 세션 실패 → 교정 철회(토스트·undo 폐기)·모드 복원",
+            );
+            return false;
+        }
+        match outcome {
+            ReplaceOutcome::Normal => false,
+            ReplaceOutcome::PhaseSplit => {
+                // native(full=true) 펌프-분할: 세션1 이 full 조합을 만들었고 commit
+                // 정착은 SetTimer → WM_UNIM_FLUSH2 → Phase2b(commit_and_restart)로
+                // 수행한다. 마지막 음절("기")을 TSF 조합으로 유지하므로 엔진의 잔여
+                // preedit("기")을 **보존**한다(remove_preedit 금지). 그래야 사용자가
+                // 이어서 받침을 쳐도 엔진 상태가 일치한다(replay 후 engine.clear_commit()
+                // 은 commit 만 비우고 preedit "기" 는 보존 — auto_typefix.rs:389 확인).
+                crate::register::dbg_log(
+                    "native: PhaseSplit → SetTimer→WM_UNIM_FLUSH2 Phase2b, 엔진 preedit 보존",
+                );
+                true
+            }
+            ReplaceOutcome::SynthBatch => {
+                // 단일배치가 교정문 전체(commit+마지막음절)를 확정했다 →
+                // 보존돼 있던 마지막음절 preedit("기")까지 비워 문서=엔진 동기.
+                // schedule_flush 는 false 유지(타이머/Phase2 미진입).
+                self.engine.remove_preedit();
+                crate::register::dbg_log("synth 단일배치 → 엔진 preedit 클리어(no flush)");
+                false
+            }
+            ReplaceOutcome::SynthHeadTail => {
+                // R6b — 머리(commit "우간")만 단일배치 확정. 꼬리("다")는
+                // store_pending_tail 에 적재돼 PENDING==0 게이트(WM_UNIM_TAIL) 후 라이브
+                // 조합으로 띄운다. **엔진 preedit "다" 보존**(remove 금지) → 사용자가 다음
+                // 자모를 치면 press_key 가 "다"→"단" 갱신, update_composition 라이브 연장.
+                // 안전망 타이머 무장(게이트 누락·echo 미복귀·rev_window 부재 대비).
+                crate::register::dbg_log(
+                    "synth head-tail → 머리 확정 + 꼬리 라이브 예약(엔진 preedit 보존)",
+                );
+                true
+            }
+        }
+    }
 }
 
 /// `apply_snippet_replacement` 결과.
@@ -1483,7 +1602,7 @@ fn apply_snippet_replacement(
     let outcome = comp_mgr.replace_surrounding(
         context,
         tid,
-        delete_in_doc as u32,
+        u32::try_from(delete_in_doc).unwrap_or(u32::MAX),
         &plan.insert,
         "",
         comp_sink,
@@ -1565,7 +1684,7 @@ fn apply_hanja_payload(
     )
 }
 
-/// 대상③ 교체 적용(HANJA_WORD_SPEC §4.4·§2.4b.5) — 문서 범위 `[c−a, c+b)` 를 한 편집 세션에서
+/// 대상③ 교체 적용(`HANJA_WORD_SPEC` §4.4·§2.4b.5) — 문서 범위 `[c−a, c+b)` 를 한 편집 세션에서
 /// 대조(target 과 같을 때만)하고 `SetText` 로 치환한다.
 ///
 /// 대상③ 은 idle(조합 없음)에서만 열리므로 조합 종료·오버레이 정리가 필요 없다. 실패
@@ -1604,11 +1723,11 @@ fn apply_surrounding_word_replacement(
 }
 
 /// 한자 단어 대상① 교체 페이로드를 문서에 적용한다 (키보드·마우스 확정 공용,
-/// HANJA_WORD_SPEC §4.4).
+/// `HANJA_WORD_SPEC` §4.4).
 ///
-/// 역방향 AutoTypeFix 와 같은 레시피: 조합("국")을 지우지 않고 확정 텍스트로 materialize
+/// 역방향 `AutoTypeFix` 와 같은 레시피: 조합("국")을 지우지 않고 확정 텍스트로 materialize
 /// (`end_composition_keep_text`) 한 뒤 `확정 접두 + 조합` 전체 span 을 `replace_surrounding`
-/// 으로 통째 교체한다 — clear SetText 가 시각적으로 무효인 CUAS/xterm.js 앱에서도 조합
+/// 으로 통째 교체한다 — clear `SetText` 가 시각적으로 무효인 CUAS/xterm.js 앱에서도 조합
 /// 자모가 잔류하지 않는다. 오버레이 조합 앱은 preedit 이 문서에 없으므로 span 은 확정
 /// 접두만이고 오버레이 창을 비운다. 교체는 항상 preedit "" 라 `PhaseSplit`/`SynthHeadTail`
 /// 은 발생하지 않는다(exhaustive arm 만 존재 — 수동 typefix 블록과 동일).
@@ -1677,16 +1796,16 @@ fn apply_hanja_replacement(
 }
 
 /// b1 Phase2 — 보류 삽입(PendingInsert)을 TSF 로 삽입한다 (타이머 발화 / race-flush
-/// 공용). 1회성: take_pending_insert() 가 None 이면 즉시 반환(중복 호출 무해).
+/// 공용). 1회성: `take_pending_insert()` 가 None 이면 즉시 반환(중복 호출 무해).
 ///
-/// - commit_text("서")는 composition 으로 감싸 확정 삽입.
-/// - last_syllable("기")은 start_composition 으로 미확정 조합 유지.
+/// - `commit_text`("서")는 composition 으로 감싸 확정 삽입.
+/// - `last_syllable`("기")은 `start_composition` 으로 미확정 조합 유지.
 /// - Blink 가 신규 조합을 즉시 terminate 하면 확정 폴백 + 엔진 preedit 제거(동기).
 ///
-/// 호출자는 engine·comp_mgr 락을 보유한 상태로 호출한다(SendInput 미사용이라
-/// edit session 안전). 어떤 실패도 패닉 금지(dbg_log).
+/// 호출자는 `engine·comp_mgr` 락을 보유한 상태로 호출한다(SendInput 미사용이라
+/// edit session 안전). 어떤 실패도 패닉 금지(`dbg_log`).
 ///
-/// 반환: 실제로 삽입을 수행했으면 true(타이머가 KillTimer 판단에 사용).
+/// 반환: 실제로 삽입을 수행했으면 true(타이머가 `KillTimer` 판단에 사용).
 pub fn flush_pending_insert(
     engine: &mut InputEngine,
     comp_mgr: &mut CompositionManager,
@@ -1721,12 +1840,12 @@ pub fn flush_pending_insert(
     true
 }
 
-/// b1[D] Phase2b — 메시지 펌프(WM_UNIM_FLUSH2) 후 보류 재시작을 commit_and_restart 로
-/// 확정한다. Phase2a(insert_pending case3)가 세션A 조합을 만들고 PENDING_RESTART 를
+/// b1[D] Phase2b — 메시지 펌프(`WM_UNIM_FLUSH2`) 후 보류 재시작을 `commit_and_restart` 로
+/// 확정한다. Phase2a(`insert_pending` case3)가 세션A 조합을 만들고 `PENDING_RESTART` 를
 /// 적재한 뒤 호출부가 펌프를 돌린 다음 진입한다. 보류 재시작이 없으면 no-op.
 ///
 /// 호출자는 engine→composition 락을 보유한 상태로 호출한다(SendInput 미사용 →
-/// edit session 안전). 어떤 실패도 패닉 금지(dbg_log).
+/// edit session 안전). 어떤 실패도 패닉 금지(`dbg_log`).
 /// 반환: 실제로 확정을 수행했으면 true.
 pub fn flush_restart_phase_b(
     engine: &mut InputEngine,
@@ -1752,18 +1871,18 @@ pub fn flush_restart_phase_b(
     true
 }
 
-/// R6b — 보류 꼬리(PENDING_TAIL)를 라이브 조합 또는 degrade 확정한다. 1회성(take).
+/// R6b — 보류 꼬리(`PENDING_TAIL`)를 라이브 조합 또는 degrade 확정한다. 1회성(take).
 ///
-/// 진입점: text_service 의 WM_UNIM_TAIL(게이트)·WM_TIMER(안전망)·race-flush·rev_window
+/// 진입점: `text_service` 의 WM_UNIM_TAIL(게이트)·WM_TIMER(안전망)·race-flush·rev_window
 /// 부재 동기 degrade. 호출자는 engine→composition 락 보유. PENDING 으로 라이브 가능
 /// 여부를 **내부 판정**한다:
-/// - deletes_still_pending(PENDING>head_residual: BS echo 미복귀 → 캐럿 미정착):
-///   라이브 불가 → append_tail_batch FIFO degrade.
-/// - PENDING<=head_residual(BS 드레인 완료, 머리 no-echo 잔류 포함): start_composition 시도.
-///   성공=라이브(set_tail_live + clear_synth_echo, 엔진 preedit 보존),
-///   거부=append_tail_batch degrade.
+/// - `deletes_still_pending`(`PENDING>head_residual`: BS echo 미복귀 → 캐럿 미정착):
+///   라이브 불가 → `append_tail_batch` FIFO degrade.
+/// - PENDING<=`head_residual`(`BS` 드레인 완료, 머리 no-echo 잔류 포함): `start_composition` 시도.
+///   성공=라이브(`set_tail_live` + `clear_synth_echo`, 엔진 preedit 보존),
+///   거부=`append_tail_batch` degrade.
 ///
-/// degrade 시 엔진 preedit 클리어(문서=확정/엔진=빈조합 동기). SendInput 은 edit session
+/// degrade 시 엔진 preedit 클리어(문서=확정/엔진=빈조합 동기). `SendInput` 은 edit session
 /// 밖에서만 호출되므로(이 함수는 wndproc/OnKeyDown 비-세션 컨텍스트에서 호출) 안전.
 /// 반환: degrade(확정 폴백)했으면 true, 라이브 유지면 false.
 pub fn flush_pending_tail(
@@ -1805,19 +1924,19 @@ pub fn flush_pending_tail(
     }
 }
 
-/// engine 의 pending PopupAction 을 모두 소비해 out-of-process 렌더러로 송신한다 (§6.5).
+/// engine 의 pending `PopupAction` 을 모두 소비해 out-of-process 렌더러로 송신한다 (§6.5).
 ///
 /// 액션 루프는 **플래그만 수집**한다:
 /// - `first` = Show*(ShowHanja/ShowSpecial/ShowEmoji) 수신 (새 팝업).
-/// - `hide`  = HidePopup 수신 (선택 확정 또는 Esc).
-/// - `flash` = HanjaCandidatesReordered 에서 `was_bookmarked && !bookmarked` (★ 해제 신호).
+/// - `hide`  = `HidePopup` 수신 (선택 확정 또는 Esc).
+/// - `flash` = `HanjaCandidatesReordered` 에서 `was_bookmarked && !bookmarked` (★ 해제 신호).
 ///
-/// 렌더 데이터는 액션이 아니라 **엔진 SoT** 에서 추출한다:
+/// 렌더 데이터는 액션이 아니라 **엔진 `SoT`** 에서 추출한다:
 /// `engine.popup_state().view_model(home_row)` → `to_render_state`(§4 column-major 평탄화)
-/// → `send_render`. rows/cols/total_pages·헤더·뜻·탭·초기★ 가 첫 Show 부터 정확하므로
+/// → `send_render`. `rows/cols/total_pages`·헤더·뜻·탭·초기★ 가 첫 Show 부터 정확하므로
 /// H3(전치)/H4(하이라이트)/H5(첫표시 격자)/H9(헤더·뜻)/H14(초기★)가 일괄 해소된다.
 ///
-/// `selected`(=sel_row) 필드는 어디서도 사용하지 않는다 (좌표 SoT 만 신뢰).
+/// `selected`(=`sel_row`) 필드는 어디서도 사용하지 않는다 (좌표 `SoT` 만 신뢰).
 fn drain_popup_actions(
     engine: &mut InputEngine,
     popup: &mut PopupClient,
@@ -1880,17 +1999,17 @@ fn drain_popup_actions(
 ///
 /// **코어 무수정 제약**: `popup_select`/`popup_cancel` 은 `pub(super)` 라 직접 호출
 /// 불가하므로, 동등한 **공개 `press_key` 경로**로 라우팅한다:
-/// - cell 선택 → `handle_click` 으로 sel 이동 후 `press_key(Enter)` (Enter→Select→popup_select)
-/// - 외부 취소 → `press_key(Escape)` (Escape→Cancel→popup_cancel: 원본 한글 커밋+HidePopup)
-/// - 탭 전환 → `press_key(CatLetter 키)` (엔진 카테고리 점프 + ShowEmoji 재발행)
+/// - cell 선택 → `handle_click` 으로 sel 이동 후 `press_key(Enter)` (`Enter→Select→popup_select`)
+/// - 외부 취소 → `press_key(Escape)` (`Escape→Cancel→popup_cancel`: 원본 한글 커밋+HidePopup)
+/// - 탭 전환 → `press_key(CatLetter 키)` (엔진 카테고리 점프 + `ShowEmoji` 재발행)
 ///
-/// 키보드 경로와 **완전 동일한 엔진 상태 전이**를 재사용하므로 SoT 일관성이 보장된다.
+/// 키보드 경로와 **완전 동일한 엔진 상태 전이**를 재사용하므로 `SoT` 일관성이 보장된다.
 ///
-/// 적용 후 `drain_popup_actions` 로 view_model 재전송/hide 하고, `commit_buffer` 가
+/// 적용 후 `drain_popup_actions` 로 `view_model` 재전송/hide 하고, `commit_buffer` 가
 /// 차 있으면 보관된 `ITfContext` 로 비조합 문서 삽입한다.
 ///
 /// 어떤 실패도 panic 금지 — 전부 `dbg_log`. 엔진 락은 호출자(wndproc)가 짧게 보유.
-/// `last_owner`/`last_seq` 는 마지막 send_render 의 식별자 (stale 차단용).
+/// `last_owner`/`last_seq` 는 마지막 `send_render` 의 식별자 (stale 차단용).
 #[allow(clippy::too_many_arguments)]
 pub fn apply_reverse_event(
     engine: &mut InputEngine,
@@ -1910,8 +2029,6 @@ pub fn apply_reverse_event(
     fallback_pending: &AtomicUsize,
     atf_state: &mut AutoTypeFixState,
 ) {
-    use unim::keycode::{KeyCode, ModifierState};
-
     // ── stale 차단: 포커스 전환 race 로 옛 팝업에 보낸 이벤트는 무시 ──
     // owner_hwnd 와 seq 가 모두 마지막 send_render 와 일치해야 적용한다.
     if env.owner_hwnd != last_owner || env.seq != last_seq {
@@ -1927,19 +2044,89 @@ pub fn apply_reverse_event(
         return;
     }
 
-    let modifiers = ModifierState::default();
     crate::register::dbg_log(&format!("popup_rev: apply {:?}", env.event));
 
-    match &env.event {
+    route_popup_click(engine, config, &env.event);
+
+    // ── 적용 후 재렌더/확정 처리 ──
+    // pending PopupAction 을 소비해 view_model 재전송 또는 hide.
+    // 재렌더 시에도 캐럿 앵커 유지(페이지/탭/확장 전환 후 위치 고정) — context 있으면 rect 계산.
+    let caret_rect = context.and_then(|ctx| get_composition_screen_rect(ctx, tid));
+    drain_popup_actions(engine, popup, caret_rect);
+
+    // 한자 단어 대상① 마우스 확정 — 교체 페이로드(키보드 경로와 같은 공용 함수). 교체는
+    // preedit "" 라 PhaseSplit/SynthHeadTail 이 없어 schedule_flush 는 로그만 남긴다.
+    // 이어지는 commit_str 블록은 페이로드 확정 시 commit_buffer 가 비어 no-op.
+    if let Some(rep) = engine.take_hanja_replacement() {
+        match context {
+            Some(ctx) => {
+                let schedule_flush = apply_hanja_payload(
+                    engine,
+                    comp_mgr,
+                    ctx,
+                    tid,
+                    comp_sink,
+                    composition_unsupported,
+                    preedit_win,
+                    fallback_pending,
+                    atf_state,
+                    &rep,
+                );
+                crate::register::dbg_log(&format!(
+                    "popup_rev: hanja replacement applied (schedule_flush={schedule_flush})"
+                ));
+            }
+            None => {
+                crate::register::dbg_log("popup_rev: no context — hanja replacement dropped");
+            }
+        }
+    }
+
+    // 마우스 확정 텍스트(commit_buffer)가 있으면 보관 컨텍스트로 비조합 문서 삽입.
+    let commit = if engine.commit_str().is_empty() {
+        String::new()
+    } else {
+        let c = engine.commit_str().to_string();
+        engine.clear_commit();
+        c
+    };
+    if !commit.is_empty() {
+        match context {
+            Some(ctx) => {
+                // 비조합 삽입 (키보드 Enter 와 달리 활성 composition 없음).
+                // 잔류 composition 이 있으면 먼저 종료해 잔상 방지.
+                if comp_mgr.is_active() {
+                    comp_mgr.end_composition(ctx, tid);
+                }
+                comp_mgr.insert_text(ctx, tid, &commit);
+                crate::register::dbg_log_ev!(
+                    "popup_rev: commit inserted",
+                    "popup_rev: commit inserted '{commit}'"
+                );
+            }
+            None => {
+                crate::register::dbg_log_ev!(
+                    "popup_rev: no context — commit deferred (dropped)",
+                    "popup_rev: no context — commit '{commit}' deferred (dropped)"
+                );
+            }
+        }
+    }
+    let _ = comp_sink; // 비조합 삽입 경로는 comp_sink 불필요 (서명 일관성 위해 보유).
+}
+
+/// 팝업 마우스 이벤트 하나를 같은 뜻의 키 입력·팝업 조작으로 바꿔 엔진에 넣는다.
+fn route_popup_click(engine: &mut InputEngine, config: &Config, event: &RevEvent) {
+    let modifiers = ModifierState::default();
+    match event {
         RevEvent::CellClick { row, col } => {
             // 1) 클릭한 셀로 selection 이동 (column-major 좌표 그대로 엔진에 전달).
             let result = match engine.popup_state_mut() {
                 Some(state) => state.handle_click(*row as usize, *col as usize),
                 None => return,
             };
-            use unim::popup::PopupKeyResult;
             match result {
-                PopupKeyResult::Select(_) => {
+                unim::popup::PopupKeyResult::Select(_) => {
                     // 키보드 Enter 와 동일 경로로 확정 (popup_select → commit_buffer+HidePopup).
                     let _ = engine.press_key(KeyCode::Enter, modifiers, config);
                 }
@@ -1983,75 +2170,9 @@ pub fn apply_reverse_event(
         // 음성 이벤트는 `rev_drain_and_apply` 가 앞에서 처리해 여기 오지 않는다(방어).
         RevEvent::VoiceCommit { .. } | RevEvent::VoiceActive { .. } => {}
     }
-
-    // ── 적용 후 재렌더/확정 처리 ──
-    // pending PopupAction 을 소비해 view_model 재전송 또는 hide.
-    // 재렌더 시에도 캐럿 앵커 유지(페이지/탭/확장 전환 후 위치 고정) — context 있으면 rect 계산.
-    let caret_rect = context.and_then(|ctx| get_composition_screen_rect(ctx, tid));
-    drain_popup_actions(engine, popup, caret_rect);
-
-    // 한자 단어 대상① 마우스 확정 — 교체 페이로드(키보드 경로와 같은 공용 함수). 교체는
-    // preedit "" 라 PhaseSplit/SynthHeadTail 이 없어 schedule_flush 는 로그만 남긴다.
-    // 이어지는 commit_str 블록은 페이로드 확정 시 commit_buffer 가 비어 no-op.
-    if let Some(rep) = engine.take_hanja_replacement() {
-        match context {
-            Some(ctx) => {
-                let schedule_flush = apply_hanja_payload(
-                    engine,
-                    comp_mgr,
-                    ctx,
-                    tid,
-                    comp_sink,
-                    composition_unsupported,
-                    preedit_win,
-                    fallback_pending,
-                    atf_state,
-                    &rep,
-                );
-                crate::register::dbg_log(&format!(
-                    "popup_rev: hanja replacement applied (schedule_flush={schedule_flush})"
-                ));
-            }
-            None => {
-                crate::register::dbg_log("popup_rev: no context — hanja replacement dropped");
-            }
-        }
-    }
-
-    // 마우스 확정 텍스트(commit_buffer)가 있으면 보관 컨텍스트로 비조합 문서 삽입.
-    let commit = if !engine.commit_str().is_empty() {
-        let c = engine.commit_str().to_string();
-        engine.clear_commit();
-        c
-    } else {
-        String::new()
-    };
-    if !commit.is_empty() {
-        match context {
-            Some(ctx) => {
-                // 비조합 삽입 (키보드 Enter 와 달리 활성 composition 없음).
-                // 잔류 composition 이 있으면 먼저 종료해 잔상 방지.
-                if comp_mgr.is_active() {
-                    comp_mgr.end_composition(ctx, tid);
-                }
-                comp_mgr.insert_text(ctx, tid, &commit);
-                crate::register::dbg_log_ev!(
-                    "popup_rev: commit inserted",
-                    "popup_rev: commit inserted '{commit}'"
-                );
-            }
-            None => {
-                crate::register::dbg_log_ev!(
-                    "popup_rev: no context — commit deferred (dropped)",
-                    "popup_rev: no context — commit '{commit}' deferred (dropped)"
-                );
-            }
-        }
-    }
-    let _ = comp_sink; // 비조합 삽입 경로는 comp_sink 불필요 (서명 일관성 위해 보유).
 }
 
-/// 이모지 카테고리 인덱스(0..8) → 홈행 물리 키 KeyCode (ASDFGHJKL).
+/// 이모지 카테고리 인덱스(0..8) → 홈행 물리 키 `KeyCode` (ASDFGHJKL).
 ///
 /// 엔진 `keycode_to_popup_key` 의 `KeyCode::A..L → CatLetter(0..8)` 매핑과 동일.
 fn cat_index_to_keycode(index: u32) -> Option<unim::keycode::KeyCode> {

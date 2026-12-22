@@ -60,19 +60,27 @@ struct LastExpansion {
     start_boundary: bool,
 }
 
+/// 상용구에 관해 호스트(프런트)가 할 수 있는 일.
+#[derive(Debug, Default)]
+struct SnippetHostCaps {
+    /// 확정된 글을 지우고 바꿔 넣을 수 있다(`set_snippet_replace_capable`).
+    replace: bool,
+    /// 등록 창을 띄울 수 있다(`set_snippet_register_capable`). false 면 등록 키를
+    /// 소비하지 않는다 — 신호를 받는 이가 없으면 키만 사라진다.
+    register: bool,
+}
+
 /// 엔진 안 상용구 상태.
 #[derive(Debug)]
 pub(crate) struct SnippetState {
     enabled: bool,
-    replace_capable: bool,
+    /// 호스트가 할 수 있는 일.
+    caps: SnippetHostCaps,
     index: Arc<SnippetIndex>,
     trigger: String,
     undo_keys: Vec<AtfHotkey>,
     /// 등록 단축키. 비면 소비하지 않는다.
     register_keys: Vec<AtfHotkey>,
-    /// 호스트가 등록 창을 띄울 수 있다(`set_snippet_register_capable`). false 면 등록 키를
-    /// 소비하지 않는다 — 신호를 받는 이가 없으면 키만 사라진다.
-    register_capable: bool,
     /// 등록 단축키가 눌렸다 — `Some(선택 글)`, 선택이 없거나 모르면 `Some("")`.
     pending_register: Option<String>,
     /// 확정된 글 꼬리.
@@ -84,7 +92,7 @@ pub(crate) struct SnippetState {
     /// 이번 키 직전 앱이 알려 준 커서 앞 글자로 본 경계 여부(꼬리가 비고 경계를 모를 때만).
     pre_key_boundary: Option<bool>,
     /// `press_key` 처리 중 — 래퍼가 키 전체의 확정 델타를 붙이므로 외부 흡수는 건너뛴다
-    /// (토글·auto_english 가 키 안에서 `set_input_category` 를 부른다).
+    /// (토글·`auto_english` 가 키 안에서 `set_input_category` 를 부른다).
     in_key: bool,
 }
 
@@ -92,18 +100,14 @@ impl Default for SnippetState {
     fn default() -> Self {
         Self {
             enabled: false,
-            replace_capable: false,
+            caps: SnippetHostCaps::default(),
             index: Arc::new(SnippetIndex::default()),
             trigger: snippet::DEFAULT_TRIGGER.to_string(),
             undo_keys: vec![AtfHotkey {
                 code: KeyCode::Backspace,
-                ctrl: false,
-                alt: false,
-                super_key: false,
-                shift: true,
+                mods: ModifierState { shift: true, ..ModifierState::default() },
             }],
             register_keys: Vec::new(),
-            register_capable: false,
             pending_register: None,
             tail: String::new(),
             // 엔진이 막 생긴 때는 새 입력 칸일 가능성이 크다.
@@ -168,13 +172,14 @@ impl InputEngine {
         self.snippet.enabled = enabled;
     }
 
+    #[must_use]
     pub fn snippet_enabled(&self) -> bool {
         self.snippet.enabled
     }
 
     /// 호스트가 [`SnippetReplacement`] 를 처리할 수 있는지(Linux 데몬의 교체 지원 프런트·TSF).
     pub fn set_snippet_replace_capable(&mut self, capable: bool) {
-        self.snippet.replace_capable = capable;
+        self.snippet.caps.replace = capable;
     }
 
     /// 색인 교체(파일 재로드 뒤 호스트가 부른다).
@@ -221,11 +226,12 @@ impl InputEngine {
 
     /// 호스트가 등록 창을 띄울 수 있는지 알린다(Linux 데몬·TSF).
     pub fn set_snippet_register_capable(&mut self, capable: bool) {
-        self.snippet.register_capable = capable;
+        self.snippet.caps.register = capable;
     }
 
     /// 이 키를 지금 누르면 엔진이 되돌리기로 소비하는가(프런트 소비 판정용).
     /// 직전 키가 확장이었고, 키가 되돌리기 단축키와 정확히 맞을 때만 true.
+    #[must_use]
     pub fn is_snippet_undo_armed(&self, keycode: KeyCode, modifier: ModifierState) -> bool {
         self.snippet
             .last
@@ -241,13 +247,13 @@ impl InputEngine {
     ///
     /// - 앱이 알려 준 커서 앞 글이 낡지 않았고 `text` 전체를 담으면: 끝이 `text` 와 같을 때만.
     /// - 대조할 수 없으면: 글자 수가 어긋나기 쉬운 글(줄바꿈·탭, BMP 밖 글자, 결합 문자)이
-    ///   없을 때만. 가상 BackSpace 로 지우는 프런트는 글자 묶음 하나를 한 번에 지울 수 있다.
+    ///   없을 때만. 가상 `BackSpace` 로 지우는 프런트는 글자 묶음 하나를 한 번에 지울 수 있다.
     ///
     /// 앱이 알려 준 글이 낡지 않았는데 선택이 있거나 커서 앞 글이 `text` 보다 짧으면 거부한다.
     /// 선택이 있으면 앱이 선택부터 지우고, 짧으면 문서가 확장 때와 다르다. 빈 글은 호스트가
     /// surrounding 을 비우는 관용(TSF)이라 모르는 것으로 본다.
     fn snippet_undo_safe(&self, text: &str) -> bool {
-        if self.surrounding_seen && !self.surrounding_stale && !self.surrounding_text.is_empty() {
+        if self.surrounding_state.seen && !self.surrounding_state.stale && !self.surrounding_text.is_empty() {
             if self.surrounding_cursor != self.surrounding_anchor {
                 return false;
             }
@@ -268,8 +274,9 @@ impl InputEngine {
     }
 
     /// 이 키가 등록 단축키인가(프런트 소비 판정용, 수정자 정확 일치).
+    #[must_use]
     pub fn is_snippet_register_key(&self, keycode: KeyCode, modifier: ModifierState) -> bool {
-        self.snippet.register_capable
+        self.snippet.caps.register
             && !self.content_purpose.should_block_hangul()
             && hotkey_hit(&self.snippet.register_keys, keycode, modifier)
     }
@@ -277,6 +284,7 @@ impl InputEngine {
     /// 자동 오타 교정을 막아야 하는가: 커서 앞 낱말(꼬리 + preedit, 마지막 경계 뒤)이
     /// 등록된 약어의 앞부분이면 true. 상용구가 오타 교정보다 우선이다.
     /// 호스트는 오타 교정 판정 직전(이번 키 반영 뒤)에 부른다.
+    #[must_use]
     pub fn snippet_blocks_atf(&self) -> bool {
         if !self.snippet_active() || self.snippet.index.is_empty() {
             return false;
@@ -358,13 +366,14 @@ impl InputEngine {
     }
 
     /// 시험·진단용: 현재 꼬리.
+    #[must_use]
     pub fn snippet_tail(&self) -> &str {
         &self.snippet.tail
     }
 
     fn snippet_active(&self) -> bool {
         self.snippet.enabled
-            && self.snippet.replace_capable
+            && self.snippet.caps.replace
             && !self.content_purpose.should_block_hangul()
     }
 
@@ -393,8 +402,8 @@ impl InputEngine {
             None
         } else if composing {
             self.snippet.pre_key_boundary
-        } else if self.surrounding_seen
-            && !self.surrounding_stale
+        } else if self.surrounding_state.seen
+            && !self.surrounding_state.stale
             && self.surrounding_cursor == self.surrounding_anchor
         {
             Some(match self.char_before_cursor() {
@@ -431,7 +440,7 @@ impl InputEngine {
         }
         self.snippet.pending = Some(SnippetReplacement {
             kind: SnippetReplaceKind::Undo,
-            delete_chars: last.text.chars().count() as u32,
+            delete_chars: u32::try_from(last.text.chars().count()).unwrap_or(u32::MAX),
             delete_text: last.text,
             insert: last.original.clone(),
         });
@@ -454,7 +463,7 @@ impl InputEngine {
     /// 엔진이 보지 못해 꼬리가 문서와 어긋난다. 어긋난 꼬리로 확장하면 문서에 없는 약어 길이만큼
     /// 앞 글을 지우므로, 문서가 알려지면 그것을 따른다. 꼬리가 문서 끝과 같으면 그대로 둔다.
     fn snippet_resync_from_surrounding(&mut self) {
-        if !self.snippet_active() || !self.surrounding_seen || self.surrounding_stale {
+        if !self.snippet_active() || !self.surrounding_state.seen || self.surrounding_state.stale {
             return;
         }
         // 선택이 있으면 다음 키가 선택을 바꾼다 — 꼬리·되돌리기 대상이 문서와 맞지 않는다.
@@ -502,8 +511,8 @@ impl InputEngine {
 
     /// 앱이 알려 준 선택 영역 글(낡지 않았을 때). 없으면 "". 조합 중이면 "".
     fn selected_text_for_register(&self) -> String {
-        if !self.surrounding_seen
-            || self.surrounding_stale
+        if !self.surrounding_state.seen
+            || self.surrounding_state.stale
             || self.surrounding_cursor == self.surrounding_anchor
             || !self.preedit_str().is_empty()
         {
@@ -526,7 +535,7 @@ impl InputEngine {
         &mut self,
         keycode: KeyCode,
         modifier: ModifierState,
-        r: &InputResult,
+        r: InputResult,
         before_len: usize,
         was_popup: bool,
     ) {
@@ -570,8 +579,8 @@ impl InputEngine {
     fn snippet_passthrough_key(&mut self, keycode: KeyCode) {
         match keycode {
             KeyCode::Backspace => {
-                if self.surrounding_seen
-                    && !self.surrounding_stale
+                if self.surrounding_state.seen
+                    && !self.surrounding_state.stale
                     && self.surrounding_cursor != self.surrounding_anchor
                 {
                     self.snippet.clear(false);
@@ -644,7 +653,7 @@ impl InputEngine {
         let original: String = chars[m.start_char..].iter().collect();
         self.snippet.pending = Some(SnippetReplacement {
             kind: SnippetReplaceKind::Expand,
-            delete_chars: delete_text.chars().count() as u32,
+            delete_chars: u32::try_from(delete_text.chars().count()).unwrap_or(u32::MAX),
             delete_text,
             insert,
         });
@@ -686,11 +695,5 @@ fn snippet_risky_char(c: char) -> bool {
 }
 
 fn hotkey_hit(list: &[AtfHotkey], keycode: KeyCode, modifier: ModifierState) -> bool {
-    list.iter().any(|h| {
-        h.code == keycode
-            && h.ctrl == modifier.control
-            && h.alt == modifier.alt
-            && h.super_key == modifier.super_key
-            && h.shift == modifier.shift
-    })
+    list.iter().any(|h| h.matches(keycode, modifier))
 }

@@ -2,10 +2,10 @@
 //!
 //! Wayland 환경에서 한국어 입력을 제공합니다.
 //! input-method-unstable-v2 프로토콜을 사용합니다.
-//! DBus를 통해 unim-daemon과 통신합니다.
+//! `DBus`를 통해 unim-daemon과 통신합니다.
 //!
 //! input-method-v2: Sway·labwc·Hyprland 등 wlroots 계열
-//! input-method-v1: KDE(KWin). KWin 이 가상 키보드 설정으로 직접 띄울 때만 global 이 보인다.
+//! input-method-v1: KDE(KWin). `KWin` 이 가상 키보드 설정으로 직접 띄울 때만 global 이 보인다.
 
 mod dbus_client;
 mod keymap;
@@ -16,7 +16,9 @@ mod v1;
 use std::os::fd::{AsFd, AsRawFd};
 
 use unim::unim_log;
-use wayland_client::{globals::registry_queue_init, Connection};
+use wayland_client::backend::WaylandError;
+use wayland_client::globals::{registry_queue_init, GlobalList};
+use wayland_client::{Connection, EventQueue, QueueHandle};
 use wayland_protocols::wp::input_method::zv1::client::zwp_input_method_v1::ZwpInputMethodV1;
 use wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
@@ -80,72 +82,7 @@ fn main() {
     let mut app = AppState::new(dbus_tx);
     app.attach_popup_rx(popup_rx);
 
-    // 글로벌 바인딩
-    // wl_seat
-    match globals.bind::<wayland_client::protocol::wl_seat::WlSeat, _, _>(&qh, 1..=9, ()) {
-        Ok(seat) => {
-            unim_log!("WAYLAND", "wl_seat 바인딩 성공");
-            app.seat = Some(seat);
-        }
-        Err(err) => {
-            unim_log!("WAYLAND", "wl_seat 바인딩 실패: {}", err);
-            std::process::exit(1);
-        }
-    }
-
-    // zwp_input_method_manager_v2 (wlroots 계열) → 없으면 zwp_input_method_v1 (KWin)
-    match globals.bind::<ZwpInputMethodManagerV2, _, _>(&qh, 1..=1, ()) {
-        Ok(mgr) => {
-            unim_log!("WAYLAND", "zwp_input_method_manager_v2 바인딩 성공");
-            app.im_manager = Some(mgr);
-        }
-        Err(err) => {
-            unim_log!(
-                "WAYLAND",
-                "zwp_input_method_manager_v2 바인딩 실패: {} → input-method-v1 시도",
-                err
-            );
-            match globals.bind::<ZwpInputMethodV1, _, _>(&qh, 1..=1, ()) {
-                Ok(im) => {
-                    unim_log!("WAYLAND", "zwp_input_method_v1 바인딩 성공 (KWin)");
-                    app.im_v1 = Some(im);
-                }
-                Err(err) => {
-                    unim_log!(
-                        "WAYLAND",
-                        "zwp_input_method_v1 바인딩 실패: {} — 컴포지터가 입력기 프로토콜을 \
-                         주지 않습니다 (KWin 은 가상 키보드 설정으로 띄운 프로세스에만 줍니다)",
-                        err
-                    );
-                    std::process::exit(1);
-                }
-            }
-        }
-    }
-
-    if app.im_manager.is_some() {
-        // zwp_virtual_keyboard_manager_v1 (옵션 - 없어도 동작은 함)
-        match globals.bind::<ZwpVirtualKeyboardManagerV1, _, _>(&qh, 1..=1, ()) {
-            Ok(mgr) => {
-                unim_log!("WAYLAND", "zwp_virtual_keyboard_manager_v1 바인딩 성공");
-                app.vk_manager = Some(mgr);
-            }
-            Err(err) => {
-                unim_log!(
-                    "WAYLAND",
-                    "zwp_virtual_keyboard_manager_v1 바인딩 실패: {} (키 바이패스 불가)",
-                    err
-                );
-            }
-        }
-
-        // 프로토콜 오브젝트 셋업 (input_method + grab + virtual_keyboard)
-        if !app.setup(&qh) {
-            unim_log!("WAYLAND", "입력 방식 셋업 실패");
-            std::process::exit(1);
-        }
-    }
-    // v1 은 activate 이벤트마다 컨텍스트·키보드 grab 을 만든다 (v1.rs).
+    bind_globals(&globals, &qh, &mut app);
 
     unim_log!("WAYLAND", "이벤트 루프 시작...");
 
@@ -174,12 +111,7 @@ fn main() {
     loop {
         // 쓰기 버퍼 플러시
         if let Err(err) = conn.flush() {
-            if let wayland_client::backend::WaylandError::Io(ref io_err) = err {
-                if io_err.kind() != std::io::ErrorKind::WouldBlock {
-                    unim_log!("WAYLAND", "연결 플러시 오류: {}", err);
-                    break;
-                }
-            } else {
+            if !would_block(&err) {
                 unim_log!("WAYLAND", "연결 플러시 오류: {}", err);
                 break;
             }
@@ -197,34 +129,15 @@ fn main() {
         for event in &events {
             match event.token() {
                 TOKEN_WAYLAND => {
-                    // Wayland 이벤트 읽기
-                    if let Some(guard) = conn.prepare_read() {
-                        if let Err(err) = guard.read() {
-                            if let wayland_client::backend::WaylandError::Io(ref io_err) = err {
-                                if io_err.kind() != std::io::ErrorKind::WouldBlock {
-                                    unim_log!("WAYLAND", "읽기 오류: {}", err);
-                                    break;
-                                }
-                            } else {
-                                unim_log!("WAYLAND", "읽기 오류: {}", err);
-                                break;
-                            }
-                        }
-                    }
-
-                    // 대기 중인 이벤트 디스패치
-                    if let Err(err) = event_queue.dispatch_pending(&mut app) {
-                        unim_log!("WAYLAND", "이벤트 디스패치 오류: {}", err);
+                    if !read_events(&conn, &mut event_queue, &mut app) {
                         break;
                     }
-                }
-                TOKEN_POPUP => {
-                    // 깨우기만 한다. 신호는 루프 끝의 drain_popup_events 가 처리한다.
                 }
                 TOKEN_TIMER => {
                     // 키 반복 타이머 만료
                     app.handle_repeat_timer();
                 }
+                // TOKEN_POPUP 은 깨우기만 한다. 신호는 루프 끝의 drain_popup_events 가 처리한다.
                 _ => {}
             }
         }
@@ -239,4 +152,98 @@ fn main() {
     }
 
     unim_log!("WAYLAND", "UNIM Wayland 입력 방식 종료");
+}
+
+/// 필요한 Wayland 글로벌을 묶는다. 없으면 안 되는 것이 없으면 프로세스를 끝낸다.
+fn bind_globals(globals: &GlobalList, qh: &QueueHandle<AppState>, app: &mut AppState) {
+    // wl_seat
+    match globals.bind::<wayland_client::protocol::wl_seat::WlSeat, _, _>(qh, 1..=9, ()) {
+        Ok(seat) => {
+            unim_log!("WAYLAND", "wl_seat 바인딩 성공");
+            app.seat = Some(seat);
+        }
+        Err(err) => {
+            unim_log!("WAYLAND", "wl_seat 바인딩 실패: {}", err);
+            std::process::exit(1);
+        }
+    }
+
+    // zwp_input_method_manager_v2 (wlroots 계열) → 없으면 zwp_input_method_v1 (KWin)
+    match globals.bind::<ZwpInputMethodManagerV2, _, _>(qh, 1..=1, ()) {
+        Ok(mgr) => {
+            unim_log!("WAYLAND", "zwp_input_method_manager_v2 바인딩 성공");
+            app.im_manager = Some(mgr);
+        }
+        Err(err) => {
+            unim_log!(
+                "WAYLAND",
+                "zwp_input_method_manager_v2 바인딩 실패: {} → input-method-v1 시도",
+                err
+            );
+            match globals.bind::<ZwpInputMethodV1, _, _>(qh, 1..=1, ()) {
+                Ok(im) => {
+                    unim_log!("WAYLAND", "zwp_input_method_v1 바인딩 성공 (KWin)");
+                    app.im_v1 = Some(im);
+                }
+                Err(err) => {
+                    unim_log!(
+                        "WAYLAND",
+                        "zwp_input_method_v1 바인딩 실패: {} — 컴포지터가 입력기 프로토콜을 \
+                         주지 않습니다 (KWin 은 가상 키보드 설정으로 띄운 프로세스에만 줍니다)",
+                        err
+                    );
+                    std::process::exit(1);
+                }
+            }
+        }
+    }
+
+    if app.im_manager.is_some() {
+        // zwp_virtual_keyboard_manager_v1 (옵션 - 없어도 동작은 함)
+        match globals.bind::<ZwpVirtualKeyboardManagerV1, _, _>(qh, 1..=1, ()) {
+            Ok(mgr) => {
+                unim_log!("WAYLAND", "zwp_virtual_keyboard_manager_v1 바인딩 성공");
+                app.vk_manager = Some(mgr);
+            }
+            Err(err) => {
+                unim_log!(
+                    "WAYLAND",
+                    "zwp_virtual_keyboard_manager_v1 바인딩 실패: {} (키 바이패스 불가)",
+                    err
+                );
+            }
+        }
+
+        // 프로토콜 오브젝트 셋업 (input_method + grab + virtual_keyboard)
+        if !app.setup(qh) {
+            unim_log!("WAYLAND", "입력 방식 셋업 실패");
+            std::process::exit(1);
+        }
+    }
+    // v1 은 activate 이벤트마다 컨텍스트·키보드 grab 을 만든다 (v1.rs).
+}
+
+/// 지금은 더 할 것이 없다는 뜻의 오류인가(논블로킹 소켓).
+fn would_block(err: &WaylandError) -> bool {
+    matches!(err, WaylandError::Io(io_err) if io_err.kind() == std::io::ErrorKind::WouldBlock)
+}
+
+/// 도착한 Wayland 이벤트를 읽어 나눠 준다. 오류면 `false`.
+fn read_events(conn: &Connection, event_queue: &mut EventQueue<AppState>, app: &mut AppState) -> bool {
+    // Wayland 이벤트 읽기
+    if let Some(guard) = conn.prepare_read() {
+        if let Err(err) = guard.read() {
+            if !would_block(&err) {
+                unim_log!("WAYLAND", "읽기 오류: {}", err);
+                return false;
+            }
+        }
+    }
+
+    // 대기 중인 이벤트 디스패치
+    if let Err(err) = event_queue.dispatch_pending(app) {
+        unim_log!("WAYLAND", "이벤트 디스패치 오류: {}", err);
+        return false;
+    }
+    true
 }

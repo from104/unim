@@ -15,13 +15,13 @@ mod tests {
 
     // ── fixture ──────────────────────────────────────────────────────────────
 
-    /// anmatae 자판 CombinedJamoMap 생성.
+    /// anmatae 자판 `CombinedJamoMap` 생성.
     fn make_anmatae_combined_jamo() -> CombinedJamoMap {
         let profile = parse_profile_str(KO_3BUL_ANMATAE).expect("anmatae profile parse");
         build_combined_jamo_map(&profile).expect("anmatae combined_jamo build")
     }
 
-    /// 비어있는 CombinedJamoMap (결합 없음).
+    /// 비어있는 `CombinedJamoMap` (결합 없음).
     fn make_empty_map() -> CombinedJamoMap {
         CombinedJamoMap::new()
     }
@@ -62,7 +62,7 @@ mod tests {
     // A. 초성 결합
     // ═════════════════════════════════════════════════════════════════════════
 
-    /// cho_2_forward_combine: [ㄱ, ㅎ] → ㅋ (anmatae: ㄱ+ㅎ=ㅋ)
+    /// `cho_2_forward_combine`: [ㄱ, ㅎ] → ㅋ (anmatae: ㄱ+ㅎ=ㅋ)
     #[test]
     fn cho_2_forward_combine() {
         let map = make_anmatae_combined_jamo();
@@ -74,7 +74,7 @@ mod tests {
         assert!(result.inject_to_preedit, "preedit inject=true");
     }
 
-    /// cho_2_reverse_combine: [ㅎ, ㄱ] → permutation으로 ㅋ 성공
+    /// `cho_2_reverse_combine`: [ㅎ, ㄱ] → permutation으로 ㅋ 성공
     #[test]
     fn cho_2_reverse_combine() {
         let map = make_anmatae_combined_jamo();
@@ -86,7 +86,7 @@ mod tests {
         assert!(result.inject_to_preedit);
     }
 
-    /// cho_2_no_combine: [ㄱ, ㅈ] — anmatae에 ㄱ+ㅈ 조합 없음 → fallback
+    /// `cho_2_no_combine`: [ㄱ, ㅈ] — anmatae에 ㄱ+ㅈ 조합 없음 → fallback
     #[test]
     fn cho_2_no_combine() {
         let map = make_anmatae_combined_jamo();
@@ -101,7 +101,7 @@ mod tests {
         assert_eq!(result.fallback_jamos[1], 'ㅈ');
     }
 
-    /// cho_1_only: [ㄱ] → cho=ㄱ, inject=true
+    /// `cho_1_only`: [ㄱ] → cho=ㄱ, inject=true
     #[test]
     fn cho_1_only() {
         let map = make_anmatae_combined_jamo();
@@ -110,14 +110,14 @@ mod tests {
 
         assert_eq!(result.cho, Some(Cho::G));
         assert!(result.inject_to_preedit);
-        assert!(result.fallback_jamos.is_empty());
+        assert_eq!(result.fallback_jamos, [] as [char; 0]);
     }
 
     // ═════════════════════════════════════════════════════════════════════════
     // B. 중성 결합
     // ═════════════════════════════════════════════════════════════════════════
 
-    /// jung_3_left_fold: [ㅗ, ㅏ, ㅣ] → ㅙ
+    /// `jung_3_left_fold`: [ㅗ, ㅏ, ㅣ] → ㅙ
     /// anmatae: ㅗ+ㅏ=ㅘ, ㅘ+ㅣ=ㅙ
     #[test]
     fn jung_3_left_fold() {
@@ -132,10 +132,10 @@ mod tests {
 
         assert_eq!(result.jung, Some(Jung::WAE), "ㅗ+ㅏ+ㅣ → ㅙ");
         assert!(result.inject_to_preedit);
-        assert!(result.fallback_jamos.is_empty());
+        assert_eq!(result.fallback_jamos, [] as [char; 0]);
     }
 
-    /// jung_3_permutation_required: [ㅣ, ㅗ, ㅏ] → permutation으로 ㅙ 성공
+    /// `jung_3_permutation_required`: [ㅣ, ㅗ, ㅏ] → permutation으로 ㅙ 성공
     #[test]
     fn jung_3_permutation_required() {
         let map = make_anmatae_combined_jamo();
@@ -151,7 +151,7 @@ mod tests {
         assert!(result.inject_to_preedit);
     }
 
-    /// jung_3_no_full_reduce: [ㅏ, ㅏ, ㅓ] → 조합 없음 → fallback
+    /// `jung_3_no_full_reduce`: [ㅏ, ㅏ, ㅓ] → 조합 없음 → fallback
     /// anmatae에 ㅏ+ㅏ=ㅑ가 있지만 ㅑ+ㅓ 조합 없음 → 6 perm 모두 실패
     #[test]
     fn jung_3_no_full_reduce() {
@@ -173,7 +173,7 @@ mod tests {
     // C. 종성 결합
     // ═════════════════════════════════════════════════════════════════════════
 
-    /// jong_2_forward: [ᆨ, ᆯ] → anmatae: ᆨ+ᆯ=ᆰ (ㄱ+ㄹ=ㄺ)
+    /// `jong_2_forward`: [ᆨ, ᆯ] → anmatae: ᆨ+ᆯ=ᆰ (ㄱ+ㄹ=ㄺ)
     #[test]
     fn jong_2_forward_combine() {
         let map = make_anmatae_combined_jamo();
@@ -184,7 +184,7 @@ mod tests {
         assert!(result.inject_to_preedit);
     }
 
-    /// jong_2_reverse: [ᆯ, ᆨ] → permutation으로 ᆰ
+    /// `jong_2_reverse`: [ᆯ, ᆨ] → permutation으로 ᆰ
     #[test]
     fn jong_2_reverse_combine() {
         let map = make_anmatae_combined_jamo();
@@ -195,7 +195,7 @@ mod tests {
         assert!(result.inject_to_preedit);
     }
 
-    /// jong_2_no_combine: [ᆨ, ᆷ] — anmatae에 해당 조합 없음
+    /// `jong_2_no_combine`: [ᆨ, ᆷ] — anmatae에 해당 조합 없음
     #[test]
     fn jong_2_no_combine() {
         let map = make_anmatae_combined_jamo();
@@ -212,10 +212,10 @@ mod tests {
     // D. 비자모 분리
     // ═════════════════════════════════════════════════════════════════════════
 
-    /// non_jamo_appended: [ㄱ(0), ㅏ(1), '-'(2)] → 자모 reduce 성공 → inject=true, non_jamos=['-']
+    /// `non_jamo_appended`: [ㄱ(0), ㅏ(1), '-'(2)] → 자모 reduce 성공 → inject=true, `non_jamos=['-']`
     ///
-    /// Phase 3 업데이트: 자모 reduce 성공이면 비자모 유무와 무관하게 inject_to_preedit=true.
-    /// apply_chord_result Case C 에서 inject 후 비자모 commit.
+    /// Phase 3 업데이트: 자모 reduce 성공이면 비자모 유무와 무관하게 `inject_to_preedit=true`.
+    /// `apply_chord_result` Case C 에서 inject 후 비자모 commit.
     #[test]
     fn non_jamo_appended() {
         let map = make_anmatae_combined_jamo();
@@ -234,8 +234,8 @@ mod tests {
         assert!(result.fallback_jamos.is_empty(), "fallback 없음 (reduce 성공)");
     }
 
-    /// non_jamo_reorder_preserved: [','(0), ㄱ(1), '-'(2), ㅏ(3)]
-    /// → cho=ㄱ, jung=ㅏ, non_jamos=[',', '-'] (입력 순서)
+    /// `non_jamo_reorder_preserved`: [','(0), ㄱ(1), '-'(2), ㅏ(3)]
+    /// → cho=ㄱ, jung=ㅏ, `non_jamos=[',', '-']` (입력 순서)
     #[test]
     fn non_jamo_reorder_preserved() {
         let map = make_anmatae_combined_jamo();
@@ -253,14 +253,14 @@ mod tests {
         assert_eq!(result.jung, Some(Jung::A));
         // non_jamos는 input_order 순: ',', '-'
         assert_eq!(result.non_jamos, vec![',', '-']);
-        assert!(result.fallback_jamos.is_empty());
+        assert_eq!(result.fallback_jamos, [] as [char; 0]);
     }
 
     // ═════════════════════════════════════════════════════════════════════════
     // E. 통합 시나리오
     // ═════════════════════════════════════════════════════════════════════════
 
-    /// full_syllable_3_jamo: [ㄱ(0), ㅏ(1), ᆷ(2)] → cho=ㄱ, jung=ㅏ, jong=ᆷ, inject=true ("감")
+    /// `full_syllable_3_jamo`: [ㄱ(0), ㅏ(1), ᆷ(2)] → cho=ㄱ, jung=ㅏ, jong=ᆷ, inject=true ("감")
     #[test]
     fn full_syllable_3_jamo() {
         let map = make_anmatae_combined_jamo();
@@ -275,14 +275,14 @@ mod tests {
         assert_eq!(result.jung, Some(Jung::A));
         assert_eq!(result.jong, Some(Jong::M));
         assert!(result.inject_to_preedit, "3자모 조합 → preedit inject");
-        assert!(result.fallback_jamos.is_empty());
-        assert!(result.non_jamos.is_empty());
+        assert_eq!(result.fallback_jamos, [] as [char; 0]);
+        assert_eq!(result.non_jamos, [] as [char; 0]);
     }
 
-    /// chord_with_non_jamo_mix: [ㄱ(0), ㅏ(1), '-'(2)] → 자모 성공 + 비자모 포함 → inject=true
+    /// `chord_with_non_jamo_mix`: [ㄱ(0), ㅏ(1), '-'(2)] → 자모 성공 + 비자모 포함 → inject=true
     ///
     /// Phase 3 업데이트: 자모 reduce 성공이면 inject=true.
-    /// apply_chord_result 가 Case C (non_jamos 있음) 로 분기해 syllable inject + 비자모 commit.
+    /// `apply_chord_result` 가 Case C (`non_jamos` 있음) 로 분기해 syllable inject + 비자모 commit.
     #[test]
     fn chord_with_non_jamo_mix() {
         let map = make_anmatae_combined_jamo();
@@ -297,10 +297,10 @@ mod tests {
         assert_eq!(result.cho, Some(Cho::G));
         assert_eq!(result.jung, Some(Jung::A));
         assert_eq!(result.non_jamos, vec!['-']);
-        assert!(result.fallback_jamos.is_empty());
+        assert_eq!(result.fallback_jamos, [] as [char; 0]);
     }
 
-    /// empty_input: [] → 모두 None, inject=false
+    /// `empty_input`: [] → 모두 None, inject=false
     #[test]
     fn empty_input() {
         let map = make_empty_map();
@@ -309,8 +309,8 @@ mod tests {
         assert_eq!(result.cho, None);
         assert_eq!(result.jung, None);
         assert_eq!(result.jong, None);
-        assert!(result.fallback_jamos.is_empty());
-        assert!(result.non_jamos.is_empty());
+        assert_eq!(result.fallback_jamos, [] as [char; 0]);
+        assert_eq!(result.non_jamos, [] as [char; 0]);
         // inject_to_preedit: 빈 입력 → 자모 없음 (has_jamo=false) → inject=false
         assert!(!result.inject_to_preedit);
     }
@@ -319,7 +319,7 @@ mod tests {
     // F. input_order_jamos 검증
     // ═════════════════════════════════════════════════════════════════════════
 
-    /// input_order_jamos: 자모가 input_order 순으로 정렬되어야 함
+    /// `input_order_jamos`: 자모가 `input_order` 순으로 정렬되어야 함
     #[test]
     fn input_order_jamos_sorted() {
         let map = make_anmatae_combined_jamo();
@@ -425,6 +425,6 @@ mod tests {
         let result = compose_chord(&entries, &map);
         assert!(!result.inject_to_preedit);
         assert_eq!(result.non_jamos, vec!['-']);
-        assert!(result.fallback_jamos.is_empty());
+        assert_eq!(result.fallback_jamos, [] as [char; 0]);
     }
 }

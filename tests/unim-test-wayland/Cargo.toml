@@ -7,6 +7,7 @@ repository.workspace = true
 authors.workspace = true
 
 [dependencies]
+unim-num.workspace = true
 # 화면 스펙·필드 엔진·JSONL 로거·데몬 상태 — tests/common 의 C 를 그대로 링크
 unim-test-common = { path = "../common-rs", features = ["dbus"] }
 
@@ -21,3 +22,6 @@ xkbcommon = { version = "0.7", features = ["wayland"] }
 
 # 글자 모양내기 — 픽셀은 wl_shm 버퍼에 직접 쓴다(아래 Canvas)
 cosmic-text = { version = "0.12", default-features = false, features = ["std", "swash"] }
+
+[lints]
+workspace = true

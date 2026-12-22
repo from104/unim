@@ -1,10 +1,10 @@
-//! DBus 서비스 구현 (서버 측)
+//! `DBus` 서비스 구현 (서버 측)
 //!
 //! `org.atit.unim.InputMethod` 및 `org.atit.unim.InputContext` 서비스를 구현합니다.
 //!
 //! # 아키텍처 노트
 //!
-//! `InputEngine`은 `Send + Sync`를 구현하지 않으므로 (HangulComposer trait object),
+//! `InputEngine`은 `Send + Sync`를 구현하지 않으므로 (`HangulComposer` trait object),
 //! 엔진은 별도의 전용 스레드에서 실행하고 채널을 통해 통신합니다.
 
 use std::collections::{HashMap, HashSet};
@@ -17,16 +17,16 @@ use zbus::{interface, Connection, SignalContext};
 use crate::context_registry::{self, ContextKind, ContextRegistry};
 use crate::interfaces::InputMode;
 use crate::notify_task::NotifyOut;
-use unim::config::{Config, InputCategory, KoreanConfig};
-use unim::input_engine::{AtfToggleKind, InputEngine, PopupAction};
+use unim::config::{Config, InputCategory};
+use unim::input_engine::{AtfToggleKind, PopupAction};
 use unim::unim_log;
 use unim::voice_text::voice_leading_space;
 
 // PopupAction은 unim::input_engine에서 정의됨 (re-export)
 
-/// `SelectHanja` 의 워커 내부 결과 — 확정 채널을 구분한다(HANJA_WORD_SPEC §4.1).
+/// `SelectHanja` 의 워커 내부 결과 — 확정 채널을 구분한다(`HANJA_WORD_SPEC` §4.1).
 ///
-/// DBus 반환 시그니처(`(u)->s`)는 불변이며, 어느 경우든 서식 적용 문자열을 돌려준다.
+/// `DBus` 반환 시그니처(`(u)->s`)는 불변이며, 어느 경우든 서식 적용 문자열을 돌려준다.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SelectHanjaOutcome {
     /// 한자 모드 아님 / 범위 밖 인덱스.
@@ -41,7 +41,7 @@ pub enum SelectHanjaOutcome {
     ReplaceSurrounding(ReplaceSurrounding),
 }
 
-/// `ReplaceSurroundingText` 시그널 페이로드 — 대상③ 확정(HANJA_WORD_SPEC §4.6).
+/// `ReplaceSurroundingText` 시그널 페이로드 — 대상③ 확정(`HANJA_WORD_SPEC` §4.6).
 ///
 /// 단위는 유니코드 코드포인트(문자). `expect_text` 는 지울 한글 원문(항상 비어 있지 않음).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,7 +58,7 @@ pub enum ExternalCommitPrep {
     /// 대상 컨텍스트가 워커에 없다(이미 파괴됨 등) — 커밋하지 않는다.
     NoContext,
     /// 대상 컨텍스트가 지금 포커스를 갖고 있지 않다(FocusOut 이후) — 커밋하지 않는다.
-    /// `last_active` 캐시는 FocusOut 에서 비워지지 않아서, 이 판정이 없으면 UNIM 을 쓰지 않는
+    /// `last_active` 캐시는 `FocusOut` 에서 비워지지 않아서, 이 판정이 없으면 UNIM 을 쓰지 않는
     /// 창으로 옮긴 뒤 받아쓴 글이 직전 창(대화방 등)에 조용히 들어갈 수 있다.
     NotFocused,
     /// 비밀번호·PIN 필드 — 커밋하지 않는다. 조합도 건드리지 않는다.
@@ -69,7 +69,7 @@ pub enum ExternalCommitPrep {
     Ready { context_id: u32, flushed: Option<String>, before: Option<char> },
 }
 
-/// 인스턴스 경로(`/org/atit/unim/InputContext_5`)에서 context_id(5)를 뽑는다.
+/// 인스턴스 경로(`/org/atit/unim/InputContext_5`)에서 `context_id`(5)를 뽑는다.
 pub(crate) fn context_id_from_path(path: &str) -> Option<u32> {
     path.rsplit('_').next().and_then(|s| s.parse::<u32>().ok())
 }
@@ -146,9 +146,9 @@ pub enum EngineRequest {
     },
     /// 한자 즐겨찾기 토글
     ///
-    /// 응답: `(new_index, bookmarked, popup_action, render_state)`. popup_action 은
+    /// 응답: `(new_index, bookmarked, popup_action, render_state)`. `popup_action` 은
     /// 보통 `HanjaCandidatesReordered` 이며 RPC 측에서 legacy 시그널로 발행한다.
-    /// `render_state` 는 토글 후 view_model 스냅샷 — popup_render 시그널로도 발행.
+    /// `render_state` 는 토글 후 `view_model` 스냅샷 — `popup_render` 시그널로도 발행.
     ToggleHanjaBookmark {
         context_id: u32,
         index: usize,
@@ -182,7 +182,7 @@ pub enum EngineRequest {
     SetContentType { context_id: u32, purpose: u32 },
     /// 입력 필드 목적 설정 + 응답: 비밀번호/PIN 진입으로 열린 팝업을 재커밋 없이
     /// 닫았으면 true — `set_content_type` 이 받아 `HidePopup` 을 발행한다
-    /// (HANJA_WORD_SPEC §2.8, 워커에는 시그널 발행 수단이 없다).
+    /// (`HANJA_WORD_SPEC` §2.8, 워커에는 시그널 발행 수단이 없다).
     SetContentTypeWithReply {
         context_id: u32,
         purpose: u32,
@@ -191,9 +191,9 @@ pub enum EngineRequest {
     /// 클라이언트 능력 선언(`SetClientCapabilities`) — 응답 없음. 비트는
     /// `unim::input_engine::SURROUNDING_CAP_*`. 엔진 재생성을 건너 유지된다(carry).
     SetClientCapabilities { context_id: u32, caps: u32 },
-    /// IBus 호환 컨텍스트가 커서 앞 글 지우기(`DeleteSurroundingText`)를 받을 수 있는가 —
+    /// `IBus` 호환 컨텍스트가 커서 앞 글 지우기(`DeleteSurroundingText`)를 받을 수 있는가 —
     /// 클라이언트 `SetCapabilities` 의 `IBUS_CAP_SURROUNDING_TEXT` 비트. 응답 없음. 상용구는
-    /// 이 비트가 있는 IBus 컨텍스트에서만 켠다(지우기가 무시되면 약어가 남고 내용이 붙는다).
+    /// 이 비트가 있는 `IBus` 컨텍스트에서만 켠다(지우기가 무시되면 약어가 남고 내용이 붙는다).
     SetIbusSurroundingCap { context_id: u32, capable: bool },
     /// 컨텍스트의 프런트 종류 이름(`GNOME`·`GTK3`…) — 응답 없음. `REPLACE_VERIFY` 로그 전용
     /// 관측 정보라 `CreateContext` 직후 한 번만 보낸다(IBus 호환 컨텍스트는 보내지 않아 `unknown`).
@@ -226,7 +226,7 @@ pub enum EngineRequest {
         context_id: u32,
         response: oneshot::Sender<DeferOutcome>,
     },
-    /// 글로벌 TypeFix 변환 요청 (마지막 포커스된 컨텍스트 대상)
+    /// 글로벌 `TypeFix` 변환 요청 (마지막 포커스된 컨텍스트 대상)
     GlobalTypeFix {
         direction: u32,
         response: oneshot::Sender<Option<(i32, u32, String)>>,
@@ -265,10 +265,10 @@ pub enum EngineRequest {
     RegisterUserDictFromSelection { response: oneshot::Sender<String> },
     /// 이모지 팝업 카테고리 변경 (마우스 클릭 → 직접 카테고리 전환).
     ///
-    /// 워커는 마지막 포커스 컨텍스트의 popup_state 가 emoji 인 경우에만 처리한다.
+    /// 워커는 마지막 포커스 컨텍스트의 `popup_state` 가 emoji 인 경우에만 처리한다.
     /// 응답으로 갱신된 카테고리 메타·페이지 풀(EmojiShowPayload)과 함께 통합
     /// view-model(PopupRenderPayload) 도 돌려주어 service.rs 가 `ShowEmojiPopupV2`
-    /// 와 `PopupRender` 두 시그널을 재발행한다. PopupRender 가 함께 발행돼야
+    /// 와 `PopupRender` 두 시그널을 재발행한다. `PopupRender` 가 함께 발행돼야
     /// extension/GUI 가 평면 cells 갱신을 적용한다.
     /// 응답이 `None` 이면 emoji popup 이 활성화되지 않았거나 idx 가 범위 밖이라 무시됨.
     SetEmojiCategory {
@@ -278,8 +278,8 @@ pub enum EngineRequest {
     /// 팝업 페이지 이동 (마우스 ◀/▶ 버튼 등 외부 RPC).
     ///
     /// `direction`: -1 또는 0 = 이전 페이지, 그 외(+1 등) = 다음 페이지. wrap-around.
-    /// 응답: 페이지가 바뀌면 `Some(PopupRenderPayload)` (전체 view_model 스냅샷,
-    /// service.rs 가 popup_navigate + popup_render 두 시그널로 변환). 단일
+    /// 응답: 페이지가 바뀌면 `Some(PopupRenderPayload)` (전체 `view_model` 스냅샷,
+    /// service.rs 가 `popup_navigate` + `popup_render` 두 시그널로 변환). 단일
     /// 페이지·popup 비활성·context 부재 시 `None`.
     PopupChangePage {
         context_id: u32,
@@ -290,21 +290,21 @@ pub enum EngineRequest {
     /// 한자 popup 확장 모드 토글 (마우스 ⊞/⊟ 아이콘 클릭).
     ///
     /// popup-owner context 로 라우팅 (GNOME extension·gui-gtk 처럼 popup 이 다른
-    /// context 에 살 때 호출 context 기준이 아닌 popup_state 가 살아있는 context 를
-    /// 찾아 toggle_hanja_expanded() 를 적용). 응답: 전체 `PopupRenderPayload` —
-    /// service.rs 가 popup_navigate + popup_render 시그널로 변환.
+    /// context 에 살 때 호출 context 기준이 아닌 `popup_state` 가 살아있는 context 를
+    /// 찾아 `toggle_hanja_expanded()` 를 적용). 응답: 전체 `PopupRenderPayload` —
+    /// service.rs 가 `popup_navigate` + `popup_render` 시그널로 변환.
     /// 활성 한자 popup 이 없으면 `None`.
     TogglePopupExpand {
         context_id: u32,
         response: oneshot::Sender<Option<PopupRenderPayload>>,
     },
 
-    /// emoji popup 취소 — engine 의 popup_state 를 None 으로 리셋.
+    /// emoji popup 취소 — engine 의 `popup_state` 를 None 으로 리셋.
     ///
-    /// 마우스 클릭으로 emoji 가 commit 되었을 때 호출. 키보드 엔터 경로 (popup_dispatch
-    /// 가 SelectAtIndex 처리 시 cancel_emoji_popup() 호출) 와 동일하게 engine state 를
+    /// 마우스 클릭으로 emoji 가 commit 되었을 때 호출. 키보드 엔터 경로 (`popup_dispatch`
+    /// 가 `SelectAtIndex` 처리 시 `cancel_emoji_popup()` 호출) 와 동일하게 engine state 를
     /// 정리한다. popup-owner context 로 라우팅 (popup 이 살아있는 context 를 찾아 cleanup).
-    /// 응답: 정리된 context_id (popup 활성 context 가 없으면 None).
+    /// 응답: 정리된 `context_id` (popup 활성 context 가 없으면 None).
     CancelEmojiPopup {
         context_id: u32,
         /// 이모지를 문서에 커밋했는가 — true 면 워커가 대상③ 신선도를 낡음으로 표시한다.
@@ -314,7 +314,7 @@ pub enum EngineRequest {
 
     /// chord idle flush — 윈도우 만료 시 자동 flush (preedit 유지 모드).
     ///
-    /// `process_key_event` 에서 chord 진행 중 tokio::spawn + tokio::time::sleep 으로
+    /// `process_key_event` 에서 chord 진행 중 `tokio::spawn` + `tokio::time::sleep` 으로
     /// 지연 발사. epoch 불일치(reset/layout-change/clear 등으로 이미 폐기) 시 무시.
     ///
     /// 응답: `Option<(commit_opt, preedit)>` —
@@ -341,12 +341,12 @@ pub use unim_popup_types::{
 };
 
 /// `ToggleHanjaBookmark` 응답 — `(new_index, bookmarked, popup_action, render_state)`.
-/// type alias 로 추출해 EngineRequest 의 very_complex_type 경고를 회피.
+/// type alias 로 추출해 `EngineRequest` 의 `very_complex_type` 경고를 회피.
 pub type ToggleHanjaBookmarkResult =
     (usize, bool, Option<PopupAction>, Option<PopupRenderPayload>);
 
 /// `build_emoji_show_payload` 반환 — `(target_cat_id, items, top_row, recent, categories, home_row)`.
-/// type alias 로 추출해 very_complex_type 경고를 회피.
+/// type alias 로 추출해 `very_complex_type` 경고를 회피.
 pub type EmojiShowPayloadTuple = (
     String,
     Vec<String>,
@@ -375,7 +375,7 @@ pub struct DeferredPopup {
 }
 
 /// 엔진 응답
-#[derive(Debug)]
+#[derive(Debug, Default)]
 pub struct EngineResponse {
     /// 키가 소비되었는지
     pub consumed: bool,
@@ -387,7 +387,7 @@ pub struct EngineResponse {
     pub mode_changed: Option<bool>,
     /// 팝업 동작 (한자/특수문자 팝업 제어)
     pub popup_action: Option<PopupAction>,
-    /// AutoTypeFix 교정 결과 (삭제할 문자 수, commit 텍스트, preedit 텍스트)
+    /// `AutoTypeFix` 교정 결과 (삭제할 문자 수, commit 텍스트, preedit 텍스트)
     pub auto_typefix: Option<(u32, String, String)>,
     /// 상용구 교체 프레임이고 컨텍스트가 순수 Wayland 일 때, 지울 글의 UTF-8 **바이트 수**.
     /// Wayland input-method 의 `delete_surrounding_text` 는 바이트 단위인데 프런트는 글자 수와
@@ -395,19 +395,19 @@ pub struct EngineResponse {
     /// 섞인 글을 지우고 임의의 글(이모지 등)을 넣으므로 추정이 틀린다. `Some` 이면 서비스가
     /// `AutoTypefixApply` 대신 `AutoTypefixApplyBytes` 를 발행한다. 다른 프런트는 쓰지 않는다.
     pub auto_typefix_bytes: Option<u32>,
-    /// 이 프레임의 `auto_typefix` 가 상용구 교체(확장·되돌리기)인가. IBus 호환 경로는 상용구
+    /// 이 프레임의 `auto_typefix` 가 상용구 교체(확장·되돌리기)인가. `IBus` 호환 경로는 상용구
     /// 교체만 `DeleteSurroundingText` 로 적용하고 그 밖의 교체 페이로드는 지금처럼 버린다.
     pub snippet_replace: bool,
-    /// PopupRender 페이로드 — popup 활성 상태일 때 매 키 처리 후 산출되어 frontend
+    /// `PopupRender` 페이로드 — popup 활성 상태일 때 매 키 처리 후 산출되어 frontend
     /// 가 시각 갱신에 사용. popup 비활성이면 None.
     pub render_state: Option<PopupRenderPayload>,
-    /// chord idle flush 타이머 정보 — chord 진행 중일 때 Some((epoch, window_ms)).
+    /// chord idle flush 타이머 정보 — chord 진행 중일 때 Some((epoch, `window_ms`)).
     ///
-    /// service.rs 가 tokio::spawn 으로 window_ms 후 ChordIdleFlush 를 engine_tx 에 전송.
+    /// service.rs 가 `tokio::spawn` 으로 `window_ms` 후 `ChordIdleFlush` 를 `engine_tx` 에 전송.
     /// epoch 는 취소 판별용 (reset/layout-change 등이 epoch 를 증가시켜 타이머 무효화).
     /// None 이면 chord 진행 중 아님 — 타이머 불필요.
     pub chord_pending: Option<(u64, u16)>,
-    /// AutoTypeFix 토글 단축키가 매칭된 경우 `Some((대상 플래그, 새 값))`.
+    /// `AutoTypeFix` 토글 단축키가 매칭된 경우 `Some((대상 플래그, 새 값))`.
     ///
     /// `engine_worker` 가 `press_key` 후 `take_atf_toggle()` 로 드레인하고 config 를
     /// 반전·persist 한 뒤 새 값을 실어 보낸다. service.rs 가 이를 받아 GUI/확장 동기화용
@@ -418,20 +418,20 @@ pub struct EngineResponse {
     ///
     /// `config_changed(key,value)` 만으로는 GNOME 확장에 피드백이 닿지 않는다 — 확장은
     /// `ConfigChangedJson`(전체 config 페이로드)만 구독하고 수신 시 캐시를 통째로 교체한다.
-    /// 그래서 SetConfigJson 선례처럼 전체 config JSON 을 동반 방출해야 확장 메뉴 체크가
-    /// 즉시 갱신된다. InputContextHandler 는 공유 config 에 접근하지 못하므로, 그 config 를
+    /// 그래서 `SetConfigJson` 선례처럼 전체 config JSON 을 동반 방출해야 확장 메뉴 체크가
+    /// 즉시 갱신된다. `InputContextHandler` 는 공유 config 에 접근하지 못하므로, 그 config 를
     /// 소유하고 토글을 실측한 `engine_worker` 가 직렬화해 실어 보낸다(stale 위험 0).
     /// `atf_toggled` 가 Some 일 때만 Some.
     pub atf_config_json: Option<String>,
     /// 대상③ 확정(`HanjaSource::SurroundingWord`) — 서비스가 `ReplaceSurroundingText` 를
-    /// 자기 InputContext path 로, HidePopup 뒤에 발행한다(`AutoTypefixApply` 와 같은 위치).
+    /// 자기 `InputContext` path 로, `HidePopup` 뒤에 발행한다(`AutoTypefixApply` 와 같은 위치).
     pub replace_surrounding: Option<ReplaceSurrounding>,
     /// 한자키 판정 보류(R7·R8, push 전용) — 키는 소비·팝업 없음으로 응답하고, 서비스가 이 기한(워커
     /// 단조 ms)에 타이머를 걸어 `DeferDue` 를 보낸다. `None` 이면 보류 없음.
     pub deferred_hanja: Option<u64>,
 }
 
-/// InputMethod 서비스 (팩토리 역할)
+/// `InputMethod` 서비스 (팩토리 역할)
 pub struct InputMethodService {
     /// 컨텍스트 카운터
     context_counter: AtomicU32,
@@ -441,32 +441,32 @@ pub struct InputMethodService {
     global_mode: Arc<RwLock<InputMode>>,
     /// 엔진 스레드로 요청을 보내는 채널
     engine_tx: mpsc::Sender<EngineRequest>,
-    /// DBus Connection (동적 객체 등록용)
+    /// `DBus` Connection (동적 객체 등록용)
     connection: Connection,
     /// 전역 캐시: 가장 최근 보고된 커서 위치 (x, y, width, height)
     ///
     /// `InputContextHandler::report_cursor_rect`가 호출될 때마다 컨텍스트별 캐시와
-    /// 함께 갱신된다. InputMethod-level `trigger_action`("emoji_popup") 처럼
+    /// 함께 갱신된다. InputMethod-level `trigger_action`("`emoji_popup`") 처럼
     /// 어느 컨텍스트인지 알 수 없는 외부 단축키 우회 호출에서 fallback 위치로 사용한다.
     /// 한 번도 보고가 없으면 `(0, 0, 0, 0)` — GUI 측이 자체 fallback 위치를 결정.
     last_cursor_rect: Arc<std::sync::Mutex<(i32, i32, i32, i32)>>,
-    /// 전역 캐시: 마지막으로 포커스를 받은 **실제 입력 컨텍스트**의 DBus path.
+    /// 전역 캐시: 마지막으로 포커스를 받은 **실제 입력 컨텍스트**의 `DBus` path.
     ///
-    /// GNOME extension의 자체 InputContext(`client_name = "gnome-extension"`)는
+    /// GNOME extension의 자체 `InputContext`(`client_name = "gnome-extension"`)는
     /// 사용자 앱이 아닌 extension 자신의 컨텍스트이므로 본 캐시에서 **제외**된다.
     /// GTK3/4·Qt5/6·XIM·Wayland 등 사용자 앱 측 컨텍스트만 후보가 된다.
     ///
     /// 글로벌 `TriggerAction("emoji_popup")` 및 `CommitEmoji` 호출 시 데몬은 이
-    /// path를 향해 시그널을 redirect한다. GTK4_IM 모듈이 캐시한 ACTIVE_CONTEXT_PATH와
-    /// 일치시켜, 단축키 캡처 주체(GNOME extension)와 입력 주체(GTK4_IM)가 분리된
+    /// path를 향해 시그널을 redirect한다. `GTK4_IM` 모듈이 캐시한 `ACTIVE_CONTEXT_PATH`와
+    /// 일치시켜, 단축키 캡처 주체(GNOME extension)와 입력 주체(`GTK4_IM`)가 분리된
     /// 환경에서도 emoji가 사용자 앱에 정확히 들어가게 한다.
     last_active_input_context_path: Arc<std::sync::Mutex<Option<String>>>,
     /// 현재 등록된 프런트엔드 맵: 이름 → 등록자(호출자 unique name) 집합
     /// (ephemeral; 데몬 재시작 시 초기화). 등록자를 기록해 두어야 확장이 해제 없이 죽어도
-    /// `NameOwnerChanged` 로 정리할 수 있다(NOTIFY_SPEC §3.2 E2).
+    /// `NameOwnerChanged` 로 정리할 수 있다(`NOTIFY_SPEC` §3.2 E2).
     active_frontends: Arc<RwLock<FrontendMap>>,
     /// 컨텍스트 소유자(생성 호출자 unique name) → 컨텍스트 매핑. 연결이 `Destroy` 없이 죽으면
-    /// `NameOwnerChanged` 로 회수한다(`context_registry` 모듈). IBus 호환 레이어와 공유한다.
+    /// `NameOwnerChanged` 로 회수한다(`context_registry` 모듈). `IBus` 호환 레이어와 공유한다.
     contexts: ContextRegistry,
     /// 알림 채널 송신 측 (`TriggerAction("notify_test")` 용). `with_notify` 로 주입.
     notify_tx: Option<mpsc::Sender<NotifyOut>>,
@@ -528,7 +528,7 @@ pub(crate) fn is_connection_closed(name: &str, new_owner: Option<&str>) -> bool 
 /// 프런트엔드 등록자 감시: `NameOwnerChanged` 로 연결이 끊긴 등록자를 모든 이름에서 지운다.
 ///
 /// 확장이 `UnregisterFrontend` 없이 죽어도(셸 재시작 등) `gnome-shell-notify` 가 남아 fdo
-/// 폴백이 막히는 일이 없게 한다(NOTIFY_SPEC §3.2). 이름 집합이 바뀌면 `ActiveFrontendsChanged` 를
+/// 폴백이 막히는 일이 없게 한다(`NOTIFY_SPEC` §3.2). 이름 집합이 바뀌면 `ActiveFrontendsChanged` 를
 /// 발행한다. 한계: 셸은 살아 있고 확장만 고장 난 경우는 정리되지 않는다(문서화된 한계).
 fn spawn_frontend_watcher(
     connection: Connection,
@@ -556,7 +556,7 @@ fn spawn_frontend_watcher(
         };
         while let Some(sig) = stream.next().await {
             let Ok(args) = sig.args() else { continue };
-            let new_owner = args.new_owner().as_ref().map(|o| o.as_str());
+            let new_owner = args.new_owner().as_ref().map(zbus::names::UniqueName::as_str);
             if !is_connection_closed(args.name().as_str(), new_owner) {
                 continue;
             }
@@ -648,7 +648,8 @@ impl InputMethodService {
     /// 새 서비스 생성
     ///
     /// `engine_tx`는 엔진 스레드와 통신하기 위한 채널의 송신 측입니다.
-    /// `connection`은 동적으로 InputContext 객체를 등록하기 위해 필요합니다.
+    /// `connection`은 동적으로 `InputContext` 객체를 등록하기 위해 필요합니다.
+    #[must_use]
     pub fn new(
         config: Config,
         engine_tx: mpsc::Sender<EngineRequest>,
@@ -672,6 +673,7 @@ impl InputMethodService {
 
     /// 시험 전용: 한자키 판정 보류 타이머가 `clock`(워커와 같은 인스턴스)을 보게 한다.
     /// 실시간 sleep 없이 기한·안정 창을 결정적으로 시험하기 위한 것이며 데몬은 쓰지 않는다.
+    #[must_use]
     pub fn with_test_clock(mut self, clock: Arc<crate::engine_worker::TestClock>) -> Self {
         self.test_clock = Some(clock);
         self
@@ -679,10 +681,11 @@ impl InputMethodService {
 
     /// 알림 채널을 연결하고 백그라운드 태스크 2개를 띄운다 (데몬 기동 시 한 번).
     ///
-    /// - 알림 전담 태스크: `Notify` 시그널·fdo 호출·`replaces_id`·백오프 소유(NOTIFY_SPEC §3.2)
+    /// - 알림 전담 태스크: `Notify` 시그널·fdo 호출·`replaces_id`·백오프 소유(`NOTIFY_SPEC` §3.2)
     /// - 등록자 감시: `NameOwnerChanged` 로 죽은 프런트엔드 등록 정리
     ///
     /// tokio 런타임 안에서 호출해야 한다. `notify_tx` 는 엔진 워커와 같은 채널의 송신 측이다.
+    #[must_use]
     pub fn with_notify(
         mut self,
         notify_tx: mpsc::Sender<NotifyOut>,
@@ -707,12 +710,12 @@ impl InputMethodService {
         self
     }
 
-    /// 전역 cursor_rect 캐시 핸들 (InputContextHandler에 공유 주입)
+    /// 전역 `cursor_rect` 캐시 핸들 (`InputContextHandler`에 공유 주입)
     pub fn last_cursor_rect(&self) -> Arc<std::sync::Mutex<(i32, i32, i32, i32)>> {
         Arc::clone(&self.last_cursor_rect)
     }
 
-    /// 전역 last_active_input_context_path 캐시 핸들
+    /// 전역 `last_active_input_context_path` 캐시 핸들
     pub fn last_active_input_context_path(&self) -> Arc<std::sync::Mutex<Option<String>>> {
         Arc::clone(&self.last_active_input_context_path)
     }
@@ -727,7 +730,7 @@ impl InputMethodService {
         Arc::clone(&self.global_mode)
     }
 
-    /// 컨텍스트 소유자 레지스트리 핸들 (IBus 호환 레이어와 공유)
+    /// 컨텍스트 소유자 레지스트리 핸들 (`IBus` 호환 레이어와 공유)
     pub fn context_registry(&self) -> ContextRegistry {
         self.contexts.clone()
     }
@@ -736,11 +739,251 @@ impl InputMethodService {
     pub fn engine_channel(&self) -> mpsc::Sender<EngineRequest> {
         self.engine_tx.clone()
     }
+
+    /// 이모지 팝업의 카테고리 전환을 워커에 청한다. 팝업이 없거나 `idx` 가 범위 밖이면 `None`.
+    async fn request_emoji_category(
+        &self,
+        idx: u32,
+    ) -> Option<(EmojiShowPayload, Option<PopupRenderPayload>)> {
+        let (tx, rx) = oneshot::channel();
+        if self
+            .engine_tx
+            .send(EngineRequest::SetEmojiCategory { idx, response: tx })
+            .await
+            .is_err()
+        {
+            unim_log!(
+                "DBUS",
+                "[DBus] SetEmojiCategory(idx={}): 엔진 워커 송신 실패",
+                idx
+            );
+            return None;
+        }
+        match rx.await {
+            Ok(Some(t)) => Some(t),
+            Ok(None) => {
+                unim_log!(
+                    "DBUS",
+                    "[DBus] SetEmojiCategory(idx={}): emoji popup 비활성 또는 idx 범위 밖 — 시그널 재발행 skip",
+                    idx
+                );
+                None
+            }
+            Err(_) => {
+                unim_log!(
+                    "DBUS",
+                    "[DBus] SetEmojiCategory(idx={}): 응답 채널 수신 실패",
+                    idx
+                );
+                None
+            }
+        }
+    }
+
+    /// 카테고리 전환 뒤 `PopupRender` 를 같은 컨텍스트로 다시 낸다.
+    async fn reemit_emoji_render(
+        &self,
+        path: &zbus::zvariant::ObjectPath<'_>,
+        idx: u32,
+        rs: &PopupRenderPayload,
+    ) {
+        let render_result = self
+            .connection
+            .emit_signal(
+                None::<&str>,
+                path,
+                "org.atit.unim.InputContext",
+                "PopupRender",
+                &(
+                    rs.kind,
+                    (
+                        rs.target.clone(),
+                        rs.header_text.clone(),
+                        rs.footer_text.clone(),
+                        rs.expand_text.clone(),
+                    ),
+                    (
+                        rs.rows,
+                        rs.cols,
+                        rs.sel_row,
+                        rs.sel_col,
+                        rs.current_page,
+                        rs.total_pages,
+                    ),
+                    (rs.show_footer, rs.expand_visible),
+                    rs.cells.clone(),
+                    rs.col_headers.clone(),
+                    rs.row_headers.clone(),
+                    rs.tab_labels.clone(),
+                    rs.active_tab_index,
+                ),
+            )
+            .await;
+        if let Err(e) = render_result {
+            unim_log!(
+                "DBUS",
+                "[DBus] SetEmojiCategory PopupRender 발행 실패: {}",
+                e
+            );
+        } else {
+            unim_log!(
+                "DBUS",
+                "[DBus] SetEmojiCategory(idx={}) PopupRender 재발행: cells={}, page={}/{}",
+                idx,
+                rs.cells.len(),
+                rs.current_page + 1,
+                rs.total_pages
+            );
+        }
+    }
+
+    /// 마우스로 이모지를 확정한 뒤 엔진의 이모지 팝업 상태를 닫는다.
+    async fn close_emoji_popup(&self, caller_id: u32) {
+        // engine popup_state 정리 — 키보드 엔터(SelectAtIndex) 와 동일하게
+        // cancel_emoji_popup() 호출. popup-owner 라우팅으로 popup 살아있는 context 처리.
+        let (cleanup_tx, cleanup_rx) = oneshot::channel();
+        let cleanup_send = self.engine_tx.send(EngineRequest::CancelEmojiPopup {
+            context_id: caller_id,
+            committed: true,
+            response: cleanup_tx,
+        }).await;
+        if cleanup_send.is_ok() {
+            match cleanup_rx.await {
+                Ok(Some(cleaned_id)) => unim_log!(
+                    "DBUS",
+                    "[DBus] CommitEmoji(global) popup_state cleanup OK (context_id={})",
+                    cleaned_id
+                ),
+                Ok(None) => unim_log!(
+                    "DBUS",
+                    "[DBus] CommitEmoji(global) popup_state cleanup: 활성 popup 없음 (no-op)"
+                ),
+                Err(_) => unim_log!(
+                    "DBUS",
+                    "[DBus] CommitEmoji(global) popup_state cleanup 응답 실패"
+                ),
+            }
+        } else {
+            unim_log!(
+                "DBUS",
+                "[DBus] CommitEmoji(global) popup_state cleanup 송신 실패"
+            );
+        }
+    }
+
+    /// 외부 글 확정 준비: 비밀번호·포커스 게이트를 거치고 조합을 털어 `(대상 컨텍스트, 조합 글자, 넣을 글)`
+    /// 을 돌려준다. 넣으면 안 되면 이유를 로그로 남기고 `None`.
+    async fn prepare_external_commit(
+        &self,
+        context_id: u32,
+        text: &str,
+        source: &str,
+    ) -> Option<(u32, String, String)> {
+        let (tx, rx) = oneshot::channel();
+        if self
+            .engine_tx
+            .send(EngineRequest::PrepareExternalCommit { context_id, response: tx })
+            .await
+            .is_err()
+        {
+            unim_log!("DBUS", "[DBus] CommitExternalText: 엔진 송신 실패 — skip");
+            return None;
+        }
+        match rx.await {
+            Ok(ExternalCommitPrep::Ready { context_id: t, flushed, before }) => {
+                let text = voice_leading_space(source, text, before);
+                Some((t, flushed.unwrap_or_default(), text))
+            }
+            Ok(ExternalCommitPrep::Blocked) => {
+                unim_log!(
+                    "DBUS",
+                    "[DBus] CommitExternalText: 비밀번호/PIN 필드 — 거부 (context_id={}, source={})",
+                    context_id,
+                    source
+                );
+                None
+            }
+            Ok(ExternalCommitPrep::NotFocused) => {
+                unim_log!(
+                    "DBUS",
+                    "[DBus] CommitExternalText: 포커스 빠진 컨텍스트 — 거부 (context_id={}, source={})",
+                    context_id,
+                    source
+                );
+                None
+            }
+            Ok(ExternalCommitPrep::NoContext) | Err(_) => {
+                unim_log!(
+                    "DBUS",
+                    "[DBus] CommitExternalText: 엔진에 컨텍스트 없음 — skip (context_id={}, source={})",
+                    context_id,
+                    source
+                );
+                None
+            }
+        }
+    }
+
+    /// 외부 글 확정 시그널을 순서대로 낸다. `CommitText` 를 보내지 못하면 `false`.
+    async fn emit_external_commit(
+        &self,
+        path: &zbus::zvariant::ObjectPath<'_>,
+        flushed: &str,
+        text: &str,
+    ) -> bool {
+        const IFACE: &str = "org.atit.unim.InputContext";
+
+        let conn = &self.connection;
+        let emit_failed = |what: &str, e: zbus::Error| {
+            unim_log!(
+                "DBUS",
+                "[DBus] CommitExternalText {} 발행 실패: {} (path={})",
+                what,
+                e,
+                path
+            );
+        };
+        if let Err(e) = conn.emit_signal(None::<&str>, path, IFACE, "HidePopup", &()).await {
+            emit_failed("HidePopup", e);
+        }
+        // 조합 글자와 외부 글자를 **한 번의** CommitText 로 보낸다. 둘로 나눠 보내면 XIM 에서
+        // 순서가 뒤집힌다 — libX11 은 아직 읽지 않은 XIM_COMMIT 을 목록 앞에 끼워 쌓는다(LIFO,
+        // imDefLkup.c `_XimRegCommitInfo`). XIM 이 둘째 신호를 잠깐 기다려 합치던 방식은 바쁜
+        // 기계에서 기다림을 넘겨 " 음성한" 이 됐다(CI 2026-12-06 2회). 프런트엔드는 받은 글이
+        // 보이는 조합 글자로 시작하면 조합창을 비운다(GTK3·GTK4·XIM). GNOME 확장·Qt 는 확정이
+        // 오면 조합을 늘 비운다.
+        let combined_flush = !flushed.is_empty();
+        if !combined_flush {
+            if let Err(e) = conn
+                .emit_signal(None::<&str>, path, IFACE, "UpdatePreeditText", &(String::new(), 0u32, false))
+                .await
+            {
+                emit_failed("UpdatePreeditText", e);
+            }
+        }
+        let commit = if combined_flush { format!("{flushed}{text}") } else { text.to_string() };
+        if let Err(e) = conn
+            .emit_signal(None::<&str>, path, IFACE, "CommitText", &(commit,))
+            .await
+        {
+            emit_failed("CommitText", e);
+            return false;
+        }
+        if combined_flush {
+            if let Err(e) = conn
+                .emit_signal(None::<&str>, path, IFACE, "UpdatePreeditText", &(String::new(), 0u32, false))
+                .await
+            {
+                emit_failed("UpdatePreeditText", e);
+            }
+        }
+        true
+    }
 }
 
 #[interface(name = "org.atit.unim.InputMethod")]
 impl InputMethodService {
-    /// 새 입력 컨텍스트 생성 (window_id: 창 식별자, 빈 문자열이면 client_name 사용)
+    /// 새 입력 컨텍스트 생성 (`window_id`: 창 식별자, 빈 문자열이면 `client_name` 사용)
     async fn create_input_context(
         &self,
         client_name: &str,
@@ -766,7 +1009,7 @@ impl InputMethodService {
                 response: response_tx,
             })
             .await
-            .map_err(|e| zbus::fdo::Error::Failed(format!("Engine not available: {}", e)))?;
+            .map_err(|e| zbus::fdo::Error::Failed(format!("Engine not available: {e}")))?;
 
         response_rx
             .await
@@ -792,9 +1035,9 @@ impl InputMethodService {
             self.contexts.clone(),
         );
         handler.test_clock = self.test_clock.clone();
-        handler.owner = hdr.sender().map(|s| s.to_string());
+        handler.owner = hdr.sender().map(std::string::ToString::to_string);
         let obj_path = zbus::zvariant::ObjectPath::try_from(path.as_str())
-            .map_err(|e| zbus::fdo::Error::Failed(format!("Invalid path: {}", e)))?;
+            .map_err(|e| zbus::fdo::Error::Failed(format!("Invalid path: {e}")))?;
         if let Err(e) = self.connection.object_server().at(obj_path, handler).await {
             // 워커에는 이미 엔진 컨텍스트가 생겼다 — 되돌려 고아 상태를 남기지 않는다.
             let (tx, rx) = oneshot::channel();
@@ -807,8 +1050,7 @@ impl InputMethodService {
                 let _ = rx.await;
             }
             return Err(zbus::fdo::Error::Failed(format!(
-                "Failed to register InputContext: {}",
-                e
+                "Failed to register InputContext: {e}"
             )));
         }
 
@@ -818,7 +1060,7 @@ impl InputMethodService {
             &self.engine_tx,
             &self.contexts,
             Some(&self.last_active_input_context_path),
-            hdr.sender().map(|s| s.as_str()),
+            hdr.sender().map(zbus::names::UniqueName::as_str),
             ContextKind::Unim,
             id,
         )
@@ -885,7 +1127,7 @@ impl InputMethodService {
         #[zbus(header)] hdr: zbus::message::Header<'_>,
         name: String,
     ) -> zbus::fdo::Result<()> {
-        let sender = hdr.sender().map(|s| s.to_string()).unwrap_or_default();
+        let sender = hdr.sender().map_or_default(std::string::ToString::to_string);
         let inserted = {
             let mut map = self.active_frontends.write().await;
             register_frontend_inner(&mut map, &name, &sender)
@@ -909,7 +1151,7 @@ impl InputMethodService {
         #[zbus(header)] hdr: zbus::message::Header<'_>,
         name: String,
     ) -> zbus::fdo::Result<()> {
-        let sender = hdr.sender().map(|s| s.to_string()).unwrap_or_default();
+        let sender = hdr.sender().map_or_default(std::string::ToString::to_string);
         let removed = {
             let mut map = self.active_frontends.write().await;
             unregister_frontend_inner(&mut map, &name, &sender)
@@ -925,7 +1167,8 @@ impl InputMethodService {
     }
 
     /// 받아쓴 글(음성)을 넣을 칸이 지금 있는가 — 음성 막대 마이크 표시용. 바뀌면 `InputTargetChanged`.
-    async fn input_target_ready(&self) -> bool {
+    #[allow(clippy::unused_self, reason = "zbus #[interface] 메서드는 객체 상태를 쓰지 않아도 &self 를 받아야 한다")]
+    fn input_target_ready(&self) -> bool {
         INPUT_TARGET_SHOWN.load(std::sync::atomic::Ordering::SeqCst)
     }
 
@@ -945,7 +1188,7 @@ impl InputMethodService {
         names: Vec<String>,
     ) -> zbus::Result<()>;
 
-    /// 상황 알림 표시 요청 (NOTIFY_SPEC §3.2, SPEC §5.2).
+    /// 상황 알림 표시 요청 (`NOTIFY_SPEC` §3.2, SPEC §5.2).
     ///
     /// 실제 발행은 알림 전담 태스크(`notify_task`)가 `gnome-shell-notify` 등록자가 있을 때만
     /// 한다. 여기 선언은 인트로스펙션용이다. `title`/`body` 는 로그에 남기지 않는다.
@@ -974,17 +1217,17 @@ impl InputMethodService {
         value: &str,
     ) -> zbus::Result<()>;
 
-    /// 설정 전체 변경 시그널 (SetConfigJson 통짜 수신 → JSON 브로드캐스트)
+    /// 설정 전체 변경 시그널 (`SetConfigJson` 통짜 수신 → JSON 브로드캐스트)
     ///
     /// payload는 전체 Config의 JSON 직렬화. GNOME extension / GTK GUI /
     /// Qt GUI 등 모든 클라이언트가 이 한 번의 시그널로 전 설정을 갱신한다.
     #[zbus(signal)]
     async fn config_changed_json(signal_ctx: &SignalContext<'_>, json: &str) -> zbus::Result<()>;
 
-    /// 글로벌 TypeFix 변환 (마지막 포커스된 컨텍스트 대상)
+    /// 글로벌 `TypeFix` 변환 (마지막 포커스된 컨텍스트 대상)
     /// direction: 0=자동, 1=영→한, 2=한→영
     /// 반환값: (커서로부터의 오프셋, 삭제할 문자 수, 대체 텍스트) 또는 (0, 0, "")
-    /// - offset_from_cursor: 음수=커서 앞, 0=현재/뒤에서 삭제 시작
+    /// - `offset_from_cursor`: 음수=커서 앞, 0=현재/뒤에서 삭제 시작
     async fn type_fix(&self, direction: u32) -> zbus::fdo::Result<(i32, u32, String)> {
         let (response_tx, response_rx) = oneshot::channel();
 
@@ -1061,7 +1304,7 @@ impl InputMethodService {
         Ok(ok)
     }
 
-    /// 역방향 사용자 사전: 전체 목록 조회 (word, note, added_at).
+    /// 역방향 사용자 사전: 전체 목록 조회 (word, note, `added_at`).
     async fn list_reverse_user_dict_words(&self) -> zbus::fdo::Result<Vec<(String, String, u64)>> {
         let (tx, rx) = oneshot::channel();
         self.engine_tx
@@ -1125,134 +1368,15 @@ impl InputMethodService {
     /// 반환한다. 일반적으로는 `ShowEmojiPopupV2` 시그널의 `recent` payload 가
     /// frontend 에 푸시되므로 이 RPC 를 호출할 필요가 없지만, GUI 가 명시적
     /// refresh 가 필요할 때 사용한다.
-    async fn get_emoji_recent(&self) -> zbus::fdo::Result<Vec<String>> {
-        Ok(unim::emoji::load_recent())
+    #[allow(clippy::unused_self, reason = "zbus #[interface] 메서드는 객체 상태를 쓰지 않아도 &self 를 받아야 한다")]
+    fn get_emoji_recent(&self) -> Vec<String> {
+        unim::emoji::load_recent()
     }
 
     /// 설정값 조회
     async fn get_config(&self, key: &str) -> zbus::fdo::Result<String> {
         let config = self.config.read().await;
-        let value = match key {
-            "korean_layout" => config.engine.korean.layout.clone(),
-            "english_layout" => config.engine.english.layout.clone(),
-            "default_category" => match config.engine.default_category {
-                InputCategory::Korean => "Korean".to_string(),
-                InputCategory::English => "English".to_string(),
-            },
-            "mode_sharing" => match config.engine.mode_sharing {
-                unim::config::ModeSharingMode::Global => "Global".to_string(),
-                unim::config::ModeSharingMode::PerApp => "PerApp".to_string(),
-            },
-            "toggle_keys" => config.engine.toggle_keys.join(","),
-            "hanja_keys" => config.engine.hanja_keys.join(","),
-            "korean_active_rule_sets" => match &config.engine.korean.active_rule_sets {
-                // None → "default" sentinel (프로필 기본값 사용)
-                None => "default".to_string(),
-                // Some(vec![]) → "" (사용자 명시 All OFF)
-                // Some(list)   → "a,b,c"
-                Some(list) => list.join(","),
-            },
-            // Phase 8: korean_custom_layout 필드 폐지. korean_layout이 이제 프로필 이름
-            // 문자열을 직접 담는다. 호환성 — 구 클라이언트가 이 키로 조회 시 동일값 반환.
-            "korean_custom_layout" => config.engine.korean.layout.clone(),
-            "auto_typefix" => config.engine.auto_typefix.enabled.to_string(),
-            "auto_typefix_forward" => config.engine.auto_typefix.forward.to_string(),
-            "auto_typefix_reverse" => config.engine.auto_typefix.reverse.to_string(),
-            "auto_typefix_kor_threshold" => {
-                config.engine.auto_typefix.kor_syllable_threshold.to_string()
-            }
-            "auto_typefix_eng_min_length" => {
-                config.engine.auto_typefix.eng_word_min_length.to_string()
-            }
-            "auto_typefix_forward_time_window_ms" => {
-                config.engine.auto_typefix.forward_time_window_ms.to_string()
-            }
-            "auto_typefix_reverse_time_window_ms" => {
-                config.engine.auto_typefix.reverse_time_window_ms.to_string()
-            }
-            "auto_typefix_skip_on_english_word" => {
-                config.engine.auto_typefix.skip_on_english_word.to_string()
-            }
-            "auto_typefix_skip_on_complete_syllable" => {
-                config.engine.auto_typefix.skip_on_complete_syllable.to_string()
-            }
-            "auto_typefix_rollback_detection" => {
-                config.engine.auto_typefix.rollback_detection.to_string()
-            }
-            "auto_typefix_tentative_expiry_hours" => {
-                config.engine.auto_typefix.tentative_expiry_hours.to_string()
-            }
-            "auto_typefix_observation_timeout_secs" => {
-                config.engine.auto_typefix.observation_timeout_secs.to_string()
-            }
-            "auto_typefix_user_dict_enabled" => {
-                config.engine.auto_typefix.user_dict_enabled.to_string()
-            }
-            // ATF 토글 단축키 3종 (옵트인, 쉼표 구분 KeyCode 이름 — toggle_keys 규약).
-            "auto_typefix_toggle_enabled_keys" => {
-                config.engine.auto_typefix.toggle_enabled_keys.join(",")
-            }
-            "auto_typefix_toggle_forward_keys" => {
-                config.engine.auto_typefix.toggle_forward_keys.join(",")
-            }
-            "auto_typefix_toggle_reverse_keys" => {
-                config.engine.auto_typefix.toggle_reverse_keys.join(",")
-            }
-            // 음성 입력 토글 단축키 (쉼표 구분, ATF 토글키와 같은 표기).
-            "voice_toggle_keys" => config.engine.voice.toggle_keys.join(","),
-            // 음성 막대·톱니 창이 읽고 쓰는 값 (확장 `voice_bar.js`·popup-service).
-            "voice_backend" => config.engine.voice.backend.as_str().to_string(),
-            "voice_model" => config.engine.voice.model.as_str().to_string(),
-            "voice_engine" => config.engine.voice.engine.as_str().to_string(),
-            "voice_bar_visible" => config.engine.voice.bar_visible.to_string(),
-            "voice_beep" => config.engine.voice.beep.to_string(),
-            "voice_microphone" => config.engine.voice.microphone.clone(),
-            "voice_key_interrupt" => config.engine.voice.key_interrupt.as_str().to_string(),
-            // 설정이 아니라 런타임 상태: 음성 입력이 듣는 중이면 "true". 프런트가 "조합 없을 때
-            // Esc 바이패스"를 데몬 전달로 바꿀지 컨텍스트 생성 때 한 번 읽는 용도(이후는
-            // 음성 서비스 `StateChanged` 를 직접 구독).
-            "voice_active" => crate::voice_client::is_active().to_string(),
-            "auto_english" => config.engine.auto_english.enabled.to_string(),
-            "auto_english_keys" => config.engine.auto_english.trigger_keys.join(","),
-            "toggle_announce_beep" => config.engine.toggle_announce_beep.to_string(),
-            "ignore_key_repeat" => config.engine.ignore_key_repeat.to_string(),
-            // 상용구 5키 — 쉼표 구분 목록은 ATF 토글키와 같은 표기.
-            "snippet_enabled" => config.engine.snippet.enabled.to_string(),
-            "snippet_trigger" => config.engine.snippet.trigger.clone(),
-            "snippet_exclude_apps" => config.engine.snippet.exclude_apps.join(","),
-            "snippet_register_keys" => config.engine.snippet.register_keys.join(","),
-            "snippet_undo_keys" => config.engine.snippet.undo_keys.join(","),
-            // 상황 알림(토스트) 6키 — NOTIFY_SPEC §5.
-            "notify_enabled" => config.engine.notify.enabled.to_string(),
-            "notify_duration_ms" => config.engine.notify.duration_ms.to_string(),
-            "notify_language" => config.engine.notify.language.as_str().to_string(),
-            "notify_show_text" => config.engine.notify.show_text.to_string(),
-            "notify_corner" => config.engine.notify.corner.as_str().to_string(),
-            "notify_events" => config.engine.notify.events.join(","),
-            "app_rules" => serde_json::to_string(&config.engine.app_rules).unwrap_or_default(),
-            // 모아치기 설정 (supports_moachigi 자판 전용)
-            "korean_bidirectional_combine" => match config.engine.korean.bidirectional_combine {
-                None => "default".to_string(),
-                Some(v) => v.to_string(),
-            },
-            "korean_chord_window_ms" => match config.engine.korean.chord_window_ms {
-                None => "default".to_string(),
-                Some(v) => v.to_string(),
-            },
-            // 끌어오기 늘여쓰기 되돌리기 (supports_vowel_pull 자판 전용, 기본 true)
-            "korean_vowel_pull_stretch_cancel" => {
-                config.engine.korean.vowel_pull.stretch_cancel.to_string()
-            }
-            // 홀로 연타 쌍초성 + Space → 낱자음 둘: layout(자판 명세를 따름, 기본)·on·off
-            "korean_unpack_lone_double" => config.engine.korean.unpack_lone_double.as_str().to_string(),
-            _ => {
-                return Err(zbus::fdo::Error::InvalidArgs(format!(
-                    "Unknown key: {}",
-                    key
-                )))
-            }
-        };
-        Ok(value)
+        crate::config_kv::get(&config, key)
     }
 
     /// 설정값 변경 및 시그널 브로드캐스트
@@ -1264,480 +1388,7 @@ impl InputMethodService {
     ) -> zbus::fdo::Result<()> {
         {
             let mut config = self.config.write().await;
-            match key {
-                "korean_layout" => {
-                    // Phase 8: 프로필 이름 문자열을 직접 수용. 레거시 enum 이름·별칭은
-                    // normalize_korean_layout_name()이 정식 이름으로 승격.
-                    let trimmed = value.trim();
-                    if trimmed.is_empty() {
-                        return Err(zbus::fdo::Error::InvalidArgs(
-                            "korean_layout cannot be empty".to_string(),
-                        ));
-                    }
-                    // GTK/CLI와 동일한 캐시 동작 — 이전 자판의 active_rule_sets 보존,
-                    // 새 자판의 캐시된 값(있으면) 복원. switch_layout이 자판 정규화도 수행.
-                    config.engine.korean.switch_layout(trimmed, None);
-                }
-                "english_layout" => {
-                    // Phase 9: 프로필 이름 문자열 직접 수용. 레거시 enum 이름·소문자 별칭
-                    // 모두 normalize_english_layout_name이 정식 이름으로 승격.
-                    let trimmed = value.trim();
-                    if trimmed.is_empty() {
-                        return Err(zbus::fdo::Error::InvalidArgs(
-                            "english_layout cannot be empty".to_string(),
-                        ));
-                    }
-                    config.engine.english.layout =
-                        unim::config::normalize_english_layout_name(trimmed);
-                }
-                "default_category" => {
-                    config.engine.default_category = match value {
-                        "Korean" => InputCategory::Korean,
-                        "English" => InputCategory::English,
-                        _ => {
-                            return Err(zbus::fdo::Error::InvalidArgs(format!(
-                                "Invalid value: {}",
-                                value
-                            )))
-                        }
-                    };
-                }
-                "mode_sharing" => {
-                    config.engine.mode_sharing = match value {
-                        "Global" => unim::config::ModeSharingMode::Global,
-                        "PerApp" => unim::config::ModeSharingMode::PerApp,
-                        _ => {
-                            return Err(zbus::fdo::Error::InvalidArgs(format!(
-                                "Invalid value: {}",
-                                value
-                            )))
-                        }
-                    };
-                }
-                "toggle_keys" => {
-                    let keys: Vec<String> = value
-                        .split(',')
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    if keys.is_empty() {
-                        return Err(zbus::fdo::Error::InvalidArgs(
-                            "At least one key required".to_string(),
-                        ));
-                    }
-                    if all_keys_invalid(&keys, |k| InputEngine::parse_switch_key(k).is_some()) {
-                        return Err(zbus::fdo::Error::InvalidArgs(
-                            "At least one valid key required".to_string(),
-                        ));
-                    }
-                    warn_invalid_keys("toggle_keys", &keys, |k| {
-                        InputEngine::parse_switch_key(k).is_some()
-                    });
-                    config.engine.toggle_keys = keys;
-                }
-                "hanja_keys" => {
-                    let keys: Vec<String> = value
-                        .split(',')
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    if keys.is_empty() {
-                        return Err(zbus::fdo::Error::InvalidArgs(
-                            "At least one key required".to_string(),
-                        ));
-                    }
-                    if all_keys_invalid(&keys, |k| InputEngine::parse_switch_key(k).is_some()) {
-                        return Err(zbus::fdo::Error::InvalidArgs(
-                            "At least one valid key required".to_string(),
-                        ));
-                    }
-                    warn_invalid_keys("hanja_keys", &keys, |k| {
-                        InputEngine::parse_switch_key(k).is_some()
-                    });
-                    config.engine.hanja_keys = keys;
-                }
-                "korean_active_rule_sets" => {
-                    // value 의미 (CLI ConfigKey::KoreanActiveRuleSets와 동치):
-                    //   "default" → None (프로필 기본값 사용)
-                    //   ""        → Some(vec![]) (사용자 명시 All OFF)
-                    //   "a,b,c"   → Some(vec!["a","b","c"])
-                    let trimmed = value.trim();
-                    if trimmed.eq_ignore_ascii_case("default") {
-                        config.engine.korean.active_rule_sets = None;
-                    } else {
-                        let names: Vec<String> = trimmed
-                            .split(',')
-                            .map(|s| s.trim().to_string())
-                            .filter(|s| !s.is_empty())
-                            .collect();
-                        config.engine.korean.active_rule_sets = Some(names);
-                    }
-                    // 현재 자판의 캐시 동기화 — 다음 자판 전환 시 본 상태가 보존된다.
-                    config.engine.korean.cache_active_rule_sets();
-                }
-                "korean_custom_layout" => {
-                    // Phase 8 호환: custom_layout 필드는 폐지되고 korean_layout이 문자열
-                    // 이므로 이 키도 korean_layout을 직접 업데이트한다. 빈 문자열은
-                    // 기본(ko_2bulstd)으로 복귀.
-                    let trimmed = value.trim();
-                    let target = if trimmed.is_empty() {
-                        unim::config::KOREAN_LAYOUT_DUBEOLSIK.to_string()
-                    } else {
-                        trimmed.to_string()
-                    };
-                    // korean_layout과 동일한 캐시 동작.
-                    config.engine.korean.switch_layout(&target, None);
-                }
-                "auto_typefix" => {
-                    config.engine.auto_typefix.enabled = value
-                        .parse()
-                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
-                }
-                "auto_typefix_forward" => {
-                    config.engine.auto_typefix.forward = value
-                        .parse()
-                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
-                }
-                "auto_typefix_reverse" => {
-                    config.engine.auto_typefix.reverse = value
-                        .parse()
-                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
-                }
-                "auto_typefix_kor_threshold" => {
-                    let v: u8 = value.parse().map_err(|_| {
-                        zbus::fdo::Error::InvalidArgs(format!("Invalid number: {}", value))
-                    })?;
-                    config.engine.auto_typefix.kor_syllable_threshold = v;
-                    config.engine.auto_typefix.clamp_ranges();
-                }
-                "auto_typefix_eng_min_length" => {
-                    let v: u8 = value.parse().map_err(|_| {
-                        zbus::fdo::Error::InvalidArgs(format!("Invalid number: {}", value))
-                    })?;
-                    config.engine.auto_typefix.eng_word_min_length = v;
-                    config.engine.auto_typefix.clamp_ranges();
-                }
-                "auto_typefix_forward_time_window_ms" => {
-                    let v: u32 = value.parse().map_err(|_| {
-                        zbus::fdo::Error::InvalidArgs(format!("Invalid number: {}", value))
-                    })?;
-                    config.engine.auto_typefix.forward_time_window_ms = v;
-                    config.engine.auto_typefix.clamp_ranges();
-                }
-                "auto_typefix_reverse_time_window_ms" => {
-                    let v: u32 = value.parse().map_err(|_| {
-                        zbus::fdo::Error::InvalidArgs(format!("Invalid number: {}", value))
-                    })?;
-                    config.engine.auto_typefix.reverse_time_window_ms = v;
-                    config.engine.auto_typefix.clamp_ranges();
-                }
-                "auto_typefix_skip_on_english_word" => {
-                    config.engine.auto_typefix.skip_on_english_word = value
-                        .parse()
-                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
-                }
-                "auto_typefix_skip_on_complete_syllable" => {
-                    config.engine.auto_typefix.skip_on_complete_syllable = value
-                        .parse()
-                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
-                }
-                "auto_typefix_rollback_detection" => {
-                    config.engine.auto_typefix.rollback_detection = value
-                        .parse()
-                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
-                }
-                "auto_typefix_tentative_expiry_hours" => {
-                    let v: u16 = value.parse().map_err(|_| {
-                        zbus::fdo::Error::InvalidArgs(format!("Invalid number: {}", value))
-                    })?;
-                    config.engine.auto_typefix.tentative_expiry_hours = v;
-                    config.engine.auto_typefix.clamp_ranges();
-                }
-                "auto_typefix_observation_timeout_secs" => {
-                    let v: u8 = value.parse().map_err(|_| {
-                        zbus::fdo::Error::InvalidArgs(format!("Invalid number: {}", value))
-                    })?;
-                    config.engine.auto_typefix.observation_timeout_secs = v;
-                    config.engine.auto_typefix.clamp_ranges();
-                }
-                "auto_typefix_user_dict_enabled" => {
-                    config.engine.auto_typefix.user_dict_enabled = value
-                        .parse()
-                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
-                }
-                // ATF 토글 단축키 3종: 빈 값이 유효하다(옵트인 해제 = 아무 키도 소비 안 함).
-                // toggle_keys 와 달리 "최소 1개" 검증을 두지 않아 사용자가 키를 비울 수 있다.
-                "auto_typefix_toggle_enabled_keys" => {
-                    let keys: Vec<String> = value
-                        .split(',')
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    warn_invalid_keys("auto_typefix_toggle_enabled_keys", &keys, |k| {
-                        InputEngine::parse_atf_hotkey(k).is_some()
-                    });
-                    config.engine.auto_typefix.toggle_enabled_keys = keys;
-                }
-                // 음성 입력 토글 단축키: 빈 값 유효(단축키 끄기). 표기·검증은 ATF 토글키와 동일.
-                "voice_toggle_keys" => {
-                    let keys: Vec<String> = value
-                        .split(',')
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    warn_invalid_keys("voice_toggle_keys", &keys, |k| {
-                        InputEngine::parse_atf_hotkey(k).is_some()
-                    });
-                    config.engine.voice.toggle_keys = keys;
-                }
-                "voice_backend" => {
-                    config.engine.voice.backend = unim::config::VoiceBackend::parse(value)
-                        .ok_or_else(|| {
-                            zbus::fdo::Error::InvalidArgs("Invalid voice backend".to_string())
-                        })?;
-                }
-                // 엔진·모델은 서로 맞춘다(설정 앱·CLI 와 같은 규칙): 엔진을 바꾸면 다른 엔진의 고정
-                // 모델은 자동으로, 다른 엔진의 모델을 고르면 엔진을 그 모델의 엔진으로.
-                "voice_engine" => {
-                    let engine = unim::config::VoiceEngine::parse_selectable(value).ok_or_else(|| {
-                        zbus::fdo::Error::InvalidArgs("Invalid voice engine".to_string())
-                    })?;
-                    config.engine.voice.engine = engine;
-                    config.engine.voice.model =
-                        unim::voice_models::model_for_engine(engine, &config.engine.voice.model);
-                }
-                "voice_model" => {
-                    let model = unim::config::VoiceModel::parse(value).ok_or_else(|| {
-                        zbus::fdo::Error::InvalidArgs("Invalid voice model".to_string())
-                    })?;
-                    config.engine.voice.engine =
-                        unim::voice_models::engine_for_model(config.engine.voice.engine, &model);
-                    config.engine.voice.model = model;
-                }
-                "voice_key_interrupt" => {
-                    config.engine.voice.key_interrupt = unim::config::VoiceKeyInterrupt::parse(value)
-                        .ok_or_else(|| {
-                            zbus::fdo::Error::InvalidArgs("Invalid voice key interrupt".to_string())
-                        })?;
-                }
-                "voice_bar_visible" => {
-                    config.engine.voice.bar_visible = value
-                        .parse()
-                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
-                }
-                "voice_beep" => {
-                    config.engine.voice.beep = value
-                        .parse()
-                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
-                }
-                // 마이크 장치 이름. 빈 값 = 시스템 기본. 제어 문자는 거른다(녹음 프로그램 인자로 넘어감).
-                "voice_microphone" => {
-                    let v = value.trim();
-                    if v.chars().any(|c| c.is_control()) || v.len() > 256 {
-                        return Err(zbus::fdo::Error::InvalidArgs(
-                            "Invalid microphone name".to_string(),
-                        ));
-                    }
-                    config.engine.voice.microphone = v.to_string();
-                }
-                "auto_typefix_toggle_forward_keys" => {
-                    let keys: Vec<String> = value
-                        .split(',')
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    warn_invalid_keys("auto_typefix_toggle_forward_keys", &keys, |k| {
-                        InputEngine::parse_atf_hotkey(k).is_some()
-                    });
-                    config.engine.auto_typefix.toggle_forward_keys = keys;
-                }
-                "auto_typefix_toggle_reverse_keys" => {
-                    let keys: Vec<String> = value
-                        .split(',')
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    warn_invalid_keys("auto_typefix_toggle_reverse_keys", &keys, |k| {
-                        InputEngine::parse_atf_hotkey(k).is_some()
-                    });
-                    config.engine.auto_typefix.toggle_reverse_keys = keys;
-                }
-                "auto_english" => {
-                    config.engine.auto_english.enabled = value
-                        .parse()
-                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
-                }
-                "auto_english_keys" => {
-                    let keys: Vec<String> = value
-                        .split(',')
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    if keys.is_empty() {
-                        return Err(zbus::fdo::Error::InvalidArgs(
-                            "At least one key required".to_string(),
-                        ));
-                    }
-                    if all_keys_invalid(&keys, InputEngine::is_valid_auto_english_key) {
-                        return Err(zbus::fdo::Error::InvalidArgs(
-                            "At least one valid key required".to_string(),
-                        ));
-                    }
-                    warn_invalid_keys("auto_english_keys", &keys, |k| {
-                        InputEngine::is_valid_auto_english_key(k)
-                    });
-                    config.engine.auto_english.trigger_keys = keys;
-                }
-                // 상용구: 트리거는 `snippet::validate_trigger`, 단축키 목록은 ATF 토글키와 같은
-                // `parse_atf_hotkey` 문법. 빈 단축키 목록은 정상 옵트아웃이지만, 항목 하나라도
-                // 엔진이 버리는 표기면 반려한다(조용히 기능이 꺼지는 것을 막는다).
-                "snippet_enabled" => {
-                    config.engine.snippet.enabled = value
-                        .parse()
-                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
-                }
-                "snippet_trigger" => {
-                    unim::snippet::validate_trigger(value).map_err(|_| {
-                        zbus::fdo::Error::InvalidArgs("Invalid snippet trigger".to_string())
-                    })?;
-                    config.engine.snippet.trigger = value.to_string();
-                }
-                "snippet_exclude_apps" => {
-                    config.engine.snippet.exclude_apps = value
-                        .split(',')
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                }
-                "snippet_register_keys" | "snippet_undo_keys" => {
-                    let keys: Vec<String> = value
-                        .split(',')
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                    if keys
-                        .iter()
-                        .any(|k| InputEngine::parse_atf_hotkey(k).is_none())
-                    {
-                        warn_invalid_keys(key, &keys, |k| {
-                            InputEngine::parse_atf_hotkey(k).is_some()
-                        });
-                        return Err(zbus::fdo::Error::InvalidArgs(format!(
-                            "Invalid key notation ({})",
-                            key
-                        )));
-                    }
-                    if key == "snippet_register_keys" {
-                        config.engine.snippet.register_keys = keys;
-                    } else {
-                        config.engine.snippet.undo_keys = keys;
-                    }
-                }
-                "toggle_announce_beep" => {
-                    config.engine.toggle_announce_beep = value
-                        .parse()
-                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
-                }
-                "ignore_key_repeat" => {
-                    config.engine.ignore_key_repeat = value
-                        .parse()
-                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
-                }
-                "notify_enabled" => {
-                    config.engine.notify.enabled = value
-                        .parse()
-                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
-                }
-                "notify_duration_ms" => {
-                    let v: u32 = value.parse().map_err(|_| {
-                        zbus::fdo::Error::InvalidArgs(format!("Invalid number: {}", value))
-                    })?;
-                    config.engine.notify.duration_ms = v;
-                    config.engine.notify.clamp_ranges();
-                }
-                "notify_language" => {
-                    config.engine.notify.language = unim::config::NotifyLanguage::parse(value)
-                        .ok_or_else(|| {
-                            zbus::fdo::Error::InvalidArgs(format!(
-                                "Invalid notify_language: {} (auto|ko|en)",
-                                value
-                            ))
-                        })?;
-                }
-                "notify_show_text" => {
-                    config.engine.notify.show_text = value
-                        .parse()
-                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
-                }
-                "notify_corner" => {
-                    config.engine.notify.corner = unim::config::NotifyCorner::parse(value)
-                        .ok_or_else(|| {
-                            zbus::fdo::Error::InvalidArgs(format!(
-                                "Invalid notify_corner: {}",
-                                value
-                            ))
-                        })?;
-                }
-                // 이벤트 목록: 빈 값이 유효하다(모두 끔). 미지 원소는 게이트가 무시하므로 저장한다.
-                "notify_events" => {
-                    config.engine.notify.events = value
-                        .split(',')
-                        .map(|s| s.trim().to_string())
-                        .filter(|s| !s.is_empty())
-                        .collect();
-                }
-                "app_rules" => {
-                    let rules: Vec<unim::config::AppRule> =
-                        serde_json::from_str(value).map_err(|e| {
-                            zbus::fdo::Error::InvalidArgs(format!("Invalid JSON: {}", e))
-                        })?;
-                    config.engine.app_rules = rules;
-                }
-                // 모아치기 설정
-                "korean_bidirectional_combine" => {
-                    if value.is_empty() || value == "default" {
-                        config.engine.korean.bidirectional_combine = None;
-                    } else {
-                        let v: bool = value.parse().map_err(|_| {
-                            zbus::fdo::Error::InvalidArgs("Invalid bool".to_string())
-                        })?;
-                        config.engine.korean.bidirectional_combine = Some(v);
-                    }
-                }
-                "korean_vowel_pull_stretch_cancel" => {
-                    let v: bool = value
-                        .parse()
-                        .map_err(|_| zbus::fdo::Error::InvalidArgs("Invalid bool".to_string()))?;
-                    config.engine.korean.vowel_pull.stretch_cancel = v;
-                }
-                "korean_unpack_lone_double" => {
-                    config.engine.korean.unpack_lone_double =
-                        unim::config::UnpackLoneDouble::parse(value).ok_or_else(|| {
-                            zbus::fdo::Error::InvalidArgs(
-                                "Invalid value (layout, on, off)".to_string(),
-                            )
-                        })?;
-                }
-                "korean_chord_window_ms" => {
-                    if value.is_empty() || value == "default" {
-                        config.engine.korean.chord_window_ms = None;
-                    } else {
-                        let v: u16 = value.parse().map_err(|_| {
-                            zbus::fdo::Error::InvalidArgs(format!("Invalid number: {}", value))
-                        })?;
-                        KoreanConfig::validate_chord_window_ms(Some(v)).map_err(|e| {
-                            zbus::fdo::Error::InvalidArgs(e)
-                        })?;
-                        config.engine.korean.chord_window_ms = Some(v);
-                    }
-                }
-                _ => {
-                    return Err(zbus::fdo::Error::InvalidArgs(format!(
-                        "Unknown key: {}",
-                        key
-                    )))
-                }
-            }
+            crate::config_kv::set(&mut config, key, value)?;
             // 파일에도 저장
             //
             // 저장 성공 시 mtime 스냅샷을 방금 쓴 파일 시간으로 동기화한다
@@ -1775,7 +1426,7 @@ impl InputMethodService {
     async fn get_config_json(&self) -> zbus::fdo::Result<String> {
         let config = self.config.read().await;
         let json = serde_json::to_string(&*config)
-            .map_err(|e| zbus::fdo::Error::Failed(format!("Config JSON 직렬화 실패: {}", e)))?;
+            .map_err(|e| zbus::fdo::Error::Failed(format!("Config JSON 직렬화 실패: {e}")))?;
         Ok(json)
     }
 
@@ -1805,7 +1456,7 @@ impl InputMethodService {
         }
         // 1. 파싱
         let mut new_config: Config = serde_json::from_str(&config_json)
-            .map_err(|e| zbus::fdo::Error::InvalidArgs(format!("JSON 파싱 실패: {}", e)))?;
+            .map_err(|e| zbus::fdo::Error::InvalidArgs(format!("JSON 파싱 실패: {e}")))?;
 
         // 2. 범위 방어
         new_config.engine.auto_typefix.clamp_ranges();
@@ -1816,9 +1467,10 @@ impl InputMethodService {
         // 동일 정책으로 반려하고(엔진 파서가 전부 걸러 빈 목록 저장과 동일해짐),
         // 부분 무효는 경고 로그만 남기고 저장한다(warn-not-block).
         {
+            type KeyCheckEntry<'a> = (&'a str, &'a [String], fn(&str) -> bool);
+
             use unim::input_engine::InputEngine;
             let eng = &new_config.engine;
-            type KeyCheckEntry<'a> = (&'a str, &'a [String], fn(&str) -> bool);
             let required: [KeyCheckEntry; 3] = [
                 ("toggle_keys", &eng.toggle_keys, |k| {
                     InputEngine::parse_switch_key(k).is_some()
@@ -1835,8 +1487,7 @@ impl InputMethodService {
             for (field, keys, is_valid) in required {
                 if all_keys_invalid(keys, is_valid) {
                     return Err(zbus::fdo::Error::InvalidArgs(format!(
-                        "At least one valid key required ({})",
-                        field
+                        "At least one valid key required ({field})"
                     )));
                 }
                 warn_invalid_keys(field, keys, is_valid);
@@ -1865,8 +1516,7 @@ impl InputMethodService {
         if let Err(e) = new_config.save_to_default_path() {
             unim_log!("DBUS", "[DBus] SetConfigJson save 실패: {}", e);
             return Err(zbus::fdo::Error::Failed(format!(
-                "Config 파일 저장 실패: {}",
-                e
+                "Config 파일 저장 실패: {e}"
             )));
         }
 
@@ -1879,7 +1529,7 @@ impl InputMethodService {
             cfg.sync_last_modified();
             // JSON 직렬화도 lock 안에서 (Config 복제 비용 회피)
             serde_json::to_string(&*cfg)
-                .map_err(|e| zbus::fdo::Error::Failed(format!("Config JSON 직렬화 실패: {}", e)))?
+                .map_err(|e| zbus::fdo::Error::Failed(format!("Config JSON 직렬화 실패: {e}")))?
         };
         // lock drop 완료
 
@@ -1900,9 +1550,9 @@ impl InputMethodService {
     // =========================================
 
     /// 외부 단축키 도구(KDE System Settings, Hyprland config, Sway, AHK 등)가 호출하는
-    /// **InputContext 비보유** 트리거. CLI wrapper(`unim-cli trigger <action>`)도 동일 경로 사용.
+    /// **`InputContext` 비보유** 트리거. CLI wrapper(`unim-cli trigger <action>`)도 동일 경로 사용.
     ///
-    /// `InputContextHandler::trigger_action`은 GNOME extension처럼 자체 InputContext를 가진
+    /// `InputContextHandler::trigger_action`은 GNOME extension처럼 자체 `InputContext`를 가진
     /// 클라이언트를 위한 것이고, 본 메서드는 **어느 컨텍스트인지 알 수 없는** 환경에서
     /// 동일한 동작을 가능하게 한다. cursor 좌표는 마지막으로 보고된 전역 캐시 사용.
     ///
@@ -1913,7 +1563,7 @@ impl InputMethodService {
     ///
     /// **시그널 발행 경로**: 기존 GUI 구독(`path_namespace=/org/atit/unim`,
     /// `interface=org.atit.unim.InputContext`)을 그대로 활용하기 위해 `ShowEmojiPopupV2`를
-    /// `org.atit.unim.InputContext` 인터페이스로 InputMethod path에서 수동 발행한다.
+    /// `org.atit.unim.InputContext` 인터페이스로 `InputMethod` path에서 수동 발행한다.
     /// (별도 InputMethod-level signal을 추가하면 zbus `#[proxy]` 매크로 충돌 발생.)
     async fn trigger_action(&self, action: &str) -> zbus::fdo::Result<()> {
         unim_log!("DBUS", "[DBus] TriggerAction(global): action='{}'", action);
@@ -1933,7 +1583,7 @@ impl InputMethodService {
                     .clone()
                     .unwrap_or_else(|| crate::INPUT_METHOD_PATH.to_string());
                 let path = zbus::zvariant::ObjectPath::try_from(target_path_str.as_str())
-                    .map_err(|e| zbus::fdo::Error::Failed(format!("Invalid path: {}", e)))?;
+                    .map_err(|e| zbus::fdo::Error::Failed(format!("Invalid path: {e}")))?;
                 let (target_cat_id, items, top_row, recent, categories, home_row) =
                     build_emoji_show_payload(&english_layout);
                 let result = self
@@ -2008,48 +1658,19 @@ impl InputMethodService {
     /// 외부 frontend 는 popup-service `org.atit.unim.Popup::SetEmojiCategory` 호출.
     ///
     /// 동작:
-    /// 1. 워커에 `SetEmojiCategory { idx }` 보내 마지막 포커스 컨텍스트의 popup_state
-    ///    (PopupKind::Emoji) 의 cat_index/items 를 갱신.
-    /// 2. 워커가 갱신된 payload (target_cat_id, items, top_row, recent, categories)
+    /// 1. 워커에 `SetEmojiCategory { idx }` 보내 마지막 포커스 컨텍스트의 `popup_state`
+    ///    (`PopupKind::Emoji`) 의 `cat_index/items` 를 갱신.
+    /// 2. 워커가 갱신된 payload (`target_cat_id`, items, `top_row`, recent, categories)
     ///    를 응답으로 돌려주면 `ShowEmojiPopupV2` 시그널을 `last_active_input_context_path`
     ///    경로로 재발행하여 모든 V2 구독자(GTK4 GUI, GNOME extension, XIM, Wayland)가
     ///    동일하게 카테고리 전환에 반응하도록 한다.
     ///
     /// emoji popup 이 활성화되지 않았거나 idx 가 범위 밖이면 워커가 `None` 을 반환하여
     /// 시그널 발행을 생략한다 (호환성: RPC 자체는 실패하지 않는다).
+    #[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
     async fn set_emoji_category(&self, idx: u32) -> zbus::fdo::Result<()> {
-        let (tx, rx) = oneshot::channel();
-        if self
-            .engine_tx
-            .send(EngineRequest::SetEmojiCategory { idx, response: tx })
-            .await
-            .is_err()
-        {
-            unim_log!(
-                "DBUS",
-                "[DBus] SetEmojiCategory(idx={}): 엔진 워커 송신 실패",
-                idx
-            );
+        let Some((payload, render)) = self.request_emoji_category(idx).await else {
             return Ok(());
-        }
-        let (payload, render) = match rx.await {
-            Ok(Some(t)) => t,
-            Ok(None) => {
-                unim_log!(
-                    "DBUS",
-                    "[DBus] SetEmojiCategory(idx={}): emoji popup 비활성 또는 idx 범위 밖 — 시그널 재발행 skip",
-                    idx
-                );
-                return Ok(());
-            }
-            Err(_) => {
-                unim_log!(
-                    "DBUS",
-                    "[DBus] SetEmojiCategory(idx={}): 응답 채널 수신 실패",
-                    idx
-                );
-                return Ok(());
-            }
         };
 
         let (x, y, w, h) = *self.last_cursor_rect.lock().unwrap();
@@ -2115,54 +1736,7 @@ impl InputMethodService {
         // (GNOME extension PopupView 등) 가 grid 를 즉시 갱신할 수 있도록.
         // 누락 시 카테고리 탭을 클릭해도 셀이 안 바뀌는 버그가 발생.
         if let Some(rs) = render {
-            let render_result = self
-                .connection
-                .emit_signal(
-                    None::<&str>,
-                    &path,
-                    "org.atit.unim.InputContext",
-                    "PopupRender",
-                    &(
-                        rs.kind,
-                        (
-                            rs.target.clone(),
-                            rs.header_text.clone(),
-                            rs.footer_text.clone(),
-                            rs.expand_text.clone(),
-                        ),
-                        (
-                            rs.rows,
-                            rs.cols,
-                            rs.sel_row,
-                            rs.sel_col,
-                            rs.current_page,
-                            rs.total_pages,
-                        ),
-                        (rs.show_footer, rs.expand_visible),
-                        rs.cells.clone(),
-                        rs.col_headers.clone(),
-                        rs.row_headers.clone(),
-                        rs.tab_labels.clone(),
-                        rs.active_tab_index,
-                    ),
-                )
-                .await;
-            if let Err(e) = render_result {
-                unim_log!(
-                    "DBUS",
-                    "[DBus] SetEmojiCategory PopupRender 발행 실패: {}",
-                    e
-                );
-            } else {
-                unim_log!(
-                    "DBUS",
-                    "[DBus] SetEmojiCategory(idx={}) PopupRender 재발행: cells={}, page={}/{}",
-                    idx,
-                    rs.cells.len(),
-                    rs.current_page + 1,
-                    rs.total_pages
-                );
-            }
+            self.reemit_emoji_render(&path, idx, &rs).await;
         }
 
         Ok(())
@@ -2171,10 +1745,10 @@ impl InputMethodService {
     /// 글로벌 이모지 커밋 — **internal-only** (popup-service forward 전용).
     /// 외부 frontend 는 popup-service `org.atit.unim.Popup::CommitEmoji` 호출.
     ///
-    /// GNOME extension은 자체 InputContext를 가지나, GTK4_IM_MODULE=unim 환경에서는
-    /// extension의 context로 commit하면 GTK4_IM 모듈을 우회하여 사용자 앱에 도달하지 못한다.
+    /// GNOME extension은 자체 `InputContext`를 가지나, `GTK4_IM_MODULE=unim` 환경에서는
+    /// extension의 context로 commit하면 `GTK4_IM` 모듈을 우회하여 사용자 앱에 도달하지 못한다.
     /// 본 메서드는 마지막으로 포커스를 받은 **실제 입력 컨텍스트 path**(`last_active_input_context_path`)로
-    /// `CommitText` / `HidePopup` 시그널을 redirect하여 GTK4_IM·Qt·XIM 모듈이 받아 사용자 앱에
+    /// `CommitText` / `HidePopup` 시그널을 redirect하여 `GTK4_IM·Qt·XIM` 모듈이 받아 사용자 앱에
     /// 그대로 commit되게 한다. emoji MRU 즐겨찾기 갱신도 함께 수행.
     ///
     /// `last_active_input_context_path`가 비어있거나 path가 더이상 유효하지 않으면 경고 로그만
@@ -2184,53 +1758,21 @@ impl InputMethodService {
             return Ok(());
         }
         // MRU 최근 사용 갱신 (~/.config/unim/emoji-recent.json).
-        unim::emoji::touch_recent(emoji);
+        let _ = unim::emoji::touch_recent(emoji);
 
-        let target_path_str = match self.last_active_input_context_path.lock().unwrap().clone() {
-            Some(p) => p,
-            None => {
-                unim_log!(
-                    "DBUS",
-                    "[DBus] CommitEmoji(global): last_active 없음 — MRU 만 갱신, popup state cleanup skip"
-                );
-                return Ok(());
-            }
+        let Some(target_path_str) = self.last_active_input_context_path.lock().unwrap().clone() else {
+            unim_log!(
+                "DBUS",
+                "[DBus] CommitEmoji(global): last_active 없음 — MRU 만 갱신, popup state cleanup skip"
+            );
+            return Ok(());
         };
 
         // last_active path → context_id 추출 (e.g., "/org/atit/unim/InputContext_5" → 5).
         // 추출 실패해도 cleanup 은 popup-owner 라우팅으로 fallback.
         let caller_id = context_id_from_path(&target_path_str).unwrap_or(0);
 
-        // engine popup_state 정리 — 키보드 엔터(SelectAtIndex) 와 동일하게
-        // cancel_emoji_popup() 호출. popup-owner 라우팅으로 popup 살아있는 context 처리.
-        let (cleanup_tx, cleanup_rx) = oneshot::channel();
-        let cleanup_send = self.engine_tx.send(EngineRequest::CancelEmojiPopup {
-            context_id: caller_id,
-            committed: true,
-            response: cleanup_tx,
-        }).await;
-        if cleanup_send.is_ok() {
-            match cleanup_rx.await {
-                Ok(Some(cleaned_id)) => unim_log!(
-                    "DBUS",
-                    "[DBus] CommitEmoji(global) popup_state cleanup OK (context_id={})",
-                    cleaned_id
-                ),
-                Ok(None) => unim_log!(
-                    "DBUS",
-                    "[DBus] CommitEmoji(global) popup_state cleanup: 활성 popup 없음 (no-op)"
-                ),
-                Err(_) => unim_log!(
-                    "DBUS",
-                    "[DBus] CommitEmoji(global) popup_state cleanup 응답 실패"
-                ),
-            }
-        } else {
-            unim_log!(
-                "DBUS",
-                "[DBus] CommitEmoji(global) popup_state cleanup 송신 실패"
-            );
-        }
+        self.close_emoji_popup(caller_id).await;
 
         let path = match zbus::zvariant::ObjectPath::try_from(target_path_str.as_str()) {
             Ok(p) => p,
@@ -2279,7 +1821,7 @@ impl InputMethodService {
             )
             .await;
         match r {
-            Ok(_) => unim_log!(
+            Ok(()) => unim_log!(
                 "DBUS",
                 "[DBus] CommitEmoji(global) HidePopup 시그널 발행 OK (path={})",
                 target_path_str
@@ -2339,48 +1881,10 @@ impl InputMethodService {
             return Ok(false);
         };
 
-        let (tx, rx) = oneshot::channel();
-        if self
-            .engine_tx
-            .send(EngineRequest::PrepareExternalCommit { context_id, response: tx })
-            .await
-            .is_err()
-        {
-            unim_log!("DBUS", "[DBus] CommitExternalText: 엔진 송신 실패 — skip");
+        let Some((target_id, flushed, text)) =
+            self.prepare_external_commit(context_id, text, source).await
+        else {
             return Ok(false);
-        }
-        let (target_id, flushed, text) = match rx.await {
-            Ok(ExternalCommitPrep::Ready { context_id: t, flushed, before }) => {
-                let text = voice_leading_space(source, text, before);
-                (t, flushed.unwrap_or_default(), text)
-            }
-            Ok(ExternalCommitPrep::Blocked) => {
-                unim_log!(
-                    "DBUS",
-                    "[DBus] CommitExternalText: 비밀번호/PIN 필드 — 거부 (context_id={}, source={})",
-                    context_id,
-                    source
-                );
-                return Ok(false);
-            }
-            Ok(ExternalCommitPrep::NotFocused) => {
-                unim_log!(
-                    "DBUS",
-                    "[DBus] CommitExternalText: 포커스 빠진 컨텍스트 — 거부 (context_id={}, source={})",
-                    context_id,
-                    source
-                );
-                return Ok(false);
-            }
-            Ok(ExternalCommitPrep::NoContext) | Err(_) => {
-                unim_log!(
-                    "DBUS",
-                    "[DBus] CommitExternalText: 엔진에 컨텍스트 없음 — skip (context_id={}, source={})",
-                    context_id,
-                    source
-                );
-                return Ok(false);
-            }
         };
         // 워커가 지금 포커스 중인 다른 컨텍스트로 대체했으면 그 경로로 보낸다.
         let target_path_str = if target_id == context_id {
@@ -2399,50 +1903,8 @@ impl InputMethodService {
             return Ok(false);
         };
 
-        const IFACE: &str = "org.atit.unim.InputContext";
-        let conn = &self.connection;
-        let emit_failed = |what: &str, e: zbus::Error| {
-            unim_log!(
-                "DBUS",
-                "[DBus] CommitExternalText {} 발행 실패: {} (path={})",
-                what,
-                e,
-                target_path_str
-            );
-        };
-        if let Err(e) = conn.emit_signal(None::<&str>, &path, IFACE, "HidePopup", &()).await {
-            emit_failed("HidePopup", e);
-        }
-        // 조합 글자와 외부 글자를 **한 번의** CommitText 로 보낸다. 둘로 나눠 보내면 XIM 에서
-        // 순서가 뒤집힌다 — libX11 은 아직 읽지 않은 XIM_COMMIT 을 목록 앞에 끼워 쌓는다(LIFO,
-        // imDefLkup.c `_XimRegCommitInfo`). XIM 이 둘째 신호를 잠깐 기다려 합치던 방식은 바쁜
-        // 기계에서 기다림을 넘겨 " 음성한" 이 됐다(CI 2026-12-06 2회). 프런트엔드는 받은 글이
-        // 보이는 조합 글자로 시작하면 조합창을 비운다(GTK3·GTK4·XIM). GNOME 확장·Qt 는 확정이
-        // 오면 조합을 늘 비운다.
-        let combined_flush = !flushed.is_empty();
-        if !combined_flush {
-            if let Err(e) = conn
-                .emit_signal(None::<&str>, &path, IFACE, "UpdatePreeditText", &(String::new(), 0u32, false))
-                .await
-            {
-                emit_failed("UpdatePreeditText", e);
-            }
-        }
-        let commit = if combined_flush { format!("{flushed}{text}") } else { text.clone() };
-        if let Err(e) = conn
-            .emit_signal(None::<&str>, &path, IFACE, "CommitText", &(commit,))
-            .await
-        {
-            emit_failed("CommitText", e);
+        if !self.emit_external_commit(&path, &flushed, &text).await {
             return Ok(false);
-        }
-        if combined_flush {
-            if let Err(e) = conn
-                .emit_signal(None::<&str>, &path, IFACE, "UpdatePreeditText", &(String::new(), 0u32, false))
-                .await
-            {
-                emit_failed("UpdatePreeditText", e);
-            }
         }
 
         unim_log!(
@@ -2457,7 +1919,7 @@ impl InputMethodService {
     }
 }
 
-/// 판정 보류(R7~R10) 타이머와 InputContext 메서드 디스패치의 **팝업 시그널 발행 순서**를 묶는 장치.
+/// 판정 보류(R7~R10) 타이머와 `InputContext` 메서드 디스패치의 **팝업 시그널 발행 순서**를 묶는 장치.
 ///
 /// 문제: 기한 재판정(`arm_defer` 태스크)은 디스패치 밖에서 `DeferDue → 워커 응답 → ShowXxx 발행` 을
 /// 한다. 워커가 한자 모드를 연 뒤 시그널을 내기 전에 Esc `ProcessKeyEvent` 가 워커에서 먼저 팝업을
@@ -2517,7 +1979,7 @@ impl DeferGate {
     }
 }
 
-/// InputContext 인터페이스 구현을 위한 핸들러
+/// `InputContext` 인터페이스 구현을 위한 핸들러
 ///
 /// 이 핸들러는 엔진을 직접 소유하지 않고, 채널을 통해 엔진 스레드와 통신합니다.
 pub struct InputContextHandler {
@@ -2527,22 +1989,22 @@ pub struct InputContextHandler {
     client_name: String,
     /// 엔진 스레드로 요청을 보내는 채널
     engine_tx: mpsc::Sender<EngineRequest>,
-    /// DBus 연결 (시그널 발송용)
+    /// `DBus` 연결 (시그널 발송용)
     connection: Connection,
     /// 캐싱된 커서 위치 (x, y, width, height) — 본 컨텍스트 전용
     cursor_rect: Arc<std::sync::Mutex<(i32, i32, i32, i32)>>,
     /// 판정 보류(R7~R10) 타이머 태스크 수 — 0 이 아니면 `SetSurroundingText` 를 응답을 받는 변형으로
     /// 보내 재판정한다(그 밖의 컨텍스트는 종전대로 응답 없이 보낸다). 태스크가 끝날 때 줄인다.
     defer: Arc<DeferGate>,
-    /// 본 컨텍스트의 DBus 객체 path (예: `/org/atit/unim/InputContext_15`).
+    /// 본 컨텍스트의 `DBus` 객체 path (예: `/org/atit/unim/InputContext_15`).
     /// `focus_in`/`destroy` 시 글로벌 `last_active_input_context_path` 캐시를
     /// 갱신/무효화할 때 사용한다.
     path: String,
-    /// 전역 cursor_rect 캐시 (`InputMethodService::last_cursor_rect`와 동일 Arc).
+    /// 전역 `cursor_rect` 캐시 (`InputMethodService::last_cursor_rect`와 동일 Arc).
     /// `report_cursor_rect`가 호출되면 본 컨텍스트뿐 아니라 전역 캐시도 갱신해
     /// InputMethod-level `trigger_action`이 fallback 좌표로 사용할 수 있게 한다.
     last_cursor_rect: Arc<std::sync::Mutex<(i32, i32, i32, i32)>>,
-    /// 전역 last_active_input_context_path 캐시 (`InputMethodService`와 동일 Arc).
+    /// 전역 `last_active_input_context_path` 캐시 (`InputMethodService`와 동일 Arc).
     /// `focus_in` 시 frontend가 GNOME(extension 자체 컨텍스트)이 아니면 본 path를 저장.
     /// `destroy` 시 본 path가 캐시 값과 같으면 None으로 비워준다.
     last_active_input_context_path: Arc<std::sync::Mutex<Option<String>>>,
@@ -2601,14 +2063,14 @@ fn trusted_popup_service_pid(pid: u32) -> bool {
     // ($PREFIX/libexec/unim-daemon ↔ $PREFIX/bin/unim-popup-service, ~/.local 설치 포함).
     let paired = std::env::current_exe()
         .ok()
-        .and_then(|me| me.parent().map(|d| d.to_path_buf()))
+        .and_then(|me| me.parent().map(std::path::Path::to_path_buf))
         .is_some_and(|dir| {
             exe == dir.join("unim-popup-service")
                 || dir
                     .parent()
                     .is_some_and(|p| exe == p.join("bin").join("unim-popup-service"))
         });
-    let root_owned = std::fs::metadata(&exe).map(|m| m.uid() == 0).unwrap_or(false);
+    let root_owned = std::fs::metadata(&exe).is_ok_and(|m| m.uid() == 0);
     paired || root_owned
 }
 
@@ -2623,7 +2085,7 @@ mod popup_trust_tests {
 
     /// 다른 시험의 자식 프로세스로만 쓰인다 — 잠시 살아 있기만 한다.
     #[test]
-    #[ignore]
+    #[ignore = "다른 시험이 자식 프로세스로만 띄운다"]
     fn sleeper() {
         std::thread::sleep(std::time::Duration::from_secs(5));
     }
@@ -2701,7 +2163,7 @@ mod popup_trust_tests {
 /// 판정 술어(`is_valid`)는 반드시 **엔진이 그 필드를 실제로 파싱하는 함수**를 넘긴다 —
 /// 전환키/한자키는 `InputEngine::parse_switch_key`, ATF 3종은
 /// `InputEngine::parse_atf_hotkey`, 자동 영문은 `InputEngine::is_valid_auto_english_key`.
-fn warn_invalid_keys(field: &str, keys: &[String], is_valid: impl Fn(&str) -> bool) {
+pub(crate) fn warn_invalid_keys(field: &str, keys: &[String], is_valid: impl Fn(&str) -> bool) {
     for name in keys {
         if !is_valid(name) {
             unim_log!(
@@ -2718,13 +2180,13 @@ fn warn_invalid_keys(field: &str, keys: &[String], is_valid: impl Fn(&str) -> bo
 ///
 /// CLI `all_keys_invalid` 와 동일 정책: 부분 무효는 `warn_invalid_keys` 경고 후 저장,
 /// 전 항목 무효는 엔진 파서가 전부 걸러 빈 목록 저장과 결과가 같아지므로(예:
-/// toggle_keys 전무효 → 한/영 전환 불능) 명시적 빈 목록과 동일하게 `InvalidArgs` 반려.
+/// `toggle_keys` 전무효 → 한/영 전환 불능) 명시적 빈 목록과 동일하게 `InvalidArgs` 반려.
 /// ATF 토글 3종은 빈 목록이 정상 옵트아웃이므로 적용하지 않는다.
-fn all_keys_invalid(keys: &[String], is_valid: impl Fn(&str) -> bool) -> bool {
+pub(crate) fn all_keys_invalid(keys: &[String], is_valid: impl Fn(&str) -> bool) -> bool {
     !keys.is_empty() && keys.iter().all(|k| !is_valid(k))
 }
 
-/// client_name으로부터 프론트엔드 종류를 식별
+/// `client_name`으로부터 프론트엔드 종류를 식별
 fn detect_frontend_type(client_name: &str) -> &'static str {
     match client_name {
         "gtk3-unim" => "GTK3",
@@ -2742,7 +2204,7 @@ fn detect_frontend_type(client_name: &str) -> &'static str {
 ///
 /// `trigger_action("emoji_popup")` 처럼 엔진 파이프라인을 거치지 않는 외부 우회
 /// 경로에서 사용. 시작 카테고리는 항상 `Recent`(MRU) 이며 `items` 도 동일한 MRU
-/// 리스트를 그대로 담는다 (popup_state cat_index=0 의 동작과 일치).
+/// 리스트를 그대로 담는다 (`popup_state` `cat_index=0` 의 동작과 일치).
 ///
 /// 반환: `(target_cat_id, items, top_row, recent, categories, home_row)`.
 fn build_emoji_show_payload(english_layout: &str) -> EmojiShowPayloadTuple {
@@ -2752,7 +2214,7 @@ fn build_emoji_show_payload(english_layout: &str) -> EmojiShowPayloadTuple {
         "Recent".to_string(),
         "최근 사용".to_string(),
         "Recent".to_string(),
-        recent.len() as u32,
+        u32::try_from(recent.len()).unwrap_or(u32::MAX),
     ));
     categories.extend(unim::emoji::list_categories());
     let top_row = unim::config::english_layout_top_row_labels(english_layout).to_string();
@@ -2814,7 +2276,7 @@ impl InputContextHandler {
         }
         // 팝업 서비스는 팝업 조작 메서드만, 그리고 진짜 UNIM 팝업 서비스일 때만 대신 부를 수 있다.
         // 이름은 아무 프로세스나 선점할 수 있으므로 이름 소유자의 실행 파일까지 확인한다.
-        let member = hdr.member().map(|m| m.as_str()).unwrap_or("");
+        let member = hdr.member().map_or("", |m| m.as_str());
         if POPUP_RELAY_METHODS.contains(&member) && self.is_unim_popup_service(sender).await {
             return Ok(());
         }
@@ -2852,11 +2314,11 @@ impl InputContextHandler {
     }
     /// `CommitText` 와 `HidePopup` 시그널을 popup-owner path 로 redirect 발행.
     ///
-    /// GNOME extension 자체 InputContext 에서 RPC (SelectHanja/CancelHanja/
+    /// GNOME extension 자체 `InputContext` 에서 RPC (SelectHanja/CancelHanja/
     /// SelectSpecialChar/CancelSpecialChar) 가 들어와도, 실제 입력 대상은 다른
-    /// frontend (GTK4_IM 등) 의 path 다. last_active path 가 popup-owner 와
+    /// frontend (`GTK4_IM` 등) 의 path 다. `last_active` path 가 popup-owner 와
     /// 일치한다는 가정하에 그 path 로 시그널을 발행해 사용자 앱에 commit 도달하게 한다.
-    /// last_active 가 비어있으면 self.path 로 fallback (호출자 = popup-owner 인 단순
+    /// `last_active` 가 비어있으면 self.path 로 fallback (호출자 = popup-owner 인 단순
     /// 케이스 — 기존 동작 유지).
     ///
     /// `text` 가 비어있으면 `CommitText` 는 발행하지 않고 `HidePopup` 만 발행한다.
@@ -2923,8 +2385,8 @@ impl InputContextHandler {
     ///
     /// 한자 단어 교체(대상① 확정 접두 > 0)의 마우스 확정 경로 — `redirect_commit_and_hide`
     /// 와 같은 path 선택 규칙으로, `CommitText` 대신 `AutoTypefixApply(delete_chars, text, "")`
-    /// 를 보내 프런트가 앞의 확정 접두를 지우고 한자를 커밋하게 한다(HANJA_WORD_SPEC §4.1).
-    /// preedit_text 가 "" 라 조합 음절도 함께 비워진다.
+    /// 를 보내 프런트가 앞의 확정 접두를 지우고 한자를 커밋하게 한다(`HANJA_WORD_SPEC` §4.1).
+    /// `preedit_text` 가 "" 라 조합 음절도 함께 비워진다.
     async fn redirect_replace_and_hide(&self, delete_chars: u32, text: &str) {
         let target_path_str = self
             .last_active_input_context_path
@@ -2986,7 +2448,7 @@ impl InputContextHandler {
     ///
     /// 대상③(커서 주변 단어)의 마우스 확정 경로 — `redirect_replace_and_hide` 와 같은 path
     /// 선택 규칙이되 시그널이 `ReplaceSurroundingText(a, b, text, expect)` 다. 프런트가
-    /// 문서를 `expect` 와 대조한 뒤 교체하므로 순서는 교체 → 팝업 닫기(HANJA_WORD_SPEC §4.6).
+    /// 문서를 `expect` 와 대조한 뒤 교체하므로 순서는 교체 → 팝업 닫기(`HANJA_WORD_SPEC` §4.6).
     async fn redirect_replace_surrounding_and_hide(&self, rs: &ReplaceSurrounding) {
         let target_path_str = self
             .last_active_input_context_path
@@ -3049,6 +2511,361 @@ impl InputContextHandler {
         }
     }
 
+    /// 팝업을 여는 시그널(한자·특수문자·이모지)을 낸다.
+    async fn emit_popup_show(
+        signal_ctx: &SignalContext<'_>,
+        cursor_rect: &std::sync::Mutex<(i32, i32, i32, i32)>,
+        popup: &PopupAction,
+    ) {
+        match popup {
+            PopupAction::ShowHanja {
+                target,
+                candidates,
+                top_row,
+            } => {
+                let (x, y, w, h) = *cursor_rect.lock().unwrap();
+                Self::show_hanja_popup(
+                    signal_ctx,
+                    target,
+                    candidates.clone(),
+                    top_row,
+                    x,
+                    y,
+                    w,
+                    h,
+                )
+                .await
+                .ok();
+                unim_log!(
+                    "DBUS",
+                    "[DBus] ShowHanjaPopup 시그널 발행: target={}자, count={}, top_row={}자",
+                    target.chars().count(),
+                    candidates.len(),
+                    top_row.chars().count()
+                );
+            }
+            PopupAction::ShowSpecial {
+                target,
+                characters,
+                top_row,
+            } => {
+                let (x, y, w, h) = *cursor_rect.lock().unwrap();
+                Self::show_special_popup(
+                    signal_ctx,
+                    target,
+                    characters.clone(),
+                    top_row,
+                    x,
+                    y,
+                    w,
+                    h,
+                )
+                .await
+                .ok();
+                unim_log!(
+                    "DBUS",
+                    "[DBus] ShowSpecialPopup 시그널 발행: target={}자, count={}",
+                    target.chars().count(),
+                    characters.len()
+                );
+            }
+            PopupAction::ShowEmoji {
+                target_cat_id,
+                items,
+                top_row,
+                recent,
+                categories,
+                home_row,
+            } => {
+                let (x, y, w, h) = *cursor_rect.lock().unwrap();
+                // PR #5: v1 4-인자 시그널 제거. ShowEmojiPopupV2 single-emit.
+                Self::show_emoji_popup_v2(
+                    signal_ctx,
+                    target_cat_id,
+                    items.clone(),
+                    top_row,
+                    recent.clone(),
+                    categories.clone(),
+                    x,
+                    y,
+                    w,
+                    h,
+                    home_row,
+                )
+                .await
+                .ok();
+                unim_log!(
+                    "DBUS",
+                    "[DBus] ShowEmojiPopupV2 시그널 발행: target='{}', items={}, recent={}, cats={}, pos=({},{},{},{}), home={}자",
+                    target_cat_id,
+                    items.len(),
+                    recent.len(),
+                    categories.len(),
+                    x,
+                    y,
+                    w,
+                    h,
+                    home_row.chars().count()
+                );
+            }
+            _ => unreachable!("emit_popup_show: 여는 동작이 아니다"),
+        }
+    }
+
+    /// 떠 있는 팝업의 닫기·이동·즐겨찾기 변경 시그널을 낸다.
+    async fn emit_popup_change(signal_ctx: &SignalContext<'_>, popup: &PopupAction) {
+        // 시그널 인자는 i32 다.
+        let signed = |v: usize| i32::try_from(v).unwrap_or(i32::MAX);
+        match popup {
+            PopupAction::HidePopup => {
+                Self::hide_popup(signal_ctx).await.ok();
+                unim_log!("DBUS", "[DBus] HidePopup 시그널 발행");
+            }
+            PopupAction::PopupNavigate {
+                page,
+                total_pages,
+                selected,
+                rows,
+                cols,
+                sel_row,
+                sel_col,
+            } => {
+                Self::popup_navigate(
+                    signal_ctx,
+                    signed(*page),
+                    signed(*total_pages),
+                    signed(*selected),
+                    signed(*rows),
+                    signed(*cols),
+                    signed(*sel_row),
+                    signed(*sel_col),
+                )
+                .await
+                .ok();
+                unim_log!(
+                    "DBUS",
+                    "[DBus] PopupNavigate: page={}/{}, selected={}, rows={}, cols={}, sel=({},{})",
+                    page,
+                    total_pages,
+                    selected,
+                    rows,
+                    cols,
+                    sel_row,
+                    sel_col
+                );
+            }
+            PopupAction::HanjaBookmarkChanged { index, bookmarked } => {
+                let row = u32::try_from(*index).unwrap_or(u32::MAX);
+                Self::hanja_bookmark_changed(signal_ctx, row, *bookmarked).await.ok();
+                unim_log!(
+                    "DBUS",
+                    "[DBus] HanjaBookmarkChanged: index={}, bookmarked={}",
+                    index,
+                    bookmarked
+                );
+            }
+            PopupAction::HanjaCandidatesReordered {
+                target,
+                candidates,
+                bookmarks,
+                new_cursor,
+                page,
+                sel_row,
+                sel_col,
+                bookmarked,
+                was_bookmarked,
+            } => {
+                // 후보·즐겨찾기·커서를 한 시그널로 전달해 frontend가 일괄 갱신.
+                let hanjas: Vec<String> = candidates.iter().map(|(h, _)| h.clone()).collect();
+                let meanings: Vec<String> = candidates.iter().map(|(_, m)| m.clone()).collect();
+                Self::hanja_candidates_reordered(
+                    signal_ctx,
+                    target,
+                    hanjas,
+                    meanings,
+                    bookmarks.clone(),
+                    u32::try_from(*new_cursor).unwrap_or(u32::MAX),
+                    signed(*page),
+                    signed(*sel_row),
+                    signed(*sel_col),
+                    *bookmarked,
+                    *was_bookmarked,
+                )
+                .await
+                .ok();
+                unim_log!(
+                    "DBUS",
+                    "[DBus] HanjaCandidatesReordered: target={}자, count={}, new_cursor={}, page={}, sel=({},{}), bookmarked={} (was={})",
+                    target.chars().count(),
+                    candidates.len(),
+                    new_cursor,
+                    page,
+                    sel_row,
+                    sel_col,
+                    bookmarked,
+                    was_bookmarked
+                );
+            }
+            PopupAction::PageJump { page_index } => {
+                // 마우스 ◀/▶ 등 외부 RPC 응답 — process_key 경로에서는 발생 안 함이지만
+                // 안전하게 PopupNavigate 시그널로 변환. (현 진입점은 popup_change_page RPC.)
+                unim_log!("DBUS", "[DBus] PageJump: page_index={} (process_key 경로 — no-op)", page_index);
+            }
+            _ => unreachable!("emit_popup_change: 여는 동작은 emit_popup_show 가 낸다"),
+        }
+    }
+
+    /// 확정된 글 교체 시그널(ATF·상용구·한자 단어, 커서 주변 단어)을 낸다.
+    async fn emit_replacements(signal_ctx: &SignalContext<'_>, response: &EngineResponse) {
+        // AutoTypeFix: 교정 결과가 있으면 비동기 시그널로 발행
+        if let Some((delete_chars, commit_text, preedit_text)) = &response.auto_typefix {
+            // 한자 단어 교체도 이 채널을 탄다 — 입력 평문 대신 글자 수만 남긴다(§2.8).
+            unim_log!(
+                "DBUS",
+                "[DBus] AutoTypeFix 시그널: delete={}, commit={}자, preedit={}자",
+                delete_chars,
+                commit_text.chars().count(),
+                preedit_text.chars().count()
+            );
+            if let Some(delete_bytes) = response.auto_typefix_bytes {
+                // 순수 Wayland 상용구 교체: 바이트 수를 정확히 실은 전용 시그널(이중 발행 없음).
+                Self::auto_typefix_apply_bytes(
+                    signal_ctx,
+                    delete_bytes,
+                    commit_text,
+                    preedit_text,
+                )
+                .await
+                .ok();
+            } else {
+                Self::auto_typefix_apply(signal_ctx, *delete_chars, commit_text, preedit_text)
+                    .await
+                    .ok();
+            }
+        }
+
+        // 대상③ 키보드 확정: 자기 InputContext path 로 ReplaceSurroundingText 발행
+        // (HidePopup 뒤 — AutoTypefixApply 와 같은 위치). 평문 대신 수치만 남긴다(§2.8).
+        if let Some(rs) = &response.replace_surrounding {
+            unim_log!(
+                "DBUS",
+                "[DBus] ReplaceSurroundingText 시그널: a={}, b={}, commit={}자",
+                rs.delete_before,
+                rs.delete_after,
+                rs.commit_text.chars().count()
+            );
+            Self::replace_surrounding_text(
+                signal_ctx,
+                rs.delete_before,
+                rs.delete_after,
+                &rs.commit_text,
+                &rs.expect_text,
+            )
+            .await
+            .ok();
+        }
+    }
+
+    /// ATF 토글 단축키로 바뀐 설정을 알린다.
+    async fn emit_atf_toggled(&self, response: &EngineResponse) -> zbus::fdo::Result<()> {
+        // AutoTypeFix 토글 단축키: engine_worker 가 config 를 반전·persist 한 뒤 새 값을
+        // 실어 보냈으면, GUI/GNOME 확장이 토글 상태를 즉시 반영하도록 config_changed 를
+        // 방출한다. 이 시그널은 팩토리(InputMethodService) 인터페이스 소속이라 per-context
+        // signal_ctx 로는 못 보낸다 — global_mode_changed 선례대로 INPUT_METHOD_PATH 에
+        // 바인딩한 SignalContext 로 방출해 set_config 경로와 같은 오브젝트 경로로 도달시킨다.
+        // 키명은 config_get/set 규약과 일치(auto_typefix[_forward|_reverse])시켜 리스너가
+        // 별도 매핑 없이 인식한다.
+        if let Some((kind, new_value)) = response.atf_toggled {
+            let key = match kind {
+                AtfToggleKind::Enabled => "auto_typefix",
+                AtfToggleKind::Forward => "auto_typefix_forward",
+                AtfToggleKind::Reverse => "auto_typefix_reverse",
+            };
+            let value = new_value.to_string();
+            unim_log!(
+                "DBUS",
+                "[DBus] AutoTypeFix 토글 단축키: {} = {}",
+                key,
+                value
+            );
+            let im_signal_ctx =
+                zbus::SignalContext::new(&self.connection, crate::INPUT_METHOD_PATH).map_err(
+                    |e| zbus::fdo::Error::Failed(format!("Signal context error: {e}")),
+                )?;
+            InputMethodService::config_changed(&im_signal_ctx, key, &value)
+                .await
+                .ok();
+            // config_changed 는 (key,value) 구독자(인디케이터 등)용. GNOME 확장은
+            // ConfigChangedJson(전체 config) 만 구독하므로 동반 방출해야 메뉴 체크가
+            // 즉시 갱신된다(SetConfigJson 선례). 페이로드는 engine_worker 가 토글·persist
+            // 직후 직렬화해 실어 보낸 전체 config JSON.
+            if let Some(ref json) = response.atf_config_json {
+                InputMethodService::config_changed_json(&im_signal_ctx, json)
+                    .await
+                    .ok();
+            }
+        }
+        Ok(())
+    }
+
+    /// 모아치기 입력이 멈추면 `window_ms` 뒤 조합 버퍼를 비우도록 타이머를 건다.
+    ///
+    /// 만료 시 `ChordIdleFlush` 를 워커에 보낸다. 워커는 epoch 를 확인한 뒤 비우고 확정 글을
+    /// 돌려주며, 시그널(`CommitText`·`UpdatePreeditText`)은 여기서 낸다.
+    fn arm_chord_idle_flush(&self, epoch: u64, window_ms: u16) {
+        let engine_tx_clone = self.engine_tx.clone();
+        let connection_clone = self.connection.clone();
+        let path_clone = self.path.clone();
+        let context_id = self.id;
+        let sleep_ms = u64::from(window_ms);
+        tokio::spawn(async move {
+            tokio::time::sleep(tokio::time::Duration::from_millis(sleep_ms)).await;
+            let (resp_tx, resp_rx) = oneshot::channel();
+            let sent = engine_tx_clone
+                .send(EngineRequest::ChordIdleFlush {
+                    context_id,
+                    epoch,
+                    response: resp_tx,
+                })
+                .await;
+            if sent.is_err() {
+                return;
+            }
+            let Ok(Some((commit_opt, preedit))) = resp_rx.await else {
+                // None = stale/empty (race or 이미 처리됨) → 시그널 발사 skip.
+                return;
+            };
+            // CommitText (자모/비자모 종결분) + UpdatePreeditText (진행 중 음절) 발행
+            if let Ok(ctx) =
+                zbus::SignalContext::new(&connection_clone, path_clone.as_str())
+            {
+                if let Some(commit_text) = commit_opt {
+                    unim_log!(
+                        "DBUS",
+                        "[DBus] ChordIdleFlush CommitText: context_id={}, epoch={}, text={}자",
+                        context_id,
+                        epoch,
+                        commit_text.chars().count()
+                    );
+                    InputContextHandler::commit_text(&ctx, &commit_text).await.ok();
+                }
+                let visible = !preedit.is_empty();
+                let cursor_pos = u32::try_from(preedit.chars().count()).unwrap_or(u32::MAX);
+                unim_log!(
+                    "DBUS",
+                    "[DBus] ChordIdleFlush UpdatePreedit: context_id={}, epoch={}, preedit={}자, visible={}",
+                    context_id,
+                    epoch,
+                    preedit.chars().count(),
+                    visible
+                );
+                InputContextHandler::update_preedit_text(&ctx, &preedit, cursor_pos, visible)
+                    .await
+                    .ok();
+            }
+        });
+    }
+
     /// 팝업 시그널 발행 — `ProcessKey` 응답과 판정 보류(R9) 재판정 결과가 함께 쓴다.
     ///
     /// `popup_action` 을 알맞은 시그널로, 이어서 `render_state` 를 `PopupRender` 로 내보낸다.
@@ -3056,201 +2873,18 @@ impl InputContextHandler {
     async fn emit_popup_response(
         signal_ctx: &SignalContext<'_>,
         cursor_rect: &std::sync::Mutex<(i32, i32, i32, i32)>,
-        popup_action: &Option<PopupAction>,
-        render_state: &Option<PopupRenderPayload>,
+        popup_action: Option<&PopupAction>,
+        render_state: Option<&PopupRenderPayload>,
     ) {
         // Push 방식: 인디케이터가 팝업 표시
         if let Some(popup) = popup_action {
             match popup {
-                PopupAction::ShowHanja {
-                    target,
-                    candidates,
-                    top_row,
-                } => {
-                    let (x, y, w, h) = *cursor_rect.lock().unwrap();
-                    Self::show_hanja_popup(
-                        signal_ctx,
-                        target,
-                        candidates.clone(),
-                        top_row,
-                        x,
-                        y,
-                        w,
-                        h,
-                    )
-                    .await
-                    .ok();
-                    unim_log!(
-                        "DBUS",
-                        "[DBus] ShowHanjaPopup 시그널 발행: target={}자, count={}, top_row={}자",
-                        target.chars().count(),
-                        candidates.len(),
-                        top_row.chars().count()
-                    );
+                PopupAction::ShowHanja { .. }
+                | PopupAction::ShowSpecial { .. }
+                | PopupAction::ShowEmoji { .. } => {
+                    Self::emit_popup_show(signal_ctx, cursor_rect, popup).await;
                 }
-                PopupAction::ShowSpecial {
-                    target,
-                    characters,
-                    top_row,
-                } => {
-                    let (x, y, w, h) = *cursor_rect.lock().unwrap();
-                    Self::show_special_popup(
-                        signal_ctx,
-                        target,
-                        characters.clone(),
-                        top_row,
-                        x,
-                        y,
-                        w,
-                        h,
-                    )
-                    .await
-                    .ok();
-                    unim_log!(
-                        "DBUS",
-                        "[DBus] ShowSpecialPopup 시그널 발행: target={}자, count={}",
-                        target.chars().count(),
-                        characters.len()
-                    );
-                }
-                PopupAction::ShowEmoji {
-                    target_cat_id,
-                    items,
-                    top_row,
-                    recent,
-                    categories,
-                    home_row,
-                } => {
-                    let (x, y, w, h) = *cursor_rect.lock().unwrap();
-                    // PR #5: v1 4-인자 시그널 제거. ShowEmojiPopupV2 single-emit.
-                    Self::show_emoji_popup_v2(
-                        signal_ctx,
-                        target_cat_id,
-                        items.clone(),
-                        top_row,
-                        recent.clone(),
-                        categories.clone(),
-                        x,
-                        y,
-                        w,
-                        h,
-                        home_row,
-                    )
-                    .await
-                    .ok();
-                    unim_log!(
-                        "DBUS",
-                        "[DBus] ShowEmojiPopupV2 시그널 발행: target='{}', items={}, recent={}, cats={}, pos=({},{},{},{}), home={}자",
-                        target_cat_id,
-                        items.len(),
-                        recent.len(),
-                        categories.len(),
-                        x,
-                        y,
-                        w,
-                        h,
-                        home_row.chars().count()
-                    );
-                }
-                PopupAction::HidePopup => {
-                    Self::hide_popup(signal_ctx).await.ok();
-                    unim_log!("DBUS", "[DBus] HidePopup 시그널 발행");
-                }
-                PopupAction::PopupNavigate {
-                    page,
-                    total_pages,
-                    selected,
-                    rows,
-                    cols,
-                    sel_row,
-                    sel_col,
-                } => {
-                    Self::popup_navigate(
-                        signal_ctx,
-                        *page as i32,
-                        *total_pages as i32,
-                        *selected as i32,
-                        *rows as i32,
-                        *cols as i32,
-                        *sel_row as i32,
-                        *sel_col as i32,
-                    )
-                    .await
-                    .ok();
-                    unim_log!(
-                        "DBUS",
-                        "[DBus] PopupNavigate: page={}/{}, selected={}, rows={}, cols={}, sel=({},{})",
-                        page,
-                        total_pages,
-                        selected,
-                        rows,
-                        cols,
-                        sel_row,
-                        sel_col
-                    );
-                }
-                PopupAction::HanjaBookmarkChanged { index, bookmarked } => {
-                    Self::hanja_bookmark_changed(signal_ctx, *index as u32, *bookmarked)
-                        .await
-                        .ok();
-                    unim_log!(
-                        "DBUS",
-                        "[DBus] HanjaBookmarkChanged: index={}, bookmarked={}",
-                        index,
-                        bookmarked
-                    );
-                }
-                PopupAction::HanjaCandidatesReordered {
-                    target,
-                    candidates,
-                    bookmarks,
-                    new_cursor,
-                    page,
-                    sel_row,
-                    sel_col,
-                    bookmarked,
-                    was_bookmarked,
-                } => {
-                    // 후보·즐겨찾기·커서를 한 시그널로 전달해 frontend가 일괄 갱신.
-                    let hanjas: Vec<String> = candidates.iter().map(|(h, _)| h.clone()).collect();
-                    let meanings: Vec<String> = candidates.iter().map(|(_, m)| m.clone()).collect();
-                    Self::hanja_candidates_reordered(
-                        signal_ctx,
-                        target,
-                        hanjas,
-                        meanings,
-                        bookmarks.clone(),
-                        *new_cursor as u32,
-                        *page as i32,
-                        *sel_row as i32,
-                        *sel_col as i32,
-                        *bookmarked,
-                        *was_bookmarked,
-                    )
-                    .await
-                    .ok();
-                    unim_log!(
-                        "DBUS",
-                        "[DBus] HanjaCandidatesReordered: target={}자, count={}, new_cursor={}, page={}, sel=({},{}), bookmarked={} (was={})",
-                        target.chars().count(),
-                        candidates.len(),
-                        new_cursor,
-                        page,
-                        sel_row,
-                        sel_col,
-                        bookmarked,
-                        was_bookmarked
-                    );
-                }
-                PopupAction::PageJump { page_index } => {
-                    // 마우스 ◀/▶ 등 외부 RPC 응답 — process_key 경로에서는 발생 안 함이지만
-                    // 안전하게 PopupNavigate 시그널로 변환. (현 진입점은 popup_change_page RPC.)
-                    unim_log!(
-                        "DBUS",
-                        "[DBus] PageJump: page_index={} (process_key 경로 — no-op)",
-                        page_index
-                    );
-                }
+                _ => Self::emit_popup_change(signal_ctx, popup).await,
             }
         }
 
@@ -3307,8 +2941,8 @@ impl InputContextHandler {
                             Self::emit_deferred_popup(
                                 &ctx,
                                 &cursor_rect,
-                                &popup.popup_action,
-                                &popup.render_state,
+                                popup.popup_action.as_ref(),
+                                popup.render_state.as_ref(),
                                 context_id,
                                 "deadline",
                             )
@@ -3328,8 +2962,8 @@ impl InputContextHandler {
     async fn emit_deferred_popup(
         signal_ctx: &SignalContext<'_>,
         cursor_rect: &std::sync::Mutex<(i32, i32, i32, i32)>,
-        popup_action: &Option<PopupAction>,
-        render_state: &Option<PopupRenderPayload>,
+        popup_action: Option<&PopupAction>,
+        render_state: Option<&PopupRenderPayload>,
         context_id: u32,
         trigger: &str,
     ) {
@@ -3348,7 +2982,7 @@ impl InputContextHandler {
         Self::emit_popup_response(signal_ctx, cursor_rect, popup_action, render_state).await;
     }
 
-    /// PopupRender 시그널 발행 헬퍼 — engine view_model 페이로드를 unpack 하여 emit.
+    /// `PopupRender` 시그널 발행 헬퍼 — engine `view_model` 페이로드를 unpack 하여 emit.
     /// frontend (GNOME / gui-gtk) 가 본 시그널로 헤더·푸터·셀·탭·확장 아이콘 모두 즉시 렌더.
     async fn emit_popup_render(signal_ctx: &SignalContext<'_>, rs: &PopupRenderPayload) {
         Self::popup_render(
@@ -3428,19 +3062,19 @@ impl InputContextHandler {
             .await
             .map_err(|_| zbus::fdo::Error::Failed("Engine not available".to_string()))?;
 
-        let response = response_rx
+        let mut response = response_rx
             .await
             .map_err(|_| zbus::fdo::Error::Failed("Engine response failed".to_string()))?;
 
-        let preedit = response.preedit.unwrap_or_default();
-        let commit = response.commit.unwrap_or_default();
+        let preedit = response.preedit.take().unwrap_or_default();
+        let commit = response.commit.take().unwrap_or_default();
 
         // 모드 변경 시그널 발송
         if let Some(is_korean) = response.mode_changed {
             unim_log!("DBUS", "[DBus] 모드 변경 감지: is_korean={}", is_korean);
             let im_signal_ctx =
                 zbus::SignalContext::new(&self.connection, crate::INPUT_METHOD_PATH).map_err(
-                    |e| zbus::fdo::Error::Failed(format!("Signal context error: {}", e)),
+                    |e| zbus::fdo::Error::Failed(format!("Signal context error: {e}")),
                 )?;
             InputMethodService::global_mode_changed(&im_signal_ctx, is_korean)
                 .await
@@ -3451,153 +3085,15 @@ impl InputContextHandler {
         Self::emit_popup_response(
             &signal_ctx,
             &self.cursor_rect,
-            &response.popup_action,
-            &response.render_state,
+            response.popup_action.as_ref(),
+            response.render_state.as_ref(),
         )
         .await;
 
-        // AutoTypeFix: 교정 결과가 있으면 비동기 시그널로 발행
-        if let Some((delete_chars, commit_text, preedit_text)) = &response.auto_typefix {
-            // 한자 단어 교체도 이 채널을 탄다 — 입력 평문 대신 글자 수만 남긴다(§2.8).
-            unim_log!(
-                "DBUS",
-                "[DBus] AutoTypeFix 시그널: delete={}, commit={}자, preedit={}자",
-                delete_chars,
-                commit_text.chars().count(),
-                preedit_text.chars().count()
-            );
-            if let Some(delete_bytes) = response.auto_typefix_bytes {
-                // 순수 Wayland 상용구 교체: 바이트 수를 정확히 실은 전용 시그널(이중 발행 없음).
-                Self::auto_typefix_apply_bytes(
-                    &signal_ctx,
-                    delete_bytes,
-                    commit_text,
-                    preedit_text,
-                )
-                .await
-                .ok();
-            } else {
-                Self::auto_typefix_apply(&signal_ctx, *delete_chars, commit_text, preedit_text)
-                    .await
-                    .ok();
-            }
-        }
-
-        // 대상③ 키보드 확정: 자기 InputContext path 로 ReplaceSurroundingText 발행
-        // (HidePopup 뒤 — AutoTypefixApply 와 같은 위치). 평문 대신 수치만 남긴다(§2.8).
-        if let Some(rs) = &response.replace_surrounding {
-            unim_log!(
-                "DBUS",
-                "[DBus] ReplaceSurroundingText 시그널: a={}, b={}, commit={}자",
-                rs.delete_before,
-                rs.delete_after,
-                rs.commit_text.chars().count()
-            );
-            Self::replace_surrounding_text(
-                &signal_ctx,
-                rs.delete_before,
-                rs.delete_after,
-                &rs.commit_text,
-                &rs.expect_text,
-            )
-            .await
-            .ok();
-        }
-
-        // AutoTypeFix 토글 단축키: engine_worker 가 config 를 반전·persist 한 뒤 새 값을
-        // 실어 보냈으면, GUI/GNOME 확장이 토글 상태를 즉시 반영하도록 config_changed 를
-        // 방출한다. 이 시그널은 팩토리(InputMethodService) 인터페이스 소속이라 per-context
-        // signal_ctx 로는 못 보낸다 — global_mode_changed 선례대로 INPUT_METHOD_PATH 에
-        // 바인딩한 SignalContext 로 방출해 set_config 경로와 같은 오브젝트 경로로 도달시킨다.
-        // 키명은 config_get/set 규약과 일치(auto_typefix[_forward|_reverse])시켜 리스너가
-        // 별도 매핑 없이 인식한다.
-        if let Some((kind, new_value)) = response.atf_toggled {
-            let key = match kind {
-                AtfToggleKind::Enabled => "auto_typefix",
-                AtfToggleKind::Forward => "auto_typefix_forward",
-                AtfToggleKind::Reverse => "auto_typefix_reverse",
-            };
-            let value = new_value.to_string();
-            unim_log!(
-                "DBUS",
-                "[DBus] AutoTypeFix 토글 단축키: {} = {}",
-                key,
-                value
-            );
-            let im_signal_ctx =
-                zbus::SignalContext::new(&self.connection, crate::INPUT_METHOD_PATH).map_err(
-                    |e| zbus::fdo::Error::Failed(format!("Signal context error: {}", e)),
-                )?;
-            InputMethodService::config_changed(&im_signal_ctx, key, &value)
-                .await
-                .ok();
-            // config_changed 는 (key,value) 구독자(인디케이터 등)용. GNOME 확장은
-            // ConfigChangedJson(전체 config) 만 구독하므로 동반 방출해야 메뉴 체크가
-            // 즉시 갱신된다(SetConfigJson 선례). 페이로드는 engine_worker 가 토글·persist
-            // 직후 직렬화해 실어 보낸 전체 config JSON.
-            if let Some(ref json) = response.atf_config_json {
-                InputMethodService::config_changed_json(&im_signal_ctx, json)
-                    .await
-                    .ok();
-            }
-        }
-
-        // chord idle flush 타이머: chord 진행 중이면 window_ms 후 자동 flush.
-        // tokio::spawn 으로 비동기 타이머를 시작하고, 만료 시 ChordIdleFlush 를 engine_tx 로 전송.
-        // engine_worker 는 epoch 검증 후 flush/commit 처리 → response 로 commit 텍스트 반환.
-        // service.rs 가 CommitText 시그널 발행.
+        Self::emit_replacements(&signal_ctx, &response).await;
+        self.emit_atf_toggled(&response).await?;
         if let Some((epoch, window_ms)) = response.chord_pending {
-            let engine_tx_clone = self.engine_tx.clone();
-            let connection_clone = self.connection.clone();
-            let path_clone = self.path.clone();
-            let context_id = self.id;
-            let sleep_ms = u64::from(window_ms);
-            tokio::spawn(async move {
-                tokio::time::sleep(tokio::time::Duration::from_millis(sleep_ms)).await;
-                let (resp_tx, resp_rx) = oneshot::channel();
-                let sent = engine_tx_clone
-                    .send(EngineRequest::ChordIdleFlush {
-                        context_id,
-                        epoch,
-                        response: resp_tx,
-                    })
-                    .await;
-                if sent.is_err() {
-                    return;
-                }
-                let Ok(Some((commit_opt, preedit))) = resp_rx.await else {
-                    // None = stale/empty (race or 이미 처리됨) → 시그널 발사 skip.
-                    return;
-                };
-                // CommitText (자모/비자모 종결분) + UpdatePreeditText (진행 중 음절) 발행
-                if let Ok(ctx) =
-                    zbus::SignalContext::new(&connection_clone, path_clone.as_str())
-                {
-                    if let Some(commit_text) = commit_opt {
-                        unim_log!(
-                            "DBUS",
-                            "[DBus] ChordIdleFlush CommitText: context_id={}, epoch={}, text={}자",
-                            context_id,
-                            epoch,
-                            commit_text.chars().count()
-                        );
-                        InputContextHandler::commit_text(&ctx, &commit_text).await.ok();
-                    }
-                    let visible = !preedit.is_empty();
-                    let cursor_pos = preedit.chars().count() as u32;
-                    unim_log!(
-                        "DBUS",
-                        "[DBus] ChordIdleFlush UpdatePreedit: context_id={}, epoch={}, preedit={}자, visible={}",
-                        context_id,
-                        epoch,
-                        preedit.chars().count(),
-                        visible
-                    );
-                    InputContextHandler::update_preedit_text(&ctx, &preedit, cursor_pos, visible)
-                        .await
-                        .ok();
-                }
-            });
+            self.arm_chord_idle_flush(epoch, window_ms);
         }
 
         // 한자키 판정 보류(R7·R8): 이미 소비·팝업 없음으로 답했다. 기한에 재판정하는 타이머를 건다
@@ -3624,7 +3120,7 @@ impl InputContextHandler {
         Ok((response.consumed, preedit, commit))
     }
 
-    /// 포커스 획득 - 현재 컨텍스트의 모드를 시그널로 발송 (window_id: 창 식별자)
+    /// 포커스 획득 - 현재 컨텍스트의 모드를 시그널로 발송 (`window_id`: 창 식별자)
     async fn focus_in(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
@@ -3668,7 +3164,7 @@ impl InputContextHandler {
             );
             let signal_ctx = zbus::SignalContext::new(&self.connection, crate::INPUT_METHOD_PATH)
                 .map_err(|e| {
-                zbus::fdo::Error::Failed(format!("Signal context error: {}", e))
+                zbus::fdo::Error::Failed(format!("Signal context error: {e}"))
             })?;
             InputMethodService::global_mode_changed(&signal_ctx, is_korean)
                 .await
@@ -3764,7 +3260,7 @@ impl InputContextHandler {
     /// 컨텍스트 파괴
     ///
     /// 연결 종료 회수(`context_registry::reclaim_owner`)와 같은 공통 경로를 탄다 — 엔진 통지,
-    /// last_active 캐시 무효화, object_server 에서 핸들러 제거(라우팅 테이블·시그널 구독 누적 방지).
+    /// `last_active` 캐시 무효화, `object_server` 에서 핸들러 제거(라우팅 테이블·시그널 구독 누적 방지).
     async fn destroy(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
@@ -3849,7 +3345,7 @@ impl InputContextHandler {
     /// 완전히 제거됨.)
     ///
     /// payload:
-    /// - `target_cat_id`: 시작 카테고리 id ("Recent" / "SmileysPeople" / ... / "Flags").
+    /// - `target_cat_id`: 시작 카테고리 id ("Recent" / "`SmileysPeople`" / ... / "Flags").
     /// - `items`: 시작 카테고리의 emoji 풀 (전체).
     /// - `top_row`: 활성 영문 키맵 상단 9 문자.
     /// - `recent`: 'Recent' 탭 캐시 (MRU 81개).
@@ -3887,18 +3383,18 @@ impl InputContextHandler {
         sel_col: i32,
     ) -> zbus::Result<()>;
 
-    /// 팝업 렌더 시그널 — engine `PopupViewModel` 의 DBus 표현 (Phase B 통합 SoT).
+    /// 팝업 렌더 시그널 — engine `PopupViewModel` 의 `DBus` 표현 (Phase B 통합 `SoT`).
     ///
     /// popup 활성 시 매 상태 변화마다 발행. frontend (GNOME / gui-gtk) 는 본 시그널만
     /// 구독하면 헤더·푸터·셀·탭·확장 아이콘 모두 즉시 렌더 가능 — 서식 문자열·visibility
-    /// 조건이 daemon 측 SoT.
+    /// 조건이 daemon 측 `SoT`.
     ///
     /// 인자 묶음 (zbus 의 단일 시그널 인자 수 한계 회피용 그룹화):
     /// - `texts`: `(target, header_text, footer_text, expand_text)`.
     /// - `layout`: `(rows, cols, sel_row, sel_col, current_page, total_pages)` (u32 6개).
     /// - `flags`: `(show_footer, expand_visible)`.
     /// - `cells`: column-major 길이 `rows*cols`, 각 `(text, meaning, flags_bits)`.
-    ///   `flags_bits` 비트는 [`popup_render_flags`] 참조 — has_data/selected/col_hl/row_hl/bookmarked.
+    ///   `flags_bits` 비트는 [`popup_render_flags`] 참조 — `has_data/selected/col_hl/row_hl/bookmarked`.
     /// - `col_headers`/`row_headers`: `(text, is_active)`.
     /// - `tab_labels`: 이모지 좌측 탭 라벨 (단축키 prefix 포함).
     #[zbus(signal)]
@@ -3927,8 +3423,8 @@ impl InputContextHandler {
     /// 한자 후보 재정렬 시그널 (즐겨찾기 토글 시 즐겨찾기 우선 정렬 후 발행).
     ///
     /// frontend는 candidates+meanings+bookmarks를 그대로 받아 후보 리스트를
-    /// 통째로 교체하고 (page, sel_row, sel_col)로 커서를 점프시킨다.
-    /// new_cursor는 토글된 한자의 새 전체 인덱스(편의용).
+    /// 통째로 교체하고 (page, `sel_row`, `sel_col`)로 커서를 점프시킨다.
+    /// `new_cursor`는 토글된 한자의 새 전체 인덱스(편의용).
     /// `was_bookmarked` 는 토글 직전 상태 — frontend 가 OFF→ON 인지 ON→OFF 인지
     /// 분기해 시각 신호(예: 별 해제 시 원위치 점프 flash)를 띄우는 용도.
     #[allow(clippy::too_many_arguments)]
@@ -4062,7 +3558,7 @@ impl InputContextHandler {
     /// 입력 필드 목적 설정 (비밀번호/PIN 필드 감지용)
     ///
     /// 비밀번호/PIN 진입으로 엔진이 열린 팝업을 닫았으면(응답 true) `HidePopup` 만 발행한다
-    /// — 재커밋 없음(비번 필드에 원문 재삽입 금지, HANJA_WORD_SPEC §2.8). 이것이 없으면
+    /// — 재커밋 없음(비번 필드에 원문 재삽입 금지, `HANJA_WORD_SPEC` §2.8). 이것이 없으면
     /// 후보 창이 비번 필드 위에 다음 팝업 RPC 때까지 남는다. 프런트 호출 시그니처는 불변.
     async fn set_content_type(
         &self,
@@ -4131,8 +3627,8 @@ impl InputContextHandler {
                     Self::emit_deferred_popup(
                         &signal_ctx,
                         &self.cursor_rect,
-                        &popup.popup_action,
-                        &popup.render_state,
+                        popup.popup_action.as_ref(),
+                        popup.render_state.as_ref(),
                         self.id,
                         "report",
                     )
@@ -4156,7 +3652,7 @@ impl InputContextHandler {
 
     /// 클라이언트 능력 선언 — 응답 없이 보낸다(InputContext 는 직렬 처리). 비트는
     /// `0x1 REPLACE_SURROUNDING`·`0x2 SELECTION_RELIABLE`·`0x4 POINTER_HINTS`.
-    /// 보내지 않으면 0(종전 동작). 프런트는 FocusIn 직후마다 보낸다(멱등).
+    /// 보내지 않으면 0(종전 동작). 프런트는 `FocusIn` 직후마다 보낸다(멱등).
     async fn set_client_capabilities(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
@@ -4174,7 +3670,7 @@ impl InputContextHandler {
     }
 
     /// 프런트가 엔진 밖에서 관측한 사건 보고 — 응답 없이 보낸다.
-    /// `kind`: 1 KEY·2 POINTER_PLAIN·3 POINTER_SELECT·4 PRIMARY_CHANGED·5 SELECTION_UNKNOWN·6 FIELD_FOCUS·7 PRIMARY_EMPTY·8 POINTER_APP.
+    /// `kind`: 1 KEY·2 `POINTER_PLAIN·3` `POINTER_SELECT·4` `PRIMARY_CHANGED·5` `SELECTION_UNKNOWN·6` `FIELD_FOCUS·7` `PRIMARY_EMPTY·8` `POINTER_APP`.
     /// `kind != 1` 이면 keyval·state 는 0. 알 수 없는 kind 는 엔진이 무시하고 로그를 남긴다.
     async fn surrounding_hint(
         &self,
@@ -4228,7 +3724,7 @@ impl InputContextHandler {
                 replacement.chars().count()
             );
             // 기존 글자 삭제
-            Self::delete_surrounding_text(&signal_ctx, -(delete_chars as i32), delete_chars)
+            Self::delete_surrounding_text(&signal_ctx, -(i32::try_from(delete_chars).unwrap_or(i32::MAX)), delete_chars)
                 .await
                 .ok();
             // 대체 텍스트 커밋 (있는 경우)
@@ -4241,7 +3737,7 @@ impl InputContextHandler {
         }
     }
 
-    /// delete_surrounding_text 시그널 (엔진 → 프론트엔드)
+    /// `delete_surrounding_text` 시그널 (엔진 → 프론트엔드)
     #[zbus(signal)]
     async fn delete_surrounding_text(
         signal_ctx: &SignalContext<'_>,
@@ -4249,8 +3745,8 @@ impl InputContextHandler {
         n_chars: u32,
     ) -> zbus::Result<()>;
 
-    /// AutoTypeFix 교정 시그널 (엔진 → 프론트엔드)
-    /// delete_chars 글자를 삭제 → commit_text 커밋 → preedit_text를 preedit으로 설정
+    /// `AutoTypeFix` 교정 시그널 (엔진 → 프론트엔드)
+    /// `delete_chars` 글자를 삭제 → `commit_text` 커밋 → `preedit_text`를 preedit으로 설정
     #[zbus(signal)]
     async fn auto_typefix_apply(
         signal_ctx: &SignalContext<'_>,
@@ -4274,7 +3770,7 @@ impl InputContextHandler {
         preedit_text: &str,
     ) -> zbus::Result<()>;
 
-    /// 커서 주변 교체 시그널 (엔진 → 프론트엔드) — 대상③ 한자 확정(HANJA_WORD_SPEC §4.6).
+    /// 커서 주변 교체 시그널 (엔진 → 프론트엔드) — 대상③ 한자 확정(`HANJA_WORD_SPEC` §4.6).
     /// 커서 기준 앞 `delete_before`자·뒤 `delete_after`자(유니코드 코드포인트)를 지우고
     /// `commit_text` 를 커밋한다. GTK·Qt 프런트는 문서를 다시 조회해 해당 구간이
     /// `expect_text` 와 완전 일치할 때만 실행한다.
@@ -4373,7 +3869,6 @@ impl InputContextHandler {
     async fn select_hanja(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] _signal_ctx: SignalContext<'_>,
         index: u32,
     ) -> zbus::fdo::Result<String> {
         self.check_caller(&caller_hdr).await?;
@@ -4493,7 +3988,7 @@ impl InputContextHandler {
             .ok_or_else(|| zbus::fdo::Error::Failed("한자 모드 아님 또는 범위 밖".to_string()))?;
 
         // 호환성을 위해 단일 인덱스 시그널도 함께 발행 (구버전 frontend용)
-        Self::hanja_bookmark_changed(&signal_ctx, idx as u32, bookmarked)
+        Self::hanja_bookmark_changed(&signal_ctx, u32::try_from(idx).unwrap_or(u32::MAX), bookmarked)
             .await
             .ok();
 
@@ -4518,10 +4013,10 @@ impl InputContextHandler {
                 hanjas,
                 meanings,
                 bookmarks,
-                new_cursor as u32,
-                page as i32,
-                sel_row as i32,
-                sel_col as i32,
+                u32::try_from(new_cursor).unwrap_or(u32::MAX),
+                i32::try_from(page).unwrap_or(i32::MAX),
+                i32::try_from(sel_row).unwrap_or(i32::MAX),
+                i32::try_from(sel_col).unwrap_or(i32::MAX),
                 bm,
                 was_bm,
             )
@@ -4540,17 +4035,17 @@ impl InputContextHandler {
             idx,
             bookmarked
         );
-        Ok((idx as u32, bookmarked))
+        Ok((u32::try_from(idx).unwrap_or(u32::MAX), bookmarked))
     }
 
     /// 팝업 페이지 이동 (마우스 ◀/▶ 버튼 클릭용).
     ///
     /// `direction`: -1 또는 0 = 이전 페이지, +1 (그 외) = 다음 페이지.
-    /// 첫/마지막 페이지에서 wrap-around 한다. cursor (sel_row, sel_col) 은
+    /// 첫/마지막 페이지에서 wrap-around 한다. cursor (`sel_row`, `sel_col`) 은
     /// 가능한 한 보존된다 (셀이 없으면 마지막 유효 위치로 보정).
     ///
     /// 한자/특수문자/이모지 모든 popup 종류에서 동작. popup 이 활성 아니거나
-    /// total_pages <= 1 이면 no-op (시그널 미발행). 페이지가 바뀌면 기존
+    /// `total_pages` <= 1 이면 no-op (시그널 미발행). 페이지가 바뀌면 기존
     /// `PopupNavigate` 시그널을 발행해 frontend 가 일괄 갱신하도록 한다.
     async fn popup_change_page(
         &self,
@@ -4578,13 +4073,13 @@ impl InputContextHandler {
             // Legacy popup_navigate (frontend 점진 마이그레이션 동안 dual-emit).
             Self::popup_navigate(
                 &signal_ctx,
-                rs.current_page as i32,
-                rs.total_pages as i32,
-                rs.sel_row as i32,
-                rs.rows as i32,
-                rs.cols as i32,
-                rs.sel_row as i32,
-                rs.sel_col as i32,
+                i32::try_from(rs.current_page).unwrap_or(i32::MAX),
+                i32::try_from(rs.total_pages).unwrap_or(i32::MAX),
+                i32::try_from(rs.sel_row).unwrap_or(i32::MAX),
+                i32::try_from(rs.rows).unwrap_or(i32::MAX),
+                i32::try_from(rs.cols).unwrap_or(i32::MAX),
+                i32::try_from(rs.sel_row).unwrap_or(i32::MAX),
+                i32::try_from(rs.sel_col).unwrap_or(i32::MAX),
             )
             .await
             .ok();
@@ -4611,7 +4106,7 @@ impl InputContextHandler {
 
     /// 한자 popup 확장 모드 토글 (마우스 ⊞/⊟ 아이콘 클릭용).
     ///
-    /// 호출 context 가 popup-owner 와 다를 수 있으므로 engine_worker 가
+    /// 호출 context 가 popup-owner 와 다를 수 있으므로 `engine_worker` 가
     /// `resolve_popup_owner` 로 보정. 토글 후 변경된 layout (cols=1↔9) 을
     /// `PopupNavigate` 시그널로 발행해 frontend 가 그리드 재구성.
     /// 활성 한자 popup 이 없으면 no-op.
@@ -4639,13 +4134,13 @@ impl InputContextHandler {
             // Legacy popup_navigate (dual-emit).
             Self::popup_navigate(
                 &signal_ctx,
-                rs.current_page as i32,
-                rs.total_pages as i32,
-                rs.sel_row as i32,
-                rs.rows as i32,
-                rs.cols as i32,
-                rs.sel_row as i32,
-                rs.sel_col as i32,
+                i32::try_from(rs.current_page).unwrap_or(i32::MAX),
+                i32::try_from(rs.total_pages).unwrap_or(i32::MAX),
+                i32::try_from(rs.sel_row).unwrap_or(i32::MAX),
+                i32::try_from(rs.rows).unwrap_or(i32::MAX),
+                i32::try_from(rs.cols).unwrap_or(i32::MAX),
+                i32::try_from(rs.sel_row).unwrap_or(i32::MAX),
+                i32::try_from(rs.sel_col).unwrap_or(i32::MAX),
             )
             .await
             .ok();
@@ -4668,7 +4163,6 @@ impl InputContextHandler {
     async fn cancel_hanja(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] _signal_ctx: SignalContext<'_>,
     ) -> zbus::fdo::Result<String> {
         self.check_caller(&caller_hdr).await?;
         let (response_tx, response_rx) = oneshot::channel();
@@ -4768,7 +4262,6 @@ impl InputContextHandler {
     async fn select_special_char(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] _signal_ctx: SignalContext<'_>,
         index: u32,
     ) -> zbus::fdo::Result<String> {
         self.check_caller(&caller_hdr).await?;
@@ -4805,7 +4298,6 @@ impl InputContextHandler {
     async fn cancel_special_char(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
-        #[zbus(signal_context)] _signal_ctx: SignalContext<'_>,
     ) -> zbus::fdo::Result<String> {
         self.check_caller(&caller_hdr).await?;
         let (response_tx, response_rx) = oneshot::channel();
@@ -4839,7 +4331,7 @@ impl InputContextHandler {
     /// 이모지 커밋 (GUI 팝업에서 선택한 이모지를 현재 컨텍스트로 커밋)
     ///
     /// `HidePopup` 시그널도 함께 발행하여 다른 구독자의 팝업 상태를 정리합니다.
-    /// engine 의 popup_state 도 `CancelEmojiPopup` 로 비워 키보드 엔터 경로와 정합.
+    /// engine 의 `popup_state` 도 `CancelEmojiPopup` 로 비워 키보드 엔터 경로와 정합.
     async fn commit_emoji(
         &self,
         #[zbus(header)] caller_hdr: zbus::message::Header<'_>,
@@ -4849,7 +4341,7 @@ impl InputContextHandler {
         self.check_caller(&caller_hdr).await?;
         if !emoji.is_empty() {
             Self::commit_text(&signal_ctx, emoji).await.ok();
-            unim::emoji::touch_recent(emoji);
+            let _ = unim::emoji::touch_recent(emoji);
         }
 
         // engine popup_state 정리 (popup-owner 라우팅) — 키보드 엔터의
@@ -5006,7 +4498,7 @@ mod tests {
         assert!(!register_frontend_inner(&mut m, "unim-gui-gtk", OTHER), "signal emit 불필요");
     }
 
-    /// NameOwnerChanged 판정: unique name 이고 new_owner 가 비었을 때만 연결 종료
+    /// `NameOwnerChanged` 판정: unique name 이고 `new_owner` 가 비었을 때만 연결 종료
     #[test]
     fn test_is_connection_closed() {
         assert!(is_connection_closed(":1.42", None));
@@ -5027,7 +4519,7 @@ mod defer_gate_tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    /// 타이머가 "워커가 팝업을 연 뒤 ~ ShowXxx 발행 전" 구간에 있을 때 Esc 가 도착한 상황을 재현한다.
+    /// 타이머가 "워커가 팝업을 연 뒤 ~ `ShowXxx` 발행 전" 구간에 있을 때 Esc 가 도착한 상황을 재현한다.
     /// 잠금이 없으면 Esc 의 Hide 가 먼저 나가 화면에 팝업만 남는다 — 있으면 Show → Hide 로 닫힌다.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn esc_hide_never_precedes_deadline_show() {

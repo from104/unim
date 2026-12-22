@@ -44,7 +44,7 @@
 | 자판 편집 도구 | 키맵 스튜디오(Linux·Windows) | | `unim-keymap-studio/`, `unim-keymap-common/` |
 | 타자 연습 | 활성 자판을 따르는 연습 앱 | | `unim-typing-practice/` |
 | GUI 색·크기·모서리 값 | 설정·키맵 스튜디오·타자 연습이 함께 쓰는 Slint 전역 `Theme`(다크·라이트, 편집 대상 분류 색 cat-cho/jung/jong/en/sym) | 값의 출처는 디자인 토큰 문서. 앱 고유 값만 앱 안에 둔다 | `unim-gui-common/ui/theme.slint`, `docs/branding/design-tokens.md` |
-| 설정 항목 추가 | 엔진 설정, 설정 GUI(Slint), CLI `config` | 세 곳을 함께 바꾼다. 그 밖에 DBus `get_config`/`set_config`(`unim-dbus/src/service.rs`), 엔진 재구성 감지(`unim-dbus/src/engine_worker.rs` `korean_context_fingerprint`), TSF 핫리로드(`unim-tsf/src/text_service.rs` `maybe_reload_config`), Windows 폴백 설정창(`unim-tsf/src/settings_dialog.rs`, 주 설정창은 `unim-settings`), 번역(`unim-cli/locales/`, `unim-gui-common/locales/`), GNOME 전용 키(`unim-gnome-extension/prefs.js`, `schemas/`)를 확인한다 | `src/config.rs`, `unim-settings/`, `unim-cli/` |
+| 설정 항목 추가 | 엔진 설정, 설정 GUI(Slint), CLI `config` | 세 곳을 함께 바꾼다. 그 밖에 DBus `get_config`/`set_config`(`unim-dbus/src/service.rs`, 키별 읽고 쓰기는 `unim-dbus/src/config_kv.rs`), 엔진 재구성 감지(`unim-dbus/src/engine_worker.rs` `korean_context_fingerprint`), TSF 핫리로드(`unim-tsf/src/text_service.rs` `maybe_reload_config`), Windows 폴백 설정창(`unim-tsf/src/settings_dialog.rs`, 주 설정창은 `unim-settings`), 번역(`unim-cli/locales/`, `unim-gui-common/locales/`), GNOME 전용 키(`unim-gnome-extension/prefs.js`, `schemas/`)를 확인한다 | `src/config.rs`, `unim-settings/`, `unim-cli/` |
 
 ## 프런트엔드
 

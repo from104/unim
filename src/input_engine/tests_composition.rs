@@ -245,15 +245,15 @@ fn test_toggle_while_composing() {
 // === 설정 리로드가 조합 중에 끼어들 때 ===
 
 /// 설정 파일이 바뀌면 엔진 워커가 `rebuild_korean_context()` 를 돌리는데, 그
-/// 함수는 조합 중이던 글자를 `flush_preedit()` 로 **commit_buffer 에 밀어 넣고**
+/// 함수는 조합 중이던 글자를 `flush_preedit()` 로 **`commit_buffer` 에 밀어 넣고**
 /// 한국어 컨텍스트를 새로 만든다. 그러면 바로 다음 키(예: Enter)는 조합이 없어
-/// `not_consumed`(commit_changed=false)로 끝난다 — 응답 배출을 `commit_changed`
+/// `not_consumed`(`commit_changed`=false)로 끝난다 — 응답 배출을 `commit_changed`
 /// 로만 게이트하면 그 글자가 통째로 사라진다.
 ///
-/// 2026-09-03 실측: 하네스가 시나리오마다 SetConfig 로 설정을 쓰는 탓에 리로드가
+/// 2026-09-03 실측: 하네스가 시나리오마다 `SetConfig` 로 설정을 쓰는 탓에 리로드가
 /// 조합 중에 끼어들어 `multiline-compose` 의 '한' 이 Enter 와 함께 유실됐다.
 /// 배출 책임은 호출자(`unim-dbus/src/engine_worker.rs`)에 있고, 이 시험은 그
-/// 호출자가 반드시 마주치는 상태(= 커밋은 버퍼에, 결과는 not_consumed)를 못박는다.
+/// 호출자가 반드시 마주치는 상태(= 커밋은 버퍼에, 결과는 `not_consumed`)를 못박는다.
 #[test]
 fn test_config_reload_while_composing_leaves_commit_in_buffer() {
     let mut engine = create_test_engine();

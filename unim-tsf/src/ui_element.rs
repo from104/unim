@@ -1,10 +1,10 @@
-//! I8 — UILess Mode UIElement 접근성 노출 (조합 reading + 후보 candidate)
+//! I8 — `UILess` Mode `UIElement` 접근성 노출 (조합 reading + 후보 candidate)
 //!
 //! NVDA·Narrator 등 스크린리더는 TSF `ITfUIElementMgr` 에 advise 한
 //! `ITfUIElementSink` 로 UI element 의 show/update/hide 를 통지받고, 각 element 를
-//! `ITfReadingInformationUIElement` / `ITfCandidateListUIElement` 로 QueryInterface
+//! `ITfReadingInformationUIElement` / `ITfCandidateListUIElement` 로 `QueryInterface`
 //! 해 **조합 문자열**·**후보 목록**을 읽어 음성으로 낭독한다. 본 모듈은 그 두
-//! UI element 를 UILess Mode 로 구현·구동해 시각장애 사용자가 한자/이모지/특수문자
+//! UI element 를 `UILess` Mode 로 구현·구동해 시각장애 사용자가 한자/이모지/특수문자
 //! 후보와 조합 중 음절을 들을 수 있게 한다.
 //!
 //! ## 설계 원칙 (COM 경계 안전 최우선)
@@ -24,12 +24,13 @@
 //!   매번 `UpdateUIElement` 로 재통지되어 스크린리더가 새 페이지를 다시 읽는다.
 //! - `GetDocumentMgr` 는 `E_FAIL`(NVDA/Narrator 미사용). 필요 시 followup.
 
+#![allow(clippy::ref_as_ptr, clippy::inline_always, reason = "windows-rs #[implement] 매크로가 만든 코드에서 나는 경고라 항목에 달 수 없다")]
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 
-use windows::core::*;
+use windows::core::{implement, GUID, Interface, Result, BSTR, BOOL};
 use windows::Win32::Foundation::E_FAIL;
-use windows::Win32::UI::TextServices::*;
+use windows::Win32::UI::TextServices::{ITfContext, ITfReadingInformationUIElement, ITfUIElement_Impl, ITfReadingInformationUIElement_Impl, ITfCandidateListUIElement, ITfCandidateListUIElement_Impl, ITfDocumentMgr, ITfUIElement, ITfUIElementMgr, TF_RIUIE_STRING, TF_CLUIE_STRING, TF_CLUIE_SELECTION, TF_CLUIE_COUNT, TF_CLUIE_CURRENTPAGE, TF_CLUIE_PAGEINDEX};
 
 use unim::popup::{PopupKind, PopupViewModel};
 
@@ -40,7 +41,7 @@ use crate::register::dbg_log;
 const UNIM_UIE_READING_GUID: GUID = GUID::from_u128(0xE5C4A3B2_1D0F_4A6B_9C8D_7E6F5A4B3C21);
 const UNIM_UIE_CANDIDATE_GUID: GUID = GUID::from_u128(0xF6D5B4C3_2E1A_4B7C_8D9E_6F5A4B3C2D10);
 
-/// UIElement id 미할당 표식.
+/// `UIElement` id 미할당 표식.
 const NO_ID: u32 = u32::MAX;
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -74,7 +75,7 @@ pub fn candidate_snapshot_from_view_model(vm: &PopupViewModel) -> CandidateSnaps
         for cell in row {
             if let Some(cd) = cell.as_ref() {
                 if cd.is_selected {
-                    selection = items.len() as u32;
+                    selection = u32::try_from(items.len()).unwrap_or(u32::MAX);
                 }
                 let label = match cd.meaning.as_deref() {
                     Some(m) if !m.is_empty() => format!("{} {}", cd.text, m),
@@ -92,8 +93,8 @@ pub fn candidate_snapshot_from_view_model(vm: &PopupViewModel) -> CandidateSnaps
     CandidateSnapshot {
         items,
         selection,
-        current_page: vm.current_page as u32,
-        total_pages: vm.total_pages as u32,
+        current_page: u32::try_from(vm.current_page).unwrap_or(u32::MAX),
+        total_pages: u32::try_from(vm.total_pages).unwrap_or(u32::MAX),
         kind,
     }
 }
@@ -117,9 +118,9 @@ struct ReadingState {
     text: String,
     /// 표시 중 여부.
     shown: bool,
-    /// 마지막 갱신 플래그(TF_RIUIE_*).
+    /// 마지막 갱신 플래그(`TF_RIUIE`_*).
     updated_flags: u32,
-    /// 연관 컨텍스트(GetContext 반환용). 없으면 None → E_FAIL.
+    /// 연관 컨텍스트(GetContext 반환용). 없으면 None → `E_FAIL`.
     context: Option<ITfContext>,
 }
 
@@ -139,8 +140,7 @@ impl ITfUIElement_Impl for ReadingInfoElement_Impl {
         let text = self
             .state
             .lock()
-            .map(|s| s.text.clone())
-            .unwrap_or_default();
+            .map_or_default(|s| s.text.clone());
         Ok(BSTR::from(format!("UNIM 조합: {text}").as_str()))
     }
 
@@ -157,14 +157,14 @@ impl ITfUIElement_Impl for ReadingInfoElement_Impl {
     }
 
     fn IsShown(&self) -> Result<BOOL> {
-        let shown = self.state.lock().map(|s| s.shown).unwrap_or(false);
+        let shown = self.state.lock().is_ok_and(|s| s.shown);
         Ok(BOOL::from(shown))
     }
 }
 
 impl ITfReadingInformationUIElement_Impl for ReadingInfoElement_Impl {
     fn GetUpdatedFlags(&self) -> Result<u32> {
-        Ok(self.state.lock().map(|s| s.updated_flags).unwrap_or(0))
+        Ok(self.state.lock().map_or(0, |s| s.updated_flags))
     }
 
     fn GetContext(&self) -> Result<ITfContext> {
@@ -178,8 +178,7 @@ impl ITfReadingInformationUIElement_Impl for ReadingInfoElement_Impl {
         let text = self
             .state
             .lock()
-            .map(|s| s.text.clone())
-            .unwrap_or_default();
+            .map_or_default(|s| s.text.clone());
         Ok(BSTR::from(text.as_str()))
     }
 
@@ -193,8 +192,7 @@ impl ITfReadingInformationUIElement_Impl for ReadingInfoElement_Impl {
         let len = self
             .state
             .lock()
-            .map(|s| s.text.chars().count() as u32)
-            .unwrap_or(0);
+            .map_or(0, |s| u32::try_from(s.text.chars().count()).unwrap_or(u32::MAX));
         Ok(len)
     }
 
@@ -251,14 +249,14 @@ impl ITfUIElement_Impl for CandidateListElement_Impl {
     }
 
     fn IsShown(&self) -> Result<BOOL> {
-        let shown = self.state.lock().map(|s| s.shown).unwrap_or(false);
+        let shown = self.state.lock().is_ok_and(|s| s.shown);
         Ok(BOOL::from(shown))
     }
 }
 
 impl ITfCandidateListUIElement_Impl for CandidateListElement_Impl {
     fn GetUpdatedFlags(&self) -> Result<u32> {
-        Ok(self.state.lock().map(|s| s.updated_flags).unwrap_or(0))
+        Ok(self.state.lock().map_or(0, |s| s.updated_flags))
     }
 
     fn GetDocumentMgr(&self) -> Result<ITfDocumentMgr> {
@@ -270,19 +268,15 @@ impl ITfCandidateListUIElement_Impl for CandidateListElement_Impl {
         Ok(self
             .state
             .lock()
-            .map(|s| s.snap.items.len() as u32)
-            .unwrap_or(0))
+            .map_or(0, |s| u32::try_from(s.snap.items.len()).unwrap_or(u32::MAX)))
     }
 
     fn GetSelection(&self) -> Result<u32> {
-        Ok(self.state.lock().map(|s| s.snap.selection).unwrap_or(0))
+        Ok(self.state.lock().map_or(0, |s| s.snap.selection))
     }
 
     fn GetString(&self, uindex: u32) -> Result<BSTR> {
-        let s = match self.state.lock() {
-            Ok(g) => g,
-            Err(_) => return Ok(BSTR::new()),
-        };
+        let Ok(s) = self.state.lock() else { return Ok(BSTR::new()) };
         // 범위 밖은 빈 문자열(에러 전파로 클라이언트가 막히지 않게).
         match s.snap.items.get(uindex as usize) {
             Some(item) => Ok(BSTR::from(item.as_str())),
@@ -324,7 +318,7 @@ pub struct UiElements {
     reading_state: Arc<Mutex<ReadingState>>,
     /// lazily 생성되는 reading element(ITfUIElement 로 보관, QI 로 파생 인터페이스 접근).
     reading_elem: Option<ITfUIElement>,
-    /// 현재 할당된 UIElement id(NO_ID = 미표시).
+    /// 현재 할당된 `UIElement` id(`NO_ID` = 미표시).
     reading_id: AtomicU32,
 
     cand_state: Arc<Mutex<CandidateElemState>>,
@@ -339,6 +333,7 @@ impl Default for UiElements {
 }
 
 impl UiElements {
+    #[allow(clippy::arc_with_non_send_sync, reason = "TSF 객체는 STA 한 스레드에서만 산다. Arc 는 스레드 공유가 아니라 COM 콜백 사이 공유용이다")]
     pub fn new() -> Self {
         Self {
             reading_state: Arc::new(Mutex::new(ReadingState::default())),
@@ -365,8 +360,7 @@ impl UiElements {
                     let same = self
                         .reading_state
                         .lock()
-                        .map(|st| st.text == s)
-                        .unwrap_or(false);
+                        .is_ok_and(|st| st.text == s);
                     if same {
                         return;
                     }
@@ -477,14 +471,11 @@ impl UiElements {
     }
 
     fn begin_reading(&self, mgr: &ITfUIElementMgr) {
-        let elem = match self.reading_elem.as_ref() {
-            Some(e) => e,
-            None => return,
-        };
+        let Some(elem) = self.reading_elem.as_ref() else { return };
         let mut show = BOOL::from(true);
         let mut id: u32 = 0;
         // pbShow 출력은 무시(팝업/조합은 UNIM 이 별도로 표시). 접근성 통지만 목적.
-        let r = unsafe { mgr.BeginUIElement(elem, &mut show, &mut id) };
+        let r = unsafe { mgr.BeginUIElement(elem, &raw mut show, &raw mut id) };
         match r {
             Ok(()) => {
                 self.reading_id.store(id, Ordering::SeqCst);
@@ -515,13 +506,10 @@ impl UiElements {
     }
 
     fn begin_candidate(&self, mgr: &ITfUIElementMgr) {
-        let elem = match self.cand_elem.as_ref() {
-            Some(e) => e,
-            None => return,
-        };
+        let Some(elem) = self.cand_elem.as_ref() else { return };
         let mut show = BOOL::from(true);
         let mut id: u32 = 0;
-        let r = unsafe { mgr.BeginUIElement(elem, &mut show, &mut id) };
+        let r = unsafe { mgr.BeginUIElement(elem, &raw mut show, &raw mut id) };
         match r {
             Ok(()) => {
                 self.cand_id.store(id, Ordering::SeqCst);

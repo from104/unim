@@ -17,6 +17,7 @@ default = ["tray"]
 tray = ["dep:ksni"]
 
 [dependencies]
+unim-num.workspace = true
 # Core
 unim = { path = ".." }
 unim-dbus = { path = "../unim-dbus" }
@@ -50,3 +51,6 @@ rustix = { version = "0.38", default-features = false, features = ["std", "fs"] 
 # Windows: 음성 MSI 설치 위치(HKLM\SOFTWARE\atit.org\UNIM\Voice\InstallDir) 조회.
 [target.'cfg(windows)'.dependencies]
 windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Registry"] }
+
+[lints]
+workspace = true

@@ -23,3 +23,6 @@ zbus = { workspace = true, features = ["tokio"] }
 mio = { version = "1", features = ["os-poll"] }
 nix = { version = "0.29", features = ["time", "fs", "mman"] }
 futures-util.workspace = true
+
+[lints]
+workspace = true

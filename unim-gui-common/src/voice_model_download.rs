@@ -56,6 +56,7 @@ pub enum DlEvent {
 }
 
 /// 진행 줄 한 개를 해석한다. 모르는 줄은 `None`(앞으로 줄이 늘어도 옛 UI 가 무시한다).
+#[must_use]
 pub fn parse_line(line: &str) -> Option<DlEvent> {
     let mut it = line.trim_end_matches(['\r', '\n']).split('\t');
     match it.next()? {
@@ -76,7 +77,7 @@ pub fn parse_line(line: &str) -> Option<DlEvent> {
                 "busy" => (DlErrorCode::Busy, String::new()),
                 "no-space" => (DlErrorCode::NoSpace { need: num(0), avail: num(1) }, String::new()),
                 "network" => (DlErrorCode::Network, rest.join(" ")),
-                "http" => (DlErrorCode::Http(num(0) as u16), String::new()),
+                "http" => (DlErrorCode::Http(u16::try_from(num(0)).unwrap_or(u16::MAX)), String::new()),
                 "checksum" => (DlErrorCode::Checksum, String::new()),
                 "io" => (DlErrorCode::Io, rest.join(" ")),
                 other => (DlErrorCode::Other(other.to_string()), rest.join(" ")),
@@ -88,18 +89,20 @@ pub fn parse_line(line: &str) -> Option<DlEvent> {
 }
 
 /// 진행률 0~100 (전체 크기가 0 이면 0).
+#[must_use]
 pub fn percent(done: u64, total: u64) -> u32 {
     if total == 0 {
         0
     } else {
-        ((done.min(total) as u128 * 100) / total as u128) as u32
+        u32::try_from((u128::from(done.min(total)) * 100) / u128::from(total)).unwrap_or(u32::MAX)
     }
 }
 
 /// 십진 MB 로 보인다(GNOME 과 같은 관례): 886381728 → `"886 MB"`, 1.5 GB 이상은 `"1.5 GB"`.
+#[must_use]
 pub fn format_size(bytes: u64) -> String {
     if bytes >= 1_000_000_000 {
-        format!("{:.1} GB", bytes as f64 / 1e9)
+        format!("{:.1} GB", unim_num::u64_to_f64(bytes) / 1e9)
     } else {
         format!("{} MB", (bytes + 500_000) / 1_000_000)
     }
@@ -116,6 +119,10 @@ impl DownloadJob {
     /// `unim-voice --download-model <id>` 를 띄우고 읽는 스레드를 시작한다. `on_event` 는 읽는 스레드에서 불린다.
     ///
     /// 바이너리가 없으면 `Err`(`ErrorKind::NotFound`) — UI 는 "음성 입력 패키지(unim-voice)가 필요하다"를 안내한다.
+    ///
+    /// # Errors
+    ///
+    /// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
     pub fn spawn(id: VoiceModel, on_event: impl FnMut(DlEvent) + Send + 'static) -> io::Result<Self> {
         let mut cmd = crate::voice_devices::voice_command();
         cmd.arg("--download-model").arg(id.as_str());
@@ -170,6 +177,7 @@ impl DownloadJob {
 
 /// 다른 프로세스(unim-voice `--download-model`)가 이 `.part` 를 받는 중인가 — 받는 쪽이 건 배타 잠금을 떠본다.
 /// 파일이 없거나 열 수 없으면 `false`.
+#[must_use]
 pub fn part_locked(path: &Path) -> bool {
     #[cfg(unix)]
     {
@@ -193,11 +201,16 @@ pub fn part_locked(path: &Path) -> bool {
 
 /// 사용자 폴더의 모델을 지운다 — 다른 창·프로세스가 받는 중이면 거절한다([`is_busy`] 로 가린다).
 /// 지운 게 있으면 `true`. 지워도 음성 서비스는 건드리지 않는다(쓰는 사람이 있을 수 있다 — 서비스는 켤 때 다시 찾는다).
+///
+/// # Errors
+///
+/// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
 pub fn remove_model(m: &VoiceModel) -> io::Result<bool> {
     unim::voice_models::remove_user_copy(m, &part_locked)
 }
 
 /// [`remove_model`] 이 "받는 중이라 못 지움" 으로 실패했는가.
+#[must_use]
 pub fn is_busy(e: &io::Error) -> bool {
     e.kind() == io::ErrorKind::WouldBlock
 }

@@ -2,7 +2,7 @@
 //!
 //! 키 편집·조합 다이얼로그의 드롭다운 모델 소스. 각 엔트리는
 //! - `compat`     : 호환 자모 (U+3131~, 예 `ㄱ`) — 키 라벨·표시용.
-//! - `conjoining` : 첫가끝 자모 (U+1100~ / U+1161~ / U+11A8~) — 조합 RawTriple 용.
+//! - `conjoining` : 첫가끝 자모 (U+1100~ / U+1161~ / U+11A8~) — 조합 `RawTriple` 용.
 
 use unim::hangul::jamo::{Cho, Jamo, Jong, Jung};
 
@@ -16,7 +16,7 @@ pub enum Scope {
 #[derive(Clone, Copy)]
 pub struct JamoEntry {
     pub compat: char,
-    /// 첫가끝 자모 — 조합(combo) 다이얼로그(Phase D)에서 RawTriple 에 사용.
+    /// 첫가끝 자모 — 조합(combo) 다이얼로그(Phase D)에서 `RawTriple` 에 사용.
     #[allow(dead_code)]
     pub conjoining: char,
 }
@@ -66,7 +66,7 @@ pub fn list(scope: Scope) -> Vec<JamoEntry> {
 pub fn combo_string_list(scope: Scope) -> Vec<String> {
     list(scope)
         .iter()
-        .map(|e| combo_char(scope, e).to_string())
+        .map(|e| combo_char(scope, *e).to_string())
         .collect()
 }
 
@@ -76,7 +76,7 @@ pub fn index_of_compat(scope: Scope, compat: char) -> Option<u32> {
     list(scope)
         .iter()
         .position(|e| e.compat == compat)
-        .map(|i| i as u32)
+        .map(|i| u32::try_from(i).unwrap_or(u32::MAX))
 }
 
 /// 인덱스 → 엔트리.
@@ -84,10 +84,10 @@ pub fn entry_at(scope: Scope, index: u32) -> Option<JamoEntry> {
     list(scope).get(index as usize).copied()
 }
 
-/// 조합(combinations) RawTriple 에 들어갈 문자.
+/// 조합(combinations) `RawTriple` 에 들어갈 문자.
 ///
 /// 빌트인 규약: 초성·중성은 호환 자모(`ㄱ`/`ㅗ`), 종성은 첫가끝 자모(`ᆨ`).
-pub fn combo_char(scope: Scope, entry: &JamoEntry) -> char {
+pub fn combo_char(scope: Scope, entry: JamoEntry) -> char {
     match scope {
         Scope::Jong => entry.conjoining,
         _ => entry.compat,
@@ -102,8 +102,8 @@ pub fn index_of_combo_char(scope: Scope, ch: char) -> Option<u32> {
     let canon = unim_keymap_common::normalize::canonical_char(to_norm_scope(scope), ch)?;
     list(scope)
         .iter()
-        .position(|e| combo_char(scope, e) == canon)
-        .map(|i| i as u32)
+        .position(|e| combo_char(scope, *e) == canon)
+        .map(|i| u32::try_from(i).unwrap_or(u32::MAX))
 }
 
 fn to_norm_scope(scope: Scope) -> unim_keymap_common::normalize::JamoScope {

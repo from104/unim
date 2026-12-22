@@ -287,14 +287,14 @@ pub struct RenderState {
     pub active_tab_index: u32,
     /// TIP 가 채우는 캐럿(조합 range) 스크린 rect (left, top, right, bottom, 물리 픽셀).
     /// 렌더러가 이 rect 하단에 팝업을 앵커링해 Windows 돋보기 확대 뷰포트를 따라간다.
-    /// `None`(GetTextExt 실패·미지원 앱)이면 렌더러가 모니터 중앙으로 폴백.
+    /// `None`(`GetTextExt` 실패·미지원 앱)이면 렌더러가 모니터 중앙으로 폴백.
     /// `skip_serializing_if=Option::is_none` → None 일 때 정방향 골든 라인 바이트 불변.
     /// 필드 추가 시 반드시 unim-tsf/src/popup_ipc.rs 사본과 동일하게 유지.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub caret_rect: Option<(i32, i32, i32, i32)>,
 }
 
-/// 상황 알림(토스트) 페이로드 — `cmd="toast"` 전용 (NOTIFY_SPEC §3.4).
+/// 상황 알림(토스트) 페이로드 — `cmd="toast"` 전용 (`NOTIFY_SPEC` §3.4).
 ///
 /// 모든 필드 `#[serde(default)]` — 이후 필드가 늘어도 구 사본이 파싱하고, 구 메시지에서도
 /// 누락 필드가 기본값이 된다. `key_hash` 는 중복 억제 키의 FNV-1a 64 해시(원문 전송 금지).
@@ -302,7 +302,7 @@ pub struct RenderState {
 /// 필드 추가·변경 시 반드시 양 크레이트(unim-tsf/src/popup_ipc.rs ↔ unim-popup-win/src/protocol.rs) 사본을 동일하게.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToastPayload {
-    /// `NotifyKind::as_str()` (snake_case).
+    /// `NotifyKind::as_str()` (`snake_case`).
     #[serde(default)]
     pub kind: String,
     /// 렌더러 측 `(kind, key_hash)` 3초 중복 억제용.
@@ -346,7 +346,7 @@ pub struct WireMsg {
     pub render: Option<RenderState>,
     // ─── 역방향(렌더러→TSF) 필드 — 설계서 §11.D 동결. 전부 옵셔널이라 정방향 무영향
     //     (skip_serializing_if=Option::is_none → 정방향 골든 라인 바이트 불변). ───
-    /// "cell_click"|"page_click"|"tab_click"|"expand_toggle"|"outside_cancel"
+    /// "`cell_click"|"page_click"|"tab_click"|"expand_toggle"|"outside_cancel`"
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub evt: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -376,8 +376,8 @@ pub enum RevEvent {
 }
 
 impl RevEvent {
-    /// 역방향 envelope `WireMsg` 로 변환. pid=0(역방향은 식별을 owner_hwnd+seq 로),
-    /// seq=마지막 수신 render 의 seq echo, owner_hwnd=대상 호스트 HWND.
+    /// 역방향 envelope `WireMsg` 로 변환. pid=0(역방향은 식별을 `owner_hwnd+seq` 로),
+    /// seq=마지막 수신 render 의 seq echo, `owner_hwnd`=대상 호스트 HWND.
     pub fn to_wire(&self, owner_hwnd: u64, seq: u64) -> WireMsg {
         let mut m = WireMsg {
             v: WIRE_VERSION,
@@ -432,7 +432,7 @@ impl RenderState {
         self.cells.get(idx)
     }
 
-    /// 레이아웃 모드 판정 (동결): col_headers 가 비면 한자 compact 리스트.
+    /// 레이아웃 모드 판정 (동결): `col_headers` 가 비면 한자 compact 리스트.
     #[inline]
     pub fn is_compact(&self) -> bool {
         self.col_headers.is_empty()
@@ -456,7 +456,7 @@ mod tests {
             seq: 7,
             first: Some(true),
             flash: Some(false),
-            owner_hwnd: Some(123456),
+            owner_hwnd: Some(123_456),
             render: Some(RenderState {
                 kind: 1,
                 target: "ㄱ".into(),
@@ -471,13 +471,13 @@ mod tests {
                 total_pages: 3,
                 cells: vec![WireCell {
                     t: "S0".into(),
-                    m: "".into(),
+                    m: String::new(),
                     f: cell_flags::HAS_DATA | cell_flags::SELECTED,
                 }],
                 col_headers: vec![("Q".into(), false), ("W".into(), false)],
                 row_headers: vec![("1.".into(), true), ("2.".into(), false)],
                 expand_visible: false,
-                expand_text: "".into(),
+                expand_text: String::new(),
                 tab_labels: vec![],
                 active_tab_index: 0,
                 caret_rect: None,
@@ -516,7 +516,7 @@ mod tests {
     }
 
     /// §10.1: 20개 아이템 rows=9/cols=3 케이스에서 column-major 교차 일치.
-    /// cell_at(0,1).t == items[9] (special_global_index 와 동일 규칙).
+    /// `cell_at(0,1).t` == items[9] (`special_global_index` 와 동일 규칙).
     #[test]
     fn column_major_cross_check() {
         let rows: u32 = 9;
@@ -599,7 +599,7 @@ mod tests {
             (RevEvent::OutsideCancel, REV_OUTSIDE_CANCEL),
         ];
         for (evt, golden) in cases {
-            let line = serde_json::to_string(&evt.to_wire(123456, 7)).unwrap();
+            let line = serde_json::to_string(&evt.to_wire(123_456, 7)).unwrap();
             assert_eq!(&line, golden, "reverse wire serialization drifted: {evt:?}");
             assert!(!line.contains('\n'), "reverse line must be single-line");
         }
@@ -617,7 +617,7 @@ mod tests {
             seq: 9,
             first: None,
             flash: None,
-            owner_hwnd: Some(123456),
+            owner_hwnd: Some(123_456),
             render: None,
             evt: None,
             row: None,
@@ -626,7 +626,7 @@ mod tests {
             index: None,
             toast: Some(ToastPayload {
                 kind: "atf_corrected_forward".into(),
-                key_hash: 1234567890123,
+                key_hash: 1_234_567_890_123,
                 title: "UNIM".into(),
                 body: "자동 교정했어요".into(),
                 duration_ms: 2000,
@@ -651,14 +651,14 @@ mod tests {
         assert_eq!(serde_json::to_string(&parsed).unwrap(), GOLDEN_TOAST_LINE);
     }
 
-    /// WIRE_VERSION 을 올리면 구버전 쪽이 메시지를 통째로 버린다(pipe_server 불일치 규칙).
+    /// `WIRE_VERSION` 을 올리면 구버전 쪽이 메시지를 통째로 버린다(`pipe_server` 불일치 규칙).
     #[test]
     fn wire_version_stays_one() {
         assert_eq!(WIRE_VERSION, 1);
         assert!(GOLDEN_TOAST_LINE.starts_with(r#"{"v":1,"#));
     }
 
-    /// 구 렌더러 역호환: toast 필드가 없는 **옛 WireMsg 정의**가 toast 라인을 파싱하고
+    /// 구 렌더러 역호환: toast 필드가 없는 **옛 `WireMsg` 정의**가 toast 라인을 파싱하고
     /// (미지 필드 무시) `cmd="toast"` 를 그대로 보존한다 → 렌더러 `handle_msg` 의 미지 cmd
     /// 분기(로그 후 무시)로 간다. 옛 정의로 재직렬화하면 toast 키는 사라진다.
     #[test]
@@ -776,7 +776,7 @@ mod tests {
     }
 
     /// 역방향 필드 추가가 정방향 골든 라인을 깨지 않음을 한 번 더 못박는다
-    /// (skip_serializing_if=Option::is_none → None 필드 직렬화 생략).
+    /// (`skip_serializing_if=Option::is_none` → None 필드 직렬화 생략).
     #[test]
     fn forward_golden_unaffected_by_reverse_fields() {
         let line = serde_json::to_string(&golden_msg()).unwrap();
@@ -791,7 +791,7 @@ mod tests {
     fn voice_cases() -> Vec<(VoiceMsg, &'static str)> {
         vec![
             (
-                VoiceMsg::Focus { hwnd: 123456, password: false, doc: 77 },
+                VoiceMsg::Focus { hwnd: 123_456, password: false, doc: 77 },
                 r#"{"v":1,"pid":4242,"seq":3,"cmd":"focus","hwnd":123456,"password":false,"doc":77}"#,
             ),
             (
@@ -886,15 +886,16 @@ mod tests {
             (true, r#"{"v":1,"pid":4242,"seq":3,"cmd":"blur","ime_off":true}"#),
             (false, r#"{"v":1,"pid":4242,"seq":3,"cmd":"blur","ime_on":true}"#),
         ] {
-            let frame = VoiceFrame::new(4242, 3, VoiceMsg::Blur { ime_off, ime_on: !ime_off });
-            assert_eq!(frame.to_line(), golden);
-            assert_eq!(serde_json::from_str::<VoiceFrame>(golden).unwrap(), frame);
             // 0.5.0 허브·음성 프로세스의 단위 변형 `Blur` 도 이 줄을 그냥 blur 로 읽는다.
             #[derive(Debug, Deserialize, PartialEq)]
             #[serde(tag = "cmd", rename_all = "snake_case")]
             enum Old {
                 Blur,
             }
+
+            let frame = VoiceFrame::new(4242, 3, VoiceMsg::Blur { ime_off, ime_on: !ime_off });
+            assert_eq!(frame.to_line(), golden);
+            assert_eq!(serde_json::from_str::<VoiceFrame>(golden).unwrap(), frame);
             assert_eq!(serde_json::from_str::<Old>(golden).unwrap(), Old::Blur);
         }
     }

@@ -25,7 +25,7 @@ fn test_set_korean_layout_routes_through_v1_builder() {
     assert!(crate::config::is_sebeolsik_layout(&engine.korean_layout));
 }
 
-/// T2-A': `rebuild_korean_context`가 layout 동일 + active_rule_sets만 다른 경우에도
+/// T2-A': `rebuild_korean_context`가 layout 동일 + `active_rule_sets`만 다른 경우에도
 /// 컨텍스트를 다시 만든다. 이전에는 hot-reload가 layout-only 비교라 누락됐음.
 #[test]
 fn test_rebuild_korean_context_applies_active_rule_sets() {
@@ -99,7 +99,7 @@ fn test_rule_b_empty_preedit_commits_slash() {
     assert!(result.consumed);
     assert!(result.commit_changed);
     assert_eq!(engine.commit_str(), "/");
-    assert!(engine.preedit_str().is_empty());
+    assert_eq!(engine.preedit_str(), "");
 }
 
 /// 룰 B: 초성 ㄱ만 채워진 상태에서 `/` → ㄱ + ㅗ로 합성 (preedit "고")
@@ -143,7 +143,7 @@ fn test_rule_b_cho_jung_filled_commits_slash() {
         "commit='{}'",
         engine.commit_str()
     );
-    assert!(engine.preedit_str().is_empty());
+    assert_eq!(engine.preedit_str(), "");
 }
 
 /// 룰 B: 영문 모드에서 `/` → 룰 B 미적용 (한글 분기 진입 안 함)
@@ -157,7 +157,7 @@ fn test_rule_b_english_mode_unaffected() {
     // 패닉 없으면 OK.
 }
 
-/// 룰 B 회귀: 두벌식(ko_2bulstd)은 key_meta가 없어 룰 B 미적용
+/// 룰 B 회귀: 두벌식(`ko_2bulstd`)은 `key_meta`가 없어 룰 B 미적용
 #[test]
 fn test_rule_b_two_bul_no_key_meta_branch() {
     let mut config = Config::default();
@@ -181,7 +181,7 @@ fn test_rule_b_two_bul_no_key_meta_branch() {
 // 같은 자판의 `/` 키 ㅗ(룰 B로 진입)와 `9` 키 ㅜ는 결합 가능.
 // ========================================================================
 
-/// 룰 A negative: ㄱ + v(ㅗ_simple) + ㅏ → "고" commit + 새 음절 "ㅏ" 시작
+/// 룰 A negative: ㄱ + v(ㅗ`_simple`) + ㅏ → "고" commit + 새 음절 "ㅏ" 시작
 #[test]
 fn test_rule_a_v_key_o_does_not_combine_with_a() {
     let (mut engine, config) = make_3bul390_engine_no_auto_english();
@@ -201,7 +201,7 @@ fn test_rule_a_v_key_o_does_not_combine_with_a() {
     assert_eq!(engine.preedit_str(), "\u{314F}"); // ㅏ
 }
 
-/// 룰 A positive: ㄱ + /(룰 B → ㅗ_head) + ㅏ → preedit "과" (정상 합용)
+/// 룰 A positive: ㄱ + /(룰 B → ㅗ`_head`) + ㅏ → preedit "과" (정상 합용)
 #[test]
 fn test_rule_a_slash_key_o_combines_with_a_via_rule_b() {
     let (mut engine, config) = make_3bul390_engine_no_auto_english();
@@ -219,7 +219,7 @@ fn test_rule_a_slash_key_o_combines_with_a_via_rule_b() {
     assert_eq!(engine.preedit_str(), "과");
 }
 
-/// 룰 A negative: ㄱ + b(ㅜ_simple) + ㅓ → "구" commit + 새 음절 "ㅓ"
+/// 룰 A negative: ㄱ + b(ㅜ`_simple`) + ㅓ → "구" commit + 새 음절 "ㅓ"
 #[test]
 fn test_rule_a_b_key_u_does_not_combine_with_eo() {
     let (mut engine, config) = make_3bul390_engine_no_auto_english();
@@ -237,7 +237,7 @@ fn test_rule_a_b_key_u_does_not_combine_with_eo() {
     assert_eq!(engine.preedit_str(), "\u{3153}"); // ㅓ
 }
 
-/// 룰 A positive: ㄱ + 9(ㅜ_head) + ㅓ → preedit "궈" (정상 합용)
+/// 룰 A positive: ㄱ + 9(ㅜ`_head`) + ㅓ → preedit "궈" (정상 합용)
 #[test]
 fn test_rule_a_nine_key_u_combines_with_eo() {
     let (mut engine, config) = make_3bul390_engine_no_auto_english();
@@ -254,7 +254,7 @@ fn test_rule_a_nine_key_u_combines_with_eo() {
     assert_eq!(engine.preedit_str(), "궈");
 }
 
-/// 룰 A 회귀: 두벌식(ko_2bulstd)은 key_meta 부재 → 모든 ㅗ가 결합 가능 → ㅗ+ㅏ→ㅘ
+/// 룰 A 회귀: 두벌식(`ko_2bulstd`)은 `key_meta` 부재 → 모든 ㅗ가 결합 가능 → ㅗ+ㅏ→ㅘ
 #[test]
 fn test_rule_a_two_bul_default_combines_o_a() {
     let mut config = Config::default();
@@ -277,7 +277,7 @@ fn test_rule_a_two_bul_default_combines_o_a() {
     assert_eq!(engine.preedit_str(), "과");
 }
 
-/// 룰 A: ko_3bul391에서도 v/b 키 룰 동일 적용
+/// 룰 A: `ko_3bul391`에서도 v/b 키 룰 동일 적용
 #[test]
 fn test_rule_a_v_key_3bul391_does_not_combine() {
     let mut config = Config::default();
@@ -325,7 +325,7 @@ fn test_context_alt_to_jamo_is_used_by_engine() {
     assert_eq!(engine.preedit_str(), "구");
 }
 
-/// `active_rule_sets` override 는 key_meta 에도 같은 해석으로 적용된다.
+/// `active_rule_sets` override 는 `key_meta` 에도 같은 해석으로 적용된다.
 #[test]
 fn test_active_rule_sets_override_applies_to_key_meta() {
     let run = |sets: Option<Vec<String>>| {
@@ -396,6 +396,8 @@ fn test_space_commits_whole_standalone_jamo_preedit() {
 /// 경로로 확정돼도 같은 순서·같은 글자로 나간다. 뒤따르는 모음은 바로 앞 자음에 붙는다.
 #[test]
 fn test_two_bul_standalone_jamo_run_keeps_typed_order_on_every_commit_path() {
+    use KeyCode::*;
+
     use crate::config::CommitUnit;
     let new_engine = |unit: CommitUnit| {
         let mut config = Config::default();
@@ -415,7 +417,6 @@ fn test_two_bul_standalone_jamo_run_keeps_typed_order_on_every_commit_path() {
         }
         out
     };
-    use KeyCode::*;
     let gksfx = [(G, false), (K, false), (S, false), (F, false), (X, false)];
     let cprrf = [(C, false), (P, false), (R, false), (R, true), (F, false)];
     let wqkqgt = [(W, true), (Q, false), (K, false), (Q, false), (G, false), (T, true)];

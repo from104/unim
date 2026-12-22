@@ -1,4 +1,4 @@
-//! AutoTypeFix 학습형 오탐 억제 (Blacklist)
+//! `AutoTypeFix` 학습형 오탐 억제 (Blacklist)
 //!
 //! 사용자가 자동교정 결과를 **백스페이스로 corrected 전체를 지우고** 바로
 //! **언어 모드를 전환**하는 자연스러운 롤백 패턴을 관찰해, 해당 ASCII 시퀀스를
@@ -49,7 +49,7 @@ pub enum Direction {
     Reverse,
 }
 
-/// AutoTypeFix 감지 경로에서 blacklist와 소통하기 위한 추상 게이트.
+/// `AutoTypeFix` 감지 경로에서 blacklist와 소통하기 위한 추상 게이트.
 ///
 /// `auto_typefix.rs`의 `check_forward` / `check_reverse`는 이 trait를 통해서만
 /// blacklist를 조회한다. 구현체는 [`Blacklist`]를 비롯해 테스트용 모의 객체
@@ -97,7 +97,7 @@ impl BlacklistGate for Blacklist {
         korean_layout: &str,
         english_layout: &str,
     ) {
-        Blacklist::add_or_hit_tentative(self, ascii, direction, korean_layout, english_layout)
+        Blacklist::add_or_hit_tentative(self, ascii, direction, korean_layout, english_layout);
     }
 }
 
@@ -114,6 +114,7 @@ pub enum EntryStatus {
 }
 
 impl EntryStatus {
+    #[must_use]
     pub fn is_active(self) -> bool {
         matches!(self, EntryStatus::Tentative | EntryStatus::Confirmed)
     }
@@ -179,8 +180,7 @@ pub const INACTIVE_RETENTION_DAYS: u64 = 30;
 fn now_unix() -> u64 {
     SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs())
 }
 
 fn get_mtime(path: &Path) -> Option<SystemTime> {
@@ -189,21 +189,28 @@ fn get_mtime(path: &Path) -> Option<SystemTime> {
 
 impl Blacklist {
     /// 기본 경로: `~/.config/unim/typefix-blacklist.json`
+    #[must_use]
     pub fn default_path() -> Option<PathBuf> {
         crate::paths::config_dir().map(|p| p.join("unim").join("typefix-blacklist.json"))
     }
 
     /// 파일이 있으나 읽을 수 없어(파싱 실패·미지원 버전) 읽기 전용 빈 목록으로 동작 중인지.
+    #[must_use]
     pub fn is_unreadable(&self) -> bool {
         self.unreadable
     }
 
     /// 깨진 파일을 `<path>.broken-YYYYMMDD-HHMMSS` 로 옮긴다. 이후 새로 로드하면 빈 목록으로 시작.
+    ///
+    /// # Errors
+    ///
+    /// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
     pub fn quarantine(path: &Path) -> std::io::Result<PathBuf> {
         crate::atomic_io::quarantine(path)
     }
 
     /// 지정된 경로에서 로드. 파일이 없으면 빈 Blacklist. 파싱 실패 시 빈 목록 + 저장 금지.
+    #[must_use]
     pub fn load_from_path(path: &Path) -> Self {
         use crate::atomic_io::{read_json, FileRead};
         let mut bl = match read_json::<Blacklist>(path, "typefix-blacklist", true) {
@@ -230,6 +237,7 @@ impl Blacklist {
     }
 
     /// 기본 경로에서 로드.
+    #[must_use]
     pub fn load_from_default_path() -> Self {
         match Self::default_path() {
             Some(path) => Self::load_from_path(&path),
@@ -242,11 +250,16 @@ impl Blacklist {
     ///
     /// 읽을 수 없는 파일에서 온 인스턴스이거나 디스크의 현재 파일이 파싱되지 않으면
     /// 거부한다(`atomic_io::is_unreadable_err`). 파일이 없으면 새로 만든다.
+    ///
+    /// # Errors
+    ///
+    /// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
     pub fn save_to_path(&self, path: &Path) -> std::io::Result<()> {
+        use crate::atomic_io::{read_json_current, FileRead};
+
         if self.unreadable {
             return Err(crate::atomic_io::unreadable_error(path));
         }
-        use crate::atomic_io::{read_json_current, FileRead};
         match read_json_current::<Blacklist>(path, "typefix-blacklist", false) {
             FileRead::Unreadable => return Err(crate::atomic_io::unreadable_error(path)),
             FileRead::Parsed(d) if d.version > 1 => {
@@ -260,6 +273,10 @@ impl Blacklist {
     }
 
     /// 기본 경로에 저장.
+    ///
+    /// # Errors
+    ///
+    /// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
     pub fn save_to_default_path(&mut self) -> std::io::Result<()> {
         let Some(path) = Self::default_path() else {
             return Err(std::io::Error::new(
@@ -312,6 +329,7 @@ impl Blacklist {
     }
 
     /// 해당 입력이 **활성** 억제 대상인지 확인.
+    #[must_use]
     pub fn is_suppressed(&self, ascii: &str, direction: Direction, kl: &str, el: &str) -> bool {
         self.entries.iter().any(|e| {
             e.status.is_active()
@@ -331,8 +349,8 @@ impl Blacklist {
         })
     }
 
-    /// tentative 엔트리 추가. 이미 있으면 hit_count 증가 + last_seen_at 갱신.
-    /// 기존 엔트리가 Inactive이면 Tentative로 되살린다 (observed_at은 현재 시각으로 리셋).
+    /// tentative 엔트리 추가. 이미 있으면 `hit_count` 증가 + `last_seen_at` 갱신.
+    /// 기존 엔트리가 Inactive이면 Tentative로 되살린다 (`observed_at`은 현재 시각으로 리셋).
     pub fn add_or_hit_tentative(&mut self, ascii: &str, direction: Direction, kl: &str, el: &str) {
         let now = now_unix();
         match self.find_idx(ascii, direction, kl, el) {
@@ -362,9 +380,9 @@ impl Blacklist {
     /// [`INACTIVE_RETENTION_DAYS`] 일이 지난 Inactive 는 지운다.
     /// Confirmed는 건드리지 않는다.
     pub fn expire_tentatives(&mut self, expiry_hours: u16) {
-        let expiry_secs = (expiry_hours as u64) * 60 * 60;
+        let expiry_secs = u64::from(expiry_hours) * 60 * 60;
         let now = now_unix();
-        for e in self.entries.iter_mut() {
+        for e in &mut self.entries {
             if e.status == EntryStatus::Tentative && now.saturating_sub(e.observed_at) > expiry_secs
             {
                 e.status = EntryStatus::Inactive;
@@ -414,8 +432,7 @@ mod tests {
     fn unique_temp_path(name: &str) -> PathBuf {
         let nanos = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_nanos());
         std::env::temp_dir().join(format!(
             "unim-test-{}-{}-{}.json",
             std::process::id(),
@@ -565,9 +582,9 @@ mod tests {
 
         let mut bl = Blacklist::default();
         bl.entries
-            .push(sample_entry("gksrmf", EntryStatus::Tentative, 1713258000));
+            .push(sample_entry("gksrmf", EntryStatus::Tentative, 1_713_258_000));
         bl.entries
-            .push(sample_entry("world", EntryStatus::Confirmed, 1713258000));
+            .push(sample_entry("world", EntryStatus::Confirmed, 1_713_258_000));
 
         bl.save_to_path(&path).unwrap();
         let reloaded = Blacklist::load_from_path(&path);

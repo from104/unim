@@ -2,11 +2,11 @@
 //!
 //! 대상③(커서가 걸친 단어) 확정은 프런트가 `delete_surrounding(앞 a, 뒤 b)` + `commit` 으로
 //! 문서를 고친다. 이때 프런트/앱마다 삭제 **단위**(문자 vs 바이트)가 다를 수 있다
-//! (HANJA_WORD_SPEC §6.5 (10) — mutter `delete_surrounding` 실측). 이 모듈은 시그널 발행 직전의
+//! (`HANJA_WORD_SPEC` §6.5 (10) — mutter `delete_surrounding` 실측). 이 모듈은 시그널 발행 직전의
 //! surrounding 과 발행 뒤 처음 도착한 `SetSurroundingText` 를 코드포인트 단위로 비교해
 //! 실제 삭제·삽입량을 구하고 로그 한 줄(`[REPLACE_VERIFY] …`)로 판정을 남긴다.
 //!
-//! 프라이버시(HANJA_WORD_SPEC §2.8): 보관하는 텍스트는 **메모리에만** 두고, 결과가 오거나 취소(FocusIn/Out·파괴)되면 즉시, 아니면 3초 지난 뒤
+//! 프라이버시(`HANJA_WORD_SPEC` §2.8): 보관하는 텍스트는 **메모리에만** 두고, 결과가 오거나 취소(FocusIn/Out·파괴)되면 즉시, 아니면 3초 지난 뒤
 //! **다음 엔진 요청이 들어올 때** 청산한다(별도 타이머 없음 — 요청이 없으면 그 사이 메모리에 남는다).
 //! 로그에는 컨텍스트 번호·프런트 이름·길이·판정만 남기며 텍스트 평문은 절대 남기지 않는다.
 //!
@@ -40,6 +40,7 @@ pub enum Verdict {
 }
 
 impl Verdict {
+    #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             Verdict::Ok => "ok",
@@ -83,6 +84,8 @@ fn common_suffix(a: &[char], b: &[char], prefix: usize) -> usize {
 /// - `new`: 발행 뒤 처음 도착한 surrounding
 ///
 /// 반환 `(관측값, 판정)`. 비교 불가(`Unknown` 중 관측값을 못 구한 경우)면 관측값이 `None`.
+#[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
+#[must_use]
 pub fn judge(
     old: &[char],
     cursor: usize,
@@ -108,9 +111,9 @@ pub fn judge(
     if expected.as_slice() == new {
         return (
             Some(Observed {
-                before: (c - start) as u32,
-                after: (end - c) as u32,
-                ins: commit.len() as u32,
+                before: u32::try_from(c - start).unwrap_or(u32::MAX),
+                after: u32::try_from(end - c).unwrap_or(u32::MAX),
+                ins: u32::try_from(commit.len()).unwrap_or(u32::MAX),
             }),
             Verdict::Ok,
         );
@@ -127,9 +130,9 @@ pub fn judge(
     let before = if p < c { c.min(e) - p } else { 0 };
     let after = e.saturating_sub(c.max(p));
     let observed = Observed {
-        before: before as u32,
-        after: after as u32,
-        ins: ins as u32,
+        before: u32::try_from(before).unwrap_or(u32::MAX),
+        after: u32::try_from(after).unwrap_or(u32::MAX),
+        ins: u32::try_from(ins).unwrap_or(u32::MAX),
     };
 
     // 접두·접미가 전혀 없고 삽입 길이도 commit 과 다르면 창이 이동했거나 무관한 변경이다.
@@ -155,6 +158,7 @@ pub fn judge(
 }
 
 /// 로그 한 줄을 만든다 — 평문 없음.
+#[must_use]
 pub fn format_line(
     ctx: u32,
     frontend: &str,
@@ -190,8 +194,8 @@ struct Pending {
     commit: Vec<char>,
     issued: Instant,
     frontend: String,
-    /// 삭제만 반영된(ins=0) 중간 문서를 본 적이 있으면 그 관측값(GNOME 경로: delete_surrounding 과
-    /// commitText 가 따로 적용돼 앱이 set_surrounding 을 두 번 보낸다). 최종 보고가 오면 old 기준으로
+    /// 삭제만 반영된(ins=0) 중간 문서를 본 적이 있으면 그 관측값(GNOME 경로: `delete_surrounding` 과
+    /// commitText 가 따로 적용돼 앱이 `set_surrounding` 을 두 번 보낸다). 최종 보고가 오면 old 기준으로
     /// 다시 판정하고, 최종이 끝내 안 오면(만료·취소·덮어쓰기) 이 관측값으로 mismatch 를 남긴다.
     delete_only: Option<Observed>,
 }
@@ -217,8 +221,8 @@ impl Pending {
             && new[start..] == self.old[end..]
         {
             return Some(Observed {
-                before: (c - start) as u32,
-                after: (end - c) as u32,
+                before: u32::try_from(c - start).unwrap_or(u32::MAX),
+                after: u32::try_from(end - c).unwrap_or(u32::MAX),
                 ins: 0,
             });
         }
@@ -229,7 +233,7 @@ impl Pending {
 
     /// 창 만료·취소·덮어쓰기 시 삭제만 보았다면 mismatch(ins=0) 줄, 아니면 timeout 줄.
     fn expiry_line(&self, ctx: u32) -> String {
-        let k = self.commit.len() as u32;
+        let k = u32::try_from(self.commit.len()).unwrap_or(u32::MAX);
         match self.delete_only {
             Some(obs) => format_line(
                 ctx,
@@ -265,15 +269,18 @@ pub struct ReplaceVerifier {
 }
 
 impl ReplaceVerifier {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     /// 대기 중인 검증 수(시험·진단용).
+    #[must_use]
     pub fn len(&self) -> usize {
         self.pending.len()
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.pending.is_empty()
     }
@@ -339,7 +346,7 @@ impl ReplaceVerifier {
             }
         }
         let p = self.pending.remove(&ctx)?;
-        let k = p.commit.len() as u32;
+        let k = u32::try_from(p.commit.len()).unwrap_or(u32::MAX);
         if !in_window {
             return Some(p.expiry_line(ctx));
         }
@@ -539,7 +546,7 @@ mod tests {
             5,
             "Qt6",
             OLD,
-            OLD.chars().count() as u32,
+            u32::try_from(OLD.chars().count()).unwrap_or(u32::MAX),
             3,
             0,
             "韓國語",
@@ -569,7 +576,7 @@ mod tests {
             7,
             "GNOME",
             OLD,
-            OLD.chars().count() as u32,
+            u32::try_from(OLD.chars().count()).unwrap_or(u32::MAX),
             3,
             0,
             "韓國語",
@@ -631,7 +638,7 @@ mod tests {
         assert!(lines[0].contains("ctx=1 frontend=GTK3"));
         assert!(lines[0].ends_with("verdict=timeout"));
         assert_eq!(v.len(), 1);
-        assert!(v.sweep(t0 + Duration::from_millis(3500)).is_empty());
+        assert_eq!(v.sweep(t0 + Duration::from_millis(3500)), [] as [std::string::String; 0]);
     }
 
     #[test]
@@ -744,7 +751,7 @@ mod tests {
         assert!(v
             .on_surrounding(3, MID, 11, t0 + Duration::from_millis(10))
             .is_none());
-        assert!(v.sweep(t0 + Duration::from_millis(2000)).is_empty());
+        assert_eq!(v.sweep(t0 + Duration::from_millis(2000)), [] as [std::string::String; 0]);
         let lines = v.sweep(t0 + Duration::from_millis(3500));
         assert_eq!(lines.len(), 1);
         assert_eq!(

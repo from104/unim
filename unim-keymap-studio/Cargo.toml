@@ -13,6 +13,7 @@ name = "unim-keymap-studio"
 path = "src/main.rs"
 
 [dependencies]
+unim-num.workspace = true
 unim = { path = ".." }
 unim-keymap-common = { path = "../unim-keymap-common" }
 
@@ -48,3 +49,6 @@ slint-build.workspace = true
 # Windows: build.rs 의 embed_version_rc() 가 아이콘·VERSIONINFO 를 임베드한다.
 [target.'cfg(windows)'.build-dependencies]
 embed-resource.workspace = true
+
+[lints]
+workspace = true

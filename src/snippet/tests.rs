@@ -217,7 +217,7 @@ fn tsv_round_trip() {
     let out = export_tsv(s.snippets());
     assert_eq!(out.lines().count(), 2, "한 항목 한 줄: {out:?}");
     let (ok, errs) = parse_tsv(&out);
-    assert!(errs.is_empty());
+    assert_eq!(errs, [] as [crate::snippet::TsvLineError; 0]);
     assert_eq!(ok[0], ("sig".into(), "줄1\n줄2\t탭\\역슬래시\r".into()));
     assert_eq!(ok[1], ("ab".into(), "plain".into()));
 }

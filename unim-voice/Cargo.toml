@@ -25,6 +25,7 @@ dynamic-backends = ["unim-asr/dynamic-backends"]
 sherpa = ["unim-asr/sherpa"]
 
 [dependencies]
+unim-num.workspace = true
 unim = { path = ".." }
 unim-asr = { path = "../unim-asr", features = ["engine", "download", "clap", "capture"] }
 clap = { workspace = true, features = ["derive"] }
@@ -61,3 +62,6 @@ windows = { workspace = true, features = [
 # VERSIONINFO 임베드(build.rs, build-support/version_rc.rs). popup-win 과 같다.
 [target.'cfg(windows)'.build-dependencies]
 embed-resource.workspace = true
+
+[lints]
+workspace = true

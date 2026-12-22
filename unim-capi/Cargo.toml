@@ -16,3 +16,6 @@ unim = { path = ".." }
 
 [build-dependencies]
 cbindgen = "0.28"
+
+[lints]
+workspace = true

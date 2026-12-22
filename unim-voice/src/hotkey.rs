@@ -59,10 +59,10 @@ fn parse_combo(combo: &str) -> Result<(HOT_KEY_MODIFIERS, u32), String> {
     let vk = vk_for(hk.code).ok_or_else(|| "no-vk".to_string())?;
     let mut mods = MOD_NOREPEAT;
     let table: [(bool, HOT_KEY_MODIFIERS); 4] = [
-        (hk.ctrl, MOD_CONTROL),
-        (hk.alt, MOD_ALT),
-        (hk.shift, MOD_SHIFT),
-        (hk.super_key, MOD_WIN),
+        (hk.mods.control, MOD_CONTROL),
+        (hk.mods.alt, MOD_ALT),
+        (hk.mods.shift, MOD_SHIFT),
+        (hk.mods.super_key, MOD_WIN),
     ];
     for (on, m) in table {
         if on {

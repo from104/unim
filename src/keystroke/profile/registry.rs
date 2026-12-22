@@ -51,6 +51,7 @@ impl Default for ProfileRegistry {
 
 impl ProfileRegistry {
     /// 기본 경로(`~/.config/unim/layouts/`) 기반 레지스트리. 초기 스캔 수행.
+    #[must_use]
     pub fn new() -> Self {
         let mut reg = Self {
             user_dir: default_user_dir(),
@@ -63,6 +64,7 @@ impl ProfileRegistry {
     }
 
     /// 사용자 디렉토리 없이 내장만 보는 레지스트리 — inherits·validate 단독 테스트용.
+    #[must_use]
     pub fn builtin_only() -> Self {
         Self {
             user_dir: None,
@@ -73,6 +75,7 @@ impl ProfileRegistry {
     }
 
     /// 지정 경로를 사용자 디렉토리로 사용. 초기 스캔 수행.
+    #[must_use]
     pub fn with_user_dir(dir: PathBuf) -> Self {
         let mut reg = Self {
             user_dir: Some(dir),
@@ -85,6 +88,7 @@ impl ProfileRegistry {
     }
 
     /// 현재 사용 중인 사용자 디렉토리 경로.
+    #[must_use]
     pub fn user_dir(&self) -> Option<&Path> {
         self.user_dir.as_deref()
     }
@@ -104,10 +108,7 @@ impl ProfileRegistry {
         };
         self.dir_mtime = dir_mtime(&dir);
 
-        let entries = match fs::read_dir(&dir) {
-            Ok(e) => e,
-            Err(_) => return report,
-        };
+        let Ok(entries) = fs::read_dir(&dir) else { return report };
 
         for entry in entries.flatten() {
             let path = entry.path();
@@ -178,6 +179,7 @@ impl ProfileRegistry {
     /// 네임스페이스에서 raw 프로필을 찾는다 (사용자 우선, 내장 fallback).
     ///
     /// "raw"는 **inherits 미해석** 상태. 체인 해석은 `inherit::resolve` 몫.
+    #[must_use]
     pub fn find_raw(&self, name: &str) -> Option<LayoutProfile> {
         if let Some(p) = self.user_profiles.get(name) {
             return Some(p.clone());
@@ -187,23 +189,26 @@ impl ProfileRegistry {
     }
 
     /// 네임스페이스 전체 이름 목록 (정렬, 중복 제거 — 사용자 우선).
+    #[must_use]
     pub fn list_names(&self) -> Vec<String> {
-        let mut set: BTreeMap<String, ()> = BTreeMap::new();
+        let mut set: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
         for n in self.user_profiles.keys() {
-            set.insert(n.clone(), ());
+            set.insert(n.clone());
         }
         for n in builtin::BUILTIN_NAMES {
-            set.entry(n.to_string()).or_insert(());
+            set.insert(n.to_string());
         }
-        set.into_keys().collect()
+        set.into_iter().collect()
     }
 
     /// 사용자 디렉토리에만 존재하는 프로필 이름(내장과의 충돌 여부 무관).
+    #[must_use]
     pub fn user_names(&self) -> Vec<String> {
         self.user_profiles.keys().cloned().collect()
     }
 
     /// `name`이 사용자 디렉토리에서 온 프로필인지 — override 여부 확인용.
+    #[must_use]
     pub fn is_user_override(&self, name: &str) -> bool {
         self.user_profiles.contains_key(name)
     }
@@ -231,8 +236,7 @@ fn dir_mtime(dir: &Path) -> Option<SystemTime> {
 /// `SystemTime` → UNIX epoch 기준 나노초. 지문 문자열용(못 읽으면 0).
 fn mtime_nanos(t: Option<SystemTime>) -> u128 {
     t.and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-        .map(|d| d.as_nanos())
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_nanos())
 }
 
 /// 사용자 프로필 디렉토리의 변경 지문 — "프로필을 다시 지어야 하나" 판정용.
@@ -243,6 +247,7 @@ fn mtime_nanos(t: Option<SystemTime>) -> u128 {
 ///
 /// `read_dir` 의 반환 순서는 보장되지 않으므로 항목을 정렬해 결정적인 문자열을
 /// 만든다. 디렉토리가 없으면 `None`(= 사용자 프로필 없음).
+#[must_use]
 pub fn user_dir_fingerprint_in(dir: &Path) -> Option<String> {
     let dm = dir_mtime(dir)?;
     let mut items: Vec<String> = Vec::new();
@@ -268,6 +273,7 @@ pub fn user_dir_fingerprint_in(dir: &Path) -> Option<String> {
 ///
 /// 디렉토리가 없으면 `None`. 호출부는 `None` 도 하나의 상태로 지문에 실어야
 /// 한다(디렉토리가 생기거나 사라지는 것도 변화다).
+#[must_use]
 pub fn user_dir_fingerprint() -> Option<String> {
     user_dir_fingerprint_in(&default_user_dir()?)
 }
@@ -281,8 +287,7 @@ mod tests {
     fn temp_subdir(name: &str) -> PathBuf {
         let nanos = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_nanos());
         let dir = std::env::temp_dir().join(format!(
             "unim-profile-registry-{}-{}-{}",
             std::process::id(),
@@ -357,10 +362,10 @@ mod tests {
         let reg = ProfileRegistry::builtin_only();
         for name in builtin::BUILTIN_NAMES {
             let p = reg.find_raw(name).unwrap_or_else(|| panic!("{name}"));
-            assert!(!p.name.is_empty());
+            assert_ne!(p.name, "");
         }
         assert_eq!(reg.list_names().len(), builtin::BUILTIN_NAMES.len());
-        assert!(reg.user_names().is_empty());
+        assert_eq!(reg.user_names(), [] as [std::string::String; 0]);
     }
 
     #[test]
@@ -433,7 +438,7 @@ mod tests {
         let dir = temp_subdir("missing");
         let nonexistent = dir.join("does-not-exist");
         let reg = ProfileRegistry::with_user_dir(nonexistent);
-        assert!(reg.user_names().is_empty());
+        assert_eq!(reg.user_names(), [] as [std::string::String; 0]);
         // 내장은 여전히 조회 가능
         assert!(reg.find_raw("ko_3bul390").is_some());
         let _ = fs::remove_dir_all(&dir);

@@ -1,16 +1,16 @@
 //! 한/영 전환키(`toggle_keys`) 처리 회귀 테스트.
 //!
-//! 핵심 회귀: RightAlt 처럼 그 자체가 수정자인 토글키는, `press_key` 의
+//! 핵심 회귀: `RightAlt` 처럼 그 자체가 수정자인 토글키는, `press_key` 의
 //! `is_modifier()` 가드와 Ctrl/Alt/Super 단축키 가드가 토글 분기보다 앞에 있던
-//! 종전 코드에서 항상 먼저 걸러져 **토글이 죽어 있었다**(VK_HANGUL 만 동작).
-//! 이 모듈은 RightAlt 토글이 실제로 동작하고, 소비(consumed) 여부가 토글 동작과
+//! 종전 코드에서 항상 먼저 걸러져 **토글이 죽어 있었다**(`VK_HANGUL` 만 동작).
+//! 이 모듈은 `RightAlt` 토글이 실제로 동작하고, 소비(consumed) 여부가 토글 동작과
 //! 일치하며, 단축키 조합(Ctrl+RightAlt)은 토글하지 않음을 고정한다.
 
 use super::InputEngine;
 use crate::config::{Config, ContentPurpose, InputCategory};
 use crate::keycode::{KeyCode, ModifierState};
 
-/// RightAlt 는 실제 입력 시 자기 자신이 Alt 비트를 세운다.
+/// `RightAlt` 는 실제 입력 시 자기 자신이 Alt 비트를 세운다.
 fn alt_down() -> ModifierState {
     ModifierState {
         alt: true,
@@ -183,8 +183,8 @@ fn parse_switch_key_matches_engine_filter() {
     // 어긋나면 GUI/CLI 가 "유효"라고 한 키가 엔진에서 죽거나 그 반대가 된다.
     let specs = ["Korean", "RigthAlt", "F9", "Shift+F9", "Hanja", ""];
     let mut config = Config::default();
-    config.engine.toggle_keys = specs.iter().map(|s| s.to_string()).collect();
-    config.engine.hanja_keys = specs.iter().map(|s| s.to_string()).collect();
+    config.engine.toggle_keys = specs.iter().map(std::string::ToString::to_string).collect();
+    config.engine.hanja_keys = specs.iter().map(std::string::ToString::to_string).collect();
 
     let expected = specs
         .iter()
@@ -206,7 +206,7 @@ fn parse_switch_keys_drops_invalid_preserving_order() {
     // 로그 부수효과가 붙어도 결과 Vec 은 종전 `map + filter` 와 바이트 동일해야 한다.
     let names: Vec<String> = ["Korean", "RigthAlt", "F9", "Shift+F9", "Hanja"]
         .iter()
-        .map(|s| s.to_string())
+        .map(std::string::ToString::to_string)
         .collect();
     let legacy: Vec<KeyCode> = names
         .iter()
@@ -227,7 +227,7 @@ fn parse_switch_keys_result_stable_across_repeat_calls() {
     // 흉내)해도 두 번째 호출의 Vec<KeyCode> 가 첫 번째와 동일해야 한다.
     let names: Vec<String> = ["Korean", "RigthAlt", "F9"]
         .iter()
-        .map(|s| s.to_string())
+        .map(std::string::ToString::to_string)
         .collect();
     let first = InputEngine::parse_switch_keys(&names, "테스트 전용 필드 A");
     let second = InputEngine::parse_switch_keys(&names, "테스트 전용 필드 A");

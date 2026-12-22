@@ -1,7 +1,7 @@
 //! 포커스 이탈 정리 순서 시험 (Wayland 프런트엔드 경로).
 //!
-//! `unim-wayland` 은 입력란을 떠날 때 CancelHanja → CancelSpecialChar → FocusOut 순으로
-//! 부른다. 특수문자 모드가 아닐 때 CancelSpecialChar 가 조합 글자를 지워 FocusOut 이 빈
+//! `unim-wayland` 은 입력란을 떠날 때 `CancelHanja` → `CancelSpecialChar` → `FocusOut` 순으로
+//! 부른다. 특수문자 모드가 아닐 때 `CancelSpecialChar` 가 조합 글자를 지워 `FocusOut` 이 빈
 //! 확정을 돌려주던 결함(KWin·Sway 에서 조합 중 창을 옮기면 글자가 사라짐)을 고정한다.
 //! 하네스는 `external_commit.rs` 와 같다.
 
@@ -81,7 +81,7 @@ impl Harness {
             .await
     }
 
-    /// 컨텍스트를 만들고 포커스를 줘서 last_active 로 만든다. 한글 모드.
+    /// 컨텍스트를 만들고 포커스를 줘서 `last_active` 로 만든다. 한글 모드.
     async fn focused_context(&self) -> String {
         let reply = self.im_call("CreateInputContext", &("test", "w1")).await.unwrap();
         let path: String = reply.body().deserialize().unwrap();

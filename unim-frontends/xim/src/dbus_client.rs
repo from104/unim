@@ -1,6 +1,6 @@
-//! DBus 클라이언트 모듈
+//! `DBus` 클라이언트 모듈
 //!
-//! XIM 프론트엔드에서 unim-daemon과 통신하기 위한 비동기 DBus 클라이언트입니다.
+//! XIM 프론트엔드에서 unim-daemon과 통신하기 위한 비동기 `DBus` 클라이언트입니다.
 
 use std::sync::mpsc as std_mpsc;
 use std::sync::atomic::{AtomicUsize, Ordering as AtomicOrdering};
@@ -11,11 +11,11 @@ pub static AUTOFIX_SIGNALS_QUEUED: AtomicUsize = AtomicUsize::new(0);
 use tokio::sync::mpsc;
 use unim::unim_log;
 
-use unim_dbus::client::{InputContextProxy, InputMethodProxy};
+use unim_dbus::client::{self, InputContextProxy, InputMethodProxy};
 use zbus::zvariant::ObjectPath;
 use zbus::Connection;
 
-/// 팝업 이벤트 (DBus 시그널 기반)
+/// 팝업 이벤트 (`DBus` 시그널 기반)
 #[derive(Debug)]
 #[allow(dead_code)]
 pub enum PopupEvent {
@@ -23,7 +23,7 @@ pub enum PopupEvent {
     ShowHanja {
         target: String,
         candidates: Vec<(String, String)>,
-        /// 활성 영문 키맵 top_row (특수문자와 동일 source).
+        /// 활성 영문 키맵 `top_row` (특수문자와 동일 source).
         top_row: String,
         cursor_x: i32,
         cursor_y: i32,
@@ -36,10 +36,10 @@ pub enum PopupEvent {
         cursor_x: i32,
         cursor_y: i32,
     },
-    /// 이모지 팝업 표시 (PR #5: ShowEmojiPopupV2 시그널).
+    /// 이모지 팝업 표시 (PR #5: `ShowEmojiPopupV2` 시그널).
     ///
     /// 한자/특수문자와 다르게 카테고리 메타·MRU·페이지 데이터를 한꺼번에 받는다.
-    /// XIM 은 Embedded 모드에서만 자체 emoji_window 를 띄우고, Standalone 모드에서는
+    /// XIM 은 Embedded 모드에서만 자체 `emoji_window` 를 띄우고, Standalone 모드에서는
     /// 본 이벤트를 무시한다 (GTK standalone GUI / GNOME extension 이 표시 담당).
     ShowEmoji {
         target_cat_id: String,
@@ -62,7 +62,7 @@ pub enum PopupEvent {
         sel_row: i32,
         sel_col: i32,
     },
-    /// AutoTypeFix 교정 (백스페이스 N회 + 교정 텍스트 커밋)
+    /// `AutoTypeFix` 교정 (백스페이스 N회 + 교정 텍스트 커밋)
     AutoTypeFix {
         delete_chars: u32,
         commit_text: String,
@@ -86,7 +86,7 @@ pub enum PopupEvent {
     },
 }
 
-/// DBus 요청 타입
+/// `DBus` 요청 타입
 #[derive(Debug)]
 pub enum DbusRequest {
     /// 새 입력 컨텍스트 생성
@@ -167,10 +167,10 @@ pub enum DbusRequest {
         context_path: String,
         response: Option<std_mpsc::Sender<DbusResponse>>,
     },
-    /// 한자 즐겨찾기 토글 (엔진이 persist + HanjaBookmarkChanged 시그널 발행)
+    /// 한자 즐겨찾기 토글 (엔진이 persist + `HanjaBookmarkChanged` 시그널 발행)
     ///
     /// XIM은 popup 키를 로컬에서 처리하지 않고 모든 키를 엔진으로 보내므로,
-    /// 엔진이 Space를 직접 ToggleBookmark로 변환한다. 이 variant는 향후 마우스
+    /// 엔진이 Space를 직접 `ToggleBookmark`로 변환한다. 이 variant는 향후 마우스
     /// 기반 토글(우클릭 등) 대비용으로 남겨둔다.
     #[allow(dead_code)]
     ToggleHanjaBookmark { context_path: String, index: u32 },
@@ -180,7 +180,7 @@ pub enum DbusRequest {
     PopupChangePage { context_path: String, direction: i32 },
 }
 
-/// DBus 응답 타입
+/// `DBus` 응답 타입
 #[derive(Debug)]
 pub enum DbusResponse {
     /// 컨텍스트 생성 성공
@@ -193,7 +193,7 @@ pub enum DbusResponse {
         preedit: Option<String>,
         commit: Option<String>,
     },
-    /// 커밋 텍스트 (focus_out 등에서)
+    /// 커밋 텍스트 (`focus_out` 등에서)
     CommitText {
         #[allow(dead_code)]
         text: String,
@@ -227,13 +227,13 @@ pub enum DbusResponse {
     },
 }
 
-/// DBus 클라이언트
+/// `DBus` 클라이언트
 pub struct DbusClient {
     _tx: mpsc::Sender<DbusRequest>,
 }
 
 impl DbusClient {
-    /// 새 DBus 클라이언트 생성 및 백그라운드 태스크 시작
+    /// 새 `DBus` 클라이언트 생성 및 백그라운드 태스크 시작
     pub fn new(popup_tx: std_mpsc::Sender<PopupEvent>) -> (Self, mpsc::Sender<DbusRequest>) {
         let (tx, rx) = mpsc::channel::<DbusRequest>(256);
 
@@ -261,7 +261,7 @@ impl DbusClient {
     }
 }
 
-/// DBus 클라이언트 실행 (비동기)
+/// `DBus` 클라이언트 실행 (비동기)
 async fn run_dbus_client(
     mut rx: mpsc::Receiver<DbusRequest>,
     popup_tx: std_mpsc::Sender<PopupEvent>,
@@ -303,16 +303,12 @@ async fn run_dbus_client(
                         old.abort();
                     }
 
-                    if let Some(tx) = response {
-                        let _ = tx.send(DbusResponse::ContextCreated { path });
-                    }
+                    answer(response, DbusResponse::ContextCreated { path });
                 }
                 Err(e) => {
                     unim_log!("XIM_DBUS", "[XIM-DBus] 컨텍스트 생성 실패: {}", e);
                     // 실패 응답 전송 - 핸들러가 타임아웃까지 대기하지 않도록
-                    if let Some(tx) = response {
-                        let _ = tx.send(DbusResponse::ContextCreationFailed);
-                    }
+                    answer(response, DbusResponse::ContextCreationFailed);
                 }
             },
 
@@ -321,16 +317,9 @@ async fn run_dbus_client(
                 if let Some(task) = popup_tasks.remove(&context_path) {
                     task.abort();
                 }
-                if let Ok(obj_path) = ObjectPath::try_from(context_path.as_str()) {
-                    if let Ok(proxy) = InputContextProxy::builder(&connection)
-                        .path(obj_path)
-                        .expect("path error")
-                        .build()
-                        .await
-                    {
-                        let _ = proxy.destroy().await;
-                        unim_log!("XIM_DBUS", "[XIM-DBus] 컨텍스트 파괴: {}", context_path);
-                    }
+                if let Ok(proxy) = build_ctx_proxy(&connection, &context_path).await {
+                    let _ = proxy.destroy().await;
+                    unim_log!("XIM_DBUS", "[XIM-DBus] 컨텍스트 파괴: {}", context_path);
                 }
             }
 
@@ -344,387 +333,228 @@ async fn run_dbus_client(
                 let result =
                     process_key_event(&connection, &context_path, keyval, keycode, state).await;
 
-                if let Some(tx) = response {
-                    let _ = tx.send(result);
-                }
+                answer(response, result);
             }
 
-            DbusRequest::FocusIn {
-                context_path,
-                window_id,
-            } => {
-                if let Ok(obj_path) = ObjectPath::try_from(context_path.as_str()) {
-                    if let Ok(proxy) = InputContextProxy::builder(&connection)
-                        .path(obj_path)
-                        .expect("path error")
-                        .build()
-                        .await
-                    {
-                        let _ = proxy.focus_in(&window_id).await;
-                        unim_log!("XIM_DBUS", "[XIM-DBus] FocusIn: {}", context_path);
-                    }
-                }
-            }
-
-            DbusRequest::FocusOut {
-                context_path,
-                response,
-            } => {
-                if let Ok(obj_path) = ObjectPath::try_from(context_path.as_str()) {
-                    if let Ok(proxy) = InputContextProxy::builder(&connection)
-                        .path(obj_path)
-                        .expect("path error")
-                        .build()
-                        .await
-                    {
-                        // focus_out()이 커밋 텍스트를 반환
-                        let commit_text = proxy.focus_out().await.unwrap_or_default();
-                        unim_log!(
-                            "XIM_DBUS",
-                            "[XIM-DBus] FocusOut: {} (commit: {}자)",
-                            context_path,
-                            commit_text.chars().count()
-                        );
-
-                        if let Some(tx) = response {
-                            let _ = tx.send(DbusResponse::CommitText { text: commit_text });
-                        }
-                    } else if let Some(tx) = response {
-                        let _ = tx.send(DbusResponse::CommitText {
-                            text: String::new(),
-                        });
-                    }
-                } else if let Some(tx) = response {
-                    let _ = tx.send(DbusResponse::CommitText {
-                        text: String::new(),
-                    });
-                }
-            }
-
-            DbusRequest::Reset { context_path } => {
-                if let Ok(obj_path) = ObjectPath::try_from(context_path.as_str()) {
-                    if let Ok(proxy) = InputContextProxy::builder(&connection)
-                        .path(obj_path)
-                        .expect("path error")
-                        .build()
-                        .await
-                    {
-                        let _ = proxy.reset().await;
-                        unim_log!("XIM_DBUS", "[XIM-DBus] Reset: {}", context_path);
-                    }
-                }
-            }
-
-            DbusRequest::GetHanjaCandidates {
-                context_path,
-                response,
-            } => {
-                if let Ok(obj_path) = ObjectPath::try_from(context_path.as_str()) {
-                    if let Ok(proxy) = InputContextProxy::builder(&connection)
-                        .path(obj_path)
-                        .expect("path error")
-                        .build()
-                        .await
-                    {
-                        match proxy.get_hanja_candidates().await {
-                            Ok((target, candidates)) => {
-                                unim_log!(
-                                    "XIM_DBUS",
-                                    "[XIM-DBus] 한자 후보: target={}자, count={}",
-                                    target.chars().count(),
-                                    candidates.len()
-                                );
-                                if let Some(tx) = response {
-                                    let _ = tx
-                                        .send(DbusResponse::HanjaCandidates { target, candidates });
-                                }
-                            }
-                            Err(e) => {
-                                unim_log!("XIM_DBUS", "[XIM-DBus] 한자 후보 조회 실패: {}", e);
-                                if let Some(tx) = response {
-                                    let _ = tx.send(DbusResponse::HanjaCandidates {
-                                        target: String::new(),
-                                        candidates: Vec::new(),
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            DbusRequest::SelectHanja {
-                context_path,
-                index,
-                response,
-            } => {
-                if let Ok(obj_path) = ObjectPath::try_from(context_path.as_str()) {
-                    if let Ok(proxy) = InputContextProxy::builder(&connection)
-                        .path(obj_path)
-                        .expect("path error")
-                        .build()
-                        .await
-                    {
-                        match proxy.select_hanja(index).await {
-                            Ok(commit) => {
-                                unim_log!(
-                                    "XIM_DBUS",
-                                    "[XIM-DBus] 한자 선택: index={}, commit={}자",
-                                    index,
-                                    commit.chars().count()
-                                );
-                                if let Some(tx) = response {
-                                    let _ = tx.send(DbusResponse::HanjaSelected { commit });
-                                }
-                            }
-                            Err(e) => {
-                                unim_log!("XIM_DBUS", "[XIM-DBus] 한자 선택 실패: {}", e);
-                                if let Some(tx) = response {
-                                    let _ = tx.send(DbusResponse::HanjaSelected {
-                                        commit: String::new(),
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            DbusRequest::CancelHanja {
-                context_path,
-                response,
-            } => {
-                if let Ok(obj_path) = ObjectPath::try_from(context_path.as_str()) {
-                    if let Ok(proxy) = InputContextProxy::builder(&connection)
-                        .path(obj_path)
-                        .expect("path error")
-                        .build()
-                        .await
-                    {
-                        match proxy.cancel_hanja().await {
-                            Ok(text) => {
-                                unim_log!("XIM_DBUS", "[XIM-DBus] 한자 취소: commit={}자", text.chars().count());
-                                if let Some(tx) = response {
-                                    let _ = tx.send(DbusResponse::CommitText { text });
-                                }
-                            }
-                            Err(e) => {
-                                unim_log!("XIM_DBUS", "[XIM-DBus] 한자 취소 실패: {}", e);
-                                if let Some(tx) = response {
-                                    let _ = tx.send(DbusResponse::CommitText {
-                                        text: String::new(),
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            DbusRequest::GetSpecialCharCandidates {
-                context_path,
-                response,
-            } => {
-                if let Ok(obj_path) = ObjectPath::try_from(context_path.as_str()) {
-                    if let Ok(proxy) = InputContextProxy::builder(&connection)
-                        .path(obj_path)
-                        .expect("path error")
-                        .build()
-                        .await
-                    {
-                        match proxy.get_special_char_candidates().await {
-                            Ok((target, characters, top_row)) => {
-                                unim_log!(
-                                    "XIM_DBUS",
-                                    "[XIM-DBus] 특수문자 후보: target={}자, count={}, top_row={}자",
-                                    target.chars().count(),
-                                    characters.len(),
-                                    top_row.chars().count()
-                                );
-                                if let Some(tx) = response {
-                                    let _ = tx.send(DbusResponse::SpecialCharCandidates {
-                                        target,
-                                        characters,
-                                        top_row,
-                                    });
-                                }
-                            }
-                            Err(e) => {
-                                unim_log!("XIM_DBUS", "[XIM-DBus] 특수문자 후보 조회 실패: {}", e);
-                                if let Some(tx) = response {
-                                    let _ = tx.send(DbusResponse::SpecialCharCandidates {
-                                        target: String::new(),
-                                        characters: Vec::new(),
-                                        top_row: String::new(),
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            DbusRequest::SelectSpecialChar {
-                context_path,
-                index,
-                response,
-            } => {
-                if let Ok(obj_path) = ObjectPath::try_from(context_path.as_str()) {
-                    if let Ok(proxy) = InputContextProxy::builder(&connection)
-                        .path(obj_path)
-                        .expect("path error")
-                        .build()
-                        .await
-                    {
-                        match proxy.select_special_char(index).await {
-                            Ok(commit) => {
-                                unim_log!(
-                                    "XIM_DBUS",
-                                    "[XIM-DBus] 특수문자 선택: index={}, commit={}자",
-                                    index,
-                                    commit.chars().count()
-                                );
-                                if let Some(tx) = response {
-                                    let _ = tx.send(DbusResponse::SpecialCharSelected { commit });
-                                }
-                            }
-                            Err(e) => {
-                                unim_log!("XIM_DBUS", "[XIM-DBus] 특수문자 선택 실패: {}", e);
-                                if let Some(tx) = response {
-                                    let _ = tx.send(DbusResponse::SpecialCharSelected {
-                                        commit: String::new(),
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            DbusRequest::CancelSpecialChar {
-                context_path,
-                response,
-            } => {
-                if let Ok(obj_path) = ObjectPath::try_from(context_path.as_str()) {
-                    if let Ok(proxy) = InputContextProxy::builder(&connection)
-                        .path(obj_path)
-                        .expect("path error")
-                        .build()
-                        .await
-                    {
-                        match proxy.cancel_special_char().await {
-                            Ok(text) => {
-                                unim_log!(
-                                    "XIM_DBUS",
-                                    "[XIM-DBus] 특수문자 취소: commit={}자",
-                                    text.chars().count()
-                                );
-                                if let Some(tx) = response {
-                                    let _ = tx.send(DbusResponse::CommitText { text });
-                                }
-                            }
-                            Err(e) => {
-                                unim_log!("XIM_DBUS", "[XIM-DBus] 특수문자 취소 실패: {}", e);
-                                if let Some(tx) = response {
-                                    let _ = tx.send(DbusResponse::CommitText {
-                                        text: String::new(),
-                                    });
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            DbusRequest::ReportCursorRect {
-                context_path,
-                x,
-                y,
-                width,
-                height,
-            } => {
-                if let Ok(obj_path) = ObjectPath::try_from(context_path.as_str()) {
-                    if let Ok(proxy) = InputContextProxy::builder(&connection)
-                        .path(obj_path)
-                        .expect("path error")
-                        .build()
-                        .await
-                    {
-                        let _ = proxy.report_cursor_rect(x, y, width, height).await;
-                    }
-                }
-            }
-
-            DbusRequest::GetHanjaBookmarkStates {
-                context_path,
-                response,
-            } => {
-                let mut states: Vec<bool> = Vec::new();
-                if let Ok(obj_path) = ObjectPath::try_from(context_path.as_str()) {
-                    if let Ok(proxy) = InputContextProxy::builder(&connection)
-                        .path(obj_path)
-                        .expect("path error")
-                        .build()
-                        .await
-                    {
-                        match proxy.get_hanja_bookmark_states().await {
-                            Ok(s) => states = s,
-                            Err(e) => {
-                                unim_log!(
-                                    "XIM_DBUS",
-                                    "[XIM-DBus] GetHanjaBookmarkStates 실패: {}",
-                                    e
-                                );
-                            }
-                        }
-                    }
-                }
-                if let Some(tx) = response {
-                    let _ = tx.send(DbusResponse::HanjaBookmarkStates { states });
-                }
-            }
-
-            DbusRequest::ToggleHanjaBookmark {
-                context_path,
-                index,
-            } => {
-                if let Ok(obj_path) = ObjectPath::try_from(context_path.as_str()) {
-                    if let Ok(proxy) = InputContextProxy::builder(&connection)
-                        .path(obj_path)
-                        .expect("path error")
-                        .build()
-                        .await
-                    {
-                        // 엔진이 persist + HanjaBookmarkChanged 시그널 발행.
-                        // 반환값은 사용하지 않는다 (시그널로 UI 갱신).
-                        let _ = proxy.toggle_hanja_bookmark(index).await;
-                    }
-                }
-            }
-
-            DbusRequest::PopupChangePage {
-                context_path,
-                direction,
-            } => {
-                if let Ok(obj_path) = ObjectPath::try_from(context_path.as_str()) {
-                    if let Ok(proxy) = InputContextProxy::builder(&connection)
-                        .path(obj_path)
-                        .expect("path error")
-                        .build()
-                        .await
-                    {
-                        // 엔진이 PopupNavigate 시그널 발행 → cursor 보존된 페이지 점프.
-                        let _ = proxy.popup_change_page(direction).await;
-                    }
-                }
-            }
+            request => handle_context_request(&connection, request).await,
         }
     }
 
     Ok(())
 }
 
-/// InputContext 팝업 시그널 구독 (ShowHanjaPopup, ShowSpecialPopup, HidePopup, PopupNavigate)
+/// 이미 만든 컨텍스트에 대한 상태 통보(포커스·리셋·커서 위치 등)를 처리한다.
+async fn handle_context_request(connection: &Connection, request: DbusRequest) {
+    match request {
+        DbusRequest::FocusIn {
+            context_path,
+            window_id,
+        } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                let _ = proxy.focus_in(&window_id).await;
+                unim_log!("XIM_DBUS", "[XIM-DBus] FocusIn: {}", context_path);
+            }
+        }
+
+        DbusRequest::FocusOut {
+            context_path,
+            response,
+        } => {
+            let mut text = String::new();
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                // focus_out()이 커밋 텍스트를 반환
+                text = proxy.focus_out().await.unwrap_or_default();
+                unim_log!(
+                    "XIM_DBUS",
+                    "[XIM-DBus] FocusOut: {} (commit: {}자)",
+                    context_path,
+                    text.chars().count()
+                );
+            }
+            answer(response, DbusResponse::CommitText { text });
+        }
+
+        DbusRequest::Reset { context_path } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                let _ = proxy.reset().await;
+                unim_log!("XIM_DBUS", "[XIM-DBus] Reset: {}", context_path);
+            }
+        }
+
+        DbusRequest::ReportCursorRect {
+            context_path,
+            x,
+            y,
+            width,
+            height,
+        } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                let _ = proxy.report_cursor_rect(x, y, width, height).await;
+            }
+        }
+
+        DbusRequest::ToggleHanjaBookmark {
+            context_path,
+            index,
+        } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                // 엔진이 persist + HanjaBookmarkChanged 시그널 발행.
+                // 반환값은 사용하지 않는다 (시그널로 UI 갱신).
+                let _ = proxy.toggle_hanja_bookmark(index).await;
+            }
+        }
+
+        DbusRequest::PopupChangePage {
+            context_path,
+            direction,
+        } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                // 엔진이 PopupNavigate 시그널 발행 → cursor 보존된 페이지 점프.
+                let _ = proxy.popup_change_page(direction).await;
+            }
+        }
+
+        request => handle_candidate_request(connection, request).await,
+    }
+}
+
+/// 요청한 쪽에 답한다(기다리는 쪽이 없으면 버린다).
+fn answer(response: Option<std_mpsc::Sender<DbusResponse>>, value: DbusResponse) {
+    if let Some(tx) = response {
+        let _ = tx.send(value);
+    }
+}
+
+/// 한자·특수문자 후보 요청을 처리한다. 프록시를 못 만들면 답하지 않고 통로를 닫는다.
+async fn handle_candidate_request(connection: &Connection, request: DbusRequest) {
+    match request {
+        DbusRequest::GetHanjaCandidates { context_path, response } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                answer(response, hanja_candidates(&proxy).await);
+            }
+        }
+        DbusRequest::SelectHanja { context_path, index, response } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                let commit = committed(&format!("한자 선택 index={index}"), proxy.select_hanja(index).await);
+                answer(response, DbusResponse::HanjaSelected { commit });
+            }
+        }
+        DbusRequest::CancelHanja { context_path, response } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                let text = committed("한자 취소", proxy.cancel_hanja().await);
+                answer(response, DbusResponse::CommitText { text });
+            }
+        }
+        DbusRequest::GetSpecialCharCandidates { context_path, response } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                answer(response, special_candidates(&proxy).await);
+            }
+        }
+        DbusRequest::SelectSpecialChar { context_path, index, response } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                let commit = committed(&format!("특수문자 선택 index={index}"), proxy.select_special_char(index).await);
+                answer(response, DbusResponse::SpecialCharSelected { commit });
+            }
+        }
+        DbusRequest::CancelSpecialChar { context_path, response } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                let text = committed("특수문자 취소", proxy.cancel_special_char().await);
+                answer(response, DbusResponse::CommitText { text });
+            }
+        }
+        DbusRequest::GetHanjaBookmarkStates { context_path, response } => {
+            let mut states: Vec<bool> = Vec::new();
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                match proxy.get_hanja_bookmark_states().await {
+                    Ok(s) => states = s,
+                    Err(e) => unim_log!("XIM_DBUS", "[XIM-DBus] GetHanjaBookmarkStates 실패: {}", e),
+                }
+            }
+            answer(response, DbusResponse::HanjaBookmarkStates { states });
+        }
+        _ => unreachable!("앞의 두 함수가 먼저 처리하는 요청"),
+    }
+}
+
+/// 선택·취소 호출이 돌려준 확정 글. 실패하면 빈 글이다(로그에는 글자 수만 남긴다).
+fn committed(what: &str, result: zbus::Result<String>) -> String {
+    match result {
+        Ok(text) => {
+            unim_log!("XIM_DBUS", "[XIM-DBus] {}: commit={}자", what, text.chars().count());
+            text
+        }
+        Err(e) => {
+            unim_log!("XIM_DBUS", "[XIM-DBus] {} 실패: {}", what, e);
+            String::new()
+        }
+    }
+}
+
+/// 한자 후보를 물어 답을 만든다. 실패하면 빈 목록이다.
+async fn hanja_candidates(proxy: &InputContextProxy<'_>) -> DbusResponse {
+    let (target, candidates) = match proxy.get_hanja_candidates().await {
+        Ok((target, candidates)) => {
+            unim_log!(
+                "XIM_DBUS",
+                "[XIM-DBus] 한자 후보: target={}자, count={}",
+                target.chars().count(),
+                candidates.len()
+            );
+            (target, candidates)
+        }
+        Err(e) => {
+            unim_log!("XIM_DBUS", "[XIM-DBus] 한자 후보 조회 실패: {}", e);
+            Default::default()
+        }
+    };
+    DbusResponse::HanjaCandidates { target, candidates }
+}
+
+/// 특수문자 후보를 물어 답을 만든다. 실패하면 빈 목록이다.
+async fn special_candidates(proxy: &InputContextProxy<'_>) -> DbusResponse {
+    let (target, characters, top_row) = match proxy.get_special_char_candidates().await {
+        Ok((target, characters, top_row)) => {
+            unim_log!(
+                "XIM_DBUS",
+                "[XIM-DBus] 특수문자 후보: target={}자, count={}, top_row={}자",
+                target.chars().count(),
+                characters.len(),
+                top_row.chars().count()
+            );
+            (target, characters, top_row)
+        }
+        Err(e) => {
+            unim_log!("XIM_DBUS", "[XIM-DBus] 특수문자 후보 조회 실패: {}", e);
+            Default::default()
+        }
+    };
+    DbusResponse::SpecialCharCandidates { target, characters, top_row }
+}
+
+/// 컨텍스트 경로의 프록시를 만든다.
+async fn build_ctx_proxy<'a>(
+    connection: &'a Connection,
+    context_path: &'a str,
+) -> zbus::Result<InputContextProxy<'a>> {
+    let obj_path = ObjectPath::try_from(context_path)?;
+    InputContextProxy::builder(connection)
+        .path(obj_path)?
+        .build()
+        .await
+}
+
+/// 시그널 구독 결과를 푼다. 실패하면 이유를 남기고 `None`.
+fn subscribed<T>(name: &str, result: zbus::Result<T>) -> Option<T> {
+    match result {
+        Ok(stream) => Some(stream),
+        Err(e) => {
+            unim_log!("XIM_DBUS", "[XIM-DBus] {} 구독 실패: {}", name, e);
+            None
+        }
+    }
+}
+
+/// `InputContext` 팝업 시그널 구독 (`ShowHanjaPopup`, `ShowSpecialPopup`, `HidePopup`, `PopupNavigate`)
 async fn subscribe_popup_signals(
     connection: &Connection,
     context_path: &str,
@@ -732,20 +562,7 @@ async fn subscribe_popup_signals(
 ) {
     use zbus::export::futures_util::StreamExt;
 
-    let obj_path = match ObjectPath::try_from(context_path) {
-        Ok(p) => p,
-        Err(e) => {
-            unim_log!("XIM_DBUS", "[XIM-DBus] 팝업 시그널 경로 변환 실패: {}", e);
-            return;
-        }
-    };
-
-    let proxy = match InputContextProxy::builder(connection)
-        .path(obj_path)
-        .expect("path error")
-        .build()
-        .await
-    {
+    let proxy = match build_ctx_proxy(connection, context_path).await {
         Ok(p) => p,
         Err(e) => {
             unim_log!("XIM_DBUS", "[XIM-DBus] 팝업 시그널 구독 실패: {}", e);
@@ -753,77 +570,33 @@ async fn subscribe_popup_signals(
         }
     };
 
-    // 5개 시그널 스트림 동시 구독
-    let mut hanja_stream = match proxy.receive_show_hanja_popup().await {
-        Ok(s) => s,
-        Err(e) => {
-            unim_log!("XIM_DBUS", "[XIM-DBus] ShowHanjaPopup 구독 실패: {}", e);
-            return;
-        }
+    // 9개 시그널 스트림 동시 구독
+    let Some(mut hanja_stream) = subscribed("ShowHanjaPopup", proxy.receive_show_hanja_popup().await) else {
+        return;
     };
-    let mut special_stream = match proxy.receive_show_special_popup().await {
-        Ok(s) => s,
-        Err(e) => {
-            unim_log!("XIM_DBUS", "[XIM-DBus] ShowSpecialPopup 구독 실패: {}", e);
-            return;
-        }
+    let Some(mut special_stream) = subscribed("ShowSpecialPopup", proxy.receive_show_special_popup().await) else {
+        return;
     };
-    let mut emoji_stream = match proxy.receive_show_emoji_popup_v2().await {
-        Ok(s) => s,
-        Err(e) => {
-            unim_log!("XIM_DBUS", "[XIM-DBus] ShowEmojiPopupV2 구독 실패: {}", e);
-            return;
-        }
+    let Some(mut emoji_stream) = subscribed("ShowEmojiPopupV2", proxy.receive_show_emoji_popup_v2().await) else {
+        return;
     };
-    let mut hide_stream = match proxy.receive_hide_popup().await {
-        Ok(s) => s,
-        Err(e) => {
-            unim_log!("XIM_DBUS", "[XIM-DBus] HidePopup 구독 실패: {}", e);
-            return;
-        }
+    let Some(mut hide_stream) = subscribed("HidePopup", proxy.receive_hide_popup().await) else {
+        return;
     };
-    let mut navigate_stream = match proxy.receive_popup_navigate().await {
-        Ok(s) => s,
-        Err(e) => {
-            unim_log!("XIM_DBUS", "[XIM-DBus] PopupNavigate 구독 실패: {}", e);
-            return;
-        }
+    let Some(mut navigate_stream) = subscribed("PopupNavigate", proxy.receive_popup_navigate().await) else {
+        return;
     };
-    let mut autofix_stream = match proxy.receive_auto_typefix_apply().await {
-        Ok(s) => s,
-        Err(e) => {
-            unim_log!("XIM_DBUS", "[XIM-DBus] AutoTypefixApply 구독 실패: {}", e);
-            return;
-        }
+    let Some(mut autofix_stream) = subscribed("AutoTypefixApply", proxy.receive_auto_typefix_apply().await) else {
+        return;
     };
-    let mut commit_stream = match proxy.receive_commit_text().await {
-        Ok(s) => s,
-        Err(e) => {
-            unim_log!("XIM_DBUS", "[XIM-DBus] CommitText 구독 실패: {}", e);
-            return;
-        }
+    let Some(mut commit_stream) = subscribed("CommitText", proxy.receive_commit_text().await) else {
+        return;
     };
-    let mut bookmark_stream = match proxy.receive_hanja_bookmark_changed().await {
-        Ok(s) => s,
-        Err(e) => {
-            unim_log!(
-                "XIM_DBUS",
-                "[XIM-DBus] HanjaBookmarkChanged 구독 실패: {}",
-                e
-            );
-            return;
-        }
+    let Some(mut bookmark_stream) = subscribed("HanjaBookmarkChanged", proxy.receive_hanja_bookmark_changed().await) else {
+        return;
     };
-    let mut reordered_stream = match proxy.receive_hanja_candidates_reordered().await {
-        Ok(s) => s,
-        Err(e) => {
-            unim_log!(
-                "XIM_DBUS",
-                "[XIM-DBus] HanjaCandidatesReordered 구독 실패: {}",
-                e
-            );
-            return;
-        }
+    let Some(mut reordered_stream) = subscribed("HanjaCandidatesReordered", proxy.receive_hanja_candidates_reordered().await) else {
+        return;
     };
 
     unim_log!(
@@ -833,109 +606,21 @@ async fn subscribe_popup_signals(
     );
 
     loop {
-        tokio::select! {
-            Some(signal) = hanja_stream.next() => {
-                if let Ok(args) = signal.args() {
-                    let _ = popup_tx.send(PopupEvent::ShowHanja {
-                        target: args.target,
-                        candidates: args.candidates,
-                        top_row: args.top_row,
-                        cursor_x: args.cursor_x,
-                        cursor_y: args.cursor_y,
-                    });
-                }
-            }
-            Some(signal) = special_stream.next() => {
-                if let Ok(args) = signal.args() {
-                    let _ = popup_tx.send(PopupEvent::ShowSpecial {
-                        target: args.target,
-                        characters: args.characters,
-                        top_row: args.top_row,
-                        cursor_x: args.cursor_x,
-                        cursor_y: args.cursor_y,
-                    });
-                }
-            }
-            Some(signal) = emoji_stream.next() => {
-                if let Ok(args) = signal.args() {
-                    let _ = popup_tx.send(PopupEvent::ShowEmoji {
-                        target_cat_id: args.target_cat_id,
-                        items: args.items,
-                        top_row: args.top_row,
-                        recent: args.recent,
-                        categories: args.categories,
-                        cursor_x: args.cursor_x,
-                        cursor_y: args.cursor_y,
-                    });
-                }
-            }
-            Some(_signal) = hide_stream.next() => {
-                let _ = popup_tx.send(PopupEvent::Hide);
-            }
-            Some(signal) = navigate_stream.next() => {
-                if let Ok(args) = signal.args() {
-                    let _ = popup_tx.send(PopupEvent::Navigate {
-                        page: args.page,
-                        total_pages: args.total_pages,
-                        selected: args.selected,
-                        rows: args.rows,
-                        cols: args.cols,
-                        sel_row: args.sel_row,
-                        sel_col: args.sel_col,
-                    });
-                }
-            }
-            Some(signal) = autofix_stream.next() => {
-                if let Ok(args) = signal.args() {
-                    AUTOFIX_SIGNALS_QUEUED.fetch_add(1, AtomicOrdering::SeqCst);
-                    let _ = popup_tx.send(PopupEvent::AutoTypeFix {
-                        delete_chars: args.delete_chars,
-                        commit_text: args.commit_text.to_string(),
-                        preedit_text: args.preedit_text.to_string(),
-                    });
-                }
-            }
-            Some(signal) = commit_stream.next() => {
-                if let Ok(args) = signal.args() {
-                    let text = args.text.to_string();
-                    if !text.is_empty() {
-                        let _ = popup_tx.send(PopupEvent::CommitText { text });
-                    }
-                }
-            }
-            Some(signal) = bookmark_stream.next() => {
-                if let Ok(args) = signal.args() {
-                    let _ = popup_tx.send(PopupEvent::HanjaBookmarkChanged {
-                        index: args.index,
-                        bookmarked: args.bookmarked,
-                    });
-                }
-            }
-            Some(signal) = reordered_stream.next() => {
-                if let Ok(args) = signal.args() {
-                    let candidates: Vec<(String, String)> = args
-                        .hanjas
-                        .iter()
-                        .enumerate()
-                        .map(|(i, h)| {
-                            let m = args.meanings.get(i).cloned().unwrap_or_default();
-                            (h.clone(), m)
-                        })
-                        .collect();
-                    let _ = popup_tx.send(PopupEvent::HanjaCandidatesReordered {
-                        target: args.target.to_string(),
-                        candidates,
-                        bookmarks: args.bookmarks.clone(),
-                        new_cursor: args.new_cursor,
-                        page: args.page,
-                        sel_row: args.sel_row,
-                        sel_col: args.sel_col,
-                        bookmarked: args.bookmarked,
-                        was_bookmarked: args.was_bookmarked,
-                    });
-                }
-            }
+        // 인자를 못 읽은 시그널은 `None` — 건너뛴다.
+        let event = tokio::select! {
+            Some(signal) = hanja_stream.next() => show_hanja_event(&signal),
+            Some(signal) = special_stream.next() => show_special_event(&signal),
+            Some(signal) = emoji_stream.next() => show_emoji_event(&signal),
+            Some(_signal) = hide_stream.next() => Some(PopupEvent::Hide),
+            Some(signal) = navigate_stream.next() => navigate_event(&signal),
+            Some(signal) = autofix_stream.next() => autofix_event(&signal),
+            Some(signal) = commit_stream.next() => commit_event(&signal),
+            Some(signal) = bookmark_stream.next() => bookmark_event(&signal),
+            Some(signal) = reordered_stream.next() => reordered_event(&signal),
             else => break,
+        };
+        if let Some(event) = event {
+            let _ = popup_tx.send(event);
         }
     }
 
@@ -946,6 +631,110 @@ async fn subscribe_popup_signals(
     );
 }
 
+/// 한자 팝업 표시.
+fn show_hanja_event(signal: &client::ShowHanjaPopup) -> Option<PopupEvent> {
+    let args = signal.args().ok()?;
+    Some(PopupEvent::ShowHanja {
+        target: args.target,
+        candidates: args.candidates,
+        top_row: args.top_row,
+        cursor_x: args.cursor_x,
+        cursor_y: args.cursor_y,
+    })
+}
+
+/// 특수문자 팝업 표시.
+fn show_special_event(signal: &client::ShowSpecialPopup) -> Option<PopupEvent> {
+    let args = signal.args().ok()?;
+    Some(PopupEvent::ShowSpecial {
+        target: args.target,
+        characters: args.characters,
+        top_row: args.top_row,
+        cursor_x: args.cursor_x,
+        cursor_y: args.cursor_y,
+    })
+}
+
+/// 이모지 팝업 표시.
+fn show_emoji_event(signal: &client::ShowEmojiPopupV2) -> Option<PopupEvent> {
+    let args = signal.args().ok()?;
+    Some(PopupEvent::ShowEmoji {
+        target_cat_id: args.target_cat_id,
+        items: args.items,
+        top_row: args.top_row,
+        recent: args.recent,
+        categories: args.categories,
+        cursor_x: args.cursor_x,
+        cursor_y: args.cursor_y,
+    })
+}
+
+/// 팝업 페이지·선택 이동.
+fn navigate_event(signal: &client::PopupNavigate) -> Option<PopupEvent> {
+    let args = signal.args().ok()?;
+    Some(PopupEvent::Navigate {
+        page: args.page,
+        total_pages: args.total_pages,
+        selected: args.selected,
+        rows: args.rows,
+        cols: args.cols,
+        sel_row: args.sel_row,
+        sel_col: args.sel_col,
+    })
+}
+
+/// 자동 교정(글자 수로 지운다).
+fn autofix_event(signal: &client::AutoTypefixApply) -> Option<PopupEvent> {
+    let args = signal.args().ok()?;
+    AUTOFIX_SIGNALS_QUEUED.fetch_add(1, AtomicOrdering::SeqCst);
+    Some(PopupEvent::AutoTypeFix {
+        delete_chars: args.delete_chars,
+        commit_text: args.commit_text.clone(),
+        preedit_text: args.preedit_text.clone(),
+    })
+}
+
+/// 팝업 마우스 확정 글. 빈 글은 버린다.
+fn commit_event(signal: &client::CommitText) -> Option<PopupEvent> {
+    let args = signal.args().ok()?;
+    let text = args.text.clone();
+    (!text.is_empty()).then_some(PopupEvent::CommitText { text })
+}
+
+/// 한자 즐겨찾기 변경.
+fn bookmark_event(signal: &client::HanjaBookmarkChanged) -> Option<PopupEvent> {
+    let args = signal.args().ok()?;
+    Some(PopupEvent::HanjaBookmarkChanged {
+        index: args.index,
+        bookmarked: args.bookmarked,
+    })
+}
+
+/// 즐겨찾기 토글 뒤 한자 후보 재정렬.
+fn reordered_event(signal: &client::HanjaCandidatesReordered) -> Option<PopupEvent> {
+    let args = signal.args().ok()?;
+    let candidates: Vec<(String, String)> = args
+        .hanjas
+        .iter()
+        .enumerate()
+        .map(|(i, h)| {
+            let m = args.meanings.get(i).cloned().unwrap_or_default();
+            (h.clone(), m)
+        })
+        .collect();
+    Some(PopupEvent::HanjaCandidatesReordered {
+        target: args.target.clone(),
+        candidates,
+        bookmarks: args.bookmarks.clone(),
+        new_cursor: args.new_cursor,
+        page: args.page,
+        sel_row: args.sel_row,
+        sel_col: args.sel_col,
+        bookmarked: args.bookmarked,
+        was_bookmarked: args.was_bookmarked,
+    })
+}
+
 /// 키 이벤트 처리 (별도 함수로 분리)
 async fn process_key_event(
     connection: &Connection,
@@ -954,23 +743,7 @@ async fn process_key_event(
     keycode: u32,
     state: u32,
 ) -> DbusResponse {
-    let obj_path = match ObjectPath::try_from(context_path) {
-        Ok(p) => p,
-        Err(_) => {
-            return DbusResponse::KeyProcessed {
-                consumed: false,
-                preedit: None,
-                commit: None,
-            };
-        }
-    };
-
-    let ctx_proxy = match InputContextProxy::builder(connection)
-        .path(obj_path)
-        .expect("path error")
-        .build()
-        .await
-    {
+    let ctx_proxy = match build_ctx_proxy(connection, context_path).await {
         Ok(proxy) => proxy,
         Err(e) => {
             unim_log!("XIM_DBUS", "[XIM-DBus] 프록시 생성 실패: {}", e);

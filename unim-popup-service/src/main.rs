@@ -1,6 +1,6 @@
 //! UNIM popup service — standalone GTK4 popup 전용 프로세스.
 //!
-//! 책임: daemon DBus signal → popup ViewModel → GTK4 popup window.
+//! 책임: daemon `DBus` signal → popup `ViewModel` → GTK4 popup window.
 //! 트레이는 `unim-indicator`, 설정 GUI는 `unim-settings`가 담당. 본 service는 popup만 다룬다.
 //! X11/Wayland 환경 자동 검출 후 적절한 backend 사용.
 
@@ -35,12 +35,9 @@ fn detect_locale() -> &'static str {
 }
 
 fn main() {
-    let _lock = match single_instance::acquire() {
-        Some(f) => f,
-        None => {
-            eprintln!("[unim-popup-service] 이미 다른 인스턴스가 실행 중입니다.");
-            return;
-        }
+    let Some(_lock) = single_instance::acquire() else {
+        eprintln!("[unim-popup-service] 이미 다른 인스턴스가 실행 중입니다.");
+        return;
     };
 
     unim_gui_common::init_locale();
@@ -121,7 +118,7 @@ fn main() {
                     .request_name("org.atit.unim.PopupService")
                     .await
                 {
-                    Ok(_) => unim_log!("INDICATOR", "[Popup] bus name org.atit.unim.PopupService 획득"),
+                    Ok(()) => unim_log!("INDICATOR", "[Popup] bus name org.atit.unim.PopupService 획득"),
                     Err(e) => unim_log!("INDICATOR", "[Popup] bus name 획득 실패: {}", e),
                 }
 
@@ -150,7 +147,7 @@ fn main() {
                 tokio::spawn(async move {
                     match unim_dbus::client::InputMethodProxy::new(&conn_for_reg).await {
                         Ok(proxy) => match proxy.register_frontend("popup-service").await {
-                            Ok(_) => unim_log!("INDICATOR", "[RegisterFrontend] popup-service 등록됨"),
+                            Ok(()) => unim_log!("INDICATOR", "[RegisterFrontend] popup-service 등록됨"),
                             Err(e) => unim_log!("INDICATOR", "[RegisterFrontend] 실패: {}", e),
                         },
                         Err(e) => unim_log!("INDICATOR", "[RegisterFrontend] proxy 실패: {}", e),

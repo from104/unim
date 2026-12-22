@@ -153,11 +153,12 @@ pub struct KeyCapData {
 }
 
 /// 키 칸 목록. `ko` 가 있으면 한글 라벨을, `en` 이 있으면 영문 라벨을 그 자판에서 가져온다.
+#[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
 pub fn key_caps(ko: Option<&LayoutProfile>, en: Option<&LayoutProfile>) -> Vec<KeyCapData> {
     let mut out = Vec::new();
     for (r_idx, row) in layout().iter().enumerate() {
         let mut x = 0.0f32;
-        let y = r_idx as f32 * ROW_HEIGHT;
+        let y = unim_num::usize_to_f32(r_idx) * ROW_HEIGHT;
         for key in row {
             let w = key.width * UNIT - KEY_GAP;
             let h = ROW_HEIGHT - KEY_GAP;
@@ -176,7 +177,7 @@ pub fn key_caps(ko: Option<&LayoutProfile>, en: Option<&LayoutProfile>) -> Vec<K
                 ),
                 _ => (String::new(), String::new()),
             };
-            let (row, col) = pos.map(|(r, c)| (r as i32, c as i32)).unwrap_or((-1, -1));
+            let (row, col) = pos.map_or((-1, -1), |(r, c)| (i32::from(r), i32::from(c)));
             let (han_lower, han_lower_role) = display_label(&han_lower, &eng_lower);
             let (han_upper, han_upper_role) = display_label(&han_upper, &eng_upper);
             let (han_upper, han_upper_role) =
@@ -211,7 +212,7 @@ pub fn physical_label(row: i32, col: i32) -> String {
 pub fn physical_label_in(caps: &[KeyCapData], row: i32, col: i32) -> String {
     caps.iter()
         .find(|c| c.row == row && c.col == col)
-        .map(|c| c.eng_lower.to_string())
+        .map(|c| c.eng_lower.clone())
         .unwrap_or_default()
 }
 
@@ -220,7 +221,7 @@ pub fn physical_label_in(caps: &[KeyCapData], row: i32, col: i32) -> String {
 pub fn key_caps_editing_english(en: &LayoutProfile) -> Vec<KeyCapData> {
     let mut caps = key_caps(None, None);
     for cap in caps.iter_mut().filter(|c| c.row >= 0) {
-        let (r, c) = (cap.row as u8, cap.col as u8);
+        let (r, c) = (u8::try_from(cap.row).unwrap_or(u8::MAX), u8::try_from(cap.col).unwrap_or(u8::MAX));
         let lower = cell_label_at(&en.layout.lower, r, c).to_string();
         let upper = cell_label_at(&en.layout.upper, r, c).to_string();
         (cap.han_lower, cap.han_lower_role) = display_label_editing(&lower, &cap.eng_lower);
@@ -328,24 +329,23 @@ fn jamo_display(label: &str) -> (String, i32) {
 /// `qwerty_position` 은 backslash(`\`)를 논리 (0,13)에 두지만 화면에서는 Tab 행 오른쪽
 /// 끝이다. 아래 예외로 화면상 인접 방향에 맞춘다.
 pub fn move_focus(r: i32, c: i32, dr: i32, dc: i32) -> Option<(i32, i32)> {
+    const ROW_LENS: [i32; 4] = [14, 12, 11, 10];
+
     match (r, c, dr, dc) {
-        // `=` 에서 →: 오른쪽은 Backspace(특수키).
-        (0, 12, 0, 1) => return None,
+        // `=` 에서 →: 오른쪽은 Backspace(특수키). `\` 에서 ↑: 윗줄 없음.
+        (0, 12, 0, 1) | (0, 13, -1, 0) => return None,
         // `\` 에서 ↓: 바로 아래 행의 오른쪽 끝은 `'`.
         (0, 13, 1, 0) => return Some((2, 10)),
         // `\` 에서 ←: 바로 왼쪽은 `]`.
         (0, 13, 0, -1) => return Some((1, 11)),
-        // `\` 에서 ↑: 윗줄 없음.
-        (0, 13, -1, 0) => return None,
         // `]` 에서 ↑: 바로 위는 `=`.
         (1, 11, -1, 0) => return Some((0, 12)),
         // `]` 에서 →: 바로 오른쪽은 `\`.
         (1, 11, 0, 1) => return Some((0, 13)),
         _ => {}
     }
-    const ROW_LENS: [i32; 4] = [14, 12, 11, 10];
-    let new_r = (r + dr).clamp(0, ROW_LENS.len() as i32 - 1);
-    let max_c = ROW_LENS[new_r as usize] - 1;
+    let new_r = (r + dr).clamp(0, i32::try_from(ROW_LENS.len()).unwrap_or(i32::MAX) - 1);
+    let max_c = ROW_LENS[usize::try_from(new_r).unwrap_or(usize::MAX)] - 1;
     let new_c = (c + dc).clamp(0, max_c);
     Some((new_r, new_c))
 }
@@ -364,7 +364,7 @@ mod tests {
         for y in 0..5 {
             let last = caps
                 .iter()
-                .rfind(|c| (c.y - (y as f32 * ROW_HEIGHT + KEY_GAP * 0.5)).abs() < 0.01)
+                .rfind(|c| (c.y - (unim_num::i32_to_f32(y) * ROW_HEIGHT + KEY_GAP * 0.5)).abs() < 0.01)
                 .unwrap();
             assert!((last.x + last.w + KEY_GAP * 0.5 - BOARD_WIDTH).abs() < 0.01);
         }

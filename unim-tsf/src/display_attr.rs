@@ -1,8 +1,9 @@
 //! Display Attributes — preedit 밑줄 스타일링
 
-use windows::core::*;
-use windows::Win32::Foundation::*;
-use windows::Win32::UI::TextServices::*;
+#![allow(clippy::ref_as_ptr, clippy::inline_always, reason = "windows-rs #[implement] 매크로가 만든 코드에서 나는 경고라 항목에 달 수 없다")]
+use windows::core::{implement, Result, GUID, BSTR};
+use windows::Win32::Foundation::{COLORREF, FALSE, S_FALSE};
+use windows::Win32::UI::TextServices::{ITfDisplayAttributeInfo, ITfDisplayAttributeInfo_Impl, TF_DISPLAYATTRIBUTE, TF_DA_COLOR, TF_DA_COLORTYPE, TF_DA_COLOR_0, TF_DA_LINESTYLE, TF_DA_ATTR_INFO, IEnumTfDisplayAttributeInfo, IEnumTfDisplayAttributeInfo_Impl};
 
 use crate::globals;
 
@@ -41,7 +42,7 @@ impl ITfDisplayAttributeInfo_Impl for InputDisplayAttribute_Impl {
                     crLine: TF_DA_COLOR {
                         r#type: TF_DA_COLORTYPE(2),
                         Anonymous: TF_DA_COLOR_0 {
-                            cr: COLORREF(0x00C86400),
+                            cr: COLORREF(0x00C8_6400),
                         },
                     },
                     lsStyle: TF_DA_LINESTYLE(1), // TF_LS_SOLID
@@ -92,7 +93,7 @@ impl ITfDisplayAttributeInfo_Impl for ConvertedDisplayAttribute_Impl {
                     crBk: TF_DA_COLOR {
                         r#type: TF_DA_COLORTYPE(2),
                         Anonymous: TF_DA_COLOR_0 {
-                            cr: COLORREF(0x00FFFF00),
+                            cr: COLORREF(0x00FF_FF00),
                         },
                     },
                     crLine: TF_DA_COLOR {

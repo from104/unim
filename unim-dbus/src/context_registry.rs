@@ -8,9 +8,9 @@
 //!
 //! 회수와 명시적 `Destroy` 는 **같은 함수**([`destroy_context`])를 탄다 — 엔진 통지
 //! (`EngineRequest::DestroyContext`, 알림 게이트의 비밀번호 칸 기록 등 per-context 상태 정리 포함),
-//! `last_active` 캐시 무효화, object_server 에서 핸들러 제거.
+//! `last_active` 캐시 무효화, `object_server` 에서 핸들러 제거.
 //!
-//! 로그는 개수와 컨텍스트 id 만 남긴다(사용자 텍스트·창 제목 평문 금지, HANJA_WORD_SPEC §2.8).
+//! 로그는 개수와 컨텍스트 id 만 남긴다(사용자 텍스트·창 제목 평문 금지, `HANJA_WORD_SPEC` §2.8).
 
 use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
@@ -23,7 +23,7 @@ use zbus::Connection;
 use crate::ibus_compat::ibus_context::IBusInputContextHandler;
 use crate::service::{EngineRequest, InputContextHandler};
 
-/// 컨텍스트 종류 — object_server 에서 핸들러를 제거할 때 타입과 경로 형식을 정한다.
+/// 컨텍스트 종류 — `object_server` 에서 핸들러를 제거할 때 타입과 경로 형식을 정한다.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContextKind {
     /// `org.atit.unim.InputContext` (`/org/atit/unim/InputContext_<id>`)
@@ -35,15 +35,16 @@ pub enum ContextKind {
 
 impl ContextKind {
     /// 이 종류·id 의 object path 문자열.
+    #[must_use]
     pub fn object_path(self, id: u32) -> String {
         match self {
             ContextKind::Unim => format!("{}{}", crate::INPUT_CONTEXT_PATH_PREFIX, id),
-            ContextKind::IBus => format!("{}{}", IBUS_IC_PATH_PREFIX, id),
+            ContextKind::IBus => format!("{IBUS_IC_PATH_PREFIX}{id}"),
         }
     }
 }
 
-/// IBus InputContext 객체 경로 접두사 (메인 서비스·포털 공통).
+/// `IBus` `InputContext` 객체 경로 접두사 (메인 서비스·포털 공통).
 pub(crate) const IBUS_IC_PATH_PREFIX: &str = "/org/freedesktop/IBus/InputContext_";
 
 /// owner → 컨텍스트 매핑의 순수 자료구조 (락·IO 없음 — 단위 시험 대상).
@@ -93,15 +94,18 @@ impl OwnerMap {
     }
 
     /// 추적 중인 컨텍스트 수.
+    #[must_use]
     pub fn len(&self) -> usize {
         self.owner_of.len()
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.owner_of.is_empty()
     }
 
     /// 해당 id 가 추적 중인가.
+    #[must_use]
     pub fn contains(&self, id: u32) -> bool {
         self.owner_of.contains_key(&id)
     }
@@ -121,13 +125,14 @@ pub struct ContextRegistry {
 }
 
 impl ContextRegistry {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
     fn with<R>(&self, f: impl FnOnce(&mut OwnerMap) -> R) -> R {
         // 독 상태(poison)여도 맵 자체는 일관적(단순 삽입·삭제뿐)이므로 그대로 이어서 쓴다.
-        let mut guard = self.inner.lock().unwrap_or_else(|e| e.into_inner());
+        let mut guard = self.inner.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         f(&mut guard)
     }
 
@@ -135,22 +140,27 @@ impl ContextRegistry {
         self.with(|m| m.register(owner, id, kind));
     }
 
+    #[must_use]
     pub fn forget(&self, id: u32) -> bool {
         self.with(|m| m.forget(id))
     }
 
+    #[must_use]
     pub fn take_owner(&self, owner: &str) -> Vec<(u32, ContextKind)> {
         self.with(|m| m.take_owner(owner))
     }
 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.with(|m| m.len())
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
 
+    #[must_use]
     pub fn contains(&self, id: u32) -> bool {
         self.with(|m| m.contains(id))
     }
@@ -164,7 +174,7 @@ impl ContextRegistry {
 ///    CommitEmoji/TriggerAction 시그널이 가는 것을 방지
 /// 3. 엔진에 파괴 통지 — per-context 상태와 알림 게이트의 비밀번호 칸 기록 정리.
 ///    팝업이 열려 있었으면(UNIM 컨텍스트) `HidePopup` 발행
-/// 4. object_server 에서 핸들러 제거 — zbus 내부 라우팅 테이블이 id 마다 누적되는 것 방지
+/// 4. `object_server` 에서 핸들러 제거 — zbus 내부 라우팅 테이블이 id 마다 누적되는 것 방지
 pub async fn destroy_context(
     connection: &Connection,
     engine_tx: &mpsc::Sender<EngineRequest>,
@@ -173,11 +183,11 @@ pub async fn destroy_context(
     kind: ContextKind,
     id: u32,
 ) {
-    registry.forget(id);
+    let _ = registry.forget(id);
 
     let path_str = kind.object_path(id);
     if let Some(last_active) = last_active {
-        let mut last = last_active.lock().unwrap_or_else(|e| e.into_inner());
+        let mut last = last_active.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if last.as_deref() == Some(path_str.as_str()) {
             *last = None;
         }
@@ -310,7 +320,7 @@ mod tests {
         m.register(A, 1, ContextKind::Unim);
         assert_eq!(m.take_owner(A).len(), 1);
         assert!(m.take_owner(A).is_empty(), "두 번째 회수는 빈 결과");
-        assert!(m.take_owner("없는-owner").is_empty());
+        assert_eq!(m.take_owner("없는-owner"), [] as [(u32, crate::context_registry::ContextKind); 0]);
     }
 
     #[test]
@@ -353,7 +363,7 @@ mod tests {
         m.register(A, 1, ContextKind::Unim);
         m.register(B, 1, ContextKind::Unim);
         assert_eq!(m.len(), 1);
-        assert!(m.take_owner(A).is_empty());
+        assert_eq!(m.take_owner(A), [] as [(u32, crate::context_registry::ContextKind); 0]);
         assert_eq!(m.take_owner(B), vec![(1, ContextKind::Unim)]);
     }
 

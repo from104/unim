@@ -48,39 +48,34 @@ use std::collections::HashMap;
 /// let result = keystrokes_to_korean("g", &keyboard_map, &mut composer);
 /// assert_eq!(result, "ㅎ");
 /// ```
-pub fn keystrokes_to_korean<T: HangulComposer>(
+pub fn keystrokes_to_korean<T: HangulComposer, S: ::std::hash::BuildHasher>(
     input: &str,
-    keyboard_map: &HashMap<char, JamoEnum>,
+    keyboard_map: &HashMap<char, JamoEnum, S>,
     composer: &mut T,
 ) -> String {
     let mut result = String::new();
 
     for c in input.chars() {
-        match keyboard_map.get(&c) {
-            // 1. 키보드 맵에서 자모를 찾은 경우
-            Some(jamo) => match jamo {
-                // 1.1. 특수 문자 자모인 경우 (예: 한자, 특수 기호 등)
-                JamoEnum::Special(special_char) => {
-                    // 현재 조합 중인 글자가 있으면 먼저 완성
-                    flush_composer_to_result(composer, &mut result);
-                    // 특수 문자를 결과에 추가
-                    result.push(*special_char);
-                }
-                // 1.2. 일반 자모(초성, 중성, 종성)인 경우
-                _ => {
-                    // 자모를 조합기에 추가하고, 완성된 글자가 있으면 결과에 추가
-                    if let Some(completed_char) = composer.add_jamo(*jamo) {
-                        result.push(completed_char);
-                    }
-                }
-            },
-            // 2. 키보드 맵에서 자모를 찾지 못한 경우 (영어, 숫자, 기타 문자)
-            None => {
+        if let Some(jamo) = keyboard_map.get(&c) { match jamo {
+            // 1.1. 특수 문자 자모인 경우 (예: 한자, 특수 기호 등)
+            JamoEnum::Special(special_char) => {
                 // 현재 조합 중인 글자가 있으면 먼저 완성
                 flush_composer_to_result(composer, &mut result);
-                // 원본 문자를 그대로 결과에 추가
-                result.push(c);
+                // 특수 문자를 결과에 추가
+                result.push(*special_char);
             }
+            // 1.2. 일반 자모(초성, 중성, 종성)인 경우
+            _ => {
+                // 자모를 조합기에 추가하고, 완성된 글자가 있으면 결과에 추가
+                if let Some(completed_char) = composer.add_jamo(*jamo) {
+                    result.push(completed_char);
+                }
+            }
+        } } else {
+            // 현재 조합 중인 글자가 있으면 먼저 완성
+            flush_composer_to_result(composer, &mut result);
+            // 원본 문자를 그대로 결과에 추가
+            result.push(c);
         }
     }
 

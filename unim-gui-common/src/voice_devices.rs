@@ -34,10 +34,12 @@ pub enum GpuProbe {
 
 impl GpuProbe {
     /// 설정 행을 막아야 하는가 (GPU 없음이 **확인**된 경우만).
+    #[must_use]
     pub fn blocks_setting(&self) -> bool {
         matches!(self, Self::None)
     }
     /// 대표(첫 번째) GPU 이름.
+    #[must_use]
     pub fn first_name(&self) -> Option<&str> {
         match self {
             Self::Found(v) => v.first().map(|g| g.name.as_str()),
@@ -47,6 +49,7 @@ impl GpuProbe {
 }
 
 /// `--list-devices` 출력을 해석한다. `gpu\t종류\t이름` 이 아닌 줄은 무시한다.
+#[must_use]
 pub fn parse_gpu_lines(out: &str) -> Vec<GpuInfo> {
     out.lines()
         .filter_map(|line| {
@@ -62,6 +65,7 @@ pub fn parse_gpu_lines(out: &str) -> Vec<GpuInfo> {
 }
 
 /// `auto\tgpu|cpu` 줄 — 연산 장치가 "자동"일 때 실제로 쓸 장치. 줄이 없거나(옛 unim-voice) 값이 이상하면 `None`.
+#[must_use]
 pub fn parse_auto_line(out: &str) -> Option<bool> {
     out.lines().find_map(|line| {
         let mut it = line.split('\t');
@@ -103,10 +107,12 @@ pub struct DeviceProbe {
 
 impl DeviceProbe {
     /// 자동일 때 GPU 를 쓰는가 — `auto` 줄이 없으면 GPU 가 있는지로 대신한다.
+    #[must_use]
     pub fn auto_uses_gpu(&self) -> bool {
         self.auto_gpu.unwrap_or(matches!(self.gpu, GpuProbe::Found(_)))
     }
     /// 이 엔진을 쓸 수 있는가 — 조사 실패면 참(막지 않는다).
+    #[must_use]
     pub fn has_engine(&self, e: unim::config::VoiceEngine) -> bool {
         match &self.engines {
             Some(v) => v.contains(&e),
@@ -116,11 +122,13 @@ impl DeviceProbe {
 }
 
 /// 막는 조사(최대 약 3초). UI 스레드에서 부르지 말 것.
+#[must_use]
 pub fn probe() -> GpuProbe {
     probe_full().gpu
 }
 
 /// [`probe`] 와 같되 `auto` 줄도 돌려준다. 막는 조사 — UI 스레드에서 부르지 말 것.
+#[must_use]
 pub fn probe_full() -> DeviceProbe {
     let unknown = DeviceProbe { gpu: GpuProbe::Unknown, auto_gpu: None, engines: None };
     let Ok(mut child) = voice_command()
@@ -180,6 +188,7 @@ pub fn probe_async(done: impl FnOnce(GpuProbe) + Send + 'static) {
 /// - Unix: `PATH` 의 실행 권한이 있는 `unim-voice`.
 /// - Windows: ① HKLM `SOFTWARE\atit.org\UNIM\Voice\InstallDir`(음성 MSI 가 기록; 64·32비트 보기 둘 다)
 ///   ② 이 실행 파일 옆 `voice\` ③ `PATH`.
+#[must_use]
 pub fn voice_exe_path() -> Option<std::path::PathBuf> {
     #[cfg(unix)]
     {
@@ -219,6 +228,7 @@ pub fn voice_exe_path() -> Option<std::path::PathBuf> {
 
 /// `unim-voice` 를 띄울 [`Command`]. 못 찾아도 PATH 이름으로 만든다(띄우면 `NotFound` 로 실패 — 기존 동작).
 /// Windows 에서는 콘솔 창이 깜빡이지 않게 `CREATE_NO_WINDOW` 를 건다.
+#[must_use]
 pub fn voice_command() -> Command {
     let cmd = match voice_exe_path() {
         Some(p) => Command::new(p),
@@ -289,6 +299,7 @@ pub struct MicDevice {
 }
 
 /// `id<TAB>name<TAB>default(0|1)` 줄들을 읽는다. 열이 모자란 줄·빈 id 는 건너뛴다.
+#[must_use]
 pub fn parse_mic_lines(out: &str) -> Vec<MicDevice> {
     out.lines()
         .filter_map(|l| {
@@ -313,6 +324,7 @@ pub fn parse_mic_lines(out: &str) -> Vec<MicDevice> {
 }
 
 /// `unim-voice --list-mics` 를 돌려 마이크 목록을 얻는다(최대 약 3초). 못 얻으면 빈 목록. UI 스레드에서 부르지 말 것.
+#[must_use]
 pub fn list_mics() -> Vec<MicDevice> {
     let Ok(mut child) = voice_command()
         .arg("--list-mics")
@@ -363,7 +375,7 @@ mod tests {
         assert_eq!(v.len(), 2);
         assert_eq!(v[0], GpuInfo { kind: "vulkan".into(), name: "NVIDIA GeForce RTX 5060 Ti".into() });
         assert_eq!(v[1].name, "AMD Radeon Graphics");
-        assert!(parse_gpu_lines("").is_empty());
+        assert_eq!(parse_gpu_lines(""), [] as [crate::voice_devices::GpuInfo; 0]);
     }
 
     #[test]

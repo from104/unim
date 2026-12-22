@@ -1,4 +1,4 @@
-//! 연습 화면의 순수 판단 함수 — UI 툴킷과 무관하다(GTK 판 practice_page.rs 에서 옮김).
+//! 연습 화면의 순수 판단 함수 — UI 툴킷과 무관하다(GTK 판 `practice_page.rs` 에서 옮김).
 
 use crate::active_layout;
 use crate::practice_engine::PracticeSession;
@@ -9,7 +9,7 @@ pub const TICK_INTERVAL_MS: u64 = 100;
 pub const TAB_COMMIT_WAIT_MS: u64 = 40;
 /// Tab 대체 경로가 조합 중 글자를 직접 덧붙인 뒤, 늦게 도착하는 같은 확정을 삼키는 최대 시간.
 pub const LATE_COMMIT_SWALLOW_MS: u64 = 500;
-/// 한 TargetLine 의 최대 글자 수 — 이보다 길면 띄어쓰기 단위로 잘라 별도 줄로.
+/// 한 `TargetLine` 의 최대 글자 수 — 이보다 길면 띄어쓰기 단위로 잘라 별도 줄로.
 pub const MAX_CHARS_PER_LINE: usize = 30;
 
 // =====================================================================
@@ -28,7 +28,7 @@ pub fn format_stats(s: &PracticeSession) -> (String, String, String, String) {
 }
 
 pub fn format_duration(secs: f64) -> String {
-    let s = secs.round() as u64;
+    let s = unim_num::f64_to_u64(secs.round());
     format!("{:02}:{:02}", s / 60, s % 60)
 }
 
@@ -79,7 +79,7 @@ pub fn check_line_done(target: &str, input: &str, force: bool) -> bool {
 }
 
 /// 한 줄이 `max_chars` 보다 길면 띄어쓰기 단위로 잘라 여러 줄로 분할.
-/// 띄어쓰기가 없는 long word 도 max_chars 단위로 강제 분할.
+/// 띄어쓰기가 없는 long word 도 `max_chars` 단위로 강제 분할.
 pub fn split_long_line(line: &str, max_chars: usize) -> Vec<String> {
     if line.chars().count() <= max_chars {
         return vec![line.to_string()];
@@ -89,7 +89,7 @@ pub fn split_long_line(line: &str, max_chars: usize) -> Vec<String> {
     for word in line.split_whitespace() {
         let word_chars = word.chars().count();
         let cur_chars = current.chars().count();
-        let separator = if current.is_empty() { 0 } else { 1 };
+        let separator = usize::from(!current.is_empty());
         if !current.is_empty() && cur_chars + separator + word_chars > max_chars {
             out.push(std::mem::take(&mut current));
         }
@@ -132,7 +132,7 @@ pub fn profile_display_name(
     fallback.to_string()
 }
 
-/// 헤더 부제 — 예: "두벌식 표준 · ko_2bulstd / QWERTY · en_qwerty".
+/// 헤더 부제 — 예: "두벌식 표준 · `ko_2bulstd` / QWERTY · `en_qwerty`".
 /// 영문 자판 이름도 프로필 메타데이터(현지화)가 우선이고, 없으면 내장 짧은 라벨.
 pub fn layout_subtitle(
     ko_code: &str,

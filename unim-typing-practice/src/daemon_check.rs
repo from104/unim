@@ -18,17 +18,8 @@ pub fn is_daemon_running() -> bool {
 #[cfg(target_os = "linux")]
 pub fn is_daemon_running() -> bool {
     use unim_dbus::BUS_NAME;
-    let conn = match zbus::blocking::Connection::session() {
-        Ok(c) => c,
-        Err(_) => return false,
-    };
-    let proxy = match zbus::blocking::fdo::DBusProxy::new(&conn) {
-        Ok(p) => p,
-        Err(_) => return false,
-    };
-    let name = match BUS_NAME.try_into() {
-        Ok(n) => n,
-        Err(_) => return false,
-    };
+    let Ok(conn) = zbus::blocking::Connection::session() else { return false };
+    let Ok(proxy) = zbus::blocking::fdo::DBusProxy::new(&conn) else { return false };
+    let Ok(name) = BUS_NAME.try_into() else { return false };
     proxy.name_has_owner(name).unwrap_or(false)
 }

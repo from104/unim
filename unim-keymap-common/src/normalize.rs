@@ -47,6 +47,7 @@ fn table(scope: JamoScope) -> &'static Table {
 }
 
 /// 한 글자를 범주 규약으로 바꾼다. 표에 없으면 `None`.
+#[must_use]
 pub fn canonical_char(scope: JamoScope, ch: char) -> Option<char> {
     table(scope).get(&ch).copied()
 }
@@ -64,6 +65,7 @@ fn canonical_str(scope: JamoScope, s: &str) -> String {
 }
 
 /// 첫 글자의 코드포인트로 범주를 추정(엔진 빌더 `infer_scope` 와 같은 규칙). 모호하면 `None`.
+#[must_use]
 pub fn infer_scope(ch: char) -> Option<JamoScope> {
     match ch as u32 {
         0x1100..=0x1112 | 0x3131..=0x314E => Some(JamoScope::Cho),
@@ -128,7 +130,7 @@ mod tests {
     #[test]
     fn unknown_chars_are_kept() {
         // 옛한글 초성(U+1113)은 표에 없으면 그대로 둔다.
-        let mut t = RawTriple { first: "\u{1113}".into(), second: "x".into(), result: "".into() };
+        let mut t = RawTriple { first: "\u{1113}".into(), second: "x".into(), result: String::new() };
         normalize_triple(JamoScope::Cho, &mut t);
         assert_eq!(t.first, "\u{1113}");
         assert_eq!(t.second, "x");

@@ -45,6 +45,7 @@ authors = ["from104 <from104@github.com>"]
 
 [workspace]
 members = [
+    "unim-num",
     "unim-cli",
     "unim-capi",
     "unim-frontends/xim",
@@ -87,7 +88,15 @@ exclude = ["unim-voice-engines/sherpa-onnx"]
 # 기본 기능을 다시 켤 수 없으므로, 기본 기능이 필요하면 features 에 이름을 적는다.
 # 메이저가 다른 xkbcommon(0.7/0.8)·wayland-protocols(0.31/0.32)와 멤버마다
 # default-features 가 다른 rustix 는 멤버 쪽에 둔다.
+[workspace.lints.clippy]
+# 깐깐한 묶음(pedantic)을 통째로 켠다. 예외는 이유를 적고 하나씩만 둔다.
+pedantic = { level = "warn", priority = -1 }
+# clippy 0.1.100 은 한글(다바이트) 문서 주석에서 이 규칙을 돌리다 컴파일러가 죽는다
+# (rustc_span 단언 실패, unim-asr 에서 재현). clippy 가 고쳐지면 다시 켠다.
+doc_broken_link = "allow"
+
 [workspace.dependencies]
+unim-num = { path = "unim-num" }
 chrono = "0.4"
 clap = "4.5.1"
 dirs = "5.0"
@@ -136,3 +145,6 @@ panic = "abort"
 
 [profile.dev]
 panic = "abort"
+
+[lints]
+workspace = true

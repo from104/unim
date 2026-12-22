@@ -5,7 +5,7 @@
 //! Rust 로 옮겨 적은 곳이 없다 — 미러가 없으니 어긋날 수가 없다.
 //!
 //! 코어 필드는 툴킷 위젯이 아니라 **캔버스에 직접 그린다**. 위젯을 쓰면
-//! preedit 이 위젯 내부에 숨어 관측되지 않기 때문이다(TEST_APPS.md §2).
+//! preedit 이 위젯 내부에 숨어 관측되지 않기 때문이다(`TEST_APPS.md` §2).
 //!
 //! ## 2026-08-09 재작성 — 이전 판이 먹통이던 이유
 //!
@@ -60,7 +60,7 @@ use unim_test_common as tc;
 use unim_test_common::daemon::Daemon;
 use wayland_client::{
     event_created_child,
-    globals::registry_queue_init,
+    globals::{registry_queue_init, GlobalList},
     protocol::{wl_keyboard, wl_output, wl_pointer, wl_seat, wl_shm, wl_surface},
     Connection, Dispatch, Proxy, QueueHandle,
 };
@@ -86,7 +86,7 @@ const LOG_VIEW_LINES: usize = 14;
 /// 스펙의 크기는 **포인트**다(Xft·Pango 가 그렇게 받는다). cosmic-text 는
 /// 픽셀을 받으므로 96 dpi 기준으로 환산한다.
 fn pt_to_px(pt: i32) -> f32 {
-    pt as f32 * 96.0 / 72.0
+    unim_num::i32_to_f32(pt) * 96.0 / 72.0
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -122,7 +122,7 @@ impl Fnt {
 /// 쉬워서(이전 판이 정확히 그랬다) 여기서 바이트를 명시적으로 쓴다.
 ///
 /// 좌표는 **논리 픽셀**로 받고 안에서 `scale` 을 곱한다. 스펙 수치가 전부
-/// 96dpi 기준 논리 픽셀이라(TEST_APPS.md §3) 앱 코드에 배율이 흩어지지
+/// 96dpi 기준 논리 픽셀이라(`TEST_APPS.md` §3) 앱 코드에 배율이 흩어지지
 /// 않는다. `w`·`h` 만 실제 버퍼 크기(장치 픽셀)다.
 struct Canvas<'a> {
     buf: &'a mut [u8],
@@ -133,7 +133,7 @@ struct Canvas<'a> {
 
 impl Canvas<'_> {
     fn fill_all(&mut self, rgb: u32) {
-        let (r, g, b) = ((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8);
+        let [_, r, g, b] = rgb.to_be_bytes();
         for px in self.buf.as_chunks_mut::<4>().0 {
             px[0] = b;
             px[1] = g;
@@ -143,12 +143,14 @@ impl Canvas<'_> {
     }
 
     /// 불투명 사각형 (논리 좌표).
+    #[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
     fn rect(&mut self, rgb: u32, x: i32, y: i32, w: i32, h: i32) {
         let s = self.scale;
         self.blend_dev(rgb, 0xff, x * s, y * s, w * s, h * s);
     }
 
     /// 반투명 사각형 (논리 좌표) — 선택 하이라이트용.
+    #[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
     fn rect_alpha(&mut self, rgb: u32, alpha: u8, x: i32, y: i32, w: i32, h: i32) {
         let s = self.scale;
         self.blend_dev(rgb, alpha, x * s, y * s, w * s, h * s);
@@ -166,26 +168,27 @@ impl Canvas<'_> {
     }
 
     /// 알파 합성(src-over), **장치 좌표**. 글자 안티에일리어싱이 이 길로 온다.
+    #[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
     fn blend_dev(&mut self, rgb: u32, alpha: u8, x: i32, y: i32, w: i32, h: i32) {
         if alpha == 0 || w <= 0 || h <= 0 {
             return;
         }
         let (sr, sg, sb) = ((rgb >> 16) & 0xff, (rgb >> 8) & 0xff, rgb & 0xff);
-        let a = alpha as u32;
+        let a = u32::from(alpha);
         let inv = 255 - a;
         let x1 = (x + w).min(self.w);
         let y1 = (y + h).min(self.h);
         for yy in y.max(0)..y1 {
             for xx in x.max(0)..x1 {
-                let i = ((yy * self.w + xx) * 4) as usize;
+                let i = usize::try_from((yy * self.w + xx) * 4).unwrap_or(usize::MAX);
                 if alpha == 0xff {
-                    self.buf[i] = sb as u8;
-                    self.buf[i + 1] = sg as u8;
-                    self.buf[i + 2] = sr as u8;
+                    self.buf[i] = u8::try_from(sb).unwrap_or(u8::MAX);
+                    self.buf[i + 1] = u8::try_from(sg).unwrap_or(u8::MAX);
+                    self.buf[i + 2] = u8::try_from(sr).unwrap_or(u8::MAX);
                 } else {
-                    self.buf[i] = ((sb * a + self.buf[i] as u32 * inv) / 255) as u8;
-                    self.buf[i + 1] = ((sg * a + self.buf[i + 1] as u32 * inv) / 255) as u8;
-                    self.buf[i + 2] = ((sr * a + self.buf[i + 2] as u32 * inv) / 255) as u8;
+                    self.buf[i] = u8::try_from((sb * a + u32::from(self.buf[i]) * inv) / 255).unwrap_or(u8::MAX);
+                    self.buf[i + 1] = u8::try_from((sg * a + u32::from(self.buf[i + 1]) * inv) / 255).unwrap_or(u8::MAX);
+                    self.buf[i + 2] = u8::try_from((sr * a + u32::from(self.buf[i + 2]) * inv) / 255).unwrap_or(u8::MAX);
                 }
                 self.buf[i + 3] = 0xff;
             }
@@ -213,7 +216,7 @@ impl Text {
     }
 
     fn shape(&mut self, f: Fnt, s: &str) -> TextBuffer {
-        let px = f.px() * self.scale as f32;
+        let px = f.px() * unim_num::i32_to_f32(self.scale);
         let mut b = TextBuffer::new(&mut self.fs, Metrics::new(px, (px * 1.35).round()));
         // 폭 제한을 두지 않는다 — 필드 안에서 줄바꿈이 일어나면 캐럿 계산과
         // 화면이 어긋난다. 넘치는 글자는 필드 밖으로 나가 잘린다.
@@ -226,11 +229,11 @@ impl Text {
     /// (ascent, line height) — 논리 픽셀. 다른 앱이 Xft/Pango 에서 얻는 값과
     /// 같은 쓰임이다.
     fn vmetrics(&mut self, f: Fnt) -> (i32, i32) {
-        let s = self.scale as f32;
+        let s = unim_num::i32_to_f32(self.scale);
         let b = self.shape(f, "한Ag");
         match b.layout_runs().next() {
-            Some(r) => ((r.line_y / s).round() as i32, (r.line_height / s).round() as i32),
-            None => (f.px() as i32, (f.px() * 1.35) as i32),
+            Some(r) => (unim_num::f32_to_i32((r.line_y / s).round()), unim_num::f32_to_i32((r.line_height / s).round())),
+            None => (unim_num::f32_to_i32(f.px()), unim_num::f32_to_i32(f.px() * 1.35)),
         }
     }
 
@@ -239,9 +242,9 @@ impl Text {
         if s.is_empty() {
             return 0;
         }
-        let sc = self.scale as f32;
+        let sc = unim_num::i32_to_f32(self.scale);
         let b = self.shape(f, s);
-        (b.layout_runs().map(|r| r.line_w).fold(0.0f32, f32::max) / sc).ceil() as i32
+        unim_num::f32_to_i32((b.layout_runs().map(|r| r.line_w).fold(0.0f32, f32::max) / sc).ceil())
     }
 
     /// `x`·`baseline` 은 **논리 픽셀**, `baseline` 은 첫 줄의 베이스라인 —
@@ -252,12 +255,12 @@ impl Text {
         }
         let sc = self.scale;
         let buf = self.shape(f, s);
-        let ly = buf.layout_runs().next().map(|r| r.line_y).unwrap_or(0.0);
+        let ly = buf.layout_runs().next().map_or(0.0, |r| r.line_y);
         let ox = x * sc;
-        let oy = (baseline as f32 * sc as f32 - ly).round() as i32;
+        let oy = unim_num::f32_to_i32((unim_num::i32_to_f32(baseline) * unim_num::i32_to_f32(sc) - ly).round());
         let Text { fs, cache, .. } = self;
         buf.draw(fs, cache, TextColor::rgb(0xff, 0xff, 0xff), |gx, gy, gw, gh, col| {
-            c.blend_dev(rgb, col.a(), ox + gx, oy + gy, gw as i32, gh as i32);
+            c.blend_dev(rgb, col.a(), ox + gx, oy + gy, i32::try_from(gw).unwrap_or(i32::MAX), i32::try_from(gh).unwrap_or(i32::MAX));
         });
     }
 }
@@ -293,9 +296,9 @@ extern "C" fn measure_cb(utf8: *const c_char, nbytes: usize, user: *mut c_void) 
     if utf8.is_null() || nbytes == 0 || user.is_null() {
         return 0;
     }
-    let bytes = unsafe { std::slice::from_raw_parts(utf8 as *const u8, nbytes) };
+    let bytes = unsafe { std::slice::from_raw_parts(utf8.cast::<u8>(), nbytes) };
     let s = String::from_utf8_lossy(bytes);
-    let t = unsafe { &mut *(user as *mut Text) };
+    let t = unsafe { &mut *user.cast::<Text>() };
     t.width(Fnt::Field, &s)
 }
 
@@ -310,6 +313,26 @@ struct Pending {
     delete: Option<(u32, u32)>,
 }
 
+/// 창 수명 상태.
+#[derive(Default)]
+struct WindowLife {
+    /// 첫 configure 를 받았다.
+    configured: bool,
+    /// 처음 그린 뒤 준비 신호를 냈다.
+    ready: bool,
+    /// 닫기를 받아 루프를 끝낸다.
+    quit: bool,
+}
+
+/// 키보드·text-input 포커스.
+#[derive(Default)]
+struct FocusState {
+    /// 키보드 포커스가 있다.
+    kb_focus: bool,
+    /// text-input 을 켰다(enable 보냄).
+    ti_enabled: bool,
+}
+
 struct App {
     registry_state: RegistryState,
     seat_state: SeatState,
@@ -321,10 +344,9 @@ struct App {
     ti_manager: Option<ZwpTextInputManagerV3>,
     text_input: Option<ZwpTextInputV3>,
     ti_serial: u32,
-    ti_enabled: bool,
     pending: Pending,
 
-    /// PRIMARY 선택(zwp_primary_selection_v1). 컴포지터에 없으면 None — 그땐 내보내지 않는다.
+    /// PRIMARY 선택(`zwp_primary_selection_v1`). 컴포지터에 없으면 None — 그땐 내보내지 않는다.
     ps_manager: Option<ZwpPrimarySelectionDeviceManagerV1>,
     ps_device: Option<ZwpPrimarySelectionDeviceV1>,
     ps_source: Option<ZwpPrimarySelectionSourceV1>,
@@ -351,11 +373,11 @@ struct App {
     height: u32,
     /// 정수 배율(HiDPI). 논리 좌표는 그대로 두고 버퍼만 키운다.
     scale: i32,
-    configured: bool,
     dirty: bool,
-    quit: bool,
-    ready: bool,
-    kb_focus: bool,
+    /// 창 수명 상태.
+    life: WindowLife,
+    /// 키보드·text-input 포커스.
+    focus: FocusState,
 
     text: Text,
     ui_ascent: i32,
@@ -398,7 +420,7 @@ impl App {
         self.log_h = self.text.vmetrics(Fnt::Log).1;
         self.field_ascent = self.text.vmetrics(Fnt::Field).0;
 
-        let n_status = tc::status_labels().len() as i32;
+        let n_status = i32::try_from(tc::status_labels().len()).unwrap_or(i32::MAX);
         self.fields_top = m.margin + n_status * (self.ui_h + 4) + m.section_gap + 12;
         let bottom = tc::layout(&mut self.fields, self.fields_top, m.win_width, 1.0);
         self.log_top = bottom + m.section_gap;
@@ -433,8 +455,9 @@ impl App {
         )
     }
 
+    #[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
     fn draw(&mut self, qh: &QueueHandle<Self>) {
-        if !self.configured {
+        if !self.life.configured {
             return;
         }
         let m = tc::metrics();
@@ -442,7 +465,7 @@ impl App {
         // 버퍼는 장치 픽셀이다. `set_buffer_scale` 로 컴포지터에 배율을 알려
         // 주므로 HiDPI 에서도 확대 흐림 없이 또렷하다.
         let scale = self.scale;
-        let (dw, dh) = (w as i32 * scale, h as i32 * scale);
+        let (dw, dh) = (i32::try_from(w).unwrap_or(i32::MAX) * scale, i32::try_from(h).unwrap_or(i32::MAX) * scale);
         let stride = dw * 4;
 
         let status = self.status_values();
@@ -470,7 +493,7 @@ impl App {
             let text = &mut self.text;
             let fields = &self.fields;
             let active = self.active;
-            let kb_focus = self.kb_focus;
+            let kb_focus = self.focus.kb_focus;
 
             c.fill_all(m.col_bg);
 
@@ -479,7 +502,7 @@ impl App {
             let mut y = m.margin + self.ui_ascent;
             for (i, label) in labels.iter().enumerate() {
                 text.draw(&mut c, Fnt::Ui, m.col_label, m.margin, y, label);
-                let v = status.get(i).map(String::as_str).unwrap_or("");
+                let v = status.get(i).map_or("", String::as_str);
                 text.draw(&mut c, Fnt::Ui, m.col_text, m.margin + m.status_label_w, y, v);
                 y += self.ui_h + 4;
             }
@@ -509,7 +532,7 @@ impl App {
                 m.margin,
                 ly,
                 m.win_width - 2 * m.margin,
-                LOG_VIEW_LINES as i32 * (self.log_h + 2) + 8,
+                i32::try_from(LOG_VIEW_LINES).unwrap_or(i32::MAX) * (self.log_h + 2) + 8,
             );
             let mut lb = ly + 4 + self.text.vmetrics(Fnt::Log).0;
             for line in &logs {
@@ -543,8 +566,8 @@ impl App {
         self.attached = Some(buffer);
         self.dirty = false;
 
-        if !self.ready {
-            self.ready = true;
+        if !self.life.ready {
+            self.life.ready = true;
             tc::log_ready();
         }
     }
@@ -571,47 +594,44 @@ impl App {
     fn update_primary(&mut self) {
         let want = self.cur().primary_text().filter(|t| !t.is_empty());
         let me = Some(self.active);
-        match want {
-            Some(t) => {
-                if self.ps_owner == me && self.ps_text == t {
-                    return;
-                }
-                let (Some(mgr), Some(dev)) = (&self.ps_manager, &self.ps_device) else {
-                    return; // 컴포지터에 PRIMARY 프로토콜이 없다 — main 에서 이미 알렸다.
-                };
-                let src = mgr.create_source(&self.qh, ());
-                for mt in ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "STRING", "TEXT"] {
-                    src.offer(mt.to_string());
-                }
-                dev.set_selection(Some(&src), self.input_serial);
-                if let Some(old) = self.ps_source.replace(src) {
-                    old.destroy();
-                }
-                tc::log_raw(
-                    "primary.set",
-                    &format!(
-                        "\"field\":\"{}\",\"text\":\"{}\"",
-                        self.cur().id(),
-                        tc::json_esc(&t)
-                    ),
-                );
-                self.ps_owner = me;
-                self.ps_text = t;
+        if let Some(t) = want {
+            if self.ps_owner == me && self.ps_text == t {
+                return;
             }
-            None => {
-                if self.ps_owner != me {
-                    return;
-                }
-                if let Some(src) = self.ps_source.take() {
-                    if let Some(dev) = &self.ps_device {
-                        dev.set_selection(None, self.input_serial);
-                    }
-                    src.destroy();
-                }
-                tc::log_raw("primary.clear", &format!("\"field\":\"{}\"", self.cur().id()));
-                self.ps_owner = None;
-                self.ps_text.clear();
+            let (Some(mgr), Some(dev)) = (&self.ps_manager, &self.ps_device) else {
+                return; // 컴포지터에 PRIMARY 프로토콜이 없다 — main 에서 이미 알렸다.
+            };
+            let src = mgr.create_source(&self.qh, ());
+            for mt in ["text/plain;charset=utf-8", "UTF8_STRING", "text/plain", "STRING", "TEXT"] {
+                src.offer(mt.to_string());
             }
+            dev.set_selection(Some(&src), self.input_serial);
+            if let Some(old) = self.ps_source.replace(src) {
+                old.destroy();
+            }
+            tc::log_raw(
+                "primary.set",
+                &format!(
+                    "\"field\":\"{}\",\"text\":\"{}\"",
+                    self.cur().id(),
+                    tc::json_esc(&t)
+                ),
+            );
+            self.ps_owner = me;
+            self.ps_text = t;
+        } else {
+            if self.ps_owner != me {
+                return;
+            }
+            if let Some(src) = self.ps_source.take() {
+                if let Some(dev) = &self.ps_device {
+                    dev.set_selection(None, self.input_serial);
+                }
+                src.destroy();
+            }
+            tc::log_raw("primary.clear", &format!("\"field\":\"{}\"", self.cur().id()));
+            self.ps_owner = None;
+            self.ps_text.clear();
         }
     }
 
@@ -638,20 +658,20 @@ impl App {
         };
         let m = tc::metrics();
 
-        if enable && !self.ti_enabled {
+        if enable && !self.focus.ti_enabled {
             ti.enable();
-            self.ti_enabled = true;
+            self.focus.ti_enabled = true;
             tc::log_note("text-input enable");
-        } else if !enable && self.ti_enabled {
+        } else if !enable && self.focus.ti_enabled {
             ti.disable();
-            self.ti_enabled = false;
+            self.focus.ti_enabled = false;
             tc::log_note("text-input disable");
             ti.commit();
             self.ti_serial = self.ti_serial.wrapping_add(1);
             tc::log_raw("ti.commit", "\"serial\":0,\"field\":\"(disable)\"");
             return;
         }
-        if !self.ti_enabled {
+        if !self.focus.ti_enabled {
             return;
         }
 
@@ -671,7 +691,7 @@ impl App {
             // 프로토콜 상한 4000 바이트. 넘으면 캐럿 주변만 보낸다.
             let (s, caret, anchor) = clamp_surrounding(&s, caret, anchor);
             ti.set_surrounding_text(s.clone(), caret, anchor);
-            tc::log_surrounding("retrieve", &s, caret, 0, s.chars().count() as i32);
+            tc::log_surrounding("retrieve", &s, caret, 0, i32::try_from(s.chars().count()).unwrap_or(i32::MAX));
             if anchor != caret {
                 tc::log_raw(
                     "ti.surrounding",
@@ -718,7 +738,7 @@ impl App {
         // 1) 주변 문맥 삭제
         if let Some((before, after)) = p.delete {
             if before > 0 || after > 0 {
-                tc::log_surrounding("delete", "", -1, -(before as i32), after as i32);
+                tc::log_surrounding("delete", "", -1, -(i32::try_from(before).unwrap_or(i32::MAX)), i32::try_from(after).unwrap_or(i32::MAX));
                 // preedit 은 IM 소유다. 삭제 전에 걷어내야 확정 텍스트만 지운다.
                 if !old_preedit.is_empty() {
                     self.cur_mut().set_preedit("", 0);
@@ -741,13 +761,13 @@ impl App {
             }
         }
         // 3) 새 preedit
-        let new_preedit = p.preedit.clone().map(|(t, _, _)| t).unwrap_or_default();
+        let new_preedit = p.preedit.clone().map_or_default(|(t, _, _)| t);
         match p.preedit {
             Some((t, cb, _ce)) if !t.is_empty() => {
                 if self.cur().composing == 0 {
                     self.cur_mut().preedit_start();
                 }
-                let cursor = if cb < 0 { t.len() as i32 } else { cb };
+                let cursor = if cb < 0 { i32::try_from(t.len()).unwrap_or(i32::MAX) } else { cb };
                 tc::log_preedit("changed", &id, &t, cursor, Some("underline"));
                 self.cur_mut().set_preedit(&t, cursor);
             }
@@ -803,10 +823,10 @@ impl App {
 
     fn mod_state(&self) -> u32 {
         // X 의 비트와 같게 맞춘다 — 다른 앱 로그와 나란히 읽기 위해서다.
-        (self.mods.shift as u32) | ((self.mods.ctrl as u32) << 2) | ((self.mods.alt as u32) << 3)
+        u32::from(self.mods.shift) | (u32::from(self.mods.ctrl) << 2) | (u32::from(self.mods.alt) << 3)
     }
 
-    fn on_key(&mut self, ev: KeyEvent) {
+    fn on_key(&mut self, ev: &KeyEvent) {
         let ks = ev.keysym;
         let state = self.mod_state();
         tc::log_key(
@@ -857,7 +877,7 @@ impl App {
             _ => {
                 // IM 이 삼키지 않고 넘어온 문자(영문 모드 등). 제어코드는 뺀다.
                 if let Some(t) = ev.utf8.as_deref() {
-                    if !t.is_empty() && !t.chars().any(|c| c.is_control()) {
+                    if !t.is_empty() && !t.chars().any(char::is_control) {
                         self.last_commit = t.to_string();
                         tc::log_commit(self.cur().id(), t);
                         self.cur_mut().commit(t);
@@ -872,10 +892,10 @@ impl App {
 
     /// 클릭 x → 활성 필드의 caret 바이트 오프셋.
     fn offset_at(&mut self, x: i32) -> i32 {
-        let tp: *mut Text = &mut self.text;
+        let tp: *mut Text = &raw mut self.text;
         // `tp` 는 바로 아래에서만 쓰이고 `measure_cb` 는 필드 엔진을 다시
         // 부르지 않으므로 재진입이 없다.
-        unsafe { tc::caret_from_x(self.cur(), x, measure_cb, tp as *mut c_void) }
+        unsafe { tc::caret_from_x(self.cur(), x, measure_cb, tp.cast::<c_void>()) }
     }
 
     /// 왼쪽 버튼 누름. `time` 은 컴포지터가 준 ms 시각(다중 클릭 판정용).
@@ -955,6 +975,7 @@ impl App {
 /* ─── 그리기 도우미 ───────────────────────────────────────────────────── */
 
 /// XIM 앱의 `draw_field` 와 같은 그림을 만든다 — 확정·조합·캐럿 3단.
+#[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
 fn draw_field(c: &mut Canvas, text: &mut Text, f: &tc::Field, focused: bool, ascent: i32) {
     let m = tc::metrics();
 
@@ -984,24 +1005,24 @@ fn draw_field(c: &mut Canvas, text: &mut Text, f: &tc::Field, focused: bool, asc
     // 선택 하이라이트 — 글자 아래에 깐다. 범위는 display 문자열 기준 바이트
     // (비밀번호는 • 기준)라 접두 폭을 재서 x 를 구한다.
     if let Some((s, e)) = f.selection_display_range() {
-        let a = shown.get(..s as usize).unwrap_or("");
-        let b = shown.get(..e as usize).unwrap_or("");
+        let a = shown.get(..usize::try_from(s).unwrap_or(usize::MAX)).unwrap_or("");
+        let b = shown.get(..usize::try_from(e).unwrap_or(usize::MAX)).unwrap_or("");
         let x0 = tx + text.width(Fnt::Field, a);
         let x1 = tx + text.width(Fnt::Field, b);
-        let (rgb, alpha) = if focused { (0x2F6FDB, 0x80) } else { (0x808080, 0x70) };
+        let (rgb, alpha) = if focused { (0x002F_6FDB, 0x80) } else { (0x0080_8080, 0x70) };
         c.rect_alpha(rgb, alpha, x0, f.y + 4, x1 - x0, f.h - 8);
     }
 
     // 비밀번호 필드는 한 글자가 `•`(3바이트)로 바뀌므로 바이트 경계가 달라진다.
     let (head_bytes, pre_bytes) = if f.hint() == tc::Hint::Password {
         let committed = f.committed_str();
-        let head = committed.get(..f.caret as usize).unwrap_or("");
+        let head = committed.get(..usize::try_from(f.caret).unwrap_or(usize::MAX)).unwrap_or("");
         (
             head.chars().count() * 3,
             f.preedit_str().chars().count() * 3,
         )
     } else {
-        (f.caret as usize, f.preedit_str().len())
+        (usize::try_from(f.caret).unwrap_or(usize::MAX), f.preedit_str().len())
     };
 
     let head = shown.get(..head_bytes).unwrap_or("");
@@ -1023,9 +1044,9 @@ fn draw_field(c: &mut Canvas, text: &mut Text, f: &tc::Field, focused: bool, asc
     if focused {
         let caret_bytes = if f.hint() == tc::Hint::Password {
             let p = f.preedit_str();
-            head_bytes + p.get(..f.preedit_caret as usize).unwrap_or("").chars().count() * 3
+            head_bytes + p.get(..usize::try_from(f.preedit_caret).unwrap_or(usize::MAX)).unwrap_or("").chars().count() * 3
         } else {
-            head_bytes + f.preedit_caret as usize
+            head_bytes + usize::try_from(f.preedit_caret).unwrap_or(usize::MAX)
         };
         let upto = shown.get(..caret_bytes).unwrap_or("");
         let cx = tx + text.width(Fnt::Field, upto);
@@ -1037,7 +1058,7 @@ fn draw_field(c: &mut Canvas, text: &mut Text, f: &tc::Field, focused: bool, asc
 
 /// 합성한 화면을 PPM(P6) 으로 저장한다. 의존성 없이 어디서나 열린다.
 fn dump_ppm(buf: &[u8], w: i32, h: i32, path: &str) {
-    let mut out = Vec::with_capacity((w * h * 3) as usize + 32);
+    let mut out = Vec::with_capacity(usize::try_from(w * h * 3).unwrap_or(usize::MAX) + 32);
     out.extend_from_slice(format!("P6\n{w} {h}\n255\n").as_bytes());
     // 버퍼는 B,G,R,A 순서다 (Argb8888 리틀엔디언).
     for px in buf.as_chunks::<4>().0 {
@@ -1072,7 +1093,7 @@ fn clamp_surrounding(s: &str, caret: i32, anchor: i32) -> (String, i32, i32) {
     if s.len() <= MAX {
         return (s.to_string(), caret, anchor);
     }
-    let c = caret.clamp(0, s.len() as i32) as usize;
+    let c = usize::try_from(caret.clamp(0, i32::try_from(s.len()).unwrap_or(i32::MAX))).unwrap_or(0);
     let mut start = c.saturating_sub(MAX / 2);
     while start < s.len() && !s.is_char_boundary(start) {
         start += 1;
@@ -1081,8 +1102,8 @@ fn clamp_surrounding(s: &str, caret: i32, anchor: i32) -> (String, i32, i32) {
     while end > start && !s.is_char_boundary(end) {
         end -= 1;
     }
-    let a = (anchor.clamp(0, s.len() as i32) as usize).clamp(start, end);
-    (s[start..end].to_string(), (c - start) as i32, (a - start) as i32)
+    let a = usize::try_from(anchor.clamp(0, i32::try_from(s.len()).unwrap_or(i32::MAX))).unwrap_or(0).clamp(start, end);
+    (s[start..end].to_string(), i32::try_from(c - start).unwrap_or(i32::MAX), i32::try_from(a - start).unwrap_or(i32::MAX))
 }
 
 /* ─── Wayland 핸들러 ──────────────────────────────────────────────────── */
@@ -1259,7 +1280,7 @@ impl KeyboardHandler for App {
         if surface != self.window.wl_surface() {
             return;
         }
-        self.kb_focus = true;
+        self.focus.kb_focus = true;
         tc::log_focus("in", self.cur().id(), None);
         self.ensure_text_input(qh);
         self.send_state(true);
@@ -1277,7 +1298,7 @@ impl KeyboardHandler for App {
         if surface != self.window.wl_surface() {
             return;
         }
-        self.kb_focus = false;
+        self.focus.kb_focus = false;
         tc::log_focus("out", self.cur().id(), None);
         self.send_state(false);
         self.dirty = true;
@@ -1292,7 +1313,7 @@ impl KeyboardHandler for App {
         event: KeyEvent,
     ) {
         self.input_serial = serial;
-        self.on_key(event);
+        self.on_key(&event);
     }
 
     fn release_key(
@@ -1331,7 +1352,7 @@ impl PointerHandler for App {
             if e.surface != *self.window.wl_surface() {
                 continue;
             }
-            let (x, y) = (e.position.0 as i32, e.position.1 as i32);
+            let (x, y) = (unim_num::f64_to_i32(e.position.0), unim_num::f64_to_i32(e.position.1));
             // BTN_LEFT = 0x110
             match e.kind {
                 PointerEventKind::Press { button: 0x110, serial, time } => {
@@ -1352,7 +1373,7 @@ impl PointerHandler for App {
 impl WindowHandler for App {
     fn request_close(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &Window) {
         tc::log_note("창 닫기 요청");
-        self.quit = true;
+        self.life.quit = true;
     }
 
     fn configure(
@@ -1374,7 +1395,7 @@ impl WindowHandler for App {
             tc::metrics().win_width,
             tc::metrics().win_height
         ));
-        self.configured = true;
+        self.life.configured = true;
         self.dirty = true;
         self.draw(qh);
     }
@@ -1491,12 +1512,12 @@ impl Dispatch<ZwpTextInputV3, ()> for App {
         match event {
             zwp_text_input_v3::Event::Enter { .. } => {
                 tc::log_note("text-input enter — IM 이 이 창을 잡았다");
-                app.ti_enabled = false;
+                app.focus.ti_enabled = false;
                 app.send_state(true);
             }
             zwp_text_input_v3::Event::Leave { .. } => {
                 tc::log_note("text-input leave");
-                app.ti_enabled = false;
+                app.focus.ti_enabled = false;
             }
             zwp_text_input_v3::Event::PreeditString {
                 text,
@@ -1541,6 +1562,60 @@ impl Dispatch<ZwpTextInputV3, ()> for App {
 
 /* ─── main ────────────────────────────────────────────────────────────── */
 
+/// ⚠️ 여기서 직접 잡는 것이 요점이다. 이전 판은 `Dispatch<WlRegistry, ..>`
+/// 로 받으려 했으나 `registry_queue_init` 의 레지스트리 user-data 가 달라
+/// 그 impl 이 한 번도 불리지 않았고, IME 가 영영 붙지 않았다.
+fn bind_text_input(globals: &GlobalList, qh: &QueueHandle<App>) -> Option<ZwpTextInputManagerV3> {
+    match globals.bind::<ZwpTextInputManagerV3, _, _>(qh, 1..=1, ()) {
+        Ok(m) => {
+            tc::log_note("zwp_text_input_manager_v3 바인딩");
+            Some(m)
+        }
+        Err(e) => {
+            tc::log_warn(&format!(
+                "zwp_text_input_manager_v3 없음: {e} — 조합 없이 raw 키만 들어온다"
+            ));
+            None
+        }
+    }
+}
+
+/// PRIMARY 선택 — 없으면 선택은 되지만 내보내지 못한다.
+fn bind_primary_selection(globals: &GlobalList, qh: &QueueHandle<App>) -> Option<ZwpPrimarySelectionDeviceManagerV1> {
+    match globals.bind::<ZwpPrimarySelectionDeviceManagerV1, _, _>(qh, 1..=1, ()) {
+        Ok(m) => {
+            tc::log_note("zwp_primary_selection_device_manager_v1 바인딩");
+            Some(m)
+        }
+        Err(e) => {
+            tc::log_warn(&format!(
+                "zwp_primary_selection_device_manager_v1 없음: {e} — 선택을 PRIMARY 로 내보내지 않는다"
+            ));
+            None
+        }
+    }
+}
+
+/// 창이 닫힐 때까지 Wayland 이벤트와 데몬 신호를 돌린다.
+fn run_loop(event_loop: &mut EventLoop<App>, app: &mut App) {
+    while !app.life.quit {
+        if let Err(e) = event_loop.dispatch(std::time::Duration::from_millis(50), app) {
+            tc::log_error(&format!("이벤트 루프 오류: {e}"));
+            break;
+        }
+        // GDBus 는 GMainContext 위에서 돈다. calloop 은 그걸 돌리지 않으므로
+        // 여기서 직접 펌프해야 데몬 신호(모드 변경 등)가 도착한다.
+        unim_test_common::daemon::pump();
+        if unim_test_common::daemon::take_dirty() {
+            app.dirty = true;
+        }
+        if app.dirty {
+            let qh = app.qh.clone();
+            app.draw(&qh);
+        }
+    }
+}
+
 fn main() {
     tc::log_init(APP_NAME);
     tc::set_log_sink(log_sink);
@@ -1578,35 +1653,8 @@ fn main() {
     let xdg_shell = XdgShell::bind(&globals, &qh).expect("xdg_wm_base 없음");
     let shm = Shm::bind(&globals, &qh).expect("wl_shm 없음");
 
-    // ⚠️ 여기서 직접 잡는 것이 요점이다. 이전 판은 `Dispatch<WlRegistry, ..>`
-    // 로 받으려 했으나 `registry_queue_init` 의 레지스트리 user-data 가 달라
-    // 그 impl 이 한 번도 불리지 않았고, IME 가 영영 붙지 않았다.
-    let ti_manager = match globals.bind::<ZwpTextInputManagerV3, _, _>(&qh, 1..=1, ()) {
-        Ok(m) => {
-            tc::log_note("zwp_text_input_manager_v3 바인딩");
-            Some(m)
-        }
-        Err(e) => {
-            tc::log_warn(&format!(
-                "zwp_text_input_manager_v3 없음: {e} — 조합 없이 raw 키만 들어온다"
-            ));
-            None
-        }
-    };
-
-    // PRIMARY 선택 — 없으면 선택은 되지만 내보내지 못한다.
-    let ps_manager = match globals.bind::<ZwpPrimarySelectionDeviceManagerV1, _, _>(&qh, 1..=1, ()) {
-        Ok(m) => {
-            tc::log_note("zwp_primary_selection_device_manager_v1 바인딩");
-            Some(m)
-        }
-        Err(e) => {
-            tc::log_warn(&format!(
-                "zwp_primary_selection_device_manager_v1 없음: {e} — 선택을 PRIMARY 로 내보내지 않는다"
-            ));
-            None
-        }
-    };
+    let ti_manager = bind_text_input(&globals, &qh);
+    let ps_manager = bind_primary_selection(&globals, &qh);
 
     let m = tc::metrics();
     let surface = compositor.create_surface(&qh);
@@ -1614,12 +1662,12 @@ fn main() {
     window.set_title(tc::win_title(APP_NAME));
     window.set_app_id("org.atit.unim.TestWayland");
     // 스펙 크기보다 작아지면 로그 패널이 잘린다 — 최소 크기로 못 박는다.
-    window.set_min_size(Some((m.win_width as u32, m.win_height as u32)));
+    window.set_min_size(Some((u32::try_from(m.win_width).unwrap_or(u32::MAX), u32::try_from(m.win_height).unwrap_or(u32::MAX))));
     window.commit();
 
     // HiDPI(배율 2) 를 미리 감당할 크기로 잡는다 — 모자라면 SlotPool 이 늘리지만
     // 첫 프레임부터 재할당이 나는 건 피한다.
-    let pool = SlotPool::new((m.win_width * m.win_height * 4 * 4) as usize, &shm).expect("shm pool");
+    let pool = SlotPool::new(usize::try_from(m.win_width * m.win_height * 4 * 4).unwrap_or(usize::MAX), &shm).expect("shm pool");
 
     let mut fields: Vec<Box<tc::Field>> = (0..tc::n_core_fields()).map(tc::Field::new).collect();
     fields[0].set_focus(true, None);
@@ -1634,7 +1682,6 @@ fn main() {
         ti_manager,
         text_input: None,
         ti_serial: 0,
-        ti_enabled: false,
         pending: Pending::default(),
         ps_manager,
         ps_device: None,
@@ -1651,14 +1698,12 @@ fn main() {
         keyboard: None,
         pointer: None,
         mods: Modifiers::default(),
-        width: m.win_width as u32,
-        height: m.win_height as u32,
+        width: u32::try_from(m.win_width).unwrap_or(u32::MAX),
+        height: u32::try_from(m.win_height).unwrap_or(u32::MAX),
         scale: 1,
-        configured: false,
         dirty: true,
-        quit: false,
-        ready: false,
-        kb_focus: false,
+        life: WindowLife::default(),
+        focus: FocusState::default(),
         text: Text::new(),
         ui_ascent: 0,
         ui_h: 0,
@@ -1683,22 +1728,7 @@ fn main() {
 
     tc::log_note("이벤트 루프 시작");
 
-    while !app.quit {
-        if let Err(e) = event_loop.dispatch(std::time::Duration::from_millis(50), &mut app) {
-            tc::log_error(&format!("이벤트 루프 오류: {e}"));
-            break;
-        }
-        // GDBus 는 GMainContext 위에서 돈다. calloop 은 그걸 돌리지 않으므로
-        // 여기서 직접 펌프해야 데몬 신호(모드 변경 등)가 도착한다.
-        unim_test_common::daemon::pump();
-        if unim_test_common::daemon::take_dirty() {
-            app.dirty = true;
-        }
-        if app.dirty {
-            let qh = app.qh.clone();
-            app.draw(&qh);
-        }
-    }
+    run_loop(&mut event_loop, &mut app);
 
     tc::log_note("종료");
     tc::log_shutdown();

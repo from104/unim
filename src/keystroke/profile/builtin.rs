@@ -1,7 +1,7 @@
 //! 내장 자판 프로필 — v1 자기 완결 JSON을 `include_str!`로 컴파일 시 임베드.
 //!
 //! Phase 6 이관 완료(2026-04-23): `docs/plans/new_keymaps/*.json` 드래프트가
-//! `src/keystroke/keymap/`로 옮겨지고 schema_version=1 자기 완결 포맷으로 대체됨.
+//! `src/keystroke/keymap/`로 옮겨지고 `schema_version=1` 자기 완결 포맷으로 대체됨.
 //! 기존 v0 fallback 경로(`build_combined_jamo_map`의 `None` 분기)는 사용자가
 //! 직접 작성한 자체 v0 JSON을 위해서만 남는다.
 //!
@@ -50,6 +50,7 @@ pub const BUILTIN_NAMES: [&str; 11] = [
 /// `name` 또는 `src/keystroke/mod.rs:17-30`의 별칭(`2bul`/`390`/`3bul391` 등)으로
 /// 내장 프로필 JSON을 조회. 기존 `get_keymap_json` 별칭 규약을 그대로 따라가
 /// Phase 2에서 로더가 교체 투입될 때 호출 호환을 유지한다.
+#[must_use]
 pub fn get_builtin_json(name: &str) -> Option<&'static str> {
     match name {
         "en_qwerty" | "qwerty" => Some(EN_QWERTY),

@@ -16,10 +16,10 @@
 //! ## 해제
 //! `UnloadKeyboardLayout`으로 현재 세션에서 제거 후 KLID 키를 삭제한다.
 
-use windows::Win32::Foundation::*;
-use windows::Win32::System::Registry::*;
-use windows::Win32::UI::Input::KeyboardAndMouse::*;
-use windows::core::*;
+use windows::Win32::Foundation::E_FAIL;
+use windows::Win32::System::Registry::{HKEY, RegCreateKeyW, HKEY_LOCAL_MACHINE, RegCloseKey, RegDeleteKeyW};
+use windows::Win32::UI::Input::KeyboardAndMouse::{LoadKeyboardLayoutW, KLF_SUBSTITUTE_OK, UnloadKeyboardLayout};
+use windows::core::{Result, HSTRING, PCWSTR};
 
 use unim_windows_common::registry::{set_reg_expand_value, set_reg_value};
 
@@ -52,23 +52,21 @@ fn get_dll_path() -> Result<String> {
 ///    (실패해도 오류로 처리하지 않음 — 레지스트리 행이 권위(authority)다).
 pub fn register_ime() -> windows::core::Result<()> {
     let dll_path = get_dll_path()?;
-    dbg_log(&format!("register_ime: dll_path={}", dll_path));
+    dbg_log(&format!("register_ime: dll_path={dll_path}"));
 
     // ── 1. 고정 KLID 레지스트리 행 기록 ─────────────────────────────────
     //   HKLM\SYSTEM\CurrentControlSet\Control\Keyboard Layouts\E0200412
     let klid_key_path: HSTRING = format!(
-        "SYSTEM\\CurrentControlSet\\Control\\Keyboard Layouts\\{}",
-        UNIM_IMM32_KLID
+        "SYSTEM\\CurrentControlSet\\Control\\Keyboard Layouts\\{UNIM_IMM32_KLID}"
     )
     .into();
 
     let mut hkey = HKEY::default();
     unsafe {
-        let err = RegCreateKeyW(HKEY_LOCAL_MACHINE, &klid_key_path, &mut hkey);
+        let err = RegCreateKeyW(HKEY_LOCAL_MACHINE, &klid_key_path, &raw mut hkey);
         if err.is_err() {
             dbg_log(&format!(
-                "register_ime: RegCreateKeyW failed for {}",
-                UNIM_IMM32_KLID
+                "register_ime: RegCreateKeyW failed for {UNIM_IMM32_KLID}"
             ));
             return Err(E_FAIL.into());
         }
@@ -105,8 +103,7 @@ pub fn register_ime() -> windows::core::Result<()> {
     }
 
     dbg_log(&format!(
-        "register_ime: wrote KLID key HKLM\\...\\{}",
-        UNIM_IMM32_KLID
+        "register_ime: wrote KLID key HKLM\\...\\{UNIM_IMM32_KLID}"
     ));
 
     // ── 2. ImmInstallIMEW — OS 내부 캐시 갱신 (보조, 실패 무시) ─────────
@@ -129,7 +126,7 @@ pub fn register_ime() -> windows::core::Result<()> {
         if hkl == 0 {
             dbg_log("register_ime: ImmInstallIMEW returned null (non-fatal; registry rows are authority)");
         } else {
-            dbg_log(&format!("register_ime: ImmInstallIMEW -> HKL 0x{:08X}", hkl));
+            dbg_log(&format!("register_ime: ImmInstallIMEW -> HKL 0x{hkl:08X}"));
         }
     }
 
@@ -141,7 +138,7 @@ pub fn register_ime() -> windows::core::Result<()> {
 ///
 /// `UnloadKeyboardLayout`은 현재 세션에 로드된 레이아웃 인스턴스를 언로드한다.
 /// KLID 키 삭제는 다음 세션부터 레이아웃이 보이지 않도록 한다.
-pub fn unregister_ime() -> windows::core::Result<()> {
+pub fn unregister_ime() {
     dbg_log("unregister_ime: start");
 
     // ── 1. 현재 세션에서 언로드 ─────────────────────────────────────────
@@ -163,7 +160,7 @@ pub fn unregister_ime() -> windows::core::Result<()> {
                         hkl.0
                     )),
                     Err(_) => {
-                        dbg_log("unregister_ime: UnloadKeyboardLayout failed (non-fatal)")
+                        dbg_log("unregister_ime: UnloadKeyboardLayout failed (non-fatal)");
                     }
                 }
             }
@@ -175,8 +172,7 @@ pub fn unregister_ime() -> windows::core::Result<()> {
 
     // ── 2. KLID 키 삭제 ─────────────────────────────────────────────────
     let klid_key_path: HSTRING = format!(
-        "SYSTEM\\CurrentControlSet\\Control\\Keyboard Layouts\\{}",
-        UNIM_IMM32_KLID
+        "SYSTEM\\CurrentControlSet\\Control\\Keyboard Layouts\\{UNIM_IMM32_KLID}"
     )
     .into();
 
@@ -186,20 +182,17 @@ pub fn unregister_ime() -> windows::core::Result<()> {
         let err = RegDeleteKeyW(HKEY_LOCAL_MACHINE, &klid_key_path);
         if err.is_err() {
             dbg_log(&format!(
-                "unregister_ime: RegDeleteKeyW failed for {} (may already be absent)",
-                UNIM_IMM32_KLID
+                "unregister_ime: RegDeleteKeyW failed for {UNIM_IMM32_KLID} (may already be absent)"
             ));
             // 키가 이미 없으면 오류로 취급하지 않는다.
         } else {
             dbg_log(&format!(
-                "unregister_ime: deleted HKLM\\...\\{}",
-                UNIM_IMM32_KLID
+                "unregister_ime: deleted HKLM\\...\\{UNIM_IMM32_KLID}"
             ));
         }
     }
 
     dbg_log("unregister_ime: done");
-    Ok(())
 }
 
 // ── 진단 로그 ──────────────────────────────────────────────────────────────

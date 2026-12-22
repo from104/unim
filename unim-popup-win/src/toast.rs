@@ -1,5 +1,5 @@
 //! 상황 알림(토스트) 창 — 포커스 창이 있는 모니터의 작업 영역 모서리에 잠깐 떴다 사라진다
-//! (NOTIFY_SPEC §3.4, 결정 D6·Q4).
+//! (`NOTIFY_SPEC` §3.4, 결정 D6·Q4).
 //!
 //! - 별도 HWND 1개를 프로세스 수명 동안 재사용한다(후보 팝업 창과 독립). **최신 1장 교체**:
 //!   새 토스트가 오면 내용·위치·타이머를 갈아끼운다.
@@ -15,6 +15,7 @@
 //! 창 메시지·타이머는 UI 스레드 단일 소유다. `SetWindowPos`/`ShowWindow` 는 `WM_DPICHANGED` 등을 동기
 //! 송신하므로, `TOAST` 상태 borrow 를 쥔 채 호출하지 않는다(재진입 borrow = abort).
 
+#![allow(clippy::ref_as_ptr, clippy::inline_always, reason = "windows-rs #[implement] 매크로가 만든 코드에서 나는 경고라 항목에 달 수 없다")]
 use std::cell::RefCell;
 use std::ffi::c_void;
 use std::sync::{Arc, Mutex, OnceLock};
@@ -22,7 +23,7 @@ use std::time::Instant;
 
 use windows::core::{implement, s, w, Error, IUnknown, Interface, Result as WinResult, BSTR, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::Graphics::Gdi::{HBRUSH, InvalidateRect, HMONITOR, MonitorFromPoint, MONITOR_DEFAULTTOPRIMARY, MonitorFromWindow, MONITOR_DEFAULTTONEAREST, MONITORINFO, GetMonitorInfoW, HDC, HFONT, SelectObject, TEXTMETRICW, GetTextMetricsW, GetDC, CreateCompatibleDC, DrawTextW, DT_CALCRECT, DT_SINGLELINE, DT_NOPREFIX, DT_WORDBREAK, DeleteObject, DeleteDC, ReleaseDC, DT_LEFT, DT_TOP, DT_END_ELLIPSIS, PAINTSTRUCT, BeginPaint, CreateCompatibleBitmap, BitBlt, SRCCOPY, EndPaint};
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
 use windows::Win32::System::Variant::{VARIANT, VT_BSTR, VT_I4};
 use windows::Win32::UI::Accessibility::{
@@ -33,7 +34,7 @@ use windows::Win32::UI::Accessibility::{
     UIA_PROPERTY_ID, UIA_TextControlTypeId,
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::Win32::UI::WindowsAndMessaging::{WNDCLASSEXW, CS_HREDRAW, CS_VREDRAW, LoadCursorW, IDC_ARROW, RegisterClassExW, CreateWindowExW, WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_TOOLWINDOW, WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_POPUP, SetLayeredWindowAttributes, LWA_ALPHA, SetWindowPos, SWP_NOACTIVATE, SWP_NOZORDER, ShowWindow, SW_SHOWNOACTIVATE, SetTimer, GetWindowRect, KillTimer, SW_HIDE, IsWindow, GetForegroundWindow, WM_PAINT, GetClientRect, WM_ERASEBKGND, WM_MOUSEACTIVATE, MA_NOACTIVATE, WM_NCHITTEST, HTTRANSPARENT, WM_TIMER, WM_SETTINGCHANGE, DefWindowProcW, WM_GETOBJECT, WM_DESTROY};
 
 use crate::logln;
 use crate::protocol::ToastPayload;
@@ -81,20 +82,20 @@ pub fn create() -> WinResult<HWND> {
     unsafe {
         let hinstance = windows::Win32::System::LibraryLoader::GetModuleHandleW(None)?;
         let wc = WNDCLASSEXW {
-            cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+            cbSize: unim_num::size_u32::<WNDCLASSEXW>(),
             style: CS_HREDRAW | CS_VREDRAW,
             lpfnWndProc: Some(wnd_proc),
             cbClsExtra: 0,
             cbWndExtra: 0,
             hInstance: hinstance.into(),
-            hIcon: Default::default(),
+            hIcon: windows::Win32::UI::WindowsAndMessaging::HICON::default(),
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
             hbrBackground: HBRUSH(std::ptr::null_mut()),
             lpszMenuName: PCWSTR::null(),
             lpszClassName: CLASS_NAME,
-            hIconSm: Default::default(),
+            hIconSm: windows::Win32::UI::WindowsAndMessaging::HICON::default(),
         };
-        if RegisterClassExW(&wc) == 0 {
+        if RegisterClassExW(&raw const wc) == 0 {
             logln!(
                 "toast: RegisterClassExW failed err={:?}",
                 windows::Win32::Foundation::GetLastError()
@@ -135,6 +136,7 @@ pub fn create() -> WinResult<HWND> {
 /// `cmd="toast"` 처리 — dedupe → 정리 → 배치 → 표시 → 타이머 → UIA 통보.
 ///
 /// `owner_hwnd` 는 TSF 가 보낸 포커스 창(0 이면 `GetForegroundWindow()`).
+#[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
 pub fn show(p: &ToastPayload, owner_hwnd: u64) {
     let now = Instant::now();
     let Some(hwnd) = TOAST.with(|t| t.borrow().hwnd) else {
@@ -169,12 +171,12 @@ pub fn show(p: &ToastPayload, owner_hwnd: u64) {
 
     let (spoken, provider) = TOAST.with(|t| {
         let mut t = t.borrow_mut();
-        t.title = title.clone();
-        t.body = body.clone();
+        t.title.clone_from(&title);
+        t.body.clone_from(&body);
         t.scale = scale;
         let spoken = spoken_text(&title, &body);
         if let Ok(mut s) = t.spoken.lock() {
-            *s = spoken.clone();
+            (*s).clone_from(&spoken);
         }
         (spoken, get_or_create_provider(&mut t, hwnd))
     });
@@ -214,7 +216,7 @@ pub fn show(p: &ToastPayload, owner_hwnd: u64) {
 }
 
 /// 후보 팝업이 `popup`(화면 좌표 `(l,t,r,b)`)에 표시될 때 호출 — 보이는 토스트가 겹치면 숨긴다
-/// (팝업 우선, NOTIFY_SPEC §3.4). 팝업 `SetWindowPos` 뒤, 어떤 borrow 도 쥐지 않고 부른다.
+/// (팝업 우선, `NOTIFY_SPEC` §3.4). 팝업 `SetWindowPos` 뒤, 어떤 borrow 도 쥐지 않고 부른다.
 pub fn yield_to_popup(popup: (i32, i32, i32, i32)) {
     let Some(hwnd) = TOAST.with(|t| {
         let t = t.borrow();
@@ -227,7 +229,7 @@ pub fn yield_to_popup(popup: (i32, i32, i32, i32)) {
         return;
     };
     let mut r = RECT::default();
-    if unsafe { GetWindowRect(hwnd, &mut r) }.is_err() {
+    if unsafe { GetWindowRect(hwnd, &raw mut r) }.is_err() {
         return;
     }
     if rects_overlap((r.left, r.top, r.right, r.bottom), popup) {
@@ -288,19 +290,19 @@ unsafe fn place(
     };
     // 3. 작업 영역(작업표시줄 제외).
     let mut mi = MONITORINFO {
-        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        cbSize: unim_num::size_u32::<MONITORINFO>(),
         ..Default::default()
     };
     let mut rc_work = RECT { left: 0, top: 0, right: 1920, bottom: 1080 };
-    if GetMonitorInfoW(hmon, &mut mi).as_bool() {
+    if GetMonitorInfoW(hmon, &raw mut mi).as_bool() {
         rc_work = mi.rcWork;
     } else {
         logln!("toast: GetMonitorInfoW failed — fallback 1920x1080");
     }
     // 4. 모니터 DPI.
     let (mut dpi_x, mut dpi_y) = (96u32, 96u32);
-    let scale = match GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) {
-        Ok(()) => (dpi_x as f64) / 96.0,
+    let scale = match GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &raw mut dpi_x, &raw mut dpi_y) {
+        Ok(()) => f64::from(dpi_x) / 96.0,
         Err(_) => 1.0,
     };
     // 5. 콘텐츠 측정 → 창 크기.
@@ -322,7 +324,7 @@ unsafe fn place(
 unsafe fn line_height(hdc: HDC, font: HFONT) -> i32 {
     let old = SelectObject(hdc, font.into());
     let mut tm = TEXTMETRICW::default();
-    let _ = GetTextMetricsW(hdc, &mut tm);
+    let _ = GetTextMetricsW(hdc, &raw mut tm);
     SelectObject(hdc, old);
     tm.tmHeight
 }
@@ -342,7 +344,7 @@ unsafe fn measure(hwnd: HWND, title: &str, body: &str, scale: f64) -> (i32, i32)
         let old = SelectObject(dc, f_title.into());
         let mut rc = RECT { left: 0, top: 0, right: max_w, bottom: 0 };
         let mut wide = render::to_wide(title);
-        DrawTextW(dc, &mut wide, &mut rc, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+        DrawTextW(dc, &mut wide, &raw mut rc, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
         SelectObject(dc, old);
         text_w = text_w.max(rc.right - rc.left);
         text_h += (rc.bottom - rc.top).max(line_height(dc, f_title));
@@ -354,7 +356,7 @@ unsafe fn measure(hwnd: HWND, title: &str, body: &str, scale: f64) -> (i32, i32)
         let old = SelectObject(dc, f_body.into());
         let mut rc = RECT { left: 0, top: 0, right: max_w, bottom: 0 };
         let mut wide = render::to_wide(body);
-        DrawTextW(dc, &mut wide, &mut rc, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
+        DrawTextW(dc, &mut wide, &raw mut rc, DT_CALCRECT | DT_WORDBREAK | DT_NOPREFIX);
         SelectObject(dc, old);
         let lh = line_height(dc, f_body);
         text_w = text_w.max(rc.right - rc.left);
@@ -374,6 +376,7 @@ unsafe fn measure(hwnd: HWND, title: &str, body: &str, scale: f64) -> (i32, i32)
 
 // ─── 도색 ───────────────────────────────────────────────────────────────────
 
+#[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
 unsafe fn paint(hdc: HDC, w: i32, h: i32, scale: f64, title: &str, body: &str, c: &ToastColors) {
     // 배경 + 1px 테두리.
     let full = RECT { left: 0, top: 0, right: w, bottom: h };
@@ -416,13 +419,13 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
         match msg {
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
-                let hdc = BeginPaint(hwnd, &mut ps);
+                let hdc = BeginPaint(hwnd, &raw mut ps);
                 if !hdc.is_invalid() {
                     let colors = render::toast_colors();
                     TOAST.with(|t| {
                         let t = t.borrow();
                         let mut rc = RECT::default();
-                        let _ = GetClientRect(hwnd, &mut rc);
+                        let _ = GetClientRect(hwnd, &raw mut rc);
                         let (w, h) = (rc.right - rc.left, rc.bottom - rc.top);
                         // 더블 버퍼링 — 깜빡임 방지.
                         let mem = CreateCompatibleDC(Some(hdc));
@@ -434,13 +437,13 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                         let _ = DeleteObject(bmp.into());
                         let _ = DeleteDC(mem);
                     });
-                    let _ = EndPaint(hwnd, &ps);
+                    let _ = EndPaint(hwnd, &raw const ps);
                 }
                 LRESULT(0)
             }
             WM_ERASEBKGND => LRESULT(1),
             // 포커스·활성화 절대 불가 + 클릭 투과.
-            WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+            WM_MOUSEACTIVATE => LRESULT(isize::try_from(MA_NOACTIVATE).unwrap_or(isize::MAX)),
             WM_NCHITTEST => LRESULT(HTTRANSPARENT as isize),
             WM_TIMER if wparam.0 == TIMER_ID => {
                 hide();
@@ -454,7 +457,7 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                 }
                 DefWindowProcW(hwnd, msg, wparam, lparam)
             }
-            WM_GETOBJECT if lparam.0 as i32 == UiaRootObjectId => {
+            WM_GETOBJECT if unim_num::low_i32(lparam.0) == UiaRootObjectId => {
                 let prov = TOAST.with(|t| get_or_create_provider(&mut t.borrow_mut(), hwnd));
                 match prov {
                     Some(p) => UiaReturnRawElementProvider(hwnd, wparam, lparam, &p),
@@ -515,7 +518,7 @@ impl IRawElementProviderSimple_Impl for ToastProvider_Impl {
         } else if propertyid == UIA_AutomationIdPropertyId {
             variant_bstr("UNIM_Toast_Window")
         } else if propertyid == UIA_NamePropertyId {
-            let name = self.spoken.lock().map(|s| s.clone()).unwrap_or_default();
+            let name = self.spoken.lock().map_or_default(|s| s.clone());
             variant_bstr(&name)
         } else {
             VARIANT::default()

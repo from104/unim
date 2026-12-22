@@ -69,8 +69,7 @@ pub fn log(msg: &str) {
         let _ = f.flush();
         // 실행 중 회전 — 렌더러는 로그인 동안 계속 살아 있어 기동 때만 보면 파일이 끝없이 자란다.
         if f.metadata()
-            .map(|m| m.len() > ROTATE_BYTES)
-            .unwrap_or(false)
+            .is_ok_and(|m| m.len() > ROTATE_BYTES)
         {
             let path = log_path();
             let old = path.with_extension("log.old");

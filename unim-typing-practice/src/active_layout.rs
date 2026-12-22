@@ -1,12 +1,12 @@
-//! UNIM 데몬의 현재 `korean.layout` 을 읽어 LayoutProfile 로 해석.
+//! UNIM 데몬의 현재 `korean.layout` 을 읽어 `LayoutProfile` 로 해석.
 //!
 //! 우선순위:
-//! 1. 데몬 DBus `GetConfig("korean_layout")` 메서드 (blocking, 일반 Proxy::call).
+//! 1. 데몬 `DBus` `GetConfig("korean_layout")` 메서드 (blocking, 일반 `Proxy::call`).
 //! 2. 폴백: `~/.config/unim/config.json` 의 `korean.layout` 직접 파싱
 //!    (`unim::config::Config::load_from_default_path`).
 //! 3. 최종 폴백: `ko_2bulstd` (두벌식 표준).
 //!
-//! 그 다음 `ProfileRegistry::find_raw` 로 LayoutProfile 인스턴스를 얻는다 —
+//! 그 다음 `ProfileRegistry::find_raw` 로 `LayoutProfile` 인스턴스를 얻는다 —
 //! 사용자 정의 layout 도 그대로 지원.
 
 use unim::config::Config;
@@ -50,7 +50,7 @@ fn read_english_layout_via_dbus() -> Option<String> {
     read_config_via_dbus("english_layout")
 }
 
-/// 현재 활성 영문 자판 코드 (예: "en_qwerty"). DBus → config → fallback 순.
+/// 현재 활성 영문 자판 코드 (예: "`en_qwerty`"). `DBus` → config → fallback 순.
 pub fn read_english_layout_name() -> String {
     if let Some(name) = read_english_layout_via_dbus() {
         return name;
@@ -63,7 +63,7 @@ pub fn read_english_layout_name() -> String {
     FALLBACK_EN_LAYOUT.to_string()
 }
 
-/// 활성 영문 자판 코드 + LayoutProfile. 빌트인에 없으면 (name, None) — 호출자가 폴백.
+/// 활성 영문 자판 코드 + `LayoutProfile`. 빌트인에 없으면 (name, None) — 호출자가 폴백.
 pub fn load_active_english_profile() -> (String, Option<LayoutProfile>) {
     let mut registry = ProfileRegistry::new();
     let _ = registry.scan();
@@ -76,7 +76,7 @@ pub fn load_active_english_profile() -> (String, Option<LayoutProfile>) {
     (name, profile)
 }
 
-/// 영문 자판 코드를 사용자에게 보일 짧은 라벨로 변환 (en_qwerty → "QWERTY").
+/// 영문 자판 코드를 사용자에게 보일 짧은 라벨로 변환 (`en_qwerty` → "QWERTY").
 pub fn english_layout_label(code: &str) -> String {
     match code {
         "en_qwerty" => "QWERTY".to_string(),
@@ -142,28 +142,25 @@ pub fn read_korean_layout_name() -> String {
         return name;
     }
     let registry = ProfileRegistry::new();
-    let (effective, found) = match resolve_profile(&registry, &requested) {
-        Some((name, _)) => (name, true),
-        None => {
-            // 같은 요청에 대해서는 한 번만 알린다 (자판 파일이 나중에 생기면 다음 폴링에 잡힌다).
-            let already = LAST_RESOLVED
-                .with(|c| matches!(&*c.borrow(), Some((req, _, false)) if *req == requested));
-            if !already {
-                eprintln!(
-                    "[unim-typing-practice] 자판 '{requested}' 을(를) 찾거나 해석하지 못해 내장 {FALLBACK_LAYOUT} 으로 표시합니다."
-                );
-                PENDING_FALLBACK.with(|c| *c.borrow_mut() = Some(requested.clone()));
-            }
-            (FALLBACK_LAYOUT.to_string(), false)
+    let (effective, found) = if let Some((name, _)) = resolve_profile(&registry, &requested) { (name, true) } else {
+        // 같은 요청에 대해서는 한 번만 알린다 (자판 파일이 나중에 생기면 다음 폴링에 잡힌다).
+        let already = LAST_RESOLVED
+            .with(|c| matches!(&*c.borrow(), Some((req, _, false)) if *req == requested));
+        if !already {
+            eprintln!(
+                "[unim-typing-practice] 자판 '{requested}' 을(를) 찾거나 해석하지 못해 내장 {FALLBACK_LAYOUT} 으로 표시합니다."
+            );
+            PENDING_FALLBACK.with(|c| *c.borrow_mut() = Some(requested.clone()));
         }
+        (FALLBACK_LAYOUT.to_string(), false)
     };
     LAST_RESOLVED.with(|c| *c.borrow_mut() = Some((requested, effective.clone(), found)));
     effective
 }
 
-/// 데몬의 활성 자판을 LayoutProfile 로 해석 (`inherits` 해석 포함).
+/// 데몬의 활성 자판을 `LayoutProfile` 로 해석 (`inherits` 해석 포함).
 ///
-/// 반환: (layout_name, profile).
+/// 반환: (`layout_name`, profile).
 /// 어떤 이유로든 빌트인/사용자 어디에서도 못 찾으면 `ko_2bulstd` 로 폴백.
 pub fn load_active_profile() -> (String, LayoutProfile) {
     let mut registry = ProfileRegistry::new();

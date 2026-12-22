@@ -73,7 +73,7 @@ fn user_copy_of_390_types_like_builtin() {
     for _ in 0..400 {
         let len = 3 + (next() % 8) as usize;
         let seq: Vec<(KeyCode, bool)> = (0..len)
-            .map(|_| (KEYS[(next() % KEYS.len() as u64) as usize], next() % 3 == 0))
+            .map(|_| (KEYS[usize::try_from(next() % KEYS.len() as u64).unwrap_or(usize::MAX)], next() % 3 == 0))
             .collect();
         assert_eq!(run("ko_3bul390", &seq), run("my390", &seq), "seq={seq:?}");
     }

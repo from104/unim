@@ -34,7 +34,7 @@ use super::localized::LocalizedText;
 
 /// v3 — 모아치기 capability 마커 (정규화된 런타임 표현).
 ///
-/// Phase 7 options-cleanup: 두 동작 옵션(bidirectional_combine/chord_window_ms)은
+/// Phase 7 options-cleanup: 두 동작 옵션(`bidirectional_combine/chord_window_ms`)은
 /// 키맵에서 제거되어 사용자 config(~/.config/unim/config.json)가 진실 공급원이 됨.
 /// `MoachigiSpec`은 "이 자판이 모아치기를 지원함"의 capability 마커 역할만 보유.
 /// 두 필드는 하위 호환용으로 남기되 항상 false/0 (사용자 config에서 주입됨).
@@ -81,7 +81,7 @@ pub struct RawProfile {
     pub rule_sets: Option<BTreeMap<String, RuleSet>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_rule_sets: Option<Vec<String>>,
-    /// schema_version 2 신규 — 키별 메타데이터.
+    /// `schema_version` 2 신규 — 키별 메타데이터.
     /// 키는 layout 셀과 동일한 컨벤션의 리터럴 문자열(예: `"/"`, `"ᆮ"`).
     /// PR-A는 schema·파싱만. 동작 적용은 PR-B.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -139,6 +139,7 @@ impl KeyMeta {
     /// `KeyMeta`를 composer 큐에 보관될 `JamoMeta`로 변환.
     ///
     /// `vowel_combine_head` 누락 시 `true`(결합 가능)로 해석 — 두벌식 호환.
+    #[must_use]
     pub fn to_jamo_meta(&self) -> crate::hangul::composer::JamoMeta {
         crate::hangul::composer::JamoMeta {
             vowel_combine_head: self.vowel_combine_head.unwrap_or(true),
@@ -164,7 +165,7 @@ pub struct ContextAlt {
 /// - **상태 축**: 현재 `HangulChar`의 cho/jung/jong 채워짐 패턴.
 /// - **마지막 자모 축**: composer 큐의 마지막 자모 종류 (도깨비불 등 시퀀스 분기).
 ///
-/// JSON에서는 snake_case로 표기(`"choseong_only"`, `"jongseong_filled"` 등).
+/// JSON에서는 `snake_case`로 표기(`"choseong_only"`, `"jongseong_filled"` 등).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ContextCondition {
@@ -301,9 +302,9 @@ pub struct RuleSet {
     /// 직렬화 시에는 제외(deprecated).
     #[serde(default, skip_serializing)]
     pub scope: Option<String>,
-    /// schema_version 2 — rule_set이 토글하는 키 메타데이터.
-    /// active=true일 때 base `key_meta`에 병합 (rule_set 우선). active=false면 무시.
-    /// 룰 A(vowel_combine_head)·룰 B(context_alt)를 자판 단위로 켜고 끌 수 있게 하는 표현.
+    /// `schema_version` 2 — `rule_set`이 토글하는 키 메타데이터.
+    /// active=true일 때 base `key_meta`에 병합 (`rule_set` 우선). active=false면 무시.
+    /// 룰 A(`vowel_combine_head`)·룰 B(`context_alt`)를 자판 단위로 켜고 끌 수 있게 하는 표현.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_meta: Option<HashMap<String, KeyMeta>>,
 }
@@ -316,6 +317,7 @@ impl RawProfile {
     /// v1 스키마로 받아들일지 판정. v1 전용 필드 중 하나라도 존재해야 한다.
     ///
     /// 모든 마커가 부재하면 0.1.x 시기의 v0 포맷이며, 0.2.0부터는 거부.
+    #[must_use]
     pub fn has_v1_markers(&self) -> bool {
         self.schema_version.is_some()
             || self.metadata.is_some()
@@ -334,8 +336,9 @@ impl RawProfile {
     /// - `schema_version >= 3` 명시 (v4 는 v3 상위 집합)
     /// - 또는 `supports_moachigi` implicit 마커 존재
     ///
-    /// Phase 7: bidirectional_combine/chord_window_ms는 더 이상 v3 마커로 쓰지 않음
+    /// Phase 7: `bidirectional_combine/chord_window_ms`는 더 이상 v3 마커로 쓰지 않음
     /// (두 필드는 사용자 config 소관).
+    #[must_use]
     pub fn is_v3(&self) -> bool {
         matches!(self.schema_version, Some(v) if v >= 3) || self.supports_moachigi
     }
@@ -349,7 +352,7 @@ impl RawProfile {
 ///
 /// JSON 구조를 1:1로 매핑하되, `rule_sets`의 legacy `reinterpret`만
 /// `combinations`로 흡수한다. combinations 해석, inherits 병합,
-/// active_rule_sets 적용은 builder에서.
+/// `active_rule_sets` 적용은 builder에서.
 #[derive(Debug, Clone)]
 pub struct LayoutProfile {
     /// 1~4. 0.2.0부터 v0(=0)는 거부됨. 로더가 파싱 전에 범위를 검사한다.
@@ -366,17 +369,17 @@ pub struct LayoutProfile {
     /// 한글 계열은 builder가 None을 거부.
     pub combinations: Option<CombinationsBlock>,
     pub rule_sets: BTreeMap<String, RuleSet>,
-    /// `None`이면 각 rule_set의 `active` 값을 그대로 사용.
+    /// `None`이면 각 `rule_set`의 `active` 값을 그대로 사용.
     /// `Some(list)`이면 이 목록의 이름만 active, 나머지는 강제 off.
     pub active_rule_sets: Option<Vec<String>>,
-    /// schema_version 2 신규 — 키별 메타데이터. PR-A에서는 dangling(미사용).
+    /// `schema_version` 2 신규 — 키별 메타데이터. PR-A에서는 dangling(미사용).
     /// 키는 layout 셀과 동일한 컨벤션의 리터럴 문자열(예: `"/"`, `"ᆮ"`).
     pub key_meta: Option<HashMap<String, KeyMeta>>,
 
     // ── v3 신규 필드 (Phase 3-rework2, Phase 7 capability-only) ─────────
     /// v3 — 모아치기 capability 마커. v1/v2면 `None`.
-    /// supports_moachigi=true이면 Some(MoachigiSpec::default()). 두 필드값은 항상 false/0.
-    /// 실제 동작 옵션은 사용자 config에서 주입됨 (InputEngine::compute_chord_window_ms).
+    /// `supports_moachigi`=true이면 `Some(MoachigiSpec::default())`. 두 필드값은 항상 false/0.
+    /// 실제 동작 옵션은 사용자 config에서 주입됨 (`InputEngine::compute_chord_window_ms`).
     pub moachigi: Option<MoachigiSpec>,
 
     // ── v4 ───────────────────────────────────────────────────────────────
@@ -390,6 +393,7 @@ pub struct LayoutProfile {
 
 impl LayoutProfile {
     /// 모음 끌어오기 능력이 켜졌는지 (상속 해석 뒤의 최종 값 기준).
+    #[must_use]
     pub fn vowel_pull_enabled(&self) -> bool {
         self.supports_vowel_pull.unwrap_or(false)
     }
@@ -398,6 +402,7 @@ impl LayoutProfile {
     ///
     /// 대상 조합이 실제로 있는지는 보지 않는다. 그 검사는
     /// [`crate::keystroke::profile::unpack_lone_double_targets`] 가 한다.
+    #[must_use]
     pub fn unpack_lone_double_default(&self) -> bool {
         self.unpack_lone_double_on_space.unwrap_or(false)
     }
@@ -405,6 +410,7 @@ impl LayoutProfile {
     /// `RawProfile`을 정규화해 `LayoutProfile`로 변환 (v1/v2 경로).
     ///
     /// 호출자(`parse_profile_str`)가 사전에 `has_v1_markers()`로 v0를 거부했음을 가정.
+    #[must_use]
     pub fn from_raw(raw: RawProfile) -> Self {
         let schema_version = raw.schema_version.unwrap_or(1);
         let layout_type_str = raw.r#type.clone();
@@ -434,6 +440,7 @@ impl LayoutProfile {
     /// `RawProfile`을 정규화해 `LayoutProfile`로 변환 (v3 경로).
     ///
     /// 호출자(`parse_profile_str`)가 `validate_v3`를 먼저 호출했음을 가정.
+    #[must_use]
     pub fn from_raw_v3(raw: RawProfile) -> Self {
         let schema_version = raw.schema_version.unwrap_or(3);
         let layout_type_str = raw.r#type.clone();
@@ -467,12 +474,13 @@ impl LayoutProfile {
         }
     }
 
-    /// 모아치기 파라미터 참조. v1/v2 또는 supports_moachigi=false면 None.
+    /// 모아치기 파라미터 참조. v1/v2 또는 `supports_moachigi`=false면 None.
+    #[must_use]
     pub fn merged_moachigi(&self) -> Option<MoachigiSpec> {
         self.moachigi.clone()
     }
 
-    /// rule_sets의 legacy `reinterpret`를 combinations로 흡수하는 공통 헬퍼.
+    /// `rule_sets`의 legacy `reinterpret`를 combinations로 흡수하는 공통 헬퍼.
     fn normalize_rule_sets(
         raw_rule_sets: Option<BTreeMap<String, RuleSet>>,
     ) -> BTreeMap<String, RuleSet> {
@@ -670,7 +678,7 @@ mod tests {
     // schema_version 2 — key_meta (PR-A)
     // ========================================================================
 
-    /// schema_version 2 + 키 메타데이터를 포함한 JSON이 LayoutProfile로 정상 파싱.
+    /// `schema_version` 2 + 키 메타데이터를 포함한 JSON이 `LayoutProfile`로 정상 파싱.
     /// PR-A에서는 dangling 필드이므로 동작 영향 없음 — 파싱 성공만 검증.
     #[test]
     fn schema_v2_key_meta_parses_successfully() {
@@ -759,7 +767,7 @@ mod tests {
         );
     }
 
-    /// `ContextCondition` 9개 변이체가 모두 snake_case JSON으로 round-trip되는지.
+    /// `ContextCondition` 9개 변이체가 모두 `snake_case` JSON으로 round-trip되는지.
     #[test]
     fn context_condition_all_variants_round_trip() {
         let cases = [
@@ -817,10 +825,10 @@ mod tests {
     // v3 — 모아치기 3 필드 (Phase 3-rework2)
     // ========================================================================
 
-    /// sv3-supports-moachigi: supports_moachigi=true → moachigi=Some, capability 마커만.
+    /// sv3-supports-moachigi: `supports_moachigi=true` → moachigi=Some, capability 마커만.
     ///
-    /// Phase 7: 키맵의 bidirectional_combine/chord_window_ms는 MoachigiSpec에 반영 안 됨.
-    /// 두 값은 사용자 config 소관. MoachigiSpec은 capability 마커(Some/None)만 표현.
+    /// Phase 7: 키맵의 `bidirectional_combine/chord_window_ms`는 `MoachigiSpec`에 반영 안 됨.
+    /// 두 값은 사용자 config 소관. `MoachigiSpec`은 capability 마커(Some/None)만 표현.
     #[test]
     fn sv3_supports_moachigi_parses_correctly() {
         let json = r#"{
@@ -850,7 +858,7 @@ mod tests {
         assert_eq!(m.chord_window_ms, 0, "Phase7: 키맵 값 무시 → 0");
     }
 
-    /// sv3-no-supports-moachigi: supports_moachigi=false → moachigi None.
+    /// sv3-no-supports-moachigi: `supports_moachigi=false` → moachigi None.
     #[test]
     fn sv3_no_supports_moachigi_gives_none() {
         let json = r#"{
@@ -881,9 +889,9 @@ mod tests {
         assert!(profile.moachigi.is_none(), "v1 프로필 → moachigi None");
     }
 
-    /// sv3-chord-window (Phase 7): 키맵 JSON에 chord_window_ms=50 있어도 MoachigiSpec에 반영 안 됨.
+    /// sv3-chord-window (Phase 7): 키맵 JSON에 `chord_window_ms=50` 있어도 `MoachigiSpec`에 반영 안 됨.
     ///
-    /// raw 파싱은 OK (레거시 JSON 호환). 하지만 MoachigiSpec.chord_window_ms는 항상 0.
+    /// raw 파싱은 OK (레거시 JSON 호환). 하지만 `MoachigiSpec.chord_window_ms`는 항상 0.
     /// 실제 chord 활성은 사용자 config `korean.chord_window_ms`에서 주입됨.
     #[test]
     fn sv3_chord_window_ms_parses() {
@@ -916,7 +924,7 @@ mod tests {
     // (InputEngine 접근 필요한 opt-config-* 테스트는 tests_chord.rs에 위치)
     // ========================================================================
 
-    /// opt-keymap-no-fields: supports_moachigi=true, 두 옵션 필드 없음 → 정상 파싱 + moachigi Some.
+    /// opt-keymap-no-fields: `supports_moachigi=true`, 두 옵션 필드 없음 → 정상 파싱 + moachigi Some.
     #[test]
     fn opt_keymap_no_fields() {
         let json = r#"{
@@ -940,7 +948,7 @@ mod tests {
         assert!(profile.moachigi.is_some(), "supports_moachigi=true → capability 마커 Some");
     }
 
-    /// opt-keymap-stale-fields: 레거시 JSON에 두 필드 잔존해도 파싱 OK + MoachigiSpec 무시.
+    /// opt-keymap-stale-fields: 레거시 JSON에 두 필드 잔존해도 파싱 OK + `MoachigiSpec` 무시.
     #[test]
     fn opt_keymap_stale_fields() {
         // 이전 포맷: bidirectional_combine + chord_window_ms 모두 있음

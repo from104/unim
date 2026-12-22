@@ -1,0 +1,16 @@
+[package]
+name = "unim-num"
+version.workspace = true
+rust-version.workspace = true
+edition = "2021"
+description = "UNIM: 수 형 변환 도우미(포화 변환·정밀도 손실을 한곳에서 밝힌다)"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish = false
+
+# 표준 라이브러리만 쓴다. 어느 크레이트든 부담 없이 기댈 수 있게 의존성을 두지 않는다.
+[dependencies]
+
+[lints]
+workspace = true

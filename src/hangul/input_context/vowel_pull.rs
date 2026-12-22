@@ -51,10 +51,8 @@ pub(super) struct VowelPull {
     /// 낱말 경계(Space·Enter·리셋) 뒤 앱에 글자가 확정됐는지. `reset_run` 은 지우지 않는다
     /// (⌫ 로 run 을 버려도 앞 음절은 화면에 남아 있다).
     text_since_boundary: bool,
-    /// 엔진이 확정된 앞 글자를 지우고 다시 넣을 수 있는지.
-    retract_allowed: bool,
-    /// 비밀번호·PIN 칸 등에서 잠시 끔.
-    suspended: bool,
+    /// 호스트(엔진·입력 칸)가 정하는 조건.
+    host: PullHost,
     /// 낱말 경계 뒤 친 키.
     run_keys: Vec<Key>,
     /// 이 run 에서 앱으로 확정된 글자(음절 모드). 단어 모드에서는 비어 있다.
@@ -63,6 +61,15 @@ pub(super) struct VowelPull {
     last_pull: Option<LastPull>,
     /// 엔진이 가져갈 "확정된 앞 글자 중 지울 개수".
     pending_retract: usize,
+}
+
+/// 끌어오기를 허용·정지하는 호스트 쪽 조건.
+#[derive(Debug, Default)]
+struct PullHost {
+    /// 엔진이 확정된 앞 글자를 지우고 다시 넣을 수 있는지.
+    retract_allowed: bool,
+    /// 비밀번호·PIN 칸 등에서 잠시 끔.
+    suspended: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -88,8 +95,7 @@ impl VowelPull {
             unpack_layout_default: false,
             unpack_override: None,
             text_since_boundary: false,
-            retract_allowed: false,
-            suspended: false,
+            host: PullHost::default(),
             run_keys: Vec::new(),
             run_committed: String::new(),
             last_pull: None,
@@ -98,7 +104,7 @@ impl VowelPull {
     }
 
     fn active(&self) -> bool {
-        !self.targets.is_empty() && !self.suspended
+        !self.targets.is_empty() && !self.host.suspended
     }
 
     fn double_of(&self, x: Cho) -> Option<Cho> {
@@ -108,7 +114,7 @@ impl VowelPull {
     /// 풀어쓰기를 지금 시도할 수 있는지(대상 조합이 있고, 설정이 켜졌고, 일시 정지가 아님).
     fn unpack_on(&self) -> bool {
         !self.unpack_targets.is_empty()
-            && !self.suspended
+            && !self.host.suspended
             && self.unpack_override.unwrap_or(self.unpack_layout_default)
     }
 
@@ -131,11 +137,13 @@ fn common_prefix_chars(a: &str, b: &str) -> usize {
 
 impl HangulInputContext {
     /// 모음 끌어오기가 이 컨텍스트에서 켜져 있는지(자판 능력 기준, 일시 정지와 무관).
+    #[must_use]
     pub fn vowel_pull_enabled(&self) -> bool {
         !self.pull.targets.is_empty()
     }
 
     /// 늘여쓰기 되돌리기(`stretch_cancel`) 설정값.
+    #[must_use]
     pub fn vowel_pull_stretch_cancel(&self) -> bool {
         self.pull.stretch_cancel
     }
@@ -154,6 +162,7 @@ impl HangulInputContext {
 
     /// 사용자 설정(`engine.korean.unpack_lone_double`). `None` = 자판 명세를 따름,
     /// `Some(true)` = 켬, `Some(false)` = 끔.
+    #[must_use]
     pub fn unpack_lone_double_override(&self) -> Option<bool> {
         self.pull.unpack_override
     }
@@ -165,11 +174,13 @@ impl HangulInputContext {
 
     /// 이 자판(활성 조합)에 홀로 쌍자음 풀어쓰기 대상 조합이 있는지. 설정 화면이 항목을 보일지
     /// 정하는 데 쓴다.
+    #[must_use]
     pub fn unpack_lone_double_available(&self) -> bool {
         !self.pull.unpack_targets.is_empty()
     }
 
     /// 자판 명세와 사용자 설정을 합친 현재 유효값(대상 조합 유무 포함, 일시 정지는 보지 않음).
+    #[must_use]
     pub fn unpack_lone_double_effective(&self) -> bool {
         self.unpack_lone_double_available()
             && self.pull.unpack_override.unwrap_or(self.pull.unpack_layout_default)
@@ -289,13 +300,14 @@ impl HangulInputContext {
     }
 
     /// 확정된 앞 글자 교체 허용 여부(컨텍스트를 다시 만들 때 옮겨 담는 데 쓴다).
+    #[must_use]
     pub fn vowel_pull_retract_allowed(&self) -> bool {
-        self.pull.retract_allowed
+        self.pull.host.retract_allowed
     }
 
     /// 엔진이 확정된 앞 글자를 지우고 다시 넣을 수 있는지 알린다(교체 통로가 있는 프런트).
     pub fn set_vowel_pull_retract_allowed(&mut self, on: bool) {
-        self.pull.retract_allowed = on;
+        self.pull.host.retract_allowed = on;
         if !on {
             self.pull.pending_retract = 0;
         }
@@ -305,10 +317,10 @@ impl HangulInputContext {
     ///
     /// 상태가 실제로 바뀔 때만 키열을 버린다(같은 칸 용도가 거듭 와도 진행 중 낱말은 살린다).
     pub fn set_vowel_pull_suspended(&mut self, on: bool) {
-        if self.pull.suspended == on {
+        if self.pull.host.suspended == on {
             return;
         }
-        self.pull.suspended = on;
+        self.pull.host.suspended = on;
         self.pull.reset_run();
         self.pull.pending_retract = 0;
     }
@@ -405,6 +417,7 @@ impl HangulInputContext {
     }
 
     /// 들어온 자모가 끌어오기(또는 그 되돌리기)를 일으키면 처리하고 `true`.
+    #[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
     pub(super) fn pull_try_vowel(&mut self, jamo: JamoEnum, meta: JamoMeta) -> bool {
         if !self.pull.active() || self.composer_type != ComposerType::TwoBul {
             return false;
@@ -492,7 +505,7 @@ impl HangulInputContext {
     /// 키열을 같은 조합 규칙으로 처음부터 돌린 결과 `(확정, preedit)`. 실제 상태는 건드리지 않는다.
     fn pull_simulate(&self, keys: &[Key]) -> (String, String) {
         let mut composer = HangulComposer2Bul::new();
-        *composer.combined_jamo() = self.composer.get_combined_jamo().clone();
+        composer.combined_jamo().clone_from(self.composer.get_combined_jamo());
         let mut scratch = HangulInputContext::new(ComposerType::TwoBul);
         scratch.composer = Box::new(composer);
         for &(j, m) in keys {
@@ -538,7 +551,7 @@ impl HangulInputContext {
             .min(committed_n)
             .min(nc.chars().count());
         let retract = committed_n - keep;
-        if retract > 0 && !self.pull.retract_allowed {
+        if retract > 0 && !self.pull.host.retract_allowed {
             unim_log!("CONTEXT", "vowel_pull {}: 확정 글자 {}개 교체 필요, 교체 통로 없음 → 건너뜀", why, retract);
             return false;
         }
@@ -594,9 +607,9 @@ mod tests {
             };
             shifted = false;
             let j = if let Some(i) = CHO.chars().position(|x| x == c) {
-                JamoEnum::Cho(Cho::from_sequence(i as i32).unwrap())
+                JamoEnum::Cho(Cho::from_sequence(i32::try_from(i).unwrap_or(i32::MAX)).unwrap())
             } else if let Some(i) = JUNG.chars().position(|x| x == c) {
-                JamoEnum::Jung(Jung::from_sequence(i as i32).unwrap())
+                JamoEnum::Jung(Jung::from_sequence(i32::try_from(i).unwrap_or(i32::MAX)).unwrap())
             } else {
                 panic!("자모 아님: {c}");
             };

@@ -54,19 +54,23 @@ pub struct Span {
 
 impl Span {
     /// 표본 수.
+    #[must_use]
     pub fn len(&self) -> u64 {
         self.end - self.start
     }
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.end == self.start
     }
     /// 시작 시각(ms).
+    #[must_use]
     pub fn start_ms(&self) -> u64 {
-        self.start * 1000 / SAMPLE_RATE as u64
+        self.start * 1000 / u64::from(SAMPLE_RATE)
     }
     /// 끝 시각(ms).
+    #[must_use]
     pub fn end_ms(&self) -> u64 {
-        self.end * 1000 / SAMPLE_RATE as u64
+        self.end * 1000 / u64::from(SAMPLE_RATE)
     }
 }
 
@@ -124,8 +128,9 @@ pub struct Segmenter {
 
 impl Segmenter {
     /// `origin` 은 처음 `push` 하는 표본의 원본 표본 번호다(처음부터면 0).
+    #[must_use]
     pub fn new(cfg: VadConfig, origin: u64) -> Self {
-        let frames = |secs: f32| ((secs * 50.0).round() as usize).max(1);
+        let frames = |secs: f32| unim_num::f32_to_usize((secs * 50.0).round()).max(1);
         Self {
             pause_frames: frames(cfg.pause_secs),
             idle_frames: cfg.idle_secs.filter(|s| s.is_finite()).map(frames),
@@ -213,11 +218,13 @@ impl Segmenter {
     }
 
     /// 지금 말하는 중으로 보고 있는가(막대 표시용).
+    #[must_use]
     pub fn in_speech(&self) -> bool {
         self.in_speech
     }
 
     /// 지금까지 받은 표본 다음의 원본 표본 번호(`origin` + 받은 표본 수).
+    #[must_use]
     pub fn position(&self) -> u64 {
         self.pos + self.partial.len() as u64
     }
@@ -335,10 +342,11 @@ impl Segmenter {
 }
 
 fn rms(frame: &[f32]) -> f32 {
-    (frame.iter().map(|s| s * s).sum::<f32>() / frame.len() as f32).sqrt()
+    (frame.iter().map(|s| s * s).sum::<f32>() / unim_num::usize_to_f32(frame.len())).sqrt()
 }
 
 /// 파일 전체를 구간으로 나눈다(저절로 끄기는 무시). 위치는 `pcm` 처음부터 센다.
+#[must_use]
 pub fn split_segments(pcm: &[f32], cfg: VadConfig) -> Vec<Segment> {
     let mut seg = Segmenter::new(VadConfig { idle_secs: None, ..cfg }, 0);
     let mut out: Vec<Segment> = seg
@@ -354,6 +362,7 @@ pub fn split_segments(pcm: &[f32], cfg: VadConfig) -> Vec<Segment> {
 }
 
 /// 파일 전체를 구간으로 나눠 표본만 돌려준다.
+#[must_use]
 pub fn split(pcm: &[f32], cfg: VadConfig) -> Vec<Vec<f32>> {
     split_segments(pcm, cfg).into_iter().map(|s| s.pcm).collect()
 }
@@ -363,20 +372,20 @@ mod tests {
     use super::*;
 
     fn tone(secs: f32, amp: f32) -> Vec<f32> {
-        let n = (secs * SAMPLE_RATE as f32) as usize;
-        (0..n).map(|i| amp * (i as f32 * 0.07).sin()).collect()
+        let n = unim_num::f32_to_usize(secs * unim_num::u32_to_f32(SAMPLE_RATE));
+        (0..n).map(|i| amp * (unim_num::usize_to_f32(i) * 0.07).sin()).collect()
     }
     fn quiet(secs: f32) -> Vec<f32> {
         // 아주 약한 잡음(바닥 추적용)
-        let n = (secs * SAMPLE_RATE as f32) as usize;
-        (0..n).map(|i| 0.001 * ((i * 7919 % 13) as f32 / 13.0 - 0.5)).collect()
+        let n = unim_num::f32_to_usize(secs * unim_num::u32_to_f32(SAMPLE_RATE));
+        (0..n).map(|i| 0.001 * (unim_num::usize_to_f32(i * 7919 % 13) / 13.0 - 0.5)).collect()
     }
     /// 시험은 기본값과 무관하게 쉼 0.8초로 본다.
     fn cfg() -> VadConfig {
         VadConfig { pause_secs: 0.8, ..Default::default() }
     }
     fn secs(s: &[f32]) -> f32 {
-        s.len() as f32 / SAMPLE_RATE as f32
+        unim_num::usize_to_f32(s.len()) / unim_num::u32_to_f32(SAMPLE_RATE)
     }
 
     #[test]
@@ -431,7 +440,7 @@ mod tests {
         let mut seg = Segmenter::new(VadConfig::default(), 0);
         let mut pcm = quiet(0.3);
         pcm.extend(tone(0.7, 0.2));
-        assert!(seg.push(&pcm).is_empty());
+        assert_eq!(seg.push(&pcm), [] as [crate::vad::VadEvent; 0]);
         let s = seg.finish().expect("말하던 구간");
         assert!(secs(&s.pcm) >= 0.7);
         assert_eq!(s.cut, Cut::End);
@@ -459,7 +468,7 @@ mod tests {
         for s in split_segments(&pcm, cfg()) {
             assert_eq!(s.cut, Cut::Pause);
             assert_eq!(s.span.len(), s.pcm.len() as u64);
-            assert_eq!(&pcm[s.span.start as usize..s.span.end as usize], &s.pcm[..]);
+            assert_eq!(&pcm[usize::try_from(s.span.start).unwrap_or(usize::MAX)..usize::try_from(s.span.end).unwrap_or(usize::MAX)], &s.pcm[..]);
         }
     }
 
@@ -495,7 +504,7 @@ mod tests {
     #[test]
     fn no_idle_never_times_out() {
         let mut seg = Segmenter::new(VadConfig { idle_secs: None, ..Default::default() }, 0);
-        assert!(seg.push(&quiet(30.0)).is_empty());
+        assert_eq!(seg.push(&quiet(30.0)), [] as [crate::vad::VadEvent; 0]);
     }
 
     #[test]
@@ -519,7 +528,7 @@ mod tests {
         let mut seg = Segmenter::new(VadConfig { idle_secs: None, ..cfg() }, 0);
         seg.prime(&hum(3.0), false);
         assert!(!seg.in_speech());
-        assert!(seg.push(&hum(2.0)).is_empty());
+        assert_eq!(seg.push(&hum(2.0)), [] as [crate::vad::VadEvent; 0]);
         assert!(!seg.in_speech());
         assert_eq!(seg.position(), 32_000);
     }
@@ -544,7 +553,7 @@ mod tests {
         let mut seg = Segmenter::new(VadConfig { idle_secs: None, ..cfg() }, 0);
         seg.prime(&quiet(1.0), true);
         let mut all = quiet(2.0);
-        assert!(seg.push(&all).is_empty());
+        assert_eq!(seg.push(&all), [] as [crate::vad::VadEvent; 0]);
         assert!(!seg.in_speech());
         // 그 뒤 말은 원래 위치로 잡힌다(앞 여유는 앞 무음으로 들어간다).
         let mut pcm = tone(1.0, 0.2);
@@ -552,7 +561,7 @@ mod tests {
         let ev = seg.push(&pcm);
         all.extend(pcm);
         let VadEvent::Segment(s) = &ev[0] else { panic!("{ev:?}") };
-        assert_eq!(&all[s.span.start as usize..s.span.end as usize], &s.pcm[..]);
+        assert_eq!(&all[usize::try_from(s.span.start).unwrap_or(usize::MAX)..usize::try_from(s.span.end).unwrap_or(usize::MAX)], &s.pcm[..]);
         let mut seg = Segmenter::new(VadConfig::default(), 0);
         seg.prime(&quiet(0.5), true);
         assert_eq!(seg.finish(), None);

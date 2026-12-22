@@ -12,8 +12,8 @@
 
 use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -64,7 +64,7 @@ pub fn is_installed() -> bool {
 /// 설치 폴더(레지스트리 `InstallDir`).
 pub fn install_dir() -> Option<PathBuf> {
     let mut buf = vec![0u16; 1024];
-    let mut size = (buf.len() * 2) as u32;
+    let mut size = u32::try_from(buf.len() * 2).unwrap_or(u32::MAX);
     let r = unsafe {
         RegGetValueW(
             HKEY_LOCAL_MACHINE,
@@ -72,8 +72,8 @@ pub fn install_dir() -> Option<PathBuf> {
             w!("InstallDir"),
             RRF_RT_REG_SZ | RRF_SUBKEY_WOW6464KEY,
             None,
-            Some(buf.as_mut_ptr() as *mut core::ffi::c_void),
-            Some(&mut size),
+            Some(buf.as_mut_ptr().cast::<core::ffi::c_void>()),
+            Some(&raw mut size),
         )
     };
     if r.is_err() {
@@ -119,8 +119,8 @@ fn create_job() -> Option<HANDLE> {
         let r = SetInformationJobObject(
             job,
             JobObjectExtendedLimitInformation,
-            &info as *const _ as *const core::ffi::c_void,
-            std::mem::size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+            (&raw const info).cast::<core::ffi::c_void>(),
+            unim_num::size_u32::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>(),
         );
         if r.is_err() {
             let _ = CloseHandle(job);
@@ -154,7 +154,7 @@ fn push_event(queue: &IncomingQueue, hwnd_raw: isize, ev: HubEvent) {
 
 /// 감독 스레드를 1회 기동한다.
 pub fn start(queue: IncomingQueue, hwnd_raw: isize) {
-    std::thread::spawn(move || supervise(queue, hwnd_raw));
+    std::thread::spawn(move || supervise(&queue, hwnd_raw));
 }
 
 /// 허브 종료 시 호출 — 자식을 끝낸다.
@@ -168,7 +168,50 @@ pub fn shutdown() {
     }
 }
 
-fn supervise(queue: IncomingQueue, hwnd_raw: isize) {
+/// 음성 프로세스를 창 없이 띄운다.
+fn spawn_voice(exe: &Path, dir: &Path) -> std::io::Result<Child> {
+    let log = std::env::temp_dir().join("unim-voice.log");
+    Command::new(exe)
+        .arg("--serve")
+        .arg("--log-file")
+        .arg(&log)
+        .current_dir(dir)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .creation_flags(CREATE_NO_WINDOW)
+        .spawn()
+}
+
+/// 자식 프로세스를 기다린 결과.
+enum ChildEnd {
+    /// 스스로 끝났다(상태를 못 읽었으면 `None`).
+    Exited(Option<ExitStatus>),
+    /// 허브가 멈추며 끝냈다.
+    Stopped,
+}
+
+/// 자식이 끝나거나 허브가 멈출 때까지 기다린다.
+fn wait_child(child: &mut Child) -> ChildEnd {
+    loop {
+        match child.try_wait() {
+            Ok(Some(s)) => return ChildEnd::Exited(Some(s)),
+            Ok(None) => {}
+            Err(e) => {
+                logln!("voice_proc: try_wait failed ({e})");
+                return ChildEnd::Exited(None);
+            }
+        }
+        if STOP.load(Ordering::SeqCst) {
+            let _ = child.kill();
+            let _ = child.wait();
+            return ChildEnd::Stopped;
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+}
+
+fn supervise(queue: &IncomingQueue, hwnd_raw: isize) {
     let job = create_job();
     if job.is_none() {
         logln!("voice_proc: job object failed — child won't auto-die with hub");
@@ -186,7 +229,7 @@ fn supervise(queue: IncomingQueue, hwnd_raw: isize) {
         if last_installed != Some(installed) {
             last_installed = Some(installed);
             logln!("voice_proc: installed={installed}");
-            push_event(&queue, hwnd_raw, HubEvent::InstallChanged);
+            push_event(queue, hwnd_raw, HubEvent::InstallChanged);
         }
         let Some(dir) = dir else {
             // 제거됨 — 다음 설치에서 다시 시작할 수 있게 실패 기록을 지운다.
@@ -212,18 +255,7 @@ fn supervise(queue: IncomingQueue, hwnd_raw: isize) {
             continue;
         }
 
-        let log = std::env::temp_dir().join("unim-voice.log");
-        let mut child = match Command::new(&exe)
-            .arg("--serve")
-            .arg("--log-file")
-            .arg(&log)
-            .current_dir(&dir)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-        {
+        let mut child = match spawn_voice(&exe, &dir) {
             Ok(c) => c,
             Err(e) => {
                 logln!("voice_proc: spawn failed ({e})");
@@ -235,7 +267,7 @@ fn supervise(queue: IncomingQueue, hwnd_raw: isize) {
                     }
                     RestartDecision::GiveUp => {
                         gave_up = true;
-                        push_event(&queue, hwnd_raw, HubEvent::VoiceGaveUp);
+                        push_event(queue, hwnd_raw, HubEvent::VoiceGaveUp);
                     }
                 }
                 continue;
@@ -245,34 +277,16 @@ fn supervise(queue: IncomingQueue, hwnd_raw: isize) {
         CHILD_PID.store(pid, Ordering::SeqCst);
         if let Some(j) = job {
             unsafe {
-                let _ = AssignProcessToJobObject(j, HANDLE(child.as_raw_handle() as *mut _));
+                let _ = AssignProcessToJobObject(j, HANDLE(child.as_raw_handle().cast()));
             }
         }
         logln!("voice_proc: spawned pid={pid} exe={}", exe.display());
         let started = Instant::now();
-        let mut stopped = false;
-        let status = loop {
-            match child.try_wait() {
-                Ok(Some(s)) => break Some(s),
-                Ok(None) => {}
-                Err(e) => {
-                    logln!("voice_proc: try_wait failed ({e})");
-                    break None;
-                }
-            }
-            if STOP.load(Ordering::SeqCst) {
-                stopped = true;
-                break None;
-            }
-            std::thread::sleep(Duration::from_millis(500));
-        };
-        if stopped {
-            let _ = child.kill();
-            let _ = child.wait();
-            CHILD_PID.store(0, Ordering::SeqCst);
-            return;
-        }
+        let ended = wait_child(&mut child);
         CHILD_PID.store(0, Ordering::SeqCst);
+        let ChildEnd::Exited(status) = ended else {
+            return;
+        };
         logln!(
             "voice_proc: child exited status={status:?} after {:?}",
             started.elapsed()
@@ -292,7 +306,7 @@ fn supervise(queue: IncomingQueue, hwnd_raw: isize) {
             RestartDecision::GiveUp => {
                 logln!("voice_proc: 5 consecutive failures — giving up");
                 gave_up = true;
-                push_event(&queue, hwnd_raw, HubEvent::VoiceGaveUp);
+                push_event(queue, hwnd_raw, HubEvent::VoiceGaveUp);
             }
         }
     }

@@ -90,12 +90,12 @@ pub struct Mic {
 #[cfg(unix)]
 fn in_path(name: &str) -> bool {
     std::env::var_os("PATH")
-        .map(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()))
-        .unwrap_or(false)
+        .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join(name).is_file()))
 }
 
 /// 녹음 프로그램 인자. `mic` 이 비어 있지 않으면 장치를 지정한다(`pw-record --target`, `parecord -d`).
 /// `arecord` 는 ALSA 장치 이름을 쓰는데 마이크 이름은 PipeWire·Pulse 소스 이름이라 맞지 않으므로 지정하지 않는다.
+#[must_use]
 pub fn build_args(prog: &str, mic: &str) -> Vec<String> {
     let rate = RATE.to_string();
     let mut a: Vec<String> = match prog {
@@ -131,20 +131,18 @@ fn run_capture(mut cmd: Command, secs: u64) -> Option<String> {
         let _ = so.read_to_string(&mut s);
         let _ = tx.send(s);
     });
-    match rx.recv_timeout(Duration::from_secs(secs)) {
-        Ok(out) => {
-            let ok = child.wait().map(|s| s.success()).unwrap_or(false);
-            ok.then_some(out)
-        }
-        Err(_) => {
-            let _ = child.kill();
-            let _ = child.wait();
-            None
-        }
+    if let Ok(out) = rx.recv_timeout(Duration::from_secs(secs)) {
+        let ok = child.wait().is_ok_and(|s| s.success());
+        ok.then_some(out)
+    } else {
+        let _ = child.kill();
+        let _ = child.wait();
+        None
     }
 }
 
 /// `pactl` 을 돌려 표준출력을 받는다(항목 이름이 번역되지 않게 `LC_ALL=C`, 2초 제한). 실패·시간 초과는 `None`.
+#[must_use]
 pub fn pactl(args: &[&str]) -> Option<String> {
     let mut c = Command::new("pactl");
     c.env("LC_ALL", "C").args(args);
@@ -152,6 +150,7 @@ pub fn pactl(args: &[&str]) -> Option<String> {
 }
 
 /// `pactl list sources` 출력을 읽는다. 스피커 출력을 되받는 모니터 소스는 뺀다.
+#[must_use]
 pub fn parse_sources(text: &str) -> Vec<MicInfo> {
     let mut out: Vec<MicInfo> = Vec::new();
     let mut cur: Option<MicInfo> = None;
@@ -190,6 +189,10 @@ pub fn parse_sources(text: &str) -> Vec<MicInfo> {
 }
 
 /// 마이크 목록(PipeWire·PulseAudio 의 입력 소스). `pactl` 이 없거나 답하지 않으면 `Err`.
+///
+/// # Errors
+///
+/// 실패하면 까닭을 적은 문자열을 돌려준다.
 pub fn list_mics() -> Result<Vec<MicInfo>, String> {
     let text = pactl(&["list", "sources"]).ok_or("마이크 목록을 읽지 못함(pactl 없음 또는 응답 없음)")?;
     Ok(parse_sources(&text))
@@ -239,7 +242,7 @@ fn s16le(carry: &mut Option<u8>, buf: &[u8]) -> Vec<f32> {
     if bytes.len() % 2 == 1 {
         *carry = bytes.pop();
     }
-    bytes.as_chunks::<2>().0.iter().map(|b| i16::from_le_bytes(*b) as f32 / 32768.0).collect()
+    bytes.as_chunks::<2>().0.iter().map(|b| f32::from(i16::from_le_bytes(*b)) / 32768.0).collect()
 }
 
 #[cfg(unix)]
@@ -257,7 +260,7 @@ fn start_next(
 ) -> Option<(String, std::process::ChildStdout, Option<String>)> {
     for mut c in cands.by_ref() {
         // 멈춤과 겨루지 않게 잠금 안에서 멈춤을 보고 띄운다 — stop 은 같은 잠금 안에서 죽인다.
-        let mut slot = inner.child.lock().unwrap_or_else(|e| e.into_inner());
+        let mut slot = inner.child.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if inner.stopped.load(Ordering::SeqCst) {
             return None;
         }
@@ -270,7 +273,7 @@ fn start_next(
                     continue;
                 };
                 *slot = Some(child);
-                *inner.program.lock().unwrap_or_else(|e| e.into_inner()) = c.program.clone();
+                (*inner.program.lock().unwrap_or_else(std::sync::PoisonError::into_inner)).clone_from(&c.program);
                 return Some((c.program, out, c.note));
             }
             Err(e) => failed.push(format!("{}: 실행 실패({e})", c.program)),
@@ -282,7 +285,7 @@ fn start_next(
 /// 녹음 스레드: 읽고, 소리 없이 끝난 프로그램은 다음으로 넘기고, 끝 이벤트를 한 번 낸다.
 #[cfg(unix)]
 fn run(
-    inner: Arc<Inner>,
+    inner: &Inner,
     first: (String, std::process::ChildStdout, Option<String>),
     mut cands: std::vec::IntoIter<Cand>,
     mut failed: Vec<String>,
@@ -315,7 +318,7 @@ fn run(
             }
         }
         drop(out);
-        let status = inner.child.lock().unwrap_or_else(|e| e.into_inner()).take().map(|mut c| c.wait());
+        let status = inner.child.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take().map(|mut c| c.wait());
         if inner.stopped.load(Ordering::SeqCst) {
             sink(MicEvent::Ended);
             return;
@@ -330,7 +333,7 @@ fn run(
             return;
         }
         failed.push(format!("{program}: 소리 없이 끝남({how})"));
-        cur = start_next(&inner, &mut cands, &mut failed);
+        cur = start_next(inner, &mut cands, &mut failed);
     }
     if inner.stopped.load(Ordering::SeqCst) {
         sink(MicEvent::Ended);
@@ -342,12 +345,20 @@ fn run(
 #[cfg(unix)]
 impl Mic {
     /// 기본 방법으로 연다(`id` 가 빈 문자열이면 시스템 기본 마이크).
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 까닭을 적은 문자열을 돌려준다.
     pub fn open(id: &str, sink: impl FnMut(MicEvent) + Send + 'static) -> Result<Mic, String> {
         Mic::open_with(&MicOptions { id, ..Default::default() }, sink)
     }
 
     /// 녹음을 연다. 띄울 수 있는 녹음 프로그램이 하나도 없으면 `Err`. 띄운 뒤의 실패(소리 없이 끝남 → 다음
     /// 프로그램, 모두 실패)는 이벤트로 온다.
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 까닭을 적은 문자열을 돌려준다.
     pub fn open_with(o: &MicOptions, sink: impl FnMut(MicEvent) + Send + 'static) -> Result<Mic, String> {
         let (cands, notes) = candidates(o);
         if cands.is_empty() {
@@ -369,9 +380,9 @@ impl Mic {
         let i2 = inner.clone();
         let thread = std::thread::Builder::new()
             .name("unim-asr-mic".into())
-            .spawn(move || run(i2, first, cands, failed, notes, sink))
+            .spawn(move || run(&i2, first, cands, failed, notes, sink))
             .map_err(|e| {
-                if let Some(mut c) = inner.child.lock().unwrap_or_else(|e| e.into_inner()).take() {
+                if let Some(mut c) = inner.child.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take() {
                     let _ = c.kill();
                     let _ = c.wait();
                 }
@@ -381,13 +392,14 @@ impl Mic {
     }
 
     /// 지금 쓰는 녹음 프로그램(`pw-record` 등, 시험 명령이면 `command`). 넘어가면 바뀐다.
+    #[must_use]
     pub fn program(&self) -> String {
-        self.inner.program.lock().unwrap_or_else(|e| e.into_inner()).clone()
+        self.inner.program.lock().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
     }
 
     /// 녹음을 끝내고 마이크를 닫는다. 끝나면 `Ended` 가 한 번 온다(이미 `Lost` 였으면 오지 않는다).
     pub fn stop(self) {
-        drop(self)
+        drop(self);
     }
 }
 
@@ -395,7 +407,7 @@ impl Mic {
 impl Drop for Mic {
     fn drop(&mut self) {
         {
-            let mut slot = self.inner.child.lock().unwrap_or_else(|e| e.into_inner());
+            let mut slot = self.inner.child.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
             self.inner.stopped.store(true, Ordering::SeqCst);
             if let Some(c) = slot.as_mut() {
                 let _ = c.kill();
@@ -458,7 +470,7 @@ mod tests {
                 MicInfo { id: "bare_source".into(), name: "bare_source".into() },
             ]
         );
-        assert!(parse_sources("").is_empty());
+        assert_eq!(parse_sources(""), [] as [crate::capture::MicInfo; 0]);
     }
 
     #[cfg(unix)]

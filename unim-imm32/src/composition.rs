@@ -60,21 +60,21 @@ impl UnimCompositionString {
     /// (guaranteed by [`with_comp_string`] before this is called).
     pub unsafe fn initialize(&mut self) {
         // Zero everything (offsets/lens/strings).
-        core::ptr::write_bytes(self as *mut Self as *mut u8, 0, size_of::<Self>());
+        core::ptr::write_bytes(core::ptr::from_mut(self).cast::<u8>(), 0, size_of::<Self>());
 
-        self.info.dwSize = size_of::<Self>() as u32;
+        self.info.dwSize = unim_num::size_u32::<Self>();
 
-        self.info.dwCompStrOffset = offset_of!(Self, comp_str) as u32;
-        self.info.dwCompAttrOffset = offset_of!(Self, comp_attr) as u32;
-        self.info.dwCompClauseOffset = offset_of!(Self, comp_clause) as u32;
-        self.info.dwCompReadStrOffset = offset_of!(Self, comp_reading_str) as u32;
-        self.info.dwCompReadAttrOffset = offset_of!(Self, comp_reading_attr) as u32;
-        self.info.dwCompReadClauseOffset = offset_of!(Self, comp_reading_clause) as u32;
+        self.info.dwCompStrOffset = u32::try_from(offset_of!(Self, comp_str)).unwrap_or(u32::MAX);
+        self.info.dwCompAttrOffset = u32::try_from(offset_of!(Self, comp_attr)).unwrap_or(u32::MAX);
+        self.info.dwCompClauseOffset = u32::try_from(offset_of!(Self, comp_clause)).unwrap_or(u32::MAX);
+        self.info.dwCompReadStrOffset = u32::try_from(offset_of!(Self, comp_reading_str)).unwrap_or(u32::MAX);
+        self.info.dwCompReadAttrOffset = u32::try_from(offset_of!(Self, comp_reading_attr)).unwrap_or(u32::MAX);
+        self.info.dwCompReadClauseOffset = u32::try_from(offset_of!(Self, comp_reading_clause)).unwrap_or(u32::MAX);
 
-        self.info.dwResultStrOffset = offset_of!(Self, result_str) as u32;
-        self.info.dwResultClauseOffset = offset_of!(Self, result_clause) as u32;
-        self.info.dwResultReadStrOffset = offset_of!(Self, result_reading_str) as u32;
-        self.info.dwResultReadClauseOffset = offset_of!(Self, result_reading_clause) as u32;
+        self.info.dwResultStrOffset = u32::try_from(offset_of!(Self, result_str)).unwrap_or(u32::MAX);
+        self.info.dwResultClauseOffset = u32::try_from(offset_of!(Self, result_clause)).unwrap_or(u32::MAX);
+        self.info.dwResultReadStrOffset = u32::try_from(offset_of!(Self, result_reading_str)).unwrap_or(u32::MAX);
+        self.info.dwResultReadClauseOffset = u32::try_from(offset_of!(Self, result_reading_clause)).unwrap_or(u32::MAX);
     }
 
     /// Write the preedit (composition) string + attrs + clause + cursor.
@@ -82,19 +82,19 @@ impl UnimCompositionString {
         let len = preedit_utf16.len().min(MAX_COMPOSITION_LENGTH);
 
         self.comp_str[..len].copy_from_slice(&preedit_utf16[..len]);
-        self.info.dwCompStrLen = len as u32;
+        self.info.dwCompStrLen = u32::try_from(len).unwrap_or(u32::MAX);
 
         // Whole preedit is being input (no converted/target segment for plain hangul).
-        for b in self.comp_attr[..len].iter_mut() {
-            *b = ATTR_INPUT as u8;
+        for b in &mut self.comp_attr[..len] {
+            *b = u8::try_from(ATTR_INPUT).unwrap_or(u8::MAX);
         }
-        self.info.dwCompAttrLen = len as u32;
+        self.info.dwCompAttrLen = u32::try_from(len).unwrap_or(u32::MAX);
 
         // Single clause spanning the whole preedit: {0, len}.
-        self.comp_clause = [0, len as u32];
-        self.info.dwCompClauseLen = (2 * size_of::<u32>()) as u32; // 8
+        self.comp_clause = [0, u32::try_from(len).unwrap_or(u32::MAX)];
+        self.info.dwCompClauseLen = 2 * unim_num::size_u32::<u32>(); // 8
 
-        self.info.dwCursorPos = len as u32; // caret at end of preedit
+        self.info.dwCursorPos = u32::try_from(len).unwrap_or(u32::MAX); // caret at end of preedit
         self.info.dwDeltaStart = 0;
     }
 
@@ -104,20 +104,16 @@ impl UnimCompositionString {
         let len = result_utf16.len().min(MAX_COMPOSITION_LENGTH);
 
         self.result_str[..len].copy_from_slice(&result_utf16[..len]);
-        self.info.dwResultStrLen = len as u32;
+        self.info.dwResultStrLen = u32::try_from(len).unwrap_or(u32::MAX);
 
-        self.result_clause = [0, len as u32];
-        self.info.dwResultClauseLen = (2 * size_of::<u32>()) as u32; // 8
+        self.result_clause = [0, u32::try_from(len).unwrap_or(u32::MAX)];
+        self.info.dwResultClauseLen = 2 * unim_num::size_u32::<u32>(); // 8
     }
 
     /// Clear the composition (preedit) portion only; leaves result intact.
     pub fn clear_preedit(&mut self) {
-        for b in self.comp_str.iter_mut() {
-            *b = 0;
-        }
-        for b in self.comp_attr.iter_mut() {
-            *b = 0;
-        }
+        self.comp_str.fill(0);
+        self.comp_attr.fill(0);
         self.comp_clause = [0, 0];
         self.info.dwCompStrLen = 0;
         self.info.dwCompAttrLen = 0;
@@ -126,11 +122,9 @@ impl UnimCompositionString {
         self.info.dwDeltaStart = 0;
     }
 
-    /// Clear the result portion (after it has been delivered via GCS_RESULTSTR).
+    /// Clear the result portion (after it has been delivered via `GCS_RESULTSTR`).
     pub fn clear_result(&mut self) {
-        for b in self.result_str.iter_mut() {
-            *b = 0;
-        }
+        self.result_str.fill(0);
         self.result_clause = [0, 0];
         self.info.dwResultStrLen = 0;
         self.info.dwResultClauseLen = 0;
@@ -145,9 +139,9 @@ impl UnimCompositionString {
 /// # Safety
 /// `himc` must be a valid IMM32 input context handle (from an IMM32 callback).
 unsafe fn with_comp_string<R>(himc: HIMC, f: impl FnOnce(&mut UnimCompositionString) -> R) -> Option<R> {
-    let need = size_of::<UnimCompositionString>() as u32;
+    let need = unim_num::size_u32::<UnimCompositionString>();
 
-    let ic = ImmLockIMC(himc) as *mut INPUTCONTEXT;
+    let ic = ImmLockIMC(himc).cast::<INPUTCONTEXT>();
     if ic.is_null() {
         return None;
     }
@@ -166,7 +160,7 @@ unsafe fn with_comp_string<R>(himc: HIMC, f: impl FnOnce(&mut UnimCompositionStr
         return None;
     }
 
-    let p = ImmLockIMCC((*ic).hCompStr) as *mut UnimCompositionString;
+    let p = ImmLockIMCC((*ic).hCompStr).cast::<UnimCompositionString>();
     if p.is_null() {
         let _ = ImmUnlockIMC(himc);
         return None;
@@ -220,24 +214,24 @@ unsafe fn write_transmsgs(transbuf: *mut TRANSMSGLIST, msgs: &[Msg]) -> u32 {
             lParam: LPARAM(m.lparam),
         };
     }
-    n as u32
+    u32::try_from(n).unwrap_or(u32::MAX)
 }
 
 /// Composition flag set carried by an updating `WM_IME_COMPOSITION` for the
 /// preedit (comp) portion.
 #[inline]
 fn comp_flags() -> isize {
-    (GCS_COMPSTR.0
+    isize::try_from(GCS_COMPSTR.0
         | GCS_COMPATTR.0
         | GCS_COMPCLAUSE.0
         | GCS_CURSORPOS.0
-        | GCS_DELTASTART.0) as isize
+        | GCS_DELTASTART.0).unwrap_or(isize::MAX)
 }
 
 /// Flag set for the result (committed) portion.
 #[inline]
 fn result_flags() -> isize {
-    (GCS_RESULTSTR.0 | GCS_RESULTCLAUSE.0) as isize
+    isize::try_from(GCS_RESULTSTR.0 | GCS_RESULTCLAUSE.0).unwrap_or(isize::MAX)
 }
 
 /// Build the COMPOSITIONSTRING into the HIMC's IMCC and emit the matching
@@ -387,14 +381,14 @@ unsafe fn enqueue_messages(himc: HIMC, msgs: &[Msg]) -> bool {
         return true;
     }
 
-    let ic = ImmLockIMC(himc) as *mut INPUTCONTEXT;
+    let ic = ImmLockIMC(himc).cast::<INPUTCONTEXT>();
     if ic.is_null() {
         return false;
     }
 
     let old_count = (*ic).dwNumMsgBuf as usize;
     let new_count = old_count + msgs.len();
-    let need = (new_count * size_of::<TRANSMSG>()) as u32;
+    let need = u32::try_from(new_count * size_of::<TRANSMSG>()).unwrap_or(u32::MAX);
 
     // Ensure hMsgBuf exists and is large enough to hold old + new records.
     if (*ic).hMsgBuf.is_invalid() {
@@ -407,7 +401,7 @@ unsafe fn enqueue_messages(himc: HIMC, msgs: &[Msg]) -> bool {
         return false;
     }
 
-    let base = ImmLockIMCC((*ic).hMsgBuf) as *mut TRANSMSG;
+    let base = ImmLockIMCC((*ic).hMsgBuf).cast::<TRANSMSG>();
     if base.is_null() {
         let _ = ImmUnlockIMC(himc);
         return false;
@@ -420,7 +414,7 @@ unsafe fn enqueue_messages(himc: HIMC, msgs: &[Msg]) -> bool {
             lParam: LPARAM(m.lparam),
         };
     }
-    (*ic).dwNumMsgBuf = new_count as u32;
+    (*ic).dwNumMsgBuf = u32::try_from(new_count).unwrap_or(u32::MAX);
 
     let _ = ImmUnlockIMCC((*ic).hMsgBuf);
     let _ = ImmUnlockIMC(himc);
@@ -470,7 +464,7 @@ pub unsafe fn commit_composition(himc: HIMC, result: &str) {
 
 /// Force-terminate any active composition: empty the comp string and enqueue
 /// `WM_IME_COMPOSITION(0,0)` + `WM_IME_ENDCOMPOSITION(0,0)` into the context
-/// message buffer (DESIGN.md §5.5 cancel row). Used by `NotifyIME` (CPS_CANCEL)
+/// message buffer (DESIGN.md §5.5 cancel row). Used by `NotifyIME` (`CPS_CANCEL`)
 /// where there is no transbuf — the caller drives delivery via
 /// `ImmGenerateMessage` AFTER this returns.
 ///

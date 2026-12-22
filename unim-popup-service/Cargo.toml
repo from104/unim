@@ -12,6 +12,7 @@ name = "unim-popup-service"
 path = "src/main.rs"
 
 [dependencies]
+unim-num.workspace = true
 # Core
 unim = { path = ".." }
 unim-gui-common = { path = "../unim-gui-common" }
@@ -56,3 +57,6 @@ default = ["x11-backend"]
 # wayland-backend은 시스템에 libgtk4-layer-shell-dev 가 있을 때만 enable (Phase 4).
 x11-backend = ["dep:xcb", "dep:gdk4-x11"]
 wayland-backend = ["dep:wayland-client", "dep:wayland-protocols", "dep:gdk4-wayland", "dep:gtk4-layer-shell"]
+
+[lints]
+workspace = true

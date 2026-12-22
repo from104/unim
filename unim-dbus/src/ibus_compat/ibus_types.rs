@@ -1,22 +1,22 @@
-//! IBus GVariant 직렬화 타입
+//! `IBus` `GVariant` 직렬화 타입
 //!
-//! IBus 프로토콜의 CommitText, UpdatePreeditText 시그널은
-//! IBusSerializable 기반의 커스텀 GVariant 형식을 사용한다.
+//! `IBus` 프로토콜의 `CommitText`, `UpdatePreeditText` 시그널은
+//! `IBusSerializable` 기반의 커스텀 `GVariant` 형식을 사용한다.
 //!
-//! ## IBusSerializable 직렬화 형식
+//! ## `IBusSerializable` 직렬화 형식
 //!
-//! 모든 IBus 객체는 `(sa{sv}...)` 구조:
-//! - `s`: 타입 이름 (예: "IBusText")
+//! 모든 `IBus` 객체는 `(sa{sv}...)` 구조:
+//! - `s`: 타입 이름 (예: "`IBusText`")
 //! - `a{sv}`: 첨부 데이터 (보통 빈 dict)
 //! - `...`: 타입별 추가 필드
 //!
 //! ## 참고
 //!
-//! IBus 소스: <https://github.com/ibus/ibus/blob/main/src/ibustext.c>
+//! `IBus` 소스: <https://github.com/ibus/ibus/blob/main/src/ibustext.c>
 
 use zbus::zvariant::{self, Value};
 
-/// IBusAttribute 타입 상수
+/// `IBusAttribute` 타입 상수
 #[repr(u32)]
 #[derive(Debug, Clone, Copy)]
 pub enum IBusAttrType {
@@ -28,7 +28,7 @@ pub enum IBusAttrType {
     Background = 3,
 }
 
-/// IBusAttribute 밑줄 스타일 상수
+/// `IBusAttribute` 밑줄 스타일 상수
 #[repr(u32)]
 #[derive(Debug, Clone, Copy)]
 pub enum IBusAttrUnderline {
@@ -44,7 +44,7 @@ pub enum IBusAttrUnderline {
     Error = 4,
 }
 
-/// IBus Capabilities 비트마스크
+/// `IBus` Capabilities 비트마스크
 #[allow(dead_code)]
 pub mod caps {
     pub const PREEDIT_TEXT: u32 = 1 << 0;
@@ -55,13 +55,13 @@ pub mod caps {
     pub const SURROUNDING_TEXT: u32 = 1 << 5;
 }
 
-/// IBusEngine Preedit 커밋 모드 (UpdatePreeditTextWithMode 4번째 인자)
+/// `IBusEngine` Preedit 커밋 모드 (`UpdatePreeditTextWithMode` 4번째 인자)
 ///
 /// 클라이언트가 로컬로 잔여 preedit 을 정리할 때(포커스 아웃·클릭 등) 그
 /// 문자열을 어떻게 처리할지 지시하는 값이다. COMMIT 을 보내면 클라이언트가
-/// 남은 preedit 을 자체적으로 커밋해 버리므로, 데몬이 이미 CommitText 를
+/// 남은 preedit 을 자체적으로 커밋해 버리므로, 데몬이 이미 `CommitText` 를
 /// 쏜 경로(FocusOut/Reset)와 겹치면 이중 커밋이 된다 — UNIM 은 항상
-/// CLEAR 만 사용한다 (ibus_context.rs::emit_update_preedit 참고).
+/// CLEAR 만 사용한다 (`ibus_context.rs::emit_update_preedit` 참고).
 #[allow(dead_code)]
 pub mod preedit_mode {
     /// 클라이언트 로컬 preedit 을 버림 — UNIM 이 항상 쓰는 값.
@@ -74,16 +74,17 @@ pub mod preedit_mode {
 /// 빈 attachments dict `a{sv}` 생성
 ///
 /// ⚠️ `Value::new(..)` 로 감싸지 **않는다**. 구조체 필드를 `Value` 로 넣으면
-/// zvariant 가 그 자리를 `v`(variant) 로 만들어 버려 시그니처가 IBus 계약과
-/// 어긋난다. IBus 클라이언트는 `a{sv}` 를 기대하므로 맵을 그대로 넣어야 한다.
+/// zvariant 가 그 자리를 `v`(variant) 로 만들어 버려 시그니처가 `IBus` 계약과
+/// 어긋난다. `IBus` 클라이언트는 `a{sv}` 를 기대하므로 맵을 그대로 넣어야 한다.
 fn empty_attachments() -> std::collections::HashMap<String, Value<'static>> {
     std::collections::HashMap::new()
 }
 
-/// IBusAttribute를 GVariant `v`로 직렬화
+/// `IBusAttribute`를 `GVariant` `v`로 직렬화
 ///
 /// 형식: `(sa{sv}uuuu)`
-/// - "IBusAttribute", {}, type, value, start_index, end_index
+/// - "`IBusAttribute`", {}, type, value, `start_index`, `end_index`
+#[must_use]
 pub fn serialize_ibus_attribute(
     attr_type: IBusAttrType,
     value: u32,
@@ -100,10 +101,11 @@ pub fn serialize_ibus_attribute(
     )))
 }
 
-/// IBusAttrList를 GVariant `v`로 직렬화
+/// `IBusAttrList`를 `GVariant` `v`로 직렬화
 ///
 /// 형식: `(sa{sv}av)`
-/// - "IBusAttrList", {}, [IBusAttribute, ...]
+/// - "`IBusAttrList`", {}, [`IBusAttribute`, ...]
+#[must_use]
 pub fn serialize_ibus_attr_list(attrs: Vec<Value<'static>>) -> Value<'static> {
     Value::new(zvariant::Structure::from((
         "IBusAttrList".to_string(),
@@ -112,22 +114,25 @@ pub fn serialize_ibus_attr_list(attrs: Vec<Value<'static>>) -> Value<'static> {
     )))
 }
 
-/// 빈 IBusAttrList 직렬화
+/// 빈 `IBusAttrList` 직렬화
+#[must_use]
 pub fn empty_attr_list() -> Value<'static> {
     serialize_ibus_attr_list(Vec::new())
 }
 
-/// IBusText를 GVariant `v`로 직렬화
+/// `IBusText`를 `GVariant` `v`로 직렬화
 ///
 /// 형식: `(sa{sv}sv)`
-/// - "IBusText", {}, text_string, IBusAttrList
+/// - "`IBusText`", {}, `text_string`, `IBusAttrList`
 ///
-/// CommitText, UpdatePreeditText 시그널의 파라미터로 사용된다.
+/// `CommitText`, `UpdatePreeditText` 시그널의 파라미터로 사용된다.
+#[must_use]
 pub fn serialize_ibus_text(text: &str) -> Value<'static> {
     serialize_ibus_text_with_attrs(text, empty_attr_list())
 }
 
-/// 속성 포함 IBusText 직렬화
+/// 속성 포함 `IBusText` 직렬화
+#[must_use]
 pub fn serialize_ibus_text_with_attrs(text: &str, attr_list: Value<'static>) -> Value<'static> {
     Value::new(zvariant::Structure::from((
         "IBusText".to_string(),
@@ -139,7 +144,8 @@ pub fn serialize_ibus_text_with_attrs(text: &str, attr_list: Value<'static>) -> 
 
 /// 조합 중인 preedit 텍스트 직렬화 (밑줄 속성 포함)
 ///
-/// IBus 관례: preedit 전체에 UNDERLINE_SINGLE 적용
+/// `IBus` 관례: preedit 전체에 `UNDERLINE_SINGLE` 적용
+#[must_use]
 pub fn serialize_preedit_text(text: &str) -> Value<'static> {
     if text.is_empty() {
         return serialize_ibus_text("");
@@ -148,7 +154,7 @@ pub fn serialize_preedit_text(text: &str) -> Value<'static> {
     // IBus attribute 의 start/end 는 **문자 인덱스**다(바이트 아님).
     // 바이트 길이를 넣으면 한글에서 범위를 벗어나 클라이언트가 텍스트를 버린다
     // — 2026-08-09 실측: preedit "한" 이 화면에 빈 문자열로 도착했다.
-    let char_len = text.chars().count() as u32;
+    let char_len = u32::try_from(text.chars().count()).unwrap_or(u32::MAX);
     let underline_attr = serialize_ibus_attribute(
         IBusAttrType::Underline,
         IBusAttrUnderline::Single as u32,
@@ -159,9 +165,10 @@ pub fn serialize_preedit_text(text: &str) -> Value<'static> {
     serialize_ibus_text_with_attrs(text, attr_list)
 }
 
-/// IBusEngineDesc를 GVariant `v`로 직렬화 (ListEngines, GetGlobalEngine용)
+/// `IBusEngineDesc`를 `GVariant` `v`로 직렬화 (`ListEngines`, `GetGlobalEngine`용)
 ///
 /// 형식: `(sa{sv}ssssssssssssss)`
+#[must_use]
 pub fn serialize_engine_desc() -> Value<'static> {
     Value::new(zvariant::Structure::from((
         "IBusEngineDesc".to_string(),
@@ -172,14 +179,14 @@ pub fn serialize_engine_desc() -> Value<'static> {
         "ko".to_string(),                  // language
         "MIT".to_string(),                 // license
         "from104".to_string(),             // author
-        "".to_string(),                    // icon
+        String::new(),                    // icon
         "default".to_string(),             // layout
-        "".to_string(),                    // layout_variant
-        "".to_string(),                    // layout_option
+        String::new(),                    // layout_variant
+        String::new(),                    // layout_option
         "0".to_string(),                   // rank
-        "".to_string(),                    // hotkeys
+        String::new(),                    // hotkeys
         "unim".to_string(),                // symbol
-        "".to_string(),                    // setup
+        String::new(),                    // setup
     )))
 }
 
@@ -196,7 +203,7 @@ mod tests {
         match v {
             Value::Str(s) => s.as_str(),
             Value::Value(inner) => extract_str(inner),
-            _ => panic!("Expected Str, got {:?}", v),
+            _ => panic!("Expected Str, got {v:?}"),
         }
     }
 
@@ -210,7 +217,7 @@ mod tests {
         match v {
             Value::Structure(s) => s.fields(),
             Value::Value(inner) => as_struct_fields(inner),
-            _ => panic!("Expected Structure, got {:?}", v),
+            _ => panic!("Expected Structure, got {v:?}"),
         }
     }
 
@@ -218,7 +225,7 @@ mod tests {
     ///
     /// 값만 보는 단언(`extract_str`)은 `Value::Value(inner)` 를 벗겨 내므로
     /// 필드가 variant 로 잘못 감싸져 있어도 통과한다. 실제로 2026-08-09 까지
-    /// 모든 필드가 `v` 로 나가 IBus 클라이언트가
+    /// 모든 필드가 `v` 로 나가 `IBus` 클라이언트가
     /// `format string '&s' has a type of 's' but the given value has a type of 'v'`
     /// 로 거부했는데도 이 파일의 테스트는 전부 초록이었다.
     fn sig_of(v: &Value<'_>) -> String {
@@ -230,7 +237,7 @@ mod tests {
 
     /// `ClientCommitPreedit` 속성의 와이어 타입 계약 — 값은 `(b)` 튜플이지
     /// bool 단일 `b` 가 아니다. zbus 4 property 는 러스트 타입을 그대로
-    /// GVariant 로 직렬화하므로, 게터/세터를 `(bool,)` 로 선언하지 않고
+    /// `GVariant` 로 직렬화하므로, 게터/세터를 `(bool,)` 로 선언하지 않고
     /// `bool` 로 선언하면 클라이언트가 기대하는 `(b)` 대신 `b` 가 나가
     /// GTK im-ibus 의 Get 응답 파싱이 깨진다.
     #[test]

@@ -16,3 +16,6 @@ pulldown-cmark = { version = "0.13", default-features = false, features = ["html
 [[bin]]
 name = "unim-gen-help"
 path = "src/main.rs"
+
+[lints]
+workspace = true

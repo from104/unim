@@ -5,10 +5,10 @@
 //! HOME·XDG 임시 디렉터리 격리). 클라이언트 `MessageStream` 으로 시그널을 수집한다.
 //!
 //! 확인하는 것:
-//! - 빈 텍스트·활성 컨텍스트 없음 → false, CommitText 없음
-//! - 비밀번호 필드·FocusOut 뒤 → false, CommitText 없음
-//! - 일반 필드 → true, CommitText 정확히 1회
-//! - 조합 중 → 조합분 CommitText → 빈 preedit → 음성 CommitText 순서
+//! - 빈 텍스트·활성 컨텍스트 없음 → false, `CommitText` 없음
+//! - 비밀번호 필드·FocusOut 뒤 → false, `CommitText` 없음
+//! - 일반 필드 → true, `CommitText` 정확히 1회
+//! - 조합 중 → 조합분 `CommitText` → 빈 preedit → 음성 `CommitText` 순서
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -91,7 +91,7 @@ impl Harness {
             .await
     }
 
-    /// 컨텍스트를 만들고 포커스를 줘서 last_active 로 만든다. 한글 모드.
+    /// 컨텍스트를 만들고 포커스를 줘서 `last_active` 로 만든다. 한글 모드.
     async fn focused_context(&self) -> String {
         let reply = self.im_call("CreateInputContext", &("test", "w1")).await.unwrap();
         let path: String = reply.body().deserialize().unwrap();
@@ -120,10 +120,10 @@ impl Harness {
 }
 
 fn member(m: &Message) -> String {
-    m.header().member().map(|x| x.to_string()).unwrap_or_default()
+    m.header().member().map_or_default(std::string::ToString::to_string)
 }
 
-/// 컨텍스트 경로로 간 시그널만 (이름, CommitText 본문 또는 preedit 본문) 으로 정리한다.
+/// 컨텍스트 경로로 간 시그널만 (이름, `CommitText` 본문 또는 preedit 본문) 으로 정리한다.
 fn events_on(msgs: &[Message], path: &str) -> Vec<(String, String)> {
     msgs.iter()
         .filter(|m| m.header().path().is_some_and(|p| p.as_str() == path))
@@ -150,7 +150,7 @@ fn commits(msgs: &[Message]) -> Vec<String> {
 async fn no_active_context_returns_false() {
     let mut h = setup().await.unwrap();
     assert!(!h.commit_external("안녕하세요").await);
-    assert!(commits(&h.drain_signals().await).is_empty());
+    assert_eq!(commits(&h.drain_signals().await), [] as [std::string::String; 0]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -159,7 +159,7 @@ async fn empty_text_returns_false() {
     let _path = h.focused_context().await;
     h.drain_signals().await;
     assert!(!h.commit_external("").await);
-    assert!(commits(&h.drain_signals().await).is_empty());
+    assert_eq!(commits(&h.drain_signals().await), [] as [std::string::String; 0]);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -216,8 +216,8 @@ async fn composing_syllable_is_flushed_first() {
     assert_eq!(ev.iter().filter(|e| e.0 == "CommitText").count(), 1, "{ev:?}");
 }
 
-/// FocusOut 뒤(UNIM 을 쓰지 않는 창으로 옮김)에는 last_active 가 남아 있어도 커밋하지 않는다.
-/// 다시 FocusIn 하면 커밋된다.
+/// `FocusOut` 뒤(UNIM 을 쓰지 않는 창으로 옮김)에는 `last_active` 가 남아 있어도 커밋하지 않는다.
+/// 다시 `FocusIn` 하면 커밋된다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn focused_out_context_is_refused() {
     let mut h = setup().await.unwrap();
@@ -226,7 +226,7 @@ async fn focused_out_context_is_refused() {
     h.drain_signals().await;
 
     assert!(!h.commit_external("직전 창으로 새면 안 됨").await);
-    assert!(commits(&h.drain_signals().await).is_empty());
+    assert_eq!(commits(&h.drain_signals().await), [] as [std::string::String; 0]);
 
     h.ic_call(&path, "FocusIn", &("w1",)).await.unwrap();
     h.drain_signals().await;
@@ -249,7 +249,7 @@ fn commits_on(msgs: &[Message], path: &str) -> Vec<String> {
         .collect()
 }
 
-/// 두 컨텍스트: A·B 차례로 FocusIn 후 A 만 FocusOut — 대상(last_active = B)은 커밋된다.
+/// 두 컨텍스트: A·B 차례로 `FocusIn` 후 A 만 `FocusOut` — 대상(`last_active` = B)은 커밋된다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn other_context_focus_out_does_not_block() {
     let mut h = setup().await.unwrap();
@@ -263,11 +263,11 @@ async fn other_context_focus_out_does_not_block() {
     assert!(h.commit_external("비로").await);
     let msgs = h.drain_signals().await;
     assert_eq!(commits_on(&msgs, &b), vec!["비로".to_string()]);
-    assert!(commits_on(&msgs, &a).is_empty());
+    assert_eq!(commits_on(&msgs, &a), [] as [std::string::String; 0]);
 }
 
 /// GNOME 확장 + 앱 IM 모듈처럼 두 컨텍스트가 함께 포커스를 가진 상태에서 `ReportCursorRect` 로
-/// last_active 가 먼저 FocusIn 한 쪽(A)으로 바뀌어도 커밋된다.
+/// `last_active` 가 먼저 `FocusIn` 한 쪽(A)으로 바뀌어도 커밋된다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn both_focused_cursor_rect_retarget_commits() {
     let mut h = setup().await.unwrap();
@@ -281,11 +281,11 @@ async fn both_focused_cursor_rect_retarget_commits() {
     assert!(h.commit_external("에이로").await);
     let msgs = h.drain_signals().await;
     assert_eq!(commits_on(&msgs, &a), vec!["에이로".to_string()]);
-    assert!(commits_on(&msgs, &b).is_empty());
+    assert_eq!(commits_on(&msgs, &b), [] as [std::string::String; 0]);
 }
 
-/// GTK4 실측(L3): 포커스 없는 입력칸도 `ReportCursorRect` 를 보내 last_active 를 덮어쓴다.
-/// 그때는 지금 포커스 중인(마지막 FocusIn) 컨텍스트로 커밋한다.
+/// GTK4 실측(L3): 포커스 없는 입력칸도 `ReportCursorRect` 를 보내 `last_active` 를 덮어쓴다.
+/// 그때는 지금 포커스 중인(마지막 `FocusIn`) 컨텍스트로 커밋한다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn unfocused_cursor_rect_falls_back_to_focused_context() {
     let mut h = setup().await.unwrap();
@@ -298,5 +298,5 @@ async fn unfocused_cursor_rect_falls_back_to_focused_context() {
     assert!(h.commit_external("포커스 칸으로").await);
     let msgs = h.drain_signals().await;
     assert_eq!(commits_on(&msgs, &a), vec!["포커스 칸으로".to_string()]);
-    assert!(commits_on(&msgs, &b).is_empty());
+    assert_eq!(commits_on(&msgs, &b), [] as [std::string::String; 0]);
 }

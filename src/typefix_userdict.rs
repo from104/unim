@@ -1,4 +1,4 @@
-//! AutoTypeFix 사용자 사전 (User Dictionary)
+//! `AutoTypeFix` 사용자 사전 (User Dictionary)
 //!
 //! 역방향 교정(한글모드 → 영문) 시, 내장 영어 사전에 없거나 `eng_word_min_length`
 //! 미만인 단어를 사용자가 직접 whitelist로 등록할 수 있다. 주 용도는 `git`, `ls`,
@@ -87,8 +87,7 @@ impl Default for UserDictionary {
 fn now_unix() -> u64 {
     SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs())
 }
 
 fn get_mtime(path: &Path) -> Option<SystemTime> {
@@ -101,20 +100,27 @@ fn normalize(word: &str) -> String {
 
 impl UserDictionary {
     /// 기본 경로: `~/.config/unim/typefix-userdict.json`
+    #[must_use]
     pub fn default_path() -> Option<PathBuf> {
         crate::paths::config_dir().map(|p| p.join("unim").join("typefix-userdict.json"))
     }
 
     /// 파일이 있으나 읽을 수 없어(파싱 실패·미지원 버전) 읽기 전용 빈 사전으로 동작 중인지.
+    #[must_use]
     pub fn is_unreadable(&self) -> bool {
         self.unreadable
     }
 
     /// 깨진 파일을 `<path>.broken-YYYYMMDD-HHMMSS` 로 옮긴다. 이후 새로 로드하면 빈 사전으로 시작.
+    ///
+    /// # Errors
+    ///
+    /// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
     pub fn quarantine(path: &Path) -> std::io::Result<PathBuf> {
         crate::atomic_io::quarantine(path)
     }
 
+    #[must_use]
     pub fn load_from_path(path: &Path) -> Self {
         use crate::atomic_io::{read_json, FileRead};
         let mut ud = match read_json::<UserDictionary>(path, "typefix-userdict", true) {
@@ -141,6 +147,7 @@ impl UserDictionary {
         ud
     }
 
+    #[must_use]
     pub fn load_from_default_path() -> Self {
         match Self::default_path() {
             Some(path) => Self::load_from_path(&path),
@@ -153,11 +160,16 @@ impl UserDictionary {
     ///
     /// 읽을 수 없는 파일에서 온 인스턴스이거나 디스크의 현재 파일이 파싱되지 않으면
     /// 거부한다(`atomic_io::is_unreadable_err`). 파일이 없으면 새로 만든다.
+    ///
+    /// # Errors
+    ///
+    /// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
     pub fn save_to_path(&self, path: &Path) -> std::io::Result<()> {
+        use crate::atomic_io::{read_json_current, FileRead};
+
         if self.unreadable {
             return Err(crate::atomic_io::unreadable_error(path));
         }
-        use crate::atomic_io::{read_json_current, FileRead};
         match read_json_current::<UserDictionary>(path, "typefix-userdict", false) {
             FileRead::Unreadable => return Err(crate::atomic_io::unreadable_error(path)),
             FileRead::Parsed(d) if d.version > 1 => {
@@ -170,6 +182,11 @@ impl UserDictionary {
         crate::atomic_io::atomic_write(path, content)
     }
 
+    /// 기본 경로(설정 폴더의 `typefix-userdict.json`)에 저장한다.
+    ///
+    /// # Errors
+    ///
+    /// 기본 경로를 찾지 못하거나 쓰기에 실패하면 `io::Error` 를 돌려준다.
     pub fn save_to_default_path(&mut self) -> std::io::Result<()> {
         let Some(path) = Self::default_path() else {
             return Err(std::io::Error::new(
@@ -222,6 +239,7 @@ impl UserDictionary {
     }
 
     /// 소문자 기준 단어 매칭. 역방향 트리거 핫패스에서 호출되므로 짧게.
+    #[must_use]
     pub fn contains_reverse(&self, word_lower: &str) -> bool {
         self.reverse_words
             .iter()
@@ -299,10 +317,12 @@ impl UserDictionary {
         self.reverse_words.clear();
     }
 
+    #[must_use]
     pub fn len(&self) -> usize {
         self.reverse_words.len()
     }
 
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         self.reverse_words.is_empty()
     }
@@ -315,8 +335,7 @@ mod tests {
     fn unique_temp_path(name: &str) -> PathBuf {
         let nanos = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_nanos());
         std::env::temp_dir().join(format!(
             "unim-ud-test-{}-{}-{}.json",
             std::process::id(),

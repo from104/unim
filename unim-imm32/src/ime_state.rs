@@ -1,4 +1,4 @@
-//! ime_state.rs — per-HIMC engine state (owner: core)
+//! `ime_state.rs` — per-HIMC engine state (owner: core)
 //!
 //! Model (DESIGN.md §4): a process-global map keyed by the raw `HIMC` pointer
 //! value, each entry holding one [`ImeContext`] (which owns an [`InputEngine`]).
@@ -174,7 +174,7 @@ pub fn hinst() -> isize {
 /// Idempotent: if the HIMC is already bound, the existing engine is reset so the
 /// context starts clean (mirrors a re-select). Binding happens ONLY here.
 ///
-/// content_purpose 초기 감지(Linux 체크리스트의 "초기 감지"): 이 HIMC 가 처음
+/// `content_purpose` 초기 감지(Linux 체크리스트의 "초기 감지"): 이 HIMC 가 처음
 /// 선택되는 시점의 포커스 필드를 최선노력으로 판정해 엔진에 반영한다
 /// (`content_purpose.rs` 참고 — Password/Pin 은 IMM32 상 사실상 Password 휴리스틱
 /// 하나뿐이다). Win32 포커스 조회는 레지스트리 락 **밖**에서 먼저 수행한다(락 보유
@@ -188,18 +188,15 @@ pub fn on_select(himc: HIMC) {
         Ok(g) => g,
         Err(p) => p.into_inner(),
     };
-    match reg.contexts.get_mut(&key(himc)) {
-        Some(ctx) => {
-            ctx.engine.reset();
-            ctx.comp_open = false;
-        }
-        None => {
-            // 락 순서 registry → config: 새 엔진 생성에 필요한 config 를 registry
-            // 락 안에서 잠깐만 잡는다(`with_config` 는 `&mut Config` 를 주지만 생성은
-            // 읽기만 하므로 그대로 `&Config` 로 코어스된다).
-            let ctx = with_config(|cfg| ImeContext::new(cfg));
-            reg.contexts.insert(key(himc), ctx);
-        }
+    if let Some(ctx) = reg.contexts.get_mut(&key(himc)) {
+        ctx.engine.reset();
+        ctx.comp_open = false;
+    } else {
+        // 락 순서 registry → config: 새 엔진 생성에 필요한 config 를 registry
+        // 락 안에서 잠깐만 잡는다(`with_config` 는 `&mut Config` 를 주지만 생성은
+        // 읽기만 하므로 그대로 `&Config` 로 코어스된다).
+        let ctx = with_config(|cfg| ImeContext::new(cfg));
+        reg.contexts.insert(key(himc), ctx);
     }
     if let Some(ctx) = reg.contexts.get_mut(&key(himc)) {
         ctx.engine.set_content_purpose(purpose);
@@ -218,7 +215,7 @@ pub fn on_unselect(himc: HIMC) {
     }
 }
 
-/// `ImeSetActiveContext(TRUE)`: 포커스 복귀 — content_purpose 를 재판정한다.
+/// `ImeSetActiveContext(TRUE)`: 포커스 복귀 — `content_purpose` 를 재판정한다.
 ///
 /// 같은 HIMC 를 공유하는 다른 컨트롤로 포커스가 옮겨가도(레거시 Win32 다이얼로그의
 /// 형제 Edit 컨트롤 등) IMM32 는 컨트롤 단위 포커스 전환마다 이 콜백을 호출하므로,
@@ -250,10 +247,10 @@ pub fn on_activate(himc: HIMC) {
 /// composition can resume on re-focus. We conservatively reset the engine's
 /// transient composition so no stale preedit lingers across focus loss.
 ///
-/// content_purpose 를 먼저 `Normal` 로 명시 복귀시킨다(Linux 체크리스트의
-/// "focus_out 시 Normal 명시 복귀(sticky 차단)") — 그래야 비밀번호 필드 진입 전
+/// `content_purpose` 를 먼저 `Normal` 로 명시 복귀시킨다(Linux 체크리스트의
+/// "`focus_out` 시 Normal 명시 복귀(sticky 차단)") — 그래야 비밀번호 필드 진입 전
 /// 저장해 둔 한/영 상태(`saved_category`)가 이 시점에 복구된다. 이후 `reset()`은
-/// content_purpose/saved_category 를 건드리지 않으므로 순서가 안전하다.
+/// `content_purpose/saved_category` 를 건드리지 않으므로 순서가 안전하다.
 pub fn on_deactivate(himc: HIMC) {
     let mut reg = match registry().lock() {
         Ok(g) => g,

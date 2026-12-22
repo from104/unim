@@ -1,4 +1,4 @@
-//! 한자 사용자 사전(HANJA_USERDICT_SPEC §3) 엔진 통합 시험.
+//! 한자 사용자 사전(`HANJA_USERDICT_SPEC` §3) 엔진 통합 시험.
 //!
 //! 사용자 층은 엔진별로 `pin_hanja_user_layer` 로 주입한다 — 전역 override 를 건드리지
 //! 않으므로 병렬 시험이 서로 간섭하지 않는다(시험 빌드의 엔진은 기본으로 층이 고정된 빈 값).
@@ -22,7 +22,7 @@ fn fresh_engine() -> InputEngine {
 fn user_index(items: &[(&str, &str, Option<&str>)]) -> Arc<HanjaUserIndex> {
     let mut d = HanjaUserDict::default();
     for (h, j, m) in items {
-        d.add(h, j, m.map(String::from)).expect("유효한 시험 항목");
+        d.add(h, j, *m).expect("유효한 시험 항목");
     }
     Arc::new(HanjaUserIndex::from_dict(&d))
 }

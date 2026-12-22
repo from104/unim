@@ -13,7 +13,7 @@
 //! - 개인 파일(사전·억제 단어·이모지 기록)은 [`crate::atomic_io::atomic_write`] 가 UWP 읽기 거부를
 //!   함께 건다. 옛 YAML 이름도 [`crate::private_files`] 목록에 남겨 둔다.
 //!
-//! YAML 읽기(serde_norway)는 이 모듈에서만 쓴다. 옛 파일이 충분히 사라지면 모듈째 걷어낸다.
+//! YAML 읽기(`serde_norway`)는 이 모듈에서만 쓴다. 옛 파일이 충분히 사라지면 모듈째 걷어낸다.
 
 use std::fs;
 use std::io;
@@ -36,11 +36,13 @@ pub enum Migration<T> {
 }
 
 /// `json_path` 와 짝인 옛 YAML 경로(같은 폴더·같은 이름, 확장자 `.yaml`).
+#[must_use]
 pub fn legacy_path(json_path: &Path) -> PathBuf {
     json_path.with_extension("yaml")
 }
 
 /// `json_path` 가 없고 옛 YAML 짝이 있으면 읽어서 JSON 으로 쓴다.
+#[must_use]
 pub fn migrate<T: DeserializeOwned + Serialize>(json_path: &Path, what: &str) -> Migration<T> {
     // 깨진 심볼릭 링크도 "있음" 으로 본다 — 사용자가 둔 링크를 옮김이 덮어쓰지 않게.
     if fs::symlink_metadata(json_path).is_ok() {
@@ -68,18 +70,15 @@ pub fn migrate<T: DeserializeOwned + Serialize>(json_path: &Path, what: &str) ->
             crate::unim_log!(
                 "ENGINE",
                 "{what}: 옛 YAML 파싱 실패 (줄 {}, 열 {}) — 옮기지 않고 옛 파일은 그대로 둔다",
-                loc.as_ref().map_or(0, |l| l.line()),
-                loc.as_ref().map_or(0, |l| l.column())
+                loc.as_ref().map_or(0, serde_norway::Location::line),
+                loc.as_ref().map_or(0, serde_norway::Location::column)
             );
             return Migration::Failed;
         }
     };
-    let json = match serde_json::to_string_pretty(&value) {
-        Ok(j) => j,
-        Err(_) => {
-            crate::unim_log!("ENGINE", "{what}: JSON 직렬화 실패 — 옮기지 않음");
-            return Migration::Failed;
-        }
+    let Ok(json) = serde_json::to_string_pretty(&value) else {
+        crate::unim_log!("ENGINE", "{what}: JSON 직렬화 실패 — 옮기지 않음");
+        return Migration::Failed;
     };
     // 없을 때만 만든다 — 다른 프로세스가 먼저 옮기고 그 뒤 저장까지 했을 수 있으니 덮어쓰지 않는다.
     match crate::atomic_io::atomic_create_new(json_path, json) {

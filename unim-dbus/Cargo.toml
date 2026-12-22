@@ -12,6 +12,7 @@ name = "unim_dbus"
 path = "src/lib.rs"
 
 [dependencies]
+unim-num.workspace = true
 # Core UNIM library
 unim = { path = ".." }
 # Popup DBus payload 공유 타입 (popup-service / GNOME ext 도 동일하게 의존)
@@ -37,3 +38,6 @@ serde_json.workspace = true
 zbus = { workspace = true, features = ["tokio", "p2p"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time", "net"] }
 tempfile = "3"
+
+[lints]
+workspace = true

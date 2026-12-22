@@ -22,6 +22,7 @@ serde_json.workspace = true
 embed-resource.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+unim-num.workspace = true
 unim-windows-common = { path = "../unim-windows-common" }
 windows-core.workspace = true
 windows = { workspace = true, features = [
@@ -49,3 +50,6 @@ windows = { workspace = true, features = [
     "Win32_Security",
     "Win32_Security_Authorization",
 ] }
+
+[lints]
+workspace = true

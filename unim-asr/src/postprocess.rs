@@ -1,6 +1,7 @@
 //! 인식 결과 후처리 — 공백 정리와 지어낸 문장 거르기(알려진 문장 통째·이상한 결과).
 
 /// 앞뒤 공백을 지우고 안쪽 연속 공백을 하나로 줄인다.
+#[must_use]
 pub fn clean(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -11,6 +12,7 @@ pub fn clean(text: &str) -> String {
 /// - `StripAll`: 위 부호와 쉼표(`, 、 ，`)를 다 지운다. 숫자 사이의 `.`·`,`(`3.5`, `3,000`)는 남긴다. 지운 부호가
 ///   한글·로마자 두 낱말을 띄어쓰기 없이 잇고 있었으면 그 자리를 한 칸 띄운다(`그래서...그렇게` → `그래서 그렇게`).
 ///   공백이 겹치면 하나로 줄인다.
+#[must_use]
 pub fn apply_punctuation(text: &str, mode: crate::Punctuation) -> String {
     use crate::Punctuation;
     const END: &[char] = &['.', '?', '!', '。', '？', '！', '…'];
@@ -34,7 +36,7 @@ pub fn apply_punctuation(text: &str, mode: crate::Punctuation) -> String {
                 let in_number = matches!(c, '.' | ',')
                     && i > 0
                     && cs[i - 1].is_ascii_digit()
-                    && cs.get(i + 1).is_some_and(|n| n.is_ascii_digit());
+                    && cs.get(i + 1).is_some_and(char::is_ascii_digit);
                 if (END.contains(&c) || MID.contains(&c)) && !in_number {
                     // 이어진 부호 묶음을 한 번에 건너뛴다.
                     let start = i;
@@ -100,11 +102,13 @@ const SPOKEN_ALONE: &[&str] = &["감사합니다"];
 ///
 /// "감사합니다" 한마디는 실제로 말할 수도 있지만, 무음 구간 환각 1순위라 단독이면 버린다.
 /// 짧은 실제 발화가 사라지는 비용보다 엉뚱한 문장이 대화방에 들어가는 비용이 크다.
+#[must_use]
 pub fn is_hallucination(text: &str) -> bool {
     is_hallucination_with(text, HallucinationRules::Dictation)
 }
 
 /// 결과가 통째로 지어낸 문장인가. 빈 결과는 규칙과 상관없이 버린다.
+#[must_use]
 pub fn is_hallucination_with(text: &str, rules: HallucinationRules) -> bool {
     let n = norm(text);
     if n.is_empty() {
@@ -117,6 +121,7 @@ pub fn is_hallucination_with(text: &str, rules: HallucinationRules) -> bool {
 }
 
 /// 한국어 결과가 지어낸 글로 **보이는** 까닭. 아니면 `None`. [`suspicion_for`] 의 `"ko"`.
+#[must_use]
 pub fn suspicion(text: &str) -> Option<&'static str> {
     suspicion_for(text, "ko")
 }

@@ -54,8 +54,7 @@ fn program_in_path(program: &str) -> bool {
     std::env::split_paths(&path).any(|dir| {
         let full = dir.join(program);
         full.metadata()
-            .map(|m| m.is_file() && is_executable(&m))
-            .unwrap_or(false)
+            .is_ok_and(|m| m.is_file() && is_executable(&m))
     })
 }
 
@@ -93,16 +92,12 @@ fn play(wav: Vec<u8>) {
     let Some(p) = player() else {
         return;
     };
-    let mut child = match Command::new(p.program)
+    let Ok(mut child) = Command::new(p.program)
         .args(p.args)
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .spawn()
-    {
-        Ok(c) => c,
-        Err(_) => return,
-    };
+        .spawn() else { return };
 
     if let Some(mut stdin) = child.stdin.take() {
         std::thread::spawn(move || {
@@ -121,7 +116,7 @@ fn play(wav: Vec<u8>) {
 
 /// `ms` 밀리초에 해당하는 샘플 수.
 fn ms_to_samples(ms: u32) -> u32 {
-    (SAMPLE_RATE as u64 * ms as u64 / 1000) as u32
+    u32::try_from(u64::from(SAMPLE_RATE) * u64::from(ms) / 1000).unwrap_or(u32::MAX)
 }
 
 /// 16-bit mono 44.1kHz PCM WAV 를 메모리 합성한다.
@@ -136,7 +131,7 @@ fn synth_wav(freq_hz: f32, tone_ms: u32, count: u32, gap_ms: u32) -> Vec<u8> {
 
 /// [`synth_wav`] 의 일반형: `freqs` 의 음을 차례로 `tone_ms` 씩 울리고 사이에 `gap_ms` 무음.
 fn synth_seq(freqs: &[f32], tone_ms: u32, gap_ms: u32) -> Vec<u8> {
-    let count = freqs.len() as u32;
+    let count = u32::try_from(freqs.len()).unwrap_or(u32::MAX);
     let tone_samples = ms_to_samples(tone_ms);
     let gap_samples = ms_to_samples(gap_ms);
     let num_samples = tone_samples * count + gap_samples * count.saturating_sub(1);
@@ -172,19 +167,19 @@ fn synth_seq(freqs: &[f32], tone_ms: u32, gap_ms: u32) -> Vec<u8> {
             buf.resize(buf.len() + gap_samples as usize * 2, 0);
         }
         for n in 0..tone_samples {
-            let t = n as f32 / SAMPLE_RATE as f32;
+            let t = unim_num::u32_to_f32(n) / unim_num::u32_to_f32(SAMPLE_RATE);
             let mut s = (omega * t).sin() * amplitude;
             // 앞뒤 선형 페이드
             if fade_samples > 0 {
                 if n < fade_samples {
-                    s *= n as f32 / fade_samples as f32;
+                    s *= unim_num::u32_to_f32(n) / unim_num::u32_to_f32(fade_samples);
                 }
                 let tail = tone_samples - n - 1;
                 if tail < fade_samples {
-                    s *= tail as f32 / fade_samples as f32;
+                    s *= unim_num::u32_to_f32(tail) / unim_num::u32_to_f32(fade_samples);
                 }
             }
-            let v = (s * i16::MAX as f32) as i16;
+            let v = unim_num::f32_to_i16(s * f32::from(i16::MAX));
             buf.extend_from_slice(&v.to_le_bytes());
         }
     }
@@ -195,9 +190,9 @@ fn synth_seq(freqs: &[f32], tone_ms: u32, gap_ms: u32) -> Vec<u8> {
 const MODE_TONE_MS: u32 = 90;
 /// 한/영 모드 통지 비프 음 사이 무음 (ms).
 const MODE_GAP_MS: u32 = 70;
-/// AutoTypeFix 토글 통지 비프 1음 길이 (ms).
+/// `AutoTypeFix` 토글 통지 비프 1음 길이 (ms).
 const ATF_TONE_MS: u32 = 70;
-/// AutoTypeFix 토글 통지 비프 음 사이 무음 (ms).
+/// `AutoTypeFix` 토글 통지 비프 음 사이 무음 (ms).
 const ATF_GAP_MS: u32 = 60;
 
 /// 한/영 모드 통지 비프. 한글=880Hz(높은 음) 2번, 영문=440Hz(낮은 음) 1번.
@@ -209,7 +204,7 @@ pub fn announce_mode(is_korean: bool) {
     play(synth_wav(freq, MODE_TONE_MS, count, MODE_GAP_MS));
 }
 
-/// AutoTypeFix 토글 통지 비프. 켜짐=1318Hz(높은 음) 2번, 꺼짐=659Hz(낮은 음) 1번.
+/// `AutoTypeFix` 토글 통지 비프. 켜짐=1318Hz(높은 음) 2번, 꺼짐=659Hz(낮은 음) 1번.
 ///
 /// 한/영 비프(880/440Hz)와 음역·길이를 달리해 ATF 토글임을 구별한다.
 pub fn announce_atf_toggle(on: bool) {
@@ -233,14 +228,14 @@ pub fn announce_voice(start: bool, wait_done: bool) {
     let freqs = if start { [VOICE_LOW_HZ, VOICE_HIGH_HZ] } else { [VOICE_HIGH_HZ, VOICE_LOW_HZ] };
     let wav = synth_seq(&freqs, VOICE_TONE_MS, VOICE_GAP_MS);
     if wait_done {
-        play_and_wait(wav, std::time::Duration::from_millis(600));
+        play_and_wait(&wav, std::time::Duration::from_millis(600));
     } else {
         play(wav);
     }
 }
 
 /// [`play`] 와 같되 재생기가 끝날 때까지 최대 `limit` 만큼 기다린다. 넘으면 회수는 스레드에 맡긴다.
-fn play_and_wait(wav: Vec<u8>, limit: std::time::Duration) {
+fn play_and_wait(wav: &[u8], limit: std::time::Duration) {
     let Some(p) = player() else {
         return;
     };
@@ -255,7 +250,7 @@ fn play_and_wait(wav: Vec<u8>, limit: std::time::Duration) {
     };
     if let Some(mut stdin) = child.stdin.take() {
         // 신호음 WAV 는 약 16KB — 파이프 버퍼(64KB)보다 작아 쓰기가 막히지 않는다.
-        let _ = stdin.write_all(&wav);
+        let _ = stdin.write_all(wav);
     }
     let start = std::time::Instant::now();
     loop {
@@ -298,13 +293,13 @@ mod tests {
         assert_eq!(u16_le(&wav, 34), 16, "BitsPerSample=16");
     }
 
-    /// 샘플 길이가 duration_ms 에 비례하고 헤더 크기 필드와 일치하는지.
+    /// 샘플 길이가 `duration_ms` 에 비례하고 헤더 크기 필드와 일치하는지.
     #[test]
     fn wav_sample_length_matches_duration() {
         let ms = 90;
         let wav = synth_wav(880.0, ms, 1, 0);
         let expected_bytes = (SAMPLE_RATE * ms / 1000) * 2;
-        assert_eq!(wav.len() as u32, 44 + expected_bytes, "총 길이 = 헤더 44 + data");
+        assert_eq!(u32::try_from(wav.len()).unwrap_or(u32::MAX), 44 + expected_bytes, "총 길이 = 헤더 44 + data");
         assert_eq!(u32_le(&wav, 40), expected_bytes, "data 청크 크기 필드");
         assert_eq!(u32_le(&wav, 4), 36 + expected_bytes, "RIFF ChunkSize");
     }
@@ -324,7 +319,7 @@ mod tests {
         let one = ms_to_samples(MODE_TONE_MS) * 2;
         let gap = ms_to_samples(MODE_GAP_MS) * 2;
         let wav = synth_wav(880.0, MODE_TONE_MS, 2, MODE_GAP_MS);
-        assert_eq!(wav.len() as u32, 44 + one * 2 + gap);
+        assert_eq!(u32::try_from(wav.len()).unwrap_or(u32::MAX), 44 + one * 2 + gap);
         assert_eq!(u32_le(&wav, 40), one * 2 + gap, "data 청크 크기 필드");
     }
 
@@ -341,6 +336,6 @@ mod tests {
     fn voice_seq_is_two_tones_plus_gap() {
         let wav = synth_seq(&[VOICE_LOW_HZ, VOICE_HIGH_HZ], VOICE_TONE_MS, VOICE_GAP_MS);
         let expect = (ms_to_samples(VOICE_TONE_MS) * 2 + ms_to_samples(VOICE_GAP_MS)) * 2;
-        assert_eq!(wav.len() as u32, 44 + expect);
+        assert_eq!(u32::try_from(wav.len()).unwrap_or(u32::MAX), 44 + expect);
     }
 }

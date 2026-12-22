@@ -478,7 +478,7 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
     serve::run(
         Box::new(PipeLink(sh)),
         Box::new(SystemHost),
-        rx,
+        &rx,
         tx,
         cancel,
         opts,

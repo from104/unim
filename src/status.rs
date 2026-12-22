@@ -16,6 +16,7 @@ pub enum InputCategory {
 
 impl InputCategory {
     /// 문자열로 변환
+    #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
             InputCategory::Korean => "korean",
@@ -37,6 +38,7 @@ impl std::str::FromStr for InputCategory {
 }
 
 /// 상태 파일 경로 반환
+#[must_use]
 pub fn status_file_path() -> PathBuf {
     crate::paths::cache_dir()
         .unwrap_or_else(|| PathBuf::from("/tmp"))
@@ -45,6 +47,10 @@ pub fn status_file_path() -> PathBuf {
 }
 
 /// 현재 상태 읽기
+///
+/// # Errors
+///
+/// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
 pub fn get_status() -> io::Result<InputCategory> {
     let path = status_file_path();
     let mut file = fs::File::open(&path)?;
@@ -53,10 +59,14 @@ pub fn get_status() -> io::Result<InputCategory> {
 
     content
         .parse::<InputCategory>()
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "Invalid status value"))
+        .map_err(|()| io::Error::new(io::ErrorKind::InvalidData, "Invalid status value"))
 }
 
 /// 상태 설정 (파일에 쓰기)
+///
+/// # Errors
+///
+/// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
 pub fn set_status(category: InputCategory) -> io::Result<()> {
     let path = status_file_path();
 

@@ -2,12 +2,12 @@
 //!
 //! Phase 1 (mouse-paginate + flash) 의 엔진 측 회귀 방지:
 //! - 마우스 ◀/▶ 페이지 이동의 wrap-around 동작
-//! - cursor (sel_row, sel_col) 보존
+//! - cursor (`sel_row`, `sel_col`) 보존
 //! - 단일 페이지에서 no-op
-//! - 즐겨찾기 토글 반환값에 직전 상태(was_bookmarked) 포함
+//! - 즐겨찾기 토글 반환값에 직전 상태(`was_bookmarked`) 포함
 //!
 //! 한자 사전(`HanjaDictionary`)이 환경 yaml 에 의존하므로, 본 테스트들은
-//! 직접 `PopupState` 를 조립해 popup_state 만 가진 InputEngine 을 만들고
+//! 직접 `PopupState` 를 조립해 `popup_state` 만 가진 `InputEngine` 을 만들고
 //! `popup_change_page` 를 검증한다 (실제 한자 후보 fetch 경로는 별도 시나리오 테스트).
 
 use super::test_helpers::create_test_engine;
@@ -16,18 +16,18 @@ use crate::config::{Config, InputCategory};
 use crate::keycode::{KeyCode, ModifierState};
 use crate::popup::PopupState;
 
-/// 테스트용 — popup_state 에 직접 한자 PopupState 를 주입.
+/// 테스트용 — `popup_state` 에 직접 한자 `PopupState` 를 주입.
 ///
 /// 한자 사전 fetch 를 우회해 페이지 동작만 검증한다. `n_candidates` 후보를 만들고
 /// compact 모드 (페이지 9개씩) 로 시작.
 fn make_engine_with_hanja_popup(n_candidates: usize) -> super::InputEngine {
     let mut engine = create_test_engine();
     let candidates: Vec<(String, String)> = (0..n_candidates)
-        .map(|i| (format!("漢{}", i), format!("뜻{}", i)))
+        .map(|i| (format!("漢{i}"), format!("뜻{i}")))
         .collect();
-    let popup = PopupState::new_hanja("한", candidates);
+    let popup = PopupState::new_hanja("한", &candidates);
     engine.popup_state = Some(popup);
-    engine.hanja_mode = true;
+    engine.candidate_mode.hanja = true;
     engine.hanja_target = "한".to_string();
     engine
 }
@@ -127,7 +127,7 @@ fn popup_change_page_emits_page_jump_action() {
         Some(PopupAction::PageJump { page_index }) => {
             assert_eq!(page_index, 1);
         }
-        other => panic!("Expected PageJump, got {:?}", other),
+        other => panic!("Expected PageJump, got {other:?}"),
     }
 }
 
@@ -293,7 +293,7 @@ fn hanja_key_idle_with_emoji_enabled_starts_emoji_popup() {
     let m = ModifierState::default();
     let _r = engine.press_key(KeyCode::Hanja, m, &config);
     // 이모지 팝업 활성: popup_state.kind() == Emoji
-    let kind = engine.popup_state().map(|s| s.kind());
+    let kind = engine.popup_state().map(super::super::popup::popup_state::PopupState::kind);
     assert_eq!(
         kind,
         Some(crate::popup::PopupKind::Emoji),
@@ -320,8 +320,8 @@ fn hanja_keys_config_f9_also_triggers_hanja_mode() {
 }
 
 /// 회귀 방지: English 모드 idle 상태에서도 Hanja 키가 이모지 팝업을 트리거해야 함.
-/// 종전엔 dispatch 가 process_korean_key 안에 있어 영문 모드 첫 Hanja 키가
-/// not_consumed 로 떨어져 무시됐다 (터미널 부팅 직후 사용자 보고 회귀).
+/// 종전엔 dispatch 가 `process_korean_key` 안에 있어 영문 모드 첫 Hanja 키가
+/// `not_consumed` 로 떨어져 무시됐다 (터미널 부팅 직후 사용자 보고 회귀).
 #[test]
 fn hanja_key_idle_in_english_mode_starts_emoji_popup() {
     let mut engine = create_test_engine();
@@ -330,7 +330,7 @@ fn hanja_key_idle_in_english_mode_starts_emoji_popup() {
     let m = ModifierState::default();
     let r = engine.press_key(KeyCode::Hanja, m, &config);
     assert!(r.consumed, "Hanja 키는 영문 모드라도 consumed");
-    let kind = engine.popup_state().map(|s| s.kind());
+    let kind = engine.popup_state().map(super::super::popup::popup_state::PopupState::kind);
     assert_eq!(
         kind,
         Some(crate::popup::PopupKind::Emoji),
@@ -360,6 +360,6 @@ fn toggle_hanja_bookmark_action_carries_was_bookmarked_field() {
                 "토글 후 페이로드의 was != new"
             );
         }
-        other => panic!("Expected HanjaCandidatesReordered, got {:?}", other),
+        other => panic!("Expected HanjaCandidatesReordered, got {other:?}"),
     }
 }

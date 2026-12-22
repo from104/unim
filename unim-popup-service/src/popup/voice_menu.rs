@@ -39,11 +39,10 @@ struct MenuState {
     mic: String,
     sources: Vec<AudioSource>,
     backend: String,
-    /// GPU 조사 결과 — None 이면 아직 모른다(막지 않는다)
-    gpu_blocked: bool,
-    gpu_probed: bool,
+    /// GPU 조사 결과 — `None` 이면 아직 모른다(막지 않는다), `Some(true)` 면 GPU 설정을 막는다
+    gpu_blocked: Option<bool>,
     last_touch: Instant,
-    /// 코드가 위젯 값을 바꾸는 중 — 시그널이 SetConfig 를 되부르지 않게
+    /// 코드가 위젯 값을 바꾸는 중 — 시그널이 `SetConfig` 를 되부르지 않게
     updating: bool,
     volume_gen: u64,
     /// 마지막으로 붙은 막대 사각형 — 내용이 늘면 이걸 기준으로 다시 놓는다
@@ -134,7 +133,7 @@ impl VoiceMenu {
         vol.set_hexpand(true);
         vol.set_size_request(-1, ROW_H);
         for v in [0.0, 25.0, 50.0, 75.0, 100.0] {
-            vol.add_mark(v, gtk4::PositionType::Bottom, Some(&format!("{}", v as i32)));
+            vol.add_mark(v, gtk4::PositionType::Bottom, Some(&format!("{}", unim_num::f64_to_i32(v))));
         }
         no_focus(&vol);
         let vol_text = gtk4::Label::new(Some("–"));
@@ -204,8 +203,7 @@ impl VoiceMenu {
                 mic: String::new(),
                 sources: Vec::new(),
                 backend: "auto".into(),
-                gpu_blocked: false,
-                gpu_probed: false,
+                gpu_blocked: None,
                 last_touch: Instant::now(),
                 updating: false,
                 volume_gen: 0,
@@ -247,7 +245,7 @@ impl VoiceMenu {
         let w = Rc::downgrade(inner);
         inner.vol.connect_value_changed(move |s| {
             let Some(i) = w.upgrade() else { return };
-            let pct = s.value().round().clamp(0.0, 100.0) as u32;
+            let pct = unim_num::f64_to_u32(s.value().round().clamp(0.0, 100.0));
             i.vol_text.set_text(&format!("{pct}%"));
             if i.st.borrow().updating {
                 return;
@@ -324,7 +322,7 @@ impl VoiceMenu {
                 }
                 {
                     let mut st = inn.st.borrow_mut();
-                    st.mic = value.clone();
+                    st.mic.clone_from(&value);
                     st.last_touch = Instant::now();
                 }
                 let _ = inn.cmd_tx.send(VoiceCmd::SetConfig("voice_microphone".into(), value.clone()));
@@ -344,7 +342,7 @@ impl VoiceMenu {
         let inner = &self.inner;
         let (current, blocked) = {
             let st = inner.st.borrow();
-            (st.backend.clone(), st.gpu_blocked)
+            (st.backend.clone(), st.gpu_blocked == Some(true))
         };
         let choices = logic::backend_choices(blocked);
         inner.st.borrow_mut().updating = true;
@@ -397,7 +395,7 @@ impl VoiceMenu {
             let _ = tx.send(VoiceEvent::MicList(list));
         });
         request_volume(inner);
-        if !inner.st.borrow().gpu_probed {
+        if inner.st.borrow().gpu_blocked.is_none() {
             let tx = inner.ev_tx.clone();
             voice_devices::probe_async(move |p| {
                 let _ = tx.send(VoiceEvent::Gpu(p));
@@ -512,27 +510,23 @@ impl VoiceMenu {
 
     pub fn on_volume(&self, pct: Option<u32>) {
         let inner = &self.inner;
-        match pct {
-            Some(p) => {
-                inner.st.borrow_mut().updating = true;
-                inner.vol.set_value(p.min(100) as f64);
-                inner.vol.set_sensitive(true);
-                inner.st.borrow_mut().updating = false;
-                inner.vol_text.set_text(&format!("{}%", p.min(100)));
-            }
-            None => {
-                // pactl 이 없거나 장치를 못 읽음 — 건드리지 못하게 막는다.
-                inner.vol.set_sensitive(false);
-                inner.vol_text.set_text("–");
-            }
+        if let Some(p) = pct {
+            inner.st.borrow_mut().updating = true;
+            inner.vol.set_value(f64::from(p.min(100)));
+            inner.vol.set_sensitive(true);
+            inner.st.borrow_mut().updating = false;
+            inner.vol_text.set_text(&format!("{}%", p.min(100)));
+        } else {
+            // pactl 이 없거나 장치를 못 읽음 — 건드리지 못하게 막는다.
+            inner.vol.set_sensitive(false);
+            inner.vol_text.set_text("–");
         }
     }
 
-    pub fn on_gpu(&self, probe: GpuProbe) {
+    pub fn on_gpu(&self, probe: &GpuProbe) {
         {
             let mut st = self.inner.st.borrow_mut();
-            st.gpu_probed = true;
-            st.gpu_blocked = probe.blocks_setting();
+            st.gpu_blocked = Some(probe.blocks_setting());
         }
         self.apply_backend();
     }

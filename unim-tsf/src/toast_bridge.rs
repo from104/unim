@@ -16,7 +16,7 @@ use std::time::{Duration, Instant};
 use unim::config::{ContentPurpose, NotifyConfig};
 use unim::notify::{render_with, Lang, NotifyEvent, NotifyGate};
 
-/// 렌더러가 아직 안 떠 있어 보류한 첫 토스트의 수명(NOTIFY_SPEC §3.4). 초과하면 폐기한다.
+/// 렌더러가 아직 안 떠 있어 보류한 첫 토스트의 수명(`NOTIFY_SPEC` §3.4). 초과하면 폐기한다.
 pub const PENDING_TOAST_TTL: Duration = Duration::from_millis(1500);
 
 /// `ToastPayload::flags` 비트 — `popup_ipc::toast_flags` 와 같은 값(그쪽이 와이어 정의).
@@ -53,6 +53,7 @@ impl std::fmt::Debug for ToastOut {
 }
 
 /// FNV-1a 64 — 프로세스·버전과 무관하게 같은 입력에 같은 값(앱 간 dedupe 키 일치용).
+#[must_use]
 pub fn fnv1a64(s: &str) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in s.as_bytes() {
@@ -63,8 +64,10 @@ pub fn fnv1a64(s: &str) -> u64 {
 }
 
 /// 문서(ITfDocumentMgr) 포인터를 `context_id` 용 `u32` 로 접는다. 0 은 "문서 없음"이므로 쓰지 않는다.
+#[must_use]
 pub fn doc_id_from_ptr(ptr: usize) -> u32 {
     let p = ptr as u64;
+    #[expect(clippy::cast_possible_truncation, reason = "상위·하위 32비트를 XOR 로 접은 뒤 하위 32비트만 쓴다(의도된 절단)")]
     let id = (p ^ (p >> 32)) as u32;
     if id == 0 {
         1
@@ -90,7 +93,7 @@ fn focus_transition_event(
     }
 }
 
-/// 같은 문서 안에서 목적이 바뀐 경우(OnEndEdit 의 InputScope 변경) 전이 이벤트.
+/// 같은 문서 안에서 목적이 바뀐 경우(OnEndEdit 의 `InputScope` 변경) 전이 이벤트.
 fn purpose_transition_event(
     prev: ContentPurpose,
     new: ContentPurpose,
@@ -114,6 +117,7 @@ pub struct TsfNotify {
 }
 
 impl TsfNotify {
+    #[must_use]
     pub fn new(auto_lang: Lang) -> Self {
         Self {
             gate: NotifyGate::new(),
@@ -123,6 +127,7 @@ impl TsfNotify {
     }
 
     /// 현재 포커스 문서 id (없으면 0). ATF 이벤트 등 키 경로 이벤트의 `context_id` 로 쓴다.
+    #[must_use]
     pub fn focus_id(&self) -> u32 {
         self.focus.map_or(0, |(id, _)| id)
     }
@@ -194,7 +199,7 @@ impl TsfNotify {
         }
     }
 
-    /// 포커스 문서의 목적이 재포커스 없이 바뀐 직후 호출(`OnEndEdit` 의 InputScope 변경).
+    /// 포커스 문서의 목적이 재포커스 없이 바뀐 직후 호출(`OnEndEdit` 의 `InputScope` 변경).
     /// 포커스 문서가 없으면(이론상) 아무것도 하지 않는다.
     pub fn on_purpose_change(
         &mut self,
@@ -367,14 +372,12 @@ mod tests {
         let mut n = TsfNotify::new(Lang::Ko);
         let mut c = cfg();
         c.enabled = false;
-        assert!(n
-            .dispatch(vec![NotifyEvent::mode_toggle_suppressed(1)], ContentPurpose::Normal, &c, t0())
-            .is_empty());
+        assert_eq!(n
+            .dispatch(vec![NotifyEvent::mode_toggle_suppressed(1)], ContentPurpose::Normal, &c, t0()), [] as [crate::toast_bridge::ToastOut; 0]);
         let mut c = cfg();
         c.events = vec!["atf_suppressed".to_string()];
-        assert!(n
-            .dispatch(vec![NotifyEvent::mode_toggle_suppressed(1)], ContentPurpose::Normal, &c, t0())
-            .is_empty());
+        assert_eq!(n
+            .dispatch(vec![NotifyEvent::mode_toggle_suppressed(1)], ContentPurpose::Normal, &c, t0()), [] as [crate::toast_bridge::ToastOut; 0]);
     }
 
     #[test]
@@ -383,9 +386,8 @@ mod tests {
         let base = t0();
         let mk = || NotifyEvent::atf_corrected(Direction::Forward, 1, "abc", "가");
         assert_eq!(n.dispatch(vec![mk()], ContentPurpose::Normal, &cfg(), base).len(), 1);
-        assert!(n
-            .dispatch(vec![mk()], ContentPurpose::Normal, &cfg(), base + Duration::from_millis(2999))
-            .is_empty());
+        assert_eq!(n
+            .dispatch(vec![mk()], ContentPurpose::Normal, &cfg(), base + Duration::from_millis(2999)), [] as [crate::toast_bridge::ToastOut; 0]);
         assert_eq!(
             n.dispatch(vec![mk()], ContentPurpose::Normal, &cfg(), base + Duration::from_millis(3000))
                 .len(),
@@ -413,7 +415,7 @@ mod tests {
             &c,
             t0(),
         );
-        assert!(outs.is_empty());
+        assert_eq!(outs, [] as [crate::toast_bridge::ToastOut; 0]);
     }
 
     #[test]
@@ -458,11 +460,11 @@ mod tests {
         let outs = n.on_focus(pw, true, &cfg(), base);
         assert_eq!(kinds(&outs), vec!["password_enter"]);
         // 포커스 소실 → 같은 문서 재포커스(10분 미만) = 재알림 없음.
-        assert!(n.on_focus(None, true, &cfg(), base + Duration::from_secs(5)).is_empty());
-        assert!(n.on_focus(pw, true, &cfg(), base + Duration::from_secs(10)).is_empty());
+        assert_eq!(n.on_focus(None, true, &cfg(), base + Duration::from_secs(5)), [] as [crate::toast_bridge::ToastOut; 0]);
+        assert_eq!(n.on_focus(pw, true, &cfg(), base + Duration::from_secs(10)), [] as [crate::toast_bridge::ToastOut; 0]);
         // 경계값: 599 s 는 아직, 600 s 는 재알림. (문서 이탈 후 재진입)
         n.on_focus(None, true, &cfg(), base + Duration::from_secs(20));
-        assert!(n.on_focus(pw, true, &cfg(), base + Duration::from_secs(599)).is_empty());
+        assert_eq!(n.on_focus(pw, true, &cfg(), base + Duration::from_secs(599)), [] as [crate::toast_bridge::ToastOut; 0]);
         n.on_focus(None, true, &cfg(), base + Duration::from_secs(599));
         let outs = n.on_focus(pw, true, &cfg(), base + Duration::from_secs(600));
         assert_eq!(kinds(&outs), vec!["password_enter"]);
@@ -482,11 +484,11 @@ mod tests {
     #[test]
     fn password_enter_not_fired_for_normal_focus_and_other_doc_same_state() {
         let mut n = TsfNotify::new(Lang::Ko);
-        assert!(n.on_focus(Some((1, ContentPurpose::Normal)), true, &cfg(), t0()).is_empty());
+        assert_eq!(n.on_focus(Some((1, ContentPurpose::Normal)), true, &cfg(), t0()), [] as [crate::toast_bridge::ToastOut; 0]);
         // 비밀번호 → 다른 비밀번호 문서: 차단 상태 불변이라 전이 없음(진입 알림은 1회만).
         let outs = n.on_focus(Some((2, ContentPurpose::Password)), true, &cfg(), t0());
         assert_eq!(kinds(&outs), vec!["password_enter"]);
-        assert!(n.on_focus(Some((3, ContentPurpose::Password)), true, &cfg(), t0()).is_empty());
+        assert_eq!(n.on_focus(Some((3, ContentPurpose::Password)), true, &cfg(), t0()), [] as [crate::toast_bridge::ToastOut; 0]);
     }
 
     #[test]
@@ -502,7 +504,7 @@ mod tests {
         // 기본 events 에는 leave 가 없어 나가지 않는다.
         let mut m = TsfNotify::new(Lang::Ko);
         m.on_focus(Some((1, ContentPurpose::Password)), true, &cfg(), base);
-        assert!(m.on_focus(Some((2, ContentPurpose::Normal)), true, &cfg(), base).is_empty());
+        assert_eq!(m.on_focus(Some((2, ContentPurpose::Normal)), true, &cfg(), base), [] as [crate::toast_bridge::ToastOut; 0]);
     }
 
     #[test]
@@ -512,7 +514,7 @@ mod tests {
         let mut c = cfg();
         c.events = vec!["password_leave".to_string()];
         let base = t0();
-        assert!(n.on_focus(Some((1, ContentPurpose::Password)), true, &c, base).is_empty());
+        assert_eq!(n.on_focus(Some((1, ContentPurpose::Password)), true, &c, base), [] as [crate::toast_bridge::ToastOut; 0]);
         let outs = n.on_focus(None, true, &c, base);
         assert_eq!(kinds(&outs), vec!["password_leave"]);
     }
@@ -527,12 +529,12 @@ mod tests {
         let enter = n.on_purpose_change(ContentPurpose::Password, true, &c, base);
         assert_eq!(kinds(&enter), vec!["password_enter"]);
         // 같은 목적 재호출은 전이 없음.
-        assert!(n.on_purpose_change(ContentPurpose::Password, true, &c, base).is_empty());
+        assert_eq!(n.on_purpose_change(ContentPurpose::Password, true, &c, base), [] as [crate::toast_bridge::ToastOut; 0]);
         let leave = n.on_purpose_change(ContentPurpose::Normal, true, &c, base);
         assert_eq!(kinds(&leave), vec!["password_leave"]);
         // 포커스 문서가 없으면 무시.
         let mut empty = TsfNotify::new(Lang::Ko);
-        assert!(empty.on_purpose_change(ContentPurpose::Password, true, &c, base).is_empty());
+        assert_eq!(empty.on_purpose_change(ContentPurpose::Password, true, &c, base), [] as [crate::toast_bridge::ToastOut; 0]);
     }
 
     #[test]
@@ -546,7 +548,7 @@ mod tests {
         assert_eq!(n.dispatch(vec![mk(id)], ContentPurpose::Normal, &cfg(), base).len(), 1);
         // 규칙 2: 같은 컨텍스트에서는 3 초가 지나도 1회.
         let later = base + Duration::from_secs(10);
-        assert!(n.dispatch(vec![mk(id)], ContentPurpose::Normal, &cfg(), later).is_empty());
+        assert_eq!(n.dispatch(vec![mk(id)], ContentPurpose::Normal, &cfg(), later), [] as [crate::toast_bridge::ToastOut; 0]);
         // FocusOut(다른 문서로 이동) 후 되돌아오면 다시 1회.
         n.on_focus(Some((2, ContentPurpose::Normal)), true, &cfg(), later);
         n.on_focus(Some((1, ContentPurpose::Normal)), true, &cfg(), later);

@@ -1,8 +1,9 @@
 //! 팝업 HWND — 프로세스당 1회 생성 후 show/hide 만 (설계서 §5.3).
 //!
-//! 위치 = 무조건 owner 모니터(rcWork) 정중앙 (§5.5 동결 알고리즘). GetCursorPos 금지.
-//! WM_DESTROY 에서 PostQuitMessage 금지 (§8.2 — 호스트/프로세스 오염 방지).
+//! 위치 = 무조건 owner 모니터(rcWork) 정중앙 (§5.5 동결 알고리즘). `GetCursorPos` 금지.
+//! `WM_DESTROY` 에서 `PostQuitMessage` 금지 (§8.2 — 호스트/프로세스 오염 방지).
 
+#![allow(clippy::ref_as_ptr, clippy::inline_always, reason = "windows-rs #[implement] 매크로가 만든 코드에서 나는 경고라 항목에 달 수 없다")]
 use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 
@@ -13,7 +14,7 @@ use windows::Win32::Graphics::Dwm::{
     DwmExtendFrameIntoClientArea, DwmSetWindowAttribute, DWMWA_WINDOW_CORNER_PREFERENCE,
     DWMWCP_ROUND, DWM_WINDOW_CORNER_PREFERENCE,
 };
-use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::Graphics::Gdi::{HBRUSH, InvalidateRect, HMONITOR, MonitorFromPoint, MONITOR_DEFAULTTOPRIMARY, MonitorFromWindow, MONITOR_DEFAULTTONEAREST, MONITORINFO, GetMonitorInfoW, GetDC, CreateCompatibleDC, DeleteDC, ReleaseDC, PAINTSTRUCT, BeginPaint, CreateCompatibleBitmap, SelectObject, BitBlt, SRCCOPY, DeleteObject, EndPaint};
 use windows::Win32::UI::Controls::MARGINS;
 use windows::Win32::System::Variant::{VARIANT, VT_BSTR, VT_I4};
 use windows::Win32::UI::Accessibility::{
@@ -23,7 +24,7 @@ use windows::Win32::UI::Accessibility::{
     UIA_NamePropertyId, UIA_PATTERN_ID, UIA_PROPERTY_ID,
 };
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
-use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::Win32::UI::WindowsAndMessaging::{WNDCLASSEXW, CS_HREDRAW, CS_VREDRAW, LoadCursorW, IDC_ARROW, RegisterClassExW, CreateWindowExW, WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_TOOLWINDOW, WS_EX_LAYERED, WS_POPUP, WS_BORDER, SetLayeredWindowAttributes, LWA_ALPHA, SetWindowPos, HWND_TOPMOST, SWP_SHOWWINDOW, SWP_NOACTIVATE, SetTimer, GetWindowRect, ShowWindow, SW_HIDE, KillTimer, IsWindow, GetForegroundWindow, WM_PAINT, GetClientRect, WM_GETOBJECT, DefWindowProcW, WM_TIMER, WM_DPICHANGED, WM_SETTINGCHANGE, WM_MOUSEACTIVATE, MA_NOACTIVATE, WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_ERASEBKGND, WM_ENDSESSION, PostQuitMessage, WM_DESTROY, SetWindowsHookExW, WH_MOUSE_LL, UnhookWindowsHookEx, HHOOK, HC_ACTION, MSLLHOOKSTRUCT, CallNextHookEx};
 
 use crate::logln;
 use crate::pipe_server::{try_send_reverse, RevSender};
@@ -54,11 +55,11 @@ struct UiState {
     // try_send 만 하고 실제 블로킹 WriteFile 은 writer 스레드가 수행한다.
     rev_tx: Option<RevSender>,
     // ─── I11: UIA(UI Automation) 접근성 제공자 ───
-    /// UIA 코어가 읽는 접근성 스냅샷. UI 스레드가 show_render/hide 에서 갱신하고
-    /// provider 메서드(다른 스레드 가능)가 lock 해서 읽는다. thread_local 직접
-    /// 접근 대신 Arc<Mutex<_>> 로 복제해 크로스스레드 안전 확보(ui_element.rs 원칙).
+    /// UIA 코어가 읽는 접근성 스냅샷. UI 스레드가 `show_render/hide` 에서 갱신하고
+    /// provider 메서드(다른 스레드 가능)가 lock 해서 읽는다. `thread_local` 직접
+    /// 접근 대신 Arc<Mutex<_>> 로 복제해 크로스스레드 안전 확보(`ui_element.rs` 원칙).
     a11y_snap: Arc<Mutex<A11ySnapshot>>,
-    /// WM_GETOBJECT 최초 처리 시 지연 생성되는 루트 제공자(이후 재사용).
+    /// `WM_GETOBJECT` 최초 처리 시 지연 생성되는 루트 제공자(이후 재사용).
     a11y_provider: Option<IRawElementProviderSimple>,
 }
 
@@ -67,7 +68,7 @@ unsafe fn now_ms() -> u64 {
 }
 
 /// 역방향 비차단 송신 채널 핸들을 UI 스레드 상태에 등록한다 (UI 스레드에서 1회 호출).
-/// 이후 모든 역이벤트는 이 채널로 try_send 되어 UI 스레드가 절대 블록되지 않는다(B4).
+/// 이후 모든 역이벤트는 이 채널로 `try_send` 되어 UI 스레드가 절대 블록되지 않는다(B4).
 pub fn set_rev_sender(tx: RevSender) {
     UI_STATE.with(|st| st.borrow_mut().rev_tx = Some(tx));
 }
@@ -77,20 +78,20 @@ pub fn create() -> windows::core::Result<HWND> {
     unsafe {
         let hinstance = windows::Win32::System::LibraryLoader::GetModuleHandleW(None)?;
         let wc = WNDCLASSEXW {
-            cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+            cbSize: unim_num::size_u32::<WNDCLASSEXW>(),
             style: CS_HREDRAW | CS_VREDRAW,
             lpfnWndProc: Some(wnd_proc),
             cbClsExtra: 0,
             cbWndExtra: 0,
             hInstance: hinstance.into(),
-            hIcon: Default::default(),
+            hIcon: windows::Win32::UI::WindowsAndMessaging::HICON::default(),
             hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(),
             hbrBackground: HBRUSH(std::ptr::null_mut()),
             lpszMenuName: PCWSTR::null(),
             lpszClassName: CLASS_NAME,
-            hIconSm: Default::default(),
+            hIconSm: windows::Win32::UI::WindowsAndMessaging::HICON::default(),
         };
-        let atom = RegisterClassExW(&wc);
+        let atom = RegisterClassExW(&raw const wc);
         if atom == 0 {
             logln!("window: RegisterClassExW failed err={:?}", windows::Win32::Foundation::GetLastError());
         }
@@ -127,9 +128,9 @@ pub fn create() -> windows::core::Result<HWND> {
 ///
 /// - **라운드 코너**: `DWMWA_WINDOW_CORNER_PREFERENCE = DWMWCP_ROUND`. 이 어트리뷰트는
 ///   Windows 11(빌드 22000+)에서만 유효하며, 구버전에서는 `DwmSetWindowAttribute` 가
-///   `E_INVALIDARG` 를 돌려주므로 무시 → 현행 각진 코너로 폴백. WS_BORDER 1px 는 그대로
+///   `E_INVALIDARG` 를 돌려주므로 무시 → 현행 각진 코너로 폴백. `WS_BORDER` 1px 는 그대로
 ///   두어(DWM 이 코너를 함께 둥글게 클립) Win11 에서는 둥근 1px 아웃라인이 된다.
-/// - **드롭섀도**: 팝업(WS_POPUP, 캡션/사이징보더 없음)은 자동 그림자가 붙지 않으므로
+/// - **드롭섀도**: 팝업(`WS_POPUP`, 캡션/사이징보더 없음)은 자동 그림자가 붙지 않으므로
 ///   `DwmExtendFrameIntoClientArea` 로 경계 프레임을 1px 확장해 DWM 그림자를 유도한다.
 ///   레이어드(alpha 255) 불투명 도색이 확장 프레임 위를 덮으므로 유리 영역은 보이지 않고
 ///   창 밖 그림자만 남는다. DWM 컴포지션 미가용(예: Aero 미사용 Win7) 시 실패 → 무시.
@@ -141,8 +142,8 @@ pub(crate) unsafe fn apply_modern_frame(hwnd: HWND) {
     if let Err(e) = DwmSetWindowAttribute(
         hwnd,
         DWMWA_WINDOW_CORNER_PREFERENCE,
-        &pref as *const DWM_WINDOW_CORNER_PREFERENCE as *const core::ffi::c_void,
-        std::mem::size_of::<DWM_WINDOW_CORNER_PREFERENCE>() as u32,
+        (&raw const pref).cast::<core::ffi::c_void>(),
+        unim_num::size_u32::<DWM_WINDOW_CORNER_PREFERENCE>(),
     ) {
         logln!("window: 라운드 코너 미지원(구버전 Windows) — 각진 코너 폴백 ({e})");
     }
@@ -153,17 +154,17 @@ pub(crate) unsafe fn apply_modern_frame(hwnd: HWND) {
         cyTopHeight: 1,
         cyBottomHeight: 1,
     };
-    if let Err(e) = DwmExtendFrameIntoClientArea(hwnd, &margins) {
+    if let Err(e) = DwmExtendFrameIntoClientArea(hwnd, &raw const margins) {
         logln!("window: DWM 드롭섀도 미적용(컴포지션 미가용) — 그림자 없음 폴백 ({e})");
     }
 }
 
 /// render 처리 — 상태 교체 + 중앙 배치 + 표시. flash=true 면 선택 셀 flash 시작.
 ///
-/// SetWindowPos 는 혼합 DPI 모니터 이동 시 WM_DPICHANGED 를 **동기** 송신해
-/// wnd_proc 이 UI_STATE 를 재진입 borrow 한다. borrow 를 쥔 채 호출하면
-/// BorrowError → extern "system" 경계 abort 이므로, 상태 갱신·배치 계산
-/// (compute_placement 는 쿼리 전용 Win32 만 사용)을 마치고 borrow 를 해제한
+/// `SetWindowPos` 는 혼합 DPI 모니터 이동 시 `WM_DPICHANGED` 를 **동기** 송신해
+/// `wnd_proc` 이 `UI_STATE` 를 재진입 borrow 한다. borrow 를 쥔 채 호출하면
+/// `BorrowError` → extern "system" 경계 abort 이므로, 상태 갱신·배치 계산
+/// (`compute_placement` 는 쿼리 전용 Win32 만 사용)을 마치고 borrow 를 해제한
 /// 뒤에 SetWindowPos/InvalidateRect/SetTimer 를 호출한다.
 pub fn show_render(rs: RenderState, owner_hwnd: u64, flash: bool, conn_handle: isize, seq: u64) {
     let plan = UI_STATE.with(|st| {
@@ -173,7 +174,7 @@ pub fn show_render(rs: RenderState, owner_hwnd: u64, flash: bool, conn_handle: i
         st.owner_conn_handle = conn_handle;
         st.last_render_seq = seq;
         if flash {
-            st.flash_until = unsafe { now_ms() } + FLASH_MS as u64;
+            st.flash_until = unsafe { now_ms() } + u64::from(FLASH_MS);
         } else {
             st.flash_until = 0;
         }
@@ -231,13 +232,13 @@ pub fn visible_rect() -> Option<(i32, i32, i32, i32)> {
         }
     })?;
     let mut r = RECT::default();
-    unsafe { GetWindowRect(hwnd, &mut r) }.ok()?;
+    unsafe { GetWindowRect(hwnd, &raw mut r) }.ok()?;
     Some((r.left, r.top, r.right, r.bottom))
 }
 
 /// 팝업 숨김 (owner 규칙은 호출자/main 에서 판정).
-/// show_render 와 동일 패턴 — borrow 해제 후 Win32 호출 (ShowWindow 도
-/// WM_WINDOWPOSCHANGED 등을 동기 송신한다).
+/// `show_render` 와 동일 패턴 — borrow 해제 후 Win32 호출 (`ShowWindow` 도
+/// `WM_WINDOWPOSCHANGED` 등을 동기 송신한다).
 pub fn hide() {
     // 훅 해제는 borrow 밖에서 (UnhookWindowsHookEx 가 메시지를 송신할 수 있음).
     uninstall_mouse_hook();
@@ -291,11 +292,11 @@ unsafe fn compute_placement(
     };
     // 3. rcWork.
     let mut mi = MONITORINFO {
-        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        cbSize: unim_num::size_u32::<MONITORINFO>(),
         ..Default::default()
     };
     let mut rc_work = RECT { left: 0, top: 0, right: 1920, bottom: 1080 };
-    if GetMonitorInfoW(hmon, &mut mi).as_bool() {
+    if GetMonitorInfoW(hmon, &raw mut mi).as_bool() {
         rc_work = mi.rcWork;
     } else {
         logln!("window: GetMonitorInfoW failed — fallback 1920x1080");
@@ -303,12 +304,9 @@ unsafe fn compute_placement(
     // 4. DPI.
     let mut dpi_x: u32 = 96;
     let mut dpi_y: u32 = 96;
-    let scale = match GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &mut dpi_x, &mut dpi_y) {
-        Ok(()) => (dpi_x as f64) / 96.0,
-        Err(_) => {
-            logln!("window: GetDpiForMonitor failed — dpi=96");
-            1.0
-        }
+    let scale = if let Ok(()) = GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &raw mut dpi_x, &raw mut dpi_y) { f64::from(dpi_x) / 96.0 } else {
+        logln!("window: GetDpiForMonitor failed — dpi=96");
+        1.0
     };
     // 5. 콘텐츠 측정 (메모리 DC).
     let screen_dc = GetDC(Some(hwnd));
@@ -365,41 +363,46 @@ unsafe fn compute_placement(
     (x, y, w, h, scale)
 }
 
+/// 마지막 상태를 더블 버퍼로 그린다.
+unsafe fn on_paint(hwnd: HWND) {
+    let mut ps = PAINTSTRUCT::default();
+    let hdc = BeginPaint(hwnd, &raw mut ps);
+    if !hdc.is_invalid() {
+        UI_STATE.with(|st| {
+            let st = st.borrow();
+            if let Some(rs) = st.last.as_ref() {
+                let mut rc = RECT::default();
+                let _ = GetClientRect(hwnd, &raw mut rc);
+                let flash_on = st.flash_until != 0 && now_ms() < st.flash_until;
+                // 더블 버퍼링 — 깜빡임 방지.
+                let w = rc.right - rc.left;
+                let h = rc.bottom - rc.top;
+                let mem = CreateCompatibleDC(Some(hdc));
+                let bmp = CreateCompatibleBitmap(hdc, w, h);
+                let old = SelectObject(mem, bmp.into());
+                render::paint(mem, rs, st.scale, w, h, flash_on);
+                let _ = BitBlt(hdc, 0, 0, w, h, Some(mem), 0, 0, SRCCOPY);
+                SelectObject(mem, old);
+                let _ = DeleteObject(bmp.into());
+                let _ = DeleteDC(mem);
+                logln!("window: WM_PAINT page={}/{} sel=({},{}) flash_on={flash_on}", rs.current_page, rs.total_pages, rs.sel_row, rs.sel_col);
+            }
+        });
+        let _ = EndPaint(hwnd, &raw const ps);
+    }
+}
+
 extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
         match msg {
             WM_PAINT => {
-                let mut ps = PAINTSTRUCT::default();
-                let hdc = BeginPaint(hwnd, &mut ps);
-                if !hdc.is_invalid() {
-                    UI_STATE.with(|st| {
-                        let st = st.borrow();
-                        if let Some(rs) = st.last.as_ref() {
-                            let mut rc = RECT::default();
-                            let _ = GetClientRect(hwnd, &mut rc);
-                            let flash_on = st.flash_until != 0 && now_ms() < st.flash_until;
-                            // 더블 버퍼링 — 깜빡임 방지.
-                            let w = rc.right - rc.left;
-                            let h = rc.bottom - rc.top;
-                            let mem = CreateCompatibleDC(Some(hdc));
-                            let bmp = CreateCompatibleBitmap(hdc, w, h);
-                            let old = SelectObject(mem, bmp.into());
-                            render::paint(mem, rs, st.scale, w, h, flash_on);
-                            let _ = BitBlt(hdc, 0, 0, w, h, Some(mem), 0, 0, SRCCOPY);
-                            SelectObject(mem, old);
-                            let _ = DeleteObject(bmp.into());
-                            let _ = DeleteDC(mem);
-                            logln!("window: WM_PAINT page={}/{} sel=({},{}) flash_on={flash_on}", rs.current_page, rs.total_pages, rs.sel_row, rs.sel_col);
-                        }
-                    });
-                    let _ = EndPaint(hwnd, &ps);
-                }
+                on_paint(hwnd);
                 LRESULT(0)
             }
             // I11: UIA 접근성 트리 진입점. UIA 루트 오브젝트(UiaRootObjectId) 요청만
             // 자체 서버측 제공자로 응답하고, 그 외 MSAA OBJID(클라이언트/캐럿 등)는
             // 기본 처리에 위임한다(오분류로 다른 접근성 경로를 막지 않기 위함).
-            WM_GETOBJECT if lparam.0 as i32 == UiaRootObjectId => {
+            WM_GETOBJECT if unim_num::low_i32(lparam.0) == UiaRootObjectId => {
                 match get_or_create_provider(hwnd) {
                     Some(prov) => {
                         logln!("window: WM_GETOBJECT(UiaRootObjectId) → provider 반환");
@@ -448,12 +451,12 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                 }
                 DefWindowProcW(hwnd, msg, wparam, lparam)
             }
-            WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+            WM_MOUSEACTIVATE => LRESULT(isize::try_from(MA_NOACTIVATE).unwrap_or(isize::MAX)),
             // 좌클릭 내부 히트테스트 → 역IPC 송신 (§11.E). 외부 클릭은 여기로 안 옴
             // (창 밖이라 WM 미수신) — LL 훅이 담당. 포커스는 MA_NOACTIVATE 로 안 가져감.
             WM_LBUTTONDOWN => {
-                let x = (lparam.0 & 0xFFFF) as i16 as i32; // GET_X_LPARAM
-                let y = ((lparam.0 >> 16) & 0xFFFF) as i16 as i32; // GET_Y_LPARAM
+                let x = unim_num::get_x_lparam(lparam.0); // GET_X_LPARAM
+                let y = unim_num::get_y_lparam(lparam.0); // GET_Y_LPARAM
                 handle_left_click(hwnd, x, y);
                 LRESULT(0)
             }
@@ -496,7 +499,7 @@ fn handle_left_click(hwnd: HWND, x: i32, y: i32) {
         let rs = st.last.as_ref()?;
         // 클라이언트 rect 로 w/h 확보 (footer 우측/하단 좌표 계산용).
         let mut rc = RECT::default();
-        let _ = unsafe { GetClientRect(hwnd, &mut rc) };
+        let _ = unsafe { GetClientRect(hwnd, &raw mut rc) };
         let (w, h) = (rc.right - rc.left, rc.bottom - rc.top);
         render::hit_test(rs, st.scale, x, y, w, h)
     });
@@ -511,9 +514,9 @@ fn handle_left_click(hwnd: HWND, x: i32, y: i32) {
     }
 }
 
-/// 현재 owner 연결로 역이벤트를 보낸다 (UI 스레드 전용 — UI_STATE 에서 핸들/seq/owner 읽음).
+/// 현재 owner 연결로 역이벤트를 보낸다 (UI 스레드 전용 — `UI_STATE` 에서 핸들/seq/owner 읽음).
 ///
-/// **비차단** — 채널에 try_send 만 한다(가득 차면 drop). 실제 블로킹 WriteFile 은
+/// **비차단** — 채널에 `try_send` 만 한다(가득 차면 drop). 실제 블로킹 `WriteFile` 은
 /// writer 스레드가 수행하므로 클릭/훅 핸들러 안에서 호출해도 UI 펌프가 멎지 않는다(B4).
 fn send_rev(ev: &RevEvent) {
     let (handle, owner_hwnd, seq, tx) = UI_STATE.with(|st| {
@@ -575,11 +578,11 @@ fn uninstall_mouse_hook() {
 }
 
 /// 저수준 마우스 콜백 — UI 스레드에서 실행 (훅 설치 스레드). 무거운 작업·재진입 금지.
-/// 팝업 밖 좌클릭이면 outside_cancel 역송신 + 즉시 hide, 그리고 **비소비 패스쓰루**
-/// (CallNextHookEx — 클릭을 앱에 그대로 전달, 요구 (4)). 안이면 무시(wndproc 가 처리).
+/// 팝업 밖 좌클릭이면 `outside_cancel` 역송신 + 즉시 hide, 그리고 **비소비 패스쓰루**
+/// (`CallNextHookEx` — 클릭을 앱에 그대로 전달, 요구 (4)). 안이면 무시(wndproc 가 처리).
 extern "system" fn low_level_mouse_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     unsafe {
-        if code == HC_ACTION as i32 && wparam.0 as u32 == WM_LBUTTONDOWN {
+        if code == HC_ACTION.cast_signed() && u32::try_from(wparam.0).unwrap_or(u32::MAX) == WM_LBUTTONDOWN {
             // lparam → MSLLHOOKSTRUCT.
             let ms = &*(lparam.0 as *const MSLLHOOKSTRUCT);
             let pt: POINT = ms.pt; // 스크린 좌표.
@@ -590,7 +593,7 @@ extern "system" fn low_level_mouse_proc(code: i32, wparam: WPARAM, lparam: LPARA
                 }
                 let Some(hwnd) = st.hwnd else { return false };
                 let mut rc = RECT::default();
-                if GetWindowRect(hwnd, &mut rc).is_err() {
+                if GetWindowRect(hwnd, &raw mut rc).is_err() {
                     return false;
                 }
                 // 팝업 rect 밖이면 외부 클릭.
@@ -635,17 +638,17 @@ extern "system" fn low_level_mouse_proc(code: i32, wparam: WPARAM, lparam: LPARA
 // HWND raw(isize)만 보유한다(ui_element.rs 와 동일 원칙). 모든 COM-facing 메서드는
 // 절대 패닉하지 않는다(`panic=abort` 하에서 호스트 앱을 조용히 죽이지 않기 위함).
 
-/// UIA 제공자가 읽는 접근성 스냅샷. UI 스레드가 show_render/hide 에서 갱신한다.
+/// UIA 제공자가 읽는 접근성 스냅샷. UI 스레드가 `show_render/hide` 에서 갱신한다.
 #[derive(Default)]
 struct A11ySnapshot {
-    /// 루트 Name(스크린리더 낭독용). header_text 우선, 없으면 기본 라벨.
+    /// 루트 Name(스크린리더 낭독용). `header_text` 우선, 없으면 기본 라벨.
     name: String,
     /// 표시 여부(followup 이벤트/트리 구현 시 사용 — 현재는 미소비).
     #[allow(dead_code)]
     visible: bool,
 }
 
-/// RenderState → 루트 Name 문자열. 헤더가 있으면 그대로, 없으면 기본 라벨.
+/// `RenderState` → 루트 Name 문자열. 헤더가 있으면 그대로, 없으면 기본 라벨.
 fn a11y_name(rs: &RenderState) -> String {
     if rs.header_text.trim().is_empty() {
         "UNIM 후보 목록".to_string()
@@ -654,7 +657,7 @@ fn a11y_name(rs: &RenderState) -> String {
     }
 }
 
-/// VT_I4 VARIANT 생성(ControlType 등 정수 프로퍼티용).
+/// `VT_I4` VARIANT 생성(ControlType 등 정수 프로퍼티용).
 fn variant_i4(v: i32) -> VARIANT {
     let mut var = VARIANT::default();
     // SAFETY: VARIANT 는 union — vt 를 VT_I4 로 지정한 뒤 대응 필드(lVal)만 기록한다.
@@ -666,8 +669,8 @@ fn variant_i4(v: i32) -> VARIANT {
     var
 }
 
-/// VT_BSTR VARIANT 생성(Name/AutomationId 등 문자열 프로퍼티용).
-/// 반환된 VARIANT 의 BSTR 소유권은 호출자(UIA 코어)로 넘어가며 VariantClear 로 해제된다.
+/// `VT_BSTR` VARIANT 생성(Name/AutomationId 등 문자열 프로퍼티용).
+/// 반환된 VARIANT 의 BSTR 소유권은 호출자(UIA 코어)로 넘어가며 `VariantClear` 로 해제된다.
 fn variant_bstr(s: &str) -> VARIANT {
     let mut var = VARIANT::default();
     // SAFETY: VARIANT union — vt=VT_BSTR 후 bstrVal 에 새로 할당한 BSTR 을 넣는다.
@@ -712,8 +715,7 @@ impl IRawElementProviderSimple_Impl for CandidateProvider_Impl {
             let name = self
                 .snap
                 .lock()
-                .map(|s| s.name.clone())
-                .unwrap_or_default();
+                .map_or_default(|s| s.name.clone());
             let name = if name.is_empty() {
                 "UNIM 후보 목록".to_string()
             } else {
@@ -734,8 +736,8 @@ impl IRawElementProviderSimple_Impl for CandidateProvider_Impl {
     }
 }
 
-/// WM_GETOBJECT 처리용 — 루트 제공자를 지연 생성(최초 1회) 후 클론 반환.
-/// UI 스레드에서만 호출된다(wnd_proc). UI_STATE borrow 는 반환 전에 해제된다.
+/// `WM_GETOBJECT` 처리용 — 루트 제공자를 지연 생성(최초 1회) 후 클론 반환.
+/// UI 스레드에서만 호출된다(`wnd_proc`). `UI_STATE` borrow 는 반환 전에 해제된다.
 fn get_or_create_provider(hwnd: HWND) -> Option<IRawElementProviderSimple> {
     UI_STATE.with(|st| {
         let mut st = st.borrow_mut();

@@ -2,7 +2,7 @@
 //!
 //! 확인하는 것: 확장 프레임이 확정을 억제하고 `(delete_chars, insert)` 교체 페이로드를 내는지,
 //! Wayland 컨텍스트에만 바이트 수가 실리는지, 상용구 우선으로 오타 교정이 미뤄지는지,
-//! IBus 호환 컨텍스트·제외 앱에서는 켜지지 않는지.
+//! `IBus` 호환 컨텍스트·제외 앱에서는 켜지지 않는지.
 
 use std::sync::Once;
 
@@ -252,7 +252,7 @@ async fn partial_trigger_after_abbr_defers_auto_typefix() {
     );
 }
 
-/// IBus 호환 컨텍스트는 클라이언트가 surrounding 지원(`IBUS_CAP_SURROUNDING_TEXT`)을 알리기
+/// `IBus` 호환 컨텍스트는 클라이언트가 surrounding 지원(`IBUS_CAP_SURROUNDING_TEXT`)을 알리기
 /// 전에는 상용구가 켜지지 않는다(지우기 신호가 무시되면 약어가 남는다).
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn ibus_compat_context_is_not_expanded() {
@@ -293,8 +293,8 @@ async fn unrelated_auto_typefix_still_applies() {
     assert_eq!(frames[4].mode_changed, Some(true));
 }
 
-/// IBus 호환 컨텍스트도 surrounding 지원을 알리면 확장한다 — 교체는 상용구 표식과 함께 나가
-/// IBus 경로가 `DeleteSurroundingText` + `CommitText` 로 적용한다. 지원을 거두면 다시 끈다.
+/// `IBus` 호환 컨텍스트도 surrounding 지원을 알리면 확장한다 — 교체는 상용구 표식과 함께 나가
+/// `IBus` 경로가 `DeleteSurroundingText` + `CommitText` 로 적용한다. 지원을 거두면 다시 끈다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn ibus_compat_with_surrounding_cap_expands() {
     let h = setup(11, "ibus-test-11", |_| {}).await;

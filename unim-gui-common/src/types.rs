@@ -7,14 +7,14 @@ use std::sync::Mutex;
 
 use unim::status::InputCategory;
 
-/// 현재 활성 InputContext 경로 (팝업 콜백에서 DBus 호출 시 사용)
+/// 현재 활성 `InputContext` 경로 (팝업 콜백에서 `DBus` 호출 시 사용)
 pub static ACTIVE_CONTEXT_PATH: std::sync::LazyLock<Mutex<Option<String>>> =
     std::sync::LazyLock::new(|| Mutex::new(None));
 
 /// 설정 오픈 요청용 전역 Sender
 pub static SETTINGS_TX: Mutex<Option<Sender<GuiAction>>> = Mutex::new(None);
 
-/// DBus 서비스 이름
+/// `DBus` 서비스 이름
 pub const UNIM_BUS_NAME: &str = "org.atit.unim.InputMethod";
 
 /// 인디케이터 상태
@@ -36,7 +36,7 @@ impl Default for IndicatorState {
 pub enum GuiAction {
     ShowModePopup,
     UpdateCategory(InputCategory),
-    /// 트레이 → DBus watcher: 엔진 모드 변경 요청 (true=한국어, false=영어)
+    /// 트레이 → `DBus` watcher: 엔진 모드 변경 요청 (true=한국어, false=영어)
     SetGlobalMode(bool),
     /// 설정 다이얼로그 열기
     OpenSettings,
@@ -50,7 +50,7 @@ pub enum GuiAction {
         context_path: String,
         target: String,
         candidates: Vec<(String, String)>,
-        /// 활성 영문 키맵 top_row (expanded 9x9 컬럼 헤더; 특수문자와 동일 source).
+        /// 활성 영문 키맵 `top_row` (expanded 9x9 컬럼 헤더; 특수문자와 동일 source).
         top_row: String,
         x: i32,
         y: i32,
@@ -126,11 +126,11 @@ pub enum GuiAction {
         sel_row: i32,
         sel_col: i32,
     },
-    /// 통합 PopupRender — daemon 산출 view_model 전체 (Phase B 통합 SoT).
+    /// 통합 `PopupRender` — daemon 산출 `view_model` 전체 (Phase B 통합 `SoT`).
     ///
     /// 헤더/푸터/탭 라벨/확장 아이콘 등 미리 포맷된 문자열을 frontend 가 그대로 적용.
     /// 셀 데이터는 column-major 평면 (`cells[col*rows + row] = (text, meaning, flags)`).
-    /// flags 비트는 0x01=has_data, 0x02=selected, 0x04=col_hl, 0x08=row_hl, 0x10=bookmarked.
+    /// flags 비트는 `0x01=has_data`, 0x02=selected, `0x04=col_hl`, `0x08=row_hl`, 0x10=bookmarked.
     PopupRender {
         kind: u32,
         target: String,

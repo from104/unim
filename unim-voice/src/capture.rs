@@ -31,15 +31,15 @@ impl Capture {
             MicEvent::Ended => on_audio(None),
             MicEvent::Lost(why) => {
                 eprintln!("unim-voice: 녹음이 끊김 — {why}");
-                on_audio(None)
+                on_audio(None);
             }
         })?;
-        let program = if cmd.is_some() { CAPTURE_CMD_ENV.to_string() } else { m.program().to_string() };
+        let program = if cmd.is_some() { CAPTURE_CMD_ENV.to_string() } else { m.program().clone() };
         Ok(Capture { mic: m, program })
     }
 
     /// 녹음 프로그램을 끝내고 마이크를 닫는다.
     pub fn stop(self) {
-        self.mic.stop()
+        self.mic.stop();
     }
 }

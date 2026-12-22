@@ -30,7 +30,8 @@ pub struct UnimStr {
 }
 
 impl UnimStr {
-    /// Rust 문자열 슬라이스로부터 UnimStr을 생성합니다.
+    /// Rust 문자열 슬라이스로부터 `UnimStr`을 생성합니다.
+    #[must_use]
     pub fn new(s: &str) -> Self {
         Self {
             ptr: s.as_ptr(),
@@ -39,6 +40,7 @@ impl UnimStr {
     }
 
     /// 빈 문자열을 생성합니다.
+    #[must_use]
     pub fn empty() -> Self {
         Self {
             ptr: std::ptr::null(),
@@ -140,7 +142,7 @@ pub extern "C" fn unim_config_reload(config: &mut Config) -> bool {
 // 엔진 생성/삭제
 // ============================================
 
-/// 새로운 InputEngine을 생성합니다.
+/// 새로운 `InputEngine`을 생성합니다.
 ///
 /// # Arguments
 ///
@@ -148,13 +150,13 @@ pub extern "C" fn unim_config_reload(config: &mut Config) -> bool {
 ///
 /// # 반환값
 ///
-/// InputEngine 포인터. 사용 후 `unim_engine_delete`로 해제해야 합니다.
+/// `InputEngine` 포인터. 사용 후 `unim_engine_delete`로 해제해야 합니다.
 #[no_mangle]
 pub extern "C" fn unim_engine_new(config: &Config) -> *mut InputEngine {
     Box::into_raw(Box::new(InputEngine::new(config)))
 }
 
-/// InputEngine을 해제합니다.
+/// `InputEngine`을 해제합니다.
 ///
 /// # Safety
 ///
@@ -174,7 +176,7 @@ pub unsafe extern "C" fn unim_engine_delete(engine: *mut InputEngine) {
 ///
 /// # Arguments
 ///
-/// * `engine` - InputEngine 참조
+/// * `engine` - `InputEngine` 참조
 /// * `config` - Config 참조
 /// * `hardware_code` - 하드웨어 키코드 (evdev)
 /// * `state` - 수정자 키 상태
@@ -198,7 +200,7 @@ pub extern "C" fn unim_engine_press_key(
 ///
 /// # Arguments
 ///
-/// * `engine` - InputEngine 참조
+/// * `engine` - `InputEngine` 참조
 #[no_mangle]
 pub extern "C" fn unim_engine_commit_str(engine: &InputEngine) -> UnimStr {
     UnimStr::new(engine.commit_str())
@@ -210,7 +212,7 @@ pub extern "C" fn unim_engine_commit_str(engine: &InputEngine) -> UnimStr {
 ///
 /// # Arguments
 ///
-/// * `engine` - InputEngine 참조
+/// * `engine` - `InputEngine` 참조
 #[no_mangle]
 pub extern "C" fn unim_engine_preedit_str(engine: &InputEngine) -> UnimStr {
     UnimStr::new(engine.preedit_str())
@@ -255,7 +257,7 @@ pub unsafe extern "C" fn unim_config_set_korean_layout(
 
 /// 영어 레이아웃을 설정합니다.
 ///
-/// Phase 9: EnglishLayout enum이 프로필 이름 문자열로 통합됨. `layout`에
+/// Phase 9: `EnglishLayout` enum이 프로필 이름 문자열로 통합됨. `layout`에
 /// C 문자열로 프로필 이름(`"qwerty"` 등)을 전달. 레거시 값(`"Qwerty"` 등)도 자동 승격.
 #[no_mangle]
 pub unsafe extern "C" fn unim_config_set_english_layout(
@@ -295,7 +297,7 @@ pub unsafe extern "C" fn unim_engine_set_korean_layout(
     true
 }
 
-/// 한자 단어 교체 호스트 능력 플래그를 설정합니다 (HANJA_WORD_SPEC §2.2.2 4).
+/// 한자 단어 교체 호스트 능력 플래그를 설정합니다 (`HANJA_WORD_SPEC` §2.2.2 4).
 ///
 /// 기본값은 `false` — 이 C API 는 교체 페이로드를 드레인하는 함수를 노출하지 않으므로
 /// 소비자는 켜지 말 것. `false` 면 한자 대상이 종전 단음절(preedit 내부 일치 포함)로
@@ -395,7 +397,7 @@ pub extern "C" fn unim_config_save(config: &Config) -> bool {
     config.save_to_default_path().is_ok()
 }
 
-/// 현재 한국어 레이아웃 프로필 이름을 반환합니다 (UnimStr, caller가 소유권 이전).
+/// 현재 한국어 레이아웃 프로필 이름을 반환합니다 (`UnimStr`, caller가 소유권 이전).
 #[no_mangle]
 pub extern "C" fn unim_config_get_korean_layout(config: &Config) -> UnimStr {
     UnimStr::new(config.engine.korean.layout.as_str())
@@ -421,7 +423,7 @@ pub extern "C" fn unim_config_get_default_category(config: &Config) -> InputCate
 ///
 /// # Arguments
 ///
-/// * `category` - InputCategory 열거형 값 (Korean 또는 English)
+/// * `category` - `InputCategory` 열거형 값 (Korean 또는 English)
 #[no_mangle]
 pub extern "C" fn unim_config_set_default_category(config: &mut Config, category: InputCategory) {
     config.engine.default_category = category;
@@ -431,7 +433,7 @@ pub extern "C" fn unim_config_set_default_category(config: &mut Config, category
 ///
 /// # 반환값
 ///
-/// 0 = Global (전역 공유), 1 = PerApp (앱별 독립)
+/// 0 = Global (전역 공유), 1 = `PerApp` (앱별 독립)
 #[no_mangle]
 pub extern "C" fn unim_config_get_mode_sharing(config: &Config) -> unim::config::ModeSharingMode {
     config.engine.mode_sharing
@@ -441,7 +443,7 @@ pub extern "C" fn unim_config_get_mode_sharing(config: &Config) -> unim::config:
 ///
 /// # Arguments
 ///
-/// * `mode` - ModeSharingMode 열거형 값
+/// * `mode` - `ModeSharingMode` 열거형 값
 #[no_mangle]
 pub extern "C" fn unim_config_set_mode_sharing(
     config: &mut Config,
@@ -477,7 +479,7 @@ pub extern "C" fn unim_mode_sharing_at(index: usize) -> unim::config::ModeSharin
 
 /// 내장 한국어 자판의 개수를 반환합니다.
 ///
-/// 현재 5종 (ko_2bulstd, ko_2bul_noshift, ko_3bul390, ko_3bul391, ko_3bul_noshift). 값은
+/// 현재 5종 (`ko_2bulstd`, `ko_2bul_noshift`, `ko_3bul390`, `ko_3bul391`, `ko_3bul_noshift`). 값은
 /// `KOREAN_LAYOUT_BUILTINS`에서 동적으로 산출하므로 빌트인이 늘면 자동 반영된다.
 /// 사용자 정의 프로필은 `~/.config/unim/layouts/` 스캔 경로를 쓰므로 여기서 세지 않는다.
 #[no_mangle]
@@ -584,7 +586,7 @@ pub extern "C" fn unim_status_set(category: i32) -> bool {
 // 팝업 상태 관리 (C-API)
 // ============================================
 
-/// PopupKey C 표현 상수
+/// `PopupKey` C 표현 상수
 pub mod popup_key_constants {
     pub const POPUP_KEY_NUMBER_1: u32 = 1;
     pub const POPUP_KEY_NUMBER_9: u32 = 9;
@@ -607,7 +609,7 @@ pub mod popup_key_constants {
     pub const POPUP_KEY_OTHER: u32 = 33;
 }
 
-/// PopupKeyResult C 표현 상수
+/// `PopupKeyResult` C 표현 상수
 pub mod popup_result_constants {
     pub const POPUP_RESULT_SELECT: i32 = 0;
     pub const POPUP_RESULT_CANCEL: i32 = 1;
@@ -617,22 +619,22 @@ pub mod popup_result_constants {
     pub const POPUP_RESULT_TOGGLE_BOOKMARK: i32 = 5;
 }
 
-/// C용 PopupKeyResult 구조체
+/// C용 `PopupKeyResult` 구조체
 #[repr(C)]
 pub struct CPopupKeyResult {
-    /// 결과 종류 (popup_result_constants 참조)
+    /// 결과 종류 (`popup_result_constants` 참조)
     pub kind: i32,
     /// Select인 경우 선택된 전체 인덱스, 그 외 -1
     pub selected_index: i32,
 }
 
-/// u32 → PopupKey 변환
+/// u32 → `PopupKey` 변환
 fn u32_to_popup_key(key: u32) -> PopupKey {
-    use popup_key_constants::*;
+    use popup_key_constants::{POPUP_KEY_NUMBER_1, POPUP_KEY_NUMBER_9, POPUP_KEY_LETTER_0, POPUP_KEY_LETTER_8, POPUP_KEY_UP, POPUP_KEY_DOWN, POPUP_KEY_LEFT, POPUP_KEY_RIGHT, POPUP_KEY_ENTER, POPUP_KEY_ESCAPE, POPUP_KEY_TAB, POPUP_KEY_SHIFT_TAB, POPUP_KEY_PAGE_UP, POPUP_KEY_PAGE_DOWN, POPUP_KEY_SPACE, POPUP_KEY_BACKSPACE, POPUP_KEY_PERIOD, POPUP_KEY_MODIFIER};
     match key {
-        POPUP_KEY_NUMBER_1..=POPUP_KEY_NUMBER_9 => PopupKey::Number(key as u8),
+        POPUP_KEY_NUMBER_1..=POPUP_KEY_NUMBER_9 => PopupKey::Number(u8::try_from(key).unwrap_or(u8::MAX)),
         POPUP_KEY_LETTER_0..=POPUP_KEY_LETTER_8 => {
-            PopupKey::Letter((key - POPUP_KEY_LETTER_0) as u8)
+            PopupKey::Letter(u8::try_from(key - POPUP_KEY_LETTER_0).unwrap_or(u8::MAX))
         }
         POPUP_KEY_UP => PopupKey::Up,
         POPUP_KEY_DOWN => PopupKey::Down,
@@ -652,10 +654,10 @@ fn u32_to_popup_key(key: u32) -> PopupKey {
     }
 }
 
-/// GDK keyval → PopupKey u32 변환
+/// GDK keyval → `PopupKey` u32 변환
 #[no_mangle]
 pub extern "C" fn unim_popup_key_from_gdk(gdk_keyval: u32) -> u32 {
-    use popup_key_constants::*;
+    use popup_key_constants::{POPUP_KEY_NUMBER_1, POPUP_KEY_LETTER_0, POPUP_KEY_UP, POPUP_KEY_DOWN, POPUP_KEY_LEFT, POPUP_KEY_RIGHT, POPUP_KEY_ENTER, POPUP_KEY_ESCAPE, POPUP_KEY_TAB, POPUP_KEY_SHIFT_TAB, POPUP_KEY_PAGE_UP, POPUP_KEY_PAGE_DOWN, POPUP_KEY_SPACE, POPUP_KEY_BACKSPACE, POPUP_KEY_PERIOD, POPUP_KEY_MODIFIER, POPUP_KEY_OTHER};
     match gdk_keyval {
         0x31..=0x39 => POPUP_KEY_NUMBER_1 + (gdk_keyval - 0x31), // '1'-'9'
         0x71 => POPUP_KEY_LETTER_0,                              // q
@@ -685,12 +687,12 @@ pub extern "C" fn unim_popup_key_from_gdk(gdk_keyval: u32) -> u32 {
     }
 }
 
-/// Qt key → PopupKey u32 변환
+/// Qt key → `PopupKey` u32 변환
 #[no_mangle]
 pub extern "C" fn unim_popup_key_from_qt(qt_key: i32) -> u32 {
-    use popup_key_constants::*;
+    use popup_key_constants::{POPUP_KEY_NUMBER_1, POPUP_KEY_LETTER_0, POPUP_KEY_UP, POPUP_KEY_DOWN, POPUP_KEY_LEFT, POPUP_KEY_RIGHT, POPUP_KEY_ENTER, POPUP_KEY_ESCAPE, POPUP_KEY_TAB, POPUP_KEY_SHIFT_TAB, POPUP_KEY_PAGE_UP, POPUP_KEY_PAGE_DOWN, POPUP_KEY_SPACE, POPUP_KEY_BACKSPACE, POPUP_KEY_PERIOD, POPUP_KEY_MODIFIER, POPUP_KEY_OTHER};
     match qt_key {
-        0x31..=0x39 => POPUP_KEY_NUMBER_1 + (qt_key as u32 - 0x31),
+        0x31..=0x39 => POPUP_KEY_NUMBER_1 + (u32::try_from(qt_key).unwrap_or(u32::MAX) - 0x31),
         0x51 => POPUP_KEY_LETTER_0,     // Qt::Key_Q
         0x57 => POPUP_KEY_LETTER_0 + 1, // Qt::Key_W
         0x45 => POPUP_KEY_LETTER_0 + 2, // Qt::Key_E
@@ -700,20 +702,20 @@ pub extern "C" fn unim_popup_key_from_qt(qt_key: i32) -> u32 {
         0x55 => POPUP_KEY_LETTER_0 + 6, // Qt::Key_U
         0x49 => POPUP_KEY_LETTER_0 + 7, // Qt::Key_I
         0x4f => POPUP_KEY_LETTER_0 + 8, // Qt::Key_O
-        0x01000013 => POPUP_KEY_UP,
-        0x01000015 => POPUP_KEY_DOWN,
-        0x01000012 => POPUP_KEY_LEFT,
-        0x01000014 => POPUP_KEY_RIGHT,
-        0x01000004 | 0x01000005 => POPUP_KEY_ENTER,
-        0x01000000 => POPUP_KEY_ESCAPE,
-        0x01000001 => POPUP_KEY_TAB,
-        0x01000002 => POPUP_KEY_SHIFT_TAB, // Qt::Key_Backtab
-        0x01000016 => POPUP_KEY_PAGE_UP,
-        0x01000017 => POPUP_KEY_PAGE_DOWN,
+        0x0100_0013 => POPUP_KEY_UP,
+        0x0100_0015 => POPUP_KEY_DOWN,
+        0x0100_0012 => POPUP_KEY_LEFT,
+        0x0100_0014 => POPUP_KEY_RIGHT,
+        0x0100_0004 | 0x0100_0005 => POPUP_KEY_ENTER,
+        0x0100_0000 => POPUP_KEY_ESCAPE,
+        0x0100_0001 => POPUP_KEY_TAB,
+        0x0100_0002 => POPUP_KEY_SHIFT_TAB, // Qt::Key_Backtab
+        0x0100_0016 => POPUP_KEY_PAGE_UP,
+        0x0100_0017 => POPUP_KEY_PAGE_DOWN,
         0x20 => POPUP_KEY_SPACE,
-        0x01000003 => POPUP_KEY_BACKSPACE,
+        0x0100_0003 => POPUP_KEY_BACKSPACE,
         0x2e => POPUP_KEY_PERIOD,
-        0x01000020..=0x01000023 | 0x01001103 => POPUP_KEY_MODIFIER,
+        0x0100_0020..=0x0100_0023 | 0x0100_1103 => POPUP_KEY_MODIFIER,
         _ => POPUP_KEY_OTHER,
     }
 }
@@ -774,7 +776,7 @@ pub unsafe extern "C" fn unim_popup_new_hanja(
         };
         candidates.push((h.to_string(), m.to_string()));
     }
-    Box::into_raw(Box::new(PopupState::new_hanja(target, candidates)))
+    Box::into_raw(Box::new(PopupState::new_hanja(target, &candidates)))
 }
 
 /// 특수문자 팝업 상태 생성
@@ -834,11 +836,11 @@ pub extern "C" fn unim_popup_handle_key(state: &mut PopupState, popup_key: u32) 
     match state.handle_key(key) {
         PopupKeyResult::Select(idx) => CPopupKeyResult {
             kind: popup_result_constants::POPUP_RESULT_SELECT,
-            selected_index: idx as i32,
+            selected_index: i32::try_from(idx).unwrap_or(i32::MAX),
         },
         PopupKeyResult::ToggleBookmark(idx) => CPopupKeyResult {
             kind: popup_result_constants::POPUP_RESULT_TOGGLE_BOOKMARK,
-            selected_index: idx as i32,
+            selected_index: i32::try_from(idx).unwrap_or(i32::MAX),
         },
         PopupKeyResult::Cancel => CPopupKeyResult {
             kind: popup_result_constants::POPUP_RESULT_CANCEL,
@@ -872,10 +874,10 @@ pub extern "C" fn unim_popup_handle_click(
             selected_index: -1,
         };
     }
-    match state.handle_click(row as usize, col as usize) {
+    match state.handle_click(usize::try_from(row).unwrap_or(usize::MAX), usize::try_from(col).unwrap_or(usize::MAX)) {
         PopupKeyResult::Select(idx) => CPopupKeyResult {
             kind: popup_result_constants::POPUP_RESULT_SELECT,
-            selected_index: idx as i32,
+            selected_index: i32::try_from(idx).unwrap_or(i32::MAX),
         },
         other => CPopupKeyResult {
             kind: match other {
@@ -908,43 +910,43 @@ pub extern "C" fn unim_popup_get_kind(state: &PopupState) -> i32 {
 /// 현재 행 수
 #[no_mangle]
 pub extern "C" fn unim_popup_get_rows(state: &PopupState) -> i32 {
-    state.rows() as i32
+    i32::try_from(state.rows()).unwrap_or(i32::MAX)
 }
 
 /// 현재 열 수
 #[no_mangle]
 pub extern "C" fn unim_popup_get_cols(state: &PopupState) -> i32 {
-    state.cols() as i32
+    i32::try_from(state.cols()).unwrap_or(i32::MAX)
 }
 
 /// 선택 행
 #[no_mangle]
 pub extern "C" fn unim_popup_get_sel_row(state: &PopupState) -> i32 {
-    state.sel_row() as i32
+    i32::try_from(state.sel_row()).unwrap_or(i32::MAX)
 }
 
 /// 선택 열
 #[no_mangle]
 pub extern "C" fn unim_popup_get_sel_col(state: &PopupState) -> i32 {
-    state.sel_col() as i32
+    i32::try_from(state.sel_col()).unwrap_or(i32::MAX)
 }
 
 /// 현재 페이지 (0-based)
 #[no_mangle]
 pub extern "C" fn unim_popup_get_current_page(state: &PopupState) -> i32 {
-    state.current_page() as i32
+    i32::try_from(state.current_page()).unwrap_or(i32::MAX)
 }
 
 /// 전체 페이지 수
 #[no_mangle]
 pub extern "C" fn unim_popup_get_total_pages(state: &PopupState) -> i32 {
-    state.total_pages() as i32
+    i32::try_from(state.total_pages()).unwrap_or(i32::MAX)
 }
 
 /// 전체 항목 수
 #[no_mangle]
 pub extern "C" fn unim_popup_get_total_items(state: &PopupState) -> i32 {
-    state.total_items() as i32
+    i32::try_from(state.total_items()).unwrap_or(i32::MAX)
 }
 
 /// 셀에 문자가 있는지 확인
@@ -953,16 +955,16 @@ pub extern "C" fn unim_popup_cell_exists(state: &PopupState, row: i32, col: i32)
     if row < 0 || col < 0 {
         return false;
     }
-    state.cell_text(row as usize, col as usize).is_some()
+    state.cell_text(usize::try_from(row).unwrap_or(usize::MAX), usize::try_from(col).unwrap_or(usize::MAX)).is_some()
 }
 
-/// 셀 텍스트 반환 (UnimStr — state가 살아있는 동안 유효)
+/// 셀 텍스트 반환 (`UnimStr` — state가 살아있는 동안 유효)
 #[no_mangle]
 pub extern "C" fn unim_popup_get_cell_text(state: &PopupState, row: i32, col: i32) -> UnimStr {
     if row < 0 || col < 0 {
         return UnimStr::empty();
     }
-    match state.cell_text(row as usize, col as usize) {
+    match state.cell_text(usize::try_from(row).unwrap_or(usize::MAX), usize::try_from(col).unwrap_or(usize::MAX)) {
         Some(text) => UnimStr::new(text),
         None => UnimStr::empty(),
     }
@@ -974,7 +976,7 @@ pub extern "C" fn unim_popup_get_item(state: &PopupState, index: i32) -> UnimStr
     if index < 0 {
         return UnimStr::empty();
     }
-    match state.get_item(index as usize) {
+    match state.get_item(usize::try_from(index).unwrap_or(usize::MAX)) {
         Some(text) => UnimStr::new(text),
         None => UnimStr::empty(),
     }
@@ -986,7 +988,7 @@ pub extern "C" fn unim_popup_get_meaning(state: &PopupState, index: i32) -> Unim
     if index < 0 {
         return UnimStr::empty();
     }
-    match state.get_meaning(index as usize) {
+    match state.get_meaning(usize::try_from(index).unwrap_or(usize::MAX)) {
         Some(text) => UnimStr::new(text),
         None => UnimStr::empty(),
     }
@@ -996,7 +998,7 @@ pub extern "C" fn unim_popup_get_meaning(state: &PopupState, index: i32) -> Unim
 #[no_mangle]
 pub extern "C" fn unim_popup_selected_index(state: &PopupState) -> i32 {
     match state.selected_global_index() {
-        Some(idx) => idx as i32,
+        Some(idx) => i32::try_from(idx).unwrap_or(i32::MAX),
         None => -1,
     }
 }
@@ -1007,7 +1009,7 @@ pub extern "C" fn unim_popup_get_target(state: &PopupState) -> UnimStr {
     UnimStr::new(state.target())
 }
 
-/// top_row 레이블 반환
+/// `top_row` 레이블 반환
 #[no_mangle]
 pub extern "C" fn unim_popup_get_top_row(state: &PopupState) -> UnimStr {
     UnimStr::new(state.top_row())

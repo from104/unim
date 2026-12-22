@@ -4,7 +4,7 @@
  * 한글 자모를 사용하여 음절을 조합하거나 검사하는 기능을 제공합니다.
  * 유니코드 5.2 기준의 한글 음절 규칙을 따릅니다.
  */
-use crate::hangul::jamo::*;
+use crate::hangul::jamo::{Cho, Jung, Jong, get_cho_by_sequence, get_jung_by_sequence, get_jong_by_sequence, Jamo, JamoEnum};
 use crate::unim_log;
 
 /**
@@ -30,15 +30,15 @@ impl fmt::Display for HangulError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             HangulError::InvalidSyllable(c) => {
-                write!(f, "유효하지 않은 한글 음절 코드입니다: {}", c)
+                write!(f, "유효하지 않은 한글 음절 코드입니다: {c}")
             }
             HangulError::InvalidSequence { kind, value } => {
-                write!(f, "유효하지 않은 {} 순서값입니다: {}", kind, value)
+                write!(f, "유효하지 않은 {kind} 순서값입니다: {value}")
             }
-            HangulError::JamoParse(s) => write!(f, "자모 문자열 파싱 실패: {}", s),
+            HangulError::JamoParse(s) => write!(f, "자모 문자열 파싱 실패: {s}"),
             HangulError::CompositionFailure => write!(f, "올바른 한글 음절 조합이 아닙니다."),
-            HangulError::ParseError(s) => write!(f, "HangulChar 파싱 실패: {}", s),
-            HangulError::ConversionError(s) => write!(f, "자모 변환 실패: {}", s),
+            HangulError::ParseError(s) => write!(f, "HangulChar 파싱 실패: {s}"),
+            HangulError::ConversionError(s) => write!(f, "자모 변환 실패: {s}"),
         }
     }
 }
@@ -70,6 +70,7 @@ impl HangulChar {
     /**
      * 한글 생성자
      */
+    #[must_use]
     pub fn new() -> Self {
         HangulChar::default() // Default trait 구현으로 더 간결하게
     }
@@ -80,6 +81,8 @@ impl HangulChar {
      * @param jung
      * @param jong
      */
+    #[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
+    #[must_use]
     pub fn from_jamo_objects(cho: Option<Cho>, jung: Option<Jung>, jong: Option<Jong>) -> Self {
         HangulChar {
             choseong: cho,
@@ -94,6 +97,8 @@ impl HangulChar {
      * @param jung
      * @param jong
      */
+    #[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
+    #[must_use]
     pub fn from_jamo_sequences(cho_seq: i32, jung_seq: i32, jong_seq: i32) -> Self {
         HangulChar {
             choseong: get_cho_by_sequence(cho_seq),
@@ -106,24 +111,29 @@ impl HangulChar {
      * 자모 이름 문자열로부터 한글 객체를 생성합니다.
      *
      * 각 자모 이름을 파싱하여 해당하는 초성, 중성, 종성 객체를 생성하고
-     * 이를 조합하여 HangulChar 객체를 반환합니다.
+     * 이를 조합하여 `HangulChar` 객체를 반환합니다.
      *
-     * @param cho_name - 초성 이름 문자열 (예: "ㄱ", "G", "기역" 등)
-     * @param jung_name - 중성 이름 문자열 (예: "ㅏ", "A", "아" 등)
-     * @param jong_name - 종성 이름 문자열 (예: "ㄴ", "N", "니은" 등)
-     * @return Result<HangulChar, HangulError> - 성공 시 HangulChar 객체, 실패 시 에러
+     * @param `cho_name` - 초성 이름 문자열 (예: "ㄱ", "G", "기역" 등)
+     * @param `jung_name` - 중성 이름 문자열 (예: "ㅏ", "A", "아" 등)
+     * @param `jong_name` - 종성 이름 문자열 (예: "ㄴ", "N", "니은" 등)
+     * @return Result<`HangulChar`, `HangulError`> - 성공 시 `HangulChar` 객체, 실패 시 에러
      *
      * 특징:
      * - 빈 문자열이 입력되면 해당 자모는 None으로 설정됩니다.
      * - 종성의 경우 "E" 또는 빈 문자열이면 종성 없음(None)으로 처리됩니다.
      * - 모든 입력은 대소문자 구분 없이 처리됩니다(내부적으로 대문자로 변환).
-     * - 파싱 실패 시 구체적인 에러 메시지와 함께 HangulError를 반환합니다.
+     * - 파싱 실패 시 구체적인 에러 메시지와 함께 `HangulError`를 반환합니다.
      *
      * 예시:
-     * - from_jamo_names("ㄱ", "ㅏ", "ㄴ") -> '간' 음절에 해당하는 HangulChar
-     * - from_jamo_names("ㅎ", "ㅏ", "E") -> '하' 음절에 해당하는 HangulChar
-     * - from_jamo_names("ㄱ", "", "") -> 'ㄱ' 자모에 해당하는 HangulChar
+     * - `from_jamo_names`("ㄱ", "ㅏ", "ㄴ") -> '간' 음절에 해당하는 `HangulChar`
+     * - `from_jamo_names`("ㅎ", "ㅏ", "E") -> '하' 음절에 해당하는 `HangulChar`
+     * - `from_jamo_names`("ㄱ", "", "") -> 'ㄱ' 자모에 해당하는 `HangulChar`
+     *
+     * # Errors
+     *
+     * 실패하면 `HangulError` 를 돌려준다.
      */
+    #[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
     pub fn from_jamo_names(
         cho_name: &str,
         jung_name: &str,
@@ -136,7 +146,7 @@ impl HangulChar {
         } else {
             Cho::from_str(cho_name.to_uppercase().as_str())
                 .map(Some)
-                .map_err(|_| HangulError::JamoParse(format!("초성 파싱 실패: {}", cho_name)))
+                .map_err(|_| HangulError::JamoParse(format!("초성 파싱 실패: {cho_name}")))
         }?;
 
         // 중성 파싱: 빈 문자열이면 None, 아니면 Jung 열거형으로 변환 시도
@@ -146,7 +156,7 @@ impl HangulChar {
         } else {
             Jung::from_str(jung_name.to_uppercase().as_str())
                 .map(Some)
-                .map_err(|_| HangulError::JamoParse(format!("중성 파싱 실패: {}", jung_name)))
+                .map_err(|_| HangulError::JamoParse(format!("중성 파싱 실패: {jung_name}")))
         }?;
 
         // 종성 파싱: 빈 문자열이거나 "E"(종성 없음)이면 None, 아니면 Jong 열거형으로 변환 시도
@@ -156,7 +166,7 @@ impl HangulChar {
         } else {
             Jong::from_str(jong_name.to_uppercase().as_str())
                 .map(Some)
-                .map_err(|_| HangulError::JamoParse(format!("종성 파싱 실패: {}", jong_name)))
+                .map_err(|_| HangulError::JamoParse(format!("종성 파싱 실패: {jong_name}")))
         }?;
 
         // 파싱된 자모들로 HangulChar 객체 생성 및 반환
@@ -197,13 +207,18 @@ impl HangulChar {
      * assert_eq!(korean.get_jung(), Some(Jung::A));
      * assert_eq!(korean.get_jong(), Some(Jong::N));
      * ```
+     *
+     * # Errors
+     *
+     * 실패하면 `HangulError` 를 돌려준다.
      */
+    #[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
     pub fn from_syllable(syllable: char) -> Result<Self, HangulError> {
         unim_log!("CHAR", "HangulChar::from_syllable");
         let syllable_u32 = syllable as u32;
 
         // 입력된 문자가 한글 음절 영역(0xAC00-0xD7A3)에 있는지 검사
-        if !(SYLLABLE_BASE..=SYLLABLE_BASE + SYLLABLE_NUMBER as u32 - 1).contains(&syllable_u32) {
+        if !(SYLLABLE_BASE..=SYLLABLE_BASE + u32::try_from(SYLLABLE_NUMBER).unwrap_or(u32::MAX) - 1).contains(&syllable_u32) {
             return Err(HangulError::InvalidSyllable(syllable));
         }
 
@@ -217,14 +232,15 @@ impl HangulChar {
 
         // 계산된 인덱스로 HangulChar 객체 생성 및 반환
         Ok(HangulChar::from_jamo_sequences(
-            cho_seq as i32,
-            jung_seq as i32,
-            jong_seq as i32,
+            i32::try_from(cho_seq).unwrap_or(i32::MAX),
+            i32::try_from(jung_seq).unwrap_or(i32::MAX),
+            i32::try_from(jong_seq).unwrap_or(i32::MAX),
         ))
     }
 
     /// 한글 음절 문자로 객체 생성 (호환성 메서드)
     #[inline]
+    #[must_use]
     pub fn from_char(c: char) -> Option<Self> {
         Self::from_syllable(c).ok()
     }
@@ -235,6 +251,7 @@ impl HangulChar {
      * @param jung
      * @param jong
      */
+    #[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
     pub fn set_jamo_objects(
         &mut self,
         cho: Option<Cho>,
@@ -250,6 +267,7 @@ impl HangulChar {
      * @param jung
      * @param jong
      */
+    #[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
     pub fn set_jamo_sequences(&mut self, cho_seq: i32, jung_seq: i32, jong_seq: i32) -> bool {
         self.set_cho_sequence(cho_seq)
             & self.set_jung_sequence(jung_seq)
@@ -262,6 +280,7 @@ impl HangulChar {
      * @param jung
      * @param jong
      */
+    #[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
     pub fn set_jamo_names(&mut self, cho_name: &str, jung_name: &str, jong_name: &str) -> bool {
         self.set_cho_name(cho_name) & self.set_jung_name(jung_name) & self.set_jong_name(jong_name)
     }
@@ -269,6 +288,10 @@ impl HangulChar {
     /**
      * 한글 자모 정하기 (한글 음절로)
      * @param syllable
+     *
+     * # Errors
+     *
+     * 실패하면 `HangulError` 를 돌려준다.
      */
     pub fn set_jamo_by_syllable(&mut self, syllable: char) -> Result<(), HangulError> {
         let temp_char = HangulChar::from_syllable(syllable)?;
@@ -308,7 +331,7 @@ impl HangulChar {
      * @param cho
      */
     pub fn set_cho_sequence(&mut self, cho_seq: i32) -> bool {
-        if cho_seq >= 0 && cho_seq < CHOSEONG_NUMBER as i32 {
+        if cho_seq >= 0 && cho_seq < i32::try_from(CHOSEONG_NUMBER).unwrap_or(i32::MAX) {
             self.set_cho_object(get_cho_by_sequence(cho_seq));
             true
         } else {
@@ -322,7 +345,7 @@ impl HangulChar {
      * @param jung
      */
     pub fn set_jung_sequence(&mut self, jung_seq: i32) -> bool {
-        if jung_seq >= 0 && jung_seq < JUNGSEONG_NUMBER as i32 {
+        if jung_seq >= 0 && jung_seq < i32::try_from(JUNGSEONG_NUMBER).unwrap_or(i32::MAX) {
             self.set_jung_object(get_jung_by_sequence(jung_seq));
             true
         } else {
@@ -336,7 +359,7 @@ impl HangulChar {
      * @param jong
      */
     pub fn set_jong_sequence(&mut self, jong_seq: i32) -> bool {
-        if jong_seq >= 0 && jong_seq < JONGSEONG_NUMBER as i32 {
+        if jong_seq >= 0 && jong_seq < i32::try_from(JONGSEONG_NUMBER).unwrap_or(i32::MAX) {
             self.set_jong_object(get_jong_by_sequence(jong_seq));
             true
         } else {
@@ -350,15 +373,12 @@ impl HangulChar {
      * @param cho
      */
     pub fn set_cho_name(&mut self, cho_name: &str) -> bool {
-        match Cho::from_str(cho_name.to_uppercase().as_str()) {
-            Ok(c) => {
-                self.set_cho_object(Some(c));
-                true
-            }
-            Err(_) => {
-                self.clear_cho();
-                false
-            }
+        if let Ok(c) = Cho::from_str(cho_name.to_uppercase().as_str()) {
+            self.set_cho_object(Some(c));
+            true
+        } else {
+            self.clear_cho();
+            false
         }
     }
 
@@ -367,15 +387,12 @@ impl HangulChar {
      * @param jung
      */
     pub fn set_jung_name(&mut self, jung_name: &str) -> bool {
-        match Jung::from_str(jung_name.to_uppercase().as_str()) {
-            Ok(j) => {
-                self.set_jung_object(Some(j));
-                true
-            }
-            Err(_) => {
-                self.clear_jung();
-                false
-            }
+        if let Ok(j) = Jung::from_str(jung_name.to_uppercase().as_str()) {
+            self.set_jung_object(Some(j));
+            true
+        } else {
+            self.clear_jung();
+            false
         }
     }
 
@@ -384,15 +401,12 @@ impl HangulChar {
      * @param jong
      */
     pub fn set_jong_name(&mut self, jong_name: &str) -> bool {
-        match Jong::from_str(jong_name.to_uppercase().as_str()) {
-            Ok(jo) => {
-                self.set_jong_object(Some(jo));
-                true
-            }
-            Err(_) => {
-                self.clear_jong();
-                false
-            }
+        if let Ok(jo) = Jong::from_str(jong_name.to_uppercase().as_str()) {
+            self.set_jong_object(Some(jo));
+            true
+        } else {
+            self.clear_jong();
+            false
         }
     }
 
@@ -430,6 +444,7 @@ impl HangulChar {
      * 초성이 있는지 여부
      * @return
      */
+    #[must_use]
     pub fn is_filled_cho(&self) -> bool {
         self.choseong.is_some()
     }
@@ -438,6 +453,7 @@ impl HangulChar {
      * 중성이 있는지 여부
      * @return
      */
+    #[must_use]
     pub fn is_filled_jung(&self) -> bool {
         self.jungseong.is_some()
     }
@@ -446,6 +462,7 @@ impl HangulChar {
      * 종성이 있는지 여부
      * @return
      */
+    #[must_use]
     pub fn is_filled_jong(&self) -> bool {
         self.jongseong.is_some()
     }
@@ -454,6 +471,7 @@ impl HangulChar {
      * 초성만 있는지 여부
      * @return
      */
+    #[must_use]
     pub fn is_filled_only_cho(&self) -> bool {
         self.is_filled_cho() && !self.is_filled_jung() && !self.is_filled_jong()
     }
@@ -462,6 +480,7 @@ impl HangulChar {
      * 중성만 있는지 여부
      * @return
      */
+    #[must_use]
     pub fn is_filled_only_jung(&self) -> bool {
         !self.is_filled_cho() && self.is_filled_jung() && !self.is_filled_jong()
     }
@@ -470,6 +489,7 @@ impl HangulChar {
      * 종성만 있는지 여부
      * @return
      */
+    #[must_use]
     pub fn is_filled_only_jong(&self) -> bool {
         !self.is_filled_cho() && !self.is_filled_jung() && self.is_filled_jong()
     }
@@ -478,6 +498,7 @@ impl HangulChar {
      * 자모가 다 비었는지 여부
      * @return
      */
+    #[must_use]
     pub fn is_empty(&self) -> bool {
         !self.is_filled_cho() && !self.is_filled_jung() && !self.is_filled_jong()
     }
@@ -486,6 +507,7 @@ impl HangulChar {
      * 초성 얻기
      * @return
      */
+    #[must_use]
     pub fn get_cho(&self) -> Option<Cho> {
         self.choseong
     }
@@ -494,6 +516,7 @@ impl HangulChar {
      * 중성 얻기
      * @return
      */
+    #[must_use]
     pub fn get_jung(&self) -> Option<Jung> {
         self.jungseong
     }
@@ -502,6 +525,7 @@ impl HangulChar {
      * 종성 얻기
      * @return
      */
+    #[must_use]
     pub fn get_jong(&self) -> Option<Jong> {
         self.jongseong
     }
@@ -510,6 +534,7 @@ impl HangulChar {
      * 초성 유니코드(첫가끝) 얻기
      * @return
      */
+    #[must_use]
     pub fn get_cho_unicode(&self) -> char {
         self.choseong.map_or('\u{0}', |c| c.get_unicode()) // Option 사용하여 안전하게 접근
     }
@@ -518,6 +543,7 @@ impl HangulChar {
      * 중성 유니코드(첫가끝) 얻기
      * @return
      */
+    #[must_use]
     pub fn get_jung_unicode(&self) -> char {
         self.jungseong.map_or('\u{0}', |j| j.get_unicode())
     }
@@ -526,6 +552,7 @@ impl HangulChar {
      * 종성 유니코드(첫가끝) 얻기
      * @return
      */
+    #[must_use]
     pub fn get_jong_unicode(&self) -> char {
         self.jongseong.map_or('\u{0}', |jo| {
             if jo.get_sequence() != 0 {
@@ -540,6 +567,7 @@ impl HangulChar {
      * 초성 유니코드(호환용) 얻기
      * @return
      */
+    #[must_use]
     pub fn get_cho_unicode_compat(&self) -> char {
         self.choseong.map_or('\u{0}', |c| c.get_unicode_compat())
     }
@@ -548,6 +576,7 @@ impl HangulChar {
      * 중성 유니코드(호환용) 얻기
      * @return
      */
+    #[must_use]
     pub fn get_jung_unicode_compat(&self) -> char {
         self.jungseong.map_or('\u{0}', |j| j.get_unicode_compat())
     }
@@ -556,6 +585,7 @@ impl HangulChar {
      * 종성 유니코드(호환용) 얻기
      * @return
      */
+    #[must_use]
     pub fn get_jong_unicode_compat(&self) -> char {
         self.jongseong.map_or('\u{0}', |jo| {
             if jo.get_sequence() != 0 {
@@ -569,7 +599,12 @@ impl HangulChar {
     /**
      * 한글 첫가끝 조합된 유니코드 얻기
      * @return 첫가끝 문자 배열
+     *
+     * # Errors
+     *
+     * 실패하면 `HangulError` 를 돌려준다.
      */
+    #[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
     pub fn get_unicodes(&self) -> Result<Vec<char>, HangulError> {
         match (self.choseong, self.jungseong, self.jongseong) {
             (Some(cho), Some(jung), Some(jong)) => Ok(vec![
@@ -585,7 +620,12 @@ impl HangulChar {
     /**
      * 한글 음절 얻기
      * @return 한글 음절 또는 호환용 자모
+     *
+     * # Errors
+     *
+     * 실패하면 `HangulError` 를 돌려준다.
      */
+    #[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
     pub fn get_syllable(&self) -> Result<char, HangulError> {
         unim_log!(
             "CHAR",
@@ -603,13 +643,13 @@ impl HangulChar {
         let result = match (cho, jung, jong) {
             // 완전한 음절 (초성 + 중성 + 종성)
             (Some(c), Some(j), Some(jo)) => {
-                let cho_seq = c.get_sequence() as u32;
-                let jung_seq = j.get_sequence() as u32;
-                let jong_seq = jo.get_sequence() as u32;
+                let cho_seq = u32::try_from(c.get_sequence()).unwrap_or(u32::MAX);
+                let jung_seq = u32::try_from(j.get_sequence()).unwrap_or(u32::MAX);
+                let jong_seq = u32::try_from(jo.get_sequence()).unwrap_or(u32::MAX);
 
                 let syllable_code = SYLLABLE_BASE
-                    + cho_seq * (JUNGSEONG_NUMBER * JONGSEONG_NUMBER) as u32
-                    + jung_seq * JONGSEONG_NUMBER as u32
+                    + cho_seq * u32::try_from(JUNGSEONG_NUMBER * JONGSEONG_NUMBER).unwrap_or(u32::MAX)
+                    + jung_seq * u32::try_from(JONGSEONG_NUMBER).unwrap_or(u32::MAX)
                     + jong_seq;
 
                 char::from_u32(syllable_code).ok_or(HangulError::InvalidSyllable(
@@ -618,12 +658,12 @@ impl HangulChar {
             }
             // 완전한 음절 (초성 + 중성, 종성 없음)
             (Some(c), Some(j), None) => {
-                let cho_seq = c.get_sequence() as u32;
-                let jung_seq = j.get_sequence() as u32;
+                let cho_seq = u32::try_from(c.get_sequence()).unwrap_or(u32::MAX);
+                let jung_seq = u32::try_from(j.get_sequence()).unwrap_or(u32::MAX);
 
                 let syllable_code = SYLLABLE_BASE
-                    + cho_seq * (JUNGSEONG_NUMBER * JONGSEONG_NUMBER) as u32
-                    + jung_seq * JONGSEONG_NUMBER as u32;
+                    + cho_seq * u32::try_from(JUNGSEONG_NUMBER * JONGSEONG_NUMBER).unwrap_or(u32::MAX)
+                    + jung_seq * u32::try_from(JONGSEONG_NUMBER).unwrap_or(u32::MAX);
 
                 char::from_u32(syllable_code).ok_or(HangulError::InvalidSyllable(
                     char::from_u32(syllable_code).unwrap_or('?'),
@@ -640,6 +680,10 @@ impl HangulChar {
     }
 
     /// `HangulChar`가 단일 자모를 나타내는 경우 `JamoEnum`으로 변환합니다.
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 `HangulError` 를 돌려준다.
     pub fn get_jamo_enum(&self) -> Result<JamoEnum, HangulError> {
         match (self.choseong, self.jungseong, self.jongseong) {
             (Some(c), None, None) => Ok(JamoEnum::Cho(c)),
@@ -650,6 +694,7 @@ impl HangulChar {
     }
 
     /// 자모 튜플 반환 (호환성 메서드)
+    #[must_use]
     pub fn to_jamo_tuple(&self) -> Option<(Cho, Jung, Option<Jong>)> {
         match (self.choseong, self.jungseong, self.jongseong) {
             (Some(c), Some(j), jo) => Some((c, j, jo.filter(|&j| j != Jong::Empty))),
@@ -658,12 +703,14 @@ impl HangulChar {
     }
 
     /// 자모 열거형 반환 (호환성 메서드)
+    #[must_use]
     pub fn to_jamo(&self) -> Option<JamoEnum> {
         self.get_jamo_enum().ok()
     }
 
     /// 한글 음절 얻기 (호환성 메서드)
     #[inline]
+    #[must_use]
     pub fn to_char(&self) -> char {
         self.get_syllable().unwrap_or('\u{0000}')
     }
@@ -684,14 +731,15 @@ impl HangulChar {
      * let korean = HangulChar::from_syllable('한').unwrap();
      * assert_eq!(korean.to_compat_jamo_string(), "ㅎㅏㄴ");
      *
-     * let korean_ga = HangulChar::from_syllable('가').unwrap();
-     * assert_eq!(korean_ga.to_compat_jamo_string(), "ㄱㅏ");
+     * let korean_ga_syl = HangulChar::from_syllable('가').unwrap();
+     * assert_eq!(korean_ga_syl.to_compat_jamo_string(), "ㄱㅏ");
      *
      * let mut korean_g = HangulChar::new();
      * korean_g.set_cho_object(Some(Cho::G));
      * assert_eq!(korean_g.to_compat_jamo_string(), "ㄱ");
      * ```
      */
+    #[must_use]
     pub fn to_compat_jamo_string(&self) -> String {
         let mut s = String::new();
         if let Some(cho) = self.choseong {
@@ -722,7 +770,7 @@ impl fmt::Display for HangulChar {
      */
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.get_syllable() {
-            Ok(syllable) => write!(f, "{}", syllable),
+            Ok(syllable) => write!(f, "{syllable}"),
             Err(_) => write!(f, "{}", self.to_compat_jamo_string()),
         }
     }
@@ -742,16 +790,15 @@ impl FromStr for HangulChar {
      *
      * @param s 파싱할 문자열
      * @return Ok(HangulChar) 파싱 성공
-     * @return Err(HangulError::ParseError) 파싱 실패 (유효하지 않은 형식)
-     * @return Err(HangulError::InvalidSyllable) `from_syllable` 내부 오류
+     * @return `Err(HangulError::ParseError)` 파싱 실패 (유효하지 않은 형식)
+     * @return `Err(HangulError::InvalidSyllable)` `from_syllable` 내부 오류
      */
     fn from_str(s: &str) -> Result<Self, Self::Err> {
         let chars: Vec<char> = s.chars().collect();
 
         if chars.len() != 1 {
             return Err(HangulError::ParseError(format!(
-                "길이가 1인 문자열이어야 합니다: '{}'",
-                s
+                "길이가 1인 문자열이어야 합니다: '{s}'"
             )));
         }
 
@@ -759,7 +806,7 @@ impl FromStr for HangulChar {
         let c_u32 = c as u32;
 
         // 1. 한글 음절 범위 확인
-        if (SYLLABLE_BASE..=SYLLABLE_BASE + SYLLABLE_NUMBER as u32 - 1).contains(&c_u32) {
+        if (SYLLABLE_BASE..=SYLLABLE_BASE + u32::try_from(SYLLABLE_NUMBER).unwrap_or(u32::MAX) - 1).contains(&c_u32) {
             return HangulChar::from_syllable(c); // InvalidSyllable 오류 전파 가능
         }
 
@@ -772,8 +819,7 @@ impl FromStr for HangulChar {
             Ok(HangulChar::from_jamo_objects(None, None, Some(jong)))
         } else {
             Err(HangulError::ParseError(format!(
-                "한글 음절 또는 호환용 자모가 아닙니다: '{}'",
-                s
+                "한글 음절 또는 호환용 자모가 아닙니다: '{s}'"
             )))
         }
     }
@@ -809,13 +855,13 @@ pub trait HangulCharExt {
     fn is_korean_compat_jamo(&self) -> bool {
         self.is_hangul_compat_jamo()
     }
-    fn is_korean_choseong(&self) -> bool {
+    fn is_only_choseong(&self) -> bool {
         self.is_hangul_choseong()
     }
-    fn is_korean_jungseong(&self) -> bool {
+    fn is_only_jungseong(&self) -> bool {
         self.is_hangul_jungseong()
     }
-    fn is_korean_jongseong(&self) -> bool {
+    fn is_only_jongseong(&self) -> bool {
         self.is_hangul_jongseong()
     }
     fn is_korean_jamo(&self) -> bool {
@@ -829,7 +875,7 @@ pub trait HangulCharExt {
 impl HangulCharExt for char {
     fn is_hangul_syllable(&self) -> bool {
         let c = *self as u32;
-        (SYLLABLE_BASE..=SYLLABLE_BASE + SYLLABLE_NUMBER as u32 - 1).contains(&c)
+        (SYLLABLE_BASE..=SYLLABLE_BASE + u32::try_from(SYLLABLE_NUMBER).unwrap_or(u32::MAX) - 1).contains(&c)
     }
 
     fn is_hangul_compat_jamo(&self) -> bool {
@@ -920,31 +966,32 @@ mod tests {
         assert!(invalid_char_result.is_err());
     }
 
+    #[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
     #[test]
     fn test_to_compat_jamo_string() {
         let korean_han = HangulChar::from_syllable('한').unwrap();
         assert_eq!(korean_han.to_compat_jamo_string(), "ㅎㅏㄴ");
 
-        let korean_ga = HangulChar::from_syllable('가').unwrap();
-        assert_eq!(korean_ga.to_compat_jamo_string(), "ㄱㅏ");
+        let korean_ga_syl = HangulChar::from_syllable('가').unwrap();
+        assert_eq!(korean_ga_syl.to_compat_jamo_string(), "ㄱㅏ");
 
-        let korean_gg = HangulChar::from_syllable('까').unwrap();
-        assert_eq!(korean_gg.to_compat_jamo_string(), "ㄲㅏ");
+        let korean_kka = HangulChar::from_syllable('까').unwrap();
+        assert_eq!(korean_kka.to_compat_jamo_string(), "ㄲㅏ");
 
         let korean_eobs = HangulChar::from_syllable('없').unwrap();
         assert_eq!(korean_eobs.to_compat_jamo_string(), "ㅇㅓㅄ");
 
-        let mut korean_cho = HangulChar::new();
-        korean_cho.set_cho_object(Some(Cho::Bieup));
-        assert_eq!(korean_cho.to_compat_jamo_string(), "ㅂ");
+        let mut only_cho = HangulChar::new();
+        only_cho.set_cho_object(Some(Cho::Bieup));
+        assert_eq!(only_cho.to_compat_jamo_string(), "ㅂ");
 
-        let mut korean_jung = HangulChar::new();
-        korean_jung.set_jung_object(Some(Jung::Ya));
-        assert_eq!(korean_jung.to_compat_jamo_string(), "ㅑ");
+        let mut only_jung = HangulChar::new();
+        only_jung.set_jung_object(Some(Jung::Ya));
+        assert_eq!(only_jung.to_compat_jamo_string(), "ㅑ");
 
-        let mut korean_jong = HangulChar::new();
-        korean_jong.set_jong_object(Some(Jong::Rieul));
-        assert_eq!(korean_jong.to_compat_jamo_string(), "ㄹ"); // Jong::Empty 가 아니므로 추가됨
+        let mut only_jong = HangulChar::new();
+        only_jong.set_jong_object(Some(Jong::Rieul));
+        assert_eq!(only_jong.to_compat_jamo_string(), "ㄹ"); // Jong::Empty 가 아니므로 추가됨
 
         let korean_empty = HangulChar::new();
         assert_eq!(korean_empty.to_compat_jamo_string(), "");

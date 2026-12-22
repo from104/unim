@@ -3,7 +3,7 @@
 //! - `name_validator` : 이름 충돌·정규식 검사 (Phase B)
 //! - `jamo_catalog`   : Cho/Jung/Jong 19/21/28 카탈로그 (Phase C/D)
 //!
-//! LocalizedText ko/en 추출은 `state::editor_state::localized_lang` 에 인라인.
+//! `LocalizedText` ko/en 추출은 `state::editor_state::localized_lang` 에 인라인.
 
 pub mod config_override;
 pub mod jamo_catalog;
@@ -20,7 +20,7 @@ pub mod test_env {
 
     /// `f(config_root, layouts_dir)` 를 임시 설정 폴더에서 실행.
     pub fn with_temp_config<R>(f: impl FnOnce(&Path, &PathBuf) -> R) -> R {
-        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _g = LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         let root = std::env::temp_dir().join(format!("unim-studio-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let layouts = root.join("unim").join("layouts");

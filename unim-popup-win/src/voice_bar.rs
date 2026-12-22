@@ -1,6 +1,6 @@
 //! 음성 입력 막대 — 큰 막대(7상태 + 소리 막대)와 작은 막대(마이크·톱니 버튼, 끌어 옮기기).
 //!
-//! Linux `popup/voice.rs`·GNOME 확장 `voice_bar.js` 와 같은 구성·글·색·시간(POPUP_SPEC §12.3.1).
+//! Linux `popup/voice.rs`·GNOME 확장 `voice_bar.js` 와 같은 구성·글·색·시간(`POPUP_SPEC` §12.3.1).
 //! 렌더러만 다르다(여기는 GDI, 레이어드 창 전체 불투명도 0.6).
 //!
 //! **포커스 불변식**: `WS_EX_NOACTIVATE|TOPMOST|TOOLWINDOW|LAYERED`, `WM_MOUSEACTIVATE=MA_NOACTIVATE`,
@@ -13,10 +13,10 @@ use std::cell::RefCell;
 
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::Graphics::Gdi::{HMONITOR, HDC, MONITORINFOEXW, GetMonitorInfoW, MONITORINFO, EnumDisplayMonitors, MonitorFromPoint, MONITOR_DEFAULTTONEAREST, HFONT, CreateFontW, FW_NORMAL, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, FF_DONTCARE, CreateSolidBrush, CreatePen, PS_INSIDEFRAME, PS_NULL, SelectObject, RoundRect, DeleteObject, Ellipse, DT_CENTER, DT_VCENTER, DT_SINGLELINE, DT_NOPREFIX, InvalidateRect, CreateRoundRectRgn, SetWindowRgn, DT_LEFT, DT_TOP, DT_END_ELLIPSIS, TEXTMETRICW, GetTextMetricsW, PAINTSTRUCT, BeginPaint, CreateCompatibleDC, CreateCompatibleBitmap, BitBlt, SRCCOPY, DeleteDC, EndPaint};
 use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{ReleaseCapture, SetCapture};
-use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::Win32::UI::WindowsAndMessaging::{SW_SHOWNORMAL, WNDCLASSEXW, CS_HREDRAW, CS_VREDRAW, LoadCursorW, IDC_ARROW, RegisterClassExW, CreateWindowExW, WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_TOOLWINDOW, WS_EX_LAYERED, WS_EX_TRANSPARENT, WS_POPUP, SetLayeredWindowAttributes, LWA_ALPHA, SetTimer, KillTimer, ShowWindow, SW_HIDE, GetWindowLongPtrW, GWL_EXSTYLE, SetWindowLongPtrW, SW_SHOWNOACTIVATE, SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, SystemParametersInfoW, SPI_GETCLIENTAREAANIMATION, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS, GetCursorPos, WM_PAINT, GetClientRect, WM_ERASEBKGND, WM_MOUSEACTIVATE, MA_NOACTIVATE, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_LBUTTONUP, WM_CAPTURECHANGED, WM_TIMER, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_DESTROY, DefWindowProcW};
 
 use crate::logln;
 use crate::render;
@@ -49,14 +49,14 @@ const SMALL_PAD: i32 = 6;
 const TEXT_GAP: i32 = 18;
 
 // 색(0xRRGGBB, Catppuccin Mocha — Linux stylesheet 과 같음)
-const COL_BG: u32 = 0x181825;
-const COL_BORDER: u32 = 0x45475a;
-const COL_TEXT: u32 = 0xcdd6f4;
-const COL_SUB: u32 = 0xa6adc8;
-const COL_BTN: u32 = 0x45475a;
-const COL_BTN_PRESSED: u32 = 0x6c7086;
-const COL_ACTIVE: u32 = 0x89b4fa;
-const COL_ICON_DARK: u32 = 0x11111b;
+const COL_BG: u32 = 0x0018_1825;
+const COL_BORDER: u32 = 0x0045_475a;
+const COL_TEXT: u32 = 0x00cd_d6f4;
+const COL_SUB: u32 = 0x00a6_adc8;
+const COL_BTN: u32 = 0x0045_475a;
+const COL_BTN_PRESSED: u32 = 0x006c_7086;
+const COL_ACTIVE: u32 = 0x0089_b4fa;
+const COL_ICON_DARK: u32 = 0x0011_111b;
 
 pub(crate) fn rgb(hex: u32) -> COLORREF {
     COLORREF(((hex & 0xff) << 16) | (hex & 0xff00) | ((hex >> 16) & 0xff))
@@ -78,6 +78,15 @@ struct Drag {
     micperm: bool,
 }
 
+/// 막대 창이 지금 화면에 어떻게 나와 있는가.
+#[derive(Default)]
+struct BarUi {
+    /// 막대 창이 보인다.
+    visible: bool,
+    /// 마이크 설정 패널이 열려 있다.
+    panel_open: bool,
+}
+
 struct Bar {
     hwnd: Option<HWND>,
     state: String,
@@ -93,8 +102,7 @@ struct Bar {
     scale: f64,
     drag: Option<Drag>,
     pressed: Option<Hit>,
-    panel_open: bool,
-    visible: bool,
+    ui: BarUi,
     /// 받아쓴 글을 넣을 칸이 없다 — 작은 막대 마이크를 금지 표시 마이크·붉은색으로 그리고 누름을 막는다.
     blocked: bool,
 }
@@ -116,8 +124,7 @@ impl Default for Bar {
             scale: 1.0,
             drag: None,
             pressed: None,
-            panel_open: false,
-            visible: false,
+            ui: BarUi::default(),
             blocked: false,
         }
     }
@@ -139,8 +146,8 @@ pub(crate) fn monitors() -> Vec<MonitorInfo> {
     ) -> windows::core::BOOL {
         let v = &mut *(lp.0 as *mut Vec<(MonitorInfo, bool)>);
         let mut mi = MONITORINFOEXW::default();
-        mi.monitorInfo.cbSize = std::mem::size_of::<MONITORINFOEXW>() as u32;
-        if GetMonitorInfoW(hmon, &mut mi as *mut MONITORINFOEXW as *mut MONITORINFO).as_bool() {
+        mi.monitorInfo.cbSize = unim_num::size_u32::<MONITORINFOEXW>();
+        if GetMonitorInfoW(hmon, (&raw mut mi).cast::<MONITORINFO>()).as_bool() {
             let r = mi.monitorInfo.rcMonitor;
             let len = mi
                 .szDevice
@@ -160,7 +167,7 @@ pub(crate) fn monitors() -> Vec<MonitorInfo> {
     }
     let mut v: Vec<(MonitorInfo, bool)> = Vec::new();
     unsafe {
-        let _ = EnumDisplayMonitors(None, None, Some(cb), LPARAM(&mut v as *mut _ as isize));
+        let _ = EnumDisplayMonitors(None, None, Some(cb), LPARAM(&raw mut v as isize));
     }
     v.sort_by_key(|(_, primary)| !*primary);
     v.into_iter().map(|(m, _)| m).collect()
@@ -171,8 +178,8 @@ pub(crate) fn scale_at(x: i32, y: i32) -> f64 {
     unsafe {
         let hmon = MonitorFromPoint(POINT { x, y }, MONITOR_DEFAULTTONEAREST);
         let (mut dx, mut dy) = (96u32, 96u32);
-        match GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &mut dx, &mut dy) {
-            Ok(()) => (dx as f64 / 96.0).max(1.0),
+        match GetDpiForMonitor(hmon, MDT_EFFECTIVE_DPI, &raw mut dx, &raw mut dy) {
+            Ok(()) => (f64::from(dx) / 96.0).max(1.0),
             Err(_) => 1.0,
         }
     }
@@ -185,7 +192,7 @@ pub(crate) unsafe fn icon_font(px: i32, scale: f64) -> HFONT {
         0,
         0,
         0,
-        FW_NORMAL.0 as i32,
+        FW_NORMAL.0.cast_signed(),
         0,
         0,
         0,
@@ -193,7 +200,7 @@ pub(crate) unsafe fn icon_font(px: i32, scale: f64) -> HFONT {
         OUT_DEFAULT_PRECIS,
         CLIP_DEFAULT_PRECIS,
         CLEARTYPE_QUALITY,
-        (DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
+        u32::from(DEFAULT_PITCH.0 | FF_DONTCARE.0),
         w!("Segoe MDL2 Assets"),
     )
 }
@@ -203,7 +210,7 @@ pub(crate) const GLYPH_GEAR: &str = "\u{E713}";
 /// 금지 표시 붙은 마이크(Segoe MDL2 U+EC54) — 넣을 칸이 없을 때.
 pub(crate) const GLYPH_MIC_OFF: &str = "\u{EC54}";
 /// 넣을 칸이 없을 때의 마이크 색(붉은색 — 금지 표시 글리프와 함께 써 색만으로 알리지 않는다).
-const COL_BLOCKED: u32 = 0xf38ba8;
+const COL_BLOCKED: u32 = 0x00f3_8ba8;
 pub(crate) const GLYPH_CHECK: &str = "\u{E73E}";
 pub(crate) const GLYPH_WARN: &str = "\u{E7BA}";
 
@@ -320,7 +327,7 @@ pub fn create() -> windows::core::Result<HWND> {
     unsafe {
         let hinstance = windows::Win32::System::LibraryLoader::GetModuleHandleW(None)?;
         let wc = WNDCLASSEXW {
-            cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+            cbSize: unim_num::size_u32::<WNDCLASSEXW>(),
             style: CS_HREDRAW | CS_VREDRAW,
             lpfnWndProc: Some(wnd_proc),
             hInstance: hinstance.into(),
@@ -328,7 +335,7 @@ pub fn create() -> windows::core::Result<HWND> {
             lpszClassName: CLASS_NAME,
             ..Default::default()
         };
-        if RegisterClassExW(&wc) == 0 {
+        if RegisterClassExW(&raw const wc) == 0 {
             logln!(
                 "voice_bar: RegisterClassExW failed err={:?}",
                 windows::Win32::Foundation::GetLastError()
@@ -399,7 +406,7 @@ pub fn show_result(look: Look, text: String) {
             SetTimer(
                 Some(h),
                 TIMER_RESULT,
-                logic::hold_for(look).as_millis() as u32,
+                u32::try_from(logic::hold_for(look).as_millis()).unwrap_or(u32::MAX),
                 None,
             );
         }
@@ -459,7 +466,7 @@ pub fn current_rect() -> Option<Rect> {
 pub(crate) fn set_panel_open(open: bool) {
     let hwnd = BAR.with(|b| {
         let mut b = b.borrow_mut();
-        b.panel_open = open;
+        b.ui.panel_open = open;
         b.hwnd
     });
     if let Some(h) = hwnd {
@@ -488,7 +495,7 @@ fn refresh() {
     BAR.with(|b| b.borrow_mut().mode = mode);
     match mode {
         BarMode::Hidden => unsafe {
-            let was = BAR.with(|b| std::mem::replace(&mut b.borrow_mut().visible, false));
+            let was = BAR.with(|b| std::mem::replace(&mut b.borrow_mut().ui.visible, false));
             BAR.with(|b| b.borrow_mut().rect = None);
             let _ = KillTimer(Some(hwnd), TIMER_TICK);
             if was {
@@ -504,9 +511,9 @@ fn refresh() {
             );
             let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
             let want = if clickable {
-                ex & !(WS_EX_TRANSPARENT.0 as isize)
+                ex & !isize::try_from(WS_EX_TRANSPARENT.0).unwrap_or(isize::MAX)
             } else {
-                ex | WS_EX_TRANSPARENT.0 as isize
+                ex | isize::try_from(WS_EX_TRANSPARENT.0).unwrap_or(isize::MAX)
             };
             if want != ex {
                 SetWindowLongPtrW(hwnd, GWL_EXSTYLE, want);
@@ -517,7 +524,7 @@ fn refresh() {
             } else {
                 let _ = KillTimer(Some(hwnd), TIMER_TICK);
             }
-            let was = BAR.with(|b| std::mem::replace(&mut b.borrow_mut().visible, true));
+            let was = BAR.with(|b| std::mem::replace(&mut b.borrow_mut().ui.visible, true));
             if !was {
                 let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             }
@@ -528,13 +535,10 @@ fn refresh() {
 
 /// 모양의 크기(물리 px).
 fn size_for(mode: BarMode, scale: f64) -> (i32, i32) {
-    match mode {
-        BarMode::Big(_) => (render::s(BAR_WIDTH, scale), render::s(BIG_H, scale)),
-        _ => {
-            let w = 2 * (BORDER + SMALL_PAD) + 2 * BUTTON_SIZE + BUTTON_GAP;
-            let h = 2 * (BORDER + SMALL_PAD) + BUTTON_SIZE;
-            (render::s(w, scale), render::s(h, scale))
-        }
+    if let BarMode::Big(_) = mode { (render::s(BAR_WIDTH, scale), render::s(BIG_H, scale)) } else {
+        let w = 2 * (BORDER + SMALL_PAD) + 2 * BUTTON_SIZE + BUTTON_GAP;
+        let h = 2 * (BORDER + SMALL_PAD) + BUTTON_SIZE;
+        (render::s(w, scale), render::s(h, scale))
     }
 }
 
@@ -548,23 +552,20 @@ unsafe fn place(hwnd: HWND, mode: BarMode) {
         (b.center, b.saved.clone())
     });
     // 첫 배치: 기억한 자리(없으면 화면 아래 가운데). 배율은 그 모니터 기준.
-    let center = match center {
-        Some(c) => c,
-        None => {
-            let probe = logic::global_center(saved.as_ref(), &mons, SMALL_BAR_H, BOTTOM_MARGIN);
-            let Some(c) = probe else { return };
-            // 기본 자리 계산은 논리 px 상수이므로 배율을 곱해 다시 구한다.
-            let sc = scale_at(c.0, c.1);
-            let c = logic::global_center(
-                saved.as_ref(),
-                &mons,
-                render::s(SMALL_BAR_H, sc),
-                render::s(BOTTOM_MARGIN, sc),
-            )
-            .unwrap_or(c);
-            BAR.with(|b| b.borrow_mut().center = Some(c));
-            c
-        }
+    let center = if let Some(c) = center { c } else {
+        let probe = logic::global_center(saved.as_ref(), &mons, SMALL_BAR_H, BOTTOM_MARGIN);
+        let Some(c) = probe else { return };
+        // 기본 자리 계산은 논리 px 상수이므로 배율을 곱해 다시 구한다.
+        let sc = scale_at(c.0, c.1);
+        let c = logic::global_center(
+            saved.as_ref(),
+            &mons,
+            render::s(SMALL_BAR_H, sc),
+            render::s(BOTTOM_MARGIN, sc),
+        )
+        .unwrap_or(c);
+        BAR.with(|b| b.borrow_mut().center = Some(c));
+        c
     };
     let scale = scale_at(center.0, center.1);
     let size = size_for(mode, scale);
@@ -601,7 +602,7 @@ fn animations_enabled() -> bool {
         let _ = SystemParametersInfoW(
             SPI_GETCLIENTAREAANIMATION,
             0,
-            Some(&mut on as *mut _ as *mut core::ffi::c_void),
+            Some((&raw mut on).cast::<core::ffi::c_void>()),
             SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
         );
     }
@@ -609,9 +610,9 @@ fn animations_enabled() -> bool {
 }
 
 fn blend(a: u32, b: u32, t: f64) -> u32 {
-    let ch = |s: u32| -> f64 { s as f64 };
+    let ch = |s: u32| -> f64 { f64::from(s) };
     let mix = |x: u32, y: u32| -> u32 {
-        (ch(x) * t + ch(y) * (1.0 - t)).round().clamp(0.0, 255.0) as u32
+        unim_num::f64_to_u32((ch(x) * t + ch(y) * (1.0 - t)).round().clamp(0.0, 255.0))
     };
     (mix((a >> 16) & 0xff, (b >> 16) & 0xff) << 16)
         | (mix((a >> 8) & 0xff, (b >> 8) & 0xff) << 8)
@@ -630,7 +631,7 @@ unsafe fn paint(hdc: HDC, w: i32, h: i32) {
             b.level,
             b.scale.max(1.0),
             b.pressed,
-            b.panel_open,
+            b.ui.panel_open,
             b.blocked,
         )
     });
@@ -652,7 +653,7 @@ unsafe fn paint(hdc: HDC, w: i32, h: i32) {
                     h,
                     scale,
                     look,
-                    result.map(|r| r.1).unwrap_or_default(),
+                    &result.map_or_default(|r| r.1),
                     phase,
                     level,
                 );
@@ -681,6 +682,7 @@ fn small_rects(scale: f64) -> (RECT, RECT) {
     (mic, gear)
 }
 
+#[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
 unsafe fn paint_small(
     hdc: HDC,
     w: i32,
@@ -714,8 +716,8 @@ unsafe fn paint_small(
         let d = rc.right - rc.left;
         fill_circle(
             hdc,
-            (rc.left + rc.right) / 2,
-            (rc.top + rc.bottom) / 2,
+            i32::midpoint(rc.left, rc.right),
+            i32::midpoint(rc.top, rc.bottom),
             d / 2,
             bg,
         );
@@ -723,6 +725,7 @@ unsafe fn paint_small(
     }
 }
 
+#[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
 #[allow(clippy::too_many_arguments)]
 unsafe fn paint_big(
     hdc: HDC,
@@ -730,12 +733,12 @@ unsafe fn paint_big(
     h: i32,
     scale: f64,
     look: Look,
-    result_text: String,
+    result_text: &str,
     phase: u64,
     level: f64,
 ) {
     let s = |v: i32| render::s(v, scale);
-    let sf = |v: f64| (v * scale).round() as i32;
+    let sf = |v: f64| unim_num::f64_to_i32((v * scale).round());
     let color = look.color();
     let b = s(BORDER);
     let r = RECT {
@@ -747,7 +750,7 @@ unsafe fn paint_big(
     fill_round(hdc, &r, h / 2, COL_BG, Some((color, b)));
 
     let animate = animations_enabled();
-    let p = phase as f64;
+    let p = unim_num::u64_to_f64(phase);
     let cy = h / 2;
     let dot_cx = s(BORDER + BIG_PAD_L) + s(DOT_AREA) / 2;
     // 동그라미: 말할 땐 소리 따라 커지고, 준비 중엔 깜빡인다.
@@ -779,60 +782,14 @@ unsafe fn paint_big(
 
     let meter_x0 = s(BORDER + BIG_PAD_L) + s(DOT_AREA) + sf(METER_GAP);
     if look.shows_meter() {
-        let brush = CreateSolidBrush(rgb(color));
-        let pen = CreatePen(PS_NULL, 0, rgb(color));
-        let ob = SelectObject(hdc, brush.into());
-        let op = SelectObject(hdc, pen.into());
-        for (i, shape) in METER_SHAPE.iter().enumerate() {
-            let fi = i as f64;
-            let bh = if !animate {
-                METER_MIN + (METER_MAX - METER_MIN) * 0.3 * shape
-            } else if look == Look::Processing {
-                METER_MIN
-                    + ((p * 0.5 - (fi - 3.0).abs() * 0.9).sin() + 1.0) / 2.0 * (METER_MAX * 0.55)
-            } else {
-                let jitter = 0.75 + 0.25 * (p * 0.9 + fi * 1.7).sin();
-                let floor = 0.08 + 0.04 * (p * 0.35 + fi).sin();
-                METER_MIN + level.max(floor) * shape * jitter * (METER_MAX - METER_MIN)
-            };
-            let x = meter_x0 + sf(fi * (METER_BAR_W + METER_SPACING));
-            let bw = sf(METER_BAR_W);
-            let hh = sf(bh);
-            let _ = RoundRect(
-                hdc,
-                x,
-                cy - hh / 2,
-                x + bw + 1,
-                cy - hh / 2 + hh + 1,
-                bw,
-                bw,
-            );
-        }
-        SelectObject(hdc, ob);
-        SelectObject(hdc, op);
-        let _ = DeleteObject(brush.into());
-        let _ = DeleteObject(pen.into());
+        paint_meter(hdc, look, meter_x0, cy, scale, p, level, animate);
     }
 
-    // 글: 제목(22px bold) + 부제(15px).
-    let (title, sub) = match look {
-        Look::Done => (look.texts().0.to_string(), logic::shorten(&result_text)),
-        Look::Notice | Look::MicPermission => {
-            let mut it = result_text.splitn(2, '\n');
-            (
-                it.next().unwrap_or("").to_string(),
-                it.next().unwrap_or("").to_string(),
-            )
-        }
-        _ => {
-            let (t, sb) = look.texts();
-            (t.to_string(), sb.to_string())
-        }
-    };
-    let canvas_w = sf(DOT_AREA as f64
+    let (title, sub) = big_texts(look, result_text);
+    let canvas_w = sf(f64::from(DOT_AREA)
         + METER_GAP
-        + METER_BARS as f64 * METER_BAR_W
-        + (METER_BARS - 1) as f64 * METER_SPACING);
+        + unim_num::usize_to_f64(METER_BARS) * METER_BAR_W
+        + unim_num::usize_to_f64(METER_BARS - 1) * METER_SPACING);
     let tx = s(BORDER + BIG_PAD_L) + canvas_w + s(TEXT_GAP);
     let tr = w - s(BORDER + BIG_PAD_R);
     let ft = render::make_font(22, scale, true);
@@ -875,10 +832,77 @@ unsafe fn paint_big(
     let _ = DeleteObject(fs.into());
 }
 
+/// 소리 크기 막대들. `p` 는 움직임 박자.
+#[allow(clippy::too_many_arguments)]
+unsafe fn paint_meter(
+    hdc: HDC,
+    look: Look,
+    meter_x0: i32,
+    cy: i32,
+    scale: f64,
+    p: f64,
+    level: f64,
+    animate: bool,
+) {
+    let sf = |v: f64| unim_num::f64_to_i32((v * scale).round());
+    let color = look.color();
+    let brush = CreateSolidBrush(rgb(color));
+    let pen = CreatePen(PS_NULL, 0, rgb(color));
+    let ob = SelectObject(hdc, brush.into());
+    let op = SelectObject(hdc, pen.into());
+    for (i, shape) in METER_SHAPE.iter().enumerate() {
+        let fi = unim_num::usize_to_f64(i);
+        let bh = if !animate {
+            METER_MIN + (METER_MAX - METER_MIN) * 0.3 * shape
+        } else if look == Look::Processing {
+            METER_MIN
+                + f64::midpoint((p * 0.5 - (fi - 3.0).abs() * 0.9).sin(), 1.0) * (METER_MAX * 0.55)
+        } else {
+            let jitter = 0.75 + 0.25 * (p * 0.9 + fi * 1.7).sin();
+            let floor = 0.08 + 0.04 * (p * 0.35 + fi).sin();
+            METER_MIN + level.max(floor) * shape * jitter * (METER_MAX - METER_MIN)
+        };
+        let x = meter_x0 + sf(fi * (METER_BAR_W + METER_SPACING));
+        let bw = sf(METER_BAR_W);
+        let hh = sf(bh);
+        let _ = RoundRect(
+            hdc,
+            x,
+            cy - hh / 2,
+            x + bw + 1,
+            cy - hh / 2 + hh + 1,
+            bw,
+            bw,
+        );
+    }
+    SelectObject(hdc, ob);
+    SelectObject(hdc, op);
+    let _ = DeleteObject(brush.into());
+    let _ = DeleteObject(pen.into());
+}
+
+/// 큰 막대에 쓸 제목과 부제.
+fn big_texts(look: Look, result_text: &str) -> (String, String) {
+    match look {
+        Look::Done => (look.texts().0.to_string(), logic::shorten(result_text)),
+        Look::Notice | Look::MicPermission => {
+            let mut it = result_text.splitn(2, '\n');
+            (
+                it.next().unwrap_or("").to_string(),
+                it.next().unwrap_or("").to_string(),
+            )
+        }
+        _ => {
+            let (t, sb) = look.texts();
+            (t.to_string(), sb.to_string())
+        }
+    }
+}
+
 unsafe fn text_height(hdc: HDC, font: HFONT) -> i32 {
     let old = SelectObject(hdc, font.into());
     let mut tm = TEXTMETRICW::default();
-    let _ = GetTextMetricsW(hdc, &mut tm);
+    let _ = GetTextMetricsW(hdc, &raw mut tm);
     SelectObject(hdc, old);
     tm.tmHeight
 }
@@ -906,8 +930,8 @@ fn hit_test(x: i32, y: i32) -> Hit {
 
 fn lparam_xy(lp: LPARAM) -> (i32, i32) {
     (
-        (lp.0 & 0xffff) as i16 as i32,
-        ((lp.0 >> 16) & 0xffff) as i16 as i32,
+        unim_num::get_x_lparam(lp.0),
+        unim_num::get_y_lparam(lp.0),
     )
 }
 
@@ -915,7 +939,7 @@ unsafe fn on_lbutton_down(hwnd: HWND, lp: LPARAM) {
     let (x, y) = lparam_xy(lp);
     let hit = hit_test(x, y);
     let mut cur = POINT::default();
-    let _ = GetCursorPos(&mut cur);
+    let _ = GetCursorPos(&raw mut cur);
     let nomodel = matches!(BAR.with(|b| b.borrow().mode), BarMode::Big(Look::NoModel));
     let micperm = matches!(
         BAR.with(|b| b.borrow().mode),
@@ -944,17 +968,17 @@ unsafe fn on_lbutton_down(hwnd: HWND, lp: LPARAM) {
 
 unsafe fn on_mouse_move(hwnd: HWND) {
     let mut cur = POINT::default();
-    let _ = GetCursorPos(&mut cur);
+    let _ = GetCursorPos(&raw mut cur);
     let moved = BAR.with(|b| {
         let mut b = b.borrow_mut();
         let scale = b.scale.max(1.0);
         let d = b.drag.as_mut()?;
         let (dx, dy) = (
-            (cur.x - d.start_cursor.x) as f64,
-            (cur.y - d.start_cursor.y) as f64,
+            f64::from(cur.x - d.start_cursor.x),
+            f64::from(cur.y - d.start_cursor.y),
         );
         if d.tracker.update(dx, dy, DRAG_THRESHOLD * scale) {
-            Some((d.start_center.0 + dx as i32, d.start_center.1 + dy as i32))
+            Some((d.start_center.0 + unim_num::f64_to_i32(dx), d.start_center.1 + unim_num::f64_to_i32(dy)))
         } else {
             None
         }
@@ -1056,10 +1080,10 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
         match msg {
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
-                let hdc = BeginPaint(hwnd, &mut ps);
+                let hdc = BeginPaint(hwnd, &raw mut ps);
                 if !hdc.is_invalid() {
                     let mut rc = RECT::default();
-                    let _ = GetClientRect(hwnd, &mut rc);
+                    let _ = GetClientRect(hwnd, &raw mut rc);
                     let (w, h) = (rc.right - rc.left, rc.bottom - rc.top);
                     let mem = CreateCompatibleDC(Some(hdc));
                     let bmp = CreateCompatibleBitmap(hdc, w, h);
@@ -1069,13 +1093,13 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                     SelectObject(mem, old);
                     let _ = DeleteObject(bmp.into());
                     let _ = DeleteDC(mem);
-                    let _ = EndPaint(hwnd, &ps);
+                    let _ = EndPaint(hwnd, &raw const ps);
                 }
                 LRESULT(0)
             }
             WM_ERASEBKGND => LRESULT(1),
             // 포커스·활성화 절대 불가.
-            WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+            WM_MOUSEACTIVATE => LRESULT(isize::try_from(MA_NOACTIVATE).unwrap_or(isize::MAX)),
             WM_LBUTTONDOWN => {
                 on_lbutton_down(hwnd, lparam);
                 LRESULT(0)
@@ -1118,10 +1142,9 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                 refresh();
                 LRESULT(0)
             }
-            // 배율은 자리마다 우리가 계산한다 — 시스템의 자동 크기 변경을 막는다.
-            WM_DPICHANGED => LRESULT(0),
-            // 이 창의 파괴가 프로세스를 끝내면 안 된다.
-            WM_DESTROY => LRESULT(0),
+            // WM_DPICHANGED: 배율은 자리마다 우리가 계산한다 — 시스템의 자동 크기 변경을 막는다.
+            // WM_DESTROY: 이 창의 파괴가 프로세스를 끝내면 안 된다.
+            WM_DPICHANGED | WM_DESTROY => LRESULT(0),
             _ => DefWindowProcW(hwnd, msg, wparam, lparam),
         }
     }

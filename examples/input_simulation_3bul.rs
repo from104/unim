@@ -4,7 +4,7 @@
 //! 3-set layouts distinguish between initial, middle, and final characters
 //! at the hardware/layout level.
 
-use unim::hangul::{composer::HangulComposer, composer_with_3bul::HangulComposer3Bul, jamo::*};
+use unim::hangul::{composer::HangulComposer, composer_with_3bul::HangulComposer3Bul, jamo::{JamoEnum, Chosung, Jungsung, Jongsung, Jamo}};
 
 fn main() {
     let mut composer = HangulComposer3Bul::new();
@@ -40,14 +40,14 @@ fn main() {
 
         if let Some(c) = completed_char {
             result.push(c);
-            print!("Composed: '{}', ", c);
+            print!("Composed: '{c}', ");
         }
 
         let current_syllable = composer.current_korean().to_char();
-        if current_syllable != '\0' {
-            println!("Current: '{}'", current_syllable);
-        } else {
+        if current_syllable == '\0' {
             println!("Current: -");
+        } else {
+            println!("Current: '{current_syllable}'");
         }
     }
 
@@ -56,5 +56,5 @@ fn main() {
         result.push(last_char);
     }
 
-    println!("\nFinal Result: {}", result);
+    println!("\nFinal Result: {result}");
 }

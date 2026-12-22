@@ -144,7 +144,7 @@ impl Jamo for Jong {
 
         match *self as i32 {
             0 => '\u{0000}', // 종성 없음
-            seq => char::from_u32(JONG_BASE + seq as u32).unwrap_or('\u{0000}'),
+            seq => char::from_u32(JONG_BASE + u32::try_from(seq).unwrap_or(u32::MAX)).unwrap_or('\u{0000}'),
         }
     }
 
@@ -222,6 +222,7 @@ impl Jong {
     /// assert_eq!(Jong::from_sequence(0), Some(Jong::E)); // 받침 없음
     /// assert_eq!(Jong::from_sequence(28), None);
     /// ```
+    #[must_use]
     pub fn from_sequence(seq: i32) -> Option<Jong> {
         match seq {
             0 => Some(Jong::E),
@@ -289,6 +290,10 @@ impl Jong {
     /// // 종성 비움 변환 시도 (Err 반환)
     /// assert!(Jong::E.to_cho().is_err());
     /// ```
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 `HangulError` 를 돌려준다.
     pub fn to_cho(&self) -> Result<Cho, HangulError> {
         match self {
             Jong::NG => Ok(Cho::E),

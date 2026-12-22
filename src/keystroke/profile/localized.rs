@@ -1,4 +1,4 @@
-//! 다국어 문자열 — 프로필의 description·display_name 등에서 사용.
+//! 다국어 문자열 — 프로필의 `description·display_name` 등에서 사용.
 //!
 //! JSON에서 두 가지 형태를 모두 수용한다:
 //! - 단일 문자열: `"description": "Some text"`
@@ -37,12 +37,12 @@ impl LocalizedText {
                 .or_else(|| m.get("en"))
                 .or_else(|| m.get("default"))
                 .or_else(|| m.values().next())
-                .map(String::as_str)
-                .unwrap_or(""),
+                .map_or("", String::as_str),
         }
     }
 
     /// 빈 `LocalizedText` 생성(빈 Single).
+    #[must_use]
     pub fn empty() -> Self {
         LocalizedText::Single(String::new())
     }

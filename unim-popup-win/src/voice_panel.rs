@@ -13,14 +13,14 @@ use std::time::{Duration, Instant};
 
 use windows::core::{w, PCWSTR};
 use windows::Win32::Foundation::{COLORREF, HWND, LPARAM, LRESULT, RECT, WPARAM};
-use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::Graphics::Gdi::{InvalidateRect, CreateRoundRectRgn, SetWindowRgn, HDC, SelectObject, DT_LEFT, DT_BOTTOM, DT_SINGLELINE, DT_NOPREFIX, DT_VCENTER, DT_END_ELLIPSIS, DT_CENTER, DeleteObject, PAINTSTRUCT, BeginPaint, CreateCompatibleDC, CreateCompatibleBitmap, BitBlt, SRCCOPY, DeleteDC, EndPaint};
 use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
 use windows::Win32::Media::Audio::{eCapture, eConsole, IMMDeviceEnumerator, MMDeviceEnumerator};
 use windows::Win32::System::Com::{
     CoCreateInstance, CoInitializeEx, CLSCTX_ALL, COINIT_APARTMENTTHREADED,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetCapture, ReleaseCapture, SetCapture};
-use windows::Win32::UI::WindowsAndMessaging::*;
+use windows::Win32::UI::WindowsAndMessaging::{WM_APP, KillTimer, ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE, SetTimer, WNDCLASSEXW, CS_HREDRAW, CS_VREDRAW, LoadCursorW, IDC_ARROW, RegisterClassExW, CreateWindowExW, WS_EX_NOACTIVATE, WS_EX_TOPMOST, WS_EX_TOOLWINDOW, WS_EX_LAYERED, WS_POPUP, SetLayeredWindowAttributes, LWA_ALPHA, PostMessageW, SetWindowPos, HWND_TOPMOST, SWP_NOACTIVATE, WM_PAINT, GetClientRect, WM_ERASEBKGND, WM_MOUSEACTIVATE, MA_NOACTIVATE, WM_LBUTTONDOWN, WM_MOUSEMOVE, WM_LBUTTONUP, WM_CAPTURECHANGED, WM_TIMER, WM_DESTROY, DefWindowProcW};
 
 use crate::logln;
 use crate::render;
@@ -42,14 +42,14 @@ const LEVEL_H: i32 = 14;
 const MAX_MIC_ROWS: usize = 8;
 const GAP: i32 = 8;
 
-const COL_BG: u32 = 0x181825;
-const COL_BORDER: u32 = 0x45475a;
-const COL_TEXT: u32 = 0xcdd6f4;
-const COL_SUB: u32 = 0xa6adc8;
-const COL_TRACK: u32 = 0x313244;
-const COL_BTN: u32 = 0x45475a;
-const COL_ACTIVE: u32 = 0x89b4fa;
-const COL_DARK: u32 = 0x11111b;
+const COL_BG: u32 = 0x0018_1825;
+const COL_BORDER: u32 = 0x0045_475a;
+const COL_TEXT: u32 = 0x00cd_d6f4;
+const COL_SUB: u32 = 0x00a6_adc8;
+const COL_TRACK: u32 = 0x0031_3244;
+const COL_BTN: u32 = 0x0045_475a;
+const COL_ACTIVE: u32 = 0x0089_b4fa;
+const COL_DARK: u32 = 0x0011_111b;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Kind {
@@ -179,10 +179,7 @@ fn open() {
         return;
     };
     unsafe {
-        let hwnd = match ensure_window() {
-            Some(h) => h,
-            None => return,
-        };
+        let Some(hwnd) = ensure_window() else { return };
         // 설정 읽기.
         let cfg = unim::config::Config::load_from_default_path();
         let v = &cfg.engine.voice;
@@ -215,7 +212,7 @@ unsafe fn ensure_window() -> Option<HWND> {
     }
     let hinstance = windows::Win32::System::LibraryLoader::GetModuleHandleW(None).ok()?;
     let wc = WNDCLASSEXW {
-        cbSize: std::mem::size_of::<WNDCLASSEXW>() as u32,
+        cbSize: unim_num::size_u32::<WNDCLASSEXW>(),
         style: CS_HREDRAW | CS_VREDRAW,
         lpfnWndProc: Some(wnd_proc),
         hInstance: hinstance.into(),
@@ -223,7 +220,7 @@ unsafe fn ensure_window() -> Option<HWND> {
         lpszClassName: CLASS_NAME,
         ..Default::default()
     };
-    if RegisterClassExW(&wc) == 0 {
+    if RegisterClassExW(&raw const wc) == 0 {
         logln!(
             "voice_panel: RegisterClassExW failed err={:?}",
             windows::Win32::Foundation::GetLastError()
@@ -304,7 +301,7 @@ unsafe fn endpoint(id: &str) -> Option<IAudioEndpointVolume> {
     thread_local! {
         static COM_READY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     }
-    if !COM_READY.with(|c| c.get()) {
+    if !COM_READY.with(std::cell::Cell::get) {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
         COM_READY.with(|c| c.set(true));
     }
@@ -322,14 +319,14 @@ fn read_volume(id: &str) -> Option<u32> {
     unsafe {
         let ep = endpoint(id)?;
         let v = ep.GetMasterVolumeLevelScalar().ok()?;
-        Some((v * 100.0).round().clamp(0.0, 100.0) as u32)
+        Some(unim_num::f32_to_u32((v * 100.0).round().clamp(0.0, 100.0)))
     }
 }
 
 fn write_volume(id: &str, pct: u32) {
     unsafe {
         if let Some(ep) = endpoint(id) {
-            let _ = ep.SetMasterVolumeLevelScalar(pct.min(100) as f32 / 100.0, std::ptr::null());
+            let _ = ep.SetMasterVolumeLevelScalar(unim_num::u32_to_f32(pct.min(100)) / 100.0, std::ptr::null());
         }
     }
 }
@@ -420,7 +417,7 @@ fn layout(p: &Panel) -> Layout {
     cap(logic::pick(logic::ui_ko(), "연산 장치", "Compute device"), &mut y);
     let seg_w = (x1 - x0 - s(GAP) * 2) / 3;
     for i in 0..3 {
-        let l = x0 + i as i32 * (seg_w + s(GAP));
+        let l = x0 + i32::try_from(i).unwrap_or(i32::MAX) * (seg_w + s(GAP));
         items.push(Item {
             kind: Kind::Backend(i),
             rect: RECT {
@@ -471,6 +468,7 @@ unsafe fn place(hwnd: HWND) {
 
 // ── 도색 ────────────────────────────────────────────────────────────────
 
+#[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
 unsafe fn paint(hdc: HDC, w: i32, h: i32) {
     PANEL.with(|p| {
         let p = p.borrow();
@@ -501,144 +499,12 @@ unsafe fn paint(hdc: HDC, w: i32, h: i32) {
         let rows = mic_rows(&p);
         for it in &lay.items {
             let r = it.rect;
-            let cy = (r.top + r.bottom) / 2;
+            let cy = i32::midpoint(r.top, r.bottom);
             match it.kind {
-                Kind::Mic(i) => {
-                    let sel = rows.get(i).is_some_and(|row| row.0 == p.mic_sel);
-                    radio(hdc, r.left + s(14), cy, s(11), sel);
-                    let tr = RECT {
-                        left: r.left + s(36),
-                        top: r.top,
-                        right: r.right,
-                        bottom: r.bottom,
-                    };
-                    let label = rows.get(i).map(|row| row.1.as_str()).unwrap_or("");
-                    render::draw_text(
-                        hdc,
-                        label,
-                        &tr,
-                        rgb(COL_TEXT),
-                        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX,
-                    );
-                }
-                Kind::Slider => {
-                    let (tl, trr) = slider_span(&r, sc);
-                    let track_h = s(10);
-                    let tr = RECT {
-                        left: tl,
-                        top: cy - track_h / 2,
-                        right: trr,
-                        bottom: cy + track_h / 2,
-                    };
-                    fill_round(hdc, &tr, track_h / 2, COL_BTN, None);
-                    match p.volume {
-                        Some(v) => {
-                            let fx = tl + (trr - tl) * v as i32 / 100;
-                            let fr = RECT {
-                                left: tl,
-                                top: tr.top,
-                                right: fx.max(tl + track_h),
-                                bottom: tr.bottom,
-                            };
-                            fill_round(hdc, &fr, track_h / 2, COL_ACTIVE, None);
-                            fill_circle(hdc, fx, cy, s(14), COL_TEXT);
-                            let pr = RECT {
-                                left: trr + s(14),
-                                top: r.top,
-                                right: r.right,
-                                bottom: r.bottom,
-                            };
-                            render::draw_text(
-                                hdc,
-                                &format!("{v}%"),
-                                &pr,
-                                rgb(COL_TEXT),
-                                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
-                            );
-                        }
-                        None => {
-                            let pr = RECT {
-                                left: trr + s(14),
-                                top: r.top,
-                                right: r.right,
-                                bottom: r.bottom,
-                            };
-                            render::draw_text(
-                                hdc,
-                                "—",
-                                &pr,
-                                rgb(COL_SUB),
-                                DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
-                            );
-                        }
-                    }
-                }
-                Kind::Beep => {
-                    let tr = RECT {
-                        left: r.left + s(6),
-                        top: r.top,
-                        right: r.right - s(80),
-                        bottom: r.bottom,
-                    };
-                    render::draw_text(
-                        hdc,
-                        logic::pick(logic::ui_ko(), "신호음", "Beep sounds"),
-                        &tr,
-                        rgb(COL_TEXT),
-                        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
-                    );
-                    let (sw, sh) = (s(64), s(32));
-                    let sr = RECT {
-                        left: r.right - sw,
-                        top: cy - sh / 2,
-                        right: r.right,
-                        bottom: cy - sh / 2 + sh,
-                    };
-                    fill_round(
-                        hdc,
-                        &sr,
-                        sh / 2,
-                        if p.beep { COL_ACTIVE } else { COL_BTN },
-                        None,
-                    );
-                    let kx = if p.beep {
-                        sr.right - sh / 2
-                    } else {
-                        sr.left + sh / 2
-                    };
-                    fill_circle(
-                        hdc,
-                        kx,
-                        cy,
-                        sh / 2 - s(4),
-                        if p.beep { COL_DARK } else { COL_TEXT },
-                    );
-                }
-                Kind::Backend(i) => {
-                    let value = BACKENDS[i].0;
-                    let label = backend_label(i);
-                    let sel = p.backend == value;
-                    let rr = RECT {
-                        left: r.left,
-                        top: r.top + s(4),
-                        right: r.right,
-                        bottom: r.bottom - s(4),
-                    };
-                    fill_round(
-                        hdc,
-                        &rr,
-                        s(12),
-                        if sel { COL_ACTIVE } else { COL_BTN },
-                        None,
-                    );
-                    render::draw_text(
-                        hdc,
-                        label,
-                        &rr,
-                        rgb(if sel { COL_DARK } else { COL_TEXT }),
-                        DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
-                    );
-                }
+                Kind::Mic(i) => paint_mic_row(hdc, &p, rows.get(i), &r, cy, sc),
+                Kind::Slider => paint_volume(hdc, p.volume, &r, cy, sc),
+                Kind::Beep => paint_beep_switch(hdc, p.beep, &r, cy, sc),
+                Kind::Backend(i) => paint_backend(hdc, i, p.backend == BACKENDS[i].0, &r, sc),
             }
         }
         SelectObject(hdc, old);
@@ -648,7 +514,7 @@ unsafe fn paint(hdc: HDC, w: i32, h: i32) {
         // 지금 소리 크기.
         let lr = lay.level_rect;
         fill_round(hdc, &lr, (lr.bottom - lr.top) / 2, COL_TRACK, None);
-        let fw = ((lr.right - lr.left) as f64 * p.level.clamp(0.0, 1.0)) as i32;
+        let fw = unim_num::f64_to_i32(f64::from(lr.right - lr.left) * p.level.clamp(0.0, 1.0));
         if fw > 0 {
             let fr = RECT {
                 left: lr.left,
@@ -659,6 +525,143 @@ unsafe fn paint(hdc: HDC, w: i32, h: i32) {
             fill_round(hdc, &fr, (lr.bottom - lr.top) / 2, COL_ACTIVE, None);
         }
     });
+}
+
+/// 마이크 한 줄(라디오 단추 + 이름).
+unsafe fn paint_mic_row(hdc: HDC, p: &Panel, row: Option<&(String, String)>, r: &RECT, cy: i32, sc: f64) {
+    let s = |v: i32| render::s(v, sc);
+    let sel = row.is_some_and(|m| m.0 == p.mic_sel);
+    radio(hdc, r.left + s(14), cy, s(11), sel);
+    let tr = RECT {
+        left: r.left + s(36),
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+    };
+    let label = row.map_or("", |m| m.1.as_str());
+    render::draw_text(
+        hdc,
+        label,
+        &tr,
+        rgb(COL_TEXT),
+        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX,
+    );
+}
+
+/// 신호음 크기 슬라이더. 크기를 모르면 손잡이 없이 「—」 를 쓴다.
+unsafe fn paint_volume(hdc: HDC, volume: Option<u32>, r: &RECT, cy: i32, sc: f64) {
+    let s = |v: i32| render::s(v, sc);
+    let (tl, trr) = slider_span(r, sc);
+    let track_h = s(10);
+    let tr = RECT {
+        left: tl,
+        top: cy - track_h / 2,
+        right: trr,
+        bottom: cy + track_h / 2,
+    };
+    fill_round(hdc, &tr, track_h / 2, COL_BTN, None);
+    let pr = RECT {
+        left: trr + s(14),
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+    };
+    if let Some(v) = volume {
+        let fx = tl + (trr - tl) * v.cast_signed() / 100;
+        let fr = RECT {
+            left: tl,
+            top: tr.top,
+            right: fx.max(tl + track_h),
+            bottom: tr.bottom,
+        };
+        fill_round(hdc, &fr, track_h / 2, COL_ACTIVE, None);
+        fill_circle(hdc, fx, cy, s(14), COL_TEXT);
+        render::draw_text(
+            hdc,
+            &format!("{v}%"),
+            &pr,
+            rgb(COL_TEXT),
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
+        );
+    } else {
+        render::draw_text(
+            hdc,
+            "—",
+            &pr,
+            rgb(COL_SUB),
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
+        );
+    }
+}
+
+/// 신호음 켜기·끄기 스위치.
+unsafe fn paint_beep_switch(hdc: HDC, on: bool, r: &RECT, cy: i32, sc: f64) {
+    let s = |v: i32| render::s(v, sc);
+    let tr = RECT {
+        left: r.left + s(6),
+        top: r.top,
+        right: r.right - s(80),
+        bottom: r.bottom,
+    };
+    render::draw_text(
+        hdc,
+        logic::pick(logic::ui_ko(), "신호음", "Beep sounds"),
+        &tr,
+        rgb(COL_TEXT),
+        DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
+    );
+    let (sw, sh) = (s(64), s(32));
+    let sr = RECT {
+        left: r.right - sw,
+        top: cy - sh / 2,
+        right: r.right,
+        bottom: cy - sh / 2 + sh,
+    };
+    fill_round(
+        hdc,
+        &sr,
+        sh / 2,
+        if on { COL_ACTIVE } else { COL_BTN },
+        None,
+    );
+    let kx = if on {
+        sr.right - sh / 2
+    } else {
+        sr.left + sh / 2
+    };
+    fill_circle(
+        hdc,
+        kx,
+        cy,
+        sh / 2 - s(4),
+        if on { COL_DARK } else { COL_TEXT },
+    );
+}
+
+/// 연산 장치 단추 하나.
+unsafe fn paint_backend(hdc: HDC, i: usize, sel: bool, r: &RECT, sc: f64) {
+    let s = |v: i32| render::s(v, sc);
+    let label = backend_label(i);
+    let rr = RECT {
+        left: r.left,
+        top: r.top + s(4),
+        right: r.right,
+        bottom: r.bottom - s(4),
+    };
+    fill_round(
+        hdc,
+        &rr,
+        s(12),
+        if sel { COL_ACTIVE } else { COL_BTN },
+        None,
+    );
+    render::draw_text(
+        hdc,
+        label,
+        &rr,
+        rgb(if sel { COL_DARK } else { COL_TEXT }),
+        DT_CENTER | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
+    );
 }
 
 unsafe fn radio(hdc: HDC, cx: i32, cy: i32, r: i32, selected: bool) {
@@ -677,8 +680,8 @@ fn slider_span(r: &RECT, sc: f64) -> (i32, i32) {
 
 fn lparam_xy(lp: LPARAM) -> (i32, i32) {
     (
-        (lp.0 & 0xffff) as i16 as i32,
-        ((lp.0 >> 16) & 0xffff) as i16 as i32,
+        unim_num::get_x_lparam(lp.0),
+        unim_num::get_y_lparam(lp.0),
     )
 }
 
@@ -706,9 +709,9 @@ fn slider_value_at(x: i32) -> Option<u32> {
             return None;
         }
         Some(
-            (((x - l) as f64 / (r - l) as f64) * 100.0)
+            unim_num::f64_to_u32(((f64::from(x - l) / f64::from(r - l)) * 100.0)
                 .round()
-                .clamp(0.0, 100.0) as u32,
+                .clamp(0.0, 100.0)),
         )
     })
 }
@@ -767,7 +770,7 @@ unsafe fn on_up(hwnd: HWND, lp: LPARAM) {
                 let vol = read_volume(&id);
                 PANEL.with(|p| {
                     let mut p = p.borrow_mut();
-                    p.mic_sel = id.clone();
+                    p.mic_sel.clone_from(&id);
                     p.volume = vol;
                 });
                 update_cfg(|v| v.microphone = id);
@@ -798,10 +801,10 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
         match msg {
             WM_PAINT => {
                 let mut ps = PAINTSTRUCT::default();
-                let hdc = BeginPaint(hwnd, &mut ps);
+                let hdc = BeginPaint(hwnd, &raw mut ps);
                 if !hdc.is_invalid() {
                     let mut rc = RECT::default();
-                    let _ = GetClientRect(hwnd, &mut rc);
+                    let _ = GetClientRect(hwnd, &raw mut rc);
                     let (w, h) = (rc.right - rc.left, rc.bottom - rc.top);
                     let mem = CreateCompatibleDC(Some(hdc));
                     let bmp = CreateCompatibleBitmap(hdc, w, h);
@@ -811,12 +814,12 @@ extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM
                     SelectObject(mem, old);
                     let _ = DeleteObject(bmp.into());
                     let _ = DeleteDC(mem);
-                    let _ = EndPaint(hwnd, &ps);
+                    let _ = EndPaint(hwnd, &raw const ps);
                 }
                 LRESULT(0)
             }
             WM_ERASEBKGND => LRESULT(1),
-            WM_MOUSEACTIVATE => LRESULT(MA_NOACTIVATE as isize),
+            WM_MOUSEACTIVATE => LRESULT(isize::try_from(MA_NOACTIVATE).unwrap_or(isize::MAX)),
             WM_LBUTTONDOWN => {
                 on_down(hwnd, lparam);
                 LRESULT(0)

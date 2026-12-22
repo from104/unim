@@ -1,8 +1,8 @@
-//! 자동 영문 전환(auto_english) 트리거 동작 + `parse_trigger_key` 단위 테스트.
+//! 자동 영문 전환(`auto_english`) 트리거 동작 + `parse_trigger_key` 단위 테스트.
 //!
-//! - Functional 트리거: Escape/Slash/ShiftSemicolon 등 KeyCode 기반
+//! - Functional 트리거: Escape/Slash/ShiftSemicolon 등 `KeyCode` 기반
 //! - Character 트리거: `char:/` 등 산출 문자 기반 (레이아웃 무관)
-//! - 회귀 핵심: ko_3bul390 + `char:/` + Shift+G → '/' commit + 영문 전환
+//! - 회귀 핵심: `ko_3bul390` + `char:/` + Shift+G → '/' commit + 영문 전환
 
 use super::test_helpers::create_test_engine;
 use super::types::AutoEnglishTrigger;
@@ -14,7 +14,7 @@ fn make_engine_with_auto_english(trigger_keys: Vec<&str>) -> (InputEngine, Confi
     let mut config = Config::default();
     config.engine.auto_english.enabled = true;
     config.engine.auto_english.trigger_keys =
-        trigger_keys.into_iter().map(|s| s.to_string()).collect();
+        trigger_keys.into_iter().map(std::string::ToString::to_string).collect();
     let engine = InputEngine::new(&config);
     (engine, config)
 }
@@ -28,7 +28,7 @@ fn make_engine_with_layout_and_triggers(
     config.engine.korean.layout = korean_layout.into();
     config.engine.auto_english.enabled = true;
     config.engine.auto_english.trigger_keys =
-        trigger_keys.into_iter().map(|s| s.to_string()).collect();
+        trigger_keys.into_iter().map(std::string::ToString::to_string).collect();
     let engine = InputEngine::new(&config);
     (engine, config)
 }
@@ -147,7 +147,7 @@ fn test_auto_english_custom_keys() {
     assert!(result.consumed);
     assert!(result.commit_changed);
     let committed = engine.commit_str();
-    assert!(committed.ends_with('.'), "committed='{}'", committed);
+    assert!(committed.ends_with('.'), "committed='{committed}'");
     assert_eq!(engine.input_category(), InputCategory::English);
 }
 
@@ -183,7 +183,7 @@ fn test_auto_english_password_field_unchanged() {
 
 // === Character 카테고리 (key:/char: 이원화) 테스트 ===
 
-/// QWERTY 한국어 + `char:/` + KeyCode::Slash → 영문 전환 + '/' commit
+/// QWERTY 한국어 + `char:/` + `KeyCode::Slash` → 영문 전환 + '/' commit
 #[test]
 fn test_auto_english_character_qwerty_slash() {
     let (mut engine, config) =
@@ -201,7 +201,7 @@ fn test_auto_english_character_qwerty_slash() {
     assert_eq!(engine.input_category(), InputCategory::English);
 }
 
-/// **회귀 방지 핵심**: 세벌식390 + `char:/` + KeyCode::G + Shift → '/' commit + 영문 전환
+/// **회귀 방지 핵심**: 세벌식390 + `char:/` + `KeyCode::G` + Shift → '/' commit + 영문 전환
 #[test]
 fn test_auto_english_character_3bul390_slash() {
     let (mut engine, config) =
@@ -225,7 +225,7 @@ fn test_auto_english_character_3bul390_slash() {
     assert_eq!(engine.input_category(), InputCategory::English);
 }
 
-/// 세벌식390 + `char:/` + KeyCode::G (no shift, lower='ㅡ') → 트리거 발동 안 함
+/// 세벌식390 + `char:/` + `KeyCode::G` (no shift, lower='ㅡ') → 트리거 발동 안 함
 #[test]
 fn test_auto_english_character_3bul390_no_unwanted_trigger() {
     let (mut engine, config) =
@@ -282,7 +282,7 @@ fn test_auto_english_default_works_on_3bul390() {
 }
 
 /// **회귀 방지**: 세벌식390 + `slash_context_alt` 활성 + `char:/` + 빈 preedit + Slash 키
-/// → context_alt fallback `/` 가 산출되므로 트리거 발동 + 영문 전환 + '/' commit.
+/// → `context_alt` fallback `/` 가 산출되므로 트리거 발동 + 영문 전환 + '/' commit.
 #[test]
 fn test_auto_english_3bul390_slash_key_empty_preedit_triggers() {
     let (mut engine, config) =
@@ -304,7 +304,7 @@ fn test_auto_english_3bul390_slash_key_empty_preedit_triggers() {
 }
 
 /// **회귀 방지**: 세벌식390 + `slash_context_alt` 활성 + `char:/` + 초성-only(ㄱ) + Slash 키
-/// → context_alt 조건 충족 → ㅗ 자모 경로 → 트리거 미발동 → "고" 합성 + 한글 모드 유지.
+/// → `context_alt` 조건 충족 → ㅗ 자모 경로 → 트리거 미발동 → "고" 합성 + 한글 모드 유지.
 #[test]
 fn test_auto_english_3bul390_slash_key_choseong_only_no_trigger() {
     let (mut engine, config) =
@@ -393,7 +393,7 @@ fn test_auto_english_functional_slash_3bul390_empty_preedit_triggers() {
 }
 
 /// 평문(QWERTY) + Functional `Slash` 트리거 + '/' → 영문 전환 + '/' commit.
-/// 평문 자판에는 context_alt 가 없으므로 '/' 는 항상 char 를 산출 → 가드 통과 정상 발동.
+/// 평문 자판에는 `context_alt` 가 없으므로 '/' 는 항상 char 를 산출 → 가드 통과 정상 발동.
 #[test]
 fn test_auto_english_functional_slash_qwerty_triggers() {
     let (mut engine, config) =
@@ -412,7 +412,7 @@ fn test_auto_english_functional_slash_qwerty_triggers() {
 }
 
 /// 비문자 제어키(Escape) Functional 트리거는 `is_character_key()=false` 라 가드를 우회 →
-/// 세벌식390 조합 중에도 정상 발동. produced_char.is_some() 만 요구하면 깨지는 케이스 보호.
+/// 세벌식390 조합 중에도 정상 발동. `produced_char.is_some()` 만 요구하면 깨지는 케이스 보호.
 #[test]
 fn test_auto_english_functional_escape_bypasses_char_guard() {
     let (mut engine, config) =
@@ -464,7 +464,7 @@ fn func_plain(code: KeyCode, shift: Option<bool>) -> AutoEnglishTrigger {
     }
 }
 
-/// parse_trigger_key — legacy 무접두사 호환 (Functional 로 흡수, modifier 전부 false)
+/// `parse_trigger_key` — legacy 무접두사 호환 (Functional 로 흡수, modifier 전부 false)
 #[test]
 fn test_parse_trigger_key_legacy_compat() {
     // 제어 키: shift 무관
@@ -501,7 +501,7 @@ fn test_parse_trigger_key_legacy_compat() {
     assert_eq!(InputEngine::parse_trigger_key("Ctrl+B"), None);
 }
 
-/// parse_trigger_key — `key:` 접두사 단일 표기 (modifier 전부 false, 종전 파싱 보존)
+/// `parse_trigger_key` — `key:` 접두사 단일 표기 (modifier 전부 false, 종전 파싱 보존)
 #[test]
 fn test_parse_trigger_key_functional_prefix() {
     assert_eq!(
@@ -524,7 +524,7 @@ fn test_parse_trigger_key_functional_prefix() {
     assert_eq!(InputEngine::parse_trigger_key("key:Nonsense"), None);
 }
 
-/// parse_trigger_key — `char:` 접두사 (Character)
+/// `parse_trigger_key` — `char:` 접두사 (Character)
 #[test]
 fn test_parse_trigger_key_character_prefix() {
     assert_eq!(
@@ -549,7 +549,7 @@ fn test_parse_trigger_key_character_prefix() {
 
 // === Ctrl/Alt/Super 조합 트리거 (key:Ctrl+B 류) 파서 ===
 
-/// parse_trigger_key — `key:` modifier 조합 파싱. 기대값은 표기 문자열과 독립적으로 단언.
+/// `parse_trigger_key` — `key:` modifier 조합 파싱. 기대값은 표기 문자열과 독립적으로 단언.
 #[test]
 fn test_parse_trigger_key_modifier_combo() {
     // key:Ctrl+B → Functional{B, Some(false)(문자키), ctrl}
@@ -598,7 +598,7 @@ fn test_parse_trigger_key_modifier_combo() {
     );
 }
 
-/// parse_trigger_key — modifier 관용: 대소문자·순서·별칭·공백·중복.
+/// `parse_trigger_key` — modifier 관용: 대소문자·순서·별칭·공백·중복.
 #[test]
 fn test_parse_trigger_key_modifier_lenient() {
     let ctrl_b = AutoEnglishTrigger::Functional {
@@ -651,7 +651,7 @@ fn test_parse_trigger_key_modifier_lenient() {
     assert_eq!(InputEngine::parse_trigger_key("key:CTRL+b"), None);
 }
 
-/// parse_trigger_key — 비정상 조합은 현행 정책대로 침묵 무시(None).
+/// `parse_trigger_key` — 비정상 조합은 현행 정책대로 침묵 무시(None).
 #[test]
 fn test_parse_trigger_key_modifier_invalid() {
     assert_eq!(InputEngine::parse_trigger_key("key:Foo+B"), None); // 미지 modifier
@@ -660,7 +660,7 @@ fn test_parse_trigger_key_modifier_invalid() {
     assert_eq!(InputEngine::parse_trigger_key("key:Ctrl"), None); // 'Ctrl' 자체는 from_name 미지
 }
 
-/// parse_trigger_key — 단일 base(비조합)는 trim 하지 않아 내부 공백 표기가 종전대로
+/// `parse_trigger_key` — 단일 base(비조합)는 trim 하지 않아 내부 공백 표기가 종전대로
 /// 침묵 무시된다(하위호환). 공백 관용은 `'+'` 조합 표기 전용.
 #[test]
 fn test_parse_trigger_key_single_base_no_trim() {
@@ -775,7 +775,7 @@ fn test_auto_english_ctrl_b_exact_match_only() {
     assert_eq!(engine.input_category(), InputCategory::Korean);
 }
 
-/// char 가드 우회: 두벌식 B=ㅠ(자모, produces_char None)여도 Ctrl+B 는 발동한다.
+/// char 가드 우회: 두벌식 B=ㅠ(자모, `produces_char` None)여도 Ctrl+B 는 발동한다.
 #[test]
 fn test_auto_english_ctrl_b_char_guard_bypass() {
     // 먼저 plain B 가 자모 ㅠ 를 산출함을 확인 → produces_char None 케이스임을 고정.
@@ -833,7 +833,7 @@ fn test_auto_english_ctrl_shift_b_registered_exact() {
 }
 
 /// 하위호환 pin: legacy `key:Escape` 는 Ctrl+Escape 에 발동하지 않고, 기존 가드
-/// 반환값(idle=not_consumed, 조합 중=consumed committed)이 비트 그대로 유지된다.
+/// 반환값(idle=`not_consumed`, 조합 중=consumed committed)이 비트 그대로 유지된다.
 #[test]
 fn test_auto_english_legacy_escape_no_trigger_on_ctrl_escape() {
     // idle: Ctrl+Escape → 전환 없음, 기존 가드 not_consumed.
@@ -993,13 +993,13 @@ fn test_try_auto_english_combo_matched_idle() {
         InputCategory::English,
         "멱등: 상태는 1회차 이후와 동일해야 함"
     );
-    assert!(engine.preedit_str().is_empty());
+    assert_eq!(engine.preedit_str(), "");
     assert!(engine.commit_str().is_empty(), "2회차도 커밋 부작용 없어야 함");
 }
 
 /// 매칭 + 조합 중: 카테고리는 전환되지만, **조합 중이던 preedit 는 그대로 남는다**
-/// (flush/commit 은 이 헬퍼의 책임이 아니라 실 경로(press_key)로 미룸이 D-1 계약).
-/// 연속 2회 호출해도 preedit·commit_buffer 가 추가로 건드려지지 않아야 진짜 멱등.
+/// (flush/commit 은 이 헬퍼의 책임이 아니라 실 경로(`press_key`)로 미룸이 D-1 계약).
+/// 연속 2회 호출해도 `preedit·commit_buffer` 가 추가로 건드려지지 않아야 진짜 멱등.
 #[test]
 fn test_try_auto_english_combo_matched_composing() {
     let (mut engine, config) = make_engine_with_auto_english(vec!["key:Ctrl+B"]);
@@ -1027,7 +1027,7 @@ fn test_try_auto_english_combo_matched_composing() {
     assert!(!second, "이미 English 라 2회차는 더 옮길 카테고리가 없음");
     assert_eq!(engine.input_category(), InputCategory::English);
     assert_eq!(engine.preedit_str(), "가", "멱등: 2회차도 조합 그대로 보존");
-    assert!(engine.commit_str().is_empty());
+    assert_eq!(engine.commit_str(), "");
 }
 
 /// 비매칭 + 유휴: 등록 안 된 조합(Ctrl+Z)은 카테고리를 건드리지 않는다. 2회 호출해도
@@ -1131,7 +1131,7 @@ fn parse_auto_english_triggers_drops_invalid_preserving_order() {
     // 로그 부수효과가 붙어도 결과 Vec 은 종전 `filter_map` 과 동일해야 한다(I5).
     let names: Vec<String> = ["key:Escape", "key:Ctrl+", "char:/", "Ctrl+B"]
         .iter()
-        .map(|s| s.to_string())
+        .map(std::string::ToString::to_string)
         .collect();
     let legacy: Vec<AutoEnglishTrigger> = names
         .iter()

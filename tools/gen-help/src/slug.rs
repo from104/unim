@@ -28,15 +28,12 @@ impl Slugger {
     /// 헤딩의 **평문** 텍스트(인라인 마크업이 제거된 상태)를 받아 id 를 발급한다.
     pub fn slug(&mut self, text: &str) -> String {
         let base = base_slug(text);
-        match self.seen.get_mut(&base) {
-            Some(count) => {
-                *count += 1;
-                format!("{base}-{count}")
-            }
-            None => {
-                self.seen.insert(base.clone(), 0);
-                base
-            }
+        if let Some(count) = self.seen.get_mut(&base) {
+            *count += 1;
+            format!("{base}-{count}")
+        } else {
+            self.seen.insert(base.clone(), 0);
+            base
         }
     }
 }

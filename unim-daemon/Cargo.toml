@@ -26,3 +26,6 @@ libc.workspace = true
 
 [target.'cfg(all(target_os = "linux", not(target_env = "musl")))'.dependencies]
 tikv-jemallocator = "0.6"
+
+[lints]
+workspace = true

@@ -329,7 +329,7 @@ fn resolved_profile_keeps_field_and_reports_missing_targets() {
     let resolved = resolve_inherits(&raw, &reg).unwrap();
     assert_eq!(resolved.unpack_lone_double_on_space, Some(true));
     assert!(unpack_lone_double_problem(&resolved).is_some());
-    assert!(unpack_lone_double_targets(&resolved).is_empty());
+    assert_eq!(unpack_lone_double_targets(&resolved), [] as [(Cho, Cho); 0]);
 
     // 세벌식 390 은 (supports_vowel_pull 과 무관하게) 대상이 있고 문제가 없다.
     let raw = parse_profile_str(&user_profile(
@@ -408,8 +408,8 @@ fn builtin_3bul_noshift_resolves_the_same_at_schema_v4() {
 // 아래 시험은 경로마다 그 규칙이 지켜지는지 고정한다.
 
 /// 앞 글자("가")를 어떻게든 확정한 뒤 쌍자음을 쳐 Space 를 눌러도 풀어쓰지 않는다.
-fn assert_double_kept(e: &mut InputEngine, c: &Config, kk: &[KeyCode; 2], prefix: &str, why: &str) {
-    press(e, c, kk);
+fn assert_double_kept(e: &mut InputEngine, c: &Config, kk: [KeyCode; 2], prefix: &str, why: &str) {
+    press(e, c, &kk);
     press(e, c, &[K::Space]);
     let s = commit_of(e);
     assert!(
@@ -429,7 +429,7 @@ fn double_after_hanja_or_cancel_is_untouched() {
         let hanja = commit_of(&e);
         assert!(!hanja.is_empty() && !hanja.contains('가'), "{name}: 한자 확정 {hanja}");
         let sep = hanja.clone();
-        assert_double_kept(&mut e, &c, &kk, &sep, &format!("{name} 한자 선택 뒤"));
+        assert_double_kept(&mut e, &c, kk, &sep, &format!("{name} 한자 선택 뒤"));
 
         // 한자 팝업을 Esc 로 취소해 원문을 재확정한 뒤.
         let (mut e, c) = engine(name, UnpackLoneDouble::On, false);
@@ -437,7 +437,7 @@ fn double_after_hanja_or_cancel_is_untouched() {
         e.start_hanja_conversion();
         press(&mut e, &c, &[K::Escape]);
         assert_eq!(commit_of(&e), "가", "{name}: 취소 재확정");
-        assert_double_kept(&mut e, &c, &kk, "가", &format!("{name} 한자 취소 뒤"));
+        assert_double_kept(&mut e, &c, kk, "가", &format!("{name} 한자 취소 뒤"));
     }
 }
 
@@ -447,10 +447,10 @@ fn double_after_special_char_and_emoji_selection_is_untouched() {
         // 특수문자 팝업 선택: 초성 ㅅ 뒤 한자키가 아니라 직접 상태를 쓰기 어려우므로
         // 엔진 API 로 선택 경로(`select_special_char`)를 부른다.
         let (mut e, c) = engine(name, UnpackLoneDouble::On, false);
-        e.special_char_mode = true;
+        e.candidate_mode.special_char = true;
         e.special_char_candidates = vec!['★'];
         assert_eq!(e.select_special_char(0), Some('★'));
-        assert_double_kept(&mut e, &c, &kk, "", &format!("{name} 특수문자 선택 뒤"));
+        assert_double_kept(&mut e, &c, kk, "", &format!("{name} 특수문자 선택 뒤"));
     }
 }
 
@@ -461,11 +461,11 @@ fn double_after_composition_flushed_by_toggle_or_capslock_is_untouched() {
         let (mut e, c) = engine(name, UnpackLoneDouble::On, false);
         press(&mut e, &c, &[kk[0], a, K::Korean, K::Korean]);
         assert_eq!(e.input_category(), InputCategory::Korean, "{name}");
-        assert_double_kept(&mut e, &c, &kk, "가", &format!("{name} 한/영 두 번 뒤"));
+        assert_double_kept(&mut e, &c, kk, "가", &format!("{name} 한/영 두 번 뒤"));
         // 조합 중 CapsLock(조합을 확정하고 통과).
         let (mut e, c) = engine(name, UnpackLoneDouble::On, false);
         press(&mut e, &c, &[kk[0], a, K::CapsLock]);
-        assert_double_kept(&mut e, &c, &kk, "가", &format!("{name} CapsLock 뒤"));
+        assert_double_kept(&mut e, &c, kk, "가", &format!("{name} CapsLock 뒤"));
     }
 }
 
@@ -502,7 +502,7 @@ fn double_on_a_new_line_after_english_mode_boundary_keys_is_unpacked() {
         e.set_input_category(InputCategory::English);
         press(&mut e, &c, &[K::H, K::I]);
         e.set_input_category(InputCategory::Korean);
-        assert_double_kept(&mut e, &c, &kk, "hi", &format!("{name} 영문 글자 뒤"));
+        assert_double_kept(&mut e, &c, kk, "hi", &format!("{name} 영문 글자 뒤"));
     }
 }
 
@@ -551,7 +551,7 @@ fn purpose_change_and_reset_are_word_boundaries() {
     }
 }
 
-/// 순방향 AutoTypeFix 재생: reset 이 표시를 내린 뒤 앞 음절이 확정돼 있으면 호스트가
+/// 순방향 `AutoTypeFix` 재생: reset 이 표시를 내린 뒤 앞 음절이 확정돼 있으면 호스트가
 /// `note_text_committed` 로 되살린다(unim-dbus `engine_worker.rs`·unim-tsf `auto_typefix.rs`).
 #[test]
 fn atf_replay_with_committed_prefix_restores_the_mark() {
@@ -560,7 +560,7 @@ fn atf_replay_with_committed_prefix_restores_the_mark() {
         let (mut e, c) = engine(name, UnpackLoneDouble::On, false);
         e.reset();
         e.note_text_committed();
-        assert_double_kept(&mut e, &c, &kk, "", &format!("{name} ATF 재생 뒤"));
+        assert_double_kept(&mut e, &c, kk, "", &format!("{name} ATF 재생 뒤"));
         // 앞 음절이 없으면(되살리지 않으면) 풀어쓴다.
         let (mut e, c) = engine(name, UnpackLoneDouble::On, false);
         e.reset();
@@ -678,7 +678,7 @@ fn voice_stop_escape_is_not_a_word_boundary() {
         let r = e.press_key(K::Escape, ModifierState::default(), &c);
         assert!(r.consumed, "{name}: 음성 중지 Esc 는 소비된다");
         e.set_voice_active(false);
-        assert_double_kept(&mut e, &c, &kk, "hi", &format!("{name} 음성 중지 Esc 뒤"));
+        assert_double_kept(&mut e, &c, kk, "hi", &format!("{name} 음성 중지 Esc 뒤"));
         // 음성이 꺼져 있으면 같은 Esc 는 경계다.
         let (mut e, c) = english_prefix_engine(name, |_| {});
         press(&mut e, &c, &[K::Escape]);
@@ -701,7 +701,7 @@ fn consumed_hotkey_with_space_is_not_a_word_boundary() {
         let r = e.press_key(K::Space, shift, &c);
         assert!(r.consumed, "{name}: ATF 단축키로 소비");
         assert!(!commit_of(&e).ends_with(' '), "{name}: 공백이 앱에 나가면 안 된다");
-        assert_double_kept(&mut e, &c, &kk, "hi", &format!("{name} 소비된 단축키 뒤"));
+        assert_double_kept(&mut e, &c, kk, "hi", &format!("{name} 소비된 단축키 뒤"));
     }
 }
 
@@ -737,7 +737,7 @@ fn public_note_word_boundary_clears_the_mark() {
         assert_eq!(commit_of(&e), "ㄱㄱ ", "{name}");
         // 알리지 않으면 앞 글자 뒤라 풀지 않는다.
         let (mut e, c) = english_prefix_engine(name, |_| {});
-        assert_double_kept(&mut e, &c, &kk, "hi", &format!("{name} 알리지 않음"));
+        assert_double_kept(&mut e, &c, kk, "hi", &format!("{name} 알리지 않음"));
     }
 }
 

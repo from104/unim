@@ -7,10 +7,10 @@
 //!
 //! 첫 키가 들어오면 타임스탬프를 기록하고 버퍼에 push한다.
 //! 이후 키가 들어올 때마다 `elapsed < chord_window_ms`면 버퍼에 계속 push.
-//! 만료(또는 비-자모 키, 버퍼 MAX_SIZE, flush 강제 호출)가 되면 `force_flush()`로
-//! 현재 버퍼를 꺼낸다. 호출자는 꺼낸 `Vec<ChordEntry>`를 apply_chord_entries로 처리한다.
+//! 만료(또는 비-자모 키, 버퍼 `MAX_SIZE`, flush 강제 호출)가 되면 `force_flush()`로
+//! 현재 버퍼를 꺼낸다. 호출자는 꺼낸 `Vec<ChordEntry>`를 `apply_chord_entries`로 처리한다.
 //!
-//! ## chord_window_ms = 0
+//! ## `chord_window_ms` = 0
 //!
 //! 버퍼를 사용하지 않음. `push_jamo()` / `push_non_jamo()` → 즉시 `Some(vec![entry])` 반환
 //! (기존 즉시 처리 경로와 동일).
@@ -18,7 +18,7 @@
 //! ## Phase 2: 비자모 수용
 //!
 //! `push_non_jamo(c: char)` 추가 — chord 활성 시 비자모 문자도 윈도우에 합류.
-//! 만료 시 ChordEntry 목록에 Jamo/NonJamo 혼합 반환. input_order로 입력 순서 보존.
+//! 만료 시 `ChordEntry` 목록에 Jamo/NonJamo 혼합 반환. `input_order`로 입력 순서 보존.
 //!
 //! ## idle flush epoch
 //!
@@ -37,8 +37,8 @@ pub const CHORD_BUFFER_MAX: usize = 16;
 
 /// chord flush 결과: 버퍼가 만료됐을 때 꺼내는 항목 목록.
 ///
-/// input_order 순서 보존 (정렬은 Phase 3의 chord_compose가 담당).
-/// chord_compose::ChordResult(구조체)와 이름 충돌을 피해 ChordFlushResult로 명명.
+/// `input_order` 순서 보존 (정렬은 Phase 3의 `chord_compose`가 담당).
+/// `chord_compose::ChordResult`(구조체)와 이름 충돌을 피해 `ChordFlushResult`로 명명.
 pub type ChordFlushResult = Vec<ChordEntry>;
 
 /// chord 윈도우 버퍼.
@@ -54,7 +54,7 @@ pub struct ChordBuffer {
     /// 새 chord 시작(첫 키 push) 시 증가. idle flush 타이머가 발화할 때
     /// 현재 epoch와 비교해 불일치하면 무시 (reset/layout-change/clear 등으로 이미 폐기).
     epoch: u64,
-    /// 현재 chord 내 다음 input_order 카운터.
+    /// 현재 chord 내 다음 `input_order` 카운터.
     next_order: u8,
     /// 현재 buffer 의 부분 결합 결과가 preedit 에 미리 inject 된 상태.
     ///
@@ -89,7 +89,7 @@ impl ChordBuffer {
         }
     }
 
-    /// window_ms 업데이트 (설정 변경 시).
+    /// `window_ms` 업데이트 (설정 변경 시).
     pub fn set_window_ms(&mut self, window_ms: u16) {
         self.window_ms = window_ms;
     }
@@ -122,7 +122,7 @@ impl ChordBuffer {
         self.window_ms
     }
 
-    /// 현재 버퍼의 ChordEntry 슬라이스를 반환 (preview 계산용).
+    /// 현재 버퍼의 `ChordEntry` 슬라이스를 반환 (preview 계산용).
     ///
     /// chord 진행 중에도 buffer 를 비파괴적으로 들여다보고 부분 결합 결과를
     /// preedit 에 미리 inject 하기 위해 사용한다.
@@ -183,7 +183,7 @@ impl ChordBuffer {
 
     /// 비자모 문자를 버퍼에 push한다.
     ///
-    /// chord 활성 시 윈도우에 합류. 만료 시 ChordEntry::NonJamo로 반환.
+    /// chord 활성 시 윈도우에 합류. 만료 시 `ChordEntry::NonJamo`로 반환.
     /// chord OFF(`window_ms == 0`)이면 항상 `Some(vec![entry])` 즉시 반환.
     pub fn push_non_jamo(&mut self, c: char) -> Option<ChordFlushResult> {
         let entry = ChordEntry {
@@ -194,9 +194,9 @@ impl ChordBuffer {
         self.push_inner(entry)
     }
 
-    /// 내부 push 헬퍼 — 윈도우 만료/MAX_SIZE 로직 공유.
+    /// 내부 push 헬퍼 — 윈도우 만료/`MAX_SIZE` 로직 공유.
     ///
-    /// input_order를 자동 부여한 뒤 버퍼에 추가한다.
+    /// `input_order`를 자동 부여한 뒤 버퍼에 추가한다.
     fn push_inner(&mut self, mut entry: ChordEntry) -> Option<ChordFlushResult> {
         // chord OFF → 단일 항목을 즉시 반환 (기존 즉시 처리와 동일)
         if self.window_ms == 0 {
@@ -208,7 +208,7 @@ impl ChordBuffer {
 
         // 윈도우 만료 여부 체크 (단일 윈도우: 첫 타건 시점 기준 절대 만료)
         let expired = self.start.is_some_and(|t| {
-            now.duration_since(t).as_millis() >= self.window_ms as u128
+            now.duration_since(t).as_millis() >= u128::from(self.window_ms)
         });
 
         if expired && !self.buffer.is_empty() {
@@ -318,7 +318,7 @@ mod tests {
         JamoEnum::Jong(j)
     }
 
-    /// chord OFF (window_ms=0) → 즉시 flush (기존 동작 회귀 0)
+    /// chord OFF (`window_ms=0`) → 즉시 flush (기존 동작 회귀 0)
     #[test]
     fn chord_off_immediate_flush() {
         let mut buf = ChordBuffer::new(0);
@@ -332,7 +332,7 @@ mod tests {
         ));
     }
 
-    /// chord ON → 자모 누적 후 force_flush
+    /// chord ON → 자모 누적 후 `force_flush`
     #[test]
     fn chord_on_force_flush() {
         let mut buf = ChordBuffer::new(50);
@@ -353,7 +353,7 @@ mod tests {
         assert!(!buf.has_pending());
     }
 
-    /// input_order 보존: 입력 순서대로 0,1,2,...
+    /// `input_order` 보존: 입력 순서대로 0,1,2,...
     #[test]
     fn chord_input_order_preserved() {
         let mut buf = ChordBuffer::new(5000);
@@ -372,14 +372,14 @@ mod tests {
         assert!(matches!(result[2].kind, ChordEntryKind::Jamo(JamoEnum::Jung(_))));
     }
 
-    /// MAX_SIZE(16) 도달 시 즉시 flush.
+    /// `MAX_SIZE(16)` 도달 시 즉시 flush.
     #[test]
     fn chord_max_size_flush() {
         let mut buf = ChordBuffer::new(5000); // 아주 긴 윈도우
         // 처음 16개: None (진행 중, 버퍼에 16개 누적)
         for i in 0..16 {
             let r = buf.push_jamo(cho(Cho::G), JamoMeta::default());
-            assert!(r.is_none(), "push {}: 아직 flush 안 됨", i);
+            assert!(r.is_none(), "push {i}: 아직 flush 안 됨");
         }
         assert_eq!(buf.len(), 16, "버퍼에 16개 누적");
         // 17번째: len==16 >= MAX → 즉시 flush (16개) + 새 항목 포함 = 17개
@@ -390,14 +390,14 @@ mod tests {
         assert_eq!(buf.len(), 0, "flush 후 버퍼 비어 있음");
     }
 
-    /// 빈 버퍼 force_flush → None
+    /// 빈 버퍼 `force_flush` → None
     #[test]
     fn chord_empty_force_flush() {
         let mut buf = ChordBuffer::new(50);
         assert!(buf.force_flush().is_none());
     }
 
-    /// chord-Q1-keui: ㄱ ㅎ ㅡ ㅣ → input_order 순서로 반환
+    /// chord-Q1-keui: ㄱ ㅎ ㅡ ㅣ → `input_order` 순서로 반환
     #[test]
     fn chord_q1_keui_input_order() {
         let mut buf = ChordBuffer::new(5000);
@@ -409,7 +409,7 @@ mod tests {
         assert_eq!(result.len(), 4);
         // input_order 순서
         for (i, e) in result.iter().enumerate() {
-            assert_eq!(e.input_order, i as u8);
+            assert_eq!(e.input_order, u8::try_from(i).unwrap_or(u8::MAX));
         }
         // 모두 Jamo
         assert!(result.iter().all(|e| matches!(e.kind, ChordEntryKind::Jamo(..))));
@@ -419,8 +419,8 @@ mod tests {
     // Phase 2 신규 테스트
     // =========================================================================
 
-    /// chord_push_non_jamo_buffer_within_window:
-    /// chord 활성 + 비자모 push → 윈도우 안 누적 (None 반환), force_flush 시 ChordEntry로 반환.
+    /// `chord_push_non_jamo_buffer_within_window`:
+    /// chord 활성 + 비자모 push → 윈도우 안 누적 (None 반환), `force_flush` 시 `ChordEntry`로 반환.
     #[test]
     fn chord_push_non_jamo_buffer_within_window() {
         let mut buf = ChordBuffer::new(5000);
@@ -435,8 +435,8 @@ mod tests {
         assert_eq!(entries[0].input_order, 0);
     }
 
-    /// chord_push_jamo_then_non_jamo:
-    /// 혼합 input. 만료 시 entries 길이 2, 종류 [Jamo, NonJamo].
+    /// `chord_push_jamo_then_non_jamo`:
+    /// 혼합 input. 만료 시 entries 길이 2, 종류 [Jamo, `NonJamo`].
     #[test]
     fn chord_push_jamo_then_non_jamo() {
         let mut buf = ChordBuffer::new(5000);
@@ -450,7 +450,7 @@ mod tests {
         assert_eq!(entries[1].input_order, 1);
     }
 
-    /// chord_max_size_16:
+    /// `chord_max_size_16`:
     /// 16 entries 누적 후 17번째 → 즉시 flush (비자모 포함).
     #[test]
     fn chord_max_size_16() {
@@ -472,7 +472,7 @@ mod tests {
         assert_eq!(buf.len(), 0);
     }
 
-    /// chord_off_non_jamo_immediate_commit:
+    /// `chord_off_non_jamo_immediate_commit`:
     /// chord OFF (window=0) + 비자모 → 즉시 반환 (Some).
     #[test]
     fn chord_off_non_jamo_immediate_commit() {
@@ -497,7 +497,7 @@ mod tests {
         assert_eq!(buf.current_epoch(), 1, "첫 push → epoch 증가");
     }
 
-    /// epoch: clear() 후 epoch 증가 → idle flush 타이머 무효화
+    /// epoch: `clear()` 후 epoch 증가 → idle flush 타이머 무효화
     #[test]
     fn chord_epoch_increments_on_clear() {
         let mut buf = ChordBuffer::new(50);
@@ -511,7 +511,7 @@ mod tests {
         assert!(!buf.is_idle_epoch_valid(epoch_before), "이전 epoch는 무효");
     }
 
-    /// epoch: force_flush() 후 epoch 증가
+    /// epoch: `force_flush()` 후 epoch 증가
     #[test]
     fn chord_epoch_increments_on_force_flush() {
         let mut buf = ChordBuffer::new(50);
@@ -524,7 +524,7 @@ mod tests {
         );
     }
 
-    /// is_idle_epoch_valid: 버퍼 비어있으면 false
+    /// `is_idle_epoch_valid`: 버퍼 비어있으면 false
     #[test]
     fn chord_epoch_valid_requires_pending() {
         let mut buf = ChordBuffer::new(50);

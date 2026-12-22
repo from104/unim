@@ -1,5 +1,5 @@
 // tests_chord.rs
-//! chord_window_ms (옵션 2) 통합 테스트.
+//! `chord_window_ms` (옵션 2) 통합 테스트.
 //!
 //! ## 테스트 전략
 //!
@@ -7,7 +7,7 @@
 //! - `window_ms=0`: 기존 즉시 처리 (회귀 0)
 //! - `window_ms=5000`: 아주 긴 윈도우로 만료 없이 버퍼 동작 검증
 //!
-//! C-1 / C-2 시나리오는 force_flush를 통해 음절 경계를 명시적으로 제어한다.
+//! C-1 / C-2 시나리오는 `force_flush를` 통해 음절 경계를 명시적으로 제어한다.
 
 #[cfg(test)]
 mod tests {
@@ -18,7 +18,7 @@ mod tests {
     use crate::input_engine::InputEngine;
     use crate::keycode::{KeyCode, ModifierState};
 
-    /// chord OFF 엔진 생성 (기본 두벌식 — supports_moachigi=false → chord OFF)
+    /// chord OFF 엔진 생성 (기본 두벌식 — `supports_moachigi=false` → chord OFF)
     fn engine_chord_off() -> InputEngine {
         InputEngine::new(&Config::default())
     }
@@ -36,8 +36,8 @@ mod tests {
     }
 
     /// chord 버퍼에 항목 목록을 직접 주입 후 flush해 commit을 얻는 헬퍼.
-    /// `force_flush` 시뮬레이션 — 실제 키 경로를 거치지 않고 apply_chord_entries를 직접 테스트.
-    fn flush_entries(engine: &mut InputEngine, entries: Vec<ChordEntry>) -> String {
+    /// `force_flush` 시뮬레이션 — 실제 키 경로를 거치지 않고 `apply_chord_entries를` 직접 테스트.
+    fn flush_entries(engine: &mut InputEngine, entries: &[ChordEntry]) -> String {
         engine.apply_chord_entries(entries);
         // commit_buffer 내용 수집 후 초기화
         let out = engine.commit_str().to_string();
@@ -47,7 +47,7 @@ mod tests {
             engine.flush_preedit();
             let preedit_commit = engine.commit_str().to_string();
             engine.clear_commit();
-            format!("{}{}", out, preedit_commit)
+            format!("{out}{preedit_commit}")
         } else {
             out
         }
@@ -73,21 +73,21 @@ mod tests {
     // chord OFF 회귀 (기존 동작 100% 동일)
     // =========================================================================
 
-    /// chord-off: window_ms=0 → chord_buffer.is_active()=false → 즉시 처리
+    /// chord-off: `window_ms=0` → `chord_buffer.is_active()=false` → 즉시 처리
     #[test]
     fn chord_off_engine_is_not_active() {
         let e = engine_chord_off();
         assert!(!e.chord_buffer.is_active(), "두벌식은 chord OFF");
     }
 
-    /// chord-off: 안마태 자판 + window_ms=0 → chord OFF
+    /// chord-off: 안마태 자판 + `window_ms=0` → chord OFF
     #[test]
     fn chord_off_anmatae_zero_window() {
         let e = engine_anmatae_chord(0);
         assert!(!e.chord_buffer.is_active(), "window=0 → chord OFF");
     }
 
-    /// chord-on: 안마태 자판 + window_ms=50 → chord 활성
+    /// chord-on: 안마태 자판 + `window_ms=50` → chord 활성
     #[test]
     fn chord_on_anmatae_fifty() {
         let e = engine_anmatae_chord(50);
@@ -106,7 +106,7 @@ mod tests {
             entry(JamoEnum::Cho(Cho::G)),
             entry(JamoEnum::Jung(Jung::A)),
         ];
-        let result = flush_entries(&mut e, entries);
+        let result = flush_entries(&mut e, &entries);
         assert_eq!(result, "가", "ㄱ+ㅏ chord → 가");
     }
 
@@ -119,7 +119,7 @@ mod tests {
             entry(JamoEnum::Jung(Jung::A)),
             entry(JamoEnum::Jong(Jong::Mieum)),
         ];
-        let result = flush_entries(&mut e, entries);
+        let result = flush_entries(&mut e, &entries);
         assert_eq!(result, "감", "ㄱ+ㅏ+ᆷ chord → 감");
     }
 
@@ -139,7 +139,7 @@ mod tests {
             entry(JamoEnum::Jung(Jung::Eu)),
             entry(JamoEnum::Jung(Jung::I)),
         ];
-        let result = flush_entries(&mut e, entries);
+        let result = flush_entries(&mut e, &entries);
         assert_eq!(result, "킈", "ㄱ+ㅎ+ㅡ+ㅣ chord → 킈");
     }
 
@@ -153,7 +153,7 @@ mod tests {
             entry(JamoEnum::Cho(Cho::G)),
             entry(JamoEnum::Jung(Jung::Eu)),
         ];
-        let r1 = flush_entries(&mut e, entries1);
+        let r1 = flush_entries(&mut e, &entries1);
         assert_eq!(r1, "그", "첫 chord: 그");
 
         // 두 번째 chord: ㅎ ㅣ → "히"
@@ -161,7 +161,7 @@ mod tests {
             entry(JamoEnum::Cho(Cho::H)),
             entry(JamoEnum::Jung(Jung::I)),
         ];
-        let r2 = flush_entries(&mut e, entries2);
+        let r2 = flush_entries(&mut e, &entries2);
         assert_eq!(r2, "히", "두 번째 chord: 히");
     }
 
@@ -171,10 +171,10 @@ mod tests {
 
     /// chord-bidirectional-reverse-cho: 역순 ㅎ+ㄱ → ㅋ.
     ///
-    /// 회귀 가드 — Phase 7 와이어링 누락 버그(build_korean_context가 사용자 config의
-    /// bidirectional_combine을 composer.moachigi에 주입하지 않던 문제) 재발 방지.
+    /// 회귀 가드 — Phase 7 와이어링 누락 `버그(build_korean_context가` 사용자 config의
+    /// `bidirectional_combine을` composer.moachigi에 주입하지 않던 문제) 재발 방지.
     /// 정순 (ㄱ,ㅎ)→ㅋ 만 keymap에 정의되어 있고, 역순 (ㅎ,ㄱ)는 composer의
-    /// bidirectional_combine retry 경로가 활성화되어야만 ㅋ로 결합된다.
+    /// `bidirectional_combine` retry 경로가 활성화되어야만 ㅋ로 결합된다.
     /// 본 테스트가 실패하면 user config → composer 와이어링 회귀.
     #[test]
     fn chord_bidirectional_reverse_cho_h_g() {
@@ -185,7 +185,7 @@ mod tests {
             entry(JamoEnum::Cho(Cho::G)),
             entry(JamoEnum::Jung(Jung::A)),
         ];
-        let result = flush_entries(&mut e, entries);
+        let result = flush_entries(&mut e, &entries);
         assert_eq!(
             result, "카",
             "역순 ㅎ+ㄱ → bidirectional retry → ㅋ + ㅏ = 카"
@@ -206,7 +206,7 @@ mod tests {
         let mut total = String::new();
         for (jamos, expected_syllable) in chords {
             let entries: Vec<ChordEntry> = jamos.iter().map(|j| entry(*j)).collect();
-            let result = flush_entries(&mut e, entries);
+            let result = flush_entries(&mut e, &entries);
             assert_eq!(&result, expected_syllable, "chord 음절 불일치");
             total.push_str(&result);
         }
@@ -217,12 +217,12 @@ mod tests {
     // 종속성 테스트
     // =========================================================================
 
-    /// chord-O1-off-O2-on: bidirectional_combine=false + chord_window_ms=50 → chord ON
+    /// chord-O1-off-O2-on: `bidirectional_combine=false` + `chord_window_ms=50` → chord ON
     ///
-    /// Phase 5a~: chord_window_ms 와 bidirectional_combine 은 독립 게이트.
-    /// chord 타이밍 윈도우(ChordBuffer) 활성화는 chord_window_ms > 0 만으로 결정.
-    /// bidirectional_combine=false 는 composer retry/chord_compose permutation 게이트이며
-    /// ChordBuffer 활성화와 무관하다.
+    /// Phase 5a~: `chord_window_ms` 와 `bidirectional_combine` 은 독립 게이트.
+    /// chord 타이밍 윈도우(ChordBuffer) 활성화는 `chord_window_ms` > 0 만으로 결정.
+    /// `bidirectional_combine=false` 는 composer `retry/chord_compose` permutation 게이트이며
+    /// `ChordBuffer` 활성화와 무관하다.
     #[test]
     fn chord_o1_off_o2_on() {
         let mut config = Config::default();
@@ -233,7 +233,7 @@ mod tests {
         assert!(e.chord_buffer.is_active(), "chord_window_ms=50 → chord ON (bidir과 독립)");
     }
 
-    /// chord-supports-false: 두벌식(supports_moachigi=false) + chord_window_ms=50 → OFF
+    /// chord-supports-false: `두벌식(supports_moachigi=false)` + `chord_window_ms=50` → OFF
     #[test]
     fn chord_supports_false() {
         let mut config = Config::default();
@@ -251,9 +251,9 @@ mod tests {
     // 검증한다. sleep 없이 직접 push 후 chord_idle_flush_commit() 호출.
     // =========================================================================
 
-    /// idle-flush-single: ㄱ push → chord_pending_info Some → idle_flush_pending → preedit='ㄱ'
+    /// idle-flush-single: ㄱ push → `chord_pending_info` Some → `idle_flush_pending` → preedit='ㄱ'
     ///
-    /// 사용자 명세 v4 후속: chord_window 만료 = preedit 갱신만, commit 안 함.
+    /// 사용자 명세 v4 후속: `chord_window` 만료 = preedit 갱신만, commit 안 함.
     /// 단일 자모 ㄱ 은 풀어쓰기로 composer 에 push 되어 preedit 유지 → 후속 키와 결합 가능.
     #[test]
     fn idle_flush_single() {
@@ -273,7 +273,7 @@ mod tests {
         assert!(e.chord_pending_info().is_none(), "flush 후 pending 없음");
     }
 
-    /// idle-flush-syllable: ㄱ ㅏ ᆷ push → idle_flush_pending → preedit='감'
+    /// idle-flush-syllable: ㄱ ㅏ ᆷ push → `idle_flush_pending` → preedit='감'
     ///
     /// 사용자 명세: 윈도우 안에 3개 자모 → 만료 시 묶음처리 → '감' preedit (commit 안 함).
     /// 한자 변환 등 후속 처리 가능 상태 유지.
@@ -291,9 +291,9 @@ mod tests {
         assert_eq!(preedit, "감", "ㄱ+ㅏ+ᆷ → '감' preedit");
     }
 
-    /// idle-flush-cancel-on-reset: push 후 reset() → chord_pending_info None (epoch 무효)
+    /// idle-flush-cancel-on-reset: push 후 `reset()` → `chord_pending_info` None (epoch 무효)
     ///
-    /// reset() 은 chord_buffer.clear() 포함 → epoch 증가 → 이전 타이머 무효.
+    /// `reset()` 은 `chord_buffer.clear()` 포함 → epoch 증가 → 이전 타이머 무효.
     #[test]
     fn idle_flush_cancel_on_reset() {
         let mut e = engine_anmatae_chord(50);
@@ -306,9 +306,9 @@ mod tests {
         assert!(!e.chord_epoch_valid(epoch_before), "이전 epoch 무효");
     }
 
-    /// idle-flush-cancel-on-focusout: chord_idle_flush_commit()은 FocusOut 경로와 동일 구현.
+    /// idle-flush-cancel-on-focusout: `chord_idle_flush_commit()은` `FocusOut` 경로와 동일 구현.
     ///
-    /// reset_engine_and_capture_commit()에서 chord_idle_flush_commit() 먼저 호출 →
+    /// `reset_engine_and_capture_commit()에서` `chord_idle_flush_commit()` 먼저 호출 →
     /// commit 텍스트에 chord 결과 포함됨을 검증.
     #[test]
     fn idle_flush_cancel_on_focusout() {
@@ -323,9 +323,9 @@ mod tests {
         assert!(e.chord_pending_info().is_none(), "flush 후 pending 없음");
     }
 
-    /// idle-flush-cancel-on-layout-change: 레이아웃 변경 시 chord_buffer.clear() → epoch 증가
+    /// idle-flush-cancel-on-layout-change: 레이아웃 변경 시 `chord_buffer.clear()` → epoch 증가
     ///
-    /// engine.rs rebuild_korean_context / set_korean_layout 에서 chord_buffer.clear() 호출.
+    /// engine.rs `rebuild_korean_context` / `set_korean_layout` 에서 `chord_buffer.clear()` 호출.
     #[test]
     fn idle_flush_cancel_on_layout_change() {
         let mut e = engine_anmatae_chord(50);
@@ -361,7 +361,7 @@ mod tests {
         assert!(e.chord_epoch_valid(epoch_after_first), "동일 epoch 유효");
     }
 
-    /// idle-flush-many-keys: ㄱ ㅎ ㅡ ㅣ push → idle_flush_pending → preedit='킈'
+    /// idle-flush-many-keys: ㄱ ㅎ ㅡ ㅣ push → `idle_flush_pending` → preedit='킈'
     ///
     /// 사용자 명세: 4개 자모 50ms 안 → 5번째 키 없어도 50ms 후 자동 '킈' preedit (commit 안 함).
     #[test]
@@ -388,7 +388,7 @@ mod tests {
     // 수정 — 매 push 마다 buffer 의 부분 결합 결과를 preedit 에 inject 한다.
     // =========================================================================
 
-    /// preview-single-jamo: ㄱ push → update_chord_preview → preedit='ㄱ' (sequential).
+    /// preview-single-jamo: ㄱ push → `update_chord_preview` → preedit='ㄱ' (sequential).
     #[test]
     fn preview_single_jamo_shows_in_preedit() {
         let mut e = engine_anmatae_chord(5000);
@@ -430,7 +430,7 @@ mod tests {
     ///
     /// 시나리오: ㄱ chord → 'ㄱ' preedit → 만료 → ㅏ + ㅁ atomic chord (jung+jong)
     /// 기대: commit "가" (ㄱ + ㅏ sequential), preedit = atomic([ㅁ]) 등.
-    /// 단순화: 검증 가능한 분기 — buffer.was_preview_atomic() 가 atomic 갱신 후 true.
+    /// 단순화: 검증 가능한 분기 — `buffer.was_preview_atomic()` 가 atomic 갱신 후 true.
     #[test]
     fn preview_sequential_to_atomic_pop_and_flush() {
         let mut e = engine_anmatae_chord(50);
@@ -454,7 +454,7 @@ mod tests {
         assert!(e.chord_buffer.was_preview_atomic(), "다중 키 = atomic");
     }
 
-    /// preview-syllable: ㄱ ㅏ push → update_chord_preview → preedit='가'.
+    /// preview-syllable: ㄱ ㅏ push → `update_chord_preview` → preedit='가'.
     #[test]
     fn preview_two_jamos_form_syllable() {
         let mut e = engine_anmatae_chord(5000);
@@ -468,8 +468,8 @@ mod tests {
 
     /// preview-idle-no-duplicate: preview 후 idle flush → 동일 음절 중복 commit 없음.
     ///
-    /// 회귀 방지: preview 가 inject 한 음절을 idle flush 가 다시 apply_chord_entries 로
-    /// 처리하면 동일 음절이 commit_buffer 에 들어가 화면에 "가가" 처럼 중복 표시된다.
+    /// 회귀 방지: preview 가 inject 한 음절을 idle flush 가 다시 `apply_chord_entries` 로
+    /// 처리하면 동일 음절이 `commit_buffer` 에 들어가 화면에 "가가" 처럼 중복 표시된다.
     #[test]
     fn preview_idle_flush_no_duplicate_commit() {
         let mut e = engine_anmatae_chord(50);
@@ -505,10 +505,10 @@ mod tests {
         assert!(!e.chord_buffer.was_preview_injected());
     }
 
-    /// preview-focusout-commits-once: preview 후 chord_idle_flush_commit → "가" 한 번만 commit.
+    /// preview-focusout-commits-once: preview 후 `chord_idle_flush_commit` → "가" 한 번만 commit.
     ///
-    /// 회귀 방지: FocusOut/Reset 경로에서 preview 가 들어 있을 때 apply_chord_entries
-    /// 가 또 호출되면 "가가" 가 commit 된다. preview 인 경우 flush_preedit 만 호출해야 한다.
+    /// 회귀 방지: FocusOut/Reset 경로에서 preview 가 들어 있을 때 `apply_chord_entries`
+    /// 가 또 호출되면 "가가" 가 commit 된다. preview 인 경우 `flush_preedit` 만 호출해야 한다.
     #[test]
     fn preview_focusout_commits_once() {
         let mut e = engine_anmatae_chord(5000);
@@ -528,7 +528,7 @@ mod tests {
 
     /// chord-flush-on-hanja: chord 진행 중(ㄱ ㅏ 버퍼) 한자 키 → "가" commit + 한자 변환 진입.
     ///
-    /// press_key.rs hanja_keys dispatch 직전에 force_flush + apply가 추가되어,
+    /// `press_key.rs` `hanja_keys` dispatch 직전에 `force_flush` + apply가 추가되어,
     /// chord 버퍼가 활성 상태에서 한자 키가 들어와도 현재 chord를 먼저 음절로 확정한다.
     /// (chord 진행 중 preedit 무표시는 사용자 결정 — chord 끝나고 표시해도 충분)
     #[test]
@@ -557,7 +557,7 @@ mod tests {
 
         // hanja_mode 진입 확인 (hanja_mode=true → ShowHanja 결과)
         assert!(
-            e.hanja_mode,
+            e.candidate_mode.hanja,
             "한자 키 후 hanja_mode=true (한자 변환 진입)"
         );
 
@@ -577,7 +577,7 @@ mod tests {
     /// opt-config-none-default-off: 안마태 자판 + 사용자 config 두 값 None → chord OFF.
     ///
     /// Phase 7 OPT-IN: 자판 선택만으로 모아치기 자동 활성화 안 됨.
-    /// 사용자가 명시적으로 bidirectional_combine=Some(true) + chord_window_ms=Some(N)
+    /// 사용자가 명시적으로 `bidirectional_combine=Some(true)` + `chord_window_ms=Some(N)`
     /// 설정해야만 chord ON.
     #[test]
     fn opt_config_none_default_off() {
@@ -607,9 +607,9 @@ mod tests {
         assert!(e.chord_buffer.is_active(), "chord ON 확인");
     }
 
-    /// opt-supports-false-ignore: supports_moachigi=false 자판 + 사용자 config Some → 무시.
+    /// opt-supports-false-ignore: `supports_moachigi=false` 자판 + 사용자 config Some → 무시.
     ///
-    /// Phase 7: supports_moachigi=false이면 capability 게이트에서 강제 OFF.
+    /// Phase 7: `supports_moachigi=false이면` capability 게이트에서 강제 OFF.
     /// 사용자 config 값이 Some이어도 무시됨.
     #[test]
     fn opt_supports_false_ignore() {
@@ -628,10 +628,10 @@ mod tests {
     // Phase 2 신규: 비자모 수용 + press_key 라우팅
     // =========================================================================
 
-    /// chord_non_jamo_commit_with_jamo:
-    /// chord 활성 + 자모 + 비자모 혼합 apply_chord_entries → 자모 음절 + 비자모 commit 순서 검증.
+    /// `chord_non_jamo_commit_with_jamo`:
+    /// chord 활성 + 자모 + 비자모 혼합 `apply_chord_entries` → 자모 음절 + 비자모 commit 순서 검증.
     ///
-    /// entries: [Jamo(ㄱ), Jamo(ㅏ), NonJamo('-')]
+    /// entries: [Jamo(ㄱ), Jamo(ㅏ), `NonJamo`('-')]
     /// 기대: "가-" (자모 음절 후 비자모 commit)
     #[test]
     fn chord_non_jamo_commit_with_jamo() {
@@ -641,24 +641,24 @@ mod tests {
             entry(JamoEnum::Jung(Jung::A)),
             non_jamo_entry('-'),
         ];
-        let result = flush_entries(&mut e, entries);
+        let result = flush_entries(&mut e, &entries);
         assert_eq!(result, "가-", "ㄱ+ㅏ+'-' → 가-");
     }
 
-    /// chord_non_jamo_only_commit:
-    /// chord 활성 + 비자모만 apply_chord_entries → 비자모 그대로 commit.
+    /// `chord_non_jamo_only_commit`:
+    /// chord 활성 + 비자모만 `apply_chord_entries` → 비자모 그대로 commit.
     #[test]
     fn chord_non_jamo_only_commit() {
         let mut e = engine_anmatae_chord(5000);
         let entries = vec![non_jamo_entry('a'), non_jamo_entry('b')];
-        let result = flush_entries(&mut e, entries);
+        let result = flush_entries(&mut e, &entries);
         assert_eq!(result, "ab", "비자모만 → ab commit");
     }
 
-    /// chord_off_non_jamo_immediate:
-    /// chord OFF (window=0) + 비자모 push_non_jamo → 즉시 반환 (Some).
+    /// `chord_off_non_jamo_immediate`:
+    /// chord OFF (window=0) + 비자모 `push_non_jamo` → 즉시 반환 (Some).
     ///
-    /// chord_buffer API 레벨 검증: chord OFF 시 push_non_jamo → Some([NonJamo]) 즉시 반환.
+    /// `chord_buffer` API 레벨 검증: chord OFF 시 `push_non_jamo` → Some([`NonJamo`]) 즉시 반환.
     #[test]
     fn chord_off_non_jamo_immediate() {
         use crate::input_engine::chord_buffer::ChordBuffer;
@@ -670,9 +670,9 @@ mod tests {
         assert!(matches!(entries[0].kind, ChordEntryKind::NonJamo('-')));
     }
 
-    /// chord_max_size_16_mixed:
+    /// `chord_max_size_16_mixed`:
     /// 자모 8개 + 비자모 8개 = 16개 누적 후 17번째 → 즉시 flush.
-    /// CHORD_BUFFER_MAX=16 검증.
+    /// `CHORD_BUFFER_MAX=16` 검증.
     #[test]
     fn chord_max_size_16_mixed() {
         use crate::input_engine::chord_buffer::ChordBuffer;
@@ -695,8 +695,8 @@ mod tests {
     // Phase 3 신규: chord_compose 통합 — 시나리오 1-7 + 분기 직접 테스트
     // =========================================================================
 
-    /// phase3_scenario_1_ga:
-    /// 2키 [Cho(ㄱ), Jung(ㅏ)] → inject_to_preedit=true → preedit "가", commit 비어있음.
+    /// `phase3_scenario_1_ga`:
+    /// 2키 [Cho(ㄱ), Jung(ㅏ)] → `inject_to_preedit=true` → preedit "가", commit 비어있음.
     #[test]
     fn phase3_scenario_1_ga() {
         let mut e = engine_anmatae_chord(5000);
@@ -704,14 +704,14 @@ mod tests {
             ChordEntry { kind: ChordEntryKind::Jamo(JamoEnum::Cho(Cho::G)), input_order: 0, meta: JamoMeta::default() },
             ChordEntry { kind: ChordEntryKind::Jamo(JamoEnum::Jung(Jung::A)), input_order: 1, meta: JamoMeta::default() },
         ];
-        e.apply_chord_entries(entries);
+        e.apply_chord_entries(&entries);
         let committed = e.commit_str().to_string();
         let preedit = e.preedit_str().to_string();
         assert_eq!(committed, "", "시나리오1: commit 비어있음 (preedit inject)");
         assert_eq!(preedit, "가", "시나리오1: preedit '가'");
     }
 
-    /// phase3_scenario_2_gam:
+    /// `phase3_scenario_2_gam`:
     /// 3키 [Cho(ㄱ), Jung(ㅏ), Jong(ᆷ)] → preedit "감".
     #[test]
     fn phase3_scenario_2_gam() {
@@ -721,15 +721,15 @@ mod tests {
             ChordEntry { kind: ChordEntryKind::Jamo(JamoEnum::Jung(Jung::A)), input_order: 1, meta: JamoMeta::default() },
             ChordEntry { kind: ChordEntryKind::Jamo(JamoEnum::Jong(Jong::Mieum)), input_order: 2, meta: JamoMeta::default() },
         ];
-        e.apply_chord_entries(entries);
+        e.apply_chord_entries(&entries);
         let committed = e.commit_str().to_string();
         let preedit = e.preedit_str().to_string();
         assert_eq!(committed, "", "시나리오2: commit 비어있음");
         assert_eq!(preedit, "감", "시나리오2: preedit '감'");
     }
 
-    /// phase3_scenario_5_ga_dash:
-    /// 3키 [Cho(ㄱ), Jung(ㅏ), NonJamo('-')] → Case C: commit "가-", preedit "".
+    /// `phase3_scenario_5_ga_dash`:
+    /// 3키 [Cho(ㄱ), Jung(ㅏ), `NonJamo`('-')] → Case C: commit "가-", preedit "".
     #[test]
     fn phase3_scenario_5_ga_dash() {
         let mut e = engine_anmatae_chord(5000);
@@ -738,7 +738,7 @@ mod tests {
             ChordEntry { kind: ChordEntryKind::Jamo(JamoEnum::Jung(Jung::A)), input_order: 1, meta: JamoMeta::default() },
             ChordEntry { kind: ChordEntryKind::NonJamo('-'), input_order: 2, meta: JamoMeta::default() },
         ];
-        e.apply_chord_entries(entries);
+        e.apply_chord_entries(&entries);
         // 비자모 포함 → flush_preedit 후 commit
         let committed = e.commit_str().to_string();
         let preedit = e.preedit_str().to_string();
@@ -746,7 +746,7 @@ mod tests {
         assert_eq!(preedit, "", "시나리오5: preedit 비어있음");
     }
 
-    /// phase3_scenario_6_h_g_to_k:
+    /// `phase3_scenario_6_h_g_to_k`:
     /// 2키 [Cho(ㅎ), Cho(ㄱ)] → anmatae 조합 ㅎ+ㄱ=ㅋ → preedit "ㅋ", commit "".
     #[test]
     fn phase3_scenario_6_h_g_to_k() {
@@ -755,14 +755,14 @@ mod tests {
             ChordEntry { kind: ChordEntryKind::Jamo(JamoEnum::Cho(Cho::H)), input_order: 0, meta: JamoMeta::default() },
             ChordEntry { kind: ChordEntryKind::Jamo(JamoEnum::Cho(Cho::G)), input_order: 1, meta: JamoMeta::default() },
         ];
-        e.apply_chord_entries(entries);
+        e.apply_chord_entries(&entries);
         let committed = e.commit_str().to_string();
         let preedit = e.preedit_str().to_string();
         assert_eq!(committed, "", "시나리오6: commit 비어있음");
         assert_eq!(preedit, "ㅋ", "시나리오6: preedit 'ㅋ' (ㅎ+ㄱ=ㅋ)");
     }
 
-    /// phase3_scenario_7_kkya:
+    /// `phase3_scenario_7_kkya`:
     /// 4키 [Cho(ㄱ), Cho(ㄱ), Jung(ㅏ), Jung(ㅏ)] → 모아쓰기 결합 실패 (ㅏ+ㅏ 조합 없음).
     /// 사용자 명세 v4 후속: Case B 는 fallback commit 대신 sequential push (composer
     /// inline retry) → 일반 결합 규칙으로 점진 처리. 결과는 composer 의존.
@@ -776,23 +776,23 @@ mod tests {
             ChordEntry { kind: ChordEntryKind::Jamo(JamoEnum::Jung(Jung::A)), input_order: 2, meta: JamoMeta::default() },
             ChordEntry { kind: ChordEntryKind::Jamo(JamoEnum::Jung(Jung::A)), input_order: 3, meta: JamoMeta::default() },
         ];
-        e.apply_chord_entries(entries);
+        e.apply_chord_entries(&entries);
         let preedit = e.preedit_str().to_string();
         let committed = e.commit_str().to_string();
-        let combined = format!("{}{}", committed, preedit);
+        let combined = format!("{committed}{preedit}");
         // sequential push 결과: composer 가 점진 결합/분리 → ㄱ/ㄲ/ㅏ 흔적 + 빈 결과 아님.
-        assert!(!combined.is_empty(), "시나리오7: 입력 흔적 남음 (combined='{}')", combined);
+        assert!(!combined.is_empty(), "시나리오7: 입력 흔적 남음 (combined='{combined}')");
         assert!(
             combined.contains('ㄱ') || combined.contains('ㄲ') || combined.contains('가'),
-            "시나리오7: 초성 ㄱ/ㄲ/가 흔적 (실제='{}')", combined
+            "시나리오7: 초성 ㄱ/ㄲ/가 흔적 (실제='{combined}')"
         );
         assert!(
             combined.contains('ㅏ') || combined.contains('가'),
-            "시나리오7: 중성 ㅏ 흔적 (실제='{}')", combined
+            "시나리오7: 중성 ㅏ 흔적 (실제='{combined}')"
         );
     }
 
-    /// phase3_chord_fail_falls_back:
+    /// `phase3_chord_fail_falls_back`:
     /// 2키 [Cho(ㄱ), Cho(ㅈ)] → 모아쓰기 결합 실패 (ㄱ+ㅈ 조합 없음).
     /// 사용자 명세 v4 후속: Case B sequential push → composer 가 ㄱ commit + ㅈ preedit
     /// (또는 합쳐서 commit) 등 일반 결합 규칙 처리.
@@ -803,17 +803,17 @@ mod tests {
             ChordEntry { kind: ChordEntryKind::Jamo(JamoEnum::Cho(Cho::G)), input_order: 0, meta: JamoMeta::default() },
             ChordEntry { kind: ChordEntryKind::Jamo(JamoEnum::Cho(Cho::J)), input_order: 1, meta: JamoMeta::default() },
         ];
-        e.apply_chord_entries(entries);
+        e.apply_chord_entries(&entries);
         let committed = e.commit_str().to_string();
         let preedit = e.preedit_str().to_string();
-        let combined = format!("{}{}", committed, preedit);
+        let combined = format!("{committed}{preedit}");
         // ㄱ + ㅈ 흔적이 어딘가에 남음 (commit 또는 preedit).
-        assert!(!combined.is_empty(), "조합 실패: 입력 흔적 남음 (combined='{}')", combined);
-        assert!(combined.contains('ㄱ'), "조합 실패: ㄱ 흔적 (실제='{}')", combined);
-        assert!(combined.contains('ㅈ'), "조합 실패: ㅈ 흔적 (실제='{}')", combined);
+        assert!(!combined.is_empty(), "조합 실패: 입력 흔적 남음 (combined='{combined}')");
+        assert!(combined.contains('ㄱ'), "조합 실패: ㄱ 흔적 (실제='{combined}')");
+        assert!(combined.contains('ㅈ'), "조합 실패: ㅈ 흔적 (실제='{combined}')");
     }
 
-    /// phase3_single_jamo_sequential:
+    /// `phase3_single_jamo_sequential`:
     /// 1키 [Cho(ㄱ)] → 1키 분기 (풀어쓰기) → composer 직접 호출 → preedit "ㄱ".
     #[test]
     fn phase3_single_jamo_sequential() {
@@ -821,31 +821,31 @@ mod tests {
         let entries = vec![
             ChordEntry { kind: ChordEntryKind::Jamo(JamoEnum::Cho(Cho::G)), input_order: 0, meta: JamoMeta::default() },
         ];
-        e.apply_chord_entries(entries);
+        e.apply_chord_entries(&entries);
         let committed = e.commit_str().to_string();
         let preedit = e.preedit_str().to_string();
         assert_eq!(committed, "", "1키 분기: commit 비어있음");
         assert_eq!(preedit, "ㄱ", "1키 분기: preedit 'ㄱ'");
     }
 
-    /// phase3_single_non_jamo_commit:
-    /// 1키 [NonJamo('-')] → 1키 분기 → flush_preedit + commit "-".
+    /// `phase3_single_non_jamo_commit`:
+    /// 1키 [`NonJamo`('-')] → 1키 분기 → `flush_preedit` + commit "-".
     #[test]
     fn phase3_single_non_jamo_commit() {
         let mut e = engine_anmatae_chord(5000);
         let entries = vec![
             ChordEntry { kind: ChordEntryKind::NonJamo('-'), input_order: 0, meta: JamoMeta::default() },
         ];
-        e.apply_chord_entries(entries);
+        e.apply_chord_entries(&entries);
         let committed = e.commit_str().to_string();
         let preedit = e.preedit_str().to_string();
         assert_eq!(committed, "-", "1키 비자모: '-' commit");
         assert_eq!(preedit, "", "1키 비자모: preedit 비어있음");
     }
 
-    /// phase3_keui_regression:
-    /// 4키 [Cho(ㄱ), Cho(ㅎ), Jung(ㅡ), Jung(ㅣ)] → chord_compose → "킈".
-    /// idle_flush_many_keys 와 동일 시나리오를 apply_chord_entries 직접 경로로 검증.
+    /// `phase3_keui_regression`:
+    /// 4키 [Cho(ㄱ), Cho(ㅎ), Jung(ㅡ), Jung(ㅣ)] → `chord_compose` → "킈".
+    /// `idle_flush_many_keys` 와 동일 시나리오를 `apply_chord_entries` 직접 경로로 검증.
     #[test]
     fn phase3_keui_regression() {
         let mut e = engine_anmatae_chord(5000);
@@ -855,7 +855,7 @@ mod tests {
             ChordEntry { kind: ChordEntryKind::Jamo(JamoEnum::Jung(Jung::Eu)), input_order: 2, meta: JamoMeta::default() },
             ChordEntry { kind: ChordEntryKind::Jamo(JamoEnum::Jung(Jung::I)), input_order: 3, meta: JamoMeta::default() },
         ];
-        e.apply_chord_entries(entries);
+        e.apply_chord_entries(&entries);
         let preedit = e.preedit_str().to_string();
         // inject_to_preedit=true → "킈" preedit (음절 형성)
         assert_eq!(preedit, "킈", "phase3 keui 회귀: preedit '킈'");
@@ -869,14 +869,14 @@ mod tests {
         let mut e = engine_anmatae_chord(5000);
         let first = flush_entries(
             &mut e,
-            vec![entry(JamoEnum::Jung(Jung::A)), entry(JamoEnum::Jong(Jong::G))],
+            &[entry(JamoEnum::Jung(Jung::A)), entry(JamoEnum::Jong(Jong::G))],
         );
         assert_eq!(first, "ㅏㄱ", "낱자열 flush");
 
         // 두 chord 를 연달아: "ㅏㄱ" 다음에 "가" — 앞 낱자열이 뒤 음절에 먹히지 않는다.
         let mut e = engine_anmatae_chord(5000);
-        e.apply_chord_entries(vec![entry(JamoEnum::Jung(Jung::A)), entry(JamoEnum::Jong(Jong::G))]);
-        e.apply_chord_entries(vec![entry(JamoEnum::Cho(Cho::G)), entry(JamoEnum::Jung(Jung::A))]);
+        e.apply_chord_entries(&[entry(JamoEnum::Jung(Jung::A)), entry(JamoEnum::Jong(Jong::G))]);
+        e.apply_chord_entries(&[entry(JamoEnum::Cho(Cho::G)), entry(JamoEnum::Jung(Jung::A))]);
         let mut out = e.commit_str().to_string();
         e.clear_commit();
         e.flush_preedit();
@@ -913,7 +913,7 @@ mod tests {
         for c in keys.chars() {
             tap(e, out, c);
         }
-        std::thread::sleep(std::time::Duration::from_millis(W as u64 + 15));
+        std::thread::sleep(std::time::Duration::from_millis(u64::from(W) + 15));
         let (c, _) = e.chord_idle_flush_pending();
         if let Some(c) = c {
             out.push_str(&c);

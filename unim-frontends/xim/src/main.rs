@@ -1,7 +1,7 @@
 //! UNIM XIM (X Input Method) 프론트엔드
 //!
 //! X11 환경에서 한국어 입력을 제공하는 XIM 서버입니다.
-//! DBus를 통해 unim-daemon과 통신합니다.
+//! `DBus`를 통해 unim-daemon과 통신합니다.
 
 mod dbus_client;
 mod handler;
@@ -17,10 +17,10 @@ use xim::XimConnections;
 
 use dbus_client::DbusClient;
 
-/// 디버그 모드 플래그 (UNIM_DEVELOP=1 시 활성화)
+/// 디버그 모드 플래그 (`UNIM_DEVELOP=1` 시 활성화)
 pub static DEBUG_ENABLED: AtomicBool = AtomicBool::new(false);
 
-/// UNIM_DEVELOP 환경변수 체크 및 디버그 모드 초기화
+/// `UNIM_DEVELOP` 환경변수 체크 및 디버그 모드 초기화
 fn init_debug_mode() -> bool {
     if let Ok(val) = std::env::var("UNIM_DEVELOP") {
         if val == "1" {
@@ -143,9 +143,7 @@ fn main() {
                 // XIM에서 처리하지 않은 이벤트
                 match event {
                     Event::Expose(e) => {
-                        if let Err(err) = unim_handler.expose(e.window, server.conn()) {
-                            unim_log!("XIM", "Expose 처리 오류: {:?}", err);
-                        }
+                        unim_handler.expose(e.window);
                         server.conn().flush().ok();
                     }
                     Event::ConfigureNotify(e) => {

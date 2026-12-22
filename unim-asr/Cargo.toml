@@ -44,6 +44,7 @@ capture = []
 download = ["dep:ureq", "dep:rustls", "dep:rustls-native-certs", "dep:webpki-roots", "dep:sha2", "dep:rustix"]
 
 [dependencies]
+unim-num.workspace = true
 serde = { workspace = true, features = ["derive"] }
 # 설정 값 읽기(VoiceEngine·VoiceModel 의 Deserialize 가 serde_json::Value 로 받아 알 수 없는 값을 auto 로 읽는다).
 serde_json.workspace = true
@@ -65,3 +66,6 @@ sha2 = { version = "0.10", optional = true }
 [target.'cfg(unix)'.dependencies]
 # 받는 중 파일 잠금(flock)·남은 공간(statvfs). Windows 는 share_mode(0) 이라 필요 없다.
 rustix = { version = "0.38", default-features = false, features = ["std", "fs"], optional = true }
+
+[lints]
+workspace = true

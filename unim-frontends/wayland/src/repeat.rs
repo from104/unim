@@ -28,8 +28,6 @@ pub enum PressState {
     Pressing {
         /// 눌린 키의 evdev keycode
         key: u32,
-        /// Wayland 이벤트 시간
-        wayland_time: u32,
         /// delay → interval 전환 여부
         is_repeating: bool,
     },
@@ -37,18 +35,18 @@ pub enum PressState {
 
 impl PressState {
     /// 지정된 키가 현재 눌린 상태인지 확인
-    pub fn is_pressing(&self, key: u32) -> bool {
-        matches!(self, PressState::Pressing { key: k, .. } if *k == key)
+    pub fn is_pressing(self, key: u32) -> bool {
+        matches!(self, PressState::Pressing { key: k, .. } if k == key)
     }
 }
 
-/// timerfd 래퍼 (mio::event::Source 구현)
+/// timerfd 래퍼 (`mio::event::Source` 구현)
 pub struct RepeatTimer {
     fd: TimerFd,
 }
 
 impl RepeatTimer {
-    /// 새 RepeatTimer 생성
+    /// 새 `RepeatTimer` 생성
     pub fn new() -> Self {
         let fd = TimerFd::new(ClockId::CLOCK_MONOTONIC, TimerFlags::TFD_NONBLOCK)
             .expect("timerfd 생성 실패");
@@ -57,7 +55,7 @@ impl RepeatTimer {
 
     /// 최초 반복 대기 타이머 설정 (oneshot)
     pub fn set_delay(&self, delay_ms: i32) {
-        let duration = Duration::from_millis(delay_ms as u64);
+        let duration = Duration::from_millis(u64::try_from(delay_ms).unwrap_or(u64::MAX));
         let timespec = TimeSpec::from_duration(duration);
         let _ = self
             .fd
@@ -70,7 +68,7 @@ impl RepeatTimer {
             self.cancel();
             return;
         }
-        let interval_ns = 1_000_000_000u64 / rate as u64;
+        let interval_ns = 1_000_000_000u64 / u64::try_from(rate).unwrap_or(u64::MAX);
         let duration = Duration::from_nanos(interval_ns);
         let timespec = TimeSpec::from_duration(duration);
         let _ = self

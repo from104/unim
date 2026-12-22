@@ -32,14 +32,14 @@ impl CorpusKind {
     pub fn all() -> [CorpusKind; 3] {
         [Self::Short, Self::Medium, Self::Long]
     }
-    pub fn label(&self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             CorpusKind::Short => "short",
             CorpusKind::Medium => "medium",
             CorpusKind::Long => "long",
         }
     }
-    pub fn i18n_key(&self) -> &'static str {
+    pub fn i18n_key(self) -> &'static str {
         match self {
             CorpusKind::Short => "corpus_short",
             CorpusKind::Medium => "corpus_medium",
@@ -148,8 +148,7 @@ fn save_user_corpus_in(dir: &Path, name: &str, text: &str) -> Result<UserCorpus,
     let bytes = text.len();
     if bytes > USER_CORPUS_MAX_BYTES {
         return Err(format!(
-            "size {} bytes exceeds limit {}",
-            bytes, USER_CORPUS_MAX_BYTES
+            "size {bytes} bytes exceeds limit {USER_CORPUS_MAX_BYTES}"
         ));
     }
     // 줄바꿈을 \n 으로 통일: Windows(\r\n), Classic Mac(\r) → Unix(\n).
@@ -183,21 +182,19 @@ fn save_user_corpus_in(dir: &Path, name: &str, text: &str) -> Result<UserCorpus,
 
 /// 사용자 corpus 이름 변경.
 ///
-/// - `new_name` 은 sanitize_corpus_name 검증 통과 필수.
+/// - `new_name` 은 `sanitize_corpus_name` 검증 통과 필수.
 /// - 새 이름이 기존과 동일하면 no-op.
 /// - 새 이름의 파일이 이미 존재하면 거부 (중복).
 /// - 본문은 그대로 유지 (재정규화 없음).
 pub fn rename_user_corpus(old: &UserCorpus, new_name: &str) -> Result<UserCorpus, String> {
     let dir = old
         .path
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(user_corpus_dir);
+        .parent().map_or_else(user_corpus_dir, Path::to_path_buf);
     let safe = sanitize_corpus_name(new_name)?;
     if safe == old.name {
         return Ok(old.clone());
     }
-    let new_path = dir.join(format!("{}.txt", safe));
+    let new_path = dir.join(format!("{safe}.txt"));
     if name_taken(&dir, &safe) {
         return Err(format!("\"{safe}\" already exists"));
     }
@@ -250,9 +247,7 @@ pub fn check_rename(old: &UserCorpus, new_name: &str) -> NameCheck {
     }
     let dir = old
         .path
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(user_corpus_dir);
+        .parent().map_or_else(user_corpus_dir, Path::to_path_buf);
     if name_taken(&dir, &safe) {
         return NameCheck::Duplicate(safe);
     }
@@ -262,7 +257,7 @@ pub fn check_rename(old: &UserCorpus, new_name: &str) -> NameCheck {
 /// 사용자 corpus 삭제. 파일이 없으면 Ok(no-op).
 pub fn delete_user_corpus(c: &UserCorpus) -> Result<(), String> {
     match fs::remove_file(&c.path) {
-        Ok(_) => Ok(()),
+        Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(format!("remove: {e}")),
     }
@@ -308,7 +303,7 @@ mod tests {
     #[test]
     fn short_corpus_is_non_empty() {
         let s = load(CorpusKind::Short);
-        assert!(!s.is_empty());
+        assert_ne!(s, "");
         assert!(s.contains('하') || s.contains('한'));
     }
 
@@ -332,8 +327,7 @@ mod tests {
                 std::process::id(),
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_nanos())
-                    .unwrap_or(0)
+                    .map_or(0, |d| d.as_nanos())
             ));
             let _ = fs::remove_dir_all(&p);
             TmpDir(p)
@@ -457,7 +451,7 @@ mod tests {
         assert_eq!(read_user_text(&dir_path), "");
         // 읽기 상한을 넘는 파일은 읽지 않는다.
         let big = t.0.join("big.txt");
-        fs::write(&big, "a".repeat(USER_CORPUS_READ_MAX as usize + 1)).unwrap();
+        fs::write(&big, "a".repeat(usize::try_from(USER_CORPUS_READ_MAX).unwrap_or(usize::MAX) + 1)).unwrap();
         assert_eq!(read_user_text(&big), "");
         assert_eq!(read_user_text(&t.0.join("missing.txt")), "");
     }

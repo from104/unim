@@ -1,4 +1,4 @@
-//! 상황 알림(토스트) 코어 — 이벤트 타입·게이트·문구 (NOTIFY_SPEC §2·§3.1c)
+//! 상황 알림(토스트) 코어 — 이벤트 타입·게이트·문구 (`NOTIFY_SPEC` §2·§3.1c)
 //!
 //! 입력기 내부에서 일어난 "사용자가 알아야 할 상황"(자동교정 발동·억제, 비밀번호 칸 진입,
 //! 한/영 전환 차단 등)을 **플랫폼 독립적인 이벤트**로 정의한다. 이 모듈은 UI·환경변수·
@@ -31,7 +31,7 @@ const PARAM_MAX_CHARS: usize = 16;
 const LINE_MAX_CHARS_KO: usize = 40;
 const LINE_MAX_CHARS_EN: usize = 60;
 
-/// 알림 이벤트 종류 (DBus `kind` 의 원천).
+/// 알림 이벤트 종류 (`DBus` `kind` 의 원천).
 ///
 /// `feature_result`(확장 로컬 발행, Q10)는 코어 이벤트가 아니므로 여기에 없다 — 설정명만
 /// [`crate::config::NOTIFY_EVENT_NAMES`] 에 있다.
@@ -49,7 +49,8 @@ pub enum NotifyKind {
 }
 
 impl NotifyKind {
-    /// DBus `kind` 문자열 상수 (snake_case).
+    /// `DBus` `kind` 문자열 상수 (`snake_case`).
+    #[must_use]
     pub fn as_str(&self) -> &'static str {
         match self {
             Self::AtfCorrectedForward => "atf_corrected_forward",
@@ -65,6 +66,7 @@ impl NotifyKind {
     }
 
     /// `notify.events` 리스트 원소(설정명). 두 `AtfCorrected*` 는 `atf_corrected` 로 합친다.
+    #[must_use]
     pub fn setting_name(&self) -> &'static str {
         match self {
             Self::AtfCorrectedForward | Self::AtfCorrectedReverse => "atf_corrected",
@@ -73,6 +75,7 @@ impl NotifyKind {
     }
 
     /// 입력 텍스트(교정 전후·단어)를 담을 수 있는 종류인가 — 비밀번호 상태에서 폐기 대상.
+    #[must_use]
     pub fn carries_text(&self) -> bool {
         matches!(
             self,
@@ -84,7 +87,7 @@ impl NotifyKind {
     }
 
     /// 규칙 2 대상 — `context_id` 당 1회(FocusOut·목적 변경 시 리셋).
-    fn once_per_context(&self) -> bool {
+    fn once_per_context(self) -> bool {
         matches!(self, Self::AtfSuppressed | Self::ModeToggleSuppressed)
     }
 }
@@ -160,6 +163,7 @@ impl NotifyEvent {
     }
 
     /// ATF 자동 교정 발동. `before` 는 역방향이면 근사 복원 텍스트.
+    #[must_use]
     pub fn atf_corrected(direction: Direction, context_id: u32, before: &str, after: &str) -> Self {
         let kind = match direction {
             Direction::Forward => NotifyKind::AtfCorrectedForward,
@@ -178,6 +182,7 @@ impl NotifyEvent {
     }
 
     /// 학습형 블랙리스트에 막혀 ATF 교정을 건너뜀.
+    #[must_use]
     pub fn atf_suppressed(context_id: u32, word: &str) -> Self {
         Self::new(
             NotifyKind::AtfSuppressed,
@@ -191,6 +196,7 @@ impl NotifyEvent {
     }
 
     /// 롤백 패턴을 학습해 단어를 임시 제외 등록함.
+    #[must_use]
     pub fn blacklist_learned(context_id: u32, word: &str, hours: u16) -> Self {
         Self::new(
             NotifyKind::BlacklistLearned,
@@ -205,6 +211,7 @@ impl NotifyEvent {
     }
 
     /// 비밀번호 칸 진입(비차단→차단 전이). `atf_on` 은 ATF 마스터 스위치 상태.
+    #[must_use]
     pub fn password_enter(context_id: u32, atf_on: bool) -> Self {
         Self::new(
             NotifyKind::PasswordEnter,
@@ -218,6 +225,7 @@ impl NotifyEvent {
     }
 
     /// 비밀번호 칸 이탈(차단→비차단 전이).
+    #[must_use]
     pub fn password_leave(context_id: u32) -> Self {
         Self::new(
             NotifyKind::PasswordLeave,
@@ -228,6 +236,7 @@ impl NotifyEvent {
     }
 
     /// 비밀번호 칸이라 한/영 전환이 막힘 (`InputEngine::last_toggle_blocked`).
+    #[must_use]
     pub fn mode_toggle_suppressed(context_id: u32) -> Self {
         Self::new(
             NotifyKind::ModeToggleSuppressed,
@@ -238,6 +247,7 @@ impl NotifyEvent {
     }
 
     /// 한/영 모드가 바뀜. 전역 변경(`SetGlobalMode`)은 `context_id=0`.
+    #[must_use]
     pub fn mode_changed(context_id: u32, is_korean: bool) -> Self {
         Self::new(
             NotifyKind::ModeChanged,
@@ -251,6 +261,7 @@ impl NotifyEvent {
     }
 
     /// ATF 토글 단축키로 기능이 켜지거나 꺼짐.
+    #[must_use]
     pub fn feature_toggled(context_id: u32, feature: AtfToggleKind, value: bool) -> Self {
         Self::new(
             NotifyKind::FeatureToggled,
@@ -268,6 +279,7 @@ impl NotifyEvent {
     ///
     /// 가림(`show_text=false`) 상태의 ATF 교정 알림은 문구가 모두 같으므로 키를 `""` 로
     /// 접어 3 초 안의 연속 교정이 한 번만 나가게 한다. 표시 상태는 `before` 로 구분한다(§2.1).
+    #[must_use]
     pub fn dedupe_key(&self, show_text: bool) -> &str {
         match self.kind {
             NotifyKind::AtfCorrectedForward | NotifyKind::AtfCorrectedReverse if !show_text => "",
@@ -294,7 +306,7 @@ pub struct NotifyGate {
     last_shown: HashMap<(NotifyKind, String), Instant>,
     /// 규칙 2: 이미 1회 낸 `(kind, context_id)`
     once_fired: HashSet<(NotifyKind, u32)>,
-    /// 규칙 4: context_id → 마지막 비밀번호 진입 알림 시각 (`DestroyContext` 에서만 제거)
+    /// 규칙 4: `context_id` → 마지막 비밀번호 진입 알림 시각 (`DestroyContext` 에서만 제거)
     password_announced: HashMap<u32, Instant>,
 }
 
@@ -310,6 +322,7 @@ impl std::fmt::Debug for NotifyGate {
 }
 
 impl NotifyGate {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
@@ -413,7 +426,7 @@ impl NotifyGate {
         slots.into_iter().flatten().collect()
     }
 
-    /// FocusOut: 규칙 2(컨텍스트당 1회) 리셋. 규칙 4 맵은 건드리지 않는다.
+    /// `FocusOut`: 규칙 2(컨텍스트당 1회) 리셋. 규칙 4 맵은 건드리지 않는다.
     pub fn on_focus_out(&mut self, context_id: u32) {
         self.once_fired.retain(|(_, ctx)| *ctx != context_id);
     }
@@ -465,6 +478,7 @@ impl Lang {
     }
 
     /// `notify.language` 설정을 해석한다. `auto` 면 호출자가 판정한 `auto_lang` 을 쓴다.
+    #[must_use]
     pub fn resolve(setting: NotifyLanguage, auto_lang: Lang) -> Lang {
         match setting {
             NotifyLanguage::Ko => Lang::Ko,
@@ -493,11 +507,13 @@ impl std::fmt::Debug for Rendered {
 
 /// 이벤트를 문구로 만든다 (§2.1 문구 표). 본문의 `<`·`>`·`&` 는 이스케이프한다
 /// (fdo body-markup 서버 대비, §2.3). 이스케이프가 필요 없는 경로는 [`render_with`].
+#[must_use]
 pub fn render(ev: &NotifyEvent, lang: Lang, show_text: bool) -> Rendered {
     render_with(ev, lang, show_text, true)
 }
 
 /// [`render`] 의 이스케이프 선택 버전 — `escape=false` 면 본문을 원문 그대로 둔다.
+#[must_use]
 pub fn render_with(ev: &NotifyEvent, lang: Lang, show_text: bool, escape: bool) -> Rendered {
     let line = limit_chars(
         &compose(ev, lang, show_text),
@@ -513,6 +529,7 @@ pub fn render_with(ev: &NotifyEvent, lang: Lang, show_text: bool, escape: bool) 
 }
 
 /// `<`·`>`·`&` 를 마크업 엔티티로 바꾼다.
+#[must_use]
 pub fn escape_markup(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
@@ -644,7 +661,7 @@ mod tests {
 
     fn cfg_events(events: &[&str]) -> NotifyConfig {
         NotifyConfig {
-            events: events.iter().map(|s| s.to_string()).collect(),
+            events: events.iter().map(std::string::ToString::to_string).collect(),
             ..NotifyConfig::default()
         }
     }
@@ -1081,7 +1098,7 @@ mod tests {
             show_text: true,
             events: crate::config::NOTIFY_EVENT_NAMES
                 .iter()
-                .map(|s| s.to_string())
+                .map(std::string::ToString::to_string)
                 .collect(),
             ..cfg()
         };

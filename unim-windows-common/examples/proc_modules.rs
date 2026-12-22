@@ -2,14 +2,14 @@
 //!
 //! 64비트 도구(Process Explorer 64, .NET Process.Modules, tasklist)는 32비트
 //! 프로세스(WOW64)의 실제 32비트 모듈을 못 보고 wow64*.dll 6개만 본다.
-//! → "KakaoTalk이 msctf/imm32 미로드" 결론은 그 false-negative일 수 있다.
+//! → "`KakaoTalk`이 msctf/imm32 미로드" 결론은 그 false-negative일 수 있다.
 //!
-//! 이 프로브는 **32비트로 빌드**하여 Toolhelp32(TH32CS_SNAPMODULE)로
+//! 이 프로브는 **32비트로 빌드**하여 Toolhelp32(`TH32CS_SNAPMODULE`)로
 //! 대상 32비트 프로세스의 전체 모듈 목록을 읽는다.
 //!
 //! 빌드(32비트 필수):
-//!   cargo build -p unim-windows-common --example proc_modules --target i686-pc-windows-msvc --release
-//! 실행: proc_modules.exe <PID>
+//!   cargo build -p unim-windows-common --example `proc_modules` --target i686-pc-windows-msvc --release
+//! 실행: `proc_modules.exe` <PID>
 //!   특정 모듈 존재 여부(msctf/imm32/textinput 등)를 요약 출력.
 
 #[cfg(not(windows))]
@@ -43,8 +43,8 @@ fn main() {
         fn GetLastError() -> u32;
     }
 
-    const TH32CS_SNAPMODULE: u32 = 0x00000008;
-    const TH32CS_SNAPMODULE32: u32 = 0x00000010;
+    const TH32CS_SNAPMODULE: u32 = 0x0000_0008;
+    const TH32CS_SNAPMODULE32: u32 = 0x0000_0010;
     const INVALID_HANDLE_VALUE: isize = -1;
 
     let pid: u32 = std::env::args()
@@ -66,7 +66,7 @@ fn main() {
     }
 
     let mut me = ModuleEntry32W {
-        dw_size: std::mem::size_of::<ModuleEntry32W>() as u32,
+        dw_size: unim_num::size_u32::<ModuleEntry32W>(),
         th32_module_id: 0,
         th32_process_id: 0,
         glblcnt_usage: 0,
@@ -91,7 +91,7 @@ fn main() {
     let mut found: Vec<String> = Vec::new();
     let mut count = 0u32;
 
-    let mut ok = unsafe { Module32FirstW(snap, &mut me) };
+    let mut ok = unsafe { Module32FirstW(snap, &raw mut me) };
     while ok != 0 {
         count += 1;
         let len = me.sz_module.iter().position(|&c| c == 0).unwrap_or(256);
@@ -99,7 +99,7 @@ fn main() {
             .to_string_lossy()
             .to_string();
         found.push(name);
-        ok = unsafe { Module32NextW(snap, &mut me) };
+        ok = unsafe { Module32NextW(snap, &raw mut me) };
     }
     unsafe { CloseHandle(snap) };
 

@@ -4,15 +4,15 @@
 //! target text into its component Jamo and matching against a Jamo pattern.
 //! This is useful for features like Jamo-based autocompletion or filtering.
 
-use unim::hangul::{char::HangulChar, jamo::*};
+use unim::hangul::{char::HangulChar, jamo::{Jamo, JamoEnum}};
 
-/// Helper to extract raw char from JamoEnum
-fn jamo_enum_to_raw(jamo: &JamoEnum) -> char {
+/// Helper to extract raw char from `JamoEnum`
+fn jamo_enum_to_raw(jamo: JamoEnum) -> char {
     match jamo {
         JamoEnum::Cho(c) => c.to_char(),
         JamoEnum::Jung(j) => j.to_char(),
         JamoEnum::Jong(j) => j.to_char(),
-        JamoEnum::Special(s) => *s,
+        JamoEnum::Special(s) => s,
     }
 }
 
@@ -41,7 +41,7 @@ fn decompose_with_mapping(text: &str) -> (String, Vec<usize>) {
                 added = true;
             } else if let Some(jamo) = korean_char.to_jamo() {
                 // Standalone Jamo (non-composed)
-                jamo_seq.push(jamo_enum_to_raw(&jamo));
+                jamo_seq.push(jamo_enum_to_raw(jamo));
                 mapping.push(idx);
                 added = true;
             }
@@ -82,14 +82,13 @@ fn find_pattern(text: &str, pattern: &str) -> Vec<(usize, usize)> {
             let end_byte = text
                 .char_indices()
                 .find(|(idx, _)| *idx == last_jamo_byte)
-                .map(|(idx, c)| idx + c.len_utf8())
-                .unwrap_or(text.len());
+                .map_or(text.len(), |(idx, c)| idx + c.len_utf8());
 
             matches.push((start_byte, end_byte));
         }
     }
 
-    matches.sort();
+    matches.sort_unstable();
     matches.dedup();
     matches
 }
@@ -98,8 +97,8 @@ fn main() {
     let text = "Rust로 작성된 unim 라이브러리 테스트. 가격은 얼마?";
     let pattern = "ㄱㅏㄱㅕㄱ"; // Searching for "가격" as Jamo
 
-    println!("Full Text: \"{}\"", text);
-    println!("Pattern:   \"{}\"", pattern);
+    println!("Full Text: \"{text}\"");
+    println!("Pattern:   \"{pattern}\"");
     println!("---");
 
     let results = find_pattern(text, pattern);
@@ -120,7 +119,7 @@ fn main() {
     // Additional Test with simple consonants
     let char_pattern = "ㄹㅏ";
     let char_results = find_pattern(text, char_pattern);
-    println!("\nPattern:   \"{}\"", char_pattern);
+    println!("\nPattern:   \"{char_pattern}\"");
     for (start, end) in char_results {
         println!(
             "Match at offset {}..{}: \"{}\"",

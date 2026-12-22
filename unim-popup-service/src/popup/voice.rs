@@ -1,6 +1,6 @@
 //! 음성 입력 막대 — popup-service(GTK4) 렌더러.
 //!
-//! 한자·이모지 팝업과 같은 "단일 SoT, 다중 렌더러" 분기(POPUP_SPEC §12.3)를 따른다.
+//! 한자·이모지 팝업과 같은 "단일 `SoT`, 다중 렌더러" 분기(`POPUP_SPEC` §12.3)를 따른다.
 //! 상태의 출처는 unim-voice 의 D-Bus 시그널 `org.atit.unim.Voice.{StateChanged, Level, Result, Unrecognized, ModelMissing}`
 //! 하나뿐이고, 그리는 곳만 환경별로 다르다.
 //!
@@ -19,7 +19,7 @@
 //!
 //! **포커스를 절대 가져가지 않는다** — 막대가 포커스를 뺏으면 데몬의 포커스 게이트가 음성 글
 //! 커밋을 거부한다. X11 은 override-redirect·focusable(false) 창(WM 이 모르는 창이라 포커스를 줄 수 없고,
-//! GTK 가 XSetInputFocus 를 부르지도 않는다), Wayland 는 `KeyboardMode::None`. 클릭·끌기는 포인터 제스처
+//! GTK 가 `XSetInputFocus` 를 부르지도 않는다), Wayland 는 `KeyboardMode::None`. 클릭·끌기는 포인터 제스처
 //! (GestureDrag)로만 받고 버튼 위젯·Popover 는 쓰지 않는다. layer-shell 을 못 쓰는 Wayland 에서는 일반 창으로
 //! 떨어지지 않고 **아예 그리지 않는다**.
 //!
@@ -116,17 +116,17 @@ impl Look {
     /// 동그라미·소리 막대 색 (Catppuccin Mocha, 확장 stylesheet.css 와 같음).
     fn color(self) -> (f64, f64, f64) {
         let hex = match self {
-            Look::Loading => 0x6c7086,
-            Look::Listening => 0x89b4fa,
-            Look::Speaking => 0xf38ba8,
-            Look::Processing => 0xf9e2af,
-            Look::Done => 0xa6e3a1,
-            Look::Refused | Look::Unclear | Look::NoModel | Look::NoTarget => 0xfab387,
+            Look::Loading => 0x006c_7086,
+            Look::Listening => 0x0089_b4fa,
+            Look::Speaking => 0x00f3_8ba8,
+            Look::Processing => 0x00f9_e2af,
+            Look::Done => 0x00a6_e3a1,
+            Look::Refused | Look::Unclear | Look::NoModel | Look::NoTarget => 0x00fa_b387,
         };
         (
-            ((hex >> 16) & 0xff) as f64 / 255.0,
-            ((hex >> 8) & 0xff) as f64 / 255.0,
-            (hex & 0xff) as f64 / 255.0,
+            f64::from((hex >> 16) & 0xff) / 255.0,
+            f64::from((hex >> 8) & 0xff) / 255.0,
+            f64::from(hex & 0xff) / 255.0,
         )
     }
 
@@ -189,7 +189,7 @@ const BUTTON_GAP: i32 = 8;
 /// 작은 막대 높이 근사(버튼 + 안쪽 여백 2×6 + 테두리 2×2) — 기본 자리 계산용.
 const SMALL_BAR_H: i32 = BUTTON_SIZE + 16;
 
-/// 동그라미 칸(크게 뛸 여유 포함)과 소리 막대 칸. 한 DrawingArea 에 함께 그린다.
+/// 동그라미 칸(크게 뛸 여유 포함)과 소리 막대 칸. 한 `DrawingArea` 에 함께 그린다.
 const DOT_AREA: f64 = 68.0;
 const DOT_RADIUS: f64 = 28.0;
 const METER_GAP: f64 = 18.0;
@@ -201,8 +201,8 @@ const METER_MAX: f64 = 36.0;
 const METER_SHAPE: [f64; METER_BARS] = [0.45, 0.7, 0.9, 1.0, 0.9, 0.7, 0.45];
 
 fn canvas_width() -> i32 {
-    (DOT_AREA + METER_GAP + METER_BARS as f64 * METER_BAR_W + (METER_BARS - 1) as f64 * METER_SPACING)
-        .ceil() as i32
+    unim_num::f64_to_i32((DOT_AREA + METER_GAP + unim_num::usize_to_f64(METER_BARS) * METER_BAR_W + unim_num::usize_to_f64(METER_BARS - 1) * METER_SPACING)
+        .ceil())
 }
 
 // ── 모니터·창 이동(막대와 톱니 창이 함께 쓴다) ───────────────────────────
@@ -266,7 +266,7 @@ pub(super) fn window_size(window: &gtk4::Window) -> (i32, i32) {
 
 /// 창을 전체 데스크톱 좌표 `origin`(왼쪽 위)으로 옮긴다. `center` 가 놓인 모니터를 기준으로 삼는다.
 ///
-/// - X11: 직접 XMoveWindow (override-redirect 창은 WM 이 안 만져 준다). 장치 px = 논리 × 배율.
+/// - X11: 직접 `XMoveWindow` (override-redirect 창은 WM 이 안 만져 준다). 장치 px = 논리 × 배율.
 /// - layer-shell: 위·왼쪽 앵커에 모니터 기준 마진.
 pub(super) fn move_window(
     window: &gtk4::Window,
@@ -384,6 +384,15 @@ fn prepare_layer_shell(_window: &gtk4::Window) -> bool {
 
 // ── 막대 ─────────────────────────────────────────────────────────────
 
+/// 한 번만 걸어 두는 주기 타이머가 돌고 있는지.
+#[derive(Default)]
+struct Timers {
+    /// 그리기 위상 타이머
+    ticking: bool,
+    /// 톱니 메뉴 창 감시 타이머
+    menu_watch: bool,
+}
+
 #[derive(Default)]
 struct Model {
     state: String,
@@ -396,7 +405,8 @@ struct Model {
     look: Option<Look>,
     mode: Option<BarMode>,
     phase: u64,
-    ticking: bool,
+    /// 돌고 있는 주기 타이머.
+    timers: Timers,
     /// 작은 막대를 늘 띄울지(`voice_bar_visible`). 데몬 응답 전에는 기본 true.
     bar_visible: bool,
     /// 막대 중심의 전체 데스크톱 좌표(논리 px). None 이면 기억한 자리·기본 자리로 정한다.
@@ -406,7 +416,6 @@ struct Model {
     /// 지금 창이 차지하는 사각형(논리 px, 전체 좌표) — 톱니 창이 이걸 보고 붙는다
     rect: Option<Rect>,
     drag: Option<DragSession>,
-    menu_watch: bool,
     /// 받아쓴 글을 넣을 칸이 있는가 — 거짓이면 작은 막대 마이크를 사선·붉은색으로 그리고 켜지 않는다.
     target_ready: bool,
 }
@@ -480,6 +489,50 @@ fn round_button(icon_name: &str) -> (gtk4::Box, gtk4::Image) {
     (b, img)
 }
 
+/// 큰 막대의 동그라미와 소리 크기 그림: (겹침 상자, 그림판, 아이콘).
+fn build_dot() -> (gtk4::Overlay, gtk4::DrawingArea, gtk4::Image) {
+    let canvas = gtk4::DrawingArea::new();
+    canvas.set_content_width(canvas_width());
+    canvas.set_content_height(unim_num::f64_to_i32(DOT_AREA));
+    canvas.set_can_target(false);
+
+    let icon = gtk4::Image::from_icon_name("audio-input-microphone-symbolic");
+    icon.set_pixel_size(30);
+    icon.add_css_class("unim-voice-icon");
+    icon.set_halign(gtk4::Align::Start);
+    icon.set_valign(gtk4::Align::Center);
+    icon.set_margin_start(unim_num::f64_to_i32((DOT_AREA - 30.0) / 2.0));
+    icon.set_can_target(false);
+
+    let overlay = gtk4::Overlay::new();
+    overlay.set_child(Some(&canvas));
+    overlay.add_overlay(&icon);
+    overlay.set_valign(gtk4::Align::Center);
+    (overlay, canvas, icon)
+}
+
+/// 큰 막대의 제목·부제: (상자, 제목, 부제).
+fn build_texts() -> (gtk4::Box, gtk4::Label, gtk4::Label) {
+    let title = gtk4::Label::new(None);
+    title.add_css_class("unim-voice-title");
+    let sub = gtk4::Label::new(None);
+    sub.add_css_class("unim-voice-sub");
+    for l in [&title, &sub] {
+        l.set_xalign(0.0);
+        l.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+        l.set_hexpand(true);
+        // 자연 너비를 묶어 둔다 — 안 묶으면 긴 입력 글에 창이 늘어나 가운데에서 벗어난다.
+        l.set_width_chars(1);
+        l.set_max_width_chars(TEXT_MAX_WIDTH_CHARS);
+        l.set_can_target(false);
+    }
+    let texts = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
+    texts.set_valign(gtk4::Align::Center);
+    texts.append(&title);
+    texts.append(&sub);
+    (texts, title, sub)
+}
+
 impl VoiceBar {
     pub fn new(app: &libadwaita::Application, ev_tx: Sender<VoiceEvent>, cmd_tx: UnboundedSender<VoiceCmd>) -> Self {
         let display_server = popup_positioning::detect_display_server();
@@ -497,41 +550,9 @@ impl VoiceBar {
         // L3 시험(harness voice_serve)이 이 이름으로 막대 창을 찾는다 — 화면에는 안 보인다.
         window.set_title(Some("unim-voice-bar"));
 
-        let canvas = gtk4::DrawingArea::new();
-        canvas.set_content_width(canvas_width());
-        canvas.set_content_height(DOT_AREA as i32);
-        canvas.set_can_target(false);
+        let (overlay, canvas, icon) = build_dot();
 
-        let icon = gtk4::Image::from_icon_name("audio-input-microphone-symbolic");
-        icon.set_pixel_size(30);
-        icon.add_css_class("unim-voice-icon");
-        icon.set_halign(gtk4::Align::Start);
-        icon.set_valign(gtk4::Align::Center);
-        icon.set_margin_start(((DOT_AREA - 30.0) / 2.0) as i32);
-        icon.set_can_target(false);
-
-        let overlay = gtk4::Overlay::new();
-        overlay.set_child(Some(&canvas));
-        overlay.add_overlay(&icon);
-        overlay.set_valign(gtk4::Align::Center);
-
-        let title = gtk4::Label::new(None);
-        title.add_css_class("unim-voice-title");
-        let sub = gtk4::Label::new(None);
-        sub.add_css_class("unim-voice-sub");
-        for l in [&title, &sub] {
-            l.set_xalign(0.0);
-            l.set_ellipsize(gtk4::pango::EllipsizeMode::End);
-            l.set_hexpand(true);
-            // 자연 너비를 묶어 둔다 — 안 묶으면 긴 입력 글에 창이 늘어나 가운데에서 벗어난다.
-            l.set_width_chars(1);
-            l.set_max_width_chars(TEXT_MAX_WIDTH_CHARS);
-            l.set_can_target(false);
-        }
-        let texts = gtk4::Box::new(gtk4::Orientation::Vertical, 2);
-        texts.set_valign(gtk4::Align::Center);
-        texts.append(&title);
-        texts.append(&sub);
+        let (texts, title, sub) = build_texts();
 
         let bar = gtk4::Box::new(gtk4::Orientation::Horizontal, 18);
         bar.add_css_class("unim-voice-bar");
@@ -592,7 +613,7 @@ impl VoiceBar {
         let weak = Rc::downgrade(&inner);
         inner.canvas.set_draw_func(move |_, cr, _w, h| {
             if let Some(inner) = weak.upgrade() {
-                draw(&inner.model.borrow(), cr, h as f64);
+                draw(&inner.model.borrow(), cr, f64::from(h));
             }
         });
 
@@ -703,7 +724,7 @@ impl VoiceBar {
             }
             VoiceEvent::MicList(list) => self.inner.menu.on_mic_list(list),
             VoiceEvent::Volume(v) => self.inner.menu.on_volume(v),
-            VoiceEvent::Gpu(p) => self.inner.menu.on_gpu(p),
+            VoiceEvent::Gpu(p) => self.inner.menu.on_gpu(&p),
         }
     }
 
@@ -762,7 +783,7 @@ impl VoiceBar {
                 let (title, sub) = match look {
                     Look::Done => {
                         let text =
-                            inner.model.borrow().result.as_ref().map(|r| shorten(&r.1)).unwrap_or_default();
+                            inner.model.borrow().result.as_ref().map_or_default(|r| shorten(&r.1));
                         (t!("voice_done").to_string(), text)
                     }
                     Look::Refused => (t!("voice_refused").to_string(), t!("voice_refused_sub").to_string()),
@@ -821,16 +842,13 @@ impl VoiceBar {
         let size = window_size(&inner.window);
         let center = {
             let mut m = inner.model.borrow_mut();
-            match m.center {
-                Some(c) => c,
-                None => {
-                    let Some(c) = logic::global_center(m.saved.as_ref(), &mons.infos, SMALL_BAR_H, BOTTOM_MARGIN)
-                    else {
-                        return;
-                    };
-                    m.center = Some(c);
-                    c
-                }
+            if let Some(c) = m.center { c } else {
+                let Some(c) = logic::global_center(m.saved.as_ref(), &mons.infos, SMALL_BAR_H, BOTTOM_MARGIN)
+                else {
+                    return;
+                };
+                m.center = Some(c);
+                c
             }
         };
         let origin = logic::place_origin(center, size, &mons.infos);
@@ -855,17 +873,17 @@ impl VoiceBar {
     fn start_tick(&self) {
         {
             let mut m = self.inner.model.borrow_mut();
-            if m.ticking {
+            if m.timers.ticking {
                 return;
             }
-            m.ticking = true;
+            m.timers.ticking = true;
         }
         let this = self.clone();
         glib::timeout_add_local(TICK, move || {
             let inner = &this.inner;
             let big = matches!(inner.model.borrow().mode, Some(BarMode::Big(_)));
             if !inner.window.is_visible() || !big {
-                inner.model.borrow_mut().ticking = false;
+                inner.model.borrow_mut().timers.ticking = false;
                 return glib::ControlFlow::Break;
             }
             inner.model.borrow_mut().phase += 1;
@@ -959,33 +977,29 @@ impl VoiceBar {
         let inner = &self.inner;
         // 세션을 잠깐 꺼내 쓴다 — 아래에서 모델을 다시 빌리므로.
         let Some(mut s) = inner.model.borrow_mut().drag.take() else { return };
-        let next_center = match s.start_ptr {
-            Some(sp) => {
-                // X11: 루트 포인터로 계산한다(창이 움직여도 흔들리지 않는다).
-                let mons = Mons::query();
-                let scale = mons
-                    .index_at(s.start_center)
-                    .map(|i| mons.geoms[i].scale as f64)
-                    .unwrap_or(1.0)
-                    .max(1.0);
-                pointer_root(inner.display_server).and_then(|cur| {
-                    let dx = (cur.0 - sp.0) as f64 / scale;
-                    let dy = (cur.1 - sp.1) as f64 / scale;
-                    s.tracker
-                        .update(dx, dy)
-                        .then(|| (s.start_center.0 + dx.round() as i32, s.start_center.1 + dy.round() as i32))
-                })
-            }
-            None => {
-                // Wayland: 오프셋은 창 기준이라 창을 옮기면 같이 변한다 → 증분으로 옮기고,
-                // 컴포지터가 반영할 때까지(다음 프레임) 새 오프셋을 받지 않는다.
-                let dragging = s.tracker.update(ox, oy);
-                if dragging && !s.waiting {
-                    let cur = inner.model.borrow().center.unwrap_or(s.start_center);
-                    Some((cur.0 + ox.round() as i32, cur.1 + oy.round() as i32))
-                } else {
-                    None
-                }
+        let next_center = if let Some(sp) = s.start_ptr {
+            // X11: 루트 포인터로 계산한다(창이 움직여도 흔들리지 않는다).
+            let mons = Mons::query();
+            let scale = mons
+                .index_at(s.start_center)
+                .map_or(1.0, |i| f64::from(mons.geoms[i].scale))
+                .max(1.0);
+            pointer_root(inner.display_server).and_then(|cur| {
+                let dx = f64::from(cur.0 - sp.0) / scale;
+                let dy = f64::from(cur.1 - sp.1) / scale;
+                s.tracker
+                    .update(dx, dy)
+                    .then(|| (s.start_center.0 + unim_num::f64_to_i32(dx.round()), s.start_center.1 + unim_num::f64_to_i32(dy.round())))
+            })
+        } else {
+            // Wayland: 오프셋은 창 기준이라 창을 옮기면 같이 변한다 → 증분으로 옮기고,
+            // 컴포지터가 반영할 때까지(다음 프레임) 새 오프셋을 받지 않는다.
+            let dragging = s.tracker.update(ox, oy);
+            if dragging && !s.waiting {
+                let cur = inner.model.borrow().center.unwrap_or(s.start_center);
+                Some((cur.0 + unim_num::f64_to_i32(ox.round()), cur.1 + unim_num::f64_to_i32(oy.round())))
+            } else {
+                None
             }
         };
         let moved = next_center.is_some();
@@ -1100,24 +1114,24 @@ impl VoiceBar {
     fn watch_menu_idle(&self) {
         {
             let mut m = self.inner.model.borrow_mut();
-            if m.menu_watch {
+            if m.timers.menu_watch {
                 return;
             }
-            m.menu_watch = true;
+            m.timers.menu_watch = true;
         }
         let this = self.clone();
         glib::timeout_add_seconds_local(1, move || {
             let inner = &this.inner;
             if !inner.menu.is_open() {
                 inner.gear_btn.remove_css_class("active");
-                inner.model.borrow_mut().menu_watch = false;
+                inner.model.borrow_mut().timers.menu_watch = false;
                 return glib::ControlFlow::Break;
             }
             let busy = inner.model.borrow().state != "idle";
             if !busy && inner.menu.idle_secs() >= logic::MENU_IDLE_CLOSE_SECS {
                 inner.menu.close();
                 inner.gear_btn.remove_css_class("active");
-                inner.model.borrow_mut().menu_watch = false;
+                inner.model.borrow_mut().timers.menu_watch = false;
                 return glib::ControlFlow::Break;
             }
             glib::ControlFlow::Continue
@@ -1144,15 +1158,15 @@ fn logic_look(m: &Model) -> Option<Look> {
 
 fn animations_enabled() -> bool {
     gtk4::Settings::default()
-        .map(|s| s.is_gtk_enable_animations())
-        .unwrap_or(true)
+        .is_none_or(|s| s.is_gtk_enable_animations())
 }
 
 /// 동그라미와 소리 막대를 그린다. 움직임 공식은 확장 `voice_bar.js` `_tick()` 과 같다.
+#[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
 fn draw(m: &Model, cr: &gtk4::cairo::Context, height: f64) {
     let Some(look) = m.look else { return };
     let (r, g, b) = look.color();
-    let p = m.phase as f64;
+    let p = unim_num::u64_to_f64(m.phase);
     let animate = animations_enabled();
 
     // 동그라미: 말할 땐 소리 따라 커지고, 준비 중엔 깜빡인다.
@@ -1175,12 +1189,12 @@ fn draw(m: &Model, cr: &gtk4::cairo::Context, height: f64) {
     }
     cr.set_source_rgb(r, g, b);
     for (i, shape) in METER_SHAPE.iter().enumerate() {
-        let fi = i as f64;
+        let fi = unim_num::usize_to_f64(i);
         let h = if !animate {
             METER_MIN + (METER_MAX - METER_MIN) * 0.3 * shape
         } else if look == Look::Processing {
             // 물결 — 가운데서 바깥으로 흐른다.
-            METER_MIN + ((p * 0.5 - (fi - 3.0).abs() * 0.9).sin() + 1.0) / 2.0 * (METER_MAX * 0.55)
+            METER_MIN + f64::midpoint((p * 0.5 - (fi - 3.0).abs() * 0.9).sin(), 1.0) * (METER_MAX * 0.55)
         } else {
             // 소리 크기대로, 막대마다 살짝 다르게 출렁인다(조용해도 숨 쉬듯).
             let jitter = 0.75 + 0.25 * (p * 0.9 + fi * 1.7).sin();
@@ -1194,9 +1208,11 @@ fn draw(m: &Model, cr: &gtk4::cairo::Context, height: f64) {
     }
 }
 
+#[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
 fn rounded_rect(cr: &gtk4::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
-    let r = r.min(w / 2.0).min(h / 2.0);
     use std::f64::consts::{FRAC_PI_2, PI};
+
+    let r = r.min(w / 2.0).min(h / 2.0);
     cr.new_sub_path();
     cr.arc(x + w - r, y + r, r, -FRAC_PI_2, 0.0);
     cr.arc(x + w - r, y + h - r, r, 0.0, FRAC_PI_2);
@@ -1207,7 +1223,7 @@ fn rounded_rect(cr: &gtk4::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f6
 
 /// 막대 CSS — 확장 stylesheet.css 의 `.unim-voice-*` 와 같은 값.
 pub fn voice_css() -> &'static str {
-    r#"
+    r"
 window.unim-voice-window {
     background: transparent;
     box-shadow: none;
@@ -1271,7 +1287,7 @@ window.unim-voice-menu-window { background: transparent; box-shadow: none; }
 .unim-voice-menu scale slider { min-width: 28px; min-height: 28px; }
 .unim-voice-menu levelbar { min-height: 14px; }
 .unim-voice-menu switch { min-width: 64px; min-height: 32px; }
-"#
+"
 }
 
 #[cfg(test)]

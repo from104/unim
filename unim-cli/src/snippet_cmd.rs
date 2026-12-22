@@ -457,13 +457,13 @@ fn select_rows<'a>(
         } else {
             Reject::Invalid
         };
-        reasons.insert(s as *const Snippet, r);
+        reasons.insert(std::ptr::from_ref::<Snippet>(s), r);
     }
     let hits: Option<HashSet<*const Snippet>> = query.map(|q| {
         store
             .search(q)
             .into_iter()
-            .map(|s| s as *const Snippet)
+            .map(std::ptr::from_ref::<Snippet>)
             .collect()
     });
     store
@@ -471,11 +471,11 @@ fn select_rows<'a>(
         .into_iter()
         .filter(|s| {
             hits.as_ref()
-                .is_none_or(|h| h.contains(&(*s as *const Snippet)))
+                .is_none_or(|h| h.contains(&std::ptr::from_ref::<Snippet>(*s)))
         })
         .map(|s| Row {
             snippet: s,
-            reject: reasons.get(&(s as *const Snippet)).copied(),
+            reject: reasons.get(&std::ptr::from_ref::<Snippet>(s)).copied(),
         })
         .collect()
 }
@@ -655,25 +655,18 @@ fn cmd_remove(env: &mut Env, path: &Path, abbrs: Vec<String>, yes: bool) -> i32 
     let mut all_ok = true;
     for abbr in &abbrs {
         let shown = sanitize(abbr, false);
-        match store.remove(abbr) {
-            Ok(()) => {
-                let _ = writeln!(env.out, "{}", t!("snippet_removed", abbr = shown));
-                changed = true;
-            }
-            Err(_) => {
-                let _ = writeln!(env.out, "{}", t!("snippet_not_found", abbr = shown));
-                all_ok = false;
-            }
+        if let Ok(()) = store.remove(abbr) {
+            let _ = writeln!(env.out, "{}", t!("snippet_removed", abbr = shown));
+            changed = true;
+        } else {
+            let _ = writeln!(env.out, "{}", t!("snippet_not_found", abbr = shown));
+            all_ok = false;
         }
     }
     if changed && !save(env, &mut store, path) {
         return 1;
     }
-    if all_ok {
-        0
-    } else {
-        1
-    }
+    i32::from(!all_ok)
 }
 
 fn cmd_edit(
@@ -798,11 +791,7 @@ fn cmd_import(env: &mut Env, path: &Path, file: &str, overwrite: bool) -> i32 {
     if report.skipped > 0 && !overwrite {
         let _ = writeln!(env.out, "{}", t!("snippet_import_skipped_hint"));
     }
-    if rejected > 0 {
-        1
-    } else {
-        0
-    }
+    i32::from(rejected > 0)
 }
 
 fn cmd_export(env: &mut Env, path: &Path, file: Option<&str>) -> i32 {
@@ -1395,6 +1384,6 @@ mod tests {
         assert_eq!(lines.len(), 2);
         assert!(!lines[0].contains(&reject_label(Reject::Duplicate)));
         assert!(lines[1].contains(&reject_label(Reject::Duplicate)));
-        assert!(!r.err.is_empty());
+        assert_ne!(r.err, "");
     }
 }

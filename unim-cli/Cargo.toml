@@ -30,3 +30,6 @@ embed-resource.workspace = true
 [target.'cfg(windows)'.dependencies]
 # OS 표시 언어 판정(출력 언어)만 쓴다.
 unim-windows-common = { path = "../unim-windows-common" }
+
+[lints]
+workspace = true

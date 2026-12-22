@@ -10,9 +10,9 @@
 //! JSON은 `LoadError::UnsupportedSchema`로 거부된다.
 //!
 //! # 구성
-//! - `schema` — RawProfile / LayoutProfile serde 타입.
+//! - `schema` — `RawProfile` / `LayoutProfile` serde 타입.
 //! - `loader` — JSON 문자열·내장 이름·v0 거부.
-//! - `builder` — combinations + 활성 rule_sets 병합 → `CombinedJamoMap`.
+//! - `builder` — combinations + 활성 `rule_sets` 병합 → `CombinedJamoMap`.
 //! - `registry` — 내장 + `~/.config/unim/layouts/*.json` 통합 네임스페이스 + mtime hot-reload.
 //! - `inherit` — 재귀 체인 해석 + 행·규칙세트·metadata 병합 + 순환 탐지.
 

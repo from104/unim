@@ -14,6 +14,7 @@ authors.workspace = true
 embed-resource.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+unim-num.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
 # IMM32 IME 사용자 활성화(ensure_imm32_active) — 진단 보고서 §2-A 대응.
@@ -63,5 +64,9 @@ windows = { workspace = true, features = [
 
 # protocol.rs 는 cfg(any(windows, test)) — 리눅스 단위 테스트에도 serde 가 필요하다.
 [dev-dependencies]
+unim-num.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
+
+[lints]
+workspace = true

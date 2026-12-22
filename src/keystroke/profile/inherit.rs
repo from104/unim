@@ -60,6 +60,10 @@ impl std::error::Error for InheritError {}
 /// 레지스트리가 제공한 원시 base 프로필들이 재귀적으로 해석되고 병합된다.
 /// 병합이 끝난 최종 프로필에 [`validate_resolved`] 를 적용한다 — 필드가 부모와 자식에
 /// 나뉘어 있어도(예: `type` 은 부모, `supports_vowel_pull` 은 자식) 한 번에 판정한다.
+///
+/// # Errors
+///
+/// 실패하면 `InheritError` 를 돌려준다.
 pub fn resolve(
     profile: &LayoutProfile,
     registry: &ProfileRegistry,
@@ -79,6 +83,10 @@ pub fn resolve(
 /// 끌어올 대상(`X+X=XX`)이 있는지는 여기서 보지 않는다. 활성 규칙 세트는 사용자 설정
 /// (`active_rule_sets`)이 상속 해석 **뒤에** 덮어쓰므로, 엔진이 최종 조합 맵으로 대상을 구하고
 /// 비어 있으면 끌어오기를 끈다. 저장 전 검사는 [`vowel_pull_problem`] 이 따로 알린다.
+///
+/// # Errors
+///
+/// 실패하면 `InheritError` 를 돌려준다.
 pub fn validate_resolved(p: &LayoutProfile) -> Result<(), InheritError> {
     if !p.vowel_pull_enabled() {
         return Ok(());
@@ -101,6 +109,7 @@ pub fn validate_resolved(p: &LayoutProfile) -> Result<(), InheritError> {
 /// 끌어오기를 켠 자판인데 활성 조합에 대상(`X+X=XX` 된소리 쌍초성)이 없으면 그 사유.
 ///
 /// 엔진은 이때 끌어오기만 끄고 자판은 그대로 쓴다. 키맵 스튜디오가 저장 전에 알리는 용도.
+#[must_use]
 pub fn vowel_pull_problem(p: &LayoutProfile) -> Option<String> {
     if !p.vowel_pull_enabled() {
         return None;
@@ -118,6 +127,7 @@ pub fn vowel_pull_problem(p: &LayoutProfile) -> Option<String> {
 /// `supports_vowel_pull` 과 무관하게 계산한다(세벌식 포함). 상속 해석은 값을 바꾸지 않는다.
 /// 활성 규칙 세트는 사용자 설정이 상속 해석 **뒤에** 덮어쓰므로, 엔진이 최종 조합 맵으로 대상을
 /// 구해 비어 있으면 풀어쓰기만 끄고(`new_with_profile`), 키맵 스튜디오는 저장 전에 알린다.
+#[must_use]
 pub fn unpack_lone_double_problem(p: &LayoutProfile) -> Option<String> {
     if !p.unpack_lone_double_default() {
         return None;
@@ -409,23 +419,23 @@ mod tests {
         write(
             &dir,
             "base.json",
-            r##"{"schema_version":1,"language":"korean","name":"combo_base","type":"3bul",
+            r#"{"schema_version":1,"language":"korean","name":"combo_base","type":"3bul",
                  "layout":{"upper":{"1st":[],"2nd":[],"3rd":[],"4th":[]},
                            "lower":{"1st":[],"2nd":[],"3rd":[],"4th":[]}},
                  "combinations":{
                     "cho":[{"first":"ㄱ","second":"ㄱ","result":"ㄲ"}],
-                    "jung":[],"jong":[]}}"##,
+                    "jung":[],"jong":[]}}"#,
         );
         write(
             &dir,
             "child.json",
-            r##"{"schema_version":1,"language":"korean","name":"combo_child","type":"3bul",
+            r#"{"schema_version":1,"language":"korean","name":"combo_child","type":"3bul",
                  "inherits":"combo_base",
                  "layout":{"upper":{"1st":[],"2nd":[],"3rd":[],"4th":[]},
                            "lower":{"1st":[],"2nd":[],"3rd":[],"4th":[]}},
                  "combinations":{
                     "cho":[{"first":"ㄷ","second":"ㄷ","result":"ㄸ"}],
-                    "jung":[],"jong":[]}}"##,
+                    "jung":[],"jong":[]}}"#,
         );
         let reg = ProfileRegistry::with_user_dir(dir.clone());
         let child = reg.find_raw("combo_child").unwrap();
@@ -442,12 +452,12 @@ mod tests {
         write(
             &dir,
             "base.json",
-            r##"{"schema_version":1,"language":"korean","name":"combo_base2","type":"3bul",
+            r#"{"schema_version":1,"language":"korean","name":"combo_base2","type":"3bul",
                  "layout":{"upper":{"1st":[],"2nd":[],"3rd":[],"4th":[]},
                            "lower":{"1st":[],"2nd":[],"3rd":[],"4th":[]}},
                  "combinations":{
                     "cho":[{"first":"ㄱ","second":"ㄱ","result":"ㄲ"}],
-                    "jung":[],"jong":[]}}"##,
+                    "jung":[],"jong":[]}}"#,
         );
         write(
             &dir,
@@ -508,13 +518,13 @@ mod tests {
         write(
             &dir,
             "gp.json",
-            r##"{"schema_version":1,"language":"korean","name":"gp","type":"3bul",
+            r#"{"schema_version":1,"language":"korean","name":"gp","type":"3bul",
                  "metadata":{"author":"gp-author","version":"1.0"},
                  "layout":{"upper":{"1st":[],"2nd":[],"3rd":[],"4th":[]},
                            "lower":{"1st":[],"2nd":[],"3rd":[],"4th":[]}},
                  "combinations":{
                     "cho":[{"first":"ㄱ","second":"ㄱ","result":"ㄲ"}],
-                    "jung":[],"jong":[]}}"##,
+                    "jung":[],"jong":[]}}"#,
         );
         write(
             &dir,
@@ -548,7 +558,7 @@ mod tests {
 
     // ── v4 supports_vowel_pull ──────────────────────────────────
 
-    /// ko_2bul_noshift: 2bulstd 의 겹모음·겹받침을 잃지 않고 noshift 규칙 7개가 더해진다.
+    /// `ko_2bul_noshift`: 2bulstd 의 겹모음·겹받침을 잃지 않고 noshift 규칙 7개가 더해진다.
     #[test]
     fn builtin_2bul_noshift_merges_base_combinations() {
         use crate::hangul::jamo::{Cho, JamoEnum, Jong, Jung};
@@ -598,8 +608,8 @@ mod tests {
         assert!(err.to_string().contains("supports_moachigi"), "{err}");
     }
 
-    /// 대상(X+X=XX)이 없어도 상속 해석은 통과하고, vowel_pull_problem 이 알린다.
-    /// (config 의 active_rule_sets 가 resolve 뒤에 덮어쓰므로 여기서 거부하면 오거부가 생긴다.)
+    /// 대상(X+X=XX)이 없어도 상속 해석은 통과하고, `vowel_pull_problem` 이 알린다.
+    /// (config 의 `active_rule_sets` 가 resolve 뒤에 덮어쓰므로 여기서 거부하면 오거부가 생긴다.)
     #[test]
     fn missing_double_initial_is_a_problem_not_an_error() {
         let p = parse_profile_str(&v4_json("x", "2bul", r#","inherits":"ko_2bulstd""#)).unwrap();
@@ -649,16 +659,16 @@ mod tests {
     fn non_tense_double_is_not_a_target() {
         use crate::hangul::jamo::{Cho, JamoEnum};
         let mut map = crate::hangul::composer::CombinedJamoMap::new();
-        assert!(vowel_pull_targets(&map).is_empty());
+        assert_eq!(vowel_pull_targets(&map), [] as [(crate::hangul::jamo::Cho, crate::hangul::jamo::Cho); 0]);
         map.insert((JamoEnum::Cho(Cho::G), JamoEnum::Cho(Cho::G)), JamoEnum::Cho(Cho::K));
         map.insert((JamoEnum::Cho(Cho::D), JamoEnum::Cho(Cho::G)), JamoEnum::Cho(Cho::DD));
-        assert!(vowel_pull_targets(&map).is_empty());
+        assert_eq!(vowel_pull_targets(&map), [] as [(crate::hangul::jamo::Cho, crate::hangul::jamo::Cho); 0]);
         map.insert((JamoEnum::Cho(Cho::S), JamoEnum::Cho(Cho::S)), JamoEnum::Cho(Cho::SS));
         map.insert((JamoEnum::Cho(Cho::B), JamoEnum::Cho(Cho::B)), JamoEnum::Cho(Cho::BB));
         assert_eq!(vowel_pull_targets(&map), vec![(Cho::B, Cho::BB), (Cho::S, Cho::SS)]);
     }
 
-    /// 3단 상속(2bulstd → 2bul_noshift → 사용자): v1 자식도 v4 부모의 값을 물려받는다.
+    /// 3단 상속(2bulstd → `2bul_noshift` → 사용자): v1 자식도 v4 부모의 값을 물려받는다.
     #[test]
     fn grandchild_inherits_vowel_pull_and_version() {
         let dir = tempdir("vp-grandchild");
@@ -752,8 +762,7 @@ mod tests {
         use std::time::{SystemTime, UNIX_EPOCH};
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_nanos());
         let dir = std::env::temp_dir().join(format!(
             "unim-inherit-test-{}-{}-{}",
             std::process::id(),

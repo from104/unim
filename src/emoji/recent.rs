@@ -20,6 +20,7 @@ use std::path::PathBuf;
 /// 최근 사용 영속화 파일 경로 — `~/.config/unim/emoji-recent.json`.
 ///
 /// XDG config dir 식별 실패 시 None.
+#[must_use]
 pub fn recent_path() -> Option<PathBuf> {
     crate::paths::config_dir().map(|d| d.join("unim").join("emoji-recent.json"))
 }
@@ -30,20 +31,15 @@ pub const RECENT_MAX: usize = 81;
 /// 최근 사용 읽기 (JSON: 이모지 문자열 배열). 0.5.x 의 옛 YAML 은 처음 읽을 때 옮긴다.
 ///
 /// 파일이 없거나 파싱 실패 시 빈 vec 를 반환한다 (silent fallback).
+#[must_use]
 pub fn load_recent() -> Vec<String> {
-    let path = match recent_path() {
-        Some(p) => p,
-        None => return Vec::new(),
-    };
+    let Some(path) = recent_path() else { return Vec::new() };
     if let crate::legacy_yaml::Migration::Unwritable(list) =
         crate::legacy_yaml::migrate::<Vec<String>>(&path, "emoji-recent")
     {
         return list;
     }
-    let content = match std::fs::read_to_string(&path) {
-        Ok(c) => c,
-        Err(_) => return Vec::new(),
-    };
+    let Ok(content) = std::fs::read_to_string(&path) else { return Vec::new() };
     serde_json::from_str::<Vec<String>>(&content).unwrap_or_default()
 }
 
@@ -51,6 +47,7 @@ pub fn load_recent() -> Vec<String> {
 ///
 /// `emoji` 를 최상단으로 옮기고(없으면 추가) 최대 `RECENT_MAX` 개로 잘라낸 뒤
 /// 파일에 기록한다. 파일 쓰기 실패는 무시 (best-effort).
+#[must_use]
 pub fn touch_recent(emoji: &str) -> Vec<String> {
     let mut list = load_recent();
     list.retain(|e| e != emoji);
@@ -66,16 +63,17 @@ pub fn touch_recent(emoji: &str) -> Vec<String> {
     list
 }
 
-/// 카테고리 메타 목록 반환 (DBus payload / popup_state 초기화용).
+/// 카테고리 메타 목록 반환 (`DBus` payload / `popup_state` 초기화용).
 ///
 /// 반환 형식: `Vec<(id, ko_label, en_label, count)>`. 'Recent' 는 포함되지 않으며
 /// 호출자가 인덱스 0 슬롯에 동적으로 추가한다.
+#[must_use]
 pub fn list_categories() -> Vec<(String, String, String, u32)> {
     CATEGORIES
         .iter()
         .enumerate()
         .map(|(idx, info)| {
-            let count = EMOJIS.iter().filter(|e| e.cat_idx as usize == idx).count() as u32;
+            let count = u32::try_from(EMOJIS.iter().filter(|e| e.cat_idx as usize == idx).count()).unwrap_or(u32::MAX);
             (
                 info.id.to_string(),
                 info.ko.to_string(),
@@ -87,6 +85,7 @@ pub fn list_categories() -> Vec<(String, String, String, u32)> {
 }
 
 /// 카테고리 ID 로 이모지 목록 반환. 알 수 없는 id 는 빈 vec.
+#[must_use]
 pub fn category_emojis(category_id: &str) -> Vec<String> {
     let idx = CATEGORIES
         .iter()
@@ -128,8 +127,7 @@ mod tests {
         let count = EMOJIS.iter().filter(|e| e.cat_idx == 0).count();
         assert!(
             count >= 500,
-            "SmileysPeople count too low: {} (expected ~553)",
-            count
+            "SmileysPeople count too low: {count} (expected ~553)"
         );
     }
 
@@ -151,7 +149,7 @@ mod tests {
     #[test]
     fn no_orphan_cat_idx() {
         // 모든 EmojiDatum.cat_idx 가 0..8 범위.
-        for e in EMOJIS.iter() {
+        for e in EMOJIS {
             assert!(
                 (e.cat_idx as usize) < CATEGORIES.len(),
                 "out-of-range cat_idx: {} for emoji {}",
@@ -180,10 +178,10 @@ mod tests {
         let cats = list_categories();
         assert_eq!(cats.len(), 8);
         for (id, ko, en, count) in &cats {
-            assert!(!id.is_empty());
-            assert!(!ko.is_empty());
-            assert!(!en.is_empty());
-            assert!(*count >= 60, "{} count too low: {}", id, count);
+            assert_ne!(id, "");
+            assert_ne!(ko, "");
+            assert_ne!(en, "");
+            assert!(*count >= 60, "{id} count too low: {count}");
         }
     }
 
@@ -199,7 +197,7 @@ mod tests {
     #[test]
     fn category_emojis_unknown_returns_empty() {
         let r = category_emojis("UnknownXYZ");
-        assert!(r.is_empty());
+        assert_eq!(r, [] as [std::string::String; 0]);
     }
 
     #[test]

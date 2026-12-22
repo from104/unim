@@ -507,7 +507,7 @@ fn press_tsf_style(
     before: &str,
     keys: &[KeyCode],
 ) -> Option<SnippetReplacement> {
-    let n = before.chars().count() as u32;
+    let n = u32::try_from(before.chars().count()).unwrap_or(u32::MAX);
     e.set_surrounding_text(before.into(), n, n);
     let mut last = None;
     for &k in keys {

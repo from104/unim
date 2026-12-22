@@ -1,4 +1,4 @@
-//! 대상③ 커서 주변 단어(HANJA_WORD_SPEC v1.6 §2.4b·§2.8) 엔진 테스트 — 실제 사전.
+//! 대상③ 커서 주변 단어(`HANJA_WORD_SPEC` v1.6 §2.4b·§2.8) 엔진 테스트 — 실제 사전.
 //!
 //! 기본 헬퍼는 능력 `REPLACE | SELECTION_RELIABLE`(0x3)과 신선한 surrounding 으로 시작한다.
 //! 기대 순서는 리터럴이다(사전·정렬 규칙 결함이 동어반복으로 가려지지 않게).
@@ -148,7 +148,7 @@ fn sw_cap_18() {
     let text = "국".repeat(20);
     let e = eng(&text, 10);
     let cands = e.surrounding_word_resolve().unwrap();
-    assert!(!cands.is_empty());
+    assert_ne!(cands, [] as [crate::input_engine::surrounding_word::SwCand; 0]);
     assert!(cands.iter().all(|c| c.key.chars().count() <= 18));
 }
 
@@ -233,17 +233,17 @@ fn sw_exhausted_cleared_by_next_key_and_surrounding() {
         for _ in 0..4 {
             e.start_hanja_conversion();
         }
-        assert!(e.surrounding_word_exhausted);
+        assert!(e.surrounding_state.word_exhausted);
     };
     let mut e = eng("국어교육", 4);
     exhaust(&mut e);
     key(&mut e, KeyCode::Right, m());
-    assert!(!e.surrounding_word_exhausted, "다음 키 처리에서 내려간다");
+    assert!(!e.surrounding_state.word_exhausted, "다음 키 처리에서 내려간다");
 
     let mut e = eng("국어교육", 4);
     exhaust(&mut e);
     e.set_surrounding_text("국어교육".to_string(), 4, 4);
-    assert!(!e.surrounding_word_exhausted, "새 surrounding 보고로 내려간다");
+    assert!(!e.surrounding_state.word_exhausted, "새 surrounding 보고로 내려간다");
     e.start_hanja_conversion();
     assert!(is_sw(&e), "다시 대상③ 을 연다");
 }
@@ -307,7 +307,7 @@ fn sw_confirm_select_hanja_payload() {
     assert_eq!(rep.text, text);
 }
 
-/// 마우스 확정(`select_hanja` = DBus SelectHanja 경로)도 키보드 확정과 같이 최근 확정 음절
+/// 마우스 확정(`select_hanja` = `DBus` `SelectHanja` 경로)도 키보드 확정과 같이 최근 확정 음절
 /// 버퍼를 비운다(§2.4b.5) — 비우지 않으면 다음 한자키가 낡은 접두로 대상①을 시작한다.
 #[test]
 fn sw_mouse_confirm_clears_recent_syllables() {
@@ -496,7 +496,7 @@ fn sw_stale_after_hint_key_and_pointer() {
     assert!(e.surrounding_stale());
 }
 
-/// HANJA_WORD_SPEC §2.4b.6 Firefox(v1.9) — 확장이 한자키 직전에 보내는 KEY 힌트(한자키 keysym 0xff34)는
+/// `HANJA_WORD_SPEC` §2.4b.6 Firefox(v1.9) — 확장이 한자키 직전에 보내는 KEY 힌트(한자키 keysym 0xff34)는
 /// 낡음만 세우고 선택 가능 표시는 건드리지 않는다(풀지도, 세우지도 않는다).
 #[test]
 fn sw_hint_key_hanja_keysym_only_marks_stale() {
@@ -567,7 +567,7 @@ fn sw_carry_over_recreation() {
     assert_eq!(b.surrounding_word_caps(), CAPS_RS);
     assert!(b.surrounding_stale());
     assert!(b.selection_possible());
-    assert_eq!(b.selection_flag_cause, SelFlagCause::PointerSelect);
+    assert_eq!(b.selection.flag_cause, SelFlagCause::PointerSelect);
     // reset() 도 보존한다.
     b.reset();
     assert_eq!(b.surrounding_word_caps(), CAPS_RS);
@@ -575,7 +575,7 @@ fn sw_carry_over_recreation() {
     assert!(b.selection_possible());
 }
 
-/// 판정 로그용 client 꼬리표는 재생성(carry)·reset() 을 건너 보존된다(기본 unknown).
+/// 판정 로그용 client 꼬리표는 재생성(carry)·`reset()` 을 건너 보존된다(기본 unknown).
 #[test]
 fn sw_client_tag_survives_carry_and_reset() {
     let mut a = eng("국어교육", 4);
@@ -589,7 +589,7 @@ fn sw_client_tag_survives_carry_and_reset() {
     b.reset();
     assert_eq!(b.client_tag(), "gtk3");
     // Default carry(빈 꼬리표)는 기존 꼬리표를 지우지 않는다.
-    b.restore_surrounding_word_carry(Default::default());
+    b.restore_surrounding_word_carry(crate::input_engine::types::SurroundingWordCarry::default());
     assert_eq!(b.client_tag(), "gtk3");
 }
 
@@ -602,9 +602,9 @@ fn sw_focus_in_resets() {
     e.surrounding_word_focus_in();
     assert!(e.surrounding_stale());
     assert!(e.selection_possible());
-    assert_eq!(e.selection_flag_cause, SelFlagCause::FocusIn);
-    assert!(!e.selection_unknown_once);
-    assert!(!e.surrounding_word_exhausted);
+    assert_eq!(e.selection.flag_cause, SelFlagCause::FocusIn);
+    assert!(!e.selection.unknown_once);
+    assert!(!e.surrounding_state.word_exhausted);
     assert_eq!(e.surrounding_word_caps(), CAPS_RS, "능력은 유지");
 }
 
@@ -624,7 +624,7 @@ fn sw_flag_set_shift_nav() {
     let mut e = eng_caps(CAPS_RP, "국어교육", 4);
     key(&mut e, KeyCode::Right, shift());
     assert!(e.selection_possible());
-    assert_eq!(e.selection_flag_cause, SelFlagCause::ShiftNav);
+    assert_eq!(e.selection.flag_cause, SelFlagCause::ShiftNav);
 }
 
 #[test]
@@ -639,7 +639,7 @@ fn sw_flag_set_ctrl_a() {
     let mut e = eng_caps(CAPS_RP, "국어교육", 4);
     key(&mut e, KeyCode::A, ctrl());
     assert!(e.selection_possible());
-    assert_eq!(e.selection_flag_cause, SelFlagCause::CtrlA);
+    assert_eq!(e.selection.flag_cause, SelFlagCause::CtrlA);
 }
 
 #[test]
@@ -647,13 +647,13 @@ fn sw_flag_set_pointer_select() {
     let mut e = eng_caps(CAPS_RP, "국어교육", 4);
     e.surrounding_hint(SURROUNDING_HINT_POINTER_SELECT, 0, 0);
     assert!(e.selection_possible());
-    assert_eq!(e.selection_flag_cause, SelFlagCause::PointerSelect);
+    assert_eq!(e.selection.flag_cause, SelFlagCause::PointerSelect);
 }
 
 #[test]
 fn sw_flag_set_primary() {
     let e = flagged();
-    assert_eq!(e.selection_flag_cause, SelFlagCause::PrimaryChanged);
+    assert_eq!(e.selection.flag_cause, SelFlagCause::PrimaryChanged);
 }
 
 #[test]
@@ -757,7 +757,7 @@ fn sw_selection_unknown_one_key_only() {
     assert!(!e.is_hanja_mode());
     assert!(e.is_emoji_popup_active());
     key(&mut e, KeyCode::Escape, m()); // 한자키가 아닌 키 → 표시 해제
-    assert!(!e.selection_unknown_once);
+    assert!(!e.selection.unknown_once);
     f9(&mut e);
     assert!(is_sw(&e));
 }
@@ -768,11 +768,11 @@ fn sw_selection_unknown_survives_pull_triple_call() {
     e.surrounding_hint(SURROUNDING_HINT_SELECTION_UNKNOWN, 0, 0);
     // GetHanjaCandidates → (GetSpecialCharCandidates) → ProcessKey(F9)
     assert_eq!(e.start_hanja_conversion(), InputResult::consumed());
-    assert!(e.selection_unknown_once);
+    assert!(e.selection.unknown_once);
     assert_eq!(e.start_hanja_conversion(), InputResult::consumed());
     f9(&mut e);
     assert!(e.is_emoji_popup_active());
-    assert!(e.selection_unknown_once, "한자키는 표시를 내리지 않는다");
+    assert!(e.selection.unknown_once, "한자키는 표시를 내리지 않는다");
     // 새 surrounding 보고가 내린다.
     key(&mut e, KeyCode::Escape, m());
     e.set_surrounding_text("국어교육".to_string(), 4, 4);

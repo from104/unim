@@ -1,6 +1,6 @@
-//! SetSurroundingText(응답 없이 보냄) → GetHanjaCandidates 순서 보장 시험.
+//! SetSurroundingText(응답 없이 보냄) → `GetHanjaCandidates` 순서 보장 시험.
 //!
-//! 데몬 InputContext 인터페이스는 메서드별 태스크를 만들지 않고 도착 순서대로 처리해야 한다
+//! 데몬 `InputContext` 인터페이스는 메서드별 태스크를 만들지 않고 도착 순서대로 처리해야 한다
 //! (zbus 4.4 의 `spawn` 속성은 반전되어 있다 — service.rs 주석 참조). 태스크가 갈라지면
 //! 엔진 채널 진입 순서가 뒤집혀 낡은 선택으로 한자 변환이 일어난다.
 //!
@@ -21,7 +21,7 @@ use zbus::object_server::Interface;
 /// 서버 연결을 `Builder::serve_at` 으로 만들기 위한 빈 인터페이스.
 ///
 /// zbus 4.4 의 `Connection::object_server()` 는 메서드 호출 수신 태스크를 띄우기만 하고
-/// 그 태스크가 수신 구독(add_match)을 마칠 때까지 기다리지 않는다. 그 사이 도착한 메서드
+/// 그 태스크가 수신 구독(`add_match`)을 마칠 때까지 기다리지 않는다. 그 사이 도착한 메서드
 /// 호출은 응답 없이 버려져 첫 `CreateInputContext` 가 영원히 멈출 수 있다. `Builder` 는
 /// 인터페이스가 하나라도 있으면 구독 완료를 기다린 뒤 소켓 읽기를 시작한다.
 struct ObjectServerReady;
@@ -34,7 +34,7 @@ const READY_PATH: &str = "/org/atit/unim/test/ready";
 const IM_IFACE: &str = "org.atit.unim.InputMethod";
 const IC_IFACE: &str = "org.atit.unim.InputContext";
 
-/// 응답 없이(NoReplyExpected) 보내는 SetSurroundingText
+/// 응답 없이(NoReplyExpected) 보내는 `SetSurroundingText`
 async fn send_no_reply(
     conn: &zbus::Connection,
     path: &str,

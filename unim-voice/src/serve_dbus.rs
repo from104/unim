@@ -59,7 +59,7 @@ impl VoiceIface {
     /// `loading` · `idle` · `listening` · `processing`
     #[zbus(property)]
     fn state(&self) -> String {
-        self.state.lock().map(|s| s.as_str()).unwrap_or("idle").to_string()
+        self.state.lock().map_or("idle", |s| s.as_str()).to_string()
     }
 
     #[zbus(signal, name = "StateChanged")]
@@ -168,7 +168,7 @@ pub fn run(opts: ServeOptions) -> Result<(), String> {
         None => eprintln!("unim-voice: {BUS_NAME} 등록, 모델 파일이 없어 켤 때 다시 찾는다"),
     }
     let link = DbusLink { rt: rt.clone(), ctxt, state, client: Mutex::new(None) };
-    let r = serve::run(Box::new(link), Box::new(SystemHost), rx, tx, cancel, opts);
+    let r = serve::run(Box::new(link), Box::new(SystemHost), &rx, tx, cancel, opts);
     drop(conn);
     drop(rt);
     r

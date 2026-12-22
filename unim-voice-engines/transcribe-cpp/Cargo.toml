@@ -17,9 +17,13 @@ vulkan = ["transcribe-cpp/vulkan"]
 dynamic-backends = ["transcribe-cpp/dynamic-backends"]
 
 [dependencies]
+unim-num.workspace = true
 unim-voice-api = { path = "../../unim-voice-api" }
 # 0.6.0 고정 — Cohere Transcribe 2.0(`cohere_v2` 구조)을 읽으려면 0.6.0 이상이 필요하다.
 # default-features=false: macOS 용 metal 기본 기능을 끈다.
 transcribe-cpp = { version = "=0.6.0", default-features = false }
 # 바인딩이 -sys 를 `^0.6.0` 으로 물어 다른 버전이 풀리면 "native library version mismatch" — 함께 고정한다.
 transcribe-cpp-sys = { version = "=0.6.0", default-features = false }
+
+[lints]
+workspace = true

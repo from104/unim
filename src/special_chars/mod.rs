@@ -19,6 +19,7 @@ pub struct SpecialCharEntry {
 }
 
 /// 주어진 문자가 한글 초성(자음)인지 판별합니다.
+#[must_use]
 pub fn is_choseong(ch: char) -> bool {
     // 한글 호환 자모 자음 범위: ㄱ(U+3131) ~ ㅎ(U+314E)
     ('\u{3131}'..='\u{314E}').contains(&ch)
@@ -33,6 +34,7 @@ pub fn is_choseong(ch: char) -> bool {
 /// # 반환
 ///
 /// 해당 초성의 특수문자 항목. 매핑이 없으면 None.
+#[must_use]
 pub fn search_by_choseong(ch: char) -> Option<&'static SpecialCharEntry> {
     SPECIAL_CHAR_TABLE.iter().find(|entry| entry.choseong == ch)
 }
@@ -49,11 +51,10 @@ mod tests {
         ];
         for ch in choseongs {
             let result = search_by_choseong(ch);
-            assert!(result.is_some(), "'{}' 매핑이 없음", ch);
+            assert!(result.is_some(), "'{ch}' 매핑이 없음");
             assert!(
                 !result.unwrap().characters.is_empty(),
-                "'{}' 문자 목록이 비어 있음",
-                ch
+                "'{ch}' 문자 목록이 비어 있음"
             );
         }
     }

@@ -1,7 +1,7 @@
 // composer_with_2bul.rs
 //! 두벌식 한글 입력 방식의 조합 로직을 구현합니다.
 //!
-//! 0.2.0+: Rust const 자모 조합 테이블(JUNG_COMBINATIONS / JONG_COMBINATIONS)과
+//! 0.2.0+: Rust const 자모 조합 테이블(`JUNG_COMBINATIONS` / `JONG_COMBINATIONS`)과
 //! Lazy static `COMBINED_JAMO_2BUL`을 모두 제거. `new()`는 내장 v1 프로필
 //! `ko_2bulstd`를 즉시 로드해 `new_with_profile`로 위임한다. 자모 조합 규칙의
 //! 단일 source of truth는 `src/keystroke/keymap/ko_2bulstd.json`.
@@ -10,10 +10,11 @@ use crate::hangul::composer::BaseHangulComposer;
 use crate::hangul::composer::CombinedJamoMap;
 use crate::hangul::composer::HangulComposer;
 use crate::hangul::composer::JamoMeta;
-use crate::hangul::jamo::*;
+use crate::hangul::jamo::{Cho, JamoEnum, Jung, Jong};
 use crate::hangul::HangulChar;
 
 use std::collections::VecDeque;
+use std::ops::ControlFlow;
 
 // ============================================================================
 // 2벌식 조합 규칙 검사 헬퍼
@@ -87,6 +88,11 @@ impl HangulComposer2Bul {
     /// 내장 v1 프로필 `ko_2bulstd`(자기 완결 JSON)를 로드해 `new_with_profile`에
     /// 위임한다. JSON은 `src/keystroke/keymap/ko_2bulstd.json`이 단일 source of
     /// truth이며, 빌드 시 `include_str!`로 임베드되므로 런타임 I/O 없음.
+    ///
+    /// # Panics
+    ///
+    /// 내장 `ko_2bulstd` 프로필이 깨졌을 때만 멈춘다(빌드에 박힌 JSON 이라 시험이 지킨다).
+    #[must_use]
     pub fn new() -> Self {
         let profile = crate::keystroke::profile::load_builtin_profile("ko_2bulstd")
             .expect("builtin ko_2bulstd profile must always parse");
@@ -98,6 +104,10 @@ impl HangulComposer2Bul {
     ///
     /// 0.2.0+: 모든 입력 프로필은 v1. `combinations` + 활성 `rule_sets`가 반영된 맵을
     /// 주입한다. 한국어 프로필은 `combinations` 필수, 영문/기타는 빈 맵으로 시작.
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 `crate::keystroke::profile::BuildError` 를 돌려준다.
     pub fn new_with_profile(
         profile: &crate::keystroke::profile::LayoutProfile,
     ) -> Result<Self, crate::keystroke::profile::BuildError> {
@@ -116,7 +126,7 @@ impl HangulComposer2Bul {
     /// 1. 마지막 종성을 큐에서 제거
     /// 2. 현재까지의 글자를 완성
     /// 3. 제거된 종성을 초성으로 변환하여 새 글자 시작
-    fn handle_dokkaebi_effect(&mut self, jamo: JamoEnum) -> Option<Option<char>> {
+    fn handle_dokkaebi_effect(&mut self, jamo: JamoEnum) -> ControlFlow<Option<char>> {
         let last_jamo = self.base_composer.jamo_queue().back().copied();
 
         if let Some(JamoEnum::Jong(jong)) = last_jamo {
@@ -129,21 +139,21 @@ impl HangulComposer2Bul {
                 if let Ok(new_cho) = jong.to_cho() {
                     self.add_jamo(JamoEnum::Cho(new_cho));
                     self.add_jamo(jamo);
-                    return Some(completed);
+                    return ControlFlow::Break(completed);
                 }
             }
         }
-        None
+        ControlFlow::Continue(())
     }
 
     /// 초성→종성 변환 처리
     ///
     /// 초성+중성이 채워진 상태에서 초성이 입력되면 종성으로 변환합니다.
-    fn handle_cho_after_jung(&mut self, jamo: JamoEnum, meta: JamoMeta) -> Option<Option<char>> {
+    fn handle_cho_after_jung(&mut self, jamo: JamoEnum, meta: JamoMeta) -> ControlFlow<Option<char>> {
         if self.base_composer.is_filled_cho() && self.base_composer.is_filled_jung() {
             if let JamoEnum::Cho(cho) = jamo {
                 if let Ok(jong) = cho.to_jong() {
-                    return Some(self.base_composer.add_jamo_with(
+                    return ControlFlow::Break(self.base_composer.add_jamo_with(
                         JamoEnum::Jong(jong),
                         meta,
                         compose_2bul,
@@ -151,7 +161,7 @@ impl HangulComposer2Bul {
                 }
             }
         }
-        None
+        ControlFlow::Continue(())
     }
 
     /// 홀로 남은 종성 뒤 초성이 그 자음과 초성 조합을 이루면 종성을 초성으로 바꾼다.
@@ -238,12 +248,12 @@ impl HangulComposer for HangulComposer2Bul {
         self.lone_jong_to_cho_before(jamo);
 
         // 1. 초성+중성 상태에서 초성 → 종성 변환
-        if let Some(result) = self.handle_cho_after_jung(jamo, JamoMeta::default()) {
+        if let ControlFlow::Break(result) = self.handle_cho_after_jung(jamo, JamoMeta::default()) {
             return self.forget_lone_jong_if_split(result);
         }
 
         // 2. 도깨비불 현상 처리
-        if let Some(result) = self.handle_dokkaebi_effect(jamo) {
+        if let ControlFlow::Break(result) = self.handle_dokkaebi_effect(jamo) {
             return self.forget_lone_jong_if_split(result);
         }
 
@@ -265,10 +275,10 @@ impl HangulComposer for HangulComposer2Bul {
 
         // 초성→종성 변환은 받은 meta 를 그대로 싣는다. 도깨비불은 옮겨 간 초성과 들어온 모음을
         // default meta 로 다시 넣는다(기존 동작).
-        if let Some(result) = self.handle_cho_after_jung(jamo, meta) {
+        if let ControlFlow::Break(result) = self.handle_cho_after_jung(jamo, meta) {
             return self.forget_lone_jong_if_split(result);
         }
-        if let Some(result) = self.handle_dokkaebi_effect(jamo) {
+        if let ControlFlow::Break(result) = self.handle_dokkaebi_effect(jamo) {
             return self.forget_lone_jong_if_split(result);
         }
 
@@ -322,7 +332,7 @@ impl HangulComposer for HangulComposer2Bul {
 
     fn clear_jamo(&mut self) {
         self.lone_jong_cho = None;
-        self.base_composer.clear_jamo()
+        self.base_composer.clear_jamo();
     }
 
     fn get_current_cho(&self) -> Option<Cho> {
@@ -378,12 +388,12 @@ impl HangulComposer for HangulComposer2Bul {
     }
 
     fn push_back_synced(&mut self, jamo: JamoEnum, meta: JamoMeta) {
-        self.base_composer.push_back_synced(jamo, meta)
+        self.base_composer.push_back_synced(jamo, meta);
     }
 
     fn clear_queues_synced(&mut self) {
         self.lone_jong_cho = None;
-        self.base_composer.clear_queues_synced()
+        self.base_composer.clear_queues_synced();
     }
 }
 

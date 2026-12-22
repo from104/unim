@@ -62,36 +62,33 @@ impl AppTierCache {
     pub fn load() -> Self {
         let mut cuas = HashSet::new();
         if let Some(path) = tiers_path() {
-            match std::fs::read_to_string(&path) {
-                Ok(text) => match serde_json::from_str::<AppTiersFile>(&text) {
-                    Ok(file) if file.version == SCHEMA_VERSION => {
-                        for name in file.cuas {
-                            let name = name.to_ascii_lowercase();
-                            if !name.is_empty() {
-                                cuas.insert(name);
-                            }
+            if let Ok(text) = std::fs::read_to_string(&path) { match serde_json::from_str::<AppTiersFile>(&text) {
+                Ok(file) if file.version == SCHEMA_VERSION => {
+                    for name in file.cuas {
+                        let name = name.to_ascii_lowercase();
+                        if !name.is_empty() {
+                            cuas.insert(name);
                         }
-                        crate::register::dbg_log(&format!(
-                            "app_tiers: 로드 완료 cuas={} (path={:?})",
-                            cuas.len(),
-                            path
-                        ));
                     }
-                    Ok(file) => {
-                        crate::register::dbg_log(&format!(
-                            "app_tiers: 스키마 버전 불일치(got={} want={}) → 빈 캐시",
-                            file.version, SCHEMA_VERSION
-                        ));
-                    }
-                    Err(e) => {
-                        crate::register::dbg_log(&format!(
-                            "app_tiers: JSON 파싱 실패({e}) → 빈 캐시"
-                        ));
-                    }
-                },
-                Err(_) => {
-                    // 파일 부재(초기 실행)는 정상 — 조용히 빈 캐시.
+                    crate::register::dbg_log(&format!(
+                        "app_tiers: 로드 완료 cuas={} (path={})",
+                        cuas.len(),
+                        path.display()
+                    ));
                 }
+                Ok(file) => {
+                    crate::register::dbg_log(&format!(
+                        "app_tiers: 스키마 버전 불일치(got={} want={}) → 빈 캐시",
+                        file.version, SCHEMA_VERSION
+                    ));
+                }
+                Err(e) => {
+                    crate::register::dbg_log(&format!(
+                        "app_tiers: JSON 파싱 실패({e}) → 빈 캐시"
+                    ));
+                }
+            } } else {
+                // 파일 부재(초기 실행)는 정상 — 조용히 빈 캐시.
             }
         }
         Self {
@@ -167,12 +164,12 @@ impl AppTierCache {
         }
         match std::fs::write(&path, json) {
             Ok(()) => crate::register::dbg_log(&format!(
-                "app_tiers: 저장 완료 cuas={} (path={:?})",
+                "app_tiers: 저장 완료 cuas={} (path={})",
                 self.cuas.len(),
-                path
+                path.display()
             )),
             Err(e) => crate::register::dbg_log(&format!(
-                "app_tiers: 저장 실패({e}) path={path:?}"
+                "app_tiers: 저장 실패({e}) path={}", path.display()
             )),
         }
     }

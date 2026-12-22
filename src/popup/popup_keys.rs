@@ -15,7 +15,7 @@ pub enum PopupKind {
     SpecialChar,
     /// 이모지 팝업 (9×9 그리드 + 좌측 9 카테고리 탭).
     ///
-    /// PR #1: SpecialChar 와 동일 페이지 모델을 차용하되, Tab/ShiftTab 은
+    /// PR #1: `SpecialChar` 와 동일 페이지 모델을 차용하되, Tab/ShiftTab 은
     /// "다음/이전 카테고리" 로 의미 재해석된다 (페이지 전환은 PageDown/PageUp).
     Emoji,
 }
@@ -23,7 +23,7 @@ pub enum PopupKind {
 /// 툴킷 중립 키 열거형
 ///
 /// 각 프런트엔드가 자체 키코드(GDK, Qt, X11 keysym 등)를
-/// 이 열거형으로 변환하여 PopupState에 전달합니다.
+/// 이 열거형으로 변환하여 `PopupState`에 전달합니다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PopupKey {
     /// 숫자 1-9 (1-based)
@@ -78,7 +78,7 @@ pub(super) const MAX_ROWS: usize = 9;
 pub(super) const MAX_COLS: usize = 9;
 pub(super) const SPECIAL_PAGE_SIZE: usize = MAX_ROWS * MAX_COLS; // 81
 
-/// 이모지 페이지 크기 (9×9, SpecialChar 와 동일).
+/// 이모지 페이지 크기 (9×9, `SpecialChar` 와 동일).
 pub(super) const EMOJI_PAGE_SIZE: usize = MAX_ROWS * MAX_COLS; // 81
 
 /// 한자 페이지 크기
@@ -103,7 +103,7 @@ impl PopupState {
     }
 
     /// End: 마지막 페이지의 마지막 데이터 셀로 점프 — 3개 popup 공통 로직.
-    /// compact 한자(cols=1)는 sel_col=0 유지하고 마지막 행으로, 그리드는 column-major
+    /// compact 한자(cols=1)는 `sel_col=0` 유지하고 마지막 행으로, 그리드는 column-major
     /// 채움 순서대로 마지막 셀의 (row, col) 계산.
     fn jump_to_last(&mut self) {
         if self.total_pages == 0 {
@@ -169,6 +169,87 @@ impl PopupState {
         }
     }
 
+    // --- 격자 이동·페이지 전환 공용 ---
+
+    /// 선택한 칸을 확정한다(빈 칸이면 키만 먹는다).
+    fn select_current(&self) -> PopupKeyResult {
+        self.selected_global_index()
+            .map_or(PopupKeyResult::Consumed, PopupKeyResult::Select)
+    }
+
+    /// 지금 열의 `n` 번째 행(1부터)을 골라 확정한다.
+    fn select_row(&mut self, n: u8) -> PopupKeyResult {
+        let row_idx = (n - 1) as usize;
+        if row_idx < self.rows && self.cell_exists(row_idx, self.sel_col) {
+            self.sel_row = row_idx;
+            return self.select_current();
+        }
+        PopupKeyResult::Consumed
+    }
+
+    /// 열을 옮긴다. 현재 행에 칸이 없으면 그 열의 마지막 유효 행으로 간다.
+    fn jump_to_col(&mut self, col: usize, exists: fn(&Self, usize, usize) -> bool) {
+        if col >= self.cols {
+            return;
+        }
+        self.sel_col = col;
+        if !exists(self, self.sel_row, col) {
+            if let Some(r) = (0..self.rows).rev().find(|&r| exists(self, r, col)) {
+                self.sel_row = r;
+            }
+        }
+    }
+
+    /// 특수문자·이모지 격자에서 방향키로 한 칸 옮긴다(끝에서는 돌아간다).
+    fn move_grid_cursor(&mut self, key: PopupKey) -> PopupKeyResult {
+        if self.rows == 0 || self.cols == 0 {
+            return PopupKeyResult::Consumed;
+        }
+        self.step_cursor(key, Self::cell_exists);
+        PopupKeyResult::Updated
+    }
+
+    /// 확장한 한자 격자에서 방향키로 한 칸 옮긴다.
+    fn move_hanja_grid_cursor(&mut self, key: PopupKey) {
+        if self.rows > 0 && self.cols > 0 {
+            self.step_cursor(key, Self::hanja_cell_exists);
+        }
+    }
+
+    /// 방향키 한 칸. 빈 칸에 닿으면 위로 갈 때는 가까운 윗행, 그 밖에는 첫 행으로 맞춘다.
+    fn step_cursor(&mut self, key: PopupKey, exists: fn(&Self, usize, usize) -> bool) {
+        match key {
+            PopupKey::Up | PopupKey::Down => {
+                self.sel_row = step_wrapped(self.sel_row, self.rows, key == PopupKey::Down);
+            }
+            _ => self.sel_col = step_wrapped(self.sel_col, self.cols, key == PopupKey::Right),
+        }
+        if key == PopupKey::Up {
+            while self.sel_row > 0 && !exists(self, self.sel_row, self.sel_col) {
+                self.sel_row -= 1;
+            }
+        } else if !exists(self, self.sel_row, self.sel_col) {
+            self.sel_row = 0;
+        }
+    }
+
+    /// 페이지를 넘기고 첫 행으로 간다(한 페이지뿐이면 그대로).
+    fn flip_page(&mut self, forward: bool) {
+        if self.total_pages > 1 {
+            self.current_page = step_wrapped(self.current_page, self.total_pages, forward);
+            self.update_page_layout();
+            self.sel_row = 0;
+        }
+    }
+
+    /// 페이지를 넘기고 첫 칸으로 간다(한 페이지뿐이면 그대로).
+    fn turn_page(&mut self, forward: bool) {
+        if self.total_pages > 1 {
+            self.flip_page(forward);
+            self.sel_col = 0;
+        }
+    }
+
     // --- 특수문자 키 처리 ---
 
     fn handle_special_key(&mut self, key: PopupKey) -> PopupKeyResult {
@@ -176,111 +257,23 @@ impl PopupState {
             PopupKey::Escape => PopupKeyResult::Cancel,
 
             PopupKey::Letter(col_idx) => {
-                let col = col_idx as usize;
-                if col < self.cols {
-                    self.sel_col = col;
-                    // 현재 행이 유효하지 않으면 마지막 유효 행으로 이동
-                    if !self.cell_exists(self.sel_row, self.sel_col) {
-                        for r in (0..self.rows).rev() {
-                            if self.cell_exists(r, self.sel_col) {
-                                self.sel_row = r;
-                                break;
-                            }
-                        }
-                    }
-                }
+                self.jump_to_col(col_idx as usize, Self::cell_exists);
                 PopupKeyResult::Updated
             }
 
-            PopupKey::Number(n) => {
-                let row_idx = (n - 1) as usize;
-                if row_idx < self.rows && self.cell_exists(row_idx, self.sel_col) {
-                    self.sel_row = row_idx;
-                    if let Some(idx) = self.selected_global_index() {
-                        return PopupKeyResult::Select(idx);
-                    }
-                }
-                PopupKeyResult::Consumed
-            }
+            PopupKey::Number(n) => self.select_row(n),
 
-            PopupKey::Enter => {
-                if let Some(idx) = self.selected_global_index() {
-                    PopupKeyResult::Select(idx)
-                } else {
-                    PopupKeyResult::Consumed
-                }
-            }
+            PopupKey::Enter => self.select_current(),
 
-            PopupKey::Up => {
-                if self.sel_row > 0 {
-                    self.sel_row -= 1;
-                } else {
-                    self.sel_row = self.rows - 1;
-                }
-                // 유효한 셀로 조정
-                while self.sel_row > 0 && !self.cell_exists(self.sel_row, self.sel_col) {
-                    self.sel_row -= 1;
-                }
-                PopupKeyResult::Updated
-            }
-
-            PopupKey::Down => {
-                if self.sel_row + 1 < self.rows {
-                    self.sel_row += 1;
-                } else {
-                    self.sel_row = 0;
-                }
-                if !self.cell_exists(self.sel_row, self.sel_col) {
-                    self.sel_row = 0;
-                }
-                PopupKeyResult::Updated
-            }
-
-            PopupKey::Left => {
-                if self.sel_col > 0 {
-                    self.sel_col -= 1;
-                } else {
-                    self.sel_col = self.cols - 1;
-                }
-                if !self.cell_exists(self.sel_row, self.sel_col) {
-                    self.sel_row = 0;
-                }
-                PopupKeyResult::Updated
-            }
-
-            PopupKey::Right => {
-                if self.sel_col + 1 < self.cols {
-                    self.sel_col += 1;
-                } else {
-                    self.sel_col = 0;
-                }
-                if !self.cell_exists(self.sel_row, self.sel_col) {
-                    self.sel_row = 0;
-                }
-                PopupKeyResult::Updated
-            }
+            PopupKey::Up | PopupKey::Down | PopupKey::Left | PopupKey::Right => self.move_grid_cursor(key),
 
             PopupKey::Tab | PopupKey::PageDown | PopupKey::Space => {
-                if self.total_pages > 1 {
-                    self.current_page = (self.current_page + 1) % self.total_pages;
-                    self.update_page_layout();
-                    self.sel_row = 0;
-                    self.sel_col = 0;
-                }
+                self.turn_page(true);
                 PopupKeyResult::Updated
             }
 
             PopupKey::ShiftTab | PopupKey::PageUp => {
-                if self.total_pages > 1 {
-                    self.current_page = if self.current_page > 0 {
-                        self.current_page - 1
-                    } else {
-                        self.total_pages - 1
-                    };
-                    self.update_page_layout();
-                    self.sel_row = 0;
-                    self.sel_col = 0;
-                }
+                self.turn_page(false);
                 PopupKeyResult::Updated
             }
 
@@ -293,12 +286,10 @@ impl PopupState {
                 PopupKeyResult::Updated
             }
 
-            PopupKey::Period => PopupKeyResult::Consumed,
-            PopupKey::Modifier => PopupKeyResult::Consumed,
+            PopupKey::Period | PopupKey::Modifier => PopupKeyResult::Consumed,
             // CatLetter 는 이모지 전용 키 — 특수문자 모드에서는 기타 키(POPUP_SPEC §4.5):
             // 팝업 닫고 재처리. 소비하면 홈 행 글자(두벌식 ㅁㄴㅇㄹㅎㅗㅓㅏㅣ)가 사라진다.
-            PopupKey::CatLetter(_) => PopupKeyResult::NotHandled,
-            PopupKey::Other | PopupKey::Backspace => PopupKeyResult::NotHandled,
+            PopupKey::CatLetter(_) | PopupKey::Other | PopupKey::Backspace => PopupKeyResult::NotHandled,
         }
     }
 
@@ -317,12 +308,7 @@ impl PopupState {
                 PopupKeyResult::Updated
             }
 
-            PopupKey::Enter => {
-                if let Some(global) = self.selected_global_index() {
-                    return PopupKeyResult::Select(global);
-                }
-                PopupKeyResult::Consumed
-            }
+            PopupKey::Enter => self.select_current(),
 
             PopupKey::Space => {
                 // 현재 선택 항목의 즐겨찾기 토글 (compact / expanded 공통)
@@ -347,113 +333,29 @@ impl PopupState {
                 PopupKeyResult::Consumed
             }
 
-            PopupKey::Down => {
-                let count = if self.hanja_expanded {
-                    self.rows
-                } else {
-                    self.page_item_count()
-                };
+            PopupKey::Down | PopupKey::Up | PopupKey::Right | PopupKey::Left if self.hanja_expanded => {
+                self.move_hanja_grid_cursor(key);
+                PopupKeyResult::Updated
+            }
+            PopupKey::Down | PopupKey::Up => {
+                let count = self.page_item_count();
                 if count > 0 {
-                    self.sel_row = (self.sel_row + 1) % count;
-                    if self.hanja_expanded && !self.hanja_cell_exists(self.sel_row, self.sel_col) {
-                        self.sel_row = 0;
-                    }
+                    self.sel_row = step_wrapped(self.sel_row, count, key == PopupKey::Down);
                 }
                 PopupKeyResult::Updated
             }
-
-            PopupKey::Up => {
-                let count = if self.hanja_expanded {
-                    self.rows
-                } else {
-                    self.page_item_count()
-                };
-                if count > 0 {
-                    if self.sel_row == 0 {
-                        self.sel_row = count - 1;
-                    } else {
-                        self.sel_row -= 1;
-                    }
-                    if self.hanja_expanded {
-                        while self.sel_row > 0
-                            && !self.hanja_cell_exists(self.sel_row, self.sel_col)
-                        {
-                            self.sel_row -= 1;
-                        }
-                    }
-                }
-                PopupKeyResult::Updated
-            }
-
-            PopupKey::Right => {
-                if self.hanja_expanded {
-                    if self.cols > 0 {
-                        self.sel_col = (self.sel_col + 1) % self.cols;
-                        if !self.hanja_cell_exists(self.sel_row, self.sel_col) {
-                            self.sel_row = 0;
-                        }
-                    }
-                } else if self.total_pages > 1 {
-                    if self.current_page + 1 < self.total_pages {
-                        self.current_page += 1;
-                    } else {
-                        self.current_page = 0;
-                    }
-                    self.update_page_layout();
-                    self.sel_row = 0;
-                }
-                PopupKeyResult::Updated
-            }
-
-            PopupKey::Left => {
-                if self.hanja_expanded {
-                    if self.cols > 0 {
-                        self.sel_col = if self.sel_col == 0 {
-                            self.cols - 1
-                        } else {
-                            self.sel_col - 1
-                        };
-                        if !self.hanja_cell_exists(self.sel_row, self.sel_col) {
-                            self.sel_row = 0;
-                        }
-                    }
-                } else if self.total_pages > 1 {
-                    if self.current_page > 0 {
-                        self.current_page -= 1;
-                    } else {
-                        self.current_page = self.total_pages - 1;
-                    }
-                    self.update_page_layout();
-                    self.sel_row = 0;
-                }
+            PopupKey::Right | PopupKey::Left => {
+                self.flip_page(key == PopupKey::Right);
                 PopupKeyResult::Updated
             }
 
             PopupKey::Tab | PopupKey::PageDown => {
-                if self.total_pages > 1 {
-                    if self.current_page + 1 < self.total_pages {
-                        self.current_page += 1;
-                    } else {
-                        self.current_page = 0;
-                    }
-                    self.update_page_layout();
-                    self.sel_row = 0;
-                    self.sel_col = 0;
-                }
+                self.turn_page(true);
                 PopupKeyResult::Updated
             }
 
             PopupKey::Backspace | PopupKey::ShiftTab | PopupKey::PageUp => {
-                if self.total_pages > 1 {
-                    if self.current_page > 0 {
-                        self.current_page -= 1;
-                    } else {
-                        self.current_page = self.total_pages - 1;
-                    }
-                    self.update_page_layout();
-                    self.sel_row = 0;
-                    self.sel_col = 0;
-                }
+                self.turn_page(false);
                 PopupKeyResult::Updated
             }
 
@@ -470,30 +372,14 @@ impl PopupState {
 
             // expanded(9x9)에서만 special과 동일한 열 점프 동작.
             // compact(1열)는 NotHandled로 남겨 회귀 방지.
-            PopupKey::Letter(col_idx) => {
-                if self.hanja_expanded {
-                    let col = col_idx as usize;
-                    if col < self.cols {
-                        self.sel_col = col;
-                        if !self.hanja_cell_exists(self.sel_row, self.sel_col) {
-                            for r in (0..self.rows).rev() {
-                                if self.hanja_cell_exists(r, self.sel_col) {
-                                    self.sel_row = r;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                    PopupKeyResult::Updated
-                } else {
-                    PopupKeyResult::NotHandled
-                }
+            PopupKey::Letter(col_idx) if self.hanja_expanded => {
+                self.jump_to_col(col_idx as usize, Self::hanja_cell_exists);
+                PopupKeyResult::Updated
             }
             // CatLetter 는 이모지 전용 키 — 한자 모드에서는 기타 키(POPUP_SPEC §3.4):
             // 팝업 닫고 재처리. 소비하면 팝업을 둔 채 다음 단어를 치는 홈 행 글자
             // (두벌식 ㅁㄴㅇㄹㅎㅗㅓㅏㅣ 등)가 사라진다(Windows 실측 2026-11-17).
-            PopupKey::CatLetter(_) => PopupKeyResult::NotHandled,
-            PopupKey::Other => PopupKeyResult::NotHandled,
+            PopupKey::Letter(_) | PopupKey::CatLetter(_) | PopupKey::Other => PopupKeyResult::NotHandled,
         }
     }
 
@@ -515,99 +401,15 @@ impl PopupState {
             PopupKey::Escape => PopupKeyResult::Cancel,
 
             PopupKey::Letter(col_idx) => {
-                let col = col_idx as usize;
-                if col < self.cols {
-                    self.sel_col = col;
-                    if !self.cell_exists(self.sel_row, self.sel_col) {
-                        for r in (0..self.rows).rev() {
-                            if self.cell_exists(r, self.sel_col) {
-                                self.sel_row = r;
-                                break;
-                            }
-                        }
-                    }
-                }
+                self.jump_to_col(col_idx as usize, Self::cell_exists);
                 PopupKeyResult::Updated
             }
 
-            PopupKey::Number(n) => {
-                let row_idx = (n - 1) as usize;
-                if row_idx < self.rows && self.cell_exists(row_idx, self.sel_col) {
-                    self.sel_row = row_idx;
-                    if let Some(idx) = self.selected_global_index() {
-                        return PopupKeyResult::Select(idx);
-                    }
-                }
-                PopupKeyResult::Consumed
-            }
+            PopupKey::Number(n) => self.select_row(n),
 
-            PopupKey::Enter => {
-                if let Some(idx) = self.selected_global_index() {
-                    PopupKeyResult::Select(idx)
-                } else {
-                    PopupKeyResult::Consumed
-                }
-            }
+            PopupKey::Enter => self.select_current(),
 
-            PopupKey::Up => {
-                if self.rows == 0 {
-                    return PopupKeyResult::Consumed;
-                }
-                if self.sel_row > 0 {
-                    self.sel_row -= 1;
-                } else {
-                    self.sel_row = self.rows - 1;
-                }
-                while self.sel_row > 0 && !self.cell_exists(self.sel_row, self.sel_col) {
-                    self.sel_row -= 1;
-                }
-                PopupKeyResult::Updated
-            }
-
-            PopupKey::Down => {
-                if self.rows == 0 {
-                    return PopupKeyResult::Consumed;
-                }
-                if self.sel_row + 1 < self.rows {
-                    self.sel_row += 1;
-                } else {
-                    self.sel_row = 0;
-                }
-                if !self.cell_exists(self.sel_row, self.sel_col) {
-                    self.sel_row = 0;
-                }
-                PopupKeyResult::Updated
-            }
-
-            PopupKey::Left => {
-                if self.cols == 0 {
-                    return PopupKeyResult::Consumed;
-                }
-                if self.sel_col > 0 {
-                    self.sel_col -= 1;
-                } else {
-                    self.sel_col = self.cols - 1;
-                }
-                if !self.cell_exists(self.sel_row, self.sel_col) {
-                    self.sel_row = 0;
-                }
-                PopupKeyResult::Updated
-            }
-
-            PopupKey::Right => {
-                if self.cols == 0 {
-                    return PopupKeyResult::Consumed;
-                }
-                if self.sel_col + 1 < self.cols {
-                    self.sel_col += 1;
-                } else {
-                    self.sel_col = 0;
-                }
-                if !self.cell_exists(self.sel_row, self.sel_col) {
-                    self.sel_row = 0;
-                }
-                PopupKeyResult::Updated
-            }
+            PopupKey::Up | PopupKey::Down | PopupKey::Left | PopupKey::Right => self.move_grid_cursor(key),
 
             // CatLetter: 홈 행(ASDFGHJKL 위치) 단축키로 9 카테고리 직접 점프.
             // cat_idx 가 categories 범위 밖이면 무동작 (Consumed).
@@ -649,25 +451,11 @@ impl PopupState {
 
             // PageDown / PageUp: 같은 카테고리 내 페이지 전환.
             PopupKey::PageDown => {
-                if self.total_pages > 1 {
-                    self.current_page = (self.current_page + 1) % self.total_pages;
-                    self.update_page_layout();
-                    self.sel_row = 0;
-                    self.sel_col = 0;
-                }
+                self.turn_page(true);
                 PopupKeyResult::Updated
             }
             PopupKey::PageUp => {
-                if self.total_pages > 1 {
-                    self.current_page = if self.current_page > 0 {
-                        self.current_page - 1
-                    } else {
-                        self.total_pages - 1
-                    };
-                    self.update_page_layout();
-                    self.sel_row = 0;
-                    self.sel_col = 0;
-                }
+                self.turn_page(false);
                 PopupKeyResult::Updated
             }
 
@@ -680,11 +468,25 @@ impl PopupState {
                 PopupKeyResult::Updated
             }
 
-            PopupKey::Space => PopupKeyResult::Consumed,
-            PopupKey::Period => PopupKeyResult::Consumed,
-            PopupKey::Modifier => PopupKeyResult::Consumed,
-            PopupKey::Backspace => PopupKeyResult::Consumed,
+            PopupKey::Space | PopupKey::Period | PopupKey::Modifier | PopupKey::Backspace => {
+                PopupKeyResult::Consumed
+            }
             PopupKey::Other => PopupKeyResult::NotHandled,
         }
+    }
+}
+
+/// `0..len` 안에서 한 칸 옮기되 끝에서는 반대쪽으로 돌아간다. `len` 은 1 이상이어야 한다.
+fn step_wrapped(pos: usize, len: usize, forward: bool) -> usize {
+    if forward {
+        if pos + 1 < len {
+            pos + 1
+        } else {
+            0
+        }
+    } else if pos > 0 {
+        pos - 1
+    } else {
+        len - 1
     }
 }

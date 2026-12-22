@@ -589,7 +589,7 @@ fn test_forward_skip_on_english_word_toggle_off() {
 
     // ON (기본) → 억제
     let on = AutoTypeFixConfig {
-        skip_on_english_word: true,
+        suppress: crate::config::AtfSuppress { english_word: true, ..crate::config::AtfSuppress::default() },
         ..AutoTypeFixConfig::default()
     };
     assert!(
@@ -599,7 +599,7 @@ fn test_forward_skip_on_english_word_toggle_off() {
 
     // OFF → eng_to_kor("hello")가 임계값(2음절) 이상이면 트리거
     let off = AutoTypeFixConfig {
-        skip_on_english_word: false,
+        suppress: crate::config::AtfSuppress { english_word: false, ..crate::config::AtfSuppress::default() },
         ..AutoTypeFixConfig::default()
     };
     let converted = typefix::eng_to_kor("hello", "ko_2bulstd", "qwerty");
@@ -637,7 +637,7 @@ fn test_forward_skip_on_english_word_off_triggers_for_word() {
         buf.push(key, ModifierState::default());
     }
     let on = AutoTypeFixConfig {
-        skip_on_english_word: true,
+        suppress: crate::config::AtfSuppress { english_word: true, ..crate::config::AtfSuppress::default() },
         ..AutoTypeFixConfig::default()
     };
     assert!(check_forward(&buf, &on, "ko_2bulstd", "qwerty", &empty_bl()).is_none());
@@ -654,7 +654,7 @@ fn test_reverse_skip_on_complete_syllable_on_suppresses() {
     buf.has_preedit = false; // 모두 완성 음절
 
     let on = AutoTypeFixConfig {
-        skip_on_complete_syllable: true,
+        suppress: crate::config::AtfSuppress { complete_syllable: true, ..crate::config::AtfSuppress::default() },
         eng_word_min_length: 5,
         // 기존 테스트는 사전 hit 즉시 발화하는 종전 동작을 가정한다.
         ..AutoTypeFixConfig::default()
@@ -684,7 +684,7 @@ fn test_reverse_skip_on_complete_syllable_off_triggers() {
     buf.has_preedit = false;
 
     let off = AutoTypeFixConfig {
-        skip_on_complete_syllable: false,
+        suppress: crate::config::AtfSuppress { complete_syllable: false, ..crate::config::AtfSuppress::default() },
         eng_word_min_length: 5,
         // 기존 테스트는 사전 hit 즉시 발화하는 종전 동작을 가정한다.
         ..AutoTypeFixConfig::default()
@@ -716,7 +716,7 @@ fn test_reverse_with_preedit_always_triggers_regardless_of_toggle() {
     buf.has_preedit = true;
 
     let on = AutoTypeFixConfig {
-        skip_on_complete_syllable: true,
+        suppress: crate::config::AtfSuppress { complete_syllable: true, ..crate::config::AtfSuppress::default() },
         eng_word_min_length: 5,
         // 기존 테스트는 사전 hit 즉시 발화하는 종전 동작을 가정한다.
         ..AutoTypeFixConfig::default()
@@ -996,7 +996,7 @@ fn reverse_user_dict_fires_for_non_dictionary_word() {
 
     let config = AutoTypeFixConfig {
         eng_word_min_length: 5,
-        skip_on_complete_syllable: false,
+        suppress: crate::config::AtfSuppress { complete_syllable: false, ..crate::config::AtfSuppress::default() },
         ..AutoTypeFixConfig::default()
     };
 
@@ -1034,7 +1034,7 @@ fn reverse_user_dict_disabled_by_config() {
 
     let config = AutoTypeFixConfig {
         eng_word_min_length: 5,
-        user_dict_enabled: false,
+        user_dict: crate::config::AtfUserDict { enabled: false },
         ..AutoTypeFixConfig::default()
     };
 
@@ -1089,7 +1089,7 @@ fn reverse_user_dict_still_respects_complete_syllable_skip() {
 
     let config = AutoTypeFixConfig {
         eng_word_min_length: 5,
-        skip_on_complete_syllable: true,
+        suppress: crate::config::AtfSuppress { complete_syllable: true, ..crate::config::AtfSuppress::default() },
         ..AutoTypeFixConfig::default()
     };
 
@@ -1107,7 +1107,7 @@ fn reverse_user_dict_still_respects_complete_syllable_skip() {
 // 조합에서만 replace_composition=true. 순방향은 word 모드, 역방향은 word 모드 &&
 // committed_chars==0. false 경로(음절/committed 섞임)는 기존 삭제 경로와 바이트 동일.
 
-/// 순방향 word 모드: 보유 영문 라이브 조합 → replace_composition=true.
+/// 순방향 word 모드: 보유 영문 라이브 조합 → `replace_composition=true`.
 #[test]
 fn test_forward_word_mode_sets_replace_composition() {
     let mut buf = KeystrokeBuffer::new();
@@ -1142,7 +1142,7 @@ fn test_forward_word_mode_sets_replace_composition() {
     );
 }
 
-/// 순방향 음절 모드(word_mode=false 기본): replace_composition=false — 무회귀 삭제 경로.
+/// 순방향 음절 모드(`word_mode`=false 기본): `replace_composition=false` — 무회귀 삭제 경로.
 #[test]
 fn test_forward_syllable_mode_no_replace_composition() {
     let mut buf = KeystrokeBuffer::new();
@@ -1176,7 +1176,7 @@ fn test_forward_syllable_mode_no_replace_composition() {
     );
 }
 
-/// 역방향 word 모드 committed=0 단일 라이브 조합 → replace_composition=true.
+/// 역방향 word 모드 committed=0 단일 라이브 조합 → `replace_composition=true`.
 #[test]
 fn test_reverse_word_mode_live_sets_replace_composition() {
     let mut buf = KeystrokeBuffer::new();
@@ -1209,7 +1209,7 @@ fn test_reverse_word_mode_live_sets_replace_composition() {
     );
 }
 
-/// 역방향 word 모드지만 committed>0(확정 섞임) → replace_composition=false(방어).
+/// 역방향 word 모드지만 committed>0(확정 섞임) → `replace_composition`=false(방어).
 #[test]
 fn test_reverse_word_mode_committed_nonzero_no_replace_composition() {
     let mut buf = KeystrokeBuffer::new();
@@ -1240,7 +1240,7 @@ fn test_reverse_word_mode_committed_nonzero_no_replace_composition() {
     );
 }
 
-/// 역방향 음절 모드(word_mode=false): replace_composition=false — 무회귀 삭제 경로.
+/// 역방향 음절 모드(`word_mode`=false): `replace_composition=false` — 무회귀 삭제 경로.
 #[test]
 fn test_reverse_syllable_mode_no_replace_composition() {
     let mut buf = KeystrokeBuffer::new();
@@ -1366,7 +1366,7 @@ fn kc(c: char) -> KeyCode {
     }
 }
 
-/// 사용자 설정 재현: 390 + [vowel_strict, sun_arae_batchim] + bidirectional_combine.
+/// 사용자 설정 재현: 390 + [`vowel_strict`, `sun_arae_batchim`] + `bidirectional_combine`.
 fn config_390_ext() -> crate::config::Config {
     let mut config = crate::config::Config::default();
     config.engine.korean.layout = "ko_3bul390".to_string();
@@ -1439,7 +1439,7 @@ fn test_forward_ext_rule_set_off_does_not_combine() {
 }
 
 /// `vowel_strict`: v/b 키의 ㅗ·ㅜ 는 뒤따르는 모음과 합쳐지지 않는다 (시뮬레이션도 엔진과 동일).
-/// `/` 키(context_alt → ㅗ)는 초성 뒤에서 ㅏ 와 합쳐져 "과".
+/// `/` 키(`context_alt` → ㅗ)는 초성 뒤에서 ㅏ 와 합쳐져 "과".
 #[test]
 fn test_forward_ext_vowel_strict_matches_engine() {
     let config = config_390_ext();
@@ -1451,7 +1451,7 @@ fn test_forward_ext_vowel_strict_matches_engine() {
     assert_eq!(sim.convert("k/f"), "과");
 }
 
-/// 부분 접두 탐색(replay_keys)도 같은 조합을 쓴다: "닫다" 의 마지막 음절 "다" 는 "uf" 재생.
+/// 부분 접두 탐색(`replay_keys`)도 같은 조합을 쓴다: "닫다" 의 마지막 음절 "다" 는 "uf" 재생.
 #[test]
 fn test_forward_ext_replay_keys_use_engine_composition() {
     let config = config_390_ext();
@@ -1521,7 +1521,7 @@ fn test_forward_skips_english_word_prefix() {
     }
     // 끄면(skip_on_english_word=false) 예전처럼 접두도 교정 대상.
     let mut off = atf_forward_config();
-    off.skip_on_english_word = false;
+    off.suppress.english_word = false;
     assert!(check_forward(&forward_buffer("auth"), &off, "ko_2bulstd", "qwerty", &empty_bl()).is_some());
 }
 
@@ -1573,7 +1573,7 @@ fn test_forward_boundary_still_respects_guards() {
     assert!(matches!(boundary("thro", &off, &bl), AtfOutcome::NoMatch));
     // skip_on_english_word=false 면 사전 단어 검사 자체를 안 하므로(기존 규칙) 접두도 교정 대상.
     let mut skip_off = atf_forward_config();
-    skip_off.skip_on_english_word = false;
+    skip_off.suppress.english_word = false;
     assert!(boundary("thro", &skip_off, &bl).into_fix().is_some());
     // 마지막이 독립 자모로 끝나는 열("gksrm"=한그)은 단어 전체 확정에 쓰지 않는다.
     assert!(matches!(boundary("gksrmf", &cfg, &bl), AtfOutcome::Fix(_)));

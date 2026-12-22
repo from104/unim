@@ -1,6 +1,6 @@
 //! 명명 파이프 서버 — 설계서 §3.1 / §5.2 스레드 모델.
 //!
-//! - accept 스레드: `CreateNamedPipeW` (PIPE_UNLIMITED_INSTANCES) 루프, 연결마다 reader spawn.
+//! - accept 스레드: `CreateNamedPipeW` (`PIPE_UNLIMITED_INSTANCES`) 루프, 연결마다 reader spawn.
 //! - 연결당 reader 스레드: 라인 단위 파싱 → `IncomingQueue` push → `PostMessageW` 로 UI wake.
 //! - **reader 스레드에서 HWND 직접 조작 금지** (§5.2). UI 스레드만 창을 만진다.
 //! - SDDL 보안 기술자: ALL APPLICATION PACKAGES + Low-IL 쓰기 허용 (§3.1).
@@ -64,20 +64,20 @@ fn dup_live(token: isize) -> Option<DupHandle> {
     use windows::Win32::Foundation::{DuplicateHandle, DUPLICATE_SAME_ACCESS};
     use windows::Win32::System::Threading::GetCurrentProcess;
     let live = LIVE_CONNS.lock().unwrap();
-    let raw = live.iter().find(|&&(id, _)| id as isize == token)?.1;
+    let raw = live.iter().find(|&&(id, _)| isize::try_from(id).ok() == Some(token))?.1;
     let mut out = HANDLE::default();
     let ok = unsafe {
         DuplicateHandle(
             GetCurrentProcess(),
             HANDLE(raw as *mut _),
             GetCurrentProcess(),
-            &mut out,
+            &raw mut out,
             0,
             false,
             DUPLICATE_SAME_ACCESS,
         )
     };
-    ok.ok().map(|_| DupHandle(out))
+    ok.ok().map(|()| DupHandle(out))
 }
 use crate::protocol::voice_wire::{self, VoiceFrame};
 use crate::protocol::{WireMsg, MAX_LINE_BYTES, PIPE_BASE_NAME, PIPE_SDDL, WIRE_VERSION};
@@ -85,9 +85,9 @@ use crate::voice_proc::HubEvent;
 
 /// reader → UI 스레드로 전달되는 항목. `conn_id` 는 owner 단절 추적용.
 pub enum Incoming {
-    /// 정상 파싱된 메시지 (conn_id 동봉). WireMsg 가 커서 Box 로 간접화 (clippy).
+    /// 정상 파싱된 메시지 (`conn_id` 동봉). `WireMsg` 가 커서 Box 로 간접화 (clippy).
     /// `conn_handle` = 이 연결의 파이프 핸들 raw(isize) — 역방향 송신(§11.E)에 owner
-    /// 연결로 WriteFile 하기 위해 UI 스레드가 OwnerState/window 에 보관한다. reader 와
+    /// 연결로 `WriteFile` 하기 위해 UI 스레드가 OwnerState/window 에 보관한다. reader 와
     /// UI 가 같은 핸들을 동시에 ReadFile/WriteFile 하나 방향이 반대라 안전(byte pipe).
     Msg { conn_id: u64, conn_handle: isize, msg: Box<WireMsg> },
     /// 연결 종료 — owner 가 이 conn 이면 UI 스레드가 즉시 숨김 (§3.4-3).
@@ -95,7 +95,7 @@ pub enum Incoming {
     /// 음성 확장 메시지(`voice_wire::is_voice_cmd`). `client_pid` = 연결의 **커널** pid —
     /// 메시지 안의 pid 는 믿지 않는다(와이어 계약 §5).
     Voice { conn_id: u64, conn_handle: isize, client_pid: u32, frame: Box<VoiceFrame> },
-    /// 감독 스레드(voice_proc)가 UI 스레드에 알리는 내부 사건.
+    /// 감독 스레드(`voice_proc`)가 UI 스레드에 알리는 내부 사건.
     Hub(HubEvent),
 }
 
@@ -111,7 +111,7 @@ static NEXT_CONN_ID: AtomicU64 = AtomicU64::new(1);
 pub fn pipe_name() -> String {
     let mut sid: u32 = 0;
     let pid = unsafe { GetCurrentProcessId() };
-    let ok = unsafe { ProcessIdToSessionId(pid, &mut sid) };
+    let ok = unsafe { ProcessIdToSessionId(pid, &raw mut sid) };
     if ok.is_err() {
         logln!("pipe_name: ProcessIdToSessionId failed err={:?}", unsafe {
             GetLastError()
@@ -124,8 +124,8 @@ fn to_wide(s: &str) -> Vec<u16> {
     s.encode_utf16().chain(std::iter::once(0)).collect()
 }
 
-/// SDDL 문자열로 SECURITY_ATTRIBUTES 를 만든다. 실패해도 None 반환(기본 보안으로 계속).
-/// 반환된 PSECURITY_DESCRIPTOR 는 LocalFree 로 해제해야 하나, 서버 수명 = 프로세스 수명이라
+/// SDDL 문자열로 `SECURITY_ATTRIBUTES` 를 만든다. 실패해도 None 반환(기본 보안으로 계속).
+/// 반환된 `PSECURITY_DESCRIPTOR` 는 `LocalFree` 로 해제해야 하나, 서버 수명 = 프로세스 수명이라
 /// 의도적으로 leak 한다 (상주 프로세스, 1회 할당).
 fn build_security_attributes() -> Option<SECURITY_ATTRIBUTES> {
     let sddl_w = to_wide(PIPE_SDDL);
@@ -134,7 +134,7 @@ fn build_security_attributes() -> Option<SECURITY_ATTRIBUTES> {
         ConvertStringSecurityDescriptorToSecurityDescriptorW(
             PCWSTR(sddl_w.as_ptr()),
             1, // SDDL_REVISION_1
-            &mut psd,
+            &raw mut psd,
             None,
         )
     };
@@ -142,7 +142,7 @@ fn build_security_attributes() -> Option<SECURITY_ATTRIBUTES> {
         Ok(()) => {
             logln!("security: SDDL applied = {PIPE_SDDL}");
             Some(SECURITY_ATTRIBUTES {
-                nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+                nLength: unim_num::size_u32::<SECURITY_ATTRIBUTES>(),
                 lpSecurityDescriptor: psd.0,
                 bInheritHandle: false.into(),
             })
@@ -198,7 +198,7 @@ impl Drop for OvlEvent {
     }
 }
 
-/// 한 핸들에서 overlapped ReadFile 을 동기처럼 수행. 성공 시 읽은 바이트 수 반환.
+/// 한 핸들에서 overlapped `ReadFile` 을 동기처럼 수행. 성공 시 읽은 바이트 수 반환.
 /// 0 바이트/실패는 Err — 호출부가 EOF/broken 으로 간주한다.
 fn overlapped_read(handle: HANDLE, buf: &mut [u8]) -> Result<u32, ()> {
     let ovl_ev = OvlEvent::new().ok_or(())?;
@@ -207,7 +207,7 @@ fn overlapped_read(handle: HANDLE, buf: &mut [u8]) -> Result<u32, ()> {
         ..Default::default()
     };
     let mut read: u32 = 0;
-    let r = unsafe { ReadFile(handle, Some(buf), Some(&mut read), Some(&mut ovl)) };
+    let r = unsafe { ReadFile(handle, Some(buf), Some(&raw mut read), Some(&raw mut ovl)) };
     if r.is_err() {
         let e = unsafe { GetLastError() };
         if e != ERROR_IO_PENDING {
@@ -219,7 +219,7 @@ fn overlapped_read(handle: HANDLE, buf: &mut [u8]) -> Result<u32, ()> {
             WaitForSingleObject(ovl_ev.event, INFINITE);
         }
         let mut transferred: u32 = 0;
-        let gr = unsafe { GetOverlappedResult(handle, &ovl, &mut transferred, false) };
+        let gr = unsafe { GetOverlappedResult(handle, &raw const ovl, &raw mut transferred, false) };
         if gr.is_err() {
             return Err(());
         }
@@ -231,7 +231,7 @@ fn overlapped_read(handle: HANDLE, buf: &mut [u8]) -> Result<u32, ()> {
     Ok(read)
 }
 
-/// 한 핸들에서 overlapped WriteFile 을 동기처럼 수행. 전체 바이트 전송 시 Ok.
+/// 한 핸들에서 overlapped `WriteFile` 을 동기처럼 수행. 전체 바이트 전송 시 Ok.
 fn overlapped_write(handle: HANDLE, bytes: &[u8]) -> Result<u32, ()> {
     let ovl_ev = OvlEvent::new().ok_or(())?;
     let mut ovl = OVERLAPPED {
@@ -239,7 +239,7 @@ fn overlapped_write(handle: HANDLE, bytes: &[u8]) -> Result<u32, ()> {
         ..Default::default()
     };
     let mut written: u32 = 0;
-    let r = unsafe { WriteFile(handle, Some(bytes), Some(&mut written), Some(&mut ovl)) };
+    let r = unsafe { WriteFile(handle, Some(bytes), Some(&raw mut written), Some(&raw mut ovl)) };
     if r.is_err() {
         let e = unsafe { GetLastError() };
         if e != ERROR_IO_PENDING {
@@ -249,7 +249,7 @@ fn overlapped_write(handle: HANDLE, bytes: &[u8]) -> Result<u32, ()> {
             WaitForSingleObject(ovl_ev.event, INFINITE);
         }
         let mut transferred: u32 = 0;
-        let gr = unsafe { GetOverlappedResult(handle, &ovl, &mut transferred, false) };
+        let gr = unsafe { GetOverlappedResult(handle, &raw const ovl, &raw mut transferred, false) };
         if gr.is_err() {
             return Err(());
         }
@@ -258,15 +258,15 @@ fn overlapped_write(handle: HANDLE, bytes: &[u8]) -> Result<u32, ()> {
     Ok(written)
 }
 
-/// overlapped ConnectNamedPipe 를 동기처럼 수행. ERROR_PIPE_CONNECTED(535)·정상 완료는
-/// Ok, 그 외 실패는 Err. (이벤트 시그널 후 GetOverlappedResult 로 완료 확인.)
+/// overlapped `ConnectNamedPipe` 를 동기처럼 수행. `ERROR_PIPE_CONNECTED`(535)·정상 완료는
+/// Ok, 그 외 실패는 Err. (이벤트 시그널 후 `GetOverlappedResult` 로 완료 확인.)
 fn overlapped_connect(handle: HANDLE) -> Result<(), ()> {
     let ovl_ev = OvlEvent::new().ok_or(())?;
     let mut ovl = OVERLAPPED {
         hEvent: ovl_ev.event,
         ..Default::default()
     };
-    let r = unsafe { ConnectNamedPipe(handle, Some(&mut ovl)) };
+    let r = unsafe { ConnectNamedPipe(handle, Some(&raw mut ovl)) };
     if r.is_ok() {
         // overlapped 모드에서 즉시 성공은 드물지만 허용.
         return Ok(());
@@ -284,7 +284,7 @@ fn overlapped_connect(handle: HANDLE) -> Result<(), ()> {
         WaitForSingleObject(ovl_ev.event, INFINITE);
     }
     let mut transferred: u32 = 0;
-    let gr = unsafe { GetOverlappedResult(handle, &ovl, &mut transferred, false) };
+    let gr = unsafe { GetOverlappedResult(handle, &raw const ovl, &raw mut transferred, false) };
     if gr.is_err() {
         let e = unsafe { GetLastError() };
         // 대기 중 클라이언트가 이미 연결 완료한 경우도 535 로 나올 수 있다.
@@ -317,15 +317,15 @@ pub fn spawn_server(msg_hwnd: HWND, queue: IncomingQueue) {
                 PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED
             };
             let sa_ptr: Option<*const SECURITY_ATTRIBUTES> =
-                sa.as_ref().map(|s| s as *const SECURITY_ATTRIBUTES);
+                sa.as_ref().map(std::ptr::from_ref::<SECURITY_ATTRIBUTES>);
             let handle = unsafe {
                 CreateNamedPipeW(
                     PCWSTR(name_w.as_ptr()),
                     flags,
                     PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT,
                     PIPE_UNLIMITED_INSTANCES,
-                    MAX_LINE_BYTES as u32, // out buffer
-                    MAX_LINE_BYTES as u32, // in buffer
+                    u32::try_from(MAX_LINE_BYTES).unwrap_or(u32::MAX), // out buffer
+                    u32::try_from(MAX_LINE_BYTES).unwrap_or(u32::MAX), // in buffer
                     0,                     // default timeout
                     sa_ptr,
                 )
@@ -352,7 +352,7 @@ pub fn spawn_server(msg_hwnd: HWND, queue: IncomingQueue) {
             let conn_id = NEXT_CONN_ID.fetch_add(1, Ordering::SeqCst);
             // 클라이언트 pid 조회 (진단·owner 단절 로그용).
             let mut client_pid: u32 = 0;
-            let _ = unsafe { GetNamedPipeClientProcessId(handle, &mut client_pid) };
+            let _ = unsafe { GetNamedPipeClientProcessId(handle, &raw mut client_pid) };
             logln!(
                 "pipe: client connected conn_id={conn_id} client_pid={client_pid} \
                  active_instances={instance_count}"
@@ -362,7 +362,7 @@ pub fn spawn_server(msg_hwnd: HWND, queue: IncomingQueue) {
             let h_val = handle.0 as isize;
             register_conn(conn_id, h_val);
             std::thread::spawn(move || {
-                reader_loop(HANDLE(h_val as *mut _), conn_id, client_pid, q, hwnd_raw);
+                reader_loop(HANDLE(h_val as *mut _), conn_id, client_pid, &q, hwnd_raw);
             });
         }
     });
@@ -373,31 +373,28 @@ fn reader_loop(
     handle: HANDLE,
     conn_id: u64,
     client_pid: u32,
-    queue: IncomingQueue,
+    queue: &IncomingQueue,
     hwnd_raw: isize,
 ) {
     // 역방향 송신(§11.E)용 연결 토큰 — 핸들 번호가 아니라 다시 쓰이지 않는 conn_id.
-    let conn_handle = conn_id as isize;
+    let conn_handle = isize::try_from(conn_id).unwrap_or(isize::MAX);
     let mut acc: Vec<u8> = Vec::with_capacity(4096);
     let mut buf = vec![0u8; 64 * 1024];
     loop {
         // B4-2: overlapped read — 같은 핸들의 reverse WriteFile 을 막지 않는다.
-        let read = match overlapped_read(handle, &mut buf) {
-            Ok(n) => n,
-            Err(()) => {
-                logln!(
-                    "pipe: reader EOF/broken conn_id={conn_id} client_pid={client_pid} err={:?}",
-                    unsafe { GetLastError() }
-                );
-                break;
-            }
+        let Ok(read) = overlapped_read(handle, &mut buf) else {
+            logln!(
+                "pipe: reader EOF/broken conn_id={conn_id} client_pid={client_pid} err={:?}",
+                unsafe { GetLastError() }
+            );
+            break;
         };
         acc.extend_from_slice(&buf[..read as usize]);
         // 누적 버퍼에서 \n 기준으로 라인 추출.
         while let Some(pos) = acc.iter().position(|&b| b == b'\n') {
             let line: Vec<u8> = acc.drain(..=pos).collect();
             let line = &line[..line.len() - 1]; // \n 제거
-            handle_line(line, conn_id, conn_handle, client_pid, &queue, hwnd_raw);
+            handle_line(line, conn_id, conn_handle, client_pid, queue, hwnd_raw);
         }
         // 라인 종결 없이 비대해진 버퍼는 버린다 (악성/깨진 스트림 방어).
         if acc.len() > MAX_LINE_BYTES {
@@ -493,8 +490,8 @@ fn handle_line(
 /// 역방향 송신 채널 — UI 스레드가 `try_send` 하고 전용 writer 스레드가 실제
 /// `WriteFile` 을 수행한다. 튜플 = (owner 연결 핸들 raw, 직렬화할 메시지).
 ///
-/// **B4 freeze 수정의 핵심**: 과거에는 WM_LBUTTONDOWN / WH_MOUSE_LL 콜백(둘 다 UI
-/// 스레드)이 클릭 핸들러 안에서 블로킹 `WriteFile`(PIPE_WAIT 바이트 파이프)을 직접
+/// **B4 freeze 수정의 핵심**: 과거에는 `WM_LBUTTONDOWN` / `WH_MOUSE_LL` 콜백(둘 다 UI
+/// 스레드)이 클릭 핸들러 안에서 블로킹 `WriteFile`(`PIPE_WAIT` 바이트 파이프)을 직접
 /// 호출했다. TSF 측 reader 가 죽은 race window 에선 파이프 버퍼를 비워줄 주체가 없어
 /// `WriteFile` 이 무한 블록 → GetMessageW/DispatchMessageW 펌프가 영영 복귀하지 못해
 /// 팝업이 freeze 됐다. 이제 UI 스레드는 절대 블록되지 않는 `try_send`(큐 full 이면
@@ -579,7 +576,7 @@ struct WireHead {
     cmd: String,
 }
 
-/// 역방향 송신(렌더러→TSF, §11.C/E) — owner 연결 핸들로 JSON line+`\n` WriteFile.
+/// 역방향 송신(렌더러→TSF, §11.C/E) — owner 연결 핸들로 JSON line+`\n` `WriteFile`.
 /// fire-and-forget. 실패는 로그만(타이핑·표시 무영향). `conn_handle` = `Incoming::Msg`
 /// 에서 받은 raw isize. `WriteFile` 은 reader 의 `ReadFile` 과 방향이 반대라 동시 안전.
 ///

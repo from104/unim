@@ -96,11 +96,12 @@ impl std::fmt::Debug for CancelToken {
 }
 
 impl CancelToken {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
     fn hooks(&self) -> std::sync::MutexGuard<'_, Vec<CancelHook>> {
-        self.inner.hooks.lock().unwrap_or_else(|e| e.into_inner())
+        self.inner.hooks.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
     /// 멈추라고 알린다. 걸어 둔 알림을 모두 부른다. 알림은 잠금을 놓은 뒤 부르므로 알림 안에서 다른 표를
     /// 멈추거나 알림을 걸고 풀어도 된다.
@@ -111,6 +112,7 @@ impl CancelToken {
             h.fire();
         }
     }
+    #[must_use]
     pub fn is_cancelled(&self) -> bool {
         self.inner.flag.load(std::sync::atomic::Ordering::SeqCst)
     }
@@ -124,7 +126,7 @@ impl CancelToken {
     /// 멈추라는 알림을 받을 함수를 건다. 이미 멈췄으면 곧바로 한 번 부른다. 돌려받은 값을 버리면 풀린다.
     pub fn on_cancel(&self, hook: impl Fn() + Send + Sync + 'static) -> CancelHookGuard {
         let id = self.inner.next_id.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let h = CancelHook { id, f: std::sync::Arc::new(hook), fired: Default::default() };
+        let h = CancelHook { id, f: std::sync::Arc::new(hook), fired: std::sync::Arc::default() };
         self.hooks().push(h.clone());
         // 거는 사이에 멈췄으면 `cancel` 이 이 알림을 못 봤을 수 있다. 두 번 불리지는 않는다(`fired`).
         if self.is_cancelled() {
@@ -246,6 +248,10 @@ impl Default for RunPrefs {
 /// 올라간 모델 하나.
 pub trait SpeechEngine {
     /// 한 구간(16 kHz mono f32)을 인식한다.
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 까닭을 적은 문자열을 돌려준다.
     fn recognize(&mut self, pcm: &[f32]) -> Result<Recognized, String>;
     /// 실제로 올라간 연산 장치 이름(로그용).
     fn backend_name(&self) -> String;
@@ -259,6 +265,10 @@ pub trait SpeechEngine {
     }
     /// 이번 구간만의 옵션으로 인식한다. 기본 구현은 언어를 무시하고 [`recognize`](Self::recognize) 를
     /// 부른다 — 시각은 비우고, 멈춤은 구간 앞뒤로만 본다. 실패는 모두 [`AsrError::Segment`] 다.
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 `AsrError` 를 돌려준다.
     fn recognize_with(&mut self, pcm: &[f32], o: &RecognizeOptions) -> Result<Recognized, AsrError> {
         if o.cancel.is_some_and(CancelToken::is_cancelled) {
             return Err(AsrError::Cancelled);
@@ -278,6 +288,10 @@ pub trait Engine: Sync {
     /// 카탈로그 밖 파일(`--model`·`local:`)을 이 엔진이 올릴 수 있는가. `kind` 는 카탈로그가 준 값.
     fn claims(&self, path: &Path, kind: Option<&str>) -> bool;
     /// 모델을 올리고 예열까지 마친다.
+    ///
+    /// # Errors
+    ///
+    /// 실패하면 까닭을 적은 문자열을 돌려준다.
     fn load(&self, req: &LoadRequest) -> Result<Box<dyn SpeechEngine>, String>;
     /// 이 엔진이 쓸 수 있는 GPU. GPU 를 쓰지 않는 엔진은 빈 목록.
     fn gpu_devices(&self) -> Vec<GpuDevice> {
@@ -334,7 +348,7 @@ mod tests {
         let req = LoadRequest { path: Path::new("/m/a.echo"), kind: None, language: "ko", device: DevicePref::Cpu };
         let mut m = ECHO.load(&req).unwrap();
         assert_eq!(m.recognize(&[0.0; 3]).unwrap().text, "3");
-        assert!(ECHO.gpu_devices().is_empty());
+        assert_eq!(ECHO.gpu_devices(), [] as [GpuDevice; 0]);
     }
 
     #[test]
