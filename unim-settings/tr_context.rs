@@ -10,6 +10,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+/// `@tr` 문자열을 두는 .slint 파일들(`ui/` 아래). 여기 없는 파일의 문자열은 영어 번역에서 빠진다.
+pub const TR_SOURCES: [&str; 4] = ["settings.slint", "parts.slint", "strings.slint", "snippet_add.slint"];
+
 /// Slint 문자열 리터럴 본문(따옴표 안)을 실제 문자열로 푼다.
 fn unescape_slint(raw: &str) -> String {
     let mut out = String::new();

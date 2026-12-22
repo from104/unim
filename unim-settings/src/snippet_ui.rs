@@ -417,7 +417,7 @@ fn on_config_changed(ui: &SettingsWindow, config: &Rc<RefCell<Config>>) {
         Err(e) => ui.set_snippet_trigger_error(err_text(&tr, &e)),
     }
 
-    let reg = crate::split_keys(&ui.get_snippet_register_keys());
+    let reg = crate::key_check::split_keys(&ui.get_snippet_register_keys());
     let bad = invalid_hotkeys(&reg);
     if bad.is_empty() {
         next.register_keys = reg;
@@ -426,7 +426,7 @@ fn on_config_changed(ui: &SettingsWindow, config: &Rc<RefCell<Config>>) {
         ui.set_snippet_register_error(tr.invoke_sn_keys_invalid(bad.join(", ").as_str().into()));
     }
 
-    let undo = crate::split_keys(&ui.get_snippet_undo_keys());
+    let undo = crate::key_check::split_keys(&ui.get_snippet_undo_keys());
     let bad = invalid_hotkeys(&undo);
     if bad.is_empty() {
         next.undo_keys = undo;

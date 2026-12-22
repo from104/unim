@@ -15,7 +15,8 @@ use unim_gui_common::voice_model_download::{
     format_size, is_busy, percent, remove_model as remove_files, DlErrorCode, DlEvent, DownloadJob,
 };
 
-use crate::{voice_backend_from_index, SettingsWindow, Tr, VoiceModelRow};
+use crate::voice_page::voice_backend_from_index;
+use crate::{SettingsWindow, Tr, VoiceModelRow};
 
 // ───────────────────────── 순수 부분 ─────────────────────────
 
@@ -352,7 +353,7 @@ fn recommended_now(ui: &SettingsWindow, probe: Option<&DeviceProbe>) -> VoiceMod
         Some(p) => (matches!(p.gpu, GpuProbe::Found(_)), p.auto_uses_gpu()),
         None => (false, false), // 조사 전: 안전하게 CPU 용
     };
-    let engine = crate::voice_engine_from_index(ui.get_voice_engine_index());
+    let engine = crate::voice_page::voice_engine_from_index(ui.get_voice_engine_index());
     let gpu = voice_models::uses_gpu(backend, any_gpu, any_discrete);
     voice_models::recommended_available(gpu, engine, |e| !matches!(probe, Some(p) if !p.has_engine(e)))
 }
@@ -369,7 +370,7 @@ pub fn auto_pick_here(ui: &SettingsWindow) -> VoiceModel {
             None => (false, false),
         };
         let gpu = voice_models::uses_gpu(backend, any_gpu, any_discrete);
-        let engine = crate::voice_engine_from_index(ui.get_voice_engine_index());
+        let engine = crate::voice_page::voice_engine_from_index(ui.get_voice_engine_index());
         let dirs = voice_models::search_dirs();
         voice_models::auto_order_for(gpu, engine)
             .into_iter()
@@ -384,7 +385,7 @@ fn refresh(ui: &SettingsWindow) {
     let Some((views, banner, banner_id, note)) = with_state(|st| {
         let rec = recommended_now(ui, st.probe.as_ref());
         // 엔진 콤보가 고른 엔진의 모델만 보인다(자동이면 전부).
-        let engine = crate::voice_engine_from_index(ui.get_voice_engine_index());
+        let engine = crate::voice_page::voice_engine_from_index(ui.get_voice_engine_index());
         let views: Vec<RowView> = CATALOG
             .iter()
             .enumerate()
@@ -622,12 +623,12 @@ pub fn wire(ui: &SettingsWindow) {
             if let Ok(mut g) = crate::VOICE_ENGINES_AVAILABLE.lock() {
                 (*g).clone_from(&probe.engines);
             }
-            let model = crate::voice_model_from_ui(&ui);
-            crate::push_voice_engine_to_ui(&ui, crate::voice_engine_from_index(ui.get_voice_engine_index()));
-            crate::push_voice_model_to_ui(&ui, &model);
+            let model = crate::voice_page::voice_model_from_ui(&ui);
+            crate::voice_page::push_voice_engine_to_ui(&ui, crate::voice_page::voice_engine_from_index(ui.get_voice_engine_index()));
+            crate::voice_page::push_voice_model_to_ui(&ui, &model);
             with_state(|st| st.probe = Some(probe));
             // 장치를 알게 됐으니 모델 옵션 콤보도 다시 채운다(자동이면 실제로 쓸 모델로).
-            crate::push_voice_opts_models(&ui, &model);
+            crate::voice_page::push_voice_opts_models(&ui, &model);
             refresh(&ui);
         });
     });

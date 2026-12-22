@@ -1144,7 +1144,7 @@ async fn hw_case6_atf_seed(
     // ATF 발동 확인은 `GetGlobalMode` 가 아니라 `AutoTypefixApply` 시그널로 한다 —
     // `GetGlobalMode`(InputMethodService::global_mode)는 `SetGlobalMode` RPC로만
     // 갱신되고 ProcessKeyEvent 응답의 `mode_changed`(ATF 자동 전환 포함)는 그 상태를
-    // 갱신하지 않은 채 `GlobalModeChanged` 시그널만 쏜다(service.rs:476 vs :2028-2034
+    // 갱신하지 않은 채 `GlobalModeChanged` 시그널만 쏜다(service/input_method.rs 와 service/input_context.rs
     // 실측 — 자동 전환 뒤 `GetGlobalMode` 가 계속 이전 값을 돌려준다). 이 어긋남은
     // U13 소유 파일 밖이라 여기서 고치지 않고 시그널 기반 검증으로 우회한다.
     let mut atf_stream = match ic.receive_auto_typefix_apply().await {

@@ -44,7 +44,7 @@ const MODIFIER_KEYSYMS = new Set([
  * 로컬 /usr/lib/x86_64-linux-gnu/mutter-14/Clutter-14.gir 실측 값:
  *   normal0, alpha1, digits2, number3, phone4, url5, email6, name7,
  *   password8, date9, time10, datetime11, terminal12.
- * UNIM ContentPurpose(src/config.rs:267-298): Normal0, Password1, Pin2,
+ * UNIM ContentPurpose(src/config/mode.rs): Normal0, Password1, Pin2,
  * Email3, Number4, Url5, Terminal6.
  *
  * GTK(GtkInputPurpose)·IBus(IBusInputPurpose)와 9·10 의 의미가 다르다
@@ -606,7 +606,7 @@ class UnimInputMethod extends Clutter.InputMethod {
             const flushed = this._preeditText;
             this._preeditText = '';
             // 엔진 상태 초기화. 단 데몬의 Reset 은 비운 조합을 **CommitText 시그널로
-            // 되쏜다**(unim-dbus/src/service.rs 의 reset(): `Self::commit_text(...)`).
+            // 되쏜다**(unim-dbus/src/service/input_context.rs 의 reset(): `Self::commit_text(...)`).
             // 그 메아리는 비동기라 **캐럿이 이미 이동한 뒤에** 도착하고, 그대로 커밋하면
             // 클릭한 자리에 같은 글자가 한 번 더 들어간다. 이미 mutter 가 제자리에
             // 커밋했으므로 짧은 창 동안 같은 문자열의 메아리를 무시한다.

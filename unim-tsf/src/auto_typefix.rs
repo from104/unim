@@ -1,6 +1,6 @@
 //! `AutoTypeFix` 오케스트레이션 (TSF 로컬 포팅)
 //!
-//! engine_worker.rs:679-900 의 per-context 오케스트레이션을 TSF 단일 인스턴스로 포팅.
+//! `engine_worker/typefix.rs` 의 per-context 오케스트레이션을 TSF 단일 인스턴스로 포팅.
 //! Linux daemon 과 달리 컨텍스트가 하나이므로 `HashMap` 없이 단일 구조체로 관리.
 
 use std::time::{Duration, Instant};

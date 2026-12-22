@@ -38,9 +38,9 @@ make sandbox-{gtk3,gtk4,qt5,qt6,xim,indicator}
 ## 5지점 동기화 (config 변경 시)
 | 지점 | 파일 | 담당 |
 |------|------|------|
-| 코어 | `src/config.rs` | engine-frontend-manager |
-| CLI | `unim-cli/src/main.rs` ConfigKey | engine-frontend-manager |
-| DBus | `unim-dbus/src/service.rs` get/set_config | engine-frontend-manager |
+| 코어 | `src/config.rs`, `src/config/` | engine-frontend-manager |
+| CLI | `unim-cli/src/args.rs` ConfigKey, `config_set.rs` | engine-frontend-manager |
+| DBus | `unim-dbus/src/config_kv.rs` get/set_config | engine-frontend-manager |
 | GUI | `unim-gui-{gtk,qt}/src/settings_dialog.rs` 등 | ui-manager |
 | GNOME | `unim-gnome-extension/prefs.js` 또는 gschema | ui-manager |
 

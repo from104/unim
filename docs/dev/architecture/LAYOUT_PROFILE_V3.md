@@ -131,9 +131,9 @@ config 키 추가 표준 5지점 모두 반영:
 
 | 지점 | 파일·위치 | 비고 |
 |---|---|---|
-| 엔진 코어 | [`src/config.rs:516-540`](../../../src/config.rs#L516-L540) | `KoreanConfig.bidirectional_combine` / `.chord_window_ms` |
-| CLI | [`unim-cli/src/main.rs:443-450`](../../../unim-cli/src/main.rs#L443-L450), [1190-1212](../../../unim-cli/src/main.rs#L1190-L1212) | `ConfigKey::KoreanBidirectionalCombine` / `KoreanChordWindowMs` show/set |
-| DBus | [`unim-dbus/src/service.rs:755-763`](../../../unim-dbus/src/service.rs#L755-L763), [999-1010](../../../unim-dbus/src/service.rs#L999-L1010) | get/set 라우팅 |
+| 엔진 코어 | [`src/config/korean.rs`](../../../src/config/korean.rs) | `KoreanConfig.bidirectional_combine` / `.chord_window_ms` |
+| CLI | [`unim-cli/src/args.rs`](../../../unim-cli/src/args.rs), [`config_set.rs`](../../../unim-cli/src/config_set.rs) | `ConfigKey::KoreanBidirectionalCombine` / `KoreanChordWindowMs` show/set |
+| DBus | [`unim-dbus/src/config_kv.rs`](../../../unim-dbus/src/config_kv.rs) | get/set 라우팅 |
 | GTK GUI | `unim-settings-gtk/src/settings_dialog.rs` (0.5.0 에서 제거됨) | `MoachigiHandle` 그룹 |
 | Locales (ko/en) | `unim-settings-gtk/locales/{ko,en}.yml` | `row_moachigi_*` 키 |
 
@@ -247,7 +247,7 @@ match jamo {
 `tokio::spawn`은 비동기 타이머로 N ms 후 `ChordIdleFlush` 메시지를 engine_worker로 보낸다. 그동안 다른 키가 들어와 chord가 이미 flush되었으면 (epoch 증가), stale 메시지가 도착해도 무시한다:
 
 ```rust
-// engine_worker.rs:1639-1665
+// engine_worker/requests.rs (ChordIdleFlush)
 EngineRequest::ChordIdleFlush { context_id, epoch } => {
     if engine.chord_epoch() == epoch {
         engine.chord_idle_flush_commit()
@@ -257,7 +257,7 @@ EngineRequest::ChordIdleFlush { context_id, epoch } => {
 }
 ```
 
-코드: [chord_buffer.rs](../../../src/input_engine/chord_buffer.rs), [engine_worker.rs:283, 1639-1670](../../../unim-dbus/src/engine_worker.rs), [service.rs:203, 334, 1881-1920](../../../unim-dbus/src/service.rs).
+코드: [chord_buffer.rs](../../../src/input_engine/chord_buffer.rs), [`engine_worker/`](../../../unim-dbus/src/engine_worker), [`service/types.rs`](../../../unim-dbus/src/service/types.rs).
 
 ---
 
@@ -353,15 +353,15 @@ v2 trait `HangulComposer::add_jamo_with_meta(&mut self, jamo, meta)` 그대로. 
 | `LayoutProfile.moachigi: Option<MoachigiSpec>` | [schema.rs:355, 421](../../../src/keystroke/profile/schema.rs) |
 | v3 capability 결정 (`Some` ↔ `None`) | [schema.rs:395-405](../../../src/keystroke/profile/schema.rs#L395-L405) |
 | `LoadError::ArchaicJamoNotSupported` | [loader.rs:38, 107](../../../src/keystroke/profile/loader.rs) |
-| `KoreanConfig.bidirectional_combine` / `.chord_window_ms` | [config.rs:516-540](../../../src/config.rs#L516-L540) |
+| `KoreanConfig.bidirectional_combine` / `.chord_window_ms` | [`src/config/korean.rs`](../../../src/config/korean.rs) |
 | `chord_buffer` 모듈 | [src/input_engine/chord_buffer.rs](../../../src/input_engine/chord_buffer.rs) |
 | chord 통합 (press_key) | [src/input_engine/press_key.rs](../../../src/input_engine/press_key.rs) |
-| `chord_idle_flush_commit` | [engine.rs](../../../src/input_engine/engine.rs), [engine_worker.rs:283](../../../unim-dbus/src/engine_worker.rs#L283) |
-| `EngineRequest::ChordIdleFlush` | [unim-dbus/src/service.rs:203, 334](../../../unim-dbus/src/service.rs), [engine_worker.rs:1639](../../../unim-dbus/src/engine_worker.rs#L1639) |
-| tokio::spawn idle 타이머 | [unim-dbus/src/service.rs:1881-1920](../../../unim-dbus/src/service.rs#L1881-L1920) |
+| `chord_idle_flush_commit` | [engine.rs](../../../src/input_engine/engine.rs), [`engine_worker/`](../../../unim-dbus/src/engine_worker) |
+| `EngineRequest::ChordIdleFlush` | [`service/types.rs`](../../../unim-dbus/src/service/types.rs), [`engine_worker/`](../../../unim-dbus/src/engine_worker) |
+| tokio::spawn idle 타이머 | [`service/input_context.rs`](../../../unim-dbus/src/service/input_context.rs) |
 | GTK Moachigi group | `unim-settings-gtk/src/settings_dialog.rs` (0.5.0 에서 제거됨) (`MoachigiHandle`) |
-| CLI ConfigKey (set/show) | [unim-cli/src/main.rs:443, 1190-1212](../../../unim-cli/src/main.rs) |
-| DBus get/set 라우팅 | [unim-dbus/src/service.rs:755, 999](../../../unim-dbus/src/service.rs) |
+| CLI ConfigKey (set/show) | [`unim-cli/src/args.rs`](../../../unim-cli/src/args.rs), [`config_set.rs`](../../../unim-cli/src/config_set.rs) |
+| DBus get/set 라우팅 | [`unim-dbus/src/config_kv.rs`](../../../unim-dbus/src/config_kv.rs) |
 | 빌트인 안마태 자판 | [src/keystroke/keymap/ko_3bul_anmatae.json](../../../src/keystroke/keymap/ko_3bul_anmatae.json) |
 
 ---

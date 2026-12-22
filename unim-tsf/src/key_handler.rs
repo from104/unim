@@ -783,7 +783,7 @@ impl KeyDown<'_> {
         // 보유 영문(english_hold)은 코어가 추적하지 않는 TSF-측 committed=0 라이브 조합이다.
         // 경계/네비키(Enter/Tab/Esc/방향/Home/End/PgUp·Dn) 또는 넘패드(NumLock 숫자)가 오면
         // 보유분을 먼저 영문 그대로 확정한 뒤 키를 앱에 통과시켜야 한다. 정상 TSF 앱
-        // (wezterm/Word)은 OnTestKeyDown 의 commit_for_passthrough(text_service.rs:869/894)가
+        // (wezterm/Word)은 OnTestKeyDown 의 commit_for_passthrough(text_service/key_sink.rs)가
         // 이를 처리하지만, wmux(xterm.js/Blink)는 OnTestKeyDown 을 발화하지 않아 그 게이트가
         // 죽는다. 그러면 press_key 가 이 키를 미소비 → 아래 397 early-return 으로 빠져
         // confirm_english_hold(:501)에 도달하지 못해 보유 조합이 문서에 잔류한 채 키만 앱으로

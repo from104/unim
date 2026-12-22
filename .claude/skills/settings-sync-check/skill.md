@@ -11,17 +11,17 @@ UNIM에서 설정 한 개 추가가 실제로는 6곳 편집이다. 한 군데�
 
 필드 추가·변경·삭제 시 아래 순서로 작업하라. **각 항목 끝에서 `grep`으로 남은 참조가 없는지 확인**하라.
 
-### 1. `src/config.rs` — 진실 공급원
+### 1. `src/config.rs`, `src/config/*.rs` — 진실 공급원
 
 - 구조체 필드 추가: 타입·이름·`#[serde(default = "fn_name")]` + `default_fn_name()` 함수
 - 범위가 있다면 `Default` 구현 값과 별도로 clamp/검증 함수 제공 권장
 - 필드 삭제 시: `#[serde(default)]` 덕분에 구 config.json은 계속 읽힘. 삭제 후 `cargo check` 필수
 
-### 2. `unim-cli/src/main.rs` — CLI ConfigKey enum
+### 2. `unim-cli/src/args.rs`, `config_set.rs`, `config_show.rs` — CLI ConfigKey enum
 
 - `ConfigKey` enum에 `#[value(name = "kebab-case-name")]` 추가
-- `get_value()` / `set_value()` 매치 암 확장
-- 범위 검증: `set_value`에서 clamp 또는 에러
+- `config_show.rs` 와 `config_set.rs` 의 `config_set()` 계열 매치 암 확장
+- 범위 검증: `config_set`에서 clamp 또는 에러
 
 ### 3. `unim-cli/locales/*.yml` — 번역
 
@@ -29,7 +29,7 @@ UNIM에서 설정 한 개 추가가 실제로는 6곳 편집이다. 한 군데�
 - 키 이름은 ConfigKey 이름과 일치시키는 것이 관례
 - `grep -r "기존 키" unim-cli/locales/` 로 패턴 확인 후 같은 계층에 삽입
 
-### 4. `unim-dbus/src/service.rs` — DBus 메서드
+### 4. `unim-dbus/src/config_kv.rs` — DBus 메서드
 
 - **YAML 통짜 교환 모델이면 자동 커버** (이번 개편 후 기본)
 - 개별 키 인터페이스가 있다면 매치 암 확장

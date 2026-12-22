@@ -129,7 +129,7 @@ Wayland 키 이벤트 → vfunc_filter_key_event → KeyHandler → DBus Process
 
 ### per-context HashMap 수명
 
-`engine_worker.rs`의 `DestroyContext` 핸들러는 context_id에 묶인 **모든** 맵을 함께 정리해야 한다. 한 개라도 빠뜨리면 IBus Portal 경로(context_id가 단조 증가)에서 무제한 누적된다. 현재 대상:
+`engine_worker/requests.rs`의 `DestroyContext` 핸들러는 context_id에 묶인 **모든** 맵을 함께 정리해야 한다. 한 개라도 빠뜨리면 IBus Portal 경로(context_id가 단조 증가)에서 무제한 누적된다. 현재 대상:
 
 - `contexts`, `context_windows`, `keystroke_buffers`, `undo_states`, `recent_corrections`
 - `last_focused_context_id == Some(id)` 이면 `None`으로 리셋
@@ -140,7 +140,7 @@ Wayland 키 이벤트 → vfunc_filter_key_event → KeyHandler → DBus Process
 
 `connection.object_server().at(path, handler).await` 로 등록한 모든 핸들러는 대응하는 `remove::<T, _>(path).await` 경로가 존재해야 한다. 현재 대상:
 
-- [unim-dbus/src/service.rs](../../../unim-dbus/src/service.rs) `InputContextHandler::destroy`
+- [unim-dbus/src/service/input_context.rs](../../../unim-dbus/src/service/input_context.rs) `InputContextHandler::destroy`
 - [unim-dbus/src/ibus_compat/ibus_context.rs](../../../unim-dbus/src/ibus_compat/ibus_context.rs) `IBusInputContextHandler::destroy`
 
 핸들러가 남으면 zbus 내부 라우팅 테이블이 세션 수명 동안 계속 커진다.
@@ -204,12 +204,12 @@ print(f'big_anon_arenas={c}')"
 - **엔진 로직**: `src/input_engine/` - 한글/영어 키 처리, 모드 전환, 팝업 키 네비게이션
 - **한글 조합**: `src/hangul/` - 2벌식/3벌식 조합 로직
 - **키맵**: `src/keystroke/` - 키보드 레이아웃 매핑
-- **설정**: `src/config.rs` - 설정 구조체 (Source of Truth)
+- **설정**: `src/config.rs`, `src/config/` - 설정 구조체 (Source of Truth)
 - **자동 오타 교정**: `src/auto_typefix.rs` - forward/reverse 교정기
 - **AutoTypeFix 억제 사전**: `src/typefix_blacklist.rs` - Tentative/Confirmed/Inactive 3상태 블랙리스트, 재시도 기반 자동 학습, mtime 핫리로드
 - **로깅**: `src/logging.rs` - 통합 로깅 매크로
-- **엔진 워커**: `unim-dbus/src/engine_worker.rs` - FocusIn/Out, Reset, ProcessKey 요청 처리
-- **DBus 서비스**: `unim-dbus/src/service.rs` - DBus 메서드/시그널, 팝업 시그널 발행
+- **엔진 워커**: `unim-dbus/src/engine_worker.rs`, `unim-dbus/src/engine_worker/` - FocusIn/Out, Reset, ProcessKey 요청 처리
+- **DBus 서비스**: `unim-dbus/src/service.rs`, `unim-dbus/src/service/` - DBus 메서드/시그널, 팝업 시그널 발행
 - **GNOME 키 핸들러**: `unim-gnome-extension/key_handler.js` - 키 큐 패턴, 재진입 방지
 - **GNOME IM**: `unim-gnome-extension/unim_input_method.js` - Clutter InputMethod 서브클래스
 

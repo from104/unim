@@ -13,8 +13,9 @@
 |------|--------|------|
 | `lib.rs` | 808 | 모듈 선언 + DBus 상수 (버스 이름, 경로) |
 | `interfaces.rs` | 1,598 | 공유 데이터 타입 (`PreeditText`, `InputMode`) |
-| `service.rs` | 21,376 | 서버 측 DBus 인터페이스 구현 |
-| `engine_worker.rs` | 12,366 | 엔진 전용 스레드 (블로킹 워커) |
+| `service.rs`, `service/` | - | 서버 측 DBus 인터페이스 구현 (`input_method.rs` 전역, `input_context.rs` 컨텍스트별, `types.rs` 요청·응답) |
+| `config_kv.rs` | - | 키별 `get_config`/`set_config` |
+| `engine_worker.rs`, `engine_worker/` | - | 엔진 전용 스레드 (블로킹 워커). 키 처리 `key_path.rs`, ATF `typefix.rs`·`atf_undo.rs`, 단어 게이트 `word_gate.rs` |
 | `client.rs` | 3,289 | 클라이언트 프록시 (`zbus::proxy` 매크로) |
 
 ### 1.2 전체 통신 구조
@@ -87,7 +88,7 @@ pub enum InputMode {
 
 ---
 
-## 4. 서비스 아키텍처 (`service.rs`)
+## 4. 서비스 아키텍처 (`service.rs`, `service/`)
 
 ### 4.1 스레딩 모델
 
@@ -448,7 +449,7 @@ FocusOut()
 
 ---
 
-## 7. 엔진 워커 (`engine_worker.rs`)
+## 7. 엔진 워커 (`engine_worker.rs`, `engine_worker/`)
 
 ### 7.1 초기화 (`spawn_engine_worker`)
 

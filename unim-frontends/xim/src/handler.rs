@@ -212,7 +212,7 @@ pub struct UnimHandler {
     /// 배경: `handle_reset_ic` 는 XIM 계약대로 preedit 을 동기 반환하고,
     /// 클라이언트는 그 문자열을 **조합이 시작된 자리**에 커밋한다. 그런데 같은
     /// 경로에서 보낸 `DbusRequest::Reset` 때문에 데몬이
-    /// (`unim-dbus/src/service.rs` 의 `reset()`) 비운 조합을 `CommitText`
+    /// (`unim-dbus/src/service/input_context.rs` 의 `reset()`) 비운 조합을 `CommitText`
     /// 시그널로도 발행하고, 이게 팝업 커밋용 구독을 타고 들어와
     /// `server.commit()` 으로 한 번 더 들어간다. 시그널은 비동기라 앱이 이미
     /// 캐럿을 옮긴 뒤에 도착하므로 두 번째 글자가 클릭한 자리에 박힌다.

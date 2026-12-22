@@ -177,7 +177,7 @@ pub fn hinst() -> isize {
 /// 선택되는 시점의 포커스 필드를 최선노력으로 판정해 엔진에 반영한다
 /// (`content_purpose.rs` 참고 — Password/Pin 은 IMM32 상 사실상 Password 휴리스틱
 /// 하나뿐이다). Win32 포커스 조회는 레지스트리 락 **밖**에서 먼저 수행한다(락 보유
-/// 중 시스템콜 금지 관례 — `unim-tsf/src/text_service.rs::OnSetFocus` 와 동일 원칙).
+/// 중 시스템콜 금지 관례 — `unim-tsf/src/text_service/focus_sink.rs::OnSetFocus` 와 동일 원칙).
 pub fn on_select(himc: HIMC) {
     if himc.is_invalid() {
         return;
