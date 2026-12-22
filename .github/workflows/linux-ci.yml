@@ -128,6 +128,8 @@ jobs:
     env:
       # 빌드와 시험이 release 산출물을 나눠 쓰게 해 의존성을 한 번만 컴파일한다. 시험은
       # panic=unwind 로 빌드되므로 그에 맞추고, dev 시험과 같은 검사(debug_assert·넘침)를 켠다.
+      # 산출물을 쓰지 않는 잡이라 최적화도 끈다.
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: 0
       CARGO_PROFILE_RELEASE_PANIC: unwind
       CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: true
       CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: true

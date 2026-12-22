@@ -627,7 +627,9 @@ def run_scenario(app_name: str, sc: dict, *,
                 return res
             saved_layout = cur
             set_config("korean_layout", want_layout)
-            time.sleep(0.4)
+            # 데몬 엔진은 설정 파일을 2초 간격으로만 다시 본다(src/config.rs reload_if_changed).
+            # 그보다 일찍 치면 첫 키가 옛 자판으로 읽힌다 — 재시도로 가려지던 실패다.
+            time.sleep(2.2)
 
     # 시나리오 전용 설정(`"config": {키: 값}`, D-Bus set_config 키). 끝나면 되돌린다.
     saved_cfg: dict = {}
