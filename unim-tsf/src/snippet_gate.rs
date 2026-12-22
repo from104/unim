@@ -83,15 +83,17 @@ pub fn match_before_cursor(doc_before: &str, expected: &str) -> Option<usize> {
     Some(consumed)
 }
 
-/// 앱이 확정된 글을 보여 주지 않는가 — 커서 앞이 비었거나 `expected` 의 끝부분(떠 있는
+/// 앱이 확정된 글을 보여 주지 않는가 — 문서 전체가 비었거나 `expected` 의 끝부분(떠 있는
 /// 조합)만 보인다(CUAS 브리지 문서).
+///
+/// 커서 뒤에 글이 보이면 숨긴 문서가 아니라 캐럿이 앞으로 옮겨진 것이다(Chrome 에서 글 맨 앞을
+/// 클릭한 경우 — 글자 수로 되돌리면 원문이 맨 앞에 끼어든다).
 ///
 /// 조합 글은 엔진이 아니라 문서에서 본 것으로 판단한다. `OnTestKeyDown` 과 `OnKeyDown` 사이에 단어
 /// 모드가 꺼지면 엔진 조합이 비어(옛 메모장 실측) 두 판정이 어긋나기 때문이다.
 #[must_use]
 pub fn doc_hidden(text: &str, cursor: u32, expected: &str) -> bool {
-    let before: String = text.chars().take(cursor as usize).collect();
-    before != expected && expected.ends_with(&before)
+    text.chars().count() <= cursor as usize && text != expected && expected.ends_with(text)
 }
 
 /// 읽은 문서(`ReadHanjaSurrounding` 결과)가 교체 계획과 맞는지 본다.
@@ -310,6 +312,10 @@ mod tests {
         assert!(!doc_hidden("안녀", 2, "안녀"));
         // 다른 글이 보이면 숨긴 문서가 아니다(캐럿이 옮겨졌다).
         assert!(!doc_hidden("abc", 3, "안녀"));
+        // 글 맨 앞을 클릭했다 — 커서 뒤에 글이 보인다.
+        assert!(!doc_hidden("abc 안녀", 0, "안녀"));
+        assert!(!doc_hidden("hello", 0, "hello"));
+        assert!(!doc_hidden("녀", 0, "안녀"));
     }
 
     #[test]

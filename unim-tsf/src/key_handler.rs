@@ -749,6 +749,9 @@ impl KeyDown<'_> {
         let apply = auto_typefix::try_undo(self.atf_state, k.keycode, k.modifiers)?;
         // 문서가 바뀐다 — 상용구 꼬리가 낡는다.
         self.engine.snippet_reset();
+        // 이 키 직전에 단어 모드가 꺼졌으면(`reapply_word_gate`) 떠 있던 조합이 확정 대기 글로 옮겨져
+        // 있다. 그 글은 아래에서 원문으로 바뀌므로 비운다 — 남기면 다음 키에 되살아난다(옛 메모장 실측).
+        self.engine.clear_commit();
         // 순방향 교정은 마지막 음절(단어 모드는 단어 전체)을 조합으로 남긴다. 조합이 떠 있는 채로
         // 커서 앞을 지우면 조합 글과 확정 글이 어긋나므로 먼저 정리한다.
         if self.comp_mgr.is_active() {
