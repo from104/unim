@@ -264,10 +264,7 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
             None => {}
         }
         count_user_key();
-        if Self::swallow_while_deferred(wparam) {
-            return Ok(TRUE);
-        }
-
+        if Self::swallow_while_deferred(wparam) { return Ok(TRUE); }
         self.flush_pending_before_key(wparam);
         self.refresh_before_key(context);
         // Phase 4 — 포커스 창이 학습된 CUAS(즉시-terminate 브리지)인지 판정(영문 라이브 보유
@@ -406,7 +403,6 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         }
 
         self.arm_deferred_poll();
-
         // ── I8 접근성 UI element 통지 ──────────────────────────────────────
         // 위에서 뜬 소유 스냅샷으로 조합/후보 UI element 를 show/update/hide 한다.
         // (schedule_flush=true 경로에서는 엔진 락이 이미 해제됐고, false 경로에서도
