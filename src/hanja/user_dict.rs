@@ -213,10 +213,12 @@ impl HanjaUserDict {
         if path.is_dir() {
             return Err(LoadError::Io(std::io::Error::other("path is a directory")));
         }
-        if let crate::legacy_yaml::Migration::Unwritable(d) =
-            crate::legacy_yaml::migrate::<Self>(path, "hanja-userdict")
-        {
-            return Ok(d);
+        match crate::legacy_yaml::migrate::<Self>(path, "hanja-userdict") {
+            crate::legacy_yaml::Migration::Unwritable(d) => return Ok(d),
+            crate::legacy_yaml::Migration::ReadFailed(msg) => {
+                return Err(LoadError::Io(std::io::Error::other(msg)));
+            }
+            _ => {}
         }
         let bytes = match fs::read(path) {
             Ok(b) => b,

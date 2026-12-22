@@ -31,8 +31,11 @@ pub enum Migration<T> {
     Migrated,
     /// 옛 YAML 은 읽었지만 JSON 을 쓰지 못했다. 이번 실행은 읽은 값으로 돈다.
     Unwritable(T),
-    /// 옛 YAML 을 읽지 못했다(깨짐·읽기 오류). 옛 파일은 그대로 둔다.
+    /// 옛 YAML 내용이 깨져 옮기지 못했다. 옛 파일은 그대로 둔다.
     Failed,
+    /// 옛 YAML 이 있는데 읽지 못했다(잠김·권한 등). 내용은 멀쩡할 수 있으므로 호출자는
+    /// 새 JSON 을 만들면 안 된다 — 만들면 다음 실행부터 옮김을 건너뛴다.
+    ReadFailed(String),
 }
 
 /// `json_path` 와 짝인 옛 YAML 경로(같은 폴더·같은 이름, 확장자 `.yaml`).
@@ -55,9 +58,14 @@ pub fn migrate<T: DeserializeOwned + Serialize>(json_path: &Path, what: &str) ->
     let content = match fs::read_to_string(&yaml_path) {
         Ok(c) => c,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Migration::NotNeeded,
-        Err(_) => {
-            crate::unim_log!("ENGINE", "{what}: 옛 YAML 을 읽지 못해 옮기지 않음");
+        // UTF-8 이 아닌 내용은 다시 읽어도 같다 — 깨진 파일로 본다.
+        Err(e) if e.kind() == io::ErrorKind::InvalidData => {
+            crate::unim_log!("ENGINE", "{what}: 옛 YAML 이 UTF-8 이 아니라 옮기지 않음");
             return Migration::Failed;
+        }
+        Err(e) => {
+            crate::unim_log!("ENGINE", "{what}: 옛 YAML 을 읽지 못해 옮기지 않음 ({:?})", e.kind());
+            return Migration::ReadFailed(e.to_string());
         }
     };
     if content.trim().is_empty() {

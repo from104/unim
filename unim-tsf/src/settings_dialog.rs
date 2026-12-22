@@ -1620,19 +1620,25 @@ unsafe fn collect_all(state: &mut DlgState) { unsafe {
 // 사용자가 이 다이얼로그에서 직접 바꾼 플래그는 사용자 입력이 우선한다.
 unsafe fn try_save(hwnd: HWND, state: &mut DlgState) { unsafe {
     let fresh = Config::load_from_default_path();
+    // 지금 디스크를 읽지 못했으면 fresh 는 기본값이다. 섞지 않고, 저장도 fresh 쪽의
+    // 거부 오류로 끝내 아래 안내 창을 띄운다(다시 [적용] 하면 새로 읽는다).
+    let saved = if fresh.load_failed {
+        fresh.save_to_default_path()
+    } else {
+        let atf = &mut state.config.engine.auto_typefix;
+        if atf.enabled == state.atf_baseline.enabled {
+            atf.enabled = fresh.engine.auto_typefix.enabled;
+        }
+        if atf.forward == state.atf_baseline.forward {
+            atf.forward = fresh.engine.auto_typefix.forward;
+        }
+        if atf.reverse == state.atf_baseline.reverse {
+            atf.reverse = fresh.engine.auto_typefix.reverse;
+        }
+        state.config.save_to_default_path()
+    };
 
-    let atf = &mut state.config.engine.auto_typefix;
-    if atf.enabled == state.atf_baseline.enabled {
-        atf.enabled = fresh.engine.auto_typefix.enabled;
-    }
-    if atf.forward == state.atf_baseline.forward {
-        atf.forward = fresh.engine.auto_typefix.forward;
-    }
-    if atf.reverse == state.atf_baseline.reverse {
-        atf.reverse = fresh.engine.auto_typefix.reverse;
-    }
-
-    if let Err(e) = state.config.save_to_default_path() {
+    if let Err(e) = saved {
         let msg = format!("설정 저장 실패:\n{e}");
         let msg_w = to_wide_nul(&msg);
         let title_w = to_wide_nul("UNIM 설정");

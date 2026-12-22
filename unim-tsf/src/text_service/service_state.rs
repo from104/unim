@@ -36,7 +36,9 @@ impl UnimTextService {
         // 현재 config 파일의 mtime 초기화
         let config_mtime = Config::default_config_path()
             .and_then(|p| std::fs::metadata(p).ok())
-            .and_then(|m| m.modified().ok());
+            .and_then(|m| m.modified().ok())
+            // 읽지 못해 기본값으로 떴으면 비워 둬, 다음 키에서 다시 읽게 한다.
+            .filter(|_| !config.load_failed);
         let mut engine = InputEngine::new(&config);
         // 상용구 — 목록을 읽어 색인을 만들고 엔진에 능력을 알린다(재생성 때마다 반복).
         let snippet_store = SnippetStore::load_from_default_path();

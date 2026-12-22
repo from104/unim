@@ -143,6 +143,13 @@ impl InputMethodService {
         }
     }
 
+    /// 기동 때 설정 파일을 읽지 못했으면 다시 읽어 본다. 이 `Config` 는 mtime 폴링을 타지 않는다.
+    async fn retry_failed_config_load(&self) {
+        if self.config.read().await.load_failed {
+            let _ = self.config.write().await.reload_now();
+        }
+    }
+
     /// 시험 전용: 한자키 판정 보류 타이머가 `clock`(워커와 같은 인스턴스)을 보게 한다.
     /// 실시간 sleep 없이 기한·안정 창을 결정적으로 시험하기 위한 것이며 데몬은 쓰지 않는다.
     #[must_use]
@@ -845,6 +852,7 @@ impl InputMethodService {
 
     /// 설정값 조회
     async fn get_config(&self, key: &str) -> zbus::fdo::Result<String> {
+        self.retry_failed_config_load().await;
         let config = self.config.read().await;
         crate::config_kv::get(&config, key)
     }
@@ -856,8 +864,14 @@ impl InputMethodService {
         key: &str,
         value: &str,
     ) -> zbus::fdo::Result<()> {
+        self.retry_failed_config_load().await;
         {
             let mut config = self.config.write().await;
+            if config.load_failed {
+                return Err(zbus::fdo::Error::Failed(
+                    "설정 파일을 읽지 못해 변경하지 않았습니다 (기존 설정 보호)".to_string(),
+                ));
+            }
             crate::config_kv::set(&mut config, key, value)?;
             // 파일에도 저장
             //
@@ -894,6 +908,7 @@ impl InputMethodService {
     /// `ConfigChangedJson` signal payload와 동일한 직렬화. GNOME extension 등
     /// JS 클라이언트가 시작 시점의 전체 Config를 읽기 위한 메서드.
     async fn get_config_json(&self) -> zbus::fdo::Result<String> {
+        self.retry_failed_config_load().await;
         let config = self.config.read().await;
         let json = serde_json::to_string(&*config)
             .map_err(|e| zbus::fdo::Error::Failed(format!("Config JSON 직렬화 실패: {e}")))?;

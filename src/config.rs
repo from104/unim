@@ -129,6 +129,13 @@ pub struct Config {
     /// 마지막으로 파일 시스템을 확인한 시간 (Throttling용)
     #[serde(skip)]
     pub last_checked: Option<SystemTime>,
+    /// 설정 파일이 있는데 읽지 못해(잠김·권한 등) 기본값으로 대신 도는 중인지 (직렬화 제외).
+    ///
+    /// 켜져 있으면 [`Self::save_to_path`] 가 저장을 거부한다. 이 값은 사용자의 설정이
+    /// 아니므로, 여기에 한 항목만 얹어 저장하면 멀쩡한 파일이 기본값으로 덮인다.
+    /// 다시 읽는 데 성공하면 새 `Config` 로 바뀌며 저절로 꺼진다.
+    #[serde(skip)]
+    pub load_failed: bool,
 }
 
 impl Config {
@@ -150,9 +157,10 @@ impl Config {
 
     /// 기본 경로에서 설정을 로드합니다.
     ///
-    /// 설정 파일이 없거나 파싱 실패 시:
-    /// - 기본 설정을 생성하고 파일로 저장을 시도합니다.
-    /// - 저장 실패 시 (퍼미션 등) 로그로 해결 방법을 안내합니다.
+    /// - 파일이 없으면 기본 설정 파일을 만듭니다.
+    /// - 내용이 깨졌으면 `.corrupt-*` 로 백업한 뒤 기본 설정으로 되돌립니다.
+    /// - 파일이 있는데 읽지 못하면 파일은 그대로 두고, 저장이 막힌 기본값
+    ///   ([`Self::load_failed`])을 돌려줍니다.
     ///
     /// 손상 복구가 일어났는지 여부까지 알아야 하는 호출자(마이그레이션 등)는
     /// [`Self::load_from_default_path_with_status`]를 대신 쓸 것 — 이 함수의
@@ -177,98 +185,112 @@ impl Config {
             return (Self::default(), ConfigLoadStatus::Fresh);
         };
 
-        match Self::load_from_path(&path) {
+        Self::load_or_recover(&path)
+    }
+
+    /// 일시적인 읽기 오류(다른 프로그램이 파일을 잠깐 잡은 경우 등)에 다시 읽는 횟수와 간격.
+    const READ_RETRIES: u32 = 2;
+    const READ_RETRY_DELAY: std::time::Duration = std::time::Duration::from_millis(20);
+
+    /// `path` 를 읽고, 실패하면 원인에 맞게 처리합니다.
+    fn load_or_recover(path: &Path) -> (Self, ConfigLoadStatus) {
+        let mut result = Self::load_from_path(path);
+        for _ in 0..Self::READ_RETRIES {
+            match &result {
+                Err(ConfigError::IoError(msg)) if !Self::is_permission_error(msg) => {
+                    std::thread::sleep(Self::READ_RETRY_DELAY);
+                    result = Self::load_from_path(path);
+                }
+                _ => break,
+            }
+        }
+        match result {
             Ok(config) => (config, ConfigLoadStatus::Fresh),
-            Err(e) => {
-                let status = Self::classify_load_error(&e);
-                // 오류 원인에 따라 복구 시도
-                let config = Self::handle_load_error(&path, &e);
-                (config, status)
-            }
+            Err(e) => Self::handle_load_error(path, &e),
         }
     }
 
-    /// 로드 오류가 "손상 복구"인지 "정상적인 최초 실행"인지 분류합니다.
+    /// 설정 로드 오류를 처리합니다.
     ///
-    /// 파일 부재(최초 실행)나 퍼미션 문제는 손상이 아니다 — 실제로 있던 설정이
-    /// 깨져 기본값으로 대체된 경우에만 `Recovered`로 분류한다.
-    fn classify_load_error(error: &ConfigError) -> ConfigLoadStatus {
+    /// 디스크에 기본값을 쓰는 경우는 둘뿐이다: 파일이 정말 없을 때, 그리고 내용이 깨졌고
+    /// **백업에 성공했을 때**. 그 밖의 읽기 오류는 파일이 멀쩡할 수 있으므로 손대지 않고,
+    /// [`Self::load_failed`] 를 켠 기본값으로만 돈다.
+    fn handle_load_error(path: &Path, error: &ConfigError) -> (Self, ConfigLoadStatus) {
         match error {
-            ConfigError::ParseError(msg) => ConfigLoadStatus::Recovered {
-                reason: msg.clone(),
-            },
-            ConfigError::IoError(msg)
-                if !msg.contains("No such file")
-                    && !msg.contains("찾을 수 없")
-                    && !Self::is_permission_error(msg) =>
-            {
-                ConfigLoadStatus::Recovered {
-                    reason: msg.clone(),
-                }
-            }
-            _ => ConfigLoadStatus::Fresh,
-        }
-    }
-
-    /// 설정 로드 오류를 처리하고 복구를 시도합니다.
-    fn handle_load_error(path: &Path, error: &ConfigError) -> Self {
-        let mut default_config = Self::default();
-
-        match error {
-            ConfigError::IoError(msg) => {
-                if msg.contains("No such file") || msg.contains("찾을 수 없") {
-                    // 파일이 없음 - 새로 생성
-                    eprintln!(
-                        "[UNIM] 설정 파일이 없습니다. 기본 설정을 생성합니다: {}",
-                        path.display(),
-                    );
-                } else if Self::is_permission_error(msg) {
-                    // 퍼미션 문제 (Linux "Permission denied" / Windows "Access is denied" /
-                    // "os error 5"). default 를 디스크에 덮어쓰려는 시도(아래)를 건너뛰어
-                    // AppContainer(스티커 메모 등)에서 무의미한 쓰기 실패 로그를 막는다.
-                    Self::log_permission_error(path);
-                    return default_config;
-                } else {
-                    eprintln!(
-                        "[UNIM] 설정 파일 읽기 오류: {msg}. 기본 설정을 사용합니다."
-                    );
-                }
+            ConfigError::NotFound(_) => {
+                eprintln!(
+                    "[UNIM] 설정 파일이 없습니다. 기본 설정을 생성합니다: {}",
+                    path.display(),
+                );
+                (Self::create_default_file(path), ConfigLoadStatus::Fresh)
             }
             ConfigError::ParseError(msg) => {
-                // 파싱 오류 - 기본 설정으로 덮어쓰기 전에 손상 파일을 백업해
-                // 자판·토글키·앱별 규칙 등 사용자 커스터마이징이 영구 소실되지
-                // 않게 한다(GAP-config-durability-and-write-races-01).
-                eprintln!(
-                    "[UNIM] 설정 파일 형식 오류: {msg}. 기본 설정으로 복구합니다."
-                );
-                Self::backup_corrupt_config(path);
-            }
-            ConfigError::SerializeError(_) => {
-                eprintln!(
-                    "[UNIM] 설정 로드 오류: {error:?}. 기본 설정을 사용합니다."
-                );
-            }
-        }
-
-        // 기본 설정 저장 시도
-        match default_config.save_to_path(path) {
-            Ok(()) => {
-                eprintln!("[UNIM] 기본 설정 파일을 생성했습니다: {}", path.display());
-                // 저장 후 mtime 갱신
-                default_config.last_modified = Self::get_config_mtime(path);
-            }
-            Err(save_err) => {
-                if let ConfigError::IoError(msg) = &save_err {
-                    if Self::is_permission_error(msg) {
-                        Self::log_permission_error(path);
-                    } else {
-                        eprintln!("[UNIM] 설정 파일 저장 실패: {msg}");
-                    }
+                // 기본 설정으로 덮어쓰기 전에 손상 파일을 백업해 자판·토글키·앱별 규칙 등
+                // 사용자 커스터마이징이 영구 소실되지 않게 한다
+                // (GAP-config-durability-and-write-races-01).
+                if !Self::backup_corrupt_config(path) {
+                    eprintln!("[UNIM] 설정 파일 형식 오류: {msg}. 백업하지 못해 원본을 그대로 둡니다.");
+                    return Self::unreadable_fallback(msg);
                 }
+                eprintln!("[UNIM] 설정 파일 형식 오류: {msg}. 기본 설정으로 복구합니다.");
+                let mut config = Self::default();
+                match config.save_to_path(path) {
+                    Ok(()) => config.last_modified = Self::get_config_mtime(path),
+                    Err(e) => eprintln!("[UNIM] 설정 파일 저장 실패: {e}"),
+                }
+                (config, ConfigLoadStatus::Recovered { reason: msg.clone() })
+            }
+            ConfigError::IoError(msg) | ConfigError::SerializeError(msg) => {
+                if Self::is_permission_error(msg) {
+                    Self::log_permission_error(path);
+                } else {
+                    eprintln!(
+                        "[UNIM] 설정 파일 읽기 오류: {msg}. 파일은 그대로 두고 기본 설정으로 동작합니다."
+                    );
+                }
+                Self::unreadable_fallback(msg)
             }
         }
+    }
 
-        default_config
+    /// 파일을 건드리지 않고 저장이 막힌 기본값으로 돕니다.
+    fn unreadable_fallback(reason: &str) -> (Self, ConfigLoadStatus) {
+        let config = Self { load_failed: true, ..Self::default() };
+        (config, ConfigLoadStatus::Unreadable { reason: reason.to_string() })
+    }
+
+    /// 파일이 없을 때 기본 설정 파일을 만듭니다.
+    ///
+    /// 그사이 다른 프로세스가 만든 파일은 덮어쓰지 않고 그 내용을 읽는다.
+    fn create_default_file(path: &Path) -> Self {
+        let mut config = Self::default();
+        let is_symlink = fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink());
+        let created = if is_symlink {
+            // 대상이 없는 링크 — 종전대로 일반 파일로 바꾼다.
+            config.save_to_path(path).map(|()| true)
+        } else {
+            serde_json::to_string_pretty(&config)
+                .map_err(|e| ConfigError::SerializeError(e.to_string()))
+                .and_then(|json| {
+                    crate::atomic_io::atomic_create_new(path, json)
+                        .map_err(|e| ConfigError::IoError(e.to_string()))
+                })
+        };
+        match created {
+            Ok(true) => {
+                eprintln!("[UNIM] 기본 설정 파일을 생성했습니다: {}", path.display());
+                config.last_modified = Self::get_config_mtime(path);
+            }
+            Ok(false) => {
+                return Self::load_from_path(path)
+                    .unwrap_or_else(|e| Self::unreadable_fallback(&e.to_string()).0);
+            }
+            Err(ConfigError::IoError(msg)) if Self::is_permission_error(&msg) => {
+                Self::log_permission_error(path);
+            }
+            Err(e) => eprintln!("[UNIM] 설정 파일 저장 실패: {e}"),
+        }
+        config
     }
 
     /// IO 오류 메시지가 권한 거부인지 판정합니다.
@@ -305,13 +327,13 @@ impl Config {
     /// 파싱에 실패한 설정 파일을 `<path>.corrupt-<unix epoch 나노초>` 로 백업합니다.
     ///
     /// `rename`이 아니라 `copy`를 쓴다 — 원본이 사라져도 다음 로직(기본값 저장)이
-    /// 그대로 진행되게 하기 위함. 백업 자체가 실패해도(디스크풀 등) 로그만 남기고
-    /// 복구 절차를 막지 않는다 — 백업 실패로 기동을 막으면 새 BLOCKER가 된다.
+    /// 그대로 진행되게 하기 위함. 백업에 실패하면(디스크풀 등) `false` 를 돌려주고,
+    /// 호출자는 원본을 덮어쓰지 않은 채 기본값으로 기동한다.
     ///
     /// 타임스탬프는 초가 아니라 나노초 단위 — 같은 초에 재기동(핸들러가 반복
     /// 실패하는 읽기전용 설정 디렉터리 등)해도 직전 백업을 덮어써 잃지 않는다.
     /// 백업 성공 시 `prune_corrupt_backups`로 오래된 백업을 정리해 무한 누적을 막는다.
-    fn backup_corrupt_config(path: &Path) {
+    fn backup_corrupt_config(path: &Path) -> bool {
         let ts = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
             .map_or(0, |d| d.as_nanos());
@@ -325,9 +347,12 @@ impl Config {
             Ok(_) => {
                 eprintln!("[UNIM] 손상된 설정 파일을 백업했습니다: {}", backup_path.display());
                 Self::prune_corrupt_backups(path);
+                true
             }
             Err(e) => {
-                eprintln!("[UNIM] 손상된 설정 파일 백업 실패(계속 진행): {e}");
+                eprintln!("[UNIM] 손상된 설정 파일 백업 실패: {e}");
+                let _ = fs::remove_file(&backup_path);
+                false
             }
         }
     }
@@ -389,21 +414,24 @@ impl Config {
     /// # Errors
     ///
     /// 실패하면 `ConfigError` 를 돌려준다.
-    pub fn load_from_path(path: &PathBuf) -> Result<Self, ConfigError> {
+    pub fn load_from_path(path: &Path) -> Result<Self, ConfigError> {
         // 0.5.x 의 config.yaml 만 있으면 한 번 config.json 으로 옮긴다(옛 파일은 남는다).
         // JSON 을 쓰지 못하면 이번 실행은 옛 YAML 값으로 돈다.
-        if let crate::legacy_yaml::Migration::Unwritable(mut config) =
-            crate::legacy_yaml::migrate::<Self>(path, "config")
-        {
-            config.engine.auto_typefix.clamp_ranges();
-            config.engine.notify.clamp_ranges();
-            config.last_checked = Some(SystemTime::now());
-            return Ok(config);
+        match crate::legacy_yaml::migrate::<Self>(path, "config") {
+            crate::legacy_yaml::Migration::Unwritable(mut config) => {
+                config.engine.auto_typefix.clamp_ranges();
+                config.engine.notify.clamp_ranges();
+                config.last_checked = Some(SystemTime::now());
+                return Ok(config);
+            }
+            // 여기서 "파일 없음" 으로 보면 기본값 config.json 이 생겨 옛 설정을 영영 옮기지 못한다.
+            crate::legacy_yaml::Migration::ReadFailed(msg) => return Err(ConfigError::IoError(msg)),
+            _ => {}
         }
-        let metadata = fs::metadata(path).map_err(|e| ConfigError::IoError(e.to_string()))?;
+        let metadata = fs::metadata(path).map_err(|e| ConfigError::from_read(&e))?;
         let mtime = metadata.modified().ok();
 
-        let content = fs::read_to_string(path).map_err(|e| ConfigError::IoError(e.to_string()))?;
+        let content = fs::read_to_string(path).map_err(|e| ConfigError::from_read(&e))?;
         let mut config: Self =
             serde_json::from_str(&content).map_err(|e| ConfigError::ParseError(e.to_string()))?;
         config.engine.auto_typefix.clamp_ranges();
@@ -447,6 +475,12 @@ impl Config {
     ///
     /// 실패하면 `ConfigError` 를 돌려준다.
     pub fn save_to_path(&self, path: &Path) -> Result<(), ConfigError> {
+        if self.load_failed {
+            return Err(ConfigError::IoError(format!(
+                "설정 파일을 읽지 못한 상태라 저장하지 않았습니다 (기존 설정 보호): {}",
+                path.display()
+            )));
+        }
         let content =
             serde_json::to_string_pretty(self).map_err(|e| ConfigError::SerializeError(e.to_string()))?;
 
@@ -477,6 +511,10 @@ impl Config {
     /// 재로드가 필요하면 true
     #[must_use]
     pub fn needs_reload(&self) -> bool {
+        // 읽지 못해 기본값으로 도는 중이면 mtime 과 무관하게 다시 읽어 본다.
+        if self.load_failed {
+            return true;
+        }
         let Some(path) = Self::default_config_path() else {
             return false;
         };
@@ -548,7 +586,8 @@ impl Config {
 
     /// 설정 파일 존재 및 유효성을 보장합니다.
     ///
-    /// 파일이 없거나 유효하지 않으면 기본 설정으로 생성합니다.
+    /// 파일이 없거나 내용이 깨졌으면 기본 설정으로 생성합니다(깨진 파일은 백업).
+    /// 있는데 읽지 못한 파일은 건드리지 않습니다.
     ///
     /// # Returns
     ///
@@ -557,15 +596,7 @@ impl Config {
     pub fn ensure_config_file() -> Option<PathBuf> {
         let path = Self::default_config_path()?;
 
-        // 파일 유효성 확인
-        if Self::load_from_path(&path).is_err() {
-            // 기본 설정 저장
-            let default_config = Self::default();
-            if default_config.save_to_path(&path).is_ok() {
-                eprintln!("[UNIM] 설정 파일을 초기화했습니다: {}", path.display());
-            }
-        }
-
+        let _ = Self::load_or_recover(&path);
         Some(path)
     }
 
@@ -588,11 +619,18 @@ pub enum ConfigLoadStatus {
         /// 복구를 유발한 원본 오류 메시지
         reason: String,
     },
+    /// 파일이 있는데 읽지 못해 저장이 막힌 기본값으로 동작 중. 파일은 그대로다.
+    Unreadable {
+        /// 원본 오류 메시지
+        reason: String,
+    },
 }
 
 /// 설정 관련 오류
 #[derive(Clone, Debug)]
 pub enum ConfigError {
+    /// 설정 파일이 없음 (최초 실행)
+    NotFound(String),
     /// IO 오류
     IoError(String),
     /// 파싱 오류
@@ -601,10 +639,22 @@ pub enum ConfigError {
     SerializeError(String),
 }
 
+impl ConfigError {
+    /// 읽기 오류를 종류로 나눈다. 문구는 OS·언어마다 달라 `ErrorKind` 로만 판정한다.
+    fn from_read(e: &std::io::Error) -> Self {
+        match e.kind() {
+            std::io::ErrorKind::NotFound => Self::NotFound(e.to_string()),
+            // UTF-8 이 아닌 내용(메모장 ANSI 저장 등)은 읽기 실패가 아니라 내용 손상이다.
+            std::io::ErrorKind::InvalidData => Self::ParseError(e.to_string()),
+            _ => Self::IoError(e.to_string()),
+        }
+    }
+}
+
 impl std::fmt::Display for ConfigError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            ConfigError::IoError(msg) => write!(f, "IO 오류: {msg}"),
+            ConfigError::NotFound(msg) | ConfigError::IoError(msg) => write!(f, "IO 오류: {msg}"),
             ConfigError::ParseError(msg) => write!(f, "파싱 오류: {msg}"),
             ConfigError::SerializeError(msg) => write!(f, "직렬화 오류: {msg}"),
         }

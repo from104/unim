@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 use unim_asr::{Punctuation, VoiceBackend, VoiceEngine, VoiceLanguage, VoiceModel, VoiceModelOptions};
 use super::{Config, ConfigError, ConfigLoadStatus, EngineConfig};
@@ -1041,7 +1041,7 @@ fn test_handle_load_error_backs_up_corrupt_file_before_overwrite() {
     assert!(matches!(error, ConfigError::ParseError(_)));
 
     // 손상 복구 경로를 그대로 태운다 (load_from_default_path와 동일 로직).
-    let _recovered = Config::handle_load_error(&path, &error);
+    let (_recovered, _) = Config::handle_load_error(&path, &error);
 
     // 원본은 기본값으로 덮어써졌어야 하고, 손상 시점 원본은 백업으로 남아야 한다.
     let backup_exists = fs::read_dir(&dir)
@@ -1114,35 +1114,156 @@ fn test_prune_corrupt_backups_caps_count_and_keeps_newest() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// GAP-config-06/M-11: 파싱 실패(손상)는 `Recovered`, 파일 부재(최초 실행)와
-/// 퍼미션 오류는 `Fresh`로 분류돼야 마이그레이션 등이 손상 이력을 삼키지 않는다.
+fn load_test_dir(tag: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("unim_load_{tag}_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+/// 기본값과 다른 설정 파일을 만들고 그 내용을 돌려준다.
+fn write_custom_config(path: &Path) -> String {
+    let mut config = Config::default();
+    config.engine.korean.layout = "ko_3bul390".to_string();
+    config.save_to_path(path).unwrap();
+    fs::read_to_string(path).unwrap()
+}
+
+/// 읽기 오류(잠김·권한 등)에서는 파일을 건드리지 않고, 그 기본값의 저장도 막는다.
 #[test]
-fn test_classify_load_error_distinguishes_recovery_from_fresh_start() {
-    let parse_err = ConfigError::ParseError("invalid mapping".to_string());
-    assert!(matches!(
-        Config::classify_load_error(&parse_err),
-        ConfigLoadStatus::Recovered { .. }
-    ));
+fn test_read_error_never_overwrites_config() {
+    let dir = load_test_dir("read_err");
+    let path = dir.join("config.json");
+    let original = write_custom_config(&path);
 
-    let not_found_err = ConfigError::IoError(
-        "No such file or directory (os error 2)".to_string(),
-    );
-    assert_eq!(
-        Config::classify_load_error(&not_found_err),
-        ConfigLoadStatus::Fresh
-    );
+    for msg in [
+        "The process cannot access the file because it is being used by another process. (os error 32)",
+        "Too many open files (os error 24)",
+        "Permission denied (os error 13)",
+    ] {
+        let (mut config, status) = Config::handle_load_error(&path, &ConfigError::IoError(msg.to_string()));
+        assert!(matches!(status, ConfigLoadStatus::Unreadable { .. }), "{msg}");
+        assert!(config.load_failed && config.needs_reload(), "{msg}");
+        // 읽고 → 한 항목 바꾸고 → 저장하는 호출자(CLI·단축키·설정 창)도 원본을 덮지 못한다.
+        config.engine.auto_typefix.enabled = false;
+        assert!(config.clone().save_to_path(&path).is_err(), "{msg}");
+        assert_eq!(fs::read_to_string(&path).unwrap(), original, "{msg}");
+    }
+    let _ = fs::remove_dir_all(&dir);
+}
 
-    let permission_err = ConfigError::IoError("Permission denied (os error 13)".to_string());
-    assert_eq!(
-        Config::classify_load_error(&permission_err),
-        ConfigLoadStatus::Fresh
-    );
+/// 실제 읽기 오류(설정 자리에 폴더가 있음)를 로더 전체 경로로 태운다.
+#[test]
+fn test_unreadable_path_goes_through_loader_untouched() {
+    let dir = load_test_dir("is_dir");
+    let path = dir.join("config.json");
+    fs::create_dir(&path).unwrap();
+    let (config, status) = Config::load_or_recover(&path);
+    assert!(config.load_failed);
+    assert!(matches!(status, ConfigLoadStatus::Unreadable { .. }));
+    assert!(path.is_dir());
+    let _ = fs::remove_dir_all(&dir);
+}
 
-    let other_io_err = ConfigError::IoError("Too many open files (os error 24)".to_string());
-    assert!(matches!(
-        Config::classify_load_error(&other_io_err),
-        ConfigLoadStatus::Recovered { .. }
-    ));
+/// 다른 프로그램이 파일을 독점으로 잡은 Windows 공유 위반을 그대로 재현한다.
+#[cfg(windows)]
+#[test]
+fn test_sharing_violation_keeps_config() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let dir = load_test_dir("sharing");
+    let path = dir.join("config.json");
+    let original = write_custom_config(&path);
+
+    let lock = fs::OpenOptions::new().read(true).share_mode(0).open(&path).unwrap();
+    let (config, status) = Config::load_or_recover(&path);
+    assert!(config.load_failed);
+    assert!(matches!(status, ConfigLoadStatus::Unreadable { .. }));
+    drop(lock);
+
+    assert!(config.save_to_path(&path).is_err());
+    assert_eq!(fs::read_to_string(&path).unwrap(), original);
+    // 잠금이 풀리면 정상으로 돌아온다.
+    let (config, status) = Config::load_or_recover(&path);
+    assert!(!config.load_failed);
+    assert_eq!(status, ConfigLoadStatus::Fresh);
+    assert_eq!(config.engine.korean.layout, "ko_3bul390");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// 최초 실행: 파일이 없으면 기본 파일을 만들고 저장도 된다(OS 언어와 무관).
+#[test]
+fn test_missing_config_is_created() {
+    let dir = load_test_dir("missing");
+    let path = dir.join("unim").join("config.json");
+    let (config, status) = Config::load_or_recover(&path);
+    assert_eq!(status, ConfigLoadStatus::Fresh);
+    assert!(!config.load_failed && config.last_modified.is_some());
+    assert!(path.exists());
+    config.save_to_path(&path).unwrap();
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// "없음" 판정 뒤 다른 프로세스가 먼저 만든 파일은 덮지 않고 읽는다.
+#[test]
+fn test_missing_then_created_by_other_process_is_not_overwritten() {
+    let dir = load_test_dir("race");
+    let path = dir.join("config.json");
+    let original = write_custom_config(&path);
+    let (config, _) = Config::handle_load_error(&path, &ConfigError::NotFound("없음".to_string()));
+    assert_eq!(config.engine.korean.layout, "ko_3bul390");
+    assert_eq!(fs::read_to_string(&path).unwrap(), original);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// UTF-8 이 아닌 파일은 손상으로 보고 백업한 뒤 되돌린다.
+#[test]
+fn test_non_utf8_config_is_backed_up() {
+    let dir = load_test_dir("cp949");
+    let path = dir.join("config.json");
+    let bytes = [0xb0, 0xa1, 0xb3, 0xaa];
+    fs::write(&path, bytes).unwrap();
+    let (config, status) = Config::load_or_recover(&path);
+    assert!(!config.load_failed);
+    assert!(matches!(status, ConfigLoadStatus::Recovered { .. }));
+    let backup = fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(std::result::Result::ok)
+        .find(|e| e.file_name().to_string_lossy().contains(".corrupt-"))
+        .expect("백업이 있어야 한다");
+    assert_eq!(fs::read(backup.path()).unwrap(), bytes);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// 백업하지 못한 손상 파일은 덮어쓰지 않는다(원본 경로에 파일이 없어 복사가 실패하는 경우로 확인).
+#[test]
+fn test_corrupt_without_backup_is_not_overwritten() {
+    let dir = load_test_dir("no_backup");
+    let path = dir.join("config.json");
+    let (config, status) = Config::handle_load_error(&path, &ConfigError::ParseError("bad".to_string()));
+    assert!(config.load_failed);
+    assert!(matches!(status, ConfigLoadStatus::Unreadable { .. }));
+    assert!(!path.exists());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// 옛 config.yaml 을 읽지 못한 동안 기본값 config.json 을 만들면 옛 설정이 영영 옮겨지지 않는다.
+#[test]
+fn test_unreadable_legacy_yaml_does_not_create_default_json() {
+    let dir = load_test_dir("yaml_locked");
+    let path = dir.join("config.json");
+    let yaml = dir.join("config.yaml");
+    fs::create_dir(&yaml).unwrap();
+    let (config, _) = Config::load_or_recover(&path);
+    assert!(config.load_failed);
+    assert!(!path.exists(), "기본값 파일이 생기면 안 된다");
+
+    // 읽을 수 있게 되면 옛 설정이 옮겨진다.
+    fs::remove_dir(&yaml).unwrap();
+    fs::write(&yaml, "engine:\n  korean:\n    layout: ko_3bul390\n").unwrap();
+    let (config, _) = Config::load_or_recover(&path);
+    assert_eq!(config.engine.korean.layout, "ko_3bul390");
+    assert!(path.exists());
+    let _ = fs::remove_dir_all(&dir);
 }
 
 // === Config needs_reload 테스트 ===

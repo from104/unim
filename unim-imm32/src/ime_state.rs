@@ -154,6 +154,10 @@ pub fn with_config<R>(f: impl FnOnce(&mut Config) -> R) -> R {
         Ok(g) => g,
         Err(p) => p.into_inner(),
     };
+    // 첫 로드 때 파일을 읽지 못했으면 다시 읽어 본다(2초 간격). IMM32 에는 mtime 폴링이 없다.
+    if guard.load_failed {
+        guard.reload_if_changed();
+    }
     f(&mut guard)
 }
 
