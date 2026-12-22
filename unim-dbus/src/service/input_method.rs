@@ -597,7 +597,7 @@ impl InputMethodService {
         #[zbus(header)] hdr: zbus::message::Header<'_>,
         name: String,
     ) -> zbus::fdo::Result<()> {
-        let sender = hdr.sender().map_or_default(std::string::ToString::to_string);
+        let sender = hdr.sender().map(std::string::ToString::to_string).unwrap_or_default();
         let inserted = {
             let mut map = self.active_frontends.write().await;
             register_frontend_inner(&mut map, &name, &sender)
@@ -621,7 +621,7 @@ impl InputMethodService {
         #[zbus(header)] hdr: zbus::message::Header<'_>,
         name: String,
     ) -> zbus::fdo::Result<()> {
-        let sender = hdr.sender().map_or_default(std::string::ToString::to_string);
+        let sender = hdr.sender().map(std::string::ToString::to_string).unwrap_or_default();
         let removed = {
             let mut map = self.active_frontends.write().await;
             unregister_frontend_inner(&mut map, &name, &sender)

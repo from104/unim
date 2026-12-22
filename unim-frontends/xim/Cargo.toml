@@ -2,6 +2,7 @@
 name = "unim-xim"
 version.workspace = true
 edition = "2024"
+rust-version.workspace = true
 description = "UNIM XIM (X Input Method) Frontend"
 license.workspace = true
 repository.workspace = true

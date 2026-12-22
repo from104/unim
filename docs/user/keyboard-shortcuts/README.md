@@ -183,7 +183,7 @@ If you don't see that message:
 The `Super+.` above is a desktop-global shortcut, but the two GTK4 layout tools that ship with
 UNIM have their own shortcuts that work **only inside their windows** (no compositor registration
 needed). For usage details see
-[user manual §5.11](../user-guide/README.md#511-keyboard-layout-tools-keymap-studio--typing-practice).
+[user manual §5.12](../user-guide/README.md#512-keyboard-layout-tools-keymap-studio--typing-practice).
 
 ### unim-keymap-studio (view / edit layouts)
 

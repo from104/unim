@@ -369,7 +369,7 @@ impl EmojiPopup {
         // 컬럼 헤더 (top_row) 갱신
         let chars: Vec<char> = top_row.chars().collect();
         for (i, header) in self.col_headers.iter().enumerate() {
-            let s = chars.get(i).map_or_default(std::string::ToString::to_string);
+            let s = chars.get(i).map(std::string::ToString::to_string).unwrap_or_default();
             header.set_text(&s);
         }
 

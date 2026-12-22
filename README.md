@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
-  <img alt="version 0.5.1" src="https://img.shields.io/badge/version-0.5.1-informational">
+  <img alt="version 0.5.2" src="https://img.shields.io/badge/version-0.5.2-informational">
   <img alt="Rust 1.95+" src="https://img.shields.io/badge/rust-1.95%2B-orange">
   <img alt="Linux · Windows" src="https://img.shields.io/badge/platform-Linux%20(deb%2Frpm)%20%C2%B7%20Windows%20(MSI)-success">
   <a href="CONTRIBUTING.md"><img alt="contributions welcome" src="https://img.shields.io/badge/contributions-welcome-brightgreen"></a>
@@ -131,7 +131,8 @@ UNIM은 바로 거기에서 출발했습니다. 잘못 친 것을 알아서 되�
 | **자동 반복 무시** | 키를 오래 눌러 생기는 auto-repeat을 무시합니다. 손을 빨리 떼기 어려운 분들을 위한 기능입니다 |
 | **전환 소리 알림** | 모드가 바뀔 때 짧게 울립니다(한글 880Hz 2번·영문 440Hz 1번). 화면을 보지 않아도 현재 모드를 아실 수 있습니다 |
 | **음성 입력 (리눅스·Windows, 선택 설치)** | `Ctrl+Shift+Insert` 를 누르고 말하면 받아 적어 줍니다. 인식은 **이 컴퓨터 안에서만** 하므로 목소리도 글도 밖으로 나가지 않습니다. 인식 모델(약 335MB~1.4GB)은 처음 한 번 설정 앱(또는 `unim-cli voice model download`)으로 받으시며, 출처·라이선스·크기를 확인하고 동의한 뒤에만 받습니다. [사용자 매뉴얼(리눅스)](docs/user/user-guide/README-ko.md#인식-모델-받기) · [사용자 매뉴얼(Windows)](docs/user/user-guide/README-ko.md#음성-입력-windows)을 참고해 주세요 |
-| **자판** | 2벌식, 3벌식 390/391/순아래, QWERTY/Dvorak/Colemak/Workman을 지원합니다. 자판 편집기(키맵 스튜디오)와 타자 연습 도구도 함께 드립니다(리눅스·Windows) |
+| **상용구** | 자주 쓰는 글을 약어로 등록해 두고 `약어..` 를 치면 그 글로 바꿉니다. 바로 `Shift+Backspace` 를 누르면 되돌아갑니다 |
+| **자판** | 2벌식, 2벌식 순아래(Shift 없이), 3벌식 390/391/순아래, QWERTY/Dvorak/Colemak/Workman을 지원합니다. 자판 편집기(키맵 스튜디오)와 타자 연습 도구도 함께 드립니다(리눅스·Windows) |
 
 ## 설치
 
@@ -171,7 +172,7 @@ curl -fsSL .../install.sh | bash -s -- --with-voice
 curl -fsSL .../install.sh | bash -s -- --no-voice
 
 # 버전 고정
-UNIM_VERSION=v0.5.1 curl -fsSL .../install.sh | bash
+UNIM_VERSION=v0.5.2 curl -fsSL .../install.sh | bash
 ```
 
 `curl | bash`가 내키지 않으시면 받아서 읽어 보신 뒤 실행하셔도 됩니다.
@@ -209,7 +210,7 @@ MSI는 SHA256(`SHA256SUMS-msi`)으로 검증하며, 관리자로 승격된 프�
 & ([scriptblock]::Create((irm .../install.ps1))) -Check
 
 # 버전 고정 (해당 릴리스에 SHA256SUMS-msi가 있어야 합니다)
-$env:UNIM_VERSION='v0.5.1'; irm .../install.ps1 | iex
+$env:UNIM_VERSION='v0.5.2'; irm .../install.ps1 | iex
 
 # 음성 입력 MSI도 묻지 않고 함께 설치 ('0'이면 묻지 않고 제외, 안 주면 설치 직전에 한 번 물어봅니다)
 $env:UNIM_VOICE='1'; irm .../install.ps1 | iex

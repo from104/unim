@@ -1,7 +1,7 @@
 # 설정 파일 템플릿
 
 UNIM의 실제 설정 파일은 `~/.config/unim/config.json`(Windows `%APPDATA%\unim\config.json`)에 자동 생성됩니다.
-0.5.x 까지 쓰던 `config.yaml` 은 처음 실행할 때 한 번 `config.json` 으로 옮겨지고, 옛 파일은 그대로 남습니다.
+0.5.1 까지 쓰던 `config.yaml` 은 처음 실행할 때 한 번 `config.json` 으로 옮겨지고, 옛 파일은 그대로 남습니다.
 
 | 파일 | 설명 |
 |------|------|
@@ -24,7 +24,7 @@ JSON 은 주석을 달 수 없어 필드 설명은 아래 표에 둡니다. 범�
 | `engine.auto_typefix.suppress.english_word` | 영→한 결과가 영어 사전에 있으면 보류 |
 | `engine.auto_typefix.suppress.complete_syllable` | 이미 완성된 한글 음절이 있으면 영→한 교정을 막음 |
 | `engine.auto_typefix.suppress.rollback` | 교정 뒤 지우고 다시 친 것을 보고 억제 단어로 배움 |
-| `engine.auto_typefix.user_dict.enabled` | 역방향 사용자 사전 사용 (0.5.x 까지의 옛 평면 키 `skip_on_*`·`rollback_detection`·`user_dict_enabled` 는 읽을 때 자동으로 옮긴다) |
+| `engine.auto_typefix.user_dict.enabled` | 역방향 사용자 사전 사용 (0.5.1 까지의 옛 평면 키 `skip_on_*`·`rollback_detection`·`user_dict_enabled` 는 읽을 때 자동으로 옮긴다) |
 | `engine.auto_typefix.tentative_expiry_hours` | 임시 억제 단어가 꺼지기까지 시간. 1..=12 |
 | `engine.auto_typefix.observation_timeout_secs` | 되돌림 관찰 시간. 5..=15 |
 

@@ -2,6 +2,7 @@
 name = "unim-dbus"
 version.workspace = true
 edition = "2024"
+rust-version.workspace = true
 description = "UNIM DBus IPC Library"
 license.workspace = true
 repository.workspace = true

@@ -2,6 +2,7 @@
 name = "unim-daemon"
 version.workspace = true
 edition = "2024"
+rust-version.workspace = true
 description = "UNIM Input Method Daemon"
 license.workspace = true
 repository.workspace = true

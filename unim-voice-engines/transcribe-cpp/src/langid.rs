@@ -128,10 +128,10 @@ impl LangId {
             if c.is_empty() {
                 continue;
             }
-            if let Some(idx) = self.model.langid_label_index(&c) {
-                if !want.iter().any(|(_, i)| *i == idx) {
-                    want.push((c, idx));
-                }
+            if let Some(idx) = self.model.langid_label_index(&c)
+                && !want.iter().any(|(_, i)| *i == idx)
+            {
+                want.push((c, idx));
             }
         }
         match want.len() {

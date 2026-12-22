@@ -1,6 +1,6 @@
 # UNIM FAQ (English)
 
-> The questions people actually ask about UNIM 0.5.1.
+> The questions people actually ask about UNIM 0.5.2.
 > Each answer carries at least one line of "why it works that way" so you can use it for your next decision, not just as a fact lookup.
 
 ---
@@ -34,11 +34,11 @@
 | Item | UNIM | Microsoft Korean IME | Nalgaeset (날개셋) | Saenaru (새나루) |
 |------|------|----------------------|--------------------|------------------|
 | Distribution | MSI installer | Built into Windows | MSI installer | Installer |
-| Latest release | 0.5.1 (2026) | Updated with Windows | 11.01 (2026-10) | 1.1.0-p1 (2010) — none since |
+| Latest release | 0.5.2 (2026) | Updated with Windows | 11.01 (2026-10) | 1.1.0-p1 (2010) — none since |
 | Open source | ✅ MIT, Rust | ✗ | — | ✅ |
 | Input framework | TSF | — | TSF | — |
 | 64-bit / 32-bit apps | ✅ / ✅ (`unim_tsf32.dll`, Q30) | ✅ / ✅ (built in) | x64, x86, ARM64 installers | — |
-| Korean layouts | Dubeolsik, Sebeolsik 390 / 391 / Sunarae, Anmatae | Dubeolsik, Sebeolsik 390 / Final | Dubeolsik, Sebeolsik and more | Dubeolsik, Sebeolsik 390 / Final / Sunarae (+ optional legacy layouts) |
+| Korean layouts | Dubeolsik, Dubeolsik no-shift, Sebeolsik 390 / 391 / Sunarae, Anmatae | Dubeolsik, Sebeolsik 390 / Final | Dubeolsik, Sebeolsik and more | Dubeolsik, Sebeolsik 390 / Final / Sunarae (+ optional legacy layouts) |
 | User layouts | ✅ JSON file (same format as Linux, Q7) | — | ✅ design your own | — |
 | Hanja word conversion | ✅ in TSF apps; legacy-input apps convert only the word just typed (Q37) | — | ✅ in TSF apps; other apps convert only the last character | ✅ word-unit editing mode |
 | Same engine and settings as Linux | ✅ | ✗ | ✗ | ✗ |
@@ -246,7 +246,18 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup.zip" -DestinationPath
 
 ### Built-in Korean layouts
 
-`ko_2bulstd` (Dubeolsik standard), `ko_3bul390` (Sebeolsik 390), `ko_3bul391`, `ko_3bul_noshift`, `ko_3bul_anmatae` (Ahnmatae, chord/moachigi).
+`ko_2bulstd` (Dubeolsik standard), `ko_2bul_noshift` (Dubeolsik without Shift), `ko_3bul390` (Sebeolsik 390), `ko_3bul391`, `ko_3bul_noshift`, `ko_3bul_anmatae` (Ahnmatae, chord/moachigi).
+
+#### Dubeolsik no-shift (`ko_2bul_noshift`)
+
+The 2-set layout without Shift. Keys are where the standard layout has them; only these rules are added.
+
+| Keys | Result | Note |
+|------|------|------|
+| `ㄱㄱㅗ` | 꼬 | the same consonant twice makes a double consonant |
+| `ㅕㅣ`, `ㅑㅣ` | ㅖ, ㅒ | |
+| `ㅎㅏㄱㄱㅛ` | 학교 | next to a final consonant it splits like the standard layout |
+| `ㅎㅏㄱㄱㅛㅛ` | 하꾜 | typing the last vowel once more pulls the final into a double initial. Backspace right after undoes it |
 
 > Note: Qwerty Sebeolsik (`ko_3bul_qwerty`) is preserved as a research reference, not as a built-in.
 > Copy `docs/references/keymaps/ko_3bul_qwerty_v2.json` to `~/.config/unim/layouts/ko_3bul_qwerty.json` to activate it as a user profile.
@@ -462,7 +473,7 @@ Two GTK4 companion tools ship alongside UNIM.
   It measures WPM/CPM, accuracy, and a typo heatmap so you can see which keys you mistype most.
 
 Both tools share the same five-row keyboard widget, so the layout looks consistent across them.
-For shortcuts see [user manual §5.11](../user-guide/README.md#511-keyboard-layout-tools-keymap-studio--typing-practice).
+For shortcuts see [user manual §5.12](../user-guide/README.md#512-keyboard-layout-tools-keymap-studio--typing-practice).
 
 ---
 <!-- @endplatform -->
@@ -639,7 +650,7 @@ If it is still missing after signing back in, work down this list.
 - Until then, verify integrity by **comparing the SHA256 hash** against `SHA256SUMS-msi`, which is published alongside the MSI in the release.
 
   ```powershell
-  Get-FileHash .\unim-0.5.1-x64.msi -Algorithm SHA256
+  Get-FileHash .\unim-0.5.2-x64.msi -Algorithm SHA256
   ```
 
 - If you install with `install.ps1`, the script does this comparison for you — twice (Q26).
@@ -659,7 +670,7 @@ If it is still missing after signing back in, work down this list.
    # Inspect first, then run
    & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
    # Pin a specific version
-   $env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+   $env:UNIM_VERSION='v0.5.2'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
    ```
 
 `-Check` (report installed vs latest version, change nothing), `-Update`, and `-Force` are available.

@@ -6412,7 +6412,7 @@ checksum = "ebc1c04c71510c7f702b52b7c350734c9ff1295c464a03335b00bb84fc54f853"
 
 [[package]]
 name = "unim"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "dirs",
  "jiff",
@@ -6427,7 +6427,7 @@ dependencies = [
 
 [[package]]
 name = "unim-asr"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "clap",
  "hound",
@@ -6447,7 +6447,7 @@ dependencies = [
 
 [[package]]
 name = "unim-capi"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "cbindgen",
  "unim",
@@ -6455,7 +6455,7 @@ dependencies = [
 
 [[package]]
 name = "unim-cli"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "clap",
  "dialoguer",
@@ -6472,7 +6472,7 @@ dependencies = [
 
 [[package]]
 name = "unim-daemon"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "clap",
  "dirs",
@@ -6489,7 +6489,7 @@ dependencies = [
 
 [[package]]
 name = "unim-dbus"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "futures-util",
  "serde",
@@ -6504,14 +6504,14 @@ dependencies = [
 
 [[package]]
 name = "unim-gen-help"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "pulldown-cmark",
 ]
 
 [[package]]
 name = "unim-gui-common"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "futures-util",
  "ksni",
@@ -6530,7 +6530,7 @@ dependencies = [
 
 [[package]]
 name = "unim-imm32"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "embed-resource",
  "unim",
@@ -6542,7 +6542,7 @@ dependencies = [
 
 [[package]]
 name = "unim-indicator"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "gtk4",
  "ksni",
@@ -6557,7 +6557,7 @@ dependencies = [
 
 [[package]]
 name = "unim-keymap-common"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "cairo-rs",
  "dirs",
@@ -6570,7 +6570,7 @@ dependencies = [
 
 [[package]]
 name = "unim-keymap-studio"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "dirs",
  "embed-resource",
@@ -6588,11 +6588,11 @@ dependencies = [
 
 [[package]]
 name = "unim-num"
-version = "0.5.1"
+version = "0.5.2"
 
 [[package]]
 name = "unim-popup-service"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "dirs",
  "futures-util",
@@ -6615,11 +6615,11 @@ dependencies = [
 
 [[package]]
 name = "unim-popup-types"
-version = "0.5.1"
+version = "0.5.2"
 
 [[package]]
 name = "unim-popup-win"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "embed-resource",
  "serde",
@@ -6633,7 +6633,7 @@ dependencies = [
 
 [[package]]
 name = "unim-settings"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "embed-resource",
  "i-slint-backend-winit",
@@ -6651,7 +6651,7 @@ dependencies = [
 
 [[package]]
 name = "unim-test-common"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "cc",
  "pkg-config",
@@ -6659,7 +6659,7 @@ dependencies = [
 
 [[package]]
 name = "unim-test-dbus"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "futures-util",
  "tokio",
@@ -6668,7 +6668,7 @@ dependencies = [
 
 [[package]]
 name = "unim-test-wayland"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "calloop 0.13.0",
  "calloop-wayland-source 0.3.0",
@@ -6683,7 +6683,7 @@ dependencies = [
 
 [[package]]
 name = "unim-tsf"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "embed-resource",
  "serde",
@@ -6697,7 +6697,7 @@ dependencies = [
 
 [[package]]
 name = "unim-typing-practice"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "embed-resource",
  "i-slint-backend-winit",
@@ -6714,7 +6714,7 @@ dependencies = [
 
 [[package]]
 name = "unim-voice"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "clap",
  "embed-resource",
@@ -6731,11 +6731,11 @@ dependencies = [
 
 [[package]]
 name = "unim-voice-api"
-version = "0.5.1"
+version = "0.5.2"
 
 [[package]]
 name = "unim-voice-engine-sherpa-onnx"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "sherpa-onnx",
  "unim-voice-api",
@@ -6743,7 +6743,7 @@ dependencies = [
 
 [[package]]
 name = "unim-voice-engine-transcribe-cpp"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "transcribe-cpp",
  "transcribe-cpp-sys",
@@ -6753,7 +6753,7 @@ dependencies = [
 
 [[package]]
 name = "unim-wayland"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "futures-util",
  "mio",
@@ -6770,7 +6770,7 @@ dependencies = [
 
 [[package]]
 name = "unim-windows-common"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "unim",
  "unim-num",
@@ -6780,7 +6780,7 @@ dependencies = [
 
 [[package]]
 name = "unim-xim"
-version = "0.5.1"
+version = "0.5.2"
 dependencies = [
  "ahash",
  "ctrlc",

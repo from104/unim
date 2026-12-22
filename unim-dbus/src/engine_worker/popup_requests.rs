@@ -133,7 +133,7 @@ impl Worker {
                 let target_id = resolve_popup_owner(&self.contexts, context_id);
                 let states = self.contexts
                     .get(&target_id)
-                    .map_or_default(unim::input_engine::InputEngine::hanja_bookmark_states);
+                    .map(unim::input_engine::InputEngine::hanja_bookmark_states).unwrap_or_default();
                 let _ = response.send(states);
             }
             EngineRequest::ToggleHanjaBookmark {
@@ -339,7 +339,7 @@ impl Worker {
             .collect();
         let target_cat_id = cats
             .get(idx_usize)
-            .map_or_default(|c| c.0.clone());
+            .map(|c| c.0.clone()).unwrap_or_default();
         let items: Vec<String> = state.emoji_items().to_vec();
         let recent: Vec<String> = state.emoji_recent().to_vec();
         let top_row = unim::config::english_layout_top_row_labels(

@@ -517,7 +517,7 @@ impl IRawElementProviderSimple_Impl for ToastProvider_Impl {
         } else if propertyid == UIA_AutomationIdPropertyId {
             variant_bstr("UNIM_Toast_Window")
         } else if propertyid == UIA_NamePropertyId {
-            let name = self.spoken.lock().map_or_default(|s| s.clone());
+            let name = self.spoken.lock().map(|s| s.clone()).unwrap_or_default();
             variant_bstr(&name)
         } else {
             VARIANT::default()

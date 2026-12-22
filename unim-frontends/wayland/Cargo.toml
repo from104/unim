@@ -2,6 +2,7 @@
 name = "unim-wayland"
 version.workspace = true
 edition = "2024"
+rust-version.workspace = true
 description = "UNIM Wayland Input Method Frontend"
 license.workspace = true
 repository.workspace = true

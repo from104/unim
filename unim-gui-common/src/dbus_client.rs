@@ -548,7 +548,7 @@ fn handle_popup_signal(msg: &zbus::Message, popup_tx: &Sender<GuiAction>) {
         Some(m) => m.to_string(),
         None => return,
     };
-    let context_path = header.path().map_or_default(std::string::ToString::to_string);
+    let context_path = header.path().map(std::string::ToString::to_string).unwrap_or_default();
 
     match member.as_str() {
         "ShowHanjaPopup" => {

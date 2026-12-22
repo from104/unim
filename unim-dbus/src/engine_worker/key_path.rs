@@ -167,7 +167,7 @@ impl Worker {
         if !follow.notify_events.is_empty() {
             let purpose = self.contexts
                 .get(&context_id)
-                .map_or_default(unim::input_engine::InputEngine::content_purpose);
+                .map(unim::input_engine::InputEngine::content_purpose).unwrap_or_default();
             self.st.notify.dispatch(follow.notify_events, purpose, &self.st.config);
         }
 

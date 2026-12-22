@@ -1027,9 +1027,31 @@ With **Smart** (the default), word-unit applies **only in MS Word (`winword.exe`
 
 ---
 
+### 4.7 Text snippets (abbreviations)
+
+Register text you use often under a short abbreviation, then type the abbreviation followed by `..` to replace it with that text. For example, if `mail` holds your e-mail address, `mail..` becomes the address.
+
+| Task | How |
+|------|------|
+| Add | Press `Ctrl+Shift+F8` to open the add window. Text you had selected goes into the abbreviation field. The Snippets page in the settings app works too |
+| Use | `abbreviation..` — the abbreviation must follow a space, a line start or punctuation |
+| Undo | `Shift+Backspace` right after the replacement. Once you type another key it can no longer be undone |
+
+- With no snippets registered, nothing happens. Snippets are applied before AutoTypeFix.
+- They are off in password fields. Abbreviations and texts are never logged.
+- An abbreviation is 2 to 32 characters and cannot contain `.` or spaces. The text can be up to 10,000 characters and span several lines.
+<!-- @platform:linux -->
+- Command line: `unim-cli snippet add mail "me@example.com"`, `unim-cli snippet list`, `unim-cli snippet export file.tsv`.
+<!-- @endplatform -->
+<!-- @platform:windows -->
+- Snippets do not expand in legacy fields whose text cannot be read (WinForms and others) or in IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others). What you typed stays as is.
+<!-- @endplatform -->
+
+---
+
 ## 5. Settings GUI Tour
 
-**`unim-settings`** (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the pages below (ten in builds with voice input, nine otherwise) are **identical on both operating systems** — only the way you open the window differs.
+**`unim-settings`** (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the pages below (eleven in builds with voice input, ten otherwise) are **identical on both operating systems** — only the way you open the window differs.
 
 <!-- @platform:linux -->
 **🐧 Opening it on Linux** — the "UNIM Settings" app-menu item, the first-run wizard, and the tray menu all launch this same executable. You can also start it from a terminal.
@@ -1063,7 +1085,7 @@ unim-settings &
 
 Typing in "Search settings" at the top right shows the matching items from all settings pages, whichever page is open. Titles and descriptions are matched. The word lists of Suppressed Words, Auto-correction Dictionary and Hanja User Dictionary are not searched. Clearing the search returns to the page you were on.
 
-Ten pages (left-hand navigation; "Voice Input" appears only in builds that support voice input):
+Eleven pages (left-hand navigation; "Voice Input" appears only in builds that support voice input):
 
 ### 5.1 Page 1 — Layout
 
@@ -1177,7 +1199,13 @@ Short 1-2 second notifications for **input-method situations that are easy to mi
 
 The CLI works too: `unim-cli config set notify-enabled false`, `notify-duration-ms`, `notify-language`, `notify-show-text`, `notify-corner`, `notify-events` (comma-separated).
 
-### 5.10 Page 10 — Voice Input
+### 5.10 Page 10 — Snippets
+
+<!-- screenshot: settings-snippets -->
+
+Add, edit and delete abbreviations and their texts (§4.7). You can search, sort by column, and import or export a file. The on/off switch, the trigger (default `..`), the add and undo shortcuts and the apps where snippets stay off are set here too.
+
+### 5.11 Page 11 — Voice Input
 
 <!-- screenshot: settings-voice -->
 
@@ -1185,7 +1213,7 @@ The last page; it appears in the sidebar only in builds that support voice input
 
 <!-- @platform:windows -->
 
-## 5.11 Keyboard-layout tools (Keymap Studio / Typing Practice)
+## 5.12 Keyboard-layout tools (Keymap Studio / Typing Practice)
 
 **🪟 Included in the Windows installer (MSI) since 0.5.1.** Open **UNIM Keymap Studio** (view and edit layouts) and **UNIM Typing Practice** from the Start menu. Screens and features match the Linux versions (the Linux section below applies as written).
 
@@ -1195,7 +1223,7 @@ The last page; it appears in the sidebar only in builds that support voice input
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
-## 5.11 Keyboard-layout tools (Keymap Studio / Typing Practice)
+## 5.12 Keyboard-layout tools (Keymap Studio / Typing Practice)
 
 Separate from the settings GUI, two GTK4 companion tools ship with UNIM for viewing, editing,
 and practicing layouts. Each registers in the app list with its own icon
@@ -1206,7 +1234,7 @@ unim-keymap-studio &      # view / edit layouts
 unim-typing-practice &    # typing practice
 ```
 
-### 5.11.1 unim-keymap-studio — view / edit layouts
+### 5.12.1 unim-keymap-studio — view / edit layouts
 
 <!-- screenshot: keymap-studio -->
 
@@ -1238,7 +1266,7 @@ See which jamo/characters each key produces for Korean/English layouts, and buil
 | Ctrl + I | Import |
 | Ctrl + 1 / 2 / 3 / 4 | Switch tab (Basic / Keymap / Combos / Extended) |
 
-### 5.11.2 unim-typing-practice — typing practice
+### 5.12.2 unim-typing-practice — typing practice
 
 <!-- screenshot: typing-practice -->
 
@@ -1328,13 +1356,13 @@ when you switch layouts.
 <!-- @platform:windows -->
 ## 7. Changing settings by hand
 
-The Windows build does not ship a command-line tool (`unim-cli`). The **settings window (§5)** is the supported way to change settings; edit the config file directly only for the few things the window does not expose.
+The **settings window (§5)** is the supported way to change settings. On the command line you can use `unim-cli config set` (included in the installer since 0.5.1), and editing the config file directly works too.
 
 ### 7.1 Supported layouts
 
 Pick one on the **Layout** page of the settings window.
 
-- Korean: Dubeolsik standard (`ko_2bulstd`), Sebeolsik 390, Sebeolsik 391, Sebeolsik no-shift
+- Korean: Dubeolsik standard (`ko_2bulstd`), Dubeolsik no-shift (`ko_2bul_noshift`), Sebeolsik 390, Sebeolsik 391, Sebeolsik no-shift
 - English: QWERTY, Dvorak, Colemak, Colemak-DH, Workman
 
 ### 7.2 Editing the config file
@@ -1351,7 +1379,7 @@ notepad "$env:APPDATA\unim\config.json"
 
 Saving is enough — the change **is picked up shortly afterwards**, with no reboot and no restarting the input method.
 
-> ⚠️ The file is JSON: keep every `"key": value` pair inside the braces, put commas between pairs (but not after the last one), and keep a copy of the file before you edit it. If the file becomes unparseable, UNIM falls back to its default settings. Settings files from 0.5.x (`config.yaml`) are converted to `config.json` once on first start; the old file is left in place.
+> ⚠️ The file is JSON: keep every `"key": value` pair inside the braces, put commas between pairs (but not after the last one), and keep a copy of the file before you edit it. If the file becomes unparseable, UNIM falls back to its default settings. Settings files from 0.5.1 or earlier (`config.yaml`) are converted to `config.json` once on first start; the old file is left in place.
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
@@ -1370,7 +1398,7 @@ unim-cli -o out.txt input.txt                 # File I/O
 ```
 
 Supported layouts:
-- Korean: `2bul`, `390`, `391`, `noshift`
+- Korean: `2bul`, `390`, `391`, `noshift` (Sebeolsik no-shift)
 - English: `qwerty`, `dvorak`, `colemak`, `colemak_dh`, `workman`
 
 ### 7.2 Settings management

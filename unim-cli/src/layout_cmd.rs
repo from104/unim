@@ -128,7 +128,7 @@ pub(super) fn layout_describe(name: &str) {
             let desc = rs
                 .description
                 .as_ref()
-                .map_or_default(|d| format!(" — {}", d.resolve(&locale)));
+                .map(|d| format!(" — {}", d.resolve(&locale))).unwrap_or_default();
             println!(
                 "  {} {} ({} combinations){}",
                 active_mark,

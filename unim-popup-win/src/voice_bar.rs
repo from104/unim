@@ -653,7 +653,7 @@ unsafe fn paint(hdc: HDC, w: i32, h: i32) { unsafe {
                     h,
                     scale,
                     look,
-                    &result.map_or_default(|r| r.1),
+                    &result.map(|r| r.1).unwrap_or_default(),
                     phase,
                     level,
                 );

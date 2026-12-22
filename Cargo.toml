@@ -35,7 +35,7 @@ name = "unim"
 path = "src/lib.rs"
 
 [workspace.package]
-version = "0.5.1"
+version = "0.5.2"
 # slint 1.19 (settings, keymap studio, typing practice) requires Rust 1.95, and the
 # locked dependencies already need 1.87+. Checked with `cargo +1.95 check --workspace`.
 rust-version = "1.95"

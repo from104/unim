@@ -244,7 +244,7 @@ impl Harness {
 }
 
 fn member(m: &Message) -> String {
-    m.header().member().map_or_default(std::string::ToString::to_string)
+    m.header().member().map(std::string::ToString::to_string).unwrap_or_default()
 }
 
 fn members(msgs: &[Message]) -> Vec<String> {

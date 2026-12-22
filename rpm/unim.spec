@@ -1,5 +1,5 @@
 Name:           unim
-Version:        0.5.1
+Version:        0.5.2
 Release:        1%{?dist}
 Summary:        Universal Next-generation Input Method Engine (Korean IME)
 Summary(ko):    범용 차세대 한글 입력기 엔진
@@ -466,6 +466,24 @@ fi
 # ─── Changelog ───────────────────────────────────────────────────────────────
 
 %changelog
+* Tue Dec 22 2026 from104 <from104@gmail.com> - 0.5.2-1
+- Text snippets: abbreviation + ".." expands to registered text; settings
+  page, unim-cli snippet, undo with Shift+Backspace.
+- New Dubeolsik no-shift layout (ko_2bul_noshift); lone double consonants
+  can be split with Space.
+- Settings and user files are now JSON; YAML files from 0.5.1 and earlier
+  are converted once and left in place.
+- Settings app, Keymap Studio, typing practice and the GNOME extension have
+  a new shared design; the GNOME extension IME is on by default in Wayland
+  sessions.
+- Voice input: Qwen3-ASR 0.6B model, per-model options, Zipformer and
+  Dolphin removed from the catalog.
+- Fixes: Ahnmatae chord input losing or scattering jamo, tray icon on non-
+  GNOME desktops, Qt modules taking keys without a text field, text
+  replacement racing with fast typing, GUI apps aborting without an AT-SPI
+  bus.
+- Build needs Rust 1.95; zbus 5, gtk4 0.11, Rust edition 2024.
+
 * Wed Dec 16 2026 from104 <from104@gmail.com> - 0.5.1-1
 - KDE Plasma 6 Wayland input through a new KWin input-method-v1 backend.
 - Windows MSI now ships unim-cli, Keymap Studio and typing practice;

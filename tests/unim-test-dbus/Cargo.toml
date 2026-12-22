@@ -2,6 +2,7 @@
 name = "unim-test-dbus"
 version.workspace = true
 edition = "2024"
+rust-version.workspace = true
 description = "UNIM DBus automated regression test"
 license.workspace = true
 repository.workspace = true

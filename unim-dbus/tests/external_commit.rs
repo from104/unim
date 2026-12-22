@@ -121,7 +121,7 @@ impl Harness {
 }
 
 fn member(m: &Message) -> String {
-    m.header().member().map_or_default(std::string::ToString::to_string)
+    m.header().member().map(std::string::ToString::to_string).unwrap_or_default()
 }
 
 /// 컨텍스트 경로로 간 시그널만 (이름, `CommitText` 본문 또는 preedit 본문) 으로 정리한다.

@@ -2,6 +2,7 @@
 name = "unim-windows-common"
 version.workspace = true
 edition = "2024"
+rust-version.workspace = true
 description = "UNIM Korean IME - shared Win32/COM glue for TSF and IMM32 DLLs"
 license.workspace = true
 repository.workspace = true

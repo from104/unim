@@ -8,43 +8,54 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ## [Unreleased]
 
+## [0.5.2] 2026-12-22
+
 ### 추가됨
 
+- 상용구: 등록한 약어 뒤에 `..` 를 치면 등록한 글로 바뀐다(`메일..` → 이메일 주소). 바로 `Shift+Backspace` 를 누르면 되돌아가고, `Ctrl+Shift+F8` 은 등록 창을 연다(글을 선택해 두면 약어 칸에 채운다). 설정 앱 「상용구」 페이지에서 추가·고치기·검색·정렬·파일 가져오기·내보내기를 하고, `unim-cli snippet`(`list`·`add`·`edit`·`remove`·`import`·`export`·`path`)으로도 다룬다. 등록한 항목이 있을 때만 동작하고 자동 오타 교정보다 우선한다. 비밀번호 칸에서는 꺼지며 약어와 내용은 로그에 남기지 않는다. 저장 파일은 설정 폴더의 `snippets.toml`
+- 두벌식 순아래(`ko_2bul_noshift`) 자판: Shift 없이 두벌식을 친다. 같은 자음을 두 번 치면 쌍자음(`ㄱㄱㅗ` = `꼬`), `ㅕㅣ` = `ㅖ`, `ㅑㅣ` = `ㅒ`. 받침과 겹치는 자리는 표준 두벌식처럼 나누고(`ㅎㅏㄱㄱㅛ` = `학교`), 끝 모음을 한 번 더 치면 앞 받침을 끌어와 쌍자음으로 만든다(`ㅎㅏㄱㄱㅛㅛ` = `하꾜`). 끌어온 직후 Backspace 를 누르거나 같은 모음을 또 치면 되돌아간다(뒤의 것은 `korean-vowel-pull-stretch-cancel` 로 끌 수 있음). 자판 명세는 `schema_version` 4 의 `supports_vowel_pull` 필드로 이 동작을 켠다
+- 홀로 쌍자음 풀어쓰기 추가: 같은 자음을 연타해 만든 쌍초성 하나만 조합 중일 때(모음 없음, 낱말 안 앞 글자 없음) Space 를 치면 낱자음 둘로 확정(`ㄱ`,`ㄱ`,Space = `ㄱㄱ `). 세벌식과 두벌식 순아래에서 쓴다. 자판 명세에 `unpack_lone_double_on_space` 필드 추가(schema_version 4, 기본 꺼짐, `ko_2bul_noshift`·`ko_3bul_noshift` 는 `false` 명시), 사용자 설정 `engine.korean.unpack_lone_double`(`layout`·`on`·`off`, 기본 `layout`)이 이를 덮어쓴다. 설정 앱·`unim-cli config set korean-unpack-lone-double`·D-Bus `korean_unpack_lone_double`·Windows 예비 설정창·키맵 스튜디오에서 다룬다. `ko_3bul_noshift` 는 다른 변경 없이 schema_version 4(자판 버전 1.1)로 올림
+- 음성 모델별 옵션 추가: 문장부호(그대로·문장 끝만 지우기·모두 지우기), 받아쓰기 언어(한국어·영어·자동 판별), 숫자 변환(ITN). 모델이 지원하는 옵션만 보인다. 설정 앱 음성 입력의 「모델 옵션」이나 `unim-cli voice model option` 으로 정하며 다음에 음성 입력을 켤 때부터 반영된다. 시험용으로 `unim-voice --wav` 에 `--language`·`--itn`·`--punctuation` 추가
 - GNOME 확장 인디케이터 메뉴에 자동 오타 교정 체크 항목·데몬 다시 연결·키맵 스튜디오·타자 연습·음성 입력 켜기/끄기 추가. 데몬 연결이 없을 때 패널 좌클릭이 메뉴를 열고, 패널 버튼 접근성 이름이 상태를 따름
 - GNOME 확장 설정 창의 변환 단축키 행이 키 캡처 대화상자로 바뀜(Esc 취소, Backspace 사용 안 함). 빈 값은 단축키 사용 안 함
-- 홀로 쌍자음 풀어쓰기 추가: 같은 자음을 연타해 만든 쌍초성 하나만 조합 중일 때(모음 없음, 낱말 안 앞 글자 없음) Space 를 치면 낱자음 둘로 확정(`ㄱ`,`ㄱ`,Space = `ㄱㄱ `). 세벌식과 두벌식 순아래에서 쓴다. 자판 명세에 `unpack_lone_double_on_space` 필드 추가(schema_version 4, 기본 꺼짐, `ko_2bul_noshift`·`ko_3bul_noshift` 는 `false` 명시), 사용자 설정 `engine.korean.unpack_lone_double`(`layout`·`on`·`off`, 기본 `layout`)이 이를 덮어쓴다. 옛 키 `engine.korean.vowel_pull.unpack_lone_on_space` 는 읽기만 하며 `true` 면 `on` 으로 옮김. 설정 앱·`unim-cli config set korean-unpack-lone-double`·D-Bus `korean_unpack_lone_double`·Windows 예비 설정창·키맵 스튜디오에서 다룬다. `ko_3bul_noshift` 는 다른 변경 없이 schema_version 4(자판 버전 1.1)로 올림
-- 음성 모델별 옵션 추가: 문장부호(그대로·문장 끝만 지우기·모두 지우기), 받아쓰기 언어(한국어·영어·자동 판별), 숫자 변환(ITN). 모델이 지원하는 옵션만 보인다. 설정 앱 음성 입력의 「모델 옵션」이나 `unim-cli voice model option` 으로 정하며 다음에 음성 입력을 켤 때부터 반영된다. 시험용으로 `unim-voice --wav` 에 `--language`·`--itn`·`--punctuation` 추가
 
 ### 변경됨
 
-- 설정·사용자 파일을 JSON 으로 저장: `config.json`·`typefix-userdict.json`·`typefix-blacklist.json`·`hanja-userdict.json`·`emoji-recent.json` 이 `.yaml` 파일을 대신한다. 올린 뒤 처음 실행할 때 0.5.x 의 YAML 파일을 한 번 옮기고 옛 파일은 그대로 남기므로, 0.5.x 로 되돌아가도 옛 설정을 읽는다. 읽을 수 없는 YAML 파일은 옮기지 않고 손대지 않으며, 그 파일은 기본값으로 시작한다. D-Bus 의 `GetConfigYaml`·`SetConfigYaml` 은 `GetConfigJson`·`SetConfigJson` 으로 바뀜. `examples/config/example.yaml` 대신 `example.json`
-- 개발: 여러 크레이트가 함께 쓰는 의존성 버전을 `[workspace.dependencies]` 한 곳에서 정함. 리눅스 CI 가 clippy(경고 하나라도 실패)와 `cargo deny`(보안 권고·라이선스·출처, `deny.toml`)를 돌리고, Windows CI 가 Windows 크레이트 clippy 를 돌린다(아직 막지 않음). 로컬은 `make clippy`·`make clippy-windows`·`make deny`. 보안 권고가 있던 의존성을 올림(tokio 1.51.6, serde_json 1.0.157, bytes, url, crossbeam-epoch, pulldown-cmark, zip). `once_cell` 을 `std::sync::LazyLock` 으로 바꿈
-- 자동 오타 교정 설정: 교정을 미루는 조건을 정하는 켜고 끄기 넷을 묶음. `skip_on_english_word`·`skip_on_complete_syllable`·`rollback_detection` 은 `engine.auto_typefix.suppress.english_word`·`.complete_syllable`·`.rollback` 으로, `user_dict_enabled` 는 `engine.auto_typefix.user_dict.enabled` 로 바뀜. 기존 `config.json` 의 옛 키는 읽을 때 옮기고, 다음 저장부터 새 키만 남음. CLI·D-Bus 키 이름(`auto_typefix_skip_on_english_word` 등)은 그대로
-- 개발: 모든 크레이트에 clippy 의 깐깐한 묶음(`pedantic`)을 켬(예외는 이유를 적어 항목 하나씩만 둠). 긴 함수를 쪼갬. 실수·정수 변환을 모은 내부 크레이트 `unim-num` 을 새로 둠. 정수를 좁히는 변환은 넘치면 감기지 않고 끝값에 멈춤
+- 설정·사용자 파일을 JSON 으로 저장: `config.json`·`typefix-userdict.json`·`typefix-blacklist.json`·`hanja-userdict.json`·`emoji-recent.json` 이 `.yaml` 파일을 대신한다. 올린 뒤 처음 실행할 때 0.5.1 까지의 YAML 파일을 한 번 옮기고 옛 파일은 그대로 남기므로, 0.5.1 로 되돌아가도 옛 설정을 읽는다(올린 뒤에 바꾼 값은 옛 파일에 들어가지 않는다). 읽을 수 없는 YAML 파일은 옮기지 않고 손대지 않으며, 그 파일은 기본값으로 시작한다. D-Bus 의 `GetConfigYaml`·`SetConfigYaml` 은 `GetConfigJson`·`SetConfigJson` 으로 바뀜. `examples/config/example.yaml` 대신 `example.json`
+- 자동 오타 교정 설정: 교정을 미루는 조건을 정하는 켜고 끄기 넷을 묶음. `skip_on_english_word`·`skip_on_complete_syllable`·`rollback_detection` 은 `engine.auto_typefix.suppress.english_word`·`.complete_syllable`·`.rollback` 으로, `user_dict_enabled` 는 `engine.auto_typefix.user_dict.enabled` 로 바뀜. 기존 설정 파일의 옛 키는 읽을 때 옮기고, 다음 저장부터 새 키만 남음. CLI·D-Bus 키 이름(`auto_typefix_skip_on_english_word` 등)은 그대로
+- 설정·키맵 스튜디오·타자 연습 화면을 새 디자인으로 바꿈. 세 앱과 GNOME 확장의 메뉴·설정 창이 같은 색·크기 값을 쓰고 다크·라이트를 따른다. 키맵 스튜디오는 고른 키를 옆 카드에서 바로 고치고, 바꾼 키를 표시해 저장 전에 목록으로 보여 준다. 타자 연습은 자판을 창 폭으로 넓히고, 결과에 줄별 WPM 과 많이 틀린 키를 보여 준다
 - GNOME 확장 `enable-ime` 기본값을 켬으로 변경. GNOME Wayland 세션에서만 적용되며 X11 에서는 값과 무관하게 IME 경로를 건너뛴다. 값을 저장한 적 없는(옛 기본값 꺼짐을 그대로 쓰던) Wayland 사용자도 업그레이드 뒤 켜지며, 설정에서 명시적으로 끈 값만 유지된다. 켜진 뒤에는 IBus 대신 확장이 한글 입력을 처리한다. IME 가 꺼져 있으면 패널 아이콘·헤더가 데몬 연결 상태와 모드를 보이고, 변환 단축키는 "변환 완료" 대신 IME 꺼짐을 알림. `<Super>e` 는 기본 GNOME 의 홈 폴더 단축키와 겹칠 수 있으므로 설정에서 바꿀 수 있음(기본값 유지)
-- `unim-asr` 에 언어 판별(`LangId`, VoxLingua107 ECAPA Q8_0 27 MB, 인식 모델 목록과 따로 둔 `LANGID_CATALOG`)과 마이크(`capture` 기능: `list_mics`, 녹음 프로그램 넘김, 끊김 알림 `MicEvent::Lost`) 추가. 설정 앱·음성 막대의 마이크 목록도 같은 해석을 쓴다
-- `unim-asr` 에 다른 앱용 확장 추가: 구간별 언어·멈춤·낱말 시각(`recognize_with`), 오류 분류(`AsrError`, 잘린 출력의 앞부분 살리기), VAD 구간 위치(`Span`·`Cut`·`prime`), 리샘플러, 녹취용 환각 규칙·언어별 의심 판정, 진행 이벤트·멈춤을 받는 모델 받기(`download`), 연산 장치 판정(`decide_device`). `unim-voice` 동작은 그대로
-- 음성 인식 엔진 등록 목록·모델 카탈로그·VAD·후처리·모델 받기를 새 크레이트 `unim-asr` 로 분리. UNIM 설정·D-Bus·IME 에 기대지 않아 다른 앱도 같은 엔진·카탈로그를 쓴다. 코어 `unim::config`·`unim::voice_models` 경로와 설정 값, `unim-voice` 동작은 그대로
 - 음성 인식 모델 카탈로그를 다섯 개로 정리: Cohere Transcribe 2.0·Nano·Qwen3-ASR 0.6B(새로 추가, Q8_0 약 850MB)·Qwen3 구음장애판·Whisper 구음장애판. 실제 음성 평가에서 인식률이 낮았던 Zipformer Korean·Dolphin small 제외. 이미 받은 두 모델의 파일(모델 폴더 아래 `zipformer-korean-2024-06-24/`·`dolphin-small-ctc-multi-lang-int8-2025-04-02/` 폴더)은 남으므로 필요 없으면 직접 지운다. Windows 는 본체와 음성 MSI 를 같은 버전으로 올린다(옛 음성 MSI 는 `qwen3-asr-0.6b` 를 모른다)
 - 음성 모델 자동 선택 순서 변경: GPU 는 Cohere 2.0 → Qwen3-ASR 0.6B → Whisper 구음장애판 → Nano, CPU 는 Qwen3-ASR 0.6B → Nano → Cohere 2.0. CPU 권장 모델이 Nano 에서 Qwen3-ASR 0.6B 로 바뀜
 - 고를 모델이 없는 음성 인식 엔진(지금 sherpa-onnx)을 설정 앱·CLI 의 엔진 목록에서 숨김. 엔진 자체는 그대로 둔다
-- 설정·키맵 스튜디오·타자 연습의 Slint 를 1.12.1 에서 1.19.1 로 올림. 빌드에 필요한 Rust 하한이 1.95 로 올라감(워크스페이스 `rust-version`, deb·rpm 빌드 검사)
 - Windows 설정 앱의 exe·작업표시줄·창·시작 메뉴 바로가기 아이콘을 대표 로고에서 설정 앱 전용 아이콘(톱니바퀴, `installer/assets/unim-settings.ico`)으로 바꿈. 리눅스와 같은 그림이다.
+- 설정·키맵 스튜디오·타자 연습의 Slint 를 1.12.1 에서 1.19.1 로 올림. 빌드에 필요한 Rust 하한이 1.95 로 올라감(워크스페이스 `rust-version`, deb·rpm 빌드 검사)
+- 음성 인식 엔진 등록 목록·모델 카탈로그·VAD·후처리·모델 받기를 새 크레이트 `unim-asr` 로 분리. UNIM 설정·D-Bus·IME 에 기대지 않아 다른 앱도 같은 엔진·카탈로그를 쓴다. 코어 `unim::config`·`unim::voice_models` 경로와 설정 값, `unim-voice` 동작은 그대로
+- `unim-asr` 에 다른 앱용 확장 추가: 구간별 언어·멈춤·낱말 시각(`recognize_with`), 오류 분류(`AsrError`, 잘린 출력의 앞부분 살리기), VAD 구간 위치(`Span`·`Cut`·`prime`), 리샘플러, 녹취용 환각 규칙·언어별 의심 판정, 진행 이벤트·멈춤을 받는 모델 받기(`download`), 연산 장치 판정(`decide_device`). `unim-voice` 동작은 그대로
+- `unim-asr` 에 언어 판별(`LangId`, VoxLingua107 ECAPA Q8_0 27 MB, 인식 모델 목록과 따로 둔 `LANGID_CATALOG`)과 마이크(`capture` 기능: `list_mics`, 녹음 프로그램 넘김, 끊김 알림 `MicEvent::Lost`) 추가. 설정 앱·음성 막대의 마이크 목록도 같은 해석을 쓴다
+- 개발: 여러 크레이트가 함께 쓰는 의존성 버전을 `[workspace.dependencies]` 한 곳에서 정함. 리눅스 CI 가 clippy(경고 하나라도 실패)와 `cargo deny`(보안 권고·라이선스·출처, `deny.toml`)를 돌리고, Windows CI 가 Windows 크레이트 clippy 를 돌린다(아직 막지 않음). 로컬은 `make clippy`·`make clippy-windows`·`make deny`. 보안 권고가 있던 의존성을 올림(tokio 1.51.6, serde_json 1.0.157, bytes, url, crossbeam-epoch, pulldown-cmark, zip). `once_cell` 을 `std::sync::LazyLock` 으로 바꿈
+- 개발: 모든 크레이트에 clippy 의 깐깐한 묶음(`pedantic`)을 켬(예외는 이유를 적어 항목 하나씩만 둠). 긴 함수를 쪼갬. 실수·정수 변환을 모은 내부 크레이트 `unim-num` 을 새로 둠. 정수를 좁히는 변환은 넘치면 감기지 않고 끝값에 멈춤
+- 개발: 의존성 큰 판 올림(zbus 5, gtk4 0.11·libadwaita 0.9, xim 포크 0.6·x11rb 0.14)과 Rust edition 2024 전환(`third_party/xim` 제외). `chrono` 는 `jiff` 로, `daemonize` 는 자체 코드로 바꿈. 큰 소스 파일을 역할별 모듈로 나눔(동작 그대로)
 
 ### 수정됨
 
 - 안마태 자판 모아치기(동시 입력 시간을 켰을 때): 시간 창 경계에 초성+종성만 든 묶음이 생기면 그 자모가 화면에서 사라지던 문제(예: 안녕을 빠르게 겹쳐 치면 `아ㅕㅇ`)와, [초성] 다음 [중성+종성]·[초성+중성] 다음 [종성]으로 나뉜 묶음을 앞 음절과 합치지 않아 보통 속도로 치면 자모가 흩어지던 문제(`한글` → `ㅎㅏㄴㄱㅡㄹ`)를 고침. 비자모가 섞인 묶음·양방향 역순 결합 직후 묶음에서 자모가 빠지던 문제, 3종성 겹받침(ㄾ 등) 뒤 ⌫ 가 음절을 통째로 지우던 문제, 비밀번호 칸 진입·한/영 동기화·자동 영문 전환·단축키 때 대기 중 묶음이 남아 나중에 흘러나올 수 있던 문제도 고침
+- 확정된 글을 고쳐 쓰는 동작(자동 오타 교정·한자 단어 변환)이 빠른 타자나 포커스 이동과 겹치면 엉뚱한 글자를 지우거나 뒤에 친 키를 잃을 수 있던 문제 수정(GTK 3/4, Qt 5/6, XIM, 순수 Wayland, GNOME 확장)
 - GNOME 이 아닌 데스크톱(KDE·Xfce·sway 등)의 트레이 아이콘 문제 세 가지 해결: 인디케이터가 패널보다 먼저 뜨면 아이콘이 끝까지 안 보이던 문제(이제 패널이 뜨는 대로 붙는다), 흰색으로 고정된 아이콘이 밝은 패널에서 안 보이던 문제(트레이용 `unim-korean-symbolic`·`unim-english-symbolic` 추가, 테마 글자색을 따름. 다시 칠하지 않는 패널(waybar 등)에서는 예전처럼 흰색), 메뉴의 한/영 표시를 「✓」 글자와 공백으로 맞춰 줄이 어긋나던 문제(라디오 항목으로 바꿈). 「설정」 항목에도 아이콘을 달았다
-- 순아래 두벌식에서 받침 뒤에 같은 자음을 두 번 치면 쌍자음이 되지 않던 문제 해결. `강` 뒤 `ㄱㄱㅗ` 가 `강ㄱ고` 가 아니라 `강꼬` 가 된다. 겹받침으로 붙지 못해 홀로 남은 자음을, 다음 자음과 초성 조합을 이룰 때 초성으로 바꾼다. 표준 두벌식은 그대로
-- 접근성(AT-SPI) 버스 소켓이 없으면 설정·키맵 스튜디오·타자 연습이 `accesskit_unix` 패닉으로 시작하자마자 죽던 문제 해결. 이제 접근성 연결 없이 뜸
-
-### 수정됨
-
 - Qt5/Qt6 입력기 모듈이 글자 칸에 포커스가 없을 때도 키를 가로채 한글 모드에서 앱 단축키가 조합으로 들어가던 문제 해결. 포커스 위젯이 입력기를 받지 않으면(`inputMethodAccepted()` 거짓) 키를 앱에 넘긴다. ibus Qt 모듈과 같은 규칙이며, 이때는 한/영 전환키도 앱에 간다
-
-### 수정됨
-
 - Linux 음성 입력에서 첫 녹음 프로그램(`pw-record`)이 소리 없이 끝나면 받아쓰기가 시작되지 않던 문제 해결. `parecord`·`arecord` 로 넘어간다
+- 접근성(AT-SPI) 버스 소켓이 없으면 설정·키맵 스튜디오·타자 연습이 `accesskit_unix` 패닉으로 시작하자마자 죽던 문제 해결. 이제 접근성 연결 없이 뜸
+- 타자 연습: 입력칸 중간에서 한글을 조합하면 글자가 맨 뒤에 붙던 문제, 지문 이름의 대소문자만 바꿀 수 없던 문제 수정
+
+### 알려진 문제
+
+- 상용구: Windows 에서 글을 읽을 수 없는 칸(WinForms 등 옛 입력란)과 IMM32 앱(카카오톡·한글(한컴)·텔레그램 등)에서는 확장하지 않는다. 친 약어는 그대로 남는다
+- 두벌식 순아래: 이미 확정된 앞 음절을 고칠 수 없는 곳(IBus 로 연결된 앱, Windows 의 옛 입력란과 IMM32 앱)에서는 모음을 한 번 더 쳐도 받침을 끌어오지 않고 친 그대로 둔다
+- 안마태 모아치기: 동시 입력 시간은 첫 키부터 잰다. 여러 키를 느리게 겹쳐 치면 한 음절이 둘로 갈릴 수 있으므로, 그럴 때는 설정에서 시간을 늘린다
+- GNOME 48 이상에서 조합 중 키보드로 창을 바꾸면(Alt+Tab 등) 조합 글자가 사라짐 — mutter 상류 결함(mutter#4293). 마우스 클릭 전환은 정상
+- sway·labwc 등 `input-method-v2` 컴포지터에서 조합 중 창을 옮기면 조합 글자가 사라짐 — 프로토콜 한계
+- X11 세션의 Flatpak Qt 앱은 자동 설정이 없어 한글 입력 불가 — 앱별로 `QT_IM_MODULE=ibus` override 필요(사용자 안내서 §3.1)
+- Windows: 카카오톡·한글(한컴)·텔레그램처럼 옛 입력 방식(IMM32)으로 입력받는 앱은 확정 단위가 「단어」여도 음절 단위로 조합 — 그 경로는 조합 중 글자를 한 자만 다룸
 
 ## [0.5.1] 2026-12-16
 

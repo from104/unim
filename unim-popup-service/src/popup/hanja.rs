@@ -390,7 +390,7 @@ impl HanjaPopup {
             // 가로 레이블 헤더 (Q/W/E/.../O — Letter 키 위치). sel_col이면 active CSS.
             let header_text = top_row_chars
                 .get(col)
-                .map_or_default(std::string::ToString::to_string);
+                .map(std::string::ToString::to_string).unwrap_or_default();
             let header = gtk4::Label::new(Some(&header_text));
             header.add_css_class("grid-header");
             if col == self.sel_col {

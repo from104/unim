@@ -272,7 +272,7 @@ impl ksni::Tray for UnimTray {
         option_env!("UNIM_DATADIR")
             .map(|d| d.trim_end_matches('/'))
             .filter(|d| !d.is_empty())
-            .map_or_default(|d| format!("{d}/icons"))
+            .map(|d| format!("{d}/icons")).unwrap_or_default()
     }
 
     fn watcher_online(&self) {

@@ -714,7 +714,7 @@ impl IRawElementProviderSimple_Impl for CandidateProvider_Impl {
             let name = self
                 .snap
                 .lock()
-                .map_or_default(|s| s.name.clone());
+                .map(|s| s.name.clone()).unwrap_or_default();
             let name = if name.is_empty() {
                 "UNIM 후보 목록".to_string()
             } else {

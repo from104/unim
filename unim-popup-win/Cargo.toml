@@ -2,6 +2,7 @@
 name = "unim-popup-win"
 version.workspace = true
 edition = "2024"
+rust-version.workspace = true
 description = "UNIM Korean IME - out-of-process popup renderer (Windows)"
 license.workspace = true
 repository.workspace = true

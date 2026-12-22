@@ -51,7 +51,7 @@ pub(super) fn confirm_multi_removal(targets: &[impl std::fmt::Display], yes: boo
 
 /// 읽을 수 없는(깨진·더 새 버전) 단어 목록 파일 안내. 저장은 코어가 막으므로 파일은 그대로다.
 fn dict_file_unreadable_notice(path: Option<std::path::PathBuf>) {
-    let p = path.map_or_default(|p| p.display().to_string());
+    let p = path.map(|p| p.display().to_string()).unwrap_or_default();
     eprintln!("{}: {}", t!("error_label"), t!("dict_file_unreadable", path = p));
 }
 

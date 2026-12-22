@@ -1028,9 +1028,31 @@ unim-cli config set hanja-output-format hangul-hanja
 
 ---
 
+### 4.7 상용구 (약어로 긴 글 넣기)
+
+자주 쓰는 글을 짧은 약어로 등록해 두고, 약어 뒤에 `..` 를 치면 등록한 글로 바뀐다. 예: 약어 `메일` 에 이메일 주소를 등록했다면 `메일..` 이 주소로 바뀐다.
+
+| 하고 싶은 일 | 방법 |
+|------|------|
+| 등록 | `Ctrl+Shift+F8` 로 등록 창을 연다. 글을 선택하고 누르면 그 글이 약어 칸에 들어간다. 설정 앱 「상용구」 페이지에서도 된다 |
+| 쓰기 | `약어..` — 약어 앞은 공백·줄 시작·구두점이어야 한다 |
+| 되돌리기 | 바뀐 직후 `Shift+Backspace`. 다른 키를 치고 나면 되돌릴 수 없다 |
+
+- 등록한 항목이 없으면 아무 일도 하지 않는다. 자동 오타 교정보다 먼저 적용된다.
+- 비밀번호 칸에서는 꺼진다. 약어와 내용은 로그에 남기지 않는다.
+- 약어는 2~32자이며 `.` 과 공백은 쓸 수 없다. 내용은 1만 자까지, 여러 줄도 된다.
+<!-- @platform:linux -->
+- 명령줄: `unim-cli snippet add 메일 "me@example.com"`, `unim-cli snippet list`, `unim-cli snippet export 파일.tsv`.
+<!-- @endplatform -->
+<!-- @platform:windows -->
+- 글을 읽을 수 없는 옛 입력란(WinForms 등)과 IMM32 앱(카카오톡·한글(한컴)·텔레그램 등)에서는 바뀌지 않는다. 친 글은 그대로 남는다.
+<!-- @endplatform -->
+
+---
+
 ## 5. 설정 GUI 투어
 
-**`unim-settings`**(Slint, 리눅스·Windows 공통 단일 코드베이스)가 유일한 설정 진입점이다. 즉 아래 페이지(음성 입력을 지원하는 빌드는 10개, 아니면 9개)의 구성과 항목은 **양쪽 운영체제가 동일**하다 — 다른 것은 창을 여는 방법뿐이다.
+**`unim-settings`**(Slint, 리눅스·Windows 공통 단일 코드베이스)가 유일한 설정 진입점이다. 즉 아래 페이지(음성 입력을 지원하는 빌드는 11개, 아니면 10개)의 구성과 항목은 **양쪽 운영체제가 동일**하다 — 다른 것은 창을 여는 방법뿐이다.
 
 <!-- @platform:linux -->
 **🐧 리눅스에서 여는 법** — 앱 메뉴의 「UNIM 설정」 항목, 첫 실행 마법사, 트레이 메뉴가 모두 이 실행 파일을 띄운다. 터미널에서 직접 띄워도 된다.
@@ -1062,7 +1084,7 @@ unim-settings &
 
 창 오른쪽 위 「설정 검색」에 검색어를 넣으면 지금 보는 페이지와 상관없이 모든 설정 페이지에서 제목·설명이 맞는 항목만 모아 보여 준다. 억제 단어·자동 교정 사전·한자 사용자 사전의 단어 목록은 검색 대상이 아니다. 검색어를 지우면 보던 페이지로 돌아간다.
 
-페이지 구성 (좌측 내비게이션 10개 — 「음성 입력」은 음성 입력을 지원하는 빌드에서만 나타난다):
+페이지 구성 (좌측 내비게이션 11개 — 「음성 입력」은 음성 입력을 지원하는 빌드에서만 나타난다):
 
 ### 5.1 페이지 1 — 자판 (Layout)
 
@@ -1175,7 +1197,13 @@ unim-settings &
 
 CLI 로도 바꿀 수 있다: `unim-cli config set notify-enabled false`, `notify-duration-ms`, `notify-language`, `notify-show-text`, `notify-corner`, `notify-events`(쉼표 구분).
 
-### 5.10 페이지 10 — 음성 입력 (Voice Input)
+### 5.10 페이지 10 — 상용구 (Snippets)
+
+<!-- screenshot: settings-snippets -->
+
+약어와 내용을 등록·수정·삭제한다(§4.7). 검색과 열 정렬이 되고, 파일로 가져오기·내보내기를 할 수 있다. 상용구 켜기, 트리거(기본 `..`), 등록·되돌리기 단축키, 상용구를 쓰지 않을 앱도 여기서 정한다.
+
+### 5.11 페이지 11 — 음성 입력 (Voice Input)
 
 <!-- screenshot: settings-voice -->
 
@@ -1183,7 +1211,7 @@ CLI 로도 바꿀 수 있다: `unim-cli config set notify-enabled false`, `notif
 
 <!-- @platform:windows -->
 
-## 5.11 자판 도구 (Keymap Studio / Typing Practice)
+## 5.12 자판 도구 (Keymap Studio / Typing Practice)
 
 **🪟 0.5.1 부터 Windows 설치본(MSI)에도 들어 있다.** 시작 메뉴의 **UNIM Keymap Studio**(자판을 눈으로 보며 편집)와 **UNIM Typing Practice**(타자 연습)로 연다. 화면과 기능은 리눅스판과 같다(아래 리눅스 절의 설명이 그대로 맞는다).
 
@@ -1193,7 +1221,7 @@ CLI 로도 바꿀 수 있다: `unim-cli config set notify-enabled false`, `notif
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
-## 5.11 자판 도구 (Keymap Studio / Typing Practice)
+## 5.12 자판 도구 (Keymap Studio / Typing Practice)
 
 설정 GUI와 별개로, 자판을 눈으로 보고·편집하고·연습하는 두 GTK4 도구가 함께 설치된다. 각자
 고유 아이콘으로 앱 목록에 등록된다(`io.github.from104.unim.KeymapStudio`,
@@ -1204,7 +1232,7 @@ unim-keymap-studio &      # 자판 보기·편집
 unim-typing-practice &    # 타자 연습
 ```
 
-### 5.11.1 unim-keymap-studio — 자판 보기·편집
+### 5.12.1 unim-keymap-studio — 자판 보기·편집
 
 <!-- screenshot: keymap-studio -->
 
@@ -1235,7 +1263,7 @@ unim-typing-practice &    # 타자 연습
 | Ctrl + I | 가져오기 (import) |
 | Ctrl + 1 / 2 / 3 / 4 | 탭 전환 (기본 / 자판 / 조합 / 확장) |
 
-### 5.11.2 unim-typing-practice — 타자 연습
+### 5.12.2 unim-typing-practice — 타자 연습
 
 <!-- screenshot: typing-practice -->
 
@@ -1323,13 +1351,13 @@ unim-typing-practice &    # 타자 연습
 <!-- @platform:windows -->
 ## 7. 설정을 손으로 바꾸기
 
-Windows 설치본에는 명령줄 도구(`unim-cli`)가 들어 있지 않다. 설정은 **설정 창(§5)** 에서 바꾸는 것이 정식 경로이고, 창에 노출되지 않은 항목만 설정 파일을 직접 편집한다.
+설정은 **설정 창(§5)** 에서 바꾸는 것이 정식 경로다. 명령줄에서는 `unim-cli config set` 을 쓸 수 있고(0.5.1 부터 설치본에 포함), 설정 파일을 직접 편집해도 된다.
 
 ### 7.1 지원 자판
 
 설정 창의 「자판」 페이지에서 고른다.
 
-- 한국어: 두벌식 표준(`ko_2bulstd`), 세벌식 390, 세벌식 391, 세벌식 순아래
+- 한국어: 두벌식 표준(`ko_2bulstd`), 두벌식 순아래(`ko_2bul_noshift`), 세벌식 390, 세벌식 391, 세벌식 순아래
 - 영어: QWERTY, Dvorak, Colemak, Colemak-DH, Workman
 
 ### 7.2 설정 파일 직접 편집
@@ -1346,7 +1374,7 @@ notepad "$env:APPDATA\unim\config.json"
 
 저장하면 **잠시 뒤 자동으로 반영**된다 — 재부팅이나 입력기 재시작이 필요 없다.
 
-> ⚠️ 파일은 JSON 이다. `"키": 값` 쌍을 중괄호 안에 두고, 쌍 사이에는 쉼표를 넣되 마지막 쌍 뒤에는 넣지 않는다. 편집 전에 파일을 한 벌 복사해 두는 것이 안전하다. 파일이 깨지면 UNIM 은 기본 설정으로 되돌아간다. 0.5.x 의 설정 파일(`config.yaml`)은 처음 실행할 때 한 번 `config.json` 으로 옮겨지고, 옛 파일은 그대로 남는다.
+> ⚠️ 파일은 JSON 이다. `"키": 값` 쌍을 중괄호 안에 두고, 쌍 사이에는 쉼표를 넣되 마지막 쌍 뒤에는 넣지 않는다. 편집 전에 파일을 한 벌 복사해 두는 것이 안전하다. 파일이 깨지면 UNIM 은 기본 설정으로 되돌아간다. 0.5.1 까지의 설정 파일(`config.yaml`)은 처음 실행할 때 한 번 `config.json` 으로 옮겨지고, 옛 파일은 그대로 남는다.
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
@@ -1374,7 +1402,7 @@ unim-cli -o out.txt input.txt
 ```
 
 지원 자판:
-- 한국어: `2bul`, `390`, `391`, `noshift`
+- 한국어: `2bul`, `390`, `391`, `noshift`(세벌식 순아래)
 - 영어: `qwerty`, `dvorak`, `colemak`, `colemak_dh`, `workman`
 
 ### 7.2 설정 관리

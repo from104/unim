@@ -2,6 +2,7 @@
 name = "unim-popup-service"
 version.workspace = true
 edition = "2024"
+rust-version.workspace = true
 description = "UNIM popup service — standalone GTK4 popup + tray (X11 + Wayland)"
 license.workspace = true
 repository.workspace = true

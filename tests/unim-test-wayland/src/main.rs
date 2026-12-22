@@ -759,7 +759,7 @@ impl App {
                 changed = true;
             }
         // 3) 새 preedit
-        let new_preedit = p.preedit.clone().map_or_default(|(t, _, _)| t);
+        let new_preedit = p.preedit.clone().map(|(t, _, _)| t).unwrap_or_default();
         match p.preedit {
             Some((t, cb, _ce)) if !t.is_empty() => {
                 if self.cur().composing == 0 {

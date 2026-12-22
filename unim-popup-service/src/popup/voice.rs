@@ -781,7 +781,7 @@ impl VoiceBar {
                 let (title, sub) = match look {
                     Look::Done => {
                         let text =
-                            inner.model.borrow().result.as_ref().map_or_default(|r| shorten(&r.1));
+                            inner.model.borrow().result.as_ref().map(|r| shorten(&r.1)).unwrap_or_default();
                         (t!("voice_done").to_string(), text)
                     }
                     Look::Refused => (t!("voice_refused").to_string(), t!("voice_refused_sub").to_string()),

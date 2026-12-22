@@ -31,7 +31,7 @@ pub fn parse_sources(out: &str) -> Vec<AudioSource> {
 /// 입력 장치 목록(막는 호출, 최대 약 2초).
 #[must_use]
 pub fn list_sources() -> Vec<AudioSource> {
-    pactl(&["list", "sources"]).map_or_default(|o| parse_sources(&o))
+    pactl(&["list", "sources"]).map(|o| parse_sources(&o)).unwrap_or_default()
 }
 
 /// 시스템 기본 입력 장치 이름.

@@ -1109,7 +1109,7 @@ unsafe fn report_list_save_err(hwnd: HWND, e: &std::io::Error, path: Option<std:
     let text = if unim::atomic_io::is_unreadable_err(e) {
         format!(
             "단어 파일을 읽을 수 없어(깨졌거나 더 새 버전) 단어가 사라지지 않도록 저장하지 않았습니다.\n파일은 그대로입니다:\n{}\n\n직접 고치거나, 명령 프롬프트에서 unim-cli dict user-dict clear / dict blacklist clear 로 보관하고 새로 시작할 수 있습니다.",
-            path.map_or_default(|p| p.display().to_string())
+            path.map(|p| p.display().to_string()).unwrap_or_default()
         )
     } else {
         format!("저장 실패:\n{e}")
@@ -1843,7 +1843,7 @@ unsafe fn edit_blacklist(hwnd: HWND, state: &mut DlgState, ctrl_id: u32) { unsaf
 unsafe fn add_userdict_word(hwnd: HWND, state: &mut DlgState) { unsafe {
     let pg = state.hwnd_page_userdict;
     let word = find_child_by_id(pg, ID_UD_EDT_WORD)
-        .map_or_default(|h| edit_get_text(h));
+        .map(|h| edit_get_text(h)).unwrap_or_default();
     if !word.is_empty() {
         let note = find_child_by_id(pg, ID_UD_EDT_NOTE)
             .map(|h| edit_get_text(h))
@@ -1890,7 +1890,7 @@ unsafe fn edit_userdict_word(hwnd: HWND, state: &mut DlgState, ctrl_id: u32) { u
     let is_update = ctrl_id == ID_UD_BTN_UPDATE;
     let (word, note) = if is_update {
         let word = find_child_by_id(pg, ID_UD_EDT_WORD)
-            .map_or_default(|h| edit_get_text(h));
+            .map(|h| edit_get_text(h)).unwrap_or_default();
         if word.is_empty() {
             return;
         }

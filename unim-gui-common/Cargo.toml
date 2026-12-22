@@ -2,6 +2,7 @@
 name = "unim-gui-common"
 version.workspace = true
 edition = "2024"
+rust-version.workspace = true
 description = "Common GUI logic for UNIM (DBus, Tray, Types)"
 license.workspace = true
 repository.workspace = true

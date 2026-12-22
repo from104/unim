@@ -1,6 +1,6 @@
 # UNIM FAQ (한국어)
 
-> UNIM 0.5.1에 대해 사람들이 정말 자주 묻는 질문 모음.
+> UNIM 0.5.2에 대해 사람들이 정말 자주 묻는 질문 모음.
 > 답에는 항상 「왜 그렇게 동작하는지」를 한 줄 이상 곁들여, 단순 사실 전달이 아니라 다음 결정에 도움이 되도록 했다.
 
 ---
@@ -34,11 +34,11 @@
 | 항목 | UNIM | Microsoft 한국어 IME | 날개셋 한글 입력기 | 새나루 |
 |------|------|----------------------|--------------------|--------|
 | 배포 | MSI 설치본 | Windows 기본 내장 | MSI 설치본 | 설치본 |
-| 최근 판 | 0.5.1 (2026) | Windows 와 함께 갱신 | 11.01 (2026-10) | 1.1.0-p1 (2010) — 이후 새 판 없음 |
+| 최근 판 | 0.5.2 (2026) | Windows 와 함께 갱신 | 11.01 (2026-10) | 1.1.0-p1 (2010) — 이후 새 판 없음 |
 | 소스 공개 | ✅ MIT, Rust | ✗ | — | ✅ |
 | 입력 규격 | TSF | — | TSF | — |
 | 64비트 / 32비트 앱 | ✅ / ✅ (`unim_tsf32.dll`, Q30) | ✅ / ✅ (OS 내장) | x64·x86·ARM64 설치본 | — |
-| 한국어 자판 | 두벌식, 세벌식 390·391·순아래, 안마태 | 두벌식, 세벌식 390·최종 | 두벌식·세벌식 등 | 두벌식, 세벌식 390·최종·순아래 (+ 설치 시 새두벌·옛두벌 등) |
+| 한국어 자판 | 두벌식, 두벌식 순아래, 세벌식 390·391·순아래, 안마태 | 두벌식, 세벌식 390·최종 | 두벌식·세벌식 등 | 두벌식, 세벌식 390·최종·순아래 (+ 설치 시 새두벌·옛두벌 등) |
 | 사용자 자판 | ✅ JSON 파일 (리눅스와 같은 형식, Q7) | — | ✅ 직접 설계 | — |
 | 한자 단어 변환 | ✅ TSF 앱. 옛 입력 방식 앱은 방금 친 단어만 (Q37) | — | ✅ TSF 앱. 그 밖의 앱은 마지막 한 글자 | ✅ 단어 단위 편집 모드 |
 | 리눅스와 같은 엔진·설정 | ✅ | ✗ | ✗ | ✗ |
@@ -247,7 +247,18 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup.zip" -DestinationPath
 
 ### 내장 한국어 자판
 
-`ko_2bulstd`(두벌식 표준), `ko_3bul390`(세벌식 390), `ko_3bul391`(세벌식 391), `ko_3bul_noshift`(세벌식 순아래), `ko_3bul_anmatae`(안마태, 모아치기).
+`ko_2bulstd`(두벌식 표준), `ko_2bul_noshift`(두벌식 순아래, Shift 없이 입력), `ko_3bul390`(세벌식 390), `ko_3bul391`(세벌식 391), `ko_3bul_noshift`(세벌식 순아래), `ko_3bul_anmatae`(안마태, 모아치기).
+
+#### 두벌식 순아래 (`ko_2bul_noshift`)
+
+Shift 없이 치는 두벌식이다. 자판 배열은 표준 두벌식과 같고 아래 규칙만 더해진다.
+
+| 치는 키 | 결과 | 설명 |
+|------|------|------|
+| `ㄱㄱㅗ` | 꼬 | 같은 자음 두 번 = 쌍자음 |
+| `ㅕㅣ`, `ㅑㅣ` | ㅖ, ㅒ | |
+| `ㅎㅏㄱㄱㅛ` | 학교 | 받침과 겹치면 표준 두벌식처럼 나눈다 |
+| `ㅎㅏㄱㄱㅛㅛ` | 하꾜 | 끝 모음을 한 번 더 치면 앞 받침을 끌어와 쌍자음으로 만든다. 직후 Backspace 로 되돌린다 |
 
 > 참고: 쿼티형 세벌식(`ko_3bul_qwerty`)은 빌트인이 아닌 연구 자료로만 보존된다.
 > `docs/references/keymaps/ko_3bul_qwerty_v2.json`을 `~/.config/unim/layouts/ko_3bul_qwerty.json`으로 복사하면 사용자 프로필로 활성화된다.
@@ -462,7 +473,7 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/popup
   정확도, 오타 히트맵을 측정해 어떤 키에서 실수가 많은지 보여 준다.
 
 두 도구는 동일한 5행 키보드 위젯을 공유하므로 보이는 자판 모양이 일관된다. 단축키는
-[사용자 매뉴얼 §5.11](../user-guide/README-ko.md#511-자판-도구-keymap-studio--typing-practice) 참고.
+[사용자 매뉴얼 §5.12](../user-guide/README-ko.md#512-자판-도구-keymap-studio--typing-practice) 참고.
 
 ---
 <!-- @endplatform -->
@@ -635,7 +646,7 @@ sudo apt remove 'unim*'
 - 그때까지 무결성 확인은 **SHA256 대조**로 한다. 릴리스에 함께 올라오는 `SHA256SUMS-msi` 의 값과 비교하면 된다.
 
   ```powershell
-  Get-FileHash .\unim-0.5.1-x64.msi -Algorithm SHA256
+  Get-FileHash .\unim-0.5.2-x64.msi -Algorithm SHA256
   ```
 
 - `install.ps1` 로 설치하면 이 대조를 스크립트가 자동으로, 그것도 두 번 해 준다(Q26).
@@ -655,7 +666,7 @@ sudo apt remove 'unim*'
    # 먼저 내려받아 읽어 본 뒤 실행
    & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
    # 특정 버전 고정
-   $env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+   $env:UNIM_VERSION='v0.5.2'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
    ```
 
 `-Check`(설치 버전과 최신 버전만 보고, 아무것도 안 바꿈) · `-Update`(최신으로 갱신) · `-Force` 옵션이 있다.

@@ -182,7 +182,7 @@ journalctl --user -u unim-daemon -f
 
 위 `Super+.` 는 데스크톱 전역 단축키지만, 함께 설치되는 두 GTK4 자판 도구는 **앱 창 안에서만**
 동작하는 자체 단축키를 가집니다(컴포지터 등록 불필요). 자세한 사용법은
-[사용자 매뉴얼 §5.11](../user-guide/README-ko.md#511-자판-도구-keymap-studio--typing-practice).
+[사용자 매뉴얼 §5.12](../user-guide/README-ko.md#512-자판-도구-keymap-studio--typing-practice).
 
 ### unim-keymap-studio (자판 보기·편집)
 

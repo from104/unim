@@ -140,7 +140,7 @@ impl ITfUIElement_Impl for ReadingInfoElement_Impl {
         let text = self
             .state
             .lock()
-            .map_or_default(|s| s.text.clone());
+            .map(|s| s.text.clone()).unwrap_or_default();
         Ok(BSTR::from(format!("UNIM 조합: {text}").as_str()))
     }
 
@@ -178,7 +178,7 @@ impl ITfReadingInformationUIElement_Impl for ReadingInfoElement_Impl {
         let text = self
             .state
             .lock()
-            .map_or_default(|s| s.text.clone());
+            .map(|s| s.text.clone()).unwrap_or_default();
         Ok(BSTR::from(text.as_str()))
     }
 
