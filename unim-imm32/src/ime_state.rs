@@ -37,6 +37,8 @@ pub struct ImeContext {
     pub app_rule_done: bool,
     /// 앱 규칙을 적용했을 때의 공유 칸 순번. 그대로인 동안 포커스 진입 채택이 규칙을 되돌리지 않는다.
     pub app_rule_seq: Option<u64>,
+    /// 설정 파일을 읽지 못한 채(`Config::load_failed`) 만든 엔진인지.
+    pub built_on_fallback: bool,
 }
 
 impl ImeContext {
@@ -60,7 +62,21 @@ impl ImeContext {
             mode_seq_seen,
             app_rule_done: false,
             app_rule_seq: None,
+            built_on_fallback: config.load_failed,
         }
+    }
+
+    /// 설정을 읽지 못한 동안 만든 엔진은 자판·전환키가 기본값이다. 설정이 돌아왔으면
+    /// 조합 중이 아닐 때 한 번 다시 만든다(입력 목적과 한/영 상태는 잇는다).
+    pub fn rebuild_after_recovery(&mut self, config: &Config) {
+        if !self.built_on_fallback || config.load_failed || self.comp_open {
+            return;
+        }
+        let mut engine = InputEngine::new(config);
+        engine.set_content_purpose(self.engine.content_purpose());
+        let _ = engine.sync_input_category(self.engine.input_category());
+        self.engine = engine;
+        self.built_on_fallback = false;
     }
 }
 
@@ -239,6 +255,7 @@ pub fn on_activate(himc: HIMC) {
         // Global 한/영 공유: 포커스 진입마다 다른 프로세스가 마지막으로 바꾼 한/영을 채택한다
         // (락 순서 registry → config. purpose 반영 뒤라 비밀번호 칸이면 건너뛴다).
         with_config(|cfg| {
+            ctx.rebuild_after_recovery(cfg);
             crate::input::adopt_shared_mode(ctx, cfg, true);
             // 앱별 기본 모드 — Global 채택 뒤, 이 앱(프로세스)을 처음 볼 때만(리눅스·TSF 와 같은 순서).
             crate::input::apply_app_rule_once(ctx, cfg);

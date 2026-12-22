@@ -1621,7 +1621,8 @@ unsafe fn collect_all(state: &mut DlgState) { unsafe {
 unsafe fn try_save(hwnd: HWND, state: &mut DlgState) { unsafe {
     let fresh = Config::load_from_default_path();
     // 지금 디스크를 읽지 못했으면 fresh 는 기본값이다. 섞지 않고, 저장도 fresh 쪽의
-    // 거부 오류로 끝내 아래 안내 창을 띄운다(다시 [적용] 하면 새로 읽는다).
+    // 거부 오류로 끝내 아래 안내 창을 띄운다. 창이 기본값으로 열렸던 경우
+    // (state.config.load_failed)도 저장이 거부되며, 창을 다시 열어야 풀린다.
     let saved = if fresh.load_failed {
         fresh.save_to_default_path()
     } else {

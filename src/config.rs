@@ -222,7 +222,7 @@ impl Config {
                     "[UNIM] 설정 파일이 없습니다. 기본 설정을 생성합니다: {}",
                     path.display(),
                 );
-                (Self::create_default_file(path), ConfigLoadStatus::Fresh)
+                Self::create_default_file(path)
             }
             ConfigError::ParseError(msg) => {
                 // 기본 설정으로 덮어쓰기 전에 손상 파일을 백업해 자판·토글키·앱별 규칙 등
@@ -262,7 +262,7 @@ impl Config {
     /// 파일이 없을 때 기본 설정 파일을 만듭니다.
     ///
     /// 그사이 다른 프로세스가 만든 파일은 덮어쓰지 않고 그 내용을 읽는다.
-    fn create_default_file(path: &Path) -> Self {
+    fn create_default_file(path: &Path) -> (Self, ConfigLoadStatus) {
         let mut config = Self::default();
         let is_symlink = fs::symlink_metadata(path).is_ok_and(|m| m.file_type().is_symlink());
         let created = if is_symlink {
@@ -282,15 +282,17 @@ impl Config {
                 config.last_modified = Self::get_config_mtime(path);
             }
             Ok(false) => {
-                return Self::load_from_path(path)
-                    .unwrap_or_else(|e| Self::unreadable_fallback(&e.to_string()).0);
+                return match Self::load_from_path(path) {
+                    Ok(config) => (config, ConfigLoadStatus::Fresh),
+                    Err(e) => Self::unreadable_fallback(&e.to_string()),
+                };
             }
             Err(ConfigError::IoError(msg)) if Self::is_permission_error(&msg) => {
                 Self::log_permission_error(path);
             }
             Err(e) => eprintln!("[UNIM] 설정 파일 저장 실패: {e}"),
         }
-        config
+        (config, ConfigLoadStatus::Fresh)
     }
 
     /// IO 오류 메시지가 권한 거부인지 판정합니다.
@@ -477,7 +479,7 @@ impl Config {
     pub fn save_to_path(&self, path: &Path) -> Result<(), ConfigError> {
         if self.load_failed {
             return Err(ConfigError::IoError(format!(
-                "설정 파일을 읽지 못한 상태라 저장하지 않았습니다 (기존 설정 보호): {}",
+                "설정 파일을 읽지 못해 저장하지 않았습니다(기존 설정 보호). 잠시 뒤 창을 닫고 다시 열어 주세요: {}",
                 path.display()
             )));
         }
@@ -573,6 +575,13 @@ impl Config {
             Ok(new_config) => {
                 let last_checked = self.last_checked;
                 *self = new_config;
+                self.last_checked = last_checked;
+                true
+            }
+            Err(ConfigError::NotFound(_)) if self.load_failed => {
+                // 읽지 못하던 파일이 아예 사라졌다 — 최초 실행과 같으므로 저장 금지를 푼다.
+                let last_checked = self.last_checked;
+                *self = Self::create_default_file(&path).0;
                 self.last_checked = last_checked;
                 true
             }

@@ -15,7 +15,7 @@
 //! shim 도 함께 제거됐다.
 
 use super::data::{CATEGORIES, EMOJIS};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 /// 최근 사용 영속화 파일 경로 — `~/.config/unim/emoji-recent.json`.
 ///
@@ -33,14 +33,22 @@ pub const RECENT_MAX: usize = 81;
 /// 파일이 없거나 파싱 실패 시 빈 vec 를 반환한다 (silent fallback).
 #[must_use]
 pub fn load_recent() -> Vec<String> {
-    let Some(path) = recent_path() else { return Vec::new() };
-    if let crate::legacy_yaml::Migration::Unwritable(list) =
-        crate::legacy_yaml::migrate::<Vec<String>>(&path, "emoji-recent")
-    {
-        return list;
+    recent_path().and_then(|p| read_recent(&p)).unwrap_or_default()
+}
+
+/// 파일이 있는데 읽지 못하면(잠김 등) `None` — 이때는 덮어쓰면 안 된다.
+fn read_recent(path: &Path) -> Option<Vec<String>> {
+    use crate::legacy_yaml::Migration;
+    match crate::legacy_yaml::migrate::<Vec<String>>(path, "emoji-recent") {
+        Migration::Unwritable(list) => return Some(list),
+        Migration::ReadFailed(_) => return None,
+        _ => {}
     }
-    let Ok(content) = std::fs::read_to_string(&path) else { return Vec::new() };
-    serde_json::from_str::<Vec<String>>(&content).unwrap_or_default()
+    match std::fs::read_to_string(path) {
+        Ok(content) => Some(serde_json::from_str(&content).unwrap_or_default()),
+        Err(e) if matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData) => Some(Vec::new()),
+        Err(_) => None,
+    }
 }
 
 /// 최근 사용 MRU 갱신 후 저장.
@@ -49,12 +57,15 @@ pub fn load_recent() -> Vec<String> {
 /// 파일에 기록한다. 파일 쓰기 실패는 무시 (best-effort).
 #[must_use]
 pub fn touch_recent(emoji: &str) -> Vec<String> {
-    let mut list = load_recent();
+    let path = recent_path();
+    let stored = path.as_deref().and_then(read_recent);
+    let writable = stored.is_some();
+    let mut list = stored.unwrap_or_default();
     list.retain(|e| e != emoji);
     list.insert(0, emoji.to_string());
     list.truncate(RECENT_MAX);
 
-    if let Some(path) = recent_path() {
+    if let Some(path) = path.filter(|_| writable) {
         // atomic_write 가 폴더를 만들고, 개인 파일 거부(UWP)를 쓰기 전에 건다.
         if let Ok(json) = serde_json::to_string(&list) {
             let _ = crate::atomic_io::atomic_write(&path, json);

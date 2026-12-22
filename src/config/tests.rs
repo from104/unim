@@ -1234,15 +1234,17 @@ fn test_non_utf8_config_is_backed_up() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// 백업하지 못한 손상 파일은 덮어쓰지 않는다(원본 경로에 파일이 없어 복사가 실패하는 경우로 확인).
+/// 백업하지 못한 손상 파일은 덮어쓰지 않는다. 이름이 길어 `.corrupt-*` 를 붙일 수 없게 만든다.
+#[cfg(unix)]
 #[test]
 fn test_corrupt_without_backup_is_not_overwritten() {
     let dir = load_test_dir("no_backup");
-    let path = dir.join("config.json");
-    let (config, status) = Config::handle_load_error(&path, &ConfigError::ParseError("bad".to_string()));
+    let path = dir.join(format!("{}.json", "c".repeat(240)));
+    fs::write(&path, "{broken").unwrap();
+    let (config, status) = Config::load_or_recover(&path);
     assert!(config.load_failed);
     assert!(matches!(status, ConfigLoadStatus::Unreadable { .. }));
-    assert!(!path.exists());
+    assert_eq!(fs::read_to_string(&path).unwrap(), "{broken");
     let _ = fs::remove_dir_all(&dir);
 }
 

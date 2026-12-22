@@ -341,7 +341,16 @@ pub fn feed_key(ctx: &mut ImeContext, cfg: &mut Config, vkey: u32, key_state: *c
             *flag = !*flag;
             *flag
         };
-        if let Err(e) = cfg.save_to_default_path() {
+        // cfg 는 앱을 켤 때 읽은 값이다(리로드 없음). 통째로 쓰면 그 뒤에 바꾼 설정이 되돌아가므로
+        // 디스크 최신 값에 이 플래그만 얹어 저장한다.
+        let mut disk = Config::load_from_default_path();
+        let atf = &mut disk.engine.auto_typefix;
+        match kind {
+            AtfToggleKind::Enabled => atf.enabled = now_on,
+            AtfToggleKind::Forward => atf.forward = now_on,
+            AtfToggleKind::Reverse => atf.reverse = now_on,
+        }
+        if let Err(e) = disk.save_to_default_path() {
             crate::register::dbg_log(&format!("ATF 토글 config 저장 실패: {e:?}"));
         }
         crate::register::dbg_log(&format!("feed_key: ATF 토글 핫키 {kind:?} → on={now_on}"));

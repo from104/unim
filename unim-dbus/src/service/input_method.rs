@@ -116,6 +116,10 @@ fn spawn_input_target_watcher(connection: zbus::Connection) {
     });
 }
 
+fn config_unreadable_error() -> zbus::fdo::Error {
+    zbus::fdo::Error::Failed("설정 파일을 읽지 못하는 중입니다 (기존 설정 보호)".to_string())
+}
+
 impl InputMethodService {
     /// 새 서비스 생성
     ///
@@ -868,9 +872,7 @@ impl InputMethodService {
         {
             let mut config = self.config.write().await;
             if config.load_failed {
-                return Err(zbus::fdo::Error::Failed(
-                    "설정 파일을 읽지 못해 변경하지 않았습니다 (기존 설정 보호)".to_string(),
-                ));
+                return Err(config_unreadable_error());
             }
             crate::config_kv::set(&mut config, key, value)?;
             // 파일에도 저장
@@ -910,6 +912,10 @@ impl InputMethodService {
     async fn get_config_json(&self) -> zbus::fdo::Result<String> {
         self.retry_failed_config_load().await;
         let config = self.config.read().await;
+        // 기본값을 설정인 것처럼 내주면 호출자가 고쳐서 SetConfigJson 으로 되돌려 보낼 수 있다.
+        if config.load_failed {
+            return Err(config_unreadable_error());
+        }
         let json = serde_json::to_string(&*config)
             .map_err(|e| zbus::fdo::Error::Failed(format!("Config JSON 직렬화 실패: {e}")))?;
         Ok(json)
@@ -997,7 +1003,11 @@ impl InputMethodService {
             }
         }
 
-        // 3. 파일 저장
+        // 3. 파일 저장 — 지금 파일을 읽지 못하면 받은 JSON 도 기본값에서 나왔을 수 있어 거부한다.
+        self.retry_failed_config_load().await;
+        if self.config.read().await.load_failed {
+            return Err(config_unreadable_error());
+        }
         if let Err(e) = new_config.save_to_default_path() {
             unim_log!("DBUS", "[DBus] SetConfigJson save 실패: {}", e);
             return Err(zbus::fdo::Error::Failed(format!(

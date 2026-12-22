@@ -70,6 +70,12 @@ pub(crate) fn persist_config(cfg: &Config, label: &str) -> Result<(), unim::conf
     // F7: 저장 직전 디스크 상태를 재로드해 UI 가 소유하지 않은 필드(데몬/CLI 가
     // 설정 창이 뜬 사이 라이브로 바꿨을 수 있는 값)를 보존한다. UI-소유 필드만
     // in-memory 값으로 덮어써 저장하고, 실제 저장된 config 로 데몬에 통지한다.
+    //
+    // 창을 열 때 설정을 읽지 못했으면 화면 값은 사용자의 설정이 아니라 기본값이다. 파일이 그새
+    // 풀렸어도 합치지 않고 거부한다(오류 문구가 다시 열도록 안내한다).
+    if cfg.load_failed {
+        return cfg.save_to_default_path();
+    }
     let mut disk = Config::load_from_default_path();
     merge_ui_owned(&mut disk, cfg);
     disk.save_to_default_path()?;
@@ -78,7 +84,10 @@ pub(crate) fn persist_config(cfg: &Config, label: &str) -> Result<(), unim::conf
     // `merge_field` 가 "미변경" 으로 오판해 disk(이전 저장값)를 그대로 보존해버려
     // 방금 한 저장이 무시된다. baseline 을 "마지막으로 저장한 값" 으로 갱신해
     // `unim-tsf/src/settings_dialog.rs` 의 저장 후 baseline 갱신 계약과 맞춘다.
-    set_config_baseline(&disk);
+    //
+    // 기준은 디스크 값(`disk`)이 아니라 **화면 값**(`cfg`)이다. `disk` 로 두면 이번에 보존한 외부
+    // 변경이 화면 값과 달라 보여, 다음 저장이 그것을 "사용자가 바꾼 값" 으로 오판해 되돌린다.
+    set_config_baseline(cfg);
     platform::notify_config_saved(&disk, label);
     Ok(())
 }
