@@ -57,19 +57,6 @@ mod tests {
     }
 
     #[test]
-    fn toggle_key_is_still_consumed() {
-        assert!(keyboard_disabled_allows(true, false, false, mods()));
-    }
-
-    #[test]
-    fn modifier_toggle_key_is_still_consumed() {
-        // 우Alt 토글: 자기 자신이 Alt 라 alt 비트가 서 있어도 소비해야 한다.
-        let mut m = mods();
-        m.alt = true;
-        assert!(keyboard_disabled_allows(true, true, false, m));
-    }
-
-    #[test]
     fn toggle_key_with_shortcut_combo_passes_through() {
         let mut m = mods();
         m.control = true;

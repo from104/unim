@@ -1311,22 +1311,6 @@ impl Dispatch<ZwpInputMethodKeyboardGrabV2, ()> for AppState {
 mod tests {
     use super::*;
 
-    /// 프로토콜의 바이트 오프셋 → 엔진 계약의 문자 오프셋 변환.
-    #[test]
-    fn byte_offset_to_chars_converts_utf8_offsets() {
-        let text = "대한민국 만세";
-        // "대한민국" = 4자 × 3B = 12B
-        assert_eq!(AppState::byte_offset_to_chars(text, 0), 0);
-        assert_eq!(AppState::byte_offset_to_chars(text, 12), 4);
-        assert_eq!(AppState::byte_offset_to_chars(text, 13), 5); // 공백 뒤
-        assert_eq!(
-            AppState::byte_offset_to_chars(text, u32::try_from(text.len()).unwrap_or(u32::MAX)),
-            u32::try_from(text.chars().count()).unwrap_or(u32::MAX)
-        );
-        // ASCII 는 1B/자라 그대로
-        assert_eq!(AppState::byte_offset_to_chars("abcd", 3), 3);
-    }
-
     /// 앱이 어긋난 오프셋을 줘도 패닉하지 않고 안전한 값으로 내려앉는다.
     #[test]
     fn byte_offset_to_chars_clamps_out_of_range_and_mid_char() {

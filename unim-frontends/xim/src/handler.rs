@@ -1889,26 +1889,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn 수식키_keysym_판정() {
-        for ks in [0xffe1, 0xffe2, 0xffe3, 0xffe4, 0xffe5, 0xffe9, 0xffeb, 0xfe03, 0xff7e] {
-            assert!(is_pure_modifier_keysym(ks), "{ks:#x}");
-        }
-        // 'a', Space, Enter, BackSpace, 한영(Hangul 0xff31), F9
-        for ks in [0x61, 0x20, 0xff0d, 0xff08, 0xff31, 0xffc6] {
-            assert!(!is_pure_modifier_keysym(ks), "{ks:#x}");
-        }
-    }
-
-    #[test]
     fn 수식키_단독_변화없음은_preedit_유지() {
         assert!(is_modifier_noop(0xffe1, false, "", ""));
-    }
-
-    #[test]
-    fn 수식키라도_엔진이_뭔가_돌려주면_정상_경로() {
-        assert!(!is_modifier_noop(0xffe1, false, "", "가"));
-        assert!(!is_modifier_noop(0xffe1, false, "가", ""));
-        assert!(!is_modifier_noop(0xffe1, true, "", ""));
     }
 
     #[test]

@@ -737,6 +737,8 @@ InputContext(`org.atit.unim.InputContext`)에 메서드 2·시그널 1 을 더�
 ## 6. 테스트 요구
 
 ### 6.1 L1 단위 (`src/input_engine/tests_hanja_word.rs` 신규)
+> 0.5.2 에서 겹치는 시험을 걷어 내면서 아래 표에 적힌 시험 이름 가운데 일부는 없어졌다. 동작 규칙은 그대로다.
+
 두벌식 키열 대한민국 = `E O G K S A L S R N R`(11키: 대=E,O / 한=G,K,S / 민=A,L,S / 국=R,N,R). 필수 케이스:
 
 | 영역 | 케이스 |
@@ -770,10 +772,11 @@ InputContext(`org.atit.unim.InputContext`)에 메서드 2·시그널 1 을 더�
 
 GTK3 선택 복원의 PRIMARY 판정(`unim_primary_decide`)을 GNOME 확장 판정 시험(`scripts/test-gnome-primary-selection.mjs`)의 사례 그대로 옮기고, 서로게이트(BMP 밖) 오프셋·19자 거부·앞뒤 모두 일치("가가|가가") 거부·유일 일치 2회 거부를 더했다. `make test-gtk-logic`(glib-2.0 없으면 건너뜀, CI `linux-ci.yml` 에 단계 포함). JS 판정을 바꾸면 이 시험과 C 포팅을 함께 바꾼다.
 
-### 6.2 L2 DBus (`tests/unim-test-dbus`)
+### 6.2 L2 DBus (`unim-dbus/tests/p2p/surrounding_word.rs`, 데몬 없이 p2p)
+실행 중인 데몬에 붙던 `tests/unim-test-dbus` 는 0.5.2 에서 걷어 냈다. 대상③·보류는 위 p2p 시험, 대상①·②는 §6.3 L3 와 엔진 시험이 맡는다. 아래는 사례 기록.
 evdev 키열 `18 24 34 37 31 30 38 31 19 49 19` → Hanja(123). (1) `GetHanjaCandidates` target=="대한민국" → `AutoTypefixApply` 스트림 구독 후 `SelectHanja(0)` → `(3, "大韓民國", "")`. (2) `SetSurroundingText("대한민국 만세",0,4)` → Hanja → target=="대한민국" → `SelectHanja(0)` → `CommitText "大韓民國"`. (3) `SetSurroundingText("abc def",0,3)` → Hanja → 후보 없음 → `ProcessKey` 폴백에서 이모지 팝업(Q8(a)) — pull 단계 조기 발행 없음. (4, 선택) `SetConfigYaml` 로 `HangulHanja` → "대한민국(大韓民國)". (5) 팝업 열림 → `SetContentType(Password)` → `HidePopup` 시그널 수신·`CommitText` 미발행. (6) AutoTypeFix 순방향 교정(영타 "eogksals" → "대한민") 직후 "국"+Hanja → target=="대한민국"(버퍼 시드).
 
-(v1.4, 순서 불변식 §2.4.5) 데몬 크레이트 시험 `unim-dbus/tests/surrounding_order.rs`: p2p 연결(소켓쌍)로 `SetSurroundingText` 를 `NoReplyExpected` 로 8회 연달아 보낸 직후 `GetHanjaCandidates` 의 target 이 마지막 선택과 일치함을 20회 단언하고, `InputContextHandler` 의 `spawn_tasks_for_methods()` 가 false 임을 단언한다(zbus 5 로 올리면 이 단언이 깨져 속성 방향 반전을 드러낸다).
+(v1.4, 순서 불변식 §2.4.5) 데몬 크레이트 시험 `unim-dbus/tests/p2p/field_state.rs`: p2p 연결(소켓쌍)로 `SetSurroundingText` 를 `NoReplyExpected` 로 8회 연달아 보낸 직후 `GetHanjaCandidates` 의 target 이 마지막 선택과 일치함을 20회 단언하고, `InputContextHandler` 의 `spawn_tasks_for_methods()` 가 false 임을 단언한다(zbus 5 로 올리면 이 단언이 깨져 속성 방향 반전을 드러낸다).
 
 (7, v1.6 대상③) `SetClientCapabilities(0x3)` → `SetSurroundingText("국어교육 만세",4,4)` → Hanja → target=="국어교육" → `SelectHanja(0)` → `ReplaceSurroundingText(4, 0, "國語敎育", "국어교육")`·`CommitText`/`AutoTypefixApply` 미발행·`HidePopup`. (8) 같은 입력 `cursor=2` → Hanja 재타 순서 국어교육(2/2) → 국어(2/0) → 교육(0/2). (9) `SetClientCapabilities` 미호출 → 같은 입력에서 이모지 팝업(바이트 동일). (10) `SetClientCapabilities(0x5)` → `SurroundingHint(4,0,0)`(PRIMARY_CHANGED) → Hanja → 이모지; 이어 `SurroundingHint(2,0,0)`(POINTER_PLAIN) → `SetSurroundingText` 재송신 → Hanja → 대상③. (11) 직렬 순서: `SurroundingHint` 를 `NoReplyExpected` 로 보낸 직후 `GetHanjaCandidates` 가 그 힌트를 반영함(§6.2 순서 시험 확장).
 

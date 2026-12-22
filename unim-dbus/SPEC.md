@@ -147,7 +147,7 @@ pub struct EngineResponse {
 
 `org.atit.unim.InputContext` 인터페이스(`InputContextHandler`)는 **메서드별 태스크를 만들지 않고 연결의 디스패치 루프에서 직렬로 처리**한다. 데몬의 버스 연결은 1개라 **모든 앱의 InputContext 호출이 전역으로 직렬**이며, 같은 컨텍스트에서 응답 없이 보낸 `SetSurroundingText` 가 뒤따르는 `GetHanjaCandidates`/`ProcessKeyEvent` 보다 **먼저 엔진 채널에 들어가야** 하기 때문이다(HANJA_WORD_SPEC §2.4.5 순서 불변식 — 별도 태스크면 도착 순서가 뒤집혀 낡은 선택으로 한자 대상이 잡힌다).
 
-- 속성: `#[interface(name = "org.atit.unim.InputContext", spawn = false)]`. 지정하지 않으면 메서드별 태스크를 만든다. (zbus 4.4 는 이 속성을 반대로 읽어 0.5.x 까지는 `spawn = true` 로 적었다.) 단위 시험 `unim-dbus/tests/surrounding_order.rs` 가 `spawn_tasks_for_methods()` 를 단언해 방향 변경을 드러낸다.
+- 속성: `#[interface(name = "org.atit.unim.InputContext", spawn = false)]`. 지정하지 않으면 메서드별 태스크를 만든다. (zbus 4.4 는 이 속성을 반대로 읽어 0.5.x 까지는 `spawn = true` 로 적었다.) 단위 시험 `unim-dbus/tests/p2p/field_state.rs` 가 `spawn_tasks_for_methods()` 를 단언해 방향 변경을 드러낸다.
 - `org.atit.unim.InputMethod` 는 직렬화하지 않는다 — `set_config`·`set_global_mode`·`register/unregister` 가 RwLock write 와 파일 I/O 를 하므로 그 자리에서 실행하면 InputContext 까지 막는다.
 - 비용: InputContext 호출이 처리되는 동안 같은 연결의 다른 메시지 디스패치가 늦어진다(엔진이 단일 스레드라 실제 지연 증가는 미미).
 - 후속 과제(이번 범위 밖): IBus 호환 `org.freedesktop.IBus.InputContext`(`ibus_compat/ibus_context.rs:187`)도 메서드별 태스크라 같은 도착 순서 경쟁이 있다. IBus 경로에 응답 없는 선행 송신 → 후속 조회 패턴이 생기면 같은 방식(`spawn = false`)으로 직렬화를 검토한다.
@@ -315,7 +315,7 @@ replacement)를 적용할 주체가 없기 때문이다. 확장은 v0.4.x 이후
 
 ## 6. InputContext 인터페이스 (`org.atit.unim.InputContext`)
 
-`SetClientCapabilities`·`SurroundingHint` 도 같은 직렬 처리에 기댄다 — 응답 없이 보낸 힌트가 바로 뒤의 `GetHanjaCandidates`/`ProcessKeyEvent` 보다 먼저 엔진에 반영돼야 낡음·선택 거부 판정이 맞다(HANJA_WORD_SPEC §2.4b.6, `tests/surrounding_word.rs` (11)).
+`SetClientCapabilities`·`SurroundingHint` 도 같은 직렬 처리에 기댄다 — 응답 없이 보낸 힌트가 바로 뒤의 `GetHanjaCandidates`/`ProcessKeyEvent` 보다 먼저 엔진에 반영돼야 낡음·선택 거부 판정이 맞다(HANJA_WORD_SPEC §2.4b.6, `tests/p2p/surrounding_word.rs` (11)).
 
 경로: `/org/atit/unim/InputContext_{id}` (동적 생성)
 

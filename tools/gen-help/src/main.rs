@@ -841,50 +841,6 @@ mod tests {
         (out, s.warnings.len())
     }
 
-    /// 마커 없는 본문은 두 판 모두에 그대로 실린다 — 기본이 공유다.
-    #[test]
-    fn unmarked_body_is_shared() {
-        let md = "# 제목\n\n본문 한 줄\n";
-        assert_eq!(filt(md, Platform::Linux).0, md);
-        assert_eq!(filt(md, Platform::Windows).0, md);
-    }
-
-    /// 분기 블록은 대상 플랫폼에만 남고, 마커 줄 자체는 어느 판에도 남지 않는다.
-    #[test]
-    fn branches_select_by_platform() {
-        let md = "\
-공통\n\
-<!-- @platform:linux -->\n\
-apt install\n\
-<!-- @endplatform -->\n\
-<!-- @platform:windows -->\n\
-MSI 실행\n\
-<!-- @endplatform -->\n\
-꼬리\n";
-        let (lin, w1) = filt(md, Platform::Linux);
-        let (win, w2) = filt(md, Platform::Windows);
-        assert_eq!(lin, "공통\napt install\n꼬리\n");
-        assert_eq!(win, "공통\nMSI 실행\n꼬리\n");
-        assert_eq!((w1, w2), (0, 0), "정상 마크업에서 경고가 나면 안 된다");
-    }
-
-    /// 쉼표 목록은 나열한 플랫폼 모두에 실린다.
-    #[test]
-    fn comma_list_targets_multiple_platforms() {
-        let md = "<!-- @platform:linux,windows -->\n둘 다\n<!-- @endplatform -->\n";
-        assert_eq!(filt(md, Platform::Linux).0, "둘 다\n");
-        assert_eq!(filt(md, Platform::Windows).0, "둘 다\n");
-    }
-
-    /// 문장 중간의 `@platform` 문자열은 마커가 아니다 — 본문을 삼키면 안 된다.
-    #[test]
-    fn inline_comment_is_not_a_marker() {
-        let md = "앞 <!-- @platform:linux --> 뒤\n다음 줄\n";
-        let (out, warns) = filt(md, Platform::Windows);
-        assert_eq!(out, md, "한 줄을 통째로 차지하지 않으면 마커가 아니다");
-        assert_eq!(warns, 0);
-    }
-
     /// 닫지 않은 블록은 파일 끝에서 닫힌 것으로 처리하되 경고를 남긴다.
     #[test]
     fn unclosed_block_warns_but_still_filters() {

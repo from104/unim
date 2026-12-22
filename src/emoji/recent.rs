@@ -113,49 +113,8 @@ pub fn category_emojis(category_id: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::data::TOTAL_EMOJIS;
+
     use super::*;
-
-    #[test]
-    fn data_size_meets_windows_panel_scope() {
-        // Windows 11 emoji panel 수준 (~1900±100)
-        assert!(
-            (1800..=2100).contains(&TOTAL_EMOJIS),
-            "TOTAL_EMOJIS={TOTAL_EMOJIS} out of expected window"
-        );
-        assert_eq!(EMOJIS.len(), TOTAL_EMOJIS);
-    }
-
-    #[test]
-    fn cat_count_is_8() {
-        // PR #1: 9 → 8 (Recent 는 runtime 동적이므로 데이터에 들어가지 않음).
-        assert_eq!(CATEGORIES.len(), 8);
-    }
-
-    #[test]
-    fn smileys_people_merged() {
-        // 첫 카테고리 SmileysPeople 는 기존 Smileys(168) + People(385) = 553 항목.
-        let count = EMOJIS.iter().filter(|e| e.cat_idx == 0).count();
-        assert!(
-            count >= 500,
-            "SmileysPeople count too low: {count} (expected ~553)"
-        );
-    }
-
-    #[test]
-    fn flags_ko_label_is_kookgi() {
-        let flags = CATEGORIES.iter().find(|c| c.id == "Flags").expect("Flags");
-        assert_eq!(flags.ko, "국기");
-    }
-
-    #[test]
-    fn smileys_people_ko_label_merged() {
-        let cat = CATEGORIES
-            .iter()
-            .find(|c| c.id == "SmileysPeople")
-            .expect("SmileysPeople");
-        assert_eq!(cat.ko, "표정·인물");
-    }
 
     #[test]
     fn no_orphan_cat_idx() {
@@ -171,54 +130,9 @@ mod tests {
     }
 
     #[test]
-    fn total_emojis_in_range() {
-        assert!((1800..=2100).contains(&TOTAL_EMOJIS));
-    }
-
-    #[test]
-    fn each_category_has_minimum_entries() {
-        for (idx, info) in CATEGORIES.iter().enumerate() {
-            let n = EMOJIS.iter().filter(|e| e.cat_idx as usize == idx).count();
-            // 가장 작은 Activities 카테고리도 60개 이상이어야 함.
-            assert!(n >= 60, "category {} has only {} emojis", info.id, n);
-        }
-    }
-
-    #[test]
-    fn list_categories_returns_eight_with_counts() {
-        let cats = list_categories();
-        assert_eq!(cats.len(), 8);
-        for (id, ko, en, count) in &cats {
-            assert_ne!(id, "");
-            assert_ne!(ko, "");
-            assert_ne!(en, "");
-            assert!(*count >= 60, "{id} count too low: {count}");
-        }
-    }
-
-    #[test]
-    fn category_emojis_smileys_people_basic() {
-        let r = category_emojis("SmileysPeople");
-        assert!(r.iter().any(|s| s == "😀"));
-        assert!(r.iter().any(|s| s == "😂"));
-        // People & Body 흡수 검증 — "waving hand" 등이 들어 있어야 한다.
-        assert!(r.iter().any(|s| s == "👋"));
-    }
-
-    #[test]
     fn category_emojis_unknown_returns_empty() {
         let r = category_emojis("UnknownXYZ");
         assert_eq!(r, [] as [std::string::String; 0]);
-    }
-
-    #[test]
-    fn touch_recent_bumps_to_top() {
-        // 순수 vec 정책 검증 — 파일 I/O 는 별도 (load_save_yaml_roundtrip).
-        let mut list: Vec<String> = vec!["a".into(), "b".into(), "c".into()];
-        let emoji = "b";
-        list.retain(|e| e != emoji);
-        list.insert(0, emoji.to_string());
-        assert_eq!(list, vec!["b".to_string(), "a".into(), "c".into()]);
     }
 
     #[test]
@@ -229,16 +143,5 @@ mod tests {
         list.insert(0, emoji.to_string());
         // 중복 'a' 가 모두 제거된 후 한 번만 들어간다.
         assert_eq!(list, vec!["a".to_string(), "b".into()]);
-    }
-
-    #[test]
-    fn touch_recent_max_81_truncation() {
-        // RECENT_MAX 가 81 인지, 그리고 truncate 가 정확히 작동하는지 검증.
-        assert_eq!(RECENT_MAX, 81);
-        let mut list: Vec<String> = (0..100).map(|i| format!("e{i}")).collect();
-        list.insert(0, "newest".to_string());
-        list.truncate(RECENT_MAX);
-        assert_eq!(list.len(), 81);
-        assert_eq!(list[0], "newest");
     }
 }

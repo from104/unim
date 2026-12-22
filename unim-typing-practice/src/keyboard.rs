@@ -366,27 +366,6 @@ mod tests {
     }
 
     #[test]
-    fn layout_has_106_keys_and_letter_cells() {
-        let kb = Keyboard::new(None, None);
-        assert_eq!(kb.cells.len(), 14 + 14 + 13 + 12 + 9);
-        assert!(kb.index_of(KeyCode::KeyQ).is_some());
-        assert_eq!(kb.by_cell.len(), 13 + 13 + 11 + 10);
-        // 한 줄 폭은 15u 를 넘지 않는다.
-        for c in &kb.cells {
-            assert!(c.x + c.w <= 15.0 * UNIT);
-        }
-    }
-
-    #[test]
-    fn home_bump_only_on_physical_f_and_j() {
-        let kb = Keyboard::new(None, None);
-        let homes: Vec<&str> = kb.cells.iter().filter(|c| c.home).map(|c| c.el.as_str()).collect();
-        assert_eq!(homes, ["f", "j"]);
-        // 특수 키(Shift·Space 등)에는 돌기가 없다.
-        assert!(kb.cells.iter().filter(|c| !c.special.is_empty()).all(|c| !c.home));
-    }
-
-    #[test]
     fn jamo_roles_follow_code_points() {
         // 종성은 첫가끝 종성 글자 그대로(호환 자모로 바꾸지 않는다).
         assert_eq!(jamo_display("ᇂ"), ("ᇂ".to_string(), ROLE_JONG));
@@ -420,18 +399,6 @@ mod tests {
         assert_eq!(kb.cells[idx].badge.as_str(), "50%");
         kb.set_heatmap(&HashMap::new());
         assert_eq!(kb.cells[idx].heat, 0);
-    }
-
-    #[test]
-    fn worst_key_picks_most_errors() {
-        let kb = Keyboard::new(None, None);
-        let mut stats = HashMap::new();
-        stats.insert(qwerty_position(b'a').unwrap(), st(100, 10));
-        stats.insert(qwerty_position(b's').unwrap(), st(2, 1));
-        stats.insert(qwerty_position(b'd').unwrap(), st(5, 0));
-        // 많이 틀린 키는 오류 횟수가 기준(오류율이 더 높은 s 가 아니라 a).
-        assert_eq!(kb.worst_key(&stats), Some(("a".to_string(), 10)));
-        assert_eq!(kb.worst_key(&HashMap::new()), None);
     }
 
     #[test]

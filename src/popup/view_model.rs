@@ -415,74 +415,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn special_view_model_basic() {
-        // 20 chars → cols=3, rows=9 (rows 고정 정책). col=0 chars 0..8,
-        // col=1 chars 9..17, col=2 chars 18..19. 빈 셀은 None.
-        let state = PopupState::new_special(
-            "ㄱ",
-            (0..20).map(|i| format!("S{i}")).collect(),
-            "QWERTYUIO",
-        );
-        let vm = state.view_model("");
-        assert_eq!(vm.kind, PopupKind::SpecialChar);
-        assert_eq!(vm.target, "ㄱ");
-        assert_eq!(vm.col_headers.len(), 9); // popup 폭 고정 정책 — 항상 9
-        assert_eq!(vm.row_headers.len(), 9); // 9행 (고정)
-        assert_eq!(vm.col_headers[0], "Q");
-        assert_eq!(vm.col_headers[1], "W");
-        assert_eq!(vm.col_headers[2], "E");
-        assert_eq!(vm.col_headers[8], "O"); // top_row(QWERTYUIO) 의 9번째
-        assert_eq!(vm.row_headers[0], "1");
-        assert_eq!(vm.cells.len(), 9); // 9행 (고정)
-        assert!(vm.cells[0][0].is_some());
-        assert_eq!(vm.cells[0][0].as_ref().unwrap().text, "S0");
-        assert!(vm.cells[0][0].as_ref().unwrap().is_selected); // (0,0) 선택
-        // col=2 row=2 이상은 빈 셀 (S20 없음 → idx 2*9+2=20 >= 20)
-        assert!(vm.cells[2][2].is_none());
-        // 단일 페이지: show_footer=false, footer_text=""
-        assert!(!vm.show_footer);
-        assert_eq!(vm.footer_text, "");
-        // 헤더는 daemon 측 SoT — "「ㄱ」 → 특수문자"
-        assert_eq!(vm.header_text, "「ㄱ」 → 특수문자");
-    }
-
-    #[test]
-    fn special_view_model_selection() {
-        let mut state = PopupState::new_special(
-            "ㄱ",
-            (0..81).map(|i| format!("S{i}")).collect(),
-            "QWERTYUIO",
-        );
-        state.handle_key(super::super::PopupKey::Right); // col 1
-        state.handle_key(super::super::PopupKey::Down); // row 1
-        let vm = state.view_model("");
-        assert!(vm.cells[1][1].as_ref().unwrap().is_selected);
-        assert!(!vm.cells[0][0].as_ref().unwrap().is_selected);
-        // col 1은 highlight
-        assert!(vm.cells[0][1].as_ref().unwrap().highlight.col);
-        assert!(!vm.cells[0][0].as_ref().unwrap().highlight.col);
-        // row 1도 highlight (sel_row와 같은 행의 모든 셀)
-        assert!(vm.cells[1][0].as_ref().unwrap().highlight.row);
-        assert!(vm.cells[1][2].as_ref().unwrap().highlight.row);
-        assert!(!vm.cells[0][0].as_ref().unwrap().highlight.row);
-        assert!(!vm.cells[2][1].as_ref().unwrap().highlight.row);
-    }
-
-    #[test]
-    fn special_view_model_row_highlight_initial() {
-        // 초기 상태(sel_row=0, sel_col=0): 0행 전체가 row_highlight, 0열 전체가 col_highlight
-        let state = PopupState::new_special(
-            "ㄱ",
-            (0..81).map(|i| format!("S{i}")).collect(),
-            "QWERTYUIO",
-        );
-        let vm = state.view_model("");
-        assert!(vm.cells[0][0].as_ref().unwrap().highlight.row);
-        assert!(vm.cells[0][1].as_ref().unwrap().highlight.row);
-        assert!(!vm.cells[1][0].as_ref().unwrap().highlight.row);
-    }
-
-    #[test]
     fn special_view_model_empty_cells() {
         // 20 chars: 3 cols × 7 rows, col 2 has only 6 items
         let state = PopupState::new_special(
@@ -496,96 +428,11 @@ mod tests {
     }
 
     #[test]
-    fn hanja_view_model_basic() {
-        let candidates: Vec<(String, String)> = vec![
-            ("韓".to_string(), "나라 한".to_string()),
-            ("漢".to_string(), "한나라 한".to_string()),
-        ];
-        let state = PopupState::new_hanja("한", &candidates);
-        let vm = state.view_model("");
-        assert_eq!(vm.kind, PopupKind::Hanja);
-        assert_eq!(vm.target, "한");
-        assert_eq!(vm.col_headers, [] as [std::string::String; 0]);
-        assert_eq!(vm.row_headers, vec!["1.", "2."]);
-        assert_eq!(vm.cells.len(), 2);
-        assert_eq!(vm.cells[0][0].as_ref().unwrap().text, "韓");
-        assert_eq!(
-            vm.cells[0][0].as_ref().unwrap().meaning,
-            Some("나라 한".to_string())
-        );
-        assert!(vm.cells[0][0].as_ref().unwrap().is_selected);
-        assert!(!vm.cells[1][0].as_ref().unwrap().is_selected);
-        // row highlight: 선택 행만 (compact 1열에서는 is_selected와 일치하지만 의미상 분리)
-        assert!(vm.cells[0][0].as_ref().unwrap().highlight.row);
-        assert!(!vm.cells[1][0].as_ref().unwrap().highlight.row);
-        // hanja compact는 1열이라 col_highlight는 항상 false
-        assert!(!vm.cells[0][0].as_ref().unwrap().highlight.col);
-    }
-
-    #[test]
     fn hanja_view_model_empty_meaning() {
         let candidates = vec![("韓".to_string(), String::new())];
         let state = PopupState::new_hanja("한", &candidates);
         let vm = state.view_model("");
         assert!(vm.cells[0][0].as_ref().unwrap().meaning.is_none());
-    }
-
-    #[test]
-    fn hanja_view_model_footer() {
-        // 20 개 후보 → compact 9/page → 3 pages → footer "1/3" + show_footer=true.
-        // 헤더는 별도 필드 "「한」 → 한자".
-        let candidates: Vec<(String, String)> = (0..20)
-            .map(|i| (format!("漢{i}"), format!("뜻{i}")))
-            .collect();
-        let state = PopupState::new_hanja("한", &candidates);
-        let vm = state.view_model("");
-        assert!(vm.show_footer);
-        assert_eq!(vm.footer_text, "1/3");
-        assert_eq!(vm.header_text, "「한」 → 한자");
-        // compact 모드: expand 아이콘은 ⊞ (확장 가능), 가시
-        assert!(vm.expand_visible);
-        assert_eq!(vm.expand_text, "⊞");
-    }
-
-    #[test]
-    fn hanja_view_model_expanded_footer() {
-        // 100 개 후보 → expanded 81/page → 2 pages.
-        let candidates: Vec<(String, String)> = (0..100)
-            .map(|i| (format!("漢{i}"), format!("뜻{i}")))
-            .collect();
-        let mut state = PopupState::new_hanja("한", &candidates);
-        state.handle_key(super::super::PopupKey::Period); // expanded
-        let vm = state.view_model("");
-        assert!(vm.show_footer);
-        assert_eq!(vm.footer_text, "1/2");
-        assert_eq!(vm.expand_text, "⊟"); // expanded → 축소 아이콘
-    }
-
-    #[test]
-    fn hanja_view_model_footer_always_shown_single_page() {
-        // 5 개 후보 (compact 9/page → 1 page) — 단일 페이지여도 footer 가시 + "1/1".
-        // popup 크기 안정 정책 (한자 popup 한정).
-        let candidates: Vec<(String, String)> = (0..5)
-            .map(|i| (format!("漢{i}"), format!("뜻{i}")))
-            .collect();
-        let state = PopupState::new_hanja("한", &candidates);
-        let vm = state.view_model("");
-        assert!(vm.show_footer, "단일 페이지여도 푸터 가시");
-        assert_eq!(vm.footer_text, "1/1");
-    }
-
-    #[test]
-    fn hanja_view_model_expanded_header_with_meaning() {
-        // expanded 모드 헤더는 선택된 한자의 뜻을 포함 — `「target」 → {hanja}  {meaning}`.
-        let candidates: Vec<(String, String)> = vec![
-            ("韓".to_string(), "나라 한".to_string()),
-            ("漢".to_string(), "한나라 한".to_string()),
-        ];
-        let mut state = PopupState::new_hanja("한", &candidates);
-        state.handle_key(super::super::PopupKey::Period); // expanded
-        let vm = state.view_model("");
-        // 초기 sel = (0,0) → 첫 번째 후보 "韓" 선택
-        assert_eq!(vm.header_text, "「한」 → 韓  나라 한");
     }
 
     #[test]

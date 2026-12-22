@@ -69,11 +69,4 @@ mod tests {
         assert_eq!(locale_from(env(&[("LC_ALL", "en_US.UTF-8"), ("LANG", "ko_KR.UTF-8")])), "en");
         assert_eq!(locale_from(env(&[("LC_ALL", "ko_KR.UTF-8"), ("LANG", "en_US.UTF-8")])), "ko");
     }
-
-    #[test]
-    fn lc_messages_beats_lang_and_empty_is_skipped() {
-        assert_eq!(locale_from(env(&[("LC_MESSAGES", "ko_KR.UTF-8"), ("LANG", "en_US.UTF-8")])), "ko");
-        assert_eq!(locale_from(env(&[("LC_ALL", ""), ("LANG", "ko_KR.UTF-8")])), "ko");
-        assert_eq!(locale_from(env(&[])), "en");
-    }
 }

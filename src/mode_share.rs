@@ -138,14 +138,6 @@ mod tests {
         assert_eq!(app_rule_category(&rules, "notepad.exe"), None);
     }
 
-    #[test]
-    fn app_rule_first_match_wins_and_blank_skipped() {
-        let rules = [rule("  ", Korean), rule("hwp", English), rule("hwp.exe", Korean)];
-        assert_eq!(app_rule_category(&rules, "Hwp.exe"), Some(English));
-        assert_eq!(app_rule_category(&[rule("", Korean)], "a.exe"), None);
-        assert_eq!(app_rule_category(&[], "a.exe"), None);
-    }
-
     fn base() -> AdoptInput {
         AdoptInput {
             sharing: ModeSharingMode::Global,

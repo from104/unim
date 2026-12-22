@@ -35,7 +35,7 @@ serde_json.workspace = true
 
 
 [dev-dependencies]
-# 순서 시험(tests/surrounding_order.rs) — peer-to-peer 연결로 버스 데몬 없이 서버/클라이언트 구성
+# 순서 시험(tests/p2p/field_state.rs) — peer-to-peer 연결로 버스 데몬 없이 서버/클라이언트 구성
 zbus = { workspace = true, features = ["tokio", "p2p"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time", "net"] }
 tempfile = "3"

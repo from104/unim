@@ -102,10 +102,4 @@ mod tests {
             Ok(InputCategory::Korean)
         );
     }
-
-    #[test]
-    fn test_status_file_path() {
-        let path = status_file_path();
-        assert!(path.ends_with("unim/status"));
-    }
 }

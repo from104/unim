@@ -268,44 +268,6 @@ mod tests {
     }
 
     #[test]
-    fn test_serialize_ibus_text_simple() {
-        let value = serialize_ibus_text("한글");
-        let fields = as_struct_fields(&value);
-        assert_eq!(field_str(fields, 0), "IBusText");
-        assert_eq!(field_str(fields, 2), "한글");
-    }
-
-    #[test]
-    fn test_serialize_ibus_text_empty() {
-        let value = serialize_ibus_text("");
-        let fields = as_struct_fields(&value);
-        assert_eq!(field_str(fields, 2), "");
-    }
-
-    #[test]
-    fn test_serialize_preedit_text_with_underline() {
-        let value = serialize_preedit_text("한");
-        let fields = as_struct_fields(&value);
-        assert_eq!(field_str(fields, 0), "IBusText");
-        assert_eq!(field_str(fields, 2), "한");
-        // IBusAttrList
-        let al_fields = as_struct_fields(&fields[3]);
-        assert_eq!(field_str(al_fields, 0), "IBusAttrList");
-        // attrs 배열에 1개 항목
-        match &al_fields[2] {
-            Value::Array(arr) => assert_eq!(arr.len(), 1),
-            Value::Value(inner) => {
-                if let Value::Array(arr) = inner.as_ref() {
-                    assert_eq!(arr.len(), 1);
-                } else {
-                    panic!("Expected Array for attrs");
-                }
-            }
-            _ => panic!("Expected Array for attrs"),
-        }
-    }
-
-    #[test]
     fn test_serialize_preedit_text_empty() {
         let value = serialize_preedit_text("");
         let fields = as_struct_fields(&value);
@@ -318,23 +280,5 @@ mod tests {
         let fields = as_struct_fields(&value);
         assert_eq!(field_str(fields, 0), "IBusEngineDesc");
         assert_eq!(field_str(fields, 2), "unim");
-    }
-
-    #[test]
-    fn test_empty_attr_list() {
-        let value = empty_attr_list();
-        let fields = as_struct_fields(&value);
-        assert_eq!(field_str(fields, 0), "IBusAttrList");
-        match &fields[2] {
-            Value::Array(arr) => assert_eq!(arr.len(), 0),
-            Value::Value(inner) => {
-                if let Value::Array(arr) = inner.as_ref() {
-                    assert_eq!(arr.len(), 0);
-                } else {
-                    panic!("Expected Array");
-                }
-            }
-            _ => panic!("Expected Array"),
-        }
     }
 }

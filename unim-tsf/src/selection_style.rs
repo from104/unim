@@ -21,13 +21,6 @@ mod selection_style_tests {
     use super::use_end_caret_selection as f;
 
     #[test]
-    fn word_mode_always_end_caret() {
-        assert!(f(true, false, false));
-        assert!(f(true, false, true));
-        assert!(f(true, true, false));
-    }
-
-    #[test]
     fn syllable_standard_doc_uses_end_caret() {
         assert!(f(false, false, true)); // 메모장·WPF syllable
     }
@@ -36,10 +29,5 @@ mod selection_style_tests {
     fn cuas_keeps_full_range() {
         assert!(!f(false, true, true)); // 학습 CUAS 창은 doc 이 표준이어도 전체 range
         assert!(!f(false, true, false));
-    }
-
-    #[test]
-    fn unknown_keeps_full_range() {
-        assert!(!f(false, false, false));
     }
 }

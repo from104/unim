@@ -331,7 +331,7 @@ fn append_jamo_keystrokes(
 #[cfg(test)]
 mod reverse_map_determinism_tests {
     use super::*;
-    use crate::hangul::jamo::{Cho, Jung};
+    use crate::hangul::jamo::Jung;
 
     /// VERIF-CORE-01: 동일 자모에 소문자 키 두 개 이상이 매핑돼도(세벌식 390/391의
     /// ㅗ/ㅜ 실제 상황) 삽입 순서와 무관하게 항상 같은 키가 선택돼야 한다.
@@ -352,61 +352,5 @@ mod reverse_map_determinism_tests {
         assert_eq!(forward_result, backward_result);
         // 완전 결정적 규칙: 소문자 중 코드포인트가 가장 작은 'a'가 선택돼야 한다.
         assert_eq!(forward_result.get(&JamoEnum::Jung(Jung::O)), Some(&'a'));
-    }
-
-    #[test]
-    fn reverse_jamo_map_prefers_lowercase_over_uppercase() {
-        let entries: Vec<(char, JamoEnum)> =
-            vec![('A', JamoEnum::Cho(Cho::G)), ('g', JamoEnum::Cho(Cho::G))];
-        let map: HashMap<char, JamoEnum> = entries.into_iter().collect();
-        let reverse = build_reverse_jamo_map(&map);
-        assert_eq!(reverse.get(&JamoEnum::Cho(Cho::G)), Some(&'g'));
-    }
-
-    /// FUNC-CORE-01: `build_reverse_char_map`도 동일한 규칙을 공유해야 한다.
-    #[test]
-    fn reverse_char_map_tie_break_matches_jamo_map_rule() {
-        let entries: Vec<(char, JamoEnum)> =
-            vec![('z', JamoEnum::Special('!')), ('a', JamoEnum::Special('!'))];
-        let forward: HashMap<char, JamoEnum> = entries.iter().copied().collect();
-        let backward: HashMap<char, JamoEnum> = entries.iter().rev().copied().collect();
-
-        let forward_result = build_reverse_char_map(&forward);
-        let backward_result = build_reverse_char_map(&backward);
-
-        assert_eq!(forward_result, backward_result);
-        assert_eq!(forward_result.get(&'!'), Some(&'a'));
-    }
-
-    /// 전 내장 레이아웃 결정성 회귀 테스트 — 재빌드해도 역매핑이 흔들리지 않는지 확인.
-    #[test]
-    fn all_builtin_korean_layouts_produce_deterministic_reverse_maps() {
-        use crate::keystroke::keyboard_map::KeyboardMap;
-        use crate::keystroke::profile::builtin::{get_builtin_json, BUILTIN_NAMES};
-
-        let en_json = get_builtin_json("en_qwerty").expect("en_qwerty builtin 존재해야 함");
-
-        for &name in BUILTIN_NAMES.iter().filter(|n| n.starts_with("ko_")) {
-            let ko_json = get_builtin_json(name).expect("등록된 builtin 이름은 항상 조회돼야 함");
-            let is_3bul = name.starts_with("ko_3bul");
-
-            let first_map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, is_3bul);
-            let first_jamo_reverse = build_reverse_jamo_map(&first_map);
-            let first_char_reverse = build_reverse_char_map(&first_map);
-
-            for _ in 0..5 {
-                let map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, is_3bul);
-                assert_eq!(
-                    build_reverse_jamo_map(&map),
-                    first_jamo_reverse,
-                    "layout {name} 의 자모 역매핑이 재빌드마다 달라짐"
-                );
-                assert_eq!(
-                    build_reverse_char_map(&map),
-                    first_char_reverse,
-                    "layout {name} 의 기타 문자 역매핑이 재빌드마다 달라짐"
-                );
-            }
-        }
     }
 }

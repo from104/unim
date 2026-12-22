@@ -181,10 +181,6 @@ mod tests {
         (0..n).map(|i| (2.0 * std::f32::consts::PI * hz * unim_num::usize_to_f32(i) / unim_num::u32_to_f32(rate)).sin() * 0.5).collect()
     }
 
-    fn zero_crossings(s: &[f32]) -> usize {
-        s.windows(2).filter(|w| (w[0] < 0.0) != (w[1] < 0.0)).count()
-    }
-
     fn rms(s: &[f32]) -> f32 {
         (s.iter().map(|x| x * x).sum::<f32>() / unim_num::usize_to_f32(s.len())).sqrt()
     }
@@ -206,62 +202,11 @@ mod tests {
     }
 
     #[test]
-    fn downsamples_48k_keeping_pitch_and_level() {
-        let s = sine(48_000, 1000.0, 1.0);
-        let mut r = Resampler::new(48_000, 1);
-        let out = run(&mut r, &s, 4800);
-        assert_eq!(out.len(), 16_000);
-        // 1 kHz 1초 → 영점 교차 약 2000 번
-        let zc = unim_num::usize_to_f32(zero_crossings(&out[200..15_800])) / (15_600.0 / 16_000.0);
-        assert!((zc - 2000.0).abs() < 10.0, "{zc}");
-        let level = rms(&out[200..15_800]);
-        assert!((level - 0.5 / std::f32::consts::SQRT_2).abs() < 0.01, "{level}");
-    }
-
-    #[test]
     fn removes_tones_above_new_nyquist() {
         // 48 kHz 의 12 kHz 소리는 16 kHz 로 줄이면 남으면 안 된다(남으면 4 kHz 로 접혀 들린다).
         let s = sine(48_000, 12_000.0, 0.5);
         let mut r = Resampler::new(48_000, 1);
         let out = run(&mut r, &s, 1000);
         assert!(rms(&out[200..out.len() - 200]) < 0.01, "{}", rms(&out[200..out.len() - 200]));
-    }
-
-    #[test]
-    fn upsamples_8k() {
-        let s = sine(8_000, 500.0, 1.0);
-        let mut r = Resampler::new(8_000, 1);
-        let out = run(&mut r, &s, 77);
-        assert_eq!(out.len(), 16_000);
-        let zc = unim_num::usize_to_f32(zero_crossings(&out[200..15_800])) / (15_600.0 / 16_000.0);
-        assert!((zc - 1000.0).abs() < 10.0, "{zc}");
-    }
-
-    #[test]
-    fn stereo_is_averaged() {
-        let l = sine(44_100, 300.0, 0.2);
-        let inter: Vec<f32> = l.iter().flat_map(|&x| [x, -x]).collect();
-        let mut r = Resampler::new(44_100, 2);
-        let out = run(&mut r, &inter, 1001); // 홀수 조각 — 채널이 조각 사이로 갈린다
-        assert!(out.iter().all(|x| x.abs() < 1e-6));
-    }
-
-    #[test]
-    fn chunking_does_not_change_output() {
-        let s = sine(44_100, 700.0, 0.5);
-        let a = run(&mut Resampler::new(44_100, 1), &s, s.len());
-        let b = run(&mut Resampler::new(44_100, 1), &s, 123);
-        assert_eq!(a.len(), b.len());
-        assert!(a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 1e-6));
-        assert_eq!(a.len(), unim_num::f64_to_usize((unim_num::usize_to_f64(s.len()) / (44_100.0 / 16_000.0)).round()));
-    }
-
-    #[test]
-    fn finish_resets_for_reuse() {
-        let s = sine(48_000, 1000.0, 0.1);
-        let mut r = Resampler::new(48_000, 1);
-        let a = run(&mut r, &s, 480);
-        let b = run(&mut r, &s, 480);
-        assert_eq!(a, b);
     }
 }

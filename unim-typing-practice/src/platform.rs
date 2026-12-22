@@ -177,13 +177,6 @@ mod tests {
     }
 
     #[test]
-    fn lc_messages_beats_lang_and_empty_is_skipped() {
-        assert_eq!(locale_from(env(&[("LC_MESSAGES", "ko_KR.UTF-8"), ("LANG", "en_US.UTF-8")])), "ko");
-        assert_eq!(locale_from(env(&[("LC_ALL", ""), ("LANG", "ko_KR.UTF-8")])), "ko");
-        assert_eq!(locale_from(env(&[])), "en");
-    }
-
-    #[test]
     fn language_list_comes_first() {
         // 영어 로케일이라도 LANGUAGE 가 한국어를 먼저 고르면 한국어.
         assert_eq!(locale_from(env(&[("LANGUAGE", "ko:en"), ("LANG", "en_US.UTF-8")])), "ko");

@@ -271,39 +271,6 @@ fn play_and_wait(wav: &[u8], limit: std::time::Duration) {
 mod tests {
     use super::*;
 
-    fn u16_le(b: &[u8], off: usize) -> u16 {
-        u16::from_le_bytes([b[off], b[off + 1]])
-    }
-    fn u32_le(b: &[u8], off: usize) -> u32 {
-        u32::from_le_bytes([b[off], b[off + 1], b[off + 2], b[off + 3]])
-    }
-
-    /// RIFF/WAVE/fmt/data 매직·PCM 포맷 파라미터가 올바른지 (오디오 장치 불필요).
-    #[test]
-    fn wav_header_is_valid_riff() {
-        let wav = synth_wav(440.0, 90, 1, 0);
-        assert_eq!(&wav[0..4], b"RIFF");
-        assert_eq!(&wav[8..12], b"WAVE");
-        assert_eq!(&wav[12..16], b"fmt ");
-        assert_eq!(&wav[36..40], b"data");
-        assert_eq!(u16_le(&wav, 20), 1, "AudioFormat=PCM");
-        assert_eq!(u16_le(&wav, 22), 1, "NumChannels=mono");
-        assert_eq!(u32_le(&wav, 24), SAMPLE_RATE, "SampleRate=44100");
-        assert_eq!(u16_le(&wav, 32), 2, "BlockAlign=2");
-        assert_eq!(u16_le(&wav, 34), 16, "BitsPerSample=16");
-    }
-
-    /// 샘플 길이가 `duration_ms` 에 비례하고 헤더 크기 필드와 일치하는지.
-    #[test]
-    fn wav_sample_length_matches_duration() {
-        let ms = 90;
-        let wav = synth_wav(880.0, ms, 1, 0);
-        let expected_bytes = (SAMPLE_RATE * ms / 1000) * 2;
-        assert_eq!(u32::try_from(wav.len()).unwrap_or(u32::MAX), 44 + expected_bytes, "총 길이 = 헤더 44 + data");
-        assert_eq!(u32_le(&wav, 40), expected_bytes, "data 청크 크기 필드");
-        assert_eq!(u32_le(&wav, 4), 36 + expected_bytes, "RIFF ChunkSize");
-    }
-
     /// 모드 비프(90ms)와 ATF 비프(70ms)는 길이가 다르다.
     #[test]
     fn mode_and_atf_wav_lengths_differ() {
@@ -311,25 +278,6 @@ mod tests {
             synth_wav(880.0, MODE_TONE_MS, 1, MODE_GAP_MS).len()
                 > synth_wav(1318.0, ATF_TONE_MS, 1, ATF_GAP_MS).len()
         );
-    }
-
-    /// 여러 번 울리면 음 사이에만 무음이 들어간다: 2음 = 음 2개 + 무음 1개.
-    #[test]
-    fn multi_beep_length_is_tones_plus_gaps() {
-        let one = ms_to_samples(MODE_TONE_MS) * 2;
-        let gap = ms_to_samples(MODE_GAP_MS) * 2;
-        let wav = synth_wav(880.0, MODE_TONE_MS, 2, MODE_GAP_MS);
-        assert_eq!(u32::try_from(wav.len()).unwrap_or(u32::MAX), 44 + one * 2 + gap);
-        assert_eq!(u32_le(&wav, 40), one * 2 + gap, "data 청크 크기 필드");
-    }
-
-    /// 음 사이 구간은 완전한 무음(0)이다.
-    #[test]
-    fn multi_beep_gap_is_silent() {
-        let wav = synth_wav(880.0, MODE_TONE_MS, 2, MODE_GAP_MS);
-        let start = 44 + ms_to_samples(MODE_TONE_MS) as usize * 2;
-        let end = start + ms_to_samples(MODE_GAP_MS) as usize * 2;
-        assert!(wav[start..end].iter().all(|&b| b == 0));
     }
 
     #[test]

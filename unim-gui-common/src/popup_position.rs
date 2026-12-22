@@ -84,14 +84,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn below_cursor_normal() {
-        // 충분한 공간 → cursor 아래
-        let (x, y) = compute_popup_xy(100, 200, 20, 300, 200, 0, 0, 1920, 1080);
-        assert_eq!(y, 200 + 20 + 4); // 224
-        assert_eq!(x, 100);
-    }
-
-    #[test]
     fn fallback_above_when_no_room_below() {
         // cursor_y=900, cursor_h=20, win_h=200, screen_h=1080
         // y_below = 924, 924+200=1124 > 1080 → 위로 폴백

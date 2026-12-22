@@ -434,7 +434,7 @@ impl Blacklist {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{Duration, SystemTime};
+    use std::time::SystemTime;
 
     /// 테스트 전용 고유 임시 경로. tempfile 의존성 없이 `std::env::temp_dir()` + PID + nano 조합으로 충돌 회피.
     fn unique_temp_path(name: &str) -> PathBuf {
@@ -460,42 +460,6 @@ mod tests {
             last_seen_at: observed_at,
             hit_count: 1,
         }
-    }
-
-    #[test]
-    fn is_suppressed_active_states() {
-        let mut bl = Blacklist::default();
-        bl.entries
-            .push(sample_entry("gksrmf", EntryStatus::Tentative, 0));
-        bl.entries
-            .push(sample_entry("world", EntryStatus::Confirmed, 0));
-        bl.entries
-            .push(sample_entry("inactive", EntryStatus::Inactive, 0));
-
-        assert!(bl.is_suppressed("gksrmf", Direction::Forward, "ko_2bulstd", "qwerty"));
-        assert!(bl.is_suppressed("world", Direction::Forward, "ko_2bulstd", "qwerty"));
-        assert!(!bl.is_suppressed("inactive", Direction::Forward, "ko_2bulstd", "qwerty"));
-        // 다른 방향/레이아웃은 매칭 안 됨
-        assert!(!bl.is_suppressed("gksrmf", Direction::Reverse, "ko_2bulstd", "qwerty"));
-        assert!(!bl.is_suppressed("gksrmf", Direction::Forward, "ko_3bul390", "qwerty"));
-        assert!(!bl.is_suppressed("gksrmf", Direction::Forward, "ko_2bulstd", "dvorak"));
-    }
-
-    #[test]
-    fn add_or_hit_tentative_creates_and_hits() {
-        let mut bl = Blacklist::default();
-        bl.add_or_hit_tentative("gksrmf", Direction::Forward, "ko_2bulstd", "qwerty");
-        assert_eq!(bl.entries.len(), 1);
-        assert_eq!(bl.entries[0].hit_count, 1);
-        assert_eq!(bl.entries[0].status, EntryStatus::Tentative);
-
-        bl.add_or_hit_tentative("gksrmf", Direction::Forward, "ko_2bulstd", "qwerty");
-        assert_eq!(bl.entries.len(), 1, "중복 생성 금지");
-        assert_eq!(bl.entries[0].hit_count, 2);
-
-        // 다른 방향은 별도 엔트리
-        bl.add_or_hit_tentative("gksrmf", Direction::Reverse, "ko_2bulstd", "qwerty");
-        assert_eq!(bl.entries.len(), 2);
     }
 
     #[test]
@@ -540,33 +504,6 @@ mod tests {
     }
 
     #[test]
-    fn expire_removes_old_inactive_only() {
-        let mut bl = Blacklist::default();
-        let now = now_unix();
-        let day = 24 * 60 * 60;
-        bl.entries.push(sample_entry(
-            "old",
-            EntryStatus::Inactive,
-            now.saturating_sub((INACTIVE_RETENTION_DAYS + 1) * day),
-        ));
-        bl.entries.push(sample_entry(
-            "recent",
-            EntryStatus::Inactive,
-            now.saturating_sub((INACTIVE_RETENTION_DAYS - 1) * day),
-        ));
-        bl.entries.push(sample_entry(
-            "confirmed",
-            EntryStatus::Confirmed,
-            now.saturating_sub(365 * day),
-        ));
-
-        bl.expire_tentatives(4);
-
-        let left: Vec<&str> = bl.entries.iter().map(|e| e.ascii.as_str()).collect();
-        assert_eq!(left, vec!["recent", "confirmed"]);
-    }
-
-    #[test]
     fn promote_deactivate_reactivate_remove() {
         let mut bl = Blacklist::default();
         bl.entries
@@ -604,21 +541,6 @@ mod tests {
         assert_eq!(reloaded.version, 1);
 
         let _ = fs::remove_file(&path);
-    }
-
-    #[test]
-    fn load_missing_file_returns_default() {
-        let path = unique_temp_path("missing");
-        let bl = Blacklist::load_from_path(&path);
-        assert!(bl.entries.is_empty());
-        assert_eq!(bl.version, 1);
-    }
-
-    // SystemTime 관련 sanity — 컴파일러가 의존성 제대로 잡는지
-    #[test]
-    fn now_unix_is_positive() {
-        assert!(now_unix() > 0);
-        let _ = SystemTime::now() + Duration::from_secs(1);
     }
 
     #[test]

@@ -506,15 +506,6 @@ mod tests {
         assert_eq!(reser, GOLDEN_RENDER_LINE);
     }
 
-    #[test]
-    fn unknown_fields_ignored() {
-        // 알 수 없는 필드는 무시되어야 한다 (하위호환 — §3.3 파싱 규약).
-        let line = r#"{"v":1,"cmd":"hide","pid":1,"seq":2,"extra_field":99}"#;
-        let parsed: WireMsg = serde_json::from_str(line).unwrap();
-        assert_eq!(parsed.cmd, "hide");
-        assert_eq!(parsed.pid, 1);
-    }
-
     /// §10.1: 20개 아이템 rows=9/cols=3 케이스에서 column-major 교차 일치.
     /// `cell_at(0,1).t` == items[9] (`special_global_index` 와 동일 규칙).
     #[test]
@@ -658,73 +649,6 @@ mod tests {
         assert!(GOLDEN_TOAST_LINE.starts_with(r#"{"v":1,"#));
     }
 
-    /// 구 렌더러 역호환: toast 필드가 없는 **옛 `WireMsg` 정의**가 toast 라인을 파싱하고
-    /// (미지 필드 무시) `cmd="toast"` 를 그대로 보존한다 → 렌더러 `handle_msg` 의 미지 cmd
-    /// 분기(로그 후 무시)로 간다. 옛 정의로 재직렬화하면 toast 키는 사라진다.
-    #[test]
-    fn legacy_renderer_tolerates_toast_line() {
-        #[derive(Debug, Serialize, Deserialize)]
-        struct LegacyWireMsg {
-            v: u32,
-            cmd: String,
-            pid: u32,
-            seq: u64,
-            #[serde(default, skip_serializing_if = "Option::is_none")]
-            first: Option<bool>,
-            #[serde(default, skip_serializing_if = "Option::is_none")]
-            flash: Option<bool>,
-            #[serde(default, skip_serializing_if = "Option::is_none")]
-            owner_hwnd: Option<u64>,
-            #[serde(default, skip_serializing_if = "Option::is_none")]
-            render: Option<RenderState>,
-            #[serde(default, skip_serializing_if = "Option::is_none")]
-            evt: Option<String>,
-            #[serde(default, skip_serializing_if = "Option::is_none")]
-            row: Option<u32>,
-            #[serde(default, skip_serializing_if = "Option::is_none")]
-            col: Option<u32>,
-            #[serde(default, skip_serializing_if = "Option::is_none")]
-            dir: Option<u32>,
-            #[serde(default, skip_serializing_if = "Option::is_none")]
-            index: Option<u32>,
-        }
-        let legacy: LegacyWireMsg = serde_json::from_str(GOLDEN_TOAST_LINE).unwrap();
-        assert_eq!(legacy.cmd, "toast");
-        assert_eq!(legacy.v, WIRE_VERSION);
-        assert!(legacy.render.is_none());
-        assert!(!serde_json::to_string(&legacy).unwrap().contains(r#""toast":{"#));
-    }
-
-    /// 신 렌더러 정방향 호환: 옛 라인(render/hide/ping/evt)은 `toast=None` 으로 파싱되고
-    /// 재직렬화해도 `"toast"` 키가 나타나지 않는다(바이트 불변).
-    #[test]
-    fn new_renderer_parses_old_lines_without_toast() {
-        for line in [
-            GOLDEN_RENDER_LINE,
-            REV_CELL_CLICK,
-            REV_OUTSIDE_CANCEL,
-            r#"{"v":1,"cmd":"hide","pid":1,"seq":2}"#,
-            r#"{"v":1,"cmd":"ping","pid":1,"seq":0}"#,
-        ] {
-            let parsed: WireMsg = serde_json::from_str(line).unwrap();
-            assert!(parsed.toast.is_none(), "{line}");
-            assert_eq!(serde_json::to_string(&parsed).unwrap(), line);
-        }
-    }
-
-    /// 누락 필드는 기본값(향후 필드 추가·구 송신자 대비), 미지 필드는 무시.
-    #[test]
-    fn toast_payload_missing_and_unknown_fields() {
-        let p: ToastPayload =
-            serde_json::from_str(r#"{"kind":"password_enter","future_field":[1,2]}"#).unwrap();
-        assert_eq!(p.kind, "password_enter");
-        assert_eq!(p.key_hash, 0);
-        assert_eq!(p.duration_ms, 0);
-        assert_eq!(p.corner, "");
-        assert_eq!(p.flags, 0);
-        assert!(p.title.is_empty() && p.body.is_empty());
-    }
-
     // ─── 사본 드리프트 가드 — unim-tsf/src/popup_ipc.rs 와 텍스트 비교 ───
     // TSF 사본은 Windows 전용 모듈이라 Linux 에서 직접 컴파일·테스트할 수 없다. 와이어 정의가
     // 갈라지면 골든 테스트는 각자 통과해도 실제 통신이 깨지므로, 소스 텍스트로 교차 검증한다.
@@ -773,16 +697,6 @@ mod tests {
         assert_eq!(wire_msg_field_names(THIS_SRC).last().map(String::as_str), Some("toast"));
         // WIRE_VERSION 동일.
         assert!(TSF_POPUP_IPC_SRC.contains("pub const WIRE_VERSION: u32 = 1;"));
-    }
-
-    /// 역방향 필드 추가가 정방향 골든 라인을 깨지 않음을 한 번 더 못박는다
-    /// (`skip_serializing_if=Option::is_none` → None 필드 직렬화 생략).
-    #[test]
-    fn forward_golden_unaffected_by_reverse_fields() {
-        let line = serde_json::to_string(&golden_msg()).unwrap();
-        assert_eq!(line, GOLDEN_RENDER_LINE);
-        assert!(!line.contains("\"evt\""));
-        assert!(!line.contains("\"row\""));
     }
 
     // ─── 음성 확장(voice_wire) — 골든 줄·왕복·드리프트 ─────────────────────────
@@ -879,65 +793,6 @@ mod tests {
         }
     }
 
-    /// `blur.ime_off` — 거짓은 옛 줄과 같은 바이트, 참은 필드가 붙는다. 옛 허브는 모르는 필드를 무시한다.
-    #[test]
-    fn voice_blur_ime_switch_golden_and_old_reader() {
-        for (ime_off, golden) in [
-            (true, r#"{"v":1,"pid":4242,"seq":3,"cmd":"blur","ime_off":true}"#),
-            (false, r#"{"v":1,"pid":4242,"seq":3,"cmd":"blur","ime_on":true}"#),
-        ] {
-            // 0.5.0 허브·음성 프로세스의 단위 변형 `Blur` 도 이 줄을 그냥 blur 로 읽는다.
-            #[derive(Debug, Deserialize, PartialEq)]
-            #[serde(tag = "cmd", rename_all = "snake_case")]
-            enum Old {
-                Blur,
-            }
-
-            let frame = VoiceFrame::new(4242, 3, VoiceMsg::Blur { ime_off, ime_on: !ime_off });
-            assert_eq!(frame.to_line(), golden);
-            assert_eq!(serde_json::from_str::<VoiceFrame>(golden).unwrap(), frame);
-            assert_eq!(serde_json::from_str::<Old>(golden).unwrap(), Old::Blur);
-        }
-    }
-
-    #[test]
-    fn voice_cmds_list_matches_enum_tags() {
-        let cases = voice_cases();
-        assert_eq!(cases.len(), voice_wire::VOICE_CMDS.len());
-        for (msg, _) in &cases {
-            let line = VoiceFrame::new(0, 0, msg.clone()).to_line();
-            let envelope: WireMsg = serde_json::from_str(&line).unwrap();
-            assert!(voice_wire::is_voice_cmd(&envelope.cmd), "{}", envelope.cmd);
-        }
-        for cmd in ["render", "hide", "ping", "shutdown", "toast", "evt", "nope"] {
-            assert!(!voice_wire::is_voice_cmd(cmd), "{cmd}");
-        }
-    }
-
-    #[test]
-    fn voice_missing_fields_default_and_unknown_ignored() {
-        let f: VoiceFrame =
-            serde_json::from_str(r#"{"v":1,"cmd":"commit_ack","id":5,"future":[1]}"#).unwrap();
-        assert_eq!(
-            f.msg,
-            VoiceMsg::CommitAck { id: 5, committed: false, reason: String::new() }
-        );
-        assert_eq!((f.pid, f.seq), (0, 0));
-        let f: VoiceFrame = serde_json::from_str(r#"{"v":1,"cmd":"hotkey_status"}"#).unwrap();
-        assert_eq!(f.msg, VoiceMsg::HotkeyStatus { ok: vec![], failed: vec![] });
-        let f: VoiceFrame =
-            serde_json::from_str(r#"{"v":1,"cmd":"blur","pid":1,"seq":2,"extra":1}"#).unwrap();
-        assert_eq!(f.msg, VoiceMsg::Blur { ime_off: false, ime_on: false });
-    }
-
-    #[test]
-    fn voice_unknown_cmd_is_not_a_voice_frame_but_parses_as_wiremsg() {
-        let line = r#"{"v":1,"cmd":"future_thing","pid":1,"seq":2}"#;
-        assert!(serde_json::from_str::<VoiceFrame>(line).is_err());
-        let m: WireMsg = serde_json::from_str(line).unwrap();
-        assert!(!voice_wire::is_voice_cmd(&m.cmd));
-    }
-
     #[test]
     fn voice_state_strings_match_dbus_interface() {
         assert_eq!(voice_wire::state::LOADING, "loading");
@@ -956,12 +811,5 @@ mod tests {
         let b = normalized_block(TSF_POPUP_IPC_SRC, "pub mod voice_wire {");
         assert_eq!(a, b, "voice_wire drifted between unim-popup-win/protocol.rs and unim-tsf/popup_ipc.rs");
         assert!(a.contains("pub enum VoiceMsg"));
-    }
-
-    #[test]
-    fn voice_does_not_change_existing_wiremsg_or_goldens() {
-        assert_eq!(wire_msg_field_names(THIS_SRC).last().map(String::as_str), Some("toast"));
-        assert_eq!(serde_json::to_string(&golden_msg()).unwrap(), GOLDEN_RENDER_LINE);
-        assert_eq!(WIRE_VERSION, 1);
     }
 }

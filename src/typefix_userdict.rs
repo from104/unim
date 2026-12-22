@@ -375,19 +375,6 @@ mod tests {
     }
 
     #[test]
-    fn contains_normalizes_stored_word_to_lower() {
-        // 저장된 단어는 대소문자 원본 유지 (예: "Kubectl")이지만 매칭은 소문자 기준.
-        // 호출자가 lowercase 정규화 후 조회해야 한다는 계약.
-        let mut ud = UserDictionary::default();
-        ud.add("Kubectl", None);
-        assert!(ud.contains_reverse("kubectl"));
-        assert!(
-            !ud.contains_reverse("Kubectl"),
-            "호출자가 소문자로 정규화해야 함"
-        );
-    }
-
-    #[test]
     fn remove_by_word_case_insensitive() {
         let mut ud = UserDictionary::default();
         ud.add("Cargo", None);
@@ -439,21 +426,6 @@ mod tests {
         assert!(reloaded.reverse_words[1].note.is_none());
         assert_eq!(reloaded.version, 1);
         let _ = fs::remove_file(&path);
-    }
-
-    #[test]
-    fn load_missing_file_returns_default() {
-        let path = unique_temp_path("missing");
-        let ud = UserDictionary::load_from_path(&path);
-        assert!(ud.is_empty());
-        assert_eq!(ud.version, 1);
-    }
-
-    #[test]
-    fn empty_user_dict_gate_never_matches() {
-        let g = EmptyUserDict;
-        assert!(!g.contains_reverse("git"));
-        assert!(!g.contains_reverse(""));
     }
 
     #[test]

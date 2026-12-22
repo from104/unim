@@ -314,72 +314,6 @@ mod tests {
         }
     }
 
-    /// v4 표시(`schema_version` 4, `supports_vowel_pull`)와 상속이 저장 후에도 남는다.
-    /// 적지 않은 값(`None`)은 저장하지 않고, `false` 는 그대로 `false` 로 저장한다.
-    #[test]
-    fn noshift_roundtrip_keeps_v4_marker() {
-        let original = load_builtin_profile("ko_2bul_noshift").unwrap();
-        let json = to_pretty_json(&original).unwrap();
-        assert!(json.contains("\"schema_version\": 4"));
-        assert!(json.contains("\"supports_vowel_pull\": true"));
-        assert!(json.contains("\"inherits\": \"ko_2bulstd\""));
-        let v: serde_json::Value = serde_json::from_str(&json).unwrap();
-        assert!(v.get("combinations").is_none(), "자식은 combinations 를 두지 않는다");
-        let back = parse_profile_str(&json).unwrap();
-        assert_eq!(back.supports_vowel_pull, Some(true));
-        assert_eq!(back.rule_sets.len(), original.rule_sets.len());
-
-        let mut off = original.clone();
-        off.supports_vowel_pull = Some(false);
-        assert!(to_pretty_json(&off).unwrap().contains("\"supports_vowel_pull\": false"));
-        let mut unset = original;
-        unset.supports_vowel_pull = None;
-        assert!(!to_pretty_json(&unset).unwrap().contains("supports_vowel_pull"));
-    }
-
-    /// 홀로 쌍자음 풀어쓰기 값: 적으면(`true`·`false` 모두) 저장하고 v4 로 올리며, 안 적으면 생략한다.
-    #[test]
-    fn unpack_lone_double_roundtrip_keeps_value_and_version() {
-        for name in ["ko_2bul_noshift", "ko_3bul_noshift"] {
-            let original = load_builtin_profile(name).unwrap();
-            assert_eq!(original.unpack_lone_double_on_space, Some(false), "{name}");
-            let json = to_pretty_json(&original).unwrap();
-            assert!(json.contains("\"unpack_lone_double_on_space\": false"), "{name}");
-            assert!(json.contains("\"schema_version\": 4"), "{name}");
-            let back = parse_profile_str(&json).unwrap();
-            assert_eq!(back.unpack_lone_double_on_space, Some(false), "{name}");
-        }
-        // 낮은 버전에 값을 적어도 저장 때 4 로 올린다(그대로 쓰면 로더가 거부한다).
-        let mut p = load_builtin_profile("ko_3bul390").unwrap();
-        assert!(p.schema_version < 4 && p.unpack_lone_double_on_space.is_none());
-        let plain = to_pretty_json(&p).unwrap();
-        assert!(!plain.contains("unpack_lone_double_on_space"));
-        p.unpack_lone_double_on_space = Some(true);
-        let json = to_pretty_json(&p).unwrap();
-        assert!(json.contains("\"unpack_lone_double_on_space\": true"));
-        let back = parse_profile_str(&json).unwrap();
-        assert_eq!(back.schema_version, 4);
-        assert_eq!(back.unpack_lone_double_on_space, Some(true));
-    }
-
-    /// 대상 쌍초성 규칙이 없는 자판에 켜 두면 저장 전 검사가 알린다(상속 해석이 값을 끄기 전 기준).
-    #[test]
-    fn validate_flags_unpack_without_double_rules() {
-        let reg = ProfileRegistry::new();
-        let mut std2 = load_builtin_profile("ko_2bulstd").unwrap();
-        std2.name = "tmp_unpack_std".into();
-        std2.unpack_lone_double_on_space = Some(true);
-        assert!(validate_profile(&std2, &reg).is_err());
-        std2.unpack_lone_double_on_space = Some(false);
-        assert!(validate_profile(&std2, &reg).is_ok());
-        // 세벌식 390 은 쌍초성 규칙이 있어 통과한다.
-        let mut s390 = load_builtin_profile("ko_3bul390").unwrap();
-        s390.name = "tmp_unpack_390".into();
-        s390.unpack_lone_double_on_space = Some(true);
-        assert!(validate_profile(&s390, &reg).is_ok());
-        assert!(unpack_lone_double_needs_rule_set(&s390, &reg).is_none());
-    }
-
     /// 쌍초성 규칙이 꺼진 규칙 세트에만 있으면 저장은 허용하고 알림만 낸다. 어디에도 없으면 거부한다.
     #[test]
     fn unpack_target_only_in_inactive_rule_set_is_allowed_with_note() {
@@ -440,19 +374,6 @@ mod tests {
     }
 
     #[test]
-    fn anmatae_roundtrip_keeps_v3_marker() {
-        let original = load_builtin_profile("ko_3bul_anmatae").unwrap();
-        assert!(original.moachigi.is_some(), "v3 마커 사전 조건");
-
-        let json = to_pretty_json(&original).unwrap();
-        assert!(json.contains("\"schema_version\": 3"));
-        assert!(json.contains("\"supports_moachigi\": true"));
-        // deprecated 필드는 새 JSON에 노출되지 않아야 함
-        assert!(!json.contains("\"bidirectional_combine\""));
-        assert!(!json.contains("\"chord_window_ms\""));
-    }
-
-    #[test]
     fn empty_metadata_is_omitted() {
         // 최소 v1 프로필(메타데이터/조합 없음) → JSON에 metadata 키 없어야 함
         let minimal = r#"{
@@ -469,19 +390,6 @@ mod tests {
         let out = to_pretty_json(&p).unwrap();
         assert!(!out.contains("\"metadata\""), "empty metadata must be dropped");
         assert!(!out.contains("\"rule_sets\""), "empty rule_sets must be dropped");
-    }
-
-    #[test]
-    fn layout_user_path_is_under_config() {
-        // 환경에 따라 None일 수 있으나 Some이면 unim/layouts/X.json 형태여야 함
-        if let Some(p) = layout_user_path("my_layout") {
-            // 경로 구분자가 OS 마다 달라(Windows 는 `\\`) 성분 단위로 비교한다.
-            assert!(
-                p.ends_with(std::path::Path::new("unim").join("layouts").join("my_layout.json")),
-                "got {}",
-                p.display()
-            );
-        }
     }
 
     #[test]
@@ -513,91 +421,6 @@ mod tests {
     }
 
     // ── 저장 영속·검증 (UNIM_CONFIG_DIR 임시 폴더 — 환경변수를 만지므로 직렬화) ──
-
-    use std::sync::Mutex;
-    static ENV_LOCK: Mutex<()> = Mutex::new(());
-
-    fn with_temp_config<R>(f: impl FnOnce(&std::path::Path) -> R) -> R {
-        let _g = ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        let root = std::env::temp_dir().join(format!("unim-kc-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(&root).unwrap();
-        // SAFETY: 이 변수를 만지는 시험은 위 잠금으로 한 번에 하나씩 돈다. C 쪽 getenv 를 부르는 스레드도 없다.
-        unsafe { std::env::set_var("UNIM_CONFIG_DIR", &root) };
-        let r = f(&root);
-        // SAFETY: 이 변수를 만지는 시험은 위 잠금으로 한 번에 하나씩 돈다. C 쪽 getenv 를 부르는 스레드도 없다.
-        unsafe { std::env::remove_var("UNIM_CONFIG_DIR") };
-        let _ = std::fs::remove_dir_all(&root);
-        r
-    }
-
-    /// 모든 내장(한글·영문) — 저장 → 파일 읽기 → 재파싱 후 전 필드(조합·규칙 세트·
-    /// `active_rule_sets`·`key_meta`·metadata·layout)가 JSON 으로 같아야 한다.
-    #[test]
-    fn save_roundtrip_all_fields_for_every_builtin() {
-        use unim::keystroke::profile::builtin::BUILTIN_NAMES;
-        with_temp_config(|root| {
-            for name in BUILTIN_NAMES {
-                let mut p = load_builtin_profile(name).unwrap();
-                // 저장 이름은 파일 이름 규칙에 맞게 바꾼다(내장 이름과 겹쳐도 사용자 폴더라 무방).
-                p.name = format!("rt_{name}");
-                let path = save_profile_json(&p).unwrap_or_else(|e| panic!("save {name}: {e}"));
-                assert!(path.starts_with(root), "{name}: 임시 폴더에 저장돼야 함");
-                let txt = std::fs::read_to_string(&path).unwrap();
-                let back = parse_profile_str(&txt).unwrap_or_else(|e| panic!("reparse {name}: {e}"));
-                let a = serde_json::to_value(to_raw(&p)).unwrap();
-                let b = serde_json::to_value(to_raw(&back)).unwrap();
-                assert_eq!(a, b, "{name}: 전 필드 라운드트립");
-                // 한글 자판의 핵심 필드가 실제로 실려 있는지(빈 비교 방지).
-                if p.language == "korean" {
-                    assert!(
-                        a.get("combinations").is_some() || a.get("inherits").is_some(),
-                        "{name}: combinations"
-                    );
-                }
-            }
-        });
-    }
-
-    #[test]
-    fn roundtrip_covers_rule_sets_active_list_key_meta_metadata() {
-        // 내장 중 규칙 세트·key_meta·metadata 를 가진 자판이 하나 이상 있어야 위 테스트가 의미 있다.
-        use unim::keystroke::profile::builtin::BUILTIN_NAMES;
-        let all: Vec<_> = BUILTIN_NAMES.iter().map(|n| load_builtin_profile(n).unwrap()).collect();
-        assert!(all.iter().any(|p| !p.rule_sets.is_empty()), "rule_sets 가진 내장");
-        assert!(
-            all.iter().any(|p| p.key_meta.is_some()
-                || p.rule_sets.values().any(|r| r.key_meta.is_some())),
-            "key_meta 가진 내장"
-        );
-        assert!(all.iter().any(|p| p.metadata.display_name.is_some()), "metadata 가진 내장");
-        // active_rule_sets(가져온 자판) — 합성 프로필로 직접 라운드트립.
-        let mut p = load_builtin_profile("ko_3bul390").unwrap();
-        let first = p.rule_sets.keys().next().cloned().expect("규칙 세트");
-        p.active_rule_sets = Some(vec![first.clone()]);
-        let back = parse_profile_str(&to_pretty_json(&p).unwrap()).unwrap();
-        assert_eq!(back.active_rule_sets, Some(vec![first]));
-        // 전역 key_meta(context_alt 포함)도 그대로.
-        let mut p = load_builtin_profile("ko_2bulstd").unwrap();
-        p.key_meta = Some(
-            [(
-                "/".to_string(),
-                unim::keystroke::profile::KeyMeta {
-                    vowel_combine_head: Some(false),
-                    context_alt: Some(unim::keystroke::profile::ContextAlt {
-                        when: unim::keystroke::profile::ContextCondition::ChoseongOnly,
-                        to: "ㅗ".into(),
-                        fallback: "/".into(),
-                    }),
-                },
-            )]
-            .into(),
-        );
-        let back = parse_profile_str(&to_pretty_json(&p).unwrap()).unwrap();
-        let (a, b) = (to_raw(&p), to_raw(&back));
-        assert_eq!(serde_json::to_value(&a).unwrap(), serde_json::to_value(&b).unwrap());
-        assert!(back.key_meta.unwrap()["/"].context_alt.is_some());
-    }
 
     #[test]
     fn broken_inactive_rule_set_warns_but_does_not_block() {

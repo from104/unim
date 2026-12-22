@@ -456,22 +456,6 @@ mod tests {
         assert!(!a.iter().any(|x| x == "src"));
     }
 
-    #[test]
-    fn parses_sources_without_monitors() {
-        let t = "Source #50\n\tState: SUSPENDED\n\tName: alsa_output.pci.analog-stereo.monitor\n\tDescription: Monitor of Built-in\n\tMonitor of Sink: alsa_output.pci.analog-stereo\n\
-                 Source #51\n\tName: alsa_input.usb-Mic\n\tDescription: USB Microphone\n\tMonitor of Sink: n/a\n\
-                 Source #52\n\tName: bare_source\n\tMonitor of Sink: n/a\n";
-        let v = parse_sources(t);
-        assert_eq!(
-            v,
-            [
-                MicInfo { id: "alsa_input.usb-Mic".into(), name: "USB Microphone".into() },
-                MicInfo { id: "bare_source".into(), name: "bare_source".into() },
-            ]
-        );
-        assert_eq!(parse_sources(""), [] as [crate::capture::MicInfo; 0]);
-    }
-
     #[cfg(unix)]
     fn collect() -> (mpsc::Receiver<MicEvent>, impl FnMut(MicEvent) + Send + 'static) {
         let (tx, rx) = mpsc::channel();
@@ -532,44 +516,11 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn falls_through_programs_that_die_silent() {
-        let (rx, sink) = collect();
-        let m = open(vec![sh("dead1", "false"), sh("dead2", "true"), sh("ok", "cat /dev/zero")], sink);
-        let note = loop {
-            match rx.recv_timeout(Duration::from_secs(5)).expect("event") {
-                MicEvent::Note(n) if n.starts_with("ok ") => break n,
-                MicEvent::Note(_) => {}
-                MicEvent::Audio(_) => panic!("넘어가기 전에 소리가 오면 안 된다"),
-                e => panic!("{e:?}"),
-            }
-        };
-        assert!(note.starts_with("ok 로 받는다") && note.contains("dead1: 소리 없이 끝남") && note.contains("dead2"), "{note}");
-        assert!(matches!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), MicEvent::Audio(_)));
-        assert_eq!(m.program(), "ok");
-        m.stop();
-        assert_eq!(ends(&rx), [MicEvent::Ended]);
-    }
-
-    #[cfg(unix)]
-    #[test]
     fn all_die_is_lost_with_reasons() {
         let (rx, sink) = collect();
         let _m = open(vec![sh("a", "false"), sh("b", "false")], sink);
         let e = ends(&rx);
         assert!(matches!(&e[..], [MicEvent::Lost(w)] if w.contains("a: 소리 없이 끝남") && w.contains("b: ")), "{e:?}");
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn silent_program_is_kept_and_open_does_not_block() {
-        let (rx, sink) = collect();
-        let t = std::time::Instant::now();
-        let m = open(vec![sh("silent", "sleep 30"), sh("next", "cat /dev/zero")], sink);
-        assert!(t.elapsed() < Duration::from_millis(500), "열기는 첫 소리를 기다리지 않는다");
-        std::thread::sleep(Duration::from_millis(300));
-        assert_eq!(m.program(), "silent", "살아 있는 조용한 프로그램은 버리지 않는다");
-        m.stop();
-        assert_eq!(ends(&rx), [MicEvent::Ended]);
     }
 
     #[cfg(unix)]

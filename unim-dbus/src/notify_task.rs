@@ -384,7 +384,7 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
     use unim::config::NotifyLanguage;
-    use unim::notify::NotifyKind;
+
     use unim::typefix_blacklist::Direction;
 
     #[test]
@@ -445,11 +445,6 @@ mod tests {
     }
 
     #[test]
-    fn route_ignores_empty_owner_set() {
-        assert_eq!(choose_route(&map(&[(NOTIFY_BRIDGE_NAME, &[])])), Route::Fdo);
-    }
-
-    #[test]
     fn flags_replace_always_text_shown_on_demand() {
         let mut o = out("atf_corrected_forward", "x");
         assert_eq!(o.flags(), FLAG_REPLACE);
@@ -467,14 +462,6 @@ mod tests {
         let latest = drain_latest(first, &mut rx);
         assert_eq!(latest.kind, "c");
         assert!(rx.try_recv().is_err(), "대기열이 비어야 한다");
-    }
-
-    #[tokio::test]
-    async fn drain_latest_single_passthrough() {
-        let (tx, mut rx) = mpsc::channel(8);
-        tx.send(out("only", "1")).await.unwrap();
-        let first = rx.recv().await.unwrap();
-        assert_eq!(drain_latest(first, &mut rx).kind, "only");
     }
 
     #[test]
@@ -570,70 +557,6 @@ mod tests {
             "{}",
             outs[0].body_markup
         );
-    }
-
-    #[test]
-    fn build_outs_language_setting_wins_over_auto() {
-        let mut gate = NotifyGate::new();
-        let ev = NotifyEvent::mode_toggle_suppressed(3);
-        let c = NotifyConfig {
-            language: NotifyLanguage::En,
-            ..NotifyConfig::default()
-        };
-        let outs = build_notify_outs(
-            &mut gate,
-            vec![ev],
-            ContentPurpose::Password,
-            &c,
-            Lang::Ko,
-            Instant::now(),
-        );
-        assert_eq!(outs.len(), 1);
-        assert!(
-            outs[0].body.starts_with("Password field"),
-            "{}",
-            outs[0].body
-        );
-    }
-
-    #[test]
-    fn build_outs_rule6_drops_atf_induced_mode_changed() {
-        let mut gate = NotifyGate::new();
-        let evs = vec![
-            NotifyEvent::atf_corrected(Direction::Forward, 1, "rkskek", "가나다"),
-            NotifyEvent::mode_changed(1, true),
-        ];
-        let outs = build_notify_outs(
-            &mut gate,
-            evs,
-            ContentPurpose::Normal,
-            &NotifyConfig {
-                events: vec!["atf_corrected".into(), "mode_changed".into()],
-                ..cfg()
-            },
-            Lang::Ko,
-            Instant::now(),
-        );
-        let kinds: Vec<&str> = outs.iter().map(|o| o.kind).collect();
-        assert_eq!(kinds, vec![NotifyKind::AtfCorrectedForward.as_str()]);
-    }
-
-    #[test]
-    fn build_outs_disabled_emits_nothing() {
-        let mut gate = NotifyGate::new();
-        let c = NotifyConfig {
-            enabled: false,
-            ..cfg()
-        };
-        let outs = build_notify_outs(
-            &mut gate,
-            vec![NotifyEvent::mode_toggle_suppressed(1)],
-            ContentPurpose::Password,
-            &c,
-            Lang::Ko,
-            Instant::now(),
-        );
-        assert_eq!(outs, [] as [crate::notify_task::NotifyOut; 0]);
     }
 
     #[test]

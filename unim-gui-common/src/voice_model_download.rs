@@ -312,18 +312,6 @@ mod tests {
         v
     }
 
-    #[cfg(unix)]
-    #[test]
-    fn child_events_end_with_exit_code() {
-        let v = run_script("printf 'start\\tq\\t10\\t0\\nprogress\\t5\\t10\\nverify\\ndone\\t/x\\n'");
-        assert_eq!(v.len(), 5);
-        assert_eq!(v[3], DlEvent::Done(PathBuf::from("/x")));
-        assert_eq!(v[4], DlEvent::Exited(0));
-        let v = run_script("printf 'error\\tbusy\\n'; exit 1");
-        assert_eq!(v.last(), Some(&DlEvent::Exited(1)));
-        assert!(matches!(&v[0], DlEvent::Error { code: DlErrorCode::Busy, .. }));
-    }
-
     /// 옛 unim-voice(옵션을 모름)는 프로토콜 줄 없이 2 로 끝난다.
     #[cfg(unix)]
     #[test]

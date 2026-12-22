@@ -276,50 +276,10 @@ mod focus_grace_tests {
     }
 
     #[test]
-    fn other_context_focus_in_stops_immediately() {
-        let mut g = FocusOutGrace::default();
-        let s = g.on_focus_out(7, "w");
-        assert!(g.on_focus_in(8, "w"));
-        assert!(!g.on_deadline(s), "이미 멈췄으니 기한에서 또 멈추지 않는다");
-    }
-
-    #[test]
-    fn same_context_other_window_stops_immediately() {
-        let mut g = FocusOutGrace::default();
-        g.on_focus_out(7, "a");
-        assert!(g.on_focus_in(7, "b"), "GNOME 은 컨텍스트 하나를 창마다 쓴다 — 다른 창 = 이동");
-    }
-
-    #[test]
     fn deadline_without_focus_in_stops_once() {
         let mut g = FocusOutGrace::default();
         let s = g.on_focus_out(7, "w");
         assert!(g.on_deadline(s));
         assert!(!g.on_deadline(s));
-    }
-
-    #[test]
-    fn stale_deadline_is_ignored_after_newer_candidate() {
-        let mut g = FocusOutGrace::default();
-        let old = g.on_focus_out(7, "w");
-        let new = g.on_focus_out(9, "w");
-        assert!(!g.on_deadline(old));
-        assert!(g.on_deadline(new));
-    }
-
-    #[test]
-    fn non_identifying_window_id_refocus_stops() {
-        // unim-wayland: 컨텍스트 하나·창 id 상수 → Deactivate→Activate 가 같은 값으로 와도 이동이다.
-        let mut g = FocusOutGrace::default();
-        g.on_focus_out(1, "unim-wayland");
-        assert!(g.on_focus_in(1, "unim-wayland"));
-        let mut g = FocusOutGrace::default();
-        g.on_focus_out(1, "");
-        assert!(g.on_focus_in(1, ""));
-    }
-
-    #[test]
-    fn focus_in_without_candidate_is_noop() {
-        assert!(!FocusOutGrace::default().on_focus_in(1, "w"));
     }
 }

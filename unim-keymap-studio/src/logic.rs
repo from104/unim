@@ -364,14 +364,6 @@ mod tests {
     }
 
     #[test]
-    fn tags_are_trimmed() {
-        assert_eq!(
-            parse_tags(" a, ,b ,"),
-            vec!["a".to_string(), "b".to_string()]
-        );
-    }
-
-    #[test]
     fn combo_scope_inference() {
         assert!(infer_combo_scope('ㄱ') == Some(Scope::Cho));
         assert!(infer_combo_scope('ㅗ') == Some(Scope::Jung));

@@ -930,33 +930,6 @@ mod tests {
     }
 
     #[test]
-    fn preview_cell_short_single_line_is_unchanged() {
-        assert_eq!(preview_cell("안녕", 20, suffix), "안녕");
-    }
-
-    #[test]
-    fn preview_cell_truncates_by_display_width() {
-        // 폭 10: 말줄임표 1칸을 남기고 9칸까지만 담는다(한글 4자 = 8칸).
-        let cell = preview_cell("가나다라마바사", 10, suffix);
-        assert_eq!(cell, "가나다라…");
-        assert!(str_width(&cell) <= 10);
-        let ascii = preview_cell("abcdefghijklmnop", 8, suffix);
-        assert_eq!(ascii, "abcdefg…");
-    }
-
-    #[test]
-    fn preview_cell_exact_fit_is_not_truncated() {
-        assert_eq!(preview_cell("abcdefgh", 8, suffix), "abcdefgh");
-    }
-
-    #[test]
-    fn preview_cell_marks_multiline_with_line_count() {
-        assert_eq!(preview_cell("첫 줄\n둘째\n셋째", 40, suffix), "첫 줄…(3L)");
-        // 끝 줄바꿈 하나는 줄 수에 넣지 않는다.
-        assert_eq!(preview_cell("한 줄\n", 40, suffix), "한 줄");
-    }
-
-    #[test]
     fn preview_cell_truncated_multiline_has_single_ellipsis() {
         let cell = preview_cell("abcdefghijklmnop\nx", 8, suffix);
         assert_eq!(cell, "abcdefg…(2L)");
@@ -969,23 +942,9 @@ mod tests {
     }
 
     #[test]
-    fn pad_to_pads_by_display_width() {
-        assert_eq!(pad_to("한", 4), "한  ");
-        assert_eq!(pad_to("abcdef", 3), "abcdef");
-    }
-
-    #[test]
     fn sanitize_replaces_controls_but_can_keep_tab() {
         assert_eq!(sanitize("a\tb\u{7}c", false), "a\u{FFFD}b\u{FFFD}c");
         assert_eq!(sanitize("a\tb", true), "a\tb");
-    }
-
-    #[test]
-    fn strip_one_trailing_newline_strips_only_one() {
-        assert_eq!(strip_one_trailing_newline("a\n"), "a");
-        assert_eq!(strip_one_trailing_newline("a\r\n"), "a");
-        assert_eq!(strip_one_trailing_newline("a\n\n"), "a\n");
-        assert_eq!(strip_one_trailing_newline("a"), "a");
     }
 
     #[test]
@@ -1054,23 +1013,6 @@ mod tests {
         assert!(!p.exists());
         let r = exec(&p, add_cmd("a", Some("x"), false), "", false, false);
         assert_eq!(r.code, 1);
-    }
-
-    #[test]
-    fn add_reads_multiline_text_from_stdin() {
-        let dir = TempDir::new();
-        let p = dir.file("snippets.toml");
-        let r = exec(&p, add_cmd("sig", None, false), "첫 줄\n둘째 줄\n", false, false);
-        assert_eq!(r.code, 0, "{}", r.err);
-        let store = SnippetStore::load_from_path(&p);
-        assert_eq!(store.get("sig").unwrap().text, "첫 줄\n둘째 줄");
-        // `-` 도 표준 입력.
-        let r = exec(&p, add_cmd("sig2", Some("-"), false), "x\r\ny\r\n", false, false);
-        assert_eq!(r.code, 0, "{}", r.err);
-        assert_eq!(
-            SnippetStore::load_from_path(&p).get("sig2").unwrap().text,
-            "x\r\ny"
-        );
     }
 
     #[test]

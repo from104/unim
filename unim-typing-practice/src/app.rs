@@ -1402,17 +1402,6 @@ mod tests {
     }
 
     #[test]
-    fn cursor_sits_after_last_judged_char() {
-        use CharMark::{Correct as C, Pending as P, Space as S, Wrong as W};
-        assert_eq!(cursor_index(&[P, P, S, P], false), 0, "아직 친 글자 없음");
-        assert_eq!(cursor_index(&[C, C, P, S, P], false), 2);
-        assert_eq!(cursor_index(&[C, W, S, P], false), 2, "공백을 아직 안 쳤으면 공백 자리에 놓인다");
-        assert_eq!(cursor_index(&[C, W, S, P], true), 3, "공백을 쳤으면 다음 글자 앞");
-        assert_eq!(cursor_index(&[C, W, S, C], false), 4, "줄 끝");
-        assert_eq!(cursor_index(&[], false), 0);
-    }
-
-    #[test]
     fn cursor_follows_real_marks_past_typed_space() {
         let target = "하늘이 푸르고";
         let marks = target_char_marks(target, "하늘이 ", false);

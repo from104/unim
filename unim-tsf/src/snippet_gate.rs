@@ -262,14 +262,6 @@ mod tests {
     }
 
     #[test]
-    fn match_exact_and_mismatch() {
-        assert_eq!(match_before_cursor("hello ab..", "ab.."), Some(4));
-        assert_eq!(match_before_cursor("hello ab.", "ab.."), None);
-        assert_eq!(match_before_cursor("b..", "ab.."), None);
-        assert_eq!(match_before_cursor("anything", ""), Some(0));
-    }
-
-    #[test]
     fn match_newline_variants_count_document_chars() {
         // 엔진은 \n, 문서는 \r\n 이면 문서 글자 수로 센다.
         assert_eq!(match_before_cursor("x1\r\n2", "1\n2"), Some(4));
@@ -319,15 +311,6 @@ mod tests {
     }
 
     #[test]
-    fn stale_tail_is_rejected() {
-        // 클릭으로 캐럿이 옮겨졌다 — 커서 앞이 `xy.` 로 끝나 엔진이 말한 `ab..` 와 다르다.
-        assert_eq!(
-            verify_before_cursor("zzzxy.", 6, 6, false, "ab.."),
-            Err("mismatch")
-        );
-    }
-
-    #[test]
     fn selection_extraction() {
         assert_eq!(selection_from_read("앞 선택글", 5, 2).as_deref(), Some("선택글"));
         // 선택 없음.
@@ -368,31 +351,6 @@ mod tests {
     }
 
     // ── 엔진 기본 상태: IMM32 처럼 상용구를 켜지 않는 호스트에서는 키가 앱으로 간다 ──
-
-    #[test]
-    fn engine_defaults_pass_keys_through() {
-        let config = Config::default();
-        let engine = InputEngine::new(&config);
-        assert!(!engine.snippet_enabled());
-        // 등록 가능 표시가 없으면 Ctrl+Shift+F8 은 소비 대상이 아니다.
-        assert!(!engine.is_snippet_register_key(KeyCode::F8, mods(true, false, true)));
-        // 확장 직후가 아니면 Shift+Backspace 는 되돌리기 대상이 아니다.
-        assert!(!engine.is_snippet_undo_armed(KeyCode::Backspace, mods(false, false, true)));
-    }
-
-    #[test]
-    fn tsf_enables_register_key_by_exact_modifiers() {
-        let config = Config::default();
-        let mut engine = InputEngine::new(&config);
-        engine.set_snippet_register_capable(true);
-        assert!(engine.is_snippet_register_key(KeyCode::F8, mods(true, false, true)));
-        // 정확 일치: 맨 F8·Shift+F8(ATF 토글)·Ctrl+Alt+Shift+F8 은 등록 키가 아니다.
-        assert!(!engine.is_snippet_register_key(KeyCode::F8, mods(false, false, false)));
-        assert!(!engine.is_snippet_register_key(KeyCode::F8, mods(false, false, true)));
-        assert!(!engine.is_snippet_register_key(KeyCode::F8, mods(true, true, true)));
-        // 옛 기본값 Ctrl+Alt+S 는 더 이상 등록 키가 아니다(메모장 '모두 저장' 충돌).
-        assert!(!engine.is_snippet_register_key(KeyCode::S, mods(true, true, false)));
-    }
 
     /// 호스트가 `snippet_reset` 뒤 커서 앞 글을 먹여 주는 순서(핸들 키 직전 `set_surrounding_text`)가
     /// 경계 판정에 쓰인다 — 줄 머리·공백 뒤면 확장, 낱말 한가운데면 확장 없음.

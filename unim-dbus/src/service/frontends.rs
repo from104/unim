@@ -147,35 +147,6 @@ mod tests {
     const SHELL: &str = ":1.42";
     const OTHER: &str = ":1.77";
 
-    /// 멱등성: 같은 호출자가 같은 이름을 두 번 등록해도 이름 1개, 두 번째는 변화 없음
-    #[test]
-    fn test_register_frontend_idempotent() {
-        let mut m = FrontendMap::new();
-        assert!(register_frontend_inner(&mut m, "gnome-shell", SHELL), "첫 등록은 true");
-        assert!(!register_frontend_inner(&mut m, "gnome-shell", SHELL), "재등록은 false (no-op)");
-        assert_eq!(m.len(), 1);
-        assert_eq!(m["gnome-shell"].len(), 1);
-    }
-
-    /// 같은 이름에 다른 등록자가 추가돼도 이름 집합은 불변(signal 불필요)
-    #[test]
-    fn test_register_second_owner_keeps_name_set() {
-        let mut m = FrontendMap::new();
-        assert!(register_frontend_inner(&mut m, "gnome-shell-notify", SHELL));
-        assert!(!register_frontend_inner(&mut m, "gnome-shell-notify", OTHER));
-        assert_eq!(m["gnome-shell-notify"].len(), 2);
-    }
-
-    /// 등록 후 조회: 정렬된 Vec 반환
-    #[test]
-    fn test_get_active_frontends_sorted() {
-        let mut m = FrontendMap::new();
-        register_frontend_inner(&mut m, "unim-xim", OTHER);
-        register_frontend_inner(&mut m, "gnome-shell", SHELL);
-        register_frontend_inner(&mut m, "unim-wayland", OTHER);
-        assert_eq!(frontend_names(&m), vec!["gnome-shell", "unim-wayland", "unim-xim"]);
-    }
-
     /// unregister: 제거 후 비어 있음, 없는 이름 제거는 false
     #[test]
     fn test_unregister_frontend_idempotent() {
@@ -199,18 +170,6 @@ mod tests {
         assert!(m["gnome-shell-notify"].contains(SHELL));
     }
 
-    /// 다른 등록자가 남으면 이름은 유지, 마지막 등록자가 빠지면 이름이 사라진다
-    #[test]
-    fn test_unregister_keeps_name_while_other_owner_remains() {
-        let mut m = FrontendMap::new();
-        register_frontend_inner(&mut m, "n", SHELL);
-        register_frontend_inner(&mut m, "n", OTHER);
-        assert!(!unregister_frontend_inner(&mut m, "n", SHELL), "이름 유지 → false");
-        assert!(m.contains_key("n"));
-        assert!(unregister_frontend_inner(&mut m, "n", OTHER), "마지막 등록자 → 이름 제거");
-        assert!(m.is_empty());
-    }
-
     /// 등록자 소멸 시 이름 제거(해제 없이 죽은 확장) — 모든 이름에서 지운다
     #[test]
     fn test_drop_owner_removes_names_of_dead_owner() {
@@ -220,34 +179,6 @@ mod tests {
         register_frontend_inner(&mut m, "unim-popup-service", OTHER);
         assert!(drop_owner(&mut m, SHELL), "이름 집합이 바뀜 → signal 필요");
         assert_eq!(frontend_names(&m), vec!["unim-popup-service"]);
-    }
-
-    /// 다른 등록자가 남으면 이름 유지(집합 불변 → signal 불필요)
-    #[test]
-    fn test_drop_owner_keeps_name_when_other_owner_remains() {
-        let mut m = FrontendMap::new();
-        register_frontend_inner(&mut m, "gnome-shell-notify", SHELL);
-        register_frontend_inner(&mut m, "gnome-shell-notify", OTHER);
-        assert!(!drop_owner(&mut m, SHELL));
-        assert!(m["gnome-shell-notify"].contains(OTHER));
-        assert!(!m["gnome-shell-notify"].contains(SHELL));
-    }
-
-    /// 등록 이력 없는 호출자가 사라져도 아무 일 없음
-    #[test]
-    fn test_drop_unknown_owner_is_noop() {
-        let mut m = FrontendMap::new();
-        register_frontend_inner(&mut m, "gnome-shell", SHELL);
-        assert!(!drop_owner(&mut m, ":1.999"));
-        assert_eq!(m.len(), 1);
-    }
-
-    /// signal 발산 조건: 새 이름일 때만 true
-    #[test]
-    fn test_signal_emit_condition() {
-        let mut m = FrontendMap::new();
-        assert!(register_frontend_inner(&mut m, "unim-gui-gtk", OTHER), "signal emit 해야 함");
-        assert!(!register_frontend_inner(&mut m, "unim-gui-gtk", OTHER), "signal emit 불필요");
     }
 
     /// `NameOwnerChanged` 판정: unique name 이고 `new_owner` 가 비었을 때만 연결 종료

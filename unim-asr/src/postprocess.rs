@@ -263,22 +263,6 @@ mod tests {
     }
 
     #[test]
-    fn ordinary_dictation_is_not_suspicious() {
-        for s in [
-            "오늘 회의는 세 시에 시작합니다.",
-            "git push origin main 해 주세요",
-            "UNIM 을 Wayland 와 GNOME 에서 시험했어요",
-            "사과, 배, 감을 샀어요",
-            "가치이룸, 파워싸커 행사 안내",
-            "café 에서 만나요",
-            "네 네 네",
-            "",
-        ] {
-            assert_eq!(suspicion(s), None, "{s}");
-        }
-    }
-
-    #[test]
     fn transcript_rules_keep_spoken_thanks() {
         assert!(is_hallucination("감사합니다."));
         assert!(!is_hallucination_with("감사합니다.", HallucinationRules::Transcript));

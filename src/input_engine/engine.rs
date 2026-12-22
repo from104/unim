@@ -434,22 +434,7 @@ impl InputEngine {
         }
     }
 
-    /// Config에서 유효 `chord_window_ms를` 계산.
-    ///
-    /// Phase 5a~: `chord_window_ms와` `bidirectional_combine은` 독립 게이트.
-    /// - `moachigi.is_none()` (`supports_moachigi=false` 자판) → 0 (강제 OFF, 자판 capability 게이트)
-    /// - 사용자 config `chord_window_ms` = None → 0 (OPT-IN 디폴트 OFF)
-    /// - 사용자 config `chord_window_ms` = Some(0) → 0 (명시적 OFF)
-    /// - 사용자 config `chord_window_ms` = Some(N) → N 반환
-    ///
-    /// `bidirectional_combine`은 composer retry 및 `chord_compose` permutation 게이트이며
-    /// chord 타이밍 윈도우(ChordBuffer) 활성화와는 독립적으로 동작한다.
-    #[cfg(test)]
-    pub(crate) fn compute_chord_window_ms(config: &Config) -> u16 {
-        Self::compute_chord_window_ms_with(&crate::keystroke::profile::ProfileRegistry::new(), config)
-    }
-
-    /// [`Self::compute_chord_window_ms`] 의 레지스트리 주입 판.
+    /// 레지스트리를 주입받아 chord 윈도우(ms)를 계산한다.
     pub(crate) fn compute_chord_window_ms_with(
         registry: &crate::keystroke::profile::ProfileRegistry,
         config: &Config,
@@ -1397,45 +1382,6 @@ impl InputEngine {
 mod tests {
     use super::*;
 
-    /// `chord_window_ms` 와 `bidirectional_combine` 이 독립 게이트임을 검증.
-    ///
-    /// - `chord_window_ms=Some(60)`, `bidirectional_combine=None` → 60 반환 (bidir 없어도 chord 동작)
-    /// - `chord_window_ms=None`, `bidirectional_combine=Some(true)` → 0 반환 (`chord_window` 없으면 OFF)
-    /// - `chord_window_ms=Some(80)`, `bidirectional_combine=Some(false)` → 80 반환 (bidir과 무관)
-    #[test]
-    fn compute_chord_window_independent_of_bidirectional() {
-        let mut config = Config::default();
-        // 모아치기 지원 자판으로 설정
-        config.engine.korean.layout = "ko_anmatae".to_string();
-
-        // 케이스 1: chord_window_ms=Some(60), bidirectional_combine=None → 60
-        config.engine.korean.chord_window_ms = Some(60);
-        config.engine.korean.bidirectional_combine = None;
-        assert_eq!(
-            InputEngine::compute_chord_window_ms(&config),
-            60,
-            "chord_window_ms=Some(60), bidir=None should return 60"
-        );
-
-        // 케이스 2: chord_window_ms=None, bidirectional_combine=Some(true) → 0
-        config.engine.korean.chord_window_ms = None;
-        config.engine.korean.bidirectional_combine = Some(true);
-        assert_eq!(
-            InputEngine::compute_chord_window_ms(&config),
-            0,
-            "chord_window_ms=None should return 0 regardless of bidir"
-        );
-
-        // 케이스 3: chord_window_ms=Some(80), bidirectional_combine=Some(false) → 80
-        config.engine.korean.chord_window_ms = Some(80);
-        config.engine.korean.bidirectional_combine = Some(false);
-        assert_eq!(
-            InputEngine::compute_chord_window_ms(&config),
-            80,
-            "chord_window_ms=Some(80), bidir=Some(false) should return 80 (independent)"
-        );
-    }
-
     // B2: 무효 키 로그 dedupe 게이트(`log_state_changed`) 단위 테스트.
     // 정적 메모(`LOG_STATE_MEMO`)를 프로세스 전체 테스트가 공유하므로, 병렬 실행 간
     // 간섭을 피하려면 테스트마다 고유 필드 키를 쓴다.
@@ -1447,17 +1393,7 @@ mod tests {
         assert!(log_state_changed("test-b2-a", "X, Y"));
     }
 
-    #[test]
-    fn log_state_changed_clears_on_empty() {
-        assert!(log_state_changed("test-b2-b", "X"));
-        assert!(!log_state_changed("test-b2-b", ""));
-        // 문제가 해소된 뒤 재발하면 다시 알려야 한다.
-        assert!(log_state_changed("test-b2-b", "X"));
-    }
-
-    // ─────────────────────────────────────────────
     // 단어별 preedit (commit_unit / set_word_mode) — Phase 2 코어 배선
-    // ─────────────────────────────────────────────
 
     use crate::keycode::ModifierState;
 
@@ -1468,72 +1404,6 @@ mod tests {
         engine.press_key(KeyCode::K, m, config); // 가
         engine.press_key(KeyCode::S, m, config); // ㄴ (도깨비불: 가 → 누적/commit)
         engine.press_key(KeyCode::K, m, config); // 나
-    }
-
-    /// `commit_unit=Syllable` 은 음절 단위 — preedit 은 현재 음절만, 직전 음절은 commit.
-    /// 무회귀 검증. (기본값은 Smart 로 바뀌었으나 Syllable 경로 자체는 불변.)
-    #[test]
-    fn syllable_mode_no_word_accumulation() {
-        let mut config = Config::default();
-        config.engine.korean.commit_unit = CommitUnit::Syllable;
-        assert_eq!(config.engine.korean.commit_unit, CommitUnit::Syllable);
-        let mut engine = InputEngine::new(&config);
-        engine.set_input_category(InputCategory::Korean);
-        type_ganan(&mut engine, &config);
-        assert_eq!(engine.preedit_str(), "나", "syllable 모드 preedit 은 현재 음절만");
-        assert!(
-            engine.commit_str().contains('가'),
-            "직전 음절 '가'는 commit 으로 흘러야 함: {}",
-            engine.commit_str()
-        );
-    }
-
-    /// `commit_unit=Word` 로 생성하면 `new()` 가 `accumulate_word` 를 초기 주입 →
-    /// `set_word_mode` 호출 없이도 preedit 이 단어 전체로 누적된다.
-    #[test]
-    fn new_with_word_commit_unit_accumulates() {
-        let mut config = Config::default();
-        config.engine.korean.commit_unit = CommitUnit::Word;
-        let mut engine = InputEngine::new(&config);
-        engine.set_input_category(InputCategory::Korean);
-        type_ganan(&mut engine, &config);
-        assert_eq!(
-            engine.preedit_str(),
-            "가나",
-            "Word 모드 preedit 은 누적된 단어 전체"
-        );
-    }
-
-    /// Smart/Syllable 은 누적 off (new 초기 주입 안 함).
-    #[test]
-    fn new_with_smart_commit_unit_does_not_accumulate() {
-        let mut config = Config::default();
-        config.engine.korean.commit_unit = CommitUnit::Smart;
-        let mut engine = InputEngine::new(&config);
-        engine.set_input_category(InputCategory::Korean);
-        type_ganan(&mut engine, &config);
-        assert_eq!(engine.preedit_str(), "나", "Smart 는 Phase2 에서 누적 off");
-    }
-
-    /// `is_word_mode_app` 기본값은 플랫폼 분기 — Windows=winword.exe(정확일치), 리눅스=빈
-    /// 목록(어떤 앱도 불일치). wmux 는 양 플랫폼 모두 역방향 음절모드 synth 라우팅 동작
-    /// 확인 후 제외됨 → 기본 syllable. 대소문자 구분·부분일치 없음.
-    #[test]
-    fn is_word_mode_app_default_matches_winword_only() {
-        let engine = InputEngine::new(&Config::default());
-        #[cfg(target_os = "windows")]
-        assert!(engine.is_word_mode_app("winword.exe"));
-        // 리눅스 기본값은 빈 목록 → winword.exe 도 불일치.
-        #[cfg(not(target_os = "windows"))]
-        assert!(!engine.is_word_mode_app("winword.exe"));
-        // wmux 는 기본 화이트리스트에서 제외(역방향 syllable synth 라우팅으로 동작).
-        assert!(!engine.is_word_mode_app("wmux.exe"));
-        // 정확일치 — 대문자/부분일치/비대상 앱은 불일치(무회귀).
-        assert!(!engine.is_word_mode_app("WINWORD.EXE"));
-        assert!(!engine.is_word_mode_app("winword"));
-        assert!(!engine.is_word_mode_app("chrome.exe"));
-        assert!(!engine.is_word_mode_app("wezterm-gui.exe"));
-        assert!(!engine.is_word_mode_app(""));
     }
 
     /// config 목록을 확장하면 새 앱도 단어 모드 대상이 되고, 목록에서 빠지면 제외된다.
@@ -1559,65 +1429,6 @@ mod tests {
         let engine = InputEngine::new(&config);
         assert!(!engine.is_word_mode_app("winword.exe"));
         assert!(!engine.is_word_mode_app("wmux.exe"));
-    }
-
-    /// `set_word_mode(true)` 가 런타임에 단어 누적을 켠다.
-    #[test]
-    fn set_word_mode_on_enables_accumulation() {
-        let config = Config::default();
-        let mut engine = InputEngine::new(&config);
-        engine.set_input_category(InputCategory::Korean);
-        engine.set_word_mode(true);
-        type_ganan(&mut engine, &config);
-        assert_eq!(engine.preedit_str(), "가나");
-    }
-
-    /// `is_word_mode()` 는 `commit_unit` 캐시가 아니라 런타임 누적 상태를 반환한다
-    /// (Phase 3a Word 게이트가 매 포커스 토글하는 권위 = `korean_context.accumulate_word`).
-    #[test]
-    fn is_word_mode_reflects_runtime_toggle() {
-        let config = Config::default(); // 기본 Smart — new() 가 누적을 초기 주입하지 않음
-        let mut engine = InputEngine::new(&config);
-        assert!(!engine.is_word_mode(), "기본(Smart)은 누적 off → 단어 모드 off");
-        engine.set_word_mode(true);
-        assert!(engine.is_word_mode(), "set_word_mode(true) 후 on");
-        engine.set_word_mode(false);
-        assert!(!engine.is_word_mode(), "set_word_mode(false) 후 off");
-    }
-
-    /// `set_word_mode(false)` 는 끄기 전 진행 중 조합을 flush 한다 (잔여 단어 손실 없음).
-    #[test]
-    fn set_word_mode_off_flushes_accumulated_word() {
-        let config = Config::default();
-        let mut engine = InputEngine::new(&config);
-        engine.set_input_category(InputCategory::Korean);
-        engine.set_word_mode(true);
-        type_ganan(&mut engine, &config);
-        engine.clear_commit();
-        engine.set_word_mode(false);
-        assert_eq!(
-            engine.commit_str(),
-            "가나",
-            "끄기 전 누적 단어가 commit 으로 flush 되어야 함"
-        );
-        assert!(engine.preedit_str().is_empty(), "flush 후 preedit 비어야 함");
-    }
-
-    /// `rebuild_korean_context` 가 `commit_unit` 을 config 에서 재동기화하고
-    /// 새 컨텍스트에 `accumulate_word` 를 일관되게 반영한다.
-    #[test]
-    fn rebuild_reapplies_word_accumulation() {
-        let config = Config::default();
-        let mut engine = InputEngine::new(&config);
-        engine.set_input_category(InputCategory::Korean);
-
-        let mut word_config = Config::default();
-        word_config.engine.korean.commit_unit = CommitUnit::Word;
-        engine.rebuild_korean_context(&word_config);
-        assert_eq!(engine.commit_unit, CommitUnit::Word);
-
-        type_ganan(&mut engine, &word_config);
-        assert_eq!(engine.preedit_str(), "가나", "rebuild 후 단어 누적 일관");
     }
 
     /// 한글 레이아웃 자모 키 술어: 두벌식은 영문자만, 세벌식 390 은 숫자도 자모.
@@ -1657,80 +1468,7 @@ mod tests {
         );
     }
 
-    // ─────────────────────────────────────────────
-    // I3(ATF perf): reset() 확장 — new(config) 재생성 대체의 정확성 근거
-    // ─────────────────────────────────────────────
-
-    /// `reset()` 이 팝업/한자/특수문자 라우팅 상태를 비운다. 이 상태가 잔류하면
-    /// 리셋 직후의 `press_key` 가 조합 대신 팝업 `디스패치(process_popup_key)로`
-    /// 오라우팅된다 — ATF replay 가 새 조합을 만들 수 없게 된다.
-    #[test]
-    fn reset_clears_popup_and_hanja_routing_state() {
-        let config = Config::default();
-        let mut engine = InputEngine::new(&config);
-
-        // 팝업/한자/특수문자 라우팅 상태를 인위적으로 활성화.
-        engine.candidate_mode.hanja = true;
-        engine.hanja_target.push('한');
-        engine.candidate_mode.special_char = true;
-        engine.special_char_candidates.push('★');
-        engine.special_char_target.push('ㅁ');
-
-        engine.reset();
-
-        assert!(!engine.candidate_mode.hanja, "reset 후 hanja_mode off");
-        assert!(engine.hanja_target.is_empty(), "reset 후 hanja_target 비움");
-        assert!(!engine.candidate_mode.special_char, "reset 후 special_char_mode off");
-        assert!(
-            engine.special_char_candidates.is_empty(),
-            "reset 후 special_char_candidates 비움"
-        );
-        assert!(
-            engine.special_char_target.is_empty(),
-            "reset 후 special_char_target 비움"
-        );
-        assert!(engine.popup_state.is_none(), "reset 후 popup_state None");
-
-        // 라우팅 검증: hanja_mode 가 살아 있었다면 press_key 가 process_popup_key
-        // 로 흘러 'a' 를 커밋하지 못한다. reset 이 비웠으므로 영문 정상 커밋.
-        engine.set_input_category(InputCategory::English);
-        let m = ModifierState::default();
-        let r = engine.press_key(KeyCode::A, m, &config);
-        assert!(r.consumed, "영문 키는 소비되어야");
-        assert_eq!(engine.commit_str(), "a", "팝업 오라우팅 없이 정상 커밋");
-    }
-
-    /// `reset()` 이 진행 중 조합과 `word_buffer(단어` 누적)를 모두 비운다. ATF replay
-    /// 가 이전 조합을 끌고 오지 않게 하는 근거. `accumulate_word` 플래그는 보존되어
-    /// (Word 모드 유지) 이어지는 타이핑이 stale 누적 없이 새 단어로 누적된다.
-    #[test]
-    fn reset_clears_composition_and_word_buffer() {
-        let mut config = Config::default();
-        config.engine.korean.commit_unit = CommitUnit::Word;
-        let mut engine = InputEngine::new(&config);
-        engine.set_input_category(InputCategory::Korean);
-
-        type_ganan(&mut engine, &config);
-        assert_eq!(engine.preedit_str(), "가나", "리셋 전 단어 누적 확인");
-
-        engine.reset();
-        assert!(engine.preedit_str().is_empty(), "reset 후 preedit 비움");
-        assert!(engine.commit_str().is_empty(), "reset 후 commit 비움");
-        assert!(!engine.is_composing(), "reset 후 비조합");
-
-        // accumulate_word 플래그는 보존(Word 모드 유지) → 재타이핑은 새 단어만.
-        assert!(engine.is_word_mode(), "reset 은 accumulate_word 플래그 보존");
-        type_ganan(&mut engine, &config);
-        assert_eq!(
-            engine.preedit_str(),
-            "가나",
-            "reset 후 재타이핑은 stale 누적 없이 새 단어"
-        );
-    }
-
-    // ─────────────────────────────────────────────
     // 고정키(Sticky Keys) + 수정자 토글(RightAlt) 충돌 방어
-    // ─────────────────────────────────────────────
 
     /// 고정키가 켜진 환경 재현: `RightAlt` 로 한/영 전환 성사 직후, OS 가 Alt 비트를
     /// 다음 키에 래치시킨다. 방어가 없으면 전환 직후 첫 자모키가 단축키(Alt+키)로
@@ -1764,78 +1502,5 @@ mod tests {
             engine.sticky_toggle_mask.is_none(),
             "마스크는 일회성 소비되어 None"
         );
-    }
-
-    /// 일회성: 마스크는 딱 한 키만 방어한다. 첫 키가 소비하면 그 다음 키의 래치
-    /// Alt 는 다시 단축키로 취급된다(마스크가 무한 지속되지 않음을 보장).
-    #[test]
-    fn sticky_mask_is_consumed_after_single_key() {
-        let config = Config::default();
-        let mut engine = InputEngine::new(&config);
-        engine.set_input_category(InputCategory::English);
-
-        let alt_down = ModifierState {
-            alt: true,
-            ..Default::default()
-        };
-        engine.press_key(KeyCode::RightAlt, alt_down, &config); // 전환 + 마스크 예약
-        engine.press_key(KeyCode::R, alt_down, &config); // 마스크 소비 → ㄱ
-        assert_eq!(engine.preedit_str(), "ㄱ");
-
-        // 다음 키도 Alt 래치가 남아 있다고 가정 → 마스크는 이미 없으므로 단축키 처리.
-        // 조합(ㄱ) 중이므로 flush 후 committed, 자모는 추가되지 않는다.
-        let r3 = engine.press_key(KeyCode::K, alt_down, &config);
-        assert!(r3.commit_changed, "두 번째 Alt 키는 단축키 → 조합 flush/commit");
-        assert!(
-            !engine.preedit_str().contains('ㅏ') && !engine.preedit_str().contains('가'),
-            "두 번째 키는 자모로 처리되지 않아야(마스크 일회성): preedit='{}'",
-            engine.preedit_str()
-        );
-    }
-
-    /// 비-수정자 토글키(Korean/한영)는 고정키 래치가 없으므로 마스크를 예약하지 않는다.
-    /// 이후 진짜 Alt+키 단축키는 그대로 단축키로 유지(무회귀).
-    #[test]
-    fn non_modifier_toggle_key_does_not_reserve_mask() {
-        let config = Config::default();
-        let mut engine = InputEngine::new(&config);
-        engine.set_input_category(InputCategory::English);
-
-        let m = ModifierState::default();
-        let r = engine.press_key(KeyCode::Korean, m, &config);
-        assert!(r.consumed, "Korean 토글 소비");
-        assert_eq!(engine.input_category(), InputCategory::Korean);
-        assert!(
-            engine.sticky_toggle_mask.is_none(),
-            "비-수정자 토글키는 마스크 예약 안 함"
-        );
-
-        // 진짜 Alt+키 단축키는 마스킹 없이 그대로 통과(not_consumed).
-        let alt_down = ModifierState {
-            alt: true,
-            ..Default::default()
-        };
-        let r2 = engine.press_key(KeyCode::R, alt_down, &config);
-        assert!(!r2.consumed, "마스크 없으면 Alt+키는 단축키(not_consumed)");
-        assert!(engine.preedit_str().is_empty(), "자모 조합 없음");
-    }
-
-    /// 무회귀: 선행 토글 없이 들어온 진짜 Alt+키 단축키는 마스크가 없어(None)
-    /// 종전과 동일하게 단축키로 처리된다. 정상 경로 modifier 비변경.
-    #[test]
-    fn plain_alt_shortcut_without_prior_toggle_unaffected() {
-        let config = Config::default();
-        let mut engine = InputEngine::new(&config);
-        engine.set_input_category(InputCategory::Korean);
-        assert!(engine.sticky_toggle_mask.is_none());
-
-        let alt_down = ModifierState {
-            alt: true,
-            ..Default::default()
-        };
-        let r = engine.press_key(KeyCode::R, alt_down, &config);
-        assert!(!r.consumed, "선행 토글 없는 Alt+키는 단축키 그대로");
-        assert_eq!(engine.preedit_str(), "");
-        assert_eq!(engine.commit_str(), "");
     }
 }

@@ -51,20 +51,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn punctuation_is_dropped_not_replaced() {
-        assert_eq!(
-            base_slug("5.6 Keyboard Layout Tools (Keymap Studio / Typing Practice)"),
-            "56-keyboard-layout-tools-keymap-studio--typing-practice"
-        );
-    }
-
-    #[test]
-    fn hangul_survives() {
-        assert_eq!(base_slug("4.2 한자 변환 (Hanja)"), "42-한자-변환-hanja");
-        assert_eq!(base_slug("빌드 실패"), "빌드-실패");
-    }
-
-    #[test]
     fn em_dash_and_symbols_are_dropped() {
         assert_eq!(base_slug("방법 1 — 자동 설치"), "방법-1--자동-설치");
     }

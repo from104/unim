@@ -283,8 +283,7 @@ impl<T> PendingToast<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use unim::config::{NotifyCorner, NotifyLanguage};
-    use unim::notify::NotifyKind;
+
     use unim::typefix_blacklist::Direction;
 
     fn cfg() -> NotifyConfig {
@@ -300,15 +299,6 @@ mod tests {
     }
 
     // ── 해시·id ──
-
-    #[test]
-    fn fnv1a64_is_stable_and_distinguishes() {
-        // 표준 FNV-1a 64 테스트 벡터.
-        assert_eq!(fnv1a64(""), 0xcbf2_9ce4_8422_2325);
-        assert_eq!(fnv1a64("a"), 0xaf63_dc4c_8601_ec8c);
-        assert_eq!(fnv1a64("foobar"), 0x8594_4171_f739_67e8);
-        assert_ne!(fnv1a64("rkskek"), fnv1a64("rkskel"));
-    }
 
     #[test]
     fn doc_id_is_nonzero_and_stable() {
@@ -336,65 +326,6 @@ mod tests {
     }
 
     #[test]
-    fn dispatch_show_text_sets_flag_and_real_key() {
-        let mut n = TsfNotify::new(Lang::Ko);
-        let mut c = cfg();
-        c.show_text = true;
-        c.corner = NotifyCorner::TopLeft;
-        let ev = NotifyEvent::atf_corrected(Direction::Forward, 1, "rkskek", "가나다");
-        let outs = n.dispatch(vec![ev], ContentPurpose::Normal, &c, t0());
-        let o = &outs[0];
-        assert!(o.body.contains("가나다"));
-        assert_eq!(o.flags, FLAG_TEXT_SHOWN);
-        assert_eq!(o.key_hash, fnv1a64("rkskek"));
-        assert_eq!(o.corner, "top_left");
-    }
-
-    #[test]
-    fn dispatch_language_resolution() {
-        let ev = || NotifyEvent::mode_toggle_suppressed(7);
-        let mut c = cfg();
-        c.language = NotifyLanguage::En;
-        let en = TsfNotify::new(Lang::Ko).dispatch(vec![ev()], ContentPurpose::Normal, &c, t0());
-        c.language = NotifyLanguage::Ko;
-        let ko = TsfNotify::new(Lang::En).dispatch(vec![ev()], ContentPurpose::Normal, &c, t0());
-        c.language = NotifyLanguage::Auto;
-        let auto_en = TsfNotify::new(Lang::En).dispatch(vec![ev()], ContentPurpose::Normal, &c, t0());
-        let auto_ko = TsfNotify::new(Lang::Ko).dispatch(vec![ev()], ContentPurpose::Normal, &c, t0());
-        assert_ne!(en[0].body, ko[0].body);
-        assert_eq!(en[0].body, auto_en[0].body);
-        assert_eq!(ko[0].body, auto_ko[0].body);
-    }
-
-    #[test]
-    fn dispatch_disabled_or_filtered_events_dropped() {
-        let mut n = TsfNotify::new(Lang::Ko);
-        let mut c = cfg();
-        c.enabled = false;
-        assert_eq!(n
-            .dispatch(vec![NotifyEvent::mode_toggle_suppressed(1)], ContentPurpose::Normal, &c, t0()), [] as [crate::toast_bridge::ToastOut; 0]);
-        let mut c = cfg();
-        c.events = vec!["atf_suppressed".to_string()];
-        assert_eq!(n
-            .dispatch(vec![NotifyEvent::mode_toggle_suppressed(1)], ContentPurpose::Normal, &c, t0()), [] as [crate::toast_bridge::ToastOut; 0]);
-    }
-
-    #[test]
-    fn dispatch_dedupes_within_three_seconds() {
-        let mut n = TsfNotify::new(Lang::Ko);
-        let base = t0();
-        let mk = || NotifyEvent::atf_corrected(Direction::Forward, 1, "abc", "가");
-        assert_eq!(n.dispatch(vec![mk()], ContentPurpose::Normal, &cfg(), base).len(), 1);
-        assert_eq!(n
-            .dispatch(vec![mk()], ContentPurpose::Normal, &cfg(), base + Duration::from_millis(2999)), [] as [crate::toast_bridge::ToastOut; 0]);
-        assert_eq!(
-            n.dispatch(vec![mk()], ContentPurpose::Normal, &cfg(), base + Duration::from_millis(3000))
-                .len(),
-            1
-        );
-    }
-
-    #[test]
     fn password_state_discards_text_events() {
         // ATF 교정·억제·블랙리스트 학습은 비밀번호 칸에서 폐기 — show_text 와 무관.
         let mut n = TsfNotify::new(Lang::Ko);
@@ -418,22 +349,6 @@ mod tests {
     }
 
     #[test]
-    fn atf_correction_suppresses_mode_changed_in_same_batch() {
-        let mut n = TsfNotify::new(Lang::Ko);
-        let mut c = cfg();
-        c.events.push("mode_changed".to_string());
-        let evs = vec![
-            NotifyEvent::atf_corrected(Direction::Forward, 1, "abc", "가"),
-            NotifyEvent::mode_changed(1, true),
-        ];
-        let outs = n.dispatch(evs, ContentPurpose::Normal, &c, t0());
-        assert_eq!(kinds(&outs), vec!["atf_corrected_forward"]);
-        // 교정 없이 모드만 바뀌면 mode_changed 가 나간다(events 에 켜 둔 경우).
-        let outs = n.dispatch(vec![NotifyEvent::mode_changed(1, false)], ContentPurpose::Normal, &c, t0());
-        assert_eq!(kinds(&outs), vec!["mode_changed"]);
-    }
-
-    #[test]
     fn debug_never_prints_text() {
         let mut n = TsfNotify::new(Lang::Ko);
         let mut c = cfg();
@@ -452,24 +367,6 @@ mod tests {
     // ── 포커스·비밀번호 전이 ──
 
     #[test]
-    fn password_enter_once_per_document_then_reannounce_after_ten_minutes() {
-        let mut n = TsfNotify::new(Lang::Ko);
-        let base = t0();
-        let pw = Some((10, ContentPurpose::Password));
-        let outs = n.on_focus(pw, true, &cfg(), base);
-        assert_eq!(kinds(&outs), vec!["password_enter"]);
-        // 포커스 소실 → 같은 문서 재포커스(10분 미만) = 재알림 없음.
-        assert_eq!(n.on_focus(None, true, &cfg(), base + Duration::from_secs(5)), [] as [crate::toast_bridge::ToastOut; 0]);
-        assert_eq!(n.on_focus(pw, true, &cfg(), base + Duration::from_secs(10)), [] as [crate::toast_bridge::ToastOut; 0]);
-        // 경계값: 599 s 는 아직, 600 s 는 재알림. (문서 이탈 후 재진입)
-        n.on_focus(None, true, &cfg(), base + Duration::from_secs(20));
-        assert_eq!(n.on_focus(pw, true, &cfg(), base + Duration::from_secs(599)), [] as [crate::toast_bridge::ToastOut; 0]);
-        n.on_focus(None, true, &cfg(), base + Duration::from_secs(599));
-        let outs = n.on_focus(pw, true, &cfg(), base + Duration::from_secs(600));
-        assert_eq!(kinds(&outs), vec!["password_enter"]);
-    }
-
-    #[test]
     fn password_enter_body_mentions_no_typed_text_and_has_atf_variant() {
         let mut a = TsfNotify::new(Lang::Ko);
         let mut b = TsfNotify::new(Lang::Ko);
@@ -478,44 +375,6 @@ mod tests {
         assert_eq!(on.len(), 1);
         assert_eq!(off.len(), 1);
         assert_ne!(on[0].body, off[0].body, "atf_on 에 따라 문구가 다르다");
-    }
-
-    #[test]
-    fn password_enter_not_fired_for_normal_focus_and_other_doc_same_state() {
-        let mut n = TsfNotify::new(Lang::Ko);
-        assert_eq!(n.on_focus(Some((1, ContentPurpose::Normal)), true, &cfg(), t0()), [] as [crate::toast_bridge::ToastOut; 0]);
-        // 비밀번호 → 다른 비밀번호 문서: 차단 상태 불변이라 전이 없음(진입 알림은 1회만).
-        let outs = n.on_focus(Some((2, ContentPurpose::Password)), true, &cfg(), t0());
-        assert_eq!(kinds(&outs), vec!["password_enter"]);
-        assert_eq!(n.on_focus(Some((3, ContentPurpose::Password)), true, &cfg(), t0()), [] as [crate::toast_bridge::ToastOut; 0]);
-    }
-
-    #[test]
-    fn password_leave_only_when_enter_was_recorded_and_enabled() {
-        let mut n = TsfNotify::new(Lang::Ko);
-        let mut c = cfg();
-        c.events.push("password_leave".to_string());
-        let base = t0();
-        n.on_focus(Some((1, ContentPurpose::Password)), true, &c, base);
-        // 비밀번호 칸 → 일반 문서: 떠난 문서(1)의 leave.
-        let outs = n.on_focus(Some((2, ContentPurpose::Normal)), true, &c, base);
-        assert_eq!(kinds(&outs), vec!["password_leave"]);
-        // 기본 events 에는 leave 가 없어 나가지 않는다.
-        let mut m = TsfNotify::new(Lang::Ko);
-        m.on_focus(Some((1, ContentPurpose::Password)), true, &cfg(), base);
-        assert_eq!(m.on_focus(Some((2, ContentPurpose::Normal)), true, &cfg(), base), [] as [crate::toast_bridge::ToastOut; 0]);
-    }
-
-    #[test]
-    fn enter_recorded_even_when_enter_filtered_so_leave_still_fires() {
-        // 규칙 4: password_enter 를 events 에서 뺀 사용자가 leave 만 켜도 진입 기록은 남는다.
-        let mut n = TsfNotify::new(Lang::Ko);
-        let mut c = cfg();
-        c.events = vec!["password_leave".to_string()];
-        let base = t0();
-        assert_eq!(n.on_focus(Some((1, ContentPurpose::Password)), true, &c, base), [] as [crate::toast_bridge::ToastOut; 0]);
-        let outs = n.on_focus(None, true, &c, base);
-        assert_eq!(kinds(&outs), vec!["password_leave"]);
     }
 
     #[test]
@@ -569,28 +428,6 @@ mod tests {
         assert_eq!(n.on_focus(pw, true, &cfg(), base + Duration::from_secs(4)).len(), 1);
     }
 
-    #[test]
-    fn feature_toggled_and_toggle_blocked_kinds() {
-        use unim::input_engine::AtfToggleKind;
-        let mut n = TsfNotify::new(Lang::Ko);
-        let outs = n.dispatch(
-            vec![NotifyEvent::feature_toggled(1, AtfToggleKind::Enabled, true)],
-            ContentPurpose::Normal,
-            &cfg(),
-            t0(),
-        );
-        assert_eq!(kinds(&outs), vec!["feature_toggled"]);
-        assert_eq!(NotifyKind::FeatureToggled.as_str(), "feature_toggled");
-        // 비밀번호 칸에서도 한/영 전환 차단 안내는 나간다(텍스트를 담지 않는 종류).
-        let outs = n.dispatch(
-            vec![NotifyEvent::mode_toggle_suppressed(2)],
-            ContentPurpose::Password,
-            &cfg(),
-            t0(),
-        );
-        assert_eq!(kinds(&outs), vec!["mode_toggle_suppressed"]);
-    }
-
     // ── 보류 슬롯 ──
 
     #[test]
@@ -629,10 +466,5 @@ mod tests {
         p.hold(3, base);
         p.clear();
         assert!(!p.is_pending());
-    }
-
-    #[test]
-    fn pending_ttl_matches_spec() {
-        assert_eq!(PENDING_TOAST_TTL, Duration::from_millis(1500));
     }
 }

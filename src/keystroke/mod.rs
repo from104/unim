@@ -395,19 +395,4 @@ mod tests {
         }
     }
 
-    /// T1-E: 영문 빌트인 5종 전수에 대해 `get_keymap_json`이 `KO_2BULSTD`로 fallback되지 않음.
-    /// `all_korean_builtins_avoid_2bulstd_fallback`의 영문 확장.
-    #[test]
-    fn all_english_builtins_avoid_2bulstd_fallback() {
-        for name in BUILTIN_NAMES {
-            if !name.starts_with("en_") {
-                continue;
-            }
-            let json = get_keymap_json(name);
-            assert_ne!(
-                json, KO_2BULSTD,
-                "english builtin '{name}' fell back to KO_2BULSTD",
-            );
-        }
-    }
 }

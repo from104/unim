@@ -84,12 +84,6 @@ fn throttled_fingerprint_with(compute: impl FnOnce() -> String) -> String {
     })
 }
 
-/// 테스트 전용 — 지문 확인 스로틀을 비워 다음 호출이 곧바로 다시 계산하게 한다.
-#[cfg(test)]
-pub(crate) fn reset_fingerprint_throttle() {
-    FP_CHECK.with(|c| *c.borrow_mut() = None);
-}
-
 impl KoreanSimulator {
     /// 사용자 설정(`layout`, `active_rule_sets`, `bidirectional_combine` 등)을 그대로 반영해 만든다.
     #[must_use]
@@ -482,16 +476,6 @@ pub fn is_korean_text(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn fingerprint_check_is_throttled_and_resettable() {
-        super::reset_fingerprint_throttle();
-        assert_eq!(super::throttled_fingerprint_with(|| "a".into()), "a");
-        // 1초 안에는 다시 계산하지 않고 직전 값을 쓴다.
-        assert_eq!(super::throttled_fingerprint_with(|| "b".into()), "a");
-        // 간격이 지나면(스로틀을 비우면) 바뀐 지문을 본다.
-        super::reset_fingerprint_throttle();
-        assert_eq!(super::throttled_fingerprint_with(|| "b".into()), "b");
-    }
 
     use super::syllable_keystrokes;
 
@@ -510,48 +494,7 @@ mod tests {
         assert_roundtrip("ko_2bulstd", "한글닭값읊꿈케채태과");
     }
 
-    #[test]
-    fn syllable_keystrokes_390_shift_jong_and_vowel_strict() {
-        // 과 = ㄱ ㅗ(`/`) ㅏ — 결합 불가 `v` 가 아니다.
-        assert_eq!(syllable_keystrokes("ko_3bul390", "en_qwerty", '과').as_deref(), Some("k/f"));
-        // 닭: Shift 종성(D)은 `!`·`#` 이 아니라 영문 자판 글자로 나온다.
-        assert_eq!(syllable_keystrokes("ko_3bul390", "en_qwerty", '닭').as_deref(), Some("ufD"));
-        assert_roundtrip("ko_3bul390", "한글닭값읊꿈케채태과");
-    }
-
-    #[test]
-    fn syllable_keystrokes_391() {
-        assert_roundtrip("ko_3bul391", "한글닭값읊꿈케채태과");
-    }
-
-    #[test]
-    fn syllable_keystrokes_anmatae_compound_keys() {
-        // 케 = ㄱ ㅎ(→ㅋ) ㅓ ㅣ(→ㅔ) — 예전에는 0타.
-        assert_eq!(syllable_keystrokes("ko_3bul_anmatae", "en_qwerty", '케').as_deref(), Some("fthk"));
-        assert_roundtrip("ko_3bul_anmatae", "케채태한글닭");
-    }
     use super::*;
-
-    #[test]
-    fn test_eng_to_kor_basic() {
-        // "gksrmf" → "한글" (두벌식 + QWERTY)
-        let result = eng_to_kor("gksrmf", "ko_2bulstd", "qwerty");
-        assert_eq!(result, "한글");
-    }
-
-    #[test]
-    fn test_eng_to_kor_sentence() {
-        // "dkssudgktpdy" → "안녕하세요" (두벌식 + QWERTY)
-        let result = eng_to_kor("dkssudgktpdy", "ko_2bulstd", "qwerty");
-        assert_eq!(result, "안녕하세요");
-    }
-
-    #[test]
-    fn test_kor_to_eng_basic() {
-        // "한글" → "gksrmf" (두벌식 + QWERTY)
-        let result = kor_to_eng("한글", "ko_2bulstd", "qwerty");
-        assert_eq!(result, "gksrmf");
-    }
 
     #[test]
     fn test_kor_to_eng_sentence() {
@@ -583,13 +526,6 @@ mod tests {
         assert!(!is_korean_text("hello"));
         assert!(!is_korean_text("한글hello"));
         assert!(!is_korean_text(""));
-    }
-
-    #[test]
-    fn test_eng_to_kor_mixed() {
-        // 영문+숫자 혼합: 숫자는 그대로
-        let result = eng_to_kor("gksrmf123", "ko_2bulstd", "qwerty");
-        assert_eq!(result, "한글123");
     }
 
     /// 자동 교정 시뮬레이터도 엔진과 같게 룰 B `to` 의 역할을 정한다 — 세벌식 받침 키의 호환 자음

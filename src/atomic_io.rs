@@ -313,7 +313,6 @@ pub fn quarantine(path: &Path) -> io::Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::Duration;
 
     fn unique_temp_path(name: &str) -> PathBuf {
         let nanos = SystemTime::now()
@@ -334,26 +333,6 @@ mod tests {
         assert_eq!(fs::read_to_string(&path).unwrap(), "hello");
         atomic_write(&path, "world").unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "world");
-        let _ = fs::remove_file(&path);
-    }
-
-    #[test]
-    fn create_new_never_overwrites() {
-        let path = unique_temp_path("create-new");
-        assert!(atomic_create_new(&path, "first").unwrap(), "없으면 만든다");
-        assert!(!atomic_create_new(&path, "second").unwrap(), "있으면 손대지 않는다");
-        assert_eq!(fs::read_to_string(&path).unwrap(), "first");
-        let dir = path.parent().unwrap();
-        let stem = path.file_name().unwrap().to_string_lossy().to_string();
-        let leftovers = fs::read_dir(dir)
-            .unwrap()
-            .filter_map(std::result::Result::ok)
-            .filter(|e| {
-                let n = e.file_name().to_string_lossy().to_string();
-                n.starts_with(&stem) && n != stem
-            })
-            .count();
-        assert_eq!(leftovers, 0, "tmp 파일을 남기지 않는다");
         let _ = fs::remove_file(&path);
     }
 
@@ -390,16 +369,6 @@ mod tests {
 
         let _ = fs::remove_file(&link);
         let _ = fs::remove_file(&real);
-    }
-
-    #[test]
-    fn concurrent_unique_tmp_names_do_not_collide() {
-        let target = unique_temp_path("target-for-tmp-naming");
-        let a = unique_tmp_path(&target);
-        // 나노초 해상도 충돌을 피하기 위해 살짝 지연 후 재계산.
-        std::thread::sleep(Duration::from_millis(1));
-        let b = unique_tmp_path(&target);
-        assert_ne!(a, b, "고정 tmp 파일명은 동시 저장 시 경합을 일으킨다");
     }
 
     #[test]

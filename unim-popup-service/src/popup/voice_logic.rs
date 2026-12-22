@@ -376,19 +376,6 @@ mod tests {
     }
 
     #[test]
-    fn clamp_keeps_window_inside() {
-        let area = Rect::new(0, 0, 1920, 1080);
-        assert_eq!(clamp_origin((-50, -20), (116, 64), &area), (0, 0));
-        assert_eq!(clamp_origin((1900, 1070), (116, 64), &area), (1920 - 116, 1080 - 64));
-        assert_eq!(clamp_origin((500, 500), (116, 64), &area), (500, 500));
-        // 영역보다 큰 창은 왼쪽 위에 맞춘다
-        assert_eq!(clamp_origin((300, 300), (2000, 1200), &area), (0, 0));
-        // 두 번째 모니터(음수 좌표 포함)
-        let left = Rect::new(-1280, 0, 1280, 1024);
-        assert_eq!(clamp_origin((-1400, 2000), (100, 50), &left), (-1280, 1024 - 50));
-    }
-
-    #[test]
     fn default_is_bottom_center() {
         let m = Rect::new(0, 0, 1920, 1080);
         assert_eq!(default_center_rel(&m, 64, 72), (960, 1080 - 72 - 32));

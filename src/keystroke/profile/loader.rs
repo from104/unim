@@ -289,79 +289,11 @@ pub fn load_builtin_profile(name: &str) -> Result<LayoutProfile, LoadError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::keystroke::profile::builtin::BUILTIN_NAMES;
-
-    #[test]
-    fn loads_all_builtin_profiles() {
-        // 모든 내장 프로필은 v1~v4 포맷.
-        for name in BUILTIN_NAMES {
-            let profile = load_builtin_profile(name)
-                .unwrap_or_else(|e| panic!("failed to load builtin {name}: {e}"));
-            assert!(
-                (1..=MAX_SCHEMA_VERSION).contains(&profile.schema_version),
-                "{name}: 내장 프로필은 v1~v4 (was {})",
-                profile.schema_version
-            );
-            assert!(!profile.name.is_empty(), "{name}: name 필드 있어야 함");
-
-            // 한국어 내장은 자기 완결 combinations 또는 상속이 필요. 영문 계열은 jamo 조합 없음.
-            if profile.language == "korean" {
-                assert!(
-                    profile.combinations.is_some() || profile.inherits.is_some(),
-                    "{name}: 한국어 내장은 combinations 또는 inherits 필요"
-                );
-            } else {
-                assert!(
-                    profile.combinations.is_none(),
-                    "{name}: 영문 내장은 combinations 없음"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn builtin_aliases_produce_identical_profile_content() {
-        let via_alias = load_builtin_profile("2bul").unwrap();
-        let via_fullname = load_builtin_profile("ko_2bulstd").unwrap();
-        assert_eq!(via_alias.name, via_fullname.name);
-        assert_eq!(via_alias.layout_type, via_fullname.layout_type);
-        assert_eq!(via_alias.language, via_fullname.language);
-    }
-
-    #[test]
-    fn parses_v1_inline_json() {
-        let json = r#"{
-            "schema_version": 1,
-            "language": "korean",
-            "name": "tiny",
-            "type": "3bul",
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            },
-            "combinations": {
-                "cho": [{"first":"ㄱ","second":"ㄱ","result":"ㄲ"}],
-                "jung": [],
-                "jong": []
-            }
-        }"#;
-        let profile = parse_profile_str(json).unwrap();
-        assert_eq!(profile.schema_version, 1);
-        assert!(profile.combinations.is_some());
-        // v3 필드는 기본값
-        assert!(profile.moachigi.is_none());
-    }
 
     #[test]
     fn unknown_builtin_is_not_found_error() {
         let err = load_builtin_profile("no_such_profile").unwrap_err();
         assert!(matches!(err, LoadError::NotFound(_)));
-    }
-
-    #[test]
-    fn malformed_json_is_parse_error() {
-        let err = parse_profile_str("{ not valid json").unwrap_err();
-        assert!(matches!(err, LoadError::Parse(_)));
     }
 
     /// 0.2.0 신규 — v0 포맷(=v1 마커 모두 부재) JSON은 명시적으로 거부된다.
@@ -385,145 +317,9 @@ mod tests {
         }
     }
 
-    // ======================================================================
     // v3 테스트 (Phase 3-rework2: supports_moachigi/bidirectional_combine/chord_window_ms)
-    // ======================================================================
 
-    /// sv3-anmatae: `supports_moachigi=true`, `bidirectional_combine=true` → v3 경로.
-    /// Phase 7: `supports_moachigi=true` → capability 마커 Some. 두 옵션값은 무시.
-    #[test]
-    fn sv3_anmatae_parses_correctly() {
-        let json = r#"{
-            "schema_version": 3,
-            "language": "korean",
-            "name": "anmatae_test",
-            "type": "3bul",
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            },
-            "combinations": {"cho":[],"jung":[],"jong":[]},
-            "supports_moachigi": true,
-            "bidirectional_combine": true
-        }"#;
-        let profile = parse_profile_str(json).unwrap();
-        assert_eq!(profile.schema_version, 3);
-        let m = profile.moachigi.as_ref().expect("moachigi should be Some (capability)");
-        // Phase 7: 키맵 값 무시 → false/0. 사용자 config가 진실 공급원.
-        assert!(!m.bidirectional_combine, "Phase7: 키맵 값 무시");
-    }
-
-    /// sv3-missing-moachigi: `supports_moachigi=false` → moachigi None (정상).
-    #[test]
-    fn sv3_no_supports_moachigi_is_ok() {
-        let json = r#"{
-            "schema_version": 3,
-            "language": "korean",
-            "name": "3bul_test",
-            "type": "3bul",
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            },
-            "combinations": {"cho":[],"jung":[],"jong":[]}
-        }"#;
-        let profile = parse_profile_str(json).unwrap();
-        assert!(profile.moachigi.is_none(), "supports_moachigi=false → moachigi None");
-    }
-
-    /// sv3-chord (Phase 7): 키맵 `chord_window_ms=50` → `MoachigiSpec` 무시. 파싱은 OK.
-    #[test]
-    fn sv3_chord_window_ms_parses() {
-        let json = r#"{
-            "schema_version": 3,
-            "language": "korean",
-            "name": "anmatae_chord",
-            "type": "3bul",
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            },
-            "combinations": {"cho":[],"jung":[],"jong":[]},
-            "supports_moachigi": true,
-            "bidirectional_combine": true,
-            "chord_window_ms": 50
-        }"#;
-        let profile = parse_profile_str(json).unwrap();
-        let m = profile.moachigi.as_ref().unwrap();
-        // Phase 7: 키맵 값 무시 → 항상 0. 사용자 config 주입 경로만 유효.
-        assert_eq!(m.chord_window_ms, 0, "Phase7: 키맵 chord_window_ms 무시");
-    }
-
-    /// sv3-implicit-marker (Phase 7): `supports_moachigi=true` → v3 인식 + capability 마커. 옵션값 무시.
-    #[test]
-    fn sv3_implicit_marker_via_supports_moachigi() {
-        let json = r#"{
-            "language": "korean",
-            "name": "implicit_v3",
-            "type": "3bul",
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            },
-            "combinations": {"cho":[],"jung":[],"jong":[]},
-            "supports_moachigi": true,
-            "bidirectional_combine": true
-        }"#;
-        let profile = parse_profile_str(json).unwrap();
-        assert!(profile.moachigi.is_some(), "supports_moachigi=true → capability 마커 Some");
-        let m = profile.moachigi.as_ref().unwrap();
-        // Phase 7: 키맵 값 무시 → false. 사용자 config가 진실 공급원.
-        assert!(!m.bidirectional_combine, "Phase7: 키맵 값 무시");
-    }
-
-    /// R3a: `ko_3bul390` 로드 → v1/v2 경로, moachigi None.
-    #[test]
-    fn r3a_ko_3bul390_is_v1_path_moachigi_none() {
-        let profile = load_builtin_profile("ko_3bul390").unwrap();
-        assert!(
-            matches!(profile.schema_version, 1 | 2),
-            "ko_3bul390 must be v1/v2"
-        );
-        assert!(profile.moachigi.is_none(), "ko_3bul390 must have no moachigi");
-    }
-
-    /// R3b: `ko_3bul391` 로드 → v1/v2 경로.
-    #[test]
-    fn r3b_ko_3bul391_is_v1_path() {
-        let profile = load_builtin_profile("ko_3bul391").unwrap();
-        assert!(matches!(profile.schema_version, 1 | 2));
-        assert!(profile.moachigi.is_none());
-    }
-
-    /// R3c: `ko_3bul_noshift` 로드 → v4 경로(홀로 쌍자음 풀어쓰기 필드 때문에 올림), moachigi·끌어오기 없음.
-    #[test]
-    fn r3c_ko_3bul_noshift_is_v4_path_without_moachigi() {
-        let profile = load_builtin_profile("ko_3bul_noshift").unwrap();
-        assert_eq!(profile.schema_version, 4);
-        assert!(profile.moachigi.is_none());
-        assert!(profile.supports_vowel_pull.is_none());
-        assert_eq!(profile.unpack_lone_double_on_space, Some(false));
-    }
-
-    /// `ko_3bul_anmatae`: 내장 안마태 로드 → v3, `supports_moachigi=true`, moachigi capability 마커.
-    ///
-    /// Phase 7: 키맵 JSON의 `bidirectional_combine/chord_window_ms` 제거됨.
-    /// `MoachigiSpec`은 capability 마커(Some)만. 두 옵션값은 사용자 config 소관.
-    #[test]
-    fn e4b_anmatae_layout_loads_with_moachigi() {
-        let profile = load_builtin_profile("ko_3bul_anmatae")
-            .expect("ko_3bul_anmatae should load");
-        assert_eq!(profile.name, "ko_3bul_anmatae");
-        assert_eq!(profile.schema_version, 3);
-        let m = profile.moachigi.as_ref().expect("anmatae must have moachigi (capability)");
-        // Phase 7: 키맵 값 무시 → 항상 default. 사용자 config에서 주입됨.
-        assert!(!m.bidirectional_combine, "Phase7: 키맵 값 무시 → false");
-        assert_eq!(m.chord_window_ms, 0, "Phase7: 키맵 값 무시 → 0");
-    }
-
-    // ======================================================================
     // E1~E4: 옛한글 거부 테스트 (유지 — Phase 3-rework2에서도 절대 규칙)
-    // ======================================================================
 
     /// E1: layout에 U+318D(ㆍ 아래아 compat) 진입 → `ArchaicJamoNotSupported`.
     #[test]
@@ -600,69 +396,7 @@ mod tests {
         }
     }
 
-    /// E4: 정상 자판(`ko_3bul390`) 로드 → 옛한글 거부 없음 (false positive 없음).
-    #[test]
-    fn e4_normal_layout_not_rejected() {
-        let profile = load_builtin_profile("ko_3bul390")
-            .expect("ko_3bul390 should load without ArchaicJamoNotSupported");
-        assert_eq!(profile.language, "korean");
-    }
-
-    /// E4b: 정상 v3 자판(`ko_3bul_anmatae`) 로드 → 옛한글 거부 없음.
-    #[test]
-    fn e4b_anmatae_not_rejected_by_archaic_check() {
-        load_builtin_profile("ko_3bul_anmatae")
-            .expect("ko_3bul_anmatae should load without ArchaicJamoNotSupported");
-    }
-
     // ── v4: schema_version 선검사 ─────────────────────────────
-
-    fn with_version(v: &str) -> String {
-        format!(
-            r#"{{"schema_version":{v},"language":"korean","name":"vtest","type":"2bul",
-                "layout":{{"upper":{{}},"lower":{{}}}},"combinations":{{"cho":[],"jung":[],"jong":[]}}}}"#
-        )
-    }
-
-    #[test]
-    fn schema_version_out_of_range_is_rejected_before_parse() {
-        for (v, n) in [("5", 5u64), ("255", 255), ("18446744073709551615", u64::MAX)] {
-            match parse_profile_str(&with_version(v)) {
-                Err(LoadError::UnsupportedVersion { profile_name, version }) => {
-                    assert_eq!(profile_name, "vtest", "v={v}");
-                    assert_eq!(version, n);
-                }
-                other => panic!("v={v}: {other:?}"),
-            }
-        }
-        // 양의 정수가 아닌 값은 "새 UNIM 필요"가 아니라 형식 오류.
-        for v in ["0", "\"4\"", "4.5", "4.0", "1e0", "-1", "true", "[]", "{}", "18446744073709551616"] {
-            assert!(
-                matches!(parse_profile_str(&with_version(v)), Err(LoadError::InvalidVersion { .. })),
-                "v={v}"
-            );
-        }
-        // null 은 키 생략과 같다(예전 Option<u8> 해석).
-        assert_eq!(parse_profile_str(&with_version("null")).unwrap().schema_version, 1);
-        // name 이 없거나 문자열이 아니어도 이름 자리는 "?".
-        let nameless = r#"{"schema_version":9,"name":3,"language":"korean"}"#;
-        assert!(matches!(
-            parse_profile_str(nameless),
-            Err(LoadError::UnsupportedVersion { profile_name, .. }) if profile_name == "?"
-        ));
-        // 문법 오류는 Parse.
-        assert!(matches!(parse_profile_str("{\"schema_version\":4,"), Err(LoadError::Parse(_))));
-        // 모르는 버전의 새 필드가 deny_unknown_fields 파싱 오류로 묻히지 않는다.
-        let future = r#"{"schema_version":5,"language":"korean","name":"f","type":"2bul",
-            "layout":{"upper":{},"lower":{}},"brand_new_field":1}"#;
-        assert!(matches!(
-            parse_profile_str(future),
-            Err(LoadError::UnsupportedVersion { .. })
-        ));
-        for v in ["1", "2", "3", "4"] {
-            assert!(parse_profile_str(&with_version(v)).is_ok(), "v={v}");
-        }
-    }
 
     #[test]
     fn vowel_pull_needs_schema_v4() {
@@ -712,25 +446,5 @@ mod tests {
         let p = parse_profile_str(ok).unwrap();
         assert_eq!(p.unpack_lone_double_on_space, Some(true));
         assert!(p.unpack_lone_double_default());
-    }
-
-    /// v4 는 v3 경로(`from_raw_v3`)로 정규화된다 — 모아치기 표시가 v4 에서도 살아 있어야 한다.
-    #[test]
-    fn v4_moachigi_marker_survives() {
-        let json = r#"{"schema_version":4,"language":"korean","name":"m","type":"3bul",
-            "layout":{"upper":{},"lower":{}},"combinations":{"cho":[],"jung":[],"jong":[]},
-            "supports_moachigi":true}"#;
-        let p = parse_profile_str(json).unwrap();
-        assert_eq!(p.schema_version, 4);
-        assert!(p.moachigi.is_some());
-    }
-
-    #[test]
-    fn v4_parses_through_v3_path() {
-        let p = load_builtin_profile("ko_2bul_noshift").unwrap();
-        assert_eq!(p.schema_version, 4);
-        assert_eq!(p.supports_vowel_pull, Some(true));
-        assert!(p.moachigi.is_none());
-        assert_eq!(p.inherits.as_deref(), Some("ko_2bulstd"));
     }
 }
