@@ -118,7 +118,8 @@ jobs:
           # rustup 이 설치됐다면 이후 스텝(rust-cache 의 키 계산)에서 보이게 한다.
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
-      # Cargo 캐시는 두지 않는다. 태그 실행은 다른 실행의 캐시를 읽지 못하고, 리허설이 배포판마다
+      # Cargo 캐시는 두지 않는다. 태그 실행은 기본 브랜치의 캐시만 읽는데 이 워크플로는
+      # 거기서 돌지 않아 남는 것이 없고, 리허설이 배포판마다
       # 1.5GB 씩 저장하면 저장소 한도(10GB)를 넘겨 상시 게이트의 캐시를 밀어낸다.
 
       - name: Build + verify + smoke (scripts/ci/build-deb.sh)

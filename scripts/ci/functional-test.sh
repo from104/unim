@@ -96,10 +96,11 @@ echo "  스크래치    $WORK"
 echo
 
 # ── 정리 ─────────────────────────────────────────────────────────────────
-XVFB_PID="" DAEMON_PID="" XIM_PID=""
+XVFB_PID="" DAEMON_PID="" XIM_PID="" INNER_PID=""
 CHILD_PIDS=()
 cleanup() {
     [ "${#CHILD_PIDS[@]}" -gt 0 ] && kill "${CHILD_PIDS[@]}" 2>/dev/null
+    [ -n "$INNER_PID" ] && kill -- -"$INNER_PID" 2>/dev/null
     [ -n "$XIM_PID" ] && kill "$XIM_PID" 2>/dev/null || true
     [ -n "$DAEMON_PID" ] && kill "$DAEMON_PID" 2>/dev/null || true
     [ -n "$XVFB_PID" ] && kill "$XVFB_PID" 2>/dev/null || true
@@ -196,7 +197,7 @@ echo
 # 시나리오는 대부분 화면·데몬 응답을 기다리는 시간이라 겹쳐도 CPU 가 남는다.
 # 앱끼리 공유하는 것은 읽기 전용 산출물(테스트 앱·설치본)뿐이다.
 if [ "${UNIM_FUNCTEST_PARALLEL:-0}" = 1 ] && [ "${#APPS[@]}" -gt 1 ]; then
-    base="${UNIM_FUNCTEST_DISPLAY:-:99}"; base="${base#:}"
+    base="${UNIM_FUNCTEST_DISPLAY:-:99}"; base="${base#:}"; base="${base%%.*}"
     for i in "${!APPS[@]}"; do
         app="${APPS[$i]}"
         args=("$TAG-$app" --apps "$app")

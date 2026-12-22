@@ -43,16 +43,14 @@ env:
   # 막히는 사고 방지 (linux-deb.yml 이 같은 이유로 -Dwarnings 를 뺀 것과 동일 정책).
   RUSTFLAGS: ${{ startsWith(github.ref, 'refs/tags/v') && '' || '-Dwarnings' }}
   WIN_TARGET: x86_64-pc-windows-msvc
-  # 최적화 단계: 태그와 수동 실행은 배포본과 같은 3, 상시 게이트(PR·브랜치 push)는 1 이다.
-  # 배포본과 똑같은 MSI 로 VM 시험을 하려면 이 워크플로를 수동으로 돌린다.
-  CARGO_PROFILE_RELEASE_OPT_LEVEL: ${{ (startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch') && '3' || '1' }}
+  # 시험·clippy 의 컴파일 시간과 캐시 크기를 줄인다. release 프로필은 배포본과 같게 둔다 —
+  # 최적화를 1 로 낮춰 봐도 빌드가 빨라지지 않았다(2026-12-22 실측: 291초, 기존 239~330초).
   CARGO_PROFILE_DEV_DEBUG: 0
-  # 캐시 저장 규칙: 저장소 전체 한도가 10GB 라, PR 마다 저장하면 서로 밀어내 모두가 처음부터
-  # 빌드한다(2026-12-22 실측: 잡 캐시 합 약 8.8GB, 밀려난 실행은 8분 → 29분). develop·main
-  # 으로 가는 PR 은 그 브랜치 캐시를 읽기만 한다. 그 밖의 브랜치로 가는 PR 은 develop 캐시를
-  # 읽지 못하므로 저장한다.
-  # 태그·수동 실행의 캐시는 다른 실행이 읽지 못하거나 설정이 달라 저장하지 않는다.
-  CACHE_SAVE: ${{ github.event_name == 'pull_request' && github.base_ref != 'develop' && github.base_ref != 'main' || github.ref == 'refs/heads/develop' && github.event_name == 'push' || github.ref == 'refs/heads/main' && github.event_name == 'push' }}
+  # 캐시 저장 규칙: 저장소 전체 한도가 10GB 라, 여러 브랜치가 저장하면 서로 밀어내 모두가 처음부터
+  # 빌드한다(2026-12-22 실측: 밀려난 실행은 8분 → 29분). 한 벌이 약 5GB 라 develop push 만
+  # 저장하고, develop 으로 가는 PR 은 그것을 읽는다. 다른 브랜치로 가는 PR 과 수동 실행은
+  # 처음부터 빌드한다(10분 남짓).
+  CACHE_SAVE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
 
 # 브랜치 push·PR 은 새 커밋이 오면 이전 실행을 취소한다(최신 커밋만 의미 있음).
 # 태그(릴리스)는 취소하지 않고 끝까지 완주시킨다.
@@ -68,6 +66,8 @@ jobs:
     name: Clippy & test (MSVC)
     runs-on: windows-2022
     timeout-minutes: 45
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
 

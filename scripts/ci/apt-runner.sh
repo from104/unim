@@ -15,8 +15,8 @@ export DEBIAN_FRONTEND=noninteractive
 LIMIT="${UNIM_APT_DOWNLOAD_LIMIT:-90}"   # 초
 
 fetch() {
-    sudo timeout "$1" apt-get update -qq \
-        && sudo timeout "$1" apt-get -y -qq --download-only "${@:2}"
+    sudo timeout -k 10 "$1" apt-get update -qq \
+        && sudo timeout -k 10 "$1" apt-get -y -qq --download-only "${@:2}"
 }
 
 if ! fetch "$LIMIT" "$@"; then
@@ -25,6 +25,6 @@ if ! fetch "$LIMIT" "$@"; then
         [ -f "$f" ] || continue
         sudo sed -i 's#azure\.archive\.ubuntu\.com#archive.ubuntu.com#g' "$f"
     done
-    fetch 600 "$@"
+    fetch 300 "$@"
 fi
 sudo -E apt-get -y -qq "$@"
