@@ -83,6 +83,15 @@ pub fn match_before_cursor(doc_before: &str, expected: &str) -> Option<usize> {
     Some(consumed)
 }
 
+/// 앱이 확정된 글을 보여 주지 않는가 — 커서 앞이 비었거나 조합 글만 보인다(CUAS 브리지 문서).
+///
+/// 조합 글이 `expected` 전체면 그 자체로 대조할 수 있으므로 해당하지 않는다.
+#[must_use]
+pub fn doc_hidden(text: &str, cursor: u32, preedit: &str, expected: &str) -> bool {
+    let before: String = text.chars().take(cursor as usize).collect();
+    before.is_empty() || (before == preedit && before != expected)
+}
+
 /// 읽은 문서(`ReadHanjaSurrounding` 결과)가 교체 계획과 맞는지 본다.
 ///
 /// - `collapsed`: 읽을 때 선택을 무시했는가(조합 중). false 인데 선택이 있으면 거부 —
@@ -290,6 +299,17 @@ mod tests {
             Err("short_read")
         );
         assert_eq!(verify_before_cursor("", 0, 0, false, "ab.."), Err("mismatch"));
+    }
+
+    #[test]
+    fn hidden_doc_shows_nothing_or_only_preedit() {
+        assert!(doc_hidden("", 0, "녀", "안녀"));
+        assert!(doc_hidden("녀", 1, "녀", "안녀"));
+        assert!(!doc_hidden("안녀", 2, "녀", "안녀"));
+        // 단어 모드: 조합이 교정문 전체다.
+        assert!(!doc_hidden("안녀", 2, "안녀", "안녀"));
+        // 다른 글이 보이면 숨긴 문서가 아니다(캐럿이 옮겨졌다).
+        assert!(!doc_hidden("abc", 3, "녀", "안녀"));
     }
 
     #[test]

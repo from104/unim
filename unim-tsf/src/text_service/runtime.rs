@@ -287,6 +287,27 @@ impl UnimTextService_Impl {
         None
     }
 
+    /// 이 키가 방금 한 자동 교정을 되돌릴 Ctrl+Z 인가. 문서를 읽기만 하고 고치지 않는다.
+    fn typefix_undo_ready(
+        &self,
+        engine: &InputEngine,
+        pic: Option<&ITfContext>,
+        kc: unim::keycode::KeyCode,
+    ) -> bool {
+        if !crate::auto_typefix::is_undo_key(kc, key_handler::get_modifier_state())
+            || engine.content_purpose().should_block_hangul()
+            || self.composition_unsupported.load(Ordering::SeqCst)
+        {
+            return false;
+        }
+        let Some(context) = pic else { return false };
+        let Some(corrected) = self.atf_state.lock().unwrap().undo_target().map(str::to_string) else {
+            return false;
+        };
+        let comp_mgr = self.composition_mgr.lock().unwrap();
+        key_handler::undo_delete_span(context, self.client_id(), &comp_mgr, engine.preedit_str(), &corrected).is_ok()
+    }
+
     /// `OnTestKeyDown` 의 소비 판정. 판정에 쓰는 락은 여기서 잡고 여기서 푼다.
     pub(super) fn test_key_eaten(&self, pic: Option<&ITfContext>, wparam: WPARAM, lparam: LPARAM) -> bool {
         let mut engine = self.engine.lock().unwrap();
@@ -355,6 +376,14 @@ impl UnimTextService_Impl {
                 "OnTestKeyDown: 자동반복 억제 vk=0x{:02X}",
                 unim_num::loword(wparam.0)
             );
+            return true;
+        }
+
+        // 자동 교정 직후의 Ctrl+Z — 여기서 먹어야 OnKeyDown 이 불려 원문을 되살린다. 먹지 않으면 아래
+        // 수정자 조합 분기가 조합을 확정하고 앱에 넘기고, 앱의 실행 취소는 우리가 고쳐 쓴 단계를 되짚어
+        // 글이 사라진다. 커서 앞이 교정문이 아니면 먹지 않는다(앱의 실행 취소 그대로).
+        if !popup_active && !has_english_hold && self.typefix_undo_ready(&engine, pic, kc) {
+            crate::register::dbg_log("OnTestKeyDown: 자동 교정 되돌리기(Ctrl+Z) 소비");
             return true;
         }
 

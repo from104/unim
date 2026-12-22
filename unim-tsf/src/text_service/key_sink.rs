@@ -231,6 +231,8 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
             let kc = unim::keycode::KeyCode::from_win32_vk(raw_vk);
             if !(kc.is_modifier() || matches!(raw_vk, 0x10..=0x12)) {
                 self.engine.lock().unwrap().snippet_reset();
+                // 자동 교정 되돌리기도 같다 — 앱이 처리한 키 뒤에는 커서 앞이 교정문이 아닐 수 있다.
+                self.atf_state.lock().unwrap().discard_undo();
             }
         }
         if crate::voice_commit::active() && !eaten {

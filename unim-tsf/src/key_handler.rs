@@ -721,13 +721,44 @@ impl KeyDown<'_> {
         if !k.atf_active {
             return None;
         }
+        if !auto_typefix::is_undo_key(k.keycode, k.modifiers) {
+            return None;
+        }
+        let corrected = self.atf_state.undo_target()?.to_string();
+        let delete_chars = match undo_delete_span(
+            self.context,
+            self.tid,
+            self.comp_mgr,
+            self.engine.preedit_str(),
+            &corrected,
+        ) {
+            Ok(n) => n,
+            Err(reason) => {
+                // 커서 앞 글이 교정문이 아니다 — 문서를 건드리지 않고 앱의 실행 취소에 맡긴다.
+                crate::register::dbg_log(&format!("ATF undo: 문서 대조 거부 reason={reason} → 앱에 전달"));
+                self.atf_state.discard_undo();
+                return None;
+            }
+        };
         let apply = auto_typefix::try_undo(self.atf_state, k.keycode, k.modifiers)?;
         // 문서가 바뀐다 — 상용구 꼬리가 낡는다.
         self.engine.snippet_reset();
+        // 순방향 교정은 마지막 음절(단어 모드는 단어 전체)을 조합으로 남긴다. 조합이 떠 있는 채로
+        // 커서 앞을 지우면 조합 글과 확정 글이 어긋나므로 먼저 정리한다.
+        if self.comp_mgr.is_active() {
+            let whole = self.engine.preedit_str() == corrected;
+            self.engine.remove_preedit();
+            if whole {
+                // 교정문 전체가 조합이다(Word 는 확정 글 삭제를 막는다) — 조합만 원문으로 바꿔 확정한다.
+                self.comp_mgr.end_composition_with_text(self.context, self.tid, &apply.commit_text);
+                return Some(KeyDownOutcome { eaten: true, ..Default::default() });
+            }
+            self.comp_mgr.end_composition_keep_text(self.context, self.tid);
+        }
         let outcome = self.comp_mgr.replace_surrounding(
             self.context,
             self.tid,
-            apply.delete_chars,
+            delete_chars,
             &apply.commit_text,
             &apply.replay_preedit,
             self.comp_sink,
@@ -1506,6 +1537,42 @@ impl KeyDown<'_> {
             }
         }
     }
+}
+
+/// 커서 앞 글이 교정문(`corrected`)과 같은지 문서에서 읽어 보고, 되돌릴 때 지울 글자 수를 돌려준다.
+///
+/// 클릭이나 앱이 처리한 키로 캐럿이 옮겨졌을 수 있어 글자 수만 믿고 지우면 엉뚱한 글이 사라진다.
+///
+/// 문서를 보여 주지 않는 앱(옛 메모장·터미널 등)은 다음 둘 중 하나일 때만 글자 수로 되돌린다.
+/// - 교정이 남긴 조합(`preedit`)이 아직 떠 있다 — 클릭하면 조합이 끝나므로 캐럿이 그대로다.
+/// - `OnTestKeyDown` 을 부르지 않는 앱(터미널류)이다 — Ctrl+Z 를 넘기면 실행 취소가 아니라 셸 멈춤
+///   같은 다른 뜻이 되므로 종전 동작을 지킨다.
+pub(crate) fn undo_delete_span(
+    context: &ITfContext,
+    tid: u32,
+    comp_mgr: &CompositionManager,
+    preedit: &str,
+    corrected: &str,
+) -> Result<u32, &'static str> {
+    let by_count = || u32::try_from(corrected.chars().count()).unwrap_or(u32::MAX);
+    // 조합이 있으면 selection 은 조합 range 이므로 선택으로 보지 않는다.
+    let collapse = comp_mgr.is_active();
+    let read = composition::read_hanja_surrounding(context, tid, collapse);
+    let hidden = read
+        .as_ref()
+        .is_none_or(|r| crate::snippet_gate::doc_hidden(&r.surrounding_text, r.cursor, preedit, corrected));
+    if hidden && (collapse || crate::synth_input::sink_asymmetric()) {
+        return Ok(by_count());
+    }
+    let read = read.ok_or("unreadable")?;
+    crate::snippet_gate::verify_before_cursor(
+        &read.surrounding_text,
+        read.cursor,
+        read.anchor,
+        collapse,
+        corrected,
+    )
+    .map(|n| u32::try_from(n).unwrap_or(u32::MAX))
 }
 
 /// `apply_snippet_replacement` 결과.

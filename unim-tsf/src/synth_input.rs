@@ -44,7 +44,8 @@ use std::time::Instant;
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
-    KEYEVENTF_UNICODE, VIRTUAL_KEY, VK_BACK, VK_DELETE, VK_PACKET,
+    GetAsyncKeyState, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_UNICODE, VIRTUAL_KEY, VK_BACK, VK_DELETE,
+    VK_LCONTROL, VK_PACKET, VK_RCONTROL,
 };
 
 /// 합성 배치가 보내는 키(BS·Delete·UNICODE=`VK_PACKET`)인지 — echo 식별용.
@@ -213,6 +214,13 @@ fn send_batch(delete_after: u32, delete_chars: u32, text: &str) {
     // 배치 뒤 composition.rs 가 set_head_residual 로 덮어쓴다. no-op 조기 return 보다 앞에 둔다.
     SYNTH_HEAD_RESIDUAL.store(0, Ordering::SeqCst);
     let mut inputs: Vec<INPUT> = Vec::new();
+    // (-1) 단축키(Ctrl+Z 등)로 불려 Ctrl 이 눌린 채면 배치 동안만 떼었다가 끝에 다시 누른다. 안 그러면
+    // 앱이 Ctrl+Backspace(낱말 지우기)와 Ctrl+글자로 받아 앞 글을 지우고 원문은 버린다. 배치는 입력 큐에
+    // 한 덩어리로 들어가므로, 사용자가 그 사이 손을 떼도 떼는 이벤트가 뒤에 와서 Ctrl 이 남지 않는다.
+    let held = held_ctrl_keys();
+    for &(vk, ext) in &held {
+        inputs.push(key_event(vk, 0, ext | KEYEVENTF_KEYUP));
+    }
     // (0) 커서 뒤 삭제: Delete down/up × delete_after (대상③ 전용, 그 밖에는 0)
     for _ in 0..delete_after {
         inputs.push(key_event(VK_DELETE.0, 0, KEYBD_EVENT_FLAGS(0)));
@@ -228,14 +236,20 @@ fn send_batch(delete_after: u32, delete_chars: u32, text: &str) {
         inputs.push(key_event(0, cu, KEYEVENTF_UNICODE));
         inputs.push(key_event(0, cu, KEYEVENTF_UNICODE | KEYEVENTF_KEYUP));
     }
-    if inputs.is_empty() {
+    if inputs.len() == held.len() {
         // del=0 && text 빈 → no-op
         PENDING.store(0, Ordering::SeqCst);
         PENDING_DEL.store(0, Ordering::SeqCst);
         crate::register::dbg_log("synth_input: batch no-op (del=0, text empty)");
         return;
     }
+    let body_events = inputs.len() - held.len();
+    for &(vk, ext) in &held {
+        inputs.push(key_event(vk, 0, ext));
+    }
     let sent = unsafe { SendInput(&inputs, unim_num::size_i32::<INPUT>()) };
+    // 앞뒤의 Ctrl 이벤트는 echo 로 세지 않는다.
+    let body_sent = body_events_sent(sent as usize, held.len(), body_events);
     // PENDING = 실제 전송된 합성 keydown 수.
     //   모든 이벤트가 down/up 쌍 → 전송분 중 down 수 = ceil(sent/2).
     //   전송(full)이면 inputs.len()/2 = delete_chars + utf16_units.
@@ -243,19 +257,36 @@ fn send_batch(delete_after: u32, delete_chars: u32, text: &str) {
     //   "도착한 down(=앞으로 echo 될 수)"과 정확히 일치 → 과집계 0.
     //   ※ STA 단일스레드: 우리가 KeyDown::handle 안에서 동기 실행 중이라
     //     메시지펌프가 안 돌고, 따라서 어떤 echo 도 이 store 이전에 도착 불가.
-    let downs = i32::try_from((sent as usize).div_ceil(2)).unwrap_or(i32::MAX);
+    let downs = i32::try_from(body_sent.div_ceil(2)).unwrap_or(i32::MAX);
     PENDING.store(downs, Ordering::SeqCst);
     PENDING_DEL.store(downs.min((delete_after + delete_chars).cast_signed()), Ordering::SeqCst);
     *SEND_INSTANT.lock().unwrap() = Some(Instant::now());
     crate::register::dbg_log(&format!(
-        "synth_input: batch del_after={} del={} uni_units={} pending={} sent={}/{}",
+        "synth_input: batch del_after={} del={} uni_units={} pending={} ctrl_held={} sent={}/{}",
         delete_after,
         delete_chars,
         text.encode_utf16().count(),
-        (sent as usize).div_ceil(2),
+        downs,
+        held.len(),
         sent,
         inputs.len()
     ));
+}
+
+/// 지금 눌려 있는 Ctrl 키와 그 확장 비트.
+fn held_ctrl_keys() -> Vec<(u16, KEYBD_EVENT_FLAGS)> {
+    [
+        (VK_LCONTROL.0, KEYBD_EVENT_FLAGS(0)),
+        (VK_RCONTROL.0, KEYEVENTF_EXTENDEDKEY),
+    ]
+    .into_iter()
+    .filter(|&(vk, _)| unsafe { GetAsyncKeyState(i32::from(vk)) } < 0)
+    .collect()
+}
+
+/// 전송된 이벤트 가운데 앞(`lead` 개)·뒤의 Ctrl 이벤트를 뺀 본문(삭제·삽입) 수.
+fn body_events_sent(sent: usize, lead: usize, body: usize) -> usize {
+    sent.saturating_sub(lead).min(body)
 }
 
 /// b1 Phase2 보류 삽입 슬롯에 (확정문, 마지막 음절)을 적재한다 (Phase1 호출).
@@ -629,6 +660,17 @@ pub fn append_tail_batch(text: &str) {
 #[cfg(test)]
 mod pending_del_tests {
     use super::*;
+
+    #[test]
+    fn ctrl_events_are_not_counted_as_echo() {
+        // Ctrl 이 안 눌렸으면 종전과 같다.
+        assert_eq!(body_events_sent(14, 0, 14), 14);
+        // Ctrl 떼기 1 + 본문 14 + 다시 누르기 1.
+        assert_eq!(body_events_sent(16, 1, 14), 14);
+        // 부분 전송: Ctrl 떼기까지만, 본문 중간까지만.
+        assert_eq!(body_events_sent(1, 1, 14), 0);
+        assert_eq!(body_events_sent(6, 1, 14), 5);
+    }
 
     #[test]
     fn backspace_after_synth_deletes_is_user_key() {

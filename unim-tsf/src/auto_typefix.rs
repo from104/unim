@@ -120,6 +120,20 @@ impl AutoTypeFixState {
         self.notify_events.clear();
     }
 
+    /// 아직 유효한 되돌리기가 문서에서 지울 글(교정문). 없거나 만료됐으면 `None`.
+    pub fn undo_target(&self) -> Option<&str> {
+        self.undo
+            .as_ref()
+            .filter(|u| !u.is_expired())
+            .map(|u| u.corrected.as_str())
+    }
+
+    /// 되돌리기 상태만 버린다 — 앱이 직접 처리한 키(캐럿 이동·붙여넣기 등) 뒤에는 커서 앞 글이
+    /// 교정문이라고 볼 수 없다.
+    pub fn discard_undo(&mut self) {
+        self.undo = None;
+    }
+
     /// config reload 시 `blacklist/user_dict` 재로드 (mtime 기반).
     pub fn reload_external_data(&mut self, atf_config: &unim::config::AutoTypeFixConfig) {
         self.blacklist.reload_if_changed();
@@ -211,6 +225,15 @@ fn observe_rollback_event(recent: &mut [RecentCorrection], erasure: bool, switch
 
 // ── 공개 함수 ─────────────────────────────────────────────────────────────────
 
+/// 되돌리기 키(Ctrl+Z, 다른 수정자 없음)인가.
+pub fn is_undo_key(keycode: KeyCode, modifier: ModifierState) -> bool {
+    keycode == KeyCode::Z
+        && modifier.control
+        && !modifier.shift
+        && !modifier.alt
+        && !modifier.super_key
+}
+
 /// Ctrl+Z `AutoTypeFix` 되돌리기 시도.
 /// 활성 undo state 가 있으면 Some(apply) 반환 (호출자가 `replace_surrounding` 호출).
 /// 그렇지 않으면 None (일반 Ctrl+Z 로 fallthrough).
@@ -219,7 +242,7 @@ pub fn try_undo(
     keycode: KeyCode,
     modifier: ModifierState,
 ) -> Option<AutoFixApply> {
-    if keycode != KeyCode::Z || !modifier.control || modifier.shift || modifier.alt {
+    if !is_undo_key(keycode, modifier) {
         return None;
     }
     let obs = state.undo.take()?;
@@ -557,10 +580,17 @@ fn record_fix(
     boundary_tail: &str,
 ) {
     let current_mode = engine.input_category();
+    // 교정 전 화면 글자. 역방향은 `fix.original` 이 비어 있어 버퍼 ASCII 의 한글 환산으로 만든다 —
+    // 빈 채로 두면 되돌리기가 교정문을 지우기만 하고 아무것도 되살리지 않는다. 버퍼를 비우기 전에 뜬다.
+    let before_fix = match direction {
+        Direction::Forward => fix.original.clone(),
+        Direction::Reverse => unim::typefix::KoreanSimulator::cached(config)
+            .convert(&state.buf.to_ascii_string(&config.engine.english.layout)),
+    };
     // undo 상태 저장 (engine_worker:782-789)
     state.undo = Some(UndoState {
         corrected: format!("{}{}", fix.corrected, boundary_tail),
-        original: format!("{}{}", fix.original, boundary_tail),
+        original: format!("{before_fix}{boundary_tail}"),
         observed_at: Instant::now(),
     });
 
@@ -597,17 +627,11 @@ fn record_fix(
         new_mode
     );
 
-    // 상황 알림: 자동 교정 발동. 역방향은 `fix.original` 이 비어 있어 before 를 버퍼 ASCII 의
-    // 한글 환산(화면 글자의 근사치)으로 만든다. 버퍼를 비우기 전에 캡처한다.
-    let notify_before = match direction {
-        Direction::Forward => fix.original.clone(),
-        Direction::Reverse => unim::typefix::KoreanSimulator::cached(config)
-            .convert(&state.buf.to_ascii_string(&config.engine.english.layout)),
-    };
+    // 상황 알림: 자동 교정 발동.
     state.notify_events.push(NotifyEvent::atf_corrected(
         direction,
         state.notify_ctx,
-        &notify_before,
+        &before_fix,
         &fix.corrected,
     ));
 }
@@ -788,4 +812,78 @@ fn is_forward_boundary_key(
 /// buf.push 래퍼: Space 는 `KeystrokeBuffer` 내부에서 이미 걸러지므로 그대로 위임.
 fn buf_push_key(buf: &mut KeystrokeBuffer, keycode: KeyCode, modifier: ModifierState) -> bool {
     buf.push(keycode, modifier)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ctrl() -> ModifierState {
+        ModifierState { control: true, ..ModifierState::default() }
+    }
+
+    /// `keys` 를 `mode` 에서 차례로 쳐서 교정이 난 순간의 상태를 돌려준다.
+    fn type_until_fix(mode: InputCategory, keys: &[KeyCode]) -> AutoTypeFixState {
+        let config = Config::default();
+        let mut engine = InputEngine::new(&config);
+        engine.set_input_category(mode);
+        let mut state = AutoTypeFixState::new();
+        for &key in keys {
+            let prev = engine.input_category();
+            let was = engine.is_composing();
+            let r = engine.press_key(key, ModifierState::default(), &config);
+            let commit = r.commit_changed.then(|| engine.commit_str().to_string());
+            engine.clear_commit();
+            let preedit = r.preedit_changed.then(|| engine.preedit_str().to_string());
+            let fixed = process_after_key(
+                &mut state, &mut engine, &config, key, ModifierState::default(), prev, was,
+                commit.as_deref(), preedit.as_deref(), false,
+            );
+            if fixed.is_some() {
+                return state;
+            }
+        }
+        panic!("교정이 나지 않았다");
+    }
+
+    #[test]
+    fn undo_key_is_exactly_ctrl_z() {
+        assert!(is_undo_key(KeyCode::Z, ctrl()));
+        assert!(!is_undo_key(KeyCode::Z, ModifierState::default()));
+        assert!(!is_undo_key(KeyCode::Y, ctrl()));
+        assert!(!is_undo_key(KeyCode::Z, ModifierState { shift: true, ..ctrl() }));
+        assert!(!is_undo_key(KeyCode::Z, ModifierState { super_key: true, ..ctrl() }));
+    }
+
+    #[test]
+    fn forward_undo_restores_english_once() {
+        use KeyCode::{D, K, S, U};
+        let mut state = type_until_fix(InputCategory::English, &[D, K, S, S, U, D]);
+        let target = state.undo_target().expect("되돌리기 대상").to_string();
+        let apply = try_undo(&mut state, KeyCode::Z, ctrl()).expect("되돌리기");
+        assert_eq!(apply.delete_chars as usize, target.chars().count());
+        assert!("dkssud".starts_with(&apply.commit_text) && !apply.commit_text.is_empty());
+        // 두 번째 Ctrl+Z 는 앱 몫이다.
+        assert!(state.undo_target().is_none());
+        assert!(try_undo(&mut state, KeyCode::Z, ctrl()).is_none());
+    }
+
+    #[test]
+    fn reverse_undo_restores_hangul_not_empty() {
+        use KeyCode::{E, H, L, O};
+        let mut state = type_until_fix(InputCategory::Korean, &[H, E, L, L, O]);
+        assert_eq!(state.undo_target(), Some("hello"));
+        let apply = try_undo(&mut state, KeyCode::Z, ctrl()).expect("되돌리기");
+        assert_eq!(apply.delete_chars, 5);
+        // 빈 문자열이면 교정문만 지워져 글이 사라진다.
+        assert_eq!(apply.commit_text, "ㅗ디ㅣㅐ");
+    }
+
+    #[test]
+    fn passthrough_key_drops_undo() {
+        use KeyCode::{D, K, S, U};
+        let mut state = type_until_fix(InputCategory::English, &[D, K, S, S, U, D]);
+        state.discard_undo();
+        assert!(state.undo_target().is_none());
+    }
 }

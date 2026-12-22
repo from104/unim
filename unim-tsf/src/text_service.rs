@@ -283,7 +283,7 @@ pub(crate) fn finalize_composition(
     engine.remove_preedit();
     // 패스쓰루 키(Ctrl+A·화살표 등)는 앱이 캐럿·선택을 옮긴다 — ATF 키 버퍼에 남은 직전 단어가
     // 다음 단어 판정에 섞이지 않게 비운다(Word 「x」 Ctrl+A Delete 「mfxk4」 미교정, VM 실측).
-    // 키 버퍼만 — undo 는 남겨 교정 직후 Ctrl+Z(이 분기를 탄다)가 되돌릴 수 있게 한다.
+    // 키 버퍼만 비운다. 교정 직후 Ctrl+Z 는 이 분기에 오기 전에 OnTestKeyDown 이 먹는다.
     // 락 순서: engine(호출자 보유) → atf_state, OnKeyDown 과 같다.
     atf_state.lock().unwrap().clear_keystrokes();
     // 상용구 꼬리도 같은 이유로 비운다 — 이 확정은 엔진 press_key 를 거치지 않는 글(조합 확정)과
