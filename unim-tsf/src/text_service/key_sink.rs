@@ -207,6 +207,9 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
                 }
             return Ok(BOOL::from(eaten));
         }
+        if Self::swallow_while_deferred(wparam) {
+            return Ok(TRUE);
+        }
         // R6b: 합성 echo 가 아닌 실제 사용자 키 관찰 시점 → fragile 라이브 꼬리 가드
         // 해제(M-3). 연장(update_composition)·passthrough-commit(navkey)·무관키 전부 공통 통과.
         crate::synth_input::clear_tail_live();
@@ -231,6 +234,8 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
             let kc = unim::keycode::KeyCode::from_win32_vk(raw_vk);
             if !(kc.is_modifier() || matches!(raw_vk, 0x10..=0x12)) {
                 self.engine.lock().unwrap().snippet_reset();
+                // 자동 교정 되돌리기도 같다 — 앱이 처리한 키 뒤에는 커서 앞이 교정문이 아닐 수 있다.
+                self.atf_state.lock().unwrap().discard_undo();
             }
         }
         if crate::voice_commit::active() && !eaten {
@@ -259,7 +264,7 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
             None => {}
         }
         count_user_key();
-
+        if Self::swallow_while_deferred(wparam) { return Ok(TRUE); }
         self.flush_pending_before_key(wparam);
         self.refresh_before_key(context);
         // Phase 4 — 포커스 창이 학습된 CUAS(즉시-terminate 브리지)인지 판정(영문 라이브 보유
@@ -397,6 +402,7 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
             self.schedule_flush(&comp_sink);
         }
 
+        self.arm_deferred_poll();
         // ── I8 접근성 UI element 통지 ──────────────────────────────────────
         // 위에서 뜬 소유 스냅샷으로 조합/후보 UI element 를 show/update/hide 한다.
         // (schedule_flush=true 경로에서는 엔진 락이 이미 해제됐고, false 경로에서도

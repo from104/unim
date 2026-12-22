@@ -781,7 +781,7 @@ impl CompositionManager {
                     "ReplaceSurrounding: synth 단일배치(역/commit-only) del={d} commit_len={}",
                     c.chars().count()
                 ));
-                crate::synth_input::send_replacement_batch(d, &c);
+                crate::synth_input::send_or_defer_replacement(d, &c);
                 return ReplaceOutcome::SynthBatch;
             }
             // 순방향(p="다"): R6b — 머리(commit)만 단일배치 확정 + 꼬리 라이브 예약.

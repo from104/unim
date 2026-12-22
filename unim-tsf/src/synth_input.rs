@@ -44,7 +44,8 @@ use std::time::Instant;
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
-    KEYEVENTF_UNICODE, VIRTUAL_KEY, VK_BACK, VK_DELETE, VK_PACKET,
+    GetAsyncKeyState, KEYEVENTF_UNICODE, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_LBUTTON,
+    VK_MBUTTON, VK_PACKET, VK_RBUTTON, VK_SHIFT,
 };
 
 /// 합성 배치가 보내는 키(BS·Delete·UNICODE=`VK_PACKET`)인지 — echo 식별용.
@@ -252,10 +253,90 @@ fn send_batch(delete_after: u32, delete_chars: u32, text: &str) {
         delete_after,
         delete_chars,
         text.encode_utf16().count(),
-        (sent as usize).div_ceil(2),
+        downs,
         sent,
         inputs.len()
     ));
+}
+
+/// Ctrl 이 눌려 있어 미뤄 둔 교체 배치 `(삭제 글자 수, 넣을 글, 미룬 시각)`.
+///
+/// Ctrl+Z 로 불린 교체를 그 자리에서 보내면 앱이 합성 Backspace 를 Ctrl+Backspace(낱말 지우기)로 받아
+/// 앞 글까지 지운다. 배치 안에서 Ctrl 을 떼었다 다시 누르는 방법은 쓰지 않는다 — 실제 Ctrl 떼기가
+/// 배치 중간에 끼어들어 Ctrl 이 눌린 채 남았다(Chrome, VM 실측 2026-12-22).
+static DEFERRED_BATCH: Mutex<Option<(u32, String, Instant)>> = Mutex::new(None);
+
+/// 미룬 배치를 이 시간 안에 못 보내면 버린다(고정 키로 Ctrl 이 잠긴 경우 등).
+const DEFERRED_MAX_MS: u128 = 10_000;
+
+/// 미룬 배치를 어떻게 할지.
+#[derive(Debug, PartialEq, Eq)]
+enum DeferredStep {
+    Wait,
+    Send,
+    Drop,
+}
+
+/// 마우스를 누르면 캐럿이 옮겨지므로 버린다. 오래 기다려도 버린다.
+fn deferred_step(modifier_down: bool, mouse_down: bool, waited_ms: u128) -> DeferredStep {
+    if mouse_down || waited_ms > DEFERRED_MAX_MS {
+        DeferredStep::Drop
+    } else if modifier_down {
+        DeferredStep::Wait
+    } else {
+        DeferredStep::Send
+    }
+}
+
+fn key_is_down(vk: VIRTUAL_KEY) -> bool {
+    unsafe { GetAsyncKeyState(i32::from(vk.0)) < 0 }
+}
+
+/// 교체 배치를 보내거나, Ctrl 이 눌려 있으면 뗄 때까지 미룬다(호출부가 타이머로 `poll_deferred_batch`).
+pub fn send_or_defer_replacement(delete_chars: u32, text: &str) {
+    if key_is_down(VK_CONTROL) {
+        *DEFERRED_BATCH.lock().unwrap() = Some((delete_chars, text.to_string(), Instant::now()));
+        crate::register::dbg_log("synth_input: Ctrl 눌림 → 교체 배치를 미룸");
+    } else {
+        send_replacement_batch(delete_chars, text);
+    }
+}
+
+pub fn has_deferred_batch() -> bool {
+    DEFERRED_BATCH.lock().is_ok_and(|g| g.is_some())
+}
+
+/// 미룬 배치를 버린다. 문서에는 교정문이 그대로 남는다.
+pub fn discard_deferred_batch() {
+    if DEFERRED_BATCH.lock().unwrap().take().is_some() {
+        crate::register::dbg_log("synth_input: 미룬 교체 배치 폐기");
+    }
+}
+
+/// 타이머마다 부른다. Ctrl 을 뗐으면 보낸다. 더 기다려야 하면 `true`.
+pub fn poll_deferred_batch() -> bool {
+    let mut slot = DEFERRED_BATCH.lock().unwrap();
+    let Some((delete_chars, text, since)) = slot.take() else {
+        return false;
+    };
+    let mouse = key_is_down(VK_LBUTTON) || key_is_down(VK_RBUTTON) || key_is_down(VK_MBUTTON);
+    // Ctrl+Shift 단축키로 미뤘으면 Shift 도 떼야 Shift+Backspace 로 나가지 않는다.
+    let modifier = key_is_down(VK_CONTROL) || key_is_down(VK_SHIFT);
+    match deferred_step(modifier, mouse, since.elapsed().as_millis()) {
+        DeferredStep::Wait => {
+            *slot = Some((delete_chars, text, since));
+            true
+        }
+        DeferredStep::Send => {
+            drop(slot);
+            send_replacement_batch(delete_chars, &text);
+            false
+        }
+        DeferredStep::Drop => {
+            crate::register::dbg_log("synth_input: 미룬 교체 배치 폐기(마우스·시간 초과)");
+            false
+        }
+    }
 }
 
 /// b1 Phase2 보류 삽입 슬롯에 (확정문, 마지막 음절)을 적재한다 (Phase1 호출).
@@ -289,6 +370,7 @@ pub fn has_pending_insert() -> bool {
 /// b1 — 포커스 전환/Deactivate 시 보류 삽입을 폐기한다(stale 삽입 방지).
 /// 반환: 폐기된 삽입이 있었으면 true.
 pub fn discard_pending_insert() -> bool {
+    discard_deferred_batch();
     let had = PENDING_INSERT.lock().unwrap().take().is_some();
     PENDING.store(0, Ordering::SeqCst);
     PENDING_DEL.store(0, Ordering::SeqCst);
@@ -629,6 +711,15 @@ pub fn append_tail_batch(text: &str) {
 #[cfg(test)]
 mod pending_del_tests {
     use super::*;
+
+    #[test]
+    fn deferred_batch_waits_for_ctrl_release() {
+        assert_eq!(deferred_step(true, false, 50), DeferredStep::Wait);
+        assert_eq!(deferred_step(false, false, 50), DeferredStep::Send);
+        // 클릭하면 캐럿이 옮겨지므로 Ctrl 을 뗐어도 보내지 않는다.
+        assert_eq!(deferred_step(false, true, 50), DeferredStep::Drop);
+        assert_eq!(deferred_step(true, false, DEFERRED_MAX_MS + 1), DeferredStep::Drop);
+    }
 
     #[test]
     fn backspace_after_synth_deletes_is_user_key() {

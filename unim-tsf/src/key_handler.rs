@@ -527,6 +527,8 @@ impl KeyDown<'_> {
         // 비번 필드(atf_active=false)에서는 관찰 금지 — recent_corrections 에 잔류 방지.
         if k.atf_active && k.keycode == KeyCode::Backspace {
             auto_typefix::observe_backspace(self.atf_state, &self.config.engine.auto_typefix);
+            // 교정문 일부를 지웠으므로 커서 앞이 더는 교정문이 아니다.
+            self.atf_state.discard_undo();
         }
 
         let (hanja_key_read, reconv_word) = self.feed_hanja_surrounding(k);
@@ -602,6 +604,11 @@ impl KeyDown<'_> {
         }
 
         if !result.consumed && !result.commit_changed && !result.preedit_changed {
+            // 앱이 처리할 키(화살표·붙여넣기 등) 뒤에는 캐럿 앞이 교정문이 아닐 수 있다. OnTestKeyDown 을
+            // 부르지 않는 앱은 여기서만 알 수 있다. 수정자만 누른 것은 Ctrl+Z 의 앞 단계라 뺀다.
+            if !(k.keycode.is_modifier() || matches!(k.vk, 0x10..=0x12)) {
+                self.atf_state.discard_undo();
+            }
             // 팝업 중에도 소비하지 않은 키면 팝업 닫기 (Esc 등은 엔진이 HidePopup emit)
             return KeyDownOutcome { eaten: false, schedule_flush: false, ..Default::default() };
         }
@@ -721,17 +728,56 @@ impl KeyDown<'_> {
         if !k.atf_active {
             return None;
         }
+        if !auto_typefix::is_undo_key(k.keycode, k.modifiers) {
+            return None;
+        }
+        let corrected = self.atf_state.undo_target()?.to_string();
+        let delete_chars = match undo_delete_span(
+            self.context,
+            self.tid,
+            self.comp_mgr,
+            &corrected,
+        ) {
+            Ok(n) => n,
+            Err(reason) => {
+                // 커서 앞 글이 교정문이 아니다 — 문서를 건드리지 않고 앱의 실행 취소에 맡긴다.
+                crate::register::dbg_log(&format!("ATF undo: 문서 대조 거부 reason={reason} → 앱에 전달"));
+                self.atf_state.discard_undo();
+                return None;
+            }
+        };
         let apply = auto_typefix::try_undo(self.atf_state, k.keycode, k.modifiers)?;
         // 문서가 바뀐다 — 상용구 꼬리가 낡는다.
         self.engine.snippet_reset();
+        // 이 키 직전에 단어 모드가 꺼졌으면(`reapply_word_gate`) 떠 있던 조합이 확정 대기 글로 옮겨져
+        // 있다. 그 글은 아래에서 원문으로 바뀌므로 비운다 — 남기면 다음 키에 되살아난다(옛 메모장 실측).
+        self.engine.clear_commit();
+        // 순방향 교정은 마지막 음절(단어 모드는 단어 전체)을 조합으로 남긴다. 조합이 떠 있는 채로
+        // 커서 앞을 지우면 조합 글과 확정 글이 어긋나므로 먼저 정리한다.
+        if self.comp_mgr.is_active() {
+            let whole = self.engine.preedit_str() == corrected;
+            self.engine.remove_preedit();
+            if whole {
+                // 교정문 전체가 조합이다(Word 는 확정 글 삭제를 막는다) — 조합만 원문으로 바꿔 확정한다.
+                self.comp_mgr.end_composition_with_text(self.context, self.tid, &apply.commit_text);
+                return Some(KeyDownOutcome { eaten: true, ..Default::default() });
+            }
+            self.comp_mgr.end_composition_keep_text(self.context, self.tid);
+        }
         let outcome = self.comp_mgr.replace_surrounding(
             self.context,
             self.tid,
-            apply.delete_chars,
+            delete_chars,
             &apply.commit_text,
             &apply.replay_preedit,
             self.comp_sink,
         );
+        if self.comp_mgr.take_edit_failed() {
+            // 앱이 편집을 거부했다 — 문서에는 교정문이 확정된 채 남았고 엔진 조합도 비어 서로 맞는다.
+            // 되돌리지 못했으므로 키를 앱에 돌려준다.
+            crate::register::dbg_log("ATF undo: 편집 세션 실패 → 앱에 전달");
+            return Some(KeyDownOutcome { eaten: false, ..Default::default() });
+        }
         // undo 는 replay_preedit="" 라 Normal(native) 또는 SynthBatch(synth)만 발생한다
         // (PhaseSplit 은 미발생 — exhaustive 위해 arm 만 존재).
         let mut schedule_flush = false;
@@ -1506,6 +1552,41 @@ impl KeyDown<'_> {
             }
         }
     }
+}
+
+/// 커서 앞 글이 교정문(`corrected`)과 같은지 문서에서 읽어 보고, 되돌릴 때 지울 글자 수를 돌려준다.
+///
+/// 클릭이나 앱이 처리한 키로 캐럿이 옮겨졌을 수 있어 글자 수만 믿고 지우면 엉뚱한 글이 사라진다.
+///
+/// 문서를 보여 주지 않는 앱(옛 메모장·터미널 등)은 다음 둘 중 하나일 때만 글자 수로 되돌린다.
+/// - 교정이 남긴 조합이 아직 떠 있다 — 클릭하면 조합이 끝나므로 캐럿이 그대로다.
+/// - `OnTestKeyDown` 을 부르지 않는 앱(터미널류)이다 — Ctrl+Z 를 넘기면 실행 취소가 아니라 셸 멈춤
+///   같은 다른 뜻이 되므로 종전 동작을 지킨다.
+pub(crate) fn undo_delete_span(
+    context: &ITfContext,
+    tid: u32,
+    comp_mgr: &CompositionManager,
+    corrected: &str,
+) -> Result<u32, &'static str> {
+    let by_count = || u32::try_from(corrected.chars().count()).unwrap_or(u32::MAX);
+    // 조합이 있으면 selection 은 조합 range 이므로 선택으로 보지 않는다.
+    let collapse = comp_mgr.is_active();
+    let read = composition::read_hanja_surrounding(context, tid, collapse);
+    let hidden = read
+        .as_ref()
+        .is_none_or(|r| crate::snippet_gate::doc_hidden(&r.surrounding_text, r.cursor, corrected));
+    if hidden && (collapse || crate::synth_input::sink_asymmetric()) {
+        return Ok(by_count());
+    }
+    let read = read.ok_or("unreadable")?;
+    crate::snippet_gate::verify_before_cursor(
+        &read.surrounding_text,
+        read.cursor,
+        read.anchor,
+        collapse,
+        corrected,
+    )
+    .map(|n| u32::try_from(n).unwrap_or(u32::MAX))
 }
 
 /// `apply_snippet_replacement` 결과.
