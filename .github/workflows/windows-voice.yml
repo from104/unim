@@ -29,6 +29,9 @@ env:
   RUSTFLAGS: '-Dwarnings'
   # 고정 — 바꾸면 캐시 키도 같이 바뀐다.
   VULKAN_SDK_VERSION: '1.4.309.0'
+  # 이 워크플로는 develop push 에서 돌지 않아 PR 이 읽을 공용 캐시가 없다. 그래서 PR 도
+  # 저장한다. 태그 캐시는 다른 실행이 읽지 못하므로 저장하지 않는다(저장소 한도 10GB).
+  CACHE_SAVE: ${{ github.ref_type != 'tag' }}
 
 concurrency:
   group: windows-voice-${{ github.ref }}
@@ -56,6 +59,7 @@ jobs:
           shared-key: windows-voice-msvc
           cache-targets: true
           cache-on-failure: true
+          save-if: ${{ env.CACHE_SAVE == 'true' }}
 
       - name: Install Vulkan SDK (glslc 포함)
         # LunarG SDK 를 설치하고 VULKAN_SDK 를 설정한다. SDK 는 캐시한다.
@@ -87,11 +91,21 @@ jobs:
           if (-not (Get-ChildItem -Recurse $dst -Filter 'SPIRV-HeadersConfig.cmake')) { throw 'SPIRV-HeadersConfig.cmake 없음' }
           "CMAKE_PREFIX_PATH=$dst" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
+      - name: sherpa-onnx cache
+        # 받는 데는 1초, bzip2 를 Windows 에서 푸는 데 3분이 걸린다(2026-12-22 실측). 푼 폴더를 둔다.
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/sherpa-onnx/*
+            !${{ runner.temp }}/sherpa-onnx/*.tar.bz2
+          key: sherpa-onnx-win-x64-${{ hashFiles('scripts/fetch-sherpa-onnx.sh') }}
+
       - name: Fetch sherpa-onnx static libs (sha256 대조)
         # 크레이트 build.rs 의 체크섬 없는 다운로드 대신, 대조한 /MD 판 폴더를 넘긴다.
         shell: bash
         run: |
           set -euo pipefail
+          export SHERPA_ONNX_CACHE="$(cygpath -u "$RUNNER_TEMP")/sherpa-onnx"
           lib=$(bash scripts/fetch-sherpa-onnx.sh win-x64)
           echo "SHERPA_ONNX_LIB_DIR=$(cygpath -w "$lib")" >> "$GITHUB_ENV"
 

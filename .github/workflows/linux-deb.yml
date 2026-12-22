@@ -118,13 +118,8 @@ jobs:
           # rustup 이 설치됐다면 이후 스텝(rust-cache 의 키 계산)에서 보이게 한다.
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
 
-      - name: Cargo cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          # skia 프리빌트 아카이브 등이 배포판별 glibc/clang 에 묶이므로 레그별 분리.
-          shared-key: linux-deb-${{ matrix.tag }}
-          cache-targets: true
-          cache-on-failure: true
+      # Cargo 캐시는 두지 않는다. 태그 실행은 다른 실행의 캐시를 읽지 못하고, 리허설이 배포판마다
+      # 1.5GB 씩 저장하면 저장소 한도(10GB)를 넘겨 상시 게이트의 캐시를 밀어낸다.
 
       - name: Build + verify + smoke (scripts/ci/build-deb.sh)
         shell: bash
