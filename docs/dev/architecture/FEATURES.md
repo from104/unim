@@ -44,6 +44,7 @@
 | 자판 편집 도구 | 키맵 스튜디오(Linux·Windows) | | `unim-keymap-studio/`, `unim-keymap-common/` |
 | 타자 연습 | 활성 자판을 따르는 연습 앱 | | `unim-typing-practice/` |
 | GUI 색·크기·모서리 값 | 설정·키맵 스튜디오·타자 연습이 함께 쓰는 Slint 전역 `Theme`(다크·라이트, 편집 대상 분류 색 cat-cho/jung/jong/en/sym) | 값의 출처는 디자인 토큰 문서. 앱 고유 값만 앱 안에 둔다 | `unim-gui-common/ui/theme.slint`, `docs/branding/design-tokens.md` |
+| 프로그램 정보 화면 | 설정(사이드바 [정보])·키맵 스튜디오·타자 연습(메뉴 「프로그램 정보」)이 함께 쓰는 `AboutContent`(앱 이름·버전·Slint 표시) | Slint 표시(`AboutSlint`)는 무료 라이선스 조건이라 지우지 않는다. Slint 를 쓰는 새 앱에도 넣는다 | `unim-gui-common/ui/about.slint`, `deny.toml` |
 | 설정 항목 추가 | 엔진 설정, 설정 GUI(Slint), CLI `config` | 세 곳을 함께 바꾼다. 그 밖에 DBus `get_config`/`set_config`(`unim-dbus/src/service/input_method.rs`, 키별 읽고 쓰기는 `unim-dbus/src/config_kv.rs`), 엔진 재구성 감지(`unim-dbus/src/engine_worker/rebuild.rs` `korean_context_fingerprint`), TSF 핫리로드(`unim-tsf/src/text_service/service_state.rs` `maybe_reload_config`), Windows 폴백 설정창(`unim-tsf/src/settings_dialog.rs`, 주 설정창은 `unim-settings`), 번역(`unim-cli/locales/`, `unim-gui-common/locales/`), GNOME 전용 키(`unim-gnome-extension/prefs.js`, `schemas/`)를 확인한다 | `src/config.rs`(영역별 구조체는 `src/config/`), `unim-settings/`(`src/*_page.rs`, `ui/settings.slint`. `@tr` 문자열을 둘 수 있는 slint 파일은 `tr_context.rs` 의 `TR_SOURCES` 넷뿐이다), `unim-cli/`(`src/args.rs` `ConfigKey`, `src/config_set.rs`) |
 
 ## 프런트엔드

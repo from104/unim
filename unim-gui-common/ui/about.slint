@@ -1,0 +1,38 @@
+// 프로그램 정보 대화상자의 본문 — 설정·키맵 스튜디오·타자 연습이 함께 쓴다.
+//
+// AboutSlint 는 Slint 무료 라이선스(LicenseRef-Slint-Royalty-free-2.0 §2(a))의 조건이다.
+// 배포물에 싣는 앱은 이 표시를 정보 화면에서 보여야 한다. 지우지 않는다.
+// 문구는 앱마다 번역 방식이 달라 호출부가 넘긴다(이 파일에 @tr 을 두지 않는다).
+
+import { AboutSlint } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+
+export component AboutContent inherits VerticalLayout {
+    in property <string> app-name;
+    in property <string> version-text;
+    spacing: Theme.space-3;
+    alignment: start;
+    VerticalLayout {
+        spacing: 3px;
+        Text {
+            text: root.app-name;
+            horizontal-alignment: center;
+            font-size: Theme.text-app-title;
+            font-weight: 700;
+            color: Theme.text;
+        }
+        Text {
+            text: root.version-text;
+            horizontal-alignment: center;
+            font-size: Theme.text-caption;
+            color: Theme.text-dim;
+        }
+    }
+    Rectangle {
+        height: 1px;
+        background: Theme.line;
+    }
+    AboutSlint {
+        height: self.min-height;
+    }
+}

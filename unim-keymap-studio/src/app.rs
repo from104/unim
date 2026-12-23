@@ -43,6 +43,7 @@ mod dlg {
     pub const NEW_PROFILE: i32 = 8;
     pub const DUPLICATE: i32 = 9;
     pub const FILE_WAIT: i32 = 10;
+    pub const ABOUT: i32 = 11;
 }
 
 /// 조합 대화상자의 대상.
@@ -81,6 +82,7 @@ enum Ctx {
         existing: Vec<String>,
     },
     Help,
+    About,
     Guard(GuardNext),
     New,
     Duplicate {
@@ -1125,6 +1127,7 @@ fn action(app: &Shared, name: &str) {
         }
         "folder" => open_user_folder(app),
         "help" => open_dialog(app, Ctx::Help, dlg::HELP),
+        "about" => open_dialog(app, Ctx::About, dlg::ABOUT),
         "settings" => {
             if let Err(e) = spawn_detached(std::process::Command::new(settings_program())) {
                 toast_err(app, t!("toast_settings_launch_failed", err = e.to_string()));
@@ -1285,7 +1288,7 @@ fn dialog_ok(app: &Shared) {
     match ctx {
         Ctx::None => {}
         Ctx::FileDialog => app.borrow_mut().ctx = Ctx::FileDialog,
-        Ctx::Help => close_dialog(app),
+        Ctx::Help | Ctx::About => close_dialog(app),
         Ctx::Guard(next) => {
             close_dialog(app);
             if save_current(app) {

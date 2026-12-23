@@ -105,6 +105,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     let ui = AppWindow::new()?;
+    ui.set_app_version(env!("CARGO_PKG_VERSION").into());
     set_app_id();
     ui.global::<I18n>().on_tr(|k| rust_i18n::t!(k.as_str()).to_string().into());
     ui.set_ui_font_family(font.into());

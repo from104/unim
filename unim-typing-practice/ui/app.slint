@@ -7,6 +7,7 @@
 
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../../unim-gui-common/ui/theme.slint";
+import { AboutContent } from "../../unim-gui-common/ui/about.slint";
 
 export global I18n {
     pure callback tr(string) -> string;
@@ -594,7 +595,7 @@ component MenuRow inherits Rectangle {
             horizontal-stretch: 1;
             overflow: elide;
         }
-        VerticalLayout {
+        if root.accel != "": VerticalLayout {
             alignment: center;
             Rectangle {
                 height: 20px;
@@ -950,6 +951,8 @@ export component AppWindow inherits Window {
     in property <string> toast-title;
     in property <int> toast-kind;
     in-out property <bool> help-open;
+    in-out property <bool> about-open;
+    in property <string> app-version;
     in-out property <bool> rename-open;
     in-out property <bool> delete-open;
     in property <string> delete-name;
@@ -961,7 +964,7 @@ export component AppWindow inherits Window {
     property <RenameCheck> rename-state: rename-open
         ? root.check-rename(rename-input.text, rename-input.preedit-text, rename-input.cursor-position-byte-offset)
         : { ok: true, kind: 0, msg: "" };
-    out property <bool> any-dialog: help-open || rename-open || delete-open;
+    out property <bool> any-dialog: help-open || about-open || rename-open || delete-open;
 
     // ── 콜백 ────────────────────────────────────────────────────────────
     callback corpus-selected(int);
@@ -1073,6 +1076,8 @@ export component AppWindow inherits Window {
     function focus-dialog() -> bool {
         if (help-open) {
             help-frame.grab();
+        } else if (about-open) {
+            about-frame.grab();
         } else if (rename-open) {
             rename-input.focus();
         } else if (delete-open) {
@@ -2084,6 +2089,15 @@ export component AppWindow inherits Window {
                         enabled: selected-is-user;
                         activated => { root.request-delete(); }
                     }
+                    PopupSeparator { }
+                    MenuRow {
+                        text: I18n.tr("menu_about");
+                        // 키보드로 고르면 메뉴가 저절로 닫히지 않아 대화상자 위에 남는다.
+                        activated => {
+                            menu-popup.close();
+                            about-open = true;
+                        }
+                    }
                 }
             }
         }
@@ -2105,6 +2119,22 @@ export component AppWindow inherits Window {
         HelpContent {
             wide: true;
             show-close: false;
+        }
+    }
+
+    // Slint 표시는 라이선스 조건이라 지우지 않는다(about.slint).
+    about-frame := DialogFrame {
+        visible: about-open;
+        dialog-width: 400px;
+        title: I18n.tr("menu_about");
+        ok-text: I18n.tr("help_dialog_close");
+        modal-ok: about-open;
+        dismiss => { about-open = false; }
+        confirm => { about-open = false; }
+        ok-clicked => { about-open = false; }
+        AboutContent {
+            app-name: I18n.tr("app_title");
+            version-text: I18n.tr("about_version") + " " + app-version;
         }
     }
 

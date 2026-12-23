@@ -1717,3 +1717,15 @@ msgstr "Abbreviations are 2 to 32 characters; spaces and '.' are not allowed (e.
 
 msgid "약어를 등록해 두고, 약어 뒤에 트리거(기본 ..)를 치면 등록한 내용으로 바꿉니다"
 msgstr "Register abbreviations; typing the trigger (default ..) after one replaces it with the saved text"
+
+msgid "프로그램 정보"
+msgstr "About"
+
+msgid "정보"
+msgstr "About"
+
+msgid "버전 {}"
+msgstr "Version {}"
+
+msgid "닫기"
+msgstr "Close"

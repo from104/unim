@@ -20,6 +20,7 @@
 
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../../unim-gui-common/ui/theme.slint";
+import { AboutContent } from "../../unim-gui-common/ui/about.slint";
 import { UnimSwitch, UnimButton, UnimGhost, NumSlider, UnimSelect, UnimSeg, UnimField, UnimBar, UnimList, UnimTextArea, FocusRing, PopupArea } from "widgets.slint";
 import { Card, CardNote, ActionBar, Banner, ListFoot, FormField, WizHero, ChoiceCard, PageHeader, PresetCard, NavGroup, NavItem, SettingRow, RuleSetItem, VoiceModelRow, AppRuleItem, SnippetRow, SnippetTable } from "parts.slint";
 import { Tr, Search } from "strings.slint";
@@ -278,6 +279,9 @@ export component SettingsWindow inherits Window {
     // ── I6: 파괴적 작업 확인 다이얼로그 (WCAG 3.3.4) ──
     // 되돌릴 수 없는 대량 삭제("모두 삭제") 전에 모달로 확인을 받는다.
     property <bool> confirm-visible: false;
+    // 프로그램 정보 대화상자. 버전은 Rust 가 넣는다.
+    property <bool> about-visible: false;
+    in property <string> app-version;
     property <string> confirm-message;
 
     // ── I6: 되돌리기(undo) 토스트 ──
@@ -693,32 +697,51 @@ export component SettingsWindow inherits Window {
                         // 스페이서 — 아래 [도움말] 을 사이드바 바닥에 고정한다.
                         // 어느 페이지에 있든 버튼 위치가 고정이라 클릭 목표가 흔들리지 않는다.
                         Rectangle { vertical-stretch: 1; }
-                        UnimGhost {
+                        // 창이 가장 낮을 때도 메뉴가 잘리지 않게 두 단추를 한 줄에 둔다.
+                        HorizontalLayout {
                             vertical-stretch: 0;
-                            height: 36px;
-                            border-radius: 9px;
-                            accessible-label: @tr("사용 설명서 열기");
-                            clicked => { root.open-help(); }
-                            HorizontalLayout {
-                                padding-left: 10px;
-                                spacing: Theme.space-2;
-                                VerticalLayout {
-                                    alignment: center;
-                                    Path {
-                                        width: 16px;
-                                        height: 16px;
-                                        viewbox-width: 24;
-                                        viewbox-height: 24;
-                                        commands: "M 21 12 A 9 9 0 1 1 3 12 A 9 9 0 1 1 21 12 M 9.5 9.5 A 2.5 2.5 0 1 1 13 11.8 C 12.4 12.1 12 12.7 12 13.4 L 12 14 M 12 17 L 12.01 17";
-                                        stroke: Theme.text-dim;
-                                        stroke-width: 1.4px;
-                                        stroke-line-cap: round;
-                                        stroke-line-join: round;
+                            spacing: 2px;
+                            UnimGhost {
+                                horizontal-stretch: 1;
+                                height: 36px;
+                                border-radius: 9px;
+                                accessible-label: @tr("사용 설명서 열기");
+                                clicked => { root.open-help(); }
+                                HorizontalLayout {
+                                    padding-left: 10px;
+                                    spacing: Theme.space-2;
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Path {
+                                            width: 16px;
+                                            height: 16px;
+                                            viewbox-width: 24;
+                                            viewbox-height: 24;
+                                            commands: "M 21 12 A 9 9 0 1 1 3 12 A 9 9 0 1 1 21 12 M 9.5 9.5 A 2.5 2.5 0 1 1 13 11.8 C 12.4 12.1 12 12.7 12 13.4 L 12 14 M 12 17 L 12.01 17";
+                                            stroke: Theme.text-dim;
+                                            stroke-width: 1.4px;
+                                            stroke-line-cap: round;
+                                            stroke-line-join: round;
+                                        }
+                                    }
+                                    Text {
+                                        text: @tr("도움말");
+                                        vertical-alignment: center;
+                                        font-size: Theme.text-body-sm;
+                                        color: Theme.text-dim;
                                     }
                                 }
-                                Text {
-                                    text: @tr("도움말");
-                                    vertical-alignment: center;
+                            }
+                            UnimGhost {
+                                width: about-t.preferred-width + 20px;
+                                height: 36px;
+                                border-radius: 9px;
+                                accessible-label: @tr("프로그램 정보");
+                                clicked => { root.about-visible = true; }
+                                about-t := Text {
+                                    x: 10px;
+                                    y: (parent.height - self.height) / 2;
+                                    text: @tr("정보");
                                     font-size: Theme.text-body-sm;
                                     color: Theme.text-dim;
                                 }
@@ -3189,11 +3212,68 @@ export component SettingsWindow inherits Window {
         }
     }
 
+    // ── 프로그램 정보 (모달). Slint 표시는 라이선스 조건이라 지우지 않는다(about.slint) ──
+    if root.about-visible: Rectangle {
+        width: 100%;
+        height: 100%;
+        background: Theme.scrim;
+        TouchArea {
+            clicked => { root.about-visible = false; }
+        }
+        FocusScope {
+            init => { about-close.focus(); }
+            key-pressed(event) => {
+                if event.text == Key.Escape {
+                    root.about-visible = false;
+                    accept
+                } else if event.text == Key.Tab || event.text == Key.Backtab {
+                    // 단추가 하나뿐이라 초점을 그대로 둔다(뒤 화면으로 새지 않게).
+                    accept
+                } else {
+                    reject
+                }
+            }
+            Rectangle {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: Math.min(360px, parent.width - 48px);
+                height: about-vl.preferred-height;
+                background: Theme.surface;
+                border-radius: Theme.radius-dialog;
+                border-width: 1px;
+                border-color: Theme.line-strong;
+                drop-shadow-blur: Theme.shadow-dialog-blur;
+                drop-shadow-color: Theme.shadow-dialog-color;
+                drop-shadow-offset-y: Theme.shadow-dialog-y;
+                accessible-role: groupbox;
+                accessible-label: @tr("프로그램 정보");
+                TouchArea {}
+                about-vl := VerticalLayout {
+                    padding: 20px;
+                    spacing: Theme.space-4;
+                    AboutContent {
+                        app-name: @tr("UNIM 설정");
+                        version-text: @tr("버전 {}", root.app-version);
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        about-close := UnimButton {
+                            text: @tr("닫기");
+                            min-height: Theme.size-button-md;
+                            accessible-label: @tr("닫기");
+                            clicked => { root.about-visible = false; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // ── I6(b): 되돌리기 토스트 (비모달, 5초 후 자동 소멸) ──
     // 스크림 없이 하단 중앙에 띄운다. TouchArea 는 '되돌리기' 버튼에만 있어
     // 나머지 영역 클릭은 뒤 UI 로 통과한다. 바탕은 테마와 반대 색.
     // 확인창·음성 모델 창이 떠 있는 동안은 토스트를 감춘다(모달 위에서 눌리지 않게). 남은 시간은 그대로 보존된다.
-    if root.toast-visible && !root.confirm-visible && !root.voice-dialog-visible: Rectangle {
+    if root.toast-visible && !root.confirm-visible && !root.voice-dialog-visible && !root.about-visible: Rectangle {
         width: 100%;
         height: 100%;
         // 0.1초마다 남은 시간을 깎고, 0 이 되면 토스트(=되돌리기 단추)를 거둔다.

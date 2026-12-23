@@ -104,6 +104,7 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
     }
 
     let ui = StudioWindow::new()?;
+    ui.set_app_version(env!("CARGO_PKG_VERSION").into());
 
     #[cfg(target_os = "linux")]
     ui.set_ui_font_family(
