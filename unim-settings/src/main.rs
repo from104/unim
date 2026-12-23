@@ -343,6 +343,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 경로 해석(플랫폼별 설치 위치)·언어 선택(UI 언어 추종)·실패 안내는 백엔드 몫이라
     // 여기는 위임만 한다. UI 는 플랫폼을 모른다.
     ui.on_open_help(platform::open_help);
+    ui.set_app_version(env!("CARGO_PKG_VERSION").into());
 
     wire_blacklist(&ui, &blacklist, &delete_snapshot);
     wire_userdict(&ui, &userdict, &delete_snapshot);

@@ -645,3 +645,11 @@ msgstr "Duplicate"
 msgctxt "StudioWindow"
 msgid "새 이름"
 msgstr "New name"
+
+msgctxt "StudioWindow"
+msgid "프로그램 정보"
+msgstr "About"
+
+msgctxt "StudioWindow"
+msgid "버전 {}"
+msgstr "Version {}"

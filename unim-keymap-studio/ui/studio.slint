@@ -8,6 +8,7 @@
 
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../../unim-gui-common/ui/theme.slint";
+import { AboutContent } from "../../unim-gui-common/ui/about.slint";
 import { FocusRing,
     Tokens, Card, IconButton, Btn, Pill, Toggle, Seg, TextField, Field, Select, EmptyRow, Banner, DialogFrame
 } from "widgets.slint";
@@ -540,6 +541,7 @@ export component StudioWindow inherits Window {
 
     // ── 대화상자 ──
     in-out property <int> dialog: 0;
+    in property <string> app-version;
     // 다른 이름으로 저장
     in-out property <string> sa-text;
     in property <string> sa-hint;
@@ -672,7 +674,7 @@ export component StudioWindow inherits Window {
     property <int> ke-target: 1;
     property <int> drop-cursor: -1;
     property <int> menu-cursor: 0;
-    property <[string]> menu-actions: ["new", "duplicate", "revert", "export", "import", "folder", "help"];
+    property <[string]> menu-actions: ["new", "duplicate", "revert", "export", "import", "folder", "help", "about"];
     // 영문 자판을 고쳐 보고 있는지(자판 탭이 영문 모드로 그린다).
     property <bool> english-edit: root.has-editor && !root.is-korean;
     property <brush> scope-ink: root.cd-scope == 0 ? Theme.cat-cho : root.cd-scope == 1 ? Theme.cat-jung : Theme.cat-jong;
@@ -1940,8 +1942,8 @@ export component StudioWindow inherits Window {
                         self.focus();
                     }
                     key-pressed(e) => {
-                        if e.text == Key.UpArrow { root.menu-cursor = mod(root.menu-cursor + 6, 7); return accept; }
-                        if e.text == Key.DownArrow { root.menu-cursor = mod(root.menu-cursor + 1, 7); return accept; }
+                        if e.text == Key.UpArrow { root.menu-cursor = mod(root.menu-cursor + 7, 8); return accept; }
+                        if e.text == Key.DownArrow { root.menu-cursor = mod(root.menu-cursor + 1, 8); return accept; }
                         if e.text == Key.Return || e.text == " " {
                             root.action(root.menu-actions[root.menu-cursor]);
                             menu-popup.close();
@@ -1963,6 +1965,7 @@ export component StudioWindow inherits Window {
                     MenuItem { text: @tr("사용자 자판 폴더 열기"); highlighted: root.menu-cursor == 5; clicked => { root.action("folder"); menu-popup.close(); root.refocus-if-idle(); } }
                     MenuSeparator {}
                     MenuItem { text: @tr("사용법과 단축키"); accel: "F1"; highlighted: root.menu-cursor == 6; clicked => { root.action("help"); menu-popup.close(); root.refocus-if-idle(); } }
+                    MenuItem { text: @tr("프로그램 정보"); highlighted: root.menu-cursor == 7; clicked => { root.action("about"); menu-popup.close(); root.refocus-if-idle(); } }
                 }
             }
         }
@@ -2421,6 +2424,20 @@ export component StudioWindow inherits Window {
                         }
                     }
                 }
+            }
+        }
+
+        // Slint 표시는 라이선스 조건이라 지우지 않는다(about.slint).
+        if root.dialog == 11: DialogFrame {
+            title: @tr("프로그램 정보");
+            ok-text: @tr("닫기");
+            close-label: @tr("닫기 (Esc)");
+            card-width: 400px;
+            ok => { root.dialog-ok(); }
+            cancel => { root.dialog-cancel(); }
+            AboutContent {
+                app-name: @tr("UNIM 키맵 스튜디오");
+                version-text: @tr("버전 {}", root.app-version);
             }
         }
 

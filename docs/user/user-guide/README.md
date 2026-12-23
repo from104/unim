@@ -1078,7 +1078,7 @@ unim-settings &
 >
 > **One exception — if you are in the middle of composing a syllable when you switch layouts**: the new layout applies **after the current composition ends** (not one syllable but until the underline disappears — up to the word boundary in word-commit mode). This is deliberate, so the switch never breaks the character you are typing. To see the change right away, end the composition with Space or `Esc` first.
 >
-> The **[Help]** button at the bottom of the sidebar opens this manual in your default browser.
+> The **[Help]** button at the bottom of the sidebar opens this manual in your default browser. The **[About]** button next to it shows the app version.
 <!-- @endplatform -->
 
 Typing in "Search settings" at the top right shows the matching items from all settings pages, whichever page is open. Titles and descriptions are matched. The word lists of Suppressed Words, Auto-correction Dictionary and Hanja User Dictionary are not searched. Clearing the search returns to the page you were on.
@@ -1243,7 +1243,7 @@ See which jamo/characters each key produces for Korean/English layouts, and buil
 - **Four tabs**: Basic (metadata) · Keymap (per-key mapping grid) · Combos (jamo-combination
   rules) · Extended (rule_set toggles). The **Combos** and **Extended** tabs appear **only for
   Korean layouts** (English layouts have no jamo-combination concept).
-- **Header-right buttons**: [Help] (F1) · [Settings] · [Menu].
+- **Header-right buttons**: [Help] (F1) · [Settings] · [Menu]. The version is under [Menu] → "About".
 - **Save policy**: built-in layouts are read-only, so only "Save As" is offered. User layouts
   support both "Save" and "Save As". A new user layout is written as JSON under
   `~/.config/unim/layouts/`, which the daemon auto-scans so it shows up in the settings GUI's
@@ -1276,6 +1276,7 @@ when you switch layouts.
 - **Practice material**: built-in words/sentences, plus import from a file (Ctrl+O) or the
   clipboard (Ctrl+Shift+V).
 - Shares the **same five-row keyboard widget** as Keymap Studio, so the layout looks consistent.
+- The version is under [Menu] → "About" in the header.
 
 #### Shortcuts
 

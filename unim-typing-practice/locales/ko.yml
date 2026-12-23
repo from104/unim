@@ -103,6 +103,8 @@ help_shortcut_import_file: 지문 파일 가져오기
 help_shortcut_import_clip: 클립보드에서 지문 가져오기
 help_dialog_close: 닫기
 # 사용자 정의 지문 가져오기 (메뉴 + toast + 파일 선택기).
+menu_about: 프로그램 정보
+about_version: 버전
 menu_import_file: 지문 파일 가져오기…
 menu_import_clipboard: 클립보드에서 가져오기
 dialog_pick_corpus_title: 가져올 지문 파일 선택 (최대 2000 byte)

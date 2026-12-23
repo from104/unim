@@ -342,6 +342,7 @@ impl Ctrl {
         if ui.get_any_dialog() {
             if named(NamedKey::Escape) {
                 ui.set_help_open(false);
+                ui.set_about_open(false);
                 ui.set_rename_open(false);
                 ui.set_delete_open(false);
                 return PreventDefault;

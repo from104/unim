@@ -103,6 +103,8 @@ help_shortcut_import_file: Import corpus file
 help_shortcut_import_clip: Import corpus from clipboard
 help_dialog_close: Close
 # User corpus import (menu + toast + file dialog).
+menu_about: About
+about_version: Version
 menu_import_file: Import corpus file…
 menu_import_clipboard: Import from clipboard
 dialog_pick_corpus_title: Pick a corpus file (max 2000 bytes)

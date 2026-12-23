@@ -33,6 +33,7 @@ confidence-threshold = 0.9
 # - LicenseRef-Slint-Royalty-free-2.0: Slint(설정·키맵 스튜디오·타자 연습)는
 #   `GPL-3.0-only OR Royalty-free-2.0 OR Software-3.0` 중 무료 데스크톱 라이선스를 고른다.
 #   조건: AboutSlint 위젯을 앱 정보 화면에 보이거나, 내려받는 웹 페이지에 "Made with Slint" 배지를 둔다.
+#   세 앱의 「프로그램 정보」 창(unim-gui-common/ui/about.slint)이 이 조건을 채운다.
 allow = [
     "MIT",
     "Apache-2.0",
