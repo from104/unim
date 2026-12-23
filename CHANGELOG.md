@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Per-model voice options: punctuation (keep, remove at sentence end, remove all), transcription language (Korean, English, auto-detect) and number conversion (ITN). Only options the model supports are shown. Set them in the settings app under Voice input, Model options, or with `unim-cli voice model option`. They take effect the next time voice input starts. `unim-voice --wav` accepts `--language`, `--itn` and `--punctuation` for testing.
 - GNOME extension: the indicator menu gains an AutoTypeFix check item, reconnect-to-daemon, Keymap Studio, Typing Practice and voice on/off entries. With no daemon connection, a left click on the panel opens the menu, and the panel button's accessible name follows the state.
 - GNOME extension: the shortcut rows in preferences open a key-capture dialog (Esc cancels, Backspace disables). An empty value disables the shortcut.
+- Settings app, keymap studio and typing practice: an About window shows the version and the Slint attribution.
 
 ### Changed
 
