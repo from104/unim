@@ -1320,6 +1320,11 @@ impl KeyDown<'_> {
             if !commit.is_empty() && !commit_merged {
                 if composing {
                     self.comp_mgr.end_composition_with_text(self.context, self.tid, commit);
+                } else if is_own_gui_host() {
+                    // 설정 앱(winit)은 조합이 시작된 뒤에 온 확정 글만 받는다 — 한글 상태의 기호·숫자·
+                    // 공백처럼 조합 없이 확정되는 글을 단순 삽입하면 버려진다. 앱에 그대로 넘기면
+                    // 자판(세벌식 등)이 정한 글자가 아니라 키보드 글자가 들어가므로 조합으로 감싼다.
+                    self.comp_mgr.commit_via_composition(self.context, self.tid, commit, self.comp_sink);
                 } else {
                     // 비조합 commit(영문 문자 등)은 단순 삽입(InsertTextEditSession).
                     //
@@ -2177,7 +2182,12 @@ pub fn apply_reverse_event(
                 if comp_mgr.is_active() {
                     comp_mgr.end_composition(ctx, tid);
                 }
-                comp_mgr.insert_text(ctx, tid, &commit);
+                if is_own_gui_host() {
+                    // 설정 앱은 조합 없이 넣은 글을 버린다(`write_composition` 참조).
+                    comp_mgr.commit_via_composition(ctx, tid, &commit, comp_sink);
+                } else {
+                    comp_mgr.insert_text(ctx, tid, &commit);
+                }
                 crate::register::dbg_log_ev!(
                     "popup_rev: commit inserted",
                     "popup_rev: commit inserted '{commit}'"
@@ -2191,7 +2201,6 @@ pub fn apply_reverse_event(
             }
         }
     }
-    let _ = comp_sink; // 비조합 삽입 경로는 comp_sink 불필요 (서명 일관성 위해 보유).
 }
 
 /// 팝업 마우스 이벤트 하나를 같은 뜻의 키 입력·팝업 조작으로 바꿔 엔진에 넣는다.

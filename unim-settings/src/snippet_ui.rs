@@ -13,6 +13,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
+use i_slint_backend_winit::WinitWindowAccessor;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, StandardListViewItem, VecModel};
 use unim::config::{Config, SnippetConfig};
 use unim::input_engine::InputEngine;
@@ -392,30 +393,84 @@ pub(crate) fn push_config_to_ui(ui: &SettingsWindow, s: &SnippetConfig) {
     ui.set_snippet_undo_error("".into());
 }
 
-fn save_config(ui: &SettingsWindow, cfg: &Config, own: SharedString) {
+/// 저장하고 결과를 상태줄에 보인다. 성공하면 `true`.
+fn save_config(ui: &SettingsWindow, cfg: &Config, own: SharedString) -> bool {
     let tr = ui.global::<Tr>();
     match crate::persist_config(cfg, "snippet") {
-        Ok(()) => ui.set_status_text(own),
-        Err(err) => ui.set_status_text(tr.invoke_save_failed(err.to_string().into())),
+        Ok(()) => {
+            ui.set_status_text(own);
+            true
+        }
+        Err(err) => {
+            ui.set_status_text(tr.invoke_save_failed(err.to_string().into()));
+            false
+        }
     }
 }
 
-/// 켜기·트리거·두 단축키 변경 처리. 규칙에 어긋난 칸은 저장하지 않고(마지막 저장값 유지)
+/// 트리거 칸을 어떻게 할지.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum TriggerCommit {
+    /// 저장값과 같다.
+    Keep,
+    /// 새 값을 저장한다.
+    Save,
+    /// 규칙에 어긋난 채 칸을 떠났다 — 칸을 저장값으로 되돌린다(빈 칸은 안내 글자 `..` 때문에
+    /// 저장된 것처럼 보인다).
+    Revert,
+    /// 규칙에 어긋났다 — 이유를 보이고 칸은 둔다.
+    Invalid(SnippetError),
+}
+
+pub(crate) fn trigger_commit(text: &str, saved: &str, leaving: bool) -> TriggerCommit {
+    match snippet::validate_trigger(text) {
+        Ok(()) if text == saved => TriggerCommit::Keep,
+        Ok(()) => TriggerCommit::Save,
+        Err(_) if leaving => TriggerCommit::Revert,
+        Err(e) => TriggerCommit::Invalid(e),
+    }
+}
+
+/// 트리거를 치는 동안: 규칙만 알리고 저장하지 않는다.
+fn on_trigger_edited(ui: &SettingsWindow) {
+    let error = match snippet::validate_trigger(&ui.get_snippet_trigger()) {
+        Ok(()) => SharedString::default(),
+        Err(e) => err_text(&ui.global::<Tr>(), &e),
+    };
+    ui.set_snippet_trigger_error(error);
+}
+
+/// 트리거 저장. `leaving` 은 칸을 떠났는가(포커스 이동·페이지 이동·창 닫기), 거짓이면 Enter.
+pub(crate) fn commit_trigger(ui: &SettingsWindow, config: &Rc<RefCell<Config>>, leaving: bool) {
+    let tr = ui.global::<Tr>();
+    let mut cfg = config.borrow_mut();
+    let text = ui.get_snippet_trigger();
+    match trigger_commit(&text, &cfg.engine.snippet.trigger, leaving) {
+        TriggerCommit::Keep => ui.set_snippet_trigger_error("".into()),
+        TriggerCommit::Save => {
+            ui.set_snippet_trigger_error("".into());
+            // 저장에 실패하면 메모리 값도 그대로 둔다 — 다음에 칸을 떠날 때 다시 저장한다.
+            let mut next = cfg.clone();
+            next.engine.snippet.trigger = text.to_string();
+            if save_config(ui, &next, tr.get_applied()) {
+                *cfg = next;
+            }
+        }
+        TriggerCommit::Revert => {
+            ui.set_snippet_trigger(cfg.engine.snippet.trigger.as_str().into());
+            ui.set_snippet_trigger_error("".into());
+        }
+        TriggerCommit::Invalid(e) => ui.set_snippet_trigger_error(err_text(&tr, &e)),
+    }
+}
+
+/// 켜기·두 단축키 변경 처리. 규칙에 어긋난 칸은 저장하지 않고(마지막 저장값 유지)
 /// 칸 아래에 이유를 보인다. 단축키는 비워 두는 것이 정상 옵트아웃이다.
 fn on_config_changed(ui: &SettingsWindow, config: &Rc<RefCell<Config>>) {
     let tr = ui.global::<Tr>();
     let mut cfg = config.borrow_mut();
     let mut next = cfg.engine.snippet.clone();
     next.enabled = ui.get_snippet_enabled();
-
-    let trigger = ui.get_snippet_trigger().to_string();
-    match snippet::validate_trigger(&trigger) {
-        Ok(()) => {
-            next.trigger = trigger;
-            ui.set_snippet_trigger_error("".into());
-        }
-        Err(e) => ui.set_snippet_trigger_error(err_text(&tr, &e)),
-    }
 
     let reg = crate::key_check::split_keys(&ui.get_snippet_register_keys());
     let bad = invalid_hotkeys(&reg);
@@ -729,7 +784,22 @@ pub(crate) fn wire(
     ui.set_snippet_io_path(default_io_path().into());
     refresh(ui, &st);
 
-    // 켜기·트리거·단축키.
+    // 트리거.
+    {
+        let w = ui.as_weak();
+        ui.on_snippet_trigger_edited(move || on_trigger_edited(&w.unwrap()));
+        let (w, config) = (ui.as_weak(), config.clone());
+        ui.on_snippet_trigger_commit(move |leaving| {
+            let ui = w.unwrap();
+            // 다른 창으로 갔을 때도 칸은 포커스를 잃는다 — 고치던 값을 저장하거나 되돌리지 않는다.
+            // 창으로 돌아오면 포커스도 돌아오고, 창을 닫으면 `main` 이 마저 저장한다.
+            let window_active = ui.window().with_winit_window(|win| win.has_focus()).unwrap_or(true);
+            if !leaving || window_active {
+                commit_trigger(&ui, &config, leaving);
+            }
+        });
+    }
+    // 켜기·단축키.
     {
         let (w, config) = (ui.as_weak(), config.clone());
         ui.on_snippet_config_changed(move || on_config_changed(&w.unwrap(), &config));

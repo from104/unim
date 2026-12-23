@@ -687,6 +687,8 @@ export component UnimField inherits Rectangle {
     in property <length> font-size: Theme.text-body-sm;
     callback edited(string);
     callback accepted(string);
+    // 포커스가 떠났다. 치는 도중 값이 저장되면 안 되는 칸이 여기서 저장한다.
+    callback focus-left();
     forward-focus: ti;
     public function select-all() { ti.select-all(); }
     public function copy() { ti.copy(); }
@@ -743,6 +745,9 @@ export component UnimField inherits Rectangle {
                 accessible-label: root.a11y-label;
                 edited => { root.edited(self.text); }
                 accepted => { root.accepted(self.text); }
+                changed has-focus => {
+                    if (!self.has-focus) { root.focus-left(); }
+                }
                 // 포커스 없이 글이 통째로 바뀌면(Rust 가 다른 행 내용을 채움) 스크롤을 처음으로 되돌린다.
                 changed text => {
                     if (!self.has-focus) { self.computed-x = 0px; }

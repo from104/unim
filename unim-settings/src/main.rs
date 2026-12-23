@@ -368,6 +368,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(any(target_os = "linux", windows))]
     probe_microphones(&ui);
     ui.run()?;
+    // 트리거 칸에 포커스를 둔 채 창을 닫으면 focus-left 가 오지 않는다.
+    snippet_ui::commit_trigger(&ui, &config, true);
     drop(hanja_timer);
     drop(snippet_timer);
     Ok(())
