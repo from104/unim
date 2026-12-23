@@ -718,25 +718,6 @@ impl CompositionManager {
         }
     }
 
-    /// 조합을 시작했다가 바로 같은 글로 확정한다. 조합 없이 넣은 글을 버리는 앱(winit 0.30 은
-    /// `WM_IME_STARTCOMPOSITION` 전의 확정 글을 무시한다)용이다. 한글 음절 확정과 같은 두 세션을
-    /// 쓴다 — 한 세션에 합치면 IMM32 브리지가 조합 시작을 앱에 알리지 않을 수 있다.
-    /// 조합을 시작하지 못하면 단순 삽입한다.
-    pub fn commit_via_composition(
-        &mut self,
-        context: &ITfContext,
-        tid: u32,
-        text: &str,
-        comp_sink: &ITfCompositionSink,
-    ) {
-        self.start_composition(context, tid, text, comp_sink);
-        if self.is_active() {
-            self.end_composition_with_text(context, tid, text);
-        } else {
-            self.insert_text(context, tid, text);
-        }
-    }
-
     /// `AutoTypeFix` 교체: 커서 앞 `delete_chars` 를 삭제하고 `commit_text` 삽입.
     /// preedit 이 있으면 삽입 후 composition 을 시작하고 self.composition 을 갱신.
     ///

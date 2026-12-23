@@ -38,6 +38,26 @@ fn install_backend_with_app_id() {
     }
 }
 
+/// Windows: 조합 없이 확정된 글(한글 상태의 기호·공백, 영문 상태의 글자)을 winit 이 버리지 않게
+/// 메시지 훅을 단 winit 백엔드를 쓴다(`unim_windows_common::ime_queue`). 실패하면 기본 백엔드로 진행한다.
+#[cfg(windows)]
+fn install_backend_with_ime_hook() {
+    use i_slint_backend_winit::winit::{event_loop::EventLoop, platform::windows::EventLoopBuilderExtWindows};
+
+    let mut events = EventLoop::with_user_event();
+    events.with_msg_hook(unim_windows_common::ime_queue::unpaired_commit_hook());
+    let installed = i_slint_backend_winit::Backend::builder()
+        .with_renderer_name("skia")
+        .with_event_loop_builder(events)
+        .build()
+        .and_then(|b| {
+            slint::platform::set_platform(Box::new(b)).map_err(|e| slint::PlatformError::Other(e.to_string()))
+        });
+    if let Err(e) = installed {
+        eprintln!("[unim-keymap-studio] winit 백엔드 준비 실패 — 기본 백엔드로 진행한다: {e}");
+    }
+}
+
 /// fontconfig 로 실제 설치된 한글 글꼴 이름을 얻는다.
 #[cfg(target_os = "linux")]
 fn linux_korean_font_family() -> Option<String> {
@@ -101,6 +121,8 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
         unsafe { std::env::set_var("SLINT_BACKEND", "winit-skia") };
         #[cfg(target_os = "linux")]
         install_backend_with_app_id();
+        #[cfg(windows)]
+        install_backend_with_ime_hook();
     }
 
     let ui = StudioWindow::new()?;

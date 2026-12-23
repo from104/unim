@@ -43,6 +43,11 @@ i-slint-backend-winit = { workspace = true, features = [
     "x11",
 ] }
 
+[target.'cfg(windows)'.dependencies]
+# 조합 없이 확정된 글을 받는 메시지 훅. 버전은 slint 와 반드시 같아야 한다.
+i-slint-backend-winit = { workspace = true, features = ["renderer-skia"] }
+unim-windows-common = { path = "../unim-windows-common" }
+
 [build-dependencies]
 slint-build.workspace = true
 

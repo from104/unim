@@ -6437,6 +6437,7 @@ dependencies = [
  "unim",
  "unim-keymap-common",
  "unim-num",
+ "unim-windows-common",
 ]
 
 [[package]]
@@ -6529,6 +6530,7 @@ dependencies = [
  "unim",
  "unim-dbus",
  "unim-num",
+ "unim-windows-common",
  "windows",
  "zbus",
 ]

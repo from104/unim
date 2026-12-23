@@ -63,6 +63,26 @@ fn install_backend_with_app_id() {
     }
 }
 
+/// Windows: 조합 없이 확정된 글(한글 상태의 기호·공백, 영문 상태의 글자)을 winit 이 버리지 않게
+/// 메시지 훅을 단 winit 백엔드를 쓴다(`unim_windows_common::ime_queue`). 실패하면 기본 백엔드로 진행한다.
+#[cfg(windows)]
+fn install_backend_with_ime_hook() {
+    use i_slint_backend_winit::winit::{event_loop::EventLoop, platform::windows::EventLoopBuilderExtWindows};
+
+    let mut events = EventLoop::with_user_event();
+    events.with_msg_hook(unim_windows_common::ime_queue::unpaired_commit_hook());
+    let installed = i_slint_backend_winit::Backend::builder()
+        .with_renderer_name("skia")
+        .with_event_loop_builder(events)
+        .build()
+        .and_then(|b| {
+            slint::platform::set_platform(Box::new(b)).map_err(|e| slint::PlatformError::Other(e.to_string()))
+        });
+    if let Err(e) = installed {
+        eprintln!("[unim-settings] winit 백엔드 준비 실패 — 기본 백엔드로 진행한다: {e}");
+    }
+}
+
 /// 백엔드 선택(양 플랫폼 winit-skia 고정). 창을 만들기 전에 한 번 부른다. 설정 창과
 /// 상용구 등록 창(`--snippet-add`)이 같은 설정을 쓴다.
 pub(crate) fn init_slint_backend() {
@@ -84,5 +104,7 @@ pub(crate) fn init_slint_backend() {
         // 않는다(디버깅용 winit-software 등이 이 블록에 막히면 안 된다).
         #[cfg(target_os = "linux")]
         install_backend_with_app_id();
+        #[cfg(windows)]
+        install_backend_with_ime_hook();
     }
 }
