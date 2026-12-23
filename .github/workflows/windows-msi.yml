@@ -28,12 +28,21 @@ on:
       - 'help/**'
       - 'src/**'
       - 'unim-asr/**'
+      # 음성 입력도 이 MSI 에 들어간다(windows-voice.yml 을 부른다).
+      - 'unim-voice/**'
+      - 'unim-voice-api/**'
+      - 'unim-voice-engines/**'
+      - 'build-support/**'
+      - 'scripts/fetch-sherpa-onnx.sh'
+      - 'scripts/ci/gen-voice-wxi.ps1'
+      - '.github/workflows/windows-voice.yml'
       - 'Cargo.toml'
       - 'Cargo.lock'
       - '.github/workflows/windows-msi.yml'
       # 설치·등록·기능 실측 스크립트 — 이 파일만 고쳐도 잡이 돌아야 한다.
       # (push 쪽에는 paths 필터가 없다 — 위 주석의 태그 스킵 방지 정책 그대로.)
       - 'scripts/ci/verify-msi.ps1'
+      - 'scripts/ci/verify-msi-upgrade.ps1'
   workflow_dispatch:
 
 env:
@@ -59,9 +68,9 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
 
 jobs:
-  # 검사·시험(dev 프로필)과 MSI 빌드(release)는 컴파일 결과를 거의 나누지 못한다. 한 잡에서
-  # 차례로 하면 시간만 더해지므로 나란히 돌린다. 태그 빌드의 릴리스 첨부(publish-msi)는 둘 다
-  # 통과해야 한다.
+  # 검사·시험(dev 프로필), 본체 빌드(release), 음성 입력 빌드(Vulkan)는 컴파일 결과를 거의 나누지
+  # 못한다. 한 잡에서 차례로 하면 시간만 더해지므로 나란히 돌리고, build-msi 가 두 빌드의 산출물을
+  # 받아 MSI 로 묶고 설치 시험을 한다. 태그 빌드의 릴리스 첨부(publish-msi)는 모두 통과해야 한다.
   test-windows:
     name: Clippy & test (MSVC)
     runs-on: windows-2022
@@ -128,15 +137,18 @@ jobs:
             -p unim-keymap-common `
             -p unim-keymap-studio
 
-  build-msi:
-    name: Build MSVC + WiX MSI
+  build-voice:
+    name: Voice input
+    uses: ./.github/workflows/windows-voice.yml
+    permissions:
+      contents: read
+
+  build-main:
+    name: Build MSVC binaries
     runs-on: windows-2022
     timeout-minutes: 60
     permissions:
       contents: read
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-      artifact: ${{ steps.msi-artifact.outputs.name }}
 
     steps:
       - uses: actions/checkout@v4
@@ -241,6 +253,47 @@ jobs:
 
           [[ $missing -eq 0 ]]
 
+      # build-msi 가 받아 MSI 로 묶는다(IMM32 .ime 는 진단용으로만 함께 둔다). 받는 쪽에서 같은
+      # 경로에 풀리도록 target/ 아래 구조를 그대로 둔다.
+      - name: Upload binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: unim-x64-binaries
+          path: |
+            target/${{ env.WIN_TARGET }}/release/unim_tsf.dll
+            target/${{ env.WIN_TARGET }}/release/unim-*.exe
+            target/${{ env.WIN_TARGET }}/release/unim_imm32.ime
+            target/i686-pc-windows-msvc/release/unim_tsf.dll
+            target/i686-pc-windows-msvc/release/unim_imm32.ime
+          if-no-files-found: error
+          retention-days: 7
+
+  build-msi:
+    name: WiX MSI + install tests
+    needs: [build-main, build-voice]
+    runs-on: windows-2022
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      artifact: ${{ steps.msi-artifact.outputs.name }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download binaries
+        uses: actions/download-artifact@v4
+        with:
+          name: unim-x64-binaries
+          path: target
+
+      - name: Download voice input files
+        uses: actions/download-artifact@v4
+        with:
+          name: unim-voice-stage
+          path: voice-stage
+
       - name: Read workspace version
         id: version
         shell: bash
@@ -287,12 +340,26 @@ jobs:
 
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+          # 음성 입력 조각: DLL 목록은 빌드가 정하므로(CPU 변형·Vulkan) 스테이지 폴더에서 만든다.
+          $stage = (Resolve-Path "voice-stage").Path
+          $wxi = Join-Path $env:RUNNER_TEMP "voice-dlls.wxi"
+          & scripts\ci\gen-voice-wxi.ps1 -DllDir $stage -Out $wxi
+          & $candle `
+            -arch x64 `
+            -dVOICE_STAGE="$stage" `
+            -dVoiceDllsWxi="$wxi" `
+            -out "installer\wix\unim-voice.wixobj" `
+            "installer\wix\unim-voice.wxs"
+
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
           $msi = "$dist\unim-${{ steps.version.outputs.version }}-x64.msi"
           & $light `
             -sval `
             -ext WixUtilExtension `
             -out "$msi" `
-            "installer\wix\unim.wixobj"
+            "installer\wix\unim.wixobj" `
+            "installer\wix\unim-voice.wixobj"
 
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -448,7 +515,7 @@ jobs:
           # 불일치가 아니라 이 인자 전달 버그였다.
           & $ps -NoProfile -ExecutionPolicy Bypass -File "scripts\ci\verify-msi.ps1" `
                 -MsiPath $msi -Phase scan -ArtifactDir "msi-verify" `
-                -ScanPaths "target\${env:WIN_TARGET}\release;target\i686-pc-windows-msvc\release"
+                -ScanPaths "target\${env:WIN_TARGET}\release;target\i686-pc-windows-msvc\release;voice-stage"
           exit $LASTEXITCODE
 
       # ── 설치·등록·DLL 로드·기능·제거 실측 (scripts/ci/verify-msi.ps1) ──────
@@ -510,6 +577,25 @@ jobs:
                 -MsiPath $msi -Phase uninstall -ArtifactDir "msi-verify"
           exit $LASTEXITCODE
 
+      # 0.5.1 까지는 음성 입력이 별도 MSI 였다. 두 MSI 를 모두 깐 PC 에서 이 MSI 로 올렸을 때 옛 음성
+      # MSI 가 사라지고 음성 파일은 새 판으로 남는지 본다. 사용자의 설치가 깨지는 경로라 필수다.
+      - name: 'Upgrade from v0.5.1 main + voice MSI (scripts/ci/verify-msi-upgrade.ps1)'
+        timeout-minutes: 10
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download v0.5.1 --repo from104/unim --dir old-msi `
+            --pattern 'unim-0.5.1-x64.msi' --pattern 'unim-voice-0.5.1-x64.msi' `
+            --pattern 'SHA256SUMS-msi' --pattern 'SHA256SUMS-voice-msi'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $ps  = "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"
+          & $ps -NoProfile -ExecutionPolicy Bypass -File "scripts\ci\verify-msi-upgrade.ps1" `
+                -OldDir old-msi `
+                -MsiPath "dist\unim-${{ steps.version.outputs.version }}-x64.msi" `
+                -VoiceStage voice-stage -ArtifactDir "msi-verify"
+          exit $LASTEXITCODE
+
       - name: Upload verification artifacts
         if: always()
         uses: actions/upload-artifact@v4
@@ -548,17 +634,6 @@ jobs:
             dist/SHA256SUMS-msi
           if-no-files-found: error
           retention-days: 30
-
-      - name: Upload raw binaries (for diagnostics)
-        uses: actions/upload-artifact@v4
-        with:
-          name: unim-${{ steps.version.outputs.version }}-x64-binaries
-          path: |
-            target/${{ env.WIN_TARGET }}/release/unim_tsf.dll
-            target/${{ env.WIN_TARGET }}/release/unim_imm32.ime
-            target/i686-pc-windows-msvc/release/unim_imm32.ime
-          if-no-files-found: error
-          retention-days: 7
 
   # ── 릴리스 첨부 (태그 빌드 전용) ──────────────────────────────────────
   # 아티팩트는 로그인해야 받을 수 있고 보관 기간도 짧다. 일반 사용자가 받을 수

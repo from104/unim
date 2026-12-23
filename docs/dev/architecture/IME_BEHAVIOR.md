@@ -173,7 +173,7 @@ Insert·Shift+Insert(붙여넣기)·Ctrl+Insert(복사)·Ctrl+Alt+Shift+Insert �
   키만 먹고 아무 일도 안 일어나는 것 방지). 서비스를 나중에 설치하면 데몬 재시작이나 설정
   저장 뒤부터 켜진다.
 - **Windows (0.5.0)**: Linux 와 같은 기능이며 구조만 다르다. 음성 프로세스 `unim-voice.exe`
-  (별도 선택 설치 MSI `unim-voice-<버전>-x64.msi`)는 허브 `unim-popup-win` 이 띄우고 감시한다
+  (0.5.2 부터 본 MSI 에 포함)는 받아 둔 인식 모델이 있을 때만 허브 `unim-popup-win` 이 띄우고 감시한다
   (`voice_proc.rs` — 죽으면 간격을 두고 다시 띄운다). 허브·음성 프로세스·TSF 는 named pipe 로
   통신하며 와이어 계약은 [`voice-windows-wire.md`](voice-windows-wire.md) 에 있다. TSF 는 포커스·블러를
   허브에 알리고 허브가 시킨 글자 확정(commit)을 한다. 허브는 `role=voice` 를 **자기가 띄운 자식 pid**의

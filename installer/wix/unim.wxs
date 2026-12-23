@@ -6,7 +6,8 @@
     candle.exe -arch x64 -dWIN_OUT_DIR=target\x86_64-pc-windows-msvc\release ^
                -dWIN_OUT_DIR32=target\i686-pc-windows-msvc\release ^
                -out unim.wixobj installer\wix\unim.wxs
-    light.exe   -ext WixUIExtension -out dist\unim-x64.msi unim.wixobj
+    (음성 입력 조각 unim-voice.wxs 도 따로 candle 한다. 변수는 그 파일 머리 주석)
+    light.exe   -ext WixUtilExtension -out dist\unim-x64.msi unim.wixobj unim-voice.wixobj
 
   Or via cargo-wix (flags written without leading dashes to keep this XML
   comment valid; supply them literally on the command line):
@@ -46,6 +47,16 @@
     <MajorUpgrade Schedule="afterInstallValidate"
                   AllowSameVersionUpgrades="yes"
                   DowngradeErrorMessage="A newer version of UNIM is already installed." />
+
+    <!-- 0.5.1 까지의 별도 음성 MSI("UNIM Voice Input"). 음성 입력이 이 MSI 로 들어왔으므로
+         설치할 때 찾아서 지운다. 제거는 위 MajorUpgrade 의 RemoveExistingProducts 가 함께 하고
+         (새 파일을 놓기 전), 버전은 가리지 않는다. UpgradeCode 는 옛 MSI 의 영구 식별자다. -->
+    <Upgrade Id="F84641B5-02B1-4BE1-9947-A31D0E695877">
+      <UpgradeVersion Property="OLD_VOICE_MSI_FOUND"
+                      Minimum="0.0.0"
+                      IncludeMinimum="yes"
+                      OnlyDetect="no" />
+    </Upgrade>
 
     <Media Id="1" Cabinet="unim.cab" EmbedCab="yes" />
 
@@ -458,6 +469,7 @@
       <ComponentRef Id="LicenseFile" />
       <ComponentRef Id="ThirdPartyLicenses" />
       <ComponentRef Id="HelpFiles" />
+      <ComponentGroupRef Id="VoiceInput" />
     </Feature>
 
     <!--
@@ -472,9 +484,8 @@
                            TerminateProcess="0"
                            RebootPrompt="no" />
 
-    <!-- 음성 입력 애드온(별도 MSI)의 unim-voice.exe 는 허브(unim-popup-win)가 띄운 자식이다.
-         본 MSI 를 업그레이드하거나 제거할 때 같이 끝내 파일 점유와 고아 프로세스를 막는다.
-         애드온이 없으면 대상 프로세스가 없어 무해하다. -->
+    <!-- 음성 입력 unim-voice.exe 는 허브(unim-popup-win)가 띄운 자식이다.
+         업그레이드하거나 제거할 때 같이 끝내 파일 점유와 고아 프로세스를 막는다. -->
     <util:CloseApplication Id="CloseUnimVoice"
                            Target="unim-voice.exe"
                            CloseMessage="no"

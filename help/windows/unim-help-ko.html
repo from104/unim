@@ -765,12 +765,11 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 </ul>
 </blockquote>
 <h6 id="user-guide--음성-입력-windows">음성 입력 (Windows)</h6>
-<p>Windows 에서도 리눅스와 같은 기능이다. 말한 내용을 <strong>이 컴퓨터 안에서만</strong> 인식해 입력 중인 칸에 넣고, 소리를 인터넷으로 보내지 않는다. 단, <strong>본 UNIM 과 별도의 선택 설치 파일</strong>이며 <strong>x64(AMD64) Windows 10/11 전용</strong>이다(ARM 용 Windows·32비트 Windows 는 지원하지 않는다). 설정은 설정 앱에서 한다. <code>unim-cli</code> 도 0.5.1 부터 Windows 에 들어 있어 모델 받기·설정 바꾸기는 되지만, 음성 켜기·끄기(<code>voice toggle/start/stop</code>)는 Windows 에서 안 되므로 단축키나 음성 막대를 쓴다.</p>
+<p>Windows 에서도 리눅스와 같은 기능이다. 말한 내용을 <strong>이 컴퓨터 안에서만</strong> 인식해 입력 중인 칸에 넣고, 소리를 인터넷으로 보내지 않는다. 0.5.2 부터 <strong>UNIM 에 함께 설치된다</strong>(0.5.1 까지는 별도 설치 파일이었다). <strong>x64(AMD64) Windows 10/11 전용</strong>이다(ARM 용 Windows·32비트 Windows 는 지원하지 않는다). 설정은 설정 앱에서 한다. <code>unim-cli</code> 도 0.5.1 부터 Windows 에 들어 있어 모델 받기·설정 바꾸기는 되지만, 음성 켜기·끄기(<code>voice toggle/start/stop</code>)는 Windows 에서 안 되므로 단축키나 음성 막대를 쓴다.</p>
 <ol>
-<li><strong>UNIM 을 먼저 설치한다.</strong> 본 UNIM 이 없으면 음성 설치 파일은 안내만 띄우고 설치되지 않는다. 본 UNIM 과 음성 MSI 는 같은 버전으로 함께 올린다 — 버전이 다르면 설정 앱이 권하는 모델을 옛 음성 서비스가 모를 수 있다.</li>
-<li><a href="https://github.com/from104/unim/releases">Releases</a> 에서 <code>unim-voice-&lt;버전&gt;-x64.msi</code>(Vulkan 빌드)와 <code>SHA256SUMS-voice-msi</code> 를 받아 체크섬을 확인하고 MSI 를 실행한다. 한 줄 설치 <code>install.ps1</code> 은 설치 직전에 음성 입력도 설치할지 한 번 묻는다(기본 아니오). 묻지 않고 한 번에 하려면 PowerShell 에서 <code>$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex</code> 를 쓴다(<code>'0'</code> 이면 묻지 않고 제외. 본 UNIM 을 설치한 뒤 같은 검증을 거쳐 음성 MSI 도 설치하며, UAC 승인이 한 번 더 뜨며, 거부해도 본 UNIM 은 그대로 설치돼 있고 음성 입력만 건너뛴다).</li>
-<li><strong>이미 켜져 있던 앱은 다시 켠다</strong>(또는 로그아웃 후 다시 로그인하거나 재부팅한다). 음성 MSI 를 처음 설치한 뒤에도 실행 중이던 앱은 "음성 입력 미설치" 로 기억하고 있어, 다시 켜기 전에는 그 앱에 음성 글자가 들어가지 않는다. (본 UNIM MSI 를 업데이트했을 때도 실행 중이던 앱은 다시 켜기 전까지 옛 입력기 DLL 을 쓴다.)</li>
-<li>설정 앱의 「음성 입력」 페이지에서 <strong>「인식 모델 파일」</strong> 의 모델 옆 <strong>「받기…」</strong> 를 눌러 인식 모델을 한 번 받는다. 모델 이름·출처·라이선스·크기를 확인하고 동의한 뒤에만 받으며, 파일은 <code>%LOCALAPPDATA%\unim\models\</code> 에 저장된다. 이 컴퓨터에 맞는 모델이 권장되고, 별도 그래픽카드(Vulkan)가 있을 때만 Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB)이 자동으로 고른 기본이고, CPU 만 있거나 내장 그래픽뿐이면 Qwen3-ASR 0.6B(Q8_0, 약 850MB)를 쓴다. 나중에 같은 페이지의 「인식 모델」에서 바꿀 수 있다(음성 막대의 톱니 패널에는 없다).</li>
+<li>UNIM 을 설치한다. 음성 입력도 함께 들어가며, 인식 모델을 받기 전까지는 음성 막대와 단축키가 나타나지 않는다. 0.5.1 까지의 별도 「UNIM Voice Input」 이 깔려 있으면 UNIM 을 올릴 때 자동으로 지우고 새 것으로 바꾼다. 받아 둔 모델과 설정은 그대로다. <strong>옛 <code>unim-voice-&lt;버전&gt;-x64.msi</code> 를 다시 설치하지 않는다</strong> — 새 파일이 옛 파일로 바뀔 수 있다.</li>
+<li><strong>이미 켜져 있던 앱은 다시 켠다</strong>(또는 로그아웃 후 다시 로그인하거나 재부팅한다). UNIM 을 설치하거나 업데이트했을 때 실행 중이던 앱은 다시 켜기 전까지 옛 입력기 DLL 을 써서 음성 글자가 들어가지 않을 수 있다.</li>
+<li>설정 앱의 「음성 입력」 페이지에서 <strong>「인식 모델 파일」</strong> 의 모델 옆 <strong>「받기…」</strong> 를 눌러 인식 모델을 한 번 받는다. 모델 이름·출처·라이선스·크기를 확인하고 동의한 뒤에만 받으며, 파일은 <code>%LOCALAPPDATA%\unim\models\</code> 에 저장된다. 이 컴퓨터에 맞는 모델이 권장되고, 별도 그래픽카드(Vulkan)가 있을 때만 Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB)이 자동으로 고른 기본이고, CPU 만 있거나 내장 그래픽뿐이면 Qwen3-ASR 0.6B(Q8_0, 약 850MB)를 쓴다. 받기가 끝나면 몇 초 안에 음성 막대가 나타난다. 나중에 같은 페이지의 「인식 모델」에서 바꿀 수 있다(음성 막대의 톱니 패널에는 없다).</li>
 </ol>
 <p><strong>쓰는 법</strong>: 기본 단축키 <strong><code>Ctrl+Shift+Insert</code></strong> 로 켜고 끈다(한글·영문 모드와 무관). 듣는 중 <code>Esc</code> 로도 멈춘다. 다른 키가 이미 쓰고 있다면 설정 앱의 「음성 입력」 카드 「음성 입력 토글 단축키」 에서 바꾼다. 화면에는 작은 음성 막대(마이크·톱니 버튼)가 떠 있고, 듣는 동안은 소리 크기와 알아들은 글을 보여 주는 큰 막대로 커진다. 톱니 버튼으로 마이크·마이크 볼륨·신호음·연산 장치를 바로 바꿀 수 있고, 작은 막대는 「화면에 음성 막대 띄우기」 로 끌 수 있다. 듣는 중 글자를 치거나 다른 칸으로 옮기면 멈춘다(「음성 중 키를 치면」 에서 계속 듣게 바꿀 수 있다).</p>
 <ul>
@@ -1078,7 +1077,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <p>이 키는 UNIM이 활성화된 앱 안에서만 동작합니다. 다른 입력기가 선택돼 있으면 그 입력기에게 먼저 전달됩니다.</p>
 </blockquote>
 <h4 id="keyboard-shortcuts--음성-입력-단축키-ctrl--shift--insert--유일한-전역-단축키">음성 입력 단축키 (<code>Ctrl + Shift + Insert</code>) — 유일한 전역 단축키</h4>
-<p>선택 설치인 음성 입력(<code>unim-voice-&lt;버전&gt;-x64.msi</code>)을 설치했다면 <strong><code>Ctrl + Shift + Insert</code></strong> 로 어느 앱에서나 음성 입력을 켜고 끕니다(한글·영문 모드와 무관, 듣는 중 <code>Esc</code> 로도 멈춥니다). 위 키와 달리 이 키는 음성 프로그램이 직접 등록하는 <strong>데스크톱 전역 단축키</strong>(Windows <code>RegisterHotKey</code>)라서 어디서든 동작합니다. 다른 프로그램이 이미 같은 키를 쓰고 있으면 알림이 뜨니, 설정 앱 「음성 입력」 카드의 「음성 입력 토글 단축키」 에서 다른 조합으로 바꾸세요. 자세한 내용은 <a href="#user-guide--음성-입력-windows">사용자 매뉴얼 — 음성 입력 (Windows)</a>을 보세요. (리눅스의 기본값도 같은 <code>Ctrl+Shift+Insert</code> 이며, 엔진이 처리해 이 키는 앱으로 전달되지 않습니다.)</p>
+<p>설정 앱에서 음성 입력의 인식 모델을 받았다면 <strong><code>Ctrl + Shift + Insert</code></strong> 로 어느 앱에서나 음성 입력을 켜고 끕니다(한글·영문 모드와 무관, 듣는 중 <code>Esc</code> 로도 멈춥니다). 위 키와 달리 이 키는 음성 프로그램이 직접 등록하는 <strong>데스크톱 전역 단축키</strong>(Windows <code>RegisterHotKey</code>)라서 어디서든 동작합니다. 다른 프로그램이 이미 같은 키를 쓰고 있으면 알림이 뜨니, 설정 앱 「음성 입력」 카드의 「음성 입력 토글 단축키」 에서 다른 조합으로 바꾸세요. 자세한 내용은 <a href="#user-guide--음성-입력-windows">사용자 매뉴얼 — 음성 입력 (Windows)</a>을 보세요. (리눅스의 기본값도 같은 <code>Ctrl+Shift+Insert</code> 이며, 엔진이 처리해 이 키는 앱으로 전달되지 않습니다.)</p>
 <hr />
 <h3 id="keyboard-shortcuts--windows--언어바트레이-인디케이터-조작">Windows — 언어바(트레이 인디케이터) 조작</h3>
 <p>작업표시줄 시계 옆의 한/영 표시(<code>한</code> / <code>A</code>)가 UNIM의 언어바입니다. 키보드 단축키는 아니지만, 설정·도움말로 가는 상시 경로라 여기 함께 정리합니다.</p>
@@ -1552,11 +1551,11 @@ $env:UNIM_VERSION='v0.5.2'; irm https://raw.githubusercontent.com/from104/unim/m
 </li>
 </ul>
 <p>자세한 절차는 <a href="#user-guide--음성-입력-windows">사용자 매뉴얼 — 음성 입력 (Windows)</a>, 문제가 생기면 <a href="#troubleshooting--15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다">트러블슈팅 15-1</a>을 본다.</p>
-<p><strong>Windows 에서도 되나요?</strong> 됩니다. 본 UNIM 과 별도의 선택 설치 파일 <code>unim-voice-&lt;버전&gt;-x64.msi</code> 를 UNIM 을 먼저 설치한 뒤에 설치하세요(체크섬 <code>SHA256SUMS-voice-msi</code>, 또는 <code>$env:UNIM_VOICE='1'</code> 을 준 <code>install.ps1</code>). 기본 단축키는 <code>Ctrl+Shift+Insert</code> 이고 설정 앱에서 바꿀 수 있습니다. x64(AMD64) Windows 전용입니다. 음성 MSI 를 처음 설치할 때 이미 켜져 있던 앱에는 <strong>그 앱을 다시 켜야(또는 로그아웃 후 다시 로그인·재부팅)</strong> 글자가 들어갑니다. 인식은 Linux 와 같이 이 컴퓨터 안에서만 합니다. 비밀번호 칸에는 일부러 넣지 않습니다. 안 될 때는 <a href="#troubleshooting--15-2-windows--음성-입력이-안-된다">트러블슈팅</a>을 보세요.</p>
+<p><strong>Windows 에서도 되나요?</strong> 됩니다. 0.5.2 부터 UNIM 에 함께 설치되며, 설정 앱에서 인식 모델을 받으면 쓸 수 있습니다(모델을 받기 전에는 음성 막대와 단축키가 나타나지 않습니다). 기본 단축키는 <code>Ctrl+Shift+Insert</code> 이고 설정 앱에서 바꿀 수 있습니다. x64(AMD64) Windows 전용입니다. UNIM 을 설치하거나 업데이트할 때 이미 켜져 있던 앱에는 <strong>그 앱을 다시 켜야(또는 로그아웃 후 다시 로그인·재부팅)</strong> 글자가 들어갑니다. 인식은 Linux 와 같이 이 컴퓨터 안에서만 합니다. 비밀번호 칸에는 일부러 넣지 않습니다. 안 될 때는 <a href="#troubleshooting--15-2-windows--음성-입력이-안-된다">트러블슈팅</a>을 보세요.</p>
 <h3 id="faq--q39-음성-입력은-어떻게-설치하나요">Q39. 음성 입력은 어떻게 설치하나요?</h3>
 <p>기본 설치에는 들어 있지 않은 <strong>선택 설치</strong>다. 쓰려면 아래처럼 따로 설치하고, 인식 모델은 처음 한 번 받는다(위 Q38).</p>
 <ul>
-<li><strong>Windows</strong>: UNIM 을 먼저 설치한 뒤 <code>unim-voice-&lt;버전&gt;-x64.msi</code> 를 설치한다. PowerShell 한 줄 설치 <code>install.ps1</code> 은 음성 입력도 설치할지 한 번 묻는다. <code>$env:UNIM_VOICE='1'</code> 을 주면 묻지 않고 두 파일이 차례로 설치되고, <code>'0'</code> 이면 묻지 않고 제외한다.</li>
+<li><strong>Windows</strong>: 따로 설치할 것이 없다. UNIM 에 들어 있고(0.5.2 부터), 0.5.1 까지의 별도 「UNIM Voice Input」 은 UNIM 을 올릴 때 자동으로 지워진다.</li>
 </ul>
 <p>설치한 뒤 설정 앱의 「음성 입력」에서 모델을 받고, <code>Ctrl+Shift+Insert</code> 를 눌러 켠다. 필요 없어지면 패키지(Windows 는 설정 → 앱의 「UNIM Voice Input」)만 지우면 되고, UNIM 본체에는 영향이 없다.</p>
 <hr />
@@ -1884,7 +1883,7 @@ taskkill /f /im ctfmon.exe
 </ul>
 <hr />
 <h3 id="troubleshooting--15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다">15-1. "음성 모델이 없어요"가 뜨거나 모델 받기가 실패한다</h3>
-<p><strong>🪟 Windows</strong> (별도 음성 설치 파일 <code>unim-voice-&lt;버전&gt;-x64.msi</code> 가 있어야 한다)</p>
+<p><strong>🪟 Windows</strong></p>
 <p><strong>증상</strong>: 음성 입력을 켰더니 음성 막대에 「음성 모델이 없어요 / 눌러서 설정에서 받기」가 뜬다. 또는 모델을 받다가 오류가 난다.</p>
 <p><strong>해결</strong>: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「음성 입력」 페이지의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 qwen3-asr-0.6b 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 <a href="#user-guide--음성-입력-windows">사용자 매뉴얼 — 음성 입력 (Windows)</a>에 있다. (0.5.1 부터는 <code>unim-cli voice model download &lt;id&gt;</code> 로도 받을 수 있다.)</p>
 <p>받기가 실패하면 설정 앱이 아래 문구를 보여 준다. 뜻은 리눅스와 같다.</p>
@@ -1900,16 +1899,16 @@ taskkill /f /im ctfmon.exe
 <hr />
 <h3 id="troubleshooting--15-2-windows--음성-입력이-안-된다">15-2. Windows — 음성 입력이 안 된다</h3>
 <p><strong>🪟 Windows</strong></p>
-<p>음성 입력은 본 UNIM 과 별도 설치 파일(<code>unim-voice-&lt;버전&gt;-x64.msi</code>)이다. 증상별로 위에서부터 확인한다.</p>
+<p>음성 입력은 0.5.2 부터 UNIM 에 함께 설치된다. 증상별로 위에서부터 확인한다.</p>
 <ol>
-<li><strong>음성 막대가 안 뜨거나 단축키가 반응하지 않는다</strong> — 본 UNIM 을 먼저 설치했는지, 음성 MSI 를 설치했는지 확인한다(설정 앱 「음성 입력」 카드에 「음성 입력 모듈이 설치돼 있지 않아요 (unim-voice MSI)」 가 보이면 음성 MSI 가 없는 것이다). 본 UNIM 이 없으면 음성 MSI 는 설치되지 않는다.</li>
-<li><strong>음성은 인식되는 것 같은데 앱에 글자가 안 들어간다</strong> — 음성 MSI 를 처음 설치할 때 <strong>이미 켜 둔 앱</strong>은 "음성 입력 미설치" 로 기억하고 있다(앱마다 한 번만 확인한다). <strong>그 앱을 다시 켜거나, 로그아웃 후 다시 로그인하거나, 재부팅</strong>한다. 본 UNIM MSI 를 업데이트했을 때도 켜 둔 앱은 다시 켜기 전까지 옛 입력기 DLL 을 쓴다. 그래도 안 되면 그 앱 안에서 입력 중인 칸을 클릭해 포커스를 준 뒤 다시 켠다. 비밀번호 칸·입력 칸이 아닌 곳·앞 창이 바뀐 경우에는 일부러 넣지 않는다.</li>
+<li><strong>음성 막대가 안 뜨거나 단축키가 반응하지 않는다</strong> — 인식 모델을 받기 전에는 음성 막대와 단축키가 나타나지 않는다. 설정 앱 「음성 입력」 페이지에서 모델을 받으면 몇 초 안에 나타난다. 모델이 있는데도 안 뜨면 「화면에 음성 막대 띄우기」 가 켜져 있는지 본다. 「음성 입력 구성요소가 없어요」 안내가 보이면 UNIM 을 다시 설치한다.</li>
+<li><strong>음성은 인식되는 것 같은데 앱에 글자가 안 들어간다</strong> — UNIM 을 설치하거나 업데이트할 때 <strong>이미 켜 둔 앱</strong>은 다시 켜기 전까지 옛 입력기 DLL 을 쓴다. <strong>그 앱을 다시 켜거나, 로그아웃 후 다시 로그인하거나, 재부팅</strong>한다. 그래도 안 되면 그 앱 안에서 입력 중인 칸을 클릭해 포커스를 준 뒤 다시 켠다. 비밀번호 칸·입력 칸이 아닌 곳·앞 창이 바뀐 경우에는 일부러 넣지 않는다.</li>
 <li><strong>「마이크를 쓸 수 없어요」 안내가 뜬다</strong> — Windows 개인 정보 설정에서 마이크가 막힌 것이다. 안내를 누르면 마이크 개인 정보 설정이 열린다. 「마이크 액세스」 와 「앱이 마이크에 액세스하도록 허용」(데스크톱 앱 포함)을 켠다. 「마이크를 다른 앱이 쓰고 있어요」 면 그 앱을 닫고, 「마이크가 없어요」 면 마이크를 연결한다.</li>
 <li><strong>단축키(<code>Ctrl+Shift+Insert</code>)가 안 먹는다</strong> — 다른 프로그램이 같은 키를 쓰고 있을 수 있다. 등록에 실패하면 알림이 뜨니, 설정 앱 「음성 입력」 카드의 「음성 입력 토글 단축키」 에서 다른 조합으로 바꾼다.</li>
 <li><strong>비밀번호 칸에서 안 된다</strong> — 의도된 동작이다. 크로미엄 계열 앱의 비밀번호 칸을 포함해 비밀번호 칸에는 음성 글자를 넣지 않는다.</li>
 <li><strong>「음성 모델이 없어요」 / 모델 받기 실패</strong> — 설정 앱에서 모델을 받는다(<a href="#troubleshooting--15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다">15-1</a>과 같다). 모델 파일은 <code>%LOCALAPPDATA%\unim\models\</code> 에 있다.</li>
 </ol>
-<p>이슈로 보고할 때는 <code>%TEMP%\unim-popup-win.log</code> 와 <code>%TEMP%\unim-voice.log</code>(인식·모델·단축키·마이크 오류가 여기에 남는다)를 첨부한다. <code>install.ps1</code> 로 음성 입력을 설치하다 문제가 났다면 <code>%TEMP%\unim-voice-install.log</code> 도 첨부한다.</p>
+<p>이슈로 보고할 때는 <code>%TEMP%\unim-popup-win.log</code> 와 <code>%TEMP%\unim-voice.log</code>(인식·모델·단축키·마이크 오류가 여기에 남는다)를 첨부한다. <code>install.ps1</code> 로 설치하다 문제가 났다면 <code>%TEMP%\unim-install.log</code> 도 첨부한다.</p>
 <h3 id="troubleshooting--빌드-실패">빌드 실패</h3>
 <p><strong>🪟 Windows</strong> — Windows용 UNIM은 <strong>MSI 설치 관리자로만</strong> 배포된다. 일반 사용자가 소스를 빌드할 일은 없다. 설치 자체가 실패했다면 위 「재설치 · 복구 · 제거」 절을 본다. 소스에서 빌드하려는 개발자는 저장소의 <code>docs/dev/windows/</code> 문서를 참고한다.</p>
 <hr />

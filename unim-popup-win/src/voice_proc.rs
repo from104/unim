@@ -1,8 +1,9 @@
 //! 상주 음성 프로세스(`unim-voice.exe --serve`) 감독 — 허브가 띄우고 지킨다(계획 §3, R10, R12).
 //!
-//! - 음성 MSI 가 설치돼 있으면(`HKLM\SOFTWARE\atit.org\UNIM\Voice\InstallDir`, 64비트 보기)
-//!   `<InstallDir>\unim-voice.exe --serve --log-file %TEMP%\unim-voice.log` 를 `CREATE_NO_WINDOW` 로 띄운다.
-//!   키가 없으면 5초마다 다시 본다(나중에 설치해도 재로그인 없이 시작, 제거하면 키가 사라져 다시 안 띄움).
+//! - 음성 입력이 설치돼 있고(`HKLM\SOFTWARE\atit.org\UNIM\Voice\InstallDir`, 64비트 보기) 인식 모델이
+//!   하나라도 있으면 `<InstallDir>\unim-voice.exe --serve --log-file %TEMP%\unim-voice.log` 를 `CREATE_NO_WINDOW` 로 띄운다.
+//!   둘 중 하나라도 없으면 5초마다 다시 본다(모델을 받으면 재로그인 없이 시작, 제거하면 키가 사라져 다시 안 띄움).
+//!   음성은 본 MSI 에 늘 들어 있으므로, 모델을 받지 않은 사용자에게는 막대·단축키·프로세스가 없어야 한다.
 //! - 자식 pid 를 기억한다 — 파이프 연결의 커널 pid 가 이것과 같을 때만 `role=voice` 로 인정(pipe 신원 규칙).
 //! - 예상치 않은 종료는 1s→5s→30s 로 간격을 늘려 다시 띄우고, 5번 연속 실패하면 멈추고 토스트
 //!   ([`crate::voice_logic::RestartPolicy`]).
@@ -42,7 +43,7 @@ const EXE_NAME: &str = "unim-voice.exe";
 pub enum HubEvent {
     /// 5번 연속 실패해 더 띄우지 않는다.
     VoiceGaveUp,
-    /// 음성 설치 여부가 바뀜(작은 막대 표시 판단용).
+    /// 음성을 쓸 수 있는지([`is_installed`])가 바뀜(작은 막대 표시 판단용).
     InstallChanged,
 }
 
@@ -56,7 +57,7 @@ pub fn child_pid() -> u32 {
     CHILD_PID.load(Ordering::SeqCst)
 }
 
-/// 음성 MSI 가 설치돼 있는가(감독 스레드가 5초마다 갱신).
+/// 음성 입력을 쓸 수 있는가 — 설치돼 있고 받아 둔 모델이 있다(감독 스레드가 5초마다 갱신).
 pub fn is_installed() -> bool {
     INSTALLED.load(Ordering::SeqCst)
 }
@@ -87,6 +88,13 @@ pub fn install_dir() -> Option<PathBuf> {
     } else {
         Some(PathBuf::from(s))
     }
+}
+
+/// 인식 모델이 하나라도 있는가 — `unim-voice.exe` 가 찾는 폴더(사용자 폴더와 exe 옆 `models\`)를 본다.
+fn has_model(dir: &Path) -> bool {
+    let mut dirs: Vec<PathBuf> = unim::voice_models::user_dir().into_iter().collect();
+    dirs.push(dir.join("models"));
+    unim::voice_models::any_model_installed_in(&dirs)
 }
 
 /// `<InstallDir>\unim-voice.exe`.
@@ -223,16 +231,16 @@ fn supervise(queue: &IncomingQueue, hwnd_raw: isize) {
         if STOP.load(Ordering::SeqCst) {
             return;
         }
-        let dir = install_dir();
+        let dir = install_dir().filter(|d| has_model(d));
         let installed = dir.is_some();
         INSTALLED.store(installed, Ordering::SeqCst);
         if last_installed != Some(installed) {
             last_installed = Some(installed);
-            logln!("voice_proc: installed={installed}");
+            logln!("voice_proc: usable={installed} (installed + model)");
             push_event(queue, hwnd_raw, HubEvent::InstallChanged);
         }
         let Some(dir) = dir else {
-            // 제거됨 — 다음 설치에서 다시 시작할 수 있게 실패 기록을 지운다.
+            // 제거됐거나 모델이 없음 — 다음 설치에서 다시 시작할 수 있게 실패 기록을 지운다.
             gave_up = false;
             policy.reset();
             if sleep_or_stop(Duration::from_secs(5)) {
