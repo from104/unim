@@ -166,8 +166,26 @@ def get_config(key: str) -> str:
     return out.strip("(),'\" ")
 
 
+# 데몬 엔진은 설정 파일을 2초 간격으로만 다시 본다(src/config.rs reload_if_changed).
+CONFIG_SETTLE_S = 2.2
+_config_changed_at = 0.0
+
+
 def set_config(key: str, value: str) -> None:
+    global _config_changed_at
     _gdbus("SetConfig", key, value)
+    _config_changed_at = time.monotonic()
+
+
+def wait_config_settled() -> None:
+    """마지막 set_config 가 엔진에 닿을 때까지 기다린다.
+
+    일찍 치면 첫 키가 옛 설정(자판)으로 읽힌다 — 재시도로 가려지던 실패다.
+    앞 시나리오가 끝나며 되돌린 설정도 여기에 걸린다.
+    """
+    left = _config_changed_at + CONFIG_SETTLE_S - time.monotonic()
+    if left > 0:
+        time.sleep(left)
 
 
 # ─── 알림(fdo) 기록 — mock_notifyd.py ───────────────────────────────────
@@ -612,7 +630,9 @@ def run_scenario(app_name: str, sc: dict, *,
         res.skipped = "XTEST 가 닿지 않는 앱 (Wayland 네이티브)"
         return res
     if not daemon_alive():
-        res.skipped = "unim-daemon 이 떠 있지 않다"
+        res.ok = False
+        res.known_issue = ""
+        res.notify_note = "unim-daemon 이 떠 있지 않다"
         return res
 
     # 레이아웃 — 사용자 설정을 함부로 바꾸지 않는다.
@@ -627,15 +647,12 @@ def run_scenario(app_name: str, sc: dict, *,
                 return res
             saved_layout = cur
             set_config("korean_layout", want_layout)
-            time.sleep(0.4)
 
     # 시나리오 전용 설정(`"config": {키: 값}`, D-Bus set_config 키). 끝나면 되돌린다.
     saved_cfg: dict = {}
     for ck, cv in (sc.get("config") or {}).items():
         saved_cfg[ck] = get_config(ck)
         set_config(ck, str(cv))
-    if saved_cfg:
-        time.sleep(0.4)
 
     saved_mode = get_mode()
     running = None
@@ -652,12 +669,16 @@ def run_scenario(app_name: str, sc: dict, *,
         if notify_on:
             saved_nlang = get_config("notify_language")
             set_config("notify_language", nsc.get("language", "ko"))
-            time.sleep(0.4)
+        wait_config_settled()
+        if notify_on:
             n_off = len(notify_records())
         running = launch(app_name, sc["name"])
         res.log_path = running.log_path
         if not running.wait_ready():
-            res.skipped = "app.ready 도달 실패 (앱이 뜨지 않음)"
+            # 건너뜀으로 두면 앱이 하나도 안 떠도 초록이 된다.
+            res.ok = False
+            res.known_issue = ""
+            res.notify_note = "app.ready 도달 실패 (앱이 뜨지 않음)"
             return res
 
         running.wid = find_window(app_name)

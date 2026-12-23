@@ -240,6 +240,10 @@ scripts/ci/functional-test.sh ubuntu24.04 --apps gtk3,xim
 scripts/ci/functional-test.sh ubuntu24.04 --scenarios basic-compose,click-commit
 ```
 
+CI(`CI=true`)에서는 앱마다 Xvfb·세션 버스·데몬·`HOME` 을 따로 띄워 동시에 돌린다
+(`UNIM_FUNCTEST_PARALLEL=1`). 로컬에서도 이 값을 주면 같은 방식으로 돌고, `0` 이면 앱을
+차례로 돌린다. 앱별 로그는 `functional-logs/functional-<tag>/<app>.log` 에 남는다.
+
 전제는 두 가지 중 하나다: **설치된 패키지**(기본 — 데몬은 `/usr/libexec/
 unim-daemon`, IM 모듈은 시스템 GTK_PATH/QT_PLUGIN_PATH 가 이미 안다 —
 `scripts/ci/build-{deb,rpm}.sh --smoke` 가 `verify-installed.sh` 직후, 제거

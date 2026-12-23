@@ -276,6 +276,9 @@ per-app input-mode rules, and virtual keyboard / preedit overlay on Wayland.
 %autosetup -n %{name}-%{version}
 
 %build
+# 배포판 기본 RUSTFLAGS 는 디버그 정보를 끝까지 만든다(-Cdebuginfo=2). debug_package 를 꺼 둬서
+# 어차피 버리는 정보라 만들지 않는다 — 컴파일·링크 시간만 든다. 뒤에 온 값이 이긴다.
+export RUSTFLAGS="${RUSTFLAGS:-} -Cdebuginfo=0"
 # debian/rules:62-63 미러: make build + make gnome-extension.
 # MULTIARCH= 강제: Fedora 에는 dpkg-architecture 가 없고 gcc -print-multiarch 도
 # 빈 값이지만(Makefile:16-25 → REAL_LIBDIR=LIBDIR), 환경 편차에 흔들리지 않게

@@ -32,6 +32,10 @@
 #                              스텝 판정 대기(ms)·클릭 직후 안정화 대기(ms)·
 #                              시나리오 전체 재시도 횟수 — CI 전용 튜닝
 #                              (아래 §CI 기본값 참고, harness.py/run.py 가 읽는다)
+#   UNIM_FUNCTEST_PARALLEL     1 이면 앱마다 Xvfb·D-Bus 세션·데몬을 따로 띄워 동시에 돌린다
+#                              (기본: CI=true 일 때 1, 아니면 0). 0 이면 앱을 차례로 돌린다.
+#   UNIM_FUNCTEST_DISPLAY      Xvfb 디스플레이 (기본 :99, 동시 실행은 여기서부터 하나씩 늘린다)
+#   UNIM_FUNCTEST_SKIP_APP_BUILD  1 이면 테스트 앱 빌드를 건너뛴다 (동시 실행의 자식용)
 #
 # ── CI 기본값 (2026-09 실측) ────────────────────────────────────────────────
 # GitHub Actions 는 러너/컨테이너 모두에 CI=true 를 자동으로 심는다. 공유
@@ -46,6 +50,7 @@ if [ -n "${CI:-}" ]; then
     : "${UNIM_HARNESS_STEP_TIMEOUT_MS:=4000}"   # 기본 2500ms → 4000ms
     : "${UNIM_HARNESS_SETTLE_MS:=300}"          # 포커스 클릭 뒤 추가 안정화 (기본 0)
     : "${UNIM_HARNESS_SCENARIO_RETRIES:=1}"     # 실패 시나리오 1회 전체 재시도 (기본 0)
+    : "${UNIM_FUNCTEST_PARALLEL:=1}"
     export UNIM_HARNESS_STEP_TIMEOUT_MS UNIM_HARNESS_SETTLE_MS UNIM_HARNESS_SCENARIO_RETRIES
 fi
 #
@@ -91,8 +96,11 @@ echo "  스크래치    $WORK"
 echo
 
 # ── 정리 ─────────────────────────────────────────────────────────────────
-XVFB_PID="" DAEMON_PID="" XIM_PID=""
+XVFB_PID="" DAEMON_PID="" XIM_PID="" INNER_PID=""
+CHILD_PIDS=()
 cleanup() {
+    [ "${#CHILD_PIDS[@]}" -gt 0 ] && kill "${CHILD_PIDS[@]}" 2>/dev/null
+    [ -n "$INNER_PID" ] && kill -- -"$INNER_PID" 2>/dev/null
     [ -n "$XIM_PID" ] && kill "$XIM_PID" 2>/dev/null || true
     [ -n "$DAEMON_PID" ] && kill "$DAEMON_PID" 2>/dev/null || true
     [ -n "$XVFB_PID" ] && kill "$XVFB_PID" 2>/dev/null || true
@@ -165,6 +173,7 @@ declare -A APP_DIR=(
 BUILD_FAILED=0
 declare -A DIRS_DONE=()
 for app in "${APPS[@]}"; do
+    [ "${UNIM_FUNCTEST_SKIP_APP_BUILD:-0}" = 1 ] && break
     dir="${APP_DIR[$app]:-}"
     if [ -z "$dir" ]; then
         echo "❌ 알 수 없는 앱: $app (gtk3|gtk4|qt5|qt6|xim|gtk3-xim)"
@@ -183,12 +192,51 @@ fi
 echo "✅ 테스트 앱 빌드 완료"
 echo
 
+# ── 1b. 앱별 동시 실행 ───────────────────────────────────────────────────
+# 앱마다 이 스크립트를 다시 불러 Xvfb·D-Bus 세션·데몬·HOME 을 통째로 따로 준다.
+# 시나리오는 대부분 화면·데몬 응답을 기다리는 시간이라 겹쳐도 CPU 가 남는다.
+# 앱끼리 공유하는 것은 읽기 전용 산출물(테스트 앱·설치본)뿐이다.
+if [ "${UNIM_FUNCTEST_PARALLEL:-0}" = 1 ] && [ "${#APPS[@]}" -gt 1 ]; then
+    base="${UNIM_FUNCTEST_DISPLAY:-:99}"; base="${base#:}"; base="${base%%.*}"
+    for i in "${!APPS[@]}"; do
+        app="${APPS[$i]}"
+        args=("$TAG-$app" --apps "$app")
+        [ -n "$SCENARIOS_CSV" ] && args+=(--scenarios "$SCENARIOS_CSV")
+        UNIM_FUNCTEST_PARALLEL=0 UNIM_FUNCTEST_SKIP_APP_BUILD=1 \
+        UNIM_FUNCTEST_DISPLAY=":$((base + i))" UNIM_FUNCTEST_ARTIFACT_DIR="$OUT_DIR" \
+            "${BASH_SOURCE[0]}" "${args[@]}" >"$OUT_DIR/$app.log" 2>&1 &
+        CHILD_PIDS+=("$!")
+    done
+    declare -A CHILD_RC=()
+    for i in "${!APPS[@]}"; do
+        wait "${CHILD_PIDS[$i]}"; CHILD_RC[${APPS[$i]}]=$?
+    done
+    CHILD_PIDS=()
+    FAILED=0
+    for app in "${APPS[@]}"; do
+        echo "::group::$app (rc=${CHILD_RC[$app]})"
+        cat "$OUT_DIR/$app.log"
+        echo "::endgroup::"
+    done
+    echo
+    echo "═══ functional-test ${TAG} 앱별 결과 ═══"
+    for app in "${APPS[@]}"; do
+        if [ "${CHILD_RC[$app]}" -eq 0 ]; then echo "  ✅ $app"; else echo "  ❌ $app (rc=${CHILD_RC[$app]})"; FAILED=1; fi
+        grep -E '통과 [0-9]+' "$OUT_DIR/$app.log" | tail -1
+    done
+    echo "  로그 $OUT_DIR"
+    exit "$FAILED"
+fi
+
 # ── 2. Xvfb 기동 ─────────────────────────────────────────────────────────
 # 준비 확인은 xdotool 로 한다(xdpyinfo 가 아니라) — xdpyinfo 는 배포판에 따라
 # xwininfo 와 별개 패키지라(Fedora 계열) 요구 도구를 늘리고 싶지 않다.
 # xdotool 은 이미 위에서 필수로 확인했다.
 XVFB_DISPLAY="${UNIM_FUNCTEST_DISPLAY:-:99}"
-Xvfb "$XVFB_DISPLAY" -screen 0 1280x800x24 -ac >"$WORK/xvfb.log" 2>&1 &
+# -noreset: 없으면 마지막 클라이언트가 끊길 때마다 서버가 초기화되고, 그 사이의 연결은
+# 거절된다. 아래 준비 확인(xdotool)이 바로 그 마지막 클라이언트라, 부하가 있으면 뒤이어 뜨는
+# unim-xim 이 "Connection refused" 로 죽는다(2026-12-22 앱 동시 실행에서 실측).
+Xvfb "$XVFB_DISPLAY" -screen 0 1280x800x24 -ac -noreset >"$WORK/xvfb.log" 2>&1 &
 XVFB_PID=$!
 XVFB_UP=0
 for i in $(seq 1 50); do
@@ -331,6 +379,11 @@ if [ "$NEED_XIM" = "1" ]; then
     UNIM_DEVELOP=1 XMODIFIERS=@im=unim "$XIM_BIN" >"$WORK/unim-xim.log" 2>&1 &
     echo $! >"$WORK/xim.pid"
     sleep 1
+    if ! kill -0 "$(cat "$WORK/xim.pid")" 2>/dev/null; then
+        echo "❌ unim-xim 이 뜨자마자 종료했다 — 로그:"
+        cat "$WORK/unim-xim.log"
+        exit 3
+    fi
 fi
 
 "$@"

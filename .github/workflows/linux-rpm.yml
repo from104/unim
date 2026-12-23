@@ -100,13 +100,9 @@ jobs:
         shell: bash
         run: scripts/ci/bootstrap-rpm.sh ${{ matrix.tag }}
 
-      - name: Cargo cache
-        # builddep 뒤에 두어야 rustc 존재(캐시 키 계산) 조건이 충족된다.
-        uses: Swatinem/rust-cache@v2
-        with:
-          shared-key: linux-rpm-${{ matrix.tag }}   # 레그별 분리 (skia 등)
-          cache-targets: true
-          cache-on-failure: true
+      # Cargo 캐시는 두지 않는다. 태그 실행은 기본 브랜치의 캐시만 읽는데 이 워크플로는
+      # 거기서 돌지 않아 남는 것이 없고, 리허설이 배포판마다
+      # 1.5GB 씩 저장하면 저장소 한도(10GB)를 넘겨 상시 게이트의 캐시를 밀어낸다.
 
       - name: Build + verify + smoke (scripts/ci/build-rpm.sh)
         shell: bash
