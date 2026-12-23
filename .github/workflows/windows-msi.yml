@@ -24,6 +24,8 @@ on:
       - 'unim-keymap-common/**'
       - 'unim-capi/**'
       - 'installer/**'
+      - 'NOTICE'
+      - 'LICENSES/**'
       - 'data/icons/**'
       - 'help/**'
       - 'src/**'

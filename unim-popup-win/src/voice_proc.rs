@@ -4,6 +4,7 @@
 //!   하나라도 있으면 `<InstallDir>\unim-voice.exe --serve --log-file %TEMP%\unim-voice.log` 를 `CREATE_NO_WINDOW` 로 띄운다.
 //!   둘 중 하나라도 없으면 5초마다 다시 본다(모델을 받으면 재로그인 없이 시작, 제거하면 키가 사라져 다시 안 띄움).
 //!   음성은 본 MSI 에 늘 들어 있으므로, 모델을 받지 않은 사용자에게는 막대·단축키·프로세스가 없어야 한다.
+//!   도는 중에 마지막 모델이 지워지면 자식을 끝내고 다시 기다린다.
 //! - 자식 pid 를 기억한다 — 파이프 연결의 커널 pid 가 이것과 같을 때만 `role=voice` 로 인정(pipe 신원 규칙).
 //! - 예상치 않은 종료는 1s→5s→30s 로 간격을 늘려 다시 띄우고, 5번 연속 실패하면 멈추고 토스트
 //!   ([`crate::voice_logic::RestartPolicy`]).
@@ -197,10 +198,16 @@ enum ChildEnd {
     Exited(Option<ExitStatus>),
     /// 허브가 멈추며 끝냈다.
     Stopped,
+    /// 마지막 모델이 지워져 끝냈다.
+    NoModel,
 }
 
-/// 자식이 끝나거나 허브가 멈출 때까지 기다린다.
-fn wait_child(child: &mut Child) -> ChildEnd {
+/// 도는 자식을 두고 모델이 남아 있는지 다시 보는 간격.
+const MODEL_CHECK: Duration = Duration::from_secs(5);
+
+/// 자식이 끝나거나, 허브가 멈추거나, 마지막 모델이 지워질 때까지 기다린다.
+fn wait_child(child: &mut Child, dir: &Path) -> ChildEnd {
+    let mut checked = Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(s)) => return ChildEnd::Exited(Some(s)),
@@ -214,6 +221,14 @@ fn wait_child(child: &mut Child) -> ChildEnd {
             let _ = child.kill();
             let _ = child.wait();
             return ChildEnd::Stopped;
+        }
+        if checked.elapsed() >= MODEL_CHECK {
+            checked = Instant::now();
+            if !has_model(dir) {
+                let _ = child.kill();
+                let _ = child.wait();
+                return ChildEnd::NoModel;
+            }
         }
         std::thread::sleep(Duration::from_millis(500));
     }
@@ -290,17 +305,22 @@ fn supervise(queue: &IncomingQueue, hwnd_raw: isize) {
         }
         logln!("voice_proc: spawned pid={pid} exe={}", exe.display());
         let started = Instant::now();
-        let ended = wait_child(&mut child);
+        let ended = wait_child(&mut child, &dir);
         CHILD_PID.store(0, Ordering::SeqCst);
-        let ChildEnd::Exited(status) = ended else {
-            return;
+        let status = match ended {
+            ChildEnd::Exited(status) => status,
+            ChildEnd::Stopped => return,
+            ChildEnd::NoModel => {
+                logln!("voice_proc: last model removed — stopped pid={pid}");
+                continue;
+            }
         };
         logln!(
             "voice_proc: child exited status={status:?} after {:?}",
             started.elapsed()
         );
-        // 설치·제거 중이거나 파일/키가 사라졌다면 예상된 종료다.
-        if msi_running() || install_dir().is_none() || !exe.exists() {
+        // 설치·제거 중이거나 파일·키·모델이 사라졌다면 예상된 종료다.
+        if msi_running() || install_dir().is_none() || !exe.exists() || !has_model(&dir) {
             policy.reset();
             continue;
         }

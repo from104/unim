@@ -54,7 +54,12 @@ foreach ($m in @('SHA256SUMS-msi', 'SHA256SUMS-voice-msi')) {
     if ($name -like 'unim-voice-*') { $oldVoice = $path } else { $oldMain = $path }
 }
 
-Assert-That ((Get-UnimProducts).Count -eq 0) '시작할 때 UNIM 이 깔려 있지 않다'
+# 앞 단계의 제거가 실패해 새 MSI 가 남았으면 치우고 시작한다(제거 자체의 합격 여부는 4단계가 본다).
+if (@(Get-UnimProducts).Count -ne 0) {
+    Write-Host '::warning::앞 단계가 UNIM 을 남겨 두어 먼저 제거한다'
+    Invoke-Msi '/x' $msi 'upgrade-0-cleanup.log'
+}
+Assert-That (@(Get-UnimProducts).Count -eq 0) '시작할 때 UNIM 이 깔려 있지 않다'
 Invoke-Msi '/i' $oldMain 'upgrade-1-old-main.log'
 Invoke-Msi '/i' $oldVoice 'upgrade-2-old-voice.log'
 Assert-That ((Get-UnimProducts) -contains 'UNIM Voice Input') '옛 음성 MSI 가 등록됐다'
@@ -73,17 +78,21 @@ foreach ($f in $want) {
 $got = @(Get-ChildItem -LiteralPath $voice -File | Where-Object { $_.Extension -in '.exe', '.dll' })
 Assert-That ($got.Count -eq $want.Count) "voice 의 exe·DLL 개수 $($got.Count) = $($want.Count)"
 
+$docs = @(Get-ChildItem -LiteralPath $voice -File | Where-Object { $_.Extension -notin '.exe', '.dll' })
+Assert-That ($docs.Count -eq 5) "voice 의 고지·라이선스 파일 5개 ($($docs.Name -join ', '))"
+
 $leaf = Split-Path -Leaf $msi
 $ver = [regex]::Match($leaf, '^unim-(\d+\.\d+\.\d+)-').Groups[1].Value
 foreach ($k in $voiceKeys) {
-    $v = (Get-ItemProperty -LiteralPath $k).Version
-    Assert-That ($v -eq $ver) "$k Version=$v"
+    $reg = Get-ItemProperty -LiteralPath $k
+    Assert-That ($reg.Version -eq $ver) "$k Version=$($reg.Version)"
+    Assert-That ("$($reg.InstallDir)".TrimEnd('\') -eq $voice) "$k InstallDir=$($reg.InstallDir)"
 }
 $p = Start-Process -FilePath (Join-Path $voice 'unim-voice.exe') -ArgumentList '--help' -PassThru -Wait -WindowStyle Hidden
 Assert-That ($p.ExitCode -eq 0) "unim-voice.exe --help (exit $($p.ExitCode))"
 
 Invoke-Msi '/x' $msi 'upgrade-4-uninstall.log'
-Assert-That ((Get-UnimProducts).Count -eq 0) '제거 뒤 설치 항목이 없다'
+Assert-That (@(Get-UnimProducts).Count -eq 0) '제거 뒤 설치 항목이 없다'
 for ($i = 0; $i -lt 30 -and (Test-Path -LiteralPath $inst); $i++) { Start-Sleep -Milliseconds 500 }
 Assert-That (-not (Test-Path -LiteralPath $inst)) '제거 뒤 설치 폴더가 없다'
 foreach ($k in $voiceKeys) { Assert-That (-not (Test-Path -LiteralPath $k)) "제거 뒤 $k 없음" }
