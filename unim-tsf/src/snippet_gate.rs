@@ -148,7 +148,7 @@ pub fn tail_hidden(seen: Option<(&str, u32, u32)>, collapsed: bool, expected: &s
         (collapsed || cursor == anchor)
             && (doc_hidden(text, cursor, expected)
                 // 지울 글 전체가 조합으로 떠 있는 경우(한 글자 트리거). 앞이 숨겨졌는지 알 수 없다.
-                || (text == expected && text.chars().count() == cursor as usize))
+                || (collapsed && text == expected && text.chars().count() == cursor as usize))
     })
 }
 
@@ -416,6 +416,8 @@ mod tests {
         // 조합 글자만 보이는 문서.
         assert!(tail_hidden(Some(("소", 1, 0)), true, "주소"));
         assert!(tail_hidden(Some(("주소", 2, 0)), true, "주소"));
+        // 조합이 없는데 글이 그대로 읽히면 숨긴 문서가 아니다(빈 칸에 약어만 친 경우).
+        assert!(!tail_hidden(Some(("주소..", 4, 4)), false, "주소.."));
         // 선택이 있거나 다른 글이 보이면 믿지 않는다.
         assert!(!tail_hidden(Some(("소", 1, 0)), false, "주소"));
         assert!(!tail_hidden(Some(("hello", 5, 5)), false, "주소."));
