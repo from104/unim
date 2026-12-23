@@ -476,7 +476,9 @@
       업그레이드/제거 시 실행 중인 렌더러 exe 점유 해제. 렌더러는 창 메시지를
       처리하지 않을 수 있으므로 CloseMessage 가 아니라 TerminateProcess 강제
       종료가 정답(상태 없음 — 다음 render 가 전체 복원, §7). WiX 3.x 의
-      util:CloseApplication 은 InstallValidate 앞에 자체 스케줄된다.
+      util:CloseApplication 의 종료는 제거 때 파일·폴더를 지운 뒤에 돈다
+      (win11 로그 실측). 그래서 두 exe 는 설치 폴더를 작업 폴더로 잡으면 안 된다
+      (빈 폴더가 남는다 — unim-popup-win/src/voice_proc.rs spawn_voice).
     -->
     <util:CloseApplication Id="CloseUnimPopupWin"
                            Target="unim-popup-win.exe"

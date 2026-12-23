@@ -178,13 +178,19 @@ pub fn shutdown() {
 }
 
 /// 음성 프로세스를 창 없이 띄운다.
-fn spawn_voice(exe: &Path, dir: &Path) -> std::io::Result<Child> {
+///
+/// 작업 폴더를 설치 폴더로 두면 제거할 때 프로세스가 `voice` 폴더를 붙들어 빈 폴더가 남는다(win11 실측,
+/// MSI 오류 2911). DLL 은 exe 옆에서 찾으므로 Windows 폴더로 둔다. ggml 은 작업 폴더에서도 DLL 을 찾으니
+/// 사용자가 쓸 수 있는 폴더(`%TEMP%` 등)로 바꾸지 않는다.
+fn spawn_voice(exe: &Path) -> std::io::Result<Child> {
     let log = std::env::temp_dir().join("unim-voice.log");
-    Command::new(exe)
-        .arg("--serve")
+    let mut cmd = Command::new(exe);
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        cmd.current_dir(root);
+    }
+    cmd.arg("--serve")
         .arg("--log-file")
         .arg(&log)
-        .current_dir(dir)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -278,7 +284,7 @@ fn supervise(queue: &IncomingQueue, hwnd_raw: isize) {
             continue;
         }
 
-        let mut child = match spawn_voice(&exe, &dir) {
+        let mut child = match spawn_voice(&exe) {
             Ok(c) => c,
             Err(e) => {
                 logln!("voice_proc: spawn failed ({e})");

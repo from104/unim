@@ -1470,7 +1470,7 @@ export component SettingsWindow inherits Window {
                         }
                         SettingRow {
                             title: @tr("음성 입력 토글 단축키");
-                            description: @tr("음성 입력 서비스(unim-voice)가 설치돼 있어야 합니다. 음성 입력 중에 Esc 를 눌러도 멈춥니다.");
+                            description: @tr("인식 모델을 받아야 쓸 수 있습니다. 음성 입력 중에 Esc 를 눌러도 멈춥니다.");
                             UnimField {
                                 enabled: !root.voice-module-missing;
                                 min-width: 220px;

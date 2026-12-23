@@ -7,7 +7,8 @@
       2) UNIM\voice 의 exe·DLL 이 새 빌드와 바이트 단위로 같고, 남거나 빠진 파일이 없다
       3) Voice 레지스트리 두 보기의 Version 이 새 버전이다
       4) unim-voice.exe 가 뜬다
-      5) 새 MSI 를 제거하면 설치 폴더와 Voice 키가 남지 않는다
+      5) 허브가 모델이 있을 때만 음성 프로세스를 띄운다
+      6) 음성 프로세스가 도는 채로 새 MSI 를 제거해도 설치 폴더와 Voice 키가 남지 않는다
 #>
 param(
     [Parameter(Mandatory = $true)][string] $OldDir,
@@ -91,10 +92,36 @@ foreach ($k in $voiceKeys) {
 $p = Start-Process -FilePath (Join-Path $voice 'unim-voice.exe') -ArgumentList '--help' -PassThru -Wait -WindowStyle Hidden
 Assert-That ($p.ExitCode -eq 0) "unim-voice.exe --help (exit $($p.ExitCode))"
 
+# 허브는 인식 모델이 있을 때만 음성 프로세스를 띄운다. 내용 없는 파일도 「직접 넣은 모델」로 센다.
+function Wait-Voice([bool] $Running, [int] $Seconds) {
+    for ($i = 0; $i -lt $Seconds * 2; $i++) {
+        if ([bool](Get-Process -Name 'unim-voice' -ErrorAction SilentlyContinue) -eq $Running) { return $true }
+        Start-Sleep -Milliseconds 500
+    }
+    return $false
+}
+$models = Join-Path $env:LOCALAPPDATA 'unim\models'
+$model = Join-Path $models 'ci-dummy.gguf'
+Assert-That (-not (Test-Path -LiteralPath $models)) '시작할 때 모델 폴더가 없다'
+Start-Process -FilePath (Join-Path $inst 'unim-popup-win.exe') -WorkingDirectory $env:SystemRoot
+Start-Sleep -Seconds 8
+Assert-That ([bool](Get-Process -Name 'unim-popup-win' -ErrorAction SilentlyContinue)) '허브가 떠 있다'
+Assert-That (-not (Get-Process -Name 'unim-voice' -ErrorAction SilentlyContinue)) '모델이 없으면 음성 프로세스가 없다'
+New-Item -ItemType Directory -Path $models -Force | Out-Null
+Set-Content -LiteralPath $model -Value 'ci'
+Assert-That (Wait-Voice $true 30) '모델이 생기면 음성 프로세스가 뜬다'
+Remove-Item -LiteralPath $model
+Assert-That (Wait-Voice $false 30) '모델을 지우면 음성 프로세스가 끝난다'
+Set-Content -LiteralPath $model -Value 'ci'
+Assert-That (Wait-Voice $true 30) '모델이 돌아오면 음성 프로세스가 다시 뜬다'
+
+# 음성 프로세스가 도는 채로 제거한다(폴더를 붙들면 빈 voice 폴더가 남는다).
 Invoke-Msi '/x' $msi 'upgrade-4-uninstall.log'
 Assert-That (@(Get-UnimProducts).Count -eq 0) '제거 뒤 설치 항목이 없다'
 for ($i = 0; $i -lt 30 -and (Test-Path -LiteralPath $inst); $i++) { Start-Sleep -Milliseconds 500 }
 Assert-That (-not (Test-Path -LiteralPath $inst)) '제거 뒤 설치 폴더가 없다'
 foreach ($k in $voiceKeys) { Assert-That (-not (Test-Path -LiteralPath $k)) "제거 뒤 $k 없음" }
+Assert-That (Test-Path -LiteralPath $model) '제거해도 받아 둔 모델은 남는다'
+Remove-Item -LiteralPath $models -Recurse
 Write-Host '업그레이드 시험 통과'
 exit 0
