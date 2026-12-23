@@ -145,7 +145,10 @@ impl KeyPace {
 #[must_use]
 pub fn tail_hidden(seen: Option<(&str, u32, u32)>, collapsed: bool, expected: &str) -> bool {
     seen.is_none_or(|(text, cursor, anchor)| {
-        (collapsed || cursor == anchor) && doc_hidden(text, cursor, expected)
+        (collapsed || cursor == anchor)
+            && (doc_hidden(text, cursor, expected)
+                // 지울 글 전체가 조합으로 떠 있는 경우(한 글자 트리거). 앞이 숨겨졌는지 알 수 없다.
+                || (text == expected && text.chars().count() == cursor as usize))
     })
 }
 
@@ -157,7 +160,7 @@ pub fn tail_hidden(seen: Option<(&str, u32, u32)>, collapsed: bool, expected: &s
 ///
 /// 거부하면 이유 코드를 돌려준다.
 pub fn hidden_delete_count(plan: &ReplacePlan) -> Result<usize, &'static str> {
-    if plan.insert.chars().chain(plan.expected.chars()).any(char::is_control) {
+    if plan.insert.chars().chain(plan.expected.chars()).any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')) {
         return Err("hidden_control");
     }
     let n = plan.expected.chars().count();
@@ -181,6 +184,15 @@ pub fn pointer_moved(before: Option<(i32, i32)>, now: Option<(i32, i32)>) -> boo
         (Some((x0, y0)), Some((x1, y1))) => x0.abs_diff(x1) > 2 || y0.abs_diff(y1) > 2,
         _ => true,
     }
+}
+
+/// 키를 누른 시각(`GetMessageTime`)이 이동을 알아챈 시각(`GetTickCount`)보다 늦지 않은가.
+///
+/// 앱이 멈춘 사이 쌓인 키는 클릭보다 먼저 눌렀어도 뒤에 처리된다. 포인터·버튼은 처리하는 순간의
+/// 상태라, 알아챈 시각 이전에 누른 키는 클릭 앞뒤를 가릴 수 없어 모두 의심한다.
+#[must_use]
+pub fn pressed_before(key_ms: u32, noticed_ms: u32) -> bool {
+    noticed_ms.wrapping_sub(key_ms).cast_signed() >= 0
 }
 
 /// 읽은 문서(`ReadHanjaSurrounding` 결과)가 교체 계획과 맞는지 본다.
@@ -403,6 +415,7 @@ mod tests {
         assert!(tail_hidden(Some(("", 0, 0)), false, "주소."));
         // 조합 글자만 보이는 문서.
         assert!(tail_hidden(Some(("소", 1, 0)), true, "주소"));
+        assert!(tail_hidden(Some(("주소", 2, 0)), true, "주소"));
         // 선택이 있거나 다른 글이 보이면 믿지 않는다.
         assert!(!tail_hidden(Some(("소", 1, 0)), false, "주소"));
         assert!(!tail_hidden(Some(("hello", 5, 5)), false, "주소."));
@@ -414,6 +427,7 @@ mod tests {
         assert_eq!(hidden_delete_count(&plan("주소.", "서울시")), Ok(3));
         assert_eq!(hidden_delete_count(&plan("주소.", "가\n나")), Err("hidden_control"));
         assert_eq!(hidden_delete_count(&plan("주소.", "가\t나")), Err("hidden_control"));
+        assert_eq!(hidden_delete_count(&plan("주소.", "가\u{2028}나")), Err("hidden_control"));
         let ok = "가".repeat(MAX_HIDDEN_CHARS);
         assert_eq!(hidden_delete_count(&plan("주소.", &ok)), Ok(3));
         let long = format!("{ok}가");
@@ -450,6 +464,16 @@ mod tests {
         // 모르면 움직인 것으로 본다.
         assert!(pointer_moved(None, Some((10, 10))));
         assert!(pointer_moved(Some((10, 10)), None));
+    }
+
+    #[test]
+    fn keys_queued_before_a_noticed_click_stay_suspect() {
+        assert!(pressed_before(1000, 1500));
+        assert!(pressed_before(1500, 1500));
+        assert!(!pressed_before(1501, 1500));
+        // 시각이 0 으로 돌아가도 앞뒤가 맞다.
+        assert!(pressed_before(u32::MAX - 5, 10));
+        assert!(!pressed_before(10, u32::MAX - 5));
     }
 
     #[test]

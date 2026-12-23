@@ -1109,7 +1109,7 @@ impl KeyDown<'_> {
                 &rep,
                 snippet_pre_preedit,
                 &key_commit,
-                crate::caret_guard::tail_check(self.known_cuas),
+                crate::caret_guard::tail_check(self.known_cuas && !self.standard_doc),
             ) {
                 SnippetApply::Done { schedule_flush } => {
                     self.engine.clear_commit();

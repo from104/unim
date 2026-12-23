@@ -89,7 +89,8 @@
   - `caret_guard.rs` 가 키마다 직전 키 뒤에 포인터가 움직였는지(2픽셀 초과), 버튼이 눌렸는지, 포커스 창이 바뀌었는지 보고 꼬리를 버린다. 백신 오탐을 피하려고 메시지 훅은 쓰지 않는다. 앱이 처리한 키는 `OnTestKeyDown` 이, 앱이 끝낸 조합은 `OnCompositionTerminated` 가 꼬리를 버린다.
   - 트리거 글자 사이가 250ms(`TRIGGER_GAP_MS`, 메시지 시각 기준)를 넘으면 확장하지 않는다. 되돌리기에는 적용하지 않는다.
   - 줄바꿈·탭 등 제어 문자가 있거나 500자(`MAX_HIDDEN_CHARS`)를 넘으면 바꾸지 않는다. 메신저에서 줄바꿈이 전송이 될 수 있다.
-  - 앱이 키나 누름 없이 스스로 캐럿을 옮기면 알 수 없다(남는 위험).
+  - 이동을 알아챈 시각보다 먼저 누른 키(앱이 멈춘 사이 큐에 쌓인 키)는 클릭 앞뒤를 가릴 수 없어 꼬리에 넣지 않는다(`pressed_before`).
+  - 남는 위험: 앱이 키나 누름 없이 스스로 캐럿을 옮기는 경우, 트리거 직후 이미 큐에 들어간 다음 글자가 합성 입력보다 먼저 처리되는 경우(자동 오타 교정과 같다), 비밀번호 칸임을 알리지 않는 앱.
   - 표준 `Edit`·`WindowsForms10.*` 창은 제외한다(`is_excluded_legacy_class`).
 - Windows 메모장처럼 합성 입력의 글자 키를 TSF 로 되돌려 보내지 않는 앱에서도, 합성 Backspace 가 모두 돌아온 뒤의 Backspace 는 사용자 키로 처리한다(확장 직후 Shift+Backspace 되돌리기).
 - Windows 11 메모장은 Ctrl+Alt+S 를 자기 단축키(모두 저장)로 TSF 보다 먼저 처리한다. 메모장은 `OnTestKeyDown` 을 부르지 않고 이 조합은 `OnKeyDown` 에도 오지 않아 IME 가 가로챌 수 없다. 그래서 등록 단축키 기본값을 Ctrl+Shift+F8 로 정했다(Ctrl+Alt 는 Windows 에서 AltGr 과도 겹친다). 다른 앱 단축키와 겹치면 `snippet.register_keys` 를 바꾼다.

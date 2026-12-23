@@ -14,12 +14,15 @@
 use std::cell::Cell;
 
 use windows::Win32::Foundation::POINT;
+use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    GetAsyncKeyState, GetFocus, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+    GetAsyncKeyState, GetFocus, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON, VK_XBUTTON1, VK_XBUTTON2,
 };
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetMessageTime};
 
-use crate::snippet_gate::{is_excluded_legacy_class, pointer_moved, KeyPace, TailCheck};
+use crate::snippet_gate::{
+    is_excluded_legacy_class, pointer_moved, pressed_before, KeyPace, TailCheck,
+};
 
 thread_local! {
     /// 마지막 확인 뒤 버튼이 눌렸는가.
@@ -28,6 +31,8 @@ thread_local! {
     static POINTER: Cell<Option<(i32, i32)>> = const { Cell::new(None) };
     /// 마지막 확인 때의 포커스 창.
     static FOCUS: Cell<isize> = const { Cell::new(0) };
+    /// 마지막으로 이동을 알아챈 시각. 이보다 먼저 누른 키는 계속 의심한다.
+    static NOTICED: Cell<Option<u32>> = const { Cell::new(None) };
     /// 이어 친 키의 간격(트리거 시간 제한).
     static PACE: Cell<KeyPace> = const { Cell::new(KeyPace::NEW) };
 }
@@ -36,7 +41,7 @@ thread_local! {
 /// 읽으면 사라지는 비트라 이 DLL 의 버튼 조회는 모두 이 함수를 거친다.
 pub fn mouse_down_now() -> bool {
     let mut down = false;
-    for vk in [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON] {
+    for vk in [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON, VK_XBUTTON1, VK_XBUTTON2] {
         let state = unsafe { GetAsyncKeyState(i32::from(vk.0)) }.cast_unsigned();
         down |= state & 0x8000 != 0;
         if state & 0x8001 != 0 {
@@ -55,7 +60,16 @@ pub fn take_moved() -> bool {
     let mut pt = POINT::default();
     let now = unsafe { GetCursorPos(&raw mut pt) }.is_ok().then_some((pt.x, pt.y));
     let moved = pointer_moved(POINTER.with(|p| p.replace(now)), now);
-    pressed || refocused || moved
+    if pressed || refocused || moved {
+        NOTICED.with(|n| n.set(Some(unsafe { GetTickCount() })));
+        return true;
+    }
+    let key_ms = unsafe { GetMessageTime() }.cast_unsigned();
+    let suspect = NOTICED.with(Cell::get).is_some_and(|at| pressed_before(key_ms, at));
+    if !suspect {
+        NOTICED.with(|n| n.set(None));
+    }
+    suspect
 }
 
 /// 상용구 교체 전 확인 방법. 글을 보여 주지 않는 CUAS 문서에서만 기억한 꼬리를 믿는다.
