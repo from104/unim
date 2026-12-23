@@ -108,7 +108,7 @@ pub(super) fn init_engine_values(ui: &SettingsWindow, e: &EngineConfig) {
     ui.set_toggle_announce_beep(e.toggle_announce_beep);
     // 조합키 자동반복 억제 (접근성, 지체장애) — Windows·Linux 양 플랫폼 노출.
     ui.set_ignore_key_repeat(e.ignore_key_repeat);
-    // 음성 입력 카드(voice-supported) — Linux·Windows. Windows 는 음성 모듈(unim-voice MSI)이 없으면 조작을 막는다.
+    // 음성 입력 카드(voice-supported) — Linux·Windows. Windows 는 음성 파일(unim-voice.exe)이 없으면 조작을 막는다.
     ui.set_voice_supported(cfg!(any(target_os = "linux", windows)));
     // 앱별 강제 모드 안내 문구(Windows=실행 파일 이름)도 이 플래그로 가른다. 마법사 밖에서도
     // 켜 둔다 — 마법사 카드들은 wiz-current-kind 로 따로 걸려 있어 일반 설정 화면엔 영향 없다.

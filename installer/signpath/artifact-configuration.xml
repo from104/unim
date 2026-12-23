@@ -67,7 +67,14 @@
         <authenticode-sign/>
       </pe-file>
 
-      <!-- 내부 PE 5개를 먼저 서명한 뒤 MSI 를 재패키징하고 MSI 자체도 서명한다
+      <!-- 음성 입력(voice 하위 폴더, installer/wix/unim-voice.wxs). DLL(transcribe·ggml)은 서드파티
+           코드라 여기 넣지 않는다. 실제 신청 전에 하위 폴더 파일이 이 이름만으로 매칭되는지
+           SignPath 문서로 확인할 것(미검증). -->
+      <pe-file path="unim-voice.exe">
+        <authenticode-sign/>
+      </pe-file>
+
+      <!-- 내부 PE 를 먼저 서명한 뒤 MSI 를 재패키징하고 MSI 자체도 서명한다
            (SignPath 의 딥사인 1-pass 동작 — 순서를 CI 에서 따로 조립할 필요 없음). -->
       <authenticode-sign/>
     </msi-file>

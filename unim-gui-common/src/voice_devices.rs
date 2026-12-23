@@ -185,7 +185,7 @@ pub fn probe_async(done: impl FnOnce(GpuProbe) + Send + 'static) {
 /// `unim-voice` 실행 파일의 위치. 못 찾으면 `None`(음성 모듈이 설치돼 있지 않다).
 ///
 /// - Unix: `PATH` 의 실행 권한이 있는 `unim-voice`.
-/// - Windows: ① HKLM `SOFTWARE\atit.org\UNIM\Voice\InstallDir`(음성 MSI 가 기록; 64·32비트 보기 둘 다)
+/// - Windows: ① HKLM `SOFTWARE\atit.org\UNIM\Voice\InstallDir`(MSI 가 기록; 64·32비트 보기 둘 다)
 ///   ② 이 실행 파일 옆 `voice\` ③ `PATH`.
 #[must_use]
 pub fn voice_exe_path() -> Option<std::path::PathBuf> {
