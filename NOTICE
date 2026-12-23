@@ -66,7 +66,7 @@ their own licenses. The full license texts are kept in the LICENSES/ directory.
 ────────────────────────────────────────────────────────────────────────────
 
 5. sherpa-onnx speech-recognition runtime (unim-voice package only)
-   Used by:     unim-voice in the deb, rpm and Windows voice MSI builds
+   Used by:     unim-voice in the deb, rpm and Windows MSI builds
                 (statically linked prebuilt library)
    Source:      https://github.com/k2-fsa/sherpa-onnx (v2.0.4,
                 crates sherpa-onnx / sherpa-onnx-sys 2.0.4)

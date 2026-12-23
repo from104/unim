@@ -46,10 +46,10 @@
     특정 버전 고정 / pin a specific version.
 
 .EXAMPLE
-    $env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
-    음성 입력 MSI 도 묻지 않고 함께 설치 / also install the optional voice-input MSI without asking.
-    (UNIM_VOICE 가 없으면 설치 직전에 [y/N] 로 한 번 묻는다. '0' 이면 묻지 않고 제외.)
-    (With UNIM_VOICE unset, the script asks [y/N] once before installing; '0' skips voice without asking.)
+    $env:UNIM_VERSION='v0.5.1'; $env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+    음성 입력이 별도 MSI 이던 0.5.1 이하를 음성 입력과 함께 설치 / install 0.5.1 or older with its separate voice-input MSI.
+    (0.5.2 부터는 음성 입력이 UNIM 에 들어 있어 UNIM_VOICE 가 필요 없다.)
+    (Since 0.5.2 voice input is part of UNIM and UNIM_VOICE is not needed.)
 
 .EXAMPLE
     & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
@@ -60,28 +60,22 @@
 .NOTES
     안전 / Safety: MSI 는 SHA256 로 2회(다운로드 직후 + 승격 후 실행 직전)
     검증되며, 불일치 시 아무것도 설치하지 않고 중단한다. UAC 는 1회 뜬다
-    (음성 MSI 도 설치하면 한 번 더, 총 2회).
+    (0.5.1 이하에서 음성 MSI 도 설치하면 한 번 더, 총 2회).
     미서명 MSI 는 SmartScreen 경고가 나타날 수 있다.
 
     환경변수 / Environment:
       UNIM_VERSION   설치할 태그 (예: v0.4.0 또는 0.4.0). 미설정 시 최신 릴리스.
       UNIM_BASE_URL  릴리스 자산 베이스 URL 오버라이드 (테스트/미러 전용).
-      UNIM_VOICE     '1' 이면 묻지 않고 본 MSI 설치 뒤 음성 입력 MSI(unim-voice-<버전>-x64.msi)도
-                     같은 릴리스에서 받아 SHA256SUMS-voice-msi 로 검증한 뒤 설치한다
-                     (UAC 가 한 번 더 뜬다). '0' 이면 묻지 않고 새로 설치하지 않는다(이미 깔려 있으면 본체와 버전을 맞추려고 함께 업데이트).
-                     미설정이면: 이미 음성 입력이 설치돼 있으면 묻지 않고 함께 업데이트하고,
-                     아니면 설치 직전에 [y/N] 로 한 번 묻는다(Enter = 아니오). 대화형이 아니면
-                     (-NonInteractive 등) 묻지 않고 제외한다.
-                     음성 MSI 설치가 실패해도 본 UNIM 설치는 그대로 유지된다.
-                     이미 최신이라 건너뛰는 경우에는 -Force 와 함께 쓴다.
-      UNIM_VOICE     '1' installs the voice-input MSI (unim-voice-<ver>-x64.msi) after the main
-                     MSI without asking: downloaded from the same release, verified with
-                     SHA256SUMS-voice-msi (one more UAC prompt). '0' does not newly install voice
-                     (an installed voice package is still updated to match the main MSI). Unset: if
-                     voice is already installed it is updated without asking; otherwise you are asked [y/N]
-                     once before installing (Enter = No). Non-interactive hosts are not asked
-                     and voice is skipped. A failed voice install does not undo the main install.
-                     Combine with -Force when the main install is skipped as up to date.
+      UNIM_VOICE     0.5.1 이하를 고정해 설치할 때만 쓴다(0.5.2 부터 음성 입력이 UNIM 에 들어 있다).
+                     '1' 이면 묻지 않고 별도 음성 MSI(unim-voice-<버전>-x64.msi)도 SHA256SUMS-voice-msi 로
+                     검증해 설치하고(UAC 한 번 더), '0' 이면 새로 설치하지 않는다. 미설정이면 이미
+                     깔려 있을 때는 함께 업데이트하고, 아니면 [y/N] 로 한 번 묻는다. 음성 MSI
+                     설치가 실패해도 본 UNIM 설치는 그대로 유지된다.
+      UNIM_VOICE     Only used when pinning 0.5.1 or older (voice input is part of UNIM since 0.5.2).
+                     '1' also installs the separate voice MSI (unim-voice-<ver>-x64.msi) without
+                     asking, verified with SHA256SUMS-voice-msi (one more UAC prompt); '0' does not
+                     newly install it. Unset: updated if already installed, otherwise asked [y/N]
+                     once. A failed voice install does not undo the main install.
       UNIM_VOICE_TEST  '1' only runs the voice question and prints the result
                      (no download, no install) - for testing the prompt.
 #>
@@ -416,7 +410,8 @@ exit `$p.ExitCode
     return $proc.ExitCode
 }
 
-# ── 6a. 음성 입력 MSI (선택 — Resolve-VoiceChoice 가 $true 일 때) ─────────────────────────────────
+# ── 6a. 음성 입력 MSI (0.5.1 이하만 — Resolve-VoiceChoice 가 $true 일 때) ─────────────────────────
+#   0.5.2 부터는 본 MSI 에 음성 입력이 들어 있고, 본 MSI 가 옛 음성 MSI 를 지운다.
 #   본 MSI 설치가 끝난 뒤에만 호출한다(음성 MSI 는 본 UNIM 이 먼저 깔려 있어야 설치된다).
 #   매니페스트(SHA256SUMS-voice-msi) 해시 대조 → 승격 후 재해시 → msiexec, 본 MSI 와 같은 방식.
 #   실패해도 본 설치는 이미 끝났으므로 Die 로 종료하지 않고 안내만 한 뒤 돌아간다.
@@ -518,6 +513,7 @@ function Install-VoiceMsiSafe {
 }
 
 # ── 6b. 음성 입력 설치 여부 결정 ────────────────────────────────────────────
+#   0.5.2 이상이면 항상 $false(본 MSI 에 들어 있다). 0.5.1 이하:
 #   UNIM_VOICE='1' > 이미 설치돼 있으면 묻지 않고 업데이트('0' 이어도) > UNIM_VOICE='0' > 설치 직전 [y/N] 질문.
 #   대화형이 아니면 묻지 않고 $false. Resolve-VoiceChoice 는 $true/$false 를 반환한다.
 function Test-VoiceInstalled {
@@ -538,6 +534,8 @@ function Test-Interactive {
 }
 
 function Resolve-VoiceChoice {
+    param([string]$Version)
+    if (-not (Test-VersionLt $Version '0.5.2')) { return $false }
     if ($env:UNIM_VOICE -eq '1') { return $true }
     # 이미 깔린 음성 MSI 는 UNIM_VOICE=0 이어도 함께 올린다 — 본체와 버전이 어긋나지 않게 (리눅스와 같음).
     if (Test-VoiceInstalled) { return $true }
@@ -632,8 +630,8 @@ function Show-Usage {
                     "  -Force   proceed even if up to date or downgrading")
     Write-Host (Msg "  -Help    이 도움말" "  -Help    show this help")
     Write-Host ''
-    Write-Host (Msg "환경변수: UNIM_VERSION=vX.Y.Z (버전 고정), UNIM_BASE_URL (미러), UNIM_VOICE=1|0 (음성 입력 MSI 설치|제외 — 없으면 설치 직전에 [y/N] 로 한 번 묻는다)" `
-                    "Environment: UNIM_VERSION=vX.Y.Z (pin a version), UNIM_BASE_URL (mirror), UNIM_VOICE=1|0 (install|skip the voice-input MSI; unset = asked [y/N] once before installing)")
+    Write-Host (Msg "환경변수: UNIM_VERSION=vX.Y.Z (버전 고정), UNIM_BASE_URL (미러), UNIM_VOICE=1|0 (0.5.1 이하의 별도 음성 입력 MSI 설치|제외. 0.5.2 부터는 UNIM 에 들어 있다)" `
+                    "Environment: UNIM_VERSION=vX.Y.Z (pin a version), UNIM_BASE_URL (mirror), UNIM_VOICE=1|0 (install|skip the separate voice-input MSI of 0.5.1 or older; built in since 0.5.2)")
 }
 
 # ── main: 파이프 절단 가드 (마지막 줄에서만 호출) ───────────────────────────
@@ -644,7 +642,7 @@ function Main {
 
     # 테스트 전용: 음성 질문만 실행하고 결과를 출력한 뒤 종료 (다운로드·설치 없음).
     if ($env:UNIM_VOICE_TEST -eq '1') {
-        $r = Resolve-VoiceChoice
+        $r = Resolve-VoiceChoice '0.5.1'
         Write-Host "[unim-install] voice choice = $r"
         return
     }
@@ -692,7 +690,7 @@ function Main {
     }
 
     # 음성 입력 포함 여부 — 설치 직전에 한 번만 결정한다 (명시 > 기설치 > 질문).
-    $withVoice = Resolve-VoiceChoice
+    $withVoice = Resolve-VoiceChoice $latest
 
     # ── 다운로드 → 검증 → 승격 설치 (GUID 작업디렉토리 + finally 정리) ────
     $workDir = Join-Path $env:TEMP ("unim-install-" + [guid]::NewGuid().ToString('N'))

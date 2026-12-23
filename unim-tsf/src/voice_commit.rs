@@ -6,7 +6,8 @@
 //! 커서 앞 글자를 보고 띄어쓰기(`unim::voice_text::voice_leading_space`)를 붙여 삽입한다.
 //!
 //! **음성이 설치돼 있지 않으면(`enabled()==false`) 이 모듈의 어떤 경로도 실행되지 않는다** — 종전과
-//! 비트 단위로 같은 동작(파이프 트래픽 0)이다. 받아쓴 글은 로그에 남기지 않는다(길이만).
+//! 비트 단위로 같은 동작(파이프 트래픽 0)이다. 본 MSI 는 음성을 늘 함께 깔므로 보통은 켜져 있고, 모델이
+//! 없으면 허브가 음성 프로세스를 띄우지 않아 포커스 신호만 오간다. 받아쓴 글은 로그에 남기지 않는다(길이만).
 
 #![allow(clippy::ref_as_ptr, clippy::inline_always, reason = "windows-rs #[implement] 매크로가 만든 코드에서 나는 경고라 항목에 달 수 없다")]
 use std::sync::atomic::{AtomicBool, Ordering};

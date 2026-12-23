@@ -867,7 +867,7 @@ sudo apt remove 'unim*'
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**Windows 에서도 되나요?** 됩니다. 본 UNIM 과 별도의 선택 설치 파일 `unim-voice-<버전>-x64.msi` 를 UNIM 을 먼저 설치한 뒤에 설치하세요(체크섬 `SHA256SUMS-voice-msi`, 또는 `$env:UNIM_VOICE='1'` 을 준 `install.ps1`). 기본 단축키는 `Ctrl+Shift+Insert` 이고 설정 앱에서 바꿀 수 있습니다. x64(AMD64) Windows 전용입니다. 음성 MSI 를 처음 설치할 때 이미 켜져 있던 앱에는 **그 앱을 다시 켜야(또는 로그아웃 후 다시 로그인·재부팅)** 글자가 들어갑니다. 인식은 Linux 와 같이 이 컴퓨터 안에서만 합니다. 비밀번호 칸에는 일부러 넣지 않습니다. 안 될 때는 [트러블슈팅](../troubleshooting/README-ko.md#15-2-windows--음성-입력이-안-된다)을 보세요.
+**Windows 에서도 되나요?** 됩니다. 0.5.2 부터 UNIM 에 함께 설치되며, 설정 앱에서 인식 모델을 받으면 쓸 수 있습니다(모델을 받기 전에는 음성 막대와 단축키가 나타나지 않습니다). 기본 단축키는 `Ctrl+Shift+Insert` 이고 설정 앱에서 바꿀 수 있습니다. x64(AMD64) Windows 전용입니다. UNIM 을 설치하거나 업데이트할 때 이미 켜져 있던 앱에는 **그 앱을 다시 켜야(또는 로그아웃 후 다시 로그인·재부팅)** 글자가 들어갑니다. 인식은 Linux 와 같이 이 컴퓨터 안에서만 합니다. 비밀번호 칸에는 일부러 넣지 않습니다. 안 될 때는 [트러블슈팅](../troubleshooting/README-ko.md#15-2-windows--음성-입력이-안-된다)을 보세요.
 <!-- @endplatform -->
 
 ## Q39. 음성 입력은 어떻게 설치하나요?
@@ -879,7 +879,7 @@ sudo apt remove 'unim*'
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-- **Windows**: UNIM 을 먼저 설치한 뒤 `unim-voice-<버전>-x64.msi` 를 설치한다. PowerShell 한 줄 설치 `install.ps1` 은 음성 입력도 설치할지 한 번 묻는다. `$env:UNIM_VOICE='1'` 을 주면 묻지 않고 두 파일이 차례로 설치되고, `'0'` 이면 묻지 않고 제외한다.
+- **Windows**: 따로 설치할 것이 없다. UNIM 에 들어 있고(0.5.2 부터), 0.5.1 까지의 별도 「UNIM Voice Input」 은 UNIM 을 올릴 때 자동으로 지워진다.
 <!-- @endplatform -->
 
 설치한 뒤 설정 앱의 「음성 입력」에서 모델을 받고, `Ctrl+Shift+Insert` 를 눌러 켠다. 필요 없어지면 패키지(Windows 는 설정 → 앱의 「UNIM Voice Input」)만 지우면 되고, UNIM 본체에는 영향이 없다.

@@ -891,7 +891,7 @@ Note: downloaded files live in `~/.local/share/unim/models/`, and a file with th
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**🪟 Windows** (needs the separate voice MSI, `unim-voice-<version>-x64.msi`)
+**🪟 Windows**
 
 **Symptom**: you turn voice input on and the voice bar says "No voice model yet / Click to download in Settings" (「음성 모델이 없어요 / 눌러서 설정에서 받기」 on a Korean system). Or a model download ends with an error.
 
@@ -917,16 +917,16 @@ Note: downloaded files live in `%LOCALAPPDATA%\unim\models\`, and a file with th
 
 **🪟 Windows**
 
-Voice input is a separate installer (`unim-voice-<version>-x64.msi`) from the main UNIM. Check the symptoms in order.
+Since 0.5.2, voice input is installed together with UNIM. Check the symptoms in order.
 
-1. **The voice bar does not appear or the hotkey does nothing** — check that the main UNIM and then the voice MSI are installed (if the Voice Input card in the settings app says the voice input module is not installed (unim-voice MSI), the voice MSI is missing). The voice MSI refuses to install without the main UNIM.
-2. **Speech seems recognized but no text reaches the app** — apps that were **already running** when you first installed the voice MSI still remember "voice not installed" (it is checked once per app). **Restart those apps, or sign out and back in, or reboot.** The same applies after updating the main UNIM MSI: running apps keep the old input-method DLL until restarted. If it still fails, click the text field in that app to focus it and turn voice input on again. Text is intentionally not entered into password fields, outside text fields, or after the foreground window changed.
+1. **The voice bar does not appear or the hotkey does nothing** — the voice bar and hotkey do not appear until a recognition model is downloaded. Download one on the Voice Input page of the settings app; they appear a few seconds later. If a model is present and the bar is still missing, check that "Show the voice bar on screen" is on. If the page says "Voice input files are missing", reinstall UNIM.
+2. **Speech seems recognized but no text reaches the app** — apps that were **already running** when you installed or updated UNIM keep the old input-method DLL until restarted. **Restart those apps, or sign out and back in, or reboot.** If it still fails, click the text field in that app to focus it and turn voice input on again. Text is intentionally not entered into password fields, outside text fields, or after the foreground window changed.
 3. **A "Can't use the microphone" notice appears** (shown as 「마이크를 쓸 수 없어요」 on a Korean system) — the microphone is blocked in Windows privacy settings. Click the notice to open the microphone privacy settings, then turn on Microphone access and "Let apps access your microphone" (including desktop apps). If the notice says "마이크를 다른 앱이 쓰고 있어요" (another app is using the microphone), close that app; if it says "마이크가 없어요" (no microphone), plug one in.
 4. **The hotkey (`Ctrl+Shift+Insert`) does nothing** — another program may use the same key. If registration fails a notice appears; change it to another combination under "Voice input toggle shortcut" in the Voice Input card of the settings app.
 5. **It does not work in a password field** — intended. Dictated text is never entered into password fields, including Chromium password fields.
 6. **"음성 모델이 없어요" (No voice model yet) / model download fails** — download the model in the settings app (see the Windows part of [15-1](#15-1-no-voice-model-yet-appears-or-the-model-download-fails)). Model files live in `%LOCALAPPDATA%\unim\models\`.
 
-When reporting an issue, attach `%TEMP%\unim-popup-win.log` and `%TEMP%\unim-voice.log` (recognition, model, hotkey and microphone errors are logged there). For a problem while installing voice input with `install.ps1`, also attach `%TEMP%\unim-voice-install.log`.
+When reporting an issue, attach `%TEMP%\unim-popup-win.log` and `%TEMP%\unim-voice.log` (recognition, model, hotkey and microphone errors are logged there). For a problem while installing voice input with `install.ps1`, also attach `%TEMP%\unim-install.log`.
 <!-- @endplatform -->
 
 ## Build failure
