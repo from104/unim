@@ -77,7 +77,7 @@ $INSTALL_DIR_KEY  = 'HKLM:\SOFTWARE\atit.org\UNIM'
 $RUN_KEY          = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
 $RUN_VALUE_NAME   = 'UnimPopupRenderer'
 
-# unim.wxs <Feature Complete> 가 담는 15개 파일 (Component / File Id 주석 병기).
+# unim.wxs <Feature Complete> 가 담는 파일(음성 DLL 은 빌드가 정하므로 transcribe.dll 만, 나머지는 아래에서 ggml*.dll 로 본다) (Component / File Id 주석 병기).
 # 아래 Test-WxsFileCoverage 가 wxs 의 <File Name="..."> 전량을 이 목록과 대조해
 # drift(파일 추가/개명) 를 자동 검출한다 — 목록을 손으로 최신화하는 부담 제거.
 $EXPECTED_FILES = @(
@@ -95,7 +95,13 @@ $EXPECTED_FILES = @(
     @{ Rel = 'LICENSES\libhangul-hanja.LICENSE';   Comp = 'ThirdPartyLicenses'  },
     @{ Rel = 'LICENSES\unicode-cldr.LICENSE';      Comp = 'ThirdPartyLicenses'  },
     @{ Rel = 'help\unim-help-ko.html';             Comp = 'HelpFiles'           },
-    @{ Rel = 'help\unim-help-en.html';             Comp = 'HelpFiles'           }
+    @{ Rel = 'help\unim-help-en.html';             Comp = 'HelpFiles'           },
+    @{ Rel = 'voice\unim-voice.exe';               Comp = 'UnimVoiceExe'        },
+    @{ Rel = 'voice\NOTICE.txt';                   Comp = 'UnimVoiceLicenses'   },
+    @{ Rel = 'voice\LICENSE-transcribe-cpp.txt';   Comp = 'UnimVoiceLicenses'   },
+    @{ Rel = 'voice\THIRD-PARTY-LICENSES.md';      Comp = 'UnimVoiceLicenses'   },
+    @{ Rel = 'voice\LICENSE-sherpa-onnx.txt';      Comp = 'UnimVoiceLicenses'   },
+    @{ Rel = 'voice\THIRD-PARTY-LICENSES-sherpa-onnx.md'; Comp = 'UnimVoiceLicenses' }
 )
 
 # ── 결과 표 ──────────────────────────────────────────────────────────────────
@@ -175,6 +181,8 @@ foreach ($p in @($WxiPath, $WxsPath)) {
 
 $WxiText = Get-Content -LiteralPath $WxiPath -Raw -Encoding UTF8
 $WxsText = Get-Content -LiteralPath $WxsPath -Raw -Encoding UTF8
+# 음성 입력 조각(같은 MSI 에 링크된다)의 <File> 도 목록 대조에 넣는다.
+$WxsText += Get-Content -LiteralPath (Join-Path $RepoRoot 'installer\wix\unim-voice.wxs') -Raw -Encoding UTF8
 
 # <?define Name = "값" ?> 에서 값 추출.
 function Get-WxiDefine {
@@ -607,7 +615,7 @@ function Invoke-InstallPhase {
         return
     }
 
-    # (b) 파일 — wxs 가 명시한 15개가 존재하고 0바이트가 아니어야 한다.
+    # (b) 파일 — wxs 가 명시한 파일이 존재하고 0바이트가 아니어야 한다.
     $badFiles = @()
     foreach ($f in $EXPECTED_FILES) {
         $p = Join-Path $installDir $f.Rel
@@ -623,6 +631,29 @@ function Invoke-InstallPhase {
         Add-Result -Name ('설치 파일 {0}개 존재·비어있지 않음' -f $EXPECTED_FILES.Count) -Status PASS
     } else {
         Add-Result -Name '설치 파일 존재·크기' -Status FAIL -Detail ($badFiles -join ' / ')
+    }
+
+    # (b-2) 음성 입력 — 빌드가 정하는 DLL, 두 레지스트리 보기, 실행 가능 여부.
+    $voiceDir = Join-Path $installDir 'voice'
+    $voiceBad = @()
+    if (-not (Test-Path -LiteralPath (Join-Path $voiceDir 'transcribe.dll'))) { $voiceBad += 'transcribe.dll 없음' }
+    $ggml = @(Get-ChildItem -LiteralPath $voiceDir -Filter 'ggml*.dll' -ErrorAction SilentlyContinue)
+    if ($ggml.Count -eq 0) { $voiceBad += 'ggml*.dll 없음' }
+    foreach ($k in @('HKLM:\SOFTWARE\atit.org\UNIM\Voice', 'HKLM:\SOFTWARE\WOW6432Node\atit.org\UNIM\Voice')) {
+        $vd = Get-RegNamedValue -Path $k -Name 'InstallDir'
+        if ([string]::IsNullOrEmpty($vd) -or $vd.TrimEnd('\') -ne $voiceDir.TrimEnd('\')) { $voiceBad += "$k InstallDir='$vd'" }
+    }
+    if ($voiceBad.Count -eq 0) {
+        # DLL 이 하나라도 안 맞으면 뜨지 못한다. 러너에는 GPU 가 없어 장치 목록은 비어도 된다.
+        $vp = Start-Process -FilePath (Join-Path $voiceDir 'unim-voice.exe') -ArgumentList '--help' -PassThru -WindowStyle Hidden
+        $null = $vp.Handle
+        if (-not $vp.WaitForExit(30000)) { $voiceBad += '--help 가 30초 안에 끝나지 않음'; try { $vp.Kill() } catch { } }
+        elseif ($vp.ExitCode -ne 0) { $voiceBad += "--help exit=$($vp.ExitCode)" }
+    }
+    if ($voiceBad.Count -eq 0) {
+        Add-Result -Name '음성 입력 설치·실행' -Status PASS -Detail ("ggml DLL {0}개" -f $ggml.Count)
+    } else {
+        Add-Result -Name '음성 입력 설치·실행' -Status FAIL -Detail ($voiceBad -join ' / ')
     }
 
     # (c) 등록 — COM CLSID (64/32 뷰), TIP LanguageProfile, 카테고리.
@@ -1400,7 +1431,8 @@ function Invoke-UninstallPhase {
     # Test-Path 로 리터럴 경로 하나만 보면 물리 위치를 잘못 짚었을 때 '없으니
     # 소멸' 오탐 PASS(잔존을 놓침)가 되므로 레지스트리 뷰 API 로 확인한다.
     $leftKeys = @()
-    foreach ($k in @($CLSID_64, $TIP_ROOT, $LP_KEY)) {
+    foreach ($k in @($CLSID_64, $TIP_ROOT, $LP_KEY,
+                     'HKLM:\SOFTWARE\atit.org\UNIM\Voice', 'HKLM:\SOFTWARE\WOW6432Node\atit.org\UNIM\Voice')) {
         if (Test-Path -LiteralPath $k) { $leftKeys += $k }
     }
     if ($null -ne (Get-Clsid32InProcServer32 -Clsid $UNIM_CLSID)) { $leftKeys += $CLSID_32 }

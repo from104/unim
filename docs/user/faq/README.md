@@ -871,7 +871,7 @@ Step by step: [user guide: Voice input (Windows)](../user-guide/README.md#voice-
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**Does it work on Windows?** Yes. Install the separate, optional `unim-voice-<version>-x64.msi` after the main UNIM (checksum `SHA256SUMS-voice-msi`, or run `install.ps1` with `$env:UNIM_VOICE='1'`). The default hotkey is `Ctrl+Shift+Insert`; change it in the settings app. It is for x64 (AMD64) Windows only. Apps that were already running when you first installed it do not receive the text until you **restart them (or sign out and back in, or reboot)**. Recognition stays on this computer, as on Linux. It is intentionally not entered into password fields. If it does not work, see [Troubleshooting](../troubleshooting/README.md#15-2-windows--voice-input-does-not-work).
+**Does it work on Windows?** Yes. Since 0.5.2 it is installed together with UNIM; download a recognition model in the settings app to start using it (until then the voice bar and hotkey do not appear). The default hotkey is `Ctrl+Shift+Insert`; change it in the settings app. It is for x64 (AMD64) Windows only. Apps that were already running when you installed or updated UNIM do not receive the text until you **restart them (or sign out and back in, or reboot)**. Recognition stays on this computer, as on Linux. It is intentionally not entered into password fields. If it does not work, see [Troubleshooting](../troubleshooting/README.md#15-2-windows--voice-input-does-not-work).
 <!-- @endplatform -->
 
 ## Q39. How do I install voice input?
@@ -883,7 +883,7 @@ It is **optional** and not part of the default install. Install it separately as
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-- **Windows**: install UNIM first, then `unim-voice-<version>-x64.msi`. The one-line installer `install.ps1` asks whether to install voice input too; set `$env:UNIM_VOICE='1'` to install both files in turn without asking, or `'0'` to skip it without asking.
+- **Windows**: nothing extra to install. It is part of UNIM (since 0.5.2), and upgrading UNIM removes the separate "UNIM Voice Input" of 0.5.1 or older.
 <!-- @endplatform -->
 
 After installing, download a model in the settings app's "Voice input" page and press `Ctrl+Shift+Insert` to start. To remove it, uninstall only the voice package (on Windows, "UNIM Voice Input" under Settings, Apps); UNIM itself is not affected.
