@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use std::rc::Rc;
 use std::time::{Duration, SystemTime};
 
-use i_slint_backend_winit::WinitWindowAccessor;
+use i_slint_backend_winit::{WinitWindowAccessor, winit};
 use slint::{ComponentHandle, Model, ModelRc, SharedString, StandardListViewItem, VecModel};
 use unim::config::{Config, SnippetConfig};
 use unim::input_engine::InputEngine;
@@ -793,7 +793,7 @@ pub(crate) fn wire(
             let ui = w.unwrap();
             // 다른 창으로 갔을 때도 칸은 포커스를 잃는다 — 고치던 값을 저장하거나 되돌리지 않는다.
             // 창으로 돌아오면 포커스도 돌아오고, 창을 닫으면 `main` 이 마저 저장한다.
-            let window_active = ui.window().with_winit_window(|win| win.has_focus()).unwrap_or(true);
+            let window_active = ui.window().with_winit_window(winit::window::Window::has_focus).unwrap_or(true);
             if !leaving || window_active {
                 commit_trigger(&ui, &config, leaving);
             }
