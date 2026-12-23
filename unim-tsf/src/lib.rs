@@ -20,6 +20,8 @@ mod app_tiers;
 #[cfg(windows)]
 mod auto_typefix;
 #[cfg(windows)]
+mod caret_guard;
+#[cfg(windows)]
 mod class_factory;
 #[cfg(windows)]
 mod fn_configure;

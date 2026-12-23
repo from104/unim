@@ -1042,7 +1042,8 @@ Register text you use often under a short abbreviation, then type the abbreviati
 - An abbreviation is 2 to 32 characters and cannot contain `.` or spaces. The text can be up to 10,000 characters and span several lines.
 - Command line: `unim-cli snippet add mail "me@example.com"`, `unim-cli snippet list`, `unim-cli snippet export file.tsv`.
 <!-- @platform:windows -->
-- Snippets do not expand in legacy fields whose text cannot be read (WinForms and others) or in IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others). What you typed stays as is.
+- IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others) never show committed text to the input method, so UNIM remembers what you just typed. In these apps type the two dots of `..` within 0.25 seconds of each other, and do not move or press the mouse while typing the abbreviation. Texts with line breaks or tabs, or longer than 500 characters, do not expand.
+- Standard legacy fields (WinForms and others) do not expand snippets. When nothing expands, what you typed stays as is.
 <!-- @endplatform -->
 
 ---

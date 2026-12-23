@@ -859,7 +859,8 @@ IMM32 로 입력을 받는 앱은 「단어」로 두어도 음절 단위로 조
 <li>비밀번호 칸에서는 꺼진다. 약어와 내용은 로그에 남기지 않는다.</li>
 <li>약어는 2~32자이며 <code>.</code> 과 공백은 쓸 수 없다. 내용은 1만 자까지, 여러 줄도 된다.</li>
 <li>명령줄: <code>unim-cli snippet add 메일 "me@example.com"</code>, <code>unim-cli snippet list</code>, <code>unim-cli snippet export 파일.tsv</code>.</li>
-<li>글을 읽을 수 없는 옛 입력란(WinForms 등)과 IMM32 앱(카카오톡·한글(한컴)·텔레그램 등)에서는 바뀌지 않는다. 친 글은 그대로 남는다.</li>
+<li>카카오톡·한글(한컴)·텔레그램 같은 IMM32 앱은 확정된 글을 입력기에 보여 주지 않으므로, 방금 친 글을 기억해 바꾼다. 이런 앱에서는 <code>..</code> 의 두 점을 0.25초 안에 이어 치고, 약어를 치는 도중에 마우스를 움직이거나 누르지 않아야 한다. 줄바꿈·탭이 든 내용과 500자가 넘는 내용은 바뀌지 않는다.</li>
+<li>WinForms 등 표준 옛 입력란에서는 바뀌지 않는다. 바뀌지 않을 때 친 글은 그대로 남는다.</li>
 </ul>
 <hr />
 <h3 id="user-guide--5-설정-gui-투어">5. 설정 GUI 투어</h3>
@@ -1950,7 +1951,7 @@ copy "%APPDATA%\unim\config.json" "%USERPROFILE%\Desktop\unim-report-config.json
 <tr><td>카카오톡·한글(한컴) 등 32비트 앱</td><td>✅ 지원 (제한적 검증)</td><td>32비트 입력기(<code>unim_tsf32.dll</code>)를 함께 설치해 대응한다. 안 보이면 §2-W</td></tr>
 <tr><td>32비트 앱에서의 개별 증상</td><td>❓ 미확인</td><td>한글 입력 자체는 확인됐으나, 앱별 세부 증상은 검증 범위 밖이다</td></tr>
 <tr><td>옛 입력 방식(IMM32) 앱의 단어 단위 조합</td><td>⚠️ 알려진 제한</td><td>카카오톡·한글(한컴)·텔레그램처럼 IMM32 로 입력받는 앱은 확정 단위가 「단어」여도 음절 단위로 조합한다. 그 경로는 조합 중 글자를 한 자만 다룬다</td></tr>
-<tr><td>상용구가 바뀌지 않는 칸</td><td>⚠️ 알려진 제한</td><td>WinForms 등 글을 읽을 수 없는 옛 입력란과 IMM32 앱에서는 확장하지 않는다. 엉뚱한 글을 지우지 않으려는 의도된 동작이다</td></tr>
+<tr><td>상용구가 바뀌지 않는 칸</td><td>⚠️ 알려진 제한</td><td>WinForms 등 표준 옛 입력란에서는 확장하지 않는다. IMM32 앱(카카오톡·한글(한컴)·텔레그램 등)에서는 <code>..</code> 의 두 점을 0.25초 안에 이어 쳤을 때만 바뀌고, 도중에 마우스를 움직이거나 누르면, 또는 내용이 여러 줄이거나 500자를 넘으면 바뀌지 않는다. 엉뚱한 글을 지우지 않으려는 의도된 동작이다</td></tr>
 <tr><td>트레이 아이콘 / 상주 인디케이터</td><td>❌ 없음</td><td>Windows에서는 <strong>언어바(입력 표시기)의 UNIM 버튼</strong>이 그 역할을 한다</td></tr>
 <tr><td><code>unim-cli</code> 명령줄 도구</td><td>⚠️ 일부</td><td>0.5.1 부터 MSI 에 포함(시스템 PATH 등록). 설정 읽기·쓰기, 사전 관리, 한영 변환, <code>voice model</code> 명령은 되고, 데몬이 있어야 하는 명령(<code>trigger</code>·<code>commit-text</code>·<code>daemon</code>·<code>voice toggle/start/stop</code>)은 Windows 미지원 안내 후 끝난다</td></tr>
 <tr><td>Microsoft Store(UWP) 같은 샌드박스 앱</td><td>⚠️ 알려진 제한</td><td>「모든 창이 한/영 상태 공유」(<code>mode_sharing: Global</code>, 기본값)의 공유 저장소를 열 수 없어, 그런 앱은 자기 한/영 상태를 따로 유지한다. 나머지 앱(관리자 권한 앱 포함)은 공유된다</td></tr>

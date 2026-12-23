@@ -860,7 +860,8 @@ appear as an inverted block instead of an underline.</p>
 <li>They are off in password fields. Abbreviations and texts are never logged.</li>
 <li>An abbreviation is 2 to 32 characters and cannot contain <code>.</code> or spaces. The text can be up to 10,000 characters and span several lines.</li>
 <li>Command line: <code>unim-cli snippet add mail "me@example.com"</code>, <code>unim-cli snippet list</code>, <code>unim-cli snippet export file.tsv</code>.</li>
-<li>Snippets do not expand in legacy fields whose text cannot be read (WinForms and others) or in IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others). What you typed stays as is.</li>
+<li>IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others) never show committed text to the input method, so UNIM remembers what you just typed. In these apps type the two dots of <code>..</code> within 0.25 seconds of each other, and do not move or press the mouse while typing the abbreviation. Texts with line breaks or tabs, or longer than 500 characters, do not expand.</li>
+<li>Standard legacy fields (WinForms and others) do not expand snippets. When nothing expands, what you typed stays as is.</li>
 </ul>
 <hr />
 <h3 id="user-guide--5-settings-gui-tour">5. Settings GUI Tour</h3>
@@ -1952,7 +1953,7 @@ copy "%APPDATA%\unim\config.json" "%USERPROFILE%\Desktop\unim-report-config.json
 <tr><td>32-bit apps such as KakaoTalk and Hancom Office</td><td>✅ Supported (limited verification)</td><td>Covered by also installing the 32-bit input method (<code>unim_tsf32.dll</code>). If it does not appear, see §2-W</td></tr>
 <tr><td>Individual symptoms inside 32-bit apps</td><td>❓ Unverified</td><td>Hangul input itself is confirmed, but per-app details are outside what has been tested</td></tr>
 <tr><td>Word-level composition in legacy-input (IMM32) apps</td><td>⚠️ Known limitation</td><td>Apps that take input through IMM32, such as KakaoTalk, Hancom Hangul and Telegram, compose one syllable at a time even when the commit unit is "word". That path handles only one composing character</td></tr>
-<tr><td>Fields where snippets do not expand</td><td>⚠️ Known limitation</td><td>Snippets do not expand in legacy fields whose text cannot be read (WinForms and others) or in IMM32 apps. This is deliberate, so the wrong text is never deleted</td></tr>
+<tr><td>Fields where snippets do not expand</td><td>⚠️ Known limitation</td><td>Standard legacy fields (WinForms and others) do not expand snippets. In IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others) a snippet expands only when the two dots of <code>..</code> are typed within 0.25 seconds of each other, and not when the mouse was moved or pressed meanwhile or the text has several lines or more than 500 characters. This is deliberate, so the wrong text is never deleted</td></tr>
 <tr><td>Tray icon / resident indicator</td><td>❌ Not present</td><td>On Windows the <strong>UNIM button in the language bar (input indicator)</strong> fills that role</td></tr>
 <tr><td><code>unim-cli</code> command-line tool</td><td>⚠️ Partial</td><td>Ships in the MSI since 0.5.1 (added to the system PATH). Config read/write, dictionaries, Korean/English conversion and <code>voice model</code> commands work; commands that need the daemon (<code>trigger</code>, <code>commit-text</code>, <code>daemon</code>, <code>voice toggle/start/stop</code>) print a Windows-unsupported notice and exit</td></tr>
 <tr><td>Sandboxed Microsoft Store (UWP) apps</td><td>⚠️ Known limitation</td><td>They cannot open the shared store behind "all windows share Korean/English state" (<code>mode_sharing: Global</code>, the default), so they keep their own Korean/English state. Other apps (including elevated ones) are shared</td></tr>

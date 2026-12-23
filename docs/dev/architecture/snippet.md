@@ -66,8 +66,8 @@
 | GTK3/4, Qt5/6, XIM, GNOME 확장 | 지원 (`AutoTypefixApply` 교체 채널. Qt 는 지울 수를 UTF-16 단위로 바꾼다) | 지원 |
 | 순수 Wayland | 지원 (`AutoTypefixApplyBytes` 로 지울 바이트 수 전달) | 지원 |
 | IBus 호환 | 클라이언트가 `IBUS_CAP_SURROUNDING_TEXT` 를 알린 컨텍스트만 지원 (`DeleteSurroundingText` + `CommitText`) | 같은 조건 |
-| Windows TSF | 지원 (교체 전 문서 대조, 다르면 거부) | 지원 |
-| Windows IMM32 | 제외 (엔진 기본값으로 꺼 둠, 단축키는 앱으로) | 제외 |
+| Windows TSF | 지원 (교체 전 문서 대조, 다르면 거부. 글을 숨기는 CUAS 문서는 기억한 꼬리로 교체) | 지원 |
+| `unim-imm32`(배포하지 않음) | 제외 (엔진 기본값으로 꺼 둠, 단축키는 앱으로) | 제외 |
 
 ## 알려진 제약
 
@@ -84,7 +84,13 @@
 - 가상 백스페이스로 지우는 경로(GNOME 확장, XIM, GTK 폴백, Konsole)는 코드포인트마다 한 번 지운다. 결합 문자열(ZWJ 이모지, 국기)이 낀 되돌리기는 어긋날 수 있다.
 - `exclude_apps` 는 XIM(`xim-win-…`)·순수 Wayland(`unim-wayland`) 에서 앱 이름을 알 수 없어 맞지 않는다.
 - Windows TSF 는 상용구가 하나라도 등록돼 있으면 영문 모드 글자 키를 IME 가 소비한다(ATF 순방향을 꺼도). 비BMP 글자가 든 교체와 3000자 넘는 교체는 거부한다.
-- Windows TSF 는 지우기 전에 커서 앞 문서를 읽어 지울 글과 대조한다. TSF 로 문서를 읽을 수 없는 칸(WinForms·Win32 EDIT 등 CUAS 칸, 읽으면 늘 빈 글이 온다)에서는 대조가 맞지 않아 확장하지 않는다. 엉뚱한 글이 지워지지 않도록 일부러 대조 없는 교체를 하지 않는다. 쳐 둔 약어와 트리거는 그대로 남는다.
+- Windows TSF 는 지우기 전에 커서 앞 문서를 읽어 지울 글과 대조한다. 다르면 확장하지 않고 친 글을 그대로 둔다.
+- 확정된 글을 숨기는 CUAS 문서(카카오톡·한컴·텔레그램 등 IMM32 앱)는 대조할 수 없어 엔진이 기억한 꼬리를 믿고 합성 Backspace 와 글자 입력으로 바꾼다. 꼬리가 문서와 어긋나지 않게 다음을 지킨다.
+  - `caret_guard.rs` 가 키마다 직전 키 뒤에 포인터가 움직였는지(2픽셀 초과), 버튼이 눌렸는지, 포커스 창이 바뀌었는지 보고 꼬리를 버린다. 백신 오탐을 피하려고 메시지 훅은 쓰지 않는다. 앱이 처리한 키는 `OnTestKeyDown` 이, 앱이 끝낸 조합은 `OnCompositionTerminated` 가 꼬리를 버린다.
+  - 트리거 글자 사이가 250ms(`TRIGGER_GAP_MS`, 메시지 시각 기준)를 넘으면 확장하지 않는다. 되돌리기에는 적용하지 않는다.
+  - 줄바꿈·탭 등 제어 문자가 있거나 500자(`MAX_HIDDEN_CHARS`)를 넘으면 바꾸지 않는다. 메신저에서 줄바꿈이 전송이 될 수 있다.
+  - 앱이 키나 누름 없이 스스로 캐럿을 옮기면 알 수 없다(남는 위험).
+  - 표준 `Edit`·`WindowsForms10.*` 창은 제외한다(`is_excluded_legacy_class`).
 - Windows 메모장처럼 합성 입력의 글자 키를 TSF 로 되돌려 보내지 않는 앱에서도, 합성 Backspace 가 모두 돌아온 뒤의 Backspace 는 사용자 키로 처리한다(확장 직후 Shift+Backspace 되돌리기).
 - Windows 11 메모장은 Ctrl+Alt+S 를 자기 단축키(모두 저장)로 TSF 보다 먼저 처리한다. 메모장은 `OnTestKeyDown` 을 부르지 않고 이 조합은 `OnKeyDown` 에도 오지 않아 IME 가 가로챌 수 없다. 그래서 등록 단축키 기본값을 Ctrl+Shift+F8 로 정했다(Ctrl+Alt 는 Windows 에서 AltGr 과도 겹친다). 다른 앱 단축키와 겹치면 `snippet.register_keys` 를 바꾼다.
 - 경계를 모르는 상태(포커스 이동·Reset 뒤 surrounding 을 주지 않는 프런트)에서는 공백·Enter 를 치기 전까지 첫 낱말을 확장하지 않는다.
