@@ -43,6 +43,7 @@ i-slint-backend-winit = { workspace = true, features = [
 
 # Windows: 파일 열기 대화상자(IFileOpenDialog).
 [target.'cfg(windows)'.dependencies]
+unim-windows-common = { path = "../unim-windows-common" }
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_System_Com",

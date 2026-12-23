@@ -32,6 +32,11 @@ slint = { workspace = true, features = [
     "accessibility",
     "compat-1-2",
 ] }
+# 상용구 트리거 칸이 창 비활성화와 칸 떠남을 가릴 때 winit 창의 포커스를 본다. Linux 는 아래에서
+# app_id 지정에도 쓴다. 버전은 slint 와 같아야 한다.
+i-slint-backend-winit = { workspace = true, features = [
+    "renderer-skia",
+] }
 
 # 설치 마법사(--first-run/--whats-new) 의 기본 입력기/언어팩 감지·설정 헬퍼.
 # 크레이트 전체가 #![cfg(windows)] 라 비Windows 빌드엔 심볼이 없어 windows 타깃에만 링크한다

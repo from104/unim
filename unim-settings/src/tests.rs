@@ -38,6 +38,18 @@ fn blacklist_counts_by_status() {
     assert_eq!(blacklist_status_counts(&v), (2, 3, 1));
 }
 
+/// 트리거: 규칙에 맞는 새 값만 저장하고, 어긋난 채 칸을 떠나면 저장값으로 되돌린다.
+#[test]
+fn snippet_trigger_commit_rules() {
+    use super::snippet_ui::{TriggerCommit, trigger_commit};
+    assert_eq!(trigger_commit("..", "..", true), TriggerCommit::Keep);
+    assert_eq!(trigger_commit(";;", "..", true), TriggerCommit::Save);
+    assert_eq!(trigger_commit(";;", "..", false), TriggerCommit::Save);
+    assert_eq!(trigger_commit("", "..", true), TriggerCommit::Revert);
+    assert_eq!(trigger_commit("ㄱ", "..", true), TriggerCommit::Revert);
+    assert!(matches!(trigger_commit("", "..", false), TriggerCommit::Invalid(_)));
+}
+
 /// 되돌리기 가능 시간 상수가 Slint 기본값과 안내 문구의 '5초'와 어긋나지 않는다.
 #[test]
 fn undo_window_matches_slint_and_texts() {

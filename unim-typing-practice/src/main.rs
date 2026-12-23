@@ -22,6 +22,26 @@ rust_i18n::i18n!("locales", fallback = "en");
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const APP_ID: &str = "io.github.from104.unim.TypingPractice";
 
+/// Windows: 조합 없이 확정된 글(한글 상태의 기호·공백, 영문 상태의 글자)을 winit 이 버리지 않게
+/// 메시지 훅을 단 winit 백엔드를 쓴다(`unim_windows_common::ime_queue`). 실패하면 기본 백엔드로 진행한다.
+#[cfg(windows)]
+fn install_backend_with_ime_hook() {
+    use i_slint_backend_winit::winit::{event_loop::EventLoop, platform::windows::EventLoopBuilderExtWindows};
+
+    let mut events = EventLoop::with_user_event();
+    events.with_msg_hook(unim_windows_common::ime_queue::unpaired_commit_hook());
+    let installed = i_slint_backend_winit::Backend::builder()
+        .with_renderer_name("skia")
+        .with_event_loop_builder(events)
+        .build()
+        .and_then(|b| {
+            slint::platform::set_platform(Box::new(b)).map_err(|e| slint::PlatformError::Other(e.to_string()))
+        });
+    if let Err(e) = installed {
+        eprintln!("[unim-typing-practice] winit 백엔드 준비 실패 — 기본 백엔드로 진행한다: {e}");
+    }
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     // 키열 탐색(unim::typefix 시뮬레이터)은 음절 하나에 조합 로그 수만 줄을 남긴다.
     // UNIM_DEVELOP=1 세션에서 띄우면 그 로그 쓰기로 메인 스레드가 수십 초 멈추므로
@@ -50,6 +70,10 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     }
 
+    #[cfg(windows)]
+    if std::env::var("SLINT_BACKEND").is_err() {
+        install_backend_with_ime_hook();
+    }
     rust_i18n::set_locale(platform::detect_locale());
     let font = platform::korean_font_family();
     if !daemon_check::is_daemon_running() {
