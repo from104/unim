@@ -335,3 +335,71 @@ msgstr "자동 오타 교정 설정을 바꾸지 못했습니다."
 #: prefs.js
 msgid "ㅗ디ㅣㅐ → hello (항상 한글을 영어로)"
 msgstr "ㅗ디ㅣㅐ → hello (항상 한글을 영어로)"
+
+#: voice_bar.js
+msgid "입력함 ✓"
+msgstr "입력함 ✓"
+
+#: voice_bar.js
+msgid "입력 못 함"
+msgstr "입력 못 함"
+
+#: voice_bar.js
+msgid "입력칸을 눌러 주세요"
+msgstr "입력칸을 눌러 주세요"
+
+#: voice_bar.js
+msgid "입력할 칸이 없어요"
+msgstr "입력할 칸이 없어요"
+
+#: voice_bar.js
+msgid "입력칸을 먼저 눌러 주세요"
+msgstr "입력칸을 먼저 눌러 주세요"
+
+#: voice_bar.js
+msgid "못 알아들었어요"
+msgstr "못 알아들었어요"
+
+#: voice_bar.js
+msgid "다시 말해 주세요"
+msgstr "다시 말해 주세요"
+
+#: voice_bar.js
+msgid "음성 모델이 없어요"
+msgstr "음성 모델이 없어요"
+
+#: voice_bar.js
+msgid "눌러서 설정에서 받기"
+msgstr "눌러서 설정에서 받기"
+
+#: voice_bar.js
+msgid "준비 중"
+msgstr "준비 중"
+
+#: voice_bar.js
+msgid "음성 모델을 올리고 있어요"
+msgstr "음성 모델을 올리고 있어요"
+
+#: voice_bar.js
+msgid "인식 중"
+msgstr "인식 중"
+
+#: voice_bar.js
+msgid "글로 바꾸고 있어요"
+msgstr "글로 바꾸고 있어요"
+
+#: voice_bar.js
+msgid "듣는 중"
+msgstr "듣는 중"
+
+#: voice_bar.js
+msgid "말을 멈추면 입력해요"
+msgstr "말을 멈추면 입력해요"
+
+#: voice_bar.js
+msgid "말씀하세요"
+msgstr "말씀하세요"
+
+#: voice_bar.js
+msgid "듣고 있어요"
+msgstr "듣고 있어요"
