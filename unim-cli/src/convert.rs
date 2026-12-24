@@ -68,11 +68,11 @@ impl ConvertConfig {
 pub(super) fn run_convert(config: &ConvertConfig) -> io::Result<()> {
     let mut inputs: Vec<Box<dyn BufRead>> = Vec::new();
     if config.input_files.is_empty() {
-        inputs.push(Box::new(BufReader::new(io::stdin())));
+        inputs.push(Box::new(io::stdin().lock()));
     } else {
         for file in &config.input_files {
             if file == "-" {
-                inputs.push(Box::new(BufReader::new(io::stdin())));
+                inputs.push(Box::new(io::stdin().lock()));
             } else {
                 let input = File::open(Path::new(file))?;
                 inputs.push(Box::new(BufReader::new(input)));
