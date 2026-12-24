@@ -336,7 +336,7 @@ async fn ibus_compat_with_surrounding_cap_expands() {
 }
 
 /// 커서 앞 글을 알려 주지 않는 앱(터미널)에서 창을 옮겼다 돌아온 직후와 Reset(클릭) 직후의 첫 낱말도
-/// 확장한다. 조합 중 Reset 은 확정한 글자가 앞에 남으므로 낱말 안으로 본다.
+/// 확장한다. 조합 중 Reset 도 클릭일 수 있어 같게 본다.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn silent_app_expands_first_word_after_focus_and_reset() {
     const WIN: &str = "com.mitchellh.ghostty";
