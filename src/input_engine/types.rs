@@ -295,6 +295,15 @@ pub const SURROUNDING_DEFER_WAIT_MS: u64 = 150;
 /// 한자키 시점부터 판정 보류의 총 대기 상한(ms) = SETTLE + WAIT. 보고가 더 와도 이 시각을 넘기지 않는다.
 pub const SURROUNDING_DEFER_TOTAL_MAX_MS: u64 = SURROUNDING_SETTLE_MS + SURROUNDING_DEFER_WAIT_MS;
 
+/// 앱의 커서 주변 글 보고 이력([`SurroundingWordCarry`] 의 일부).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct ReportCarry {
+    /// 마지막 보고가 글을 담았는가(push 컨텍스트).
+    pub(super) had_report: bool,
+    /// 포커스 뒤 글을 담은 보고가 한 번이라도 왔는가(상용구 경계 판정).
+    pub(super) app_reported: bool,
+}
+
 /// 대상③ 신선도·선택 거부 상태 — 엔진 재생성(Reset·FocusOut)을 건너 이월하는 묶음.
 /// 필드는 크레이트 내부 전용이며 호출부는 `surrounding_word_carry` / `restore_*` 로만 옮긴다.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -306,7 +315,8 @@ pub struct SurroundingWordCarry {
     /// 선택 가능 표시와 그 원인.
     pub(super) selection: SelectionCarry,
     /// push 전용 — 마지막 surrounding 보고가 비어 있지 않은 문맥이었는가(1비트). 포커스 때 false.
-    pub(super) had_report: bool,
+    /// 앱이 커서 주변 글을 알려 온 이력.
+    pub(super) reports: ReportCarry,
     pub(super) exhausted: bool,
     /// push 전용 — 마지막 "키 없는 커서 이동" 후보 시각(ms). 포커스 때 비워진다.
     pub(super) move_at: Option<u64>,

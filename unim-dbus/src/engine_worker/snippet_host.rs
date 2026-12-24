@@ -84,6 +84,7 @@ pub(super) fn apply_snippet_host(engine: &mut InputEngine, config: &Config, wind
     engine.set_snippet_index(shared_snippet_index());
     engine.set_snippet_replace_capable(capable);
     engine.set_snippet_register_capable(capable);
+    engine.set_snippet_trust_silent_app(true);
     let enabled = sc.enabled && capable && !sc.is_app_excluded(extract_app_id(window_id));
     if engine.snippet_enabled() != enabled {
         engine.set_snippet_enabled(enabled);

@@ -7,7 +7,7 @@
 
 use super::engine::InputEngine;
 use super::types::{
-    InputResult, SelectionCarry, SurroundingWordCarry, HANJA_MAX_KEY_CHARS, SURROUNDING_CAP_POINTER_HINTS,
+    InputResult, ReportCarry, SelectionCarry, SurroundingWordCarry, HANJA_MAX_KEY_CHARS, SURROUNDING_CAP_POINTER_HINTS,
     SURROUNDING_CAP_REPLACE, SURROUNDING_CAP_SELECTION_RELIABLE, SURROUNDING_DEFER_WAIT_MS,
     SURROUNDING_HINT_FIELD_FOCUS, SURROUNDING_HINT_KEY, SURROUNDING_HINT_POINTER_PLAIN, SURROUNDING_HINT_POINTER_SELECT,
     SURROUNDING_HINT_PRIMARY_CHANGED, SURROUNDING_HINT_POINTER_APP, SURROUNDING_HINT_PRIMARY_EMPTY, SURROUNDING_HINT_SELECTION_UNKNOWN,
@@ -347,6 +347,7 @@ impl InputEngine {
                 );
             }
             SURROUNDING_HINT_POINTER_PLAIN => {
+                self.snippet_note_pointer();
                 self.surrounding_state.stale = true;
                 self.clear_sel_flag();
                 // R10 — 다른 위치를 눌렀다: 보류한 한자키는 옛 위치 기준이라 조용히 취소한다.
@@ -354,6 +355,7 @@ impl InputEngine {
                 unim_log!("ENGINE", "SurroundingHint: kind={} (pointer_plain)", kind);
             }
             SURROUNDING_HINT_POINTER_SELECT => {
+                self.snippet_note_pointer();
                 self.surrounding_state.stale = true;
                 self.sw_cancel_defer("pointer");
                 self.sw_note_select_signal();
@@ -393,6 +395,7 @@ impl InputEngine {
                 }
             }
             SURROUNDING_HINT_POINTER_APP => {
+                self.snippet_note_pointer();
                 if !self.sw_push() {
                     unim_log!("ENGINE", "SurroundingHint: kind={} (pointer_app) — push 아님, 무시", kind);
                     return;
@@ -438,6 +441,7 @@ impl InputEngine {
         self.selection.unknown_once = false;
         self.sw.last_report = None;
         self.sw.had_report = false;
+        self.snippet.app_reported = false;
         self.sw.move_at = None;
         self.sw.focus_at = Some(self.sw.now_ms);
         self.sw_cancel_defer(why);
@@ -625,7 +629,10 @@ impl InputEngine {
                 flag_cause: self.selection.flag_cause.as_u8(),
                 cause_bits: self.selection.cause_bits,
             },
-            had_report: self.sw.had_report,
+            reports: ReportCarry {
+                had_report: self.sw.had_report,
+                app_reported: self.snippet.app_reported,
+            },
             exhausted: self.surrounding_state.word_exhausted,
             move_at: self.sw.move_at,
             last_select_ms: self.sw.last_select_ms,
@@ -644,7 +651,8 @@ impl InputEngine {
         self.selection.possible = c.selection.possible;
         self.selection.flag_cause = SelFlagCause::from_u8(c.selection.flag_cause);
         self.selection.cause_bits = c.selection.cause_bits;
-        self.sw.had_report = c.had_report;
+        self.sw.had_report = c.reports.had_report;
+        self.snippet.app_reported = c.reports.app_reported;
         self.surrounding_state.word_exhausted = c.exhausted;
         // 기준점(`sw_last_report`)·보류(`sw_pending_defer`)는 이월하지 않는다 — Reset 은 둘 다 비운다.
         self.sw.move_at = c.move_at;
