@@ -90,16 +90,18 @@ pub fn query(hwnd: HWND) -> Option<ReconvWord> {
 /// Qt 최상위 창(클래스 `Qt5QWindowIcon`·`Qt6112QWindowIcon` 등)인지. Qt 위젯은 창 핸들이
 /// 없어 포커스 창이 곧 최상위 `QWindow` 다.
 pub fn is_qt_window(hwnd: HWND) -> bool {
+    is_qt_class(&window_class(hwnd))
+}
+
+/// 창 클래스 이름(앞 63자). 창이 없거나 조회에 실패하면 빈 문자열.
+pub fn window_class(hwnd: HWND) -> String {
     use windows::Win32::UI::WindowsAndMessaging::GetClassNameW;
     if hwnd.0.is_null() {
-        return false;
+        return String::new();
     }
     let mut buf = [0u16; 64];
     let n = unsafe { GetClassNameW(hwnd, &mut buf) };
-    if n <= 0 {
-        return false;
-    }
-    is_qt_class(&String::from_utf16_lossy(&buf[..usize::try_from(n).unwrap_or(0)]))
+    String::from_utf16_lossy(&buf[..usize::try_from(n).unwrap_or(0)])
 }
 
 fn is_qt_class(class: &str) -> bool {

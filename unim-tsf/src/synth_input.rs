@@ -44,8 +44,8 @@ use std::time::Instant;
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
-    GetAsyncKeyState, KEYEVENTF_UNICODE, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE, VK_LBUTTON,
-    VK_MBUTTON, VK_PACKET, VK_RBUTTON, VK_SHIFT,
+    GetAsyncKeyState, KEYEVENTF_UNICODE, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE,
+    VK_PACKET, VK_SHIFT,
 };
 
 /// 합성 배치가 보내는 키(BS·Delete·UNICODE=`VK_PACKET`)인지 — echo 식별용.
@@ -319,7 +319,7 @@ pub fn poll_deferred_batch() -> bool {
     let Some((delete_chars, text, since)) = slot.take() else {
         return false;
     };
-    let mouse = key_is_down(VK_LBUTTON) || key_is_down(VK_RBUTTON) || key_is_down(VK_MBUTTON);
+    let mouse = crate::caret_guard::mouse_down_now();
     // Ctrl+Shift 단축키로 미뤘으면 Shift 도 떼야 Shift+Backspace 로 나가지 않는다.
     let modifier = key_is_down(VK_CONTROL) || key_is_down(VK_SHIFT);
     match deferred_step(modifier, mouse, since.elapsed().as_millis()) {

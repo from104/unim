@@ -56,7 +56,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Known issues
 
-- Snippets do not expand in Windows fields whose text cannot be read (WinForms and other legacy fields) or in IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others). The abbreviation you typed stays as is.
+- Snippets: Windows apps that never show committed text to the input method (IMM32 apps such as KakaoTalk, Hancom Hangul and Telegram) are handled by remembering what you just typed. The two dots of `..` must follow each other within 0.25 seconds, and moving or pressing the mouse while typing the abbreviation cancels it. Texts with line breaks or tabs, or longer than 500 characters, do not expand there. Standard legacy fields (WinForms and others) do not expand at all. When nothing expands, the abbreviation you typed stays as is.
 - Dubeolsik no-shift: where the previous, already committed syllable cannot be rewritten (apps connected through IBus, legacy fields and IMM32 apps on Windows), typing the vowel once more does not pull the final consonant and leaves the text as typed.
 - Ahnmatae chord input: the chord window is measured from the first key. Slowly overlapped chords of many keys can split into two syllables; widen the window in settings if that happens.
 - On GNOME 48 and later, switching windows with the keyboard (Alt+Tab and similar) during composition drops the composing text — upstream mutter bug (mutter#4293). Switching with a mouse click works
