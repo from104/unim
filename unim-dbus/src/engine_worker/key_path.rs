@@ -419,8 +419,13 @@ impl WorkerState {
         }
         // ATF 교정이 적용됐다 — 문서가 꼬리 밖에서 바뀌었으므로 상용구 꼬리를 비운다
         // (교정 뒤 마지막 음절 replay 가 꼬리에 다시 쌓은 글도 포함).
-        if step.replacement.is_some() {
-            engine.snippet_reset();
+        match &step.replacement {
+            // 조합 없이 끝난 교정: 넣은 글의 끝 글자로 다음 경계를 안다.
+            Some((_, commit, preedit)) if preedit.is_empty() && !commit.is_empty() => {
+                engine.snippet_reset_after(commit);
+            }
+            Some(_) => engine.snippet_reset(),
+            None => {}
         }
 
         let replace_surrounding = hanja_repl

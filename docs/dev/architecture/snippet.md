@@ -4,7 +4,7 @@
 
 ## 동작
 
-- 약어 앞은 공백·줄 시작·구두점(글자·숫자·`_` 가 아닌 글자)이어야 한다. 경계를 모르면(커서 이동·클릭 뒤, 앱이 surrounding 을 주지 않음) 확장하지 않는다.
+- 약어 앞은 공백·줄 시작·구두점(글자·숫자·`_` 가 아닌 글자)이어야 한다. 경계를 모르면(커서 이동·클릭 뒤) 확장하지 않는다. 다만 Linux 에서 포커스를 얻은 뒤 커서 앞 글을 한 번도 알려 주지 않은 앱(터미널 등)은 앞 글을 끝내 알 수 없으므로, 모르는 앞을 경계로 보고 확장한다.
 - 한글 조합 중이면 트리거의 첫 글자가 조합을 확정하므로, 확정된 글에서 약어를 찾는다.
 - 확장 뒤 공백을 붙이지 않는다.
 - 확장 직후 되돌리기 키(기본 Shift+Backspace)를 누르면 `약어..` 로 되돌린다. 다른 키를 하나라도 치면 되돌리기는 끝난다.
@@ -41,10 +41,12 @@
 | `set_snippet_enabled(bool)` | 호스트 | `enabled && !제외 앱 && 교체 가능 프런트` |
 | `set_snippet_replace_capable(bool)` | 호스트 | 교체 페이로드를 실행할 수 있음 |
 | `set_snippet_register_capable(bool)` | 호스트 | 등록 창을 띄울 수 있음. false 면 등록 키를 소비하지 않는다 |
+| `set_snippet_trust_silent_app(bool)` | 호스트(Linux 데몬만 true) | 글을 알려 주지 않는 앱에서 모르는 앞을 경계로 본다 |
 | `take_snippet_replacement()` | 키마다 | 확장·되돌리기 페이로드 |
 | `take_snippet_register()` | 키마다 | 등록 단축키. `Some(선택 글)`, 빈 문자열은 선택 없음 |
 | `snippet_blocks_atf()` | 오타 교정 판정 직전 | true 면 오타 교정 건너뜀 |
-| `snippet_reset()` | 오타 교정·한자 교체·ATF 되돌리기 뒤 | 꼬리를 비운다 |
+| `snippet_reset()` | 한자 교체·ATF 되돌리기 뒤 | 꼬리를 비우고 다음 경계까지 확장하지 않는다 |
+| `snippet_reset_after(&str)` | 오타 교정·포커스 이동·Reset 뒤(클릭도 같은 상태로 만든다) | 꼬리를 비우고 넣은 글의 끝 글자로 경계를 정한다. 빈 글이면 앞 글을 모르는 상태 |
 | `is_snippet_register_key` / `is_snippet_undo_armed` | 프런트 소비 판정 | 수정자가 엔진까지 오지 않는 호스트(TSF)용 |
 
 ### 호스트 계약 (`take_snippet_replacement` 가 `Some`)
@@ -94,4 +96,5 @@
   - 표준 `Edit`·`WindowsForms10.*` 창은 제외한다(`is_excluded_legacy_class`).
 - Windows 메모장처럼 합성 입력의 글자 키를 TSF 로 되돌려 보내지 않는 앱에서도, 합성 Backspace 가 모두 돌아온 뒤의 Backspace 는 사용자 키로 처리한다(확장 직후 Shift+Backspace 되돌리기).
 - Windows 11 메모장은 Ctrl+Alt+S 를 자기 단축키(모두 저장)로 TSF 보다 먼저 처리한다. 메모장은 `OnTestKeyDown` 을 부르지 않고 이 조합은 `OnKeyDown` 에도 오지 않아 IME 가 가로챌 수 없다. 그래서 등록 단축키 기본값을 Ctrl+Shift+F8 로 정했다(Ctrl+Alt 는 Windows 에서 AltGr 과도 겹친다). 다른 앱 단축키와 겹치면 `snippet.register_keys` 를 바꾼다.
-- 경계를 모르는 상태(포커스 이동·Reset 뒤 surrounding 을 주지 않는 프런트)에서는 공백·Enter 를 치기 전까지 첫 낱말을 확장하지 않는다.
+- Windows 에서 경계를 모르는 상태(포커스 이동·Reset 뒤 글을 알려 주지 않는 칸)면 공백·Enter 를 치기 전까지 첫 낱말을 확장하지 않는다.
+- Linux 에서 글을 알려 주지 않는 앱은 커서를 낱말 가운데로 옮긴 뒤 친 약어도 확장한다. 지우는 글은 엔진이 본 꼬리(방금 친 약어)뿐이라 앞 글은 지우지 않는다. 글을 알려 주는 앱은 첫 확정 뒤 보고가 오므로 트리거를 칠 때 걸러진다.

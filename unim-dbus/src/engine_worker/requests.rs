@@ -155,7 +155,11 @@ impl Worker {
                     .get(&context_id)
                     .map_or("", String::as_str);
                 let commit = self.contexts.get_mut(&context_id).and_then(|engine| {
-                    reset_engine_and_capture_commit(engine, &self.st.config, true, desired_word, window_id)
+                    let commit =
+                        reset_engine_and_capture_commit(engine, &self.st.config, true, desired_word, window_id);
+                    // 클릭·Ctrl 조합도 Reset 으로 오므로 확정한 조합이 아직 커서 앞에 있는지 모른다.
+                    engine.snippet_reset_after("");
+                    commit
                 });
                 let _ = response.send(commit);
             }
@@ -656,6 +660,7 @@ impl Worker {
                     desired_word,
                     window_id,
                 );
+                engine.snippet_reset(); // 받아쓴 글이 꼬리 밖으로 문서에 들어간다
                 // 받아쓴 글이 문서에 들어간다 — surrounding 낡음 표시(대상③ 신선도).
                 engine.note_surrounding_commit();
                 // 글이 비어 있으면 서비스가 이 요청을 보내지 않는다(`commit_external_text`).

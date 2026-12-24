@@ -224,8 +224,8 @@ fn reset_engine_and_capture_commit(
     engine.restore_surrounding_word_carry(sw_carry);
     // 재생성은 `InputEngine::reset` 과 같이 커서 앞 글을 모르게 된다(새 엔진은 "새 입력 칸"
     // 낙관값으로 시작하지만, 포커스 이동·클릭·외부 커밋 뒤에는 앞 글을 알 수 없다). 경계는
-    // 앱의 surrounding 으로 다시 정해진다.
-    engine.snippet_reset();
+    // 앱의 surrounding 으로 다시 정해지고, 글을 알려 주지 않는 앱이면 경계로 본다.
+    engine.snippet_reset_after("");
     if !commit_text.is_empty() {
         engine.mark_surrounding_stale(); // 조합·원문 재커밋이 문서에 들어간다
     }

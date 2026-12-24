@@ -57,7 +57,7 @@ struct LastExpansion {
     /// 넣은 내용.
     text: String,
     /// 확장 당시 꼬리 맨 앞의 경계 여부.
-    start_boundary: bool,
+    start_boundary: Option<bool>,
 }
 
 /// 상용구에 관해 호스트(프런트)가 할 수 있는 일.
@@ -68,6 +68,8 @@ struct SnippetHostCaps {
     /// 등록 창을 띄울 수 있다(`set_snippet_register_capable`). false 면 등록 키를
     /// 소비하지 않는다 — 신호를 받는 이가 없으면 키만 사라진다.
     register: bool,
+    /// 앞 글을 모를 때 경계로 볼지(`set_snippet_trust_silent_app`).
+    trust_silent_app: bool,
 }
 
 /// 엔진 안 상용구 상태.
@@ -85,8 +87,11 @@ pub(crate) struct SnippetState {
     pending_register: Option<String>,
     /// 확정된 글 꼬리.
     tail: String,
-    /// 꼬리 맨 앞이 경계(줄 시작·공백 뒤)인지. 모르면 false.
-    start_boundary: bool,
+    /// 꼬리 맨 앞이 경계(줄 시작·공백 뒤)인지. 앞 글을 모르면 `None`(커서 이동·포커스 이동 뒤).
+    start_boundary: Option<bool>,
+    /// 포커스를 얻은 뒤 앱이 커서 앞뒤 글을 한 번이라도 알려 왔는가. 엔진 재생성(Reset)을 건너
+    /// 이월하고(`SurroundingWordCarry`) 포커스가 바뀌면 내린다.
+    pub(super) app_reported: bool,
     pending: Option<SnippetReplacement>,
     last: Option<LastExpansion>,
     /// 이번 키 직전 앱이 알려 준 커서 앞 글자로 본 경계 여부(꼬리가 비고 경계를 모를 때만).
@@ -111,7 +116,8 @@ impl Default for SnippetState {
             pending_register: None,
             tail: String::new(),
             // 엔진이 막 생긴 때는 새 입력 칸일 가능성이 크다.
-            start_boundary: true,
+            start_boundary: Some(true),
+            app_reported: false,
             pending: None,
             last: None,
             pre_key_boundary: None,
@@ -121,19 +127,26 @@ impl Default for SnippetState {
 }
 
 impl SnippetState {
-    fn clear(&mut self, start_boundary: bool) {
+    fn clear(&mut self, start_boundary: Option<bool>) {
         self.tail.clear();
         self.start_boundary = start_boundary;
         self.pre_key_boundary = None;
         self.last = None;
     }
 
+    /// 꼬리 맨 앞을 경계로 볼 것인가. 앞 글을 모르면, 글을 알려 주지 않는 앱(터미널 등)에서만 경계로
+    /// 본다 — 그런 앱은 앞 글을 끝내 알 수 없어, 거부하면 줄 첫 낱말이 늘 막힌다. 확장이 지우는 것은
+    /// 꼬리(엔진이 본 글)뿐이다. 글을 알려 주는 앱은 첫 확정 뒤 보고가 오므로 트리거 때 여기서 걸러진다.
+    fn at_boundary(&self) -> bool {
+        self.start_boundary
+            .unwrap_or(self.caps.trust_silent_app && !self.app_reported)
+    }
+
     /// 확정 글을 붙인다. 꼬리가 비어 경계를 모르면 키 직전 surrounding 으로 정한다.
     fn push(&mut self, delta: &str) {
-        if self.tail.is_empty() && !self.start_boundary
-            && let Some(b) = self.pre_key_boundary {
-                self.start_boundary = b;
-            }
+        if self.tail.is_empty() && self.start_boundary != Some(true) && self.pre_key_boundary.is_some() {
+            self.start_boundary = self.pre_key_boundary;
+        }
         self.pre_key_boundary = None;
         self.tail.push_str(delta);
         self.trim();
@@ -153,7 +166,7 @@ impl SnippetState {
             .map(|(i, c)| (i + c.len_utf8(), c))
             .expect("drop < n");
         self.tail.drain(..cut);
-        self.start_boundary = snippet::is_boundary_char(last_dropped);
+        self.start_boundary = Some(snippet::is_boundary_char(last_dropped));
     }
 }
 
@@ -165,7 +178,7 @@ impl InputEngine {
     /// 상용구 켜기·끄기. 끄면 꼬리·되돌리기 상태를 비운다.
     pub fn set_snippet_enabled(&mut self, enabled: bool) {
         if !enabled {
-            self.snippet.clear(false);
+            self.snippet.clear(None);
             self.snippet.pending = None;
         }
         self.snippet.enabled = enabled;
@@ -179,6 +192,12 @@ impl InputEngine {
     /// 호스트가 [`SnippetReplacement`] 를 처리할 수 있는지(Linux 데몬의 교체 지원 프런트·TSF).
     pub fn set_snippet_replace_capable(&mut self, capable: bool) {
         self.snippet.caps.replace = capable;
+    }
+
+    /// 커서 앞 글을 한 번도 알려 주지 않는 앱에서, 앞 글을 모르는 첫 낱말도 확장할지. 앱이 처리한
+    /// 키·클릭을 엔진이 통보받는 호스트(Linux 데몬)만 켠다.
+    pub fn set_snippet_trust_silent_app(&mut self, trust: bool) {
+        self.snippet.caps.trust_silent_app = trust;
     }
 
     /// 색인 교체(파일 재로드 뒤 호스트가 부른다).
@@ -339,7 +358,7 @@ impl InputEngine {
             let partial = &trigger[..end];
             let probe = format!("{}{}", self.snippet.tail, &trigger[end..]);
             self.snippet.tail.ends_with(partial)
-                && snippet::find_match(&probe, trigger, &self.snippet.index, self.snippet.start_boundary)
+                && snippet::find_match(&probe, trigger, &self.snippet.index, self.snippet.at_boundary())
                     .is_some()
         })
     }
@@ -349,9 +368,17 @@ impl InputEngine {
         self.snippet.pending.take()
     }
 
-    /// 외부에서 문서를 바꿨다(ATF 교정, 포커스 이동 등) — 꼬리를 버린다.
+    /// 외부에서 커서 앞에 글을 넣거나 바꿨다(한자 교체, 팝업 선택 등) — 꼬리를 버리고, 다음 경계가
+    /// 확인될 때까지 확장하지 않는다.
     pub fn snippet_reset(&mut self) {
-        self.snippet.clear(false);
+        self.snippet.clear(Some(false));
+    }
+
+    /// 엔진 밖에서 `inserted` 가 커서 앞에 들어갔다 — 꼬리를 버리고 그 끝 글자로 경계를 정한다.
+    /// 비어 있으면 앞 글을 모르는 상태(포커스 이동·클릭)가 된다.
+    pub fn snippet_reset_after(&mut self, inserted: &str) {
+        self.snippet
+            .clear(inserted.chars().next_back().map(snippet::is_boundary_char));
     }
 
     /// `press_key` 를 거치지 않고 확정된 글(모아치기 idle flush, 외부 한/영 전환의
@@ -361,7 +388,7 @@ impl InputEngine {
             return;
         }
         if !self.snippet_active() {
-            self.snippet.clear(false);
+            self.snippet.clear(None);
             return;
         }
         self.snippet.last = None;
@@ -402,7 +429,7 @@ impl InputEngine {
         // 조합 중에는 다시 정하지 않고 조합을 시작한 키에서 정한 값을 둔다. 한글 약어의 첫 글자는
         // 조합으로 시작해 다음 키에서야 확정되므로, 여기서 비우면 칸 맨 앞의 약어가 경계를 잃는다.
         let composing = self.korean_context.is_composing() || !self.preedit_str().is_empty();
-        self.snippet.pre_key_boundary = if !self.snippet.tail.is_empty() || self.snippet.start_boundary {
+        self.snippet.pre_key_boundary = if !self.snippet.tail.is_empty() || self.snippet.start_boundary == Some(true) {
             None
         } else if composing {
             self.snippet.pre_key_boundary
@@ -472,7 +499,7 @@ impl InputEngine {
         }
         // 선택이 있으면 다음 키가 선택을 바꾼다 — 꼬리·되돌리기 대상이 문서와 맞지 않는다.
         if self.surrounding_cursor != self.surrounding_anchor && !self.surrounding_text.is_empty() {
-            self.snippet.clear(false);
+            self.snippet.clear(None);
             return;
         }
         if self.surrounding_cursor != self.surrounding_anchor
@@ -495,21 +522,15 @@ impl InputEngine {
         if before.len() >= tail.len() && before[cur - tail.len()..] == tail[..] {
             // 글은 같아도 커서를 옮겼으면 꼬리 앞 글자가 다르다(`ad` 를 친 뒤 `bad` 끝으로 이동).
             // 경계는 문서에서 다시 정한다.
-            self.snippet.start_boundary = if cur > tail.len() {
-                snippet::is_boundary_char(before[cur - tail.len() - 1])
-            } else {
-                true
-            };
+            self.snippet.start_boundary =
+                Some(cur == tail.len() || snippet::is_boundary_char(before[cur - tail.len() - 1]));
             return;
         }
         let keep = cur.min(SNIPPET_TAIL_CAP);
         self.snippet.tail = before[cur - keep..].iter().collect();
         // 보고된 글의 맨 앞은 칸(문단) 머리로 본다.
-        self.snippet.start_boundary = if keep < cur {
-            snippet::is_boundary_char(before[cur - keep - 1])
-        } else {
-            true
-        };
+        self.snippet.start_boundary =
+            Some(keep == cur || snippet::is_boundary_char(before[cur - keep - 1]));
         self.snippet.last = None;
     }
 
@@ -546,12 +567,12 @@ impl InputEngine {
         self.snippet.in_key = false;
         // 꺼져 있거나 비밀번호 칸: 아무것도 모으지 않는다.
         if !self.snippet_active() {
-            self.snippet.clear(false);
+            self.snippet.clear(None);
             return;
         }
         // 내부 리셋(확정 버퍼가 줄었다)·팝업 중 키 — 문서와의 대응이 끊긴다.
         if self.commit_buffer.len() < before_len || was_popup {
-            self.snippet.clear(false);
+            self.snippet.clear(Some(false));
             return;
         }
         if keycode.is_modifier() {
@@ -559,14 +580,19 @@ impl InputEngine {
         }
         let delta: String = self.commit_buffer.get(before_len..).unwrap_or("").to_string();
         if modifier.control || modifier.alt || modifier.super_key {
-            self.snippet.clear(false);
+            self.snippet.clear(None);
             return;
         }
         if !r.consumed {
-            if delta.is_empty() && !self.korean_context.is_composing() {
-                self.snippet_passthrough_key(keycode);
+            if self.korean_context.is_composing() {
+                self.snippet.clear(Some(false));
             } else {
-                self.snippet.clear(false);
+                // 조합을 확정하고 앱으로 넘긴 키: 확정 글이 먼저 들어가고 키가 그 뒤에 적용된다.
+                if !delta.is_empty() {
+                    self.snippet.last = None;
+                    self.snippet.push(&delta);
+                }
+                self.snippet_passthrough_key(keycode);
             }
             return;
         }
@@ -587,16 +613,18 @@ impl InputEngine {
                     && !self.surrounding_state.stale
                     && self.surrounding_cursor != self.surrounding_anchor
                 {
-                    self.snippet.clear(false);
+                    self.snippet.clear(None);
                 } else if self.snippet.tail.pop().is_none() {
                     // 꼬리 앞의 글을 지웠다 — 이제 무엇이 앞에 있는지 모른다.
-                    self.snippet.start_boundary = false;
+                    self.snippet.start_boundary = None;
                 }
                 self.snippet.last = None;
             }
             // 줄바꿈·탭: 다음 글은 경계 뒤에서 시작한다.
-            KeyCode::Enter | KeyCode::Tab => self.snippet.clear(true),
-            _ => self.snippet.clear(false),
+            KeyCode::Enter | KeyCode::Tab => self.snippet.clear(Some(true)),
+            // 앱이 직접 넣은 글자 — 낱말 안일 수 있다.
+            k if k.is_character_key() => self.snippet.clear(Some(k == KeyCode::Space)),
+            _ => self.snippet.clear(None),
         }
     }
 
@@ -610,18 +638,24 @@ impl InputEngine {
         }
     }
 
+    /// 마우스를 눌렀다 — 커서가 옮겨졌을 수 있어 꼬리를 버린다. 남겨 두면 클릭 전후에 친 글이 한 약어로
+    /// 이어져, 새 자리의 사용자 글을 지울 수 있다.
+    pub(super) fn snippet_note_pointer(&mut self) {
+        self.snippet.clear(None);
+    }
+
     pub(super) fn snippet_note_bypassed_key(&mut self, keyval: u32, state: u32) {
         if !self.snippet_active() {
             return;
         }
         let m = ModifierState::from_x11_mask(state);
         if m.control || m.alt || m.super_key {
-            self.snippet.clear(false);
+            self.snippet.clear(None);
             return;
         }
         match super::surrounding_word::keysym_to_keycode(keyval) {
             Some(k) => self.snippet_passthrough_key(k),
-            None => self.snippet.clear(false),
+            None => self.snippet.clear(None),
         }
     }
 
@@ -634,7 +668,7 @@ impl InputEngine {
             &self.snippet.tail,
             &self.snippet.trigger,
             &self.snippet.index,
-            self.snippet.start_boundary,
+            self.snippet.at_boundary(),
         ) else {
             return;
         };

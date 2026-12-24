@@ -3,6 +3,9 @@
 use std::sync::Arc;
 
 use super::test_helpers::create_test_engine;
+use super::types::{
+    SURROUNDING_HINT_POINTER_APP, SURROUNDING_HINT_POINTER_PLAIN, SURROUNDING_HINT_POINTER_SELECT,
+};
 use super::{InputEngine, SnippetReplacement};
 use crate::config::{Config, ContentPurpose, InputCategory};
 use crate::keycode::{KeyCode, ModifierState};
@@ -326,4 +329,74 @@ fn undo_after_tsf_style_expand_at_field_start() {
     press_tsf_style(&mut e, &c, "", &[G, K, R, R, Y, Period, Period]).expect("확장");
     let r = e.press_key(Backspace, shift(), &c);
     assert!(r.consumed, "되돌리기 소비");
+}
+
+/// 커서 앞 글을 한 번도 알려 주지 않는 앱(터미널)에서는 앞 글을 모르는 첫 낱말도 확장한다.
+/// 글을 알려 주는 앱과, 앞에 낱말이 이어지는 것이 확실한 경우는 그대로 거부한다.
+#[test]
+fn silent_app_expands_first_word_when_context_is_unknown() {
+    let c = Config::default();
+    let ctrl = ModifierState { control: true, ..M };
+    let silent = || {
+        let mut e = engine(InputCategory::English, &[("ad", "X")]);
+        e.set_snippet_trust_silent_app(true);
+        e
+    };
+    let abbr = [A, D, Period, Period];
+
+    // 포커스 이동·클릭, 방향키, Ctrl 조합 뒤. 지우는 것은 방금 친 글뿐이다.
+    let mut e = silent();
+    e.snippet_reset_after("");
+    assert_eq!(press(&mut e, &c, &abbr).expect("포커스 뒤").delete_text, "ad.");
+    press(&mut e, &c, &[B, Left]);
+    assert!(press(&mut e, &c, &abbr).is_some(), "방향키 뒤");
+    press(&mut e, &c, &[B]);
+    e.press_key(C, ctrl, &c);
+    assert!(press(&mut e, &c, &abbr).is_some(), "Ctrl 조합 뒤");
+
+    // 클릭은 꼬리를 끊는다: 클릭 전 글자는 이어지지도, 다음 약어를 막지도 않는다.
+    for hint in [
+        SURROUNDING_HINT_POINTER_PLAIN,
+        SURROUNDING_HINT_POINTER_SELECT,
+        SURROUNDING_HINT_POINTER_APP,
+    ] {
+        let mut e = silent();
+        press(&mut e, &c, &[Space, A]);
+        e.surrounding_hint(hint, 0, 0);
+        assert!(press(&mut e, &c, &[D, Period, Period]).is_none(), "약어 중간 클릭 {hint}");
+        e.surrounding_hint(hint, 0, 0);
+        assert!(press(&mut e, &c, &abbr).is_some(), "낱말 뒤 클릭 {hint}");
+    }
+
+    // 낱말 안이 확실하면 거부한다.
+    let mut e = silent();
+    e.snippet_reset_after("");
+    assert!(press(&mut e, &c, &[B, A, D, Period, Period]).is_none(), "이어 친 낱말");
+    e.snippet_reset_after("가");
+    assert!(press(&mut e, &c, &abbr).is_none(), "밖에서 들어간 글 뒤");
+
+    // 첫 글자 뒤에야 글을 알려 온 앱도 트리거 때는 알려 주는 앱으로 본다.
+    let mut e = silent();
+    e.snippet_reset_after("");
+    press(&mut e, &c, &[A]);
+    e.set_surrounding_text("ba".into(), 2, 2);
+    assert!(press(&mut e, &c, &[D, Period, Period]).is_none(), "글을 알려 주는 앱");
+    // 알려 준 적이 있으면 엔진 재생성(Reset)을 건너서도 기억하고, 포커스가 바뀌면 잊는다.
+    let mut again = silent();
+    again.restore_surrounding_word_carry(e.surrounding_word_carry());
+    again.snippet_reset_after("");
+    assert!(press(&mut again, &c, &abbr).is_none(), "Reset 뒤");
+    again.surrounding_word_focus_in();
+    again.snippet_reset_after("");
+    assert!(press(&mut again, &c, &abbr).is_some(), "다른 칸");
+}
+
+/// 한글 조합 중에 친 Enter 도 줄을 끝낸다 — 다음 줄 첫 낱말을 확장한다.
+#[test]
+fn enter_while_composing_starts_a_line() {
+    let c = Config::default();
+    let mut e = engine(InputCategory::Korean, &[("주소", "X")]);
+    press(&mut e, &c, &[R, K, Enter]);
+    let r = press(&mut e, &c, &[W, N, T, H, Period, Period]).expect("줄 시작");
+    assert_eq!(r.delete_text, "주소.");
 }

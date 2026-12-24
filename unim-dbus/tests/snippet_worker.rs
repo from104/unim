@@ -112,6 +112,15 @@ impl Harness {
         rx.await.expect("ProcessKey 응답")
     }
 
+    async fn reset(&self) -> Option<String> {
+        let (r, rx) = oneshot::channel();
+        self.tx
+            .send(EngineRequest::Reset { context_id: self.id, response: r })
+            .await
+            .expect("Reset");
+        rx.await.expect("Reset 응답")
+    }
+
     async fn surrounding(&self, text: &str, cursor: u32) {
         self.tx
             .send(EngineRequest::SetSurroundingText {
@@ -324,4 +333,30 @@ async fn ibus_compat_with_surrounding_cap_expands() {
     let frames = h.keys(&[SPACE, A, D, D, R, PERIOD, PERIOD]).await;
     assert!(!frames[6].snippet_replace);
     assert!(frames[6].auto_typefix.is_none());
+}
+
+/// 커서 앞 글을 알려 주지 않는 앱(터미널)에서 창을 옮겼다 돌아온 직후와 Reset(클릭) 직후의 첫 낱말도
+/// 확장한다. 조합 중 Reset 은 확정한 글자가 앞에 남으므로 낱말 안으로 본다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn silent_app_expands_first_word_after_focus_and_reset() {
+    const WIN: &str = "com.mitchellh.ghostty";
+    let h = setup(14, WIN, |c| c.engine.default_category = InputCategory::Korean).await;
+    let abbr = [W, N, T, H, PERIOD, PERIOD];
+    let (r, rx) = oneshot::channel();
+    h.tx.send(EngineRequest::FocusOut { context_id: h.id, response: r }).await.expect("FocusOut");
+    rx.await.expect("FocusOut 응답");
+    let (r, rx) = oneshot::channel();
+    h.tx.send(EngineRequest::FocusIn { context_id: h.id, window_id: WIN.to_string(), response: r })
+        .await
+        .expect("FocusIn");
+    rx.await.expect("FocusIn 응답");
+    let expanded = |f: Vec<EngineResponse>| f[5].auto_typefix.as_ref().map(|a| a.0);
+    assert_eq!(expanded(h.keys(&abbr).await), Some(3), "포커스 뒤");
+
+    assert_eq!(h.reset().await, None);
+    assert_eq!(expanded(h.keys(&abbr).await), Some(3), "Reset 뒤");
+
+    h.keys(&[SPACE, W, N]).await;
+    assert_eq!(h.reset().await.as_deref(), Some("주"));
+    assert_eq!(expanded(h.keys(&abbr).await), Some(3), "조합 중 Reset 뒤");
 }
