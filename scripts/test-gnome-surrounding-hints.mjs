@@ -615,5 +615,18 @@ eq('TypeFIX 완료 로그: replacement 평문 없음', extSrc.includes("replacem
 eq('UserDict 등록 로그: word 평문 없음', extSrc.includes("UserDict 등록: '${word}'"), false);
 eq('vfunc_filter 로그: keyval·keycode 원시값 없음', /vfunc_filter: type=[^`]*keyval=\$\{keyval\}/.test(imSrc), false);
 
+// 번역 누락 — LANGUAGE=ko:en 이면 gettext 는 ko 에 없는 문구를 원문이 아니라 en 번역으로 낸다.
+// 원문이 한국어여도 ko.po·en.po 양쪽에 있어야 한다.
+{
+    const poIds = (lang) => new Set(read(`po/${lang}.po`).split(/\n\s*\n/).filter((e) => !/^#(~|,.*fuzzy)/m.test(e))
+        .map((e) => e.replace(/"\n"/g, '').match(/^msgid "(.+)"\nmsgstr ".+"$/m)?.[1]).filter(Boolean));
+    const used = extFiles.flatMap((f) => [...read(f).matchAll(/(?<![\w$.])_\(\s*(['"`])((?:\\.|(?!\1).)+)\1\s*[,)]/gs)]
+        .map((m) => m[2].replace(/\\'/g, "'").replace(/(?<!\\)"/g, '\\"')));
+    const [ko, en] = [poIds('ko'), poIds('en')];
+    eq('번역 검사가 소스 문구를 찾는다', used.includes('말씀하세요'), true);
+    eq('ko.po 누락 문구 없음', [...new Set([...used, ...en])].filter((s) => !ko.has(s)), []);
+    eq('en.po 누락 문구 없음', [...new Set([...used, ...ko])].filter((s) => !en.has(s)), []);
+}
+
 console.log(`surrounding-hints: ${pass} 통과, ${fail} 실패`);
 process.exit(fail === 0 ? 0 : 1);
