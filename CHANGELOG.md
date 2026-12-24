@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Per-model voice options: punctuation (keep, remove at sentence end, remove all), transcription language (Korean, English, auto-detect) and number conversion (ITN). Only options the model supports are shown. Set them in the settings app under Voice input, Model options, or with `unim-cli voice model option`. They take effect the next time voice input starts. `unim-voice --wav` accepts `--language`, `--itn` and `--punctuation` for testing.
 - GNOME extension: the indicator menu gains an AutoTypeFix check item, reconnect-to-daemon, Keymap Studio, Typing Practice and voice on/off entries. With no daemon connection, a left click on the panel opens the menu, and the panel button's accessible name follows the state.
 - GNOME extension: the shortcut rows in preferences open a key-capture dialog (Esc cancels, Backspace disables). An empty value disables the shortcut.
+- Settings app, keymap studio and typing practice: an About window shows the version and the Slint attribution.
 
 ### Changed
 
@@ -57,6 +58,8 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 ### Known issues
 
 - Snippets: Windows apps that never show committed text to the input method (IMM32 apps such as KakaoTalk, Hancom Hangul and Telegram) are handled by remembering what you just typed. The two dots of `..` must follow each other within 0.25 seconds, and moving or pressing the mouse while typing the abbreviation cancels it. Texts with line breaks or tabs, or longer than 500 characters, do not expand there. Standard legacy fields (WinForms and others) do not expand at all. When nothing expands, the abbreviation you typed stays as is.
+- Snippets: in Chrome on Windows, a text with several lines loses its line breaks. KakaoTalk has not been tested yet (Telegram and Hancom Hangul have).
+- AutoTypeFix: in Telegram on Windows, correcting the first word right after switching between Korean and English can leave the last syllable unfinished (`dkssud` becomes `안녀ㅇ`).
 - Dubeolsik no-shift: where the previous, already committed syllable cannot be rewritten (apps connected through IBus, legacy fields and IMM32 apps on Windows), typing the vowel once more does not pull the final consonant and leaves the text as typed.
 - Ahnmatae chord input: the chord window is measured from the first key. Slowly overlapped chords of many keys can split into two syllables; widen the window in settings if that happens.
 - On GNOME 48 and later, switching windows with the keyboard (Alt+Tab and similar) during composition drops the composing text — upstream mutter bug (mutter#4293). Switching with a mouse click works

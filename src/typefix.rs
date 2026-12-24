@@ -28,7 +28,7 @@ pub struct KoreanSimulator {
 }
 
 thread_local! {
-    /// 사용자 자판 폴더 지문의 마지막 확인 시각과 값 — 키마다 stat·read_dir 을 하지 않도록 1초에 한 번만 본다.
+    /// 사용자 자판 폴더 지문의 마지막 확인 시각과 값 — 키마다 `stat`·`read_dir` 을 하지 않도록 1초에 한 번만 본다.
     static FP_CHECK: std::cell::RefCell<Option<(std::time::Instant, String)>> =
         const { std::cell::RefCell::new(None) };
     static SIM_CACHE: std::cell::RefCell<Option<(String, KoreanSimulator)>> =
