@@ -360,10 +360,8 @@ pub(crate) fn undo_delete(ui: &SettingsWindow, st: &SnippetState, undo: SnippetU
     let ok = if file_sig() == undo.sig_after {
         let mut snap = undo.before;
         commit(ui, st, &mut snap)
-    } else if fresh.add(&undo.entry.abbr, &undo.entry.text).is_ok() {
-        commit(ui, st, &mut fresh)
     } else {
-        false
+        fresh.add(&undo.entry.abbr, &undo.entry.text).is_ok() && commit(ui, st, &mut fresh)
     };
     if ok {
         st.borrow_mut().selected = Some(abbr);
