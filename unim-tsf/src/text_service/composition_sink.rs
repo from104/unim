@@ -173,6 +173,7 @@ impl ITfCompositionSink_Impl for UnimTextService_Impl {
                 // 확정 음절 버퍼를 비운다(실패 방향 = 단음절). 키 직후 종료(by_time)는 정상 흐름.
                 if !by_time {
                     engine.recent_clear();
+                    engine.snippet_reset();
                 }
                 engine.preedit_str().chars().count()
             };
@@ -192,6 +193,8 @@ impl ITfCompositionSink_Impl for UnimTextService_Impl {
                 let n = engine.preedit_str().chars().count();
                 engine.remove_preedit();
                 engine.recent_clear();
+                // 앱이 확정한 조합 글은 상용구 꼬리에 없다 — 꼬리가 문서와 어긋난다.
+                engine.snippet_reset();
                 n
             };
             self.atf_state.lock().unwrap().reset_on_focus();

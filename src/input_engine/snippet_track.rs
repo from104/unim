@@ -197,6 +197,11 @@ impl InputEngine {
         }
     }
 
+    #[must_use]
+    pub fn snippet_trigger(&self) -> &str {
+        &self.snippet.trigger
+    }
+
     /// 되돌리기 키 표기 목록(`parse_atf_hotkey` 문법). 잘못된 표기는 건너뛴다.
     /// 빈 목록이면 되돌리기를 끈다.
     pub fn set_snippet_undo_keys(&mut self, specs: &[String]) {

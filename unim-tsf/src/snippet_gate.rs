@@ -96,6 +96,105 @@ pub fn doc_hidden(text: &str, cursor: u32, expected: &str) -> bool {
     text.chars().count() <= cursor as usize && text != expected && expected.ends_with(text)
 }
 
+/// 상용구 교체 전에 커서 앞 글을 확인하는 방법.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TailCheck {
+    /// 문서와 대조될 때만 바꾼다.
+    Document,
+    /// 문서가 글을 숨기면 엔진이 기억한 꼬리를 믿는다(CUAS 문서 + 캐럿 감시 동작 + 제외 창 아님).
+    TrustHidden,
+}
+
+/// 숨긴 문서에서 합성 입력으로 지우거나 넣을 글자 수 상한. 합성 키는 앱이 하나씩 처리하므로
+/// 길면 느리고, 그 사이 다른 입력이 끼어들기 쉽다.
+pub const MAX_HIDDEN_CHARS: usize = 500;
+
+/// 숨긴 문서에서 트리거 글자들을 이어 친 것으로 볼 최대 간격(ms). 늦게 친 트리거는 확장하지 않는다.
+pub const TRIGGER_GAP_MS: u32 = 250;
+
+/// 이어서 빠르게 친 키 수를 센다. 시각은 `GetMessageTime`(ms, 32비트에서 넘어 0 으로 돌아간다)이라
+/// 앱이 느려도 실제로 누른 간격을 본다.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct KeyPace {
+    last_ms: u32,
+    run: u32,
+}
+
+impl KeyPace {
+    pub const NEW: Self = Self { last_ms: 0, run: 0 };
+
+    /// 수정자가 아닌 키 하나를 적는다.
+    #[must_use]
+    pub fn next(self, now_ms: u32) -> Self {
+        let near = self.run > 0 && now_ms.wrapping_sub(self.last_ms) <= TRIGGER_GAP_MS;
+        Self {
+            last_ms: now_ms,
+            run: if near { self.run.saturating_add(1) } else { 1 },
+        }
+    }
+
+    /// 방금 친 `trigger_chars` 글자가 모두 제한 간격 안에서 이어졌는가.
+    #[must_use]
+    pub fn trigger_in_time(self, trigger_chars: usize) -> bool {
+        self.run as usize >= trigger_chars
+    }
+}
+
+/// 문서가 확정된 글을 숨겨 대조할 수 없는가. `seen` 은 `(글, cursor, anchor)`, 못 읽었으면 `None`.
+/// 선택이 보이면 첫 Backspace 가 선택을 지우므로 숨긴 것으로 치지 않고 대조에 맡긴다.
+#[must_use]
+pub fn tail_hidden(seen: Option<(&str, u32, u32)>, collapsed: bool, expected: &str) -> bool {
+    seen.is_none_or(|(text, cursor, anchor)| {
+        (collapsed || cursor == anchor)
+            && (doc_hidden(text, cursor, expected)
+                // 지울 글 전체가 조합으로 떠 있는 경우(한 글자 트리거). 앞이 숨겨졌는지 알 수 없다.
+                || (collapsed && text == expected && text.chars().count() == cursor as usize))
+    })
+}
+
+/// 숨긴 문서에서 지울 글자 수. 합성 입력으로 안전하게 바꿀 수 없는 글은 거부한다.
+///
+/// 줄바꿈·탭 같은 제어 문자는 메신저에서 전송·칸 이동이 될 수 있어 넣지 않는다.
+///
+/// # Errors
+///
+/// 거부하면 이유 코드를 돌려준다.
+pub fn hidden_delete_count(plan: &ReplacePlan) -> Result<usize, &'static str> {
+    if plan.insert.chars().chain(plan.expected.chars()).any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}')) {
+        return Err("hidden_control");
+    }
+    let n = plan.expected.chars().count();
+    if n > MAX_HIDDEN_CHARS || plan.insert.chars().count() > MAX_HIDDEN_CHARS {
+        return Err("hidden_too_long");
+    }
+    Ok(n)
+}
+
+/// 글을 읽을 수 없어도 상용구를 켜지 않기로 한 옛 입력칸(표준 `Edit`·`WinForms`)인가.
+#[must_use]
+pub fn is_excluded_legacy_class(class: &str) -> bool {
+    class.eq_ignore_ascii_case("Edit") || class.starts_with("WindowsForms10.")
+}
+
+/// 포인터가 움직였는가. 손 떨림 같은 2픽셀 이하는 움직임으로 치지 않는다. 위치를 모르면 움직인
+/// 것으로 본다.
+#[must_use]
+pub fn pointer_moved(before: Option<(i32, i32)>, now: Option<(i32, i32)>) -> bool {
+    match (before, now) {
+        (Some((x0, y0)), Some((x1, y1))) => x0.abs_diff(x1) > 2 || y0.abs_diff(y1) > 2,
+        _ => true,
+    }
+}
+
+/// 키를 누른 시각(`GetMessageTime`)이 이동을 알아챈 시각(`GetTickCount`)보다 늦지 않은가.
+///
+/// 앱이 멈춘 사이 쌓인 키는 클릭보다 먼저 눌렀어도 뒤에 처리된다. 포인터·버튼은 처리하는 순간의
+/// 상태라, 알아챈 시각 이전에 누른 키는 클릭 앞뒤를 가릴 수 없어 모두 의심한다.
+#[must_use]
+pub fn pressed_before(key_ms: u32, noticed_ms: u32) -> bool {
+    noticed_ms.wrapping_sub(key_ms).cast_signed() >= 0
+}
+
 /// 읽은 문서(`ReadHanjaSurrounding` 결과)가 교체 계획과 맞는지 본다.
 ///
 /// - `collapsed`: 읽을 때 선택을 무시했는가(조합 중). false 인데 선택이 있으면 거부 —
@@ -308,6 +407,75 @@ mod tests {
         assert!(!doc_hidden("abc 안녀", 0, "안녀"));
         assert!(!doc_hidden("hello", 0, "hello"));
         assert!(!doc_hidden("녀", 0, "안녀"));
+    }
+
+    #[test]
+    fn hidden_tail_is_trusted_only_when_nothing_contradicts() {
+        assert!(tail_hidden(None, false, "주소."));
+        assert!(tail_hidden(Some(("", 0, 0)), false, "주소."));
+        // 조합 글자만 보이는 문서.
+        assert!(tail_hidden(Some(("소", 1, 0)), true, "주소"));
+        assert!(tail_hidden(Some(("주소", 2, 0)), true, "주소"));
+        // 조합이 없는데 글이 그대로 읽히면 숨긴 문서가 아니다(빈 칸에 약어만 친 경우).
+        assert!(!tail_hidden(Some(("주소..", 4, 4)), false, "주소.."));
+        // 선택이 있거나 다른 글이 보이면 믿지 않는다.
+        assert!(!tail_hidden(Some(("소", 1, 0)), false, "주소"));
+        assert!(!tail_hidden(Some(("hello", 5, 5)), false, "주소."));
+    }
+
+    #[test]
+    fn hidden_replace_rejects_control_and_long_text() {
+        let plan = |d: &str, i: &str| plan_replace(&rep(d, i), "").unwrap();
+        assert_eq!(hidden_delete_count(&plan("주소.", "서울시")), Ok(3));
+        assert_eq!(hidden_delete_count(&plan("주소.", "가\n나")), Err("hidden_control"));
+        assert_eq!(hidden_delete_count(&plan("주소.", "가\t나")), Err("hidden_control"));
+        assert_eq!(hidden_delete_count(&plan("주소.", "가\u{2028}나")), Err("hidden_control"));
+        let ok = "가".repeat(MAX_HIDDEN_CHARS);
+        assert_eq!(hidden_delete_count(&plan("주소.", &ok)), Ok(3));
+        let long = format!("{ok}가");
+        assert_eq!(hidden_delete_count(&plan("주소.", &long)), Err("hidden_too_long"));
+        assert_eq!(hidden_delete_count(&plan(&long, "주소..")), Err("hidden_too_long"));
+    }
+
+    #[test]
+    fn trigger_must_be_typed_within_the_gap() {
+        // 약어는 천천히 쳐도 되고 트리거 글자 사이만 본다.
+        let slow_abbr = KeyPace::default().next(0).next(2000);
+        let first = slow_abbr.next(4000);
+        assert!(first.next(4000 + TRIGGER_GAP_MS).trigger_in_time(2));
+        assert!(!first.next(4001 + TRIGGER_GAP_MS).trigger_in_time(2));
+        // 한 글자 트리거는 간격이 없다.
+        assert!(first.trigger_in_time(1));
+        // 시각이 0 으로 돌아가도 간격은 맞다.
+        assert!(KeyPace::default().next(u32::MAX - 9).next(100).trigger_in_time(2));
+    }
+
+    #[test]
+    fn legacy_classes_stay_off() {
+        assert!(is_excluded_legacy_class("Edit"));
+        assert!(is_excluded_legacy_class("WindowsForms10.EDIT.app.0.141b42a_r8_ad1"));
+        assert!(!is_excluded_legacy_class("RichEdit50W"));
+        assert!(!is_excluded_legacy_class("Qt51517QWindowIcon"));
+    }
+
+    #[test]
+    fn pointer_jitter_is_not_a_move() {
+        assert!(!pointer_moved(Some((10, 10)), Some((12, 8))));
+        assert!(pointer_moved(Some((10, 10)), Some((13, 10))));
+        assert!(pointer_moved(Some((10, 10)), Some((10, 7))));
+        // 모르면 움직인 것으로 본다.
+        assert!(pointer_moved(None, Some((10, 10))));
+        assert!(pointer_moved(Some((10, 10)), None));
+    }
+
+    #[test]
+    fn keys_queued_before_a_noticed_click_stay_suspect() {
+        assert!(pressed_before(1000, 1500));
+        assert!(pressed_before(1500, 1500));
+        assert!(!pressed_before(1501, 1500));
+        // 시각이 0 으로 돌아가도 앞뒤가 맞다.
+        assert!(pressed_before(u32::MAX - 5, 10));
+        assert!(!pressed_before(10, u32::MAX - 5));
     }
 
     #[test]

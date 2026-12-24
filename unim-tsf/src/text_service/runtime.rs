@@ -777,12 +777,6 @@ impl UnimTextService_Impl {
             self.fallback_pending.store(0, Ordering::SeqCst);
         }
     }
-
-    /// 포커스 창이나 문서가 CUAS 로 알려졌는가.
-    pub(super) fn focus_is_cuas(&self) -> bool {
-        let focus_hwnd = unsafe { GetFocus() }.0 as isize;
-        self.known_cuas_for(focus_hwnd) || self.doc_is_cuas()
-    }
 }
 
 // ── D3: ITfTextEditSink advise 헬퍼 (to_interface 가 _Impl 타입에만 존재) ──

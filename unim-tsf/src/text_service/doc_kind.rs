@@ -68,12 +68,12 @@ pub(crate) fn doc_kind_from_static(flags: u32) -> u8 {
 /// 상태. 앱이 클릭으로 조합을 확정할 때 `OnCompositionTerminated` 는 버튼-다운 메시지를 꺼내기
 /// 전에 불릴 수 있어(Telegram 실측: 동기 0, 비동기 0x8001) 둘 다 본다.
 pub(super) fn mouse_button_down() -> bool {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{
-        GetAsyncKeyState, GetKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
-    };
-    [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON].iter().any(|vk| unsafe {
-        GetKeyState(i32::from(vk.0)) < 0 || (GetAsyncKeyState(i32::from(vk.0))).cast_unsigned() & 0x8000 != 0
-    })
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON};
+    let physical = crate::caret_guard::mouse_down_now();
+    physical
+        || [VK_LBUTTON, VK_RBUTTON, VK_MBUTTON]
+            .iter()
+            .any(|vk| unsafe { GetKeyState(i32::from(vk.0)) } < 0)
 }
 
 /// 포커스 창의 최상위 창이 비편집 보조 창(말풍선·툴 창)인지 판정한다.

@@ -15,6 +15,7 @@ use crate::compartment;
 use crate::composition::{self, CompositionManager, ReplaceOutcome};
 use crate::popup_ipc::{to_render_state, PopupClient, RevEnvelope, RevEvent};
 use crate::preedit_window::PreeditWindow;
+use crate::snippet_gate::TailCheck;
 
 /// [`KeyDown::handle`] 의 반환 — eaten + b1 Phase2 플러시 예약 신호.
 ///
@@ -544,6 +545,9 @@ impl KeyDown<'_> {
         // 글자를 읽어 엔진에 알린다(엔진은 TSF 가 보지 못하는 키·클릭 뒤 낡은 꼬리를 `snippet_reset`
         // 으로 비우므로, 새 글 시작이 줄 머리·공백 뒤인지는 문서에서만 알 수 있다).
         let snippet_on = k.atf_active && self.engine.snippet_enabled();
+        if snippet_on && !k.keycode.is_modifier() {
+            crate::caret_guard::note_key();
+        }
         let snippet_pre_preedit: String = if snippet_on
             && before.was_composing
             && self.comp_mgr.is_active()
@@ -1105,6 +1109,7 @@ impl KeyDown<'_> {
                 &rep,
                 snippet_pre_preedit,
                 &key_commit,
+                crate::caret_guard::tail_check(self.known_cuas && !self.standard_doc),
             ) {
                 SnippetApply::Done { schedule_flush } => {
                     self.engine.clear_commit();
@@ -1597,6 +1602,53 @@ enum SnippetApply {
     Rejected(&'static str),
 }
 
+/// 교체 전에 커서 앞 글을 확인하고 지울 글자 수를 돌려준다. 문서는 바꾸지 않는다.
+fn snippet_delete_span(
+    engine: &InputEngine,
+    comp_mgr: &CompositionManager,
+    context: &ITfContext,
+    tid: u32,
+    kind: unim::input_engine::SnippetReplaceKind,
+    plan: &crate::snippet_gate::ReplacePlan,
+    check: TailCheck,
+) -> Result<usize, &'static str> {
+    // 조합이 있으면 selection 은 조합 range 이므로 선택을 무시한다.
+    let collapse = comp_mgr.is_active();
+    let read = composition::read_hanja_surrounding(context, tid, collapse);
+    let seen = read.as_ref().map(|r| (r.surrounding_text.as_str(), r.cursor, r.anchor));
+    if check == TailCheck::TrustHidden
+        && crate::snippet_gate::tail_hidden(seen, collapse, &plan.expected)
+    {
+        if kind == unim::input_engine::SnippetReplaceKind::Expand
+            && !crate::caret_guard::trigger_in_time(engine.snippet_trigger().chars().count())
+        {
+            return Err("hidden_slow_trigger");
+        }
+        return crate::snippet_gate::hidden_delete_count(plan);
+    }
+    let read = read.as_ref().ok_or("read_failed")?;
+    crate::snippet_gate::verify_before_cursor(
+        &read.surrounding_text,
+        read.cursor,
+        read.anchor,
+        collapse,
+        &plan.expected,
+    )
+    .inspect_err(|reason| {
+        // 원인 구분용 수치만 남긴다(글 평문은 남기지 않는다): 문서를 못 읽은 것인지(앞 글 0),
+        // 늦게 읽힌 것인지(끝이 일부만 맞음)를 가린다.
+        let before: String = read.surrounding_text.chars().take(read.cursor as usize).collect();
+        crate::register::dbg_log(&format!(
+            "snippet verify: reason={reason} before_len={} cursor={} anchor={} expected_len={} tail_match={} collapse={collapse} check={check:?}",
+            before.chars().count(),
+            read.cursor,
+            read.anchor,
+            plan.expected.chars().count(),
+            crate::snippet_gate::trailing_match_len(&before, &plan.expected),
+        ));
+    })
+}
+
 /// 상용구 교체(확장·되돌리기)를 문서에 적용한다.
 ///
 /// 한자 단어 대상① 교체(`apply_hanja_replacement`)와 같은 수단이다 — 조합을 지우지 않고
@@ -1606,9 +1658,10 @@ enum SnippetApply {
 /// 세션에 합치지 않는다.
 ///
 /// 한자와 다른 점은 **문서 대조**다. 엔진의 꼬리는 TSF 가 보지 못하는 키·마우스 클릭으로 낡을
-/// 수 있어, 교체 전에 문서에서 커서 앞 글을 읽어 엔진이 말한 글과 같을 때만 지운다. 읽을 수
-/// 없거나 다르면 문서를 건드리지 않고 `Rejected` 를 돌려준다(fail-closed). 사용자 평문은 로그에
-/// 남기지 않는다 — 글자 수·이유만.
+/// 수 있어, 교체 전에 문서에서 커서 앞 글을 읽어 엔진이 말한 글과 같을 때만 지운다. 다르면
+/// 문서를 건드리지 않고 `Rejected` 를 돌려준다(fail-closed). 확정된 글을 보여 주지 않는 CUAS
+/// 문서(IMM32 앱)는 `TailCheck::TrustHidden` 일 때만 꼬리를 믿는다 — 캐럿이 옮겨지면 꼬리가 비워진다
+/// (`caret_guard`). 사용자 평문은 로그에 남기지 않는다 — 글자 수·이유만.
 #[allow(clippy::too_many_arguments)]
 fn apply_snippet_replacement(
     engine: &mut InputEngine,
@@ -1623,6 +1676,7 @@ fn apply_snippet_replacement(
     rep: &unim::input_engine::SnippetReplacement,
     pre_preedit: &str,
     key_commit: &str,
+    check: TailCheck,
 ) -> SnippetApply {
     let hold = comp_mgr.english_hold_active();
     let in_doc = comp_mgr.is_active() && !composition_unsupported;
@@ -1635,34 +1689,9 @@ fn apply_snippet_replacement(
         Err(reason) => return SnippetApply::Rejected(reason),
     };
 
-    // 문서 대조(읽기 전용 세션). 조합이 있으면 selection 은 조합 range 이므로 선택을 무시한다.
-    let collapse = comp_mgr.is_active();
-    let Some(read) = composition::read_hanja_surrounding(context, tid, collapse) else {
-        return SnippetApply::Rejected("read_failed");
-    };
-    let delete_in_doc = match crate::snippet_gate::verify_before_cursor(
-        &read.surrounding_text,
-        read.cursor,
-        read.anchor,
-        collapse,
-        &plan.expected,
-    ) {
+    let delete_in_doc = match snippet_delete_span(engine, comp_mgr, context, tid, rep.kind, &plan, check) {
         Ok(n) => n,
-        Err(reason) => {
-            // 원인 구분용 수치만 남긴다(글 평문은 남기지 않는다): 문서를 못 읽은 것인지(앞 글 0),
-            // 늦게 읽힌 것인지(끝이 일부만 맞음)를 가린다.
-            let before: String = read.surrounding_text.chars().take(read.cursor as usize).collect();
-            crate::register::dbg_log(&format!(
-                "snippet verify: reason={reason} before_len={} cursor={} anchor={} expected_len={} tail_match={} comp_active={} collapse={collapse} unsupported={composition_unsupported}",
-                before.chars().count(),
-                read.cursor,
-                read.anchor,
-                plan.expected.chars().count(),
-                crate::snippet_gate::trailing_match_len(&before, &plan.expected),
-                comp_mgr.is_active(),
-            ));
-            return SnippetApply::Rejected(reason);
-        }
+        Err(reason) => return SnippetApply::Rejected(reason),
     };
 
     // 조합을 지우지 않고 확정 텍스트로 만든다 — 아래 교체가 전체 span 을 통째 지운다.

@@ -741,6 +741,7 @@ impl UnimTextService {
             let name = process_basename_for_hwnd(hwnd);
             *self.snippet_gate_cache.lock().unwrap() = (h, name);
         }
+        let cuas = self.focus_is_cuas();
         // 락 순서: engine → config → (리프) cache.
         let mut engine = self.engine.lock().unwrap();
         let desired = {
@@ -756,6 +757,11 @@ impl UnimTextService {
         if engine.snippet_enabled() != desired {
             engine.set_snippet_enabled(desired);
             crate::register::dbg_log(&format!("snippet-gate: enabled={desired}"));
+        }
+        // 글을 읽을 수 없는 문서는 교체 전에 대조하지 못하므로, 캐럿이 옮겨졌을 수 있으면 기억을
+        // 여기서 버린다. 읽을 수 있는 문서는 교체 때 대조하므로 그대로 둔다.
+        if desired && cuas && crate::caret_guard::take_moved() {
+            engine.snippet_reset();
         }
     }
 
@@ -797,6 +803,12 @@ impl UnimTextService {
     /// 현재 문서가 CUAS 문서(IMM32 앱)로 확정됐는지.
     pub(super) fn doc_is_cuas(&self) -> bool {
         self.doc_kind.load(Ordering::SeqCst) == DOC_CUAS
+    }
+
+    /// 포커스 창이나 문서가 CUAS 로 알려졌는가.
+    pub(super) fn focus_is_cuas(&self) -> bool {
+        let focus_hwnd = unsafe { windows::Win32::UI::Input::KeyboardAndMouse::GetFocus() }.0 as isize;
+        self.known_cuas_for(focus_hwnd) || self.doc_is_cuas()
     }
 
     pub(super) fn reapply_word_gate(&self) {

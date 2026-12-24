@@ -1042,7 +1042,8 @@ unim-cli config set hanja-output-format hangul-hanja
 - 약어는 2~32자이며 `.` 과 공백은 쓸 수 없다. 내용은 1만 자까지, 여러 줄도 된다.
 - 명령줄: `unim-cli snippet add 메일 "me@example.com"`, `unim-cli snippet list`, `unim-cli snippet export 파일.tsv`.
 <!-- @platform:windows -->
-- 글을 읽을 수 없는 옛 입력란(WinForms 등)과 IMM32 앱(카카오톡·한글(한컴)·텔레그램 등)에서는 바뀌지 않는다. 친 글은 그대로 남는다.
+- 카카오톡·한글(한컴)·텔레그램 같은 IMM32 앱은 확정된 글을 입력기에 보여 주지 않으므로, 방금 친 글을 기억해 바꾼다. 이런 앱에서는 `..` 의 두 점을 0.25초 안에 이어 치고, 약어를 치는 도중에 마우스를 움직이거나 누르지 않아야 한다. 줄바꿈·탭이 든 내용과 500자가 넘는 내용은 바뀌지 않는다.
+- WinForms 등 표준 옛 입력란에서는 바뀌지 않는다. 바뀌지 않을 때 친 글은 그대로 남는다.
 <!-- @endplatform -->
 
 ---
