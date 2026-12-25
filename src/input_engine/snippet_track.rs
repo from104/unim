@@ -678,6 +678,17 @@ impl InputEngine {
         }
     }
 
+    /// 모음 끌어오기가 앱에 확정된 앞 `n` 자를 지운다. 이번 키의 확정 글을 붙이기 전에 부른다. 남겨 두면
+    /// 화면은 `하꾜` 인데 꼬리는 `학하` 가 되어 엉뚱한 약어에 걸린다. 꼬리가 짧으면 앞을 모르므로 버린다.
+    pub(super) fn snippet_note_retract(&mut self, n: usize) {
+        for _ in 0..n {
+            if self.snippet.tail.pop().is_none() {
+                self.snippet.clear(None);
+                return;
+            }
+        }
+    }
+
     /// 마우스를 눌렀다 — 커서가 옮겨졌을 수 있어 꼬리를 버린다. 남겨 두면 클릭 전후에 친 글이 한 약어로
     /// 이어져, 새 자리의 사용자 글을 지울 수 있다.
     pub(super) fn snippet_note_pointer(&mut self) {

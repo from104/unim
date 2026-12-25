@@ -21,7 +21,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetMessageTime};
 
 use crate::snippet_gate::{
-    is_excluded_legacy_class, pointer_moved, pressed_before, KeyPace, TailCheck,
+    is_excluded_legacy_class, pointer_moved, still_suspect, KeyPace, TailCheck,
 };
 
 thread_local! {
@@ -65,7 +65,9 @@ pub fn take_moved() -> bool {
         return true;
     }
     let key_ms = unsafe { GetMessageTime() }.cast_unsigned();
-    let suspect = NOTICED.with(Cell::get).is_some_and(|at| pressed_before(key_ms, at));
+    let suspect = NOTICED.with(Cell::get).is_some_and(|at| {
+        still_suspect(key_ms, unsafe { GetTickCount() }, at, foreground_is_terminal())
+    });
     if !suspect {
         NOTICED.with(|n| n.set(None));
     }
@@ -79,6 +81,12 @@ pub fn tail_check(known_cuas: bool) -> TailCheck {
     } else {
         TailCheck::Document
     }
+}
+
+/// 앞 창이 터미널인가(`snippet_gate::is_terminal_class`).
+pub fn foreground_is_terminal() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    crate::snippet_gate::is_terminal_class(&crate::reconvert::window_class(unsafe { GetForegroundWindow() }))
 }
 
 /// 처리할 키(수정자 제외)의 처리 시각을 적는다.

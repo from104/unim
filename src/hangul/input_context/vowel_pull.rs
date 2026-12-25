@@ -313,6 +313,12 @@ impl HangulInputContext {
         }
     }
 
+    /// 기억한 키열을 버린다. 캐럿이 옮겨졌을 수 있어 앞 확정 글자를 믿고 지우면 안 될 때 부른다.
+    pub fn forget_vowel_pull_run(&mut self) {
+        self.pull.reset_run();
+        self.pull.pending_retract = 0;
+    }
+
     /// 비밀번호·PIN 칸 등에서 끌어오기를 멈추고 기억한 키열을 버린다.
     ///
     /// 상태가 실제로 바뀔 때만 키열을 버린다(같은 칸 용도가 거듭 와도 진행 중 낱말은 살린다).

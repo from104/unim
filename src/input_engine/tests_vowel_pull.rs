@@ -117,6 +117,22 @@ fn syllable_mode_replaces_committed_syllable_when_host_can() {
     assert_eq!(format!("{app}{}", e.preedit_str()), "학교");
 }
 
+#[test]
+fn moved_caret_stops_the_pull() {
+    let (mut e, c) = noshift_engine(false);
+    e.set_vowel_pull_retract_capable(true);
+    let mut app = String::new();
+    press_on_screen(
+        &mut e,
+        &c,
+        &mut app,
+        &[KeyCode::G, KeyCode::K, KeyCode::R, KeyCode::R, KeyCode::Y],
+    );
+    e.forget_vowel_pull_run();
+    press_on_screen(&mut e, &c, &mut app, &[KeyCode::Y]);
+    assert_eq!(format!("{app}{}", e.preedit_str()), "학교ㅛ");
+}
+
 fn unpack_engine(word_mode: bool, on: bool) -> (InputEngine, Config) {
     let mut c = Config::default();
     c.engine.korean.layout = "ko_2bul_noshift".into();
