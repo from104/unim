@@ -120,7 +120,7 @@ fn main() {
         let event = match server.conn().poll_for_event() {
             Ok(Some(event)) => event,
             Ok(None) => {
-                unim_handler.tick();
+                unim_handler.check_chain_stall(&mut server, &mut connections);
                 std::thread::sleep(std::time::Duration::from_millis(10));
                 continue;
             }
@@ -134,9 +134,6 @@ fn main() {
             Ok(true) => {
                 // 이벤트가 필터링됨 (XIM에서 처리)
                 server.conn().flush().ok();
-                // AutoTypeFix: BS ForwardEvent 전송 후 교정 텍스트 커밋
-                // (GTK3 g_idle_add 패턴 — 현재 이벤트 처리 완료 후 commit)
-                unim_handler.process_deferred_autofix(&mut server);
             }
             Ok(false) => {
                 // XIM에서 처리하지 않은 이벤트
