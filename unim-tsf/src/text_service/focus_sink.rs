@@ -321,12 +321,13 @@ impl ITfTextEditSink_Impl for UnimTextService_Impl {
 
 /// 전이 포커스에서 라이브 조합을 남긴 채 단어 모드와 상용구 꼬리만 맞춘다.
 ///
-/// 글을 숨기는 문서(`hides_text`)는 칸이 바뀌었는지 대조할 수 없으므로 상용구 꼬리를 버린다. 읽을 수
+/// 글을 숨기는 문서(`hides_text`)는 칸이 바뀌었는지 대조할 수 없으므로 상용구 꼬리와 끌어오기 키열을 버린다. 읽을 수
 /// 있는 문서(Excel 셀)는 교체 때 대조하므로 첫 약어를 위해 남긴다.
 fn keep_live_compose(engine: &mut InputEngine, word_mode: bool, hides_text: bool) {
     crate::register::dbg_log("word-gate: 전이 포커스 engine.reset() 스킵(조합 보존)");
     if hides_text {
         engine.snippet_reset();
+        engine.forget_vowel_pull_run();
     }
     // 값이 실제로 바뀔 때만 — set_word_mode 의 무조건 flush_preedit 이 보존한
     // 첫 자모를 commit 해버리지 않도록(전이 스퓨리어스는 통상 동일값).

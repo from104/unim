@@ -482,3 +482,22 @@ fn vowel_pull_rewrites_the_tail() {
     assert_eq!(run("학하꾜", false), None);
     assert_eq!(run("학교", true).as_deref(), Some("학교."));
 }
+
+/// 꼬리를 잃은 뒤 끌어오면 앞 글을 모른다 — 글을 알려 주지 않는 앱에서도 남은 글을 낱말 전체로 보지 않는다.
+#[test]
+fn vowel_pull_without_a_tail_is_not_a_word_start() {
+    use KeyCode as K;
+    let mut c = Config::default();
+    c.engine.korean.layout = "ko_2bul_noshift".into();
+    let mut e = InputEngine::new(&c);
+    e.set_input_category(InputCategory::Korean);
+    e.set_snippet_index(index(&[("하꾜", "본문")]));
+    e.set_snippet_enabled(true);
+    e.set_snippet_replace_capable(true);
+    e.set_snippet_trust_silent_app(true);
+    e.set_vowel_pull_retract_capable(true);
+    press(&mut e, &c, &[K::G, K::K, K::R, K::R, K::Y]);
+    e.snippet_note_pointer();
+    press(&mut e, &c, &[K::Y]);
+    assert!(press(&mut e, &c, &[K::Period, K::Period]).is_none());
+}

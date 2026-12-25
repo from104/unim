@@ -112,8 +112,8 @@ pub const MAX_HIDDEN_CHARS: usize = 500;
 /// 숨긴 문서에서 트리거 글자들을 이어 친 것으로 볼 최대 간격(ms). 늦게 친 트리거는 확장하지 않는다.
 pub const TRIGGER_GAP_MS: u32 = 250;
 
-/// 이어서 빠르게 친 키 수를 센다. 시각은 키를 처리한 때(`GetTickCount`, ms, 32비트에서 넘어 0 으로
-/// 돌아간다)다. `GetMessageTime` 은 쓰지 않는다 — 메시지를 꺼내는 도중에 키를 넘기는 앱(Windows
+/// 이어서 빠르게 친 키 수를 센다. 시각(ms, 32비트에서 넘어 0 으로 돌아간다)은 터미널이면 키를 처리한 때
+/// (`GetTickCount`), 아니면 누른 때(`GetMessageTime`)다. 메시지를 꺼내는 도중에 키를 넘기는 앱(Windows
 /// Terminal·콘솔)에서는 앞 메시지의 시각이 나와, 트리거가 아니라 약어와 트리거 사이를 재게 된다.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct KeyPace {

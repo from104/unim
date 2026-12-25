@@ -679,11 +679,12 @@ impl InputEngine {
     }
 
     /// 모음 끌어오기가 앱에 확정된 앞 `n` 자를 지운다. 이번 키의 확정 글을 붙이기 전에 부른다. 남겨 두면
-    /// 화면은 `하꾜` 인데 꼬리는 `학하` 가 되어 엉뚱한 약어에 걸린다. 꼬리가 짧으면 앞을 모르므로 버린다.
+    /// 화면은 `하꾜` 인데 꼬리는 `학하` 가 되어 엉뚱한 약어에 걸린다. 꼬리가 짧으면 앞을 모르므로
+    /// 버리고, 이어 친 글이 낱말 첫머리로 보이지 않게 한다.
     pub(super) fn snippet_note_retract(&mut self, n: usize) {
         for _ in 0..n {
             if self.snippet.tail.pop().is_none() {
-                self.snippet.clear(None);
+                self.snippet.clear(Some(false));
                 return;
             }
         }

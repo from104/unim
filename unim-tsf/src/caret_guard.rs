@@ -89,9 +89,14 @@ pub fn foreground_is_terminal() -> bool {
     crate::snippet_gate::is_terminal_class(&crate::reconvert::window_class(unsafe { GetForegroundWindow() }))
 }
 
-/// 처리할 키(수정자 제외)의 처리 시각을 적는다.
+/// 처리할 키(수정자 제외)의 시각을 적는다. 터미널은 메시지 시각이 하나 늦을 수 있어 처리한 시각을 쓴다.
+/// 다른 앱은 누른 시각을 쓴다 — 앱이 멈췄다 밀린 키를 한꺼번에 처리해도 실제 간격으로 잰다.
 pub fn note_key() {
-    let now = unsafe { GetTickCount() };
+    let now = if foreground_is_terminal() {
+        unsafe { GetTickCount() }
+    } else {
+        unsafe { GetMessageTime() }.cast_unsigned()
+    };
     PACE.with(|p| p.set(p.get().next(now)));
 }
 
