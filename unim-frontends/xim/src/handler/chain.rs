@@ -48,6 +48,9 @@ pub(super) struct Chain {
     preedit: Option<String>,
     /// 확정 뒤에 앱으로 넘길 키(조합 중 Enter 등).
     key: Option<KeyPressEvent>,
+    /// 마지막으로 보낸 뒤에 온 응답을 버린 체인의 것으로 보고 넘겼다. 더 오지 않으면 그것이 이 체인의
+    /// 응답이었다.
+    reply_skipped: bool,
 }
 
 impl Chain {
@@ -60,6 +63,7 @@ impl Chain {
             commit: None,
             preedit: None,
             key: None,
+            reply_skipped: false,
         }
     }
 }
@@ -95,11 +99,15 @@ fn backspace_from(template: &KeyPressEvent, keycode: u8) -> KeyPressEvent {
 }
 
 impl UnimHandler {
-    /// 앱이 이 시간 안에 응답하지 않으면 기다리지 않는다.
-    const CHAIN_STALL: Duration = Duration::from_millis(1500);
+    /// 앱이 이 시간 안에 응답하지 않으면 기다리지 않는다. 잠깐 멈춘 앱에 키를 겹쳐 보내면 순서가
+    /// 뒤집히므로(모듈 문서) 넉넉히 둔다.
+    const CHAIN_STALL: Duration = Duration::from_secs(4);
+
+    /// 넘긴 응답이 이 체인의 것이었다고 보기까지 기다리는 시간.
+    const SKIPPED_REPLY_WAIT: Duration = Duration::from_millis(300);
 
     /// 버린 체인의 늦은 응답을 무시하는 유효 시간.
-    const STALE_REPLY_TTL: Duration = Duration::from_secs(5);
+    const STALE_REPLY_TTL: Duration = Duration::from_secs(10);
 
     /// 교체를 시작한다. 다른 체인이 진행 중이면 그 뒤에 잇는다.
     pub(super) fn start_replacement<C: Connection + HasConnection>(
@@ -108,6 +116,7 @@ impl UnimHandler {
         user_ic: &mut UserInputContext<UnimInputContext>,
         replacement: Replacement,
     ) -> Result<(), ServerError> {
+        self.drop_chain_of_others(&user_ic.user_data.context_path);
         if self.chain.is_some() {
             self.queued_replacements.push_back(replacement);
             return Ok(());
@@ -141,17 +150,22 @@ impl UnimHandler {
         mut chain: Chain,
     ) -> Result<(), ServerError> {
         chain.sent_at = Instant::now();
+        chain.reply_skipped = false;
 
         if chain.deletes_left > 0 {
             let keycode = unsafe { fresh_backspace_keycode(self.display) };
             let Some(template) = user_ic.user_data.last_key.filter(|_| keycode != 0) else {
                 unim_log!("XIM_HANDLER", "교체 포기: BackSpace 를 만들 수 없음 (키코드={})", keycode);
+                let _ = self.dbus_tx.blocking_send(DbusRequest::Reset {
+                    context_path: chain.context_path,
+                });
                 return self.finish_chain(server, user_ic);
             };
             chain.deletes_left -= 1;
             chain.waiting = Step::Delete;
             self.chain = Some(chain);
-            return forward_key_sync(server, user_ic, &backspace_from(&template, keycode));
+            let sent = forward_key_sync(server, user_ic, &backspace_from(&template, keycode));
+            return self.abandon_on_error(sent);
         }
 
         if let Some(text) = chain.commit.take() {
@@ -159,7 +173,8 @@ impl UnimHandler {
             chain.waiting = Step::Commit;
             self.chain = Some(chain);
             self.mark_spot_update_expected();
-            return commit_sync(server, user_ic, &text);
+            let sent = commit_sync(server, user_ic, &text);
+            return self.abandon_on_error(sent);
         }
 
         if let Some(preedit) = chain.preedit.take() {
@@ -169,6 +184,9 @@ impl UnimHandler {
                 let _ = self.dbus_tx.blocking_send(DbusRequest::Reset {
                     context_path: chain.context_path.clone(),
                 });
+                if !user_ic.user_data.preedit_cache.is_empty() {
+                    self.clear_preedit(server, user_ic)?;
+                }
             } else {
                 self.preedit(server, user_ic, &preedit)?;
                 server.conn().flush().ok();
@@ -178,10 +196,20 @@ impl UnimHandler {
         if let Some(key) = chain.key.take() {
             chain.waiting = Step::Key;
             self.chain = Some(chain);
-            return forward_key_sync(server, user_ic, &key);
+            let sent = forward_key_sync(server, user_ic, &key);
+            return self.abandon_on_error(sent);
         }
 
         self.finish_chain(server, user_ic)
+    }
+
+    /// 보내지 못했으면 응답도 오지 않으므로 체인과 보류 키를 버린다.
+    fn abandon_on_error(&mut self, sent: Result<(), ServerError>) -> Result<(), ServerError> {
+        if sent.is_err() {
+            self.chain = None;
+            self.drop_chain();
+        }
+        sent
     }
 
     /// 체인을 끝내고, 밀린 교체와 보류한 키를 이어서 처리한다.
@@ -209,7 +237,8 @@ impl UnimHandler {
             self.redispatching = true;
             let consumed = <Self as ServerHandler<X11rbServer<C>>>::handle_forward_event(self, server, user_ic, &xev);
             self.redispatching = false;
-            if !consumed? {
+            let consumed = consumed.inspect_err(|_| self.drop_chain())?;
+            if !consumed {
                 let mut chain = Chain::new(&user_ic.user_data.context_path, Step::Key);
                 chain.key = Some(xev);
                 return self.advance_chain(server, user_ic, chain);
@@ -247,8 +276,8 @@ impl UnimHandler {
     }
 
     /// 교체가 글을 지우거나 넣는 중인가. 이때 오는 스팟 보고는 사용자 클릭이 아니다.
-    pub(super) fn chain_active(&self) -> bool {
-        self.chain.is_some()
+    pub(super) fn chain_active(&self, context_path: &str) -> bool {
+        self.chain.as_ref().is_some_and(|c| c.context_path == context_path)
     }
 
     /// 앱이 직전에 보낸 것을 처리했다.
@@ -260,6 +289,10 @@ impl UnimHandler {
         let path = &user_ic.user_data.context_path;
         if let Some(i) = self.stale_replies.iter().position(|(at, p)| p == path && at.elapsed() < Self::STALE_REPLY_TTL) {
             self.stale_replies.remove(i);
+            if let Some(chain) = self.chain.as_mut().filter(|c| c.context_path == *path) {
+                chain.reply_skipped = true;
+                chain.sent_at = Instant::now();
+            }
             return Ok(());
         }
         match self.chain.take_if(|c| c.context_path == *path) {
@@ -275,6 +308,22 @@ impl UnimHandler {
         server: &mut X11rbServer<C>,
         connections: &mut XimConnections<UnimInputContext>,
     ) {
+        if let Some(chain) = self
+            .chain
+            .take_if(|c| c.reply_skipped && c.sent_at.elapsed() > Self::SKIPPED_REPLY_WAIT)
+        {
+            // 늦은 응답을 기다린 앱이 그 응답을 보내지 않았다. 넘긴 응답을 이 체인의 것으로 본다.
+            let path = chain.context_path.clone();
+            if let Some(user_ic) = connections.input_contexts_mut().find(|u| u.user_data.context_path == path) {
+                if let Err(err) = self.advance_chain(server, user_ic, chain) {
+                    unim_log!("XIM_HANDLER", "체인 잇기 실패: {:?}", err);
+                }
+                server.conn().flush().ok();
+            } else {
+                self.drop_chain();
+            }
+            return;
+        }
         let (path, deleting) = match (&self.chain, &self.held_since) {
             (Some(c), _) if c.sent_at.elapsed() > Self::CHAIN_STALL => (c.context_path.clone(), c.waiting == Step::Delete),
             (None, Some((at, path))) if at.elapsed() > Self::CHAIN_STALL => (path.clone(), false),
@@ -291,7 +340,7 @@ impl UnimHandler {
             return;
         }
         let result = if let Some(chain) = self.chain.take() {
-            self.stale_replies.push((Instant::now(), path));
+            self.expect_stale_reply(path);
             self.advance_chain(server, user_ic, chain)
         } else {
             self.redispatch_held_keys(server, user_ic)
@@ -302,12 +351,33 @@ impl UnimHandler {
         server.conn().flush().ok();
     }
 
+    fn expect_stale_reply(&mut self, context_path: String) {
+        self.stale_replies.retain(|(at, _)| at.elapsed() < Self::STALE_REPLY_TTL);
+        self.stale_replies.push((Instant::now(), context_path));
+    }
+
+    /// 다른 IC 로 입력이 옮겨 갔다. 그 전 IC 의 체인·보류 키가 새 IC 로 새지 않게 버린다.
+    /// `UnsetIcFocus` 를 보내지 않는 앱이 있다.
+    pub(super) fn drop_chain_of_others(&mut self, context_path: &str) {
+        let other = self
+            .chain
+            .as_ref()
+            .map(|c| &c.context_path)
+            .or(self.held_since.as_ref().map(|(_, p)| p))
+            .filter(|p| *p != context_path)
+            .cloned();
+        if let Some(other) = other {
+            unim_log!("XIM_HANDLER", "다른 IC 로 옮김: 체인 버림");
+            self.drop_chain();
+            let _ = self.dbus_tx.blocking_send(DbusRequest::Reset { context_path: other });
+        }
+    }
+
     /// 체인을 버린다. 이미 보낸 것의 늦은 응답은 무시하고 보류 키와 밀린 교체도 버린다. 엔진 Reset 은
     /// 부른 쪽이 한다.
     pub(super) fn drop_chain(&mut self) {
         if let Some(chain) = self.chain.take() {
-            self.stale_replies.retain(|(at, _)| at.elapsed() < Self::STALE_REPLY_TTL);
-            self.stale_replies.push((Instant::now(), chain.context_path));
+            self.expect_stale_reply(chain.context_path);
         }
         self.queued_replacements.clear();
         self.held_since = None;

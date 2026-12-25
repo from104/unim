@@ -981,6 +981,8 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
             user_ic.ic.input_context_id()
         );
 
+        self.drop_chain_of_others(&user_ic.user_data.context_path);
+
         // AutoTypeFix: 포커스된 IC 정보 저장
         self.last_focused_ic_info = Some((
             user_ic.ic.client_win(),
@@ -1149,7 +1151,7 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
 
                 // 체인 중에는 판정하지 않는다 — 우리가 보낸 BackSpace 가 캐럿을 매번 후퇴시켜 위
                 // "후퇴" 신호가 그대로 걸리고, Reset 이 엔진을 비운다(교정이 'e대ㄴ민' 으로 깨짐).
-                let autofix_in_progress = self.chain_active();
+                let autofix_in_progress = self.chain_active(&user_ic.user_data.context_path);
                 if (!spot_was_expected || jumped) && !self.spot_watch.reset_sent && !autofix_in_progress
                 {
                     unim_log!(
@@ -1230,7 +1232,8 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
             return Ok(true); // 소비된 것으로 처리
         }
 
-        // 체인 중 사용자 키는 보류한다(`held_keys` 문서). 다른 IC 의 키는 순서가 얽히지 않는다.
+        self.drop_chain_of_others(&user_ic.user_data.context_path);
+        // 체인 중 사용자 키는 보류한다(`held_keys` 문서).
         if self.holds_keys_of(&user_ic.user_data.context_path) {
             self.held_keys.push_back(*xev);
             unim_log!("XIM_HANDLER", "체인 중 키 보류 (보류={})", self.held_keys.len());
