@@ -458,3 +458,46 @@ fn typefix_longer_than_tail_forgets_it() {
     assert_eq!(e.snippet_tail(), "");
     assert!(press(&mut e, &c, &[KeyCode::Period, KeyCode::Period]).is_none());
 }
+
+/// 순아래 두벌식 끌어오기로 고친 앞 글자를 꼬리도 따라간다(하꾜 는 확장, 옛 글 학하꾜 는 아님).
+#[test]
+fn vowel_pull_rewrites_the_tail() {
+    use KeyCode as K;
+    let mut c = Config::default();
+    c.engine.korean.layout = "ko_2bul_noshift".into();
+    let run = |abbr: &str, undo: bool| {
+        let mut e = InputEngine::new(&c);
+        e.set_input_category(InputCategory::Korean);
+        e.set_snippet_index(index(&[(abbr, "본문")]));
+        e.set_snippet_enabled(true);
+        e.set_snippet_replace_capable(true);
+        e.set_vowel_pull_retract_capable(true);
+        press(&mut e, &c, &[K::G, K::K, K::R, K::R, K::Y, K::Y]);
+        if undo {
+            press(&mut e, &c, &[K::Backspace]);
+        }
+        press(&mut e, &c, &[K::Period, K::Period]).map(|r| r.delete_text)
+    };
+    assert_eq!(run("하꾜", false).as_deref(), Some("하꾜."));
+    assert_eq!(run("학하꾜", false), None);
+    assert_eq!(run("학교", true).as_deref(), Some("학교."));
+}
+
+/// 꼬리를 잃은 뒤 끌어오면 앞 글을 모른다 — 글을 알려 주지 않는 앱에서도 남은 글을 낱말 전체로 보지 않는다.
+#[test]
+fn vowel_pull_without_a_tail_is_not_a_word_start() {
+    use KeyCode as K;
+    let mut c = Config::default();
+    c.engine.korean.layout = "ko_2bul_noshift".into();
+    let mut e = InputEngine::new(&c);
+    e.set_input_category(InputCategory::Korean);
+    e.set_snippet_index(index(&[("하꾜", "본문")]));
+    e.set_snippet_enabled(true);
+    e.set_snippet_replace_capable(true);
+    e.set_snippet_trust_silent_app(true);
+    e.set_vowel_pull_retract_capable(true);
+    press(&mut e, &c, &[K::G, K::K, K::R, K::R, K::Y]);
+    e.snippet_note_pointer();
+    press(&mut e, &c, &[K::Y]);
+    assert!(press(&mut e, &c, &[K::Period, K::Period]).is_none());
+}

@@ -175,6 +175,7 @@ impl ITfCompositionSink_Impl for UnimTextService_Impl {
                 if !by_time {
                     engine.recent_clear();
                     engine.snippet_reset();
+                    engine.forget_vowel_pull_run();
                 }
                 engine.preedit_str().chars().count()
             };

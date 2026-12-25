@@ -175,6 +175,7 @@ impl InputEngine {
             for _ in 0..retract {
                 self.recent_pop();
             }
+            self.snippet_note_retract(retract);
             self.surrounding_state.stale = true;
         }
         self.recent_track_after_key(keycode, modifier, r, before_len, was_popup, cat_before);

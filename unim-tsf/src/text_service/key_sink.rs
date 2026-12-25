@@ -167,6 +167,15 @@ fn count_user_key() {
 // ── ITfKeyEventSink ──
 // v0.58: 출력 파라미터(pfEaten)가 반환값으로 변경되지 않고 raw pointer로 유지
 
+/// 앱이 처리할 키(화살표 등) 뒤에는 캐럿이 옮겨졌을 수 있어 앞 글자를 끌어오지 않는다. 터미널처럼
+/// `OnTestKeyDown` 을 부르지 않는 앱은 `OnKeyDown` 에서만 알 수 있다. 수정자만 누른 것은 뺀다.
+fn forget_pull_after_passthrough(engine: &mut InputEngine, eaten: bool, vk: u16) {
+    let modifier = unim::keycode::KeyCode::from_win32_vk(vk).is_modifier() || matches!(vk, 0x10..=0x12);
+    if !eaten && !modifier {
+        engine.forget_vowel_pull_run();
+    }
+}
+
 impl ITfKeyEventSink_Impl for UnimTextService_Impl {
     fn OnSetFocus(&self, _fforeground: BOOL) -> Result<()> {
         // 포커스 전환(입력 비활성 시점)에 config 변경을 즉시 확인해 reload.
@@ -233,7 +242,11 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
             let raw_vk = unim_num::loword(wparam.0);
             let kc = unim::keycode::KeyCode::from_win32_vk(raw_vk);
             if !(kc.is_modifier() || matches!(raw_vk, 0x10..=0x12)) {
-                self.engine.lock().unwrap().snippet_reset();
+                {
+                    let mut engine = self.engine.lock().unwrap();
+                    engine.snippet_reset();
+                    engine.forget_vowel_pull_run();
+                }
                 // 자동 교정 되돌리기도 같다 — 앱이 처리한 키 뒤에는 커서 앞이 교정문이 아닐 수 있다.
                 self.atf_state.lock().unwrap().discard_undo();
             }
@@ -357,6 +370,8 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         }
         .handle();
 
+        forget_pull_after_passthrough(&mut engine, outcome.eaten, unim_num::loword(wparam.0));
+
         // 상용구 등록 단축키(설정 앱의 등록 창)·거부된 되돌리기(먹은 Backspace 를 앱에 돌려준다).
         // 실행은 함수를 나갈 때 락이 모두 풀린 뒤(`SnippetAfterLocks`).
         snippet_after.reserve(outcome.snippet);
@@ -383,7 +398,6 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         // 락을 정리한 뒤 수행(재진입 최소화). 조합 중이면 preedit 을 reading 으로,
         // 팝업 활성이면 현재 페이지 후보를 candidate 로 노출한다.
         let (ui_reading, ui_candidate) = ui_snapshots(&engine, &popup_ipc);
-        let ui_ctx: ITfContext = context.clone();
 
         // ── b1 Phase2 예약 ──────────────────────────────────────────────────
         // synth 폴백이 Phase1(BS×N)만 했고 삽입은 보류 중이다. 락을 모두 해제한 뒤
@@ -407,7 +421,7 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         // 위에서 뜬 소유 스냅샷으로 조합/후보 UI element 를 show/update/hide 한다.
         // (schedule_flush=true 경로에서는 엔진 락이 이미 해제됐고, false 경로에서도
         //  소유 복사본만 쓰므로 재진입/데드락이 없다.)
-        self.sync_ui_elements(ui_reading.as_ref(), ui_candidate.as_ref(), Some(&ui_ctx));
+        self.sync_ui_elements(ui_reading.as_ref(), ui_candidate.as_ref(), Some(context));
 
         Ok(BOOL::from(outcome.eaten))
     }

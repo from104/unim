@@ -437,7 +437,7 @@ pub fn process_after_key(
             state.buf.clear();
 
             let was_word = engine.is_word_mode();
-            reset_engine_after_fix(engine, config);
+            reset_engine_after_fix(engine);
             if fix.at_boundary {
                 Some(boundary_apply(&fix, boundary_tail))
             } else if fix_has_replay {
@@ -636,8 +636,10 @@ fn record_fix(
     ));
 }
 
-/// 교정 뒤 엔진을 비우고 (교정 후) 모드와 확정 단위를 설정에 맞춘다.
-fn reset_engine_after_fix(engine: &mut InputEngine, config: &Config) {
+/// 교정 뒤 엔진을 비우고 (교정 후) 한/영 모드를 되살린다. 단어 모드는 `reset` 이 그대로 두므로 건드리지
+/// 않는다 — 키마다 앱에 맞춰 정하는 값(`reapply_word_gate`)이다. 설정값으로 켜면 음절로만 쓰는
+/// 앱(터미널)에서 다음 키가 다시 끄면서, 교정이 남긴 조합을 상용구 꼬리에 알리지 않고 확정해 버린다.
+fn reset_engine_after_fix(engine: &mut InputEngine) {
     let current_cat = engine.input_category();
     // I3(perf): new(config) 재생성 대신 reset() — 6.76MB 한자사전 재파싱 +
     // 북마크 디스크IO 를 매 교정마다 반복하지 않도록. reset() 이 조합·팝업·
@@ -645,10 +647,6 @@ fn reset_engine_after_fix(engine: &mut InputEngine, config: &Config) {
     // config 이므로 그대로 유효하다.
     engine.reset();
     engine.set_input_category(current_cat);
-    // reset() 은 accumulate_word 플래그를 보존하므로, new(config) 와 동일하게
-    // commit_unit 기반으로 재동기화한다(비-word/Smart 분기에서 이전 word 상태가
-    // 잔류하지 않도록). 아래 was_word 분기가 필요 시 다시 true 로 덮는다.
-    engine.set_word_mode(config.engine.korean.commit_unit == unim::config::CommitUnit::Word);
 }
 
 /// 단어 경계(Space)에서 한 교정의 적용 명령.
@@ -824,23 +822,31 @@ mod tests {
 
     /// `keys` 를 `mode` 에서 차례로 쳐서 교정이 난 순간의 상태를 돌려준다.
     fn type_until_fix(mode: InputCategory, keys: &[KeyCode]) -> AutoTypeFixState {
-        let config = Config::default();
-        let mut engine = InputEngine::new(&config);
+        type_until_fix_with(&Config::default(), mode, keys).0
+    }
+
+    fn type_until_fix_with(
+        config: &Config,
+        mode: InputCategory,
+        keys: &[KeyCode],
+    ) -> (AutoTypeFixState, InputEngine) {
+        let mut engine = InputEngine::new(config);
+        engine.set_word_mode(false);
         engine.set_input_category(mode);
         let mut state = AutoTypeFixState::new();
         for &key in keys {
             let prev = engine.input_category();
             let was = engine.is_composing();
-            let r = engine.press_key(key, ModifierState::default(), &config);
+            let r = engine.press_key(key, ModifierState::default(), config);
             let commit = r.commit_changed.then(|| engine.commit_str().to_string());
             engine.clear_commit();
             let preedit = r.preedit_changed.then(|| engine.preedit_str().to_string());
             let fixed = process_after_key(
-                &mut state, &mut engine, &config, key, ModifierState::default(), prev, was,
+                &mut state, &mut engine, config, key, ModifierState::default(), prev, was,
                 commit.as_deref(), preedit.as_deref(), false,
             );
             if fixed.is_some() {
-                return state;
+                return (state, engine);
             }
         }
         panic!("교정이 나지 않았다");
@@ -877,6 +883,18 @@ mod tests {
         assert_eq!(apply.delete_chars, 5);
         // 빈 문자열이면 교정문만 지워져 글이 사라진다.
         assert_eq!(apply.commit_text, "ㅗ디ㅣㅐ");
+    }
+
+    /// 확정 단위가 「단어」여도 음절로만 쓰는 앱(터미널)에서는 교정 뒤에도 음절이다. 켜 두면 다음 키의
+    /// 단어 게이트가 조합을 확정해 버린다.
+    #[test]
+    fn fix_keeps_the_word_gate_of_the_app() {
+        use KeyCode::{H, N, T, W};
+        let mut config = Config::default();
+        config.engine.korean.commit_unit = unim::config::CommitUnit::Word;
+        let (_, engine) = type_until_fix_with(&config, InputCategory::English, &[W, N, T, H]);
+        assert!(!engine.is_word_mode());
+        assert_eq!(engine.preedit_str(), "소");
     }
 
     #[test]

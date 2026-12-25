@@ -21,7 +21,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{
 use windows::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetMessageTime};
 
 use crate::snippet_gate::{
-    is_excluded_legacy_class, pointer_moved, pressed_before, KeyPace, TailCheck,
+    is_excluded_legacy_class, pointer_moved, still_suspect, KeyPace, TailCheck,
 };
 
 thread_local! {
@@ -65,7 +65,9 @@ pub fn take_moved() -> bool {
         return true;
     }
     let key_ms = unsafe { GetMessageTime() }.cast_unsigned();
-    let suspect = NOTICED.with(Cell::get).is_some_and(|at| pressed_before(key_ms, at));
+    let suspect = NOTICED.with(Cell::get).is_some_and(|at| {
+        still_suspect(key_ms, unsafe { GetTickCount() }, at, foreground_is_terminal())
+    });
     if !suspect {
         NOTICED.with(|n| n.set(None));
     }
@@ -81,9 +83,20 @@ pub fn tail_check(known_cuas: bool) -> TailCheck {
     }
 }
 
-/// 처리할 키(수정자 제외)의 처리 시각을 적는다.
+/// 앞 창이 터미널인가(`snippet_gate::is_terminal_class`).
+pub fn foreground_is_terminal() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
+    crate::snippet_gate::is_terminal_class(&crate::reconvert::window_class(unsafe { GetForegroundWindow() }))
+}
+
+/// 처리할 키(수정자 제외)의 시각을 적는다. 터미널은 메시지 시각이 하나 늦을 수 있어 처리한 시각을 쓴다.
+/// 다른 앱은 누른 시각을 쓴다 — 앱이 멈췄다 밀린 키를 한꺼번에 처리해도 실제 간격으로 잰다.
 pub fn note_key() {
-    let now = unsafe { GetTickCount() };
+    let now = if foreground_is_terminal() {
+        unsafe { GetTickCount() }
+    } else {
+        unsafe { GetMessageTime() }.cast_unsigned()
+    };
     PACE.with(|p| p.set(p.get().next(now)));
 }
 

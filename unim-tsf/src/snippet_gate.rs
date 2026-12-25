@@ -112,8 +112,8 @@ pub const MAX_HIDDEN_CHARS: usize = 500;
 /// 숨긴 문서에서 트리거 글자들을 이어 친 것으로 볼 최대 간격(ms). 늦게 친 트리거는 확장하지 않는다.
 pub const TRIGGER_GAP_MS: u32 = 250;
 
-/// 이어서 빠르게 친 키 수를 센다. 시각은 키를 처리한 때(`GetTickCount`, ms, 32비트에서 넘어 0 으로
-/// 돌아간다)다. `GetMessageTime` 은 쓰지 않는다 — 메시지를 꺼내는 도중에 키를 넘기는 앱(Windows
+/// 이어서 빠르게 친 키 수를 센다. 시각(ms, 32비트에서 넘어 0 으로 돌아간다)은 터미널이면 키를 처리한 때
+/// (`GetTickCount`), 아니면 누른 때(`GetMessageTime`)다. 메시지를 꺼내는 도중에 키를 넘기는 앱(Windows
 /// Terminal·콘솔)에서는 앞 메시지의 시각이 나와, 트리거가 아니라 약어와 트리거 사이를 재게 된다.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct KeyPace {
@@ -177,6 +177,13 @@ pub fn is_excluded_legacy_class(class: &str) -> bool {
     class.eq_ignore_ascii_case("Edit") || class.starts_with("WindowsForms10.")
 }
 
+/// Windows Terminal·콘솔 창인가. 글을 읽을 수 없지만 합성 Backspace 가 커서 앞 글자를 지운다.
+#[must_use]
+pub fn is_terminal_class(class: &str) -> bool {
+    class.eq_ignore_ascii_case("CASCADIA_HOSTING_WINDOW_CLASS")
+        || class.eq_ignore_ascii_case("ConsoleWindowClass")
+}
+
 /// 포인터가 움직였는가. 손 떨림 같은 2픽셀 이하는 움직임으로 치지 않는다. 위치를 모르면 움직인
 /// 것으로 본다.
 #[must_use]
@@ -194,6 +201,20 @@ pub fn pointer_moved(before: Option<(i32, i32)>, now: Option<(i32, i32)>) -> boo
 #[must_use]
 pub fn pressed_before(key_ms: u32, noticed_ms: u32) -> bool {
     noticed_ms.wrapping_sub(key_ms).cast_signed() >= 0
+}
+
+/// 메시지 시각이 늦는 창에서, 이동을 알아챈 뒤 이만큼(ms) 지나 처리한 키는 그 뒤에 친 것으로 본다.
+/// 멈췄던 앱이 쌓인 키를 몰아 처리하는 간격보다 길고, 빠른 타자의 키 간격보다 짧다.
+pub const LATE_CLOCK_SLACK_MS: u32 = 30;
+
+/// 이동을 알아챈 뒤 처리하는 키를 아직 의심해야 하는가.
+///
+/// `late_clock`: 터미널처럼 `GetMessageTime` 이 한 단계 앞 메시지의 시각을 주는 창. 메시지 시각만 보면
+/// 이동 뒤 둘째 키까지 의심하게 되어 처리 시각으로 푼다.
+#[must_use]
+pub fn still_suspect(key_ms: u32, handled_ms: u32, noticed_ms: u32, late_clock: bool) -> bool {
+    pressed_before(key_ms, noticed_ms)
+        && !(late_clock && handled_ms.wrapping_sub(noticed_ms) > LATE_CLOCK_SLACK_MS)
 }
 
 /// 읽은 문서(`ReadHanjaSurrounding` 결과)가 교체 계획과 맞는지 본다.
@@ -460,6 +481,14 @@ mod tests {
     }
 
     #[test]
+    fn terminal_classes() {
+        assert!(is_terminal_class("CASCADIA_HOSTING_WINDOW_CLASS"));
+        assert!(is_terminal_class("ConsoleWindowClass"));
+        assert!(!is_terminal_class("Qt51517QWindowIcon"));
+        assert!(!is_terminal_class(""));
+    }
+
+    #[test]
     fn pointer_jitter_is_not_a_move() {
         assert!(!pointer_moved(Some((10, 10)), Some((12, 8))));
         assert!(pointer_moved(Some((10, 10)), Some((13, 10))));
@@ -477,6 +506,17 @@ mod tests {
         // 시각이 0 으로 돌아가도 앞뒤가 맞다.
         assert!(pressed_before(u32::MAX - 5, 10));
         assert!(!pressed_before(10, u32::MAX - 5));
+    }
+
+    #[test]
+    fn late_clock_forgives_the_second_key() {
+        // 1000 에 이동을 알아챘고, 60ms 뒤 키의 메시지 시각은 앞 키의 것이다.
+        assert!(!still_suspect(1000, 1060, 1000, true));
+        assert!(still_suspect(1000, 1060, 1000, false));
+        // 같은 키의 두 번째 확인, 몰아 처리한 쌓인 키는 계속 의심한다.
+        assert!(still_suspect(1000, 1001, 1000, true));
+        assert!(still_suspect(u32::MAX, 20, u32::MAX, true));
+        assert!(!still_suspect(u32::MAX, 31, u32::MAX, true));
     }
 
     #[test]

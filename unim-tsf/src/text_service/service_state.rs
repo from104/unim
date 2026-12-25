@@ -760,8 +760,12 @@ impl UnimTextService {
         }
         // 글을 읽을 수 없는 문서는 교체 전에 대조하지 못하므로, 캐럿이 옮겨졌을 수 있으면 기억을
         // 여기서 버린다. 읽을 수 있는 문서는 교체 때 대조하므로 그대로 둔다.
-        if desired && cuas && crate::caret_guard::take_moved() {
-            engine.snippet_reset();
+        // 모음 끌어오기도 터미널에서는 대조 없이 앞 글자를 지우므로 같은 때 키열을 버린다.
+        if cuas && crate::caret_guard::take_moved() {
+            engine.forget_vowel_pull_run();
+            if desired {
+                engine.snippet_reset();
+            }
         }
     }
 

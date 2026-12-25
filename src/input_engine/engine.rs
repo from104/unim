@@ -778,6 +778,12 @@ impl InputEngine {
         std::mem::take(&mut self.pending_pull_retract)
     }
 
+    /// 캐럿이 옮겨졌을 수 있음을 알린다. 이 낱말에서는 앞 확정 글자를 끌어오지 않는다.
+    pub fn forget_vowel_pull_run(&mut self) {
+        self.korean_context.forget_vowel_pull_run();
+        self.pending_pull_retract = 0;
+    }
+
     /// ATF 토글 핫키 3목록을 config 에서 재파싱해 반영한다 (hot-reload 재적용).
     ///
     /// GUI/CLI 로 핫키를 편집한 뒤 `engine_worker` 의 reload 루프가 살아있는 컨텍스트에

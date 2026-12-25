@@ -559,10 +559,7 @@ impl KeyDown<'_> {
             String::new()
         };
         let snippet_fed_surrounding = self.feed_snippet_context(k, before);
-        // 모음 끌어오기(순아래 두벌식)가 확정된 앞 음절을 고치려면 문서 안 조합과 커서 앞 삭제가
-        // 되어야 한다. 오버레이 폴백(조합 미지원)·CUAS 앱에서는 끄고, 그때 엔진은 끌지 않고 친
-        // 그대로 둔다.
-        self.engine.set_vowel_pull_retract_capable(!self.composition_unsupported && !self.known_cuas);
+        self.engine.set_vowel_pull_retract_capable(self.can_retract_for_pull());
         let result = self.engine.press_key(k.keycode, k.modifiers, self.config);
         if snippet_fed_surrounding {
             // 한자키가 읽어 넣은 평문과 같은 이유로 키 처리 직후 비운다(공용 엔진에 평문을 남기지 않는다).
@@ -1140,6 +1137,16 @@ impl KeyDown<'_> {
         self.apply_vowel_pull()
     }
 
+    /// 모음 끌어오기(순아래 두벌식)가 확정된 앞 음절을 지우고 다시 넣을 수 있는 앱인가.
+    ///
+    /// 문서 안 조합과 커서 앞 삭제가 되어야 한다. 오버레이 폴백(조합 미지원)·CUAS 앱에서는 끄고,
+    /// 그때 엔진은 끌지 않고 친 그대로 둔다. 터미널은 CUAS 로 잡혀도 자동 교정과 같은 합성
+    /// Backspace 가 통하므로 켠다. 캐럿이 옮겨졌을 수 있으면 `reapply_snippet_gate` 가 키열을 버린다.
+    fn can_retract_for_pull(&self) -> bool {
+        !self.composition_unsupported
+            && (!self.known_cuas || crate::caret_guard::foreground_is_terminal())
+    }
+
     /// 모음 끌어오기 교체(순아래 두벌식, 음절 모드)를 적용한다.
     fn apply_vowel_pull(&mut self) -> Option<KeyDownOutcome> {
         // ── 모음 끌어오기 교체 (순아래 두벌식, 음절 모드) ──
@@ -1174,7 +1181,7 @@ impl KeyDown<'_> {
             match outcome {
                 ReplaceOutcome::Normal => {}
                 ReplaceOutcome::PhaseSplit | ReplaceOutcome::SynthHeadTail => schedule_flush = true,
-                ReplaceOutcome::SynthBatch => self.engine.remove_preedit(),
+                ReplaceOutcome::SynthBatch => self.engine.preedit_committed_by_host(),
             }
             crate::register::dbg_log(&format!(
                 "vowel pull: 교체 span={} commit={}자 preedit={}자",
