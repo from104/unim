@@ -1,6 +1,7 @@
 //! 조합 종료 싱크
 
 use std::sync::atomic::Ordering;
+use unim::input_engine::InputEngine;
 use windows::core::{Ref, Result};
 use windows::Win32::UI::Input::KeyboardAndMouse::GetFocus;
 use windows::Win32::UI::TextServices::{ITfCompositionSink_Impl, ITfComposition};
@@ -45,7 +46,7 @@ impl ITfCompositionSink_Impl for UnimTextService_Impl {
         // 오버레이로 떨구지 않는다 — 회귀 방지).
         if crate::synth_input::tail_live() {
             self.composition_mgr.lock().unwrap().clear();
-            self.engine.lock().unwrap().remove_preedit();
+            live_tail_committed(&mut self.engine.lock().unwrap());
             let _ = crate::synth_input::discard_pending_tail(); // 슬롯 폐기 + tail_live 해제
             crate::register::dbg_log(
                 "OnCompositionTerminated: live-tail terminate → preedit 제거, 폴백/학습 skip",
@@ -203,5 +204,14 @@ impl ITfCompositionSink_Impl for UnimTextService_Impl {
             ));
         }
         Ok(())
+    }
+}
+
+/// 앱이 라이브 꼬리 조합을 끝내 조합문이 문서에 확정됐다. 클릭으로 끝났으면 캐럿이 옮겨졌으니
+/// 상용구 꼬리는 버린다.
+fn live_tail_committed(engine: &mut InputEngine) {
+    engine.preedit_committed_by_host();
+    if mouse_button_down() {
+        engine.snippet_reset();
     }
 }

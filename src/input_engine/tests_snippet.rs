@@ -400,3 +400,61 @@ fn enter_while_composing_starts_a_line() {
     let r = press(&mut e, &c, &[W, N, T, H, Period, Period]).expect("줄 시작");
     assert_eq!(r.delete_text, "주소.");
 }
+
+/// 영문으로 친 `before` 뒤에서 `wnth` → `주소` 교정이 일어난 상태를 만들고 트리거를 친다.
+fn typefix_then_trigger(before: &[KeyCode]) -> Option<SnippetReplacement> {
+    use KeyCode::{Period, H, N, T, W};
+    let c = Config::default();
+    let mut e = engine(InputCategory::English, &[("주소", "서울")]);
+    press(&mut e, &c, before);
+    press(&mut e, &c, &[W, N, T, H]);
+    // 호스트가 하는 교정: 엔진을 비우고 마지막 음절만 재생해 조합으로 남긴다.
+    let mark = e.snippet_mark();
+    e.reset();
+    e.set_input_category(InputCategory::Korean);
+    press(&mut e, &c, &[T, H]);
+    e.snippet_follow_typefix(&mark, 4, "주");
+    press(&mut e, &c, &[Period, Period])
+}
+
+#[test]
+fn trigger_right_after_typefix_expands_corrected_word() {
+    use KeyCode::{A, Space};
+    // 앱이 커서 앞 글을 알려 주지 않아도(터미널) 교정된 낱말을 안다.
+    for before in [&[][..], &[A, Space][..]] {
+        let r = typefix_then_trigger(before).expect("확장");
+        assert_eq!((r.delete_text.as_str(), r.insert.as_str()), ("주소.", "서울"));
+    }
+    // 교정된 글 앞이 낱말이면 확장하지 않는다.
+    assert!(typefix_then_trigger(&[A]).is_none());
+}
+
+/// 교정이 남긴 조합("소")을 호스트가 확정한 뒤에도 낱말 전체를 안다. 앞부분("주")만 맞는 약어로
+/// 확장하지 않는다.
+#[test]
+fn trigger_after_host_commits_typefix_preedit() {
+    use KeyCode::{Period, H, N, T, W};
+    let c = Config::default();
+    let mut e = engine(InputCategory::English, &[("주소", "서울"), ("주", "틀림")]);
+    press(&mut e, &c, &[W, N, T, H]);
+    let mark = e.snippet_mark();
+    e.reset();
+    e.set_input_category(InputCategory::Korean);
+    press(&mut e, &c, &[T, H]);
+    e.snippet_follow_typefix(&mark, 4, "주");
+    e.preedit_committed_by_host();
+    assert_eq!((e.preedit_str(), e.snippet_tail()), ("", "주소"));
+    let r = press(&mut e, &c, &[Period, Period]).expect("확장");
+    assert_eq!((r.delete_text.as_str(), r.insert.as_str()), ("주소.", "서울"));
+}
+
+#[test]
+fn typefix_longer_than_tail_forgets_it() {
+    let c = Config::default();
+    let mut e = engine(InputCategory::English, &[("ab", "x")]);
+    press(&mut e, &c, &[KeyCode::B]);
+    let mark = e.snippet_mark();
+    e.snippet_follow_typefix(&mark, 3, "ab");
+    assert_eq!(e.snippet_tail(), "");
+    assert!(press(&mut e, &c, &[KeyCode::Period, KeyCode::Period]).is_none());
+}

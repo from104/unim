@@ -360,3 +360,13 @@ async fn silent_app_expands_first_word_after_focus_and_reset() {
     assert_eq!(h.reset().await.as_deref(), Some("주"));
     assert_eq!(expanded(h.keys(&abbr).await), Some(3), "조합 중 Reset 뒤");
 }
+
+/// 자동 오타 교정으로 고쳐진 낱말(`wnth` → `주소`)에 바로 트리거를 쳐도 확장한다. 커서 앞 글을
+/// 알려 주지 않는 앱(터미널)에서도 같다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn trigger_right_after_typefix_expands() {
+    let h = setup(40, "gtk4-test", |_| {}).await;
+    let frames = h.keys(&[W, N, T, H, PERIOD, PERIOD]).await;
+    assert!(frames[3].auto_typefix.is_some(), "교정이 일어나야 시험이 의미 있다");
+    assert_eq!(frames[5].auto_typefix, Some((3, "서울".to_string(), String::new())));
+}
