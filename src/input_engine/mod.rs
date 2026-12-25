@@ -23,7 +23,7 @@ mod types;
 
 pub use chord_compose::{compose_chord, ChordEntry, ChordEntryKind, ChordResult};
 pub use engine::InputEngine;
-pub use snippet_track::{SnippetReplaceKind, SnippetReplacement, SNIPPET_TAIL_CAP};
+pub use snippet_track::{SnippetMark, SnippetReplaceKind, SnippetReplacement, SNIPPET_TAIL_CAP};
 pub use surrounding_word::DeferTrigger;
 pub use types::{
     AtfHotkey, AtfToggleKind, HanjaReplacement, HanjaSource, InputResult, PageDirection,

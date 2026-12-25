@@ -81,9 +81,9 @@ pub fn tail_check(known_cuas: bool) -> TailCheck {
     }
 }
 
-/// 처리할 키(수정자 제외)의 누른 시각을 적는다.
+/// 처리할 키(수정자 제외)의 처리 시각을 적는다.
 pub fn note_key() {
-    let now = unsafe { GetMessageTime() }.cast_unsigned();
+    let now = unsafe { GetTickCount() };
     PACE.with(|p| p.set(p.get().next(now)));
 }
 

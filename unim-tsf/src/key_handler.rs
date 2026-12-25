@@ -1372,6 +1372,7 @@ impl KeyDown<'_> {
         // word 모드 && committed=0)로 이 값을 판정하므로, 프런트가 호출 전에 word 모드를 따로
         // 포착할 필요가 없다(다음 키 reapply_word_gate 가 word 모드를 재보장 — text_service.rs).
         let snippet_blocks_atf = self.engine.snippet_blocks_atf();
+        let snippet_mark = self.engine.snippet_mark();
         let Some(apply) = auto_typefix::process_after_key(
             self.atf_state,
             self.engine,
@@ -1387,8 +1388,9 @@ impl KeyDown<'_> {
         ) else {
             return false;
         };
-        // 교정은 문서를 바꾼다(재생 press_key 가 꼬리에 글을 더하기도 한다) — 꼬리를 버린다.
-        self.engine.snippet_reset();
+        // 교정은 문서를 바꾼다(재생 press_key 가 꼬리에 글을 더하기도 한다) — 꼬리를 교정 뒤 글로
+        // 맞춘다. 아래에서 교정을 철회하면 버린다.
+        self.engine.snippet_follow_typefix(&snippet_mark, apply.delete_chars as usize, &apply.commit_text);
         let _ = self.engine.take_snippet_replacement();
         // ── Word 모드 라이브 조합 영문 치환 (역방향 한→영) — Phase 3b ──
         // Word(winword.exe 게이트)에서 한글 단어는 committed=0 인 단일 라이브 조합으로
@@ -1452,6 +1454,7 @@ impl KeyDown<'_> {
                 self.atf_state.discard_last_correction();
                 self.engine.reset();
                 self.engine.set_input_category(InputCategory::English);
+                self.engine.snippet_reset();
                 crate::register::dbg_log(
                     "ATF word-fwd: 보유 영문 SetText 치환 실패 → 영문 확정·교정 철회·영문 복원",
                 );
@@ -1476,6 +1479,7 @@ impl KeyDown<'_> {
             // 가 stale 한글을 commit 으로 흘리지 않는다(reset → set 순서 필수).
             self.engine.reset();
             self.engine.set_input_category(InputCategory::English);
+            self.engine.snippet_reset();
             crate::register::dbg_log(
                 "ATF word-fwd: 보유 영문 길이 불일치 → 영문 확정 + 엔진 reset·영문복원(이중출력 제거, 손상 0)",
             );
@@ -1517,6 +1521,7 @@ impl KeyDown<'_> {
             self.atf_state.discard_last_correction();
             self.engine.reset();
             self.engine.set_input_category(prev_mode);
+            self.engine.snippet_reset();
             crate::register::dbg_log(
                 "ATF: replace_surrounding 편집 세션 실패 → 교정 철회(토스트·undo 폐기)·모드 복원",
             );
@@ -1540,7 +1545,7 @@ impl KeyDown<'_> {
                 // 단일배치가 교정문 전체(commit+마지막음절)를 확정했다 →
                 // 보존돼 있던 마지막음절 preedit("기")까지 비워 문서=엔진 동기.
                 // schedule_flush 는 false 유지(타이머/Phase2 미진입).
-                self.engine.remove_preedit();
+                self.engine.preedit_committed_by_host();
                 crate::register::dbg_log("synth 단일배치 → 엔진 preedit 클리어(no flush)");
                 false
             }
@@ -1942,7 +1947,7 @@ pub fn flush_pending_insert(
     // 마지막 음절을 조합으로 유지하지 못하고 확정 폴백했으면(Blink 즉시 terminate)
     // 엔진의 잔여 preedit("기")도 비워 "문서=확정, 엔진=빈 조합" 동기를 맞춘다.
     if composed_fallback {
-        engine.remove_preedit();
+        engine.preedit_committed_by_host();
         crate::register::dbg_log("b1: flush compose 폴백 → 엔진 preedit 리셋");
     }
     true
@@ -1973,7 +1978,7 @@ pub fn flush_restart_phase_b(
     let composed_fallback =
         comp_mgr.insert_restart_phase_b(context, tid, &commit_text, &last_syllable, comp_sink);
     if composed_fallback {
-        engine.remove_preedit();
+        engine.preedit_committed_by_host();
         crate::register::dbg_log("b1[D]: Phase2b compose 폴백 → 엔진 preedit 리셋");
     }
     true
@@ -2007,7 +2012,7 @@ pub fn flush_pending_tail(
         // BS 삭제 echo 미복귀(PENDING>head_residual) → 캐럿 미정착 → 라이브 불가.
         // 입력큐 FIFO degrade(누적).
         crate::synth_input::append_tail_batch(&tail);
-        engine.remove_preedit();
+        engine.preedit_committed_by_host();
         crate::register::dbg_log(
             "synth tail: 삭제 미복귀(PENDING>residual) → FIFO degrade(append) + preedit 클리어",
         );
@@ -2026,7 +2031,7 @@ pub fn flush_pending_tail(
         false
     } else {
         crate::synth_input::append_tail_batch(&tail);
-        engine.remove_preedit();
+        engine.preedit_committed_by_host();
         crate::register::dbg_log("synth tail: start_composition 거부 → degrade(append) + preedit 클리어");
         true
     }

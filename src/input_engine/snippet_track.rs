@@ -72,6 +72,13 @@ struct SnippetHostCaps {
     trust_silent_app: bool,
 }
 
+/// 자동 오타 교정 직전의 꼬리([`InputEngine::snippet_mark`]).
+#[derive(Clone, Debug)]
+pub struct SnippetMark {
+    tail: String,
+    start_boundary: Option<bool>,
+}
+
 /// 엔진 안 상용구 상태.
 #[derive(Debug)]
 pub(crate) struct SnippetState {
@@ -379,6 +386,39 @@ impl InputEngine {
     pub fn snippet_reset_after(&mut self, inserted: &str) {
         self.snippet
             .clear(inserted.chars().next_back().map(snippet::is_boundary_char));
+    }
+
+    /// 지금 꼬리를 떠 둔다. 자동 오타 교정은 엔진을 비우고 키를 재생하므로 그 전에 부른다.
+    #[must_use]
+    pub fn snippet_mark(&self) -> SnippetMark {
+        SnippetMark {
+            tail: self.snippet.tail.clone(),
+            start_boundary: self.snippet.start_boundary,
+        }
+    }
+
+    /// 자동 오타 교정이 `mark` 때의 커서 앞 `deleted` 자를 지우고 `inserted` 를 확정했다. 꼬리를 교정 뒤
+    /// 글로 맞춰, 교정된 낱말에 바로 트리거를 쳐도 확장되게 한다(글을 알려 주지 않는 터미널·IMM32 앱은
+    /// 문서에서 되찾을 수 없다). 교정이 남긴 조합은 확정될 때 붙는다. 꼬리가 지운 글보다 짧으면 앞을
+    /// 모르므로 버린다.
+    pub fn snippet_follow_typefix(&mut self, mark: &SnippetMark, deleted: usize, inserted: &str) {
+        self.snippet_reset();
+        let n = mark.tail.chars().count();
+        if !self.snippet_active() || deleted == 0 || n < deleted {
+            return;
+        }
+        self.snippet.start_boundary = mark.start_boundary;
+        self.snippet.tail = mark.tail.chars().take(n - deleted).collect();
+        self.snippet.tail.push_str(inserted);
+        self.snippet.trim();
+    }
+
+    /// 조합 중이던 글을 호스트가 문서에 그대로 확정했다 — 꼬리에 붙이고 조합을 비운다.
+    /// `remove_preedit` 만 부르면 문서에 있는 글이 꼬리에 없어 다음 트리거가 어긋난다.
+    pub fn preedit_committed_by_host(&mut self) {
+        let text = self.preedit_str().to_string();
+        self.snippet_absorb_external(&text);
+        self.remove_preedit();
     }
 
     /// `press_key` 를 거치지 않고 확정된 글(모아치기 idle flush, 외부 한/영 전환의

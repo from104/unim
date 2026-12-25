@@ -45,7 +45,14 @@ impl ITfCompositionSink_Impl for UnimTextService_Impl {
         // 오버레이로 떨구지 않는다 — 회귀 방지).
         if crate::synth_input::tail_live() {
             self.composition_mgr.lock().unwrap().clear();
-            self.engine.lock().unwrap().remove_preedit();
+            {
+                // 조합문은 이미 문서에 확정됐다. 클릭으로 끝났으면 캐럿이 옮겨졌으니 상용구 꼬리는 버린다.
+                let mut engine = self.engine.lock().unwrap();
+                engine.preedit_committed_by_host();
+                if mouse_button_down() {
+                    engine.snippet_reset();
+                }
+            }
             let _ = crate::synth_input::discard_pending_tail(); // 슬롯 폐기 + tail_live 해제
             crate::register::dbg_log(
                 "OnCompositionTerminated: live-tail terminate → preedit 제거, 폴백/학습 skip",

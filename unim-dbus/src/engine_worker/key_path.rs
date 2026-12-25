@@ -397,6 +397,7 @@ impl WorkerState {
         // 모음 끌어오기 교체(음절 모드): 앞 확정 글자 n 개를 지우고 이번 키 확정문과
         // preedit 을 넣는다. 한자 단어 교체와 같은 통로이고, ATF 감지·되돌리기
         // (UndoState·blacklist)와는 무관하다. 문서가 바뀌었으므로 ATF 키 버퍼는 버린다.
+        let snippet_mark = engine.snippet_mark();
         let pull_retract = engine.take_pull_retract();
         if pull_retract > 0 {
             self.keystroke_buffers.remove(&context_id);
@@ -417,14 +418,17 @@ impl WorkerState {
             // 모드 변경 옵저버 처리는 이미 mode_changed 감지 블록에서 완료됨.
             self.keystroke_buffers.remove(&context_id);
         }
-        // ATF 교정이 적용됐다 — 문서가 꼬리 밖에서 바뀌었으므로 상용구 꼬리를 비운다
-        // (교정 뒤 마지막 음절 replay 가 꼬리에 다시 쌓은 글도 포함).
+        // ATF 교정이 적용됐다 — 문서가 꼬리 밖에서 바뀌었으므로 상용구 꼬리를 교정 뒤 글로 맞춘다
+        // (교정 뒤 마지막 음절 replay 가 꼬리에 다시 쌓은 글은 버린다).
         match &step.replacement {
             // 조합 없이 끝난 교정: 넣은 글의 끝 글자로 다음 경계를 안다.
             Some((_, commit, preedit)) if preedit.is_empty() && !commit.is_empty() => {
                 engine.snippet_reset_after(commit);
             }
-            Some(_) => engine.snippet_reset(),
+            // 순방향: 지우는 글자 수는 이번 키까지 친 영문 전체다(`replay_forward_fix`).
+            Some((deleted, commit, _)) => {
+                engine.snippet_follow_typefix(&snippet_mark, *deleted as usize, commit);
+            }
             None => {}
         }
 
