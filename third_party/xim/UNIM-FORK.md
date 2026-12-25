@@ -2,7 +2,7 @@
 
 > **이 포크는 일시적이다. 상류가 고쳐지면 지운다.**
 
-`third_party/xim` 은 crates.io 의 `xim 0.6.0` **원본 그대로**에 `unim-patches/` 의 패치 네 건을
+`third_party/xim` 은 crates.io 의 `xim 0.6.0` **원본 그대로**에 `unim-patches/` 의 패치 다섯 건을
 얹은 것이다. 루트 `Cargo.toml` 의 `[patch.crates-io]` 로 물려 있다.
 
 ## 상류 복귀 (되돌리는 법)
@@ -66,7 +66,12 @@ preedit 메시지를 풀어내는 `preedit_flush_queued()`(2026-12-15, 3e03748),
 클라이언트의 연결·통신 창 회수, property 길이 단위와 읽기 위치 수정(2026-12-15, 15d9b6b·b910ee4),
 `UNIM_XIM_TRACE` 계측.
 
-패치 네 건을 원본에 순서대로 적용한 결과는 `third_party/xim` 과 같아야 한다. 포크 소스를
+`unim-patches/0005-sync-reply-handler.patch` — 상류가 버리던 `XIM_SYNC_REPLY` 를
+`ServerHandler::handle_sync_reply()`(기본 구현은 아무것도 안 함)로 넘기고, 응답을 청하는
+`Server::commit_sync()` 를 더한다(2026-12-25). 지우기·확정·키 전달을 앱이 받은 순서대로
+하나씩 보내는 데 쓴다. 기존 동작 영향 없음 — 상류에 그대로 낼 수 있다.
+
+패치 다섯 건을 원본에 순서대로 적용한 결과는 `third_party/xim` 과 같아야 한다. 포크 소스를
 고치면 패치 파일도 같은 커밋에서 다시 만든다.
 
 동작은 그대로 하위 호환이다 — `PreeditStart` 를 쓰지 않는 OVER-THE-SPOT

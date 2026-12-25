@@ -231,48 +231,47 @@ Left/Right 화살표, Space, BackSpace:
 ### 4.4 AutoTypeFix (자동 한영 오타 교정)
 
 데몬이 오타를 감지하면 `PopupEvent::AutoTypeFix { delete_chars, commit_text, preedit_text }`
-DBus 시그널을 방출합니다. XIM은 이를 받아 **N+1 BackSpace** 패턴으로 처리합니다(db1a6af, 1bcc678, 6a7e88c).
+DBus 시그널을 방출합니다. 한자 단어 교체·상용구·모음 끌어오기도 같은 시그널을 씁니다. XIM 은
+지우기 → 확정 → 조합 표시를 **한 번에 하나씩** 앱에 보냅니다(`src/handler/chain.rs`).
 
 #### 4.4.1 흐름
 
 ```
 AutoTypeFix 시그널 수신 (delete=N, commit=C, preedit=P)
-  → self_backspace_pending = N + 1   (N개는 소비, 마지막 1개는 트리거)
-  → deferred_autofix = Some((C, P))
-  → XTestFakeKeyEvent로 BackSpace KeyPress/KeyRelease N+1회 주입
-     (실제 하드웨어 이벤트로 인식되어 앱이 N글자 삭제)
-  → 주입된 BackSpace가 XIM 서버로 재진입 (self-feedback)
-     ├── pending > 0 인 BS: 카운터 감소 후 Ok(false) → 앱에 통과 (엔진 우회)
-     └── pending == 0 인 마지막 1회: deferred_autofix 소비
-         → user_ic.ic에 commit(C) + preedit_draw(P)
-         → Ok(true)로 소비
+  → BackSpace KeyPress 를 XIM ForwardEvent(동기 플래그)로 앱에 전달
+  → 앱이 그 키를 처리하고 XIM_SYNC_REPLY  … N회 반복
+  → commit(C) (동기 플래그) → XIM_SYNC_REPLY
+  → P 가 있으면 preedit_draw(P), 없으면 엔진 Reset
+  → 그동안 보류한 사용자 키를 친 순서대로 다시 처리
 ```
 
-#### 4.4.2 Self-feedback 방지 (1bcc678)
+조합을 확정하면서 앱에도 넘길 키(조합 중 `Enter` 등)도 같은 방식으로 확정 → 응답 → 키 전달
+순서로 보냅니다. 수식키는 사용자가 친 그대로 전달됩니다(`Shift+Enter` 등).
 
-- `self_backspace_pending` 카운터가 `handle_forward_event` 재진입 시 BackSpace를 식별.
-- `autofix_commit_guard` 플래그: `server.commit()`/`preedit_draw()` 호출이 xim crate 내부에서
-  keycode=0 가상 이벤트로 `handle_forward_event`를 재진입시키는 문제를 차단.
-- 이전 교정이 미완료 상태(`pending_bs != 0`)에서 새 시그널이 오면 이전 것을 폐기하고 초기화.
+#### 4.4.2 XTEST 를 쓰지 않는 이유
 
-#### 4.4.3 Deferred commit + preedit 경유 (db1a6af)
+GNOME Wayland 의 Xwayland 는 `XTestFakeKeyEvent` 를 원격 데스크톱 포털로 넘깁니다. 그러면
+「원격 상호 작용」 허용 창이 뜨고, 허용할 때까지 지우기가 멈춥니다. `ForwardEvent` 는 XIM 연결
+안에서 앱에만 가므로 권한이 필요 없고 다른 창에 키가 들어갈 일도 없습니다.
 
-최종 BackSpace가 앱에 도달해 삭제가 끝난 시점에 commit/preedit을 발행해야
-타이밍이 맞습니다. 따라서 시그널 수신 시 즉시 commit 하지 않고 `deferred_autofix`에 보관,
-N+1번째 BS 통과 시점에 실행합니다. preedit 문자열(`P`)이 동봉되므로 교정 후에도
-조합 상태가 유지됩니다.
+#### 4.4.3 하나씩 보내고 응답을 기다리는 이유
+
+libX11 은 IM 이 보낸 이벤트를 자기 큐 **앞**에 끼우고, "IM 이 보낸 이벤트" 표시를 IM 단위 단일
+플래그로 관리합니다. 겹쳐 보내면 순서가 뒤집히고 둘째 키는 새 키로 되돌아옵니다. 같은 이유로
+`KeyRelease` 는 보내지 않습니다(앱이 걸러 내지 않아 플래그가 남습니다).
+
+앱이 1.5초 동안 응답하지 않으면, 지우는 중이면 교체를 포기하고 보류 키를 버립니다(반쯤 지운
+자리에 글을 넣지 않습니다). 확정이나 키를 보낸 뒤면 나머지를 잇습니다. IC 가 포커스를 잃거나
+파괴되면 체인을 버립니다.
 
 #### 4.4.4 관련 필드 (`UnimHandler`)
 
 | 필드 | 용도 |
 |------|------|
-| `last_focused_ic_info` | 마지막 포커스 IC (client_win, im_id, ic_id) — 교정 commit 대상 식별 |
-| `last_focused_app_window` | XTestFakeKeyEvent 대상이 아닌 참조용 |
-| `last_focused_context_path` | AutoTypeFix Reset용 DBus 컨텍스트 경로 |
-| `self_backspace_pending` | 남은 자가 주입 BS 개수 (N+1부터 감소) |
-| `deferred_autofix` | `(commit_text, preedit_text)` 교정 페이로드 |
-| `autofix_context_path` | 시그널 수신 시점의 컨텍스트 경로 |
-| `autofix_commit_guard` | commit/preedit_draw 재진입 차단 플래그 |
+| `chain` | 진행 중인 체인. 있는 동안 그 IC 의 사용자 키를 보류한다 |
+| `queued_replacements` | 진행 중에 온 다음 교체 |
+| `held_keys`, `held_since` | 보류한 사용자 키와 보류를 시작한 시각 |
+| `stale_replies` | 버린 체인의 늦은 응답(5초 안에 오면 무시) |
 
 #### 4.4.5 마우스 확정 시 preedit 잔상 (미구현 — 한자 단어 입력 v1)
 

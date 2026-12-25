@@ -109,6 +109,15 @@ pub trait ServerHandler<S: Server> {
         user_ic: &mut UserInputContext<Self::InputContextData>,
         xev: &S::XEvent,
     ) -> Result<bool, ServerError>;
+
+    /// UNIM patch: 동기 플래그로 보낸 `ForwardEvent`·`Commit` 을 클라이언트가 처리했다.
+    fn handle_sync_reply(
+        &mut self,
+        _server: &mut S,
+        _user_ic: &mut UserInputContext<Self::InputContextData>,
+    ) -> Result<(), ServerError> {
+        Ok(())
+    }
 }
 
 pub trait Server {
@@ -147,6 +156,9 @@ pub trait Server {
     /// SetEventMask 자체는 앱 콜백을 부르지 않아 화면과 앱 상태를 바꾸지 않는다.
     fn preedit_flush_queued(&mut self, ic: &mut InputContext) -> Result<(), ServerError>;
     fn commit(&mut self, ic: &InputContext, s: &str) -> Result<(), ServerError>;
+    /// UNIM patch: `commit` 과 같되 클라이언트의 `XIM_SYNC_REPLY` 를 청한다
+    /// ([`ServerHandler::handle_sync_reply`]).
+    fn commit_sync(&mut self, ic: &InputContext, s: &str) -> Result<(), ServerError>;
 
     fn set_event_mask(
         &mut self,
@@ -326,6 +338,21 @@ impl<S: ServerCore> Server for S {
                 data: CommitData::Chars {
                     commited: xim_ctext::utf8_to_compound_text(s),
                     syncronous: false,
+                },
+            },
+        )
+    }
+
+    // UNIM patch: 선언부 주석 참조.
+    fn commit_sync(&mut self, ic: &InputContext, s: &str) -> Result<(), ServerError> {
+        self.send_req(
+            ic.client_win(),
+            Request::Commit {
+                input_method_id: ic.input_method_id().get(),
+                input_context_id: ic.input_context_id().get(),
+                data: CommitData::Chars {
+                    commited: xim_ctext::utf8_to_compound_text(s),
+                    syncronous: true,
                 },
             },
         )
