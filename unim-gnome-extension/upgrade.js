@@ -231,6 +231,7 @@ export class Upgrade {
     async _busy() {
         return await voiceBusy() || this._cancelled ||
             global.backend.get_core_idle_monitor().get_idletime() < IDLE_MS ||
+            !!this._loader._impl?._pendingReplace ||            // 앞 글자를 고치는 중
             !!this._loader._impl?._inputMethod?._preeditText;   // 조합 중에 멈춘 글자
     }
 

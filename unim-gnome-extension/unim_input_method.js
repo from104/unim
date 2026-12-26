@@ -244,7 +244,7 @@ class UnimInputMethod extends Clutter.InputMethod {
         this._selfBackspaceDeadlineMs = 0;
         /** 사용자의 ⌫ 가 눌려 있는가(주입분 제외) — 눌린 동안 주입한 BackSpace 는 mutter 가 버린다 */
         this._userBackspaceDown = false;
-        /** ⌫ 를 떼거나 자동 반복이 시작될 때 한 번 부를 함수(교체 대기) — `waitBackspaceRelease` */
+        /** ⌫ 를 떼거나 자동 반복이 올 때 부를 함수(교체 대기) — `waitBackspaceRelease` */
         this._backspaceWaitHandler = null;
         /**
          * 마지막으로 받은 surrounding text와 cursor/anchor.
@@ -388,8 +388,11 @@ class UnimInputMethod extends Clutter.InputMethod {
         if (keyval === Clutter.KEY_BackSpace) {
             this._userBackspaceDown = eventType === Clutter.EventType.KEY_PRESS;
             // 자동 반복이 시작됐으면 계속 지우려는 것이다 — 떼기를 기다리지 않고 교체를 마저 한다.
-            if (this._userBackspaceDown && (flags & CLUTTER_FLAG_REPEATED))
-                this._endBackspaceWait(false);
+            // 앱에 직접 삭제를 요청할 수 없으면 계속 기다리고 반복은 버린다. 화면이 멈춘 채 쌓였다가
+            // 뗀 뒤 한꺼번에 지우면 사용자가 바란 것보다 많이 지운다.
+            if (this._userBackspaceDown && (flags & CLUTTER_FLAG_REPEATED) &&
+                this._backspaceWaitHandler && !this._backspaceWaitHandler(false))
+                return true;
         }
 
         // 수정자 키 단독 입력은 IM이 가로채지 않음 (return false)
@@ -413,7 +416,7 @@ class UnimInputMethod extends Clutter.InputMethod {
         // (Mutter의 키 상태 추적 유지 — 누락 시 키 반복이 멈추지 않음)
         if (eventType !== Clutter.EventType.KEY_PRESS) {
             this.notify_key_event(event, false);
-            if (keyval === Clutter.KEY_BackSpace) this._endBackspaceWait(true);
+            if (keyval === Clutter.KEY_BackSpace) this._backspaceWaitHandler?.(true);
             return true;
         }
 
@@ -1369,25 +1372,19 @@ class UnimInputMethod extends Clutter.InputMethod {
     }
 
     /**
-     * 사용자의 ⌫ 가 눌려 있으면 떼거나 자동 반복이 시작될 때 handler 를 한 번 부르기로 하고 true.
+     * 사용자의 ⌫ 가 눌려 있으면 떼거나 자동 반복이 올 때 handler 를 부르기로 하고 true.
+     * `cancelBackspaceWait` 로 끝낸다.
      *
      * mutter 는 같은 키의 눌림을 장치 구분 없이 세어, 이미 눌린 키의 press 를 버린다
      * (meta-seat-impl.c `update_button_count`). 끌어오기·상용구 되돌리기처럼 ⌫ 가 교체를 일으키면
      * 그 ⌫ 가 눌린 동안 vkbd 로 주입한 BackSpace 가 사라지므로 뗀 뒤에 보내야 한다.
-     * @param {function(boolean): void} handler - 인자는 뗐는가(false 면 아직 눌려 있다)
+     * @param {function(boolean): boolean} handler - 인자는 뗐는가(false 면 아직 눌려 있다). 교체를 마쳤으면 true
      * @returns {boolean} 눌려 있지 않으면 false(handler 를 부르지 않는다)
      */
     waitBackspaceRelease(handler) {
         if (!this._userBackspaceDown) return false;
         this._backspaceWaitHandler = handler;
         return true;
-    }
-
-    /** @private */
-    _endBackspaceWait(released) {
-        const handler = this._backspaceWaitHandler;
-        this._backspaceWaitHandler = null;
-        handler?.(released);
     }
 
     /** ⌫ 떼기 대기를 취소한다. */
@@ -1458,7 +1455,23 @@ class UnimInputMethod extends Clutter.InputMethod {
     }
 
     /**
-     * 커서 앞의 텍스트를 삭제 (TypeFIX용)
+     * 이 칸에서 `deleteSurrounding(charCount)` 를 불러도 되는가.
+     *
+     * 앱이 주변 글을 알린 적이 없으면(터미널 등) mutter 가 가진 글이 NULL 이고
+     * `meta_wayland_text_input_focus_delete_surrounding` 은 그것을 검사하지 않아 **셸이 죽는다**.
+     * 이 필드에서 받은 글이 있고 커서 앞이 충분히 길 때만 허용한다.
+     * @param {number} charCount
+     * @returns {boolean}
+     */
+    canDeleteSurrounding(charCount) {
+        const c = this._facts.cache;
+        return this._hasFocus && !this.isSensitivePurpose() && !!c &&
+            c.gen === this._facts.fieldGen && c.cursor === c.anchor &&
+            c.cursor >= charCount && Array.from(c.text).length >= c.cursor;
+    }
+
+    /**
+     * 커서 앞의 텍스트를 삭제. 먼저 `canDeleteSurrounding` 을 확인할 것(아니면 셸이 죽을 수 있다).
      * @param {number} charCount - 삭제할 글자 수
      */
     deleteSurrounding(charCount) {
