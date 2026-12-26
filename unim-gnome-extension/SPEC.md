@@ -129,6 +129,7 @@ GNOME extension 고유 사항:
   2. `expectSelfBackspaces(deleteChars)` — `UnimInputMethod`의 self-backspace 카운터 등록
   3. `vkbd.backspaceMultiple(deleteChars)` — 가상 키보드로 BackSpace 연타
   4. 50ms 후 `commitText(commitText)`, 다시 10ms 후 `updatePreedit(preeditText)`
+- **⌫ 가 일으킨 교체**(끌어오기 되돌리기, 상용구 되돌리기): mutter 는 이미 눌린 키의 press 를 장치와 무관하게 버리므로(`meta-seat-impl.c` `update_button_count`), 사용자의 ⌫ 가 눌려 있으면 2·3 단계를 뗄 때까지 미룬다(`waitBackspaceRelease`). 자동 반복이 시작되거나 2초가 지나거나 reset 이 오면, 이 필드가 주변 글을 알려 준 경우에만(`canDeleteSurrounding` — 알린 적 없는 칸에서 `delete_surrounding` 을 부르면 mutter 가 NULL 을 읽어 셸이 죽는다) vkbd 대신 `deleteSurrounding` 으로 지운다. 아니면 뗄 때까지 기다리고(최대 10초) 반복 ⌫ 는 버린다. 그 사이 친 키는 보류한다.
 - **Self-feedback 차단 (af8b563)**: vkbd가 보낸 BackSpace는 Mutter를 거쳐 `vfunc_filter_key_event`에 재진입한다. 한글 엔진이 이를 실제 backspace로 오인해 복원된 preedit 음절을 다시 깎는 self-feedback을 막기 위해 `_selfBackspaceCount`를 PRESS+RELEASE = 2×N으로 등록하고, 매칭되는 BackSpace 이벤트는 IM 처리 없이 `false` 반환으로 mutter에 통과시킨다.
 
 ### 2.7 콘텐츠 목적(Content Purpose) 억제 — 비밀번호/PIN 필드 자동 영문 전환

@@ -51,6 +51,11 @@ function isWaylandCompositor() {
     return GLib.getenv('XDG_SESSION_TYPE') === 'wayland';
 }
 
+/** ⌫ 가 일으킨 교체에서 그 ⌫ 를 떼기를 기다리는 상한(ms) */
+const BACKSPACE_WAIT_MS = 2000;
+/** 직접 삭제를 요청할 수 없는 칸에서 위 상한을 되풀이하는 횟수 — 지나면 뗌을 놓친 것으로 본다 */
+const BACKSPACE_WAIT_ROUNDS = 5;
+
 export default class UnimExtension extends Extension {
     constructor(metadata) {
         super(metadata);
@@ -417,9 +422,20 @@ export default class UnimExtension extends Extension {
             this._pendingReplace = null;
             this._replaceQueue = [];
             this._inputMethod.setReplaceCancelHandler((reason, discardQueue) => {
+                // ⌫ 를 떼기를 기다리던 중이면, 캐럿이 옮겨지기 전인 지금 앞 글자를 지우고 아래에서 남은
+                // 글을 확정한다. 창을 옮길 때도 mutter 는 포커스 이탈보다 reset 을 먼저 보낸다. 포커스 이탈만
+                // 오는 경우에는 mutter 가 주변 글을 이미 버렸을 수 있어 삭제를 요청하지 않는다(NULL 참조).
+                const p = this._pendingReplace;
+                if (reason === 'reset' && p?.waiting &&
+                    this._inputMethod.canDeleteSurrounding(p.deleteChars)) {
+                    this._cancelReplaceTimers();
+                    p.waiting = false;
+                    this._inputMethod.deleteSurrounding(p.deleteChars);
+                }
                 if (reason === 'reset' && this._pendingReplace &&
-                    this._inputMethod.hasPendingSelfBackspaces()) {
-                    // 주입한 BS 가 아직 다 돌아오지 않았다 — 지금 확정하면 늦게 온 BS 가 방금 넣은 글을 지운다.
+                    (this._pendingReplace.waiting || this._inputMethod.hasPendingSelfBackspaces())) {
+                    // 주입한 BS 가 아직 다 돌아오지 않았거나 ⌫ 를 떼기를 기다리느라 보내지도 않았다 —
+                    // 지금 확정하면 늦게 온 BS 가 방금 넣은 글을 지우거나, 지울 글이 그대로 남는다.
                     // 타이머·자가 BS 계수를 그대로 두고, 타이머 시점에 preedit 몫을 확정(commit)하게 표시한다.
                     this._pendingReplace.finalize = true;
                     unimLog('EXT', 'AutoTypeFix reset: 자가 BS 대기 중 — 타이머 시점에 확정');
@@ -485,11 +501,12 @@ export default class UnimExtension extends Extension {
     /** @private */
     /**
      * 교체 1건 시작 — BS 주입 후 50ms 에 commit, 10ms 뒤 preedit. 끝나면 `_finishReplace` 가 대기열을 잇는다.
+     * 사용자의 ⌫ 가 아직 눌려 있으면(⌫ 가 일으킨 되돌리기) 뗄 때까지 주입을 미룬다.
      * @private
      */
     _startReplace(deleteChars, commitText, preeditText) {
         const gen = this._inputMethod.getFieldGen();
-        const pending = {gen, commitText: commitText ?? '', preeditText: preeditText ?? '', finalize: false};
+        const pending = {gen, commitText: commitText ?? '', preeditText: preeditText ?? '', finalize: false, waiting: false};
         this._pendingReplace = pending;
         // 타이머 콜백 공통 게이트 — 세대가 바뀌었거나 포커스가 없거나 민감 칸이면
         // 아무것도 넣지 않고 보류 키를 버린다(새 필드로 재생되면 안 된다).
@@ -511,10 +528,52 @@ export default class UnimExtension extends Extension {
         if (this._inputMethod._preeditText?.length) {
             this._inputMethod.clearPreedit();
         }
-        this._keyHandler?.holdForReplace(1000);
+        const im = this._inputMethod;
+        // 아직 눌려 있으면 주입해도 버려진다 — 되는 칸이면 앱에 직접 삭제를 요청하고, 아니면 더 기다린다.
+        const resume = released => {
+            const direct = !released && im.canDeleteSurrounding(deleteChars);
+            if (!released && !direct) return false;
+            this._cancelReplaceTimers();
+            if (stale()) return true;
+            pending.waiting = false;
+            if (direct) im.deleteSurrounding(deleteChars);
+            else this._injectBackspaces(deleteChars);
+            this._applyReplaceText(pending, stale);
+            return true;
+        };
+        if (deleteChars > 0 && im.waitBackspaceRelease(resume)) {
+            pending.waiting = true;
+            pending.deleteChars = deleteChars;
+            const hold = () => this._keyHandler?.holdForReplace(BACKSPACE_WAIT_MS + 1000);
+            const arm = left => {
+                hold();
+                this._replaceTimerIds = [this._addOneShot(GLib.PRIORITY_HIGH, BACKSPACE_WAIT_MS, () => {
+                    this._replaceTimerIds = [];
+                    // 끝까지 뗌이 오지 않으면 놓친 것으로 보고 주입한다.
+                    if (!resume(false)) {
+                        if (left > 0) arm(left - 1);
+                        else resume(true);
+                    }
+                    return GLib.SOURCE_REMOVE;
+                })];
+            };
+            arm(BACKSPACE_WAIT_ROUNDS - 1);
+            return;
+        }
+        this._injectBackspaces(deleteChars);
+        this._applyReplaceText(pending, stale);
+    }
+
+    /** 가상 키보드로 BackSpace 를 보낸다. @private */
+    _injectBackspaces(deleteChars) {
         // self-feedback 차단: vkbd 가 보낼 backspace 가 IM filter 로 재진입할 때 엔진을 거치지 않게 사전 등록
         this._inputMethod.expectSelfBackspaces(deleteChars);
         this._vkbd.backspaceMultiple(deleteChars);
+    }
+
+    /** 삭제 요청 뒤 commit·preedit 을 시차를 두고 넣는다. @private */
+    _applyReplaceText(pending, stale) {
+        this._keyHandler?.holdForReplace(1000);
         const t1 = this._addOneShot(GLib.PRIORITY_HIGH, 50, () => {
             this._replaceTimerIds = [];
             if (stale()) return GLib.SOURCE_REMOVE;
@@ -589,6 +648,7 @@ export default class UnimExtension extends Extension {
 
     /** 진행 중인 AutoTypeFix 교체 타이머(50ms·10ms)를 취소한다. */
     _cancelReplaceTimers() {
+        this._inputMethod?.cancelBackspaceWait();
         const ids = this._replaceTimerIds;
         this._replaceTimerIds = [];
         if (!ids || !this._oneShots) return;
@@ -605,6 +665,7 @@ export default class UnimExtension extends Extension {
 
     _cleanupIME() {
         this._clearOneShots();
+        this._inputMethod?.cancelBackspaceWait();
         this._replaceTimerIds = [];
         this._pendingReplace = null;
         this._replaceQueue = [];
