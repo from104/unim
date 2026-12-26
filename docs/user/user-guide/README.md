@@ -165,7 +165,7 @@ Any of these three works; each removes the files, the Start-menu entries, and th
 - Start menu → **UNIM → Uninstall UNIM**
 - `msiexec /x` from an elevated PowerShell (rarely needed — the two options above figure out the product code for you)
 
-> **Voice input is a separate product.** If you installed it, remove **UNIM Voice Input** separately under **Settings → Apps → Installed apps** — uninstalling UNIM does not remove it. Downloaded recognition models stay in `%LOCALAPPDATA%\unim\models\` (335 MB to 1.4 GB); delete that folder yourself if you no longer need them.
+> **Voice input is removed together with UNIM** (it has been part of UNIM since 0.5.2). Downloaded recognition models, however, stay in `%LOCALAPPDATA%\unim\models\` (335 MB to 1.4 GB); delete that folder yourself if you no longer need them.
 
 > `unregister-tsf.bat` is **not an uninstaller.** It only unregisters the input method's COM entries; your files and settings stay put. For full removal, use one of the three methods above.
 <!-- @endplatform -->
@@ -196,6 +196,14 @@ Disable or remove IBus to avoid conflicts:
 ```bash
 sudo apt remove ibus
 ```
+
+The extension's `enable-ime` option (the extension handles Korean input itself) is on by default since 0.5.2. If you turned it off yourself, it stays off.
+
+#### Updating on GNOME
+
+- **From 0.5.1 or older to 0.5.2**: log out and back in once after installing.
+- **From 0.5.2 on**: no re-login needed. When you pause typing for a moment, the extension, daemon, popup and voice service switch to the new version by themselves; the focused field and the Korean/English mode carry over.
+- When an update replaces the daemon and an X11 app, or an app using UNIM's GTK or Qt module, is open, UNIM does not switch by itself but asks with a **"Switch now"** notification. After switching, those apps cannot type Korean until you restart them, so finish what you are doing first.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
@@ -759,6 +767,13 @@ Auto-recovers text typed in the wrong mode. Two directions:
 
 - **Forward (English→Korean)**: you thought you were in Korean mode but were actually in English, so `gksrmf` came out — replaced with `한글` as soon as the keys clearly read as Korean, usually while you are still typing the word. If the keys also look like the beginning of an English word (e.g. `thro`, as in "throw"), UNIM waits for the next key; when you then press Space it corrects the word at that point (`thro␣` → `소개 `). Complete English words such as `the` are never touched. Enter and Tab do not trigger a correction.
 - **Reverse (Korean→English)**: opposite — `ㅈㅁㅍㄷ` becomes `wave`.
+
+<!-- @platform:windows -->
+If you did not want a correction, press **`Ctrl+Z` right away, before any other key**, to get back what you typed. If UNIM cannot confirm that the corrected word is right before the cursor, it passes `Ctrl+Z` to the app.
+<!-- @endplatform -->
+<!-- @platform:linux -->
+If you did not want a correction, delete the word and type it again. On Linux, `Ctrl+Z` right after an automatic correction is not reliable yet: on GNOME Wayland the app's own undo runs instead, and elsewhere the original text may not come back or the character before the word may be deleted too (known issue).
+<!-- @endplatform -->
 
 #### Suppression dictionary (Blacklist) — user learning
 

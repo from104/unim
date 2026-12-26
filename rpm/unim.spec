@@ -478,7 +478,7 @@ fi
 # ─── Changelog ───────────────────────────────────────────────────────────────
 
 %changelog
-* Tue Dec 22 2026 from104 <from104@gmail.com> - 0.5.2-1
+* Sun Dec 27 2026 from104 <from104@gmail.com> - 0.5.2-1
 - Text snippets: abbreviation + ".." expands to registered text; settings
   page, unim-cli snippet, undo with Shift+Backspace.
 - New Dubeolsik no-shift layout (ko_2bul_noshift); lone double consonants

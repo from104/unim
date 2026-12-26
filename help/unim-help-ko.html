@@ -262,6 +262,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#faq--q38-음성-입력은-내-목소리를-어딘가로-보내나요-모델은-왜-따로-받나요">Q38. 음성 입력은 내 목소리를 어딘가로 보내나요? 모델은 왜 따로 받나요?</a></li>
 <li><a href="#faq--q39-음성-입력은-어떻게-설치하나요">Q39. 음성 입력은 어떻게 설치하나요?</a></li>
 <li><a href="#faq--q40-음성-입력-단축키가-다른-프로그램과-겹칩니다">Q40. 음성 입력 단축키가 다른 프로그램과 겹칩니다.</a></li>
+<li><a href="#faq--q41-051-이하에서-052-로-올리면-무엇이-달라지나요">Q41. 0.5.1 이하에서 0.5.2 로 올리면 무엇이 달라지나요?</a></li>
 <li><a href="#faq--더-읽을-거리">더 읽을 거리</a></li>
 </ol>
 </li>
@@ -373,6 +374,13 @@ export XMODIFIERS="@im=unim"
 <p>그리고 IBus와 충돌하지 않게 IBus는 비활성화 또는 제거한다.</p>
 <pre><code class="language-bash">sudo apt remove ibus
 </code></pre>
+<p>확장의 <code>enable-ime</code>(확장이 한글 입력을 직접 처리)은 0.5.2 부터 기본으로 켜져 있다. 확장 설정에서 직접 끈 적이 있으면 꺼진 채로 남는다.</p>
+<h5 id="user-guide--gnome-에서-업데이트">GNOME 에서 업데이트</h5>
+<ul>
+<li><strong>0.5.1 이하 → 0.5.2</strong>: 설치한 뒤 한 번 로그아웃했다가 다시 로그인한다.</li>
+<li><strong>0.5.2 이후</strong>: 다시 로그인하지 않아도 된다. 입력을 잠깐 멈추면 확장·데몬·팝업·음성 서비스가 저절로 새 판으로 바뀌고, 쓰던 칸과 한/영 상태는 그대로 이어진다.</li>
+<li>데몬이 바뀌는 업데이트에서 X11 앱이나 UNIM 의 GTK·Qt 모듈을 쓰는 앱이 열려 있으면 저절로 바꾸지 않고 <strong>「지금 바꾸기」</strong> 알림으로 묻는다. 바꾸면 그 앱들은 다시 켤 때까지 한글이 입력되지 않으므로, 하던 일을 마친 뒤에 누른다.</li>
+</ul>
 <h4 id="user-guide--24-첫-한글-입력-60초">2.4 첫 한글 입력 (60초)</h4>
 <ol>
 <li>텍스트 에디터(예: GNOME Text Editor, Kate)를 연다.</li>
@@ -728,6 +736,7 @@ unim-cli dict hanja path                                   # 파일 위치
 <li><strong>Forward (영→한)</strong>: 한글 모드인 줄 알았는데 영문 모드라 <code>gksrmf</code>이 그대로 나가버린 경우 → 키가 분명히 한글로 읽히는 순간(보통 단어를 치는 도중) 자동으로 <code>한글</code>로 교체. 영어 단어의 앞부분처럼도 보이는 입력(예: <code>thro</code> — throw 의 앞부분)은 다음 키를 기다리고, 이어서 스페이스를 누르면 그 시점에 교정한다(<code>thro␣</code> → <code>소개 </code>). <code>the</code> 같은 완전한 영어 단어는 건드리지 않는다. Enter·Tab 은 교정을 일으키지 않는다.</li>
 <li><strong>Reverse (한→영)</strong>: 반대로 <code>ㅈㅁㅍㄷ</code>처럼 한글로 영타를 친 경우 → <code>wave</code>로 교체.</li>
 </ul>
+<p>원하지 않는 교정이면 지우고 다시 친다. 리눅스에서는 자동 교정 직후의 <code>Ctrl+Z</code> 를 아직 믿고 쓸 수 없다. GNOME Wayland 에서는 앱의 실행 취소가 대신 동작하고, 그 밖의 환경에서는 원래 글이 돌아오지 않거나 앞 글자가 함께 지워질 수 있다(알려진 문제).</p>
 <h5 id="user-guide--억제-사전-blacklist--사용자-학습">억제 사전 (Blacklist) — 사용자 학습</h5>
 <p>특정 단어가 매번 잘못 교정되면 UNIM이 알아서 학습한다.</p>
 <ol>
@@ -1467,8 +1476,10 @@ systemctl --user start unim-daemon
 <tr><td><code>ㅕㅣ</code>, <code>ㅑㅣ</code></td><td>ㅖ, ㅒ</td><td></td></tr>
 <tr><td><code>ㅎㅏㄱㄱㅛ</code></td><td>학교</td><td>받침과 겹치면 표준 두벌식처럼 나눈다</td></tr>
 <tr><td><code>ㅎㅏㄱㄱㅛㅛ</code></td><td>하꾜</td><td>끝 모음을 한 번 더 치면 앞 받침을 끌어와 쌍자음으로 만든다. 직후 Backspace 로 되돌린다</td></tr>
+<tr><td><code>ㅎㅏㄱㄱㅛㅛㅛ</code></td><td>학교ㅛㅛ</td><td>같은 모음을 세 번 치면 늘여 쓴 것으로 보고 끌어오기를 되돌린다. <code>unim-cli config set korean-vowel-pull-stretch-cancel false</code> 로 끌 수 있다</td></tr>
 </tbody></table>
 </div>
+<p>IBus 로 연결된 앱과 Windows 의 옛 입력란·IMM32 앱(터미널 제외)에서는 이미 확정된 앞 글자를 고칠 수 없어 끌어오지 않고 친 그대로 둔다. Windows 터미널에서는 낱말을 치는 중에 마우스를 움직이거나 누르면 끌어오지 않는다.</p>
 <blockquote>
 <p>참고: 쿼티형 세벌식(<code>ko_3bul_qwerty</code>)은 빌트인이 아닌 연구 자료로만 보존된다.
 <code>docs/references/keymaps/ko_3bul_qwerty_v2.json</code>을 <code>~/.config/unim/layouts/ko_3bul_qwerty.json</code>으로 복사하면 사용자 프로필로 활성화된다.</p>
@@ -1785,13 +1796,22 @@ sudo apt remove 'unim*'
 <ul>
 <li><strong>리눅스</strong>: <code>install.sh</code> 를 실행하면 음성 입력도 설치할지 한 번 묻는다(<code>--with-voice</code> 는 묻지 않고 설치, <code>--no-voice</code> 는 묻지 않고 제외). 또는 <a href="https://github.com/from104/unim/releases">릴리스 페이지</a>에서 <code>unim-voice_*.deb</code>(또는 <code>unim-voice-*.rpm</code>)를 받아 <code>sudo apt install ./unim-voice_*.deb</code>(<code>sudo dnf install ./unim-voice-*.rpm</code>) 로 설치한다. 그래픽카드는 Vulkan 으로 쓴다.</li>
 </ul>
-<p>설치한 뒤 설정 앱의 「음성 입력」에서 모델을 받고, <code>Ctrl+Shift+Insert</code> 를 눌러 켠다. 필요 없어지면 패키지(Windows 는 설정 → 앱의 「UNIM Voice Input」)만 지우면 되고, UNIM 본체에는 영향이 없다.</p>
+<p>설치한 뒤 설정 앱의 「음성 입력」에서 모델을 받고, <code>Ctrl+Shift+Insert</code> 를 눌러 켠다. 리눅스에서는 필요 없어지면 <code>unim-voice</code> 패키지만 지우면 되고, UNIM 본체에는 영향이 없다. Windows 에서는 UNIM 의 일부라 따로 지우지 않는다. 받은 모델을 지우면 음성 막대와 단축키가 다시 사라진다.</p>
 <hr />
 <h3 id="faq--q40-음성-입력-단축키가-다른-프로그램과-겹칩니다">Q40. 음성 입력 단축키가 다른 프로그램과 겹칩니다.</h3>
 <p>기본 단축키 <code>Ctrl+Shift+Insert</code> 는 설정 앱 「음성 입력」의 「음성 입력 토글 단축키」에서 다른 조합으로 바꿀 수 있다.</p>
 <p>리눅스는 CLI 로도 바꾼다. 쉼표로 여러 개를 줄 수 있고, 비우면 단축키를 쓰지 않는다(작은 음성 막대의 마이크 버튼은 그대로 쓸 수 있다).</p>
 <pre><code class="language-bash">unim-cli config set voice-toggle-keys "Ctrl+Shift+Insert,Super+F10"
 </code></pre>
+<hr />
+<h3 id="faq--q41-051-이하에서-052-로-올리면-무엇이-달라지나요">Q41. 0.5.1 이하에서 0.5.2 로 올리면 무엇이 달라지나요?</h3>
+<ul>
+<li><strong>설정 파일이 JSON 으로 바뀐다.</strong> 처음 실행할 때 옛 YAML 설정과 사용자 사전을 한 번 옮기고 옛 파일은 남겨 둔다. 0.5.1 로 되돌아가면 옛 설정을 그대로 읽지만, 그사이 바꾼 값은 옛 파일에 없다.</li>
+<li><strong>음성 모델 목록이 바뀐다.</strong> Zipformer Korean·Dolphin small 이 빠지고 Qwen3-ASR 0.6B 가 들어왔다. 이미 받은 옛 모델 파일은 남으므로 필요 없으면 직접 지운다.</li>
+<li><strong>한 번 다시 로그인한다.</strong> GNOME 은 이번이 마지막이고, 0.5.2 이후의 업데이트는 다시 로그인하지 않아도 저절로 바뀐다(<a href="#user-guide--gnome-에서-업데이트">사용자 매뉴얼 「GNOME 에서 업데이트」</a>).</li>
+<li><strong>GNOME Wayland 에서는 UNIM 확장이 한글 입력을 맡는 설정(<code>enable-ime</code>)이 기본으로 켜진다.</strong> 직접 끈 적이 있으면 꺼진 채로 남는다.</li>
+</ul>
+<p>새 기능 전체는 <a href="https://github.com/from104/unim/blob/main/CHANGELOG-ko.md">변경 이력</a>에 있다.</p>
 <hr />
 <h3 id="faq--더-읽을-거리">더 읽을 거리</h3>
 <ul>

@@ -8,7 +8,7 @@ UNIM shortcuts are captured by different actors depending on your desktop / comp
 <!-- @platform:windows -->
 **🪟 Windows**
 
-On Windows, UNIM runs as a **TSF** (Text Services Framework — the standard Windows mechanism for plugging an input method into applications) input method. There is no step for registering a desktop-wide shortcut the way Linux compositors require (the one exception is the optional voice input hotkey, which you can change in the settings app). Instead UNIM intercepts keys **inside the application you are typing in**, or you drive it from the language bar in the taskbar. This document covers only the parts that **differ on Windows**.
+On Windows, UNIM runs as a **TSF** (Text Services Framework — the standard Windows mechanism for plugging an input method into applications) input method. There is no step for registering a desktop-wide shortcut the way Linux compositors require (the one exception is the voice input hotkey, which you can change in the settings app). Instead UNIM intercepts keys **inside the application you are typing in**, or you drive it from the language bar in the taskbar. This document covers only the parts that **differ on Windows**.
 
 Keys handled by the input engine itself — popup navigation, commit, cancel, backspace during composition — are **identical to Linux**. See [user manual §6 Key cheat sheet](../user-guide/README.md#6-key-cheat-sheet) for that list.
 <!-- @endplatform -->
@@ -234,7 +234,9 @@ The Windows build of UNIM runs without a background daemon: it is a single **TSF
 
 If you have a selection, that selection is the target; otherwise the word before the cursor is. UNIM **decides the direction** (English→Korean or Korean→English) on its own, so there is no separate key per direction. Think of it as the two GNOME keys `Super+K` / `Shift+Super+K` merged into one.
 
-This is separate from the **automatic** correction in [4.4 AutoTypeFix](../user-guide/README.md#44-autotypefix) — it is a **manual conversion you trigger yourself**. Use it to fix a word that automatic correction left alone.
+UNIM also intercepts these keys, only when they apply: `Ctrl+Z` right after an automatic correction (back to what you typed), `Shift+Backspace` right after a snippet expands (undo), and `Ctrl+Shift+F8` while snippets are on (add-snippet window).
+
+`Ctrl + Shift + Space` is separate from the **automatic** correction in [4.4 AutoTypeFix](../user-guide/README.md#44-autotypefix) — it is a **manual conversion you trigger yourself**. Use it to fix a word that automatic correction left alone.
 
 > This key only works inside an app where UNIM is the active input method. If another input method is selected, the key goes to that one first.
 
