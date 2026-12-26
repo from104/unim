@@ -218,7 +218,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#keyboard-shortcuts">Keyboard Shortcuts Guide</a>
 <ol>
 <li><a href="#keyboard-shortcuts--gnome-only--manual-conversion-shortcuts-on-by-default">GNOME only — manual conversion shortcuts (on by default)</a></li>
-<li><a href="#keyboard-shortcuts--emoji-popup-shortcut-super">Emoji popup shortcut (Super+.)</a></li>
+<li><a href="#keyboard-shortcuts--emoji-popup-shortcut-register-it-yourself">Emoji popup shortcut (register it yourself)</a></li>
 <li><a href="#keyboard-shortcuts--per-environment-registration">Per-environment registration</a></li>
 <li><a href="#keyboard-shortcuts--verifying-it-works">Verifying it works</a></li>
 <li><a href="#keyboard-shortcuts--in-app-shortcuts-for-the-layout-tools">In-app shortcuts for the layout tools</a></li>
@@ -384,7 +384,7 @@ export XMODIFIERS="@im=unim"
 <h4 id="user-guide--24-first-korean-keystroke-60-seconds">2.4 First Korean keystroke (60 seconds)</h4>
 <ol>
 <li>Open a text editor (e.g. GNOME Text Editor, Kate).</li>
-<li>Press <strong>Hangul</strong> (or <code>Shift+Space</code>, depending on your keyboard) — the tray icon switches to "한".</li>
+<li>Press <strong>Hangul</strong> (or right <code>Alt</code> if your keyboard has no Hangul key) — the tray icon switches to "한".</li>
 <li>Type <code>dkssud</code> → "안녕" appears.</li>
 <li>Press <strong>Hanja</strong> (or F9) — a popup with <code>安寧</code> candidates appears. Pick with digits 1–9.</li>
 <li>Press Hangul again to switch back to English mode.</li>
@@ -441,8 +441,7 @@ export XMODIFIERS="@im=unim"
 <h4 id="user-guide--41-koreanenglish-mode-toggle">4.1 Korean/English mode toggle</h4>
 <div class="tablewrap"><table><thead><tr><th>Key</th><th>Action</th><th>Note</th></tr></thead><tbody>
 <tr><td>Hangul key</td><td>Toggle mode</td><td>Key code varies by keyboard</td></tr>
-<tr><td><code>Shift+Space</code></td><td>Toggle (fallback)</td><td>Works on any keyboard</td></tr>
-<tr><td>Right Alt (RightAlt)</td><td>Toggle mode (when added to <code>toggle_keys</code>)</td><td>Now works on every environment, including GTK/Qt/GNOME</td></tr>
+<tr><td>Right Alt (RightAlt)</td><td>Toggle mode</td><td>On by default; handy on keyboards with no Hangul key. Works on every environment, including GTK/Qt/GNOME</td></tr>
 <tr><td>Tray icon click</td><td>Toggle (mouse)</td><td><code>unim-indicator</code> lives in the tray</td></tr>
 </tbody></table>
 </div>
@@ -734,7 +733,7 @@ unim-cli dict hanja path                                   # file location
 <p>Auto-recovers text typed in the wrong mode. Two directions:</p>
 <ul>
 <li><strong>Forward (English→Korean)</strong>: you thought you were in Korean mode but were actually in English, so <code>gksrmf</code> came out — replaced with <code>한글</code> as soon as the keys clearly read as Korean, usually while you are still typing the word. If the keys also look like the beginning of an English word (e.g. <code>thro</code>, as in "throw"), UNIM waits for the next key; when you then press Space it corrects the word at that point (<code>thro␣</code> → <code>소개 </code>). Complete English words such as <code>the</code> are never touched. Enter and Tab do not trigger a correction.</li>
-<li><strong>Reverse (Korean→English)</strong>: opposite — <code>ㅈㅁㅍㄷ</code> becomes <code>wave</code>.</li>
+<li><strong>Reverse (Korean→English)</strong>: opposite — <code>ㅗ디ㅣㅐ</code> becomes <code>hello</code>.</li>
 </ul>
 <p>If you did not want a correction, delete the word and type it again. On Linux, <code>Ctrl+Z</code> right after an automatic correction is not reliable yet: on GNOME Wayland the app's own undo runs instead, and elsewhere the original text may not come back or the character before the word may be deleted too (known issue).</p>
 <h5 id="user-guide--suppression-dictionary-blacklist--user-learning">Suppression dictionary (Blacklist) — user learning</h5>
@@ -977,7 +976,7 @@ unim-cli config set hanja-output-format hangul-hanja
 </blockquote>
 <blockquote>
 <p><strong>Suppress Composition Key Auto-repeat (accessibility)</strong>: When you hold a key down, the OS re-fires it rapidly (auto-repeat); enabling this option makes the daemon ignore those repeats. It is meant for users with motor disabilities who tend to hold keys too long (e.g. tremor), and it is <strong>now enforced by the daemon on both Windows and Linux</strong> (Linux enforcement was previously missing; fixed in v0.4.0). Suppression applies to the <strong>Korean/English toggle key and character keys in Korean mode</strong>; repeats of editing keys (Backspace, arrows) and direct English typing are left alone. Wayland, Qt5/6, and the GNOME extension detect repeats precisely; the GTK3/4, XIM, and ibus-compatible paths approximate with an 80 ms time window, so the first repeat may slip through and, if your system key-repeat interval is set longer than 80 ms, repeats may not be filtered (in either case it errs toward suppressing less, fail-safe). The default is off; you can also enable it with <code>unim-cli config set ignore-key-repeat true</code>. GNOME extension users: applies after re-login.</p>
-<p><strong>Emoji input</strong> has no separate switch — it shares the hanja-popup path and is always on; call it with <code>Super+.</code> (or whatever shortcut you registered) — see the <a href="#keyboard-shortcuts--emoji-popup-shortcut-super">keyboard shortcuts guide</a>.</p>
+<p><strong>Emoji input</strong> has no separate switch — it shares the hanja-popup path and is always on; on Linux you can also register a desktop shortcut for it (there is no default one) — see the <a href="#keyboard-shortcuts--emoji-popup-shortcut-register-it-yourself">keyboard shortcuts guide</a>.</p>
 <p><strong>GNOME-extension-only settings</strong> (whether the panel indicator is shown, the manual conversion shortcuts, etc.) live in <code>gnome-extensions prefs unim-gnome@from104.github.io</code>, not in this app — see the <a href="#keyboard-shortcuts">keyboard shortcuts guide's GNOME section</a>.</p>
 </blockquote>
 <h4 id="user-guide--55-page-5--typo-correction">5.5 Page 5 — Typo Correction</h4>
@@ -1088,7 +1087,7 @@ clipboard (Ctrl+Shift+V).</li>
 <h3 id="user-guide--6-key-cheat-sheet">6. Key cheat sheet</h3>
 <p><strong>🐧 Linux</strong></p>
 <div class="tablewrap"><table><thead><tr><th>Situation</th><th>Key</th><th>Result</th></tr></thead><tbody>
-<tr><td>Anywhere</td><td>Hangul (or Shift+Space)</td><td>Toggle mode</td></tr>
+<tr><td>Anywhere</td><td>Hangul (or right Alt)</td><td>Toggle mode</td></tr>
 <tr><td>Korean mode, after typed jamos</td><td>Hanja (F9)</td><td>Hanja popup (word being typed)</td></tr>
 <tr><td>Not composing, a Hangul word selected</td><td>Hanja (F9)</td><td>Hanja popup for the selected word (§4.2)</td></tr>
 <tr><td>Not composing, nothing selected, cursor touches a Hangul word</td><td>Hanja (F9)</td><td>Hanja popup for the word at the cursor (§4.2)</td></tr>
@@ -1193,31 +1192,19 @@ systemctl --user restart unim-daemon
 <h3 id="keyboard-shortcuts--gnome-only--manual-conversion-shortcuts-on-by-default">GNOME only — manual conversion shortcuts (on by default)</h3>
 <p>On GNOME Shell (<code>unim-gnome-extension</code>), the three shortcuts below are <strong>on by default with no setup required.</strong> No other desktop/compositor (KDE, Sway, Hyprland, etc.) has them — this is a GNOME-only feature, registered directly with the Shell via <code>Main.wm.addKeybinding</code> by the GNOME extension.</p>
 <div class="tablewrap"><table><thead><tr><th>Shortcut</th><th>Action</th><th>Example</th></tr></thead><tbody>
-<tr><td><code>Super+K</code></td><td>Convert the focused word <strong>English → Korean</strong> and replace it</td><td><code>gksrmf</code> → <code>한글</code></td></tr>
-<tr><td><code>Shift+Super+K</code></td><td>Convert the focused word <strong>Korean → English</strong> and replace it</td><td><code>ㅗ디ㅣㅐ</code> → <code>hello</code></td></tr>
+<tr><td><code>Super+K</code></td><td>Convert the selected text to the opposite of Korean/English and replace it (direction decided automatically)</td><td><code>gksrmf</code> → <code>한글</code></td></tr>
+<tr><td><code>Shift+Super+K</code></td><td>Convert the selected text <strong>Korean → English</strong> and replace it</td><td><code>ㅗ디ㅣㅐ</code> → <code>hello</code></td></tr>
 <tr><td><code>Super+E</code></td><td>Read the selection and register it in the reverse (Korean→English) AutoTypeFix auto-correction dictionary</td><td>select <code>ㅎㅑㅅ</code> → registered as <code>git</code></td></tr>
 </tbody></table>
 </div>
-<p>These three are distinct from the automatic correction in <a href="#user-guide--44-autotypefix">4.4 AutoTypeFix</a> — they are <strong>manual conversions the user triggers directly</strong>. If you use <code>Super</code> combos for something else, or hit a conflict, open the extension's preferences to rebind or disable them:</p>
+<p>All three need <strong>text to be selected first</strong>. They are distinct from the automatic correction in <a href="#user-guide--44-autotypefix">4.4 AutoTypeFix</a> — they are <strong>manual conversions the user triggers directly</strong>. If you use <code>Super</code> combos for something else, or hit a conflict, open the extension's preferences to rebind or disable them:</p>
 <pre><code class="language-bash">gnome-extensions prefs unim-gnome@from104.github.io
 </code></pre>
 <p>Rebind or clear <code>Super+K</code> / <code>Shift+Super+K</code> in the "Conversion shortcuts" group, and <code>Super+E</code> in the "Register auto-correction dictionary" group.</p>
 <hr />
-<h3 id="keyboard-shortcuts--emoji-popup-shortcut-super">Emoji popup shortcut (<code>Super+.</code>)</h3>
-<p>UNIM can pop up an emoji picker at the last active input location. The default shortcut is <code>Super+.</code> (Meta+<code>.</code>). However, <strong>who captures the shortcut differs per environment</strong>, so on some setups you must register it yourself.</p>
-<h4 id="keyboard-shortcuts--per-environment-behavior">Per-environment behavior</h4>
-<div class="tablewrap"><table><thead><tr><th>Environment</th><th>Auto?</th><th>How to register</th></tr></thead><tbody>
-<tr><td>X11 / XIM</td><td>Auto</td><td>The unim daemon receives the shortcut via X server redirect</td></tr>
-<tr><td>Wayland + GNOME</td><td>Auto</td><td>UNIM GNOME extension registers via <code>Main.wm.addKeybinding</code></td></tr>
-<tr><td>Wayland + KDE Plasma</td><td>Manual</td><td>KCM Custom Shortcuts</td></tr>
-<tr><td>Wayland + Hyprland</td><td>Manual</td><td><code>hyprland.conf</code></td></tr>
-<tr><td>Wayland + Sway</td><td>Manual</td><td><code>sway/config</code></td></tr>
-<tr><td>Wayland + Wayfire</td><td>Manual</td><td><code>wayfire.ini</code></td></tr>
-<tr><td>Wayland + other compositors</td><td>Manual</td><td>Compositor's shortcut tool</td></tr>
-</tbody></table>
-</div><h4 id="keyboard-shortcuts--why-manual-registration-is-needed">Why manual registration is needed</h4>
-<p>Wayland compositors (KDE / Hyprland / Sway / Wayfire, etc.) intercept modifier-based combos like <code>Super+...</code> in their own shortcut subsystem before any application sees them. If the compositor consumes the keystroke, the input method (IME) never receives the event.</p>
-<p>On GNOME, the UNIM GNOME extension hooks into Shell's shortcut slot, so it works automatically. Other compositors do not have such an extension, so you need to register <strong><code>unim-cli trigger emoji_popup</code></strong> as a shortcut command in the compositor's own shortcut system.</p>
+<h3 id="keyboard-shortcuts--emoji-popup-shortcut-register-it-yourself">Emoji popup shortcut (register it yourself)</h3>
+<p>The emoji popup opens when you press the <strong>Hanja key</strong> (or <code>F9</code>) with nothing being composed and nothing selected. If the cursor touches a Korean word, the Hanja candidates for that word come up first.</p>
+<p>UNIM does not register a dedicated shortcut for it. If you want a single shortcut such as <code>Super+.</code>, <strong>register the command <code>unim-cli trigger emoji_popup</code> yourself</strong> in your desktop's or compositor's shortcut settings. This applies to X11 and Wayland, GNOME and KDE alike. The examples below use <code>Super+.</code> (Meta+<code>.</code>), but any key works.</p>
 <h4 id="keyboard-shortcuts--common-command">Common command</h4>
 <pre><code class="language-bash">unim-cli trigger emoji_popup
 </code></pre>
@@ -1254,8 +1241,7 @@ binding_emoji = &lt;super&gt; KEY_DOT
 command_emoji = unim-cli trigger emoji_popup
 </code></pre>
 <p>The config auto-reloads on save.</p>
-<h4 id="keyboard-shortcuts--gnome-fallback-when-not-using-the-extension">GNOME (fallback when not using the extension)</h4>
-<p>If you have the UNIM GNOME extension installed and enabled, no setup is needed. Otherwise, GNOME's built-in shortcut system can do the same:</p>
+<h4 id="keyboard-shortcuts--gnome">GNOME</h4>
 <ol>
 <li><strong>Settings</strong> → <strong>Keyboard</strong> → <strong>View and Customize Shortcuts</strong></li>
 <li><strong>Custom Shortcuts</strong> → <strong>Add Shortcut</strong></li>
@@ -1267,7 +1253,7 @@ command_emoji = unim-cli trigger emoji_popup
 <p>Some <code>Super</code> combos are reserved by GNOME. If there is a conflict, try a different combo (e.g. <code>Ctrl+Alt+E</code>).</p>
 </blockquote>
 <h4 id="keyboard-shortcuts--x11--arbitrary-wm-xbindkeys">X11 + arbitrary WM (xbindkeys)</h4>
-<p>On X11/XIM, the daemon usually matches the shortcut automatically and <strong>no manual registration is required</strong>. However, in environments where the daemon does not receive the key (some game modes, certain screen-switching tools), you can supplement with <code>xbindkeys</code>.</p>
+<p>If your window manager has no shortcut settings of its own, you can use <code>xbindkeys</code>.</p>
 <p>Add to <code>~/.xbindkeysrc</code>:</p>
 <pre><code>"unim-cli trigger emoji_popup"
   Mod4 + period
@@ -1296,7 +1282,7 @@ xbindkeys      # start again
 </ul>
 <hr />
 <h3 id="keyboard-shortcuts--in-app-shortcuts-for-the-layout-tools">In-app shortcuts for the layout tools</h3>
-<p>The <code>Super+.</code> above is a desktop-global shortcut, but the two GTK4 layout tools that ship with
+<p>The key you registered above is a desktop-global shortcut, but the two layout tools that ship with
 UNIM have their own shortcuts that work <strong>only inside their windows</strong> (no compositor registration
 needed). For usage details see
 <a href="#user-guide--512-keyboard-layout-tools-keymap-studio--typing-practice">user manual §5.12</a>.</p>
@@ -1325,8 +1311,6 @@ needed). For usage details see
 <hr />
 <h3 id="keyboard-shortcuts--notes">Notes</h3>
 <ul>
-<li>On X11/XIM, the X server redirects modifier-based combos to the IM, so it works automatically.</li>
-<li>On Wayland there is no standardized redirect mechanism, so the compositor must cooperate.</li>
 <li>Future actions follow the same <code>unim-cli trigger &lt;action&gt;</code> pattern and can be registered the same way.</li>
 </ul>
 <p>Related docs:</p>
@@ -1403,7 +1387,7 @@ Each answer carries at least one line of "why it works that way" so you can use 
 <p>As soon as the <em>other</em> track has produced a meaningful word, propose a correction. Keys that also look like the start of an English word (<code>thro</code> for "throw") wait for the next key, and Space is the last chance to correct them (<code>thro␣</code> → <code>소개 </code>); complete English words are left alone, and Enter/Tab do not trigger it.</p>
 <ul>
 <li>forward: in English mode, Korean track formed letters → <code>gksrmf</code> → <code>한글</code>.</li>
-<li>reverse: in Korean mode, English track formed a word → <code>ㅈㅁㅍㄷ</code> → <code>wave</code>.</li>
+<li>reverse: in Korean mode, English track formed a word → <code>ㅗ디ㅣㅐ</code> → <code>hello</code>.</li>
 </ul>
 <h4 id="faq--learning-suppression-dictionary">Learning (suppression dictionary)</h4>
 <p>If the user rejects a correction with BS+mode-switch → marked Pending. The <em>next</em> time the same word triggers, the engine suppresses that attempt <strong>and</strong> registers it as Tentative. Pressing Confirm in the GUI promotes it to Confirmed (permanent).</p>
