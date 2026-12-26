@@ -1,0 +1,14 @@
+#!/bin/sh
+set -e
+
+# 음성만 따로 올리거나 unim-gnome 보다 늦게 구성돼도, 도는 옛 음성 서비스를 확장이 바꾸게 한다
+# (unim-gnome.postinst 와 같은 신호).
+case "$1" in
+    configure)
+        touch /run/unim-gnome-reload 2>/dev/null || true
+        ;;
+esac
+
+#DEBHELPER#
+
+exit 0

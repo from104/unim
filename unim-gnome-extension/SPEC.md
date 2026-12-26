@@ -14,6 +14,8 @@
 
 | 파일 | 역할 |
 |------|------|
+| `loader.js` | 설치본의 `extension.js` 자리에 놓이는 적재기. 판 폴더의 진짜 확장을 읽고 갈아 끼운다 (§7.1) |
+| `upgrade.js` | 패키지를 올린 뒤 확장·데몬·팝업·음성 서비스를 새 판으로 바꾸는 판단과 순서 (§7.1) |
 | `extension.js` | 확장의 수명주기 관리 (enable/disable), 컴포넌트 조율, TypeFIX 단축키 바인딩 |
 | `dbus_ime.js` | `unim-daemon`과의 DBus 통신 (`Gio.DBusProxy` + 글로벌 signal 구독) |
 | `unim_input_method.js` | `Clutter.InputMethod` 서브클래스 (vfunc 오버라이드로 Mutter 연동) |
@@ -452,3 +454,20 @@ journalctl -f -o cat /usr/bin/gnome-shell | grep unim
 
 > [!warning] 사용자 사본이 시스템 설치본을 가린다
 > `make dev-extension` 은 `~/.local/share/gnome-shell/extensions/<UUID>/` 에 사본을 만든다. GNOME Shell 은 **사용자 디렉터리를 먼저 로드**하므로, 같은 UUID 의 시스템 설치본(deb·`make install`)을 가린다 — 새 버전을 설치해도 옛 코드가 계속 돌아 "증상이 그대로"처럼 보인다(2026-10-04: 0.4.1 사본이 0.4.4 를 가림). 확인: `gnome-extensions info unim-gnome@from104.github.io` 의 경로, 그리고 셸 로그의 `Extension 활성화 시작... version=… path=…` 줄(0.4.4 이상에서 남김). 개발이 끝나면 사본을 지우고(`rm -r ~/.local/share/gnome-shell/extensions/unim-gnome@from104.github.io`) 재로그인한다. `make install-extension` 과 deb `unim-gnome` postinst 는 사본이 있으면 경고한다(삭제는 하지 않음).
+
+### 7.1 로그인 없이 새 판으로 바꾸기
+
+GNOME Shell 은 같은 주소의 모듈을 한 번만 읽는다. 그래서 설치본(deb·rpm·`make install`·`make dev-extension-hot`)은 `scripts/stage-gnome-extension.sh` 가 아래 모양으로 놓는다.
+
+| 경로 | 내용 |
+|------|------|
+| `extension.js` | `loader.js`. 로그인할 때만 바뀐다 |
+| `current` | 지금 판 폴더 이름 |
+| `<버전>-<내용 해시>/` | 확장 본체 한 벌. 내용이 바뀌면 이름(주소)도 바뀐다 |
+| `prefs.js`, `schemas/`, `locale/` 등 | 셸과 설정 창이 직접 읽는 것 |
+
+1. 적재기는 판 폴더를 `$XDG_RUNTIME_DIR/unim/` 에 복사해 거기서 읽는다. 패키지가 옛 판을 지워도 도는 판의 아이콘·스키마가 남는다.
+2. deb postinst·rpm posttrans 가 `/run/unim-gnome-reload` 를 건드리면 적재기가 **새 판의** `upgrade.js` 를 읽어 맡긴다.
+3. 실행 파일이 바뀐 프로세스(`/proc/<pid>/exe` 가 `(deleted)`)만 교체한다. 입력이 1.5초 멈추고 음성 입력 중이 아닐 때 바꾼다.
+4. GTK·Qt 모듈과 XIM 은 데몬이 바뀌면 다시 붙지 못한다. X11 창이나 그 모듈을 올린 창이 있으면 확장까지 그대로 두고 알림으로 묻는다. 확장과 데몬은 D-Bus 계약을 함께 쓰므로 따로 바꾸지 않는다.
+5. 새 판을 읽지 못하면 옛 판이 계속 돈다.

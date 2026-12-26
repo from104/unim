@@ -15,6 +15,9 @@ case "$1" in
                 echo "unim-gnome: WARNING — $d shadows the packaged extension. Move or remove it, then log out and back in." >&2
             fi
         done
+        # 로그인해 있는 GNOME Shell 의 적재기(loader.js)에 새 판이 다 깔렸음을 알린다. unim-common·
+        # unim-desktop 은 의존 관계라 이때 이미 구성이 끝나 있다.
+        touch /run/unim-gnome-reload 2>/dev/null || true
         ;;
 esac
 
