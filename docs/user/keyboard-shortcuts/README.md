@@ -24,11 +24,11 @@ On GNOME Shell (`unim-gnome-extension`), the three shortcuts below are **on by d
 
 | Shortcut | Action | Example |
 |--------|------|------|
-| `Super+K` | Convert the focused word **English → Korean** and replace it | `gksrmf` → `한글` |
-| `Shift+Super+K` | Convert the focused word **Korean → English** and replace it | `ㅗ디ㅣㅐ` → `hello` |
+| `Super+K` | Convert the selected text to the opposite of Korean/English and replace it (direction decided automatically) | `gksrmf` → `한글` |
+| `Shift+Super+K` | Convert the selected text **Korean → English** and replace it | `ㅗ디ㅣㅐ` → `hello` |
 | `Super+E` | Read the selection and register it in the reverse (Korean→English) AutoTypeFix auto-correction dictionary | select `ㅎㅑㅅ` → registered as `git` |
 
-These three are distinct from the automatic correction in [4.4 AutoTypeFix](../user-guide/README.md#44-autotypefix) — they are **manual conversions the user triggers directly**. If you use `Super` combos for something else, or hit a conflict, open the extension's preferences to rebind or disable them:
+All three need **text to be selected first**. They are distinct from the automatic correction in [4.4 AutoTypeFix](../user-guide/README.md#44-autotypefix) — they are **manual conversions the user triggers directly**. If you use `Super` combos for something else, or hit a conflict, open the extension's preferences to rebind or disable them:
 
 ```bash
 gnome-extensions prefs unim-gnome@from104.github.io
@@ -38,27 +38,11 @@ Rebind or clear `Super+K` / `Shift+Super+K` in the "Conversion shortcuts" group,
 
 ---
 
-## Emoji popup shortcut (`Super+.`)
+## Emoji popup shortcut (register it yourself)
 
-UNIM can pop up an emoji picker at the last active input location. The default shortcut is `Super+.` (Meta+`.`). However, **who captures the shortcut differs per environment**, so on some setups you must register it yourself.
+The emoji popup opens when you press the **Hanja key** (or `F9`) with nothing being composed and nothing selected. If the cursor touches a Korean word, the Hanja candidates for that word come up first.
 
-### Per-environment behavior
-
-| Environment | Auto? | How to register |
-|-------------|-------|-----------------|
-| X11 / XIM | Auto | The unim daemon receives the shortcut via X server redirect |
-| Wayland + GNOME | Auto | UNIM GNOME extension registers via `Main.wm.addKeybinding` |
-| Wayland + KDE Plasma | Manual | KCM Custom Shortcuts |
-| Wayland + Hyprland | Manual | `hyprland.conf` |
-| Wayland + Sway | Manual | `sway/config` |
-| Wayland + Wayfire | Manual | `wayfire.ini` |
-| Wayland + other compositors | Manual | Compositor's shortcut tool |
-
-### Why manual registration is needed
-
-Wayland compositors (KDE / Hyprland / Sway / Wayfire, etc.) intercept modifier-based combos like `Super+...` in their own shortcut subsystem before any application sees them. If the compositor consumes the keystroke, the input method (IME) never receives the event.
-
-On GNOME, the UNIM GNOME extension hooks into Shell's shortcut slot, so it works automatically. Other compositors do not have such an extension, so you need to register **`unim-cli trigger emoji_popup`** as a shortcut command in the compositor's own shortcut system.
+UNIM does not register a dedicated shortcut for it. If you want a single shortcut such as `Super+.`, **register the command `unim-cli trigger emoji_popup` yourself** in your desktop's or compositor's shortcut settings. This applies to X11 and Wayland, GNOME and KDE alike. The examples below use `Super+.` (Meta+`.`), but any key works.
 
 ### Common command
 
@@ -117,9 +101,7 @@ command_emoji = unim-cli trigger emoji_popup
 
 The config auto-reloads on save.
 
-### GNOME (fallback when not using the extension)
-
-If you have the UNIM GNOME extension installed and enabled, no setup is needed. Otherwise, GNOME's built-in shortcut system can do the same:
+### GNOME
 
 1. **Settings** → **Keyboard** → **View and Customize Shortcuts**
 2. **Custom Shortcuts** → **Add Shortcut**
@@ -131,7 +113,7 @@ If you have the UNIM GNOME extension installed and enabled, no setup is needed. 
 
 ### X11 + arbitrary WM (xbindkeys)
 
-On X11/XIM, the daemon usually matches the shortcut automatically and **no manual registration is required**. However, in environments where the daemon does not receive the key (some game modes, certain screen-switching tools), you can supplement with `xbindkeys`.
+If your window manager has no shortcut settings of its own, you can use `xbindkeys`.
 
 Add to `~/.xbindkeysrc`:
 
@@ -180,7 +162,7 @@ If you don't see that message:
 
 ## In-app shortcuts for the layout tools
 
-The `Super+.` above is a desktop-global shortcut, but the two GTK4 layout tools that ship with
+The key you registered above is a desktop-global shortcut, but the two layout tools that ship with
 UNIM have their own shortcuts that work **only inside their windows** (no compositor registration
 needed). For usage details see
 [user manual §5.12](../user-guide/README.md#512-keyboard-layout-tools-keymap-studio--typing-practice).
@@ -214,8 +196,6 @@ needed). For usage details see
 
 ## Notes
 
-- On X11/XIM, the X server redirects modifier-based combos to the IM, so it works automatically.
-- On Wayland there is no standardized redirect mechanism, so the compositor must cooperate.
 - Future actions follow the same `unim-cli trigger <action>` pattern and can be registered the same way.
 
 Related docs:
@@ -230,13 +210,13 @@ The Windows build of UNIM runs without a background daemon: it is a single **TSF
 
 | Shortcut | Action | Example |
 | -------- | ------ | ------- |
-| `Ctrl + Shift + Space` | Convert the word before the cursor (or the selection) to **the opposite of Korean/English** and replace it | `gksrmf` → `한글` |
+| `Ctrl + Shift + Space` | Convert the selected text to **the opposite of Korean/English** and replace it | `gksrmf` → `한글` |
 
-If you have a selection, that selection is the target; otherwise the word before the cursor is. UNIM **decides the direction** (English→Korean or Korean→English) on its own, so there is no separate key per direction. Think of it as the two GNOME keys `Super+K` / `Shift+Super+K` merged into one.
+Select the text first; with nothing selected the key does nothing. UNIM **decides the direction** (English→Korean or Korean→English) on its own, so there is no separate key per direction. Think of it as the two GNOME keys `Super+K` / `Shift+Super+K` merged into one.
 
 UNIM also intercepts these keys, only when they apply: `Ctrl+Z` right after an automatic correction (back to what you typed), `Shift+Backspace` right after a snippet expands (undo), and `Ctrl+Shift+F8` while snippets are on (add-snippet window).
 
-`Ctrl + Shift + Space` is separate from the **automatic** correction in [4.4 AutoTypeFix](../user-guide/README.md#44-autotypefix) — it is a **manual conversion you trigger yourself**. Use it to fix a word that automatic correction left alone.
+`Ctrl + Shift + Space` is separate from the **automatic** correction in [4.4 AutoTypeFix](../user-guide/README.md#44-autotypefix) — it is a **manual conversion you trigger yourself**. Select a word that automatic correction left alone and press it.
 
 > This key only works inside an app where UNIM is the active input method. If another input method is selected, the key goes to that one first.
 
@@ -269,13 +249,13 @@ The menu's **`Help`** entry opens this very manual (`unim-help-ko.html` / `unim-
 | **B. Start menu** | Start menu → **UNIM** folder → **`UNIM Settings`** |
 | **C. Run directly** | `C:\Program Files\UNIM\unim-settings.exe` |
 
-`unim-cli`, the command-line tool used to rebind keys on Linux, is **not included in the Windows build.** Every setting, shortcut changes included, is made in the settings window above.
+Every setting, shortcut changes included, can be made in the settings window above. The command-line tool `unim-cli` is installed too, so `unim-cli config set` also works.
 
 ---
 
 ## Windows — there is no global emoji popup shortcut
 
-The Linux build has a desktop-wide shortcut (`Super+.`) that summons the emoji popup from anywhere. **The Windows build has no such route.** That feature is built from three pieces working together — the daemon, DBus (the Linux inter-process communication standard), and `unim-cli` — and the Windows installer ships none of them.
+On Linux you can register the command `unim-cli trigger emoji_popup` as a desktop shortcut to open the emoji popup. **The Windows build has no such route**, because the command goes through the daemon and DBus (the Linux inter-process communication standard), and Windows has neither.
 
 The keys that open the emoji, Hanja and special-character popups on Windows are **handled by the engine, so they are exactly the same as on Linux.** For those keys, and for navigating / committing / cancelling inside a popup, see [user manual §6 Key cheat sheet](../user-guide/README.md#6-key-cheat-sheet).
 
@@ -297,7 +277,7 @@ Apart from the keys it uses itself, UNIM passes `Ctrl` / `Alt` / `Win` combos st
 
 ## Windows — notes
 
-- The Windows installer does **not** include the **layout tools** (`unim-keymap-studio` · `unim-typing-practice`). Those are Linux-only.
+- The **layout tools** (`unim-keymap-studio` · `unim-typing-practice`) are included in the Windows installer as well.
 - 32-bit applications such as KakaoTalk and Hancom are served by the 32-bit module (`unim_tsf32.dll`) installed alongside; key behavior is the same as the 64-bit one.
 - If no shortcut responds at all, UNIM may simply not be active in that application. Check the [troubleshooting guide](../troubleshooting/README.md) first.
 

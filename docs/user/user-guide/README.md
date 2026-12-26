@@ -233,7 +233,7 @@ Your current mode is shown as a letter near the clock — **`한`** in Korean mo
 
 <!-- @platform:linux -->
 1. Open a text editor (e.g. GNOME Text Editor, Kate).
-2. Press **Hangul** (or `Shift+Space`, depending on your keyboard) — the tray icon switches to "한".
+2. Press **Hangul** (or right `Alt` if your keyboard has no Hangul key) — the tray icon switches to "한".
 3. Type `dkssud` → "안녕" appears.
 4. Press **Hanja** (or F9) — a popup with `安寧` candidates appears. Pick with digits 1–9.
 5. Press Hangul again to switch back to English mode.
@@ -358,8 +358,7 @@ Apps handle input differently, so a problem can show up in just one of them. Nar
 | Key | Action | Note |
 |----|------|------|
 | Hangul key | Toggle mode | Key code varies by keyboard |
-| `Shift+Space` | Toggle (fallback) | Works on any keyboard |
-| Right Alt (RightAlt) | Toggle mode (when added to `toggle_keys`) | Now works on every environment, including GTK/Qt/GNOME |
+| Right Alt (RightAlt) | Toggle mode | On by default; handy on keyboards with no Hangul key. Works on every environment, including GTK/Qt/GNOME |
 | Tray icon click | Toggle (mouse) | `unim-indicator` lives in the tray |
 <!-- @endplatform -->
 <!-- @platform:windows -->
@@ -766,7 +765,7 @@ Example: type `ㅁ`, press Hanja, pick `2` from the shapes grid → `□` is com
 Auto-recovers text typed in the wrong mode. Two directions:
 
 - **Forward (English→Korean)**: you thought you were in Korean mode but were actually in English, so `gksrmf` came out — replaced with `한글` as soon as the keys clearly read as Korean, usually while you are still typing the word. If the keys also look like the beginning of an English word (e.g. `thro`, as in "throw"), UNIM waits for the next key; when you then press Space it corrects the word at that point (`thro␣` → `소개 `). Complete English words such as `the` are never touched. Enter and Tab do not trigger a correction.
-- **Reverse (Korean→English)**: opposite — `ㅈㅁㅍㄷ` becomes `wave`.
+- **Reverse (Korean→English)**: opposite — `ㅗ디ㅣㅐ` becomes `hello`.
 
 <!-- @platform:windows -->
 If you did not want a correction, press **`Ctrl+Z` right away, before any other key**, to get back what you typed. If UNIM cannot confirm that the corrected word is right before the cursor, it passes `Ctrl+Z` to the app.
@@ -1147,7 +1146,7 @@ Eleven pages (left-hand navigation; "Voice Input" appears only in builds that su
 <!-- @platform:linux -->
 > **Suppress Composition Key Auto-repeat (accessibility)**: When you hold a key down, the OS re-fires it rapidly (auto-repeat); enabling this option makes the daemon ignore those repeats. It is meant for users with motor disabilities who tend to hold keys too long (e.g. tremor), and it is **now enforced by the daemon on both Windows and Linux** (Linux enforcement was previously missing; fixed in v0.4.0). Suppression applies to the **Korean/English toggle key and character keys in Korean mode**; repeats of editing keys (Backspace, arrows) and direct English typing are left alone. Wayland, Qt5/6, and the GNOME extension detect repeats precisely; the GTK3/4, XIM, and ibus-compatible paths approximate with an 80 ms time window, so the first repeat may slip through and, if your system key-repeat interval is set longer than 80 ms, repeats may not be filtered (in either case it errs toward suppressing less, fail-safe). The default is off; you can also enable it with `unim-cli config set ignore-key-repeat true`. GNOME extension users: applies after re-login.
 >
-> **Emoji input** has no separate switch — it shares the hanja-popup path and is always on; call it with `Super+.` (or whatever shortcut you registered) — see the [keyboard shortcuts guide](../keyboard-shortcuts/README.md#emoji-popup-shortcut-super).
+> **Emoji input** has no separate switch — it shares the hanja-popup path and is always on; on Linux you can also register a desktop shortcut for it (there is no default one) — see the [keyboard shortcuts guide](../keyboard-shortcuts/README.md#emoji-popup-shortcut-register-it-yourself).
 >
 > **GNOME-extension-only settings** (whether the panel indicator is shown, the manual conversion shortcuts, etc.) live in `gnome-extensions prefs unim-gnome@from104.github.io`, not in this app — see the [keyboard shortcuts guide's GNOME section](../keyboard-shortcuts/README.md).
 <!-- @endplatform -->
@@ -1315,7 +1314,7 @@ when you switch layouts.
 
 | Situation | Key | Result |
 |------|----|------|
-| Anywhere | Hangul (or Shift+Space) | Toggle mode |
+| Anywhere | Hangul (or right Alt) | Toggle mode |
 | Korean mode, after typed jamos | Hanja (F9) | Hanja popup (word being typed) |
 | Not composing, a Hangul word selected | Hanja (F9) | Hanja popup for the selected word (§4.2) |
 | Not composing, nothing selected, cursor touches a Hangul word | Hanja (F9) | Hanja popup for the word at the cursor (§4.2) |

@@ -730,7 +730,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <p>타자가 모드를 잘못 둔 채 친 글을 자동으로 되살리는 기능. 두 방향이 있다.</p>
 <ul>
 <li><strong>Forward (영→한)</strong>: 한글 모드인 줄 알았는데 영문 모드라 <code>gksrmf</code>이 그대로 나가버린 경우 → 키가 분명히 한글로 읽히는 순간(보통 단어를 치는 도중) 자동으로 <code>한글</code>로 교체. 영어 단어의 앞부분처럼도 보이는 입력(예: <code>thro</code> — throw 의 앞부분)은 다음 키를 기다리고, 이어서 스페이스를 누르면 그 시점에 교정한다(<code>thro␣</code> → <code>소개 </code>). <code>the</code> 같은 완전한 영어 단어는 건드리지 않는다. Enter·Tab 은 교정을 일으키지 않는다.</li>
-<li><strong>Reverse (한→영)</strong>: 반대로 <code>ㅈㅁㅍㄷ</code>처럼 한글로 영타를 친 경우 → <code>wave</code>로 교체.</li>
+<li><strong>Reverse (한→영)</strong>: 반대로 <code>ㅗ디ㅣㅐ</code>처럼 한글로 영타를 친 경우 → <code>hello</code>로 교체.</li>
 </ul>
 <p>원하지 않는 교정이면 <strong>다른 키를 치기 전에 바로 <code>Ctrl+Z</code></strong> 를 누른다. 친 글로 되돌아간다. 커서 앞이 교정된 낱말인지 확인할 수 없으면 <code>Ctrl+Z</code> 를 앱에 그대로 넘긴다.</p>
 <h5 id="user-guide--억제-사전-blacklist--사용자-학습">억제 사전 (Blacklist) — 사용자 학습</h5>
@@ -1071,12 +1071,12 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <h3 id="keyboard-shortcuts--windows--unim이-직접-가로채는-단축키">Windows — UNIM이 직접 가로채는 단축키</h3>
 <p>Windows판 UNIM은 백그라운드 데몬 없이 <strong>TSF TIP</strong>(Text Input Processor — TSF 규격에 맞춘 입력기 모듈) 하나로 동작합니다. 그래서 "데스크톱 단축키 시스템에 명령을 등록"하는 절차가 없고, 아래 키는 UNIM이 <strong>입력 중인 앱 안에서 직접</strong> 가로챕니다. 사용자가 따로 등록할 것은 없습니다.</p>
 <div class="tablewrap"><table><thead><tr><th>단축키</th><th>동작</th><th>예시</th></tr></thead><tbody>
-<tr><td><code>Ctrl + Shift + Space</code></td><td>커서 앞 단어(또는 선택 영역)를 <strong>한/영 반대로 변환</strong>해 교체</td><td><code>gksrmf</code> → <code>한글</code></td></tr>
+<tr><td><code>Ctrl + Shift + Space</code></td><td>선택한 글을 <strong>한/영 반대로 변환</strong>해 교체</td><td><code>gksrmf</code> → <code>한글</code></td></tr>
 </tbody></table>
 </div>
-<p>선택 영역이 있으면 그 영역이, 없으면 커서 앞 단어가 대상입니다. 변환 방향(영→한 / 한→영)은 <strong>UNIM이 알아서 판단</strong>하므로 방향별로 키가 나뉘어 있지 않습니다. 리눅스 GNOME의 <code>Super+K</code> / <code>Shift+Super+K</code> 두 키를 하나로 합친 것이라고 보면 됩니다.</p>
+<p>바꿀 글을 먼저 선택해야 합니다. 선택한 글이 없으면 아무 일도 하지 않습니다. 변환 방향(영→한 / 한→영)은 <strong>UNIM이 알아서 판단</strong>하므로 방향별로 키가 나뉘어 있지 않습니다. 리눅스 GNOME의 <code>Super+K</code> / <code>Shift+Super+K</code> 두 키를 하나로 합친 것이라고 보면 됩니다.</p>
 <p>다음 키는 해당하는 때에만 가로챕니다: 자동 교정 직후의 <code>Ctrl+Z</code>(친 글로 되돌리기), 상용구가 바뀐 직후의 <code>Shift+Backspace</code>(되돌리기), 상용구가 켜져 있을 때의 <code>Ctrl+Shift+F8</code>(상용구 등록 창).</p>
-<p><code>Ctrl + Shift + Space</code> 는 <a href="#user-guide--44-자동-오타-교정-autotypefix">4.4 자동 오타 교정</a>의 <strong>자동</strong> 교정과 별개인, <strong>사용자가 직접 트리거하는 수동 변환</strong>입니다. 자동 교정이 손대지 않고 지나간 단어를 뒤늦게 고칠 때 쓰세요.</p>
+<p><code>Ctrl + Shift + Space</code> 는 <a href="#user-guide--44-자동-오타-교정-autotypefix">4.4 자동 오타 교정</a>의 <strong>자동</strong> 교정과 별개인, <strong>사용자가 직접 트리거하는 수동 변환</strong>입니다. 자동 교정이 손대지 않고 지나간 단어를 뒤늦게 고칠 때 그 단어를 선택하고 쓰세요.</p>
 <blockquote>
 <p>이 키는 UNIM이 활성화된 앱 안에서만 동작합니다. 다른 입력기가 선택돼 있으면 그 입력기에게 먼저 전달됩니다.</p>
 </blockquote>
@@ -1102,10 +1102,10 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <tr><td><strong>C. 직접 실행</strong></td><td><code>C:\Program Files\UNIM\unim-settings.exe</code></td></tr>
 </tbody></table>
 </div>
-<p>리눅스판에서 키를 재지정할 때 쓰는 명령줄 도구 <code>unim-cli</code> 는 <strong>Windows 설치본에 들어 있지 않습니다.</strong> 단축키 변경을 포함한 모든 설정은 위 설정 창에서 합니다.</p>
+<p>단축키 변경을 포함한 모든 설정은 위 설정 창에서 합니다. 명령줄 도구 <code>unim-cli</code> 도 함께 설치되어 <code>unim-cli config set</code> 으로 바꿀 수도 있습니다.</p>
 <hr />
 <h3 id="keyboard-shortcuts--windows--이모지-팝업에는-전역-단축키가-없다">Windows — 이모지 팝업에는 전역 단축키가 없다</h3>
-<p>리눅스판에는 데스크톱 전역 단축키(<code>Super+.</code>)로 어디서나 이모지 팝업을 부르는 경로가 있지만, <strong>Windows판에는 그 경로가 없습니다.</strong> 해당 기능은 데몬 + DBus(리눅스의 프로세스 간 통신 규격) + <code>unim-cli</code> 세 조각이 맞물려 동작하는데, Windows 설치본에는 셋 다 들어 있지 않기 때문입니다.</p>
+<p>리눅스에서는 <code>unim-cli trigger emoji_popup</code> 명령을 데스크톱 단축키로 등록해 이모지 팝업을 부를 수 있지만, <strong>Windows판에는 그 경로가 없습니다.</strong> 이 명령은 데몬과 DBus(리눅스의 프로세스 간 통신 규격)를 거쳐 동작하는데 Windows 에는 둘 다 없기 때문입니다.</p>
 <p>Windows에서 이모지·한자·특수문자 팝업을 부르는 키는 <strong>엔진이 처리하므로 리눅스와 완전히 같습니다.</strong> 진입키와 팝업 안 이동·확정·취소 키는 <a href="#user-guide--6-키-매핑-치트시트">사용자 매뉴얼 §6 키 매핑 치트시트</a>를 보세요.</p>
 <hr />
 <h3 id="keyboard-shortcuts--windows--단축키-충돌">Windows — 단축키 충돌</h3>
@@ -1120,7 +1120,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <hr />
 <h3 id="keyboard-shortcuts--windows--참고">Windows — 참고</h3>
 <ul>
-<li>Windows 설치본에는 <strong>자판 도구 앱</strong>(<code>unim-keymap-studio</code> · <code>unim-typing-practice</code>)이 포함되지 않습니다. 리눅스 전용입니다.</li>
+<li><strong>자판 도구 앱</strong>(<code>unim-keymap-studio</code> · <code>unim-typing-practice</code>)도 Windows 설치본에 들어 있습니다.</li>
 <li>카카오톡·한컴 같은 32비트 앱은 함께 설치되는 32비트 모듈(<code>unim_tsf32.dll</code>)이 담당하며, 키 동작은 64비트와 같습니다.</li>
 <li>단축키가 전혀 듣지 않는다면 그 앱에서 UNIM이 아예 활성화되지 않은 것일 수 있습니다. <a href="#troubleshooting">문제 해결 가이드</a>를 먼저 확인하세요.</li>
 </ul>
@@ -1195,7 +1195,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <p>현재 모드와 다른 트랙이 「의미 있는 단어」를 만든 순간 교정 제안. 영어 단어의 앞부분처럼도 보이는 입력(<code>thro</code> 는 throw 의 앞부분)은 다음 키를 기다리고, 스페이스가 마지막 기회다(<code>thro␣</code> → <code>소개 </code>). 완전한 영어 단어는 그대로 두며, Enter·Tab 은 교정을 일으키지 않는다.</p>
 <ul>
 <li>forward: 영문 모드인데 한글 트랙이 글자 만듦 → <code>gksrmf</code> → <code>한글</code></li>
-<li>reverse: 한글 모드인데 영어 트랙이 단어 만듦 → <code>ㅈㅁㅍㄷ</code> → <code>wave</code></li>
+<li>reverse: 한글 모드인데 영어 트랙이 단어 만듦 → <code>ㅗ디ㅣㅐ</code> → <code>hello</code></li>
 </ul>
 <h4 id="faq--학습-억제-사전">학습 (억제 사전)</h4>
 <p>사용자가 교정을 「실수」로 받아들이고 BS+모드전환으로 되돌리면 → Pending 표시. 같은 단어가 또 트리거되면 「그 시도를 억제하면서 동시에 Tentative로 등록」. GUI에서 [확정] 누르면 영구.</p>
