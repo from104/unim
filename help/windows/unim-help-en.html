@@ -732,7 +732,7 @@ Digit 1   만세 大韓民國| 만만세
 <li><strong>Forward (English→Korean)</strong>: you thought you were in Korean mode but were actually in English, so <code>gksrmf</code> came out — replaced with <code>한글</code> as soon as the keys clearly read as Korean, usually while you are still typing the word. If the keys also look like the beginning of an English word (e.g. <code>thro</code>, as in "throw"), UNIM waits for the next key; when you then press Space it corrects the word at that point (<code>thro␣</code> → <code>소개 </code>). Complete English words such as <code>the</code> are never touched. Enter and Tab do not trigger a correction.</li>
 <li><strong>Reverse (Korean→English)</strong>: opposite — <code>ㅈㅁㅍㄷ</code> becomes <code>wave</code>.</li>
 </ul>
-<p>If you did not want a correction, press <strong><code>Ctrl+Z</code> right away, before any other key</strong>, to get back what you typed.</p>
+<p>If you did not want a correction, press <strong><code>Ctrl+Z</code> right away, before any other key</strong>, to get back what you typed. If UNIM cannot confirm that the corrected word is right before the cursor, it passes <code>Ctrl+Z</code> to the app.</p>
 <h5 id="user-guide--suppression-dictionary-blacklist--user-learning">Suppression dictionary (Blacklist) — user learning</h5>
 <p>When a particular word keeps getting corrected against your wishes:</p>
 <ol>
@@ -1077,7 +1077,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 </tbody></table>
 </div>
 <p>If you have a selection, that selection is the target; otherwise the word before the cursor is. UNIM <strong>decides the direction</strong> (English→Korean or Korean→English) on its own, so there is no separate key per direction. Think of it as the two GNOME keys <code>Super+K</code> / <code>Shift+Super+K</code> merged into one.</p>
-<p>UNIM also intercepts these keys, only when they apply: <code>Ctrl+Z</code> right after an automatic correction (back to what you typed), <code>Shift+Backspace</code> right after a snippet expands (undo), and <code>Ctrl+Shift+F8</code> (add-snippet window).</p>
+<p>UNIM also intercepts these keys, only when they apply: <code>Ctrl+Z</code> right after an automatic correction (back to what you typed), <code>Shift+Backspace</code> right after a snippet expands (undo), and <code>Ctrl+Shift+F8</code> while snippets are on (add-snippet window).</p>
 <p><code>Ctrl + Shift + Space</code> is separate from the <strong>automatic</strong> correction in <a href="#user-guide--44-autotypefix">4.4 AutoTypeFix</a> — it is a <strong>manual conversion you trigger yourself</strong>. Use it to fix a word that automatic correction left alone.</p>
 <blockquote>
 <p>This key only works inside an app where UNIM is the active input method. If another input method is selected, the key goes to that one first.</p>
