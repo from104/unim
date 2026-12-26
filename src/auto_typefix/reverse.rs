@@ -10,7 +10,7 @@ use super::{AtfOutcome, AtfSuppressReason, AutoTypeFixResult, DICTIONARY};
 /// 역방향: 한글모드에서 영문 오타 감지
 ///
 /// keycode 버퍼 → 영문 복원 → 사전 매칭 + 길이 기준 트리거.
-/// 삭제할 글자 수 = committed_chars + (preedit이면 1)
+/// 삭제할 글자 수 = `committed_chars` + (preedit이면 1)
 ///
 /// `user_dict`에 등록된 단어는 내장 영어 사전(`DICTIONARY`) 조회와
 /// `eng_word_min_length` 검사를 우회한다. CLI 명령어(`git`, `ls`, `rustc` 등)
@@ -40,7 +40,7 @@ pub fn check_reverse_outcome(
 
     let lower = eng.to_lowercase();
     // 사용자 사전에 있는 단어는 내장 사전·길이 검사를 우회한다.
-    let in_user_dict = config.user_dict_enabled && user_dict.contains_reverse(&lower);
+    let in_user_dict = config.user_dict.enabled && user_dict.contains_reverse(&lower);
 
     if !in_user_dict {
         // 길이 기준 체크
@@ -58,7 +58,7 @@ pub fn check_reverse_outcome(
     //
     // 사용자 사전 단어도 이 검사는 유지: 자연스러운 한글 문장 타이핑 중
     // 의도치 않은 교정을 막기 위함.
-    if config.skip_on_complete_syllable && !buffer.has_preedit && buffer.committed_chars > 0 {
+    if config.suppress.complete_syllable && !buffer.has_preedit && buffer.committed_chars > 0 {
         return AtfOutcome::NoMatch;
     }
 
@@ -70,7 +70,7 @@ pub fn check_reverse_outcome(
     }
 
     // 화면에 있는 글자 수 = committed 한글 음절 + preedit(있으면 1)
-    let screen_chars = buffer.committed_chars as u32 + if buffer.has_preedit { 1 } else { 0 };
+    let screen_chars = u32::try_from(buffer.committed_chars).unwrap_or(u32::MAX) + u32::from(buffer.has_preedit);
 
     if screen_chars == 0 {
         return AtfOutcome::NoMatch;

@@ -2,14 +2,14 @@
 //!
 //! GDI(배경·헤더·한자·라벨·footer)를 **먼저 전부** 그린 뒤, 마지막에 이모지 격자 셀
 //! 텍스트만 Direct2D 로 덧그린다(`D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT` → COLR/CPAL/
-//! CBDT 컬러 글리프 자동 래스터). `ID2D1DCRenderTarget` 을 더블버퍼 mem HDC 에 BindDC.
+//! CBDT 컬러 글리프 자동 래스터). `ID2D1DCRenderTarget` 을 더블버퍼 mem HDC 에 `BindDC`.
 //!
 //! **금지**: BindDC~EndDraw 구간에 같은 HDC 로 GDI 그리기(드라이버 미정의). 따라서
 //! 본 오버레이는 GDI 가 끝난 뒤 호출돼야 한다.
 //!
 //! **폴백**: Factory/DWrite/DCRenderTarget/TextFormat 중 어느 하나라도 생성 실패 시
-//! `None` 캐시 → 호출자가 GDI 흑백 `draw_text` 로 폴백(패닉/공백 금지). thread_local 캐시는
-//! UI 스레드 전용(D2D1CreateFactory SINGLE_THREADED).
+//! `None` 캐시 → 호출자가 GDI 흑백 `draw_text` 로 폴백(패닉/공백 금지). `thread_local` 캐시는
+//! UI 스레드 전용(D2D1CreateFactory `SINGLE_THREADED`).
 
 use std::cell::RefCell;
 
@@ -51,25 +51,33 @@ struct D2dState {
     dwrite: IDWriteFactory,
     rt: ID2D1DCRenderTarget,
     format: IDWriteTextFormat,
-    /// format 을 만든 글리프 크기(px). 이 값이 요청 font_px 와 달라지면(혼합 DPI
-    /// 멀티모니터 이동/WM_DPICHANGED) format 을 재생성해 캐시를 무효화한다.
-    /// TextFormat 의 폰트 크기는 불변이라 크기를 캐시 키로 삼아야 한다(§11.A).
+    /// format 을 만든 글리프 크기(px). 이 값이 요청 `font_px` 와 달라지면(혼합 DPI
+    /// 멀티모니터 이동/`WM_DPICHANGED`) format 을 재생성해 캐시를 무효화한다.
+    /// `TextFormat` 의 폰트 크기는 불변이라 크기를 캐시 키로 삼아야 한다(§11.A).
     font_px: f32,
     brush_text: ID2D1SolidColorBrush,
     brush_black: ID2D1SolidColorBrush,
 }
 
+/// D2D 캐시 칸의 상태.
+enum D2dSlot {
+    /// 아직 만들어 보지 않았다(장치 손실로 버린 뒤도 여기로 돌아온다).
+    Untried,
+    /// 만들어 봤으나 실패했다 — 다시 시도하지 않고 GDI 흑백으로 그린다.
+    Failed,
+    Ready(D2dState),
+}
+
 thread_local! {
-    /// UI 스레드 전용 캐시. 첫 paint 때 1회 생성, 실패 시 영구 None(흑백 폴백).
-    /// `Option<Option<..>>`: 바깥 None = 미시도, 안쪽 None = 시도했으나 실패(재시도 안 함).
-    static D2D: RefCell<Option<Option<D2dState>>> = const { RefCell::new(None) };
+    /// UI 스레드 전용 캐시. 첫 paint 때 1회 생성, 실패하면 `Failed` 로 남는다(흑백 폴백).
+    static D2D: RefCell<D2dSlot> = const { RefCell::new(D2dSlot::Untried) };
 }
 
 fn to_wide(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }
 
-/// 이모지 TextFormat 을 지정 글리프 크기(px)로 만든다. TextFormat 의 폰트 크기는
+/// 이모지 `TextFormat` 을 지정 글리프 크기(px)로 만든다. `TextFormat` 의 폰트 크기는
 /// 불변이므로 크기가 바뀌면(혼합 DPI) 이 함수로 새로 만들어 교체한다.
 unsafe fn create_text_format(dwrite: &IDWriteFactory, font_px: f32) -> Option<IDWriteTextFormat> {
     // Segoe UI Emoji 1순위(폴백 체인이 비이모지 문자도 처리).
@@ -98,7 +106,7 @@ unsafe fn create_text_format(dwrite: &IDWriteFactory, font_px: f32) -> Option<ID
 }
 
 /// 글리프 크기(px) — 셀 높이에 맞춰 호출자가 지정. scale(DPI) 반영은 호출자가
-/// font_px 로 전달. 크기가 바뀌면 draw_emoji_cells 가 format 을 재생성한다.
+/// `font_px` 로 전달. 크기가 바뀌면 `draw_emoji_cells` 가 format 을 재생성한다.
 unsafe fn create_state(font_px: f32) -> Option<D2dState> {
     let factory: ID2D1Factory =
         match unsafe { D2D1CreateFactory::<ID2D1Factory>(D2D1_FACTORY_TYPE_SINGLE_THREADED, None) } {
@@ -128,7 +136,7 @@ unsafe fn create_state(font_px: f32) -> Option<D2dState> {
         usage: D2D1_RENDER_TARGET_USAGE_NONE,
         minLevel: D2D1_FEATURE_LEVEL_DEFAULT,
     };
-    let rt = match unsafe { factory.CreateDCRenderTarget(&props) } {
+    let rt = match unsafe { factory.CreateDCRenderTarget(&raw const props) } {
         Ok(rt) => rt,
         Err(e) => {
             logln!("d2d: CreateDCRenderTarget failed ({e}) — GDI fallback");
@@ -136,21 +144,18 @@ unsafe fn create_state(font_px: f32) -> Option<D2dState> {
         }
     };
     // TextFormat — 현재 DPI 반영 글리프 크기로 생성(크기 변경 시 재생성됨).
-    let format = match unsafe { create_text_format(&dwrite, font_px) } {
-        Some(f) => f,
-        None => return None, // 로그는 create_text_format 내부에서.
-    };
+    let format = unsafe { create_text_format(&dwrite, font_px) }?;
     // 본문(흰)·대비(검정) 브러시.
     let white = D2D1_COLOR_F { r: 0.804, g: 0.839, b: 0.957, a: 1.0 }; // #cdd6f4
     let black = D2D1_COLOR_F { r: 0.0, g: 0.0, b: 0.0, a: 1.0 };
-    let brush_text = match unsafe { rt.CreateSolidColorBrush(&white, None) } {
+    let brush_text = match unsafe { rt.CreateSolidColorBrush(&raw const white, None) } {
         Ok(b) => b,
         Err(e) => {
             logln!("d2d: CreateSolidColorBrush(text) failed ({e}) — GDI fallback");
             return None;
         }
     };
-    let brush_black = match unsafe { rt.CreateSolidColorBrush(&black, None) } {
+    let brush_black = match unsafe { rt.CreateSolidColorBrush(&raw const black, None) } {
         Ok(b) => b,
         Err(e) => {
             logln!("d2d: CreateSolidColorBrush(black) failed ({e}) — GDI fallback");
@@ -177,21 +182,24 @@ thread_local! {
 /// 이모지 셀 텍스트를 컬러로 덧그린다. 성공 시 true, 폴백(흑백 GDI 필요) 시 false.
 ///
 /// `hdc` = 더블버퍼 mem HDC(이미 GDI 그리기 완료). `full` = 클라이언트 전체 rect(px).
-/// BindDC ~ EndDraw 구간에는 같은 HDC 로 GDI 그리기 금지(호출 전 GDI 완료 보장).
+/// `BindDC` ~ `EndDraw` 구간에는 같은 HDC 로 GDI 그리기 금지(호출 전 GDI 완료 보장).
 pub fn draw_emoji_cells(hdc: HDC, full: &RECT, font_px: f32, cells: &[EmojiCell]) -> bool {
     if cells.is_empty() {
         return true; // 그릴 게 없음 — 폴백 불필요.
     }
     D2D.with(|cell| {
         let mut slot = cell.borrow_mut();
-        if slot.is_none() {
-            *slot = Some(unsafe { create_state(font_px) });
+        if matches!(*slot, D2dSlot::Untried) {
+            *slot = match unsafe { create_state(font_px) } {
+                Some(st) => D2dSlot::Ready(st),
+                None => D2dSlot::Failed,
+            };
         }
         // 혼합 DPI 멀티모니터: 최초 렌더 DPI 에 동결된 글리프 크기를 갱신한다.
         // font_px 가 바뀌면(WM_DPICHANGED/모니터 이동으로 scale 재계산) TextFormat 을
         // 재생성해 캐시 무효화. 실패 시 이번 프레임은 옛 크기 유지(공백/폴백 회피).
-        if let Some(Some(st)) = slot.as_mut() {
-            if (st.font_px - font_px).abs() > 0.5 {
+        if let D2dSlot::Ready(st) = &mut *slot
+            && (st.font_px - font_px).abs() > 0.5 {
                 match unsafe { create_text_format(&st.dwrite, font_px) } {
                     Some(fmt) => {
                         st.format = fmt;
@@ -203,15 +211,14 @@ pub fn draw_emoji_cells(hdc: HDC, full: &RECT, font_px: f32, cells: &[EmojiCell]
                     }
                 }
             }
-        }
-        let Some(Some(st)) = slot.as_ref() else {
+        let D2dSlot::Ready(st) = &*slot else {
             return false; // 생성 실패 캐시됨 → GDI 흑백 폴백.
         };
         let ok = unsafe { paint_with(st, hdc, full, cells) };
         // 장치 손실이면 캐시를 버린다. paint_with 안에서 D2D 를 다시 빌리면 이미 쥔
         // borrow_mut 와 겹쳐 panic(=abort) 이므로 여기서 같은 가드로 비운다.
         if RECREATE_PENDING.with(|f| f.replace(false)) {
-            *slot = None;
+            *slot = D2dSlot::Untried;
         }
         ok
     })
@@ -226,10 +233,10 @@ unsafe fn paint_with(st: &D2dState, hdc: HDC, full: &RECT, cells: &[EmojiCell]) 
     unsafe { st.rt.BeginDraw() };
     for c in cells {
         let layout = D2D_RECT_F {
-            left: c.rect.left as f32,
-            top: c.rect.top as f32,
-            right: c.rect.right as f32,
-            bottom: c.rect.bottom as f32,
+            left: unim_num::i32_to_f32(c.rect.left),
+            top: unim_num::i32_to_f32(c.rect.top),
+            right: unim_num::i32_to_f32(c.rect.right),
+            bottom: unim_num::i32_to_f32(c.rect.bottom),
         };
         let brush: &ID2D1SolidColorBrush = if c.on_selected {
             &st.brush_black
@@ -241,7 +248,7 @@ unsafe fn paint_with(st: &D2dState, hdc: HDC, full: &RECT, cells: &[EmojiCell]) 
             st.rt.DrawText(
                 &wide,
                 &st.format,
-                &layout,
+                &raw const layout,
                 brush,
                 D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT,
                 DWRITE_MEASURING_MODE_NATURAL,

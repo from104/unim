@@ -22,16 +22,16 @@ msgstr "변환 완료: %s"
 
 #: extension.js:707 extension.js:718
 msgid "UNIM Dictionary"
-msgstr "UNIM Dictionary"
+msgstr "UNIM 사전"
 
 #: extension.js:708
 msgid "Selection is empty, invalid, or already registered."
-msgstr "Selection is empty, invalid, or already registered."
+msgstr "선택 영역이 비어 있거나 올바르지 않거나 이미 등록되어 있습니다."
 
 #: extension.js:719
 #, javascript-format
 msgid "Registered '%s' to the reverse auto-correction dictionary."
-msgstr "Registered '%s' to the reverse auto-correction dictionary."
+msgstr "'%s' 을(를) 역방향 자동 교정 사전에 등록했습니다."
 
 #: prefs.js:21
 msgid "UNIM"
@@ -85,25 +85,9 @@ msgstr "오른쪽 클릭은 항상 메뉴를 표시합니다."
 msgid "변환 알림 표시"
 msgstr "변환 알림 표시"
 
-#: prefs.js:93
-msgid "오타 교정 시 알림 메시지 표시"
-msgstr "오타 교정 시 알림 메시지 표시"
-
 #: prefs.js:99
 msgid "실시간 입력기"
 msgstr "실시간 입력기"
-
-#: prefs.js:100
-msgid "Wayland 세션 전용. Clutter.InputMethod로 IBus를 대체합니다."
-msgstr "Wayland 세션 전용. Clutter.InputMethod로 IBus를 대체합니다."
-
-#: prefs.js:105
-msgid "IME 모드 활성화"
-msgstr "IME 모드 활성화"
-
-#: prefs.js:106
-msgid "Wayland 세션에서 한글 실시간 입력"
-msgstr "Wayland 세션에서 한글 실시간 입력"
 
 #: prefs.js:111
 msgid "Wayland 세션에서만 사용 가능합니다."
@@ -112,26 +96,6 @@ msgstr "Wayland 세션에서만 사용 가능합니다."
 #: prefs.js:118
 msgid "변환 단축키"
 msgstr "변환 단축키"
-
-#: prefs.js:119
-msgid "포커스된 단어를 순/역방향으로 변환 후 교체"
-msgstr "포커스된 단어를 순/역방향으로 변환 후 교체"
-
-#: prefs.js:124
-msgid "영어 → 한글"
-msgstr "영어 → 한글"
-
-#: prefs.js:124
-msgid "gksrmf → 한글"
-msgstr "gksrmf → 한글"
-
-#: prefs.js:126
-msgid "한글 → 영어"
-msgstr "한글 → 영어"
-
-#: prefs.js:126
-msgid "ㅗ디ㅣㅐ → hello"
-msgstr "ㅗ디ㅣㅐ → hello"
 
 #: prefs.js:132
 msgid "자동 교정 사전 등록"
@@ -176,22 +140,6 @@ msgstr "GNOME 확장 설정 (Extension)..."
 #: indicator.js:119
 msgid "도움말 (Help)"
 msgstr "도움말 (Help)"
-
-#: indicator.js:130
-msgid "⚠️ UNIM 데몬 연결 안됨"
-msgstr "⚠️ UNIM 데몬 연결 안됨"
-
-#: indicator.js:132
-msgid "💤 입력 대기 중"
-msgstr "💤 입력 대기 중"
-
-#: indicator.js:134
-msgid "🇰🇷 한국어 입력 중"
-msgstr "🇰🇷 한국어 입력 중"
-
-#: indicator.js:134
-msgid "🔤 영어 입력 중"
-msgstr "🔤 영어 입력 중"
 
 #: indicator.js:332
 msgid "UNIM 데몬이 실행 중이지 않습니다."
@@ -244,3 +192,226 @@ msgstr "GPU 없음"
 #: voice_panel.js
 msgid "시스템 기본"
 msgstr "시스템 기본"
+
+#: indicator.js
+msgid "입력 대기 중"
+msgstr "입력 대기 중"
+
+#: indicator.js
+msgid "한국어 모드"
+msgstr "한국어 모드"
+
+#: indicator.js
+msgid "영어 모드"
+msgstr "영어 모드"
+
+#: indicator.js
+msgid "자동 오타 교정 (AutoTypeFix)"
+msgstr "자동 오타 교정 (AutoTypeFix)"
+
+#: indicator.js
+msgid "키맵 스튜디오 (Keymap Studio)..."
+msgstr "키맵 스튜디오 (Keymap Studio)..."
+
+#: indicator.js
+msgid "타자 연습 (Typing Practice)..."
+msgstr "타자 연습 (Typing Practice)..."
+
+#: indicator.js
+msgid "UNIM 데몬 다시 연결 (Reconnect)"
+msgstr "UNIM 데몬 다시 연결 (Reconnect)"
+
+#: indicator.js
+msgid "UNIM 데몬에 연결하지 못했습니다."
+msgstr "UNIM 데몬에 연결하지 못했습니다."
+
+#: indicator.js
+#, javascript-format
+msgid "프로그램을 실행하지 못했습니다: %s"
+msgstr "프로그램을 실행하지 못했습니다: %s"
+
+#: indicator.js
+msgid "도움말 파일을 찾지 못했습니다. unim-common 패키지가 설치되어 있는지 확인해 주세요."
+msgstr "도움말 파일을 찾지 못했습니다. unim-common 패키지가 설치되어 있는지 확인해 주세요."
+
+#: indicator.js
+msgid "도움말을 열지 못했습니다."
+msgstr "도움말을 열지 못했습니다."
+
+#: extension.js
+msgid "실시간 입력기(IME 모드)가 꺼져 있어 변환할 수 없습니다."
+msgstr "실시간 입력기(IME 모드)가 꺼져 있어 변환할 수 없습니다."
+
+#: prefs.js
+msgid "변환·사전 등록 단축키의 결과를 알립니다. 자동 교정 알림은 UNIM 설정 앱에서 정합니다."
+msgstr "변환·사전 등록 단축키의 결과를 알립니다. 자동 교정 알림은 UNIM 설정 앱에서 정합니다."
+
+#: prefs.js
+msgid "GNOME Wayland 세션 전용. 입력기 프레임워크(IBus) 없이 확장이 한글 입력을 직접 처리합니다."
+msgstr "GNOME Wayland 세션 전용. 입력기 프레임워크(IBus) 없이 확장이 한글 입력을 직접 처리합니다."
+
+#: prefs.js
+msgid "실시간 입력기 (IME) 사용"
+msgstr "실시간 입력기 (IME) 사용"
+
+#: prefs.js
+msgid "한글을 입력하는 대로 조합해 보여 줍니다. 아래 변환 단축키도 이 기능이 켜져 있어야 동작합니다."
+msgstr "한글을 입력하는 대로 조합해 보여 줍니다. 아래 변환 단축키도 이 기능이 켜져 있어야 동작합니다."
+
+#: prefs.js
+msgid "사용 안 함"
+msgstr "사용 안 함"
+
+#: prefs.js
+msgid "단축키 지정"
+msgstr "단축키 지정"
+
+#: prefs.js
+msgid "새 단축키를 누르세요."
+msgstr "새 단축키를 누르세요."
+
+#: prefs.js
+msgid "Esc: 취소 · Backspace: 사용 안 함"
+msgstr "Esc: 취소 · Backspace: 사용 안 함"
+
+#: prefs.js
+msgid "취소"
+msgstr "취소"
+
+#: prefs.js
+msgid "Ctrl, Alt, Super 중 하나를 함께 눌러 주세요."
+msgstr "Ctrl, Alt, Super 중 하나를 함께 눌러 주세요."
+
+#: prefs.js
+msgid "이 조합은 쓸 수 없습니다. 다른 조합을 눌러 주세요."
+msgstr "이 조합은 쓸 수 없습니다. 다른 조합을 눌러 주세요."
+
+#: indicator.js
+msgid "음성 입력 켜기/끄기 (Voice)"
+msgstr "음성 입력 켜기/끄기 (Voice)"
+
+#: indicator.js
+msgid "UNIM 데몬 연결 안 됨"
+msgstr "UNIM 데몬 연결 안 됨"
+
+#: indicator.js
+#, javascript-format
+msgid "UNIM: %s"
+msgstr "UNIM: %s"
+
+#: prefs.js
+#, javascript-format
+msgid "이미 다른 단축키에서 쓰는 조합입니다: %s"
+msgstr "이미 다른 단축키에서 쓰는 조합입니다: %s"
+
+#: prefs.js
+msgid "한글 → 영어 (고정)"
+msgstr "한글 → 영어 (고정)"
+
+#: prefs.js
+msgid "자동 변환 (영어 ↔ 한글)"
+msgstr "자동 변환 (영어 ↔ 한글)"
+
+#: prefs.js
+msgid "선택한 글을 한영 오타로 보고 변환해 교체합니다."
+msgstr "선택한 글을 한영 오타로 보고 변환해 교체합니다."
+
+#: prefs.js
+msgid "gksrmf → 한글, 한글 → gksrmf (방향은 자동 판별)"
+msgstr "gksrmf → 한글, 한글 → gksrmf (방향은 자동 판별)"
+
+#: indicator.js
+msgid "확장 설정 창을 열지 못했습니다."
+msgstr "확장 설정 창을 열지 못했습니다."
+
+#: prefs.js
+msgid "선택한 글을 한영 오타로 보고 변환해 교체합니다. 지금은 실시간 입력기가 꺼져 있거나 X11 세션이라 변환되지 않습니다."
+msgstr "선택한 글을 한영 오타로 보고 변환해 교체합니다. 지금은 실시간 입력기가 꺼져 있거나 X11 세션이라 변환되지 않습니다."
+
+#: indicator.js
+msgid "자동 오타 교정 설정을 바꾸지 못했습니다."
+msgstr "자동 오타 교정 설정을 바꾸지 못했습니다."
+
+#: prefs.js
+msgid "ㅗ디ㅣㅐ → hello (항상 한글을 영어로)"
+msgstr "ㅗ디ㅣㅐ → hello (항상 한글을 영어로)"
+
+#: voice_bar.js
+msgid "입력함 ✓"
+msgstr "입력함 ✓"
+
+#: voice_bar.js
+msgid "입력 못 함"
+msgstr "입력 못 함"
+
+#: voice_bar.js
+msgid "입력칸을 눌러 주세요"
+msgstr "입력칸을 눌러 주세요"
+
+#: voice_bar.js
+msgid "입력할 칸이 없어요"
+msgstr "입력할 칸이 없어요"
+
+#: voice_bar.js
+msgid "입력칸을 먼저 눌러 주세요"
+msgstr "입력칸을 먼저 눌러 주세요"
+
+#: voice_bar.js
+msgid "못 알아들었어요"
+msgstr "못 알아들었어요"
+
+#: voice_bar.js
+msgid "다시 말해 주세요"
+msgstr "다시 말해 주세요"
+
+#: voice_bar.js
+msgid "음성 모델이 없어요"
+msgstr "음성 모델이 없어요"
+
+#: voice_bar.js
+msgid "눌러서 설정에서 받기"
+msgstr "눌러서 설정에서 받기"
+
+#: voice_bar.js
+msgid "준비 중"
+msgstr "준비 중"
+
+#: voice_bar.js
+msgid "음성 모델을 올리고 있어요"
+msgstr "음성 모델을 올리고 있어요"
+
+#: voice_bar.js
+msgid "인식 중"
+msgstr "인식 중"
+
+#: voice_bar.js
+msgid "글로 바꾸고 있어요"
+msgstr "글로 바꾸고 있어요"
+
+#: voice_bar.js
+msgid "듣는 중"
+msgstr "듣는 중"
+
+#: voice_bar.js
+msgid "말을 멈추면 입력해요"
+msgstr "말을 멈추면 입력해요"
+
+#: voice_bar.js
+msgid "말씀하세요"
+msgstr "말씀하세요"
+
+#: voice_bar.js
+msgid "듣고 있어요"
+msgstr "듣고 있어요"
+
+#: upgrade.js
+msgid "UNIM 이 업데이트되었습니다"
+msgstr "UNIM 이 업데이트되었습니다"
+
+#: upgrade.js
+msgid "지금 바꾸면 열려 있는 일부 앱은 다시 켤 때까지 한글이 입력되지 않습니다. 다음 로그인 때는 저절로 바뀝니다."
+msgstr "지금 바꾸면 열려 있는 일부 앱은 다시 켤 때까지 한글이 입력되지 않습니다. 다음 로그인 때는 저절로 바뀝니다."
+
+#: upgrade.js
+msgid "지금 바꾸기"
+msgstr "지금 바꾸기"

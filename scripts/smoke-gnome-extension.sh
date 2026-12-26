@@ -36,9 +36,17 @@ fi
 
 LOG="$(mktemp -t unim-smoke-XXXXXX.log)"
 DAEMON_BIN="$ROOT/target/release/unim-daemon"
+
+# prefs.js 는 셸 안에서 로드되지 않아(별도 프로세스) 아래 런타임 스모크가 보지 못한다.
+# 구문 오류만이라도 여기서 잡는다. node 가 없으면 건너뛴다.
+if command -v node >/dev/null; then
+    for f in "$ROOT"/unim-gnome-extension/*.js; do
+        node --check "$f" 2>/dev/null || { echo "❌ 구문 오류: $f"; node --check "$f" 2>&1 | head -5; exit 1; }
+    done
+fi
 INNER="$(mktemp -t unim-smoke-inner-XXXXXX.sh)"
 # dconf 는 세션 버스와 무관하게 $XDG_CONFIG_HOME/dconf/user 하나를 공유한다.
-# 아래 INNER 가 쓰는 gsettings/dconf 값(enabled-extensions·enable-ime)은 스모크
+# 아래 INNER 가 쓰는 gsettings/dconf 값(enabled-extensions)은 스모크
 # 전용인데, 격리하지 않으면 그 값이 로그인해 있는 실제 데스크톱에 그대로 반영된다
 # (2026-09-20 실측: enabled-extensions 가 확장 하나만 남기고 덮여 실행 중 셸이
 #  나머지 확장을 즉시 비활성화했다). 임시 XDG_CONFIG_HOME 으로 dconf DB 를 갈라
@@ -72,10 +80,7 @@ SVC_EOF
 LIVE_DAEMON_BEFORE="$(pgrep -x unim-daemon | sort | paste -sd' ')"
 
 EXT_STAGE="$SMOKE_DATA/gnome-shell/extensions/$UUID"
-mkdir -p "$EXT_STAGE"
-cp -rf "$ROOT/unim-gnome-extension/." "$EXT_STAGE/"
-rm -rf "$EXT_STAGE/bin" "$EXT_STAGE/po" "$EXT_STAGE/SPEC.md"
-glib-compile-schemas "$EXT_STAGE/schemas"
+"$ROOT/scripts/stage-gnome-extension.sh" "$EXT_STAGE"
 echo "워크트리 확장 스테이징: $EXT_STAGE"
 
 # --wayland-display 를 고유하게 줘서 실제 세션의 소켓 이름과 부딪히지 않게 한다.
@@ -93,10 +98,11 @@ echo "headless GNOME Shell 기동 (제한시간 ${TIMEOUT}초)…"
 #  3) enabled-extensions — install-gnome-extension 은 파일만 깔지, GNOME 은
 #     org.gnome.shell.enabled-extensions 에 UUID 가 없으면 enable() 을 아예
 #     안 부른다. 러너엔 기존 dconf 상태가 없으니 매번 명시적으로 켜야 한다.
-#  4) enable-ime — 확장 자체의 GSettings 키(기본값 false). enable() 안에서
-#     이게 true 여야 _enableIME() 이 불려서 [unim-ime] 마커까지 간다.
-#     확장 스키마는 relocatable 이 아니라 gsettings 대신 dconf write 로
-#     직접 쓴다 — gsettings 는 스키마가 표준 검색경로에 없으면 못 찾는다.
+#  4) enable-ime — 확장 자체의 GSettings 키. 기본값이 true 라서 따로 쓰지 않는다:
+#     이 스모크는 기본 설정 그대로 enable() 이 _enableIME() 을 불러 [unim-ime]
+#     마커까지 가는지를 본다(기본값이 false 로 되돌아가면 마커가 비어 실패한다).
+#     X11 세션에서는 확장이 IME 경로를 건너뛰므로(extension.js _imeWanted) 이
+#     스모크는 Wayland(headless) 에서만 의미가 있다.
 #  5) unim-daemon — _enableIME() 은 DBus(org.atit.unim.InputMethod) 연결에
 #     성공해야 setActive(true) 까지 간다. 데몬이 없으면 "DBus 미연결" 로
 #     조용히 되돌아간다 — 이 자체가 활성화 "실패"는 아니지만 이 스모크가
@@ -121,6 +127,8 @@ if [ -n "${UNIM_SMOKE_DAEMON_BIN:-}" ] && [ -x "$UNIM_SMOKE_DAEMON_BIN" ]; then
     done
 fi
 gsettings set org.gnome.shell enabled-extensions "[\"$UNIM_SMOKE_UUID\"]"
+# 빈 단축키(= 사용 안 함)도 Main.wm.addKeybinding 이 받는지 태운다. enable-ime 는 쓰지 않는다 — 기본값 true 를 검사한다.
+dconf write /org/gnome/shell/extensions/unim/shortcut-normal "@as []"
 # 음성 막대(voice_bar.js): unim-voice 대신 StateChanged·Level·Result·Unrecognized 시그널을 매초 흘려 구독·표시·애니메이션 경로를 태운다.
 ( for _ in $(seq 1 120); do
       sleep 1
@@ -130,7 +138,11 @@ gsettings set org.gnome.shell enabled-extensions "[\"$UNIM_SMOKE_UUID\"]"
       gdbus emit --session -o /org/atit/unim/Voice -s org.atit.unim.Voice.Result "'시험'" true >/dev/null 2>&1
       gdbus emit --session -o /org/atit/unim/Voice -s org.atit.unim.Voice.Unrecognized >/dev/null 2>&1
   done ) &
-dconf write /org/gnome/shell/extensions/unim/enable-ime true
+# 패키지 업그레이드 흉내: 내용이 같은 판을 새 이름으로 놓고 설치 끝 신호를 준다. 로그인 없이 바뀌어야 한다.
+( until compgen -G "$XDG_RUNTIME_DIR/unim/gnome-shell/extensions/$UNIM_SMOKE_UUID/*" >/dev/null; do sleep 0.5; done
+  sleep 3
+  cd "$UNIM_SMOKE_EXT_DIR" && mv "$(cat current)" 9.9.9-upgraded && echo 9.9.9-upgraded >current.tmp && mv current.tmp current
+  touch "$UNIM_EXT_RELOAD_STAMP" ) &
 exec gnome-shell --wayland --headless --no-x11 --virtual-monitor 800x600 \
                   --wayland-display "$UNIM_SMOKE_WL_DISPLAY"
 INNER_EOF
@@ -138,6 +150,7 @@ chmod +x "$INNER"
 
 timeout -s TERM "$TIMEOUT" env UNIM_DEVELOP=1 LANG=C.UTF-8 \
     XDG_CONFIG_HOME="$SMOKE_CFG" XDG_DATA_HOME="$SMOKE_DATA" XDG_RUNTIME_DIR="$SMOKE_RUN" \
+    UNIM_SMOKE_EXT_DIR="$EXT_STAGE" UNIM_EXT_RELOAD_STAMP="$SMOKE_RUN/unim-gnome-reload" \
     UNIM_SMOKE_UUID="$UUID" UNIM_SMOKE_WL_DISPLAY="$DISPLAY_NAME" \
     UNIM_SMOKE_DAEMON_BIN="$DAEMON_BIN" UNIM_SMOKE_DAEMON_LOG="$LOG.daemon" \
     dbus-run-session -- "$INNER" >"$LOG" 2>&1
@@ -179,7 +192,8 @@ for marker in '\[unim-extension\] Extension 활성화 시작' \
               '\[unim-ime\] IME 활성화' \
               '\[unim-extension\] Extension 활성화 완료' \
               '\[unim-voice\] 음성 막대 상태 listening' \
-              '\[unim-voice\] 음성 막대 결과 입력함'; do
+              '\[unim-voice\] 음성 막대 결과 입력함' \
+              '\[unim-upgrade\] 9\.9\.9-upgraded 로 바꿈'; do
     if ! grep -qE "$marker" "$LOG"; then
         echo "❌ 로그에 없어야 할 공백: ${marker//\\/}"
         fail=1

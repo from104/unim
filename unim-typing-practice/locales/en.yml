@@ -15,7 +15,8 @@ stat_cpm_label: keys / min
 btn_restart: Restart
 btn_other_corpus: Other corpus
 btn_copy_result: Copy result
-toast_practice_done: Done — WPM %{wpm}, accuracy %{acc}%
+toast_done_title: Practice complete
+toast_done_detail: '%{wpm} WPM · %{acc}% accuracy'
 toast_copied: Result copied
 toast_layout_fallback: "Layout '%{name}' not found; showing the default 2-set layout"
 hint_ime_warning: Even with an IME enabled, the keymap shows ASCII keys only.
@@ -38,16 +39,23 @@ dialog_step_2_body: After UNIM is running, reopen this window.
 dialog_step_3_title: Verify the layout is detected
 dialog_step_3_body: When the header shows the layout name, you are ready.
 # CorpusDropdown meta.
-corpus_meta_short: "3 lines"
-corpus_meta_medium: "8 lines"
-corpus_meta_long: "20 lines"
+corpus_meta_lines: '%{n} lines'
+corpus_meta_line_one: 1 line
+corpus_popup_builtin: Built-in
+corpus_popup_user: My corpora
+corpus_popup_import_file: + From file
+corpus_popup_import_clip: + From clipboard
 # Result page.
 result_session_label: This session
+result_worst_label: Most missed key
+result_worst_count: '· %{n}×'
 result_label_typed: Typed chars
 result_label_errors: Errors
 result_label_backspace: Backspace
 result_label_time: Time
 result_label_per_line_wpm: WPM per line
+result_line_wpm_item: 'L%{n} %{wpm}'
+result_line_wpm_single: The chart appears with two or more lines
 result_label_key_stats: Key stats
 result_label_heatmap_subtitle: Most-missed keys on this layout
 result_legend_low: Low
@@ -78,6 +86,7 @@ ime_warning_short: ASCII keys collected
 input_placeholder: Type the line above here
 # Header help button + help dialog.
 header_help_tooltip: Usage and shortcuts
+help_dialog_subtitle: Press F1 any time to reopen this
 help_dialog_title: Usage and shortcuts
 help_dialog_intro: |-
   Type the highlighted line. The app advances to the next line automatically.
@@ -94,6 +103,8 @@ help_shortcut_import_file: Import corpus file
 help_shortcut_import_clip: Import corpus from clipboard
 help_dialog_close: Close
 # User corpus import (menu + toast + file dialog).
+menu_about: About
+about_version: Version
 menu_import_file: Import corpus file…
 menu_import_clipboard: Import from clipboard
 dialog_pick_corpus_title: Pick a corpus file (max 2000 bytes)
@@ -101,12 +112,20 @@ toast_corpus_imported: 'Imported "%{name}"'
 toast_corpus_import_failed: 'Import failed — %{reason}'
 # User corpus — rename / delete.
 dialog_rename_title: Rename corpus
-dialog_rename_body: Enter a new name. Only alphanumerics, Hangul, `_`, `-` are kept.
+dialog_rename_body: Enter a new name. Only letters, digits, _ and - are kept.
 dialog_rename_placeholder: New name
 dialog_rename_btn: Rename
+rename_check_ok: 'Name is available · letters, digits, _ and - only'
+rename_check_saved_as: 'Will be saved as "%{name}" · spaces become _, other characters are dropped (max 64)'
+rename_check_unchanged: Same as the current name
+rename_check_empty: Enter a name
+rename_check_invalid: 'No usable characters · letters, digits, _ and - only'
+rename_check_duplicate: 'A corpus named "%{name}" already exists'
 dialog_cancel: Cancel
 dialog_delete_title: Delete corpus
-dialog_delete_body: 'Really delete "%{name}"? This cannot be undone.'
+dialog_delete_sub: This corpus will be removed. This cannot be undone.
+dialog_delete_meta: 'User corpus · %{n} lines'
+dialog_delete_meta_one: User corpus · 1 line
 dialog_delete_btn: Delete
 toast_corpus_renamed: 'Renamed "%{old}" → "%{new}"'
 toast_corpus_deleted: 'Deleted "%{name}"'

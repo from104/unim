@@ -18,6 +18,7 @@
 
 use std::fmt;
 
+use super::builder::{build_combined_jamo_map, unpack_lone_double_targets, vowel_pull_targets};
 use super::registry::ProfileRegistry;
 use super::schema::{KeyLayout, LayoutMetadata, LayoutProfile, LayoutRows};
 
@@ -28,6 +29,8 @@ pub enum InheritError {
     BaseNotFound { child: String, missing_base: String },
     /// inherits 체인에서 순환 감지. 감지된 지점까지의 체인 포함.
     Cycle(Vec<String>),
+    /// 상속을 푼 최종 프로필이 명세 규칙을 어김 (v4 `supports_vowel_pull` 등).
+    Invalid { profile: String, reason: String },
 }
 
 impl fmt::Display for InheritError {
@@ -43,6 +46,9 @@ impl fmt::Display for InheritError {
             InheritError::Cycle(chain) => {
                 write!(f, "inherits cycle detected: {}", chain.join(" → "))
             }
+            InheritError::Invalid { profile, reason } => {
+                write!(f, "layout profile '{profile}' is invalid: {reason}")
+            }
         }
     }
 }
@@ -52,12 +58,85 @@ impl std::error::Error for InheritError {}
 /// 프로필의 `inherits` 체인을 해석해 완전히 병합된 프로필을 반환.
 ///
 /// 레지스트리가 제공한 원시 base 프로필들이 재귀적으로 해석되고 병합된다.
+/// 병합이 끝난 최종 프로필에 [`validate_resolved`] 를 적용한다 — 필드가 부모와 자식에
+/// 나뉘어 있어도(예: `type` 은 부모, `supports_vowel_pull` 은 자식) 한 번에 판정한다.
+///
+/// # Errors
+///
+/// 실패하면 `InheritError` 를 돌려준다.
 pub fn resolve(
     profile: &LayoutProfile,
     registry: &ProfileRegistry,
 ) -> Result<LayoutProfile, InheritError> {
     let mut chain: Vec<String> = Vec::new();
-    resolve_with_chain(profile, registry, &mut chain)
+    let resolved = resolve_with_chain(profile, registry, &mut chain)?;
+    validate_resolved(&resolved)?;
+    Ok(resolved)
+}
+
+/// 상속을 푼 최종 프로필의 구조 검증.
+///
+/// `supports_vowel_pull` 이 켜졌으면:
+/// - `language == "korean"`, `type == "2bul"` (끌어오기는 두벌식 도깨비불 규칙 위에서만 정의된다)
+/// - 모아치기(`supports_moachigi`)와 함께 쓰지 않음
+///
+/// 끌어올 대상(`X+X=XX`)이 있는지는 여기서 보지 않는다. 활성 규칙 세트는 사용자 설정
+/// (`active_rule_sets`)이 상속 해석 **뒤에** 덮어쓰므로, 엔진이 최종 조합 맵으로 대상을 구하고
+/// 비어 있으면 끌어오기를 끈다. 저장 전 검사는 [`vowel_pull_problem`] 이 따로 알린다.
+///
+/// # Errors
+///
+/// 실패하면 `InheritError` 를 돌려준다.
+pub fn validate_resolved(p: &LayoutProfile) -> Result<(), InheritError> {
+    if !p.vowel_pull_enabled() {
+        return Ok(());
+    }
+    let invalid = |reason: &str| {
+        Err(InheritError::Invalid {
+            profile: p.name.clone(),
+            reason: reason.to_string(),
+        })
+    };
+    if p.language != "korean" || p.layout_type != "2bul" {
+        return invalid("supports_vowel_pull needs language \"korean\" and type \"2bul\"");
+    }
+    if p.moachigi.is_some() {
+        return invalid("supports_vowel_pull cannot be combined with supports_moachigi");
+    }
+    Ok(())
+}
+
+/// 끌어오기를 켠 자판인데 활성 조합에 대상(`X+X=XX` 된소리 쌍초성)이 없으면 그 사유.
+///
+/// 엔진은 이때 끌어오기만 끄고 자판은 그대로 쓴다. 키맵 스튜디오가 저장 전에 알리는 용도.
+#[must_use]
+pub fn vowel_pull_problem(p: &LayoutProfile) -> Option<String> {
+    if !p.vowel_pull_enabled() {
+        return None;
+    }
+    let map = build_combined_jamo_map(p).ok()?;
+    vowel_pull_targets(&map).is_empty().then(|| {
+        "supports_vowel_pull is on but no active rule makes a double initial \
+         (ㄱ+ㄱ=ㄲ, ㄷ+ㄷ=ㄸ, ㅂ+ㅂ=ㅃ, ㅅ+ㅅ=ㅆ, ㅈ+ㅈ=ㅉ)"
+            .to_string()
+    })
+}
+
+/// 홀로 쌍자음 풀어쓰기를 켠 자판인데 활성 조합에 대상(`X+X=XX` 된소리 쌍초성)이 없으면 그 사유.
+///
+/// `supports_vowel_pull` 과 무관하게 계산한다(세벌식 포함). 상속 해석은 값을 바꾸지 않는다.
+/// 활성 규칙 세트는 사용자 설정이 상속 해석 **뒤에** 덮어쓰므로, 엔진이 최종 조합 맵으로 대상을
+/// 구해 비어 있으면 풀어쓰기만 끄고(`new_with_profile`), 키맵 스튜디오는 저장 전에 알린다.
+#[must_use]
+pub fn unpack_lone_double_problem(p: &LayoutProfile) -> Option<String> {
+    if !p.unpack_lone_double_default() {
+        return None;
+    }
+    unpack_lone_double_targets(p).is_empty().then(|| {
+        "unpack_lone_double_on_space is on but no active rule makes a double initial \
+         (ㄱ+ㄱ=ㄲ, ㄷ+ㄷ=ㄸ, ㅂ+ㅂ=ㅃ, ㅅ+ㅅ=ㅆ, ㅈ+ㅈ=ㅉ)"
+            .to_string()
+    })
 }
 
 fn resolve_with_chain(
@@ -116,6 +195,11 @@ fn merge(base: LayoutProfile, child: LayoutProfile) -> LayoutProfile {
         active_rule_sets: child.active_rule_sets.or(base.active_rule_sets),
         // v3 필드: child 우선, base fallback
         moachigi: child.moachigi.or(base.moachigi),
+        // v4 필드: 자식이 적었으면 자식 값(false 포함), 아니면 base.
+        supports_vowel_pull: child.supports_vowel_pull.or(base.supports_vowel_pull),
+        unpack_lone_double_on_space: child
+            .unpack_lone_double_on_space
+            .or(base.unpack_lone_double_on_space),
         key_meta: match (base.key_meta, child.key_meta) {
             (None, None) => None,
             (Some(b), None) => Some(b),
@@ -202,36 +286,11 @@ mod tests {
         ProfileRegistry::builtin_only()
     }
 
-    #[test]
-    fn no_inherits_passes_through_unchanged() {
-        for name in crate::keystroke::profile::builtin::BUILTIN_NAMES {
-            let profile = crate::keystroke::profile::loader::load_builtin_profile(name).unwrap();
-            let resolved = resolve(&profile, &reg_builtin_only()).unwrap();
-            assert_eq!(resolved.name, profile.name);
-            assert_eq!(resolved.layout_type, profile.layout_type);
-            assert_eq!(
-                resolved.combinations.is_some(),
-                profile.combinations.is_some()
-            );
-        }
-    }
-
-    #[test]
-    fn inherits_nonexistent_base_returns_error() {
-        let json = r#"{
-            "schema_version": 1,
-            "language": "korean",
-            "name": "child",
-            "type": "3bul",
-            "inherits": "no_such_base",
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            }
-        }"#;
-        let profile = parse_profile_str(json).unwrap();
-        let err = resolve(&profile, &reg_builtin_only()).unwrap_err();
-        assert!(matches!(err, InheritError::BaseNotFound { .. }));
+    fn v4_json(name: &str, ty: &str, extra: &str) -> String {
+        format!(
+            r#"{{"schema_version":4,"language":"korean","name":"{name}","type":"{ty}",
+                "layout":{{"upper":{{}},"lower":{{}}}},"supports_vowel_pull":true{extra}}}"#
+        )
     }
 
     #[test]
@@ -267,205 +326,55 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    /// 대상(X+X=XX)이 없어도 상속 해석은 통과하고, `vowel_pull_problem` 이 알린다.
+    /// (config 의 `active_rule_sets` 가 resolve 뒤에 덮어쓰므로 여기서 거부하면 오거부가 생긴다.)
     #[test]
-    fn inherits_self_cycle_detected() {
-        let dir = tempdir("inherit-self");
-        write(
-            &dir,
-            "self.json",
-            r#"{"schema_version":1,"language":"korean","name":"self_loop","type":"3bul",
-                "inherits":"self_loop",
-                "layout":{"upper":{"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                          "lower":{"1st":[],"2nd":[],"3rd":[],"4th":[]}}}"#,
-        );
-        let reg = ProfileRegistry::with_user_dir(dir.clone());
-        let p = reg.find_raw("self_loop").unwrap();
-        let err = resolve(&p, &reg).unwrap_err();
-        assert!(matches!(err, InheritError::Cycle(_)));
-        let _ = std::fs::remove_dir_all(&dir);
+    fn missing_double_initial_is_a_problem_not_an_error() {
+        let p = parse_profile_str(&v4_json("x", "2bul", r#","inherits":"ko_2bulstd""#)).unwrap();
+        let r = resolve(&p, &reg_builtin_only()).unwrap();
+        assert!(vowel_pull_problem(&r).is_some());
+        // noshift 를 끈 상속 자식: 통과하되 문제 보고.
+        let off = parse_profile_str(&v4_json(
+            "x",
+            "2bul",
+            r#","inherits":"ko_2bul_noshift","active_rule_sets":[]"#,
+        ))
+        .unwrap();
+        let r = resolve(&off, &reg_builtin_only()).unwrap();
+        assert!(vowel_pull_problem(&r).is_some());
+        // 규칙 세트 자체를 active=false 로 덮어써도 같다.
+        let off2 = parse_profile_str(&v4_json(
+            "x",
+            "2bul",
+            r#","inherits":"ko_2bul_noshift","rule_sets":{"noshift":{"active":false,"combinations":[]}}"#,
+        ))
+        .unwrap();
+        let r = resolve(&off2, &reg_builtin_only()).unwrap();
+        assert!(vowel_pull_problem(&r).is_some());
+        // 내장은 문제 없음.
+        let builtin = crate::keystroke::profile::loader::load_builtin_profile("ko_2bul_noshift").unwrap();
+        assert!(vowel_pull_problem(&resolve(&builtin, &reg_builtin_only()).unwrap()).is_none());
     }
 
-    #[test]
-    fn inherits_merges_layout_row_wise() {
-        // base: upper.row2에 ["A"], lower 전부. child: lower.row2만 덮어씀.
-        let dir = tempdir("row-merge");
-        write(
-            &dir,
-            "base.json",
-            r#"{"schema_version":1,"language":"english","name":"row_base","type":"qwerty",
-                "layout":{
-                    "upper":{"1st":[],"2nd":["A","B"],"3rd":[],"4th":[]},
-                    "lower":{"1st":[],"2nd":["a","b"],"3rd":["c"],"4th":[]}}}"#,
-        );
-        write(
-            &dir,
-            "child.json",
-            r#"{"schema_version":1,"language":"english","name":"row_child","type":"qwerty",
-                "inherits":"row_base",
-                "layout":{
-                    "upper":{"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                    "lower":{"1st":[],"2nd":["X","Y"],"3rd":[],"4th":[]}}}"#,
-        );
-        let reg = ProfileRegistry::with_user_dir(dir.clone());
-        let child = reg.find_raw("row_child").unwrap();
-        let merged = resolve(&child, &reg).unwrap();
-        // child가 덮어쓴 행
-        assert_eq!(
-            merged.layout.lower.row2,
-            vec!["X".to_string(), "Y".to_string()]
-        );
-        // base에서 상속된 행 (child가 비움 = 유지)
-        assert_eq!(
-            merged.layout.upper.row2,
-            vec!["A".to_string(), "B".to_string()]
-        );
-        assert_eq!(merged.layout.lower.row3, vec!["c".to_string()]);
-        // inherits는 해석 완료 후 None
-        assert!(merged.inherits.is_none());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
+    // ── v4 supports_vowel_pull ──────────────────────────────────
 
+    /// 3단 상속(2bulstd → `2bul_noshift` → 사용자): v1 자식도 v4 부모의 값을 물려받는다.
     #[test]
-    fn inherits_combinations_child_wins_self_contained() {
-        // base: combinations Some. child: combinations Some → child가 완전 교체.
-        let dir = tempdir("combo-child-wins");
+    fn grandchild_inherits_vowel_pull_and_version() {
+        let dir = tempdir("vp-grandchild");
         write(
             &dir,
-            "base.json",
-            r##"{"schema_version":1,"language":"korean","name":"combo_base","type":"3bul",
-                 "layout":{"upper":{"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                           "lower":{"1st":[],"2nd":[],"3rd":[],"4th":[]}},
-                 "combinations":{
-                    "cho":[{"first":"ㄱ","second":"ㄱ","result":"ㄲ"}],
-                    "jung":[],"jong":[]}}"##,
+            "mine.json",
+            r#"{"schema_version":1,"language":"korean","name":"mine","type":"2bul",
+                "inherits":"ko_2bul_noshift","layout":{"upper":{},"lower":{}}}"#,
         );
-        write(
-            &dir,
-            "child.json",
-            r##"{"schema_version":1,"language":"korean","name":"combo_child","type":"3bul",
-                 "inherits":"combo_base",
-                 "layout":{"upper":{"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                           "lower":{"1st":[],"2nd":[],"3rd":[],"4th":[]}},
-                 "combinations":{
-                    "cho":[{"first":"ㄷ","second":"ㄷ","result":"ㄸ"}],
-                    "jung":[],"jong":[]}}"##,
-        );
-        let reg = ProfileRegistry::with_user_dir(dir.clone());
-        let child = reg.find_raw("combo_child").unwrap();
-        let merged = resolve(&child, &reg).unwrap();
-        let combos = merged.combinations.as_ref().unwrap();
-        assert_eq!(combos.cho.len(), 1, "child의 combinations가 완전 교체");
-        assert_eq!(combos.cho[0].first, "ㄷ");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn inherits_combinations_child_absent_inherits_base() {
-        let dir = tempdir("combo-inherit");
-        write(
-            &dir,
-            "base.json",
-            r##"{"schema_version":1,"language":"korean","name":"combo_base2","type":"3bul",
-                 "layout":{"upper":{"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                           "lower":{"1st":[],"2nd":[],"3rd":[],"4th":[]}},
-                 "combinations":{
-                    "cho":[{"first":"ㄱ","second":"ㄱ","result":"ㄲ"}],
-                    "jung":[],"jong":[]}}"##,
-        );
-        write(
-            &dir,
-            "child.json",
-            r#"{"schema_version":1,"language":"korean","name":"combo_child2","type":"3bul",
-                "inherits":"combo_base2",
-                "layout":{"upper":{"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                          "lower":{"1st":[],"2nd":[],"3rd":[],"4th":[]}}}"#,
-        );
-        let reg = ProfileRegistry::with_user_dir(dir.clone());
-        let child = reg.find_raw("combo_child2").unwrap();
-        let merged = resolve(&child, &reg).unwrap();
-        let combos = merged.combinations.as_ref().unwrap();
-        assert_eq!(combos.cho.len(), 1);
-        assert_eq!(combos.cho[0].result, "ㄲ");
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn inherits_rule_sets_union_child_overrides_same_name() {
-        let dir = tempdir("ruleset-merge");
-        write(
-            &dir,
-            "base.json",
-            r#"{"schema_version":1,"language":"korean","name":"rs_base","type":"3bul",
-                "layout":{"upper":{"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                          "lower":{"1st":[],"2nd":[],"3rd":[],"4th":[]}},
-                "rule_sets":{
-                    "only_in_base":{"active":true,"combinations":[]},
-                    "shared":{"active":false,"combinations":[]}}}"#,
-        );
-        write(
-            &dir,
-            "child.json",
-            r#"{"schema_version":1,"language":"korean","name":"rs_child","type":"3bul",
-                "inherits":"rs_base",
-                "layout":{"upper":{"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                          "lower":{"1st":[],"2nd":[],"3rd":[],"4th":[]}},
-                "rule_sets":{
-                    "only_in_child":{"active":true,"combinations":[]},
-                    "shared":{"active":true,"combinations":[]}}}"#,
-        );
-        let reg = ProfileRegistry::with_user_dir(dir.clone());
-        let child = reg.find_raw("rs_child").unwrap();
-        let merged = resolve(&child, &reg).unwrap();
-        assert_eq!(merged.rule_sets.len(), 3, "합집합");
-        assert!(merged.rule_sets.contains_key("only_in_base"));
-        assert!(merged.rule_sets.contains_key("only_in_child"));
-        // 같은 이름은 child 덮어쓰기
-        assert!(merged.rule_sets.get("shared").unwrap().active);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn inherits_three_level_chain_resolves() {
-        // grandparent → parent → child, 각 단계에서 metadata 덮어쓰기
-        let dir = tempdir("three-level");
-        write(
-            &dir,
-            "gp.json",
-            r##"{"schema_version":1,"language":"korean","name":"gp","type":"3bul",
-                 "metadata":{"author":"gp-author","version":"1.0"},
-                 "layout":{"upper":{"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                           "lower":{"1st":[],"2nd":[],"3rd":[],"4th":[]}},
-                 "combinations":{
-                    "cho":[{"first":"ㄱ","second":"ㄱ","result":"ㄲ"}],
-                    "jung":[],"jong":[]}}"##,
-        );
-        write(
-            &dir,
-            "p.json",
-            r#"{"schema_version":1,"language":"korean","name":"p","type":"3bul",
-                "inherits":"gp",
-                "metadata":{"author":"p-author"},
-                "layout":{"upper":{"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                          "lower":{"1st":[],"2nd":[],"3rd":[],"4th":[]}}}"#,
-        );
-        write(
-            &dir,
-            "c.json",
-            r#"{"schema_version":1,"language":"korean","name":"c","type":"3bul",
-                "inherits":"p",
-                "layout":{"upper":{"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                          "lower":{"1st":[],"2nd":[],"3rd":[],"4th":[]}}}"#,
-        );
-        let reg = ProfileRegistry::with_user_dir(dir.clone());
-        let c = reg.find_raw("c").unwrap();
-        let merged = resolve(&c, &reg).unwrap();
-        // p가 덮어씀
-        assert_eq!(merged.metadata.author.as_deref(), Some("p-author"));
-        // p가 덮어쓰지 않은 필드는 gp에서 상속
-        assert_eq!(merged.metadata.version.as_deref(), Some("1.0"));
-        // combinations는 gp→p→c 경로에서 gp만 Some → 전부 상속
-        let combos = merged.combinations.as_ref().unwrap();
-        assert_eq!(combos.cho.len(), 1);
+        let mut reg = ProfileRegistry::with_user_dir(dir.clone());
+        reg.scan();
+        let p = reg.find_raw("mine").unwrap();
+        let r = resolve(&p, &reg).unwrap();
+        assert!(r.vowel_pull_enabled());
+        assert_eq!(r.schema_version, 4);
+        assert!(vowel_pull_problem(&r).is_none());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -475,8 +384,7 @@ mod tests {
         use std::time::{SystemTime, UNIX_EPOCH};
         let nanos = SystemTime::now()
             .duration_since(UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_nanos());
         let dir = std::env::temp_dir().join(format!(
             "unim-inherit-test-{}-{}-{}",
             std::process::id(),

@@ -13,8 +13,9 @@
 |------|--------|------|
 | `lib.rs` | 808 | 모듈 선언 + DBus 상수 (버스 이름, 경로) |
 | `interfaces.rs` | 1,598 | 공유 데이터 타입 (`PreeditText`, `InputMode`) |
-| `service.rs` | 21,376 | 서버 측 DBus 인터페이스 구현 |
-| `engine_worker.rs` | 12,366 | 엔진 전용 스레드 (블로킹 워커) |
+| `service.rs`, `service/` | - | 서버 측 DBus 인터페이스 구현 (`input_method.rs` 전역, `input_context.rs` 컨텍스트별, `types.rs` 요청·응답) |
+| `config_kv.rs` | - | 키별 `get_config`/`set_config` |
+| `engine_worker.rs`, `engine_worker/` | - | 엔진 전용 스레드 (블로킹 워커). 키 처리 `key_path.rs`, ATF `typefix.rs`·`atf_undo.rs`, 단어 게이트 `word_gate.rs` |
 | `client.rs` | 3,289 | 클라이언트 프록시 (`zbus::proxy` 매크로) |
 
 ### 1.2 전체 통신 구조
@@ -37,7 +38,7 @@
 | 크레이트 | 버전 | 용도 |
 |----------|------|------|
 | `unim` | (로컬) | 코어 입력 엔진, 설정, 키코드 |
-| `zbus` | 4.x (tokio) | DBus 비동기 통신 |
+| `zbus` | 5.19+ (tokio) | DBus 비동기 통신 |
 | `tokio` | 1.x | 비동기 런타임 (rt-multi-thread, sync) |
 | `serde` | 1.x | 직렬화/역직렬화 |
 
@@ -87,7 +88,7 @@ pub enum InputMode {
 
 ---
 
-## 4. 서비스 아키텍처 (`service.rs`)
+## 4. 서비스 아키텍처 (`service.rs`, `service/`)
 
 ### 4.1 스레딩 모델
 
@@ -142,14 +143,14 @@ pub struct EngineResponse {
 }
 ```
 
-### 4.4 InputContext 직렬 디스패치 (zbus 4.4 반전 속성 주의)
+### 4.4 InputContext 직렬 디스패치
 
 `org.atit.unim.InputContext` 인터페이스(`InputContextHandler`)는 **메서드별 태스크를 만들지 않고 연결의 디스패치 루프에서 직렬로 처리**한다. 데몬의 버스 연결은 1개라 **모든 앱의 InputContext 호출이 전역으로 직렬**이며, 같은 컨텍스트에서 응답 없이 보낸 `SetSurroundingText` 가 뒤따르는 `GetHanjaCandidates`/`ProcessKeyEvent` 보다 **먼저 엔진 채널에 들어가야** 하기 때문이다(HANJA_WORD_SPEC §2.4.5 순서 불변식 — 별도 태스크면 도착 순서가 뒤집혀 낡은 선택으로 한자 대상이 잡힌다).
 
-- 속성: `#[interface(name = "org.atit.unim.InputContext", spawn = true)]`. **zbus_macros 4.4.0 `iface.rs:377` 의 `spawn` 은 반전**되어(`!spawn.unwrap_or(false)`) `spawn = true` 일 때 메서드별 태스크가 **꺼진다**(`spawn_tasks_for_methods() == false`). 지정 안 함·`spawn = false` 는 태스크 생성(켜짐). zbus 5.x 는 `unwrap_or(true)` 로 정상 방향이라, 5 로 올릴 때는 `spawn = false` 로 바꿔야 한다. 단위 시험 `unim-dbus/tests/surrounding_order.rs` 가 `spawn_tasks_for_methods()` 를 단언해 방향 변경을 드러낸다.
+- 속성: `#[interface(name = "org.atit.unim.InputContext", spawn = false)]`. 지정하지 않으면 메서드별 태스크를 만든다. (zbus 4.4 는 이 속성을 반대로 읽어 0.5.x 까지는 `spawn = true` 로 적었다.) 단위 시험 `unim-dbus/tests/p2p/field_state.rs` 가 `spawn_tasks_for_methods()` 를 단언해 방향 변경을 드러낸다.
 - `org.atit.unim.InputMethod` 는 직렬화하지 않는다 — `set_config`·`set_global_mode`·`register/unregister` 가 RwLock write 와 파일 I/O 를 하므로 그 자리에서 실행하면 InputContext 까지 막는다.
 - 비용: InputContext 호출이 처리되는 동안 같은 연결의 다른 메시지 디스패치가 늦어진다(엔진이 단일 스레드라 실제 지연 증가는 미미).
-- 후속 과제(이번 범위 밖): IBus 호환 `org.freedesktop.IBus.InputContext`(`ibus_compat/ibus_context.rs:187`)도 메서드별 태스크라 같은 도착 순서 경쟁이 있다. IBus 경로에 응답 없는 선행 송신 → 후속 조회 패턴이 생기면 같은 방식(zbus 4.4 반전 `spawn = true`)으로 직렬화를 검토한다.
+- 후속 과제(이번 범위 밖): IBus 호환 `org.freedesktop.IBus.InputContext`(`ibus_compat/ibus_context.rs:187`)도 메서드별 태스크라 같은 도착 순서 경쟁이 있다. IBus 경로에 응답 없는 선행 송신 → 후속 조회 패턴이 생기면 같은 방식(`spawn = false`)으로 직렬화를 검토한다.
 
 ---
 
@@ -166,9 +167,8 @@ pub struct EngineResponse {
 | `GetGlobalMode` | — | `b` | 현재 전역 모드 조회 |
 | `GetConfig` | `key: s` | `s` | (legacy) 키 단위 설정 조회 — 프론트엔드 호환용 |
 | `SetConfig` | `key: s, value: s` | — | (legacy) 키 단위 설정 변경 + 저장 + 시그널 |
-| `GetConfigYaml` | — | `s` | 전체 Config를 YAML 문자열로 반환 (파일 포맷과 동일) |
 | `GetConfigJson` | — | `s` | 전체 Config를 JSON 문자열로 반환 (JS 친화) |
-| `SetConfigYaml` | `yaml: s` | — | YAML 파싱 → `clamp_ranges()` → 저장 → `ConfigChangedJson` 방출 |
+| `SetConfigJson` | `config_json: s` | — | JSON 파싱 → `clamp_ranges()` → 저장 → `ConfigChangedJson` 방출 |
 | `RegisterFrontend` | `name: s` | — | **등록형 서비스 목록**에 이름 추가 (멱등). 호출자 unique name 을 등록자로 기록(§5.5). IM 프런트엔드 레지스트리가 아님 |
 | `UnregisterFrontend` | `name: s` | — | **호출자 자신의** 등록만 제거, 등록자가 없어진 이름은 목록에서 빠짐 (없으면 no-op). §5.5 |
 | `GetActiveFrontends` | — | `as` | 현재 등록된 이름 목록 조회 (정렬됨) |
@@ -190,7 +190,7 @@ pub struct EngineResponse {
 |--------|----------|-----------|
 | `GlobalModeChanged` | `is_korean: b` | 모드 변경, FocusIn, ProcessKey 모드 변경 |
 | `ConfigChanged` | `key: s, value: s` | (legacy) SetConfig 호출 시 |
-| `ConfigChangedJson` | `json: s` | SetConfigYaml 호출 시 전체 Config JSON payload |
+| `ConfigChangedJson` | `json: s` | SetConfigJson 호출 시 전체 Config JSON payload |
 | `ActiveFrontendsChanged` | `names: as` | RegisterFrontend/UnregisterFrontend 로, 또는 등록자 소멸(`NameOwnerChanged`, §5.5)로 등록형 서비스 목록이 실제로 바뀔 때만 (no-op 재호출은 미발행) |
 | `Notify` | `kind: s, title: s, body: s, duration_ms: u, flags: u` | 상황 알림(토스트) 표시 요청. 알림 전담 태스크가 **`gnome-shell-notify` 등록자가 1명 이상일 때만** 발행하고, 없으면 데몬이 `org.freedesktop.Notifications` 를 직접 호출한다(시그널 미발행). `kind` 는 snake_case 이벤트 종류(`atf_corrected_forward`·`atf_corrected_reverse`·`atf_suppressed`·`blacklist_learned`·`password_enter`·`password_leave`·`mode_toggle_suppressed`·`mode_changed`·`feature_toggled`, 테스트 액션은 `test`). `flags`: 0x01=text_shown(`notify.show_text` 로 입력 텍스트 포함 — 수신측 로그 금지), 0x02=replace(직전 알림 교체). `title`/`body` 는 데몬이 `engine.notify.language` 로 렌더링한 완성 문구이며 **로그에 남기지 않는다**(`kind` 만). 설계 [`NOTIFY_SPEC.md`](../docs/dev/specs/NOTIFY_SPEC.md) §3.2 |
 
@@ -243,8 +243,8 @@ CreateInputContext("qt5-unim", "qt5-ctx-0x...")
 
 ### 5.4 설정 키 매핑
 
-legacy `GetConfig`/`SetConfig` 디스패치에서 인식하는 키. YAML/JSON 엔드포인트
-(`GetConfigYaml` / `SetConfigYaml` / `GetConfigJson`)는 serde로 전체
+legacy `GetConfig`/`SetConfig` 디스패치에서 인식하는 키. JSON 엔드포인트
+(`GetConfigJson` / `SetConfigJson`)는 serde로 전체
 `Config` 구조체를 자동 처리하므로 **신규 필드 추가 시 여기 5.4 표만 갱신**하면 된다.
 
 | 키 | 타입 | 유효값 / 구조체 경로 |
@@ -261,9 +261,9 @@ legacy `GetConfig`/`SetConfig` 디스패치에서 인식하는 키. YAML/JSON �
 | `auto-typefix-eng-word-min-length` | u8 | `engine.auto_typefix.eng_word_min_length` (3..=8) |
 | `auto-typefix-forward` | bool | `engine.auto_typefix.forward` |
 | `auto-typefix-reverse` | bool | `engine.auto_typefix.reverse` |
-| `auto-typefix-skip-on-english-word` | bool | `engine.auto_typefix.skip_on_english_word` |
-| `auto-typefix-skip-on-complete-syllable` | bool | `engine.auto_typefix.skip_on_complete_syllable` |
-| `auto-typefix-rollback-detection` | bool | `engine.auto_typefix.rollback_detection` (4315dce) |
+| `auto-typefix-skip-on-english-word` | bool | `engine.auto_typefix.suppress.english_word` |
+| `auto-typefix-skip-on-complete-syllable` | bool | `engine.auto_typefix.suppress.complete_syllable` |
+| `auto-typefix-rollback-detection` | bool | `engine.auto_typefix.suppress.rollback` (4315dce) |
 | `auto-typefix-tentative-expiry-hours` | u16 | `engine.auto_typefix.tentative_expiry_hours` (1..=12) |
 | `auto-typefix-observation-timeout-secs` | u8 | `engine.auto_typefix.observation_timeout_secs` (5..=15) |
 | `notify_enabled` | bool | `engine.notify.enabled` (알림 전역 스위치) |
@@ -315,7 +315,7 @@ replacement)를 적용할 주체가 없기 때문이다. 확장은 v0.4.x 이후
 
 ## 6. InputContext 인터페이스 (`org.atit.unim.InputContext`)
 
-`SetClientCapabilities`·`SurroundingHint` 도 같은 직렬 처리에 기댄다 — 응답 없이 보낸 힌트가 바로 뒤의 `GetHanjaCandidates`/`ProcessKeyEvent` 보다 먼저 엔진에 반영돼야 낡음·선택 거부 판정이 맞다(HANJA_WORD_SPEC §2.4b.6, `tests/surrounding_word.rs` (11)).
+`SetClientCapabilities`·`SurroundingHint` 도 같은 직렬 처리에 기댄다 — 응답 없이 보낸 힌트가 바로 뒤의 `GetHanjaCandidates`/`ProcessKeyEvent` 보다 먼저 엔진에 반영돼야 낡음·선택 거부 판정이 맞다(HANJA_WORD_SPEC §2.4b.6, `tests/p2p/surrounding_word.rs` (11)).
 
 경로: `/org/atit/unim/InputContext_{id}` (동적 생성)
 
@@ -449,7 +449,7 @@ FocusOut()
 
 ---
 
-## 7. 엔진 워커 (`engine_worker.rs`)
+## 7. 엔진 워커 (`engine_worker.rs`, `engine_worker/`)
 
 ### 7.1 초기화 (`spawn_engine_worker`)
 
@@ -488,9 +488,9 @@ let mut context_windows: HashMap<u32, String> = HashMap::new();
     → 모든 엔진의 korean/english 레이아웃 업데이트
 ```
 
-추가로 데몬은 `~/.config/unim/typefix-blacklist.yaml`의 mtime도 함께 감시하여
+추가로 데몬은 `~/.config/unim/typefix-blacklist.json`의 mtime도 함께 감시하여
 변경 시 in-memory 억제 사전을 자동 리로드한다. GUI에서의 Confirm/Deactivate/
-Remove/Reactivate 뿐 아니라 외부 편집기로 YAML을 직접 수정해도 즉시 반영된다.
+Remove/Reactivate 뿐 아니라 외부 편집기로 JSON 을 직접 수정해도 즉시 반영된다.
 (4315dce. 자세한 스키마는 `src/SPEC.md §8A`.)
 
 ### 7.4 모드 공유 전략

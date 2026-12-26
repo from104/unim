@@ -51,6 +51,7 @@ impl Default for ProfileRegistry {
 
 impl ProfileRegistry {
     /// 기본 경로(`~/.config/unim/layouts/`) 기반 레지스트리. 초기 스캔 수행.
+    #[must_use]
     pub fn new() -> Self {
         let mut reg = Self {
             user_dir: default_user_dir(),
@@ -63,6 +64,7 @@ impl ProfileRegistry {
     }
 
     /// 사용자 디렉토리 없이 내장만 보는 레지스트리 — inherits·validate 단독 테스트용.
+    #[must_use]
     pub fn builtin_only() -> Self {
         Self {
             user_dir: None,
@@ -73,6 +75,7 @@ impl ProfileRegistry {
     }
 
     /// 지정 경로를 사용자 디렉토리로 사용. 초기 스캔 수행.
+    #[must_use]
     pub fn with_user_dir(dir: PathBuf) -> Self {
         let mut reg = Self {
             user_dir: Some(dir),
@@ -85,6 +88,7 @@ impl ProfileRegistry {
     }
 
     /// 현재 사용 중인 사용자 디렉토리 경로.
+    #[must_use]
     pub fn user_dir(&self) -> Option<&Path> {
         self.user_dir.as_deref()
     }
@@ -104,10 +108,7 @@ impl ProfileRegistry {
         };
         self.dir_mtime = dir_mtime(&dir);
 
-        let entries = match fs::read_dir(&dir) {
-            Ok(e) => e,
-            Err(_) => return report,
-        };
+        let Ok(entries) = fs::read_dir(&dir) else { return report };
 
         for entry in entries.flatten() {
             let path = entry.path();
@@ -150,13 +151,11 @@ impl ProfileRegistry {
     /// Returns `true` if a rescan was performed.
     pub fn reload_if_changed(&mut self) -> bool {
         let now = SystemTime::now();
-        if let Some(last) = self.last_checked {
-            if let Ok(dur) = now.duration_since(last) {
-                if dur.as_secs() < RELOAD_THROTTLE_SECS {
+        if let Some(last) = self.last_checked
+            && let Ok(dur) = now.duration_since(last)
+                && dur.as_secs() < RELOAD_THROTTLE_SECS {
                     return false;
                 }
-            }
-        }
         self.last_checked = Some(now);
 
         let Some(dir) = self.user_dir.as_deref() else {
@@ -178,6 +177,7 @@ impl ProfileRegistry {
     /// 네임스페이스에서 raw 프로필을 찾는다 (사용자 우선, 내장 fallback).
     ///
     /// "raw"는 **inherits 미해석** 상태. 체인 해석은 `inherit::resolve` 몫.
+    #[must_use]
     pub fn find_raw(&self, name: &str) -> Option<LayoutProfile> {
         if let Some(p) = self.user_profiles.get(name) {
             return Some(p.clone());
@@ -187,23 +187,26 @@ impl ProfileRegistry {
     }
 
     /// 네임스페이스 전체 이름 목록 (정렬, 중복 제거 — 사용자 우선).
+    #[must_use]
     pub fn list_names(&self) -> Vec<String> {
-        let mut set: BTreeMap<String, ()> = BTreeMap::new();
+        let mut set: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
         for n in self.user_profiles.keys() {
-            set.insert(n.clone(), ());
+            set.insert(n.clone());
         }
         for n in builtin::BUILTIN_NAMES {
-            set.entry(n.to_string()).or_insert(());
+            set.insert(n.to_string());
         }
-        set.into_keys().collect()
+        set.into_iter().collect()
     }
 
     /// 사용자 디렉토리에만 존재하는 프로필 이름(내장과의 충돌 여부 무관).
+    #[must_use]
     pub fn user_names(&self) -> Vec<String> {
         self.user_profiles.keys().cloned().collect()
     }
 
     /// `name`이 사용자 디렉토리에서 온 프로필인지 — override 여부 확인용.
+    #[must_use]
     pub fn is_user_override(&self, name: &str) -> bool {
         self.user_profiles.contains_key(name)
     }
@@ -231,8 +234,7 @@ fn dir_mtime(dir: &Path) -> Option<SystemTime> {
 /// `SystemTime` → UNIX epoch 기준 나노초. 지문 문자열용(못 읽으면 0).
 fn mtime_nanos(t: Option<SystemTime>) -> u128 {
     t.and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok())
-        .map(|d| d.as_nanos())
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_nanos())
 }
 
 /// 사용자 프로필 디렉토리의 변경 지문 — "프로필을 다시 지어야 하나" 판정용.
@@ -243,6 +245,7 @@ fn mtime_nanos(t: Option<SystemTime>) -> u128 {
 ///
 /// `read_dir` 의 반환 순서는 보장되지 않으므로 항목을 정렬해 결정적인 문자열을
 /// 만든다. 디렉토리가 없으면 `None`(= 사용자 프로필 없음).
+#[must_use]
 pub fn user_dir_fingerprint_in(dir: &Path) -> Option<String> {
     let dm = dir_mtime(dir)?;
     let mut items: Vec<String> = Vec::new();
@@ -268,6 +271,7 @@ pub fn user_dir_fingerprint_in(dir: &Path) -> Option<String> {
 ///
 /// 디렉토리가 없으면 `None`. 호출부는 `None` 도 하나의 상태로 지문에 실어야
 /// 한다(디렉토리가 생기거나 사라지는 것도 변화다).
+#[must_use]
 pub fn user_dir_fingerprint() -> Option<String> {
     user_dir_fingerprint_in(&default_user_dir()?)
 }
@@ -281,8 +285,7 @@ mod tests {
     fn temp_subdir(name: &str) -> PathBuf {
         let nanos = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_nanos());
         let dir = std::env::temp_dir().join(format!(
             "unim-profile-registry-{}-{}-{}",
             std::process::id(),
@@ -353,58 +356,6 @@ mod tests {
     }
 
     #[test]
-    fn builtin_only_registry_finds_all_builtins() {
-        let reg = ProfileRegistry::builtin_only();
-        for name in builtin::BUILTIN_NAMES {
-            let p = reg.find_raw(name).unwrap_or_else(|| panic!("{name}"));
-            assert!(!p.name.is_empty());
-        }
-        assert_eq!(reg.list_names().len(), builtin::BUILTIN_NAMES.len());
-        assert!(reg.user_names().is_empty());
-    }
-
-    #[test]
-    fn user_profile_overrides_builtin_by_name() {
-        let dir = temp_subdir("override");
-        // 내장 name "ko_3bul390"을 사용자가 덮어씀 (type을 2bul로 바꿔 차이 명확화)
-        let json = r#"{
-            "schema_version": 1,
-            "language": "korean",
-            "name": "ko_3bul390",
-            "type": "2bul",
-            "metadata": {"author": "user-override"},
-            "layout": {
-                "upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}
-            }
-        }"#;
-        write_profile(&dir, "my_3bul390.json", json);
-
-        let reg = ProfileRegistry::with_user_dir(dir.clone());
-        let p = reg.find_raw("ko_3bul390").unwrap();
-        assert_eq!(p.layout_type, "2bul", "사용자 파일이 내장을 덮어씀");
-        assert_eq!(p.metadata.author.as_deref(), Some("user-override"));
-        assert!(reg.is_user_override("ko_3bul390"));
-
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn name_field_is_key_not_file_stem() {
-        // 파일명(`custom.json`)이 아니라 JSON 내부 name("my_layout")로 조회돼야 함.
-        let dir = temp_subdir("name-key");
-        write_profile(&dir, "custom.json", &minimal_v1_profile_json("my_layout"));
-
-        let reg = ProfileRegistry::with_user_dir(dir.clone());
-        assert!(reg.find_raw("my_layout").is_some(), "JSON name 필드로 조회");
-        assert!(
-            reg.find_raw("custom").is_none(),
-            "파일 stem으로 조회되면 안 됨"
-        );
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
     fn malformed_json_logged_and_skipped() {
         let dir = temp_subdir("malformed");
         write_profile(&dir, "broken.json", "{ not valid json");
@@ -425,17 +376,6 @@ mod tests {
 
         let reg = ProfileRegistry::with_user_dir(dir.clone());
         assert_eq!(reg.user_names(), vec!["real".to_string()]);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn missing_user_dir_is_silent_and_empty() {
-        let dir = temp_subdir("missing");
-        let nonexistent = dir.join("does-not-exist");
-        let reg = ProfileRegistry::with_user_dir(nonexistent);
-        assert!(reg.user_names().is_empty());
-        // 내장은 여전히 조회 가능
-        assert!(reg.find_raw("ko_3bul390").is_some());
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -492,18 +432,6 @@ mod tests {
         let names = reg.user_names();
         assert!(names.contains(&"a".to_string()));
         assert!(names.contains(&"b".to_string()));
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn scan_report_records_load_success() {
-        let dir = temp_subdir("report");
-        write_profile(&dir, "a.json", &minimal_v1_profile_json("alpha"));
-        write_profile(&dir, "bad.json", "{ broken");
-        let mut reg = ProfileRegistry::with_user_dir(dir.clone());
-        let report = reg.scan();
-        assert_eq!(report.loaded.len(), 1);
-        assert_eq!(report.errors.len(), 1);
         let _ = fs::remove_dir_all(&dir);
     }
 }

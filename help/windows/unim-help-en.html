@@ -191,7 +191,7 @@ li { margin: 0.35rem 0; }
 <body>
 <div class="wrap">
 <header class="topbar">
-  <span class="brand">UNIM Help <span class="ver">v0.5.1</span></span>
+  <span class="brand">UNIM Help <span class="ver">v0.5.2</span></span>
   <a class="langswitch" href="unim-help-ko.html">한국어</a>
 </header>
 
@@ -208,7 +208,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#user-guide--3-per-environment-setup">3. Per-environment setup</a></li>
 <li><a href="#user-guide--4-daily-use">4. Daily use</a></li>
 <li><a href="#user-guide--5-settings-gui-tour">5. Settings GUI Tour</a></li>
-<li><a href="#user-guide--511-keyboard-layout-tools-keymap-studio--typing-practice">5.11 Keyboard-layout tools (Keymap Studio / Typing Practice)</a></li>
+<li><a href="#user-guide--512-keyboard-layout-tools-keymap-studio--typing-practice">5.12 Keyboard-layout tools (Keymap Studio / Typing Practice)</a></li>
 <li><a href="#user-guide--6-key-cheat-sheet">6. Key cheat sheet</a></li>
 <li><a href="#user-guide--7-changing-settings-by-hand">7. Changing settings by hand</a></li>
 <li><a href="#user-guide--8-config-files--backup">8. Config files / backup</a></li>
@@ -260,6 +260,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#faq--q38-does-voice-input-send-my-voice-anywhere-why-is-the-model-downloaded-separately">Q38. Does voice input send my voice anywhere? Why is the model downloaded separately?</a></li>
 <li><a href="#faq--q39-how-do-i-install-voice-input">Q39. How do I install voice input?</a></li>
 <li><a href="#faq--q40-the-voice-input-hotkey-conflicts-with-another-program">Q40. The voice input hotkey conflicts with another program.</a></li>
+<li><a href="#faq--q41-what-changes-when-i-upgrade-from-051-or-older-to-052">Q41. What changes when I upgrade from 0.5.1 or older to 0.5.2?</a></li>
 <li><a href="#faq--read-more">Read more</a></li>
 </ol>
 </li>
@@ -283,7 +284,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#troubleshooting--build-failure">Build failure</a></li>
 <li><a href="#troubleshooting--diagnostic-bundle-for-issue-reports">Diagnostic bundle (for issue reports)</a></li>
 <li><a href="#troubleshooting--read-more">Read more</a></li>
-<li><a href="#troubleshooting--16-w-known-windows-limitations-v051">16-W. Known Windows limitations (v0.5.1)</a></li>
+<li><a href="#troubleshooting--16-w-known-windows-limitations-v052">16-W. Known Windows limitations (v0.5.2)</a></li>
 </ol>
 </li>
 </ol>
@@ -301,7 +302,7 @@ Goal of this document: get a first-time user to type one Korean syllable within 
 <h3 id="user-guide--1-what-is-unim-30-second-pitch">1. What is UNIM (30-second pitch)</h3>
 <ul>
 <li><strong>IME</strong> (Input Method Editor): the system component that translates alphabet keystrokes into Korean syllables and shows them in your application. The Microsoft IME bundled with Windows is the obvious example; UNIM is an alternative you can use in its place.</li>
-<li><strong>🪟 What sets UNIM apart on Windows</strong>: the very same Rust core, plugged into Windows through <strong>TSF</strong>. Notepad, Chrome, Word, your terminal — the same composition rules, the same hanja popup, the same AutoTypeFix, and the same <code>config.yaml</code> format as the Linux build. Two copies of the input method are installed, one for 64-bit apps and one for 32-bit apps, so 32-bit-only programs such as KakaoTalk and Hancom Office work too.</li>
+<li><strong>🪟 What sets UNIM apart on Windows</strong>: the very same Rust core, plugged into Windows through <strong>TSF</strong>. Notepad, Chrome, Word, your terminal — the same composition rules, the same hanja popup, the same AutoTypeFix, and the same <code>config.json</code> format as the Linux build. Two copies of the input method are installed, one for 64-bit apps and one for 32-bit apps, so 32-bit-only programs such as KakaoTalk and Hancom Office work too.</li>
 <li><strong>30-second summary</strong>: "Toggle Korean mode → type Korean → Hanja key for Chinese characters → ㄱㄴㄷ for special characters → automatic recovery when you accidentally typed in the wrong mode." That is the entire user-facing value proposition.</li>
 </ul>
 <blockquote>
@@ -364,7 +365,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <li><code>msiexec /x</code> from an elevated PowerShell (rarely needed — the two options above figure out the product code for you)</li>
 </ul>
 <blockquote>
-<p><strong>Voice input is a separate product.</strong> If you installed it, remove <strong>UNIM Voice Input</strong> separately under <strong>Settings → Apps → Installed apps</strong> — uninstalling UNIM does not remove it. Downloaded recognition models stay in <code>%LOCALAPPDATA%\unim\models\</code> (76 MB to 1.4 GB); delete that folder yourself if you no longer need them.</p>
+<p><strong>Voice input is removed together with UNIM</strong> (it has been part of UNIM since 0.5.2). Downloaded recognition models, however, stay in <code>%LOCALAPPDATA%\unim\models\</code> (335 MB to 1.4 GB); delete that folder yourself if you no longer need them.</p>
 </blockquote>
 <blockquote>
 <p><code>unregister-tsf.bat</code> is <strong>not an uninstaller.</strong> It only unregisters the input method's COM entries; your files and settings stay put. For full removal, use one of the three methods above.</p>
@@ -701,7 +702,7 @@ Digit 1   만세 大韓民國| 만만세
 <li>The same <code>hangul → hanja</code> pair can only be registered once. One hangul may have several hanja.</li>
 </ul>
 </li>
-<li><strong>File</strong>: <!-- @platform:linux --><code>~/.config/unim/hanja-userdict.yaml</code><!-- @endplatform --><!-- @platform:windows --><code>%APPDATA%\unim\hanja-userdict.yaml</code><!-- @endplatform --> — everything is stored only there, so <strong>back it up</strong> (§8). You may edit it by hand, but if it becomes unreadable the dictionary is switched off and neither the settings window nor the CLI will overwrite it. "Archive and start fresh" in the settings window (or <code>clear</code>) keeps the broken file as <code>.broken-&lt;date&gt;</code> and starts a new one.</li>
+<li><strong>File</strong>: <!-- @platform:linux --><code>~/.config/unim/hanja-userdict.json</code><!-- @endplatform --><!-- @platform:windows --><code>%APPDATA%\unim\hanja-userdict.json</code><!-- @endplatform --> — everything is stored only there, so <strong>back it up</strong> (§8). You may edit it by hand, but if it becomes unreadable the dictionary is switched off and neither the settings window nor the CLI will overwrite it. "Archive and start fresh" in the settings window (or <code>clear</code>) keeps the broken file as <code>.broken-&lt;date&gt;</code> and starts a new one.</li>
 </ul>
 <blockquote>
 <p>This dictionary is for <strong>hanja conversion</strong>. It is separate from the "Auto-correction Dictionary" used by typo correction (§5.7).</p>
@@ -731,6 +732,7 @@ Digit 1   만세 大韓民國| 만만세
 <li><strong>Forward (English→Korean)</strong>: you thought you were in Korean mode but were actually in English, so <code>gksrmf</code> came out — replaced with <code>한글</code> as soon as the keys clearly read as Korean, usually while you are still typing the word. If the keys also look like the beginning of an English word (e.g. <code>thro</code>, as in "throw"), UNIM waits for the next key; when you then press Space it corrects the word at that point (<code>thro␣</code> → <code>소개 </code>). Complete English words such as <code>the</code> are never touched. Enter and Tab do not trigger a correction.</li>
 <li><strong>Reverse (Korean→English)</strong>: opposite — <code>ㅈㅁㅍㄷ</code> becomes <code>wave</code>.</li>
 </ul>
+<p>If you did not want a correction, press <strong><code>Ctrl+Z</code> right away, before any other key</strong>, to get back what you typed. If UNIM cannot confirm that the corrected word is right before the cursor, it passes <code>Ctrl+Z</code> to the app.</p>
 <h5 id="user-guide--suppression-dictionary-blacklist--user-learning">Suppression dictionary (Blacklist) — user learning</h5>
 <p>When a particular word keeps getting corrected against your wishes:</p>
 <ol>
@@ -738,7 +740,7 @@ Digit 1   만세 大韓民國| 만만세
 <li>The next time the same word triggers AutoTypeFix, the attempt is suppressed and the word is registered as <strong>Tentative</strong>.</li>
 <li>In the GUI's "Suppressed Words" page, select an entry and press <strong>Activate Permanently</strong> to promote Tentative → <strong>Confirmed</strong>. After 4 hours without a retrigger (the default; adjustable between 1 and 12), Tentative auto-flips to <strong>Inactive</strong>. An Inactive entry is removed 30 days after it was last triggered; the same typo is learned again if it comes back.</li>
 </ol>
-<p><strong>Storage</strong>: <code>%APPDATA%\unim\typefix-blacklist.yaml</code>. Changes to the file are picked up automatically a moment later.</p>
+<p><strong>Storage</strong>: <code>%APPDATA%\unim\typefix-blacklist.json</code>. Changes to the file are picked up automatically a moment later.</p>
 <blockquote>
 <p><strong>Auto-correction dictionary (reverse whitelist)</strong> — new in 0.2.0. Select text and use a shortcut to call the <code>RegisterUserDictFromSelection</code> DBus method, registering an English-side entry. Manage entries in the GUI's "Auto-correction Dictionary" page.</p>
 </blockquote>
@@ -765,12 +767,11 @@ Digit 1   만세 大韓民國| 만만세
 </ul>
 </blockquote>
 <h6 id="user-guide--voice-input-windows">Voice input (Windows)</h6>
-<p>Windows has the same voice input as Linux. Speech is recognized <strong>only on this computer</strong> and typed into the focused field; audio is never sent to the internet. It is a <strong>separate, optional installer</strong> from the main UNIM, for <strong>x64 (AMD64) Windows 10/11 only</strong> (Windows on ARM and 32-bit Windows are not supported). Use the settings app. <code>unim-cli</code> also ships on Windows since 0.5.1 and can download models and change settings, but <code>voice toggle/start/stop</code> do not work on Windows; use the hotkey or the voice bar.</p>
+<p>Windows has the same voice input as Linux. Speech is recognized <strong>only on this computer</strong> and typed into the focused field; audio is never sent to the internet. Since 0.5.2 it is <strong>installed together with UNIM</strong> (up to 0.5.1 it was a separate installer). It is for <strong>x64 (AMD64) Windows 10/11 only</strong> (Windows on ARM and 32-bit Windows are not supported). Use the settings app. <code>unim-cli</code> also ships on Windows since 0.5.1 and can download models and change settings, but <code>voice toggle/start/stop</code> do not work on Windows; use the hotkey or the voice bar.</p>
 <ol>
-<li><strong>Install UNIM first.</strong> Without the main UNIM, the voice installer shows a notice and does not install.</li>
-<li>Download <code>unim-voice-&lt;version&gt;-x64.msi</code> (Vulkan build) and <code>SHA256SUMS-voice-msi</code> from <a href="https://github.com/from104/unim/releases">Releases</a>, check the checksum, and run the MSI. The one-line <code>install.ps1</code> asks once before installing whether to add voice input too (default No). To do it in one go without being asked, run <code>$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex</code> in PowerShell (<code>'0'</code> skips it without asking; it installs the main UNIM, then the voice MSI after the same verification; one more UAC prompt appears; if you decline it, the main UNIM stays installed and only voice input is skipped).</li>
-<li><strong>Restart apps that were already running</strong> (or sign out and back in, or reboot). After the voice MSI is installed for the first time, running apps still remember "voice not installed", so they do not receive dictated text until they are restarted. (After updating the main UNIM MSI, running apps likewise keep the old input-method DLL until restarted.)</li>
-<li>In the settings app, on the Voice Input page, press <strong>Download…</strong> next to a model under <strong>Recognition model files</strong> to download a recognition model once. It is downloaded only after you review the name, source, license and size and agree, and it is stored in <code>%LOCALAPPDATA%\unim\models\</code>. The model that fits this computer is recommended: Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB) is chosen automatically only when the computer has a dedicated (non-integrated) Vulkan graphics card; with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (Q4_K_M, about 335 MB) is used. You can change the model later in the same card under "Recognition model" (the gear panel on the voice bar does not have it).</li>
+<li>Install UNIM. Voice input comes with it; the voice bar and hotkey do not appear until you download a recognition model. If the separate "UNIM Voice Input" of 0.5.1 or older is installed, upgrading UNIM removes it and installs the new version in its place. Downloaded models and settings are kept. <strong>Do not install an old <code>unim-voice-&lt;version&gt;-x64.msi</code> again</strong>; it can replace new files with old ones.</li>
+<li><strong>Restart apps that were already running</strong> (or sign out and back in, or reboot). Apps that were running while you installed or updated UNIM keep the old input-method DLL until restarted, so they may not receive dictated text.</li>
+<li>In the settings app, on the Voice Input page, press <strong>Download…</strong> next to a model under <strong>Recognition model files</strong> to download a recognition model once. It is downloaded only after you review the name, source, license and size and agree, and it is stored in <code>%LOCALAPPDATA%\unim\models\</code>. The model that fits this computer is recommended: Cohere Transcribe 2.0 (Q4_K_M, about 1.4 GB) is chosen automatically only when the computer has a dedicated (non-integrated) Vulkan graphics card; with only a CPU or integrated graphics, Qwen3-ASR 0.6B (Q8_0, about 850 MB) is used. The voice bar appears a few seconds after the download finishes. You can change the model later in the same card under "Recognition model" (the gear panel on the voice bar does not have it).</li>
 </ol>
 <p><strong>Using it</strong>: toggle it with the default hotkey <strong><code>Ctrl+Shift+Insert</code></strong> (works in Korean and English mode). <code>Esc</code> also stops it while listening. If another app already uses that key, change it in the Voice Input card under "Voice input toggle shortcut". A small voice bar (microphone and gear buttons) stays on screen and grows into a large bar showing the sound level and recognized text while listening. The gear button switches the microphone, microphone volume, beep and compute device right away; the small bar can be hidden with "Show the voice bar on screen". Typing or moving to another field while listening stops it (this can be changed under "When you type during voice input").</p>
 <ul>
@@ -827,12 +828,16 @@ appear as an inverted block instead of an underline.</p>
 <p><strong>Turning it on</strong></p>
 <p>Pick it from the <strong>Korean commit unit</strong> combo on the <strong>Input Behavior</strong> page of the settings window (§5).</p>
 <p>With <strong>Smart</strong> (the default), word-unit applies <strong>only in MS Word (<code>winword.exe</code>)</strong> and every other app stays syllable-unit. To add another app, put its <strong>executable name</strong> in the "Word-mode apps" list (exact match, case-insensitive). You can find the executable name in Task Manager → <strong>Details</strong> tab.</p>
-<pre><code class="language-yaml"># %APPDATA%\unim\config.yaml — safe to edit by hand; it is picked up shortly after saving
-korean:
-  commit_unit: Smart          # Syllable / Word / Smart — capitalized
-  hanja_output_format: Hanja  # Hanja / HangulHanja / HanjaHangul — capitalized
-  word_mode_apps:
-    - winword.exe
+<p><code>%APPDATA%\unim\config.json</code> is safe to edit by hand; it is picked up shortly after saving. The relevant part (<code>commit_unit</code> is <code>Syllable</code> / <code>Word</code> / <code>Smart</code>, <code>hanja_output_format</code> is <code>Hanja</code> / <code>HangulHanja</code> / <code>HanjaHangul</code>, both capitalized):</p>
+<pre><code class="language-json">{
+  "engine": {
+    "korean": {
+      "commit_unit": "Smart",
+      "hanja_output_format": "Hanja",
+      "word_mode_apps": ["winword.exe"]
+    }
+  }
+}
 </code></pre>
 <p><strong>When it doesn't apply (safety net)</strong></p>
 <ul>
@@ -843,8 +848,25 @@ korean:
 <p>In word-unit mode, AutoTypeFix's reverse correction (Korean→English) only replaces the composition — it never touches already-committed text. In all of the excluded cases above, UNIM automatically falls back to syllable-unit, so it's safe to leave word-unit turned on without worrying about data loss.</p>
 </blockquote>
 <hr />
+<h4 id="user-guide--47-text-snippets-abbreviations">4.7 Text snippets (abbreviations)</h4>
+<p>Register text you use often under a short abbreviation, then type the abbreviation followed by <code>..</code> to replace it with that text. For example, if <code>mail</code> holds your e-mail address, <code>mail..</code> becomes the address.</p>
+<div class="tablewrap"><table><thead><tr><th>Task</th><th>How</th></tr></thead><tbody>
+<tr><td>Add</td><td>Press <code>Ctrl+Shift+F8</code> to open the add window. Text you had selected goes into the abbreviation field. The Snippets page in the settings app works too</td></tr>
+<tr><td>Use</td><td><code>abbreviation..</code> — the abbreviation must follow a space, a line start or punctuation other than <code>_</code></td></tr>
+<tr><td>Undo</td><td><code>Shift+Backspace</code> right after the replacement. Once you type another key it can no longer be undone</td></tr>
+</tbody></table>
+</div>
+<ul>
+<li>With no snippets registered, nothing happens. Snippets are applied before AutoTypeFix.</li>
+<li>They are off in password fields. Abbreviations and texts are never logged.</li>
+<li>An abbreviation is 2 to 32 characters and cannot contain <code>.</code> or spaces. The text can be up to 10,000 characters and span several lines.</li>
+<li>Command line: <code>unim-cli snippet add mail "me@example.com"</code>, <code>unim-cli snippet list</code>, <code>unim-cli snippet export file.tsv</code>.</li>
+<li>IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others) never show committed text to the input method, so UNIM remembers what you just typed. In these apps type the two dots of <code>..</code> within 0.25 seconds of each other, and do not move or press the mouse while typing the abbreviation. Texts with line breaks or tabs, or longer than 500 characters, do not expand.</li>
+<li>Standard legacy fields (WinForms and others) do not expand snippets. When nothing expands, what you typed stays as is.</li>
+</ul>
+<hr />
 <h3 id="user-guide--5-settings-gui-tour">5. Settings GUI Tour</h3>
-<p><strong><code>unim-settings</code></strong> (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the pages below (ten in builds with voice input, nine otherwise) are <strong>identical on both operating systems</strong> — only the way you open the window differs.</p>
+<p><strong><code>unim-settings</code></strong> (Slint, a single codebase shared by Linux and Windows) is the one entry point for settings. That means the pages below (eleven in builds with voice input, ten otherwise) are <strong>identical on both operating systems</strong> — only the way you open the window differs.</p>
 <p><strong>🪟 Opening it on Windows</strong> — three ways, whichever suits you.</p>
 <div class="tablewrap"><table><thead><tr><th>Route</th><th>Steps</th></tr></thead><tbody>
 <tr><td><strong>A. Language bar</strong> (recommended)</td><td><strong>Right-click</strong> the <code>한</code> / <code>A</code> indicator near the clock → <strong>Settings</strong></td></tr>
@@ -859,15 +881,16 @@ korean:
 <blockquote>
 <p><strong>There is no Save button</strong>: changes apply and are written to disk immediately. Just close the window when you're done.</p>
 <p><strong>One exception — if you are in the middle of composing a syllable when you switch layouts</strong>: the new layout applies <strong>after the current composition ends</strong> (not one syllable but until the underline disappears — up to the word boundary in word-commit mode). This is deliberate, so the switch never breaks the character you are typing. To see the change right away, end the composition with Space or <code>Esc</code> first.</p>
-<p>The <strong>[Help]</strong> button at the bottom of the sidebar opens this manual in your default browser.</p>
+<p>The <strong>[Help]</strong> button at the bottom of the sidebar opens this manual in your default browser. The <strong>[About]</strong> button next to it shows the app version.</p>
 </blockquote>
 <p>Typing in "Search settings" at the top right shows the matching items from all settings pages, whichever page is open. Titles and descriptions are matched. The word lists of Suppressed Words, Auto-correction Dictionary and Hanja User Dictionary are not searched. Clearing the search returns to the page you were on.</p>
-<p>Ten pages (left-hand navigation; "Voice Input" appears only in builds that support voice input):</p>
+<p>Eleven pages (left-hand navigation; "Voice Input" appears only in builds that support voice input):</p>
 <h4 id="user-guide--51-page-1--layout">5.1 Page 1 — Layout</h4>
 <!-- screenshot: settings-layout -->
 <div class="tablewrap"><table><thead><tr><th>Card</th><th>Widget</th><th>Note</th></tr></thead><tbody>
 <tr><td><strong>Layout</strong></td><td>Korean layout / English layout</td><td>e.g. <code>ko_2bulstd</code> (Dubeolsik standard) — see §7.1. The sun-arae layout carries a "recommended" badge</td></tr>
 <tr><td><strong>Layout options</strong></td><td>Per-layout rule set</td><td>Shown only when the selected layout has options. Layout-specific dynamic options (e.g. Sebeolsik 390's "sun-arae batchim") appear here</td></tr>
+<tr><td><strong>Splitting double consonants</strong></td><td>Lone double consonant: follow layout / on / off</td><td>When only a double consonant made by tapping the same consonant twice is being composed, Space commits two single consonants (ㄱㄱ). Shown only for layouts with double-initial rules (Sebeolsik, 2-set no-shift). The default "follow layout" uses the layout's value (off in every built-in layout)</td></tr>
 <tr><td><strong>Moachigi (chord input)</strong></td><td>Enable moachigi / Bidirectional jamo combine / chord-window slider</td><td>Shown only for layouts that support moachigi</td></tr>
 </tbody></table>
 </div><h4 id="user-guide--52-page-2--input-behavior">5.2 Page 2 — Input Behavior</h4>
@@ -939,10 +962,13 @@ korean:
 <p><strong>The "entered password field" notification is shown once per field</strong> and again after 10 minutes. In apps where one window is one input field (browsers), moving to another site's password field in the same window within 10 minutes of the first notification is not announced.</p>
 </blockquote>
 <p>The CLI works too: <code>unim-cli config set notify-enabled false</code>, <code>notify-duration-ms</code>, <code>notify-language</code>, <code>notify-show-text</code>, <code>notify-corner</code>, <code>notify-events</code> (comma-separated).</p>
-<h4 id="user-guide--510-page-10--voice-input">5.10 Page 10 — Voice Input</h4>
+<h4 id="user-guide--510-page-10--snippets">5.10 Page 10 — Snippets</h4>
+<!-- screenshot: settings-snippets -->
+<p>Add, edit and delete abbreviations and their texts (§4.7). You can search, sort by column, and import or export a file. The on/off switch, the trigger (default <code>..</code>), the add and undo shortcuts and the apps where snippets stay off are set here too.</p>
+<h4 id="user-guide--511-page-11--voice-input">5.11 Page 11 — Voice Input</h4>
 <!-- screenshot: settings-voice -->
 <p>The last page; it appears in the sidebar only in builds that support voice input. Download and pick the recognition model files in the "Voice Input" card. Shortcuts and usage are under "Voice input toggle hotkey (Linux)" and "Voice input (Windows)" in <a href="#user-guide--44-autotypefix">4.4</a>.</p>
-<h3 id="user-guide--511-keyboard-layout-tools-keymap-studio--typing-practice">5.11 Keyboard-layout tools (Keymap Studio / Typing Practice)</h3>
+<h3 id="user-guide--512-keyboard-layout-tools-keymap-studio--typing-practice">5.12 Keyboard-layout tools (Keymap Studio / Typing Practice)</h3>
 <p><strong>🪟 Included in the Windows installer (MSI) since 0.5.1.</strong> Open <strong>UNIM Keymap Studio</strong> (view and edit layouts) and <strong>UNIM Typing Practice</strong> from the Start menu. Screens and features match the Linux versions (the Linux section below applies as written).</p>
 <ul>
 <li>Layouts saved by Keymap Studio go to <code>%APPDATA%\unim\layouts\</code> and are chosen on the Layout page of the settings window. The import and export dialogs open in your Documents folder.</li>
@@ -978,33 +1004,33 @@ korean:
 </div>
 <hr />
 <h3 id="user-guide--7-changing-settings-by-hand">7. Changing settings by hand</h3>
-<p>The Windows build does not ship a command-line tool (<code>unim-cli</code>). The <strong>settings window (§5)</strong> is the supported way to change settings; edit the config file directly only for the few things the window does not expose.</p>
+<p>The <strong>settings window (§5)</strong> is the supported way to change settings. On the command line you can use <code>unim-cli config set</code> (included in the installer since 0.5.1), and editing the config file directly works too.</p>
 <h4 id="user-guide--71-supported-layouts">7.1 Supported layouts</h4>
 <p>Pick one on the <strong>Layout</strong> page of the settings window.</p>
 <ul>
-<li>Korean: Dubeolsik standard (<code>ko_2bulstd</code>), Sebeolsik 390, Sebeolsik 391, Sebeolsik no-shift</li>
+<li>Korean: Dubeolsik standard (<code>ko_2bulstd</code>), Dubeolsik no-shift (<code>ko_2bul_noshift</code>), Sebeolsik 390, Sebeolsik 391, Sebeolsik no-shift</li>
 <li>English: QWERTY, Dvorak, Colemak, Colemak-DH, Workman</li>
 </ul>
 <h4 id="user-guide--72-editing-the-config-file">7.2 Editing the config file</h4>
-<p>Open <code>%APPDATA%\unim\config.yaml</code> in Notepad or any text editor. Pasting <code>%APPDATA%\unim</code> into the Explorer address bar takes you straight to the folder.</p>
+<p>Open <code>%APPDATA%\unim\config.json</code> in Notepad or any text editor. Pasting <code>%APPDATA%\unim</code> into the Explorer address bar takes you straight to the folder.</p>
 <pre><code class="language-powershell"># Open the settings folder in Explorer
 explorer "$env:APPDATA\unim"
 
 # Or open the file directly in Notepad
-notepad "$env:APPDATA\unim\config.yaml"
+notepad "$env:APPDATA\unim\config.json"
 </code></pre>
 <p>Saving is enough — the change <strong>is picked up shortly afterwards</strong>, with no reboot and no restarting the input method.</p>
 <blockquote>
-<p>⚠️ In YAML, indentation is syntax. Use <strong>spaces, never tabs</strong>, and keep a copy of the file before you edit it. If the file becomes unparseable, UNIM falls back to its default settings.</p>
+<p>⚠️ The file is JSON: keep every <code>"key": value</code> pair inside the braces, put commas between pairs (but not after the last one), and keep a copy of the file before you edit it. If the file becomes unparseable, UNIM falls back to its default settings. Settings files from 0.5.1 or earlier (<code>config.yaml</code>) are converted to <code>config.json</code> once on first start; the old file is left in place.</p>
 </blockquote>
 <hr />
 <h3 id="user-guide--8-config-files--backup">8. Config files / backup</h3>
 <p>Everything lives under <strong><code>%APPDATA%\unim\</code></strong> — usually <code>C:\Users\&lt;you&gt;\AppData\Roaming\unim\</code>. <code>AppData</code> is a hidden folder, so pasting <code>%APPDATA%\unim</code> into the Explorer address bar is the quickest way there.</p>
 <div class="tablewrap"><table><thead><tr><th>File</th><th>Purpose</th><th>Back up?</th></tr></thead><tbody>
-<tr><td><code>config.yaml</code></td><td>General settings (layout, mode, type correction, …)</td><td>YES</td></tr>
-<tr><td><code>typefix-blacklist.yaml</code></td><td>Learned suppressions</td><td>YES</td></tr>
-<tr><td><code>typefix-userdict.yaml</code></td><td>Reverse auto-correction dictionary</td><td>YES</td></tr>
-<tr><td><code>hanja-userdict.yaml</code></td><td>Hanja user dictionary (your own hangul→hanja entries)</td><td>YES</td></tr>
+<tr><td><code>config.json</code></td><td>General settings (layout, mode, type correction, …)</td><td>YES</td></tr>
+<tr><td><code>typefix-blacklist.json</code></td><td>Learned suppressions</td><td>YES</td></tr>
+<tr><td><code>typefix-userdict.json</code></td><td>Reverse auto-correction dictionary</td><td>YES</td></tr>
+<tr><td><code>hanja-userdict.json</code></td><td>Hanja user dictionary (your own hangul→hanja entries)</td><td>YES</td></tr>
 </tbody></table>
 </div>
 <pre><code class="language-powershell"># Back up everything to a dated zip on your Desktop
@@ -1038,7 +1064,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <section class="doc" id="keyboard-shortcuts">
 <h2 id="keyboard-shortcuts--keyboard-shortcuts-guide">Keyboard Shortcuts Guide</h2>
 <p><strong>🪟 Windows</strong></p>
-<p>On Windows, UNIM runs as a <strong>TSF</strong> (Text Services Framework — the standard Windows mechanism for plugging an input method into applications) input method. There is no step for registering a desktop-wide shortcut the way Linux compositors require (the one exception is the optional voice input hotkey, which you can change in the settings app). Instead UNIM intercepts keys <strong>inside the application you are typing in</strong>, or you drive it from the language bar in the taskbar. This document covers only the parts that <strong>differ on Windows</strong>.</p>
+<p>On Windows, UNIM runs as a <strong>TSF</strong> (Text Services Framework — the standard Windows mechanism for plugging an input method into applications) input method. There is no step for registering a desktop-wide shortcut the way Linux compositors require (the one exception is the voice input hotkey, which you can change in the settings app). Instead UNIM intercepts keys <strong>inside the application you are typing in</strong>, or you drive it from the language bar in the taskbar. This document covers only the parts that <strong>differ on Windows</strong>.</p>
 <p>Keys handled by the input engine itself — popup navigation, commit, cancel, backspace during composition — are <strong>identical to Linux</strong>. See <a href="#user-guide--6-key-cheat-sheet">user manual §6 Key cheat sheet</a> for that list.</p>
 <blockquote>
 <p>Korean original: <a href="unim-help-ko.html#keyboard-shortcuts"><code>README-ko.md</code></a></p>
@@ -1051,12 +1077,13 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 </tbody></table>
 </div>
 <p>If you have a selection, that selection is the target; otherwise the word before the cursor is. UNIM <strong>decides the direction</strong> (English→Korean or Korean→English) on its own, so there is no separate key per direction. Think of it as the two GNOME keys <code>Super+K</code> / <code>Shift+Super+K</code> merged into one.</p>
-<p>This is separate from the <strong>automatic</strong> correction in <a href="#user-guide--44-autotypefix">4.4 AutoTypeFix</a> — it is a <strong>manual conversion you trigger yourself</strong>. Use it to fix a word that automatic correction left alone.</p>
+<p>UNIM also intercepts these keys, only when they apply: <code>Ctrl+Z</code> right after an automatic correction (back to what you typed), <code>Shift+Backspace</code> right after a snippet expands (undo), and <code>Ctrl+Shift+F8</code> while snippets are on (add-snippet window).</p>
+<p><code>Ctrl + Shift + Space</code> is separate from the <strong>automatic</strong> correction in <a href="#user-guide--44-autotypefix">4.4 AutoTypeFix</a> — it is a <strong>manual conversion you trigger yourself</strong>. Use it to fix a word that automatic correction left alone.</p>
 <blockquote>
 <p>This key only works inside an app where UNIM is the active input method. If another input method is selected, the key goes to that one first.</p>
 </blockquote>
 <h4 id="keyboard-shortcuts--voice-input-hotkey-ctrl--shift--insert--the-one-global-hotkey">Voice input hotkey (<code>Ctrl + Shift + Insert</code>) — the one global hotkey</h4>
-<p>If you installed the optional voice input (<code>unim-voice-&lt;version&gt;-x64.msi</code>), <strong><code>Ctrl + Shift + Insert</code></strong> turns voice input on and off from any app, in Korean or English mode; while listening, <code>Esc</code> also stops it. Unlike the key above, this one is a <strong>desktop-wide hotkey</strong> registered by the voice program itself (Windows <code>RegisterHotKey</code>), so it works wherever you are. If another program already uses it, a notice appears; change the combination in the settings app, Voice Input card, "Voice input toggle shortcut". See the <a href="#user-guide--voice-input-windows">user guide: Voice input (Windows)</a>. (On Linux the default is the same <code>Ctrl+Shift+Insert</code>; there the engine handles it and the key is not passed on to the app.)</p>
+<p>Once you have downloaded a voice recognition model in the settings app, <strong><code>Ctrl + Shift + Insert</code></strong> turns voice input on and off from any app, in Korean or English mode; while listening, <code>Esc</code> also stops it. Unlike the key above, this one is a <strong>desktop-wide hotkey</strong> registered by the voice program itself (Windows <code>RegisterHotKey</code>), so it works wherever you are. If another program already uses it, a notice appears; change the combination in the settings app, Voice Input card, "Voice input toggle shortcut". See the <a href="#user-guide--voice-input-windows">user guide: Voice input (Windows)</a>. (On Linux the default is the same <code>Ctrl+Shift+Insert</code>; there the engine handles it and the key is not passed on to the app.)</p>
 <hr />
 <h3 id="keyboard-shortcuts--windows--using-the-language-bar-tray-indicator">Windows — using the language bar (tray indicator)</h3>
 <p>The Korean/English indicator next to the taskbar clock (<code>한</code> / <code>A</code>) is UNIM's language bar. It is not a keyboard shortcut, but it is the always-available route to settings and help, so it belongs here.</p>
@@ -1110,7 +1137,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <section class="doc" id="faq">
 <h2 id="faq--unim-faq-english">UNIM FAQ (English)</h2>
 <blockquote>
-<p>The questions people actually ask about UNIM 0.5.1.
+<p>The questions people actually ask about UNIM 0.5.2.
 Each answer carries at least one line of "why it works that way" so you can use it for your next decision, not just as a fact lookup.</p>
 </blockquote>
 <hr />
@@ -1118,11 +1145,11 @@ Each answer carries at least one line of "why it works that way" so you can use 
 <p><strong>🪟 Windows</strong> — compared with Microsoft Korean IME, Nalgaeset, Saenaru</p>
 <div class="tablewrap"><table><thead><tr><th>Item</th><th>UNIM</th><th>Microsoft Korean IME</th><th>Nalgaeset (날개셋)</th><th>Saenaru (새나루)</th></tr></thead><tbody>
 <tr><td>Distribution</td><td>MSI installer</td><td>Built into Windows</td><td>MSI installer</td><td>Installer</td></tr>
-<tr><td>Latest release</td><td>0.5.1 (2026)</td><td>Updated with Windows</td><td>11.01 (2026-10)</td><td>1.1.0-p1 (2010) — none since</td></tr>
+<tr><td>Latest release</td><td>0.5.2 (2026)</td><td>Updated with Windows</td><td>11.01 (2026-10)</td><td>1.1.0-p1 (2010) — none since</td></tr>
 <tr><td>Open source</td><td>✅ MIT, Rust</td><td>✗</td><td>—</td><td>✅</td></tr>
 <tr><td>Input framework</td><td>TSF</td><td>—</td><td>TSF</td><td>—</td></tr>
 <tr><td>64-bit / 32-bit apps</td><td>✅ / ✅ (<code>unim_tsf32.dll</code>, Q30)</td><td>✅ / ✅ (built in)</td><td>x64, x86, ARM64 installers</td><td>—</td></tr>
-<tr><td>Korean layouts</td><td>Dubeolsik, Sebeolsik 390 / 391 / Sunarae, Anmatae</td><td>Dubeolsik, Sebeolsik 390 / Final</td><td>Dubeolsik, Sebeolsik and more</td><td>Dubeolsik, Sebeolsik 390 / Final / Sunarae (+ optional legacy layouts)</td></tr>
+<tr><td>Korean layouts</td><td>Dubeolsik, Dubeolsik no-shift, Sebeolsik 390 / 391 / Sunarae, Anmatae</td><td>Dubeolsik, Sebeolsik 390 / Final</td><td>Dubeolsik, Sebeolsik and more</td><td>Dubeolsik, Sebeolsik 390 / Final / Sunarae (+ optional legacy layouts)</td></tr>
 <tr><td>User layouts</td><td>✅ JSON file (same format as Linux, Q7)</td><td>—</td><td>✅ design your own</td><td>—</td></tr>
 <tr><td>Hanja word conversion</td><td>✅ in TSF apps; legacy-input apps convert only the word just typed (Q37)</td><td>—</td><td>✅ in TSF apps; other apps convert only the last character</td><td>✅ word-unit editing mode</td></tr>
 <tr><td>Same engine and settings as Linux</td><td>✅</td><td>✗</td><td>✗</td><td>✗</td></tr>
@@ -1205,9 +1232,9 @@ Each answer carries at least one line of "why it works that way" so you can use 
 <p><strong>🪟 Windows</strong></p>
 <h4 id="faq--location">Location</h4>
 <pre><code>%APPDATA%\unim\
-├── config.yaml                # General settings (source of truth)
-├── typefix-blacklist.yaml     # Learned suppressions (Suppressed Words tab)
-├── typefix-userdict.yaml      # Reverse auto-correction dictionary (Auto-correction Dictionary tab)
+├── config.json                # General settings (source of truth)
+├── typefix-blacklist.json     # Learned suppressions (Suppressed Words tab)
+├── typefix-userdict.json      # Reverse auto-correction dictionary (Auto-correction Dictionary tab)
 └── layouts\                   # Custom v1 layouts
     └── my_3bul_variant.json
 </code></pre>
@@ -1225,7 +1252,18 @@ Each answer carries at least one line of "why it works that way" so you can use 
 <hr />
 <h3 id="faq--q7-what-layouts-exist-and-can-i-add-my-own">Q7. What layouts exist, and can I add my own?</h3>
 <h4 id="faq--built-in-korean-layouts">Built-in Korean layouts</h4>
-<p><code>ko_2bulstd</code> (Dubeolsik standard), <code>ko_3bul390</code> (Sebeolsik 390), <code>ko_3bul391</code>, <code>ko_3bul_noshift</code>, <code>ko_3bul_anmatae</code> (Ahnmatae, chord/moachigi).</p>
+<p><code>ko_2bulstd</code> (Dubeolsik standard), <code>ko_2bul_noshift</code> (Dubeolsik without Shift), <code>ko_3bul390</code> (Sebeolsik 390), <code>ko_3bul391</code>, <code>ko_3bul_noshift</code>, <code>ko_3bul_anmatae</code> (Ahnmatae, chord/moachigi).</p>
+<h5 id="faq--dubeolsik-no-shift-ko_2bul_noshift">Dubeolsik no-shift (<code>ko_2bul_noshift</code>)</h5>
+<p>The 2-set layout without Shift. Keys are where the standard layout has them; only these rules are added.</p>
+<div class="tablewrap"><table><thead><tr><th>Keys</th><th>Result</th><th>Note</th></tr></thead><tbody>
+<tr><td><code>ㄱㄱㅗ</code></td><td>꼬</td><td>the same consonant twice makes a double consonant</td></tr>
+<tr><td><code>ㅕㅣ</code>, <code>ㅑㅣ</code></td><td>ㅖ, ㅒ</td><td></td></tr>
+<tr><td><code>ㅎㅏㄱㄱㅛ</code></td><td>학교</td><td>next to a final consonant it splits like the standard layout</td></tr>
+<tr><td><code>ㅎㅏㄱㄱㅛㅛ</code></td><td>하꾜</td><td>typing the last vowel once more pulls the final into a double initial. Backspace right after undoes it</td></tr>
+<tr><td><code>ㅎㅏㄱㄱㅛㅛㅛ</code></td><td>학교ㅛㅛ</td><td>the same vowel three times counts as stretching and undoes the pull. Turn this off with <code>unim-cli config set korean-vowel-pull-stretch-cancel false</code></td></tr>
+</tbody></table>
+</div>
+<p>In apps connected through IBus, and in legacy fields and IMM32 apps (other than terminals) on Windows, the already committed syllable cannot be rewritten, so nothing is pulled and the text stays as typed. In Windows terminals, moving or clicking the mouse while typing the word also stops the pull.</p>
 <blockquote>
 <p>Note: Qwerty Sebeolsik (<code>ko_3bul_qwerty</code>) is preserved as a research reference, not as a built-in.
 Copy <code>docs/references/keymaps/ko_3bul_qwerty_v2.json</code> to <code>~/.config/unim/layouts/ko_3bul_qwerty.json</code> to activate it as a user profile.</p>
@@ -1308,14 +1346,18 @@ cargo --version              # 1.95.0+
 </tbody></table>
 </div>
 <p>Set to <code>0</code> to disable moachigi entirely.</p>
-<p><strong>🪟 Windows</strong> — adjust with the slider under <strong>Settings window → Layout page → Moachigi (chord input)</strong>. Since 0.5.1 <code>unim-cli config set</code> works too, as does editing <code>%APPDATA%\unim\config.yaml</code> directly (takes effect after about 2 seconds).</p>
+<p><strong>🪟 Windows</strong> — adjust with the slider under <strong>Settings window → Layout page → Moachigi (chord input)</strong>. Since 0.5.1 <code>unim-cli config set</code> works too, as does editing <code>%APPDATA%\unim\config.json</code> directly (takes effect after about 2 seconds).</p>
 <h3 id="faq--q20-when-i-hold-a-key-too-long-the-same-letter-is-typed-several-times">Q20. When I hold a key too long, the same letter is typed several times.</h3>
 <p>If you hold a key down (e.g. because of a tremor), the OS re-fires the same key rapidly (auto-repeat). UNIM has a <strong>Suppress Composition Key Auto-repeat (accessibility)</strong> option that makes the daemon ignore those repeats. Suppression applies to the <strong>Korean/English toggle key and character keys in Korean mode</strong>; repeats of editing keys (Backspace, arrows) and direct English typing are left alone. The default is off, so nothing changes until you enable it.</p>
 <p><strong>🪟 Windows</strong></p>
-<p>To enable it — turn on Suppress Composition Key Auto-repeat in the <strong>settings window</strong>. If opening the settings window is awkward, editing <code>%APPDATA%\unim\config.yaml</code> works just as well (takes effect after about 2 seconds).</p>
-<pre><code class="language-yaml">engine:
-  ignore_key_repeat: true
+<p>To enable it — turn on Suppress Composition Key Auto-repeat in the <strong>settings window</strong>. If opening the settings window is awkward, editing <code>%APPDATA%\unim\config.json</code> works just as well (takes effect after about 2 seconds).</p>
+<pre><code class="language-json">{
+  "engine": {
+    "ignore_key_repeat": true
+  }
+}
 </code></pre>
+<p>(Just add the <code>"ignore_key_repeat": true</code> line inside the existing <code>"engine"</code> object.)</p>
 <p>It behaves <strong>the same way as on Linux</strong> — only the Korean/English toggle key and character keys in Korean mode are covered; repeats of editing keys (Backspace, arrows) and direct English typing are left alone. The default is off.</p>
 <blockquote>
 <p>If repeats still get through with this on, also slow down Windows' own key repeat settings (<strong>Control Panel → Keyboard → Repeat delay / Repeat rate</strong>). The two settings are independent, so using both together is fine.</p>
@@ -1341,7 +1383,7 @@ cargo --version              # 1.95.0+
 </li>
 <li>
 <p>Until then, verify integrity by <strong>comparing the SHA256 hash</strong> against <code>SHA256SUMS-msi</code>, which is published alongside the MSI in the release.</p>
-<pre><code class="language-powershell">Get-FileHash .\unim-0.5.1-x64.msi -Algorithm SHA256
+<pre><code class="language-powershell">Get-FileHash .\unim-0.5.2-x64.msi -Algorithm SHA256
 </code></pre>
 </li>
 <li>
@@ -1366,7 +1408,7 @@ cargo --version              # 1.95.0+
 <pre><code class="language-powershell"># Inspect first, then run
 &amp; ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
 # Pin a specific version
-$env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+$env:UNIM_VERSION='v0.5.2'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 </code></pre>
 </li>
 </ol>
@@ -1425,7 +1467,7 @@ $env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/m
 <h3 id="faq--q31-does-the-windows-build-have-the-same-features-as-the-linux-build">Q31. Does the Windows build have the same features as the Linux build?</h3>
 <p><strong>🪟 Windows</strong> — <strong>The input core is identical; the surrounding tooling differs.</strong> Hangul composition, layout selection, the Hanja / special character / emoji popups, AutoTypeFix (forward, reverse, and learning), suppressed words, and the auto-correction dictionary all run on the <strong>same Rust core</strong>. This table is the complete list of differences.</p>
 <div class="tablewrap"><table><thead><tr><th>Item</th><th>Linux</th><th>Windows</th></tr></thead><tbody>
-<tr><td>Settings window</td><td>settings app (<code>unim-settings</code>)</td><td>settings app (<code>unim-settings.exe</code>) — Layout / Input Behavior / Keys &amp; Switching / Accessibility / Typo Correction / Suppressed Words / Auto-correction Dictionary / Hanja User Dictionary / Notifications, 9 pages (10 with Voice Input in builds that support it)</td></tr>
+<tr><td>Settings window</td><td>settings app (<code>unim-settings</code>)</td><td>settings app (<code>unim-settings.exe</code>) — Layout / Input Behavior / Keys &amp; Switching / Accessibility / Typo Correction / Suppressed Words / Auto-correction Dictionary / Hanja User Dictionary / Notifications / Snippets, 10 pages (11 with Voice Input in builds that support it)</td></tr>
 <tr><td>Applying settings</td><td>daemon propagates immediately</td><td>immediate from the settings window; ~2 seconds when you edit the file directly</td></tr>
 <tr><td><code>unim-cli</code> command-line tool</td><td>yes</td><td>yes (since 0.5.1; daemon commands <code>trigger</code>, <code>commit-text</code>, <code>daemon</code>, <code>voice toggle/start/stop</code> are unsupported)</td></tr>
 <tr><td>Keymap Studio · Typing Practice</td><td>yes</td><td>yes (since 0.5.1, Start menu)</td></tr>
@@ -1504,10 +1546,10 @@ $env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/m
 <p>What works in which app is tabulated in <a href="#user-guide--differences-by-app">user manual §4.2 "Differences by app"</a>. If you can help push past these limits (measuring other request methods, upstream patches, etc.), see <a href="https://github.com/from104/unim#known-limitations-and-help-wanted">README — Known limitations and help wanted</a>.</p>
 <hr />
 <h3 id="faq--q38-does-voice-input-send-my-voice-anywhere-why-is-the-model-downloaded-separately">Q38. Does voice input send my voice anywhere? Why is the model downloaded separately?</h3>
-<p><strong>It sends nothing.</strong> Speech recognition runs only on your computer: neither your voice nor the recognized text goes out over the internet. No cloud recognition service is involved, so no account is needed. That is also why the model file (about 76 MB to 1.4 GB) has to live on your computer; it is not in the package, so you download it <strong>once</strong>. After that, voice input works offline.</p>
+<p><strong>It sends nothing.</strong> Speech recognition runs only on your computer: neither your voice nor the recognized text goes out over the internet. No cloud recognition service is involved, so no account is needed. That is also why the model file (about 335 MB to 1.4 GB) has to live on your computer; it is not in the package, so you download it <strong>once</strong>. After that, voice input works offline.</p>
 <ul>
 <li>
-<p><strong>Which model</strong>: with a dedicated (non-integrated) graphics card, Cohere Transcribe 2.0 (about 1.4 GB, Apache-2.0); with only a CPU or integrated graphics, Cohere Transcribe 2.0 Nano (about 335 MB, Apache-2.0). The settings app marks the better fit "Recommended".</p>
+<p><strong>Which model</strong>: with a dedicated (non-integrated) graphics card, Cohere Transcribe 2.0 (about 1.4 GB, Apache-2.0); with only a CPU or integrated graphics, Qwen3-ASR 0.6B (about 850 MB, Apache-2.0). The settings app marks the better fit "Recommended".</p>
 </li>
 <li>
 <p><strong>From where</strong>: the <code>handy-computer</code> repositories on Hugging Face. Before downloading, a consent dialog shows the source, license, size and destination folder, and nothing is downloaded without your consent. The file is verified against a checksum.</p>
@@ -1517,17 +1559,26 @@ $env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/m
 </li>
 </ul>
 <p>Step by step: <a href="#user-guide--voice-input-windows">user guide: Voice input (Windows)</a>. If something goes wrong: <a href="#troubleshooting--15-1-no-voice-model-yet-appears-or-the-model-download-fails">troubleshooting 15-1</a>.</p>
-<p><strong>Does it work on Windows?</strong> Yes. Install the separate, optional <code>unim-voice-&lt;version&gt;-x64.msi</code> after the main UNIM (checksum <code>SHA256SUMS-voice-msi</code>, or run <code>install.ps1</code> with <code>$env:UNIM_VOICE='1'</code>). The default hotkey is <code>Ctrl+Shift+Insert</code>; change it in the settings app. It is for x64 (AMD64) Windows only. Apps that were already running when you first installed it do not receive the text until you <strong>restart them (or sign out and back in, or reboot)</strong>. Recognition stays on this computer, as on Linux. It is intentionally not entered into password fields. If it does not work, see <a href="#troubleshooting--15-2-windows--voice-input-does-not-work">Troubleshooting</a>.</p>
+<p><strong>Does it work on Windows?</strong> Yes. Since 0.5.2 it is installed together with UNIM; download a recognition model in the settings app to start using it (until then the voice bar and hotkey do not appear). The default hotkey is <code>Ctrl+Shift+Insert</code>; change it in the settings app. It is for x64 (AMD64) Windows only. Apps that were already running when you installed or updated UNIM do not receive the text until you <strong>restart them (or sign out and back in, or reboot)</strong>. Recognition stays on this computer, as on Linux. It is intentionally not entered into password fields. If it does not work, see <a href="#troubleshooting--15-2-windows--voice-input-does-not-work">Troubleshooting</a>.</p>
 <h3 id="faq--q39-how-do-i-install-voice-input">Q39. How do I install voice input?</h3>
 <p>It is <strong>optional</strong> and not part of the default install. Install it separately as below, then download a recognition model once (Q38 above).</p>
 <ul>
-<li><strong>Windows</strong>: install UNIM first, then <code>unim-voice-&lt;version&gt;-x64.msi</code>. The one-line installer <code>install.ps1</code> asks whether to install voice input too; set <code>$env:UNIM_VOICE='1'</code> to install both files in turn without asking, or <code>'0'</code> to skip it without asking.</li>
+<li><strong>Windows</strong>: nothing extra to install. It is part of UNIM (since 0.5.2), and upgrading UNIM removes the separate "UNIM Voice Input" of 0.5.1 or older.</li>
 </ul>
-<p>After installing, download a model in the settings app's "Voice input" page and press <code>Ctrl+Shift+Insert</code> to start. To remove it, uninstall only the voice package (on Windows, "UNIM Voice Input" under Settings, Apps); UNIM itself is not affected.</p>
+<p>After installing, download a model in the settings app's "Voice input" page and press <code>Ctrl+Shift+Insert</code> to start. On Linux, to remove it uninstall only the <code>unim-voice</code> package; UNIM itself is not affected. On Windows it is part of UNIM and is not removed separately; deleting the downloaded models makes the voice bar and hotkey disappear again.</p>
 <hr />
 <h3 id="faq--q40-the-voice-input-hotkey-conflicts-with-another-program">Q40. The voice input hotkey conflicts with another program.</h3>
 <p>Change the default <code>Ctrl+Shift+Insert</code> to another combination under the settings app's "Voice input", "Voice input toggle hotkey".</p>
 <p>On Windows, if another program already holds the same key and registration fails, a notice appears; change it to another combination in the settings app. The checklist for when voice input does not work is in <a href="#troubleshooting--15-2-windows--voice-input-does-not-work">Troubleshooting</a>.</p>
+<hr />
+<h3 id="faq--q41-what-changes-when-i-upgrade-from-051-or-older-to-052">Q41. What changes when I upgrade from 0.5.1 or older to 0.5.2?</h3>
+<ul>
+<li><strong>Settings files become JSON.</strong> On the first run UNIM converts the old YAML settings and user dictionaries once and keeps the old files. If you go back to 0.5.1 it reads the old settings, but not values changed in the meantime.</li>
+<li><strong>The voice model list changes.</strong> Zipformer Korean and Dolphin small are gone, and Qwen3-ASR 0.6B is new. Old model files you downloaded stay on disk; delete them yourself if you no longer need them.</li>
+<li><strong>The separate "UNIM Voice Input" is removed automatically</strong>, because voice input is now part of UNIM. Downloaded models and settings stay.</li>
+<li><strong>Reboot or sign in again</strong> after installing. Apps left open keep using the old input method until you restart them.</li>
+</ul>
+<p>The full list is in the <a href="https://github.com/from104/unim/blob/main/CHANGELOG.md">changelog</a>.</p>
 <hr />
 <h3 id="faq--read-more">Read more</h3>
 <ul>
@@ -1731,7 +1782,7 @@ taskkill /f /im ctfmon.exe
 <p>To look at the configuration files directly, paste this into the Explorer address bar:</p>
 <pre><code>%APPDATA%\unim
 </code></pre>
-<p><code>config.yaml</code> (all settings) and <code>typefix-blacklist.yaml</code> (suppression words) live there.</p>
+<p><code>config.json</code> (all settings) and <code>typefix-blacklist.json</code> (suppression words) live there.</p>
 <h4 id="troubleshooting--fix-4">Fix</h4>
 <ul>
 <li>Master toggle off → flip ON in the GUI.</li>
@@ -1770,7 +1821,7 @@ taskkill /f /im ctfmon.exe
 <tr><td>One specific word</td><td>BS + Hangul to roll back → next time the same word triggers, it auto-registers as Tentative</td></tr>
 <tr><td>Frequent regrets</td><td>Settings app → "Typo Correction" → bump tentative-expiry hours</td></tr>
 <tr><td>Reverse fires in English mode</td><td>Check the reverse-correction options on the settings app's "Typo Correction" page</td></tr>
-<tr><td>Hand-edit</td><td>Open <code>%APPDATA%\unim\typefix-blacklist.yaml</code> in Notepad</td></tr>
+<tr><td>Hand-edit</td><td>Open <code>%APPDATA%\unim\typefix-blacklist.json</code> in Notepad</td></tr>
 </tbody></table>
 </div>
 <blockquote>
@@ -1780,18 +1831,18 @@ taskkill /f /im ctfmon.exe
 <h3 id="troubleshooting--10-settings-wont-save--changes-dont-take-effect">10. "Settings won't save / changes don't take effect"</h3>
 <p><strong>🪟 Windows</strong></p>
 <h4 id="troubleshooting--diagnosis-3">Diagnosis</h4>
-<p>All settings live in one file, <code>%APPDATA%\unim\config.yaml</code>. Paste <code>%APPDATA%\unim</code> into the Explorer address bar to open the folder.</p>
+<p>All settings live in one file, <code>%APPDATA%\unim\config.json</code>. Paste <code>%APPDATA%\unim</code> into the Explorer address bar to open the folder.</p>
 <ol>
-<li>Check that <code>config.yaml</code> exists and that its <strong>Date modified</strong> matches when you last saved.</li>
+<li>Check that <code>config.json</code> exists and that its <strong>Date modified</strong> matches when you last saved.</li>
 <li>If the timestamp did not change, the save itself failed — close the settings app, reopen it, and save again.</li>
 <li>If the timestamp did change but typing does not reflect it, go to the fixes below.</li>
 </ol>
 <h4 id="troubleshooting--fix-7">Fix</h4>
 <ul>
-<li><strong>Most common cause — when the change takes effect.</strong> Windows has no daemon pushing settings out. UNIM checks whether <code>config.yaml</code> changed <strong>when input focus returns to the app</strong>, and reloads then. After changing a setting, <strong>click away from the app you are typing in and back again</strong> and it will apply.</li>
+<li><strong>Most common cause — when the change takes effect.</strong> Windows has no daemon pushing settings out. UNIM checks whether <code>config.json</code> changed <strong>when input focus returns to the app</strong>, and reloads then. After changing a setting, <strong>click away from the app you are typing in and back again</strong> and it will apply.</li>
 <li>If that does not work, fully close and reopen the app.</li>
 <li>If it stays wrong across several apps, sign out and back in.</li>
-<li>A <strong>read-only</strong> <code>%APPDATA%\unim</code> folder or <code>config.yaml</code> blocks saving. Right-click the file → <code>Properties</code> → clear <strong>Read-only</strong>.</li>
+<li>A <strong>read-only</strong> <code>%APPDATA%\unim</code> folder or <code>config.json</code> blocks saving. Right-click the file → <code>Properties</code> → clear <strong>Read-only</strong>.</li>
 <li>On a managed PC, <code>%APPDATA%</code> may be locked down by policy, which prevents saving — that one is a question for your administrator.</li>
 </ul>
 <hr />
@@ -1849,14 +1900,14 @@ taskkill /f /im ctfmon.exe
 </ul>
 <hr />
 <h3 id="troubleshooting--15-1-no-voice-model-yet-appears-or-the-model-download-fails">15-1. "No voice model yet" appears, or the model download fails</h3>
-<p><strong>🪟 Windows</strong> (needs the separate voice MSI, <code>unim-voice-&lt;version&gt;-x64.msi</code>)</p>
+<p><strong>🪟 Windows</strong></p>
 <p><strong>Symptom</strong>: you turn voice input on and the voice bar says "No voice model yet / Click to download in Settings" (「음성 모델이 없어요 / 눌러서 설정에서 받기」 on a Korean system). Or a model download ends with an error.</p>
-<p><strong>Fix</strong>: click the bar to open the settings app (or open it yourself), go to the Voice Input page, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the <a href="#user-guide--voice-input-windows">user guide: Voice input (Windows)</a>. (Since 0.5.1 <code>unim-cli voice model download &lt;id&gt;</code> also works on Windows.)</p>
+<p><strong>Fix</strong>: click the bar to open the settings app (or open it yourself), go to the Voice Input page, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or qwen3-asr-0.6b if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the <a href="#user-guide--voice-input-windows">user guide: Voice input (Windows)</a>. (Since 0.5.1 <code>unim-cli voice model download &lt;id&gt;</code> also works on Windows.)</p>
 <p>If the download fails, the settings app shows one of the messages below. They mean the same as on Linux.</p>
 <div class="tablewrap"><table><thead><tr><th>Message</th><th>Cause</th><th>Fix</th></tr></thead><tbody>
 <tr><td>Could not connect to the internet</td><td>Network is down</td><td>Check the connection and press "Download…" again; it resumes</td></tr>
 <tr><td>The server refused (HTTP …)</td><td>A temporary problem or rate limit on Hugging Face's side</td><td>Try again later. If it keeps happening, tell us on <a href="https://github.com/from104/unim/issues">GitHub Issues</a></td></tr>
-<tr><td>Not enough disk space</td><td>Not enough free space on the drive that holds <code>%LOCALAPPDATA%</code> (a model is about 76 MB to 1.4 GB)</td><td>Free the amount shown, then download again; what was already downloaded is kept and resumed</td></tr>
+<tr><td>Not enough disk space</td><td>Not enough free space on the drive that holds <code>%LOCALAPPDATA%</code> (a model is about 335 MB to 1.4 GB)</td><td>Free the amount shown, then download again; what was already downloaded is kept and resumed</td></tr>
 <tr><td>The downloaded file is damaged</td><td>The checksum does not match</td><td>Delete that model in the same card, then download again</td></tr>
 <tr><td>Downloading in another window</td><td>The settings app is already downloading that model</td><td>Wait for it, or close that window and try again</td></tr>
 </tbody></table>
@@ -1865,16 +1916,16 @@ taskkill /f /im ctfmon.exe
 <hr />
 <h3 id="troubleshooting--15-2-windows--voice-input-does-not-work">15-2. Windows — voice input does not work</h3>
 <p><strong>🪟 Windows</strong></p>
-<p>Voice input is a separate installer (<code>unim-voice-&lt;version&gt;-x64.msi</code>) from the main UNIM. Check the symptoms in order.</p>
+<p>Since 0.5.2, voice input is installed together with UNIM. Check the symptoms in order.</p>
 <ol>
-<li><strong>The voice bar does not appear or the hotkey does nothing</strong> — check that the main UNIM and then the voice MSI are installed (if the Voice Input card in the settings app says the voice input module is not installed (unim-voice MSI), the voice MSI is missing). The voice MSI refuses to install without the main UNIM.</li>
-<li><strong>Speech seems recognized but no text reaches the app</strong> — apps that were <strong>already running</strong> when you first installed the voice MSI still remember "voice not installed" (it is checked once per app). <strong>Restart those apps, or sign out and back in, or reboot.</strong> The same applies after updating the main UNIM MSI: running apps keep the old input-method DLL until restarted. If it still fails, click the text field in that app to focus it and turn voice input on again. Text is intentionally not entered into password fields, outside text fields, or after the foreground window changed.</li>
+<li><strong>The voice bar does not appear or the hotkey does nothing</strong> — the voice bar and hotkey do not appear until a recognition model is downloaded. Download one on the Voice Input page of the settings app; they appear a few seconds later. If a model is present and the bar is still missing, check that "Show the voice bar on screen" is on. If the page says "Voice input files are missing", reinstall UNIM.</li>
+<li><strong>Speech seems recognized but no text reaches the app</strong> — apps that were <strong>already running</strong> when you installed or updated UNIM keep the old input-method DLL until restarted. <strong>Restart those apps, or sign out and back in, or reboot.</strong> If it still fails, click the text field in that app to focus it and turn voice input on again. Text is intentionally not entered into password fields, outside text fields, or after the foreground window changed.</li>
 <li><strong>A "Can't use the microphone" notice appears</strong> (shown as 「마이크를 쓸 수 없어요」 on a Korean system) — the microphone is blocked in Windows privacy settings. Click the notice to open the microphone privacy settings, then turn on Microphone access and "Let apps access your microphone" (including desktop apps). If the notice says "마이크를 다른 앱이 쓰고 있어요" (another app is using the microphone), close that app; if it says "마이크가 없어요" (no microphone), plug one in.</li>
 <li><strong>The hotkey (<code>Ctrl+Shift+Insert</code>) does nothing</strong> — another program may use the same key. If registration fails a notice appears; change it to another combination under "Voice input toggle shortcut" in the Voice Input card of the settings app.</li>
 <li><strong>It does not work in a password field</strong> — intended. Dictated text is never entered into password fields, including Chromium password fields.</li>
 <li><strong>"음성 모델이 없어요" (No voice model yet) / model download fails</strong> — download the model in the settings app (see the Windows part of <a href="#troubleshooting--15-1-no-voice-model-yet-appears-or-the-model-download-fails">15-1</a>). Model files live in <code>%LOCALAPPDATA%\unim\models\</code>.</li>
 </ol>
-<p>When reporting an issue, attach <code>%TEMP%\unim-popup-win.log</code> and <code>%TEMP%\unim-voice.log</code> (recognition, model, hotkey and microphone errors are logged there). For a problem while installing voice input with <code>install.ps1</code>, also attach <code>%TEMP%\unim-voice-install.log</code>.</p>
+<p>When reporting an issue, attach <code>%TEMP%\unim-popup-win.log</code> and <code>%TEMP%\unim-voice.log</code> (recognition, model, hotkey and microphone errors are logged there). For a problem while installing voice input with <code>install.ps1</code>, also attach <code>%TEMP%\unim-install.log</code>.</p>
 <h3 id="troubleshooting--build-failure">Build failure</h3>
 <p><strong>🪟 Windows</strong> — UNIM for Windows is distributed <strong>only as an MSI installer</strong>; there is no reason for an end user to build from source. If the installation itself failed, see "Reinstall · Repair · Uninstall" above. Developers building from source should refer to the <code>docs/dev/windows/</code> documents in the repository.</p>
 <hr />
@@ -1885,13 +1936,13 @@ taskkill /f /im ctfmon.exe
 <li><strong>Windows version</strong> — <code>Win</code>+<code>R</code> → <code>winver</code>. Report the version and build number from the dialog.</li>
 <li><strong>UNIM version</strong> — from the settings app (<code>unim-settings.exe</code>), or the <code>About</code> item in the UNIM language-bar button menu.</li>
 <li><strong>Name and version of the app where it happens</strong> — this matters most, since behavior varies per app. Whether the app is 32-bit or 64-bit also helps (Task Manager → Details → right-click the process → <code>Properties</code>).</li>
-<li><strong>Configuration file</strong> — <code>%APPDATA%\unim\config.yaml</code>.</li>
+<li><strong>Configuration file</strong> — <code>%APPDATA%\unim\config.json</code>.</li>
 <li><strong>Diagnostic log</strong> — turn on <code>UNIM_DEBUG_LOG</code> as described at the top of this document, reproduce the symptom, then collect <code>%TEMP%\unim-tsf.log</code>. For popup problems, include <code>%TEMP%\unim-popup-win.log</code> as well.</li>
 </ol>
 <p>Pasting this into a Command Prompt gathers the logs onto your Desktop:</p>
 <pre><code class="language-bat">copy "%TEMP%\unim-tsf.log" "%USERPROFILE%\Desktop\unim-report-tsf.log"
 copy "%TEMP%\unim-popup-win.log" "%USERPROFILE%\Desktop\unim-report-popup.log"
-copy "%APPDATA%\unim\config.yaml" "%USERPROFILE%\Desktop\unim-report-config.yaml"
+copy "%APPDATA%\unim\config.json" "%USERPROFILE%\Desktop\unim-report-config.json"
 </code></pre>
 <blockquote>
 <p>⚠️ <strong>Open and skim the files before attaching them.</strong> If you also had <code>UNIM_DEBUG_CONTENT</code> on, the text you actually typed is in the log. Remove anything with passwords or personal information before uploading.</p>
@@ -1906,8 +1957,8 @@ copy "%APPDATA%\unim\config.yaml" "%USERPROFILE%\Desktop\unim-report-config.yaml
 </ul>
 <hr />
 <p><strong>🪟 Windows</strong></p>
-<h3 id="troubleshooting--16-w-known-windows-limitations-v051">16-W. Known Windows limitations (v0.5.1)</h3>
-<p>Windows support was newly added in v0.4.0. Below are the limitations known as of v0.5.1. <strong>Anything not listed here has simply not been verified yet</strong> — if you run into it, please report it.</p>
+<h3 id="troubleshooting--16-w-known-windows-limitations-v052">16-W. Known Windows limitations (v0.5.2)</h3>
+<p>Windows support was newly added in v0.4.0. Below are the limitations known as of v0.5.2. <strong>Anything not listed here has simply not been verified yet</strong> — if you run into it, please report it.</p>
 <div class="tablewrap"><table><thead><tr><th>Item</th><th>Status</th><th>Notes</th></tr></thead><tbody>
 <tr><td>Composition breaks / previous character lost in some apps</td><td>⚠️ Known limitation</td><td>Behavioral differences in the Windows compatibility layer (CUAS) used when an app does not draw the composition string itself. UNIM falls back, but not perfectly in every app. See §3-W</td></tr>
 <tr><td>Windows Defender flags <code>unim_tsf.dll</code> as a trojan (<code>*.B!ml</code> ML heuristic)</td><td>⚠️ Known false positive</td><td>No hooking/injection APIs in the binary — the trigger is an unsigned DLL with an empty <code>VERSIONINFO</code> block, not actual behavior. Signing + metadata planned for an upcoming release. See §4-W</td></tr>
@@ -1915,6 +1966,7 @@ copy "%APPDATA%\unim\config.yaml" "%USERPROFILE%\Desktop\unim-report-config.yaml
 <tr><td>32-bit apps such as KakaoTalk and Hancom Office</td><td>✅ Supported (limited verification)</td><td>Covered by also installing the 32-bit input method (<code>unim_tsf32.dll</code>). If it does not appear, see §2-W</td></tr>
 <tr><td>Individual symptoms inside 32-bit apps</td><td>❓ Unverified</td><td>Hangul input itself is confirmed, but per-app details are outside what has been tested</td></tr>
 <tr><td>Word-level composition in legacy-input (IMM32) apps</td><td>⚠️ Known limitation</td><td>Apps that take input through IMM32, such as KakaoTalk, Hancom Hangul and Telegram, compose one syllable at a time even when the commit unit is "word". That path handles only one composing character</td></tr>
+<tr><td>Fields where snippets do not expand</td><td>⚠️ Known limitation</td><td>Standard legacy fields (WinForms and others) do not expand snippets. In IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others) a snippet expands only when the two dots of <code>..</code> are typed within 0.25 seconds of each other, and not when the mouse was moved or pressed meanwhile or the text has several lines or more than 500 characters. This is deliberate, so the wrong text is never deleted</td></tr>
 <tr><td>Tray icon / resident indicator</td><td>❌ Not present</td><td>On Windows the <strong>UNIM button in the language bar (input indicator)</strong> fills that role</td></tr>
 <tr><td><code>unim-cli</code> command-line tool</td><td>⚠️ Partial</td><td>Ships in the MSI since 0.5.1 (added to the system PATH). Config read/write, dictionaries, Korean/English conversion and <code>voice model</code> commands work; commands that need the daemon (<code>trigger</code>, <code>commit-text</code>, <code>daemon</code>, <code>voice toggle/start/stop</code>) print a Windows-unsupported notice and exit</td></tr>
 <tr><td>Sandboxed Microsoft Store (UWP) apps</td><td>⚠️ Known limitation</td><td>They cannot open the shared store behind "all windows share Korean/English state" (<code>mode_sharing: Global</code>, the default), so they keep their own Korean/English state. Other apps (including elevated ones) are shared</td></tr>

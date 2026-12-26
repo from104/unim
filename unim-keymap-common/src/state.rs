@@ -12,6 +12,7 @@ use unim::keystroke::profile::ProfileRegistry;
 pub type SharedRegistry = Rc<RefCell<ProfileRegistry>>;
 
 /// 기본 사용자 디렉토리(`~/.config/unim/layouts/`)로 레지스트리를 생성해 감싸기.
+#[must_use]
 pub fn new_shared_registry() -> SharedRegistry {
     Rc::new(RefCell::new(ProfileRegistry::new()))
 }

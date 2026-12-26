@@ -120,11 +120,12 @@ gboolean unim_dbus_is_composing(UnimDbusContext *ctx);
 gboolean unim_dbus_voice_active(UnimDbusContext *ctx);
 
 /**
- * 음성 입력이 듣는 중일 때만 IM 우회로 앱에 그대로 넘기는 키를 데몬에 비동기로 알린다
+ * IM 우회로 앱에 그대로 넘기는 편집·이동 키를 데몬에 비동기로 알린다
  * (`SurroundingHint(KEY)` — GNOME 확장이 우회 키를 알리는 것과 같은 방식). 데몬 왕복은 만들지
- * 않는다. 듣는 중이 아니면 아무것도 하지 않는다. mod_state 는 엔진 수정자 비트.
+ * 않는다. 음성 입력 멈춤 판정과 상용구 꼬리(엔진이 못 본 BackSpace·이동)가 이 신호를 쓴다.
+ * mod_state 는 엔진 수정자 비트.
  */
-void unim_dbus_voice_key_hint(UnimDbusContext *ctx, guint32 keyval, guint32 mod_state);
+void unim_dbus_bypass_key_hint(UnimDbusContext *ctx, guint32 keyval, guint32 mod_state);
 
 /**
  * 커서 위치 보고 (팝업 포지셔닝용)

@@ -1,7 +1,8 @@
 [package]
 name = "unim-windows-common"
 version.workspace = true
-edition = "2021"
+edition = "2024"
+rust-version.workspace = true
 description = "UNIM Korean IME - shared Win32/COM glue for TSF and IMM32 DLLs"
 license.workspace = true
 repository.workspace = true
@@ -12,9 +13,10 @@ authors.workspace = true
 name = "unim_windows_common"
 
 [target.'cfg(windows)'.dependencies]
+unim-num.workspace = true
 unim = { path = ".." }
-windows-core = "0.62"
-windows = { version = "0.62", features = [
+windows-core.workspace = true
+windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_System_LibraryLoader",
     "Win32_System_Registry",
@@ -28,3 +30,10 @@ windows = { version = "0.62", features = [
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
+
+# 시험용 창 클래스 등록(WNDCLASSW)에만 쓴다.
+[target.'cfg(windows)'.dev-dependencies]
+windows = { workspace = true, features = ["Win32_Graphics_Gdi"] }
+
+[lints]
+workspace = true

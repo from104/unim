@@ -12,7 +12,7 @@ The Ahnmatae keyboard (안마태 자판) is a **three-beol (3벌식)** Korean la
 - **Layout type**: Three-beol (3bul), 4-row arrangement
 - **Key features**: Fixed cho/jung/jong regions, **opt-in** bidirectional jamo combine, **opt-in** moachigi (chord) timing
 - **Built-in profile name**: `ko_3bul_anmatae`
-- **Where moachigi options live**: User config (`~/.config/unim/config.yaml` — keys `korean.bidirectional_combine` / `korean.chord_window_ms`). The keymap JSON only carries the `supports_moachigi: true` capability flag.
+- **Where moachigi options live**: User config (`~/.config/unim/config.json` — keys `korean.bidirectional_combine` / `korean.chord_window_ms`). The keymap JSON only carries the `supports_moachigi: true` capability flag.
 
 > **Archaic jamo (옛한글) not supported**: The original Ahnmatae layout placed archaic jamo at positions W/T/G/J/B/N (upper layer). In UNIM these positions are remapped to Korean typography symbols. Archaic jamo input is not supported in v0.3.0 and will be considered in a future release.
 
@@ -173,7 +173,7 @@ When `bidirectional_combine` is ON, both `(ᆨ, ᆯ)` and `(ᆯ, ᆨ)` produce `
 
 Selecting "Ahnmatae Keyboard (2003)" in the GTK settings dialog automatically reveals the **Moachigi** option group. This group is only shown for layouts with `supports_moachigi=true`.
 
-> **Both options default to OFF (opt-in)**. They must be enabled explicitly in the GTK settings dialog. The values are stored in the **user config** (`~/.config/unim/config.yaml`), not in the keymap JSON, so they persist across layout switches between moachigi-capable layouts. The keymap itself carries no option values.
+> **Both options default to OFF (opt-in)**. They must be enabled explicitly in the GTK settings dialog. The values are stored in the **user config** (`~/.config/unim/config.json`), not in the keymap JSON, so they persist across layout switches between moachigi-capable layouts. The keymap itself carries no option values.
 
 ### Option 1 — Bidirectional Jamo Combine
 

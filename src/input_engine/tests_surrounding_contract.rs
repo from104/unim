@@ -1,6 +1,6 @@
 //! 대상③ 적합성 픽스처 러너 — `tests/contract/surrounding_word_contract.json`.
 //!
-//! 사건열(caps·focus_in·field_focus·surrounding·hint·key·commit·hanja·resume 등)을 엔진에
+//! 사건열(caps·`focus_in`·`field_focus`·surrounding·hint·key·commit·hanja·resume 등)을 엔진에
 //! 흘리고, `hanja`·`resume`·`expect` 가 붙은 사건 뒤의 관측값을 픽스처의 기대와 비교한다.
 //! 같은 파일을 다른 언어의 러너(C·node)도 읽을 수 있게 엔진 내부 이름은 쓰지 않는다.
 //! 시각 `t` 는 호스트가 `set_now_ms` 로 넘기는 단조 ms 다 — 코어는 시계를 읽지 않는다.
@@ -31,8 +31,7 @@ fn observe(e: &InputEngine, poll: Option<&str>) -> Value {
     let span = e
         .surrounding_word_span()
         .filter(|_| e.hanja_source() == HanjaSource::SurroundingWord)
-        .map(|(a, b)| serde_json::json!([a, b]))
-        .unwrap_or(Value::Null);
+        .map_or(Value::Null, |(a, b)| serde_json::json!([a, b]));
     serde_json::json!({
         "result": result,
         "reason": e.surrounding_word_last_reason(),
@@ -81,7 +80,7 @@ fn run_case_mode(c: &Value, time: &dyn Fn(u64) -> u64, mode: Mode) -> Result<(),
         let mut poll: Option<&str> = None;
         match ev["ev"].as_str().unwrap() {
             "caps" => {
-                let v = u(ev, "v") as u32;
+                let v = u32::try_from(u(ev, "v")).unwrap_or(u32::MAX);
                 // NeverDefer: 같은 사건열을 S 비트 컨텍스트(REPLACE|SELECTION_RELIABLE, P 는 유지)로 돌린다.
                 e.set_surrounding_word_caps(if mode == Mode::NeverDefer { 0x3 | (v & 0x4) } else { v });
             }
@@ -92,11 +91,11 @@ fn run_case_mode(c: &Value, time: &dyn Fn(u64) -> u64, mode: Mode) -> Result<(),
             "focus_in" => e.surrounding_word_focus_in(),
             "field_focus" => e.surrounding_hint(SURROUNDING_HINT_FIELD_FOCUS, 0, 0),
             "surrounding" => {
-                let cur = u(ev, "cursor") as u32;
-                let anchor = ev.get("anchor").and_then(Value::as_u64).map_or(cur, |a| a as u32);
+                let cur = u32::try_from(u(ev, "cursor")).unwrap_or(u32::MAX);
+                let anchor = ev.get("anchor").and_then(Value::as_u64).map_or(cur, |a| u32::try_from(a).unwrap_or(u32::MAX));
                 e.set_surrounding_text(ev["text"].as_str().unwrap().to_string(), cur, anchor);
             }
-            "hint" => e.surrounding_hint(u(ev, "kind") as u32, u(ev, "key") as u32, u(ev, "state") as u32),
+            "hint" => e.surrounding_hint(u32::try_from(u(ev, "kind")).unwrap_or(u32::MAX), u32::try_from(u(ev, "key")).unwrap_or(u32::MAX), u32::try_from(u(ev, "state")).unwrap_or(u32::MAX)),
             "key" => match ev["k"].as_str().unwrap() {
                 "F1" => press(&mut e, KeyCode::F1, ModifierState::default()),
                 "Shift" => press(&mut e, KeyCode::LeftShift, ModifierState::default()),
@@ -174,7 +173,7 @@ fn contract_fixture_all_cases() {
 fn contract_s_contexts_are_time_independent() {
     let mut n = 0;
     for c in cases() {
-        let caps = c["events"][0]["v"].as_u64().unwrap_or(0) as u32;
+        let caps = u32::try_from(c["events"][0]["v"].as_u64().unwrap_or(0)).unwrap_or(u32::MAX);
         if caps & super::SURROUNDING_CAP_SELECTION_RELIABLE == 0 {
             continue;
         }

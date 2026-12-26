@@ -1,7 +1,7 @@
 //! UNIM XIM (X Input Method) 프론트엔드
 //!
 //! X11 환경에서 한국어 입력을 제공하는 XIM 서버입니다.
-//! DBus를 통해 unim-daemon과 통신합니다.
+//! `DBus`를 통해 unim-daemon과 통신합니다.
 
 mod dbus_client;
 mod handler;
@@ -17,17 +17,16 @@ use xim::XimConnections;
 
 use dbus_client::DbusClient;
 
-/// 디버그 모드 플래그 (UNIM_DEVELOP=1 시 활성화)
+/// 디버그 모드 플래그 (`UNIM_DEVELOP=1` 시 활성화)
 pub static DEBUG_ENABLED: AtomicBool = AtomicBool::new(false);
 
-/// UNIM_DEVELOP 환경변수 체크 및 디버그 모드 초기화
+/// `UNIM_DEVELOP` 환경변수 체크 및 디버그 모드 초기화
 fn init_debug_mode() -> bool {
-    if let Ok(val) = std::env::var("UNIM_DEVELOP") {
-        if val == "1" {
+    if let Ok(val) = std::env::var("UNIM_DEVELOP")
+        && val == "1" {
             DEBUG_ENABLED.store(true, Ordering::Relaxed);
             return true;
         }
-    }
     false
 }
 
@@ -121,6 +120,7 @@ fn main() {
         let event = match server.conn().poll_for_event() {
             Ok(Some(event)) => event,
             Ok(None) => {
+                unim_handler.check_chain_stall(&mut server, &mut connections);
                 std::thread::sleep(std::time::Duration::from_millis(10));
                 continue;
             }
@@ -134,17 +134,12 @@ fn main() {
             Ok(true) => {
                 // 이벤트가 필터링됨 (XIM에서 처리)
                 server.conn().flush().ok();
-                // AutoTypeFix: BS ForwardEvent 전송 후 교정 텍스트 커밋
-                // (GTK3 g_idle_add 패턴 — 현재 이벤트 처리 완료 후 commit)
-                unim_handler.process_deferred_autofix(&mut server);
             }
             Ok(false) => {
                 // XIM에서 처리하지 않은 이벤트
                 match event {
                     Event::Expose(e) => {
-                        if let Err(err) = unim_handler.expose(e.window, server.conn()) {
-                            unim_log!("XIM", "Expose 처리 오류: {:?}", err);
-                        }
+                        unim_handler.expose(e.window);
                         server.conn().flush().ok();
                     }
                     Event::ConfigureNotify(e) => {

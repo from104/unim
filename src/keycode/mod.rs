@@ -137,12 +137,14 @@ pub enum KeyCode {
 }
 
 impl KeyCode {
-    /// 해당 KeyCode가 문자 입력 키인지 확인합니다.
+    /// 해당 `KeyCode`가 문자 입력 키인지 확인합니다.
+    #[must_use]
     pub fn is_character_key(&self) -> bool {
         self.to_char().is_some()
     }
 
-    /// 해당 KeyCode가 수정자 키인지 확인합니다.
+    /// 해당 `KeyCode`가 수정자 키인지 확인합니다.
+    #[must_use]
     pub fn is_modifier(&self) -> bool {
         matches!(
             self,
@@ -157,7 +159,8 @@ impl KeyCode {
         )
     }
 
-    /// 해당 KeyCode가 알파벳 키(A-Z)인지 확인합니다.
+    /// 해당 `KeyCode`가 알파벳 키(A-Z)인지 확인합니다.
+    #[must_use]
     pub fn is_alpha(&self) -> bool {
         matches!(
             self,
@@ -193,6 +196,6 @@ impl KeyCode {
 
 impl fmt::Display for KeyCode {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{:?}", self)
+        write!(f, "{self:?}")
     }
 }

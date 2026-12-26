@@ -10,6 +10,52 @@
 use gtk4::prelude::*;
 use unim::unim_log;
 
+// libX11 을 직접 링크한다(배포판 gtk4-x11.pc 가 -lX11 을 Requires.private 로만 둘 수 있다).
+#[cfg(feature = "x11-backend")]
+#[link(name = "X11")]
+unsafe extern "C" {
+    fn XMoveWindow(
+        display: *mut std::ffi::c_void,
+        w: std::ffi::c_ulong,
+        x: std::ffi::c_int,
+        y: std::ffi::c_int,
+    ) -> std::ffi::c_int;
+    fn XFlush(display: *mut std::ffi::c_void) -> std::ffi::c_int;
+    fn XInternAtom(
+        display: *mut std::ffi::c_void,
+        atom_name: *const std::ffi::c_char,
+        only_if_exists: std::ffi::c_int,
+    ) -> std::ffi::c_ulong;
+    fn XChangeProperty(
+        display: *mut std::ffi::c_void,
+        w: std::ffi::c_ulong,
+        property: std::ffi::c_ulong,
+        type_: std::ffi::c_ulong,
+        format: std::ffi::c_int,
+        mode: std::ffi::c_int,
+        data: *const u8,
+        nelements: std::ffi::c_int,
+    ) -> std::ffi::c_int;
+    fn XChangeWindowAttributes(
+        display: *mut std::ffi::c_void,
+        w: std::ffi::c_ulong,
+        valuemask: std::ffi::c_ulong,
+        attributes: *mut XSetWindowAttributes,
+    ) -> std::ffi::c_int;
+    fn XDefaultRootWindow(display: *mut std::ffi::c_void) -> std::ffi::c_ulong;
+    fn XQueryPointer(
+        display: *mut std::ffi::c_void,
+        w: std::ffi::c_ulong,
+        root_return: *mut std::ffi::c_ulong,
+        child_return: *mut std::ffi::c_ulong,
+        root_x: *mut std::ffi::c_int,
+        root_y: *mut std::ffi::c_int,
+        win_x: *mut std::ffi::c_int,
+        win_y: *mut std::ffi::c_int,
+        mask: *mut std::ffi::c_uint,
+    ) -> std::ffi::c_int;
+}
+
 pub use unim_gui_common::popup_position::{is_gnome_wayland, DisplayServer};
 
 /// 현재 디스플레이 서버 환경 감지 (GDK 백엔드 확인 필요로 GTK 측에 유지)
@@ -99,15 +145,14 @@ fn position_popup_x11(window: &gtk4::Window, _cursor_x: i32, _cursor_y: i32, _cu
     {
         // 이미 realize된 경우: 직접 이동
         if window.is_realized() {
-            if let Some(surface) = window.surface() {
-                if let Some(x11_surface) = surface.downcast_ref::<gdk4_x11::X11Surface>() {
+            if let Some(surface) = window.surface()
+                && let Some(x11_surface) = surface.downcast_ref::<gdk4_x11::X11Surface>() {
                     unim_log!(
                         "INDICATOR",
                         "[Popup] window 이미 realized → 직접 XMoveWindow"
                     );
                     x11_move_window(&surface.display(), x11_surface, popup_x, popup_y);
                 }
-            }
             return;
         }
 
@@ -121,12 +166,9 @@ fn position_popup_x11(window: &gtk4::Window, _cursor_x: i32, _cursor_y: i32, _cu
             cy
         );
         window.connect_realize(move |win| {
-            let surface = match win.surface() {
-                Some(s) => s,
-                None => {
-                    unim_log!("INDICATOR", "[Popup] realize 콜백: surface=None — skip");
-                    return;
-                }
+            let Some(surface) = win.surface() else {
+                unim_log!("INDICATOR", "[Popup] realize 콜백: surface=None — skip");
+                return;
             };
 
             if let Some(x11_surface) = surface.downcast_ref::<gdk4_x11::X11Surface>() {
@@ -158,15 +200,15 @@ fn position_popup_x11(window: &gtk4::Window, _cursor_x: i32, _cursor_y: i32, _cu
     }
 }
 
-/// X11 외부 클릭 dismiss 설정 — **grab 없는 QueryPointer polling**
+/// X11 외부 클릭 dismiss 설정 — **grab 없는 `QueryPointer` polling**
 ///
 /// 이전 시도(GrabPointer Sync + ReplayPointer)는 GNOME mutter X11 환경에서 grab
-/// status=Success를 받음에도 ButtonPress event가 우리 conn에 도달하지 않아 클릭이
+/// status=Success를 받음에도 `ButtonPress` event가 우리 conn에 도달하지 않아 클릭이
 /// 통째로 freeze되는 증상이 있었음 (mutter / GTK4 popup 내부 input redirect 와의
 /// 미식별 충돌). grab 자체를 포기하고 **mouse pointer 상태 polling**으로 전환.
 ///
 /// 동작:
-/// 1. GrabPointer 호출하지 않음 → 모든 클릭은 X server가 원래대로 underlying client에
+/// 1. `GrabPointer` 호출하지 않음 → 모든 클릭은 X server가 원래대로 underlying client에
 ///    dispatch (= pass-through 자동 보장).
 /// 2. 16ms timer로 `xcb::x::QueryPointer` 발송, root 좌표 + button mask 수신.
 /// 3. button mask edge detection (prev=0 → curr=1)으로 press 시점 감지.
@@ -195,18 +237,12 @@ pub fn x11_install_outside_click_handler(
 
     window.connect_map(move |win| {
         // popup window의 X11 xid
-        let surface = match win.surface() {
-            Some(s) => s,
-            None => return,
-        };
-        let x11_surface = match surface.downcast_ref::<gdk4_x11::X11Surface>() {
-            Some(s) => s,
-            None => return,
-        };
+        let Some(surface) = win.surface() else { return };
+        let Some(x11_surface) = surface.downcast_ref::<gdk4_x11::X11Surface>() else { return };
         let popup_xid_raw: u32 = unsafe {
-            gdk4_x11::ffi::gdk_x11_surface_get_xid(
+            u32::try_from(gdk4_x11::ffi::gdk_x11_surface_get_xid(
                 gtk4::glib::translate::ToGlibPtr::to_glib_none(x11_surface).0,
-            ) as u32
+            )).unwrap_or(u32::MAX)
         };
 
         // 별도 XCB connection (read-only — query 전용, grab 없음)
@@ -218,10 +254,7 @@ pub fn x11_install_outside_click_handler(
             }
         };
         let setup = conn.get_setup();
-        let screen = match setup.roots().next() {
-            Some(s) => s,
-            None => return,
-        };
+        let Some(screen) = setup.roots().next() else { return };
         let root: xcb::x::Window = screen.root();
         let popup_window: xcb::x::Window = xcb::XidNew::new(popup_xid_raw);
 
@@ -240,10 +273,7 @@ pub fn x11_install_outside_click_handler(
         glib::timeout_add_local(std::time::Duration::from_millis(16), move || {
             let conn = &*conn_for_timer;
 
-            let win = match win_weak.upgrade() {
-                Some(w) => w,
-                None => return glib::ControlFlow::Break,
-            };
+            let Some(win) = win_weak.upgrade() else { return glib::ControlFlow::Break };
             if !win.is_visible() {
                 return glib::ControlFlow::Break;
             }
@@ -268,18 +298,18 @@ pub fn x11_install_outside_click_handler(
 
             // edge detection: 0 → 1 (press 발생)
             if !prev && is_pressed {
-                let root_x = reply.root_x() as i32;
-                let root_y = reply.root_y() as i32;
+                let root_x = i32::from(reply.root_x());
+                let root_y = i32::from(reply.root_y());
 
                 let geo_cookie = conn.send_request(&xcb::x::GetGeometry {
                     drawable: xcb::x::Drawable::Window(popup_window),
                 });
                 let inside = match conn.wait_for_reply(geo_cookie) {
                     Ok(reply) => {
-                        let px = reply.x() as i32;
-                        let py = reply.y() as i32;
-                        let pw = reply.width() as i32;
-                        let ph = reply.height() as i32;
+                        let px = i32::from(reply.x());
+                        let py = i32::from(reply.y());
+                        let pw = i32::from(reply.width());
+                        let ph = i32::from(reply.height());
                         let inside = root_x >= px && root_x < px + pw
                             && root_y >= py && root_y < py + ph;
                         unim_log!(
@@ -337,18 +367,8 @@ pub(crate) fn x11_move_window(
             gtk4::glib::translate::ToGlibPtr::to_glib_none(x11_surface).0,
         );
 
-        extern "C" {
-            fn XMoveWindow(
-                display: *mut std::ffi::c_void,
-                w: std::ffi::c_ulong,
-                x: std::ffi::c_int,
-                y: std::ffi::c_int,
-            ) -> std::ffi::c_int;
-            fn XFlush(display: *mut std::ffi::c_void) -> std::ffi::c_int;
-        }
-
-        XMoveWindow(xdisplay as *mut _, xid as _, x, y);
-        XFlush(xdisplay as *mut _);
+        XMoveWindow(xdisplay.cast(), xid as _, x, y);
+        XFlush(xdisplay.cast());
 
         unim_log!(
             "INDICATOR",
@@ -360,7 +380,7 @@ pub(crate) fn x11_move_window(
     }
 }
 
-/// Xlib XSetWindowAttributes (override_redirect 설정용)
+/// Xlib `XSetWindowAttributes` (`override_redirect` 설정용)
 #[repr(C)]
 struct XSetWindowAttributes {
     background_pixmap: u64,
@@ -387,6 +407,10 @@ struct XSetWindowAttributes {
 #[cfg(feature = "x11-backend")]
 pub(crate) fn x11_set_popup_type(display: &gtk4::gdk::Display, x11_surface: &gdk4_x11::X11Surface) {
     unsafe {
+        const CW_OVERRIDE_REDIRECT: std::ffi::c_ulong = 1 << 9;
+        const XA_ATOM: std::ffi::c_ulong = 4;
+        const PROP_MODE_REPLACE: std::ffi::c_int = 0;
+
         let x11_display = display.downcast_ref::<gdk4_x11::X11Display>().unwrap();
         let xdisplay = gdk4_x11::ffi::gdk_x11_display_get_xdisplay(
             gtk4::glib::translate::ToGlibPtr::to_glib_none(x11_display).0,
@@ -395,90 +419,62 @@ pub(crate) fn x11_set_popup_type(display: &gtk4::gdk::Display, x11_surface: &gdk
             gtk4::glib::translate::ToGlibPtr::to_glib_none(x11_surface).0,
         );
 
-        extern "C" {
-            fn XInternAtom(
-                display: *mut std::ffi::c_void,
-                atom_name: *const std::ffi::c_char,
-                only_if_exists: std::ffi::c_int,
-            ) -> std::ffi::c_ulong;
-            fn XChangeProperty(
-                display: *mut std::ffi::c_void,
-                w: std::ffi::c_ulong,
-                property: std::ffi::c_ulong,
-                type_: std::ffi::c_ulong,
-                format: std::ffi::c_int,
-                mode: std::ffi::c_int,
-                data: *const u8,
-                nelements: std::ffi::c_int,
-            ) -> std::ffi::c_int;
-            fn XChangeWindowAttributes(
-                display: *mut std::ffi::c_void,
-                w: std::ffi::c_ulong,
-                valuemask: std::ffi::c_ulong,
-                attributes: *mut XSetWindowAttributes,
-            ) -> std::ffi::c_int;
-            fn XFlush(display: *mut std::ffi::c_void) -> std::ffi::c_int;
-        }
-
         // override_redirect: WM을 우회하여 직접 위치 제어
-        const CW_OVERRIDE_REDIRECT: std::ffi::c_ulong = 1 << 9;
         let mut attrs: XSetWindowAttributes = std::mem::zeroed();
         attrs.override_redirect = 1; // True
         XChangeWindowAttributes(
-            xdisplay as *mut _,
+            xdisplay.cast(),
             xid as _,
             CW_OVERRIDE_REDIRECT,
-            &mut attrs,
+            &raw mut attrs,
         );
 
         // _NET_WM_WINDOW_TYPE_POPUP_MENU
         let wm_type = XInternAtom(
-            xdisplay as *mut _,
+            xdisplay.cast(),
             c"_NET_WM_WINDOW_TYPE".as_ptr(),
             0,
         );
         let popup_type = XInternAtom(
-            xdisplay as *mut _,
+            xdisplay.cast(),
             c"_NET_WM_WINDOW_TYPE_POPUP_MENU".as_ptr(),
             0,
         );
-        const XA_ATOM: std::ffi::c_ulong = 4;
-        const PROP_MODE_REPLACE: std::ffi::c_int = 0;
 
         XChangeProperty(
-            xdisplay as *mut _,
+            xdisplay.cast(),
             xid as _,
             wm_type,
             XA_ATOM,
             32,
             PROP_MODE_REPLACE,
-            &popup_type as *const std::ffi::c_ulong as *const u8,
+            (&raw const popup_type).cast::<u8>(),
             1,
         );
 
         // _NET_WM_STATE_ABOVE: 항상 최상위
         let wm_state = XInternAtom(
-            xdisplay as *mut _,
+            xdisplay.cast(),
             c"_NET_WM_STATE".as_ptr(),
             0,
         );
         let state_above = XInternAtom(
-            xdisplay as *mut _,
+            xdisplay.cast(),
             c"_NET_WM_STATE_ABOVE".as_ptr(),
             0,
         );
         XChangeProperty(
-            xdisplay as *mut _,
+            xdisplay.cast(),
             xid as _,
             wm_state,
             XA_ATOM,
             32,
             PROP_MODE_REPLACE,
-            &state_above as *const std::ffi::c_ulong as *const u8,
+            (&raw const state_above).cast::<u8>(),
             1,
         );
 
-        XFlush(xdisplay as *mut _);
+        XFlush(xdisplay.cast());
 
         unim_log!(
             "INDICATOR",
@@ -545,34 +541,20 @@ pub(crate) fn x11_pointer_root(display: &gtk4::gdk::Display) -> Option<(i32, i32
         let xdisplay = gdk4_x11::ffi::gdk_x11_display_get_xdisplay(
             gtk4::glib::translate::ToGlibPtr::to_glib_none(x11_display).0,
         );
-        extern "C" {
-            fn XDefaultRootWindow(display: *mut std::ffi::c_void) -> std::ffi::c_ulong;
-            fn XQueryPointer(
-                display: *mut std::ffi::c_void,
-                w: std::ffi::c_ulong,
-                root_return: *mut std::ffi::c_ulong,
-                child_return: *mut std::ffi::c_ulong,
-                root_x: *mut std::ffi::c_int,
-                root_y: *mut std::ffi::c_int,
-                win_x: *mut std::ffi::c_int,
-                win_y: *mut std::ffi::c_int,
-                mask: *mut std::ffi::c_uint,
-            ) -> std::ffi::c_int;
-        }
-        let root = XDefaultRootWindow(xdisplay as *mut _);
+        let root = XDefaultRootWindow(xdisplay.cast());
         let (mut rr, mut cr) = (0 as std::ffi::c_ulong, 0 as std::ffi::c_ulong);
         let (mut rx, mut ry, mut wx, mut wy) = (0, 0, 0, 0);
         let mut mask: std::ffi::c_uint = 0;
         let ok = XQueryPointer(
-            xdisplay as *mut _,
+            xdisplay.cast(),
             root,
-            &mut rr,
-            &mut cr,
-            &mut rx,
-            &mut ry,
-            &mut wx,
-            &mut wy,
-            &mut mask,
+            &raw mut rr,
+            &raw mut cr,
+            &raw mut rx,
+            &raw mut ry,
+            &raw mut wx,
+            &raw mut wy,
+            &raw mut mask,
         );
         (ok != 0).then_some((rx, ry))
     }

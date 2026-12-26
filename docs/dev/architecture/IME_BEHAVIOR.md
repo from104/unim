@@ -173,7 +173,7 @@ Insert·Shift+Insert(붙여넣기)·Ctrl+Insert(복사)·Ctrl+Alt+Shift+Insert �
   키만 먹고 아무 일도 안 일어나는 것 방지). 서비스를 나중에 설치하면 데몬 재시작이나 설정
   저장 뒤부터 켜진다.
 - **Windows (0.5.0)**: Linux 와 같은 기능이며 구조만 다르다. 음성 프로세스 `unim-voice.exe`
-  (별도 선택 설치 MSI `unim-voice-<버전>-x64.msi`)는 허브 `unim-popup-win` 이 띄우고 감시한다
+  (0.5.2 부터 본 MSI 에 포함)는 받아 둔 인식 모델이 있을 때만 허브 `unim-popup-win` 이 띄우고 감시한다
   (`voice_proc.rs` — 죽으면 간격을 두고 다시 띄운다). 허브·음성 프로세스·TSF 는 named pipe 로
   통신하며 와이어 계약은 [`voice-windows-wire.md`](voice-windows-wire.md) 에 있다. TSF 는 포커스·블러를
   허브에 알리고 허브가 시킨 글자 확정(commit)을 한다. 허브는 `role=voice` 를 **자기가 띄운 자식 pid**의
@@ -272,11 +272,11 @@ Insert·Shift+Insert(붙여넣기)·Ctrl+Insert(복사)·Ctrl+Alt+Shift+Insert �
 
 `auto`(기본) · `gpu` · `cpu` (CLI 키 `voice-backend`, GUI "연산 장치"). `auto` 는 별도 그래픽카드(Vulkan)를 우선
 쓰고 없거나 내장 그래픽(`Igpu`)뿐이면 CPU, `gpu` 는 Vulkan 강제, `cpu` 는 CPU 강제다. 필드 부재(구설정)·알 수 없는 값은 `auto`
-(오타 하나로 config.yaml 전체가 손상 판정되지 않게 `#[serde(other)]`). 실측(2026-11-29, 육성 10개): CPU
+(오타 하나로 config.json 전체가 손상 판정되지 않게 `#[serde(other)]`). 실측(2026-11-29, 육성 10개): CPU
 (Ryzen 5 5600T) CER 3.73% 로 GPU 와 같고, 처리 시간은 말한 길이의 평균 0.57배(최대 0.88배)인 반면
 Vulkan(RTX 5060 Ti)은 0.010배 — CPU 도 쓸 만하지만 훨씬 느리다.
 
-- **서비스가 읽는 시점**: `unim-voice` 는 시작할 때 `--backend` 가 없으면 config.yaml 의 값을 읽는다
+- **서비스가 읽는 시점**: `unim-voice` 는 시작할 때 `--backend` 가 없으면 config.json 의 값을 읽는다
   (파일 없음·깨짐 → `auto`; 읽기 전용이라 손상 복구를 일으키지 않는다).
 - **바꾸면 즉시 반영**: 데몬이 설정 리로드에서 값 변화를 보면 **떠 있는 서비스에만** `Quit` 을 보낸다
   (`NameHasOwner` 확인 — 안 떠 있으면 아무것도 안 하고, D-Bus 활성화로 모델을 새로 올리지 않는다).
@@ -297,7 +297,7 @@ Vulkan(RTX 5060 Ti)은 0.010배 — CPU 도 쓸 만하지만 훨씬 느리다.
 #### 늘 떠 있는 음성 막대 · 마이크 · 신호음 (`engine.voice.bar_visible`·`beep`·`microphone`)
 
 세 설정 모두 3지점(엔진·GTK/Slint 설정·CLI)과 D-Bus `GetConfig`/`SetConfig` 에 같은 이름으로 있다.
-구설정(필드 부재)은 기본값, 모르는 키는 무시(`config.yaml` 전체가 손상 판정되지 않게 한다).
+구설정(필드 부재)은 기본값, 모르는 키는 무시(`config.json` 전체가 손상 판정되지 않게 한다).
 
 | 설정 | 형 · 기본 | CLI·D-Bus 키 | 의미 |
 |---|---|---|---|
@@ -311,8 +311,8 @@ Vulkan(RTX 5060 Ti)은 0.010배 — CPU 도 쓸 만하지만 훨씬 느리다.
   **포커스 불변식**: 누르거나 끌어도 앱 칸의 키보드 포커스는 빠지지 않는다(POPUP_SPEC §12.3.1).
 - **톱니 창**(포커스를 안 뺏는 자체 패널): ① 마이크 고르기 ② 마이크 볼륨 슬라이더(**시스템 입력 장치 음량 자체**를 바꾼다. 듣는 중이면 지금 소리 크기를 `Level` 로 보여 준다)
   ③ 신호음 켜기/끄기 ④ 연산 장치(`backend`; GPU 없음이 확인되면 GPU 항목 잠금, 규칙은 위와 같다). 바꾼 값은 **데몬의 `SetConfig`** 로 써서
-  설정 앱·CLI 와 같은 `config.yaml` 이 된다(막대가 직접 파일을 쓰지 않는다).
-- **서비스가 읽는 시점**: `unim-voice` 는 **듣기를 시작할 때마다** config.yaml 을 읽기 전용으로 다시 읽어 마이크·신호음을 반영한다(재시작 불필요).
+  설정 앱·CLI 와 같은 `config.json` 이 된다(막대가 직접 파일을 쓰지 않는다).
+- **서비스가 읽는 시점**: `unim-voice` 는 **듣기를 시작할 때마다** config.json 을 읽기 전용으로 다시 읽어 마이크·신호음을 반영한다(재시작 불필요).
   끌 때의 신호음은 시작 때의 값을 쓴다(한 쌍).
 - **마이크 적용**: 녹음 프로그램에 장치를 넘긴다 — `pw-record --target <이름>`, `parecord -d <이름>`. `arecord` 는 ALSA 이름을 쓰므로
   지정하지 않고 기본 장치로 받는다(경고 로그). 지정한 마이크가 `pactl list short sources` 에 없으면(뽑힘 등) **시스템 기본으로 내려가고 경고를 남긴다**.
@@ -352,7 +352,7 @@ ATF 비프와 겹치지 않게 높이가 다른 두 음이다. 시작음은 **�
   데몬이 `Stop`(Esc)이나 켜진 상태의 `Toggle` 을 보낸 뒤에는 다음 `listening` 이 올 때까지
   `processing`(마지막 구간 마무리)도 거짓으로 친다 — 끈 직후 누른 Esc(vim normal 모드 등)가
   앱에 가야 하기 때문이다. 상태 감시는 `NameOwnerChanged` 를 음성 서비스 이름으로 거르고
-  `State` 읽기에 500 ms 제한을 둔다(zbus 4 는 호출 제한이 없어, 응답을 기다리는 동안 구독
+  `State` 읽기에 500 ms 제한을 둔다(zbus 는 기본으로 호출 제한이 없어, 응답을 기다리는 동안 구독
   대기열이 차면 데몬 연결 전체가 교착할 수 있다).
 - **엔진은 D-Bus 를 모른다**: 호스트가 `set_voice_active(bool)` 로 알리고(데몬은 키마다 갱신 —
   컨텍스트가 몇 개든 값이 같다), `press_key` 가 세운 `pending_voice_stop` 을 `take_voice_stop()`

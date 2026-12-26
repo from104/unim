@@ -13,16 +13,16 @@ fn main() {
     // Total possible composed syllables: 19 * 21 * 28 = 11,172 characters.
 
     for cho_seq in 0..CHOSEONG_NUMBER {
-        println!("\n[Initial Sequence Index: {}]", cho_seq);
+        println!("\n[Initial Sequence Index: {cho_seq}]");
         for jung_seq in 0..JUNGSEONG_NUMBER {
             for jong_seq in 0..JONGSEONG_NUMBER {
                 // Direct calculation using the Unicode Korean algorithm
                 let syllable = HangulChar::from_jamo_sequences(
-                    cho_seq as i32,
-                    jung_seq as i32,
-                    jong_seq as i32,
+                    i32::try_from(cho_seq).unwrap_or(i32::MAX),
+                    i32::try_from(jung_seq).unwrap_or(i32::MAX),
+                    i32::try_from(jong_seq).unwrap_or(i32::MAX),
                 );
-                print!("{}", syllable);
+                print!("{syllable}");
             }
             // Space between middle combinations for readability
             print!(" ");

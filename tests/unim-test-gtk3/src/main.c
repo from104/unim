@@ -11,13 +11,11 @@
  *
  * 실행:
  *   GTK_IM_MODULE=unim unim-test-gtk3
- *   unim-test-gtk3 --auto          DBus 스모크만 돌리고 종료
  */
 
 #include <gtk/gtk.h>
 #include <string.h>
 
-#include "unim_test.h"
 #include "unim_test_dbus.h"
 #include "unim_test_field.h"
 #include "unim_test_log.h"
@@ -267,6 +265,12 @@ static gboolean on_delete_surrounding(GtkIMContext *im, gint offset,
                                       gint n_chars, gpointer u) {
     (void)im; (void)u;
     UnimTestField *f = cur();
+    /* 시험 전용: delete-surrounding 을 못 하는 앱(Electron·터미널)을 흉내 낸다 — IM 이
+     * XTest BackSpace 폴백으로 가는 경로를 L3 로 돌리기 위해. */
+    if (g_getenv("UNIM_TEST_NO_DELETE_SURROUNDING")) {
+        unim_log_note("%s: delete-surrounding 거부 (UNIM_TEST_NO_DELETE_SURROUNDING)", f->id);
+        return FALSE;
+    }
     unim_log_surrounding("delete", f->committed, f->caret, offset, n_chars);
 
     /* offset 은 캐럿 기준 문자 단위. 선택과 무관하게 캐럿 기준으로 지우고
@@ -808,30 +812,10 @@ static void build_ui(void) {
 int main(int argc, char *argv[]) {
     unim_log_init(APP_NAME, argc, argv);   /* 첫 줄 — 시작 실패도 기록된다 */
 
-    gboolean auto_mode = FALSE, verbose = FALSE;
-    for (int i = 1; i < argc; i++) {
-        if (g_strcmp0(argv[i], "--auto") == 0) auto_mode = TRUE;
-        if (g_strcmp0(argv[i], "-v") == 0 || g_strcmp0(argv[i], "--verbose") == 0)
-            verbose = TRUE;
-    }
-
     char tv[64];
     g_snprintf(tv, sizeof tv, "GTK %d.%d.%d", gtk_get_major_version(),
                gtk_get_minor_version(), gtk_get_micro_version());
     unim_log_env(tv);
-
-    if (auto_mode) {
-        unim_log_note("--auto: DBus 스모크만 돌리고 종료한다 "
-                      "(프런트엔드 경로 회귀는 tests/harness 가 본다)");
-        UnimTestRunner *r = unim_test_runner_new(verbose);
-        if (!r) { unim_log_error("러너 생성 실패"); unim_log_shutdown(); return 2; }
-        unim_test_run_suite(r, UNIM_TEST_SUITE_AUTO);
-        unim_test_print_summary(r);
-        int ret = r->failed > 0 ? 1 : 0;
-        unim_test_runner_free(r);
-        unim_log_shutdown();
-        return ret;
-    }
 
     gtk_init(&argc, &argv);
     unim_log_set_sink(log_sink, NULL);

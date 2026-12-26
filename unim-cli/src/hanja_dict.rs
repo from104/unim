@@ -1,4 +1,4 @@
-//! `unim-cli dict hanja` — 한자 사용자 사전(`hanja-userdict.yaml`) 관리.
+//! `unim-cli dict hanja` — 한자 사용자 사전(`hanja-userdict.json`) 관리.
 //!
 //! 규약: `docs/dev/specs/HANJA_USERDICT_SPEC.md` §5(CLI)·§8(오류 처리·데이터 보호).
 //!
@@ -127,6 +127,7 @@ fn save(d: &HanjaUserDict, path: &Path) -> Result<(), String> {
 // ───────────────────────── 연산 ─────────────────────────
 
 pub(crate) fn list(path: &Path, hangul: Option<&str>) -> Outcome {
+    use std::fmt::Write as _;
     let d = HanjaUserDict::load(path).map_err(|e| load_error_msg(&e, path))?;
     let want = hangul.map(str::trim);
     let rows: Vec<usize> = (0..d.entries.len())
@@ -146,29 +147,25 @@ pub(crate) fn list(path: &Path, hangul: Option<&str>) -> Outcome {
     let mut out = t!("hanja_dict_list_title", count = rows.len().to_string()).to_string();
     for i in rows {
         let e = &d.entries[i];
-        out.push_str(&format!(
-            "\n  {}. {}  {}",
+        let _ = write!(out, "\n  {}. {}  {}",
             i + 1,
             safe(&e.hangul),
-            safe(&e.hanja)
-        ));
+            safe(&e.hanja));
         if let Some(m) = e.meaning.as_deref().filter(|m| !m.is_empty()) {
-            out.push_str(&format!("  — {}", safe(m)));
+            let _ = write!(out, "  — {}", safe(m));
         }
         if let Some(err) = d.entry_error(i) {
-            out.push_str(&format!(
-                "\n     {}",
+            let _ = write!(out, "\n     {}",
                 t!(
                     "hanja_dict_invalid_mark",
                     reason = entry_error_msg(&err, &e.hangul, &e.hanja)
-                )
-            ));
+                ));
         }
     }
     Ok(out)
 }
 
-pub(crate) fn add(path: &Path, hangul: &str, hanja: &str, meaning: Option<String>) -> Outcome {
+pub(crate) fn add(path: &Path, hangul: &str, hanja: &str, meaning: Option<&str>) -> Outcome {
     let mut d = load_for_write(path)?;
     d.add(hangul, hanja, meaning)
         .map_err(|e| entry_error_msg(&e, hangul.trim(), hanja.trim()))?;
@@ -199,11 +196,8 @@ pub(crate) fn edit(
     let h = new_hangul.unwrap_or(cur.hangul);
     let j = new_hanja.unwrap_or(cur.hanja);
     // `--meaning ""` 은 뜻 지움(검증이 빈 문자열을 None 으로 만든다). 옵션이 없으면 기존 뜻 유지.
-    let m = match meaning {
-        Some(m) => Some(m),
-        None => cur.meaning,
-    };
-    d.update_at(idx, &h, &j, m)
+    let m = meaning.or(cur.meaning);
+    d.update_at(idx, &h, &j, m.as_deref())
         .map_err(|e| entry_error_msg(&e, h.trim(), j.trim()))?;
     save(&d, path)?;
     Ok(t!("hanja_dict_edited", pair = pair(h.trim(), j.trim())).to_string())
@@ -308,12 +302,9 @@ pub(crate) fn clear(path: &Path, yes: bool) -> Outcome {
 // ───────────────────────── 진입점 (입출력·종료 코드) ─────────────────────────
 
 fn default_path_or_exit() -> PathBuf {
-    match HanjaUserDict::default_path() {
-        Some(p) => p,
-        None => {
-            eprintln!("{}", t!("error_path_not_found"));
-            std::process::exit(1);
-        }
+    if let Some(p) = HanjaUserDict::default_path() { p } else {
+        eprintln!("{}", t!("error_path_not_found"));
+        std::process::exit(1);
     }
 }
 
@@ -329,36 +320,36 @@ fn finish(res: Outcome) {
     }
 }
 
-pub(crate) fn run_list(hangul: Option<String>) {
-    finish(list(&default_path_or_exit(), hangul.as_deref()));
+pub(crate) fn run_list(hangul: Option<&str>) {
+    finish(list(&default_path_or_exit(), hangul));
 }
 
-pub(crate) fn run_add(hangul: String, hanja: String, meaning: Option<String>) {
-    finish(add(&default_path_or_exit(), &hangul, &hanja, meaning));
+pub(crate) fn run_add(hangul: &str, hanja: &str, meaning: Option<&str>) {
+    finish(add(&default_path_or_exit(), hangul, hanja, meaning));
 }
 
 pub(crate) fn run_edit(
-    hangul: String,
-    hanja: String,
+    hangul: &str,
+    hanja: &str,
     new_hangul: Option<String>,
     new_hanja: Option<String>,
     meaning: Option<String>,
 ) {
     finish(edit(
         &default_path_or_exit(),
-        &hangul,
-        &hanja,
+        hangul,
+        hanja,
         new_hangul,
         new_hanja,
         meaning,
     ));
 }
 
-pub(crate) fn run_remove(hangul: String, hanja: Option<String>, yes: bool) {
+pub(crate) fn run_remove(hangul: &str, hanja: Option<&str>, yes: bool) {
     finish(remove(
         &default_path_or_exit(),
-        &hangul,
-        hanja.as_deref(),
+        hangul,
+        hanja,
         yes,
     ));
 }
@@ -384,7 +375,7 @@ mod tests {
         ));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
-        dir.join("hanja-userdict.yaml")
+        dir.join("hanja-userdict.json")
     }
 
     fn cleanup(p: &Path) {
@@ -394,7 +385,7 @@ mod tests {
     #[test]
     fn add_list_edit_remove_roundtrip() {
         let p = tmp("roundtrip");
-        add(&p, "서기현", "徐基鉉", Some("내 이름".into())).unwrap();
+        add(&p, "서기현", "徐基鉉", Some("내 이름")).unwrap();
         // 중복
         let e = add(&p, "서기현", "徐基鉉", None).unwrap_err();
         assert!(e.contains("서기현 → 徐基鉉"), "{e}");
@@ -414,7 +405,7 @@ mod tests {
         // 없는 쌍
         assert!(edit(&p, "서기현", "徐基鉉", None, None, Some("x".into())).is_err());
         remove(&p, "서기현", Some("徐基炫"), false).unwrap();
-        assert!(HanjaUserDict::load(&p).unwrap().entries.is_empty());
+        assert_eq!(HanjaUserDict::load(&p).unwrap().entries, [] as [unim::hanja::HanjaUserEntry; 0]);
         assert!(remove(&p, "서기현", None, true).is_err());
         cleanup(&p);
     }
@@ -427,7 +418,7 @@ mod tests {
         add(&p, "나", "那", None).unwrap();
         // 비대화형(시험 stdin)에서 -y 없이 2개 이상은 거부, 파일 그대로
         let e = remove(&p, "가", None, false).unwrap_err();
-        assert!(!e.is_empty());
+        assert_ne!(e, "");
         assert_eq!(HanjaUserDict::load(&p).unwrap().entries.len(), 3);
         remove(&p, "가", None, true).unwrap();
         let d = HanjaUserDict::load(&p).unwrap();
@@ -453,7 +444,7 @@ mod tests {
         assert!(!p.exists());
         let kept: Vec<_> = fs::read_dir(p.parent().unwrap())
             .unwrap()
-            .filter_map(|e| e.ok())
+            .filter_map(std::result::Result::ok)
             .collect();
         assert_eq!(kept.len(), 1);
         assert_eq!(fs::read(kept[0].path()).unwrap(), before);
@@ -465,7 +456,7 @@ mod tests {
     #[test]
     fn newer_version_is_read_only() {
         let p = tmp("newer");
-        fs::write(&p, "version: 9\nentries: []\n").unwrap();
+        fs::write(&p, r#"{"version":9,"entries":[]}"#).unwrap();
         let before = fs::read(&p).unwrap();
         assert!(add(&p, "가", "家", None).is_err());
         assert!(clear(&p, true).is_err());
@@ -480,7 +471,7 @@ mod tests {
         add(&p, "나", "那", None).unwrap();
         let msg = clear(&p, true).unwrap();
         assert!(msg.contains('2'), "{msg}");
-        assert!(HanjaUserDict::load(&p).unwrap().entries.is_empty());
+        assert_eq!(HanjaUserDict::load(&p).unwrap().entries, [] as [unim::hanja::HanjaUserEntry; 0]);
         cleanup(&p);
     }
 
@@ -489,7 +480,7 @@ mod tests {
         let p = tmp("invalid");
         fs::write(
             &p,
-            "version: 1\nentries:\n- hangul: 가나다\n  hanja: 家那\n- hangul: 라\n  hanja: 羅\n",
+            r#"{"version":1,"entries":[{"hangul":"가나다","hanja":"家那"},{"hangul":"라","hanja":"羅"}]}"#,
         )
         .unwrap();
         let out = list(&p, None).unwrap();
@@ -514,8 +505,8 @@ mod tests {
         assert!(e.contains('2') && e.contains('ㄱ'), "{e}");
         // 뜻
         let long = "뜻".repeat(61);
-        assert!(add(&p, "가", "家", Some(long)).is_err());
-        assert!(add(&p, "가", "家", Some("a\nb".into())).is_err());
+        assert!(add(&p, "가", "家", Some(&long)).is_err());
+        assert!(add(&p, "가", "家", Some("a\nb")).is_err());
         // 실패는 파일을 만들지 않는다
         assert!(!p.exists());
         cleanup(&p);

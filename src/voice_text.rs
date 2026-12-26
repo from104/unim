@@ -7,6 +7,7 @@
 /// 받아쓰기 모델이 문장 끝에 띄어쓰기·마침표를 안 남기면, 음성 입력을 끄고 다시 켰을 때(또는 친 글 뒤에 말했을 때)
 /// 새 글이 앞 글에 붙어 버린다. 커서 앞 글자를 모르면(앱이 surrounding 을 안 주거나 낡음) 건드리지 않는다.
 /// 음성 외 입력원은 그대로.
+#[must_use]
 pub fn voice_leading_space(source: &str, text: &str, before: Option<char>) -> String {
     let starts_ok = text.chars().next().is_some_and(|c| {
         !c.is_whitespace()

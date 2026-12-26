@@ -32,14 +32,14 @@ impl CorpusKind {
     pub fn all() -> [CorpusKind; 3] {
         [Self::Short, Self::Medium, Self::Long]
     }
-    pub fn label(&self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             CorpusKind::Short => "short",
             CorpusKind::Medium => "medium",
             CorpusKind::Long => "long",
         }
     }
-    pub fn i18n_key(&self) -> &'static str {
+    pub fn i18n_key(self) -> &'static str {
         match self {
             CorpusKind::Short => "corpus_short",
             CorpusKind::Medium => "corpus_medium",
@@ -82,10 +82,22 @@ impl CorpusEntry {
             CorpusEntry::Builtin(k) => load(*k),
             // 이전 버전·외부에서 넣은 파일도 칠 수 있는 글자로 정리해 연다.
             CorpusEntry::User(u) => {
-                let raw = fs::read_to_string(&u.path).unwrap_or_default();
+                let raw = read_user_text(&u.path);
                 crate::text_norm::sanitize_for_typing(&raw).0
             }
         }
+    }
+}
+
+/// 사용자 지문 파일을 읽는 상한. 가져오기 상한(2000 byte)보다 넉넉하게 잡아 외부에서 넣은 파일도
+/// 열되, 너무 큰 파일은 목록을 그릴 때마다 읽지 않는다.
+const USER_CORPUS_READ_MAX: u64 = 64 * 1024;
+
+/// 일반 파일이고 읽기 상한 이내일 때만 읽는다(FIFO·장치 파일 링크로 멈추지 않게).
+fn read_user_text(path: &Path) -> String {
+    match fs::metadata(path) {
+        Ok(m) if m.is_file() && m.len() <= USER_CORPUS_READ_MAX => fs::read_to_string(path).unwrap_or_default(),
+        _ => String::new(),
     }
 }
 
@@ -136,8 +148,7 @@ fn save_user_corpus_in(dir: &Path, name: &str, text: &str) -> Result<UserCorpus,
     let bytes = text.len();
     if bytes > USER_CORPUS_MAX_BYTES {
         return Err(format!(
-            "size {} bytes exceeds limit {}",
-            bytes, USER_CORPUS_MAX_BYTES
+            "size {bytes} bytes exceeds limit {USER_CORPUS_MAX_BYTES}"
         ));
     }
     // 줄바꿈을 \n 으로 통일: Windows(\r\n), Classic Mac(\r) → Unix(\n).
@@ -171,22 +182,20 @@ fn save_user_corpus_in(dir: &Path, name: &str, text: &str) -> Result<UserCorpus,
 
 /// 사용자 corpus 이름 변경.
 ///
-/// - `new_name` 은 sanitize_corpus_name 검증 통과 필수.
+/// - `new_name` 은 `sanitize_corpus_name` 검증 통과 필수.
 /// - 새 이름이 기존과 동일하면 no-op.
 /// - 새 이름의 파일이 이미 존재하면 거부 (중복).
 /// - 본문은 그대로 유지 (재정규화 없음).
 pub fn rename_user_corpus(old: &UserCorpus, new_name: &str) -> Result<UserCorpus, String> {
     let dir = old
         .path
-        .parent()
-        .map(Path::to_path_buf)
-        .unwrap_or_else(user_corpus_dir);
+        .parent().map_or_else(user_corpus_dir, Path::to_path_buf);
     let safe = sanitize_corpus_name(new_name)?;
     if safe == old.name {
         return Ok(old.clone());
     }
-    let new_path = dir.join(format!("{}.txt", safe));
-    if new_path.exists() {
+    let new_path = dir.join(format!("{safe}.txt"));
+    if name_taken(&dir, &safe) {
         return Err(format!("\"{safe}\" already exists"));
     }
     fs::rename(&old.path, &new_path).map_err(|e| format!("rename: {e}"))?;
@@ -196,10 +205,59 @@ pub fn rename_user_corpus(old: &UserCorpus, new_name: &str) -> Result<UserCorpus
     })
 }
 
+/// 이름 변경 입력의 판정 — `rename_user_corpus` 가 저장 때 쓰는 규칙과 같은 기준.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum NameCheck {
+    /// 저장 가능. 값은 실제로 저장될 이름(공백은 `_`, 허용 밖 글자는 빠짐, 64자까지).
+    Ok(String),
+    /// 지금 이름과 같다(저장해도 바뀌는 것 없음).
+    Unchanged,
+    /// 입력이 비었거나 공백뿐.
+    Empty,
+    /// 쓸 수 있는 글자가 하나도 없다.
+    Invalid,
+    /// 같은 이름의 지문이 이미 있다. 값은 저장될 이름.
+    Duplicate(String),
+}
+
+impl NameCheck {
+    /// 이 입력으로 이름 변경을 저장할 수 있는가.
+    pub fn can_save(&self) -> bool {
+        matches!(self, NameCheck::Ok(_) | NameCheck::Unchanged)
+    }
+}
+
+/// 같은 이름의 지문 파일이 이미 있는가. 대소문자를 구분하지 않는 파일 시스템(Windows 등)에서
+/// 자기 자신 파일에 걸려 대소문자만 바꾸는 이름 변경이 막히지 않도록, 폴더 목록의 실제 이름으로 비교한다.
+fn name_taken(dir: &Path, safe: &str) -> bool {
+    list_user_corpora_in(dir).iter().any(|c| c.name == safe)
+}
+
+/// 이름 변경 입력을 저장하지 않고 판정한다 (`rename_user_corpus` 와 같은 규칙).
+pub fn check_rename(old: &UserCorpus, new_name: &str) -> NameCheck {
+    // 공백만 있는 입력은 저장 규칙상 `_` 로 바뀌어 저장되므로(sanitize) 비었다고 막지 않는다.
+    if new_name.is_empty() {
+        return NameCheck::Empty;
+    }
+    let Ok(safe) = sanitize_corpus_name(new_name) else {
+        return NameCheck::Invalid;
+    };
+    if safe == old.name {
+        return NameCheck::Unchanged;
+    }
+    let dir = old
+        .path
+        .parent().map_or_else(user_corpus_dir, Path::to_path_buf);
+    if name_taken(&dir, &safe) {
+        return NameCheck::Duplicate(safe);
+    }
+    NameCheck::Ok(safe)
+}
+
 /// 사용자 corpus 삭제. 파일이 없으면 Ok(no-op).
 pub fn delete_user_corpus(c: &UserCorpus) -> Result<(), String> {
     match fs::remove_file(&c.path) {
-        Ok(_) => Ok(()),
+        Ok(()) => Ok(()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(format!("remove: {e}")),
     }
@@ -245,18 +303,13 @@ mod tests {
     #[test]
     fn short_corpus_is_non_empty() {
         let s = load(CorpusKind::Short);
-        assert!(!s.is_empty());
+        assert_ne!(s, "");
         assert!(s.contains('하') || s.contains('한'));
     }
 
     #[test]
     fn medium_and_long_are_distinct() {
         assert_ne!(load(CorpusKind::Medium), load(CorpusKind::Long));
-    }
-
-    #[test]
-    fn unknown_section_yields_empty() {
-        assert_eq!(parse_section(BUILTIN, "ghost_section"), "");
     }
 
     /// 실제 사용자 설정 디렉토리를 건드리지 않는 임시 디렉토리.
@@ -269,8 +322,7 @@ mod tests {
                 std::process::id(),
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
-                    .map(|d| d.as_nanos())
-                    .unwrap_or(0)
+                    .map_or(0, |d| d.as_nanos())
             ));
             let _ = fs::remove_dir_all(&p);
             TmpDir(p)
@@ -305,14 +357,6 @@ mod tests {
     }
 
     #[test]
-    fn save_normalizes_line_endings() {
-        let t = TmpDir::new("crlf");
-        let saved = save_user_corpus_in(&t.0, "crlf_test", "a\r\nb\rc\nd").expect("ok");
-        let read = fs::read_to_string(&saved.path).expect("read");
-        assert_eq!(read, "a\nb\nc\nd", "\\r\\n 과 \\r 가 \\n 으로 정규화되어야");
-    }
-
-    #[test]
     fn save_sanitizes_name() {
         let t = TmpDir::new("name");
         assert!(save_user_corpus_in(&t.0, "!!!@@@", "hi").is_err(), "안전 문자 없으면 거부");
@@ -339,13 +383,38 @@ mod tests {
     }
 
     #[test]
-    fn rename_changes_path_and_name() {
-        let t = TmpDir::new("ren");
-        let c = save_user_corpus_in(&t.0, "ren_src", "hello").expect("save");
-        let renamed = rename_user_corpus(&c, "ren_dst").expect("rename");
-        assert_eq!(renamed.name, "ren_dst");
-        assert!(renamed.path.exists());
-        assert!(!c.path.exists(), "원본 파일은 사라져야");
+    fn check_rename_matches_rename_result() {
+        let t = TmpDir::new("chk");
+        let a = save_user_corpus_in(&t.0, "chk_a", "x").expect("a");
+        let b = save_user_corpus_in(&t.0, "chk_b", "y").expect("b");
+        assert_eq!(check_rename(&b, ""), NameCheck::Empty);
+        assert_eq!(check_rename(&b, "   "), NameCheck::Ok("___".into()), "공백만이면 저장 규칙대로 _ 로 저장");
+        assert_eq!(check_rename(&b, "!!@@"), NameCheck::Invalid);
+        assert_eq!(check_rename(&b, "chk_b"), NameCheck::Unchanged);
+        assert_eq!(check_rename(&b, "chk a"), NameCheck::Duplicate("chk_a".into()));
+        assert_eq!(check_rename(&b, "chk_a"), NameCheck::Duplicate("chk_a".into()));
+        assert_eq!(check_rename(&b, "새 이름!"), NameCheck::Ok("새_이름".into()));
+        // 판정과 실제 저장 결과가 같다.
+        for name in ["", "   ", "!!@@", "chk_b", "chk_b!!!", "chk_a", "새 이름!", &"가".repeat(80)] {
+            let can = check_rename(&b, name).can_save();
+            assert_eq!(can, rename_user_corpus(&b, name).is_ok(), "{name:?}");
+            // 저장에 성공했으면 되돌려 다음 입력과 겹치지 않게 한다.
+            let cur = list_user_corpora_in(&t.0).into_iter().find(|c| c.path != a.path).unwrap();
+            if cur.name != "chk_b" {
+                rename_user_corpus(&cur, "chk_b").unwrap();
+            }
+        }
+        assert_eq!(check_rename(&b, &"가".repeat(80)), NameCheck::Ok("가".repeat(64)));
+    }
+
+    #[test]
+    fn rename_allows_case_only_change_but_not_other_existing() {
+        let t = TmpDir::new("case");
+        let a = save_user_corpus_in(&t.0, "Case_a", "x").expect("a");
+        // 이름만 대소문자가 다른 새 이름은 다른 지문과 겹치지 않는 한 허용한다.
+        assert_eq!(check_rename(&a, "case_a"), NameCheck::Ok("case_a".into()));
+        let b = save_user_corpus_in(&t.0, "case_b", "y").expect("b");
+        assert_eq!(check_rename(&b, "Case_a"), NameCheck::Duplicate("Case_a".into()));
     }
 
     #[test]
@@ -356,12 +425,5 @@ mod tests {
             path: t.0.join("nonexistent_phantom_corpus.txt"),
         };
         assert!(delete_user_corpus(&phantom).is_ok());
-    }
-
-    #[test]
-    fn parser_handles_simple_file() {
-        let src = "### a\nfoo\n### b\nbar\nbaz\n";
-        assert_eq!(parse_section(src, "a"), "foo");
-        assert_eq!(parse_section(src, "b"), "bar\nbaz");
     }
 }

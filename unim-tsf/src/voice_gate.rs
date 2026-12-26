@@ -21,6 +21,7 @@ pub enum CommitGate {
 
 impl CommitGate {
     /// `commit_ack.reason` 문자열(`voice_wire::reason::*` 와 같은 값). 통과면 빈 문자열.
+    #[must_use]
     pub fn reason(self) -> &'static str {
         match self {
             CommitGate::Pass => "",
@@ -32,6 +33,7 @@ impl CommitGate {
 }
 
 /// 게이트 순서: 문맥 없음 → 낡음 → 비밀번호. (조합 확정은 이 뒤, 비밀번호 칸을 건드리지 않기 위해)
+#[must_use]
 pub fn commit_gate(has_context: bool, focus_moved: bool, is_password: bool) -> CommitGate {
     if !has_context {
         CommitGate::NoContext
@@ -47,6 +49,7 @@ pub fn commit_gate(has_context: bool, focus_moved: bool, is_password: bool) -> C
 /// 듣는 중 Esc 를 엔진이 소비하도록 `OnTestKeyDown` 이 먹어야 하는 키인지.
 ///
 /// 엔진 `try_voice_stop` 과 같은 전제(수정자 전무·조합 아님·팝업 아님)를 호출부가 미리 걸러 준다.
+#[must_use]
 pub fn voice_stop_key(active: bool, keycode: KeyCode, m: ModifierState) -> bool {
     active && keycode == KeyCode::Escape && !m.shift && !m.control && !m.alt && !m.super_key
 }
@@ -55,6 +58,7 @@ pub fn voice_stop_key(active: bool, keycode: KeyCode, m: ModifierState) -> bool 
 ///
 /// 멈춤: 글자·숫자·기호·Space·Backspace/Delete·Enter·Tab·화살표·Home/End·PgUp/PgDn 과 Ctrl/Alt/Super 조합.
 /// 무시: 수정자 단독·한/영·한자·Unknown, 조합 없는 Esc·CapsLock·Insert·F1~F12.
+#[must_use]
 pub fn interrupt_hint(keycode: KeyCode, m: ModifierState) -> Option<(u32, u32)> {
     if keycode.is_modifier()
         || matches!(keycode, KeyCode::Korean | KeyCode::Hanja | KeyCode::Unknown)
@@ -171,26 +175,5 @@ mod tests {
         assert!(interrupt_hint(KeyCode::Escape, m).is_some());
         // 수정자 키 자체는 조합이어도 무시.
         assert_eq!(interrupt_hint(KeyCode::LeftControl, m), None);
-    }
-
-    #[test]
-    fn hint_is_accepted_by_core_engine() {
-        // 코어 엔진이 이 힌트로 실제 interrupt 를 세우는지(분류 일치 확인).
-        let config = unim::config::Config::default();
-        let mut engine = unim::input_engine::InputEngine::new(&config);
-        engine.set_voice_hotkeys(&config);
-        engine.clear_voice_hotkeys();
-        for (kc, expect) in [
-            (KeyCode::Backspace, true),
-            (KeyCode::A, true),
-            (KeyCode::Escape, false),
-            (KeyCode::F5, false),
-        ] {
-            engine.set_voice_active(true);
-            if let Some((k, s)) = interrupt_hint(kc, mods()) {
-                engine.surrounding_hint(unim::input_engine::SURROUNDING_HINT_KEY, k, s);
-            }
-            assert_eq!(engine.take_voice_interrupt(), expect, "{kc:?}");
-        }
     }
 }

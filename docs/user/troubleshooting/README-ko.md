@@ -163,6 +163,27 @@ journalctl --user -u gnome-shell -b | grep -i unim
 - 없으면 `make dev-extension`(소스 빌드) 또는 `unim-gnome` 패키지 설치.
 - 활성화: `gnome-extensions enable unim-gnome@from104.github.io` → Alt+F2 → `r` (X11) 또는 로그아웃/로그인 (Wayland).
 - GNOME Shell 버전 호환: `metadata.json`의 `shell-version` 배열에 현재 버전이 들어 있는지 확인.
+
+---
+
+## 4-1. "트레이 아이콘이 안 보임" — KDE·Xfce·sway 등 GNOME 아닌 데스크톱
+
+GNOME 이 아닌 데스크톱에서는 `unim-indicator` 가 StatusNotifierItem(SNI) 트레이 아이콘을 띄운다. 패널이 인디케이터보다 늦게 떠도 패널이 뜨는 대로 아이콘이 붙는다.
+
+### 진단
+
+```bash
+pgrep -a unim-indicator
+busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher \
+  org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems
+```
+
+### 처방
+
+- **인디케이터가 안 떠 있음**: sway·i3 같은 창 관리자만 쓰는 환경은 `/etc/xdg/autostart` 를 실행하지 않는다. 설정 파일에 직접 넣는다(sway: `exec unim-indicator`). 메뉴의 「종료」로 끈 경우에도 다시 실행해야 한다.
+- **떠 있는데 목록이 비었거나 서비스가 없다고 나옴**: 패널이 SNI 를 받지 않는다. i3bar·stalonetray·옛 tint2 처럼 XEmbed 방식만 받는 트레이가 그렇다. waybar 의 `tray` 모듈처럼 SNI 를 받는 패널로 바꾸거나, `snixembed`·`xembedsniproxy` 같은 중계 프로그램을 함께 띄운다.
+- **목록에는 있는데 아이콘이 이상함**: 트레이 아이콘은 `unim-korean-symbolic`·`unim-english-symbolic` 이다. GTK 패널과 KDE 는 테마 글자색으로 칠하고, waybar 처럼 둘 다 못 하는 패널에서는 예전처럼 흰색으로 보이므로, 밝은 막대라면 막대 색을 어둡게 하거나 SNI 아이콘을 다시 칠하는 패널을 쓴다. 패키지로 깔지 않았다면 `sudo make install-icons` 로 아이콘을 넣는다.
+- GNOME 은 트레이 대신 UNIM GNOME 확장(§4)이 상단 막대에 표시한다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
@@ -433,7 +454,7 @@ XIM(`unim-frontends/xim`)에서 이모지 popup을 띄우면 카테고리 탭(�
 
 ```bash
 unim-cli config show | grep -i typefix         # 전체/순방향/역방향 사용 여부 확인
-cat ~/.config/unim/typefix-blacklist.yaml | head -50  # 등록된 억제 단어
+cat ~/.config/unim/typefix-blacklist.json | head -50  # 등록된 억제 단어
 ```
 <!-- @endplatform -->
 
@@ -452,7 +473,7 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50  # 등록된 억제 단어
 %APPDATA%\unim
 ```
 
-`config.yaml`(전체 설정)과 `typefix-blacklist.yaml`(억제 단어)이 여기에 있다.
+`config.json`(전체 설정)과 `typefix-blacklist.json`(억제 단어)이 여기에 있다.
 <!-- @endplatform -->
 
 ### 처방
@@ -506,7 +527,7 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50  # 등록된 억제 단어
 | 특정 단어 한 개만 문제 | BS + 한/영로 롤백 → 다음에 같은 단어 칠 때 자동으로 Tentative 등록됨 |
 | 자주 후회한다 | 설정 → 「오타 교정」 → 임시 만료 시간을 늘려 학습 기회 확보 |
 | 영문 모드에서도 reverse가 동작 | `auto_typefix.reverse.skip_incomplete_syllable` ON |
-| 직접 단어 추가 | `~/.config/unim/typefix-blacklist.yaml`을 텍스트 에디터로 편집 → 데몬이 mtime 자동 리로드 |
+| 직접 단어 추가 | `~/.config/unim/typefix-blacklist.json`을 텍스트 에디터로 편집 → 데몬이 mtime 자동 리로드 |
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
@@ -517,7 +538,7 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50  # 등록된 억제 단어
 | 특정 단어 한 개만 문제 | BS + 한/영로 롤백 → 다음에 같은 단어 칠 때 자동으로 Tentative 등록됨 |
 | 자주 후회한다 | 설정 앱 → 「오타 교정」 → 임시 만료 시간을 늘려 학습 기회 확보 |
 | 영문 모드에서도 reverse가 동작 | 설정 앱 「오타 교정」 페이지에서 역방향 관련 항목을 확인 |
-| 직접 단어 추가 | `%APPDATA%\unim\typefix-blacklist.yaml`을 메모장으로 편집 |
+| 직접 단어 추가 | `%APPDATA%\unim\typefix-blacklist.json`을 메모장으로 편집 |
 
 > 설정 파일을 손으로 고쳤다면 **입력할 앱을 한 번 벗어났다 돌아온다**(다른 창 클릭 후 복귀). Windows에는 설정을 밀어 주는 데몬이 없어서, UNIM은 파일이 바뀌었는지를 **포커스가 돌아올 때** 확인해 다시 읽는다. 그래서 반영이 즉시가 아닐 수 있다.
 <!-- @endplatform -->
@@ -533,14 +554,14 @@ cat ~/.config/unim/typefix-blacklist.yaml | head -50  # 등록된 억제 단어
 
 ```bash
 ls -la ~/.config/unim/
-test -w ~/.config/unim/config.yaml && echo writable || echo BLOCKED
+test -w ~/.config/unim/config.json && echo writable || echo BLOCKED
 unim-cli config show 2>&1 | head -5
 journalctl --user -u unim-daemon -n 50
 ```
 
 ### 처방
 
-- 권한 문제 → `chmod 644 ~/.config/unim/*.yaml`, `chmod 755 ~/.config/unim`.
+- 권한 문제 → `chmod 644 ~/.config/unim/*.json`, `chmod 755 ~/.config/unim`.
 - `~/.config/unim`을 root가 만든 흔적이 있으면 `sudo chown -R $USER:$USER ~/.config/unim`.
 - GUI에서 변경했는데 데몬에 반영 안 됨 → 데몬 재시작: `systemctl --user restart unim-daemon`.
 <!-- @endplatform -->
@@ -550,18 +571,18 @@ journalctl --user -u unim-daemon -n 50
 
 ### 진단
 
-설정은 `%APPDATA%\unim\config.yaml` 한 파일에 저장된다. 탐색기 주소창에 `%APPDATA%\unim`을 붙여넣어 연다.
+설정은 `%APPDATA%\unim\config.json` 한 파일에 저장된다. 탐색기 주소창에 `%APPDATA%\unim`을 붙여넣어 연다.
 
-1. `config.yaml`이 있는지, **수정한 날짜**가 방금 저장한 시각인지 본다.
+1. `config.json`이 있는지, **수정한 날짜**가 방금 저장한 시각인지 본다.
 2. 날짜가 안 바뀌었으면 저장 자체가 실패한 것 — 설정 앱을 닫고 다시 열어 저장해 본다.
 3. 날짜는 바뀌었는데 입력에 반영이 안 되면 아래 처방으로 간다.
 
 ### 처방
 
-- **가장 흔한 원인 — 반영 시점.** Windows에는 설정을 밀어 주는 데몬이 없다. UNIM은 `config.yaml`이 바뀌었는지를 **입력 포커스가 그 앱으로 돌아올 때** 확인해 다시 읽는다. 설정을 바꾼 뒤 **입력할 앱을 한 번 벗어났다 돌아오면** 적용된다(다른 창 클릭 → 원래 창 클릭).
+- **가장 흔한 원인 — 반영 시점.** Windows에는 설정을 밀어 주는 데몬이 없다. UNIM은 `config.json`이 바뀌었는지를 **입력 포커스가 그 앱으로 돌아올 때** 확인해 다시 읽는다. 설정을 바꾼 뒤 **입력할 앱을 한 번 벗어났다 돌아오면** 적용된다(다른 창 클릭 → 원래 창 클릭).
 - 그래도 안 되면 해당 앱을 완전히 종료했다가 다시 연다.
 - 여러 앱에 걸쳐 계속 안 맞으면 로그아웃 후 재로그인한다.
-- `%APPDATA%\unim` 폴더나 `config.yaml`이 **읽기 전용**이면 저장이 막힌다. 파일 우클릭 → `속성` → **읽기 전용** 체크 해제.
+- `%APPDATA%\unim` 폴더나 `config.json`이 **읽기 전용**이면 저장이 막힌다. 파일 우클릭 → `속성` → **읽기 전용** 체크 해제.
 - 회사 PC 등에서 `%APPDATA%`가 정책으로 잠겨 있으면 저장이 안 될 수 있다 — 이 경우는 관리자 문의가 맞다.
 <!-- @endplatform -->
 
@@ -851,7 +872,7 @@ unim-cli voice model list     # 받지 않음 / 받다 멈춤 / 설치됨
 ls -lh ~/.local/share/unim/models/
 ```
 
-**해결**: 막대를 누르면 설정 앱이 열린다(또는 설정 앱의 「음성 입력 → 인식 모델 파일」). 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 cohere-transcribe-2.0-nano 를 「받기…」 하고, 동의창을 읽은 뒤 「받기」를 누른다. 터미널이면 `unim-cli voice model download <id>` 다. 자세한 절차는 [사용자 매뉴얼 — 인식 모델 받기](../user-guide/README-ko.md#인식-모델-받기)에 있다. 다 받으면 음성 서비스가 알아서 다시 시작되니 음성 입력을 다시 켜면 된다.
+**해결**: 막대를 누르면 설정 앱이 열린다(또는 설정 앱의 「음성 입력 → 인식 모델 파일」). 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 qwen3-asr-0.6b 를 「받기…」 하고, 동의창을 읽은 뒤 「받기」를 누른다. 터미널이면 `unim-cli voice model download <id>` 다. 자세한 절차는 [사용자 매뉴얼 — 인식 모델 받기](../user-guide/README-ko.md#인식-모델-받기)에 있다. 다 받으면 음성 서비스가 알아서 다시 시작되니 음성 입력을 다시 켜면 된다.
 
 받기가 실패할 때는 오류 문구로 가른다.
 
@@ -859,7 +880,7 @@ ls -lh ~/.local/share/unim/models/
 |---|---|---|
 | 인터넷에 연결하지 못했어요 | 네트워크가 끊겼거나 프록시 설정이 없다 | 연결을 확인한다. 프록시를 쓰면 `HTTPS_PROXY` 를 설정한 터미널에서 `unim-cli voice model download <id>` 를 실행한다(설정 앱은 그 환경변수가 적용된 세션에서 연다). 다시 받으면 이어 받는다 |
 | 서버가 거절했어요 (HTTP …) | Hugging Face 쪽 일시 장애나 접속 제한 | 잠시 뒤 다시 시도한다. 계속되면 [GitHub Issues](https://github.com/from104/unim/issues) 로 알려 달라 |
-| 디스크 공간이 모자라요 | 홈 폴더 여유가 모자란다(모델 약 76MB~1.4GB) | 안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다 |
+| 디스크 공간이 모자라요 | 홈 폴더 여유가 모자란다(모델 약 335MB~1.4GB) | 안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다 |
 | 받은 파일이 손상됐어요 | 받는 중 파일이 깨져 체크섬이 맞지 않는다 | `unim-cli voice model remove <id> --yes` 로 지우고 다시 받는다 |
 | 다른 창에서 받는 중이에요 | 설정 앱이나 터미널에서 이미 같은 모델을 받고 있다 | 그쪽이 끝나길 기다린다. 멈춘 것 같으면 그 창을 닫고 다시 시도한다 |
 | 파일을 쓰지 못했어요 | `~/.local/share/unim/models/` 에 쓸 권한이 없다 | 폴더 소유자·권한을 확인한다 |
@@ -869,11 +890,11 @@ ls -lh ~/.local/share/unim/models/
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**🪟 Windows** (별도 음성 설치 파일 `unim-voice-<버전>-x64.msi` 가 있어야 한다)
+**🪟 Windows**
 
 **증상**: 음성 입력을 켰더니 음성 막대에 「음성 모델이 없어요 / 눌러서 설정에서 받기」가 뜬다. 또는 모델을 받다가 오류가 난다.
 
-**해결**: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「음성 입력」 페이지의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 cohere-transcribe-2.0-nano 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 [사용자 매뉴얼 — 음성 입력 (Windows)](../user-guide/README-ko.md#음성-입력-windows)에 있다. (0.5.1 부터는 `unim-cli voice model download <id>` 로도 받을 수 있다.)
+**해결**: 막대를 누르면 설정 앱이 열린다(직접 열어도 된다). 「음성 입력」 페이지의 「인식 모델 파일」에서, 별도 그래픽카드가 있으면 cohere-transcribe-2.0, CPU·내장 그래픽뿐이면 qwen3-asr-0.6b 옆 「받기…」 를 누르고 동의창을 읽은 뒤 확인한다. 다 받은 뒤 음성 입력을 다시 켜면 그 모델로 인식한다. 자세한 절차는 [사용자 매뉴얼 — 음성 입력 (Windows)](../user-guide/README-ko.md#음성-입력-windows)에 있다. (0.5.1 부터는 `unim-cli voice model download <id>` 로도 받을 수 있다.)
 
 받기가 실패하면 설정 앱이 아래 문구를 보여 준다. 뜻은 리눅스와 같다.
 
@@ -881,7 +902,7 @@ ls -lh ~/.local/share/unim/models/
 |---|---|---|
 | 인터넷에 연결하지 못했어요 | 네트워크가 끊겼다 | 연결을 확인하고 「받기…」 를 다시 누른다. 이어 받는다 |
 | 서버가 거절했어요 (HTTP …) | Hugging Face 쪽 일시 장애나 접속 제한 | 잠시 뒤 다시 시도한다. 계속되면 [GitHub Issues](https://github.com/from104/unim/issues) 로 알려 달라 |
-| 디스크 공간이 모자라요 | `%LOCALAPPDATA%` 가 있는 드라이브의 여유가 모자란다(모델 약 76MB~1.4GB) | 안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다 |
+| 디스크 공간이 모자라요 | `%LOCALAPPDATA%` 가 있는 드라이브의 여유가 모자란다(모델 약 335MB~1.4GB) | 안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다 |
 | 받은 파일이 손상됐어요 | 체크섬이 맞지 않는다 | 같은 카드에서 그 모델을 지우고 다시 받는다 |
 | 다른 창에서 받는 중이에요 | 설정 앱에서 이미 같은 모델을 받고 있다 | 그쪽이 끝나길 기다리거나 그 창을 닫고 다시 시도한다 |
 
@@ -895,16 +916,16 @@ ls -lh ~/.local/share/unim/models/
 
 **🪟 Windows**
 
-음성 입력은 본 UNIM 과 별도 설치 파일(`unim-voice-<버전>-x64.msi`)이다. 증상별로 위에서부터 확인한다.
+음성 입력은 0.5.2 부터 UNIM 에 함께 설치된다. 증상별로 위에서부터 확인한다.
 
-1. **음성 막대가 안 뜨거나 단축키가 반응하지 않는다** — 본 UNIM 을 먼저 설치했는지, 음성 MSI 를 설치했는지 확인한다(설정 앱 「음성 입력」 카드에 「음성 입력 모듈이 설치돼 있지 않아요 (unim-voice MSI)」 가 보이면 음성 MSI 가 없는 것이다). 본 UNIM 이 없으면 음성 MSI 는 설치되지 않는다.
-2. **음성은 인식되는 것 같은데 앱에 글자가 안 들어간다** — 음성 MSI 를 처음 설치할 때 **이미 켜 둔 앱**은 "음성 입력 미설치" 로 기억하고 있다(앱마다 한 번만 확인한다). **그 앱을 다시 켜거나, 로그아웃 후 다시 로그인하거나, 재부팅**한다. 본 UNIM MSI 를 업데이트했을 때도 켜 둔 앱은 다시 켜기 전까지 옛 입력기 DLL 을 쓴다. 그래도 안 되면 그 앱 안에서 입력 중인 칸을 클릭해 포커스를 준 뒤 다시 켠다. 비밀번호 칸·입력 칸이 아닌 곳·앞 창이 바뀐 경우에는 일부러 넣지 않는다.
+1. **음성 막대가 안 뜨거나 단축키가 반응하지 않는다** — 인식 모델을 받기 전에는 음성 막대와 단축키가 나타나지 않는다. 설정 앱 「음성 입력」 페이지에서 모델을 받으면 몇 초 안에 나타난다. 모델이 있는데도 안 뜨면 「화면에 음성 막대 띄우기」 가 켜져 있는지 본다. 「음성 입력 구성요소가 없어요」 안내가 보이면 UNIM 을 다시 설치한다.
+2. **음성은 인식되는 것 같은데 앱에 글자가 안 들어간다** — UNIM 을 설치하거나 업데이트할 때 **이미 켜 둔 앱**은 다시 켜기 전까지 옛 입력기 DLL 을 쓴다. **그 앱을 다시 켜거나, 로그아웃 후 다시 로그인하거나, 재부팅**한다. 그래도 안 되면 그 앱 안에서 입력 중인 칸을 클릭해 포커스를 준 뒤 다시 켠다. 비밀번호 칸·입력 칸이 아닌 곳·앞 창이 바뀐 경우에는 일부러 넣지 않는다.
 3. **「마이크를 쓸 수 없어요」 안내가 뜬다** — Windows 개인 정보 설정에서 마이크가 막힌 것이다. 안내를 누르면 마이크 개인 정보 설정이 열린다. 「마이크 액세스」 와 「앱이 마이크에 액세스하도록 허용」(데스크톱 앱 포함)을 켠다. 「마이크를 다른 앱이 쓰고 있어요」 면 그 앱을 닫고, 「마이크가 없어요」 면 마이크를 연결한다.
 4. **단축키(`Ctrl+Shift+Insert`)가 안 먹는다** — 다른 프로그램이 같은 키를 쓰고 있을 수 있다. 등록에 실패하면 알림이 뜨니, 설정 앱 「음성 입력」 카드의 「음성 입력 토글 단축키」 에서 다른 조합으로 바꾼다.
 5. **비밀번호 칸에서 안 된다** — 의도된 동작이다. 크로미엄 계열 앱의 비밀번호 칸을 포함해 비밀번호 칸에는 음성 글자를 넣지 않는다.
 6. **「음성 모델이 없어요」 / 모델 받기 실패** — 설정 앱에서 모델을 받는다([15-1](#15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다)과 같다). 모델 파일은 `%LOCALAPPDATA%\unim\models\` 에 있다.
 
-이슈로 보고할 때는 `%TEMP%\unim-popup-win.log` 와 `%TEMP%\unim-voice.log`(인식·모델·단축키·마이크 오류가 여기에 남는다)를 첨부한다. `install.ps1` 로 음성 입력을 설치하다 문제가 났다면 `%TEMP%\unim-voice-install.log` 도 첨부한다.
+이슈로 보고할 때는 `%TEMP%\unim-popup-win.log` 와 `%TEMP%\unim-voice.log`(인식·모델·단축키·마이크 오류가 여기에 남는다)를 첨부한다. `install.ps1` 로 설치하다 문제가 났다면 `%TEMP%\unim-install.log` 도 첨부한다.
 <!-- @endplatform -->
 
 ## 빌드 실패
@@ -969,7 +990,7 @@ make build 2>&1 | tee /tmp/unim-build.log
 1. **Windows 버전** — `Win`+`R` → `winver` 입력. 나오는 창의 버전·빌드 번호.
 2. **UNIM 버전** — 설정 앱(`unim-settings.exe`) 또는 언어바 UNIM 버튼 메뉴의 `정보`.
 3. **증상이 나는 앱의 이름과 버전** — 앱마다 동작이 다르므로 이게 가장 중요하다. 32비트 앱인지 64비트 앱인지도 알면 좋다(작업 관리자 → 세부 정보 → 프로세스 우클릭 → `속성`).
-4. **설정 파일** — `%APPDATA%\unim\config.yaml`.
+4. **설정 파일** — `%APPDATA%\unim\config.json`.
 5. **진단 로그** — 문서 맨 위 절차대로 `UNIM_DEBUG_LOG`를 켜고 증상을 재현한 뒤 `%TEMP%\unim-tsf.log`. 팝업 문제면 `%TEMP%\unim-popup-win.log`도 함께.
 
 아래를 명령 프롬프트에 붙여넣으면 바탕 화면에 로그가 모인다.
@@ -977,7 +998,7 @@ make build 2>&1 | tee /tmp/unim-build.log
 ```bat
 copy "%TEMP%\unim-tsf.log" "%USERPROFILE%\Desktop\unim-report-tsf.log"
 copy "%TEMP%\unim-popup-win.log" "%USERPROFILE%\Desktop\unim-report-popup.log"
-copy "%APPDATA%\unim\config.yaml" "%USERPROFILE%\Desktop\unim-report-config.yaml"
+copy "%APPDATA%\unim\config.json" "%USERPROFILE%\Desktop\unim-report-config.json"
 ```
 
 > ⚠️ **첨부 전에 반드시 열어서 훑어본다.** `UNIM_DEBUG_CONTENT`를 함께 켰다면 실제로 입력한 문자열이 로그에 남아 있다. 비밀번호·개인 정보가 보이면 지우고 올린다.
@@ -1132,9 +1153,9 @@ ls ~/.local/share/dbus-1/services/org.atit.unim.PopupService.service \
 <!-- @platform:windows -->
 **🪟 Windows**
 
-## 16-W. Windows 알려진 제한 (v0.5.1)
+## 16-W. Windows 알려진 제한 (v0.5.2)
 
-Windows 지원은 v0.4.0에서 새로 추가됐다. 아래는 v0.5.1 시점에 알려진 제한이며, **여기에 없는 증상은 아직 확인되지 않은 것**이다 — 겪는다면 제보 대상이다.
+Windows 지원은 v0.4.0에서 새로 추가됐다. 아래는 v0.5.2 시점에 알려진 제한이며, **여기에 없는 증상은 아직 확인되지 않은 것**이다 — 겪는다면 제보 대상이다.
 
 | 항목 | 상태 | 설명 |
 |------|------|------|
@@ -1144,6 +1165,7 @@ Windows 지원은 v0.4.0에서 새로 추가됐다. 아래는 v0.5.1 시점에 �
 | 카카오톡·한글(한컴) 등 32비트 앱 | ✅ 지원 (제한적 검증) | 32비트 입력기(`unim_tsf32.dll`)를 함께 설치해 대응한다. 안 보이면 §2-W |
 | 32비트 앱에서의 개별 증상 | ❓ 미확인 | 한글 입력 자체는 확인됐으나, 앱별 세부 증상은 검증 범위 밖이다 |
 | 옛 입력 방식(IMM32) 앱의 단어 단위 조합 | ⚠️ 알려진 제한 | 카카오톡·한글(한컴)·텔레그램처럼 IMM32 로 입력받는 앱은 확정 단위가 「단어」여도 음절 단위로 조합한다. 그 경로는 조합 중 글자를 한 자만 다룬다 |
+| 상용구가 바뀌지 않는 칸 | ⚠️ 알려진 제한 | WinForms 등 표준 옛 입력란에서는 확장하지 않는다. IMM32 앱(카카오톡·한글(한컴)·텔레그램 등)에서는 `..` 의 두 점을 0.25초 안에 이어 쳤을 때만 바뀌고, 도중에 마우스를 움직이거나 누르면, 또는 내용이 여러 줄이거나 500자를 넘으면 바뀌지 않는다. 엉뚱한 글을 지우지 않으려는 의도된 동작이다 |
 | 트레이 아이콘 / 상주 인디케이터 | ❌ 없음 | Windows에서는 **언어바(입력 표시기)의 UNIM 버튼**이 그 역할을 한다 |
 | `unim-cli` 명령줄 도구 | ⚠️ 일부 | 0.5.1 부터 MSI 에 포함(시스템 PATH 등록). 설정 읽기·쓰기, 사전 관리, 한영 변환, `voice model` 명령은 되고, 데몬이 있어야 하는 명령(`trigger`·`commit-text`·`daemon`·`voice toggle/start/stop`)은 Windows 미지원 안내 후 끝난다 |
 | Microsoft Store(UWP) 같은 샌드박스 앱 | ⚠️ 알려진 제한 | 「모든 창이 한/영 상태 공유」(`mode_sharing: Global`, 기본값)의 공유 저장소를 열 수 없어, 그런 앱은 자기 한/영 상태를 따로 유지한다. 나머지 앱(관리자 권한 앱 포함)은 공유된다 |

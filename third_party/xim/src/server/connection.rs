@@ -6,8 +6,8 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::num::{NonZeroU16, NonZeroU32};
 use xim_parser::{
-    attrs, Attribute, AttributeName, ErrorCode, ForwardEventFlag, InputStyle, InputStyleList,
-    Point, Request, XimWrite,
+    Attribute, AttributeName, ErrorCode, ForwardEventFlag, InputStyle, InputStyleList, Point,
+    Request, XimWrite, attrs,
 };
 
 use self::im_vec::ImVec;
@@ -671,7 +671,18 @@ impl<T> XimConnection<T> {
                 )?;
             }
 
-            Request::SyncReply { .. } => {}
+            // UNIM patch: 원본은 이 응답을 버렸다. IC 가 이미 없으면 무시한다.
+            Request::SyncReply {
+                input_method_id,
+                input_context_id,
+            } => {
+                if let Ok(ic) = self
+                    .get_input_method(input_method_id)
+                    .and_then(|im| im.get_input_context(input_context_id))
+                {
+                    handler.handle_sync_reply(server, ic)?;
+                }
+            }
 
             _ => {
                 log::warn!("Unknown request: {:?}", req);

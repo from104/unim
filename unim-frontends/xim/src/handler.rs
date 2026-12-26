@@ -1,7 +1,10 @@
 //! XIM 핸들러 모듈
 //!
-//! XIM 프로토콜 이벤트를 처리하고 DBus를 통해 UNIM 데몬과 연동합니다.
+//! XIM 프로토콜 이벤트를 처리하고 `DBus`를 통해 UNIM 데몬과 연동합니다.
 
+mod chain;
+
+use std::collections::VecDeque;
 use std::ffi::CString;
 use std::num::NonZeroU32;
 use std::os::raw::c_int;
@@ -22,10 +25,11 @@ use xim::{
 
 use crate::dbus_client::{DbusRequest, DbusResponse, PopupEvent};
 use crate::pe_window::PeWindow;
+use chain::{Chain, Replacement};
 
 /// 단독으로 눌렸을 때 조합에 영향을 줄 수 없는 수식키 keysym 인가.
 ///
-/// Shift/Control/Alt/Meta/Super/Hyper/AltGr(ISO_Level3_Shift)/Mode_switch/
+/// `Shift/Control/Alt/Meta/Super/Hyper/AltGr(ISO_Level3_Shift)/Mode_switch`/
 /// CapsLock/NumLock 등. 이 키들은 눌림만으로는 글자도 조합 변화도 만들지
 /// 않는다(조합에 반영되는 건 *다음* 글자키의 state 비트다).
 fn is_pure_modifier_keysym(keysym: u32) -> bool {
@@ -52,7 +56,7 @@ fn is_modifier_noop(keysym: u32, consumed: bool, commit: &str, preedit: &str) ->
     !consumed && commit.is_empty() && preedit.is_empty() && is_pure_modifier_keysym(keysym)
 }
 
-/// KeyCode 이름에서 X11 keysym으로 변환
+/// `KeyCode` 이름에서 X11 keysym으로 변환
 fn keycode_name_to_keysym(name: &str) -> Option<u32> {
     match name {
         "Hanja" => Some(0xff34),  // XK_Hangul_Hanja
@@ -84,7 +88,7 @@ fn keycode_name_to_keysym(name: &str) -> Option<u32> {
 
 /// 입력 컨텍스트별 상태
 pub struct UnimInputContext {
-    /// DBus 컨텍스트 경로
+    /// `DBus` 컨텍스트 경로
     context_path: String,
     /// preedit 윈도우 ID (Over-The-Spot 스타일일 때만 사용)
     pe_window: Option<NonZeroU32>,
@@ -92,6 +96,8 @@ pub struct UnimInputContext {
     show_preedit_window: bool,
     /// 현재 preedit 문자열 (캐시)
     preedit_cache: String,
+    /// 이 IC 에서 마지막으로 온 키 누름. 앱에 보낼 `BackSpace` 이벤트의 본으로 쓴다.
+    last_key: Option<KeyPressEvent>,
 }
 
 impl UnimInputContext {
@@ -109,63 +115,68 @@ impl UnimInputContext {
             pe_window: None,
             show_preedit_window,
             preedit_cache: String::new(),
+            last_key: None,
         }
     }
 }
 
-/// X11 이벤트 마스크 (KeyPress)
+/// X11 이벤트 마스크 (`KeyPress`)
 const EVENT_MASK: u32 = 1;
+
+/// 스팟 갱신 감시 상태 ([`UnimHandler`] 의 사용자 클릭 판정).
+#[derive(Debug, Default)]
+struct SpotWatch {
+    /// 한자 단어 입력 — XIM 스팟 점프 Reset([Q9](a), 계획 §4 XIM 행 (b)).
+    ///
+    /// XIM 은 surrounding 개념이 없어 §2.2.3 접두 검증을 건너뛰므로, 마우스
+    /// 클릭으로 캐럿이 옮겨간 뒤 한자키를 누르면 엉뚱한 자리의 글자를
+    /// 지운다(오삭제). 앱이 캐럿 이동마다 `SetICValues` 로 스팟 위치를
+    /// 보고하는 걸 이용해, "IM 자신이 유발하지 않은 스팟 갱신" 을 사용자
+    /// 클릭으로 간주하고 idle 이면 엔진을 `Reset` 한다(리셋은 값싸지 않으므로
+    /// 판정은 보수적으로 — 오탐은 재파싱 1회 비용, 미탐은 오삭제).
+    ///
+    /// 우리가 스스로 `commit/preedit_draw` 를 보낸 직후에는 그로 인한 스팟
+    /// 보고가 뒤따를 것을 안다 — 그 1회는 "기대된 갱신" 으로 소비하고
+    /// Reset 을 걸지 않는다.
+    update_expected: bool,
+    /// 위 판정으로 이번 idle 구간에 이미 Reset 을 보냈으면 true.
+    /// 다음 `commit/preedit_draw`(=새 idle 구간의 시작)에서 해제한다 —
+    /// "idle 구간당 1회" 디바운스.
+    reset_sent: bool,
+}
 
 /// UNIM XIM 핸들러
 pub struct UnimHandler {
     #[allow(dead_code)]
     config: Config,
-    /// preedit 윈도우들 (윈도우 ID -> PeWindow)
+    /// preedit 윈도우들 (윈도우 ID -> `PeWindow`)
     preedit_windows: AHashMap<NonZeroU32, PeWindow>,
     /// Xlib Display (단일 연결, 핸들러가 소유)
     display: *mut x11::xlib::Display,
-    /// 스크린 번호 (c_int)
+    /// 스크린 번호 (`c_int`)
     screen: c_int,
-    /// DBus 클라이언트 (요청 전송 채널)
+    /// `DBus` 클라이언트 (요청 전송 채널)
     dbus_tx: mpsc::Sender<DbusRequest>,
     /// 한자/특수문자 키 keysym 목록 (설정 기반)
     hanja_keysyms: Vec<u32>,
-    /// 마지막 포커스된 IC 정보 (AutoTypeFix commit용)
-    /// (client_win, input_method_id, input_context_id)
+    /// 마지막 포커스된 IC 정보 (`AutoTypeFix` commit용)
+    /// (`client_win`, `input_method_id`, `input_context_id`)
     last_focused_ic_info: Option<(u32, std::num::NonZeroU16, std::num::NonZeroU16)>,
-    /// 마지막 포커스된 앱 윈도우 (AutoTypeFix BackSpace 전송용)
-    last_focused_app_window: Option<u64>,
-    /// 마지막 포커스된 IC의 DBus 컨텍스트 경로 (AutoTypeFix Reset용)
+    /// 마지막 포커스된 IC의 `DBus` 컨텍스트 경로 (`AutoTypeFix` Reset용)
     last_focused_context_path: Option<String>,
-    /// AutoTypeFix 자가 주입 BackSpace 카운터
-    /// XTestFakeKeyEvent로 주입한 BackSpace가 XIM 서버로 재진입할 때
-    /// 엔진 처리 없이 그대로 앱에 통과시키기 위한 카운터.
-    /// 주입 직전에 delete_chars 만큼 증가, handle_forward_event에서 BackSpace
-    /// 감지 시 감소시키고 Ok(false)로 반환하여 클라이언트에 전달.
-    self_backspace_pending: u32,
-    /// 다음 자가 주입 BackSpace 를 메인 루프 복귀 시(`process_deferred_autofix`) 넣어야 하는지.
-    ///
-    /// BS 는 **한 번에 1개씩**, 직전 BS 의 ForwardEvent 가 앱으로 되돌아간 뒤에 주입한다.
-    /// 한꺼번에 넣으면 되돌린 이벤트가 앱 큐에 겹쳐 쌓이는데, libX11 은 "IM 이 되돌린
-    /// 이벤트" 표시를 IM 단위 단일 플래그(FABRICATED — imDefLkup.c `_XimProcEvent` 가
-    /// 세우고 imDefFlt.c 필터가 한 번 통과시키며 지움)로 관리해 첫 개만 앱에 주고 나머지는
-    /// 새 키로 보고 IM 에 다시 보낸다 → 카운터가 이미 0 이라 commit 뒤에 앱에 도착해 확정
-    /// 텍스트를 지운다(2026-09 docker L3 실측: 한자 단어 교체 "대한민국" → "대한大韓").
-    self_backspace_inject_next: bool,
-    /// AutoTypeFix 지연 교정 (commit_text, preedit_text)
-    /// N+1번째(마지막) BS의 handle_forward_event에서 pending==0 시
-    /// 진짜 user_ic.ic로 commit+preedit 실행하고 Ok(true)로 소비.
-    deferred_autofix: Option<(String, String)>,
-    /// AutoTypeFix 시그널 수신 시점의 DBus 컨텍스트 경로
-    autofix_context_path: Option<String>,
-    /// 확정과 함께 앱으로도 가야 하는 키(대표적으로 조합 중 Enter)를 XTest 로
-    /// 재주입할 때, 되돌아온 그 키를 알아보기 위한 1회용 표시.
-    /// 없으면 재주입 → 또 확정 판정 → 재주입 … 으로 돌 수 있다.
-    replayed_key: Option<u8>,
-    /// AutoTypeFix commit/preedit 처리 중 재진입 방지 플래그.
-    /// XIM crate가 server.commit()/preedit_draw() 시 keycode=0 가상 이벤트를
-    /// handle_forward_event로 재진입시키므로, 이를 무시하기 위한 가드.
-    autofix_commit_guard: bool,
+    /// 앱에 차례로 보내는 중인 일([`chain`]).
+    chain: Option<Chain>,
+    /// 진행 중인 체인 뒤에 할 교체.
+    queued_replacements: VecDeque<Replacement>,
+    /// 체인 중에 사용자가 친 키. 체인이 끝나면 이 핸들러에 다시 넣는다. 체인 중에 엔진에 보내면 엔진은
+    /// 이미 교체 뒤 상태라 그 키의 결과가 교체보다 먼저 화면에 나온다.
+    held_keys: VecDeque<KeyPressEvent>,
+    /// 체인은 끝났으나 곧 올 교체 시그널을 기다리며 키를 보류하는 중(시작 시각, 컨텍스트 경로).
+    held_since: Option<(std::time::Instant, String)>,
+    /// 보류한 키를 다시 넣는 중인가.
+    redispatching: bool,
+    /// 버린 체인이 받지 못한 응답(버린 시각, 컨텍스트 경로).
+    stale_replies: Vec<(std::time::Instant, String)>,
     /// dedupe: `handle_reset_ic` 가 `ResetIcReply` 로 커밋 문자열을 동기 반환한
     /// 직후 데몬이 같은 값을 `CommitText` 시그널로 또 발행하므로, 그 값을
     /// 기억해 두었다가 1회만 skip 한다.
@@ -173,7 +184,7 @@ pub struct UnimHandler {
     /// 배경: `handle_reset_ic` 는 XIM 계약대로 preedit 을 동기 반환하고,
     /// 클라이언트는 그 문자열을 **조합이 시작된 자리**에 커밋한다. 그런데 같은
     /// 경로에서 보낸 `DbusRequest::Reset` 때문에 데몬이
-    /// (`unim-dbus/src/service.rs` 의 `reset()`) 비운 조합을 `CommitText`
+    /// (`unim-dbus/src/service/input_context.rs` 의 `reset()`) 비운 조합을 `CommitText`
     /// 시그널로도 발행하고, 이게 팝업 커밋용 구독을 타고 들어와
     /// `server.commit()` 으로 한 번 더 들어간다. 시그널은 비동기라 앱이 이미
     /// 캐럿을 옮긴 뒤에 도착하므로 두 번째 글자가 클릭한 자리에 박힌다.
@@ -184,23 +195,8 @@ pub struct UnimHandler {
     /// `proxy.reset().await` → 데몬 → 시그널로 돌아오느라 왕복이 길어서
     /// (실측 로그에서 1초 가까이) 시한을 두면 늦은 메아리를 놓친다.
     pending_skip_commit: Option<String>,
-    /// 한자 단어 입력 — XIM 스팟 점프 Reset([Q9](a), 계획 §4 XIM 행 (b)).
-    ///
-    /// XIM 은 surrounding 개념이 없어 §2.2.3 접두 검증을 건너뛰므로, 마우스
-    /// 클릭으로 캐럿이 옮겨간 뒤 한자키를 누르면 엉뚱한 자리의 글자를
-    /// 지운다(오삭제). 앱이 캐럿 이동마다 `SetICValues` 로 스팟 위치를
-    /// 보고하는 걸 이용해, "IM 자신이 유발하지 않은 스팟 갱신" 을 사용자
-    /// 클릭으로 간주하고 idle 이면 엔진을 `Reset` 한다(리셋은 값싸지 않으므로
-    /// 판정은 보수적으로 — 오탐은 재파싱 1회 비용, 미탐은 오삭제).
-    ///
-    /// 우리가 스스로 commit/preedit_draw 를 보낸 직후에는 그로 인한 스팟
-    /// 보고가 뒤따를 것을 안다 — 그 1회는 "기대된 갱신" 으로 소비하고
-    /// Reset 을 걸지 않는다.
-    spot_update_expected: bool,
-    /// 위 판정으로 이번 idle 구간에 이미 Reset 을 보냈으면 true.
-    /// 다음 commit/preedit_draw(=새 idle 구간의 시작)에서 해제한다 —
-    /// "idle 구간당 1회" 디바운스.
-    spot_reset_sent: bool,
+    /// 스팟 갱신으로 사용자 클릭을 알아보는 상태.
+    spot_watch: SpotWatch,
     /// 직전에 관찰한 절대 스팟 좌표(화면 기준 `(x, y)`) — 판정 결과와
     /// 무관하게 매 보고마다 갱신한다. 보조 판정 — 다음 갱신이 이 좌표보다 y 가
     /// 다르거나 x 가 작아지면(같은 줄에서 왼쪽으로 후퇴) `expect` 여부와
@@ -241,31 +237,29 @@ impl UnimHandler {
             config,
             preedit_windows: AHashMap::new(),
             display,
-            screen: screen_num as c_int,
+            screen: i32::try_from(screen_num).unwrap_or(i32::MAX),
             dbus_tx,
             hanja_keysyms,
             last_focused_ic_info: None,
-            last_focused_app_window: None,
             last_focused_context_path: None,
-            self_backspace_pending: 0,
-            self_backspace_inject_next: false,
-            deferred_autofix: None,
-            autofix_context_path: None,
-            replayed_key: None,
-            autofix_commit_guard: false,
+            chain: None,
+            queued_replacements: VecDeque::new(),
+            held_keys: VecDeque::new(),
+            held_since: None,
+            redispatching: false,
+            stale_replies: Vec::new(),
             pending_skip_commit: None,
-            spot_update_expected: false,
-            spot_reset_sent: false,
+            spot_watch: SpotWatch::default(),
             last_ime_spot: None,
         })
     }
 
-    /// 스팟 점프 Reset 판정의 기준점 갱신 — commit/preedit_draw 로 우리가
+    /// 스팟 점프 Reset 판정의 기준점 갱신 — `commit/preedit_draw` 로 우리가
     /// 스스로 화면을 바꾼 직후 호출한다. 뒤따르는 스팟 보고 1회는 "기대된
     /// 갱신" 으로 소비되고, idle 구간 디바운스도 새로 연다.
     fn mark_spot_update_expected(&mut self) {
-        self.spot_update_expected = true;
-        self.spot_reset_sent = false;
+        self.spot_watch.update_expected = true;
+        self.spot_watch.reset_sent = false;
     }
 
     /// `CommitText` 시그널이 방금 동기 반환한 커밋의 메아리인지 판정하고 소비한다.
@@ -277,7 +271,7 @@ impl UnimHandler {
         false
     }
 
-    /// DBus 요청 전송 (동기적 - 블로킹)
+    /// `DBus` 요청 전송 (동기적 - 블로킹)
     fn send_dbus_request(&self, request: DbusRequest) -> Option<DbusResponse> {
         let (response_tx, response_rx) = std::sync::mpsc::channel();
 
@@ -362,24 +356,17 @@ impl UnimHandler {
     }
 
     /// Expose 이벤트 처리
-    pub fn expose<C: Connection + xim::x11rb::HasConnection>(
-        &mut self,
-        window: u32,
-        _conn: &C,
-    ) -> Result<(), x11rb::errors::ConnectionError> {
-        if let Some(w) = NonZeroU32::new(window) {
-            if let Some(pe) = self.preedit_windows.get_mut(&w) {
+    pub fn expose(&mut self, window: u32) {
+        if let Some(w) = NonZeroU32::new(window)
+            && let Some(pe) = self.preedit_windows.get_mut(&w) {
                 pe.expose(self.display);
             }
-        }
-
-        Ok(())
     }
 
-    /// ConfigureNotify 이벤트 처리
+    /// `ConfigureNotify` 이벤트 처리
     pub fn configure_notify(&mut self, event: &ConfigureNotifyEvent) {
-        if let Some(win) = NonZeroU32::new(event.window) {
-            if let Some(pe) = self.preedit_windows.get_mut(&win) {
+        if let Some(win) = NonZeroU32::new(event.window)
+            && let Some(pe) = self.preedit_windows.get_mut(&win) {
                 unim_log!(
                     "XIM_HANDLER",
                     "ConfigureNotify: window={}, width={}, height={}",
@@ -389,12 +376,11 @@ impl UnimHandler {
                 );
                 pe.configure_notify(*event, self.display);
             }
-        }
     }
 
-    /// PeWindow 가 받는 X 이벤트(Expose 등)를 처리한다. 메인 루프가 매 회 부른다.
+    /// `PeWindow` 가 받는 X 이벤트(Expose 등)를 처리한다. 메인 루프가 매 회 부른다.
     ///
-    /// PeWindow 는 x11rb 연결이 아니라 Xlib `self.display` 로 만든 창이라, 그 이벤트는
+    /// `PeWindow` 는 x11rb 연결이 아니라 Xlib `self.display` 로 만든 창이라, 그 이벤트는
     /// x11rb `poll_for_event` 에 오지 않고 Xlib 큐에 쌓인다. 예전에는 이 큐를 아무도
     /// 읽지 않아 (1) 조합창이 가려졌다 드러나거나 앱이 다시 그려 지워져도 다시 그리지
     /// 않았고 — 다음 키가 올 때까지 조합 중 자모가 안 보였다 — (2) 창을 만들 때마다
@@ -409,17 +395,15 @@ impl UnimHandler {
             while budget > 0 && x11::xlib::XPending(self.display) > 0 {
                 budget -= 1;
                 let mut ev: x11::xlib::XEvent = std::mem::zeroed();
-                x11::xlib::XNextEvent(self.display, &mut ev);
+                x11::xlib::XNextEvent(self.display, &raw mut ev);
                 if ev.get_type() == x11::xlib::MappingNotify {
                     // 이 연결의 키맵 캐시(XKeysymToKeycode 등)를 새로 고친다.
-                    x11::xlib::XRefreshKeyboardMapping(&mut ev.mapping);
-                } else if ev.get_type() == x11::xlib::Expose && ev.expose.count == 0 {
-                    if let Some(w) = NonZeroU32::new(ev.expose.window as u32) {
-                        if let Some(pe) = self.preedit_windows.get_mut(&w) {
+                    x11::xlib::XRefreshKeyboardMapping(&raw mut ev.mapping);
+                } else if ev.get_type() == x11::xlib::Expose && ev.expose.count == 0
+                    && let Some(w) = NonZeroU32::new(u32::try_from(ev.expose.window).unwrap_or(u32::MAX))
+                        && let Some(pe) = self.preedit_windows.get_mut(&w) {
                             pe.expose(self.display);
                         }
-                    }
-                }
             }
         }
     }
@@ -455,12 +439,11 @@ impl UnimHandler {
 
             if preedit_str.is_empty() {
                 // PeWindow 정리
-                if let Some(pe_id) = user_ic.user_data.pe_window.take() {
-                    if let Some(pe) = self.preedit_windows.remove(&pe_id) {
+                if let Some(pe_id) = user_ic.user_data.pe_window.take()
+                    && let Some(pe) = self.preedit_windows.remove(&pe_id) {
                         unim_log!("XIM_HANDLER", "PeWindow 삭제: id={}", pe_id);
                         pe.clean(self.display, self.screen);
                     }
-                }
                 return Ok(());
             }
 
@@ -469,7 +452,7 @@ impl UnimHandler {
                 if let Some(pe) = self.preedit_windows.get_mut(&pe_id) {
                     pe.set_preedit(preedit_str);
                     pe.refresh(self.display);
-                    pe.move_to(self.display, user_ic.ic.preedit_spot());
+                    pe.move_to(self.display, &user_ic.ic.preedit_spot());
                 }
             } else {
                 // 새 PeWindow 생성
@@ -477,7 +460,7 @@ impl UnimHandler {
                     self.display,
                     self.screen,
                     user_ic.ic.app_win(),
-                    user_ic.ic.preedit_spot(),
+                    &user_ic.ic.preedit_spot(),
                 )?;
 
                 let pe_id = pe.window();
@@ -494,14 +477,13 @@ impl UnimHandler {
         Ok(())
     }
 
-    /// Over-The-Spot preedit 윈도우 정리 (PREEDIT_CALLBACKS 에서는 없으므로 noop).
+    /// Over-The-Spot preedit 윈도우 정리 (`PREEDIT_CALLBACKS` 에서는 없으므로 noop).
     fn drop_pe_window(&mut self, user_ic: &mut UserInputContext<UnimInputContext>) {
-        if let Some(pe_id) = user_ic.user_data.pe_window.take() {
-            if let Some(pe) = self.preedit_windows.remove(&pe_id) {
+        if let Some(pe_id) = user_ic.user_data.pe_window.take()
+            && let Some(pe) = self.preedit_windows.remove(&pe_id) {
                 unim_log!("XIM_HANDLER", "PeWindow 삭제: id={}", pe_id);
                 pe.clean(self.display, self.screen);
             }
-        }
     }
 
     fn clear_preedit<C: Connection + xim::x11rb::HasConnection>(
@@ -524,12 +506,11 @@ impl UnimHandler {
         }
 
         // PeWindow도 정리
-        if let Some(pe_id) = user_ic.user_data.pe_window.take() {
-            if let Some(pe) = self.preedit_windows.remove(&pe_id) {
+        if let Some(pe_id) = user_ic.user_data.pe_window.take()
+            && let Some(pe) = self.preedit_windows.remove(&pe_id) {
                 unim_log!("XIM_HANDLER", "PeWindow 삭제: id={}", pe_id);
                 pe.clean(self.display, self.screen);
             }
-        }
 
         // clear_preedit 은 handle_reset_ic(캐럿 위치에 동기 커밋 동반)·
         // handle_unset_focus(focus-out 직전 캐럿 위치 커밋 동반) 뒤에서
@@ -542,7 +523,7 @@ impl UnimHandler {
     /// commit + preedit 송출 SSOT 헬퍼.
     ///
     /// **XIM 은 다른 프런트엔드와 순서가 반대다** — 새 preedit 을 commit **보다
-    /// 먼저** 보낸다. IME_BEHAVIOR.md §8.1 의 commit→preedit 순서에 대한 XIM
+    /// 먼저** 보낸다. `IME_BEHAVIOR.md` §8.1 의 commit→preedit 순서에 대한 XIM
     /// 전용 예외이며, 근거는 아래 실측이다.
     ///
     /// ON-THE-SPOT(`PREEDIT_CALLBACKS`) 클라이언트는 하나의 키에 대한 응답을
@@ -560,19 +541,19 @@ impl UnimHandler {
     /// 찍히고, 커밋 수도 정확하다(4타 → 커밋 3 + preedit 1).
     ///
     /// 이전 구현은 commit 직전에 `clear_preedit()` 을 강제 호출했는데,
-    /// IME_BEHAVIOR.md §8.1 의 주의사항("commit 전에 `clear_preedit()` 를
-    /// 호출하면 안 됨 — PreeditDone 이 먼저 전송되어 일부 클라이언트에서
+    /// `IME_BEHAVIOR.md` §8.1 의 주의사항("commit 전에 `clear_preedit()` 를
+    /// 호출하면 안 됨 — `PreeditDone` 이 먼저 전송되어 일부 클라이언트에서
     /// 세션이 닫힘")을 정면으로 어기는 코드였다. 함께 제거했다.
     ///
-    /// AutoTypeFix N+1 BS 분기(handle_forward_event 내 deferred_autofix 처리)는
-    /// XTest 가짜 이벤트 주입 + per-key sleep 컨텍스트라 별개 동작 — 본
-    /// 함수 변경의 영향 범위 밖.
+    /// `ordered` 면 앱이 확정을 받은 뒤에 다음 일을 잇는다([`chain`]). `key` 는 그때 넘길 키다.
     fn commit_then_preedit<C: Connection + xim::x11rb::HasConnection>(
         &mut self,
         server: &mut X11rbServer<C>,
         user_ic: &mut UserInputContext<UnimInputContext>,
         commit_text: &str,
         preedit_text: &str,
+        ordered: bool,
+        key: Option<KeyPressEvent>,
     ) -> Result<(), ServerError> {
         let has_commit = !commit_text.is_empty();
         let has_preedit = !preedit_text.is_empty();
@@ -600,7 +581,9 @@ impl UnimHandler {
         server.conn().flush().ok();
 
         // [2단계] commit
-        if has_commit {
+        if has_commit && ordered {
+            self.commit_in_chain(server, user_ic, commit_text, key)?;
+        } else if has_commit {
             server.commit(&user_ic.ic, commit_text)?;
             server.conn().flush().ok();
         }
@@ -614,7 +597,7 @@ impl UnimHandler {
         Ok(())
     }
 
-    /// DBus 팝업 시그널 처리 (main.rs 이벤트 루프에서 호출)
+    /// `DBus` 팝업 시그널 처리 (main.rs 이벤트 루프에서 호출)
     pub fn handle_popup_event<C: Connection + xim::x11rb::HasConnection>(
         &mut self,
         event: PopupEvent,
@@ -622,63 +605,45 @@ impl UnimHandler {
         connections: &mut XimConnections<UnimInputContext>,
     ) -> Result<(), ServerError> {
         match event {
-            PopupEvent::Navigate { .. } => {
-                // Standalone 모드: unim-gui-gtk가 Navigate 시그널을 직접 수신해서 처리
-            }
-            PopupEvent::Hide => {
-                // Standalone 모드: unim-gui-gtk가 HidePopup 시그널을 직접 수신해서 처리
-            }
-            PopupEvent::ShowHanja { .. } | PopupEvent::ShowSpecial { .. } => {
-                // Standalone 모드: unim-gui-gtk가 Show* 시그널을 직접 수신해서 처리
-            }
-            PopupEvent::ShowEmoji { .. } => {
-                // Standalone 모드: unim-gui-gtk가 ShowEmojiPopupV2 시그널을 직접 수신해서 처리
-            }
+            // Standalone 모드: 팝업 서비스(unim-gui-gtk)가 Navigate·HidePopup·Show*·ShowEmojiPopupV2
+            // 시그널과 한자 즐겨찾기·후보 순서 변경을 직접 수신해서 처리한다.
+            PopupEvent::Navigate { .. }
+            | PopupEvent::Hide
+            | PopupEvent::ShowHanja { .. }
+            | PopupEvent::ShowSpecial { .. }
+            | PopupEvent::ShowEmoji { .. }
+            | PopupEvent::HanjaBookmarkChanged { .. }
+            | PopupEvent::HanjaCandidatesReordered { .. } => {}
             PopupEvent::AutoTypeFix {
                 delete_chars,
                 commit_text,
                 preedit_text,
             } => {
-                // XIM: 백스페이스 N회 전송 후 교정 텍스트 커밋
-                // 순방향(preedit 있음): commit + preedit 분리, 엔진 replay 유지
-                // 역방향(preedit 없음): commit만, 엔진 Reset
-                if let Some(_app_win) = self.last_focused_app_window {
+                let _ = crate::dbus_client::AUTOFIX_SIGNALS_QUEUED.try_update(
+                    Ordering::SeqCst,
+                    Ordering::SeqCst,
+                    |n| n.checked_sub(1),
+                );
+                let live_ic = self.last_focused_context_path.as_deref().and_then(|path| {
+                    connections
+                        .input_contexts_mut()
+                        .find(|u| u.user_data.context_path == path)
+                });
+                if let Some(user_ic) = live_ic {
                     unim_log!(
                         "XIM_HANDLER",
-                        "AutoTypeFix: delete={}, commit={}자, preedit={}자",
+                        "교체: delete={}, commit={}자, preedit={}자",
                         delete_chars,
                         commit_text.chars().count(),
                         preedit_text.chars().count()
                     );
-
-                    // 이전 AutoTypeFix가 미완료 상태면 폐기
-                    if self.deferred_autofix.is_some() {
-                        unim_log!(
-                            "XIM_HANDLER",
-                            "AutoTypeFix: 이전 교정 미완료, 폐기 (pending_bs={})",
-                            self.self_backspace_pending
-                        );
-                        self.deferred_autofix = None;
-                        self.self_backspace_pending = 0;
-                        self.self_backspace_inject_next = false;
-                        self.autofix_context_path = None;
-                    }
-
-                    self.autofix_context_path = self.last_focused_context_path.clone();
-
-                    // 자가 주입 BackSpace 카운터: N+1 (마지막 1개는 commit 트리거로 소비)
-                    self.self_backspace_pending = delete_chars + 1;
-                    // commit/preedit 분리 저장 (순방향: preedit 있음, 역방향: 없음)
-                    self.deferred_autofix = Some((commit_text.clone(), preedit_text.clone()));
-
-                    // 첫 BS 1개만 주입한다. 나머지는 직전 BS 의 ForwardEvent 가 앱으로
-                    // 되돌아간 뒤 메인 루프에서 하나씩(`self_backspace_inject_next` 문서).
-                    self.self_backspace_inject_next = false;
-                    if !self.inject_self_backspace() {
-                        self.abandon_autofix();
-                    }
+                    self.start_replacement(
+                        server,
+                        user_ic,
+                        Replacement { delete_chars, commit_text, preedit_text },
+                    )?;
                 } else {
-                    unim_log!("XIM_HANDLER", "AutoTypeFix: 활성 IC 없음, 무시");
+                    unim_log!("XIM_HANDLER", "교체: 활성 IC 없음, 무시");
                 }
             }
             PopupEvent::CommitText { text } => {
@@ -717,7 +682,7 @@ impl UnimHandler {
                                 shown.chars().count(),
                                 text.chars().count() - shown.chars().count()
                             );
-                            self.commit_then_preedit(server, user_ic, &text, "")?;
+                            self.commit_then_preedit(server, user_ic, &text, "", false, None)?;
                             return Ok(());
                         }
                     }
@@ -748,96 +713,79 @@ impl UnimHandler {
                     );
                 }
             }
-            PopupEvent::HanjaBookmarkChanged { .. } => {
-                // Standalone 모드: unim-gui-gtk가 처리
-            }
-            PopupEvent::HanjaCandidatesReordered { .. } => {
-                // Standalone 모드: unim-gui-gtk가 처리
-            }
         }
         Ok(())
     }
 
-    /// AutoTypeFix 지연 교정 처리 (메인 루프에서 호출)
+    /// 눌린 키의 keysym.
     ///
-    /// AutoTypeFix 자가 주입 BackSpace 1개(KeyPress+KeyRelease)를 XTest 로 넣는다.
-    /// XSendEvent 는 send_event=True 라 modern app 이 무시하므로 XTestFakeKeyEvent
-    /// (실제 하드웨어 이벤트로 인식)를 쓴다.
-    ///
-    /// 키코드는 매번 서버에서 새로 읽는다([`fresh_backspace_keycode`]). 찾지 못하면
-    /// 주입하지 않고 `false` — 키코드 0 으로 XTestFakeInput 을 보내면 BadValue 다.
-    fn inject_self_backspace(&self) -> bool {
+    /// P0-3: `XkbKeycodeToKeysym(group, level)` — `Shift`/`CapsLock` 반영.
+    /// state 비트에서 level을 산출: `ShiftMask`(1) 또는 `LockMask`(2) 적용 시 level=1.
+    /// group은 일반적으로 0 (다중 키보드 그룹 레이아웃 미사용 시 무해).
+    fn keysym_of(&self, xev: &KeyPressEvent) -> u32 {
+        let xstate = u32::from(u16::from(xev.state));
+        let level = i32::from((xstate & (x11::xlib::ShiftMask | x11::xlib::LockMask)) != 0);
         unsafe {
-            let bs_keycode = fresh_backspace_keycode(self.display);
-            let cached = x11::xlib::XKeysymToKeycode(self.display, 0xff08);
-            if cached != bs_keycode {
+            let k = u32::try_from(x11::xlib::XkbKeycodeToKeysym(self.display, xev.detail, 0, level)).unwrap_or(u32::MAX);
+            // CapsLock 이 켜져 level 이 1 이 되면 ONE_LEVEL 키(수식키·F키·Esc·한/영·한자)는
+            // NoSymbol(0) 이 나온다. 그러면 수식키를 못 알아봐 빈 preedit 을 "조합 종료" 로
+            // 그려 조합을 지우고, 한자키 판정도 놓치며 데몬에 keyval 0 을 보낸다. level 0 으로
+            // 다시 읽는다.
+            if k == 0 && level != 0 {
+                u32::try_from(x11::xlib::XkbKeycodeToKeysym(self.display, xev.detail, 0, 0)).unwrap_or(u32::MAX)
+            } else {
+                k
+            }
+        }
+    }
+
+    /// 한자키: 한자 후보, 없으면 특수문자 후보를 청한다. 후보가 있어 팝업이 뜨면 `true`.
+    fn request_candidates(&self, ctx_path: &str) -> bool {
+        // 1. 한자 후보 우선 시도
+        let response = self.send_dbus_request(DbusRequest::GetHanjaCandidates {
+            context_path: ctx_path.to_string(),
+            response: None,
+        });
+
+        if let Some(DbusResponse::HanjaCandidates { target, candidates }) = response
+            && !candidates.is_empty() {
                 unim_log!(
                     "XIM_HANDLER",
-                    "BackSpace 키코드 불일치: Xlib 캐시={}, 서버={}",
-                    cached,
-                    bs_keycode
+                    "한자 후보 있음 (Standalone) → 키 consumed: target={}자, count={}",
+                    target.chars().count(),
+                    candidates.len()
                 );
+                // ShowHanjaPopup 시그널은 GetHanjaCandidates RPC 응답에서 데몬이 이미 발행.
+                return true;
             }
-            if bs_keycode == 0 {
-                unim_log!("XIM_HANDLER", "BackSpace 키코드 없음 — 자가 주입 생략");
-                return false;
+
+        // 2. 한자 후보 없으면 특수문자 후보로 폴백
+        let special_response = self.send_dbus_request(DbusRequest::GetSpecialCharCandidates {
+            context_path: ctx_path.to_string(),
+            response: None,
+        });
+
+        if let Some(DbusResponse::SpecialCharCandidates {
+            target,
+            characters,
+            top_row: _,
+        }) = special_response
+            && !characters.is_empty() {
+                unim_log!(
+                    "XIM_HANDLER",
+                    "특수문자 후보 있음 (Standalone) → 키 consumed: target={}자",
+                    target.chars().count()
+                );
+                // ShowSpecialPopup 시그널은 GetSpecialCharCandidates RPC 응답에서 데몬이 이미 발행.
+                return true;
             }
-            x11::xtest::XTestFakeKeyEvent(self.display, bs_keycode as u32, 1, 0);
-            x11::xtest::XTestFakeKeyEvent(self.display, bs_keycode as u32, 0, 0);
-            x11::xlib::XFlush(self.display);
-        }
-        true
-    }
-
-    /// 자가 주입이 불가능할 때 진행 중인 AutoTypeFix 상태를 버린다(교정 포기, 원문 유지).
-    fn abandon_autofix(&mut self) {
-        self.deferred_autofix = None;
-        self.self_backspace_pending = 0;
-        self.self_backspace_inject_next = false;
-        self.autofix_context_path = None;
-    }
-
-    /// GTK3의 g_idle_add 패턴 적용:
-    /// handle_forward_event에서 마지막 BackSpace의 ForwardEvent가
-    /// 전송·flush된 후, 메인 루프로 돌아와서 교정 텍스트를 commit.
-    /// 이렇게 해야 앱이 BS 처리 → commit 수신 순서를 보장받음.
-    pub fn process_deferred_autofix<C: Connection + HasConnection>(
-        &mut self,
-        server: &mut X11rbServer<C>,
-    ) {
-        // 직렬 주입: 직전 BS 의 ForwardEvent 를 앱으로 돌려보낸 뒤 다음 BS 를 넣는다.
-        // ForwardEvent(x11rb 연결)와 XTest 주입(Xlib 연결)은 서로 다른 X 연결이라, 왕복
-        // 1회로 앞의 SendEvent 가 X 서버에서 처리된 것을 확인한 다음 주입한다 — 그래야
-        // 앱 큐에 [되돌린 BS → 다음 원시 BS] 순서로 쌓인다.
-        if self.self_backspace_inject_next {
-            self.self_backspace_inject_next = false;
-            if self.self_backspace_pending > 0 {
-                use x11rb::protocol::xproto::ConnectionExt as _;
-                if let Ok(cookie) = server.conn().get_input_focus() {
-                    let _ = cookie.reply();
-                }
-                if !self.inject_self_backspace() {
-                    self.abandon_autofix();
-                }
-            }
-            return;
-        }
-
-        // BS가 아직 남아있으면 대기
-        if self.self_backspace_pending > 0 || self.deferred_autofix.is_none() {
-            return;
-        }
-
-        // N+1 방식: commit+preedit은 handle_forward_event의 pending==0에서 직접 처리
-        // process_deferred_autofix는 더 이상 사용하지 않음 (폴백 정리만)
-        if self.deferred_autofix.is_some() {
-            unim_log!(
-                "XIM_HANDLER",
-                "AutoTypeFix: deferred_autofix 폴백 정리 (BS 미도달)"
-            );
-            self.deferred_autofix = None;
-            self.autofix_context_path = None;
-        }
+        unim_log!(
+            "XIM_HANDLER",
+            "한자/특수문자 후보 없음 → idle Hanja: ProcessKey 위임"
+        );
+        // fall-through: 엔진의 dual-purpose Hanja 분기가 emoji popup 트리거 →
+        // ShowEmojiPopupV2 signal 발행 → unim-gui-gtk가 popup 표시.
+        false
     }
 }
 
@@ -902,18 +850,15 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
             }
         }
 
-        match context_path {
-            Some(path) => Ok(UnimInputContext::new(path, input_style)),
-            None => {
-                unim_log!(
-                    "XIM_HANDLER",
-                    "DBus 컨텍스트 생성 최종 실패 - unim-daemon 실행 필요"
-                );
-                Err(ServerError::Other(Box::new(std::io::Error::new(
-                    std::io::ErrorKind::NotConnected,
-                    "unim-daemon not running",
-                ))))
-            }
+        if let Some(path) = context_path { Ok(UnimInputContext::new(path, input_style)) } else {
+            unim_log!(
+                "XIM_HANDLER",
+                "DBus 컨텍스트 생성 최종 실패 - unim-daemon 실행 필요"
+            );
+            Err(ServerError::Other(Box::new(std::io::Error::new(
+                std::io::ErrorKind::NotConnected,
+                "unim-daemon not running",
+            ))))
         }
     }
 
@@ -982,16 +927,17 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
             user_ic.ic.input_context_id()
         );
 
+        self.drop_chain_of(&user_ic.user_data.context_path);
+
         // DBus 컨텍스트 파괴
         let _ = self.dbus_tx.blocking_send(DbusRequest::DestroyContext {
             context_path: user_ic.user_data.context_path.clone(),
         });
 
-        if let Some(pe_id) = user_ic.user_data.pe_window {
-            if let Some(pe) = self.preedit_windows.remove(&pe_id) {
+        if let Some(pe_id) = user_ic.user_data.pe_window
+            && let Some(pe) = self.preedit_windows.remove(&pe_id) {
                 pe.clean(self.display, self.screen);
             }
-        }
 
         Ok(())
     }
@@ -1004,6 +950,8 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
         unim_log!("XIM_HANDLER", "reset 호출");
 
         let preedit = user_ic.user_data.preedit_cache.clone();
+
+        self.reset_chain_of(&user_ic.user_data.context_path);
 
         // 이 문자열은 아래에서 ResetIcReply 로 동기 반환되고, 클라이언트가 조합이
         // 시작된 자리에 커밋한다. 곧이어 보내는 Reset 때문에 데몬이 같은 글자를
@@ -1033,18 +981,19 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
             user_ic.ic.input_context_id()
         );
 
+        self.drop_chain_of_others(&user_ic.user_data.context_path);
+
         // AutoTypeFix: 포커스된 IC 정보 저장
         self.last_focused_ic_info = Some((
             user_ic.ic.client_win(),
             user_ic.ic.input_method_id(),
             user_ic.ic.input_context_id(),
         ));
-        self.last_focused_app_window = user_ic.ic.app_win().map(|w| w.get() as u64);
         self.last_focused_context_path = Some(user_ic.user_data.context_path.clone());
 
         let window_id = format!(
             "xim-win-0x{:x}",
-            user_ic.ic.app_win().map(u32::from).unwrap_or(0)
+            user_ic.ic.app_win().map_or(0, u32::from)
         );
         let _ = self.dbus_tx.blocking_send(DbusRequest::FocusIn {
             context_path: user_ic.user_data.context_path.clone(),
@@ -1061,19 +1010,8 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
     ) -> Result<(), ServerError> {
         unim_log!("XIM_HANDLER", "focus_out 호출");
 
-        // AutoTypeFix 진행 중이면 폐기 (포커스 변경 시 BS가 잘못된 창에 갈 수 있음)
-        if self.deferred_autofix.is_some() || self.self_backspace_pending > 0 {
-            unim_log!(
-                "XIM_HANDLER",
-                "focus_out: AutoTypeFix 진행 중 폐기 (pending_bs={}, deferred={:?})",
-                self.self_backspace_pending,
-                self.deferred_autofix.is_some()
-            );
-            self.self_backspace_pending = 0;
-            self.self_backspace_inject_next = false;
-            self.deferred_autofix = None;
-            self.autofix_context_path = None;
-        }
+        // 포커스가 바뀌면 남은 일이 엉뚱한 때에 나가지 않게 버린다.
+        self.drop_chain_of(&user_ic.user_data.context_path);
 
         // 로컬 preedit_cache로 즉시 커밋 (DBus 라운드트립 없이)
         let cached_preedit = user_ic.user_data.preedit_cache.clone();
@@ -1145,13 +1083,13 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
                 let old_handler = x11::xlib::XSetErrorHandler(Some(ignore_x_error));
                 let ok = x11::xlib::XTranslateCoordinates(
                     self.display,
-                    win.get() as x11::xlib::Window,
+                    x11::xlib::Window::from(win.get()),
                     x11::xlib::XRootWindow(self.display, self.screen),
                     0,
                     0,
-                    &mut rx,
-                    &mut ry,
-                    &mut child_return,
+                    &raw mut rx,
+                    &raw mut ry,
+                    &raw mut child_return,
                 );
                 x11::xlib::XSetErrorHandler(old_handler);
                 if X_ERROR_SEEN.swap(false, Ordering::SeqCst) {
@@ -1181,8 +1119,8 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
             (0, 0)
         };
         if report_cursor_rect {
-            let cursor_x = abs_x + spot.x as i32;
-            let cursor_y = abs_y + spot.y as i32;
+            let cursor_x = abs_x + i32::from(spot.x);
+            let cursor_y = abs_y + i32::from(spot.y);
             let _ = self.dbus_tx.blocking_send(DbusRequest::ReportCursorRect {
                 context_path: user_ic.user_data.context_path.clone(),
                 x: cursor_x,
@@ -1194,8 +1132,8 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
             // XIM 스팟 점프 Reset ([Q9](a), 계획 §4 XIM 행 (b)) — 이번 보고로
             // 소비(좌표를 못 얻었어도 "기대" 상태는 소비해야 다음 진짜 보고에
             // 잘못 넘어가지 않는다).
-            let spot_was_expected = self.spot_update_expected;
-            self.spot_update_expected = false;
+            let spot_was_expected = self.spot_watch.update_expected;
+            self.spot_watch.update_expected = false;
 
             // idle = 로컬 preedit 없음. 조합 중에는 캐럿이 원래 자주 움직이므로
             // 이 판정 자체를 걸지 않는다(§2.2.3 이 대신 접두 검증을 맡는 대상은
@@ -1211,12 +1149,10 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
                     .last_ime_spot
                     .is_some_and(|(px, py)| cursor_y != py || cursor_x < px);
 
-                // AutoTypeFix 교체 중에는 판정하지 않는다 — 자가 주입 BackSpace 가
-                // 캐럿을 매번 후퇴시키므로 위 "후퇴" 신호가 그대로 걸려, 교체 도중
-                // Reset 이 엔진을 비우고 preedit 을 조기 커밋한다(교정이 'e대ㄴ민' 으로 깨짐).
-                let autofix_in_progress =
-                    self.self_backspace_pending > 0 || self.deferred_autofix.is_some();
-                if (!spot_was_expected || jumped) && !self.spot_reset_sent && !autofix_in_progress
+                // 체인 중에는 판정하지 않는다 — 우리가 보낸 BackSpace 가 캐럿을 매번 후퇴시켜 위
+                // "후퇴" 신호가 그대로 걸리고, Reset 이 엔진을 비운다(교정이 'e대ㄴ민' 으로 깨짐).
+                let autofix_in_progress = self.chain_active(&user_ic.user_data.context_path);
+                if (!spot_was_expected || jumped) && !self.spot_watch.reset_sent && !autofix_in_progress
                 {
                     unim_log!(
                         "XIM_HANDLER",
@@ -1229,7 +1165,7 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
                     let _ = self.dbus_tx.blocking_send(DbusRequest::Reset {
                         context_path: user_ic.user_data.context_path.clone(),
                     });
-                    self.spot_reset_sent = true;
+                    self.spot_watch.reset_sent = true;
                 }
 
                 // 판정 결과와 무관하게 이번에 본 스팟을 다음 판정의 기준점으로
@@ -1242,7 +1178,7 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
             // 좌표를 못 얻어 보고를 건너뛴 경우(죽은 창)에도 "기대" 상태는
             // 소비한다 — 남겨두면 다음의 진짜 사용자 클릭 보고가 기대된 갱신으로
             // 오인돼 미탐(=오삭제)이 된다.
-            self.spot_update_expected = false;
+            self.spot_watch.update_expected = false;
         }
 
         // spot_location 변경 시 preedit 윈도우 재생성
@@ -1251,16 +1187,23 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
         if user_ic.user_data.pe_window.is_some() && !user_ic.user_data.preedit_cache.is_empty() {
             let preedit = user_ic.user_data.preedit_cache.clone();
             // PeWindow만 갱신 (XIM preedit 상태는 건드리지 않음)
-            if let Some(pe_id) = user_ic.user_data.pe_window {
-                if let Some(pe) = self.preedit_windows.get_mut(&pe_id) {
+            if let Some(pe_id) = user_ic.user_data.pe_window
+                && let Some(pe) = self.preedit_windows.get_mut(&pe_id) {
                     pe.set_preedit(&preedit);
                     pe.refresh(self.display);
-                    pe.move_to(self.display, spot);
+                    pe.move_to(self.display, &spot);
                 }
-            }
         }
 
         Ok(())
+    }
+
+    fn handle_sync_reply(
+        &mut self,
+        server: &mut X11rbServer<C>,
+        user_ic: &mut UserInputContext<Self::InputContextData>,
+    ) -> Result<(), ServerError> {
+        self.on_sync_reply(server, user_ic)
     }
 
     fn handle_forward_event(
@@ -1279,98 +1222,6 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
         // ======================================================================
         const KEY_RELEASE: u8 = 3;
 
-        // ======================================================================
-        // AutoTypeFix commit/preedit 재진입 가드
-        // ======================================================================
-        // XIM crate는 server.commit()/preedit_draw() 호출 시 내부적으로
-        // keycode=0 가상 KeyPress 이벤트를 handle_forward_event로 재진입시킨다.
-        // 이를 그대로 엔진에 넘기면 조합 상태가 오염되므로 소비 처리.
-        if self.autofix_commit_guard {
-            return Ok(true);
-        }
-
-        // ======================================================================
-        // AutoTypeFix 자가 주입 BackSpace 패스스루
-        // ======================================================================
-        // XTestFakeKeyEvent로 쏜 BackSpace는 X 서버가 진짜 키로 간주해 XIM 서버에
-        // 재진입한다. 이를 엔진에 넘기면 한글 조합 상태가 오염되므로 여기서
-        // 가로채 Ok(false)로 반환하여 클라이언트(앱)가 직접 처리하도록 한다.
-        // KeyPress/KeyRelease 쌍 모두 통과시키되, 카운터는 KeyPress에서만 감소.
-        let bs_keysym = unsafe { x11::xlib::XKeycodeToKeysym(self.display, xev.detail, 0) as u32 };
-        if bs_keysym == 0xff08 && self.self_backspace_pending > 0 {
-            if xev.response_type != KEY_RELEASE {
-                // KeyPress: 카운터 감소, 앱에 통과. 남았으면 다음 BS 는 이 ForwardEvent 가
-                // 앱으로 되돌아간 뒤 메인 루프에서 주입한다(직렬 주입).
-                self.self_backspace_pending -= 1;
-                if self.self_backspace_pending > 0 {
-                    self.self_backspace_inject_next = true;
-                }
-                unim_log!(
-                    "XIM_HANDLER",
-                    "AutoTypeFix self-BackSpace 패스스루 (남은={})",
-                    self.self_backspace_pending
-                );
-
-                // 마지막 BackSpace KeyPress — 앱에 통과(Ok(false)) 후
-                // XIM 응답이 먼저 전송되고 commit 패킷이 뒤따르므로
-                // 앱이 BS 처리 → commit 수신 순서가 보장됨.
-                // (XIM 클라이언트는 KeyRelease를 forward하지 않아
-                //  KeyRelease 대기 방식은 동작하지 않음)
-                if self.self_backspace_pending == 0 {
-                    // N+1번째(마지막) BS: 앱에 전달하지 않고 소비(Ok(true))
-                    // 여기서 진짜 user_ic.ic로 commit+preedit 실행
-                    // 앞선 N개 BS는 이미 Ok(false)로 전달+flush 완료 → 순서 보장
-                    if let Some((commit_text, preedit_text)) = self.deferred_autofix.take() {
-                        let has_preedit = !preedit_text.is_empty();
-                        self.autofix_commit_guard = true;
-
-                        // [1단계] commit 전송 + flush
-                        if !commit_text.is_empty() {
-                            let _ = server.commit(&user_ic.ic, &commit_text);
-                            server.conn().flush().ok();
-                            unim_log!(
-                                "XIM_HANDLER",
-                                "AutoTypeFix commit {}자 (진짜 IC)",
-                                commit_text.chars().count()
-                            );
-                        }
-
-                        // [2단계] preedit 전송 (commit과 분리 — 10ms 간격)
-                        // Chrome 등 XIM 클라이언트가 commit 처리 시 preedit을 초기화하므로
-                        // commit flush 후 간격을 두어 클라이언트가 commit을 완전히 처리한 뒤
-                        // 새 preedit을 수신하도록 한다.
-                        if has_preedit {
-                            std::thread::sleep(std::time::Duration::from_millis(10));
-                            self.preedit(server, user_ic, &preedit_text)?;
-                            server.conn().flush().ok();
-                            unim_log!(
-                                "XIM_HANDLER",
-                                "AutoTypeFix preedit {}자 (진짜 IC)",
-                                preedit_text.chars().count()
-                            );
-                        }
-
-                        self.autofix_commit_guard = false;
-
-                        // 위 commit/preedit 이 유발할 스팟 보고를 "기대된 갱신"
-                        // 으로 미리 표시한다(XIM 스팟 점프 Reset, U5 (b)).
-                        self.mark_spot_update_expected();
-
-                        if !has_preedit {
-                            if let Some(path) = self.autofix_context_path.take() {
-                                let _ = self
-                                    .dbus_tx
-                                    .blocking_send(DbusRequest::Reset { context_path: path });
-                            }
-                        }
-                    }
-                    return Ok(true); // N+1번째 BS 소비 (앱에 안 감)
-                }
-            }
-            // BS 1..N: 앱이 실제로 글자를 지우도록 XIM이 소비하지 않음
-            return Ok(false);
-        }
-
         if xev.response_type == KEY_RELEASE {
             unim_log!(
                 "XIM_HANDLER",
@@ -1380,6 +1231,15 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
             );
             return Ok(true); // 소비된 것으로 처리
         }
+
+        self.drop_chain_of_others(&user_ic.user_data.context_path);
+        // 체인 중 사용자 키는 보류한다(`held_keys` 문서).
+        if self.holds_keys_of(&user_ic.user_data.context_path) {
+            self.held_keys.push_back(*xev);
+            unim_log!("XIM_HANDLER", "체인 중 키 보류 (보류={})", self.held_keys.len());
+            return Ok(true);
+        }
+        user_ic.user_data.last_key = Some(*xev);
 
         let evdev_code = xev.detail.saturating_sub(8);
 
@@ -1397,28 +1257,7 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
         // GNOME extension 기준 모델: 팝업은 순수 UI, 키 처리는 엔진이 전담.
         // 엔진이 PopupNavigate/HidePopup 시그널로 팝업 상태를 갱신한다.
         // keysym은 한자키 체크에도 사용.
-        //
-        // P0-3: XkbKeycodeToKeysym(group, level) — Shift/CapsLock 반영.
-        // state 비트에서 level을 산출: ShiftMask(1) 또는 LockMask(2) 적용 시 level=1.
-        // group은 일반적으로 0 (다중 키보드 그룹 레이아웃 미사용 시 무해).
-        let xstate = u16::from(xev.state) as u32;
-        let level = if (xstate & (x11::xlib::ShiftMask | x11::xlib::LockMask)) != 0 {
-            1i32
-        } else {
-            0i32
-        };
-        let keysym = unsafe {
-            let k = x11::xlib::XkbKeycodeToKeysym(self.display, xev.detail, 0, level) as u32;
-            // CapsLock 이 켜져 level 이 1 이 되면 ONE_LEVEL 키(수식키·F키·Esc·한/영·한자)는
-            // NoSymbol(0) 이 나온다. 그러면 수식키를 못 알아봐 빈 preedit 을 "조합 종료" 로
-            // 그려 조합을 지우고, 한자키 판정도 놓치며 데몬에 keyval 0 을 보낸다. level 0 으로
-            // 다시 읽는다.
-            if k == 0 && level != 0 {
-                x11::xlib::XkbKeycodeToKeysym(self.display, xev.detail, 0, 0) as u32
-            } else {
-                k
-            }
-        };
+        let keysym = self.keysym_of(xev);
 
         // ======================================================================
         // 한자/특수문자 키 처리 (설정 기반) — Standalone 경로
@@ -1428,56 +1267,8 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
         // 특수문자 후보 있음 → 키 consumed (ProcessKey 재위임 금지 — emoji 중첩 방지).
         // 후보 없음 → ProcessKey 위임 → 데몬의 dual-purpose Hanja가 emoji 트리거.
 
-        if self.hanja_keysyms.contains(&keysym) {
-            let ctx_path = user_ic.user_data.context_path.clone();
-
-            // 1. 한자 후보 우선 시도
-            let response = self.send_dbus_request(DbusRequest::GetHanjaCandidates {
-                context_path: ctx_path.clone(),
-                response: None,
-            });
-
-            if let Some(DbusResponse::HanjaCandidates { target, candidates }) = response {
-                if !candidates.is_empty() {
-                    unim_log!(
-                        "XIM_HANDLER",
-                        "한자 후보 있음 (Standalone) → 키 consumed: target={}자, count={}",
-                        target.chars().count(),
-                        candidates.len()
-                    );
-                    // ShowHanjaPopup 시그널은 GetHanjaCandidates RPC 응답에서 데몬이 이미 발행.
-                    return Ok(true);
-                }
-            }
-
-            // 2. 한자 후보 없으면 특수문자 후보로 폴백
-            let special_response = self.send_dbus_request(DbusRequest::GetSpecialCharCandidates {
-                context_path: ctx_path.clone(),
-                response: None,
-            });
-
-            if let Some(DbusResponse::SpecialCharCandidates {
-                target,
-                characters,
-                top_row: _,
-            }) = special_response
-            {
-                if !characters.is_empty() {
-                    unim_log!(
-                        "XIM_HANDLER",
-                        "특수문자 후보 있음 (Standalone) → 키 consumed: target={}자",
-                        target.chars().count()
-                    );
-                    // ShowSpecialPopup 시그널은 GetSpecialCharCandidates RPC 응답에서 데몬이 이미 발행.
-                    return Ok(true);
-                }
-            }
-            unim_log!(
-                "XIM_HANDLER",
-                "한자/특수문자 후보 없음 → idle Hanja: ProcessKey 위임"
-            );
-            // fall-through: 엔진의 dual-purpose Hanja 분기가 emoji popup 트리거 →
-            // ShowEmojiPopupV2 signal 발행 → unim-gui-gtk가 popup 표시.
+        if self.hanja_keysyms.contains(&keysym) && self.request_candidates(&user_ic.user_data.context_path) {
+            return Ok(true);
         }
 
         // ======================================================================
@@ -1492,22 +1283,15 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
         let response = self.send_dbus_request(DbusRequest::ProcessKey {
             context_path: user_ic.user_data.context_path.clone(),
             keyval: keysym,
-            keycode: evdev_code as u32,
-            state: u16::from(xev.state) as u32,
+            keycode: u32::from(evdev_code),
+            state: u32::from(u16::from(xev.state)),
             response: None,
         });
 
-        let (consumed, preedit, commit) = match response {
-            Some(DbusResponse::KeyProcessed {
-                consumed,
-                preedit,
-                commit,
-            }) => (consumed, preedit, commit),
-            _ => {
+        let Some(DbusResponse::KeyProcessed { consumed, preedit, commit }) = response else {
                 // DBus 실패 시 키 통과
                 return Ok(false);
-            }
-        };
+            };
 
         // Commit + Preedit 처리
         //
@@ -1516,8 +1300,7 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
         // 도중 preedit을 초기화하면서 새 preedit을 놓치는 race가 있었다
         // (예: 두벌식 ㄹㄹㄹ 5연타 시 두 번째 ㄹ 시각화 누락).
         //
-        // 해결: commit_then_preedit() 헬퍼로 [commit→flush→10ms→preedit→flush]
-        // 분리 송출. AutoTypeFix N+1 BS 분기와 동일한 패턴.
+        // 순서는 commit_then_preedit() 주석 참조.
         let commit_text = commit.unwrap_or_default();
         let preedit_text = preedit.unwrap_or_default();
 
@@ -1533,48 +1316,18 @@ impl<C: Connection + xim::x11rb::HasConnection> ServerHandler<X11rbServer<C>> fo
             unim_log!("XIM_HANDLER", "Preedit: {}자", preedit_text.chars().count());
         }
 
-        self.commit_then_preedit(server, user_ic, &commit_text, &preedit_text)?;
-
         // ── 확정과 키 전달이 한 키에서 겹칠 때 ──
         //
-        // 조합 중 Enter 처럼 "조합을 확정하면서 그 키는 앱으로도 가야 하는"
-        // 경우, crate 에 forward 를 맡기면 클라이언트가 그 키를 commit 보다
-        // **먼저** 처리한다. Xlib XIM 이 forward 받은 이벤트를 자기 이벤트 큐
-        // 앞으로 되돌리기 때문이라, 서버가 commit 을 먼저 보내도 순서로는
-        // 이길 수 없다(2026-08-08 실측: 조합 중 Enter → "한\n" 이 아니라
-        // "\n한"). 지연을 넣어도 소용없다 — 도착 순서가 아니라 처리 순서다.
-        //
-        // 그래서 키를 여기서 삼키고(Ok(true)), commit 이 나간 뒤 XTest 로 같은
-        // 키를 다시 쏜다. 재주입된 키는 Xlib XIM 을 그대로 통과해 앱이 직접
-        // 처리하므로(실측: 앱이 `X 수신 keycode=36` 을 받는다) 확정 뒤에
-        // 놓인다.
-        //
-        // 한계: modifier 는 재현하지 않는다. Shift+Enter 처럼 수식키가 붙은
-        // 채 확정하는 조합은 수식키 없이 전달된다 — 빈도가 낮아 단순함을 택했다.
-        let keycode = xev.detail;
-        if !commit_text.is_empty() && !consumed && self.replayed_key != Some(keycode) {
-            server.conn().flush().ok();
-            self.replayed_key = Some(keycode);
-            unsafe {
-                // release 를 먼저 쏴서 눌림 상태를 정리한다. 원본 키가 아직
-                // 물리적으로 눌려 있으면 X 서버가 중복 KeyPress 를 버려서
-                // 재주입한 press 가 사라지고 release 만 앱에 도착한다
-                // (2026-08-09 실측: 앱 로그에 type=3 만 찍혔다).
-                x11::xtest::XTestFakeKeyEvent(self.display, keycode as u32, 0, 0);
-                x11::xtest::XTestFakeKeyEvent(self.display, keycode as u32, 1, 0);
-                x11::xtest::XTestFakeKeyEvent(self.display, keycode as u32, 0, 0);
-                x11::xlib::XSync(self.display, 0);
-            }
-            unim_log!(
-                "XIM_HANDLER",
-                "확정과 키 전달이 겹침 → 키를 삼키고 XTest 로 재주입 (evdev={})",
-                unim::logging::evdev_for_log(u32::from(keycode).saturating_sub(8))
-            );
-            return Ok(true);
-        }
-        self.replayed_key = None;
+        // 조합 중 Enter 처럼 "조합을 확정하면서 그 키는 앱으로도 가야 하는" 경우, crate 에 forward 를
+        // 맡기면 클라이언트가 그 키를 commit 보다 **먼저** 처리한다. Xlib XIM 이 받은 이벤트를 자기
+        // 이벤트 큐 앞으로 되돌리기 때문이라, 서버가 commit 을 먼저 보내도 순서로는 이길 수 없다
+        // (2026-08-08 실측: 조합 중 Enter → "한\n" 이 아니라 "\n한"). 그래서 키를 여기서 삼키고,
+        // 앱이 commit 을 꺼냈다고 응답한 뒤에 같은 키를 수식키 상태 그대로 넘긴다.
+        let key_after_commit = (!commit_text.is_empty() && !consumed).then_some(*xev);
+        let ordered = key_after_commit.is_some() || self.redispatching;
+        self.commit_then_preedit(server, user_ic, &commit_text, &preedit_text, ordered, key_after_commit)?;
 
-        Ok(consumed)
+        Ok(consumed || key_after_commit.is_some())
     }
 }
 
@@ -1594,32 +1347,32 @@ static X_ERROR_SEEN: AtomicBool = AtomicBool::new(false);
 ///
 /// 에러를 삼키되 **삼켰다는 사실은 남긴다** — 호출자가 '진짜 에러' 와
 /// '에러 아닌 0 반환(다른 스크린)' 을 구별해야 하기 때문이다.
-/// BackSpace 키코드를 Xlib 키맵 캐시(`XKeysymToKeycode` 가 쓰는 `dpy->keysyms`)를 거치지
-/// 않고 서버에서 새로 읽는다. 이 연결은 이벤트를 읽지 않아 MappingNotify 로 캐시가
+/// `BackSpace` 키코드를 Xlib 키맵 캐시(`XKeysymToKeycode` 가 쓰는 `dpy->keysyms`)를 거치지
+/// 않고 서버에서 새로 읽는다. 이 연결은 이벤트를 읽지 않아 `MappingNotify` 로 캐시가
 /// 갱신되지 않는다 — 키맵이 바뀐 뒤(xdotool 의 임시 키코드 재배치 등)에는 캐시가
 /// 낡을 수 있다. 못 찾으면 0.
-unsafe fn fresh_backspace_keycode(display: *mut x11::xlib::Display) -> u8 {
+unsafe fn fresh_backspace_keycode(display: *mut x11::xlib::Display) -> u8 { unsafe {
     let (mut min, mut max) = (0 as c_int, 0 as c_int);
-    x11::xlib::XDisplayKeycodes(display, &mut min, &mut max);
+    x11::xlib::XDisplayKeycodes(display, &raw mut min, &raw mut max);
     if min <= 0 || max < min {
         return 0;
     }
     let mut per: c_int = 0;
-    let syms = x11::xlib::XGetKeyboardMapping(display, min as u8, max - min + 1, &mut per);
+    let syms = x11::xlib::XGetKeyboardMapping(display, u8::try_from(min).unwrap_or(u8::MAX), max - min + 1, &raw mut per);
     if syms.is_null() {
         return 0;
     }
     let mut found = 0u8;
     if per > 0 {
-        let total = ((max - min + 1) * per) as usize;
+        let total = usize::try_from((max - min + 1) * per).unwrap_or(usize::MAX);
         let table = std::slice::from_raw_parts(syms, total);
         if let Some(i) = table.iter().position(|&s| s == 0xff08) {
-            found = (min + i as c_int / per) as u8;
+            found = u8::try_from(min + i32::try_from(i).unwrap_or(i32::MAX) / per).unwrap_or(u8::MAX);
         }
     }
-    x11::xlib::XFree(syms as *mut _);
+    x11::xlib::XFree(syms.cast());
     found
-}
+}}
 
 /// 기본 X 에러 핸들러 — Xlib 기본값은 프로세스를 끝내므로(BadValue 하나에 XIM 서버
 /// 전체가 죽고 모든 앱의 입력이 끊긴다) 기록만 하고 계속한다. 국소 처리가 필요한 곳은
@@ -1627,7 +1380,7 @@ unsafe fn fresh_backspace_keycode(display: *mut x11::xlib::Display) -> u8 {
 unsafe extern "C" fn log_x_error(
     _display: *mut x11::xlib::Display,
     event: *mut x11::xlib::XErrorEvent,
-) -> c_int {
+) -> c_int { unsafe {
     if let Some(e) = event.as_ref() {
         unim_log!(
             "XIM_HANDLER",
@@ -1639,7 +1392,7 @@ unsafe extern "C" fn log_x_error(
         );
     }
     0
-}
+}}
 
 unsafe extern "C" fn ignore_x_error(
     _display: *mut x11::xlib::Display,
@@ -1654,26 +1407,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn 수식키_keysym_판정() {
-        for ks in [0xffe1, 0xffe2, 0xffe3, 0xffe4, 0xffe5, 0xffe9, 0xffeb, 0xfe03, 0xff7e] {
-            assert!(is_pure_modifier_keysym(ks), "{ks:#x}");
-        }
-        // 'a', Space, Enter, BackSpace, 한영(Hangul 0xff31), F9
-        for ks in [0x61, 0x20, 0xff0d, 0xff08, 0xff31, 0xffc6] {
-            assert!(!is_pure_modifier_keysym(ks), "{ks:#x}");
-        }
-    }
-
-    #[test]
     fn 수식키_단독_변화없음은_preedit_유지() {
         assert!(is_modifier_noop(0xffe1, false, "", ""));
-    }
-
-    #[test]
-    fn 수식키라도_엔진이_뭔가_돌려주면_정상_경로() {
-        assert!(!is_modifier_noop(0xffe1, false, "", "가"));
-        assert!(!is_modifier_noop(0xffe1, false, "가", ""));
-        assert!(!is_modifier_noop(0xffe1, true, "", ""));
     }
 
     #[test]

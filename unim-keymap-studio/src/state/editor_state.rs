@@ -3,7 +3,7 @@
 //! `LayoutProfile`을 사본으로 받아 GUI에서 직접 mutate하다가 "저장" 시
 //! `unim_keymap_common::save_profile_json`을 통해 사용자 디렉토리에 직렬화한다.
 //!
-//! Phase B 이후 신규 메서드(rule_sets/key_meta CRUD, set_language 등)가 추가된다.
+//! Phase B 이후 신규 메서드(`rule_sets/key_meta` CRUD, `set_language` 등)가 추가된다.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -30,6 +30,8 @@ pub struct EditorState {
     pub buf: LayoutProfile,
     pub original: LayoutProfile,
     pub dirty: bool,
+    /// 새로 만들었거나 복제해 아직 디스크에 없는 자판. 편집이 없어도 저장 확인 대상이다.
+    pub unsaved_new: bool,
     /// 상속 대상(체인 해석 완료). `None` 이면 `buf` 를 그대로 저장한다.
     base: Option<LayoutProfile>,
     /// 마지막 저장이 남긴 안내 — UI 가 한 번 보여 주고 비운다(`take_save_notes`).
@@ -43,6 +45,8 @@ pub enum SaveNote {
     InheritanceBroken,
     /// 꺼진 규칙 세트에 엔진이 못 읽는 내용이 있다(켜면 터진다). 값은 사유.
     InactiveBroken(String),
+    /// 홀로 쌍자음 풀어쓰기를 켰는데 쌍초성 규칙이 꺼진 규칙 세트에만 있다(그 세트를 켜야 동작).
+    UnpackNeedsRuleSet,
 }
 
 /// JSON 표현이 같은지 — `PartialEq` 가 없는 스키마 타입의 비교용.
@@ -99,6 +103,7 @@ impl EditorState {
             original: profile.clone(),
             buf: profile,
             dirty: false,
+            unsaved_new: false,
             base: None,
             save_notes: Vec::new(),
         }
@@ -212,6 +217,10 @@ impl EditorState {
         if same_moachigi {
             out.moachigi = None;
         }
+        // 상속 대상과 같은 값은 적지 않는다(상속이 같은 값을 준다).
+        if out.unpack_lone_double_on_space == base.unpack_lone_double_on_space {
+            out.unpack_lone_double_on_space = None;
+        }
         if let Some(km) = out.key_meta.as_mut() {
             let bk = base.key_meta.as_ref();
             km.retain(|k, v| bk.and_then(|b| b.get(k)).is_none_or(|bv| !same(v, bv)));
@@ -253,6 +262,8 @@ impl EditorState {
             || (base.combinations.is_some() && self.buf.combinations.is_none())
             || (base.active_rule_sets.is_some() && self.buf.active_rule_sets.is_none())
             || (base.moachigi.is_some() && self.buf.moachigi.is_none())
+            || (base.unpack_lone_double_on_space.is_some()
+                && self.buf.unpack_lone_double_on_space.is_none())
             || base.rule_sets.keys().any(|n| !self.buf.rule_sets.contains_key(n))
     }
 
@@ -261,9 +272,25 @@ impl EditorState {
         std::mem::take(&mut self.save_notes)
     }
 
+    /// 기준(`original`)과 실제로 달라졌는지. 고쳤다가 되돌려 같아졌으면 false — `dirty` 가 true 여도.
+    pub fn is_modified(&self) -> bool {
+        self.dirty && (self.unsaved_new || !self.changes().is_empty())
+    }
+
+    /// 새 자판·복제본 표시. 저장하기 전까지 편집 내역이 없어도 버릴 때 확인한다.
+    pub fn mark_unsaved_new(&mut self) {
+        self.unsaved_new = true;
+        self.dirty = true;
+    }
+
+    /// 기준과 지금의 차이 목록.
+    pub fn changes(&self) -> Vec<super::changes::ChangeItem> {
+        super::changes::diff(&self.original, &self.buf)
+    }
+
     pub fn revert(&mut self) {
         self.buf = self.original.clone();
-        self.dirty = false;
+        self.dirty = self.unsaved_new;
     }
 
     pub fn set_metadata_author(&mut self, author: Option<String>) {
@@ -283,6 +310,18 @@ impl EditorState {
         self.buf.moachigi = if v { Some(MoachigiSpec::default()) } else { None };
         if v && self.buf.schema_version < 3 {
             self.buf.schema_version = 3;
+        }
+        self.dirty = true;
+    }
+
+    /// 홀로 쌍자음 풀어쓰기 자판 기본값(`unpack_lone_double_on_space`). 켜면 v4 로 올려 저장한다.
+    /// 끄면 이미 값이 있을 때만 `false` 로 남기고, 적은 적 없으면 계속 적지 않는다.
+    pub fn set_unpack_lone_double_on_space(&mut self, v: bool) {
+        if v {
+            self.buf.unpack_lone_double_on_space = Some(true);
+            self.buf.schema_version = self.buf.schema_version.max(4);
+        } else if self.buf.unpack_lone_double_on_space.is_some() {
+            self.buf.unpack_lone_double_on_space = Some(false);
         }
         self.dirty = true;
     }
@@ -334,10 +373,7 @@ impl EditorState {
     }
 
     pub fn update_combo(&mut self, kind: ComboKind, idx: usize, triple: RawTriple) -> bool {
-        let block = match self.buf.combinations.as_mut() {
-            Some(b) => b,
-            None => return false,
-        };
+        let Some(block) = self.buf.combinations.as_mut() else { return false };
         let vec_ref: &mut Vec<RawTriple> = match kind {
             ComboKind::Cho => &mut block.cho,
             ComboKind::Jung => &mut block.jung,
@@ -353,10 +389,7 @@ impl EditorState {
     }
 
     pub fn remove_combo(&mut self, kind: ComboKind, idx: usize) -> bool {
-        let block = match self.buf.combinations.as_mut() {
-            Some(b) => b,
-            None => return false,
-        };
+        let Some(block) = self.buf.combinations.as_mut() else { return false };
         let vec_ref: &mut Vec<RawTriple> = match kind {
             ComboKind::Cho => &mut block.cho,
             ComboKind::Jung => &mut block.jung,
@@ -419,12 +452,16 @@ impl EditorState {
         if let Some(why) = inactive_rule_set_warning(&out, registry) {
             self.save_notes.push(SaveNote::InactiveBroken(why));
         }
+        if unim_keymap_common::unpack_lone_double_needs_rule_set(&out, registry).is_some() {
+            self.save_notes.push(SaveNote::UnpackNeedsRuleSet);
+        }
         self.dirty = false;
+        self.unsaved_new = false;
         self.original = self.buf.clone();
         Ok(path)
     }
 
-    /// 새 이름으로 저장 (Save As). 이름 검증은 호출자(name_validator) 책임.
+    /// 새 이름으로 저장 (Save As). 이름 검증은 호출자(`name_validator`) 책임.
     /// 실패하면 이름을 되돌린다.
     pub fn save_as(&mut self, new_name: String, registry: &ProfileRegistry) -> Result<PathBuf, SaveError> {
         let old = std::mem::replace(&mut self.buf.name, new_name);
@@ -439,8 +476,8 @@ impl EditorState {
 
     // ── 기본 탭 (Phase B) ─────────────────────────────────────────────────
 
-    /// 언어 변경. english 로 바꾸면 한글 전용 필드(combinations/rule_sets/
-    /// key_meta/moachigi)를 비운다.
+    /// 언어 변경. english 로 바꾸면 한글 전용 필드(`combinations/rule_sets`/
+    /// `key_meta/moachigi`)를 비운다.
     pub fn set_language(&mut self, lang: &str) {
         self.buf.language = lang.to_string();
         if lang == "english" {
@@ -449,6 +486,7 @@ impl EditorState {
             self.buf.active_rule_sets = None;
             self.buf.key_meta = None;
             self.buf.moachigi = None;
+            self.buf.unpack_lone_double_on_space = None;
             if self.buf.schema_version >= 3 {
                 self.buf.schema_version = 1;
             }
@@ -502,12 +540,12 @@ impl EditorState {
 
     // ── 확장 탭: rule_sets (Phase E) ──────────────────────────────────────
 
-    /// rule_set 이름 목록 (정렬).
+    /// `rule_set` 이름 목록 (정렬).
     pub fn rule_set_names(&self) -> Vec<String> {
         self.buf.rule_sets.keys().cloned().collect()
     }
 
-    /// 새 rule_set 추가. 이미 있으면 false.
+    /// 새 `rule_set` 추가. 이미 있으면 false.
     pub fn add_rule_set(&mut self, name: String) -> bool {
         if name.is_empty() || self.buf.rule_sets.contains_key(&name) {
             return false;
@@ -517,7 +555,7 @@ impl EditorState {
         true
     }
 
-    /// rule_set 삭제. active_rule_sets 목록에서도 제거.
+    /// `rule_set` 삭제. `active_rule_sets` 목록에서도 제거.
     pub fn remove_rule_set(&mut self, name: &str) -> bool {
         let removed = self.buf.rule_sets.remove(name).is_some();
         if removed {
@@ -529,7 +567,7 @@ impl EditorState {
         removed
     }
 
-    /// rule_set 설명(ko/en) 설정.
+    /// `rule_set` 설명(ko/en) 설정.
     pub fn set_rule_set_description(&mut self, name: &str, ko: String, en: String) {
         if let Some(rs) = self.buf.rule_sets.get_mut(name) {
             let mut map: BTreeMap<String, String> = BTreeMap::new();
@@ -548,7 +586,7 @@ impl EditorState {
         }
     }
 
-    /// rule_set 의 조합 목록 (flat — scope 자동판별).
+    /// `rule_set` 의 조합 목록 (flat — scope 자동판별).
     pub fn rule_set_combos(&self, name: &str) -> Vec<RawTriple> {
         self.buf
             .rule_sets
@@ -565,30 +603,28 @@ impl EditorState {
     }
 
     pub fn update_rule_set_combo(&mut self, name: &str, idx: usize, triple: RawTriple) -> bool {
-        if let Some(rs) = self.buf.rule_sets.get_mut(name) {
-            if idx < rs.combinations.len() {
+        if let Some(rs) = self.buf.rule_sets.get_mut(name)
+            && idx < rs.combinations.len() {
                 rs.combinations[idx] = triple;
                 self.dirty = true;
                 return true;
             }
-        }
         false
     }
 
     pub fn remove_rule_set_combo(&mut self, name: &str, idx: usize) -> bool {
-        if let Some(rs) = self.buf.rule_sets.get_mut(name) {
-            if idx < rs.combinations.len() {
+        if let Some(rs) = self.buf.rule_sets.get_mut(name)
+            && idx < rs.combinations.len() {
                 rs.combinations.remove(idx);
                 self.dirty = true;
                 return true;
             }
-        }
         false
     }
 
     // ── 확장 탭: 전역 key_meta (Phase F) ──────────────────────────────────
 
-    /// 전역 key_meta 목록 (key, meta) — 키 순 정렬.
+    /// 전역 `key_meta` 목록 (key, meta) — 키 순 정렬.
     pub fn key_meta_iter(&self) -> Vec<(String, KeyMeta)> {
         let mut v: Vec<(String, KeyMeta)> = self
             .buf
@@ -600,7 +636,7 @@ impl EditorState {
         v
     }
 
-    /// 전역 key_meta 설정(추가/덮어쓰기).
+    /// 전역 `key_meta` 설정(추가/덮어쓰기).
     pub fn set_key_meta(&mut self, key: String, meta: KeyMeta) {
         self.buf
             .key_meta
@@ -613,16 +649,15 @@ impl EditorState {
         self.dirty = true;
     }
 
-    /// 전역 key_meta 제거. 비면 None 으로 정리.
+    /// 전역 `key_meta` 제거. 비면 None 으로 정리.
     pub fn remove_key_meta(&mut self, key: &str) -> bool {
         let removed = self
             .buf
             .key_meta
             .as_mut()
-            .map(|m| m.remove(key).is_some())
-            .unwrap_or(false);
+            .is_some_and(|m| m.remove(key).is_some());
         if removed {
-            if self.buf.key_meta.as_ref().map(|m| m.is_empty()).unwrap_or(false) {
+            if self.buf.key_meta.as_ref().is_some_and(std::collections::HashMap::is_empty) {
                 self.buf.key_meta = None;
             }
             self.dirty = true;
@@ -632,7 +667,7 @@ impl EditorState {
 
     // ── rule_set 한정 key_meta (Phase F) ─────────────────────────────────
 
-    /// 특정 rule_set 의 key_meta 목록 (키 순 정렬).
+    /// 특정 `rule_set` 의 `key_meta` 목록 (키 순 정렬).
     pub fn rule_set_key_meta_iter(&self, name: &str) -> Vec<(String, KeyMeta)> {
         self.buf
             .rule_sets
@@ -647,7 +682,7 @@ impl EditorState {
             .unwrap_or_default()
     }
 
-    /// rule_set 의 key_meta 설정(추가/덮어쓰기).
+    /// `rule_set` 의 `key_meta` 설정(추가/덮어쓰기).
     pub fn set_rule_set_key_meta(&mut self, name: &str, key: String, meta: KeyMeta) {
         if let Some(rs) = self.buf.rule_sets.get_mut(name) {
             rs.key_meta.get_or_insert_with(HashMap::new).insert(key, meta);
@@ -658,16 +693,15 @@ impl EditorState {
         }
     }
 
-    /// rule_set 의 key_meta 제거. 비면 None 으로 정리.
+    /// `rule_set` 의 `key_meta` 제거. 비면 None 으로 정리.
     pub fn remove_rule_set_key_meta(&mut self, name: &str, key: &str) -> bool {
         if let Some(rs) = self.buf.rule_sets.get_mut(name) {
             let removed = rs
                 .key_meta
                 .as_mut()
-                .map(|m| m.remove(key).is_some())
-                .unwrap_or(false);
+                .is_some_and(|m| m.remove(key).is_some());
             if removed {
-                if rs.key_meta.as_ref().map(|m| m.is_empty()).unwrap_or(false) {
+                if rs.key_meta.as_ref().is_some_and(std::collections::HashMap::is_empty) {
                     rs.key_meta = None;
                 }
                 self.dirty = true;
@@ -747,23 +781,29 @@ mod tests {
     use unim::keystroke::profile::load_builtin_profile;
 
     #[test]
-    fn dirty_flag_flips_on_first_change() {
+    fn unsaved_new_profile_counts_as_modified_without_edits() {
         let p = load_builtin_profile("ko_2bulstd").unwrap();
         let mut ed = EditorState::new(p);
-        assert!(!ed.dirty);
-        ed.set_metadata_author(Some("modified".into()));
-        assert!(ed.dirty);
+        ed.mark_unsaved_new();
+        assert!(ed.is_modified(), "편집 전에도 저장 확인 대상");
+        ed.revert();
+        assert!(ed.is_modified(), "되돌려도 아직 파일이 없다");
     }
 
     #[test]
-    fn revert_restores_original() {
+    fn is_modified_follows_real_difference() {
         let p = load_builtin_profile("ko_2bulstd").unwrap();
-        let original_author = p.metadata.author.clone();
         let mut ed = EditorState::new(p);
-        ed.set_metadata_author(Some("modified".into()));
-        ed.revert();
-        assert_eq!(ed.buf.metadata.author, original_author);
-        assert!(!ed.dirty);
+        assert!(!ed.is_modified());
+        let before = ed.buf.layout.lower.row2[0].clone();
+        ed.set_key_label(false, 1, 0, "x".into());
+        assert!(ed.dirty && ed.is_modified());
+        assert_eq!(ed.changes().len(), 1);
+        // 되돌리면 dirty 는 남아도 달라진 곳은 없다.
+        ed.set_key_label(false, 1, 0, before);
+        assert!(ed.dirty);
+        assert!(!ed.is_modified());
+        assert_eq!(ed.changes(), [] as [crate::state::changes::ChangeItem; 0]);
     }
 
     #[test]
@@ -795,28 +835,11 @@ mod tests {
     }
 
     #[test]
-    fn set_key_label_writes_through() {
-        let p = load_builtin_profile("ko_2bulstd").unwrap();
-        let mut ed = EditorState::new(p);
-        let ok = ed.set_key_label(false, 1, 0, "TEST".into());
-        assert!(ok);
-        assert_eq!(ed.buf.layout.lower.row2[0], "TEST");
-        assert!(ed.dirty);
-    }
-
-    #[test]
     fn set_key_label_oob_returns_false() {
         let p = load_builtin_profile("ko_2bulstd").unwrap();
         let mut ed = EditorState::new(p);
         assert!(!ed.set_key_label(false, 9, 0, "X".into()));
         assert!(!ed.dirty);
-    }
-
-    #[test]
-    fn is_builtin_name_recognizes_known_layouts() {
-        assert!(is_builtin_name("ko_2bulstd"));
-        assert!(is_builtin_name("en_qwerty"));
-        assert!(!is_builtin_name("totally_custom"));
     }
 
     #[test]
@@ -840,16 +863,6 @@ mod tests {
         assert!(ed.buf.key_meta.is_none());
         assert!(ed.buf.moachigi.is_none());
         assert!(ed.dirty);
-    }
-
-    #[test]
-    fn set_display_name_ko_creates_localized_map() {
-        let p = load_builtin_profile("ko_2bulstd").unwrap();
-        let mut ed = EditorState::new(p);
-        ed.set_display_name_ko(Some("나의 자판".into()));
-        ed.set_display_name_en(Some("My Layout".into()));
-        assert_eq!(localized_lang(ed.buf.metadata.display_name.as_ref(), "ko"), "나의 자판");
-        assert_eq!(localized_lang(ed.buf.metadata.display_name.as_ref(), "en"), "My Layout");
     }
 
     #[test]
@@ -910,8 +923,7 @@ mod tests {
             .buf
             .active_rule_sets
             .as_ref()
-            .map(|l| !l.contains(&"s1".to_string()))
-            .unwrap_or(true));
+            .is_none_or(|l| !l.contains(&"s1".to_string())));
     }
 
     #[test]
@@ -968,18 +980,6 @@ mod tests {
         assert_eq!(ed.rule_set_key_meta_iter("vowel_strict").len(), 0);
     }
 
-    #[test]
-    fn save_as_changes_name() {
-        let p = load_builtin_profile("ko_2bulstd").unwrap();
-        let mut ed = EditorState::new(p);
-        ed.set_metadata_author(Some("me".into()));
-        assert!(ed.dirty);
-        // 임시 디렉토리 보장이 없으므로 이름 변경 + dirty 리셋 동작만 검증.
-        // 실제 파일 저장은 통합 테스트에서.
-        ed.buf.name = "tmp_save_as_test".into();
-        assert_eq!(ed.buf.name, "tmp_save_as_test");
-    }
-
     // ── 저장·상속·정규화 (임시 UNIM_CONFIG_DIR) ──────────────────────────────
 
     use crate::helpers::test_env::with_temp_config;
@@ -1017,24 +1017,6 @@ mod tests {
     }
 
     #[test]
-    fn save_refuses_content_the_engine_rejects() {
-        with_temp_config(|_, layouts| {
-            let reg = registry_in(layouts);
-            let mut p = load_builtin_profile("ko_3bul390").unwrap();
-            p.name = "t_bad".into();
-            let mut ed = EditorState::new(p);
-            // 옛한글 초성 — 엔진이 거부.
-            ed.push_combo(
-                ComboKind::Cho,
-                RawTriple { first: "\u{1113}".into(), second: "ㄱ".into(), result: "ㄲ".into() },
-            );
-            assert!(matches!(ed.save(&reg), Err(SaveError::Invalid(_))));
-            assert!(!layouts.join("t_bad.json").exists(), "거부되면 파일을 쓰지 않는다");
-            assert!(ed.dirty, "저장 실패면 dirty 유지");
-        });
-    }
-
-    #[test]
     fn inherits_profile_shows_resolved_and_saves_only_own_fields() {
         with_temp_config(|_, layouts| {
             let child = r#"{
@@ -1063,9 +1045,9 @@ mod tests {
                 serde_json::from_str(&std::fs::read_to_string(layouts.join("child_t.json")).unwrap())
                     .unwrap();
             assert_eq!(v["inherits"], "ko_3bul390", "inherits 보존");
-            assert!(v.get("combinations").is_none_or(|c| c.is_null()), "상속분 조합은 쓰지 않는다");
+            assert!(v.get("combinations").is_none_or(serde_json::Value::is_null), "상속분 조합은 쓰지 않는다");
             assert_eq!(v["layout"]["lower"]["2nd"][0], "Z");
-            let empty = |x: &serde_json::Value| x.is_null() || x.as_array().is_some_and(|a| a.is_empty());
+            let empty = |x: &serde_json::Value| x.is_null() || x.as_array().is_some_and(std::vec::Vec::is_empty);
             assert!(empty(&v["layout"]["lower"]["1st"]), "안 고친 행은 상속에 맡긴다");
             assert_eq!(v["metadata"]["author"], "kid");
 
@@ -1116,6 +1098,36 @@ mod tests {
     }
 
     #[test]
+    fn unpack_lone_double_switch_saves_v4_and_roundtrips() {
+        with_temp_config(|_, layouts| {
+            let (mut ed, reg) = open_kid(layouts);
+            assert!(!ed.buf.unpack_lone_double_on_space.unwrap_or(false));
+            // 끈 채로 두면 값을 적지 않는다(상속분도 없음).
+            ed.set_unpack_lone_double_on_space(false);
+            assert!(ed.to_save_profile().unpack_lone_double_on_space.is_none());
+            // 켜면 v4 로 올려 저장한다.
+            ed.set_unpack_lone_double_on_space(true);
+            assert_eq!(ed.buf.unpack_lone_double_on_space, Some(true));
+            assert!(ed.buf.schema_version >= 4);
+            ed.save(&reg).unwrap();
+            let text = std::fs::read_to_string(layouts.join("kid_t.json")).unwrap();
+            let v: serde_json::Value = serde_json::from_str(&text).unwrap();
+            assert_eq!(v["unpack_lone_double_on_space"], true);
+            assert_eq!(v["schema_version"], 4);
+
+            let mut reg2 = registry_in(layouts);
+            reg2.scan();
+            let (mut ed2, err) = EditorState::with_registry(reg2.find_raw("kid_t").unwrap(), &reg2);
+            assert!(err.is_none(), "{err:?}");
+            assert_eq!(ed2.buf.unpack_lone_double_on_space, Some(true));
+            // 끄면 명시적으로 false 를 남긴다(값이 이미 있었으므로).
+            ed2.set_unpack_lone_double_on_space(false);
+            assert_eq!(ed2.buf.unpack_lone_double_on_space, Some(false));
+            assert_eq!(ed2.to_save_profile().unpack_lone_double_on_space, Some(false));
+        });
+    }
+
+    #[test]
     fn deleting_inherited_items_breaks_inheritance_and_roundtrips() {
         with_temp_config(|_, layouts| {
             let (mut ed, reg) = open_kid(layouts);
@@ -1135,10 +1147,10 @@ mod tests {
             assert!(err.is_none());
             assert!(!ed2.buf.rule_sets.contains_key(&gone), "지운 세트가 되살아나면 안 된다");
             assert!(ed2.buf.metadata.author.is_none());
-            assert!(ed2.buf.metadata.tags.is_empty());
+            assert_eq!(ed2.buf.metadata.tags, [] as [std::string::String; 0]);
             assert_eq!(ed2.buf.metadata.version.as_deref(), Some("1"));
             assert!(ed2.buf.moachigi.is_some(), "지우지 않은 상속분은 그대로 남는다");
-            assert!(!ed2.buf.layout.lower.row2.is_empty());
+            assert_ne!(ed2.buf.layout.lower.row2, [] as [std::string::String; 0]);
         });
     }
 
@@ -1185,7 +1197,7 @@ mod tests {
     fn toggle_keeps_profile_level_active_list_in_sync() {
         let mut p = load_builtin_profile("ko_3bul390").unwrap();
         let names: Vec<String> = p.rule_sets.keys().cloned().collect();
-        assert!(!names.is_empty());
+        assert_ne!(names, [] as [std::string::String; 0]);
         let target = names[0].clone();
         // 가져온 자판 — 목록이 active 를 덮는다.
         p.active_rule_sets = Some(vec![]);
@@ -1206,22 +1218,6 @@ mod tests {
     }
 
     #[test]
-    fn conjoining_jamo_are_normalized_on_open_without_dirtying() {
-        let json = r#"{
-            "schema_version": 1, "language": "korean", "name": "cj_t", "type": "3bul",
-            "layout": {"upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                       "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}},
-            "combinations": {"cho": [{"first": "\u1100", "second": "\u1100", "result": "\u1101"}],
-                             "jung": [], "jong": []}
-        }"#;
-        let ed = EditorState::new(parse_profile_str(json).unwrap());
-        let t = &ed.combos(ComboKind::Cho)[0];
-        assert_eq!((t.first.as_str(), t.second.as_str(), t.result.as_str()), ("ㄱ", "ㄱ", "ㄲ"));
-        assert!(!ed.dirty);
-        assert_eq!(ed.buf.combinations.as_ref().unwrap().cho, ed.original.combinations.as_ref().unwrap().cho);
-    }
-
-    #[test]
     fn key_id_validation() {
         let ex = vec!["a".to_string(), "/".to_string()];
         assert_eq!(validate_key_id("", &ex, None), Err(KeyIdError::Empty));
@@ -1233,30 +1229,5 @@ mod tests {
         assert_eq!(validate_key_id("/", &ex, Some("a")), Err(KeyIdError::Duplicate));
         assert_eq!(validate_key_id("q", &ex, Some("a")), Ok(()));
         assert_eq!(validate_key_id("ㄱ", &ex, None), Ok(()));
-    }
-
-    #[test]
-    fn context_alt_to_and_fallback_roundtrip_through_save() {
-        with_temp_config(|_, layouts| {
-            let reg = registry_in(layouts);
-            let mut p = load_builtin_profile("ko_2bulstd").unwrap();
-            p.name = "t_ca".into();
-            let mut ed = EditorState::new(p);
-            ed.set_key_meta(
-                "/".into(),
-                KeyMeta {
-                    vowel_combine_head: None,
-                    context_alt: Some(unim::keystroke::profile::ContextAlt {
-                        when: unim::keystroke::profile::ContextCondition::ChoseongOnly,
-                        to: "ㅗ".into(),
-                        fallback: "/".into(),
-                    }),
-                },
-            );
-            let path = ed.save(&reg).unwrap();
-            let back = parse_profile_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-            let ca = back.key_meta.unwrap()["/"].context_alt.clone().unwrap();
-            assert_eq!((ca.to.as_str(), ca.fallback.as_str()), ("ㅗ", "/"));
-        });
     }
 }

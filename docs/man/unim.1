@@ -1,4 +1,4 @@
-.TH UNIM 1 "December 2026" "UNIM 0.5.1" "User Commands"
+.TH UNIM 1 "December 2026" "UNIM 0.5.2" "User Commands"
 .SH NAME
 unim \- Universal Next-generation Input Method for Korean
 .SH DESCRIPTION
@@ -31,7 +31,7 @@ management (via the \fBconfig\fR subcommand).
 .B unim-gui-gtk
 System tray indicator and settings dialog (GTK4/libadwaita).
 .SH CONFIGURATION
-Settings are stored in \fB~/.config/unim/config.yaml\fR.
+Settings are stored in \fB~/.config/unim/config.json\fR.
 .PP
 Key settings:
 .TP
@@ -95,19 +95,19 @@ Automatically blocks hangul mode in password/PIN input fields.
 Keyword-based emoji popup via Hanja key when no composition is active.
 .SH FILES
 .TP
-.B ~/.config/unim/config.yaml
+.B ~/.config/unim/config.json
 User configuration file
 .TP
 .B ~/.config/unim/layouts/*.json
 User keyboard layout profiles (v1 schema)
 .TP
-.B ~/.config/unim/typefix-blacklist.yaml
+.B ~/.config/unim/typefix-blacklist.json
 AutoTypeFix suppression dictionary (auto-managed)
 .TP
-.B ~/.config/unim/userdict.yaml
+.B ~/.config/unim/typefix-userdict.json
 Auto-correction dictionary for reverse AutoTypeFix
 .TP
-.B ~/.config/unim/hanja\-userdict.yaml
+.B ~/.config/unim/hanja\-userdict.json
 Hanja user dictionary (hangul to hanja entries added by the user)
 .TP
 .B ~/.unim-errors.log

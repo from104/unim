@@ -15,6 +15,11 @@ import * as PopupMenu from 'resource:///org/gnome/shell/ui/popupMenu.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.js';
 import { unimLog, unimError } from './logging.js';
+import { voiceToggle } from './voice_settings.js';
+
+/** 메뉴 색상 모드 판정에 쓰는 GSettings (GNOME 기본 스키마) */
+const DESKTOP_INTERFACE_SCHEMA = 'org.gnome.desktop.interface';
+const A11Y_INTERFACE_SCHEMA = 'org.gnome.desktop.a11y.interface';
 
 /** DBus 서비스 정보 */
 const UNIM_BUS_NAME = 'org.atit.unim.InputMethod';
@@ -39,6 +44,18 @@ class UnimIndicator extends PanelMenu.Button {
         this._isKorean = true;
         this._connected = false;
         this._inputActive = false;
+        // IME 경로(Clutter.InputMethod)가 실제로 돌고 있는가. 아니면 포커스 기반 "입력 대기"
+        // 판정을 쓸 수 없으므로 데몬 연결 상태와 모드만 보인다(extension.js 가 설정한다).
+        this._imeEnabled = false;
+        // 데몬 AutoTypeFix 마스터 스위치(config 키 auto_typefix). null = 아직 모름.
+        this._atfEnabled = null;
+        this._atfSeq = 0;         // 요청 세대. 늦게 온 옛 응답을 버린다
+        this._atfPending = false; // SetConfig 진행 중(연타 방지)
+        this._cancellable = new Gio.Cancellable();
+        this._appCheckedAt = 0;
+        this._destroyed = false;
+        this._activateTimeoutId = 0;
+        this._reconnectTimeoutId = 0;
 
         // GNOME 50+: PanelMenu.Button 이 vfunc_event 대신 ClickGesture(누를 때 menu.toggle)로
         // 메뉴를 연다 — super.vfunc_event 가 없어 매 이벤트 JS ERROR, 왼쪽 클릭 한/영 전환도
@@ -50,8 +67,11 @@ class UnimIndicator extends PanelMenu.Button {
             this._panelGesture.set_recognize_on_press(true);
             this._panelGesture.connect('recognize', gesture => {
                 if (this._isToggleClick(gesture.get_button())) {
+                    // 데몬이 없으면 전환할 수 없으니 메뉴를 열어 상태와 "다시 연결"을 보인다.
                     if (this._connected)
                         this._setMode(!this._isKorean);
+                    else
+                        this.menu?.toggle();
                 } else {
                     this.menu?.toggle();
                 }
@@ -79,6 +99,9 @@ class UnimIndicator extends PanelMenu.Button {
         
         // 팝업 메뉴 생성
         this._buildMenu();
+
+        // 메뉴에 UNIM 디자인 토큰 적용 (다크/라이트·고대비는 GNOME 설정을 따른다)
+        this._bindMenuTheme();
         
         // DBus 서비스 감시 시작
         this._watchDbusService();
@@ -96,10 +119,10 @@ class UnimIndicator extends PanelMenu.Button {
         // GNOME 50+ 는 _panelGesture 가 처리한다(위 _init). 부모에 vfunc_event 가 없다.
         if (this._panelGesture)
             return Clutter.EVENT_PROPAGATE;
-        if (event.type() === Clutter.EventType.BUTTON_PRESS && this._isToggleClick(event.get_button())) {
-            if (this._connected) {
-                this._setMode(!this._isKorean);
-            }
+        // 연결돼 있을 때만 한/영 전환을 가로챈다. 연결이 없으면 부모(메뉴 열기)에 맡긴다.
+        if (event.type() === Clutter.EventType.BUTTON_PRESS && this._isToggleClick(event.get_button())
+            && this._connected) {
+            this._setMode(!this._isKorean);
             return Clutter.EVENT_STOP;
         }
         return super.vfunc_event(event);
@@ -114,11 +137,11 @@ class UnimIndicator extends PanelMenu.Button {
     _buildMenu() {
         // === 상태 표시 헤더 ===
         this._headerItem = new PopupMenu.PopupMenuItem('', { reactive: false });
-        this._headerItem.label.set_style('font-weight: bold; font-size: 1.1em;');
+        this._headerItem.add_style_class_name('unim-menu-header');
         this.menu.addMenuItem(this._headerItem);
-        
+
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-        
+
         // === 입력 모드 선택 ===
         this._koreanItem = new PopupMenu.PopupMenuItem(_('한국어 모드 (Korean)'));
         this._koreanItem.connect('activate', () => this._setMode(true));
@@ -127,6 +150,13 @@ class UnimIndicator extends PanelMenu.Button {
         this._englishItem = new PopupMenu.PopupMenuItem(_('영어 모드 (English)'));
         this._englishItem.connect('activate', () => this._setMode(false));
         this.menu.addMenuItem(this._englishItem);
+
+        this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
+        // === 자동 오타 교정 (데몬 config 가 원본, 메뉴를 열 때마다 다시 읽는다) ===
+        this._atfItem = new PopupMenu.PopupMenuItem(_('자동 오타 교정 (AutoTypeFix)'));
+        this._atfItem.connect('activate', () => this._toggleAutoTypeFix());
+        this.menu.addMenuItem(this._atfItem);
 
         this.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
@@ -140,30 +170,253 @@ class UnimIndicator extends PanelMenu.Button {
         extSettingsItem.connect('activate', () => this._openExtensionSettings());
         this.menu.addMenuItem(extSettingsItem);
 
+        // === 음성 입력 켜기/끄기: unim-voice 가 설치된 빌드에서만 보인다 ===
+        // 음성 설정 화면은 UNIM 설정 앱(unim-settings)의 「음성 입력」 쪽에 있다.
+        this._voiceItem = new PopupMenu.PopupMenuItem(_('음성 입력 켜기/끄기 (Voice)'));
+        this._voiceItem.connect('activate', () => voiceToggle());
+        this.menu.addMenuItem(this._voiceItem);
+
+        // === 부속 앱: 실행 파일이 있을 때만 보인다 (메뉴를 열 때 다시 확인) ===
+        this._appItems = [];
+        for (const [label, program] of [
+            [_('키맵 스튜디오 (Keymap Studio)...'), 'unim-keymap-studio'],
+            [_('타자 연습 (Typing Practice)...'), 'unim-typing-practice'],
+        ]) {
+            const item = new PopupMenu.PopupMenuItem(label);
+            item.connect('activate', () => this._launchProgram(program));
+            this.menu.addMenuItem(item);
+            this._appItems.push({ item, program });
+        }
+
         // === 오프라인 사용자 매뉴얼 ===
         const helpItem = new PopupMenu.PopupMenuItem(_('도움말 (Help)'));
         helpItem.connect('activate', () => this._openHelp());
         this.menu.addMenuItem(helpItem);
 
+        // === 데몬 다시 연결: 연결이 없을 때만 보인다 ===
+        this._reconnectSeparator = new PopupMenu.PopupSeparatorMenuItem();
+        this.menu.addMenuItem(this._reconnectSeparator);
+        this._reconnectItem = new PopupMenu.PopupMenuItem(_('UNIM 데몬 다시 연결 (Reconnect)'));
+        this._reconnectItem.connect('activate', () => this._reconnectDaemon());
+        this.menu.addMenuItem(this._reconnectItem);
+
+        // 메뉴를 열 때: 데몬 값(AutoTypeFix)을 다시 읽고 부속 앱 설치 여부를 확인한다.
+        this.menu.connect('open-state-changed', (_menu, open) => {
+            if (!open || this._destroyed) return;
+            this._refreshAutoTypeFix();
+            this._refreshAppItems();
+        });
+        this._refreshAppItems();
+
         // 초기 메뉴 상태 업데이트
         this._updateMenuItems();
     }
-    
-    _updateMenuItems() {
-        // 헤더 업데이트
-        if (!this._connected) {
-            this._headerItem.label.set_text(_('⚠️ UNIM 데몬 연결 안됨'));
-        } else if (!this._inputActive) {
-            this._headerItem.label.set_text(_('💤 입력 대기 중'));
-        } else {
-            this._headerItem.label.set_text(this._isKorean ? _('🇰🇷 한국어 입력 중') : _('🔤 영어 입력 중'));
-        }
-        
-        // 체크마크 표시
-        this._koreanItem.setOrnament(this._isKorean ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
-        this._englishItem.setOrnament(!this._isKorean ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+
+    /**
+     * 부속 앱 실행 파일 유무로 항목을 보이거나 숨긴다. PATH 탐색은 동기 stat 이라
+     * 메뉴를 열 때마다 하지 않고 30초에 한 번만 다시 확인한다.
+     */
+    _refreshAppItems() {
+        const now = GLib.get_monotonic_time();
+        if (this._appCheckedAt && now - this._appCheckedAt < 30 * GLib.USEC_PER_SEC)
+            return;
+        this._appCheckedAt = now;
+        this._voiceItem.visible = GLib.find_program_in_path('unim-voice') !== null;
+        for (const { item, program } of this._appItems)
+            item.visible = GLib.find_program_in_path(program) !== null;
     }
-    
+
+    /** 상태 문구·색 클래스·접근성 이름을 현재 상태에서 정한다. */
+    _stateInfo() {
+        if (!this._connected)
+            return { state: 'warn', text: _('UNIM 데몬 연결 안 됨') };
+        // IME 경로가 돌 때만 포커스 기반 "입력 대기" 가 의미 있다.
+        if (this._imeEnabled && !this._inputActive)
+            return { state: 'idle', text: _('입력 대기 중') };
+        return { state: 'ok', text: this._isKorean ? _('한국어 모드') : _('영어 모드') };
+    }
+
+    _updateMenuItems() {
+        // 헤더 업데이트 (글자색은 상태 클래스가 정한다 — stylesheet.css)
+        const { state, text } = this._stateInfo();
+        this._headerItem.label.set_text(text);
+        for (const name of ['ok', 'warn', 'idle'])
+            this._headerItem.remove_style_class_name(`unim-state-${name}`);
+        this._headerItem.add_style_class_name(`unim-state-${state}`);
+
+        // 스크린리더가 패널 버튼에서 현재 상태를 읽게 한다.
+        this.accessible_name = _('UNIM: %s').replace('%s', text);
+
+        // 연결 전에는 모드를 알 수 없으므로 체크를 숨기고 항목을 잠근다.
+        const known = this._connected;
+        this._setModeItemSelected(this._koreanItem, known && this._isKorean);
+        this._setModeItemSelected(this._englishItem, known && !this._isKorean);
+        this._koreanItem.setSensitive(known);
+        this._englishItem.setSensitive(known);
+
+        // 자동 오타 교정: 데몬 값을 아는 동안만 체크를 보인다.
+        this._atfItem.setSensitive(known && this._atfEnabled !== null && !this._atfPending);
+        this._atfItem.setOrnament(known && this._atfEnabled === true
+            ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+
+        // 다시 연결: 연결이 없을 때만 보인다.
+        this._reconnectItem.visible = !this._connected;
+        this._reconnectSeparator.visible = !this._connected;
+    }
+
+    /**
+     * 데몬에서 AutoTypeFix 마스터 스위치 값을 읽는다(비동기). 데몬 값이 원본이다.
+     * 요청마다 세대 번호를 붙여, 더 새로운 요청이 나간 뒤 도착한 옛 응답과
+     * 프록시가 바뀐 뒤의 응답은 버린다.
+     */
+    _refreshAutoTypeFix() {
+        const proxy = this._dbusProxy;
+        if (!proxy || !this._connected) {
+            this._atfSeq++;
+            this._atfEnabled = null;
+            this._updateMenuItems();
+            return;
+        }
+        const seq = ++this._atfSeq;
+        proxy.call('GetConfig', new GLib.Variant('(s)', ['auto_typefix']),
+            Gio.DBusCallFlags.NONE, 1000, this._cancellable, (source, res) => {
+                let value = null;
+                try {
+                    const [v] = source.call_finish(res).deep_unpack();
+                    value = v === 'true';
+                } catch (e) {
+                    if (e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) return;
+                    unimLog('INDICATOR', ` GetConfig(auto_typefix) 실패: ${e.message}`);
+                }
+                if (this._destroyed || seq !== this._atfSeq || source !== this._dbusProxy || !this._connected)
+                    return;
+                this._atfEnabled = value;
+                this._updateMenuItems();
+            });
+    }
+
+    _toggleAutoTypeFix() {
+        const proxy = this._dbusProxy;
+        if (!proxy || !this._connected || this._atfPending)
+            return;
+        // 값을 모르면(읽기 전이거나 실패) 뒤집지 않는다. 항목이 잠겨 있어 여기 오지 않지만 방어한다.
+        if (this._atfEnabled === null) {
+            this._refreshAutoTypeFix();
+            return;
+        }
+        const next = !this._atfEnabled;
+        this._atfPending = true;
+        this._atfSeq++; // 진행 중이던 읽기 응답은 이 쓰기보다 옛 값이다
+        this._updateMenuItems();
+        proxy.call('SetConfig',
+            new GLib.Variant('(ss)', ['auto_typefix', next ? 'true' : 'false']),
+            Gio.DBusCallFlags.NONE, 2000, this._cancellable, (source, res) => {
+                let failed = false;
+                try {
+                    source.call_finish(res);
+                } catch (e) {
+                    if (e.matches?.(Gio.IOErrorEnum, Gio.IOErrorEnum.CANCELLED)) return;
+                    failed = true;
+                    unimError('INDICATOR', ` SetConfig(auto_typefix) 실패: ${e.message}`);
+                }
+                if (this._destroyed) return;
+                this._atfPending = false;
+                if (failed)
+                    Main.notify('UNIM', _('자동 오타 교정 설정을 바꾸지 못했습니다.'));
+                // 결과는 낙관적으로 믿지 않고 데몬 값을 다시 읽는다.
+                this._refreshAutoTypeFix();
+            });
+    }
+
+    /** 데몬 자동 활성화를 다시 시도한다. 잠시 뒤에도 연결이 없으면 알린다. */
+    _reconnectDaemon() {
+        this._tryActivateDaemon();
+        if (this._reconnectTimeoutId)
+            GLib.Source.remove(this._reconnectTimeoutId);
+        this._reconnectTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 2500, () => {
+            this._reconnectTimeoutId = 0;
+            if (!this._connected)
+                Main.notify('UNIM', _('UNIM 데몬에 연결하지 못했습니다.'));
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    /** 부속 앱을 띄운다. 실패하면 알린다. */
+    _launchProgram(program) {
+        try {
+            GLib.spawn_async(null, [program], null, GLib.SpawnFlags.SEARCH_PATH, null);
+        } catch (e) {
+            unimError('INDICATOR', ` ${program} 실행 실패: ${e.message}`);
+            Main.notify('UNIM', _('프로그램을 실행하지 못했습니다: %s').replace('%s', program));
+        }
+    }
+
+    /**
+     * IME 경로(Clutter.InputMethod) 사용 여부 설정. 꺼져 있으면 포커스 기반 판정 없이
+     * 데몬 연결 상태와 모드만 보인다. extension.js 가 IME 를 켜고 끌 때 부른다.
+     * @param {boolean} enabled
+     */
+    setImeEnabled(enabled) {
+        if (this._imeEnabled === enabled) return;
+        this._imeEnabled = enabled;
+        this._updateIcon();
+        this._updateMenuItems();
+    }
+
+    _setModeItemSelected(item, selected) {
+        item.setOrnament(selected ? PopupMenu.Ornament.CHECK : PopupMenu.Ornament.NONE);
+        if (selected)
+            item.add_style_class_name('unim-menu-selected');
+        else
+            item.remove_style_class_name('unim-menu-selected');
+    }
+
+    /**
+     * 메뉴에 `.unim-menu`(토큰 적용) / `.unim-light`(라이트 변형) 클래스를 맞춘다.
+     * 모양은 stylesheet.css 가 정하고, 여기서는 클래스만 토글한다.
+     *  - 라이트/다크: org.gnome.desktop.interface color-scheme (prefer-dark 만 다크,
+     *    default·prefer-light 는 라이트). Shell 45~50 모두에 있는 키다.
+     *  - 고대비: org.gnome.desktop.a11y.interface high-contrast 가 켜져 있으면 토큰을
+     *    입히지 않고 GNOME 고대비 테마 그대로 둔다(접근성 우선).
+     * 스키마·키가 없는 환경에서는 다크 토큰으로 둔다.
+     */
+    _bindMenuTheme() {
+        this._themeSettings = [];
+        const source = Gio.SettingsSchemaSource.get_default();
+        const watch = (schemaId, key) => {
+            const schema = source?.lookup(schemaId, true);
+            if (!schema || !schema.has_key(key))
+                return null;
+            const settings = new Gio.Settings({ settings_schema: schema });
+            const id = settings.connect(`changed::${key}`, () => this._applyMenuTheme());
+            this._themeSettings.push({ settings, id });
+            return settings;
+        };
+        this._ifaceSettings = watch(DESKTOP_INTERFACE_SCHEMA, 'color-scheme');
+        this._a11ySettings = watch(A11Y_INTERFACE_SCHEMA, 'high-contrast');
+        this._applyMenuTheme();
+    }
+
+    _applyMenuTheme() {
+        const actor = this.menu?.actor;
+        if (!actor)
+            return;
+        const highContrast = this._a11ySettings?.get_boolean('high-contrast') ?? false;
+        if (highContrast) {
+            actor.remove_style_class_name('unim-menu');
+            actor.remove_style_class_name('unim-light');
+            return;
+        }
+        actor.add_style_class_name('unim-menu');
+        // 설정을 못 읽는 환경(scheme === undefined)은 다크 토큰으로 둔다.
+        const scheme = this._ifaceSettings?.get_string('color-scheme');
+        const dark = scheme === undefined || scheme === 'prefer-dark';
+        if (dark)
+            actor.remove_style_class_name('unim-light');
+        else
+            actor.add_style_class_name('unim-light');
+    }
+
     /**
      * 입력 활성 상태 설정 (포커스 있는 입력 필드가 있을 때)
      * @param {boolean} active
@@ -179,7 +432,8 @@ class UnimIndicator extends PanelMenu.Button {
         let iconName;
         let styleClass = 'unim-indicator-icon system-status-icon';
 
-        if (this._connected && this._inputActive) {
+        // IME 경로가 없으면(꺼짐·X11) 포커스 판정이 없으므로 연결만 되어 있으면 모드를 보인다.
+        if (this._connected && (this._inputActive || !this._imeEnabled)) {
             // 연결됨 + 입력 포커스 있음 → 한/영 상태 표시
             iconName = this._isKorean ? 'unim-korean' : 'unim-english';
             styleClass += this._isKorean ? ' hangul-mode' : ' english-mode';
@@ -221,7 +475,8 @@ class UnimIndicator extends PanelMenu.Button {
         unimLog('INDICATOR', ' Started watching DBus service');
         
         // DBus Activation: 프록시 생성 시도로 데몬 자동 시작 트리거
-        GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+        this._activateTimeoutId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 100, () => {
+            this._activateTimeoutId = 0;
             this._tryActivateDaemon();
             return GLib.SOURCE_REMOVE;
         });
@@ -265,6 +520,12 @@ class UnimIndicator extends PanelMenu.Button {
     _onServiceAppeared(connection, name, nameOwner) {
         unimLog('INDICATOR', ` DBus service appeared: ${name} (owner: ${nameOwner})`);
         this._setupDbusProxy();
+        // 처음 연결에 실패했던 확장 쪽 D-Bus 세션·IME 경로도 이때 다시 세운다.
+        try {
+            this._extension.ensureDaemonSession?.();
+        } catch (e) {
+            unimError('INDICATOR', ` ensureDaemonSession 실패: ${e.message}`);
+        }
     }
     
     /**
@@ -280,6 +541,9 @@ class UnimIndicator extends PanelMenu.Button {
         }
         this._dbusProxy = null;
         this._connected = false;
+        this._atfEnabled = null; // 끊긴 동안 값이 바뀔 수 있다
+        this._atfSeq++;
+        this._atfPending = false;
         
         // UI 업데이트 (연결 안됨 상태 표시)
         this._updateIcon();
@@ -314,6 +578,7 @@ class UnimIndicator extends PanelMenu.Button {
                 
                 this._connected = true;
                 unimLog('INDICATOR', ' DBus proxy connected');
+                this._refreshAutoTypeFix();
                 
                 // 초기 상태 조회
                 this._fetchInitialMode();
@@ -375,16 +640,16 @@ class UnimIndicator extends PanelMenu.Button {
     
     _openExtensionSettings() {
         try {
-            const argv = ['gnome-extensions', 'prefs', this._extension.metadata.uuid];
-            GLib.spawn_async(null, argv, null, GLib.SpawnFlags.SEARCH_PATH, null);
+            this._extension.openPreferences();
         } catch (e) {
             unimError('INDICATOR', ` Failed to open extension settings: ${e.message}`);
+            Main.notify('UNIM', _('확장 설정 창을 열지 못했습니다.'));
         }
     }
 
     /**
      * UNIM 메인 설정 앱(unim-settings) 실행.
-     * GNOME 확장 설정창과는 별도로, config.yaml을 편집하는 단일 창구.
+     * GNOME 확장 설정창과는 별도로, config.json을 편집하는 단일 창구.
      */
     _openUnimSettings() {
         try {
@@ -397,6 +662,7 @@ class UnimIndicator extends PanelMenu.Button {
             );
         } catch (e) {
             unimError('INDICATOR', ` Failed to launch unim-settings: ${e.message}`);
+            Main.notify('UNIM', _('UNIM 설정 앱 실행 실패. 터미널에서 `unim-settings`를 직접 실행하세요.'));
         }
     }
     
@@ -438,12 +704,18 @@ class UnimIndicator extends PanelMenu.Button {
         push('/usr/share/unim/help');
         push('/usr/local/share/unim/help');
 
-        let dir = this._extension?.path ?? null;
+        let dir = this._installPath();
         while (dir && dir !== '/') {
             push(GLib.build_filenamev([dir, 'help']));
             dir = GLib.path_get_dirname(dir);
         }
         return dirs;
+    }
+
+    /** 확장이 설치된 폴더. `_extension.path` 는 loader.js 가 실행용으로 떠 둔 사본이라 쓰지 않는다. */
+    _installPath() {
+        const ext = this._extension;
+        return (ext && Main.extensionManager?.lookup(ext.uuid)?.path) ?? ext?.path ?? null;
     }
 
     /**
@@ -457,7 +729,7 @@ class UnimIndicator extends PanelMenu.Button {
      * Rust 진입점은 `/opt/share/unim/help` 를 여는데 확장만 매뉴얼을 못 찾는다.
      */
     _installDataDir() {
-        let dir = this._extension?.path ?? null;
+        let dir = this._installPath();
         // uuid → extensions → gnome-shell → DATADIR
         for (let i = 0; i < 3 && dir && dir !== '/'; i++) {
             dir = GLib.path_get_dirname(dir);
@@ -480,9 +752,7 @@ class UnimIndicator extends PanelMenu.Button {
 
         if (!path) {
             unimError('INDICATOR', ` Help file not found: ${name}`);
-            Main.notify('UNIM', korean
-                ? '도움말 파일을 찾지 못했습니다. unim-common 패키지가 설치되어 있는지 확인해 주세요.'
-                : 'Could not find the help file. Check that the unim-common package is installed.');
+            Main.notify('UNIM', _('도움말 파일을 찾지 못했습니다. unim-common 패키지가 설치되어 있는지 확인해 주세요.'));
             return;
         }
 
@@ -514,13 +784,18 @@ class UnimIndicator extends PanelMenu.Button {
             GLib.spawn_async(null, ['xdg-open', path], null, GLib.SpawnFlags.SEARCH_PATH, null);
         } catch (e) {
             unimError('INDICATOR', ` Failed to open help: ${e.message}`);
-            Main.notify('UNIM', korean
-                ? '도움말을 열지 못했습니다.'
-                : 'Could not open the help file.');
+            Main.notify('UNIM', _('도움말을 열지 못했습니다.'));
         }
     }
 
     destroy() {
+        this._destroyed = true;
+        this._cancellable?.cancel();
+        this._cancellable = null;
+        if (this._reconnectTimeoutId) {
+            GLib.Source.remove(this._reconnectTimeoutId);
+            this._reconnectTimeoutId = 0;
+        }
         // DBus 이름 감시 정리
         if (this._nameWatcherId > 0) {
             Gio.DBus.unwatch_name(this._nameWatcherId);
@@ -533,7 +808,20 @@ class UnimIndicator extends PanelMenu.Button {
             this._dbusSignalId = 0;
         }
         this._dbusProxy = null;
-        
+
+        // 메뉴 색상 모드 감시 정리 (GSettings 핸들러·참조 해제)
+        for (const { settings, id } of this._themeSettings ?? [])
+            settings.disconnect(id);
+        this._themeSettings = [];
+        this._ifaceSettings = null;
+        this._a11ySettings = null;
+
+        // 데몬 활성화 지연 호출이 destroy 뒤에 돌지 않게 한다
+        if (this._activateTimeoutId) {
+            GLib.Source.remove(this._activateTimeoutId);
+            this._activateTimeoutId = 0;
+        }
+
         super.destroy();
         unimLog('INDICATOR', ' Panel indicator destroyed');
     }

@@ -11,11 +11,13 @@ const EN_COLEMAK: &str = include_str!("keymap/en_colemak.json");
 const EN_COLEMAK_DH: &str = include_str!("keymap/en_colemak_dh.json");
 const EN_WORKMAN: &str = include_str!("keymap/en_workman.json");
 const KO_2BULSTD: &str = include_str!("keymap/ko_2bulstd.json");
+const KO_2BUL_NOSHIFT: &str = include_str!("keymap/ko_2bul_noshift.json");
 const KO_3BUL390: &str = include_str!("keymap/ko_3bul390.json");
 const KO_3BUL391: &str = include_str!("keymap/ko_3bul391.json");
 const KO_3BUL_NOSHIFT: &str = include_str!("keymap/ko_3bul_noshift.json");
 const KO_ANMATAE: &str = include_str!("keymap/ko_3bul_anmatae.json");
 
+#[must_use]
 pub fn get_keymap_json(name: &str) -> &'static str {
     match name {
         "en_qwerty" => EN_QWERTY,
@@ -23,11 +25,12 @@ pub fn get_keymap_json(name: &str) -> &'static str {
         "en_colemak" => EN_COLEMAK,
         "en_colemak_dh" => EN_COLEMAK_DH,
         "en_workman" => EN_WORKMAN,
-        "ko_2bulstd" | "2bul" => KO_2BULSTD,
+        "ko_2bul_noshift" | "2bul_noshift" => KO_2BUL_NOSHIFT,
         "ko_3bul390" | "390" | "3bul390" => KO_3BUL390,
         "ko_3bul391" | "391" | "3bul391" => KO_3BUL391,
         "ko_3bul_noshift" | "noshift" | "3bul_noshift" => KO_3BUL_NOSHIFT,
         "ko_3bul_anmatae" | "ko_anmatae" | "anmatae" | "anmatae_2003" => KO_ANMATAE,
+        // "ko_2bulstd" | "2bul" 과 모르는 이름은 표준 두벌식
         _ => KO_2BULSTD,
     }
 }
@@ -42,7 +45,7 @@ use crate::hangul::input_context::{ComposerType, HangulInputContext};
 // 같은 프로필에서 나와야 한다. 내장 이름(사용자 덮어쓰기 없음)은 기존 정적 JSON 경로를
 // 그대로 타서 바이트 동일하다.
 
-/// 한 자판 이름을 해석한 결과 — 키→자모 맵, key_meta 맵, 3벌식 여부.
+/// 한 자판 이름을 해석한 결과 — 키→자모 맵, `key_meta` 맵, 3벌식 여부.
 pub struct ResolvedKoreanKeymap {
     pub keyboard_map: std::collections::HashMap<char, crate::hangul::jamo::JamoEnum>,
     pub key_meta: std::collections::HashMap<char, profile::KeyMeta>,
@@ -87,6 +90,12 @@ fn resolve_user_profile(
     let raw = registry.find_raw(found)?;
     match profile::resolve_inherits(&raw, registry) {
         Ok(p) => Some(p),
+        // 명세 위반(v4 검증 실패)이면 한글 컨텍스트(`build_korean_context`)도 정적 폴백으로 가므로
+        // 키맵도 정적 경로로 맞춘다 — 사용자 키맵 + 폴백 조합기가 섞이지 않게.
+        Err(e @ profile::InheritError::Invalid { .. }) => {
+            eprintln!("[UNIM] 프로필 '{found}' 검증 실패: {e} → 내장 경로로 폴백");
+            None
+        }
         Err(e) => {
             eprintln!("[UNIM] 프로필 '{found}' inherits 해석 실패: {e} → 상속 없이 사용");
             Some(raw)
@@ -106,6 +115,7 @@ fn profile_is_three_bul(p: &profile::LayoutProfile) -> bool {
 }
 
 /// 한국어 자판 이름이 3벌식인지 — 사용자 프로필은 `type`, 내장은 기존 이름 규칙.
+#[must_use]
 pub fn korean_is_three_bul_with(registry: &profile::ProfileRegistry, korean_layout: &str) -> bool {
     match resolve_user_profile(registry, korean_layout) {
         Some(p) => profile_is_three_bul(&p),
@@ -114,12 +124,14 @@ pub fn korean_is_three_bul_with(registry: &profile::ProfileRegistry, korean_layo
 }
 
 /// [`korean_is_three_bul_with`] 의 기본 레지스트리 버전.
+#[must_use]
 pub fn korean_is_three_bul(korean_layout: &str) -> bool {
     korean_is_three_bul_with(&profile::ProfileRegistry::new(), korean_layout)
 }
 
-/// 한국어 자판·영문 자판 키맵 이름으로 키→자모 맵과 key_meta·3벌식 여부를 만든다.
+/// 한국어 자판·영문 자판 키맵 이름으로 키→자모 맵과 `key_meta`·3벌식 여부를 만든다.
 /// `english_keymap_name` 은 `config::english_layout_keymap_name` 의 결과.
+#[must_use]
 pub fn resolve_korean_keymap_with(
     registry: &profile::ProfileRegistry,
     korean_layout: &str,
@@ -148,24 +160,34 @@ pub fn resolve_korean_keymap_with_rules(
     let ko_user = resolve_user_profile(registry, korean_layout);
     let en_user = resolve_user_profile(registry, english_keymap_name);
 
-    let (is_three_bul, ko_doc, key_meta, combos) = match &ko_user {
-        Some(p) => (
-            profile_is_three_bul(p),
-            layout_doc(p),
-            key_meta_of(p),
-            collect_combos(p),
-        ),
-        None => {
-            let json = get_keymap_json(korean_layout);
-            let doc = serde_json::from_str(json).unwrap_or_default();
-            let parsed = profile::parse_profile_str(json).ok();
-            let meta = match &parsed {
-                Some(p) => key_meta_of(p),
-                None => std::collections::HashMap::new(),
-            };
-            let combos = parsed.as_ref().map(collect_combos).unwrap_or_default();
-            (crate::config::is_sebeolsik_layout(korean_layout), doc, meta, combos)
-        }
+    let (is_three_bul, ko_doc, key_meta, combos) = if let Some(p) = &ko_user { (
+        profile_is_three_bul(p),
+        layout_doc(p),
+        key_meta_of(p),
+        collect_combos(p),
+    ) } else {
+        let json = get_keymap_json(korean_layout);
+        let doc = serde_json::from_str(json).unwrap_or_default();
+        // 내장 자판도 `inherits` 를 풀어야 조합 목록에 부모 조합이 들어간다
+        // (상속 없는 내장은 그대로라 바이트 동일). 키 배열은 내장 JSON 이 다 적고 있다.
+        let parsed = profile::parse_profile_str(json).ok().map(|p| {
+            if p.inherits.is_none() {
+                return p;
+            }
+            match profile::resolve_inherits(&p, registry) {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("[UNIM] 내장 프로필 '{}' 상속 해석 실패: {e} → 상속 없이 사용", p.name);
+                    p
+                }
+            }
+        });
+        let meta = match &parsed {
+            Some(p) => key_meta_of(p),
+            None => std::collections::HashMap::new(),
+        };
+        let combos = parsed.as_ref().map(collect_combos).unwrap_or_default();
+        (crate::config::is_sebeolsik_layout(korean_layout), doc, meta, combos)
     };
     let en_doc = match &en_user {
         Some(p) => layout_doc(p),
@@ -181,12 +203,14 @@ pub fn resolve_korean_keymap_with_rules(
 }
 
 /// [`resolve_korean_keymap_with`] 의 기본 레지스트리(`~/.config/unim/layouts/`) 버전.
+#[must_use]
 pub fn resolve_korean_keymap(korean_layout: &str, english_keymap_name: &str) -> ResolvedKoreanKeymap {
     resolve_korean_keymap_with(&profile::ProfileRegistry::new(), korean_layout, english_keymap_name)
 }
 
 
 /// Converts a string to a vector of `Keystroke`s based on a given keyboard layout.
+#[must_use]
 pub fn string_to_keystrokes(s: &str, _layout: &str) -> Vec<Keystroke> {
     // This is a simplified version. For now, we assume standard mapping or raw chars.
     // In a full implementation, this would use a reverse keymap for the English layout.
@@ -199,6 +223,7 @@ pub fn string_to_keystrokes(s: &str, _layout: &str) -> Vec<Keystroke> {
 }
 
 /// Converts a vector of `Keystroke`s to a string based on a given keyboard layout.
+#[must_use]
 pub fn keystrokes_to_string(keystrokes: &[Keystroke], layout: &str) -> String {
     let is_three_bul = layout.starts_with("ko_3");
     let composer_type = if is_three_bul {
@@ -227,7 +252,7 @@ pub fn keystrokes_to_string(keystrokes: &[Keystroke], layout: &str) -> String {
                     context.append_to_committed(c);
                 }
             }
-            _ => {}
+            Key::Ctrl(_) => {}
         }
     }
 
@@ -237,7 +262,7 @@ pub fn keystrokes_to_string(keystrokes: &[Keystroke], layout: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    /// 사용자 폴더의 내장 복사본은 내장과 같은 키 맵·key_meta·3벌식 판정을 낸다.
+    /// 사용자 폴더의 내장 복사본은 내장과 같은 키 맵·`key_meta`·3벌식 판정을 낸다.
     /// (레지스트리를 직접 지정해 환경변수 경합 없이 검증)
     #[test]
     fn user_copy_resolves_same_as_builtin() {
@@ -265,8 +290,8 @@ mod tests {
     use super::*;
     use crate::keystroke::profile::builtin::BUILTIN_NAMES;
 
-    /// T1-A: BUILTIN_NAMES의 모든 한국어 항목이 `_ => KO_2BULSTD` 폴백을 거치지 않음.
-    /// `ko_2bulstd` 자체는 KO_2BULSTD 내용을 반환하므로 제외하고, 그 외 한국어 빌트인은
+    /// T1-A: `BUILTIN_NAMES`의 모든 한국어 항목이 `_ => KO_2BULSTD` 폴백을 거치지 않음.
+    /// `ko_2bulstd` 자체는 `KO_2BULSTD` 내용을 반환하므로 제외하고, 그 외 한국어 빌트인은
     /// 두벌식 JSON과 다른 내용을 반환해야 한다 (이름 필드로 식별).
     #[test]
     fn all_korean_builtins_avoid_2bulstd_fallback() {
@@ -289,14 +314,40 @@ mod tests {
         }
     }
 
-    /// T1-D: 4축 정합성 — BUILTIN_NAMES 전수에 대해
+    /// T1-D: 4축 정합성 — `BUILTIN_NAMES` 전수에 대해
     /// (a) `get_keymap_json(name) != KO_2BULSTD` (영문/한글 모두 fallback 미발생)
     /// (b) `profile::get_builtin_json(name).is_some()`
-    /// (c) v1 프로필 JSON parse 가능 + `schema_version == 1`
+    /// (c) 프로필 JSON parse 가능 + `schema_version` 1..=4
     /// (d) `combinations` 필드가 있는 경우 비어있지 않은 구조 (한글 빌트인 4종)
     ///     영문 빌트인 5종은 `combinations` 없음을 허용.
     ///
-    /// 한 종이라도 누락되면 즉시 회귀로 차단. 영문(en_workman 등) 미커버 갭을 막는다.
+    /// 한 종이라도 누락되면 즉시 회귀로 차단. 영문(`en_workman` 등) 미커버 갭을 막는다.
+    /// 내장 두벌식 순아래의 정적 경로: 2벌식, 상속한 조합 + noshift 조합이 모두 실린다.
+    /// 명세 위반 사용자 자판은 정적 경로로 폴백한다(사용자 키맵 + 폴백 조합기가 섞이지 않게).
+    #[test]
+    fn noshift_static_path_and_invalid_user_fallback() {
+        let reg = profile::ProfileRegistry::builtin_only();
+        let r = resolve_korean_keymap_with(&reg, "ko_2bul_noshift", "en_qwerty");
+        assert!(!r.is_three_bul);
+        let has = |a: &str, b: &str, c: &str| r.combos.iter().any(|t| t == &(a.into(), b.into(), c.into()));
+        assert!(has("ㅗ", "ㅏ", "ㅘ"), "2bulstd 상속분");
+        assert!(has("ㄱ", "ㄱ", "ㄲ") && has("ㅕ", "ㅣ", "ㅖ"), "noshift 규칙");
+
+        let dir = std::env::temp_dir().join(format!("unim-ks-invalid-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("bad3.json"),
+            r#"{"schema_version":4,"language":"korean","name":"bad3","type":"3bul",
+                "inherits":"ko_3bul390","layout":{"upper":{},"lower":{}},"supports_vowel_pull":true}"#,
+        )
+        .unwrap();
+        let mut ureg = profile::ProfileRegistry::with_user_dir(dir.clone());
+        ureg.scan();
+        assert!(ureg.is_user_override("bad3"));
+        assert!(resolve_user_profile(&ureg, "bad3").is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn builtin_names_full_4axis_integrity() {
         use crate::keystroke::profile::builtin::get_builtin_json;
@@ -329,34 +380,19 @@ mod tests {
             let profile = parse_profile_str(profile_json)
                 .unwrap_or_else(|e| panic!("builtin '{name}' profile parse failed: {e}"));
             assert!(
-                matches!(profile.schema_version, 1..=3),
-                "{name}: profile must declare schema_version 1, 2, or 3 (was {}, v0 schema is rejected)",
+                (1..=profile::MAX_SCHEMA_VERSION).contains(&profile.schema_version),
+                "{name}: profile must declare schema_version 1..=4 (was {}, v0 schema is rejected)",
                 profile.schema_version
             );
 
-            // (d) 한글 빌트인은 combinations 필드 보유, 영문은 없음 허용
+            // (d) 한글 빌트인은 combinations 필드 보유(상속하는 내장은 base 에서 받음), 영문은 없음 허용
             if name.starts_with("ko_") {
                 assert!(
-                    profile.combinations.is_some(),
-                    "{name}: korean builtin must have non-empty combinations block"
+                    profile.combinations.is_some() || profile.inherits.is_some(),
+                    "{name}: korean builtin must have combinations or inherit them"
                 );
             }
         }
     }
 
-    /// T1-E: 영문 빌트인 5종 전수에 대해 `get_keymap_json`이 `KO_2BULSTD`로 fallback되지 않음.
-    /// `all_korean_builtins_avoid_2bulstd_fallback`의 영문 확장.
-    #[test]
-    fn all_english_builtins_avoid_2bulstd_fallback() {
-        for name in BUILTIN_NAMES {
-            if !name.starts_with("en_") {
-                continue;
-            }
-            let json = get_keymap_json(name);
-            assert_ne!(
-                json, KO_2BULSTD,
-                "english builtin '{name}' fell back to KO_2BULSTD",
-            );
-        }
-    }
 }

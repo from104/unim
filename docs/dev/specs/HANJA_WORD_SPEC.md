@@ -12,7 +12,7 @@
 - **v1.8 상태(2026-11-13)**: **GNOME push 경로 다듬기 — 기현님 승인(2026-11-13)·구현 반영(미커밋, 실기 M2 확인 전).** 목적은 GNOME 에서 대상③ 이 앱·상황마다 이모지로 떨어지던 네 유형(보고 누락·빈 문맥·앱 창 클릭 미감지·PRIMARY 로 선 거부 플래그의 미해제)을 근거 있는 신호로 풀어 주는 것이다. 바뀐 절: 상태·**§2.4b.6**(보고 유도·nosur 보류)·**§2.4b.7**(앱 창 클릭·PRIMARY_EMPTY 해제·이유 코드)·§2.4b.8·§2.8(이유 코드)·§2.10.1(주석)·§4.6(kind 7)·§6.5 (10)·§8. **GTK·Qt·TSF(caps 에 S 있음)의 판정은 바이트 동일** — 엔진 변경은 모두 `sw_push()` 안에서만 효력이 있고, 확장 변경은 GNOME 전용이다. 계획·실측 근거는 `docs/dev/architecture/target3-gnome-path-plan.md`. §2.4b.8 "실측 대기" 줄은 M2(기현님 실기 재시험) 결과로 바꾼다.
 - **v1.9 상태(2026-11-15)**: **Firefox 한자키 직전 낡음 표시 — 기현님 승인(2026-11-15), 실세션 실측 반영.** v1.8 실세션 확인(TextEditor·gedit·LibreOffice·Chrome 기대대로)에서 Firefox 만 두 문제가 드러났다. ① 키 이동 뒤 보고하지 않아 대상③ 이 늘 이모지로 떨어진다. ② 확정 직후의 보고가 그 확정 전 내용이라(한 박자 늦음) 엔진이 신선한 보고로 믿고 엉뚱한 단어를 고른다(`학교 ␣` 직후 한자키 → 「학」 팝업 → 확정하면 공백이 지워져 `학교學`). ②는 한자키 직전 낡음 표시로 막는다. ①을 풀려고 Firefox 에도 보고 유도(빈 preedit 왕복)를 시험했으나 **빈 조합이 선택을 지웠다**(실측) — 기현님 결정대로 Firefox 왕복은 빼고, Firefox 대상③ 은 이모지로 가는 안전한 실패로 둔다. 바뀐 절: §2.4b.6(Firefox)·§2.4b.8(실측 결과)·§8. 엔진·데몬은 바뀌지 않는다(기존 KEY 힌트 재사용).
 - **v1.10 상태(2026-11-16)**: **GNOME 대상③ 스위치 기본 켬 — 기현님 승인(2026-11-16), 0.4.5.** v1.8·v1.9 실세션 실측(TextEditor·gedit·LibreOffice·Chrome 교체 `REPLACE_VERIFY ok`, Firefox 는 낡음 표시로 이모지)을 마쳐 GSettings `surrounding-word-replace` 기본값을 `true` 로 바꾼다(§6.5 (10)). 끄면 종전대로 대상③ 이 이모지로 돌아간다.
-- **v1.11 상태(2026-11-16)**: **한자 사용자 사전 — 기현님 승인(2026-11-16), 0.4.5.** 후보·단어 판정에 사용자 사전(`~/.config/unim/hanja-userdict.yaml`)을 더한다 — §2.5.1. 규격은 `docs/dev/specs/HANJA_USERDICT_SPEC.md`.
+- **v1.11 상태(2026-11-16)**: **한자 사용자 사전 — 기현님 승인(2026-11-16), 0.4.5.** 후보·단어 판정에 사용자 사전(`~/.config/unim/hanja-userdict.json`)을 더한다 — §2.5.1. 규격은 `docs/dev/specs/HANJA_USERDICT_SPEC.md`.
 - **v1.12b 상태(2026-11-19)**: **문서만 — 동작 변경 없음.** 옛 입력 API(Windows IMM32 앱·Linux XIM 등)에서 되는 것과 안 되는 것을 경로별로 한곳에 모았다(**§2.11 신설**). 2026-11-19 기현님 회사컴 실측(IMM32 계열 앱은 방금 입력한 단어만 되고 이미 쓴 단어는 이모지, Telegram 은 재변환으로 됨)과 VM r13 실측을 반영해 §1.3·§2.4b.9·§2.10 의 Windows 행을 TSF 네이티브 문서 / CUAS 문서(Qt·그 밖) / `unim-imm32`(MSI 미탑재) 로 나눴다.
 - 관련 문서: `POPUP_SPEC.md`(팝업 규격), `unim-dbus/SPEC.md`(DBus), `ROADMAP.md` ① 항목, 사용자 매뉴얼 §4.2.
 
@@ -172,7 +172,7 @@ preedit 이 있으면 대상① 이 우선한다(모호성 제거).
 
 **선택은 한자키를 처리하기 전에 엔진에 반영되어야 한다.** 엔진은 한자키 시점의 `SetSurroundingText` 값만 읽는다. 프런트가 선택(anchor)을 `SetSurroundingText` 로 보낸 직후 `GetHanjaCandidates`/`ProcessKeyEvent` 를 부르는데 두 호출이 엔진 채널에 **도착 순서대로** 들어가지 않으면 낡은 선택으로 대상이 잡힌다(2026-10-05 실측: GTK4 에서 앱 선택 "서사" 의 target 이 낡은 부분 선택으로 "사" 1자가 되어, 확정 시 앱 선택 "서사" 전체가 치환되며 '서' 가 유실됐다). 이를 두 층으로 보장한다.
 
-- **데몬**: `org.atit.unim.InputContext` 인터페이스는 메서드별 태스크를 만들지 않고 **직렬로 처리**한다(zbus 4.4 의 반전된 `spawn` 속성 — `unim-dbus/SPEC.md` §4). 같은 연결에서 응답 없이 보낸 `SetSurroundingText` 가 이후 호출보다 먼저 엔진 채널에 들어간다.
+- **데몬**: `org.atit.unim.InputContext` 인터페이스는 메서드별 태스크를 만들지 않고 **직렬로 처리**한다(`#[interface(spawn = false)]` — `unim-dbus/SPEC.md` §4). 같은 연결에서 응답 없이 보낸 `SetSurroundingText` 가 이후 호출보다 먼저 엔진 채널에 들어간다.
 - **GTK3 프런트**: 한자키 직전 복원은 `SetSurroundingText` 를 **동기**(`g_dbus_connection_call_sync`)로 보낸다. 실패하면 선택 복원을 포기하고 종전 동작으로 간다.
 - (v1.6) 대상③ 의 힌트(`SurroundingHint`)·능력(`SetClientCapabilities`)도 같은 InputContext 직렬 처리에 기대어 한자키보다 먼저 엔진에 반영된다(§4.6).
 
@@ -547,7 +547,7 @@ README "알려진 한계와 도움 요청" 절이 이 목록을 사용자 말로
 
 - 위치: `engine.korean.hanja_output_format` (`KoreanConfig`, `commit_unit` 옆). 근거: 단축키류(`hanja_keys`)는 `EngineConfig` 최상위, 조합·변환 동작류(`commit_unit`, `word_mode_apps`)는 `KoreanConfig` — 출력 서식은 후자.
 - 값(serde 태그 = variant 이름, `CommitUnit` 관례): `Hanja`(기본, `漢字`, 종전 동작) / `HangulHanja`(`한자(漢字)`) / `HanjaHangul`(`漢字(한자)`). CLI 값: `hanja` / `hangul-hanja` / `hanja-hangul`.
-- 구 config.yaml 은 필드 없음 → 기본 `Hanja`. `KoreanConfig` 는 `KoreanConfigCompat` 을 거쳐 역직렬화되므로(`config.rs:605`) **Compat 에도 필드를 넣어야** YAML 값이 살아남는다.
+- 구 config.json 은 필드 없음 → 기본 `Hanja`. `KoreanConfig` 는 `KoreanConfigCompat` 을 거쳐 역직렬화되므로(`config.rs:605`) **Compat 에도 필드를 넣어야** YAML 값이 살아남는다.
 - 핫리로드: 비파괴 setter(조합 끊김 없음). 리로드 fingerprint 에는 넣지 않는다(AutoTypeFix 핫키 선례).
 
 ### 3.2 동기화 지점
@@ -626,7 +626,7 @@ XIM 은 교체 완료 후 preedit 이 비어 있으면 `Reset` RPC 를 보낸다
 ### 4.4 Windows TSF
 
 - 코어 상속: 버퍼·target·서식·페이로드는 코어에 있으므로 자동.
-- 확정 2지점(키보드 `handle_key_down`, 마우스 `apply_reverse_event`): 팝업 액션 drain 직후 페이로드를 drain 해 `end_composition_keep_text`(`composition.rs:570`, 조합 "국" 을 문서 텍스트로 materialize) → `replace_surrounding(span = delete_chars + preedit_chars, text, "")`(`composition.rs:663`) — 역방향 AutoTypeFix 와 같은 레시피(CUAS 앱의 clear 무효 회피). 오버레이 조합 앱은 preedit 이 문서에 없으므로 `span = delete_chars` 만.
+- 확정 2지점(키보드 `KeyDown::handle`, 마우스 `apply_reverse_event`): 팝업 액션 drain 직후 페이로드를 drain 해 `end_composition_keep_text`(`composition.rs:570`, 조합 "국" 을 문서 텍스트로 materialize) → `replace_surrounding(span = delete_chars + preedit_chars, text, "")`(`composition.rs:663`) — 역방향 AutoTypeFix 와 같은 레시피(CUAS 앱의 clear 무효 회피). 오버레이 조합 앱은 preedit 이 문서에 없으므로 `span = delete_chars` 만.
 - `apply_reverse_event` 반환형은 `()` 유지: 교체는 항상 `preedit_text=""` 라 `PhaseSplit`/`SynthHeadTail` 이 발생하지 않는다(`key_handler.rs:443-444` 주석과 동일 조건). 단 **시그니처는 2개 늘어난다**: 현행 매개변수(`key_handler.rs:1130-1140` engine·config·comp_mgr·popup·context·tid·comp_sink·env·last_owner·last_seq)에는 오버레이 상태가 없어 공용 교체 함수를 부를 수 없다 — `composition_unsupported: bool`, `preedit_win: &mut Option<PreeditWindow>` 를 추가하고 호출부(`text_service.rs:2436`)가 `ctx.composition_unsupported.load(SeqCst)`(:80)·`&mut *ctx.preedit_window.lock().unwrap()`(:64) 을 기존 락 순서(engine → config → composition_mgr → popup_ipc → last_context) **뒤**에 취득해 전달한다(구현자는 `preedit_window` 를 먼저 잡고 engine 을 잡는 경로가 없는지 `rg preedit_window.lock unim-tsf/src` 로 확인).
 - surrounding 갱신(Q9): 한자키를 누르는 매 순간 조합 중이든 idle 이든 `read_hanja_surrounding` 으로 문서(또는 조합 중이면 조합 포함) 커서 앞 텍스트를 읽어 `set_surrounding_text` 에 저장한다(읽기 실패·선택 없음은 빈 값으로 stale 제거). `engine.set_surrounding_includes_preedit(doc_composition)` 을 매번 재설정한다 — `doc_composition` 은 조합이 활성이고 오버레이 조합(`composition_unsupported`)이 아닐 때만 true(오버레이 앱은 조합 텍스트가 문서에 없어 켜면 클릭 드리프트가 검증을 뚫는다, §2.2.3). 대상② 확정은 `insert_text`(`composition.rs:639`, 선택 치환) 경로 — `replace_surrounding` 은 `Collapse(TF_ANCHOR_START)` 때문에 선택 앞 글자를 지우므로 쓰지 않는다.
 - 대상③(v1.6): 엔진 생성 직후 `set_surrounding_word_caps(REPLACE_SURROUNDING | SELECTION_RELIABLE)`(두 생성 지점 모두 — §2.2.2 4 와 같은 이유). idle 한자키에서 `read_hanja_surrounding` 이 커서 **앞뿐 아니라 뒤도** 읽어야 한다(현행은 커서 앞 최대 4096 유닛, composition.rs:1763-1781 — 뒤로 최소 18자). 선택이 있으면 종전대로 선택(대상②). 확정은 문서 범위 `[c−a, c+b)` 를 한 편집 세션에서 `SetText` 로 치환한다. 범위 획득 실패, `ShiftStart`/`ShiftEnd` 의 실제 이동량이 a·b 와 다름, 범위 텍스트가 target 과 다름 가운데 하나라도 있으면 커밋하지 않는다(§2.4b.5). CUAS·오버레이 조합 앱은 idle 이라 조합 문제가 없다. 런타임은 VM 검증 항목(§6.4).
@@ -737,6 +737,8 @@ InputContext(`org.atit.unim.InputContext`)에 메서드 2·시그널 1 을 더�
 ## 6. 테스트 요구
 
 ### 6.1 L1 단위 (`src/input_engine/tests_hanja_word.rs` 신규)
+> 0.5.2 에서 겹치는 시험을 걷어 내면서 아래 표에 적힌 시험 이름 가운데 일부는 없어졌다. 동작 규칙은 그대로다.
+
 두벌식 키열 대한민국 = `E O G K S A L S R N R`(11키: 대=E,O / 한=G,K,S / 민=A,L,S / 국=R,N,R). 필수 케이스:
 
 | 영역 | 케이스 |
@@ -770,10 +772,11 @@ InputContext(`org.atit.unim.InputContext`)에 메서드 2·시그널 1 을 더�
 
 GTK3 선택 복원의 PRIMARY 판정(`unim_primary_decide`)을 GNOME 확장 판정 시험(`scripts/test-gnome-primary-selection.mjs`)의 사례 그대로 옮기고, 서로게이트(BMP 밖) 오프셋·19자 거부·앞뒤 모두 일치("가가|가가") 거부·유일 일치 2회 거부를 더했다. `make test-gtk-logic`(glib-2.0 없으면 건너뜀, CI `linux-ci.yml` 에 단계 포함). JS 판정을 바꾸면 이 시험과 C 포팅을 함께 바꾼다.
 
-### 6.2 L2 DBus (`tests/unim-test-dbus`)
+### 6.2 L2 DBus (`unim-dbus/tests/p2p/surrounding_word.rs`, 데몬 없이 p2p)
+실행 중인 데몬에 붙던 `tests/unim-test-dbus` 는 0.5.2 에서 걷어 냈다. 대상③·보류는 위 p2p 시험, 대상①·②는 §6.3 L3 와 엔진 시험이 맡는다. 아래는 사례 기록.
 evdev 키열 `18 24 34 37 31 30 38 31 19 49 19` → Hanja(123). (1) `GetHanjaCandidates` target=="대한민국" → `AutoTypefixApply` 스트림 구독 후 `SelectHanja(0)` → `(3, "大韓民國", "")`. (2) `SetSurroundingText("대한민국 만세",0,4)` → Hanja → target=="대한민국" → `SelectHanja(0)` → `CommitText "大韓民國"`. (3) `SetSurroundingText("abc def",0,3)` → Hanja → 후보 없음 → `ProcessKey` 폴백에서 이모지 팝업(Q8(a)) — pull 단계 조기 발행 없음. (4, 선택) `SetConfigYaml` 로 `HangulHanja` → "대한민국(大韓民國)". (5) 팝업 열림 → `SetContentType(Password)` → `HidePopup` 시그널 수신·`CommitText` 미발행. (6) AutoTypeFix 순방향 교정(영타 "eogksals" → "대한민") 직후 "국"+Hanja → target=="대한민국"(버퍼 시드).
 
-(v1.4, 순서 불변식 §2.4.5) 데몬 크레이트 시험 `unim-dbus/tests/surrounding_order.rs`: p2p 연결(소켓쌍)로 `SetSurroundingText` 를 `NoReplyExpected` 로 8회 연달아 보낸 직후 `GetHanjaCandidates` 의 target 이 마지막 선택과 일치함을 20회 단언하고, `InputContextHandler` 의 `spawn_tasks_for_methods()` 가 false 임을 단언한다(zbus 5 로 올리면 이 단언이 깨져 속성 방향 반전을 드러낸다).
+(v1.4, 순서 불변식 §2.4.5) 데몬 크레이트 시험 `unim-dbus/tests/p2p/field_state.rs`: p2p 연결(소켓쌍)로 `SetSurroundingText` 를 `NoReplyExpected` 로 8회 연달아 보낸 직후 `GetHanjaCandidates` 의 target 이 마지막 선택과 일치함을 20회 단언하고, `InputContextHandler` 의 `spawn_tasks_for_methods()` 가 false 임을 단언한다(zbus 5 로 올리면 이 단언이 깨져 속성 방향 반전을 드러낸다).
 
 (7, v1.6 대상③) `SetClientCapabilities(0x3)` → `SetSurroundingText("국어교육 만세",4,4)` → Hanja → target=="국어교육" → `SelectHanja(0)` → `ReplaceSurroundingText(4, 0, "國語敎育", "국어교육")`·`CommitText`/`AutoTypefixApply` 미발행·`HidePopup`. (8) 같은 입력 `cursor=2` → Hanja 재타 순서 국어교육(2/2) → 국어(2/0) → 교육(0/2). (9) `SetClientCapabilities` 미호출 → 같은 입력에서 이모지 팝업(바이트 동일). (10) `SetClientCapabilities(0x5)` → `SurroundingHint(4,0,0)`(PRIMARY_CHANGED) → Hanja → 이모지; 이어 `SurroundingHint(2,0,0)`(POINTER_PLAIN) → `SetSurroundingText` 재송신 → Hanja → 대상③. (11) 직렬 순서: `SurroundingHint` 를 `NoReplyExpected` 로 보낸 직후 `GetHanjaCandidates` 가 그 힌트를 반영함(§6.2 순서 시험 확장).
 
@@ -801,7 +804,7 @@ Mutter `vfunc_set_surrounding` 호출 빈도·오프셋 단위(바이트/문자 
 목적: GNOME 확장 경로에서 `delete_surrounding(-a, a+b)` 가 한글 **정확히 a+b 자**를 지우는지(문자 단위) 앱별로 확인한다. 손으로 앱마다 몇 번 시험하면 끝나도록 데몬이 교체 직후 문서를 비교해 판정을 로그 한 줄로 남긴다(관측 전용 — 동작은 바꾸지 않는다).
 
 **장치**
-- 켜는 스위치: GSettings `org.gnome.shell.extensions.unim` 의 `surrounding-word-replace`(boolean, prefs UI 미노출). 실측 동안 **기본 false** 였고, v1.10(0.4.5)부터 **기본 true** 다. 켜지면 확장이 `SetClientCapabilities` 에 `0x5`(`REPLACE_SURROUNDING | POINTER_HINTS`)를, 꺼지면 `0x4` 를 보낸다. 키를 바꾸면 **재로그인 없이** 현재 컨텍스트에 능력이 다시 선언된다. GUI·CLI(`config.yaml`) 설정 동기 대상이 아닌 GNOME 전용 GSettings 키 예외(`unim-gnome-extension/SPEC.md` §5.1).
+- 켜는 스위치: GSettings `org.gnome.shell.extensions.unim` 의 `surrounding-word-replace`(boolean, prefs UI 미노출). 실측 동안 **기본 false** 였고, v1.10(0.4.5)부터 **기본 true** 다. 켜지면 확장이 `SetClientCapabilities` 에 `0x5`(`REPLACE_SURROUNDING | POINTER_HINTS`)를, 꺼지면 `0x4` 를 보낸다. 키를 바꾸면 **재로그인 없이** 현재 컨텍스트에 능력이 다시 선언된다. GUI·CLI(`config.json`) 설정 동기 대상이 아닌 GNOME 전용 GSettings 키 예외(`unim-gnome-extension/SPEC.md` §5.1).
 - 판정 로그(데몬, `engine_worker.rs` + `replace_verify.rs`): `ReplaceSurroundingText` 를 낼 때(키보드·마우스 확정 공통, 모든 프런트) 그 컨텍스트의 직전 surrounding(메모리에만)과 a·b·commit 길이를 보관하고, **같은 컨텍스트의 다음 `SetSurroundingText`**(발행 3초 이내, 그 사이 FocusIn·FocusOut·컨텍스트 파괴 없을 때)와 코드포인트 단위로 비교한다. 로그에는 평문 없이 길이·판정만 남는다(§2.8). **v1.8**: GNOME 경로는 삭제와 커밋이 따로 적용돼 앱이 보고를 두 번 보내기도 한다(삭제만 반영된 중간 문서 → 최종). 첫 보고가 커서에 닿는 순수 삭제(ins=0)면 그 관측값을 보관한 채 최종 보고를 기다려, 중간 보고를 건너뛰고 기대와 정확히 일치하는 최종 보고만 비교한다. 최종이 끝내 오지 않으면(만료·취소·덮어쓰기) 보관한 관측값으로 `mismatch`(ins=0)를 남겨 커밋 누락을 계속 잡는다.
   `[REPLACE_VERIFY] ctx=N frontend=GNOME expect(before=a, after=b, ins=k) actual(before=x, after=y, ins=z) verdict=…`
 

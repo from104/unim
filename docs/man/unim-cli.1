@@ -1,4 +1,4 @@
-.TH UNIM-CLI 1 "December 2026" "UNIM 0.5.1" "User Commands"
+.TH UNIM-CLI 1 "December 2026" "UNIM 0.5.2" "User Commands"
 .SH NAME
 unim\-cli \- Korean/English keyboard converter and UNIM settings manager
 .SH SYNOPSIS
@@ -17,6 +17,10 @@ unim\-cli \- Korean/English keyboard converter and UNIM settings manager
 .B unim\-cli voice
 .IR toggle | start | stop | model
 .RI [ ARGS ...]
+.br
+.B unim\-cli snippet
+.IR list | add | remove | edit | import | export | path
+.RI [ ARGS ...]
 .SH DESCRIPTION
 .B unim\-cli
 is a unified command-line tool that offers two modes of operation:
@@ -29,7 +33,7 @@ character streams and composed Hangul. It is independent of the running
 .IP \(bu 2
 \fBSettings management\fR (via the \fBconfig\fR subcommand): reads and
 writes the UNIM user configuration file
-.RB ( ~/.config/unim/config.yaml ),
+.RB ( ~/.config/unim/config.json ),
 using the same configuration backend as the
 .B unim\-gui\-gtk
 settings dialog and the daemon itself. This is the recommended way to
@@ -122,7 +126,7 @@ Delete all entries after confirmation.
 .TP
 .B dict user\-dict path
 Print the file path
-.RB ( typefix\-userdict.yaml ).
+.RB ( typefix\-userdict.json ).
 .SS dict blacklist
 AutoTypeFix suppression dictionary (corrections the user undid).
 .TP
@@ -138,7 +142,7 @@ Delete all entries after confirmation.
 .TP
 .B dict blacklist path
 Print the file path
-.RB ( typefix\-blacklist.yaml ).
+.RB ( typefix\-blacklist.json ).
 .SS dict hanja
 Hanja user dictionary: names and terms that are missing from the built\-in
 dictionary, as \fIhangul \-> hanja\fR (with an optional meaning). Candidates
@@ -171,14 +175,73 @@ skips it, and is required when not interactive).
 .B dict hanja clear
 Delete all entries after confirmation. If the file is unreadable it is first
 renamed to
-.B hanja\-userdict.yaml.broken\-\fIDATE\fR
+.B hanja\-userdict.json.broken\-\fIDATE\fR
 instead of being overwritten.
 .TP
 .B dict hanja path
 Print the file path
-.RB ( hanja\-userdict.yaml ).
+.RB ( hanja\-userdict.json ).
 .PP
 The exit status is 0 on success and 1 if any operation failed.
+.SH SNIPPET SUBCOMMANDS
+The
+.B snippet
+group manages text snippets (abbreviation expansion): typing an abbreviation
+followed by the trigger suffix (default
+.BR .. )
+replaces both with the registered text. The list is stored in
+.I snippets.toml
+in the configuration directory. The file is read and written directly, and
+the running daemon picks up changes automatically. If the file is corrupt or
+from a newer version, every subcommand except
+.B path
+refuses to run and leaves the file untouched. Errors give exit status 1.
+.TP
+.BR "snippet list" " [\fB\-\-sort\fR \fIKEY\fR] [\fB\-\-desc\fR] [\fB\-\-search\fR \fIQUERY\fR] [\fB\-\-full\fR]"
+Print abbreviations with the first line of their text (multi\-line text is
+shown as "...(N lines)"). \fIKEY\fR is one of
+.BR abbr ", " text ", " created ", " updated .
+Entries that break the rules or duplicate an abbreviation are marked.
+.TP
+.BR "snippet add" " [\fB\-\-force\fR] \fIABBR\fR [\fITEXT\fR]"
+Register a snippet. Without
+.I TEXT
+(or with
+.BR \- )
+the text is read from standard input, so multi\-line text works:
+.B "printf 'a\enb' | unim\-cli snippet add sig"
+.PP
+.B \-\-force
+replaces the text of an existing abbreviation.
+.TP
+.BR "snippet remove" " [\fB\-y\fR] \fIABBR\fR..."
+Remove snippets after confirmation.
+.B \-y
+is required when standard input is not a terminal.
+.TP
+.BR "snippet edit" " \fIABBR\fR [\fB\-\-abbr\fR \fINEW\fR] [\fB\-\-text\fR \fITEXT\fR | \fB\-\-text\-stdin\fR]"
+Change the abbreviation or text.
+.TP
+.BR "snippet import" " [\fB\-\-overwrite\fR] \fIFILE\fR"
+Import a TSV file with one
+.I abbreviation<TAB>text
+per line. Inside the text, a backslash, a tab and a newline are written
+.BR \e\e ", " \et " and " \en .
+.B \-
+reads standard input. Lines that break the rules are reported by line number
+and reason only; the rest are applied and the exit status is 1.
+.TP
+.BR "snippet export" " [\fIFILE\fR]"
+Write all snippets as TSV to
+.I FILE
+or standard output.
+.TP
+.B snippet path
+Print the file path.
+.PP
+The trigger, excluded apps and shortcuts are config keys:
+.BR snippet\-enabled ", " snippet\-trigger ", " snippet\-exclude\-apps ", "
+.BR snippet\-register\-keys ", " snippet\-undo\-keys .
 .SH VOICE SUBCOMMANDS
 The
 .B voice
@@ -260,16 +323,16 @@ unim\-cli voice toggle
 .B ~/.local/share/unim/models/
 Speech recognition model files downloaded by \fBvoice model download\fR.
 .TP
-.B ~/.config/unim/config.yaml
+.B ~/.config/unim/config.json
 The configuration file managed by the \fBconfig\fR subcommand.
 .TP
-.B ~/.config/unim/hanja\-userdict.yaml
+.B ~/.config/unim/hanja\-userdict.json
 The Hanja user dictionary managed by \fBdict hanja\fR.
 .TP
-.B ~/.config/unim/typefix\-userdict.yaml
+.B ~/.config/unim/typefix\-userdict.json
 The auto\-correction dictionary managed by \fBdict user\-dict\fR.
 .TP
-.B ~/.config/unim/typefix\-blacklist.yaml
+.B ~/.config/unim/typefix\-blacklist.json
 The suppression dictionary managed by \fBdict blacklist\fR.
 .SH SEE ALSO
 .BR unim (1),

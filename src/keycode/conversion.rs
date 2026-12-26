@@ -8,14 +8,14 @@
 
 use std::collections::HashMap;
 
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 
 use crate::keystroke::get_keymap_json;
 
 use super::KeyCode;
 
 impl KeyCode {
-    /// X11 하드웨어 키코드에서 KeyCode로 변환합니다.
+    /// X11 하드웨어 키코드에서 `KeyCode`로 변환합니다.
     ///
     /// X11 키코드는 일반적으로 evdev 키코드 + 8입니다.
     ///
@@ -26,13 +26,14 @@ impl KeyCode {
     /// # Returns
     ///
     /// 변환된 `KeyCode`, 매핑되지 않은 경우 `KeyCode::Unknown`
+    #[must_use]
     pub fn from_x11_keycode(code: u16) -> Self {
         // X11 keycode = evdev keycode + 8
         let evdev_code = code.saturating_sub(8);
         Self::from_evdev_keycode(evdev_code)
     }
 
-    /// Wayland/evdev 키코드에서 KeyCode로 변환합니다.
+    /// Wayland/evdev 키코드에서 `KeyCode`로 변환합니다.
     ///
     /// # Arguments
     ///
@@ -41,6 +42,7 @@ impl KeyCode {
     /// # Returns
     ///
     /// 변환된 `KeyCode`, 매핑되지 않은 경우 `KeyCode::Unknown`
+    #[must_use]
     pub fn from_evdev_keycode(code: u16) -> Self {
         match code {
             // 알파벳
@@ -150,11 +152,12 @@ impl KeyCode {
         }
     }
 
-    /// KeyCode를 문자로 변환합니다 (Shift 없이).
+    /// `KeyCode`를 문자로 변환합니다 (Shift 없이).
     ///
     /// # Returns
     ///
     /// 해당 키의 문자, 문자 키가 아닌 경우 `None`
+    #[must_use]
     pub fn to_char(&self) -> Option<char> {
         match self {
             KeyCode::A => Some('a'),
@@ -209,11 +212,12 @@ impl KeyCode {
         }
     }
 
-    /// KeyCode를 문자로 변환합니다 (Shift 포함).
+    /// `KeyCode`를 문자로 변환합니다 (Shift 포함).
     ///
     /// # Returns
     ///
     /// 해당 키의 Shift 문자, 문자 키가 아닌 경우 `None`
+    #[must_use]
     pub fn to_shifted_char(&self) -> Option<char> {
         match self {
             KeyCode::A => Some('A'),
@@ -269,7 +273,7 @@ impl KeyCode {
     }
 
     /// 물리키를 (행, 열) 인덱스로 변환. 레이아웃 테이블 lookup용.
-    fn physical_position(&self) -> Option<(usize, usize)> {
+    fn physical_position(self) -> Option<(usize, usize)> {
         match self {
             // Row 0: 숫자행 (14키)
             KeyCode::Backquote => Some((0, 0)),
@@ -328,7 +332,8 @@ impl KeyCode {
 
     /// 지정된 영문 레이아웃에서 이 물리키가 생성하는 문자를 반환한다.
     ///
-    /// Qwerty인 경우 기존 to_char()/to_shifted_char()를 직접 호출하여 성능 영향 제로.
+    /// Qwerty인 경우 기존 `to_char()`/`to_shifted_char()`를 직접 호출하여 성능 영향 제로.
+    #[must_use]
     pub fn to_char_for_layout(&self, layout: &str, shifted: bool) -> Option<char> {
         let normalized = crate::config::normalize_english_layout_name(layout);
         if normalized == crate::config::ENGLISH_LAYOUT_QWERTY {
@@ -354,7 +359,7 @@ impl KeyCode {
         Some(if shifted { upper } else { lower })
     }
 
-    /// Windows Win32 Virtual Key 코드에서 KeyCode로 변환합니다.
+    /// Windows Win32 Virtual Key 코드에서 `KeyCode`로 변환합니다.
     ///
     /// # Arguments
     ///
@@ -363,6 +368,7 @@ impl KeyCode {
     /// # Returns
     ///
     /// 변환된 `KeyCode`, 매핑되지 않은 경우 `KeyCode::Unknown`
+    #[must_use]
     pub fn from_win32_vk(vk: u16) -> Self {
         match vk {
             // 알파벳 (VK_A=0x41 ~ VK_Z=0x5A)
@@ -465,14 +471,11 @@ impl KeyCode {
             // 가 되고, TSF 의 modifier-combo 패스쓰루 가드가 "수정자 단독 키다운"
             // 을 단축키 조합으로 오인해 조합 중인 한글 음절을 커밋시킨다(세벌식
             // 시프트-자모 분리 버그). 좌측 키로 매핑해 is_modifier()=true 를 보장.
-            0x10 => KeyCode::LeftShift,    // VK_SHIFT   (generic)
-            0x11 => KeyCode::LeftControl,  // VK_CONTROL (generic)
-            0x12 => KeyCode::LeftAlt,      // VK_MENU    (generic)
-            0xA0 => KeyCode::LeftShift,    // VK_LSHIFT
+            0x10 | 0xA0 => KeyCode::LeftShift,   // VK_SHIFT (generic) · VK_LSHIFT
+            0x11 | 0xA2 => KeyCode::LeftControl, // VK_CONTROL (generic) · VK_LCONTROL
+            0x12 | 0xA4 => KeyCode::LeftAlt,     // VK_MENU (generic) · VK_LMENU
             0xA1 => KeyCode::RightShift,   // VK_RSHIFT
-            0xA2 => KeyCode::LeftControl,  // VK_LCONTROL
             0xA3 => KeyCode::RightControl, // VK_RCONTROL
-            0xA4 => KeyCode::LeftAlt,      // VK_LMENU
             0xA5 => KeyCode::RightAlt,     // VK_RMENU
             0x5B => KeyCode::LeftSuper,    // VK_LWIN
             0x5C => KeyCode::RightSuper,   // VK_RWIN
@@ -481,7 +484,8 @@ impl KeyCode {
         }
     }
 
-    /// KeyCode의 설정용 이름을 반환합니다.
+    /// `KeyCode`의 설정용 이름을 반환합니다.
+    #[must_use]
     pub fn name(&self) -> &'static str {
         match self {
             KeyCode::A => "A",
@@ -573,7 +577,8 @@ impl KeyCode {
         }
     }
 
-    /// 설정용 이름에서 KeyCode로 변환합니다.
+    /// 설정용 이름에서 `KeyCode`로 변환합니다.
+    #[must_use]
     pub fn from_name(name: &str) -> Self {
         match name {
             "A" => KeyCode::A,
@@ -670,9 +675,9 @@ impl KeyCode {
 const ROW_NAMES: [&str; 4] = ["1st", "2nd", "3rd", "4th"];
 
 /// 레이아웃별 물리키→문자 매핑 테이블 (JSON 키맵에서 동적 생성).
-/// key: 영어 프로필 이름 (e.g. "dvorak") → value: rows[row_index][col_index] = (lower, upper)
+/// key: 영어 프로필 이름 (e.g. "dvorak") → value: rows[`row_index`][col_index] = (lower, upper)
 type LayoutTable = HashMap<String, Vec<Vec<(char, char)>>>;
-static LAYOUT_TABLES: Lazy<LayoutTable> = Lazy::new(|| {
+static LAYOUT_TABLES: LazyLock<LayoutTable> = LazyLock::new(|| {
     // Phase 9: QWERTY 는 to_char/to_shifted_char 빠른 경로로 처리되므로 테이블 불필요.
     let layouts: &[&str] = &[
         crate::config::ENGLISH_LAYOUT_DVORAK,

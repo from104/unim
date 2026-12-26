@@ -15,7 +15,8 @@ stat_cpm_label: 분당 타수
 btn_restart: 다시 시작
 btn_other_corpus: 다른 지문
 btn_copy_result: 결과 복사
-toast_practice_done: 연습 완료 — WPM %{wpm}, 정확도 %{acc}%
+toast_done_title: 연습 완료
+toast_done_detail: 분당 단어 %{wpm} · 정확도 %{acc}%
 toast_copied: 결과 복사됨
 toast_layout_fallback: "자판 '%{name}' 을(를) 찾지 못해 기본 두벌식으로 표시합니다"
 hint_ime_warning: IME 가 켜져 있어도 키맵에는 영문 키만 표시됩니다.
@@ -37,17 +38,24 @@ dialog_step_2_title: 이 앱을 다시 열기
 dialog_step_2_body: UNIM 이 켜진 뒤 본 창을 다시 실행합니다.
 dialog_step_3_title: 자판이 자동 인식되는지 확인
 dialog_step_3_body: 헤더에 자판 이름이 표시되면 준비 완료입니다.
-# CorpusDropdown meta.
-corpus_meta_short: 3줄
-corpus_meta_medium: 8줄
-corpus_meta_long: 20줄
+# 지문 목록 팝업.
+corpus_meta_lines: '%{n}줄'
+corpus_meta_line_one: 1줄
+corpus_popup_builtin: 기본 지문
+corpus_popup_user: 내 지문
+corpus_popup_import_file: + 파일에서
+corpus_popup_import_clip: + 클립보드에서
 # Result page.
 result_session_label: 이번 세션
+result_worst_label: 많이 틀린 키
+result_worst_count: '· %{n}회'
 result_label_typed: 입력한 글자
 result_label_errors: 오타
 result_label_backspace: 백스페이스
 result_label_time: 소요 시간
 result_label_per_line_wpm: 줄별 WPM
+result_line_wpm_item: '%{n}줄 %{wpm}'
+result_line_wpm_single: 줄이 둘 이상이면 그래프가 나타납니다
 result_label_key_stats: 입력 통계
 result_label_heatmap_subtitle: 이 자판에서 가장 자주 틀린 키
 result_legend_low: 적음
@@ -79,6 +87,7 @@ input_placeholder: 여기에 그대로 따라 쳐 보세요
 # 헤더 도움말 버튼 + 도움말 다이얼로그.
 header_help_tooltip: 사용법과 단축키
 help_dialog_title: 사용법과 단축키
+help_dialog_subtitle: F1 로 언제든 다시 열 수 있습니다
 help_dialog_intro: |-
   한 줄씩 입력하면 자동으로 다음 줄로 넘어갑니다.
   ・ Space / Enter / Tab — 다음 줄로 강제 이동
@@ -94,6 +103,8 @@ help_shortcut_import_file: 지문 파일 가져오기
 help_shortcut_import_clip: 클립보드에서 지문 가져오기
 help_dialog_close: 닫기
 # 사용자 정의 지문 가져오기 (메뉴 + toast + 파일 선택기).
+menu_about: 프로그램 정보
+about_version: 버전
 menu_import_file: 지문 파일 가져오기…
 menu_import_clipboard: 클립보드에서 가져오기
 dialog_pick_corpus_title: 가져올 지문 파일 선택 (최대 2000 byte)
@@ -101,12 +112,20 @@ toast_corpus_imported: '"%{name}" 지문을 추가했습니다'
 toast_corpus_import_failed: '지문 가져오기 실패 — %{reason}'
 # 사용자 정의 지문 — 이름 변경 / 삭제.
 dialog_rename_title: 지문 이름 변경
-dialog_rename_body: 새 이름을 입력하세요. 영숫자·한글·`_`·`-` 만 허용됩니다.
+dialog_rename_body: 새 이름을 입력하세요. 한글·영문·숫자·_·- 만 쓸 수 있습니다.
 dialog_rename_placeholder: 새 이름
 dialog_rename_btn: 이름 변경
+rename_check_ok: 쓸 수 있는 이름입니다 · 한글, 영문, 숫자, _, - 만
+rename_check_saved_as: '"%{name}" 으로 저장됩니다 · 공백은 _ 로 바뀌고 허용 밖 글자는 빠집니다(최대 64자)'
+rename_check_unchanged: 현재 이름과 같습니다
+rename_check_empty: 이름을 입력하세요
+rename_check_invalid: 쓸 수 있는 글자가 없습니다 · 한글, 영문, 숫자, _, - 만
+rename_check_duplicate: '"%{name}" 이름의 지문이 이미 있습니다'
 dialog_cancel: 취소
 dialog_delete_title: 지문 삭제
-dialog_delete_body: '"%{name}" 지문을 정말 삭제하시겠습니까? 되돌릴 수 없습니다.'
+dialog_delete_sub: 이 지문을 지웁니다. 되돌릴 수 없습니다.
+dialog_delete_meta: '사용자 지문 · %{n}줄'
+dialog_delete_meta_one: 사용자 지문 · 1줄
 dialog_delete_btn: 삭제
 toast_corpus_renamed: '"%{old}" → "%{new}" 로 변경했습니다'
 toast_corpus_deleted: '"%{name}" 지문을 삭제했습니다'

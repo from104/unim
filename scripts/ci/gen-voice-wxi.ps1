@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    음성 MSI(installer/wix/unim-voice.wxs)에 들어갈 DLL 컴포넌트 조각(.wxi)을 만든다.
+    본 MSI 의 음성 조각(installer/wix/unim-voice.wxs)에 들어갈 DLL 컴포넌트 조각(.wxi)을 만든다.
 .DESCRIPTION
     스테이지 폴더의 transcribe.dll 과 ggml*.dll 을 모두 컴포넌트 하나씩으로 적는다.
     DLL 목록은 dynamic-backends 빌드가 정하므로(ISA 별 CPU 변형, Vulkan) 손으로 적지 않는다.

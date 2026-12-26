@@ -11,16 +11,19 @@ mod candidates;
 mod chord_buffer;
 pub mod chord_compose;
 mod engine;
+mod engine_state;
 mod hanja_lookup;
 mod hanja_word;
 mod popup_dispatch;
 mod press_key;
+mod snippet_track;
 mod surrounding;
 mod surrounding_word;
 mod types;
 
 pub use chord_compose::{compose_chord, ChordEntry, ChordEntryKind, ChordResult};
 pub use engine::InputEngine;
+pub use snippet_track::{SnippetMark, SnippetReplaceKind, SnippetReplacement, SNIPPET_TAIL_CAP};
 pub use surrounding_word::DeferTrigger;
 pub use types::{
     AtfHotkey, AtfToggleKind, HanjaReplacement, HanjaSource, InputResult, PageDirection,
@@ -45,6 +48,10 @@ mod tests_scenarios;
 #[cfg(test)]
 mod tests_auto_english;
 #[cfg(test)]
+mod tests_vowel_pull;
+#[cfg(test)]
+mod tests_unpack_lone;
+#[cfg(test)]
 mod tests_popup_change_page;
 #[cfg(test)]
 mod tests_profile;
@@ -64,6 +71,8 @@ mod tests_hanja_userdict;
 mod tests_surrounding_contract;
 #[cfg(test)]
 mod tests_surrounding_word;
+#[cfg(test)]
+mod tests_snippet;
 
 /// 룰 B (`key_meta.context_alt`) 의 `to` 한 글자를 **이 자판이 그 키로 내는 자모**로 해석한다.
 ///
@@ -89,10 +98,10 @@ pub(crate) fn resolve_context_alt_jamo(
         .filter(|j| !matches!(j, JamoEnum::Special(_)))?;
     Some(match (composer_type, jamo) {
         (ComposerType::TwoBul, JamoEnum::Jong(jg)) => {
-            jg.to_cho().map(JamoEnum::Cho).unwrap_or(jamo)
+            jg.to_cho().map_or(jamo, JamoEnum::Cho)
         }
         (ComposerType::ThreeBul, JamoEnum::Cho(c)) if matches!(normal, Some(JamoEnum::Jong(_))) => {
-            c.to_jong().map(JamoEnum::Jong).unwrap_or(jamo)
+            c.to_jong().map_or(jamo, JamoEnum::Jong)
         }
         _ => jamo,
     })
@@ -107,7 +116,36 @@ pub(crate) fn resolve_context_alt_jamo(
 /// 폴백이 발생하면 stderr에 원인을 기록하되, 엔진 시작은 계속한다.
 ///
 /// 레지스트리를 주입받는다 — 엔진 구성 한 번에 사용자 자판 폴더를 한 번만 스캔하려는 것.
+/// 설정(자판·활성 규칙 세트)대로 만든 컨텍스트에서 모음 끌어오기가 켜지는지 알려 준다.
+/// 설정 화면이 끌어오기 항목을 보일지 정하는 데 쓴다(규칙 세트를 끄면 대상이 사라진다).
+#[must_use]
+pub fn vowel_pull_active_for(config: &Config) -> bool {
+    let registry = crate::keystroke::profile::ProfileRegistry::new();
+    build_korean_context(&registry, config, ComposerType::TwoBul).vowel_pull_enabled()
+}
+
+/// 설정(자판·활성 규칙 세트)대로 만든 컨텍스트에 홀로 쌍자음 풀어쓰기 대상 조합(`X+X=쌍초성`)이
+/// 있는지 알려 준다. 설정 화면이 풀어쓰기 항목을 보일지 정하는 데 쓴다. 끌어오기 자판 여부와
+/// 무관하다(세벌식 포함).
+#[must_use]
+pub fn unpack_lone_double_available_for(config: &Config) -> bool {
+    let registry = crate::keystroke::profile::ProfileRegistry::new();
+    build_korean_context(&registry, config, ComposerType::TwoBul).unpack_lone_double_available()
+}
+
 pub(crate) fn build_korean_context(
+    registry: &crate::keystroke::profile::ProfileRegistry,
+    config: &Config,
+    fallback_type: ComposerType,
+) -> HangulInputContext {
+    let mut ctx = build_korean_context_inner(registry, config, fallback_type);
+    // 폴백 컨텍스트에도 넣어 둔다 — 레이아웃 스냅샷 경로가 앞 컨텍스트 값을 옮겨 담는다.
+    ctx.set_vowel_pull_stretch_cancel(config.engine.korean.vowel_pull.stretch_cancel);
+    ctx.set_unpack_lone_double_override(config.engine.korean.unpack_lone_double.as_override());
+    ctx
+}
+
+fn build_korean_context_inner(
     registry: &crate::keystroke::profile::ProfileRegistry,
     config: &Config,
     fallback_type: ComposerType,
@@ -118,8 +156,7 @@ pub(crate) fn build_korean_context(
 
     let Some(raw) = registry.find_raw(&name) else {
         eprintln!(
-            "[UNIM] 프로필 '{}'을(를) 찾지 못함 → enum 경로로 폴백",
-            name
+            "[UNIM] 프로필 '{name}'을(를) 찾지 못함 → enum 경로로 폴백"
         );
         return HangulInputContext::new(fallback_type);
     };
@@ -128,8 +165,7 @@ pub(crate) fn build_korean_context(
         Ok(p) => p,
         Err(e) => {
             eprintln!(
-                "[UNIM] 프로필 '{}' inherits 해석 실패: {e} → enum 경로로 폴백",
-                name
+                "[UNIM] 프로필 '{name}' 상속 해석·검증 실패: {e} → enum 경로로 폴백"
             );
             return HangulInputContext::new(fallback_type);
         }
@@ -164,63 +200,9 @@ pub(crate) fn build_korean_context(
         Ok(ctx) => ctx,
         Err(e) => {
             eprintln!(
-                "[UNIM] 프로필 '{}' 빌드 실패: {e:?} → enum 경로로 폴백",
-                name
+                "[UNIM] 프로필 '{name}' 빌드 실패: {e:?} → enum 경로로 폴백"
             );
             HangulInputContext::new(fallback_type)
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::test_helpers::create_test_engine;
-    use crate::config::{Config, InputCategory};
-    use crate::keycode::{KeyCode, ModifierState};
-
-    #[test]
-    fn test_engine_creation() {
-        let engine = create_test_engine();
-        assert_eq!(engine.input_category(), InputCategory::English);
-        assert!(!engine.is_composing());
-    }
-
-    #[test]
-    fn test_english_input() {
-        let mut engine = create_test_engine();
-        engine.set_input_category(InputCategory::English);
-
-        let config = Config::default();
-        let modifier = ModifierState::default();
-
-        let result = engine.press_key(KeyCode::A, modifier, &config);
-        assert!(result.consumed);
-        assert!(result.commit_changed);
-        assert_eq!(engine.commit_str(), "a");
-    }
-
-    #[test]
-    fn test_input_category_toggle() {
-        let mut engine = create_test_engine();
-        assert_eq!(engine.input_category(), InputCategory::English);
-
-        let config = Config::default();
-        let modifier = ModifierState::default();
-
-        engine.press_key(KeyCode::Korean, modifier, &config);
-        assert_eq!(engine.input_category(), InputCategory::Korean);
-
-        engine.press_key(KeyCode::Korean, modifier, &config);
-        assert_eq!(engine.input_category(), InputCategory::English);
-    }
-
-    #[test]
-    fn test_reset() {
-        let mut engine = create_test_engine();
-        engine.commit_buffer.push_str("test");
-
-        engine.reset();
-        assert!(engine.commit_str().is_empty());
-        assert!(engine.preedit_str().is_empty());
     }
 }

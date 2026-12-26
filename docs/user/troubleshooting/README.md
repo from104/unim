@@ -161,6 +161,27 @@ journalctl --user -u gnome-shell -b | grep -i unim
 - If not, `make dev-extension` (source) or install the `unim-gnome` package.
 - Enable: `gnome-extensions enable unim-gnome@from104.github.io` → Alt+F2 → `r` (X11) or log out/in (Wayland).
 - Verify Shell version compatibility in `metadata.json`'s `shell-version` array.
+
+---
+
+## 4-1. "No tray icon" — KDE, Xfce, sway and other non-GNOME desktops
+
+Outside GNOME, `unim-indicator` shows a StatusNotifierItem (SNI) tray icon. If the panel starts after the indicator, the icon appears as soon as the panel is up.
+
+### Diagnosis
+
+```bash
+pgrep -a unim-indicator
+busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher \
+  org.kde.StatusNotifierWatcher RegisteredStatusNotifierItems
+```
+
+### Fix
+
+- **The indicator is not running**: plain window managers such as sway and i3 do not run `/etc/xdg/autostart`. Start it from their config (sway: `exec unim-indicator`). Start it again too if you closed it with "Quit" in its menu.
+- **It runs, but the list is empty or the service is missing**: the panel does not host SNI items. Trays that only speak XEmbed (i3bar, stalonetray, older tint2) behave this way. Use a panel that hosts SNI, such as waybar's `tray` module, or run a bridge such as `snixembed` or `xembedsniproxy` next to it.
+- **It is listed but the icon looks wrong**: the tray uses `unim-korean-symbolic` and `unim-english-symbolic`. GTK panels and KDE paint them in the theme's text colour; panels that do neither, such as waybar, show them white as before, so on a light bar darken the bar or use a panel that recolours SNI icons. Without the packages, install the icons with `sudo make install-icons`.
+- On GNOME the UNIM GNOME extension (§4) shows the mode in the top bar instead of a tray icon.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
@@ -430,7 +451,7 @@ In XIM (`unim-frontends/xim`) the emoji popup shows category tabs (smileys, anim
 
 ```bash
 unim-cli config show | grep -i typefix         # master/forward/reverse enabled state
-cat ~/.config/unim/typefix-blacklist.yaml | head -50
+cat ~/.config/unim/typefix-blacklist.json | head -50
 ```
 <!-- @endplatform -->
 
@@ -449,7 +470,7 @@ To look at the configuration files directly, paste this into the Explorer addres
 %APPDATA%\unim
 ```
 
-`config.yaml` (all settings) and `typefix-blacklist.yaml` (suppression words) live there.
+`config.json` (all settings) and `typefix-blacklist.json` (suppression words) live there.
 <!-- @endplatform -->
 
 ### Fix
@@ -503,7 +524,7 @@ Password protection ([FAQ](../faq/README.md) Q9) works only when the app reports
 | One specific word | BS + Hangul to roll back → next time the same word triggers, it auto-registers as Tentative |
 | Frequent regrets | Settings → "Typo Correction" → bump tentative-expiry hours |
 | Reverse fires in English mode | Turn ON `auto_typefix.reverse.skip_incomplete_syllable` |
-| Hand-edit | Open `~/.config/unim/typefix-blacklist.yaml` — daemon hot-reloads on mtime change |
+| Hand-edit | Open `~/.config/unim/typefix-blacklist.json` — daemon hot-reloads on mtime change |
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
@@ -514,7 +535,7 @@ Password protection ([FAQ](../faq/README.md) Q9) works only when the app reports
 | One specific word | BS + Hangul to roll back → next time the same word triggers, it auto-registers as Tentative |
 | Frequent regrets | Settings app → "Typo Correction" → bump tentative-expiry hours |
 | Reverse fires in English mode | Check the reverse-correction options on the settings app's "Typo Correction" page |
-| Hand-edit | Open `%APPDATA%\unim\typefix-blacklist.yaml` in Notepad |
+| Hand-edit | Open `%APPDATA%\unim\typefix-blacklist.json` in Notepad |
 
 > After hand-editing a configuration file, **click away from the app you are typing in and back again**. Windows has no daemon pushing settings out, so UNIM checks whether the file changed **when input focus returns** to the app, and reloads then. Changes are therefore not always instant.
 <!-- @endplatform -->
@@ -530,14 +551,14 @@ Password protection ([FAQ](../faq/README.md) Q9) works only when the app reports
 
 ```bash
 ls -la ~/.config/unim/
-test -w ~/.config/unim/config.yaml && echo writable || echo BLOCKED
+test -w ~/.config/unim/config.json && echo writable || echo BLOCKED
 unim-cli config show 2>&1 | head -5
 journalctl --user -u unim-daemon -n 50
 ```
 
 ### Fix
 
-- Permission issue → `chmod 644 ~/.config/unim/*.yaml`, `chmod 755 ~/.config/unim`.
+- Permission issue → `chmod 644 ~/.config/unim/*.json`, `chmod 755 ~/.config/unim`.
 - Root-owned files → `sudo chown -R $USER:$USER ~/.config/unim`.
 - Changed in GUI but daemon doesn't pick it up → `systemctl --user restart unim-daemon`.
 <!-- @endplatform -->
@@ -547,18 +568,18 @@ journalctl --user -u unim-daemon -n 50
 
 ### Diagnosis
 
-All settings live in one file, `%APPDATA%\unim\config.yaml`. Paste `%APPDATA%\unim` into the Explorer address bar to open the folder.
+All settings live in one file, `%APPDATA%\unim\config.json`. Paste `%APPDATA%\unim` into the Explorer address bar to open the folder.
 
-1. Check that `config.yaml` exists and that its **Date modified** matches when you last saved.
+1. Check that `config.json` exists and that its **Date modified** matches when you last saved.
 2. If the timestamp did not change, the save itself failed — close the settings app, reopen it, and save again.
 3. If the timestamp did change but typing does not reflect it, go to the fixes below.
 
 ### Fix
 
-- **Most common cause — when the change takes effect.** Windows has no daemon pushing settings out. UNIM checks whether `config.yaml` changed **when input focus returns to the app**, and reloads then. After changing a setting, **click away from the app you are typing in and back again** and it will apply.
+- **Most common cause — when the change takes effect.** Windows has no daemon pushing settings out. UNIM checks whether `config.json` changed **when input focus returns to the app**, and reloads then. After changing a setting, **click away from the app you are typing in and back again** and it will apply.
 - If that does not work, fully close and reopen the app.
 - If it stays wrong across several apps, sign out and back in.
-- A **read-only** `%APPDATA%\unim` folder or `config.yaml` blocks saving. Right-click the file → `Properties` → clear **Read-only**.
+- A **read-only** `%APPDATA%\unim` folder or `config.json` blocks saving. Right-click the file → `Properties` → clear **Read-only**.
 - On a managed PC, `%APPDATA%` may be locked down by policy, which prevents saving — that one is a question for your administrator.
 <!-- @endplatform -->
 
@@ -852,7 +873,7 @@ unim-cli voice model list     # not downloaded / interrupted / installed
 ls -lh ~/.local/share/unim/models/
 ```
 
-**Fix**: clicking the bar opens the settings app (or open it and go to "Voice input", "Recognition model files"). Press "Download…" on cohere-transcribe-2.0 if you have a graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics, read the consent dialog, and confirm. In a terminal, use `unim-cli voice model download <id>`. Details are in the [user guide: Getting a recognition model](../user-guide/README.md#getting-a-recognition-model). When the download finishes the voice service restarts by itself, so just turn voice input on again.
+**Fix**: clicking the bar opens the settings app (or open it and go to "Voice input", "Recognition model files"). Press "Download…" on cohere-transcribe-2.0 if you have a graphics card, or qwen3-asr-0.6b if you only have a CPU or integrated graphics, read the consent dialog, and confirm. In a terminal, use `unim-cli voice model download <id>`. Details are in the [user guide: Getting a recognition model](../user-guide/README.md#getting-a-recognition-model). When the download finishes the voice service restarts by itself, so just turn voice input on again.
 
 If the download fails, match the error message:
 
@@ -860,7 +881,7 @@ If the download fails, match the error message:
 |---|---|---|
 | Could not connect to the internet | Network is down, or a proxy is not configured | Check the connection. Behind a proxy, set `HTTPS_PROXY` in the terminal and run `unim-cli voice model download <id>` there (open the settings app from a session that has the variable). Downloading again resumes |
 | The server refused (HTTP …) | A temporary problem or rate limit on Hugging Face's side | Try again later. If it keeps happening, tell us on [GitHub Issues](https://github.com/from104/unim/issues) |
-| Not enough disk space | Not enough free space in your home folder (a model is about 76 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
+| Not enough disk space | Not enough free space in your home folder (a model is about 335 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
 | The downloaded file is damaged | The file got corrupted and its checksum does not match | Run `unim-cli voice model remove <id> --yes`, then download again |
 | Downloading in another window | The settings app or a terminal is already downloading that model | Wait for it. If it looks stuck, close that window and try again |
 | Could not write the file | No write permission on `~/.local/share/unim/models/` | Check the folder's owner and permissions |
@@ -870,11 +891,11 @@ Note: downloaded files live in `~/.local/share/unim/models/`, and a file with th
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**🪟 Windows** (needs the separate voice MSI, `unim-voice-<version>-x64.msi`)
+**🪟 Windows**
 
 **Symptom**: you turn voice input on and the voice bar says "No voice model yet / Click to download in Settings" (「음성 모델이 없어요 / 눌러서 설정에서 받기」 on a Korean system). Or a model download ends with an error.
 
-**Fix**: click the bar to open the settings app (or open it yourself), go to the Voice Input page, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or cohere-transcribe-2.0-nano if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). (Since 0.5.1 `unim-cli voice model download <id>` also works on Windows.)
+**Fix**: click the bar to open the settings app (or open it yourself), go to the Voice Input page, "Recognition model files", and press "Download…" next to cohere-transcribe-2.0 if you have a dedicated (non-integrated) graphics card, or qwen3-asr-0.6b if you only have a CPU or integrated graphics. Read the consent dialog and confirm. Once the download finishes, turn voice input on again and it uses that model. Details are in the [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). (Since 0.5.1 `unim-cli voice model download <id>` also works on Windows.)
 
 If the download fails, the settings app shows one of the messages below. They mean the same as on Linux.
 
@@ -882,7 +903,7 @@ If the download fails, the settings app shows one of the messages below. They me
 |---|---|---|
 | Could not connect to the internet | Network is down | Check the connection and press "Download…" again; it resumes |
 | The server refused (HTTP …) | A temporary problem or rate limit on Hugging Face's side | Try again later. If it keeps happening, tell us on [GitHub Issues](https://github.com/from104/unim/issues) |
-| Not enough disk space | Not enough free space on the drive that holds `%LOCALAPPDATA%` (a model is about 76 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
+| Not enough disk space | Not enough free space on the drive that holds `%LOCALAPPDATA%` (a model is about 335 MB to 1.4 GB) | Free the amount shown, then download again; what was already downloaded is kept and resumed |
 | The downloaded file is damaged | The checksum does not match | Delete that model in the same card, then download again |
 | Downloading in another window | The settings app is already downloading that model | Wait for it, or close that window and try again |
 
@@ -896,16 +917,16 @@ Note: downloaded files live in `%LOCALAPPDATA%\unim\models\`, and a file with th
 
 **🪟 Windows**
 
-Voice input is a separate installer (`unim-voice-<version>-x64.msi`) from the main UNIM. Check the symptoms in order.
+Since 0.5.2, voice input is installed together with UNIM. Check the symptoms in order.
 
-1. **The voice bar does not appear or the hotkey does nothing** — check that the main UNIM and then the voice MSI are installed (if the Voice Input card in the settings app says the voice input module is not installed (unim-voice MSI), the voice MSI is missing). The voice MSI refuses to install without the main UNIM.
-2. **Speech seems recognized but no text reaches the app** — apps that were **already running** when you first installed the voice MSI still remember "voice not installed" (it is checked once per app). **Restart those apps, or sign out and back in, or reboot.** The same applies after updating the main UNIM MSI: running apps keep the old input-method DLL until restarted. If it still fails, click the text field in that app to focus it and turn voice input on again. Text is intentionally not entered into password fields, outside text fields, or after the foreground window changed.
+1. **The voice bar does not appear or the hotkey does nothing** — the voice bar and hotkey do not appear until a recognition model is downloaded. Download one on the Voice Input page of the settings app; they appear a few seconds later. If a model is present and the bar is still missing, check that "Show the voice bar on screen" is on. If the page says "Voice input files are missing", reinstall UNIM.
+2. **Speech seems recognized but no text reaches the app** — apps that were **already running** when you installed or updated UNIM keep the old input-method DLL until restarted. **Restart those apps, or sign out and back in, or reboot.** If it still fails, click the text field in that app to focus it and turn voice input on again. Text is intentionally not entered into password fields, outside text fields, or after the foreground window changed.
 3. **A "Can't use the microphone" notice appears** (shown as 「마이크를 쓸 수 없어요」 on a Korean system) — the microphone is blocked in Windows privacy settings. Click the notice to open the microphone privacy settings, then turn on Microphone access and "Let apps access your microphone" (including desktop apps). If the notice says "마이크를 다른 앱이 쓰고 있어요" (another app is using the microphone), close that app; if it says "마이크가 없어요" (no microphone), plug one in.
 4. **The hotkey (`Ctrl+Shift+Insert`) does nothing** — another program may use the same key. If registration fails a notice appears; change it to another combination under "Voice input toggle shortcut" in the Voice Input card of the settings app.
 5. **It does not work in a password field** — intended. Dictated text is never entered into password fields, including Chromium password fields.
 6. **"음성 모델이 없어요" (No voice model yet) / model download fails** — download the model in the settings app (see the Windows part of [15-1](#15-1-no-voice-model-yet-appears-or-the-model-download-fails)). Model files live in `%LOCALAPPDATA%\unim\models\`.
 
-When reporting an issue, attach `%TEMP%\unim-popup-win.log` and `%TEMP%\unim-voice.log` (recognition, model, hotkey and microphone errors are logged there). For a problem while installing voice input with `install.ps1`, also attach `%TEMP%\unim-voice-install.log`.
+When reporting an issue, attach `%TEMP%\unim-popup-win.log` and `%TEMP%\unim-voice.log` (recognition, model, hotkey and microphone errors are logged there). For a problem while installing voice input with `install.ps1`, also attach `%TEMP%\unim-install.log`.
 <!-- @endplatform -->
 
 ## Build failure
@@ -968,7 +989,7 @@ Including these five things with your issue makes diagnosis far faster.
 1. **Windows version** — `Win`+`R` → `winver`. Report the version and build number from the dialog.
 2. **UNIM version** — from the settings app (`unim-settings.exe`), or the `About` item in the UNIM language-bar button menu.
 3. **Name and version of the app where it happens** — this matters most, since behavior varies per app. Whether the app is 32-bit or 64-bit also helps (Task Manager → Details → right-click the process → `Properties`).
-4. **Configuration file** — `%APPDATA%\unim\config.yaml`.
+4. **Configuration file** — `%APPDATA%\unim\config.json`.
 5. **Diagnostic log** — turn on `UNIM_DEBUG_LOG` as described at the top of this document, reproduce the symptom, then collect `%TEMP%\unim-tsf.log`. For popup problems, include `%TEMP%\unim-popup-win.log` as well.
 
 Pasting this into a Command Prompt gathers the logs onto your Desktop:
@@ -976,7 +997,7 @@ Pasting this into a Command Prompt gathers the logs onto your Desktop:
 ```bat
 copy "%TEMP%\unim-tsf.log" "%USERPROFILE%\Desktop\unim-report-tsf.log"
 copy "%TEMP%\unim-popup-win.log" "%USERPROFILE%\Desktop\unim-report-popup.log"
-copy "%APPDATA%\unim\config.yaml" "%USERPROFILE%\Desktop\unim-report-config.yaml"
+copy "%APPDATA%\unim\config.json" "%USERPROFILE%\Desktop\unim-report-config.json"
 ```
 
 > ⚠️ **Open and skim the files before attaching them.** If you also had `UNIM_DEBUG_CONTENT` on, the text you actually typed is in the log. Remove anything with passwords or personal information before uploading.
@@ -1136,9 +1157,9 @@ Progress is tracked in ROADMAP phase 3, "Sandboxed apps (Flatpak/Snap) input pat
 <!-- @platform:windows -->
 **🪟 Windows**
 
-## 16-W. Known Windows limitations (v0.5.1)
+## 16-W. Known Windows limitations (v0.5.2)
 
-Windows support was newly added in v0.4.0. Below are the limitations known as of v0.5.1. **Anything not listed here has simply not been verified yet** — if you run into it, please report it.
+Windows support was newly added in v0.4.0. Below are the limitations known as of v0.5.2. **Anything not listed here has simply not been verified yet** — if you run into it, please report it.
 
 | Item | Status | Notes |
 |------|--------|-------|
@@ -1148,6 +1169,7 @@ Windows support was newly added in v0.4.0. Below are the limitations known as of
 | 32-bit apps such as KakaoTalk and Hancom Office | ✅ Supported (limited verification) | Covered by also installing the 32-bit input method (`unim_tsf32.dll`). If it does not appear, see §2-W |
 | Individual symptoms inside 32-bit apps | ❓ Unverified | Hangul input itself is confirmed, but per-app details are outside what has been tested |
 | Word-level composition in legacy-input (IMM32) apps | ⚠️ Known limitation | Apps that take input through IMM32, such as KakaoTalk, Hancom Hangul and Telegram, compose one syllable at a time even when the commit unit is "word". That path handles only one composing character |
+| Fields where snippets do not expand | ⚠️ Known limitation | Standard legacy fields (WinForms and others) do not expand snippets. In IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others) a snippet expands only when the two dots of `..` are typed within 0.25 seconds of each other, and not when the mouse was moved or pressed meanwhile or the text has several lines or more than 500 characters. This is deliberate, so the wrong text is never deleted |
 | Tray icon / resident indicator | ❌ Not present | On Windows the **UNIM button in the language bar (input indicator)** fills that role |
 | `unim-cli` command-line tool | ⚠️ Partial | Ships in the MSI since 0.5.1 (added to the system PATH). Config read/write, dictionaries, Korean/English conversion and `voice model` commands work; commands that need the daemon (`trigger`, `commit-text`, `daemon`, `voice toggle/start/stop`) print a Windows-unsupported notice and exit |
 | Sandboxed Microsoft Store (UWP) apps | ⚠️ Known limitation | They cannot open the shared store behind "all windows share Korean/English state" (`mode_sharing: Global`, the default), so they keep their own Korean/English state. Other apps (including elevated ones) are shared |

@@ -30,6 +30,8 @@ debian/tmp/usr/share/im-config/data/25_unim.rc
 # Icons
 debian/tmp/usr/share/icons/hicolor/scalable/apps/unim-korean.svg
 debian/tmp/usr/share/icons/hicolor/scalable/apps/unim-english.svg
+debian/tmp/usr/share/icons/hicolor/scalable/apps/unim-korean-symbolic.svg
+debian/tmp/usr/share/icons/hicolor/scalable/apps/unim-english-symbolic.svg
 
 # Manual pages
 debian/tmp/usr/share/man/man1/unim.1

@@ -11,8 +11,8 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
-  <img alt="version 0.5.1" src="https://img.shields.io/badge/version-0.5.1-informational">
-  <img alt="Rust 1.82+" src="https://img.shields.io/badge/rust-1.82%2B-orange">
+  <img alt="version 0.5.2" src="https://img.shields.io/badge/version-0.5.2-informational">
+  <img alt="Rust 1.95+" src="https://img.shields.io/badge/rust-1.95%2B-orange">
   <img alt="Linux · Windows" src="https://img.shields.io/badge/platform-Linux%20(deb%2Frpm)%20%C2%B7%20Windows%20(MSI)-success">
   <a href="CONTRIBUTING.md"><img alt="contributions welcome" src="https://img.shields.io/badge/contributions-welcome-brightgreen"></a>
 </p>
@@ -36,13 +36,18 @@ Linux (GTK3/4, Qt5/6, XIM, Wayland, GNOME Shell) and Windows 10/11 (TSF).
   word too, not just a single syllable, and on a word you already wrote: just put the
   cursor on it — no selection needed (in apps that report the surrounding text to the
   input method — see the limits below).
-- **Voice input (new in 0.5.0, Linux and Windows, optional)** — press
+- **Voice input (new in 0.5.0, optional on Linux, included on Windows)** — press
   `Ctrl+Shift+Insert` and speak; the text is typed into the focused field. Recognition runs
-  **entirely on your computer**: nothing is sent anywhere. The speech model (about 76 MB to 1.4 GB)
+  **entirely on your computer**: nothing is sent anywhere. The speech model (about 335 MB to 1.4 GB)
   is not bundled; you download it once from the settings app (or with
   `unim-cli voice model download`), after a consent dialog that shows the source, license
-  and size. On Windows (x64 only) it is a separate installer, `unim-voice-<ver>-x64.msi`, attached to the
-  release (install the main UNIM first). The one-line install scripts ask whether to install it too; `--with-voice` / `--no-voice` (Linux) or `$env:UNIM_VOICE='1'|'0'` (Windows) skip the question.
+  and size. On Windows (x64 only) it is part of the UNIM installer and stays out of sight until you
+  download a model. On Linux it is a separate package; the one-line install script asks whether to
+  install it too, and `--with-voice` / `--no-voice` skip the question.
+- **Text snippets (new in 0.5.2)** — register an abbreviation and type it followed by `..`
+  to replace it with your text; `Shift+Backspace` right after undoes it.
+- **Dubeolsik without Shift (new in 0.5.2)** — a 2-set Korean layout that never needs the
+  Shift key, alongside Sebeolsik 390/391/no-shift and Ahnmatae.
 - Designed around minimizing keystrokes and letting the software fix mistakes
   instead of the user.
 
@@ -130,8 +135,9 @@ UNIM은 바로 거기에서 출발했습니다. 잘못 친 것을 알아서 되�
 | **단어 단위 입력** | 조합 확정을 음절 대신 단어 단위로 합니다. 터미널처럼 위험한 곳에서는 자동으로 음절 단위로 돌아갑니다. **한글 조합에만 적용됩니다** — 영문은 조합할 것이 없어 밑줄 없이 바로 확정됩니다 |
 | **자동 반복 무시** | 키를 오래 눌러 생기는 auto-repeat을 무시합니다. 손을 빨리 떼기 어려운 분들을 위한 기능입니다 |
 | **전환 소리 알림** | 모드가 바뀔 때 짧게 울립니다(한글 880Hz 2번·영문 440Hz 1번). 화면을 보지 않아도 현재 모드를 아실 수 있습니다 |
-| **음성 입력 (리눅스·Windows, 선택 설치)** | `Ctrl+Shift+Insert` 를 누르고 말하면 받아 적어 줍니다. 인식은 **이 컴퓨터 안에서만** 하므로 목소리도 글도 밖으로 나가지 않습니다. 인식 모델(약 76MB~1.4GB)은 처음 한 번 설정 앱(또는 `unim-cli voice model download`)으로 받으시며, 출처·라이선스·크기를 확인하고 동의한 뒤에만 받습니다. [사용자 매뉴얼(리눅스)](docs/user/user-guide/README-ko.md#인식-모델-받기) · [사용자 매뉴얼(Windows)](docs/user/user-guide/README-ko.md#음성-입력-windows)을 참고해 주세요 |
-| **자판** | 2벌식, 3벌식 390/391/순아래, QWERTY/Dvorak/Colemak/Workman을 지원합니다. 자판 편집기(키맵 스튜디오)와 타자 연습 도구도 함께 드립니다(리눅스·Windows) |
+| **음성 입력 (리눅스는 선택 설치, Windows는 기본 포함)** | `Ctrl+Shift+Insert` 를 누르고 말하면 받아 적어 줍니다. 인식은 **이 컴퓨터 안에서만** 하므로 목소리도 글도 밖으로 나가지 않습니다. 인식 모델(약 335MB~1.4GB)은 처음 한 번 설정 앱(또는 `unim-cli voice model download`)으로 받으시며, 출처·라이선스·크기를 확인하고 동의한 뒤에만 받습니다. [사용자 매뉴얼(리눅스)](docs/user/user-guide/README-ko.md#인식-모델-받기) · [사용자 매뉴얼(Windows)](docs/user/user-guide/README-ko.md#음성-입력-windows)을 참고해 주세요 |
+| **상용구** | 자주 쓰는 글을 약어로 등록해 두고 `약어..` 를 치면 그 글로 바꿉니다. 바로 `Shift+Backspace` 를 누르면 되돌아갑니다 |
+| **자판** | 2벌식, 2벌식 순아래(Shift 없이), 3벌식 390/391/순아래, QWERTY/Dvorak/Colemak/Workman을 지원합니다. 자판 편집기(키맵 스튜디오)와 타자 연습 도구도 함께 드립니다(리눅스·Windows) |
 
 ## 설치
 
@@ -171,7 +177,7 @@ curl -fsSL .../install.sh | bash -s -- --with-voice
 curl -fsSL .../install.sh | bash -s -- --no-voice
 
 # 버전 고정
-UNIM_VERSION=v0.5.1 curl -fsSL .../install.sh | bash
+UNIM_VERSION=v0.5.2 curl -fsSL .../install.sh | bash
 ```
 
 `curl | bash`가 내키지 않으시면 받아서 읽어 보신 뒤 실행하셔도 됩니다.
@@ -209,19 +215,14 @@ MSI는 SHA256(`SHA256SUMS-msi`)으로 검증하며, 관리자로 승격된 프�
 & ([scriptblock]::Create((irm .../install.ps1))) -Check
 
 # 버전 고정 (해당 릴리스에 SHA256SUMS-msi가 있어야 합니다)
-$env:UNIM_VERSION='v0.5.1'; irm .../install.ps1 | iex
-
-# 음성 입력 MSI도 묻지 않고 함께 설치 ('0'이면 묻지 않고 제외, 안 주면 설치 직전에 한 번 물어봅니다)
-$env:UNIM_VOICE='1'; irm .../install.ps1 | iex
+$env:UNIM_VERSION='v0.5.2'; irm .../install.ps1 | iex
 ```
 
-**음성 입력(선택)**: Windows 음성 입력은 본 MSI와 별도인 `unim-voice-<버전>-x64.msi`(Vulkan 빌드)로
-릴리스에 함께 올라옵니다. UNIM을 먼저 설치한 뒤 이 파일을 실행해 주세요. 체크섬은 `SHA256SUMS-voice-msi`로
-확인합니다. 한 줄 설치 스크립트는 설치 직전에 음성 입력도 설치할지 한 번 물어봅니다(기본은 아니오). 위처럼 `UNIM_VOICE='1'`을 주면 묻지 않고 같은 검증을 거쳐 두 MSI를 이어서 설치하고, `'0'`을 주면 묻지 않고 건너뜁니다. 대화형이 아니면 묻지 않고 건너뜁니다
-(UAC 승인이 한 번 더 뜨며, 거부해도 본 UNIM은 그대로 설치됩니다). 음성 MSI를 처음 설치할 때 이미 켜져 있던
-앱은 **다시 켜야**(또는 로그아웃 후 다시 로그인·재부팅) 음성 글자가 들어갑니다. 음성 입력은 **설정 → 앱**에서
-"UNIM Voice Input"으로 따로 제거하며, 받아 둔 모델은 `%LOCALAPPDATA%\unim\models\`에 남습니다.
-자세한 내용은 [사용자 매뉴얼(Windows 음성 입력)](docs/user/user-guide/README-ko.md#음성-입력-windows)을 참고해 주세요.
+**음성 입력**: 0.5.2부터 Windows 음성 입력이 UNIM MSI에 들어 있습니다. 설정 앱에서 인식 모델을 받기 전까지는
+음성 막대도 단축키도 나타나지 않습니다. 0.5.1까지 따로 설치하던 "UNIM Voice Input"은 UNIM을 올릴 때 자동으로
+지워지고, 받아 둔 모델(`%LOCALAPPDATA%\unim\models\`)과 설정은 그대로 남습니다. 옛 `unim-voice-<버전>-x64.msi`는
+다시 설치하지 말아 주세요. 자세한 내용은
+[사용자 매뉴얼(Windows 음성 입력)](docs/user/user-guide/README-ko.md#음성-입력-windows)을 참고해 주세요.
 
 받아서 읽어 보신 뒤 실행하시려면 이렇게 하시면 됩니다.
 
@@ -257,6 +258,9 @@ msiexec /i unim-<버전>-x64.msi
 ### 설치한 다음에는
 
 로그아웃 후 다시 로그인하시면 첫 세션에서 설정 마법사가 떠서 기본 입력기 지정까지 안내해 드립니다.
+
+GNOME에서는 0.5.2 이후의 업데이트부터 다시 로그인하지 않아도 새 버전으로 저절로 바뀝니다.
+0.5.1 이하에서 0.5.2로 올리실 때는 한 번 다시 로그인해 주세요.
 
 GNOME에서 UNIM 확장을 쓰실 예정이라면 IBus를 먼저 비활성화하거나 지워 주셔야 합니다.
 둘이 같이 있으면 키 이벤트가 유실됩니다. 그 밖의 환경변수 설정(`im-config -n unim`,
@@ -373,7 +377,7 @@ Tentative는 기본 **4시간** 뒤 만료되며(설정으로 1~12시간), 만�
 **2. 영구 억제로 확정하실 수 있습니다**
 
 설정 창의 「억제 단어」 페이지에서 단어를 고르고 [선택 영구 활성]을 누르시면 Confirmed가 되어
-계속 억제됩니다. 목록은 `~/.config/unim/typefix-blacklist.yaml`(Windows는 `%APPDATA%\unim\`)에
+계속 억제됩니다. 목록은 `~/.config/unim/typefix-blacklist.json`(Windows는 `%APPDATA%\unim\`)에
 있으며, 파일을 직접 고치시면 데몬이 알아서 다시 읽습니다.
 
 억제 키는 `(ascii, 방향, 한글자판, 영문자판)` 조합입니다. 같은 키 시퀀스라도 자판이 다르면
@@ -384,7 +388,7 @@ Tentative는 기본 **4시간** 뒤 만료되며(설정으로 1~12시간), 만�
 역방향 교정은 내장 영어 사전을 기준으로 판정하므로, 사전에 없거나 최소 길이보다 짧은
 단어는 그냥 지나갑니다. `git`, `ls`, `cargo`, `kubectl` 같은 명령어가 대표적입니다.
 설정 창의 「자동 교정 사전」 페이지에서 그런 단어를 등록하시면 역방향 판정에서 우선 매칭됩니다.
-저장 위치는 `~/.config/unim/typefix-userdict.yaml`입니다.
+저장 위치는 `~/.config/unim/typefix-userdict.json`입니다.
 
 **4. 판정 기준을 조이실 수 있습니다**
 
@@ -424,7 +428,7 @@ warning or an antivirus false positive on install — this is expected; choose
 - **빌드 출처 공개** — 모든 릴리스는 GitHub Actions 의 공개 워크플로
   ([`windows-msi.yml`](.github/workflows/windows-msi.yml), [`windows-voice.yml`](.github/workflows/windows-voice.yml), [`linux-deb.yml`](.github/workflows/linux-deb.yml))에서
   빌드되며, 빌드 로그를 누구나 열람할 수 있습니다.
-- **체크섬 검증** — 각 릴리스에는 `SHA256SUMS-msi`(Windows 본 MSI) · `SHA256SUMS-voice-msi`(Windows 음성 MSI) · `SHA256SUMS`(Linux) 가 함께
+- **체크섬 검증** — 각 릴리스에는 `SHA256SUMS-msi`(Windows) · `SHA256SUMS`(Linux) 가 함께
   첨부되며, 설치 스크립트(`install.ps1`/`install.sh`)가 설치 전 해시를 자동으로 대조합니다.
 - **소스 전체 공개** — MIT 라이선스로 소스 전부를 공개합니다. [LICENSE](LICENSE).
 

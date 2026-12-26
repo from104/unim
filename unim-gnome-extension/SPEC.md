@@ -14,6 +14,8 @@
 
 | 파일 | 역할 |
 |------|------|
+| `loader.js` | 설치본의 `extension.js` 자리에 놓이는 적재기. 판 폴더의 진짜 확장을 읽고 갈아 끼운다 (§7.1) |
+| `upgrade.js` | 패키지를 올린 뒤 확장·데몬·팝업·음성 서비스를 새 판으로 바꾸는 판단과 순서 (§7.1) |
 | `extension.js` | 확장의 수명주기 관리 (enable/disable), 컴포넌트 조율, TypeFIX 단축키 바인딩 |
 | `dbus_ime.js` | `unim-daemon`과의 DBus 통신 (`Gio.DBusProxy` + 글로벌 signal 구독) |
 | `unim_input_method.js` | `Clutter.InputMethod` 서브클래스 (vfunc 오버라이드로 Mutter 연동) |
@@ -105,7 +107,7 @@ GNOME extension 고유 사항:
 
 ### 2.5 TypeFIX (오타 보정 단축키)
 
-사용자 단축키(`<Super>k`, `<Shift><Super>k`)로 최근 포커스된 컨텍스트의 선택/주변 텍스트를 변환.
+사용자 단축키(`<Super>k`, `<Shift><Super>k`)로 최근 포커스된 컨텍스트의 **선택 영역**을 변환한다(선택이 없으면 엔진이 `None` 을 돌려 아무것도 바꾸지 않는다). `<Super>k` 는 방향 자동 판별, `<Shift><Super>k` 는 한→영 고정이다. GNOME Wayland 에서만 바인딩한다(X11 에서는 변환 경로가 없어 키를 가로채지 않는다).
 
 - **엔진 API**: `GlobalTypeFix` (InputMethod iface, 43fbb43에서 도입) — 클립보드 미사용
 - **흐름**:
@@ -113,8 +115,9 @@ GNOME extension 고유 사항:
   2. `request_surrounding()` 후 50ms 대기 (gedit/gnome-text-editor 호환)
   3. `TypeFix(direction)` DBus 호출 → `(deleteOffset, deleteCount, replacement)` 수신
   4. `delete_surrounding(offset, count)` + `commitText(replacement)` 로 치환
-  5. `show-notification` 활성 시 `Main.notify()` 로 알림
-- **direction**: 0=자동, 1=영→한, 2=한→영 (`shortcut-normal-reverse` 사용 시 2)
+  5. `show-notification` 활성 시(데몬 `engine.notify` 와 AND) `Main.notify()` 로 알림
+  - IME 경로(`enable-ime` 켬 + Wayland)가 없으면 변환 결과를 앱에 넣을 수 없으므로 데몬을 호출하지 않고 "실시간 입력기가 꺼져 있어 변환할 수 없다"는 알림만 띄운다.
+- **direction**: 0=자동(`shortcut-normal`), 1=영→한, 2=한→영 (`shortcut-normal-reverse`)
 
 ### 2.6 AutoTypeFix (조합 중 자동 교정)
 
@@ -126,6 +129,7 @@ GNOME extension 고유 사항:
   2. `expectSelfBackspaces(deleteChars)` — `UnimInputMethod`의 self-backspace 카운터 등록
   3. `vkbd.backspaceMultiple(deleteChars)` — 가상 키보드로 BackSpace 연타
   4. 50ms 후 `commitText(commitText)`, 다시 10ms 후 `updatePreedit(preeditText)`
+- **⌫ 가 일으킨 교체**(끌어오기 되돌리기, 상용구 되돌리기): mutter 는 이미 눌린 키의 press 를 장치와 무관하게 버리므로(`meta-seat-impl.c` `update_button_count`), 사용자의 ⌫ 가 눌려 있으면 2·3 단계를 뗄 때까지 미룬다(`waitBackspaceRelease`). 자동 반복이 시작되거나 2초가 지나거나 reset 이 오면, 이 필드가 주변 글을 알려 준 경우에만(`canDeleteSurrounding` — 알린 적 없는 칸에서 `delete_surrounding` 을 부르면 mutter 가 NULL 을 읽어 셸이 죽는다) vkbd 대신 `deleteSurrounding` 으로 지운다. 아니면 뗄 때까지 기다리고(최대 10초) 반복 ⌫ 는 버린다. 그 사이 친 키는 보류한다.
 - **Self-feedback 차단 (af8b563)**: vkbd가 보낸 BackSpace는 Mutter를 거쳐 `vfunc_filter_key_event`에 재진입한다. 한글 엔진이 이를 실제 backspace로 오인해 복원된 preedit 음절을 다시 깎는 self-feedback을 막기 위해 `_selfBackspaceCount`를 PRESS+RELEASE = 2×N으로 등록하고, 매칭되는 BackSpace 이벤트는 IM 처리 없이 `false` 반환으로 mutter에 통과시킨다.
 
 ### 2.7 콘텐츠 목적(Content Purpose) 억제 — 비밀번호/PIN 필드 자동 영문 전환
@@ -267,7 +271,7 @@ text-input-v3 → mutter 경로에서 GTK3·LibreOffice(gtk3/gtk4 VCL)·Firefox 
 - 시작 시 **`GetConfigJson`** 1회 호출로 `_configCache`에 전체 설정 스냅샷 로드
 - **`ConfigChangedJson`** 시그널(InputMethod iface)로 실시간 갱신
 - `getCachedConfig()` / `setOnConfigChanged(cb)` API로 소비자(모드 스위치·AutoTypeFix 옵션 등)가 매 키 입력 DBus 호출 없이 최신 값을 참조
-- 단일 진실 공급원은 `~/.config/unim/config.yaml`
+- 단일 진실 공급원은 `~/.config/unim/config.json`
 
 ### 3.2 주요 DBus 메서드 (Context/Method)
 
@@ -360,7 +364,7 @@ text-input-v3 → mutter 경로에서 GTK3·LibreOffice(gtk3/gtk4 VCL)·Firefox 
 - `setActive(active)`, `cursorRect` (getter), `hasFocus()`
 - `setKeyHandler(handler)`, `setFocusOutHandler(handler)`, `setResetHandler(handler)`
 - **`setContentTypeHandler(handler)`** — content purpose 변경 시 `(unimPurpose) => void` 호출(§2.7)
-- **`expectSelfBackspaces(n)`** — AutoTypeFix self-feedback 차단용 카운터 (`n*2`)
+- **`expectSelfBackspaces(n)`** — AutoTypeFix self-feedback 차단용 카운터. 주입한 BackSpace PRESS 수 `n` 을 센다(RELEASE 는 본 PRESS 의 짝만 소비, 1초 만료, focus_out·reset 에서 폐기)
 
 ### 4.2 플랫폼별 IM 모듈과의 관계
 
@@ -379,39 +383,48 @@ text-input-v3 → mutter 경로에서 GTK3·LibreOffice(gtk3/gtk4 VCL)·Firefox 
 
 ### 5.1 GSettings 스키마 (`schemas/org.gnome.shell.extensions.unim.gschema.xml`)
 
-**Phase 8 Settings Cleanup (2026-04)** 이후, 이 스키마는 GNOME Shell API에 직접 의존하는 키만 남긴다. 일반 설정(자판·입력 모드·한자키·AutoTypeFix 등)은 모두 `~/.config/unim/config.yaml`(SSoT)에서 관리하며 `GetConfigJson`/`ConfigChangedJson`으로 동기화된다.
+**Phase 8 Settings Cleanup (2026-04)** 이후, 이 스키마는 GNOME Shell API에 직접 의존하는 키만 남긴다. 일반 설정(자판·입력 모드·한자키·AutoTypeFix 등)은 모두 `~/.config/unim/config.json`(SSoT)에서 관리하며 `GetConfigJson`/`ConfigChangedJson`으로 동기화된다.
 
 | 키 | 타입 | 설명 |
 |----|------|------|
-| `enable-extension` | bool | 확장 전체 활성 |
-| `show-notification` | bool | TypeFIX 변환 시 `Main.notify()` 알림 |
-| `show-panel-indicator` | bool | 상단 패널 한/영 아이콘 표시 |
+| `enable-extension` | bool | 변환 단축키 3종 활성(prefs 에 노출하지 않음). 꺼지면 바인딩 자체를 걸지 않는다. 확장 전체를 끄지 않는다 |
+| `show-notification` | bool | 변환·사전 등록 단축키 결과를 `Main.notify()` 로 알림(데몬 `engine.notify` 와 AND) |
+| `show-panel-indicator` | bool | 폐기. 값은 읽지 않는다 |
 | `panel-click-action` | enum(`toggle-mode`\|`menu`) | 인디케이터 좌클릭 동작 |
-| `enable-ime` | bool | Clutter.InputMethod 기반 실시간 IME (Wayland) |
-| `shortcut-normal` | strv | 영→한 변환 단축키 (기본 `<Super>k`) |
-| `shortcut-normal-reverse` | strv | 한→영 변환 단축키 (기본 `<Shift><Super>k`) |
+| `voice-bar-x`, `voice-bar-y` | int | 음성 막대 위치 기억(-1 = 기본) |
+| `enable-ime` | bool | Clutter.InputMethod 기반 실시간 IME. 기본 `true`. GNOME Wayland 세션에서만 적용되고 X11 에서는 값과 무관하게 건너뛴다 |
+| `surrounding-word-replace` | bool | 대상③ 스위치(아래) |
+| `shortcut-normal` | strv | 변환 단축키, 방향 자동 판별 (기본 `<Super>k`). 빈 값 = 사용 안 함 |
+| `shortcut-normal-reverse` | strv | 한→영 고정 변환 단축키 (기본 `<Shift><Super>k`). 빈 값 = 사용 안 함 |
+| `shortcut-register-userdict` | strv | 선택 영역을 역방향 교정 사전에 등록 (기본 `<Super>e`). 빈 값 = 사용 안 함 |
 
-총 **7개 키** (enable + 표시 4 + IME 1 + 단축키 2) + 실측 전용 1개. 이전 버전의 18개 키에서 대폭 축소되었다.
+총 **11개 키**. 이전 버전의 18개 키에서 대폭 축소되었다. `<Super>e` 는 기본 GNOME 에서 홈 폴더 열기 단축키와 겹칠 수 있다. 겹치면 prefs 에서 다른 조합으로 바꾼다(기본값은 바꾸지 않는다).
 
 **GNOME 전용 GSettings 키 예외 — `surrounding-word-replace`** (bool, 기본 `true` — 0.4.5 부터, 2026-11 실측 완료 뒤 기현님 승인. 그 전에는 `false` 실측용): 대상③ 스위치. 켜면 `SetClientCapabilities` 가 `0x5`, 끄면 `0x4`(§2.8). 이 키는 **prefs UI 에 노출하지 않으며**(`gsettings --schemadir <확장 schemas 경로> set …` 로만 바꾼다), **"설정은 엔진·GUI·CLI 3지점 싱크" 원칙의 대상이 아닌 GNOME 전용 GSettings 키 예외**다 — 실측(TextEditor·gedit·LibreOffice·Chrome 교체 정상, Firefox 는 v1.9 낡음 표시로 이모지)을 마쳐 기본으로 켰고, 끄면 커서가 걸친 단어에서 한자키가 이모지로 돌아간다(비상 스위치).
 
 ### 5.2 `prefs.js` UX
 
-- 첫 페이지 상단의 **"UNIM 설정 앱 열기"** 행이 `Gio.Subprocess`로 `unim-gui-gtk --settings`를 띄운다. 자판·AutoTypeFix·한자키 등 일반 설정은 모두 GTK GUI에서 편집.
-- 이어서 표시(indicator/notification/click-action), IME 활성, TypeFIX 단축키만 직접 편집.
-- Wayland 세션이 아니면 `enable-ime` 행은 비활성화되고 부제가 안내문으로 바뀐다.
-- `unim-gui-gtk` 실행 실패 시 `Adw.Toast`로 폴백 안내.
+- 첫 페이지 상단의 **"UNIM 설정 앱 열기"** 행이 `Gio.Subprocess`로 `unim-settings`를 띄운다. 자판·AutoTypeFix·한자키 등 일반 설정은 모두 그 앱에서 편집.
+- 이어서 표시(notification/click-action), IME 활성, 변환 단축키만 직접 편집.
+- Wayland 세션이 아니면 `enable-ime` 행은 비활성화되고 부제가 안내문으로 바뀐다. 변환 단축키 그룹 설명에도 IME 가 꺼져 있으면 변환되지 않는다는 조건이 붙는다.
+- 단축키 행을 누르면 키 캡처 대화상자가 열려 다음에 누른 조합을 받는다. Esc = 취소, Backspace = 사용 안 함(빈 값 저장). Ctrl·Alt·Super 중 하나가 없는 조합과 다른 단축키가 이미 쓰는 조합은 받지 않는다. 대화상자는 키 이벤트를 CAPTURE 단계에서 받고 Wayland 컴포지터 단축키를 억제한다.
+- `unim-settings` 실행 실패 시 `Adw.Toast`로 폴백 안내.
 
 ### 5.3 인디케이터 메뉴
 
-- 헤더: 데몬 연결 상태 / 입력 대기 / 현재 모드 표시
-- "한국어 모드", "영어 모드" 선택 (체크 오너먼트)
-- "UNIM 설정 (Settings)..." → GTK GUI 실행
-- "GNOME 확장 설정 (Extension)..." → `prefs.js`
+- 헤더: 데몬 연결 상태 / 입력 대기 / 현재 모드. IME 경로가 꺼져 있으면 "입력 대기"는 쓰지 않고 데몬 연결 상태와 모드만 보인다. 상태는 색 클래스(`unim-state-*`)로도 구분한다.
+- "한국어 모드", "영어 모드" 선택 (체크 오너먼트). 데몬에 연결되기 전에는 체크를 숨기고 항목을 잠근다.
+- "자동 오타 교정 (AutoTypeFix)" 체크 항목: 데몬 `GetConfig`/`SetConfig` 의 `auto_typefix` 가 원본이며 메뉴를 열 때마다 다시 읽는다.
+- "UNIM 설정 (Settings)..." → `unim-settings` 실행. 실패하면 `Main.notify`.
+- "GNOME 확장 설정 (Extension)..." → `Extension.openPreferences()` (`prefs.js`)
+- "키맵 스튜디오", "타자 연습" → 실행 파일이 PATH 에 있을 때만 보인다.
+- "음성 입력 켜기/끄기" → `unim-voice` 가 있을 때만 보이며 `voice_settings.js` 의 `voiceToggle()` 을 부른다.
+- "UNIM 데몬 다시 연결" → 데몬 연결이 없을 때만 보이며 D-Bus 활성화를 다시 시도한다. 데몬이 나타나면 처음 연결에 실패했던 확장 쪽 D-Bus 세션과 IME 경로도 다시 세운다(`ensureDaemonSession`). 연결이 없을 때는 패널 좌클릭이 한/영 전환 대신 메뉴를 연다.
+- 패널 버튼의 접근성 이름은 현재 상태 문구를 따른다.
 
-### 5.4 구 GSettings → config.yaml 마이그레이션
+### 5.4 구 GSettings → config.json 마이그레이션
 
-레거시 GSettings 트리에서 `config.yaml`로의 일회성 마이그레이션은 `unim-daemon/src/migration.rs`에서 수행하며, `~/.config/unim/.migrated-v2` 가드 파일로 재실행을 방지한다. extension 자체는 더 이상 일반 설정을 GSettings에 기록하지 않는다.
+레거시 GSettings 트리에서 `config.json`로의 일회성 마이그레이션은 `unim-daemon/src/migration.rs`에서 수행하며, `~/.config/unim/.migrated-v2` 가드 파일로 재실행을 방지한다. extension 자체는 더 이상 일반 설정을 GSettings에 기록하지 않는다.
 
 ---
 
@@ -442,3 +455,20 @@ journalctl -f -o cat /usr/bin/gnome-shell | grep unim
 
 > [!warning] 사용자 사본이 시스템 설치본을 가린다
 > `make dev-extension` 은 `~/.local/share/gnome-shell/extensions/<UUID>/` 에 사본을 만든다. GNOME Shell 은 **사용자 디렉터리를 먼저 로드**하므로, 같은 UUID 의 시스템 설치본(deb·`make install`)을 가린다 — 새 버전을 설치해도 옛 코드가 계속 돌아 "증상이 그대로"처럼 보인다(2026-10-04: 0.4.1 사본이 0.4.4 를 가림). 확인: `gnome-extensions info unim-gnome@from104.github.io` 의 경로, 그리고 셸 로그의 `Extension 활성화 시작... version=… path=…` 줄(0.4.4 이상에서 남김). 개발이 끝나면 사본을 지우고(`rm -r ~/.local/share/gnome-shell/extensions/unim-gnome@from104.github.io`) 재로그인한다. `make install-extension` 과 deb `unim-gnome` postinst 는 사본이 있으면 경고한다(삭제는 하지 않음).
+
+### 7.1 로그인 없이 새 판으로 바꾸기
+
+GNOME Shell 은 같은 주소의 모듈을 한 번만 읽는다. 그래서 설치본(deb·rpm·`make install`·`make dev-extension-hot`)은 `scripts/stage-gnome-extension.sh` 가 아래 모양으로 놓는다.
+
+| 경로 | 내용 |
+|------|------|
+| `extension.js` | `loader.js`. 로그인할 때만 바뀐다 |
+| `current` | 지금 판 폴더 이름 |
+| `<버전>-<내용 해시>/` | 확장 본체 한 벌. 내용이 바뀌면 이름(주소)도 바뀐다 |
+| `prefs.js`, `schemas/`, `locale/` 등 | 셸과 설정 창이 직접 읽는 것 |
+
+1. 적재기는 판 폴더를 `$XDG_RUNTIME_DIR/unim/` 에 복사해 거기서 읽는다. 패키지가 옛 판을 지워도 도는 판의 아이콘·스키마가 남는다.
+2. deb postinst·rpm posttrans 가 `/run/unim-gnome-reload` 를 건드리면 적재기가 **새 판의** `upgrade.js` 를 읽어 맡긴다.
+3. 실행 파일이 바뀐 프로세스(`/proc/<pid>/exe` 가 `(deleted)`)만 교체한다. 입력이 1.5초 멈추고 음성 입력 중이 아닐 때 바꾼다.
+4. GTK·Qt 모듈과 XIM 은 데몬이 바뀌면 다시 붙지 못한다. X11 창이나 그 모듈을 올린 창이 있으면 확장까지 그대로 두고 알림으로 묻는다. 확장과 데몬은 D-Bus 계약을 함께 쓰므로 따로 바꾸지 않는다.
+5. 새 판을 읽지 못하면 옛 판이 계속 돈다.

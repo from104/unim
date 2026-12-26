@@ -46,6 +46,8 @@ basic_tags_label: 태그 (쉼표 구분)
 basic_advanced_group: 고급
 basic_moachigi_switch: 모아치기 (v3) 지원
 basic_moachigi_hint: 켜면 schema_version=3 으로 저장됩니다
+basic_unpack_lone_switch: 홀로 쌍자음 풀어쓰기 기본값
+basic_unpack_lone_hint: 켜면 연타한 쌍초성 하나만 조합 중일 때 Space 가 낱자음 둘로 확정합니다. 사용자 설정이 ‘자판 설정을 따름’일 때 적용되며 schema_version=4 로 저장됩니다
 
 # 자판 탭
 keymap_click_hint: 키를 클릭하면 위쪽(Shift)·아래쪽(평문) 글자를 편집할 수 있습니다
@@ -129,7 +131,7 @@ save_as_path_preview: 저장 위치 — %{path}
 
 # 미저장 변경 가드
 discard_changes_title: 변경 사항이 저장되지 않았습니다
-discard_changes_body: 저장하지 않은 변경 사항이 있습니다. 계속하기 전에 저장하시겠습니까?
+discard_changes_body: 계속하기 전에 저장하시겠습니까?
 discard_btn_keep: 취소
 discard_btn_discard: 버리고 계속
 discard_btn_save: 저장하고 계속
@@ -209,6 +211,94 @@ key_edit_2bul_row1_readonly: 두벌식에서는 엔진이 1행(숫자 행)을 �
 toast_row1_ignored: 두벌식 자판의 1행(숫자 행)에 적은 한글은 엔진이 사용하지 않습니다
 toast_inheritance_broken: 상속한 자판에서 부모의 항목을 지워, 상속을 끊고 전체 내용을 저장했습니다
 toast_inactive_set_broken: 꺼진 규칙 세트에 엔진이 읽지 못하는 내용이 있습니다(켜면 거부됨) — %{err}
+toast_unpack_needs_rule_set: 홀로 쌍자음 풀어쓰기의 쌍초성 규칙이 꺼진 규칙 세트에만 있습니다. 그 세트를 켜야 동작합니다
 kbv_key_hanja: 한자
 kbv_key_hangul: 한/영
 key_cell_a11y_with_han: "%{eng} — %{han}"
+
+# 새 디자인(자판 탭 선택한 키 카드, 대화상자 부제 등)
+ui_scope_cho: "초성"
+ui_scope_jung: "중성"
+ui_scope_jong: "종성"
+ui_selected_key_title: "선택한 키"
+ui_selected_key_hint: "아래 자판에서 키를 누르거나 방향키로 옮기세요"
+ui_key_upper: "위 글자 (Shift)"
+ui_key_lower: "아래 글자"
+ui_key_none_selected: "키를 고르면 여기서 위·아래 글자를 고칠 수 있습니다"
+ui_jamo_helper: "자모 도우미"
+ui_key_one_char_each: "칸마다 한 글자씩 넣습니다. 영문 자판에는 조합·확장 탭이 없습니다."
+ui_layout_info: "자판 정보"
+ui_info_source: "출처"
+ui_legend_label: "글자 색 구분"
+ui_legend_sym: "숫자·기호"
+ui_set_metas_title: "세트 안의 키 메타"
+ui_set_metas_hint: "규칙 세트를 펼치면 그 세트의 키 메타가 여기에 보입니다"
+ui_saveas_subtitle: "편집한 내용을 내 자판 파일로 새로 저장합니다"
+ui_close_esc: "닫기 (Esc)"
+ui_combo_subtitle: "두 자모를 이어 눌러 한 자모를 만듭니다"
+ui_ruleset_subtitle: "조합과 키 메타는 만든 뒤 세트를 펼쳐 넣습니다"
+ui_ruleset_active_hint: "켜 두면 이 자판을 쓸 때 바로 적용됩니다. 설정 앱에서 고른 규칙이 있으면 그쪽이 우선합니다."
+ui_meta_subtitle: "키 하나의 결합·분기 규칙"
+ui_help_subtitle: "F1 로 언제든 다시 열 수 있습니다"
+ui_close: "닫기"
+ui_help_step_1: "머리줄 오른쪽에서 언어 › 출처 › 자판을 고릅니다."
+ui_help_step_2: "탭을 옮겨 가며 편집합니다. 조합·확장 탭은 한글 자판에만 있습니다."
+ui_help_step_3: "내 자판은 Ctrl+S, 빌트인이나 새 이름은 Ctrl+Shift+S 로 저장합니다."
+ui_help_step_4: "빌트인 자판은 '다른 이름으로 저장'으로만 보관할 수 있습니다."
+ui_help_esc: "대화상자 닫기"
+ui_new_create: "만들기"
+ui_new_common_types: "자주 쓰는 유형"
+ui_dup_subtitle: "현재 자판의 배치·조합·규칙을 그대로 가져옵니다"
+ui_dup_confirm: "복제"
+ui_fact_row: "줄"
+ui_fact_col: "칸"
+ui_fact_physical: "물리 키"
+ui_fact_title: "이 키"
+ui_key_edit_hint: "입력하면 바로 반영됩니다. Esc 는 이 키를 고른 때의 값으로 되돌리고, 방향키는 보드로 돌아갑니다."
+
+# 저장 확인창의 변경 목록
+change_title: "%{name}에서 바뀐 것"
+change_key: "자판 · %{key} 키 %{what}"
+change_key_upper: "위 글자 %{old} → %{new}"
+change_key_lower: "아래 글자 %{old} → %{new}"
+change_basic: "기본 · %{fields}"
+change_field_name: "식별자"
+change_field_language: "언어"
+change_field_type: "유형"
+change_field_inherits: "상속"
+change_field_display_name: "표시 이름"
+change_field_description: "설명"
+change_field_author: "저자"
+change_field_version: "버전"
+change_field_license: "라이선스"
+change_field_tags: "태그"
+change_field_moachigi: "모아치기"
+change_scope_cho: "초성"
+change_scope_jung: "중성"
+change_scope_jong: "종성"
+change_combo_added: "조합 · %{scope} %{a} + %{b} → %{c} 추가"
+change_combo_removed: "조합 · %{scope} %{a} + %{b} → %{c} 삭제"
+change_rs_added: "규칙 세트 · %{name} 추가"
+change_rs_removed: "규칙 세트 · %{name} 삭제"
+change_rs_edited: "규칙 세트 · %{name} 수정"
+change_global_meta: "전역 키 메타 수정"
+change_active_sets: "활성 규칙 세트 수정"
+change_more: "외 %{n}건"
+save_as_subtitle_named: "'%{name}'의 편집 내용을 내 자판 파일로 새로 저장합니다"
+ui_changed_count: "{}개"
+ui_changed_keys_label: "바꾼 키"
+ui_changed_chip: "바뀜"
+type_custom_entry: "직접 입력…"
+ui_type_label: "자판 유형"
+ui_type_custom_placeholder: "직접 입력 (예 2bul, 3bul, qwerty)"
+ui_type_custom_a11y: "자판 유형 직접 입력"
+ui_tags_label: "태그"
+ui_tag_remove: "태그 지우기"
+ui_tag_placeholder: "태그를 쓰고 Enter 또는 쉼표"
+ui_tag_add: "태그 추가"
+ui_jamo_target_a11y: "자모를 넣을 칸"
+ui_jamo_target_upper: "위 글자"
+change_empty: "(비움)"
+change_key_pos: "%{row}행 %{col}열"
+ui_key_meta_count_a11y: "키 메타"
+ui_scope_a11y: "범위"

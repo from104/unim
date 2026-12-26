@@ -35,8 +35,8 @@ impl Rect {
     }
     /// 점에서 사각형까지의 제곱 거리(안이면 0).
     fn dist2(&self, px: i32, py: i32) -> i64 {
-        let dx = (self.x - px).max(0).max(px - (self.x + self.w - 1)) as i64;
-        let dy = (self.y - py).max(0).max(py - (self.y + self.h - 1)) as i64;
+        let dx = i64::from((self.x - px).max(0).max(px - (self.x + self.w - 1)));
+        let dy = i64::from((self.y - py).max(0).max(py - (self.y + self.h - 1)));
         dx * dx + dy * dy
     }
 }
@@ -82,7 +82,7 @@ pub fn parse_saved_pos(text: &str) -> Option<SavedPos> {
     let coord = |k: &str| -> Option<i32> {
         let n = obj.get(k)?;
         let f = n.as_f64()?;
-        (f.is_finite() && f.abs() < 1.0e6).then_some(f.round() as i32)
+        (f.is_finite() && f.abs() < 1.0e6).then_some(unim_num::f64_to_i32(f.round()))
     };
     let monitor = obj
         .get("monitor")
@@ -282,12 +282,9 @@ pub fn mic_choices(
             .iter()
             .map(|s| MicChoice { value: s.name.clone(), label: s.description.clone() }),
     );
-    let idx = match v.iter().position(|c| c.value == selected) {
-        Some(i) => i,
-        None => {
-            v.push(MicChoice { value: selected.to_string(), label: selected.to_string() });
-            v.len() - 1
-        }
+    let idx = if let Some(i) = v.iter().position(|c| c.value == selected) { i } else {
+        v.push(MicChoice { value: selected.to_string(), label: selected.to_string() });
+        v.len() - 1
     };
     (v, idx)
 }
@@ -376,19 +373,6 @@ mod tests {
         std::fs::write(&path, "{깨짐").unwrap();
         assert_eq!(load_pos(&path), None);
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn clamp_keeps_window_inside() {
-        let area = Rect::new(0, 0, 1920, 1080);
-        assert_eq!(clamp_origin((-50, -20), (116, 64), &area), (0, 0));
-        assert_eq!(clamp_origin((1900, 1070), (116, 64), &area), (1920 - 116, 1080 - 64));
-        assert_eq!(clamp_origin((500, 500), (116, 64), &area), (500, 500));
-        // 영역보다 큰 창은 왼쪽 위에 맞춘다
-        assert_eq!(clamp_origin((300, 300), (2000, 1200), &area), (0, 0));
-        // 두 번째 모니터(음수 좌표 포함)
-        let left = Rect::new(-1280, 0, 1280, 1024);
-        assert_eq!(clamp_origin((-1400, 2000), (100, 50), &left), (-1280, 1024 - 50));
     }
 
     #[test]

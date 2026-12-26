@@ -53,13 +53,12 @@ mod fallback {
             labels.push(d.description.clone());
             names.push(d.name.clone());
         }
-        let selected = match names.iter().position(|n| n == saved) {
-            Some(i) => i,
-            None => {
-                labels.push(missing_label.to_string());
-                names.push(saved.to_string());
-                names.len() - 1
-            }
+        let selected = if let Some(i) = names.iter().position(|n| n == saved) {
+            i
+        } else {
+            labels.push(missing_label.to_string());
+            names.push(saved.to_string());
+            names.len() - 1
         };
         MicChoices {
             labels,

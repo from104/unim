@@ -22,11 +22,32 @@ rust_i18n::i18n!("locales", fallback = "en");
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 const APP_ID: &str = "io.github.from104.unim.TypingPractice";
 
+/// Windows: 조합 없이 확정된 글(한글 상태의 기호·공백, 영문 상태의 글자)을 winit 이 버리지 않게
+/// 메시지 훅을 단 winit 백엔드를 쓴다(`unim_windows_common::ime_queue`). 실패하면 기본 백엔드로 진행한다.
+#[cfg(windows)]
+fn install_backend_with_ime_hook() {
+    use i_slint_backend_winit::winit::{event_loop::EventLoop, platform::windows::EventLoopBuilderExtWindows};
+
+    let mut events = EventLoop::with_user_event();
+    events.with_msg_hook(unim_windows_common::ime_queue::unpaired_commit_hook());
+    let installed = i_slint_backend_winit::Backend::builder()
+        .with_renderer_name("skia")
+        .with_event_loop_builder(events)
+        .build()
+        .and_then(|b| {
+            slint::platform::set_platform(Box::new(b)).map_err(|e| slint::PlatformError::Other(e.to_string()))
+        });
+    if let Err(e) = installed {
+        eprintln!("[unim-typing-practice] winit 백엔드 준비 실패 — 기본 백엔드로 진행한다: {e}");
+    }
+}
+
 fn main() -> Result<(), slint::PlatformError> {
     // 키열 탐색(unim::typefix 시뮬레이터)은 음절 하나에 조합 로그 수만 줄을 남긴다.
     // UNIM_DEVELOP=1 세션에서 띄우면 그 로그 쓰기로 메인 스레드가 수십 초 멈추므로
     // 이 앱에서는 엔진 개발 로그를 끈다. 스레드를 만들기 전이라 안전하다.
-    std::env::remove_var("UNIM_DEVELOP");
+    // SAFETY: 스레드를 만들기 전, 진입부의 단일 스레드에서만 부른다.
+    unsafe { std::env::remove_var("UNIM_DEVELOP") };
     // 창을 띄우기 전에 명령줄 인자를 본다(man 페이지의 --help, 그리고 --version).
     if let Some(arg) = std::env::args().nth(1) {
         match arg.as_str() {
@@ -49,6 +70,10 @@ fn main() -> Result<(), slint::PlatformError> {
         }
     }
 
+    #[cfg(windows)]
+    if std::env::var("SLINT_BACKEND").is_err() {
+        install_backend_with_ime_hook();
+    }
     rust_i18n::set_locale(platform::detect_locale());
     let font = platform::korean_font_family();
     if !daemon_check::is_daemon_running() {
@@ -64,7 +89,7 @@ fn main() -> Result<(), slint::PlatformError> {
             // Esc: 도움말이면 닫고, 아니면 창을 닫는다. F1: 도움말.
             use i_slint_backend_winit::winit::event::{ElementState, WindowEvent};
             use i_slint_backend_winit::winit::keyboard::{Key, NamedKey};
-            use i_slint_backend_winit::{WinitWindowAccessor, WinitWindowEventResult};
+            use i_slint_backend_winit::{EventResult as WinitWindowEventResult, WinitWindowAccessor};
             let weak = win.as_weak();
             win.window().on_winit_window_event(move |_, ev| {
                 let WindowEvent::KeyboardInput { event, .. } = ev else {
@@ -104,6 +129,7 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
     let ui = AppWindow::new()?;
+    ui.set_app_version(env!("CARGO_PKG_VERSION").into());
     set_app_id();
     ui.global::<I18n>().on_tr(|k| rust_i18n::t!(k.as_str()).to_string().into());
     ui.set_ui_font_family(font.into());

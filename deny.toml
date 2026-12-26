@@ -1,0 +1,70 @@
+# cargo-deny 설정 — 공급망 게이트(라이선스·보안 권고·출처).
+# 로컬 실행: `cargo deny check`. CI: .github/workflows/linux-ci.yml 의 supply-chain 잡.
+[graph]
+# Linux·Windows 배포 타깃만 본다(macOS 전용 의존성은 배포하지 않는다).
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "i686-pc-windows-msvc",
+]
+# 비기본 기능(sherpa 엔진·wayland·gtk 등)의 의존성도 검사한다.
+all-features = true
+
+[advisories]
+# RustSec 권고 DB. 취약점은 항상 실패, 유지보수 끊김(unmaintained)은 워크스페이스가 직접 쓰는 것만 실패.
+unmaintained = "workspace"
+yanked = "deny"
+ignore = [
+    # quick-xml 0.30/0.38: 세 경로로 들어온다.
+    # - xcb 빌드 스크립트·wayland-scanner 매크로: 빌드 때 크레이트에 고정된 프로토콜 XML 만 읽는다.
+    # - zbus_xml(atspi-common → zbus-lockstep): 슬린트 앱 접근성(AT-SPI)이 D-Bus 인트로스펙션 XML 을
+    #   읽는다. 그 XML 은 같은 사용자 세션 버스의 서비스가 준다 — 세션 버스에 서비스를 올릴 수 있는
+    #   주체는 이미 사용자 권한이라, 두 권고(시작 태그 속성 중복 검사의 2차 시간, 이름공간 선언 메모리)의
+    #   최악은 설정 앱 하나의 지연·메모리 증가다. 상류(xcb·wayland-scanner·zbus_xml)가 올리면 뺀다.
+    { id = "RUSTSEC-2026-0194", reason = "quick-xml: 빌드 시점 고정 XML + 같은 세션 버스 인트로스펙션만 파싱" },
+    { id = "RUSTSEC-2026-0195", reason = "quick-xml: 빌드 시점 고정 XML + 같은 세션 버스 인트로스펙션만 파싱" },
+]
+
+[licenses]
+confidence-threshold = 0.9
+# 배포물(MIT)에 함께 실을 수 있는 허용형 라이선스만 둔다. 새 라이선스가 나오면 검토 후 추가한다.
+# - MPL-2.0: 파일 단위 약한 copyleft. 고치지 않고 쓰는 한 MIT 배포와 함께 실을 수 있다.
+# - LicenseRef-Slint-Royalty-free-2.0: Slint(설정·키맵 스튜디오·타자 연습)는
+#   `GPL-3.0-only OR Royalty-free-2.0 OR Software-3.0` 중 무료 데스크톱 라이선스를 고른다.
+#   조건: AboutSlint 위젯을 앱 정보 화면에 보이거나, 내려받는 웹 페이지에 "Made with Slint" 배지를 둔다.
+#   세 앱의 「프로그램 정보」 창(unim-gui-common/ui/about.slint)이 이 조건을 채운다.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "CC0-1.0",
+    "Unlicense",
+    "Unicode-3.0",
+    "Unicode-DFS-2016",
+    "CDLA-Permissive-2.0",
+    "MPL-2.0",
+    "LicenseRef-Slint-Royalty-free-2.0",
+    # libbz2-rs-sys(sherpa-onnx 엔진의 zip 풀기, 비기본 `sherpa` 기능): BSD 계열 허용형.
+    "bzip2-1.0.6",
+]
+
+[licenses.private]
+# 배포하지 않는 워크스페이스 크레이트(publish = false)는 라이선스 검사에서 뺀다.
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+# 경로 의존성(path = "..")만 버전 없이 쓴다. 이 워크스페이스는 crates.io 에 올리지 않는다.
+wildcards = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

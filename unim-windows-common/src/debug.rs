@@ -1,20 +1,26 @@
-//! Debug logging to %TEMP% files and optional OutputDebugStringW sink.
+//! Debug logging to %TEMP% files and optional `OutputDebugStringW` sink.
 
 /// 진단 로그 한 줄을 `%TEMP%\{file}` 에 append 한다. `also_output_debug_string`이면
 /// `OutputDebugStringW`에도 쓴다. 태그 라인 형식: `[{component} {PID}] {msg}`.
 ///
-/// **게이트 없음**: 이 함수는 호출되면 무조건 쓴다. ON/OFF 판단(UNIM_DEBUG_LOG /
-/// cfg!(debug_assertions))은 consumer의 얇은 래퍼에서 한다 (동작 보존).
+/// **게이트 없음**: 이 함수는 호출되면 무조건 쓴다. ON/OFF 판단(`UNIM_DEBUG_LOG` /
+/// cfg!(`debug_assertions`))은 consumer의 얇은 래퍼에서 한다 (동작 보존).
 /// 실패해도 무시(크래시 없음).
 ///
 /// - `component`: 로그 태그 라벨 (예: "unim-tsf", "unim-imm32").
 /// - `file`:      `%TEMP%` 하위 파일명 (예: "unim-tsf.log").
 /// - `msg`:       로그 본문.
-/// - `also_output_debug_string`: true면 OutputDebugStringW 동시 출력(IMM32 동작).
+/// - `also_output_debug_string`: true면 `OutputDebugStringW` 동시 출력(IMM32 동작).
 pub fn dbg_log(component: &str, file: &str, msg: &str, also_output_debug_string: bool) {
+    use std::io::Write;
+
+    // 로그 파일 1개당 최대 크기 — 넘으면 `<file>.1` 로 회전한다(1세대만 보관, 이전
+    // `.1` 은 덮어씀). 무회전 누적으로 로그가 무한정 자라던 것을 막는다.
+    const MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
+
     if also_output_debug_string {
         #[link(name = "kernel32")]
-        extern "system" {
+        unsafe extern "system" {
             fn OutputDebugStringW(lpoutputstring: windows::core::PCWSTR);
         }
         let tagged = format!("[{component} {}] {msg}\0", std::process::id());
@@ -23,12 +29,6 @@ pub fn dbg_log(component: &str, file: &str, msg: &str, also_output_debug_string:
             OutputDebugStringW(windows::core::PCWSTR(wide.as_ptr()));
         }
     }
-
-    use std::io::Write;
-
-    // 로그 파일 1개당 최대 크기 — 넘으면 `<file>.1` 로 회전한다(1세대만 보관, 이전
-    // `.1` 은 덮어씀). 무회전 누적으로 로그가 무한정 자라던 것을 막는다.
-    const MAX_LOG_BYTES: u64 = 5 * 1024 * 1024;
 
     // 파일명별 (append 핸들, 현재 크기) 를 스레드-로컬 캐시한다. 과거엔 로그 한
     // 줄마다 OpenOptions::open → writeln → drop(close) 로 open/close syscall 이
@@ -59,7 +59,7 @@ pub fn dbg_log(component: &str, file: &str, msg: &str, also_output_debug_string:
                 .open(&path)
             {
                 Ok(fh) => {
-                    let size = fh.metadata().map(|m| m.len()).unwrap_or(0);
+                    let size = fh.metadata().map_or(0, |m| m.len());
                     map.insert(file.to_string(), (fh, size));
                 }
                 // 열기 실패 시 조용히 포기(크래시 없음). 다음 호출에서 재시도한다.
@@ -112,9 +112,7 @@ pub fn log_startup_banner(
         let mtime_epoch = std::fs::metadata(dll_path)
             .and_then(|m| m.modified())
             .ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_secs().to_string())
-            .unwrap_or_else(|| "?".to_string());
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map_or_else(|| "?".to_string(), |d| d.as_secs().to_string());
         let msg = format!(
             "===== UNIM startup banner ===== version={version} build={build_timestamp} \
              dll={dll_path} dll_mtime_epoch={mtime_epoch}"
@@ -127,7 +125,7 @@ pub fn log_startup_banner(
 mod tests {
     use super::*;
 
-    /// dbg_log with also_output_debug_string=false writes a line to %TEMP%/<file>.
+    /// `dbg_log` with `also_output_debug_string=false` writes a line to %TEMP%/<file>.
     /// We use a unique temp filename to avoid colliding with real log files.
     #[test]
     fn dbg_log_writes_to_temp_file() {
@@ -149,7 +147,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
-    /// dbg_log appends multiple lines (does not truncate).
+    /// `dbg_log` appends multiple lines (does not truncate).
     #[test]
     fn dbg_log_appends() {
         let file_name = format!("unim-test-dbg-append-{}.log", std::process::id());
@@ -166,7 +164,7 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
-    /// dbg_log with also_output_debug_string=true does not panic (OutputDebugStringW may be a no-op
+    /// `dbg_log` with `also_output_debug_string=true` does not panic (`OutputDebugStringW` may be a no-op
     /// outside a debugger, but must not crash).
     #[test]
     fn dbg_log_output_debug_string_no_panic() {

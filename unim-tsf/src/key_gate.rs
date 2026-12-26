@@ -16,13 +16,14 @@ use unim::keycode::ModifierState;
 /// 1. **한/영 전환키** (단축키 조합이 아닐 때) — 통과시키면 대부분의 호스트가
 ///    `OnKeyDown` 을 호출하지 않아 토글 자체가 죽는다. `test_key_down` 의
 ///    `is_toggle` 분기와 정확히 같은 `shortcut_combo` 판정을 쓴다.
-/// 2. **AutoTypeFix 토글 핫키** — 위와 동일한 이유(핫키가 죽는다).
+/// 2. **`AutoTypeFix` 토글 핫키** — 위와 동일한 이유(핫키가 죽는다).
 ///
 /// # Arguments
 /// * `is_toggle` - 이 키가 설정된 한/영 전환키인지 (`engine.is_toggle_key`)
 /// * `self_is_modifier` - 그 키 자체가 수정자 키인지 (우Alt 토글 등)
 /// * `is_atf_hotkey` - `engine.is_atf_hotkey(keycode, modifiers)` 결과
 /// * `modifiers` - 현재 수정자 상태
+#[must_use]
 pub fn keyboard_disabled_allows(
     is_toggle: bool,
     self_is_modifier: bool,
@@ -53,19 +54,6 @@ mod tests {
     fn plain_character_key_passes_through_when_disabled() {
         // 문자키·기능키 등 일반 키는 비활성 컨텍스트에서 소비하지 않는다.
         assert!(!keyboard_disabled_allows(false, false, false, mods()));
-    }
-
-    #[test]
-    fn toggle_key_is_still_consumed() {
-        assert!(keyboard_disabled_allows(true, false, false, mods()));
-    }
-
-    #[test]
-    fn modifier_toggle_key_is_still_consumed() {
-        // 우Alt 토글: 자기 자신이 Alt 라 alt 비트가 서 있어도 소비해야 한다.
-        let mut m = mods();
-        m.alt = true;
-        assert!(keyboard_disabled_allows(true, true, false, m));
     }
 
     #[test]

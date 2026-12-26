@@ -1,13 +1,13 @@
-//! GDI 렌더 — 설계서 §5.4 (레이아웃·색·폰트·flash) 가 SoT.
+//! GDI 렌더 — 설계서 §5.4 (레이아웃·색·폰트·flash) 가 `SoT`.
 //!
-//! **금지**: 구 popup_window.rs 의 row-major 루프 포팅 금지. 셀 접근은 오로지
+//! **금지**: 구 `popup_window.rs` 의 row-major 루프 포팅 금지. 셀 접근은 오로지
 //! `RenderState::cell_at(row, col)` (= cells[col*rows+row]). 선택은 좌표 비교 1차.
 //!
 //! 모든 레이아웃 상수는 논리값. 실제 픽셀 = 논리값 × scale (DPI, §5.5).
 
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{COLORREF, RECT, SIZE};
-use windows::Win32::Graphics::Gdi::*;
+use windows::Win32::Graphics::Gdi::{GetSysColor, COLOR_WINDOW, COLOR_WINDOWTEXT, COLOR_HIGHLIGHT, COLOR_HIGHLIGHTTEXT, COLOR_BTNFACE, COLOR_GRAYTEXT, HFONT, CreateFontW, FW_BOLD, FW_NORMAL, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, FF_DONTCARE, HDC, CreateSolidBrush, FillRect, DeleteObject, FrameRect, DRAW_TEXT_FORMAT, SetTextColor, SetBkMode, TRANSPARENT, DrawTextW, SelectObject, GetTextExtentPoint32W, DT_VCENTER, DT_SINGLELINE, DT_LEFT, DT_END_ELLIPSIS, DT_CENTER, DT_RIGHT};
 use windows::Win32::System::Registry::{RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD};
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -59,48 +59,48 @@ impl Palette {
 
 // 다크(Catppuccin Mocha) — 현행 유지가 기본값(테마 조회 실패 시 폴백).
 const DARK: Palette = Palette {
-    base: COLORREF(0x002e1e1e),        // #1e1e2e
-    surface0: COLORREF(0x00443231),    // #313244
-    text: COLORREF(0x00f4d6cd),        // #cdd6f4
-    subtext0: COLORREF(0x00c8ada6),    // #a6adc8
-    overlay1: COLORREF(0x009c847f),    // #7f849c
-    sel_hanja: COLORREF(0x00fab489),   // #89b4fa
-    sel_green: COLORREF(0x00a1e3a6),   // #a6e3a1
-    flash: COLORREF(0x00afe2f9),       // #f9e2af
-    hdr_active: COLORREF(0x00a1e3a6),  // #a6e3a1
-    hdr_inactive: COLORREF(0x00afe2f9),// #f9e2af
-    empty: COLORREF(0x003a2a2a),
-    rowhl: COLORREF(0x00403030),
-    colhl: COLORREF(0x00303a30),
-    on_sel_text: COLORREF(0x00000000), // 검정 (파스텔 선택 배경 위 대비)
-    star: COLORREF(0x00afe2f9),        // #f9e2af
-    sel_ring: COLORREF(0x00000000),    // 검정 링 — 밝은 파스텔 선택을 또렷이 감쌈
+    base: COLORREF(0x002e_1e1e),        // #1e1e2e
+    surface0: COLORREF(0x0044_3231),    // #313244
+    text: COLORREF(0x00f4_d6cd),        // #cdd6f4
+    subtext0: COLORREF(0x00c8_ada6),    // #a6adc8
+    overlay1: COLORREF(0x009c_847f),    // #7f849c
+    sel_hanja: COLORREF(0x00fa_b489),   // #89b4fa
+    sel_green: COLORREF(0x00a1_e3a6),   // #a6e3a1
+    flash: COLORREF(0x00af_e2f9),       // #f9e2af
+    hdr_active: COLORREF(0x00a1_e3a6),  // #a6e3a1
+    hdr_inactive: COLORREF(0x00af_e2f9),// #f9e2af
+    empty: COLORREF(0x003a_2a2a),
+    rowhl: COLORREF(0x0040_3030),
+    colhl: COLORREF(0x0030_3a30),
+    on_sel_text: COLORREF(0x0000_0000), // 검정 (파스텔 선택 배경 위 대비)
+    star: COLORREF(0x00af_e2f9),        // #f9e2af
+    sel_ring: COLORREF(0x0000_0000),    // 검정 링 — 밝은 파스텔 선택을 또렷이 감쌈
 };
 
 // 라이트(Catppuccin Latte) — 라이트 데스크톱용 신규 팔레트.
 const LIGHT: Palette = Palette {
-    base: COLORREF(0x00f5f1ef),        // #eff1f5
-    surface0: COLORREF(0x00dad0cc),    // #ccd0da
-    text: COLORREF(0x00694f4c),        // #4c4f69
-    subtext0: COLORREF(0x00856f6c),    // #6c6f85
-    overlay1: COLORREF(0x00a18f8c),    // #8c8fa1
-    sel_hanja: COLORREF(0x00f5661e),   // #1e66f5 (blue)
-    sel_green: COLORREF(0x002ba040),   // #40a02b (green)
-    flash: COLORREF(0x001d8edf),       // #df8e1d (yellow)
-    hdr_active: COLORREF(0x002ba040),  // #40a02b
-    hdr_inactive: COLORREF(0x001d8edf),// #df8e1d
-    empty: COLORREF(0x00eae3e1),       // base 보다 약간 어두운 빈 셀
-    rowhl: COLORREF(0x00fbe6dc),       // 연한 파랑 틴트
-    colhl: COLORREF(0x00dcefdc),       // 연한 초록 틴트
-    on_sel_text: COLORREF(0x00ffffff), // 흰색 (채도 높은 선택 배경 위 대비)
-    star: COLORREF(0x001d8edf),        // #df8e1d
-    sel_ring: COLORREF(0x00ffffff),    // 흰 링 — 채도 높은 선택을 또렷이 감쌈
+    base: COLORREF(0x00f5_f1ef),        // #eff1f5
+    surface0: COLORREF(0x00da_d0cc),    // #ccd0da
+    text: COLORREF(0x0069_4f4c),        // #4c4f69
+    subtext0: COLORREF(0x0085_6f6c),    // #6c6f85
+    overlay1: COLORREF(0x00a1_8f8c),    // #8c8fa1
+    sel_hanja: COLORREF(0x00f5_661e),   // #1e66f5 (blue)
+    sel_green: COLORREF(0x002b_a040),   // #40a02b (green)
+    flash: COLORREF(0x001d_8edf),       // #df8e1d (yellow)
+    hdr_active: COLORREF(0x002b_a040),  // #40a02b
+    hdr_inactive: COLORREF(0x001d_8edf),// #df8e1d
+    empty: COLORREF(0x00ea_e3e1),       // base 보다 약간 어두운 빈 셀
+    rowhl: COLORREF(0x00fb_e6dc),       // 연한 파랑 틴트
+    colhl: COLORREF(0x00dc_efdc),       // 연한 초록 틴트
+    on_sel_text: COLORREF(0x00ff_ffff), // 흰색 (채도 높은 선택 배경 위 대비)
+    star: COLORREF(0x001d_8edf),        // #df8e1d
+    sel_ring: COLORREF(0x00ff_ffff),    // 흰 링 — 채도 높은 선택을 또렷이 감쌈
 };
 
 /// 데스크톱 앱 테마가 라이트인지 조회한다.
 ///
 /// `HKCU\...\Themes\Personalize\AppsUseLightTheme`(DWORD) 가 1 이면 라이트,
-/// 0 이면 다크. 트레이 인디케이터(lang_bar.rs)는 트레이 배경 기준의
+/// 0 이면 다크. 트레이 인디케이터(`lang_bar.rs`)는 트레이 배경 기준의
 /// `SystemUsesLightTheme` 을 쓰지만, 팝업은 일반 앱 창이므로 앱 테마 기준의
 /// `AppsUseLightTheme` 이 맞다. 키 부재/조회 실패 시 다크로 폴백(현행 유지).
 fn apps_use_light_theme() -> bool {
@@ -109,7 +109,7 @@ fn apps_use_light_theme() -> bool {
         .collect();
     let value: Vec<u16> = "AppsUseLightTheme\0".encode_utf16().collect();
     let mut data: u32 = 0; // 기본=다크
-    let mut size = std::mem::size_of::<u32>() as u32;
+    let mut size = unim_num::size_u32::<u32>();
     unsafe {
         let r = RegGetValueW(
             HKEY_CURRENT_USER,
@@ -117,8 +117,8 @@ fn apps_use_light_theme() -> bool {
             PCWSTR(value.as_ptr()),
             RRF_RT_REG_DWORD,
             None,
-            Some(&mut data as *mut u32 as *mut core::ffi::c_void),
-            Some(&mut size),
+            Some((&raw mut data).cast::<core::ffi::c_void>()),
+            Some(&raw mut size),
         );
         if r.is_err() {
             return false; // 조회 실패 → 다크 폴백
@@ -130,18 +130,18 @@ fn apps_use_light_theme() -> bool {
 /// 고대비(High Contrast) 모드가 켜져 있는지 조회한다.
 ///
 /// `SystemParametersInfo(SPI_GETHIGHCONTRAST)` 의 `dwFlags & HCF_HIGHCONTRASTON`.
-/// 켜져 있으면 GetSysColor 기반 팔레트로 전환해 사용자가 지정한 고대비 배색을
+/// 켜져 있으면 `GetSysColor` 기반 팔레트로 전환해 사용자가 지정한 고대비 배색을
 /// 그대로 따른다(임의 색으로 덮어쓰지 않는다).
 fn high_contrast_active() -> bool {
     unsafe {
         let mut hc = HIGHCONTRASTW {
-            cbSize: std::mem::size_of::<HIGHCONTRASTW>() as u32,
+            cbSize: unim_num::size_u32::<HIGHCONTRASTW>(),
             ..Default::default()
         };
         let ok = SystemParametersInfoW(
             SPI_GETHIGHCONTRAST,
-            std::mem::size_of::<HIGHCONTRASTW>() as u32,
-            Some(&mut hc as *mut _ as *mut core::ffi::c_void),
+            unim_num::size_u32::<HIGHCONTRASTW>(),
+            Some((&raw mut hc).cast::<core::ffi::c_void>()),
             SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0),
         );
         ok.is_ok() && (hc.dwFlags.0 & HCF_HIGHCONTRASTON.0) != 0
@@ -151,8 +151,8 @@ fn high_contrast_active() -> bool {
 /// 고대비 팔레트 — 사용자가 OS 에 지정한 시스템 색(GetSysColor)만 사용한다.
 ///
 /// 활성/비활성 헤더를 색만으로 구분할 수 없으므로(고대비 팔레트는 색 수가 적다)
-/// 밑줄/막대 형태 단서(paint_grid)가 실질 구분을 담당한다.
-unsafe fn high_contrast_palette() -> Palette {
+/// 밑줄/막대 형태 단서(`paint_grid`)가 실질 구분을 담당한다.
+unsafe fn high_contrast_palette() -> Palette { unsafe {
     let win = COLORREF(GetSysColor(COLOR_WINDOW));
     let txt = COLORREF(GetSysColor(COLOR_WINDOWTEXT));
     let hl = COLORREF(GetSysColor(COLOR_HIGHLIGHT));
@@ -177,7 +177,7 @@ unsafe fn high_contrast_palette() -> Palette {
         star: txt,
         sel_ring: hltext,     // 선택 배경(COLOR_HIGHLIGHT) 위 대비 링
     }
-}
+}}
 
 /// 토스트 창이 쓰는 색 묶음 — [`current_palette`] 를 그대로 재사용한다(고대비·라이트·다크).
 /// 고대비에서는 시스템 색(창/글자/강조)만 나오므로 임의 색을 덮어쓰지 않는다.
@@ -240,20 +240,20 @@ const FONT_LABEL: i32 = 11; // bold
 
 #[inline]
 pub(crate) fn s(v: i32, scale: f64) -> i32 {
-    ((v as f64) * scale).round() as i32
+    unim_num::f64_to_i32((f64::from(v) * scale).round())
 }
 
 pub(crate) fn to_wide(s: &str) -> Vec<u16> {
     s.encode_utf16().collect()
 }
 
-pub(crate) unsafe fn make_font(height_logical: i32, scale: f64, bold: bool) -> HFONT {
+pub(crate) unsafe fn make_font(height_logical: i32, scale: f64, bold: bool) -> HFONT { unsafe {
     CreateFontW(
         -s(height_logical, scale),
         0,
         0,
         0,
-        if bold { FW_BOLD.0 as i32 } else { FW_NORMAL.0 as i32 },
+        if bold { FW_BOLD.0.cast_signed() } else { FW_NORMAL.0.cast_signed() },
         0,
         0,
         0,
@@ -261,27 +261,27 @@ pub(crate) unsafe fn make_font(height_logical: i32, scale: f64, bold: bool) -> H
         OUT_DEFAULT_PRECIS,
         CLIP_DEFAULT_PRECIS,
         CLEARTYPE_QUALITY,
-        (DEFAULT_PITCH.0 | FF_DONTCARE.0) as u32,
+        u32::from(DEFAULT_PITCH.0 | FF_DONTCARE.0),
         PCWSTR(to_wide("맑은 고딕\0").as_ptr()),
     )
-}
+}}
 
-pub(crate) unsafe fn fill(hdc: HDC, rect: &RECT, color: COLORREF) {
+pub(crate) unsafe fn fill(hdc: HDC, rect: &RECT, color: COLORREF) { unsafe {
     let brush = CreateSolidBrush(color);
     let _ = FillRect(hdc, rect, brush);
     let _ = DeleteObject(brush.into());
-}
+}}
 
 /// 선택 셀 위에 `thickness`px 두께의 대비 링을 그린다 (WCAG 1.4.11 형태 단서).
 ///
 /// 셀 배경색과 별개로 셀 테두리를 또렷하게 감싸, 색을 구분하기 어려운
 /// 사용자(색약·고대비)도 선택 위치를 형태로 인지하게 한다. FrameRect(1px)를
 /// 안쪽으로 1px 씩 좁혀 가며 `thickness` 번 그려 두께를 만든다.
-unsafe fn draw_ring(hdc: HDC, rect: &RECT, color: COLORREF, thickness: i32) {
+unsafe fn draw_ring(hdc: HDC, rect: &RECT, color: COLORREF, thickness: i32) { unsafe {
     let brush = CreateSolidBrush(color);
     let mut r = *rect;
     for _ in 0..thickness.max(1) {
-        let _ = FrameRect(hdc, &r, brush);
+        let _ = FrameRect(hdc, &raw const r, brush);
         r.left += 1;
         r.top += 1;
         r.right -= 1;
@@ -291,9 +291,9 @@ unsafe fn draw_ring(hdc: HDC, rect: &RECT, color: COLORREF, thickness: i32) {
         }
     }
     let _ = DeleteObject(brush.into());
-}
+}}
 
-pub(crate) unsafe fn draw_text(hdc: HDC, text: &str, rect: &RECT, color: COLORREF, fmt: DRAW_TEXT_FORMAT) {
+pub(crate) unsafe fn draw_text(hdc: HDC, text: &str, rect: &RECT, color: COLORREF, fmt: DRAW_TEXT_FORMAT) { unsafe {
     if text.is_empty() {
         return;
     }
@@ -301,30 +301,30 @@ pub(crate) unsafe fn draw_text(hdc: HDC, text: &str, rect: &RECT, color: COLORRE
     SetBkMode(hdc, TRANSPARENT);
     let mut wide = to_wide(text);
     let mut r = *rect;
-    let _ = DrawTextW(hdc, &mut wide, &mut r, fmt);
-}
+    let _ = DrawTextW(hdc, &mut wide, &raw mut r, fmt);
+}}
 
 /// 측정 전용: 한 폰트로 문자열 폭(논리 px, scale 적용 전 환산)을 잰다.
-unsafe fn text_width(hdc: HDC, text: &str, font: HFONT) -> i32 {
+unsafe fn text_width(hdc: HDC, text: &str, font: HFONT) -> i32 { unsafe {
     let old = SelectObject(hdc, font.into());
     let mut sz = SIZE::default();
     let wide = to_wide(text);
-    let _ = GetTextExtentPoint32W(hdc, &wide, &mut sz);
+    let _ = GetTextExtentPoint32W(hdc, &wide, &raw mut sz);
     SelectObject(hdc, old);
     sz.cx
-}
+}}
 
 /// 콘텐츠 크기(픽셀) 계산. scale 이 이미 곱해진 최종 픽셀 크기를 돌려준다.
 /// measuring HDC(메모리 DC) 가 필요해 호출자가 hdc 를 넘긴다.
-pub unsafe fn measure(hdc: HDC, rs: &RenderState, scale: f64) -> (i32, i32) {
+pub unsafe fn measure(hdc: HDC, rs: &RenderState, scale: f64) -> (i32, i32) { unsafe {
     if rs.is_compact() {
         measure_compact(hdc, rs, scale)
     } else {
         measure_grid(rs, scale)
     }
-}
+}}
 
-unsafe fn measure_compact(hdc: HDC, rs: &RenderState, scale: f64) -> (i32, i32) {
+unsafe fn measure_compact(hdc: HDC, rs: &RenderState, scale: f64) -> (i32, i32) { unsafe {
     let font_hanja = make_font(FONT_HANJA, scale, true);
     let font_mean = make_font(FONT_MEANING, scale, false);
     let mut max_w = s(COMPACT_MIN_W, scale);
@@ -334,7 +334,7 @@ unsafe fn measure_compact(hdc: HDC, rs: &RenderState, scale: f64) -> (i32, i32) 
             if cell.f & cell_flags::HAS_DATA == 0 {
                 continue;
             }
-            let label = rs.row_headers.get(r as usize).map(|h| h.0.as_str()).unwrap_or("");
+            let label = rs.row_headers.get(r as usize).map_or("", |h| h.0.as_str());
             let star = if cell.f & cell_flags::BOOKMARKED != 0 { " ★" } else { "" };
             let main = format!("{label} {}{star}", cell.t);
             let w = s(ROW_LABEL_W, scale)
@@ -351,9 +351,9 @@ unsafe fn measure_compact(hdc: HDC, rs: &RenderState, scale: f64) -> (i32, i32) 
     let _ = DeleteObject(font_mean.into());
     let max_w = max_w.min(s(COMPACT_MAX_W, scale));
     let footer = if rs.show_footer { s(FOOTER_H, scale) } else { 0 };
-    let h = s(HEADER_H, scale) + (rows as i32) * s(COMPACT_ROW_H, scale) + footer + s(PAD * 2, scale);
+    let h = s(HEADER_H, scale) + rows.cast_signed() * s(COMPACT_ROW_H, scale) + footer + s(PAD * 2, scale);
     (max_w, h)
-}
+}}
 
 fn measure_grid(rs: &RenderState, scale: f64) -> (i32, i32) {
     let emoji = !rs.tab_labels.is_empty();
@@ -364,15 +364,15 @@ fn measure_grid(rs: &RenderState, scale: f64) -> (i32, i32) {
     let footer = if rs.show_footer { s(FOOTER_H, scale) } else { 0 };
     // 이모지 탭은 격자 행과 같은 높이(CELL_H)로 열 레이블 아래에서 시작해 행과 1:1 정렬한다.
     // 본문 행 수 = 격자 행과 탭 개수(이모지 9개) 중 큰 쪽.
-    let n_tabs = if emoji { rs.tab_labels.len() as i32 } else { 0 };
-    let body_rows = (rs.rows as i32).max(n_tabs);
+    let n_tabs = if emoji { i32::try_from(rs.tab_labels.len()).unwrap_or(i32::MAX) } else { 0 };
+    let body_rows = rs.rows.cast_signed().max(n_tabs);
     let body_h = s(COL_LABEL_H, scale) + body_rows * s(CELL_H, scale);
     let h = s(HEADER_H, scale) + body_h + footer + s(PAD * 2, scale);
     (w, h)
 }
 
 /// 전체 렌더. `flash_on` = 현재 flash 타이머 활성 여부 (선택 셀 노란 배경).
-pub unsafe fn paint(hdc: HDC, rs: &RenderState, scale: f64, w: i32, h: i32, flash_on: bool) {
+pub unsafe fn paint(hdc: HDC, rs: &RenderState, scale: f64, w: i32, h: i32, flash_on: bool) { unsafe {
     // OS 테마/고대비에 맞는 팔레트를 매 페인트마다 감지(레지스트리+SPI 조회는
     // 저렴하고, WM_SETTINGCHANGE/WM_THEMECHANGED 재도색이 이 값을 갱신한다).
     let pal = current_palette();
@@ -466,7 +466,7 @@ pub unsafe fn paint(hdc: HDC, rs: &RenderState, scale: f64, w: i32, h: i32, flas
     if !emoji_cells.is_empty() {
         let full = RECT { left: 0, top: 0, right: w, bottom: h };
         // 글리프 px = 셀 높이 기반(중앙정렬). 셀보다 약간 작게.
-        let font_px = (s(CELL_H, scale) as f32) * 0.62;
+        let font_px = unim_num::i32_to_f32(s(CELL_H, scale)) * 0.62;
         let ok = crate::d2d::draw_emoji_cells(hdc, &full, font_px, &emoji_cells);
         if !ok {
             // 흑백 폴백 — GDI DrawText 로 동일 셀 텍스트(중앙) 그리기.
@@ -481,9 +481,9 @@ pub unsafe fn paint(hdc: HDC, rs: &RenderState, scale: f64, w: i32, h: i32, flas
             logln!("paint: D2D emoji unavailable — GDI monochrome fallback ({} cells)", emoji_cells.len());
         }
     }
-}
+}}
 
-unsafe fn paint_compact(hdc: HDC, rs: &RenderState, scale: f64, w: i32, _h: i32, flash_on: bool, pal: &Palette) {
+unsafe fn paint_compact(hdc: HDC, rs: &RenderState, scale: f64, w: i32, _h: i32, flash_on: bool, pal: &Palette) { unsafe {
     let pad = s(PAD, scale);
     let row_h = s(COMPACT_ROW_H, scale);
     let top0 = s(HEADER_H, scale) + pad;
@@ -492,7 +492,7 @@ unsafe fn paint_compact(hdc: HDC, rs: &RenderState, scale: f64, w: i32, _h: i32,
     let font_label = make_font(FONT_LABEL, scale, true);
     for r in 0..rs.rows {
         let Some(cell) = rs.cell_at(r, 0) else { continue };
-        let y = top0 + (r as i32) * row_h;
+        let y = top0 + r.cast_signed() * row_h;
         let row_rect = RECT {
             left: pad,
             top: y,
@@ -517,7 +517,7 @@ unsafe fn paint_compact(hdc: HDC, rs: &RenderState, scale: f64, w: i32, _h: i32,
         let text_color = if selected { pal.on_sel_text } else { pal.text };
         let mean_color = if selected { pal.on_sel_text } else { pal.subtext0 };
         // 행 레이블 (1.~9.).
-        let label = rs.row_headers.get(r as usize).map(|h| h.0.as_str()).unwrap_or("");
+        let label = rs.row_headers.get(r as usize).map_or("", |h| h.0.as_str());
         let old = SelectObject(hdc, font_label.into());
         let label_rect = RECT { left: pad + s(4, scale), top: y, right: pad + s(ROW_LABEL_W, scale), bottom: y + row_h };
         draw_text(hdc, label, &label_rect, if selected { pal.on_sel_text } else { pal.overlay1 }, DT_VCENTER | DT_SINGLELINE | DT_LEFT);
@@ -553,8 +553,9 @@ unsafe fn paint_compact(hdc: HDC, rs: &RenderState, scale: f64, w: i32, _h: i32,
     let _ = DeleteObject(font_main.into());
     let _ = DeleteObject(font_mean.into());
     let _ = DeleteObject(font_label.into());
-}
+}}
 
+#[allow(clippy::too_many_arguments)]
 unsafe fn paint_grid(
     hdc: HDC,
     rs: &RenderState,
@@ -564,7 +565,7 @@ unsafe fn paint_grid(
     flash_on: bool,
     emoji_cells: &mut Vec<crate::d2d::EmojiCell>,
     pal: &Palette,
-) {
+) { unsafe {
     let pad = s(PAD, scale);
     let emoji = !rs.tab_labels.is_empty();
     // 컬러 이모지 셀 텍스트는 D2D 가 담당 (§11.A) → kind==2 격자만.
@@ -575,32 +576,8 @@ unsafe fn paint_grid(
     // 격자 셀 시작 y(열 레이블 아래). 이모지 탭도 여기서 시작해 격자 행과 1:1 정렬한다.
     let cells_top = body_top + s(COL_LABEL_H, scale);
 
-    // 이모지 좌측 9 카테고리 탭.
     if emoji {
-        let font_tab = make_font(FONT_LABEL, scale, true);
-        let old = SelectObject(hdc, font_tab.into());
-        for (i, label) in rs.tab_labels.iter().enumerate() {
-            // 탭을 격자 행과 1:1 정렬: 열 레이블 아래(cells_top)에서 CELL_H 간격·높이로.
-            let y = cells_top + (i as i32) * s(CELL_H, scale);
-            let tab_rect = RECT { left: pad, top: y, right: pad + tab_w - s(4, scale), bottom: y + s(CELL_H, scale) - s(2, scale) };
-            let active = (i as u32) == rs.active_tab_index;
-            if active {
-                fill(hdc, &tab_rect, pal.sel_green);
-                // 활성 탭에도 대비 링 — 색 단독 의존 완화(형태 단서).
-                draw_ring(hdc, &tab_rect, pal.sel_ring, s(2, scale));
-            } else {
-                fill(hdc, &tab_rect, pal.surface0);
-            }
-            // 카테고리 레이블 우측 정렬 (POPUP_SPEC §11 v3.2): 레이블 끝에 붙은
-            // 선택키 "(a)/(s)/..." 가 모든 행에서 같은 우측 기준선에 정렬되어
-            // 세로 열로 보이게 한다. 탭 영역폭(tab_w) 고정이므로 DT_RIGHT 만으로
-            // 충분 — 별도 폭 측정 불필요. 이모지 모드(tab_labels 비어있지 않음)에서만 그려진다.
-            let mut tr = tab_rect;
-            tr.right -= s(6, scale);
-            draw_text(hdc, label, &tr, if active { pal.on_sel_text } else { pal.text }, DT_VCENTER | DT_SINGLELINE | DT_RIGHT);
-        }
-        SelectObject(hdc, old);
-        let _ = DeleteObject(font_tab.into());
+        paint_emoji_tabs(hdc, rs, scale, cells_top, pal);
     }
 
     // 상단 열 레이블 (항상 9개 — 팝업 폭 고정 정책).
@@ -610,9 +587,8 @@ unsafe fn paint_grid(
     for c in 0..GRID_COLS_FIXED {
         let (text, active) = rs
             .col_headers
-            .get(c as usize)
-            .map(|h| (h.0.as_str(), h.1))
-            .unwrap_or(("", false));
+            .get(usize::try_from(c).unwrap_or(0))
+            .map_or(("", false), |h| (h.0.as_str(), h.1));
         let x = cells_left + c * s(CELL_W, scale);
         let lr = RECT { left: x, top: body_top, right: x + s(CELL_W, scale), bottom: body_top + s(COL_LABEL_H, scale) };
         let col = if active { pal.hdr_active } else { pal.hdr_inactive };
@@ -634,9 +610,8 @@ unsafe fn paint_grid(
         let (text, active) = rs
             .row_headers
             .get(r as usize)
-            .map(|h| (h.0.as_str(), h.1))
-            .unwrap_or(("", false));
-        let y = cells_top + (r as i32) * s(CELL_H, scale);
+            .map_or(("", false), |h| (h.0.as_str(), h.1));
+        let y = cells_top + r.cast_signed() * s(CELL_H, scale);
         let lr = RECT { left: grid_left, top: y, right: grid_left + s(ROW_LABEL_W, scale), bottom: y + s(CELL_H, scale) };
         let col = if active { pal.hdr_active } else { pal.overlay1 };
         draw_text(hdc, text, &lr, col, DT_VCENTER | DT_SINGLELINE | DT_CENTER);
@@ -659,8 +634,8 @@ unsafe fn paint_grid(
     let old = SelectObject(hdc, font_cell.into());
     for c in 0..GRID_COLS_FIXED as u32 {
         for r in 0..rs.rows {
-            let x = cells_left + (c as i32) * s(CELL_W, scale);
-            let y = cells_top + (r as i32) * s(CELL_H, scale);
+            let x = cells_left + c.cast_signed() * s(CELL_W, scale);
+            let y = cells_top + r.cast_signed() * s(CELL_H, scale);
             let cr = RECT { left: x, top: y, right: x + s(CELL_W, scale) - s(2, scale), bottom: y + s(CELL_H, scale) - s(2, scale) };
             // cols 범위 밖 (col_headers 는 9개지만 데이터는 cols 열만) → 빈 셀.
             let cell = if c < rs.cols { rs.cell_at(r, c) } else { None };
@@ -707,7 +682,37 @@ unsafe fn paint_grid(
     }
     SelectObject(hdc, old);
     let _ = DeleteObject(font_cell.into());
-}
+}}
+
+/// 이모지 좌측 9 카테고리 탭.
+unsafe fn paint_emoji_tabs(hdc: HDC, rs: &RenderState, scale: f64, cells_top: i32, pal: &Palette) { unsafe {
+    let pad = s(PAD, scale);
+    let tab_w = s(TAB_W, scale);
+    let font_tab = make_font(FONT_LABEL, scale, true);
+    let old = SelectObject(hdc, font_tab.into());
+    for (i, label) in rs.tab_labels.iter().enumerate() {
+        // 탭을 격자 행과 1:1 정렬: 열 레이블 아래(cells_top)에서 CELL_H 간격·높이로.
+        let y = cells_top + i32::try_from(i).unwrap_or(i32::MAX) * s(CELL_H, scale);
+        let tab_rect = RECT { left: pad, top: y, right: pad + tab_w - s(4, scale), bottom: y + s(CELL_H, scale) - s(2, scale) };
+        let active = u32::try_from(i).unwrap_or(u32::MAX) == rs.active_tab_index;
+        if active {
+            fill(hdc, &tab_rect, pal.sel_green);
+            // 활성 탭에도 대비 링 — 색 단독 의존 완화(형태 단서).
+            draw_ring(hdc, &tab_rect, pal.sel_ring, s(2, scale));
+        } else {
+            fill(hdc, &tab_rect, pal.surface0);
+        }
+        // 카테고리 레이블 우측 정렬 (POPUP_SPEC §11 v3.2): 레이블 끝에 붙은
+        // 선택키 "(a)/(s)/..." 가 모든 행에서 같은 우측 기준선에 정렬되어
+        // 세로 열로 보이게 한다. 탭 영역폭(tab_w) 고정이므로 DT_RIGHT 만으로
+        // 충분 — 별도 폭 측정 불필요. 이모지 모드(tab_labels 비어있지 않음)에서만 그려진다.
+        let mut tr = tab_rect;
+        tr.right -= s(6, scale);
+        draw_text(hdc, label, &tr, if active { pal.on_sel_text } else { pal.text }, DT_VCENTER | DT_SINGLELINE | DT_RIGHT);
+    }
+    SelectObject(hdc, old);
+    let _ = DeleteObject(font_tab.into());
+}}
 
 /// 마우스 클릭(클라이언트 좌표 px)을 격자/탭/footer 영역에 매핑한다 (§11.E).
 ///
@@ -730,7 +735,7 @@ pub fn hit_test(rs: &RenderState, scale: f64, x: i32, y: i32, w: i32, h: i32) ->
     }
 }
 
-/// footer 전용 히트테스트 — footer top = client_h - s(FOOTER_H).
+/// footer 전용 히트테스트 — footer top = `client_h` - `s(FOOTER_H)`.
 /// page ◀/▶ 와 expand ⊞/⊟ 만 판정. paint 의 footer 좌표와 1:1.
 fn hit_test_footer(rs: &RenderState, scale: f64, x: i32, y: i32, w: i32, h: i32) -> Option<RevEvent> {
     use crate::protocol::evt_kind;
@@ -766,7 +771,7 @@ fn hit_test_footer(rs: &RenderState, scale: f64, x: i32, y: i32, w: i32, h: i32)
     None
 }
 
-/// 격자 모드 셀/탭 히트테스트 — paint_grid 와 동일 좌표 공식.
+/// 격자 모드 셀/탭 히트테스트 — `paint_grid` 와 동일 좌표 공식.
 fn hit_test_grid(rs: &RenderState, scale: f64, x: i32, y: i32) -> Option<RevEvent> {
     let pad = s(PAD, scale);
     let emoji = !rs.tab_labels.is_empty();
@@ -782,8 +787,8 @@ fn hit_test_grid(rs: &RenderState, scale: f64, x: i32, y: i32) -> Option<RevEven
         // 탭 가시 폭: paint 는 [pad, pad + tab_w - s(4)]. 적중 폭은 [pad, pad+tab_w) 로 둔다.
         if x >= pad && x < pad + tab_w && y >= cells_top {
             let i = (y - cells_top) / tab_h;
-            if i >= 0 && (i as usize) < rs.tab_labels.len() {
-                return Some(RevEvent::TabClick { index: i as u32 });
+            if i >= 0 && usize::try_from(i).unwrap_or(0) < rs.tab_labels.len() {
+                return Some(RevEvent::TabClick { index: i.cast_unsigned() });
             }
         }
     }
@@ -793,20 +798,19 @@ fn hit_test_grid(rs: &RenderState, scale: f64, x: i32, y: i32) -> Option<RevEven
     if x >= cells_left && y >= cells_top {
         let col = (x - cells_left) / s(CELL_W, scale);
         let row = (y - cells_top) / s(CELL_H, scale);
-        if (0..GRID_COLS_FIXED).contains(&col) && row >= 0 && (row as u32) < rs.rows {
-            let (row, col) = (row as u32, col as u32);
+        if (0..GRID_COLS_FIXED).contains(&col) && row >= 0 && row.cast_unsigned() < rs.rows {
+            let (row, col) = (row.cast_unsigned(), col.cast_unsigned());
             // 반드시 column-major cell_at 으로 HAS_DATA 확인 (§11.I).
-            if let Some(cell) = rs.cell_at(row, col) {
-                if cell.f & cell_flags::HAS_DATA != 0 {
+            if let Some(cell) = rs.cell_at(row, col)
+                && cell.f & cell_flags::HAS_DATA != 0 {
                     return Some(RevEvent::CellClick { row, col });
                 }
-            }
         }
     }
     None
 }
 
-/// 한자 compact 행 히트테스트 — paint_compact 와 동일 좌표 공식.
+/// 한자 compact 행 히트테스트 — `paint_compact` 와 동일 좌표 공식.
 fn hit_test_compact(rs: &RenderState, scale: f64, x: i32, y: i32) -> Option<RevEvent> {
     let pad = s(PAD, scale);
     let top0 = s(HEADER_H, scale) + pad;
@@ -816,15 +820,14 @@ fn hit_test_compact(rs: &RenderState, scale: f64, x: i32, y: i32) -> Option<RevE
         return None;
     }
     let row = (y - top0) / row_h;
-    if row < 0 || (row as u32) >= rs.rows {
+    if row < 0 || row.cast_unsigned() >= rs.rows {
         return None;
     }
-    let row = row as u32;
-    if let Some(cell) = rs.cell_at(row, 0) {
-        if cell.f & cell_flags::HAS_DATA != 0 {
+    let row = row.cast_unsigned();
+    if let Some(cell) = rs.cell_at(row, 0)
+        && cell.f & cell_flags::HAS_DATA != 0 {
             return Some(RevEvent::CellClick { row, col: 0 });
         }
-    }
     None
 }
 

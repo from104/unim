@@ -33,13 +33,12 @@ fn log_path() -> PathBuf {
 pub fn init() {
     let path = log_path();
     // 회전: 기존 파일이 5 MiB 초과면 .old 로 rename.
-    if let Ok(meta) = std::fs::metadata(&path) {
-        if meta.len() > ROTATE_BYTES {
+    if let Ok(meta) = std::fs::metadata(&path)
+        && meta.len() > ROTATE_BYTES {
             let old = path.with_extension("log.old");
             let _ = std::fs::remove_file(&old);
             let _ = std::fs::rename(&path, &old);
         }
-    }
     let file = OpenOptions::new().create(true).append(true).open(&path).ok();
     let pid = unsafe { GetCurrentProcessId() };
     let _ = LOG.set(Mutex::new(LogState { file, pid }));
@@ -69,8 +68,7 @@ pub fn log(msg: &str) {
         let _ = f.flush();
         // 실행 중 회전 — 렌더러는 로그인 동안 계속 살아 있어 기동 때만 보면 파일이 끝없이 자란다.
         if f.metadata()
-            .map(|m| m.len() > ROTATE_BYTES)
-            .unwrap_or(false)
+            .is_ok_and(|m| m.len() > ROTATE_BYTES)
         {
             let path = log_path();
             let old = path.with_extension("log.old");

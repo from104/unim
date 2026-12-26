@@ -5,7 +5,7 @@ use crate::keycode::{KeyCode, ModifierState};
 use crate::typefix::KoreanSimulator;
 use crate::typefix_blacklist::{BlacklistGate, Direction};
 
-use super::buffer::KeystrokeBuffer;
+use super::buffer::{KeystrokeBuffer, KeystrokeEntry};
 use super::dictionary::{count_korean_syllables, is_english_word_prefix};
 use super::{AtfOutcome, AtfSuppressReason, AutoTypeFixResult, DICTIONARY};
 
@@ -133,7 +133,7 @@ fn check_forward_outcome_impl<S: std::ops::DerefMut<Target = KoreanSimulator>>(
 
     // 영어 사전에 있으면 진짜 영어 → 스킵 (알파벳으로만 된 경우만 체크).
     // `skip_on_english_word=false`인 경우 이 억제 로직을 건너뛴다.
-    if config.skip_on_english_word && ascii.chars().all(|c| c.is_ascii_alphabetic()) {
+    if config.suppress.english_word && ascii.chars().all(|c| c.is_ascii_alphabetic()) {
         let lower = ascii.to_lowercase();
         if DICTIONARY.contains(lower.as_str()) {
             return AtfOutcome::NoMatch;
@@ -181,7 +181,7 @@ fn check_forward_outcome_impl<S: std::ops::DerefMut<Target = KoreanSimulator>>(
 
     if trigger == ForwardTrigger::Boundary {
         return AtfOutcome::Fix(AutoTypeFixResult {
-            delete_chars: ascii.chars().count() as u32,
+            delete_chars: u32::try_from(ascii.chars().count()).unwrap_or(u32::MAX),
             commit_text: converted.clone(),
             corrected: converted,
             original: ascii,
@@ -206,25 +206,7 @@ fn check_forward_outcome_impl<S: std::ops::DerefMut<Target = KoreanSimulator>>(
     } else {
         String::new()
     };
-    let mut last_syllable_start = total_keys;
-
-    for i in (1..total_keys).rev() {
-        let partial_ascii: String = entries[..i]
-            .iter()
-            .filter_map(|e| {
-                e.keycode
-                    .to_char_for_layout(english_layout, e.modifier.shift)
-            })
-            .collect();
-        if partial_ascii.is_empty() {
-            continue;
-        }
-        let partial_kor = sim.convert(&partial_ascii);
-        if partial_kor == target_prefix {
-            last_syllable_start = i;
-            break;
-        }
-    }
+    let last_syllable_start = find_last_syllable_start(&entries, &mut sim, &target_prefix, english_layout);
 
     // commit 부분과 replay 키 결정
     // converted(전체 eng_to_kor 결과)에서 마지막 글자를 제외하면 받침 분리가 자연스럽게 반영됨.
@@ -240,13 +222,25 @@ fn check_forward_outcome_impl<S: std::ops::DerefMut<Target = KoreanSimulator>>(
             .map(|e| (e.keycode, e.modifier))
             .collect();
 
+        // 재생 키만으로 마지막 글자가 다시 나와야 한다. 앞 음절을 고치는 규칙(순아래 모음
+        // 끌어오기: gkrryy = 하꾜)은 키열을 앞뒤로 나누면 같은 글자가 나오지 않는다(rryy = 꾜ㅛ).
+        // 그때는 지금 교정하지 않고 낱말 경계(전체 확정)에 맡긴다.
+        let replay_ascii: String = entries[last_syllable_start..]
+            .iter()
+            .filter_map(|e| e.keycode.to_char_for_layout(english_layout, e.modifier.shift))
+            .collect();
+        let last: String = conv_chars[conv_chars.len() - 1..].iter().collect();
+        if sim.convert(&replay_ascii) != last {
+            return AtfOutcome::NoMatch;
+        }
+
         (commit_only, replay)
     } else {
         (converted.clone(), Vec::new())
     };
 
     AtfOutcome::Fix(AutoTypeFixResult {
-        delete_chars: ascii.chars().count() as u32,
+        delete_chars: u32::try_from(ascii.chars().count()).unwrap_or(u32::MAX),
         commit_text,
         corrected: converted,
         original: ascii,
@@ -259,6 +253,32 @@ fn check_forward_outcome_impl<S: std::ops::DerefMut<Target = KoreanSimulator>>(
         replace_composition: buffer.word_mode,
         at_boundary: false,
     })
+}
+
+/// 앞부분만 변환했을 때 `target_prefix` 가 나오는 가장 긴 자리. 없으면 키 개수.
+fn find_last_syllable_start(
+    entries: &[KeystrokeEntry],
+    sim: &mut KoreanSimulator,
+    target_prefix: &str,
+    english_layout: &str,
+) -> usize {
+    for i in (1..entries.len()).rev() {
+        let partial_ascii: String = entries[..i]
+            .iter()
+            .filter_map(|e| {
+                e.keycode
+                    .to_char_for_layout(english_layout, e.modifier.shift)
+            })
+            .collect();
+        if partial_ascii.is_empty() {
+            continue;
+        }
+        let partial_kor = sim.convert(&partial_ascii);
+        if partial_kor == target_prefix {
+            return i;
+        }
+    }
+    entries.len()
 }
 
 /// 순방향 감지의 교정 결과만 필요한 호출자용 래퍼 ([`check_forward_outcome`] 의 `Fix` 만 반환).

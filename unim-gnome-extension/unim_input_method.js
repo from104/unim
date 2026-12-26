@@ -44,7 +44,7 @@ const MODIFIER_KEYSYMS = new Set([
  * 로컬 /usr/lib/x86_64-linux-gnu/mutter-14/Clutter-14.gir 실측 값:
  *   normal0, alpha1, digits2, number3, phone4, url5, email6, name7,
  *   password8, date9, time10, datetime11, terminal12.
- * UNIM ContentPurpose(src/config.rs:267-298): Normal0, Password1, Pin2,
+ * UNIM ContentPurpose(src/config/mode.rs): Normal0, Password1, Pin2,
  * Email3, Number4, Url5, Terminal6.
  *
  * GTK(GtkInputPurpose)·IBus(IBusInputPurpose)와 9·10 의 의미가 다르다
@@ -88,6 +88,11 @@ const PENDING_PURPOSE_TTL_US = 2_000_000;
 // 넉넉히 잡는다. 사람이 같은 글자를 다시 확정하기까지는 이보다 훨씬 오래 걸리고,
 // 가드는 1회 소비되면 즉시 해제되므로 과차단 위험은 없다.
 const COMMIT_ECHO_GUARD_MS = 300;
+
+/** 주입한 자가 BackSpace 를 기다리는 최대 시간(ms) — 넘기면 대기분을 버려 사용자 ⌫ 를 삼키지 않는다 */
+const SELF_BACKSPACE_TTL_MS = 1000;
+
+const CLUTTER_FLAG_REPEATED = Clutter.EventFlags?.REPEATED ?? (1 << 2);
 
 /** 마우스 버튼 눌림 비트 — 탐침이 `global.get_pointer()` 마스크에서 버튼만 뽑는 데 쓴다. */
 const POINTER_BUTTON_MASK = Clutter.ModifierType.BUTTON1_MASK |
@@ -165,6 +170,7 @@ class UnimInputMethod extends Clutter.InputMethod {
         this._keyHandler = null;
         /** @type {Function|null} 포커스 상실 콜백 */
         this._focusOutHandler = null;
+        this._replaceCancelHandler = null;
         /** @type {Function|null} 리셋 콜백 (팝업 정리 등) */
         this._resetHandler = null;
         /** @type {Function|null} 팝업이 보이는지 묻는 콜백 (빈 preedit 왕복 판정용, extension.js 가 설정) */
@@ -232,6 +238,14 @@ class UnimInputMethod extends Clutter.InputMethod {
          * @type {number}
          */
         this._selfBackspaceCount = 0;
+        /** 우리가 주입한 BackSpace 중 아직 못 본 RELEASE 수 — 본 PRESS 의 짝만 센다(사용자 ⌫ 의 RELEASE 를 깎지 않는다) */
+        this._selfBackspaceRelease = 0;
+        /** 자가 BS 기대 만료 시각(ms) — 이벤트가 끝내 안 오면 사용자 ⌫ 를 삼키지 않도록 버린다 */
+        this._selfBackspaceDeadlineMs = 0;
+        /** 사용자의 ⌫ 가 눌려 있는가(주입분 제외) — 눌린 동안 주입한 BackSpace 는 mutter 가 버린다 */
+        this._userBackspaceDown = false;
+        /** ⌫ 를 떼거나 자동 반복이 올 때 부를 함수(교체 대기) — `waitBackspaceRelease` */
+        this._backspaceWaitHandler = null;
         /**
          * 마지막으로 받은 surrounding text와 cursor/anchor.
          * gedit/gnome-text-editor처럼 선택 정보를 보내지 않는 앱에서도
@@ -354,11 +368,31 @@ class UnimInputMethod extends Clutter.InputMethod {
 
         // AutoTypeFix가 vkbd로 보낸 BackSpace는 IM 처리 없이 mutter에 직접 통과
         // (vkbd → mutter → IM filter 재진입 시 한글 엔진이 새 preedit을 깎는 self-feedback 차단)
-        // PRESS와 RELEASE를 각각 1씩 차감 (한 backspace = 2 이벤트)
-        if (keyval === Clutter.KEY_BackSpace && this._selfBackspaceCount > 0) {
-            this._selfBackspaceCount--;
-            unimLog('IME', `self-sent BackSpace 우회 (${typeName}, 남은=${this._selfBackspaceCount})`);
-            return false;
+        // 주입한 BackSpace 는 PRESS→RELEASE 쌍이다. PRESS 만 세고, 본 PRESS 의 RELEASE 만 짝으로 소비한다.
+        // 짝 없는 RELEASE(사용자 ⌫ 를 뗀 것)는 깎지 않는다.
+        if (keyval === Clutter.KEY_BackSpace && this._selfBackspaceExpired())
+            this._clearSelfBackspaces('만료');
+        if (keyval === Clutter.KEY_BackSpace && !this._isPhysicalKeyEvent(event)) {
+            if (eventType === Clutter.EventType.KEY_PRESS && this._selfBackspaceCount > 0) {
+                this._selfBackspaceCount--;
+                this._selfBackspaceRelease++;
+                unimLog('IME', `self-sent BackSpace 우회 (PRESS, 남은=${this._selfBackspaceCount})`);
+                return false;
+            }
+            if (eventType === Clutter.EventType.KEY_RELEASE && this._selfBackspaceRelease > 0) {
+                this._selfBackspaceRelease--;
+                unimLog('IME', `self-sent BackSpace 우회 (RELEASE, 남은=${this._selfBackspaceRelease})`);
+                return false;
+            }
+        }
+        if (keyval === Clutter.KEY_BackSpace) {
+            this._userBackspaceDown = eventType === Clutter.EventType.KEY_PRESS;
+            // 자동 반복이 시작됐으면 계속 지우려는 것이다 — 떼기를 기다리지 않고 교체를 마저 한다.
+            // 앱에 직접 삭제를 요청할 수 없으면 계속 기다리고 반복은 버린다. 화면이 멈춘 채 쌓였다가
+            // 뗀 뒤 한꺼번에 지우면 사용자가 바란 것보다 많이 지운다.
+            if (this._userBackspaceDown && (flags & CLUTTER_FLAG_REPEATED) &&
+                this._backspaceWaitHandler && !this._backspaceWaitHandler(false))
+                return true;
         }
 
         // 수정자 키 단독 입력은 IM이 가로채지 않음 (return false)
@@ -382,6 +416,7 @@ class UnimInputMethod extends Clutter.InputMethod {
         // (Mutter의 키 상태 추적 유지 — 누락 시 키 반복이 멈추지 않음)
         if (eventType !== Clutter.EventType.KEY_PRESS) {
             this.notify_key_event(event, false);
+            if (keyval === Clutter.KEY_BackSpace) this._backspaceWaitHandler?.(true);
             return true;
         }
 
@@ -494,6 +529,8 @@ class UnimInputMethod extends Clutter.InputMethod {
         unimLog('IME', `vfunc_focus_out 호출됨 (stack: popup commit 디버깅)`);
         unimProbe('focus_out', `gen=${this._facts.fieldGen}`);
         this._ffHoldUntilMs = 0;
+        this._cancelReplace('focus_out', true);
+        this._userBackspaceDown = false;   // 뗌이 이 필드로 오지 않는다
         this._cancelPoke('focus_out');
         this._cancelDeferredPreedit();
         // 1. 커밋 최우선: 로컬 preedit 백업
@@ -555,6 +592,7 @@ class UnimInputMethod extends Clutter.InputMethod {
     }
 
     vfunc_reset() {
+        this._cancelReplace('reset', false);
         this._cancelPoke('reset');
         this._cancelDeferredPreedit();
         this._probeReset(false);
@@ -585,7 +623,7 @@ class UnimInputMethod extends Clutter.InputMethod {
             const flushed = this._preeditText;
             this._preeditText = '';
             // 엔진 상태 초기화. 단 데몬의 Reset 은 비운 조합을 **CommitText 시그널로
-            // 되쏜다**(unim-dbus/src/service.rs 의 reset(): `Self::commit_text(...)`).
+            // 되쏜다**(unim-dbus/src/service/input_context.rs 의 reset(): `Self::commit_text(...)`).
             // 그 메아리는 비동기라 **캐럿이 이미 이동한 뒤에** 도착하고, 그대로 커밋하면
             // 클릭한 자리에 같은 글자가 한 번 더 들어간다. 이미 mutter 가 제자리에
             // 커밋했으므로 짧은 창 동안 같은 문자열의 메아리를 무시한다.
@@ -1327,13 +1365,113 @@ class UnimInputMethod extends Clutter.InputMethod {
     expectSelfBackspaces(count) {
         if (count <= 0) return;
         this._noteDocumentChanged();   // vkbd 백스페이스가 문서를 지운다
-        // 한 backspace = PRESS + RELEASE 두 이벤트
-        this._selfBackspaceCount += count * 2;
-        unimLog('IME', `expectSelfBackspaces: +${count} (대기 이벤트=${this._selfBackspaceCount})`);
+        // PRESS 만 센다(RELEASE 는 본 PRESS 마다 짝으로 생긴다). 만료 시각을 갱신한다.
+        this._selfBackspaceCount += count;
+        this._selfBackspaceDeadlineMs = Date.now() + SELF_BACKSPACE_TTL_MS;
+        unimLog('IME', `expectSelfBackspaces: +${count} (대기 PRESS=${this._selfBackspaceCount})`);
     }
 
     /**
-     * 커서 앞의 텍스트를 삭제 (TypeFIX용)
+     * 사용자의 ⌫ 가 눌려 있으면 떼거나 자동 반복이 올 때 handler 를 부르기로 하고 true.
+     * `cancelBackspaceWait` 로 끝낸다.
+     *
+     * mutter 는 같은 키의 눌림을 장치 구분 없이 세어, 이미 눌린 키의 press 를 버린다
+     * (meta-seat-impl.c `update_button_count`). 끌어오기·상용구 되돌리기처럼 ⌫ 가 교체를 일으키면
+     * 그 ⌫ 가 눌린 동안 vkbd 로 주입한 BackSpace 가 사라지므로 뗀 뒤에 보내야 한다.
+     * @param {function(boolean): boolean} handler - 인자는 뗐는가(false 면 아직 눌려 있다). 교체를 마쳤으면 true
+     * @returns {boolean} 눌려 있지 않으면 false(handler 를 부르지 않는다)
+     */
+    waitBackspaceRelease(handler) {
+        if (!this._userBackspaceDown) return false;
+        this._backspaceWaitHandler = handler;
+        return true;
+    }
+
+    /** ⌫ 떼기 대기를 취소한다. */
+    cancelBackspaceWait() {
+        this._backspaceWaitHandler = null;
+    }
+
+    /** 주입한 BackSpace 중 아직 돌아오지 않은 것이 있는가(만료분 제외) */
+    hasPendingSelfBackspaces() {
+        if (this._selfBackspaceExpired()) this._clearSelfBackspaces('만료');
+        return this._selfBackspaceCount > 0 || this._selfBackspaceRelease > 0;
+    }
+
+    /**
+     * 이벤트가 물리 키보드에서 왔다고 확실한가. 소스 장치에 장치 노드(/dev/input/eventN)가 있으면
+     * 물리 장치다 — 가상 키보드(vkbd)·원격 데스크톱 장치는 노드가 없다. 노드를 못 읽으면(null·미지원)
+     * 판정하지 않고 false 를 돌려 종전 계수 판정에 맡긴다. 즉 이 판정은 자가 BS 로 오인될 사용자 ⌫ 만 거른다.
+     * @param {Clutter.Event} event
+     * @returns {boolean}
+     */
+    _isPhysicalKeyEvent(event) {
+        try {
+            const dev = event.get_source_device?.();
+            return !!dev?.get_device_node?.();
+        } catch (_e) {
+            return false;
+        }
+    }
+
+    /** 자가 BS 기대가 만료됐는가 — 대기분이 남았는데 시한을 넘긴 경우 */
+    _selfBackspaceExpired() {
+        return (this._selfBackspaceCount > 0 || this._selfBackspaceRelease > 0) &&
+               Date.now() > this._selfBackspaceDeadlineMs;
+    }
+
+    /** 자가 BS 대기를 모두 버린다 — 포커스 이탈·reset·교체 취소·만료 때. */
+    _clearSelfBackspaces(reason) {
+        if (this._selfBackspaceCount > 0 || this._selfBackspaceRelease > 0)
+            unimLog('IME', `자가 BS 대기 폐기(${reason}): press=${this._selfBackspaceCount}, release=${this._selfBackspaceRelease}`);
+        this._selfBackspaceCount = 0;
+        this._selfBackspaceRelease = 0;
+        this._selfBackspaceDeadlineMs = 0;
+    }
+
+    /**
+     * 진행 중인 교체를 취소한다 — 자가 BS 대기를 버리고 extension 에 타이머·보류 정리를 맡긴다.
+     * @param {string} reason
+     * @param {boolean} discardQueue - 보류 키를 버리는가(포커스 이탈이면 true, reset 이면 false)
+     */
+    _cancelReplace(reason, discardQueue) {
+        // reset 은 계수를 지우지 않는다 — 이미 쏜 BS 가 아직 돌아오는 중일 수 있다(extension 이 판단).
+        if (reason !== 'reset') this._clearSelfBackspaces(reason);
+        try {
+            this._replaceCancelHandler?.(reason, discardQueue);
+        } catch (e) {
+            unimError('IME', `교체 취소 핸들러 오류: ${e.message}`);
+        }
+    }
+
+    /** 교체(AutoTypeFix 등) 취소 통지 핸들러 — extension 이 타이머·보류를 정리한다. */
+    setReplaceCancelHandler(handler) {
+        this._replaceCancelHandler = handler;
+    }
+
+    /** 현재 필드 세대 — 교체 타이머가 필드가 바뀌었는지 판정하는 데 쓴다. */
+    getFieldGen() {
+        return this._facts.fieldGen;
+    }
+
+    /**
+     * 이 칸에서 `deleteSurrounding(charCount)` 를 불러도 되는가.
+     *
+     * 앱이 주변 글을 알린 적이 없으면(터미널 등) mutter 가 가진 글이 NULL 이고
+     * `meta_wayland_text_input_focus_delete_surrounding` 은 그것을 검사하지 않아 **셸이 죽는다**.
+     * 이 필드에서 받은 글이 있고 커서 앞이 충분히 길 때만 허용한다.
+     * @param {number} charCount
+     * @returns {boolean}
+     */
+    canDeleteSurrounding(charCount) {
+        const c = this._facts.cache;
+        return this._hasFocus && !this.isSensitivePurpose() && !!c &&
+            c.gen === this._facts.fieldGen && c.cursor === c.anchor &&
+            c.cursor >= charCount && Array.from(c.text).length >= c.cursor;
+    }
+
+    /**
+     * 커서 앞의 텍스트를 삭제. 먼저 `canDeleteSurrounding` 을 확인할 것(아니면 셸이 죽을 수 있다).
      * @param {number} charCount - 삭제할 글자 수
      */
     deleteSurrounding(charCount) {

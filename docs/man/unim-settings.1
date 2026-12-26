@@ -1,4 +1,4 @@
-.TH UNIM-SETTINGS 1 "December 2026" "UNIM 0.5.1" "User Commands"
+.TH UNIM-SETTINGS 1 "December 2026" "UNIM 0.5.2" "User Commands"
 .SH NAME
 unim\-settings \- UNIM settings app and first\-run wizard (Slint)
 .SH SYNOPSIS
@@ -8,7 +8,7 @@ unim\-settings \- UNIM settings app and first\-run wizard (Slint)
 \fBunim\-settings\fR is the cross\-platform settings application for UNIM
 (Universal Next\-generation Input Method), built with Slint (winit + Skia)
 from a single codebase shared with the Windows build. It edits the same
-configuration file the daemon reads (\fI~/.config/unim/config.yaml\fR), with
+configuration file the daemon reads (\fI~/.config/unim/config.json\fR), with
 every change synced live to the running daemon over D\-Bus, and it hosts the
 first\-run installation wizard.
 .PP
@@ -42,10 +42,10 @@ not installed, the wizard writes \fBrun_im unim\fR to \fI~/.xinputrc\fR
 directly (same format im\-config uses).
 .SH FILES
 .TP
-.B ~/.config/unim/config.yaml
+.B ~/.config/unim/config.json
 User configuration file (single source of truth).
 .TP
-.B ~/.config/unim/hanja\-userdict.yaml
+.B ~/.config/unim/hanja\-userdict.json
 Hanja user dictionary edited on the "Hanja User Dictionary" page.
 .TP
 .B ~/.local/state/unim/wizard\-seen\-version

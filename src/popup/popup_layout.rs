@@ -10,7 +10,7 @@ use super::popup_state::PopupState;
 impl PopupState {
     /// 현재 페이지 레이아웃 재계산
     ///
-    /// Grid 종류(SpecialChar / Emoji / Hanja-expanded)는 **항상 rows=MAX_ROWS=9** 고정.
+    /// Grid 종류(SpecialChar / Emoji / Hanja-expanded)는 **항상 `rows=MAX_ROWS=9`** 고정.
     /// cols 만 `ceil(page_chars/9).clamp(1, 9)` 로 가변.
     ///
     /// 종전엔 rows 도 `ceil(page_chars/cols).min(9)` 로 가변이라, 부분 페이지(예:
@@ -47,9 +47,9 @@ impl PopupState {
         }
     }
 
-    /// 한자 팝업 확장 모드 토글 (current_page/선택 초기화).
+    /// 한자 팝업 확장 모드 토글 (`current_page/`선택 초기화).
     ///
-    /// 한자 단어(2음절 이상) 팝업은 1×9 목록 고정이라 no-op (POPUP_SPEC v3.5 §3.7-12).
+    /// 한자 단어(2음절 이상) 팝업은 1×9 목록 고정이라 no-op (`POPUP_SPEC` v3.5 §3.7-12).
     pub fn toggle_hanja_expanded(&mut self) {
         if self.kind != PopupKind::Hanja || self.hanja_word {
             return;
@@ -73,11 +73,13 @@ impl PopupState {
     }
 
     /// 한자 단어(2음절 이상) 팝업 여부 — 9×9 확장·⊞ 없음.
+    #[must_use]
     pub fn is_hanja_word(&self) -> bool {
         self.hanja_word
     }
 
     /// 한자 팝업 확장 모드 여부.
+    #[must_use]
     pub fn is_hanja_expanded(&self) -> bool {
         self.hanja_expanded
     }
@@ -141,6 +143,7 @@ impl PopupState {
     }
 
     /// 현재 선택된 항목의 전체 인덱스
+    #[must_use]
     pub fn selected_global_index(&self) -> Option<usize> {
         match self.kind {
             PopupKind::SpecialChar | PopupKind::Emoji => {
@@ -153,61 +156,73 @@ impl PopupState {
     // --- 접근자 ---
 
     /// 팝업 종류
+    #[must_use]
     pub fn kind(&self) -> PopupKind {
         self.kind
     }
 
     /// 대상 문자열
+    #[must_use]
     pub fn target(&self) -> &str {
         &self.target
     }
 
     /// 상단 행 레이블
+    #[must_use]
     pub fn top_row(&self) -> &str {
         &self.top_row
     }
 
     /// 현재 페이지 (0-based)
+    #[must_use]
     pub fn current_page(&self) -> usize {
         self.current_page
     }
 
     /// 전체 페이지 수
+    #[must_use]
     pub fn total_pages(&self) -> usize {
         self.total_pages
     }
 
     /// 선택 행
+    #[must_use]
     pub fn sel_row(&self) -> usize {
         self.sel_row
     }
 
     /// 선택 열
+    #[must_use]
     pub fn sel_col(&self) -> usize {
         self.sel_col
     }
 
     /// 현재 페이지 행 수
+    #[must_use]
     pub fn rows(&self) -> usize {
         self.rows
     }
 
     /// 현재 페이지 열 수
+    #[must_use]
     pub fn cols(&self) -> usize {
         self.cols
     }
 
     /// 전체 항목 수
+    #[must_use]
     pub fn total_items(&self) -> usize {
         self.items.len()
     }
 
     /// 전체 인덱스로 항목 텍스트 가져오기
+    #[must_use]
     pub fn get_item(&self, index: usize) -> Option<&str> {
-        self.items.get(index).map(|s| s.as_str())
+        self.items.get(index).map(std::string::String::as_str)
     }
 
     /// 전체 인덱스로 즐겨찾기 상태 조회 (한자 전용; 특수문자는 항상 false).
+    #[must_use]
     pub fn is_bookmarked(&self, index: usize) -> bool {
         self.bookmarks.get(index).copied().unwrap_or(false)
     }
@@ -267,7 +282,7 @@ impl PopupState {
     /// 전체 인덱스로 커서 위치를 강제 설정한다.
     ///
     /// 한자 즐겨찾기 토글 후 재정렬된 새 위치로 점프할 때 사용.
-    /// 페이지·sel_row·sel_col을 한 번에 갱신한다.
+    /// 페이지·`sel_row`·`sel_col`을 한 번에 갱신한다.
     /// 한자 expanded 모드는 col 우선 인덱싱(idx = col*rows + row)을 따른다.
     pub fn set_selected_global(&mut self, global_index: usize) {
         if global_index >= self.items.len() {
@@ -300,28 +315,30 @@ impl PopupState {
     }
 
     /// 전체 인덱스로 뜻 가져오기 (한자 전용)
+    #[must_use]
     pub fn get_meaning(&self, index: usize) -> Option<&str> {
-        self.meanings.get(index).map(|s| s.as_str())
+        self.meanings.get(index).map(std::string::String::as_str)
     }
 
     /// 특수문자 그리드에서 (row, col) 위치의 텍스트
+    #[must_use]
     pub fn cell_text(&self, row: usize, col: usize) -> Option<&str> {
         match self.kind {
             PopupKind::SpecialChar | PopupKind::Emoji => {
                 let global = self.special_global_index(row, col)?;
-                self.items.get(global).map(|s| s.as_str())
+                self.items.get(global).map(std::string::String::as_str)
             }
             PopupKind::Hanja => {
                 let global = self.hanja_global_index_rc(row, col)?;
-                self.items.get(global).map(|s| s.as_str())
+                self.items.get(global).map(std::string::String::as_str)
             }
         }
     }
 
-    /// 엔진의 PopupNavigate 시그널에서 받은 상태로 갱신
+    /// 엔진의 `PopupNavigate` 시그널에서 받은 상태로 갱신
     ///
     /// 엔진 위임 모델에서 팝업 UI가 엔진의 상태를 반영할 때 사용.
-    /// page/sel_row/sel_col만 설정하고 레이아웃을 재계산한다.
+    /// `page/sel_row/sel_col`만 설정하고 레이아웃을 재계산한다.
     pub fn set_navigate_state(&mut self, page: usize, sel_row: usize, sel_col: usize) {
         if page < self.total_pages {
             self.current_page = page;
@@ -334,30 +351,34 @@ impl PopupState {
     // === Emoji 전용 접근자/뮤테이터 (PR #1) ===
 
     /// 현재 카테고리 인덱스 (이모지 팝업, 다른 kind 에선 0).
+    #[must_use]
     pub fn emoji_cat_index(&self) -> usize {
         self.cat_index
     }
 
     /// 카테고리 메타 슬라이스 (이모지 팝업 좌측 탭 렌더링용).
+    #[must_use]
     pub fn emoji_categories(&self) -> &[crate::popup::popup_state::EmojiCatMeta] {
         &self.categories
     }
 
-    /// 'Recent' 탭 캐시 — cat_index=0 일 때 items 와 동일.
+    /// 'Recent' 탭 캐시 — `cat_index=0` 일 때 items 와 동일.
+    #[must_use]
     pub fn emoji_recent(&self) -> &[String] {
         &self.recent_emojis
     }
 
-    /// 현재 카테고리의 emoji 풀 슬라이스 (외부 RPC 가 ShowEmojiPopupV2 payload 를
+    /// 현재 카테고리의 emoji 풀 슬라이스 (외부 RPC 가 `ShowEmojiPopupV2` payload 를
     /// 재구성할 때 사용한다).
+    #[must_use]
     pub fn emoji_items(&self) -> &[String] {
         &self.items
     }
 
     /// 카테고리 전환 시 emoji pool 갱신 (엔진 전용).
     ///
-    /// `cat_index` 가 [0, categories.len()) 범위가 아니면 무시한다.
-    /// `total_in_cat` 은 카테고리 전체 emoji 수 (total_pages 재계산용).
+    /// `cat_index` 가 [0, `categories.len()`) 범위가 아니면 무시한다.
+    /// `total_in_cat` 은 카테고리 전체 emoji 수 (`total_pages` 재계산용).
     /// 호출 시 페이지·셀 위치를 모두 0,0 으로 리셋한다.
     pub fn replace_for_emoji_category(
         &mut self,
@@ -387,7 +408,7 @@ impl PopupState {
 
     /// 'Recent' 캐시 갱신 (MRU bump 후 엔진이 호출).
     ///
-    /// cat_index=0 (Recent 탭) 일 때 `items` 도 함께 갱신한다 — 같은 페이지를
+    /// `cat_index=0` (Recent 탭) 일 때 `items` 도 함께 갱신한다 — 같은 페이지를
     /// 보고 있으면 emoji 위치 이동이 즉시 반영된다.
     pub fn update_emoji_recent(&mut self, recent: Vec<String>) {
         if self.kind != PopupKind::Emoji {
@@ -413,6 +434,7 @@ impl PopupState {
     }
 
     /// 한자 페이지 항목 (한자, 뜻) 슬라이스
+    #[must_use]
     pub fn hanja_page_items(&self) -> Vec<(&str, &str)> {
         let start = self.current_page * self.page_size;
         let end = (start + self.page_size).min(self.items.len());

@@ -17,7 +17,7 @@ fn main() {
     {
         embed_version_rc(
             None,
-            "UNIM Korean IME — Popup Renderer",
+            "UNIM Korean IME - Popup Renderer",
             "unim-popup-win.exe",
             "VFT_APP",
         );

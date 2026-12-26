@@ -6,7 +6,7 @@
 //! (Preload 기록·HKL 로드·매 로그인 MS 한국어 어셈블리 덮어쓰기)는 **제거**됐다.
 //!
 //! 이 모듈에 남은 것은 기존 설치본 잔재 정리용 [`remove_substitute_and_assembly`]
-//! 뿐이다. **WiX 에 배선된 CustomAction 이 아니다** — `unim-popup-win.exe
+//! 뿐이다. **`WiX` 에 배선된 `CustomAction` 이 아니다** — `unim-popup-win.exe
 //! --deactivate-imm32` 플래그(`unim-popup-win/src/main.rs`)로 수동 호출하는
 //! 레거시 개발 빌드 정리용 명령이다. MSI 설치·제거 시퀀스(`installer/wix/unim.wxs`)
 //! 에는 걸려 있지 않다. 과거 버전이 박았을 수 있는 `HKCU\Keyboard Layout\Substitutes`
@@ -44,7 +44,7 @@ const LOG_FILE: &str = "unim-activation.log";
 const ASSEMBLIES_LANGID_SUBKEY: &str =
     "SOFTWARE\\Microsoft\\CTF\\Assemblies\\0x00000412";
 
-/// Assembly 의 카테고리 GUID 서브키 = TIP_KEYBOARD(MS 한국어 항목이 쓰는 것과 동일).
+/// Assembly 의 카테고리 GUID 서브키 = `TIP_KEYBOARD`(`MS` 한국어 항목이 쓰는 것과 동일).
 const ASSEMBLY_CATEGORY_GUID: &str = "{34745C63-B2F0-4784-8B67-5E12C8701A31}";
 
 /// 과거 UNIM TSF TIP CLSID — 언인스톨 복원 가드에 쓴다(이 CLSID 가 박혀 있을 때만
@@ -52,13 +52,13 @@ const ASSEMBLY_CATEGORY_GUID: &str = "{34745C63-B2F0-4784-8B67-5E12C8701A31}";
 /// `{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}`.
 const UNIM_TSF_CLSID: &str = "{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}";
 
-/// KeyboardLayout REG_DWORD = (hiword langid | loword langid) = 0x0412_0412.
+/// `KeyboardLayout` `REG_DWORD` = (hiword langid | loword langid) = `0x0412_0412`.
 /// MS 한국어 항목 실측값과 동일.
 const ASSEMBLY_KEYBOARD_LAYOUT: u32 = 0x0412_0412;
 
 /// 언인스톨 복원용 MS 한국어 기본 CLSID(실측 덤프). Microsoft 한국어 IME TIP.
 const MS_KOREAN_CLSID: &str = "{A028AE76-01B1-46C2-99C4-ACD9858AE02F}";
-/// 언인스톨 복원용 MS 한국어 LanguageProfile GUID(실측 덤프).
+/// 언인스톨 복원용 MS 한국어 `LanguageProfile` GUID(실측 덤프).
 const MS_KOREAN_PROFILE_GUID: &str = "{B5FE1F02-D5F2-4445-9C03-C568F23C99A1}";
 
 /// `HKCU\Keyboard Layout\Substitutes` 하위 경로.
@@ -82,7 +82,7 @@ fn null_hkey() -> HKEY {
 ///
 /// Assembly 키 자체를 삭제하면 한국어가 무항목이 될 수 있으므로 **삭제가 아니라
 /// MS 한국어 기본값으로 복원**한다(실측 덤프값). Substitutes 는 우리가 넣은 값만 삭제.
-/// fail-soft: 실패는 로깅만. MSI ForceDeleteOnUninstall 과 함께 호출되도 무해(idempotent).
+/// fail-soft: 실패는 로깅만. MSI `ForceDeleteOnUninstall` 과 함께 호출되도 무해(idempotent).
 pub fn remove_substitute_and_assembly() {
     // ── (1) Substitutes 값 삭제(우리 값만) ────────────────────────────────
     match delete_substitute() {
@@ -99,20 +99,20 @@ pub fn remove_substitute_and_assembly() {
     }
 }
 
-/// `hkey` 에서 `name` 값을 REG_SZ 로 읽어 UTF-8 String 으로 반환(없으면 None).
+/// `hkey` 에서 `name` 값을 `REG_SZ` 로 읽어 UTF-8 String 으로 반환(없으면 None).
 fn query_string_value(hkey: HKEY, name: &str) -> Option<String> {
     let name_w = to_wide(name);
     let mut buf = [0u16; MAX_PATH as usize];
-    let mut cb = (buf.len() * 2) as u32; // 바이트 단위 버퍼 크기.
+    let mut cb = u32::try_from(buf.len() * 2).unwrap_or(u32::MAX); // 바이트 단위 버퍼 크기.
     let mut ty = REG_VALUE_TYPE::default();
     let err = unsafe {
         RegQueryValueExW(
             hkey,
             PCWSTR(name_w.as_ptr()),
             Some(std::ptr::null()),
-            Some(&mut ty),
-            Some(buf.as_mut_ptr() as *mut u8),
-            Some(&mut cb),
+            Some(&raw mut ty),
+            Some(buf.as_mut_ptr().cast::<u8>()),
+            Some(&raw mut cb),
         )
     };
     if err.is_err() {
@@ -133,29 +133,27 @@ fn to_wide(s: &str) -> Vec<u16> {
 
 // ── Substitutes / Assemblies 헬퍼 ────────────────────────────────────────────
 
-/// `name` REG_SZ 값을 idempotent 로 기록(기존값이 같으면 write 스킵, 다르면 갱신).
+/// `name` `REG_SZ` 값을 idempotent 로 기록(기존값이 같으면 write 스킵, 다르면 갱신).
 /// 반환: true=write 수행, false=이미 일치해 스킵.
 fn upsert_string(hkey: HKEY, name: &str, value: &str) -> windows::core::Result<bool> {
-    if let Some(cur) = query_string_value(hkey, name) {
-        if cur.eq_ignore_ascii_case(value) {
+    if let Some(cur) = query_string_value(hkey, name)
+        && cur.eq_ignore_ascii_case(value) {
             return Ok(false);
         }
-    }
     let name_w = to_wide(name);
     let value_w = to_wide(value);
     let bytes =
-        unsafe { std::slice::from_raw_parts(value_w.as_ptr() as *const u8, value_w.len() * 2) };
+        unsafe { std::slice::from_raw_parts(value_w.as_ptr().cast::<u8>(), value_w.len() * 2) };
     unsafe { RegSetValueExW(hkey, PCWSTR(name_w.as_ptr()), Some(0), REG_SZ, Some(bytes)) }.ok()?;
     Ok(true)
 }
 
-/// `name` REG_DWORD 값을 idempotent 로 기록(기존값이 같으면 write 스킵).
+/// `name` `REG_DWORD` 값을 idempotent 로 기록(기존값이 같으면 write 스킵).
 fn upsert_dword(hkey: HKEY, name: &str, value: u32) -> windows::core::Result<bool> {
-    if let Some(cur) = query_dword_value(hkey, name) {
-        if cur == value {
+    if let Some(cur) = query_dword_value(hkey, name)
+        && cur == value {
             return Ok(false);
         }
-    }
     let name_w = to_wide(name);
     let bytes = value.to_ne_bytes();
     unsafe { RegSetValueExW(hkey, PCWSTR(name_w.as_ptr()), Some(0), REG_DWORD, Some(&bytes)) }
@@ -163,7 +161,7 @@ fn upsert_dword(hkey: HKEY, name: &str, value: u32) -> windows::core::Result<boo
     Ok(true)
 }
 
-/// `hkey` 에서 `name` REG_DWORD 값을 읽는다(없거나 타입 불일치면 None).
+/// `hkey` 에서 `name` `REG_DWORD` 값을 읽는다(없거나 타입 불일치면 None).
 fn query_dword_value(hkey: HKEY, name: &str) -> Option<u32> {
     let name_w = to_wide(name);
     let mut data = 0u32;
@@ -174,9 +172,9 @@ fn query_dword_value(hkey: HKEY, name: &str) -> Option<u32> {
             hkey,
             PCWSTR(name_w.as_ptr()),
             Some(std::ptr::null()),
-            Some(&mut ty),
-            Some(&mut data as *mut u32 as *mut u8),
-            Some(&mut cb),
+            Some(&raw mut ty),
+            Some((&raw mut data).cast::<u8>()),
+            Some(&raw mut cb),
         )
     };
     if err.is_err() || ty != REG_DWORD || cb != 4 {
@@ -227,7 +225,7 @@ fn open_hkcu_key(subkey: &str, access: REG_SAM_FLAGS) -> windows::core::Result<H
             PCWSTR(sub_w.as_ptr()),
             Some(0),
             access,
-            &mut hkey,
+            &raw mut hkey,
         )
     }
     .ok()?;
@@ -238,14 +236,14 @@ fn open_hkcu_key(subkey: &str, access: REG_SAM_FLAGS) -> windows::core::Result<H
 mod tests {
     use super::*;
 
-    /// to_wide 는 NUL 종단된다.
+    /// `to_wide` 는 NUL 종단된다.
     #[test]
     fn to_wide_nul_terminated() {
         let w = to_wide("AB");
         assert_eq!(w, vec![0x41, 0x42, 0x00]);
     }
 
-    /// null_hkey 는 null 핸들이다.
+    /// `null_hkey` 는 null 핸들이다.
     #[test]
     fn null_hkey_is_null() {
         assert!(null_hkey().0.is_null());
@@ -258,13 +256,13 @@ mod tests {
         assert_eq!(UNIM_TSF_CLSID, "{A1B2C3D4-E5F6-7890-ABCD-EF1234567890}");
     }
 
-    /// Assembly 카테고리 GUID = TIP_KEYBOARD(실측 MS 한국어 항목과 동일).
+    /// Assembly 카테고리 GUID = `TIP_KEYBOARD`(실측 MS 한국어 항목과 동일).
     #[test]
     fn assembly_category_is_tip_keyboard() {
         assert_eq!(ASSEMBLY_CATEGORY_GUID, "{34745C63-B2F0-4784-8B67-5E12C8701A31}");
     }
 
-    /// KeyboardLayout DWORD = 0x04120412(실측값).
+    /// `KeyboardLayout` DWORD = 0x04120412(실측값).
     #[test]
     fn assembly_keyboard_layout_value() {
         assert_eq!(ASSEMBLY_KEYBOARD_LAYOUT, 0x0412_0412);

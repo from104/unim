@@ -9,8 +9,8 @@ use unim::config::Config;
 use unim_windows_common::help;
 use unim_windows_common::ime;
 
-/// OS 기본 UI 언어가 한국어(LANG_KOREAN=0x12)인지 판정.
-/// GetUserDefaultUILanguage 는 하위 10비트가 primary language id.
+/// OS 기본 UI 언어가 한국어(`LANG_KOREAN`=0x12)인지 판정.
+/// `GetUserDefaultUILanguage` 는 하위 10비트가 primary language id.
 pub fn ui_language_is_korean() -> bool {
     // 판정은 unim-windows-common 한 곳에 둔다 — 언어바(unim-tsf)와 판정이 갈리면
     // 같은 PC 에서 앱마다 다른 언어의 매뉴얼이 열린다.
@@ -27,7 +27,7 @@ pub fn ui_language_is_korean() -> bool {
 /// (원시 포인터라 스코프 이탈만으로는 커널 핸들이 닫히지 않는다).
 pub fn acquire_singleton_or_foreground() -> bool {
     use std::ffi::c_void;
-    extern "system" {
+    unsafe extern "system" {
         fn CreateMutexW(attrs: *const c_void, owner: i32, name: *const u16) -> *mut c_void;
         fn GetLastError() -> u32;
         fn FindWindowW(class: *const u16, window: *const u16) -> *mut c_void;
@@ -71,8 +71,8 @@ pub fn acquire_singleton_or_foreground() -> bool {
     false
 }
 
-/// 저장 후 데몬 통지 — Windows 는 no-op. TSF DLL 이 config.yaml mtime 폴링으로
-/// 스스로 reload 하므로(text_service.rs::maybe_reload_config) 별도 IPC 가 없다.
+/// 저장 후 데몬 통지 — Windows 는 no-op. TSF DLL 이 config.json mtime 폴링으로
+/// 스스로 reload 하므로(`text_service/service_state.rs` 의 `maybe_reload_config`) 별도 IPC 가 없다.
 /// Linux 백엔드와 함수 표면을 맞추기 위한 대칭 no-op.
 pub fn notify_config_saved(_cfg: &Config, _label: &str) {}
 

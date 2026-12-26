@@ -13,16 +13,18 @@ pub struct KeyStat {
 }
 
 impl KeyStat {
+    #[must_use]
     pub fn ratio(&self) -> f64 {
         if self.attempts == 0 {
             0.0
         } else {
-            self.errors as f64 / self.attempts as f64
+            f64::from(self.errors) / f64::from(self.attempts)
         }
     }
 }
 
-/// LayoutRows의 한 행에서 col 인덱스의 라벨을 가져온다 (없으면 빈 문자열).
+/// `LayoutRows`의 한 행에서 col 인덱스의 라벨을 가져온다 (없으면 빈 문자열).
+#[must_use]
 pub fn cell_label_at(rows: &LayoutRows, row: u8, col: u8) -> &str {
     let row_slice: &Vec<String> = match row {
         0 => &rows.row1,
@@ -31,7 +33,31 @@ pub fn cell_label_at(rows: &LayoutRows, row: u8, col: u8) -> &str {
         3 => &rows.row4,
         _ => return "",
     };
-    row_slice.get(col as usize).map(|s| s.as_str()).unwrap_or("")
+    row_slice.get(col as usize).map_or("", std::string::String::as_str)
+}
+
+/// QWERTY 기준 ASCII 키 → (row, col) 매핑.
+/// 숫자열 끝(index 13)에 backslash(`\`/`|`) 가 저장된다 (UNIM 키맵 데이터 규약).
+#[must_use]
+pub fn qwerty_position(byte: u8) -> Option<(u8, u8)> {
+    const ROW0: &[u8] = b"`1234567890-=\\";
+    const ROW1: &[u8] = b"qwertyuiop[]";
+    const ROW2: &[u8] = b"asdfghjkl;'";
+    const ROW3: &[u8] = b"zxcvbnm,./";
+    let b = byte.to_ascii_lowercase();
+    if let Some(i) = ROW0.iter().position(|&c| c == b) {
+        return Some((0, u8::try_from(i).unwrap_or(u8::MAX)));
+    }
+    if let Some(i) = ROW1.iter().position(|&c| c == b) {
+        return Some((1, u8::try_from(i).unwrap_or(u8::MAX)));
+    }
+    if let Some(i) = ROW2.iter().position(|&c| c == b) {
+        return Some((2, u8::try_from(i).unwrap_or(u8::MAX)));
+    }
+    if let Some(i) = ROW3.iter().position(|&c| c == b) {
+        return Some((3, u8::try_from(i).unwrap_or(u8::MAX)));
+    }
+    None
 }
 
 #[cfg(test)]
@@ -66,27 +92,4 @@ mod tests {
         assert_eq!(cell_label_at(&rows, 0, 5), "");
         assert_eq!(cell_label_at(&rows, 7, 0), "");
     }
-}
-
-/// QWERTY 기준 ASCII 키 → (row, col) 매핑.
-/// 숫자열 끝(index 13)에 backslash(`\`/`|`) 가 저장된다 (UNIM 키맵 데이터 규약).
-pub fn qwerty_position(byte: u8) -> Option<(u8, u8)> {
-    let b = byte.to_ascii_lowercase();
-    const ROW0: &[u8] = b"`1234567890-=\\";
-    const ROW1: &[u8] = b"qwertyuiop[]";
-    const ROW2: &[u8] = b"asdfghjkl;'";
-    const ROW3: &[u8] = b"zxcvbnm,./";
-    if let Some(i) = ROW0.iter().position(|&c| c == b) {
-        return Some((0, i as u8));
-    }
-    if let Some(i) = ROW1.iter().position(|&c| c == b) {
-        return Some((1, i as u8));
-    }
-    if let Some(i) = ROW2.iter().position(|&c| c == b) {
-        return Some((2, i as u8));
-    }
-    if let Some(i) = ROW3.iter().position(|&c| c == b) {
-        return Some((3, i as u8));
-    }
-    None
 }

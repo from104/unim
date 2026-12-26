@@ -1,7 +1,7 @@
 //! UNIM Indicator — 시스템 트레이 백그라운드 프로세스.
 //!
 //! 한 책임, 한 프로세스 원칙:
-//!   - 트레이 indicator + DBus watcher 만 담당.
+//!   - 트레이 indicator + `DBus` watcher 만 담당.
 //!   - 설정 다이얼로그는 `unim-settings` 프로세스 spawn.
 //!   - popup(한자/특수문자/이모지)은 `unim-popup-service` 별도 프로세스.
 
@@ -86,14 +86,18 @@ fn main() {
                         frontends,
                         has_gnome
                     );
-                    if !has_gnome {
-                        dbus_controller.spawn_start();
+                    // GNOME 확장이 이미 표시 중이면 트레이를 숨김 상태로 둔다. 그냥 건너뛰면
+                    // 패널 감시(watch_sni_watcher)가 "등록 안 됨"으로 보고 트레이를 띄운다.
+                    if has_gnome {
+                        dbus_controller.stop_async().await;
+                    } else {
+                        dbus_controller.start_async().await;
                     }
                 } else {
-                    dbus_controller.spawn_start();
+                    dbus_controller.start_async().await;
                 }
             } else {
-                dbus_controller.spawn_start();
+                dbus_controller.start_async().await;
             }
 
             dbus_client::watch_dbus_signals(

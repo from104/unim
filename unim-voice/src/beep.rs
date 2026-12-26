@@ -68,7 +68,7 @@ fn ms_to_samples(ms: u32) -> u32 {
 /// 사인파 여러 음을 사이 공백과 함께 이은 16-bit mono PCM WAV(앞뒤 5 ms 페이드).
 #[cfg(any(windows, test))]
 fn synth_seq(freqs: &[f32], tone_ms: u32, gap_ms: u32) -> Vec<u8> {
-    let count = freqs.len() as u32;
+    let count = u32::try_from(freqs.len()).unwrap_or(u32::MAX);
     let tone = ms_to_samples(tone_ms);
     let gap = ms_to_samples(gap_ms);
     let fade = ms_to_samples(5).max(1);
@@ -92,10 +92,10 @@ fn synth_seq(freqs: &[f32], tone_ms: u32, gap_ms: u32) -> Vec<u8> {
             buf.resize(buf.len() + gap as usize * 2, 0);
         }
         for i in 0..tone {
-            let env = (i.min(tone - 1 - i) as f32 / fade as f32).min(1.0);
+            let env = (unim_num::u32_to_f32(i.min(tone - 1 - i)) / unim_num::u32_to_f32(fade)).min(1.0);
             let s =
-                (2.0 * std::f32::consts::PI * hz * i as f32 / WAV_RATE as f32).sin() * 0.35 * env;
-            buf.extend_from_slice(&((s * i16::MAX as f32) as i16).to_le_bytes());
+                (2.0 * std::f32::consts::PI * hz * unim_num::u32_to_f32(i) / unim_num::u32_to_f32(WAV_RATE)).sin() * 0.35 * env;
+            buf.extend_from_slice(&unim_num::f32_to_i16(s * f32::from(i16::MAX)).to_le_bytes());
         }
     }
     buf
@@ -110,12 +110,12 @@ mod tests {
     fn wav_has_expected_size_and_header() {
         let wav = tones(true);
         let samples = ms_to_samples(VOICE_TONE_MS) * 2 + ms_to_samples(VOICE_GAP_MS);
-        assert_eq!(wav.len() as u32, 44 + samples * 2);
+        assert_eq!(u32::try_from(wav.len()).unwrap_or(u32::MAX), 44 + samples * 2);
         assert_eq!(&wav[..4], b"RIFF");
         assert_eq!(&wav[8..16], b"WAVEfmt ");
         assert_eq!(
             u32::from_le_bytes(wav[4..8].try_into().unwrap()),
-            wav.len() as u32 - 8
+            u32::try_from(wav.len()).unwrap_or(u32::MAX) - 8
         );
         assert_eq!(tones(true).len(), tones(false).len());
         assert_ne!(

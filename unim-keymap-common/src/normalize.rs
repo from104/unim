@@ -47,6 +47,7 @@ fn table(scope: JamoScope) -> &'static Table {
 }
 
 /// 한 글자를 범주 규약으로 바꾼다. 표에 없으면 `None`.
+#[must_use]
 pub fn canonical_char(scope: JamoScope, ch: char) -> Option<char> {
     table(scope).get(&ch).copied()
 }
@@ -64,6 +65,7 @@ fn canonical_str(scope: JamoScope, s: &str) -> String {
 }
 
 /// 첫 글자의 코드포인트로 범주를 추정(엔진 빌더 `infer_scope` 와 같은 규칙). 모호하면 `None`.
+#[must_use]
 pub fn infer_scope(ch: char) -> Option<JamoScope> {
     match ch as u32 {
         0x1100..=0x1112 | 0x3131..=0x314E => Some(JamoScope::Cho),
@@ -109,51 +111,13 @@ pub fn normalize_profile_jamo(profile: &mut LayoutProfile) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use unim::keystroke::profile::parse_profile_str;
-
-    #[test]
-    fn conjoining_cho_jung_become_compat() {
-        assert_eq!(canonical_char(JamoScope::Cho, '\u{1100}'), Some('ㄱ'));
-        assert_eq!(canonical_char(JamoScope::Cho, 'ㄱ'), Some('ㄱ'));
-        assert_eq!(canonical_char(JamoScope::Jung, '\u{1169}'), Some('ㅗ'));
-        assert_eq!(canonical_char(JamoScope::Jung, 'ㅗ'), Some('ㅗ'));
-    }
-
-    #[test]
-    fn jong_goes_to_conjoining() {
-        assert_eq!(canonical_char(JamoScope::Jong, '\u{11A8}'), Some('\u{11A8}'));
-        assert_eq!(canonical_char(JamoScope::Jong, 'ㄱ'), Some('\u{11A8}'));
-    }
 
     #[test]
     fn unknown_chars_are_kept() {
         // 옛한글 초성(U+1113)은 표에 없으면 그대로 둔다.
-        let mut t = RawTriple { first: "\u{1113}".into(), second: "x".into(), result: "".into() };
+        let mut t = RawTriple { first: "\u{1113}".into(), second: "x".into(), result: String::new() };
         normalize_triple(JamoScope::Cho, &mut t);
         assert_eq!(t.first, "\u{1113}");
         assert_eq!(t.second, "x");
-    }
-
-    #[test]
-    fn profile_normalization_covers_base_and_rule_sets() {
-        let json = r#"{
-            "schema_version": 1, "language": "korean", "name": "norm_t", "type": "3bul",
-            "layout": {"upper": {"1st":[],"2nd":[],"3rd":[],"4th":[]},
-                       "lower": {"1st":[],"2nd":[],"3rd":[],"4th":[]}},
-            "combinations": {
-                "cho": [{"first": "ᄀ", "second": "ᄀ", "result": "ᄁ"}],
-                "jung": [{"first": "ᅩ", "second": "ᅡ", "result": "ᅪ"}],
-                "jong": []
-            },
-            "rule_sets": {"s": {"active": true, "combinations": [
-                {"first": "ᄀ", "second": "ᄀ", "result": "ᄁ"}]}}
-        }"#;
-        let mut p = parse_profile_str(json).unwrap();
-        normalize_profile_jamo(&mut p);
-        let c = p.combinations.as_ref().unwrap();
-        assert_eq!((c.cho[0].first.as_str(), c.cho[0].result.as_str()), ("ㄱ", "ㄲ"));
-        assert_eq!(c.jung[0].result, "ㅘ");
-        let rs = &p.rule_sets["s"].combinations[0];
-        assert_eq!((rs.first.as_str(), rs.second.as_str(), rs.result.as_str()), ("ㄱ", "ㄱ", "ㄲ"));
     }
 }

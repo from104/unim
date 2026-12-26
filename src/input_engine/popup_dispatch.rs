@@ -21,7 +21,7 @@ impl InputEngine {
         self.popup_pending_action.take()
     }
 
-    /// KeyCode를 PopupKey로 변환합니다.
+    /// `KeyCode`를 `PopupKey`로 변환합니다.
     pub(super) fn keycode_to_popup_key(keycode: KeyCode) -> PopupKey {
         match keycode {
             KeyCode::Num1 => PopupKey::Number(1),
@@ -119,12 +119,11 @@ impl InputEngine {
                     let cur_cat = self
                         .popup_state
                         .as_ref()
-                        .map(|s| s.emoji_cat_index())
-                        .unwrap_or(prev_cat_index);
+                        .map_or(prev_cat_index, super::super::popup::popup_state::PopupState::emoji_cat_index);
                     if cur_cat != prev_cat_index {
                         self.refresh_emoji_category_items(cur_cat);
-                        if let Some(state) = self.popup_state.as_ref() {
-                            if state.kind() == PopupKind::Emoji {
+                        if let Some(state) = self.popup_state.as_ref()
+                            && state.kind() == PopupKind::Emoji {
                                 let cats: Vec<(String, String, String, u32)> = state
                                     .emoji_categories()
                                     .iter()
@@ -133,7 +132,7 @@ impl InputEngine {
                                             c.id.clone(),
                                             c.label_ko.clone(),
                                             c.label_en.clone(),
-                                            c.total as u32,
+                                            u32::try_from(c.total).unwrap_or(u32::MAX),
                                         )
                                     })
                                     .collect();
@@ -155,7 +154,6 @@ impl InputEngine {
                                 });
                                 return InputResult::preedit_updated();
                             }
-                        }
                     }
                 }
                 // PopupState 내부 상태가 변경됨 → PopupNavigate 액션 발행
@@ -180,7 +178,7 @@ impl InputEngine {
             PopupKeyResult::NotHandled => {
                 unim_log!("ENGINE", "팝업 미지원 키 {:?} → 팝업 닫고 재처리", keycode);
                 self.popup_cancel();
-                self.popup_reprocessed = true;
+                self.key_frame.popup_reprocessed = true;
                 // 키를 다시 처리 (재귀 방지: popup 모드가 이미 해제됨). 외곽 래퍼
                 // (`press_key` — 최근 확정 음절 버퍼 추적)는 1회만 돌도록 inner 를 부른다.
                 self.press_key_inner(keycode, modifier, config)
@@ -190,7 +188,7 @@ impl InputEngine {
 
     /// 팝업에서 항목 선택 처리
     pub(super) fn popup_select(&mut self, abs_index: usize) -> InputResult {
-        if self.hanja_mode {
+        if self.candidate_mode.hanja {
             if let Some(text) = self.select_hanja(abs_index) {
                 // 대상①(확정 접두 있음)은 교체 페이로드로 나간다 — commit_buffer 에 넣으면
                 // 접두 삭제 없이 이중 삽입된다. 응답은 preedit ""(조합 음절 선삭제).
@@ -220,7 +218,7 @@ impl InputEngine {
                     InputResult::committed()
                 };
             }
-        } else if self.special_char_mode {
+        } else if self.candidate_mode.special_char {
             if let Some(ch) = self.select_special_char(abs_index) {
                 unim_log!("ENGINE", "팝업 특수문자 선택: [{}]", abs_index);
                 self.commit_buffer.push(ch);
@@ -236,6 +234,7 @@ impl InputEngine {
                     abs_index
                 );
                 self.commit_buffer.push_str(&emoji);
+                self.note_text_committed();
                 let _ = crate::emoji::touch_recent(&emoji);
                 self.cancel_emoji_popup();
                 self.popup_pending_action = Some(PopupAction::HidePopup);
@@ -247,17 +246,19 @@ impl InputEngine {
 
     /// 팝업 취소 처리 — 원래 한글/초성을 그대로 커밋
     pub(super) fn popup_cancel(&mut self) {
-        if self.hanja_mode {
+        if self.candidate_mode.hanja {
             // 진입 당시 preedit 전체(대상② 는 없음)를 되돌린다 — 이미 앱에 확정된 접두와
             // 선택 영역은 건드리지 않는다(HANJA_WORD_SPEC §2.7).
             let text = self.hanja_cancel_text();
             if !text.is_empty() {
                 self.commit_buffer.push_str(&text);
+                self.note_text_committed();
             }
             self.cancel_hanja();
-        } else if self.special_char_mode {
+        } else if self.candidate_mode.special_char {
             if !self.special_char_target.is_empty() {
                 self.commit_buffer.push_str(&self.special_char_target);
+                self.note_text_committed();
             }
             self.cancel_special_char();
         } else if self.is_emoji_popup_active() {
@@ -268,6 +269,7 @@ impl InputEngine {
     }
 
     /// 현재 팝업 상태에 대한 참조를 반환합니다.
+    #[must_use]
     pub fn popup_state(&self) -> Option<&PopupState> {
         self.popup_state.as_ref()
     }
@@ -279,13 +281,13 @@ impl InputEngine {
 
     /// 마우스 ◀/▶ 버튼 등 외부 RPC에서 호출되는 페이지 이동.
     ///
-    /// `PopupKey::PageUp/PageDown` 분기는 sel_row/sel_col 을 (0,0) 으로 리셋하므로
+    /// `PopupKey::PageUp/PageDown` 분기는 `sel_row/sel_col` 을 (0,0) 으로 리셋하므로
     /// 그 경로를 사용하지 않고 직접 `current_page` 를 wrap-around 갱신한 뒤
     /// `set_navigate_state` 로 prev cursor (row,col) 위치를 그대로 복원한다.
     ///
-    /// total_pages <= 1 이거나 popup_state 가 없으면 `None` 반환 (no-op).
+    /// `total_pages` <= 1 이거나 `popup_state` 가 없으면 `None` 반환 (no-op).
     /// 정상 처리되면 새 페이지 인덱스를 반환하고 `PopupAction::PageJump` 를
-    /// pending 액션으로 설정한다 — DBus 측은 이를 받아 `PopupNavigate` 시그널을
+    /// pending 액션으로 설정한다 — `DBus` 측은 이를 받아 `PopupNavigate` 시그널을
     /// 발행한다.
     pub fn popup_change_page(&mut self, dir: PageDirection) -> Option<u32> {
         let state = self.popup_state.as_mut()?;
@@ -310,9 +312,9 @@ impl InputEngine {
         state.set_navigate_state(new_page, prev_row, prev_col);
 
         self.popup_pending_action = Some(PopupAction::PageJump {
-            page_index: new_page as u32,
+            page_index: u32::try_from(new_page).unwrap_or(u32::MAX),
         });
-        Some(new_page as u32)
+        Some(u32::try_from(new_page).unwrap_or(u32::MAX))
     }
 
     // =========================================
@@ -320,17 +322,17 @@ impl InputEngine {
     // =========================================
 
     /// 현재 이모지 팝업이 활성 상태인지.
+    #[must_use]
     pub fn is_emoji_popup_active(&self) -> bool {
         self.popup_state
             .as_ref()
-            .map(|s| s.kind() == PopupKind::Emoji)
-            .unwrap_or(false)
+            .is_some_and(|s| s.kind() == PopupKind::Emoji)
     }
 
     /// 이모지 팝업 진입 — `popup_state` 에 `PopupKind::Emoji` 분기 생성.
     ///
-    /// 시작 카테고리: Recent 가 비어있지 않으면 'Recent' (cat_index=0).
-    /// Recent 가 비어있으면 두 번째 탭(SmileysPeople, cat_index=1)으로 시작 —
+    /// 시작 카테고리: Recent 가 비어있지 않으면 'Recent' (`cat_index=0`).
+    /// Recent 가 비어있으면 두 번째 탭(SmileysPeople, `cat_index`=1)으로 시작 —
     /// 빈 그리드 첫인상을 피하기 위해.
     pub(super) fn start_emoji_popup(&mut self) {
         // 카테고리 메타: Recent (runtime 동적) + data.rs 의 8 카테고리.
@@ -386,7 +388,7 @@ impl InputEngine {
                     c.id.clone(),
                     c.label_ko.clone(),
                     c.label_en.clone(),
-                    c.total as u32,
+                    u32::try_from(c.total).unwrap_or(u32::MAX),
                 )
             })
             .collect();
@@ -400,7 +402,7 @@ impl InputEngine {
         });
     }
 
-    /// 이모지 팝업 종료 — popup_state 클리어. 호출자는 별도로 HidePopup 발행.
+    /// 이모지 팝업 종료 — `popup_state` 클리어. 호출자는 별도로 `HidePopup` 발행.
     ///
     /// 외부 crate (unim-dbus) 의 `EngineRequest::CancelEmojiPopup` 핸들러가 마우스
     /// 클릭 commit 경로에서 호출 — 키보드 엔터(`commit_at_index`) 와 동일한 state
@@ -411,7 +413,7 @@ impl InputEngine {
         self.popup_state = None;
     }
 
-    /// 카테고리 전환 시 popup_state.items 갱신 (engine 이 emoji pool 보유).
+    /// 카테고리 전환 시 `popup_state.items` 갱신 (engine 이 emoji pool 보유).
     ///
     /// GNOME extension 의 마우스 클릭 탭 전환 등 외부 RPC 도 사용한다 — 이 때문에
     /// 가시성을 `pub` 으로 둔다. `cat_index` 가 범위 밖이면 무시된다.
@@ -440,16 +442,16 @@ impl InputEngine {
         }
     }
 
-    /// 현재 popup_state 의 cat_index 가 가리키는 카테고리 풀에서 abs_index 의 emoji 를 조회.
+    /// 현재 `popup_state` 의 `cat_index` 가 가리키는 카테고리 풀에서 `abs_index` 의 emoji 를 조회.
     ///
-    /// abs_index 는 `popup_state.items` 의 카테고리 페이지 슬라이스 인덱스가 아니라
-    /// **카테고리 전체 풀의 글로벌 인덱스** 다 (popup_state 가 페이지 슬라이스가 아닌
+    /// `abs_index` 는 `popup_state.items` 의 카테고리 페이지 슬라이스 인덱스가 아니라
+    /// **카테고리 전체 풀의 글로벌 인덱스** 다 (`popup_state` 가 페이지 슬라이스가 아닌
     /// 전체 카테고리 풀을 담고 있으므로 directly indexable).
     pub(super) fn emoji_at_global_index(&self, abs_index: usize) -> Option<String> {
         let state = self.popup_state.as_ref()?;
         if state.kind() != PopupKind::Emoji {
             return None;
         }
-        state.get_item(abs_index).map(|s| s.to_string())
+        state.get_item(abs_index).map(std::string::ToString::to_string)
     }
 }

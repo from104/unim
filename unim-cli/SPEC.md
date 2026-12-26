@@ -22,7 +22,7 @@ stdin / 파일  ──▶  unim-cli (변환)  ──▶  stdout / 파일
                      ├── hangul/composer_with_2bul  (두벌식)
                      └── hangul/composer_with_3bul  (세벌식)
 
-CLI args  ──▶  unim-cli config  ──▶  ~/.config/unim/config.yaml
+CLI args  ──▶  unim-cli config  ──▶  ~/.config/unim/config.json
                      │
                      └── unim::config (load / save / clamp_ranges)
 ```

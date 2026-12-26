@@ -113,7 +113,7 @@ pub async fn run(conn: Connection, tx: Sender<VoiceEvent>, cmd_rx: UnboundedRece
     let mut merged = futures_util::stream::select(voice_stream, owner_stream);
     while let Some(Ok(msg)) = merged.next().await {
         let header = msg.header();
-        let Some(member) = header.member().map(|m| m.to_string()) else { continue };
+        let Some(member) = header.member().map(std::string::ToString::to_string) else { continue };
         let ev = match member.as_str() {
             "StateChanged" => msg.body().deserialize::<(String,)>().ok().map(|(s,)| VoiceEvent::State(s)),
             "Level" => msg
@@ -136,11 +136,10 @@ pub async fn run(conn: Connection, tx: Sender<VoiceEvent>, cmd_rx: UnboundedRece
                 .map(|_| VoiceEvent::Vanished),
             _ => None,
         };
-        if let Some(ev) = ev {
-            if tx.send(ev).is_err() {
+        if let Some(ev) = ev
+            && tx.send(ev).is_err() {
                 break;
             }
-        }
     }
     unim_log!("INDICATOR", "[VoiceBar] unim-voice 시그널 스트림 종료");
 }
@@ -226,14 +225,14 @@ async fn target_watch(conn: Connection, tx: Sender<VoiceEvent>) {
         .msg_type(zbus::message::Type::Signal)
         .interface("org.atit.unim.InputMethod")
         .and_then(|b| b.member("InputTargetChanged"))
-        .map(|b| b.build());
+        .map(zbus::match_rule::Builder::build);
     let owner_rule = zbus::MatchRule::builder()
         .msg_type(zbus::message::Type::Signal)
         .sender("org.freedesktop.DBus")
         .and_then(|b| b.interface("org.freedesktop.DBus"))
         .and_then(|b| b.member("NameOwnerChanged"))
         .and_then(|b| b.arg(0, IM_NAME))
-        .map(|b| b.build());
+        .map(zbus::match_rule::Builder::build);
     let (Ok(sig_rule), Ok(owner_rule)) = (sig_rule, owner_rule) else {
         unim_log!("INDICATOR", "[VoiceBar] 넣을 칸 match rule 실패");
         return;
@@ -259,11 +258,10 @@ async fn target_watch(conn: Connection, tx: Sender<VoiceEvent>) {
                 Err(_) => None,
             }
         };
-        if let Some(r) = ev {
-            if tx.send(VoiceEvent::Target(r)).is_err() {
+        if let Some(r) = ev
+            && tx.send(VoiceEvent::Target(r)).is_err() {
                 break;
             }
-        }
     }
 }
 
@@ -274,7 +272,7 @@ async fn config_watch(conn: Connection, tx: Sender<VoiceEvent>) {
             .msg_type(zbus::message::Type::Signal)
             .interface("org.atit.unim.InputMethod")
             .and_then(|b| b.member(member))
-            .map(|b| b.build())
+            .map(zbus::match_rule::Builder::build)
     };
     let (Ok(r1), Ok(r2)) = (rule("ConfigChanged"), rule("ConfigChangedJson")) else {
         unim_log!("INDICATOR", "[VoiceBar] 설정 match rule 실패");
@@ -313,14 +311,13 @@ async fn config_watch(conn: Connection, tx: Sender<VoiceEvent>) {
     let mut merged = futures_util::stream::select(s1, s2);
     while let Some(Ok(msg)) = merged.next().await {
         let header = msg.header();
-        let Some(member) = header.member().map(|m| m.to_string()) else { continue };
+        let Some(member) = header.member().map(std::string::ToString::to_string) else { continue };
         match member.as_str() {
             "ConfigChanged" => {
-                if let Ok((key, value)) = msg.body().deserialize::<(String, String)>() {
-                    if WATCHED_KEYS.contains(&key.as_str()) {
+                if let Ok((key, value)) = msg.body().deserialize::<(String, String)>()
+                    && WATCHED_KEYS.contains(&key.as_str()) {
                         let _ = tx.send(VoiceEvent::Config { key, value });
                     }
-                }
             }
             "ConfigChangedJson" => {
                 if let Ok((json,)) = msg.body().deserialize::<(String,)>() {
@@ -347,7 +344,7 @@ mod tests {
         assert!(v.contains(&("voice_microphone", "usb".to_string())));
         assert!(v.contains(&("voice_backend", "cpu".to_string())));
         assert_eq!(v.len(), 4);
-        assert!(config_from_json("깨짐").is_empty());
-        assert!(config_from_json(r#"{"engine":{}}"#).is_empty());
+        assert_eq!(config_from_json("깨짐"), [] as [(&str, std::string::String); 0]);
+        assert_eq!(config_from_json(r#"{"engine":{}}"#), [] as [(&str, std::string::String); 0]);
     }
 }

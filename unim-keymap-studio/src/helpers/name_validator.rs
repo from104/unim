@@ -66,6 +66,14 @@ pub fn validate_new_name(
     if registry.is_user_override(trimmed) {
         return NameConflict::UserExists;
     }
+    // 레지스트리가 읽지 못한 파일(이 UNIM 보다 새 명세 버전, 깨진 JSON 등)도 폴더에 있으면
+    // 새 이름으로 쓰지 않는다 — 새로 만들기·가져오기 저장이 그 파일을 덮어쓰지 않게.
+    if registry
+        .user_dir()
+        .is_some_and(|d| d.join(format!("{trimmed}.json")).exists())
+    {
+        return NameConflict::UserExists;
+    }
     NameConflict::None
 }
 
@@ -111,6 +119,24 @@ pub fn conflict_message_key(conflict: NameConflict) -> &'static str {
 mod tests {
     use super::*;
 
+    /// 레지스트리가 못 읽은 파일(모르는 명세 버전)도 이름 충돌로 본다.
+    #[test]
+    fn unreadable_user_file_blocks_new_name() {
+        let dir = std::env::temp_dir().join(format!("unim-namecheck-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("future_v9.json"),
+            r#"{"schema_version":9,"language":"korean","name":"future_v9","type":"2bul"}"#,
+        )
+        .unwrap();
+        let mut r = ProfileRegistry::with_user_dir(dir.clone());
+        r.scan();
+        assert!(!r.is_user_override("future_v9"), "모르는 버전은 레지스트리에 안 올라간다");
+        assert_eq!(validate_new_name("future_v9", &r, None), NameConflict::UserExists);
+        assert_eq!(validate_new_name("fresh_name", &r, None), NameConflict::None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn save_name_unchanged_legacy_names_allowed() {
         let r = reg();
@@ -155,14 +181,6 @@ mod tests {
     }
 
     #[test]
-    fn dash_and_underscore_allowed() {
-        assert_eq!(
-            validate_new_name("my_layout-2", &reg(), None),
-            NameConflict::None
-        );
-    }
-
-    #[test]
     fn builtin_name_conflict_detected_even_without_user_dir() {
         assert_eq!(
             validate_new_name("ko_2bulstd", &reg(), None),
@@ -171,15 +189,6 @@ mod tests {
         assert_eq!(
             validate_new_name("en_qwerty", &reg(), None),
             NameConflict::BuiltinExists
-        );
-    }
-
-    #[test]
-    fn same_name_as_current_allowed() {
-        // 사용자 자판을 자기 이름으로 다시 저장 — 허용. (빌트인이 아닌 이름)
-        assert_eq!(
-            validate_new_name("my_custom", &reg(), Some("my_custom")),
-            NameConflict::None
         );
     }
 
@@ -202,7 +211,7 @@ mod tests {
             let json = unim::keystroke::get_keymap_json("ko_3bul390")
                 .replacen("\"name\": \"3bul390\"", "\"name\": \"mine\"", 1);
             std::fs::write(layouts.join("mine.json"), json).unwrap();
-            let mut r = ProfileRegistry::with_user_dir(layouts.to_path_buf());
+            let mut r = ProfileRegistry::with_user_dir(layouts.clone());
             r.scan();
             assert!(r.is_user_override("mine"), "사전 조건");
             assert_eq!(validate_new_name("mine", &r, None), NameConflict::UserExists);

@@ -1,4 +1,4 @@
-//! ime_state.rs — per-HIMC engine state (owner: core)
+//! `ime_state.rs` — per-HIMC engine state (owner: core)
 //!
 //! Model (DESIGN.md §4): a process-global map keyed by the raw `HIMC` pointer
 //! value, each entry holding one [`ImeContext`] (which owns an [`InputEngine`]).
@@ -37,28 +37,46 @@ pub struct ImeContext {
     pub app_rule_done: bool,
     /// 앱 규칙을 적용했을 때의 공유 칸 순번. 그대로인 동안 포커스 진입 채택이 규칙을 되돌리지 않는다.
     pub app_rule_seq: Option<u64>,
+    /// 설정 파일을 읽지 못한 채(`Config::load_failed`) 만든 엔진인지.
+    pub built_on_fallback: bool,
 }
 
 impl ImeContext {
     fn new(config: &Config) -> Self {
         let mut engine = InputEngine::new(config);
+        // 상용구는 이번 단계에서 IMM32 를 제외하기로 결정했다 — 엔진 기본값(비활성, 교체·등록 능력
+        // 없음)을 그대로 둔다. 그 상태에서 등록(Ctrl+Shift+F8)·되돌리기(Shift+Backspace) 단축키 는 엔진이 소비 대상으로 보지
+        // 않으므로 앱으로 그대로 통과한다. 나중에 켜려면 한영 오타 교정의 BS 합성 교체를 재사용한다.
         // Global: 새 컨텍스트는 다른 앱에서 마지막으로 바꾼 한/영으로 시작한다(미게시·공유 불가면 default_category).
         let mut mode_seq_seen = 0;
-        if config.engine.mode_sharing == unim::config::ModeSharingMode::Global {
-            if let Some(snap) = crate::input::shared_snapshot() {
+        if config.engine.mode_sharing == unim::config::ModeSharingMode::Global
+            && let Some(snap) = crate::input::shared_snapshot() {
                 mode_seq_seen = snap.seq;
                 if let Some(cat) = snap.category {
                     let _ = engine.sync_input_category(cat);
                 }
             }
-        }
         ImeContext {
             engine,
             comp_open: false,
             mode_seq_seen,
             app_rule_done: false,
             app_rule_seq: None,
+            built_on_fallback: config.load_failed,
         }
+    }
+
+    /// 설정을 읽지 못한 동안 만든 엔진은 자판·전환키가 기본값이다. 설정이 돌아왔으면
+    /// 조합 중이 아닐 때 한 번 다시 만든다(입력 목적과 한/영 상태는 잇는다).
+    pub fn rebuild_after_recovery(&mut self, config: &Config) {
+        if !self.built_on_fallback || config.load_failed || self.comp_open {
+            return;
+        }
+        let mut engine = InputEngine::new(config);
+        engine.set_content_purpose(self.engine.content_purpose());
+        let _ = engine.sync_input_category(self.engine.input_category());
+        self.engine = engine;
+        self.built_on_fallback = false;
     }
 }
 
@@ -152,6 +170,10 @@ pub fn with_config<R>(f: impl FnOnce(&mut Config) -> R) -> R {
         Ok(g) => g,
         Err(p) => p.into_inner(),
     };
+    // 첫 로드 때 파일을 읽지 못했으면 다시 읽어 본다(2초 간격). IMM32 에는 mtime 폴링이 없다.
+    if guard.load_failed {
+        guard.reload_if_changed();
+    }
     f(&mut guard)
 }
 
@@ -171,11 +193,11 @@ pub fn hinst() -> isize {
 /// Idempotent: if the HIMC is already bound, the existing engine is reset so the
 /// context starts clean (mirrors a re-select). Binding happens ONLY here.
 ///
-/// content_purpose 초기 감지(Linux 체크리스트의 "초기 감지"): 이 HIMC 가 처음
+/// `content_purpose` 초기 감지(Linux 체크리스트의 "초기 감지"): 이 HIMC 가 처음
 /// 선택되는 시점의 포커스 필드를 최선노력으로 판정해 엔진에 반영한다
 /// (`content_purpose.rs` 참고 — Password/Pin 은 IMM32 상 사실상 Password 휴리스틱
 /// 하나뿐이다). Win32 포커스 조회는 레지스트리 락 **밖**에서 먼저 수행한다(락 보유
-/// 중 시스템콜 금지 관례 — `unim-tsf/src/text_service.rs::OnSetFocus` 와 동일 원칙).
+/// 중 시스템콜 금지 관례 — `unim-tsf/src/text_service/focus_sink.rs::OnSetFocus` 와 동일 원칙).
 pub fn on_select(himc: HIMC) {
     if himc.is_invalid() {
         return;
@@ -185,18 +207,15 @@ pub fn on_select(himc: HIMC) {
         Ok(g) => g,
         Err(p) => p.into_inner(),
     };
-    match reg.contexts.get_mut(&key(himc)) {
-        Some(ctx) => {
-            ctx.engine.reset();
-            ctx.comp_open = false;
-        }
-        None => {
-            // 락 순서 registry → config: 새 엔진 생성에 필요한 config 를 registry
-            // 락 안에서 잠깐만 잡는다(`with_config` 는 `&mut Config` 를 주지만 생성은
-            // 읽기만 하므로 그대로 `&Config` 로 코어스된다).
-            let ctx = with_config(|cfg| ImeContext::new(cfg));
-            reg.contexts.insert(key(himc), ctx);
-        }
+    if let Some(ctx) = reg.contexts.get_mut(&key(himc)) {
+        ctx.engine.reset();
+        ctx.comp_open = false;
+    } else {
+        // 락 순서 registry → config: 새 엔진 생성에 필요한 config 를 registry
+        // 락 안에서 잠깐만 잡는다(`with_config` 는 `&mut Config` 를 주지만 생성은
+        // 읽기만 하므로 그대로 `&Config` 로 코어스된다).
+        let ctx = with_config(|cfg| ImeContext::new(cfg));
+        reg.contexts.insert(key(himc), ctx);
     }
     if let Some(ctx) = reg.contexts.get_mut(&key(himc)) {
         ctx.engine.set_content_purpose(purpose);
@@ -215,7 +234,7 @@ pub fn on_unselect(himc: HIMC) {
     }
 }
 
-/// `ImeSetActiveContext(TRUE)`: 포커스 복귀 — content_purpose 를 재판정한다.
+/// `ImeSetActiveContext(TRUE)`: 포커스 복귀 — `content_purpose` 를 재판정한다.
 ///
 /// 같은 HIMC 를 공유하는 다른 컨트롤로 포커스가 옮겨가도(레거시 Win32 다이얼로그의
 /// 형제 Edit 컨트롤 등) IMM32 는 컨트롤 단위 포커스 전환마다 이 콜백을 호출하므로,
@@ -236,6 +255,7 @@ pub fn on_activate(himc: HIMC) {
         // Global 한/영 공유: 포커스 진입마다 다른 프로세스가 마지막으로 바꾼 한/영을 채택한다
         // (락 순서 registry → config. purpose 반영 뒤라 비밀번호 칸이면 건너뛴다).
         with_config(|cfg| {
+            ctx.rebuild_after_recovery(cfg);
             crate::input::adopt_shared_mode(ctx, cfg, true);
             // 앱별 기본 모드 — Global 채택 뒤, 이 앱(프로세스)을 처음 볼 때만(리눅스·TSF 와 같은 순서).
             crate::input::apply_app_rule_once(ctx, cfg);
@@ -247,10 +267,10 @@ pub fn on_activate(himc: HIMC) {
 /// composition can resume on re-focus. We conservatively reset the engine's
 /// transient composition so no stale preedit lingers across focus loss.
 ///
-/// content_purpose 를 먼저 `Normal` 로 명시 복귀시킨다(Linux 체크리스트의
-/// "focus_out 시 Normal 명시 복귀(sticky 차단)") — 그래야 비밀번호 필드 진입 전
+/// `content_purpose` 를 먼저 `Normal` 로 명시 복귀시킨다(Linux 체크리스트의
+/// "`focus_out` 시 Normal 명시 복귀(sticky 차단)") — 그래야 비밀번호 필드 진입 전
 /// 저장해 둔 한/영 상태(`saved_category`)가 이 시점에 복구된다. 이후 `reset()`은
-/// content_purpose/saved_category 를 건드리지 않으므로 순서가 안전하다.
+/// `content_purpose/saved_category` 를 건드리지 않으므로 순서가 안전하다.
 pub fn on_deactivate(himc: HIMC) {
     let mut reg = match registry().lock() {
         Ok(g) => g,

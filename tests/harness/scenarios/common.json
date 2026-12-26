@@ -1,41 +1,45 @@
 [
-  {
-    "name": "english-passthrough",
-    "desc": "영문 모드에서 IM 이 개입하지 않고 글자가 그대로 들어가는가 (레이아웃 무관)",
-    "korean": false,
-    "field": "core.plain",
-    "steps": [
-      { "keys": ["a", "b", "c"],
-        "expect": { "preedit": "", "committed": "abc", "rendered": "abc" } }
-    ]
-  },
-  {
-    "name": "caret-move-after-commit",
-    "desc": "확정 뒤 캐럿 이동·백스페이스가 정상인가 (레이아웃 무관)",
-    "korean": false,
-    "field": "core.plain",
-    "steps": [
-      { "keys": ["a", "b", "c"], "expect": { "committed": "abc" } },
-      { "key": "Left" },
-      { "key": "BackSpace", "expect": { "committed": "ac", "rendered": "ac" } },
-      { "key": "Home" },
-      { "key": "Delete", "expect": { "committed": "c", "rendered": "c" } }
-    ]
-  },
-  {
-    "name": "notify-fdo-replace",
-    "desc": "TriggerAction(notify_test) 두 번 → mock fdo 에 Notify 2회, 둘째 replaces_id 가 첫째가 돌려받은 id (NOTIFY_SPEC §6 P2 — 최신 1장·hints·아이콘 배선, 알림 단언 전용)",
-    "korean": false,
-    "field": "core.plain",
-    "notify": {
-      "language": "ko",
-      "expect": { "*": { "total": 2, "bodies": { "알림 시험": 2 }, "replace_chain": true } }
-    },
-    "steps": [
-      { "trigger": "notify_test" },
-      { "wait": 500 },
-      { "trigger": "notify_test" },
-      { "wait": 300 }
-    ]
-  }
+  {"name": "english-passthrough", "korean": false, "field": "core.plain",
+   "desc": "영문 모드에서 IM 이 개입하지 않고 글자가 그대로 들어가는가 (레이아웃 무관)",
+   "steps": [
+    {"keys": ["a", "b", "c"], "expect": {"preedit": "", "committed": "abc", "rendered": "abc"}}
+   ]},
+  {"name": "caret-move-after-commit", "korean": false, "field": "core.plain",
+   "desc": "확정 뒤 캐럿 이동·백스페이스가 정상인가 (레이아웃 무관)",
+   "steps": [
+    {"keys": ["a", "b", "c"], "expect": {"committed": "abc"}},
+    {"key": "Left"},
+    {"key": "BackSpace", "expect": {"committed": "ac", "rendered": "ac"}},
+    {"key": "Home"},
+    {"key": "Delete", "expect": {"committed": "c", "rendered": "c"}}
+   ]},
+  {"name": "notify-fdo-replace", "korean": false, "field": "core.plain", "only_apps": ["gtk3"],
+   "desc": "TriggerAction(notify_test) 두 번 → mock fdo 에 Notify 2회, 둘째 replaces_id 가 첫째가 돌려받은 id (NOTIFY_SPEC §6 P2 — 최신 1장·hints·아이콘 배선, 알림 단언 전용)",
+   "notify": {"language": "ko", "expect": {"*": {"total": 2, "bodies": {"알림 시험": 2}, "replace_chain": true}}},
+   "steps": [
+    {"trigger": "notify_test"},
+    {"wait": 500},
+    {"trigger": "notify_test"},
+    {"wait": 300}
+   ]},
+  {"name": "snippet-expand", "korean": false, "field": "core.plain",
+   "desc": "상용구 — 등록 약어 zqd 뒤 '..' 를 치면 'zqd.' 가 지워지고 내용이 들어가는가. 약어는 functional-test.sh 가 격리 설정 폴더에 심는다 (snippet_track.rs·engine_worker.rs 교체 채널)",
+   "steps": [
+    {"keys": ["a", "space", "z", "q", "d", "period"], "expect": {"rendered": "a zqd."}},
+    {"key": "period", "expect": {"preedit": "", "rendered": "a 서울시 종로구"}}
+   ]},
+  {"name": "snippet-undo", "korean": false, "field": "core.plain",
+   "desc": "상용구 — 확장 직후 Shift+BackSpace 로 'zqd..' 가 돌아오는가 (GTK4 는 조합 없는 BackSpace 를 앱으로 바로 넘기지만 Shift 만 누른 BackSpace 는 데몬에 보낸다)",
+   "skip_apps": {"xim": "XIM 프런트는 교체 확정 뒤 Reset 을 보내 데몬이 엔진을 다시 만든다 — 되돌리기 상태가 남지 않는다(snippet.md 「알려진 제약」)"},
+   "steps": [
+    {"keys": ["a", "space", "z", "q", "d", "period", "period"], "expect": {"rendered": "a 서울시 종로구"}},
+    {"key": "shift+BackSpace", "expect": {"rendered": "a zqd.."}}
+   ]},
+  {"name": "snippet-bypassed-backspace", "korean": false, "field": "core.plain", "only_apps": ["gtk3", "gtk4", "xim"],
+   "desc": "상용구 — 약어를 치고 BackSpace 로 모두 지운 뒤 '..' 를 쳐도 확장하지 않고 앞 글이 남는가 (꼬리가 문서와 어긋나 앞 글을 지우던 경우 방지)",
+   "steps": [
+    {"keys": ["a", "b", "space", "z", "q", "d"], "expect": {"rendered": "ab zqd"}},
+    {"keys": ["BackSpace", "BackSpace", "BackSpace"], "expect": {"rendered": "ab "}},
+    {"keys": ["period", "period"], "expect": {"rendered": "ab .."}}
+   ]}
 ]

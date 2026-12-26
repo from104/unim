@@ -59,7 +59,7 @@ pub enum LoadError {
 }
 
 impl HanjaUserDict {
-    pub fn default_path() -> Option<PathBuf>;                     // paths::config_dir()/unim/hanja-userdict.yaml
+    pub fn default_path() -> Option<PathBuf>;                     // paths::config_dir()/unim/hanja-userdict.json
     pub fn load(path: &Path) -> Result<Self, LoadError>;           // 없는 파일 → Ok(빈 사전)
     pub fn load_default() -> Result<Self, LoadError>;
     pub fn save(&self, path: &Path) -> std::io::Result<()>;        // atomic_io::atomic_write, version>1 이면 Err
@@ -166,8 +166,8 @@ cargo run -q -p unim-cli -- dict hanja add 서기현 徐基鉉 --meaning '내 �
 cargo run -q -p unim-cli -- dict hanja add 서기현 徐基鉉; echo $?                       # 1 중복
 cargo run -q -p unim-cli -- dict hanja add 서기현 徐基; echo $?                          # 1 글자 수
 cargo run -q -p unim-cli -- dict hanja edit 서기현 徐基鉉 --meaning ''
-cargo run -q -p unim-cli -- dict hanja list; cat $D/unim/hanja-userdict.yaml
-echo 'entries: [' > $D/unim/hanja-userdict.yaml; cargo run -q -p unim-cli -- dict hanja add 가 家; echo $?  # 1, 파일 그대로
+cargo run -q -p unim-cli -- dict hanja list; cat $D/unim/hanja-userdict.json
+echo 'entries: [' > $D/unim/hanja-userdict.json; cargo run -q -p unim-cli -- dict hanja add 가 家; echo $?  # 1, 파일 그대로
 ```
 
 검증: `cargo build -p unim-cli` · `cargo test -p unim-cli` · 위 수동 절차.
@@ -201,8 +201,8 @@ echo 'entries: [' > $D/unim/hanja-userdict.yaml; cargo run -q -p unim-cli -- dic
 
 | 파일 | 변경 |
 |---|---|
-| `docs/user/user-guide/README-ko.md`·`README.md` | §4.2 "단어 즐겨찾기"(ko :655) 뒤에 `#### 한자 사용자 사전`(등록·CLI 예·후보 순서·적용 시점·파일 위치). §5 설정 페이지 목록에 "한자 사전" 페이지(en :933 "5.4 User Dictionary" 다음). 파일 표(Linux·Windows, en :1206 근처)에 `hanja-userdict.yaml` — 백업 YES |
-| `docs/man/unim.1` | FEATURES 한 줄, FILES(:89-) `~/.config/unim/hanja-userdict.yaml` |
+| `docs/user/user-guide/README-ko.md`·`README.md` | §4.2 "단어 즐겨찾기"(ko :655) 뒤에 `#### 한자 사용자 사전`(등록·CLI 예·후보 순서·적용 시점·파일 위치). §5 설정 페이지 목록에 "한자 사전" 페이지(en :933 "5.4 User Dictionary" 다음). 파일 표(Linux·Windows, en :1206 근처)에 `hanja-userdict.json` — 백업 YES |
+| `docs/man/unim.1` | FEATURES 한 줄, FILES(:89-) `~/.config/unim/hanja-userdict.json` |
 | `docs/man/unim-cli.1` | DICT SUBCOMMANDS 절 신설(`dict user-dict`·`dict blacklist`·`dict hanja`) + EXAMPLES 1줄 |
 | `docs/man/unim-settings.1`·`unim-settings-gtk.1` | FILES 에 한 줄 |
 | `help/` | `make help-html` 재생성 → `make check-help-html` |
@@ -217,7 +217,7 @@ echo 'entries: [' > $D/unim/hanja-userdict.yaml; cargo run -q -p unim-cli -- dic
 | 위험 | 대응 |
 |---|---|
 | ★ 토글 재정렬(`candidates.rs:285`)이 내장만 다시 받아 사용자 항목 소실 | §3.2 #5 교체 + 전용 시험 |
-| 단위 시험이 개발자의 실제 `~/.config/unim/hanja-userdict.yaml` 을 읽어 결과가 바뀜 | `cfg(test)` 기본 빈 층. 타 크레이트 시험(`unim-dbus` 등)이 후보를 단언하면 `set_shared_override(Some(empty))` 또는 `UNIM_CONFIG_DIR=<임시>` |
+| 단위 시험이 개발자의 실제 `~/.config/unim/hanja-userdict.json` 을 읽어 결과가 바뀜 | `cfg(test)` 기본 빈 층. 타 크레이트 시험(`unim-dbus` 등)이 후보를 단언하면 `set_shared_override(Some(empty))` 또는 `UNIM_CONFIG_DIR=<임시>` |
 | 기존 동작 변화 | 파일 없음 = 병합 결과가 내장과 동일 → 기존 시험 무수정 통과가 게이트 |
 | TSF(앱 UI 스레드)에서 파일 I/O | 한자키당 `stat` 1회(µs), 재파싱은 변경 때만(작은 파일). `unwrap` 금지·Mutex poison `into_inner` |
 | 데이터 유실(깨진 파일 덮어쓰기, 오래된 인덱스로 엉뚱한 항목 삭제) | SPEC §8: 쓰기 거부·보관 후 시작, 조작은 `(한글,한자)` 로 찾기, 무효 항목 보존 |
@@ -235,6 +235,6 @@ echo 'entries: [' > $D/unim/hanja-userdict.yaml; cargo run -q -p unim-cli -- dic
 
 ## 10. 덤으로 발견한 것 (이번 범위 밖, 기록만)
 
-- `unim-cli/locales/ko.yml:321` `help_ud_path_long` 이 "`$XDG_DATA_HOME/unim/typefix_userdict.json`" 이라고 안내 — 실제는 `~/.config/unim/typefix-userdict.yaml`.
+- `unim-cli/locales/ko.yml:321` `help_ud_path_long` 이 "`$XDG_DATA_HOME/unim/typefix_userdict.json`" 이라고 안내 — 실제는 `~/.config/unim/typefix-userdict.json`.
 - `src/typefix_userdict.rs:113` 파싱 실패 시 serde 오류 문장을 `eprintln!`(항목 내용이 섞일 수 있음)하고 빈 사전을 돌려줘, 다음 CLI/GUI 저장이 원본을 덮어쓴다(유실).
 - GTK ATF 페이지 삭제(`settings_dialog.rs:2137`)는 목록을 그린 뒤 다시 읽은 파일에 같은 **인덱스**로 `remove_at` — 그 사이 CLI 가 바꿨으면 다른 단어가 지워질 수 있다.

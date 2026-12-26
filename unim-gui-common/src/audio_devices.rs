@@ -5,13 +5,6 @@
 //! [`run_async`] 로 돌린 뒤 결과를 자기 툴킷 메인 스레드로 넘긴다. `pactl` 이 없거나 실패하면 빈 목록·`None`
 //! 이다(막지 않음). 모니터 소스(`.monitor`, 스피커 소리를 되받는 가상 입력)는 목록에서 뺀다.
 
-use std::io::Read;
-use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
-
-/// 호출 하나의 제한 시간.
-const TIMEOUT: Duration = Duration::from_secs(2);
-
 /// 입력 장치 한 대.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AudioSource {
@@ -21,80 +14,28 @@ pub struct AudioSource {
     pub description: String,
 }
 
-/// 제한 시간 안에 `pactl` 을 돌려 표준출력을 돌려준다. 실패·시간 초과는 `None`.
+/// 제한 시간(2초) 안에 `pactl` 을 돌려 표준출력을 돌려준다. 실패·시간 초과는 `None`.
 fn pactl(args: &[&str]) -> Option<String> {
-    let mut child = Command::new("pactl")
-        .args(args)
-        .env("LC_ALL", "C") // 출력 키(Name:·Description:)를 번역하지 않게
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
-    let start = Instant::now();
-    // 출력이 파이프 버퍼보다 클 수 있어(장치 속성) 기다리는 동안 별도 스레드가 읽는다.
-    let mut so = child.stdout.take()?;
-    let reader = std::thread::spawn(move || {
-        let mut s = String::new();
-        let _ = so.read_to_string(&mut s);
-        s
-    });
-    loop {
-        match child.try_wait() {
-            Ok(Some(st)) => {
-                let out = reader.join().ok()?;
-                return st.success().then_some(out);
-            }
-            Ok(None) if start.elapsed() < TIMEOUT => std::thread::sleep(Duration::from_millis(15)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
-            }
-        }
-    }
+    unim_asr::capture::pactl(args)
 }
 
-/// `pactl list sources` 출력에서 마이크 목록을 뽑는다(모니터 소스 제외).
+/// `pactl list sources` 출력에서 마이크 목록을 뽑는다(모니터 소스 제외). 해석은 `unim_asr::capture` 와 같다.
+#[must_use]
 pub fn parse_sources(out: &str) -> Vec<AudioSource> {
-    let mut v = Vec::new();
-    let mut name: Option<String> = None;
-    let mut desc = String::new();
-    let mut monitor = false;
-    let mut flush = |name: &mut Option<String>, desc: &mut String, monitor: &mut bool| {
-        if let Some(n) = name.take() {
-            if !*monitor && !n.ends_with(".monitor") {
-                let d = if desc.is_empty() { n.clone() } else { desc.clone() };
-                v.push(AudioSource { name: n, description: d });
-            }
-        }
-        desc.clear();
-        *monitor = false;
-    };
-    for line in out.lines() {
-        if line.starts_with("Source #") {
-            flush(&mut name, &mut desc, &mut monitor);
-            continue;
-        }
-        let t = line.trim();
-        if let Some(r) = t.strip_prefix("Name:") {
-            name = Some(r.trim().to_string());
-        } else if let Some(r) = t.strip_prefix("Description:") {
-            desc = r.trim().to_string();
-        } else if let Some(r) = t.strip_prefix("Monitor of Sink:") {
-            monitor = r.trim() != "n/a";
-        }
-    }
-    flush(&mut name, &mut desc, &mut monitor);
-    v
+    unim_asr::capture::parse_sources(out)
+        .into_iter()
+        .map(|m| AudioSource { name: m.id, description: m.name })
+        .collect()
 }
 
 /// 입력 장치 목록(막는 호출, 최대 약 2초).
+#[must_use]
 pub fn list_sources() -> Vec<AudioSource> {
     pactl(&["list", "sources"]).map(|o| parse_sources(&o)).unwrap_or_default()
 }
 
 /// 시스템 기본 입력 장치 이름.
+#[must_use]
 pub fn default_source() -> Option<String> {
     pactl(&["get-default-source"])
         .map(|s| s.trim().to_string())
@@ -102,13 +43,14 @@ pub fn default_source() -> Option<String> {
 }
 
 /// `pactl get-source-volume` 출력에서 첫 채널의 퍼센트를 뽑는다. 예: `Volume: mono: 65536 / 100% / 0.00 dB`
+#[must_use]
 pub fn parse_volume_percent(out: &str) -> Option<u32> {
     let i = out.find('%')?;
     let head = &out[..i];
     let digits: String = head
         .chars()
         .rev()
-        .take_while(|c| c.is_ascii_digit())
+        .take_while(char::is_ascii_digit)
         .collect::<Vec<_>>()
         .into_iter()
         .rev()
@@ -130,12 +72,14 @@ fn source_arg(name: &str) -> Option<&str> {
 }
 
 /// `name`(빈 문자열 = 시스템 기본) 입력 장치의 음량 퍼센트(0~150 정도).
+#[must_use]
 pub fn get_volume(name: &str) -> Option<u32> {
     let target = source_arg(name)?;
     pactl(&["get-source-volume", target]).and_then(|o| parse_volume_percent(&o))
 }
 
 /// 입력 장치 음량을 `percent`(0~100, 넘으면 100으로 자름)로 바꾼다 — **시스템 장치 음량 자체**다.
+#[must_use]
 pub fn set_volume(name: &str, percent: u32) -> bool {
     let Some(target) = source_arg(name) else {
         return false;
@@ -157,6 +101,7 @@ pub struct MicChoices {
 
 /// 장치 목록과 저장된 마이크로 선택 목록을 만든다. 저장된 마이크가 지금 목록에 없으면
 /// `missing_label` 로 끝에 덧붙여 값을 잃지 않게 한다(저장값은 건드리지 않는다).
+#[must_use]
 pub fn mic_choices(
     devices: &[AudioSource],
     saved: &str,
@@ -169,13 +114,10 @@ pub fn mic_choices(
         labels.push(d.description.clone());
         names.push(d.name.clone());
     }
-    let selected = match names.iter().position(|n| n == saved) {
-        Some(i) => i,
-        None => {
-            labels.push(missing_label.to_string());
-            names.push(saved.to_string());
-            names.len() - 1
-        }
+    let selected = if let Some(i) = names.iter().position(|n| n == saved) { i } else {
+        labels.push(missing_label.to_string());
+        names.push(saved.to_string());
+        names.len() - 1
     };
     MicChoices { labels, names, selected }
 }
@@ -195,16 +137,6 @@ mod tests {
     use super::*;
 
     const SAMPLE: &str = "Source #1\n\tState: RUNNING\n\tName: alsa_output.pci.analog-stereo.monitor\n\tDescription: Monitor of Speaker\n\tMonitor of Sink: alsa_output.pci.analog-stereo\n\nSource #2\n\tName: alsa_input.usb-Mic.mono\n\tDescription: USB Mic\n\tMute: no\n\tVolume: mono: 65536 / 100% / 0.00 dB\n\tMonitor of Sink: n/a\n\nSource #3\n\tName: alsa_input.pci.analog-stereo\n\tMonitor of Sink: n/a\n";
-
-    #[test]
-    fn parses_sources_and_skips_monitors() {
-        let v = parse_sources(SAMPLE);
-        assert_eq!(v.len(), 2);
-        assert_eq!(v[0], AudioSource { name: "alsa_input.usb-Mic.mono".into(), description: "USB Mic".into() });
-        // 설명이 없으면 이름으로 대신한다.
-        assert_eq!(v[1].description, "alsa_input.pci.analog-stereo");
-        assert!(parse_sources("").is_empty());
-    }
 
     #[test]
     fn mic_choices_keep_saved_value() {

@@ -17,6 +17,7 @@ pub enum PopupKind {
 }
 
 impl PopupKind {
+    #[must_use]
     pub fn from_u32(v: u32) -> Option<Self> {
         match v {
             0 => Some(Self::Hanja),
@@ -31,7 +32,7 @@ impl PopupKind {
 // PopupCellFlags
 // ─────────────────────────────────────────────────────────────
 
-/// 셀 플래그 비트마스크 — GuiAction::PopupRender cells.flags 와 일치해야 한다.
+/// 셀 플래그 비트마스크 — `GuiAction::PopupRender` cells.flags 와 일치해야 한다.
 pub mod cell_flags {
     /// 데이터 있음
     pub const HAS_DATA: u32 = 0x01;
@@ -77,11 +78,12 @@ pub struct PopupModel {
 }
 
 impl PopupModel {
+    #[must_use]
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// PopupRender 이벤트 데이터를 받아 모델 전체를 갱신한다.
+    /// `PopupRender` 이벤트 데이터를 받아 모델 전체를 갱신한다.
     #[allow(clippy::too_many_arguments)]
     pub fn apply_render(
         &mut self,
@@ -124,7 +126,7 @@ impl PopupModel {
         self.active_tab_index = active_tab_index;
     }
 
-    /// PopupNavigate 이벤트로 페이지·선택 위치만 갱신.
+    /// `PopupNavigate` 이벤트로 페이지·선택 위치만 갱신.
     pub fn apply_navigate(
         &mut self,
         page: i32,
@@ -133,20 +135,21 @@ impl PopupModel {
         sel_col: i32,
     ) {
         if page >= 0 {
-            self.current_page = page as u32;
+            self.current_page = u32::try_from(page).unwrap_or(u32::MAX);
         }
         if total_pages >= 0 {
-            self.total_pages = total_pages as u32;
+            self.total_pages = u32::try_from(total_pages).unwrap_or(u32::MAX);
         }
         if sel_row >= 0 {
-            self.sel_row = sel_row as u32;
+            self.sel_row = u32::try_from(sel_row).unwrap_or(u32::MAX);
         }
         if sel_col >= 0 {
-            self.sel_col = sel_col as u32;
+            self.sel_col = u32::try_from(sel_col).unwrap_or(u32::MAX);
         }
     }
 
     /// 특정 셀 데이터 조회 (column-major). 범위 밖이면 `None`.
+    #[must_use]
     pub fn cell(&self, row: u32, col: u32) -> Option<&(String, String, u32)> {
         if row >= self.rows || col >= self.cols {
             return None;
@@ -171,20 +174,20 @@ mod tests {
         // col1: (D,_,selected), (E,_,has_data), (F,_,has_data)
         // col2: (G,_,has_data), (H,_,has_data), (I,_,bookmarked)
         let cells: Vec<(String, String, u32)> = vec![
-            ("A".into(), "".into(), cell_flags::HAS_DATA),
-            ("B".into(), "".into(), cell_flags::HAS_DATA),
-            ("C".into(), "".into(), cell_flags::HAS_DATA),
-            ("D".into(), "".into(), cell_flags::HAS_DATA | cell_flags::SELECTED),
-            ("E".into(), "".into(), cell_flags::HAS_DATA),
-            ("F".into(), "".into(), cell_flags::HAS_DATA),
-            ("G".into(), "".into(), cell_flags::HAS_DATA),
-            ("H".into(), "".into(), cell_flags::HAS_DATA),
-            ("I".into(), "".into(), cell_flags::HAS_DATA | cell_flags::BOOKMARKED),
+            ("A".into(), String::new(), cell_flags::HAS_DATA),
+            ("B".into(), String::new(), cell_flags::HAS_DATA),
+            ("C".into(), String::new(), cell_flags::HAS_DATA),
+            ("D".into(), String::new(), cell_flags::HAS_DATA | cell_flags::SELECTED),
+            ("E".into(), String::new(), cell_flags::HAS_DATA),
+            ("F".into(), String::new(), cell_flags::HAS_DATA),
+            ("G".into(), String::new(), cell_flags::HAS_DATA),
+            ("H".into(), String::new(), cell_flags::HAS_DATA),
+            ("I".into(), String::new(), cell_flags::HAS_DATA | cell_flags::BOOKMARKED),
         ];
         m.apply_render(
             0, "test".into(), "header".into(), "footer".into(), true,
             3, 3, 0, 1, 0, 1, cells,
-            vec![], vec![], false, "".into(), vec![], 0,
+            vec![], vec![], false, String::new(), vec![], 0,
         );
         m
     }

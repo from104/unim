@@ -18,7 +18,7 @@
 - **🐧 리눅스에서의 차별점**: Rust로 작성된 단일 코어를 GTK·Qt·XIM·Wayland·GNOME Shell 다섯 환경 모두에 그대로 꽂는다. 즉 어떤 앱(터미널, 브라우저, 메모장, IDE)에서 한글을 쳐도 같은 조합 규칙·같은 한자 팝업·같은 자동 오타 교정이 동작한다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-- **🪟 Windows에서의 차별점**: 리눅스판과 **똑같은 Rust 코어**가 Windows에서는 **TSF** 방식으로 꽂힌다. 즉 메모장·크롬·워드·터미널 어디서 쳐도 같은 조합 규칙·같은 한자 팝업·같은 자동 오타 교정이 동작하고, 같은 `config.yaml` 형식을 쓴다. 64비트 앱용과 32비트 앱용 두 벌이 함께 설치되어 카카오톡·한컴 같은 32비트 전용 앱에서도 동작한다.
+- **🪟 Windows에서의 차별점**: 리눅스판과 **똑같은 Rust 코어**가 Windows에서는 **TSF** 방식으로 꽂힌다. 즉 메모장·크롬·워드·터미널 어디서 쳐도 같은 조합 규칙·같은 한자 팝업·같은 자동 오타 교정이 동작하고, 같은 `config.json` 형식을 쓴다. 64비트 앱용과 32비트 앱용 두 벌이 함께 설치되어 카카오톡·한컴 같은 32비트 전용 앱에서도 동작한다.
 <!-- @endplatform -->
 - **30초 요약**: "한/영 키로 모드 전환 → 한글 입력 → 한자키로 한자 변환 → ㄱㄴㄷ로 특수문자 변환 → 영타가 한글로 잘못 나가도 자동 복구". 이게 UNIM이 사용자에게 제공하는 가치 전부다.
 
@@ -165,7 +165,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 - 시작 메뉴 → **UNIM → Uninstall UNIM**
 - 관리자 PowerShell 에서 `msiexec /x` (제품 코드는 위 두 방법이 알아서 처리하므로 보통 필요 없다)
 
-> **음성 입력은 별도 제품이다.** 설치했다면 **설정 → 앱 → 설치된 앱** 에서 **UNIM Voice Input** 을 따로 제거한다. UNIM 을 제거해도 함께 지워지지 않는다. 받아 둔 인식 모델(76MB~1.4GB)은 `%LOCALAPPDATA%\unim\models\` 에 남으니, 필요 없으면 그 폴더를 직접 지운다.
+> **음성 입력도 함께 지워진다**(0.5.2 부터 UNIM 에 들어 있다). 다만 받아 둔 인식 모델(335MB~1.4GB)은 `%LOCALAPPDATA%\unim\models\` 에 남으니, 필요 없으면 그 폴더를 직접 지운다.
 
 > `unregister-tsf.bat` 은 **제거 도구가 아니다.** 입력기 COM 등록만 해제하는 보조 스크립트라 파일과 설정은 그대로 남는다. 완전 제거는 위 세 방법을 쓴다.
 <!-- @endplatform -->
@@ -196,6 +196,14 @@ gnome-extensions enable unim-gnome@from104.github.io
 ```bash
 sudo apt remove ibus
 ```
+
+확장의 `enable-ime`(확장이 한글 입력을 직접 처리)은 0.5.2 부터 기본으로 켜져 있다. 확장 설정에서 직접 끈 적이 있으면 꺼진 채로 남는다.
+
+#### GNOME 에서 업데이트
+
+- **0.5.1 이하 → 0.5.2**: 설치한 뒤 한 번 로그아웃했다가 다시 로그인한다.
+- **0.5.2 이후**: 다시 로그인하지 않아도 된다. 입력을 잠깐 멈추면 확장·데몬·팝업·음성 서비스가 저절로 새 판으로 바뀌고, 쓰던 칸과 한/영 상태는 그대로 이어진다.
+- 데몬이 바뀌는 업데이트에서 X11 앱이나 UNIM 의 GTK·Qt 모듈을 쓰는 앱이 열려 있으면 저절로 바꾸지 않고 **「지금 바꾸기」** 알림으로 묻는다. 바꾸면 그 앱들은 다시 켤 때까지 한글이 입력되지 않으므로, 하던 일을 마친 뒤에 누른다.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
@@ -727,7 +735,7 @@ unim-cli dict hanja path                                   # 파일 위치
   - 한자는 한글과 **글자 수가 같아야** 하고(1글자씩 대응), 모든 글자가 한자여야 한다. 한글·영문·`〇`·`々` 는 안 된다.
   - 뜻은 60자 이하, 줄바꿈 없이.
   - 같은 `한글 → 한자` 쌍은 한 번만 등록된다. 한글 하나에 한자를 여러 개 등록할 수는 있다.
-- **파일**: <!-- @platform:linux -->`~/.config/unim/hanja-userdict.yaml`<!-- @endplatform --><!-- @platform:windows -->`%APPDATA%\unim\hanja-userdict.yaml`<!-- @endplatform --> — 이 파일에만 저장되니 **백업 대상**이다(§8). 손으로 고쳐도 되지만 파일이 깨지면 사전이 꺼지고 설정 창·CLI 는 덮어쓰지 않는다. 설정 창의 [보관하고 새로 시작] 이나 `clear` 를 쓰면 깨진 파일을 `.broken-날짜` 이름으로 남겨 둔 뒤 새로 시작한다.
+- **파일**: <!-- @platform:linux -->`~/.config/unim/hanja-userdict.json`<!-- @endplatform --><!-- @platform:windows -->`%APPDATA%\unim\hanja-userdict.json`<!-- @endplatform --> — 이 파일에만 저장되니 **백업 대상**이다(§8). 손으로 고쳐도 되지만 파일이 깨지면 사전이 꺼지고 설정 창·CLI 는 덮어쓰지 않는다. 설정 창의 [보관하고 새로 시작] 이나 `clear` 를 쓰면 깨진 파일을 `.broken-날짜` 이름으로 남겨 둔 뒤 새로 시작한다.
 
 > 이 사전은 **한자 변환용**이다. 자동 오타 교정 쪽의 「자동 교정 사전」(§5.7)과는 다른 것이다.
 
@@ -760,6 +768,13 @@ unim-cli dict hanja path                                   # 파일 위치
 - **Forward (영→한)**: 한글 모드인 줄 알았는데 영문 모드라 `gksrmf`이 그대로 나가버린 경우 → 키가 분명히 한글로 읽히는 순간(보통 단어를 치는 도중) 자동으로 `한글`로 교체. 영어 단어의 앞부분처럼도 보이는 입력(예: `thro` — throw 의 앞부분)은 다음 키를 기다리고, 이어서 스페이스를 누르면 그 시점에 교정한다(`thro␣` → `소개 `). `the` 같은 완전한 영어 단어는 건드리지 않는다. Enter·Tab 은 교정을 일으키지 않는다.
 - **Reverse (한→영)**: 반대로 `ㅈㅁㅍㄷ`처럼 한글로 영타를 친 경우 → `wave`로 교체.
 
+<!-- @platform:windows -->
+원하지 않는 교정이면 **다른 키를 치기 전에 바로 `Ctrl+Z`** 를 누른다. 친 글로 되돌아간다. 커서 앞이 교정된 낱말인지 확인할 수 없으면 `Ctrl+Z` 를 앱에 그대로 넘긴다.
+<!-- @endplatform -->
+<!-- @platform:linux -->
+원하지 않는 교정이면 지우고 다시 친다. 리눅스에서는 자동 교정 직후의 `Ctrl+Z` 를 아직 믿고 쓸 수 없다. GNOME Wayland 에서는 앱의 실행 취소가 대신 동작하고, 그 밖의 환경에서는 원래 글이 돌아오지 않거나 앞 글자가 함께 지워질 수 있다(알려진 문제).
+<!-- @endplatform -->
+
 #### 억제 사전 (Blacklist) — 사용자 학습
 
 특정 단어가 매번 잘못 교정되면 UNIM이 알아서 학습한다.
@@ -769,10 +784,10 @@ unim-cli dict hanja path                                   # 파일 위치
 3. 설정 GUI 「억제 단어」 페이지에서 단어를 고르고 [선택 영구 활성] 을 누르면 **Confirmed**(영구 억제), 기본 4시간 동안 재트리거가 없으면 **Inactive**(만료). 만료 시간은 1~12시간 사이로 조절할 수 있다. Inactive 항목은 마지막으로 걸린 지 30일이 지나면 목록에서 지워지고 같은 오타가 다시 나면 새로 학습된다.
 
 <!-- @platform:linux -->
-**저장 위치**: `~/.config/unim/typefix-blacklist.yaml`. 데몬은 mtime 감시로 자동 리로드한다.
+**저장 위치**: `~/.config/unim/typefix-blacklist.json`. 데몬은 mtime 감시로 자동 리로드한다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-**저장 위치**: `%APPDATA%\unim\typefix-blacklist.yaml`. 파일이 바뀌면 잠시 뒤 자동으로 다시 읽어들인다.
+**저장 위치**: `%APPDATA%\unim\typefix-blacklist.json`. 파일이 바뀌면 잠시 뒤 자동으로 다시 읽어들인다.
 <!-- @endplatform -->
 
 > **자동 교정 사전 (역방향 화이트리스트)**: 0.2.0 신규. 텍스트 선택 후 단축키로 `RegisterUserDictFromSelection` DBus 메서드 호출 → 영어 사전 항목으로 등록. 설정 GUI 「자동 교정 사전」 페이지에서 추가/제거/수정.
@@ -832,7 +847,7 @@ unim-cli config set auto-typefix-toggle-keys ""
 
 연산 장치(음성 인식을 돌리는 곳)는 설정 앱의 「음성 입력 → 연산 장치」나 `unim-cli config set voice-backend auto|gpu|cpu` 로 고른다. 기본 `auto` 는 별도 그래픽카드가 있으면 GPU 를, 없거나 내장 그래픽뿐이면 CPU 를 쓴다(내장 그래픽은 CPU 보다 느리다. 그래도 쓰려면 `gpu` 로 고른다). CPU 도 정확도는 GPU 와 같지만 훨씬 느리다(10초 말에 몇 초). GPU 를 쓸 수 없으면(GPU 가 없거나, 설치된 unim-voice 가 GPU 없이 빌드됐으면) 설정 앱이 이 항목을 잠그고 CPU 로 받아쓴다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
 
-인식 엔진과 모델은 설정 앱의 「음성 입력 → 인식 엔진」「인식 모델」에서 고른다. 엔진은 음성을 글로 바꾸는 추론 라이브러리다. `transcribe-cpp`(GGUF 모델)와 `sherpa-onnx`(ONNX 모델, CPU 전용)가 있고, 배포 패키지(deb·rpm·Windows 음성 MSI)의 unim-voice 에는 둘 다 들어 있다. 소스에서 `sherpa` 기능 없이 빌드한 unim-voice 라면 `sherpa-onnx` 가 설정 앱 목록에 「설치 안 됨」으로 보이고 그 엔진의 모델은 숨는다. 엔진을 고르면 모델 목록과 자동 선택이 그 엔진의 모델로 좁혀지고, 다른 엔진의 모델을 고르면 엔진도 그 모델의 엔진으로 맞춰진다. CLI 는 `unim-cli config set voice-engine auto|transcribe-cpp|sherpa-onnx` 와 `unim-cli config set voice-model <id>` 다. 모델 id 는 `unim-cli voice model list` 로 본다. 모델 폴더(아래)에 GGUF 파일을 직접 넣으면 `local:<파일 이름>` 모델로 고를 수 있다. 기본 `auto` 는 실제로 쓰는 연산 장치를 보고 고른다 — 별도 그래픽카드가 있으면 Cohere Transcribe 2.0, CPU(내장 그래픽만 있는 PC 포함)면 Cohere Transcribe 2.0 Nano 를 쓰고, 그 파일이 없으면 받아 둔 모델 중에서 고른다. 고른 모델 파일이 없으면 자동 선택으로 내려간다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
+인식 엔진과 모델은 설정 앱의 「음성 입력 → 인식 엔진」「인식 모델」에서 고른다. 엔진은 음성을 글로 바꾸는 추론 라이브러리다. `transcribe-cpp`(GGUF 모델)와 `sherpa-onnx`(ONNX 모델, CPU 전용)가 있고, 배포 패키지(deb·rpm·Windows MSI)의 unim-voice 에는 둘 다 들어 있다. 지금 받을 수 있는 모델은 모두 `transcribe-cpp` 용이라, 고를 모델이 없는 `sherpa-onnx` 는 설정 앱과 CLI 의 엔진 목록에 나오지 않는다(엔진은 그대로 두어 앞으로 모델을 더할 수 있게 했다). 엔진을 고르면 모델 목록과 자동 선택이 그 엔진의 모델로 좁혀지고, 다른 엔진의 모델을 고르면 엔진도 그 모델의 엔진으로 맞춰진다. CLI 는 `unim-cli config set voice-engine auto|transcribe-cpp` 와 `unim-cli config set voice-model <id>` 다. 모델 id 는 `unim-cli voice model list` 로 본다. 모델 폴더(아래)에 GGUF 파일을 직접 넣으면 `local:<파일 이름>` 모델로 고를 수 있다. 기본 `auto` 는 실제로 쓰는 연산 장치를 보고 고른다 — 별도 그래픽카드가 있으면 Cohere Transcribe 2.0, CPU(내장 그래픽만 있는 PC 포함)면 Qwen3-ASR 0.6B 를 쓰고, 그 파일이 없으면 받아 둔 모델 중에서 고른다. 고른 모델 파일이 없으면 자동 선택으로 내려간다. 바꾸면 다음에 음성 입력을 켤 때 적용된다.
 
 화면에는 **작은 음성 막대**(마이크 버튼과 톱니 버튼)가 늘 떠 있다. 마이크 버튼을 누르면 단축키와 같이 음성 입력이 켜지고 꺼지며, 듣는 동안에는 큰 막대(소리 크기와 알아들은 글)로 커졌다가 끝나면 작은 막대로 돌아온다. 막대는 끌어서 옮길 수 있고 자리를 기억한다(버튼을 누르거나 끌어도 쓰던 칸의 키보드 포커스는 빠지지 않는다). 톱니 버튼을 누르면 작은 창이 열려 **마이크 고르기**, **마이크 볼륨**(컴퓨터의 입력 장치 음량 자체를 바꾼다), **신호음 켜고 끄기**, **연산 장치**를 바로 바꿀 수 있다. 작은 막대가 필요 없으면 설정 앱의 「음성 입력 → 화면에 음성 막대 띄우기」를 끄면 된다(듣는 동안의 큰 막대는 그대로 뜬다). 같은 항목은 CLI 로도 바꾼다: `unim-cli config set voice-bar-visible true|false`, `voice-beep true|false`(켜고 끌 때 신호음), `voice-microphone <장치 이름>`(비우면 시스템 기본, 이름은 `pactl list short sources` 로 본다). 고른 마이크가 뽑히면 시스템 기본 마이크로 받는다. 마이크·신호음은 다음에 음성 입력을 켤 때마다 다시 읽는다.
 
@@ -848,15 +863,14 @@ unim-cli voice toggle
 | 모델 | 이런 컴퓨터에 | 크기 | 라이선스 |
 |---|---|---|---|
 | **Cohere Transcribe 2.0** (`cohere-transcribe-2.0`, Q4_K_M) | 별도 그래픽카드가 있을 때 권장 · 정확도 우선 | 약 1.4GB | Apache-2.0 |
-| **Cohere Transcribe 2.0 Nano** (`cohere-transcribe-2.0-nano`, Q4_K_M) | CPU 만 있거나 내장 그래픽뿐일 때 권장 · 가볍고 빠름 | 약 335MB | Apache-2.0 |
+| **Qwen3-ASR 0.6B** (`qwen3-asr-0.6b`, Q8_0) | CPU 만 있거나 내장 그래픽뿐일 때 권장 | 약 850MB | Apache-2.0 |
+| **Cohere Transcribe 2.0 Nano** (`cohere-transcribe-2.0-nano`, Q4_K_M) | 가장 가볍고 빠름 | 약 335MB | Apache-2.0 |
 | **Qwen3-ASR 0.6B 구음장애판** (`qwen3-asr-0.6b-ko-dysarthria`, Q6_K) | 구음장애 음성에 맞춤 | 약 690MB | Apache-2.0 |
 | **Whisper large-v3-turbo 구음장애판** (`whisper-large-v3-turbo-ko-dysarthria`, Q5_0) | 구음장애 음성에 맞춤 | 약 586MB | MIT |
-| **Dolphin small** (`dolphin-small-2025-04-02`, int8, sherpa-onnx) | CPU 용 · 40개 언어 · 숫자를 한글로 적음 · 파일 2개 | 약 250MB | Apache-2.0 |
-| **Zipformer Korean** (`zipformer-korean-2024-06-24`, int8, sherpa-onnx) | CPU 용 · 가벼움 · 파일 4개 | 약 76MB | Apache-2.0 |
 
-Cohere 모델은 Hugging Face 의 `handy-computer` 저장소, 구음장애판은 `PL-HFT` 공식 저장소, Zipformer 는 `k2-fsa` 저장소, Dolphin 은 sherpa-onnx 개발자(`csukuangfj`)가 변환해 올린 저장소에서 받는다. sherpa-onnx 모델은 여러 파일이라 모델 폴더 아래 모델별 폴더(`dolphin-small-ctc-multi-lang-int8-2025-04-02/` 등)에 함께 놓인다. 자동 선택 순서는 Cohere 두 모델, Dolphin, Zipformer 다. 구음장애판은 자동 선택 후보가 아니므로 「인식 모델」에서 직접 고른다. 구음장애판은 한 번에 29.5초까지 넣을 수 있어 그보다 긴 말은 말 구간으로 잘라 넣는다. 받기 전 동의창에 배포처가 정한 출처 고지(아래)가 뜬다. 받을 때마다 파일 버전을 고정해 두었고, 다 받으면 체크섬(sha256)으로 파일이 온전한지 확인한다. 하나만 받아도 되고, 여러 개를 받아 두고 `auto` 에 맡겨도 된다.
+Cohere·Qwen3 모델은 Hugging Face 의 `handy-computer` 저장소, 구음장애판은 `PL-HFT` 공식 저장소에서 받는다. 자동 선택 순서는 그래픽카드를 쓸 때 Cohere 2.0, Qwen3-ASR 0.6B, Whisper 구음장애판, Nano 이고 CPU 일 때 Qwen3-ASR 0.6B, Nano, Cohere 2.0 이다(Cohere 2.0 과 Whisper 구음장애판은 CPU 로는 말한 시간보다 열 배 넘게 걸린다). Qwen3 구음장애판은 자동 선택 후보가 아니므로 「인식 모델」에서 직접 고른다. Qwen3 두 모델과 Whisper 구음장애판은 한 번에 29.5초까지 넣을 수 있어 그보다 긴 말은 말 구간으로 잘라 넣는다. 받기 전 동의창에 배포처가 정한 출처 고지(아래)가 뜬다. 받을 때마다 파일 버전을 고정해 두었고, 다 받으면 체크섬(sha256)으로 파일이 온전한지 확인한다. 하나만 받아도 되고, 여러 개를 받아 두고 `auto` 에 맡겨도 된다.
 
-숫자는 아라비아 숫자로 적는 경향이 있다.
+Cohere 두 모델은 숫자를 아라비아 숫자로 적고 Qwen3 두 모델은 「오 분」처럼 한글로 적을 때가 있다.
 
 - **설정 앱**: 「음성 입력」 아래 「인식 모델 파일」에서 모델 옆 **「받기…」** 를 누른다. 동의창에 모델 이름·출처·라이선스·크기·저장 위치가 뜬다. 읽어 보고 「받기 (크기)」 를 누르면 시작한다. 이 컴퓨터에 알맞은 모델에는 「권장」 표시가 붙는다.
 - **CLI**: `unim-cli voice model list` 로 목록과 상태(받지 않음 / 받다 멈춤 / 설치됨)를 보고, `unim-cli voice model download <id>` 로 받는다. 터미널에서는 같은 내용을 보여 주고 「받을까요?」 하고 묻는다. 스크립트처럼 물어볼 수 없을 때는 내용을 확인했다는 뜻으로 `--yes` 를 붙인다.
@@ -864,7 +878,7 @@ Cohere 모델은 Hugging Face 의 `handy-computer` 저장소, 구음장애판은
 - **이어 받기**: 받다가 취소하거나 끊겨도 받은 만큼은 남는다. 다시 「이어 받기…」 (CLI 는 같은 명령 재실행)를 누르면 이어서 받는다.
 - **지우기**: 설정 앱의 「지우기」, 또는 `unim-cli voice model remove <id>` (물어보지 않으려면 `--yes`). 지운 뒤 다시 쓰려면 다시 받아야 한다. 받거나 지우면 음성 서비스가 알아서 다시 시작되니 따로 할 일은 없다.
 - **프록시**를 쓰는 환경이면 `HTTPS_PROXY` 환경변수를 설정한 터미널(또는 그 설정이 적용된 세션)에서 받는다.
-- 데이터 요금제(모바일 핫스팟 등)라면 약 76MB~1.4GB 가 든다는 점을 기억해 두자. 받다 말고 멈추는 건 괜찮다.
+- 데이터 요금제(모바일 핫스팟 등)라면 약 335MB~1.4GB 가 든다는 점을 기억해 두자. 받다 말고 멈추는 건 괜찮다.
 
 ```bash
 unim-cli voice model list
@@ -873,6 +887,24 @@ unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 ```
 
 받는 데 실패하면 [트러블슈팅 — 음성 모델](../troubleshooting/README-ko.md#15-1-음성-모델이-없어요가-뜨거나-모델-받기가-실패한다)을 본다.
+
+##### 모델별 옵션
+
+설정 앱 「음성 입력 → 모델 옵션」에서 모델을 고르면 그 모델의 옵션이 아래에 뜬다. 모델이 지원하지 않는 옵션은 보이지 않는다. 바꾼 값은 다음에 음성 입력을 켤 때부터 들어간다.
+
+| 옵션 | 값 | 기본 | 보이는 모델 |
+|---|---|---|---|
+| 문장부호 | 그대로 · 문장 끝만 지우기 · 모두 지우기 | 그대로 | 모든 모델 |
+| 받아쓰기 언어 | 한국어 · 영어 · 자동 판별 | 한국어 | Cohere 2.0 · Nano · Qwen3 0.6B 기본판 (구음장애판은 한국어만) |
+| 숫자 변환 | 모델 기본 · 켬 · 끔 | 모델 기본 | 숫자 변환 스위치가 있는 모델(지금 카탈로그에는 없고 직접 넣은 모델에만 보인다) |
+
+말을 쉴 때마다 문장 끝에 마침표가 찍히는 것이 거슬리면 「문장 끝만 지우기」를 고른다. 숫자 사이의 쉼표·점(`3,000`, `1.5`)은 지우지 않는다. CLI 로는 다음처럼 정한다.
+
+```bash
+unim-cli voice model option qwen3-asr-0.6b                          # 지금 값과 고를 수 있는 값
+unim-cli voice model option qwen3-asr-0.6b --punctuation strip_end  # keep · strip_end · strip_all
+unim-cli voice model option cohere-transcribe-2.0 --language auto   # ko · en · auto
+```
 
 ###### 구음장애판 모델 출처 고지
 
@@ -892,12 +924,11 @@ unim-cli voice model remove cohere-transcribe-2.0-nano --yes
 <!-- @platform:windows -->
 ##### 음성 입력 (Windows)
 
-Windows 에서도 리눅스와 같은 기능이다. 말한 내용을 **이 컴퓨터 안에서만** 인식해 입력 중인 칸에 넣고, 소리를 인터넷으로 보내지 않는다. 단, **본 UNIM 과 별도의 선택 설치 파일**이며 **x64(AMD64) Windows 10/11 전용**이다(ARM 용 Windows·32비트 Windows 는 지원하지 않는다). 설정은 설정 앱에서 한다. `unim-cli` 도 0.5.1 부터 Windows 에 들어 있어 모델 받기·설정 바꾸기는 되지만, 음성 켜기·끄기(`voice toggle/start/stop`)는 Windows 에서 안 되므로 단축키나 음성 막대를 쓴다.
+Windows 에서도 리눅스와 같은 기능이다. 말한 내용을 **이 컴퓨터 안에서만** 인식해 입력 중인 칸에 넣고, 소리를 인터넷으로 보내지 않는다. 0.5.2 부터 **UNIM 에 함께 설치된다**(0.5.1 까지는 별도 설치 파일이었다). **x64(AMD64) Windows 10/11 전용**이다(ARM 용 Windows·32비트 Windows 는 지원하지 않는다). 설정은 설정 앱에서 한다. `unim-cli` 도 0.5.1 부터 Windows 에 들어 있어 모델 받기·설정 바꾸기는 되지만, 음성 켜기·끄기(`voice toggle/start/stop`)는 Windows 에서 안 되므로 단축키나 음성 막대를 쓴다.
 
-1. **UNIM 을 먼저 설치한다.** 본 UNIM 이 없으면 음성 설치 파일은 안내만 띄우고 설치되지 않는다.
-2. [Releases](https://github.com/from104/unim/releases) 에서 `unim-voice-<버전>-x64.msi`(Vulkan 빌드)와 `SHA256SUMS-voice-msi` 를 받아 체크섬을 확인하고 MSI 를 실행한다. 한 줄 설치 `install.ps1` 은 설치 직전에 음성 입력도 설치할지 한 번 묻는다(기본 아니오). 묻지 않고 한 번에 하려면 PowerShell 에서 `$env:UNIM_VOICE='1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex` 를 쓴다(`'0'` 이면 묻지 않고 제외. 본 UNIM 을 설치한 뒤 같은 검증을 거쳐 음성 MSI 도 설치하며, UAC 승인이 한 번 더 뜨며, 거부해도 본 UNIM 은 그대로 설치돼 있고 음성 입력만 건너뛴다).
-3. **이미 켜져 있던 앱은 다시 켠다**(또는 로그아웃 후 다시 로그인하거나 재부팅한다). 음성 MSI 를 처음 설치한 뒤에도 실행 중이던 앱은 "음성 입력 미설치" 로 기억하고 있어, 다시 켜기 전에는 그 앱에 음성 글자가 들어가지 않는다. (본 UNIM MSI 를 업데이트했을 때도 실행 중이던 앱은 다시 켜기 전까지 옛 입력기 DLL 을 쓴다.)
-4. 설정 앱의 「음성 입력」 페이지에서 **「인식 모델 파일」** 의 모델 옆 **「받기…」** 를 눌러 인식 모델을 한 번 받는다. 모델 이름·출처·라이선스·크기를 확인하고 동의한 뒤에만 받으며, 파일은 `%LOCALAPPDATA%\unim\models\` 에 저장된다. 이 컴퓨터에 맞는 모델이 권장되고, 별도 그래픽카드(Vulkan)가 있을 때만 Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB)이 자동으로 고른 기본이고, CPU 만 있거나 내장 그래픽뿐이면 Cohere Transcribe 2.0 Nano(Q4_K_M, 약 335MB)를 쓴다. 나중에 같은 페이지의 「인식 모델」에서 바꿀 수 있다(음성 막대의 톱니 패널에는 없다).
+1. UNIM 을 설치한다. 음성 입력도 함께 들어가며, 인식 모델을 받기 전까지는 음성 막대와 단축키가 나타나지 않는다. 0.5.1 까지의 별도 「UNIM Voice Input」 이 깔려 있으면 UNIM 을 올릴 때 자동으로 지우고 새 것으로 바꾼다. 받아 둔 모델과 설정은 그대로다. **옛 `unim-voice-<버전>-x64.msi` 를 다시 설치하지 않는다** — 새 파일이 옛 파일로 바뀔 수 있다.
+2. **이미 켜져 있던 앱은 다시 켠다**(또는 로그아웃 후 다시 로그인하거나 재부팅한다). UNIM 을 설치하거나 업데이트했을 때 실행 중이던 앱은 다시 켜기 전까지 옛 입력기 DLL 을 써서 음성 글자가 들어가지 않을 수 있다.
+3. 설정 앱의 「음성 입력」 페이지에서 **「인식 모델 파일」** 의 모델 옆 **「받기…」** 를 눌러 인식 모델을 한 번 받는다. 모델 이름·출처·라이선스·크기를 확인하고 동의한 뒤에만 받으며, 파일은 `%LOCALAPPDATA%\unim\models\` 에 저장된다. 이 컴퓨터에 맞는 모델이 권장되고, 별도 그래픽카드(Vulkan)가 있을 때만 Cohere Transcribe 2.0(Q4_K_M, 약 1.4GB)이 자동으로 고른 기본이고, CPU 만 있거나 내장 그래픽뿐이면 Qwen3-ASR 0.6B(Q8_0, 약 850MB)를 쓴다. 받기가 끝나면 몇 초 안에 음성 막대가 나타난다. 나중에 같은 페이지의 「인식 모델」에서 바꿀 수 있다(음성 막대의 톱니 패널에는 없다).
 
 **쓰는 법**: 기본 단축키 **`Ctrl+Shift+Insert`** 로 켜고 끈다(한글·영문 모드와 무관). 듣는 중 `Esc` 로도 멈춘다. 다른 키가 이미 쓰고 있다면 설정 앱의 「음성 입력」 카드 「음성 입력 토글 단축키」 에서 바꾼다. 화면에는 작은 음성 막대(마이크·톱니 버튼)가 떠 있고, 듣는 동안은 소리 크기와 알아들은 글을 보여 주는 큰 막대로 커진다. 톱니 버튼으로 마이크·마이크 볼륨·신호음·연산 장치를 바로 바꿀 수 있고, 작은 막대는 「화면에 음성 막대 띄우기」 로 끌 수 있다. 듣는 중 글자를 치거나 다른 칸으로 옮기면 멈춘다(「음성 중 키를 치면」 에서 계속 듣게 바꿀 수 있다).
 
@@ -972,20 +1003,25 @@ unim-cli config set word-mode-apps "winword.exe,soffice"
 unim-cli config set hanja-output-format hangul-hanja
 ```
 
-설정 GUI 에서는 「입력 동작」 페이지의 **한글 확정 단위** 콤보에서 고른다. `word-mode-apps` 는 같은 페이지의 「단어 모드 앱」 또는 CLI/`config.yaml` 로 편집한다(정확일치, 대소문자 무시). 리눅스 앱 ID 예시: LibreOffice `soffice`, 앱 ID 는 창별 독립 모드에서 로그로 확인할 수 있다.
+설정 GUI 에서는 「입력 동작」 페이지의 **한글 확정 단위** 콤보에서 고른다. `word-mode-apps` 는 같은 페이지의 「단어 모드 앱」 또는 CLI/`config.json` 로 편집한다(정확일치, 대소문자 무시). 리눅스 앱 ID 예시: LibreOffice `soffice`, 앱 ID 는 창별 독립 모드에서 로그로 확인할 수 있다.
 <!-- @endplatform -->
 <!-- @platform:windows -->
 설정 창(§5)의 「입력 동작」 페이지에서 **한글 확정 단위** 콤보로 고른다.
 
 **스마트**(기본)로 두면 **MS Word(`winword.exe`)에서만** 단어 단위가 되고 나머지 앱은 음절 단위다. 다른 앱도 단어 단위로 쓰려면 그 앱의 **실행 파일 이름**을 「단어 모드 앱」 목록에 추가한다(정확일치, 대소문자 무시). 실행 파일 이름은 작업 관리자 → **세부 정보** 탭에서 확인할 수 있다.
 
-```yaml
-# %APPDATA%\unim\config.yaml — 직접 편집해도 되고, 잠시 뒤 자동 반영된다
-korean:
-  commit_unit: Smart          # Syllable / Word / Smart — 대문자로 시작
-  hanja_output_format: Hanja  # Hanja / HangulHanja / HanjaHangul — 대문자로 시작
-  word_mode_apps:
-    - winword.exe
+`%APPDATA%\unim\config.json` 은 직접 편집해도 되고, 잠시 뒤 자동 반영된다. 해당 부분은 다음과 같다(`commit_unit` 은 `Syllable` / `Word` / `Smart`, `hanja_output_format` 은 `Hanja` / `HangulHanja` / `HanjaHangul`, 둘 다 대문자로 시작).
+
+```json
+{
+  "engine": {
+    "korean": {
+      "commit_unit": "Smart",
+      "hanja_output_format": "Hanja",
+      "word_mode_apps": ["winword.exe"]
+    }
+  }
+}
 ```
 <!-- @endplatform -->
 
@@ -1006,9 +1042,30 @@ korean:
 
 ---
 
+### 4.7 상용구 (약어로 긴 글 넣기)
+
+자주 쓰는 글을 짧은 약어로 등록해 두고, 약어 뒤에 `..` 를 치면 등록한 글로 바뀐다. 예: 약어 `메일` 에 이메일 주소를 등록했다면 `메일..` 이 주소로 바뀐다.
+
+| 하고 싶은 일 | 방법 |
+|------|------|
+| 등록 | `Ctrl+Shift+F8` 로 등록 창을 연다. 글을 선택하고 누르면 그 글이 약어 칸에 들어간다. 설정 앱 「상용구」 페이지에서도 된다 |
+| 쓰기 | `약어..` — 약어 앞은 공백·줄 시작·구두점(밑줄 `_` 제외)이어야 한다 |
+| 되돌리기 | 바뀐 직후 `Shift+Backspace`. 다른 키를 치고 나면 되돌릴 수 없다 |
+
+- 등록한 항목이 없으면 아무 일도 하지 않는다. 자동 오타 교정보다 먼저 적용된다.
+- 비밀번호 칸에서는 꺼진다. 약어와 내용은 로그에 남기지 않는다.
+- 약어는 2~32자이며 `.` 과 공백은 쓸 수 없다. 내용은 1만 자까지, 여러 줄도 된다.
+- 명령줄: `unim-cli snippet add 메일 "me@example.com"`, `unim-cli snippet list`, `unim-cli snippet export 파일.tsv`.
+<!-- @platform:windows -->
+- 카카오톡·한글(한컴)·텔레그램 같은 IMM32 앱은 확정된 글을 입력기에 보여 주지 않으므로, 방금 친 글을 기억해 바꾼다. 이런 앱에서는 `..` 의 두 점을 0.25초 안에 이어 치고, 약어를 치는 도중에 마우스를 움직이거나 누르지 않아야 한다. 줄바꿈·탭이 든 내용과 500자가 넘는 내용은 바뀌지 않는다.
+- WinForms 등 표준 옛 입력란에서는 바뀌지 않는다. 바뀌지 않을 때 친 글은 그대로 남는다.
+<!-- @endplatform -->
+
+---
+
 ## 5. 설정 GUI 투어
 
-**`unim-settings`**(Slint, 리눅스·Windows 공통 단일 코드베이스)가 유일한 설정 진입점이다. 즉 아래 페이지(음성 입력을 지원하는 빌드는 10개, 아니면 9개)의 구성과 항목은 **양쪽 운영체제가 동일**하다 — 다른 것은 창을 여는 방법뿐이다.
+**`unim-settings`**(Slint, 리눅스·Windows 공통 단일 코드베이스)가 유일한 설정 진입점이다. 즉 아래 페이지(음성 입력을 지원하는 빌드는 11개, 아니면 10개)의 구성과 항목은 **양쪽 운영체제가 동일**하다 — 다른 것은 창을 여는 방법뿐이다.
 
 <!-- @platform:linux -->
 **🐧 리눅스에서 여는 법** — 앱 메뉴의 「UNIM 설정」 항목, 첫 실행 마법사, 트레이 메뉴가 모두 이 실행 파일을 띄운다. 터미널에서 직접 띄워도 된다.
@@ -1035,12 +1092,12 @@ unim-settings &
 
 > **저장 버튼이 없다**: 바꾸는 즉시 적용되고 파일에도 저장된다. 창을 그냥 닫아도 된다.
 >
-> 같은 창의 사이드바 아래쪽 **[도움말]** 버튼을 누르면 지금 읽고 있는 이 매뉴얼이 기본 브라우저로 열린다.
+> 같은 창의 사이드바 아래쪽 **[도움말]** 버튼을 누르면 지금 읽고 있는 이 매뉴얼이 기본 브라우저로 열린다. 그 옆의 **[정보]** 버튼은 설정 앱의 버전을 보여 준다.
 <!-- @endplatform -->
 
 창 오른쪽 위 「설정 검색」에 검색어를 넣으면 지금 보는 페이지와 상관없이 모든 설정 페이지에서 제목·설명이 맞는 항목만 모아 보여 준다. 억제 단어·자동 교정 사전·한자 사용자 사전의 단어 목록은 검색 대상이 아니다. 검색어를 지우면 보던 페이지로 돌아간다.
 
-페이지 구성 (좌측 내비게이션 10개 — 「음성 입력」은 음성 입력을 지원하는 빌드에서만 나타난다):
+페이지 구성 (좌측 내비게이션 11개 — 「음성 입력」은 음성 입력을 지원하는 빌드에서만 나타난다):
 
 ### 5.1 페이지 1 — 자판 (Layout)
 
@@ -1050,6 +1107,7 @@ unim-settings &
 |------|------|------|
 | **자판** | 한글 자판 / 영문 자판 | `ko_2bulstd`(두벌식 표준) 등 — §7.1 참고. 순아래 자판에 추천 배지가 표시된다 |
 | **자판 옵션** | 자판별 규칙 세트 | 선택한 자판에 옵션이 있을 때만 나타난다. 자판별 동적 옵션(예: 세벌식 390의 순아래받침)이 여기에 표시된다 |
+| **쌍자음 풀어쓰기** | 홀로 쌍자음 풀어쓰기: 자판 설정을 따름 / 켬 / 끔 | 같은 자음을 연타한 쌍자음 하나만 조합 중일 때 Space 가 낱자음 둘로 확정한다(ㄱㄱ). 쌍초성 규칙이 있는 자판(세벌식, 두벌식 순아래)에서만 나타난다. 기본 `자판 설정을 따름` 은 자판 명세 값(내장 자판은 모두 꺼짐)을 쓴다 |
 | **모아치기 (모아 입력)** | 모아치기 사용 / 양방향 자모 결합 / 조합창 슬라이더 | 모아치기를 지원하는 자판에서만 나타난다 |
 
 ### 5.2 페이지 2 — 입력 동작 (Input Behavior)
@@ -1152,7 +1210,13 @@ unim-settings &
 
 CLI 로도 바꿀 수 있다: `unim-cli config set notify-enabled false`, `notify-duration-ms`, `notify-language`, `notify-show-text`, `notify-corner`, `notify-events`(쉼표 구분).
 
-### 5.10 페이지 10 — 음성 입력 (Voice Input)
+### 5.10 페이지 10 — 상용구 (Snippets)
+
+<!-- screenshot: settings-snippets -->
+
+약어와 내용을 등록·수정·삭제한다(§4.7). 검색과 열 정렬이 되고, 파일로 가져오기·내보내기를 할 수 있다. 상용구 켜기, 트리거(기본 `..`), 등록·되돌리기 단축키, 상용구를 쓰지 않을 앱도 여기서 정한다.
+
+### 5.11 페이지 11 — 음성 입력 (Voice Input)
 
 <!-- screenshot: settings-voice -->
 
@@ -1160,7 +1224,7 @@ CLI 로도 바꿀 수 있다: `unim-cli config set notify-enabled false`, `notif
 
 <!-- @platform:windows -->
 
-## 5.11 자판 도구 (Keymap Studio / Typing Practice)
+## 5.12 자판 도구 (Keymap Studio / Typing Practice)
 
 **🪟 0.5.1 부터 Windows 설치본(MSI)에도 들어 있다.** 시작 메뉴의 **UNIM Keymap Studio**(자판을 눈으로 보며 편집)와 **UNIM Typing Practice**(타자 연습)로 연다. 화면과 기능은 리눅스판과 같다(아래 리눅스 절의 설명이 그대로 맞는다).
 
@@ -1170,7 +1234,7 @@ CLI 로도 바꿀 수 있다: `unim-cli config set notify-enabled false`, `notif
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
-## 5.11 자판 도구 (Keymap Studio / Typing Practice)
+## 5.12 자판 도구 (Keymap Studio / Typing Practice)
 
 설정 GUI와 별개로, 자판을 눈으로 보고·편집하고·연습하는 두 GTK4 도구가 함께 설치된다. 각자
 고유 아이콘으로 앱 목록에 등록된다(`io.github.from104.unim.KeymapStudio`,
@@ -1181,7 +1245,7 @@ unim-keymap-studio &      # 자판 보기·편집
 unim-typing-practice &    # 타자 연습
 ```
 
-### 5.11.1 unim-keymap-studio — 자판 보기·편집
+### 5.12.1 unim-keymap-studio — 자판 보기·편집
 
 <!-- screenshot: keymap-studio -->
 
@@ -1192,7 +1256,7 @@ unim-typing-practice &    # 타자 연습
 - **4개 탭**: 「기본」(메타 정보) · 「자판」(키별 매핑 그리드) · 「조합」(자모 결합 규칙) ·
   「확장」(rule_set 토글). **「조합」·「확장」 탭은 한글 자판을 선택했을 때만 나타난다** (영문
   자판에는 자모 조합 개념이 없으므로).
-- **헤더 우측 버튼**: [도움말] (F1) · [설정] · [메뉴].
+- **헤더 우측 버튼**: [도움말] (F1) · [설정] · [메뉴]. 버전은 [메뉴] → 「프로그램 정보」에서 본다.
 - **저장 정책**: 빌트인 자판은 읽기 전용이라 「다른 이름으로 저장」만 가능. 사용자 자판은
   「저장」 + 「다른 이름으로 저장」 둘 다 된다. 새로 만든 사용자 자판은
   `~/.config/unim/layouts/` 에 JSON으로 떨어지고, 데몬이 자동 스캔해 설정 GUI 자판 목록에 나타난다.
@@ -1212,7 +1276,7 @@ unim-typing-practice &    # 타자 연습
 | Ctrl + I | 가져오기 (import) |
 | Ctrl + 1 / 2 / 3 / 4 | 탭 전환 (기본 / 자판 / 조합 / 확장) |
 
-### 5.11.2 unim-typing-practice — 타자 연습
+### 5.12.2 unim-typing-practice — 타자 연습
 
 <!-- screenshot: typing-practice -->
 
@@ -1222,6 +1286,7 @@ unim-typing-practice &    # 타자 연습
   실수가 잦은지 키보드 위에 색으로 표시.
 - **연습 글감**: 내장 단어/문장 외에 파일(Ctrl+O)이나 클립보드(Ctrl+Shift+V)에서 가져올 수 있다.
 - keymap-studio와 **동일한 5행 키보드 위젯**을 공유하므로 보이는 자판이 일관된다.
+- 버전은 헤더의 [메뉴] → 「프로그램 정보」에서 본다.
 
 #### 단축키
 
@@ -1300,30 +1365,30 @@ unim-typing-practice &    # 타자 연습
 <!-- @platform:windows -->
 ## 7. 설정을 손으로 바꾸기
 
-Windows 설치본에는 명령줄 도구(`unim-cli`)가 들어 있지 않다. 설정은 **설정 창(§5)** 에서 바꾸는 것이 정식 경로이고, 창에 노출되지 않은 항목만 설정 파일을 직접 편집한다.
+설정은 **설정 창(§5)** 에서 바꾸는 것이 정식 경로다. 명령줄에서는 `unim-cli config set` 을 쓸 수 있고(0.5.1 부터 설치본에 포함), 설정 파일을 직접 편집해도 된다.
 
 ### 7.1 지원 자판
 
 설정 창의 「자판」 페이지에서 고른다.
 
-- 한국어: 두벌식 표준(`ko_2bulstd`), 세벌식 390, 세벌식 391, 세벌식 순아래
+- 한국어: 두벌식 표준(`ko_2bulstd`), 두벌식 순아래(`ko_2bul_noshift`), 세벌식 390, 세벌식 391, 세벌식 순아래
 - 영어: QWERTY, Dvorak, Colemak, Colemak-DH, Workman
 
 ### 7.2 설정 파일 직접 편집
 
-`%APPDATA%\unim\config.yaml` 을 메모장 등으로 연다. 주소창에 `%APPDATA%\unim` 을 붙여 넣으면 바로 그 폴더가 열린다.
+`%APPDATA%\unim\config.json` 을 메모장 등으로 연다. 주소창에 `%APPDATA%\unim` 을 붙여 넣으면 바로 그 폴더가 열린다.
 
 ```powershell
 # 탐색기로 설정 폴더 열기
 explorer "$env:APPDATA\unim"
 
 # 메모장으로 바로 열기
-notepad "$env:APPDATA\unim\config.yaml"
+notepad "$env:APPDATA\unim\config.json"
 ```
 
 저장하면 **잠시 뒤 자동으로 반영**된다 — 재부팅이나 입력기 재시작이 필요 없다.
 
-> ⚠️ YAML 은 들여쓰기가 문법이다. 탭 대신 **스페이스**를 쓰고, 편집 전에 파일을 한 벌 복사해 두는 것이 안전하다. 파일이 깨지면 UNIM 은 기본 설정으로 되돌아간다.
+> ⚠️ 파일은 JSON 이다. `"키": 값` 쌍을 중괄호 안에 두고, 쌍 사이에는 쉼표를 넣되 마지막 쌍 뒤에는 넣지 않는다. 편집 전에 파일을 한 벌 복사해 두는 것이 안전하다. 파일이 깨지면 UNIM 은 기본 설정으로 되돌아간다. 0.5.1 까지의 설정 파일(`config.yaml`)은 처음 실행할 때 한 번 `config.json` 으로 옮겨지고, 옛 파일은 그대로 남는다.
 <!-- @endplatform -->
 
 <!-- @platform:linux -->
@@ -1351,7 +1416,7 @@ unim-cli -o out.txt input.txt
 ```
 
 지원 자판:
-- 한국어: `2bul`, `390`, `391`, `noshift`
+- 한국어: `2bul`, `390`, `391`, `noshift`(세벌식 순아래)
 - 영어: `qwerty`, `dvorak`, `colemak`, `colemak_dh`, `workman`
 
 ### 7.2 설정 관리
@@ -1382,7 +1447,7 @@ unim-cli config layout describe ko_3bul390     # 프로필 상세
 unim-cli config layout validate my.json        # 사용자 정의 자판 검증
 ```
 
-> 설정 변경은 데몬에 즉시 반영된다. config.yaml ↔ unim-cli ↔ 설정 GUI(`unim-settings`) 3지점이 항상 싱크되도록 설계됐다.
+> 설정 변경은 데몬에 즉시 반영된다. config.json ↔ unim-cli ↔ 설정 GUI(`unim-settings`) 3지점이 항상 싱크되도록 설계됐다.
 >
 > **한 가지 예외 — 자판을 바꾸는 순간 글자를 조합 중이라면**: 새 자판은 **지금 조합 중인 글자가 끝난 뒤부터** 적용된다(음절 하나가 아니라 밑줄이 사라질 때까지 = 단어 단위 확정을 쓰면 단어 경계까지). 조합을 중간에 끊어 글자를 망가뜨리지 않으려는 의도된 동작이다. 바로 확인하고 싶으면 스페이스나 `Esc`로 조합을 끝낸 뒤 입력하면 된다.
 <!-- @endplatform -->
@@ -1394,10 +1459,10 @@ unim-cli config layout validate my.json        # 사용자 정의 자판 검증
 <!-- @platform:linux -->
 | 파일 | 용도 | 백업 권장 |
 |------|------|----------|
-| `~/.config/unim/config.yaml` | 일반 설정 (자판·모드·자동 영문 등) | YES |
-| `~/.config/unim/typefix-blacklist.yaml` | 학습된 교정 억제 사전 | YES |
-| `~/.config/unim/typefix-userdict.yaml` | reverse 자동 교정 사전 | YES |
-| `~/.config/unim/hanja-userdict.yaml` | 한자 사용자 사전 (직접 등록한 한글→한자) | YES |
+| `~/.config/unim/config.json` | 일반 설정 (자판·모드·자동 영문 등) | YES |
+| `~/.config/unim/typefix-blacklist.json` | 학습된 교정 억제 사전 | YES |
+| `~/.config/unim/typefix-userdict.json` | reverse 자동 교정 사전 | YES |
+| `~/.config/unim/hanja-userdict.json` | 한자 사용자 사전 (직접 등록한 한글→한자) | YES |
 | `~/.config/unim/layouts/*.json` | 사용자 정의 자판 v1 프로필 | YES |
 | `~/.unim-errors.log` | 디버그 로그 (`UNIM_DEVELOP=1` 시) | NO (휘발) |
 
@@ -1415,10 +1480,10 @@ systemctl --user restart unim-daemon
 
 | 파일 | 용도 | 백업 권장 |
 |------|------|----------|
-| `config.yaml` | 일반 설정 (자판·모드·오타 교정 등) | YES |
-| `typefix-blacklist.yaml` | 학습된 교정 억제 사전 | YES |
-| `typefix-userdict.yaml` | 역방향 자동 교정 사전 | YES |
-| `hanja-userdict.yaml` | 한자 사용자 사전 (직접 등록한 한글→한자) | YES |
+| `config.json` | 일반 설정 (자판·모드·오타 교정 등) | YES |
+| `typefix-blacklist.json` | 학습된 교정 억제 사전 | YES |
+| `typefix-userdict.json` | 역방향 자동 교정 사전 | YES |
+| `hanja-userdict.json` | 한자 사용자 사전 (직접 등록한 한글→한자) | YES |
 
 ```powershell
 # 통째 백업 — 바탕화면에 날짜가 붙은 zip 을 만든다

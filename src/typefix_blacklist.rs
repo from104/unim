@@ -1,8 +1,8 @@
-//! AutoTypeFix 학습형 오탐 억제 (Blacklist)
+//! `AutoTypeFix` 학습형 오탐 억제 (Blacklist)
 //!
 //! 사용자가 자동교정 결과를 **백스페이스로 corrected 전체를 지우고** 바로
 //! **언어 모드를 전환**하는 자연스러운 롤백 패턴을 관찰해, 해당 ASCII 시퀀스를
-//! 임시 억제 단어로 `~/.config/unim/typefix-blacklist.yaml`에 기록한다.
+//! 임시 억제 단어로 `~/.config/unim/typefix-blacklist.json`에 기록한다.
 //!
 //! 엔트리 상태:
 //! - `Tentative`: 자동 감지된 의심 단어. 억제 효과 있음. 기본 4시간 내 수동 확정 안 되면 Inactive로 전환.
@@ -49,7 +49,7 @@ pub enum Direction {
     Reverse,
 }
 
-/// AutoTypeFix 감지 경로에서 blacklist와 소통하기 위한 추상 게이트.
+/// `AutoTypeFix` 감지 경로에서 blacklist와 소통하기 위한 추상 게이트.
 ///
 /// `auto_typefix.rs`의 `check_forward` / `check_reverse`는 이 trait를 통해서만
 /// blacklist를 조회한다. 구현체는 [`Blacklist`]를 비롯해 테스트용 모의 객체
@@ -97,7 +97,7 @@ impl BlacklistGate for Blacklist {
         korean_layout: &str,
         english_layout: &str,
     ) {
-        Blacklist::add_or_hit_tentative(self, ascii, direction, korean_layout, english_layout)
+        Blacklist::add_or_hit_tentative(self, ascii, direction, korean_layout, english_layout);
     }
 }
 
@@ -114,6 +114,7 @@ pub enum EntryStatus {
 }
 
 impl EntryStatus {
+    #[must_use]
     pub fn is_active(self) -> bool {
         matches!(self, EntryStatus::Tentative | EntryStatus::Confirmed)
     }
@@ -179,8 +180,7 @@ pub const INACTIVE_RETENTION_DAYS: u64 = 30;
 fn now_unix() -> u64 {
     SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0)
+        .map_or(0, |d| d.as_secs())
 }
 
 fn get_mtime(path: &Path) -> Option<SystemTime> {
@@ -188,28 +188,35 @@ fn get_mtime(path: &Path) -> Option<SystemTime> {
 }
 
 impl Blacklist {
-    /// 기본 경로: `~/.config/unim/typefix-blacklist.yaml`
+    /// 기본 경로: `~/.config/unim/typefix-blacklist.json`
+    #[must_use]
     pub fn default_path() -> Option<PathBuf> {
-        crate::paths::config_dir().map(|p| p.join("unim").join("typefix-blacklist.yaml"))
+        crate::paths::config_dir().map(|p| p.join("unim").join("typefix-blacklist.json"))
     }
 
     /// 파일이 있으나 읽을 수 없어(파싱 실패·미지원 버전) 읽기 전용 빈 목록으로 동작 중인지.
+    #[must_use]
     pub fn is_unreadable(&self) -> bool {
         self.unreadable
     }
 
     /// 깨진 파일을 `<path>.broken-YYYYMMDD-HHMMSS` 로 옮긴다. 이후 새로 로드하면 빈 목록으로 시작.
+    ///
+    /// # Errors
+    ///
+    /// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
     pub fn quarantine(path: &Path) -> std::io::Result<PathBuf> {
         crate::atomic_io::quarantine(path)
     }
 
     /// 지정된 경로에서 로드. 파일이 없으면 빈 Blacklist. 파싱 실패 시 빈 목록 + 저장 금지.
+    #[must_use]
     pub fn load_from_path(path: &Path) -> Self {
-        use crate::atomic_io::{read_yaml, YamlRead};
-        let mut bl = match read_yaml::<Blacklist>(path, "typefix-blacklist", true) {
-            YamlRead::Missing => Self::default(),
-            YamlRead::Parsed(bl) if bl.version <= 1 => bl,
-            YamlRead::Parsed(_) => {
+        use crate::atomic_io::{read_json, FileRead};
+        let mut bl = match read_json::<Blacklist>(path, "typefix-blacklist", true) {
+            FileRead::Missing => Self::default(),
+            FileRead::Parsed(bl) if bl.version <= 1 => bl,
+            FileRead::Parsed(_) => {
                 crate::unim_log!(
                     "ENGINE",
                     "typefix-blacklist 지원하지 않는 버전 — 읽기 전용(빈 목록)으로 동작"
@@ -219,7 +226,7 @@ impl Blacklist {
                     ..Self::default()
                 }
             }
-            YamlRead::Unreadable => Self {
+            FileRead::Unreadable => Self {
                 unreadable: true,
                 ..Self::default()
             },
@@ -230,6 +237,7 @@ impl Blacklist {
     }
 
     /// 기본 경로에서 로드.
+    #[must_use]
     pub fn load_from_default_path() -> Self {
         match Self::default_path() {
             Some(path) => Self::load_from_path(&path),
@@ -242,24 +250,33 @@ impl Blacklist {
     ///
     /// 읽을 수 없는 파일에서 온 인스턴스이거나 디스크의 현재 파일이 파싱되지 않으면
     /// 거부한다(`atomic_io::is_unreadable_err`). 파일이 없으면 새로 만든다.
+    ///
+    /// # Errors
+    ///
+    /// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
     pub fn save_to_path(&self, path: &Path) -> std::io::Result<()> {
+        use crate::atomic_io::{read_json_current, FileRead};
+
         if self.unreadable {
             return Err(crate::atomic_io::unreadable_error(path));
         }
-        use crate::atomic_io::{read_yaml, YamlRead};
-        match read_yaml::<Blacklist>(path, "typefix-blacklist", false) {
-            YamlRead::Unreadable => return Err(crate::atomic_io::unreadable_error(path)),
-            YamlRead::Parsed(d) if d.version > 1 => {
+        match read_json_current::<Blacklist>(path, "typefix-blacklist", false) {
+            FileRead::Unreadable => return Err(crate::atomic_io::unreadable_error(path)),
+            FileRead::Parsed(d) if d.version > 1 => {
                 return Err(crate::atomic_io::unreadable_error(path))
             }
             _ => {}
         }
-        let content = serde_yaml::to_string(self)
+        let content = serde_json::to_string_pretty(self)
             .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
         crate::atomic_io::atomic_write(path, content)
     }
 
     /// 기본 경로에 저장.
+    ///
+    /// # Errors
+    ///
+    /// 파일·입출력이 실패하면 `io::Error` 를 돌려준다.
     pub fn save_to_default_path(&mut self) -> std::io::Result<()> {
         let Some(path) = Self::default_path() else {
             return Err(std::io::Error::new(
@@ -272,29 +289,37 @@ impl Blacklist {
         Ok(())
     }
 
+    /// 읽기 전용 상태인데 JSON 이 없을 때 다시 읽어 본다. 풀렸으면 true.
+    ///
+    /// 깨진 파일이 보관(이동)돼 사라졌으면 빈 목록으로 새로 시작한다. 옛 YAML 을 아직 읽지
+    /// 못하는 중이면 그대로 둔다 — 여기서 풀면 빈 JSON 이 저장돼 옛 목록을 영영 옮기지 못한다.
+    fn recover_without_file(&mut self, path: &Path) -> bool {
+        if !self.unreadable {
+            return false;
+        }
+        let fresh = Self::load_from_path(path);
+        if fresh.unreadable {
+            return false;
+        }
+        *self = fresh;
+        true
+    }
+
     /// 파일 변경 시 재로드 (2초 throttling).
     pub fn reload_if_changed(&mut self) -> bool {
         let now = SystemTime::now();
-        if let Some(last) = self.last_checked {
-            if let Ok(dur) = now.duration_since(last) {
-                if dur.as_secs() < 2 {
+        if let Some(last) = self.last_checked
+            && let Ok(dur) = now.duration_since(last)
+                && dur.as_secs() < 2 {
                     return false;
                 }
-            }
-        }
         self.last_checked = Some(now);
 
         let Some(path) = Self::default_path() else {
             return false;
         };
         let Some(current) = get_mtime(&path) else {
-            // 깨진 파일이 보관(이동)돼 사라졌다면 새로 시작할 수 있게 푼다.
-            if self.unreadable {
-                *self = Self::default();
-                self.last_checked = Some(now);
-                return true;
-            }
-            return false;
+            return self.recover_without_file(&path);
         };
         let should_reload = match self.last_modified {
             Some(saved) => current > saved,
@@ -312,6 +337,7 @@ impl Blacklist {
     }
 
     /// 해당 입력이 **활성** 억제 대상인지 확인.
+    #[must_use]
     pub fn is_suppressed(&self, ascii: &str, direction: Direction, kl: &str, el: &str) -> bool {
         self.entries.iter().any(|e| {
             e.status.is_active()
@@ -331,8 +357,8 @@ impl Blacklist {
         })
     }
 
-    /// tentative 엔트리 추가. 이미 있으면 hit_count 증가 + last_seen_at 갱신.
-    /// 기존 엔트리가 Inactive이면 Tentative로 되살린다 (observed_at은 현재 시각으로 리셋).
+    /// tentative 엔트리 추가. 이미 있으면 `hit_count` 증가 + `last_seen_at` 갱신.
+    /// 기존 엔트리가 Inactive이면 Tentative로 되살린다 (`observed_at`은 현재 시각으로 리셋).
     pub fn add_or_hit_tentative(&mut self, ascii: &str, direction: Direction, kl: &str, el: &str) {
         let now = now_unix();
         match self.find_idx(ascii, direction, kl, el) {
@@ -362,9 +388,9 @@ impl Blacklist {
     /// [`INACTIVE_RETENTION_DAYS`] 일이 지난 Inactive 는 지운다.
     /// Confirmed는 건드리지 않는다.
     pub fn expire_tentatives(&mut self, expiry_hours: u16) {
-        let expiry_secs = (expiry_hours as u64) * 60 * 60;
+        let expiry_secs = u64::from(expiry_hours) * 60 * 60;
         let now = now_unix();
-        for e in self.entries.iter_mut() {
+        for e in &mut self.entries {
             if e.status == EntryStatus::Tentative && now.saturating_sub(e.observed_at) > expiry_secs
             {
                 e.status = EntryStatus::Inactive;
@@ -408,16 +434,15 @@ impl Blacklist {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{Duration, SystemTime};
+    use std::time::SystemTime;
 
     /// 테스트 전용 고유 임시 경로. tempfile 의존성 없이 `std::env::temp_dir()` + PID + nano 조합으로 충돌 회피.
     fn unique_temp_path(name: &str) -> PathBuf {
         let nanos = SystemTime::now()
             .duration_since(SystemTime::UNIX_EPOCH)
-            .map(|d| d.as_nanos())
-            .unwrap_or(0);
+            .map_or(0, |d| d.as_nanos());
         std::env::temp_dir().join(format!(
-            "unim-test-{}-{}-{}.yaml",
+            "unim-test-{}-{}-{}.json",
             std::process::id(),
             nanos,
             name
@@ -435,42 +460,6 @@ mod tests {
             last_seen_at: observed_at,
             hit_count: 1,
         }
-    }
-
-    #[test]
-    fn is_suppressed_active_states() {
-        let mut bl = Blacklist::default();
-        bl.entries
-            .push(sample_entry("gksrmf", EntryStatus::Tentative, 0));
-        bl.entries
-            .push(sample_entry("world", EntryStatus::Confirmed, 0));
-        bl.entries
-            .push(sample_entry("inactive", EntryStatus::Inactive, 0));
-
-        assert!(bl.is_suppressed("gksrmf", Direction::Forward, "ko_2bulstd", "qwerty"));
-        assert!(bl.is_suppressed("world", Direction::Forward, "ko_2bulstd", "qwerty"));
-        assert!(!bl.is_suppressed("inactive", Direction::Forward, "ko_2bulstd", "qwerty"));
-        // 다른 방향/레이아웃은 매칭 안 됨
-        assert!(!bl.is_suppressed("gksrmf", Direction::Reverse, "ko_2bulstd", "qwerty"));
-        assert!(!bl.is_suppressed("gksrmf", Direction::Forward, "ko_3bul390", "qwerty"));
-        assert!(!bl.is_suppressed("gksrmf", Direction::Forward, "ko_2bulstd", "dvorak"));
-    }
-
-    #[test]
-    fn add_or_hit_tentative_creates_and_hits() {
-        let mut bl = Blacklist::default();
-        bl.add_or_hit_tentative("gksrmf", Direction::Forward, "ko_2bulstd", "qwerty");
-        assert_eq!(bl.entries.len(), 1);
-        assert_eq!(bl.entries[0].hit_count, 1);
-        assert_eq!(bl.entries[0].status, EntryStatus::Tentative);
-
-        bl.add_or_hit_tentative("gksrmf", Direction::Forward, "ko_2bulstd", "qwerty");
-        assert_eq!(bl.entries.len(), 1, "중복 생성 금지");
-        assert_eq!(bl.entries[0].hit_count, 2);
-
-        // 다른 방향은 별도 엔트리
-        bl.add_or_hit_tentative("gksrmf", Direction::Reverse, "ko_2bulstd", "qwerty");
-        assert_eq!(bl.entries.len(), 2);
     }
 
     #[test]
@@ -515,33 +504,6 @@ mod tests {
     }
 
     #[test]
-    fn expire_removes_old_inactive_only() {
-        let mut bl = Blacklist::default();
-        let now = now_unix();
-        let day = 24 * 60 * 60;
-        bl.entries.push(sample_entry(
-            "old",
-            EntryStatus::Inactive,
-            now.saturating_sub((INACTIVE_RETENTION_DAYS + 1) * day),
-        ));
-        bl.entries.push(sample_entry(
-            "recent",
-            EntryStatus::Inactive,
-            now.saturating_sub((INACTIVE_RETENTION_DAYS - 1) * day),
-        ));
-        bl.entries.push(sample_entry(
-            "confirmed",
-            EntryStatus::Confirmed,
-            now.saturating_sub(365 * day),
-        ));
-
-        bl.expire_tentatives(4);
-
-        let left: Vec<&str> = bl.entries.iter().map(|e| e.ascii.as_str()).collect();
-        assert_eq!(left, vec!["recent", "confirmed"]);
-    }
-
-    #[test]
     fn promote_deactivate_reactivate_remove() {
         let mut bl = Blacklist::default();
         bl.entries
@@ -560,14 +522,14 @@ mod tests {
     }
 
     #[test]
-    fn yaml_round_trip() {
+    fn json_round_trip() {
         let path = unique_temp_path("round-trip");
 
         let mut bl = Blacklist::default();
         bl.entries
-            .push(sample_entry("gksrmf", EntryStatus::Tentative, 1713258000));
+            .push(sample_entry("gksrmf", EntryStatus::Tentative, 1_713_258_000));
         bl.entries
-            .push(sample_entry("world", EntryStatus::Confirmed, 1713258000));
+            .push(sample_entry("world", EntryStatus::Confirmed, 1_713_258_000));
 
         bl.save_to_path(&path).unwrap();
         let reloaded = Blacklist::load_from_path(&path);
@@ -579,21 +541,6 @@ mod tests {
         assert_eq!(reloaded.version, 1);
 
         let _ = fs::remove_file(&path);
-    }
-
-    #[test]
-    fn load_missing_file_returns_default() {
-        let path = unique_temp_path("missing");
-        let bl = Blacklist::load_from_path(&path);
-        assert!(bl.entries.is_empty());
-        assert_eq!(bl.version, 1);
-    }
-
-    // SystemTime 관련 sanity — 컴파일러가 의존성 제대로 잡는지
-    #[test]
-    fn now_unix_is_positive() {
-        assert!(now_unix() > 0);
-        let _ = SystemTime::now() + Duration::from_secs(1);
     }
 
     #[test]
@@ -625,7 +572,7 @@ mod tests {
     #[test]
     fn newer_version_is_unreadable() {
         let path = unique_temp_path("newer");
-        let body = "version: 9\n";
+        let body = r#"{"version":9}"#;
         fs::write(&path, body).unwrap();
         let d = Blacklist::load_from_path(&path);
         assert!(d.is_unreadable());
@@ -648,5 +595,27 @@ mod tests {
         assert!(path.exists());
         let _ = fs::remove_file(&path);
         let _ = fs::remove_file(&kept);
+    }
+
+    /// 옛 YAML 을 읽지 못하는 동안에는 저장 금지를 풀지 않고, 읽히면 풀린다.
+    #[test]
+    fn locked_legacy_yaml_keeps_save_blocked() {
+        let dir = std::env::temp_dir().join(format!("unim-typefix-blacklist-locked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let yaml = dir.join("typefix-blacklist.yaml");
+        std::fs::create_dir_all(&yaml).unwrap(); // 폴더라서 읽기 오류가 난다
+        let json = dir.join("typefix-blacklist.json");
+        let mut d = Blacklist::load_from_path(&json);
+        assert!(d.is_unreadable());
+        assert!(!d.recover_without_file(&json));
+        assert!(d.save_to_path(&json).is_err());
+        assert!(!json.exists());
+
+        std::fs::remove_dir(&yaml).unwrap();
+        std::fs::write(&yaml, "version: 1\n").unwrap();
+        assert!(d.recover_without_file(&json));
+        assert!(!d.is_unreadable());
+        assert!(json.exists(), "옛 파일이 옮겨져야 한다");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

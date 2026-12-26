@@ -201,6 +201,7 @@ pub fn is_jamo<T: Jamo>(o: &T) -> bool {
 /// # 반환값
 ///
 /// 해당 순서 값의 초성이 있으면 `Some(Cho)`, 없으면 `None`을 반환합니다.
+#[must_use]
 pub fn get_cho_by_sequence(seq: i32) -> Option<Cho> {
     match seq {
         -1 => Some(Cho::F),
@@ -236,6 +237,7 @@ pub fn get_cho_by_sequence(seq: i32) -> Option<Cho> {
 /// # 반환값
 ///
 /// 해당 순서 값의 중성이 있으면 `Some(Jung)`, 없으면 `None`을 반환합니다.
+#[must_use]
 pub fn get_jung_by_sequence(seq: i32) -> Option<Jung> {
     match seq {
         -1 => Some(Jung::F),
@@ -273,6 +275,7 @@ pub fn get_jung_by_sequence(seq: i32) -> Option<Jung> {
 /// # 반환값
 ///
 /// 해당 순서 값의 종성이 있으면 `Some(Jong)`, 없으면 `None`을 반환합니다.
+#[must_use]
 pub fn get_jong_by_sequence(seq: i32) -> Option<Jong> {
     match seq {
         0 => Some(Jong::E),
@@ -336,7 +339,7 @@ impl std::str::FromStr for Cho {
             "ㅌ" | "T" => Ok(Cho::T),
             "ㅍ" | "P" => Ok(Cho::P),
             "ㅎ" | "H" => Ok(Cho::H),
-            _ => Err(format!("유효하지 않은 초성 문자열입니다: '{}'", s)),
+            _ => Err(format!("유효하지 않은 초성 문자열입니다: '{s}'")),
         }
     }
 }
@@ -372,7 +375,7 @@ impl std::str::FromStr for Jung {
             "ㅡ" | "EU" => Ok(Jung::EU),
             "ㅢ" | "YI" => Ok(Jung::YI),
             "ㅣ" | "I" => Ok(Jung::I),
-            _ => Err(format!("유효하지 않은 중성 문자열입니다: '{}'", s)),
+            _ => Err(format!("유효하지 않은 중성 문자열입니다: '{s}'")),
         }
     }
 }
@@ -415,7 +418,7 @@ impl std::str::FromStr for Jong {
             "ㅌ" | "T" => Ok(Jong::T),
             "ㅍ" | "P" => Ok(Jong::P),
             "ㅎ" | "H" => Ok(Jong::H),
-            _ => Err(format!("유효하지 않은 종성 문자열입니다: '{}'", s)),
+            _ => Err(format!("유효하지 않은 종성 문자열입니다: '{s}'")),
         }
     }
 }
@@ -482,24 +485,28 @@ impl Jamo for JamoEnum {
 impl JamoEnum {
     /// 초성인지 확인합니다.
     #[inline]
+    #[must_use]
     pub fn is_cho(&self) -> bool {
         matches!(self, JamoEnum::Cho(_))
     }
 
     /// 중성인지 확인합니다.
     #[inline]
+    #[must_use]
     pub fn is_jung(&self) -> bool {
         matches!(self, JamoEnum::Jung(_))
     }
 
     /// 종성인지 확인합니다.
     #[inline]
+    #[must_use]
     pub fn is_jong(&self) -> bool {
         matches!(self, JamoEnum::Jong(_))
     }
 
     /// 특수 문자인지 확인합니다.
     #[inline]
+    #[must_use]
     pub fn is_special(&self) -> bool {
         matches!(self, JamoEnum::Special(_))
     }

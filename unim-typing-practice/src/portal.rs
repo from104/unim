@@ -89,10 +89,11 @@ mod win {
 
 #[cfg(target_os = "linux")]
 fn pick_via_portal(title: &str, filter_name: &str) -> Result<Option<PathBuf>, String> {
-    let err = |e: zbus::Error| e.to_string();
-    let conn = zbus::blocking::Connection::session().map_err(err)?;
     // 요청마다 다른 토큰을 쓴다(포털 규약).
     static SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+    let err = |e: zbus::Error| e.to_string();
+    let conn = zbus::blocking::Connection::session().map_err(err)?;
     let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let token = format!("unim_typing_{}_{seq}", std::process::id());
     let sender = conn

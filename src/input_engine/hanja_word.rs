@@ -1,4 +1,4 @@
-//! 한자 단어 입력 — 최근 확정 음절 버퍼 + 변환 대상 결정 (HANJA_WORD_SPEC).
+//! 한자 단어 입력 — 최근 확정 음절 버퍼 + 변환 대상 결정 (`HANJA_WORD_SPEC`).
 //!
 //! - 버퍼: `press_key` 래퍼(`recent_track_after_key`)가 키마다 커밋 델타를 흡수하고
 //!   리셋 조건(비한글 커밋·통과 키·한/영 전환·팝업·비밀번호)에서 비운다(§2.2.1).
@@ -71,7 +71,7 @@ impl InputEngine {
     /// 끊으므로 버퍼를 비운다. 비밀번호/PIN 차단 중이면 push 대신 비운다 — chord idle
     /// 타이머 경로는 키 래퍼를 거치지 않으므로 훅 자체가 fail-closed 여야 한다(§2.8).
     ///
-    /// `pub`: 데몬의 AutoTypeFix 순방향 교정 뒤 버퍼 시드(외부 크레이트)가 호출한다.
+    /// `pub`: 데몬의 `AutoTypeFix` 순방향 교정 뒤 버퍼 시드(외부 크레이트)가 호출한다.
     pub fn recent_push_char(&mut self, c: char) {
         if self.content_purpose.should_block_hangul() {
             self.recent_clear();
@@ -82,7 +82,7 @@ impl InputEngine {
             return;
         }
         if self.recent_syllables.chars().count() >= RECENT_SYLLABLE_CAP {
-            let n = self.recent_syllables.chars().next().map(char::len_utf8).unwrap_or(0);
+            let n = self.recent_syllables.chars().next().map_or(0, char::len_utf8);
             self.recent_syllables.drain(..n);
         }
         self.recent_syllables.push(c);
@@ -112,7 +112,7 @@ impl InputEngine {
         &mut self,
         keycode: KeyCode,
         modifier: ModifierState,
-        r: &InputResult,
+        r: InputResult,
         before_len: usize,
         was_popup: bool,
         cat_before: InputCategory,
@@ -149,10 +149,10 @@ impl InputEngine {
                 && !self.korean_context.is_composing()
             {
                 // 앱이 커서 앞 1자를 지웠다. 선택 영역이 있었으면 그 전체가 지워졌다.
-                if self.surrounding_cursor != self.surrounding_anchor {
-                    self.recent_clear();
-                } else {
+                if self.surrounding_cursor == self.surrounding_anchor {
                     self.recent_pop();
+                } else {
+                    self.recent_clear();
                 }
             } else {
                 self.recent_clear();
@@ -169,8 +169,9 @@ impl InputEngine {
     ///
     /// `hanja_target` 만 세팅된 외부 조립 상태(`Syllable` + 재커밋 미설정)는 종전대로
     /// target 을 돌려준다 — 종전 `get_hanja_target()` 재커밋과 바이트 동일.
+    #[must_use]
     pub fn hanja_cancel_text(&self) -> String {
-        if !self.hanja_mode {
+        if !self.candidate_mode.hanja {
             return String::new();
         }
         if self.hanja_recommit.is_empty() && self.hanja_source == HanjaSource::Syllable {
@@ -180,26 +181,31 @@ impl InputEngine {
     }
 
     /// 현재 한자 팝업 대상의 출처.
+    #[must_use]
     pub fn hanja_source(&self) -> HanjaSource {
         self.hanja_source
     }
 
     /// 현재 한자 팝업의 확정 접두 길이(대상① `RecentWord` 만 > 0).
+    #[must_use]
     pub fn hanja_committed_chars(&self) -> u32 {
         self.hanja_committed_chars
     }
 
     /// 최근 확정 음절 버퍼(진단·테스트용).
+    #[must_use]
     pub fn recent_syllables(&self) -> &str {
         &self.recent_syllables
     }
 
     /// 설정된 한자키(`hanja_keys`)인지 판정합니다.
+    #[must_use]
     pub fn is_hanja_key(&self, keycode: KeyCode) -> bool {
         self.hanja_keys.contains(&keycode)
     }
 
     /// 앱 선택 영역이 있는지(대상② 후보). 비밀번호 차단 중이면 false.
+    #[must_use]
     pub fn has_selection(&self) -> bool {
         !self.content_purpose.should_block_hangul()
             && !self.surrounding_text.is_empty()
@@ -214,10 +220,10 @@ impl InputEngine {
         self.hanja_recommit.clear();
         self.hanja_commit_prefix.clear();
         self.hanja_commit_suffix.clear();
-        self.hanja_sw_cands.clear();
-        self.hanja_sw_idx = 0;
-        self.hanja_sw_before = 0;
-        self.hanja_sw_after = 0;
+        self.hanja_sw.cands.clear();
+        self.hanja_sw.idx = 0;
+        self.hanja_sw.before = 0;
+        self.hanja_sw.after = 0;
     }
 
     // =========================================
@@ -272,7 +278,7 @@ impl InputEngine {
                 continue;
             }
             let suf = &pool[n - l..];
-            if !suf.iter().all(|c| c.is_hangul_syllable()) {
+            if !suf.iter().all(super::super::hangul::char::HangulCharExt::is_hangul_syllable) {
                 continue;
             }
             let key: String = suf.iter().collect();
@@ -289,7 +295,7 @@ impl InputEngine {
                 return Resolve::Target(HanjaTargetSpec {
                     key,
                     source: HanjaSource::RecentWord,
-                    committed: (l - p) as u32,
+                    committed: u32::try_from(l - p).unwrap_or(u32::MAX),
                     recommit: pre_s,
                     prefix: String::new(),
                     suffix: String::new(),
@@ -324,13 +330,13 @@ impl InputEngine {
     /// - 받은 적 있는 컨텍스트에서 빈 surrounding 은 실패(Wayland 미수신 마커, Q9(b)).
     /// - 커서 오프셋 초과(단위 불일치)·커서 앞 빈 문자열은 실패(fail-closed).
     /// - `prefix+pre` 절은 surrounding 이 조합 텍스트를 포함하는 컨텍스트에서만 —
-    ///   호스트 선언(TSF) 또는 관측 학습(`learned_includes_preedit`, LibreOffice 등).
+    ///   호스트 선언(TSF) 또는 관측 학습(`learned_includes_preedit`, `LibreOffice` 등).
     fn recent_prefix_verified(&self, prefix: &str, pre: &str) -> bool {
-        if self.surrounding_prefix_unverifiable {
+        if self.surrounding_preedit.prefix_unverifiable {
             return true; // 호스트 선언: 조합-only 문서(CUAS) — 대조 불가, 버퍼를 믿는다
         }
         if self.surrounding_text.is_empty() {
-            return !self.surrounding_seen;
+            return !self.surrounding_state.seen;
         }
         let n = self.surrounding_text.chars().count();
         let cur = self.surrounding_cursor as usize;
@@ -347,7 +353,7 @@ impl InputEngine {
             return true;
         }
         // Wayland/GNOME 클릭 드리프트("…대한민국" 뒤 클릭 + "국")에서 full 절이 뚫리지 않게.
-        if !(self.surrounding_includes_preedit || self.learned_includes_preedit) {
+        if !(self.surrounding_preedit.included || self.surrounding_preedit.learned_included) {
             return false;
         }
         let full = format!("{prefix}{pre}");
@@ -364,26 +370,26 @@ impl InputEngine {
     /// 문서를 바꿀 사건) 대상②도 쓰지 않고 이모지로 폴백한다(I1). `caps == 0` 은 v1.5 와
     /// 바이트 동일. 한자키마다 판정 로그 1줄(수치·이유 코드만, §2.8).
     fn resolve_idle(&mut self) -> Resolve {
-        let allow_defer = self.sw_push() && !self.sw_no_defer;
+        let allow_defer = self.sw_push() && !self.sw.no_defer;
         if self.has_selection() {
-            if self.surrounding_caps != 0 && self.surrounding_stale {
+            if self.surrounding_state.caps != 0 && self.surrounding_state.stale {
                 // R7 — push 컨텍스트(REPLACE+POINTER, S 없음)는 낡음 거절을 대상②에도 미룬다:
                 // "드래그 선택 → 보고 → POINTER_SELECT" 순서면 stale 이 남는데 재판정은 새 스냅샷이라
                 // 위험이 늘지 않는다. REPLACE 가 없으면(기본 GNOME 0x4) 종전대로 즉시 거절한다.
-                if allow_defer && self.surrounding_caps & super::types::SURROUNDING_CAP_REPLACE != 0 {
+                if allow_defer && self.surrounding_state.caps & super::types::SURROUNDING_CAP_REPLACE != 0 {
                     return self.sw_start_defer(
-                        self.sw_now_ms.saturating_add(super::types::SURROUNDING_DEFER_WAIT_MS),
+                        self.sw.now_ms.saturating_add(super::types::SURROUNDING_DEFER_WAIT_MS),
                         "stale_sel",
                     );
                 }
-                self.sw_last_reason = "stale";
+                self.sw.last_reason = "stale";
                 unim_log!("ENGINE", "대상②: reason=stale");
                 return Resolve::NoMatchSelection;
             }
             return self.selection_target();
         }
-        if self.surrounding_word_exhausted {
-            self.sw_last_reason = "exhausted";
+        if self.surrounding_state.word_exhausted {
+            self.sw.last_reason = "exhausted";
             unim_log!(
                 "ENGINE",
                 "대상③: reason=exhausted client={}",
@@ -391,16 +397,16 @@ impl InputEngine {
             );
             return Resolve::None;
         }
-        let flag = if self.selection_unknown_once {
+        let flag = if self.selection.unknown_once {
             "sel_unknown"
         } else {
-            self.selection_flag_cause.name()
+            self.selection.flag_cause.name()
         };
         match self.surrounding_word_judge(allow_defer) {
             SwJudge::Defer { deadline_ms, reason } => self.sw_start_defer(deadline_ms, reason),
             SwJudge::Ok { cands, settled } => {
                 self.sw_apply_settled(settled);
-                self.sw_last_reason = "ok";
+                self.sw.last_reason = "ok";
                 let first = &cands[0];
                 unim_log!(
                     "ENGINE",
@@ -416,7 +422,7 @@ impl InputEngine {
             }
             SwJudge::Reject { reason, run, settled } => {
                 self.sw_apply_settled(settled);
-                self.sw_last_reason = reason;
+                self.sw.last_reason = reason;
                 unim_log!(
                     "ENGINE",
                     "대상③: reason={} client={} run={}자 flag={}",
@@ -432,15 +438,15 @@ impl InputEngine {
 
     /// 판정을 미룬다 — 기한을 기록하고 로그를 남긴다(R7·R8).
     fn sw_start_defer(&mut self, deadline_ms: u64, reason: &'static str) -> Resolve {
-        self.sw_pending_defer = Some(deadline_ms);
-        self.sw_defer_start = self.sw_now_ms;
-        self.sw_last_reason = "defer";
+        self.sw.pending_defer = Some(deadline_ms);
+        self.sw.defer_start = self.sw.now_ms;
+        self.sw.last_reason = "defer";
         unim_log!(
             "ENGINE",
             "대상③: reason=defer client={} cause={} wait_ms={}",
             self.client_tag,
             reason,
-            deadline_ms.saturating_sub(self.sw_now_ms)
+            deadline_ms.saturating_sub(self.sw.now_ms)
         );
         Resolve::Defer { deadline_ms }
     }
@@ -452,7 +458,7 @@ impl InputEngine {
                 "ENGINE",
                 "대상③: reason=flag_settled client={} cause={}",
                 self.client_tag,
-                self.selection_flag_cause.name()
+                self.selection.flag_cause.name()
             );
             self.clear_sel_flag();
         }
@@ -478,15 +484,15 @@ impl InputEngine {
     /// 재커밋 없이 닫고, pull 경로(`pull`, GetHanjaCandidates)는 `surrounding_word_exhausted`
     /// 를 세워 이어지는 폴백 키가 이모지를 열게 하며, push 경로는 곧바로 이모지 팝업을 연다.
     pub(super) fn cycle_surrounding_word(&mut self, pull: bool) -> Option<InputResult> {
-        if !self.hanja_mode || self.hanja_source != HanjaSource::SurroundingWord {
+        if !self.candidate_mode.hanja || self.hanja_source != HanjaSource::SurroundingWord {
             return None;
         }
-        let next = self.hanja_sw_idx + 1;
-        if let Some(c) = self.hanja_sw_cands.get(next).cloned() {
+        let next = self.hanja_sw.idx + 1;
+        if let Some(c) = self.hanja_sw.cands.get(next).cloned() {
             let candidates = self.hanja_search(&c.key);
             if !candidates.is_empty() {
-                self.hanja_sw_idx = next;
-                unim_log!("ENGINE", "대상③ 다음 후보: {}/{}", next + 1, self.hanja_sw_cands.len());
+                self.hanja_sw.idx = next;
+                unim_log!("ENGINE", "대상③ 다음 후보: {}/{}", next + 1, self.hanja_sw.cands.len());
                 self.open_hanja_popup(Self::sw_spec(&c), candidates);
                 return Some(InputResult::hanja_candidates());
             }
@@ -495,7 +501,7 @@ impl InputEngine {
         unim_log!("ENGINE", "대상③ 후보 소진 (pull={})", pull);
         self.cancel_hanja();
         if pull {
-            self.surrounding_word_exhausted = true;
+            self.surrounding_state.word_exhausted = true;
         } else {
             self.start_emoji_popup();
         }
@@ -544,7 +550,7 @@ impl InputEngine {
         }
         let trail = sel.iter().rev().take_while(|c| c.is_whitespace()).count();
         let core = &sel[lead..sel.len() - trail];
-        if core.len() > HANJA_MAX_KEY_CHARS || !core.iter().all(|c| c.is_hangul_syllable()) {
+        if core.len() > HANJA_MAX_KEY_CHARS || !core.iter().all(super::super::hangul::char::HangulCharExt::is_hangul_syllable) {
             return Resolve::NoMatchSelection;
         }
         let key: String = core.iter().collect();
@@ -572,7 +578,7 @@ impl InputEngine {
     ///
     /// 확정 접두가 줄어도 남은 접두는 원래 접두의 접미라 §2.2.3 검증을 그대로 만족한다.
     pub(super) fn shrink_hanja_target(&mut self) -> Option<InputResult> {
-        if !self.hanja_mode
+        if !self.candidate_mode.hanja
             || !matches!(self.hanja_source, HanjaSource::RecentWord | HanjaSource::WordBuffer)
         {
             return None;
@@ -602,7 +608,7 @@ impl InputEngine {
                 continue;
             }
             let (source, committed2, prefix) = if l2 > p {
-                (HanjaSource::RecentWord, (l2 - p) as u32, String::new())
+                (HanjaSource::RecentWord, u32::try_from(l2 - p).unwrap_or(u32::MAX), String::new())
             } else {
                 let src = if l2 >= 2 || word_mode {
                     HanjaSource::WordBuffer

@@ -1,5 +1,5 @@
 Name:           unim
-Version:        0.5.1
+Version:        0.5.2
 Release:        1%{?dist}
 Summary:        Universal Next-generation Input Method Engine (Korean IME)
 Summary(ko):    범용 차세대 한글 입력기 엔진
@@ -26,9 +26,9 @@ BuildRequires:  python3
 # msgfmt — make gnome-extension 의 .po → .mo 컴파일. 부재 시 Makefile 가드가
 # 무음 스킵하여 unim-gnome 이 번역 없이 포장되므로 반드시 명시한다.
 BuildRequires:  gettext
-# Cargo.lock v4 → Rust 1.78+, unim-voice 의 sherpa-onnx 엔진(zip 9)은 Rust 1.88+. Fedora 43 stable 충족.
-BuildRequires:  rust >= 1.88
-BuildRequires:  cargo >= 1.88
+# slint 1.19(설정·키맵 스튜디오·타자 연습)는 Rust 1.95+. Fedora 43·44(1.100), EL10(1.97) 충족(2026-12-19 확인).
+BuildRequires:  rust >= 1.95
+BuildRequires:  cargo >= 1.95
 # sherpa-onnx 정적 라이브러리 받기·풀기(scripts/fetch-sherpa-onnx.sh)
 BuildRequires:  curl
 BuildRequires:  bzip2
@@ -36,6 +36,8 @@ BuildRequires:  tar
 BuildRequires:  glib2-devel
 BuildRequires:  dbus-devel
 BuildRequires:  gtk3-devel
+# slint 1.19 의 글꼴 탐색(fontique)이 libfontconfig 를 직접 링크한다.
+BuildRequires:  fontconfig-devel
 BuildRequires:  gtk4-devel
 BuildRequires:  libadwaita-devel
 BuildRequires:  qt5-qtbase-devel
@@ -274,6 +276,9 @@ per-app input-mode rules, and virtual keyboard / preedit overlay on Wayland.
 %autosetup -n %{name}-%{version}
 
 %build
+# 배포판 기본 RUSTFLAGS 는 디버그 정보를 끝까지 만든다(-Cdebuginfo=2). debug_package 를 꺼 둬서
+# 어차피 버리는 정보라 만들지 않는다 — 컴파일·링크 시간만 든다. 뒤에 온 값이 이긴다.
+export RUSTFLAGS="${RUSTFLAGS:-} -Cdebuginfo=0"
 # debian/rules:62-63 미러: make build + make gnome-extension.
 # MULTIARCH= 강제: Fedora 에는 dpkg-architecture 가 없고 gcc -print-multiarch 도
 # 빈 값이지만(Makefile:16-25 → REAL_LIBDIR=LIBDIR), 환경 편차에 흔들리지 않게
@@ -317,6 +322,15 @@ find %{buildroot} -type f \( -name '*.so' -o -name '*.so.*' \) \
 # 마다 입력이 정지한다 — deb 쪽도 remove 전용으로 축소했으므로(M-30) 여기서도
 # erase($1=0) 로만 한정한다. pkill(procps-ng) 부재는 || : 로 무해.
 
+# 로그인해 있는 GNOME Shell 의 적재기(loader.js)에 새 판이 다 깔렸음을 알린다
+# (deb 의 unim-gnome.postinst 와 같다). 옛 패키지 파일까지 지워진 뒤인 posttrans 에서 한다.
+%posttrans gnome
+touch /run/unim-gnome-reload 2>/dev/null || :
+
+# 음성만 따로 올린 때에도 도는 옛 음성 서비스를 바꾸게 한다.
+%posttrans voice
+touch /run/unim-gnome-reload 2>/dev/null || :
+
 # M-30: %%preun 이 erase($1=0) 전용으로 축소돼 dnf upgrade 중에는 구 버전
 # unim-daemon 을 죽이지 않으므로, 새 버전 IM 모듈(.so)이 새로 뜨는 앱에 로드되는
 # 동안 구 데몬이 재로그인 전까지 계속 떠 있는 혼합 버전 상태가 된다. 지금은 D-Bus
@@ -325,8 +339,8 @@ find %{buildroot} -type f \( -name '*.so' -o -name '*.so.*' \) \
 # (신규 설치 후 구버전이 이미 하나 이상 존재)를 뜻한다.
 %post common
 if [ "$1" -ge 2 ]; then
-    echo "unim-common: UNIM 이(가) 업데이트되었습니다. 새 버전을 적용하려면 재로그인하거나 'unim-daemon --replace' 를 실행하세요." >&2
-    echo "unim-common: UNIM has been updated. Log out and back in, or run 'unim-daemon --replace', to switch to the new version." >&2
+    echo "unim-common: UNIM 이(가) 업데이트되었습니다. GNOME 에서 0.5.2 이상을 쓰던 중이면 잠시 뒤 새 버전으로 바뀝니다. 그 밖에는 재로그인하세요." >&2
+    echo "unim-common: UNIM has been updated. On GNOME, sessions already running 0.5.2 or later switch by themselves shortly. Otherwise, log out and back in." >&2
 fi
 
 %preun common
@@ -396,6 +410,8 @@ fi
 %{_mandir}/man1/unim-cli.1*
 %{_datadir}/icons/hicolor/scalable/apps/unim-korean.svg
 %{_datadir}/icons/hicolor/scalable/apps/unim-english.svg
+%{_datadir}/icons/hicolor/scalable/apps/unim-korean-symbolic.svg
+%{_datadir}/icons/hicolor/scalable/apps/unim-english-symbolic.svg
 # 오프라인 도움말 HTML — %%install 의 %%make_install 이 install-core 에서 함께 설치하므로
 # 별도 install 지시가 불필요하다. 디렉터리도 이 패키지 소유(다른 서브패키지가
 # %%{_datadir}/unim 을 쓰지 않는다).
@@ -462,6 +478,24 @@ fi
 # ─── Changelog ───────────────────────────────────────────────────────────────
 
 %changelog
+* Sun Dec 27 2026 from104 <from104@gmail.com> - 0.5.2-1
+- Text snippets: abbreviation + ".." expands to registered text; settings
+  page, unim-cli snippet, undo with Shift+Backspace.
+- New Dubeolsik no-shift layout (ko_2bul_noshift); lone double consonants
+  can be split with Space.
+- Settings and user files are now JSON; YAML files from 0.5.1 and earlier
+  are converted once and left in place.
+- Settings app, Keymap Studio, typing practice and the GNOME extension have
+  a new shared design; the GNOME extension IME is on by default in Wayland
+  sessions.
+- Voice input: Qwen3-ASR 0.6B model, per-model options, Zipformer and
+  Dolphin removed from the catalog.
+- Fixes: Ahnmatae chord input losing or scattering jamo, tray icon on non-
+  GNOME desktops, Qt modules taking keys without a text field, text
+  replacement racing with fast typing, GUI apps aborting without an AT-SPI
+  bus.
+- Build needs Rust 1.95; zbus 5, gtk4 0.11, Rust edition 2024.
+
 * Wed Dec 16 2026 from104 <from104@gmail.com> - 0.5.1-1
 - KDE Plasma 6 Wayland input through a new KWin input-method-v1 backend.
 - Windows MSI now ships unim-cli, Keymap Studio and typing practice;

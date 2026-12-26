@@ -1,3 +1,24 @@
+unim (0.5.2-1) unstable; urgency=medium
+
+  * Text snippets: abbreviation + ".." expands to registered text; settings
+    page, unim-cli snippet, undo with Shift+Backspace.
+  * New Dubeolsik no-shift layout (ko_2bul_noshift); lone double consonants
+    can be split with Space.
+  * Settings and user files are now JSON; YAML files from 0.5.1 and earlier
+    are converted once and left in place.
+  * Settings app, Keymap Studio, typing practice and the GNOME extension
+    have a new shared design; the GNOME extension IME is on by default in
+    Wayland sessions.
+  * Voice input: Qwen3-ASR 0.6B model, per-model options, Zipformer and
+    Dolphin removed from the catalog.
+  * Fixes: Ahnmatae chord input losing or scattering jamo, tray icon on non-
+    GNOME desktops, Qt modules taking keys without a text field, text
+    replacement racing with fast typing, GUI apps aborting without an AT-SPI
+    bus.
+  * Build needs Rust 1.95; zbus 5, gtk4 0.11, Rust edition 2024.
+
+ -- Seo Kihyun <from104@gmail.com>  Sun, 27 Dec 2026 09:00:00 +0900
+
 unim (0.5.1-1) unstable; urgency=medium
 
   * KDE Plasma 6 Wayland input through a new KWin input-method-v1 backend.

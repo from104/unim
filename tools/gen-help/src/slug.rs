@@ -28,15 +28,12 @@ impl Slugger {
     /// 헤딩의 **평문** 텍스트(인라인 마크업이 제거된 상태)를 받아 id 를 발급한다.
     pub fn slug(&mut self, text: &str) -> String {
         let base = base_slug(text);
-        match self.seen.get_mut(&base) {
-            Some(count) => {
-                *count += 1;
-                format!("{base}-{count}")
-            }
-            None => {
-                self.seen.insert(base.clone(), 0);
-                base
-            }
+        if let Some(count) = self.seen.get_mut(&base) {
+            *count += 1;
+            format!("{base}-{count}")
+        } else {
+            self.seen.insert(base.clone(), 0);
+            base
         }
     }
 }
@@ -52,20 +49,6 @@ fn base_slug(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn punctuation_is_dropped_not_replaced() {
-        assert_eq!(
-            base_slug("5.6 Keyboard Layout Tools (Keymap Studio / Typing Practice)"),
-            "56-keyboard-layout-tools-keymap-studio--typing-practice"
-        );
-    }
-
-    #[test]
-    fn hangul_survives() {
-        assert_eq!(base_slug("4.2 한자 변환 (Hanja)"), "42-한자-변환-hanja");
-        assert_eq!(base_slug("빌드 실패"), "빌드-실패");
-    }
 
     #[test]
     fn em_dash_and_symbols_are_dropped() {

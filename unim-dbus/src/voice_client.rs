@@ -20,6 +20,10 @@ pub const VOICE_INTERFACE: &str = "org.atit.unim.Voice";
 const CALL_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// 인자 없는 메서드(`Toggle`·`Start`·`Stop`)를 세션 버스로 호출한다 (응답까지 기다림).
+///
+/// # Errors
+///
+/// 실패하면 까닭을 적은 문자열을 돌려준다.
 pub async fn call(method: &str) -> Result<(), String> {
     let connection = zbus::Connection::session()
         .await
@@ -165,11 +169,10 @@ async fn run_job(job: Job) {
 }
 
 fn enqueue(method: &'static str, only_if_running: bool) {
-    if let Some(tx) = queue() {
-        if tx.send(Job { method, only_if_running }).is_err() {
+    if let Some(tx) = queue()
+        && tx.send(Job { method, only_if_running }).is_err() {
             unim_log!("VOICE", "[Voice] 호출 스레드가 없어 {} 호출 포기", method);
         }
-    }
 }
 
 /// [`call`] 을 호출자를 막지 않고 실행한다 (fire-and-forget, 호출 순서 보존).
@@ -284,7 +287,7 @@ pub fn spawn_state_watcher(connection: zbus::Connection) {
     });
 }
 
-/// `State` 한 번 읽기 — **반드시 시간 제한**. zbus 4 는 메서드 호출 제한이 없고, 이 태스크가
+/// `State` 한 번 읽기 — **반드시 시간 제한**. zbus 는 기본으로 메서드 호출 제한이 없고, 이 태스크가
 /// 응답을 기다리는 동안 구독 대기열이 차면 소켓 읽기가 멈춰 데몬 연결 전체(키 처리 포함)가
 /// 교착할 수 있다.
 async fn read_state(proxy: &zbus::Proxy<'_>) -> Option<String> {
@@ -312,11 +315,10 @@ async fn watch_state(connection: zbus::Connection) -> zbus::Result<()> {
     let mut owners = dbus.receive_name_owner_changed_with_args(&[(0, VOICE_BUS_NAME)]).await?;
 
     let name = zbus::names::BusName::try_from(VOICE_BUS_NAME)?;
-    if dbus.name_has_owner(name).await.unwrap_or(false) {
-        if let Some(state) = read_state(&proxy).await {
+    if dbus.name_has_owner(name).await.unwrap_or(false)
+        && let Some(state) = read_state(&proxy).await {
             apply_state(&state);
         }
-    }
 
     loop {
         tokio::select! {

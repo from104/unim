@@ -13,14 +13,20 @@ use std::path::Path;
 
 /// 가릴 파일 이름(`%APPDATA%\unim\` 바로 아래).
 pub const PRIVATE_FILE_NAMES: &[&str] = &[
+    "hanja-userdict.json",
     "hanja-userdict.yaml",
     "hanja-bookmarks.json",
+    "typefix-userdict.json",
     "typefix-userdict.yaml",
+    "typefix-blacklist.json",
     "typefix-blacklist.yaml",
+    "emoji-recent.json",
     "emoji-recent.yaml",
+    "snippets.toml",
 ];
 
 /// 파일 이름이 가릴 대상인가.
+#[must_use]
 pub fn is_private(path: &Path) -> bool {
     path.file_name()
         .and_then(|n| n.to_str())
@@ -63,9 +69,10 @@ pub fn protect(path: &Path) {
 
     unsafe {
         let mut sid_buf = [0u8; 64];
-        let mut sid_len = sid_buf.len() as u32;
-        let sid = PSID(sid_buf.as_mut_ptr() as *mut c_void);
-        if CreateWellKnownSid(WinBuiltinAnyPackageSid, None, Some(sid), &mut sid_len).is_err() {
+        // 버퍼 길이(64)는 u32 에 들어간다. 못 바꾸면 0 → CreateWellKnownSid 가 실패해 아무것도 안 한다.
+        let mut sid_len = u32::try_from(sid_buf.len()).unwrap_or(0);
+        let sid = PSID(sid_buf.as_mut_ptr().cast::<c_void>());
+        if CreateWellKnownSid(WinBuiltinAnyPackageSid, None, Some(sid), &raw mut sid_len).is_err() {
             return;
         }
         let mut wpath: Vec<u16> = path.as_os_str().encode_wide().collect();
@@ -79,9 +86,9 @@ pub fn protect(path: &Path) {
             DACL_SECURITY_INFORMATION,
             None,
             None,
-            Some(&mut old_dacl as *mut _),
+            Some(&raw mut old_dacl),
             None,
-            &mut psd,
+            &raw mut psd,
         );
         if rc != ERROR_SUCCESS {
             return;
@@ -97,10 +104,10 @@ pub fn protect(path: &Path) {
             grfInheritance: inherit,
             Trustee: TRUSTEE_W {
                 pMultipleTrustee: std::ptr::null_mut(),
-                MultipleTrusteeOperation: Default::default(),
+                MultipleTrusteeOperation: windows::Win32::Security::Authorization::MULTIPLE_TRUSTEE_OPERATION::default(),
                 TrusteeForm: TRUSTEE_IS_SID,
                 TrusteeType: TRUSTEE_IS_GROUP,
-                ptstrName: PWSTR(sid.0 as *mut u16),
+                ptstrName: PWSTR(sid.0.cast::<u16>()),
             },
         };
         // NULL DACL(모두 허용)에 거부 하나만 넣으면 허용이 하나도 없는 DACL 이 되어 소유자도 막힌다.
@@ -110,21 +117,21 @@ pub fn protect(path: &Path) {
             }
             return;
         }
-        let old = Some(old_dacl as *const ACL);
+        let old = Some(old_dacl.cast_const());
         let mut new_dacl: *mut ACL = std::ptr::null_mut();
-        if SetEntriesInAclW(Some(&[ea]), old, &mut new_dacl) == ERROR_SUCCESS {
+        if SetEntriesInAclW(Some(&[ea]), old, &raw mut new_dacl) == ERROR_SUCCESS {
             let _ = SetNamedSecurityInfoW(
                 PCWSTR(wpath.as_ptr()),
                 SE_FILE_OBJECT,
                 DACL_SECURITY_INFORMATION,
                 None,
                 None,
-                Some(new_dacl as *const ACL),
+                Some(new_dacl.cast_const()),
                 None,
             );
         }
         if !new_dacl.is_null() {
-            let _ = LocalFree(Some(HLOCAL(new_dacl as *mut c_void)));
+            let _ = LocalFree(Some(HLOCAL(new_dacl.cast::<c_void>())));
         }
         if !psd.0.is_null() {
             let _ = LocalFree(Some(HLOCAL(psd.0)));

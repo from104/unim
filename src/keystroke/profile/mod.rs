@@ -10,9 +10,9 @@
 //! JSON은 `LoadError::UnsupportedSchema`로 거부된다.
 //!
 //! # 구성
-//! - `schema` — RawProfile / LayoutProfile serde 타입.
+//! - `schema` — `RawProfile` / `LayoutProfile` serde 타입.
 //! - `loader` — JSON 문자열·내장 이름·v0 거부.
-//! - `builder` — combinations + 활성 rule_sets 병합 → `CombinedJamoMap`.
+//! - `builder` — combinations + 활성 `rule_sets` 병합 → `CombinedJamoMap`.
 //! - `registry` — 내장 + `~/.config/unim/layouts/*.json` 통합 네임스페이스 + mtime hot-reload.
 //! - `inherit` — 재귀 체인 해석 + 행·규칙세트·metadata 병합 + 순환 탐지.
 
@@ -25,10 +25,14 @@ pub mod registry;
 pub mod schema;
 
 pub use builder::{
-    build_combined_jamo_map, build_key_meta_char_map, resolve_active_rule_set_names, BuildError,
+    build_combined_jamo_map, build_key_meta_char_map, resolve_active_rule_set_names,
+    unpack_lone_double_targets, vowel_pull_targets, BuildError,
 };
-pub use inherit::{resolve as resolve_inherits, InheritError};
-pub use loader::{load_builtin_profile, parse_profile_str, LoadError};
+pub use inherit::{
+    resolve as resolve_inherits, unpack_lone_double_problem, validate_resolved, vowel_pull_problem,
+    InheritError,
+};
+pub use loader::{load_builtin_profile, parse_profile_str, LoadError, MAX_SCHEMA_VERSION};
 pub use localized::LocalizedText;
 pub use registry::{user_dir_fingerprint, user_dir_fingerprint_in, ProfileRegistry, ScanReport};
 pub use schema::{

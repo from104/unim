@@ -7,7 +7,7 @@
 ///
 /// 반환:
 /// - `true` — 데몬 활성. 정상 UI 진입.
-/// - `false` — 세션 버스 연결 실패 또는 NameOwner 없음. 사용자에게 dialog 표시 후 종료.
+/// - `false` — 세션 버스 연결 실패 또는 `NameOwner` 없음. 사용자에게 dialog 표시 후 종료.
 ///
 /// Windows 는 데몬이 없다(TSF DLL 이 앱 안에서 돈다) — 늘 `true`.
 #[cfg(not(target_os = "linux"))]
@@ -18,17 +18,8 @@ pub fn is_daemon_running() -> bool {
 #[cfg(target_os = "linux")]
 pub fn is_daemon_running() -> bool {
     use unim_dbus::BUS_NAME;
-    let conn = match zbus::blocking::Connection::session() {
-        Ok(c) => c,
-        Err(_) => return false,
-    };
-    let proxy = match zbus::blocking::fdo::DBusProxy::new(&conn) {
-        Ok(p) => p,
-        Err(_) => return false,
-    };
-    let name = match BUS_NAME.try_into() {
-        Ok(n) => n,
-        Err(_) => return false,
-    };
+    let Ok(conn) = zbus::blocking::Connection::session() else { return false };
+    let Ok(proxy) = zbus::blocking::fdo::DBusProxy::new(&conn) else { return false };
+    let Ok(name) = BUS_NAME.try_into() else { return false };
     proxy.name_has_owner(name).unwrap_or(false)
 }

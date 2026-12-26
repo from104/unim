@@ -3,7 +3,7 @@
 //! 스티커 메모·계산기 등 packaged(UWP/MSIX) 앱 안에서는 `SHGetKnownFolderPath`
 //! (= `dirs::config_dir()` 내부 구현)가 RoamingAppData/LocalAppData 를 패키지
 //! 전용 경로로 **리다이렉트**한다. 그 결과 UNIM DLL 이 사용자의 실제
-//! `%APPDATA%\unim\config.yaml` 을 못 읽어 기본값(2벌식)으로 폴백한다.
+//! `%APPDATA%\unim\config.json` 을 못 읽어 기본값(2벌식)으로 폴백한다.
 //!
 //! `KF_FLAG_NO_PACKAGE_REDIRECTION` 플래그를 주면 packaged 프로세스 안에서도
 //! *리다이렉트되지 않은* 실제 경로를 돌려준다. 이를 `UNIM_CONFIG_DIR` /
@@ -49,12 +49,12 @@ fn env_path(key: &str) -> Option<PathBuf> {
 
 /// roaming(Roaming) 베이스 경로를 결정한다.
 ///
-/// 순서: `SHGetKnownFolderPath`(NO_PACKAGE_REDIRECTION) → `%APPDATA%` →
+/// 순서: `SHGetKnownFolderPath`(`NO_PACKAGE_REDIRECTION`) → `%APPDATA%` →
 /// `%USERPROFILE%\AppData\Roaming`. AppContainer(스티커 메모 등)에서는 첫 호출이
 /// 거부될 수 있으므로 env 폴백으로 실제 로밍을 잡는다.
 ///
 /// 반환값은 `dirs::config_dir()` 와 동일한 **베이스 로밍**(예
-/// `C:\Users\from1\AppData\Roaming`) — config.rs 가 뒤에 `unim/config.yaml` 을 붙인다.
+/// `C:\Users\from1\AppData\Roaming`) — config.rs 가 뒤에 `unim/config.json` 을 붙인다.
 /// 두 번째 반환값은 소스 라벨(진단 로그용).
 fn resolve_roaming_base() -> Option<(PathBuf, &'static str)> {
     if let Some(p) = real_known_folder(&FOLDERID_RoamingAppData) {
@@ -71,7 +71,7 @@ fn resolve_roaming_base() -> Option<(PathBuf, &'static str)> {
 
 /// local(Local) 베이스 경로를 결정한다.
 ///
-/// 순서: `SHGetKnownFolderPath`(NO_PACKAGE_REDIRECTION) → `%LOCALAPPDATA%` →
+/// 순서: `SHGetKnownFolderPath`(`NO_PACKAGE_REDIRECTION`) → `%LOCALAPPDATA%` →
 /// `%USERPROFILE%\AppData\Local`. 반환값은 `dirs::cache_dir()` 와 동일한
 /// **베이스 로컬**(예 `C:\Users\from1\AppData\Local`).
 /// 두 번째 반환값은 소스 라벨(진단 로그용).
@@ -88,13 +88,13 @@ fn resolve_local_base() -> Option<(PathBuf, &'static str)> {
     None
 }
 
-/// 프로세스 1회: 리다이렉트되지 않은 실제 AppData 경로를 알아내 환경변수로
+/// 프로세스 1회: 리다이렉트되지 않은 실제 `AppData` 경로를 알아내 환경변수로
 /// 공개한다. config 로드보다 먼저 호출해야 한다 (idempotent).
 ///
 /// AppContainer(스티커 메모 등 UWP) 토큰에서는 `SHGetKnownFolderPath` 호출이
 /// 거부돼 None 이 나올 수 있다. 그 경우 `%APPDATA%` / `%USERPROFILE%` env 폴백으로
-/// 실제 로밍 베이스를 결정해 **항상** UNIM_CONFIG_DIR/UNIM_DATA_DIR/UNIM_CACHE_DIR
-/// 을 set 한다(미설정 시 dirs::* 가 패키지 리다이렉트 경로로 폴백 → config 미독 →
+/// 실제 로밍 베이스를 결정해 **항상** `UNIM_CONFIG_DIR/UNIM_DATA_DIR/UNIM_CACHE_DIR`
+/// 을 set 한다(미설정 시 `dirs::`* 가 패키지 리다이렉트 경로로 폴백 → config 미독 →
 /// 2벌식 폴백 버그).
 pub fn init() {
     INIT.call_once(|| {
@@ -102,17 +102,18 @@ pub fn init() {
         match resolve_roaming_base() {
             Some((roaming, src)) => {
                 crate::register::dbg_log(&format!(
-                    "sandbox_paths::init: roaming source={src} base={roaming:?}"
+                    "sandbox_paths::init: roaming source={src} base={}", roaming.display()
                 ));
                 // 세만틱: dirs::config_dir() 계약과 동일한 **베이스 로밍**으로 set.
-                // (config.rs 가 뒤에 unim/config.yaml 을 join — 절대 roaming\\unim 으로 set 금지)
-                std::env::set_var("UNIM_CONFIG_DIR", &roaming);
-                std::env::set_var("UNIM_DATA_DIR", &roaming);
+                // (config.rs 가 뒤에 unim/config.json 을 join — 절대 roaming\\unim 으로 set 금지)
+                // SAFETY: Windows 의 환경 변수 함수는 여러 스레드에서 불러도 안전하다(OS 가 잠근다).
+                unsafe { std::env::set_var("UNIM_CONFIG_DIR", &roaming) };
+                unsafe { std::env::set_var("UNIM_DATA_DIR", &roaming) };
                 crate::register::dbg_log(&format!(
-                    "sandbox_paths::init: UNIM_CONFIG_DIR={roaming:?} UNIM_DATA_DIR={roaming:?}"
+                    "sandbox_paths::init: UNIM_CONFIG_DIR={0} UNIM_DATA_DIR={0}", roaming.display()
                 ));
 
-                // AppContainer(스티커 메모 등 UWP) 토큰이 실제 config.yaml 을 읽으려면
+                // AppContainer(스티커 메모 등 UWP) 토큰이 실제 config.json 을 읽으려면
                 // "ALL APPLICATION PACKAGES" 읽기 ACE 가 필요하다. 설치관리자(WiX)는
                 // per-user %APPDATA% 를 다루지 못하므로 런타임에 보강한다(B5 근본 수정).
                 // 디렉터리가 없으면 먼저 만든다(없으면 ACE 부여 대상 자체가 없음).
@@ -142,11 +143,12 @@ pub fn init() {
         match resolve_local_base() {
             Some((local, src)) => {
                 crate::register::dbg_log(&format!(
-                    "sandbox_paths::init: local source={src} base={local:?}"
+                    "sandbox_paths::init: local source={src} base={}", local.display()
                 ));
-                std::env::set_var("UNIM_CACHE_DIR", &local);
+                // SAFETY: Windows 의 환경 변수 함수는 여러 스레드에서 불러도 안전하다(OS 가 잠근다).
+                unsafe { std::env::set_var("UNIM_CACHE_DIR", &local) };
                 crate::register::dbg_log(&format!(
-                    "sandbox_paths::init: UNIM_CACHE_DIR={local:?}"
+                    "sandbox_paths::init: UNIM_CACHE_DIR={}", local.display()
                 ));
             }
             None => {
@@ -159,19 +161,19 @@ pub fn init() {
 }
 
 /// 디렉터리(및 하위 상속)에 "ALL APPLICATION PACKAGES"(S-1-15-2-1) 읽기 ACE 를
-/// 추가한다. AppContainer 토큰으로 도는 UWP/패키지 앱(스티커 메모 등)이
-/// config.yaml 을 읽을 수 있게 한다(B5). 실패는 비치명적(로그만, default 폴백).
+/// 추가한다. `AppContainer` 토큰으로 도는 UWP/패키지 앱(스티커 메모 등)이
+/// config.json 을 읽을 수 있게 한다(B5). 실패는 비치명적(로그만, default 폴백).
 ///
-/// 기존 DACL 을 보존하고(GetNamedSecurityInfo) GENERIC_READ + EXECUTE(디렉터리
+/// 기존 DACL 을 보존하고(GetNamedSecurityInfo) `GENERIC_READ` + EXECUTE(디렉터리
 /// traverse)만 grant 한다(쓰기 미부여 → 보안 노출 최소). 상속 플래그로 하위
 /// 파일/폴더에도 적용된다.
 fn grant_appcontainer_read(dir: &Path) {
     unsafe {
         // 1) ALL APPLICATION PACKAGES well-known SID 생성.
         let mut sid_buf = [0u8; 64]; // SECURITY_MAX_SID_SIZE 보다 충분
-        let mut sid_len = sid_buf.len() as u32;
-        let sid = PSID(sid_buf.as_mut_ptr() as *mut c_void);
-        if CreateWellKnownSid(WinBuiltinAnyPackageSid, None, Some(sid), &mut sid_len).is_err() {
+        let mut sid_len = u32::try_from(sid_buf.len()).unwrap_or(u32::MAX);
+        let sid = PSID(sid_buf.as_mut_ptr().cast::<c_void>());
+        if CreateWellKnownSid(WinBuiltinAnyPackageSid, None, Some(sid), &raw mut sid_len).is_err() {
             crate::register::dbg_log("grant_appcontainer_read: CreateWellKnownSid 실패");
             return;
         }
@@ -189,9 +191,9 @@ fn grant_appcontainer_read(dir: &Path) {
             DACL_SECURITY_INFORMATION,
             None,
             None,
-            Some(&mut old_dacl as *mut _),
+            Some(&raw mut old_dacl),
             None,
-            &mut psd,
+            &raw mut psd,
         );
         if rc != ERROR_SUCCESS {
             crate::register::dbg_log(&format!("grant_appcontainer_read: GetNamedSecurityInfo rc={rc:?}"));
@@ -205,10 +207,10 @@ fn grant_appcontainer_read(dir: &Path) {
             grfInheritance: SUB_CONTAINERS_AND_OBJECTS_INHERIT,
             Trustee: TRUSTEE_W {
                 pMultipleTrustee: std::ptr::null_mut(),
-                MultipleTrusteeOperation: Default::default(),
+                MultipleTrusteeOperation: windows::Win32::Security::Authorization::MULTIPLE_TRUSTEE_OPERATION::default(),
                 TrusteeForm: TRUSTEE_IS_SID,
                 TrusteeType: TRUSTEE_IS_GROUP,
-                ptstrName: PWSTR(sid.0 as *mut u16),
+                ptstrName: PWSTR(sid.0.cast::<u16>()),
             },
         };
 
@@ -220,8 +222,8 @@ fn grant_appcontainer_read(dir: &Path) {
             return;
         }
         let mut new_dacl: *mut ACL = std::ptr::null_mut();
-        let old = Some(old_dacl as *const ACL);
-        let rc = SetEntriesInAclW(Some(&[ea]), old, &mut new_dacl);
+        let old = Some(old_dacl.cast_const());
+        let rc = SetEntriesInAclW(Some(&[ea]), old, &raw mut new_dacl);
         if rc != ERROR_SUCCESS {
             crate::register::dbg_log(&format!("grant_appcontainer_read: SetEntriesInAcl rc={rc:?}"));
             free_sd(&psd);
@@ -235,30 +237,30 @@ fn grant_appcontainer_read(dir: &Path) {
             DACL_SECURITY_INFORMATION,
             None,
             None,
-            Some(new_dacl as *const ACL),
+            Some(new_dacl.cast_const()),
             None,
         );
         crate::register::dbg_log(&format!(
-            "grant_appcontainer_read: SetNamedSecurityInfo rc={rc:?} dir={dir:?}"
+            "grant_appcontainer_read: SetNamedSecurityInfo rc={rc:?} dir={}", dir.display()
         ));
 
         if !new_dacl.is_null() {
-            let _ = LocalFree(Some(HLOCAL(new_dacl as *mut c_void)));
+            let _ = LocalFree(Some(HLOCAL(new_dacl.cast::<c_void>())));
         }
         free_sd(&psd);
     }
 }
 
-unsafe fn free_sd(psd: &PSECURITY_DESCRIPTOR) {
+unsafe fn free_sd(psd: &PSECURITY_DESCRIPTOR) { unsafe {
     if !psd.0.is_null() {
         let _ = LocalFree(Some(HLOCAL(psd.0)));
     }
-}
+}}
 
 /// `SHGetKnownFolderPath(rfid, KF_FLAG_NO_PACKAGE_REDIRECTION)` 로 실제 경로 해석.
 ///
-/// AppContainer 토큰에서는 이 호출이 거부될 수 있다(`None` 반환). 과거에는
-/// `.ok()?` 로 silent 였던 실패 원인(HRESULT)을 dbg_log 로 캡처해 폴백 추적을 돕는다.
+/// `AppContainer` 토큰에서는 이 호출이 거부될 수 있다(`None` 반환). 과거에는
+/// `.ok()?` 로 silent 였던 실패 원인(HRESULT)을 `dbg_log` 로 캡처해 폴백 추적을 돕는다.
 fn real_known_folder(rfid: *const GUID) -> Option<PathBuf> {
     unsafe {
         let pwstr = match SHGetKnownFolderPath(rfid, KF_FLAG_NO_PACKAGE_REDIRECTION, None) {

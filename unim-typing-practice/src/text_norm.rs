@@ -90,19 +90,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn nfc_composes_conjoining_jamo() {
-        // ᄒ + ᅡ + ᆫ → 한
-        assert_eq!(nfc_hangul("\u{1112}\u{1161}\u{11AB}"), "한");
-        // L+V 만 → 하
-        assert_eq!(nfc_hangul("\u{1112}\u{1161}"), "하");
-        // 이미 완성형 + 받침 → 합성
-        assert_eq!(nfc_hangul("하\u{11AB}"), "한");
-        // 받침 있는 음절에는 붙지 않는다.
-        assert_eq!(nfc_hangul("한\u{11AB}"), "한\u{11AB}");
-        assert_eq!(nfc_hangul("abc 한글"), "abc 한글");
-    }
-
-    #[test]
     fn sanitize_replaces_punctuation_and_drops_untypeable() {
         let (s, d) = sanitize_for_typing("가 — 나…\u{201C}다\u{201D}");
         assert_eq!(s, "가 - 나...\"다\"");

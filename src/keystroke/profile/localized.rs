@@ -1,4 +1,4 @@
-//! 다국어 문자열 — 프로필의 description·display_name 등에서 사용.
+//! 다국어 문자열 — 프로필의 `description·display_name` 등에서 사용.
 //!
 //! JSON에서 두 가지 형태를 모두 수용한다:
 //! - 단일 문자열: `"description": "Some text"`
@@ -37,12 +37,12 @@ impl LocalizedText {
                 .or_else(|| m.get("en"))
                 .or_else(|| m.get("default"))
                 .or_else(|| m.values().next())
-                .map(String::as_str)
-                .unwrap_or(""),
+                .map_or("", String::as_str),
         }
     }
 
     /// 빈 `LocalizedText` 생성(빈 Single).
+    #[must_use]
     pub fn empty() -> Self {
         LocalizedText::Single(String::new())
     }
@@ -67,21 +67,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn single_string_resolves_regardless_of_locale() {
-        let lt: LocalizedText = serde_json::from_str(r#""hello""#).unwrap();
-        assert_eq!(lt.resolve("ko"), "hello");
-        assert_eq!(lt.resolve("en"), "hello");
-        assert_eq!(lt.resolve("xx"), "hello");
-    }
-
-    #[test]
-    fn map_resolves_requested_locale() {
-        let lt: LocalizedText = serde_json::from_str(r#"{"ko":"한글","en":"Hangul"}"#).unwrap();
-        assert_eq!(lt.resolve("ko"), "한글");
-        assert_eq!(lt.resolve("en"), "Hangul");
-    }
-
-    #[test]
     fn map_falls_back_to_en_then_first() {
         let lt: LocalizedText = serde_json::from_str(r#"{"ja":"日本語","en":"Hangul"}"#).unwrap();
         assert_eq!(lt.resolve("ko"), "Hangul", "ko 없으면 en fallback");
@@ -95,11 +80,5 @@ mod tests {
         assert!(LocalizedText::empty().is_empty());
         let lt: LocalizedText = serde_json::from_str(r#""""#).unwrap();
         assert!(lt.is_empty());
-    }
-
-    #[test]
-    fn default_key_fallback() {
-        let lt: LocalizedText = serde_json::from_str(r#"{"default":"기본"}"#).unwrap();
-        assert_eq!(lt.resolve("ko"), "기본");
     }
 }

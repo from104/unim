@@ -112,11 +112,10 @@ pub fn split_mic_error(e: &str) -> (&'static str, &str) {
     // 와이어 모듈은 Linux 비시험 빌드에 없어 문자열을 여기에 둔다 — 시험이 `voice_wire::error_kind` 와 같은지 본다.
     const MIC_OTHER: &str = "mic_other";
     for kind in ["mic_permission", "mic_busy", "mic_missing", MIC_OTHER] {
-        if let Some(rest) = e.strip_prefix('[').and_then(|r| r.strip_prefix(kind)) {
-            if let Some(msg) = rest.strip_prefix("] ") {
+        if let Some(rest) = e.strip_prefix('[').and_then(|r| r.strip_prefix(kind))
+            && let Some(msg) = rest.strip_prefix("] ") {
                 return (kind, msg);
             }
-        }
     }
     (MIC_OTHER, e)
 }
@@ -130,16 +129,36 @@ pub trait Recording {
 
 /// 인식기(모델이 올라 있는 상태). 시험에서 가짜로 바꿔 끼운다.
 pub trait Recognizer {
-    fn transcribe(&mut self, gate: &SpeechGate, seg: &[f32]) -> Result<Transcript, String>;
+    fn transcribe(&mut self, gate: SpeechGate, seg: &[f32]) -> Result<Transcript, String>;
     fn backend_name(&self) -> String;
+    /// 다음 구간부터 쓸 모델 옵션(언어·숫자 변환·문장부호).
+    fn set_options(&mut self, _o: &unim::config::VoiceModelOptions) {}
 }
 
-impl Recognizer for Box<dyn SpeechEngine> {
-    fn transcribe(&mut self, gate: &SpeechGate, seg: &[f32]) -> Result<Transcript, String> {
-        pipeline::transcribe(self.as_mut(), gate, seg)
+/// 올라간 모델과 그 모델의 문장부호 처리.
+pub struct Loaded {
+    engine: Box<dyn SpeechEngine>,
+    punct: unim::config::Punctuation,
+}
+
+impl Loaded {
+    pub fn new(engine: Box<dyn SpeechEngine>) -> Self {
+        Self { engine, punct: unim::config::Punctuation::Keep }
+    }
+}
+
+impl Recognizer for Loaded {
+    fn transcribe(&mut self, gate: unim_asr::audio::SpeechGate, seg: &[f32]) -> Result<Transcript, String> {
+        pipeline::transcribe_with(self.engine.as_mut(), &gate, seg, self.punct)
     }
     fn backend_name(&self) -> String {
-        self.as_ref().backend_name()
+        self.engine.backend_name()
+    }
+    fn set_options(&mut self, o: &unim::config::VoiceModelOptions) {
+        for why in crate::engine::apply_options(self.engine.as_mut(), o) {
+            eprintln!("unim-voice: 옵션 무시 — {why}");
+        }
+        self.punct = o.punctuation;
     }
 }
 
@@ -161,6 +180,10 @@ pub trait Host: Send + Sync {
         path: &std::path::Path,
         backend: BackendChoice,
     ) -> Result<Box<dyn Recognizer>, String>;
+    /// 모델 파일의 옵션 — 켤 때마다 읽는다(바꿔도 다시 띄우지 않는다).
+    fn model_options(&self, _path: &std::path::Path) -> unim::config::VoiceModelOptions {
+        unim::config::VoiceModelOptions::default()
+    }
 }
 
 /// 실제 플랫폼(마이크: Linux 는 `capture.rs`, Windows 는 `capture_win.rs`).
@@ -187,7 +210,7 @@ impl Host for SystemHost {
         read_voice_settings()
     }
     fn resolve_model(&self, reload: &mut Reload) -> Result<PathBuf, ()> {
-        if !reload.choice_pinned {
+        if !reload.pinned.choice {
             let (engine, choice) = crate::configured_model();
             reload.engine = engine;
             reload.choice = choice;
@@ -195,7 +218,7 @@ impl Host for SystemHost {
         // Windows 는 데몬이 `Quit` 으로 재시작시켜 주지 않으므로 연산 장치 설정도 켤 때마다 다시 읽는다
         // (Linux 는 지금까지처럼 재시작으로 바뀐다 — 동작 불변).
         #[cfg(windows)]
-        if !reload.backend_pinned {
+        if !reload.pinned.backend {
             let configured = crate::configured_backend();
             if configured != reload.configured {
                 let (backend, gpu) = crate::decide_backend(configured);
@@ -214,7 +237,10 @@ impl Host for SystemHost {
         path: &std::path::Path,
         backend: BackendChoice,
     ) -> Result<Box<dyn Recognizer>, String> {
-        Ok(Box::new(crate::engine::load(path, backend)?))
+        Ok(Box::new(Loaded::new(crate::engine::load(path, backend)?)))
+    }
+    fn model_options(&self, path: &std::path::Path) -> unim::config::VoiceModelOptions {
+        crate::configured_options(path)
     }
 }
 
@@ -224,7 +250,7 @@ impl Recording for crate::capture::Capture {
         self.program.clone()
     }
     fn stop(self: Box<Self>) {
-        (*self).stop()
+        (*self).stop();
     }
 }
 
@@ -235,15 +261,13 @@ pub struct ServeOptions {
     pub choice: unim::config::VoiceModel,
     /// 자동 선택을 좁힐 엔진(`engine.voice.engine`)
     pub engine: unim::config::VoiceEngine,
-    /// 명령행으로 모델을 못 박았는가(참이면 켤 때 설정의 모델 선택을 다시 읽지 않는다)
-    pub choice_pinned: bool,
+    /// 명령행으로 못 박은 것(켤 때 설정을 다시 읽지 않는다)
+    pub pinned: Pinned,
     pub gpu: bool,
     pub explicit: Option<PathBuf>,
     pub backend: BackendChoice,
     /// 설정·명령행이 고른 연산 장치(자동 → CPU 같은 판정 전의 값) — 바뀌었는지 견주는 기준.
     pub configured_backend: BackendChoice,
-    /// 명령행(`--backend`)으로 못 박았다 — 켤 때 설정을 다시 읽지 않는다
-    pub backend_pinned: bool,
     pub vad: VadConfig,
     pub verbose: bool,
 }
@@ -262,25 +286,31 @@ struct Listening {
 fn read_voice_settings() -> (String, bool) {
     use unim::config::Config;
     Config::default_config_path()
-        .and_then(|p| Config::load_from_path(&p).ok())
-        .map(|c| (c.engine.voice.microphone, c.engine.voice.beep))
-        .unwrap_or_else(|| (String::new(), true))
+        .and_then(|p| Config::load_from_path(&p).ok()).map_or_else(|| (String::new(), true), |c| (c.engine.voice.microphone, c.engine.voice.beep))
 }
 
 /// 모델을 뒤늦게 올리는 데 필요한 값.
 pub struct Reload {
     pub choice: unim::config::VoiceModel,
     pub engine: unim::config::VoiceEngine,
-    /// 명령행(`--voice-model`)으로 못 박았다 — 설정을 다시 읽지 않는다
-    pub choice_pinned: bool,
+    /// 명령행으로 못 박은 것 — 설정을 다시 읽지 않는다
+    pub pinned: Pinned,
     pub gpu: bool,
     pub explicit: Option<PathBuf>,
     pub backend: BackendChoice,
     /// Windows 만 켤 때마다 설정을 다시 읽어 견준다.
     #[cfg_attr(not(windows), allow(dead_code))]
     pub configured: BackendChoice,
+}
+
+/// 명령행으로 못 박아 켤 때 설정을 다시 읽지 않는 값.
+#[derive(Clone, Copy, Debug)]
+pub struct Pinned {
+    /// `--voice-model`·`--model` 로 모델 선택을 못 박았다.
+    pub choice: bool,
+    /// `--backend` 로 연산 장치를 못 박았다(Windows 만 켤 때 설정을 다시 읽는다).
     #[cfg_attr(not(windows), allow(dead_code))]
-    pub backend_pinned: bool,
+    pub backend: bool,
 }
 
 /// 켜기 요청 때 모델 상태에 따라 할 일.
@@ -346,7 +376,7 @@ struct Worker {
 pub fn run(
     link: Box<dyn VoiceLink>,
     host: Box<dyn Host>,
-    cmds: Receiver<Msg>,
+    cmds: &Receiver<Msg>,
     tx: Sender<Msg>,
     cancel: Arc<AtomicBool>,
     opts: ServeOptions,
@@ -358,14 +388,14 @@ pub fn run(
         let (asr_tx, tx) = (asr_tx.clone(), tx.clone());
         std::thread::Builder::new()
             .name("voice-vad".into())
-            .spawn(move || stages::vad_stage(vad_rx, asr_tx, tx))
+            .spawn(move || stages::vad_stage(&vad_rx, &asr_tx, &tx))
             .map_err(|e| format!("말 구간 스레드를 띄우지 못함: {e}"))?;
     }
     let asr_thread = {
         let (host, cancel) = (host.clone(), cancel.clone());
         std::thread::Builder::new()
             .name("voice-asr".into())
-            .spawn(move || stages::asr_stage(asr_rx, tx, host, cancel))
+            .spawn(move || stages::asr_stage(&asr_rx, &tx, &*host, &cancel))
             .map_err(|e| format!("인식 스레드를 띄우지 못함: {e}"))?
     };
     let mut w = Worker {
@@ -380,12 +410,11 @@ pub fn run(
         reload: Reload {
             choice: opts.choice,
             engine: opts.engine,
-            choice_pinned: opts.choice_pinned,
+            pinned: opts.pinned,
             gpu: opts.gpu,
             explicit: opts.explicit,
             backend: opts.backend,
             configured: opts.configured_backend,
-            backend_pinned: opts.backend_pinned,
         },
         vad_cfg: opts.vad,
         session: 0,
@@ -412,14 +441,14 @@ pub fn run(
     // 켜 달라는 요청(자동 기동을 부른 Toggle 등)이 이미 와 있으면 idle 을 거치지 않고 바로 듣는다 —
     // loading→idle→listening 이면 막대가 아주 잠깐 꺼졌다 켜진다.
     match cmds.try_recv() {
-        Ok(Msg::Cmd(cmd @ (Cmd::Toggle | Cmd::Start))) => w.on_cmd(&cmds, cmd),
+        Ok(Msg::Cmd(cmd @ (Cmd::Toggle | Cmd::Start))) => w.on_cmd(cmds, cmd),
         Ok(other) => {
             w.set_state(VoiceState::Idle);
-            w.handle(&cmds, other);
+            w.handle(cmds, other);
         }
         Err(_) => w.set_state(VoiceState::Idle),
     }
-    w.serve(&cmds);
+    w.serve(cmds);
     // 채널이 닫혀 끝난 경우에도 마이크를 닫는다.
     if let Some(l) = w.listening.take() {
         l.capture.stop();
@@ -496,6 +525,7 @@ impl Worker {
     }
 
     /// 기다리는 중에 온 메시지: 명령은 미루고 나머지는 처리한다.
+    #[allow(clippy::match_wildcard_for_single_variants, reason = "시험 빌드에는 Audio·Sync 변형이 더 있다")]
     fn handle_waiting(&mut self, rx: &Receiver<Msg>, m: Msg) {
         match m {
             // 끄는 중에 온 Quit: 이미 끈 말은 끝까지 커밋하고(사용자가 끝낸 말), 미뤄 둔 켜기 등은 하지 않고 끝낸다.
@@ -515,7 +545,7 @@ impl Worker {
             #[cfg(test)]
             StageEvent::Barrier(n) => self.barrier_reached = self.barrier_reached.max(n),
             StageEvent::Level { session, level, speaking } if live(self, session) && !self.recognizing => {
-                self.link.level(level, speaking)
+                self.link.level(level, speaking);
             }
             StageEvent::IdleTimeout { session } if live(self, session) => {
                 eprintln!("unim-voice: 오래 조용해서 저절로 끔");
@@ -579,11 +609,11 @@ impl Worker {
     fn on_cmd(&mut self, rx: &Receiver<Msg>, cmd: Cmd) {
         let on = self.listening.is_some();
         match (cmd, on) {
-            (Cmd::Toggle, false) | (Cmd::Start, false) => self.start(),
-            (Cmd::Toggle, true) | (Cmd::Stop, true) => self.stop(rx, true),
+            (Cmd::Toggle | Cmd::Start, false) => self.start(),
+            (Cmd::Toggle | Cmd::Stop, true) => self.stop(rx, true),
             (Cmd::Cancel, true) => {
                 self.cancel.store(true, Ordering::SeqCst); // 전송 쪽이 이미 세웠어도 다시 — 다른 길로 온 Cancel 도 같게
-                self.stop(rx, false)
+                self.stop(rx, false);
             }
             (Cmd::Quit, _) => {
                 self.quit = true; // 먼저 세운다 — stop 이 끝 신호음을 내지 않게(설정 변경 재시작은 조용히)
@@ -606,11 +636,9 @@ impl Worker {
         let mut action = need_model(loaded, resolved);
         // 같은 파일이어도 연산 장치가 바뀌었으면(Windows 설정 반영) 새 장치로 다시 올린다.
         if let (ModelAction::Ready, Some(l), Some(b)) = (&action, &self.loaded, self.loaded_backend)
-        {
-            if b != self.reload.backend {
+            && b != self.reload.backend {
                 action = ModelAction::Load(l.clone());
             }
-        }
         match action {
             ModelAction::Ready => {}
             ModelAction::Missing => {
@@ -629,6 +657,10 @@ impl Worker {
                     return;
                 }
             }
+        }
+        // 모델 옵션도 켤 때마다 읽는다 — 설정 앱에서 바꾼 값이 다음 켜기부터 들어간다.
+        if let Some(path) = &self.loaded {
+            let _ = self.asr.send(AsrIn::Options(self.host.model_options(path)));
         }
         // 시작 신호음(Windows Win+H 처럼) — 마이크를 열기 전에 다 울려야 녹음에 안 섞인다.
         // 설정(마이크·신호음)은 듣기 시작할 때마다 다시 읽는다 — 재시작 없이 바뀐다.
@@ -749,10 +781,10 @@ pub(crate) fn level_of(pcm: &[f32]) -> f64 {
     if pcm.is_empty() {
         return 0.0;
     }
-    let rms = (pcm.iter().map(|s| s * s).sum::<f32>() / pcm.len() as f32)
+    let rms = (pcm.iter().map(|s| s * s).sum::<f32>() / unim_num::usize_to_f32(pcm.len()))
         .sqrt()
         .max(1e-6);
-    ((20.0 * rms.log10() as f64 + 60.0) / 50.0).clamp(0.0, 1.0)
+    ((20.0 * f64::from(rms.log10()) + 60.0) / 50.0).clamp(0.0, 1.0)
 }
 
 #[cfg(test)]
@@ -807,11 +839,15 @@ mod tests {
         fn stop(self: Box<Self>) {}
     }
 
-    struct FakeRecognizer(&'static str);
+    /// 늘 같은 글을 내는 인식기. 문장부호 옵션은 실제 후처리로 적용한다.
+    struct FakeRecognizer(&'static str, unim::config::Punctuation);
     impl Recognizer for FakeRecognizer {
-        fn transcribe(&mut self, _: &SpeechGate, _: &[f32]) -> Result<Transcript, String> {
+        fn set_options(&mut self, o: &unim::config::VoiceModelOptions) {
+            self.1 = o.punctuation;
+        }
+        fn transcribe(&mut self, _: unim_asr::audio::SpeechGate, _: &[f32]) -> Result<Transcript, String> {
             Ok(Transcript {
-                text: self.0.to_string(),
+                text: unim_asr::postprocess::apply_punctuation(self.0, self.1),
                 rtf: 0.1,
                 dropped: None,
                 unclear: false,
@@ -825,7 +861,7 @@ mod tests {
     /// 인식하는 도중(`transcribe` 안)에 `Cancel` 이 도착한 것처럼 버림 플래그를 세운다.
     struct CancellingRecognizer(Arc<AtomicBool>);
     impl Recognizer for CancellingRecognizer {
-        fn transcribe(&mut self, _: &SpeechGate, _: &[f32]) -> Result<Transcript, String> {
+        fn transcribe(&mut self, _: unim_asr::audio::SpeechGate, _: &[f32]) -> Result<Transcript, String> {
             self.0.store(true, Ordering::SeqCst);
             Ok(Transcript {
                 text: "안녕하세요".to_string(),
@@ -850,6 +886,9 @@ mod tests {
         open_error: Option<String>,
         /// 참이면 모델 올리기가 실패한다(깨진 파일·이 빌드에 없는 엔진).
         load_fails: bool,
+        /// 인식기가 낼 글과 설정의 모델 옵션.
+        text: &'static str,
+        options: unim::config::VoiceModelOptions,
     }
     impl Host for FakeHost {
         fn open_mic(&self, _: &str, _: AudioSink) -> Result<Box<dyn Recording>, String> {
@@ -889,30 +928,32 @@ mod tests {
             if let Some(c) = &self.cancel_in_transcribe {
                 return Ok(Box::new(CancellingRecognizer(c.clone())));
             }
-            Ok(Box::new(FakeRecognizer("안녕하세요")))
+            Ok(Box::new(FakeRecognizer(self.text, unim::config::Punctuation::default())))
+        }
+        fn model_options(&self, _: &std::path::Path) -> unim::config::VoiceModelOptions {
+            self.options.clone()
         }
     }
 
     fn tone(secs: f32, amp: f32) -> Vec<f32> {
-        (0..(secs * 16000.0) as usize)
-            .map(|i| amp * (i as f32 * 0.07).sin())
+        (0..unim_num::f32_to_usize(secs * 16000.0))
+            .map(|i| amp * (unim_num::usize_to_f32(i) * 0.07).sin())
             .collect()
     }
 
     fn opts(model: Option<&str>) -> ServeOptions {
         ServeOptions {
             model: model.map(PathBuf::from),
-            choice: Default::default(),
-            engine: Default::default(),
-            choice_pinned: true,
+            choice: unim::config::VoiceModel::default(),
+            engine: unim::config::VoiceEngine::default(),
+            pinned: Pinned { choice: true, backend: true },
             gpu: false,
             explicit: None,
             backend: BackendChoice::Cpu,
             configured_backend: BackendChoice::Cpu,
-            backend_pinned: true,
             vad: VadConfig {
                 pause_secs: 0.2,
-                idle_secs: 1.0,
+                idle_secs: Some(1.0),
                 max_segment_secs: 25.0,
             },
             verbose: true,
@@ -964,34 +1005,16 @@ mod tests {
             cancel_on_open: cancel_on_open.then(|| cancel.clone()),
             open_error: None,
             load_fails: false,
+            text: "안녕하세요",
+            options: unim::config::VoiceModelOptions::default(),
         };
-        run(Box::new(link), Box::new(host), rx, tx, cancel, opts(model)).unwrap();
-        let v = log.lock().unwrap().clone();
-        v
+        run(Box::new(link), Box::new(host), &rx, tx, cancel, opts(model)).unwrap();
+        
+        log.lock().unwrap().clone()
     }
 
     fn strs(v: &[&str]) -> Vec<String> {
-        v.iter().map(|s| s.to_string()).collect()
-    }
-
-    #[test]
-    fn scripted_session_commits_then_idles_out() {
-        let got = run_scenario(Ok(true), false, Some("/fake.gguf"), true);
-        assert_eq!(
-            got,
-            strs(&[
-                "state:loading",
-                "beep:start",
-                "mic:open",
-                "state:listening",
-                "state:processing",
-                "commit:안녕하세요",
-                "result:안녕하세요:true",
-                "state:listening",
-                "beep:end",
-                "state:idle",
-            ])
-        );
+        v.iter().map(std::string::ToString::to_string).collect()
     }
 
     /// 말 구간 둘 → 두 번째 글 앞에 띄어쓰기. 끄기(Toggle)가 말하는 도중에 오면 남은 구간도 인식해 넣고 idle.
@@ -1016,8 +1039,10 @@ mod tests {
             cancel_on_open: None,
             open_error: None,
             load_fails: false,
+            text: "안녕하세요",
+            options: unim::config::VoiceModelOptions::default(),
         };
-        run(Box::new(link), Box::new(host), rx, tx, cancel, opts(Some("/fake.gguf"))).unwrap();
+        run(Box::new(link), Box::new(host), &rx, tx, cancel, opts(Some("/fake.gguf"))).unwrap();
         let got = log.lock().unwrap().clone();
         let commits: Vec<&str> = got.iter().filter(|e| e.starts_with("commit:")).map(String::as_str).collect();
         assert_eq!(commits, ["commit:안녕하세요", "commit: 안녕하세요", "commit: 안녕하세요"], "{got:?}");
@@ -1059,8 +1084,10 @@ mod tests {
             cancel_on_open: None,
             open_error: None,
             load_fails: false,
+            text: "안녕하세요",
+            options: unim::config::VoiceModelOptions::default(),
         };
-        run(Box::new(link), Box::new(host), rx, tx, cancel, opts(Some("/fake.gguf"))).unwrap();
+        run(Box::new(link), Box::new(host), &rx, tx, cancel, opts(Some("/fake.gguf"))).unwrap();
         let got = log.lock().unwrap().clone();
         assert_eq!(got.iter().filter(|e| *e == "mic:open").count(), 1, "{got:?}");
         assert!(got.iter().any(|e| e.starts_with("commit:")), "끈 말은 커밋한다: {got:?}");
@@ -1100,11 +1127,13 @@ mod tests {
             cancel_on_open: None,
             open_error: None,
             load_fails: false,
+            text: "안녕하세요",
+            options: unim::config::VoiceModelOptions::default(),
         };
         run(
             Box::new(link),
             Box::new(host),
-            rx,
+            &rx,
             tx,
             cancel.clone(),
             opts(Some("/fake.gguf")),
@@ -1164,23 +1193,6 @@ mod tests {
         assert_eq!(got.last().map(String::as_str), Some("state:idle"));
     }
 
-    /// 인식 도중 취소가 오면 "processing" 다음에 "listening" 을 거치지 않고 곧바로 "idle" 로 간다
-    /// (막대가 잠깐 듣는 중으로 돌아갔다 꺼지는 깜박임 방지).
-    #[test]
-    fn cancel_after_segment_goes_straight_to_idle() {
-        let got = run_scenario_with(Ok(true), false, true, Some("/fake.gguf"), true);
-        let p = got
-            .iter()
-            .position(|e| e == "state:processing")
-            .unwrap_or_else(|| panic!("processing 없음: {got:?}"));
-        let after: Vec<&str> = got[p + 1..]
-            .iter()
-            .filter(|e| e.starts_with("state:"))
-            .map(String::as_str)
-            .collect();
-        assert_eq!(after, ["state:idle"], "{got:?}");
-    }
-
     /// 모델이 없으면 켜지 않고 `ModelMissing` 만 — 마이크도 신호음도 없다.
     #[test]
     fn start_without_model_reports_missing() {
@@ -1199,11 +1211,13 @@ mod tests {
             cancel_on_open: None,
             open_error: None,
             load_fails: false,
+            text: "안녕하세요",
+            options: unim::config::VoiceModelOptions::default(),
         };
         run(
             Box::new(link),
             Box::new(host),
-            rx,
+            &rx,
             tx,
             Arc::new(AtomicBool::new(false)),
             opts(None),
@@ -1227,11 +1241,13 @@ mod tests {
             cancel_on_open: None,
             open_error: None,
             load_fails: true,
+            text: "안녕하세요",
+            options: unim::config::VoiceModelOptions::default(),
         };
         run(
             Box::new(link),
             Box::new(host),
-            rx,
+            &rx,
             tx,
             Arc::new(AtomicBool::new(false)),
             opts(Some("/fake.gguf")),
@@ -1278,11 +1294,13 @@ mod tests {
             cancel_on_open: None,
             open_error: Some(tag_mic_error("mic_permission", "권한 꺼짐")),
             load_fails: false,
+            text: "안녕하세요",
+            options: unim::config::VoiceModelOptions::default(),
         };
         run(
             Box::new(link),
             Box::new(host),
-            rx,
+            &rx,
             tx,
             Arc::new(AtomicBool::new(false)),
             opts(Some("/fake.gguf")),

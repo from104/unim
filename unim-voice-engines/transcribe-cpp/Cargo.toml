@@ -1,9 +1,8 @@
 [package]
 name = "unim-voice-engine-transcribe-cpp"
 version.workspace = true
-# transcribe-cpp 0.6.0 이 Rust 1.82 를 요구한다.
-rust-version = "1.82"
-edition = "2021"
+rust-version.workspace = true
+edition = "2024"
 description = "UNIM voice input: transcribe.cpp speech engine (GGUF models)"
 license.workspace = true
 repository.workspace = true
@@ -17,9 +16,13 @@ vulkan = ["transcribe-cpp/vulkan"]
 dynamic-backends = ["transcribe-cpp/dynamic-backends"]
 
 [dependencies]
+unim-num.workspace = true
 unim-voice-api = { path = "../../unim-voice-api" }
 # 0.6.0 고정 — Cohere Transcribe 2.0(`cohere_v2` 구조)을 읽으려면 0.6.0 이상이 필요하다.
 # default-features=false: macOS 용 metal 기본 기능을 끈다.
 transcribe-cpp = { version = "=0.6.0", default-features = false }
 # 바인딩이 -sys 를 `^0.6.0` 으로 물어 다른 버전이 풀리면 "native library version mismatch" — 함께 고정한다.
 transcribe-cpp-sys = { version = "=0.6.0", default-features = false }
+
+[lints]
+workspace = true

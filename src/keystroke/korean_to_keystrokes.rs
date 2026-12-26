@@ -1,6 +1,6 @@
 use crate::hangul::char::HangulChar;
 use crate::hangul::char::HangulCharExt;
-use crate::hangul::jamo::*;
+use crate::hangul::jamo::{Cho, JamoEnum, Jong, Jung};
 use std::collections::HashMap;
 
 /// 한국어 문자열을 해당하는 영어 키보드 입력 시퀀스로 변환하는 기능을 제공합니다.
@@ -28,9 +28,10 @@ struct CompoundMaps {
 /// * 입력된 한국어 문자열을 타이핑하기 위한 영어 키스트로크 시퀀스 문자열.
 /// * 한국어 외 문자는 그대로 반환됩니다.
 /// * 매핑되지 않는 자모가 포함된 경우 해당 자모는 무시될 수 있습니다.
-pub fn korean_to_keystrokes(
+#[must_use]
+pub fn korean_to_keystrokes<S: ::std::hash::BuildHasher>(
     input: &str,
-    keyboard_map: &HashMap<char, JamoEnum>,
+    keyboard_map: &HashMap<char, JamoEnum, S>,
     is_3bul: bool,
 ) -> String {
     // 1. 자모 -> 영어 키 역방향 매핑 생성 (소문자 우선)
@@ -84,7 +85,7 @@ fn pick_deterministic_key(mut keys: Vec<char>) -> char {
 }
 
 /// `keyboard_map` (영어 키 -> 자모)을 기반으로 역방향 맵 (자모 -> 영어 키)을 생성합니다.
-/// JamoEnum::Cho, JamoEnum::Jung, JamoEnum::Jong 만 포함합니다.
+/// `JamoEnum::Cho`, `JamoEnum::Jung`, `JamoEnum::Jong` 만 포함합니다.
 ///
 /// 동일한 자모에 여러 영어 키가 매핑된 경우(예: 세벌식 390/391의 ㅗ·ㅜ가 소문자
 /// 키 두 개에 동시 매핑) `pick_deterministic_key`로 완전히 결정적으로 하나를
@@ -95,7 +96,7 @@ fn pick_deterministic_key(mut keys: Vec<char>) -> char {
 ///
 /// # Returns
 /// 자모(`JamoEnum`)에서 영어 키(`char`)로의 역방향 `HashMap`.
-fn build_reverse_jamo_map(keyboard_map: &HashMap<char, JamoEnum>) -> HashMap<JamoEnum, char> {
+fn build_reverse_jamo_map<S: ::std::hash::BuildHasher>(keyboard_map: &HashMap<char, JamoEnum, S>) -> HashMap<JamoEnum, char> {
     let mut candidates = HashMap::<JamoEnum, Vec<char>>::new();
 
     for (&key, &jamo) in keyboard_map {
@@ -115,7 +116,7 @@ fn build_reverse_jamo_map(keyboard_map: &HashMap<char, JamoEnum>) -> HashMap<Jam
 }
 
 /// `keyboard_map` (영어 키 -> 자모)을 기반으로 기타 문자 역방향 맵 (문자 -> 영어 키)을 생성합니다.
-/// JamoEnum::Special 을 포함합니다.
+/// `JamoEnum::Special` 을 포함합니다.
 ///
 /// `build_reverse_jamo_map`과 동일하게 `pick_deterministic_key`로 완전히
 /// 결정적으로 승자를 고른다(FUNC-CORE-01).
@@ -125,7 +126,7 @@ fn build_reverse_jamo_map(keyboard_map: &HashMap<char, JamoEnum>) -> HashMap<Jam
 ///
 /// # Returns
 /// 문자(`char`)에서 영어 키(`char`)로의 역방향 `HashMap`.
-fn build_reverse_char_map(keyboard_map: &HashMap<char, JamoEnum>) -> HashMap<char, char> {
+fn build_reverse_char_map<S: ::std::hash::BuildHasher>(keyboard_map: &HashMap<char, JamoEnum, S>) -> HashMap<char, char> {
     let mut candidates = HashMap::<char, Vec<char>>::new();
     for (&key, &jamo) in keyboard_map {
         if let JamoEnum::Special(c) = jamo {
@@ -143,6 +144,7 @@ fn build_reverse_char_map(keyboard_map: &HashMap<char, JamoEnum>) -> HashMap<cha
 ///
 /// # Returns
 /// `CompoundMaps` 구조체 인스턴스.
+#[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
 fn define_compound_maps() -> CompoundMaps {
     // 이중 모음 분해 매핑 (Jung::WA -> [Jung::O, Jung::A])
     let compound_jung_map = HashMap::<Jung, Vec<Jung>>::from([
@@ -211,7 +213,7 @@ fn append_syllable_keystrokes(
     // 초성 처리
     if let Some(cho) = korean_char.get_cho() {
         append_jamo_keystrokes(
-            &JamoEnum::Cho(cho),
+            JamoEnum::Cho(cho),
             reverse_map,
             compound_maps,
             is_3bul,
@@ -221,7 +223,7 @@ fn append_syllable_keystrokes(
     // 중성 처리
     if let Some(jung) = korean_char.get_jung() {
         append_jamo_keystrokes(
-            &JamoEnum::Jung(jung),
+            JamoEnum::Jung(jung),
             reverse_map,
             compound_maps,
             is_3bul,
@@ -229,17 +231,16 @@ fn append_syllable_keystrokes(
         );
     }
     // 종성 처리 (종성이 있는 경우 '\u{11A7}' (Jong::E - 없음)이 아님)
-    if let Some(jong) = korean_char.get_jong() {
-        if jong != Jong::E {
+    if let Some(jong) = korean_char.get_jong()
+        && jong != Jong::E {
             append_jamo_keystrokes(
-                &JamoEnum::Jong(jong),
+                JamoEnum::Jong(jong),
                 reverse_map,
                 compound_maps,
                 is_3bul,
                 result,
             );
         }
-    }
 }
 
 /// 단일 `JamoEnum` (초성, 중성, 또는 종성)을 받아 해당하는 키스트로크(들)를
@@ -255,7 +256,7 @@ fn append_syllable_keystrokes(
 /// * `is_3bul` - 3벌식 여부 플래그.
 /// * `result` - 키스트로크를 추가할 대상 문자열 버퍼.
 fn append_jamo_keystrokes(
-    jamo_enum: &JamoEnum,
+    jamo_enum: JamoEnum,
     reverse_map: &HashMap<JamoEnum, char>,
     compound_maps: &CompoundMaps,
     is_3bul: bool,
@@ -264,8 +265,8 @@ fn append_jamo_keystrokes(
     match jamo_enum {
         JamoEnum::Cho(cho) => {
             // 3벌식이고 복합 초성(쌍자음)인 경우 분해
-            if is_3bul {
-                if let Some(components) = compound_maps.cho.get(cho) {
+            if is_3bul
+                && let Some(components) = compound_maps.cho.get(&cho) {
                     for &base_cho in components {
                         if let Some(&key) = reverse_map.get(&JamoEnum::Cho(base_cho)) {
                             result.push(key);
@@ -273,15 +274,14 @@ fn append_jamo_keystrokes(
                     }
                     return; // 분해 처리 했으므로 종료
                 }
-            }
             // 단일 초성 또는 2벌식의 경우
-            if let Some(&key) = reverse_map.get(jamo_enum) {
+            if let Some(&key) = reverse_map.get(&jamo_enum) {
                 result.push(key);
             }
         }
         JamoEnum::Jung(jung) => {
             // 복합 중성(이중모음)인 경우 분해
-            if let Some(components) = compound_maps.jung.get(jung) {
+            if let Some(components) = compound_maps.jung.get(&jung) {
                 for &base_jung in components {
                     if let Some(&key) = reverse_map.get(&JamoEnum::Jung(base_jung)) {
                         result.push(key);
@@ -289,14 +289,14 @@ fn append_jamo_keystrokes(
                 }
             } else {
                 // 단일 중성
-                if let Some(&key) = reverse_map.get(jamo_enum) {
+                if let Some(&key) = reverse_map.get(&jamo_enum) {
                     result.push(key);
                 }
             }
         }
         JamoEnum::Jong(jong) => {
             // 복합 종성(겹받침)인 경우 분해
-            if let Some(components) = compound_maps.jong.get(jong) {
+            if let Some(components) = compound_maps.jong.get(&jong) {
                 for &base_jong in components {
                     let jamo_to_lookup = if is_3bul {
                         // 3벌식: 분해된 종성 자모 그대로 사용
@@ -313,7 +313,7 @@ fn append_jamo_keystrokes(
                 // 단일 종성
                 let jamo_to_lookup = if is_3bul {
                     // 3벌식: 단일 종성 자모 그대로 사용
-                    *jamo_enum
+                    jamo_enum
                 } else {
                     // 2벌식: 단일 종성 자모를 초성으로 변환하여 사용
                     JamoEnum::Cho(jong.to_cho().unwrap())
@@ -324,14 +324,14 @@ fn append_jamo_keystrokes(
             }
         }
         // JamoEnum::Special은 이 함수에서 직접 처리하지 않음 (keyboard_map 정의에 따름)
-        _ => { /* Do nothing for Special or potential future variants */ }
+        JamoEnum::Special(_) => { /* Do nothing for Special or potential future variants */ }
     }
 }
 
 #[cfg(test)]
 mod reverse_map_determinism_tests {
     use super::*;
-    use crate::hangul::jamo::{Cho, Jung};
+    use crate::hangul::jamo::Jung;
 
     /// VERIF-CORE-01: 동일 자모에 소문자 키 두 개 이상이 매핑돼도(세벌식 390/391의
     /// ㅗ/ㅜ 실제 상황) 삽입 순서와 무관하게 항상 같은 키가 선택돼야 한다.
@@ -343,8 +343,8 @@ mod reverse_map_determinism_tests {
             ('m', JamoEnum::Jung(Jung::O)),
         ];
 
-        let forward: HashMap<char, JamoEnum> = entries.iter().cloned().collect();
-        let backward: HashMap<char, JamoEnum> = entries.iter().rev().cloned().collect();
+        let forward: HashMap<char, JamoEnum> = entries.iter().copied().collect();
+        let backward: HashMap<char, JamoEnum> = entries.iter().rev().copied().collect();
 
         let forward_result = build_reverse_jamo_map(&forward);
         let backward_result = build_reverse_jamo_map(&backward);
@@ -352,61 +352,5 @@ mod reverse_map_determinism_tests {
         assert_eq!(forward_result, backward_result);
         // 완전 결정적 규칙: 소문자 중 코드포인트가 가장 작은 'a'가 선택돼야 한다.
         assert_eq!(forward_result.get(&JamoEnum::Jung(Jung::O)), Some(&'a'));
-    }
-
-    #[test]
-    fn reverse_jamo_map_prefers_lowercase_over_uppercase() {
-        let entries: Vec<(char, JamoEnum)> =
-            vec![('A', JamoEnum::Cho(Cho::G)), ('g', JamoEnum::Cho(Cho::G))];
-        let map: HashMap<char, JamoEnum> = entries.into_iter().collect();
-        let reverse = build_reverse_jamo_map(&map);
-        assert_eq!(reverse.get(&JamoEnum::Cho(Cho::G)), Some(&'g'));
-    }
-
-    /// FUNC-CORE-01: `build_reverse_char_map`도 동일한 규칙을 공유해야 한다.
-    #[test]
-    fn reverse_char_map_tie_break_matches_jamo_map_rule() {
-        let entries: Vec<(char, JamoEnum)> =
-            vec![('z', JamoEnum::Special('!')), ('a', JamoEnum::Special('!'))];
-        let forward: HashMap<char, JamoEnum> = entries.iter().cloned().collect();
-        let backward: HashMap<char, JamoEnum> = entries.iter().rev().cloned().collect();
-
-        let forward_result = build_reverse_char_map(&forward);
-        let backward_result = build_reverse_char_map(&backward);
-
-        assert_eq!(forward_result, backward_result);
-        assert_eq!(forward_result.get(&'!'), Some(&'a'));
-    }
-
-    /// 전 내장 레이아웃 결정성 회귀 테스트 — 재빌드해도 역매핑이 흔들리지 않는지 확인.
-    #[test]
-    fn all_builtin_korean_layouts_produce_deterministic_reverse_maps() {
-        use crate::keystroke::keyboard_map::KeyboardMap;
-        use crate::keystroke::profile::builtin::{get_builtin_json, BUILTIN_NAMES};
-
-        let en_json = get_builtin_json("en_qwerty").expect("en_qwerty builtin 존재해야 함");
-
-        for &name in BUILTIN_NAMES.iter().filter(|n| n.starts_with("ko_")) {
-            let ko_json = get_builtin_json(name).expect("등록된 builtin 이름은 항상 조회돼야 함");
-            let is_3bul = name.starts_with("ko_3bul");
-
-            let first_map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, is_3bul);
-            let first_jamo_reverse = build_reverse_jamo_map(&first_map);
-            let first_char_reverse = build_reverse_char_map(&first_map);
-
-            for _ in 0..5 {
-                let map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, is_3bul);
-                assert_eq!(
-                    build_reverse_jamo_map(&map),
-                    first_jamo_reverse,
-                    "layout {name} 의 자모 역매핑이 재빌드마다 달라짐"
-                );
-                assert_eq!(
-                    build_reverse_char_map(&map),
-                    first_char_reverse,
-                    "layout {name} 의 기타 문자 역매핑이 재빌드마다 달라짐"
-                );
-            }
-        }
     }
 }

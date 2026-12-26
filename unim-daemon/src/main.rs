@@ -1,6 +1,6 @@
 //! UNIM 데몬 프로세스
 //!
-//! DBus 기반 입력 서비스를 제공하고 프론트엔드 모듈들을 관리합니다.
+//! `DBus` 기반 입력 서비스를 제공하고 프론트엔드 모듈들을 관리합니다.
 
 // jemalloc: glibc ptmalloc의 멀티 스레드 arena 증식(64MB 단위 mmap 누적)을 회피해
 // 장시간 실행 시 RSS가 수 GB까지 치솟는 문제를 방지. Linux/glibc 타겟에서만 활성화.
@@ -25,6 +25,7 @@ use unim_dbus::engine_worker::spawn_engine_worker;
 use unim_dbus::service::InputMethodService;
 use unim_dbus::{BUS_NAME, INPUT_METHOD_PATH};
 
+mod detach;
 mod migration;
 
 /// UNIM 입력기 데몬
@@ -51,18 +52,18 @@ enum Module {
 }
 
 impl Module {
-    fn binary_name(&self) -> &'static str {
+    fn binary_name(self) -> &'static str {
         match self {
             Module::Xim => "unim-xim",
             Module::Wayland => "unim-wayland",
         }
     }
 
-    fn resolve_path(&self) -> PathBuf {
+    fn resolve_path(self) -> PathBuf {
         let name = self.binary_name();
 
         // 1. 환경 변수 (UNIM_XIM_PATH 등)
-        let env_var = format!("UNIM_{}_PATH", name.replace("-", "_").to_uppercase());
+        let env_var = format!("UNIM_{}_PATH", name.replace('-', "_").to_uppercase());
         if let Ok(path) = std::env::var(&env_var) {
             let p = PathBuf::from(&path);
             if p.exists() {
@@ -71,19 +72,18 @@ impl Module {
         }
 
         // 2. 현재 실행 파일 기준 탐색
-        if let Ok(exe_path) = std::env::current_exe() {
-            if let Some(exe_dir) = exe_path.parent() {
+        if let Ok(exe_path) = std::env::current_exe()
+            && let Some(exe_dir) = exe_path.parent() {
                 // 같은 디렉토리 (주로 libexec)
                 let sibling_path = exe_dir.join(name);
                 if sibling_path.exists() {
                     return sibling_path;
                 }
             }
-        }
 
         // 3. 빌드 디렉토리 (개발용)
-        if std::env::var("UNIM_DEVELOP").is_ok() {
-            if let Ok(cwd) = std::env::current_dir() {
+        if std::env::var("UNIM_DEVELOP").is_ok()
+            && let Ok(cwd) = std::env::current_dir() {
                 let dev_paths = [
                     cwd.join("target/release").join(name),
                     cwd.join("target/debug").join(name),
@@ -96,7 +96,6 @@ impl Module {
                     }
                 }
             }
-        }
 
         // 4. 시스템 표준 경로
         let system_paths = [
@@ -118,7 +117,7 @@ impl Module {
         }
     }
 
-    fn description(&self) -> &'static str {
+    fn description(self) -> &'static str {
         match self {
             Module::Xim => "XIM 서버",
             Module::Wayland => "Wayland IM",
@@ -172,7 +171,7 @@ fn flatpak_env_override_exists(key: &str) -> bool {
     match output {
         Ok(out) if out.status.success() => {
             let text = String::from_utf8_lossy(&out.stdout);
-            let prefix = format!("{}=", key);
+            let prefix = format!("{key}=");
             text.lines().any(|line| line.trim_start().starts_with(&prefix))
         }
         _ => false,
@@ -182,9 +181,9 @@ fn flatpak_env_override_exists(key: &str) -> bool {
 /// Wayland 세션에서 Flatpak 앱의 IM 환경변수를 비운다.
 ///
 /// Flatpak 샌드박스 안에는 UNIM IM 모듈이 없다. 호스트의 `QT_IM_MODULE=unim` 이
-/// 그대로 들어가면 Qt 는 플러그인을 못 찾아 입력기 없이 뜬다(격리 KWin 실측: Qt6 에서
+/// 그대로 들어가면 Qt 는 플러그인을 못 찾아 입력기 없이 뜬다(격리 `KWin` 실측: Qt6 에서
 /// 한글 불가). 비워 두면 GTK·Qt 모두 Wayland text-input 으로 가고, 그 뒤는 컴포지터별
-/// 입력기 경로가 받는다 — GNOME 은 확장, wlroots 계열은 input-method-v2, KWin 은
+/// 입력기 경로가 받는다 — GNOME 은 확장, wlroots 계열은 input-method-v2, `KWin` 은
 /// input-method-v1(`unim-wayland`). 그래서 GNOME 에 한정하지 않는다.
 ///
 /// FUNC-LINUX-V02: 이전엔 매 기동마다 무조건 override 해 사용자 전역
@@ -204,8 +203,7 @@ fn configure_flatpak_im_env() {
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .status()
-        .map(|s| s.success())
-        .unwrap_or(false);
+        .is_ok_and(|s| s.success());
 
     if !flatpak_exists {
         return;
@@ -214,11 +212,10 @@ fn configure_flatpak_im_env() {
     // 최초 1회 가드: 이미 처리(성공이든 스킵이든)했다면 매 기동마다 다시
     // 확인·override 하지 않는다.
     let guard_path = flatpak_im_env_guard_path();
-    if let Some(guard) = &guard_path {
-        if guard.exists() {
+    if let Some(guard) = &guard_path
+        && guard.exists() {
             return;
         }
-    }
 
     // 기존 override 가 있으면(다른 입력기가 설정했을 수 있음) 덮어쓰지 않는다.
     if flatpak_env_override_exists("QT_IM_MODULE") || flatpak_env_override_exists("GTK_IM_MODULE")
@@ -281,13 +278,13 @@ fn configure_flatpak_im_env() {
 
 /// 모듈 프로세스를 시작합니다.
 ///
-/// (M-06 조치 중 "start_module 전 동일 바이너리 기존 인스턴스 확인"은 의도적으로
+/// (M-06 조치 중 "`start_module` 전 동일 바이너리 기존 인스턴스 확인"은 의도적으로
 /// 넣지 않았다: `kill_existing_daemon` 은 SIGTERM 전송 후 200ms 만 대기하므로,
 /// 그 창 안에서 새 인스턴스가 뜨면 구 인스턴스의 자식이 아직 안 죽었을 뿐인데
 /// "이미 실행 중"으로 오판해 새 자식을 아예 안 띄우게 된다 — 구 자식이 이후
 /// 실제로 죽으면 프론트엔드가 영구 부재로 남는, 원래 증상보다 나쁜 회귀다.
 /// SIGTERM 합류만으로 정리 경로가 정상 실행되므로 이 부분은 생략한다.)
-fn start_module(module: &Module) -> Option<(String, Child)> {
+fn start_module(module: Module) -> Option<(String, Child)> {
     let path = module.resolve_path();
     let name = module.binary_name();
 
@@ -332,7 +329,7 @@ fn start_module(module: &Module) -> Option<(String, Child)> {
     }
 }
 
-/// popup-service 를 DBus 자동활성 trigger 한다. fire-and-forget.
+/// popup-service 를 `DBus` 자동활성 trigger 한다. fire-and-forget.
 ///
 /// `org.freedesktop.DBus.StartServiceByName` 은 dbus-daemon 표준 API 로,
 /// 지정된 well-known name 의 service 를 activatable list 에서 찾아 spawn 한다.
@@ -340,7 +337,7 @@ fn start_module(module: &Module) -> Option<(String, Child)> {
 /// 활성화되어 트레이/팝업이 즉시 준비됨. KDE 등 GNOME extension 외 환경 필수.
 ///
 /// 이전엔 `call_method(... Peer.Ping ...)` 패턴을 썼으나 destination 라우팅이
-/// 자기 자신(InputMethod) 으로 fallback 되어 PopupService 활성 트리거 실패함.
+/// 자기 자신(InputMethod) 으로 fallback 되어 `PopupService` 활성 트리거 실패함.
 /// 표준 `StartServiceByName` 으로 destination 모호성 제거.
 fn spawn_popup_service_kickstart(conn: &Connection) {
     let conn = conn.clone();
@@ -374,19 +371,20 @@ fn spawn_popup_service_kickstart(conn: &Connection) {
     });
 }
 
-/// DBus 서비스를 시작합니다.
+/// `DBus` 서비스를 시작합니다.
 async fn start_dbus_service(
     engine_tx: mpsc::Sender<unim_dbus::service::EngineRequest>,
     notify_tx: mpsc::Sender<unim_dbus::notify_task::NotifyOut>,
     notify_rx: mpsc::Receiver<unim_dbus::notify_task::NotifyOut>,
 ) -> zbus::Result<Connection> {
+    // DBus 프록시를 통해 이름 요청 (교체 허용 플래그 사용)
+    use zbus::fdo::{DBusProxy, RequestNameFlags, RequestNameReply};
+
     let config = unim::config::Config::load_from_default_path();
 
     // 세션 버스에 먼저 연결
     let connection = Connection::session().await?;
 
-    // DBus 프록시를 통해 이름 요청 (교체 허용 플래그 사용)
-    use zbus::fdo::{DBusProxy, RequestNameFlags, RequestNameReply};
     let dbus_proxy = DBusProxy::new(&connection).await?;
     let flags = RequestNameFlags::ReplaceExisting | RequestNameFlags::AllowReplacement;
 
@@ -413,13 +411,13 @@ async fn start_dbus_service(
 
     match reply {
         RequestNameReply::PrimaryOwner => {
-            unim_log!("DAEMON", "[DBus] 버스 이름 등록 성공: {}", BUS_NAME)
+            unim_log!("DAEMON", "[DBus] 버스 이름 등록 성공: {}", BUS_NAME);
         }
         RequestNameReply::AlreadyOwner => {
-            unim_log!("DAEMON", "[DBus] 이미 버스 이름의 소유자입니다")
+            unim_log!("DAEMON", "[DBus] 이미 버스 이름의 소유자입니다");
         }
         RequestNameReply::InQueue => {
-            unim_log!("DAEMON", "[DBus] 버스 이름 대기열에 추가되었습니다")
+            unim_log!("DAEMON", "[DBus] 버스 이름 대기열에 추가되었습니다");
         }
         RequestNameReply::Exists => {
             unim_log!(
@@ -464,8 +462,8 @@ fn kill_existing_daemon(pid_file: &PathBuf) {
     let my_pid = std::process::id();
 
     // 1. PID 파일에서 읽은 PID 먼저 시도
-    if let Some(pid) = read_pid_file(pid_file) {
-        if pid != my_pid && is_process_running(pid) {
+    if let Some(pid) = read_pid_file(pid_file)
+        && pid != my_pid && is_process_running(pid) {
             unim_log!(
                 "DAEMON",
                 "PID 파일에서 기존 데몬 감지 (PID: {}), 종료 시도",
@@ -474,7 +472,6 @@ fn kill_existing_daemon(pid_file: &PathBuf) {
             let _ = Command::new("kill").arg(pid.to_string()).status();
             std::thread::sleep(Duration::from_millis(200));
         }
-    }
 
     // 2. pgrep으로 모든 unim-daemon 프로세스 PID 조회 (폴백)
     // `-f`(전체 커맨드라인 매치) 대신 `-x`(comm 정확 매치)를 쓴다. `-f` 는
@@ -530,7 +527,7 @@ fn get_pid_file_path() -> PathBuf {
 /// 버스 주소 → PID 파일 이름. 주소가 없거나 기본 버스면 `unim-daemon.pid`.
 fn pid_file_name(bus: Option<&str>, run_dir: &std::path::Path) -> String {
     // `,guid=…` 같은 꼬리는 버리고 주소 본체만 본다.
-    let addr = bus.map(|b| b.split(',').next().unwrap_or("").trim()).unwrap_or("");
+    let addr = bus.map_or("", |b| b.split(',').next().unwrap_or("").trim());
     let default_bus = format!("unix:path={}", run_dir.join("bus").display());
     if addr.is_empty() || addr == default_bus {
         return "unim-daemon.pid".to_string();
@@ -595,11 +592,9 @@ fn is_process_running(pid: u32) -> bool {
     // 본인 UID 인지도 본다 — 공용 /tmp 폴백 PID 파일에 다른 사용자가 자기 데몬 PID 를 심을 수 있다.
     use std::os::unix::fs::MetadataExt;
     let mine = std::fs::metadata(format!("/proc/{pid}"))
-        .map(|m| m.uid() == unsafe { libc::getuid() })
-        .unwrap_or(false);
-    mine && std::fs::read_to_string(format!("/proc/{}/comm", pid))
-        .map(|comm| comm.trim() == "unim-daemon")
-        .unwrap_or(false)
+        .is_ok_and(|m| m.uid() == unsafe { libc::getuid() });
+    mine && std::fs::read_to_string(format!("/proc/{pid}/comm"))
+        .is_ok_and(|comm| comm.trim() == "unim-daemon")
 }
 
 /// `pid` 가 다른 세션 버스에 붙은 데몬인가. 환경의 `DBUS_SESSION_BUS_ADDRESS` 가 둘 다
@@ -622,11 +617,10 @@ fn check_existing_daemon(pid_file: &PathBuf) -> Option<u32> {
     if let Some(pid) = read_pid_file(pid_file) {
         if is_process_running(pid) {
             return Some(pid);
-        } else {
-            // stale PID 파일 정리
-            unim_log!("DAEMON", "Stale PID 파일 발견 (PID: {}), 삭제합니다", pid);
-            remove_pid_file(pid_file);
         }
+        // stale PID 파일 정리
+        unim_log!("DAEMON", "Stale PID 파일 발견 (PID: {}), 삭제합니다", pid);
+        remove_pid_file(pid_file);
     }
     None
 }
@@ -648,10 +642,9 @@ fn main() {
         if let Some(pid) = check_existing_daemon(&pid_file) {
             unim_log!("DAEMON", "unim-daemon이 실행 중입니다 (PID: {})", pid);
             std::process::exit(0);
-        } else {
-            unim_log!("DAEMON", "unim-daemon이 실행 중이지 않습니다");
-            std::process::exit(1);
         }
+        unim_log!("DAEMON", "unim-daemon이 실행 중이지 않습니다");
+        std::process::exit(1);
     }
 
     unim_log!("DAEMON", "UNIM 데몬 시작...");
@@ -676,31 +669,30 @@ fn main() {
         }
     }
 
-    // GSettings → config.yaml 1회성 마이그레이션 (v2)
+    // GSettings → config.json 1회성 마이그레이션 (v2)
     // 가드 파일(.migrated-v2) 기반으로 첫 기동 시에만 동작.
     // DBus/엔진 초기화 전에 실행해 이관된 값이 엔진에 바로 반영되도록 한다.
     migration::migrate_v2();
 
-    // 데몬화
-    if !args.no_daemon {
-        match daemonize::Daemonize::new()
-            .pid_file(&pid_file)
-            // 누구나 쓰는 /tmp 대신 루트 — 상대 경로 탐색이 남의 파일을 집지 않게.
-            .working_directory("/")
-            .start()
-        {
-            Ok(_) => unim_log!("DAEMON", "데몬화 성공"),
+    // 데몬화. 잠긴 PID 파일은 끝날 때까지 쥔다(둘째 데몬 방지).
+    let _pid_lock = if args.no_daemon {
+        // 포그라운드 모드에서는 수동으로 PID 파일 작성
+        if let Err(err) = write_pid_file(&pid_file) {
+            unim_log!("DAEMON", "PID 파일 작성 실패: {}", err);
+        }
+        None
+    } else {
+        match detach::detach(&pid_file) {
+            Ok(lock) => {
+                unim_log!("DAEMON", "데몬화 성공");
+                Some(lock)
+            }
             Err(err) => {
                 unim_log!("DAEMON", "데몬화 실패: {}", err);
                 std::process::exit(1);
             }
         }
-    } else {
-        // 포그라운드 모드에서는 수동으로 PID 파일 작성
-        if let Err(err) = write_pid_file(&pid_file) {
-            unim_log!("DAEMON", "PID 파일 작성 실패: {}", err);
-        }
-    }
+    };
 
     // 종료 플래그
     tokio::runtime::Builder::new_multi_thread()
@@ -729,7 +721,7 @@ async fn run(pid_file: PathBuf) {
     unim_log!("DAEMON", "엔진 워커 시작됨");
 
     // DBus 서비스 시작
-    let _connection = match start_dbus_service(engine_tx, notify_tx, notify_rx).await {
+    let connection = match start_dbus_service(engine_tx, notify_tx, notify_rx).await {
         Ok(conn) => {
             unim_log!("DAEMON", "[DBus] 서비스 시작 성공");
             conn
@@ -747,24 +739,9 @@ async fn run(pid_file: PathBuf) {
     // 누를 때까지 spawn 되지 않아 트레이도 안 뜨고 popup 응답도 지연된다.
     // org.freedesktop.DBus.Peer.Ping 은 모든 service 가 자동 구현하는 no-op 메서드.
     // 실패해도 lazy activation fallback 이 유효하므로 비치명적.
-    spawn_popup_service_kickstart(&_connection);
+    spawn_popup_service_kickstart(&connection);
 
-    // 메모리 회수 주기 태스크: C 라이브러리(zbus 등) glibc malloc 영역의 여유 청크를
-    // OS에 반환한다. jemalloc은 background thread로 자체 회수하므로 여기서는 glibc
-    // 영역만 담당. 60초 간격은 장시간 실행 데몬에 충분히 자주다.
-    tokio::spawn(async {
-        let mut ticker = tokio::time::interval(Duration::from_secs(60));
-        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        ticker.tick().await; // 첫 tick 즉시 반환 소비
-        loop {
-            ticker.tick().await;
-            #[cfg(all(target_os = "linux", not(target_env = "musl")))]
-            // malloc_trim은 glibc 전용 — 다른 libc는 no-op 심볼이 없을 수 있으니 cfg로 제한.
-            unsafe {
-                libc::malloc_trim(0);
-            }
-        }
-    });
+    spawn_memory_trim();
 
     // Flatpak 앱 IM 환경변수 설정 (Wayland 세션)
     configure_flatpak_im_env();
@@ -781,7 +758,7 @@ async fn run(pid_file: PathBuf) {
 
     let mut processes: Vec<(String, Child)> = modules
         .iter()
-        .filter_map(start_module)
+        .filter_map(|module: &Module| start_module(*module))
         .collect();
 
     unim_log!(
@@ -790,43 +767,8 @@ async fn run(pid_file: PathBuf) {
         processes.len()
     );
 
-    // 종료 시그널 핸들러 (tokio) — SIGINT(Ctrl+C)와 SIGTERM 을 동일하게 처리한다.
-    // prerm 의 `pkill`(기본 SIGTERM), systemd stop, `--replace`/D-Bus 재활성화 경로의
-    // `kill_existing_daemon` 이 모두 SIGTERM 을 보내는데, 기존엔 SIGINT 만 잡아서
-    // 이 정리 코드(:634-638 자식 kill, ibus 주소 파일 삭제, PID 파일 삭제)가 전혀
-    // 실행되지 않았다(M-06). 그 결과 고아 프론트엔드·잔존 PID/주소 파일이 누적됐다.
     let shutdown_signal = async move {
-        #[cfg(unix)]
-        {
-            use tokio::signal::unix::{signal, SignalKind};
-            match signal(SignalKind::terminate()) {
-                Ok(mut sigterm) => {
-                    tokio::select! {
-                        _ = tokio::signal::ctrl_c() => {
-                            unim_log!("DAEMON", "종료 시그널 수신 (SIGINT)");
-                        }
-                        _ = sigterm.recv() => {
-                            unim_log!("DAEMON", "종료 시그널 수신 (SIGTERM)");
-                        }
-                    }
-                }
-                Err(err) => {
-                    // SIGTERM 핸들러 등록 실패 시 기존 동작(SIGINT 단독)으로 폴백.
-                    unim_log!(
-                        "DAEMON",
-                        "SIGTERM 핸들러 등록 실패, SIGINT 만 처리합니다: {}",
-                        err
-                    );
-                    tokio::signal::ctrl_c().await.ok();
-                    unim_log!("DAEMON", "종료 시그널 수신 (SIGINT)");
-                }
-            }
-        }
-        #[cfg(not(unix))]
-        {
-            tokio::signal::ctrl_c().await.ok();
-            unim_log!("DAEMON", "종료 시그널 수신");
-        }
+        wait_shutdown_signal().await;
         r.store(false, Ordering::SeqCst);
     };
 
@@ -856,8 +798,8 @@ async fn run(pid_file: PathBuf) {
 
     // 동시 실행: 종료 시그널 또는 모니터링
     tokio::select! {
-        _ = shutdown_signal => {}
-        _ = monitor_task => {}
+        () = shutdown_signal => {}
+        () = monitor_task => {}
     }
 
     // 정리 - 남은 프로세스 종료
@@ -879,6 +821,64 @@ async fn run(pid_file: PathBuf) {
     remove_own_pid_file(&pid_file_cleanup);
 
     unim_log!("DAEMON", "UNIM 데몬 종료");
+}
+
+/// 메모리 회수 주기 태스크: C 라이브러리(zbus 등) glibc malloc 영역의 여유 청크를
+/// OS에 반환한다. jemalloc은 background thread로 자체 회수하므로 여기서는 glibc
+/// 영역만 담당. 60초 간격은 장시간 실행 데몬에 충분히 자주다.
+fn spawn_memory_trim() {
+    tokio::spawn(async {
+        let mut ticker = tokio::time::interval(Duration::from_secs(60));
+        ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        ticker.tick().await; // 첫 tick 즉시 반환 소비
+        loop {
+            ticker.tick().await;
+            #[cfg(all(target_os = "linux", not(target_env = "musl")))]
+            // malloc_trim은 glibc 전용 — 다른 libc는 no-op 심볼이 없을 수 있으니 cfg로 제한.
+            unsafe {
+                libc::malloc_trim(0);
+            }
+        }
+    });
+}
+
+/// 종료 시그널 핸들러 (tokio) — SIGINT(Ctrl+C)와 SIGTERM 을 동일하게 처리한다.
+/// prerm 의 `pkill`(기본 SIGTERM), systemd stop, `--replace`/D-Bus 재활성화 경로의
+/// `kill_existing_daemon` 이 모두 SIGTERM 을 보내는데, 기존엔 SIGINT 만 잡아서
+/// 이 정리 코드(:634-638 자식 kill, ibus 주소 파일 삭제, PID 파일 삭제)가 전혀
+/// 실행되지 않았다(M-06). 그 결과 고아 프론트엔드·잔존 PID/주소 파일이 누적됐다.
+async fn wait_shutdown_signal() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        match signal(SignalKind::terminate()) {
+            Ok(mut sigterm) => {
+                tokio::select! {
+                    _ = tokio::signal::ctrl_c() => {
+                        unim_log!("DAEMON", "종료 시그널 수신 (SIGINT)");
+                    }
+                    _ = sigterm.recv() => {
+                        unim_log!("DAEMON", "종료 시그널 수신 (SIGTERM)");
+                    }
+                }
+            }
+            Err(err) => {
+                // SIGTERM 핸들러 등록 실패 시 기존 동작(SIGINT 단독)으로 폴백.
+                unim_log!(
+                    "DAEMON",
+                    "SIGTERM 핸들러 등록 실패, SIGINT 만 처리합니다: {}",
+                    err
+                );
+                tokio::signal::ctrl_c().await.ok();
+                unim_log!("DAEMON", "종료 시그널 수신 (SIGINT)");
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        tokio::signal::ctrl_c().await.ok();
+        unim_log!("DAEMON", "종료 시그널 수신");
+    }
 }
 
 #[cfg(test)]
@@ -905,7 +905,8 @@ mod tests {
         let a2 = pid_file_name(Some("unix:path=/tmp/dbus-CaBpYymR6O,guid=2"), run);
         let b = pid_file_name(Some("unix:path=/tmp/dbus-OtherBus"), run);
         assert_ne!(a, "unim-daemon.pid");
-        assert!(a.starts_with("unim-daemon-") && a.ends_with(".pid"));
+        assert!(a.starts_with("unim-daemon-"));
+        assert_eq!(std::path::Path::new(&a).extension().and_then(|e| e.to_str()), Some("pid"));
         assert_eq!(a, a2, "guid 꼬리는 무시");
         assert_ne!(a, b);
     }

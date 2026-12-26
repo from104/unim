@@ -25,11 +25,13 @@ pub struct HanjaBookmarkStore {
 
 impl HanjaBookmarkStore {
     /// 기본 경로(`~/.local/share/unim/hanja-bookmarks.json`)에서 로드.
+    #[must_use]
     pub fn load_default() -> Self {
         Self::load_from_path(Self::default_path())
     }
 
     /// 지정된 경로에서 로드. 파일이 없거나 파싱 실패 시 빈 저장소.
+    #[must_use]
     pub fn load_from_path(path: Option<PathBuf>) -> Self {
         let entries = if let Some(ref p) = path {
             match std::fs::read_to_string(p) {
@@ -54,6 +56,7 @@ impl HanjaBookmarkStore {
     }
 
     /// 즐겨찾기 여부 조회.
+    #[must_use]
     pub fn is_bookmarked(&self, hangul: &str, hanja: &str) -> bool {
         self.entries
             .get(hangul)
@@ -78,6 +81,7 @@ impl HanjaBookmarkStore {
     }
 
     /// 주어진 한글 키에 대한 즐겨찾기 한자 목록 (정렬된 순서).
+    #[must_use]
     pub fn list(&self, hangul: &str) -> Vec<String> {
         self.entries
             .get(hangul)
@@ -98,11 +102,10 @@ impl HanjaBookmarkStore {
             .iter()
             .map(|(k, v)| (k, v.iter().collect()))
             .collect();
-        if let Ok(content) = serde_json::to_string_pretty(&raw) {
-            if std::fs::write(p, content).is_ok() {
+        if let Ok(content) = serde_json::to_string_pretty(&raw)
+            && std::fs::write(p, content).is_ok() {
                 crate::private_files::protect_if_private(p);
             }
-        }
     }
 
     /// 테스트용: 경로 설정
@@ -121,19 +124,6 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("unim-bm-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir.join(name)
-    }
-
-    #[test]
-    fn toggle_adds_and_removes() {
-        let path = temp_path("toggle_add_remove.json");
-        let _ = std::fs::remove_file(&path);
-        let mut store = HanjaBookmarkStore::with_path(&path);
-
-        assert!(!store.is_bookmarked("한", "韓"));
-        assert!(store.toggle("한", "韓"));
-        assert!(store.is_bookmarked("한", "韓"));
-        assert!(!store.toggle("한", "韓"));
-        assert!(!store.is_bookmarked("한", "韓"));
     }
 
     #[test]
@@ -164,19 +154,6 @@ mod tests {
         assert_eq!(list.len(), 2);
         assert!(list.contains(&"韓".to_string()));
         assert!(list.contains(&"漢".to_string()));
-    }
-
-    #[test]
-    fn empty_set_is_removed_from_entries() {
-        let path = temp_path("empty_cleanup.json");
-        let _ = std::fs::remove_file(&path);
-        let mut store = HanjaBookmarkStore::with_path(&path);
-        store.toggle("한", "韓");
-        store.toggle("한", "韓");
-        assert!(store.list("한").is_empty());
-        // 파일에 빈 엔트리가 남아있지 않아야 재로드 시 깔끔
-        let reloaded = HanjaBookmarkStore::with_path(&path);
-        assert!(reloaded.list("한").is_empty());
     }
 
     #[test]

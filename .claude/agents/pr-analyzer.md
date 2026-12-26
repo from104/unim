@@ -30,10 +30,10 @@ model: opus
 
 ### 3. 5개 동기화 지점 누락 검증
 config.rs에 새 필드가 추가됐다면 반드시 다음이 함께 변경되어야 한다:
-1. `src/config.rs` — 필드 + 기본값 + serde 어노테이션
+1. `src/config.rs`, `src/config/` — 필드 + 기본값 + serde 어노테이션
 2. `unim-config/src/main.rs` — ConfigKey enum + 서브커맨드
 3. `unim-config/locales/{en,ko}.yml` — 번역
-4. `unim-dbus/src/service.rs` — DBus 인터페이스 (필요 시)
+4. `unim-dbus/src/config_kv.rs`, `unim-dbus/src/service/` — DBus 인터페이스 (필요 시)
 5. `unim-gui-gtk/` — GTK 설정 UI (필요 시)
 
 > **GNOME Shell 전용 키는 별도 gschema에서 관리** — 위 5지점에 포함되지 않는 케이스가 있음.

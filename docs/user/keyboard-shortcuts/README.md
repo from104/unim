@@ -8,7 +8,7 @@ UNIM shortcuts are captured by different actors depending on your desktop / comp
 <!-- @platform:windows -->
 **🪟 Windows**
 
-On Windows, UNIM runs as a **TSF** (Text Services Framework — the standard Windows mechanism for plugging an input method into applications) input method. There is no step for registering a desktop-wide shortcut the way Linux compositors require (the one exception is the optional voice input hotkey, which you can change in the settings app). Instead UNIM intercepts keys **inside the application you are typing in**, or you drive it from the language bar in the taskbar. This document covers only the parts that **differ on Windows**.
+On Windows, UNIM runs as a **TSF** (Text Services Framework — the standard Windows mechanism for plugging an input method into applications) input method. There is no step for registering a desktop-wide shortcut the way Linux compositors require (the one exception is the voice input hotkey, which you can change in the settings app). Instead UNIM intercepts keys **inside the application you are typing in**, or you drive it from the language bar in the taskbar. This document covers only the parts that **differ on Windows**.
 
 Keys handled by the input engine itself — popup navigation, commit, cancel, backspace during composition — are **identical to Linux**. See [user manual §6 Key cheat sheet](../user-guide/README.md#6-key-cheat-sheet) for that list.
 <!-- @endplatform -->
@@ -183,7 +183,7 @@ If you don't see that message:
 The `Super+.` above is a desktop-global shortcut, but the two GTK4 layout tools that ship with
 UNIM have their own shortcuts that work **only inside their windows** (no compositor registration
 needed). For usage details see
-[user manual §5.11](../user-guide/README.md#511-keyboard-layout-tools-keymap-studio--typing-practice).
+[user manual §5.12](../user-guide/README.md#512-keyboard-layout-tools-keymap-studio--typing-practice).
 
 ### unim-keymap-studio (view / edit layouts)
 
@@ -234,13 +234,15 @@ The Windows build of UNIM runs without a background daemon: it is a single **TSF
 
 If you have a selection, that selection is the target; otherwise the word before the cursor is. UNIM **decides the direction** (English→Korean or Korean→English) on its own, so there is no separate key per direction. Think of it as the two GNOME keys `Super+K` / `Shift+Super+K` merged into one.
 
-This is separate from the **automatic** correction in [4.4 AutoTypeFix](../user-guide/README.md#44-autotypefix) — it is a **manual conversion you trigger yourself**. Use it to fix a word that automatic correction left alone.
+UNIM also intercepts these keys, only when they apply: `Ctrl+Z` right after an automatic correction (back to what you typed), `Shift+Backspace` right after a snippet expands (undo), and `Ctrl+Shift+F8` while snippets are on (add-snippet window).
+
+`Ctrl + Shift + Space` is separate from the **automatic** correction in [4.4 AutoTypeFix](../user-guide/README.md#44-autotypefix) — it is a **manual conversion you trigger yourself**. Use it to fix a word that automatic correction left alone.
 
 > This key only works inside an app where UNIM is the active input method. If another input method is selected, the key goes to that one first.
 
 ### Voice input hotkey (`Ctrl + Shift + Insert`) — the one global hotkey
 
-If you installed the optional voice input (`unim-voice-<version>-x64.msi`), **`Ctrl + Shift + Insert`** turns voice input on and off from any app, in Korean or English mode; while listening, `Esc` also stops it. Unlike the key above, this one is a **desktop-wide hotkey** registered by the voice program itself (Windows `RegisterHotKey`), so it works wherever you are. If another program already uses it, a notice appears; change the combination in the settings app, Voice Input card, "Voice input toggle shortcut". See the [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). (On Linux the default is the same `Ctrl+Shift+Insert`; there the engine handles it and the key is not passed on to the app.)
+Once you have downloaded a voice recognition model in the settings app, **`Ctrl + Shift + Insert`** turns voice input on and off from any app, in Korean or English mode; while listening, `Esc` also stops it. Unlike the key above, this one is a **desktop-wide hotkey** registered by the voice program itself (Windows `RegisterHotKey`), so it works wherever you are. If another program already uses it, a notice appears; change the combination in the settings app, Voice Input card, "Voice input toggle shortcut". See the [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). (On Linux the default is the same `Ctrl+Shift+Insert`; there the engine handles it and the key is not passed on to the app.)
 
 ---
 

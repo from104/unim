@@ -38,10 +38,21 @@ env:
   # 릴리스 워크플로(linux-deb.yml)는 이미 태그된 코드를 그대로 빌드해야 하므로
   # 경고를 승격하지 않지만, 여기는 push/PR 게이트이므로 경고 = 실패다.
   RUSTFLAGS: -Dwarnings
+  # 게이트용 빌드 설정. 최적화를 낮추고 디버그 정보를 빼 컴파일 시간과 캐시 크기를 줄인다.
+  # 배포 패키지(linux-deb.yml·linux-rpm.yml)는 이 값을 쓰지 않는다.
+  CARGO_PROFILE_RELEASE_OPT_LEVEL: 1
+  CARGO_PROFILE_DEV_DEBUG: 0
+  # 캐시 저장 규칙: 저장소 전체 한도가 10GB 라, 여러 브랜치가 저장하면 서로 밀어내 모두가 처음부터
+  # 빌드한다(2026-12-22 실측: 밀려난 실행은 8분 → 29분). 한 벌이 약 5GB 라 develop push 만
+  # 저장하고, develop 으로 가는 PR 은 그것을 읽는다. 다른 브랜치로 가는 PR 과 수동 실행은
+  # 처음부터 빌드한다(10분 남짓).
+  CACHE_SAVE: ${{ github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
 
 jobs:
-  build-test:
-    name: Build (release + C frontends) & test
+  # `make build`(Rust release + C 프런트엔드)는 functional-x11 이 맡는다 — 같은 러너에서 같은
+  # 빌드를 두 번 하지 않는다. 여기는 dev 프로필만 써서 시험과 clippy 가 의존성을 나눠 쓴다.
+  test-lint:
+    name: Unit tests & clippy
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     steps:
@@ -51,19 +62,20 @@ jobs:
       - name: Install build dependencies (debian/control Build-Depends)
         shell: bash
         run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get build-dep -y .
+          scripts/ci/apt-runner.sh build-dep .
 
       - name: Install Rust toolchain (stable)
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
 
       - name: Cargo cache
         uses: Swatinem/rust-cache@v2
         with:
-          shared-key: linux-ci   # linux-deb(릴리스)·windows-msvc 캐시와 분리
+          shared-key: linux-ci-dev   # 시험·clippy (dev 프로필)
           cache-targets: true
           cache-on-failure: true
+          save-if: ${{ env.CACHE_SAVE == 'true' }}
 
       - name: Popup CSS drift guard
         # popup_tokens.toml 수정 후 make gen-popup-css 미실행 커밋을 잡는다.
@@ -73,9 +85,6 @@ jobs:
         # docs/user/**.md 수정 후 make help-html 미실행 커밋을 잡는다.
         run: make check-help-html
 
-      - name: Build (make build — Rust release + GTK3/4·Qt5/6 IM modules)
-        run: make build
-
       - name: Unit tests (cargo test --workspace)
         # 평소 1분. 비결정적 정지가 나면 잡 타임아웃(50분) 대신 여기서 끊어 단계 이름으로 실패를 남긴다 (2026-09-04 c9ce139 실측).
         timeout-minutes: 15
@@ -84,6 +93,27 @@ jobs:
       - name: GTK frontend pure-logic tests (make test-gtk-logic)
         # 대상③ 교체 전 expect 대조(unim_replace_expect_matches)를 시험한다. glib dev 는 build-dep 로 이미 설치됨.
         run: make test-gtk-logic
+
+      - name: Clippy (cargo clippy --workspace --all-targets)
+        # 위 RUSTFLAGS=-Dwarnings 로 clippy 경고도 실패다. 로컬: `make clippy`.
+        timeout-minutes: 15
+        run: cargo clippy --workspace --all-targets --locked
+
+  # 공급망 게이트: 의존성의 보안 권고(RustSec)·라이선스·출처를 deny.toml 기준으로 본다.
+  # 빌드 없이 Cargo.lock 만 읽으므로 1분 안팎이다. 로컬: `make deny`.
+  supply-chain:
+    name: Supply chain (cargo deny)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: cargo deny check
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: --workspace
 
   # 다음 LTS 를 미리 밟아 둔다. 24.04 에서 개발하고 26.04 에서 처음 돌려 보면
   # 시스템 라이브러리가 조용히 갈라진 것을 사용자 기계에서 알게 된다 —
@@ -95,6 +125,14 @@ jobs:
     runs-on: ubuntu-24.04
     container: ubuntu:26.04
     timeout-minutes: 50
+    env:
+      # 빌드와 시험이 release 산출물을 나눠 쓰게 해 의존성을 한 번만 컴파일한다. 시험은
+      # panic=unwind 로 빌드되므로 그에 맞추고, dev 시험과 같은 검사(debug_assert·넘침)를 켠다.
+      # 산출물을 쓰지 않는 잡이라 최적화도 끈다.
+      CARGO_PROFILE_RELEASE_OPT_LEVEL: 0
+      CARGO_PROFILE_RELEASE_PANIC: unwind
+      CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS: true
+      CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS: true
     steps:
       - name: Prepare container
         shell: bash
@@ -126,22 +164,23 @@ jobs:
           shared-key: linux-ci-next
           cache-targets: true
           cache-on-failure: true
+          save-if: ${{ env.CACHE_SAVE == 'true' }}
 
       - name: Build (make build)
         run: make build
 
-      - name: Unit tests (cargo test --workspace)
+      - name: Unit tests (cargo test --release --workspace)
         # 평소 1분. 비결정적 정지가 나면 잡 타임아웃(50분) 대신 여기서 끊어 단계 이름으로 실패를 남긴다 (2026-09-04 c9ce139 실측).
         timeout-minutes: 15
-        run: cargo test --workspace
+        run: cargo test --release --workspace
 
   # GNOME 확장 호환성 — 정적(check-gnome-api) + 순수 로직 단위시험(test-gnome-logic, node — 러너 기본 탑재) + 동적(smoke-gnome-extension) 검사.
   # 둘 다 headless 로 설계돼 로그아웃 없이 CI 러너에서 그대로 돈다.
-  # build-test 와 무관하게 필요한 시스템 패키지만 있으면 되므로 독립 job 으로 병렬 실행.
+  # 다른 잡과 무관하게 필요한 시스템 패키지만 있으면 되므로 독립 job 으로 병렬 실행.
   check-compat:
     name: GNOME extension compatibility (static + smoke)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -152,12 +191,10 @@ jobs:
         # dbus           — dbus-run-session 제공(세션 버스 격리, 실세션 버스와 무관).
         # gettext        — make gnome-extension 이 po/*.po 를 .mo 로 컴파일(msgfmt).
         # libglib2.0-bin — glib-compile-schemas(gschemas.compiled 생성).
-        # dconf-cli      — smoke 스크립트가 확장의 enable-ime 키를 dconf write 로 켠다
-        #                  (확장 스키마는 표준 검색경로 밖이라 gsettings 로는 못 씀).
+        # dconf-cli      — 격리 dconf 도구. smoke 스크립트는 더 이상 enable-ime 를 쓰지 않는다
+        #                  (기본값 true 를 그대로 검사). 다른 단계가 쓸 수 있어 남긴다.
         run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends \
+          scripts/ci/apt-runner.sh install --no-install-recommends \
             gjs gnome-shell dbus gettext libglib2.0-bin dconf-cli
 
       - name: Install Rust toolchain (stable)
@@ -169,6 +206,7 @@ jobs:
           shared-key: linux-ci-check-compat
           cache-targets: true
           cache-on-failure: true
+          save-if: ${{ env.CACHE_SAVE == 'true' }}
 
       - name: Build unim-daemon (release — smoke 스크립트가 실제 DBus 로 붙여본다)
         # 확장의 enable()→_enableIME() 은 org.atit.unim.InputMethod 연결이
@@ -192,21 +230,21 @@ jobs:
   # 는 각 배포판 *컨테이너*에 설치된 .deb/.rpm 을 이 스크립트로 검증하고,
   # 여기는 사용자가 가장 흔히 만나는 조합 — 우분투 24.04 네이티브 러너 — 를
   # push/PR 마다 상시 검증한다. 패키지 빌드를 거치지 않고 `make install` 로
-  # 더 빠르게 돈다. build-test 와 별개로 처음부터 다시 빌드한다 — 아티팩트를
-  # 주고받는 복잡도보다 단순 병렬이 낫다.
+  # 더 빠르게 돈다. `make build` 가 경고 없이 되는지도 이 잡이 본다. 앱 다섯은
+  # functional-test.sh 가 앱마다 Xvfb·데몬을 따로 띄워 동시에 돌린다.
   functional-x11:
-    name: Functional typing (Xvfb, ubuntu-24.04 native)
+    name: Build & functional typing (Xvfb, ubuntu-24.04 native)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    # 기능시험 전역 timeout(functional-test.sh 1800s) + 빌드(캐시가 빗나가면 10분 이상)·
+    # 테스트 앱 cmake 빌드가 들어가야 한다.
+    timeout-minutes: 55
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Install build dependencies (debian/control Build-Depends)
         run: |
-          set -euo pipefail
-          sudo apt-get update -qq
-          sudo apt-get build-dep -y .
+          scripts/ci/apt-runner.sh build-dep .
 
       - name: Install Rust toolchain (stable)
         uses: dtolnay/rust-toolchain@stable
@@ -217,6 +255,7 @@ jobs:
           shared-key: linux-ci-functional
           cache-targets: true
           cache-on-failure: true
+          save-if: ${{ env.CACHE_SAVE == 'true' }}
 
       - name: Build (make build)
         run: make build
@@ -255,8 +294,7 @@ jobs:
 
       - name: Install functional-test 런타임 도구 + XIM 테스트 앱 dev 헤더
         run: |
-          set -euo pipefail
-          sudo apt-get install -y -qq --no-install-recommends \
+          scripts/ci/apt-runner.sh install --no-install-recommends \
             xvfb x11-utils xdotool imagemagick dbus-x11 libxft-dev libfontconfig-dev python3-gi
 
       - name: scripts/ci/functional-test.sh ubuntu24.04-native

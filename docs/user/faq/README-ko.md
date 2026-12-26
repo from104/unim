@@ -1,6 +1,6 @@
 # UNIM FAQ (한국어)
 
-> UNIM 0.5.1에 대해 사람들이 정말 자주 묻는 질문 모음.
+> UNIM 0.5.2에 대해 사람들이 정말 자주 묻는 질문 모음.
 > 답에는 항상 「왜 그렇게 동작하는지」를 한 줄 이상 곁들여, 단순 사실 전달이 아니라 다음 결정에 도움이 되도록 했다.
 
 ---
@@ -34,11 +34,11 @@
 | 항목 | UNIM | Microsoft 한국어 IME | 날개셋 한글 입력기 | 새나루 |
 |------|------|----------------------|--------------------|--------|
 | 배포 | MSI 설치본 | Windows 기본 내장 | MSI 설치본 | 설치본 |
-| 최근 판 | 0.5.1 (2026) | Windows 와 함께 갱신 | 11.01 (2026-10) | 1.1.0-p1 (2010) — 이후 새 판 없음 |
+| 최근 판 | 0.5.2 (2026) | Windows 와 함께 갱신 | 11.01 (2026-10) | 1.1.0-p1 (2010) — 이후 새 판 없음 |
 | 소스 공개 | ✅ MIT, Rust | ✗ | — | ✅ |
 | 입력 규격 | TSF | — | TSF | — |
 | 64비트 / 32비트 앱 | ✅ / ✅ (`unim_tsf32.dll`, Q30) | ✅ / ✅ (OS 내장) | x64·x86·ARM64 설치본 | — |
-| 한국어 자판 | 두벌식, 세벌식 390·391·순아래, 안마태 | 두벌식, 세벌식 390·최종 | 두벌식·세벌식 등 | 두벌식, 세벌식 390·최종·순아래 (+ 설치 시 새두벌·옛두벌 등) |
+| 한국어 자판 | 두벌식, 두벌식 순아래, 세벌식 390·391·순아래, 안마태 | 두벌식, 세벌식 390·최종 | 두벌식·세벌식 등 | 두벌식, 세벌식 390·최종·순아래 (+ 설치 시 새두벌·옛두벌 등) |
 | 사용자 자판 | ✅ JSON 파일 (리눅스와 같은 형식, Q7) | — | ✅ 직접 설계 | — |
 | 한자 단어 변환 | ✅ TSF 앱. 옛 입력 방식 앱은 방금 친 단어만 (Q37) | — | ✅ TSF 앱. 그 밖의 앱은 마지막 한 글자 | ✅ 단어 단위 편집 모드 |
 | 리눅스와 같은 엔진·설정 | ✅ | ✗ | ✗ | ✗ |
@@ -183,9 +183,9 @@ Windows 지원은 v0.4.0에서 들어갔다. 리눅스처럼 환경별 등급을
 
 ```
 ~/.config/unim/
-├── config.yaml              # 일반 설정 (소스 오브 트루스)
-├── typefix-blacklist.yaml   # 학습된 억제 사전
-├── userdict.yaml            # reverse 자동 교정 사전 (0.2.0 신규)
+├── config.json              # 일반 설정 (소스 오브 트루스)
+├── typefix-blacklist.json   # 학습된 억제 사전
+├── typefix-userdict.json            # reverse 자동 교정 사전 (0.2.0 신규)
 └── layouts/                 # 사용자 정의 v1 자판
     └── my_3bul_variant.json
 ```
@@ -205,7 +205,7 @@ tar -xzf ~/unim-backup-2026-04-26.tar.gz -C ~/.config
 systemctl --user start unim-daemon
 ```
 
-> 데몬은 `typefix-blacklist.yaml`과 `userdict.yaml`을 mtime 감시로 자동 리로드하므로 데몬을 멈추지 않고도 복원할 수 있다. 다만 `config.yaml`은 일부 키가 데몬 시작 시 캐시되므로 재시작이 안전.
+> 데몬은 `typefix-blacklist.json`과 `typefix-userdict.json`을 mtime 감시로 자동 리로드하므로 데몬을 멈추지 않고도 복원할 수 있다. 다만 `config.json`은 일부 키가 데몬 시작 시 캐시되므로 재시작이 안전.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
@@ -215,9 +215,9 @@ systemctl --user start unim-daemon
 
 ```
 %APPDATA%\unim\
-├── config.yaml                # 일반 설정 (소스 오브 트루스)
-├── typefix-blacklist.yaml     # 학습된 억제 사전 (억제 단어 탭)
-├── typefix-userdict.yaml      # 역방향 자동 교정 사전 (자동 교정 사전 탭)
+├── config.json                # 일반 설정 (소스 오브 트루스)
+├── typefix-blacklist.json     # 학습된 억제 사전 (억제 단어 탭)
+├── typefix-userdict.json      # 역방향 자동 교정 사전 (자동 교정 사전 탭)
 └── layouts\                   # 사용자 정의 v1 자판
     └── my_3bul_variant.json
 ```
@@ -247,7 +247,21 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup.zip" -DestinationPath
 
 ### 내장 한국어 자판
 
-`ko_2bulstd`(두벌식 표준), `ko_3bul390`(세벌식 390), `ko_3bul391`(세벌식 391), `ko_3bul_noshift`(세벌식 순아래), `ko_3bul_anmatae`(안마태, 모아치기).
+`ko_2bulstd`(두벌식 표준), `ko_2bul_noshift`(두벌식 순아래, Shift 없이 입력), `ko_3bul390`(세벌식 390), `ko_3bul391`(세벌식 391), `ko_3bul_noshift`(세벌식 순아래), `ko_3bul_anmatae`(안마태, 모아치기).
+
+#### 두벌식 순아래 (`ko_2bul_noshift`)
+
+Shift 없이 치는 두벌식이다. 자판 배열은 표준 두벌식과 같고 아래 규칙만 더해진다.
+
+| 치는 키 | 결과 | 설명 |
+|------|------|------|
+| `ㄱㄱㅗ` | 꼬 | 같은 자음 두 번 = 쌍자음 |
+| `ㅕㅣ`, `ㅑㅣ` | ㅖ, ㅒ | |
+| `ㅎㅏㄱㄱㅛ` | 학교 | 받침과 겹치면 표준 두벌식처럼 나눈다 |
+| `ㅎㅏㄱㄱㅛㅛ` | 하꾜 | 끝 모음을 한 번 더 치면 앞 받침을 끌어와 쌍자음으로 만든다. 직후 Backspace 로 되돌린다 |
+| `ㅎㅏㄱㄱㅛㅛㅛ` | 학교ㅛㅛ | 같은 모음을 세 번 치면 늘여 쓴 것으로 보고 끌어오기를 되돌린다. `unim-cli config set korean-vowel-pull-stretch-cancel false` 로 끌 수 있다 |
+
+IBus 로 연결된 앱과 Windows 의 옛 입력란·IMM32 앱(터미널 제외)에서는 이미 확정된 앞 글자를 고칠 수 없어 끌어오지 않고 친 그대로 둔다. Windows 터미널에서는 낱말을 치는 중에 마우스를 움직이거나 누르면 끌어오지 않는다.
 
 > 참고: 쿼티형 세벌식(`ko_3bul_qwerty`)은 빌트인이 아닌 연구 자료로만 보존된다.
 > `docs/references/keymaps/ko_3bul_qwerty_v2.json`을 `~/.config/unim/layouts/ko_3bul_qwerty.json`으로 복사하면 사용자 프로필로 활성화된다.
@@ -344,9 +358,9 @@ explorer "$env:APPDATA\unim\layouts"
 
 대부분 자동. 단 두 군데 자동 정규화가 있다.
 
-- `config.yaml`의 `korean.layout`이 enum 형식(`Dubeolsik`)이면 → `ko_2bulstd` 같은 문자열로 자동 변환.
+- `config.json`의 `korean.layout`이 enum 형식(`Dubeolsik`)이면 → `ko_2bulstd` 같은 문자열로 자동 변환.
 - `english.layout`이 enum이면 → `qwerty` 등 문자열로 자동 변환.
-- `typefix-blacklist.yaml`의 옛 키도 serde compat 레이어로 자동 정규화.
+- `typefix-blacklist.json`의 옛 키도 serde compat 레이어로 자동 정규화.
 
 C-API: `UnimEnglishLayout`/`UnimKoreanLayout` enum 제거 → C 문자열 setter/getter로 변경. C/C++ 클라이언트 사용자만 영향.
 
@@ -437,10 +451,10 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/popup
 
 예. 사용자 설정과 레이아웃은 `~/.config/unim/` 아래에 저장되며, 패키지 형식과 무관하다.
 
-- `~/.config/unim/config.yaml` — 주 설정 파일
+- `~/.config/unim/config.json` — 주 설정 파일
 - `~/.config/unim/layouts/*.json` — 사용자 자판 프로필
-- `~/.config/unim/typefix-blacklist.yaml` — AutoTypeFix 억제 사전
-- `~/.config/unim/typefix-userdict.yaml` — 자동 교정 사전
+- `~/.config/unim/typefix-blacklist.json` — AutoTypeFix 억제 사전
+- `~/.config/unim/typefix-userdict.json` — 자동 교정 사전
 
 패키지를 제거하고 다른 형식으로 재설치해도 위 파일들은 건드리지 않는다. 단, `unim-gui-qt` 패키지는 0.3.0에서 제거됐다 — 트레이 아이콘·설정창·팝업 렌더러는 지금 `unim-desktop`(인디케이터+레거시 설정창+`unim-popup-service` 묶음) 과 `unim-settings`(Slint 설정 앱) 두 패키지가 나눠 담당한다. 현재 배포되는 11개 패키지 전체 목록은 `debian/control` 또는 `dpkg -l 'unim*'` 로 확인.
 
@@ -462,7 +476,7 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/popup
   정확도, 오타 히트맵을 측정해 어떤 키에서 실수가 많은지 보여 준다.
 
 두 도구는 동일한 5행 키보드 위젯을 공유하므로 보이는 자판 모양이 일관된다. 단축키는
-[사용자 매뉴얼 §5.11](../user-guide/README-ko.md#511-자판-도구-keymap-studio--typing-practice) 참고.
+[사용자 매뉴얼 §5.12](../user-guide/README-ko.md#512-자판-도구-keymap-studio--typing-practice) 참고.
 
 ---
 <!-- @endplatform -->
@@ -484,7 +498,7 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/popup
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**🪟 Windows** — **설정 창 → 「자판」 페이지 → 모아치기 (모아 입력)** 의 슬라이더로 조정한다. 0.5.1 부터는 `unim-cli config set` 으로도 바꿀 수 있고, `%APPDATA%\unim\config.yaml` 을 직접 고쳐도 된다(약 2초 뒤 반영).
+**🪟 Windows** — **설정 창 → 「자판」 페이지 → 모아치기 (모아 입력)** 의 슬라이더로 조정한다. 0.5.1 부터는 `unim-cli config set` 으로도 바꿀 수 있고, `%APPDATA%\unim\config.json` 을 직접 고쳐도 된다(약 2초 뒤 반영).
 <!-- @endplatform -->
 
 ## Q20. 키를 오래 누르면 글자가 여러 번 입력돼요.
@@ -506,12 +520,17 @@ unim-cli config set ignore-key-repeat true
 <!-- @platform:windows -->
 **🪟 Windows**
 
-켜는 법 — **설정 창**에서 조합키 자동반복 억제를 켠다. 설정 창을 열기 어렵다면 `%APPDATA%\unim\config.yaml` 을 직접 고쳐도 된다(약 2초 뒤 반영).
+켜는 법 — **설정 창**에서 조합키 자동반복 억제를 켠다. 설정 창을 열기 어렵다면 `%APPDATA%\unim\config.json` 을 직접 고쳐도 된다(약 2초 뒤 반영).
 
-```yaml
-engine:
-  ignore_key_repeat: true
+```json
+{
+  "engine": {
+    "ignore_key_repeat": true
+  }
+}
 ```
+
+(이미 있는 `"engine"` 안에 `"ignore_key_repeat": true` 한 줄만 넣으면 된다.)
 
 동작 방식은 **리눅스와 동일**하다 — 한/영 토글 키와 한글 모드의 문자 키만 대상이고, 백스페이스·방향키 같은 편집키와 영문 직접 입력의 반복은 그대로 둔다. 기본값은 꺼짐이다.
 
@@ -630,7 +649,7 @@ sudo apt remove 'unim*'
 - 그때까지 무결성 확인은 **SHA256 대조**로 한다. 릴리스에 함께 올라오는 `SHA256SUMS-msi` 의 값과 비교하면 된다.
 
   ```powershell
-  Get-FileHash .\unim-0.5.1-x64.msi -Algorithm SHA256
+  Get-FileHash .\unim-0.5.2-x64.msi -Algorithm SHA256
   ```
 
 - `install.ps1` 로 설치하면 이 대조를 스크립트가 자동으로, 그것도 두 번 해 준다(Q26).
@@ -650,7 +669,7 @@ sudo apt remove 'unim*'
    # 먼저 내려받아 읽어 본 뒤 실행
    & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
    # 특정 버전 고정
-   $env:UNIM_VERSION='v0.5.1'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+   $env:UNIM_VERSION='v0.5.2'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
    ```
 
 `-Check`(설치 버전과 최신 버전만 보고, 아무것도 안 바꿈) · `-Update`(최신으로 갱신) · `-Force` 옵션이 있다.
@@ -717,7 +736,7 @@ sudo apt remove 'unim*'
 
 | 항목 | 리눅스 | Windows |
 |------|--------|---------|
-| 설정 창 | 설정 앱 (`unim-settings`) | 설정 앱 (`unim-settings.exe`) — 자판 / 입력 동작 / 키·전환 / 접근성 / 오타 교정 / 억제 단어 / 자동 교정 사전 / 한자 사용자 사전 / 알림 9페이지(음성 입력 지원 빌드는 음성 입력 포함 10페이지) |
+| 설정 창 | 설정 앱 (`unim-settings`) | 설정 앱 (`unim-settings.exe`) — 자판 / 입력 동작 / 키·전환 / 접근성 / 오타 교정 / 억제 단어 / 자동 교정 사전 / 한자 사용자 사전 / 알림 / 상용구 10페이지(음성 입력 지원 빌드는 음성 입력 포함 11페이지) |
 | 설정 반영 | 데몬이 즉시 전파 | 설정 창에서 바꾸면 즉시, 파일을 직접 고치면 약 2초 뒤 |
 | 명령줄 도구 `unim-cli` | 있음 | 있음 (0.5.1 부터, 데몬이 필요한 `trigger`·`commit-text`·`daemon`·`voice toggle/start/stop` 은 미지원) |
 | 자판 스튜디오 · 타자 연습 | 있음 | 있음 (0.5.1 부터, 시작 메뉴) |
@@ -833,9 +852,9 @@ sudo apt remove 'unim*'
 
 ## Q38. 음성 입력은 내 목소리를 어딘가로 보내나요? 모델은 왜 따로 받나요?
 
-**아무것도 보내지 않는다.** 음성 인식은 이 컴퓨터 안에서만 돌아간다. 말소리도, 받아 적은 글도 인터넷으로 나가지 않는다. 클라우드 인식 서비스를 쓰지 않으므로 계정도 필요 없다. 그래서 인식에 쓰는 모델 파일(약 76MB~1.4GB)을 컴퓨터에 두어야 하고, 이 파일이 패키지에 들어 있지 않아 **처음 한 번만** 인터넷에서 받는다. 받은 뒤에는 인터넷 없이도 된다.
+**아무것도 보내지 않는다.** 음성 인식은 이 컴퓨터 안에서만 돌아간다. 말소리도, 받아 적은 글도 인터넷으로 나가지 않는다. 클라우드 인식 서비스를 쓰지 않으므로 계정도 필요 없다. 그래서 인식에 쓰는 모델 파일(약 335MB~1.4GB)을 컴퓨터에 두어야 하고, 이 파일이 패키지에 들어 있지 않아 **처음 한 번만** 인터넷에서 받는다. 받은 뒤에는 인터넷 없이도 된다.
 
-- **어떤 모델을 받나**: 별도 그래픽카드가 있으면 Cohere Transcribe 2.0(약 1.4GB, Apache-2.0), CPU 나 내장 그래픽뿐이면 Cohere Transcribe 2.0 Nano(약 335MB, Apache-2.0)가 권장이다. 설정 앱이 알맞은 쪽에 「권장」 표시를 붙인다.
+- **어떤 모델을 받나**: 별도 그래픽카드가 있으면 Cohere Transcribe 2.0(약 1.4GB, Apache-2.0), CPU 나 내장 그래픽뿐이면 Qwen3-ASR 0.6B(약 850MB, Apache-2.0)가 권장이다. 설정 앱이 알맞은 쪽에 「권장」 표시를 붙인다.
 - **어디서 받나**: Hugging Face 의 `handy-computer` 저장소다. 받기 전에 동의창에서 출처·라이선스·크기·저장 위치를 보여 주고, 동의해야만 받는다. 받은 파일은 체크섬으로 확인한다.
 
 <!-- @platform:linux -->
@@ -851,7 +870,7 @@ sudo apt remove 'unim*'
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-**Windows 에서도 되나요?** 됩니다. 본 UNIM 과 별도의 선택 설치 파일 `unim-voice-<버전>-x64.msi` 를 UNIM 을 먼저 설치한 뒤에 설치하세요(체크섬 `SHA256SUMS-voice-msi`, 또는 `$env:UNIM_VOICE='1'` 을 준 `install.ps1`). 기본 단축키는 `Ctrl+Shift+Insert` 이고 설정 앱에서 바꿀 수 있습니다. x64(AMD64) Windows 전용입니다. 음성 MSI 를 처음 설치할 때 이미 켜져 있던 앱에는 **그 앱을 다시 켜야(또는 로그아웃 후 다시 로그인·재부팅)** 글자가 들어갑니다. 인식은 Linux 와 같이 이 컴퓨터 안에서만 합니다. 비밀번호 칸에는 일부러 넣지 않습니다. 안 될 때는 [트러블슈팅](../troubleshooting/README-ko.md#15-2-windows--음성-입력이-안-된다)을 보세요.
+**Windows 에서도 되나요?** 됩니다. 0.5.2 부터 UNIM 에 함께 설치되며, 설정 앱에서 인식 모델을 받으면 쓸 수 있습니다(모델을 받기 전에는 음성 막대와 단축키가 나타나지 않습니다). 기본 단축키는 `Ctrl+Shift+Insert` 이고 설정 앱에서 바꿀 수 있습니다. x64(AMD64) Windows 전용입니다. UNIM 을 설치하거나 업데이트할 때 이미 켜져 있던 앱에는 **그 앱을 다시 켜야(또는 로그아웃 후 다시 로그인·재부팅)** 글자가 들어갑니다. 인식은 Linux 와 같이 이 컴퓨터 안에서만 합니다. 비밀번호 칸에는 일부러 넣지 않습니다. 안 될 때는 [트러블슈팅](../troubleshooting/README-ko.md#15-2-windows--음성-입력이-안-된다)을 보세요.
 <!-- @endplatform -->
 
 ## Q39. 음성 입력은 어떻게 설치하나요?
@@ -863,10 +882,10 @@ sudo apt remove 'unim*'
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
-- **Windows**: UNIM 을 먼저 설치한 뒤 `unim-voice-<버전>-x64.msi` 를 설치한다. PowerShell 한 줄 설치 `install.ps1` 은 음성 입력도 설치할지 한 번 묻는다. `$env:UNIM_VOICE='1'` 을 주면 묻지 않고 두 파일이 차례로 설치되고, `'0'` 이면 묻지 않고 제외한다.
+- **Windows**: 따로 설치할 것이 없다. UNIM 에 들어 있고(0.5.2 부터), 0.5.1 까지의 별도 「UNIM Voice Input」 은 UNIM 을 올릴 때 자동으로 지워진다.
 <!-- @endplatform -->
 
-설치한 뒤 설정 앱의 「음성 입력」에서 모델을 받고, `Ctrl+Shift+Insert` 를 눌러 켠다. 필요 없어지면 패키지(Windows 는 설정 → 앱의 「UNIM Voice Input」)만 지우면 되고, UNIM 본체에는 영향이 없다.
+설치한 뒤 설정 앱의 「음성 입력」에서 모델을 받고, `Ctrl+Shift+Insert` 를 눌러 켠다. 리눅스에서는 필요 없어지면 `unim-voice` 패키지만 지우면 되고, UNIM 본체에는 영향이 없다. Windows 에서는 UNIM 의 일부라 따로 지우지 않는다. 받은 모델을 지우면 음성 막대와 단축키가 다시 사라진다.
 
 ---
 
@@ -885,6 +904,23 @@ unim-cli config set voice-toggle-keys "Ctrl+Shift+Insert,Super+F10"
 <!-- @platform:windows -->
 Windows 는 다른 프로그램이 이미 같은 키를 잡고 있어 등록에 실패하면 알림이 뜬다. 그때 설정 앱에서 다른 조합으로 바꾼다. 안 될 때의 확인 순서는 [트러블슈팅](../troubleshooting/README-ko.md#15-2-windows--음성-입력이-안-된다)에 있다.
 <!-- @endplatform -->
+
+---
+
+## Q41. 0.5.1 이하에서 0.5.2 로 올리면 무엇이 달라지나요?
+
+- **설정 파일이 JSON 으로 바뀐다.** 처음 실행할 때 옛 YAML 설정과 사용자 사전을 한 번 옮기고 옛 파일은 남겨 둔다. 0.5.1 로 되돌아가면 옛 설정을 그대로 읽지만, 그사이 바꾼 값은 옛 파일에 없다.
+- **음성 모델 목록이 바뀐다.** Zipformer Korean·Dolphin small 이 빠지고 Qwen3-ASR 0.6B 가 들어왔다. 이미 받은 옛 모델 파일은 남으므로 필요 없으면 직접 지운다.
+<!-- @platform:linux -->
+- **한 번 다시 로그인한다.** GNOME 은 이번이 마지막이고, 0.5.2 이후의 업데이트는 다시 로그인하지 않아도 저절로 바뀐다([사용자 매뉴얼 「GNOME 에서 업데이트」](../user-guide/README-ko.md#gnome-에서-업데이트)).
+- **GNOME Wayland 에서는 UNIM 확장이 한글 입력을 맡는 설정(`enable-ime`)이 기본으로 켜진다.** 직접 끈 적이 있으면 꺼진 채로 남는다.
+<!-- @endplatform -->
+<!-- @platform:windows -->
+- **따로 설치했던 「UNIM Voice Input」 은 자동으로 지워진다.** 음성 입력이 UNIM 에 들어왔기 때문이며, 받아 둔 모델과 설정은 남는다.
+- 설치한 뒤 **재부팅하거나 다시 로그인한다.** 켜 둔 앱은 다시 켜기 전까지 옛 입력기를 쓴다.
+<!-- @endplatform -->
+
+새 기능 전체는 [변경 이력](../../../CHANGELOG-ko.md)에 있다.
 
 ---
 

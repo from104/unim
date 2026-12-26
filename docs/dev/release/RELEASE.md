@@ -29,7 +29,7 @@ UNIM 정식 릴리스(`develop` → `main` 머지 + 태그 생성) 시 수행해
 ```bash
 # workspace Cargo.toml
 version = "X.Y.Z"
-# unim-voice-engines/sherpa-onnx/Cargo.toml — 워크스페이스 밖이라 따로(unim-voice 시험이 어긋남을 잡는다)
+# unim-voice-engines/sherpa-onnx/Cargo.toml — 워크스페이스 밖이라 따로(unim-asr 시험이 어긋남을 잡는다)
 
 # CHANGELOG.md: [Unreleased] → [X.Y.Z] - YYYY-MM-DD
 # CHANGELOG-ko.md: 동일 처리
@@ -201,16 +201,16 @@ deb 파일명에는 배포판 접미사가 붙는다(`unim-common_X.Y.Z-1~ubuntu
 
 compare 링크가 이전 태그를 찾아야 하므로 `linux-deb.yml` 의 checkout 은 `fetch-depth: 0` 이다. 얕게 받으면 태그가 없어 **오류 없이 그 줄만 빠진다** — 릴리스 후 본문에 그 줄이 있는지 눈으로 볼 것.
 
-- [ ] 태그 push 후 Actions 에서 `linux-deb.yml`·`linux-rpm.yml` 의 **전 매트릭스 레그 + publish 잡** 성공 확인 (한 레그라도 실패하면 릴리스가 만들어지지 않는다). `windows-msi.yml`·`windows-voice.yml` 은 매트릭스·publish 잡 없이 각자 따로 릴리스에 자산을 붙이므로 릴리스 생성을 막지도 않고 자산 이름 자동 검증도 없다 — 두 워크플로 성공 여부와 첨부된 자산 이름을 손으로 확인한다
+- [ ] 태그 push 후 Actions 에서 `linux-deb.yml`·`linux-rpm.yml` 의 **전 매트릭스 레그 + publish 잡** 성공 확인 (한 레그라도 실패하면 릴리스가 만들어지지 않는다). `windows-msi.yml` 은 따로 릴리스에 자산을 붙이므로 릴리스 생성을 막지도 않고 자산 이름 자동 검증도 없다 — 성공 여부와 첨부된 자산 이름(`unim-<버전>-x64.msi`·`SHA256SUMS-msi`)을 손으로 확인한다
 - [ ] 릴리스 본문에 CHANGELOG 절과 `Full Changelog` compare 링크가 다 들어갔는지 확인
-- [ ] 자산 이름 대조는 `scripts/ci/verify-release-assets.sh` 가 deb·rpm 의 publish 잡(`linux-deb.yml`·`linux-rpm.yml`)에서 자동으로 한다 — Windows MSI 두 종은 이 검증이 없다 —
+- [ ] 자산 이름 대조는 `scripts/ci/verify-release-assets.sh` 가 deb·rpm 의 publish 잡(`linux-deb.yml`·`linux-rpm.yml`)에서 자동으로 한다 — Windows MSI 는 이 검증이 없다 —
       매니페스트가 가리키는 이름이 릴리스에 없으면 거기서 실패한다. GitHub 이 자산 이름의
       `~` 를 `.` 로 바꾸는 탓에 v0.4.2 deb 3배포판이 전부 404 였다(빌드는 그린이었다).
       `scripts/ci/build-deb.sh` 가 업로드 전에 파일명을 미리 정규화한다.
 - [ ] 릴리스 전 리허설: `workflow_dispatch`(tag 미입력) 또는 로컬 `scripts/build-linux-matrix.sh` 로 6레그 그린 확인
 - [ ] (Windows MSI가 별도 워크플로에서 첨부되는 동안 시간차가 있을 수 있음 — 본문의 ⏳ 안내가 이를 고지한다)
-- [ ] **Windows 음성 MSI** — `windows-voice.yml` 이 `v*` 태그에서 `unim-voice-<버전>-x64.msi` 와 `SHA256SUMS-voice-msi` 를 같은 릴리스에 첨부한다(본 MSI 의 `SHA256SUMS-msi` 와 이름이 겹치지 않는다). 릴리스 자산에 두 파일이 다 있는지 확인하고, `SHA256SUMS-voice-msi` 의 해시가 내려받은 MSI 와 맞는지 대조한다. 이 워크플로는 Vulkan 셰이더 빌드가 무거워 본 MSI 보다 늦게 끝날 수 있다
-- [ ] `UNIM_VOICE='1'` 로 `install.ps1` 을 돌려 두 MSI 가 이어서 설치되는지(본 MSI 먼저), 미설정 대화형에서 [y/N] 질문이 뜨고 y/Enter 가 각각 설치/제외로 동작하는지, `UNIM_VOICE='0'` 이 묻지 않고 제외하는지 VM 에서 1회 확인 — [`SMOKE_TEST.md`](../windows/SMOKE_TEST.md) 의 음성 절
+- [ ] **Windows 음성 입력** — 0.5.2 부터 본 MSI 에 들어 있다. `windows-msi.yml` 이 `windows-voice.yml` 을 불러 빌드하므로 음성 빌드(Vulkan 셰이더)가 실패하면 MSI 도 첨부되지 않는다. 별도 `unim-voice-*.msi`·`SHA256SUMS-voice-msi` 는 더 이상 올리지 않는다
+- [ ] 0.5.1 본 MSI + 음성 MSI 를 깐 VM 에서 `install.ps1` 로 올려 「UNIM Voice Input」 이 사라지고 음성 입력이 되는지, `UNIM_VERSION='v0.5.1'` 고정 설치에서는 종전처럼 음성 질문이 뜨는지 1회 확인 — [`SMOKE_TEST.md`](../windows/SMOKE_TEST.md) 의 음성 절
 
 ---
 

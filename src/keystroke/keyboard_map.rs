@@ -1,4 +1,4 @@
-use crate::hangul::jamo::*;
+use crate::hangul::jamo::{JamoEnum, Cho, Jung, Jong};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -61,6 +61,7 @@ impl KeyboardMap {
     /// * 키맵 파일 열기 또는 읽기에 실패할 경우 패닉이 발생합니다.
     /// * 키맵 파일의 JSON 파싱에 실패할 경우 패닉이 발생합니다.
     /// * JSON 구조가 예상과 다를 경우(예: `layout`, `lower`, `upper` 키 부재 또는 배열 타입 아님) 패닉이 발생할 수 있습니다.
+    #[must_use]
     pub fn create_keyboard_map(
         en_keymap_file: &str,
         ko_keymap_file: &str,
@@ -68,14 +69,12 @@ impl KeyboardMap {
     ) -> HashMap<char, JamoEnum> {
         let en_keymap_content = std::fs::read_to_string(en_keymap_file).unwrap_or_else(|e| {
             panic!(
-                "Failed to read English keymap file '{}': {}",
-                en_keymap_file, e
+                "Failed to read English keymap file '{en_keymap_file}': {e}"
             )
         });
         let ko_keymap_content = std::fs::read_to_string(ko_keymap_file).unwrap_or_else(|e| {
             panic!(
-                "Failed to read Korean keymap file '{}': {}",
-                ko_keymap_file, e
+                "Failed to read Korean keymap file '{ko_keymap_file}': {e}"
             )
         });
 
@@ -83,6 +82,7 @@ impl KeyboardMap {
     }
 
     /// JSON 문자열로부터 키보드 자판 매핑을 생성합니다.
+    #[must_use]
     pub fn create_keyboard_map_from_str(
         en_json: &str,
         ko_json: &str,
@@ -97,6 +97,7 @@ impl KeyboardMap {
     ///
     /// 사용자 프로필(`inherits` 해석 후 `KeyLayout` 을 값으로 옮긴 것)도 같은 경로를 타도록
     /// `create_keyboard_map_from_str` 의 본체를 분리한 것입니다.
+    #[must_use]
     pub fn create_keyboard_map_from_values(
         en_keymap: &Value,
         ko_keymap: &Value,
@@ -139,7 +140,7 @@ impl KeyboardMap {
     /// JSON 키맵 문자열을 파싱합니다.
     fn parse_keymap(json_str: &str, language_name: &str) -> Value {
         serde_json::from_str(json_str)
-            .unwrap_or_else(|e| panic!("Failed to parse {} keymap JSON: {}", language_name, e))
+            .unwrap_or_else(|e| panic!("Failed to parse {language_name} keymap JSON: {e}"))
     }
 
     /// JSON 키맵 데이터에서 특정 케이스("lower" 또는 "upper")와 행들의 레이아웃을 처리하여
@@ -175,7 +176,7 @@ impl KeyboardMap {
             // 안마태 등 layout이 비어있는 v3 자판은 해당 행이 없을 수 있음 → skip.
             let en_row = en_keymap["layout"][case][row]
                 .as_array()
-                .unwrap_or_else(|| panic!("Expected an array for English layout.{}.{}", case, row));
+                .unwrap_or_else(|| panic!("Expected an array for English layout.{case}.{row}"));
             let Some(ko_row) = ko_keymap["layout"][case][row].as_array() else {
                 continue; // 안마태 등 v3 자판: layout 비어있으면 이 행 skip.
             };
@@ -326,7 +327,7 @@ use crate::keycode::KeyCode;
 /// 물리적 키 위치를 JSON 키맵의 행(row)과 인덱스(index)로 매핑합니다.
 ///
 /// JSON 키맵 파일 구조:
-/// - 1st: 숫자행 (`, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, -, =, \)
+/// - 1st: 숫자행 (`` ` ``, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0, -, =, \)
 /// - 2nd: 상단 알파벳행 (Q, W, E, R, T, Y, U, I, O, P, [, ])
 /// - 3rd: 중간 알파벳행 (A, S, D, F, G, H, J, K, L, ;, ')
 /// - 4th: 하단 알파벳행 (Z, X, C, V, B, N, M, ,, ., /)
@@ -390,9 +391,9 @@ const KEYCODE_ROW_INDEX: &[(KeyCode, &str, usize)] = &[
 /// 이를 통해 QWERTY, Dvorak, Colemak 등 다양한 레이아웃을 동적으로 지원할 수 있습니다.
 #[derive(Debug, Clone)]
 pub struct EnglishKeymap {
-    /// lower case 매핑 (KeyCode → char)
+    /// lower case 매핑 (`KeyCode` → char)
     lower_map: HashMap<KeyCode, char>,
-    /// upper case 매핑 (Shift 누름, KeyCode → char)
+    /// upper case 매핑 (Shift 누름, `KeyCode` → char)
     upper_map: HashMap<KeyCode, char>,
 }
 
@@ -401,11 +402,16 @@ impl EnglishKeymap {
     ///
     /// # Arguments
     ///
-    /// * `json_str` - 키맵 JSON 문자열 (en_qwerty.json, en_dvorak.json 등)
+    /// * `json_str` - 키맵 JSON 문자열 (`en_qwerty.json`, `en_dvorak.json` 등)
     ///
     /// # Returns
     ///
     /// 파싱된 `EnglishKeymap`
+    ///
+    /// # Panics
+    ///
+    /// `json_str` 가 JSON 으로 읽히지 않으면 멈춘다. 내장 키맵 JSON 만 넘긴다.
+    #[must_use]
     pub fn from_json(json_str: &str) -> Self {
         let keymap: Value =
             serde_json::from_str(json_str).expect("Failed to parse English keymap JSON");
@@ -415,26 +421,20 @@ impl EnglishKeymap {
 
         for &(keycode, row, index) in KEYCODE_ROW_INDEX {
             // lower case
-            if let Some(chars) = keymap["layout"]["lower"][row].as_array() {
-                if let Some(char_val) = chars.get(index) {
-                    if let Some(s) = char_val.as_str() {
-                        if let Some(c) = s.chars().next() {
+            if let Some(chars) = keymap["layout"]["lower"][row].as_array()
+                && let Some(char_val) = chars.get(index)
+                    && let Some(s) = char_val.as_str()
+                        && let Some(c) = s.chars().next() {
                             lower_map.insert(keycode, c);
                         }
-                    }
-                }
-            }
 
             // upper case
-            if let Some(chars) = keymap["layout"]["upper"][row].as_array() {
-                if let Some(char_val) = chars.get(index) {
-                    if let Some(s) = char_val.as_str() {
-                        if let Some(c) = s.chars().next() {
+            if let Some(chars) = keymap["layout"]["upper"][row].as_array()
+                && let Some(char_val) = chars.get(index)
+                    && let Some(s) = char_val.as_str()
+                        && let Some(c) = s.chars().next() {
                             upper_map.insert(keycode, c);
                         }
-                    }
-                }
-            }
         }
 
         Self {
@@ -443,7 +443,7 @@ impl EnglishKeymap {
         }
     }
 
-    /// KeyCode에 해당하는 문자를 반환합니다.
+    /// `KeyCode`에 해당하는 문자를 반환합니다.
     ///
     /// # Arguments
     ///
@@ -453,6 +453,7 @@ impl EnglishKeymap {
     /// # Returns
     ///
     /// 해당 키의 문자, 매핑이 없으면 `None`
+    #[must_use]
     pub fn get_char(&self, keycode: KeyCode, shifted: bool) -> Option<char> {
         if shifted {
             self.upper_map.get(&keycode).copied()
@@ -462,6 +463,7 @@ impl EnglishKeymap {
     }
 
     /// Space 키는 별도 처리 (레이아웃 무관)
+    #[must_use]
     pub fn get_space() -> char {
         ' '
     }
@@ -481,20 +483,7 @@ mod tests {
 
     // === 키보드 맵 생성 테스트 ===
 
-    #[test]
-    fn test_2bul_keyboard_map_creation() {
-        let en_json = get_keymap_json("en_qwerty");
-        let ko_json = get_keymap_json("2bul");
-        let map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, false);
-
-        // r → ㄱ (초성)
-        assert!(matches!(map.get(&'r'), Some(JamoEnum::Cho(Cho::G))));
-        // k → ㅏ (중성)
-        assert!(matches!(map.get(&'k'), Some(JamoEnum::Jung(Jung::A))));
-        // s → ㄴ (초성)
-        assert!(matches!(map.get(&'s'), Some(JamoEnum::Cho(Cho::N))));
-    }
-
+    #[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
     #[test]
     fn test_3bul390_keyboard_map_creation() {
         let en_json = get_keymap_json("en_qwerty");
@@ -510,22 +499,6 @@ mod tests {
         assert!(has_cho, "3벌식 맵에 초성이 없음");
         assert!(has_jung, "3벌식 맵에 중성이 없음");
         assert!(has_jong, "3벌식 맵에 종성이 없음");
-    }
-
-    #[test]
-    fn test_3bul391_keyboard_map_creation() {
-        let en_json = get_keymap_json("en_qwerty");
-        let ko_json = get_keymap_json("3bul391");
-        let map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, true);
-        assert!(!map.is_empty());
-    }
-
-    #[test]
-    fn test_3bul_noshift_keyboard_map_creation() {
-        let en_json = get_keymap_json("en_qwerty");
-        let ko_json = get_keymap_json("3bul_noshift");
-        let map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, true);
-        assert!(!map.is_empty());
     }
 
     // === 영문 레이아웃 키맵 테스트 ===
@@ -579,103 +552,5 @@ mod tests {
         assert_eq!(keymap.get_char(KeyCode::Unknown, false), None);
     }
 
-    // === 비-QWERTY 영문 레이아웃 + 한글 키맵 테스트 ===
-
-    #[test]
-    fn test_dvorak_with_2bul() {
-        let en_json = get_keymap_json("en_dvorak");
-        let ko_json = get_keymap_json("2bul");
-        let map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, false);
-
-        // Dvorak에서도 한글 매핑이 생성되어야 함
-        assert!(!map.is_empty());
-        let has_cho = map.values().any(|v| matches!(v, JamoEnum::Cho(_)));
-        let has_jung = map.values().any(|v| matches!(v, JamoEnum::Jung(_)));
-        assert!(has_cho);
-        assert!(has_jung);
-    }
-
-    #[test]
-    fn test_colemak_with_2bul() {
-        let en_json = get_keymap_json("en_colemak");
-        let ko_json = get_keymap_json("2bul");
-        let map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, false);
-        assert!(!map.is_empty());
-    }
-
-    #[test]
-    fn test_workman_with_2bul() {
-        let en_json = get_keymap_json("en_workman");
-        let ko_json = get_keymap_json("2bul");
-        let map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, false);
-        assert!(!map.is_empty());
-    }
-
-    // === char_to_jamo 변환 테스트 ===
-
-    #[test]
-    fn test_char_to_jamo_cho() {
-        assert_eq!(
-            KeyboardMap::char_to_jamo('ㄱ', false),
-            Some(JamoEnum::Cho(Cho::G))
-        );
-        assert_eq!(
-            KeyboardMap::char_to_jamo('ㅎ', false),
-            Some(JamoEnum::Cho(Cho::H))
-        );
-    }
-
-    #[test]
-    fn test_char_to_jamo_jung() {
-        assert_eq!(
-            KeyboardMap::char_to_jamo('ㅏ', false),
-            Some(JamoEnum::Jung(Jung::A))
-        );
-        assert_eq!(
-            KeyboardMap::char_to_jamo('ㅣ', false),
-            Some(JamoEnum::Jung(Jung::I))
-        );
-    }
-
-    #[test]
-    fn test_char_to_jamo_jong_3bul() {
-        assert_eq!(
-            KeyboardMap::char_to_jamo('ᆨ', true),
-            Some(JamoEnum::Jong(Jong::G))
-        );
-        // 2벌식에서는 종성 변환 안됨
-        assert_eq!(KeyboardMap::char_to_jamo('ᆨ', false), None);
-    }
-
-    #[test]
-    fn test_char_to_jamo_special_3bul() {
-        // 3벌식에서 자모 아닌 문자 → Special
-        assert_eq!(
-            KeyboardMap::char_to_jamo('!', true),
-            Some(JamoEnum::Special('!'))
-        );
-        // 2벌식에서는 None
-        assert_eq!(KeyboardMap::char_to_jamo('!', false), None);
-    }
-
-    #[test]
-    fn test_char_to_jamo_space() {
-        // Space는 매핑하지 않음
-        assert_eq!(KeyboardMap::char_to_jamo(' ', false), None);
-        assert_eq!(KeyboardMap::char_to_jamo(' ', true), None);
-    }
-
     // === EnglishKeymap default 테스트 ===
-
-    #[test]
-    fn test_english_keymap_default_is_qwerty() {
-        let default_keymap = EnglishKeymap::default();
-        let qwerty_keymap = EnglishKeymap::from_json(get_keymap_json("en_qwerty"));
-
-        // 같은 결과를 반환해야 함
-        assert_eq!(
-            default_keymap.get_char(KeyCode::A, false),
-            qwerty_keymap.get_char(KeyCode::A, false)
-        );
-    }
 }

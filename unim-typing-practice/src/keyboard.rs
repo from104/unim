@@ -17,7 +17,7 @@ pub struct KeyStat {
     pub errors: u32,
 }
 
-/// LayoutRows 의 한 행에서 col 번째 라벨 (없으면 빈 문자열).
+/// `LayoutRows` 의 한 행에서 col 번째 라벨 (없으면 빈 문자열).
 fn cell_label_at(rows: &LayoutRows, row: u8, col: u8) -> &str {
     let row_slice: &Vec<String> = match row {
         0 => &rows.row1,
@@ -26,13 +26,14 @@ fn cell_label_at(rows: &LayoutRows, row: u8, col: u8) -> &str {
         3 => &rows.row4,
         _ => return "",
     };
-    row_slice.get(col as usize).map(|s| s.as_str()).unwrap_or("")
+    row_slice.get(col as usize).map_or("", std::string::String::as_str)
 }
 
 use crate::practice_engine::qwerty_position;
 use crate::KeyCell;
 
-const UNIT: f32 = 46.0;
+// 자판 카드가 창 본문 폭(924px)을 채운다: 그림 폭 892px ÷ 15u.
+const UNIT: f32 = 892.0 / 15.0;
 const ROW_HEIGHT: f32 = 54.0;
 const KEY_GAP: f32 = 5.0;
 const HEAT_LEVELS: usize = 5;
@@ -147,7 +148,7 @@ impl Keyboard {
         let mut by_cell = HashMap::new();
         for (r, row) in layout().iter().enumerate() {
             let mut x = 0.0_f32;
-            let y = r as f32 * ROW_HEIGHT;
+            let y = unim_num::usize_to_f32(r) * ROW_HEIGHT;
             for key in row {
                 let idx = cells.len();
                 cells.push(build_cell(key, ko, en, x, y));
@@ -171,18 +172,18 @@ impl Keyboard {
 
     /// 히트맵(오류율 기준) 칠하기. 빈 표를 주면 지운다.
     pub fn set_heatmap(&mut self, stats: &HashMap<(u8, u8), KeyStat>) {
-        let max_rate = stats.values().map(rate_of).fold(0.0_f64, f64::max);
+        let max_rate = stats.values().map(|s| rate_of(*s)).fold(0.0_f64, f64::max);
         for (c, a) in self.cells.iter_mut().zip(&self.base_a11y) {
             c.heat = 0;
-            c.badge = Default::default();
+            c.badge = slint::SharedString::default();
             c.a11y = a.clone();
         }
         for (pos, &idx) in &self.by_cell {
             let Some(stat) = stats.get(pos) else { continue };
-            let Some(level) = heat_level(stat, max_rate) else { continue };
+            let Some(level) = heat_level(*stat, max_rate) else { continue };
             let cell = &mut self.cells[idx];
-            cell.heat = level as i32;
-            cell.badge = format!("{:.0}%", rate_of(stat) * 100.0).into();
+            cell.heat = i32::try_from(level).unwrap_or(i32::MAX);
+            cell.badge = format!("{:.0}%", rate_of(*stat) * 100.0).into();
             let base = cell.a11y.to_string();
             let desc = rust_i18n::t!(
                 "heatmap_cell_a11y",
@@ -194,23 +195,69 @@ impl Keyboard {
     }
 }
 
-fn rate_of(s: &KeyStat) -> f64 {
+impl Keyboard {
+    /// 오류 수가 가장 많은 키(같으면 오류율이 높은 키)의 라벨과 오류 수. 오류가 없으면 `None`.
+    /// 라벨은 영문 기본 글자, 없으면 한글 기본 글자.
+    pub fn worst_key(&self, stats: &HashMap<(u8, u8), KeyStat>) -> Option<(String, u32)> {
+        self.by_cell
+            .iter()
+            .filter_map(|(pos, &idx)| {
+                let stat = stats.get(pos)?;
+                (stat.errors > 0).then(|| (stat.errors, rate_of(*stat), idx))
+            })
+            .max_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1)).then(b.2.cmp(&a.2)))
+            .map(|(errors, _, idx)| {
+                let cell = &self.cells[idx];
+                (worst_label(cell), errors)
+            })
+    }
+}
+
+/// 위 칸 라벨이 아래 칸과 같아 비워야 하는가.
+fn same_layer_label(lower: &str, upper: &str) -> bool {
+    !upper.is_empty() && upper == lower
+}
+
+/// 키 이름: 영문 라벨, 한글 라벨이 따로 있으면 "f(ㄹ)" 처럼 함께, 둘 다 비면 Shift 층 라벨.
+fn worst_label(cell: &KeyCell) -> String {
+    let pick = |lower: &slint::SharedString, upper: &slint::SharedString| {
+        if lower.is_empty() { upper.to_string() } else { lower.to_string() }
+    };
+    let en = pick(&cell.el, &cell.eu);
+    let ko = pick(&cell.hl, &cell.hu);
+    if ko.is_empty() || ko == en {
+        en
+    } else if en.is_empty() {
+        ko
+    } else {
+        format!("{en}({ko})")
+    }
+}
+
+fn rate_of(s: KeyStat) -> f64 {
     if s.attempts == 0 {
         0.0
     } else {
-        (s.errors as f64 / s.attempts as f64).min(1.0)
+        (f64::from(s.errors) / f64::from(s.attempts)).min(1.0)
     }
 }
 
 /// 오류율을 가장 높은 키 대비 5단계로 나눈다(오류 0이면 칠하지 않음).
-fn heat_level(s: &KeyStat, max_rate: f64) -> Option<usize> {
+fn heat_level(s: KeyStat, max_rate: f64) -> Option<usize> {
     if s.errors == 0 || max_rate <= 0.0 {
         return None;
     }
     let ratio = rate_of(s) / max_rate;
-    Some(((ratio * HEAT_LEVELS as f64).ceil() as usize).clamp(1, HEAT_LEVELS))
+    Some(unim_num::f64_to_usize((ratio * unim_num::usize_to_f64(HEAT_LEVELS)).ceil()).clamp(1, HEAT_LEVELS))
 }
 
+/// 손가락 기준 돌기가 있는 물리 키(QWERTY 위치 F·J). 한글 두벌식의 ㄹ·ㅓ 자리이기도 하며,
+/// 영문 자판이 Dvorak 등으로 바뀌어도 물리 위치는 그대로다.
+fn is_home_bump(key: &KeyDef) -> bool {
+    matches!(key.ascii, Some(b'f' | b'j'))
+}
+
+#[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
 fn build_cell(
     key: &KeyDef,
     ko: Option<&LayoutProfile>,
@@ -223,6 +270,7 @@ fn build_cell(
         y: y + KEY_GAP * 0.5,
         w: key.width * UNIT - KEY_GAP,
         h: ROW_HEIGHT - KEY_GAP,
+        home: is_home_bump(key),
         ..Default::default()
     };
     if let Some(name) = key.special {
@@ -257,11 +305,56 @@ fn build_cell(
         let han = if hu.is_empty() { hl.clone() } else { format!("{hl} / {hu}") };
         format!("{eng}, {han}").into()
     };
+    let (mut hl, mut lower_role) = jamo_display(&hl);
+    let (mut hu, mut upper_role) = jamo_display(&hu);
+    // 한글 쪽 라벨이 영문 쪽과 같은 기호면(숫자줄 Shift 등) 한 번만 그린다.
+    if hu == eu {
+        (hu, upper_role) = (String::new(), ROLE_NONE);
+    }
+    if hl == el {
+        (hl, lower_role) = (String::new(), ROLE_NONE);
+    }
+    // 한글 위·아래 칸이 같은 글자면(두벌식 ㅁ/ㅁ 등) 위 칸은 비운다(표시만).
+    if same_layer_label(&hl, &hu) {
+        (hu, upper_role) = (String::new(), ROLE_NONE);
+    }
     cell.el = el.into();
     cell.eu = eu.into();
     cell.hl = hl.into();
     cell.hu = hu.into();
+    cell.hl_role = lower_role;
+    cell.hu_role = upper_role;
     cell
+}
+
+/// 자모 역할: 키캡에서 글자를 놓는 높이를 정한다(초성은 위, 종성은 받침처럼 아래).
+pub const ROLE_NONE: i32 = 0;
+pub const ROLE_CHO: i32 = 1;
+pub const ROLE_JUNG: i32 = 2;
+pub const ROLE_JONG: i32 = 3;
+
+const COMPAT_CHO: [char; 19] = [
+    'ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ',
+];
+/// 자판 라벨 한 글자를 키캡에 그릴 글자와 자모 역할로 바꾼다.
+/// 첫가끝 초성·중성(U+1100~)은 글꼴마다 모양이 달라 호환 자모로 바꿔 그린다. 종성(U+11A8~U+11C2)은 받침 모양 그대로 그린다. 역할은 코드 범위로 정한다.
+/// 호환 자음은 초성, 호환 모음은 중성으로 본다(세벌식 자판은 종성만 첫가끝으로 적는다).
+fn jamo_display(label: &str) -> (String, i32) {
+    let mut it = label.chars();
+    let (Some(c), None) = (it.next(), it.next()) else {
+        return (label.to_string(), ROLE_NONE);
+    };
+    let u = c as u32;
+    let conv = |table: &[char], base: u32| table.get((u - base) as usize).copied().unwrap_or(c);
+    match u {
+        0x1100..=0x1112 => (conv(&COMPAT_CHO, 0x1100).to_string(), ROLE_CHO),
+        0x1161..=0x1175 => (char::from_u32(u - 0x1161 + 0x314F).unwrap_or(c).to_string(), ROLE_JUNG),
+        // 종성은 호환 자모로 바꾸지 않고 첫가끝 종성 글자(받침 모양 글리프) 그대로 그린다.
+        0x11A8..=0x11C2 => (label.to_string(), ROLE_JONG),
+        0x3131..=0x314E => (label.to_string(), ROLE_CHO),
+        0x314F..=0x3163 => (label.to_string(), ROLE_JUNG),
+        _ => (label.to_string(), ROLE_NONE),
+    }
 }
 
 #[cfg(test)]
@@ -273,23 +366,25 @@ mod tests {
     }
 
     #[test]
-    fn layout_has_106_keys_and_letter_cells() {
-        let kb = Keyboard::new(None, None);
-        assert_eq!(kb.cells.len(), 14 + 14 + 13 + 12 + 9);
-        assert!(kb.index_of(KeyCode::KeyQ).is_some());
-        assert_eq!(kb.by_cell.len(), 13 + 13 + 11 + 10);
-        // 한 줄 폭은 15u 를 넘지 않는다.
-        for c in &kb.cells {
-            assert!(c.x + c.w <= 15.0 * UNIT);
-        }
+    fn jamo_roles_follow_code_points() {
+        // 종성은 첫가끝 종성 글자 그대로(호환 자모로 바꾸지 않는다).
+        assert_eq!(jamo_display("ᇂ"), ("ᇂ".to_string(), ROLE_JONG));
+        assert_eq!(jamo_display("ᆬ"), ("ᆬ".to_string(), ROLE_JONG));
+        assert_eq!(jamo_display("\u{11A8}"), ("\u{11A8}".to_string(), ROLE_JONG));
+        assert_eq!(jamo_display("\u{11C2}"), ("\u{11C2}".to_string(), ROLE_JONG));
+        assert_eq!(jamo_display("ㄹ"), ("ㄹ".to_string(), ROLE_CHO));
+        assert_eq!(jamo_display("ㅕ"), ("ㅕ".to_string(), ROLE_JUNG));
+        assert_eq!(jamo_display("ᄀ"), ("ㄱ".to_string(), ROLE_CHO));
+        assert_eq!(jamo_display(";"), (";".to_string(), ROLE_NONE));
+        assert_eq!(jamo_display(""), (String::new(), ROLE_NONE));
     }
 
     #[test]
     fn rate_mode_surfaces_rarely_pressed_but_error_prone_keys() {
         // 1회 시도 1회 오류(100%)가 100회 시도 10회 오류(10%)보다 진하다.
-        assert_eq!(heat_level(&st(1, 1), 1.0), Some(5));
-        assert_eq!(heat_level(&st(100, 10), 1.0), Some(1));
-        assert_eq!(heat_level(&st(10, 0), 1.0), None);
+        assert_eq!(heat_level(st(1, 1), 1.0), Some(5));
+        assert_eq!(heat_level(st(100, 10), 1.0), Some(1));
+        assert_eq!(heat_level(st(10, 0), 1.0), None);
     }
 
     #[test]
@@ -304,5 +399,41 @@ mod tests {
         assert_eq!(kb.cells[idx].badge.as_str(), "50%");
         kb.set_heatmap(&HashMap::new());
         assert_eq!(kb.cells[idx].heat, 0);
+    }
+
+    #[test]
+    fn worst_key_breaks_ties_by_rate_then_position() {
+        let kb = Keyboard::new(None, None);
+        let mut stats = HashMap::new();
+        stats.insert(qwerty_position(b'a').unwrap(), st(100, 5));
+        stats.insert(qwerty_position(b's').unwrap(), st(10, 5));
+        assert_eq!(kb.worst_key(&stats), Some(("s".to_string(), 5)), "오류 수가 같으면 오류율이 높은 키");
+    }
+
+    #[test]
+    fn upper_label_blank_only_when_same_as_lower() {
+        assert!(same_layer_label("ㅁ", "ㅁ"), "두벌식 ㅁ/ㅁ");
+        assert!(!same_layer_label("ㅂ", "ㅃ"));
+        assert!(!same_layer_label("ㅁ", ""), "이미 빈 위 칸");
+        assert!(!same_layer_label("", "ㅃ"));
+    }
+
+    #[test]
+    fn worst_label_shows_both_layers_and_falls_back() {
+        let mut c = KeyCell {
+            el: "f".into(),
+            hl: "ㄹ".into(),
+            ..Default::default()
+        };
+        assert_eq!(worst_label(&c), "f(ㄹ)");
+        c.hl = "f".into();
+        assert_eq!(worst_label(&c), "f", "한글 라벨이 영문과 같으면 한 번만");
+        c.el = "".into();
+        c.eu = "F".into();
+        c.hl = "".into();
+        assert_eq!(worst_label(&c), "F", "기본 층이 비면 Shift 층 라벨");
+        c.eu = "".into();
+        c.hu = "ㅃ".into();
+        assert_eq!(worst_label(&c), "ㅃ");
     }
 }

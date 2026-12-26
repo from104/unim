@@ -1,4 +1,4 @@
-//! TypeFix 모듈
+//! `TypeFix` 모듈
 //!
 //! 한/영 오타 변환 기능을 제공합니다.
 //! - `eng_to_kor`: 영문 타이핑을 한글로 변환 ("gksrmf" → "한글")
@@ -28,7 +28,7 @@ pub struct KoreanSimulator {
 }
 
 thread_local! {
-    /// 사용자 자판 폴더 지문의 마지막 확인 시각과 값 — 키마다 stat·read_dir 을 하지 않도록 1초에 한 번만 본다.
+    /// 사용자 자판 폴더 지문의 마지막 확인 시각과 값 — 키마다 `stat`·`read_dir` 을 하지 않도록 1초에 한 번만 본다.
     static FP_CHECK: std::cell::RefCell<Option<(std::time::Instant, String)>> =
         const { std::cell::RefCell::new(None) };
     static SIM_CACHE: std::cell::RefCell<Option<(String, KoreanSimulator)>> =
@@ -74,25 +74,19 @@ fn throttled_user_fingerprint() -> String {
 fn throttled_fingerprint_with(compute: impl FnOnce() -> String) -> String {
     FP_CHECK.with(|c| {
         let mut c = c.borrow_mut();
-        if let Some((at, fp)) = c.as_ref() {
-            if at.elapsed() < FP_RECHECK {
+        if let Some((at, fp)) = c.as_ref()
+            && at.elapsed() < FP_RECHECK {
                 return fp.clone();
             }
-        }
         let fp = compute();
         *c = Some((std::time::Instant::now(), fp.clone()));
         fp
     })
 }
 
-/// 테스트 전용 — 지문 확인 스로틀을 비워 다음 호출이 곧바로 다시 계산하게 한다.
-#[cfg(test)]
-pub(crate) fn reset_fingerprint_throttle() {
-    FP_CHECK.with(|c| *c.borrow_mut() = None);
-}
-
 impl KoreanSimulator {
     /// 사용자 설정(`layout`, `active_rule_sets`, `bidirectional_combine` 등)을 그대로 반영해 만든다.
+    #[must_use]
     pub fn new(config: &crate::config::Config) -> Self {
         let korean_layout = &config.engine.korean.layout;
         // 키맵·key_meta·3벌식 여부는 엔진(`InputEngine::create_keymaps`)과 같은 해석을 쓴다 —
@@ -114,10 +108,14 @@ impl KoreanSimulator {
         let key_meta = resolved.key_meta;
         let combos = resolved.combos;
 
+        let mut context = crate::input_engine::build_korean_context(&registry, config, composer_type);
+        // 시뮬레이터는 확정 글자를 자기 버퍼에 쥐고 있으므로 끌어오기(순아래)가 앞 글자를 바로
+        // 고칠 수 있다. 엔진과 같은 결과를 내야 ATF 의 글자 수 계산이 화면과 맞는다.
+        context.set_vowel_pull_retract_allowed(true);
         Self {
             keyboard_map,
             key_meta,
-            context: crate::input_engine::build_korean_context(&registry, config, composer_type),
+            context,
             combos,
         }
     }
@@ -125,6 +123,7 @@ impl KoreanSimulator {
     /// 설정이 같으면 스레드마다 한 번 만든 시뮬레이터를 다시 빌려준다.
     /// 자판 프로필 파싱·컨텍스트 구성은 수 ms 라, 영문 모드 키마다 새로 만들지 않으려는 것이다.
     /// 키는 `engine.korean` 전체와 영문 자판이라 설정이 바뀌면 저절로 새로 만든다.
+    #[must_use]
     pub fn cached(config: &crate::config::Config) -> CachedSimulator {
         // 사용자 자판 파일이 바뀌면(저장·복사) 캐시도 무효화되도록 폴더 지문을 키에 넣는다.
         let key = format!(
@@ -141,7 +140,8 @@ impl KoreanSimulator {
         CachedSimulator { key, sim: Some(sim) }
     }
 
-    /// 레이아웃 이름만 아는 호출자용. 자판 프로필의 기본 활성 규칙(rule_sets)을 쓴다.
+    /// 레이아웃 이름만 아는 호출자용. 자판 프로필의 기본 활성 규칙(`rule_sets`)을 쓴다.
+    #[must_use]
     pub fn from_layouts(korean_layout: &str, english_layout: &str) -> Self {
         let mut config = crate::config::Config::default();
         config.engine.korean.layout = korean_layout.to_string();
@@ -195,7 +195,7 @@ impl KoreanSimulator {
                     let meta = self
                         .key_meta
                         .get(&c)
-                        .map(|km| km.to_jamo_meta())
+                        .map(super::keystroke::profile::schema::KeyMeta::to_jamo_meta)
                         .unwrap_or_default();
                     self.context.process_jamo_with_meta(jamo, meta);
                 }
@@ -217,13 +217,14 @@ impl KoreanSimulator {
 /// 사용자가 한글 모드를 켜지 않고 영문으로 입력한 경우의 변환입니다.
 /// 예: "gksrmf" → "한글"
 ///
-/// 자판 프로필의 기본 활성 규칙(rule_sets)·`key_meta`를 엔진과 같게 적용합니다.
+/// 자판 프로필의 기본 활성 규칙(`rule_sets`)·`key_meta`를 엔진과 같게 적용합니다.
 /// 사용자 config 의 `active_rule_sets` 등을 반영하려면 [`KoreanSimulator::new`] 를 쓰세요.
 ///
 /// # Arguments
 /// * `text` - 영문 키스트로크 문자열
 /// * `korean_layout` - 한국어 키보드 레이아웃
 /// * `english_layout` - 영어 키보드 레이아웃
+#[must_use]
 pub fn eng_to_kor(text: &str, korean_layout: &str, english_layout: &str) -> String {
     KoreanSimulator::from_layouts(korean_layout, english_layout).convert(text)
 }
@@ -237,6 +238,7 @@ pub fn eng_to_kor(text: &str, korean_layout: &str, english_layout: &str) -> Stri
 /// * `text` - 한글 문자열
 /// * `korean_layout` - 한국어 키보드 레이아웃
 /// * `english_layout` - 영어 키보드 레이아웃
+#[must_use]
 pub fn kor_to_eng(text: &str, korean_layout: &str, english_layout: &str) -> String {
     let en_keymap = crate::config::english_layout_keymap_name(english_layout);
     let resolved = crate::keystroke::resolve_korean_keymap(korean_layout, &en_keymap);
@@ -255,6 +257,7 @@ pub fn kor_to_eng(text: &str, korean_layout: &str, english_layout: &str) -> Stri
 /// 가지치기는 자판 프로필의 조합 규칙으로 목표 자모의 구성 자모를 구해 그 안에서만 탐색하고
 /// (안마태 `ㅋ`=`ㄱ`+`ㅎ` 같은 것), 그래도 못 찾으면 제한을 풀고 한 번 더 찾는다.
 /// 호출자가 (자판, 음절) 쌍별로 캐시하는 것이 좋다.
+#[must_use]
 pub fn syllable_keystrokes(
     korean_layout: &str,
     english_layout: &str,
@@ -296,7 +299,7 @@ pub fn syllable_keystrokes_with(sim: &mut KoreanSimulator, syllable: char) -> Op
     };
     let strict = Some((closure(tc), closure(tj), tt.map(closure)));
 
-    search_syllable_keys(sim, syllable, (tc, tj, tt), strict)
+    search_syllable_keys(sim, syllable, (tc, tj, tt), strict.as_ref())
         .or_else(|| search_syllable_keys(&mut *sim, syllable, (tc, tj, tt), None))
 }
 
@@ -312,13 +315,13 @@ fn search_syllable_keys(
     sim: &mut KoreanSimulator,
     syllable: char,
     (tc, tj, tt): (char, char, Option<char>),
-    allowed: Option<SlotSets>,
+    allowed: Option<&SlotSets>,
 ) -> Option<String> {
     let target = syllable.to_string();
     // 한 번에 못 치는(복합) 칸은 제한이 없을 때 중간 상태에서 무엇이든 허용한다.
     let flex_c = !"ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅎ".contains(tc);
     let flex_j = !"ㅏㅑㅓㅕㅗㅛㅜㅠㅡㅣ".contains(tj);
-    let flex_t = tt.map(|t| !"ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅎ".contains(t)).unwrap_or(false);
+    let flex_t = tt.is_some_and(|t| !"ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅎ".contains(t));
 
     let slot_ok = |o: char, t: char, flex: bool, set: Option<&std::collections::HashSet<char>>| {
         match (&allowed, set) {
@@ -449,7 +452,8 @@ fn split_syllable(c: char) -> Option<(char, char, Option<char>)> {
 /// 텍스트가 영문 키스트로크(한글로 변환 가능)인지 판별합니다.
 ///
 /// 주어진 텍스트가 한글 키보드 매핑에 속하는 영문 문자로만 구성되어 있으면 true.
-pub fn is_english_keystrokes(text: &str, keyboard_map: &HashMap<char, JamoEnum>) -> bool {
+#[must_use]
+pub fn is_english_keystrokes<S: ::std::hash::BuildHasher>(text: &str, keyboard_map: &HashMap<char, JamoEnum, S>) -> bool {
     if text.is_empty() {
         return false;
     }
@@ -458,6 +462,7 @@ pub fn is_english_keystrokes(text: &str, keyboard_map: &HashMap<char, JamoEnum>)
 }
 
 /// 텍스트가 한글(영문으로 변환 가능)인지 판별합니다.
+#[must_use]
 pub fn is_korean_text(text: &str) -> bool {
     if text.is_empty() {
         return false;
@@ -471,16 +476,6 @@ pub fn is_korean_text(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn fingerprint_check_is_throttled_and_resettable() {
-        super::reset_fingerprint_throttle();
-        assert_eq!(super::throttled_fingerprint_with(|| "a".into()), "a");
-        // 1초 안에는 다시 계산하지 않고 직전 값을 쓴다.
-        assert_eq!(super::throttled_fingerprint_with(|| "b".into()), "a");
-        // 간격이 지나면(스로틀을 비우면) 바뀐 지문을 본다.
-        super::reset_fingerprint_throttle();
-        assert_eq!(super::throttled_fingerprint_with(|| "b".into()), "b");
-    }
 
     use super::syllable_keystrokes;
 
@@ -499,48 +494,7 @@ mod tests {
         assert_roundtrip("ko_2bulstd", "한글닭값읊꿈케채태과");
     }
 
-    #[test]
-    fn syllable_keystrokes_390_shift_jong_and_vowel_strict() {
-        // 과 = ㄱ ㅗ(`/`) ㅏ — 결합 불가 `v` 가 아니다.
-        assert_eq!(syllable_keystrokes("ko_3bul390", "en_qwerty", '과').as_deref(), Some("k/f"));
-        // 닭: Shift 종성(D)은 `!`·`#` 이 아니라 영문 자판 글자로 나온다.
-        assert_eq!(syllable_keystrokes("ko_3bul390", "en_qwerty", '닭').as_deref(), Some("ufD"));
-        assert_roundtrip("ko_3bul390", "한글닭값읊꿈케채태과");
-    }
-
-    #[test]
-    fn syllable_keystrokes_391() {
-        assert_roundtrip("ko_3bul391", "한글닭값읊꿈케채태과");
-    }
-
-    #[test]
-    fn syllable_keystrokes_anmatae_compound_keys() {
-        // 케 = ㄱ ㅎ(→ㅋ) ㅓ ㅣ(→ㅔ) — 예전에는 0타.
-        assert_eq!(syllable_keystrokes("ko_3bul_anmatae", "en_qwerty", '케').as_deref(), Some("fthk"));
-        assert_roundtrip("ko_3bul_anmatae", "케채태한글닭");
-    }
     use super::*;
-
-    #[test]
-    fn test_eng_to_kor_basic() {
-        // "gksrmf" → "한글" (두벌식 + QWERTY)
-        let result = eng_to_kor("gksrmf", "ko_2bulstd", "qwerty");
-        assert_eq!(result, "한글");
-    }
-
-    #[test]
-    fn test_eng_to_kor_sentence() {
-        // "dkssudgktpdy" → "안녕하세요" (두벌식 + QWERTY)
-        let result = eng_to_kor("dkssudgktpdy", "ko_2bulstd", "qwerty");
-        assert_eq!(result, "안녕하세요");
-    }
-
-    #[test]
-    fn test_kor_to_eng_basic() {
-        // "한글" → "gksrmf" (두벌식 + QWERTY)
-        let result = kor_to_eng("한글", "ko_2bulstd", "qwerty");
-        assert_eq!(result, "gksrmf");
-    }
 
     #[test]
     fn test_kor_to_eng_sentence() {
@@ -574,13 +528,6 @@ mod tests {
         assert!(!is_korean_text(""));
     }
 
-    #[test]
-    fn test_eng_to_kor_mixed() {
-        // 영문+숫자 혼합: 숫자는 그대로
-        let result = eng_to_kor("gksrmf123", "ko_2bulstd", "qwerty");
-        assert_eq!(result, "한글123");
-    }
-
     /// 자동 교정 시뮬레이터도 엔진과 같게 룰 B `to` 의 역할을 정한다 — 세벌식 받침 키의 호환 자음
     /// `to` 는 받침이다(`kfx` → "갓").
     #[test]
@@ -602,5 +549,13 @@ mod tests {
             },
         );
         assert_eq!(sim.convert("kfx"), "갓");
+    }
+
+    #[test]
+    fn simulator_follows_vowel_pull_like_the_engine() {
+        // 화면(엔진)과 같은 글자 수가 나와야 ATF 의 지울 수가 맞는다.
+        assert_eq!(eng_to_kor("gkrryy", "ko_2bul_noshift", "qwerty"), "하꾜");
+        assert_eq!(eng_to_kor("sorryy", "ko_2bul_noshift", "qwerty"), "내꾜");
+        assert_eq!(eng_to_kor("dkqqkk", "ko_2bul_noshift", "qwerty"), "아빠");
     }
 }

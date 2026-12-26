@@ -1,10 +1,10 @@
 use crate::hangul::char::HangulChar;
 use crate::hangul::jamo::JamoEnum;
-use crate::hangul::jamo::*;
+use crate::hangul::jamo::{Cho, Jong, Jung};
 use crate::unim_log;
 /**
  * 한글 조합 취상위 클래스
- * @author "KiHyeon Seo" <from104@gmail.com>
+ * @author "`KiHyeon` Seo" <from104@gmail.com>
  */
 // builder.rs
 use std::collections::{HashMap, VecDeque};
@@ -18,7 +18,7 @@ pub type CombinedJamoMap = HashMap<(JamoEnum, JamoEnum), JamoEnum>;
 /// 한 키에 여러 의미를 부여할 수 있는 자판(예: 세벌식 390/391)에서
 /// "이 자모가 이중모음 head로 결합 가능한가" 같은 키-별 속성을 추적한다.
 ///
-/// # 룰 A (vowel_combine_head)
+/// # 룰 A (`vowel_combine_head`)
 /// 세벌식 390/391의 lower row4 4번째(v 키)·5번째(b 키)에 매핑된 ㅗ·ㅜ는
 /// 단순 모음만 — 후속 ㅏ/ㅐ/ㅣ/ㅓ/ㅔ가 와도 합용 시도 안 함, 새 음절로 분리.
 /// 반면 같은 자판의 `/`·`9` 키 ㅗ·ㅜ는 ㅘ/ㅙ/ㅚ/ㅝ/ㅞ/ㅟ로 결합 가능.
@@ -30,12 +30,28 @@ pub struct JamoMeta {
     /// 이 자모가 이중모음의 첫 모음으로 결합 가능한지 여부.
     /// `false`면 후속 jung이 와도 합용하지 않고 음절 분리.
     pub vowel_combine_head: bool,
+    /// 이 자모가 어떻게 들어왔는지 (입력 이력). 모음 끌어오기가 Shift 로 친 쌍자음과
+    /// 자기가 만든 쌍자음을 가리는 데 쓴다. 조합 규칙에는 영향이 없다.
+    pub origin: JamoOrigin,
+}
+
+/// 자모의 입력 출처.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum JamoOrigin {
+    /// Shift 없이 친 키.
+    #[default]
+    Plain,
+    /// Shift 와 함께 친 키 (두벌식 윗줄 쌍자음 등).
+    Shifted,
+    /// 모음 끌어오기가 `X, X` 두 키를 합쳐 만든 쌍초성.
+    Pulled,
 }
 
 impl Default for JamoMeta {
     fn default() -> Self {
         Self {
             vowel_combine_head: true,
+            origin: JamoOrigin::Plain,
         }
     }
 }
@@ -147,33 +163,33 @@ pub trait HangulComposer {
     /// * `true`: 성공 또는 실패
     fn compose_jong(&mut self) -> bool;
 
-    /// 자모 모두 지우기 (HangulChar의 clear() 와 유사, 필요에 따라 트레잇에 추가하거나 구현체에서 제공)
+    /// 자모 모두 지우기 (`HangulChar`의 `clear()` 와 유사, 필요에 따라 트레잇에 추가하거나 구현체에서 제공)
     fn clear_jamo(&mut self);
 
-    /// 현재 조합된 초성 얻기 (HangulChar의 get_cho() 와 유사)
+    /// 현재 조합된 초성 얻기 (`HangulChar`의 `get_cho()` 와 유사)
     fn get_current_cho(&self) -> Option<Cho>;
 
-    /// 현재 조합된 중성 얻기 (HangulChar의 get_jung() 와 유사)
+    /// 현재 조합된 중성 얻기 (`HangulChar`의 `get_jung()` 와 유사)
     fn get_current_jung(&self) -> Option<Jung>;
 
-    /// 현재 조합된 종성 얻기 (HangulChar의 get_jong() 와 유사)
+    /// 현재 조합된 종성 얻기 (`HangulChar`의 `get_jong()` 와 유사)
     fn get_current_jong(&self) -> Option<Jong>;
 
-    /// 초성 설정 (HangulChar의 set_cho_object() 와 유사)
+    /// 초성 설정 (`HangulChar`의 `set_cho_object()` 와 유사)
     ///
     /// # 반환값
     ///
     /// 설정 성공 여부 (현재 구현에서는 항상 `true`).
     fn set_current_cho(&mut self, cho: Option<Cho>) -> bool;
 
-    /// 중성 설정 (HangulChar의 set_jung_object() 와 유사)
+    /// 중성 설정 (`HangulChar`의 `set_jung_object()` 와 유사)
     ///
     /// # 반환값
     ///
     /// 설정 성공 여부 (현재 구현에서는 항상 `true`).
     fn set_current_jung(&mut self, jung: Option<Jung>) -> bool;
 
-    /// 종성 설정 (HangulChar의 set_jong_object() 와 유사)
+    /// 종성 설정 (`HangulChar`의 `set_jong_object()` 와 유사)
     ///
     /// # 반환값
     ///
@@ -195,8 +211,8 @@ pub trait HangulComposer {
     // 현재 조합 중인 한글
     fn current_korean(&mut self) -> &mut HangulChar;
 
-    /// jamo 와 meta 를 한 쌍으로 큐에 push (meta_queue 동기화 보장).
-    /// inject_chord_syllable 등 외부에서 큐를 직접 구성할 때 사용.
+    /// jamo 와 meta 를 한 쌍으로 큐에 push (`meta_queue` 동기화 보장).
+    /// `inject_chord_syllable` 등 외부에서 큐를 직접 구성할 때 사용.
     fn push_back_synced(&mut self, jamo: JamoEnum, meta: JamoMeta);
 
     /// 큐 맨 뒤 자모의 메타 (`meta_queue` 평행 항목). 큐를 다시 짤 때 원래 메타를 보존하려고 쓴다.
@@ -204,7 +220,12 @@ pub trait HangulComposer {
         None
     }
 
-    /// jamo_queue + meta_queue 를 동시에 비움 (동기화 보장).
+    /// `jamo_queue` 와 평행한 메타 전체(입력 순서). 키마다 출처(`JamoOrigin`)를 볼 때 쓴다.
+    fn queued_metas(&self) -> Vec<JamoMeta> {
+        Vec::new()
+    }
+
+    /// `jamo_queue` + `meta_queue` 를 동시에 비움 (동기화 보장).
     fn clear_queues_synced(&mut self);
 }
 
@@ -225,7 +246,7 @@ pub struct BaseHangulComposer {
     jamo_queue: VecDeque<JamoEnum>,
     last_jamo_queue: VecDeque<JamoEnum>,
     /// `jamo_queue`와 길이·인덱스가 항상 일치하는 평행 메타데이터 큐.
-    /// 룰 A(vowel_combine_head 검사)에서 사용. 모든 push/pop은 sync helper로 강제.
+    /// 룰 A(`vowel_combine_head` 검사)에서 사용. 모든 push/pop은 sync helper로 강제.
     meta_queue: VecDeque<JamoMeta>,
     last_meta_queue: VecDeque<JamoMeta>,
     combined_jamo: CombinedJamoMap,
@@ -238,6 +259,7 @@ impl BaseHangulComposer {
     /// # 반환값
     ///
     /// 초기화된 `BaseHangulComposer` 인스턴스
+    #[must_use]
     pub fn new() -> Self {
         BaseHangulComposer {
             jamo_queue: VecDeque::with_capacity(6),
@@ -284,8 +306,9 @@ impl BaseHangulComposer {
         self.meta_queue.clear();
     }
 
-    /// 현재 jung_phoneme의 인덱스(자모 큐 기준 첫 번째 jung 위치)에 해당하는 meta를 반환.
+    /// 현재 `jung_phoneme`의 인덱스(자모 큐 기준 첫 번째 jung 위치)에 해당하는 meta를 반환.
     /// 룰 A 검사에서 "첫 번째 jung이 결합 head 가능한가" 판정에 사용.
+    #[must_use]
     pub fn first_jung_meta(&self) -> Option<JamoMeta> {
         self.jamo_queue
             .iter()
@@ -304,6 +327,7 @@ impl BaseHangulComposer {
     ///
     /// * `true`: 새로운 음절 시작 조건에 맞는 경우
     /// * `false`: 그렇지 않은 경우
+    #[must_use]
     pub fn is_new_syllable_internal(&self) -> bool {
         self.jamo_queue
             .back().is_some_and(|last_jamo| matches!(last_jamo, JamoEnum::Cho(_) if self.current_korean_char.is_filled_jung()))
@@ -319,6 +343,7 @@ impl BaseHangulComposer {
     }
 
     /// `meta_queue` 맨 뒤 항목 (`jamo_queue` 맨 뒤 자모의 메타).
+    #[must_use]
     pub fn last_queued_meta(&self) -> Option<JamoMeta> {
         self.meta_queue.back().copied()
     }
@@ -329,6 +354,7 @@ impl BaseHangulComposer {
     ///
     /// * `Some(Cho)`: 초성이 설정된 경우
     /// * `None`: 초성이 설정되지 않은 경우
+    #[must_use]
     pub fn get_cho(&self) -> Option<Cho> {
         self.current_korean_char.get_cho()
     }
@@ -339,6 +365,7 @@ impl BaseHangulComposer {
     ///
     /// * `Some(Jung)`: 중성이 설정된 경우
     /// * `None`: 중성이 설정되지 않은 경우
+    #[must_use]
     pub fn get_jung(&self) -> Option<Jung> {
         self.current_korean_char.get_jung()
     }
@@ -349,6 +376,7 @@ impl BaseHangulComposer {
     ///
     /// * `Some(Jong)`: 종성이 설정된 경우
     /// * `None`: 종성이 설정되지 않은 경우
+    #[must_use]
     pub fn get_jong(&self) -> Option<Jong> {
         self.current_korean_char.get_jong()
     }
@@ -406,6 +434,7 @@ impl BaseHangulComposer {
     ///
     /// * `true`: 초성이 설정된 경우
     /// * `false`: 초성이 설정되지 않은 경우
+    #[must_use]
     pub fn is_filled_cho(&self) -> bool {
         self.current_korean_char.is_filled_cho()
     }
@@ -416,6 +445,7 @@ impl BaseHangulComposer {
     ///
     /// * `true`: 중성이 설정된 경우
     /// * `false`: 중성이 설정되지 않은 경우
+    #[must_use]
     pub fn is_filled_jung(&self) -> bool {
         self.current_korean_char.is_filled_jung()
     }
@@ -426,6 +456,7 @@ impl BaseHangulComposer {
     ///
     /// * `true`: 종성이 설정된 경우
     /// * `false`: 종성이 설정되지 않은 경우
+    #[must_use]
     pub fn is_filled_jong(&self) -> bool {
         self.current_korean_char.is_filled_jong()
     }
@@ -446,6 +477,7 @@ impl BaseHangulComposer {
     ///
     /// * `true` - 유효한 자모
     /// * `false` - 유효하지 않은 자모
+    #[must_use]
     pub fn is_valid_jamo(&self, jamo: &JamoEnum) -> bool {
         matches!(
             jamo,
@@ -456,12 +488,12 @@ impl BaseHangulComposer {
     /// 콜백 기반 자모 추가 메서드 (룰 A meta 포함).
     ///
     /// 외부에서 주입된 `compose_fn` 함수를 사용하여 조합 규칙을 적용합니다.
-    /// 이를 통해 2벌식/3벌식이 각자의 compose_korean 로직을 사용할 수 있습니다.
+    /// 이를 통해 2벌식/3벌식이 각자의 `compose_korean` 로직을 사용할 수 있습니다.
     ///
     /// # 매개변수
     ///
     /// * `jamo` - 추가할 자모
-    /// * `meta` - 자모 큐에 함께 보관될 메타데이터 (룰 A: vowel_combine_head).
+    /// * `meta` - 자모 큐에 함께 보관될 메타데이터 (룰 A: `vowel_combine_head`).
     ///   기본 호출에서는 `JamoMeta::default()`(=결합 가능) 사용.
     /// * `compose_fn` - 조합을 시도하는 클로저 (성공 시 true, 실패 시 false 반환)
     ///
@@ -504,7 +536,7 @@ impl BaseHangulComposer {
                 .current_korean_char
                 .get_syllable()
                 .ok()
-                .or_else(|| extract_incomplete_compat_char(&self.current_korean_char));
+                .or_else(|| extract_incomplete_compat_char(self.current_korean_char));
             unim_log!("COMPOSER", "  -> 음절 분리: complete_some={}", complete_korean.is_some());
 
             // 큐 상태 백업 및 초기화 (jamo_queue + meta_queue 동시)
@@ -535,7 +567,7 @@ impl BaseHangulComposer {
 /// # 반환값
 /// * `Some(char)` - 호환자모 문자열이 정확히 한 글자(= cho 단독, jung 단독, jong 단독)일 때
 /// * `None` - 비어 있거나 두 글자 이상(예: cho+jung)일 때 (corner case 보존)
-fn extract_incomplete_compat_char(current: &HangulChar) -> Option<char> {
+fn extract_incomplete_compat_char(current: HangulChar) -> Option<char> {
     let s = current.to_compat_jamo_string();
     let mut iter = s.chars();
     let first = iter.next()?;
@@ -549,6 +581,10 @@ fn extract_incomplete_compat_char(current: &HangulChar) -> Option<char> {
 impl HangulComposer for BaseHangulComposer {
     fn last_queued_meta(&self) -> Option<JamoMeta> {
         BaseHangulComposer::last_queued_meta(self)
+    }
+
+    fn queued_metas(&self) -> Vec<JamoMeta> {
+        self.meta_queue.iter().copied().collect()
     }
 
     /// 한국어 자모를 입력받아 현재 조합 상태에 추가합니다.
@@ -576,14 +612,20 @@ impl HangulComposer for BaseHangulComposer {
             meta
         );
         self.push_back_synced(jamo, meta);
-        if !self.compose_korean() {
+        if self.compose_korean() {
+            unim_log!(
+                "COMPOSER",
+                "  -> 조합 계속: current_korean"
+            );
+            None
+        } else {
             self.pop_back_synced();
             self.compose_korean();
             let complete_korean = self
                 .current_korean_char
                 .get_syllable()
                 .ok()
-                .or_else(|| extract_incomplete_compat_char(&self.current_korean_char));
+                .or_else(|| extract_incomplete_compat_char(self.current_korean_char));
             unim_log!("COMPOSER", "  -> 음절 분리: complete_some={}", complete_korean.is_some());
             self.backup_to_last_synced();
             self.push_back_synced(jamo, meta);
@@ -594,12 +636,6 @@ impl HangulComposer for BaseHangulComposer {
                 "  -> 새 current_korean"
             );
             complete_korean
-        } else {
-            unim_log!(
-                "COMPOSER",
-                "  -> 조합 계속: current_korean"
-            );
-            None
         }
     }
 
@@ -628,6 +664,7 @@ impl HangulComposer for BaseHangulComposer {
     ///
     /// * `true` - 조합에 성공했거나, 큐가 비어 있어 초기화된 경우.
     /// * `false` - 자모 조합 규칙에 맞지 않아 조합에 실패한 경우.
+    #[allow(clippy::similar_names, reason = "jung·jong 은 한글 중성·종성의 표준 용어라 바꾸지 않는다")]
     fn compose_korean(&mut self) -> bool {
         unim_log!(
             "COMPOSER",
@@ -742,7 +779,7 @@ impl HangulComposer for BaseHangulComposer {
 
     /// 한국어 중성 조합 (내부 사용)
     ///
-    /// # 룰 A — vowel_combine_head 검사
+    /// # 룰 A — `vowel_combine_head` 검사
     /// 두 개 이상의 jung이 큐에 있을 때, 첫 번째 jung의 `meta.vowel_combine_head`가 `false`면
     /// 결합 거부 → `false` 반환 → 음절 분리 path로 진입.
     /// 첫 번째 jung이 결합 가능(`true`)이어야만 다음 jung과 합용 시도.
@@ -949,10 +986,10 @@ impl HangulComposer for BaseHangulComposer {
     }
 
     fn push_back_synced(&mut self, jamo: JamoEnum, meta: JamoMeta) {
-        BaseHangulComposer::push_back_synced(self, jamo, meta)
+        BaseHangulComposer::push_back_synced(self, jamo, meta);
     }
 
     fn clear_queues_synced(&mut self) {
-        BaseHangulComposer::clear_queues_synced(self)
+        BaseHangulComposer::clear_queues_synced(self);
     }
 }

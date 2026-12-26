@@ -1,18 +1,18 @@
-//! DBus 클라이언트 모듈
+//! `DBus` 클라이언트 모듈
 //!
-//! unim-daemon과 비동기 통신을 위한 DBus 클라이언트입니다.
+//! unim-daemon과 비동기 통신을 위한 `DBus` 클라이언트입니다.
 //! tokio 백그라운드 스레드에서 실행됩니다.
-//! 팝업 DBus 시그널도 구독하여 메인 루프로 전달합니다.
+//! 팝업 `DBus` 시그널도 구독하여 메인 루프로 전달합니다.
 
 use std::sync::mpsc as std_mpsc;
 use tokio::sync::mpsc;
 use unim::unim_log;
 
-use unim_dbus::client::{InputContextProxy, InputMethodProxy};
+use unim_dbus::client::{self, InputContextProxy, InputMethodProxy};
 use zbus::zvariant::ObjectPath;
 use zbus::Connection;
 
-/// DBus 요청 타입
+/// `DBus` 요청 타입
 #[derive(Debug)]
 pub enum DbusRequest {
     /// 새 입력 컨텍스트 생성
@@ -40,7 +40,7 @@ pub enum DbusRequest {
     /// gtk-common `unim_dbus_set_content_type` 와 동일 계약 `(u)`.
     SetContentType { context_path: String, purpose: u32 },
     /// Surrounding text 송신 — 한자 선택 변환(대상②) 감지와 한자 단어 교체의
-    /// 확정 접두 정합성 검증에 쓴다(HANJA_WORD_SPEC §2.2.3·§2.4·§4.2).
+    /// 확정 접두 정합성 검증에 쓴다(`HANJA_WORD_SPEC` §2.2.3·§2.4·§4.2).
     ///
     /// 오프셋은 **문자** 단위다. input-method-v2 의 `surrounding_text` 는 바이트
     /// 오프셋이므로 `state.rs` 가 Done 시점에 변환해서 넘긴다.
@@ -113,7 +113,7 @@ pub enum DbusRequest {
     /// 한자 즐겨찾기 토글 (마우스 우클릭 등 향후 확장 대비).
     ///
     /// Wayland는 popup 키를 로컬에서 처리하지 않고 모든 키를 엔진으로 보내므로
-    /// 엔진이 Space를 ToggleHanjaBookmark로 변환한다. 이 variant는 현재 호출
+    /// 엔진이 Space를 `ToggleHanjaBookmark`로 변환한다. 이 variant는 현재 호출
     /// 경로가 없지만 다른 프런트엔드와 시그니처를 맞추어 둔다.
     #[allow(dead_code)]
     ToggleHanjaBookmark { context_path: String, index: u32 },
@@ -147,9 +147,15 @@ pub enum PopupEvent {
     },
     /// 팝업 숨김
     Hide,
-    /// AutoTypeFix 교정 (delete_surrounding_text + 교정 텍스트 커밋)
+    /// `AutoTypeFix` 교정 (`delete_surrounding_text` + 교정 텍스트 커밋)
     AutoTypeFix {
         delete_chars: u32,
+        commit_text: String,
+        preedit_text: String,
+    },
+    /// 상용구 교체 — 지울 글의 UTF-8 바이트 수가 정확히 온다(`AutoTypefixApplyBytes`).
+    SnippetReplace {
+        delete_bytes: u32,
         commit_text: String,
         preedit_text: String,
     },
@@ -181,7 +187,7 @@ pub enum PopupEvent {
     },
 }
 
-/// DBus 응답 타입
+/// `DBus` 응답 타입
 #[derive(Debug)]
 pub enum DbusResponse {
     /// 컨텍스트 생성 성공
@@ -192,7 +198,7 @@ pub enum DbusResponse {
         preedit: String,
         commit: String,
     },
-    /// 커밋 텍스트 (focus_out 등에서)
+    /// 커밋 텍스트 (`focus_out` 등에서)
     CommitText { text: String },
     /// 한자 후보 목록
     HanjaCandidates {
@@ -225,14 +231,34 @@ pub enum DbusResponse {
     HanjaBookmarkStates { states: Vec<bool> },
 }
 
-/// DBus 클라이언트
+/// 팝업 이벤트 송신기. 보낸 뒤 메인 루프(mio poll)를 깨운다 — 깨우지 않으면 poll 이
+/// 다음 Wayland 이벤트까지 자고 있어 `AutoTypeFix` 같은 교체 신호 반영이 늦는다.
+#[derive(Clone)]
+pub struct PopupSender {
+    tx: std_mpsc::Sender<PopupEvent>,
+    waker: std::sync::Arc<mio::Waker>,
+}
+
+impl PopupSender {
+    pub fn new(tx: std_mpsc::Sender<PopupEvent>, waker: std::sync::Arc<mio::Waker>) -> Self {
+        Self { tx, waker }
+    }
+
+    pub fn send(&self, event: PopupEvent) -> Result<(), std_mpsc::SendError<PopupEvent>> {
+        let result = self.tx.send(event);
+        let _ = self.waker.wake();
+        result
+    }
+}
+
+/// `DBus` 클라이언트
 pub struct DbusClient {
     _tx: mpsc::Sender<DbusRequest>,
 }
 
 impl DbusClient {
-    /// 새 DBus 클라이언트 생성 및 백그라운드 태스크 시작
-    pub fn new(popup_tx: std_mpsc::Sender<PopupEvent>) -> (Self, mpsc::Sender<DbusRequest>) {
+    /// 새 `DBus` 클라이언트 생성 및 백그라운드 태스크 시작
+    pub fn new(popup_tx: PopupSender) -> (Self, mpsc::Sender<DbusRequest>) {
         let (tx, rx) = mpsc::channel::<DbusRequest>(256);
 
         let tx_clone = tx.clone();
@@ -258,10 +284,10 @@ impl DbusClient {
     }
 }
 
-/// DBus 클라이언트 비동기 실행
+/// `DBus` 클라이언트 비동기 실행
 async fn run_dbus_client(
     mut rx: mpsc::Receiver<DbusRequest>,
-    popup_tx: std_mpsc::Sender<PopupEvent>,
+    popup_tx: PopupSender,
 ) -> zbus::Result<()> {
     let connection = Connection::session().await?;
     unim_log!("WAYLAND_DBUS", "세션 버스 연결 성공");
@@ -291,9 +317,7 @@ async fn run_dbus_client(
                             subscribe_popup_signals(&conn_clone, &path_clone, popup_tx_clone).await;
                         });
 
-                        if let Some(tx) = response {
-                            let _ = tx.send(DbusResponse::ContextCreated { path });
-                        }
+                        answer(response, DbusResponse::ContextCreated { path });
                     }
                     Err(e) => {
                         unim_log!("WAYLAND_DBUS", "컨텍스트 생성 실패: {}", e);
@@ -315,326 +339,249 @@ async fn run_dbus_client(
                 state,
                 response,
             } => {
-                let result = if let Ok(proxy) = build_ctx_proxy(&connection, &context_path).await {
-                    match proxy.process_key_event(keyval, keycode, state).await {
-                        Ok((consumed, preedit, commit)) => DbusResponse::KeyProcessed {
-                            consumed,
-                            preedit,
-                            commit,
-                        },
-                        Err(e) => {
-                            unim_log!("WAYLAND_DBUS", "키 처리 실패: {}", e);
-                            DbusResponse::KeyProcessed {
-                                consumed: false,
-                                preedit: String::new(),
-                                commit: String::new(),
-                            }
-                        }
-                    }
-                } else {
-                    DbusResponse::KeyProcessed {
-                        consumed: false,
-                        preedit: String::new(),
-                        commit: String::new(),
-                    }
-                };
+                let result = process_key(&connection, &context_path, keyval, keycode, state).await;
 
-                if let Some(tx) = response {
-                    let _ = tx.send(result);
-                }
+                // 교체 시그널은 데몬이 응답보다 먼저 보낸다. 응답을 넘기기 전에 한 번 양보해, 이미 받은
+                // 시그널을 같은 런타임의 구독 태스크가 메인 루프 채널로 옮기게 한다 — 메인 루프는 응답
+                // 직후 채널을 비우므로 교체가 다음 키보다 앞선다.
+                tokio::task::yield_now().await;
+                answer(response, result);
             }
 
-            DbusRequest::FocusIn {
-                context_path,
-                window_id,
-            } => {
-                if let Ok(proxy) = build_ctx_proxy(&connection, &context_path).await {
-                    let _ = proxy.focus_in(&window_id).await;
-                    unim_log!("WAYLAND_DBUS", "FocusIn: {}", context_path);
-                }
-            }
-
-            DbusRequest::SetContentType {
-                context_path,
-                purpose,
-            } => {
-                if let Ok(proxy) = build_ctx_proxy(&connection, &context_path).await {
-                    let _ = proxy.set_content_type(purpose).await;
-                    unim_log!("WAYLAND_DBUS", "SetContentType: purpose={}", purpose);
-                }
-            }
-
-            DbusRequest::SetSurroundingText {
-                context_path,
-                text,
-                cursor,
-                anchor,
-            } => {
-                if let Ok(proxy) = build_ctx_proxy(&connection, &context_path).await {
-                    let _ = proxy.set_surrounding_text(&text, cursor, anchor).await;
-                    // 본문은 로그에 남기지 않는다(비밀번호 필드 노출 방지) — 길이만.
-                    unim_log!(
-                        "WAYLAND_DBUS",
-                        "SetSurroundingText: {}자, cursor={}, anchor={}",
-                        text.chars().count(),
-                        cursor,
-                        anchor
-                    );
-                }
-            }
-
-            DbusRequest::FocusOut {
-                context_path,
-                response,
-            } => {
-                if let Ok(proxy) = build_ctx_proxy(&connection, &context_path).await {
-                    match proxy.focus_out().await {
-                        Ok(commit_text) => {
-                            unim_log!("WAYLAND_DBUS", "FocusOut: {}", context_path);
-                            if let Some(tx) = response {
-                                let _ = tx.send(DbusResponse::CommitText { text: commit_text });
-                            }
-                        }
-                        Err(_) => {
-                            if let Some(tx) = response {
-                                let _ = tx.send(DbusResponse::CommitText {
-                                    text: String::new(),
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-
-            DbusRequest::Reset { context_path } => {
-                if let Ok(proxy) = build_ctx_proxy(&connection, &context_path).await {
-                    let _ = proxy.reset().await;
-                    unim_log!("WAYLAND_DBUS", "Reset: {}", context_path);
-                }
-            }
-
-            DbusRequest::GetHanjaCandidates {
-                context_path,
-                response,
-            } => {
-                if let Ok(proxy) = build_ctx_proxy(&connection, &context_path).await {
-                    match proxy.get_hanja_candidates().await {
-                        Ok((target, candidates)) => {
-                            unim_log!(
-                                "WAYLAND_DBUS",
-                                "한자 후보: target={}자, count={}",
-                                target.chars().count(),
-                                candidates.len()
-                            );
-                            if let Some(tx) = response {
-                                let _ =
-                                    tx.send(DbusResponse::HanjaCandidates { target, candidates });
-                            }
-                        }
-                        Err(e) => {
-                            unim_log!("WAYLAND_DBUS", "한자 후보 조회 실패: {}", e);
-                            if let Some(tx) = response {
-                                let _ = tx.send(DbusResponse::HanjaCandidates {
-                                    target: String::new(),
-                                    candidates: Vec::new(),
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-
-            DbusRequest::SelectHanja {
-                context_path,
-                index,
-                response,
-            } => {
-                if let Ok(proxy) = build_ctx_proxy(&connection, &context_path).await {
-                    match proxy.select_hanja(index).await {
-                        Ok(commit) => {
-                            unim_log!(
-                                "WAYLAND_DBUS",
-                                "한자 선택: index={}, commit={}자",
-                                index,
-                                commit.chars().count()
-                            );
-                            if let Some(tx) = response {
-                                let _ = tx.send(DbusResponse::HanjaSelected { commit });
-                            }
-                        }
-                        Err(e) => {
-                            unim_log!("WAYLAND_DBUS", "한자 선택 실패: {}", e);
-                            if let Some(tx) = response {
-                                let _ = tx.send(DbusResponse::HanjaSelected {
-                                    commit: String::new(),
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-
-            DbusRequest::CancelHanja {
-                context_path,
-                response,
-            } => {
-                if let Ok(proxy) = build_ctx_proxy(&connection, &context_path).await {
-                    match proxy.cancel_hanja().await {
-                        Ok(text) => {
-                            unim_log!("WAYLAND_DBUS", "한자 취소: commit={}자", text.chars().count());
-                            if let Some(tx) = response {
-                                let _ = tx.send(DbusResponse::CommitText { text });
-                            }
-                        }
-                        Err(e) => {
-                            unim_log!("WAYLAND_DBUS", "한자 취소 실패: {}", e);
-                            if let Some(tx) = response {
-                                let _ = tx.send(DbusResponse::CommitText {
-                                    text: String::new(),
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-
-            DbusRequest::GetSpecialCharCandidates {
-                context_path,
-                response,
-            } => {
-                if let Ok(proxy) = build_ctx_proxy(&connection, &context_path).await {
-                    match proxy.get_special_char_candidates().await {
-                        Ok((target, characters, top_row)) => {
-                            unim_log!(
-                                "WAYLAND_DBUS",
-                                "특수문자 후보: target={}자, count={}, top_row={}자",
-                                target.chars().count(),
-                                characters.len(),
-                                top_row.chars().count()
-                            );
-                            if let Some(tx) = response {
-                                let _ = tx.send(DbusResponse::SpecialCharCandidates {
-                                    target,
-                                    characters,
-                                    top_row,
-                                });
-                            }
-                        }
-                        Err(e) => {
-                            unim_log!("WAYLAND_DBUS", "특수문자 후보 조회 실패: {}", e);
-                            if let Some(tx) = response {
-                                let _ = tx.send(DbusResponse::SpecialCharCandidates {
-                                    target: String::new(),
-                                    characters: Vec::new(),
-                                    top_row: String::new(),
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-
-            DbusRequest::SelectSpecialChar {
-                context_path,
-                index,
-                response,
-            } => {
-                if let Ok(proxy) = build_ctx_proxy(&connection, &context_path).await {
-                    match proxy.select_special_char(index).await {
-                        Ok(commit) => {
-                            unim_log!(
-                                "WAYLAND_DBUS",
-                                "특수문자 선택: index={}, commit={}자",
-                                index,
-                                commit.chars().count()
-                            );
-                            if let Some(tx) = response {
-                                let _ = tx.send(DbusResponse::SpecialCharSelected { commit });
-                            }
-                        }
-                        Err(e) => {
-                            unim_log!("WAYLAND_DBUS", "특수문자 선택 실패: {}", e);
-                            if let Some(tx) = response {
-                                let _ = tx.send(DbusResponse::SpecialCharSelected {
-                                    commit: String::new(),
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-
-            DbusRequest::CancelSpecialChar {
-                context_path,
-                response,
-            } => {
-                if let Ok(proxy) = build_ctx_proxy(&connection, &context_path).await {
-                    match proxy.cancel_special_char().await {
-                        Ok(text) => {
-                            unim_log!("WAYLAND_DBUS", "특수문자 취소: commit={}자", text.chars().count());
-                            if let Some(tx) = response {
-                                let _ = tx.send(DbusResponse::CommitText { text });
-                            }
-                        }
-                        Err(e) => {
-                            unim_log!("WAYLAND_DBUS", "특수문자 취소 실패: {}", e);
-                            if let Some(tx) = response {
-                                let _ = tx.send(DbusResponse::CommitText {
-                                    text: String::new(),
-                                });
-                            }
-                        }
-                    }
-                }
-            }
-
-            DbusRequest::ReportCursorRect {
-                context_path,
-                x,
-                y,
-                width,
-                height,
-            } => {
-                if let Ok(proxy) = build_ctx_proxy(&connection, &context_path).await {
-                    let _ = proxy.report_cursor_rect(x, y, width, height).await;
-                }
-            }
-
-            DbusRequest::GetHanjaBookmarkStates {
-                context_path,
-                response,
-            } => {
-                let mut states: Vec<bool> = Vec::new();
-                if let Ok(proxy) = build_ctx_proxy(&connection, &context_path).await {
-                    match proxy.get_hanja_bookmark_states().await {
-                        Ok(s) => states = s,
-                        Err(e) => {
-                            unim_log!("WAYLAND_DBUS", "GetHanjaBookmarkStates 실패: {}", e);
-                        }
-                    }
-                }
-                if let Some(tx) = response {
-                    let _ = tx.send(DbusResponse::HanjaBookmarkStates { states });
-                }
-            }
-
-            DbusRequest::ToggleHanjaBookmark {
-                context_path,
-                index,
-            } => {
-                if let Ok(proxy) = build_ctx_proxy(&connection, &context_path).await {
-                    // 엔진이 persist + HanjaBookmarkChanged/Reordered 시그널 발행
-                    let _ = proxy.toggle_hanja_bookmark(index).await;
-                }
-            }
-
+            request => handle_context_request(&connection, request).await,
         }
     }
 
     Ok(())
 }
 
-/// InputContext 프록시 빌드 헬퍼
+/// 이미 만든 컨텍스트에 대한 상태 통보(포커스·리셋·커서 위치 등)를 처리한다.
+async fn handle_context_request(connection: &Connection, request: DbusRequest) {
+    match request {
+        DbusRequest::FocusIn {
+            context_path,
+            window_id,
+        } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                let _ = proxy.focus_in(&window_id).await;
+                unim_log!("WAYLAND_DBUS", "FocusIn: {}", context_path);
+            }
+        }
+
+        DbusRequest::SetContentType {
+            context_path,
+            purpose,
+        } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                let _ = proxy.set_content_type(purpose).await;
+                unim_log!("WAYLAND_DBUS", "SetContentType: purpose={}", purpose);
+            }
+        }
+
+        DbusRequest::SetSurroundingText {
+            context_path,
+            text,
+            cursor,
+            anchor,
+        } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                let _ = proxy.set_surrounding_text(&text, cursor, anchor).await;
+                // 본문은 로그에 남기지 않는다(비밀번호 필드 노출 방지) — 길이만.
+                unim_log!(
+                    "WAYLAND_DBUS",
+                    "SetSurroundingText: {}자, cursor={}, anchor={}",
+                    text.chars().count(),
+                    cursor,
+                    anchor
+                );
+            }
+        }
+
+        DbusRequest::FocusOut {
+            context_path,
+            response,
+        } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                match proxy.focus_out().await {
+                    Ok(commit_text) => {
+                        unim_log!("WAYLAND_DBUS", "FocusOut: {}", context_path);
+                        answer(response, DbusResponse::CommitText { text: commit_text });
+                    }
+                    Err(_) => {
+                        answer(response, DbusResponse::CommitText {
+                                text: String::new(),
+                            });
+                    }
+                }
+            }
+        }
+
+        DbusRequest::Reset { context_path } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                let _ = proxy.reset().await;
+                unim_log!("WAYLAND_DBUS", "Reset: {}", context_path);
+            }
+        }
+
+        DbusRequest::ReportCursorRect {
+            context_path,
+            x,
+            y,
+            width,
+            height,
+        } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                let _ = proxy.report_cursor_rect(x, y, width, height).await;
+            }
+        }
+
+        DbusRequest::ToggleHanjaBookmark {
+            context_path,
+            index,
+        } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                // 엔진이 persist + HanjaBookmarkChanged/Reordered 시그널 발행
+                let _ = proxy.toggle_hanja_bookmark(index).await;
+            }
+        }
+
+        request => handle_candidate_request(connection, request).await,
+    }
+}
+
+/// 요청한 쪽에 답한다(기다리는 쪽이 없으면 버린다).
+fn answer(response: Option<std_mpsc::Sender<DbusResponse>>, value: DbusResponse) {
+    if let Some(tx) = response {
+        let _ = tx.send(value);
+    }
+}
+
+/// 한자·특수문자 후보 요청을 처리한다. 프록시를 못 만들면 답하지 않고 통로를 닫는다.
+async fn handle_candidate_request(connection: &Connection, request: DbusRequest) {
+    match request {
+        DbusRequest::GetHanjaCandidates { context_path, response } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                answer(response, hanja_candidates(&proxy).await);
+            }
+        }
+        DbusRequest::SelectHanja { context_path, index, response } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                let commit = committed(&format!("한자 선택 index={index}"), proxy.select_hanja(index).await);
+                answer(response, DbusResponse::HanjaSelected { commit });
+            }
+        }
+        DbusRequest::CancelHanja { context_path, response } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                let text = committed("한자 취소", proxy.cancel_hanja().await);
+                answer(response, DbusResponse::CommitText { text });
+            }
+        }
+        DbusRequest::GetSpecialCharCandidates { context_path, response } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                answer(response, special_candidates(&proxy).await);
+            }
+        }
+        DbusRequest::SelectSpecialChar { context_path, index, response } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                let commit = committed(&format!("특수문자 선택 index={index}"), proxy.select_special_char(index).await);
+                answer(response, DbusResponse::SpecialCharSelected { commit });
+            }
+        }
+        DbusRequest::CancelSpecialChar { context_path, response } => {
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                let text = committed("특수문자 취소", proxy.cancel_special_char().await);
+                answer(response, DbusResponse::CommitText { text });
+            }
+        }
+        DbusRequest::GetHanjaBookmarkStates { context_path, response } => {
+            let mut states: Vec<bool> = Vec::new();
+            if let Ok(proxy) = build_ctx_proxy(connection, &context_path).await {
+                match proxy.get_hanja_bookmark_states().await {
+                    Ok(s) => states = s,
+                    Err(e) => unim_log!("WAYLAND_DBUS", "GetHanjaBookmarkStates 실패: {}", e),
+                }
+            }
+            answer(response, DbusResponse::HanjaBookmarkStates { states });
+        }
+        _ => unreachable!("앞의 두 함수가 먼저 처리하는 요청"),
+    }
+}
+
+/// 선택·취소 호출이 돌려준 확정 글. 실패하면 빈 글이다(로그에는 글자 수만 남긴다).
+fn committed(what: &str, result: zbus::Result<String>) -> String {
+    match result {
+        Ok(text) => {
+            unim_log!("WAYLAND_DBUS", "{}: commit={}자", what, text.chars().count());
+            text
+        }
+        Err(e) => {
+            unim_log!("WAYLAND_DBUS", "{} 실패: {}", what, e);
+            String::new()
+        }
+    }
+}
+
+/// 한자 후보를 물어 답을 만든다. 실패하면 빈 목록이다.
+async fn hanja_candidates(proxy: &InputContextProxy<'_>) -> DbusResponse {
+    let (target, candidates) = match proxy.get_hanja_candidates().await {
+        Ok((target, candidates)) => {
+            unim_log!(
+                "WAYLAND_DBUS",
+                "한자 후보: target={}자, count={}",
+                target.chars().count(),
+                candidates.len()
+            );
+            (target, candidates)
+        }
+        Err(e) => {
+            unim_log!("WAYLAND_DBUS", "한자 후보 조회 실패: {}", e);
+            Default::default()
+        }
+    };
+    DbusResponse::HanjaCandidates { target, candidates }
+}
+
+/// 특수문자 후보를 물어 답을 만든다. 실패하면 빈 목록이다.
+async fn special_candidates(proxy: &InputContextProxy<'_>) -> DbusResponse {
+    let (target, characters, top_row) = match proxy.get_special_char_candidates().await {
+        Ok((target, characters, top_row)) => {
+            unim_log!(
+                "WAYLAND_DBUS",
+                "특수문자 후보: target={}자, count={}, top_row={}자",
+                target.chars().count(),
+                characters.len(),
+                top_row.chars().count()
+            );
+            (target, characters, top_row)
+        }
+        Err(e) => {
+            unim_log!("WAYLAND_DBUS", "특수문자 후보 조회 실패: {}", e);
+            Default::default()
+        }
+    };
+    DbusResponse::SpecialCharCandidates { target, characters, top_row }
+}
+
+/// 키 하나를 데몬에 넘긴다. 실패하면 「소비하지 않음」 으로 답한다.
+async fn process_key(
+    connection: &Connection,
+    context_path: &str,
+    keyval: u32,
+    keycode: u32,
+    state: u32,
+) -> DbusResponse {
+    let mut result = (false, String::new(), String::new());
+    if let Ok(proxy) = build_ctx_proxy(connection, context_path).await {
+        match proxy.process_key_event(keyval, keycode, state).await {
+            Ok(r) => result = r,
+            Err(e) => unim_log!("WAYLAND_DBUS", "키 처리 실패: {}", e),
+        }
+    }
+    let (consumed, preedit, commit) = result;
+    DbusResponse::KeyProcessed { consumed, preedit, commit }
+}
+
+/// `InputContext` 프록시 빌드 헬퍼
 async fn build_ctx_proxy<'a>(
     connection: &'a Connection,
     context_path: &'a str,
@@ -646,11 +593,22 @@ async fn build_ctx_proxy<'a>(
         .await
 }
 
-/// InputContext 팝업 시그널 구독
+/// 시그널 구독 결과를 푼다. 실패하면 이유를 남기고 `None`.
+fn subscribed<T>(name: &str, result: zbus::Result<T>) -> Option<T> {
+    match result {
+        Ok(stream) => Some(stream),
+        Err(e) => {
+            unim_log!("WAYLAND_DBUS", "{} 시그널 구독 실패: {}", name, e);
+            None
+        }
+    }
+}
+
+/// `InputContext` 팝업 시그널 구독
 async fn subscribe_popup_signals(
     connection: &Connection,
     context_path: &str,
-    popup_tx: std_mpsc::Sender<PopupEvent>,
+    popup_tx: PopupSender,
 ) {
     use futures_util::StreamExt;
 
@@ -662,164 +620,156 @@ async fn subscribe_popup_signals(
         }
     };
 
-    // 4개 시그널 스트림 동시 구독
-    let mut hanja_stream = match proxy.receive_show_hanja_popup().await {
-        Ok(s) => s,
-        Err(e) => {
-            unim_log!("WAYLAND_DBUS", "ShowHanjaPopup 시그널 구독 실패: {}", e);
-            return;
-        }
+    // 9개 시그널 스트림 동시 구독
+    let Some(mut hanja_stream) = subscribed("ShowHanjaPopup", proxy.receive_show_hanja_popup().await) else {
+        return;
     };
-    let mut special_stream = match proxy.receive_show_special_popup().await {
-        Ok(s) => s,
-        Err(e) => {
-            unim_log!("WAYLAND_DBUS", "ShowSpecialPopup 시그널 구독 실패: {}", e);
-            return;
-        }
+    let Some(mut special_stream) = subscribed("ShowSpecialPopup", proxy.receive_show_special_popup().await) else {
+        return;
     };
-    let mut emoji_stream = match proxy.receive_show_emoji_popup_v2().await {
-        Ok(s) => s,
-        Err(e) => {
-            unim_log!("WAYLAND_DBUS", "ShowEmojiPopupV2 시그널 구독 실패: {}", e);
-            return;
-        }
+    let Some(mut emoji_stream) = subscribed("ShowEmojiPopupV2", proxy.receive_show_emoji_popup_v2().await) else {
+        return;
     };
-    let mut hide_stream = match proxy.receive_hide_popup().await {
-        Ok(s) => s,
-        Err(e) => {
-            unim_log!("WAYLAND_DBUS", "HidePopup 시그널 구독 실패: {}", e);
-            return;
-        }
+    let Some(mut hide_stream) = subscribed("HidePopup", proxy.receive_hide_popup().await) else {
+        return;
     };
-    let mut autofix_stream = match proxy.receive_auto_typefix_apply().await {
-        Ok(s) => s,
-        Err(e) => {
-            unim_log!("WAYLAND_DBUS", "AutoTypefixApply 시그널 구독 실패: {}", e);
-            return;
-        }
+    let Some(mut autofix_stream) = subscribed("AutoTypefixApply", proxy.receive_auto_typefix_apply().await) else {
+        return;
     };
-    let mut navigate_stream = match proxy.receive_popup_navigate().await {
-        Ok(s) => s,
-        Err(e) => {
-            unim_log!("WAYLAND_DBUS", "PopupNavigate 시그널 구독 실패: {}", e);
-            return;
-        }
+    // 상용구 교체는 `AutoTypefixApply` 와 같은 프레임에 겹쳐 나오지 않는다(데몬이 둘 중 하나만
+    // 발행). 그래서 두 스트림 사이의 도착 순서를 따질 필요가 없다.
+    let Some(mut snippet_stream) = subscribed("AutoTypefixApplyBytes", proxy.receive_auto_typefix_apply_bytes().await) else {
+        return;
     };
-    let mut bookmark_stream = match proxy.receive_hanja_bookmark_changed().await {
-        Ok(s) => s,
-        Err(e) => {
-            unim_log!(
-                "WAYLAND_DBUS",
-                "HanjaBookmarkChanged 시그널 구독 실패: {}",
-                e
-            );
-            return;
-        }
+    let Some(mut navigate_stream) = subscribed("PopupNavigate", proxy.receive_popup_navigate().await) else {
+        return;
     };
-    let mut reordered_stream = match proxy.receive_hanja_candidates_reordered().await {
-        Ok(s) => s,
-        Err(e) => {
-            unim_log!(
-                "WAYLAND_DBUS",
-                "HanjaCandidatesReordered 시그널 구독 실패: {}",
-                e
-            );
-            return;
-        }
+    let Some(mut bookmark_stream) = subscribed("HanjaBookmarkChanged", proxy.receive_hanja_bookmark_changed().await) else {
+        return;
+    };
+    let Some(mut reordered_stream) = subscribed("HanjaCandidatesReordered", proxy.receive_hanja_candidates_reordered().await) else {
+        return;
     };
 
     unim_log!("WAYLAND_DBUS", "팝업 시그널 구독 시작: {}", context_path);
 
     loop {
-        tokio::select! {
-            Some(signal) = hanja_stream.next() => {
-                if let Ok(args) = signal.args() {
-                    let _ = popup_tx.send(PopupEvent::ShowHanja {
-                        target: args.target,
-                        candidates: args.candidates,
-                        top_row: args.top_row,
-                    });
-                }
-            }
-            Some(signal) = special_stream.next() => {
-                if let Ok(args) = signal.args() {
-                    let _ = popup_tx.send(PopupEvent::ShowSpecial {
-                        target: args.target,
-                        characters: args.characters,
-                        top_row: args.top_row,
-                    });
-                }
-            }
-            Some(signal) = emoji_stream.next() => {
-                if let Ok(args) = signal.args() {
-                    let _ = popup_tx.send(PopupEvent::ShowEmoji {
-                        target_cat_id: args.target_cat_id,
-                        items: args.items,
-                        top_row: args.top_row,
-                        recent: args.recent,
-                        categories: args.categories,
-                    });
-                }
-            }
-            Some(_signal) = hide_stream.next() => {
-                let _ = popup_tx.send(PopupEvent::Hide);
-            }
-            Some(signal) = autofix_stream.next() => {
-                if let Ok(args) = signal.args() {
-                    let _ = popup_tx.send(PopupEvent::AutoTypeFix {
-                        delete_chars: args.delete_chars,
-                        commit_text: args.commit_text.to_string(),
-                        preedit_text: args.preedit_text.to_string(),
-                    });
-                }
-            }
-            Some(signal) = navigate_stream.next() => {
-                if let Ok(args) = signal.args() {
-                    let _ = popup_tx.send(PopupEvent::Navigate {
-                        page: args.page,
-                        total_pages: args.total_pages,
-                        selected: args.selected,
-                        rows: args.rows,
-                        cols: args.cols,
-                        sel_row: args.sel_row,
-                        sel_col: args.sel_col,
-                    });
-                }
-            }
-            Some(signal) = bookmark_stream.next() => {
-                if let Ok(args) = signal.args() {
-                    let _ = popup_tx.send(PopupEvent::HanjaBookmarkChanged {
-                        index: args.index,
-                        bookmarked: args.bookmarked,
-                    });
-                }
-            }
-            Some(signal) = reordered_stream.next() => {
-                if let Ok(args) = signal.args() {
-                    let candidates: Vec<(String, String)> = args
-                        .hanjas
-                        .iter()
-                        .enumerate()
-                        .map(|(i, h)| {
-                            let m = args.meanings.get(i).cloned().unwrap_or_default();
-                            (h.clone(), m)
-                        })
-                        .collect();
-                    let _ = popup_tx.send(PopupEvent::HanjaCandidatesReordered {
-                        target: args.target.to_string(),
-                        candidates,
-                        bookmarks: args.bookmarks.clone(),
-                        new_cursor: args.new_cursor,
-                        page: args.page,
-                        sel_row: args.sel_row,
-                        sel_col: args.sel_col,
-                        bookmarked: args.bookmarked,
-                    });
-                }
-            }
+        // 인자를 못 읽은 시그널은 `None` — 건너뛴다.
+        let event = tokio::select! {
+            Some(signal) = hanja_stream.next() => show_hanja_event(&signal),
+            Some(signal) = special_stream.next() => show_special_event(&signal),
+            Some(signal) = emoji_stream.next() => show_emoji_event(&signal),
+            Some(_signal) = hide_stream.next() => Some(PopupEvent::Hide),
+            Some(signal) = autofix_stream.next() => autofix_event(&signal),
+            Some(signal) = snippet_stream.next() => snippet_event(&signal),
+            Some(signal) = navigate_stream.next() => navigate_event(&signal),
+            Some(signal) = bookmark_stream.next() => bookmark_event(&signal),
+            Some(signal) = reordered_stream.next() => reordered_event(&signal),
             else => break,
+        };
+        if let Some(event) = event {
+            let _ = popup_tx.send(event);
         }
     }
 
     unim_log!("WAYLAND_DBUS", "팝업 시그널 구독 종료: {}", context_path);
+}
+
+/// 한자 팝업 표시.
+fn show_hanja_event(signal: &client::ShowHanjaPopup) -> Option<PopupEvent> {
+    let args = signal.args().ok()?;
+    Some(PopupEvent::ShowHanja {
+        target: args.target,
+        candidates: args.candidates,
+        top_row: args.top_row,
+    })
+}
+
+/// 특수문자 팝업 표시.
+fn show_special_event(signal: &client::ShowSpecialPopup) -> Option<PopupEvent> {
+    let args = signal.args().ok()?;
+    Some(PopupEvent::ShowSpecial {
+        target: args.target,
+        characters: args.characters,
+        top_row: args.top_row,
+    })
+}
+
+/// 이모지 팝업 표시.
+fn show_emoji_event(signal: &client::ShowEmojiPopupV2) -> Option<PopupEvent> {
+    let args = signal.args().ok()?;
+    Some(PopupEvent::ShowEmoji {
+        target_cat_id: args.target_cat_id,
+        items: args.items,
+        top_row: args.top_row,
+        recent: args.recent,
+        categories: args.categories,
+    })
+}
+
+/// 자동 교정(글자 수로 지운다).
+fn autofix_event(signal: &client::AutoTypefixApply) -> Option<PopupEvent> {
+    let args = signal.args().ok()?;
+    Some(PopupEvent::AutoTypeFix {
+        delete_chars: args.delete_chars,
+        commit_text: args.commit_text.clone(),
+        preedit_text: args.preedit_text.clone(),
+    })
+}
+
+/// 상용구 교체(바이트 수로 지운다).
+fn snippet_event(signal: &client::AutoTypefixApplyBytes) -> Option<PopupEvent> {
+    let args = signal.args().ok()?;
+    Some(PopupEvent::SnippetReplace {
+        delete_bytes: args.delete_bytes,
+        commit_text: args.commit_text.clone(),
+        preedit_text: args.preedit_text.clone(),
+    })
+}
+
+/// 팝업 페이지·선택 이동.
+fn navigate_event(signal: &client::PopupNavigate) -> Option<PopupEvent> {
+    let args = signal.args().ok()?;
+    Some(PopupEvent::Navigate {
+        page: args.page,
+        total_pages: args.total_pages,
+        selected: args.selected,
+        rows: args.rows,
+        cols: args.cols,
+        sel_row: args.sel_row,
+        sel_col: args.sel_col,
+    })
+}
+
+/// 한자 즐겨찾기 변경.
+fn bookmark_event(signal: &client::HanjaBookmarkChanged) -> Option<PopupEvent> {
+    let args = signal.args().ok()?;
+    Some(PopupEvent::HanjaBookmarkChanged {
+        index: args.index,
+        bookmarked: args.bookmarked,
+    })
+}
+
+/// 즐겨찾기 토글 뒤 한자 후보 재정렬.
+fn reordered_event(signal: &client::HanjaCandidatesReordered) -> Option<PopupEvent> {
+    let args = signal.args().ok()?;
+    let candidates: Vec<(String, String)> = args
+        .hanjas
+        .iter()
+        .enumerate()
+        .map(|(i, h)| {
+            let m = args.meanings.get(i).cloned().unwrap_or_default();
+            (h.clone(), m)
+        })
+        .collect();
+    Some(PopupEvent::HanjaCandidatesReordered {
+        target: args.target.clone(),
+        candidates,
+        bookmarks: args.bookmarks.clone(),
+        new_cursor: args.new_cursor,
+        page: args.page,
+        sel_row: args.sel_row,
+        sel_col: args.sel_col,
+        bookmarked: args.bookmarked,
+    })
 }

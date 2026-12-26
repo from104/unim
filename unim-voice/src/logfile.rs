@@ -28,8 +28,7 @@ pub fn rotated_name(path: &Path) -> PathBuf {
 
 fn rotate_if_big(path: &Path) {
     if std::fs::metadata(path)
-        .map(|m| m.len() > MAX_BYTES)
-        .unwrap_or(false)
+        .is_ok_and(|m| m.len() > MAX_BYTES)
     {
         let old = rotated_name(path);
         let _ = std::fs::remove_file(&old);
@@ -76,8 +75,7 @@ pub fn init(path: &Path) -> Result<(), String> {
 pub fn maybe_rotate() {
     let Some(path) = PATH.get() else { return };
     if std::fs::metadata(path)
-        .map(|m| m.len() > MAX_BYTES)
-        .unwrap_or(false)
+        .is_ok_and(|m| m.len() > MAX_BYTES)
     {
         rotate_if_big(path);
         let _ = attach(path);

@@ -3,10 +3,10 @@
 //! Demonstrates how to iterate through a string and deconstruct each Korean
 //! syllable into its individual Jamo components (Initial, Middle, Final).
 
-use unim::hangul::{char::HangulChar, jamo::*};
+use unim::hangul::{char::HangulChar, jamo::{Jamo, JamoEnum}};
 
 fn deconstruct_string(input: &str) {
-    println!("Processing: \"{}\"", input);
+    println!("Processing: \"{input}\"");
 
     for c in input.chars() {
         if let Some(korean_char) = HangulChar::from_char(c) {
@@ -23,19 +23,19 @@ fn deconstruct_string(input: &str) {
                 // If the character is a standalone Jamo (not a composed syllable)
                 match jamo {
                     JamoEnum::Cho(v) => {
-                        println!("  '{}' -> Standalone Initial: '{}'", c, v.to_char())
+                        println!("  '{}' -> Standalone Initial: '{}'", c, v.to_char());
                     }
                     JamoEnum::Jung(v) => {
-                        println!("  '{}' -> Standalone Middle: '{}'", c, v.to_char())
+                        println!("  '{}' -> Standalone Middle: '{}'", c, v.to_char());
                     }
                     JamoEnum::Jong(v) => {
-                        println!("  '{}' -> Standalone Final: '{}'", c, v.to_char())
+                        println!("  '{}' -> Standalone Final: '{}'", c, v.to_char());
                     }
-                    _ => println!("  '{}' -> Other Korean unit", c),
+                    JamoEnum::Special(_) => println!("  '{c}' -> Other Korean unit"),
                 }
             }
         } else {
-            println!("  '{}' -> Non-Korean character", c);
+            println!("  '{c}' -> Non-Korean character");
         }
     }
     println!("----------------------------------");

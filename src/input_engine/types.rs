@@ -4,7 +4,7 @@
 //! 정의한다. 외부에서는 `crate::input_engine::{PopupAction, InputResult}` 경로로
 //! 동일하게 접근한다.
 
-use crate::keycode::KeyCode;
+use crate::keycode::{KeyCode, ModifierState};
 
 /// 자동 영문 전환 트리거 — 두 카테고리.
 ///
@@ -18,7 +18,7 @@ use crate::keycode::KeyCode;
 ///   조합 중에는 매칭하지 않는다(문자 카테고리는 비조합 전용).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum AutoEnglishTrigger {
-    /// KeyCode 기반 매칭.
+    /// `KeyCode` 기반 매칭.
     /// - `shift = None`: shift 무관 매칭
     /// - `shift = Some(true)`: shift 필수
     /// - `shift = Some(false)`: shift 없을 때만
@@ -52,7 +52,7 @@ pub(crate) enum AutoEnglishTrigger {
     Character(char),
 }
 
-/// AutoTypeFix 토글 단축키가 가리키는 대상 플래그.
+/// `AutoTypeFix` 토글 단축키가 가리키는 대상 플래그.
 ///
 /// `press_key` 가 ATF 핫키 매칭 시 엔진의 `pending_atf_toggle` 에 적재하고, 호스트
 /// (Linux `engine_worker` / Windows `text_service`)가 `take_atf_toggle()` 로 드레인해
@@ -61,7 +61,7 @@ pub(crate) enum AutoEnglishTrigger {
 /// `popup_pending_action` 선례와 동일한 out-of-band 드레인 패턴으로 ABI 를 보존한다.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AtfToggleKind {
-    /// AutoTypeFix 마스터 게이트(`enabled`) 토글.
+    /// `AutoTypeFix` 마스터 게이트(`enabled`) 토글.
     Enabled,
     /// 순방향(영→한) 교정(`forward`) 토글.
     Forward,
@@ -83,14 +83,8 @@ pub enum AtfToggleKind {
 pub struct AtfHotkey {
     /// 매칭 대상 base 키코드 (수정자 키는 파싱 단계에서 배제된다).
     pub code: KeyCode,
-    /// Ctrl 필요 여부 (정확 일치).
-    pub ctrl: bool,
-    /// Alt 필요 여부 (정확 일치).
-    pub alt: bool,
-    /// Super/Win/Meta 필요 여부 (정확 일치).
-    pub super_key: bool,
-    /// Shift 필요 여부 (정확 일치).
-    pub shift: bool,
+    /// 눌려 있어야 하는 수정자(정확 일치). Caps Lock·Num Lock 은 비교하지 않는다.
+    pub mods: ModifierState,
 }
 
 impl AtfHotkey {
@@ -101,8 +95,20 @@ impl AtfHotkey {
     /// 엔진까지 도달하지 않는 Windows TSF/IMM32 에서는 조합 표기 핫키가 `press_key`
     /// 에서 결코 매칭될 수 없으므로, 그 base 키코드를 미리 소비해 버리면 원래 기능
     /// (예: 맨 `F9` 한자)만 죽는다.
+    #[must_use]
     pub fn is_bare(&self) -> bool {
-        !self.ctrl && !self.alt && !self.super_key && !self.shift
+        let m = self.mods;
+        !m.control && !m.alt && !m.super_key && !m.shift
+    }
+
+    /// 이 키·수정자가 핫키와 정확히 일치하는가.
+    #[must_use]
+    pub fn matches(&self, code: KeyCode, m: ModifierState) -> bool {
+        self.code == code
+            && self.mods.control == m.control
+            && self.mods.alt == m.alt
+            && self.mods.super_key == m.super_key
+            && self.mods.shift == m.shift
     }
 }
 
@@ -119,7 +125,7 @@ pub enum PageDirection {
     Next,
 }
 
-/// 팝업 동작 (ProcessKeyEvent 후 발생)
+/// 팝업 동작 (`ProcessKeyEvent` 후 발생)
 #[derive(Debug, Clone)]
 pub enum PopupAction {
     /// 한자 팝업 표시
@@ -140,7 +146,7 @@ pub enum PopupAction {
     /// PR #1 (emoji overhaul, OPTION X): payload 가 한자/특수문자처럼
     /// 카테고리·페이지·MRU 데이터를 함께 push 하도록 확장됐다.
     ///
-    /// - `target_cat_id`: 시작 카테고리 id ("Recent" / "SmileysPeople" / ...).
+    /// - `target_cat_id`: 시작 카테고리 id ("Recent" / "`SmileysPeople`" / ...).
     /// - `items`: 시작 카테고리의 1 페이지 (최대 81개) 슬라이스.
     /// - `top_row`: 활성 영문 키맵 상단 9 문자 (Letter 키 점프 + 컬럼 헤더).
     /// - `recent`: 'Recent' 탭에 표시할 MRU 이모지 (시작 시 캐시).
@@ -179,7 +185,7 @@ pub enum PopupAction {
     /// 한자 후보가 즐겨찾기 토글로 재정렬됨.
     ///
     /// frontend는 후보 리스트 + 즐겨찾기 플래그 + cursor 위치를 한 번에 교체해야 한다.
-    /// SelectHanja 인덱스 미스매치를 피하려면 frontend가 이 액션을 받기 전엔
+    /// `SelectHanja` 인덱스 미스매치를 피하려면 frontend가 이 액션을 받기 전엔
     /// 새 후보로 selection을 보내지 않아야 한다.
     HanjaCandidatesReordered {
         /// 변환 대상 음절 (그대로 유지)
@@ -192,9 +198,9 @@ pub enum PopupAction {
         new_cursor: usize,
         /// 새 페이지 (0-based)
         page: usize,
-        /// 새 sel_row
+        /// 새 `sel_row`
         sel_row: usize,
-        /// 새 sel_col
+        /// 새 `sel_col`
         sel_col: usize,
         /// 토글된 한자의 새 즐겨찾기 상태 (편의용).
         /// `was_bookmarked`와 항상 반대 (toggle).
@@ -217,7 +223,7 @@ pub enum PopupAction {
     },
 }
 
-/// 한자 단어 교체 페이로드 (HANJA_WORD_SPEC §2.6·§4.1).
+/// 한자 단어 교체 페이로드 (`HANJA_WORD_SPEC` §2.6·§4.1).
 ///
 /// 대상①(`HanjaSource::RecentWord`) 확정에서 이미 앱에 확정된 접두를 지우고 한자를
 /// 넣어야 할 때, 그리고 대상③(`HanjaSource::SurroundingWord`) 확정에서만 엔진이 남긴다.
@@ -243,7 +249,7 @@ pub struct HanjaReplacement {
     pub expect_text: String,
 }
 
-/// 한자 변환 대상의 출처 (HANJA_WORD_SPEC §1.2).
+/// 한자 변환 대상의 출처 (`HANJA_WORD_SPEC` §1.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum HanjaSource {
     /// preedit 마지막 음절 (종전 동작).
@@ -259,7 +265,7 @@ pub enum HanjaSource {
     SurroundingWord,
 }
 
-/// 클라이언트 능력 비트 — `SetClientCapabilities`(DBus) / `set_surrounding_word_caps`.
+/// 클라이언트 능력 비트 — `SetClientCapabilities`(`DBus`) / `set_surrounding_word_caps`.
 /// 대상③ 허용 조건은 `REPLACE && (SELECTION_RELIABLE || POINTER_HINTS)`.
 pub const SURROUNDING_CAP_REPLACE: u32 = 0x1;
 pub const SURROUNDING_CAP_SELECTION_RELIABLE: u32 = 0x2;
@@ -271,7 +277,7 @@ pub const SURROUNDING_HINT_POINTER_PLAIN: u32 = 2;
 pub const SURROUNDING_HINT_POINTER_SELECT: u32 = 3;
 pub const SURROUNDING_HINT_PRIMARY_CHANGED: u32 = 4;
 pub const SURROUNDING_HINT_SELECTION_UNKNOWN: u32 = 5;
-/// 입력란(필드) 포커스 — 창 FocusIn 이 오지 않는 push 프런트(GNOME)가 필드가 바뀔 때 보낸다.
+/// 입력란(필드) 포커스 — 창 `FocusIn` 이 오지 않는 push 프런트(GNOME)가 필드가 바뀔 때 보낸다.
 /// push 컨텍스트에서만 효력이 있다(FocusIn 과 같은 표시, 단 모드 복원·ATF 리셋은 없음).
 pub const SURROUNDING_HINT_FIELD_FOCUS: u32 = 6;
 /// PRIMARY 선택이 비어 있음 — push 프런트(GNOME)가 한자키 직전에 보낸다. 원인이 `PRIMARY_CHANGED` 단독인
@@ -289,6 +295,15 @@ pub const SURROUNDING_DEFER_WAIT_MS: u64 = 150;
 /// 한자키 시점부터 판정 보류의 총 대기 상한(ms) = SETTLE + WAIT. 보고가 더 와도 이 시각을 넘기지 않는다.
 pub const SURROUNDING_DEFER_TOTAL_MAX_MS: u64 = SURROUNDING_SETTLE_MS + SURROUNDING_DEFER_WAIT_MS;
 
+/// 앱의 커서 주변 글 보고 이력([`SurroundingWordCarry`] 의 일부).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct ReportCarry {
+    /// 마지막 보고가 글을 담았는가(push 컨텍스트).
+    pub(super) had_report: bool,
+    /// 포커스 뒤 글을 담은 보고가 한 번이라도 왔는가(상용구 경계 판정).
+    pub(super) app_reported: bool,
+}
+
 /// 대상③ 신선도·선택 거부 상태 — 엔진 재생성(Reset·FocusOut)을 건너 이월하는 묶음.
 /// 필드는 크레이트 내부 전용이며 호출부는 `surrounding_word_carry` / `restore_*` 로만 옮긴다.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -297,22 +312,30 @@ pub struct SurroundingWordCarry {
     /// 프런트 종류 꼬리표(로그 전용). `Default` 는 빈 문자열이라 복원 시 "" 이면 건너뛴다.
     pub(super) client_tag: &'static str,
     pub(super) stale: bool,
-    pub(super) selection_possible: bool,
-    pub(super) flag_cause: u8,
-    /// push 전용 — 선택 가능 표시를 세운 원인 비트의 누적(`SelFlagCause::bit`). 표시를 풀 때 0.
-    pub(super) sel_cause_bits: u8,
+    /// 선택 가능 표시와 그 원인.
+    pub(super) selection: SelectionCarry,
     /// push 전용 — 마지막 surrounding 보고가 비어 있지 않은 문맥이었는가(1비트). 포커스 때 false.
-    pub(super) had_report: bool,
+    /// 앱이 커서 주변 글을 알려 온 이력.
+    pub(super) reports: ReportCarry,
     pub(super) exhausted: bool,
     /// push 전용 — 마지막 "키 없는 커서 이동" 후보 시각(ms). 포커스 때 비워진다.
     pub(super) move_at: Option<u64>,
-    /// push 전용 — 마지막 select 신호(PRIMARY_CHANGED·POINTER_SELECT) 시각(ms).
+    /// push 전용 — 마지막 select 신호(`PRIMARY_CHANGED`·`POINTER_SELECT`) 시각(ms).
     pub(super) last_select_ms: Option<u64>,
-    /// push 전용 — 마지막 포커스 표시(FocusIn·FIELD_FOCUS) 시각(ms). 포커스 직후 SETTLE 안에 앱이 스스로 옮긴
+    /// push 전용 — 마지막 포커스 표시(FocusIn·`FIELD_FOCUS`) 시각(ms). 포커스 직후 SETTLE 안에 앱이 스스로 옮긴
     /// 커서를 클릭 후보로 세지 않는 기준(R5) — 엔진이 재생성돼도 보호가 끊기지 않게 이월한다.
     pub(super) focus_at: Option<u64>,
     /// 호스트가 마지막으로 넘긴 단조 ms.
     pub(super) now_ms: u64,
+}
+
+/// [`SurroundingWordCarry`] 안의 선택 가능 표시 묶음.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SelectionCarry {
+    pub(super) possible: bool,
+    pub(super) flag_cause: u8,
+    /// push 전용 — 선택 가능 표시를 세운 원인 비트의 누적(`SelFlagCause::bit`). 표시를 풀 때 0.
+    pub(super) cause_bits: u8,
 }
 
 /// 사전 최장 키 길이(글자) — 대상 탐색·선택 판정 상한.
@@ -341,6 +364,7 @@ pub struct InputResult {
 
 impl InputResult {
     /// 키가 소비되지 않은 결과
+    #[must_use]
     pub fn not_consumed() -> Self {
         Self {
             consumed: false,
@@ -352,6 +376,7 @@ impl InputResult {
     }
 
     /// 키가 소비된 결과
+    #[must_use]
     pub fn consumed() -> Self {
         Self {
             consumed: true,
@@ -363,6 +388,7 @@ impl InputResult {
     }
 
     /// preedit 변경된 결과
+    #[must_use]
     pub fn preedit_updated() -> Self {
         Self {
             consumed: true,
@@ -374,6 +400,7 @@ impl InputResult {
     }
 
     /// commit 발생한 결과
+    #[must_use]
     pub fn committed() -> Self {
         Self {
             consumed: true,
@@ -386,6 +413,7 @@ impl InputResult {
 
     /// commit 발생 후 키 통과 (Enter, Tab 등 특수키용)
     /// commit은 발생하지만 키는 애플리케이션으로 전달됨
+    #[must_use]
     pub fn committed_passthrough() -> Self {
         Self {
             consumed: false,
@@ -397,6 +425,7 @@ impl InputResult {
     }
 
     /// 한자 후보 사용 가능 (preedit 유지 — 팝업 중 조합 문자 표시)
+    #[must_use]
     pub fn hanja_candidates() -> Self {
         Self {
             consumed: true,
@@ -408,6 +437,7 @@ impl InputResult {
     }
 
     /// 특수문자 후보 사용 가능 (preedit 유지 — 팝업 중 조합 문자 표시)
+    #[must_use]
     pub fn special_char_candidates() -> Self {
         Self {
             consumed: true,

@@ -1,7 +1,8 @@
 [package]
 name = "unim-imm32"
 version.workspace = true
-edition = "2021"
+edition = "2024"
+rust-version.workspace = true
 description = "UNIM Korean IME - Windows IMM32 (.ime) DLL for legacy/IMM32 apps"
 license.workspace = true
 repository.workspace = true
@@ -15,13 +16,14 @@ crate-type = ["cdylib"]
 # Embeds unim_imm32.rc (STRINGTABLE id 1 = "UNIM Korean (IMM32)") into the .ime so
 # the indirect "Layout Display Name" = "@...unim_imm32.ime,-1" resolves. Same crate
 # version as unim-tsf/Cargo.toml for workspace consistency.
-embed-resource = "2"
+embed-resource.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+unim-num.workspace = true
 unim = { path = ".." }
 unim-windows-common = { path = "../unim-windows-common" }
-windows-core = "0.62"
-windows = { version = "0.62", features = [
+windows-core.workspace = true
+windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_System_LibraryLoader",
     "Win32_System_SystemServices",
@@ -32,3 +34,6 @@ windows = { version = "0.62", features = [
     "Win32_UI_WindowsAndMessaging",      # WM_IME_*, RegisterClass, DefWindowProc, HWND msgs
     "Win32_Graphics_Gdi",                # UI window paint (candidate window scaffold)
 ] }
+
+[lints]
+workspace = true

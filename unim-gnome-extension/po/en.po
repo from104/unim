@@ -87,25 +87,9 @@ msgstr "Right click always shows the menu."
 msgid "변환 알림 표시"
 msgstr "Show Conversion Notification"
 
-#: prefs.js:93
-msgid "오타 교정 시 알림 메시지 표시"
-msgstr "Show notification when typo is corrected"
-
 #: prefs.js:99
 msgid "실시간 입력기"
 msgstr "Realtime IME"
-
-#: prefs.js:100
-msgid "Wayland 세션 전용. Clutter.InputMethod로 IBus를 대체합니다."
-msgstr "Wayland session only. Replaces IBus with Clutter.InputMethod."
-
-#: prefs.js:105
-msgid "IME 모드 활성화"
-msgstr "Enable IME Mode"
-
-#: prefs.js:106
-msgid "Wayland 세션에서 한글 실시간 입력"
-msgstr "Realtime Korean input on Wayland sessions"
 
 #: prefs.js:111
 msgid "Wayland 세션에서만 사용 가능합니다."
@@ -114,26 +98,6 @@ msgstr "Available only on Wayland sessions."
 #: prefs.js:118
 msgid "변환 단축키"
 msgstr "Conversion Shortcuts"
-
-#: prefs.js:119
-msgid "포커스된 단어를 순/역방향으로 변환 후 교체"
-msgstr "Convert and replace the focused word forward/backward"
-
-#: prefs.js:124
-msgid "영어 → 한글"
-msgstr "English -> Korean"
-
-#: prefs.js:124
-msgid "gksrmf → 한글"
-msgstr "gksrmf -> 한글"
-
-#: prefs.js:126
-msgid "한글 → 영어"
-msgstr "Korean -> English"
-
-#: prefs.js:126
-msgid "ㅗ디ㅣㅐ → hello"
-msgstr "ㅗ디ㅣㅐ -> hello"
 
 #: prefs.js:132
 msgid "자동 교정 사전 등록"
@@ -180,22 +144,6 @@ msgstr "GNOME Extension Settings..."
 #: indicator.js:119
 msgid "도움말 (Help)"
 msgstr "Help"
-
-#: indicator.js:130
-msgid "⚠️ UNIM 데몬 연결 안됨"
-msgstr "⚠️ UNIM daemon not connected"
-
-#: indicator.js:132
-msgid "💤 입력 대기 중"
-msgstr "💤 Waiting for input"
-
-#: indicator.js:134
-msgid "🇰🇷 한국어 입력 중"
-msgstr "🇰🇷 Typing Korean"
-
-#: indicator.js:134
-msgid "🔤 영어 입력 중"
-msgstr "🔤 Typing English"
 
 #: indicator.js:332
 msgid "UNIM 데몬이 실행 중이지 않습니다."
@@ -299,3 +247,158 @@ msgstr "No GPU"
 #: voice_panel.js
 msgid "시스템 기본"
 msgstr "System default"
+
+#: indicator.js
+msgid "입력 대기 중"
+msgstr "Waiting for input"
+
+#: indicator.js
+msgid "한국어 모드"
+msgstr "Korean mode"
+
+#: indicator.js
+msgid "영어 모드"
+msgstr "English mode"
+
+#: indicator.js
+msgid "자동 오타 교정 (AutoTypeFix)"
+msgstr "Auto typo fix (AutoTypeFix)"
+
+#: indicator.js
+msgid "키맵 스튜디오 (Keymap Studio)..."
+msgstr "Keymap Studio..."
+
+#: indicator.js
+msgid "타자 연습 (Typing Practice)..."
+msgstr "Typing Practice..."
+
+#: indicator.js
+msgid "UNIM 데몬 다시 연결 (Reconnect)"
+msgstr "Reconnect UNIM daemon"
+
+#: indicator.js
+msgid "UNIM 데몬에 연결하지 못했습니다."
+msgstr "Could not connect to the UNIM daemon."
+
+#: indicator.js
+#, javascript-format
+msgid "프로그램을 실행하지 못했습니다: %s"
+msgstr "Could not start the program: %s"
+
+#: indicator.js
+msgid "도움말 파일을 찾지 못했습니다. unim-common 패키지가 설치되어 있는지 확인해 주세요."
+msgstr "Could not find the help file. Check that the unim-common package is installed."
+
+#: indicator.js
+msgid "도움말을 열지 못했습니다."
+msgstr "Could not open the help file."
+
+#: extension.js
+msgid "실시간 입력기(IME 모드)가 꺼져 있어 변환할 수 없습니다."
+msgstr "Cannot convert: the real-time input method (IME mode) is off."
+
+#: prefs.js
+msgid "변환·사전 등록 단축키의 결과를 알립니다. 자동 교정 알림은 UNIM 설정 앱에서 정합니다."
+msgstr "Shows the result of the conversion and dictionary shortcuts. Notifications for automatic correction are set in the UNIM settings app."
+
+#: prefs.js
+msgid "GNOME Wayland 세션 전용. 입력기 프레임워크(IBus) 없이 확장이 한글 입력을 직접 처리합니다."
+msgstr "GNOME Wayland sessions only. The extension handles Korean input directly, without an input method framework (IBus)."
+
+#: prefs.js
+msgid "실시간 입력기 (IME) 사용"
+msgstr "Use the real-time input method (IME)"
+
+#: prefs.js
+msgid "한글을 입력하는 대로 조합해 보여 줍니다. 아래 변환 단축키도 이 기능이 켜져 있어야 동작합니다."
+msgstr "Composes Korean as you type. The conversion shortcuts below also need this to be on."
+
+#: prefs.js
+msgid "사용 안 함"
+msgstr "Disabled"
+
+#: prefs.js
+msgid "단축키 지정"
+msgstr "Set shortcut"
+
+#: prefs.js
+msgid "새 단축키를 누르세요."
+msgstr "Press the new shortcut."
+
+#: prefs.js
+msgid "Esc: 취소 · Backspace: 사용 안 함"
+msgstr "Esc: cancel · Backspace: disable"
+
+#: prefs.js
+msgid "취소"
+msgstr "Cancel"
+
+#: prefs.js
+msgid "Ctrl, Alt, Super 중 하나를 함께 눌러 주세요."
+msgstr "Hold Ctrl, Alt or Super as well."
+
+#: prefs.js
+msgid "이 조합은 쓸 수 없습니다. 다른 조합을 눌러 주세요."
+msgstr "This combination cannot be used. Press another one."
+
+#: indicator.js
+msgid "음성 입력 켜기/끄기 (Voice)"
+msgstr "Toggle voice input (Voice)"
+
+#: indicator.js
+msgid "UNIM 데몬 연결 안 됨"
+msgstr "UNIM daemon not connected"
+
+#: indicator.js
+#, javascript-format
+msgid "UNIM: %s"
+msgstr "UNIM: %s"
+
+#: prefs.js
+#, javascript-format
+msgid "이미 다른 단축키에서 쓰는 조합입니다: %s"
+msgstr "This combination is already used by another shortcut: %s"
+
+#: prefs.js
+msgid "한글 → 영어 (고정)"
+msgstr "Korean → English (fixed)"
+
+#: prefs.js
+msgid "자동 변환 (영어 ↔ 한글)"
+msgstr "Auto convert (English ↔ Korean)"
+
+#: prefs.js
+msgid "선택한 글을 한영 오타로 보고 변환해 교체합니다."
+msgstr "Treats the selected text as a Korean/English typing mistake, converts it and replaces it."
+
+#: prefs.js
+msgid "gksrmf → 한글, 한글 → gksrmf (방향은 자동 판별)"
+msgstr "gksrmf → 한글, 한글 → gksrmf (direction detected automatically)"
+
+#: indicator.js
+msgid "확장 설정 창을 열지 못했습니다."
+msgstr "Could not open the extension preferences."
+
+#: prefs.js
+msgid "선택한 글을 한영 오타로 보고 변환해 교체합니다. 지금은 실시간 입력기가 꺼져 있거나 X11 세션이라 변환되지 않습니다."
+msgstr "Treats the selected text as a Korean/English typing mistake, converts it and replaces it. Nothing is converted now: the real-time input method is off or this is an X11 session."
+
+#: indicator.js
+msgid "자동 오타 교정 설정을 바꾸지 못했습니다."
+msgstr "Could not change the auto typo fix setting."
+
+#: prefs.js
+msgid "ㅗ디ㅣㅐ → hello (항상 한글을 영어로)"
+msgstr "ㅗ디ㅣㅐ → hello (always Korean to English)"
+
+#: upgrade.js
+msgid "UNIM 이 업데이트되었습니다"
+msgstr "UNIM has been updated"
+
+#: upgrade.js
+msgid "지금 바꾸면 열려 있는 일부 앱은 다시 켤 때까지 한글이 입력되지 않습니다. 다음 로그인 때는 저절로 바뀝니다."
+msgstr "If you switch now, some open apps can't type Hangul until you restart them. Otherwise it switches the next time you log in."
+
+#: upgrade.js
+msgid "지금 바꾸기"
+msgstr "Switch now"

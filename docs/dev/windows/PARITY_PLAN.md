@@ -22,9 +22,9 @@
 |---|---|---|
 | 시스템 전역 입력 (모든 앱) | `unim_tsf.dll` | OS 로드, SYSTEM 설치 |
 | 상주 트레이 + 설정 UI + 기본입력기 토글 | `unim-windows.exe` | 로그인 사용자 |
-| 설정 저장소 (공유) | `%APPDATA%\unim\config.yaml` | `Config::load/save_to_default_path` |
+| 설정 저장소 (공유) | `%APPDATA%\unim\config.json` | `Config::load/save_to_default_path` |
 
-핵심: 두 프로세스는 daemon/DBus 없이 **config.yaml 파일을 공유**한다. unim-windows 가 쓰고
+핵심: 두 프로세스는 daemon/DBus 없이 **config.json 파일을 공유**한다. unim-windows 가 쓰고
 TSF DLL 이 읽는다. Linux 의 DBus `ConfigChanged` 전파가 없으므로 **TSF 측 config reload** 가 필요.
 
 ## 기능 격차 매핑
@@ -65,7 +65,7 @@ TSF DLL 이 읽는다. Linux 의 DBus `ConfigChanged` 전파가 없으므로 **T
 ### Phase 2 — 전체 설정 UI + config reload  *(Phase 1 위)*
 - unim-windows 설정 화면: AutoTypeFix(순/역 토글, 임계값 슬라이더 — 슬라이더 정책 준수),
   toggle_keys / hanja_keys, auto_english, 자판을 전부 노출. `save_to_default_path` 연동.
-- TSF reload: `OnSetFocus`/주기적 mtime 체크로 config.yaml 변경 시 엔진 재생성.
+- TSF reload: `OnSetFocus`/주기적 mtime 체크로 config.json 변경 시 엔진 재생성.
 
 ### Phase 3 — TSF 팝업 (한자 / 특수문자 / 이모지)
 - `key_handler` 에서 `engine.take_popup_action()` 처리 (현재 무시).

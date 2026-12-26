@@ -16,7 +16,6 @@
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
-use std::sync::Arc;
 
 use crate::audio::SpeechGate;
 use crate::engine::BackendChoice;
@@ -52,6 +51,8 @@ pub enum AsrIn {
     Relay(StageEvent),
     /// 서비스를 끝낸다 — 모델을 놓고 스레드를 끝낸다(상태 기계가 기다린다).
     Shutdown,
+    /// 다음 구간부터 쓸 모델 옵션(켤 때마다 설정에서 읽어 보낸다). 모델이 없으면 무시한다.
+    Options(unim::config::VoiceModelOptions),
     /// 모델을 (바꿔) 올린다. 올린 연산 장치 이름 또는 오류를 `reply` 로 돌려준다.
     Load {
         path: PathBuf,
@@ -92,7 +93,7 @@ struct Active {
 }
 
 /// 말 구간 자르기 단계. `rx` 가 닫히면 끝난다.
-pub fn vad_stage(rx: Receiver<VadIn>, asr: Sender<AsrIn>, out: Sender<Msg>) {
+pub fn vad_stage(rx: &Receiver<VadIn>, asr: &Sender<AsrIn>, out: &Sender<Msg>) {
     let ev = |e: StageEvent| {
         let _ = out.send(Msg::Stage(e));
     };
@@ -102,7 +103,7 @@ pub fn vad_stage(rx: Receiver<VadIn>, asr: Sender<AsrIn>, out: Sender<Msg>) {
             VadIn::Begin { session, cfg } => {
                 cur = Some(Active {
                     session,
-                    segmenter: Segmenter::new(cfg),
+                    segmenter: Segmenter::new(cfg, 0),
                     frozen: false,
                 });
             }
@@ -119,7 +120,7 @@ pub fn vad_stage(rx: Receiver<VadIn>, asr: Sender<AsrIn>, out: Sender<Msg>) {
                 for e in events {
                     match e {
                         VadEvent::Segment(seg) => {
-                            let _ = asr.send(AsrIn::Segment { session, pcm: seg });
+                            let _ = asr.send(AsrIn::Segment { session, pcm: seg.pcm });
                         }
                         VadEvent::IdleTimeout => {
                             a.frozen = true;
@@ -136,11 +137,10 @@ pub fn vad_stage(rx: Receiver<VadIn>, asr: Sender<AsrIn>, out: Sender<Msg>) {
                 }
             }
             VadIn::End { session, keep_last } => {
-                if let Some(mut a) = cur.take_if_session(session) {
-                    if let (true, Some(last)) = (keep_last, a.segmenter.finish()) {
-                        let _ = asr.send(AsrIn::Segment { session, pcm: last });
+                if let Some(mut a) = cur.take_if_session(session)
+                    && let (true, Some(last)) = (keep_last, a.segmenter.finish()) {
+                        let _ = asr.send(AsrIn::Segment { session, pcm: last.pcm });
                     }
-                }
                 let _ = asr.send(AsrIn::Ended { session });
             }
             #[cfg(test)]
@@ -170,10 +170,10 @@ impl TakeIfSession for Option<Active> {
 /// D-Bus 활성화·허브가 다시 띄운다.
 /// `cancel` 이 서 있으면 구간을 인식하지 않는다(시간 절약 — 상태 기계가 어차피 버린다).
 pub fn asr_stage(
-    rx: Receiver<AsrIn>,
-    out: Sender<Msg>,
-    host: Arc<dyn Host>,
-    cancel: Arc<AtomicBool>,
+    rx: &Receiver<AsrIn>,
+    out: &Sender<Msg>,
+    host: &dyn Host,
+    cancel: &AtomicBool,
 ) {
     let ev = |e: StageEvent| {
         let _ = out.send(Msg::Stage(e));
@@ -202,9 +202,14 @@ pub fn asr_stage(
                     eprintln!("unim-voice: 취소 요청 — 이 구간을 버림");
                     None
                 } else {
-                    rec.as_mut().map(|r| r.transcribe(&gate, &pcm))
+                    rec.as_mut().map(|r| r.transcribe(gate, &pcm))
                 };
                 ev(StageEvent::Heard { session, result });
+            }
+            AsrIn::Options(o) => {
+                if let Some(r) = rec.as_mut() {
+                    r.set_options(&o);
+                }
             }
             AsrIn::Ended { session } => ev(StageEvent::Ended { session }),
             #[cfg(test)]
