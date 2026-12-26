@@ -92,6 +92,8 @@ const COMMIT_ECHO_GUARD_MS = 300;
 /** 주입한 자가 BackSpace 를 기다리는 최대 시간(ms) — 넘기면 대기분을 버려 사용자 ⌫ 를 삼키지 않는다 */
 const SELF_BACKSPACE_TTL_MS = 1000;
 
+const CLUTTER_FLAG_REPEATED = Clutter.EventFlags?.REPEATED ?? (1 << 2);
+
 /** 마우스 버튼 눌림 비트 — 탐침이 `global.get_pointer()` 마스크에서 버튼만 뽑는 데 쓴다. */
 const POINTER_BUTTON_MASK = Clutter.ModifierType.BUTTON1_MASK |
                             Clutter.ModifierType.BUTTON2_MASK |
@@ -240,6 +242,10 @@ class UnimInputMethod extends Clutter.InputMethod {
         this._selfBackspaceRelease = 0;
         /** 자가 BS 기대 만료 시각(ms) — 이벤트가 끝내 안 오면 사용자 ⌫ 를 삼키지 않도록 버린다 */
         this._selfBackspaceDeadlineMs = 0;
+        /** 사용자의 ⌫ 가 눌려 있는가(주입분 제외) — 눌린 동안 주입한 BackSpace 는 mutter 가 버린다 */
+        this._userBackspaceDown = false;
+        /** ⌫ 를 떼거나 자동 반복이 시작될 때 한 번 부를 함수(교체 대기) — `waitBackspaceRelease` */
+        this._backspaceWaitHandler = null;
         /**
          * 마지막으로 받은 surrounding text와 cursor/anchor.
          * gedit/gnome-text-editor처럼 선택 정보를 보내지 않는 앱에서도
@@ -379,6 +385,12 @@ class UnimInputMethod extends Clutter.InputMethod {
                 return false;
             }
         }
+        if (keyval === Clutter.KEY_BackSpace) {
+            this._userBackspaceDown = eventType === Clutter.EventType.KEY_PRESS;
+            // 자동 반복이 시작됐으면 계속 지우려는 것이다 — 떼기를 기다리지 않고 교체를 마저 한다.
+            if (this._userBackspaceDown && (flags & CLUTTER_FLAG_REPEATED))
+                this._endBackspaceWait(false);
+        }
 
         // 수정자 키 단독 입력은 IM이 가로채지 않음 (return false)
         // → Mutter가 직접 처리하여 고정키(Sticky Keys) 등 접근성 기능 정상 작동
@@ -401,6 +413,7 @@ class UnimInputMethod extends Clutter.InputMethod {
         // (Mutter의 키 상태 추적 유지 — 누락 시 키 반복이 멈추지 않음)
         if (eventType !== Clutter.EventType.KEY_PRESS) {
             this.notify_key_event(event, false);
+            if (keyval === Clutter.KEY_BackSpace) this._endBackspaceWait(true);
             return true;
         }
 
@@ -514,6 +527,7 @@ class UnimInputMethod extends Clutter.InputMethod {
         unimProbe('focus_out', `gen=${this._facts.fieldGen}`);
         this._ffHoldUntilMs = 0;
         this._cancelReplace('focus_out', true);
+        this._userBackspaceDown = false;   // 뗌이 이 필드로 오지 않는다
         this._cancelPoke('focus_out');
         this._cancelDeferredPreedit();
         // 1. 커밋 최우선: 로컬 preedit 백업
@@ -1352,6 +1366,33 @@ class UnimInputMethod extends Clutter.InputMethod {
         this._selfBackspaceCount += count;
         this._selfBackspaceDeadlineMs = Date.now() + SELF_BACKSPACE_TTL_MS;
         unimLog('IME', `expectSelfBackspaces: +${count} (대기 PRESS=${this._selfBackspaceCount})`);
+    }
+
+    /**
+     * 사용자의 ⌫ 가 눌려 있으면 떼거나 자동 반복이 시작될 때 handler 를 한 번 부르기로 하고 true.
+     *
+     * mutter 는 같은 키의 눌림을 장치 구분 없이 세어, 이미 눌린 키의 press 를 버린다
+     * (meta-seat-impl.c `update_button_count`). 끌어오기·상용구 되돌리기처럼 ⌫ 가 교체를 일으키면
+     * 그 ⌫ 가 눌린 동안 vkbd 로 주입한 BackSpace 가 사라지므로 뗀 뒤에 보내야 한다.
+     * @param {function(boolean): void} handler - 인자는 뗐는가(false 면 아직 눌려 있다)
+     * @returns {boolean} 눌려 있지 않으면 false(handler 를 부르지 않는다)
+     */
+    waitBackspaceRelease(handler) {
+        if (!this._userBackspaceDown) return false;
+        this._backspaceWaitHandler = handler;
+        return true;
+    }
+
+    /** @private */
+    _endBackspaceWait(released) {
+        const handler = this._backspaceWaitHandler;
+        this._backspaceWaitHandler = null;
+        handler?.(released);
+    }
+
+    /** ⌫ 떼기 대기를 취소한다. */
+    cancelBackspaceWait() {
+        this._backspaceWaitHandler = null;
     }
 
     /** 주입한 BackSpace 중 아직 돌아오지 않은 것이 있는가(만료분 제외) */
