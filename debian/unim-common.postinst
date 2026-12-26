@@ -10,8 +10,8 @@ set -e
 case "$1" in
     configure)
         if [ -n "$2" ]; then
-            echo "unim-common: UNIM 이(가) 업데이트되었습니다. 새 버전을 적용하려면 재로그인하거나 'unim-daemon --replace' 를 실행하세요." >&2
-            echo "unim-common: UNIM has been updated. Log out and back in, or run 'unim-daemon --replace', to switch to the new version." >&2
+            echo "unim-common: UNIM 이(가) 업데이트되었습니다. GNOME 에서 0.5.2 이상을 쓰던 중이면 잠시 뒤 새 버전으로 바뀝니다. 그 밖에는 재로그인하세요." >&2
+            echo "unim-common: UNIM has been updated. On GNOME, sessions already running 0.5.2 or later switch by themselves shortly. Otherwise, log out and back in." >&2
         fi
         ;;
 esac

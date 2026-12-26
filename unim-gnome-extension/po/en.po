@@ -390,3 +390,15 @@ msgstr "Could not change the auto typo fix setting."
 #: prefs.js
 msgid "ㅗ디ㅣㅐ → hello (항상 한글을 영어로)"
 msgstr "ㅗ디ㅣㅐ → hello (always Korean to English)"
+
+#: upgrade.js
+msgid "UNIM 이 업데이트되었습니다"
+msgstr "UNIM has been updated"
+
+#: upgrade.js
+msgid "지금 바꾸면 열려 있는 일부 앱은 다시 켤 때까지 한글이 입력되지 않습니다. 다음 로그인 때는 저절로 바뀝니다."
+msgstr "If you switch now, some open apps can't type Hangul until you restart them. Otherwise it switches the next time you log in."
+
+#: upgrade.js
+msgid "지금 바꾸기"
+msgstr "Switch now"

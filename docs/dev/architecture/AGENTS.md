@@ -104,6 +104,7 @@ Wayland 키 이벤트 → vfunc_filter_key_event → KeyHandler → DBus Process
 | `make dev-gtk4` | GTK4 모듈 빌드 + 배포 |
 | `make dev-daemon` | 데몬 빌드 + 배포 |
 | `make dev-extension` | GNOME Extension 배포 (~/.local/share/) — 같은 UUID 의 시스템 설치본을 **가린다**, 개발 후 사본 삭제 |
+| `make dev-extension-hot` | 위와 같은 자리에 설치본 모양(적재기 + 판 폴더)으로 놓고 재로그인 없이 바꾼다 (처음 한 번만 재로그인) |
 
 ## 품질 규칙 (Zero Tolerance)
 

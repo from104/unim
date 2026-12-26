@@ -704,12 +704,18 @@ class UnimIndicator extends PanelMenu.Button {
         push('/usr/share/unim/help');
         push('/usr/local/share/unim/help');
 
-        let dir = this._extension?.path ?? null;
+        let dir = this._installPath();
         while (dir && dir !== '/') {
             push(GLib.build_filenamev([dir, 'help']));
             dir = GLib.path_get_dirname(dir);
         }
         return dirs;
+    }
+
+    /** 확장이 설치된 폴더. `_extension.path` 는 loader.js 가 실행용으로 떠 둔 사본이라 쓰지 않는다. */
+    _installPath() {
+        const ext = this._extension;
+        return (ext && Main.extensionManager?.lookup(ext.uuid)?.path) ?? ext?.path ?? null;
     }
 
     /**
@@ -723,7 +729,7 @@ class UnimIndicator extends PanelMenu.Button {
      * Rust 진입점은 `/opt/share/unim/help` 를 여는데 확장만 매뉴얼을 못 찾는다.
      */
     _installDataDir() {
-        let dir = this._extension?.path ?? null;
+        let dir = this._installPath();
         // uuid → extensions → gnome-shell → DATADIR
         for (let i = 0; i < 3 && dir && dir !== '/'; i++) {
             dir = GLib.path_get_dirname(dir);

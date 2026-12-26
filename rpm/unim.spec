@@ -322,6 +322,15 @@ find %{buildroot} -type f \( -name '*.so' -o -name '*.so.*' \) \
 # 마다 입력이 정지한다 — deb 쪽도 remove 전용으로 축소했으므로(M-30) 여기서도
 # erase($1=0) 로만 한정한다. pkill(procps-ng) 부재는 || : 로 무해.
 
+# 로그인해 있는 GNOME Shell 의 적재기(loader.js)에 새 판이 다 깔렸음을 알린다
+# (deb 의 unim-gnome.postinst 와 같다). 옛 패키지 파일까지 지워진 뒤인 posttrans 에서 한다.
+%posttrans gnome
+touch /run/unim-gnome-reload 2>/dev/null || :
+
+# 음성만 따로 올린 때에도 도는 옛 음성 서비스를 바꾸게 한다.
+%posttrans voice
+touch /run/unim-gnome-reload 2>/dev/null || :
+
 # M-30: %%preun 이 erase($1=0) 전용으로 축소돼 dnf upgrade 중에는 구 버전
 # unim-daemon 을 죽이지 않으므로, 새 버전 IM 모듈(.so)이 새로 뜨는 앱에 로드되는
 # 동안 구 데몬이 재로그인 전까지 계속 떠 있는 혼합 버전 상태가 된다. 지금은 D-Bus
@@ -330,8 +339,8 @@ find %{buildroot} -type f \( -name '*.so' -o -name '*.so.*' \) \
 # (신규 설치 후 구버전이 이미 하나 이상 존재)를 뜻한다.
 %post common
 if [ "$1" -ge 2 ]; then
-    echo "unim-common: UNIM 이(가) 업데이트되었습니다. 새 버전을 적용하려면 재로그인하거나 'unim-daemon --replace' 를 실행하세요." >&2
-    echo "unim-common: UNIM has been updated. Log out and back in, or run 'unim-daemon --replace', to switch to the new version." >&2
+    echo "unim-common: UNIM 이(가) 업데이트되었습니다. GNOME 에서 0.5.2 이상을 쓰던 중이면 잠시 뒤 새 버전으로 바뀝니다. 그 밖에는 재로그인하세요." >&2
+    echo "unim-common: UNIM has been updated. On GNOME, sessions already running 0.5.2 or later switch by themselves shortly. Otherwise, log out and back in." >&2
 fi
 
 %preun common

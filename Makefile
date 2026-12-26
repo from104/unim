@@ -299,6 +299,7 @@ install-voice:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DBUS_SERVICES_DIR)
 	install -m 755 target/release/unim-voice $(DESTDIR)$(BINDIR)/
 	sed "s|@BINDIR@|$(BINDIR)|g" scripts/org.atit.unim.Voice.service > $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service && chmod 644 $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service
+	@if [ -z "$(DESTDIR)" ] && [ -w /run ]; then touch /run/unim-gnome-reload; fi
 
 uninstall-voice:
 	rm -f $(DESTDIR)$(BINDIR)/unim-voice $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service
@@ -436,12 +437,9 @@ pack: gnome-extension
 	@rm -f $(ZIP_FILE) && cd unim-gnome-extension && zip -r ../$(ZIP_FILE) .
 
 install-gnome-extension: gnome-extension
-	@install -d "$(DESTDIR)$(GNOME_EXTENSION_DIR)"
-	@cp -rf unim-gnome-extension/* "$(DESTDIR)$(GNOME_EXTENSION_DIR)/"
-	@rm -rf "$(DESTDIR)$(GNOME_EXTENSION_DIR)/bin" \
-		"$(DESTDIR)$(GNOME_EXTENSION_DIR)/po" \
-		"$(DESTDIR)$(GNOME_EXTENSION_DIR)/SPEC.md"
-	@glib-compile-schemas "$(DESTDIR)$(GNOME_EXTENSION_DIR)/schemas"
+	@scripts/stage-gnome-extension.sh "$(DESTDIR)$(GNOME_EXTENSION_DIR)"
+	@# 도는 셸의 적재기에 설치가 끝났음을 알린다(deb postinst·rpm posttrans 와 같은 파일).
+	@if [ -z "$(DESTDIR)" ] && [ -w /run ]; then touch /run/unim-gnome-reload; fi
 	@echo "✅ GNOME Extension 설치 완료!"
 	@if [ -z "$(DESTDIR)" ] && [ -d "$$HOME/.local/share/gnome-shell/extensions/$(UUID)" ]; then \
 		echo "⚠️  $$HOME/.local/share/gnome-shell/extensions/$(UUID) 가 있다 — 같은 UUID 의 사용자 사본이" \

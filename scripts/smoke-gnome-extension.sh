@@ -80,10 +80,7 @@ SVC_EOF
 LIVE_DAEMON_BEFORE="$(pgrep -x unim-daemon | sort | paste -sd' ')"
 
 EXT_STAGE="$SMOKE_DATA/gnome-shell/extensions/$UUID"
-mkdir -p "$EXT_STAGE"
-cp -rf "$ROOT/unim-gnome-extension/." "$EXT_STAGE/"
-rm -rf "$EXT_STAGE/bin" "$EXT_STAGE/po" "$EXT_STAGE/SPEC.md"
-glib-compile-schemas "$EXT_STAGE/schemas"
+"$ROOT/scripts/stage-gnome-extension.sh" "$EXT_STAGE"
 echo "워크트리 확장 스테이징: $EXT_STAGE"
 
 # --wayland-display 를 고유하게 줘서 실제 세션의 소켓 이름과 부딪히지 않게 한다.
@@ -141,6 +138,11 @@ dconf write /org/gnome/shell/extensions/unim/shortcut-normal "@as []"
       gdbus emit --session -o /org/atit/unim/Voice -s org.atit.unim.Voice.Result "'시험'" true >/dev/null 2>&1
       gdbus emit --session -o /org/atit/unim/Voice -s org.atit.unim.Voice.Unrecognized >/dev/null 2>&1
   done ) &
+# 패키지 업그레이드 흉내: 내용이 같은 판을 새 이름으로 놓고 설치 끝 신호를 준다. 로그인 없이 바뀌어야 한다.
+( until compgen -G "$XDG_RUNTIME_DIR/unim/gnome-shell/extensions/$UNIM_SMOKE_UUID/*" >/dev/null; do sleep 0.5; done
+  sleep 3
+  cd "$UNIM_SMOKE_EXT_DIR" && mv "$(cat current)" 9.9.9-upgraded && echo 9.9.9-upgraded >current.tmp && mv current.tmp current
+  touch "$UNIM_EXT_RELOAD_STAMP" ) &
 exec gnome-shell --wayland --headless --no-x11 --virtual-monitor 800x600 \
                   --wayland-display "$UNIM_SMOKE_WL_DISPLAY"
 INNER_EOF
@@ -148,6 +150,7 @@ chmod +x "$INNER"
 
 timeout -s TERM "$TIMEOUT" env UNIM_DEVELOP=1 LANG=C.UTF-8 \
     XDG_CONFIG_HOME="$SMOKE_CFG" XDG_DATA_HOME="$SMOKE_DATA" XDG_RUNTIME_DIR="$SMOKE_RUN" \
+    UNIM_SMOKE_EXT_DIR="$EXT_STAGE" UNIM_EXT_RELOAD_STAMP="$SMOKE_RUN/unim-gnome-reload" \
     UNIM_SMOKE_UUID="$UUID" UNIM_SMOKE_WL_DISPLAY="$DISPLAY_NAME" \
     UNIM_SMOKE_DAEMON_BIN="$DAEMON_BIN" UNIM_SMOKE_DAEMON_LOG="$LOG.daemon" \
     dbus-run-session -- "$INNER" >"$LOG" 2>&1
@@ -189,7 +192,8 @@ for marker in '\[unim-extension\] Extension 활성화 시작' \
               '\[unim-ime\] IME 활성화' \
               '\[unim-extension\] Extension 활성화 완료' \
               '\[unim-voice\] 음성 막대 상태 listening' \
-              '\[unim-voice\] 음성 막대 결과 입력함'; do
+              '\[unim-voice\] 음성 막대 결과 입력함' \
+              '\[unim-upgrade\] 9\.9\.9-upgraded 로 바꿈'; do
     if ! grep -qE "$marker" "$LOG"; then
         echo "❌ 로그에 없어야 할 공백: ${marker//\\/}"
         fail=1

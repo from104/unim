@@ -12,6 +12,7 @@ UNIM(Universal Next-generation Input Method) 프로젝트에 대한 모든 주�
 
 ### 추가됨
 
+- GNOME: 패키지를 올리면 로그아웃하지 않아도 새 판으로 바뀐다. 입력을 잠깐 멈추면 확장·데몬·팝업·음성 서비스가 함께 바뀌고, 쓰던 칸과 한/영 상태는 그대로 이어진다. 데몬이 바뀌면 다시 켤 때까지 한글이 끊기는 앱(X11 앱, UNIM 의 GTK·Qt 모듈을 쓰는 앱)이 열려 있으면 바꾸지 않고 「지금 바꾸기」 알림으로 묻는다. 0.5.2 부터의 업그레이드에 적용되며, 0.5.1 이하에서 0.5.2 로 올릴 때는 한 번 다시 로그인해야 한다
 - 상용구: 등록한 약어 뒤에 `..` 를 치면 등록한 글로 바뀐다(`메일..` → 이메일 주소). 바로 `Shift+Backspace` 를 누르면 되돌아가고, `Ctrl+Shift+F8` 은 등록 창을 연다(글을 선택해 두면 약어 칸에 채운다). 설정 앱 「상용구」 페이지에서 추가·고치기·검색·정렬·파일 가져오기·내보내기를 하고, `unim-cli snippet`(`list`·`add`·`edit`·`remove`·`import`·`export`·`path`)으로도 다룬다. 등록한 항목이 있을 때만 동작하고 자동 오타 교정보다 우선한다. 비밀번호 칸에서는 꺼지며 약어와 내용은 로그에 남기지 않는다. 저장 파일은 설정 폴더의 `snippets.toml`
 - 두벌식 순아래(`ko_2bul_noshift`) 자판: Shift 없이 두벌식을 친다. 같은 자음을 두 번 치면 쌍자음(`ㄱㄱㅗ` = `꼬`), `ㅕㅣ` = `ㅖ`, `ㅑㅣ` = `ㅒ`. 받침과 겹치는 자리는 표준 두벌식처럼 나누고(`ㅎㅏㄱㄱㅛ` = `학교`), 끝 모음을 한 번 더 치면 앞 받침을 끌어와 쌍자음으로 만든다(`ㅎㅏㄱㄱㅛㅛ` = `하꾜`). 끌어온 직후 Backspace 를 누르거나 같은 모음을 또 치면 되돌아간다(뒤의 것은 `korean-vowel-pull-stretch-cancel` 로 끌 수 있음). 자판 명세는 `schema_version` 4 의 `supports_vowel_pull` 필드로 이 동작을 켠다
 - 홀로 쌍자음 풀어쓰기 추가: 같은 자음을 연타해 만든 쌍초성 하나만 조합 중일 때(모음 없음, 낱말 안 앞 글자 없음) Space 를 치면 낱자음 둘로 확정(`ㄱ`,`ㄱ`,Space = `ㄱㄱ `). 세벌식과 두벌식 순아래에서 쓴다. 자판 명세에 `unpack_lone_double_on_space` 필드 추가(schema_version 4, 기본 꺼짐, `ko_2bul_noshift`·`ko_3bul_noshift` 는 `false` 명시), 사용자 설정 `engine.korean.unpack_lone_double`(`layout`·`on`·`off`, 기본 `layout`)이 이를 덮어쓴다. 설정 앱·`unim-cli config set korean-unpack-lone-double`·D-Bus `korean_unpack_lone_double`·Windows 예비 설정창·키맵 스튜디오에서 다룬다. `ko_3bul_noshift` 는 다른 변경 없이 schema_version 4(자판 버전 1.1)로 올림
