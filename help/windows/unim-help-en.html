@@ -260,6 +260,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#faq--q38-does-voice-input-send-my-voice-anywhere-why-is-the-model-downloaded-separately">Q38. Does voice input send my voice anywhere? Why is the model downloaded separately?</a></li>
 <li><a href="#faq--q39-how-do-i-install-voice-input">Q39. How do I install voice input?</a></li>
 <li><a href="#faq--q40-the-voice-input-hotkey-conflicts-with-another-program">Q40. The voice input hotkey conflicts with another program.</a></li>
+<li><a href="#faq--q41-what-changes-when-i-upgrade-from-051-or-older-to-052">Q41. What changes when I upgrade from 0.5.1 or older to 0.5.2?</a></li>
 <li><a href="#faq--read-more">Read more</a></li>
 </ol>
 </li>
@@ -364,7 +365,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <li><code>msiexec /x</code> from an elevated PowerShell (rarely needed — the two options above figure out the product code for you)</li>
 </ul>
 <blockquote>
-<p><strong>Voice input is a separate product.</strong> If you installed it, remove <strong>UNIM Voice Input</strong> separately under <strong>Settings → Apps → Installed apps</strong> — uninstalling UNIM does not remove it. Downloaded recognition models stay in <code>%LOCALAPPDATA%\unim\models\</code> (335 MB to 1.4 GB); delete that folder yourself if you no longer need them.</p>
+<p><strong>Voice input is removed together with UNIM</strong> (it has been part of UNIM since 0.5.2). Downloaded recognition models, however, stay in <code>%LOCALAPPDATA%\unim\models\</code> (335 MB to 1.4 GB); delete that folder yourself if you no longer need them.</p>
 </blockquote>
 <blockquote>
 <p><code>unregister-tsf.bat</code> is <strong>not an uninstaller.</strong> It only unregisters the input method's COM entries; your files and settings stay put. For full removal, use one of the three methods above.</p>
@@ -731,6 +732,7 @@ Digit 1   만세 大韓民國| 만만세
 <li><strong>Forward (English→Korean)</strong>: you thought you were in Korean mode but were actually in English, so <code>gksrmf</code> came out — replaced with <code>한글</code> as soon as the keys clearly read as Korean, usually while you are still typing the word. If the keys also look like the beginning of an English word (e.g. <code>thro</code>, as in "throw"), UNIM waits for the next key; when you then press Space it corrects the word at that point (<code>thro␣</code> → <code>소개 </code>). Complete English words such as <code>the</code> are never touched. Enter and Tab do not trigger a correction.</li>
 <li><strong>Reverse (Korean→English)</strong>: opposite — <code>ㅈㅁㅍㄷ</code> becomes <code>wave</code>.</li>
 </ul>
+<p>If you did not want a correction, press <strong><code>Ctrl+Z</code> right away, before any other key</strong>, to get back what you typed.</p>
 <h5 id="user-guide--suppression-dictionary-blacklist--user-learning">Suppression dictionary (Blacklist) — user learning</h5>
 <p>When a particular word keeps getting corrected against your wishes:</p>
 <ol>
@@ -1062,7 +1064,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <section class="doc" id="keyboard-shortcuts">
 <h2 id="keyboard-shortcuts--keyboard-shortcuts-guide">Keyboard Shortcuts Guide</h2>
 <p><strong>🪟 Windows</strong></p>
-<p>On Windows, UNIM runs as a <strong>TSF</strong> (Text Services Framework — the standard Windows mechanism for plugging an input method into applications) input method. There is no step for registering a desktop-wide shortcut the way Linux compositors require (the one exception is the optional voice input hotkey, which you can change in the settings app). Instead UNIM intercepts keys <strong>inside the application you are typing in</strong>, or you drive it from the language bar in the taskbar. This document covers only the parts that <strong>differ on Windows</strong>.</p>
+<p>On Windows, UNIM runs as a <strong>TSF</strong> (Text Services Framework — the standard Windows mechanism for plugging an input method into applications) input method. There is no step for registering a desktop-wide shortcut the way Linux compositors require (the one exception is the voice input hotkey, which you can change in the settings app). Instead UNIM intercepts keys <strong>inside the application you are typing in</strong>, or you drive it from the language bar in the taskbar. This document covers only the parts that <strong>differ on Windows</strong>.</p>
 <p>Keys handled by the input engine itself — popup navigation, commit, cancel, backspace during composition — are <strong>identical to Linux</strong>. See <a href="#user-guide--6-key-cheat-sheet">user manual §6 Key cheat sheet</a> for that list.</p>
 <blockquote>
 <p>Korean original: <a href="unim-help-ko.html#keyboard-shortcuts"><code>README-ko.md</code></a></p>
@@ -1075,7 +1077,8 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 </tbody></table>
 </div>
 <p>If you have a selection, that selection is the target; otherwise the word before the cursor is. UNIM <strong>decides the direction</strong> (English→Korean or Korean→English) on its own, so there is no separate key per direction. Think of it as the two GNOME keys <code>Super+K</code> / <code>Shift+Super+K</code> merged into one.</p>
-<p>This is separate from the <strong>automatic</strong> correction in <a href="#user-guide--44-autotypefix">4.4 AutoTypeFix</a> — it is a <strong>manual conversion you trigger yourself</strong>. Use it to fix a word that automatic correction left alone.</p>
+<p>UNIM also intercepts these keys, only when they apply: <code>Ctrl+Z</code> right after an automatic correction (back to what you typed), <code>Shift+Backspace</code> right after a snippet expands (undo), and <code>Ctrl+Shift+F8</code> (add-snippet window).</p>
+<p><code>Ctrl + Shift + Space</code> is separate from the <strong>automatic</strong> correction in <a href="#user-guide--44-autotypefix">4.4 AutoTypeFix</a> — it is a <strong>manual conversion you trigger yourself</strong>. Use it to fix a word that automatic correction left alone.</p>
 <blockquote>
 <p>This key only works inside an app where UNIM is the active input method. If another input method is selected, the key goes to that one first.</p>
 </blockquote>
@@ -1257,8 +1260,10 @@ Each answer carries at least one line of "why it works that way" so you can use 
 <tr><td><code>ㅕㅣ</code>, <code>ㅑㅣ</code></td><td>ㅖ, ㅒ</td><td></td></tr>
 <tr><td><code>ㅎㅏㄱㄱㅛ</code></td><td>학교</td><td>next to a final consonant it splits like the standard layout</td></tr>
 <tr><td><code>ㅎㅏㄱㄱㅛㅛ</code></td><td>하꾜</td><td>typing the last vowel once more pulls the final into a double initial. Backspace right after undoes it</td></tr>
+<tr><td><code>ㅎㅏㄱㄱㅛㅛㅛ</code></td><td>학교ㅛㅛ</td><td>the same vowel three times counts as stretching and undoes the pull. Turn this off with <code>unim-cli config set korean-vowel-pull-stretch-cancel false</code></td></tr>
 </tbody></table>
 </div>
+<p>In apps connected through IBus, and in legacy fields and IMM32 apps (other than terminals) on Windows, the already committed syllable cannot be rewritten, so nothing is pulled and the text stays as typed. In Windows terminals, moving or clicking the mouse while typing the word also stops the pull.</p>
 <blockquote>
 <p>Note: Qwerty Sebeolsik (<code>ko_3bul_qwerty</code>) is preserved as a research reference, not as a built-in.
 Copy <code>docs/references/keymaps/ko_3bul_qwerty_v2.json</code> to <code>~/.config/unim/layouts/ko_3bul_qwerty.json</code> to activate it as a user profile.</p>
@@ -1560,11 +1565,20 @@ $env:UNIM_VERSION='v0.5.2'; irm https://raw.githubusercontent.com/from104/unim/m
 <ul>
 <li><strong>Windows</strong>: nothing extra to install. It is part of UNIM (since 0.5.2), and upgrading UNIM removes the separate "UNIM Voice Input" of 0.5.1 or older.</li>
 </ul>
-<p>After installing, download a model in the settings app's "Voice input" page and press <code>Ctrl+Shift+Insert</code> to start. To remove it, uninstall only the voice package (on Windows, "UNIM Voice Input" under Settings, Apps); UNIM itself is not affected.</p>
+<p>After installing, download a model in the settings app's "Voice input" page and press <code>Ctrl+Shift+Insert</code> to start. On Linux, to remove it uninstall only the <code>unim-voice</code> package; UNIM itself is not affected. On Windows it is part of UNIM and is not removed separately; deleting the downloaded models makes the voice bar and hotkey disappear again.</p>
 <hr />
 <h3 id="faq--q40-the-voice-input-hotkey-conflicts-with-another-program">Q40. The voice input hotkey conflicts with another program.</h3>
 <p>Change the default <code>Ctrl+Shift+Insert</code> to another combination under the settings app's "Voice input", "Voice input toggle hotkey".</p>
 <p>On Windows, if another program already holds the same key and registration fails, a notice appears; change it to another combination in the settings app. The checklist for when voice input does not work is in <a href="#troubleshooting--15-2-windows--voice-input-does-not-work">Troubleshooting</a>.</p>
+<hr />
+<h3 id="faq--q41-what-changes-when-i-upgrade-from-051-or-older-to-052">Q41. What changes when I upgrade from 0.5.1 or older to 0.5.2?</h3>
+<ul>
+<li><strong>Settings files become JSON.</strong> On the first run UNIM converts the old YAML settings and user dictionaries once and keeps the old files. If you go back to 0.5.1 it reads the old settings, but not values changed in the meantime.</li>
+<li><strong>The voice model list changes.</strong> Zipformer Korean and Dolphin small are gone, and Qwen3-ASR 0.6B is new. Old model files you downloaded stay on disk; delete them yourself if you no longer need them.</li>
+<li><strong>The separate "UNIM Voice Input" is removed automatically</strong>, because voice input is now part of UNIM. Downloaded models and settings stay.</li>
+<li><strong>Reboot or sign in again</strong> after installing. Apps left open keep using the old input method until you restart them.</li>
+</ul>
+<p>The full list is in the <a href="https://github.com/from104/unim/blob/main/CHANGELOG.md">changelog</a>.</p>
 <hr />
 <h3 id="faq--read-more">Read more</h3>
 <ul>

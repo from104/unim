@@ -17,7 +17,7 @@ unim (0.5.2-1) unstable; urgency=medium
     bus.
   * Build needs Rust 1.95; zbus 5, gtk4 0.11, Rust edition 2024.
 
- -- Seo Kihyun <from104@gmail.com>  Tue, 22 Dec 2026 09:00:00 +0900
+ -- Seo Kihyun <from104@gmail.com>  Sun, 27 Dec 2026 09:00:00 +0900
 
 unim (0.5.1-1) unstable; urgency=medium
 

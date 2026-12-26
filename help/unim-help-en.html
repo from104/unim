@@ -262,6 +262,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#faq--q38-does-voice-input-send-my-voice-anywhere-why-is-the-model-downloaded-separately">Q38. Does voice input send my voice anywhere? Why is the model downloaded separately?</a></li>
 <li><a href="#faq--q39-how-do-i-install-voice-input">Q39. How do I install voice input?</a></li>
 <li><a href="#faq--q40-the-voice-input-hotkey-conflicts-with-another-program">Q40. The voice input hotkey conflicts with another program.</a></li>
+<li><a href="#faq--q41-what-changes-when-i-upgrade-from-051-or-older-to-052">Q41. What changes when I upgrade from 0.5.1 or older to 0.5.2?</a></li>
 <li><a href="#faq--read-more">Read more</a></li>
 </ol>
 </li>
@@ -373,6 +374,13 @@ export XMODIFIERS="@im=unim"
 <p>Disable or remove IBus to avoid conflicts:</p>
 <pre><code class="language-bash">sudo apt remove ibus
 </code></pre>
+<p>The extension's <code>enable-ime</code> option (the extension handles Korean input itself) is on by default since 0.5.2. If you turned it off yourself, it stays off.</p>
+<h5 id="user-guide--updating-on-gnome">Updating on GNOME</h5>
+<ul>
+<li><strong>From 0.5.1 or older to 0.5.2</strong>: log out and back in once after installing.</li>
+<li><strong>From 0.5.2 on</strong>: no re-login needed. When you pause typing for a moment, the extension, daemon, popup and voice service switch to the new version by themselves; the focused field and the Korean/English mode carry over.</li>
+<li>If an X11 app, or an app using UNIM's GTK or Qt module, is open, UNIM does not switch by itself but asks with a <strong>"Switch now"</strong> notification. After switching, those apps cannot type Korean until you restart them, so finish what you are doing first.</li>
+</ul>
 <h4 id="user-guide--24-first-korean-keystroke-60-seconds">2.4 First Korean keystroke (60 seconds)</h4>
 <ol>
 <li>Open a text editor (e.g. GNOME Text Editor, Kate).</li>
@@ -728,6 +736,8 @@ unim-cli dict hanja path                                   # file location
 <li><strong>Forward (English→Korean)</strong>: you thought you were in Korean mode but were actually in English, so <code>gksrmf</code> came out — replaced with <code>한글</code> as soon as the keys clearly read as Korean, usually while you are still typing the word. If the keys also look like the beginning of an English word (e.g. <code>thro</code>, as in "throw"), UNIM waits for the next key; when you then press Space it corrects the word at that point (<code>thro␣</code> → <code>소개 </code>). Complete English words such as <code>the</code> are never touched. Enter and Tab do not trigger a correction.</li>
 <li><strong>Reverse (Korean→English)</strong>: opposite — <code>ㅈㅁㅍㄷ</code> becomes <code>wave</code>.</li>
 </ul>
+<p>If you did not want a correction, press <strong><code>Ctrl+Z</code> right away, before any other key</strong>, to get back what you typed.
+On Linux this works only for forward (English→Korean) corrections. After a reverse (Korean→English) correction, <code>Ctrl+Z</code> deletes the corrected word without bringing the original back, so you have to type it again (known issue).</p>
 <h5 id="user-guide--suppression-dictionary-blacklist--user-learning">Suppression dictionary (Blacklist) — user learning</h5>
 <p>When a particular word keeps getting corrected against your wishes:</p>
 <ol>
@@ -1457,8 +1467,10 @@ systemctl --user start unim-daemon
 <tr><td><code>ㅕㅣ</code>, <code>ㅑㅣ</code></td><td>ㅖ, ㅒ</td><td></td></tr>
 <tr><td><code>ㅎㅏㄱㄱㅛ</code></td><td>학교</td><td>next to a final consonant it splits like the standard layout</td></tr>
 <tr><td><code>ㅎㅏㄱㄱㅛㅛ</code></td><td>하꾜</td><td>typing the last vowel once more pulls the final into a double initial. Backspace right after undoes it</td></tr>
+<tr><td><code>ㅎㅏㄱㄱㅛㅛㅛ</code></td><td>학교ㅛㅛ</td><td>the same vowel three times counts as stretching and undoes the pull. Turn this off with <code>unim-cli config set korean-vowel-pull-stretch-cancel false</code></td></tr>
 </tbody></table>
 </div>
+<p>In apps connected through IBus, and in legacy fields and IMM32 apps (other than terminals) on Windows, the already committed syllable cannot be rewritten, so nothing is pulled and the text stays as typed. In Windows terminals, moving or clicking the mouse while typing the word also stops the pull.</p>
 <blockquote>
 <p>Note: Qwerty Sebeolsik (<code>ko_3bul_qwerty</code>) is preserved as a research reference, not as a built-in.
 Copy <code>docs/references/keymaps/ko_3bul_qwerty_v2.json</code> to <code>~/.config/unim/layouts/ko_3bul_qwerty.json</code> to activate it as a user profile.</p>
@@ -1778,13 +1790,22 @@ sudo apt remove 'unim*'
 <ul>
 <li><strong>Linux</strong>: run <code>install.sh</code>, which asks whether to install voice input too (<code>--with-voice</code> installs it without asking, <code>--no-voice</code> skips it without asking), or download <code>unim-voice_*.deb</code> (or <code>unim-voice-*.rpm</code>) from the <a href="https://github.com/from104/unim/releases">releases page</a> and install it with <code>sudo apt install ./unim-voice_*.deb</code> (<code>sudo dnf install ./unim-voice-*.rpm</code>). A graphics card is used through Vulkan.</li>
 </ul>
-<p>After installing, download a model in the settings app's "Voice input" page and press <code>Ctrl+Shift+Insert</code> to start. To remove it, uninstall only the voice package (on Windows, "UNIM Voice Input" under Settings, Apps); UNIM itself is not affected.</p>
+<p>After installing, download a model in the settings app's "Voice input" page and press <code>Ctrl+Shift+Insert</code> to start. On Linux, to remove it uninstall only the <code>unim-voice</code> package; UNIM itself is not affected. On Windows it is part of UNIM and is not removed separately; deleting the downloaded models makes the voice bar and hotkey disappear again.</p>
 <hr />
 <h3 id="faq--q40-the-voice-input-hotkey-conflicts-with-another-program">Q40. The voice input hotkey conflicts with another program.</h3>
 <p>Change the default <code>Ctrl+Shift+Insert</code> to another combination under the settings app's "Voice input", "Voice input toggle hotkey".</p>
 <p>On Linux you can also use the CLI. Give several keys separated by commas, or leave it empty to turn the hotkey off (the microphone button on the small voice bar still works).</p>
 <pre><code class="language-bash">unim-cli config set voice-toggle-keys "Ctrl+Shift+Insert,Super+F10"
 </code></pre>
+<hr />
+<h3 id="faq--q41-what-changes-when-i-upgrade-from-051-or-older-to-052">Q41. What changes when I upgrade from 0.5.1 or older to 0.5.2?</h3>
+<ul>
+<li><strong>Settings files become JSON.</strong> On the first run UNIM converts the old YAML settings and user dictionaries once and keeps the old files. If you go back to 0.5.1 it reads the old settings, but not values changed in the meantime.</li>
+<li><strong>The voice model list changes.</strong> Zipformer Korean and Dolphin small are gone, and Qwen3-ASR 0.6B is new. Old model files you downloaded stay on disk; delete them yourself if you no longer need them.</li>
+<li><strong>Log out and back in once.</strong> On GNOME this is the last time: updates after 0.5.2 switch by themselves without a re-login (see <a href="#user-guide--updating-on-gnome">Updating on GNOME</a>).</li>
+<li><strong>On GNOME Wayland, the UNIM extension handles Korean input by default (<code>enable-ime</code>).</strong> If you turned it off yourself, it stays off.</li>
+</ul>
+<p>The full list is in the <a href="https://github.com/from104/unim/blob/main/CHANGELOG.md">changelog</a>.</p>
 <hr />
 <h3 id="faq--read-more">Read more</h3>
 <ul>

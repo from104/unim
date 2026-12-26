@@ -259,6 +259,9 @@ Shift 없이 치는 두벌식이다. 자판 배열은 표준 두벌식과 같고
 | `ㅕㅣ`, `ㅑㅣ` | ㅖ, ㅒ | |
 | `ㅎㅏㄱㄱㅛ` | 학교 | 받침과 겹치면 표준 두벌식처럼 나눈다 |
 | `ㅎㅏㄱㄱㅛㅛ` | 하꾜 | 끝 모음을 한 번 더 치면 앞 받침을 끌어와 쌍자음으로 만든다. 직후 Backspace 로 되돌린다 |
+| `ㅎㅏㄱㄱㅛㅛㅛ` | 학교ㅛㅛ | 같은 모음을 세 번 치면 늘여 쓴 것으로 보고 끌어오기를 되돌린다. `unim-cli config set korean-vowel-pull-stretch-cancel false` 로 끌 수 있다 |
+
+IBus 로 연결된 앱과 Windows 의 옛 입력란·IMM32 앱(터미널 제외)에서는 이미 확정된 앞 글자를 고칠 수 없어 끌어오지 않고 친 그대로 둔다. Windows 터미널에서는 낱말을 치는 중에 마우스를 움직이거나 누르면 끌어오지 않는다.
 
 > 참고: 쿼티형 세벌식(`ko_3bul_qwerty`)은 빌트인이 아닌 연구 자료로만 보존된다.
 > `docs/references/keymaps/ko_3bul_qwerty_v2.json`을 `~/.config/unim/layouts/ko_3bul_qwerty.json`으로 복사하면 사용자 프로필로 활성화된다.
@@ -882,7 +885,7 @@ sudo apt remove 'unim*'
 - **Windows**: 따로 설치할 것이 없다. UNIM 에 들어 있고(0.5.2 부터), 0.5.1 까지의 별도 「UNIM Voice Input」 은 UNIM 을 올릴 때 자동으로 지워진다.
 <!-- @endplatform -->
 
-설치한 뒤 설정 앱의 「음성 입력」에서 모델을 받고, `Ctrl+Shift+Insert` 를 눌러 켠다. 필요 없어지면 패키지(Windows 는 설정 → 앱의 「UNIM Voice Input」)만 지우면 되고, UNIM 본체에는 영향이 없다.
+설치한 뒤 설정 앱의 「음성 입력」에서 모델을 받고, `Ctrl+Shift+Insert` 를 눌러 켠다. 리눅스에서는 필요 없어지면 `unim-voice` 패키지만 지우면 되고, UNIM 본체에는 영향이 없다. Windows 에서는 UNIM 의 일부라 따로 지우지 않는다. 받은 모델을 지우면 음성 막대와 단축키가 다시 사라진다.
 
 ---
 
@@ -901,6 +904,23 @@ unim-cli config set voice-toggle-keys "Ctrl+Shift+Insert,Super+F10"
 <!-- @platform:windows -->
 Windows 는 다른 프로그램이 이미 같은 키를 잡고 있어 등록에 실패하면 알림이 뜬다. 그때 설정 앱에서 다른 조합으로 바꾼다. 안 될 때의 확인 순서는 [트러블슈팅](../troubleshooting/README-ko.md#15-2-windows--음성-입력이-안-된다)에 있다.
 <!-- @endplatform -->
+
+---
+
+## Q41. 0.5.1 이하에서 0.5.2 로 올리면 무엇이 달라지나요?
+
+- **설정 파일이 JSON 으로 바뀐다.** 처음 실행할 때 옛 YAML 설정과 사용자 사전을 한 번 옮기고 옛 파일은 남겨 둔다. 0.5.1 로 되돌아가면 옛 설정을 그대로 읽지만, 그사이 바꾼 값은 옛 파일에 없다.
+- **음성 모델 목록이 바뀐다.** Zipformer Korean·Dolphin small 이 빠지고 Qwen3-ASR 0.6B 가 들어왔다. 이미 받은 옛 모델 파일은 남으므로 필요 없으면 직접 지운다.
+<!-- @platform:linux -->
+- **한 번 다시 로그인한다.** GNOME 은 이번이 마지막이고, 0.5.2 이후의 업데이트는 다시 로그인하지 않아도 저절로 바뀐다([사용자 매뉴얼 「GNOME 에서 업데이트」](../user-guide/README-ko.md#gnome-에서-업데이트)).
+- **GNOME Wayland 에서는 UNIM 확장이 한글 입력을 맡는 설정(`enable-ime`)이 기본으로 켜진다.** 직접 끈 적이 있으면 꺼진 채로 남는다.
+<!-- @endplatform -->
+<!-- @platform:windows -->
+- **따로 설치했던 「UNIM Voice Input」 은 자동으로 지워진다.** 음성 입력이 UNIM 에 들어왔기 때문이며, 받아 둔 모델과 설정은 남는다.
+- 설치한 뒤 **재부팅하거나 다시 로그인한다.** 켜 둔 앱은 다시 켜기 전까지 옛 입력기를 쓴다.
+<!-- @endplatform -->
+
+새 기능 전체는 [변경 이력](../../../CHANGELOG-ko.md)에 있다.
 
 ---
 

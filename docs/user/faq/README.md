@@ -258,6 +258,9 @@ The 2-set layout without Shift. Keys are where the standard layout has them; onl
 | `ㅕㅣ`, `ㅑㅣ` | ㅖ, ㅒ | |
 | `ㅎㅏㄱㄱㅛ` | 학교 | next to a final consonant it splits like the standard layout |
 | `ㅎㅏㄱㄱㅛㅛ` | 하꾜 | typing the last vowel once more pulls the final into a double initial. Backspace right after undoes it |
+| `ㅎㅏㄱㄱㅛㅛㅛ` | 학교ㅛㅛ | the same vowel three times counts as stretching and undoes the pull. Turn this off with `unim-cli config set korean-vowel-pull-stretch-cancel false` |
+
+In apps connected through IBus, and in legacy fields and IMM32 apps (other than terminals) on Windows, the already committed syllable cannot be rewritten, so nothing is pulled and the text stays as typed. In Windows terminals, moving or clicking the mouse while typing the word also stops the pull.
 
 > Note: Qwerty Sebeolsik (`ko_3bul_qwerty`) is preserved as a research reference, not as a built-in.
 > Copy `docs/references/keymaps/ko_3bul_qwerty_v2.json` to `~/.config/unim/layouts/ko_3bul_qwerty.json` to activate it as a user profile.
@@ -886,7 +889,7 @@ It is **optional** and not part of the default install. Install it separately as
 - **Windows**: nothing extra to install. It is part of UNIM (since 0.5.2), and upgrading UNIM removes the separate "UNIM Voice Input" of 0.5.1 or older.
 <!-- @endplatform -->
 
-After installing, download a model in the settings app's "Voice input" page and press `Ctrl+Shift+Insert` to start. To remove it, uninstall only the voice package (on Windows, "UNIM Voice Input" under Settings, Apps); UNIM itself is not affected.
+After installing, download a model in the settings app's "Voice input" page and press `Ctrl+Shift+Insert` to start. On Linux, to remove it uninstall only the `unim-voice` package; UNIM itself is not affected. On Windows it is part of UNIM and is not removed separately; deleting the downloaded models makes the voice bar and hotkey disappear again.
 
 ---
 
@@ -905,6 +908,23 @@ unim-cli config set voice-toggle-keys "Ctrl+Shift+Insert,Super+F10"
 <!-- @platform:windows -->
 On Windows, if another program already holds the same key and registration fails, a notice appears; change it to another combination in the settings app. The checklist for when voice input does not work is in [Troubleshooting](../troubleshooting/README.md#15-2-windows--voice-input-does-not-work).
 <!-- @endplatform -->
+
+---
+
+## Q41. What changes when I upgrade from 0.5.1 or older to 0.5.2?
+
+- **Settings files become JSON.** On the first run UNIM converts the old YAML settings and user dictionaries once and keeps the old files. If you go back to 0.5.1 it reads the old settings, but not values changed in the meantime.
+- **The voice model list changes.** Zipformer Korean and Dolphin small are gone, and Qwen3-ASR 0.6B is new. Old model files you downloaded stay on disk; delete them yourself if you no longer need them.
+<!-- @platform:linux -->
+- **Log out and back in once.** On GNOME this is the last time: updates after 0.5.2 switch by themselves without a re-login (see [Updating on GNOME](../user-guide/README.md#updating-on-gnome)).
+- **On GNOME Wayland, the UNIM extension handles Korean input by default (`enable-ime`).** If you turned it off yourself, it stays off.
+<!-- @endplatform -->
+<!-- @platform:windows -->
+- **The separate "UNIM Voice Input" is removed automatically**, because voice input is now part of UNIM. Downloaded models and settings stay.
+- **Reboot or sign in again** after installing. Apps left open keep using the old input method until you restart them.
+<!-- @endplatform -->
+
+The full list is in the [changelog](../../../CHANGELOG.md).
 
 ---
 

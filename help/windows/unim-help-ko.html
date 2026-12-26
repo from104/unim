@@ -260,6 +260,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#faq--q38-음성-입력은-내-목소리를-어딘가로-보내나요-모델은-왜-따로-받나요">Q38. 음성 입력은 내 목소리를 어딘가로 보내나요? 모델은 왜 따로 받나요?</a></li>
 <li><a href="#faq--q39-음성-입력은-어떻게-설치하나요">Q39. 음성 입력은 어떻게 설치하나요?</a></li>
 <li><a href="#faq--q40-음성-입력-단축키가-다른-프로그램과-겹칩니다">Q40. 음성 입력 단축키가 다른 프로그램과 겹칩니다.</a></li>
+<li><a href="#faq--q41-051-이하에서-052-로-올리면-무엇이-달라지나요">Q41. 0.5.1 이하에서 0.5.2 로 올리면 무엇이 달라지나요?</a></li>
 <li><a href="#faq--더-읽을-거리">더 읽을 거리</a></li>
 </ol>
 </li>
@@ -364,7 +365,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <li>관리자 PowerShell 에서 <code>msiexec /x</code> (제품 코드는 위 두 방법이 알아서 처리하므로 보통 필요 없다)</li>
 </ul>
 <blockquote>
-<p><strong>음성 입력은 별도 제품이다.</strong> 설치했다면 <strong>설정 → 앱 → 설치된 앱</strong> 에서 <strong>UNIM Voice Input</strong> 을 따로 제거한다. UNIM 을 제거해도 함께 지워지지 않는다. 받아 둔 인식 모델(335MB~1.4GB)은 <code>%LOCALAPPDATA%\unim\models\</code> 에 남으니, 필요 없으면 그 폴더를 직접 지운다.</p>
+<p><strong>음성 입력도 함께 지워진다</strong>(0.5.2 부터 UNIM 에 들어 있다). 다만 받아 둔 인식 모델(335MB~1.4GB)은 <code>%LOCALAPPDATA%\unim\models\</code> 에 남으니, 필요 없으면 그 폴더를 직접 지운다.</p>
 </blockquote>
 <blockquote>
 <p><code>unregister-tsf.bat</code> 은 <strong>제거 도구가 아니다.</strong> 입력기 COM 등록만 해제하는 보조 스크립트라 파일과 설정은 그대로 남는다. 완전 제거는 위 세 방법을 쓴다.</p>
@@ -731,6 +732,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <li><strong>Forward (영→한)</strong>: 한글 모드인 줄 알았는데 영문 모드라 <code>gksrmf</code>이 그대로 나가버린 경우 → 키가 분명히 한글로 읽히는 순간(보통 단어를 치는 도중) 자동으로 <code>한글</code>로 교체. 영어 단어의 앞부분처럼도 보이는 입력(예: <code>thro</code> — throw 의 앞부분)은 다음 키를 기다리고, 이어서 스페이스를 누르면 그 시점에 교정한다(<code>thro␣</code> → <code>소개 </code>). <code>the</code> 같은 완전한 영어 단어는 건드리지 않는다. Enter·Tab 은 교정을 일으키지 않는다.</li>
 <li><strong>Reverse (한→영)</strong>: 반대로 <code>ㅈㅁㅍㄷ</code>처럼 한글로 영타를 친 경우 → <code>wave</code>로 교체.</li>
 </ul>
+<p>원하지 않는 교정이면 <strong>다른 키를 치기 전에 바로 <code>Ctrl+Z</code></strong> 를 누른다. 친 글로 되돌아간다.</p>
 <h5 id="user-guide--억제-사전-blacklist--사용자-학습">억제 사전 (Blacklist) — 사용자 학습</h5>
 <p>특정 단어가 매번 잘못 교정되면 UNIM이 알아서 학습한다.</p>
 <ol>
@@ -1060,7 +1062,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <section class="doc" id="keyboard-shortcuts">
 <h2 id="keyboard-shortcuts--키보드-단축키-가이드">키보드 단축키 가이드</h2>
 <p><strong>🪟 Windows</strong></p>
-<p>Windows에서 UNIM은 <strong>TSF</strong>(Text Services Framework — 윈도우가 앱에 입력기를 물려 주는 표준 규격) 방식으로 동작합니다. 리눅스처럼 데스크톱 전역 단축키를 등록하는 절차가 없고(선택 설치인 음성 입력 단축키만 예외이며 설정 앱에서 바꿀 수 있습니다), 대신 UNIM이 <strong>앱 안에서 직접</strong> 키를 가로채거나 작업표시줄의 언어바로 조작합니다. 이 문서는 그중 <strong>Windows에서만 다른 부분</strong>을 정리합니다.</p>
+<p>Windows에서 UNIM은 <strong>TSF</strong>(Text Services Framework — 윈도우가 앱에 입력기를 물려 주는 표준 규격) 방식으로 동작합니다. 리눅스처럼 데스크톱 전역 단축키를 등록하는 절차가 없고(음성 입력 단축키만 예외이며 설정 앱에서 바꿀 수 있습니다), 대신 UNIM이 <strong>앱 안에서 직접</strong> 키를 가로채거나 작업표시줄의 언어바로 조작합니다. 이 문서는 그중 <strong>Windows에서만 다른 부분</strong>을 정리합니다.</p>
 <p>팝업 안 이동·확정·취소, 조합 중 백스페이스처럼 <strong>입력 엔진이 처리하는 키는 리눅스와 완전히 동일</strong>합니다. 그 목록은 <a href="#user-guide--6-키-매핑-치트시트">사용자 매뉴얼 §6 키 매핑 치트시트</a>를 보세요.</p>
 <blockquote>
 <p>영문 버전: <a href="unim-help-en.html#keyboard-shortcuts"><code>README.md</code></a></p>
@@ -1073,7 +1075,8 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 </tbody></table>
 </div>
 <p>선택 영역이 있으면 그 영역이, 없으면 커서 앞 단어가 대상입니다. 변환 방향(영→한 / 한→영)은 <strong>UNIM이 알아서 판단</strong>하므로 방향별로 키가 나뉘어 있지 않습니다. 리눅스 GNOME의 <code>Super+K</code> / <code>Shift+Super+K</code> 두 키를 하나로 합친 것이라고 보면 됩니다.</p>
-<p>이 기능은 <a href="#user-guide--44-자동-오타-교정-autotypefix">4.4 자동 오타 교정</a>의 <strong>자동</strong> 교정과 별개인, <strong>사용자가 직접 트리거하는 수동 변환</strong>입니다. 자동 교정이 손대지 않고 지나간 단어를 뒤늦게 고칠 때 쓰세요.</p>
+<p>다음 키는 해당하는 때에만 가로챕니다: 자동 교정 직후의 <code>Ctrl+Z</code>(친 글로 되돌리기), 상용구가 바뀐 직후의 <code>Shift+Backspace</code>(되돌리기), <code>Ctrl+Shift+F8</code>(상용구 등록 창).</p>
+<p><code>Ctrl + Shift + Space</code> 는 <a href="#user-guide--44-자동-오타-교정-autotypefix">4.4 자동 오타 교정</a>의 <strong>자동</strong> 교정과 별개인, <strong>사용자가 직접 트리거하는 수동 변환</strong>입니다. 자동 교정이 손대지 않고 지나간 단어를 뒤늦게 고칠 때 쓰세요.</p>
 <blockquote>
 <p>이 키는 UNIM이 활성화된 앱 안에서만 동작합니다. 다른 입력기가 선택돼 있으면 그 입력기에게 먼저 전달됩니다.</p>
 </blockquote>
@@ -1255,8 +1258,10 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <tr><td><code>ㅕㅣ</code>, <code>ㅑㅣ</code></td><td>ㅖ, ㅒ</td><td></td></tr>
 <tr><td><code>ㅎㅏㄱㄱㅛ</code></td><td>학교</td><td>받침과 겹치면 표준 두벌식처럼 나눈다</td></tr>
 <tr><td><code>ㅎㅏㄱㄱㅛㅛ</code></td><td>하꾜</td><td>끝 모음을 한 번 더 치면 앞 받침을 끌어와 쌍자음으로 만든다. 직후 Backspace 로 되돌린다</td></tr>
+<tr><td><code>ㅎㅏㄱㄱㅛㅛㅛ</code></td><td>학교ㅛㅛ</td><td>같은 모음을 세 번 치면 늘여 쓴 것으로 보고 끌어오기를 되돌린다. <code>unim-cli config set korean-vowel-pull-stretch-cancel false</code> 로 끌 수 있다</td></tr>
 </tbody></table>
 </div>
+<p>IBus 로 연결된 앱과 Windows 의 옛 입력란·IMM32 앱(터미널 제외)에서는 이미 확정된 앞 글자를 고칠 수 없어 끌어오지 않고 친 그대로 둔다. Windows 터미널에서는 낱말을 치는 중에 마우스를 움직이거나 누르면 끌어오지 않는다.</p>
 <blockquote>
 <p>참고: 쿼티형 세벌식(<code>ko_3bul_qwerty</code>)은 빌트인이 아닌 연구 자료로만 보존된다.
 <code>docs/references/keymaps/ko_3bul_qwerty_v2.json</code>을 <code>~/.config/unim/layouts/ko_3bul_qwerty.json</code>으로 복사하면 사용자 프로필로 활성화된다.</p>
@@ -1558,11 +1563,20 @@ $env:UNIM_VERSION='v0.5.2'; irm https://raw.githubusercontent.com/from104/unim/m
 <ul>
 <li><strong>Windows</strong>: 따로 설치할 것이 없다. UNIM 에 들어 있고(0.5.2 부터), 0.5.1 까지의 별도 「UNIM Voice Input」 은 UNIM 을 올릴 때 자동으로 지워진다.</li>
 </ul>
-<p>설치한 뒤 설정 앱의 「음성 입력」에서 모델을 받고, <code>Ctrl+Shift+Insert</code> 를 눌러 켠다. 필요 없어지면 패키지(Windows 는 설정 → 앱의 「UNIM Voice Input」)만 지우면 되고, UNIM 본체에는 영향이 없다.</p>
+<p>설치한 뒤 설정 앱의 「음성 입력」에서 모델을 받고, <code>Ctrl+Shift+Insert</code> 를 눌러 켠다. 리눅스에서는 필요 없어지면 <code>unim-voice</code> 패키지만 지우면 되고, UNIM 본체에는 영향이 없다. Windows 에서는 UNIM 의 일부라 따로 지우지 않는다. 받은 모델을 지우면 음성 막대와 단축키가 다시 사라진다.</p>
 <hr />
 <h3 id="faq--q40-음성-입력-단축키가-다른-프로그램과-겹칩니다">Q40. 음성 입력 단축키가 다른 프로그램과 겹칩니다.</h3>
 <p>기본 단축키 <code>Ctrl+Shift+Insert</code> 는 설정 앱 「음성 입력」의 「음성 입력 토글 단축키」에서 다른 조합으로 바꿀 수 있다.</p>
 <p>Windows 는 다른 프로그램이 이미 같은 키를 잡고 있어 등록에 실패하면 알림이 뜬다. 그때 설정 앱에서 다른 조합으로 바꾼다. 안 될 때의 확인 순서는 <a href="#troubleshooting--15-2-windows--음성-입력이-안-된다">트러블슈팅</a>에 있다.</p>
+<hr />
+<h3 id="faq--q41-051-이하에서-052-로-올리면-무엇이-달라지나요">Q41. 0.5.1 이하에서 0.5.2 로 올리면 무엇이 달라지나요?</h3>
+<ul>
+<li><strong>설정 파일이 JSON 으로 바뀐다.</strong> 처음 실행할 때 옛 YAML 설정과 사용자 사전을 한 번 옮기고 옛 파일은 남겨 둔다. 0.5.1 로 되돌아가면 옛 설정을 그대로 읽지만, 그사이 바꾼 값은 옛 파일에 없다.</li>
+<li><strong>음성 모델 목록이 바뀐다.</strong> Zipformer Korean·Dolphin small 이 빠지고 Qwen3-ASR 0.6B 가 들어왔다. 이미 받은 옛 모델 파일은 남으므로 필요 없으면 직접 지운다.</li>
+<li><strong>따로 설치했던 「UNIM Voice Input」 은 자동으로 지워진다.</strong> 음성 입력이 UNIM 에 들어왔기 때문이며, 받아 둔 모델과 설정은 남는다.</li>
+<li>설치한 뒤 <strong>재부팅하거나 다시 로그인한다.</strong> 켜 둔 앱은 다시 켜기 전까지 옛 입력기를 쓴다.</li>
+</ul>
+<p>새 기능 전체는 <a href="https://github.com/from104/unim/blob/main/CHANGELOG-ko.md">변경 이력</a>에 있다.</p>
 <hr />
 <h3 id="faq--더-읽을-거리">더 읽을 거리</h3>
 <ul>
