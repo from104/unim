@@ -15,6 +15,10 @@ path = "src/main.rs"
 [dependencies]
 unim-num.workspace = true
 unim = { path = ".." }
+# 자판 파일 검사·저장(키맵 스튜디오와 같은 규칙).
+unim-keymap-common = { path = "../unim-keymap-common" }
+# 자판 파일 선택 창(Linux 는 xdg-desktop-portal). 키맵 스튜디오와 같은 판을 쓴다.
+rfd = "0.17"
 # 상용구 목록의 등록·수정일을 지역 시각으로 보인다(루트 크레이트와 같은 버전).
 jiff.workspace = true
 # default-features 해제 + winit/skia 명시: 기본 feature 는 Qt 백엔드를 포함하는데,
@@ -31,6 +35,8 @@ slint = { workspace = true, features = [
     "renderer-skia",
     "accessibility",
     "compat-1-2",
+    # Windows 파일 선택 창의 부모 창 지정(rfd set_parent).
+    "raw-window-handle-06",
 ] }
 # 상용구 트리거 칸이 창 비활성화와 칸 떠남을 가릴 때 winit 창의 포커스를 본다. Linux 는 아래에서
 # app_id 지정에도 쓴다. 버전은 slint 와 같아야 한다.
@@ -43,6 +49,8 @@ i-slint-backend-winit = { workspace = true, features = [
 # (main.rs 는 cfg(not(windows)) 폴백으로 크로스 체크 가능).
 [target.'cfg(windows)'.dependencies]
 unim-windows-common = { path = "../unim-windows-common" }
+# 자판 파일 선택 창을 문서 폴더에서 연다.
+dirs.workspace = true
 # 음성 입력 카드(마이크 조사·GPU 조사·모델 받기/지우기)의 공용 구현. default-features = false 로 트레이(ksni)는
 # 뺀다. zbus·tokio 는 gui-common 의 일반 의존이라 따라온다(unim-cli 가 이미 Windows 에서 같은 그래프를 쓴다).
 unim-gui-common = { path = "../unim-gui-common", default-features = false }

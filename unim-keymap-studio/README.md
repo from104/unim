@@ -82,7 +82,7 @@ state/
   editor_state.rs    EditorState — 복사 후 편집(copy-on-edit), 메타·조합·rule_set·key_meta·save/save_as
 helpers/
   jamo_catalog.rs    초(19)/중(21)/종(27) 자모 카탈로그 — 종성은 첫가끝 자모
-  name_validator.rs  이름 충돌·정규식 검증
+(이름 검증·가져오기 검사는 설정 앱과 함께 쓰는 ../unim-keymap-common/src/{name_validator,import}.rs)
 translations/        Slint 문구 영어 번역(.po). 원문은 한국어, Rust 쪽 문구는 locales/*.yml
 ```
 

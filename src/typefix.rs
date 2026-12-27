@@ -186,6 +186,10 @@ impl KoreanSimulator {
                 );
             }
 
+            // 갈마들이 (`key_meta.galma`): 엔진과 같은 판정 함수로 모음·받침을 고른다.
+            if let Some(g) = self.key_meta.get(&c).and_then(|m| m.galma.as_ref()).filter(|g| !g.is_empty()) {
+                alt_jamo = self.context.resolve_galma(g, self.keyboard_map.get(&c).copied());
+            }
             match alt_jamo.or_else(|| self.keyboard_map.get(&c).copied()) {
                 Some(JamoEnum::Special(special)) => {
                     self.context.commit();
@@ -242,8 +246,27 @@ pub fn eng_to_kor(text: &str, korean_layout: &str, english_layout: &str) -> Stri
 pub fn kor_to_eng(text: &str, korean_layout: &str, english_layout: &str) -> String {
     let en_keymap = crate::config::english_layout_keymap_name(english_layout);
     let resolved = crate::keystroke::resolve_korean_keymap(korean_layout, &en_keymap);
+    let by_table = |t: &str| korean_to_keystrokes(t, &resolved.keyboard_map, resolved.is_three_bul);
 
-    korean_to_keystrokes(text, &resolved.keyboard_map, resolved.is_three_bul)
+    if !resolved.key_meta.values().any(|m| m.galma.as_ref().is_some_and(|g| !g.is_empty())) {
+        return by_table(text);
+    }
+    // 갈마들이 자판은 받침을 Shift 없는 모음 글쇠로 친다(3-P3 「넣」 = `hrd`). 배열 표를 거꾸로 읽으면
+    // `hrD` 가 나오므로 음절마다 실제 키열을 찾는다. 영문으로 치려던 글은 대개 소문자라 Shift 없는
+    // 키열을 먼저 찾는다. 음절이 아닌 글자는 표를 쓴다.
+    let mut sim = KoreanSimulator::from_layouts(korean_layout, english_layout);
+    let mut seen: HashMap<char, String> = HashMap::new();
+    text.chars()
+        .map(|c| {
+            seen.entry(c)
+                .or_insert_with(|| {
+                    syllable_keystrokes_in(&mut sim, c, false)
+                        .or_else(|| syllable_keystrokes_with(&mut sim, c))
+                        .unwrap_or_else(|| by_table(&c.to_string()))
+                })
+                .clone()
+        })
+        .collect()
 }
 
 /// 한글 음절 하나를 치려면 어떤 키를 눌러야 하는지 — 자판의 키→자모 맵에서 **검색**한다.
@@ -270,6 +293,11 @@ pub fn syllable_keystrokes(
 /// [`syllable_keystrokes`] 의 준비된 시뮬레이터 판 — 음절마다 자판을 다시 읽지 않도록
 /// 호출자가 [`KoreanSimulator::new`] 한 번으로 만든 것을 재사용한다(사용자 `active_rule_sets` 반영).
 pub fn syllable_keystrokes_with(sim: &mut KoreanSimulator, syllable: char) -> Option<String> {
+    syllable_keystrokes_in(sim, syllable, true)
+}
+
+/// [`syllable_keystrokes_with`] 의 본체. `shift` 가 거짓이면 Shift 없는 키만 쓴다.
+fn syllable_keystrokes_in(sim: &mut KoreanSimulator, syllable: char, shift: bool) -> Option<String> {
     let (tc, tj, tt) = split_syllable(syllable)?;
 
     // 목표 자모의 구성 자모 닫힘(자기 자신 포함) — 조합 규칙 결과를 앞·뒤로 풀어 간다.
@@ -299,8 +327,10 @@ pub fn syllable_keystrokes_with(sim: &mut KoreanSimulator, syllable: char) -> Op
     };
     let strict = Some((closure(tc), closure(tj), tt.map(closure)));
 
-    search_syllable_keys(sim, syllable, (tc, tj, tt), strict.as_ref())
-        .or_else(|| search_syllable_keys(&mut *sim, syllable, (tc, tj, tt), None))
+    let mut keys: Vec<char> = sim.keyboard_map.keys().copied().filter(|&k| shift || !is_shifted_key(k)).collect();
+    keys.sort_unstable();
+    search_syllable_keys(sim, &keys, syllable, (tc, tj, tt), strict.as_ref())
+        .or_else(|| search_syllable_keys(&mut *sim, &keys, syllable, (tc, tj, tt), None))
 }
 
 type SlotSets = (
@@ -313,6 +343,7 @@ type SlotSets = (
 /// 가리지 않는다(느리지만 더 넓다).
 fn search_syllable_keys(
     sim: &mut KoreanSimulator,
+    keys: &[char],
     syllable: char,
     (tc, tj, tt): (char, char, Option<char>),
     allowed: Option<&SlotSets>,
@@ -358,18 +389,13 @@ fn search_syllable_keys(
         }
     };
 
-    let mut keys: Vec<char> = sim.keyboard_map.keys().copied().collect();
-    keys.sort_unstable();
-    let shifted_of =
-        |k: char| !(k.is_ascii_lowercase() || k.is_ascii_digit() || "`-=[];',./\\".contains(k));
-
     let mut level: Vec<Vec<char>> = vec![Vec::new()];
     let mut budget: u32 = 30_000;
     for _depth in 0..6 {
         let mut next: Vec<Vec<char>> = Vec::new();
         let mut best: Option<Vec<char>> = None;
         for prefix in &level {
-            for &k in &keys {
+            for &k in keys {
                 if budget == 0 {
                     return None;
                 }
@@ -382,8 +408,8 @@ fn search_syllable_keys(
                     let better = match &best {
                         None => true,
                         Some(b) => {
-                            seq.iter().filter(|&&c| shifted_of(c)).count()
-                                < b.iter().filter(|&&c| shifted_of(c)).count()
+                            seq.iter().filter(|&&c| is_shifted_key(c)).count()
+                                < b.iter().filter(|&&c| is_shifted_key(c)).count()
                         }
                     };
                     if better {
@@ -403,6 +429,11 @@ fn search_syllable_keys(
         level = next;
     }
     None
+}
+
+/// Shift 를 눌러야 나오는 글자인지(영문 자판 공통).
+fn is_shifted_key(k: char) -> bool {
+    !(k.is_ascii_lowercase() || k.is_ascii_digit() || "`-=[];',./\\".contains(k))
 }
 
 /// 조합형 자모(초성 U+1100.., 중성 U+1161.., 종성 U+11A8..)를 호환 자모로. 그 외는 그대로.
@@ -546,6 +577,7 @@ mod tests {
                     to: "ㅅ".to_string(),
                     fallback: "x".to_string(),
                 }),
+                galma: None,
             },
         );
         assert_eq!(sim.convert("kfx"), "갓");

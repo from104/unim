@@ -18,9 +18,11 @@
 
 use std::fmt;
 
-use super::builder::{build_combined_jamo_map, unpack_lone_double_targets, vowel_pull_targets};
+use super::builder::{
+    build_combined_jamo_map, is_jong_text, is_jung_text, unpack_lone_double_targets, vowel_pull_targets,
+};
 use super::registry::ProfileRegistry;
-use super::schema::{KeyLayout, LayoutMetadata, LayoutProfile, LayoutRows};
+use super::schema::{KeyLayout, KeyMeta, LayoutMetadata, LayoutProfile, LayoutRows};
 
 /// 상속 해석 실패 원인.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -80,6 +82,8 @@ pub fn resolve(
 /// - `language == "korean"`, `type == "2bul"` (끌어오기는 두벌식 도깨비불 규칙 위에서만 정의된다)
 /// - 모아치기(`supports_moachigi`)와 함께 쓰지 않음
 ///
+/// 갈마들이(`key_meta.galma`)는 [`validate_galma`] 가 본다.
+///
 /// 끌어올 대상(`X+X=XX`)이 있는지는 여기서 보지 않는다. 활성 규칙 세트는 사용자 설정
 /// (`active_rule_sets`)이 상속 해석 **뒤에** 덮어쓰므로, 엔진이 최종 조합 맵으로 대상을 구하고
 /// 비어 있으면 끌어오기를 끈다. 저장 전 검사는 [`vowel_pull_problem`] 이 따로 알린다.
@@ -88,6 +92,7 @@ pub fn resolve(
 ///
 /// 실패하면 `InheritError` 를 돌려준다.
 pub fn validate_resolved(p: &LayoutProfile) -> Result<(), InheritError> {
+    validate_galma(p)?;
     if !p.vowel_pull_enabled() {
         return Ok(());
     }
@@ -104,6 +109,67 @@ pub fn validate_resolved(p: &LayoutProfile) -> Result<(), InheritError> {
         return invalid("supports_vowel_pull cannot be combined with supports_moachigi");
     }
     Ok(())
+}
+
+/// 갈마들이(v5 `key_meta.galma`) 검증 — `LAYOUT_PROFILE_V5.md` §4.
+///
+/// 규칙 세트는 사용자 설정이 상속 해석 **뒤에** 켜고 끄므로, 꺼진 세트까지 모두 본다.
+fn validate_galma(p: &LayoutProfile) -> Result<(), InheritError> {
+    let invalid = |reason: String| {
+        Err(InheritError::Invalid {
+            profile: p.name.clone(),
+            reason,
+        })
+    };
+    let on = |m: &KeyMeta| m.galma.as_ref().is_some_and(|g| !g.is_empty());
+    if !p.all_key_meta().any(|(_, m)| on(m)) {
+        return Ok(());
+    }
+    if p.language != "korean" || !p.is_three_bul() {
+        return invalid("key_meta.galma needs language \"korean\" and a 3-set (\"3bul\") type".into());
+    }
+    if p.moachigi.is_some() {
+        return invalid("key_meta.galma cannot be combined with supports_moachigi".into());
+    }
+    for (key, meta) in p.all_key_meta().filter(|(_, m)| on(m)) {
+        let Some(g) = &meta.galma else { continue };
+        for (field, value, is_role) in [
+            ("jung", &g.jung, is_jung_text as fn(&str) -> bool),
+            ("jung_join", &g.jung_join, is_jung_text),
+            ("jong", &g.jong, is_jong_text),
+        ] {
+            if let Some(v) = value
+                && !is_role(v)
+            {
+                let want = if field == "jong" { "final consonant (U+11A8-U+11C2)" } else { "vowel" };
+                return invalid(format!("key_meta '{key}': galma.{field} '{v}' is not a single {want}"));
+            }
+        }
+        if p.all_key_meta().any(|(k, m)| k == key && m.context_alt.is_some()) {
+            return invalid(format!("key_meta '{key}' uses both galma and context_alt"));
+        }
+    }
+    Ok(())
+}
+
+/// 갈마들이 자판에 이중모음 조합 규칙은 있는데 이중모음을 만들 글쇠 표시가 없으면 그 사유.
+///
+/// 표시(`vowel_combine_head: true` 또는 `galma.jung_join`)가 없으면 뒤 글쇠가 늘 받침이 되어 이중모음을
+/// 못 칠 수 있다. 자판은 그대로 쓸 수 있으므로 막지 않는다. 키맵 스튜디오가 저장할 때 알리는 용도.
+#[must_use]
+pub fn galma_head_problem(p: &LayoutProfile) -> Option<String> {
+    let has_jong = p
+        .all_key_meta()
+        .any(|(_, m)| m.galma.as_ref().is_some_and(|g| !g.is_empty()));
+    let has_head = p.all_key_meta().any(|(_, m)| {
+        m.vowel_combine_head == Some(true) || m.galma.as_ref().is_some_and(|g| g.jung_join.is_some())
+    });
+    let has_jung_rule = p.combinations.as_ref().is_some_and(|c| !c.jung.is_empty());
+    (has_jong && has_jung_rule && !has_head).then(|| {
+        "galma is used but no key has vowel_combine_head: true, so some compound vowels may be \
+         impossible to type"
+            .to_string()
+    })
 }
 
 /// 끌어오기를 켠 자판인데 활성 조합에 대상(`X+X=XX` 된소리 쌍초성)이 없으면 그 사유.
@@ -376,6 +442,52 @@ mod tests {
         assert_eq!(r.schema_version, 4);
         assert!(vowel_pull_problem(&r).is_none());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    // ── v5 key_meta.galma ───────────────────────────────────────
+
+    #[test]
+    fn galma_rules_are_checked_after_inheritance() {
+        let json = |ver: u8, ty: &str, extra: &str| {
+            format!(
+                r#"{{"schema_version":{ver},"language":"korean","name":"g","type":"{ty}",
+                    "layout":{{"upper":{{}},"lower":{{}}}},{extra}}}"#
+            )
+        };
+        let check = |ver: u8, ty: &str, extra: &str| -> Result<LayoutProfile, String> {
+            let p = parse_profile_str(&json(ver, ty, extra)).map_err(|e| e.to_string())?;
+            resolve(&p, &reg_builtin_only()).map_err(|e| e.to_string())
+        };
+        let ok = r#""key_meta":{"d":{"galma":{"jong":"ᇂ"}}}"#;
+        assert!(check(5, "3bul", ok).is_ok());
+        // 꺼진 규칙 세트에 있어도 똑같이 본다.
+        let in_set = |g: &str| format!(r#""rule_sets":{{"r":{{"active":false,"key_meta":{{"d":{g}}}}}}}"#);
+        for (ver, ty, extra, why) in [
+            (4, "3bul", ok.to_string(), "schema_version 5"),
+            (4, "3bul", in_set(r#"{"galma":{}}"#), "schema_version 5"),
+            (5, "2bul", ok.to_string(), "3-set"),
+            (5, "3bul", format!(r#"{ok},"supports_moachigi":true"#), "supports_moachigi"),
+            (5, "3bul", in_set(r#"{"galma":{"jong":"ㅎ"}}"#), "galma.jong"),
+            (5, "3bul", in_set(r#"{"galma":{"jung":"ᇂ"}}"#), "galma.jung"),
+            (5, "3bul", in_set(r#"{"galma":{"jung_join":"ㅣㅣ"}}"#), "galma.jung_join"),
+            (5, "3bul", in_set(r#"{"galma":{"jung":"ㆍ"}}"#), "galma.jung"),
+            // 390 의 `/` 에는 `context_alt` 가 있다 — 부모에 나뉘어 있어도 잡는다.
+            (5, "3bul", r#""inherits":"ko_3bul390","key_meta":{"/":{"galma":{"jong":"ᇂ"}}}"#.into(), "context_alt"),
+        ] {
+            let err = check(ver, ty, &extra).expect_err(&extra);
+            assert!(err.contains(why), "{extra}: {err}");
+        }
+        // 빈 galma 는 끄는 표시라 다른 규칙과 부딪히지 않는다.
+        let off = r#""inherits":"ko_3bul390","key_meta":{"/":{"galma":{}}}"#;
+        assert!(check(5, "3bul", off).is_ok());
+
+        // 이중모음 규칙이 있는데 우선 글쇠가 없으면 알린다(막지는 않는다).
+        let with = |m: &str| {
+            let extra = format!(r#""inherits":"ko_3bul390","key_meta":{{"d":{{"galma":{{"jong":"ᇂ"}}}}{m}}}"#);
+            galma_head_problem(&check(5, "3bul", &extra).unwrap())
+        };
+        assert!(with("").is_some());
+        assert!(with(r#","9":{"vowel_combine_head":true}"#).is_none());
     }
 
     // ── 테스트 유틸 ─────────────────────────────────────────────

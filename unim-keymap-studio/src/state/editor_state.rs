@@ -10,10 +10,10 @@ use std::path::PathBuf;
 
 use serde::Serialize;
 use unim::keystroke::profile::{
-    builtin::BUILTIN_NAMES, resolve_active_rule_set_names, resolve_inherits, CombinationsBlock,
-    KeyMeta, LayoutProfile, LayoutRows, LocalizedText, MoachigiSpec, ProfileRegistry, RawTriple, RuleSet,
+    builtin::BUILTIN_NAMES, galma_head_problem, resolve_active_rule_set_names, resolve_inherits,
+    CombinationsBlock, GalmaAlt, KeyMeta, LayoutProfile, LayoutRows, LocalizedText, MoachigiSpec, ProfileRegistry, RawTriple, RuleSet,
 };
-use unim_keymap_common::normalize::normalize_profile_jamo;
+use unim_keymap_common::normalize::{canonical_char, normalize_profile_jamo, JamoScope};
 use unim_keymap_common::{inactive_rule_set_warning, save_profile_json, validate_profile, SaveError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,6 +47,8 @@ pub enum SaveNote {
     InactiveBroken(String),
     /// 홀로 쌍자음 풀어쓰기를 켰는데 쌍초성 규칙이 꺼진 규칙 세트에만 있다(그 세트를 켜야 동작).
     UnpackNeedsRuleSet,
+    /// 갈마들이 자판인데 이중모음을 먼저 만들 글쇠를 정하지 않았다(일부 이중모음을 못 칠 수 있다).
+    GalmaNeedsHead,
 }
 
 /// JSON 표현이 같은지 — `PartialEq` 가 없는 스키마 타입의 비교용.
@@ -455,6 +457,9 @@ impl EditorState {
         if unim_keymap_common::unpack_lone_double_needs_rule_set(&out, registry).is_some() {
             self.save_notes.push(SaveNote::UnpackNeedsRuleSet);
         }
+        if galma_head_problem(&self.buf).is_some() {
+            self.save_notes.push(SaveNote::GalmaNeedsHead);
+        }
         self.dirty = false;
         self.unsaved_new = false;
         self.original = self.buf.clone();
@@ -663,6 +668,71 @@ impl EditorState {
             self.dirty = true;
         }
         removed
+    }
+
+    /// 갈마들이(`galma`)를 쓸 수 있는 자판인지 — 한글 세벌식이고 모아치기가 아니다.
+    pub fn can_use_galma(&self) -> bool {
+        self.buf.language == "korean" && self.buf.is_three_bul() && self.buf.moachigi.is_none()
+    }
+
+    /// 한 글쇠에 모음과 받침이 아래·위로 놓인 자리를 찾아 전역 갈마들이를 채운다. 채운 자리 수를 돌려준다.
+    ///
+    /// - 아래가 모음, 위가 받침(3-P3 등): 그냥 치면 모음 뒤에서 그 받침, Shift 로 치면 이중모음.
+    /// - 아래가 받침, 위가 모음(신세벌식 등): 첫소리 뒤에서 그 모음.
+    ///
+    /// 이미 `galma` 나 `context_alt` 를 정한 글쇠는 건드리지 않는다.
+    pub fn fill_galma_from_shift(&mut self) -> usize {
+        if !self.can_use_galma() {
+            return 0;
+        }
+        let Ok(qwerty) = unim::keystroke::profile::load_builtin_profile("en_qwerty") else {
+            return 0;
+        };
+        let one = |s: &str| {
+            let mut it = s.chars();
+            it.next().filter(|_| it.next().is_none())
+        };
+        let vowel = |s: &str| one(s).and_then(|c| canonical_char(JamoScope::Jung, c));
+        let last = |s: &str| one(s).filter(|c| ('\u{11A8}'..='\u{11C2}').contains(c));
+        let rows = |r: &LayoutRows| [r.row1.clone(), r.row2.clone(), r.row3.clone(), r.row4.clone()];
+        let taken: std::collections::HashSet<String> = self
+            .buf
+            .all_key_meta()
+            .filter(|(_, m)| m.galma.is_some() || m.context_alt.is_some())
+            .map(|(k, _)| k.clone())
+            .collect();
+        let (lower, upper) = (rows(&self.buf.layout.lower), rows(&self.buf.layout.upper));
+        let (q_lower, q_upper) = (rows(&qwerty.layout.lower), rows(&qwerty.layout.upper));
+        let mut filled = 0;
+        for row in 0..4 {
+            for (col, low) in lower[row].iter().enumerate() {
+                let (Some(up), Some(key), Some(shift_key)) =
+                    (upper[row].get(col), q_lower[row].get(col), q_upper[row].get(col))
+                else {
+                    continue;
+                };
+                let entries = if let (Some(v), Some(f)) = (vowel(low), last(up)) {
+                    vec![
+                        (key, GalmaAlt { jong: Some(f.to_string()), ..GalmaAlt::default() }),
+                        (shift_key, GalmaAlt { jung_join: Some(v.to_string()), ..GalmaAlt::default() }),
+                    ]
+                } else if let (Some(_), Some(v)) = (last(low), vowel(up)) {
+                    vec![(key, GalmaAlt { jung: Some(v.to_string()), ..GalmaAlt::default() })]
+                } else {
+                    continue;
+                };
+                if taken.contains(key) || taken.contains(shift_key) {
+                    continue;
+                }
+                filled += 1;
+                for (k, galma) in entries {
+                    let mut meta = self.buf.key_meta.as_ref().and_then(|m| m.get(k)).cloned().unwrap_or_default();
+                    meta.galma = Some(galma);
+                    self.set_key_meta(k.clone(), meta);
+                }
+            }
+        }
+        filled
     }
 
     // ── rule_set 한정 key_meta (Phase F) ─────────────────────────────────
@@ -951,6 +1021,7 @@ mod tests {
         let meta = KeyMeta {
             vowel_combine_head: Some(false),
             context_alt: None,
+            galma: None,
         };
         ed.set_key_meta("v".into(), meta);
         assert_eq!(ed.key_meta_iter().len(), 1);
@@ -958,6 +1029,34 @@ mod tests {
         assert!(ed.remove_key_meta("v"));
         assert_eq!(ed.key_meta_iter().len(), 0);
         assert!(ed.buf.key_meta.is_none(), "비면 None 정리");
+    }
+
+    #[test]
+    fn fill_galma_reads_both_levels_and_saves_as_v5() {
+        let mut p = load_builtin_profile("ko_3bul390").unwrap();
+        p.key_meta = None;
+        p.rule_sets.clear();
+        for rows in [&mut p.layout.lower, &mut p.layout.upper] {
+            (rows.row1, rows.row2, rows.row4) = (vec![], vec![], vec![]);
+        }
+        p.layout.lower.row3 = ["ᆼ", "ᆫ", "ㅣ", "ㅏ"].map(String::from).to_vec();
+        p.layout.upper.row3 = ["ㅠ", "ᆭ", "ᇂ", "ᇁ"].map(String::from).to_vec();
+        let mut ed = EditorState::new(p);
+        // 이미 정한 글쇠는 건드리지 않는다.
+        let kept = KeyMeta { galma: Some(GalmaAlt { jong: Some("ᆽ".into()), ..Default::default() }), ..Default::default() };
+        ed.set_key_meta("f".into(), kept);
+        assert_eq!(ed.fill_galma_from_shift(), 2, "a·d 두 자리");
+        let get = |k: &str| ed.buf.key_meta.as_ref().unwrap().get(k).and_then(|m| m.galma.clone()).unwrap_or_default();
+        assert_eq!(get("a").jung.as_deref(), Some("ㅠ"));
+        assert_eq!(get("d").jong.as_deref(), Some("ᇂ"));
+        assert_eq!(get("D").jung_join.as_deref(), Some("ㅣ"));
+        assert_eq!(get("f").jong.as_deref(), Some("ᆽ"));
+        assert!(get("s").is_empty() && get("F").is_empty());
+        assert_eq!(unim_keymap_common::serializable::to_raw(&ed.to_save_profile()).schema_version, Some(5));
+        assert_eq!(ed.fill_galma_from_shift(), 0, "두 번째는 채울 것이 없다");
+
+        let mut two = EditorState::new(load_builtin_profile("ko_2bulstd").unwrap());
+        assert!(!two.can_use_galma() && two.fill_galma_from_shift() == 0);
     }
 
     #[test]
@@ -971,6 +1070,7 @@ mod tests {
             KeyMeta {
                 vowel_combine_head: Some(false),
                 context_alt: None,
+                galma: None,
             },
         );
         // rule_set 한정 — 전역에는 영향 없음.

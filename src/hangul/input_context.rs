@@ -9,6 +9,7 @@ use crate::hangul::jamo::{Cho, Jong, Jung, JamoEnum};
 use crate::input_engine::chord_compose::{ChordEntry, ChordEntryKind, compose_chord};
 use crate::unim_log;
 
+mod galma;
 mod vowel_pull;
 use vowel_pull::VowelPull;
 

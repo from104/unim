@@ -124,6 +124,21 @@ static JONG_BY_CHAR: LazyLock<HashMap<char, Jong>> = LazyLock::new(|| {
 // 헬퍼: 문자열 → 자모
 // ============================================================================
 
+fn single_char(s: &str) -> Option<char> {
+    let mut it = s.chars();
+    it.next().filter(|_| it.next().is_none())
+}
+
+/// 모음 한 글자인지. 배열 칸과 같이 호환 자모(`ㅏ`~`ㅣ`)만 받는다.
+pub(super) fn is_jung_text(s: &str) -> bool {
+    single_char(s).is_some_and(|c| ('ㅏ'..='ㅣ').contains(&c))
+}
+
+/// 받침 한 글자인지. 호환 자음(`ㄱ`)은 첫소리로 읽히므로 첫가끝 U+11A8~U+11C2 만 받는다.
+pub(super) fn is_jong_text(s: &str) -> bool {
+    single_char(s).is_some_and(|c| ('\u{11A8}'..='\u{11C2}').contains(&c))
+}
+
 fn first_char_of(s: &str, field: &'static str, rule_set: Option<&str>) -> Result<char, BuildError> {
     s.chars().next().ok_or_else(|| BuildError::EmptyJamoField {
         rule_set: rule_set.map(String::from),
@@ -279,6 +294,9 @@ pub fn build_key_meta_char_map(profile: &LayoutProfile) -> HashMap<char, KeyMeta
             }
             if addn.context_alt.is_some() {
                 entry.context_alt.clone_from(&addn.context_alt);
+            }
+            if addn.galma.is_some() {
+                entry.galma.clone_from(&addn.galma);
             }
         }
     }

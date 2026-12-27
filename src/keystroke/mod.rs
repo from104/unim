@@ -108,17 +108,11 @@ fn layout_doc(p: &profile::LayoutProfile) -> serde_json::Value {
     serde_json::json!({ "layout": serde_json::to_value(&p.layout).unwrap_or_default() })
 }
 
-/// 프로필의 `type` 이 세벌식 계열인지.
-fn profile_is_three_bul(p: &profile::LayoutProfile) -> bool {
-    let t = p.layout_type.as_str();
-    t.starts_with("3bul") || t.contains("3bul") || t.contains("anmatae")
-}
-
 /// 한국어 자판 이름이 3벌식인지 — 사용자 프로필은 `type`, 내장은 기존 이름 규칙.
 #[must_use]
 pub fn korean_is_three_bul_with(registry: &profile::ProfileRegistry, korean_layout: &str) -> bool {
     match resolve_user_profile(registry, korean_layout) {
-        Some(p) => profile_is_three_bul(&p),
+        Some(p) => p.is_three_bul(),
         None => crate::config::is_sebeolsik_layout(korean_layout),
     }
 }
@@ -161,7 +155,7 @@ pub fn resolve_korean_keymap_with_rules(
     let en_user = resolve_user_profile(registry, english_keymap_name);
 
     let (is_three_bul, ko_doc, key_meta, combos) = if let Some(p) = &ko_user { (
-        profile_is_three_bul(p),
+        p.is_three_bul(),
         layout_doc(p),
         key_meta_of(p),
         collect_combos(p),
@@ -196,10 +190,43 @@ pub fn resolve_korean_keymap_with_rules(
 
     ResolvedKoreanKeymap {
         keyboard_map: KeyboardMap::create_keyboard_map_from_values(&en_doc, &ko_doc, is_three_bul),
-        key_meta,
+        key_meta: key_meta_by_position(key_meta, &en_doc),
         is_three_bul,
         combos,
     }
+}
+
+/// 내장 QWERTY 배열 — `key_meta` 글쇠 이름의 기준.
+static QWERTY_DOC: std::sync::LazyLock<serde_json::Value> =
+    std::sync::LazyLock::new(|| serde_json::from_str(get_keymap_json("en_qwerty")).unwrap_or_default());
+
+/// `key_meta` 의 글쇠 이름은 QWERTY 자리 이름이다(`LAYOUT_PROFILE_V5.md` §3). 엔진은 영문 자판이 낸
+/// 글자로 키를 찾으므로, 그 자리에서 지금 영문 자판이 내는 글자로 옮긴다. QWERTY 면 그대로다.
+/// 지금 영문 자판에 그 자리가 없으면 칠 수 없는 글쇠라 버린다.
+fn key_meta_by_position(
+    meta: std::collections::HashMap<char, profile::KeyMeta>,
+    en_doc: &serde_json::Value,
+) -> std::collections::HashMap<char, profile::KeyMeta> {
+    if meta.is_empty() {
+        return meta;
+    }
+    let cell = |doc: &serde_json::Value, case: &str, row: &str, i: usize| -> Option<char> {
+        doc["layout"][case][row].get(i)?.as_str()?.chars().next()
+    };
+    let mut to_en: std::collections::HashMap<char, Option<char>> = std::collections::HashMap::new();
+    for case in ["lower", "upper"] {
+        for row in ["1st", "2nd", "3rd", "4th"] {
+            let len = QWERTY_DOC["layout"][case][row].as_array().map_or(0, Vec::len);
+            for i in 0..len {
+                if let Some(q) = cell(&QWERTY_DOC, case, row, i) {
+                    to_en.insert(q, cell(en_doc, case, row, i));
+                }
+            }
+        }
+    }
+    meta.into_iter()
+        .filter_map(|(k, v)| Some((to_en.get(&k).copied().unwrap_or(Some(k))?, v)))
+        .collect()
 }
 
 /// [`resolve_korean_keymap_with`] 의 기본 레지스트리(`~/.config/unim/layouts/`) 버전.

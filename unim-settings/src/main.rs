@@ -29,6 +29,7 @@ use unim::typefix_userdict::UserDictionary;
 
 mod key_check;
 mod persist;
+mod layout_import;
 mod layouts;
 mod voice_page;
 mod notify_page;
@@ -286,7 +287,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             english_layout_display_name,
         );
     }
-    let kor_canon = Rc::new(kor_canon);
+    let kor_canon: layouts::KoreanNames = Rc::new(RefCell::new(kor_canon));
     let eng_canon = Rc::new(eng_canon);
 
     let rule_model = init_rule_model(&ui, &config.borrow());
@@ -334,6 +335,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (snippet_state, snippet_timer) = snippet_ui::wire(&ui, &config, &delete_snapshot);
 
     wire_auto_save(&ui, &config, &kor_canon, &eng_canon, &rule_model);
+    layout_import::wire(&ui, &config, &kor_canon, &rule_model);
     wire_rule_sets(&ui, &config, &rule_model);
     wire_app_rules(&ui, &config, &app_rule_model);
     wire_atf(&ui, &config, &delete_snapshot);
