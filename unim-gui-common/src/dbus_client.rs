@@ -495,6 +495,8 @@ async fn watch_mode_signals(
                     }
                 }
             }
+            // 트레이 액션 통로가 열려 있으면 `else` 로는 빠지지 못한다. 연결이 끊긴 것을 따로 본다.
+            () = connection.closed() => break,
             else => break,
         }
     }

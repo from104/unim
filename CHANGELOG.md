@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Windows: after clearing English-mode text with Esc, Backspace and the like and typing again, auto typo correction also counted the keys of the cleared text and doubled characters (`wn` Esc `wnth` → `주주소`)
 - Windows: with auto typo correction (English→Korean) off, non-QWERTY English layouts such as Colemak and Dvorak still typed as QWERTY. Password fields and the UNIM settings app still follow the Windows layout
 
+- Linux: a single malformed D-Bus message (sent by any program running as you) could leave the daemon, XIM, pure Wayland, popup or voice process running but no longer answering, so Korean input stopped until you logged in again (zbus advisory RUSTSEC-2026-0724). They now notice the lost connection and restart within a few seconds. X11 apps that were already open may need a restart to type Korean again.
+
 ## [0.5.2] 2026-12-27
 
 ### Added
