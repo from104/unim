@@ -6,40 +6,24 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
-use slint::{ComponentHandle, SharedString, VecModel};
-use unim::config::Config;
+use slint::{ComponentHandle, SharedString};
 use unim::keystroke::profile::{LayoutProfile, ProfileRegistry};
 use unim_keymap_common::import::{ImportError, read_layout_file, replace_layout};
 use unim_keymap_common::name_validator::NameConflict;
 use unim_keymap_common::{inactive_rule_set_warning, save_profile_json};
 
-use super::layouts::{
-    KoreanNames, build_layout_lists_from_pairs, collect_korean_profile_choices, forget_moachigi_support,
-    load_profile, push_moachigi_to_ui, rule_set_items_for,
-};
-use super::{RuleSetItem, SettingsWindow, Tr, string_model};
+use super::layout_list::LayoutList;
+use super::{SettingsWindow, Tr};
 
 struct Import {
-    config: Rc<RefCell<Config>>,
-    names: KoreanNames,
-    rule_model: Rc<VecModel<RuleSetItem>>,
+    list: Rc<LayoutList>,
     /// 덮어쓸지 묻는 동안 들고 있는 자판.
     pending: RefCell<Option<LayoutProfile>>,
 }
 
 /// 자판 추가 단추와 덮어쓰기 확인을 잇는다.
-pub(super) fn wire(
-    ui: &SettingsWindow,
-    config: &Rc<RefCell<Config>>,
-    names: &KoreanNames,
-    rule_model: &Rc<VecModel<RuleSetItem>>,
-) {
-    let st = Rc::new(Import {
-        config: config.clone(),
-        names: names.clone(),
-        rule_model: rule_model.clone(),
-        pending: RefCell::new(None),
-    });
+pub(super) fn wire(ui: &SettingsWindow, list: &Rc<LayoutList>) {
+    let st = Rc::new(Import { list: list.clone(), pending: RefCell::new(None) });
     {
         let (w, st) = (ui.as_weak(), st.clone());
         ui.on_layout_import(move || pick_file(&w.unwrap(), &st));
@@ -115,16 +99,9 @@ fn save(ui: &SettingsWindow, st: &Import, profile: &LayoutProfile, replace: bool
         report(ui, tr.invoke_li_save_failed(e.to_string().into()));
         return;
     }
-    forget_moachigi_support();
-    let cfg = st.config.borrow();
-    let current = cfg.engine.korean.effective_layout_name();
-    let (names, labels, index) = build_layout_lists_from_pairs(&current, &collect_korean_profile_choices());
+    st.list.reload(ui);
     // 목록에 보이는 그대로 부른다.
-    let name = profile.name.as_str();
-    let label = names.iter().position(|n| n == name).map_or_else(|| name.into(), |i| labels[i].clone());
-    *st.names.borrow_mut() = names;
-    ui.set_korean_layouts(string_model(labels));
-    ui.set_korean_layout_index(index);
+    let label = st.list.label_of(&profile.name).unwrap_or_else(|| profile.name.as_str().into());
 
     let mut text = if replace { tr.invoke_li_replaced(label) } else { tr.invoke_li_added(label) };
     if let Some(why) = inactive_rule_set_warning(profile, &ProfileRegistry::new()) {
@@ -132,14 +109,9 @@ fn save(ui: &SettingsWindow, st: &Import, profile: &LayoutProfile, replace: bool
     }
 
     report(ui, text);
-    // 지금 쓰는 자판이나 그 부모가 바뀌었을 수 있다. 화면의 자판 옵션을 새 파일에 맞춘다
-    // (엔진은 자판 폴더의 변화를 스스로 본다).
-    let p = load_profile(&current);
-    st.rule_model.set_vec(p.as_ref().map(|p| rule_set_items_for(&cfg, p)).unwrap_or_default());
-    push_moachigi_to_ui(ui, &cfg, p.as_ref());
 }
 
-fn report(ui: &SettingsWindow, text: SharedString) {
+pub(super) fn report(ui: &SettingsWindow, text: SharedString) {
     ui.set_layout_import_result(text.clone());
     ui.set_status_text(text);
 }

@@ -30,6 +30,7 @@ use unim::typefix_userdict::UserDictionary;
 mod key_check;
 mod persist;
 mod layout_import;
+mod layout_list;
 mod layouts;
 mod voice_page;
 mod notify_page;
@@ -46,7 +47,7 @@ mod translation_tests;
 pub(crate) use key_check::{collect_invalid_keys, invalid_keys_status};
 use persist::{SaveOutcome, persist_and_report, set_config_baseline};
 pub(crate) use persist::persist_config;
-use layouts::{build_layout_lists, build_layout_lists_from_pairs, collect_korean_profile_choices, is_noshift_layout, load_profile, push_moachigi_to_ui};
+use layouts::{build_layout_lists, is_noshift_layout, load_profile, push_moachigi_to_ui};
 use voice_page::{probe_microphones, wire_voice};
 pub(crate) use voice_page::VOICE_ENGINES_AVAILABLE;
 use presets::{push_preset_state, wire_accessibility_preset};
@@ -271,23 +272,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let delete_snapshot: Rc<RefCell<Option<DeleteSnapshot>>> = Rc::new(RefCell::new(None));
 
     // 자판 목록 구성 (정규 이름은 저장 시 인덱스→이름 변환에 사용).
-    let (kor_canon, kor_disp, kor_idx);
     let (eng_canon, eng_disp, eng_idx);
     {
         let cfg = config.borrow();
-        // 한글 자판 목록 — 정적 4종 대신 ProfileRegistry 열거(내장 5종+사용자 프로필,
-        // 안마태 등 모아치기 자판 포함). GTK 설정앱과 동일 소스. 현재값은 정규화된
-        // effective_layout_name 으로 매칭한다(별칭 처리 포함).
-        let kor_pairs = collect_korean_profile_choices();
-        (kor_canon, kor_disp, kor_idx) =
-            build_layout_lists_from_pairs(&cfg.engine.korean.effective_layout_name(), &kor_pairs);
         (eng_canon, eng_disp, eng_idx) = build_layout_lists(
             &cfg.engine.english.layout,
             ENGLISH_LAYOUT_BUILTINS,
             english_layout_display_name,
         );
     }
-    let kor_canon: layouts::KoreanNames = Rc::new(RefCell::new(kor_canon));
+    // 한글 자판 목록은 layout_list::wire 가 채운다.
+    let kor_canon: layouts::KoreanNames = Rc::default();
     let eng_canon = Rc::new(eng_canon);
 
     let rule_model = init_rule_model(&ui, &config.borrow());
@@ -298,8 +293,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let cfg = config.borrow();
         let e = &cfg.engine;
 
-        ui.set_korean_layouts(string_model(kor_disp));
-        ui.set_korean_layout_index(kor_idx);
         ui.set_english_layouts(string_model(eng_disp));
         ui.set_english_layout_index(eng_idx);
 
@@ -335,7 +328,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (snippet_state, snippet_timer) = snippet_ui::wire(&ui, &config, &delete_snapshot);
 
     wire_auto_save(&ui, &config, &kor_canon, &eng_canon, &rule_model);
-    layout_import::wire(&ui, &config, &kor_canon, &rule_model);
+    let (layout_list, layout_timer) = layout_list::wire(&ui, &config, &kor_canon, &rule_model);
+    layout_import::wire(&ui, &layout_list);
     wire_rule_sets(&ui, &config, &rule_model);
     wire_app_rules(&ui, &config, &app_rule_model);
     wire_atf(&ui, &config, &delete_snapshot);
@@ -382,6 +376,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 트리거 칸에 포커스를 둔 채 창을 닫으면 focus-left 가 오지 않는다.
     snippet_ui::commit_trigger(&ui, &config, true);
     drop(hanja_timer);
+    drop(layout_timer);
     drop(snippet_timer);
     Ok(())
 }
