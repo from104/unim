@@ -39,13 +39,15 @@
 //! 성립하지 않는다(잔여 노출면 = contenteditable 등 full=false 진입 표면 한정).
 
 use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
+use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::Instant;
 
+use unim::keycode::ModifierState;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYBD_EVENT_FLAGS, KEYEVENTF_KEYUP,
-    GetAsyncKeyState, KEYEVENTF_UNICODE, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE,
-    VK_PACKET, VK_SHIFT,
+    GetAsyncKeyState, GetFocus, KEYEVENTF_UNICODE, VIRTUAL_KEY, VK_BACK, VK_CONTROL, VK_DELETE,
+    VK_PACKET, VK_PROCESSKEY, VK_SHIFT,
 };
 
 /// 합성 배치가 보내는 키(BS·Delete·UNICODE=`VK_PACKET`)인지 — echo 식별용.
@@ -170,6 +172,12 @@ fn key_event(vk: u16, scan: u16, flags: KEYBD_EVENT_FLAGS) -> INPUT {
 /// 함께. echo 카운터 대상(`VK_PACKET`·BS·DELETE)이 아니므로 우리 TIP 이 보통 키로 처리한다.
 /// 앞서 보낸 배치 뒤에 입력 큐 순서대로 도착한다(재변환 선택 풀기 뒤 키 재주입).
 pub fn send_key_tap(vk: u16) {
+    let sent = tap(vk, true);
+    crate::register::dbg_log(&format!("synth_input: key tap vk=0x{vk:02X} sent={sent}/2"));
+}
+
+/// `release` 가 거짓이면 누름만 보낸다.
+fn tap(vk: u16, release: bool) -> u32 {
     use windows::Win32::UI::Input::KeyboardAndMouse::{
         MapVirtualKeyW, KEYEVENTF_EXTENDEDKEY, MAPVK_VK_TO_VSC,
     };
@@ -193,8 +201,8 @@ pub fn send_key_tap(vk: u16) {
         KEYBD_EVENT_FLAGS(0)
     };
     let inputs = [mk(ext), mk(ext | KEYEVENTF_KEYUP)];
-    let sent = unsafe { SendInput(&inputs, unim_num::size_i32::<INPUT>()) };
-    crate::register::dbg_log(&format!("synth_input: key tap vk=0x{vk:02X} sent={sent}/2"));
+    let n = if release { 2 } else { 1 };
+    unsafe { SendInput(&inputs[..n], unim_num::size_i32::<INPUT>()) }
 }
 
 pub fn send_replacement_batch(delete_chars: u32, text: &str) {
@@ -247,6 +255,8 @@ fn send_batch(delete_after: u32, delete_chars: u32, text: &str) {
     let downs = i32::try_from((sent as usize).div_ceil(2)).unwrap_or(i32::MAX);
     PENDING.store(downs, Ordering::SeqCst);
     PENDING_DEL.store(downs.min((delete_after + delete_chars).cast_signed()), Ordering::SeqCst);
+    // 앞서 다시 보낸 사용자 키도 이 배치보다 먼저 온다 — 도착하면 처음 온 키처럼 다시 미룬다.
+    REQUEUE.lock().unwrap().clear();
     *SEND_INSTANT.lock().unwrap() = Some(Instant::now());
     crate::register::dbg_log(&format!(
         "synth_input: batch del_after={} del={} uni_units={} pending={} sent={}/{}",
@@ -329,7 +339,10 @@ pub fn poll_deferred_batch() -> bool {
         }
         DeferredStep::Send => {
             drop(slot);
-            send_replacement_batch(delete_chars, &text);
+            // Ctrl 을 누른 채 창을 바꿨으면 배치가 그 창의 글을 지운다.
+            if foreground_is_ours() {
+                send_replacement_batch(delete_chars, &text);
+            }
             false
         }
         DeferredStep::Drop => {
@@ -377,6 +390,7 @@ pub fn discard_pending_insert() -> bool {
     SYNTH_HEAD_RESIDUAL.store(0, Ordering::SeqCst); // 위생 — 다음 배치 리셋에만 의존 금지
     disarm_readback_gate();
     discard_pending_restart();
+    REQUEUE.lock().unwrap().clear();
     had
 }
 
@@ -684,6 +698,10 @@ pub fn sink_counters() -> (u32, u32) {
 /// echo 수를 잃지 않아 echo 오분류가 없다. 입력큐 FIFO 로 꼬리는 머리 뒤에 적재돼
 /// 위치도 정확하다. `SendInput` 은 반드시 edit session(COM lock) 밖에서 호출(호출부 보장).
 pub fn append_tail_batch(text: &str) {
+    // 포커스가 바뀔 때 보류 꼬리를 버리는 것과 같다 — 다른 창에 글자를 넣지 않는다.
+    if !foreground_is_ours() {
+        return;
+    }
     let mut inputs: Vec<INPUT> = Vec::new();
     for cu in text.encode_utf16() {
         inputs.push(key_event(0, cu, KEYEVENTF_UNICODE));
@@ -706,6 +724,241 @@ pub fn append_tail_batch(text: &str) {
         (sent as usize).div_ceil(2),
         PENDING.load(Ordering::SeqCst)
     );
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// 지우기보다 먼저 온 사용자 키를 뒤로 보내기
+// ════════════════════════════════════════════════════════════════════════════
+//
+// 교체 배치는 입력큐 맨 뒤에 붙는다. 앱이 잠깐 멈춘 사이(실측 0.1~2초) 사용자가 더 친 키는 이미
+// 큐에 있어 배치의 Backspace 보다 먼저 도착한다. 그대로 처리하면 그 글자가 먼저 들어가고
+// Backspace 가 대신 그 글자를 지워 원문 앞부분이 남는다(`dkssud ` → `dk안녀`). 그래서 삭제 echo 가
+// 남은 동안 온 사용자 키는 먹고 같은 키를 큐 뒤로 다시 보낸다. 다시 보낸 키가 오기 전에 사용자가 새로
+// 친 키도 순서를 지키려고 그 뒤로 보낸다. `OnTestKeyDown` 을 부르지 않는 앱(터미널류)에서만 쓴다.
+
+/// 다시 보냈으나 아직 도착하지 않은 사용자 키.
+static REQUEUE: Mutex<Requeue> = Mutex::new(Requeue::new());
+
+/// 다시 보낸 키나 삭제가 끝내 오지 않을 때 키가 큐를 맴돌지 않게 하는 상한. 앱이 멈춘 동안 실제로 칠 수
+/// 있는 키 수보다 넉넉해야 한다 — 삭제가 남았는데 넘기면 뒤늦은 Backspace 가 새 글자를 지운다.
+const REQUEUE_MAX: u32 = 512;
+
+/// 사용자 키 하나를 어떻게 할지.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+pub enum UserKey {
+    /// 평소처럼 처리한다.
+    Fresh,
+    /// 우리가 다시 보낸 키다 — 자동 반복으로 보지 말고 처리한다.
+    Requeued,
+    /// 먹고 큐 뒤로 다시 보낸다.
+    Later,
+    /// 글을 바꾸지 않는 키가 교정 도중에 왔다 — 엔진과 보류 꼬리를 건드리지 않고 앱에 넘긴다.
+    Aside,
+}
+
+struct Requeue {
+    /// `(가상 키, 처음 쳤을 때의 수정자)`, 보낸 순서.
+    keys: VecDeque<(u16, ModifierState)>,
+    /// 다시 보낸 키가 제대로 도착한 뒤로 미룬 횟수.
+    spins: u32,
+    last_sent: Option<Instant>,
+    /// 지금 처리 중인 다시 온 키의 수정자.
+    modifiers: Option<ModifierState>,
+}
+
+impl Requeue {
+    const fn new() -> Self {
+        Self { keys: VecDeque::new(), spins: 0, last_sent: None, modifiers: None }
+    }
+
+    fn clear(&mut self) {
+        self.keys.clear();
+        self.spins = 0;
+        self.last_sent = None;
+    }
+
+    fn waiting(&self) -> bool {
+        !self.keys.is_empty() && self.last_sent.is_some_and(|t| t.elapsed().as_millis() <= STALE_MS)
+    }
+
+    /// `deleting`: 합성 삭제가 아직 도착하지 않았다. `keep`: 미루지 않는다(다시 보내면 뜻이 달라지는 키,
+    /// 접근성 옵션이 버릴 자동 반복 — 뒤의 것은 평소 경로가 버린다).
+    fn step(&mut self, vk: u16, modifiers: ModifierState, deleting: bool, keep: bool) -> UserKey {
+        if self.last_sent.is_some_and(|t| t.elapsed().as_millis() > STALE_MS) {
+            self.clear();
+        }
+        // 삭제가 남아 있으면 다시 보낸 키는 아직 올 수 없다(큐는 FIFO).
+        if !deleting && let Some(&(front, typed_with)) = self.keys.front() {
+            // 사용자가 같은 키를 또 쳤어도 어느 쪽을 먼저 처리하든 결과가 같다.
+            if front == vk {
+                self.keys.pop_front();
+                self.spins = 0;
+                self.modifiers = Some(typed_with);
+                return UserKey::Requeued;
+            }
+        }
+        if keep || (!deleting && self.keys.is_empty()) {
+            return UserKey::Fresh;
+        }
+        if self.spins >= REQUEUE_MAX {
+            self.clear();
+            return UserKey::Fresh;
+        }
+        self.spins += 1;
+        self.keys.push_back((vk, modifiers));
+        self.last_sent = Some(Instant::now());
+        UserKey::Later
+    }
+}
+
+/// 이 사용자 키를 지금 처리할지, 큐 뒤로 보낼지 정하고 보낸다. `OnKeyDown` 에서 합성 echo 를 거른 뒤
+/// 부른다. 수정자 단독과 Ctrl/Alt/Win 조합은 부르지 않는다.
+///
+/// `movable`: 다시 보내도 뜻이 같은 키인가. 거짓이면 이미 다시 보낸 키인지만 본다.
+pub fn requeue_user_key(vk: u16, modifiers: ModifierState, movable: bool, ignored_repeat: bool) -> UserKey {
+    if !sink_asymmetric() || vk == VK_PACKET.0 || vk == VK_PROCESSKEY.0 {
+        return UserKey::Fresh;
+    }
+    // 입력은 앞 창으로 간다. 그사이 다른 창이 앞에 왔으면 그 창에 치는 셈이라 보내지 않는다.
+    let movable = movable && foreground_is_ours();
+    let deleting = pending_active() && PENDING_DEL.load(Ordering::SeqCst) > 0;
+    let mut q = REQUEUE.lock().unwrap();
+    let step = q.step(vk, modifiers, deleting, ignored_repeat || !movable);
+    if step == UserKey::Later {
+        // 아직 누르고 있으면 누름만 보낸다 — 뗌까지 보내면 뒤이은 자동 반복이 새로 친 키로 보인다.
+        if tap(vk, !key_is_down(VIRTUAL_KEY(vk))) == 0 {
+            // 보내지 못했으면 키를 잃지 않게 지금 처리한다.
+            q.keys.pop_back();
+            return UserKey::Fresh;
+        }
+        crate::register::dbg_log(&format!("synth_input: 사용자 키를 삭제 뒤로 미룸 대기={}", q.keys.len()));
+    } else if step == UserKey::Fresh && deleting && movable && !ignored_repeat {
+        // 상한을 넘겼다 — 오지 않는 삭제를 더 기다리지 않는다.
+        PENDING_DEL.store(0, Ordering::SeqCst);
+    }
+    step
+}
+
+/// 이 스레드의 창이 앞에 있는가. `SendInput` 은 늘 앞 창으로 가므로 보내기 전에 본다.
+/// `GetFocus` 는 이 스레드가 지금 처리 중인 메시지 시점의 포커스라, 앱이 멈춘 사이 바뀐 앞 창과 다를 수 있다.
+pub fn foreground_is_ours() -> bool {
+    use windows::Win32::UI::WindowsAndMessaging::{
+        GetAncestor, GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId, GA_ROOT, GUITHREADINFO,
+    };
+    let (focus, front) = unsafe { (GetFocus(), GetForegroundWindow()) };
+    if focus.is_invalid() || front.is_invalid() {
+        return true; // 알 수 없으면 종전대로 보낸다.
+    }
+    // 틀 창이 다른 프로세스 것인 앱(UWP)은 루트가 달라도 앞 창의 입력 포커스가 우리 창이다.
+    let ours = unsafe { GetAncestor(focus, GA_ROOT) } == front || {
+        let mut info = GUITHREADINFO { cbSize: unim_num::size_u32::<GUITHREADINFO>(), ..Default::default() };
+        let tid = unsafe { GetWindowThreadProcessId(front, None) };
+        unsafe { GetGUIThreadInfo(tid, &raw mut info) }.is_ok() && info.hwndFocus == focus
+    };
+    if !ours {
+        crate::register::dbg_log("synth_input: 다른 창이 앞에 있음 → 보내지 않음");
+    }
+    ours
+}
+
+/// 교정이 보낸 삭제나 그 뒤로 미룬 사용자 키가 아직 도착하지 않았는가.
+pub fn replacement_in_flight() -> bool {
+    if !sink_asymmetric() {
+        return false;
+    }
+    let deleting = pending_active() && PENDING_DEL.load(Ordering::SeqCst) > 0;
+    deleting || REQUEUE.lock().unwrap().waiting()
+}
+
+/// 다시 온 키를 처리하는 중이면 그 키를 처음 쳤을 때의 수정자.
+pub fn requeued_modifiers() -> Option<ModifierState> {
+    REQUEUE.lock().unwrap().modifiers
+}
+
+/// 키 하나의 처리가 끝나면 다시 온 키의 수정자 기억을 버린다.
+pub struct RequeuedKeyScope;
+
+impl Drop for RequeuedKeyScope {
+    fn drop(&mut self) {
+        if let Ok(mut q) = REQUEUE.lock() {
+            q.modifiers = None;
+        }
+    }
+}
+
+#[cfg(test)]
+mod requeue_tests {
+    use super::*;
+
+    const D: u16 = 0x44;
+    const SP: u16 = 0x20;
+    const K: u16 = 0x4B;
+    const NONE: ModifierState =
+        ModifierState { shift: false, control: false, alt: false, super_key: false, caps_lock: false, num_lock: false };
+    const SHIFT: ModifierState = ModifierState { shift: true, ..NONE };
+
+    /// `dkssu` 교정 배치 앞에 `d`·공백이 이미 큐에 있던 실측 순서.
+    #[test]
+    fn keys_ahead_of_deletes_come_back_in_order() {
+        let mut q = Requeue::new();
+        assert_eq!(q.step(D, SHIFT, true, false), UserKey::Later);
+        assert_eq!(q.step(SP, NONE, true, false), UserKey::Later);
+        // 삭제가 끝난 뒤, 다시 보낸 키보다 새 키가 먼저 오면 그 키도 뒤로 간다.
+        assert_eq!(q.step(K, NONE, false, false), UserKey::Later);
+        assert_eq!(q.step(D, NONE, false, false), UserKey::Requeued);
+        assert_eq!(q.modifiers, Some(SHIFT));
+        assert_eq!(q.step(SP, NONE, false, false), UserKey::Requeued);
+        assert_eq!(q.step(K, NONE, false, false), UserKey::Requeued);
+        assert_eq!(q.step(D, NONE, false, false), UserKey::Fresh);
+    }
+
+    /// 같은 글자를 두 번 쳐도 삭제가 끝나기 전에는 둘 다 미룬다.
+    #[test]
+    fn same_key_twice_waits_for_deletes() {
+        let mut q = Requeue::new();
+        assert_eq!(q.step(D, NONE, true, false), UserKey::Later);
+        assert_eq!(q.step(D, NONE, true, false), UserKey::Later);
+        assert_eq!(q.step(D, NONE, false, false), UserKey::Requeued);
+        assert_eq!(q.step(D, NONE, false, false), UserKey::Requeued);
+        assert_eq!(q.step(D, NONE, false, false), UserKey::Fresh);
+    }
+
+    /// 자동 반복 무시가 켜져 있으면 누르고 있는 키의 반복은 미루지 않고(평소 경로가 버린다), 다시 보낸
+    /// 첫 키는 반복으로 표시돼 와도 받는다.
+    #[test]
+    fn ignored_repeat_is_not_requeued() {
+        let mut q = Requeue::new();
+        assert_eq!(q.step(D, NONE, true, false), UserKey::Later);
+        assert_eq!(q.step(D, NONE, true, true), UserKey::Fresh);
+        assert_eq!(q.step(D, NONE, false, true), UserKey::Requeued);
+        assert_eq!(q.step(D, NONE, false, true), UserKey::Fresh);
+    }
+
+    /// 다시 보낸 키나 삭제가 오지 않아도 키가 끝없이 맴돌지 않는다.
+    #[test]
+    fn lost_key_does_not_spin_forever() {
+        let mut q = Requeue::new();
+        assert_eq!(q.step(D, NONE, true, false), UserKey::Later);
+        let n = (0..2000).take_while(|_| q.step(K, NONE, false, false) == UserKey::Later).count();
+        assert!(n < REQUEUE_MAX as usize);
+        assert_eq!(q.step(K, NONE, false, false), UserKey::Fresh);
+    }
+
+    /// 미룬 뒤 `CapsLock` 이 바뀌어도 친 때의 상태로 처리한다.
+    #[test]
+    fn caps_lock_is_remembered() {
+        let mut q = Requeue::new();
+        let caps = ModifierState { caps_lock: true, ..NONE };
+        assert!(!q.waiting());
+        assert_eq!(q.step(D, NONE, true, false), UserKey::Later);
+        assert_eq!(q.step(K, caps, true, false), UserKey::Later);
+        assert!(q.waiting());
+        assert_eq!(q.step(D, caps, false, false), UserKey::Requeued);
+        assert_eq!(q.modifiers, Some(NONE));
+        assert_eq!(q.step(K, NONE, false, false), UserKey::Requeued);
+        assert_eq!(q.modifiers, Some(caps));
+        assert!(!q.waiting());
+    }
 }
 
 #[cfg(test)]
