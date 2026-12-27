@@ -767,12 +767,7 @@ Auto-recovers text typed in the wrong mode. Two directions:
 - **Forward (English→Korean)**: you thought you were in Korean mode but were actually in English, so `gksrmf` came out — replaced with `한글` as soon as the keys clearly read as Korean, usually while you are still typing the word. If the keys also look like the beginning of an English word (e.g. `thro`, as in "throw"), UNIM waits for the next key; when you then press Space it corrects the word at that point (`thro␣` → `소개 `). Complete English words such as `the` are never touched. Enter and Tab do not trigger a correction.
 - **Reverse (Korean→English)**: opposite — `ㅗ디ㅣㅐ` becomes `hello`.
 
-<!-- @platform:windows -->
 If you did not want a correction, press **`Ctrl+Z` right away, before any other key**, to get back what you typed. If UNIM cannot confirm that the corrected word is right before the cursor, it passes `Ctrl+Z` to the app.
-<!-- @endplatform -->
-<!-- @platform:linux -->
-If you did not want a correction, delete the word and type it again. On Linux, `Ctrl+Z` right after an automatic correction is not reliable yet: on GNOME Wayland the app's own undo runs instead, and elsewhere the original text may not come back or the character before the word may be deleted too (known issue).
-<!-- @endplatform -->
 
 #### Suppression dictionary (Blacklist) — user learning
 
