@@ -198,3 +198,51 @@ fn symbol_popup_keeps_the_word_on_the_main_layout() {
     t.key(KeyCode::Escape, off);
     assert_eq!(t.shown(), "간ㅅ|");
 }
+
+#[test]
+fn minus_in_the_symbol_popup_removes_only_the_initial() {
+    // 팝업을 닫으며 되돌린 초성만 지운다. 앱에 이미 있는 글에는 Backspace 를 보내지 않는다.
+    let mut t = T::new("ko_pad_cheonjiin");
+    t.pad("4*");
+    assert_eq!(t.0.get_special_char_target(), "ㄱ");
+    let r = t.key(KeyCode::KpSubtract, NUM);
+    assert!(r.consumed);
+    assert_eq!(t.shown(), "|");
+    assert!(!t.0.take_key_backspace());
+    let mut t = T::new("ko_pad_cheonjiin");
+    t.pad("007852*-");
+    assert_eq!(t.shown(), "만|");
+    assert!(!t.0.take_key_backspace());
+}
+
+#[test]
+fn first_key_after_a_sticky_alt_toggle_is_kept() {
+    // 고정 키를 켜고 오른쪽 Alt 로 한글로 바꾸면 다음 글쇠에 Alt 비트가 남아 온다.
+    let mut c = config("ko_pad_cheonjiin");
+    c.engine.default_category = InputCategory::English;
+    let mut e = InputEngine::new(&c);
+    e.set_input_category(InputCategory::English);
+    let mut t = T(e, c);
+    t.key(KeyCode::RightAlt, NUM);
+    assert_eq!(t.0.input_category, InputCategory::Korean);
+    let latched = ModifierState { alt: true, ..NUM };
+    assert!(t.0.wants_keypad(KeyCode::Kp4, latched));
+    t.key(KeyCode::Kp4, latched);
+    assert_eq!(t.shown(), "|ㄱ");
+    assert!(!t.key(KeyCode::Kp4, latched).consumed);
+}
+
+#[test]
+fn pad_hanja_key_counts_as_the_hanja_key() {
+    let t = T::new("ko_pad_cheonjiin");
+    assert!(t.0.is_hanja_press(KeyCode::KpMultiply, NUM));
+    assert!(t.0.is_hanja_press(KeyCode::F9, NUM));
+    assert!(!t.0.is_hanja_press(KeyCode::KpMultiply, ModifierState::default()));
+    // 앞서 확정한 글까지 보고 낱말을 찾는 것도 한자 키와 같다.
+    let mut a = T::new("ko_pad_cheonjiin");
+    let mut b = T::new("ko_pad_cheonjiin");
+    a.pad("4785+478*");
+    b.pad("4785+478").key(KeyCode::F9, NUM);
+    assert_eq!(a.0.get_hanja_target(), b.0.get_hanja_target());
+    assert_eq!(a.0.get_hanja_candidates(), b.0.get_hanja_candidates());
+}

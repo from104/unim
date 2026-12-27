@@ -922,7 +922,7 @@ impl KeyDown<'_> {
         //   문서에 있고 읽은 값이 조합 글자뿐이면 이 키 한 번만 대조를 생략한다(버퍼를 믿는다).
         //   클릭은 조합 종료(마우스 가드)·포커스 정리가 버퍼를 비운다.
         // - idle: text_service 가 앱에서 받은 재변환 단어(`reconv`, 앱이 이미 선택)를 선택으로 넣는다.
-        if !(k.atf_active && self.engine.is_hanja_key(k.keycode)) {
+        if !(k.atf_active && self.engine.is_hanja_press(k.keycode, k.modifiers)) {
             return (false, None);
         }
         let reconv_word: Option<String> = self.reconv.as_ref().map(|w| {

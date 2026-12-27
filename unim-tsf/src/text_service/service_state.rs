@@ -287,7 +287,7 @@ impl UnimTextService {
         }
         {
             let engine = self.engine.lock().unwrap();
-            if !engine.is_hanja_key(keycode)
+            if !engine.is_hanja_press(keycode, crate::key_handler::get_modifier_state())
                 || engine.is_composing()
                 || engine.is_hanja_mode()
                 || engine.is_special_char_mode()

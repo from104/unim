@@ -118,7 +118,19 @@ impl InputEngine {
         std::mem::take(&mut self.keypad.pending_backspace)
     }
 
+    /// 이 누름이 한자 글쇠인가: 설정된 한자 키이거나, 키패드 자판의 한자 글쇠(`*`).
+    #[must_use]
+    pub fn is_hanja_press(&self, keycode: KeyCode, modifier: ModifierState) -> bool {
+        let keycode = match self.keypad_op(keycode, modifier) {
+            Some(KeypadOp::Key(k)) => k,
+            _ => keycode,
+        };
+        self.is_hanja_key(keycode)
+    }
+
     pub(super) fn keypad_op(&self, keycode: KeyCode, modifier: ModifierState) -> Option<KeypadOp> {
+        // 수정자 전환키(RightAlt 등) 뒤 고정 키가 남긴 비트는 `press_key_inner` 처럼 없는 것으로 본다.
+        let modifier = self.peek_sticky_masked_modifiers(modifier);
         if !keycode.is_keypad()
             || !modifier.num_lock
             || modifier.shift
@@ -137,7 +149,7 @@ impl InputEngine {
             return (keycode == KeyCode::KpDivide).then_some(KeypadOp::Toggle);
         }
         let digit = keycode.keypad_digit();
-        Some(match keycode {
+        let op = match keycode {
             KeyCode::KpEnter => KeypadOp::Key(KeyCode::Enter),
             KeyCode::KpSubtract => KeypadOp::Key(KeyCode::Backspace),
             KeyCode::KpAdd if self.korean_context.is_composing() => KeypadOp::Commit,
@@ -156,7 +168,19 @@ impl InputEngine {
                     KeypadOp::Pos(PadPos { row, col: (n - 1) % 3 })
                 }
             },
-        })
+        };
+        // 한자 글쇠는 설정된 한자 키를 누른 것과 똑같이 다룬다(커서 앞 글 읽기·최근 확정 추적 포함).
+        if let KeypadOp::Pos(pos) = op
+            && let Some(hanja) = self.hanja_keys.first()
+            && self.is_pad_hanja(pos)
+        {
+            return Some(KeypadOp::Key(*hanja));
+        }
+        Some(op)
+    }
+
+    fn is_pad_hanja(&self, pos: PadPos) -> bool {
+        self.korean_context.keypad().is_some_and(|p| matches!(p.key(pos), Some(PadKey::Action(PadAction::Hanja))))
     }
 
     /// 후보 팝업에서 숫자패드 글쇠가 하는 일.
@@ -205,7 +229,7 @@ impl InputEngine {
         let KeypadOp::Pos(pos) = op else { return InputResult::not_consumed() };
         self.note_voice_interrupt(keycode, modifier);
         self.finalize_chord_buffer();
-        if self.korean_context.keypad().is_some_and(|p| matches!(p.key(pos), Some(PadKey::Action(PadAction::Hanja)))) {
+        if self.is_pad_hanja(pos) {
             return self.process_hanja_key();
         }
 
@@ -230,7 +254,18 @@ impl InputEngine {
     }
 
     /// 앱으로 넘어갈 Backspace 를 신호로 바꾼다(원래 글쇠는 `-` 라 그대로 넘길 수 없다).
-    pub(super) fn keypad_backspace_signal(&mut self) -> InputResult {
+    ///
+    /// 이 누름이 글을 확정했으면(후보 팝업을 닫으며 원래 글을 되돌린 경우) 지울 글자는 아직 앱에
+    /// 가지 않은 그 글의 끝이다. 신호는 확정문과 함께 보낼 수 없으므로 여기서 떼어 낸다.
+    pub(super) fn keypad_backspace_signal(&mut self, before_len: usize) -> InputResult {
+        if self.commit_buffer.len() > before_len {
+            self.commit_buffer.pop();
+            return if self.commit_buffer.is_empty() {
+                InputResult::preedit_updated()
+            } else {
+                InputResult::committed()
+            };
+        }
         self.keypad.pending_backspace = true;
         InputResult::consumed()
     }

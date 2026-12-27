@@ -196,7 +196,7 @@ impl UnimTextService_Impl {
             // 평소 경로로 보내면 보류 꼬리(마지막 음절)를 미룬 키보다 뒤에 확정한다.
             let engine = self.engine.lock().unwrap();
             if !(engine.is_toggle_key(kc)
-                || engine.is_hanja_key(kc)
+                || engine.is_hanja_press(kc, m)
                 || engine.is_atf_hotkey(kc, m)
                 || engine.is_snippet_register_key(kc, m))
             {

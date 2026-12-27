@@ -196,7 +196,7 @@ impl InputEngine {
         self.surrounding_track_after_key(keycode, modifier, r, before_len, was_popup);
         self.snippet_track_after_key(keycode, modifier, r, before_len, was_popup);
         if raw_key == KeyCode::KpSubtract && keycode == KeyCode::Backspace && !r.consumed {
-            return self.keypad_backspace_signal();
+            return self.keypad_backspace_signal(before_len);
         }
         r
     }

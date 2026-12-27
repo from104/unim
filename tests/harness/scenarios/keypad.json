@@ -29,5 +29,20 @@
    "desc": "비밀번호 칸에서는 키패드 자판이 꺼지고 숫자가 그대로 들어가는가",
    "steps": [
     {"pad": "478", "expect": {"committed": "478", "preedit": ""}}
+   ]},
+  {"name": "pad-hanja-popup", "layout": "ko_2bulstd", "field": "core.plain", "num_lock": true,
+   "field_by_app": {"gtk3": "native.entry", "gtk4": "native.entry"},
+   "config": {"korean_keypad_layout": "ko_pad_cheonjiin"},
+   "desc": "숫자패드 `*` 는 한자 키와 같다 — F9 로 한 번 바꾼 뒤에도 `*` 로 확정된 앞 음절까지 낱말로 바꾼다. 기호 팝업에서 `-` 는 되돌린 초성만 지우고 앞 글은 남긴다",
+   "steps": [
+    {"pad": "4785478", "expect": {"committed": "간"}},
+    {"key": "F9"},
+    {"pad": "1", "expect": {"committed": "間架", "preedit": ""}},
+    {"pad": "4785478", "expect": {"committed": "間架간"}},
+    {"pad": "*"},
+    {"pad": "1", "expect": {"committed": "間架間架", "preedit": ""}},
+    {"pad": "4"},
+    {"pad": "*"},
+    {"pad": "-", "expect": {"committed": "間架間架", "preedit": "", "rendered": "間架間架"}}
    ]}
 ]

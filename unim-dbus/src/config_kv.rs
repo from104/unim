@@ -318,7 +318,7 @@ fn set_korean(config: &mut Config, key: &str, value: &str) -> Result<()> {
                 .ok_or_else(|| invalid("Invalid value (layout, on, off)"))?;
         }
         "korean_keypad_layout" => {
-            let name = if value == "off" { "" } else { value.trim() };
+            let name = if value.eq_ignore_ascii_case("off") { "" } else { value.trim() };
             if !name.is_empty()
                 && unim::keystroke::profile::ProfileRegistry::new().find_keypad(name).is_none()
             {
