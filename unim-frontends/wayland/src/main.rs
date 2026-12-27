@@ -54,9 +54,12 @@ fn main() {
         }
     };
 
+    // `connect_to_env` 가 `WAYLAND_SOCKET` 을 환경에서 지우므로 먼저 본다.
+    let by_compositor = std::env::var_os("WAYLAND_SOCKET").is_some_and(|v| !v.is_empty());
+
     // DBus 클라이언트 시작
     let (_dbus_client, dbus_tx) =
-        DbusClient::new(dbus_client::PopupSender::new(popup_tx, waker));
+        DbusClient::new(dbus_client::PopupSender::new(popup_tx, waker), by_compositor);
     unim_log!("WAYLAND", "DBus 클라이언트 시작됨");
 
     // Wayland 연결

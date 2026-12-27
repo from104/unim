@@ -9,6 +9,7 @@
 //! - `client`: `DBus` 클라이언트 구현체 (프론트엔드 측)
 
 pub mod beep;
+pub mod bus_lost;
 pub mod client;
 mod config_kv;
 pub mod context_registry;

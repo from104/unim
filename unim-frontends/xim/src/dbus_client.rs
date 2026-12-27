@@ -269,6 +269,8 @@ async fn run_dbus_client(
     // DBus 세션 버스에 연결
     let connection = Connection::session().await?;
     unim_log!("XIM_DBUS", "[XIM-DBus] 세션 버스 연결 성공");
+    let watched = connection.clone();
+    tokio::spawn(async move { unim_dbus::bus_lost::restart_when_lost(&watched, "XIM_DBUS").await });
 
     // InputMethod 프록시 생성
     let im_proxy = InputMethodProxy::new(&connection).await?;

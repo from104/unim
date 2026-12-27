@@ -22,7 +22,7 @@ xkbcommon = { version = "0.8", features = ["wayland"] }
 tokio = { workspace = true, features = ["rt", "sync"] }
 zbus = { workspace = true, features = ["tokio"] }
 mio = { version = "1", features = ["os-poll"] }
-nix = { version = "0.29", features = ["time", "fs", "mman"] }
+nix = { version = "0.29", features = ["time", "fs", "mman", "signal"] }
 futures-util.workspace = true
 
 [lints]
