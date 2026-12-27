@@ -639,8 +639,11 @@ export component GroupedSelect inherits Rectangle {
     accessible-action-expand => { root.open(); }
     property <int> hi: 0;
     property <bool> up: false;
-    // 열 때 정한다. 열린 뒤 묶음을 접고 펴도 창 크기는 그대로 둔다.
+    // 펼칠 수 있는 가장 큰 높이. 열 때 정한다.
     property <length> pop-h: 360px;
+    // 지금 줄 수에 맞춘 높이. 묶음을 접으면 상자도 줄어 빈 칸이 남지 않는다.
+    property <length> content-h: root.rows.length * 32px + 8px;
+    property <length> view-h: Math.min(root.content-h, root.pop-h);
     // 이름과 정규 이름이 함께 보이게 선택칸보다 넓을 수 있다.
     property <length> pop-w: Math.max(root.width, 340px);
     // 목록 스크롤 위치(PopupWindow 안의 요소는 밖에서 직접 못 읽어 속성으로 잇는다).
@@ -665,9 +668,11 @@ export component GroupedSelect inherits Rectangle {
         let bottom = top + 32px + 4px;
         if (top < -root.sy) {
             root.sy = -top;
-        } else if (bottom > -root.sy + root.pop-h) {
-            root.sy = -(bottom - root.pop-h);
+        } else if (bottom > -root.sy + root.view-h) {
+            root.sy = -(bottom - root.view-h);
         }
+        // 묶음을 접어 줄이 줄었으면 끝을 넘겨 스크롤된 만큼 되돌린다.
+        root.sy = Math.max(root.sy, root.view-h - root.content-h);
     }
     function pick(i: int) {
         // 팝업이 열린 사이 목록이 줄어들 수 있다.
@@ -756,7 +761,16 @@ export component GroupedSelect inherits Rectangle {
         width: root.pop-w;
         height: root.pop-h;
         close-policy: close-on-click-outside;
+        // 줄어든 상자 바깥(투명한 자리)을 누르면 목록 밖을 누른 것처럼 닫는다.
+        TouchArea {
+            clicked => {
+                popup.close();
+                fs.focus();
+            }
+        }
         Rectangle {
+            y: root.up ? parent.height - self.height : 0px;
+            height: root.view-h;
             background: Theme.surface;
             border-radius: Theme.radius-md;
             border-width: 1px;
@@ -764,6 +778,8 @@ export component GroupedSelect inherits Rectangle {
             drop-shadow-blur: Theme.shadow-popup-blur;
             drop-shadow-offset-y: Theme.shadow-popup-y;
             drop-shadow-color: Theme.shadow-popup-color;
+            // 상자 안쪽 여백을 눌러도 닫히지 않게 누름을 여기서 받는다.
+            TouchArea { }
             pfs := FocusScope {
                 init => { self.focus(); }
                 key-pressed(event) => {

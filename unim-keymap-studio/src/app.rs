@@ -1379,7 +1379,18 @@ fn confirm_save_as(app: &Shared, ui: &StudioWindow) {
     let res = {
         let b = &mut *app.borrow_mut();
         let reg = b.registry.borrow();
-        b.editor.as_mut().map(|ed| ed.save_as(name.clone(), &reg))
+        b.editor.as_mut().map(|ed| {
+            let old = ed.buf.metadata.display_name.clone();
+            // 같은 이름으로 덮어쓸 때는 사본이 아니므로 표시 이름을 그대로 둔다.
+            if let Some(shown) = old.as_ref().filter(|_| ed.buf.name != name) {
+                ed.buf.metadata.display_name = Some(logic::copy_display_name(shown, &name, &reg));
+            }
+            let res = ed.save_as(name.clone(), &reg);
+            if res.is_err() {
+                ed.buf.metadata.display_name = old;
+            }
+            res
+        })
     };
     match res {
         Some(Ok(path)) => {
@@ -1544,6 +1555,10 @@ fn confirm_duplicate(app: &Shared, ui: &StudioWindow, mut copy: LayoutProfile) {
         return;
     };
     copy.name.clone_from(&name);
+    if let Some(shown) = copy.metadata.display_name.take() {
+        let named = logic::copy_display_name(&shown, &name, &app.borrow().registry.borrow());
+        copy.metadata.display_name = Some(named);
+    }
     let mut ed = EditorState::new(copy);
     ed.mark_unsaved_new();
     {
