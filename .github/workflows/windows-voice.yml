@@ -151,6 +151,8 @@ jobs:
             throw "transcribe.dll 이 산출물에 없다 (dynamic-backends 가 적용되지 않음)"
           }
           if (-not (Get-ChildItem "$stage/ggml-*.dll")) { throw "ggml-*.dll 이 산출물에 없다" }
+          # exe 와 DLL 이 모두 동적 런타임(/MD)이라 재배포 패키지가 없는 PC 에서도 뜨게 함께 담는다.
+          & scripts/ci/stage-vcruntime.ps1 -Out $stage -Names vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll, msvcp140_1.dll
           Copy-Item scripts/ci/voice-probe-README.txt "$stage/README.txt"
           Copy-Item scripts/ci/voice-pc-check.cmd, scripts/ci/voice-pc-check.ps1 $stage
           Copy-Item scripts/ci/voice-probe-samples "$stage/voice-probe-samples" -Recurse

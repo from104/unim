@@ -37,6 +37,8 @@ on:
       - 'build-support/**'
       - 'scripts/fetch-sherpa-onnx.sh'
       - 'scripts/ci/gen-voice-wxi.ps1'
+      - 'scripts/ci/stage-vcruntime.ps1'
+      - 'scripts/ci/check-msi-runtime.ps1'
       - '.github/workflows/windows-voice.yml'
       - 'Cargo.toml'
       - 'Cargo.lock'
@@ -183,12 +185,20 @@ jobs:
         # unim-imm32 는 MSI 미탑재(진단·연구용 빌드) — 여기서는 unim_imm32 크레이트가
         # 계속 컴파일되는지만 확인한다. `.ime` 부재는 아래 검증 스텝에서 경고일 뿐
         # 릴리스 게이트를 막지 않는다(M-18 — README.md:88 등 문서와 서술 일치).
+        #
+        # C 런타임: TSF DLL 은 임의의 앱 프로세스에 올라가므로 정적으로 링크한다. 팝업·CLI 도 순수
+        # Rust 라 같이 묶는다. Slint 앱 셋은 Skia 의 미리 빌드된 정적 런타임 판이 없어 동적으로 두고
+        # MSI 가 런타임 DLL 을 함께 담는다(unim.wxs 의 Crt* 컴포넌트).
         run: |
           cargo build --release --target ${{ env.WIN_TARGET }} `
-            -p unim-tsf `
             -p unim-settings `
             -p unim-typing-practice `
             -p unim-keymap-studio `
+            --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $env:RUSTFLAGS = "$env:RUSTFLAGS -Ctarget-feature=+crt-static".Trim()
+          cargo build --release --target ${{ env.WIN_TARGET }} `
+            -p unim-tsf `
             -p unim-popup-win `
             -p unim-cli `
             -p unim-imm32 `
@@ -200,7 +210,10 @@ jobs:
         # unim_imm32 의 32-bit 빌드는 MSI 미탑재 — 컴파일 확인용 진단 빌드다.
         # 32-bit 환경 없이 --target i686 을 넘기면 링크 오류가 나므로
         # vcvarsamd64_x86 을 먼저 호출하는 별도 셸에서 실행한다.
+        # C 런타임을 정적으로 링크하는 까닭은 위 x64 와 같다. 32비트 런타임은 MSI 에 담지 않는다.
         shell: cmd
+        env:
+          RUSTFLAGS: ${{ env.RUSTFLAGS }} -Ctarget-feature=+crt-static
         run: |
           call "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvarsamd64_x86.bat" >nul
           cargo build --release --target i686-pc-windows-msvc -p unim-imm32 -p unim-tsf --locked
@@ -332,11 +345,14 @@ jobs:
 
           $winOut32 = "target\i686-pc-windows-msvc\release"
 
+          & scripts\ci\stage-vcruntime.ps1 -Out crt-stage -Names vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll
+
           & $candle `
             -arch x64 `
             -ext WixUtilExtension `
             -dWIN_OUT_DIR="$winOut" `
             -dWIN_OUT_DIR32="$winOut32" `
+            -dCRT_DIR="crt-stage" `
             -out "installer\wix\unim.wixobj" `
             "installer\wix\unim.wxs"
 
@@ -383,6 +399,13 @@ jobs:
             Write-Error "MSI suspiciously small: $size bytes"; exit 1
           }
           Write-Host "MSI size OK: $size bytes"
+
+      # 러너에는 Visual C++ 런타임이 늘 깔려 있어 아래 설치 시험으로는 누락이 드러나지 않는다. 0.5.2 까지
+      # 재배포 패키지가 없는 깨끗한 Windows 에서 설치가 1603 으로 실패했다. 그래서 임포트를 직접 본다.
+      - name: Check that the MSI carries its Visual C++ runtime (scripts/ci/check-msi-runtime.ps1)
+        shell: pwsh
+        run: |
+          & scripts\ci\check-msi-runtime.ps1 -MsiPath "dist\unim-${{ steps.version.outputs.version }}-x64.msi"
 
       # ── SignPath Foundation Authenticode 서명 (시크릿/변수 없으면 조용히 스킵) ──
       #

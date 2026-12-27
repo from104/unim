@@ -5,6 +5,7 @@
   Build (Windows runner, GitHub Actions or local):
     candle.exe -arch x64 -dWIN_OUT_DIR=target\x86_64-pc-windows-msvc\release ^
                -dWIN_OUT_DIR32=target\i686-pc-windows-msvc\release ^
+               -dCRT_DIR=crt-stage ^
                -out unim.wixobj installer\wix\unim.wxs
     (음성 입력 조각 unim-voice.wxs 도 따로 candle 한다. 변수는 그 파일 머리 주석)
     light.exe   -ext WixUtilExtension -out dist\unim-x64.msi unim.wixobj unim-voice.wixobj
@@ -335,6 +336,38 @@
                          Permanent="no" />
           </Component>
 
+          <!-- Visual C++ 런타임(앱 폴더 배포). 설정·타자 연습·키맵 스튜디오가 쓴다. 깨끗한 Windows 에는
+               이 파일들이 없어 0.5.2 까지는 앱이 뜨지 않고 설치도 되돌려졌다(1603). 음성 입력은
+               voice 폴더에 따로 갖는다. TSF DLL 은 남의 프로세스에 올라가 이 폴더의 파일을 쓴다는
+               보장이 없으므로 런타임을 정적으로 링크한다(windows-msi.yml). 빠지거나 새로 필요해진
+               런타임은 scripts\ci\check-msi-runtime.ps1 이 잡는다.
+               파일은 scripts\ci\stage-vcruntime.ps1 이 빌드 도구에서 모은다. 이전 릴리스보다 낮은
+               버전을 담으면 업그레이드 때 이 파일이 사라질 수 있으니 도구를 낮추지 말 것. -->
+          <Component Id="CrtVcruntime140"
+                     Guid="9FEF4AC8-DB31-4F2F-8E54-C06BD128AD8F"
+                     Win64="yes">
+            <File Id="crt_vcruntime140_dll"
+                  Name="vcruntime140.dll"
+                  Source="$(var.CRT_DIR)\vcruntime140.dll"
+                  KeyPath="yes" />
+          </Component>
+          <Component Id="CrtVcruntime140_1"
+                     Guid="02597117-C568-4A2E-B428-734C25A4692D"
+                     Win64="yes">
+            <File Id="crt_vcruntime140_1_dll"
+                  Name="vcruntime140_1.dll"
+                  Source="$(var.CRT_DIR)\vcruntime140_1.dll"
+                  KeyPath="yes" />
+          </Component>
+          <Component Id="CrtMsvcp140"
+                     Guid="C52DFCB7-1C79-4518-AE9D-30ECFE0D3541"
+                     Win64="yes">
+            <File Id="crt_msvcp140_dll"
+                  Name="msvcp140.dll"
+                  Source="$(var.CRT_DIR)\msvcp140.dll"
+                  KeyPath="yes" />
+          </Component>
+
           <!-- 라이선스 전문 (MIT) + 서드파티 고지(NOTICE). 설정 마법사의 라이선스
                페이지가 "설치 폴더의 LICENSE 파일" 을 안내하므로 실제로 INSTALLDIR 에
                설치한다(리포 루트 LICENSE). NOTICE 는 libhangul hanja(BSD-3)·Unicode
@@ -464,6 +497,9 @@
       <ComponentRef Id="UnimKeymapStudioExe" />
       <ComponentRef Id="UnimPopupWinExe" />
       <ComponentRef Id="UnimCliExe" />
+      <ComponentRef Id="CrtVcruntime140" />
+      <ComponentRef Id="CrtVcruntime140_1" />
+      <ComponentRef Id="CrtMsvcp140" />
       <ComponentRef Id="RegisterScripts" />
       <ComponentRef Id="StartMenuShortcuts" />
       <ComponentRef Id="LicenseFile" />
