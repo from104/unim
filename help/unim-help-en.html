@@ -2089,12 +2089,12 @@ flatpak kill org.telegram.desktop
 <h4 id="troubleshooting--cause-3">Cause</h4>
 <p>An upstream limit the input method cannot fix.</p>
 <ul>
-<li><strong>GNOME 48 and later</strong>: switching windows with the keyboard (Alt+Tab and similar) drops the composing text — a mutter bug (<a href="https://gitlab.gnome.org/GNOME/mutter/-/issues/4293">mutter#4293</a>). Switching with a mouse click keeps it.</li>
+<li><strong>GNOME 48 and later</strong>: opening the overview with the Super key, or another window coming to the front by itself, drops the composing text — a mutter bug (<a href="https://gitlab.gnome.org/GNOME/mutter/-/issues/4293">mutter#4293</a>). Switching with Alt+Tab, Alt+Esc or Super+Tab keeps it (checked on GNOME 48.7 and 50.1).</li>
 <li><strong><code>input-method-v2</code> compositors such as sway and labwc</strong>: moving to another window drops the composing text — the protocol offers no way to commit the composition of a window that lost focus.</li>
 </ul>
 <p>(The UNIM-side bug that dropped composing text on focus changes across Wayland was fixed in 0.5.1.)</p>
 <h4 id="troubleshooting--fix-14">Fix</h4>
-<p>Commit with <code>Space</code> or <code>Enter</code> before switching windows, or on GNOME switch with the mouse.</p>
+<p>Commit with <code>Space</code> or <code>Enter</code> before switching windows, or on GNOME switch with Alt+Tab or a mouse click.</p>
 <hr />
 <h3 id="troubleshooting--13-korean-broken-in-snap-apps">13. "Korean broken in Snap apps"</h3>
 <p>Snap inherits host env vars but offers no global-override mechanism.</p>

@@ -241,8 +241,8 @@ Windows has a compatibility layer (CUAS) that draws the composition string on be
 ### Why this is a false positive
 
 - The binary itself has no hooking APIs (`SetWindowsHookEx`, `GetAsyncKeyState`), no process-injection APIs (`VirtualAllocEx`, `CreateRemoteThread`, `WriteProcessMemory`), and ordinary entropy (~6.6 bits/byte — not packed or obfuscated).
-- What actually trips the detector is **distribution hygiene, not behavior**: the DLL currently ships **without an Authenticode signature**, and its `VERSIONINFO` resource block is **empty** (no CompanyName / ProductName / FileDescription / FileVersion / OriginalFilename). Combined with low prevalence (few installs worldwide) and the "a DLL appears under Program Files and gets `regsvr32`'d" installation pattern, that combination alone is enough to cross an ML detector's threshold for a keyboard-adjacent DLL — no actual malicious behavior is required.
-- This is planned to be resolved in an upcoming release by embedding `VERSIONINFO` metadata and adding an Authenticode signature to `unim_tsf.dll` / `unim_tsf32.dll`, which removes the "anonymous unsigned DLL" fingerprint the detector reacts to.
+- What actually trips the detector is **distribution hygiene, not behavior**: the DLL currently ships **without an Authenticode signature** (its `VERSIONINFO` metadata is filled in). Combined with low prevalence (few installs worldwide) and the "a DLL appears under Program Files and gets `regsvr32`'d" installation pattern, that combination alone is enough to cross an ML detector's threshold for a keyboard-adjacent DLL — no actual malicious behavior is required.
+- Signing `unim_tsf.dll` / `unim_tsf32.dll` with Authenticode is still to be done.
 
 ### Fix (Administrator required — **the order below matters**; reversing it causes immediate re-quarantine)
 
@@ -646,14 +646,14 @@ Auto-handling does not run in an X11 session (since 0.5.1 it runs in every Wayla
 
 An upstream limit the input method cannot fix.
 
-- **GNOME 48 and later**: switching windows with the keyboard (Alt+Tab and similar) drops the composing text — a mutter bug ([mutter#4293](https://gitlab.gnome.org/GNOME/mutter/-/issues/4293)). Switching with a mouse click keeps it.
+- **GNOME 48 and later**: opening the overview with the Super key, or another window coming to the front by itself, drops the composing text — a mutter bug ([mutter#4293](https://gitlab.gnome.org/GNOME/mutter/-/issues/4293)). Switching with Alt+Tab, Alt+Esc or Super+Tab keeps it (checked on GNOME 48.7 and 50.1).
 - **`input-method-v2` compositors such as sway and labwc**: moving to another window drops the composing text — the protocol offers no way to commit the composition of a window that lost focus.
 
 (The UNIM-side bug that dropped composing text on focus changes across Wayland was fixed in 0.5.1.)
 
 ### Fix
 
-Commit with `Space` or `Enter` before switching windows, or on GNOME switch with the mouse.
+Commit with `Space` or `Enter` before switching windows, or on GNOME switch with Alt+Tab or a mouse click.
 
 ---
 
@@ -1164,12 +1164,12 @@ Windows support was newly added in v0.4.0. Below are the limitations known as of
 | Item | Status | Notes |
 |------|--------|-------|
 | Composition breaks / previous character lost in some apps | ⚠️ Known limitation | Behavioral differences in the Windows compatibility layer (CUAS) used when an app does not draw the composition string itself. UNIM falls back, but not perfectly in every app. See §3-W |
-| Windows Defender flags `unim_tsf.dll` as a trojan (`*.B!ml` ML heuristic) | ⚠️ Known false positive | No hooking/injection APIs in the binary — the trigger is an unsigned DLL with an empty `VERSIONINFO` block, not actual behavior. Signing + metadata planned for an upcoming release. See §4-W |
+| Windows Defender flags `unim_tsf.dll` as a trojan (`*.B!ml` ML heuristic) | ⚠️ Known false positive | No hooking/injection APIs in the binary — the trigger is an unsigned DLL, not actual behavior. See §4-W |
 | Console / terminal-style apps | ⚠️ Varies by app | Depends on which input mechanism the app uses. Standard text apps (Notepad, Edge) are the reference behavior |
 | 32-bit apps such as KakaoTalk and Hancom Office | ✅ Supported (limited verification) | Covered by also installing the 32-bit input method (`unim_tsf32.dll`). If it does not appear, see §2-W |
 | Individual symptoms inside 32-bit apps | ❓ Unverified | Hangul input itself is confirmed, but per-app details are outside what has been tested |
 | Word-level composition in legacy-input (IMM32) apps | ⚠️ Known limitation | Apps that take input through IMM32, such as KakaoTalk, Hancom Hangul and Telegram, compose one syllable at a time even when the commit unit is "word". That path handles only one composing character |
-| Fields where snippets do not expand | ⚠️ Known limitation | Standard legacy fields (WinForms and others) do not expand snippets. In IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others) a snippet expands only when the two dots of `..` are typed within 0.25 seconds of each other, and not when the mouse was moved or pressed meanwhile or the text has several lines or more than 500 characters. This is deliberate, so the wrong text is never deleted |
+| Fields where snippets do not expand | ⚠️ Known limitation | Standard legacy fields (WinForms and others) do not expand snippets. In IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others) a snippet expands only when the two dots of `..` are typed within 0.25 seconds of each other, and not when the mouse was moved or pressed meanwhile or the text has line breaks or tabs, or more than 500 characters. This is deliberate, so the wrong text is never deleted |
 | Tray icon / resident indicator | ❌ Not present | On Windows the **UNIM button in the language bar (input indicator)** fills that role |
 | `unim-cli` command-line tool | ⚠️ Partial | Ships in the MSI since 0.5.1 (added to the system PATH). Config read/write, dictionaries, Korean/English conversion and `voice model` commands work; commands that need the daemon (`trigger`, `commit-text`, `daemon`, `voice toggle/start/stop`) print a Windows-unsupported notice and exit |
 | Sandboxed Microsoft Store (UWP) apps | ⚠️ Known limitation | They cannot open the shared store behind "all windows share Korean/English state" (`mode_sharing: Global`, the default), so they keep their own Korean/English state. Other apps (including elevated ones) are shared |
