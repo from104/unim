@@ -51,8 +51,19 @@ pub enum SnippetFollowup {
 
 
 /// 현재 Win32 수정자 키 상태를 조회합니다.
+///
+/// 우리가 다시 보낸 사용자 키(`synth_input::requeue_user_key`)를 처리하는 동안에는 그 키를 처음 쳤을 때의
+/// 값으로 본다 — 다시 올 때는 Shift 를 이미 뗐거나 `CapsLock` 을 바꿨거나 다음
+/// 단축키 때문에 Ctrl 을 새로 눌렀을 수 있다.
+/// Ctrl·Alt·Win 조합은 다시 보내지 않으므로 셋은 늘 뗀 상태다.
 pub fn get_modifier_state() -> ModifierState {
-    unim_windows_common::modifier::modifier_state_live()
+    crate::synth_input::requeued_modifiers()
+        .unwrap_or_else(unim_windows_common::modifier::modifier_state_live)
+}
+
+/// 눌러도 글과 캐럿이 그대로인 키(수정자·CapsLock·NumLock·ScrollLock)인가.
+pub fn leaves_text_alone(vk: u16) -> bool {
+    KeyCode::from_win32_vk(vk).is_modifier() || matches!(vk, 0x10..=0x12 | 0x14 | 0x90 | 0x91)
 }
 
 /// 호스트 프로세스가 UNIM 자체 설정 GUI(unim-settings.exe)인지 — 프로세스 상수라 1회
@@ -244,10 +255,11 @@ pub fn test_key_down(
     //
     // 상용구도 영문으로 친 약어를 엔진이 봐야 하므로 같은 이유로 소비한다(`snippet_enabled` 는
     // 호스트가 설정·제외 앱·색인 유무로 정한다 — 등록된 상용구가 없으면 종전 동작 그대로).
+    // 영문 자판이 QWERTY 가 아니면(Colemak 등) 글자를 바꿔 넣는 것이 엔진이라 늘 소비한다.
     if engine.input_category() == InputCategory::English
         && keycode.is_character_key()
         && crate::snippet_gate::english_char_consumed(
-            config.engine.auto_typefix.enabled && config.engine.auto_typefix.forward,
+            &config.engine,
             engine.snippet_enabled(),
             // 비밀번호/PIN 필드에서는 소비하지 않는다 — 소비하면 OnKeyDown 경로로 영문 키가
             // ATF 버퍼에 관찰돼 비번 키스트로크가 잔류한다. 미소비 시 앱이 문자를 직접 받아
@@ -605,10 +617,11 @@ impl KeyDown<'_> {
         }
 
         if !result.consumed && !result.commit_changed && !result.preedit_changed {
-            // 앱이 처리할 키(화살표·붙여넣기 등) 뒤에는 캐럿 앞이 교정문이 아닐 수 있다. OnTestKeyDown 을
-            // 부르지 않는 앱은 여기서만 알 수 있다. 수정자만 누른 것은 Ctrl+Z 의 앞 단계라 뺀다.
-            if !(k.keycode.is_modifier() || matches!(k.vk, 0x10..=0x12)) {
-                self.atf_state.discard_undo();
+            // 앱이 처리할 키(화살표·Esc·붙여넣기 등) 뒤에는 캐럿 앞이 교정문도, 방금 친 글도 아닐 수
+            // 있다. OnTestKeyDown 을 부르지 않는 앱은 여기서만 알 수 있다. 수정자만 누른 것은 Ctrl+Z 의
+            // 앞 단계라 뺀다.
+            if !leaves_text_alone(k.vk) {
+                self.atf_state.forget_after_passthrough();
             }
             // 팝업 중에도 소비하지 않은 키면 팝업 닫기 (Esc 등은 엔진이 HidePopup emit)
             return KeyDownOutcome { eaten: false, schedule_flush: false, ..Default::default() };

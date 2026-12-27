@@ -134,6 +134,14 @@ impl AutoTypeFixState {
         self.undo = None;
     }
 
+    /// 앱이 직접 처리한 키(Esc·Backspace·Enter·화살표·단축키 등) 뒤에 부른다. 커서 앞 글이 바뀌었을 수
+    /// 있어 되돌리기와 함께 키 버퍼도 비운다 — 남겨 두면 지워진 글의 키까지 세어 다음 교정이 엉뚱한
+    /// 글자를 넣고 더 지운다(`wn` Esc `wnth` → `주주소`).
+    pub fn forget_after_passthrough(&mut self) {
+        self.discard_undo();
+        self.buf.clear();
+    }
+
     /// config reload 시 `blacklist/user_dict` 재로드 (mtime 기반).
     pub fn reload_external_data(&mut self, atf_config: &unim::config::AutoTypeFixConfig) {
         self.blacklist.reload_if_changed();
@@ -901,7 +909,33 @@ mod tests {
     fn passthrough_key_drops_undo() {
         use KeyCode::{D, K, S, U};
         let mut state = type_until_fix(InputCategory::English, &[D, K, S, S, U, D]);
-        state.discard_undo();
+        state.forget_after_passthrough();
         assert!(state.undo_target().is_none());
+    }
+
+    /// 앱이 Esc 등으로 지운 글의 키는 다음 낱말 교정에 섞이지 않는다.
+    #[test]
+    fn passthrough_key_forgets_typed_keys() {
+        use KeyCode::{H, N, T, W};
+        let config = Config::default();
+        let mut engine = InputEngine::new(&config);
+        engine.set_input_category(InputCategory::English);
+        let mut state = AutoTypeFixState::new();
+        let mut fix = None;
+        for (i, key) in [W, N, W, N, T, H].into_iter().enumerate() {
+            if i == 2 {
+                state.forget_after_passthrough();
+            }
+            let _ = engine.press_key(key, ModifierState::default(), &config);
+            let commit = engine.commit_str().to_string();
+            engine.clear_commit();
+            fix = process_after_key(
+                &mut state, &mut engine, &config, key, ModifierState::default(),
+                InputCategory::English, false, Some(&commit), None, false,
+            );
+        }
+        let fix = fix.expect("교정");
+        assert_eq!(fix.delete_chars, 4);
+        assert_eq!(format!("{}{}", fix.commit_text, fix.replay_preedit), "주소");
     }
 }
