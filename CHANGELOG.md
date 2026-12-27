@@ -21,6 +21,8 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Linux: pressing `Ctrl+Z` right after an automatic typo correction now restores what you typed. Before, undoing a Korean-to-English correction lost the original text, undoing an English-to-Korean one could also delete the character before the word, and on GNOME Wayland the app's own undo ran instead. If UNIM cannot confirm that the corrected word is right before the cursor, it passes `Ctrl+Z` to the app
 - Hanja bookmarks (★) no longer disappear when you add them from two apps in turn, or when the bookmark file could not be read once. Each change now updates only that entry in the latest file, and bookmarks added in one app show up the next time the Hanja popup opens in another. If the file cannot be read or written, the star stays as it was. A damaged file is kept as `hanja-bookmarks.json.broken-…` instead of being overwritten.
 
+- Linux: a single malformed D-Bus message (sent by any program running as you) could leave the daemon, XIM, pure Wayland, popup or voice process running but no longer answering, so Korean input stopped until you logged in again (zbus advisory RUSTSEC-2026-0724). They now notice the lost connection and restart within a few seconds. X11 apps that were already open may need a restart to type Korean again.
+
 ## [0.5.2] 2026-12-27
 
 ### Added
