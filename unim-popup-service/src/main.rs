@@ -34,6 +34,11 @@ fn detect_locale() -> &'static str {
     }
 }
 
+/// 이름을 쥔 연결이 끊기면 다시 시작한다. 단일 인스턴스 잠금은 close-on-exec 라 함께 풀린다.
+fn watch_bus(conn: zbus::Connection) {
+    tokio::spawn(async move { unim_dbus::bus_lost::restart_when_lost(&conn, "INDICATOR").await });
+}
+
 fn main() {
     let Some(_lock) = single_instance::acquire() else {
         eprintln!("[unim-popup-service] 이미 다른 인스턴스가 실행 중입니다.");
@@ -96,6 +101,7 @@ fn main() {
         rt.block_on(async {
             let connection = zbus::Connection::session().await;
             if let Ok(ref conn) = connection {
+                watch_bus(conn.clone());
                 // ──────────────────────────────────────────────────────────
                 // 1) PopupService 인프라 *먼저* 등록 — daemon 응답에 의존 안 함.
                 //
@@ -106,11 +112,7 @@ fn main() {
                 // ──────────────────────────────────────────────────────────
 
                 let popup_server = dbus_server::PopupServer::new(conn.clone());
-                match conn
-                    .object_server()
-                    .at("/org/atit/unim/popup", popup_server)
-                    .await
-                {
+                match conn.object_server().at("/org/atit/unim/popup", popup_server).await {
                     Ok(_) => unim_log!("INDICATOR", "[Popup] /org/atit/unim/popup 등록됨"),
                     Err(e) => unim_log!("INDICATOR", "[Popup] object 등록 실패: {}", e),
                 }

@@ -21,6 +21,7 @@ use unim::unim_log;
 use tokio::sync::mpsc;
 use zbus::Connection;
 
+use unim_dbus::bus_lost::{self, BusLost};
 use unim_dbus::engine_worker::spawn_engine_worker;
 use unim_dbus::service::InputMethodService;
 use unim_dbus::{BUS_NAME, INPUT_METHOD_PATH};
@@ -796,11 +797,12 @@ async fn run(pid_file: PathBuf) {
         }
     };
 
-    // 동시 실행: 종료 시그널 또는 모니터링
-    tokio::select! {
-        () = shutdown_signal => {}
-        () = monitor_task => {}
-    }
+    // 동시 실행: 종료 시그널, 모니터링, D-Bus 연결 감시
+    let lost = tokio::select! {
+        () = shutdown_signal => None,
+        () = monitor_task => None,
+        lost = bus_lost::wait(&connection) => Some(lost),
+    };
 
     // 정리 - 남은 프로세스 종료
     for (name, mut process) in processes {
@@ -808,6 +810,8 @@ async fn run(pid_file: PathBuf) {
         if let Err(err) = process.kill() {
             unim_log!("DAEMON", "{} 종료 실패: {}", name, err);
         }
+        // 제자리에서 다시 시작하면(exec) 새 데몬은 이 자식을 모른다. 여기서 거두지 않으면 좀비로 남는다.
+        let _ = process.wait();
     }
 
     // IBus 호환 레이어 정리 (주소 파일 삭제)
@@ -819,6 +823,24 @@ async fn run(pid_file: PathBuf) {
 
     // PID 파일 정리 (자기 것일 때만 — 위 remove_own_pid_file 주석 참조)
     remove_own_pid_file(&pid_file_cleanup);
+
+    match lost {
+        Some(BusLost::ConnectionOnly(fresh)) => {
+            unim_log!("DAEMON", "[DBus] 연결이 끊겨 데몬을 다시 시작합니다");
+            // tokio 는 한 번 건 신호 처리기를 되돌리지 않는다. 넘겨주는 동안에도 듣지 않으면 로그아웃의
+            // SIGTERM 이 무시된다.
+            let done = tokio::select! {
+                done = bus_lost::hand_over(connection, &fresh, BUS_NAME) => done,
+                () = wait_shutdown_signal() => true,
+            };
+            if !done {
+                // 이미 터미널에서 떨어져 나왔거나 포그라운드였으므로 다시 데몬화하지 않는다.
+                bus_lost::restart_in_place(["-n"]);
+            }
+        }
+        Some(BusLost::BusGone) => unim_log!("DAEMON", "[DBus] 세션 버스가 없어져 끝냅니다"),
+        None => {}
+    }
 
     unim_log!("DAEMON", "UNIM 데몬 종료");
 }

@@ -48,7 +48,7 @@ pub struct RepeatTimer {
 impl RepeatTimer {
     /// 새 `RepeatTimer` 생성
     pub fn new() -> Self {
-        let fd = TimerFd::new(ClockId::CLOCK_MONOTONIC, TimerFlags::TFD_NONBLOCK)
+        let fd = TimerFd::new(ClockId::CLOCK_MONOTONIC, TimerFlags::TFD_NONBLOCK | TimerFlags::TFD_CLOEXEC)
             .expect("timerfd 생성 실패");
         Self { fd }
     }

@@ -257,8 +257,10 @@ pub struct DbusClient {
 }
 
 impl DbusClient {
-    /// 새 `DBus` 클라이언트 생성 및 백그라운드 태스크 시작
-    pub fn new(popup_tx: PopupSender) -> (Self, mpsc::Sender<DbusRequest>) {
+    /// 새 `DBus` 클라이언트 생성 및 백그라운드 태스크 시작.
+    ///
+    /// `by_compositor`: 합성기(`KWin`)가 전용 소켓(`WAYLAND_SOCKET`)을 넘겨 띄운 프로세스인가.
+    pub fn new(popup_tx: PopupSender, by_compositor: bool) -> (Self, mpsc::Sender<DbusRequest>) {
         let (tx, rx) = mpsc::channel::<DbusRequest>(256);
 
         let tx_clone = tx.clone();
@@ -269,7 +271,7 @@ impl DbusClient {
                 .expect("tokio 런타임 생성 실패");
 
             rt.block_on(async {
-                if let Err(e) = run_dbus_client(rx, popup_tx).await {
+                if let Err(e) = run_dbus_client(rx, popup_tx, by_compositor).await {
                     unim_log!("WAYLAND_DBUS", "DBus 클라이언트 오류: {}", e);
                 }
             });
@@ -284,13 +286,37 @@ impl DbusClient {
     }
 }
 
+/// D-Bus 연결이 끊기면 다시 시작한다. 돌아오지 않는다.
+///
+/// `KWin` 이 넘긴 Wayland 소켓은 한 번만 쓸 수 있어 제자리에서 다시 시작하지 못한다. `KWin` 은 입력기가
+/// 신호로 죽었을 때만 새로 띄우므로(`inputmethod.cpp` 의 `QProcess::CrashExit`) SIGTERM 으로 끝낸다.
+async fn restart_when_lost(connection: &Connection, by_compositor: bool) {
+    use unim_dbus::bus_lost::{self, BusLost};
+    if !by_compositor {
+        bus_lost::restart_when_lost(connection, "WAYLAND_DBUS").await;
+    }
+    match bus_lost::wait(connection).await {
+        BusLost::ConnectionOnly(_) => {
+            unim_log!("WAYLAND_DBUS", "[BusLost] D-Bus 연결이 끊겨 합성기에 다시 띄우기를 맡깁니다");
+            let _ = nix::sys::signal::raise(nix::sys::signal::Signal::SIGTERM);
+        }
+        BusLost::BusGone => {
+            unim_log!("WAYLAND_DBUS", "[BusLost] 세션 버스가 없어져 끝냅니다");
+            std::process::exit(0);
+        }
+    }
+}
+
 /// `DBus` 클라이언트 비동기 실행
 async fn run_dbus_client(
     mut rx: mpsc::Receiver<DbusRequest>,
     popup_tx: PopupSender,
+    by_compositor: bool,
 ) -> zbus::Result<()> {
     let connection = Connection::session().await?;
     unim_log!("WAYLAND_DBUS", "세션 버스 연결 성공");
+    let watched = connection.clone();
+    tokio::spawn(async move { restart_when_lost(&watched, by_compositor).await });
 
     let im_proxy = InputMethodProxy::new(&connection).await?;
     unim_log!("WAYLAND_DBUS", "InputMethod 프록시 생성 완료");
