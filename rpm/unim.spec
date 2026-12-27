@@ -195,6 +195,7 @@ Summary:        UNIM Korean IME — settings app & first-run wizard (Slint)
 Summary(ko):    UNIM 한글 입력기 — 설정 앱·첫 실행 마법사 (Slint)
 Requires:       %{name}-common = %{version}-%{release}
 Recommends:     fontconfig
+Recommends:     (xdg-desktop-portal or zenity)
 
 %description settings
 Cross-platform settings application (Slint, winit + Skia) sharing one codebase

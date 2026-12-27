@@ -55,6 +55,9 @@ export component SettingsWindow inherits Window {
     // ── 자판·입력 동작·키·전환 페이지 속성 ──
     in-out property <[string]> korean-layouts;
     in-out property <int> korean-layout-index;
+    // 파일에서 자판 추가: 결과 안내(실패하면 까닭)와 파일 선택 창이 열려 있는 동안의 잠금.
+    in-out property <string> layout-import-result;
+    in-out property <bool> layout-import-busy: false;
     // 선택된 한글 자판 프로필이 선언한 규칙 세트(겹받침 확장 등) — 자판 변경 시 재구성.
     in-out property <[RuleSetItem]> rule-set-items;
     in-out property <[string]> english-layouts;
@@ -269,7 +272,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> snippet-corrupt: false;
     in-out property <string> snippet-corrupt-text;
     in-out property <bool> snippet-can-quarantine: false;
-    // 가져오기·내보내기(경로 칸 방식 — 파일 선택 창 의존성을 두지 않는다)
+    // 가져오기·내보내기(경로 칸 방식)
     in-out property <string> snippet-io-path;
     in-out property <bool> snippet-import-overwrite: false;
     in-out property <string> snippet-io-result;
@@ -283,6 +286,19 @@ export component SettingsWindow inherits Window {
     property <bool> about-visible: false;
     in property <string> app-version;
     property <string> confirm-message;
+    // 확인창이 묻는 일: 거짓=억제 단어 모두 삭제, 참=같은 이름의 자판 덮어쓰기.
+    property <bool> confirm-overwrite: false;
+    // 같은 이름의 자판이 있을 때 Rust 가 부른다.
+    public function ask-layout-overwrite(name: string) {
+        root.confirm-overwrite = true;
+        root.confirm-message = @tr("같은 이름의 자판이 이미 있습니다. 덮어쓰면 지금 파일은 이름 뒤에 .bak 을 붙여 남겨 둡니다.");
+        root.confirm-rows = [{ k: @tr("자판 이름"), v: name }];
+        root.confirm-visible = true;
+    }
+    function confirm-dismiss() {
+        root.confirm-visible = false;
+        if root.confirm-overwrite { root.layout-overwrite-answer(false); }
+    }
 
     // ── I6: 되돌리기(undo) 토스트 ──
     // 삭제 직후 5초간 표시. Rust 가 삭제 직전 스냅샷 1개를 보관하고,
@@ -314,6 +330,9 @@ export component SettingsWindow inherits Window {
     callback blacklist-remove(int);
     callback blacklist-confirm(int);
     callback blacklist-clear();
+    // 자판 파일: 파일 고르기, 같은 이름 덮어쓰기 확인(참=덮어쓰기, 거짓=취소).
+    callback layout-import();
+    callback layout-overwrite-answer(bool);
     callback userdict-add();
     callback userdict-remove(int);
     // 한자 사용자 사전: 폼 입력(검증), 행 선택(-1=새로 입력), 추가, 고친 내용 저장,
@@ -800,6 +819,19 @@ export component SettingsWindow inherits Window {
                             accent: true;
                             title: @tr("한 손 · 고정키 추천");
                             text: @tr("Shift 를 거의 누르지 않도록 배열돼 한 손 입력이나 고정키(sticky keys) 사용, 손목 부담이 큰 사용자에게 적합합니다.");
+                        }
+                        SettingRow {
+                            title: @tr("파일에서 자판 추가");
+                            description: @tr("내려받았거나 키맵 스튜디오에서 내보낸 자판 파일(.json)을 「한글 자판」 목록에 넣습니다.");
+                            UnimButton {
+                                text: @tr("파일 고르기");
+                                enabled: !root.layout-import-busy;
+                                accessible-label: @tr("파일에서 자판 추가");
+                                clicked => { root.layout-import(); }
+                            }
+                        }
+                        if root.layout-import-result != "" && Search.query == "": CardNote {
+                            text: root.layout-import-result;
                         }
                         SettingRow {
                             title: @tr("영문 자판");
@@ -2063,6 +2095,7 @@ export component SettingsWindow inherits Window {
                                 // I6: 대량 비가역 삭제 → 확인 다이얼로그 경유.
                                 clicked => {
                                     root.blacklist-clear-prepare();
+                                    root.confirm-overwrite = false;
                                     root.confirm-message = @tr("억제 단어를 모두 삭제합니다. 삭제 후 5초 안에 되돌릴 수 있습니다.");
                                     root.confirm-rows = [
                                         { k: Tr.st-confirmed, v: @tr("{}개", root.bl-count-confirmed) },
@@ -2951,7 +2984,7 @@ export component SettingsWindow inherits Window {
         background: Theme.scrim;
         // 배경 클릭 흡수(스크림 클릭 = 취소).
         TouchArea {
-            clicked => { root.confirm-visible = false; }
+            clicked => { root.confirm-dismiss(); }
         }
         // Esc = 취소. 처음 포커스는 [취소]에 있고 [삭제]는 Tab 으로 옮겨 누른다(포커스 링이 보인다),
         // Tab/Shift+Tab 은 두 버튼 사이에서만 돈다(모달 뒤 화면으로 새지 않게).
@@ -2960,7 +2993,7 @@ export component SettingsWindow inherits Window {
             init => { confirm-cancel.focus(); }
             key-pressed(event) => {
                 if event.text == Key.Escape {
-                    root.confirm-visible = false;
+                    root.confirm-dismiss();
                     accept
                 } else if event.text == Key.Tab || event.text == Key.Backtab {
                     if (confirm-ok.focused) { confirm-cancel.focus(); } else { confirm-ok.focus(); }
@@ -2982,7 +3015,7 @@ export component SettingsWindow inherits Window {
                 drop-shadow-color: Theme.shadow-dialog-color;
                 drop-shadow-offset-y: Theme.shadow-dialog-y;
                 accessible-role: groupbox;
-                accessible-label: @tr("삭제 확인");
+                accessible-label: root.confirm-overwrite ? @tr("덮어쓰기 확인") : @tr("삭제 확인");
                 // 다이얼로그 내부 클릭이 스크림으로 새지 않도록 흡수.
                 TouchArea {}
                 confirm-vl := VerticalLayout {
@@ -3006,7 +3039,7 @@ export component SettingsWindow inherits Window {
                                 height: 18px;
                                 viewbox-width: 24;
                                 viewbox-height: 24;
-                                commands: "M 4 7 L 20 7 M 9 7 L 9 4 L 15 4 L 15 7 M 6 7 L 7 20 L 17 20 L 18 7 M 10 11 L 10 16 M 14 11 L 14 16";
+                                commands: root.confirm-overwrite ? "M 6 3 L 14 3 L 19 8 L 19 21 L 6 21 Z M 14 3 L 14 8 L 19 8 M 9 14 L 16 14" : "M 4 7 L 20 7 M 9 7 L 9 4 L 15 4 L 15 7 M 6 7 L 7 20 L 17 20 L 18 7 M 10 11 L 10 16 M 14 11 L 14 16";
                                 stroke: Theme.error;
                                 stroke-width: 1.6px;
                                 stroke-line-cap: round;
@@ -3017,7 +3050,7 @@ export component SettingsWindow inherits Window {
                             horizontal-stretch: 1;
                             spacing: 3px;
                             Text {
-                                text: @tr("삭제 확인");
+                                text: root.confirm-overwrite ? @tr("덮어쓰기 확인") : @tr("삭제 확인");
                                 font-size: Theme.text-dialog-title;
                                 font-weight: 700;
                                 color: Theme.text;
@@ -3075,17 +3108,21 @@ export component SettingsWindow inherits Window {
                         confirm-cancel := UnimButton {
                             text: @tr("취소");
                             min-height: Theme.size-button-md;
-                            accessible-label: @tr("삭제 취소");
-                            clicked => { root.confirm-visible = false; }
+                            accessible-label: root.confirm-overwrite ? @tr("덮어쓰기 취소") : @tr("삭제 취소");
+                            clicked => { root.confirm-dismiss(); }
                         }
                         confirm-ok := UnimButton {
-                            text: @tr("삭제");
+                            text: root.confirm-overwrite ? @tr("덮어쓰기") : @tr("삭제");
                             danger: true;
                             min-height: Theme.size-button-md;
-                            accessible-label: @tr("모두 삭제 확인");
+                            accessible-label: root.confirm-overwrite ? @tr("자판 덮어쓰기") : @tr("모두 삭제 확인");
                             clicked => {
                                 root.confirm-visible = false;
-                                root.blacklist-clear();
+                                if root.confirm-overwrite {
+                                    root.layout-overwrite-answer(true);
+                                } else {
+                                    root.blacklist-clear();
+                                }
                             }
                         }
                     }

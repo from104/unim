@@ -778,6 +778,12 @@ impl InputEngine {
                 );
             }
 
+        // 갈마들이 (schema v5 `key_meta.galma`) — 조합 차례에 따라 모음·받침을 고른다.
+        // 모아치기와는 명세에서 함께 쓸 수 없고, `context_alt` 와 한 글쇠에 같이 적을 수도 없다.
+        if let Some(g) = self.key_meta_map.get(&c).and_then(|m| m.galma.as_ref()).filter(|g| !g.is_empty()) {
+            let normal = self.keyboard_map.as_ref().and_then(|m| m.get(&c).copied());
+            alt_jamo = self.korean_context.resolve_galma(g, normal);
+        }
         // 키보드 맵에서 자모 찾기 (맵이 없으면 `context_alt` 자모도 쓰지 않는다)
         let mapped = self
             .keyboard_map
@@ -1377,7 +1383,8 @@ impl InputEngine {
     /// 2. `key_meta.context_alt` 가 있으면 현재 preedit 상태로 분기 평가.
     ///    - 조건 충족(jamo 경로 활성) → `None` (자모 산출 예정).
     ///    - 조건 불충족(fallback 경로) → `Some(fallback 첫 char)` (e.g. 세벌식390 `/`).
-    /// 3. `KoreanLayout` 의 `keyboard_map` 에서 영문 char 를 lookup.
+    /// 3. `KoreanLayout` 의 `keyboard_map` 에서 영문 char 를 lookup. `key_meta.galma` 가 있으면 지금 조합
+    ///    상태에서 실제로 낼 자모로 본다.
     ///    - `Some(JamoEnum::Special(ch))` 면 그 자판이 의도한 비-자모 char.
     ///    - `Some(JamoEnum::Cho/Jung/Jong)` 면 한글 자모이므로 char 산출 없음 → `None`.
     ///    - 매핑이 없으면(QWERTY std 에서 기호 등) 영문 char 를 그대로 사용.
@@ -1412,8 +1419,13 @@ impl InputEngine {
         let Some(ref kmap) = self.keyboard_map else {
             return Some(en_ch);
         };
-        match kmap.get(&en_ch) {
-            Some(JamoEnum::Special(c)) => Some(*c),
+        let normal = kmap.get(&en_ch).copied();
+        let jamo = match self.key_meta_map.get(&en_ch).and_then(|m| m.galma.as_ref()).filter(|g| !g.is_empty()) {
+            Some(g) => self.korean_context.resolve_galma(g, normal),
+            None => normal,
+        };
+        match jamo {
+            Some(JamoEnum::Special(c)) => Some(c),
             Some(_) => None, // 자모로 매핑됨 → char 산출 아님
             None => Some(en_ch),
         }

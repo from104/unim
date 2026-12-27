@@ -158,7 +158,7 @@ Architecture: any
 Depends: unim-common (= ${binary:Version}),
          ${shlibs:Depends},
          ${misc:Depends}
-Recommends: im-config, fontconfig
+Recommends: im-config, fontconfig, xdg-desktop-portal | zenity
 Replaces: unim-desktop (<< 0.3.63-1~)
 Breaks: unim-desktop (<< 0.3.63-1~)
 Description: UNIM Korean IME — settings app & first-run wizard (Slint)

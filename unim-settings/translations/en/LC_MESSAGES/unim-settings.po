@@ -1729,3 +1729,60 @@ msgstr "Version {}"
 
 msgid "닫기"
 msgstr "Close"
+
+msgid "‘{}’ 자판을 추가했습니다. 「한글 자판」에서 고르면 쓸 수 있습니다."
+msgstr "Added the ‘{}’ layout. Select it under “Korean Layout” to use it."
+
+msgid "‘{}’ 자판을 새 파일로 바꿨습니다."
+msgstr "Replaced the ‘{}’ layout with the new file."
+
+msgid "꺼져 있는 자판 옵션 가운데 켜면 문제가 생기는 것이 있습니다: {}"
+msgstr "One of the layout options that are off will cause a problem if turned on: {}"
+
+msgid "파일을 읽지 못했습니다: {}"
+msgstr "Could not read the file: {}"
+
+msgid "자판을 저장하지 못했습니다: {}"
+msgstr "Could not save the layout: {}"
+
+msgid "자판으로 쓸 수 없는 파일입니다: {}"
+msgstr "This file cannot be used as a layout: {}"
+
+msgid "파일이 너무 커서 읽지 않았습니다. 자판 파일이 맞는지 확인하세요."
+msgstr "The file is too large and was not read. Check that it is a layout file."
+
+msgid "한글 자판 파일이 아닙니다. 여기서는 한글 자판만 추가할 수 있습니다."
+msgstr "This is not a Korean layout file. Only Korean layouts can be added here."
+
+msgid "UNIM 에 들어 있는 자판과 이름이 같아 추가할 수 없습니다. 파일의 name 값을 바꾸세요."
+msgstr "A built-in UNIM layout already uses this name. Change the name value in the file."
+
+msgid "자판 이름에는 영문·숫자·-·_ 만 쓸 수 있습니다. 파일의 name 값을 바꾸세요."
+msgstr "Layout names may contain only letters, digits, - and _. Change the name value in the file."
+
+msgid "파일에서 자판 추가"
+msgstr "Add a layout from a file"
+
+msgid "내려받았거나 키맵 스튜디오에서 내보낸 자판 파일(.json)을 「한글 자판」 목록에 넣습니다."
+msgstr "Adds a layout file (.json) that you downloaded or exported from Keymap Studio to the “Korean Layout” list."
+
+msgid "파일 고르기"
+msgstr "Choose file"
+
+msgid "같은 이름의 자판이 이미 있습니다. 덮어쓰면 지금 파일은 이름 뒤에 .bak 을 붙여 남겨 둡니다."
+msgstr "A layout with this name already exists. If you overwrite it, the current file is kept with .bak added to its name."
+
+msgid "자판 이름"
+msgstr "Layout name"
+
+msgid "덮어쓰기 확인"
+msgstr "Confirm overwrite"
+
+msgid "덮어쓰기 취소"
+msgstr "Cancel overwrite"
+
+msgid "덮어쓰기"
+msgstr "Overwrite"
+
+msgid "자판 덮어쓰기"
+msgstr "Overwrite layout"
