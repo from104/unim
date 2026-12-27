@@ -169,7 +169,7 @@ impl LayoutList {
             return;
         }
         // 자판 이름은 셸을 거치지 않고 인자 하나로 넘어간다.
-        match Command::new(studio_program()).arg("--edit").arg(&layout.name).spawn() {
+        match Command::new(sibling_program("unim-keymap-studio")).arg("--edit").arg(&layout.name).spawn() {
             Ok(child) => {
                 *self.studio.borrow_mut() = Some(child);
                 report(ui, if layout.user { tr.get_ls_opened() } else { tr.get_ls_opened_copy() });
@@ -200,12 +200,31 @@ impl LayoutList {
     }
 }
 
-/// 키맵 스튜디오 실행 파일. 설정 앱과 같은 폴더의 것을 먼저 쓰고, 없으면 PATH 에서 찾는다.
-fn studio_program() -> PathBuf {
-    let file = format!("unim-keymap-studio{}", std::env::consts::EXE_SUFFIX);
+/// 함께 설치되는 UNIM 앱의 실행 파일. 설정 앱과 같은 폴더의 것을 먼저 쓰고, 없으면 PATH 에서 찾는다.
+fn sibling_program(name: &str) -> PathBuf {
+    let file = format!("{name}{}", std::env::consts::EXE_SUFFIX);
     std::env::current_exe()
         .ok()
         .and_then(|e| Some(e.parent()?.join(&file)))
         .filter(|p| p.is_file())
         .unwrap_or_else(|| file.into())
+}
+
+/// 접근성 페이지의 「열기」를 잇는다. 이미 떠 있으면 화면 키보드가 스스로 그 창을 앞에 보인다.
+pub(super) fn wire_screen_keyboard(ui: &SettingsWindow) {
+    let w = ui.as_weak();
+    ui.on_open_screen_keyboard(move || {
+        let ui = w.unwrap();
+        let tr = ui.global::<Tr>();
+        let status = match Command::new(sibling_program("unim-osk")).arg("--show").spawn() {
+            Ok(mut child) => {
+                // 끝난 프로세스를 거두는 일만 한다.
+                std::thread::spawn(move || child.wait());
+                SharedString::new()
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => tr.get_osk_missing(),
+            Err(e) => tr.invoke_osk_failed(e.to_string().into()),
+        };
+        ui.set_status_text(status);
+    });
 }

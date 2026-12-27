@@ -209,6 +209,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#user-guide--4-daily-use">4. Daily use</a></li>
 <li><a href="#user-guide--5-settings-gui-tour">5. Settings GUI Tour</a></li>
 <li><a href="#user-guide--512-keyboard-layout-tools-keymap-studio--typing-practice">5.12 Keyboard-layout tools (Keymap Studio / Typing Practice)</a></li>
+<li><a href="#user-guide--513-screen-keyboard">5.13 Screen Keyboard</a></li>
 <li><a href="#user-guide--6-key-cheat-sheet">6. Key cheat sheet</a></li>
 <li><a href="#user-guide--7-cli-usage-unim-cli">7. CLI usage (unim-cli)</a></li>
 <li><a href="#user-guide--8-config-files--backup">8. Config files / backup</a></li>
@@ -1104,6 +1105,26 @@ clipboard (Ctrl+Shift+V).</li>
 <tr><td>Ctrl + Shift + V</td><td>Import material from clipboard</td></tr>
 </tbody></table>
 </div>
+<hr />
+<h3 id="user-guide--513-screen-keyboard">5.13 Screen Keyboard</h3>
+<p>An on-screen keyboard that types into the app you are using. Open <strong>UNIM Screen Keyboard</strong> from the app list, with [Open] on the Accessibility page of the settings app, or with "On-Screen Keyboard" in the tray or GNOME menu. The command is <code>unim-osk</code> (<code>--show</code>, <code>--hide</code>, <code>--toggle</code>); binding <code>unim-osk --toggle</code> to a shortcut is handy.</p>
+<p>It sends <strong>keys</strong>, not characters, so Korean composition, Hanja, AutoTypeFix and snippets work exactly as on a physical keyboard. The keys show your current layout, and the app you are typing in stays active.</p>
+<ul>
+<li><strong>Layout</strong>: full, compact, one-hand or number pad. "Position" colours Sebeolsik keys by initial, vowel and final.</li>
+<li><strong>Shift, Ctrl, Alt</strong>: press once for the next key only, twice to lock until pressed again. For dragging or games that need a key held down, use "Keep held". Held keys are released by themselves after a set time.</li>
+<li><strong>View only</strong>: shows the layout without sending keys. "See-through" and "Click-through" let you keep it over another window. Opening the screen keyboard again turns click-through off.</li>
+<li><strong>Ways to press</strong> (under Settings): dwell click, type on press instead of release, minimum press time, ignore repeated presses, scanning with one or two switches, gamepad buttons as switches.</li>
+<li><strong>Looks</strong>: key size, text size, light, dark or high contrast, reduced motion, sound or flash on press.</li>
+</ul>
+<p>Good to know:</p>
+<ul>
+<li>If it overlaps the voice bar, move either one. Press "Move" for the next position, or drag it to put the screen keyboard anywhere.</li>
+<li>It is not available on the login and lock screens. Use the operating system's own on-screen keyboard there.</li>
+<li>The screen keyboard cannot tell whether a field is a password field. If someone can see your screen, turn off "Highlight pressed keys".</li>
+<li>On GNOME Wayland the UNIM GNOME extension must be enabled. On KDE only a <code>unim-osk</code> installed from the package may send keys.</li>
+<li>In a Wayland session the window needs XWayland. GNOME and KDE include it; on Sway, labwc and others keep XWayland enabled.</li>
+<li>"Open in text fields" works only in apps that type through UNIM.</li>
+</ul>
 <hr />
 <h3 id="user-guide--6-key-cheat-sheet">6. Key cheat sheet</h3>
 <p><strong>🐧 Linux</strong></p>

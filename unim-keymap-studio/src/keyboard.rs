@@ -4,6 +4,7 @@
 //! 키 한 칸은 4-corner 라벨: 좌상 영문 upper / 좌하 영문 lower / 우상 한글 upper / 우하 한글 lower.
 
 use unim::keystroke::profile::LayoutProfile;
+use unim_keymap_common::board::{self, jamo_display};
 use unim_keymap_common::keyboard_widget::cell_label_at;
 use unim_keymap_common::qwerty_position;
 
@@ -16,120 +17,7 @@ pub const KEY_GAP: f32 = 5.0;
 pub const BOARD_WIDTH: f32 = 15.0 * UNIT;
 pub const BOARD_HEIGHT: f32 = 5.0 * ROW_HEIGHT;
 
-/// 특수키 이름 중 번역 대상.
-pub const SPECIAL_HANJA: &str = "@hanja";
-pub const SPECIAL_HANGUL: &str = "@hangul";
-
-struct KeyDef {
-    eng_lower: &'static str,
-    eng_upper: &'static str,
-    width: f32,
-    ascii: Option<u8>,
-    special: Option<&'static str>,
-}
-
-const fn k(eng_lower: &'static str, eng_upper: &'static str, ascii: u8) -> KeyDef {
-    KeyDef {
-        eng_lower,
-        eng_upper,
-        width: 1.0,
-        ascii: Some(ascii),
-        special: None,
-    }
-}
-
-const fn s(name: &'static str, width: f32) -> KeyDef {
-    KeyDef {
-        eng_lower: "",
-        eng_upper: "",
-        width,
-        ascii: None,
-        special: Some(name),
-    }
-}
-
-fn layout() -> [Vec<KeyDef>; 5] {
-    [
-        vec![
-            k("`", "~", b'`'),
-            k("1", "!", b'1'),
-            k("2", "@", b'2'),
-            k("3", "#", b'3'),
-            k("4", "$", b'4'),
-            k("5", "%", b'5'),
-            k("6", "^", b'6'),
-            k("7", "&", b'7'),
-            k("8", "*", b'8'),
-            k("9", "(", b'9'),
-            k("0", ")", b'0'),
-            k("-", "_", b'-'),
-            k("=", "+", b'='),
-            s("Backspace", 2.0),
-        ],
-        vec![
-            s("Tab", 1.5),
-            k("q", "Q", b'q'),
-            k("w", "W", b'w'),
-            k("e", "E", b'e'),
-            k("r", "R", b'r'),
-            k("t", "T", b't'),
-            k("y", "Y", b'y'),
-            k("u", "U", b'u'),
-            k("i", "I", b'i'),
-            k("o", "O", b'o'),
-            k("p", "P", b'p'),
-            k("[", "{", b'['),
-            k("]", "}", b']'),
-            KeyDef {
-                eng_lower: "\\",
-                eng_upper: "|",
-                width: 1.5,
-                ascii: Some(b'\\'),
-                special: None,
-            },
-        ],
-        vec![
-            s("Caps", 1.75),
-            k("a", "A", b'a'),
-            k("s", "S", b's'),
-            k("d", "D", b'd'),
-            k("f", "F", b'f'),
-            k("g", "G", b'g'),
-            k("h", "H", b'h'),
-            k("j", "J", b'j'),
-            k("k", "K", b'k'),
-            k("l", "L", b'l'),
-            k(";", ":", b';'),
-            k("'", "\"", b'\''),
-            s("Enter", 2.25),
-        ],
-        vec![
-            s("Shift", 2.25),
-            k("z", "Z", b'z'),
-            k("x", "X", b'x'),
-            k("c", "C", b'c'),
-            k("v", "V", b'v'),
-            k("b", "B", b'b'),
-            k("n", "N", b'n'),
-            k("m", "M", b'm'),
-            k(",", "<", b','),
-            k(".", ">", b'.'),
-            k("/", "?", b'/'),
-            s("Shift", 2.75),
-        ],
-        vec![
-            s("Ctrl", 1.5),
-            s("Meta", 1.25),
-            s("Alt", 1.5),
-            s(SPECIAL_HANJA, 1.25),
-            s("Space", 4.0),
-            s(SPECIAL_HANGUL, 1.25),
-            s("Alt", 1.5),
-            s("Menu", 1.25),
-            s("Ctrl", 1.5),
-        ],
-    ]
-}
+pub use unim_keymap_common::board::{SPECIAL_HANGUL, SPECIAL_HANJA};
 
 /// 화면에 그릴 키 한 칸.
 #[derive(Debug, Clone, PartialEq)]
@@ -156,27 +44,18 @@ pub struct KeyCapData {
 #[allow(clippy::many_single_char_names, reason = "좌표·크기(x·y·w·h)와 짧은 수식 변수는 관례 이름이 더 읽기 쉽다")]
 pub fn key_caps(ko: Option<&LayoutProfile>, en: Option<&LayoutProfile>) -> Vec<KeyCapData> {
     let mut out = Vec::new();
-    for (r_idx, row) in layout().iter().enumerate() {
+    for (r_idx, row) in board::ROWS.iter().enumerate() {
         let mut x = 0.0f32;
         let y = unim_num::usize_to_f32(r_idx) * ROW_HEIGHT;
-        for key in row {
+        for key in *row {
             let w = key.width * UNIT - KEY_GAP;
             let h = ROW_HEIGHT - KEY_GAP;
             let pos = key.ascii.and_then(qwerty_position);
-            let (eng_lower, eng_upper) = match (en, pos) {
-                (Some(p), Some((r, c))) => (
-                    cell_label_at(&p.layout.lower, r, c).to_string(),
-                    cell_label_at(&p.layout.upper, r, c).to_string(),
-                ),
+            let (eng_lower, eng_upper) = match en {
+                Some(p) if pos.is_some() => board::profile_labels(p, key),
                 _ => (key.eng_lower.to_string(), key.eng_upper.to_string()),
             };
-            let (han_lower, han_upper) = match (ko, pos) {
-                (Some(p), Some((r, c))) => (
-                    cell_label_at(&p.layout.lower, r, c).to_string(),
-                    cell_label_at(&p.layout.upper, r, c).to_string(),
-                ),
-                _ => (String::new(), String::new()),
-            };
+            let (han_lower, han_upper) = ko.map(|p| board::profile_labels(p, key)).unwrap_or_default();
             let (row, col) = pos.map_or((-1, -1), |(r, c)| (i32::from(r), i32::from(c)));
             let (han_lower, han_lower_role) = display_label(&han_lower, &eng_lower);
             let (han_upper, han_upper_role) = display_label(&han_upper, &eng_upper);
@@ -248,16 +127,9 @@ pub fn hide_repeated_upper(upper: String, upper_role: i32, lower: &str, lower_ro
 
 /// 자모 역할: 키캡에서 글자를 놓는 높이와 색을 정한다(초성은 위, 종성은 받침처럼 아래).
 /// 번호는 디자인 토큰의 분류 색 번호와 같다(1 초성, 2 중성, 3 종성, 4 영문, 5 숫자·기호).
-pub const ROLE_NONE: i32 = 0;
-pub const ROLE_CHO: i32 = 1;
-pub const ROLE_JUNG: i32 = 2;
-pub const ROLE_JONG: i32 = 3;
+pub use unim_keymap_common::board::{ROLE_CHO, ROLE_JONG, ROLE_JUNG, ROLE_NONE};
 pub const ROLE_EN: i32 = 4;
 pub const ROLE_SYM: i32 = 5;
-
-const COMPAT_CHO: [char; 19] = [
-    'ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ', 'ㅋ', 'ㅌ', 'ㅍ', 'ㅎ',
-];
 
 /// 영문 자판 편집용: 비워 둔 칸은 "∅" 로 보여 물리 키와 같은 칸과 구분한다.
 fn display_label_editing(label: &str, eng: &str) -> (String, i32) {
@@ -301,26 +173,6 @@ pub fn conjoining_role(label: &str) -> Option<i32> {
         0x1161..=0x1175 => Some(ROLE_JUNG),
         0x11A8..=0x11C2 => Some(ROLE_JONG),
         _ => None,
-    }
-}
-
-/// 자판 라벨 한 글자를 키캡에 그릴 글자와 자모 역할로 바꾼다. 호환 자음은 초성, 호환 모음은
-/// 중성으로 본다(세벌식 자판은 종성만 첫가끝으로 적는다). 자모가 아니면 `ROLE_NONE`.
-fn jamo_display(label: &str) -> (String, i32) {
-    let mut it = label.chars();
-    let (Some(c), None) = (it.next(), it.next()) else {
-        return (label.to_string(), ROLE_NONE);
-    };
-    let u = c as u32;
-    let conv = |table: &[char], base: u32| table.get((u - base) as usize).copied().unwrap_or(c);
-    match u {
-        0x1100..=0x1112 => (conv(&COMPAT_CHO, 0x1100).to_string(), ROLE_CHO),
-        0x1161..=0x1175 => (char::from_u32(u - 0x1161 + 0x314F).unwrap_or(c).to_string(), ROLE_JUNG),
-        // 종성은 호환 자모로 바꾸지 않고 첫가끝 종성 글자를 그대로 그린다(글꼴의 받침 글리프).
-        0x11A8..=0x11C2 => (label.to_string(), ROLE_JONG),
-        0x3131..=0x314E => (label.to_string(), ROLE_CHO),
-        0x314F..=0x3163 => (label.to_string(), ROLE_JUNG),
-        _ => (label.to_string(), ROLE_NONE),
     }
 }
 

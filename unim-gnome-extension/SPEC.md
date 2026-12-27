@@ -28,6 +28,7 @@
 | `special_popup.js` | 특수문자 선택 팝업 UI (9×9 그리드) |
 | `vkbd.js` | 가상 키보드 이벤트 생성 (AutoTypeFix backspace·TypeFIX paste용) |
 | `indicator.js` | 상단 패널 입력 모드 표시기 + 설정/메뉴 항목 |
+| `screen_keyboard.js` | 화면 키보드(`unim-osk`) 실행과 글쇠 대신 보내기 |
 | `prefs.js` | 확장 환경설정 (GNOME Shell 전용 키만 노출, 일반 설정은 GTK GUI 리다이렉트) |
 | `logging.js` | 통합 로깅 (`UNIM_DEVELOP=1` 시 활성) |
 | `stylesheet.css` | 팝업/오버레이/인디케이터 스타일 |
@@ -380,6 +381,17 @@ text-input-v3 → mutter 경로에서 GTK3·LibreOffice(gtk3/gtk4 VCL)·Firefox 
 
 ---
 
+### 4.3 화면 키보드 글쇠 보내기 (`screen_keyboard.js`)
+
+GNOME Wayland 는 밖의 프로세스가 글쇠를 넣는 길을 열어 두지 않으므로 확장이 대신 넣는다. Wayland 세션에서만 만든다.
+
+- `unim-osk` 는 세션 버스의 `org.gnome.Shell`, `/org/atit/unim/ScreenKeyboard`, `org.atit.unim.ScreenKeyboard` 의 `Show`·`Hide`·`Toggle` 을 부르고 끝난다. 확장이 `unim-osk --gnome-pipe` 를 자식으로 띄운다.
+- 글쇠는 자식의 표준 출력으로만 받는다. 한 줄이 한 번에 보낼 묶음이고 `29+ 46+ 46- 29-` 처럼 evdev 코드와 누름(`+`)·뗌(`-`)을 적는다. D-Bus 에는 글쇠를 넣는 메서드가 없어, 다른 프로그램이 이 길로 글쇠를 넣을 수 없다.
+- 셸의 「느린 키」가 켜져 있으면 그 시간만큼 눌러 준다. 자식이 끝나면 눌린 글쇠를 모두 뗀다.
+- 자식에게 보내는 명령(`show`·`hide`·`toggle`)은 비동기로 쓴다. 자식이 멈춰도 셸이 기다리지 않는다. 자식은 창이 보이고 숨을 때 `shown`·`hidden` 한 줄로 알린다.
+- 로그인할 때 자동으로 켜진 `unim-osk --background` 는 `Wait` 를 부르고 끝난다. 확장이 창을 숨긴 채로 자식을 띄워 입력 칸을 기다리게 한다.
+- 세션이 잠기면 자식이 끝나고, 풀리면 잠기기 전에 보이던 대로(보임 또는 숨어 기다림) 다시 연다. 글쇠 코드와 글자는 로그에 남기지 않는다.
+
 ## 5. 설정 (Settings)
 
 ### 5.1 GSettings 스키마 (`schemas/org.gnome.shell.extensions.unim.gschema.xml`)
@@ -420,6 +432,7 @@ text-input-v3 → mutter 경로에서 GTK3·LibreOffice(gtk3/gtk4 VCL)·Firefox 
 - "GNOME 확장 설정 (Extension)..." → `Extension.openPreferences()` (`prefs.js`)
 - "키맵 스튜디오", "타자 연습" → 실행 파일이 PATH 에 있을 때만 보인다.
 - "음성 입력 켜기/끄기" → `unim-voice` 가 있을 때만 보이며 `voice_settings.js` 의 `voiceToggle()` 을 부른다.
+- "화면 키보드 (On-Screen Keyboard)" → `unim-osk --toggle`. Wayland 에서는 4.3 의 경로로 확장이 창을 띄운다.
 - "UNIM 데몬 다시 연결" → 데몬 연결이 없을 때만 보이며 D-Bus 활성화를 다시 시도한다. 데몬이 나타나면 처음 연결에 실패했던 확장 쪽 D-Bus 세션과 IME 경로도 다시 세운다(`ensureDaemonSession`). 연결이 없을 때는 패널 좌클릭이 한/영 전환 대신 메뉴를 연다.
 - 패널 버튼의 접근성 이름은 현재 상태 문구를 따른다.
 

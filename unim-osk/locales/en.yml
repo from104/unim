@@ -1,0 +1,111 @@
+# UNIM on-screen keyboard (English)
+"on": "On"
+"off": "Off"
+seconds: '%{s} s'
+mode_ko: Korean
+mode_en: English
+hanja: Hanja
+hangul: Ko/En
+super: Win
+hold: Keep held
+switch_window: Switch window
+switch_window_short: Win ⇄
+latch_once: once
+latch_locked: locked
+hold_left: released in %{s} s
+key_backspace: Backspace
+key_space: Space
+key_enter: Enter
+key_up: Up arrow
+key_down: Down arrow
+key_left: Left arrow
+key_right: Right arrow
+a11y_shift: shift %{name}
+a11y_final: final %{name}
+a11y_prev: '%{name}, previous value'
+a11y_next: '%{name}, next value'
+tool_move: Move
+tool_board: Layout
+tool_view: View only
+tool_turn: Position
+tool_fade: See-through
+tool_pass: Click-through
+tool_rest: Pause
+tool_settings: Settings
+tool_hide: Close
+turn_cho: Initial
+turn_jung: Vowel
+turn_jong: Final
+status_view_only: View only, no keys are sent
+status_hold: Held keys are released in %{s} s. Press "Keep held" to keep them longer
+status_settings: Changes apply at once
+status_switch_hint: With a switch on, a press anywhere in this window counts as the switch
+notice_hold: Press Ctrl, Alt or Shift first
+notice_reset: Settings were reset
+notice_pass: Clicks now go to the window below. Open the keyboard again to undo this
+notice_switch_key: Other apps no longer receive this key
+notice_theme: The system brightness is used the next time you open the keyboard
+notice_save_failed: The settings could not be saved
+notice_send_failed: Keys could not be sent. Please open the keyboard again
+notice_elevated: The window in front runs as administrator, so it does not receive these keys
+route_none: Keys cannot be sent in this environment
+route_kde: KDE did not allow sending keys. Please install UNIM from a package
+settings_back: Back
+settings_prev: Previous page
+settings_next: Next page
+settings_about: About
+settings_unim: Open UNIM Settings
+settings_reset: Reset all
+set_board: Key layout
+set_scale: Key size
+set_labels: Letters on the keys
+set_text: Text size
+set_theme: Colours
+set_dwell: Press by hovering
+set_dwell_ms: Hover time
+set_dwell_repeat: Repeat while hovering
+set_dwell_repeat_ms: Hover repeat interval
+set_on_press: Type on press, not on release
+set_hold_ms: Time a key must be held
+set_debounce_ms: Ignore repeated presses within
+set_repeat: Repeat while held
+set_repeat_delay_ms: Repeat starts after
+set_repeat_interval_ms: Repeat interval
+set_switch: Choose keys with a switch
+set_scan_ms: Scanning interval
+set_gamepad: Use gamepad buttons as switches
+set_switch_key: Key used as a switch
+set_dock: Position
+set_reduce_motion: Reduce motion
+set_highlight: Highlight pressed keys
+set_feedback: Press feedback
+set_autostart: Open at login
+set_auto_show: Open in text fields
+board_full: Full size
+board_compact: Small
+board_one_hand: One hand
+board_numpad: Numbers
+labels_both: Korean and English
+labels_korean: Korean only
+labels_english: English only
+theme_system: Same as system
+theme_light: Light
+theme_dark: Dark
+theme_high_contrast: High contrast
+switch_off: 'None'
+switch_one: One switch
+switch_two: Two switches
+switch_key_off: 'None'
+switch_key_pause: Pause key
+switch_key_scroll_lock: Scroll Lock key
+switch_key_f12: F12 key
+switch_key_space: Space key
+dock_bottom: Bottom
+dock_top: Top
+dock_bottom_left: Bottom left
+dock_bottom_right: Bottom right
+dock_free: Where you moved it
+feedback_off: 'None'
+feedback_sound: Sound
+feedback_flash: Flash
+feedback_both: Sound and flash

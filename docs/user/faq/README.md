@@ -744,6 +744,7 @@ If it fails in one specific app, include the **app name and whether it is 32- or
 | Applying settings | daemon propagates immediately | immediate from the settings window; ~2 seconds when you edit the file directly |
 | `unim-cli` command-line tool | yes | yes (since 0.5.1; daemon commands `trigger`, `commit-text`, `daemon`, `voice toggle/start/stop` are unsupported) |
 | Keymap Studio · Typing Practice | yes | yes (since 0.5.1, Start menu) |
+| Screen Keyboard | yes | yes (Start menu; does not open by itself in text fields) |
 | GNOME extension | yes | not applicable |
 | Current mode indicator | tray indicator | taskbar input indicator (`한` / `A`) |
 

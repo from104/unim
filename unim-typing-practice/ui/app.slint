@@ -7,6 +7,7 @@
 
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../../unim-gui-common/ui/theme.slint";
+import { KeyFace } from "../../unim-gui-common/ui/keyboard.slint";
 import { AboutContent } from "../../unim-gui-common/ui/about.slint";
 
 export global I18n {
@@ -415,59 +416,19 @@ component KeyboardPicture inherits Rectangle {
             color: k.pressed ? Theme.on-accent : Theme.text-dim;
         }
         if k.special == "": Rectangle {
-            // 키캡(테두리 안쪽 포함 전체 크기)을 가로·세로 절반씩 정확히 사등분하고,
-            // 각 칸의 레이블은 그 칸의 가로·세로 가운데에 놓는다(자모 역할별 위치 보정 없음).
-            // 왼쪽 위: 영문 Shift
-            Text {
-                x: 0;
-                y: 0;
-                width: parent.width / 2;
-                height: parent.height / 2;
-                text: k.eu;
-                font-family: Theme.font-mono;
-                font-size: 11px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                color: k.pressed ? Theme.on-accent.with-alpha(0.8) : Theme.text-dim;
-            }
-            // 왼쪽 아래: 영문 기본
-            Text {
-                x: 0;
-                y: parent.height / 2;
-                width: parent.width / 2;
-                height: parent.height / 2;
-                text: k.el;
-                font-family: Theme.font-mono;
-                font-size: 15px;
-                font-weight: 700;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                color: k.pressed ? Theme.on-accent : Theme.text;
-            }
-            // 오른쪽 위: 한글 Shift(아래와 같으면 비어 있다)
-            Text {
-                x: parent.width / 2;
-                y: 0;
-                width: parent.width / 2;
-                height: parent.height / 2;
-                text: k.hu;
-                font-size: 12px;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                color: k.pressed ? Theme.on-accent : k.heat > 0 ? Theme.error : k.hu-role == 1 ? Theme.cat-cho : k.hu-role == 2 ? Theme.cat-jung : k.hu-role == 3 ? Theme.cat-jong : Theme.cat-sym;
-            }
-            // 오른쪽 아래: 한글 기본
-            Text {
-                x: parent.width / 2;
-                y: parent.height / 2;
-                width: parent.width / 2;
-                height: parent.height / 2;
-                text: k.hl;
-                font-size: 17px;
-                font-weight: 600;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-                color: k.pressed ? Theme.on-accent : k.heat > 0 ? Theme.error : k.hl-role == 1 ? Theme.cat-cho : k.hl-role == 2 ? Theme.cat-jung : k.hl-role == 3 ? Theme.cat-jong : Theme.cat-sym;
+            KeyFace {
+                width: 100%;
+                height: 100%;
+                en-upper: k.eu;
+                en-lower: k.el;
+                han-upper: k.hu;
+                han-lower: k.hl;
+                han-upper-role: k.hu-role;
+                han-lower-role: k.hl-role;
+                en-upper-color: k.pressed ? Theme.on-accent.with-alpha(0.8) : Theme.text-dim;
+                en-lower-color: k.pressed ? Theme.on-accent : Theme.text;
+                han-flat: k.pressed || k.heat > 0;
+                han-flat-color: k.pressed ? Theme.on-accent : Theme.error;
             }
             // 손가락 기준 돌기(F·J): 키 맨 아래 가운데의 짧은 막대(아래 두 칸의 글자 바깥).
             if k.home: Rectangle {

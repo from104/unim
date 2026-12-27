@@ -67,19 +67,19 @@ endef
         _check-build \
         install install-core install-frontends install-icons \
         install-indicator install-settings install-popup-service install-voice uninstall-voice \
-        install-keymap-studio install-typing-practice \
+        install-keymap-studio install-typing-practice install-screen-keyboard \
         install-gnome-extension install-extension install-systemd \
         uninstall uninstall-core uninstall-frontends uninstall-icons \
         uninstall-indicator uninstall-settings uninstall-popup-service \
-        uninstall-keymap-studio uninstall-typing-practice \
+        uninstall-keymap-studio uninstall-typing-practice uninstall-screen-keyboard \
         uninstall-gnome-extension uninstall-extension uninstall-systemd \
         enable-systemd disable-systemd status-systemd \
         gnome-extension pack enable-gnome-extension disable-gnome-extension log-gnome-extension \
         deb clean-deb rpm clean-rpm test test-dbus dev-restart \
         dev-gtk3 dev-gtk4 dev-qt5 dev-qt6 dev-core dev-daemon dev-xim dev-wayland \
         dev-indicator dev-settings dev-popup-service dev-extension dev-extension-hot \
-        dev-keymap-studio dev-typing-practice \
-        build-keymap-studio build-typing-practice \
+        dev-keymap-studio dev-typing-practice dev-screen-keyboard \
+        build-keymap-studio build-typing-practice build-screen-keyboard \
         check-windows build-windows clean-windows
 
 # ─── Help ────────────────────────────────────────────────────────────────────
@@ -207,7 +207,7 @@ build-frontends: build-rust
 
 # ─── Install ─────────────────────────────────────────────────────────────────
 
-install: _check-build install-core install-indicator install-settings install-popup-service install-keymap-studio install-typing-practice install-frontends install-icons install-gnome-extension
+install: _check-build install-core install-indicator install-settings install-popup-service install-keymap-studio install-typing-practice install-screen-keyboard install-frontends install-icons install-gnome-extension
 	@echo "✅ UNIM 설치 완료! (PREFIX=$(PREFIX))"
 
 # 빌드 산출물 존재 여부 확인 (sudo make install 시 빌드를 root로 실행하는 것을 방지)
@@ -318,9 +318,16 @@ install-typing-practice:
 	install -m 644 data/icons/io.github.from104.unim.TypingPractice.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
 	install -m 644 docs/man/unim-typing-practice.1 $(DESTDIR)$(PREFIX)/share/man/man1/
 
+install-screen-keyboard:
+	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps $(DESTDIR)$(PREFIX)/share/man/man1
+	install -m 755 target/release/unim-osk $(DESTDIR)$(BINDIR)/
+	install -m 644 unim-osk/data/io.github.from104.unim.ScreenKeyboard.desktop $(DESTDIR)$(DATADIR)/applications/
+	install -m 644 data/icons/io.github.from104.unim.ScreenKeyboard.svg $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/
+	install -m 644 docs/man/unim-osk.1 $(DESTDIR)$(PREFIX)/share/man/man1/
+
 # ─── Uninstall ───────────────────────────────────────────────────────────────
 
-uninstall: uninstall-core uninstall-indicator uninstall-settings uninstall-popup-service uninstall-keymap-studio uninstall-typing-practice uninstall-frontends uninstall-icons uninstall-gnome-extension
+uninstall: uninstall-core uninstall-indicator uninstall-settings uninstall-popup-service uninstall-keymap-studio uninstall-typing-practice uninstall-screen-keyboard uninstall-frontends uninstall-icons uninstall-gnome-extension
 	@echo "✅ UNIM 제거 완료!"
 
 uninstall-core:
@@ -382,6 +389,12 @@ uninstall-typing-practice:
 	      $(DESTDIR)$(DATADIR)/applications/io.github.from104.unim.TypingPractice.desktop \
 	      $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/io.github.from104.unim.TypingPractice.svg \
 	      $(DESTDIR)$(PREFIX)/share/man/man1/unim-typing-practice.1
+
+uninstall-screen-keyboard:
+	rm -f $(DESTDIR)$(BINDIR)/unim-osk \
+	      $(DESTDIR)$(DATADIR)/applications/io.github.from104.unim.ScreenKeyboard.desktop \
+	      $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/io.github.from104.unim.ScreenKeyboard.svg \
+	      $(DESTDIR)$(PREFIX)/share/man/man1/unim-osk.1
 
 # ─── Systemd ─────────────────────────────────────────────────────────────────
 
@@ -864,11 +877,17 @@ dev-keymap-studio:
 dev-typing-practice:
 	@$(CARGO) run -p unim-typing-practice
 
+dev-screen-keyboard:
+	@$(CARGO) run -p unim-osk
+
 build-keymap-studio:
 	@$(CARGO) build --release -p unim-keymap-studio
 
 build-typing-practice:
 	@$(CARGO) build --release -p unim-typing-practice
+
+build-screen-keyboard:
+	@$(CARGO) build --release -p unim-osk
 
 dev-extension:
 	@mkdir -p ~/.local/share/gnome-shell/extensions/$(UUID)/schemas
