@@ -1,0 +1,49 @@
+.TH UNIM-OSK 1 "December 2026" "UNIM 0.5.2" "User Commands"
+.SH NAME
+unim\-osk \- accessible on\-screen keyboard for UNIM
+.SH SYNOPSIS
+.B unim\-osk
+[\fIOPTIONS\fR]
+.SH DESCRIPTION
+\fBunim\-osk\fR shows a keyboard on the screen and presses keys for the
+application in use. It sends keys, not characters, so the text goes
+through the UNIM (Universal Next\-generation Input Method) engine as if
+typed on a physical keyboard. The key faces follow the selected keymap.
+.PP
+Keys can be pressed with a mouse, touch, dwell click, one or two switches
+(scanning) or a gamepad. In view\-only mode the window shows the layout
+and lets clicks through. All options are on the settings screen inside
+the window.
+.PP
+Only one keyboard runs at a time. Starting it again acts on the running
+one. On GNOME Wayland the UNIM GNOME extension runs the keyboard, so the
+extension must be enabled.
+.SH OPTIONS
+.TP
+.B \-\-show
+Show the keyboard. This is the default.
+.TP
+.B \-\-hide
+Hide the keyboard.
+.TP
+.B \-\-toggle
+Show the keyboard, or hide it if it is shown.
+.TP
+.B \-\-background
+Start hidden and wait for a text field (needs "show automatically").
+.TP
+.BR \-h ", " \-\-help
+Print usage and exit.
+.TP
+.BR \-V ", " \-\-version
+Print the version and exit.
+.SH FILES
+.TP
+.I ~/.config/unim/osk.json
+Settings of the keyboard window.
+.SH SEE ALSO
+.BR unim (1),
+.BR unim\-settings (1),
+.BR unim\-keymap\-studio (1)
+.SH AUTHOR
+서기현 (Seo Gihyeon) <from104@gmail.com>

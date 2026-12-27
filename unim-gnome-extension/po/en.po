@@ -273,6 +273,10 @@ msgid "타자 연습 (Typing Practice)..."
 msgstr "Typing Practice..."
 
 #: indicator.js
+msgid "화면 키보드 (On-Screen Keyboard)"
+msgstr "On-Screen Keyboard"
+
+#: indicator.js
 msgid "UNIM 데몬 다시 연결 (Reconnect)"
 msgstr "Reconnect UNIM daemon"
 

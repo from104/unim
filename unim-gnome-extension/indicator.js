@@ -178,12 +178,13 @@ class UnimIndicator extends PanelMenu.Button {
 
         // === 부속 앱: 실행 파일이 있을 때만 보인다 (메뉴를 열 때 다시 확인) ===
         this._appItems = [];
-        for (const [label, program] of [
+        for (const [label, program, ...args] of [
             [_('키맵 스튜디오 (Keymap Studio)...'), 'unim-keymap-studio'],
             [_('타자 연습 (Typing Practice)...'), 'unim-typing-practice'],
+            [_('화면 키보드 (On-Screen Keyboard)'), 'unim-osk', '--toggle'],
         ]) {
             const item = new PopupMenu.PopupMenuItem(label);
-            item.connect('activate', () => this._launchProgram(program));
+            item.connect('activate', () => this._launchProgram(program, ...args));
             this.menu.addMenuItem(item);
             this._appItems.push({ item, program });
         }
@@ -342,9 +343,9 @@ class UnimIndicator extends PanelMenu.Button {
     }
 
     /** 부속 앱을 띄운다. 실패하면 알린다. */
-    _launchProgram(program) {
+    _launchProgram(program, ...args) {
         try {
-            GLib.spawn_async(null, [program], null, GLib.SpawnFlags.SEARCH_PATH, null);
+            GLib.spawn_async(null, [program, ...args], null, GLib.SpawnFlags.SEARCH_PATH, null);
         } catch (e) {
             unimError('INDICATOR', ` ${program} 실행 실패: ${e.message}`);
             Main.notify('UNIM', _('프로그램을 실행하지 못했습니다: %s').replace('%s', program));

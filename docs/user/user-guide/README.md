@@ -1305,6 +1305,36 @@ when you switch layouts.
 
 ---
 
+## 5.13 Screen Keyboard
+
+An on-screen keyboard that types into the app you are using. Open **UNIM Screen Keyboard** from the app list, with [Open] on the Accessibility page of the settings app, or with "On-Screen Keyboard" in the tray or GNOME menu. The command is `unim-osk` (`--show`, `--hide`, `--toggle`); binding `unim-osk --toggle` to a shortcut is handy.
+
+It sends **keys**, not characters, so Korean composition, Hanja, AutoTypeFix and snippets work exactly as on a physical keyboard. The keys show your current layout, and the app you are typing in stays active.
+
+- **Layout**: full, compact, one-hand or number pad. "Position" colours Sebeolsik keys by initial, vowel and final.
+- **Shift, Ctrl, Alt**: press once for the next key only, twice to lock until pressed again. For dragging or games that need a key held down, use "Keep held". Held keys are released by themselves after a set time.
+- **View only**: shows the layout without sending keys. "See-through" and "Click-through" let you keep it over another window. Opening the screen keyboard again turns click-through off.
+- **Ways to press** (under Settings): dwell click, type on press instead of release, minimum press time, ignore repeated presses, scanning with one or two switches, gamepad buttons as switches.
+- **Looks**: key size, text size, light, dark or high contrast, reduced motion, sound or flash on press.
+
+Good to know:
+
+- If it overlaps the voice bar, move either one. Press "Move" for the next position, or drag it to put the screen keyboard anywhere.
+- It is not available on the login and lock screens. Use the operating system's own on-screen keyboard there.
+- The screen keyboard cannot tell whether a field is a password field. If someone can see your screen, turn off "Highlight pressed keys".
+<!-- @platform:linux -->
+- On GNOME Wayland the UNIM GNOME extension must be enabled. On KDE only a `unim-osk` installed from the package may send keys.
+- In a Wayland session the window needs XWayland. GNOME and KDE include it; on Sway, labwc and others keep XWayland enabled.
+- "Open in text fields" works only in apps that type through UNIM.
+<!-- @endplatform -->
+<!-- @platform:windows -->
+- Keys do not reach apps running as administrator. The screen keyboard tells you when that happens.
+- In apps whose text UNIM cannot read, such as Command Prompt, terminals and KakaoTalk, snippets typed on the screen keyboard do not expand, because a moving pointer may mean the cursor has moved. Use a physical keyboard there.
+- "Open in text fields" is not available on Windows.
+<!-- @endplatform -->
+
+---
+
 ## 6. Key cheat sheet
 
 <!-- @platform:linux -->

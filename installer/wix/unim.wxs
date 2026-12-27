@@ -275,6 +275,16 @@
                   KeyPath="yes" />
           </Component>
 
+          <!-- 화면 키보드 (Slint). 시작 메뉴나 설정 앱의 접근성 페이지에서 연다. -->
+          <Component Id="UnimOskExe"
+                     Guid="A8C5B1D2-6E0F-4B57-9C3A-2F71D4E8B60C"
+                     Win64="yes">
+            <File Id="unim_osk_exe"
+                  Name="unim-osk.exe"
+                  Source="$(var.WIN_OUT_DIR)\unim-osk.exe"
+                  KeyPath="yes" />
+          </Component>
+
           <!-- 키맵 스튜디오 (Slint). 자판을 보고 편집해 사용자 자판 폴더에 저장한다.
                시작 메뉴에서 실행한다. -->
           <Component Id="UnimKeymapStudioExe"
@@ -458,6 +468,13 @@
                       WorkingDirectory="INSTALLDIR"
                       Icon="TypingPractice.exe"
                       IconIndex="0" />
+            <Shortcut Id="UnimOskShortcut"
+                      Name="UNIM Screen Keyboard"
+                      Description="On-screen keyboard with dwell click and switch scanning"
+                      Target="[INSTALLDIR]unim-osk.exe"
+                      WorkingDirectory="INSTALLDIR"
+                      Icon="ScreenKeyboard.exe"
+                      IconIndex="0" />
             <Shortcut Id="UnimKeymapStudioShortcut"
                       Name="UNIM Keymap Studio"
                       Description="View and edit UNIM keyboard layouts"
@@ -494,6 +511,7 @@
       <ComponentRef Id="UnimTsfDll32" />
       <ComponentRef Id="UnimTsfSettingsExe" />
       <ComponentRef Id="UnimTypingPracticeExe" />
+      <ComponentRef Id="UnimOskExe" />
       <ComponentRef Id="UnimKeymapStudioExe" />
       <ComponentRef Id="UnimPopupWinExe" />
       <ComponentRef Id="UnimCliExe" />
@@ -529,6 +547,26 @@
                            CloseMessage="no"
                            TerminateProcess="0"
                            RebootPrompt="no" />
+
+    <!-- 화면 키보드. 닫으라는 메시지를 받으면 눌러 둔 글쇠를 떼고 끝난다. 답이 없으면 강제로 끝낸다. -->
+    <util:CloseApplication Id="CloseUnimOsk"
+                           Target="unim-osk.exe"
+                           CloseMessage="yes"
+                           TerminateProcess="0"
+                           RebootPrompt="no" />
+
+    <!-- 화면 키보드의 「로그인할 때 열기」는 앱이 HKCU Run 에 적으므로 MSI 가 모르는 값이다. 제거할 때만
+         지우고(업그레이드에서는 둔다) 값이 없어도 실패로 보지 않는다. 제거한 사용자 것만 지워진다. -->
+    <SetProperty Id="WixQuietExecCmdLine"
+                 Value="&quot;[SystemFolder]reg.exe&quot; delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v UnimScreenKeyboard /f"
+                 Before="RemoveOskAutostart"
+                 Sequence="execute" />
+    <CustomAction Id="RemoveOskAutostart"
+                  BinaryKey="WixCA"
+                  DllEntry="WixQuietExec"
+                  Execute="immediate"
+                  Impersonate="yes"
+                  Return="ignore" />
 
     <!--
       설치/복구 직후 팝업 렌더러를 즉시 기동(재로그인 불필요).
@@ -573,6 +611,9 @@
                   Return="asyncNoWait" />
 
     <InstallExecuteSequence>
+      <Custom Action="RemoveOskAutostart" After="InstallInitialize">
+        <![CDATA[REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE]]>
+      </Custom>
       <Custom Action="LaunchPopupRenderer" After="InstallFinalize">
         <![CDATA[(NOT Installed OR REINSTALL) AND UILevel>=4]]>
       </Custom>
@@ -609,6 +650,7 @@
     <Icon Id="Settings.exe" SourceFile="..\assets\unim-settings.ico" />
     <Icon Id="KeymapStudio.exe" SourceFile="..\assets\unim-keymap-studio.ico" />
     <Icon Id="TypingPractice.exe" SourceFile="..\assets\unim-typing-practice.ico" />
+    <Icon Id="ScreenKeyboard.exe" SourceFile="..\assets\unim-osk.ico" />
     <Property Id="ARPPRODUCTICON" Value="unim.ico" />
 
   </Product>

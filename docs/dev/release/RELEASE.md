@@ -48,7 +48,7 @@ make wxi-guids
 # 빠뜨리면 linux-ci 의 check-help-html 이 실패한다
 make help-html
 
-# man 7종 .TH 버전 — Makefile/PKGBUILD/debian/ 이 경로를 그대로 참조하므로 이동 금지
+# man 8종 .TH 버전 — Makefile/PKGBUILD/debian/ 이 경로를 그대로 참조하므로 이동 금지
 grep -l "^\.TH" docs/man/*.1
 
 # 문서 안의 버전 예시(install.sh·README·유저 가이드)도 함께 확인
@@ -57,7 +57,7 @@ grep -rn "X\.Y\.Z" README.md install.sh install.ps1 docs/user/ .github/workflows
 
 ### 릴리스 날짜 한 번에 바꾸기
 
-릴리스 날짜는 CHANGELOG 두 벌·`debian/changelog`·`rpm/unim.spec`·man 7종 `.TH` 에 따로 박힌다.
+릴리스 날짜는 CHANGELOG 두 벌·`debian/changelog`·`rpm/unim.spec`·man 8종 `.TH` 에 따로 박힌다.
 태그 날에 날짜가 바뀌면 아래를 한 번 돌린다(`OLD`·`NEW` 만 고친다). 요일은 `date` 가 계산한다.
 
 ```bash
@@ -84,7 +84,7 @@ make deb
 # dpkg --contents 로 설치 경로 확인
 ```
 
-현재 12개 deb 패키지(`debian/control` 기준):
+현재 13개 deb 패키지(`debian/control` 기준):
 - `unim-common` — 데몬 + 공통 데이터(자판 프로필, 한자 데이터)
 - `unim-im-gtk` — GTK3/4 IM 모듈
 - `unim-im-qt` — Qt5/6 IM 플러그인
@@ -94,6 +94,7 @@ make deb
 - `unim-settings` — Slint 기반 정식 설정 앱
 - `unim-keymap-studio` — 자판 스튜디오
 - `unim-typing-practice` — 타자 연습
+- `unim-osk` — 화면 키보드
 - `unim-voice` — 음성 입력(선택 설치, Vulkan 빌드, 모델 별도)
 - `unim-gnome` — GNOME Shell 확장(`unim-gnome-extension`)
 - `unim` — 메타패키지(전체 의존)
@@ -128,7 +129,7 @@ busctl --user introspect org.atit.unim.PopupService /org/atit/unim/Popup
 - [ ] `docs/user/user-guide/` — 신기능 반영 완료
 - [ ] `docs/user/troubleshooting/` — 신규 Known Issue 반영
 - [ ] `docs/user/faq/` — 버전별 신규 Q&A 추가
-- [ ] `docs/man/` man 7종 전부 `.TH` **버전과 날짜(월)** 업데이트 — `unim.1`, `unim-cli.1`, `unim-indicator.1`, `unim-settings.1`, `unim-keymap-studio.1`, `unim-typing-practice.1`, `unim-popup-service.1`
+- [ ] `docs/man/` man 8종 전부 `.TH` **버전과 날짜(월)** 업데이트 — `unim.1`, `unim-cli.1`, `unim-indicator.1`, `unim-settings.1`, `unim-keymap-studio.1`, `unim-typing-practice.1`, `unim-osk.1`, `unim-popup-service.1`
 - [ ] **날짜 정합**: CHANGELOG 두 벌 · `debian/changelog` 의 `--` 줄 ·
       `rpm/unim.spec` 의 `%changelog` 날짜(요일 일치) · man `.TH` 가 모두 같은 릴리스 날짜
 - [ ] 깨진 링크 0 — 아래 한 줄로 전수 검사(`%20` 인코딩과 `debian/` 빌드 산출물은 오탐)
@@ -184,7 +185,7 @@ git push origin main --tags
 
 ## 6. GitHub Release 생성
 
-**GitHub Release 자체는 태그 push 시 `linux-deb.yml` 의 `publish-deb` 잡이 자동 생성한다.** 두 워크플로가 배포판 매트릭스로 돈다 — deb 는 ubuntu24.04·ubuntu26.04·debian13, rpm 은 fedora43·fedora44·el10 컨테이너에서 각각 빌드된다(사유와 구조는 `docs/dev/linux/os-compatibility.md` 의 "배포판 매트릭스 빌드" 절). 매트릭스 레그는 아티팩트만 올리고, 릴리스 생성·자산 첨부는 팬인 잡(`publish-deb`/`publish-rpm`)이 전 레그 성공 후에만 한다 — **부분 릴리스는 없다.** 첨부물은 deb 36종(12×3) + 매니페스트 4종, rpm 36종 + 매니페스트 4종. **이 단계에서 수동으로 릴리스를 만들거나 본문을 붙여넣지 않는다.**
+**GitHub Release 자체는 태그 push 시 `linux-deb.yml` 의 `publish-deb` 잡이 자동 생성한다.** 두 워크플로가 배포판 매트릭스로 돈다 — deb 는 ubuntu24.04·ubuntu26.04·debian13, rpm 은 fedora43·fedora44·el10 컨테이너에서 각각 빌드된다(사유와 구조는 `docs/dev/linux/os-compatibility.md` 의 "배포판 매트릭스 빌드" 절). 매트릭스 레그는 아티팩트만 올리고, 릴리스 생성·자산 첨부는 팬인 잡(`publish-deb`/`publish-rpm`)이 전 레그 성공 후에만 한다 — **부분 릴리스는 없다.** 첨부물은 deb 39종(13×3) + 매니페스트 4종, rpm 39종 + 매니페스트 4종. **이 단계에서 수동으로 릴리스를 만들거나 본문을 붙여넣지 않는다.**
 
 deb 파일명에는 배포판 접미사가 붙는다(`unim-common_X.Y.Z-1~ubuntu24.04_amd64.deb`) — `scripts/ci/build-deb.sh` 가 빌드 시점에 changelog 에 주입하며 저장소에는 커밋되지 않는다. rpm 은 `%{?dist}`(`.fc43`/`.el10`)가 같은 역할을 한다.
 

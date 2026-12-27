@@ -1,0 +1,115 @@
+# UNIM 화면 키보드 (한국어)
+"on": 켜짐
+"off": 끔
+seconds: '%{s}초'
+mode_ko: 한글
+mode_en: 영문
+# 글쇠 이름
+hanja: 한자
+hangul: 한/영
+super: Win
+hold: 누른 채 두기
+switch_window: 창 바꾸기
+switch_window_short: 창
+latch_once: 한 번
+latch_locked: 잠금
+hold_left: '%{s}초 뒤 풀림'
+key_backspace: 지우기
+key_space: 스페이스
+key_enter: 엔터
+key_up: 위 화살표
+key_down: 아래 화살표
+key_left: 왼쪽 화살표
+key_right: 오른쪽 화살표
+a11y_shift: 시프트 %{name}
+a11y_final: 받침 %{name}
+a11y_prev: '%{name}, 이전 값'
+a11y_next: '%{name}, 다음 값'
+# 도구 단추
+tool_move: 옮기기
+tool_board: 판
+tool_view: 배열 보기
+tool_turn: 차례
+tool_fade: 비치게
+tool_pass: 누름 통과
+tool_rest: 쉬기
+tool_settings: 설정
+tool_hide: 닫기
+turn_cho: 첫소리
+turn_jung: 가운뎃소리
+turn_jong: 받침
+# 상태 줄
+status_view_only: 보기 전용, 글쇠를 보내지 않습니다
+status_hold: '%{s}초 뒤에 누른 글쇠를 뗍니다. 「누른 채 두기」를 누르면 늘어납니다'
+status_settings: 바꾸면 바로 적용됩니다
+status_switch_hint: 스위치를 켜면 창 어디를 눌러도 스위치로 동작합니다
+notice_hold: 먼저 Ctrl, Alt, Shift 가운데 하나를 누르세요
+notice_reset: 처음 설정으로 되돌렸습니다
+notice_pass: 누름이 아래 창으로 갑니다. 화면 키보드를 다시 열면 풀립니다
+notice_switch_key: 이 글쇠는 이제 다른 앱에서 쓸 수 없습니다
+notice_theme: 시스템의 밝기는 다음에 열 때 반영됩니다
+notice_save_failed: 설정을 저장하지 못했습니다
+notice_send_failed: 글쇠를 보내지 못했습니다. 화면 키보드를 다시 열어 주세요
+notice_elevated: 앞의 창이 관리자 권한이라 글쇠가 들어가지 않습니다
+route_none: 이 환경에서는 글쇠를 보낼 수 없습니다
+route_kde: KDE 가 글쇠 보내기를 허용하지 않았습니다. 꾸러미로 설치해 주세요
+# 설정 화면
+settings_back: 돌아가기
+settings_prev: 이전 쪽
+settings_next: 다음 쪽
+settings_about: 프로그램 정보
+settings_unim: UNIM 설정 열기
+settings_reset: 처음 설정으로
+set_board: 판
+set_scale: 글쇠 크기
+set_labels: 글쇠에 적을 글자
+set_text: 글자 크기
+set_theme: 색
+set_dwell: 머물러서 누르기
+set_dwell_ms: 머무는 시간
+set_dwell_repeat: 머문 채 이어 넣기
+set_dwell_repeat_ms: 이어 넣는 간격
+set_on_press: 뗄 때 말고 누를 때 입력
+set_hold_ms: 눌러야 하는 시간
+set_debounce_ms: 거듭 누름 무시
+set_repeat: 누르고 있으면 되풀이
+set_repeat_delay_ms: 되풀이 시작까지
+set_repeat_interval_ms: 되풀이 간격
+set_switch: 스위치로 고르기
+set_scan_ms: 저절로 넘어가는 간격
+set_gamepad: 게임패드 단추를 스위치로
+set_switch_key: 스위치로 쓸 글쇠
+set_dock: 자리
+set_reduce_motion: 움직임 줄이기
+set_highlight: 누른 글쇠 강조
+set_feedback: 누름 알림
+set_autostart: 로그인할 때 열기
+set_auto_show: 입력 칸에서 저절로 열기
+board_full: 전체
+board_compact: 줄임
+board_one_hand: 한 손
+board_numpad: 숫자
+labels_both: 한글과 영문
+labels_korean: 한글만
+labels_english: 영문만
+theme_system: 시스템 따르기
+theme_light: 밝게
+theme_dark: 어둡게
+theme_high_contrast: 고대비
+switch_off: 끔
+switch_one: 스위치 1개
+switch_two: 스위치 2개
+switch_key_off: 끔
+switch_key_pause: Pause
+switch_key_scroll_lock: Scroll Lock
+switch_key_f12: F12
+switch_key_space: 스페이스
+dock_bottom: 아래
+dock_top: 위
+dock_bottom_left: 왼쪽 아래
+dock_bottom_right: 오른쪽 아래
+dock_free: 옮긴 자리
+feedback_off: 끔
+feedback_sound: 소리
+feedback_flash: 번쩍임
+feedback_both: 소리와 번쩍임

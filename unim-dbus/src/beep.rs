@@ -88,7 +88,7 @@ fn player() -> Option<Player> {
 /// stdin 쓰기는 파이프 버퍼를 넘으면 블록될 수 있으므로 **별도 스레드**에서 쓰고,
 /// 같은 스레드에서 `wait()` 로 좀비를 회수한다 — 호출한 엔진 워커 스레드는 완전
 /// 논블로킹이다.
-fn play(wav: Vec<u8>) {
+pub fn play(wav: Vec<u8>) {
     let Some(p) = player() else {
         return;
     };

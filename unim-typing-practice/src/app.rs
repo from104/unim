@@ -16,7 +16,7 @@ use i_slint_backend_winit::{EventResult as WinitWindowEventResult, WinitWindowAc
 use slint::{ComponentHandle, Model, ModelRc, SharedString, Timer, TimerMode, VecModel};
 use unim::keystroke::profile::LayoutProfile;
 
-use crate::active_layout;
+use unim_keymap_common::active_layout;
 use crate::corpus::{self, CorpusEntry, CorpusKind, UserCorpus, USER_CORPUS_MAX_BYTES};
 use crate::keyboard::Keyboard;
 use crate::logic::{layout_subtitle, should_swallow_late_commit, LATE_COMMIT_SWALLOW_MS, TAB_COMMIT_WAIT_MS, resolve_tab_text, tab_appended_preedit, check_line_done, format_stats, line_position_text, format_duration, split_long_line, MAX_CHARS_PER_LINE, TICK_INTERVAL_MS};

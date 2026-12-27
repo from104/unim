@@ -350,7 +350,7 @@ impl ksni::Tray for UnimTray {
             .state
             .read()
             .map_or(InputCategory::English, |s| s.category);
-        vec![
+        let mut items = vec![
             // 한/영은 라디오 묶음으로 낸다. 예전처럼 라벨 앞에 "✓ "·공백을 붙여 맞추면
             // 비례 글꼴에서 줄이 어긋나고(KDE 실측) 화면 읽기 프로그램도 선택 상태를 모른다.
             RadioGroup {
@@ -393,6 +393,19 @@ impl ksni::Tray for UnimTray {
                 ..Default::default()
             }
             .into(),
+        ];
+        if let Some(program) = screen_keyboard_program() {
+            items.push(
+                StandardItem {
+                    label: t!("tray_menu_screen_keyboard").into(),
+                    icon_name: "input-keyboard".into(),
+                    activate: Box::new(move |_: &mut Self| toggle_screen_keyboard(&program)),
+                    ..Default::default()
+                }
+                .into(),
+            );
+        }
+        items.extend([
             StandardItem {
                 label: t!("tray_menu_help").into(),
                 icon_name: "help-browser".into(),
@@ -413,7 +426,8 @@ impl ksni::Tray for UnimTray {
                 ..Default::default()
             }
             .into(),
-        ]
+        ]);
+        items
     }
 }
 
@@ -423,6 +437,26 @@ fn open_settings() {
         && let Some(tx) = tx.as_ref() {
             let _ = tx.send(GuiAction::OpenSettings);
         }
+}
+
+/// 화면 키보드 실행 파일. 따로 설치하는 꾸러미라 없으면 메뉴에 내지 않는다.
+fn screen_keyboard_program() -> Option<std::path::PathBuf> {
+    let beside = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.to_path_buf()));
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    beside
+        .into_iter()
+        .chain(std::env::split_paths(&path))
+        .map(|dir| dir.join("unim-osk"))
+        .find(|p| p.is_file())
+}
+
+/// 화면 키보드를 보이거나 숨긴다. 떠 있는 창을 찾는 일은 `unim-osk` 가 한다.
+fn toggle_screen_keyboard(program: &std::path::Path) {
+    match std::process::Command::new(program).arg("--toggle").spawn() {
+        // 끝난 프로세스를 거두는 일만 한다.
+        Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
+        Err(e) => unim_log!("INDICATOR", "화면 키보드 실행 실패: {}", e),
+    }
 }
 
 /// 오프라인 매뉴얼 열기를 호스트 이벤트 루프에 `GuiAction`으로 요청.

@@ -1,0 +1,99 @@
+// 키캡 글자 넷 — 키맵 스튜디오·타자 연습·화면 키보드가 함께 쓴다.
+// 키캡을 가로·세로 절반씩 네 칸으로 나누고, 글자를 그 칸의 한가운데에 둔다.
+// 왼쪽 위·아래는 영문(Shift/기본), 오른쪽 위·아래는 한글(Shift/기본)이다.
+// 글자 내용과 역할 번호는 Rust(unim-keymap-common 의 board)가 정한다.
+
+import { Theme } from "theme.slint";
+
+export component KeyFace inherits Rectangle {
+    in property <string> en-upper;
+    in property <string> en-lower;
+    in property <string> han-upper;
+    in property <string> han-lower;
+    // 한글 글자의 분류: 0 없음, 1 초성, 2 중성, 3 종성, 4 영문, 5 숫자·기호.
+    in property <int> han-upper-role;
+    in property <int> han-lower-role;
+
+    in property <string> en-font: Theme.font-mono;
+    in property <string> han-font;
+    in property <color> en-upper-color: Theme.text-dim;
+    in property <color> en-lower-color: Theme.text;
+    // 켜면 한글을 분류 색 대신 한 색으로 그린다(눌린 글쇠, 오류 표시).
+    in property <bool> han-flat;
+    in property <color> han-flat-color: Theme.text;
+    in property <length> en-upper-size: 11px;
+    in property <length> en-lower-size: 15px;
+    in property <length> han-upper-size: 12px;
+    in property <length> han-lower-size: 17px;
+    in property <int> en-lower-weight: 700;
+    in property <int> han-lower-weight: 600;
+    // 테두리 안쪽만 나눌 때의 테두리 두께.
+    in property <length> inset;
+
+    property <length> qw: (self.width - 2 * root.inset) / 2;
+    property <length> qh: (self.height - 2 * root.inset) / 2;
+
+    function role-color(r: int) -> color {
+        root.han-flat ? root.han-flat-color
+            : r == 1 ? Theme.cat-cho
+            : r == 2 ? Theme.cat-jung
+            : r == 3 ? Theme.cat-jong
+            : r == 4 ? Theme.cat-en
+            : Theme.cat-sym
+    }
+
+    Text {
+        accessible-role: none;
+        x: root.inset;
+        y: root.inset;
+        width: root.qw;
+        height: root.qh;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: root.en-upper;
+        font-size: root.en-upper-size;
+        font-family: root.en-font;
+        color: root.en-upper-color;
+    }
+    Text {
+        accessible-role: none;
+        x: root.inset;
+        y: root.inset + root.qh;
+        width: root.qw;
+        height: root.qh;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: root.en-lower;
+        font-size: root.en-lower-size;
+        font-weight: root.en-lower-weight;
+        font-family: root.en-font;
+        color: root.en-lower-color;
+    }
+    Text {
+        accessible-role: none;
+        x: root.inset + root.qw;
+        y: root.inset;
+        width: root.qw;
+        height: root.qh;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: root.han-upper;
+        font-size: root.han-upper-size;
+        font-family: root.han-font;
+        color: root.role-color(root.han-upper-role);
+    }
+    Text {
+        accessible-role: none;
+        x: root.inset + root.qw;
+        y: root.inset + root.qh;
+        width: root.qw;
+        height: root.qh;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        text: root.han-lower;
+        font-size: root.han-lower-size;
+        font-weight: root.han-lower-weight;
+        font-family: root.han-font;
+        color: root.role-color(root.han-lower-role);
+    }
+}

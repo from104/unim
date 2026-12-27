@@ -64,6 +64,7 @@ export component SettingsWindow inherits Window {
     callback korean-layout-group-toggled(int);
     // 고른 한글 자판을 키맵 스튜디오에서 연다.
     callback layout-edit();
+    callback open-screen-keyboard();
     // 파일에서 자판 추가: 결과 안내(실패하면 까닭)와 파일 선택 창이 열려 있는 동안의 잠금.
     in-out property <string> layout-import-result;
     in-out property <bool> layout-import-busy: false;
@@ -1173,6 +1174,15 @@ export component SettingsWindow inherits Window {
                     }
                     if (root.current-page == 3 || Search.query != ""): Card {
                         page: @tr("접근성");
+                        SettingRow {
+                            title: @tr("화면 키보드");
+                            description: @tr("마우스·터치·스위치로 글쇠를 누르는 창을 엽니다. 머무르기 클릭·스캔·키 거르기 같은 설정은 그 창의 설정 화면에 있습니다.");
+                            UnimButton {
+                                text: @tr("열기");
+                                accessible-label: @tr("화면 키보드 열기");
+                                clicked => { root.open-screen-keyboard(); }
+                            }
+                        }
                         SettingRow {
                             title: @tr("한/영 전환 소리 알림");
                             description: @tr("한/영을 전환할 때 짧은 비프음(한글=높은 음 2번, 영문=낮은 음 1번)으로 현재 모드를 알립니다. 화면을 보지 않고도 모드를 확인할 수 있습니다.");

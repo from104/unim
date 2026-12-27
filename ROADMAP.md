@@ -103,6 +103,7 @@
   - [x] **`unim-cli`** (0.5.1): 설정·사전·변환 명령이 Windows 에서 직접 동작하고 MSI 설치 폴더에 들어가고 시스템 PATH 에 등록된다. 데몬이 필요한 명령은 미지원 안내 후 종료한다. 아래는 착수 전 메모: 리눅스판은 D-Bus 로 데몬에 명령하는데 Windows 에는 데몬이 없습니다(엔진이 앱 안 TSF 에서 돎). 설정 읽기·쓰기(`config get/set`)·자판 검증(`config layout validate`)처럼 `%APPDATA%\unim\config.json`·자판 파일만 다루는 명령부터 Windows 에서 직접 동작하게 합니다. 음성 명령은 음성 막대·단축키가 대신하므로 뒤로 미룹니다.
   - [x] **자판 편집기(`unim-keymap-studio`)** (0.5.1): Slint 로 다시 만들어 리눅스·Windows 가 같은 화면을 쓰고, MSI 에 시작 메뉴 바로가기와 함께 들어갑니다. 자판 처리 로직(`unim-keymap-common`)은 그대로 씁니다.
   - [x] **타자 연습기(`unim-typing-practice`)** (0.5.1): Slint 로 다시 만들어 MSI 에 넣었습니다. Windows 에서는 데몬 대신 UNIM 설정 파일의 자판을 읽습니다.
+  - [x] **화면 키보드(`unim-osk`)**: 리눅스와 같은 화면으로 MSI 에 넣었습니다.
   - [x] **앱별 기본 한/영 규칙(`app_rules`)**: TSF·IMM32 에 실행 파일 이름 부분 일치(대소문자 무시)로 구현, 설정 앱 안내 문구를 Windows 용으로 가름. 아래는 착수 전 메모: 리눅스 데몬에만 구현돼 있고 Windows(TSF·IMM32)와 Windows 설정 앱에는 없습니다. 0.5.0 의 「모든 창이 한/영 상태 공유」 다음 단계로, 앱을 처음 볼 때 규칙을 적용합니다(리눅스와 같은 순서).
 - [ ] **Windows 조합 선택 방식 — 주요 앱 실측 (0.5.0 뒤)**: 0.5.0 에서 글자 단위 확정 때 정식 TSF 문서(`doc_kind=3`)는 끝 캐럿 선택으로, CUAS·Chromium·판정 불가 문서는 종전 전체 선택으로 가르게 됐습니다(메모장 조합 밑줄 수정). VM 에서 확인한 앱은 메모장·WPF·WinForms·wezterm·Windows 터미널뿐입니다.
   - **카카오톡·한컴오피스(한글)·Firefox·Office(Word·Outlook)·Thunderbird·Slack/Discord(Electron)·Java 앱** 에서 `doc_kind`·`comp-selection` 로그와 「한글」「한ㄹ타」 입력을 실측합니다. 조합이 끊기거나 자모가 사라지는 앱이 있으면 그 앱을 종전 방식으로 돌리는 예외(앱 등급 `app_tiers`)를 넣거나 판정 기준을 고칩니다.

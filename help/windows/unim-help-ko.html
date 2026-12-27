@@ -209,6 +209,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#user-guide--4-일상-사용">4. 일상 사용</a></li>
 <li><a href="#user-guide--5-설정-gui-투어">5. 설정 GUI 투어</a></li>
 <li><a href="#user-guide--512-자판-도구-keymap-studio--typing-practice">5.12 자판 도구 (Keymap Studio / Typing Practice)</a></li>
+<li><a href="#user-guide--513-화면-키보드-screen-keyboard">5.13 화면 키보드 (Screen Keyboard)</a></li>
 <li><a href="#user-guide--6-키-매핑-치트시트">6. 키 매핑 치트시트</a></li>
 <li><a href="#user-guide--7-설정을-손으로-바꾸기">7. 설정을 손으로 바꾸기</a></li>
 <li><a href="#user-guide--8-설정-파일-위치--백업">8. 설정 파일 위치 / 백업</a></li>
@@ -976,6 +977,26 @@ IMM32 로 입력을 받는 앱은 「단어」로 두어도 음절 단위로 조
 <li>Typing Practice 는 데몬 대신 UNIM 설정 파일에 적힌 자판으로 연습한다. 지문 파일은 Windows 공용 열기 창으로 고른다.</li>
 </ul>
 <hr />
+<h3 id="user-guide--513-화면-키보드-screen-keyboard">5.13 화면 키보드 (Screen Keyboard)</h3>
+<p>화면에서 글쇠를 눌러 쓰던 앱에 입력하는 키보드다. 앱 목록의 <strong>UNIM 화면 키보드</strong>, 설정 앱 「접근성」의 [열기], 트레이·GNOME 메뉴의 「화면 키보드」로 연다. 명령은 <code>unim-osk</code>(<code>--show</code>·<code>--hide</code>·<code>--toggle</code>)이며, 단축키에 <code>unim-osk --toggle</code> 을 걸어 두면 편하다.</p>
+<p>글자가 아니라 <strong>글쇠</strong>를 보내므로 한글 조합, 한자, 자동 오타 교정, 상용구가 실제 키보드와 똑같이 동작한다. 글쇠에는 지금 쓰는 자판이 그려지고, 치는 동안에도 쓰던 앱이 앞에 남는다.</p>
+<ul>
+<li><strong>판</strong>: 전체·줄임·한 손·숫자 가운데 고른다. 「차례」를 켜면 세벌식 글쇠를 첫소리·가운뎃소리·받침 색으로 구별한다.</li>
+<li><strong>Shift·Ctrl·Alt</strong>: 한 번 누르면 다음 글쇠에만, 두 번 누르면 다시 누를 때까지 걸린다. 끌기나 게임처럼 계속 눌러야 할 때는 「누른 채 두기」를 쓴다. 정해진 시간이 지나면 저절로 떨어진다.</li>
+<li><strong>배열 보기</strong>: 글쇠를 보내지 않고 자판 배열만 본다. 「비치게」와 「누름 통과」로 다른 창 위에 겹쳐 둘 수 있다. 누름 통과는 화면 키보드를 다시 열면 풀린다.</li>
+<li><strong>누르는 방법</strong>(「설정」): 머물러서 누르기, 뗄 때 말고 누를 때 입력, 눌러야 하는 시간, 거듭 누름 무시, 스위치 1개·2개로 고르기(스캔), 게임패드 단추를 스위치로 쓰기.</li>
+<li><strong>보기</strong>: 글쇠 크기, 글자 크기, 밝게·어둡게·고대비, 움직임 줄이기, 누름 소리·번쩍임.</li>
+</ul>
+<p>알아 둘 점:</p>
+<ul>
+<li>음성 막대와 겹치면 둘 중 하나를 옮긴다. 화면 키보드는 「옮기기」를 누르면 다음 자리로 가고, 끌면 원하는 자리에 놓인다.</li>
+<li>로그인 화면과 잠금 화면에서는 쓸 수 없다. 그 화면에서는 운영 체제의 화면 키보드를 쓴다.</li>
+<li>비밀번호 칸인지 화면 키보드는 알지 못한다. 옆에서 보는 사람이 있으면 「누른 글쇠 강조」를 끈다.</li>
+<li>관리자 권한으로 켠 앱에는 글쇠가 들어가지 않는다. 화면 키보드가 이를 알려 준다.</li>
+<li>명령 프롬프트·터미널과 카카오톡처럼 UNIM 이 글을 읽을 수 없는 앱에서는 화면 글쇠로 친 상용구가 바뀌지 않는다. 포인터가 움직이면 커서가 옮겨졌을 수 있다고 보기 때문이다. 이런 앱에서는 실제 키보드로 친다.</li>
+<li>「입력 칸에서 저절로 열기」는 Windows 에 없다.</li>
+</ul>
+<hr />
 <h3 id="user-guide--6-키-매핑-치트시트">6. 키 매핑 치트시트</h3>
 <p><strong>🪟 Windows</strong></p>
 <div class="tablewrap"><table><thead><tr><th>상황</th><th>키</th><th>결과</th></tr></thead><tbody>
@@ -1472,6 +1493,7 @@ $env:UNIM_VERSION='v0.5.2'; irm https://raw.githubusercontent.com/from104/unim/m
 <tr><td>설정 반영</td><td>데몬이 즉시 전파</td><td>설정 창에서 바꾸면 즉시, 파일을 직접 고치면 약 2초 뒤</td></tr>
 <tr><td>명령줄 도구 <code>unim-cli</code></td><td>있음</td><td>있음 (0.5.1 부터, 데몬이 필요한 <code>trigger</code>·<code>commit-text</code>·<code>daemon</code>·<code>voice toggle/start/stop</code> 은 미지원)</td></tr>
 <tr><td>자판 스튜디오 · 타자 연습</td><td>있음</td><td>있음 (0.5.1 부터, 시작 메뉴)</td></tr>
+<tr><td>화면 키보드</td><td>있음</td><td>있음 (시작 메뉴, 입력 칸에서 저절로 열기는 없음)</td></tr>
 <tr><td>GNOME 확장</td><td>있음</td><td>해당 없음</td></tr>
 <tr><td>현재 모드 표시</td><td>트레이 인디케이터</td><td>작업표시줄 입력 표시 (<code>한</code> / <code>A</code>)</td></tr>
 </tbody></table>
