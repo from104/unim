@@ -76,6 +76,7 @@ libinput → Mutter
 | 수정자 키 (Shift, Ctrl 등) | `vfunc`에서 `false` 반환 → Mutter가 직접 처리 (고정키 접근성 유지) |
 | 오른쪽 Alt (bare Alt_R) | 절대 비소비(`EVENT_PROPAGATE` 유지 → Sticky Keys 불변) + `processKey` fire-and-forget 통지 → 데몬 `toggle_keys` 판정 |
 | Ctrl/Alt/Super 조합 | 조합 flush → 바이패스 (시스템 단축키) |
+| 자동 교정 직후 10초 안의 `Ctrl+Z` | 데몬으로 보낸다. 교정된 낱말이 커서 앞에 있으면 데몬이 친 글로 되돌리고, 아니면 소비하지 않아 앱의 실행 취소가 돈다. 삭제는 surrounding 이 되면 바로 하고, BackSpace 주입이면 Ctrl 을 뗄 때까지 기다린다(최대 10초, 넘으면 되돌리기를 포기하고 교정된 글을 둔다) |
 | 네비게이션 (←→↑↓, Home, End, PgUp/Dn) | 조합 flush → 바이패스 |
 | Enter / KP_Enter, Escape, Tab | 조합 flush → 바이패스 |
 | 한자키 (F9, Hangul_Hanja) | 엔진이 팝업 시그널 발사 → GNOME 팝업 표시. (v1.6) idle 이면 엔진이 대상② → 대상③(커서가 걸친 단어) → 이모지 순으로 판정 — 확장은 PRIMARY 를 읽지 않는다(§2.8) |

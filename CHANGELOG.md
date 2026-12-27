@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+### Fixed
+
+- Linux: pressing `Ctrl+Z` right after an automatic typo correction now restores what you typed. Before, undoing a Korean-to-English correction lost the original text, undoing an English-to-Korean one could also delete the character before the word, and on GNOME Wayland the app's own undo ran instead. If UNIM cannot confirm that the corrected word is right before the cursor, it passes `Ctrl+Z` to the app
+
 ## [0.5.2] 2026-12-27
 
 ### Added
