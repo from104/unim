@@ -1329,6 +1329,7 @@ Good to know:
 <!-- @endplatform -->
 <!-- @platform:windows -->
 - Keys do not reach apps running as administrator. The screen keyboard tells you when that happens.
+- In apps whose text UNIM cannot read, such as Command Prompt, terminals and KakaoTalk, snippets typed on the screen keyboard do not expand, because a moving pointer may mean the cursor has moved. Use a physical keyboard there.
 - "Open in text fields" is not available on Windows.
 <!-- @endplatform -->
 
