@@ -243,8 +243,8 @@ Windows에는 앱이 조합 문자열을 직접 그리지 않을 때 OS가 대�
 ### 이것이 오탐인 근거
 
 - 바이너리 자체에 후킹 API(`SetWindowsHookEx`, `GetAsyncKeyState`)도, 인젝션 API(`VirtualAllocEx`, `CreateRemoteThread`, `WriteProcessMemory`)도 없고, 엔트로피도 정상(~6.6 bits/byte — 패킹 아님)이다.
-- 실제로 탐지기를 건드리는 건 **행위가 아니라 배포 위생**이다: 이 DLL은 현재 **Authenticode 서명이 없고**, `VERSIONINFO` 리소스 블록이 **전부 공란**이다(CompanyName·ProductName·FileDescription·FileVersion·OriginalFilename 없음). 여기에 low prevalence(전 세계 설치 대수가 적음)와 "Program Files 아래 DLL이 나타나고 `regsvr32`로 등록된다"는 설치 패턴이 겹치면, 실제 악성 행위 없이도 그 조합만으로 키보드와 맞닿은 DLL에 대한 ML 탐지기 임계치를 넘는다.
-- `unim_tsf.dll`/`unim_tsf32.dll`에 `VERSIONINFO` 메타데이터를 채우고 Authenticode 서명을 붙이는 작업을 다음 릴리스에서 진행할 예정이다 — 탐지기가 반응하는 "익명의 무서명 DLL" 프로필 자체를 없앤다.
+- 실제로 탐지기를 건드리는 건 **행위가 아니라 배포 위생**이다: 이 DLL은 현재 **Authenticode 서명이 없다**(`VERSIONINFO` 메타데이터는 채워져 있다). 여기에 low prevalence(전 세계 설치 대수가 적음)와 "Program Files 아래 DLL이 나타나고 `regsvr32`로 등록된다"는 설치 패턴이 겹치면, 실제 악성 행위 없이도 그 조합만으로 키보드와 맞닿은 DLL에 대한 ML 탐지기 임계치를 넘는다.
+- `unim_tsf.dll`/`unim_tsf32.dll`에 Authenticode 서명을 붙이는 일이 남아 있다.
 
 ### 처방 (관리자 권한 필수 — **아래 순서가 핵심이다**, 순서를 뒤집으면 곧바로 재격리된다)
 
@@ -650,14 +650,14 @@ X11 세션에서는 자동 처리가 발동하지 않는다(0.5.1 부터 모든 
 
 입력기가 고칠 수 없는 상류 제약이다.
 
-- **GNOME 48 이상**: 키보드로 창을 바꾸면(Alt+Tab 등) 조합 중 글자가 사라진다 — mutter 결함([mutter#4293](https://gitlab.gnome.org/GNOME/mutter/-/issues/4293)). 마우스로 클릭해 바꾸면 남는다.
+- **GNOME**: 조합 중에 Super 키로 개요를 열거나 다른 창이 저절로 앞으로 나오면 조합 중 글자가 사라진다 — mutter 결함([mutter#4293](https://gitlab.gnome.org/GNOME/mutter/-/issues/4293)). Alt+Tab·Alt+Esc·Super+Tab 으로 바꾸면 남는다(GNOME 48.7·50.1 에서 확인).
 - **sway·labwc 등 `input-method-v2` 컴포지터**: 창을 옮기면 조합 중 글자가 사라진다 — 프로토콜이 포커스를 잃은 창의 조합을 확정할 길을 주지 않는다.
 
 (Wayland 전반에서 창을 옮기면 조합 글자가 사라지던 UNIM 쪽 결함은 0.5.1 에서 고쳤다.)
 
 ### 처방
 
-창을 바꾸기 전에 `Space`·`Enter` 로 조합을 확정하거나, GNOME 에서는 마우스로 창을 바꾼다.
+창을 바꾸기 전에 `Space`·`Enter` 로 조합을 확정하거나, GNOME 에서는 Alt+Tab 으로 창을 바꾼다.
 
 ---
 
@@ -1160,7 +1160,7 @@ Windows 지원은 v0.4.0에서 새로 추가됐다. 아래는 v0.5.2 시점에 �
 | 항목 | 상태 | 설명 |
 |------|------|------|
 | 일부 앱에서 조합 끊김·직전 글자 삭제 | ⚠️ 알려진 제한 | 앱이 조합 문자열을 직접 그리지 않을 때 쓰이는 Windows 호환 계층(CUAS)의 동작 차이. UNIM이 폴백으로 대응하지만 모든 앱에서 완전하지는 않다. §3-W 참고 |
-| Windows Defender가 `unim_tsf.dll`을 트로이목마로 오판 (`*.B!ml` ML 휴리스틱) | ⚠️ 알려진 오탐 | 바이너리에 후킹·인젝션 API 없음 — 원인은 실제 행위가 아니라 무서명 DLL + 공란 `VERSIONINFO`. 서명·메타데이터 정비는 다음 릴리스 예정. §4-W 참고 |
+| Windows Defender가 `unim_tsf.dll`을 트로이목마로 오판 (`*.B!ml` ML 휴리스틱) | ⚠️ 알려진 오탐 | 바이너리에 후킹·인젝션 API 없음 — 원인은 실제 행위가 아니라 서명 없는 DLL. §4-W 참고 |
 | 콘솔·터미널 계열 앱 | ⚠️ 앱마다 다름 | 앱이 어떤 입력 방식을 쓰느냐에 따라 동작이 갈린다. 표준 텍스트 앱(메모장·Edge)이 기준 동작이다 |
 | 카카오톡·한글(한컴) 등 32비트 앱 | ✅ 지원 (제한적 검증) | 32비트 입력기(`unim_tsf32.dll`)를 함께 설치해 대응한다. 안 보이면 §2-W |
 | 32비트 앱에서의 개별 증상 | ❓ 미확인 | 한글 입력 자체는 확인됐으나, 앱별 세부 증상은 검증 범위 밖이다 |
