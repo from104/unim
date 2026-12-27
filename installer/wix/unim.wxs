@@ -275,6 +275,16 @@
                   KeyPath="yes" />
           </Component>
 
+          <!-- 화면 키보드 (Slint). 시작 메뉴나 설정 앱의 접근성 페이지에서 연다. -->
+          <Component Id="UnimOskExe"
+                     Guid="A8C5B1D2-6E0F-4B57-9C3A-2F71D4E8B60C"
+                     Win64="yes">
+            <File Id="unim_osk_exe"
+                  Name="unim-osk.exe"
+                  Source="$(var.WIN_OUT_DIR)\unim-osk.exe"
+                  KeyPath="yes" />
+          </Component>
+
           <!-- 키맵 스튜디오 (Slint). 자판을 보고 편집해 사용자 자판 폴더에 저장한다.
                시작 메뉴에서 실행한다. -->
           <Component Id="UnimKeymapStudioExe"
@@ -458,6 +468,13 @@
                       WorkingDirectory="INSTALLDIR"
                       Icon="TypingPractice.exe"
                       IconIndex="0" />
+            <Shortcut Id="UnimOskShortcut"
+                      Name="UNIM Screen Keyboard"
+                      Description="On-screen keyboard with dwell click and switch scanning"
+                      Target="[INSTALLDIR]unim-osk.exe"
+                      WorkingDirectory="INSTALLDIR"
+                      Icon="ScreenKeyboard.exe"
+                      IconIndex="0" />
             <Shortcut Id="UnimKeymapStudioShortcut"
                       Name="UNIM Keymap Studio"
                       Description="View and edit UNIM keyboard layouts"
@@ -494,6 +511,7 @@
       <ComponentRef Id="UnimTsfDll32" />
       <ComponentRef Id="UnimTsfSettingsExe" />
       <ComponentRef Id="UnimTypingPracticeExe" />
+      <ComponentRef Id="UnimOskExe" />
       <ComponentRef Id="UnimKeymapStudioExe" />
       <ComponentRef Id="UnimPopupWinExe" />
       <ComponentRef Id="UnimCliExe" />
@@ -609,6 +627,7 @@
     <Icon Id="Settings.exe" SourceFile="..\assets\unim-settings.ico" />
     <Icon Id="KeymapStudio.exe" SourceFile="..\assets\unim-keymap-studio.ico" />
     <Icon Id="TypingPractice.exe" SourceFile="..\assets\unim-typing-practice.ico" />
+    <Icon Id="ScreenKeyboard.exe" SourceFile="..\assets\unim-osk.ico" />
     <Property Id="ARPPRODUCTICON" Value="unim.ico" />
 
   </Product>

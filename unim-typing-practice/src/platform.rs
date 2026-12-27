@@ -1,4 +1,4 @@
-//! 운영체제마다 다른 작은 조회 — UI 언어, 한글 글꼴, 지문 폴더, 설정 앱 실행.
+//! 운영체제마다 다른 작은 조회 — UI 언어, 지문 폴더, 설정 앱 실행.
 
 use std::path::PathBuf;
 
@@ -93,34 +93,6 @@ fn windows_ui_is_korean() -> bool {
     }
     // 하위 10비트가 primary language id. LANG_KOREAN = 0x12.
     (unsafe { GetUserDefaultUILanguage() } & 0x3ff) == 0x12
-}
-
-/// 한글을 그릴 기본 글꼴 패밀리. 찾지 못하면 빈 문자열 → 시스템 기본.
-///
-/// Linux 는 fontconfig(`fc-match :lang=ko`)가 고른 첫 패밀리를 쓴다. 명시하지 않으면 Skia 의
-/// 부재 글꼴 대체가 fontconfig 와 달라 한글이 □로 나올 수 있다(unim-settings 와 같은 방식).
-/// Windows 는 모든 판에 들어 있는 맑은 고딕을 쓴다.
-pub fn korean_font_family() -> String {
-    #[cfg(windows)]
-    {
-        "Malgun Gothic".to_string()
-    }
-    #[cfg(not(windows))]
-    {
-        std::process::Command::new("fc-match")
-            .args(["-f", "%{family}", ":lang=ko"])
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .and_then(|o| {
-                String::from_utf8_lossy(&o.stdout)
-                    .split(',')
-                    .next()
-                    .map(|f| f.trim().to_string())
-            })
-            .filter(|f| !f.is_empty())
-            .unwrap_or_default()
-    }
 }
 
 /// 사용자 설정 폴더의 기준 — Linux `$XDG_CONFIG_HOME`(없으면 `~/.config`),

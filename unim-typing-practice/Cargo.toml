@@ -15,6 +15,7 @@ path = "src/main.rs"
 [dependencies]
 unim-num.workspace = true
 unim = { path = ".." }
+unim-keymap-common = { path = "../unim-keymap-common", features = ["active-layout"] }
 
 jiff.workspace = true
 slint = { workspace = true, features = [

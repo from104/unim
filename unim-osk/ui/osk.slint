@@ -1,0 +1,295 @@
+// 화면 키보드 창. 무엇이 어디에 놓이고 무엇이 눌리는지는 모두 Rust 가 정한다 — 여기는 그리기만 한다.
+// 누름은 창 전체를 덮은 영역 하나가 받는다(글쇠 사이 틈도 누름 영역이고, 떨려서 옆으로 밀려도 놓치지 않는다).
+
+import { Theme } from "../../unim-gui-common/ui/theme.slint";
+import { KeyFace } from "../../unim-gui-common/ui/keyboard.slint";
+import { AboutContent } from "../../unim-gui-common/ui/about.slint";
+
+export struct CellView {
+    x: length,
+    y: length,
+    w: length,
+    h: length,
+    // 0 글자키, 1 이름이 있는 글쇠, 2 도구 단추, 3 설정 이름, 4 설정 값.
+    kind: int,
+    en-upper: string,
+    en-lower: string,
+    ko-upper: string,
+    ko-lower: string,
+    ko-upper-role: int,
+    ko-lower-role: int,
+    text: string,
+    // 켜짐·한 번·잠금처럼 색 말고 글자로도 알리는 상태.
+    badge: string,
+    pressed: bool,
+    active: bool,
+    // 주사가 가리키는 칸.
+    lit: bool,
+    name: string,
+}
+
+// 고대비면 검정 바탕에 흰 글자, 노란 강조로 바꾼다.
+global Skin {
+    in property <bool> contrast;
+    out property <color> bg: contrast ? #000000 : Theme.bg;
+    out property <color> key: contrast ? #000000 : Theme.key;
+    out property <color> tool: contrast ? #000000 : Theme.key-mod;
+    out property <color> line: contrast ? #ffffff : Theme.line-strong;
+    out property <color> text: contrast ? #ffffff : Theme.text;
+    out property <color> dim: contrast ? #ffffff : Theme.text-dim;
+    out property <color> mark: contrast ? #ffff00 : Theme.accent;
+    out property <color> active: contrast ? #003a8c : Theme.accent-soft;
+    out property <color> pressed: contrast ? #ffff00 : Theme.accent-bg;
+    out property <color> on-pressed: contrast ? #000000 : Theme.on-accent;
+    out property <color> scan: contrast ? #ffff00 : Theme.warn;
+    out property <color> scan-soft: contrast ? #4d4d00 : Theme.warn-soft;
+}
+
+component CellBox inherits Rectangle {
+    in property <CellView> c;
+    in property <float> text-scale;
+    in property <string> font;
+    in property <string> latin-font;
+    // 0 둘 다, 1 한글만, 2 영문만.
+    in property <int> labels;
+    in property <bool> korean;
+    in property <bool> shift;
+    callback activated();
+
+    property <length> k: self.height / 48 * root.text-scale;
+    property <color> ink: c.pressed ? Skin.on-pressed : Skin.text;
+    // 눌리지 않는 칸(설정 이름·값)은 테두리가 없다.
+    // 두 자판이 같은 글자를 내는 칸(숫자·기호)은 영문 쪽 하나만 적는다.
+    property <bool> single: c.ko-lower == "" && c.ko-upper == "";
+    property <bool> ko: root.korean && !root.single;
+    // 한 칸 폭에 이름을 적는 글쇠(Home 등)는 글자를 줄여 한 줄에 넣는다.
+    property <bool> narrow: c.kind == 1 && c.w < c.h * 1.2;
+    property <bool> flat: c.kind >= 3;
+
+    // 화면 읽기 프로그램에 알리는 몫. 역할은 상수여야 해서 둘로 나눈다.
+    if root.flat: Rectangle {
+        accessible-role: text;
+        accessible-label: c.name;
+    }
+    if !root.flat: Rectangle {
+        accessible-role: button;
+        accessible-label: c.name;
+        accessible-action-default => {
+            root.activated();
+        }
+    }
+
+    Rectangle {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: parent.height - 4px;
+        border-radius: 7px;
+        background: c.pressed ? Skin.pressed
+            : c.lit ? Skin.scan-soft
+            : c.active ? Skin.active
+            : root.flat ? transparent
+            : c.kind == 0 ? Skin.key : Skin.tool;
+        border-width: c.lit ? 3px : c.active ? 2px : root.flat ? 0px : 1px;
+        border-color: c.lit ? Skin.scan : c.active ? Skin.mark : Skin.line;
+
+        if c.kind == 0 && root.labels == 0: KeyFace {
+            en-upper: c.en-upper;
+            en-lower: c.en-lower;
+            han-upper: c.ko-upper;
+            han-lower: c.ko-lower;
+            han-upper-role: c.ko-upper-role;
+            han-lower-role: c.ko-lower-role;
+            en-font: root.latin-font;
+            han-font: root.font;
+            // 지금 모드의 글자를 크게, Shift 를 걸었으면 윗글자를 크게.
+            en-lower-size: (root.ko ? 12 : root.shift ? 13 : 18) * root.k;
+            en-upper-size: (root.ko ? 10 : root.shift ? 18 : 12) * root.k;
+            han-lower-size: (!root.ko ? 13 : root.shift ? 14 : 20) * root.k;
+            han-upper-size: (!root.ko ? 11 : root.shift ? 20 : 13) * root.k;
+            en-lower-weight: root.ko ? 400 : 700;
+            han-lower-weight: root.ko ? 700 : 400;
+            en-lower-color: c.pressed ? Skin.on-pressed : root.ko ? Skin.dim : Skin.text;
+            en-upper-color: c.pressed ? Skin.on-pressed : Skin.dim;
+            han-flat: c.pressed || Skin.contrast;
+            han-flat-color: root.ink;
+        }
+        if c.kind == 0 && root.labels != 0: Rectangle {
+            property <string> face-font: root.labels == 1 && !root.single && c.ko-lower-role != 0 ? root.font : root.latin-font;
+            property <string> lower: root.labels == 1 && !root.single ? c.ko-lower : c.en-lower;
+            property <string> upper: root.labels == 1 && !root.single ? c.ko-upper : c.en-upper;
+            Text {
+                accessible-role: none;
+                y: 3px;
+                x: parent.width - self.width - 6px;
+                text: root.shift && parent.upper != "" ? parent.lower : parent.upper;
+                font-size: 12 * root.k;
+                font-family: parent.face-font;
+                color: c.pressed ? Skin.on-pressed : Skin.dim;
+            }
+            Text {
+                accessible-role: none;
+                y: parent.height * 0.56 - self.height / 2;
+                x: (parent.width - self.width) / 2;
+                text: root.shift && parent.upper != "" ? parent.upper : parent.lower;
+                font-size: 23 * root.k;
+                font-weight: 600;
+                font-family: parent.face-font;
+                color: root.ink;
+            }
+        }
+        if c.kind != 0: Text {
+            accessible-role: none;
+            x: 3px;
+            y: 0px;
+            width: parent.width - 6px;
+            height: parent.height - (c.badge == "" ? 0px : 14 * root.k);
+            horizontal-alignment: c.kind == 3 ? left : center;
+            vertical-alignment: center;
+            wrap: root.narrow ? no-wrap : word-wrap;
+            overflow: elide;
+            text: c.text;
+            font-size: (root.narrow ? 11 : c.kind == 1 ? 14 : 13) * root.k;
+            font-weight: c.kind == 4 ? 700 : 500;
+            font-family: root.font;
+            color: root.ink;
+        }
+        if c.badge != "": Text {
+            accessible-role: none;
+            x: 2px;
+            y: parent.height - self.height - 3px;
+            width: parent.width - 4px;
+            horizontal-alignment: center;
+            overflow: elide;
+            text: c.badge;
+            font-size: 10.5 * root.k;
+            font-weight: 700;
+            font-family: root.font;
+            color: c.pressed ? Skin.on-pressed : Skin.contrast ? Skin.mark : Theme.accent;
+        }
+    }
+}
+
+export component OskWindow inherits Window {
+    in property <[CellView]> cells;
+    in property <length> view-width: 720px;
+    in property <length> view-height: 320px;
+    in property <length> board-height: 300px;
+    in property <float> text-scale: 1;
+    in property <string> ui-font;
+    in property <string> latin-font;
+    in property <int> labels;
+    in property <bool> korean;
+    in property <bool> shift;
+    in property <bool> high-contrast <=> Skin.contrast;
+    in property <string> status;
+    in property <bool> status-warn;
+    in property <bool> flash;
+    // 머묾 고리: 칸의 자리와 찬 만큼의 호.
+    in property <bool> ring-visible;
+    in property <length> ring-x;
+    in property <length> ring-y;
+    in property <length> ring-size: 40px;
+    in property <string> ring-path;
+    in property <bool> about-open;
+    in property <string> version-text;
+
+    // 0 누름, 1 뗌, 2 끊김, 3 움직임, 4 나감. button: 0 왼쪽, 1 그 밖.
+    callback pointer(int, int, length, length);
+    callback activate(int);
+
+    title: "UNIM";
+    no-frame: true;
+    always-on-top: true;
+    width: root.view-width;
+    height: root.view-height;
+    background: Skin.bg;
+    default-font-family: root.ui-font;
+
+    public function set-dark(d: bool) {
+        Theme.dark = d;
+    }
+
+    for c[i] in root.cells: CellBox {
+        x: c.x;
+        y: c.y;
+        width: c.w;
+        height: c.h;
+        c: c;
+        text-scale: root.text-scale;
+        font: root.ui-font;
+        latin-font: root.latin-font;
+        labels: root.labels;
+        korean: root.korean;
+        shift: root.shift;
+        activated => {
+            root.activate(i);
+        }
+    }
+
+    if root.about-open: Rectangle {
+        x: 0px;
+        y: root.board-height / 7;
+        width: parent.width;
+        height: root.board-height * 6 / 7;
+        AboutContent {
+            x: 20px;
+            width: parent.width - 40px;
+            y: 12px;
+            app-name: "UNIM";
+            version-text: root.version-text;
+        }
+    }
+
+    if root.ring-visible: Path {
+        x: root.ring-x - root.ring-size / 2;
+        y: root.ring-y - root.ring-size / 2;
+        width: root.ring-size;
+        height: root.ring-size;
+        viewbox-width: 100;
+        viewbox-height: 100;
+        commands: root.ring-path;
+        stroke: Skin.scan;
+        stroke-width: 5px;
+        fill: transparent;
+    }
+
+    Text {
+        x: 10px;
+        y: root.board-height;
+        width: parent.width - 20px;
+        height: root.view-height - root.board-height;
+        vertical-alignment: center;
+        overflow: elide;
+        text: root.status;
+        font-size: 12px * root.text-scale;
+        font-weight: root.status-warn ? 700 : 400;
+        color: root.status-warn ? Skin.scan : Skin.dim;
+        accessible-role: text;
+        accessible-label: root.status;
+    }
+
+    Rectangle {
+        border-width: root.flash ? 6px : Skin.contrast ? 2px : 1px;
+        border-color: root.flash ? Skin.mark : Skin.line;
+    }
+
+    touch := TouchArea {
+        // 프로그램 정보에는 누를 수 있는 고리가 있다. 도구 줄만 덮는다.
+        height: root.about-open ? root.board-height / 7 : root.view-height;
+        // 글쇠는 위의 칸들이 화면 읽기 프로그램에 따로 알린다.
+        pointer-event(e) => {
+            root.pointer(
+                e.kind == PointerEventKind.down ? 0
+                    : e.kind == PointerEventKind.up ? 1
+                    : e.kind == PointerEventKind.cancel ? 2 : 3,
+                e.button == PointerEventButton.left || e.button == PointerEventButton.other ? 0 : 1,
+                self.mouse-x, self.mouse-y);
+        }
+        changed has-hover => {
+            if !self.has-hover {
+                root.pointer(4, 0, self.mouse-x, self.mouse-y);
+            }
+        }
+    }
+}

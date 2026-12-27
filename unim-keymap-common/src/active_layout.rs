@@ -51,6 +51,7 @@ fn read_english_layout_via_dbus() -> Option<String> {
 }
 
 /// 현재 활성 영문 자판 코드 (예: "`en_qwerty`"). `DBus` → config → fallback 순.
+#[must_use]
 pub fn read_english_layout_name() -> String {
     if let Some(name) = read_english_layout_via_dbus() {
         return name;
@@ -64,6 +65,7 @@ pub fn read_english_layout_name() -> String {
 }
 
 /// 활성 영문 자판 코드 + `LayoutProfile`. 빌트인에 없으면 (name, None) — 호출자가 폴백.
+#[must_use]
 pub fn load_active_english_profile() -> (String, Option<LayoutProfile>) {
     let mut registry = ProfileRegistry::new();
     let _ = registry.scan();
@@ -77,6 +79,7 @@ pub fn load_active_english_profile() -> (String, Option<LayoutProfile>) {
 }
 
 /// 영문 자판 코드를 사용자에게 보일 짧은 라벨로 변환 (`en_qwerty` → "QWERTY").
+#[must_use]
 pub fn english_layout_label(code: &str) -> String {
     match code {
         "en_qwerty" => "QWERTY".to_string(),
@@ -105,9 +108,10 @@ fn resolve_profile(registry: &ProfileRegistry, name: &str) -> Option<(String, La
     let normalized = unim::config::normalize_korean_layout_name(name);
     for cand in [name.to_string(), normalized] {
         if let Some(raw) = registry.find_raw(&cand)
-            && let Ok(p) = unim::keystroke::profile::resolve_inherits(&raw, registry) {
-                return Some((cand, p));
-            }
+            && let Ok(p) = unim::keystroke::profile::resolve_inherits(&raw, registry)
+        {
+            return Some((cand, p));
+        }
     }
     None
 }
@@ -125,6 +129,7 @@ thread_local! {
 }
 
 /// 설정된 자판을 못 찾아 내장으로 폴백했다면 그 요청 이름을 한 번만 돌려준다 (같은 조건에서는 다시 내지 않는다).
+#[must_use]
 pub fn take_fallback_notice() -> Option<String> {
     PENDING_FALLBACK.with(|c| c.borrow_mut().take())
 }
@@ -132,6 +137,7 @@ pub fn take_fallback_notice() -> Option<String> {
 /// 현재 실제로 쓰는 한글 자판 이름. 데몬이 알려 준 자판을 못 찾으면 내장 `ko_2bulstd` 로 폴백한 이름을
 /// 돌려준다 — 그래야 폴링이 "요청 이름 != 화면 이름" 으로 2초마다 다시 읽지 않는다.
 /// 못 찾은 자판은 처음 한 번만 stderr 에 알린다.
+#[must_use]
 pub fn read_korean_layout_name() -> String {
     let requested = requested_korean_layout_name();
     if let Some(name) = LAST_RESOLVED.with(|c| match &*c.borrow() {
@@ -141,13 +147,15 @@ pub fn read_korean_layout_name() -> String {
         return name;
     }
     let registry = ProfileRegistry::new();
-    let (effective, found) = if let Some((name, _)) = resolve_profile(&registry, &requested) { (name, true) } else {
+    let (effective, found) = if let Some((name, _)) = resolve_profile(&registry, &requested) {
+        (name, true)
+    } else {
         // 같은 요청에 대해서는 한 번만 알린다 (자판 파일이 나중에 생기면 다음 폴링에 잡힌다).
         let already = LAST_RESOLVED
             .with(|c| matches!(&*c.borrow(), Some((req, _, false)) if *req == requested));
         if !already {
             eprintln!(
-                "[unim-typing-practice] 자판 '{requested}' 을(를) 찾거나 해석하지 못해 내장 {FALLBACK_LAYOUT} 으로 표시합니다."
+                "[unim] 자판 '{requested}' 을(를) 찾거나 해석하지 못해 내장 {FALLBACK_LAYOUT} 으로 표시합니다."
             );
             PENDING_FALLBACK.with(|c| *c.borrow_mut() = Some(requested.clone()));
         }
@@ -161,6 +169,11 @@ pub fn read_korean_layout_name() -> String {
 ///
 /// 반환: (`layout_name`, profile).
 /// 어떤 이유로든 빌트인/사용자 어디에서도 못 찾으면 `ko_2bulstd` 로 폴백.
+///
+/// # Panics
+///
+/// 내장 자판 `ko_2bulstd` 가 빌드에서 빠졌으면 멈춘다(일어나지 않는다).
+#[must_use]
 pub fn load_active_profile() -> (String, LayoutProfile) {
     let mut registry = ProfileRegistry::new();
     let _ = registry.scan();

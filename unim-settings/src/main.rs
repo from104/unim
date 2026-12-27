@@ -335,6 +335,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     wire_atf(&ui, &config, &delete_snapshot);
     wire_korean_options(&ui, &config);
     wire_accessibility_preset(&ui, &config, &kor_canon, &eng_canon, &rule_model);
+    layout_list::wire_screen_keyboard(&ui);
 
     // ── 닫기 ──
     {

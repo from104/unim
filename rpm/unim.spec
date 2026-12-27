@@ -56,7 +56,7 @@ BuildRequires:  vulkan-loader-devel
 
 # ─── Meta-package Requires (main `unim` rpm is the meta) ─────────────────────
 # debian/control:210-219 미러 (indicator/popup-service → desktop 통합,
-# settings/keymap-studio/typing-practice 추가).
+# settings/keymap-studio/typing-practice/osk 추가).
 Requires:       %{name}-common = %{version}-%{release}
 Requires:       %{name}-im-gtk = %{version}-%{release}
 Requires:       %{name}-im-qt = %{version}-%{release}
@@ -66,6 +66,7 @@ Requires:       %{name}-desktop = %{version}-%{release}
 Requires:       %{name}-settings = %{version}-%{release}
 Requires:       %{name}-keymap-studio = %{version}-%{release}
 Requires:       %{name}-typing-practice = %{version}-%{release}
+Requires:       %{name}-osk = %{version}-%{release}
 Requires:       %{name}-gnome = %{version}-%{release}
 # 음성 입력은 선택 설치 — 메타 패키지가 끌어오지 않는다.
 Suggests:       %{name}-voice = %{version}-%{release}
@@ -234,6 +235,22 @@ keymap: live WPM, CPM, accuracy, error rate and a per-key error heatmap.
 
 %description typing-practice -l ko
 현재 선택된 UNIM 한글 키맵으로 타자 연습: WPM/CPM/정확도/오타율/히트맵.
+
+%package osk
+Summary:        UNIM Screen Keyboard — accessible on-screen Hangul keyboard
+Summary(ko):    UNIM 화면 키보드 — 접근성을 갖춘 한글 화면 키보드
+Requires:       %{name}-common = %{version}-%{release}
+Recommends:     fontconfig
+
+%description osk
+On-screen keyboard that presses keys for the application in use, so text
+goes through UNIM as from a physical keyboard. Mouse, touch, dwell click,
+switch scanning and gamepads are supported. GNOME on Wayland also needs
+the UNIM GNOME extension.
+
+%description osk -l ko
+쓰던 앱에 글쇠를 보내는 화면 키보드. 마우스·터치·머무르기 클릭·스위치
+스캔·게임패드로 누른다. GNOME Wayland 에서는 UNIM 확장이 함께 필요하다.
 
 %package voice
 Summary:        UNIM voice input — offline speech-to-text typing (optional)
@@ -463,6 +480,12 @@ fi
 %{_datadir}/applications/io.github.from104.unim.TypingPractice.desktop
 %{_datadir}/icons/hicolor/scalable/apps/io.github.from104.unim.TypingPractice.svg
 %{_mandir}/man1/unim-typing-practice.1*
+
+%files osk
+%{_bindir}/unim-osk
+%{_datadir}/applications/io.github.from104.unim.ScreenKeyboard.desktop
+%{_datadir}/icons/hicolor/scalable/apps/io.github.from104.unim.ScreenKeyboard.svg
+%{_mandir}/man1/unim-osk.1*
 
 %files voice
 %license NOTICE LICENSES/transcribe-cpp.LICENSE LICENSES/transcribe-cpp-THIRD-PARTY.md LICENSES/sherpa-onnx.LICENSE LICENSES/sherpa-onnx-THIRD-PARTY.md

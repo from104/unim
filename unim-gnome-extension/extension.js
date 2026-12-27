@@ -23,6 +23,7 @@ import { KeyHandler } from './key_handler.js';
 import { NotifyBridge, NOTIFY_BRIDGE_NAME, notifyAllowed } from './notify_bridge.js';
 import { PreeditOverlay } from './preedit_overlay.js';
 import { VoiceBar } from './voice_bar.js';
+import { ScreenKeyboard } from './screen_keyboard.js';
 // 한자/특수문자/이모지 popup 은 unim-popup-service (GTK4) 가 전담.
 // GNOME extension 은 popup show/hide signal 만 PopupView 에 중계하고(preedit 불변),
 // commit/cancel 결과는 daemon CommitText 시그널로 InputMethod 에 반영된다.
@@ -72,6 +73,7 @@ export default class UnimExtension extends Extension {
         this._keyHandler = null;
         this._preeditOverlay = null;
         this._voiceBar = null;
+        this._screenKeyboard = null;
         // popup 자체는 unim-popup-service 가 표시한다. 이모지 팝업용 ZWSP preedit 우회책은
         // v3.5 에서 제거됨(GTK4 선택 삭제 원인) — _clearStaleZwspPreedit 만 방어로 남김.
 
@@ -105,6 +107,8 @@ export default class UnimExtension extends Extension {
             if (isWaylandCompositor()) {
                 this._voiceBar = new VoiceBar(this._settings);
                 this._voiceBar.enable();
+                // 화면 키보드 — 앱이 보낸 글쇠를 확장이 대신 친다. X11 에서는 앱이 직접 보낸다.
+                this._screenKeyboard = new ScreenKeyboard();
             }
 
             // TypeFIX 단축키
@@ -210,6 +214,10 @@ export default class UnimExtension extends Extension {
         if (this._voiceBar) {
             this._voiceBar.disable();
             this._voiceBar = null;
+        }
+        if (this._screenKeyboard) {
+            this._screenKeyboard.destroy();
+            this._screenKeyboard = null;
         }
 
         // TypeFIX 단축키 해제

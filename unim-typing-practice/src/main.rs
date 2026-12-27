@@ -3,7 +3,6 @@
 // Windows: 콘솔 창 없이 GUI 로만 뜬다(unim-settings 와 같다).
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
-mod active_layout;
 mod app;
 mod corpus;
 mod daemon_check;
@@ -75,7 +74,7 @@ fn main() -> Result<(), slint::PlatformError> {
         install_backend_with_ime_hook();
     }
     rust_i18n::set_locale(platform::detect_locale());
-    let font = platform::korean_font_family();
+    let font = unim_keymap_common::fonts::korean_font_family();
     if !daemon_check::is_daemon_running() {
         // 데몬이 꺼져 있으면 3단계 안내 창만 띄우고, 닫으면 끝난다.
         let win = InactiveWindow::new()?;

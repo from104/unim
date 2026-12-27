@@ -58,6 +58,7 @@ members = [
     "unim-keymap-common",
     "unim-keymap-studio",
     "unim-typing-practice",
+    "unim-osk",
     "unim-dbus",
     "unim-voice",
     "unim-asr",

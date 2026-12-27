@@ -313,6 +313,24 @@ msgstr "Korean/English Switch Sound"
 msgid "한/영을 전환할 때 짧은 비프음(한글=높은 음 2번, 영문=낮은 음 1번)으로 현재 모드를 알립니다. 화면을 보지 않고도 모드를 확인할 수 있습니다."
 msgstr "Announces the current mode with a short beep when switching Korean/English (Korean = two high beeps, English = one low beep). Lets you confirm the mode without looking at the screen."
 
+msgid "화면 키보드"
+msgstr "On-screen keyboard"
+
+msgid "마우스·터치·스위치로 글쇠를 누르는 창을 엽니다. 머무르기 클릭·스캔·키 거르기 같은 설정은 그 창의 설정 화면에 있습니다."
+msgstr "Opens a window where you press keys with a mouse, touch or a switch. Dwell click, scanning, key filtering and the like are set in that window."
+
+msgid "열기"
+msgstr "Open"
+
+msgid "화면 키보드 열기"
+msgstr "Open the on-screen keyboard"
+
+msgid "화면 키보드가 설치되어 있지 않습니다. unim-osk 를 설치한 뒤 다시 누르세요."
+msgstr "The on-screen keyboard is not installed. Install unim-osk and press the button again."
+
+msgid "화면 키보드를 실행하지 못했습니다: {}"
+msgstr "Could not start the on-screen keyboard: {}"
+
 msgid "조합키 자동반복 억제"
 msgstr "Suppress Composition-key Auto-repeat"
 

@@ -87,6 +87,7 @@ $EXPECTED_FILES = @(
     @{ Rel = 'unregister-tsf.bat';                 Comp = 'RegisterScripts'     },
     @{ Rel = 'unim-settings.exe';                  Comp = 'UnimTsfSettingsExe'  },
     @{ Rel = 'unim-typing-practice.exe';           Comp = 'UnimTypingPracticeExe' },
+    @{ Rel = 'unim-osk.exe';                       Comp = 'UnimOskExe'          },
     @{ Rel = 'unim-keymap-studio.exe';             Comp = 'UnimKeymapStudioExe' },
     @{ Rel = 'unim-cli.exe';                       Comp = 'UnimCliExe'          },
     @{ Rel = 'unim-popup-win.exe';                 Comp = 'UnimPopupWinExe'     },
@@ -896,6 +897,7 @@ function Invoke-InstallPhase {
         @{ Rel = 'unim_tsf32.dll';     ExpectedOriginal = 'unim_tsf.dll' },  # 위 주석 — 설계 의도
         @{ Rel = 'unim-settings.exe';  ExpectedOriginal = 'unim-settings.exe' },
         @{ Rel = 'unim-typing-practice.exe'; ExpectedOriginal = 'unim-typing-practice.exe' },
+        @{ Rel = 'unim-osk.exe'; ExpectedOriginal = 'unim-osk.exe' },
         @{ Rel = 'unim-keymap-studio.exe'; ExpectedOriginal = 'unim-keymap-studio.exe' },
         @{ Rel = 'unim-popup-win.exe'; ExpectedOriginal = 'unim-popup-win.exe' }
     )

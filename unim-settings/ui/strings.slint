@@ -33,6 +33,8 @@ export global Tr {
     out property <string> ls-missing: @tr("키맵 스튜디오가 설치되어 있지 않습니다. unim-keymap-studio 를 설치한 뒤 다시 누르세요.");
     out property <string> ls-no-file: @tr("이 자판의 파일을 찾지 못했거나 읽을 수 없어 열지 않았습니다. 목록에서 다른 자판을 고르세요.");
     public pure function ls-failed(why: string) -> string { @tr("키맵 스튜디오를 실행하지 못했습니다: {}", why) }
+    out property <string> osk-missing: @tr("화면 키보드가 설치되어 있지 않습니다. unim-osk 를 설치한 뒤 다시 누르세요.");
+    public pure function osk-failed(why: string) -> string { @tr("화면 키보드를 실행하지 못했습니다: {}", why) }
     public pure function ls-crashed(why: string) -> string { @tr("키맵 스튜디오가 오류로 끝났습니다: {}", why) }
     out property <string> atf-restored: @tr("오타 교정 설정을 기본값으로 복원했습니다.");
     out property <string> moachigi-on: @tr("모아치기를 켰습니다.");

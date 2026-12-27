@@ -20,6 +20,7 @@ on:
       - 'unim-popup-win/**'
       - 'unim-settings/**'
       - 'unim-typing-practice/**'
+      - 'unim-osk/**'
       - 'unim-keymap-studio/**'
       - 'unim-keymap-common/**'
       - 'unim-capi/**'
@@ -119,6 +120,7 @@ jobs:
             -p unim-popup-win `
             -p unim-settings `
             -p unim-typing-practice `
+            -p unim-osk `
             -p unim-keymap-common `
             -p unim-keymap-studio `
             -p unim-cli `
@@ -138,6 +140,7 @@ jobs:
             -p unim-windows-common `
             -p unim-popup-win `
             -p unim-typing-practice `
+            -p unim-osk `
             -p unim-keymap-common `
             -p unim-keymap-studio
 
@@ -193,6 +196,7 @@ jobs:
           cargo build --release --target ${{ env.WIN_TARGET }} `
             -p unim-settings `
             -p unim-typing-practice `
+            -p unim-osk `
             -p unim-keymap-studio `
             --locked
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -238,7 +242,7 @@ jobs:
           out32="target/i686-pc-windows-msvc/release"
           missing=0
 
-          for f in unim_tsf.dll unim-settings.exe unim-typing-practice.exe unim-keymap-studio.exe unim-popup-win.exe unim-cli.exe; do
+          for f in unim_tsf.dll unim-settings.exe unim-typing-practice.exe unim-osk.exe unim-keymap-studio.exe unim-popup-win.exe unim-cli.exe; do
             if [[ ! -f "$out64/$f" ]]; then
               echo "::error::missing $out64/$f"
               missing=1
