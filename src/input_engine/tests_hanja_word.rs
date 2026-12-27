@@ -570,13 +570,30 @@ fn hanja_output_format_applies_to_word_replacement_payload() {
 // 즐겨찾기
 
 /// 단어 키("대한민국")로도 즐겨찾기 토글이 동작하고, `HanjaCandidatesReordered.target`
-/// 이 "대한민국" 이다. 상태는 재토글로 원복해 실제 즐겨찾기 파일을 건드리지 않는다
-/// (기존 `tests_popup_change_page.rs` 의 double-toggle 관례와 동일).
-///
-/// 알려진 한계(`open_issues` 참조): `HanjaBookmarkStore` 는 `InputEngine::new()` 안에서
-/// `load_default()`(실 `UNIM_DATA_DIR`/`~/.local/share`)로 고정 로드되고, 이 테스트
-/// 소유 파일 밖(엔진 생성자, `src/input_engine/engine.rs`)에 경로 주입 지점이 없어
-/// double-toggle 원복 외의 완전한 파일 격리는 이 U10 단위에서 하지 않는다.
+/// 이 "대한민국" 이다. 시험에서 엔진의 즐겨찾기는 메모리 전용이라 실제 파일은 안 바뀐다.
+/// 한 앱에서 등록한 즐겨찾기가 이미 떠 있던 다른 앱(엔진)의 다음 팝업에 보인다.
+#[test]
+fn bookmark_from_other_engine_shows_on_next_popup() {
+    let path = std::env::temp_dir().join(format!("unim-bm-engines-{}.json", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let config = Config::default();
+    let mut engines = [create_test_engine(), create_test_engine()];
+    for e in &mut engines {
+        e.hanja_bookmarks = crate::hanja::HanjaBookmarkStore::load_from_path(Some(path.clone()));
+        e.set_input_category(InputCategory::Korean);
+        e.set_word_mode(true);
+        e.preedit_cache = "국가".to_string();
+    }
+    let [a, b] = &mut engines;
+    a.press_key(KeyCode::F9, ModifierState::default(), &config);
+    let second = a.get_hanja_candidates()[1].0.clone();
+    assert!(a.toggle_hanja_bookmark(1).expect("토글 성공").1);
+    b.press_key(KeyCode::F9, ModifierState::default(), &config);
+    assert_eq!(b.get_hanja_candidates()[0].0, second);
+    assert!(b.hanja_bookmark_states()[0] && !b.hanja_bookmark_states()[1]);
+    let _ = std::fs::remove_file(&path);
+}
+
 #[test]
 fn bookmark_toggle_on_word_target_reorders_and_restores() {
     let config = Config::default();
