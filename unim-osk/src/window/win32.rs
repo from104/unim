@@ -11,6 +11,7 @@ use windows::Win32::Graphics::Gdi::{
     MonitorFromWindow,
 };
 use windows::Win32::System::RemoteDesktop::{NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification};
+use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{HOT_KEY_MODIFIERS, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
@@ -138,6 +139,17 @@ pub fn work_area(window: &Window, near: Option<(i32, i32)>) -> Option<Rect> {
     }
     let r = info.rcWork;
     Some(Rect { x: r.left, y: r.top, w: r.right - r.left, h: r.bottom - r.top })
+}
+
+/// 창이 있는 모니터의 지금 배율.
+pub fn monitor_scale(window: &Window) -> Option<f32> {
+    let (mut x, mut y) = (0, 0);
+    // SAFETY: 살아 있는 우리 창과 DWORD 버퍼 둘을 넘긴다.
+    unsafe {
+        let monitor = MonitorFromWindow(hwnd(window)?, MONITOR_DEFAULTTOPRIMARY);
+        GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &raw mut x, &raw mut y).ok()?;
+    }
+    Some(unim_num::u32_to_f32(x) / 96.0)
 }
 
 /// 스위치로 쓸 글쇠를 전역 단축키로 등록한다. 버리면 풀린다.

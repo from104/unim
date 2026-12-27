@@ -548,6 +548,26 @@
                            TerminateProcess="0"
                            RebootPrompt="no" />
 
+    <!-- 화면 키보드. 닫으라는 메시지를 받으면 눌러 둔 글쇠를 떼고 끝난다. 답이 없으면 강제로 끝낸다. -->
+    <util:CloseApplication Id="CloseUnimOsk"
+                           Target="unim-osk.exe"
+                           CloseMessage="yes"
+                           TerminateProcess="0"
+                           RebootPrompt="no" />
+
+    <!-- 화면 키보드의 「로그인할 때 열기」는 앱이 HKCU Run 에 적으므로 MSI 가 모르는 값이다. 제거할 때만
+         지우고(업그레이드에서는 둔다) 값이 없어도 실패로 보지 않는다. 제거한 사용자 것만 지워진다. -->
+    <SetProperty Id="WixQuietExecCmdLine"
+                 Value="&quot;[SystemFolder]reg.exe&quot; delete HKCU\Software\Microsoft\Windows\CurrentVersion\Run /v UnimScreenKeyboard /f"
+                 Before="RemoveOskAutostart"
+                 Sequence="execute" />
+    <CustomAction Id="RemoveOskAutostart"
+                  BinaryKey="WixCA"
+                  DllEntry="WixQuietExec"
+                  Execute="immediate"
+                  Impersonate="yes"
+                  Return="ignore" />
+
     <!--
       설치/복구 직후 팝업 렌더러를 즉시 기동(재로그인 불필요).
       asyncNoWait + impersonate 로 사용자 컨텍스트에서 비동기 실행한다.
@@ -591,6 +611,9 @@
                   Return="asyncNoWait" />
 
     <InstallExecuteSequence>
+      <Custom Action="RemoveOskAutostart" After="InstallInitialize">
+        <![CDATA[REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE]]>
+      </Custom>
       <Custom Action="LaunchPopupRenderer" After="InstallFinalize">
         <![CDATA[(NOT Installed OR REINSTALL) AND UILevel>=4]]>
       </Custom>

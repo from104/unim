@@ -69,6 +69,11 @@ pub fn set_opacity(window: &Window, percent: u32, _pass: bool) {
     let _ = apply();
 }
 
+/// 배율은 winit 이 X 설정에서 따라간다.
+pub fn monitor_scale(_window: &Window) -> Option<f32> {
+    None
+}
+
 /// 창을 둘 수 있는 곳: `near` 가 있는 모니터(없으면 첫 모니터)에서 패널을 뺀 자리.
 pub fn work_area(window: &Window, near: Option<(i32, i32)>) -> Option<Rect> {
     let rect = |monitor: MonitorHandle| {

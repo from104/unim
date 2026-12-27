@@ -78,10 +78,9 @@ impl Injector {
             let _ = self.tx.send(Message::Burst(burst));
         }
     }
-}
 
-impl Drop for Injector {
-    fn drop(&mut self) {
+    /// 남은 묶음을 다 보내고 눌린 글쇠를 떼고 스레드를 끝낸다. 돌아온 뒤에는 프로세스가 끝나도 된다.
+    pub fn finish(&mut self) {
         let _ = self.tx.send(Message::Quit);
         if let Some(t) = self.thread.take() {
             let _ = t.join();

@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use i_slint_backend_winit::WinitWindowAccessor;
 use i_slint_backend_winit::winit::dpi::PhysicalPosition;
 use rust_i18n::t;
+use slint::platform::WindowEvent;
 use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
 use unim::config::Config;
 use unim::input_engine::InputEngine;
@@ -27,6 +28,8 @@ use crate::window::{self, Rect, SwitchKeyGrab};
 use crate::{CellView, OskWindow};
 
 const TICK: Duration = Duration::from_millis(33);
+/// 화면의 해상도·배율이 바뀌었는지 보는 간격.
+const SCREEN_CHECK: Duration = Duration::from_secs(1);
 /// 누름을 알리는 강조·번쩍임이 남는 시간.
 const FLASH_MS: Ms = 120;
 /// 안내 문구가 남는 시간.
@@ -60,6 +63,7 @@ struct App {
     me: Weak<RefCell<App>>,
     start: Instant,
     timer: Timer,
+    screen_timer: Timer,
 
     settings: Settings,
     page: Page,
@@ -104,8 +108,18 @@ struct App {
     switch_key: Option<SwitchKeyGrab>,
 }
 
+/// 도는 동안 쥐고 있는 것. 버리면 눌린 글쇠를 모두 뗀다. 앱은 콜백과 사건 처리기도 함께 쥐고 있어 여기서
+/// 버린다고 없어지지 않으므로, 글쇠 스레드를 직접 끝낸다.
+pub struct Running(Rc<RefCell<App>>);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.0.borrow_mut().injector.finish();
+    }
+}
+
 /// 앱을 만들고 사건을 받기 시작한다. `background` 면 숨은 채로 입력 칸을 기다린다.
-pub fn start(ui: &OskWindow, pipe: bool, background: bool) -> impl Sized + use<> {
+pub fn start(ui: &OskWindow, pipe: bool, background: bool) -> Running {
     let settings = Settings::load();
     let injector = Injector::start(pipe, |_| session::post(Event::SendFailed));
     let view_only = injector.route != Route::Ready;
@@ -119,6 +133,7 @@ pub fn start(ui: &OskWindow, pipe: bool, background: bool) -> impl Sized + use<>
             me: me.clone(),
             start: Instant::now(),
             timer: Timer::default(),
+            screen_timer: Timer::default(),
             pointer: Pointer::new(settings.pointer()),
             settings,
             page: Page::Keys,
@@ -165,6 +180,11 @@ pub fn start(ui: &OskWindow, pipe: bool, background: bool) -> impl Sized + use<>
     let a = app.clone();
     session::set_handler(move |e| a.borrow_mut().on_event(e));
     session::watch();
+    // 창 관리자나 설치 프로그램이 닫으라고 했다. 창만 숨으면 프로세스가 남는다.
+    ui.window().on_close_requested(|| {
+        session::post(Event::Quit);
+        slint::CloseRequestResponse::KeepWindowShown
+    });
 
     {
         let mut a = app.borrow_mut();
@@ -175,7 +195,13 @@ pub fn start(ui: &OskWindow, pipe: bool, background: bool) -> impl Sized + use<>
             a.show();
         }
     }
-    app
+    let me = Rc::downgrade(&app);
+    app.borrow().screen_timer.start(TimerMode::Repeated, SCREEN_CHECK, move || {
+        if let Some(app) = me.upgrade() {
+            app.borrow_mut().follow_screen();
+        }
+    });
+    Running(app)
 }
 
 impl App {
@@ -230,6 +256,29 @@ impl App {
                 app.when_window_exists(tries - 1);
             }
         });
+    }
+
+    /// 켜 둔 채로 해상도·배율·작업 표시줄이 바뀌면 크기와 자리를 다시 맞춘다.
+    fn follow_screen(&mut self) {
+        if !self.visible || self.area.is_none() || self.drag.is_some() {
+            return;
+        }
+        let Some(ui) = self.ui.upgrade() else { return };
+        let near = self.settings.position;
+        let Some((area, scale)) =
+            ui.window().with_winit_window(|w| (window::work_area(w, near), window::monitor_scale(w)))
+        else {
+            return;
+        };
+        // 누를 때도 활성화하지 않는 창에는 Windows 의 배율 변경 알림이 오지 않았다.
+        let rescaled = scale.filter(|s| (s - self.scale()).abs() > 0.01);
+        if let Some(scale_factor) = rescaled {
+            let _ = ui.window().dispatch_event_with_result(WindowEvent::ScaleFactorChanged { scale_factor });
+        }
+        if rescaled.is_some() || (area.is_some() && area != self.area) {
+            self.area = area.or(self.area);
+            self.rebuild();
+        }
     }
 
     fn report_visible(&self) {

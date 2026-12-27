@@ -138,7 +138,7 @@ fn run(args: &Args) -> Result<(), slint::PlatformError> {
     let _ = slint::set_xdg_app_id(APP_ID);
     let app = app::start(&ui, args.pipe, args.background);
     let result = slint::run_event_loop_until_quit();
-    // 글쇠를 보내는 스레드가 눌린 글쇠를 다 떼고 끝나게 한다.
+    // 글쇠를 보내는 스레드가 눌린 글쇠를 다 떼고 끝나기를 기다린다.
     drop(app);
     result
 }

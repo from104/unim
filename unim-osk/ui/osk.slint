@@ -275,7 +275,8 @@ export component OskWindow inherits Window {
     }
 
     touch := TouchArea {
-        // 프로그램 정보에는 누를 수 있는 고리가 있다. 도구 줄만 덮는다.
+        // 프로그램 정보에는 누를 수 있는 고리가 있다. 도구 줄만 덮는다(y 를 빼면 가운데로 간다).
+        y: 0px;
         height: root.about-open ? root.board-height / 7 : root.view-height;
         // 글쇠는 위의 칸들이 화면 읽기 프로그램에 따로 알린다.
         pointer-event(e) => {

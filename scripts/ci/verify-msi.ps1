@@ -1421,6 +1421,14 @@ function Invoke-UninstallPhase {
     Get-Process -Name 'unim-popup-win' -ErrorAction SilentlyContinue |
         Stop-Process -Force -ErrorAction SilentlyContinue
 
+    # 화면 키보드는 켜 둔 채로, 「로그인할 때 열기」 값도 둔 채로 제거해 본다(PR 94 에서 둘 다 남았다).
+    $oskRun = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+    $oskExe = Join-Path $installDir 'unim-osk.exe'
+    New-ItemProperty -Path $oskRun -Name 'UnimScreenKeyboard' -Value ('"{0}" --show' -f $oskExe) -Force | Out-Null
+    Start-Process -FilePath $oskExe -WorkingDirectory $env:TEMP
+    Start-Sleep -Seconds 5
+    $oskWasRunning = [bool](Get-Process -Name 'unim-osk' -ErrorAction SilentlyContinue)
+
     $code = Invoke-Msiexec -ArgList @('/x', $msi) -LogPath $uninstallLog
     Show-MsiLogTail -LogPath $uninstallLog
     if ($code -eq 0) {
@@ -1452,6 +1460,19 @@ function Invoke-UninstallPhase {
         Add-Result -Name 'HKLM Run 자동시작 값 소멸' -Status PASS
     } else {
         Add-Result -Name 'HKLM Run 자동시작 값 소멸' -Status FAIL -Detail "잔존: $runVal"
+    }
+
+    if (Get-RegNamedValue -Path $oskRun -Name 'UnimScreenKeyboard') {
+        Add-Result -Name '화면 키보드 자동 실행 값 소멸' -Status FAIL -Detail '잔존'
+    } else {
+        Add-Result -Name '화면 키보드 자동 실행 값 소멸' -Status PASS
+    }
+    if (Get-Process -Name 'unim-osk' -ErrorAction SilentlyContinue) {
+        Add-Result -Name '켜 둔 화면 키보드 종료' -Status FAIL -Detail '제거 뒤에도 프로세스가 남음'
+    } elseif ($oskWasRunning) {
+        Add-Result -Name '켜 둔 화면 키보드 종료' -Status PASS
+    } else {
+        Add-Result -Name '켜 둔 화면 키보드 종료' -Status SKIP -Detail '이 세션에서는 화면 키보드가 뜨지 않음'
     }
 
     # 설치 디렉터리 소멸 — 파일 삭제는 약간 늦을 수 있어 최대 15초 대기.
