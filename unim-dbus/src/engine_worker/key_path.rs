@@ -10,7 +10,7 @@ use unim::notify::NotifyEvent;
 use unim::input_engine::{HanjaReplacement, SnippetReplacement};
 use unim::unim_log;
 use super::{Worker, WorkerState, drain_commit};
-use super::atf_undo::{atf_active_for_field, observe_rollback_event, try_autotypefix_undo};
+use super::atf_undo::{atf_active_for_field, observe_rollback_event};
 use super::clock::mono_ms;
 use super::focus::app_modes_insert;
 use super::key_repeat::{RepeatKeyKind, VOICE_REPEAT_INFER_WINDOW, infer_repeat_fallback, infer_repeat_within, should_suppress_repeat, voice_key_is_repeat};
@@ -330,22 +330,17 @@ impl WorkerState {
         }
         self.observe_before_key(input);
 
-        // Ctrl+Z: AutoTypeFix 되돌리기 (헬퍼에 위임). 순방향 word 되돌리기는
-        // 엔진 라이브 조합 폐기가 필요하므로 engine·config·context_windows 를 넘긴다.
+        // Ctrl+Z: AutoTypeFix 되돌리기.
         // 비번 필드에서는 undo 경로 자체를 우회(undo_states 는 진입 시 이미 클리어됨).
         if !input.password_block
-            && let Some(undo_resp) = try_autotypefix_undo(
-                &mut self.undo_states,
-                &mut self.keystroke_buffers,
-                engine,
-                &self.config,
-                &self.context_windows,
-                context_id,
-                key,
-                modifier,
-            ) {
-                return ControlFlow::Break(undo_resp);
-            }
+            && let Some(undo_resp) = self.try_autotypefix_undo(engine, context_id, key, modifier)
+        {
+            return ControlFlow::Break(undo_resp);
+        }
+        // 다른 키가 오면 되돌릴 수 없다. Ctrl 을 누르는 것 자체도 키로 오는 프런트(XIM·Wayland)가 있다.
+        if !key.is_modifier() {
+            self.undo_states.remove(&context_id);
+        }
 
         // 처리 전 상태 저장
         let prev_mode = engine.input_category();
@@ -401,7 +396,6 @@ impl WorkerState {
         let pull_retract = engine.take_pull_retract();
         if pull_retract > 0 {
             self.keystroke_buffers.remove(&context_id);
-            self.undo_states.remove(&context_id);
         }
 
         // === AutoTypeFix: 키스트로크 버퍼 기반 감지 ===
@@ -490,9 +484,8 @@ impl WorkerState {
         follow.snippet_replaced = snip.is_some();
         if follow.snippet_replaced {
             // 이 키의 확정(트리거 글자)은 아래 교체 분기가 버린다. ATF 키스트로크
-            // 버퍼와 Ctrl+Z 되돌리기는 문서와 어긋나므로 폐기한다.
+            // 버퍼는 문서와 어긋나므로 폐기한다.
             self.keystroke_buffers.remove(&context_id);
-            self.undo_states.remove(&context_id);
         }
         (hanja_repl, snip)
     }
