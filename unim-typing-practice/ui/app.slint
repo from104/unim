@@ -827,7 +827,8 @@ component DialogFrame inherits Rectangle {
                 }
                 VerticalLayout {
                     horizontal-stretch: 1;
-                    alignment: start;
+                    // 부제가 없으면 제목 한 줄이 닫기 단추(38px)보다 낮다. 가운데에 두어 높이를 맞춘다.
+                    alignment: root.subtitle == "" ? LayoutAlignment.center : LayoutAlignment.start;
                     spacing: 3px;
                     Text {
                         text: root.title;

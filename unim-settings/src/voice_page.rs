@@ -323,6 +323,32 @@ pub(super) fn load_voice_opts(ui: &SettingsWindow, v: &unim::config::VoiceConfig
     push_voice_opts_models(ui, &v.model);
 }
 
+/// 저장에 실패한 뒤 음성 카드의 스위치·콤보를 `v` 값으로 되돌린다. 단축키 글 칸은 건드리지 않는다.
+pub(super) fn revert_voice_to_ui(ui: &SettingsWindow, v: &unim::config::VoiceConfig) {
+    // 옵션만 바꾸다 실패했으면 보던 모델의 옵션을 계속 보인다.
+    let shown = VOICE_OPTS
+        .with(|st| st.borrow().shown.as_ref().map(|(key, _)| key.clone()))
+        .and_then(|key| unim::config::VoiceModel::parse(&key))
+        .filter(|_| {
+            // 엔진·장치·모델을 바꾸다 실패했으면 보던 옵션도 새 값을 따라간 것이라 버린다.
+            voice_model_from_ui(ui) == v.model
+                && voice_engine_from_index(ui.get_voice_engine_index())
+                    == unim::voice_models::engine_for_model(v.engine, &v.model)
+                && voice_backend_from_index(ui.get_voice_backend_index()) == v.backend
+        });
+    push_voice_backend_to_ui(ui, v.backend);
+    push_voice_engine_to_ui(ui, unim::voice_models::engine_for_model(v.engine, &v.model));
+    push_voice_model_to_ui(ui, &v.model);
+    load_voice_opts(ui, v);
+    if let Some(m) = shown {
+        push_voice_opts_models(ui, &m);
+    }
+    ui.set_voice_bar_visible(v.bar_visible);
+    ui.set_voice_beep(v.beep);
+    ui.set_voice_key_interrupt_index(voice_key_interrupt_to_index(v.key_interrupt));
+    push_voice_microphone_to_ui(ui, &v.microphone);
+}
+
 /// 화면 값을 상태에 넣고 설정에 옮긴다.
 pub(super) fn save_voice_opts(ui: &SettingsWindow, v: &mut unim::config::VoiceConfig) {
     voice_opts_store(ui);

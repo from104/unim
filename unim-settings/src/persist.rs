@@ -3,10 +3,35 @@
 use std::cell::RefCell;
 use super::{SettingsWindow, Tr};
 use slint::{ComponentHandle, SharedString};
-use unim::config::Config;
+use unim::config::{Config, EngineConfig};
 use super::platform;
 use super::key_check::{collect_invalid_keys, fully_invalid_required_field, invalid_keys_status};
 use super::presets::push_preset_state;
+
+/// [`persist_and_report`] 의 결과.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SaveOutcome {
+    Saved,
+    /// 필수 단축키 칸이 전부 무효라 쓰지 않았다. 사용자가 그 칸을 고치면 다음 저장에 함께 들어가도록
+    /// 화면 값을 그대로 둔다.
+    Rejected,
+    /// 파일에 쓰지 못했다. 화면이 적용된 것처럼 보이지 않게 호출부가 되돌린다.
+    Failed,
+}
+
+/// 저장에 실패해 `saved` 로 되돌릴 때, 글 칸에 치던 값(`tried`)은 남긴다. 글 칸은 화면도 되돌리지
+/// 않으므로(치던 글이 사라지지 않게) 설정도 화면과 같게 두어 다음 저장에 함께 들어가게 한다.
+pub(super) fn keep_typed_text(saved: &mut EngineConfig, tried: &EngineConfig) {
+    saved.toggle_keys.clone_from(&tried.toggle_keys);
+    saved.hanja_keys.clone_from(&tried.hanja_keys);
+    saved.korean.word_mode_apps.clone_from(&tried.korean.word_mode_apps);
+    saved.auto_english.trigger_keys.clone_from(&tried.auto_english.trigger_keys);
+    saved.voice.toggle_keys.clone_from(&tried.voice.toggle_keys);
+    let (s, t) = (&mut saved.auto_typefix, &tried.auto_typefix);
+    s.toggle_enabled_keys.clone_from(&t.toggle_enabled_keys);
+    s.toggle_forward_keys.clone_from(&t.toggle_forward_keys);
+    s.toggle_reverse_keys.clone_from(&t.toggle_reverse_keys);
+}
 
 /// config 저장 + 저장 후 상태줄 문구 결정을 한 곳으로 수렴하는 헬퍼.
 ///
@@ -26,9 +51,16 @@ use super::presets::push_preset_state;
 /// (강도 적용·모아치기 창 ms·기본값 복원)는 슬라이더/스위치/토스트가 이미 시각
 /// 피드백을 주므로 문구를 양보해도 정보 손실이 없다.
 ///
-/// 반환값은 "실제로 저장됐는가" — 반려·저장 실패면 false. 호출부는 되돌리기 토스트처럼
-/// '저장됐다'를 전제한 표시를 이 값으로 가른다. 프리셋 '적용됨' 표시도 저장된 뒤에만 갱신한다.
-pub(super) fn persist_and_report(ui: &SettingsWindow, cfg: &Config, label: &str, own: SharedString) -> bool {
+/// 호출부는 되돌리기 토스트처럼 '저장됐다'를 전제한 표시를 반환값으로 가르고,
+/// [`SaveOutcome::Failed`] 면 설정과 화면을 바꾸기 전으로 되돌린다. 프리셋 '적용됨' 표시도
+/// 저장된 뒤에만 갱신한다.
+#[must_use]
+pub(super) fn persist_and_report(
+    ui: &SettingsWindow,
+    cfg: &Config,
+    label: &str,
+    own: SharedString,
+) -> SaveOutcome {
     let tr = ui.global::<Tr>();
     // 전 항목 무효인 필수 키 필드가 있으면 저장 자체를 반려 — config 는 통째로
     // 저장되므로 무관한 항목의 저장이라도 그 파일 쓰기가 죽은 키 목록을 함께
@@ -40,18 +72,18 @@ pub(super) fn persist_and_report(ui: &SettingsWindow, cfg: &Config, label: &str,
             _ => tr.get_key_field_auto_english(),
         };
         ui.set_status_text(tr.invoke_keys_all_invalid(field));
-        return false;
+        return SaveOutcome::Rejected;
     }
     match persist_config(cfg, label) {
         Ok(()) => {
             let invalid = collect_invalid_keys(cfg);
             ui.set_status_text(invalid_keys_status(ui, &invalid).unwrap_or(own));
             push_preset_state(ui, cfg);
-            true
+            SaveOutcome::Saved
         }
         Err(err) => {
             ui.set_status_text(tr.invoke_save_failed(err.to_string().into()));
-            false
+            SaveOutcome::Failed
         }
     }
 }

@@ -6,17 +6,17 @@ use std::rc::Rc;
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use unim::config::{
     AppRule, CommitUnit, Config, EngineConfig, HanjaOutputFormat, InputCategory,
-    ModeSharingMode, UnpackLoneDouble,
+    ModeSharingMode, UnpackLoneDouble, normalize_korean_layout_name,
 };
 use super::string_model;
 #[cfg(windows)]
 use super::voice_models_ui;
-use super::atf_page::{pull_atf_from_ui, push_atf_to_ui};
+use super::atf_page::{pull_atf_from_ui, push_atf_controls_to_ui, push_atf_to_ui};
 use super::key_check::split_keys;
 use super::layouts::{is_noshift_layout, load_profile, moachigi_is_enabled, push_moachigi_to_ui, rule_set_items_for};
 use super::notify_page::{pull_notify_from_ui, push_notify_to_ui};
-use super::persist::persist_and_report;
-use super::voice_page::{load_voice_opts, push_voice_backend_to_ui, push_voice_engine_to_ui, push_voice_microphone_to_ui, push_voice_model_to_ui, save_voice_opts, voice_backend_from_index, voice_engine_from_index, voice_key_interrupt_from_index, voice_key_interrupt_to_index, voice_microphone_from_index, voice_model_from_ui};
+use super::persist::{SaveOutcome, keep_typed_text, persist_and_report};
+use super::voice_page::{load_voice_opts, push_voice_backend_to_ui, push_voice_engine_to_ui, push_voice_microphone_to_ui, push_voice_model_to_ui, revert_voice_to_ui, save_voice_opts, voice_backend_from_index, voice_engine_from_index, voice_key_interrupt_from_index, voice_key_interrupt_to_index, voice_microphone_from_index, voice_model_from_ui};
 
 /// config `AppRule` → Slint `AppRuleItem` (category-index: 0=영문, 1=한글).
 fn app_rule_to_item(r: &AppRule) -> AppRuleItem {
@@ -27,6 +27,11 @@ fn app_rule_to_item(r: &AppRule) -> AppRuleItem {
             InputCategory::English => 0,
         },
     }
+}
+
+/// 앱별 규칙 목록 화면의 행들.
+fn app_rule_items(cfg: &Config) -> Vec<AppRuleItem> {
+    cfg.engine.app_rules.iter().map(app_rule_to_item).collect()
 }
 
 /// 한글 조합 관련 콤보(확정 단위·홀로 쌍자음·한자 출력 형식)의 항목과 현재값을 채운다.
@@ -75,6 +80,50 @@ pub(super) fn init_compose_options(ui: &SettingsWindow, e: &EngineConfig) {
     );
 }
 
+/// 모드·자동 영문·접근성 콤보와 스위치의 값을 채운다(항목 목록과 글 칸은 빼고).
+fn push_mode_controls(ui: &SettingsWindow, e: &EngineConfig) {
+    ui.set_category_index(match e.default_category {
+        InputCategory::English => 0,
+        InputCategory::Korean => 1,
+    });
+    ui.set_mode_sharing_index(match e.mode_sharing {
+        ModeSharingMode::Global => 0,
+        ModeSharingMode::PerApp => 1,
+    });
+    ui.set_auto_english_enabled(e.auto_english.enabled);
+    // I7: 한/영 전환 비프 통지 (접근성).
+    ui.set_toggle_announce_beep(e.toggle_announce_beep);
+    // 조합키 자동반복 억제 (접근성, 지체장애) — Windows·Linux 양 플랫폼 노출.
+    ui.set_ignore_key_repeat(e.ignore_key_repeat);
+}
+
+/// 저장에 실패한 뒤 스위치·콤보·슬라이더를 `cfg` 값으로 되돌린다. 글 칸은 건드리지 않는다.
+pub(super) fn revert_controls(
+    ui: &SettingsWindow,
+    cfg: &Config,
+    kor_canon: &[String],
+    eng_canon: &[String],
+    rule_model: &VecModel<RuleSetItem>,
+) {
+    let e = &cfg.engine;
+    let kor = e.korean.effective_layout_name();
+    if let Some(i) = kor_canon.iter().position(|c| normalize_korean_layout_name(c) == kor) {
+        ui.set_korean_layout_index(i32::try_from(i).unwrap_or(i32::MAX));
+    }
+    if let Some(i) = eng_canon.iter().position(|c| *c == e.english.layout) {
+        ui.set_english_layout_index(i32::try_from(i).unwrap_or(i32::MAX));
+    }
+    init_compose_options(ui, e);
+    push_mode_controls(ui, e);
+    revert_voice_to_ui(ui, &e.voice);
+    push_notify_to_ui(ui, &e.notify);
+    push_atf_controls_to_ui(ui, &e.auto_typefix);
+    let profile = load_profile(&kor);
+    rule_model.set_vec(profile.as_ref().map(|p| rule_set_items_for(cfg, p)).unwrap_or_default());
+    ui.set_korean_noshift_selected(is_noshift_layout(cfg));
+    push_moachigi_to_ui(ui, cfg, profile.as_ref());
+}
+
 /// 모드·전환키·접근성·음성·알림 카드에 현재 설정값을 채운다.
 pub(super) fn init_engine_values(ui: &SettingsWindow, e: &EngineConfig) {
     let tr = ui.global::<Tr>();
@@ -83,31 +132,19 @@ pub(super) fn init_engine_values(ui: &SettingsWindow, e: &EngineConfig) {
         tr.get_cat_english(),
         tr.get_cat_korean(),
     ]));
-    ui.set_category_index(match e.default_category {
-        InputCategory::English => 0,
-        InputCategory::Korean => 1,
-    });
 
     // 모드 공유: 0=전역, 1=앱별.
     ui.set_mode_sharing_options(string_model(vec![
         tr.get_share_global(),
         tr.get_share_perapp(),
     ]));
-    ui.set_mode_sharing_index(match e.mode_sharing {
-        ModeSharingMode::Global => 0,
-        ModeSharingMode::PerApp => 1,
-    });
+    push_mode_controls(ui, e);
 
     ui.set_toggle_keys(e.toggle_keys.join(", ").into());
     ui.set_hanja_keys(e.hanja_keys.join(", ").into());
     // 단어 모드 앱 화이트리스트 (Smart 게이트 정확일치 대상, Windows 전용).
     ui.set_word_mode_apps(e.korean.word_mode_apps.join(", ").into());
-    ui.set_auto_english_enabled(e.auto_english.enabled);
     ui.set_auto_english_keys(e.auto_english.trigger_keys.join(", ").into());
-    // I7: 한/영 전환 비프 통지 (접근성).
-    ui.set_toggle_announce_beep(e.toggle_announce_beep);
-    // 조합키 자동반복 억제 (접근성, 지체장애) — Windows·Linux 양 플랫폼 노출.
-    ui.set_ignore_key_repeat(e.ignore_key_repeat);
     // 음성 입력 카드(voice-supported) — Linux·Windows. Windows 는 음성 파일(unim-voice.exe)이 없으면 조작을 막는다.
     ui.set_voice_supported(cfg!(any(target_os = "linux", windows)));
     // 앱별 강제 모드 안내 문구(Windows=실행 파일 이름)도 이 플래그로 가른다. 마법사 밖에서도
@@ -154,6 +191,7 @@ pub(super) fn wire_auto_save(
         let ui = ui_weak.unwrap();
         let tr = ui.global::<Tr>();
         let mut cfg = config.borrow_mut();
+        let mut prev = cfg.clone();
         let e = &mut cfg.engine;
 
         let ki = usize::try_from(ui.get_korean_layout_index()).unwrap_or(0).min(kor_canon.len() - 1);
@@ -237,7 +275,11 @@ pub(super) fn wire_auto_save(
         // 무효 표기 검증 — 엔진 파서(단일 진실 공급원)가 버리는 표기는 데몬에서
         // 조용히 사라진다(키가 죽음). CLI·D-Bus 와 같은 "저장은 하되 경고" 정책으로
         // 저장은 그대로 하고 상태줄로 알린다. `a` 대여가 끝난 뒤라 `&cfg` 재대여 성립.
-        persist_and_report(&ui, &cfg, "auto_save", tr.get_applied());
+        if persist_and_report(&ui, &cfg, "auto_save", tr.get_applied()) == SaveOutcome::Failed {
+            keep_typed_text(&mut prev.engine, &cfg.engine);
+            *cfg = prev;
+            revert_controls(&ui, &cfg, &kor_canon, &eng_canon, &rule_model);
+        }
     });
 }
 
@@ -259,6 +301,7 @@ pub(super) fn wire_rule_sets(
             return;
         };
         let mut cfg = config.borrow_mut();
+        let prev = cfg.clone();
         {
             // 첫 토글 시 None → Some(현재 표시 중 활성 집합)으로 고정 —
             // 이후 모든 토글이 명시 override 로 저장된다 (GTK 와 동일 의미).
@@ -279,7 +322,12 @@ pub(super) fn wire_rule_sets(
         }
         // 현재 자판의 캐시도 동기화 — 자판 전환 시 본 상태가 보존된다.
         cfg.engine.korean.cache_active_rule_sets();
-        persist_and_report(&ui, &cfg, "rule_set_toggled", tr.get_applied());
+        if persist_and_report(&ui, &cfg, "rule_set_toggled", tr.get_applied()) == SaveOutcome::Failed {
+            *cfg = prev;
+            // 스위치는 눌리는 순간 item.active 바인딩이 끊긴다 — 행을 새로 만들어야 되돌아간다.
+            rule_model.set_vec(rule_model.iter().collect::<Vec<_>>());
+            return;
+        }
         // 끌어오기 대상은 활성 규칙 세트에 달려 있다.
         ui.set_vowel_pull_supported(unim::input_engine::vowel_pull_active_for(&cfg));
         ui.set_unpack_lone_supported(unim::input_engine::unpack_lone_double_available_for(&cfg));
@@ -303,16 +351,18 @@ pub(super) fn wire_app_rules(
             let ui = ui_weak.unwrap();
             let tr = ui.global::<Tr>();
             let mut cfg = config.borrow_mut();
+            let prev = cfg.clone();
             cfg.engine.app_rules.push(AppRule {
                 app_pattern: String::new(),
                 default_category: InputCategory::English,
             });
             // 모델을 config 기준으로 재구성(config 가 항상 진실원). 편집 중 패턴은
             // config 에 이미 반영돼 있으므로 재구성해도 표시가 어긋나지 않는다.
-            app_rule_model.set_vec(
-                cfg.engine.app_rules.iter().map(app_rule_to_item).collect::<Vec<_>>(),
-            );
-            persist_and_report(&ui, &cfg, "app_rule_add", tr.get_applied());
+            app_rule_model.set_vec(app_rule_items(&cfg));
+            if persist_and_report(&ui, &cfg, "app_rule_add", tr.get_applied()) == SaveOutcome::Failed {
+                *cfg = prev;
+                app_rule_model.set_vec(app_rule_items(&cfg));
+            }
         });
     }
     // ── 앱별 강제 모드 규칙: 삭제 (스크롤 위치는 ScrollView 가 보존) ──
@@ -331,13 +381,15 @@ pub(super) fn wire_app_rules(
             if i >= cfg.engine.app_rules.len() {
                 return;
             }
+            let prev = cfg.clone();
             cfg.engine.app_rules.remove(i);
             // config 기준 재구성 — 삭제로 인덱스가 밀려도 각 행이 올바른 패턴/모드를
             // 표시한다. 스크롤 위치는 ScrollView 가 보존(content-y 미변경).
-            app_rule_model.set_vec(
-                cfg.engine.app_rules.iter().map(app_rule_to_item).collect::<Vec<_>>(),
-            );
-            persist_and_report(&ui, &cfg, "app_rule_remove", tr.get_applied());
+            app_rule_model.set_vec(app_rule_items(&cfg));
+            if persist_and_report(&ui, &cfg, "app_rule_remove", tr.get_applied()) == SaveOutcome::Failed {
+                *cfg = prev;
+                app_rule_model.set_vec(app_rule_items(&cfg));
+            }
         });
     }
     // ── 앱별 강제 모드 규칙: 패턴 편집 (저장만 — 모델 재기록 없이 커서 점프 방지) ──
@@ -356,7 +408,8 @@ pub(super) fn wire_app_rules(
                 return;
             }
             cfg.engine.app_rules[i].app_pattern = text.trim().to_string();
-            persist_and_report(&ui, &cfg, "app_rule_pattern", tr.get_applied());
+            // 치던 글은 저장에 실패해도 되돌리지 않는다(다음 저장에 함께 들어간다).
+            let _ = persist_and_report(&ui, &cfg, "app_rule_pattern", tr.get_applied());
         });
     }
     // ── 앱별 강제 모드 규칙: 모드(영문/한글) 변경 ──
@@ -376,6 +429,7 @@ pub(super) fn wire_app_rules(
             if i >= cfg.engine.app_rules.len() {
                 return;
             }
+            let prev = cfg.clone();
             cfg.engine.app_rules[i].default_category = if cat_idx == 1 {
                 InputCategory::Korean
             } else {
@@ -383,7 +437,10 @@ pub(super) fn wire_app_rules(
             };
             // 해당 행만 config 기준으로 갱신(패턴도 config 값 — 편집 중 패턴 되돌림 방지).
             app_rule_model.set_row_data(i, app_rule_to_item(&cfg.engine.app_rules[i]));
-            persist_and_report(&ui, &cfg, "app_rule_category", tr.get_applied());
+            if persist_and_report(&ui, &cfg, "app_rule_category", tr.get_applied()) == SaveOutcome::Failed {
+                *cfg = prev;
+                app_rule_model.set_vec(app_rule_items(&cfg));
+            }
         });
     }
 }
@@ -398,6 +455,7 @@ pub(super) fn wire_korean_options(ui: &SettingsWindow, config: &Rc<RefCell<Confi
             let ui = ui_weak.unwrap();
             let tr = ui.global::<Tr>();
             let mut cfg = config.borrow_mut();
+            let prev = cfg.clone();
             if on {
                 // 슬라이더 표시값(또는 권장 60ms)을 반올림·유효 범위로 clamp 해 활성화.
                 let w = unim_num::f32_to_u16(ui.get_moachigi_window().round()).clamp(10, 200);
@@ -408,7 +466,10 @@ pub(super) fn wire_korean_options(ui: &SettingsWindow, config: &Rc<RefCell<Confi
             let prof = load_profile(&cfg.engine.korean.effective_layout_name());
             push_moachigi_to_ui(&ui, &cfg, prof.as_ref());
             let msg = if on { tr.get_moachigi_on() } else { tr.get_moachigi_off() };
-            persist_and_report(&ui, &cfg, "moachigi_toggled", msg);
+            if persist_and_report(&ui, &cfg, "moachigi_toggled", msg) == SaveOutcome::Failed {
+                *cfg = prev;
+                push_moachigi_to_ui(&ui, &cfg, prof.as_ref());
+            }
         });
     }
 
@@ -422,15 +483,15 @@ pub(super) fn wire_korean_options(ui: &SettingsWindow, config: &Rc<RefCell<Confi
             let mut cfg = config.borrow_mut();
             // 슬라이더는 활성 상태에서만 노출 — 켜져 있을 때만 값을 반영한다.
             if moachigi_is_enabled(cfg.engine.korean.chord_window_ms) {
+                let prev = cfg.clone();
                 let w = unim_num::f32_to_u16(v.max(0.0).round()).clamp(10, 200);
                 cfg.engine.korean.chord_window_ms = Some(w);
                 ui.set_moachigi_window(f32::from(w));
-                persist_and_report(
-                    &ui,
-                    &cfg,
-                    "moachigi_window",
-                    tr.invoke_moachigi_window_set(i32::from(w)),
-                );
+                let msg = tr.invoke_moachigi_window_set(i32::from(w));
+                if persist_and_report(&ui, &cfg, "moachigi_window", msg) == SaveOutcome::Failed {
+                    *cfg = prev;
+                    ui.set_moachigi_window(f32::from(cfg.engine.korean.chord_window_ms.unwrap_or(60)));
+                }
             }
         });
     }
@@ -443,9 +504,17 @@ pub(super) fn wire_korean_options(ui: &SettingsWindow, config: &Rc<RefCell<Confi
             let ui = ui_weak.unwrap();
             let tr = ui.global::<Tr>();
             let mut cfg = config.borrow_mut();
+            let prev = cfg.clone();
             // OPT-IN 명시 활성화. None 복귀는 CLI 전용 의미론 유지(GTK settings_dialog.rs:399 와 동일).
             cfg.engine.korean.bidirectional_combine = Some(v);
-            persist_and_report(&ui, &cfg, "korean_bidirectional_combine", tr.get_applied());
+            if persist_and_report(&ui, &cfg, "korean_bidirectional_combine", tr.get_applied())
+                == SaveOutcome::Failed
+            {
+                *cfg = prev;
+                ui.set_moachigi_bidirectional(
+                    cfg.engine.korean.bidirectional_combine.unwrap_or(false),
+                );
+            }
         });
     }
 
@@ -457,13 +526,14 @@ pub(super) fn wire_korean_options(ui: &SettingsWindow, config: &Rc<RefCell<Confi
             let ui = ui_weak.unwrap();
             let tr = ui.global::<Tr>();
             let mut cfg = config.borrow_mut();
+            let prev = cfg.clone();
             cfg.engine.korean.vowel_pull.stretch_cancel = v;
-            persist_and_report(
-                &ui,
-                &cfg,
-                "korean_vowel_pull_stretch_cancel",
-                tr.get_applied(),
-            );
+            if persist_and_report(&ui, &cfg, "korean_vowel_pull_stretch_cancel", tr.get_applied())
+                == SaveOutcome::Failed
+            {
+                *cfg = prev;
+                ui.set_vowel_pull_stretch_cancel(cfg.engine.korean.vowel_pull.stretch_cancel);
+            }
         });
     }
 }
@@ -482,12 +552,6 @@ pub(super) fn init_rule_model(ui: &SettingsWindow, cfg: &Config) -> Rc<VecModel<
 pub(super) fn init_app_rule_model(ui: &SettingsWindow, cfg: &Config) -> Rc<VecModel<AppRuleItem>> {
     let app_rule_model: Rc<VecModel<AppRuleItem>> = Rc::new(VecModel::default());
     ui.set_app_rule_items(ModelRc::from(app_rule_model.clone()));
-    app_rule_model.set_vec(
-        cfg.engine
-            .app_rules
-            .iter()
-            .map(app_rule_to_item)
-            .collect::<Vec<_>>(),
-    );
+    app_rule_model.set_vec(app_rule_items(cfg));
     app_rule_model
 }
