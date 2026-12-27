@@ -2116,12 +2116,12 @@ flatpak kill org.telegram.desktop
 <h4 id="troubleshooting--원인-3">원인</h4>
 <p>입력기가 고칠 수 없는 상류 제약이다.</p>
 <ul>
-<li><strong>GNOME 48 이상</strong>: 키보드로 창을 바꾸면(Alt+Tab 등) 조합 중 글자가 사라진다 — mutter 결함(<a href="https://gitlab.gnome.org/GNOME/mutter/-/issues/4293">mutter#4293</a>). 마우스로 클릭해 바꾸면 남는다.</li>
+<li><strong>GNOME 48 이상</strong>: 조합 중에 Super 키로 개요를 열거나 다른 창이 저절로 앞으로 나오면 조합 중 글자가 사라진다 — mutter 결함(<a href="https://gitlab.gnome.org/GNOME/mutter/-/issues/4293">mutter#4293</a>). Alt+Tab·Alt+Esc·Super+Tab 으로 바꾸면 남는다(GNOME 48.7·50.1 에서 확인).</li>
 <li><strong>sway·labwc 등 <code>input-method-v2</code> 컴포지터</strong>: 창을 옮기면 조합 중 글자가 사라진다 — 프로토콜이 포커스를 잃은 창의 조합을 확정할 길을 주지 않는다.</li>
 </ul>
 <p>(Wayland 전반에서 창을 옮기면 조합 글자가 사라지던 UNIM 쪽 결함은 0.5.1 에서 고쳤다.)</p>
 <h4 id="troubleshooting--처방-14">처방</h4>
-<p>창을 바꾸기 전에 <code>Space</code>·<code>Enter</code> 로 조합을 확정하거나, GNOME 에서는 마우스로 창을 바꾼다.</p>
+<p>창을 바꾸기 전에 <code>Space</code>·<code>Enter</code> 로 조합을 확정하거나, GNOME 에서는 Alt+Tab 이나 마우스 클릭으로 창을 바꾼다.</p>
 <hr />
 <h3 id="troubleshooting--13-snap-앱에서-한글-안-됨">13. "Snap 앱에서 한글 안 됨"</h3>
 <p>Snap은 호스트 환경변수를 그대로 상속하지만 전역 override 메커니즘이 없다.</p>

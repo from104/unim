@@ -61,14 +61,19 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Known issues
 
-- Snippets: Windows apps that never show committed text to the input method (IMM32 apps such as KakaoTalk, Hancom Hangul and Telegram) are handled by remembering what you just typed. The two dots of `..` must follow each other within 0.25 seconds, and moving or pressing the mouse while typing the abbreviation cancels it. Texts with line breaks or tabs, or longer than 500 characters, do not expand there. Standard legacy fields (WinForms and others) do not expand at all. When nothing expands, the abbreviation you typed stays as is.
-- Snippets: in Chrome on Windows, a text with several lines loses its line breaks. KakaoTalk has not been tested yet (Telegram and Hancom Hangul have).
-- AutoTypeFix: in Telegram on Windows, correcting the first word right after switching between Korean and English can leave the last syllable unfinished (`dkssud` becomes `안녀ㅇ`).
-- AutoTypeFix: in Windows terminals, clearing the line with Esc and typing again can make a correction count the keys typed before Esc as well and go wrong (seen once: `주소` became `주ㅜ소`).
+#### Not fixed yet
+
+- Snippets: in Chrome on Windows, a text with several lines loses its line breaks.
+- AutoTypeFix: in Telegram on Windows, correcting the first word right after switching between Korean and English can leave the last syllable unfinished (`dkssud` becomes `안녀ㅇ`). This was not rechecked in Telegram with the released build. It does not happen in Windows Terminal or WPF apps.
+- AutoTypeFix: in Windows terminals, clearing text typed in English mode with Esc and typing another word right away (within 5 seconds by default) makes the correction count the keys typed before Esc as well (clear `wn`, type `wnth`: `주주소`). Clearing while a Korean syllable is being composed is not affected. Switching between Korean and English after clearing, or waiting more than 5 seconds, avoids it.
 - AutoTypeFix: on Linux, `Ctrl+Z` right after an automatic correction is not reliable yet. On GNOME Wayland the app's own undo runs instead; elsewhere the original text may not come back, or the character before the word may be deleted too. Delete the wrong word and type it again.
+
+#### Known limits
+
+- Snippets: Windows apps that never show committed text to the input method (IMM32 apps such as KakaoTalk, Hancom Hangul and Telegram) are handled by remembering what you just typed. The two dots of `..` must follow each other within 0.25 seconds, and moving or pressing the mouse while typing the abbreviation cancels it. Texts with line breaks or tabs, or longer than 500 characters, do not expand there. Standard legacy fields (WinForms and others) do not expand at all. When nothing expands, the abbreviation you typed stays as is. KakaoTalk has not been tested yet (Telegram and Hancom Hangul have).
 - Dubeolsik no-shift: where the previous, already committed syllable cannot be rewritten (apps connected through IBus, legacy fields and IMM32 apps other than terminals on Windows), typing the vowel once more does not pull the final consonant and leaves the text as typed. In Windows terminals, moving or clicking the mouse while typing the word also stops the pull.
 - Ahnmatae chord input: the chord window is measured from the first key. Slowly overlapped chords of many keys can split into two syllables; widen the window in settings if that happens.
-- On GNOME 48 and later, switching windows with the keyboard (Alt+Tab and similar) during composition drops the composing text — upstream mutter bug (mutter#4293). Switching with a mouse click works
+- GNOME 48 and later: opening the overview with the Super key, or another window coming to the front by itself, during composition drops the composing text — upstream mutter bug (mutter#4293). Switching with Alt+Tab, Alt+Esc or Super+Tab keeps it (checked on GNOME 48.7 and 50.1)
 - On `input-method-v2` compositors such as sway and labwc, moving to another window during composition drops the composing text — protocol limitation
 - In an X11 session, Flatpak Qt apps get no automatic setup and cannot type Korean — set a per-app `QT_IM_MODULE=ibus` override (user guide §3.1)
 - XIM: `unim-xim` does not start inside a container that sees only the X server's abstract socket and not its file socket (`/tmp/.X11-unix/X<N>`). Normal desktops are not affected.

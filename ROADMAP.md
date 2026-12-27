@@ -52,7 +52,7 @@
 - [x] **단독 Wayland 컴포지터 실측** (2026-12-15, 격리 헤드리스 세션): KWin 6.6.7·GNOME Shell 50.1·sway 1.11·labwc 0.9.3 에서 GTK3·GTK4·Qt6(기본 환경변수 포함)·Flatpak GTK3/GTK4 7종을 실제 키 주입으로 확인했다. 모두 조합 표시와 확정이 정상이다.
   - KWin 6 은 `input-method-v2` 를 노출하지 않아 이전에는 KDE Wayland 에서 `unim-wayland` 가 아예 뜨지 않았다. `input-method-v1` 백엔드를 추가하고 KWin 이 입력기를 띄울 수 있도록 데스크톱 파일(`X-KDE-Wayland-VirtualKeyboard`)을 설치한다. 사용자는 시스템 설정 → 키보드 → 가상 키보드에서 UNIM 을 고른다.
   - 창을 옮길 때 조합 글자가 사라지던 데몬 결함(포커스 이탈 직전의 `CancelSpecialChar` 가 조합 상태를 지움)을 고쳤다.
-  - 남은 한계: v2 컴포지터(sway·labwc)는 비활성화 뒤 확정을 받지 않아 조합 중 창을 옮기면 그 글자가 사라진다. GNOME 48 이상은 키보드로 창을 바꿀 때(Alt+Tab 등) 같은 증상이 있는데, mutter 가 leave 를 먼저 보내고 확정을 나중에 하기 때문이다(상류 mutter#4293, 수정 MR 4618 미병합). 마우스 클릭 전환은 정상이다.
+  - 남은 한계: v2 컴포지터(sway·labwc)는 비활성화 뒤 확정을 받지 않아 조합 중 창을 옮기면 그 글자가 사라진다. GNOME 48 이상은 Super 키로 개요를 열거나 다른 창이 저절로 앞으로 나올 때 같은 증상이 있는데, mutter 가 leave 를 먼저 보내고 확정을 나중에 하기 때문이다(상류 mutter#4293). Alt+Tab·Alt+Esc·Super+Tab 은 정상이다(GNOME 48.7·50.1 실측, 2026-12-27).
   - [ ] Hyprland 와 실기기 KDE 세션에서 팝업 위치·좌표 변환 확인.
 - [x] **샌드박스 앱(Flatpak·Snap) 입력 경로**: 샌드박스 안에는 호스트의 `im-unim.so`·Qt `unim` 플러그인이 없다. Wayland 에서는 text-input 경로, X11 에서는 IBus 포털 경로로 입력한다.
   - [x] **IBus 호환 레이어 복구** (`fbffe56`): GVariant 직렬화, keycode 이중 차감, attribute 인덱스 결함 수정.
