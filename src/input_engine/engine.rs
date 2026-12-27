@@ -200,6 +200,8 @@ pub struct InputEngine {
     pub(super) special_char_candidates: Vec<char>,
     /// 특수문자 변환 대상 초성
     pub(super) special_char_target: String,
+    /// 대상 초성 앞에서 함께 조합 중이던 글(키패드 자판의 앞 음절, 단어 모드). 고르거나 취소할 때 함께 낸다.
+    pub(super) special_char_prefix: String,
     /// 한/영 전환 키 목록 (설정 기반)
     pub(super) toggle_keys: Vec<KeyCode>,
     /// 한자 변환 트리거 키 목록 (설정 기반 — 기본 `["Hanja", "F9"]`).
@@ -289,6 +291,8 @@ pub struct InputEngine {
     /// `press_key` 진입에서 해당 비트를 지운 뒤 소비(`take`)한다. `RightAlt` 토글
     /// 자체는 그대로 유지된다. `None` = 마스킹 없음(평소 경로 — 바이트 동일 무회귀).
     pub(super) sticky_toggle_mask: Option<LatchModifier>,
+    /// 키패드 자판(숫자패드) 상태. 자판 자체는 `korean_context` 가 갖는다.
+    pub(super) keypad: super::keypad::KeypadState,
 }
 
 /// 한자 사전 — 프로세스당 한 번만 파싱해 모든 엔진이 Arc 로 공유한다.
@@ -384,6 +388,7 @@ impl InputEngine {
             hanja_sw: SurroundingWordTarget::default(),
             special_char_candidates: Vec::new(),
             special_char_target: String::new(),
+            special_char_prefix: String::new(),
             toggle_keys: Self::parse_switch_keys(&config.engine.toggle_keys, "한/영 전환키"),
             hanja_keys: Self::parse_switch_keys(&config.engine.hanja_keys, "한자 키"),
             atf_hotkeys: Self::parse_atf_toggle_hotkeys(&config.engine.auto_typefix),
@@ -413,7 +418,9 @@ impl InputEngine {
             word_mode_apps,
             saved_category: None,
             sticky_toggle_mask: None,
+            keypad: super::keypad::KeypadState::default(),
         };
+        engine.apply_keypad_config(config);
 
         // Word 모드면 단어 누적을 초기 주입 (Smart/Syllable = 누적 off, 기존 동작).
         if commit_unit == CommitUnit::Word {
@@ -1112,6 +1119,7 @@ impl InputEngine {
         self.candidate_mode.special_char = false;
         self.special_char_candidates.clear();
         self.special_char_target.clear();
+        self.special_char_prefix.clear();
         self.popup_state = None;
         self.popup_pending_action = None;
         self.reset_hanja_word_fields();
@@ -1121,6 +1129,7 @@ impl InputEngine {
         self.recent_clear();
         self.recent_mark = 0;
         self.learn_obs = None;
+        self.clear_keypad_signal();
         self.pending_hanja_replacement = None;
         // 상용구 꼬리·되돌리기도 끊는다(포커스 이동·클릭 뒤 무엇이 앞에 있는지 모른다).
         self.snippet_reset();
@@ -1292,7 +1301,9 @@ impl InputEngine {
             let stretch = self.korean_context.vowel_pull_stretch_cancel();
             let unpack = self.korean_context.unpack_lone_double_override();
             let retract = self.korean_context.vowel_pull_retract_allowed();
+            let keypad = self.korean_context.keypad().cloned();
             self.korean_context = build_korean_context(&registry, &snapshot, composer_type);
+            self.korean_context.set_keypad(keypad, self.keypad_hold());
             self.korean_context.set_vowel_pull_stretch_cancel(stretch);
             self.korean_context.set_unpack_lone_double_override(unpack);
             self.korean_context.set_vowel_pull_retract_allowed(retract);
@@ -1352,6 +1363,7 @@ impl InputEngine {
         // 교체 통로 허용은 호스트가 정한 값이라 설정 재구성 뒤에도 잇는다.
         let retract = self.korean_context.vowel_pull_retract_allowed();
         self.korean_context = build_korean_context(&registry, config, composer_type);
+        self.apply_keypad_config(config);
         self.korean_context.set_vowel_pull_retract_allowed(retract);
         // 비밀번호 칸에 머문 채 설정이 바뀌어도 끌어오기 정지 상태를 잇는다.
         self.korean_context

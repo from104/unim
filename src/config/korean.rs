@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use super::layout::{KOREAN_LAYOUT_DUBEOLSIK, KoreanLayout, normalize_korean_layout_name};
-use super::mode::{CommitUnit, HanjaOutputFormat, UnpackLoneDouble};
+use super::mode::{CommitUnit, HanjaOutputFormat, KeypadArrangement, UnpackLoneDouble};
 
 /// `word_mode_apps` 기본값 — Smart 확정 단위 게이트가 이 목록의 프로세스 실행 파일명
 /// (정확일치)만 단어 모드로 켠다. 플랫폼 분기: Windows 는 `winword.exe`(MS Word)만
@@ -145,6 +145,16 @@ pub struct KoreanConfig {
     /// 끌어오기와 무관하게 활성 조합에 `X+X=쌍초성` 이 있는 모든 한글 자판에서 의미가 있다.
     #[serde(default)]
     pub unpack_lone_double: UnpackLoneDouble,
+    /// 숫자패드로 쓰는 키패드 자판 이름(`ko_pad_cheonjiin` 등). 비어 있으면 끔(기본).
+    /// 본 자판(`layout`)과 따로 고르며 함께 쓸 수 있다.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub keypad_layout: String,
+    /// 키패드 자판을 숫자패드에 놓는 방법. 기본은 자리를 맞춘다(숫자패드 맨 윗줄 = 휴대폰 맨 윗줄).
+    #[serde(default)]
+    pub keypad_arrangement: KeypadArrangement,
+    /// 이만큼(밀리초) 쉬었다 누르면 같은 글쇠라도 새 글자로 본다. 0 = 끔(기본), 그 밖에는 500~3000.
+    #[serde(default)]
+    pub keypad_repeat_timeout_ms: u16,
 }
 
 impl Default for KoreanConfig {
@@ -160,6 +170,9 @@ impl Default for KoreanConfig {
             word_mode_apps: default_word_mode_apps(),
             vowel_pull: VowelPullConfig::default(),
             unpack_lone_double: UnpackLoneDouble::default(),
+            keypad_layout: String::new(),
+            keypad_arrangement: KeypadArrangement::default(),
+            keypad_repeat_timeout_ms: 0,
         }
     }
 }
@@ -171,6 +184,12 @@ impl KoreanConfig {
     #[must_use]
     pub fn effective_layout_name(&self) -> String {
         normalize_korean_layout_name(&self.layout)
+    }
+
+    /// `keypad_repeat_timeout_ms` 로 쓸 수 있는 값인가: 0(끔) 또는 500~3000.
+    #[must_use]
+    pub fn is_valid_keypad_timeout(ms: u16) -> bool {
+        ms == 0 || (500..=3000).contains(&ms)
     }
 
     /// `chord_window_ms` 값의 유효성 검증.
@@ -306,6 +325,12 @@ struct KoreanConfigCompat {
     /// 구분해, 키가 없을 때만 구 키(`vowel_pull.unpack_lone_on_space`)를 이관하기 위해서다.
     #[serde(default)]
     pub(super) unpack_lone_double: Option<UnpackLoneDouble>,
+    #[serde(default)]
+    pub(super) keypad_layout: String,
+    #[serde(default)]
+    pub(super) keypad_arrangement: KeypadArrangement,
+    #[serde(default)]
+    pub(super) keypad_repeat_timeout_ms: u16,
 }
 
 impl Default for KoreanConfigCompat {
@@ -324,6 +349,9 @@ impl Default for KoreanConfigCompat {
             word_mode_apps: default_word_mode_apps(),
             vowel_pull: VowelPullConfig::default(),
             unpack_lone_double: None,
+            keypad_layout: String::new(),
+            keypad_arrangement: KeypadArrangement::default(),
+            keypad_repeat_timeout_ms: 0,
         }
     }
 }
@@ -374,6 +402,13 @@ impl From<KoreanConfigCompat> for KoreanConfig {
             word_mode_apps,
             vowel_pull,
             unpack_lone_double,
+            keypad_layout: c.keypad_layout.trim().to_string(),
+            keypad_arrangement: c.keypad_arrangement,
+            keypad_repeat_timeout_ms: if Self::is_valid_keypad_timeout(c.keypad_repeat_timeout_ms) {
+                c.keypad_repeat_timeout_ms
+            } else {
+                0
+            },
         }
     }
 }

@@ -4,7 +4,7 @@ use rust_i18n::t;
 use unim::config::{
     normalize_english_layout_name,
     normalize_korean_layout_name, CommitUnit, Config as UnimConfig, HanjaOutputFormat,
-    InputCategory, KoreanConfig, ModeSharingMode, NotifyCorner, NotifyLanguage, UnpackLoneDouble,
+    InputCategory, KeypadArrangement, KoreanConfig, ModeSharingMode, NotifyCorner, NotifyLanguage, UnpackLoneDouble,
     AUTO_TYPEFIX_ENG_MIN_LENGTH_MAX, AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN,
     AUTO_TYPEFIX_KOR_THRESHOLD_MAX, AUTO_TYPEFIX_KOR_THRESHOLD_MIN,
     AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MAX, AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MIN,
@@ -84,6 +84,9 @@ pub(super) fn config_set(key: ConfigKey, value: &str) -> Result<(), String> {
         | ConfigKey::KoreanChordWindowMs
         | ConfigKey::KoreanVowelPullStretchCancel
         | ConfigKey::KoreanUnpackLoneDouble
+        | ConfigKey::KoreanKeypadLayout
+        | ConfigKey::KoreanKeypadArrangement
+        | ConfigKey::KoreanKeypadRepeatTimeoutMs
         | ConfigKey::CommitUnit
         | ConfigKey::WordModeApps => config_set_korean(&mut config, key, value)?,
         ConfigKey::AutoEnglish
@@ -892,6 +895,7 @@ fn config_set_hotkey_hanja(config: &mut UnimConfig, key: ConfigKey, value: &str)
 }
 
 /// 한글 조합과 확정 단위 키를 반영한다.
+#[allow(clippy::too_many_lines)] // 설정 키마다 한 갈래
 fn config_set_korean(config: &mut UnimConfig, key: ConfigKey, value: &str) -> Result<(), String> {
     match key {
         ConfigKey::KoreanBidirectionalCombine => {
@@ -937,6 +941,43 @@ fn config_set_korean(config: &mut UnimConfig, key: ConfigKey, value: &str) -> Re
             })?;
             config.engine.korean.unpack_lone_double = mode;
             println!("korean.unpack_lone_double: {}", mode.as_str());
+        }
+        ConfigKey::KoreanKeypadLayout => {
+            let name = if value.eq_ignore_ascii_case("off") { "" } else { value.trim() };
+            let registry = unim::keystroke::profile::ProfileRegistry::new();
+            if !name.is_empty() && registry.find_keypad(name).is_none() {
+                return Err(t!(
+                    "error_invalid_keypad_layout",
+                    value = value,
+                    allowed = format!("off, {}", registry.keypad_names().join(", "))
+                )
+                .to_string());
+            }
+            config.engine.korean.keypad_layout = name.to_string();
+            println!("korean.keypad_layout: {}", if name.is_empty() { "off" } else { name });
+        }
+        ConfigKey::KoreanKeypadArrangement => {
+            let a = KeypadArrangement::parse(value).ok_or_else(|| {
+                t!(
+                    "error_invalid_keypad_arrangement",
+                    value = value,
+                    allowed = "position, digit"
+                )
+                .to_string()
+            })?;
+            config.engine.korean.keypad_arrangement = a;
+            println!("korean.keypad_arrangement: {}", a.as_str());
+        }
+        ConfigKey::KoreanKeypadRepeatTimeoutMs => {
+            let ms = value
+                .parse::<u16>()
+                .ok()
+                .filter(|ms| KoreanConfig::is_valid_keypad_timeout(*ms))
+                .ok_or_else(|| {
+                    t!("error_invalid_keypad_timeout", value = value, allowed = "0, 500-3000").to_string()
+                })?;
+            config.engine.korean.keypad_repeat_timeout_ms = ms;
+            println!("korean.keypad_repeat_timeout_ms: {ms}");
         }
         ConfigKey::CommitUnit => {
             // ModeSharing 패턴 미러 — 영문 키워드 + 한국어 별칭 수용.

@@ -200,7 +200,7 @@ fn reset_engine_and_capture_commit(
             commit_text.push_str(&t);
         }
     } else if engine.is_special_char_mode() {
-        let t = engine.get_special_char_target().to_string();
+        let t = engine.special_char_cancel_text();
         engine.cancel_special_char();
         if !t.is_empty() {
             commit_text.push_str(&t);

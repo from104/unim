@@ -2112,6 +2112,7 @@ fn import_from_path(app: &Shared, path: &std::path::Path) {
                 ImportError::TooBig => t!("toast_import_invalid", err = t!("import_too_big")).to_string(),
                 ImportError::Invalid(why) => t!("toast_import_invalid", err = why).to_string(),
                 ImportError::Name(c) => name_conflict_text(c),
+                ImportError::OtherKind => name_conflict_text(NameConflict::UserExists),
             });
             return;
         }

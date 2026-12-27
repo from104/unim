@@ -1,0 +1,53 @@
+{
+  "schema_version": 6,
+  "language": "korean",
+  "name": "ko_pad_cheonjiin",
+  "type": "keypad",
+  "metadata": {
+    "display_name": { "ko": "천지인", "en": "Cheonjiin" },
+    "description": {
+      "ko": "ㅣ·ㆍ·ㅡ 세 획으로 모음을 만들고, 자음은 거듭 눌러 고른다.",
+      "en": "Builds vowels from three strokes (ㅣ, ㆍ, ㅡ); consonants cycle on repeated presses."
+    },
+    "tags": ["keypad"]
+  },
+  "keypad": {
+    "keys": {
+      "r1c1": { "stroke": "ㅣ" },
+      "r1c2": { "stroke": "ㆍ" },
+      "r1c3": { "stroke": "ㅡ" },
+      "r2c1": { "cycle": ["ㄱ", "ㅋ", "ㄲ"] },
+      "r2c2": { "cycle": ["ㄴ", "ㄹ"] },
+      "r2c3": { "cycle": ["ㄷ", "ㅌ", "ㄸ"] },
+      "r3c1": { "cycle": ["ㅂ", "ㅍ", "ㅃ"] },
+      "r3c2": { "cycle": ["ㅅ", "ㅎ", "ㅆ"] },
+      "r3c3": { "cycle": ["ㅈ", "ㅊ", "ㅉ"] },
+      "r4c1": { "action": "hanja" },
+      "r4c2": { "cycle": ["ㅇ", "ㅁ"] },
+      "r4c3": { "symbols": [".", ",", "?", "!"] }
+    },
+    "vowel_strokes": {
+      "ㅣ": "ㅣ",
+      "ㅡ": "ㅡ",
+      "ㅣㆍ": "ㅏ",
+      "ㅣㆍㆍ": "ㅑ",
+      "ㆍㅣ": "ㅓ",
+      "ㆍㆍㅣ": "ㅕ",
+      "ㆍㅡ": "ㅗ",
+      "ㆍㆍㅡ": "ㅛ",
+      "ㅡㆍ": "ㅜ",
+      "ㅡㆍㆍ": "ㅠ",
+      "ㅡㅣ": "ㅢ",
+      "ㅣㆍㅣ": "ㅐ",
+      "ㅣㆍㆍㅣ": "ㅒ",
+      "ㆍㅣㅣ": "ㅔ",
+      "ㆍㆍㅣㅣ": "ㅖ",
+      "ㆍㅡㅣ": "ㅚ",
+      "ㆍㅡㅣㆍ": "ㅘ",
+      "ㆍㅡㅣㆍㅣ": "ㅙ",
+      "ㅡㆍㅣ": "ㅟ",
+      "ㅡㆍㆍㅣ": "ㅝ",
+      "ㅡㆍㆍㅣㅣ": "ㅞ"
+    }
+  }
+}

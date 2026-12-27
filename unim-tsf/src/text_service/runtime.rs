@@ -265,7 +265,7 @@ impl UnimTextService_Impl {
         // ── 버그①: 조합 중 넘패드(NumLock ON) 숫자/기호 패스쓰루 ──
         //
         // VK_NUMPAD0..9·MULTIPLY·ADD·SEPARATOR·SUBTRACT·DECIMAL·DIVIDE(0x60-0x6F)는
-        // from_win32_vk 가 미매핑 → KeyCode::Unknown → is_character_key()=false 라,
+        // is_character_key()=false 라,
         // 위 문자/네비/커밋 패스쓰루 게이트를 전부 통과하지 못한다. 그러면 OnKeyDown 이
         // 호출되지 않아 조합이 확정되지 않은 채 넘패드 문자가 앱에 먼저 들어가 순서가
         // 역전된다(한글 잔류 + 숫자/기호 선입력). navkey 와 동일하게 현재 조합을 먼저
@@ -274,6 +274,7 @@ impl UnimTextService_Impl {
         //  커밋+패스쓰루하므로 여기엔 수정자 없는 순수 넘패드만 도달한다. NumLock OFF
         //  면 VK 가 0x60-0x6F 가 아니라 VK_HOME/VK_LEFT 등이라 위 navkey 가 처리한다.)
         if key_handler::is_numpad_vk(raw_vk)
+            && !engine.wants_keypad(kc, m)
             && let Some(context) = pic {
                 self.commit_for_passthrough(engine, context);
                 engine.note_text_committed();

@@ -1,0 +1,131 @@
+//! 「자판」: 숫자패드로 쓰는 키패드 자판(천지인·나랏글·스카이)
+
+use std::cell::RefCell;
+
+use slint::{ComponentHandle, SharedString};
+use unim::config::{KeypadArrangement, KoreanConfig};
+use unim::keystroke::profile::{PadPos, ProfileRegistry};
+
+use super::{SettingsWindow, Tr, string_model};
+
+/// 자동 확정 시간의 고를 값(밀리초). 설정 파일에 다른 값이 있으면 뒤에 덧붙인다.
+const TIMEOUTS: [u16; 6] = [0, 500, 1000, 1500, 2000, 3000];
+
+thread_local! {
+    /// 콤보 차례의 자판 이름(첫 칸은 끔 = 빈 글)과 시간.
+    static CHOICES: RefCell<(Vec<String>, Vec<u16>)> = const { RefCell::new((Vec::new(), Vec::new())) };
+}
+
+fn index_of<T: PartialEq>(all: &[T], v: &T) -> i32 {
+    all.iter().position(|x| x == v).and_then(|i| i32::try_from(i).ok()).unwrap_or(0)
+}
+
+fn pick<T: Clone>(all: &[T], index: i32) -> Option<T> {
+    usize::try_from(index).ok().and_then(|i| all.get(i)).cloned()
+}
+
+/// 카드의 목록과 지금 값을 채운다.
+pub(super) fn push_keypad_to_ui(ui: &SettingsWindow, k: &KoreanConfig) {
+    let tr = ui.global::<Tr>();
+    let reg = ProfileRegistry::new();
+    let mut names = vec![String::new()];
+    names.extend(reg.keypad_names());
+    // 지금 고른 자판의 파일이 없어졌어도 목록에 남겨, 다른 값을 저장할 때 설정이 바뀌지 않게 한다.
+    if !names.contains(&k.keypad_layout) {
+        names.push(k.keypad_layout.clone());
+    }
+    let mut times = TIMEOUTS.to_vec();
+    if !times.contains(&k.keypad_repeat_timeout_ms) {
+        times.push(k.keypad_repeat_timeout_ms);
+    }
+    ui.set_keypad_options(string_model(
+        names
+            .iter()
+            .map(|n| {
+                if n.is_empty() {
+                    return tr.get_keypad_off();
+                }
+                match reg.find_keypad(n).map(|p| p.display_name("ko")) {
+                    Some(d) if d != *n => format!("{d} ({n})").into(),
+                    _ => n.as_str().into(),
+                }
+            })
+            .collect(),
+    ));
+    ui.set_keypad_arrangement_options(string_model(
+        KeypadArrangement::all()
+            .iter()
+            .map(|a| match a {
+                KeypadArrangement::Position => tr.get_keypad_by_position(),
+                KeypadArrangement::Digit => tr.get_keypad_by_digit(),
+            })
+            .collect(),
+    ));
+    ui.set_keypad_repeat_options(string_model(
+        times
+            .iter()
+            .map(|ms| match ms {
+                0 => tr.get_keypad_repeat_off(),
+                ms => tr.invoke_keypad_seconds(format!("{}", f32::from(*ms) / 1000.0).into()),
+            })
+            .collect(),
+    ));
+    ui.set_keypad_index(index_of(&names, &k.keypad_layout));
+    ui.set_keypad_arrangement_index(index_of(KeypadArrangement::all(), &k.keypad_arrangement));
+    ui.set_keypad_repeat_index(index_of(&times, &k.keypad_repeat_timeout_ms));
+    CHOICES.with(|c| *c.borrow_mut() = (names, times));
+    push_figure(ui, &reg, k);
+}
+
+/// 숫자패드 그림의 글(위에서 아래로, 왼쪽에서 오른쪽으로 12칸).
+fn push_figure(ui: &SettingsWindow, reg: &ProfileRegistry, k: &KoreanConfig) {
+    let labels: Vec<SharedString> = reg
+        .find_keypad(&k.keypad_layout)
+        .map(|p| figure_positions(k.keypad_arrangement).map(|pos| p.label(pos).into()).collect())
+        .unwrap_or_default();
+    ui.set_keypad_figure(string_model(labels));
+}
+
+/// 숫자패드에 보이는 차례(7·8·9, 4·5·6, 1·2·3, 0·.·*)로 늘어놓은 자판의 자리.
+fn figure_positions(a: KeypadArrangement) -> impl Iterator<Item = PadPos> {
+    PadPos::all().map(move |p| match (p.row, p.col, a) {
+        (3, col, _) => PadPos { row: 3, col: (col + 1) % 3 },
+        (row, col, KeypadArrangement::Position) => PadPos { row, col },
+        (row, col, KeypadArrangement::Digit) => PadPos { row: 2 - row, col },
+    })
+}
+
+/// 화면에서 고른 값을 설정에 옮긴다.
+pub(super) fn pull_keypad_from_ui(ui: &SettingsWindow, k: &mut KoreanConfig) {
+    CHOICES.with(|c| {
+        let (names, times) = &*c.borrow();
+        if let Some(n) = pick(names, ui.get_keypad_index()) {
+            k.keypad_layout = n;
+        }
+        if let Some(ms) = pick(times, ui.get_keypad_repeat_index()) {
+            k.keypad_repeat_timeout_ms = ms;
+        }
+    });
+    if let Some(a) = pick(KeypadArrangement::all(), ui.get_keypad_arrangement_index()) {
+        k.keypad_arrangement = a;
+    }
+    push_figure(ui, &ProfileRegistry::new(), k);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn figure_follows_the_numeric_keypad() {
+        let reg = ProfileRegistry::with_user_dir(std::env::temp_dir().join("unim-no-such-dir"));
+        let p = reg.find_keypad("ko_pad_cheonjiin").unwrap();
+        let row = |a, from: usize| -> Vec<String> {
+            figure_positions(a).skip(from).take(3).map(|x| p.label(x)).collect()
+        };
+        assert_eq!(row(KeypadArrangement::Position, 0), ["ㅣ", "ㆍ", "ㅡ"]);
+        assert_eq!(row(KeypadArrangement::Digit, 6), ["ㅣ", "ㆍ", "ㅡ"]);
+        // 아랫줄은 0, ., * 차례다.
+        assert_eq!(row(KeypadArrangement::Position, 9), ["ㅇㅁ", ".,?!", "漢"]);
+    }
+}

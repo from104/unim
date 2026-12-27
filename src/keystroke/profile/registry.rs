@@ -19,6 +19,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use super::builtin;
+use super::keypad::{get_builtin_keypad_json, is_keypad_json, parse_keypad_str, KeypadProfile, BUILTIN_KEYPAD_NAMES};
 use super::loader::parse_profile_str;
 use super::schema::LayoutProfile;
 
@@ -37,6 +38,8 @@ pub struct ProfileRegistry {
     ///
     /// **Key는 파일 stem이 아니라 프로필 `name` 필드**다. §4.3은 name 기반 조회를 요구.
     user_profiles: BTreeMap<String, LayoutProfile>,
+    /// 키패드 자판(`type: "keypad"`). 본 자판과 섞이지 않게 따로 둔다.
+    user_keypads: BTreeMap<String, KeypadProfile>,
     /// 디렉토리 전체 mtime. 파일 추가/삭제/수정 모두 감지.
     dir_mtime: Option<SystemTime>,
     /// 마지막 스캔 시각 (throttling용).
@@ -56,6 +59,7 @@ impl ProfileRegistry {
         let mut reg = Self {
             user_dir: default_user_dir(),
             user_profiles: BTreeMap::new(),
+            user_keypads: BTreeMap::new(),
             dir_mtime: None,
             last_checked: None,
         };
@@ -69,6 +73,7 @@ impl ProfileRegistry {
         Self {
             user_dir: None,
             user_profiles: BTreeMap::new(),
+            user_keypads: BTreeMap::new(),
             dir_mtime: None,
             last_checked: None,
         }
@@ -80,6 +85,7 @@ impl ProfileRegistry {
         let mut reg = Self {
             user_dir: Some(dir),
             user_profiles: BTreeMap::new(),
+            user_keypads: BTreeMap::new(),
             dir_mtime: None,
             last_checked: None,
         };
@@ -100,6 +106,7 @@ impl ProfileRegistry {
     pub fn scan(&mut self) -> ScanReport {
         let mut report = ScanReport::default();
         self.user_profiles.clear();
+        self.user_keypads.clear();
         self.last_checked = Some(SystemTime::now());
 
         let Some(dir) = self.user_dir.clone() else {
@@ -123,6 +130,23 @@ impl ProfileRegistry {
                     continue;
                 }
             };
+            if is_keypad_json(&content) {
+                match parse_keypad_str(&content) {
+                    Ok(p) => {
+                        let name = p.name.clone();
+                        if self.user_keypads.insert(name.clone(), p).is_some() {
+                            report.duplicates.push(name);
+                        } else {
+                            report.loaded.push(path);
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("[UNIM] layout profile 파싱 실패: {} — {e}", path.display());
+                        report.errors.push((path, e.to_string()));
+                    }
+                }
+                continue;
+            }
             match parse_profile_str(&content) {
                 Ok(profile) => {
                     let name = profile.name.clone();
@@ -184,6 +208,23 @@ impl ProfileRegistry {
         }
         let json = builtin::get_builtin_json(name)?;
         parse_profile_str(json).ok()
+    }
+
+    /// 키패드 자판을 찾는다(사용자 우선, 내장 fallback).
+    #[must_use]
+    pub fn find_keypad(&self, name: &str) -> Option<KeypadProfile> {
+        if let Some(p) = self.user_keypads.get(name) {
+            return Some(p.clone());
+        }
+        parse_keypad_str(get_builtin_keypad_json(name)?).ok()
+    }
+
+    /// 고를 수 있는 키패드 자판 이름. 내장을 먼저, 사용자 자판을 뒤에 둔다.
+    #[must_use]
+    pub fn keypad_names(&self) -> Vec<String> {
+        let builtin = BUILTIN_KEYPAD_NAMES.iter().map(ToString::to_string);
+        let user = self.user_keypads.keys().filter(|n| !BUILTIN_KEYPAD_NAMES.contains(&n.as_str())).cloned();
+        builtin.chain(user).collect()
     }
 
     /// 네임스페이스 전체 이름 목록 (정렬, 중복 제거 — 사용자 우선).

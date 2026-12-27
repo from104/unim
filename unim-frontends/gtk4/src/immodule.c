@@ -884,7 +884,11 @@ unim_autofix_apply(UnimIMContext *unim, guint delete_chars, const gchar *commit_
 
     /* 커서 앞의 글자를 삭제 */
     gboolean deleted = FALSE;
-    if (delete_chars > 0) {
+    /* 키패드 자판의 숫자패드 '-' 는 (1, "", "") 로 온다. 글자를 지우지 않고 BackSpace 글쇠를 보내
+     * 선택 영역도 평소처럼 지워지게 한다. XTest 를 쓸 수 없으면 아래에서 한 글자를 지운다. */
+    gboolean key_backspace = delete_chars == 1 && unim_autofix_x11()
+        && (!commit_text || !commit_text[0]) && (!preedit_text || !preedit_text[0]);
+    if (delete_chars > 0 && !key_backspace) {
         deleted = gtk_im_context_delete_surrounding(context,
                                                     -(gint)delete_chars,
                                                     (gint)delete_chars);
@@ -1379,6 +1383,11 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
     if (state & GDK_ALT_MASK) mod_state |= (1 << 3);
     if (state & GDK_SUPER_MASK) mod_state |= (1 << 6);  /* Super = Mod4 — 엔진 from_x11_mask 비트 정렬 */
     if (state & GDK_LOCK_MASK) mod_state |= (1 << 1);
+    /* NumLock = Mod2 (키패드 자판). GTK4 는 이벤트 상태에서 이 비트를 뺀다. */
+    {
+        GdkDevice *device = gdk_event_get_device(event);
+        if (device && gdk_device_get_num_lock_state(device)) mod_state |= (1 << 4);
+    }
 
     /* AutoTypeFix 토글 핫키 — 데몬으로 반드시 전달한다.
      *

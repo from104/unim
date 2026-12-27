@@ -30,6 +30,7 @@ use unim::typefix_userdict::UserDictionary;
 mod key_check;
 mod persist;
 mod layout_import;
+mod keypad_page;
 mod layout_list;
 mod layouts;
 mod voice_page;

@@ -1831,3 +1831,48 @@ msgstr "Keymap Studio ended with an error: {}"
 
 msgid "이 자판의 파일을 찾지 못했거나 읽을 수 없어 열지 않았습니다. 목록에서 다른 자판을 고르세요."
 msgstr "The file for this layout is missing or cannot be read, so it was not opened. Pick another layout from the list."
+
+msgid "‘{}’ 자판을 추가했습니다. 「숫자패드 자판」에서 고르면 쓸 수 있습니다."
+msgstr "Added the layout \"{}\". Choose it under \"Numeric keypad layout\" to use it."
+
+msgid "쓰지 않음"
+msgstr "Off"
+
+msgid "자리 맞춤 (7·8·9 가 첫 줄)"
+msgstr "Same position (7 8 9 = top row)"
+
+msgid "숫자 맞춤 (1·2·3 이 첫 줄)"
+msgstr "Same digit (1 2 3 = top row)"
+
+msgid "나누지 않음"
+msgstr "Never"
+
+msgid "숫자패드 자판"
+msgstr "Numeric keypad layout"
+
+msgid "숫자패드로 한글 입력"
+msgstr "Type Hangul on the numeric keypad"
+
+msgid "휴대폰 자판(천지인·나랏글·스카이)으로 숫자패드에서 한글을 칩니다. 한 손 입력에 쓸 수 있고, 위의 한글 자판과 함께 씁니다. NumLock 이 켜져 있을 때만 동작하며, 숫자를 칠 때는 / 를 눌러 영문으로 바꾸세요."
+msgstr "Types Hangul on the numeric keypad with a phone layout (Cheonjiin, Naratgul or Sky). Works for one-handed typing, alongside the Korean layout above. Active only while NumLock is on. To type digits, press / to switch to English."
+
+msgid "글쇠 배치"
+msgstr "Key arrangement"
+
+msgid "휴대폰은 맨 윗줄이 1·2·3 이고 숫자패드는 7·8·9 입니다. 자리를 맞출지 숫자를 맞출지 고릅니다."
+msgstr "The top row is 1 2 3 on a phone but 7 8 9 on a numeric keypad. Choose whether positions or digits should match."
+
+msgid "쉬었다 치면 새 글자로"
+msgstr "New letter after a pause"
+
+msgid "같은 글쇠를 거듭 누르면 글자가 바뀝니다(ㄱ, ㅋ, ㄲ). 정한 시간만큼 쉬었다 누르면 새 글자로 봅니다. 나누지 않으면 + 로 확정합니다."
+msgstr "Pressing the same key again changes the letter (ㄱ, ㅋ, ㄲ). After a pause this long, it starts a new letter instead. With Never, press + to commit."
+
+msgid "+ 확정·공백   - 지우기   / 한/영   Enter 줄 바꿈"
+msgstr "+ commit or space   - delete   / Korean/English   Enter new line"
+
+msgid "숫자패드 그림"
+msgstr "Numeric keypad picture"
+
+msgid "이름이 같은 다른 종류의 자판이 있습니다. 파일의 name 값을 바꾸세요."
+msgstr "A layout of a different kind already has this name. Change the name value in the file."

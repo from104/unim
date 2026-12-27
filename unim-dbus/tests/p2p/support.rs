@@ -104,7 +104,17 @@ impl P2p {
 
     /// 반환: (consumed, preedit, commit)
     pub async fn process_key(&self, path: &str, keycode: u32) -> zbus::Result<(bool, String, String)> {
-        self.ic_call(path, "ProcessKeyEvent", &(0u32, keycode, 0u32)).await?.body().deserialize()
+        self.process_key_with(path, keycode, 0).await
+    }
+
+    /// 수정자 비트(X11 마스크)와 함께 누른다.
+    pub async fn process_key_with(
+        &self,
+        path: &str,
+        keycode: u32,
+        mask: u32,
+    ) -> zbus::Result<(bool, String, String)> {
+        self.ic_call(path, "ProcessKeyEvent", &(0u32, keycode, mask)).await?.body().deserialize()
     }
 
     /// 키를 차례로 누르고, 마지막 키의 응답을 돌려준다.

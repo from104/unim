@@ -117,6 +117,25 @@ pub enum KeyCode {
     Down = 0x51,
     Up = 0x52,
 
+    // 숫자패드 (NumLock 이 켜졌을 때의 뜻. 꺼진 상태는 수정자의 `num_lock` 으로 안다)
+    NumLock = 0x53,
+    KpDivide = 0x54,
+    KpMultiply = 0x55,
+    KpSubtract = 0x56,
+    KpAdd = 0x57,
+    KpEnter = 0x58,
+    Kp1 = 0x59,
+    Kp2 = 0x5A,
+    Kp3 = 0x5B,
+    Kp4 = 0x5C,
+    Kp5 = 0x5D,
+    Kp6 = 0x5E,
+    Kp7 = 0x5F,
+    Kp8 = 0x60,
+    Kp9 = 0x61,
+    Kp0 = 0x62,
+    KpDecimal = 0x63,
+
     // 한국어/한자 키
     Korean = 0x90, // 한/영 전환
     Hanja = 0x91,  // 한자 변환
@@ -157,6 +176,30 @@ impl KeyCode {
                 | KeyCode::RightAlt
                 | KeyCode::RightSuper
         )
+    }
+
+    /// 숫자패드의 글자 키(숫자·`.`·`/`·`*`·`-`·`+`)와 Enter 인지 확인합니다. `NumLock` 은 뺀다.
+    #[must_use]
+    pub fn is_keypad(&self) -> bool {
+        (KeyCode::KpDivide as u16..=KeyCode::KpDecimal as u16).contains(&(*self as u16))
+    }
+
+    /// 숫자패드 숫자 키의 숫자.
+    #[must_use]
+    pub fn keypad_digit(&self) -> Option<u8> {
+        Some(match self {
+            KeyCode::Kp0 => 0,
+            KeyCode::Kp1 => 1,
+            KeyCode::Kp2 => 2,
+            KeyCode::Kp3 => 3,
+            KeyCode::Kp4 => 4,
+            KeyCode::Kp5 => 5,
+            KeyCode::Kp6 => 6,
+            KeyCode::Kp7 => 7,
+            KeyCode::Kp8 => 8,
+            KeyCode::Kp9 => 9,
+            _ => return None,
+        })
     }
 
     /// 해당 `KeyCode`가 알파벳 키(A-Z)인지 확인합니다.

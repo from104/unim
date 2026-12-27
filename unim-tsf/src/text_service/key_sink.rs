@@ -32,6 +32,7 @@ pub(super) fn repeat_suppressed(engine: &InputEngine, config: &Config, kc: unim:
         || engine.is_snippet_register_key(kc, modifiers)
         || (config.engine.ignore_key_repeat
             && (engine.is_toggle_key(kc)
+                || (engine.wants_keypad(kc, modifiers) && kc != unim::keycode::KeyCode::KpSubtract)
                 || (kc.is_character_key() && engine.input_category() == InputCategory::Korean)))
 }
 

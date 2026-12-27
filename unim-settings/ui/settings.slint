@@ -22,7 +22,7 @@ import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../../unim-gui-common/ui/theme.slint";
 import { AboutContent } from "../../unim-gui-common/ui/about.slint";
 import { UnimSwitch, UnimButton, UnimGhost, NumSlider, UnimSelect, GroupedSelect, LayoutRow, UnimSeg, UnimField, UnimBar, UnimList, UnimTextArea, FocusRing, PopupArea } from "widgets.slint";
-import { Card, CardNote, ActionBar, Banner, ListFoot, FormField, WizHero, ChoiceCard, PageHeader, PresetCard, NavGroup, NavItem, SettingRow, RuleSetItem, VoiceModelRow, AppRuleItem, SnippetRow, SnippetTable } from "parts.slint";
+import { Card, CardNote, KeypadFigure, ActionBar, Banner, ListFoot, FormField, WizHero, ChoiceCard, PageHeader, PresetCard, NavGroup, NavItem, SettingRow, RuleSetItem, VoiceModelRow, AppRuleItem, SnippetRow, SnippetTable } from "parts.slint";
 import { Tr, Search } from "strings.slint";
 
 export { RuleSetItem, VoiceModelRow, AppRuleItem, SnippetRow } from "parts.slint";
@@ -188,6 +188,16 @@ export component SettingsWindow inherits Window {
     in-out property <bool> unpack-lone-supported;
     in-out property <[string]> unpack-lone-options;
     in-out property <int> unpack-lone-index;
+
+    // ── 숫자패드 자판 — config korean.keypad_* ──
+    in-out property <[string]> keypad-options;
+    in-out property <int> keypad-index;
+    in-out property <[string]> keypad-arrangement-options;
+    in-out property <int> keypad-arrangement-index;
+    in-out property <[string]> keypad-repeat-options;
+    in-out property <int> keypad-repeat-index;
+    // 숫자패드 차례(7·8·9 …)로 늘어놓은 12칸의 글. 꺼져 있으면 빈 목록.
+    in-out property <[string]> keypad-figure;
 
     // ── 오타 교정 ──
     // '현재 적용됨' 표시 — Rust(`push_preset_state`)가 설정값과 프리셋 값을 비교해 넘긴다.
@@ -1007,6 +1017,51 @@ export component SettingsWindow inherits Window {
                                 accessible-label: @tr("홀로 쌍자음 풀어쓰기");
                                 selected => { root.auto-save(); }
                             }
+                        }
+                    }
+                    // ── 숫자패드 자판 ──
+                    if (root.current-page == 0 || Search.query != ""): Card {
+                        page: @tr("자판");
+                        title: @tr("숫자패드 자판");
+                        SettingRow {
+                            title: @tr("숫자패드로 한글 입력");
+                            description: @tr("휴대폰 자판(천지인·나랏글·스카이)으로 숫자패드에서 한글을 칩니다. 한 손 입력에 쓸 수 있고, 위의 한글 자판과 함께 씁니다. NumLock 이 켜져 있을 때만 동작하며, 숫자를 칠 때는 / 를 눌러 영문으로 바꾸세요.");
+                            UnimSelect {
+                                min-width: 250px;
+                                model: root.keypad-options;
+                                current-index <=> root.keypad-index;
+                                accessible-label: @tr("숫자패드로 한글 입력");
+                                selected => { root.auto-save(); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("글쇠 배치");
+                            description: @tr("휴대폰은 맨 윗줄이 1·2·3 이고 숫자패드는 7·8·9 입니다. 자리를 맞출지 숫자를 맞출지 고릅니다.");
+                            row-enabled: root.keypad-index > 0;
+                            UnimSelect {
+                                min-width: 250px;
+                                enabled: root.keypad-index > 0;
+                                model: root.keypad-arrangement-options;
+                                current-index <=> root.keypad-arrangement-index;
+                                accessible-label: @tr("글쇠 배치");
+                                selected => { root.auto-save(); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("쉬었다 치면 새 글자로");
+                            description: @tr("같은 글쇠를 거듭 누르면 글자가 바뀝니다(ㄱ, ㅋ, ㄲ). 정한 시간만큼 쉬었다 누르면 새 글자로 봅니다. 나누지 않으면 + 로 확정합니다.");
+                            row-enabled: root.keypad-index > 0;
+                            UnimSelect {
+                                min-width: 250px;
+                                enabled: root.keypad-index > 0;
+                                model: root.keypad-repeat-options;
+                                current-index <=> root.keypad-repeat-index;
+                                accessible-label: @tr("쉬었다 치면 새 글자로");
+                                selected => { root.auto-save(); }
+                            }
+                        }
+                        if root.keypad-figure.length == 12 && Search.query == "": KeypadFigure {
+                            labels: root.keypad-figure;
                         }
                     }
                     // ── 페이지 2: 키·전환 ──

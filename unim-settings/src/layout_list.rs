@@ -138,6 +138,7 @@ impl LayoutList {
         let p = load_profile(&current);
         self.rule_model.set_vec(p.as_ref().map(|p| rule_set_items_for(&cfg, p)).unwrap_or_default());
         push_moachigi_to_ui(ui, &cfg, p.as_ref());
+        super::keypad_page::push_keypad_to_ui(ui, &cfg.engine.korean);
     }
 
     fn render(&self, ui: &SettingsWindow) {

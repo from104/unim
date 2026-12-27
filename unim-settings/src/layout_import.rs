@@ -7,8 +7,8 @@ use std::path::Path;
 use std::rc::Rc;
 
 use slint::{ComponentHandle, SharedString};
-use unim::keystroke::profile::{LayoutProfile, ProfileRegistry};
-use unim_keymap_common::import::{ImportError, read_layout_file, replace_layout};
+use unim::keystroke::profile::ProfileRegistry;
+use unim_keymap_common::import::{ImportError, Imported, read_any_layout_file, replace_layout, save_keypad};
 use unim_keymap_common::name_validator::NameConflict;
 use unim_keymap_common::{inactive_rule_set_warning, save_profile_json};
 
@@ -18,7 +18,7 @@ use super::{SettingsWindow, Tr};
 struct Import {
     list: Rc<LayoutList>,
     /// 덮어쓸지 묻는 동안 들고 있는 자판.
-    pending: RefCell<Option<LayoutProfile>>,
+    pending: RefCell<Option<Imported>>,
 }
 
 /// 자판 추가 단추와 덮어쓰기 확인을 잇는다.
@@ -31,8 +31,8 @@ pub(super) fn wire(ui: &SettingsWindow, list: &Rc<LayoutList>) {
     let w = ui.as_weak();
     ui.on_layout_overwrite_answer(move |yes| {
         let pending = st.pending.borrow_mut().take();
-        if let (true, Some(profile)) = (yes, pending) {
-            save(&w.unwrap(), &st, &profile, true);
+        if let (true, Some(file)) = (yes, pending) {
+            save(&w.unwrap(), &st, &file, true);
         }
     });
 }
@@ -70,36 +70,62 @@ fn import(ui: &SettingsWindow, st: &Import, path: &Path) {
     let tr = ui.global::<Tr>();
     match check(path, &ProfileRegistry::new(), &tr) {
         Err(why) => report(ui, why),
-        Ok((profile, true)) => {
-            ui.invoke_ask_layout_overwrite(profile.name.as_str().into());
-            *st.pending.borrow_mut() = Some(profile);
+        Ok((file, true)) => {
+            ui.invoke_ask_layout_overwrite(name_of(&file).into());
+            *st.pending.borrow_mut() = Some(file);
         }
-        Ok((profile, false)) => save(ui, st, &profile, false),
+        Ok((file, false)) => save(ui, st, &file, false),
+    }
+}
+
+fn name_of(file: &Imported) -> &str {
+    match file {
+        Imported::Layout(l) => &l.profile.name,
+        Imported::Keypad(k) => &k.profile.name,
     }
 }
 
 /// 파일을 읽어 `(자판, 같은 이름이 이미 있는지)` 를 돌려준다. 쓸 수 없으면 보여 줄 까닭.
-fn check(path: &Path, registry: &ProfileRegistry, tr: &Tr) -> Result<(LayoutProfile, bool), SharedString> {
-    match read_layout_file(path, registry) {
-        Ok(i) if i.profile.language != "korean" => Err(tr.get_li_not_korean()),
-        Ok(i) => Ok((i.profile, i.replaces_existing)),
+fn check(path: &Path, registry: &ProfileRegistry, tr: &Tr) -> Result<(Imported, bool), SharedString> {
+    match read_any_layout_file(path, registry) {
+        Ok(Imported::Layout(l)) if l.profile.language != "korean" => Err(tr.get_li_not_korean()),
+        Ok(file) => {
+            let replaces = match &file {
+                Imported::Layout(l) => l.replaces_existing,
+                Imported::Keypad(k) => k.replaces_existing,
+            };
+            Ok((file, replaces))
+        }
         Err(ImportError::Read(e)) => Err(tr.invoke_li_read_failed(e.to_string().into())),
         Err(ImportError::TooBig) => Err(tr.get_li_too_big()),
         Err(ImportError::Invalid(why)) => Err(tr.invoke_li_invalid(why.into())),
         Err(ImportError::Name(NameConflict::BuiltinExists)) => Err(tr.get_li_builtin_name()),
+        Err(ImportError::OtherKind) => Err(tr.get_li_other_kind()),
         Err(ImportError::Name(_)) => Err(tr.get_li_bad_name()),
     }
 }
 
 /// 저장하고 목록을 바로 다시 만든다. 자판은 바꾸지 않는다(사용자가 목록에서 고른다).
-fn save(ui: &SettingsWindow, st: &Import, profile: &LayoutProfile, replace: bool) {
+fn save(ui: &SettingsWindow, st: &Import, file: &Imported, replace: bool) {
     let tr = ui.global::<Tr>();
-    let saved = if replace { replace_layout(profile) } else { save_profile_json(profile).map(|_| ()) };
+    let saved = match file {
+        Imported::Keypad(k) => save_keypad(k),
+        Imported::Layout(l) if replace => replace_layout(&l.profile),
+        Imported::Layout(l) => save_profile_json(&l.profile).map(|_| ()),
+    };
     if let Err(e) = saved {
         report(ui, tr.invoke_li_save_failed(e.to_string().into()));
         return;
     }
     st.list.reload(ui);
+    let profile = match file {
+        Imported::Keypad(k) => {
+            let label = k.profile.display_name("ko").into();
+            report(ui, if replace { tr.invoke_li_replaced(label) } else { tr.invoke_li_keypad_added(label) });
+            return;
+        }
+        Imported::Layout(l) => &l.profile,
+    };
     // 목록에 보이는 그대로 부른다.
     let label = st.list.label_of(&profile.name).unwrap_or_else(|| profile.name.as_str().into());
 
