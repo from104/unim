@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+### Fixed
+
+- Hanja bookmarks (★) no longer disappear when you add them from two apps in turn, or when the bookmark file could not be read once. Each change now updates only that entry in the latest file, and bookmarks added in one app show up the next time the Hanja popup opens in another. If the file cannot be read or written, the star stays as it was. A damaged file is kept as `hanja-bookmarks.json.broken-…` instead of being overwritten.
+
 ## [0.5.2] 2026-12-27
 
 ### Added

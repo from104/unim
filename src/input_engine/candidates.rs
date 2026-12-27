@@ -123,6 +123,8 @@ impl InputEngine {
         mut candidates: Vec<crate::hanja::HanjaEntry>,
     ) {
         let target = spec.key;
+        // 다른 앱(엔진)이 그사이 바꾼 즐겨찾기를 반영한다.
+        self.hanja_bookmarks.refresh();
         // 즐겨찾기 항목을 상단으로 정렬 (원본 상대 순서는 유지 — stable sort)
         let bookmarks = &self.hanja_bookmarks;
         candidates.sort_by_key(|e| !bookmarks.is_bookmarked(&target, &e.hanja));

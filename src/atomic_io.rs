@@ -28,7 +28,7 @@ use std::time::SystemTime;
 /// 링크가 아니면 원본 경로 그대로. 링크가 깨져 있어 대상이 없으면 원본 경로로
 /// 폴백한다(rename이 링크를 일반 파일로 대체하게 된다 — 깨진 링크이므로
 /// 어차피 아무 데도 안 가리키고 있었던 상태와 크게 다르지 않다).
-fn resolve_write_target(path: &Path) -> PathBuf {
+pub(crate) fn resolve_write_target(path: &Path) -> PathBuf {
     match fs::symlink_metadata(path) {
         Ok(meta) if meta.file_type().is_symlink() => {
             fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
