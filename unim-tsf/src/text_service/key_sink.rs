@@ -10,6 +10,7 @@ use unim::notify::NotifyEvent;
 use crate::compartment;
 use crate::key_handler;
 use crate::popup_ipc::PopupClient;
+use crate::synth_input::{RequeuedKeyScope, UserKey};
 use crate::ui_element::CandidateSnapshot;
 
 use super::{SnippetAfterLocks, UnimTextService_Impl};
@@ -151,6 +152,70 @@ pub(super) fn drop_hanja_popup(
     (!prev_comp_unsupported).then_some(HanjaLeftover::KeepLive)
 }
 
+/// `OnKeyDown` 의 자동 반복 억제. 우리가 다시 보낸 키는 사용자가 아직 누르고 있으면 반복으로 표시돼
+/// 오지만 처음 친 키라 억제하지 않는다.
+fn swallow_repeat(
+    user_key: UserKey,
+    lparam: LPARAM,
+    engine: &InputEngine,
+    config: &Config,
+    wparam: WPARAM,
+) -> bool {
+    let vk = unim_num::loword(wparam.0);
+    if user_key == UserKey::Requeued
+        || !is_key_repeat(lparam)
+        || !repeat_suppressed(engine, config, unim::keycode::KeyCode::from_win32_vk(vk))
+    {
+        return false;
+    }
+    crate::register::dbg_log_ev!(
+        "OnKeyDown: 자동반복 억제(ignore_key_repeat)",
+        "OnKeyDown: 자동반복 억제 vk=0x{:02X}",
+        vk
+    );
+    true
+}
+
+impl UnimTextService_Impl {
+    /// 합성 삭제가 끝나기 전에 온 사용자 키를 큐 뒤로 보낸다(`synth_input::requeue_user_key`).
+    /// 엔진·설정 락을 쥐지 않고 부른다.
+    fn requeue_ahead_of_deletes(&self, wparam: WPARAM, lparam: LPARAM) -> UserKey {
+        const VK_INSERT: u16 = 0x2D;
+        let vk = unim_num::loword(wparam.0);
+        let kc = unim::keycode::KeyCode::from_win32_vk(vk);
+        let m = key_handler::get_modifier_state();
+        let inert = key_handler::leaves_text_alone(vk);
+        let plain = !(m.shift || m.control || m.alt || m.super_key);
+        if (inert || vk == VK_INSERT)
+            && plain
+            && !kc.is_modifier()
+            && !matches!(vk, 0x10..=0x12)
+            && crate::synth_input::replacement_in_flight()
+        {
+            // 평소 경로로 보내면 보류 꼬리(마지막 음절)를 미룬 키보다 뒤에 확정한다.
+            let engine = self.engine.lock().unwrap();
+            if !(engine.is_toggle_key(kc)
+                || engine.is_hanja_key(kc)
+                || engine.is_atf_hotkey(kc, m)
+                || engine.is_snippet_register_key(kc, m))
+            {
+                return UserKey::Aside;
+            }
+        }
+        if inert {
+            return UserKey::Fresh;
+        }
+        // 켬/끔 키(Insert)는 다시 보내면 도로 바뀌고, 단축키와 앱이 처리할 Shift+키는 그때의 수정자를
+        // 되살릴 수 없다.
+        let movable = vk != VK_INSERT
+            && !(m.control || m.alt || m.super_key)
+            && (!m.shift || kc.is_character_key());
+        let ignored_repeat = is_key_repeat(lparam)
+            && repeat_suppressed(&self.engine.lock().unwrap(), &self.config.lock().unwrap(), kc);
+        crate::synth_input::requeue_user_key(vk, m, movable, ignored_repeat)
+    }
+}
+
 /// 앱이 `OnTestKeyDown` 을 부르는지 가리기 위해 실제 사용자 키다운을 센다.
 fn count_user_key() {
     // sink 비대칭 감지: 여기 도달 = 합성 echo 가 아닌 **실제 사용자 키다운**.
@@ -240,15 +305,14 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         // 글자로 새 글의 경계를 다시 알아낸다(`KeyDown::handle`).
         if !eaten {
             let raw_vk = unim_num::loword(wparam.0);
-            let kc = unim::keycode::KeyCode::from_win32_vk(raw_vk);
-            if !(kc.is_modifier() || matches!(raw_vk, 0x10..=0x12)) {
+            if !key_handler::leaves_text_alone(raw_vk) {
                 {
                     let mut engine = self.engine.lock().unwrap();
                     engine.snippet_reset();
                     engine.forget_vowel_pull_run();
                 }
-                // 자동 교정 되돌리기도 같다 — 앱이 처리한 키 뒤에는 커서 앞이 교정문이 아닐 수 있다.
-                self.atf_state.lock().unwrap().discard_undo();
+                // 자동 교정도 같다 — 앱이 처리한 키 뒤에는 커서 앞이 교정문도, 방금 친 글도 아닐 수 있다.
+                self.atf_state.lock().unwrap().forget_after_passthrough();
             }
         }
         if crate::voice_commit::active() && !eaten {
@@ -275,6 +339,12 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         match crate::synth_input::observe_key_down(unim_num::loword(wparam.0)) {
             Some(crate::synth_input::SynthKeyAction::PassThrough) => return Ok(FALSE),
             None => {}
+        }
+        // 교정이 보낸 Backspace 보다 먼저 온 키는 순서를 맞추려고 큐 뒤로 다시 보낸다.
+        let _scope = RequeuedKeyScope;
+        let user_key = self.requeue_ahead_of_deletes(wparam, lparam);
+        if matches!(user_key, UserKey::Later | UserKey::Aside) {
+            return Ok(BOOL::from(user_key == UserKey::Later));
         }
         count_user_key();
         if Self::swallow_while_deferred(wparam) { return Ok(TRUE); }
@@ -306,13 +376,7 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         // 반복 이벤트(lParam bit30)이고 옵션이 켜졌으며 토글키 또는 한글모드 문자키면
         // 소비만 하고 엔진 처리를 건너뛴다 → 자모 연타·토글 진동 억제.
         // ATF 토글 핫키의 반복은 ignore_key_repeat 무관하게 항상 억제(OnTestKeyDown 동일).
-        let kc = unim::keycode::KeyCode::from_win32_vk(unim_num::loword(wparam.0));
-        if is_key_repeat(lparam) && repeat_suppressed(&engine, &config, kc) {
-            crate::register::dbg_log_ev!(
-                "OnKeyDown: 자동반복 억제(ignore_key_repeat)",
-                "OnKeyDown: 자동반복 억제 vk=0x{:02X}",
-                unim_num::loword(wparam.0)
-            );
+        if swallow_repeat(user_key, lparam, &engine, &config, wparam) {
             return Ok(TRUE);
         }
 
