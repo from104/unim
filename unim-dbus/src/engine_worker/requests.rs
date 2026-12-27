@@ -13,6 +13,7 @@ use super::{Worker, client_tag_from_frontend, external_commit_blocked, new_daemo
 use super::clock::mono_ms;
 use super::focus::{apply_content_type, handle_focus_in, voice_interrupt_on_focus_in, voice_interrupt_on_focus_out};
 use super::hanja_pull::{apply_surrounding_text, defer_due, defer_poll, popup_open};
+use super::atf_undo::UndoState;
 use super::snippet_host::{apply_snippet_host, set_ibus_surrounding_context};
 use super::word_gate::{WordGateVerdict, apply_word_gate, context_desired_word_mode, context_word_gate_verdict, extract_app_id, log_word_gate};
 
@@ -161,6 +162,9 @@ impl Worker {
                     engine.snippet_reset_after("");
                     commit
                 });
+                if self.st.undo_states.get(&context_id).is_some_and(UndoState::ends_on_reset) {
+                    self.st.undo_states.remove(&context_id);
+                }
                 let _ = response.send(commit);
             }
             _ => unreachable!("on_reset: 다른 묶음의 요청"),
@@ -258,6 +262,16 @@ impl Worker {
                 keyval,
                 state,
             } => {
+                // 프런트가 앱에 바로 넘긴 키·앱 안 클릭 뒤에는 커서 앞이 교정한 글이라는 보장이 없다.
+                if matches!(
+                    kind,
+                    unim::input_engine::SURROUNDING_HINT_KEY
+                        | unim::input_engine::SURROUNDING_HINT_POINTER_PLAIN
+                        | unim::input_engine::SURROUNDING_HINT_POINTER_SELECT
+                        | unim::input_engine::SURROUNDING_HINT_POINTER_APP
+                ) {
+                    self.st.undo_states.remove(&context_id);
+                }
                 // 로그는 엔진이 남긴다(키 이름만, 글자 평문 금지).
                 if let Some(engine) = self.contexts.get_mut(&context_id) {
                     engine.set_now_ms(mono_ms());
@@ -344,6 +358,7 @@ impl Worker {
                         if r.is_some() {
                             engine.mark_surrounding_stale(); // 교정이 문서를 바꿨다
                             engine.snippet_reset(); // 꼬리 밖에서 문서가 바뀌었다
+                            self.st.undo_states.remove(&ctx_id);
                         }
                         r
                     } else {
@@ -366,6 +381,7 @@ impl Worker {
                     let r = engine.smart_backspace();
                     if r.is_some() {
                         engine.snippet_reset(); // 확정된 글을 지웠다 — 꼬리와 어긋난다
+                        self.st.undo_states.remove(&context_id);
                     }
                     r
                 } else {

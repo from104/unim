@@ -1,34 +1,65 @@
 //! `AutoTypeFix` 되돌리기와 롤백 관찰
 
 use std::collections::HashMap;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use crate::service::EngineResponse;
-use unim::auto_typefix::KeystrokeBuffer;
-use unim::config::{Config, ContentPurpose, EnglishLayout, KoreanLayout};
+use unim::config::{ContentPurpose, EnglishLayout, KoreanLayout};
 use unim::input_engine::InputEngine;
 use unim::keycode::{KeyCode, ModifierState};
 use unim::typefix_blacklist::Direction;
 use unim::unim_log;
-use super::word_gate::context_desired_word_mode;
+use super::WorkerState;
+use super::snippet_host::is_wayland_context;
 
-/// Ctrl+Z 되돌리기 전용 상태. `AutoTypeFix` 트리거 직후 생성되며,
-/// 다음 이벤트 중 하나로 소멸된다:
-/// - Ctrl+Z → 되돌리기 수행 후 제거
-/// - 10초 타임아웃 / 포커스 변경 → 제거
+/// Ctrl+Z 되돌리기 전용 상태. `AutoTypeFix` 가 교정한 직후 만들어지고, 수식키가 아닌 다음 키·
+/// 포커스 변경·앱 안 클릭·10초 경과 중 하나로 사라진다.
 pub(super) struct UndoState {
-    pub(super) corrected: String,
+    /// 교정이 문서에 확정한 글. 되돌리기가 지우는 것은 이만큼이다.
+    pub(super) committed: String,
+    /// 교정 뒤 조합(preedit)으로 떠 있는 글. 순방향은 마지막 음절(단어 모드는 단어 전체)이다.
+    /// 문서에 없는 글이라 지울 글자 수에 넣으면 교정 앞의 글까지 지운다.
+    pub(super) live: String,
+    /// 교정 전에 화면에 있던 글.
     pub(super) original: String,
     pub(super) observed_at: Instant,
-    /// `corrected` 가 문서에 확정되지 않고 프런트에 **라이브 조합(preedit)** 으로만
-    /// 존재하는지 여부. 순방향 word 교정(`replace_composition && Forward`)일 때만 `true`.
-    /// `true` 면 되돌리기 시 `delete_surrounding` 대신 엔진 라이브 조합을 폐기해야 한다
-    /// (그러지 않으면 조합 이전의 무관한 문서 텍스트를 삭제 — P0 데이터 손실).
-    pub(super) corrected_is_live: bool,
 }
+
+/// 교정 직후의 Reset 은 프런트가 교체를 마치며 스스로 보낸 것일 수 있다(XIM). 이보다 늦은 Reset 은
+/// 사용자가 캐럿을 옮긴 것으로 본다.
+const SELF_RESET_WINDOW: Duration = Duration::from_millis(400);
 
 impl UndoState {
     pub(super) fn is_expired(&self) -> bool {
         self.observed_at.elapsed().as_secs() > 10
+    }
+
+    /// Reset 을 받은 뒤에는 되돌릴 수 없는가.
+    pub(super) fn ends_on_reset(&self) -> bool {
+        self.observed_at.elapsed() > SELF_RESET_WINDOW
+    }
+
+    /// 화면이 교정 직후 그대로인가. 아니면 글자 수만 믿고 지우다 엉뚱한 글을 지운다.
+    ///
+    /// 커서 앞 글을 알려 주지 않는 앱(터미널 등)은 문서를 볼 수 없으므로 조합만 견준다.
+    fn still_on_screen(&self, engine: &InputEngine) -> Result<(), &'static str> {
+        if engine.preedit_str() != self.live {
+            return Err("preedit");
+        }
+        let (text, cursor, anchor) = engine.surrounding_text();
+        if text.is_empty() {
+            return Ok(());
+        }
+        if engine.surrounding_stale() {
+            return Err("stale");
+        }
+        if cursor != anchor {
+            return Err("selection");
+        }
+        let before: String = text.chars().take(cursor as usize).collect();
+        // 조합 글을 주변 글에 넣어 알리는 앱(LibreOffice 등)도 있다.
+        let same = before.ends_with(&self.committed)
+            || before.strip_suffix(self.live.as_str()).is_some_and(|b| b.ends_with(&self.committed));
+        if same { Ok(()) } else { Err("mismatch") }
     }
 }
 
@@ -48,88 +79,68 @@ pub(super) struct RecentCorrection {
     pub(super) mode_switch_observed: bool,
 }
 
-/// Ctrl+Z 되돌리기의 삭제 글자 수 — **P0 데이터 손실 가드**([`effective_reverse_delete`] 와 동형).
-///
-/// 순방향 word(라이브 조합) 교정은 `corrected` 한글 전체가 프런트 preedit 이고 문서
-/// 확정분이 0자다(A2). 이때 `corrected` 글자수만큼 `delete_surrounding` 하면 조합 이전의
-/// 무관한 문서 텍스트가 삭제된다. 그 외(음절 순방향·역방향)에서는 `corrected` 가 실제
-/// 확정문이므로 그 글자 수를 그대로 삭제한다 — 기존 경로와 동일.
-pub(super) fn undo_delete_chars(corrected_is_live: bool, corrected: &str) -> u32 {
-    if corrected_is_live {
-        0
-    } else {
-        u32::try_from(corrected.chars().count()).unwrap_or(u32::MAX)
-    }
-}
-
 pub(super) fn atf_active_for_field(atf_enabled: bool, purpose: ContentPurpose) -> bool {
     atf_enabled && !purpose.should_block_hangul()
 }
 
-/// Ctrl+Z `AutoTypeFix` 되돌리기 시도.
-/// 해당 컨텍스트에 활성 `UndoState`가 있고 키가 Ctrl+Z이면 되돌리기 응답을 반환한다.
-/// 그렇지 않으면 None (일반 키 처리 계속).
-///
-/// 순방향 word 교정의 되돌리기(`corrected_is_live`)는 삭제를 0으로 두고, 데몬 엔진의
-/// 라이브 word 조합을 폐기(reset)한다 — 그러지 않으면 (1) `delete_surrounding` 이 조합
-/// 이전 문서 텍스트를 삭제하고(P0), (2) 엔진이 `word_buffer` 를 계속 보유해 다음 키 입력에서
-/// '유령' preedit 이 되살아난다. `auto_typefix` 페이로드의 3번째 인자 `""` 가 프런트 preedit
-/// 표시를 클리어하므로(immodule `on_auto_typefix`) 별도 preedit 시그널은 불필요하다.
-#[allow(clippy::too_many_arguments)]
-pub(super) fn try_autotypefix_undo(
-    undo_states: &mut HashMap<u32, UndoState>,
-    keystroke_buffers: &mut HashMap<u32, KeystrokeBuffer>,
-    engine: &mut InputEngine,
-    config: &Config,
-    context_windows: &HashMap<u32, String>,
-    context_id: u32,
-    key: KeyCode,
-    modifier: ModifierState,
-) -> Option<EngineResponse> {
-    if key != KeyCode::Z || !modifier.control || modifier.shift || modifier.alt {
-        return None;
-    }
-    let obs = undo_states.remove(&context_id)?;
-    keystroke_buffers.remove(&context_id);
+/// 되돌리기 키(맨 Ctrl+Z)인가.
+fn is_undo_key(key: KeyCode, modifier: ModifierState) -> bool {
+    key == KeyCode::Z && modifier.control && !modifier.shift && !modifier.alt && !modifier.super_key
+}
 
-    let delete_chars = undo_delete_chars(obs.corrected_is_live, &obs.corrected);
-    if obs.corrected_is_live {
-        // 라이브 word 조합 폐기(유령 preedit 부활 방지). reset 은 accumulate_word 를
-        // 보존하므로 카테고리·word 게이트를 명시 재동기한다.
-        let current_category = engine.input_category();
-        engine.reset();
-        engine.set_input_category(current_category);
-        let desired = context_desired_word_mode(config, context_windows, context_id);
-        engine.set_word_mode(desired);
+impl WorkerState {
+    /// Ctrl+Z: 방금 한 교정을 되돌리는 응답을 만든다. 되돌릴 교정이 없거나 화면이 교정 직후와
+    /// 다르면 `None` — 키는 평소처럼 앱의 실행 취소로 간다.
+    ///
+    /// 응답은 교정과 같은 교체 채널을 쓴다. 떠 있던 조합은 교체의 빈 preedit 이 지우므로 엔진
+    /// 조합도 버린다. 남기면 다음 키에 되살아난다.
+    pub(super) fn try_autotypefix_undo(
+        &mut self,
+        engine: &mut InputEngine,
+        context_id: u32,
+        key: KeyCode,
+        modifier: ModifierState,
+    ) -> Option<EngineResponse> {
+        if !is_undo_key(key, modifier) {
+            return None;
+        }
+        let undo = self.undo_states.remove(&context_id)?;
+        if let Err(reason) = undo.still_on_screen(engine) {
+            unim_log!(
+                "ENGINE_WORKER",
+                "[Engine Worker] AutoTypeFix 되돌리기 안 함: reason={} → 앱에 전달",
+                reason
+            );
+            return None;
+        }
+        self.keystroke_buffers.remove(&context_id);
+        self.reset_engine_for_fix(engine, context_id);
+        // 되살린 글이 공백 없이 커서 앞에 놓인다(홀로 쌍초성 풀어쓰기 판정).
+        if !undo.original.ends_with(char::is_whitespace) {
+            engine.note_text_committed();
+        }
+        // 이 키는 `press_key` 를 거치지 않고 문서를 바꾼다.
+        engine.mark_surrounding_stale();
+        engine.snippet_reset_after(&undo.original);
+
+        let delete_chars = u32::try_from(undo.committed.chars().count()).unwrap_or(u32::MAX);
+        // 순수 Wayland 는 바이트 수로 지운다. 확정문만 보고 추정하면 `안녕 ` 처럼 섞인 글에서 어긋난다.
+        let bytes = is_wayland_context(&self.context_frontends, &self.context_windows, context_id)
+            .then(|| u32::try_from(undo.committed.len()).unwrap_or(u32::MAX));
+        unim_log!(
+            "ENGINE_WORKER",
+            "[Engine Worker] AutoTypeFix 되돌리기: delete={}, live={}자 → {}자",
+            delete_chars,
+            undo.live.chars().count(),
+            undo.original.chars().count()
+        );
+        Some(EngineResponse {
+            consumed: true,
+            auto_typefix: Some((delete_chars, undo.original, String::new())),
+            auto_typefix_bytes: bytes,
+            ..Default::default()
+        })
     }
-    unim_log!(
-        "ENGINE_WORKER",
-        "[Engine Worker] AutoTypeFix 되돌리기: {}자 → {}자 (delete={}, live_composition={})",
-        obs.corrected.chars().count(),
-        obs.original.chars().count(),
-        delete_chars,
-        obs.corrected_is_live
-    );
-    // R10 — 이 키는 `press_key` 를 거치지 않고 문서를 바꾸므로 판정 보류를 여기서 취소한다.
-    engine.cancel_deferred_hanja();
-    // 문서가 꼬리 밖에서 바뀌었다 — 상용구 꼬리·되돌리기 상태를 버린다.
-    engine.snippet_reset();
-    Some(EngineResponse {
-        consumed: true,
-        preedit: None,
-        commit: None,
-        mode_changed: None,
-        popup_action: None,
-        auto_typefix: Some((delete_chars, obs.original, String::new())),
-        auto_typefix_bytes: None,
-        snippet_replace: false,
-        render_state: None,
-        chord_pending: None,
-        atf_toggled: None,
-        atf_config_json: None,
-        replace_surrounding: None,
-        deferred_hanja: None,
-    })
 }
 
 /// 방향별 rollback 관찰 게이트.
