@@ -1,12 +1,16 @@
 //! 자판 목록과 규칙 세트·모아치기
 
 use std::cell::RefCell;
+use std::rc::Rc;
 use super::{RuleSetItem, SettingsWindow};
 use slint::SharedString;
 use unim::config::{
     Config, UnpackLoneDouble, KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT,
 };
 use unim::keystroke::profile::{resolve_inherits, LayoutProfile, ProfileRegistry};
+
+/// 「한글 자판」 목록의 정규 이름(콤보 인덱스 → 이름). 파일에서 자판을 추가하면 다시 만든다.
+pub(super) type KoreanNames = Rc<RefCell<Vec<String>>>;
 
 /// 내장 자판 목록 + 현재값 → (정규 이름 Vec, 표시용 Vec, 선택 인덱스).
 /// 현재값이 내장이 아니면(사용자 프로필) 목록 맨 앞에 보존한다.
@@ -186,4 +190,9 @@ pub(super) fn layout_supports_moachigi(cfg: &Config) -> bool {
         *c.borrow_mut() = Some((name, v));
         v
     })
+}
+
+/// 자판 파일이 바뀌어 위 캐시를 믿을 수 없을 때 비운다.
+pub(super) fn forget_moachigi_support() {
+    MOACHIGI_SUPPORT_CACHE.with(|c| c.borrow_mut().take());
 }

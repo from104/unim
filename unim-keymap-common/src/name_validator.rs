@@ -1,4 +1,4 @@
-//! 자판 이름(식별자) 검증 — Save As / 새 자판 / 복제 시 사용.
+//! 자판 이름(식별자) 검증 — Save As / 새 자판 / 복제 / 가져오기 때 쓴다.
 //!
 //! 규칙:
 //! - 빈 이름 거부.
@@ -44,6 +44,7 @@ fn shadows_builtin(name: &str) -> bool {
 /// 새 이름의 충돌 여부 판정.
 ///
 /// `current_name`: 현재 편집 중 자판 이름 (자기 자신 덮어쓰기는 허용).
+#[must_use]
 pub fn validate_new_name(
     name: &str,
     registry: &ProfileRegistry,
@@ -83,6 +84,7 @@ pub fn validate_new_name(
 /// 기존 자판도 제자리에 저장할 수 있게 문자 규칙·별칭 가림 검사를 면제한다. 단, 내장 정식 이름
 /// 과 폴더 탈출이 되는 이름(구분자·`..`·선행 점)은 여전히 막는다. 이름을 바꿨다면 새 이름
 /// 규칙([`validate_new_name`])을 그대로 적용한다.
+#[must_use]
 pub fn validate_save_name(
     name: &str,
     registry: &ProfileRegistry,
@@ -98,21 +100,10 @@ pub fn validate_save_name(
     if BUILTIN_NAMES.contains(&trimmed) {
         return NameConflict::BuiltinExists;
     }
-    if !unim_keymap_common::is_safe_file_name(trimmed) {
+    if !crate::serializable::is_safe_file_name(trimmed) {
         return NameConflict::InvalidChars;
     }
     NameConflict::None
-}
-
-/// 사용자에게 보일 검증 메시지의 i18n 키.
-pub fn conflict_message_key(conflict: NameConflict) -> &'static str {
-    match conflict {
-        NameConflict::None => "save_as_hint_ok",
-        NameConflict::BuiltinExists => "save_as_hint_builtin",
-        NameConflict::UserExists => "save_as_hint_user_exists",
-        NameConflict::InvalidChars => "save_as_hint_invalid",
-        NameConflict::Empty => "save_as_hint_empty",
-    }
 }
 
 #[cfg(test)]
@@ -206,24 +197,24 @@ mod tests {
 
     #[test]
     fn existing_user_profile_is_reported_unless_it_is_self() {
-        use crate::helpers::test_env::with_temp_config;
-        with_temp_config(|_, layouts| {
-            let json = unim::keystroke::get_keymap_json("ko_3bul390")
-                .replacen("\"name\": \"3bul390\"", "\"name\": \"mine\"", 1);
-            std::fs::write(layouts.join("mine.json"), json).unwrap();
-            let mut r = ProfileRegistry::with_user_dir(layouts.clone());
-            r.scan();
-            assert!(r.is_user_override("mine"), "사전 조건");
-            assert_eq!(validate_new_name("mine", &r, None), NameConflict::UserExists);
-            assert_eq!(validate_new_name("mine", &r, Some("other")), NameConflict::UserExists);
-            // 자기 자신 이름은 허용.
-            assert_eq!(validate_new_name("mine", &r, Some("mine")), NameConflict::None);
-            assert_eq!(validate_save_name("mine", &r, "mine"), NameConflict::None);
-            // 다른 이름으로 바꾸다 기존 사용자 자판과 겹치면 거부.
-            assert_eq!(validate_save_name("mine", &r, "orig"), NameConflict::UserExists);
-            // 앞뒤 공백은 잘라서 본다.
-            assert_eq!(validate_new_name("  mine ", &r, None), NameConflict::UserExists);
-        });
+        let dir = std::env::temp_dir().join(format!("unim-namecheck-self-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let json = unim::keystroke::get_keymap_json("ko_3bul390")
+            .replacen("\"name\": \"3bul390\"", "\"name\": \"mine\"", 1);
+        std::fs::write(dir.join("mine.json"), json).unwrap();
+        let mut r = ProfileRegistry::with_user_dir(dir.clone());
+        r.scan();
+        assert!(r.is_user_override("mine"), "사전 조건");
+        assert_eq!(validate_new_name("mine", &r, None), NameConflict::UserExists);
+        assert_eq!(validate_new_name("mine", &r, Some("other")), NameConflict::UserExists);
+        // 자기 자신 이름은 허용.
+        assert_eq!(validate_new_name("mine", &r, Some("mine")), NameConflict::None);
+        assert_eq!(validate_save_name("mine", &r, "mine"), NameConflict::None);
+        // 다른 이름으로 바꾸다 기존 사용자 자판과 겹치면 거부.
+        assert_eq!(validate_save_name("mine", &r, "orig"), NameConflict::UserExists);
+        // 앞뒤 공백은 잘라서 본다.
+        assert_eq!(validate_new_name("  mine ", &r, None), NameConflict::UserExists);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

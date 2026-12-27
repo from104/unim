@@ -6489,15 +6489,18 @@ dependencies = [
 name = "unim-settings"
 version = "0.5.2"
 dependencies = [
+ "dirs",
  "embed-resource",
  "i-slint-backend-winit",
  "jiff",
+ "rfd",
  "rustix 0.38.44",
  "slint",
  "slint-build",
  "tokio",
  "unim",
  "unim-gui-common",
+ "unim-keymap-common",
  "unim-num",
  "unim-windows-common",
  "zbus",

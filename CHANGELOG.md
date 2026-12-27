@@ -6,9 +6,15 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+### Added
+
+- Support for galma layouts (3-P3, Sin Sebeolsik and others), where one key types a vowel after an initial and a final consonant after a vowel. On 3-P3, `h` `r` `d` now gives `넣`. Layout files describe this with the `galma` field in `key_meta` (schema_version 5), and AutoTypeFix and typing practice follow the same rule. Keymap studio edits it on the Extended tab, and "Fill galma from the Shift row" fills all keys at once. UNIM 0.5.2 and older do not read schema_version 5 files
+- Settings app: "Add a layout from a file" on the Layout page. Pick a layout file (`.json`) and it appears in the Korean Layout list right away. If the file cannot be used, the reason is shown. If a layout with the same name exists, UNIM asks before replacing it and keeps the old file as `.bak`
+
 ### Fixed
 
 - Windows: the MSI rolled back with error 1603 on PCs without the Visual C++ Redistributable, such as a fresh Windows 11. The installer now carries the runtime it needs, so nothing has to be installed first
+- Per-key rules of a Korean layout (`key_meta`) no longer land on the wrong keys when the English layout is not QWERTY. With Sebeolsik 390 and Dvorak, typing `ㅏ` after the `ㅗ` on the `v` position used to join into `과`. Key names now mean QWERTY positions
 - Settings: switches, drop-downs, sliders and presets no longer look applied when saving fails. They go back to the saved values and the reason is shown at the bottom. Text you typed in a field is kept and goes in with the next save.
 - GNOME extension: if the daemon could not hand over the settings at startup (for example when the settings file was briefly unreadable), shortcuts, automatic English switching and notification settings stayed inactive until a setting was changed. The extension now keeps asking until it gets them.
 - `install.sh`: updating from 0.5.2 or later on GNOME no longer tells you to log out and back in.

@@ -8,6 +8,18 @@
 export global Tr {
     // 상태바 메시지
     out property <string> applied: @tr("변경 사항이 적용되었습니다.");
+    // 파일에서 자판 추가
+    out property <string> li-dialog-title: @tr("파일에서 자판 추가");
+    public pure function li-added(name: string) -> string { @tr("‘{}’ 자판을 추가했습니다. 「한글 자판」에서 고르면 쓸 수 있습니다.", name) }
+    public pure function li-replaced(name: string) -> string { @tr("‘{}’ 자판을 새 파일로 바꿨습니다.", name) }
+    public pure function li-inactive-broken(why: string) -> string { @tr("꺼져 있는 자판 옵션 가운데 켜면 문제가 생기는 것이 있습니다: {}", why) }
+    public pure function li-read-failed(why: string) -> string { @tr("파일을 읽지 못했습니다: {}", why) }
+    public pure function li-save-failed(why: string) -> string { @tr("자판을 저장하지 못했습니다: {}", why) }
+    public pure function li-invalid(why: string) -> string { @tr("자판으로 쓸 수 없는 파일입니다: {}", why) }
+    out property <string> li-too-big: @tr("파일이 너무 커서 읽지 않았습니다. 자판 파일이 맞는지 확인하세요.");
+    out property <string> li-not-korean: @tr("한글 자판 파일이 아닙니다. 여기서는 한글 자판만 추가할 수 있습니다.");
+    out property <string> li-builtin-name: @tr("UNIM 에 들어 있는 자판과 이름이 같아 추가할 수 없습니다. 파일의 name 값을 바꾸세요.");
+    out property <string> li-bad-name: @tr("자판 이름에는 영문·숫자·-·_ 만 쓸 수 있습니다. 파일의 name 값을 바꾸세요.");
     out property <string> atf-restored: @tr("오타 교정 설정을 기본값으로 복원했습니다.");
     out property <string> moachigi-on: @tr("모아치기를 켰습니다.");
     out property <string> moachigi-off: @tr("모아치기를 껐습니다.");

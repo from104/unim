@@ -1,6 +1,6 @@
 //! UI 와 무관한 표시·검증 규칙. Slint 화면 코드(app.rs)가 호출한다.
 
-use unim::keystroke::profile::{ContextCondition, KeyMeta, LayoutProfile, LocalizedText};
+use unim::keystroke::profile::{ContextCondition, GalmaAlt, KeyMeta, LayoutProfile, LocalizedText};
 
 use crate::helpers::jamo_catalog::{self, Scope};
 use crate::state::editor_state::{validate_key_id, KeyIdError};
@@ -95,6 +95,50 @@ pub fn when_label(c: &ContextCondition) -> String {
     rust_i18n::t!(WHEN_KEYS[when_index(c)]).to_string()
 }
 
+/// 갈마들이 칸에 적은 글 → 명세 표기(모음은 호환 자모, 받침은 첫가끝). 빈 칸은 `Ok(None)`.
+fn galma_cell(scope: Scope, text: &str) -> Result<Option<String>, ()> {
+    let mut it = text.trim().chars();
+    let Some(c) = it.next() else { return Ok(None) };
+    if it.next().is_some() {
+        return Err(());
+    }
+    let i = jamo_catalog::index_of_combo_char(scope, c).ok_or(())?;
+    let e = jamo_catalog::entry_at(scope, i).ok_or(())?;
+    Ok(Some(jamo_catalog::combo_char(scope, e).to_string()))
+}
+
+/// 키 메타 대화상자의 갈마들이 입력 → 저장할 값. 잘못 적었으면 첫 문제(i18n 키).
+///
+/// 받침은 `ㅎ` 처럼 호환 자모로 적어도 첫가끝 받침으로 바꾼다.
+pub fn parse_galma(
+    on: bool,
+    context_alt_on: bool,
+    [vowel_cell, final_cell, join_cell]: [&str; 3],
+) -> Result<Option<GalmaAlt>, &'static str> {
+    if !on {
+        return Ok(None);
+    }
+    let vowel = |t: &str| galma_cell(Scope::Jung, t).map_err(|()| "key_meta_err_galma_vowel");
+    let g = GalmaAlt {
+        jung: vowel(vowel_cell)?,
+        jong: galma_cell(Scope::Jong, final_cell).map_err(|()| "key_meta_err_galma_final")?,
+        jung_join: vowel(join_cell)?,
+    };
+    if context_alt_on && !g.is_empty() {
+        return Err("key_meta_err_galma_context");
+    }
+    Ok(Some(g))
+}
+
+/// 자모 한 글자를 화면에 보일 호환 자모로(`ᇂ` → `ㅎ`). 표에 없으면 그대로.
+pub fn compat_label(scope: Scope, text: &str) -> String {
+    text.chars()
+        .next()
+        .and_then(|c| jamo_catalog::index_of_combo_char(scope, c))
+        .and_then(|i| jamo_catalog::entry_at(scope, i))
+        .map_or_else(|| text.to_string(), |e| e.compat.to_string())
+}
+
 /// 키 메타 대화상자 입력의 첫 문제(i18n 키). 문제가 없으면 None.
 pub fn input_problem(
     key: &str,
@@ -131,6 +175,21 @@ pub fn meta_summary(meta: &KeyMeta) -> String {
             ca.to,
             ca.fallback
         ));
+    }
+    if let Some(g) = &meta.galma {
+        let cells: Vec<String> = [
+            ("key_meta_galma_jung", Scope::Jung, &g.jung),
+            ("key_meta_galma_jong", Scope::Jong, &g.jong),
+            ("key_meta_galma_join", Scope::Jung, &g.jung_join),
+        ]
+        .into_iter()
+        .filter_map(|(k, s, v)| Some(format!("{} {}", rust_i18n::t!(k), compat_label(s, v.as_ref()?))))
+        .collect();
+        parts.push(if cells.is_empty() {
+            rust_i18n::t!("key_meta_galma_off").to_string()
+        } else {
+            format!("{}({})", rust_i18n::t!("key_meta_galma_name"), cells.join(", "))
+        });
     }
     parts.join("  ·  ")
 }
@@ -361,6 +420,19 @@ mod tests {
             Some("key_meta_err_context_empty")
         );
         assert_eq!(input_problem("b", &existing, None, true, "x", "y"), None);
+    }
+
+    #[test]
+    fn galma_input_is_normalized_and_checked() {
+        let g = parse_galma(true, false, ["", "ㅎ", "ㅣ"]).unwrap().unwrap();
+        assert_eq!((g.jung, g.jong.as_deref(), g.jung_join.as_deref()), (None, Some("\u{11C2}"), Some("ㅣ")));
+        assert_eq!(parse_galma(false, true, ["x", "x", "x"]), Ok(None));
+        // 모두 비우면 끄는 표시라 `context_alt` 와 함께 있어도 된다.
+        assert_eq!(parse_galma(true, true, ["", "", ""]), Ok(Some(GalmaAlt::default())));
+        assert_eq!(parse_galma(true, false, ["ㅎ", "", ""]), Err("key_meta_err_galma_vowel"));
+        assert_eq!(parse_galma(true, false, ["", "ㅏ", ""]), Err("key_meta_err_galma_final"));
+        assert_eq!(parse_galma(true, true, ["", "ㅎ", ""]), Err("key_meta_err_galma_context"));
+        assert_eq!(compat_label(Scope::Jong, "\u{11C2}"), "ㅎ");
     }
 
     #[test]

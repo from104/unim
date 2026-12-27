@@ -133,6 +133,35 @@ pub struct KeyMeta {
     pub vowel_combine_head: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub context_alt: Option<ContextAlt>,
+    /// v5 — 갈마들이. 조합 차례에 따라 이 글쇠가 대신 내는 자모. `schema_version` 5 이상 필요.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub galma: Option<GalmaAlt>,
+}
+
+/// v5 — 갈마들이 후보(`docs/dev/architecture/LAYOUT_PROFILE_V5.md` §2).
+///
+/// 글쇠 하나가 조합 차례에 따라 모음도 받침도 된다. 적지 않은 `jung`·`jong` 은 배열 칸의 자모가
+/// 그 역할이면 그것을 쓴다. 셋 다 비우면(`{}`) 배열 칸 그대로라, 부모나 규칙 세트의 값을 끄는 데 쓴다.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GalmaAlt {
+    /// 모음 차례에 낼 모음.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jung: Option<String>,
+    /// 받침 차례에 낼 받침(U+11A8~).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jong: Option<String>,
+    /// 조합 중인 모음과 이중모음이 될 때만 내는 모음. 받침 후보보다 먼저 본다.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jung_join: Option<String>,
+}
+
+impl GalmaAlt {
+    /// 아무 자리도 적지 않았는지(배열 칸 그대로 = 갈마들이 끔).
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.jung.is_none() && self.jong.is_none() && self.jung_join.is_none()
+    }
 }
 
 impl KeyMeta {
@@ -143,6 +172,7 @@ impl KeyMeta {
     pub fn to_jamo_meta(&self) -> crate::hangul::composer::JamoMeta {
         crate::hangul::composer::JamoMeta {
             vowel_combine_head: self.vowel_combine_head.unwrap_or(true),
+            vowel_first: self.vowel_combine_head == Some(true),
             ..Default::default()
         }
     }
@@ -355,7 +385,7 @@ impl RawProfile {
 /// `active_rule_sets` 적용은 builder에서.
 #[derive(Debug, Clone)]
 pub struct LayoutProfile {
-    /// 1~4. 0.2.0부터 v0(=0)는 거부됨. 로더가 파싱 전에 범위를 검사한다.
+    /// 1~5. 0.2.0부터 v0(=0)는 거부됨. 로더가 파싱 전에 범위를 검사한다.
     pub schema_version: u8,
     pub language: String,
     pub name: String,
@@ -392,6 +422,26 @@ pub struct LayoutProfile {
 }
 
 impl LayoutProfile {
+    /// `type` 이 세벌식 계열인지.
+    #[must_use]
+    pub fn is_three_bul(&self) -> bool {
+        self.layout_type.contains("3bul") || self.layout_type.contains("anmatae")
+    }
+
+    /// 전역과 모든 규칙 세트(꺼진 것 포함)의 `key_meta` 항목.
+    pub fn all_key_meta(&self) -> impl Iterator<Item = (&String, &KeyMeta)> {
+        self.key_meta
+            .iter()
+            .chain(self.rule_sets.values().filter_map(|rs| rs.key_meta.as_ref()))
+            .flatten()
+    }
+
+    /// 갈마들이(v5 `key_meta.galma`)를 적은 곳이 있는지. 꺼진 규칙 세트와 빈 `galma` 도 센다.
+    #[must_use]
+    pub fn uses_galma(&self) -> bool {
+        self.all_key_meta().any(|(_, m)| m.galma.is_some())
+    }
+
     /// 모음 끌어오기 능력이 켜졌는지 (상속 해석 뒤의 최종 값 기준).
     #[must_use]
     pub fn vowel_pull_enabled(&self) -> bool {

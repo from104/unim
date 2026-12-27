@@ -89,8 +89,10 @@ pub fn to_raw(profile: &LayoutProfile) -> RawProfile {
         name: profile.name.clone(),
         r#type: profile.layout_type.clone(),
         layout: profile.layout.clone(),
-        // v4 필드를 쓰면 버전을 4 이상으로 올려 저장한다(낮은 버전 + v4 필드는 로더가 거부).
-        schema_version: Some(if profile.supports_vowel_pull.is_some()
+        // v4·v5 필드를 쓰면 버전을 그만큼 올려 저장한다(낮은 버전에 새 필드가 있으면 로더가 거부).
+        schema_version: Some(if profile.uses_galma() {
+            profile.schema_version.max(5)
+        } else if profile.supports_vowel_pull.is_some()
             || profile.unpack_lone_double_on_space.is_some()
         {
             profile.schema_version.max(4)

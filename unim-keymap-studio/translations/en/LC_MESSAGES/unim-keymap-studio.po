@@ -491,8 +491,8 @@ msgid "키 메타데이터"
 msgstr "Key metadata"
 
 msgctxt "StudioWindow"
-msgid "키 하나의 결합·분기 규칙"
-msgstr "Combine and branch rules for a single key"
+msgid "키 하나의 결합·분기 규칙. 키 이름은 QWERTY 자리 기준입니다"
+msgstr "Combine and branch rules for a single key. Key names follow QWERTY positions"
 
 msgctxt "StudioWindow"
 msgid "키 식별자"
@@ -653,3 +653,35 @@ msgstr "About"
 msgctxt "StudioWindow"
 msgid "버전 {}"
 msgstr "Version {}"
+
+msgctxt "StudioWindow"
+msgid "홀로 쌍자음 풀어쓰기 기본값"
+msgstr "Default for splitting a lone double consonant"
+
+msgctxt "StudioWindow"
+msgid "Shift 칸으로 갈마들이 채우기"
+msgstr "Fill galma from the Shift row"
+
+msgctxt "StudioWindow"
+msgid "모음과 받침이 한 글쇠에 있으면, 모음 뒤에서 Shift 없이 그 받침이 나오게 합니다"
+msgstr "When a key holds both a vowel and a final, the final is typed without Shift after a vowel"
+
+msgctxt "StudioWindow"
+msgid "갈마들이 사용 (galma)"
+msgstr "Use galma (vowel/final by position)"
+
+msgctxt "StudioWindow"
+msgid "첫소리 뒤 모음"
+msgstr "Vowel after initial"
+
+msgctxt "StudioWindow"
+msgid "모음 뒤 받침"
+msgstr "Final after vowel"
+
+msgctxt "StudioWindow"
+msgid "이중모음이 될 때"
+msgstr "When it makes a compound"
+
+msgctxt "StudioWindow"
+msgid "빈 칸은 배열의 글자를 그대로 씁니다. 모두 비우면 이 키의 갈마들이를 끕니다"
+msgstr "Empty fields use the letter on the layout. Leave all empty to turn galma off for this key"

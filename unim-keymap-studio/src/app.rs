@@ -13,16 +13,15 @@ use rust_i18n::t;
 use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 
 use unim::keystroke::profile::builtin::BUILTIN_NAMES;
-use unim::keystroke::profile::{ContextAlt, KeyMeta, LayoutProfile, RawTriple};
+use unim::keystroke::profile::{ContextAlt, GalmaAlt, KeyMeta, LayoutProfile, RawTriple};
 use unim_keymap_common::keyboard_widget::cell_label_at;
 use unim_keymap_common::state::{new_shared_registry, SharedRegistry};
 use unim_keymap_common::{layout_user_path, SaveError};
 
 use crate::helpers::config_override::settings_override_for;
 use crate::helpers::jamo_catalog::{self, Scope};
-use crate::helpers::name_validator::{
-    conflict_message_key, validate_new_name, validate_save_name, NameConflict,
-};
+use unim_keymap_common::import::{read_layout_file, ImportError};
+use unim_keymap_common::name_validator::{validate_new_name, validate_save_name, NameConflict};
 use crate::keyboard::{self, SPECIAL_HANGUL, SPECIAL_HANJA};
 use crate::logic;
 use crate::state::editor_state::{is_builtin_selection, localized_lang};
@@ -381,6 +380,7 @@ fn wire_basic(ui: &StudioWindow, app: &Shared) {
         if let Some(ed) = a.borrow_mut().editor.as_mut() {
             ed.set_supports_moachigi(v);
         }
+        sync_can_galma(&a.borrow());
     });
     on_bg!(ui, app, on_basic_unpack_lone, |a, v: bool| {
         if let Some(ed) = a.borrow_mut().editor.as_mut() {
@@ -478,6 +478,15 @@ fn wire_extended(ui: &StudioWindow, app: &Shared) {
     });
     on_bg!(ui, app, on_meta_add, |a, set: SharedString| {
         open_key_meta(a, set_of(&set), None);
+    });
+    on_bg!(ui, app, on_galma_fill, |a| {
+        let n = a.borrow_mut().editor.as_mut().map_or(0, EditorState::fill_galma_from_shift);
+        if n == 0 {
+            toast(a, t!("toast_galma_fill_none"));
+        } else {
+            toast(a, t!("toast_galma_filled", n = n));
+        }
+        render_extended(a);
     });
     on_bg!(ui, app, on_meta_edit, |a, set: SharedString, key: SharedString| {
         open_key_meta(a, set_of(&set), Some(key.to_string()));
@@ -988,6 +997,7 @@ fn render_extended_inner(app: &Shared) {
     let Some(ed) = b.editor.as_ref() else {
         ui.set_override_active(false);
         ui.set_rs_any_expanded(false);
+        ui.set_can_galma(false);
         b.rs_model.set_vec(Vec::new());
         b.meta_model.set_vec(Vec::new());
         return;
@@ -1009,6 +1019,14 @@ fn render_extended_inner(app: &Shared) {
     b.rs_model.set_vec(rows);
     ui.set_rs_any_expanded(any_expanded);
     b.meta_model.set_vec(meta_rows(ed.key_meta_iter()));
+    sync_can_galma(&b);
+}
+
+/// 갈마들이를 쓸 수 있는 자판일 때만 채우기 단추를 보인다.
+fn sync_can_galma(b: &App) {
+    if let Some(ui) = b.ui() {
+        ui.set_can_galma(b.editor.as_ref().is_some_and(EditorState::can_use_galma));
+    }
 }
 
 fn basic_edited(app: &Shared, field: &str, v: String) {
@@ -1018,9 +1036,11 @@ fn basic_edited(app: &Shared, field: &str, v: String) {
     match field {
         "type" => {
             ed.set_layout_type(&v);
+            let can_galma = ed.can_use_galma();
             let is_korean = ed.buf.language == "korean";
             // 두벌식 여부가 바뀌면 자판 탭의 선택한 키 상태(읽기 전용·자모 도우미)도 맞춘다.
             if let Some(ui) = b.ui() {
+                ui.set_can_galma(can_galma);
                 let row = ui.get_sel_row();
                 if row >= 0 {
                     let is_2bul = logic::is_2bul_type(&v);
@@ -1430,6 +1450,15 @@ fn confirm_rule_set(app: &Shared, ui: &StudioWindow, edit: Option<&str>) {
 }
 
 /// 키별 속성 추가·수정 확인.
+/// 키 메타 대화상자의 갈마들이 칸을 읽는다.
+fn galma_input(ui: &StudioWindow) -> Result<Option<GalmaAlt>, &'static str> {
+    logic::parse_galma(
+        ui.get_km_galma_on(),
+        ui.get_km_ctx_on(),
+        [&ui.get_km_galma_jung(), &ui.get_km_galma_jong(), &ui.get_km_galma_join()],
+    )
+}
+
 fn confirm_key_meta(
     app: &Shared,
     ui: &StudioWindow,
@@ -1441,8 +1470,9 @@ fn confirm_key_meta(
     let ctx_on = ui.get_km_ctx_on();
     let to = ui.get_km_to().to_string();
     let fallback = ui.get_km_fallback().to_string();
-    if let Some(p) =
-        logic::input_problem(&key, &existing, edit.as_deref(), ctx_on, &to, &fallback)
+    let galma = galma_input(ui);
+    if let Some(p) = logic::input_problem(&key, &existing, edit.as_deref(), ctx_on, &to, &fallback)
+        .or(galma.as_ref().err().copied())
     {
         // 확인 단추가 꺼져 있어 보통 오지 않는다. 대화상자는 그대로 두고 알린다.
         app.borrow_mut().ctx = Ctx::KeyMeta {
@@ -1468,6 +1498,7 @@ fn confirm_key_meta(
     let meta = KeyMeta {
         vowel_combine_head,
         context_alt,
+        galma: galma.unwrap_or_default(),
     };
     if let Some(ed) = app.borrow_mut().editor.as_mut() {
         let renamed = edit.as_deref().filter(|old| *old != key);
@@ -1522,6 +1553,17 @@ fn checked_new_name(app: &Shared, text: &str) -> Option<String> {
         return None;
     }
     Some(name)
+}
+
+/// 사용자에게 보일 검증 메시지의 i18n 키.
+fn conflict_message_key(conflict: NameConflict) -> &'static str {
+    match conflict {
+        NameConflict::None => "save_as_hint_ok",
+        NameConflict::BuiltinExists => "save_as_hint_builtin",
+        NameConflict::UserExists => "save_as_hint_user_exists",
+        NameConflict::InvalidChars => "save_as_hint_invalid",
+        NameConflict::Empty => "save_as_hint_empty",
+    }
 }
 
 fn name_conflict_text(c: NameConflict) -> String {
@@ -1591,6 +1633,9 @@ fn warn_ignored_row1(app: &Shared) {
             }
             crate::state::editor_state::SaveNote::UnpackNeedsRuleSet => {
                 toast(app, t!("toast_unpack_needs_rule_set"));
+            }
+            crate::state::editor_state::SaveNote::GalmaNeedsHead => {
+                toast(app, t!("toast_galma_needs_head"));
             }
         }
     }
@@ -1896,6 +1941,13 @@ fn open_key_meta(app: &Shared, set: Option<String>, edit: Option<String>) {
     ui.set_km_when(ca.map_or(0, |c| i32::try_from(logic::when_index(&c.when)).unwrap_or(i32::MAX)));
     ui.set_km_to(ss(ca.map(|c| c.to.clone()).unwrap_or_default()));
     ui.set_km_fallback(ss(ca.map(|c| c.fallback.clone()).unwrap_or_default()));
+    let g = meta.as_ref().and_then(|m| m.galma.as_ref());
+    let cell = |scope, v: Option<&String>| ss(v.map(|t| logic::compat_label(scope, t)).unwrap_or_default());
+    ui.set_km_galma_on(g.is_some());
+    ui.set_km_galma_jung(cell(Scope::Jung, g.and_then(|g| g.jung.as_ref())));
+    ui.set_km_galma_jong(cell(Scope::Jong, g.and_then(|g| g.jong.as_ref())));
+    ui.set_km_galma_join(cell(Scope::Jung, g.and_then(|g| g.jung_join.as_ref())));
+    ui.set_km_galma_visible(g.is_some() || ed.can_use_galma());
     drop(b);
     open_dialog(
         app,
@@ -1922,7 +1974,8 @@ fn update_key_meta_problem(app: &Shared) {
         ui.get_km_ctx_on(),
         &ui.get_km_to(),
         &ui.get_km_fallback(),
-    );
+    )
+    .or(galma_input(&ui).err());
     ui.set_km_problem(ss(problem.map(|p| t!(p).to_string()).unwrap_or_default()));
 }
 
@@ -2008,34 +2061,23 @@ fn import_json(app: &Shared) {
 }
 
 fn import_from_path(app: &Shared, path: &std::path::Path) {
-    let txt = match std::fs::read_to_string(path) {
-        Ok(t) => t,
+    let read = read_layout_file(path, &app.borrow().registry.borrow());
+    let profile = match read {
+        Ok(i) if i.replaces_existing => {
+            toast_err(app, name_conflict_text(NameConflict::UserExists));
+            return;
+        }
+        Ok(i) => i.profile,
         Err(e) => {
-            toast_err(app, t!("toast_import_read_failed", err = e.to_string()));
+            toast_err(app, match e {
+                ImportError::Read(e) => t!("toast_import_read_failed", err = e.to_string()).to_string(),
+                ImportError::TooBig => t!("toast_import_invalid", err = t!("import_too_big")).to_string(),
+                ImportError::Invalid(why) => t!("toast_import_invalid", err = why).to_string(),
+                ImportError::Name(c) => name_conflict_text(c),
+            });
             return;
         }
     };
-    let profile = match unim::keystroke::profile::parse_profile_str(&txt) {
-        Ok(p) => p,
-        Err(e) => {
-            toast_err(app, t!("toast_import_invalid", err = e.to_string()));
-            return;
-        }
-    };
-    let check = {
-        let b = app.borrow();
-        let reg = b.registry.borrow();
-        unim_keymap_common::validate_profile(&profile, &reg)
-            .map_err(|why| t!("toast_import_invalid", err = why).to_string())
-            .and_then(|()| match validate_new_name(&profile.name, &reg, None) {
-                NameConflict::None => Ok(()),
-                c => Err(name_conflict_text(c)),
-            })
-    };
-    if let Err(msg) = check {
-        toast_err(app, msg);
-        return;
-    }
     match unim_keymap_common::save_profile_json(&profile) {
         Ok(_) => {
             toast(app, t!("toast_imported", name = profile.name.clone()));
