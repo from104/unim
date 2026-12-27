@@ -43,7 +43,7 @@ mod tests;
 mod translation_tests;
 
 pub(crate) use key_check::{collect_invalid_keys, invalid_keys_status};
-use persist::{persist_and_report, set_config_baseline};
+use persist::{SaveOutcome, persist_and_report, set_config_baseline};
 pub(crate) use persist::persist_config;
 use layouts::{build_layout_lists, build_layout_lists_from_pairs, collect_korean_profile_choices, is_noshift_layout, load_profile, push_moachigi_to_ui};
 use voice_page::{probe_microphones, wire_voice};
@@ -117,12 +117,22 @@ fn wire_undo(
     ui.on_undo_restore(move || {
         let ui = ui_weak.unwrap();
         let tr = ui.global::<Tr>();
-        match delete_snapshot.borrow_mut().take() {
+        ui.set_toast_visible(false);
+        let snapshot = delete_snapshot.borrow_mut().take();
+        match snapshot {
             Some(DeleteSnapshot::AtfDefaults(snap)) => {
                 let mut cfg = config.borrow_mut();
-                cfg.engine.auto_typefix = snap;
+                let prev = std::mem::replace(&mut cfg.engine.auto_typefix, snap);
                 push_atf_to_ui(&ui, &cfg.engine.auto_typefix);
-                persist_and_report(&ui, &cfg, "undo_atf_defaults", tr.get_atf_undone());
+                if persist_and_report(&ui, &cfg, "undo_atf_defaults", tr.get_atf_undone())
+                    == SaveOutcome::Failed
+                {
+                    // 되돌릴 값을 잃지 않게 스냅샷을 다시 넣고 토스트를 다시 띄운다.
+                    let snap = std::mem::replace(&mut cfg.engine.auto_typefix, prev);
+                    push_atf_to_ui(&ui, &cfg.engine.auto_typefix);
+                    *delete_snapshot.borrow_mut() = Some(DeleteSnapshot::AtfDefaults(snap));
+                    atf_page::show_undo_toast(&ui, tr.get_atf_restored());
+                }
             }
             Some(DeleteSnapshot::Blacklist(snap)) => {
                 let mut bl = blacklist.borrow_mut();
@@ -169,7 +179,6 @@ fn wire_undo(
             }
             None => {}
         }
-        ui.set_toast_visible(false);
     });
 }
 
@@ -329,7 +338,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     wire_app_rules(&ui, &config, &app_rule_model);
     wire_atf(&ui, &config, &delete_snapshot);
     wire_korean_options(&ui, &config);
-    wire_accessibility_preset(&ui, &config, &kor_canon, &rule_model);
+    wire_accessibility_preset(&ui, &config, &kor_canon, &eng_canon, &rule_model);
 
     // ── 닫기 ──
     {

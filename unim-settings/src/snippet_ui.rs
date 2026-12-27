@@ -489,8 +489,15 @@ fn on_config_changed(ui: &SettingsWindow, config: &Rc<RefCell<Config>>) {
     }
 
     if next != cfg.engine.snippet {
-        cfg.engine.snippet = next;
-        save_config(ui, &cfg, tr.get_applied());
+        let mut tried = cfg.clone();
+        tried.engine.snippet = next;
+        if save_config(ui, &tried, tr.get_applied()) {
+            *cfg = tried;
+        } else {
+            // 스위치만 저장값으로 되돌린다. 단축키 칸에 친 글은 남아, 이 카드를 다음에
+            // 고칠 때 함께 저장된다.
+            ui.set_snippet_enabled(cfg.engine.snippet.enabled);
+        }
     }
 }
 
@@ -518,10 +525,13 @@ fn wire_exclude(
                 ui.set_status_text(tr.get_sn_exclude_dup());
                 return;
             }
-            cfg.engine.snippet.exclude_apps = apps;
-            push_exclude_model(&ex, &cfg.engine.snippet.exclude_apps);
-            ui.set_snippet_exclude_new("".into());
-            save_config(&ui, &cfg, tr.get_sn_exclude_added());
+            let mut next = cfg.clone();
+            next.engine.snippet.exclude_apps = apps;
+            if save_config(&ui, &next, tr.get_sn_exclude_added()) {
+                *cfg = next;
+                push_exclude_model(&ex, &cfg.engine.snippet.exclude_apps);
+                ui.set_snippet_exclude_new("".into());
+            }
         });
     }
     {
@@ -533,12 +543,16 @@ fn wire_exclude(
             if idx < 0 || usize::try_from(idx).unwrap_or(usize::MAX) >= cfg.engine.snippet.exclude_apps.len() {
                 return;
             }
-            cfg.engine.snippet.exclude_apps.remove(usize::try_from(idx).unwrap_or(usize::MAX));
+            let mut next = cfg.clone();
+            next.engine.snippet.exclude_apps.remove(usize::try_from(idx).unwrap_or(usize::MAX));
+            if !save_config(&ui, &next, tr.get_sn_exclude_removed()) {
+                return;
+            }
+            *cfg = next;
             push_exclude_model(&ex, &cfg.engine.snippet.exclude_apps);
             // 삭제한 자리(또는 마지막 항목)에 선택을 남겨 연속 삭제를 쉽게 한다.
             let n = i32::try_from(cfg.engine.snippet.exclude_apps.len()).unwrap_or(i32::MAX);
             ui.set_snippet_exclude_selected(if n == 0 { -1 } else { idx.min(n - 1) });
-            save_config(&ui, &cfg, tr.get_sn_exclude_removed());
         });
     }
 }

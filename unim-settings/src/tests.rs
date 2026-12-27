@@ -9,7 +9,7 @@ use super::RELAXED_CHORD_WINDOW_MS;
 use super::atf_page::blacklist_status_counts;
 use super::key_check::{InvalidKeys, collect_invalid_keys, fully_invalid_required_field, invalid_keys_detail};
 use super::layouts::{collect_korean_profile_choices, load_profile};
-use super::persist::{CONFIG_BASELINE, merge_ui_owned, set_config_baseline};
+use super::persist::{CONFIG_BASELINE, keep_typed_text, merge_ui_owned, set_config_baseline};
 use super::presets::{active_atf_preset, apply_atf_preset, atf_strength_is_default, onehand_preset_applied, relaxed_preset_applied};
 use super::voice_page::{voice_backend_from_index, voice_engine_from_index, voice_key_interrupt_from_index, voice_key_interrupt_to_index, voice_microphone_from_index, voice_model_choices};
 
@@ -395,6 +395,23 @@ fn external_change_survives_second_save() {
     assert_eq!(disk.engine.toggle_keys, vec!["ExternalCli".to_string()]);
 
     CONFIG_BASELINE.with(|b| *b.borrow_mut() = None);
+}
+
+/// 저장에 실패해 되돌릴 때 스위치는 저장된 값으로, 치던 단축키 글은 그대로 남는다.
+#[test]
+fn failed_save_reverts_switches_but_keeps_typed_text() {
+    let mut saved = Config::default().engine;
+    let mut tried = saved.clone();
+    tried.toggle_announce_beep = !saved.toggle_announce_beep;
+    tried.auto_typefix.enabled = !saved.auto_typefix.enabled;
+    tried.toggle_keys = vec!["F1".to_string()];
+    tried.auto_typefix.toggle_enabled_keys = vec!["Ctrl+F2".to_string()];
+    let beep = saved.toggle_announce_beep;
+    let atf = saved.auto_typefix.enabled;
+    keep_typed_text(&mut saved, &tried);
+    assert_eq!((saved.toggle_announce_beep, saved.auto_typefix.enabled), (beep, atf));
+    assert_eq!(saved.toggle_keys, tried.toggle_keys);
+    assert_eq!(saved.auto_typefix.toggle_enabled_keys, tried.auto_typefix.toggle_enabled_keys);
 }
 
 /// 설정을 읽지 못한 채 열린 창의 저장은 디스크에 닿기 전에 거부된다.

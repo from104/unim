@@ -16,7 +16,7 @@ use unim::typefix_blacklist::{Blacklist, BlacklistEntry, Direction, EntryStatus}
 use unim::typefix_userdict::{ReverseWord, UserDictionary};
 use super::{DeleteSnapshot, UNDO_WINDOW_MS};
 use super::key_check::split_keys;
-use super::persist::persist_and_report;
+use super::persist::{SaveOutcome, persist_and_report};
 use super::presets::apply_atf_preset;
 
 fn fmt_blacklist(tr: &Tr, e: &BlacklistEntry) -> String {
@@ -50,6 +50,15 @@ fn fmt_userdict(w: &ReverseWord) -> String {
 /// `AutoTypeFix` 설정 → UI 프로퍼티 일괄 반영. 초기 주입·프리셋 적용·기본값
 /// 복원·되돌리기 네 경로에서 공통 사용(중복 제거, 값 동기화 누락 방지).
 pub(super) fn push_atf_to_ui(ui: &SettingsWindow, a: &AutoTypeFixConfig) {
+    push_atf_controls_to_ui(ui, a);
+    // 토글 단축키 3종 (옵트인) — 빈 목록이면 빈 문자열로 노출.
+    ui.set_atf_toggle_enabled_keys(a.toggle_enabled_keys.join(", ").into());
+    ui.set_atf_toggle_forward_keys(a.toggle_forward_keys.join(", ").into());
+    ui.set_atf_toggle_reverse_keys(a.toggle_reverse_keys.join(", ").into());
+}
+
+/// [`push_atf_to_ui`] 에서 글 칸(단축키)을 뺀 스위치·슬라이더만 채운다.
+pub(super) fn push_atf_controls_to_ui(ui: &SettingsWindow, a: &AutoTypeFixConfig) {
     ui.set_atf_enabled(a.enabled);
     ui.set_atf_forward(a.forward);
     ui.set_atf_reverse(a.reverse);
@@ -65,10 +74,6 @@ pub(super) fn push_atf_to_ui(ui: &SettingsWindow, a: &AutoTypeFixConfig) {
     ui.set_atf_skip_complete_syllable(a.suppress.complete_syllable);
     ui.set_atf_rollback_detection(a.suppress.rollback);
     ui.set_atf_user_dict_enabled(a.user_dict.enabled);
-    // 토글 단축키 3종 (옵트인) — 빈 목록이면 빈 문자열로 노출.
-    ui.set_atf_toggle_enabled_keys(a.toggle_enabled_keys.join(", ").into());
-    ui.set_atf_toggle_forward_keys(a.toggle_forward_keys.join(", ").into());
-    ui.set_atf_toggle_reverse_keys(a.toggle_reverse_keys.join(", ").into());
 }
 
 /// 삭제·복원 직후의 되돌리기 토스트를 띄운다(이미 떠 있으면 남은 시간을 다시 채운다).
@@ -234,6 +239,7 @@ pub(super) fn wire_atf(
             let ui = ui_weak.unwrap();
             let tr = ui.global::<Tr>();
             let mut cfg = config.borrow_mut();
+            let prev = cfg.engine.auto_typefix.clone();
             apply_atf_preset(&mut cfg.engine.auto_typefix, preset);
             push_atf_to_ui(&ui, &cfg.engine.auto_typefix);
             let name = match preset {
@@ -241,7 +247,12 @@ pub(super) fn wire_atf(
                 2 => tr.get_strength_aggressive(),
                 _ => tr.get_strength_standard(),
             };
-            persist_and_report(&ui, &cfg, "atf_preset", tr.invoke_strength_applied(name));
+            if persist_and_report(&ui, &cfg, "atf_preset", tr.invoke_strength_applied(name))
+                == SaveOutcome::Failed
+            {
+                cfg.engine.auto_typefix = prev;
+                push_atf_to_ui(&ui, &cfg.engine.auto_typefix);
+            }
         });
     }
 
@@ -254,14 +265,20 @@ pub(super) fn wire_atf(
             let ui = ui_weak.unwrap();
             let tr = ui.global::<Tr>();
             let mut cfg = config.borrow_mut();
-            // 복원 직전 값을 스냅샷 → 되돌리기로 원상 복구 가능.
-            *delete_snapshot.borrow_mut() =
-                Some(DeleteSnapshot::AtfDefaults(cfg.engine.auto_typefix.clone()));
-            cfg.engine.auto_typefix = AutoTypeFixConfig::default();
+            let prev = std::mem::take(&mut cfg.engine.auto_typefix);
             push_atf_to_ui(&ui, &cfg.engine.auto_typefix);
             // 저장되지 않았으면(반려·실패) 복원 성공 토스트를 띄우지 않는다 — 상태줄의 오류를 가리지 않게.
-            if persist_and_report(&ui, &cfg, "atf_restore_defaults", tr.get_atf_restored()) {
-                show_undo_toast(&ui, tr.get_atf_restored());
+            match persist_and_report(&ui, &cfg, "atf_restore_defaults", tr.get_atf_restored()) {
+                SaveOutcome::Saved => {
+                    // 복원 직전 값을 스냅샷 → 되돌리기로 원상 복구 가능.
+                    *delete_snapshot.borrow_mut() = Some(DeleteSnapshot::AtfDefaults(prev));
+                    show_undo_toast(&ui, tr.get_atf_restored());
+                }
+                SaveOutcome::Rejected => {}
+                SaveOutcome::Failed => {
+                    cfg.engine.auto_typefix = prev;
+                    push_atf_to_ui(&ui, &cfg.engine.auto_typefix);
+                }
             }
         });
     }

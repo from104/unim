@@ -628,6 +628,14 @@ print_success() {
 	echo
 }
 
+# 다시 로그인하지 않아도 새 버전으로 바뀌는 업데이트인가.
+# 0.5.2 부터의 GNOME 확장만 스스로 새 버전을 읽으므로, 올리기 전과 후가 모두 0.5.2 이상이어야 한다.
+gnome_reloads_itself() {
+	local from="$1" to="$2"
+	[[ ":${XDG_CURRENT_DESKTOP:-}:" == *:GNOME:* ]] &&
+		! version_lt "$from" "0.5.2" && ! version_lt "$to" "0.5.2"
+}
+
 # ── 6b. 업데이트 완료 안내 ──────────────────────────────────────────────────
 print_update_success() {
 	local from="$1" to="$2"
@@ -638,6 +646,11 @@ print_update_success() {
 	if [[ $INSTALL_MODE == "rpm-ostree" ]]; then
 		msg "  1. 재부팅하면 새 배포가 적용됩니다: systemctl reboot" \
 		    "  1. Reboot to activate the new deployment: systemctl reboot"
+	elif gnome_reloads_itself "$from" "$to"; then
+		msg "  1. 다시 로그인하지 않아도 됩니다 — 입력을 잠깐 멈추면 GNOME 확장과 데몬이 새 버전으로 바뀝니다." \
+		    "  1. No need to log out — the GNOME extension and daemon switch to the new version when you pause typing."
+		msg "     (「지금 바꾸기」 알림이 뜨면 눌러 주세요. UNIM 확장을 꺼 두셨거나 새 버전으로 바뀌지 않으면 한 번 다시 로그인하세요.)" \
+		    "     (If a \"Switch now\" notification appears, click it. If the UNIM extension is turned off, or it does not switch, log out and back in once.)"
 	else
 		msg "  1. 로그아웃 후 다시 로그인하세요 — 데몬·IM 모듈·GNOME 확장이 새 버전으로 교체됩니다." \
 		    "  1. Log out and back in — the daemon, IM modules, and GNOME extension are replaced with the new build."

@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+### Fixed
+
+- Settings: switches, drop-downs, sliders and presets no longer look applied when saving fails. They go back to the saved values and the reason is shown at the bottom. Text you typed in a field is kept and goes in with the next save.
+- GNOME extension: if the daemon could not hand over the settings at startup (for example when the settings file was briefly unreadable), shortcuts, automatic English switching and notification settings stayed inactive until a setting was changed. The extension now keeps asking until it gets them.
+- `install.sh`: updating from 0.5.2 or later on GNOME no longer tells you to log out and back in.
+- Typing practice: the close button in the About window is now level with the title.
+
 ## [0.5.2] 2026-12-27
 
 ### Added
