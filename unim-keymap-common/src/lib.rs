@@ -12,6 +12,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 
 #[cfg(feature = "gtk")]
 pub mod keyboard_view;
+pub mod category;
 pub mod import;
 pub mod keyboard_widget;
 pub mod locale;

@@ -20,6 +20,20 @@ export global Tr {
     out property <string> li-not-korean: @tr("한글 자판 파일이 아닙니다. 여기서는 한글 자판만 추가할 수 있습니다.");
     out property <string> li-builtin-name: @tr("UNIM 에 들어 있는 자판과 이름이 같아 추가할 수 없습니다. 파일의 name 값을 바꾸세요.");
     out property <string> li-bad-name: @tr("자판 이름에는 영문·숫자·-·_ 만 쓸 수 있습니다. 파일의 name 값을 바꾸세요.");
+    // 자판 분류(한글 자판 목록의 묶음 제목)
+    out property <string> lc-dubeol: @tr("두벌식");
+    out property <string> lc-sebeol: @tr("세벌식");
+    out property <string> lc-galma: @tr("세벌식 갈마들이");
+    out property <string> lc-moachigi: @tr("세벌식 모아치기");
+    out property <string> lc-other: @tr("그 밖의 자판");
+    // 키맵 스튜디오로 편집
+    out property <string> ls-opened: @tr("키맵 스튜디오를 열었습니다. 저장하면 이 목록에 바로 반영됩니다.");
+    out property <string> ls-opened-copy: @tr("내장 자판은 고칠 수 없어 키맵 스튜디오에서 사본을 만듭니다. 저장한 사본은 「한글 자판」에서 고르면 쓸 수 있습니다.");
+    out property <string> ls-already-open: @tr("키맵 스튜디오가 이미 열려 있습니다. 그 창의 자판 목록에서 고르거나, 창을 닫고 다시 누르세요.");
+    out property <string> ls-missing: @tr("키맵 스튜디오가 설치되어 있지 않습니다. unim-keymap-studio 를 설치한 뒤 다시 누르세요.");
+    out property <string> ls-no-file: @tr("이 자판의 파일을 찾지 못했거나 읽을 수 없어 열지 않았습니다. 목록에서 다른 자판을 고르세요.");
+    public pure function ls-failed(why: string) -> string { @tr("키맵 스튜디오를 실행하지 못했습니다: {}", why) }
+    public pure function ls-crashed(why: string) -> string { @tr("키맵 스튜디오가 오류로 끝났습니다: {}", why) }
     out property <string> atf-restored: @tr("오타 교정 설정을 기본값으로 복원했습니다.");
     out property <string> moachigi-on: @tr("모아치기를 켰습니다.");
     out property <string> moachigi-off: @tr("모아치기를 껐습니다.");

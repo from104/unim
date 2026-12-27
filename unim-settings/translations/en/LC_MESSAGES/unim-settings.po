@@ -1786,3 +1786,48 @@ msgstr "Overwrite"
 
 msgid "자판 덮어쓰기"
 msgstr "Overwrite layout"
+
+msgid "두벌식"
+msgstr "Dubeolsik (2-set)"
+
+msgid "세벌식"
+msgstr "Sebeolsik (3-set)"
+
+msgid "세벌식 갈마들이"
+msgstr "Sebeolsik, galma (shared keys)"
+
+msgid "세벌식 모아치기"
+msgstr "Sebeolsik, moachigi (chords)"
+
+msgid "그 밖의 자판"
+msgstr "Other layouts"
+
+msgid "키맵 스튜디오를 열었습니다. 저장하면 이 목록에 바로 반영됩니다."
+msgstr "Keymap Studio is open. What you save there shows up in this list right away."
+
+msgid "내장 자판은 고칠 수 없어 키맵 스튜디오에서 사본을 만듭니다. 저장한 사본은 「한글 자판」에서 고르면 쓸 수 있습니다."
+msgstr "Built-in layouts cannot be changed, so Keymap Studio makes a copy. After you save the copy, pick it in “Korean Layout” to use it."
+
+msgid "키맵 스튜디오가 이미 열려 있습니다. 그 창의 자판 목록에서 고르거나, 창을 닫고 다시 누르세요."
+msgstr "Keymap Studio is already open. Pick the layout from the list in that window, or close it and try again."
+
+msgid "키맵 스튜디오가 설치되어 있지 않습니다. unim-keymap-studio 를 설치한 뒤 다시 누르세요."
+msgstr "Keymap Studio is not installed. Install unim-keymap-studio and try again."
+
+msgid "키맵 스튜디오를 실행하지 못했습니다: {}"
+msgstr "Could not run Keymap Studio: {}"
+
+msgid "내 자판"
+msgstr "Mine"
+
+msgid "편집"
+msgstr "Edit"
+
+msgid "키맵 스튜디오에서 이 자판 편집"
+msgstr "Edit this layout in Keymap Studio"
+
+msgid "키맵 스튜디오가 오류로 끝났습니다: {}"
+msgstr "Keymap Studio ended with an error: {}"
+
+msgid "이 자판의 파일을 찾지 못했거나 읽을 수 없어 열지 않았습니다. 목록에서 다른 자판을 고르세요."
+msgstr "The file for this layout is missing or cannot be read, so it was not opened. Pick another layout from the list."

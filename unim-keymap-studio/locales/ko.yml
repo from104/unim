@@ -173,6 +173,7 @@ toast_exported: 내보냄 — %{path}
 toast_imported: "%{name} 자판을 가져왔습니다"
 toast_import_invalid: 가져오기 실패 — 올바른 자판 JSON 이 아닙니다 (%{err})
 import_too_big: 파일이 너무 큽니다
+toast_edit_not_found: "‘%{name}’ 자판을 찾지 못했습니다"
 toast_open_folder_failed: 사용자 자판 폴더를 열 수 없습니다
 
 # 공용 버튼

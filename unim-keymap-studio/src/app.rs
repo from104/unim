@@ -140,8 +140,9 @@ fn strings(v: Vec<String>) -> ModelRc<SharedString> {
     ))
 }
 
-/// 창에 상태를 잇고 첫 자판을 연다. 반환값은 창이 살아 있는 동안 들고 있어야 한다.
-pub fn install(ui: &StudioWindow) -> Shared {
+/// 창에 상태를 잇고 첫 자판을 연다. `edit` 가 있으면 그 자판을 열고, 고칠 수 없는 내장 자판이면
+/// 사본 만들기까지 띄운다. 반환값은 창이 살아 있는 동안 들고 있어야 한다.
+pub fn install(ui: &StudioWindow, edit: Option<&str>) -> Shared {
     let app = Rc::new(RefCell::new(App {
         ui: ui.as_weak(),
         registry: new_shared_registry(),
@@ -204,7 +205,22 @@ pub fn install(ui: &StudioWindow) -> Shared {
         refresh(&app);
     }
     ui.invoke_focus_main();
+    if let Some(name) = edit {
+        open_for_edit(&app, name);
+    }
     app
+}
+
+/// 설정 앱의 「편집」이 넘긴 자판을 연다.
+fn open_for_edit(app: &Shared, name: &str) {
+    if app.borrow().registry.borrow().find_raw(name).is_none() {
+        toast_err(app, t!("toast_edit_not_found", name = name));
+        return;
+    }
+    apply_profile_selection(app, name);
+    if app.borrow().is_builtin {
+        open_duplicate(app);
+    }
 }
 
 // ───────────────────────────── 콜백 배선 ─────────────────────────────
@@ -1363,7 +1379,18 @@ fn confirm_save_as(app: &Shared, ui: &StudioWindow) {
     let res = {
         let b = &mut *app.borrow_mut();
         let reg = b.registry.borrow();
-        b.editor.as_mut().map(|ed| ed.save_as(name.clone(), &reg))
+        b.editor.as_mut().map(|ed| {
+            let old = ed.buf.metadata.display_name.clone();
+            // 같은 이름으로 덮어쓸 때는 사본이 아니므로 표시 이름을 그대로 둔다.
+            if let Some(shown) = old.as_ref().filter(|_| ed.buf.name != name) {
+                ed.buf.metadata.display_name = Some(logic::copy_display_name(shown, &name, &reg));
+            }
+            let res = ed.save_as(name.clone(), &reg);
+            if res.is_err() {
+                ed.buf.metadata.display_name = old;
+            }
+            res
+        })
     };
     match res {
         Some(Ok(path)) => {
@@ -1528,6 +1555,10 @@ fn confirm_duplicate(app: &Shared, ui: &StudioWindow, mut copy: LayoutProfile) {
         return;
     };
     copy.name.clone_from(&name);
+    if let Some(shown) = copy.metadata.display_name.take() {
+        let named = logic::copy_display_name(&shown, &name, &app.borrow().registry.borrow());
+        copy.metadata.display_name = Some(named);
+    }
     let mut ed = EditorState::new(copy);
     ed.mark_unsaved_new();
     {
@@ -1994,8 +2025,15 @@ fn open_duplicate(app: &Shared) {
         let Some(ed) = b.editor.as_ref() else { return };
         ed.buf.clone()
     };
+    // 이미 만든 사본이 있으면 `_copy2`, `_copy3` … 로 비어 있는 이름을 채워 둔다.
+    let first = format!("{}_copy", base.name);
+    let free = |n: &String| validate_new_name(n, &app.borrow().registry.borrow(), None) != NameConflict::UserExists;
+    let name = std::iter::once(first.clone())
+        .chain((2..100).map(|i| format!("{first}{i}")))
+        .find(free)
+        .unwrap_or(first);
     if let Some(ui) = app.borrow().ui() {
-        ui.set_dp_name(ss(format!("{}_copy", base.name)));
+        ui.set_dp_name(ss(name));
     }
     open_dialog(
         app,

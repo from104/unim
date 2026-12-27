@@ -21,11 +21,12 @@
 import { ScrollView } from "std-widgets.slint";
 import { Theme } from "../../unim-gui-common/ui/theme.slint";
 import { AboutContent } from "../../unim-gui-common/ui/about.slint";
-import { UnimSwitch, UnimButton, UnimGhost, NumSlider, UnimSelect, UnimSeg, UnimField, UnimBar, UnimList, UnimTextArea, FocusRing, PopupArea } from "widgets.slint";
+import { UnimSwitch, UnimButton, UnimGhost, NumSlider, UnimSelect, GroupedSelect, LayoutRow, UnimSeg, UnimField, UnimBar, UnimList, UnimTextArea, FocusRing, PopupArea } from "widgets.slint";
 import { Card, CardNote, ActionBar, Banner, ListFoot, FormField, WizHero, ChoiceCard, PageHeader, PresetCard, NavGroup, NavItem, SettingRow, RuleSetItem, VoiceModelRow, AppRuleItem, SnippetRow, SnippetTable } from "parts.slint";
 import { Tr, Search } from "strings.slint";
 
 export { RuleSetItem, VoiceModelRow, AppRuleItem, SnippetRow } from "parts.slint";
+export { LayoutRow } from "widgets.slint";
 export { Tr, Search } from "strings.slint";
 export { SnippetAddWindow } from "snippet_add.slint";
 
@@ -55,6 +56,14 @@ export component SettingsWindow inherits Window {
     // ── 자판·입력 동작·키·전환 페이지 속성 ──
     in-out property <[string]> korean-layouts;
     in-out property <int> korean-layout-index;
+    // 위 목록을 분류로 묶은 줄(접힌 분류의 자판은 빠진다).
+    in property <[LayoutRow]> korean-layout-rows;
+    in-out property <int> korean-layout-version;
+    callback korean-layouts-opening() -> int;
+    callback korean-layout-header-of(int) -> int;
+    callback korean-layout-group-toggled(int);
+    // 고른 한글 자판을 키맵 스튜디오에서 연다.
+    callback layout-edit();
     // 파일에서 자판 추가: 결과 안내(실패하면 까닭)와 파일 선택 창이 열려 있는 동안의 잠금.
     in-out property <string> layout-import-result;
     in-out property <bool> layout-import-busy: false;
@@ -805,12 +814,29 @@ export component SettingsWindow inherits Window {
                         SettingRow {
                             title: @tr("한글 자판");
                             description: @tr("한글 입력 시 사용할 자판 배열을 선택합니다.");
-                            UnimSelect {
-                                min-width: 200px;
-                                model: root.korean-layouts;
-                                current-index <=> root.korean-layout-index;
-                                accessible-label: @tr("한글 자판");
-                                selected => { root.auto-save(); }
+                            HorizontalLayout {
+                                spacing: Theme.space-2;
+                                GroupedSelect {
+                                    min-width: 240px;
+                                    model: root.korean-layouts;
+                                    current-index <=> root.korean-layout-index;
+                                    rows: root.korean-layout-rows;
+                                    version: root.korean-layout-version;
+                                    user-badge: @tr("내 자판");
+                                    accessible-label: @tr("한글 자판");
+                                    opening => { return root.korean-layouts-opening(); }
+                                    header-of(i) => { return root.korean-layout-header-of(i); }
+                                    group-toggled(i) => { root.korean-layout-group-toggled(i); }
+                                    selected => { root.auto-save(); }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    UnimButton {
+                                        text: @tr("편집");
+                                        accessible-label: @tr("키맵 스튜디오에서 이 자판 편집");
+                                        clicked => { root.layout-edit(); }
+                                    }
+                                }
                             }
                         }
                         // 순아래 자판 선택 시 접근성 추천 배너 — Shift 를 거의 쓰지

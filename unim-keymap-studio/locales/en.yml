@@ -173,6 +173,7 @@ toast_exported: Exported — %{path}
 toast_imported: "Imported layout %{name}"
 toast_import_invalid: Import failed — not a valid layout JSON (%{err})
 import_too_big: the file is too large
+toast_edit_not_found: "Layout ‘%{name}’ was not found"
 toast_open_folder_failed: Could not open the user layouts folder
 
 # Common buttons

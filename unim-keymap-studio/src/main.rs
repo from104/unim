@@ -84,33 +84,43 @@ const USAGE: &str = "Usage: unim-keymap-studio [OPTION]
 View and edit UNIM keyboard layout profiles.
 
 Options:
-  -h, --help     Print usage and exit
-  -V, --version  Print version and exit
+      --edit NAME  Open the layout NAME (a built-in one is offered as a copy)
+  -h, --help       Print usage and exit
+  -V, --version    Print version and exit
 ";
 
-/// 명령줄 옵션. 창을 띄우기 전에 처리한다.
-fn handle_args() -> Option<std::process::ExitCode> {
-    let arg = std::env::args().nth(1)?;
-    match arg.as_str() {
+/// 명령줄 옵션. 창을 띄우기 전에 처리한다. `Ok` 는 창에서 열 자판, `Err` 는 바로 끝낼 종료 코드.
+fn handle_args(mut args: impl Iterator<Item = String>) -> Result<Option<String>, std::process::ExitCode> {
+    let Some(arg) = args.next() else { return Ok(None) };
+    let code = match arg.as_str() {
+        "--edit" => {
+            if let Some(name) = args.next() {
+                return Ok(Some(name));
+            }
+            eprintln!("unim-keymap-studio: --edit needs a layout name\n\n{USAGE}");
+            std::process::ExitCode::from(2)
+        }
         "-h" | "--help" => {
             print!("{USAGE}");
-            Some(std::process::ExitCode::SUCCESS)
+            std::process::ExitCode::SUCCESS
         }
         "-V" | "--version" => {
             println!("unim-keymap-studio {}", env!("CARGO_PKG_VERSION"));
-            Some(std::process::ExitCode::SUCCESS)
+            std::process::ExitCode::SUCCESS
         }
         other => {
             eprintln!("unim-keymap-studio: unknown option '{other}'\n\n{USAGE}");
-            Some(std::process::ExitCode::from(2))
+            std::process::ExitCode::from(2)
         }
-    }
+    };
+    Err(code)
 }
 
 fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
-    if let Some(code) = handle_args() {
-        return Ok(code);
-    }
+    let edit = match handle_args(std::env::args().skip(1)) {
+        Ok(edit) => edit,
+        Err(code) => return Ok(code),
+    };
     unim_keymap_common::init_locale();
     let locale = unim_keymap_common::detect_locale();
     rust_i18n::set_locale(locale);
@@ -156,7 +166,7 @@ fn main() -> Result<std::process::ExitCode, Box<dyn std::error::Error>> {
     // 첫 컴포넌트 생성 뒤에 골라야 한다. 빈 문자열은 원문(한국어).
     let _ = slint::select_bundled_translation(if locale == "ko" { "" } else { "en" });
 
-    let _app = app::install(&ui);
+    let _app = app::install(&ui, edit.as_deref());
     ui.run()?;
     Ok(std::process::ExitCode::SUCCESS)
 }

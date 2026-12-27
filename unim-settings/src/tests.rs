@@ -8,7 +8,7 @@ use unim::typefix_blacklist::{BlacklistEntry, Direction, EntryStatus};
 use super::RELAXED_CHORD_WINDOW_MS;
 use super::atf_page::blacklist_status_counts;
 use super::key_check::{InvalidKeys, collect_invalid_keys, fully_invalid_required_field, invalid_keys_detail};
-use super::layouts::{collect_korean_profile_choices, load_profile};
+use super::layouts::{collect_korean_layouts, layout_rows, load_profile, toggle_category};
 use super::persist::{CONFIG_BASELINE, keep_typed_text, merge_ui_owned, set_config_baseline};
 use super::presets::{active_atf_preset, apply_atf_preset, atf_strength_is_default, onehand_preset_applied, relaxed_preset_applied};
 use super::voice_page::{voice_backend_from_index, voice_engine_from_index, voice_key_interrupt_from_index, voice_key_interrupt_to_index, voice_microphone_from_index, voice_model_choices};
@@ -148,23 +148,55 @@ fn relaxed_preset_detection() {
     assert!(!relaxed_preset_applied(&cfg, || false));
 }
 
-/// S3-1/S3-3: 한글 자판 목록에 안마태(모아치기) 자판이 포함되고 친화명이 비어있지 않다.
+/// 한글 자판 목록: 분류로 묶이고, 많아지면 지금 자판의 분류만 펼친다. 없는 자판도 지우지 않는다.
 #[test]
-fn korean_choices_include_anmatae_with_display() {
-    let choices = collect_korean_profile_choices();
-    let anmatae = choices
-        .iter()
-        .find(|(n, _)| n.as_str() == "ko_3bul_anmatae")
-        .expect("ko_3bul_anmatae 가 한글 자판 목록에 있어야 함");
-    assert!(
-        !anmatae.1.trim().is_empty(),
-        "안마태 자판 친화명이 비어있지 않아야 함"
+fn korean_layouts_are_grouped_and_fold_when_many() {
+    use unim::keystroke::profile::ProfileRegistry;
+    let dir = std::env::temp_dir().join(format!("unim-layout-list-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let title = |c| slint::SharedString::from(format!("{c:?}"));
+    let headers = |rows: &[crate::LayoutRow]| -> Vec<(String, bool, i32)> {
+        rows.iter().filter(|r| r.header).map(|r| (r.text.to_string(), r.open, r.count)).collect()
+    };
+    let at = |list: &[super::layouts::KoreanLayout], n: &str| list.iter().position(|l| l.name == n);
+
+    let list = collect_korean_layouts("ko_2bulstd", &ProfileRegistry::with_user_dir(dir.clone()));
+    assert_eq!(list[0].name, "ko_2bulstd");
+    assert!(list.iter().all(|l| !l.name.starts_with("en_")), "영문 자판이 섞이면 안 됨");
+    assert!(list.iter().any(|l| l.name == "ko_3bul_anmatae" && l.label.starts_with("안마태")));
+    let rows = layout_rows(&list, Some(0), &std::collections::HashMap::default(), title);
+    assert_eq!(rows.len(), list.len() + 3, "적으면 모두 펼친다");
+    assert_eq!(
+        headers(&rows),
+        [("Dubeol".into(), true, 2), ("Sebeol".into(), true, 3), ("Moachigi".into(), true, 1)]
     );
-    // 영문 프로필은 한글 목록에 섞이지 않는다.
-    assert!(
-        choices.iter().all(|(n, _)| !n.starts_with("en_")),
-        "한글 목록에 영문 프로필이 섞이면 안 됨"
+
+    let base = unim::keystroke::get_keymap_json("ko_3bul390");
+    for i in 0..10 {
+        let json = base.replacen("\"3bul390\"", &format!("\"mine{i}\""), 1);
+        std::fs::write(dir.join(format!("mine{i}.json")), json).unwrap();
+    }
+    let mut reg = ProfileRegistry::with_user_dir(dir.clone());
+    reg.scan();
+    let list = collect_korean_layouts("gone", &reg);
+    assert_eq!((list[0].name.as_str(), list.len()), ("gone", 17), "없어진 자판은 맨 앞에 남긴다");
+    assert!(at(&list, "ko_3bul_noshift") < at(&list, "mine0"), "분류 안에서 내장 자판이 먼저");
+
+    let current = at(&list, "mine3");
+    let mut toggled = std::collections::HashMap::default();
+    let rows = layout_rows(&list, current, &toggled, title);
+    assert_eq!(
+        headers(&rows),
+        [("Dubeol".into(), false, 2), ("Sebeol".into(), true, 13), ("Moachigi".into(), false, 1)]
     );
+    assert!(rows.iter().filter(|r| !r.header).all(|r| r.index == 0 || r.user == list[usize::try_from(r.index).unwrap()].name.starts_with("mine")));
+    // 제목 줄을 누르면 그 분류만 뒤집힌다.
+    toggle_category(&list, current, at(&list, "ko_2bulstd").unwrap(), &mut toggled);
+    toggle_category(&list, current, at(&list, "ko_3bul390").unwrap(), &mut toggled);
+    let rows = layout_rows(&list, current, &toggled, title);
+    assert_eq!(headers(&rows).iter().map(|h| h.1).collect::<Vec<_>>(), [true, false, false]);
+    assert_eq!(rows.len(), 1 + 3 + 2);
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// 최우선 가드: 신규 설치(출하 기본값)는 어떤 키 경고도 내지 않아야 한다.

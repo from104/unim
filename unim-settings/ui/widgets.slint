@@ -591,6 +591,297 @@ export component UnimSelect inherits Rectangle {
     }
 }
 
+// ── 묶음이 있는 선택칸: 제목 줄을 눌러 접고 편다(한글 자판) ──
+// 줄은 Rust 가 만든다. index 는 항목의 자리(제목 줄은 그 묶음 첫 항목의 자리), count 는 묶음의 항목 수.
+export struct LayoutRow {
+    header: bool,
+    open: bool,
+    text: string,
+    count: int,
+    index: int,
+    user: bool,
+}
+
+export component GroupedSelect inherits Rectangle {
+    in property <[string]> model;
+    in-out property <int> current-index;
+    // 보여 줄 줄. 접힌 묶음의 항목은 들어 있지 않다.
+    in property <[LayoutRow]> rows;
+    // 목록을 새로 만들 때마다 바뀌는 값. 열린 사이 바뀌면 키보드로 짚은 줄 번호를 믿지 않는다.
+    in property <int> version;
+    property <int> seen-version;
+    // 오른쪽에 붙이는 표시(직접 넣은 자판).
+    in property <string> user-badge;
+    in property <bool> enabled: true;
+    callback selected(string);
+    // 목록을 열기 직전: 접힘을 처음 상태로 돌리고, 지금 고른 항목의 줄 번호를 돌려준다.
+    callback opening() -> int;
+    // 묶음 제목 줄을 눌렀을 때(그 줄의 index).
+    callback group-toggled(int);
+    // 줄 번호 → 그 줄이 든 묶음의 제목 줄 번호(없으면 그대로).
+    callback header-of(int) -> int;
+    preferred-width: 200px;
+    min-width: 96px;
+    min-height: Theme.size-control;
+    preferred-height: Theme.size-control;
+    border-radius: Theme.radius-md;
+    background: Theme.field;
+    border-width: fs.has-focus ? Theme.focus-width : 1px;
+    border-color: fs.has-focus ? Theme.accent : Theme.line-strong;
+    opacity: root.enabled ? 1.0 : 0.45;
+    accessible-role: combobox;
+    accessible-enabled: root.enabled;
+    // 라벨은 호출부가 정하고, 현재 선택값은 value 로 따로 알린다.
+    accessible-value: root.model.length > 0 && root.current-index >= 0 && root.current-index < root.model.length
+        ? root.model[root.current-index] : "";
+    accessible-expandable: true;
+    accessible-action-default => { root.open(); }
+    accessible-action-expand => { root.open(); }
+    property <int> hi: 0;
+    property <bool> up: false;
+    // 펼칠 수 있는 가장 큰 높이. 열 때 정한다.
+    property <length> pop-h: 360px;
+    // 지금 줄 수에 맞춘 높이. 묶음을 접으면 상자도 줄어 빈 칸이 남지 않는다.
+    property <length> content-h: root.rows.length * 32px + 8px;
+    property <length> view-h: Math.min(root.content-h, root.pop-h);
+    // 이름과 정규 이름이 함께 보이게 선택칸보다 넓을 수 있다.
+    property <length> pop-w: Math.max(root.width, 340px);
+    // 목록 스크롤 위치(PopupWindow 안의 요소는 밖에서 직접 못 읽어 속성으로 잇는다).
+    property <length> sy;
+    function open() {
+        if (root.enabled && root.model.length > 0) {
+            root.hi = root.opening();
+            root.seen-version = root.version;
+            // 접힌 묶음이 있으면 펼칠 자리를 남긴다.
+            root.pop-h = root.rows.length < root.model.length ? 360px : Math.min(root.rows.length * 32px + 8px, 360px);
+            // 창 아래쪽에 자리가 모자라고 위쪽에는 있으면 위로 연다.
+            root.up = root.absolute-position.y + root.height + 4px + root.pop-h > PopupArea.h - 8px
+                && root.absolute-position.y > root.pop-h + 8px;
+            root.sy = 0px;
+            popup.show();
+            root.reveal(root.hi);
+        }
+    }
+    function reveal(i: int) {
+        // 첫 줄은 위쪽 여백(4px)까지 보이도록 0 까지 올린다.
+        let top = i == 0 ? 0px : 4px + i * 32px;
+        let bottom = top + 32px + 4px;
+        if (top < -root.sy) {
+            root.sy = -top;
+        } else if (bottom > -root.sy + root.view-h) {
+            root.sy = -(bottom - root.view-h);
+        }
+        // 묶음을 접어 줄이 줄었으면 끝을 넘겨 스크롤된 만큼 되돌린다.
+        root.sy = Math.max(root.sy, root.view-h - root.content-h);
+    }
+    function pick(i: int) {
+        // 팝업이 열린 사이 목록이 줄어들 수 있다.
+        if (i < 0 || i >= root.rows.length) { return; }
+        if (root.rows[i].header) {
+            root.group-toggled(root.rows[i].index);
+            root.hi = i;
+            root.reveal(i);
+            return;
+        }
+        // 이미 고른 항목이면 저장을 부르지 않는다.
+        if (root.rows[i].index != root.current-index) {
+            root.current-index = root.rows[i].index;
+            root.selected(root.model[root.current-index]);
+        }
+        popup.close();
+        fs.focus();
+    }
+    // 열린 사이 목록이 바뀌었으면 고르지 않고 지금 자판의 줄로 돌아간다(옆 줄이 골라지지 않게).
+    function stale() -> bool {
+        if (root.seen-version == root.version) { return false; }
+        root.seen-version = root.version;
+        root.hi = root.opening();
+        root.reveal(root.hi);
+        return true;
+    }
+    // ←: 묶음을 접고 제목 줄로, →: 접힌 묶음을 편다.
+    function fold() {
+        if (root.hi < 0 || root.hi >= root.rows.length) { return; }
+        if (!root.rows[root.hi].header) {
+            root.hi = root.header-of(root.hi);
+            root.reveal(root.hi);
+        }
+        if (root.rows[root.hi].header && root.rows[root.hi].open) { root.pick(root.hi); }
+    }
+    FocusRing {
+        active: fs.has-focus && root.enabled;
+        inner-radius: Theme.radius-md;
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 10px;
+        spacing: Theme.space-2;
+        Text {
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            overflow: elide;
+            text: root.model.length > 0 && root.current-index >= 0 && root.current-index < root.model.length ? root.model[root.current-index] : "";
+            font-size: Theme.text-body-sm;
+            color: Theme.text;
+        }
+        Path {
+            width: 12px;
+            height: 12px;
+            y: (parent.height - self.height) / 2;
+            viewbox-width: 12;
+            viewbox-height: 12;
+            commands: "M 2 4 L 6 8 L 10 4";
+            stroke: Theme.text-dim;
+            stroke-width: 1.5px;
+            stroke-line-cap: round;
+            stroke-line-join: round;
+        }
+    }
+    fs := FocusScope {
+        enabled: root.enabled;
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return || event.text == Key.DownArrow || event.text == Key.UpArrow) {
+                root.open();
+                accept
+            } else {
+                reject
+            }
+        }
+    }
+    TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            fs.focus();
+            root.open();
+        }
+    }
+    popup := PopupWindow {
+        x: root.width - root.pop-w;
+        y: root.up ? -root.pop-h - 4px : root.height + 4px;
+        width: root.pop-w;
+        height: root.pop-h;
+        close-policy: close-on-click-outside;
+        // 줄어든 상자 바깥(투명한 자리)을 누르면 목록 밖을 누른 것처럼 닫는다.
+        TouchArea {
+            clicked => {
+                popup.close();
+                fs.focus();
+            }
+        }
+        Rectangle {
+            y: root.up ? parent.height - self.height : 0px;
+            height: root.view-h;
+            background: Theme.surface;
+            border-radius: Theme.radius-md;
+            border-width: 1px;
+            border-color: Theme.line-strong;
+            drop-shadow-blur: Theme.shadow-popup-blur;
+            drop-shadow-offset-y: Theme.shadow-popup-y;
+            drop-shadow-color: Theme.shadow-popup-color;
+            // 상자 안쪽 여백을 눌러도 닫히지 않게 누름을 여기서 받는다.
+            TouchArea { }
+            pfs := FocusScope {
+                init => { self.focus(); }
+                key-pressed(event) => {
+                    if (event.text == Key.DownArrow) {
+                        root.hi = Math.min(root.rows.length - 1, root.hi + 1);
+                        root.reveal(root.hi);
+                        accept
+                    } else if (event.text == Key.UpArrow) {
+                        root.hi = Math.max(0, root.hi - 1);
+                        root.reveal(root.hi);
+                        accept
+                    } else if (event.text == Key.Home) {
+                        root.hi = 0;
+                        root.reveal(root.hi);
+                        accept
+                    } else if (event.text == Key.End) {
+                        root.hi = root.rows.length - 1;
+                        root.reveal(root.hi);
+                        accept
+                    } else if (event.text == Key.LeftArrow) {
+                        if (!root.stale()) { root.fold(); }
+                        accept
+                    } else if (event.text == Key.RightArrow) {
+                        if (!root.stale() && root.hi < root.rows.length && root.rows[root.hi].header && !root.rows[root.hi].open) { root.pick(root.hi); }
+                        accept
+                    } else if (event.text == Key.Return || event.text == " ") {
+                        if (!root.stale()) { root.pick(root.hi); }
+                        accept
+                    } else if (event.text == Key.Escape || event.text == Key.Tab || event.text == Key.Backtab) {
+                        // Tab 도 팝업을 닫고 선택칸으로 돌아온다(열린 채 포커스가 빠져나가지 않게).
+                        popup.close();
+                        fs.focus();
+                        accept
+                    } else {
+                        reject
+                    }
+                }
+            }
+            ScrollView {
+                content-y <=> root.sy;
+                content-width: self.visible-width;
+                content-height: opts.preferred-height;
+                opts := VerticalLayout {
+                    padding: 4px;
+                    for row[i] in root.rows: Rectangle {
+                        property <bool> chosen: !row.header && row.index == root.current-index;
+                        height: 32px;
+                        border-radius: Theme.radius-xs;
+                        background: i == root.hi ? Theme.raised : transparent;
+                        accessible-role: list-item;
+                        accessible-label: row.header ? row.text + " " + row.count
+                            : (row.user ? row.text + ", " + root.user-badge : row.text);
+                        accessible-expandable: row.header;
+                        accessible-expanded: row.header && row.open;
+                        accessible-item-selectable: !row.header;
+                        accessible-item-selected: chosen;
+                        accessible-action-default => { root.pick(i); }
+                        HorizontalLayout {
+                            padding-left: row.header ? 8px : 28px;
+                            padding-right: 8px;
+                            spacing: 8px;
+                            if row.header: Path {
+                                width: 12px;
+                                height: 12px;
+                                y: (parent.height - self.height) / 2;
+                                viewbox-width: 12;
+                                viewbox-height: 12;
+                                commands: row.open ? "M 2 4 L 6 8 L 10 4" : "M 4 2 L 8 6 L 4 10";
+                                stroke: Theme.text-dim;
+                                stroke-width: 1.5px;
+                                stroke-line-cap: round;
+                                stroke-line-join: round;
+                            }
+                            Text {
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                text: row.text;
+                                font-size: row.header ? Theme.text-caption : Theme.text-body-sm;
+                                font-weight: row.header || chosen ? 700 : 500;
+                                color: chosen ? Theme.accent : (row.header ? Theme.text-dim : Theme.text);
+                            }
+                            if row.header || row.user: Text {
+                                vertical-alignment: center;
+                                text: row.header ? row.count : root.user-badge;
+                                font-size: Theme.text-caption;
+                                color: Theme.text-dim;
+                            }
+                        }
+                        TouchArea {
+                            pointer-event(event) => {
+                                if (event.kind == PointerEventKind.move) { root.hi = i; }
+                            }
+                            clicked => { root.pick(i); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ── 세그먼트 (옵션 2~3개 고정인 행): 바탕 raised, 선택 칸 surface + 그림자 ──
 export component UnimSeg inherits Rectangle {
     in property <[string]> model;
