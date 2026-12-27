@@ -2,7 +2,7 @@
 .SYNOPSIS
     본 MSI 의 음성 조각(installer/wix/unim-voice.wxs)에 들어갈 DLL 컴포넌트 조각(.wxi)을 만든다.
 .DESCRIPTION
-    스테이지 폴더의 transcribe.dll 과 ggml*.dll 을 모두 컴포넌트 하나씩으로 적는다.
+    스테이지 폴더의 transcribe.dll, ggml*.dll, Visual C++ 런타임을 모두 컴포넌트 하나씩으로 적는다.
     DLL 목록은 dynamic-backends 빌드가 정하므로(ISA 별 CPU 변형, Vulkan) 손으로 적지 않는다.
     컴포넌트 GUID 는 "*" (경로 기반 자동 생성, 같은 경로면 같은 값).
 #>
@@ -14,7 +14,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $dlls = @(Get-ChildItem -LiteralPath $DllDir -Filter *.dll |
-          Where-Object { $_.Name -match '^(transcribe|ggml.*)\.dll$' } | Sort-Object Name)
+          Where-Object { $_.Name -match '^(transcribe|ggml.*|vcruntime140.*|msvcp140.*)\.dll$' } | Sort-Object Name)
 if (-not ($dlls | Where-Object { $_.Name -eq 'transcribe.dll' })) { throw "transcribe.dll 없음: $DllDir" }
 if (-not ($dlls | Where-Object { $_.Name -like 'ggml*.dll' })) { throw "ggml*.dll 없음: $DllDir" }
 

@@ -90,6 +90,9 @@ $EXPECTED_FILES = @(
     @{ Rel = 'unim-keymap-studio.exe';             Comp = 'UnimKeymapStudioExe' },
     @{ Rel = 'unim-cli.exe';                       Comp = 'UnimCliExe'          },
     @{ Rel = 'unim-popup-win.exe';                 Comp = 'UnimPopupWinExe'     },
+    @{ Rel = 'vcruntime140.dll';                   Comp = 'CrtVcruntime140'     },
+    @{ Rel = 'vcruntime140_1.dll';                 Comp = 'CrtVcruntime140_1'   },
+    @{ Rel = 'msvcp140.dll';                       Comp = 'CrtMsvcp140'         },
     @{ Rel = 'LICENSE.txt';                        Comp = 'LicenseFile'         },
     @{ Rel = 'NOTICE.txt';                         Comp = 'LicenseFile'         },
     @{ Rel = 'LICENSES\libhangul-hanja.LICENSE';   Comp = 'ThirdPartyLicenses'  },
@@ -541,7 +544,7 @@ function Test-DllLoad {
     $text.Split("`n") | ForEach-Object { if ($_.Trim()) { Write-Host ('  ' + $_.TrimEnd()) } }
     if ($code -eq 0) {
         Add-Result -Name "DLL 로드: $Label" -Status PASS `
-                   -Detail 'LoadLibraryW + DllGetClassObject OK (주의: 이 러너는 VS 빌드툴 설치로 vcruntime140/msvcp140 이 상시 존재 — 재배포 패키지(vcredist) 누락은 이 프로브로 못 잡는다)'
+                   -Detail 'LoadLibraryW + DllGetClassObject OK (주의: 이 러너는 VS 빌드툴 설치로 vcruntime140/msvcp140 이 상시 존재 — 런타임 누락은 check-msi-runtime.ps1 이 본다)'
     } else {
         Add-Result -Name "DLL 로드: $Label" -Status FAIL -Detail "프로브 exit=$code (로그: $LogPath)"
     }
