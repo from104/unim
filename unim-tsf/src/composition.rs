@@ -771,6 +771,12 @@ impl CompositionManager {
         // 안에서 호출하면 안 되므로(동기 락 보유 중) 반드시 이 시점에 호출.
         let synth_req = self.synth_slot.lock().unwrap().take();
         if let Some((d, c, p, _before_len)) = synth_req {
+            // 앱이 멈춘 사이 다른 창이 앞에 왔으면 배치가 그 창의 글을 지운다 — 고치지 않은 것으로 끝낸다.
+            if !crate::synth_input::foreground_is_ours() {
+                self.composition = None;
+                self.edit_failed.set(true);
+                return ReplaceOutcome::Normal;
+            }
             // synth 폴백: 삭제+삽입을 SendInput(BS+UNICODE)으로 처리. edit session 이 만든
             // composition 은 없다(슬롯 기록만) → 추적 비움. SendInput 은 반드시 edit
             // session(COM lock) 밖인 이 시점에서 호출한다.

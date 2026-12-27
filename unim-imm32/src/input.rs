@@ -234,10 +234,14 @@ pub fn should_consume(ctx: &ImeContext, cfg: &Config, vkey: u32, key_state: *con
     // 비밀번호/PIN 필드(content_purpose 감지 시)에서는 소비하지 않는다 — IMM32 에는
     // ATF 버퍼가 없어 소비 이득이 0 인데, 비번 문자를 WM_CHAR 대신 IME 결과 문자열
     // 경로로 우회시키는 호환성 리스크만 남기 때문. 통과시키면 앱이 문자를 직접 받는다.
+    // 영문 자판이 QWERTY 가 아니면(Colemak 등) 글자를 바꿔 넣는 것이 엔진이라 교정이 꺼져도 소비한다.
     if engine.input_category() == InputCategory::English
         && keycode.is_character_key()
-        && cfg.engine.auto_typefix.enabled
-        && cfg.engine.auto_typefix.forward
+        && ((cfg.engine.auto_typefix.enabled && cfg.engine.auto_typefix.forward)
+            || !matches!(
+                cfg.engine.english.layout.trim().to_ascii_lowercase().as_str(),
+                "" | unim::config::ENGLISH_LAYOUT_QWERTY
+            ))
         && !engine.content_purpose().should_block_hangul()
     {
         return true;
