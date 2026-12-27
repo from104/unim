@@ -646,14 +646,14 @@ Auto-handling does not run in an X11 session (since 0.5.1 it runs in every Wayla
 
 An upstream limit the input method cannot fix.
 
-- **GNOME**: opening the overview with the Super key, or another window coming to the front by itself, drops the composing text — a mutter bug ([mutter#4293](https://gitlab.gnome.org/GNOME/mutter/-/issues/4293)). Switching with Alt+Tab, Alt+Esc or Super+Tab keeps it (checked on GNOME 48.7 and 50.1).
+- **GNOME 48 and later**: opening the overview with the Super key, or another window coming to the front by itself, drops the composing text — a mutter bug ([mutter#4293](https://gitlab.gnome.org/GNOME/mutter/-/issues/4293)). Switching with Alt+Tab, Alt+Esc or Super+Tab keeps it (checked on GNOME 48.7 and 50.1).
 - **`input-method-v2` compositors such as sway and labwc**: moving to another window drops the composing text — the protocol offers no way to commit the composition of a window that lost focus.
 
 (The UNIM-side bug that dropped composing text on focus changes across Wayland was fixed in 0.5.1.)
 
 ### Fix
 
-Commit with `Space` or `Enter` before switching windows, or on GNOME switch with Alt+Tab.
+Commit with `Space` or `Enter` before switching windows, or on GNOME switch with Alt+Tab or a mouse click.
 
 ---
 
@@ -1169,7 +1169,7 @@ Windows support was newly added in v0.4.0. Below are the limitations known as of
 | 32-bit apps such as KakaoTalk and Hancom Office | ✅ Supported (limited verification) | Covered by also installing the 32-bit input method (`unim_tsf32.dll`). If it does not appear, see §2-W |
 | Individual symptoms inside 32-bit apps | ❓ Unverified | Hangul input itself is confirmed, but per-app details are outside what has been tested |
 | Word-level composition in legacy-input (IMM32) apps | ⚠️ Known limitation | Apps that take input through IMM32, such as KakaoTalk, Hancom Hangul and Telegram, compose one syllable at a time even when the commit unit is "word". That path handles only one composing character |
-| Fields where snippets do not expand | ⚠️ Known limitation | Standard legacy fields (WinForms and others) do not expand snippets. In IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others) a snippet expands only when the two dots of `..` are typed within 0.25 seconds of each other, and not when the mouse was moved or pressed meanwhile or the text has several lines or more than 500 characters. This is deliberate, so the wrong text is never deleted |
+| Fields where snippets do not expand | ⚠️ Known limitation | Standard legacy fields (WinForms and others) do not expand snippets. In IMM32 apps (KakaoTalk, Hancom Hangul, Telegram and others) a snippet expands only when the two dots of `..` are typed within 0.25 seconds of each other, and not when the mouse was moved or pressed meanwhile or the text has line breaks or tabs, or more than 500 characters. This is deliberate, so the wrong text is never deleted |
 | Tray icon / resident indicator | ❌ Not present | On Windows the **UNIM button in the language bar (input indicator)** fills that role |
 | `unim-cli` command-line tool | ⚠️ Partial | Ships in the MSI since 0.5.1 (added to the system PATH). Config read/write, dictionaries, Korean/English conversion and `voice model` commands work; commands that need the daemon (`trigger`, `commit-text`, `daemon`, `voice toggle/start/stop`) print a Windows-unsupported notice and exit |
 | Sandboxed Microsoft Store (UWP) apps | ⚠️ Known limitation | They cannot open the shared store behind "all windows share Korean/English state" (`mode_sharing: Global`, the default), so they keep their own Korean/English state. Other apps (including elevated ones) are shared |
