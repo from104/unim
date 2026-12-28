@@ -1463,7 +1463,7 @@ unim-cli -o out.txt input.txt                 # File I/O
 ```
 
 Supported layouts:
-- Korean: `2bul`, `390`, `391`, `noshift` (Sebeolsik no-shift)
+- Korean: `2bul`, `390`, `391`, `noshift` (Sebeolsik no-shift), `anmatae` (Ahnmatae). For any other built-in or user layout, give its name (e.g. `-k ko_3bul_p3`); `unim-cli config layout list` shows the names
 - English: `qwerty`, `dvorak`, `colemak`, `colemak_dh`, `workman`
 
 ### 7.2 Settings management

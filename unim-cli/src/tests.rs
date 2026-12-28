@@ -133,3 +133,19 @@ fn snippet_default_hotkeys_have_no_warnings() {
     );
     assert!(w.is_empty() && !unknown, "{w:?}");
 }
+
+/// 변환 옵션 `-k` 는 짧은 이름과 설정에서 고를 수 있는 모든 한글 자판을 받는다.
+#[test]
+fn korean_keyboard_option_accepts_every_korean_layout() {
+    use clap::Parser;
+    let parse = |k: &str| super::args::Cli::try_parse_from(["unim-cli", "-k", k]).map(|c| c.korean_keyboard);
+    for (short, name) in [("2bul", "ko_2bulstd"), ("390", "ko_3bul390"), ("noshift", "ko_3bul_noshift"), ("anmatae", "ko_3bul_anmatae")] {
+        assert_eq!(parse(short).ok().as_deref(), Some(name));
+    }
+    for name in unim::config::KOREAN_LAYOUT_BUILTINS {
+        assert_eq!(parse(name).ok().as_deref(), Some(*name));
+    }
+    for bad in ["ko_nope", "en_qwerty", ""] {
+        assert!(parse(bad).is_err(), "{bad}");
+    }
+}

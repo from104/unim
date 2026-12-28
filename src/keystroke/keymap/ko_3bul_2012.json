@@ -44,7 +44,8 @@
       { "first": "ㅜ", "second": "ㅓ", "result": "ㅝ" },
       { "first": "ㅜ", "second": "ㅔ", "result": "ㅞ" },
       { "first": "ㅜ", "second": "ㅣ", "result": "ㅟ" },
-      { "first": "ㅡ", "second": "ㅣ", "result": "ㅢ" }
+      { "first": "ㅡ", "second": "ㅣ", "result": "ㅢ" },
+      { "first": "ㅣ", "second": "ㅐ", "result": "ㅒ" }
     ],
     "jong": [
       { "first": "ᆨ", "second": "ᆨ", "result": "ᆩ" },

@@ -1,7 +1,10 @@
 //! 명령줄 인자 정의
 
 use clap::{Parser, Subcommand, ValueEnum};
+use rust_i18n::t;
 use std::path::PathBuf;
+use unim::config::{KOREAN_LAYOUT_BUILTINS, normalize_korean_layout_name};
+use unim::keystroke::profile::{ProfileRegistry, resolve_inherits};
 use super::{h, snippet_cmd, voice_engine_help, voice_model};
 
 /// UNIM-cli: Korean/English keyboard converter + settings manager
@@ -43,12 +46,12 @@ pub(super) struct Cli {
     pub(super) decompose: bool,
 
     #[arg(
-        short = 'k', long = "korean-keyboard", value_enum,
-        default_value_t = KeyboardMode::TwoBulStd,
+        short = 'k', long = "korean-keyboard", value_name = "LAYOUT",
+        default_value = "2bul", value_parser = parse_korean_keyboard,
         help = h("help_cli_korean_keyboard_short"),
         long_help = h("help_cli_korean_keyboard_long"),
     )]
-    pub(super) korean_keyboard: KeyboardMode,
+    pub(super) korean_keyboard: String,
 
     #[arg(
         short = 'e', long = "english-keyboard", value_enum,
@@ -528,24 +531,33 @@ pub(super) enum LayoutAction {
     },
 }
 
-/// 한국어 자판 모드 (변환용)
-#[derive(Clone, Copy, Debug, ValueEnum)]
-pub(super) enum KeyboardMode {
-    /// 두벌식 표준 자판
-    #[value(name = "2bul")]
-    TwoBulStd,
-    /// 세벌식 390 자판
-    #[value(name = "390")]
-    ThreeBul390,
-    /// 세벌식 391 자판
-    #[value(name = "391")]
-    ThreeBul391,
-    /// 세벌식 순아래 자판
-    #[value(name = "noshift")]
-    ThreeBulNoShift,
-    /// 쿼티형 세벌식 자판
-    #[value(name = "3bul_qwerty")]
-    ThreeBulQwerty,
+/// `-k` 값을 자판 이름으로 바꾼다. 짧은 이름 말고도 설정에서 고를 수 있는 한글 자판을 모두 받는다.
+fn parse_korean_keyboard(value: &str) -> Result<String, String> {
+    let name = match value {
+        "anmatae" => "ko_3bul_anmatae".to_string(),
+        "3bul_qwerty" => "ko_3bul_qwerty".to_string(),
+        other => normalize_korean_layout_name(other),
+    };
+    // 기본값도 여기를 지난다. 내장 자판이면 사용자 자판 폴더를 읽지 않는다.
+    if KOREAN_LAYOUT_BUILTINS.contains(&name.as_str()) {
+        return Ok(name);
+    }
+    let registry = ProfileRegistry::new();
+    // 상속을 풀지 못하는 자판은 변환할 때 두벌식으로 바뀌므로 여기서 거절한다.
+    let is_korean = |n: &str| {
+        registry.find_raw(n).is_some_and(|p| p.language == "korean" && resolve_inherits(&p, &registry).is_ok())
+    };
+    if is_korean(&name) {
+        return Ok(name);
+    }
+    let allowed: Vec<String> = registry.list_names().into_iter().filter(|n| is_korean(n)).collect();
+    Err(t!(
+        "error_invalid_layout",
+        kind = t!("korean_layout_label"),
+        value = value,
+        allowed = allowed.join(", ")
+    )
+    .to_string())
 }
 
 /// 영어 자판 모드 (변환용)

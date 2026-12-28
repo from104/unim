@@ -274,7 +274,7 @@ help_cli_decompose_short: "Decompose Korean text into an English keystroke strea
 help_cli_decompose_long: "Decompose Korean text into the keystrokes that would produce it on the chosen layout.\nExample: '안녕' -> 'dkssud'.\nMutually exclusive with --compose."
 
 help_cli_korean_keyboard_short: "Korean keyboard layout (default: 2bul)"
-help_cli_korean_keyboard_long: "Korean keyboard variant used during conversion.\n  2bul        : Dubeolsik standard (default)\n  390         : Sebeolsik 390\n  391         : Sebeolsik 391\n  noshift     : Sebeolsik no-shift\n  anmatae     : Ahnmatae (chord/moachigi)\n* Conversion-only — independent from the daemon's korean-layout config."
+help_cli_korean_keyboard_long: "Korean keyboard variant used during conversion.\n  2bul        : Dubeolsik standard (default)\n  390         : Sebeolsik 390\n  391         : Sebeolsik 391\n  noshift     : Sebeolsik no-shift\n  anmatae     : Ahnmatae (chord/moachigi)\n  Any other layout: give its name (e.g. ko_3bul_p3). List: unim-cli config layout list\n* Conversion-only — independent from the daemon's korean-layout config."
 
 help_cli_english_keyboard_short: "English keyboard layout (default: qwerty)"
 help_cli_english_keyboard_long: "English keyboard variant used during conversion.\n  qwerty     : QWERTY (default)\n  dvorak     : Dvorak\n  colemak    : Colemak\n  colemak_dh : Colemak-DH\n  workman    : Workman\n* Conversion-only — independent from the daemon's english-layout config."
