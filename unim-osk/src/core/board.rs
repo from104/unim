@@ -269,13 +269,13 @@ pub fn build(kind: BoardKind, tools: &[Tool]) -> Board {
         }
         BoardKind::OneHand => {
             let left: [Vec<Item>; 4] = [
-                joined(&[&chars("`123456"), &[key(14, 1.0, "⌫")]]),
+                joined(&[&chars("`123456"), &[key(14, 1.0, "@erase")]]),
                 joined(&[&[key(15, 1.0, "Tab")], &chars("qwert"), &[key(111, 1.0, "Del"), key(1, 1.0, "Esc")]]),
                 joined(&[&[modifier(Ctrl, 1.0)], &chars("asdfg"), &[key(28, 2.0, "Enter")]]),
                 joined(&[&[modifier(Shift, 1.0)], &chars("zxcvb"), &[key(57, 2.0, "Space")]]),
             ];
             let right: [Vec<Item>; 5] = [
-                joined(&[&chars("7890-=\\"), &[key(14, 1.0, "⌫")]]),
+                joined(&[&chars("7890-=\\"), &[key(14, 1.0, "@erase")]]),
                 joined(&[&chars("yuiop[]"), &[modifier(Alt, 1.0)]]),
                 joined(&[&chars("hjkl;'"), &[key(28, 2.0, "Enter")]]),
                 joined(&[&chars("nm,./"), &[key(103, 1.0, "↑"), modifier(Shift, 2.0)]]),
@@ -298,7 +298,7 @@ pub fn build(kind: BoardKind, tools: &[Tool]) -> Board {
         }
         BoardKind::Numpad => {
             let rows: [&[Item]; 5] = [
-                &[key(69, 1.0, "Num"), key(98, 1.0, "/"), key(55, 1.0, "*"), key(74, 1.0, "-"), key(14, 2.0, "⌫")],
+                &[key(69, 1.0, "Num"), key(98, 1.0, "/"), key(55, 1.0, "*"), key(74, 1.0, "-"), key(14, 2.0, "@erase")],
                 &[key(71, 1.0, "7"), key(72, 1.0, "8"), key(73, 1.0, "9"), key(78, 1.0, "+"), key(102, 1.0, "Home"), key(104, 1.0, "PgUp")],
                 &[key(75, 1.0, "4"), key(76, 1.0, "5"), key(77, 1.0, "6"), key(15, 1.0, "Tab"), key(107, 1.0, "End"), key(109, 1.0, "PgDn")],
                 &[key(79, 1.0, "1"), key(80, 1.0, "2"), key(81, 1.0, "3"), key(103, 1.0, "↑"), key(96, 2.0, "Enter")],
@@ -316,7 +316,7 @@ pub fn build(kind: BoardKind, tools: &[Tool]) -> Board {
 /// 키패드 자판: 열두 글쇠와 오른쪽 기둥, 아랫줄. 떨리는 손과 머물기에 맞게 한 칸 반 폭으로 놓는다.
 fn keypad_rows(b: &mut Builder) {
     let side: [Item; 4] = [
-        key(14, 1.5, "⌫"),
+        key(14, 1.5, "@erase"),
         (Action::PadNext, 1.5, None, ""),
         key(57, 1.5, "Space"),
         key(28, 1.5, "Enter"),

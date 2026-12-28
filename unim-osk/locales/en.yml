@@ -33,6 +33,7 @@ tool_pass: Click-through
 tool_rest: Pause
 tool_settings: Settings
 tool_hide: Close
+erase: Erase
 pad_layout: Keypad
 pad_next: Next letter
 a11y_dot: dot

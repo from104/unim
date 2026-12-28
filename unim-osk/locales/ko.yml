@@ -35,6 +35,7 @@ tool_pass: 누름 통과
 tool_rest: 쉬기
 tool_settings: 설정
 tool_hide: 닫기
+erase: 지우기
 pad_layout: 자판
 pad_next: 다음 글자
 a11y_dot: 아래아
