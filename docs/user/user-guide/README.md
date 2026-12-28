@@ -1427,7 +1427,7 @@ The **settings window (§5)** is the supported way to change settings. On the co
 
 Pick one on the **Layout** page of the settings window.
 
-- Korean: Dubeolsik standard (`ko_2bulstd`), Dubeolsik no-shift (`ko_2bul_noshift`), Sebeolsik 390, Sebeolsik 391, Sebeolsik no-shift
+- Korean: Dubeolsik standard (`ko_2bulstd`), Dubeolsik no-shift (`ko_2bul_noshift`), Sebeolsik 390, Sebeolsik 391, Sebeolsik no-shift, Ahnmatae, 3-P3, 3-P2, Sin-Sebeolsik P2
 - English: QWERTY, Dvorak, Colemak, Colemak-DH, Workman
 
 ### 7.2 Editing the config file

@@ -1,0 +1,107 @@
+{
+  "schema_version": 5,
+  "language": "korean",
+  "name": "ko_3bul_sin3_p2",
+  "type": "3bul",
+  "metadata": {
+    "display_name": {"ko": "신세벌식 P2", "en": "Sin-Sebeolsik P2"},
+    "author": "팥알 (pat.im)",
+    "license": "MIT",
+    "description": {
+      "ko": "팥알이 만든 신세벌식 개선판. 왼손 글쇠 하나가 첫소리 뒤에서는 모음, 모음 뒤에서는 받침이 되어 숫자열과 Shift 없이 한글을 친다(h r d = 넣).",
+      "en": "Improved Sin-Sebeolsik by 팥알 (pat.im). Each left-hand key is a vowel after an initial and a final after a vowel, so Hangul needs neither the number row nor Shift (h r d = 넣)."
+    },
+    "version": "1.0",
+    "source_url": "https://pat.im/1136",
+    "tags": ["korean", "3bul", "galma"]
+  },
+  "layout": {
+    "upper": {
+      "1st": ["~", "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "_", "+", "|"],
+      "2nd": ["ㅒ", "ㅑ", "ㅐ", "ㅓ", "ㅕ", "×", "○", "I", "O", ";", "{", "}"],
+      "3rd": ["ㅠ", "ㅖ", "ㅣ", "ㅏ", "ㅡ", "□", "'", "\"", "·", ":", "/"],
+      "4th": ["Z", "ㅛ", "ㅔ", "ㅗ", "ㅜ", "―", "…", "<", ">", "?"]
+    },
+    "lower": {
+      "1st": ["`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "\\"],
+      "2nd": ["ᆺ", "ᆯ", "ᆸ", "ᇀ", "ᆿ", "ㄹ", "ㄷ", "ㅁ", "ㅊ", "ㅍ", "[", "]"],
+      "3rd": ["ᆼ", "ᆫ", "ᇂ", "ᇁ", "ᆮ", "ㄴ", "ㅇ", "ㄱ", "ㅈ", "ㅂ", "ㅌ"],
+      "4th": ["ᆷ", "ᆻ", "ᆨ", "ᆽ", "ᆾ", "ㅅ", "ㅎ", ",", ".", "ㅋ"]
+    }
+  },
+  "combinations": {
+    "cho": [
+      { "first": "ㄱ", "second": "ㄱ", "result": "ㄲ" },
+      { "first": "ㄷ", "second": "ㄷ", "result": "ㄸ" },
+      { "first": "ㅂ", "second": "ㅂ", "result": "ㅃ" },
+      { "first": "ㅅ", "second": "ㅅ", "result": "ㅆ" },
+      { "first": "ㅈ", "second": "ㅈ", "result": "ㅉ" }
+    ],
+    "jung": [
+      { "first": "ㅗ", "second": "ㅏ", "result": "ㅘ" },
+      { "first": "ㅗ", "second": "ㅐ", "result": "ㅙ" },
+      { "first": "ㅗ", "second": "ㅣ", "result": "ㅚ" },
+      { "first": "ㅜ", "second": "ㅓ", "result": "ㅝ" },
+      { "first": "ㅜ", "second": "ㅔ", "result": "ㅞ" },
+      { "first": "ㅜ", "second": "ㅣ", "result": "ㅟ" },
+      { "first": "ㅡ", "second": "ㅣ", "result": "ㅢ" }
+    ],
+    "jong": [
+      { "first": "ᆨ", "second": "ᆨ", "result": "ᆩ" },
+      { "first": "ᆨ", "second": "ᆺ", "result": "ᆪ" },
+      { "first": "ᆫ", "second": "ᆽ", "result": "ᆬ" },
+      { "first": "ᆫ", "second": "ᇂ", "result": "ᆭ" },
+      { "first": "ᆯ", "second": "ᆨ", "result": "ᆰ" },
+      { "first": "ᆯ", "second": "ᆷ", "result": "ᆱ" },
+      { "first": "ᆯ", "second": "ᆸ", "result": "ᆲ" },
+      { "first": "ᆯ", "second": "ᆺ", "result": "ᆳ" },
+      { "first": "ᆯ", "second": "ᇀ", "result": "ᆴ" },
+      { "first": "ᆯ", "second": "ᇁ", "result": "ᆵ" },
+      { "first": "ᆯ", "second": "ᇂ", "result": "ᆶ" },
+      { "first": "ᆸ", "second": "ᆺ", "result": "ᆹ" },
+      { "first": "ᆺ", "second": "ᆺ", "result": "ᆻ" }
+    ]
+  },
+  "rule_sets": {
+    "double_final_ext": {
+      "active": false,
+      "description": {
+        "ko": "모음 뒤에서 Shift 와 함께 치면 겹받침(ㄳ·ㄵ·ㄼ·ㄽ·ㄾ·ㄿ 등)을 한 번에 넣습니다. 꺼져 있으면 홑받침을 이어 쳐서 만듭니다.",
+        "en": "After a vowel, Shift with a key types a double final (ㄳ ㄵ ㄼ ㄽ ㄾ ㄿ and so on) in one stroke. When off, type the two finals in turn."
+      },
+      "key_meta": {
+        "Q": {"galma": {"jong": "ᆳ"}},
+        "W": {"galma": {"jong": "ᆰ"}},
+        "E": {"galma": {"jong": "ᆲ"}},
+        "R": {"galma": {"jong": "ᆴ"}},
+        "A": {"galma": {"jong": "ᆪ"}},
+        "S": {"galma": {"jong": "ᆭ"}},
+        "D": {"galma": {"jong": "ᆶ"}},
+        "F": {"galma": {"jong": "ᆵ"}},
+        "Z": {"galma": {"jong": "ᆱ"}},
+        "X": {"galma": {"jong": "ᆹ"}},
+        "C": {"galma": {"jong": "ᆩ"}},
+        "V": {"galma": {"jong": "ᆬ"}}
+      }
+    }
+  },
+  "key_meta": {
+    "q": {"galma": {"jung": "ㅒ"}},
+    "w": {"galma": {"jung": "ㅑ"}},
+    "e": {"galma": {"jung": "ㅐ"}},
+    "r": {"galma": {"jung": "ㅓ"}},
+    "t": {"galma": {"jung": "ㅕ"}},
+    "i": {"vowel_combine_head": true, "galma": {"jung": "ㅡ"}},
+    "o": {"vowel_combine_head": true, "galma": {"jung": "ㅜ"}},
+    "a": {"galma": {"jung": "ㅠ"}},
+    "s": {"galma": {"jung": "ㅖ"}},
+    "d": {"galma": {"jung": "ㅣ"}},
+    "f": {"galma": {"jung": "ㅏ"}},
+    "g": {"galma": {"jung": "ㅡ"}},
+    "x": {"galma": {"jung": "ㅛ"}},
+    "c": {"galma": {"jung": "ㅔ"}},
+    "v": {"galma": {"jung": "ㅗ"}},
+    "b": {"galma": {"jung": "ㅜ"}},
+    "/": {"vowel_combine_head": true, "galma": {"jung": "ㅗ"}}
+  }
+}

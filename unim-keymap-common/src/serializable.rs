@@ -278,7 +278,7 @@ mod tests {
     use super::*;
     use unim::keystroke::profile::{load_builtin_profile, parse_profile_str};
 
-    /// 내장 한글 프로필 6종에 대해 read → serialize → re-parse 라운드트립.
+    /// 내장 한글 프로필 9종에 대해 read → serialize → re-parse 라운드트립.
     #[test]
     fn roundtrip_all_korean_builtins() {
         for name in [
@@ -288,6 +288,9 @@ mod tests {
             "ko_3bul391",
             "ko_3bul_noshift",
             "ko_3bul_anmatae",
+            "ko_3bul_p3",
+            "ko_3bul_p2",
+            "ko_3bul_sin3_p2",
         ] {
             let original = load_builtin_profile(name)
                 .unwrap_or_else(|e| panic!("load {name}: {e:?}"));

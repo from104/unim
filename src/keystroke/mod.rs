@@ -16,6 +16,9 @@ const KO_3BUL390: &str = include_str!("keymap/ko_3bul390.json");
 const KO_3BUL391: &str = include_str!("keymap/ko_3bul391.json");
 const KO_3BUL_NOSHIFT: &str = include_str!("keymap/ko_3bul_noshift.json");
 const KO_ANMATAE: &str = include_str!("keymap/ko_3bul_anmatae.json");
+const KO_3BUL_P3: &str = include_str!("keymap/ko_3bul_p3.json");
+const KO_3BUL_P2: &str = include_str!("keymap/ko_3bul_p2.json");
+const KO_3BUL_SIN3_P2: &str = include_str!("keymap/ko_3bul_sin3_p2.json");
 
 #[must_use]
 pub fn get_keymap_json(name: &str) -> &'static str {
@@ -30,6 +33,9 @@ pub fn get_keymap_json(name: &str) -> &'static str {
         "ko_3bul391" | "391" | "3bul391" => KO_3BUL391,
         "ko_3bul_noshift" | "noshift" | "3bul_noshift" => KO_3BUL_NOSHIFT,
         "ko_3bul_anmatae" | "ko_anmatae" | "anmatae" | "anmatae_2003" => KO_ANMATAE,
+        "ko_3bul_p3" => KO_3BUL_P3,
+        "ko_3bul_p2" => KO_3BUL_P2,
+        "ko_3bul_sin3_p2" => KO_3BUL_SIN3_P2,
         // "ko_2bulstd" | "2bul" 과 모르는 이름은 표준 두벌식
         _ => KO_2BULSTD,
     }

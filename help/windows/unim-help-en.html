@@ -1052,7 +1052,7 @@ appear as an inverted block instead of an underline.</p>
 <h4 id="user-guide--71-supported-layouts">7.1 Supported layouts</h4>
 <p>Pick one on the <strong>Layout</strong> page of the settings window.</p>
 <ul>
-<li>Korean: Dubeolsik standard (<code>ko_2bulstd</code>), Dubeolsik no-shift (<code>ko_2bul_noshift</code>), Sebeolsik 390, Sebeolsik 391, Sebeolsik no-shift</li>
+<li>Korean: Dubeolsik standard (<code>ko_2bulstd</code>), Dubeolsik no-shift (<code>ko_2bul_noshift</code>), Sebeolsik 390, Sebeolsik 391, Sebeolsik no-shift, Ahnmatae, 3-P3, 3-P2, Sin-Sebeolsik P2</li>
 <li>English: QWERTY, Dvorak, Colemak, Colemak-DH, Workman</li>
 </ul>
 <h4 id="user-guide--72-editing-the-config-file">7.2 Editing the config file</h4>
@@ -1296,7 +1296,7 @@ Each answer carries at least one line of "why it works that way" so you can use 
 <hr />
 <h3 id="faq--q7-what-layouts-exist-and-can-i-add-my-own">Q7. What layouts exist, and can I add my own?</h3>
 <h4 id="faq--built-in-korean-layouts">Built-in Korean layouts</h4>
-<p><code>ko_2bulstd</code> (Dubeolsik standard), <code>ko_2bul_noshift</code> (Dubeolsik without Shift), <code>ko_3bul390</code> (Sebeolsik 390), <code>ko_3bul391</code>, <code>ko_3bul_noshift</code>, <code>ko_3bul_anmatae</code> (Ahnmatae, chord/moachigi).</p>
+<p><code>ko_2bulstd</code> (Dubeolsik standard), <code>ko_2bul_noshift</code> (Dubeolsik without Shift), <code>ko_3bul390</code> (Sebeolsik 390), <code>ko_3bul391</code>, <code>ko_3bul_noshift</code>, <code>ko_3bul_anmatae</code> (Ahnmatae, chord/moachigi), <code>ko_3bul_p3</code> (3-P3), <code>ko_3bul_p2</code> (3-P2), <code>ko_3bul_sin3_p2</code> (Sin-Sebeolsik P2).</p>
 <h5 id="faq--dubeolsik-no-shift-ko_2bul_noshift">Dubeolsik no-shift (<code>ko_2bul_noshift</code>)</h5>
 <p>The 2-set layout without Shift. Keys are where the standard layout has them; only these rules are added.</p>
 <div class="tablewrap"><table><thead><tr><th>Keys</th><th>Result</th><th>Note</th></tr></thead><tbody>
@@ -1308,6 +1308,15 @@ Each answer carries at least one line of "why it works that way" so you can use 
 </tbody></table>
 </div>
 <p>In apps connected through IBus, and in legacy fields and IMM32 apps (other than terminals) on Windows, the already committed syllable cannot be rewritten, so nothing is pulled and the text stays as typed. In Windows terminals, moving or clicking the mouse while typing the word also stops the pull.</p>
+<h5 id="faq--3-p3-3-p2-and-sin-sebeolsik-p2-galma">3-P3, 3-P2 and Sin-Sebeolsik P2 (galma)</h5>
+<p>Three-set layouts made by <a href="https://pat.im">팥알</a>. One key types a vowel after an initial and a final consonant after a vowel, so you press Shift less. On all three, <code>h</code> <code>r</code> <code>d</code> gives <code>넣</code>.</p>
+<div class="tablewrap"><table><thead><tr><th>Layout</th><th>Notes</th><th>Chart</th></tr></thead><tbody>
+<tr><td>3-P3 (<code>ko_3bul_p3</code>)</td><td>Based on the classic Sebeolsik. Digits are on three right-hand rows with Shift, like a numeric keypad</td><td><a href="https://pat.im/1128">pat.im/1128</a></td></tr>
+<tr><td>3-P2 (<code>ko_3bul_p2</code>)</td><td>Hangul is the same as 3-P3. Digits are on two right-hand rows with Shift</td><td><a href="https://pat.im/1128">pat.im/1128</a></td></tr>
+<tr><td>Sin-Sebeolsik P2 (<code>ko_3bul_sin3_p2</code>)</td><td>Hangul needs neither the number row nor Shift</td><td><a href="https://pat.im/1136">pat.im/1136</a></td></tr>
+</tbody></table>
+</div>
+<p>Turn on the double-final option (<code>double_final_ext</code>) under Layout Options in the settings app to type a double final in one stroke with Shift after a vowel (<code>m</code> <code>f</code> <code>E</code> = <code>핥</code> on 3-P3). The symbol extension and old Hangul of the original layouts are not supported.</p>
 <blockquote>
 <p>Note: Qwerty Sebeolsik (<code>ko_3bul_qwerty</code>) is preserved as a research reference, not as a built-in.
 Copy <code>docs/references/keymaps/ko_3bul_qwerty_v2.json</code> to <code>~/.config/unim/layouts/ko_3bul_qwerty.json</code> to activate it as a user profile.</p>

@@ -1498,7 +1498,7 @@ systemctl --user start unim-daemon
 <hr />
 <h3 id="faq--q7-자판은-어떤-게-있고-새로-추가할-수-있나">Q7. 자판은 어떤 게 있고, 새로 추가할 수 있나?</h3>
 <h4 id="faq--내장-한국어-자판">내장 한국어 자판</h4>
-<p><code>ko_2bulstd</code>(두벌식 표준), <code>ko_2bul_noshift</code>(두벌식 순아래, Shift 없이 입력), <code>ko_3bul390</code>(세벌식 390), <code>ko_3bul391</code>(세벌식 391), <code>ko_3bul_noshift</code>(세벌식 순아래), <code>ko_3bul_anmatae</code>(안마태, 모아치기).</p>
+<p><code>ko_2bulstd</code>(두벌식 표준), <code>ko_2bul_noshift</code>(두벌식 순아래, Shift 없이 입력), <code>ko_3bul390</code>(세벌식 390), <code>ko_3bul391</code>(세벌식 391), <code>ko_3bul_noshift</code>(세벌식 순아래), <code>ko_3bul_anmatae</code>(안마태, 모아치기), <code>ko_3bul_p3</code>(3-P3), <code>ko_3bul_p2</code>(3-P2), <code>ko_3bul_sin3_p2</code>(신세벌식 P2).</p>
 <h5 id="faq--두벌식-순아래-ko_2bul_noshift">두벌식 순아래 (<code>ko_2bul_noshift</code>)</h5>
 <p>Shift 없이 치는 두벌식이다. 자판 배열은 표준 두벌식과 같고 아래 규칙만 더해진다.</p>
 <div class="tablewrap"><table><thead><tr><th>치는 키</th><th>결과</th><th>설명</th></tr></thead><tbody>
@@ -1510,6 +1510,15 @@ systemctl --user start unim-daemon
 </tbody></table>
 </div>
 <p>IBus 로 연결된 앱과 Windows 의 옛 입력란·IMM32 앱(터미널 제외)에서는 이미 확정된 앞 글자를 고칠 수 없어 끌어오지 않고 친 그대로 둔다. Windows 터미널에서는 낱말을 치는 중에 마우스를 움직이거나 누르면 끌어오지 않는다.</p>
+<h5 id="faq--3-p33-p2신세벌식-p2-갈마들이">3-P3·3-P2·신세벌식 P2 (갈마들이)</h5>
+<p><a href="https://pat.im">팥알</a> 님이 만든 세벌식 자판이다. 글쇠 하나가 첫소리 뒤에서는 모음, 모음 뒤에서는 받침이 되어 Shift 를 덜 누른다. 세 자판 모두 <code>h</code> <code>r</code> <code>d</code> 를 치면 <code>넣</code> 이 된다.</p>
+<div class="tablewrap"><table><thead><tr><th>자판</th><th>특징</th><th>배열표</th></tr></thead><tbody>
+<tr><td>3-P3 (<code>ko_3bul_p3</code>)</td><td>공세벌식 계열. 숫자는 Shift 와 함께 오른손 세 줄(숫자패드 모양)</td><td><a href="https://pat.im/1128">pat.im/1128</a></td></tr>
+<tr><td>3-P2 (<code>ko_3bul_p2</code>)</td><td>한글 배열은 3-P3 과 같다. 숫자는 Shift 와 함께 오른손 두 줄</td><td><a href="https://pat.im/1128">pat.im/1128</a></td></tr>
+<tr><td>신세벌식 P2 (<code>ko_3bul_sin3_p2</code>)</td><td>한글을 치는 데 숫자열과 Shift 를 쓰지 않는다</td><td><a href="https://pat.im/1136">pat.im/1136</a></td></tr>
+</tbody></table>
+</div>
+<p>설정 앱 「자판 옵션」에서 「겹받침 확장」(<code>double_final_ext</code>)을 켜면 모음 뒤에서 Shift 와 함께 겹받침을 한 번에 넣는다(3-P3 에서 <code>m</code> <code>f</code> <code>E</code> = <code>핥</code>). 원 자판의 기호 확장 배열과 옛한글은 지원하지 않는다.</p>
 <blockquote>
 <p>참고: 쿼티형 세벌식(<code>ko_3bul_qwerty</code>)은 빌트인이 아닌 연구 자료로만 보존된다.
 <code>docs/references/keymaps/ko_3bul_qwerty_v2.json</code>을 <code>~/.config/unim/layouts/ko_3bul_qwerty.json</code>으로 복사하면 사용자 프로필로 활성화된다.</p>
