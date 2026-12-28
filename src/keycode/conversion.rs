@@ -43,6 +43,7 @@ impl KeyCode {
     ///
     /// 변환된 `KeyCode`, 매핑되지 않은 경우 `KeyCode::Unknown`
     #[must_use]
+    #[allow(clippy::too_many_lines)] // 글쇠 표
     pub fn from_evdev_keycode(code: u16) -> Self {
         match code {
             // 알파벳
@@ -133,6 +134,25 @@ impl KeyCode {
             105 => KeyCode::Left,
             108 => KeyCode::Down,
             103 => KeyCode::Up,
+
+            // 숫자패드
+            69 => KeyCode::NumLock,
+            98 => KeyCode::KpDivide,
+            55 => KeyCode::KpMultiply,
+            74 => KeyCode::KpSubtract,
+            78 => KeyCode::KpAdd,
+            96 => KeyCode::KpEnter,
+            71 => KeyCode::Kp7,
+            72 => KeyCode::Kp8,
+            73 => KeyCode::Kp9,
+            75 => KeyCode::Kp4,
+            76 => KeyCode::Kp5,
+            77 => KeyCode::Kp6,
+            79 => KeyCode::Kp1,
+            80 => KeyCode::Kp2,
+            81 => KeyCode::Kp3,
+            82 => KeyCode::Kp0,
+            83 => KeyCode::KpDecimal,
 
             // 한국어/한자
             122 => KeyCode::Korean,
@@ -369,6 +389,7 @@ impl KeyCode {
     ///
     /// 변환된 `KeyCode`, 매핑되지 않은 경우 `KeyCode::Unknown`
     #[must_use]
+    #[allow(clippy::too_many_lines)] // 글쇠 표
     pub fn from_win32_vk(vk: u16) -> Self {
         match vk {
             // 알파벳 (VK_A=0x41 ~ VK_Z=0x5A)
@@ -460,6 +481,24 @@ impl KeyCode {
             0x28 => KeyCode::Down,  // VK_DOWN
             0x26 => KeyCode::Up,    // VK_UP
 
+            // 숫자패드 (Enter 는 본 자판과 같은 VK_RETURN 이라 구별되지 않는다)
+            0x90 => KeyCode::NumLock,
+            0x60 => KeyCode::Kp0,
+            0x61 => KeyCode::Kp1,
+            0x62 => KeyCode::Kp2,
+            0x63 => KeyCode::Kp3,
+            0x64 => KeyCode::Kp4,
+            0x65 => KeyCode::Kp5,
+            0x66 => KeyCode::Kp6,
+            0x67 => KeyCode::Kp7,
+            0x68 => KeyCode::Kp8,
+            0x69 => KeyCode::Kp9,
+            0x6A => KeyCode::KpMultiply,
+            0x6B => KeyCode::KpAdd,
+            0x6D => KeyCode::KpSubtract,
+            0x6E => KeyCode::KpDecimal,
+            0x6F => KeyCode::KpDivide,
+
             // 한국어/한자
             0x15 => KeyCode::Korean, // VK_HANGUL
             0x19 => KeyCode::Hanja,  // VK_HANJA
@@ -486,6 +525,7 @@ impl KeyCode {
 
     /// `KeyCode`의 설정용 이름을 반환합니다.
     #[must_use]
+    #[allow(clippy::too_many_lines)] // 글쇠 표
     pub fn name(&self) -> &'static str {
         match self {
             KeyCode::A => "A",
@@ -563,6 +603,23 @@ impl KeyCode {
             KeyCode::Left => "Left",
             KeyCode::Down => "Down",
             KeyCode::Up => "Up",
+            KeyCode::NumLock => "NumLock",
+            KeyCode::KpDivide => "KpDivide",
+            KeyCode::KpMultiply => "KpMultiply",
+            KeyCode::KpSubtract => "KpSubtract",
+            KeyCode::KpAdd => "KpAdd",
+            KeyCode::KpEnter => "KpEnter",
+            KeyCode::Kp7 => "Kp7",
+            KeyCode::Kp8 => "Kp8",
+            KeyCode::Kp9 => "Kp9",
+            KeyCode::Kp4 => "Kp4",
+            KeyCode::Kp5 => "Kp5",
+            KeyCode::Kp6 => "Kp6",
+            KeyCode::Kp1 => "Kp1",
+            KeyCode::Kp2 => "Kp2",
+            KeyCode::Kp3 => "Kp3",
+            KeyCode::Kp0 => "Kp0",
+            KeyCode::KpDecimal => "KpDecimal",
             KeyCode::Korean => "Korean",
             KeyCode::Hanja => "Hanja",
             KeyCode::LeftControl => "LeftControl",
@@ -579,6 +636,7 @@ impl KeyCode {
 
     /// 설정용 이름에서 `KeyCode`로 변환합니다.
     #[must_use]
+    #[allow(clippy::too_many_lines)] // 글쇠 표
     pub fn from_name(name: &str) -> Self {
         match name {
             "A" => KeyCode::A,
@@ -656,6 +714,23 @@ impl KeyCode {
             "Left" => KeyCode::Left,
             "Down" => KeyCode::Down,
             "Up" => KeyCode::Up,
+            "NumLock" => KeyCode::NumLock,
+            "KpDivide" => KeyCode::KpDivide,
+            "KpMultiply" => KeyCode::KpMultiply,
+            "KpSubtract" => KeyCode::KpSubtract,
+            "KpAdd" => KeyCode::KpAdd,
+            "KpEnter" => KeyCode::KpEnter,
+            "Kp7" => KeyCode::Kp7,
+            "Kp8" => KeyCode::Kp8,
+            "Kp9" => KeyCode::Kp9,
+            "Kp4" => KeyCode::Kp4,
+            "Kp5" => KeyCode::Kp5,
+            "Kp6" => KeyCode::Kp6,
+            "Kp1" => KeyCode::Kp1,
+            "Kp2" => KeyCode::Kp2,
+            "Kp3" => KeyCode::Kp3,
+            "Kp0" => KeyCode::Kp0,
+            "KpDecimal" => KeyCode::KpDecimal,
             "Korean" => KeyCode::Korean,
             "Hanja" => KeyCode::Hanja,
             "LeftControl" => KeyCode::LeftControl,

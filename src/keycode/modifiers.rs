@@ -46,6 +46,7 @@ impl ModifierState {
         const LOCK_MASK: u32 = 1 << 1;
         const CONTROL_MASK: u32 = 1 << 2;
         const MOD1_MASK: u32 = 1 << 3; // Alt
+        const MOD2_MASK: u32 = 1 << 4; // NumLock
         const MOD4_MASK: u32 = 1 << 6; // Super
 
         Self {
@@ -54,7 +55,7 @@ impl ModifierState {
             alt: (mask & MOD1_MASK) != 0,
             super_key: (mask & MOD4_MASK) != 0,
             caps_lock: (mask & LOCK_MASK) != 0,
-            num_lock: false, // X11에서 별도 처리 필요
+            num_lock: (mask & MOD2_MASK) != 0,
         }
     }
 

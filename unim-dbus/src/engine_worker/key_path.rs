@@ -249,10 +249,12 @@ impl WorkerState {
     /// (ATF 갈래는 `press_key` 의 `ATF_HOTKEY_DEBOUNCE` 가 기존 커버 → 제외해
     ///  off 시 변화 0 보장. off 면 첫 조건 탈락 + 트래커 미갱신으로 오버헤드 0.)
     fn suppress_key_repeat(&mut self, engine: &InputEngine, input: KeyInput) -> Option<EngineResponse> {
-        let KeyInput { context_id, keycode, state, key, .. } = input;
+        let KeyInput { context_id, keycode, state, key, modifier, .. } = input;
         if !self.config.engine.ignore_key_repeat {
             return None;
         }
+        // 키패드 자판의 글쇠는 글자 키로, `/` 는 전환키로 본다. `-`(지우기)는 Backspace 처럼 반복한다.
+        let pad = engine.wants_keypad(key, modifier) && key != KeyCode::KpSubtract;
         let now = std::time::Instant::now();
         let inferred =
             infer_repeat_fallback(self.last_key_presses.get(&context_id), keycode, now);
@@ -260,7 +262,10 @@ impl WorkerState {
             true,
             state,
             inferred,
-            RepeatKeyKind::of(engine.is_toggle_key(key), key.is_character_key()),
+            RepeatKeyKind::of(
+                engine.is_toggle_key(key) || (pad && key == KeyCode::KpDivide),
+                key.is_character_key() || pad,
+            ),
             engine.input_category() == unim::config::InputCategory::Korean,
         );
         // 억제 여부 무관 갱신 — 연속 반복이 계속 창 안에 머물러 계속 억제되도록.
@@ -347,6 +352,8 @@ impl WorkerState {
 
         // 키 처리
         engine.set_now_ms(mono_ms());
+        // 키패드 자판의 글쇠는 본 자판 오타가 될 수 없다 — 자동 오타 교정에서 뺀다.
+        let pad_key = engine.wants_keypad(key, modifier);
         let result = engine.press_key(key, modifier, &self.config);
         // 한자키 판정 보류(push 전용, R7·R8): 키는 소비·팝업 없음으로 즉시 응답하고,
         // 응답의 `deferred_hanja`(기한)로 서비스가 타이머를 건다. 재판정은
@@ -405,9 +412,10 @@ impl WorkerState {
             && hanja_repl.is_none()
             && !follow.snippet_replaced
             && pull_retract == 0
+            && !pad_key
         {
             step.replacement = self.detect_typefix(engine, input, &mut step, follow);
-        } else if step.mode_changed.is_some() || popup_action.is_some() {
+        } else if step.mode_changed.is_some() || popup_action.is_some() || pad_key {
             // 모드 변경 또는 팝업 활성 → 버퍼 초기화.
             // 모드 변경 옵저버 처리는 이미 mode_changed 감지 블록에서 완료됨.
             self.keystroke_buffers.remove(&context_id);
@@ -436,6 +444,11 @@ impl WorkerState {
             snip.and_then(|r| self.emit_snippet_replacement(context_id, &r, &mut step));
         if pull_retract > 0 {
             emit_pull_replacement(engine, pull_retract, &mut step);
+        }
+        // 조합이 없을 때의 숫자패드 `-`: 앱에 Backspace 를 한 번 보낸다. 확정문·preedit 이 모두 빈
+        // `(1, "", "")` 는 프런트가 글자 삭제 대신 Backspace 글쇠로 옮긴다(선택 영역도 지워지게).
+        if engine.take_key_backspace() {
+            step.replacement = Some((1, String::new(), String::new()));
         }
         // ATF 교정 프레임은 문서를 바꿨다 — 대상③ 신선도를 낡음으로(한자 교체는 엔진이
         // 이미 표시했다).

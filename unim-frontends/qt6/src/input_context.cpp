@@ -204,6 +204,15 @@ UnimInputContext::UnimInputContext()
                 return;
             }
 
+            // 키패드 자판의 숫자패드 '-': 앱에 Backspace 글쇠를 보낸다(선택 영역도 지워진다).
+            if (deleteChars == 1 && commitText.isEmpty() && preeditText.isEmpty()) {
+                QKeyEvent press(QEvent::KeyPress, Qt::Key_Backspace, Qt::NoModifier, QStringLiteral("\b"));
+                QCoreApplication::sendEvent(focusObj, &press);
+                QKeyEvent release(QEvent::KeyRelease, Qt::Key_Backspace, Qt::NoModifier, QStringLiteral("\b"));
+                QCoreApplication::sendEvent(focusObj, &release);
+                return;
+            }
+
             // [KONSOLE-DIAG] 진단: focusObject 클래스명 확인
             const char *className = focusObj->metaObject()->className();
             UNIM_DEBUG(QString::asprintf("AutoTypeFix focus class: %s",
@@ -480,6 +489,8 @@ bool UnimInputContext::filterEvent(const QEvent *event)
     if (keyEvent->modifiers() & Qt::ControlModifier) mod_state |= (1 << 2);
     if (keyEvent->modifiers() & Qt::AltModifier) mod_state |= (1 << 3);
     if (keyEvent->modifiers() & Qt::MetaModifier) mod_state |= (1 << 6); /* Super=Mod4 (from_x11_mask) */
+    /* NumLock=Mod2. Qt 수정자에는 없어 X11·Wayland 가 그대로 넘기는 XKB 비트를 본다(키패드 자판). */
+    if (keyEvent->nativeModifiers() & (1 << 4)) mod_state |= (1 << 4);
     /* repeat 태깅 — src/keycode/modifiers.rs 의 UNIM_KEY_REPEAT_MASK(1<<29)/UNIM_REPEAT_AWARE_MASK(1<<31)와 값 동기 */
     mod_state |= 0x80000000u;                              /* UNIM_REPEAT_AWARE_MASK */
     if (keyEvent->isAutoRepeat()) mod_state |= 0x20000000u; /* UNIM_KEY_REPEAT_MASK */

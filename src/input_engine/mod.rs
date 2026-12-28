@@ -14,6 +14,7 @@ mod engine;
 mod engine_state;
 mod hanja_lookup;
 mod hanja_word;
+mod keypad;
 mod popup_dispatch;
 mod press_key;
 mod snippet_track;
@@ -73,6 +74,8 @@ mod tests_surrounding_contract;
 mod tests_surrounding_word;
 #[cfg(test)]
 mod tests_snippet;
+#[cfg(test)]
+mod tests_keypad;
 
 /// 룰 B (`key_meta.context_alt`) 의 `to` 한 글자를 **이 자판이 그 키로 내는 자모**로 해석한다.
 ///
@@ -142,6 +145,7 @@ pub(crate) fn build_korean_context(
     // 폴백 컨텍스트에도 넣어 둔다 — 레이아웃 스냅샷 경로가 앞 컨텍스트 값을 옮겨 담는다.
     ctx.set_vowel_pull_stretch_cancel(config.engine.korean.vowel_pull.stretch_cancel);
     ctx.set_unpack_lone_double_override(config.engine.korean.unpack_lone_double.as_override());
+    ctx.set_keypad(keypad::load_keypad(registry, &config.engine.korean.keypad_layout), true);
     ctx
 }
 

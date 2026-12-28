@@ -4,10 +4,12 @@
 
 use std::path::{Path, PathBuf};
 
-use unim::keystroke::profile::{parse_profile_str, LayoutProfile, ProfileRegistry};
+use unim::keystroke::profile::builtin::BUILTIN_NAMES;
+use unim::keystroke::profile::keypad::{is_keypad_json, BUILTIN_KEYPAD_NAMES};
+use unim::keystroke::profile::{parse_keypad_str, parse_profile_str, KeypadProfile, LayoutProfile, ProfileRegistry};
 
 use crate::name_validator::{validate_new_name, NameConflict};
-use crate::serializable::{layout_user_dir, save_profile_json, validate_profile, SaveError};
+use crate::serializable::{layout_user_dir, layout_user_path, save_profile_json, validate_profile, SaveError};
 
 /// 자판 파일 크기 상한. 규칙이 많은 자판도 수십 KB 라, 엉뚱한 큰 파일을 고른 경우를 거른다.
 const MAX_BYTES: u64 = 4 * 1024 * 1024;
@@ -20,6 +22,22 @@ pub struct ImportedLayout {
     pub replaces_existing: bool,
 }
 
+/// 가져올 수 있는 키패드 자판(명세 v6 `type: "keypad"`).
+#[derive(Debug)]
+pub struct ImportedKeypad {
+    pub profile: KeypadProfile,
+    /// 검사한 파일 내용(BOM 뺀 것). 그대로 저장한다.
+    pub json: String,
+    pub replaces_existing: bool,
+}
+
+/// 파일에서 읽은 자판.
+#[derive(Debug)]
+pub enum Imported {
+    Layout(Box<ImportedLayout>),
+    Keypad(Box<ImportedKeypad>),
+}
+
 /// 가져올 수 없는 까닭.
 #[derive(Debug)]
 pub enum ImportError {
@@ -29,6 +47,8 @@ pub enum ImportError {
     Invalid(String),
     /// 쓸 수 없는 이름. `NameConflict::UserExists` 는 오지 않는다.
     Name(NameConflict),
+    /// 같은 이름의 다른 종류 자판(한글 자판과 키패드 자판)이 있다. 바꾸면 쓰던 자판이 없어진다.
+    OtherKind,
 }
 
 /// 파일을 읽어 엔진과 같은 규칙으로 검사한다.
@@ -37,16 +57,66 @@ pub enum ImportError {
 ///
 /// 읽지 못했거나 자판으로 쓸 수 없으면 [`ImportError`] 를 돌려준다.
 pub fn read_layout_file(path: &Path, registry: &ProfileRegistry) -> Result<ImportedLayout, ImportError> {
+    check_layout(&read_text(path)?, registry)
+}
+
+/// [`read_layout_file`] 과 같되 키패드 자판 파일도 받는다.
+///
+/// # Errors
+///
+/// 읽지 못했거나 자판으로 쓸 수 없으면 [`ImportError`] 를 돌려준다.
+pub fn read_any_layout_file(path: &Path, registry: &ProfileRegistry) -> Result<Imported, ImportError> {
+    let json = read_text(path)?;
+    if !is_keypad_json(&json) {
+        return check_layout(&json, registry).map(|l| Imported::Layout(Box::new(l)));
+    }
+    let profile = parse_keypad_str(&json).map_err(|e| ImportError::Invalid(e.to_string()))?;
+    if BUILTIN_KEYPAD_NAMES.contains(&profile.name.as_str()) || BUILTIN_NAMES.contains(&profile.name.as_str()) {
+        return Err(ImportError::Name(NameConflict::BuiltinExists));
+    }
+    let replaces_existing = match validate_new_name(&profile.name, registry, None) {
+        NameConflict::None => registry.find_keypad(&profile.name).is_some(),
+        NameConflict::UserExists if registry.is_user_override(&profile.name) => return Err(ImportError::OtherKind),
+        NameConflict::UserExists => true,
+        c => return Err(ImportError::Name(c)),
+    };
+    Ok(Imported::Keypad(Box::new(ImportedKeypad { profile, json, replaces_existing })))
+}
+
+/// 키패드 자판을 자판 폴더에 저장한다. 같은 이름의 이전 파일은 `.bak` 을 붙인 이름으로 남긴다.
+///
+/// # Errors
+///
+/// 이전 파일을 남기지 못하거나 쓰지 못하면 [`SaveError`] 를 돌려준다.
+pub fn save_keypad(keypad: &ImportedKeypad) -> Result<(), SaveError> {
+    let name = &keypad.profile.name;
+    let target = layout_user_path(name).ok_or(SaveError::NoConfigDir)?;
+    let dir = target.parent().ok_or(SaveError::NoConfigDir)?;
+    if target.exists() {
+        std::fs::copy(&target, free_backup_path(&target)).map_err(SaveError::Io)?;
+    }
+    unim::atomic_io::atomic_write(&target, &keypad.json).map_err(SaveError::Io)?;
+    for other in same_name_files(dir, name, &target) {
+        std::fs::rename(&other, free_backup_path(&other)).map_err(SaveError::Io)?;
+    }
+    Ok(())
+}
+
+fn read_text(path: &Path) -> Result<String, ImportError> {
     if std::fs::metadata(path).map_err(ImportError::Read)?.len() > MAX_BYTES {
         return Err(ImportError::TooBig);
     }
     let text = std::fs::read_to_string(path).map_err(ImportError::Read)?;
     // Windows 메모장이 붙이는 BOM 은 JSON 이 아니다.
-    let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    Ok(text.strip_prefix('\u{feff}').map_or_else(|| text.clone(), str::to_string))
+}
+
+fn check_layout(text: &str, registry: &ProfileRegistry) -> Result<ImportedLayout, ImportError> {
     let profile = parse_profile_str(text).map_err(|e| ImportError::Invalid(e.to_string()))?;
     let replaces_existing = match validate_new_name(&profile.name, registry, None) {
-        NameConflict::None => false,
-        NameConflict::UserExists => true,
+        NameConflict::None if registry.find_keypad(&profile.name).is_none() => false,
+        NameConflict::UserExists if registry.find_keypad(&profile.name).is_none() => true,
+        NameConflict::None | NameConflict::UserExists => return Err(ImportError::OtherKind),
         c => return Err(ImportError::Name(c)),
     };
     validate_profile(&profile, registry).map_err(ImportError::Invalid)?;
@@ -84,8 +154,11 @@ fn same_name_files(dir: &Path, name: &str, except: &Path) -> Vec<PathBuf> {
         .filter(|p| {
             std::fs::read_to_string(p)
                 .ok()
-                .and_then(|t| parse_profile_str(&t).ok())
-                .is_some_and(|q| q.name == name)
+                .and_then(|t| match parse_keypad_str(&t) {
+                    Ok(k) => Some(k.name),
+                    Err(_) => parse_profile_str(&t).ok().map(|p| p.name),
+                })
+                .is_some_and(|q| q == name)
         })
         .collect()
 }
@@ -127,6 +200,13 @@ mod tests {
         assert!(matches!(read("ko_3bul390", "", ""), Err(ImportError::Name(NameConflict::BuiltinExists))));
         assert!(matches!(read("내 자판", "", ""), Err(ImportError::Name(NameConflict::InvalidChars))));
         assert!(matches!(read("other", "\"schema_version\": ", "\"schema_version\": 9"), Err(ImportError::Invalid(_))));
+        // 키패드 자판도 받는다. 본 자판만 받는 쪽(키맵 스튜디오)은 까닭을 알려 주고 거부한다.
+        let pad = unim::keystroke::profile::keypad::get_builtin_keypad_json("ko_pad_sky").unwrap();
+        std::fs::write(&src, pad.replacen("ko_pad_sky", "my_pad", 1)).unwrap();
+        assert!(matches!(read_any_layout_file(&src, &reg), Ok(Imported::Keypad(k)) if k.profile.name == "my_pad"));
+        assert!(matches!(read_layout_file(&src, &reg), Err(ImportError::Invalid(_))));
+        std::fs::write(&src, pad).unwrap();
+        assert!(matches!(read_any_layout_file(&src, &reg), Err(ImportError::Name(NameConflict::BuiltinExists))));
         assert!(matches!(read_layout_file(&dir.join("none"), &reg), Err(ImportError::Read(_))));
 
         // 파일 이름이 달라도 자판 이름으로 찾고, 백업은 이전 백업을 덮지 않는다.

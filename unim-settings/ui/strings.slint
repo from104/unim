@@ -11,6 +11,7 @@ export global Tr {
     // 파일에서 자판 추가
     out property <string> li-dialog-title: @tr("파일에서 자판 추가");
     public pure function li-added(name: string) -> string { @tr("‘{}’ 자판을 추가했습니다. 「한글 자판」에서 고르면 쓸 수 있습니다.", name) }
+    public pure function li-keypad-added(name: string) -> string { @tr("‘{}’ 자판을 추가했습니다. 「숫자패드 자판」에서 고르면 쓸 수 있습니다.", name) }
     public pure function li-replaced(name: string) -> string { @tr("‘{}’ 자판을 새 파일로 바꿨습니다.", name) }
     public pure function li-inactive-broken(why: string) -> string { @tr("꺼져 있는 자판 옵션 가운데 켜면 문제가 생기는 것이 있습니다: {}", why) }
     public pure function li-read-failed(why: string) -> string { @tr("파일을 읽지 못했습니다: {}", why) }
@@ -19,6 +20,7 @@ export global Tr {
     out property <string> li-too-big: @tr("파일이 너무 커서 읽지 않았습니다. 자판 파일이 맞는지 확인하세요.");
     out property <string> li-not-korean: @tr("한글 자판 파일이 아닙니다. 여기서는 한글 자판만 추가할 수 있습니다.");
     out property <string> li-builtin-name: @tr("UNIM 에 들어 있는 자판과 이름이 같아 추가할 수 없습니다. 파일의 name 값을 바꾸세요.");
+    out property <string> li-other-kind: @tr("이름이 같은 다른 종류의 자판이 있습니다. 파일의 name 값을 바꾸세요.");
     out property <string> li-bad-name: @tr("자판 이름에는 영문·숫자·-·_ 만 쓸 수 있습니다. 파일의 name 값을 바꾸세요.");
     // 자판 분류(한글 자판 목록의 묶음 제목)
     out property <string> lc-dubeol: @tr("두벌식");
@@ -72,6 +74,11 @@ export global Tr {
     out property <string> unpack-follow-layout: @tr("자판 설정을 따름");
     out property <string> unpack-on: @tr("켬");
     out property <string> unpack-off: @tr("끔");
+    out property <string> keypad-off: @tr("쓰지 않음");
+    out property <string> keypad-by-position: @tr("자리 맞춤 (7·8·9 가 첫 줄)");
+    out property <string> keypad-by-digit: @tr("숫자 맞춤 (1·2·3 이 첫 줄)");
+    out property <string> keypad-repeat-off: @tr("나누지 않음");
+    public pure function keypad-seconds(n: string) -> string { @tr("{}초", n) }
     out property <string> share-global: @tr("전역 공유");
     out property <string> share-perapp: @tr("앱별 분리");
     // 알림 언어·모서리 콤보 — main.rs 가 notify-language-options / notify-corner-options 모델로 주입.

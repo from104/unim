@@ -754,6 +754,18 @@ pub(super) enum ConfigKey {
         help = h("help_ck_korean_unpack_lone_double")
     )]
     KoreanUnpackLoneDouble,
+    /// 숫자패드로 쓰는 키패드 자판 (`off`, `ko_pad_cheonjiin`, `ko_pad_naratgul`, `ko_pad_sky`, 사용자 자판 이름).
+    #[value(name = "korean-keypad-layout", help = h("help_ck_korean_keypad_layout"))]
+    KoreanKeypadLayout,
+    /// 키패드 자판을 숫자패드에 놓는 방법 (position, digit).
+    #[value(name = "korean-keypad-arrangement", help = h("help_ck_korean_keypad_arrangement"))]
+    KoreanKeypadArrangement,
+    /// 이만큼 쉬었다 누르면 새 글자로 봄 (ms, 0=끔, 500-3000).
+    #[value(
+        name = "korean-keypad-repeat-timeout-ms",
+        help = h("help_ck_korean_keypad_repeat_timeout_ms")
+    )]
+    KoreanKeypadRepeatTimeoutMs,
     /// 조합 확정 단위 (syllable, word, smart). 단어 단위는 터미널·XIM 비대상, 스마트는 word-mode-apps 목록 앱만 단어 조합.
     #[value(name = "commit-unit", help = h("help_ck_commit_unit"))]
     CommitUnit,

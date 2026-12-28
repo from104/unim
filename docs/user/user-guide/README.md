@@ -1054,6 +1054,28 @@ Register text you use often under a short abbreviation, then type the abbreviati
 - Standard legacy fields (WinForms and others) do not expand snippets. When nothing expands, what you typed stays as is.
 <!-- @endplatform -->
 
+### 4.8 Hangul on the numeric keypad (Cheonjiin, Naratgul, Sky)
+
+Types Hangul on the numeric keypad with a phone layout. Choose a layout in the settings app under Layout, "Numeric keypad layout", to turn it on. The usual Korean layout keeps working.
+
+The 7 8 9 keys act as the top phone row (1 2 3). On Cheonjiin, `한` is `2` `2` `7` `8` `5`. Set "Key arrangement" to "Same digit" to match the digits on a phone instead.
+
+| Keypad key | What it does |
+|------|------|
+| `0`-`9` `.` `*` | The twelve keys of the layout. The picture on the settings page shows the letters on each key |
+| `+` | Commits while composing, otherwise types a space. Use it to start a new letter with the same key |
+| `-` | Undoes one press. When nothing is being composed, deletes the previous character |
+| `/` | Switches Korean/English. To type digits, switch to English |
+| `Enter` | New line |
+
+- Works only while NumLock is on and in Korean mode. In password fields the keypad types digits.
+- While Hanja or symbol candidates are open, digits pick a candidate, `0` goes to the next page and `/` cancels.
+- Set a time under "New letter after a pause" to make the same key start a new letter after that pause.
+- AutoTypeFix does not change text typed on the numeric keypad.
+<!-- @platform:windows -->
+- In apps that cannot compose two syllables at once, such as KakaoTalk and consoles, consonants that fit as a final come first.
+<!-- @endplatform -->
+
 ---
 
 ## 5. Settings GUI Tour
@@ -1106,6 +1128,7 @@ Eleven pages (left-hand navigation; "Voice Input" appears only in builds that su
 | **Layout** | Add a layout from a file | Pick a layout file (`.json`) that you downloaded or exported from Keymap Studio, and it appears in the Korean layout list right away. If a layout with the same name exists, you are asked before it is replaced |
 | **Layout options** | Per-layout rule set | Shown only when the selected layout has options. Layout-specific dynamic options (e.g. Sebeolsik 390's "sun-arae batchim") appear here |
 | **Splitting double consonants** | Lone double consonant: follow layout / on / off | When only a double consonant made by tapping the same consonant twice is being composed, Space commits two single consonants (ㄱㄱ). Shown only for layouts with double-initial rules (Sebeolsik, 2-set no-shift). The default "follow layout" uses the layout's value (off in every built-in layout) |
+| **Numeric keypad layout** | Type Hangul on the numeric keypad / Key arrangement / New letter after a pause | Types Hangul on the numeric keypad with Cheonjiin, Naratgul or Sky (§4.8). Default `Off` |
 | **Moachigi (chord input)** | Enable moachigi / Bidirectional jamo combine / chord-window slider | Shown only for layouts that support moachigi |
 
 ### 5.2 Page 2 — Input Behavior
@@ -1458,6 +1481,9 @@ unim-cli config set commit-unit word
 
 # Hanja output format — see 4.2
 unim-cli config set hanja-output-format hangul-hanja
+
+# Numeric keypad layout (off, ko_pad_cheonjiin, ko_pad_naratgul, ko_pad_sky) — see 4.8
+unim-cli config set korean-keypad-layout ko_pad_cheonjiin
 
 # AutoTypeFix toggle hotkeys (comma-separated; modifier combos allowed) — see 4.4
 unim-cli config set auto-typefix-toggle-keys "Shift+F8"

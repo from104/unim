@@ -6,10 +6,12 @@ use crate::hangul::composer::{CombinedJamoMap, HangulComposer, JamoMeta};
 use crate::hangul::composer_with_2bul::HangulComposer2Bul;
 use crate::hangul::composer_with_3bul::HangulComposer3Bul;
 use crate::hangul::jamo::{Cho, Jong, Jung, JamoEnum};
+use crate::hangul::keypad::KeypadComposer;
 use crate::input_engine::chord_compose::{ChordEntry, ChordEntryKind, compose_chord};
 use crate::unim_log;
 
 mod galma;
+mod pad;
 mod vowel_pull;
 use vowel_pull::VowelPull;
 
@@ -70,6 +72,9 @@ pub struct HangulInputContext {
     word_keys: Vec<(JamoEnum, JamoMeta)>,
     /// 모음 끌어오기(v4 `supports_vowel_pull`) 상태. 끌어오기 자판이 아니면 꺼져 있다.
     pull: VowelPull,
+    /// 키패드 자판 조합기. 설정이 꺼져 있으면 `None`. 조합 중에는 그 글을 `word_buffer`(앞 음절)와
+    /// `preedit`(마지막 음절)에 비춰 두고 `composer` 는 비어 있다.
+    pad: Option<KeypadComposer>,
 }
 
 impl Default for HangulInputContext {
@@ -92,6 +97,7 @@ impl HangulInputContext {
             word_buffer: String::new(),
             word_keys: Vec::new(),
             pull: VowelPull::default(),
+            pad: None,
         }
     }
 
@@ -127,6 +133,7 @@ impl HangulInputContext {
                     word_buffer: String::new(),
                     word_keys: Vec::new(),
                     pull: VowelPull::default(),
+                    pad: None,
                 };
                 if profile.unpack_lone_double_default() && unpack_targets.is_empty() {
                     unim_log!(
@@ -164,6 +171,7 @@ impl HangulInputContext {
                     word_buffer: String::new(),
                     word_keys: Vec::new(),
                     pull: VowelPull::new(targets),
+                    pad: None,
                 };
                 if profile.unpack_lone_double_default() && unpack_targets.is_empty() {
                     unim_log!(
@@ -322,6 +330,9 @@ impl HangulInputContext {
     /// 이때 `committed` 에 다시 넣을 글자가, `take_pull_retract()` 에 앱에서 먼저 지울 글자
     /// 수가 생긴다. 호출부는 지울 수를 먼저 적용한 뒤 `get_committed()` 를 내보낸다.
     pub fn backspace(&mut self) -> bool {
+        if self.pad_backspace() {
+            return true;
+        }
         // 끌어온 직후 ⌫ 는 끌어오기를 되돌린다(하꾜 → 학교).
         if self.pull_try_backspace() {
             return true;
@@ -442,7 +453,7 @@ impl HangulInputContext {
     /// syllable 모드면 현재 음절(`preedit`)만 반환한다.
     #[must_use]
     pub fn get_preedit_display(&self) -> String {
-        if self.accumulate_word {
+        if self.accumulate_word || self.pad_composing() {
             format!("{}{}", self.word_buffer, self.preedit)
         } else {
             self.preedit.clone()
@@ -462,6 +473,9 @@ impl HangulInputContext {
     /// 일괄 flush 하고, 반환값은 best-effort(단어의 마지막 char)이다.
     /// syllable 모드는 기존과 바이트 동일.
     pub fn commit(&mut self) -> Option<char> {
+        if self.pad_composing() {
+            return self.pad_commit();
+        }
         self.chord_input_order.clear();
         self.pull.reset_run();
         // 화면에 보이던 조합 글자. 완성 음절이 못 되는 자모열(예: 두벌식 "ㅋㅋ")은
@@ -514,6 +528,7 @@ impl HangulInputContext {
     /// 낱말 경계는 건드리지 않는다. 확정 없이 조합만 버리는 경로(한자·특수문자 선택, flush 뒤 정리)가
     /// 부르므로, 경계는 엔진이 경계 키·리셋·칸 용도 변경에서 따로 알린다(`note_word_boundary`).
     pub fn clear(&mut self) {
+        self.pad_clear();
         self.chord_input_order.clear();
         self.pull.reset_run();
         self.composer.force_compose_korean();
@@ -526,6 +541,7 @@ impl HangulInputContext {
     /// IME 리셋 - 현재 조합을 포기하고 상태만 초기화합니다.
     /// (committed 문자열은 유지하지 않음)
     pub fn reset(&mut self) {
+        self.pad_clear();
         self.chord_input_order.clear();
         self.pull.reset_run();
         self.pull_note_boundary();
@@ -549,6 +565,7 @@ impl HangulInputContext {
     /// `force_compose_korean()` 을 호출하지 않으므로 진행 중 음절을
     /// committed 에 흘려보내지 않는다.
     pub fn clear_composing(&mut self) {
+        self.pad_clear();
         self.chord_input_order.clear();
         self.pull.reset_run();
         self.composer.clear_queues_synced();
@@ -587,6 +604,12 @@ impl HangulInputContext {
     /// 흘리고 클리어한다. (원칙은 호출부가 flush 후 끄는 것.)
     pub fn set_accumulate_word(&mut self, on: bool) {
         self.pull.reset_run();
+        if self.pad_composing() {
+            self.pad_commit();
+        }
+        if let Some(pad) = self.pad.as_mut() {
+            pad.set_keep_all(on);
+        }
         if !on {
             if !self.word_buffer.is_empty() {
                 let buf = std::mem::take(&mut self.word_buffer);

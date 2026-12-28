@@ -395,6 +395,11 @@ fn show_korean_compose(config: &UnimConfig) {
         "  korean-unpack-lone-double: {}",
         config.engine.korean.unpack_lone_double.as_str()
     );
+    println!("-- 키패드 자판 (숫자패드) --");
+    let pad = config.engine.korean.keypad_layout.as_str();
+    println!("  korean-keypad-layout: {}", if pad.is_empty() { "off" } else { pad });
+    println!("  korean-keypad-arrangement: {}", config.engine.korean.keypad_arrangement.as_str());
+    println!("  korean-keypad-repeat-timeout-ms: {}", config.engine.korean.keypad_repeat_timeout_ms);
 }
 
 /// 단축키 목록 표시용 — 비어 있으면 "(사용 안 함)" 라벨로 노출한다(옵트인 키 3종 공통).

@@ -102,6 +102,56 @@ export component CardNote inherits VerticalLayout {
     }
 }
 
+// ── 숫자패드 자판 그림(3칸 × 4줄, 숫자패드에 보이는 차례) ──
+export component KeypadFigure inherits VerticalLayout {
+    in property <[string]> labels;
+    padding-left: Theme.space-4;
+    padding-right: Theme.space-4;
+    padding-top: Theme.space-2;
+    padding-bottom: Theme.space-3;
+    spacing: Theme.space-2;
+    accessible-role: image;
+    accessible-label: @tr("숫자패드 그림");
+    HorizontalLayout {
+        alignment: start;
+        Rectangle {
+            width: 3 * 84px + 2 * 6px;
+            height: 4 * 40px + 3 * 6px;
+            for label[i] in root.labels: Rectangle {
+                x: mod(i, 3) * 90px;
+                y: floor(i / 3) * 46px;
+                width: 84px;
+                height: 40px;
+                background: Theme.key;
+                border-color: Theme.key-line;
+                border-width: 1px;
+                border-radius: Theme.radius-xs;
+                // 숫자패드 글쇠에 적힌 글자
+                Text {
+                    x: 6px;
+                    y: 2px;
+                    text: ["7", "8", "9", "4", "5", "6", "1", "2", "3", "0", ".", "*"][i];
+                    color: Theme.text-dim;
+                    font-size: Theme.text-micro;
+                }
+                Text {
+                    text: label;
+                    color: Theme.text;
+                    font-size: Theme.text-body;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+    Text {
+        text: @tr("+ 확정·공백   - 지우기   / 한/영   Enter 줄 바꿈");
+        font-size: Theme.text-caption;
+        color: Theme.text-dim;
+        wrap: word-wrap;
+    }
+}
+
 // ── 카드 안 버튼 줄 ──
 export component ActionBar inherits HorizontalLayout {
     padding-left: Theme.space-4;

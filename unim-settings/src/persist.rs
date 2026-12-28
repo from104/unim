@@ -166,7 +166,7 @@ fn merge_field<T: Clone + std::fmt::Debug>(dst: &mut T, baseline: Option<&T>, ui
 ///           `toggle_announce_beep`, `auto_typefix`, `auto_english`, notify,
 ///           snippet.{enabled, trigger, `exclude_apps`, `register_keys`, `undo_keys`}},
 ///   engine.korean.{layout, `active_rule_sets`, `layout_rule_sets`, `bidirectional_combine`,
-///                  `chord_window_ms`, `vowel_pull.stretch_cancel`, `unpack_lone_double`, `commit_unit`, `hanja_output_format`, `word_mode_apps`},
+///                  `chord_window_ms`, `vowel_pull.stretch_cancel`, `unpack_lone_double`, `keypad_layout`, `keypad_arrangement`, `keypad_repeat_timeout_ms`, `commit_unit`, `hanja_output_format`, `word_mode_apps`},
 ///   engine.english.layout.
 /// `ignore_key_repeat` 는 양 플랫폼 UI-소유(Windows·Linux 모두 설정에 노출)라 UI 값으로
 ///   덮어쓴다 — Linux 는 데몬 repeat 게이트가 이 값을 집행한다.
@@ -176,6 +176,7 @@ fn merge_field<T: Clone + std::fmt::Debug>(dst: &mut T, baseline: Option<&T>, ui
 /// (창 시작 시점 in-memory 값이 항상 이김). 이제 각 필드는 세션 baseline 대비 "이 세션
 /// 에서 사용자가 실제로 건드렸는가" 로 한 번 더 걸러, 안 건드린 필드는 disk(외부 변경)
 /// 값을 보존한다. baseline 부재(테스트 등)는 종전 동작(ui 우선)과 바이트 동일하다.
+#[allow(clippy::too_many_lines)] // 설정 칸마다 한 줄
 pub(super) fn merge_ui_owned(disk: &mut Config, ui: &Config) {
     let baseline = CONFIG_BASELINE.with(|b| b.borrow().clone());
     let be = baseline.as_ref().map(|c| &c.engine);
@@ -240,6 +241,21 @@ pub(super) fn merge_ui_owned(disk: &mut Config, ui: &Config) {
         &mut d.korean.unpack_lone_double,
         bk.map(|k| &k.unpack_lone_double),
         &u.korean.unpack_lone_double,
+    );
+    merge_field(
+        &mut d.korean.keypad_layout,
+        bk.map(|k| &k.keypad_layout),
+        &u.korean.keypad_layout,
+    );
+    merge_field(
+        &mut d.korean.keypad_arrangement,
+        bk.map(|k| &k.keypad_arrangement),
+        &u.korean.keypad_arrangement,
+    );
+    merge_field(
+        &mut d.korean.keypad_repeat_timeout_ms,
+        bk.map(|k| &k.keypad_repeat_timeout_ms),
+        &u.korean.keypad_repeat_timeout_ms,
     );
     merge_field(
         &mut d.korean.chord_window_ms,

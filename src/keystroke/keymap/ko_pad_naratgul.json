@@ -1,0 +1,66 @@
+{
+  "schema_version": 6,
+  "language": "korean",
+  "name": "ko_pad_naratgul",
+  "type": "keypad",
+  "metadata": {
+    "display_name": { "ko": "나랏글", "en": "Naratgul" },
+    "description": {
+      "ko": "기본 자모에 획추가와 쌍자음 글쇠로 나머지를 만든다. 같은 자음을 이어 쳐도 바뀌지 않는다.",
+      "en": "Makes the other letters from basic ones with the add-stroke and double keys; repeating a consonant does not change it."
+    },
+    "tags": ["keypad"]
+  },
+  "keypad": {
+    "keys": {
+      "r1c1": { "cycle": ["ㄱ"] },
+      "r1c2": { "cycle": ["ㄴ"] },
+      "r1c3": { "cycle": ["ㅏ", "ㅓ"] },
+      "r2c1": { "cycle": ["ㄹ"] },
+      "r2c2": { "cycle": ["ㅁ"] },
+      "r2c3": { "cycle": ["ㅗ", "ㅜ"] },
+      "r3c1": { "cycle": ["ㅅ"] },
+      "r3c2": { "cycle": ["ㅇ"] },
+      "r3c3": { "cycle": ["ㅣ"] },
+      "r4c1": { "op": "add_stroke" },
+      "r4c2": { "cycle": ["ㅡ"] },
+      "r4c3": { "op": "double" }
+    },
+    "vowel_joins": {
+      "ㅗㅏ": "ㅘ",
+      "ㅗㅓ": "ㅘ",
+      "ㅜㅏ": "ㅝ",
+      "ㅜㅓ": "ㅝ",
+      "ㅏㅣ": "ㅐ",
+      "ㅑㅣ": "ㅒ",
+      "ㅓㅣ": "ㅔ",
+      "ㅕㅣ": "ㅖ",
+      "ㅗㅣ": "ㅚ",
+      "ㅘㅣ": "ㅙ",
+      "ㅜㅣ": "ㅟ",
+      "ㅝㅣ": "ㅞ",
+      "ㅡㅣ": "ㅢ"
+    },
+    "transforms": {
+      "add_stroke": {
+        "ㄱ": "ㅋ", "ㅋ": "ㄱ",
+        "ㄴ": "ㄷ", "ㄷ": "ㅌ", "ㅌ": "ㄴ",
+        "ㅁ": "ㅂ", "ㅂ": "ㅍ", "ㅍ": "ㅁ",
+        "ㅅ": "ㅈ", "ㅈ": "ㅊ", "ㅊ": "ㅅ",
+        "ㅇ": "ㅎ", "ㅎ": "ㅇ",
+        "ㅏ": "ㅑ", "ㅑ": "ㅏ",
+        "ㅓ": "ㅕ", "ㅕ": "ㅓ",
+        "ㅗ": "ㅛ", "ㅛ": "ㅗ",
+        "ㅜ": "ㅠ", "ㅠ": "ㅜ"
+      },
+      "double": {
+        "ㄱ": "ㄲ", "ㄲ": "ㄱ",
+        "ㄷ": "ㄸ", "ㄸ": "ㄷ",
+        "ㅂ": "ㅃ", "ㅃ": "ㅂ",
+        "ㅅ": "ㅆ", "ㅆ": "ㅅ",
+        "ㅈ": "ㅉ", "ㅉ": "ㅈ"
+      }
+    },
+    "labels": { "r4c1": "획추가", "r4c3": "쌍자음" }
+  }
+}
