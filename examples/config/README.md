@@ -48,7 +48,7 @@ unim-cli config set auto-typefix-tentative-expiry-hours 6
 unim-cli config show
 ```
 
-전체 CLI 키 목록은 [`../../unim-cli/SPEC.md`](../../unim-cli/SPEC.md) 참조.
+전체 키와 받는 값은 `unim-cli config keys` 로 봅니다.
 
 ## 관련 문서
 

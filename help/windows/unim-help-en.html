@@ -1354,9 +1354,9 @@ New-Item -ItemType Directory -Force -Path "$env:APPDATA\unim\layouts"
 explorer "$env:APPDATA\unim\layouts"
 </code></pre>
 <ul>
-<li>Since 0.5.1 the <code>unim-cli</code> command-line tool ships in the Windows installer (added to PATH at install; use a new terminal). You can validate with <code>unim-cli config layout validate</code> and choose with <code>set</code> as above.</li>
+<li>Since 0.5.1 the <code>unim-cli</code> command-line tool ships in the Windows installer (added to PATH at install; use a new terminal). You can validate with <code>unim-cli layout validate</code> and choose with <code>set</code> as above.</li>
 <li>Pick a layout in <strong>Settings window → Layout page</strong>.</li>
-<li>Custom layouts are one of the less-exercised areas on the Windows side. If your layout does not appear in the list, a JSON syntax error is the likeliest cause — validating it first with <code>unim-cli config layout validate</code> is the surest route.</li>
+<li>Custom layouts are one of the less-exercised areas on the Windows side. If your layout does not appear in the list, a JSON syntax error is the likeliest cause — validating it first with <code>unim-cli layout validate</code> is the surest route.</li>
 </ul>
 <p>Schema details: <a href="https://github.com/from104/unim/blob/main/docs/archive/plans/LAYOUT_PROFILE_V1.md"><code>docs/archive/plans/LAYOUT_PROFILE_V1.md</code></a>.</p>
 <blockquote>

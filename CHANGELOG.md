@@ -18,7 +18,23 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Built-in 3-P3 (`ko_3bul_p3`), 3-P2 (`ko_3bul_p2`) and Sin-Sebeolsik P2 (`ko_3bul_sin3_p2`) layouts. All three are galma layouts made by [팥알](https://pat.im) and are included with the author's permission. With the double-final option under Layout Options, Shift types a double final in one stroke. If you added a layout with the same name yourself, yours stays in use
 - 16 more built-in Sebeolsik layouts: 3-87, 3-89, Ahn Jong-hyeok No-shift, 3-95, 3-2011, 3-2012, Hangul Munhwawon 314, 3-2014, 3-2015, 3-2015M, 3-2015P, 3-18Na, and Sin-Sebeolsik 1995, 2003, 2012 and 2015. They were checked against published charts; authors and sources are listed in the layout files, `NOTICE` and the FAQ
 
+- `unim-cli --json`: every command prints its result as one JSON object. Failures carry an `error.code` that does not depend on the language, how to fix it and the accepted values, which suits scripts and AI agents
+- New `unim-cli` commands: `config get`, `config unset`, `config keys` (accepted values and default of every key), `layout`, `snippet get`, `daemon status` and `convert --text`. A mistyped name gets a suggestion
+
+### Changed
+
+- `unim-cli` was rewritten. The commands and setting keys of 0.5.2 still work; the look of `config show` and of messages changed
+- `unim-cli config reset`, and `clear` for the word and Hanja lists, need `-y` when not run in a terminal. `config reset` keeps the current file as `config.json.backup-…`
+- `unim-cli config set` refuses unknown shortcuts and rule sets instead of warning and saving them. Commands that only show settings no longer create or change the settings file
+- `unim-cli trigger` with an unknown action, and removing a voice model that is not there, now fail (the exit code used to be 0)
+- `unim-cli dict` without a subcommand shows the help and exits with code 2 (it used to be 0)
+- `unim-cli dict blacklist remove` takes words as well as numbers
+
 ### Fixed
+
+- Running several `unim-cli` commands at the same time could lose changes to settings, snippets, word lists and the Hanja dictionary
+- `unim-cli` text conversion emptied the file when input and output were the same file
+- `unim-cli config interactive` crashed when not run in a terminal
 
 - `unim-cli -k` (text conversion) refused every layout except five, including `anmatae`, which its help text listed. It now takes any built-in or user Korean layout by name, such as `-k ko_3bul_p3`
 - Korean-to-English conversion with Ahnmatae and Sebeolsik 390 no longer drops or changes letters of some syllables, such as `카` and `왜`
