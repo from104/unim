@@ -130,6 +130,52 @@ fn prefix_verification_skipped_only_when_host_declares_unverifiable() {
     assert_eq!(e3.get_hanja_target(), "국", "기본 false");
 }
 
+/// 글을 숨기는 CUAS 문서(메모장 `Edit`)에서 "대한민" 의 "민" 을 Backspace 로 지우고, 앱이 ← 를
+/// 처리한 뒤 친 "국" + 한자키의 대상. 호스트가 옮겨진 캐럿을 알리지 않으면 앞서 친 "대한" 을 믿고
+/// 커서 앞 "대" 를 지운다(실측).
+#[test]
+fn text_typed_before_caret_move_is_not_replaced() {
+    let config = Config::default();
+    let target = |caret_moved: bool| {
+        let mut e = create_test_engine();
+        e.set_input_category(InputCategory::Korean);
+        e.set_hanja_word_replace_capable(true);
+        type_keys(&mut e, &config, &DAEHANMINGUK[..8]); // 대한민
+        type_keys(&mut e, &config, &[KeyCode::Backspace; 3]);
+        assert_eq!(e.preedit_str(), "");
+        // 조합이 없으므로 ← 는 앱이 처리한다(엔진은 키를 보지 못한다).
+        e.clear_commit();
+        if caret_moved {
+            e.forget_text_before_caret();
+        }
+        type_keys(&mut e, &config, &DAEHANMINGUK[8..]); // 국
+        e.set_surrounding_includes_preedit(true);
+        e.set_surrounding_prefix_unverifiable(true);
+        e.set_surrounding_text("국".to_string(), 1, 1);
+        e.press_key(KeyCode::F9, ModifierState::default(), &config);
+        (e.get_hanja_target().to_string(), e.hanja_committed_chars())
+    };
+    assert_eq!(target(false), ("한국".to_string(), 1), "시험이 결함 상황을 만든다");
+    assert_eq!(target(true), ("국".to_string(), 0));
+}
+
+/// 호스트가 조합을 그대로 확정하면 그 글자도 최근 확정 음절이다. 빠지면 "대한민" + "국" 에서
+/// "한국" 으로 잡고 "민" 을 지운다.
+#[test]
+fn host_committed_preedit_joins_recent_syllables() {
+    let config = Config::default();
+    let mut e = create_test_engine();
+    e.set_input_category(InputCategory::Korean);
+    e.set_hanja_word_replace_capable(true);
+    type_keys(&mut e, &config, &DAEHANMINGUK[..8]);
+    e.preedit_committed_by_host();
+    e.clear_commit();
+    assert_eq!(e.recent_syllables(), "대한민");
+    type_keys(&mut e, &config, &DAEHANMINGUK[8..]);
+    e.press_key(KeyCode::F9, ModifierState::default(), &config);
+    assert_eq!(e.get_hanja_target(), "대한민국");
+}
+
 /// 커서 오프셋이 문자 길이를 넘으면(단위 불일치) 무조건 실패 — 클램프 금지.
 ///
 /// 두 번째 케이스가 핵심: surrounding "대한민"(3자) + 커서 5 는, 만약 구현이 커서를

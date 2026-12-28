@@ -173,9 +173,7 @@ impl ITfCompositionSink_Impl for UnimTextService_Impl {
                 // 문서는 대상① 접두를 대조하지 못하므로(HANJA_WORD_SPEC §2.2.3 CUAS 예외) 최근
                 // 확정 음절 버퍼를 비운다(실패 방향 = 단음절). 키 직후 종료(by_time)는 정상 흐름.
                 if !by_time {
-                    engine.recent_clear();
-                    engine.snippet_reset();
-                    engine.forget_vowel_pull_run();
+                    engine.forget_text_before_caret();
                 }
                 engine.preedit_str().chars().count()
             };
@@ -209,10 +207,10 @@ impl ITfCompositionSink_Impl for UnimTextService_Impl {
 }
 
 /// 앱이 라이브 꼬리 조합을 끝내 조합문이 문서에 확정됐다. 클릭으로 끝났으면 캐럿이 옮겨졌으니
-/// 상용구 꼬리는 버린다.
+/// 커서 앞 글의 기억은 버린다.
 fn live_tail_committed(engine: &mut InputEngine) {
     engine.preedit_committed_by_host();
     if mouse_button_down() {
-        engine.snippet_reset();
+        engine.forget_text_before_caret();
     }
 }

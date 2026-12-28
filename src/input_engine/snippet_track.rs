@@ -414,10 +414,14 @@ impl InputEngine {
     }
 
     /// 조합 중이던 글을 호스트가 문서에 그대로 확정했다 — 꼬리에 붙이고 조합을 비운다.
-    /// `remove_preedit` 만 부르면 문서에 있는 글이 꼬리에 없어 다음 트리거가 어긋난다.
+    /// `remove_preedit` 만 부르면 문서에 있는 글이 꼬리에 없어 다음 트리거가 어긋난다. 최근 확정 음절에도
+    /// 붙인다 — 빠지면 한자 단어 변환이 그 글자를 앞 음절로 알고 지운다.
     pub fn preedit_committed_by_host(&mut self) {
         let text = self.preedit_str().to_string();
         self.snippet_absorb_external(&text);
+        for c in text.chars() {
+            self.recent_push_char(c);
+        }
         self.remove_preedit();
     }
 
