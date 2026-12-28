@@ -165,7 +165,7 @@ Any of these three works; each removes the files, the Start-menu entries, and th
 - Start menu → **UNIM → Uninstall UNIM**
 - `msiexec /x` from an elevated PowerShell (rarely needed — the two options above figure out the product code for you)
 
-> **Voice input is removed together with UNIM** (it has been part of UNIM since 0.5.2). Downloaded recognition models, however, stay in `%LOCALAPPDATA%\unim\models\` (335 MB to 1.4 GB); delete that folder yourself if you no longer need them.
+> **Voice input is removed together with UNIM** (it has been part of UNIM since 0.5.2). Downloaded recognition models, however, stay in `%LOCALAPPDATA%\unim\models\` (40 MB to 1.4 GB); delete that folder yourself if you no longer need them.
 
 > `unregister-tsf.bat` is **not an uninstaller.** It only unregisters the input method's COM entries; your files and settings stay put. For full removal, use one of the three methods above.
 <!-- @endplatform -->
@@ -856,11 +856,12 @@ Speech recognition runs **only on your computer**: neither your voice nor the re
 |---|---|---|---|
 | **Cohere Transcribe 2.0** (`cohere-transcribe-2.0`, Q4_K_M) | PCs with a dedicated graphics card (recommended; most accurate) | about 1.4 GB | Apache-2.0 |
 | **Qwen3-ASR 0.6B** (`qwen3-asr-0.6b`, Q8_0) | CPU only, or integrated graphics only (recommended) | about 850 MB | Apache-2.0 |
-| **Cohere Transcribe 2.0 Nano** (`cohere-transcribe-2.0-nano`, Q4_K_M) | Lightest and fastest | about 335 MB | Apache-2.0 |
+| **Cohere Transcribe 2.0 Nano** (`cohere-transcribe-2.0-nano`, Q4_K_M) | Light and fast | about 335 MB | Apache-2.0 |
 | **Qwen3-ASR 0.6B dysarthria** (`qwen3-asr-0.6b-ko-dysarthria`, Q6_K) | Tuned for dysarthric speech | about 690 MB | Apache-2.0 |
 | **Whisper large-v3-turbo dysarthria** (`whisper-large-v3-turbo-ko-dysarthria`, Q5_0) | Tuned for dysarthric speech | about 586 MB | MIT |
+| **TinyASR** (`tinyasr-ko`) | Smallest and lightest; less accurate than Qwen3-ASR 0.6B | about 40 MB | GPL-3.0 or later |
 
-The Cohere and Qwen3 models come from the `handy-computer` repositories on Hugging Face, and the dysarthria models from the official `PL-HFT` repositories. The automatic selection order is Cohere 2.0, Qwen3-ASR 0.6B, Whisper dysarthria, then Nano on a graphics card, and Qwen3-ASR 0.6B, Nano, then Cohere 2.0 on a CPU (Cohere 2.0 and Whisper dysarthria take more than ten times the speaking time on a CPU). The Qwen3 dysarthria model is not a candidate for `auto`; choose it in Recognition model. The two Qwen3 models and Whisper dysarthria accept at most 29.5 seconds at a time, so longer speech is split at pauses. The consent dialog shows the publisher's attribution notice (below) before the download. The file version is pinned, and after the download the file is checked against its checksum (sha256). You can download just one, or several and let `auto` choose.
+The Cohere and Qwen3 models come from the `handy-computer` repositories on Hugging Face, and the dysarthria models from the official `PL-HFT` repositories, and TinyASR from `dkaraush/tinyasr` on GitHub. The automatic selection order is Cohere 2.0, Qwen3-ASR 0.6B, Whisper dysarthria, Nano, then TinyASR on a graphics card, and Qwen3-ASR 0.6B, Nano, TinyASR, then Cohere 2.0 on a CPU (Cohere 2.0 and Whisper dysarthria take more than ten times the speaking time on a CPU). The Qwen3 dysarthria model is not a candidate for `auto`; choose it in Recognition model. The two Qwen3 models and Whisper dysarthria accept at most 29.5 seconds at a time, so longer speech is split at pauses. The consent dialog shows the publisher's attribution notice (below) before the download. The file version is pinned, and after the download the file is checked against its checksum (sha256). You can download just one, or several and let `auto` choose.
 
 The Cohere models write numbers as digits; the Qwen3 models sometimes write them as Korean words.
 
@@ -870,7 +871,7 @@ The Cohere models write numbers as digits; the Qwen3 models sometimes write them
 - **Resuming**: if you cancel or the connection drops, the part already downloaded is kept. Press "Resume…" (in the CLI, run the same command again) to continue.
 - **Deleting**: "Delete" in the settings app, or `unim-cli voice model remove <id>` (add `--yes` to skip the question). To use it again you must download it again. The voice service restarts by itself after a download or removal, so there is nothing else to do.
 - **Proxy**: if you are behind one, set the `HTTPS_PROXY` environment variable in the terminal (or session) you download from.
-- On a metered connection (mobile hotspot, etc.), remember it is about 335 MB to 1.4 GB. Stopping halfway is fine.
+- On a metered connection (mobile hotspot, etc.), remember it is about 40 MB to 1.4 GB. Stopping halfway is fine.
 
 ```bash
 unim-cli voice model list

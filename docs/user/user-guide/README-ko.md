@@ -165,7 +165,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 - 시작 메뉴 → **UNIM → Uninstall UNIM**
 - 관리자 PowerShell 에서 `msiexec /x` (제품 코드는 위 두 방법이 알아서 처리하므로 보통 필요 없다)
 
-> **음성 입력도 함께 지워진다**(0.5.2 부터 UNIM 에 들어 있다). 다만 받아 둔 인식 모델(335MB~1.4GB)은 `%LOCALAPPDATA%\unim\models\` 에 남으니, 필요 없으면 그 폴더를 직접 지운다.
+> **음성 입력도 함께 지워진다**(0.5.2 부터 UNIM 에 들어 있다). 다만 받아 둔 인식 모델(40MB~1.4GB)은 `%LOCALAPPDATA%\unim\models\` 에 남으니, 필요 없으면 그 폴더를 직접 지운다.
 
 > `unregister-tsf.bat` 은 **제거 도구가 아니다.** 입력기 COM 등록만 해제하는 보조 스크립트라 파일과 설정은 그대로 남는다. 완전 제거는 위 세 방법을 쓴다.
 <!-- @endplatform -->
@@ -858,11 +858,12 @@ unim-cli voice toggle
 |---|---|---|---|
 | **Cohere Transcribe 2.0** (`cohere-transcribe-2.0`, Q4_K_M) | 별도 그래픽카드가 있을 때 권장 · 정확도 우선 | 약 1.4GB | Apache-2.0 |
 | **Qwen3-ASR 0.6B** (`qwen3-asr-0.6b`, Q8_0) | CPU 만 있거나 내장 그래픽뿐일 때 권장 | 약 850MB | Apache-2.0 |
-| **Cohere Transcribe 2.0 Nano** (`cohere-transcribe-2.0-nano`, Q4_K_M) | 가장 가볍고 빠름 | 약 335MB | Apache-2.0 |
+| **Cohere Transcribe 2.0 Nano** (`cohere-transcribe-2.0-nano`, Q4_K_M) | 가볍고 빠름 | 약 335MB | Apache-2.0 |
 | **Qwen3-ASR 0.6B 구음장애판** (`qwen3-asr-0.6b-ko-dysarthria`, Q6_K) | 구음장애 음성에 맞춤 | 약 690MB | Apache-2.0 |
 | **Whisper large-v3-turbo 구음장애판** (`whisper-large-v3-turbo-ko-dysarthria`, Q5_0) | 구음장애 음성에 맞춤 | 약 586MB | MIT |
+| **TinyASR** (`tinyasr-ko`) | 가장 작고 가벼움. 정확도는 Qwen3-ASR 0.6B 보다 낮음 | 약 40MB | GPL-3.0 이상 |
 
-Cohere·Qwen3 모델은 Hugging Face 의 `handy-computer` 저장소, 구음장애판은 `PL-HFT` 공식 저장소에서 받는다. 자동 선택 순서는 그래픽카드를 쓸 때 Cohere 2.0, Qwen3-ASR 0.6B, Whisper 구음장애판, Nano 이고 CPU 일 때 Qwen3-ASR 0.6B, Nano, Cohere 2.0 이다(Cohere 2.0 과 Whisper 구음장애판은 CPU 로는 말한 시간보다 열 배 넘게 걸린다). Qwen3 구음장애판은 자동 선택 후보가 아니므로 「인식 모델」에서 직접 고른다. Qwen3 두 모델과 Whisper 구음장애판은 한 번에 29.5초까지 넣을 수 있어 그보다 긴 말은 말 구간으로 잘라 넣는다. 받기 전 동의창에 배포처가 정한 출처 고지(아래)가 뜬다. 받을 때마다 파일 버전을 고정해 두었고, 다 받으면 체크섬(sha256)으로 파일이 온전한지 확인한다. 하나만 받아도 되고, 여러 개를 받아 두고 `auto` 에 맡겨도 된다.
+Cohere·Qwen3 모델은 Hugging Face 의 `handy-computer` 저장소, 구음장애판은 `PL-HFT` 공식 저장소, TinyASR 은 GitHub 의 `dkaraush/tinyasr` 에서 받는다. 자동 선택 순서는 그래픽카드를 쓸 때 Cohere 2.0, Qwen3-ASR 0.6B, Whisper 구음장애판, Nano, TinyASR 이고 CPU 일 때 Qwen3-ASR 0.6B, Nano, TinyASR, Cohere 2.0 이다(Cohere 2.0 과 Whisper 구음장애판은 CPU 로는 말한 시간보다 열 배 넘게 걸린다). Qwen3 구음장애판은 자동 선택 후보가 아니므로 「인식 모델」에서 직접 고른다. Qwen3 두 모델과 Whisper 구음장애판은 한 번에 29.5초까지 넣을 수 있어 그보다 긴 말은 말 구간으로 잘라 넣는다. 받기 전 동의창에 배포처가 정한 출처 고지(아래)가 뜬다. 받을 때마다 파일 버전을 고정해 두었고, 다 받으면 체크섬(sha256)으로 파일이 온전한지 확인한다. 하나만 받아도 되고, 여러 개를 받아 두고 `auto` 에 맡겨도 된다.
 
 Cohere 두 모델은 숫자를 아라비아 숫자로 적고 Qwen3 두 모델은 「오 분」처럼 한글로 적을 때가 있다.
 
@@ -872,7 +873,7 @@ Cohere 두 모델은 숫자를 아라비아 숫자로 적고 Qwen3 두 모델은
 - **이어 받기**: 받다가 취소하거나 끊겨도 받은 만큼은 남는다. 다시 「이어 받기…」 (CLI 는 같은 명령 재실행)를 누르면 이어서 받는다.
 - **지우기**: 설정 앱의 「지우기」, 또는 `unim-cli voice model remove <id>` (물어보지 않으려면 `--yes`). 지운 뒤 다시 쓰려면 다시 받아야 한다. 받거나 지우면 음성 서비스가 알아서 다시 시작되니 따로 할 일은 없다.
 - **프록시**를 쓰는 환경이면 `HTTPS_PROXY` 환경변수를 설정한 터미널(또는 그 설정이 적용된 세션)에서 받는다.
-- 데이터 요금제(모바일 핫스팟 등)라면 약 335MB~1.4GB 가 든다는 점을 기억해 두자. 받다 말고 멈추는 건 괜찮다.
+- 데이터 요금제(모바일 핫스팟 등)라면 약 40MB~1.4GB 가 든다는 점을 기억해 두자. 받다 말고 멈추는 건 괜찮다.
 
 ```bash
 unim-cli voice model list

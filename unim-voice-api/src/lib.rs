@@ -217,6 +217,9 @@ pub struct LoadRequest<'a> {
     /// 언어 힌트(ISO 639-1, 예 `ko`). 쓰지 않는 엔진은 무시한다.
     pub language: &'a str,
     pub device: DevicePref,
+    /// 서비스가 대신 읽어 준 모델 파일들(주 파일이 먼저). 파일을 열 권한 없이 도는 별도 프로그램 엔진만 받는다.
+    /// 그 밖에는 빈 목록이고 엔진이 `path` 를 읽는다.
+    pub data: &'a [Vec<u8>],
 }
 
 /// 올라간 모델이 할 수 있는 것. 모르는 엔진은 빈 값(아무것도 못 함)이다.
@@ -297,6 +300,10 @@ pub trait Engine: Sync {
     fn gpu_devices(&self) -> Vec<GpuDevice> {
         Vec::new()
     }
+    /// 지금 이 기계에서 쓸 수 있는가. 별도 프로그램인 엔진은 그 프로그램이 설치돼 있을 때만 `true`.
+    fn available(&self) -> bool {
+        true
+    }
     /// 엔진 라이브러리의 진단 출력을 끈다.
     fn quiet_logs(&self) {}
 }
@@ -345,7 +352,7 @@ mod tests {
         assert!(find(&list, "other").is_none());
         assert!(claimant(&list, Path::new("/m/a.echo"), None).is_some());
         assert!(claimant(&list, Path::new("/m/a.gguf"), None).is_none());
-        let req = LoadRequest { path: Path::new("/m/a.echo"), kind: None, language: "ko", device: DevicePref::Cpu };
+        let req = LoadRequest { path: Path::new("/m/a.echo"), kind: None, language: "ko", device: DevicePref::Cpu, data: &[] };
         let mut m = ECHO.load(&req).unwrap();
         assert_eq!(m.recognize(&[0.0; 3]).unwrap().text, "3");
         assert_eq!(ECHO.gpu_devices(), [] as [GpuDevice; 0]);
@@ -354,7 +361,7 @@ mod tests {
     #[test]
     fn default_recognize_with_honours_cancel() {
         let list: [&dyn Engine; 1] = [&ECHO];
-        let req = LoadRequest { path: Path::new("/m/a.echo"), kind: None, language: "ko", device: DevicePref::Cpu };
+        let req = LoadRequest { path: Path::new("/m/a.echo"), kind: None, language: "ko", device: DevicePref::Cpu, data: &[] };
         let mut m = find(&list, "echo").unwrap().load(&req).unwrap();
         let o = RecognizeOptions::default();
         assert_eq!(m.recognize_with(&[0.0; 2], &o).unwrap().text, "2");

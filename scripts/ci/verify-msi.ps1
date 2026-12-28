@@ -105,7 +105,9 @@ $EXPECTED_FILES = @(
     @{ Rel = 'voice\LICENSE-transcribe-cpp.txt';   Comp = 'UnimVoiceLicenses'   },
     @{ Rel = 'voice\THIRD-PARTY-LICENSES.md';      Comp = 'UnimVoiceLicenses'   },
     @{ Rel = 'voice\LICENSE-sherpa-onnx.txt';      Comp = 'UnimVoiceLicenses'   },
-    @{ Rel = 'voice\THIRD-PARTY-LICENSES-sherpa-onnx.md'; Comp = 'UnimVoiceLicenses' }
+    @{ Rel = 'voice\THIRD-PARTY-LICENSES-sherpa-onnx.md'; Comp = 'UnimVoiceLicenses' },
+    @{ Rel = 'voice\unim-voice-engine-tinyasr.exe'; Comp = 'UnimVoiceEngineTinyasr' },
+    @{ Rel = 'voice\LICENSE-tinyasr.txt';          Comp = 'UnimVoiceEngineTinyasr' }
 )
 
 # ── 결과 표 ──────────────────────────────────────────────────────────────────

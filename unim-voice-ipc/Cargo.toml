@@ -1,0 +1,51 @@
+[package]
+name = "unim-voice-ipc"
+version.workspace = true
+rust-version.workspace = true
+edition = "2024"
+description = "UNIM voice input: runs a speech engine as a separate program over stdin/stdout pipes"
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+autotests = false # fake_engine.rs 는 시험이 아니라 시험이 띄우는 프로그램이다
+
+# 두 쪽(서비스·엔진 프로그램)이 함께 쓴다. 통로는 표준 라이브러리의 파이프뿐이고, 운영체제별 코드는 권한 막기(sandbox.rs·contain.rs)에만 있다.
+[dependencies]
+unim-voice-api = { path = "../unim-voice-api" }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+
+[features]
+# 엔진 프로그램과 이 크레이트의 시험이 쓴다. 서비스(unim-asr)는 끈다.
+default = ["sandbox"]
+sandbox = ["dep:seccompiler", "dep:libc", "dep:rustix"]
+
+# lock_down(엔진 쪽 권한 줄이기). 서비스에는 필요 없어 기능 `sandbox` 로 가른다.
+[target.'cfg(target_os = "linux")'.dependencies]
+seccompiler = { version = "0.5", optional = true }
+libc = { workspace = true, optional = true }
+rustix = { version = "0.38", default-features = false, features = ["std", "process"], optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Isolation",
+    "Win32_System_Diagnostics_Debug",
+    "Win32_System_ErrorReporting",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }
+
+[[bin]]
+name = "unim-voice-ipc-fake-engine"
+path = "tests/fake_engine.rs"
+test = false
+required-features = ["sandbox"]
+
+[lints]
+workspace = true
+
+[[test]]
+name = "process"
+required-features = ["sandbox"]

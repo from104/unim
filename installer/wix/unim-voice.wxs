@@ -33,6 +33,19 @@
                 KeyPath="yes" />
         </Component>
 
+        <!-- TinyASR 엔진(GPL-3.0 이상). unim-voice.exe 가 자식 프로세스로 띄우는 별도 프로그램이다. -->
+        <Component Id="UnimVoiceEngineTinyasr"
+                   Guid="6068D02C-640F-45E4-96EB-CF09D2A0D925"
+                   Win64="yes">
+          <File Id="unim_voice_engine_tinyasr_exe"
+                Name="unim-voice-engine-tinyasr.exe"
+                Source="$(var.VOICE_STAGE)\unim-voice-engine-tinyasr.exe"
+                KeyPath="yes" />
+          <File Id="voice_license_tinyasr"
+                Name="LICENSE-tinyasr.txt"
+                Source="..\..\LICENSES\tinyasr.LICENSE" />
+        </Component>
+
         <!-- 고지와 라이선스. NOTICE 는 서드파티 재배포 고지, transcribe.cpp 는 MIT. -->
         <Component Id="UnimVoiceLicenses"
                    Guid="962A5F92-FEA1-4DBD-A9D3-2E49A2CA0812"
@@ -94,6 +107,7 @@
 
     <ComponentGroup Id="VoiceInput">
       <ComponentRef Id="UnimVoiceExe" />
+      <ComponentRef Id="UnimVoiceEngineTinyasr" />
       <ComponentRef Id="UnimVoiceLicenses" />
       <ComponentRef Id="UnimVoiceReg64" />
       <ComponentRef Id="UnimVoiceReg32" />

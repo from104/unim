@@ -553,7 +553,7 @@ voice_model_need_yes: "Not a terminal, so I can't ask. If you have read the deta
 voice_model_already: "%{title} is already installed."
 voice_dl_consent_body: "This downloads the speech recognition model for voice input from the internet. After that, recognition runs only on this computer, with no internet."
 voice_dl_consent_model: "Model: %{title} (%{file})"
-voice_dl_consent_source: "Source: Hugging Face · %{repo}"
+voice_dl_consent_source: "Source: %{source}"
 voice_dl_consent_license: "License: %{license}"
 voice_dl_consent_size: "Size: %{size}"
 voice_dl_consent_dest: "Saved to: %{dir}"

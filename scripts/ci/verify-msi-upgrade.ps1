@@ -80,7 +80,7 @@ $got = @(Get-ChildItem -LiteralPath $voice -File | Where-Object { $_.Extension -
 Assert-That ($got.Count -eq $want.Count) "voice 의 exe·DLL 개수 $($got.Count) = $($want.Count)"
 
 $docs = @(Get-ChildItem -LiteralPath $voice -File | Where-Object { $_.Extension -notin '.exe', '.dll' })
-Assert-That ($docs.Count -eq 5) "voice 의 고지·라이선스 파일 5개 ($($docs.Name -join ', '))"
+Assert-That ($docs.Count -eq 6) "voice 의 고지·라이선스 파일 6개 ($($docs.Name -join ', '))"
 
 $leaf = Split-Path -Leaf $msi
 $ver = [regex]::Match($leaf, '^unim-(\d+\.\d+\.\d+)-').Groups[1].Value

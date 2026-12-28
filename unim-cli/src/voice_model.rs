@@ -200,10 +200,11 @@ fn list() {
     let id_w = CATALOG.iter().map(|e| e.id.len()).max().unwrap_or(0);
     let title_w = CATALOG.iter().map(|e| cols(e.title)).max().unwrap_or(0);
     let eng_w = CATALOG.iter().map(|e| e.engine.as_str().len()).max().unwrap_or(0);
+    let lic_w = CATALOG.iter().map(|e| e.license.len()).max().unwrap_or(0);
     for e in &CATALOG {
         let m = VoiceModel::catalog(e.id);
         println!(
-            "{} {} {} {:>8}  {:<11} {}{}",
+            "{} {} {} {:>8}  {:<lic_w$} {}{}",
             pad(e.id, id_w),
             pad(e.title, title_w),
             pad(e.engine.as_str(), eng_w),
@@ -237,7 +238,7 @@ fn print_consent(e: &CatalogEntry) {
     println!("{}", t!("voice_dl_consent_body"));
     println!();
     println!("  {}", t!("voice_dl_consent_model", title = e.title, file = e.file));
-    println!("  {}", t!("voice_dl_consent_source", repo = e.repo));
+    println!("  {}", t!("voice_dl_consent_source", source = voice_models::source_label(e)));
     println!("      {}", e.page_url);
     println!("  {}", t!("voice_dl_consent_license", license = e.license));
     println!("  {}", t!("voice_dl_consent_size", size = format_size(voice_models::total_size(e))));

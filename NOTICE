@@ -81,7 +81,29 @@ their own licenses. The full license texts are kept in the LICENSES/ directory.
 
 ────────────────────────────────────────────────────────────────────────────
 
-6. Microsoft Visual C++ Runtime (Windows MSI only)
+6. TinyASR speech engine program (unim-voice package only)
+   Used by:     unim-voice-engine-tinyasr, a separate program that unim-voice
+                starts as a child process and talks to over pipes. No other
+                UNIM program links to it.
+   Source:      https://github.com/dkaraush/tinyasr
+                (commit 39021c5372df3d311c9968583c60331e03ab097b, unmodified)
+                and unim-voice-engines/tinyasr, unim-voice-ipc and
+                unim-voice-api in https://github.com/from104/unim
+   License:     GPL-3.0-or-later (the whole program)
+   Full text:   LICENSES/tinyasr.LICENSE
+   Notes:       The complete corresponding source is at the two addresses
+                above; each release also carries it as
+                unim-voice-engine-tinyasr-<version>-source.tar.xz.
+                The Korean model (GPL-3.0-or-later) is downloaded separately
+                after its license is shown. It was trained on YODAS v3
+                (ESPnet, CC BY 3.0,
+                https://huggingface.co/datasets/espnet/yodas3) and comes with
+                the Silero VAD model (MIT,
+                https://github.com/snakers4/silero-vad).
+
+────────────────────────────────────────────────────────────────────────────
+
+7. Microsoft Visual C++ Runtime (Windows MSI only)
    Path:        vcruntime140.dll, vcruntime140_1.dll, msvcp140.dll and
                 msvcp140_1.dll in the installation folder and its voice
                 subfolder
@@ -95,7 +117,8 @@ their own licenses. The full license texts are kept in the LICENSES/ directory.
 ────────────────────────────────────────────────────────────────────────────
 
 Rust crate dependencies are tracked in Cargo.lock. All transitive dependencies
-are MIT, Apache-2.0, BSD, ISC, or Unicode-license compatible. unim-voice also
+are MIT, Apache-2.0, BSD, ISC, or Unicode-license compatible, except in the
+separate program of section 6, which has its own Cargo.lock. unim-voice also
 links ring (Apache-2.0 AND ISC) and webpki-roots (CDLA-Permissive-2.0, Mozilla
 root certificate list) for downloading recognition models over HTTPS. Run
 `cargo metadata --format-version 1` for the full machine-readable list.

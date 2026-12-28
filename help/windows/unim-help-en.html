@@ -366,7 +366,7 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <li><code>msiexec /x</code> from an elevated PowerShell (rarely needed — the two options above figure out the product code for you)</li>
 </ul>
 <blockquote>
-<p><strong>Voice input is removed together with UNIM</strong> (it has been part of UNIM since 0.5.2). Downloaded recognition models, however, stay in <code>%LOCALAPPDATA%\unim\models\</code> (335 MB to 1.4 GB); delete that folder yourself if you no longer need them.</p>
+<p><strong>Voice input is removed together with UNIM</strong> (it has been part of UNIM since 0.5.2). Downloaded recognition models, however, stay in <code>%LOCALAPPDATA%\unim\models\</code> (40 MB to 1.4 GB); delete that folder yourself if you no longer need them.</p>
 </blockquote>
 <blockquote>
 <p><code>unregister-tsf.bat</code> is <strong>not an uninstaller.</strong> It only unregisters the input method's COM entries; your files and settings stay put. For full removal, use one of the three methods above.</p>
@@ -1571,13 +1571,13 @@ $env:UNIM_VERSION='v0.5.2'; irm https://raw.githubusercontent.com/from104/unim/m
 <p>What works in which app is tabulated in <a href="#user-guide--differences-by-app">user manual §4.2 "Differences by app"</a>. If you can help push past these limits (measuring other request methods, upstream patches, etc.), see <a href="https://github.com/from104/unim#known-limitations-and-help-wanted">README — Known limitations and help wanted</a>.</p>
 <hr />
 <h3 id="faq--q38-does-voice-input-send-my-voice-anywhere-why-is-the-model-downloaded-separately">Q38. Does voice input send my voice anywhere? Why is the model downloaded separately?</h3>
-<p><strong>It sends nothing.</strong> Speech recognition runs only on your computer: neither your voice nor the recognized text goes out over the internet. No cloud recognition service is involved, so no account is needed. That is also why the model file (about 335 MB to 1.4 GB) has to live on your computer; it is not in the package, so you download it <strong>once</strong>. After that, voice input works offline.</p>
+<p><strong>It sends nothing.</strong> Speech recognition runs only on your computer: neither your voice nor the recognized text goes out over the internet. No cloud recognition service is involved, so no account is needed. That is also why the model file (about 40 MB to 1.4 GB) has to live on your computer; it is not in the package, so you download it <strong>once</strong>. After that, voice input works offline.</p>
 <ul>
 <li>
 <p><strong>Which model</strong>: with a dedicated (non-integrated) graphics card, Cohere Transcribe 2.0 (about 1.4 GB, Apache-2.0); with only a CPU or integrated graphics, Qwen3-ASR 0.6B (about 850 MB, Apache-2.0). The settings app marks the better fit "Recommended".</p>
 </li>
 <li>
-<p><strong>From where</strong>: the <code>handy-computer</code> repositories on Hugging Face. Before downloading, a consent dialog shows the source, license, size and destination folder, and nothing is downloaded without your consent. The file is verified against a checksum.</p>
+<p><strong>From where</strong>: official repositories on Hugging Face or GitHub. Before downloading, a consent dialog shows the source, license, size and destination folder, and nothing is downloaded without your consent. The file is verified against a checksum.</p>
 </li>
 <li>
 <p><strong>How</strong>: settings app, Voice Input card, "Recognition model files", "Download…". If it stops midway it resumes, and the same card can delete a model any time. Files are stored in <code>%LOCALAPPDATA%\unim\models\</code>.</p>
@@ -1932,7 +1932,7 @@ taskkill /f /im ctfmon.exe
 <div class="tablewrap"><table><thead><tr><th>Message</th><th>Cause</th><th>Fix</th></tr></thead><tbody>
 <tr><td>Could not connect to the internet</td><td>Network is down</td><td>Check the connection and press "Download…" again; it resumes</td></tr>
 <tr><td>The server refused (HTTP …)</td><td>A temporary problem or rate limit on Hugging Face's side</td><td>Try again later. If it keeps happening, tell us on <a href="https://github.com/from104/unim/issues">GitHub Issues</a></td></tr>
-<tr><td>Not enough disk space</td><td>Not enough free space on the drive that holds <code>%LOCALAPPDATA%</code> (a model is about 335 MB to 1.4 GB)</td><td>Free the amount shown, then download again; what was already downloaded is kept and resumed</td></tr>
+<tr><td>Not enough disk space</td><td>Not enough free space on the drive that holds <code>%LOCALAPPDATA%</code> (a model is about 40 MB to 1.4 GB)</td><td>Free the amount shown, then download again; what was already downloaded is kept and resumed</td></tr>
 <tr><td>The downloaded file is damaged</td><td>The checksum does not match</td><td>Delete that model in the same card, then download again</td></tr>
 <tr><td>Downloading in another window</td><td>The settings app is already downloading that model</td><td>Wait for it, or close that window and try again</td></tr>
 </tbody></table>

@@ -255,6 +255,8 @@ the UNIM GNOME extension.
 %package voice
 Summary:        UNIM voice input — offline speech-to-text typing (optional)
 Summary(ko):    UNIM 음성 입력 — 오프라인 받아쓰기 (선택 설치)
+# unim-voice-engine-tinyasr 만 GPL 이다(별도 프로그램).
+License:        MIT AND GPL-3.0-or-later
 Requires:       %{name}-common = %{version}-%{release}
 # debian/control 의 'mesa-vulkan-drivers | vulkan-icd' 미러. GPU 가 없으면 CPU.
 Recommends:     mesa-vulkan-drivers
@@ -263,13 +265,13 @@ Recommends:     mesa-vulkan-drivers
 Optional voice input for UNIM: press the voice hotkey, speak, and the recognized
 Korean text is typed into the focused field. Recognition runs entirely on this
 machine and uses the GPU through Vulkan when available, falling back to the CPU.
-The speech models (about 335 MB to 1.4 GB) are NOT included — download it separately into
+The speech models (about 40 MB to 1.4 GB) are NOT included — download it separately into
 ~/.local/share/unim/models/. The main `unim` package does not install this one.
 
 %description voice -l ko
 UNIM 음성 입력(선택 설치): 단축키를 누르고 말하면 인식된 한국어가 입력창에
 입력됩니다. 인식은 전부 이 기기에서 하며 GPU(Vulkan)가 있으면 쓰고 없으면
-CPU 로 내려갑니다. 음성 모델(약 335MB~1.4GB)은 포함하지 않습니다 — 따로 받아
+CPU 로 내려갑니다. 음성 모델(약 40MB~1.4GB)은 포함하지 않습니다 — 따로 받아
 ~/.local/share/unim/models/ 에 두세요. `unim` 메타 패키지는 이것을 설치하지 않습니다.
 
 %package gnome
@@ -488,8 +490,9 @@ fi
 %{_mandir}/man1/unim-osk.1*
 
 %files voice
-%license NOTICE LICENSES/transcribe-cpp.LICENSE LICENSES/transcribe-cpp-THIRD-PARTY.md LICENSES/sherpa-onnx.LICENSE LICENSES/sherpa-onnx-THIRD-PARTY.md
+%license NOTICE LICENSES/transcribe-cpp.LICENSE LICENSES/transcribe-cpp-THIRD-PARTY.md LICENSES/sherpa-onnx.LICENSE LICENSES/sherpa-onnx-THIRD-PARTY.md LICENSES/tinyasr.LICENSE
 %{_bindir}/unim-voice
+%{_bindir}/unim-voice-engine-tinyasr
 %{_datadir}/dbus-1/services/org.atit.unim.Voice.service
 
 %files gnome

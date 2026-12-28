@@ -552,7 +552,7 @@ voice_model_need_yes: "터미널이 아니라서 물어볼 수 없습니다. 내
 voice_model_already: "%{title} 은(는) 이미 설치돼 있습니다."
 voice_dl_consent_body: "음성 입력에 쓸 인식 모델을 인터넷에서 받습니다. 받은 뒤에는 인터넷 없이 이 컴퓨터 안에서만 인식합니다."
 voice_dl_consent_model: "모델: %{title} (%{file})"
-voice_dl_consent_source: "출처: Hugging Face · %{repo}"
+voice_dl_consent_source: "출처: %{source}"
 voice_dl_consent_license: "라이선스: %{license}"
 voice_dl_consent_size: "크기: %{size}"
 voice_dl_consent_dest: "저장 위치: %{dir}"

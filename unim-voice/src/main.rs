@@ -92,7 +92,7 @@ struct Cli {
     /// (기본: 설정 `engine.voice.model`, 없으면 auto). `--model` 이 있으면 그쪽이 이긴다.
     #[arg(long = "voice-model", value_parser = parse_voice_model)]
     voice_model: Option<VoiceModel>,
-    /// 자동 선택을 좁힐 엔진: auto · transcribe-cpp (기본: 설정 `engine.voice.engine`). 고를 모델이 없는 엔진(sherpa-onnx)은 auto 로 다룬다.
+    /// 자동 선택을 좁힐 엔진: auto · transcribe-cpp · tinyasr (기본: 설정 `engine.voice.engine`). 고를 모델이 없는 엔진(sherpa-onnx)은 auto 로 다룬다.
     /// `--voice-model` 과 같이 못 박힌다.
     #[arg(long = "voice-engine", value_parser = parse_voice_engine)]
     voice_engine: Option<VoiceEngine>,

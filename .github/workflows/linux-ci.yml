@@ -115,6 +115,13 @@ jobs:
           command: check
           arguments: --workspace
 
+      # TinyASR 엔진은 워크스페이스 밖이고 GPL 이라 deny.toml 의 라이선스·출처 규칙을 쓸 수 없다. 보안 권고만 본다.
+      - name: cargo deny check advisories (TinyASR engine)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories
+          manifest-path: ./unim-voice-engines/tinyasr/Cargo.toml
+
   # 다음 LTS 를 미리 밟아 둔다. 24.04 에서 개발하고 26.04 에서 처음 돌려 보면
   # 시스템 라이브러리가 조용히 갈라진 것을 사용자 기계에서 알게 된다 —
   # 2026-08 에 GNOME 이 `Meta.is_wayland_compositor()` 를 없앴을 때가 그랬다.

@@ -193,10 +193,13 @@ build-rust:
 # 빌드한다(unim-voice 도 기본 기능으로 함께 빌드). 패키지(deb/rpm)는 반드시 이쪽.
 # sherpa-onnx 엔진도 켠다(Rust 1.88+). 정적 라이브러리는 scripts/fetch-sherpa-onnx.sh 가
 # 받아 sha256 을 대조한다. SHERPA_ONNX_LIB_DIR 를 직접 주면 그 폴더를 쓴다.
+# TinyASR 엔진은 GPL 이라 본체와 링크하지 않는 별도 프로그램으로 따로 빌드한다(voice-engine-process.md).
 build-voice:
 	@echo "🔨 Building unim-voice (Vulkan + sherpa-onnx)..."
 	@lib="$${SHERPA_ONNX_LIB_DIR:-$$(bash scripts/fetch-sherpa-onnx.sh)}" && \
 	 SHERPA_ONNX_LIB_DIR="$$lib" MAKEFLAGS= $(CARGO) build --release -p unim-voice --features vulkan,sherpa
+	@echo "🔨 Building unim-voice-engine-tinyasr..."
+	@cd unim-voice-engines/tinyasr && MAKEFLAGS= $(CARGO) build --release --locked --target-dir ../../target/tinyasr
 
 build-frontends: build-rust
 	@echo "🔨 Building IM Frontends..."
@@ -298,11 +301,12 @@ install-popup-service:
 install-voice:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DBUS_SERVICES_DIR)
 	install -m 755 target/release/unim-voice $(DESTDIR)$(BINDIR)/
+	install -m 755 target/tinyasr/release/unim-voice-engine-tinyasr $(DESTDIR)$(BINDIR)/
 	sed "s|@BINDIR@|$(BINDIR)|g" scripts/org.atit.unim.Voice.service > $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service && chmod 644 $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service
 	@if [ -z "$(DESTDIR)" ] && [ -w /run ]; then touch /run/unim-gnome-reload; fi
 
 uninstall-voice:
-	rm -f $(DESTDIR)$(BINDIR)/unim-voice $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service
+	rm -f $(DESTDIR)$(BINDIR)/unim-voice $(DESTDIR)$(BINDIR)/unim-voice-engine-tinyasr $(DESTDIR)$(DBUS_SERVICES_DIR)/org.atit.unim.Voice.service
 
 install-keymap-studio:
 	install -d $(DESTDIR)$(BINDIR) $(DESTDIR)$(DATADIR)/applications $(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps $(DESTDIR)$(PREFIX)/share/man/man1
