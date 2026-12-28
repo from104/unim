@@ -156,8 +156,8 @@ pub fn handle_commit(env: &CommitEnv<'_>, id: u64, text: &str) {
             );
             dbg_log("voice: 조합 중 글자 확정 후 삽입");
         }
-        // 받아쓴 글이 문서에 들어간다 — 상용구 꼬리가 낡는다(꼬리 뒤에 글이 끼어든다).
-        engine.snippet_reset();
+        // 받아쓴 글이 문서에 들어간다 — 엔진이 기억한 커서 앞 글이 낡는다(그 뒤에 글이 끼어든다).
+        engine.forget_text_before_caret();
     }
 
     // 받아쓴 글(위에서 비어 있지 않음을 확인)이 낱말 안 앞 글자가 된다(홀로 쌍초성 풀어쓰기 판정).

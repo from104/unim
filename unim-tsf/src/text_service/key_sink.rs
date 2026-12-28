@@ -300,18 +300,15 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
         // 판정을 메서드로 떼어 모든 반환 경로를 한 곳에서 본다 — 음성 듣는 중에 앱으로 넘어가는(미소비) 키를
         // "키 입력 멈춤"으로 센다(엔진 press_key 는 소비된 키만 본다). 락은 메서드가 끝나며 풀린다.
         let eaten = self.test_key_eaten(pic.as_ref(), wparam, lparam);
-        // 상용구: 소비하지 않은 키는 엔진이 보지 못한 채 앱이 처리한다(캐럿 이동·편집·단축키 등)
-        // — 엔진의 확정 글 꼬리가 문서와 어긋나므로 비운다. 수정자 키 자체의 눌림은 글을 바꾸지
+        // 소비하지 않은 키는 엔진이 보지 못한 채 앱이 처리한다(캐럿 이동·편집·단축키 등) — 상용구
+        // 꼬리와 최근 확정 음절(한자 단어)이 문서와 어긋나므로 비운다. 글을 숨기는 CUAS 문서는 지우기
+        // 전에 대조할 수 없어, 남겨 두면 옮겨진 캐럿 앞의 엉뚱한 글자를 지운다. 수정자 키 자체의 눌림은 글을 바꾸지
         // 않으므로(Shift+글자의 앞 단계) 제외한다. 꼬리가 비면 다음 글자 키에서 문서의 커서 앞
         // 글자로 새 글의 경계를 다시 알아낸다(`KeyDown::handle`).
         if !eaten {
             let raw_vk = unim_num::loword(wparam.0);
             if !key_handler::leaves_text_alone(raw_vk) {
-                {
-                    let mut engine = self.engine.lock().unwrap();
-                    engine.snippet_reset();
-                    engine.forget_vowel_pull_run();
-                }
+                self.engine.lock().unwrap().forget_text_before_caret();
                 // 자동 교정도 같다 — 앱이 처리한 키 뒤에는 커서 앞이 교정문도, 방금 친 글도 아닐 수 있다.
                 self.atf_state.lock().unwrap().forget_after_passthrough();
             }
