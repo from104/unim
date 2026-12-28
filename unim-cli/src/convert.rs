@@ -87,7 +87,7 @@ pub fn write_output(path: &Path, content: &[u8]) -> io::Result<()> {
 type Inputs = Vec<(String, Box<dyn BufRead>)>;
 
 fn open_inputs(files: &[PathBuf]) -> Result<(Inputs, Vec<String>), CliError> {
-    let stdin = || -> (String, Box<dyn BufRead>) { ("stdin".into(), Box::new(BufReader::new(io::stdin()))) };
+    let stdin = || -> (String, Box<dyn BufRead>) { ("stdin".into(), Box::new(io::stdin().lock())) };
     if files.is_empty() {
         return Ok((vec![stdin()], Vec::new()));
     }
