@@ -6,6 +6,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
@@ -290,6 +291,13 @@ fn input_target() -> &'static tokio::sync::watch::Sender<bool> {
     INPUT_TARGET.get_or_init(|| tokio::sync::watch::channel(false).0)
 }
 
+/// 데몬이 방금 설정 파일을 썼다. 워커가 2초 간격 확인을 기다리지 않고 다음 요청에서 바로 읽는다.
+static CONFIG_SAVED: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn note_config_saved() {
+    CONFIG_SAVED.store(true, Ordering::Release);
+}
+
 /// [`INPUT_TARGET`] 구독.
 #[must_use]
 pub fn input_target_watch() -> tokio::sync::watch::Receiver<bool> {
@@ -499,7 +507,11 @@ impl Worker {
                 layouts_changed = true;
             }
         }
-        let config_changed = self.st.config.reload_if_changed();
+        let config_changed = if CONFIG_SAVED.swap(false, Ordering::AcqRel) {
+            self.st.config.reload_now()
+        } else {
+            self.st.config.reload_if_changed()
+        };
         if !config_changed && !layouts_changed {
             return;
         }

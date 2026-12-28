@@ -147,7 +147,7 @@ impl InputMethodService {
         }
     }
 
-    /// 기동 때 설정 파일을 읽지 못했으면 다시 읽어 본다. 이 `Config` 는 mtime 폴링을 타지 않는다.
+    /// 기동 때 설정 파일을 읽지 못했으면 다시 읽어 본다. 이 `Config` 는 mtime 폴링을 타지 않고 `SetConfig` 직전에만 파일을 다시 읽는다.
     async fn retry_failed_config_load(&self) {
         if self.config.read().await.load_failed {
             let _ = self.config.write().await.reload_now();
@@ -868,34 +868,29 @@ impl InputMethodService {
         key: &str,
         value: &str,
     ) -> zbus::fdo::Result<()> {
-        self.retry_failed_config_load().await;
         {
             let mut config = self.config.write().await;
+            // CLI·단축키·직접 편집으로 바뀐 파일을 먼저 읽는다. 그러지 않으면 아래에서 설정 전체를
+            // 쓸 때 그 변경이 옛 값으로 되돌아간다.
+            config.reload_now();
             if config.load_failed {
                 return Err(config_unreadable_error());
             }
+            let before = config.clone();
             crate::config_kv::set(&mut config, key, value)?;
             // 파일에도 저장
             //
-            // 저장 성공 시 mtime 스냅샷을 방금 쓴 파일 시간으로 동기화한다
-            // (`save_to_path` 는 `last_modified` 를 갱신하지 않는다).
-            //
-            // ⚠️ **지금은 동작 변화가 없는 예방적 조치다.** 이 크레이트의
-            // `Arc<RwLock<Config>>` 는 `reload_if_changed()` 를 한 번도 타지 않으므로
-            // (프로덕션 호출자는 `engine_worker.rs` 와 `unim-capi/src/lib.rs` 뿐)
-            // 자기 메아리 리로드가 애초에 일어나지 않고, `last_modified` 는
-            // `#[serde(skip)]` 이라 직렬화 결과에도 영향이 없다. 훗날 이 Config 에
-            // mtime 폴링을 붙였을 때 낡은 스냅샷이 자기 저장을 외부 변경으로
-            // 오인하는 함정을 미리 막아 둔다.
-            // (엔진 워커는 자기 소유 Config 를 따로 들고 파일 mtime 으로만
-            //  SetConfig 를 알아채므로, 그쪽 리로드는 이 동기화의 영향을 받지
-            //  않는다 — 조합 단절 방지는 engine_worker 의 지연 재구성이 담당.)
+            // 저장 성공 시 mtime 스냅샷을 방금 쓴 파일 시간으로 맞춰, 위의 `reload_now` 가 자기
+            // 저장을 외부 변경으로 보지 않게 한다(`save_to_path` 는 `last_modified` 를 갱신하지 않는다).
+            // 엔진 워커는 자기 소유 Config 를 따로 들고 파일을 읽으므로 이 동기화의 영향을 받지 않는다.
             if let Err(e) = config.save_to_default_path() {
                 unim_log!("DBUS", "[DBus] Config save failed: {}", e);
-            } else {
-                config.sync_last_modified();
+                *config = before;
+                return Err(zbus::fdo::Error::Failed(format!("Config 파일 저장 실패: {e}")));
             }
+            config.sync_last_modified();
         }
+        crate::engine_worker::note_config_saved();
 
         // 시그널 브로드캐스트
         // voice_microphone 은 저장된 값이 trim 된 값이므로 신호도 같은 값으로 보낸다.
@@ -1019,14 +1014,14 @@ impl InputMethodService {
         let json = {
             let mut cfg = self.config.write().await;
             *cfg = new_config;
-            // 방금 쓴 파일의 mtime 을 스냅샷에 반영 — 예방적 조치이며 현재는
-            // 동작 변화가 없다(근거는 set_config 쪽 주석).
+            // 방금 쓴 파일의 mtime 을 스냅샷에 반영한다(이유는 set_config 쪽 주석).
             cfg.sync_last_modified();
             // JSON 직렬화도 lock 안에서 (Config 복제 비용 회피)
             serde_json::to_string(&*cfg)
                 .map_err(|e| zbus::fdo::Error::Failed(format!("Config JSON 직렬화 실패: {e}")))?
         };
         // lock drop 완료
+        crate::engine_worker::note_config_saved();
 
         // 5. signal 방출 — payload는 JSON (GNOME extension JS 호환성)
         Self::config_changed_json(&signal_ctx, &json).await?;

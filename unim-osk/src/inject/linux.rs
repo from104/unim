@@ -15,8 +15,9 @@ use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1 as Manager;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1 as VirtualKeyboard;
 use wayland_protocols_plasma::fake_input::client::org_kde_kwin_fake_input::OrgKdeKwinFakeInput as FakeInput;
+use wayland_protocols_plasma::keystate::client::org_kde_kwin_keystate::{self, OrgKdeKwinKeystate as KeyState};
 use x11rb::connection::{Connection as _, RequestConnection as _};
-use x11rb::protocol::xproto::{ConnectionExt as _, KEY_PRESS_EVENT, KEY_RELEASE_EVENT};
+use x11rb::protocol::xproto::{ConnectionExt as _, KeyButMask, KEY_PRESS_EVENT, KEY_RELEASE_EVENT};
 use x11rb::protocol::xtest::{self, ConnectionExt as _};
 use x11rb::rust_connection::RustConnection;
 
@@ -33,7 +34,7 @@ pub fn open(pipe: bool) -> Result<Box<dyn KeySink>, &'static str> {
     XTestSink::open().map(|s| Box::new(s) as Box<dyn KeySink>).ok_or("route_none")
 }
 
-/// GNOME 확장에 한 줄로 넘긴다: `29+ 46+ 46- 29-`.
+/// GNOME 확장에 한 줄로 넘긴다: `29+ 46+ 46- 29-`. 앞에 `num` 이 붙으면 확장이 `NumLock` 을 먼저 켠다.
 struct PipeSink {
     line: String,
 }
@@ -52,6 +53,12 @@ impl KeySink for PipeSink {
         let line = std::mem::take(&mut self.line);
         let mut out = std::io::stdout().lock();
         writeln!(out, "{}", line.trim_end()).and_then(|()| out.flush()).map_err(|e| e.to_string())
+    }
+
+    fn num_lock(&mut self) -> Option<bool> {
+        // 상태는 셸만 안다. 켜는 일까지 확장에 맡긴다.
+        self.line.push_str("num ");
+        None
     }
 
     fn paced(&self) -> bool {
@@ -85,6 +92,12 @@ impl XTestSink {
 }
 
 impl KeySink for XTestSink {
+    fn num_lock(&mut self) -> Option<bool> {
+        let root = self.0.setup().roots.first()?.root;
+        let state = self.0.query_pointer(root).ok()?.reply().ok()?.mask;
+        Some(state.contains(KeyButMask::MOD2))
+    }
+
     fn key(&mut self, e: KeyEvent) -> Result<(), String> {
         let kind = if e.down { KEY_PRESS_EVENT } else { KEY_RELEASE_EVENT };
         // X 글쇠 번호 = evdev + 8.
@@ -103,6 +116,7 @@ impl KeySink for XTestSink {
 #[derive(Default)]
 struct State {
     keymap: Option<(OwnedFd, u32)>,
+    num_lock: Option<bool>,
 }
 
 impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for State {
@@ -134,13 +148,30 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for State {
     }
 }
 
+impl Dispatch<KeyState, ()> for State {
+    fn event(
+        state: &mut Self,
+        _: &KeyState,
+        event: org_kde_kwin_keystate::Event,
+        (): &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+        // 글쇠 1 = NumLock, 상태 0 = 꺼짐(kde keystate.xml).
+        if let org_kde_kwin_keystate::Event::StateChanged { key: 1, state: s } = event {
+            state.num_lock = Some(s != 0);
+        }
+    }
+}
+
 delegate_noop!(State: ignore wl_seat::WlSeat);
 delegate_noop!(State: ignore Manager);
 delegate_noop!(State: ignore VirtualKeyboard);
 delegate_noop!(State: ignore FakeInput);
 
 enum Device {
-    Kwin(FakeInput),
+    /// 둘째는 `NumLock` 을 묻는 길. 허용되지 않았으면 없다.
+    Kwin(FakeInput, Option<KeyState>),
     Virtual { keyboard: VirtualKeyboard, depressed: u32, locked: u32 },
 }
 
@@ -162,7 +193,7 @@ impl WaylandSink {
         // keyboard_key 는 4판부터.
         let device = if let Ok(fake) = globals.bind::<FakeInput, _, _>(&qh, 4..=5, ()) {
             fake.authenticate("UNIM".into(), "On-screen keyboard".into());
-            Device::Kwin(fake)
+            Device::Kwin(fake, globals.bind::<KeyState, _, _>(&qh, 1..=5, ()).ok())
         } else if let Ok(manager) = globals.bind::<Manager, _, _>(&qh, 1..=1, ()) {
             let seat: wl_seat::WlSeat = globals.bind(&qh, 1..=7, ()).map_err(|_| NONE)?;
             let physical = seat.get_keyboard(&qh, ());
@@ -204,10 +235,22 @@ fn lock_bit(code: u16) -> u32 {
 }
 
 impl KeySink for WaylandSink {
+    fn num_lock(&mut self) -> Option<bool> {
+        match &self.device {
+            Device::Kwin(_, keys) => {
+                keys.as_ref()?.fetchStates();
+                self.queue.roundtrip(&mut self.state).ok()?;
+                self.state.num_lock
+            }
+            // 가상 키보드의 잠금 상태는 우리가 알린 그대로다.
+            Device::Virtual { locked, .. } => Some(locked & lock_bit(69) != 0),
+        }
+    }
+
     fn key(&mut self, e: KeyEvent) -> Result<(), String> {
         let code = u32::from(e.code);
         match &mut self.device {
-            Device::Kwin(fake) => fake.keyboard_key(code, u32::from(e.down)),
+            Device::Kwin(fake, _) => fake.keyboard_key(code, u32::from(e.down)),
             Device::Virtual { keyboard, depressed, locked } => {
                 let time = u32::try_from(self.start.elapsed().as_millis() & 0xFFFF_FFFF).unwrap_or(0);
                 keyboard.key(time, code, u32::from(e.down));

@@ -1632,6 +1632,12 @@ unim_im_context_filter_keypress(GtkIMContext *context, GdkEvent *event)
     g_free(result.preedit);
     g_free(result.commit);
 
+    char keypad_char[2];
+    if (!result.consumed && unim_keypad_char(keyval, mod_state, keypad_char)) {
+        g_signal_emit_by_name(context, "commit", keypad_char);
+        return TRUE;
+    }
+
     return result.consumed;
 }
 

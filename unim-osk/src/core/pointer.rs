@@ -24,6 +24,8 @@ pub struct PointerConfig {
     pub dwell_ms: Ms,
     /// 머문 채로 다시 입력하기까지의 시간. `None` 이면 나갔다 와야 다시 입력한다.
     pub dwell_again_ms: Option<Ms>,
+    /// 거듭 눌러 글자를 고르는 칸은 위와 무관하게 이 간격으로 이어 입력한다.
+    pub cycle_again_ms: Ms,
 }
 
 /// 칸의 성질. 화면이 정해 넘긴다.
@@ -35,7 +37,16 @@ pub struct Target {
     /// 「누를 때 입력」을 켜도 뗄 때 입력하는 칸(끌 수 있는 「옮기기」).
     pub on_release: bool,
     /// 머물기로 누를 수 있는가(쉬는 동안에는 「쉬기」 칸만).
-    pub dwells: bool,
+    pub dwell: Dwell,
+}
+
+/// 머물렀을 때 하는 일.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dwell {
+    Never,
+    Fires,
+    /// 거듭 눌러 글자를 고르는 칸(키패드 자판)이라 머문 채로 이어 입력한다.
+    Cycles,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -61,10 +72,10 @@ struct Hover {
 impl Hover {
     /// 이 칸이 머묾으로 입력되기까지의 시간. 더 입력하지 않으면 `None`.
     fn wait(&self, config: &PointerConfig) -> Option<Ms> {
-        if self.spent || !self.target.dwells {
+        if self.spent || self.target.dwell == Dwell::Never {
             None
         } else if self.fired {
-            config.dwell_again_ms
+            if self.target.dwell == Dwell::Cycles { Some(config.cycle_again_ms) } else { config.dwell_again_ms }
         } else {
             Some(config.dwell_ms)
         }
@@ -253,11 +264,12 @@ mod tests {
         dwell: false,
         dwell_ms: 1000,
         dwell_again_ms: None,
+        cycle_again_ms: 700,
     };
 
     #[allow(clippy::unnecessary_wraps, reason = "Pointer 가 받는 모양 그대로 쓴다")]
     fn t(cell: usize) -> Option<Target> {
-        Some(Target { cell, repeats: true, on_release: false, dwells: true })
+        Some(Target { cell, repeats: true, on_release: false, dwell: Dwell::Fires })
     }
 
     #[test]
@@ -283,11 +295,20 @@ mod tests {
         assert_eq!(p.tick(10_000), Some(2));
     }
 
+    /// 거듭 눌러 고르는 칸은 「머문 채 이어 넣기」를 켜지 않아도 머문 채로 다음 글자가 된다.
+    #[test]
+    fn cycling_cells_keep_firing_while_dwelling() {
+        let mut p = Pointer::new(PointerConfig { dwell: true, ..BASE });
+        let pad = Some(Target { cell: 3, repeats: false, on_release: false, dwell: Dwell::Cycles });
+        p.moved(pad, (0.0, 0.0), 0);
+        assert_eq!((p.tick(1000), p.tick(1600), p.tick(1700)), (Some(3), None, Some(3)));
+    }
+
     /// 끌 수 있는 칸은 「누를 때 입력」을 켜도 뗄 때 입력한다.
     #[test]
     fn a_draggable_cell_fires_on_release() {
         let mut p = Pointer::new(PointerConfig { on_press: true, ..BASE });
-        let handle = Some(Target { cell: 0, repeats: false, on_release: true, dwells: true });
+        let handle = Some(Target { cell: 0, repeats: false, on_release: true, dwell: Dwell::Fires });
         assert_eq!(p.pressed(handle, 0), None);
         assert_eq!(p.tick(100), None);
         assert_eq!(p.released(handle, 200), Some(0));
@@ -334,7 +355,7 @@ mod tests {
         assert_eq!(p.tick(600), Some(1));
         assert_eq!(p.released(t(1), 610), None);
         // 반복하지 않는 칸은 뗄 때 한 번.
-        let once = Some(Target { cell: 3, repeats: false, on_release: false, dwells: true });
+        let once = Some(Target { cell: 3, repeats: false, on_release: false, dwell: Dwell::Fires });
         p.pressed(once, 1000);
         assert_eq!(p.tick(3000), None);
         assert_eq!(p.released(once, 3001), Some(3));
@@ -396,7 +417,7 @@ mod tests {
         p.pressed(t(1), 100);
         assert_eq!(p.released(t(1), 150), Some(1));
         assert_eq!(p.tick(5000), None);
-        p.moved(Some(Target { cell: 2, repeats: true, on_release: false, dwells: false }), (9.0, 9.0), 5001);
+        p.moved(Some(Target { cell: 2, repeats: true, on_release: false, dwell: Dwell::Never }), (9.0, 9.0), 5001);
         assert_eq!(p.tick(9000), None);
     }
 }

@@ -14,13 +14,13 @@ use unim::config::Config;
 use unim::input_engine::InputEngine;
 use unim::keycode::KeyCode;
 
-use crate::core::board::{self, Action, Board, Cell, SETTINGS_ROWS, Tool};
+use crate::core::board::{self, Action, Board, BoardKind, Cell, SETTINGS_ROWS, Tool};
 use crate::core::modifier::{Latch, Modifier, Modifiers};
-use crate::core::pointer::{Pointer, Target};
+use crate::core::pointer::{Dwell, Pointer, Target};
 use crate::core::scan::Scanner;
 use crate::core::{KeyBurst, Ms};
 use crate::inject::{Injector, Route};
-use crate::labels::{Layouts, Turn, a11y_name};
+use crate::labels::{Keypad, Layouts, Turn, a11y_name, pad_a11y_name};
 use crate::session::gamepad::Gamepad;
 use crate::session::{self, Command, Event};
 use crate::settings::{Feedback, Item, Settings, Shown, SwitchMode, Theme, pages};
@@ -69,6 +69,7 @@ struct App {
     page: Page,
     board: Board,
     layouts: Layouts,
+    keypad: Keypad,
     korean: bool,
     toggle_code: u16,
     hanja_code: u16,
@@ -139,6 +140,7 @@ pub fn start(ui: &OskWindow, pipe: bool, background: bool) -> Running {
             page: Page::Keys,
             board: Board { cells: Vec::new(), width: 1.0, height: 1.0 },
             layouts: Layouts::load(),
+            keypad: Keypad::default(),
             korean: false,
             toggle_code: 122,
             hanja_code: 123,
@@ -188,7 +190,7 @@ pub fn start(ui: &OskWindow, pipe: bool, background: bool) -> Running {
 
     {
         let mut a = app.borrow_mut();
-        a.read_switch_keys();
+        a.read_engine_config();
         a.apply_inputs();
         a.rebuild();
         if !background {
@@ -384,7 +386,17 @@ impl App {
             self.pressed = None;
             self.pointer.replaced(now);
         }
+        if self.page == Page::Keys && !self.board.cells.iter().any(|c| matches!(c.action, Action::Modifier(_))) {
+            // 걸어 둔 Ctrl 을 풀 칸이 없는 판에서는 모든 글쇠가 단축키가 된다.
+            self.release();
+            self.mods = Modifiers::default();
+        }
         self.pointer.config = self.settings.pointer();
+        if self.keypad.repeat_timeout_ms > 0 {
+            // 엔진이 새 글자로 보기 전에 다음 누름이 닿아야 글자가 바뀐다.
+            let limit = u64::from(self.keypad.repeat_timeout_ms) * 2 / 3;
+            self.pointer.config.cycle_again_ms = self.pointer.config.cycle_again_ms.min(limit);
+        }
         self.pointer.config.dwell &= self.settings.switch == SwitchMode::Off;
         self.scanner = (self.settings.switch != SwitchMode::Off).then(|| {
             let auto = (self.settings.switch == SwitchMode::One).then_some(self.settings.scan_ms.into());
@@ -508,7 +520,20 @@ impl App {
             v.ko_lower = f.ko_lower.into();
             return v;
         }
-        v.kind = if matches!(c.action, Action::Key(_) | Action::Modifier(_)) { 1 } else { 2 };
+        if let Action::Pad(row, col) = c.action {
+            let digit = board::pad_digit(board::pad_code(row, col, self.keypad.by_digit));
+            v.kind = 5;
+            // 영문 상태에서는 숫자가 그대로 들어간다.
+            if let Some(label) = self.keypad.label(row, col).filter(|_| self.korean || self.view_only) {
+                v.name = pad_a11y_name(&label, digit).into();
+                v.text = label.into();
+                v.badge = digit.into();
+            } else {
+                (v.name, v.text) = (digit.into(), digit.into());
+            }
+            return v;
+        }
+        v.kind = if matches!(c.action, Action::Key(_) | Action::Modifier(_) | Action::PadNext) { 1 } else { 2 };
         let mut text = c.name.strip_prefix('@').map_or_else(|| c.name.to_string(), word);
         let mut badge = String::new();
         let on = |b: bool| if b { word("on") } else { String::new() };
@@ -527,6 +552,9 @@ impl App {
                 };
             }
             Action::Key(122) => badge = word(if self.korean { "mode_ko" } else { "mode_en" }),
+            Action::PadNext if self.keypad.on() && self.korean => text = word("pad_next"),
+            Action::PadNext => text = board::pad_digit(board::PAD_NEXT).to_string(),
+            Action::PadLayout => badge = self.keypad.name().unwrap_or_else(|| word("off")),
             Action::HoldModifiers => {
                 v.active = self.mods.holding();
                 badge = match self.mods.hold_warning(now) {
@@ -608,6 +636,12 @@ impl App {
             return (format!("{} · {why}", t!("status_view_only")), true);
         }
         let mode = if self.korean { t!("mode_ko") } else { t!("mode_en") };
+        if self.settings.board == BoardKind::Keypad {
+            return match self.keypad.name() {
+                Some(name) => (format!("{mode} · {name}"), false),
+                None => (t!("status_pad_off").into_owned(), true),
+            };
+        }
         (format!("{mode} · {}", self.layouts.korean_name()), false)
     }
 
@@ -627,7 +661,11 @@ impl App {
             cell,
             repeats: c.repeats() && !switches && !self.view_only,
             on_release: c.action == Action::Tool(Tool::Move),
-            dwells: !self.resting || rest,
+            dwell: match c.action {
+                _ if self.resting && !rest => Dwell::Never,
+                Action::Pad(row, col) if self.korean && self.keypad.cycles(row, col) => Dwell::Cycles,
+                _ => Dwell::Fires,
+            },
         })
     }
 
@@ -745,13 +783,14 @@ impl App {
         let now = self.now();
         self.pressed = Some((index, now + FLASH_MS));
         // 누름 말고 다른 일을 하는 칸은 창 바꾸기를 끝낸다.
-        if !matches!(cell.action, Action::Key(_) | Action::SwitchWindow | Action::HoldModifiers) {
+        if !matches!(cell.action, Action::Key(_) | Action::Pad(..) | Action::PadNext | Action::SwitchWindow | Action::HoldModifiers) {
             let burst = self.mods.end_switching();
             self.injector.send(burst);
         }
         let mut layout_changed = false;
         match cell.action {
-            Action::Key(_) | Action::HoldModifiers | Action::SwitchWindow if self.view_only => {}
+            Action::Key(_) | Action::Pad(..) | Action::PadNext | Action::HoldModifiers | Action::SwitchWindow
+                if self.view_only => {}
             Action::Key(code) => {
                 let code = match code {
                     122 => self.toggle_code,
@@ -765,6 +804,9 @@ impl App {
                 }
                 self.send(burst);
             }
+            Action::Pad(row, col) => self.send_numpad(board::pad_code(row, col, self.keypad.by_digit)),
+            Action::PadNext => self.send_numpad(board::PAD_NEXT),
+            Action::PadLayout => self.next_keypad(),
             Action::Modifier(Modifier::Shift) if self.view_only => self.view_shift = !self.view_shift,
             Action::Modifier(_) if self.view_only => {}
             Action::Modifier(m) => self.mods.press(m),
@@ -824,11 +866,35 @@ impl App {
     }
 
     fn send(&mut self, burst: KeyBurst) {
+        self.warn_if_elevated();
+        self.injector.send(burst);
+    }
+
+    fn send_numpad(&mut self, code: u16) {
+        self.warn_if_elevated();
+        let burst = self.mods.tap(code);
+        self.injector.send_numpad(burst);
+    }
+
+    #[cfg_attr(not(windows), allow(clippy::unused_self, clippy::needless_pass_by_ref_mut))]
+    fn warn_if_elevated(&mut self) {
         #[cfg(windows)]
         if crate::inject::foreground_is_elevated() {
             self.say("notice_elevated");
         }
-        self.injector.send(burst);
+    }
+
+    /// 키패드 자판을 다음 것으로 바꾼다. UNIM 설정이라 실제 숫자패드에도 똑같이 적용된다.
+    fn next_keypad(&mut self) {
+        let name = self.keypad.next();
+        if !session::set_keypad_layout(&name) {
+            self.say("notice_save_failed");
+            return;
+        }
+        self.read_engine_config();
+        if self.keypad.on() {
+            self.say("notice_pad");
+        }
     }
 
     /// 눌러 둔 조합 글쇠를 모두 뗀다.
@@ -948,11 +1014,13 @@ impl App {
         });
     }
 
-    /// 한/영·한자 칸이 보낼 글쇠를 사용자가 정한 전환키에서 고른다.
-    fn read_switch_keys(&mut self) {
-        let engine = Config::load_from_default_path().engine;
+    /// 엔진 설정에서 한/영·한자 칸이 보낼 글쇠와 키패드 자판을 읽는다.
+    fn read_engine_config(&mut self) {
+        let config = Config::load_from_default_path();
+        let engine = &config.engine;
         self.toggle_code = code_for(&engine.toggle_keys, 122);
         self.hanja_code = code_for(&engine.hanja_keys, 123);
+        self.keypad = Keypad::load(&config);
         self.switch_codes = [codes(&engine.toggle_keys), codes(&engine.hanja_keys)].concat();
     }
 
@@ -976,7 +1044,7 @@ impl App {
             Event::Mode(korean) => self.korean = korean,
             Event::ConfigChanged => {
                 self.layouts = Layouts::load();
-                self.read_switch_keys();
+                self.read_engine_config();
             }
             Event::Target(ready) if self.settings.auto_show => {
                 if ready {
