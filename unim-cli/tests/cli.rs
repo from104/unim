@@ -316,3 +316,14 @@ fn json_is_a_flag_only_where_it_is_one() {
     // 이름에 든 터미널 제어 문자는 그대로 나가지 않는다.
     assert!(!String::from_utf8_lossy(&home.run(&["a\u{1b}[31m"]).stderr).contains('\u{1b}'));
 }
+
+/// 장치 이름은 새 파일로 바꿔치기할 수 없다.
+#[test]
+#[cfg(windows)]
+fn output_goes_to_windows_devices() {
+    let home = Home::new("devices");
+    for device in ["NUL", r"\\.\NUL"] {
+        let out = home.run(&["-t", "dkssud", "-o", device]);
+        assert!(out.status.success(), "{device}: {out:?}");
+    }
+}

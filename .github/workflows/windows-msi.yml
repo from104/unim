@@ -136,6 +136,7 @@ jobs:
             -p unim `
             -p unim-asr `
             -p unim-capi `
+            -p unim-cli `
             -p unim-tsf `
             -p unim-windows-common `
             -p unim-popup-win `

@@ -77,11 +77,16 @@ fn finish(converted: String, output: Option<&Path>) -> CliResult {
 
 /// 다 바꾼 뒤에 쓴다. 그래서 입력과 출력이 같은 파일이어도 내용을 잃지 않는다.
 pub fn write_output(path: &Path, content: &[u8]) -> io::Result<()> {
-    // `/dev/null`·이름 있는 파이프는 새 파일로 바꿔치기하지 않고 그대로 쓴다.
-    if path.metadata().is_ok_and(|m| !m.is_file()) {
+    // `/dev/null`·`NUL`·이름 있는 파이프는 새 파일로 바꿔치기하지 않고 그대로 쓴다.
+    if is_device(path) || path.metadata().is_ok_and(|m| !m.is_file()) {
         return File::options().write(true).open(path)?.write_all(content);
     }
     unim::atomic_io::atomic_write(path, content)
+}
+
+/// Windows 의 장치 이름(`NUL`·`CON`)인가. 이런 이름은 `metadata` 로 가릴 수 없고, 절대 경로로 바꾸면 `\\.\` 로 시작한다.
+fn is_device(path: &Path) -> bool {
+    cfg!(windows) && std::path::absolute(path).is_ok_and(|p| p.to_string_lossy().starts_with(r"\\.\"))
 }
 
 type Inputs = Vec<(String, Box<dyn BufRead>)>;

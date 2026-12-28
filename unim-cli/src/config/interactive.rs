@@ -6,6 +6,7 @@ use crate::output::{CliError, CliResult, Reply};
 use crate::prompt::Prompt;
 use crate::store;
 use crate::text;
+use dialoguer::console::Term;
 use dialoguer::{Input, Select, theme::ColorfulTheme};
 use rust_i18n::t;
 use serde_json::json;
@@ -24,7 +25,9 @@ pub fn run(prompt: Prompt) -> CliResult {
             .iter()
             .map(|k| vec![k.name.to_string(), text::preview(&shown(&(k.get)(&config)), 28), k.description()])
             .collect();
-        let mut items: Vec<String> = text::table(&rows).lines().map(String::from).collect();
+        // 줄이 접히면 메뉴를 다시 그릴 때 옛 줄이 남는다. 앞에 붙는 표시까지 창 안에 들게 자른다.
+        let columns = usize::from(Term::stderr().size().1).saturating_sub(4);
+        let mut items: Vec<String> = text::table(&rows).lines().map(|l| text::preview(l, columns)).collect();
         items.push(t!("interactive_quit").to_string());
         let picked = Select::with_theme(&theme)
             .with_prompt(t!("interactive_pick"))
