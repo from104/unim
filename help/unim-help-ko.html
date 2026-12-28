@@ -1498,7 +1498,7 @@ systemctl --user start unim-daemon
 <hr />
 <h3 id="faq--q7-자판은-어떤-게-있고-새로-추가할-수-있나">Q7. 자판은 어떤 게 있고, 새로 추가할 수 있나?</h3>
 <h4 id="faq--내장-한국어-자판">내장 한국어 자판</h4>
-<p><code>ko_2bulstd</code>(두벌식 표준), <code>ko_2bul_noshift</code>(두벌식 순아래, Shift 없이 입력), <code>ko_3bul390</code>(세벌식 390), <code>ko_3bul391</code>(세벌식 391), <code>ko_3bul_noshift</code>(세벌식 순아래), <code>ko_3bul_anmatae</code>(안마태, 모아치기), <code>ko_3bul_p3</code>(3-P3), <code>ko_3bul_p2</code>(3-P2), <code>ko_3bul_sin3_p2</code>(신세벌식 P2).</p>
+<p><code>ko_2bulstd</code>(두벌식 표준), <code>ko_2bul_noshift</code>(두벌식 순아래, Shift 없이 입력), <code>ko_3bul390</code>(세벌식 390), <code>ko_3bul391</code>(세벌식 391), <code>ko_3bul_noshift</code>(세벌식 순아래), <code>ko_3bul_anmatae</code>(안마태, 모아치기), <code>ko_3bul_p3</code>(3-P3), <code>ko_3bul_p2</code>(3-P2), <code>ko_3bul_sin3_p2</code>(신세벌식 P2), <code>ko_3bul_87</code>(3-87), <code>ko_3bul_89</code>(3-89), <code>ko_3bul_sun1990</code>(안종혁 순아래), <code>ko_3bul_95</code>(3-95 (김창용)), <code>ko_3bul_2011</code>(3-2011), <code>ko_3bul_2012</code>(3-2012), <code>ko_3bul_314</code>(한글문화원 314), <code>ko_3bul_2014</code>(3-2014), <code>ko_3bul_2015</code>(3-2015), <code>ko_3bul_2015m</code>(3-2015M), <code>ko_3bul_2015p</code>(3-2015P), <code>ko_3bul_18na</code>(3-18Na), <code>ko_3bul_sin3_1995</code>(신세벌식 1995), <code>ko_3bul_sin3_2003</code>(신세벌식 2003), <code>ko_3bul_sin3_2012</code>(신세벌식 2012), <code>ko_3bul_sin3_2015</code>(신세벌식 2015).</p>
 <h5 id="faq--두벌식-순아래-ko_2bul_noshift">두벌식 순아래 (<code>ko_2bul_noshift</code>)</h5>
 <p>Shift 없이 치는 두벌식이다. 자판 배열은 표준 두벌식과 같고 아래 규칙만 더해진다.</p>
 <div class="tablewrap"><table><thead><tr><th>치는 키</th><th>결과</th><th>설명</th></tr></thead><tbody>
@@ -1519,6 +1519,28 @@ systemctl --user start unim-daemon
 </tbody></table>
 </div>
 <p>설정 앱 「자판 옵션」에서 「겹받침 확장」(<code>double_final_ext</code>)을 켜면 모음 뒤에서 Shift 와 함께 겹받침을 한 번에 넣는다(3-P3 에서 <code>m</code> <code>f</code> <code>E</code> = <code>핥</code>). 원 자판의 기호 확장 배열과 옛한글은 지원하지 않는다.</p>
+<h5 id="faq--그-밖의-세벌식-자판">그 밖의 세벌식 자판</h5>
+<p>여러 사람이 만든 세벌식 자판이다. 배열표와 대조해 넣었고, 자판마다 만든 이와 출처를 자판 파일에 적었다.</p>
+<div class="tablewrap"><table><thead><tr><th>자판</th><th>만든 이</th><th>특징</th><th>배열표</th></tr></thead><tbody>
+<tr><td>3-87 (<code>ko_3bul_87</code>)</td><td>공병우 (1980년대)</td><td>공병우가 1980년대에 만들어 한글 문화원이 처음 보급한 공세벌식. 한글 1.2 등에 들어간 배열을 따른다</td><td><a href="https://pat.im/1145">pat.im/1145</a></td></tr>
+<tr><td>3-89 (<code>ko_3bul_89</code>)</td><td>한글 문화원 (1989)</td><td>한글 문화원이 1989년에 IBM PC 용으로 보급한 공세벌식. 세벌식 390 의 바로 앞 배열이다</td><td><a href="https://pat.im/1363">pat.im/1363</a></td></tr>
+<tr><td>안종혁 순아래 (<code>ko_3bul_sun1990</code>)</td><td>안종혁 (1990)</td><td>안종혁이 세벌식 390 을 바탕으로 1990년에 만든 순아래 자판. 모든 받침을 Shift 없이 친다</td><td><a href="https://pat.im/1365">pat.im/1365</a></td></tr>
+<tr><td>3-95 (김창용) (<code>ko_3bul_95</code>)</td><td>김창용 (1995)</td><td>김창용이 1995년에 제안한 공세벌식 개선안. 한글은 세벌식 최종(391), 숫자는 390 을 따르고 기호는 영문 자판에 맞췄다</td><td><a href="https://pat.im/1369">pat.im/1369</a></td></tr>
+<tr><td>3-2011 (<code>ko_3bul_2011</code>)</td><td>팥알 (pat.im)</td><td>팥알이 세벌식 최종(391)을 다듬은 문장용 공세벌식</td><td><a href="https://pat.im/855">pat.im/855</a></td></tr>
+<tr><td>3-2012 (<code>ko_3bul_2012</code>)</td><td>팥알 (pat.im)</td><td>팥알이 세벌식 390 을 다듬은 공세벌식. 숫자는 Shift 와 함께 오른손 두 줄, 기호는 영문 자판에 가깝다</td><td><a href="https://pat.im/938">pat.im/938</a></td></tr>
+<tr><td>한글문화원 314 (<code>ko_3bul_314</code>)</td><td>한글문화원 (2014)</td><td>한글문화원이 2014년에 표준안으로 제안한 공세벌식</td><td><a href="https://pat.im/1372">pat.im/1372</a></td></tr>
+<tr><td>3-2014 (<code>ko_3bul_2014</code>)</td><td>팥알 (pat.im)</td><td>팥알이 만든 갈마들이 공세벌식. 모든 홑받침을 Shift 없이 친다(k f d = 갇)</td><td><a href="https://pat.im/1088">pat.im/1088</a></td></tr>
+<tr><td>3-2015 (<code>ko_3bul_2015</code>)</td><td>소인배 (2015)</td><td>소인배가 3-2014 의 홑받침 자리를 다듬은 갈마들이 공세벌식(k f d = 갛). 제작자가 함께 제안한 된소리 추가 조합과 겹받침 역순 조합은 넣지 않았다</td><td><a href="https://pat.im/1374">pat.im/1374</a></td></tr>
+<tr><td>3-2015M (<code>ko_3bul_2015m</code>)</td><td>메탈리쟈 (2015)</td><td>메탈리쟈가 3-2015 의 ㅓ·ㅐ 자리를 세벌식 390·최종과 같게 되돌린 갈마들이 공세벌식(k f d = 갛)</td><td><a href="https://pat.im/1374">pat.im/1374</a></td></tr>
+<tr><td>3-2015P (<code>ko_3bul_2015p</code>)</td><td>팥알 (pat.im)</td><td>팥알이 3-2015 의 겹받침 자리를 고친 갈마들이 공세벌식(k f d = 갛). 뒤이어 나온 자판이 3-P2 다</td><td><a href="https://pat.im/1090">pat.im/1090</a></td></tr>
+<tr><td>3-18Na (<code>ko_3bul_18na</code>)</td><td>나빌레라 (2018)</td><td>나빌레라가 두벌식 배열을 그대로 두고 만든 세벌식. 모음 뒤에서 오른손 모음 글쇠가 받침이 되고, 거듭 치면 다른 받침이 된다(r k n = 갈, r k n n = 갘)</td><td><a href="https://kldp.org/node/160815">kldp.org/node/160815</a></td></tr>
+<tr><td>신세벌식 1995 (<code>ko_3bul_sin3_1995</code>)</td><td>신광조 (1995)</td><td>신광조가 1995년에 발표한 신세벌식 원안. 글쇠 하나로 모음과 받침을 치는 갈마들이를 처음 쓴 자판이다(k f a = 강)</td><td><a href="https://pat.im/1149">pat.im/1149</a></td></tr>
+<tr><td>신세벌식 2003 (<code>ko_3bul_sin3_2003</code>)</td><td>박경남 (2003)</td><td>박경남이 고친 신세벌식(박경남 수정 신세벌식). 2000년대에 원안보다 더 널리 쓰였다(k f a = 강)</td><td><a href="https://pat.im/1149">pat.im/1149</a></td></tr>
+<tr><td>신세벌식 2012 (<code>ko_3bul_sin3_2012</code>)</td><td>팥알 (pat.im)</td><td>팥알이 신세벌식 2003 을 다듬어 3-2012 와 비슷하게 맞춘 신세벌식(k f a = 강)</td><td><a href="https://pat.im/978">pat.im/978</a></td></tr>
+<tr><td>신세벌식 2015 (<code>ko_3bul_sin3_2015</code>)</td><td>소인배 (2015)</td><td>소인배가 모음을 아랫글, 받침을 윗글 자리에 두어 새로 짠 신세벌식(k f e = 강). 제작자가 함께 제안한 된소리 추가 조합과 겹받침 역순 조합은 넣지 않았다</td><td><a href="https://pat.im/1104">pat.im/1104</a></td></tr>
+</tbody></table>
+</div>
+<p>배열표에 비어 있는 Shift 자리는 Shift 없이 친 글자가 나온다. 원 자판의 기호 확장 배열과 옛한글, 아래아는 지원하지 않는다. 3-2014 와 3-2015P 에서 같은 글쇠를 거듭 쳐 겹받침을 넣는 방식도 넣지 않았다. 괄호 안의 글쇠는 QWERTY 자리다.</p>
 <blockquote>
 <p>참고: 쿼티형 세벌식(<code>ko_3bul_qwerty</code>)은 빌트인이 아닌 연구 자료로만 보존된다.
 <code>docs/references/keymaps/ko_3bul_qwerty_v2.json</code>을 <code>~/.config/unim/layouts/ko_3bul_qwerty.json</code>으로 복사하면 사용자 프로필로 활성화된다.</p>

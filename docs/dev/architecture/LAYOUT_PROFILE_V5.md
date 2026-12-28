@@ -110,7 +110,7 @@ v4(`LAYOUT_PROFILE_V4.md`)의 상위 집합이다. 새 필드는 `key_meta.<글�
 
 ## 6. 시험
 
-- 엔진 규칙: `tests/galma_layout.rs`(3-P3 와 같은 구조의 작은 자판과 영문 자판 다섯 종, 내장 3-P3·3-P2·신세벌식 P2), 검증 규칙: `src/keystroke/profile/inherit.rs` 의 단위 시험.
+- 엔진 규칙: `tests/galma_layout.rs`(3-P3 와 같은 구조의 작은 자판과 영문 자판 다섯 종, 내장 갈마들이 자판 전부), 검증 규칙: `src/keystroke/profile/inherit.rs` 의 단위 시험.
 - 설계할 때 3-P3·신세벌식 등 갈마들이 자판을 무작위 글쇠열로 온라인 한글 입력기(OHI)와 견주었다. 3-P3 는 478개 가운데 475개가 같았다.
 
 ## 7. 다루지 않는 것

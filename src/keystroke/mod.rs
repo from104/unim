@@ -19,6 +19,22 @@ const KO_ANMATAE: &str = include_str!("keymap/ko_3bul_anmatae.json");
 const KO_3BUL_P3: &str = include_str!("keymap/ko_3bul_p3.json");
 const KO_3BUL_P2: &str = include_str!("keymap/ko_3bul_p2.json");
 const KO_3BUL_SIN3_P2: &str = include_str!("keymap/ko_3bul_sin3_p2.json");
+const KO_3BUL_87: &str = include_str!("keymap/ko_3bul_87.json");
+const KO_3BUL_89: &str = include_str!("keymap/ko_3bul_89.json");
+const KO_3BUL_SUN1990: &str = include_str!("keymap/ko_3bul_sun1990.json");
+const KO_3BUL_95: &str = include_str!("keymap/ko_3bul_95.json");
+const KO_3BUL_2011: &str = include_str!("keymap/ko_3bul_2011.json");
+const KO_3BUL_2012: &str = include_str!("keymap/ko_3bul_2012.json");
+const KO_3BUL_314: &str = include_str!("keymap/ko_3bul_314.json");
+const KO_3BUL_2014: &str = include_str!("keymap/ko_3bul_2014.json");
+const KO_3BUL_2015: &str = include_str!("keymap/ko_3bul_2015.json");
+const KO_3BUL_2015M: &str = include_str!("keymap/ko_3bul_2015m.json");
+const KO_3BUL_2015P: &str = include_str!("keymap/ko_3bul_2015p.json");
+const KO_3BUL_18NA: &str = include_str!("keymap/ko_3bul_18na.json");
+const KO_3BUL_SIN3_1995: &str = include_str!("keymap/ko_3bul_sin3_1995.json");
+const KO_3BUL_SIN3_2003: &str = include_str!("keymap/ko_3bul_sin3_2003.json");
+const KO_3BUL_SIN3_2012: &str = include_str!("keymap/ko_3bul_sin3_2012.json");
+const KO_3BUL_SIN3_2015: &str = include_str!("keymap/ko_3bul_sin3_2015.json");
 
 #[must_use]
 pub fn get_keymap_json(name: &str) -> &'static str {
@@ -36,6 +52,22 @@ pub fn get_keymap_json(name: &str) -> &'static str {
         "ko_3bul_p3" => KO_3BUL_P3,
         "ko_3bul_p2" => KO_3BUL_P2,
         "ko_3bul_sin3_p2" => KO_3BUL_SIN3_P2,
+        "ko_3bul_87" => KO_3BUL_87,
+        "ko_3bul_89" => KO_3BUL_89,
+        "ko_3bul_sun1990" => KO_3BUL_SUN1990,
+        "ko_3bul_95" => KO_3BUL_95,
+        "ko_3bul_2011" => KO_3BUL_2011,
+        "ko_3bul_2012" => KO_3BUL_2012,
+        "ko_3bul_314" => KO_3BUL_314,
+        "ko_3bul_2014" => KO_3BUL_2014,
+        "ko_3bul_2015" => KO_3BUL_2015,
+        "ko_3bul_2015m" => KO_3BUL_2015M,
+        "ko_3bul_2015p" => KO_3BUL_2015P,
+        "ko_3bul_18na" => KO_3BUL_18NA,
+        "ko_3bul_sin3_1995" => KO_3BUL_SIN3_1995,
+        "ko_3bul_sin3_2003" => KO_3BUL_SIN3_2003,
+        "ko_3bul_sin3_2012" => KO_3BUL_SIN3_2012,
+        "ko_3bul_sin3_2015" => KO_3BUL_SIN3_2015,
         // "ko_2bulstd" | "2bul" 과 모르는 이름은 표준 두벌식
         _ => KO_2BULSTD,
     }
