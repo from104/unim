@@ -26,10 +26,15 @@ pub(super) fn korean_layout_display_name_localized(name: &str) -> String {
         KOREAN_LAYOUT_SEBEOLSIK_391 => t!("layout_ko_3bul391").to_string(),
         KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT => t!("layout_ko_3bul_noshift").to_string(),
         KOREAN_LAYOUT_SIN3_P2 => t!("layout_ko_3bul_sin3_p2").to_string(),
-        // 3-P3·3-P2 는 언어와 상관없는 이름이라 core 값을 그대로 쓴다.
-        // 사용자 정의 프로필 — core 와 동일하게 빈 문자열(GUI/CLI 가 프로필
-        // metadata 의 display_name 을 별도 resolve).
-        _ => korean_layout_display_name(name).to_string(),
+        // 나머지 내장 자판은 자판 파일의 언어별 이름을 쓴다. 사용자 정의 프로필은
+        // core 와 동일하게 빈 문자열(GUI/CLI 가 metadata 의 display_name 을 별도 resolve).
+        n if !korean_layout_display_name(n).is_empty() => {
+            unim::keystroke::profile::load_builtin_profile(n)
+                .ok()
+                .and_then(|p| p.metadata.display_name)
+                .map_or_else(|| korean_layout_display_name(n).to_string(), |d| d.resolve(&rust_i18n::locale()).to_string())
+        }
+        _ => String::new(),
     }
 }
 

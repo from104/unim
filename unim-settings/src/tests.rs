@@ -165,10 +165,10 @@ fn korean_layouts_are_grouped_and_fold_when_many() {
     assert!(list.iter().all(|l| !l.name.starts_with("en_")), "영문 자판이 섞이면 안 됨");
     assert!(list.iter().any(|l| l.name == "ko_3bul_anmatae" && l.label.starts_with("안마태")));
     let rows = layout_rows(&list, Some(0), &std::collections::HashMap::default(), title);
-    assert_eq!(rows.len(), list.len() + 4, "적으면 모두 펼친다");
+    assert_eq!(rows.len(), 4 + 2, "많으면 지금 자판의 분류만 펼친다");
     assert_eq!(
         headers(&rows),
-        [("Dubeol".into(), true, 2), ("Sebeol".into(), true, 3), ("Galma".into(), true, 3), ("Moachigi".into(), true, 1)]
+        [("Dubeol".into(), true, 2), ("Sebeol".into(), false, 10), ("Galma".into(), false, 12), ("Moachigi".into(), false, 1)]
     );
 
     let base = unim::keystroke::get_keymap_json("ko_3bul390");
@@ -179,7 +179,7 @@ fn korean_layouts_are_grouped_and_fold_when_many() {
     let mut reg = ProfileRegistry::with_user_dir(dir.clone());
     reg.scan();
     let list = collect_korean_layouts("gone", &reg);
-    assert_eq!((list[0].name.as_str(), list.len()), ("gone", 20), "없어진 자판은 맨 앞에 남긴다");
+    assert_eq!((list[0].name.as_str(), list.len()), ("gone", 36), "없어진 자판은 맨 앞에 남긴다");
     assert!(at(&list, "ko_3bul_noshift") < at(&list, "mine0"), "분류 안에서 내장 자판이 먼저");
 
     let current = at(&list, "mine3");
@@ -187,7 +187,7 @@ fn korean_layouts_are_grouped_and_fold_when_many() {
     let rows = layout_rows(&list, current, &toggled, title);
     assert_eq!(
         headers(&rows),
-        [("Dubeol".into(), false, 2), ("Sebeol".into(), true, 13), ("Galma".into(), false, 3), ("Moachigi".into(), false, 1)]
+        [("Dubeol".into(), false, 2), ("Sebeol".into(), true, 20), ("Galma".into(), false, 12), ("Moachigi".into(), false, 1)]
     );
     assert!(rows.iter().filter(|r| !r.header).all(|r| r.index == 0 || r.user == list[usize::try_from(r.index).unwrap()].name.starts_with("mine")));
     // 제목 줄을 누르면 그 분류만 뒤집힌다.
