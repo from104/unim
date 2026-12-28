@@ -19,9 +19,10 @@ const OBJECT_PATH = '/org/atit/unim/ScreenKeyboard';
 const INTERFACE = `<node><interface name="org.atit.unim.ScreenKeyboard">
   <method name="Show"/><method name="Wait"/><method name="Hide"/><method name="Toggle"/>
 </interface></node>`;
-/** 한 줄: `29+ 46+ 46- 29-` (evdev 번호와 누름/뗌) */
-const BURST = /^\d{1,3}[+-](?: \d{1,3}[+-])*$/;
+/** 한 줄: `29+ 46+ 46- 29-` (evdev 번호와 누름/뗌). 앞의 `num` 은 NumLock 이 꺼져 있으면 먼저 켜라는 뜻이다. */
+const BURST = /^(?:num )?\d{1,3}[+-](?: \d{1,3}[+-])*$/;
 const MAX_KEY = 255;
+const NUM_LOCK = 69;
 
 /** 잠금 화면에서는 확장이 꺼진다. 풀린 뒤 다시 켤 때 보이던 것은 보이게, 숨어 기다리던 것은 숨은 채로 되살린다. */
 let afterUnlock = null;
@@ -29,12 +30,15 @@ let afterUnlock = null;
 /**
  * 글쇠 묶음 한 줄을 푼다. 모양이 다르면 null.
  * @param {string} line
- * @returns {{code: number, down: boolean}[]|null}
+ * @returns {{code: number, down: boolean, num?: boolean}[]|null}
  */
 export function parseBurst(line) {
     if (!BURST.test(line)) return null;
-    const keys = line.split(' ').map(t => ({ code: parseInt(t, 10), down: t.endsWith('+') }));
-    return keys.every(k => k.code > 0 && k.code <= MAX_KEY) ? keys : null;
+    const num = line.startsWith('num ');
+    const keys = line.slice(num ? 4 : 0).split(' ').map(t => ({ code: parseInt(t, 10), down: t.endsWith('+') }));
+    if (!keys.every(k => k.code > 0 && k.code <= MAX_KEY)) return null;
+    keys[0].num = num;
+    return keys;
 }
 
 export class ScreenKeyboard {
@@ -188,6 +192,10 @@ export class ScreenKeyboard {
             down ? Clutter.KeyState.PRESSED : Clutter.KeyState.RELEASED);
     }
 
+    _numLock() {
+        return Clutter.get_default_backend().get_default_seat().get_keymap().get_num_lock_state();
+    }
+
     /** 「느린 글쇠」가 켜져 있으면 그 시간만큼 누르고 있어야 눌린 것으로 쳐 준다. */
     _holdMs() {
         return this._a11y.get_boolean('slowkeys-enable') ? this._a11y.get_int('slowkeys-delay') + 30 : 0;
@@ -195,6 +203,10 @@ export class ScreenKeyboard {
 
     _play() {
         while (!this._waitId && this._queue.length > 0) {
+            if (this._queue[0].num && !this._numLock()) {
+                this._queue[0].num = false;
+                this._queue.unshift({ code: NUM_LOCK, down: true }, { code: NUM_LOCK, down: false });
+            }
             const { code, down } = this._queue.shift();
             this._notify(code, down);
             if (!down) {

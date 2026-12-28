@@ -10,7 +10,7 @@ export struct CellView {
     y: length,
     w: length,
     h: length,
-    // 0 글자키, 1 이름이 있는 글쇠, 2 도구 단추, 3 설정 이름, 4 설정 값.
+    // 0 글자키, 1 이름이 있는 글쇠, 2 도구 단추, 3 설정 이름, 4 설정 값, 5 키패드 자판의 글쇠.
     kind: int,
     en-upper: string,
     en-lower: string,
@@ -64,7 +64,7 @@ component CellBox inherits Rectangle {
     property <bool> ko: root.korean && !root.single;
     // 한 칸 폭에 이름을 적는 글쇠(Home 등)는 글자를 줄여 한 줄에 넣는다.
     property <bool> narrow: c.kind == 1 && c.w < c.h * 1.2;
-    property <bool> flat: c.kind >= 3;
+    property <bool> flat: c.kind == 3 || c.kind == 4;
 
     // 화면 읽기 프로그램에 알리는 몫. 역할은 상수여야 해서 둘로 나눈다.
     if root.flat: Rectangle {
@@ -89,7 +89,7 @@ component CellBox inherits Rectangle {
             : c.lit ? Skin.scan-soft
             : c.active ? Skin.active
             : root.flat ? transparent
-            : c.kind == 0 ? Skin.key : Skin.tool;
+            : c.kind == 0 || c.kind == 5 ? Skin.key : Skin.tool;
         border-width: c.lit ? 3px : c.active ? 2px : root.flat ? 0px : 1px;
         border-color: c.lit ? Skin.scan : c.active ? Skin.mark : Skin.line;
 
@@ -149,8 +149,8 @@ component CellBox inherits Rectangle {
             wrap: root.narrow ? no-wrap : word-wrap;
             overflow: elide;
             text: c.text;
-            font-size: (root.narrow ? 11 : c.kind == 1 ? 14 : 13) * root.k;
-            font-weight: c.kind == 4 ? 700 : 500;
+            font-size: (root.narrow ? 11 : c.kind == 5 ? 20 : c.kind == 1 ? 14 : 13) * root.k;
+            font-weight: c.kind == 4 || c.kind == 5 ? 700 : 500;
             font-family: root.font;
             color: root.ink;
         }
@@ -165,7 +165,7 @@ component CellBox inherits Rectangle {
             font-size: 10.5 * root.k;
             font-weight: 700;
             font-family: root.font;
-            color: c.pressed ? Skin.on-pressed : Skin.contrast ? Skin.mark : Theme.accent;
+            color: c.pressed ? Skin.on-pressed : c.kind == 5 ? Skin.dim : Skin.contrast ? Skin.mark : Theme.accent;
         }
     }
 }

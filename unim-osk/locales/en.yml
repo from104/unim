@@ -33,6 +33,9 @@ tool_pass: Click-through
 tool_rest: Pause
 tool_settings: Settings
 tool_hide: Close
+pad_layout: Keypad
+pad_next: Next letter
+a11y_dot: dot
 turn_cho: Initial
 turn_jung: Vowel
 turn_jong: Final
@@ -40,6 +43,8 @@ status_view_only: View only, no keys are sent
 status_hold: Held keys are released in %{s} s. Press "Keep held" to keep them longer
 status_settings: Changes apply at once
 status_switch_hint: With a switch on, a press anywhere in this window counts as the switch
+status_pad_off: Press "Keypad" to choose Cheonjiin, Naratgul or another layout
+notice_pad: Also applies to your number pad
 notice_hold: Press Ctrl, Alt or Shift first
 notice_reset: Settings were reset
 notice_pass: Clicks now go to the window below. Open the keyboard again to undo this
@@ -85,6 +90,7 @@ board_full: Full size
 board_compact: Small
 board_one_hand: One hand
 board_numpad: Numbers
+board_keypad: Korean keypad
 labels_both: Korean and English
 labels_korean: Korean only
 labels_english: English only

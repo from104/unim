@@ -387,6 +387,7 @@ GNOME Wayland 는 밖의 프로세스가 글쇠를 넣는 길을 열어 두지 �
 
 - `unim-osk` 는 세션 버스의 `org.gnome.Shell`, `/org/atit/unim/ScreenKeyboard`, `org.atit.unim.ScreenKeyboard` 의 `Show`·`Hide`·`Toggle` 을 부르고 끝난다. 확장이 `unim-osk --gnome-pipe` 를 자식으로 띄운다.
 - 글쇠는 자식의 표준 출력으로만 받는다. 한 줄이 한 번에 보낼 묶음이고 `29+ 46+ 46- 29-` 처럼 evdev 코드와 누름(`+`)·뗌(`-`)을 적는다. D-Bus 에는 글쇠를 넣는 메서드가 없어, 다른 프로그램이 이 길로 글쇠를 넣을 수 없다.
+- 줄 앞에 `num` 이 붙으면(`num 71+ 71-`) 숫자패드 글쇠다. NumLock 이 꺼져 있으면 먼저 켜고 켠 채로 둔다.
 - 셸의 「느린 키」가 켜져 있으면 그 시간만큼 눌러 준다. 자식이 끝나면 눌린 글쇠를 모두 뗀다.
 - 자식에게 보내는 명령(`show`·`hide`·`toggle`)은 비동기로 쓴다. 자식이 멈춰도 셸이 기다리지 않는다. 자식은 창이 보이고 숨을 때 `shown`·`hidden` 한 줄로 알린다.
 - 로그인할 때 자동으로 켜진 `unim-osk --background` 는 `Wait` 를 부르고 끝난다. 확장이 창을 숨긴 채로 자식을 띄워 입력 칸을 기다리게 한다.

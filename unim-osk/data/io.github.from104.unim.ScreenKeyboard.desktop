@@ -12,4 +12,4 @@ Terminal=false
 Categories=Utility;Accessibility;
 Keywords=UNIM;Korean;Hangul;OSK;keyboard;accessibility;switch;dwell;한글;화면;키보드;접근성;스위치;
 StartupWMClass=io.github.from104.unim.ScreenKeyboard
-X-KDE-Wayland-Interfaces=org_kde_kwin_fake_input
+X-KDE-Wayland-Interfaces=org_kde_kwin_fake_input,org_kde_kwin_keystate

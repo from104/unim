@@ -21,10 +21,12 @@ pub enum BoardKind {
     /// 왼쪽 절반 아래에 오른쪽 절반을 쌓은 좁은 판.
     OneHand,
     Numpad,
+    /// 천지인·나랏글 같은 키패드 자판의 열두 글쇠.
+    Keypad,
 }
 
-pub const BOARDS: [BoardKind; 4] =
-    [BoardKind::Full, BoardKind::Compact, BoardKind::OneHand, BoardKind::Numpad];
+pub const BOARDS: [BoardKind; 5] =
+    [BoardKind::Full, BoardKind::Compact, BoardKind::OneHand, BoardKind::Numpad, BoardKind::Keypad];
 
 /// 도구 단추.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +50,12 @@ pub enum Tool {
 pub enum Action {
     /// evdev 번호.
     Key(u16),
+    /// 키패드 자판의 글쇠. 휴대폰 글쇠판을 위에서 아래로, 왼쪽에서 오른쪽으로 센 줄과 칸.
+    Pad(u8, u8),
+    /// 키패드 자판에서 글자를 끊고 다음 글자로(숫자패드 `+`).
+    PadNext,
+    /// 키패드 자판을 바꾼다.
+    PadLayout,
     Modifier(Modifier),
     HoldModifiers,
     SwitchWindow,
@@ -97,6 +105,40 @@ pub struct Board {
     pub cells: Vec<Cell>,
     pub width: f32,
     pub height: f32,
+}
+
+/// 키패드 자판의 「다음 글자」가 보내는 숫자패드 `+`.
+pub const PAD_NEXT: u16 = 78;
+
+/// 키패드 자판의 자리가 보낼 숫자패드 글쇠. `by_digit` 는 엔진 설정 `keypad_arrangement` 가 `digit`,
+/// 곧 숫자패드의 1·2·3 이 휴대폰의 맨 윗줄 구실을 하는가이다.
+pub fn pad_code(row: u8, col: u8, by_digit: bool) -> u16 {
+    if row >= 3 {
+        return [55, 82, 83][usize::from(col.min(2))];
+    }
+    // 숫자패드는 위에서부터 7·8·9(71~), 4·5·6(75~), 1·2·3(79~)이다.
+    let line = if by_digit { 2 - row } else { row };
+    71 + u16::from(line) * 4 + u16::from(col)
+}
+
+/// 숫자패드 글쇠에 적힌 글자.
+pub fn pad_digit(code: u16) -> &'static str {
+    match code {
+        71 => "7",
+        72 => "8",
+        73 => "9",
+        75 => "4",
+        76 => "5",
+        77 => "6",
+        79 => "1",
+        80 => "2",
+        81 => "3",
+        82 => "0",
+        83 => ".",
+        55 => "*",
+        78 => "+",
+        _ => "",
+    }
 }
 
 const TOOLS: u8 = 0;
@@ -178,7 +220,7 @@ pub fn build(kind: BoardKind, tools: &[Tool]) -> Board {
         BoardKind::Full => 18.0,
         BoardKind::Compact => 15.0,
         BoardKind::OneHand => 8.0,
-        BoardKind::Numpad => 6.0,
+        BoardKind::Numpad | BoardKind::Keypad => 6.0,
     };
     let mut b = Builder { cells: Vec::new(), y: 0.0 };
     tool_rows(&mut b, width, tools);
@@ -266,8 +308,31 @@ pub fn build(kind: BoardKind, tools: &[Tool]) -> Board {
                 b.row(0.0, KEYS, row);
             }
         }
+        BoardKind::Keypad => keypad_rows(&mut b),
     }
     Board { cells: b.cells, width, height: b.y }
+}
+
+/// 키패드 자판: 열두 글쇠와 오른쪽 기둥, 아랫줄. 떨리는 손과 머물기에 맞게 한 칸 반 폭으로 놓는다.
+fn keypad_rows(b: &mut Builder) {
+    let side: [Item; 4] = [
+        key(14, 1.5, "⌫"),
+        (Action::PadNext, 1.5, None, ""),
+        key(57, 1.5, "Space"),
+        key(28, 1.5, "Enter"),
+    ];
+    for (row, item) in (0..).zip(side) {
+        let keys: Vec<Item> = (0..3).map(|col| (Action::Pad(row, col), 1.5, None, "")).collect();
+        b.row_at(4.5, b.y, SIDE, &[item]);
+        b.row(0.0, KEYS, &keys);
+    }
+    b.row(0.0, SIDE, &[
+        key(122, 1.5, SPECIAL_HANGUL),
+        (Action::PadLayout, 1.5, None, "@pad_layout"),
+        key(123, 1.0, SPECIAL_HANJA),
+        key(105, 1.0, "←"),
+        key(106, 1.0, "→"),
+    ]);
 }
 
 /// 도구 줄. 칸이 너무 좁아지지 않게 줄을 나누고, 줄마다 폭을 꽉 채운다.
@@ -393,11 +458,21 @@ mod tests {
                 }
             }
             let letters = b.cells.iter().filter(|c| c.ascii.is_some()).count();
-            assert_eq!(letters, if kind == BoardKind::Numpad { 0 } else { 47 }, "{kind:?}");
+            assert_eq!(letters, if matches!(kind, BoardKind::Numpad | BoardKind::Keypad) { 0 } else { 47 }, "{kind:?}");
             for wanted in [Action::Tool(Tool::Settings), Action::Tool(Tool::Hide), Action::Key(122)] {
                 assert!(b.cells.iter().any(|c| c.action == wanted), "{kind:?} {wanted:?}");
             }
         }
+    }
+
+    /// 자리와 숫자패드 글쇠의 짝이 엔진(`InputEngine::keypad_op`)과 같다.
+    #[test]
+    fn pad_cells_send_the_keys_the_engine_expects() {
+        let sent = |by_digit| -> Vec<&str> {
+            (0..4).flat_map(|r| (0..3).map(move |c| pad_digit(pad_code(r, c, by_digit)))).collect()
+        };
+        assert_eq!(sent(false).concat(), "789456123*0.");
+        assert_eq!(sent(true).concat(), "123456789*0.");
     }
 
     #[test]

@@ -342,6 +342,7 @@ impl Settings {
             dwell: self.dwell,
             dwell_ms: self.dwell_ms.into(),
             dwell_again_ms: self.dwell_repeat.then_some(self.dwell_repeat_ms.into()),
+            cycle_again_ms: self.dwell_repeat_ms.into(),
         }
     }
 
