@@ -246,7 +246,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup.zip" -DestinationPath
 
 ### Built-in Korean layouts
 
-`ko_2bulstd` (Dubeolsik standard), `ko_2bul_noshift` (Dubeolsik without Shift), `ko_3bul390` (Sebeolsik 390), `ko_3bul391`, `ko_3bul_noshift`, `ko_3bul_anmatae` (Ahnmatae, chord/moachigi).
+`ko_2bulstd` (Dubeolsik standard), `ko_2bul_noshift` (Dubeolsik without Shift), `ko_3bul390` (Sebeolsik 390), `ko_3bul391`, `ko_3bul_noshift`, `ko_3bul_anmatae` (Ahnmatae, chord/moachigi), `ko_3bul_p3` (3-P3), `ko_3bul_p2` (3-P2), `ko_3bul_sin3_p2` (Sin-Sebeolsik P2).
 
 #### Dubeolsik no-shift (`ko_2bul_noshift`)
 
@@ -261,6 +261,18 @@ The 2-set layout without Shift. Keys are where the standard layout has them; onl
 | `ㅎㅏㄱㄱㅛㅛㅛ` | 학교ㅛㅛ | the same vowel three times counts as stretching and undoes the pull. Turn this off with `unim-cli config set korean-vowel-pull-stretch-cancel false` |
 
 In apps connected through IBus, and in legacy fields and IMM32 apps (other than terminals) on Windows, the already committed syllable cannot be rewritten, so nothing is pulled and the text stays as typed. In Windows terminals, moving or clicking the mouse while typing the word also stops the pull.
+
+#### 3-P3, 3-P2 and Sin-Sebeolsik P2 (galma)
+
+Three-set layouts made by [팥알](https://pat.im). One key types a vowel after an initial and a final consonant after a vowel, so you press Shift less. On all three, `h` `r` `d` gives `넣`.
+
+| Layout | Notes | Chart |
+|------|------|------|
+| 3-P3 (`ko_3bul_p3`) | Based on the classic Sebeolsik. Digits are on three right-hand rows with Shift, like a numeric keypad | [pat.im/1128](https://pat.im/1128) |
+| 3-P2 (`ko_3bul_p2`) | Hangul is the same as 3-P3. Digits are on two right-hand rows with Shift | [pat.im/1128](https://pat.im/1128) |
+| Sin-Sebeolsik P2 (`ko_3bul_sin3_p2`) | Hangul needs neither the number row nor Shift | [pat.im/1136](https://pat.im/1136) |
+
+Turn on the double-final option (`double_final_ext`) under Layout Options in the settings app to type a double final in one stroke with Shift after a vowel (`m` `f` `E` = `핥` on 3-P3). The symbol extension and old Hangul of the original layouts are not supported.
 
 > Note: Qwerty Sebeolsik (`ko_3bul_qwerty`) is preserved as a research reference, not as a built-in.
 > Copy `docs/references/keymaps/ko_3bul_qwerty_v2.json` to `~/.config/unim/layouts/ko_3bul_qwerty.json` to activate it as a user profile.

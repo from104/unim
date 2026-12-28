@@ -247,7 +247,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup.zip" -DestinationPath
 
 ### 내장 한국어 자판
 
-`ko_2bulstd`(두벌식 표준), `ko_2bul_noshift`(두벌식 순아래, Shift 없이 입력), `ko_3bul390`(세벌식 390), `ko_3bul391`(세벌식 391), `ko_3bul_noshift`(세벌식 순아래), `ko_3bul_anmatae`(안마태, 모아치기).
+`ko_2bulstd`(두벌식 표준), `ko_2bul_noshift`(두벌식 순아래, Shift 없이 입력), `ko_3bul390`(세벌식 390), `ko_3bul391`(세벌식 391), `ko_3bul_noshift`(세벌식 순아래), `ko_3bul_anmatae`(안마태, 모아치기), `ko_3bul_p3`(3-P3), `ko_3bul_p2`(3-P2), `ko_3bul_sin3_p2`(신세벌식 P2).
 
 #### 두벌식 순아래 (`ko_2bul_noshift`)
 
@@ -262,6 +262,18 @@ Shift 없이 치는 두벌식이다. 자판 배열은 표준 두벌식과 같고
 | `ㅎㅏㄱㄱㅛㅛㅛ` | 학교ㅛㅛ | 같은 모음을 세 번 치면 늘여 쓴 것으로 보고 끌어오기를 되돌린다. `unim-cli config set korean-vowel-pull-stretch-cancel false` 로 끌 수 있다 |
 
 IBus 로 연결된 앱과 Windows 의 옛 입력란·IMM32 앱(터미널 제외)에서는 이미 확정된 앞 글자를 고칠 수 없어 끌어오지 않고 친 그대로 둔다. Windows 터미널에서는 낱말을 치는 중에 마우스를 움직이거나 누르면 끌어오지 않는다.
+
+#### 3-P3·3-P2·신세벌식 P2 (갈마들이)
+
+[팥알](https://pat.im) 님이 만든 세벌식 자판이다. 글쇠 하나가 첫소리 뒤에서는 모음, 모음 뒤에서는 받침이 되어 Shift 를 덜 누른다. 세 자판 모두 `h` `r` `d` 를 치면 `넣` 이 된다.
+
+| 자판 | 특징 | 배열표 |
+|------|------|------|
+| 3-P3 (`ko_3bul_p3`) | 공세벌식 계열. 숫자는 Shift 와 함께 오른손 세 줄(숫자패드 모양) | [pat.im/1128](https://pat.im/1128) |
+| 3-P2 (`ko_3bul_p2`) | 한글 배열은 3-P3 과 같다. 숫자는 Shift 와 함께 오른손 두 줄 | [pat.im/1128](https://pat.im/1128) |
+| 신세벌식 P2 (`ko_3bul_sin3_p2`) | 한글을 치는 데 숫자열과 Shift 를 쓰지 않는다 | [pat.im/1136](https://pat.im/1136) |
+
+설정 앱 「자판 옵션」에서 「겹받침 확장」(`double_final_ext`)을 켜면 모음 뒤에서 Shift 와 함께 겹받침을 한 번에 넣는다(3-P3 에서 `m` `f` `E` = `핥`). 원 자판의 기호 확장 배열과 옛한글은 지원하지 않는다.
 
 > 참고: 쿼티형 세벌식(`ko_3bul_qwerty`)은 빌트인이 아닌 연구 자료로만 보존된다.
 > `docs/references/keymaps/ko_3bul_qwerty_v2.json`을 `~/.config/unim/layouts/ko_3bul_qwerty.json`으로 복사하면 사용자 프로필로 활성화된다.

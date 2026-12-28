@@ -24,6 +24,16 @@ Comment:
  licensed (covered by the wildcard Files: * stanza above); only the
  emoji table data is governed by the Unicode License.
 
+Files: src/keystroke/keymap/ko_3bul_p3.json
+ src/keystroke/keymap/ko_3bul_p2.json
+ src/keystroke/keymap/ko_3bul_sin3_p2.json
+Copyright: 팥알 (https://pat.im)
+ 2026 from104
+License: MIT
+Comment:
+ 3-P3, 3-P2 and Sin-Sebeolsik P2 keyboard layouts and jamo combination
+ rules by 팥알, distributed under MIT with the author's permission.
+
 License: MIT
  Permission is hereby granted, free of charge, to any person obtaining a copy
  of this software and associated documentation files (the "Software"), to deal

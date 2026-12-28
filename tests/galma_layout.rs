@@ -101,6 +101,32 @@ fn galma_layout_types_the_same_everywhere() {
     // 규칙 세트의 galma 는 전역 값을 통째로 바꾼다.
     assert_eq!(run("galma_test", "en_qwerty", Some(&["double_final"]), &to_keys("kvD")), "곫");
 
+    // 내장 갈마들이 자판. 3-P2 와 3-P3 은 한글 배열이 같다.
+    let p3 = [
+        ("hrd", "넣"), ("mfskgw", "한글"), ("jfsv", "앉"), ("pfe", "팥"), ("kkf", "까"),
+        ("k/fs", "관"), ("k/ts", "괜"), ("j9cx", "웩"), ("j8d", "의"), ("kT", "걔"),
+        ("u/d", "되"), ("uvD", "되"), ("uvd", "돟"), ("kfW", "갉"),
+    ];
+    let sin3 = [
+        ("hrd", "넣"), ("mfskgw", "한글"), ("jfsv", "앉"), ("pfr", "팥"), ("kkf", "까"),
+        ("k/fs", "관"), ("k/es", "괜"), ("jocc", "웩"), ("jid", "의"), ("kqs", "걘"),
+        ("u/d", "되"), ("uvd", "돟"), ("kfwc", "갉"), ("ip", "ㅁㅍ"),
+    ];
+    for (layout, cases, double_final) in [
+        ("ko_3bul_p3", &p3, ("mfE", "핥")),
+        ("ko_3bul_p2", &p3, ("mfE", "핥")),
+        ("ko_3bul_sin3_p2", &sin3, ("hrE", "넓")),
+    ] {
+        for (keys, want) in cases {
+            assert_eq!(run(layout, "en_qwerty", None, &to_keys(keys)), *want, "{layout} {keys}");
+            assert_eq!(eng_to_kor(keys, layout, "en_qwerty"), *want, "{layout} 시뮬레이터 {keys}");
+        }
+        let (keys, want) = double_final;
+        assert_eq!(run(layout, "en_qwerty", Some(&["double_final_ext"]), &to_keys(keys)), want, "{layout}");
+        let text = "값없이 되찾은 왜곡 의회 얘기 젖혀 읊다 꽃밭 부엌 쐐기 훑고 몫 뛰어";
+        assert_eq!(eng_to_kor(&kor_to_eng(text, layout, "en_qwerty"), layout, "en_qwerty"), text, "{layout}");
+    }
+
     // 역변환·타자 연습은 Shift 없는 글쇠를 찾는다(390 은 숫자열 `1` 에도 ㅎ 받침이 있다).
     assert_eq!(kor_to_eng("넣팥 되앉", "galma_test", "en_qwerty"), "ht1pfe u/djfsv");
     assert_eq!(syllable_keystrokes("galma_test", "en_qwerty", '팥').as_deref(), Some("pfe"));

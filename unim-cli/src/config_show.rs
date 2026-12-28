@@ -5,7 +5,7 @@ use unim::config::{
     english_layout_display_name, korean_layout_display_name,
     normalize_korean_layout_name, CommitUnit, Config as UnimConfig, HanjaOutputFormat,
     InputCategory, ModeSharingMode, KOREAN_LAYOUT_DUBEOLSIK, KOREAN_LAYOUT_DUBEOLSIK_NOSHIFT, KOREAN_LAYOUT_SEBEOLSIK_390,
-    KOREAN_LAYOUT_SEBEOLSIK_391, KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT,
+    KOREAN_LAYOUT_SEBEOLSIK_391, KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT, KOREAN_LAYOUT_SIN3_P2,
 };
 use unim::typefix_userdict::UserDictionary;
 
@@ -25,6 +25,8 @@ pub(super) fn korean_layout_display_name_localized(name: &str) -> String {
         KOREAN_LAYOUT_SEBEOLSIK_390 => t!("layout_ko_3bul390").to_string(),
         KOREAN_LAYOUT_SEBEOLSIK_391 => t!("layout_ko_3bul391").to_string(),
         KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT => t!("layout_ko_3bul_noshift").to_string(),
+        KOREAN_LAYOUT_SIN3_P2 => t!("layout_ko_3bul_sin3_p2").to_string(),
+        // 3-P3·3-P2 는 언어와 상관없는 이름이라 core 값을 그대로 쓴다.
         // 사용자 정의 프로필 — core 와 동일하게 빈 문자열(GUI/CLI 가 프로필
         // metadata 의 display_name 을 별도 resolve).
         _ => korean_layout_display_name(name).to_string(),

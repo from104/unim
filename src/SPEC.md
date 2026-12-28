@@ -42,7 +42,10 @@ src/
 │       ├── ko_2bulstd.json     두벌식 표준
 │       ├── ko_3bul390.json     세벌식 390
 │       ├── ko_3bul391.json     세벌식 최종
-│       └── ko_3bul_noshift.json  세벌식 순아래
+│       ├── ko_3bul_noshift.json  세벌식 순아래
+│       ├── ko_3bul_p3.json     3-P3 (팥알, 갈마들이)
+│       ├── ko_3bul_p2.json     3-P2 (팥알, 갈마들이)
+│       └── ko_3bul_sin3_p2.json  신세벌식 P2 (팥알, 갈마들이)
 └── data/
     └── hanja.txt           # 한자 사전 원본 (libhangul 호환)
 ```

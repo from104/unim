@@ -31,9 +31,15 @@ pub const KO_3BUL391: &str = include_str!("../keymap/ko_3bul391.json");
 pub const KO_3BUL_NOSHIFT: &str = include_str!("../keymap/ko_3bul_noshift.json");
 /// 한국어 안마태 자판 (2003) — v3 모아치기 schema.
 pub const KO_3BUL_ANMATAE: &str = include_str!("../keymap/ko_3bul_anmatae.json");
+/// 팥알의 갈마들이 자판 — 배열·낱자 조합 규칙을 제작자 허락을 받아 MIT 로 싣는다(`NOTICE`).
+pub const KO_3BUL_P3: &str = include_str!("../keymap/ko_3bul_p3.json");
+/// 3-P3 과 한글 배열이 같고 숫자가 두 줄인 자판.
+pub const KO_3BUL_P2: &str = include_str!("../keymap/ko_3bul_p2.json");
+/// 신세벌식 P2.
+pub const KO_3BUL_SIN3_P2: &str = include_str!("../keymap/ko_3bul_sin3_p2.json");
 
 /// 내장 프로필 정식 이름 목록 (로더 조회·CLI `layout list`용).
-pub const BUILTIN_NAMES: [&str; 11] = [
+pub const BUILTIN_NAMES: [&str; 14] = [
     "en_qwerty",
     "en_dvorak",
     "en_colemak",
@@ -45,6 +51,9 @@ pub const BUILTIN_NAMES: [&str; 11] = [
     "ko_3bul391",
     "ko_3bul_noshift",
     "ko_3bul_anmatae",
+    "ko_3bul_p3",
+    "ko_3bul_p2",
+    "ko_3bul_sin3_p2",
 ];
 
 /// `name` 또는 `src/keystroke/mod.rs:17-30`의 별칭(`2bul`/`390`/`3bul391` 등)으로
@@ -64,6 +73,9 @@ pub fn get_builtin_json(name: &str) -> Option<&'static str> {
         "ko_3bul391" | "3bul391" | "391" => Some(KO_3BUL391),
         "ko_3bul_noshift" | "3bul_noshift" | "noshift" => Some(KO_3BUL_NOSHIFT),
         "ko_3bul_anmatae" | "ko_anmatae" | "anmatae" | "anmatae_2003" => Some(KO_3BUL_ANMATAE),
+        "ko_3bul_p3" => Some(KO_3BUL_P3),
+        "ko_3bul_p2" => Some(KO_3BUL_P2),
+        "ko_3bul_sin3_p2" => Some(KO_3BUL_SIN3_P2),
         _ => None,
     }
 }

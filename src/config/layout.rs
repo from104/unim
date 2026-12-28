@@ -24,7 +24,13 @@ pub const KOREAN_LAYOUT_SEBEOLSIK_391: &str = "ko_3bul391";
 
 pub const KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT: &str = "ko_3bul_noshift";
 
-/// 내장 한국어 자판(안마태 제외 5종). 표시용·CLI 나열·Windows 폴백 설정창·C API 에 사용.
+pub const KOREAN_LAYOUT_3P3: &str = "ko_3bul_p3";
+
+pub const KOREAN_LAYOUT_3P2: &str = "ko_3bul_p2";
+
+pub const KOREAN_LAYOUT_SIN3_P2: &str = "ko_3bul_sin3_p2";
+
+/// 내장 한국어 자판(안마태 제외 8종). 표시용·CLI 나열·Windows 폴백 설정창·C API 에 사용.
 ///
 /// 0.2.0+: 쿼티형 세벌식(`ko_3bul_qwerty`)은 빌트인에서 제거되어 연구 자료로만
 /// 보존된다. 사용자가 직접 사용하려면 `docs/references/keymaps/ko_3bul_qwerty.json`
@@ -35,6 +41,9 @@ pub const KOREAN_LAYOUT_BUILTINS: &[&str] = &[
     KOREAN_LAYOUT_SEBEOLSIK_390,
     KOREAN_LAYOUT_SEBEOLSIK_391,
     KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT,
+    KOREAN_LAYOUT_3P3,
+    KOREAN_LAYOUT_3P2,
+    KOREAN_LAYOUT_SIN3_P2,
 ];
 
 /// 레거시 enum 이름·별칭을 내장 정식 이름으로 승격한다.
@@ -85,6 +94,9 @@ pub fn korean_layout_display_name(name: &str) -> &'static str {
         KOREAN_LAYOUT_SEBEOLSIK_390 => "세벌식 390",
         KOREAN_LAYOUT_SEBEOLSIK_391 => "세벌식 최종",
         KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT => "세벌식 순아래",
+        KOREAN_LAYOUT_3P3 => "3-P3",
+        KOREAN_LAYOUT_3P2 => "3-P2",
+        KOREAN_LAYOUT_SIN3_P2 => "신세벌식 P2",
         _ => "",
     }
 }

@@ -545,7 +545,8 @@ fn test_config_needs_reload_no_mtime() {
 #[test]
 fn test_korean_layout_builtins() {
     let all = KOREAN_LAYOUT_BUILTINS;
-    assert_eq!(all.len(), 5);
+    assert_eq!(all.len(), 8);
+    assert!(all.iter().all(|n| !korean_layout_display_name(n).is_empty()));
     assert!(all.contains(&"ko_2bulstd"));
     assert!(all.contains(&"ko_2bul_noshift"));
     assert_eq!(normalize_korean_layout_name("2bul_noshift"), "ko_2bul_noshift");

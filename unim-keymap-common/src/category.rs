@@ -63,6 +63,7 @@ mod tests {
         assert_eq!(of("ko_2bul_noshift"), LayoutCategory::Dubeol);
         assert_eq!(of("ko_3bul390"), LayoutCategory::Sebeol);
         assert_eq!(of("ko_3bul_anmatae"), LayoutCategory::Moachigi);
+        assert_eq!(of("ko_3bul_sin3_p2"), LayoutCategory::Galma);
 
         let mut json: serde_json::Value =
             serde_json::from_str(unim::keystroke::get_keymap_json("ko_3bul390")).unwrap();

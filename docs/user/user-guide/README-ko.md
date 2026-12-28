@@ -1422,7 +1422,7 @@ unim-typing-practice &    # 타자 연습
 
 설정 창의 「자판」 페이지에서 고른다.
 
-- 한국어: 두벌식 표준(`ko_2bulstd`), 두벌식 순아래(`ko_2bul_noshift`), 세벌식 390, 세벌식 391, 세벌식 순아래
+- 한국어: 두벌식 표준(`ko_2bulstd`), 두벌식 순아래(`ko_2bul_noshift`), 세벌식 390, 세벌식 391, 세벌식 순아래, 안마태, 3-P3, 3-P2, 신세벌식 P2
 - 영어: QWERTY, Dvorak, Colemak, Colemak-DH, Workman
 
 ### 7.2 설정 파일 직접 편집

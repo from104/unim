@@ -623,11 +623,10 @@ fn rebuild_dropdown(app: &Shared) {
                     )
                 })
             };
-            let builtin: Vec<_> = BUILTIN_NAMES.iter().filter_map(|n| entry(n)).collect();
+            let builtin: Vec<_> = BUILTIN_NAMES.iter().filter(|n| !reg.is_user_override(n)).filter_map(|n| entry(n)).collect();
             let user: Vec<_> = reg
                 .user_names()
                 .iter()
-                .filter(|n| !BUILTIN_NAMES.contains(&n.as_str()))
                 .filter_map(|n| entry(n))
                 .collect();
             sections.push(DropSection {
