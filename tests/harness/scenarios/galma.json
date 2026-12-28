@@ -1,0 +1,45 @@
+[
+  {"name": "galma-p3-sentence", "layout": "ko_3bul_p3", "korean": true, "field": "core.plain", "desc": "갈마들이 자판(3-P3)으로 문장을 치면 모음·받침이 차례에 맞게 갈리는가",
+   "steps": [
+    {"keys": ["0", "d", "n", "8", "j", "8", "d", "space", "k", "slash", "j", "5", "space", "l", "slash", "k", "r", "s", "j", "8", "s", "space", "j", "d", "3", "n", "9", "w", "k", "k", "d", "y", "d", "space", "i", "f", "s", "h", "f", "j", "6", "space", "m", "f", "k", "slash", "space", "apostrophe", "8", "x", "semicolon", "e", "w", "m", "f", "s", "space", "k", "d", "n", "9", "w", "j", "8", "s", "space"], "expect": {"preedit": "", "rendered": "키스의 고유 조건은 입술끼리 만나야 하고 특별한 기술은 "}},
+    {"keys": ["p", "d", "w", "j", "4", "o", "d", "space", "j", "f", "s", "d", "u", "f", "space", "u", "f", "y", "f", "z", "l", "9", "d", "space", "m", "r", "s", "space", "o", "c", "q", "semicolon", "f", "0", "9", "d", "j", "c", "space", "apostrophe", "f", "k", "slash", "p", "f", "space"], "expect": {"preedit": "", "rendered": "키스의 고유 조건은 입술끼리 만나야 하고 특별한 기술은 필요치 않다 다람쥐 헌 쳇바퀴에 타고파 "}}
+   ]},
+  {"name": "galma-sin3-2015-backspace", "layout": "ko_3bul_sin3_2015", "korean": true, "field": "core.plain", "desc": "신세벌식 2015: 겹받침·이중모음을 친 역순으로 하나씩 지우는가",
+   "steps": [
+    {"keys": ["k", "f", "z", "c"], "expect": {"rendered": "값"}},
+    {"key": "BackSpace", "expect": {"rendered": "갑"}},
+    {"key": "BackSpace", "expect": {"rendered": "가"}},
+    {"key": "BackSpace", "expect": {"rendered": "ㄱ"}},
+    {"key": "BackSpace", "expect": {"rendered": ""}},
+    {"keys": ["k", "f", "z", "c", "space"], "expect": {"rendered": "값 "}},
+    {"keys": ["k", "k", "slash", "f", "x", "x"], "expect": {"rendered": "값 꽊"}},
+    {"key": "BackSpace", "expect": {"rendered": "값 꽉"}},
+    {"key": "BackSpace", "expect": {"rendered": "값 꽈"}},
+    {"key": "BackSpace", "expect": {"rendered": "값 꼬"}},
+    {"key": "BackSpace", "expect": {"rendered": "값 ㄲ"}},
+    {"key": "BackSpace", "expect": {"rendered": "값 ㄱ"}},
+    {"key": "BackSpace", "expect": {"rendered": "값 "}},
+    {"keys": ["k", "k", "slash", "f", "x", "x", "space"], "expect": {"rendered": "값 꽊 "}},
+    {"keys": ["j", "s"], "expect": {"rendered": "값 꽊 의"}},
+    {"key": "BackSpace", "expect": {"rendered": "값 꽊 ㅇ"}},
+    {"key": "BackSpace", "expect": {"rendered": "값 꽊 "}},
+    {"keys": ["j", "s", "space"], "expect": {"rendered": "값 꽊 의 "}},
+    {"keys": ["y", "o", "t", "a"], "expect": {"rendered": "값 꽊 의 뤘"}},
+    {"key": "BackSpace", "expect": {"rendered": "값 꽊 의 뤄"}},
+    {"key": "BackSpace", "expect": {"rendered": "값 꽊 의 루"}},
+    {"key": "BackSpace", "expect": {"rendered": "값 꽊 의 ㄹ"}},
+    {"key": "BackSpace", "expect": {"rendered": "값 꽊 의 "}},
+    {"keys": ["y", "o", "t", "a", "space"], "expect": {"rendered": "값 꽊 의 뤘 "}}
+   ]},
+  {"name": "galma-p3-atf-undo", "layout": "ko_3bul_p3", "korean": false, "field": "core.plain", "desc": "3-P3: 영문으로 친 한글을 고친 직후 Ctrl+Z 로 친 글이 돌아오는가",
+   "steps": [
+    {"keys": ["o", "k", "space", "j", "f", "s", "h", "e"], "expect": {"rendered": "ok 안녀"}},
+    {"keys": ["ctrl+z"], "expect": {"preedit": "", "committed": "ok jfshe"}},
+    {"wait": 300, "expect": {"preedit": "", "committed": "ok jfshe"}}
+   ]},
+  {"name": "galma-sin3-2015-atf-reverse", "layout": "ko_3bul_sin3_2015", "korean": true, "field": "core.plain", "desc": "신세벌식 2015: 한글 모드로 친 hello 가 영문으로 고쳐지는가",
+   "steps": [
+    {"keys": ["m", "f", "s", "space", "h", "e", "l", "l", "o"], "expect": {"preedit": "", "rendered": "한 hello"}},
+    {"keys": ["space", "o", "k", "space"], "expect": {"rendered": "한 hello ok "}}
+   ]}
+]

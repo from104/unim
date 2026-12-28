@@ -1,6 +1,6 @@
 use crate::hangul::char::HangulChar;
 use crate::hangul::char::HangulCharExt;
-use crate::hangul::jamo::{Cho, JamoEnum, Jong, Jung};
+use crate::hangul::jamo::{Cho, Jamo, JamoEnum, Jong, Jung};
 use std::collections::HashMap;
 
 /// 한국어 문자열을 해당하는 영어 키보드 입력 시퀀스로 변환하는 기능을 제공합니다.
@@ -47,12 +47,21 @@ pub fn korean_to_keystrokes<S: ::std::hash::BuildHasher>(
 
     // 3. 입력 문자열 순회 및 변환
     for c in input.chars() {
-        if c.is_korean() {
-            // 3.1. 완성형 한국어 음절 처리
+        if c.is_korean_compat_jamo() {
+            // 3.1. 홀로 쓴 자모(ㅠㅠ, ㅋㅋ). 칠 수 없는 자모는 지우지 않고 그대로 둔다.
+            let before = result.len();
+            for jamo in compat_jamo_candidates(c) {
+                append_jamo_keystrokes(jamo, &reverse_jamo_map, &compound_maps, is_3bul, &mut result);
+                if result.len() > before {
+                    break;
+                }
+            }
+            if result.len() == before {
+                result.push(c);
+            }
+        } else if c.is_korean_syllable() {
+            // 3.2. 완성형 한국어 음절 처리
             append_syllable_keystrokes(c, &reverse_jamo_map, &compound_maps, is_3bul, &mut result);
-        // } else if is_3bul && c.is_korean_compat_jamo() {
-        //     // 3.2. 호환용 한국어 자모 처리 (3벌식에서만)
-        //     append_compat_jamo_keystrokes(c, &reverse_jamo_map, &compound_maps, &mut result);
         } else {
             // 3.3. 한국어이 아닌 다른 문자 처리 (수정됨)
             // 기타 문자 역방향 맵에서 문자에 해당하는 키를 찾습니다.
@@ -66,6 +75,19 @@ pub fn korean_to_keystrokes<S: ::std::hash::BuildHasher>(
     }
 
     result
+}
+
+/// 호환 자모 하나가 될 수 있는 첫소리·가운뎃소리·끝소리를 이 순서로 돌려준다.
+fn compat_jamo_candidates(c: char) -> impl Iterator<Item = JamoEnum> {
+    let at = |set: fn(&mut HangulChar, i32) -> bool, i: i32| {
+        let mut h = HangulChar::new();
+        set(&mut h, i);
+        h
+    };
+    let initials = (0..19).filter_map(move |i| at(HangulChar::set_cho_sequence, i).get_cho().map(JamoEnum::Cho));
+    let vowels = (0..21).filter_map(move |i| at(HangulChar::set_jung_sequence, i).get_jung().map(JamoEnum::Jung));
+    let finals = (1..28).filter_map(move |i| at(HangulChar::set_jong_sequence, i).get_jong().map(JamoEnum::Jong));
+    initials.chain(vowels).chain(finals).filter(move |j| j.get_unicode_compat() == c)
 }
 
 /// 동일 자모(또는 동일 기타 문자)에 두 개 이상의 영어 키가 매핑돼 있을 때
@@ -352,5 +374,22 @@ mod reverse_map_determinism_tests {
         assert_eq!(forward_result, backward_result);
         // 완전 결정적 규칙: 소문자 중 코드포인트가 가장 작은 'a'가 선택돼야 한다.
         assert_eq!(forward_result.get(&JamoEnum::Jung(Jung::O)), Some(&'a'));
+    }
+
+    /// 홀로 쓴 자모가 변환 결과에서 사라지면 선택 영역 바꾸기가 사용자의 글을 지운다.
+    #[test]
+    fn lone_jamo_is_not_dropped() {
+        for (layout, text, keys) in [
+            ("ko_2bulstd", "ㅠㅠ ㅋㅋ ㄳ ㅘ ㆍ", "bb zz rt hk ㆍ"),
+            ("ko_2bulstd", "ㅗ디ㅣㅐ", "hello"),
+            ("ko_3bul390", "ㅠㅠ ㅋㅋ ㄳ", "55 00 xq"),
+            ("ko_3bul_p3", "ㅠㅠ ㅋㅋ", "55 00"),
+            ("ko_3bul390", "왜", "j/r"),
+        ] {
+            assert_eq!(crate::typefix::kor_to_eng(text, layout, "en_qwerty"), keys, "{layout}");
+        }
+        // 안마태는 ㅋ·ㅔ 글쇠가 없어 두 글쇠를 합쳐 친다.
+        let keys = crate::typefix::kor_to_eng("카페", "ko_3bul_anmatae", "en_qwerty");
+        assert_eq!(crate::typefix::eng_to_kor(&keys, "ko_3bul_anmatae", "en_qwerty"), "카페");
     }
 }

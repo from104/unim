@@ -8,9 +8,9 @@ use unim::hangul::composer_with_2bul::HangulComposer2Bul;
 use unim::hangul::composer_with_3bul::HangulComposer3Bul;
 use unim::keystroke::keyboard_map::KeyboardMap;
 use unim::keystroke::keystrokes_to_korean::keystrokes_to_korean;
-use unim::keystroke::korean_to_keystrokes::korean_to_keystrokes;
+use unim::typefix::{KorToEng, KoreanSimulator};
 use unim::unim_log;
-use super::args::{Cli, ConversionMode, EnglishKeyboardMode, KeyboardMode};
+use super::args::{Cli, ConversionMode, EnglishKeyboardMode};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Conversion path
@@ -19,7 +19,7 @@ use super::args::{Cli, ConversionMode, EnglishKeyboardMode, KeyboardMode};
 pub(super) struct ConvertConfig {
     pub(super) input_files: Vec<String>,
     pub(super) output_file: Option<String>,
-    pub(super) keyboard_mode: KeyboardMode,
+    pub(super) korean_layout: String,
     pub(super) english_keyboard_mode: EnglishKeyboardMode,
     pub(super) conversion_mode: ConversionMode,
     pub(super) warnings: Vec<String>,
@@ -57,7 +57,7 @@ impl ConvertConfig {
         ConvertConfig {
             input_files,
             output_file: cli.output.clone(),
-            keyboard_mode: cli.korean_keyboard,
+            korean_layout: cli.korean_keyboard.clone(),
             english_keyboard_mode: cli.english_keyboard,
             conversion_mode,
             warnings,
@@ -94,13 +94,7 @@ pub(super) fn run_convert(config: &ConvertConfig) -> io::Result<()> {
         EnglishKeyboardMode::Workman => "en_workman",
     };
 
-    let korean_keymap_name = match config.keyboard_mode {
-        KeyboardMode::TwoBulStd => "ko_2bulstd",
-        KeyboardMode::ThreeBul390 => "ko_3bul390",
-        KeyboardMode::ThreeBul391 => "ko_3bul391",
-        KeyboardMode::ThreeBulNoShift => "ko_3bul_noshift",
-        KeyboardMode::ThreeBulQwerty => "ko_3bul_qwerty",
-    };
+    let korean_keymap_name = config.korean_layout.as_str();
 
     unim_log!(
         "CLI",
@@ -109,33 +103,43 @@ pub(super) fn run_convert(config: &ConvertConfig) -> io::Result<()> {
         korean_keymap_name
     );
 
-    let en_json = unim::keystroke::get_keymap_json(en_keymap_name);
-    let ko_json = unim::keystroke::get_keymap_json(korean_keymap_name);
-
-    let is_three_bul = matches!(
-        config.keyboard_mode,
-        KeyboardMode::ThreeBul390
-            | KeyboardMode::ThreeBul391
-            | KeyboardMode::ThreeBulNoShift
-            | KeyboardMode::ThreeBulQwerty
-    );
-
     match config.conversion_mode {
         ConversionMode::EnglishToKorean => {
             unim_log!("CLI", "변환 모드: 영어 -> 한글");
-            if is_three_bul {
-                process_with_3bul(inputs, &mut output, en_json, ko_json)?;
-            } else {
-                process_with_2bul(inputs, &mut output, en_json, ko_json)?;
+            // 예전부터 있던 네 자판은 배열표만으로 바꾼다. 나머지는 갈마들이 같은 자판 규칙이 있어
+            // 입력 엔진과 같은 조합 규칙으로 바꾼다.
+            let en_json = unim::keystroke::get_keymap_json(en_keymap_name);
+            let ko_json = unim::keystroke::get_keymap_json(korean_keymap_name);
+            match korean_keymap_name {
+                "ko_2bulstd" => process_with_2bul(inputs, &mut output, en_json, ko_json)?,
+                "ko_3bul390" | "ko_3bul391" | "ko_3bul_noshift" => process_with_3bul(inputs, &mut output, en_json, ko_json)?,
+                _ => {
+                    let mut sim = KoreanSimulator::from_layouts(korean_keymap_name, en_keymap_name);
+                    process_lines(inputs, &mut output, |line| sim.convert(line))?;
+                }
             }
         }
         ConversionMode::KoreanToEnglish => {
             unim_log!("CLI", "변환 모드: 한글 -> 영어");
-            process_korean_to_english(inputs, &mut output, en_json, ko_json, is_three_bul)?;
+            let mut converter = KorToEng::new(korean_keymap_name, en_keymap_name);
+            process_lines(inputs, &mut output, |line| converter.convert(line))?;
         }
     }
 
     unim_log!("CLI", "변환 완료");
+    Ok(())
+}
+
+fn process_lines(
+    inputs: Vec<Box<dyn BufRead>>,
+    output: &mut Box<dyn Write>,
+    mut convert: impl FnMut(&str) -> String,
+) -> io::Result<()> {
+    for input in inputs {
+        for line in input.lines() {
+            writeln!(output, "{}", convert(&line?))?;
+        }
+    }
     Ok(())
 }
 
@@ -148,18 +152,7 @@ fn process_with_2bul(
     let mut korean_composer = HangulComposer2Bul::new();
     let keyboard_map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, false);
 
-    for input in inputs {
-        for line in input.lines() {
-            let input_line = line?;
-            if input_line.is_empty() {
-                writeln!(output)?;
-                continue;
-            }
-            let result = keystrokes_to_korean(&input_line, &keyboard_map, &mut korean_composer);
-            writeln!(output, "{result}")?;
-        }
-    }
-    Ok(())
+    process_lines(inputs, output, |line| keystrokes_to_korean(line, &keyboard_map, &mut korean_composer))
 }
 
 fn process_with_3bul(
@@ -171,39 +164,5 @@ fn process_with_3bul(
     let mut korean_composer = HangulComposer3Bul::new();
     let keyboard_map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, true);
 
-    for input in inputs {
-        for line in input.lines() {
-            let input_line = line?;
-            if input_line.is_empty() {
-                writeln!(output)?;
-                continue;
-            }
-            let result = keystrokes_to_korean(&input_line, &keyboard_map, &mut korean_composer);
-            writeln!(output, "{result}")?;
-        }
-    }
-    Ok(())
-}
-
-fn process_korean_to_english(
-    inputs: Vec<Box<dyn BufRead>>,
-    output: &mut Box<dyn Write>,
-    en_json: &str,
-    ko_json: &str,
-    is_three_bul: bool,
-) -> io::Result<()> {
-    let keyboard_map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, is_three_bul);
-
-    for input in inputs {
-        for line in input.lines() {
-            let input_line = line?;
-            if input_line.is_empty() {
-                writeln!(output)?;
-                continue;
-            }
-            let result = korean_to_keystrokes(&input_line, &keyboard_map, is_three_bul);
-            writeln!(output, "{result}")?;
-        }
-    }
-    Ok(())
+    process_lines(inputs, output, |line| keystrokes_to_korean(line, &keyboard_map, &mut korean_composer))
 }

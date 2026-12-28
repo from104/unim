@@ -1467,7 +1467,7 @@ unim-cli -o out.txt input.txt
 ```
 
 지원 자판:
-- 한국어: `2bul`, `390`, `391`, `noshift`(세벌식 순아래)
+- 한국어: `2bul`, `390`, `391`, `noshift`(세벌식 순아래), `anmatae`(안마태). 그 밖의 내장·사용자 자판은 이름을 그대로 적는다(예: `-k ko_3bul_p3`). 이름은 `unim-cli config layout list` 로 본다
 - 영어: `qwerty`, `dvorak`, `colemak`, `colemak_dh`, `workman`
 
 ### 7.2 설정 관리

@@ -274,7 +274,7 @@ help_cli_decompose_short: "한글 → 영문 키스트림으로 분해"
 help_cli_decompose_long: "한글 텍스트를 입력 자판에서 눌렀을 키 스트림으로 분해합니다.\n예: '안녕' → 'dkssud'.\n--compose 와 함께 쓸 수 없습니다."
 
 help_cli_korean_keyboard_short: "한국어 자판 (기본 2bul)"
-help_cli_korean_keyboard_long: "변환에 사용할 한국어 자판 종류.\n  2bul        : 두벌식 표준 (기본)\n  390         : 세벌식 390\n  391         : 세벌식 391\n  noshift     : 세벌식 순아래\n  anmatae     : 안마태 자판 (모아치기)\n* 변환 모드 전용 — config 의 korean-layout 과는 별개입니다."
+help_cli_korean_keyboard_long: "변환에 사용할 한국어 자판 종류.\n  2bul        : 두벌식 표준 (기본)\n  390         : 세벌식 390\n  391         : 세벌식 391\n  noshift     : 세벌식 순아래\n  anmatae     : 안마태 자판 (모아치기)\n  그 밖의 자판은 이름을 그대로 적습니다 (예: ko_3bul_p3). 목록: unim-cli config layout list\n* 변환 모드 전용 — config 의 korean-layout 과는 별개입니다."
 
 help_cli_english_keyboard_short: "영어 자판 (기본 qwerty)"
 help_cli_english_keyboard_long: "변환에 사용할 영어 자판 종류.\n  qwerty     : QWERTY (기본)\n  dvorak     : Dvorak\n  colemak    : Colemak\n  colemak_dh : Colemak-DH\n  workman    : Workman\n* 변환 모드 전용 — config 의 english-layout 과는 별개입니다."

@@ -12,7 +12,7 @@ const KEYS: &[KeyCode] = &[
     KeyCode::A, KeyCode::B, KeyCode::C, KeyCode::D, KeyCode::E, KeyCode::F, KeyCode::G,
     KeyCode::H, KeyCode::I, KeyCode::J, KeyCode::K, KeyCode::L, KeyCode::M, KeyCode::N,
     KeyCode::O, KeyCode::P, KeyCode::Q, KeyCode::R, KeyCode::S, KeyCode::T, KeyCode::U,
-    KeyCode::V, KeyCode::W, KeyCode::X, KeyCode::Y, KeyCode::Z, KeyCode::Num4, KeyCode::Num8,
+    KeyCode::V, KeyCode::W, KeyCode::X, KeyCode::Y, KeyCode::Z, KeyCode::Num4, KeyCode::Num6, KeyCode::Num8,
     KeyCode::Num9, KeyCode::Semicolon, KeyCode::Quote, KeyCode::Slash, KeyCode::Backspace,
 ];
 
@@ -138,9 +138,9 @@ fn galma_layout_types_the_same_everywhere() {
         ("ko_3bul_89", &[("mfskgw", "한글")], None),
         ("ko_3bul_sun1990", &[("mfskgw", "한글"), ("jf/", "앋")], None),
         ("ko_3bul_95", &[("mfskgw", "한글"), ("kG", "걔")], None),
-        ("ko_3bul_2011", &[("mfskgw", "한글"), ("krs", "건"), ("kT", "걔")], None),
-        ("ko_3bul_2012", &[("mfskgw", "한글"), ("kfV", "갂")], None),
-        ("ko_3bul_314", &[("mfskgw", "한글"), ("krR", "갡"), ("kD", "걔")], None),
+        ("ko_3bul_2011", &[("mfskgw", "한글"), ("krs", "건"), ("kT", "걔"), ("kdt", "걔"), ("kdc", "계")], None),
+        ("ko_3bul_2012", &[("mfskgw", "한글"), ("kfV", "갂"), ("kdt", "걔")], None),
+        ("ko_3bul_314", &[("mfskgw", "한글"), ("krR", "갡"), ("kD", "걔"), ("k6d", "걔")], None),
         ("ko_3bul_2014", &[("kfd", "갇"), ("pff", "팥"), ("jfsd", "안ㅣ"), ("jfse", "앉"), ("kdt", "걔"), ("ktt", "걔"), ("k/fs", "관")], Some(("jfE", "앉"))),
         ("ko_3bul_2015", &[("kfd", "갛"), ("jfsd", "않"), ("kdt", "걔"), ("ktt", "개ㅐ"), ("k/fs", "관")], Some(("kfR", "갏"))),
         ("ko_3bul_2015m", &[("kfd", "갛"), ("kttk", "걔ㄱ"), ("krt", "걔"), ("krs", "갠")], Some(("kfR", "갏"))),
@@ -151,7 +151,7 @@ fn galma_layout_types_the_same_everywhere() {
         ], None),
         ("ko_3bul_sin3_1995", &[("kfa", "강"), ("mfskgw", "한글"), ("k/fs", "관"), ("jocc", "웿"), ("Hf", "나")], None),
         ("ko_3bul_sin3_2003", &[("kfa", "강"), ("ji", "의"), ("k/fs", "관")], None),
-        ("ko_3bul_sin3_2012", &[("kfa", "강"), ("ji", "의"), ("k/fs", "관")], Some(("kfA", "갅"))),
+        ("ko_3bul_sin3_2012", &[("kfa", "강"), ("ji", "의"), ("k/fs", "관"), ("kVF", "과"), ("kGD", "긔")], Some(("kfA", "갅"))),
         ("ko_3bul_sin3_2015", &[("kfe", "강"), ("kfs", "간"), ("js", "의"), ("k/fs", "관"), ("kvD", "괴")], None),
     ] {
         for (keys, want) in cases {

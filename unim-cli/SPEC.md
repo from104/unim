@@ -59,7 +59,7 @@ unim-cli config [SUBCOMMAND] [ARGS...] # 설정 서브커맨드
 | `--compose` | `-c` | ✓ (기본) | 영어 → 한글 변환 |
 | `--decompose` | `-d` | | 한글 → 영어 변환 |
 | `--output FILE` | `-o` | stdout | 출력 파일 |
-| `--korean-keyboard MODE` | `-k` | `2bul` | 한국어 자판 (`2bul`, `390`, `391`, `noshift`) |
+| `--korean-keyboard MODE` | `-k` | `2bul` | 한국어 자판 (`2bul`, `390`, `391`, `noshift`, `anmatae`, 그 밖의 내장·사용자 자판은 이름 그대로) |
 | `--english-keyboard MODE` | `-e` | `qwerty` | 영어 자판 (`qwerty`, `dvorak`, `colemak`, `colemak_dh`, `workman`) |
 
 ### 2.2 `config` 서브커맨드

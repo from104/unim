@@ -20,6 +20,9 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Fixed
 
+- `unim-cli -k` (text conversion) refused every layout except five, including `anmatae`, which its help text listed. It now takes any built-in or user Korean layout by name, such as `-k ko_3bul_p3`
+- Korean-to-English conversion with Ahnmatae and Sebeolsik 390 no longer drops or changes letters of some syllables, such as `카` and `왜`
+- Korean-to-English conversion, both of selected text and with `unim-cli -d`, no longer deletes letters typed on their own such as `ㅠㅠ` and `ㅋㅋ`
 - Linux: digits typed on the numeric keypad did not appear in GTK apps that use the UNIM GTK module (mostly X11 sessions)
 - Linux: changing one setting could bring back old values of settings changed just before with `unim-cli config`, an AutoTypeFix shortcut or by editing the file
 - Typing digits on the numeric keypad now stops voice input, like the other character keys
