@@ -1,280 +1,119 @@
-# UNIM CLI (unim-cli) 세부 기능 명세
+# UNIM CLI (unim-cli) 명세
 
-> `unim-cli`는 **통합 커맨드라인 도구**입니다.
-> 두 가지 모드를 제공합니다:
->
-> 1. **텍스트 변환** (기본): 영문 키 입력 스트림을 한글로 조합하거나, 한글을 영문 키 스트림으로 분해합니다.
-> 2. **설정 관리** (`config` 서브커맨드): UNIM 설정을 조회/변경/초기화하고 인터렉티브 편집 세션을 제공합니다.
->
-> 변환 경로는 코어 엔진(`src/`)의 `hangul/` 및 `keystroke/` 모듈을 직접 사용하여 DBus/데몬 없이 독립 실행됩니다.
-> 설정 경로는 `unim::config` 모듈의 로드/저장 API를 사용하며, 데몬은 파일 변경을 감지하여 자동으로 재로드합니다.
+`unim-cli` 는 한/영 자판 변환과 UNIM 관리(설정·자판·사전·상용구·음성·데몬)를 하는 명령줄 도구다. 사람, 스크립트, AI 에이전트가 함께 쓴다. 리눅스 패키지와 Windows MSI 에 들어간다.
 
----
+- 변환과 파일 관리는 코어(`src/`)를 바로 쓰므로 데몬이 없어도 된다.
+- 파일을 고치면 데몬·설정 앱이 알아서 다시 읽는다.
+- `trigger`·`commit-text`·`daemon`·`voice toggle|start|stop` 만 실행 중인 서비스에 D-Bus 로 보낸다. Windows 에는 없다(`unsupported_platform`).
 
-## 1. 아키텍처
+명령마다의 인자는 `unim-cli <명령> --help`, 설정 키는 `unim-cli config keys` 가 정본이다. 여기에는 옮겨 적지 않는다.
 
-```
-stdin / 파일  ──▶  unim-cli (변환)  ──▶  stdout / 파일
-                     │
-                     ├── keystroke/keyboard_map   (키맵 로드)
-                     ├── keystroke/keystrokes_to_korean  (영→한)
-                     ├── keystroke/korean_to_keystrokes  (한→영)
-                     ├── hangul/composer_with_2bul  (두벌식)
-                     └── hangul/composer_with_3bul  (세벌식)
+## 1. 명령
 
-CLI args  ──▶  unim-cli config  ──▶  ~/.config/unim/config.json
-                     │
-                     └── unim::config (load / save / clamp_ranges)
-```
+| 명령 | 하위 명령 | 하는 일 |
+|------|-----------|---------|
+| `convert` | (없음) | 한/영 변환. 명령 이름을 빼고 `unim-cli in.txt -o out.txt` 처럼 써도 된다 |
+| `config` | `show` `get` `set` `unset` `keys` `path` `reset` `interactive` | 설정 |
+| `layout` | `list` `describe`(=`show`) `validate` | 자판 보기와 자판 파일 검사 |
+| `dict user-dict` | `list` `add` `remove` `clear` `path` | 한→영 자동 교정 단어 |
+| `dict blacklist` | `list` `remove` `clear` `path` | 자동 교정하지 않을 단어 |
+| `dict hanja` | `list` `add` `edit` `remove` `clear` `path` | 한자 사용자 사전 |
+| `snippet` | `list` `get` `add` `edit` `remove` `import` `export` `path` | 상용구 |
+| `voice` | `toggle` `start` `stop` `model list\|download\|remove\|option` | 음성 입력과 모델 |
+| `daemon` | `status` `frontends` | 데몬 상태 |
+| `trigger` | `<동작>` | 데스크톱 단축키에서 데몬에 보내는 동작(`emoji_popup`) |
+| `commit-text` | `<글>` | 활성 입력칸에 글 넣기(진단용) |
 
-### 파일 구조
+0.5.2 까지의 `config layout`·`config user-dict`·`config blacklist` 는 도움말에는 보이지 않지만 그대로 받는다.
 
-```
-unim-cli/
-├── Cargo.toml
-├── SPEC.md
-├── src/
-│   └── main.rs         # 통합 CLI 로직 (변환 + config 서브커맨드)
-└── locales/
-    ├── ko.yml          # 한국어 번역
-    └── en.yml          # 영어 번역
-```
+첫 낱말이 명령도 옵션도 아니면 `convert` 로 본다(`args::parse`). 파일이 없으면 비슷한 명령이나 `--text` 를 권한다.
 
----
+## 2. 출력 규약
 
-## 2. CLI 인터페이스
+| | 표준 출력 | 표준 오류 |
+|---|---|---|
+| 기본 | 결과 글 | `경고: …`, `오류: …`, 가능한 값, 힌트 |
+| `--json` | JSON 객체 하나 | 진행 안내뿐(모델 내려받기, `commit-text --delay`) |
 
-```
-unim-cli [OPTIONS] [FILE...]           # 변환 모드 (기본)
-unim-cli config [SUBCOMMAND] [ARGS...] # 설정 서브커맨드
+```json
+{"ok":true,"data":…,"warnings":[]}
+{"ok":false,"error":{"code":"unknown_key","message":"…","hint":"…","allowed":["…"]},"data":…,"warnings":[]}
 ```
 
-`clap`의 `args_conflicts_with_subcommands` 옵션으로 두 모드를 배타적으로 처리합니다.
+- `code` 는 언어와 무관하게 고정이다. `message`·`hint` 는 사람용이라 언어를 따르고 바뀔 수 있다.
+- `hint`·`allowed` 는 있을 때만 나온다. 실패의 `data` 는 여러 대상 가운데 일부만 된 때(`partial_failure`) 된 것과 안 된 것을 담는다.
+- `--json` 이 있으면 사용법 오류도 JSON 이고, 묻지 않는다.
+- `config get`·`snippet get`·`… path` 는 값만 찍어 셸에서 그대로 쓸 수 있다.
 
-### 2.1 변환 모드 인자/옵션
-
-| 인자/옵션 | 단축 | 기본값 | 설명 |
-|-----------|------|--------|------|
-| `FILE...` | | stdin | 입력 파일 (미지정 시 표준 입력, `-`으로 명시 가능) |
-| `--compose` | `-c` | ✓ (기본) | 영어 → 한글 변환 |
-| `--decompose` | `-d` | | 한글 → 영어 변환 |
-| `--output FILE` | `-o` | stdout | 출력 파일 |
-| `--korean-keyboard MODE` | `-k` | `2bul` | 한국어 자판 (`2bul`, `390`, `391`, `noshift`, `anmatae`, 그 밖의 내장·사용자 자판은 이름 그대로) |
-| `--english-keyboard MODE` | `-e` | `qwerty` | 영어 자판 (`qwerty`, `dvorak`, `colemak`, `colemak_dh`, `workman`) |
-
-### 2.2 `config` 서브커맨드
-
-| 서브커맨드 | 설명 |
-|------------|------|
-| `show` | 현재 설정 요약 출력 |
-| `set <KEY> <VALUE>` | 설정 항목 변경 후 저장 |
-| `path` | 설정 파일 절대 경로 출력 |
-| `reset` | 설정을 기본값으로 초기화 |
-| `interactive` | 터미널 대화형 편집 세션 시작 |
-| 없음 | `show` + 도움말 힌트 |
-
-### 2.3 `config set` 키 목록
-
-| 키 이름 | 값 예시 / 범위 |
-|---------|----------------|
-| `korean-layout` | `2bul`, `3bul390`, `3bul391`, `3bul_noshift` |
-| `english-layout` | `qwerty`, `dvorak`, `colemak`, `colemak_dh`, `workman` |
-| `default-category` | `korean`, `english` |
-| `mode-sharing` | `global`, `per-app` |
-| `toggle-keys` | 쉼표 구분 (예: `Korean,RightAlt`) |
-| `hanja-keys` | 쉼표 구분 (예: `Hanja,F9`) |
-| `popup-mode` | `standalone`, `embedded` |
-| `auto-typefix` | `true`, `false` |
-| `auto-typefix-kor-threshold` | 2 ~ 6 |
-| `auto-typefix-eng-min-length` | 3 ~ 8 |
-| `auto-typefix-forward-time-window-ms` | 500 ~ 5000 |
-| `auto-typefix-reverse-time-window-ms` | 500 ~ 5000 |
-| `auto-typefix-forward` / `auto-typefix-reverse` | `true`, `false` |
-| `auto-typefix-skip-english-word` | `true`, `false` |
-| `auto-typefix-skip-complete-syllable` | `true`, `false` |
-| `auto-typefix-rollback-detection` | `true`, `false` |
-| `auto-typefix-tentative-expiry-hours` | 1 ~ 12 |
-| `auto-typefix-observation-timeout-secs` | 5 ~ 15 |
-| `app-rules` | JSON 배열 (`[{"app_pattern":"code","default_category":"english"}]`) |
-| `word-mode-apps` | 쉼표 구분, 실행 파일명 정확일치 (예: `winword.exe,wmux.exe`). Windows 전용 |
-| `hanja-output-format` | `hanja`, `hangul-hanja`, `hanja-hangul` — 한자 팝업 확정 시 넣는 형식(단음절·단어 변환 공통) |
-
-값 범위는 `unim::config` SSoT 상수(`AUTO_TYPEFIX_*_MIN/MAX`)를 그대로 사용하며, 저장 전에 `AutoTypeFix::clamp_ranges()`로 방어합니다.
-
-### 2.4 `config interactive` 메뉴
-
-1. 한국어 레이아웃 선택
-2. 영어 레이아웃 선택
-3. 초기 입력 모드 선택
-4. 모드 공유 방식 선택
-5. 한/영 전환 키 편집
-6. 한자/특수문자 키 편집
-7. 기본값으로 초기화 (확인 프롬프트)
-8. 저장 후 종료
-9. 저장하지 않고 종료
-
-`dialoguer` 기반 `Select` / `Input` / `Confirm` 위젯을 사용합니다.
-
----
-
-## 3. 변환 모드 상세
-
-### 3.1 영어 → 한글 (`--compose`, 기본)
-
-```bash
-$ echo "gksrmf" | unim-cli
-한글
-
-$ echo "dkssudgktpdy" | unim-cli
-안녕하세요
-```
-
-내부 흐름:
-
-```
-1. 영어/한글 JSON 키맵 로드 (include_str! 임베딩)
-2. KeyboardMap::create_keyboard_map_from_str() → HashMap<char, JamoEnum>
-3. 두벌식 → HangulComposer2Bul / 세벌식 → HangulComposer3Bul 생성
-4. 줄 단위 반복: keystrokes_to_korean(line, keyboard_map, composer)
-5. 출력
-```
-
-### 3.2 한글 → 영어 (`--decompose`)
-
-```bash
-$ echo "한글" | unim-cli -d
-gksrmf
-```
-
-내부 흐름:
-
-```
-1. 영어/한글 JSON 키맵 로드
-2. KeyboardMap 생성
-3. 줄 단위 반복: korean_to_keystrokes(line, keyboard_map, is_three_bul)
-4. 출력
-```
-
----
-
-## 4. 입출력 처리
-
-### 4.1 입력 소스
-
-| 지정 방식 | 동작 |
-|-----------|------|
-| 인자 없음 | 표준 입력 (대화형/파이프) |
-| `파일명` | 해당 파일 읽기 |
-| `-` | 명시적 표준 입력 |
-| 여러 파일 | 순서대로 연결하여 처리 |
-
-> [!NOTE]
-> `-`(표준 입력)가 여러 번 지정되면 경고를 출력하고 중복을 무시합니다.
-
-### 4.2 출력 대상
-
-| 지정 방식 | 동작 |
-|-----------|------|
-| `-o` 미지정 | 표준 출력 |
-| `-o 파일명` | 파일에 쓰기 |
-| `-o -` | 명시적 표준 출력 |
-
-### 4.3 줄 단위 처리
-
-- 빈 줄은 그대로 출력 (변환 없음)
-- 각 줄은 독립적으로 변환 (조합 상태가 줄 간에 유지되지 않음)
-
----
-
-## 5. 국제화 (i18n)
-
-### 5.1 메커니즘
-
-`rust-i18n` 크레이트를 사용하며, `locales/` 디렉토리의 YAML 파일에서 번역을 로드합니다.
-
-```rust
-rust_i18n::i18n!("locales");  // 빌드 시 임베딩
-```
-
-### 5.2 로케일 결정
-
-```
-1. LANG 환경변수 확인
-2. LC_ALL 환경변수 확인 (폴백)
-3. 둘 다 없으면 "en"
-4. "ko_KR.UTF-8" → "ko" (첫 번째 '_' 전까지)
-```
-
-### 5.3 번역 범위
-
-| 분류 | 예시 키 |
-|------|---------|
-| CLI 설명 | `unim_cli_about`, `compose_desc` |
-| 레이아웃 이름 | `twobul_std`, `qwerty` |
-| 경고/에러 | `warning_multiple_stdin`, `error_label`, `error_invalid_layout` |
-| 설정 라벨 | `settings_title`, `korean_layout_label`, `auto_typefix_label` |
-| 설정 변경 메시지 | `config_saved`, `layout_changed`, `auto_typefix_changed` |
-| 인터렉티브 | `select_setting`, `confirm_reset`, `save_and_exit` |
-
----
-
-## 6. 에러 처리
-
-| 상황 | 동작 |
+| 종료 코드 | 뜻 |
 |------|------|
-| 변환 I/O 에러 | `stderr`로 `error_label` 메시지 후 exit 1 |
-| 잘못된 설정 값 | `error_invalid_*` 메시지 후 exit 1 |
-| 설정 저장 실패 | `error_save_failed` 메시지 후 exit 1 |
-| 설정 경로 없음 | `error_path_not_found` 후 exit 1 |
+| 0 | 성공. 바꿀 것이 없던 때도 0 |
+| 1 | 실패. 여러 대상 가운데 하나라도 실패하면 1 |
+| 2 | 잘못된 사용법. `config` 의 모르는 키, `convert` 의 없는 자판, `commit-text` 의 거절, `layout validate` 의 오류도 2 |
 
-설정 파일 접근 권한 오류는 `unim::config` 내부에서 `log_permission_error` 헬퍼가 복구 방법 (`unim-cli config`, `chmod`, `mkdir`)을 안내합니다.
+| `code` | 뜻 |
+|------|------|
+| `usage` | 잘못된 사용법 |
+| `unknown_key` `invalid_value` `unknown_action` `unknown_model` | 모르는 이름이나 값 |
+| `not_found` `file_not_found` `already_exists` `partial_failure` | 대상이 없거나 이미 있음, 일부만 됨 |
+| `confirmation_required` `cancelled` `needs_terminal` | `-y` 가 필요함, 사용자가 취소함, 터미널에서만 됨 |
+| `unreadable_file` `newer_version` | 깨졌거나 더 새 버전의 파일이라 손대지 않음 |
+| `busy` | 다른 프로세스가 같은 파일이나 모델을 쓰는 중(파일은 10초 기다림) |
+| `save_failed` `io_error` `no_config_dir` `too_large` | 읽기·쓰기 실패 |
+| `invalid_layout` `layout_warnings` | 자판 파일 검사 결과 |
+| `daemon_unreachable` `daemon_error` `commit_refused` `voice_unreachable` | 서비스가 없거나 거절함 |
+| `system_model` `engine_missing` `voice_missing` `voice_outdated` `no_space` `network` `checksum` `download_failed` `interrupted` | 음성 모델 관리 |
+| `unsupported_platform` | 이 운영체제에 없는 기능 |
 
----
+지우거나 되돌리는 명령은 터미널에서는 묻고, 터미널이 아니거나 `--json` 이면 `-y` 없이는 `confirmation_required` 로 끝난다. 하나만 지우는 `dict … remove` 는 묻지 않는다.
 
-## 7. 의존성
+## 3. 파일 안전
 
-| 크레이트 | 용도 |
-|----------|------|
-| `unim` | 코어 엔진 + 설정 SSoT |
-| `clap` (derive) | CLI 인자 파싱, 중첩 서브커맨드 |
-| `rust-i18n` | 국제화 |
-| `dialoguer` | `config interactive` 프롬프트 위젯 |
-| `serde_json` | `app-rules` JSON 파싱 |
+파일을 고치는 명령은 모두 `store::update` 를 거친다.
 
----
+1. `<파일>.lock` 을 잡는다(`unim::atomic_io::lock_for_update`, 최대 10초).
+2. 잡은 **뒤에** 최신 파일을 읽어 고치고, 임시 파일에 써서 이름을 바꾼다.
+3. 읽을 수 없는 파일은 덮어쓰지 않는다.
 
-## 8. 사용 예시
+그래서 `unim-cli` 를 여러 개 동시에 돌려도 서로의 변경을 지우지 않는다. 확인을 묻는 명령은 답을 받은 뒤에 잠근다. 데몬과 설정 앱은 아직 이 잠금을 쓰지 않으므로, 그쪽 저장과 정확히 겹치면 한쪽이 사라질 수 있다.
 
-```bash
-# ── 변환 ──
-echo "gksrmf" | unim-cli                    # → 한글
-echo "key_stream" | unim-cli -k 390         # 세벌식 390
-echo "한글" | unim-cli -d                    # → gksrmf
-unim-cli input.txt -o output.txt            # 파일 변환
-cat document.txt | unim-cli -d | sort | uniq
+- 읽기 명령은 파일을 만들거나 고치지 않는다. 0.5.1 까지의 YAML 파일만 있으면 코어가 JSON 으로 옮기는 것은 예외다.
+- `config reset` 은 쓰던 파일을 `config.json.backup-<시각>` 으로 남긴다.
+- `… clear` 는 깨진 파일을 지우지 않고 `….broken-<날짜>` 로 치워 둔다. 더 새 버전이거나 읽을 권한이 없는 파일은 깨진 것이 아니므로 건드리지 않는다.
+- `convert` 는 입력을 다 읽은 뒤에 출력 파일을 쓴다. 입력과 출력이 같은 파일이어도 되고, 변환이 실패하면 출력 파일을 건드리지 않는다.
 
-# ── 설정 ──
-unim-cli config show
-unim-cli config path
-unim-cli config set korean-layout 3bul390
-unim-cli config set auto-typefix true
-unim-cli config set auto-typefix-kor-threshold 4
-unim-cli config set toggle-keys "Korean,RightAlt"
-unim-cli config set app-rules '[{"app_pattern":"code","default_category":"english"}]'
-unim-cli config reset
-unim-cli config interactive
+## 4. 구조
+
+```
+src/
+├── main.rs          언어 판별, 명령 나누기
+├── args.rs          clap 명령 정의, 도움말 번역 연결
+├── output.rs        Reply·CliError, 글/JSON 출력, 종료 코드
+├── prompt.rs        확인 묻기
+├── store.rs         파일 읽기·잠그고 고치기 (Store 트레이트)
+├── text.rs          표, 비슷한 말, 제어 문자 가리기
+├── convert.rs  layout.rs  snippet.rs  daemon.rs  voice_model.rs
+├── dict/            words(user-dict) · blacklist · hanja
+└── config/
+    ├── mod.rs           show·get·set·unset·keys·reset
+    ├── registry.rs      설정 키 표
+    ├── shortcuts.rs     단축키 값 검사와 겹침 확인
+    └── interactive.rs   메뉴
+locales/app.yml      모든 문구 (키마다 ko·en)
+tests/cli.rs         실행 파일을 직접 돌리는 시험
 ```
 
----
+- 명령 함수는 아무것도 찍지 않고 `CliResult` 를 돌려준다. 출력과 종료 코드는 `output::emit` 한 곳에서 정한다.
+- 언어는 `LC_ALL`, `LANG` 순으로 따르고 없으면 영어다(Windows 는 OS 표시 언어). `ko`·`en` 이 있다.
 
-## 9. 빌드 및 설치
+### 설정 키 더하기
+
+`config/registry.rs` 의 `KEYS` 에 한 줄(이름·묶음·형식·받는 값·읽기·쓰기)을 더하고 `locales/app.yml` 에 `key.<이름>` 설명을 적는다. `show`·`get`·`set`·`unset`·`keys` 와 도움말이 모두 이 표에서 나온다. 설명이 빠지거나 기본값을 다시 넣을 수 없으면 시험이 실패한다.
+
+## 5. 시험
 
 ```bash
-cargo build -p unim-cli --release
-
-# 설치 경로
-/usr/bin/unim-cli            # 시스템 설치 (make install PREFIX=/usr)
-/usr/local/bin/unim-cli      # 기본 PREFIX
+cargo test -p unim-cli
 ```
 
-이전 버전에서 독립 바이너리로 존재하던 `unim-config`는 `unim-cli config` 서브커맨드로 통합되었습니다.
+`tests/cli.rs` 는 `UNIM_CONFIG_DIR`·`UNIM_DATA_DIR` 로 임시 폴더를 써서 사용자 파일을 건드리지 않는다.

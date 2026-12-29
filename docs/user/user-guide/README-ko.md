@@ -1445,7 +1445,7 @@ notepad "$env:APPDATA\unim\config.json"
 <!-- @platform:linux -->
 ## 7. CLI 사용법 (`unim-cli`)
 
-CLI는 두 용도. (1) 한↔영 변환 필터, (2) 설정 관리.
+한↔영 자판 변환과 설정·자판·사전·상용구 관리를 한다. 명령 목록은 `unim-cli --help`, 명령마다의 인자는 `unim-cli <명령> --help` 로 본다.
 
 ### 7.1 변환 필터
 
@@ -1462,19 +1462,27 @@ echo "안녕하세요" | unim-cli -d
 echo "ekswn" | unim-cli -k 2bul       # 두벌식 (기본)
 echo "j;ax" | unim-cli -k 390         # 세벌식 390
 
-# 파일 입출력
+# 파일 입출력 (입력과 출력이 같은 파일이어도 된다)
 unim-cli -o out.txt input.txt
+
+# 글을 바로 변환
+unim-cli convert --text dkssud
 ```
 
 지원 자판:
-- 한국어: `2bul`, `390`, `391`, `noshift`(세벌식 순아래), `anmatae`(안마태). 그 밖의 내장·사용자 자판은 이름을 그대로 적는다(예: `-k ko_3bul_p3`). 이름은 `unim-cli config layout list` 로 본다
+- 한국어: `2bul`, `390`, `391`, `noshift`(세벌식 순아래), `anmatae`(안마태). 그 밖의 내장·사용자 자판은 이름을 그대로 적는다(예: `-k ko_3bul_p3`). 이름은 `unim-cli layout list` 로 본다
 - 영어: `qwerty`, `dvorak`, `colemak`, `colemak_dh`, `workman`
 
 ### 7.2 설정 관리
 
 ```bash
-# 현재 설정 전체 보기 (grep으로 특정 키만 확인해도 된다)
+# 현재 설정 전체 보기, 하나만 보기
 unim-cli config show
+unim-cli config get korean-layout
+
+# 설정 키와 받는 값 보기, 기본값으로 되돌리기
+unim-cli config keys
+unim-cli config unset auto-typefix
 
 # 값 설정 — 키 이름은 케밥 표기(하이픈)만 받는다
 unim-cli config set auto-typefix true
@@ -1496,14 +1504,33 @@ unim-cli config set auto-typefix-forward-toggle-keys F10
 unim-cli config set auto-typefix-reverse-toggle-keys F11
 
 # 자판 프로필 관리
-unim-cli config layout list                    # 내장 + 사용자 프로필 목록
-unim-cli config layout describe ko_3bul390     # 프로필 상세
-unim-cli config layout validate my.json        # 사용자 정의 자판 검증
+unim-cli layout list                    # 내장 + 사용자 프로필 목록
+unim-cli layout describe ko_3bul390     # 프로필 상세
+unim-cli layout validate my.json        # 사용자 정의 자판 검증
 ```
 
+> 모든 설정을 되돌리는 `unim-cli config reset` 은 먼저 묻고, 쓰던 파일을 `config.json.backup-…` 으로 남긴다.
+>
 > 설정 변경은 데몬에 즉시 반영된다. config.json ↔ unim-cli ↔ 설정 GUI(`unim-settings`) 3지점이 항상 싱크되도록 설계됐다.
 >
 > **한 가지 예외 — 자판을 바꾸는 순간 글자를 조합 중이라면**: 새 자판은 **지금 조합 중인 글자가 끝난 뒤부터** 적용된다(음절 하나가 아니라 밑줄이 사라질 때까지 = 단어 단위 확정을 쓰면 단어 경계까지). 조합을 중간에 끊어 글자를 망가뜨리지 않으려는 의도된 동작이다. 바로 확인하고 싶으면 스페이스나 `Esc`로 조합을 끝낸 뒤 입력하면 된다.
+
+### 7.3 스크립트와 AI 에이전트
+
+어느 명령에나 `--json` 을 붙이면 표준 출력에 JSON 객체 하나만 나온다.
+
+```bash
+unim-cli config keys --json                       # 키마다 받는 값과 기본값
+unim-cli config set auto-typefix false --json
+# {"ok":true,"data":{"key":"auto-typefix","value":false,"changed":[…]},"warnings":[]}
+unim-cli config set auto-typefx true --json       # 실패하면 ok 가 false
+# {"ok":false,"error":{"code":"unknown_key","message":"…","hint":"…"},"warnings":[]}
+```
+
+- 종료 코드는 0 성공, 1 실패, 2 잘못된 사용법이다. 여러 개를 한꺼번에 다룰 때 하나라도 실패하면 1 이다
+- 판단은 `error.code` 로 한다. `message` 는 사람용이라 언어에 따라 달라진다
+- 지우거나 되돌리는 명령은 터미널이 아니면 `-y` 가 있어야 한다
+- 여러 개를 동시에 실행해도 서로의 변경을 지우지 않는다
 <!-- @endplatform -->
 
 ---

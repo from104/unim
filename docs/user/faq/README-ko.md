@@ -316,7 +316,7 @@ IBus 로 연결된 앱과 Windows 의 옛 입력란·IMM32 앱(터미널 제외)
 
 ```bash
 # 검증
-unim-cli config layout validate ~/.config/unim/layouts/my.json
+unim-cli layout validate ~/.config/unim/layouts/my.json
 # 활성화
 unim-cli config set korean-layout my
 ```
@@ -334,9 +334,9 @@ New-Item -ItemType Directory -Force -Path "$env:APPDATA\unim\layouts"
 explorer "$env:APPDATA\unim\layouts"
 ```
 
-- 0.5.1 부터 명령줄 도구 `unim-cli` 가 Windows 설치본에 들어 있다(설치 때 PATH 등록, 새 터미널부터). 위의 `unim-cli config layout validate` 로 검증하고 `set` 으로 고를 수 있다.
+- 0.5.1 부터 명령줄 도구 `unim-cli` 가 Windows 설치본에 들어 있다(설치 때 PATH 등록, 새 터미널부터). 위의 `unim-cli layout validate` 로 검증하고 `set` 으로 고를 수 있다.
 - 자판 선택은 **설정 창 → 「자판」 페이지** 에서 한다.
-- 사용자 자판은 Windows 쪽에서 아직 손이 덜 탄 영역이다. 자판이 목록에 안 보이면 JSON 문법 오류일 가능성이 높으니, 먼저 `unim-cli config layout validate` 로 검증해 보는 편이 확실하다.
+- 사용자 자판은 Windows 쪽에서 아직 손이 덜 탄 영역이다. 자판이 목록에 안 보이면 JSON 문법 오류일 가능성이 높으니, 먼저 `unim-cli layout validate` 로 검증해 보는 편이 확실하다.
 <!-- @endplatform -->
 
 스키마 상세는 [`docs/archive/plans/LAYOUT_PROFILE_V1.md`](../../archive/plans/LAYOUT_PROFILE_V1.md).

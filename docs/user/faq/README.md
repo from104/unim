@@ -314,7 +314,7 @@ A Shift position left blank in the chart types the same character as without Shi
 Drop a v1 schema JSON into `~/.config/unim/layouts/<name>.json` — daemon scans automatically. Use `inherits: "ko_3bul390"` to override only what you need.
 
 ```bash
-unim-cli config layout validate ~/.config/unim/layouts/my.json
+unim-cli layout validate ~/.config/unim/layouts/my.json
 # activate
 unim-cli config set korean-layout my
 ```
@@ -332,9 +332,9 @@ New-Item -ItemType Directory -Force -Path "$env:APPDATA\unim\layouts"
 explorer "$env:APPDATA\unim\layouts"
 ```
 
-- Since 0.5.1 the `unim-cli` command-line tool ships in the Windows installer (added to PATH at install; use a new terminal). You can validate with `unim-cli config layout validate` and choose with `set` as above.
+- Since 0.5.1 the `unim-cli` command-line tool ships in the Windows installer (added to PATH at install; use a new terminal). You can validate with `unim-cli layout validate` and choose with `set` as above.
 - Pick a layout in **Settings window → Layout page**.
-- Custom layouts are one of the less-exercised areas on the Windows side. If your layout does not appear in the list, a JSON syntax error is the likeliest cause — validating it first with `unim-cli config layout validate` is the surest route.
+- Custom layouts are one of the less-exercised areas on the Windows side. If your layout does not appear in the list, a JSON syntax error is the likeliest cause — validating it first with `unim-cli layout validate` is the surest route.
 <!-- @endplatform -->
 
 Schema details: [`docs/archive/plans/LAYOUT_PROFILE_V1.md`](../../archive/plans/LAYOUT_PROFILE_V1.md).

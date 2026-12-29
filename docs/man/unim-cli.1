@@ -1,8 +1,9 @@
 .TH UNIM-CLI 1 "December 2026" "UNIM 0.5.2" "User Commands"
 .SH NAME
-unim\-cli \- Korean/English keyboard converter and UNIM settings manager
+unim\-cli \- Korean/English keystroke converter and UNIM manager
 .SH SYNOPSIS
 .B unim\-cli
+.RB [ convert ]
 .RI [ OPTIONS ]
 .RI [ FILE ...]
 .br
@@ -10,179 +11,212 @@ unim\-cli \- Korean/English keyboard converter and UNIM settings manager
 .RI [ SUBCOMMAND ]
 .RI [ ARGS ...]
 .br
+.B unim\-cli layout
+.IR list | describe | validate
+.RI [ ARGS ...]
+.br
 .B unim\-cli dict
 .IR user\-dict | blacklist | hanja
+.IR SUBCOMMAND
+.RI [ ARGS ...]
+.br
+.B unim\-cli snippet
+.IR list | get | add | edit | remove | import | export | path
 .RI [ ARGS ...]
 .br
 .B unim\-cli voice
 .IR toggle | start | stop | model
 .RI [ ARGS ...]
 .br
-.B unim\-cli snippet
-.IR list | add | remove | edit | import | export | path
-.RI [ ARGS ...]
+.B unim\-cli daemon
+.IR status | frontends
+.br
+.B unim\-cli trigger
+.I ACTION
+.br
+.B unim\-cli commit\-text
+.RI [ OPTIONS ]
+.I TEXT
 .SH DESCRIPTION
 .B unim\-cli
-is a unified command-line tool that offers two modes of operation:
-.IP \(bu 2
-\fBText conversion\fR (default, when no subcommand is supplied):
-an offline batch utility that converts between English keyboard
-character streams and composed Hangul. It is independent of the running
-.B unim\-daemon
-\(em it processes its input as a pure layout transformation.
-.IP \(bu 2
-\fBSettings management\fR (via the \fBconfig\fR subcommand): reads and
-writes the UNIM user configuration file
-.RB ( ~/.config/unim/config.json ),
-using the same configuration backend as the
-.B unim\-gui\-gtk
-settings dialog and the daemon itself. This is the recommended way to
-script configuration changes from shell environments. Changes take
-effect immediately for the running daemon via the
-.B ConfigChanged
-D-Bus signal; no restart is required.
+converts between keystrokes and Hangul, and manages the settings, layouts,
+word lists, snippets and voice models of UNIM. Conversion and file management
+work without the
+.BR unim\-daemon .
+The daemon and the settings app pick up changed files by themselves; no
+restart is needed.
 .PP
-With no input file in conversion mode, it reads from standard input. With
-one or more
-.I FILE
-arguments, files are processed in order and concatenated to standard
-output (or the file given via
-.BR \-o ).
-.SH CONVERSION OPTIONS
+Without a command name,
+.B convert
+is assumed. Every command and option is described by
+.BR \-\-help .
+.SH GLOBAL OPTIONS
 .TP
-.BR \-c ", " \-\-compose
-Compose an English keyboard stream into Hangul (default mode).
-.TP
-.BR \-d ", " \-\-decompose
-Decompose Hangul into the equivalent English keyboard stream.
-.TP
-.BR \-o ", " "\-\-output \fIFILE\fR"
-Write output to
-.IR FILE
-instead of standard output.
-.TP
-.BR \-k ", " "\-\-korean\-keyboard \fILAYOUT\fR"
-Korean keyboard layout. One of
-.BR 2bul ", " 390 ", " 391 ", " noshift "."
-Default:
-.BR 2bul "."
-.TP
-.BR \-e ", " "\-\-english\-keyboard \fILAYOUT\fR"
-English keyboard layout. One of
-.BR qwerty ", " dvorak ", " colemak ", " colemak_dh ", " workman "."
-Default:
-.BR qwerty "."
+.B \-\-json
+Print exactly one JSON object on standard output, for scripts and AI agents:
+.RS
+.PP
+.nf
+{"ok":true,"data":...,"warnings":[]}
+{"ok":false,"error":{"code":"unknown_key","message":"...",
+  "hint":"...","allowed":["..."]},"warnings":[]}
+.fi
+.PP
+.B code
+does not depend on the language and does not change.
+.B message
+and
+.B hint
+are for people.
+.B hint
+and
+.B allowed
+appear only when there is something to say. A failure that got part of the
+work done also has
+.BR data . With
+.B \-\-json
+no question is asked: a command that would ask fails with
+.B confirmation_required
+unless
+.B \-y
+is given.
+.RE
 .TP
 .BR \-h ", " \-\-help
 Print help and exit.
 .TP
 .BR \-V ", " \-\-version
 Print version and exit.
+.SH CONVERSION
+.TP
+.BR \-t ", " "\-\-text \fITEXT\fR"
+Convert
+.I TEXT
+instead of files.
+.TP
+.BR \-c ", " \-\-compose
+Turn English keystrokes into Hangul (default).
+.TP
+.BR \-d ", " \-\-decompose
+Turn Hangul into English keystrokes.
+.TP
+.BR \-o ", " "\-\-output \fIFILE\fR"
+Write to
+.I FILE
+instead of standard output. It may be one of the input files.
+.TP
+.BR \-k ", " "\-\-korean\-keyboard \fILAYOUT\fR"
+Korean layout:
+.BR 2bul " (default), " 390 ", " 391 ", " noshift ", " anmatae
+or any name shown by
+.BR "layout list" .
+.TP
+.BR \-e ", " "\-\-english\-keyboard \fILAYOUT\fR"
+English layout:
+.BR qwerty " (default), " dvorak ", " colemak ", " colemak_dh " or " workman .
+.PP
+With no
+.I FILE
+and no
+.BR \-\-text ,
+standard input is read. Several files are joined in order. If a file cannot
+be read, nothing is written.
 .SH CONFIG SUBCOMMANDS
 .TP
 .B config show
-Print the current configuration summary to standard output.
+Show every setting. This is the default.
 .TP
-.BR "config set" " \fIKEY\fR \fIVALUE\fR"
-Set a single configuration key. Run
-.B unim\-cli config set \-\-help
-for the full list of supported keys (for example
-.BR korean\-layout ", " english\-layout ", " default\-category ", "
-.BR toggle\-keys ", " auto\-typefix ", "
-and the
-.B auto\-typefix\-*
-family).
+.BI "config get " KEY
+Print only the value of one setting.
+.TP
+.BI "config set " "KEY VALUE"
+Change one setting. Lists are separated by commas or written as a JSON array.
+A value that is not accepted is not saved. Settings that change along with it
+are shown too.
+.TP
+.BI "config unset " KEY\fR...
+Put settings back to their defaults.
+.TP
+.BR "config keys" " [\fIKEY\fR]"
+List every key with its accepted values and default.
 .TP
 .B config path
-Print the absolute path of the active configuration file.
+Print the location of the settings file.
 .TP
-.B config reset
-Reset the configuration file to default values.
+.BR "config reset" " [\fB\-y\fR]"
+Reset every setting. The current file is kept as
+.BR config.json.backup\-\fITIME\fR .
 .TP
 .B config interactive
-Launch an interactive prompt-driven configuration session. Useful when a
-graphical settings dialog is not available.
-.SH DICT SUBCOMMANDS
-The
-.B dict
-group manages the three word lists that UNIM reads from its configuration
-directory. The files are read and written directly (not through the
-daemon), and the running daemon picks up changes automatically.
-.SS dict user\-dict
-Reverse (Korean\->English) AutoTypeFix auto\-correction dictionary. Words
-listed here are always corrected back to English.
+Change settings from a menu in the terminal.
+.SH LAYOUT SUBCOMMANDS
 .TP
-.B dict user\-dict list
-Print every registered word with its note.
+.B layout list
+List built\-in layouts and your own.
+.TP
+.BI "layout describe " NAME
+Show one layout in detail.
+.TP
+.BI "layout validate " FILE
+Check a layout file. The exit status is 0 if it is fine, 1 if there are
+warnings and 2 if it cannot be used.
+.SH DICT SUBCOMMANDS
+.SS dict user\-dict
+English words that AutoTypeFix always corrects back from Korean.
+.TP
+.BR "dict user\-dict list" ", " path
+Show the words, or where they are stored.
 .TP
 .BR "dict user\-dict add" " \fIWORD\fR... [\fB\-\-note\fR \fINOTE\fR]"
-Register one or more English words (letters only).
+Add words (letters only).
 .TP
 .BR "dict user\-dict remove" " [\fB\-y\fR] \fIWORD\fR..."
-Remove words (case\-insensitive).
+Remove words. Asks first when there is more than one.
 .TP
-.B dict user\-dict clear
-Delete all entries after confirmation.
-.TP
-.B dict user\-dict path
-Print the file path
-.RB ( typefix\-userdict.json ).
+.BR "dict user\-dict clear" " [\fB\-y\fR]"
+Remove everything.
 .SS dict blacklist
-AutoTypeFix suppression dictionary (corrections the user undid).
+Words that AutoTypeFix leaves alone because you undid a correction.
 .TP
-.B dict blacklist list
-Print the entries with their 1\-based index, status and key sequence.
+.BR "dict blacklist list" ", " path
+Show the entries, or where they are stored.
 .TP
-.BR "dict blacklist remove" " [\fB\-y\fR] \fIINDEX\fR..."
-Remove entries by the 1\-based indices shown by
-.BR list .
+.BR "dict blacklist remove" " [\fB\-y\fR] \fIENTRY\fR..."
+Remove entries by the number shown by
+.B list
+or by the keys typed, which removes every entry with those keys. Asks first
+when more than one would go. In scripts use the keys, because numbers move when the
+list changes.
 .TP
-.B dict blacklist clear
-Delete all entries after confirmation.
-.TP
-.B dict blacklist path
-Print the file path
-.RB ( typefix\-blacklist.json ).
+.BR "dict blacklist clear" " [\fB\-y\fR]"
+Remove everything.
 .SS dict hanja
-Hanja user dictionary: names and terms that are missing from the built\-in
-dictionary, as \fIhangul \-> hanja\fR (with an optional meaning). Candidates
-are shown in the order bookmarks, user dictionary, built\-in dictionary.
-Changes apply from the next Hanja key press; no restart is needed. The hanja
-must have exactly as many characters as the hangul (1 to 18 syllables).
+Hanja names and terms that are missing from the built\-in dictionary. The hanja
+must have as many characters as the hangul.
 .TP
-.BR "dict hanja list" " [\fIHANGUL\fR]"
-Print all entries (or only those for
-.IR HANGUL ).
-Invalid entries are marked with a warning.
+.BR "dict hanja list" " [\fIHANGUL\fR], " path
+Show the entries, or where they are stored.
 .TP
 .BR "dict hanja add" " \fIHANGUL\fR \fIHANJA\fR [\fB\-\-meaning\fR \fIMEANING\fR]"
-Add an entry after validation.
+Add an entry.
 .TP
 .BR "dict hanja edit" " \fIHANGUL\fR \fIHANJA\fR [\fB\-\-hangul\fR \fINEW\fR] [\fB\-\-hanja\fR \fINEW\fR] [\fB\-\-meaning\fR \fIMEANING\fR]"
-Change the entry identified by the (HANGUL, HANJA) pair. An empty
+Change an entry. An empty
 .B \-\-meaning ""
-clears the meaning. At least one option is required.
+clears the meaning.
 .TP
-.BR "dict hanja remove" " \fIHANGUL\fR [\fIHANJA\fR] [\fB\-y\fR]"
-Remove one entry. Without
-.I HANJA
-all entries for
-.I HANGUL
-are removed; with two or more a confirmation is asked
-.RB ( \-y
-skips it, and is required when not interactive).
+.BR "dict hanja remove" " [\fB\-y\fR] \fIHANGUL\fR [\fIHANJA\fR]"
+Remove one entry, or every entry of
+.IR HANGUL .
 .TP
-.B dict hanja clear
-Delete all entries after confirmation. If the file is unreadable it is first
-renamed to
-.B hanja\-userdict.json.broken\-\fIDATE\fR
-instead of being overwritten.
-.TP
-.B dict hanja path
-Print the file path
-.RB ( hanja\-userdict.json ).
+.BR "dict hanja clear" " [\fB\-y\fR]"
+Remove everything.
 .PP
-The exit status is 0 on success and 1 if any operation failed.
+If the file is damaged,
+.B clear
+puts it aside under a
+.B .broken\-
+name instead of deleting it.
 .SH SNIPPET SUBCOMMANDS
 The
 .B snippet
@@ -195,13 +229,16 @@ in the configuration directory. The file is read and written directly, and
 the running daemon picks up changes automatically. If the file is corrupt or
 from a newer version, every subcommand except
 .B path
-refuses to run and leaves the file untouched. Errors give exit status 1.
+refuses to run and leaves the file untouched.
 .TP
 .BR "snippet list" " [\fB\-\-sort\fR \fIKEY\fR] [\fB\-\-desc\fR] [\fB\-\-search\fR \fIQUERY\fR] [\fB\-\-full\fR]"
 Print abbreviations with the first line of their text (multi\-line text is
-shown as "...(N lines)"). \fIKEY\fR is one of
+cut to its first line). \fIKEY\fR is one of
 .BR abbr ", " text ", " created ", " updated .
 Entries that break the rules or duplicate an abbreviation are marked.
+.TP
+.BI "snippet get " ABBR
+Print the exact text of one snippet.
 .TP
 .BR "snippet add" " [\fB\-\-force\fR] \fIABBR\fR [\fITEXT\fR]"
 Register a snippet. Without
@@ -217,7 +254,7 @@ replaces the text of an existing abbreviation.
 .BR "snippet remove" " [\fB\-y\fR] \fIABBR\fR..."
 Remove snippets after confirmation.
 .B \-y
-is required when standard input is not a terminal.
+is required when not run in a terminal.
 .TP
 .BR "snippet edit" " \fIABBR\fR [\fB\-\-abbr\fR \fINEW\fR] [\fB\-\-text\fR \fITEXT\fR | \fB\-\-text\-stdin\fR]"
 Change the abbreviation or text.
@@ -246,8 +283,8 @@ The trigger, excluded apps and shortcuts are config keys:
 The
 .B voice
 group controls the optional voice input service (package
-.BR unim\-voice ,
-Linux only). Speech recognition runs entirely on this computer.
+.BR unim\-voice
+on Linux, included in the installer on Windows). Speech recognition runs entirely on this computer.
 .TP
 .B voice toggle
 Turn voice input on if it is off, or off if it is listening.
@@ -263,8 +300,9 @@ List the recognition models that can be downloaded, whether each is installed,
 and which one is recommended for this computer.
 .TP
 .BI "voice model download " ID " [\-\-yes]"
-Download a recognition model (\fBcohere\-transcribe\-2.0\fR, about 1.4 GB, Apache\-2.0; or
-\fBcohere\-transcribe\-2.0\-nano\fR, about 335 MB, Apache\-2.0) from Hugging Face. The
+Download a recognition model shown by
+.B voice model list
+from Hugging Face. The
 source, license, size and destination folder are shown and confirmation is
 asked first; \fB\-\-yes\fR skips the question (use it in scripts). The
 download is checked against a checksum and resumes if run again after an
@@ -273,6 +311,59 @@ interruption. Set \fBHTTPS_PROXY\fR to download through a proxy.
 .BI "voice model remove " ID " [\-\-yes]"
 Delete a downloaded model file. Models are stored in
 .BR ~/.local/share/unim/models/ .
+.TP
+.BR "voice model option" " \fIID\fR [\fB\-\-punctuation\fR \fIVALUE\fR] [\fB\-\-language\fR \fIVALUE\fR] [\fB\-\-itn\fR \fIVALUE\fR]"
+Show or change the options of a model.
+.SH OTHER COMMANDS
+.TP
+.B daemon status
+Show whether the daemon is running. Asking does not start it.
+.TP
+.B daemon frontends
+List the frontends connected to the daemon.
+.TP
+.B trigger emoji_popup
+Open the emoji window. Meant for a desktop shortcut.
+.TP
+.BR "commit\-text" " [\fB\-\-delay\fR \fISECONDS\fR] [\fB\-\-source\fR \fINAME\fR] \fITEXT\fR"
+Insert text into the focused field, for diagnosis. Password and PIN fields are
+refused with exit status 2.
+.PP
+These commands ,
+.BR "voice toggle" ,
+.B voice start
+and
+.B voice stop
+are not available on Windows.
+.SH EXIT STATUS
+.TP
+.B 0
+Success, including when there was nothing to change.
+.TP
+.B 1
+Failure of the whole command or of any item given to it.
+.TP
+.B 2
+Wrong usage, and the cases named above.
+.SH CONCURRENCY
+Commands that change a file take a lock
+.RB ( \fIFILE\fB.lock\fR )
+and read the file again before writing, so several
+.B unim\-cli
+processes may run at the same time without losing changes. The daemon and the
+settings app do not take this lock.
+.SH ENVIRONMENT
+.TP
+.BR LC_ALL ", " LANG
+Language of the output: Korean for
+.BR ko ,
+English otherwise.
+.TP
+.BR UNIM_CONFIG_DIR ", " UNIM_DATA_DIR
+Use other folders for settings and data, for example in tests.
+.TP
+.B HTTPS_PROXY
+Proxy for model downloads.
 .SH EXAMPLES
 .PP
 Convert a stream of QWERTY keystrokes to Hangul:
@@ -297,6 +388,17 @@ Show current settings and change the Korean layout:
 .nf
 unim\-cli config show
 unim\-cli config set korean\-layout 3bul390
+unim\-cli config get korean\-layout
+.fi
+.RE
+.PP
+From a script or an AI agent:
+.PP
+.RS
+.nf
+unim\-cli config keys \-\-json
+unim\-cli config set auto\-typefix false \-\-json
+unim\-cli convert \-\-text dkssud \-\-json
 .fi
 .RE
 .PP
@@ -334,6 +436,12 @@ The auto\-correction dictionary managed by \fBdict user\-dict\fR.
 .TP
 .B ~/.config/unim/typefix\-blacklist.json
 The suppression dictionary managed by \fBdict blacklist\fR.
+.TP
+.B ~/.config/unim/snippets.toml
+The snippets managed by \fBsnippet\fR.
+.PP
+On Windows the settings are in \fB%APPDATA%\eunim\fR. \fBconfig path\fR and the
+other \fBpath\fR commands print the actual place.
 .SH SEE ALSO
 .BR unim (1),
 .BR unim\-gui\-gtk (1)

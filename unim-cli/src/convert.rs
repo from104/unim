@@ -1,168 +1,165 @@
-//! 한/영 문자열 변환 명령
+//! `convert` — 영문 자판으로 친 글쇠를 한글로, 한글을 글쇠로 바꾼다.
 
+use crate::args::{ConvertArgs, command_names};
+use crate::config::english_layout;
+use crate::output::{CliError, CliResult, Reply};
+use crate::{layout, text};
 use rust_i18n::t;
+use serde_json::json;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use unim::hangul::composer_with_2bul::HangulComposer2Bul;
 use unim::hangul::composer_with_3bul::HangulComposer3Bul;
+use unim::keystroke::get_keymap_json;
 use unim::keystroke::keyboard_map::KeyboardMap;
 use unim::keystroke::keystrokes_to_korean::keystrokes_to_korean;
 use unim::typefix::{KorToEng, KoreanSimulator};
-use unim::unim_log;
-use super::args::{Cli, ConversionMode, EnglishKeyboardMode};
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Conversion path
-// ─────────────────────────────────────────────────────────────────────────────
+/// 한 줄을 바꾸는 함수.
+type Converter = Box<dyn FnMut(&str) -> String>;
 
-pub(super) struct ConvertConfig {
-    pub(super) input_files: Vec<String>,
-    pub(super) output_file: Option<String>,
-    pub(super) korean_layout: String,
-    pub(super) english_keyboard_mode: EnglishKeyboardMode,
-    pub(super) conversion_mode: ConversionMode,
-    pub(super) warnings: Vec<String>,
-}
+pub fn run(args: &ConvertArgs, json: bool) -> CliResult {
+    let in_option = |option: &str, e: CliError| {
+        let message = format!("{option}: {}", e.message);
+        e.message(message).exit(2)
+    };
+    let korean = layout::resolve_korean(&args.korean_keyboard).map_err(|e| in_option("--korean-keyboard", e))?;
+    let english = english_layout(&args.english_keyboard).map_err(|e| in_option("--english-keyboard", e))?;
+    let mut convert = converter(&korean, &format!("en_{english}"), args.decompose);
+    let output = args.output.as_deref().filter(|p| *p != Path::new("-"));
 
-impl ConvertConfig {
-    pub(super) fn from_cli(cli: &Cli) -> Self {
-        let mut input_files = Vec::new();
-        let mut warnings = Vec::new();
-        let mut has_stdin_input = false;
-
-        if cli.input_files.is_empty() {
-            input_files.push("-".to_string());
-        } else {
-            for file in &cli.input_files {
-                if file == "-" {
-                    if has_stdin_input {
-                        warnings.push(t!("warning_multiple_stdin").to_string());
-                    } else {
-                        has_stdin_input = true;
-                        input_files.push(file.clone());
-                    }
-                } else {
-                    input_files.push(file.clone());
-                }
-            }
-        }
-
-        let conversion_mode = if cli.decompose {
-            ConversionMode::KoreanToEnglish
-        } else {
-            ConversionMode::EnglishToKorean
-        };
-
-        ConvertConfig {
-            input_files,
-            output_file: cli.output.clone(),
-            korean_layout: cli.korean_keyboard.clone(),
-            english_keyboard_mode: cli.english_keyboard,
-            conversion_mode,
-            warnings,
-        }
-    }
-}
-
-pub(super) fn run_convert(config: &ConvertConfig) -> io::Result<()> {
-    let mut inputs: Vec<Box<dyn BufRead>> = Vec::new();
-    if config.input_files.is_empty() {
-        inputs.push(Box::new(io::stdin().lock()));
+    let mut converted = String::new();
+    let mut collect = |line: &str| {
+        converted.push_str(line);
+        converted.push('\n');
+        Ok(())
+    };
+    if let Some(text) = &args.text {
+        each_line(text.as_bytes(), &mut convert, &mut collect).map_err(|e| CliError::io(&e))?;
     } else {
-        for file in &config.input_files {
-            if file == "-" {
-                inputs.push(Box::new(io::stdin().lock()));
-            } else {
-                let input = File::open(Path::new(file))?;
-                inputs.push(Box::new(BufReader::new(input)));
+        // 있는지부터 모두 확인한다. 앞 파일을 바꿔 내보낸 뒤에 뒤 파일이 없다고 하지 않게.
+        let (inputs, warnings) = open_inputs(&args.files)?;
+        let streaming = output.is_none() && !json;
+        let mut stdout = io::stdout().lock();
+        // 파이프로 이어 쓰거나 사람이 직접 칠 때는 한 줄씩 바로 내보낸다.
+        let mut stream = |line: &str| {
+            writeln!(stdout, "{line}")?;
+            stdout.flush()
+        };
+        let sink: &mut dyn FnMut(&str) -> io::Result<()> = if streaming { &mut stream } else { &mut collect };
+        for (name, input) in inputs {
+            match each_line(input, &mut convert, sink) {
+                Err(e) if streaming && e.kind() == io::ErrorKind::BrokenPipe => return Ok(Reply::default()),
+                r => r.map_err(|e| CliError::new("io_error", format!("{name}: {e}")))?,
             }
         }
-    }
-
-    let mut output: Box<dyn Write> = match &config.output_file {
-        Some(file) if file == "-" => Box::new(io::stdout()),
-        Some(file) => Box::new(File::create(Path::new(file))?),
-        None => Box::new(io::stdout()),
-    };
-
-    let en_keymap_name = match config.english_keyboard_mode {
-        EnglishKeyboardMode::Qwerty => "en_qwerty",
-        EnglishKeyboardMode::Dvorak => "en_dvorak",
-        EnglishKeyboardMode::Colemak => "en_colemak",
-        EnglishKeyboardMode::ColemakDh => "en_colemak_dh",
-        EnglishKeyboardMode::Workman => "en_workman",
-    };
-
-    let korean_keymap_name = config.korean_layout.as_str();
-
-    unim_log!(
-        "CLI",
-        "변환 시작: 영어자판={}, 한글자판={}",
-        en_keymap_name,
-        korean_keymap_name
-    );
-
-    match config.conversion_mode {
-        ConversionMode::EnglishToKorean => {
-            unim_log!("CLI", "변환 모드: 영어 -> 한글");
-            // 예전부터 있던 네 자판은 배열표만으로 바꾼다. 나머지는 갈마들이 같은 자판 규칙이 있어
-            // 입력 엔진과 같은 조합 규칙으로 바꾼다.
-            let en_json = unim::keystroke::get_keymap_json(en_keymap_name);
-            let ko_json = unim::keystroke::get_keymap_json(korean_keymap_name);
-            match korean_keymap_name {
-                "ko_2bulstd" => process_with_2bul(inputs, &mut output, en_json, ko_json)?,
-                "ko_3bul390" | "ko_3bul391" | "ko_3bul_noshift" => process_with_3bul(inputs, &mut output, en_json, ko_json)?,
-                _ => {
-                    let mut sim = KoreanSimulator::from_layouts(korean_keymap_name, en_keymap_name);
-                    process_lines(inputs, &mut output, |line| sim.convert(line))?;
-                }
-            }
+        if streaming {
+            return Ok(Reply::default().warn(warnings));
         }
-        ConversionMode::KoreanToEnglish => {
-            unim_log!("CLI", "변환 모드: 한글 -> 영어");
-            let mut converter = KorToEng::new(korean_keymap_name, en_keymap_name);
-            process_lines(inputs, &mut output, |line| converter.convert(line))?;
+        if !warnings.is_empty() {
+            return finish(converted, output).map(|r| r.warn(warnings));
         }
     }
+    finish(converted, output)
+}
 
-    unim_log!("CLI", "변환 완료");
+fn finish(converted: String, output: Option<&Path>) -> CliResult {
+    let Some(path) = output else {
+        let text = converted.strip_suffix('\n').unwrap_or(&converted);
+        let data = json!({ "text": text });
+        return Ok(Reply::raw(converted, data));
+    };
+    write_output(path, converted.as_bytes())
+        .map_err(|e| CliError::new("io_error", format!("{}: {e}", path.display())))?;
+    Ok(Reply { data: json!({ "output": path, "lines": converted.lines().count() }), ..Reply::default() })
+}
+
+/// 다 바꾼 뒤에 쓴다. 그래서 입력과 출력이 같은 파일이어도 내용을 잃지 않는다.
+pub fn write_output(path: &Path, content: &[u8]) -> io::Result<()> {
+    // `/dev/null`·`NUL`·이름 있는 파이프는 새 파일로 바꿔치기하지 않고 그대로 쓴다.
+    if is_device(path) || path.metadata().is_ok_and(|m| !m.is_file()) {
+        return File::options().write(true).open(path)?.write_all(content);
+    }
+    unim::atomic_io::atomic_write(path, content)
+}
+
+/// Windows 의 장치 이름(`NUL`·`CON`)인가. 이런 이름은 `metadata` 로 가릴 수 없고, 절대 경로로 바꾸면 `\\.\` 로 시작한다.
+fn is_device(path: &Path) -> bool {
+    cfg!(windows) && std::path::absolute(path).is_ok_and(|p| p.to_string_lossy().starts_with(r"\\.\"))
+}
+
+type Inputs = Vec<(String, Box<dyn BufRead>)>;
+
+fn open_inputs(files: &[PathBuf]) -> Result<(Inputs, Vec<String>), CliError> {
+    let stdin = || -> (String, Box<dyn BufRead>) { ("stdin".into(), Box::new(io::stdin().lock())) };
+    if files.is_empty() {
+        return Ok((vec![stdin()], Vec::new()));
+    }
+    let mut inputs: Inputs = Vec::new();
+    let mut warnings = Vec::new();
+    let mut stdin_used = false;
+    for file in files {
+        if file != Path::new("-") {
+            let opened = File::open(file).map_err(|e| open_error(file, &e))?;
+            inputs.push((file.display().to_string(), Box::new(BufReader::new(opened))));
+        } else if stdin_used {
+            warnings.push(t!("warning_multiple_stdin").to_string());
+        } else {
+            stdin_used = true;
+            inputs.push(stdin());
+        }
+    }
+    Ok((inputs, warnings))
+}
+
+/// 없는 파일 이름은 명령 오타(`confg show`)이거나 바꿀 글을 바로 적은 것(`unim-cli dkssud`)일 때가 많다.
+fn open_error(file: &Path, e: &io::Error) -> CliError {
+    let name = file.display().to_string();
+    if e.kind() != io::ErrorKind::NotFound {
+        return CliError::new("io_error", format!("{name}: {e}"));
+    }
+    let commands = command_names();
+    let hint = if let Some(near) = text::closest(&name, commands.iter().map(String::as_str)) {
+        t!("did_you_mean_command", name = near)
+    } else {
+        t!("convert_text_hint", text = name)
+    };
+    CliError::new("file_not_found", t!("file_not_found", file = name)).hint(hint)
+}
+
+fn each_line(
+    input: impl BufRead,
+    convert: &mut Converter,
+    sink: &mut dyn FnMut(&str) -> io::Result<()>,
+) -> io::Result<()> {
+    for line in input.lines() {
+        sink(&convert(&line?))?;
+    }
     Ok(())
 }
 
-fn process_lines(
-    inputs: Vec<Box<dyn BufRead>>,
-    output: &mut Box<dyn Write>,
-    mut convert: impl FnMut(&str) -> String,
-) -> io::Result<()> {
-    for input in inputs {
-        for line in input.lines() {
-            writeln!(output, "{}", convert(&line?))?;
+/// 배열표만으로 바꾸는 네 자판 말고는 갈마들이 같은 규칙이 있어 입력 엔진의 조합 규칙으로 바꾼다.
+fn converter(korean: &str, english: &str, decompose: bool) -> Converter {
+    if decompose {
+        let mut to_keys = KorToEng::new(korean, english);
+        return Box::new(move |line| to_keys.convert(line));
+    }
+    let map = |three_set| {
+        KeyboardMap::create_keyboard_map_from_str(get_keymap_json(english), get_keymap_json(korean), three_set)
+    };
+    match korean {
+        "ko_2bulstd" => {
+            let (map, mut composer) = (map(false), HangulComposer2Bul::new());
+            Box::new(move |line| keystrokes_to_korean(line, &map, &mut composer))
+        }
+        "ko_3bul390" | "ko_3bul391" | "ko_3bul_noshift" => {
+            let (map, mut composer) = (map(true), HangulComposer3Bul::new());
+            Box::new(move |line| keystrokes_to_korean(line, &map, &mut composer))
+        }
+        _ => {
+            let mut simulator = KoreanSimulator::from_layouts(korean, english);
+            Box::new(move |line| simulator.convert(line))
         }
     }
-    Ok(())
-}
-
-fn process_with_2bul(
-    inputs: Vec<Box<dyn BufRead>>,
-    output: &mut Box<dyn Write>,
-    en_json: &str,
-    ko_json: &str,
-) -> io::Result<()> {
-    let mut korean_composer = HangulComposer2Bul::new();
-    let keyboard_map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, false);
-
-    process_lines(inputs, output, |line| keystrokes_to_korean(line, &keyboard_map, &mut korean_composer))
-}
-
-fn process_with_3bul(
-    inputs: Vec<Box<dyn BufRead>>,
-    output: &mut Box<dyn Write>,
-    en_json: &str,
-    ko_json: &str,
-) -> io::Result<()> {
-    let mut korean_composer = HangulComposer3Bul::new();
-    let keyboard_map = KeyboardMap::create_keyboard_map_from_str(en_json, ko_json, true);
-
-    process_lines(inputs, output, |line| keystrokes_to_korean(line, &keyboard_map, &mut korean_composer))
 }

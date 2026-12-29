@@ -1450,7 +1450,7 @@ Saving is enough — the change **is picked up shortly afterwards**, with no reb
 <!-- @platform:linux -->
 ## 7. CLI usage (`unim-cli`)
 
-Two purposes: (1) Korean↔English conversion filter, (2) settings management.
+Converts between Korean text and keystrokes, and manages settings, layouts, word lists and snippets. `unim-cli --help` lists the commands and `unim-cli <command> --help` explains one.
 
 ### 7.1 Conversion filter
 
@@ -1459,18 +1459,24 @@ echo "dkssudgktpdy" | unim-cli                # English → Korean (default)
 echo "안녕하세요"   | unim-cli -d              # Korean → English
 echo "ekswn"       | unim-cli -k 2bul         # Dubeolsik (default)
 echo "j;ax"        | unim-cli -k 390          # Sebeolsik 390
-unim-cli -o out.txt input.txt                 # File I/O
+unim-cli -o out.txt input.txt                 # File I/O (both may be the same file)
+unim-cli convert --text dkssud                # Convert the given text
 ```
 
 Supported layouts:
-- Korean: `2bul`, `390`, `391`, `noshift` (Sebeolsik no-shift), `anmatae` (Ahnmatae). For any other built-in or user layout, give its name (e.g. `-k ko_3bul_p3`); `unim-cli config layout list` shows the names
+- Korean: `2bul`, `390`, `391`, `noshift` (Sebeolsik no-shift), `anmatae` (Ahnmatae). For any other built-in or user layout, give its name (e.g. `-k ko_3bul_p3`); `unim-cli layout list` shows the names
 - English: `qwerty`, `dvorak`, `colemak`, `colemak_dh`, `workman`
 
 ### 7.2 Settings management
 
 ```bash
-# Show the full current config (or grep for a specific key)
+# Show every setting, or just one
 unim-cli config show
+unim-cli config get korean-layout
+
+# List keys and accepted values, put a setting back to its default
+unim-cli config keys
+unim-cli config unset auto-typefix
 
 # Set a value — key names take kebab-case (hyphens) only
 unim-cli config set auto-typefix true
@@ -1492,12 +1498,31 @@ unim-cli config set auto-typefix-forward-toggle-keys F10
 unim-cli config set auto-typefix-reverse-toggle-keys F11
 
 # Layout profile management
-unim-cli config layout list                    # built-in + user profiles
-unim-cli config layout describe ko_3bul390     # profile details
-unim-cli config layout validate my.json        # validate a custom layout
+unim-cli layout list                    # built-in + user profiles
+unim-cli layout describe ko_3bul390     # profile details
+unim-cli layout validate my.json        # validate a custom layout
 ```
 
+> `unim-cli config reset` resets every setting. It asks first and keeps the current file as `config.json.backup-…`.
+>
 > Setting changes apply to the daemon immediately. config.json ↔ `unim-cli` ↔ the settings GUI (`unim-settings`) are kept in sync at all three points by design.
+
+### 7.3 Scripts and AI agents
+
+Add `--json` to any command to get exactly one JSON object on standard output.
+
+```bash
+unim-cli config keys --json                       # accepted values and default of every key
+unim-cli config set auto-typefix false --json
+# {"ok":true,"data":{"key":"auto-typefix","value":false,"changed":[…]},"warnings":[]}
+unim-cli config set auto-typefx true --json       # ok is false on failure
+# {"ok":false,"error":{"code":"unknown_key","message":"…","hint":"…"},"warnings":[]}
+```
+
+- Exit codes: 0 success, 1 failure, 2 wrong usage. If any of several items fails, the exit code is 1
+- Decide by `error.code`. `message` is for people and depends on the language
+- Commands that delete or reset need `-y` when not run in a terminal
+- Several commands may run at the same time without losing each other's changes
 <!-- @endplatform -->
 
 ---
