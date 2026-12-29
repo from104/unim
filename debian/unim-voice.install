@@ -1,2 +1,3 @@
 debian/tmp/usr/bin/unim-voice
+debian/tmp/usr/bin/unim-voice-engine-tinyasr
 debian/tmp/usr/share/dbus-1/services/org.atit.unim.Voice.service

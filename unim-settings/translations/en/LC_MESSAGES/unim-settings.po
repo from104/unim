@@ -1219,8 +1219,8 @@ msgstr "This downloads the speech recognition model for voice input from the int
 msgid "모델: {0} ({1})"
 msgstr "Model: {0} ({1})"
 
-msgid "출처: Hugging Face · {0}"
-msgstr "Source: Hugging Face · {0}"
+msgid "출처: {0}"
+msgstr "Source: {0}"
 
 msgid "라이선스: {0}"
 msgstr "License: {0}"

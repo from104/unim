@@ -105,7 +105,7 @@ fn consent(e: &CatalogEntry) -> String {
         t!("voice_dl_consent_body").to_string(),
         String::new(),
         format!("  {}", t!("voice_dl_consent_model", title = e.title, file = e.file)),
-        format!("  {}", t!("voice_dl_consent_source", repo = e.repo)),
+        format!("  {}", t!("voice_dl_consent_source", source = voice_models::source_label(e))),
         format!("      {}", e.page_url),
         format!("  {}", t!("voice_dl_consent_license", license = e.license)),
         format!("  {}", t!("voice_dl_consent_size", size = format_size(voice_models::total_size(e)))),

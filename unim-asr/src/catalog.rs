@@ -35,7 +35,7 @@ pub struct EngineInfo {
 }
 
 /// 알려진 엔진. 실제로 쓸 수 있는지는 빌드(unim-asr 의 cargo feature)가 정한다.
-pub const ENGINES: [EngineInfo; 2] = [
+pub const ENGINES: [EngineInfo; 3] = [
     EngineInfo {
         id: VoiceEngine::id("transcribe-cpp"),
         title: "transcribe.cpp",
@@ -48,6 +48,13 @@ pub const ENGINES: [EngineInfo; 2] = [
         title: "sherpa-onnx",
         extensions: &[],
         page_url: "https://github.com/k2-fsa/sherpa-onnx",
+    },
+    // 모델이 두 파일(인식·말소리 판별)이라 직접 넣은 한 파일로는 고르지 않는다.
+    EngineInfo {
+        id: VoiceEngine::id("tinyasr"),
+        title: "TinyASR",
+        extensions: &[],
+        page_url: "https://github.com/dkaraush/tinyasr",
     },
 ];
 
@@ -98,6 +105,14 @@ pub struct ModelFile {
     pub sha256: &'static str,
 }
 
+/// 모델 파일을 받는 곳.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Host {
+    HuggingFace,
+    /// GitHub 저장소의 `models/` 폴더
+    GitHub,
+}
+
 /// 받을 수 있는 모델 한 건.
 #[derive(Debug, Clone, Copy)]
 pub struct CatalogEntry {
@@ -106,8 +121,9 @@ pub struct CatalogEntry {
     pub engine: VoiceEngine,
     /// 사람이 읽는 이름
     pub title: &'static str,
-    /// Hugging Face 저장소(`소유자/이름`)
+    /// 저장소(`소유자/이름`)
     pub repo: &'static str,
+    pub host: Host,
     /// 고정한 커밋(40자 hex) — 저장소가 바뀌어도 같은 파일을 받는다
     pub commit: &'static str,
     /// 저장소 안의 파일 이름 = 내려받아 저장하는 이름
@@ -176,12 +192,13 @@ macro_rules! pl_hft_data_notice {
 
 /// 받을 수 있는 모델(Cohere 2026-12-10, PL-HFT 2026-12-15, Qwen3-ASR 2026-12-19 Hugging Face API 로 확인한 값).
 /// PL-HFT 고지 문구·조건은 `docs/dev/architecture/voice-pl-hft-dysarthria-models.md`.
-pub const CATALOG: [CatalogEntry; 5] = [
+pub const CATALOG: [CatalogEntry; 6] = [
     CatalogEntry {
         id: "cohere-transcribe-2.0",
         engine: VoiceEngine::TranscribeCpp,
         title: "Cohere Transcribe 2.0",
         repo: "handy-computer/cohere-transcribe-2.0-gguf",
+        host: Host::HuggingFace,
         commit: "c5ee570b152bafdede71a08da15a10526d889209",
         file: "cohere-transcribe-2.0-Q4_K_M.gguf",
         size: 1_404_711_296,
@@ -193,7 +210,7 @@ pub const CATALOG: [CatalogEntry; 5] = [
         notice: None,
         auto_gpu: Some(0),
         // CPU 로는 매우 느리다(2026-12-18, 12코어에서 4분 음성이 20분 넘게 안 끝남) — 다른 모델이 없을 때만.
-        auto_cpu: Some(2),
+        auto_cpu: Some(3),
         extra_files: &[],
         subdir: None,
         kind: None,
@@ -205,6 +222,7 @@ pub const CATALOG: [CatalogEntry; 5] = [
         engine: VoiceEngine::TranscribeCpp,
         title: "Cohere Transcribe 2.0 Nano",
         repo: "handy-computer/cohere-transcribe-2.0-nano-gguf",
+        host: Host::HuggingFace,
         commit: "e964315c3683c5c767418452ccce0819f455ac11",
         file: "cohere-transcribe-2.0-nano-Q4_K_M.gguf",
         size: 334_728_224,
@@ -229,6 +247,7 @@ pub const CATALOG: [CatalogEntry; 5] = [
         engine: VoiceEngine::TranscribeCpp,
         title: "Qwen3-ASR 0.6B",
         repo: "handy-computer/Qwen3-ASR-0.6B-gguf",
+        host: Host::HuggingFace,
         commit: "7e7c69a577fa2725dfedbe34b5e999336e30a19b",
         file: "Qwen3-ASR-0.6B-Q8_0.gguf",
         size: 850_423_456,
@@ -252,6 +271,7 @@ pub const CATALOG: [CatalogEntry; 5] = [
         engine: VoiceEngine::TranscribeCpp,
         title: "Qwen3-ASR 0.6B 구음장애판 (PL-HFT)",
         repo: "PL-HFT/Qwen3-ASR-0.6B-ko-dysarthria-GGUF",
+        host: Host::HuggingFace,
         commit: "3d6c8f5d0c910e51ed5c1d662f5bda92266a3225",
         file: "qwen3-asr-0.6b-ko-dysarthria-Q6_K.gguf",
         size: 690_418_688,
@@ -279,6 +299,7 @@ pub const CATALOG: [CatalogEntry; 5] = [
         engine: VoiceEngine::TranscribeCpp,
         title: "Whisper large-v3-turbo 구음장애판 (PL-HFT)",
         repo: "PL-HFT/whisper-large-v3-turbo-ko-dysarthria-GGUF",
+        host: Host::HuggingFace,
         commit: "7a26cd85445d9acde1a2d883a4de7cddb086013f",
         file: "whisper-large-v3-turbo-ko-dysarthria-Q5_0.gguf",
         size: 586_235_040,
@@ -302,6 +323,37 @@ pub const CATALOG: [CatalogEntry; 5] = [
         max_secs: Some(29.5),
         options: OptionCaps::KO_ONLY,
     },
+    // 개발자 육성 글자 오류율 11.2%(2026-12-28, 40문장 가운데 하나는 빈칸). 가장 작고(38 MB, 메모리 125 MB 안팎)
+    // 빠르다. 자동 순서는 GPU 맨 뒤, CPU 로는 너무 느린 Cohere 2.0 앞. 엔진은 별도 프로그램이다(voice-engine-process.md).
+    CatalogEntry {
+        id: "tinyasr-ko",
+        engine: VoiceEngine::id("tinyasr"),
+        title: "TinyASR",
+        repo: "dkaraush/tinyasr",
+        host: Host::GitHub,
+        commit: "39021c5372df3d311c9968583c60331e03ab097b",
+        file: "ko.tzf.gz",
+        size: 37_771_646,
+        sha256: "90628502ceb88b0d06f7d47a0d01f2a2c5be7ff5df940050c8a58837396a24f0",
+        license: "GPL-3.0-or-later",
+        page_url: "https://github.com/dkaraush/tinyasr",
+        language: "ko",
+        fit: Fit::Cpu,
+        notice: Some(concat!(
+            "TinyASR 모델과 엔진은 GNU GPL 3.0 이상으로 배포됩니다. UNIM 은 이 엔진을 별도 프로그램으로 실행합니다.\n",
+            "- 소스와 라이선스: https://github.com/dkaraush/tinyasr\n",
+            "- 학습 데이터: YODAS v3 (ESPnet, CC BY 3.0, https://huggingface.co/datasets/espnet/yodas3)\n",
+            "- 말소리 판별 모델: Silero VAD (MIT, https://github.com/snakers4/silero-vad)",
+        )),
+        auto_gpu: Some(4),
+        auto_cpu: Some(2),
+        extra_files: &[ModelFile { name: "silero_vad.onnx.gz", size: 1_936_861, sha256: "4f4fd094f7d05a852d037c5c190c91fd2c0b87047f4f788da63ad7322e7fbc13" }],
+        subdir: Some("tinyasr-ko"),
+        kind: None,
+        // 엔진 프로그램에 한 번에 보낼 수 있는 소리는 262초다(unim-voice-ipc 의 MAX_AUDIO).
+        max_secs: Some(240.0),
+        options: OptionCaps::KO_ONLY,
+    },
 ];
 
 /// 언어 판별 모델(transcribe.cpp `LangId` 역할). 인식 모델과 따로 둔다 — [`entries`]·자동 선택·설정 목록에
@@ -311,6 +363,7 @@ pub const LANGID_CATALOG: [CatalogEntry; 1] = [CatalogEntry {
     engine: VoiceEngine::TranscribeCpp,
     title: "VoxLingua107 ECAPA 언어 판별",
     repo: "handy-computer/lang-id-voxlingua107-ecapa-gguf",
+    host: Host::HuggingFace,
     commit: "e59f0f3847e77723b7d58447ef9456fa0c7e9436",
     // FLEURS 다국어 판별률 Q8_0 86.3%·F16 85.17% — 작고 더 맞는 Q8_0
     file: "lang-id-voxlingua107-ecapa-Q8_0.gguf",
@@ -375,6 +428,7 @@ pub const TEST_ENTRIES: [CatalogEntry; 1] = [CatalogEntry {
     engine: VoiceEngine::SherpaOnnx,
     title: "test multi-file",
     repo: "k2-fsa/sherpa-onnx-zipformer-korean-2024-06-24",
+    host: Host::HuggingFace,
     commit: "4eecf29bd7799383116985ee57ec79239dbab8b4",
     file: "encoder-epoch-99-avg-1.int8.onnx",
     size: 70_784_728,
@@ -436,7 +490,20 @@ pub fn download_url(e: &CatalogEntry) -> String {
 /// 같은 저장소·커밋의 다른 파일 주소(여러 파일 모델).
 #[must_use]
 pub fn download_url_of(e: &CatalogEntry, name: &str) -> String {
-    format!("https://huggingface.co/{}/resolve/{}/{}", e.repo, e.commit, name)
+    match e.host {
+        Host::HuggingFace => format!("https://huggingface.co/{}/resolve/{}/{name}", e.repo, e.commit),
+        Host::GitHub => format!("https://raw.githubusercontent.com/{}/{}/models/{name}", e.repo, e.commit),
+    }
+}
+
+/// 받는 곳을 사람이 읽는 말로(`Hugging Face · 소유자/이름`).
+#[must_use]
+pub fn source_label(e: &CatalogEntry) -> String {
+    let host = match e.host {
+        Host::HuggingFace => "Hugging Face",
+        Host::GitHub => "GitHub",
+    };
+    format!("{host} · {}", e.repo)
 }
 
 /// 모델의 모든 파일 (이름, 크기, sha256) — 주 파일이 먼저.
@@ -781,8 +848,11 @@ mod tests {
     fn urls_pin_commit() {
         for e in &CATALOG {
             let u = download_url(e);
-            assert!(u.starts_with("https://huggingface.co/"), "{u}");
-            assert!(u.contains(&format!("/resolve/{}/", e.commit)), "{u}");
+            let (host, pin) = match e.host {
+                Host::HuggingFace => ("https://huggingface.co/", format!("/resolve/{}/", e.commit)),
+                Host::GitHub => ("https://raw.githubusercontent.com/", format!("/{}/", e.commit)),
+            };
+            assert!(u.starts_with(host) && u.contains(&pin), "{u}");
             assert_eq!(e.commit.len(), 40);
             assert!(e.commit.bytes().all(|b| b.is_ascii_hexdigit()));
             assert_eq!(e.sha256.len(), 64);
@@ -834,10 +904,11 @@ mod tests {
     fn recommended_gpu_cohere2_cpu_qwen3() {
         let q = VoiceModel::catalog("qwen3-asr-0.6b");
         let w = VoiceModel::catalog("whisper-large-v3-turbo-ko-dysarthria");
+        let t = VoiceModel::catalog("tinyasr-ko");
         assert_eq!(recommended(true), VoiceModel::CohereTranscribe2);
         assert_eq!(recommended(false), q);
-        assert_eq!(auto_order(true), [VoiceModel::CohereTranscribe2, q.clone(), w, VoiceModel::CohereTranscribe2Nano]);
-        assert_eq!(auto_order(false), [q, VoiceModel::CohereTranscribe2Nano, VoiceModel::CohereTranscribe2]);
+        assert_eq!(auto_order(true), [VoiceModel::CohereTranscribe2, q.clone(), w, VoiceModel::CohereTranscribe2Nano, t.clone()]);
+        assert_eq!(auto_order(false), [q, VoiceModel::CohereTranscribe2Nano, t, VoiceModel::CohereTranscribe2]);
         // 자동 후보가 없는 엔진은 그 엔진의 첫 카탈로그 항목
         assert_eq!(recommended_for(false, VoiceEngine::SherpaOnnx).as_str(), "test-sherpa-multi");
     }

@@ -5019,6 +5019,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "seccompiler"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a4ae55de56877481d112a559bbc12667635fdaf5e005712fd4e2b2fa50ffc884"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "security-framework"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6293,6 +6302,7 @@ dependencies = [
  "unim-voice-api",
  "unim-voice-engine-sherpa-onnx",
  "unim-voice-engine-transcribe-cpp",
+ "unim-voice-ipc",
  "ureq",
  "webpki-roots 0.26.11",
 ]
@@ -6604,6 +6614,19 @@ dependencies = [
  "transcribe-cpp-sys",
  "unim-num",
  "unim-voice-api",
+]
+
+[[package]]
+name = "unim-voice-ipc"
+version = "0.5.2"
+dependencies = [
+ "libc",
+ "rustix 0.38.44",
+ "seccompiler",
+ "serde",
+ "serde_json",
+ "unim-voice-api",
+ "windows",
 ]
 
 [[package]]

@@ -800,12 +800,13 @@ unim-cli voice toggle
 <div class="tablewrap"><table><thead><tr><th>모델</th><th>이런 컴퓨터에</th><th>크기</th><th>라이선스</th></tr></thead><tbody>
 <tr><td><strong>Cohere Transcribe 2.0</strong> (<code>cohere-transcribe-2.0</code>, Q4_K_M)</td><td>별도 그래픽카드가 있을 때 권장 · 정확도 우선</td><td>약 1.4GB</td><td>Apache-2.0</td></tr>
 <tr><td><strong>Qwen3-ASR 0.6B</strong> (<code>qwen3-asr-0.6b</code>, Q8_0)</td><td>CPU 만 있거나 내장 그래픽뿐일 때 권장</td><td>약 850MB</td><td>Apache-2.0</td></tr>
-<tr><td><strong>Cohere Transcribe 2.0 Nano</strong> (<code>cohere-transcribe-2.0-nano</code>, Q4_K_M)</td><td>가장 가볍고 빠름</td><td>약 335MB</td><td>Apache-2.0</td></tr>
+<tr><td><strong>Cohere Transcribe 2.0 Nano</strong> (<code>cohere-transcribe-2.0-nano</code>, Q4_K_M)</td><td>가볍고 빠름</td><td>약 335MB</td><td>Apache-2.0</td></tr>
 <tr><td><strong>Qwen3-ASR 0.6B 구음장애판</strong> (<code>qwen3-asr-0.6b-ko-dysarthria</code>, Q6_K)</td><td>구음장애 음성에 맞춤</td><td>약 690MB</td><td>Apache-2.0</td></tr>
 <tr><td><strong>Whisper large-v3-turbo 구음장애판</strong> (<code>whisper-large-v3-turbo-ko-dysarthria</code>, Q5_0)</td><td>구음장애 음성에 맞춤</td><td>약 586MB</td><td>MIT</td></tr>
+<tr><td><strong>TinyASR</strong> (<code>tinyasr-ko</code>)</td><td>가장 작고 가벼움. 정확도는 Qwen3-ASR 0.6B 보다 낮음</td><td>약 40MB</td><td>GPL-3.0 이상</td></tr>
 </tbody></table>
 </div>
-<p>Cohere·Qwen3 모델은 Hugging Face 의 <code>handy-computer</code> 저장소, 구음장애판은 <code>PL-HFT</code> 공식 저장소에서 받는다. 자동 선택 순서는 그래픽카드를 쓸 때 Cohere 2.0, Qwen3-ASR 0.6B, Whisper 구음장애판, Nano 이고 CPU 일 때 Qwen3-ASR 0.6B, Nano, Cohere 2.0 이다(Cohere 2.0 과 Whisper 구음장애판은 CPU 로는 말한 시간보다 열 배 넘게 걸린다). Qwen3 구음장애판은 자동 선택 후보가 아니므로 「인식 모델」에서 직접 고른다. Qwen3 두 모델과 Whisper 구음장애판은 한 번에 29.5초까지 넣을 수 있어 그보다 긴 말은 말 구간으로 잘라 넣는다. 받기 전 동의창에 배포처가 정한 출처 고지(아래)가 뜬다. 받을 때마다 파일 버전을 고정해 두었고, 다 받으면 체크섬(sha256)으로 파일이 온전한지 확인한다. 하나만 받아도 되고, 여러 개를 받아 두고 <code>auto</code> 에 맡겨도 된다.</p>
+<p>Cohere·Qwen3 모델은 Hugging Face 의 <code>handy-computer</code> 저장소, 구음장애판은 <code>PL-HFT</code> 공식 저장소, TinyASR 은 GitHub 의 <code>dkaraush/tinyasr</code> 에서 받는다. 자동 선택 순서는 그래픽카드를 쓸 때 Cohere 2.0, Qwen3-ASR 0.6B, Whisper 구음장애판, Nano, TinyASR 이고 CPU 일 때 Qwen3-ASR 0.6B, Nano, TinyASR, Cohere 2.0 이다(Cohere 2.0 과 Whisper 구음장애판은 CPU 로는 말한 시간보다 열 배 넘게 걸린다). Qwen3 구음장애판은 자동 선택 후보가 아니므로 「인식 모델」에서 직접 고른다. Qwen3 두 모델과 Whisper 구음장애판은 한 번에 29.5초까지 넣을 수 있어 그보다 긴 말은 말 구간으로 잘라 넣는다. 받기 전 동의창에 배포처가 정한 출처 고지(아래)가 뜬다. 받을 때마다 파일 버전을 고정해 두었고, 다 받으면 체크섬(sha256)으로 파일이 온전한지 확인한다. 하나만 받아도 되고, 여러 개를 받아 두고 <code>auto</code> 에 맡겨도 된다.</p>
 <p>Cohere 두 모델은 숫자를 아라비아 숫자로 적고 Qwen3 두 모델은 「오 분」처럼 한글로 적을 때가 있다.</p>
 <ul>
 <li><strong>설정 앱</strong>: 「음성 입력」 아래 「인식 모델 파일」에서 모델 옆 <strong>「받기…」</strong> 를 누른다. 동의창에 모델 이름·출처·라이선스·크기·저장 위치가 뜬다. 읽어 보고 「받기 (크기)」 를 누르면 시작한다. 이 컴퓨터에 알맞은 모델에는 「권장」 표시가 붙는다.</li>
@@ -814,7 +815,7 @@ unim-cli voice toggle
 <li><strong>이어 받기</strong>: 받다가 취소하거나 끊겨도 받은 만큼은 남는다. 다시 「이어 받기…」 (CLI 는 같은 명령 재실행)를 누르면 이어서 받는다.</li>
 <li><strong>지우기</strong>: 설정 앱의 「지우기」, 또는 <code>unim-cli voice model remove &lt;id&gt;</code> (물어보지 않으려면 <code>--yes</code>). 지운 뒤 다시 쓰려면 다시 받아야 한다. 받거나 지우면 음성 서비스가 알아서 다시 시작되니 따로 할 일은 없다.</li>
 <li><strong>프록시</strong>를 쓰는 환경이면 <code>HTTPS_PROXY</code> 환경변수를 설정한 터미널(또는 그 설정이 적용된 세션)에서 받는다.</li>
-<li>데이터 요금제(모바일 핫스팟 등)라면 약 335MB~1.4GB 가 든다는 점을 기억해 두자. 받다 말고 멈추는 건 괜찮다.</li>
+<li>데이터 요금제(모바일 핫스팟 등)라면 약 40MB~1.4GB 가 든다는 점을 기억해 두자. 받다 말고 멈추는 건 괜찮다.</li>
 </ul>
 <pre><code class="language-bash">unim-cli voice model list
 unim-cli voice model download cohere-transcribe-2.0-nano      # 또는 cohere-transcribe-2.0
@@ -1862,13 +1863,13 @@ sudo apt remove 'unim*'
 <p>앱별로 되는 것과 안 되는 것은 <a href="#user-guide--앱별-차이">사용자 매뉴얼 §4.2 "앱별 차이"</a>에 표로 있다. 이 한계를 넘는 일(새 요청 방식 실측, 업스트림 패치 등)을 도울 수 있다면 <a href="https://github.com/from104/unim#%EC%95%8C%EB%A0%A4%EC%A7%84-%ED%95%9C%EA%B3%84%EC%99%80-%EB%8F%84%EC%9B%80-%EC%9A%94%EC%B2%AD">README — 알려진 한계와 도움 요청</a>을 본다.</p>
 <hr />
 <h3 id="faq--q38-음성-입력은-내-목소리를-어딘가로-보내나요-모델은-왜-따로-받나요">Q38. 음성 입력은 내 목소리를 어딘가로 보내나요? 모델은 왜 따로 받나요?</h3>
-<p><strong>아무것도 보내지 않는다.</strong> 음성 인식은 이 컴퓨터 안에서만 돌아간다. 말소리도, 받아 적은 글도 인터넷으로 나가지 않는다. 클라우드 인식 서비스를 쓰지 않으므로 계정도 필요 없다. 그래서 인식에 쓰는 모델 파일(약 335MB~1.4GB)을 컴퓨터에 두어야 하고, 이 파일이 패키지에 들어 있지 않아 <strong>처음 한 번만</strong> 인터넷에서 받는다. 받은 뒤에는 인터넷 없이도 된다.</p>
+<p><strong>아무것도 보내지 않는다.</strong> 음성 인식은 이 컴퓨터 안에서만 돌아간다. 말소리도, 받아 적은 글도 인터넷으로 나가지 않는다. 클라우드 인식 서비스를 쓰지 않으므로 계정도 필요 없다. 그래서 인식에 쓰는 모델 파일(약 40MB~1.4GB)을 컴퓨터에 두어야 하고, 이 파일이 패키지에 들어 있지 않아 <strong>처음 한 번만</strong> 인터넷에서 받는다. 받은 뒤에는 인터넷 없이도 된다.</p>
 <ul>
 <li>
 <p><strong>어떤 모델을 받나</strong>: 별도 그래픽카드가 있으면 Cohere Transcribe 2.0(약 1.4GB, Apache-2.0), CPU 나 내장 그래픽뿐이면 Qwen3-ASR 0.6B(약 850MB, Apache-2.0)가 권장이다. 설정 앱이 알맞은 쪽에 「권장」 표시를 붙인다.</p>
 </li>
 <li>
-<p><strong>어디서 받나</strong>: Hugging Face 의 <code>handy-computer</code> 저장소다. 받기 전에 동의창에서 출처·라이선스·크기·저장 위치를 보여 주고, 동의해야만 받는다. 받은 파일은 체크섬으로 확인한다.</p>
+<p><strong>어디서 받나</strong>: Hugging Face 나 GitHub 의 공식 저장소다. 받기 전에 동의창에서 출처·라이선스·크기·저장 위치를 보여 주고, 동의해야만 받는다. 받은 파일은 체크섬으로 확인한다.</p>
 </li>
 <li>
 <p><strong>어떻게 받나</strong>: 설정 앱의 「음성 입력 → 인식 모델 파일 → 받기…」 또는 <code>unim-cli voice model download &lt;id&gt;</code>. 도중에 멈춰도 이어 받을 수 있고, <code>unim-cli voice model remove &lt;id&gt;</code> 로 언제든 지울 수 있다.</p>
@@ -2296,7 +2297,7 @@ ls -lh ~/.local/share/unim/models/
 <div class="tablewrap"><table><thead><tr><th>문구</th><th>원인</th><th>해결</th></tr></thead><tbody>
 <tr><td>인터넷에 연결하지 못했어요</td><td>네트워크가 끊겼거나 프록시 설정이 없다</td><td>연결을 확인한다. 프록시를 쓰면 <code>HTTPS_PROXY</code> 를 설정한 터미널에서 <code>unim-cli voice model download &lt;id&gt;</code> 를 실행한다(설정 앱은 그 환경변수가 적용된 세션에서 연다). 다시 받으면 이어 받는다</td></tr>
 <tr><td>서버가 거절했어요 (HTTP …)</td><td>Hugging Face 쪽 일시 장애나 접속 제한</td><td>잠시 뒤 다시 시도한다. 계속되면 <a href="https://github.com/from104/unim/issues">GitHub Issues</a> 로 알려 달라</td></tr>
-<tr><td>디스크 공간이 모자라요</td><td>홈 폴더 여유가 모자란다(모델 약 335MB~1.4GB)</td><td>안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다</td></tr>
+<tr><td>디스크 공간이 모자라요</td><td>홈 폴더 여유가 모자란다(모델 약 40MB~1.4GB)</td><td>안내한 크기만큼 비운 뒤 다시 받는다. 받은 만큼은 남아 있어 이어서 받는다</td></tr>
 <tr><td>받은 파일이 손상됐어요</td><td>받는 중 파일이 깨져 체크섬이 맞지 않는다</td><td><code>unim-cli voice model remove &lt;id&gt; --yes</code> 로 지우고 다시 받는다</td></tr>
 <tr><td>다른 창에서 받는 중이에요</td><td>설정 앱이나 터미널에서 이미 같은 모델을 받고 있다</td><td>그쪽이 끝나길 기다린다. 멈춘 것 같으면 그 창을 닫고 다시 시도한다</td></tr>
 <tr><td>파일을 쓰지 못했어요</td><td><code>~/.local/share/unim/models/</code> 에 쓸 권한이 없다</td><td>폴더 소유자·권한을 확인한다</td></tr>

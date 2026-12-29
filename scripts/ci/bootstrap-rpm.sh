@@ -73,4 +73,24 @@ dnf -y install python3-gobject-base || \
 # 검증을 겸한다 (해석 실패 = 즉시 이 스텝에서 죽는다).
 dnf builddep -y rpm/unim.spec
 
+# 배포판 rustc 가 자기 LLVM 과 어긋나 일부 AVX-512 명령을 번역하지 못하는 곳이 있다
+# (2026-12 실측: fedora43 의 rust 1.100.0 + LLVM 21 에서 vpdpbusd, TinyASR 엔진이 쓴다).
+# 그 명령만 번역해 보고 안 되면 rustup 을 올린다. build-rpm.sh 가 ~/.cargo/bin 을 앞에 둔다.
+if [ "$(uname -m)" = x86_64 ]; then
+    probe=$(mktemp -d)
+    cat > "$probe/p.rs" <<'EOF'
+use std::arch::x86_64::*;
+#[target_feature(enable = "avx512f,avx512vnni")]
+pub fn f(a: __m512i, b: __m512i, c: __m512i) -> __m512i { _mm512_dpbusd_epi32(a, b, c) }
+EOF
+    if ! rustc --crate-type lib --emit obj -o "$probe/p.o" "$probe/p.rs" 2>/dev/null; then
+        echo "배포판 rustc 가 AVX-512 VNNI 를 번역하지 못한다 → rustup stable 설치"
+        dnf -y install curl
+        curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs |
+            sh -s -- -y --profile minimal --default-toolchain stable
+        "$HOME/.cargo/bin/rustc" --crate-type lib --emit obj -o "$probe/p.o" "$probe/p.rs"
+    fi
+    rm -rf "$probe"
+fi
+
 echo "✅ bootstrap-rpm: $(. /etc/os-release && echo "$PRETTY_NAME") / rust $(rustc --version 2>/dev/null | awk '{print $2}' || echo '?')"

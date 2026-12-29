@@ -35,6 +35,7 @@ on:
       - 'unim-voice/**'
       - 'unim-voice-api/**'
       - 'unim-voice-engines/**'
+      - 'unim-voice-ipc/**'
       - 'build-support/**'
       - 'scripts/fetch-sherpa-onnx.sh'
       - 'scripts/ci/gen-voice-wxi.ps1'
@@ -124,6 +125,7 @@ jobs:
             -p unim-keymap-common `
             -p unim-keymap-studio `
             -p unim-cli `
+            -p unim-voice-ipc `
             -- -D warnings
 
       - name: cargo test (core + native Windows crates)

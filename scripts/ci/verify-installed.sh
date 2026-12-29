@@ -303,16 +303,16 @@ fi
 record e2 "unim-xim --help/--version" SKIP "인자 파서 없음 — 실행하면 바로 X11 연결을 시도해 지원 확인 없이는 실행하지 않음"
 record e3 "unim-wayland --help/--version" SKIP "인자 파서 없음 — 실행하면 바로 Wayland 연결을 시도해 지원 확인 없이는 실행하지 않음"
 
-# unim-voice: 배포 빌드에는 두 엔진(transcribe-cpp·sherpa-onnx)이 다 들어 있어야 한다.
+# unim-voice: 배포 빌드에는 세 엔진(transcribe-cpp·sherpa-onnx·별도 프로그램 tinyasr)이 다 들어 있어야 한다.
 # --list-devices 는 장치를 훑고 `engine\t<id>` 줄을 낸 뒤 끝난다(마이크·모델 불필요).
 if command -v unim-voice >/dev/null 2>&1; then
     errf=$(mktemp)
     if out=$(timeout 60 unim-voice --list-devices 2>"$errf"); then
         engines=$(printf '%s\n' "$out" | awk -F'\t' '$1=="engine"{print $2}' | sort | tr '\n' ' ')
-        if [ "$engines" = "sherpa-onnx transcribe-cpp " ]; then
+        if [ "$engines" = "sherpa-onnx tinyasr transcribe-cpp " ]; then
             record e4 "unim-voice 엔진" PASS "$engines"
         else
-            record e4 "unim-voice 엔진" FAIL "엔진 줄: '${engines}' (transcribe-cpp·sherpa-onnx 둘 다 있어야 함)"
+            record e4 "unim-voice 엔진" FAIL "엔진 줄: '${engines}' (transcribe-cpp·sherpa-onnx·tinyasr 모두 있어야 함)"
         fi
     else
         rc=$?

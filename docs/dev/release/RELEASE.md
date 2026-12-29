@@ -29,7 +29,7 @@ UNIM 정식 릴리스(`develop` → `main` 머지 + 태그 생성) 시 수행해
 ```bash
 # workspace Cargo.toml
 version = "X.Y.Z"
-# unim-voice-engines/sherpa-onnx/Cargo.toml — 워크스페이스 밖이라 따로(unim-asr 시험이 어긋남을 잡는다)
+# unim-voice-engines/{sherpa-onnx,tinyasr}/Cargo.toml — 워크스페이스 밖이라 따로(unim-asr 시험이 어긋남을 잡는다)
 
 # CHANGELOG.md: [Unreleased] → [X.Y.Z] - YYYY-MM-DD
 # CHANGELOG-ko.md: 동일 처리
@@ -212,6 +212,21 @@ compare 링크가 이전 태그를 찾아야 하므로 `linux-deb.yml` 의 check
 - [ ] (Windows MSI가 별도 워크플로에서 첨부되는 동안 시간차가 있을 수 있음 — 본문의 ⏳ 안내가 이를 고지한다)
 - [ ] **Windows 음성 입력** — 0.5.2 부터 본 MSI 에 들어 있다. `windows-msi.yml` 이 `windows-voice.yml` 을 불러 빌드하므로 음성 빌드(Vulkan 셰이더)가 실패하면 MSI 도 첨부되지 않는다. 별도 `unim-voice-*.msi`·`SHA256SUMS-voice-msi` 는 더 이상 올리지 않는다
 - [ ] 0.5.1 본 MSI + 음성 MSI 를 깐 VM 에서 `install.ps1` 로 올려 「UNIM Voice Input」 이 사라지고 음성 입력이 되는지, `UNIM_VERSION='v0.5.1'` 고정 설치에서는 종전처럼 음성 질문이 뜨는지 1회 확인 — [`SMOKE_TEST.md`](../windows/SMOKE_TEST.md) 의 음성 절
+
+---
+
+### TinyASR 엔진 소스 묶음
+
+`unim-voice-engine-tinyasr` 는 GPL-3.0 이상이라 실행 파일과 같은 곳에서 소스를 함께 낸다(NOTICE 6절).
+상류 저장소가 사라져도 되게 의존성까지 묶어 릴리스 파일로 올린다.
+
+```bash
+V=X.Y.Z; D=unim-voice-engine-tinyasr-$V-source
+git archive --prefix="$D/" "v$V" Cargo.toml LICENSE NOTICE LICENSES/tinyasr.LICENSE unim-voice-api unim-voice-ipc unim-voice-engines/tinyasr | tar x -C /tmp
+(cd "/tmp/$D/unim-voice-engines/tinyasr" && mkdir .cargo && cargo vendor --locked > .cargo/config.toml)
+tar cJf "$D.tar.xz" -C /tmp "$D"
+gh release upload "v$V" "$D.tar.xz"
+```
 
 ---
 

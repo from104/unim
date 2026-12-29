@@ -7,6 +7,14 @@ Files: *
 Copyright: 2024-2026 from104
 License: MIT
 
+Files: unim-voice-engines/tinyasr/*
+Copyright: 2026 from104
+License: GPL-3.0+
+Comment:
+ Separate program built on TinyASR (https://github.com/dkaraush/tinyasr),
+ which is GPL-3.0-or-later. The rest of UNIM only starts it as a child
+ process and does not link to it.
+
 Files: src/data/hanja.txt
 Copyright: 2005, 2006 Choe Hwanjin
 License: BSD-3-Clause
@@ -58,6 +66,15 @@ License: MIT
  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  SOFTWARE.
+
+License: GPL-3.0+
+ This program is free software: you can redistribute it and/or modify it under
+ the terms of the GNU General Public License as published by the Free Software
+ Foundation, either version 3 of the License, or (at your option) any later
+ version.
+ .
+ On Debian systems, the full text of the GNU General Public License version 3
+ can be found in the file "/usr/share/common-licenses/GPL-3".
 
 License: BSD-3-Clause
  Redistribution and use in source and binary forms, with or without

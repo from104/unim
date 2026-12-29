@@ -20,6 +20,16 @@ pub use unim_voice_api::{
 #[cfg(feature = "transcribe-cpp")]
 pub use unim_voice_engine_transcribe_cpp::langid::{LangId, LangPick};
 
+/// `TinyASR` — GPL 이라 링크하지 않고 별도 프로그램(unim-voice-engines/tinyasr)으로 띄운다.
+#[cfg(feature = "tinyasr")]
+static TINYASR: unim_voice_ipc::ProcessEngine = unim_voice_ipc::ProcessEngine {
+    id: "tinyasr",
+    program: "unim-voice-engine-tinyasr",
+    extensions: &[],
+    sealed: Some(&["silero_vad.onnx.gz"]),
+    limits: unim_voice_ipc::Limits::DEFAULT,
+};
+
 /// 이 빌드에 들어 있는 엔진(등록 순서 = 카탈로그 밖 파일을 맡길 때 묻는 순서).
 #[must_use]
 pub fn registry() -> &'static [&'static dyn Engine] {
@@ -28,6 +38,8 @@ pub fn registry() -> &'static [&'static dyn Engine] {
         &unim_voice_engine_transcribe_cpp::ENGINE,
         #[cfg(feature = "sherpa")]
         &unim_voice_engine_sherpa_onnx::ENGINE,
+        #[cfg(feature = "tinyasr")]
+        &TINYASR,
     ];
     R
 }
@@ -52,10 +64,10 @@ impl From<BackendChoice> for DevicePref {
     }
 }
 
-/// 이 빌드에 들어 있는 엔진.
+/// 이 빌드에 들어 있고 지금 쓸 수 있는 엔진(별도 프로그램인 엔진은 설치돼 있을 때만).
 #[must_use]
 pub fn compiled() -> Vec<VoiceEngine> {
-    registry().iter().filter_map(|e| VoiceEngine::parse(e.id())).collect()
+    registry().iter().filter(|e| e.available()).filter_map(|e| VoiceEngine::parse(e.id())).collect()
 }
 
 /// 엔진 라이브러리의 진단 로그를 끈다(stdout·stderr 를 깨끗이 둔다).
@@ -166,7 +178,7 @@ fn load_with(engines: &[&'static dyn Engine], path: &Path, backend: BackendChoic
     let plan = plan_for(engines, path)?;
     let engine = unim_voice_api::find(engines, plan.engine)
         .ok_or_else(|| format!("이 빌드에는 {} 엔진이 없다", plan.engine))?;
-    engine.load(&LoadRequest { path, kind: plan.kind, language: plan.language, device: backend.into() })
+    engine.load(&LoadRequest { path, kind: plan.kind, language: plan.language, device: backend.into(), data: &[] })
 }
 
 #[cfg(test)]
@@ -296,13 +308,27 @@ mod tests {
         assert!(load_with(&[], p, BackendChoice::Cpu).is_err());
     }
 
-    /// 워크스페이스 밖 엔진 크레이트(sherpa-onnx)는 버전을 상속하지 못한다 — 릴리스 때 함께 올렸는지 본다.
+    /// 워크스페이스 밖 엔진 크레이트는 버전을 상속하지 못한다 — 릴리스 때 함께 올렸는지 본다.
     #[test]
     fn excluded_engine_crate_version_matches_workspace() {
-        let manifest = include_str!("../../unim-voice-engines/sherpa-onnx/Cargo.toml");
         let want = format!("\nversion = \"{}\"\n", env!("CARGO_PKG_VERSION"));
-        assert!(manifest.contains(&want), "sherpa-onnx 엔진 크레이트 버전이 {} 가 아니다", env!("CARGO_PKG_VERSION"));
-        assert!(!manifest.contains(".workspace = true"), "워크스페이스 밖 크레이트는 상속을 쓸 수 없다");
+        for (name, manifest) in [
+            ("sherpa-onnx", include_str!("../../unim-voice-engines/sherpa-onnx/Cargo.toml")),
+            ("tinyasr", include_str!("../../unim-voice-engines/tinyasr/Cargo.toml")),
+        ] {
+            assert!(manifest.contains(&want), "{name} 엔진 크레이트 버전이 {} 가 아니다", env!("CARGO_PKG_VERSION"));
+            assert!(!manifest.contains(".workspace = true"), "워크스페이스 밖 크레이트는 상속을 쓸 수 없다");
+        }
+    }
+
+    /// 별도 프로그램인 엔진은 그 프로그램이 옆에 없으면 목록에 없고, 올리면 없다고 알린다.
+    #[cfg(feature = "tinyasr")]
+    #[test]
+    fn missing_engine_program_is_hidden() {
+        assert!(!compiled().iter().any(|e| e.as_str() == "tinyasr"));
+        let e = voice_models::entries().find(|e| e.id == "tinyasr-ko").unwrap();
+        let p = voice_models::entry_dir(e, Path::new("/m")).join(e.file);
+        assert!(load(&p, BackendChoice::Cpu).err().unwrap().contains("unim-voice-engine-tinyasr"));
     }
 
     #[test]

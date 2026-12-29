@@ -45,6 +45,10 @@ git archive --format=tar.gz --prefix="unim-${CARGO_VER}/" HEAD \
     -o "$TOPDIR/SOURCES/unim-${CARGO_VER}.tar.gz"
 cp rpm/unim.spec "$TOPDIR/SPECS/unim.spec"
 # -bb: 바이너리만 (SRPM 은 릴리스에 게시하지 않는다).
+# bootstrap-rpm.sh 가 rustup 을 올렸으면 그것을 쓴다(배포판 rustc 가 어긋난 곳).
+if [ -x "$HOME/.cargo/bin/cargo" ]; then
+    export PATH="$HOME/.cargo/bin:$PATH" RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+fi
 rpmbuild --define "_topdir $TOPDIR" -bb "$TOPDIR/SPECS/unim.spec"
 mkdir -p rpms
 find "$TOPDIR/RPMS" -name '*.rpm' -exec cp -f {} rpms/ \;

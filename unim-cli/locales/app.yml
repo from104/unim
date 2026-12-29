@@ -709,8 +709,8 @@ voice_dl_consent_size:
   ko: "크기: %{size}"
   en: "Size: %{size}"
 voice_dl_consent_source:
-  ko: "출처: Hugging Face · %{repo}"
-  en: "Source: Hugging Face · %{repo}"
+  ko: "출처: %{source}"
+  en: "Source: %{source}"
 voice_dl_done:
   ko: "받았습니다: %{path}"
   en: "Downloaded: %{path}"
