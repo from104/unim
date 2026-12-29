@@ -14,6 +14,7 @@
   <img alt="version 0.5.2" src="https://img.shields.io/badge/version-0.5.2-informational">
   <img alt="Rust 1.95+" src="https://img.shields.io/badge/rust-1.95%2B-orange">
   <img alt="Linux · Windows" src="https://img.shields.io/badge/platform-Linux%20(deb%2Frpm)%20%C2%B7%20Windows%20(MSI)-success">
+  <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/f/from104/UNIM"><img alt="WinGet: from104.UNIM" src="https://img.shields.io/winget/v/from104.UNIM"></a>
   <a href="CONTRIBUTING.md"><img alt="contributions welcome" src="https://img.shields.io/badge/contributions-welcome-brightgreen"></a>
 </p>
 
