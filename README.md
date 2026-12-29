@@ -442,8 +442,16 @@ Code signing is planned via [SignPath Foundation](https://signpath.org)'s free O
 signing program; the CI pipeline is already wired for it. This section will be
 updated once signing goes live.
 
-- **개인정보 처리 (Privacy policy)** — 이 프로그램은 사용자나 설치·운영자가 명시적으로 요청하지 않는 한 어떤 정보도 다른 네트워크 시스템으로 전송하지 않습니다. This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
+Once approved, signed releases will state: *Free code signing provided by
+[SignPath.io](https://about.signpath.io), certificate by
+[SignPath Foundation](https://signpath.org).* Only the MSI and the
+programs built by this repository are signed (`unim-voice.exe` statically links the
+open-source sherpa-onnx library); separate third-party DLLs (Microsoft Visual C++ runtime,
+transcribe.cpp/ggml) are not.
+
+- **개인정보 처리 (Privacy policy)** — 이 프로그램은 사용자나 설치·운영자가 명시적으로 요청하지 않는 한 어떤 정보도 다른 네트워크 시스템으로 전송하지 않습니다. This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. 설치된 UNIM 은 스스로 네트워크에 접속하지 않습니다. 사용자가 설정 앱이나 명령줄에서 음성 인식 모델 내려받기를 요청할 때만 Hugging Face(와 그 다운로드 서버)에 접속하며, 음성 인식은 이 컴퓨터 안에서만 합니다. Installed UNIM never connects to the network on its own; it contacts Hugging Face (and its download servers) only when the user asks, in the settings app or on the command line, to download a speech model. Speech recognition runs locally.
 - **팀 역할 (Team roles, 서명 도입 시 적용)** — 1인 프로젝트로, 커밋 권한(Committers/Authors)·리뷰(Reviewers)·서명 승인(Approvers) 을 모두 저장소 소유자 [@from104](https://github.com/from104) 가 맡습니다. GitHub 와 SignPath 계정 모두 2단계 인증을 씁니다.
+- **제거 (Uninstall)** — Windows 는 설정 → 앱 → 설치된 앱에서 UNIM 을 제거합니다. On Windows, remove UNIM from Settings → Apps → Installed apps.
 
 ## 지원 환경
 

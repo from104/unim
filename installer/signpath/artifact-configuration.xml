@@ -9,20 +9,25 @@
   (docs: https://about.signpath.io/documentation/artifact-configuration)
 
   구조 = installer/wix/unim.wxs 가 패키징하는 PE(실행가능 바이너리) 전수와
-  1:1 대응한다. wxs 의 <File> 목록 중 아래 5개만 PE 다(나머지는 .bat/.txt/
-  .html — Authenticode 서명 대상 아님):
+  1:1 대응한다. wxs 의 <File> 목록 중 아래 8개와 음성 입력
+  unim-voice.exe(unim-voice.wxs)만 우리 소스로 만든 PE 다. 나머지는 .bat/.txt/.html 이거나
+  남이 만든 DLL(Microsoft 런타임, transcribe·ggml)이라 서명하지 않는다 — SignPath
+  Foundation 은 자기 소스로 만든 파일만 서명하게 한다:
     - unim_tsf.dll     (x64 TSF DLL,  wxs Component UnimTsfDll,   File Id unim_tsf.dll)
     - unim_tsf32.dll   (x86 TSF DLL,  wxs Component UnimTsfDll32, File Id unim_tsf32.dll)
     - unim-settings.exe(설정 GUI,     wxs Component UnimTsfSettingsExe)
+    - unim-typing-practice.exe (타자 연습, wxs Component UnimTypingPracticeExe)
+    - unim-osk.exe     (화면 키보드, wxs Component UnimOskExe)
+    - unim-keymap-studio.exe (자판 편집, wxs Component UnimKeymapStudioExe)
     - unim-popup-win.exe(팝업 렌더러, wxs Component UnimPopupWinExe)
     - unim-cli.exe     (명령줄 도구,   wxs Component UnimCliExe)
   (register-tsf.bat/unregister-tsf.bat 는 배치 스크립트라 Authenticode PE
   서명 대상이 아니다 — signtool 이 서명할 수 있는 대상이 아니므로 여기 포함하지
   않는다. .ps1 이었다면 <powershell-file> 로 서명 가능하지만 우리는 .bat 다.)
 
-  wxs 상 이 5개 파일은 모두 INSTALLDIR(= [ProgramFiles64Folder]\UNIM) 바로
-  아래 평평하게 설치되고 하위 디렉터리가 없으므로, <msi-file> 안의 <pe-file
-  path="..."> 는 파일명만으로 매칭한다(SignPath 문서 예제 "Deep-signing an MSI
+  wxs 상 이 8개 파일은 모두 INSTALLDIR(= [ProgramFiles64Folder]\UNIM) 바로
+  아래 평평하게 설치되므로 <msi-file> 안의 <pe-file path="..."> 는 파일명만으로
+  매칭하고, unim-voice.exe 만 voice/ 를 붙인다(SignPath 문서 예제 "Deep-signing an MSI
   installer with nested executables" 의 패턴과 동일:
   https://about.signpath.io/documentation/artifact-configuration/examples#msi-sample).
 
@@ -56,6 +61,17 @@
         <authenticode-sign/>
       </pe-file>
 
+      <!-- 타자 연습·화면 키보드·자판 편집 (Slint). -->
+      <pe-file path="unim-typing-practice.exe">
+        <authenticode-sign/>
+      </pe-file>
+      <pe-file path="unim-osk.exe">
+        <authenticode-sign/>
+      </pe-file>
+      <pe-file path="unim-keymap-studio.exe">
+        <authenticode-sign/>
+      </pe-file>
+
       <!-- 팝업 렌더러 (out-of-process, HKLM Run 상주) — SmartScreen/AV 오탐
            표면이 가장 큰 상주 exe. -->
       <pe-file path="unim-popup-win.exe">
@@ -67,10 +83,10 @@
         <authenticode-sign/>
       </pe-file>
 
-      <!-- 음성 입력(voice 하위 폴더, installer/wix/unim-voice.wxs). DLL(transcribe·ggml)은 서드파티
-           코드라 여기 넣지 않는다. 실제 신청 전에 하위 폴더 파일이 이 이름만으로 매칭되는지
-           SignPath 문서로 확인할 것(미검증). -->
-      <pe-file path="unim-voice.exe">
+      <!-- 음성 입력(voice 하위 폴더, installer/wix/unim-voice.wxs). 하위 폴더 파일은 폴더까지 적어야
+           매칭된다(docs.signpath.io/artifact-configuration/syntax). DLL(transcribe·ggml)은 서드파티
+           코드라 넣지 않는다. MSI 안 경로의 기준 폴더는 첫 시험 서명에서 확인할 것(미검증). -->
+      <pe-file path="voice/unim-voice.exe">
         <authenticode-sign/>
       </pe-file>
       <pe-file path="unim-voice-engine-tinyasr.exe">
