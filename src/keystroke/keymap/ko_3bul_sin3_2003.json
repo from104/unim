@@ -1,0 +1,84 @@
+{
+  "schema_version": 5,
+  "language": "korean",
+  "name": "ko_3bul_sin3_2003",
+  "type": "3bul",
+  "metadata": {
+    "display_name": {"ko": "신세벌식 2003", "en": "Sin-Sebeolsik 2003"},
+    "author": "박경남 (2003)",
+    "description": {
+      "ko": "박경남이 고친 신세벌식(박경남 수정 신세벌식). 2000년대에 원안보다 더 널리 쓰였다(k f a = 강).",
+      "en": "Sin-Sebeolsik revised by Park Kyung-nam in 2003, more widely used than the original in the 2000s (k f a = 강)."
+    },
+    "version": "1.0",
+    "source_url": "https://pat.im/1149",
+    "tags": ["korean", "3bul", "galma"]
+  },
+  "layout": {
+    "upper": {
+      "1st": ["~", "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "_", "+", "|"],
+      "2nd": ["ㅒ", "ㅑ", "ㅕ", "ㅐ", "ㅓ", "“", "”", "ㅢ", "ㅜ", "ㅗ", "{", "}"],
+      "3rd": ["ㅠ", "ㅖ", "ㅣ", "ㅏ", "ㅡ", "‘", "’", ";", "'", ":", "\""],
+      "4th": ["※", "ㅛ", "ㅔ", "ㅗ", "ㅜ", "·", "/", "<", ">", "?"]
+    },
+    "lower": {
+      "1st": ["`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "\\"],
+      "2nd": ["ᆺ", "ᆯ", "ᆸ", "ᇀ", "ᇁ", "ㄹ", "ㄷ", "ㅁ", "ㅊ", "ㅍ", "[", "]"],
+      "3rd": ["ᆼ", "ᆫ", "ᆮ", "ᆻ", "ᆽ", "ㄴ", "ㅇ", "ㄱ", "ㅈ", "ㅂ", "ㅌ"],
+      "4th": ["ᆷ", "ᆨ", "ᆾ", "ᇂ", "ᆿ", "ㅅ", "ㅎ", ",", ".", "ㅋ"]
+    }
+  },
+  "combinations": {
+    "cho": [
+      { "first": "ㄱ", "second": "ㄱ", "result": "ㄲ" },
+      { "first": "ㄷ", "second": "ㄷ", "result": "ㄸ" },
+      { "first": "ㅂ", "second": "ㅂ", "result": "ㅃ" },
+      { "first": "ㅅ", "second": "ㅅ", "result": "ㅆ" },
+      { "first": "ㅈ", "second": "ㅈ", "result": "ㅉ" }
+    ],
+    "jung": [
+      { "first": "ㅗ", "second": "ㅏ", "result": "ㅘ" },
+      { "first": "ㅗ", "second": "ㅐ", "result": "ㅙ" },
+      { "first": "ㅗ", "second": "ㅣ", "result": "ㅚ" },
+      { "first": "ㅜ", "second": "ㅓ", "result": "ㅝ" },
+      { "first": "ㅜ", "second": "ㅔ", "result": "ㅞ" },
+      { "first": "ㅜ", "second": "ㅣ", "result": "ㅟ" },
+      { "first": "ㅡ", "second": "ㅣ", "result": "ㅢ" }
+    ],
+    "jong": [
+      { "first": "ᆨ", "second": "ᆨ", "result": "ᆩ" },
+      { "first": "ᆨ", "second": "ᆺ", "result": "ᆪ" },
+      { "first": "ᆫ", "second": "ᆽ", "result": "ᆬ" },
+      { "first": "ᆫ", "second": "ᇂ", "result": "ᆭ" },
+      { "first": "ᆯ", "second": "ᆨ", "result": "ᆰ" },
+      { "first": "ᆯ", "second": "ᆷ", "result": "ᆱ" },
+      { "first": "ᆯ", "second": "ᆸ", "result": "ᆲ" },
+      { "first": "ᆯ", "second": "ᆺ", "result": "ᆳ" },
+      { "first": "ᆯ", "second": "ᇀ", "result": "ᆴ" },
+      { "first": "ᆯ", "second": "ᇁ", "result": "ᆵ" },
+      { "first": "ᆯ", "second": "ᇂ", "result": "ᆶ" },
+      { "first": "ᆸ", "second": "ᆺ", "result": "ᆹ" },
+      { "first": "ᆺ", "second": "ᆺ", "result": "ᆻ" }
+    ]
+  },
+  "key_meta": {
+    "q": {"galma": {"jung": "ㅒ"}},
+    "w": {"galma": {"jung": "ㅑ"}},
+    "e": {"galma": {"jung": "ㅕ"}},
+    "r": {"galma": {"jung": "ㅐ"}},
+    "t": {"galma": {"jung": "ㅓ"}},
+    "i": {"vowel_combine_head": true, "galma": {"jung": "ㅢ"}},
+    "o": {"vowel_combine_head": true, "galma": {"jung": "ㅜ"}},
+    "p": {"vowel_combine_head": true, "galma": {"jung": "ㅗ"}},
+    "a": {"galma": {"jung": "ㅠ"}},
+    "s": {"galma": {"jung": "ㅖ"}},
+    "d": {"galma": {"jung": "ㅣ"}},
+    "f": {"galma": {"jung": "ㅏ"}},
+    "g": {"galma": {"jung": "ㅡ"}},
+    "x": {"galma": {"jung": "ㅛ"}},
+    "c": {"galma": {"jung": "ㅔ"}},
+    "v": {"galma": {"jung": "ㅗ"}},
+    "b": {"galma": {"jung": "ㅜ"}},
+    "/": {"vowel_combine_head": true, "galma": {"jung": "ㅗ"}}
+  }
+}

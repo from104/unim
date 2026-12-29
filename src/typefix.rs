@@ -244,29 +244,55 @@ pub fn eng_to_kor(text: &str, korean_layout: &str, english_layout: &str) -> Stri
 /// * `english_layout` - 영어 키보드 레이아웃
 #[must_use]
 pub fn kor_to_eng(text: &str, korean_layout: &str, english_layout: &str) -> String {
-    let en_keymap = crate::config::english_layout_keymap_name(english_layout);
-    let resolved = crate::keystroke::resolve_korean_keymap(korean_layout, &en_keymap);
-    let by_table = |t: &str| korean_to_keystrokes(t, &resolved.keyboard_map, resolved.is_three_bul);
+    KorToEng::new(korean_layout, english_layout).convert(text)
+}
 
-    if !resolved.key_meta.values().any(|m| m.galma.as_ref().is_some_and(|g| !g.is_empty())) {
-        return by_table(text);
+/// [`kor_to_eng`] 의 준비된 판. 자판을 한 번만 읽고 찾은 키열을 기억하므로 여러 줄을 바꿀 때 쓴다.
+pub struct KorToEng {
+    keymap: crate::keystroke::ResolvedKoreanKeymap,
+    galma: bool,
+    sim: KoreanSimulator,
+    seen: HashMap<char, String>,
+}
+
+impl KorToEng {
+    #[must_use]
+    pub fn new(korean_layout: &str, english_layout: &str) -> Self {
+        let en_keymap = crate::config::english_layout_keymap_name(english_layout);
+        let keymap = crate::keystroke::resolve_korean_keymap(korean_layout, &en_keymap);
+        let galma = keymap.key_meta.values().any(|m| m.galma.as_ref().is_some_and(|g| !g.is_empty()));
+        Self { keymap, galma, sim: KoreanSimulator::from_layouts(korean_layout, english_layout), seen: HashMap::new() }
     }
-    // 갈마들이 자판은 받침을 Shift 없는 모음 글쇠로 친다(3-P3 「넣」 = `hrd`). 배열 표를 거꾸로 읽으면
-    // `hrD` 가 나오므로 음절마다 실제 키열을 찾는다. 영문으로 치려던 글은 대개 소문자라 Shift 없는
-    // 키열을 먼저 찾는다. 음절이 아닌 글자는 표를 쓴다.
-    let mut sim = KoreanSimulator::from_layouts(korean_layout, english_layout);
-    let mut seen: HashMap<char, String> = HashMap::new();
-    text.chars()
-        .map(|c| {
-            seen.entry(c)
-                .or_insert_with(|| {
-                    syllable_keystrokes_in(&mut sim, c, false)
-                        .or_else(|| syllable_keystrokes_with(&mut sim, c))
-                        .unwrap_or_else(|| by_table(&c.to_string()))
-                })
-                .clone()
-        })
-        .collect()
+
+    pub fn convert(&mut self, text: &str) -> String {
+        let mut out = String::new();
+        for c in text.chars() {
+            if !self.seen.contains_key(&c) {
+                let keys = self.keys_for(c);
+                self.seen.insert(c, keys);
+            }
+            out.push_str(&self.seen[&c]);
+        }
+        out
+    }
+
+    fn keys_for(&mut self, c: char) -> String {
+        let by_table = korean_to_keystrokes(&c.to_string(), &self.keymap.keyboard_map, self.keymap.is_three_bul);
+        if split_syllable(c).is_none() {
+            return by_table;
+        }
+        // 갈마들이 자판은 받침을 Shift 없는 모음 글쇠로 친다(3-P3 「넣」 = `hrd`). 배열 표를 거꾸로 읽으면
+        // `hrD` 가 나오므로 음절마다 실제 키열을 찾는다. 영문으로 치려던 글은 대개 소문자라 Shift 없는
+        // 키열을 먼저 찾는다.
+        if self.galma && let Some(keys) = syllable_keystrokes_in(&mut self.sim, c, false) {
+            return keys;
+        }
+        // 표로 만든 키열이 그 음절이 되지 않는 자판이 있다(안마태의 `ㅋ`=`ㄱ`+`ㅎ`, 390 의 `왜`). 이때만 찾는다.
+        if !self.galma && self.sim.convert(&by_table) == c.to_string() {
+            return by_table;
+        }
+        syllable_keystrokes_with(&mut self.sim, c).unwrap_or(by_table)
+    }
 }
 
 /// 한글 음절 하나를 치려면 어떤 키를 눌러야 하는지 — 자판의 키→자모 맵에서 **검색**한다.

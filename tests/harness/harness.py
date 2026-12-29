@@ -360,6 +360,21 @@ class Injector:
                 keyname = str(kc)
         self._run("key", "--clearmodifiers", "--delay", self.delay, keyname)
 
+    @staticmethod
+    def num_lock(on: bool) -> None:
+        """NumLock 을 켜거나 끈다. 글쇠로 뒤집으면 앞 시나리오가 남긴 상태에 따라 반대가 된다."""
+        import ctypes
+        x11 = ctypes.CDLL("libX11.so.6")
+        x11.XOpenDisplay.restype = ctypes.c_void_p
+        x11.XkbLockModifiers.argtypes = [ctypes.c_void_p] + [ctypes.c_uint] * 3
+        x11.XCloseDisplay.argtypes = [ctypes.c_void_p]
+        dpy = x11.XOpenDisplay(None)
+        if not dpy:
+            raise RuntimeError("X 디스플레이를 열 수 없다")
+        use_core_kbd, mod2 = 0x100, 1 << 4
+        x11.XkbLockModifiers(dpy, use_core_kbd, mod2, mod2 if on else 0)
+        x11.XCloseDisplay(dpy)
+
     def rollover(self, keys: list[str], gap_ms: int = 15) -> None:
         """keys 를 겹쳐 누른다: k1↓ k2↓ k1↑ k3↓ k2↑ … 마지막↑. 한 번의 xdotool 호출."""
         args: list[str] = []
@@ -598,6 +613,11 @@ def _wait_for(app: RunningApp, field: str, expect: dict,
     return False, last, timeout_ms
 
 
+# 숫자패드 글쇠의 X 키코드(evdev + 8). E 는 숫자패드 Enter.
+PAD_KEYCODES = {"7": "79", "8": "80", "9": "81", "-": "82", "4": "83", "5": "84", "6": "85", "+": "86",
+                "1": "87", "2": "88", "3": "89", "0": "90", ".": "91", "*": "63", "/": "106", "E": "104"}
+
+
 def run_scenario(app_name: str, sc: dict, *,
                  allow_layout_change: bool = False,
                  keep_open: bool = False) -> ScenarioResult:
@@ -757,6 +777,8 @@ def run_scenario(app_name: str, sc: dict, *,
         # 그대로 리터럴 문자로 커밋되는 사례가 있다(2026-09 실측, 로컬 docker
         # 에서는 재현 안 됨 — CPU 여유 차이로 추정). 기본값 0 이라 실세션은
         # 영향 없고, CI 는 functional-test.sh 가 UNIM_HARNESS_SETTLE_MS 를 심는다.
+        if "num_lock" in sc:
+            inj.num_lock(bool(sc["num_lock"]))
         settle_ms = int(os.environ.get("UNIM_HARNESS_SETTLE_MS", "0"))
         if settle_ms > 0:
             time.sleep(settle_ms / 1000.0)
@@ -771,6 +793,11 @@ def run_scenario(app_name: str, sc: dict, *,
             elif "key" in step:
                 inj.key(step["key"])
                 action = f"key {step['key']}"
+            elif "pad" in step:
+                # 숫자패드 글쇠. 키심으로 넣으면 xdotool 이 NumLock 을 건드리므로 키코드로 넣는다.
+                for k in step["pad"]:
+                    inj.key(PAD_KEYCODES[k])
+                action = f"pad {step['pad']}"
             elif "rollover" in step:
                 # 사람의 빠른 타자처럼 앞 키를 떼기 전에 다음 키를 누른다(키 겹침).
                 inj.rollover(step["rollover"], int(step.get("gap_ms", 15)))
@@ -879,7 +906,7 @@ def run_scenario(app_name: str, sc: dict, *,
                     break
             else:
                 raise RuntimeError(
-                    f"스텝 {i}: key/keys/click/mode/wait/trigger/external/voice_wav/voice_serve 중 하나가 필요하다")
+                    f"스텝 {i}: key/keys/pad/click/mode/wait/trigger/external/voice_wav/voice_serve 중 하나가 필요하다")
 
             expect = step.get("expect")
             check_field = step.get("field", field)
@@ -920,6 +947,8 @@ def run_scenario(app_name: str, sc: dict, *,
         if running and not keep_open:
             running.stop()
         try:
+            if sc.get("num_lock"):
+                Injector.num_lock(False)
             set_mode(saved_mode)
             if saved_layout is not None:
                 set_config("korean_layout", saved_layout)

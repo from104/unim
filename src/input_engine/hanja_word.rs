@@ -59,6 +59,16 @@ impl InputEngine {
         self.learn_obs = None; // 중간 확정·리셋 — 학습 관측은 끊긴다
     }
 
+    /// 커서 앞 글이 엔진이 기억하는 것과 달라졌을 수 있다(앱이 직접 처리한 키, 클릭, 엔진 밖의 삽입·교체).
+    ///
+    /// 커서 앞 글을 지우는 근거로 쓰는 기억을 모두 버린다: 최근 확정 음절(한자 단어), 상용구 꼬리,
+    /// 모음 끌어오기 키열. 키가 엔진에 오지 않는 호스트(TSF `OnTestKeyDown`)가 직접 부른다.
+    pub fn forget_text_before_caret(&mut self) {
+        self.recent_clear();
+        self.snippet_reset();
+        self.forget_vowel_pull_run();
+    }
+
     /// 버퍼 끝 1자를 제거합니다 (Backspace 통과 — 앱이 커서 앞 1자를 지웠다).
     pub(super) fn recent_pop(&mut self) {
         self.recent_syllables.pop();

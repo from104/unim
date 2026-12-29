@@ -1,0 +1,48 @@
+[
+  {"name": "pad-cheonjiin", "layout": "ko_2bulstd", "field": "core.plain", "num_lock": true,
+   "config": {"korean_keypad_layout": "ko_pad_cheonjiin"},
+   "desc": "숫자패드 천지인 — 거듭 누르기·모음 획·받침 넘김, + 확정, 조합 없는 - 는 앱에 Backspace, / 는 한/영",
+   "steps": [
+    {"pad": "2278", "expect": {"preedit": "하", "rendered": "하"}},
+    {"pad": "5", "expect": {"rendered": "한"}},
+    {"pad": "49", "expect": {"rendered": "한그"}},
+    {"pad": "55", "expect": {"rendered": "한글"}},
+    {"pad": "+", "expect": {"preedit": "", "committed": "한글"}},
+    {"pad": "-", "expect": {"preedit": "", "committed": "한"}},
+    {"pad": "+", "expect": {"committed": "한 "}},
+    {"pad": "/47", "expect": {"committed": "한 47"}},
+    {"pad": "/478222", "expect": {"rendered": "한 47갔"}},
+    {"pad": "--", "expect": {"rendered": "한 47갓"}}
+   ]},
+  {"name": "pad-with-main-layout", "layout": "ko_2bulstd", "field": "core.plain", "num_lock": true,
+   "config": {"korean_keypad_layout": "ko_pad_naratgul"},
+   "desc": "숫자패드 나랏글과 본 자판(두벌식)을 번갈아 써도 조합이 섞이지 않는가",
+   "steps": [
+    {"pad": "79", "expect": {"preedit": "가"}},
+    {"keys": ["s", "k"], "expect": {"committed": "가", "preedit": "나"}},
+    {"pad": "79", "expect": {"committed": "가나", "preedit": "가"}},
+    {"key": "space", "expect": {"committed": "가나가 ", "preedit": ""}}
+   ]},
+  {"name": "pad-password-digits", "layout": "ko_2bulstd", "field": "core.password", "num_lock": true,
+   "config": {"korean_keypad_layout": "ko_pad_cheonjiin"},
+   "known_fail": {"xim": "XIM 은 비밀번호 칸을 알리지 않는다(password-no-atf 와 같은 한계)"},
+   "desc": "비밀번호 칸에서는 키패드 자판이 꺼지고 숫자가 그대로 들어가는가",
+   "steps": [
+    {"pad": "478", "expect": {"committed": "478", "preedit": ""}}
+   ]},
+  {"name": "pad-hanja-popup", "layout": "ko_2bulstd", "field": "core.plain", "num_lock": true,
+   "field_by_app": {"gtk3": "native.entry", "gtk4": "native.entry"},
+   "config": {"korean_keypad_layout": "ko_pad_cheonjiin"},
+   "desc": "숫자패드 `*` 는 한자 키와 같다 — F9 로 한 번 바꾼 뒤에도 `*` 로 확정된 앞 음절까지 낱말로 바꾼다. 기호 팝업에서 `-` 는 되돌린 초성만 지우고 앞 글은 남긴다",
+   "steps": [
+    {"pad": "4785478", "expect": {"committed": "간"}},
+    {"key": "F9"},
+    {"pad": "1", "expect": {"committed": "間架", "preedit": ""}},
+    {"pad": "4785478", "expect": {"committed": "間架간"}},
+    {"pad": "*"},
+    {"pad": "1", "expect": {"committed": "間架間架", "preedit": ""}},
+    {"pad": "4"},
+    {"pad": "*"},
+    {"pad": "-", "expect": {"committed": "間架間架", "preedit": "", "rendered": "間架間架"}}
+   ]}
+]

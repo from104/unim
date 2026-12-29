@@ -1055,6 +1055,28 @@ Register text you use often under a short abbreviation, then type the abbreviati
 - Standard legacy fields (WinForms and others) do not expand snippets. When nothing expands, what you typed stays as is.
 <!-- @endplatform -->
 
+### 4.8 Hangul on the numeric keypad (Cheonjiin, Naratgul, Sky)
+
+Types Hangul on the numeric keypad with a phone layout. Choose a layout in the settings app under Layout, "Numeric keypad layout", to turn it on. The usual Korean layout keeps working.
+
+The 7 8 9 keys act as the top phone row (1 2 3). On Cheonjiin, `한` is `2` `2` `7` `8` `5`. Set "Key arrangement" to "Same digit" to match the digits on a phone instead.
+
+| Keypad key | What it does |
+|------|------|
+| `0`-`9` `.` `*` | The twelve keys of the layout. The picture on the settings page shows the letters on each key |
+| `+` | Commits while composing, otherwise types a space. Use it to start a new letter with the same key |
+| `-` | Undoes one press. When nothing is being composed, deletes the previous character |
+| `/` | Switches Korean/English. To type digits, switch to English |
+| `Enter` | New line |
+
+- Works only while NumLock is on and in Korean mode. In password fields the keypad types digits.
+- While Hanja or symbol candidates are open, digits pick a candidate, `0` goes to the next page and `/` cancels.
+- Set a time under "New letter after a pause" to make the same key start a new letter after that pause.
+- AutoTypeFix does not change text typed on the numeric keypad.
+<!-- @platform:windows -->
+- In apps that cannot compose two syllables at once, such as KakaoTalk and consoles, consonants that fit as a final come first.
+<!-- @endplatform -->
+
 ---
 
 ## 5. Settings GUI Tour
@@ -1107,6 +1129,7 @@ Eleven pages (left-hand navigation; "Voice Input" appears only in builds that su
 | **Layout** | Add a layout from a file | Pick a layout file (`.json`) that you downloaded or exported from Keymap Studio, and it appears in the Korean layout list right away. If a layout with the same name exists, you are asked before it is replaced |
 | **Layout options** | Per-layout rule set | Shown only when the selected layout has options. Layout-specific dynamic options (e.g. Sebeolsik 390's "sun-arae batchim") appear here |
 | **Splitting double consonants** | Lone double consonant: follow layout / on / off | When only a double consonant made by tapping the same consonant twice is being composed, Space commits two single consonants (ㄱㄱ). Shown only for layouts with double-initial rules (Sebeolsik, 2-set no-shift). The default "follow layout" uses the layout's value (off in every built-in layout) |
+| **Numeric keypad layout** | Type Hangul on the numeric keypad / Key arrangement / New letter after a pause | Types Hangul on the numeric keypad with Cheonjiin, Naratgul or Sky (§4.8). Default `Off` |
 | **Moachigi (chord input)** | Enable moachigi / Bidirectional jamo combine / chord-window slider | Shown only for layouts that support moachigi |
 
 ### 5.2 Page 2 — Input Behavior
@@ -1312,7 +1335,8 @@ An on-screen keyboard that types into the app you are using. Open **UNIM Screen 
 
 It sends **keys**, not characters, so Korean composition, Hanja, AutoTypeFix and snippets work exactly as on a physical keyboard. The keys show your current layout, and the app you are typing in stays active.
 
-- **Layout**: full, compact, one-hand or number pad. "Position" colours Sebeolsik keys by initial, vowel and final.
+- **Layout**: full, compact, one-hand, number pad or Korean keypad. "Position" colours Sebeolsik keys by initial, vowel and final.
+- **Korean keypad**: type Hangul with twelve keys, as on a phone. Each press of "Keypad" switches between Cheonjiin, Naratgul, Sky and off. This is the same setting as "Numeric keypad layout" in the settings app (§4.8), so it also applies to your physical keypad. Press "Next letter" between two letters on the same key. With dwell click on, staying on a key steps through its letters (`ㄱ`, `ㅋ`, `ㄲ`). If NumLock is off, it is turned on and stays on. Password fields get digits from this board, so switch to the number pad or compact board there.
 - **Shift, Ctrl, Alt**: press once for the next key only, twice to lock until pressed again. For dragging or games that need a key held down, use "Keep held". Held keys are released by themselves after a set time.
 - **View only**: shows the layout without sending keys. "See-through" and "Click-through" let you keep it over another window. Opening the screen keyboard again turns click-through off.
 - **Ways to press** (under Settings): dwell click, type on press instead of release, minimum press time, ignore repeated presses, scanning with one or two switches, gamepad buttons as switches.
@@ -1404,7 +1428,7 @@ The **settings window (§5)** is the supported way to change settings. On the co
 
 Pick one on the **Layout** page of the settings window.
 
-- Korean: Dubeolsik standard (`ko_2bulstd`), Dubeolsik no-shift (`ko_2bul_noshift`), Sebeolsik 390, Sebeolsik 391, Sebeolsik no-shift
+- Korean: Dubeolsik standard (`ko_2bulstd`), Dubeolsik no-shift (`ko_2bul_noshift`), Sebeolsik 390, Sebeolsik 391, Sebeolsik no-shift, Ahnmatae, 3-P3, 3-P2, Sin-Sebeolsik P2, 3-87, 3-89, Ahn Jong-hyeok No-shift, 3-95 (Kim Chang-yong), 3-2011, 3-2012, Hangul Munhwawon 314, 3-2014, 3-2015, 3-2015M, 3-2015P, 3-18Na, Sin-Sebeolsik 1995, Sin-Sebeolsik 2003, Sin-Sebeolsik 2012, Sin-Sebeolsik 2015
 - English: QWERTY, Dvorak, Colemak, Colemak-DH, Workman
 
 ### 7.2 Editing the config file
@@ -1427,7 +1451,7 @@ Saving is enough — the change **is picked up shortly afterwards**, with no reb
 <!-- @platform:linux -->
 ## 7. CLI usage (`unim-cli`)
 
-Two purposes: (1) Korean↔English conversion filter, (2) settings management.
+Converts between Korean text and keystrokes, and manages settings, layouts, word lists and snippets. `unim-cli --help` lists the commands and `unim-cli <command> --help` explains one.
 
 ### 7.1 Conversion filter
 
@@ -1436,18 +1460,24 @@ echo "dkssudgktpdy" | unim-cli                # English → Korean (default)
 echo "안녕하세요"   | unim-cli -d              # Korean → English
 echo "ekswn"       | unim-cli -k 2bul         # Dubeolsik (default)
 echo "j;ax"        | unim-cli -k 390          # Sebeolsik 390
-unim-cli -o out.txt input.txt                 # File I/O
+unim-cli -o out.txt input.txt                 # File I/O (both may be the same file)
+unim-cli convert --text dkssud                # Convert the given text
 ```
 
 Supported layouts:
-- Korean: `2bul`, `390`, `391`, `noshift` (Sebeolsik no-shift)
+- Korean: `2bul`, `390`, `391`, `noshift` (Sebeolsik no-shift), `anmatae` (Ahnmatae). For any other built-in or user layout, give its name (e.g. `-k ko_3bul_p3`); `unim-cli layout list` shows the names
 - English: `qwerty`, `dvorak`, `colemak`, `colemak_dh`, `workman`
 
 ### 7.2 Settings management
 
 ```bash
-# Show the full current config (or grep for a specific key)
+# Show every setting, or just one
 unim-cli config show
+unim-cli config get korean-layout
+
+# List keys and accepted values, put a setting back to its default
+unim-cli config keys
+unim-cli config unset auto-typefix
 
 # Set a value — key names take kebab-case (hyphens) only
 unim-cli config set auto-typefix true
@@ -1460,18 +1490,40 @@ unim-cli config set commit-unit word
 # Hanja output format — see 4.2
 unim-cli config set hanja-output-format hangul-hanja
 
+# Numeric keypad layout (off, ko_pad_cheonjiin, ko_pad_naratgul, ko_pad_sky) — see 4.8
+unim-cli config set korean-keypad-layout ko_pad_cheonjiin
+
 # AutoTypeFix toggle hotkeys (comma-separated; modifier combos allowed) — see 4.4
 unim-cli config set auto-typefix-toggle-keys "Shift+F8"
 unim-cli config set auto-typefix-forward-toggle-keys F10
 unim-cli config set auto-typefix-reverse-toggle-keys F11
 
 # Layout profile management
-unim-cli config layout list                    # built-in + user profiles
-unim-cli config layout describe ko_3bul390     # profile details
-unim-cli config layout validate my.json        # validate a custom layout
+unim-cli layout list                    # built-in + user profiles
+unim-cli layout describe ko_3bul390     # profile details
+unim-cli layout validate my.json        # validate a custom layout
 ```
 
+> `unim-cli config reset` resets every setting. It asks first and keeps the current file as `config.json.backup-…`.
+>
 > Setting changes apply to the daemon immediately. config.json ↔ `unim-cli` ↔ the settings GUI (`unim-settings`) are kept in sync at all three points by design.
+
+### 7.3 Scripts and AI agents
+
+Add `--json` to any command to get exactly one JSON object on standard output.
+
+```bash
+unim-cli config keys --json                       # accepted values and default of every key
+unim-cli config set auto-typefix false --json
+# {"ok":true,"data":{"key":"auto-typefix","value":false,"changed":[…]},"warnings":[]}
+unim-cli config set auto-typefx true --json       # ok is false on failure
+# {"ok":false,"error":{"code":"unknown_key","message":"…","hint":"…"},"warnings":[]}
+```
+
+- Exit codes: 0 success, 1 failure, 2 wrong usage. If any of several items fails, the exit code is 1
+- Decide by `error.code`. `message` is for people and depends on the language
+- Commands that delete or reset need `-y` when not run in a terminal
+- Several commands may run at the same time without losing each other's changes
 <!-- @endplatform -->
 
 ---

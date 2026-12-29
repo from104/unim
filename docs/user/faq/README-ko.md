@@ -247,7 +247,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup.zip" -DestinationPath
 
 ### 내장 한국어 자판
 
-`ko_2bulstd`(두벌식 표준), `ko_2bul_noshift`(두벌식 순아래, Shift 없이 입력), `ko_3bul390`(세벌식 390), `ko_3bul391`(세벌식 391), `ko_3bul_noshift`(세벌식 순아래), `ko_3bul_anmatae`(안마태, 모아치기).
+`ko_2bulstd`(두벌식 표준), `ko_2bul_noshift`(두벌식 순아래, Shift 없이 입력), `ko_3bul390`(세벌식 390), `ko_3bul391`(세벌식 391), `ko_3bul_noshift`(세벌식 순아래), `ko_3bul_anmatae`(안마태, 모아치기), `ko_3bul_p3`(3-P3), `ko_3bul_p2`(3-P2), `ko_3bul_sin3_p2`(신세벌식 P2), `ko_3bul_87`(3-87), `ko_3bul_89`(3-89), `ko_3bul_sun1990`(안종혁 순아래), `ko_3bul_95`(3-95 (김창용)), `ko_3bul_2011`(3-2011), `ko_3bul_2012`(3-2012), `ko_3bul_314`(한글문화원 314), `ko_3bul_2014`(3-2014), `ko_3bul_2015`(3-2015), `ko_3bul_2015m`(3-2015M), `ko_3bul_2015p`(3-2015P), `ko_3bul_18na`(3-18Na), `ko_3bul_sin3_1995`(신세벌식 1995), `ko_3bul_sin3_2003`(신세벌식 2003), `ko_3bul_sin3_2012`(신세벌식 2012), `ko_3bul_sin3_2015`(신세벌식 2015).
 
 #### 두벌식 순아래 (`ko_2bul_noshift`)
 
@@ -262,6 +262,43 @@ Shift 없이 치는 두벌식이다. 자판 배열은 표준 두벌식과 같고
 | `ㅎㅏㄱㄱㅛㅛㅛ` | 학교ㅛㅛ | 같은 모음을 세 번 치면 늘여 쓴 것으로 보고 끌어오기를 되돌린다. `unim-cli config set korean-vowel-pull-stretch-cancel false` 로 끌 수 있다 |
 
 IBus 로 연결된 앱과 Windows 의 옛 입력란·IMM32 앱(터미널 제외)에서는 이미 확정된 앞 글자를 고칠 수 없어 끌어오지 않고 친 그대로 둔다. Windows 터미널에서는 낱말을 치는 중에 마우스를 움직이거나 누르면 끌어오지 않는다.
+
+#### 3-P3·3-P2·신세벌식 P2 (갈마들이)
+
+[팥알](https://pat.im) 님이 만든 세벌식 자판이다. 글쇠 하나가 첫소리 뒤에서는 모음, 모음 뒤에서는 받침이 되어 Shift 를 덜 누른다. 세 자판 모두 `h` `r` `d` 를 치면 `넣` 이 된다.
+
+| 자판 | 특징 | 배열표 |
+|------|------|------|
+| 3-P3 (`ko_3bul_p3`) | 공세벌식 계열. 숫자는 Shift 와 함께 오른손 세 줄(숫자패드 모양) | [pat.im/1128](https://pat.im/1128) |
+| 3-P2 (`ko_3bul_p2`) | 한글 배열은 3-P3 과 같다. 숫자는 Shift 와 함께 오른손 두 줄 | [pat.im/1128](https://pat.im/1128) |
+| 신세벌식 P2 (`ko_3bul_sin3_p2`) | 한글을 치는 데 숫자열과 Shift 를 쓰지 않는다 | [pat.im/1136](https://pat.im/1136) |
+
+설정 앱 「자판 옵션」에서 「겹받침 확장」(`double_final_ext`)을 켜면 모음 뒤에서 Shift 와 함께 겹받침을 한 번에 넣는다(3-P3 에서 `m` `f` `E` = `핥`). 원 자판의 기호 확장 배열과 옛한글은 지원하지 않는다.
+
+#### 그 밖의 세벌식 자판
+
+여러 사람이 만든 세벌식 자판이다. 배열표와 대조해 넣었고, 자판마다 만든 이와 출처를 자판 파일에 적었다.
+
+| 자판 | 만든 이 | 특징 | 배열표 |
+|------|------|------|------|
+| 3-87 (`ko_3bul_87`) | 공병우 (1980년대) | 공병우가 1980년대에 만들어 한글 문화원이 처음 보급한 공세벌식. 한글 1.2 등에 들어간 배열을 따른다 | [pat.im/1145](https://pat.im/1145) |
+| 3-89 (`ko_3bul_89`) | 한글 문화원 (1989) | 한글 문화원이 1989년에 IBM PC 용으로 보급한 공세벌식. 세벌식 390 의 바로 앞 배열이다 | [pat.im/1363](https://pat.im/1363) |
+| 안종혁 순아래 (`ko_3bul_sun1990`) | 안종혁 (1990) | 안종혁이 세벌식 390 을 바탕으로 1990년에 만든 순아래 자판. 모든 받침을 Shift 없이 친다 | [pat.im/1365](https://pat.im/1365) |
+| 3-95 (김창용) (`ko_3bul_95`) | 김창용 (1995) | 김창용이 1995년에 제안한 공세벌식 개선안. 한글은 세벌식 최종(391), 숫자는 390 을 따르고 기호는 영문 자판에 맞췄다 | [pat.im/1369](https://pat.im/1369) |
+| 3-2011 (`ko_3bul_2011`) | 팥알 (pat.im) | 팥알이 세벌식 최종(391)을 다듬은 문장용 공세벌식 | [pat.im/855](https://pat.im/855) |
+| 3-2012 (`ko_3bul_2012`) | 팥알 (pat.im) | 팥알이 세벌식 390 을 다듬은 공세벌식. 숫자는 Shift 와 함께 오른손 두 줄, 기호는 영문 자판에 가깝다 | [pat.im/938](https://pat.im/938) |
+| 한글문화원 314 (`ko_3bul_314`) | 한글문화원 (2014) | 한글문화원이 2014년에 표준안으로 제안한 공세벌식 | [pat.im/1372](https://pat.im/1372) |
+| 3-2014 (`ko_3bul_2014`) | 팥알 (pat.im) | 팥알이 만든 갈마들이 공세벌식. 모든 홑받침을 Shift 없이 친다(k f d = 갇) | [pat.im/1088](https://pat.im/1088) |
+| 3-2015 (`ko_3bul_2015`) | 소인배 (2015) | 소인배가 3-2014 의 홑받침 자리를 다듬은 갈마들이 공세벌식(k f d = 갛). 제작자가 함께 제안한 된소리 추가 조합과 겹받침 역순 조합은 넣지 않았다 | [pat.im/1374](https://pat.im/1374) |
+| 3-2015M (`ko_3bul_2015m`) | 메탈리쟈 (2015) | 메탈리쟈가 3-2015 의 ㅓ·ㅐ 자리를 세벌식 390·최종과 같게 되돌린 갈마들이 공세벌식(k f d = 갛) | [pat.im/1374](https://pat.im/1374) |
+| 3-2015P (`ko_3bul_2015p`) | 팥알 (pat.im) | 팥알이 3-2015 의 겹받침 자리를 고친 갈마들이 공세벌식(k f d = 갛). 뒤이어 나온 자판이 3-P2 다 | [pat.im/1090](https://pat.im/1090) |
+| 3-18Na (`ko_3bul_18na`) | 나빌레라 (2018) | 나빌레라가 두벌식 배열을 그대로 두고 만든 세벌식. 모음 뒤에서 오른손 모음 글쇠가 받침이 되고, 거듭 치면 다른 받침이 된다(r k n = 갈, r k n n = 갘) | [kldp.org/node/160815](https://kldp.org/node/160815) |
+| 신세벌식 1995 (`ko_3bul_sin3_1995`) | 신광조 (1995) | 신광조가 1995년에 발표한 신세벌식 원안. 글쇠 하나로 모음과 받침을 치는 갈마들이를 처음 쓴 자판이다(k f a = 강) | [pat.im/1149](https://pat.im/1149) |
+| 신세벌식 2003 (`ko_3bul_sin3_2003`) | 박경남 (2003) | 박경남이 고친 신세벌식(박경남 수정 신세벌식). 2000년대에 원안보다 더 널리 쓰였다(k f a = 강) | [pat.im/1149](https://pat.im/1149) |
+| 신세벌식 2012 (`ko_3bul_sin3_2012`) | 팥알 (pat.im) | 팥알이 신세벌식 2003 을 다듬어 3-2012 와 비슷하게 맞춘 신세벌식(k f a = 강) | [pat.im/978](https://pat.im/978) |
+| 신세벌식 2015 (`ko_3bul_sin3_2015`) | 소인배 (2015) | 소인배가 모음을 아랫글, 받침을 윗글 자리에 두어 새로 짠 신세벌식(k f e = 강). 제작자가 함께 제안한 된소리 추가 조합과 겹받침 역순 조합은 넣지 않았다 | [pat.im/1104](https://pat.im/1104) |
+
+배열표에 비어 있는 Shift 자리는 Shift 없이 친 글자가 나온다. 원 자판의 기호 확장 배열과 옛한글, 아래아는 지원하지 않는다. 3-2014 와 3-2015P 에서 같은 글쇠를 거듭 쳐 겹받침을 넣는 방식도 넣지 않았다. 괄호 안의 글쇠는 QWERTY 자리다.
 
 > 참고: 쿼티형 세벌식(`ko_3bul_qwerty`)은 빌트인이 아닌 연구 자료로만 보존된다.
 > `docs/references/keymaps/ko_3bul_qwerty_v2.json`을 `~/.config/unim/layouts/ko_3bul_qwerty.json`으로 복사하면 사용자 프로필로 활성화된다.
@@ -279,7 +316,7 @@ IBus 로 연결된 앱과 Windows 의 옛 입력란·IMM32 앱(터미널 제외)
 
 ```bash
 # 검증
-unim-cli config layout validate ~/.config/unim/layouts/my.json
+unim-cli layout validate ~/.config/unim/layouts/my.json
 # 활성화
 unim-cli config set korean-layout my
 ```
@@ -297,9 +334,9 @@ New-Item -ItemType Directory -Force -Path "$env:APPDATA\unim\layouts"
 explorer "$env:APPDATA\unim\layouts"
 ```
 
-- 0.5.1 부터 명령줄 도구 `unim-cli` 가 Windows 설치본에 들어 있다(설치 때 PATH 등록, 새 터미널부터). 위의 `unim-cli config layout validate` 로 검증하고 `set` 으로 고를 수 있다.
+- 0.5.1 부터 명령줄 도구 `unim-cli` 가 Windows 설치본에 들어 있다(설치 때 PATH 등록, 새 터미널부터). 위의 `unim-cli layout validate` 로 검증하고 `set` 으로 고를 수 있다.
 - 자판 선택은 **설정 창 → 「자판」 페이지** 에서 한다.
-- 사용자 자판은 Windows 쪽에서 아직 손이 덜 탄 영역이다. 자판이 목록에 안 보이면 JSON 문법 오류일 가능성이 높으니, 먼저 `unim-cli config layout validate` 로 검증해 보는 편이 확실하다.
+- 사용자 자판은 Windows 쪽에서 아직 손이 덜 탄 영역이다. 자판이 목록에 안 보이면 JSON 문법 오류일 가능성이 높으니, 먼저 `unim-cli layout validate` 로 검증해 보는 편이 확실하다.
 <!-- @endplatform -->
 
 스키마 상세는 [`docs/archive/plans/LAYOUT_PROFILE_V1.md`](../../archive/plans/LAYOUT_PROFILE_V1.md).

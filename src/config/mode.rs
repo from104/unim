@@ -143,6 +143,44 @@ impl UnpackLoneDouble {
     }
 }
 
+/// 키패드 자판을 숫자패드에 놓는 방법. 휴대폰은 맨 윗줄이 1·2·3, 숫자패드는 7·8·9 라 둘이 어긋난다.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KeypadArrangement {
+    /// 자리를 맞춘다: 숫자패드 맨 윗줄(7·8·9)이 휴대폰 맨 윗줄(1·2·3) 구실을 한다 (기본).
+    #[default]
+    Position,
+    /// 숫자를 맞춘다: 숫자패드 1 이 휴대폰 1 구실을 한다 (줄이 위아래로 뒤집힌다).
+    Digit,
+}
+
+impl KeypadArrangement {
+    /// 설정 문자열(`position`·`digit`, 대소문자 무시)을 읽는다.
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        match s.trim().to_ascii_lowercase().as_str() {
+            "position" => Some(Self::Position),
+            "digit" => Some(Self::Digit),
+            _ => None,
+        }
+    }
+
+    /// 설정 문자열.
+    #[must_use]
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Position => "position",
+            Self::Digit => "digit",
+        }
+    }
+
+    /// 사용 가능한 모든 값을 반환합니다.
+    #[must_use]
+    pub fn all() -> &'static [KeypadArrangement] {
+        &[Self::Position, Self::Digit]
+    }
+}
+
 /// 한자 출력 형식 — 한자 팝업에서 확정할 때 삽입하는 문자열의 서식.
 ///
 /// 단음절 변환과 한자 단어 변환 모두 동일하게 적용된다.

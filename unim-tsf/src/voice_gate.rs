@@ -71,6 +71,7 @@ pub fn interrupt_hint(keycode: KeyCode, m: ModifierState) -> Option<(u32, u32)> 
             keycode,
             KeyCode::Escape
                 | KeyCode::CapsLock
+                | KeyCode::NumLock
                 | KeyCode::Insert
                 | KeyCode::F1
                 | KeyCode::F2

@@ -88,6 +88,8 @@ impl InputEngine {
                 entry.category,
                 entry.characters.len()
             );
+            self.special_char_prefix =
+                self.preedit_cache.strip_suffix(&target_syllable).unwrap_or_default().to_string();
             self.special_char_target = target_syllable;
             self.special_char_candidates = entry.characters.to_vec();
             self.candidate_mode.special_char = true;
@@ -393,6 +395,12 @@ impl InputEngine {
         &self.special_char_target
     }
 
+    /// 특수문자 팝업을 취소할 때 확정할 글(조합 중이던 글 전체).
+    #[must_use]
+    pub fn special_char_cancel_text(&self) -> String {
+        format!("{}{}", self.special_char_prefix, self.special_char_target)
+    }
+
     /// 특수문자를 선택합니다.
     ///
     /// # 인자
@@ -401,13 +409,13 @@ impl InputEngine {
     ///
     /// # 반환
     ///
-    /// 선택된 특수문자. 유효하지 않은 인덱스면 None.
-    pub fn select_special_char(&mut self, index: usize) -> Option<char> {
+    /// 확정할 글: 함께 조합 중이던 앞 글 + 선택된 특수문자. 유효하지 않은 인덱스면 None.
+    pub fn select_special_char(&mut self, index: usize) -> Option<String> {
         if !self.candidate_mode.special_char || index >= self.special_char_candidates.len() {
             return None;
         }
 
-        let selected = self.special_char_candidates[index];
+        let selected = format!("{}{}", self.special_char_prefix, self.special_char_candidates[index]);
         unim_log!("ENGINE", "특수문자 선택: [{}]", index);
 
         // preedit(초성)을 제거
@@ -428,6 +436,7 @@ impl InputEngine {
         self.candidate_mode.special_char = false;
         self.special_char_candidates.clear();
         self.special_char_target.clear();
+        self.special_char_prefix.clear();
         self.popup_state = None;
 
         // preedit도 클리어

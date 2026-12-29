@@ -13,6 +13,7 @@ use super::string_model;
 use super::voice_models_ui;
 use super::atf_page::{pull_atf_from_ui, push_atf_controls_to_ui, push_atf_to_ui};
 use super::key_check::split_keys;
+use super::keypad_page::{pull_keypad_from_ui, push_keypad_to_ui};
 use super::layouts::{KoreanNames, is_noshift_layout, load_profile, moachigi_is_enabled, push_moachigi_to_ui, rule_set_items_for};
 use super::notify_page::{pull_notify_from_ui, push_notify_to_ui};
 use super::persist::{SaveOutcome, keep_typed_text, persist_and_report};
@@ -78,6 +79,8 @@ pub(super) fn init_compose_options(ui: &SettingsWindow, e: &EngineConfig) {
             .position(|f| *f == e.korean.hanja_output_format)
             .unwrap_or(0)).unwrap_or(i32::MAX),
     );
+
+    push_keypad_to_ui(ui, &e.korean);
 }
 
 /// 모드·자동 영문·접근성 콤보와 스위치의 값을 채운다(항목 목록과 글 칸은 빼고).
@@ -219,6 +222,7 @@ pub(super) fn wire_auto_save(
         let ul_all = UnpackLoneDouble::all();
         let ul_idx = usize::try_from(ui.get_unpack_lone_index()).unwrap_or(0).min(ul_all.len() - 1);
         e.korean.unpack_lone_double = ul_all[ul_idx];
+        pull_keypad_from_ui(&ui, &mut e.korean);
 
         // 한자 출력 형식 (漢字/한글(한자)/한자(한글)) — 콤보 인덱스 = HanjaOutputFormat::all() 순서.
         let hof_all = HanjaOutputFormat::all();

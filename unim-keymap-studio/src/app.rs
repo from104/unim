@@ -623,11 +623,10 @@ fn rebuild_dropdown(app: &Shared) {
                     )
                 })
             };
-            let builtin: Vec<_> = BUILTIN_NAMES.iter().filter_map(|n| entry(n)).collect();
+            let builtin: Vec<_> = BUILTIN_NAMES.iter().filter(|n| !reg.is_user_override(n)).filter_map(|n| entry(n)).collect();
             let user: Vec<_> = reg
                 .user_names()
                 .iter()
-                .filter(|n| !BUILTIN_NAMES.contains(&n.as_str()))
                 .filter_map(|n| entry(n))
                 .collect();
             sections.push(DropSection {
@@ -2112,6 +2111,7 @@ fn import_from_path(app: &Shared, path: &std::path::Path) {
                 ImportError::TooBig => t!("toast_import_invalid", err = t!("import_too_big")).to_string(),
                 ImportError::Invalid(why) => t!("toast_import_invalid", err = why).to_string(),
                 ImportError::Name(c) => name_conflict_text(c),
+                ImportError::OtherKind => name_conflict_text(NameConflict::UserExists),
             });
             return;
         }

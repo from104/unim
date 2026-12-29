@@ -14,9 +14,8 @@
 //! - 파일을 읽지 못하면 덮어쓰지 않는다. 내용이 깨진 파일은 `.broken-*` 으로 보관한다.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs::{File, OpenOptions, TryLockError};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
 /// 한글 → 즐겨찾기된 한자 집합
@@ -24,8 +23,8 @@ type Entries = BTreeMap<String, BTreeSet<String>>;
 
 /// 잠금·읽기 재시도 간격. 입력 처리 중이라 짧게 잡는다.
 const RETRY_INTERVAL: Duration = Duration::from_millis(10);
-/// 다른 엔진이 저장을 끝내기를 기다리는 횟수.
-const LOCK_TRIES: u32 = 20;
+/// 다른 엔진이 저장을 끝내기를 기다리는 시간.
+const LOCK_WAIT: Duration = Duration::from_millis(200);
 /// 토글 때 파일 읽기·쓰기 시도 횟수. 잠깐의 실패를 넘긴다 — 백신 검사, 옛 판이 쓰는 중인 파일,
 /// 다른 엔진이 읽는 순간의 교체 거부(Windows 는 열려 있는 파일로의 rename 을 거부할 수 있다).
 const IO_TRIES: u32 = 5;
@@ -140,7 +139,7 @@ impl HanjaBookmarkStore {
         // 링크로 관리하는 파일이면 잠금·보관·저장을 모두 실제 파일 자리에서 한다.
         let target = crate::atomic_io::resolve_write_target(path);
         // 저장이 끝날 때까지 잡고 있는다.
-        let _lock = lock_beside(&target)?;
+        let _lock = crate::atomic_io::lock_for_update(&target, LOCK_WAIT)?;
         let (mut entries, broken) = self.read_for_update()?;
         set_entry(&mut entries, hangul, hanja, on);
         let content = serde_json::to_string_pretty(&entries)?;
@@ -195,7 +194,7 @@ impl HanjaBookmarkStore {
 
     /// 테스트용: 경로 설정
     #[cfg(test)]
-    fn with_path(path: &Path) -> Self {
+    fn with_path(path: &std::path::Path) -> Self {
         Self::load_from_path(Some(path.to_path_buf()))
     }
 }
@@ -210,31 +209,6 @@ fn set_entry(entries: &mut Entries, hangul: &str, hanja: &str, on: bool) {
             entries.remove(hangul);
         }
     }
-}
-
-/// 읽고-고치고-쓰는 동안 잡는 프로세스 간 잠금(`<파일>.lock`). 파일을 놓으면 풀린다.
-///
-/// 저장이 rename 이라 본 파일 자체는 잠글 수 없다. 다른 엔진이 끝내 놓지 않으면 오류
-/// (겹쳐 쓰면 한쪽이 사라진다). 잠금 파일을 못 만들거나 잠금을 지원하지 않는 파일시스템이면
-/// `None` — 바로 앞에서 다시 읽으므로 겹칠 틈이 아주 짧아 그대로 진행한다.
-fn lock_beside(target: &Path) -> io::Result<Option<File>> {
-    if let Some(parent) = target.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    let mut name = target.as_os_str().to_owned();
-    name.push(".lock");
-    // append 만으로 열면 Windows 에서 잠글 수 없다(std `File::lock` 문서) — write 로 연다.
-    let Ok(file) = OpenOptions::new().create(true).truncate(false).write(true).open(name) else {
-        return Ok(None);
-    };
-    for _ in 0..LOCK_TRIES {
-        match file.try_lock() {
-            Ok(()) => return Ok(Some(file)),
-            Err(TryLockError::WouldBlock) => std::thread::sleep(RETRY_INTERVAL),
-            Err(TryLockError::Error(_)) => return Ok(None),
-        }
-    }
-    Err(io::ErrorKind::WouldBlock.into())
 }
 
 #[cfg(test)]
@@ -382,7 +356,7 @@ mod tests {
         let path = temp_path("locked.json");
         let _ = std::fs::remove_file(&path);
         let mut store = HanjaBookmarkStore::with_path(&path);
-        let held = lock_beside(&path).unwrap().expect("잠금이 실제로 걸려야 한다");
+        let held = crate::atomic_io::lock_for_update(&path, LOCK_WAIT).unwrap().expect("잠금이 실제로 걸려야 한다");
         assert!(!store.toggle("한", "韓"));
         assert!(!path.exists());
         drop(held);

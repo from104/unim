@@ -61,9 +61,11 @@ pub fn get_modifier_state() -> ModifierState {
         .unwrap_or_else(unim_windows_common::modifier::modifier_state_live)
 }
 
-/// 눌러도 글과 캐럿이 그대로인 키(수정자·CapsLock·NumLock·ScrollLock)인가.
+/// 눌러도 글과 캐럿이 그대로인 키인가: 수정자, CapsLock·NumLock·ScrollLock, Pause(0x13)·
+/// PrintScreen(0x2C), 볼륨(0xAD-0xAF)·재생(0xB0-0xB3).
 pub fn leaves_text_alone(vk: u16) -> bool {
-    KeyCode::from_win32_vk(vk).is_modifier() || matches!(vk, 0x10..=0x12 | 0x14 | 0x90 | 0x91)
+    KeyCode::from_win32_vk(vk).is_modifier()
+        || matches!(vk, 0x10..=0x14 | 0x2C | 0x90 | 0x91 | 0xAD..=0xB3)
 }
 
 /// 호스트 프로세스가 UNIM 자체 설정 GUI(unim-settings.exe)인지 — 프로세스 상수라 1회
@@ -94,11 +96,13 @@ fn popup_consumes_key(engine: &InputEngine, keycode: KeyCode, modifiers: Modifie
     // 닫고 재처리」가 안 되고, 키가 팝업을 연 채 앱으로 곧장 간다(재변환 선택이 「/」 로 대체,
     // 2026-11-19 VM 실측). 영문 모드는 종전대로(winit 설정 창 영문 통과 예외 보존).
     is_popup_key(keycode)
+        || engine.wants_keypad(keycode, modifiers)
         || engine.is_hanja_key(keycode)
         || (engine.input_category() == InputCategory::Korean && keycode.is_character_key())
 }
 
 /// `OnTestKeyDown`: 이 키를 소비할지 판단합니다.
+#[allow(clippy::too_many_lines)] // 소비 판정을 위에서 아래로 한 번에 읽는다
 pub fn test_key_down(
     engine: &mut InputEngine,
     config: &Config,
@@ -212,6 +216,11 @@ pub fn test_key_down(
             popup: popup_active,
         },
     ) {
+        return true;
+    }
+
+    // 키패드 자판이 켜져 있으면 숫자패드 글쇠도 소비한다(영문 모드에서는 `/` 만).
+    if engine.wants_keypad(keycode, modifiers) {
         return true;
     }
 
@@ -340,12 +349,12 @@ pub fn is_commit_passthrough_key(keycode: KeyCode) -> bool {
 /// 넘패드(NumLock ON) 숫자/기호 키의 Win32 VK 인지 판단.
 ///
 /// VK_NUMPAD0..9(0x60-0x69) + `VK_MULTIPLY/ADD/SEPARATOR/SUBTRACT/DECIMAL/DIVIDE`
-/// (0x6A-0x6F). 이 VK 들은 `from_win32_vk` 가 매핑하지 않아 `KeyCode::Unknown` 이
-/// 되고 `is_character_key()=false` 라, 조합 중 `OnTestKeyDown` 의 문자/네비/커밋
+/// (0x6A-0x6F). 이 글쇠들은 `is_character_key()=false` 라, 조합 중 `OnTestKeyDown` 의 문자/네비/커밋
 /// 패스쓰루 게이트를 전부 통과하지 못한다. 그 결과 `OnKeyDown` 이 호출되지 않아
 /// 한글이 확정되지 않은 채 앱이 넘패드 문자를 먼저 받아 입력 순서가 역전된다.
 /// 이 헬퍼로 식별해 조합을 먼저 확정(`commit_for_passthrough`)한 뒤 FALSE 로
-/// 통과시켜 "한글 확정 → 넘패드 문자" 의 올바른 순서를 맞춘다.
+/// 통과시켜 "한글 확정 → 넘패드 문자" 의 올바른 순서를 맞춘다. 키패드 자판이 가져가는
+/// 글쇠(`InputEngine::wants_keypad`)는 호출부가 먼저 거른다.
 ///
 /// `NumLock` OFF 면 같은 물리 키가 `VK_HOME/VK_LEFT` 등 다른 VK 로 오므로
 /// (0x60-0x6F 범위 밖) 별도 `NumLock` 검사가 필요 없다 — 그 경우는 기존
@@ -472,6 +481,8 @@ struct Key {
     modifiers: ModifierState,
     /// ATF 관찰·교정·undo 를 허용하는가(비밀번호/PIN 칸이면 false).
     atf_active: bool,
+    /// 키패드 자판이 가져가는 숫자패드 글쇠인가.
+    pad: bool,
 }
 
 /// 엔진이 키를 처리하기 직전의 상태.
@@ -512,6 +523,7 @@ pub struct KeyDown<'a> {
 
 impl KeyDown<'_> {
     /// 키 하나를 처리한다.
+    #[allow(clippy::too_many_lines)] // 키 처리 단계를 차례대로 적는다
     pub fn handle(mut self) -> KeyDownOutcome {
         let vk = unim_num::loword(self.wparam.0);
         let keycode = KeyCode::from_win32_vk(vk);
@@ -524,7 +536,8 @@ impl KeyDown<'_> {
         // 관찰·교정·undo 를 모두 차단해 비번 키스트로크가 어떤 버퍼·학습에도 잔류하지 않게
         // 한다(수동 토글 상태는 config 무접촉이라 구조적으로 보존 — 이탈 시 자동 복원).
         let atf_active = !self.engine.content_purpose().should_block_hangul();
-        let k = Key { vk, keycode, modifiers, atf_active };
+        let pad = self.engine.wants_keypad(keycode, modifiers);
+        let k = Key { vk, keycode, modifiers, atf_active, pad };
 
         if modifiers.control && modifiers.shift && keycode == KeyCode::Space {
             return self.manual_typefix();
@@ -572,7 +585,15 @@ impl KeyDown<'_> {
         };
         let snippet_fed_surrounding = self.feed_snippet_context(k, before);
         self.engine.set_vowel_pull_retract_capable(self.can_retract_for_pull());
+        // 조합을 한 글자만 보여 주는 CUAS 문서에서는 키패드 자판이 앞 음절을 붙들지 않는다.
+        self.engine.set_keypad_hold(self.composition_unsupported || !self.known_cuas);
         let result = self.engine.press_key(k.keycode, k.modifiers, self.config);
+        if self.engine.take_key_backspace() {
+            // 조합이 없을 때의 숫자패드 `-`: 앱에 진짜 Backspace 를 보낸다(선택 영역도 지워진다).
+            self.atf_state.forget_after_passthrough();
+            crate::synth_input::send_key_tap(windows::Win32::UI::Input::KeyboardAndMouse::VK_BACK.0);
+            return KeyDownOutcome { eaten: true, ..Default::default() };
+        }
         if snippet_fed_surrounding {
             // 한자키가 읽어 넣은 평문과 같은 이유로 키 처리 직후 비운다(공용 엔진에 평문을 남기지 않는다).
             self.engine.set_surrounding_text(String::new(), 0, 0);
@@ -707,8 +728,8 @@ impl KeyDown<'_> {
         // surrounding 설정 여부에 무관하게 typefix_convert 호출
         let mut schedule_flush = false;
         if let Some((_offset, delete_count, replacement)) = self.engine.typefix_convert(0) {
-            // 문서가 바뀐다 — 상용구 꼬리가 낡는다.
-            self.engine.snippet_reset();
+            // 문서가 바뀐다 — 엔진이 기억한 커서 앞 글이 낡는다.
+            self.engine.forget_text_before_caret();
             let outcome = self.comp_mgr.replace_surrounding(
                 self.context,
                 self.tid,
@@ -761,8 +782,8 @@ impl KeyDown<'_> {
             }
         };
         let apply = auto_typefix::try_undo(self.atf_state, k.keycode, k.modifiers)?;
-        // 문서가 바뀐다 — 상용구 꼬리가 낡는다.
-        self.engine.snippet_reset();
+        // 문서가 바뀐다 — 엔진이 기억한 커서 앞 글이 낡는다.
+        self.engine.forget_text_before_caret();
         // 이 키 직전에 단어 모드가 꺼졌으면(`reapply_word_gate`) 떠 있던 조합이 확정 대기 글로 옮겨져
         // 있다. 그 글은 아래에서 원문으로 바뀌므로 비운다 — 남기면 다음 키에 되살아난다(옛 메모장 실측).
         self.engine.clear_commit();
@@ -855,7 +876,7 @@ impl KeyDown<'_> {
         // english_hold 가 비어 active=false → 이 블록 미진입(앱별 상호배타).
         if self.comp_mgr.english_hold_active()
             && !self.popup.is_active()
-            && (is_commit_passthrough_key(k.keycode) || is_numpad_vk(k.vk))
+            && (is_commit_passthrough_key(k.keycode) || (is_numpad_vk(k.vk) && !k.pad))
         {
             self.comp_mgr.confirm_english_hold(self.context, self.tid);
             // press_key 를 거치지 않으므로 홀로 쌍초성 풀어쓰기 표시를 여기서 맞춘다: 수정자 없는
@@ -903,7 +924,7 @@ impl KeyDown<'_> {
         //   문서에 있고 읽은 값이 조합 글자뿐이면 이 키 한 번만 대조를 생략한다(버퍼를 믿는다).
         //   클릭은 조합 종료(마우스 가드)·포커스 정리가 버퍼를 비운다.
         // - idle: text_service 가 앱에서 받은 재변환 단어(`reconv`, 앱이 이미 선택)를 선택으로 넣는다.
-        if !(k.atf_active && self.engine.is_hanja_key(k.keycode)) {
+        if !(k.atf_active && self.engine.is_hanja_press(k.keycode, k.modifiers)) {
             return (false, None);
         }
         let reconv_word: Option<String> = self.reconv.as_ref().map(|w| {
@@ -1384,6 +1405,11 @@ impl KeyDown<'_> {
         // ShiftStart 역확장 + shifted 검증으로 확정 텍스트(result-string)까지 교체
         // 하도록 보강(composition.rs)됐으므로, CUAS 에서도 동일 경로로 교정한다.
         if self.popup.is_active() || !k.atf_active {
+            return false;
+        }
+        // 키패드 자판의 글쇠는 본 자판 오타가 될 수 없다. 앞서 모은 글쇠도 이어지지 않는다.
+        if k.pad {
+            self.atf_state.forget_after_passthrough();
             return false;
         }
         // Word 라이브 조합 치환 분기는 코어가 계산한 `apply.replace_composition` 을 신호로 쓴다.
@@ -2322,4 +2348,21 @@ fn cat_index_to_keycode(index: u32) -> Option<unim::keycode::KeyCode> {
         8 => KeyCode::L,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::leaves_text_alone;
+
+    /// 낱말 가운데 볼륨 키를 눌러도 친 글의 기억이 남아야 한다. 캐럿을 옮기거나 글을 바꾸는 키는 아니다.
+    #[test]
+    fn only_harmless_keys_leave_text_alone() {
+        for vk in [0x10, 0x13, 0x14, 0x2C, 0x90, 0xAD, 0xAE, 0xAF, 0xB3] {
+            assert!(leaves_text_alone(vk), "{vk:#x}");
+        }
+        // Backspace, Enter, Space, End, Home, ←, Insert, Delete, 넘패드 0
+        for vk in [0x08, 0x0D, 0x20, 0x23, 0x24, 0x25, 0x2D, 0x2E, 0x60] {
+            assert!(!leaves_text_alone(vk), "{vk:#x}");
+        }
+    }
 }

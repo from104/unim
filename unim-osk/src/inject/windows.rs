@@ -1,5 +1,7 @@
 //! `SendInput` 으로 글쇠를 보낸다. 표식(`dwExtraInfo`)을 붙이지 않아 TSF 는 물리 키보드로 본다.
 
+use std::time::{Duration, Instant};
+
 use unim::keycode::KeyCode;
 use windows::Win32::Foundation::{CloseHandle, ERROR_ACCESS_DENIED, HANDLE};
 use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
@@ -7,15 +9,21 @@ use windows::Win32::System::Threading::{
     GetCurrentProcess, OpenProcess, OpenProcessToken, PROCESS_QUERY_LIMITED_INFORMATION,
 };
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
+    GetKeyState, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP,
     MAPVK_VK_TO_VSC, MapVirtualKeyW, SendInput, VIRTUAL_KEY,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+use windows::Win32::UI::WindowsAndMessaging::{
+    GetForegroundWindow, GetWindowThreadProcessId, MSG, PM_NOREMOVE, PeekMessageW,
+};
 
 use super::KeySink;
 use crate::core::KeyEvent;
 
-pub struct SendInputSink;
+/// 안의 값은 `NumLock` 을 마지막으로 꺼진 것으로 본 때.
+#[derive(Default)]
+pub struct SendInputSink {
+    num_off_seen: Option<Instant>,
+}
 
 /// 확장 글쇠(E0 스캔 코드): 화살표·편집 여섯, 오른쪽 조합 글쇠, Win·메뉴, 숫자판 `/`·Enter, `PrtSc`.
 fn is_extended(evdev: u16) -> bool {
@@ -56,6 +64,23 @@ fn vk_of(evdev: u16) -> Option<u16> {
 }
 
 impl KeySink for SendInputSink {
+    fn num_lock(&mut self) -> Option<bool> {
+        // 방금 켰다면 아직 반영되지 않았을 수 있다. 다시 누르면 도로 꺼진다.
+        if self.num_off_seen.is_some_and(|t| t.elapsed() < Duration::from_millis(500)) {
+            return Some(true);
+        }
+        let mut msg = MSG::default();
+        // GetKeyState 는 이 스레드가 메시지 큐를 들여다본 때의 상태를 준다. 이 스레드에는 메시지 순환이 없어
+        // 읽기 전에 한 번 들여다본다.
+        // SAFETY: `msg` 는 살아 있는 지역 변수이고, GetKeyState 는 인자가 값뿐인 조회다. 가장 낮은 비트가 켜짐이다.
+        let on = unsafe {
+            let _ = PeekMessageW(&raw mut msg, None, 0, 0, PM_NOREMOVE);
+            GetKeyState(0x90) & 1 != 0
+        };
+        self.num_off_seen = (!on).then(Instant::now);
+        Some(on)
+    }
+
     fn key(&mut self, e: KeyEvent) -> Result<(), String> {
         let vk = vk_of(e.code).ok_or("no virtual key")?;
         let mut flags = KEYBD_EVENT_FLAGS(0);

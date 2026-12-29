@@ -3,7 +3,11 @@
 use std::collections::HashMap;
 
 use rust_i18n::t;
-use unim::keystroke::profile::{KeyMeta, LayoutProfile, build_key_meta_char_map};
+use unim::config::{Config, KeypadArrangement};
+use unim::keystroke::profile::keypad::PadKey;
+use unim::keystroke::profile::{
+    KeyMeta, KeypadProfile, LayoutProfile, PadPos, ProfileRegistry, build_key_meta_char_map,
+};
 use unim_keymap_common::board::{ROLE_JONG, ROLE_JUNG, char_key, jamo_display, profile_labels};
 
 /// 갈마들이 자판에서 보는 차례.
@@ -116,6 +120,68 @@ impl Layouts {
     }
 }
 
+/// 설정에서 고른 키패드 자판(숫자패드로 치는 천지인·나랏글 등).
+#[derive(Default)]
+pub struct Keypad {
+    profile: Option<KeypadProfile>,
+    pub by_digit: bool,
+    /// 이만큼 쉬었다 누르면 엔진이 새 글자로 본다. 0 = 끔.
+    pub repeat_timeout_ms: u16,
+}
+
+impl Keypad {
+    pub fn load(config: &Config) -> Self {
+        let k = &config.engine.korean;
+        Self {
+            profile: ProfileRegistry::new().find_keypad(&k.keypad_layout),
+            by_digit: k.keypad_arrangement == KeypadArrangement::Digit,
+            repeat_timeout_ms: k.keypad_repeat_timeout_ms,
+        }
+    }
+
+    pub fn on(&self) -> bool {
+        self.profile.is_some()
+    }
+
+    pub fn name(&self) -> Option<String> {
+        Some(self.profile.as_ref()?.display_name(&rust_i18n::locale()))
+    }
+
+    /// 다음 자판의 이름. 마지막 다음은 빈 글(끔)이고, 끔 다음은 첫 자판이다.
+    pub fn next(&self) -> String {
+        let names = ProfileRegistry::new().keypad_names();
+        let at = self.profile.as_ref().and_then(|p| names.iter().position(|n| *n == p.name));
+        names.get(at.map_or(0, |i| i + 1)).cloned().unwrap_or_default()
+    }
+
+    pub fn label(&self, row: u8, col: u8) -> Option<String> {
+        self.profile.as_ref().map(|p| p.label(PadPos { row, col })).filter(|l| !l.is_empty())
+    }
+
+    /// 거듭 누르면 다른 글자가 되는 자리인가.
+    pub fn cycles(&self, row: u8, col: u8) -> bool {
+        match self.profile.as_ref().and_then(|p| p.key(PadPos { row, col })) {
+            Some(PadKey::Cycle(v) | PadKey::Symbols(v)) => v.len() > 1,
+            // ㅣ·ㅡ 는 거듭하면 홀모음만 늘어난다(ㅣㅣㅣ). ㅑ·ㅛ 를 만드는 ㆍ 만 이어 넣는다.
+            Some(PadKey::Stroke(c)) => *c == 'ㆍ',
+            Some(PadKey::Op(_)) => true,
+            Some(PadKey::Action(_)) | None => false,
+        }
+    }
+}
+
+/// 키패드 글쇠의 읽는 이름: 「기역 키읔 쌍기역, 7」.
+pub fn pad_a11y_name(label: &str, digit: &str) -> String {
+    let jamo = |c: char| ('ㄱ'..='ㆎ').contains(&c);
+    let spoken = if label.chars().all(jamo) {
+        let one = |c: char| if c == 'ㆍ' { t!("a11y_dot").into_owned() } else { jamo_name(&c.to_string(), 0) };
+        label.chars().map(one).collect::<Vec<_>>().join(" ")
+    } else {
+        label.to_string()
+    };
+    format!("{spoken}, {digit}")
+}
+
 /// 자모의 이름. 화면 읽기 프로그램은 낱자를 건너뛰거나 엉뚱하게 읽는 일이 잦다.
 fn jamo_name(text: &str, role: i32) -> String {
     const NAMES: [(char, &str); 19] = [
@@ -185,7 +251,6 @@ pub fn a11y_name(f: &Face, korean: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use unim::keystroke::profile::ProfileRegistry;
 
     fn layouts(ko: &str) -> Layouts {
         let r = ProfileRegistry::new();
@@ -204,5 +269,25 @@ mod tests {
         assert_eq!(a11y_name(&l.face(b'k', Turn::Cho), false), "k, 아");
         assert!(!l.uses_galma());
         assert_eq!(jamo_name("\u{11B0}", ROLE_JONG), "받침 리을 기역");
+        assert_eq!(pad_a11y_name("ㄱㅋㄲ", "4"), "기역 키읔 쌍기역, 4");
+        assert_eq!(pad_a11y_name("획추가", "*"), "획추가, *");
+    }
+
+    #[test]
+    fn keypad_layouts_cycle_through_off() {
+        let mut config = Config::default();
+        let mut seen = Vec::new();
+        for _ in 0..3 {
+            let pad = Keypad::load(&config);
+            config.engine.korean.keypad_layout = pad.next();
+            seen.push(config.engine.korean.keypad_layout.clone());
+        }
+        assert_eq!(seen, ["ko_pad_cheonjiin", "ko_pad_naratgul", "ko_pad_sky"]);
+        let pad = Keypad::load(&config);
+        assert_eq!((pad.label(0, 0).as_deref(), pad.cycles(0, 0)), (Some("ㄱㅋㄲ"), true));
+        config.engine.korean.keypad_layout = "ko_pad_cheonjiin".into();
+        let pad = Keypad::load(&config);
+        assert_eq!([0, 1, 2].map(|col| pad.cycles(0, col)), [false, true, false]);
+        assert!(!Keypad::default().on() && Keypad::default().label(0, 0).is_none());
     }
 }

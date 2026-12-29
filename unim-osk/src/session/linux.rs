@@ -230,6 +230,22 @@ pub fn watch_stdin() {
     });
 }
 
+/// 숫자패드용 키패드 자판을 바꾼다(빈 글 = 끔). 데몬이 저장하고 모두에게 알린다.
+pub fn set_keypad_layout(name: &str) -> bool {
+    let value = if name.is_empty() { "off" } else { name };
+    Connection::session()
+        .and_then(|conn| {
+            conn.call_method(
+                Some(BUS_NAME),
+                INPUT_METHOD_PATH,
+                Some(IM_INTERFACE),
+                "SetConfig",
+                &("korean_keypad_layout", value),
+            )
+        })
+        .is_ok()
+}
+
 /// 접근성 관련 시스템 설정: (고대비, 글자 배율).
 pub fn system_look() -> (bool, f32) {
     let read = |namespace: &str, key: &str| -> Option<zbus::zvariant::OwnedValue> {

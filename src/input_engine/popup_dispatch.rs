@@ -219,9 +219,9 @@ impl InputEngine {
                 };
             }
         } else if self.candidate_mode.special_char {
-            if let Some(ch) = self.select_special_char(abs_index) {
+            if let Some(text) = self.select_special_char(abs_index) {
                 unim_log!("ENGINE", "팝업 특수문자 선택: [{}]", abs_index);
-                self.commit_buffer.push(ch);
+                self.commit_buffer.push_str(&text);
                 self.popup_pending_action = Some(PopupAction::HidePopup);
                 return InputResult::committed();
             }
@@ -257,7 +257,8 @@ impl InputEngine {
             self.cancel_hanja();
         } else if self.candidate_mode.special_char {
             if !self.special_char_target.is_empty() {
-                self.commit_buffer.push_str(&self.special_char_target);
+                let text = self.special_char_cancel_text();
+                self.commit_buffer.push_str(&text);
                 self.note_text_committed();
             }
             self.cancel_special_char();

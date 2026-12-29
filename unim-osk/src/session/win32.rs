@@ -95,6 +95,13 @@ pub fn watch() {
     });
 }
 
+/// 숫자패드용 키패드 자판을 바꾼다(빈 글 = 끔). TSF 는 설정 파일의 시각을 보고 다시 읽는다.
+pub fn set_keypad_layout(name: &str) -> bool {
+    let mut config = unim::config::Config::load_from_default_path();
+    config.engine.korean.keypad_layout = name.to_string();
+    config.save_to_default_path().is_ok()
+}
+
 /// 접근성 관련 시스템 설정: (고대비, 글자 배율).
 pub fn system_look() -> (bool, f32) {
     let mut hc = HIGHCONTRASTW { cbSize: unim_num::size_u32::<HIGHCONTRASTW>(), ..Default::default() };

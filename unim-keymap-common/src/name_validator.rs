@@ -81,8 +81,8 @@ pub fn validate_new_name(
 /// 제자리 저장(`win.save`) 전 이름 검증.
 ///
 /// 이름이 불러온 원래 이름(`original`)과 **같으면** 옛 버전이 만든 허용 밖 문자·별칭 이름의
-/// 기존 자판도 제자리에 저장할 수 있게 문자 규칙·별칭 가림 검사를 면제한다. 단, 내장 정식 이름
-/// 과 폴더 탈출이 되는 이름(구분자·`..`·선행 점)은 여전히 막는다. 이름을 바꿨다면 새 이름
+/// 기존 자판도 제자리에 저장할 수 있게 문자 규칙·별칭 가림 검사를 면제한다. 단, 자판 폴더에 없는
+/// 내장 정식 이름과 폴더 탈출이 되는 이름(구분자·`..`·선행 점)은 여전히 막는다. 이름을 바꿨다면 새 이름
 /// 규칙([`validate_new_name`])을 그대로 적용한다.
 #[must_use]
 pub fn validate_save_name(
@@ -97,7 +97,8 @@ pub fn validate_save_name(
     if trimmed != original {
         return validate_new_name(name, registry, Some(original));
     }
-    if BUILTIN_NAMES.contains(&trimmed) {
+    // 자판 폴더에 이미 있던 이름이 나중에 내장 이름이 된 경우(예: `ko_3bul_p3`)는 자기 파일이라 허용한다.
+    if BUILTIN_NAMES.contains(&trimmed) && !registry.is_user_override(trimmed) {
         return NameConflict::BuiltinExists;
     }
     if !crate::serializable::is_safe_file_name(trimmed) {
@@ -214,6 +215,19 @@ mod tests {
         assert_eq!(validate_save_name("mine", &r, "orig"), NameConflict::UserExists);
         // 앞뒤 공백은 잘라서 본다.
         assert_eq!(validate_new_name("  mine ", &r, None), NameConflict::UserExists);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 자판 폴더에 있던 이름이 나중에 내장 이름이 되어도 자기 파일은 저장할 수 있다.
+    #[test]
+    fn user_file_named_like_a_builtin_can_still_be_saved() {
+        let dir = std::env::temp_dir().join(format!("unim-namecheck-own-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("ko_3bul_p3.json"), unim::keystroke::get_keymap_json("ko_3bul_p3")).unwrap();
+        let mut r = ProfileRegistry::with_user_dir(dir.clone());
+        r.scan();
+        assert_eq!(validate_save_name("ko_3bul_p3", &r, "ko_3bul_p3"), NameConflict::None);
+        assert_eq!(validate_save_name("ko_3bul_p2", &r, "ko_3bul_p2"), NameConflict::BuiltinExists);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

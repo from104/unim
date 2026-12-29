@@ -933,6 +933,23 @@ unim-cli config set hanja-output-format hangul-hanja
 <li>약어는 2~32자이며 <code>.</code> 과 공백은 쓸 수 없다. 내용은 1만 자까지, 여러 줄도 된다.</li>
 <li>명령줄: <code>unim-cli snippet add 메일 "me@example.com"</code>, <code>unim-cli snippet list</code>, <code>unim-cli snippet export 파일.tsv</code>.</li>
 </ul>
+<h4 id="user-guide--48-숫자패드로-한글-입력-천지인나랏글스카이">4.8 숫자패드로 한글 입력 (천지인·나랏글·스카이)</h4>
+<p>휴대폰 자판으로 숫자패드에서 한글을 친다. 설정 앱 「자판」의 「숫자패드 자판」에서 자판을 고르면 켜진다. 본 한글 자판은 그대로 쓸 수 있다.</p>
+<p>숫자패드의 7·8·9 가 휴대폰의 맨 윗줄(1·2·3)이다. 천지인에서 「한」은 <code>2</code> <code>2</code> <code>7</code> <code>8</code> <code>5</code> 다. 「글쇠 배치」를 「숫자 맞춤」으로 바꾸면 숫자가 휴대폰과 같아진다.</p>
+<div class="tablewrap"><table><thead><tr><th>숫자패드 글쇠</th><th>하는 일</th></tr></thead><tbody>
+<tr><td><code>0</code>~<code>9</code> <code>.</code> <code>*</code></td><td>자판의 열두 글쇠. 설정 화면의 그림에 각 글쇠의 글자가 나온다</td></tr>
+<tr><td><code>+</code></td><td>조합 중이면 확정, 아니면 공백. 같은 글쇠로 새 글자를 시작할 때 쓴다(천지인 「각」 뒤에 「가」)</td></tr>
+<tr><td><code>-</code></td><td>한 번 누른 것을 되돌린다. 조합 중이 아니면 앞 글자를 지운다</td></tr>
+<tr><td><code>/</code></td><td>한/영 전환. 숫자를 치려면 영문으로 바꾼다</td></tr>
+<tr><td><code>Enter</code></td><td>줄 바꿈</td></tr>
+</tbody></table>
+</div>
+<ul>
+<li>NumLock 이 켜져 있고 한글 모드일 때만 동작한다. 비밀번호 칸에서는 숫자가 들어간다.</li>
+<li>한자·기호 후보가 열려 있으면 숫자는 후보 번호, <code>0</code> 은 다음 쪽, <code>/</code> 는 취소다.</li>
+<li>「쉬었다 치면 새 글자로」에서 시간을 정하면 그만큼 쉬었다 누를 때 같은 글쇠도 새 글자가 된다.</li>
+<li>자동 오타 교정은 숫자패드로 친 글을 고치지 않는다.</li>
+</ul>
 <hr />
 <h3 id="user-guide--5-설정-gui-투어">5. 설정 GUI 투어</h3>
 <p><strong><code>unim-settings</code></strong>(Slint, 리눅스·Windows 공통 단일 코드베이스)가 유일한 설정 진입점이다. 즉 아래 페이지(음성 입력을 지원하는 빌드는 11개, 아니면 10개)의 구성과 항목은 <strong>양쪽 운영체제가 동일</strong>하다 — 다른 것은 창을 여는 방법뿐이다.</p>
@@ -953,6 +970,7 @@ unim-cli config set hanja-output-format hangul-hanja
 <tr><td><strong>자판</strong></td><td>파일에서 자판 추가</td><td>내려받았거나 키맵 스튜디오에서 내보낸 자판 파일(<code>.json</code>)을 고르면 「한글 자판」 목록에 바로 나온다. 같은 이름의 자판이 있으면 바꾸기 전에 묻는다</td></tr>
 <tr><td><strong>자판 옵션</strong></td><td>자판별 규칙 세트</td><td>선택한 자판에 옵션이 있을 때만 나타난다. 자판별 동적 옵션(예: 세벌식 390의 순아래받침)이 여기에 표시된다</td></tr>
 <tr><td><strong>쌍자음 풀어쓰기</strong></td><td>홀로 쌍자음 풀어쓰기: 자판 설정을 따름 / 켬 / 끔</td><td>같은 자음을 연타한 쌍자음 하나만 조합 중일 때 Space 가 낱자음 둘로 확정한다(ㄱㄱ). 쌍초성 규칙이 있는 자판(세벌식, 두벌식 순아래)에서만 나타난다. 기본 <code>자판 설정을 따름</code> 은 자판 명세 값(내장 자판은 모두 꺼짐)을 쓴다</td></tr>
+<tr><td><strong>숫자패드 자판</strong></td><td>숫자패드로 한글 입력 / 글쇠 배치 / 쉬었다 치면 새 글자로</td><td>천지인·나랏글·스카이로 숫자패드에서 한글을 친다(§4.8). 기본 <code>쓰지 않음</code></td></tr>
 <tr><td><strong>모아치기 (모아 입력)</strong></td><td>모아치기 사용 / 양방향 자모 결합 / 조합창 슬라이더</td><td>모아치기를 지원하는 자판에서만 나타난다</td></tr>
 </tbody></table>
 </div><h4 id="user-guide--52-페이지-2--입력-동작-input-behavior">5.2 페이지 2 — 입력 동작 (Input Behavior)</h4>
@@ -1091,7 +1109,8 @@ unim-typing-practice &amp;    # 타자 연습
 <p>화면에서 글쇠를 눌러 쓰던 앱에 입력하는 키보드다. 앱 목록의 <strong>UNIM 화면 키보드</strong>, 설정 앱 「접근성」의 [열기], 트레이·GNOME 메뉴의 「화면 키보드」로 연다. 명령은 <code>unim-osk</code>(<code>--show</code>·<code>--hide</code>·<code>--toggle</code>)이며, 단축키에 <code>unim-osk --toggle</code> 을 걸어 두면 편하다.</p>
 <p>글자가 아니라 <strong>글쇠</strong>를 보내므로 한글 조합, 한자, 자동 오타 교정, 상용구가 실제 키보드와 똑같이 동작한다. 글쇠에는 지금 쓰는 자판이 그려지고, 치는 동안에도 쓰던 앱이 앞에 남는다.</p>
 <ul>
-<li><strong>판</strong>: 전체·줄임·한 손·숫자 가운데 고른다. 「차례」를 켜면 세벌식 글쇠를 첫소리·가운뎃소리·받침 색으로 구별한다.</li>
+<li><strong>판</strong>: 전체·줄임·한 손·숫자·키패드 한글 가운데 고른다. 「차례」를 켜면 세벌식 글쇠를 첫소리·가운뎃소리·받침 색으로 구별한다.</li>
+<li><strong>키패드 한글</strong>: 휴대폰처럼 열두 글쇠로 한글을 친다. 「자판」을 누를 때마다 천지인·나랏글·스카이·끔으로 바뀐다. 이 값은 설정 앱의 「숫자패드 자판」(§4.8)과 같은 것이라 실제 숫자패드에도 적용된다. 같은 글자를 이어 칠 때는 「다음 글자」로 끊는다. 머물러서 누르기를 켜면 한 글쇠에 계속 머무는 동안 <code>ㄱ</code>·<code>ㅋ</code>·<code>ㄲ</code> 처럼 차례로 바뀐다. NumLock 이 꺼져 있으면 켜고, 켠 채로 둔다. 비밀번호 칸에는 숫자가 들어가므로 「숫자」나 「줄임」 판으로 바꿔 친다.</li>
 <li><strong>Shift·Ctrl·Alt</strong>: 한 번 누르면 다음 글쇠에만, 두 번 누르면 다시 누를 때까지 걸린다. 끌기나 게임처럼 계속 눌러야 할 때는 「누른 채 두기」를 쓴다. 정해진 시간이 지나면 저절로 떨어진다.</li>
 <li><strong>배열 보기</strong>: 글쇠를 보내지 않고 자판 배열만 본다. 「비치게」와 「누름 통과」로 다른 창 위에 겹쳐 둘 수 있다. 누름 통과는 화면 키보드를 다시 열면 풀린다.</li>
 <li><strong>누르는 방법</strong>(「설정」): 머물러서 누르기, 뗄 때 말고 누를 때 입력, 눌러야 하는 시간, 거듭 누름 무시, 스위치 1개·2개로 고르기(스캔), 게임패드 단추를 스위치로 쓰기.</li>
@@ -1134,7 +1153,7 @@ unim-typing-practice &amp;    # 타자 연습
 </div>
 <hr />
 <h3 id="user-guide--7-cli-사용법-unim-cli">7. CLI 사용법 (<code>unim-cli</code>)</h3>
-<p>CLI는 두 용도. (1) 한↔영 변환 필터, (2) 설정 관리.</p>
+<p>한↔영 자판 변환과 설정·자판·사전·상용구 관리를 한다. 명령 목록은 <code>unim-cli --help</code>, 명령마다의 인자는 <code>unim-cli &lt;명령&gt; --help</code> 로 본다.</p>
 <h4 id="user-guide--71-변환-필터">7.1 변환 필터</h4>
 <pre><code class="language-bash"># 영타를 한글로 (compose, 기본 모드)
 echo "dkssudgktpdy" | unim-cli
@@ -1148,17 +1167,25 @@ echo "안녕하세요" | unim-cli -d
 echo "ekswn" | unim-cli -k 2bul       # 두벌식 (기본)
 echo "j;ax" | unim-cli -k 390         # 세벌식 390
 
-# 파일 입출력
+# 파일 입출력 (입력과 출력이 같은 파일이어도 된다)
 unim-cli -o out.txt input.txt
+
+# 글을 바로 변환
+unim-cli convert --text dkssud
 </code></pre>
 <p>지원 자판:</p>
 <ul>
-<li>한국어: <code>2bul</code>, <code>390</code>, <code>391</code>, <code>noshift</code>(세벌식 순아래)</li>
+<li>한국어: <code>2bul</code>, <code>390</code>, <code>391</code>, <code>noshift</code>(세벌식 순아래), <code>anmatae</code>(안마태). 그 밖의 내장·사용자 자판은 이름을 그대로 적는다(예: <code>-k ko_3bul_p3</code>). 이름은 <code>unim-cli layout list</code> 로 본다</li>
 <li>영어: <code>qwerty</code>, <code>dvorak</code>, <code>colemak</code>, <code>colemak_dh</code>, <code>workman</code></li>
 </ul>
 <h4 id="user-guide--72-설정-관리">7.2 설정 관리</h4>
-<pre><code class="language-bash"># 현재 설정 전체 보기 (grep으로 특정 키만 확인해도 된다)
+<pre><code class="language-bash"># 현재 설정 전체 보기, 하나만 보기
 unim-cli config show
+unim-cli config get korean-layout
+
+# 설정 키와 받는 값 보기, 기본값으로 되돌리기
+unim-cli config keys
+unim-cli config unset auto-typefix
 
 # 값 설정 — 키 이름은 케밥 표기(하이픈)만 받는다
 unim-cli config set auto-typefix true
@@ -1171,20 +1198,38 @@ unim-cli config set commit-unit word
 # 한자 출력 형식 — 4.2 참고
 unim-cli config set hanja-output-format hangul-hanja
 
+# 숫자패드 자판 (off, ko_pad_cheonjiin, ko_pad_naratgul, ko_pad_sky) — 4.8 참고
+unim-cli config set korean-keypad-layout ko_pad_cheonjiin
+
 # 자동 오타 교정 토글 단축키 (쉼표 구분, 수정자 조합 가능) — 4.4 참고
 unim-cli config set auto-typefix-toggle-keys "Shift+F8"
 unim-cli config set auto-typefix-forward-toggle-keys F10
 unim-cli config set auto-typefix-reverse-toggle-keys F11
 
 # 자판 프로필 관리
-unim-cli config layout list                    # 내장 + 사용자 프로필 목록
-unim-cli config layout describe ko_3bul390     # 프로필 상세
-unim-cli config layout validate my.json        # 사용자 정의 자판 검증
+unim-cli layout list                    # 내장 + 사용자 프로필 목록
+unim-cli layout describe ko_3bul390     # 프로필 상세
+unim-cli layout validate my.json        # 사용자 정의 자판 검증
 </code></pre>
 <blockquote>
+<p>모든 설정을 되돌리는 <code>unim-cli config reset</code> 은 먼저 묻고, 쓰던 파일을 <code>config.json.backup-…</code> 으로 남긴다.</p>
 <p>설정 변경은 데몬에 즉시 반영된다. config.json ↔ unim-cli ↔ 설정 GUI(<code>unim-settings</code>) 3지점이 항상 싱크되도록 설계됐다.</p>
 <p><strong>한 가지 예외 — 자판을 바꾸는 순간 글자를 조합 중이라면</strong>: 새 자판은 <strong>지금 조합 중인 글자가 끝난 뒤부터</strong> 적용된다(음절 하나가 아니라 밑줄이 사라질 때까지 = 단어 단위 확정을 쓰면 단어 경계까지). 조합을 중간에 끊어 글자를 망가뜨리지 않으려는 의도된 동작이다. 바로 확인하고 싶으면 스페이스나 <code>Esc</code>로 조합을 끝낸 뒤 입력하면 된다.</p>
 </blockquote>
+<h4 id="user-guide--73-스크립트와-ai-에이전트">7.3 스크립트와 AI 에이전트</h4>
+<p>어느 명령에나 <code>--json</code> 을 붙이면 표준 출력에 JSON 객체 하나만 나온다.</p>
+<pre><code class="language-bash">unim-cli config keys --json                       # 키마다 받는 값과 기본값
+unim-cli config set auto-typefix false --json
+# {"ok":true,"data":{"key":"auto-typefix","value":false,"changed":[…]},"warnings":[]}
+unim-cli config set auto-typefx true --json       # 실패하면 ok 가 false
+# {"ok":false,"error":{"code":"unknown_key","message":"…","hint":"…"},"warnings":[]}
+</code></pre>
+<ul>
+<li>종료 코드는 0 성공, 1 실패, 2 잘못된 사용법이다. 여러 개를 한꺼번에 다룰 때 하나라도 실패하면 1 이다</li>
+<li>판단은 <code>error.code</code> 로 한다. <code>message</code> 는 사람용이라 언어에 따라 달라진다</li>
+<li>지우거나 되돌리는 명령은 터미널이 아니면 <code>-y</code> 가 있어야 한다</li>
+<li>여러 개를 동시에 실행해도 서로의 변경을 지우지 않는다</li>
+</ul>
 <hr />
 <h3 id="user-guide--8-설정-파일-위치--백업">8. 설정 파일 위치 / 백업</h3>
 <div class="tablewrap"><table><thead><tr><th>파일</th><th>용도</th><th>백업 권장</th></tr></thead><tbody>
@@ -1477,7 +1522,7 @@ systemctl --user start unim-daemon
 <hr />
 <h3 id="faq--q7-자판은-어떤-게-있고-새로-추가할-수-있나">Q7. 자판은 어떤 게 있고, 새로 추가할 수 있나?</h3>
 <h4 id="faq--내장-한국어-자판">내장 한국어 자판</h4>
-<p><code>ko_2bulstd</code>(두벌식 표준), <code>ko_2bul_noshift</code>(두벌식 순아래, Shift 없이 입력), <code>ko_3bul390</code>(세벌식 390), <code>ko_3bul391</code>(세벌식 391), <code>ko_3bul_noshift</code>(세벌식 순아래), <code>ko_3bul_anmatae</code>(안마태, 모아치기).</p>
+<p><code>ko_2bulstd</code>(두벌식 표준), <code>ko_2bul_noshift</code>(두벌식 순아래, Shift 없이 입력), <code>ko_3bul390</code>(세벌식 390), <code>ko_3bul391</code>(세벌식 391), <code>ko_3bul_noshift</code>(세벌식 순아래), <code>ko_3bul_anmatae</code>(안마태, 모아치기), <code>ko_3bul_p3</code>(3-P3), <code>ko_3bul_p2</code>(3-P2), <code>ko_3bul_sin3_p2</code>(신세벌식 P2), <code>ko_3bul_87</code>(3-87), <code>ko_3bul_89</code>(3-89), <code>ko_3bul_sun1990</code>(안종혁 순아래), <code>ko_3bul_95</code>(3-95 (김창용)), <code>ko_3bul_2011</code>(3-2011), <code>ko_3bul_2012</code>(3-2012), <code>ko_3bul_314</code>(한글문화원 314), <code>ko_3bul_2014</code>(3-2014), <code>ko_3bul_2015</code>(3-2015), <code>ko_3bul_2015m</code>(3-2015M), <code>ko_3bul_2015p</code>(3-2015P), <code>ko_3bul_18na</code>(3-18Na), <code>ko_3bul_sin3_1995</code>(신세벌식 1995), <code>ko_3bul_sin3_2003</code>(신세벌식 2003), <code>ko_3bul_sin3_2012</code>(신세벌식 2012), <code>ko_3bul_sin3_2015</code>(신세벌식 2015).</p>
 <h5 id="faq--두벌식-순아래-ko_2bul_noshift">두벌식 순아래 (<code>ko_2bul_noshift</code>)</h5>
 <p>Shift 없이 치는 두벌식이다. 자판 배열은 표준 두벌식과 같고 아래 규칙만 더해진다.</p>
 <div class="tablewrap"><table><thead><tr><th>치는 키</th><th>결과</th><th>설명</th></tr></thead><tbody>
@@ -1489,6 +1534,37 @@ systemctl --user start unim-daemon
 </tbody></table>
 </div>
 <p>IBus 로 연결된 앱과 Windows 의 옛 입력란·IMM32 앱(터미널 제외)에서는 이미 확정된 앞 글자를 고칠 수 없어 끌어오지 않고 친 그대로 둔다. Windows 터미널에서는 낱말을 치는 중에 마우스를 움직이거나 누르면 끌어오지 않는다.</p>
+<h5 id="faq--3-p33-p2신세벌식-p2-갈마들이">3-P3·3-P2·신세벌식 P2 (갈마들이)</h5>
+<p><a href="https://pat.im">팥알</a> 님이 만든 세벌식 자판이다. 글쇠 하나가 첫소리 뒤에서는 모음, 모음 뒤에서는 받침이 되어 Shift 를 덜 누른다. 세 자판 모두 <code>h</code> <code>r</code> <code>d</code> 를 치면 <code>넣</code> 이 된다.</p>
+<div class="tablewrap"><table><thead><tr><th>자판</th><th>특징</th><th>배열표</th></tr></thead><tbody>
+<tr><td>3-P3 (<code>ko_3bul_p3</code>)</td><td>공세벌식 계열. 숫자는 Shift 와 함께 오른손 세 줄(숫자패드 모양)</td><td><a href="https://pat.im/1128">pat.im/1128</a></td></tr>
+<tr><td>3-P2 (<code>ko_3bul_p2</code>)</td><td>한글 배열은 3-P3 과 같다. 숫자는 Shift 와 함께 오른손 두 줄</td><td><a href="https://pat.im/1128">pat.im/1128</a></td></tr>
+<tr><td>신세벌식 P2 (<code>ko_3bul_sin3_p2</code>)</td><td>한글을 치는 데 숫자열과 Shift 를 쓰지 않는다</td><td><a href="https://pat.im/1136">pat.im/1136</a></td></tr>
+</tbody></table>
+</div>
+<p>설정 앱 「자판 옵션」에서 「겹받침 확장」(<code>double_final_ext</code>)을 켜면 모음 뒤에서 Shift 와 함께 겹받침을 한 번에 넣는다(3-P3 에서 <code>m</code> <code>f</code> <code>E</code> = <code>핥</code>). 원 자판의 기호 확장 배열과 옛한글은 지원하지 않는다.</p>
+<h5 id="faq--그-밖의-세벌식-자판">그 밖의 세벌식 자판</h5>
+<p>여러 사람이 만든 세벌식 자판이다. 배열표와 대조해 넣었고, 자판마다 만든 이와 출처를 자판 파일에 적었다.</p>
+<div class="tablewrap"><table><thead><tr><th>자판</th><th>만든 이</th><th>특징</th><th>배열표</th></tr></thead><tbody>
+<tr><td>3-87 (<code>ko_3bul_87</code>)</td><td>공병우 (1980년대)</td><td>공병우가 1980년대에 만들어 한글 문화원이 처음 보급한 공세벌식. 한글 1.2 등에 들어간 배열을 따른다</td><td><a href="https://pat.im/1145">pat.im/1145</a></td></tr>
+<tr><td>3-89 (<code>ko_3bul_89</code>)</td><td>한글 문화원 (1989)</td><td>한글 문화원이 1989년에 IBM PC 용으로 보급한 공세벌식. 세벌식 390 의 바로 앞 배열이다</td><td><a href="https://pat.im/1363">pat.im/1363</a></td></tr>
+<tr><td>안종혁 순아래 (<code>ko_3bul_sun1990</code>)</td><td>안종혁 (1990)</td><td>안종혁이 세벌식 390 을 바탕으로 1990년에 만든 순아래 자판. 모든 받침을 Shift 없이 친다</td><td><a href="https://pat.im/1365">pat.im/1365</a></td></tr>
+<tr><td>3-95 (김창용) (<code>ko_3bul_95</code>)</td><td>김창용 (1995)</td><td>김창용이 1995년에 제안한 공세벌식 개선안. 한글은 세벌식 최종(391), 숫자는 390 을 따르고 기호는 영문 자판에 맞췄다</td><td><a href="https://pat.im/1369">pat.im/1369</a></td></tr>
+<tr><td>3-2011 (<code>ko_3bul_2011</code>)</td><td>팥알 (pat.im)</td><td>팥알이 세벌식 최종(391)을 다듬은 문장용 공세벌식</td><td><a href="https://pat.im/855">pat.im/855</a></td></tr>
+<tr><td>3-2012 (<code>ko_3bul_2012</code>)</td><td>팥알 (pat.im)</td><td>팥알이 세벌식 390 을 다듬은 공세벌식. 숫자는 Shift 와 함께 오른손 두 줄, 기호는 영문 자판에 가깝다</td><td><a href="https://pat.im/938">pat.im/938</a></td></tr>
+<tr><td>한글문화원 314 (<code>ko_3bul_314</code>)</td><td>한글문화원 (2014)</td><td>한글문화원이 2014년에 표준안으로 제안한 공세벌식</td><td><a href="https://pat.im/1372">pat.im/1372</a></td></tr>
+<tr><td>3-2014 (<code>ko_3bul_2014</code>)</td><td>팥알 (pat.im)</td><td>팥알이 만든 갈마들이 공세벌식. 모든 홑받침을 Shift 없이 친다(k f d = 갇)</td><td><a href="https://pat.im/1088">pat.im/1088</a></td></tr>
+<tr><td>3-2015 (<code>ko_3bul_2015</code>)</td><td>소인배 (2015)</td><td>소인배가 3-2014 의 홑받침 자리를 다듬은 갈마들이 공세벌식(k f d = 갛). 제작자가 함께 제안한 된소리 추가 조합과 겹받침 역순 조합은 넣지 않았다</td><td><a href="https://pat.im/1374">pat.im/1374</a></td></tr>
+<tr><td>3-2015M (<code>ko_3bul_2015m</code>)</td><td>메탈리쟈 (2015)</td><td>메탈리쟈가 3-2015 의 ㅓ·ㅐ 자리를 세벌식 390·최종과 같게 되돌린 갈마들이 공세벌식(k f d = 갛)</td><td><a href="https://pat.im/1374">pat.im/1374</a></td></tr>
+<tr><td>3-2015P (<code>ko_3bul_2015p</code>)</td><td>팥알 (pat.im)</td><td>팥알이 3-2015 의 겹받침 자리를 고친 갈마들이 공세벌식(k f d = 갛). 뒤이어 나온 자판이 3-P2 다</td><td><a href="https://pat.im/1090">pat.im/1090</a></td></tr>
+<tr><td>3-18Na (<code>ko_3bul_18na</code>)</td><td>나빌레라 (2018)</td><td>나빌레라가 두벌식 배열을 그대로 두고 만든 세벌식. 모음 뒤에서 오른손 모음 글쇠가 받침이 되고, 거듭 치면 다른 받침이 된다(r k n = 갈, r k n n = 갘)</td><td><a href="https://kldp.org/node/160815">kldp.org/node/160815</a></td></tr>
+<tr><td>신세벌식 1995 (<code>ko_3bul_sin3_1995</code>)</td><td>신광조 (1995)</td><td>신광조가 1995년에 발표한 신세벌식 원안. 글쇠 하나로 모음과 받침을 치는 갈마들이를 처음 쓴 자판이다(k f a = 강)</td><td><a href="https://pat.im/1149">pat.im/1149</a></td></tr>
+<tr><td>신세벌식 2003 (<code>ko_3bul_sin3_2003</code>)</td><td>박경남 (2003)</td><td>박경남이 고친 신세벌식(박경남 수정 신세벌식). 2000년대에 원안보다 더 널리 쓰였다(k f a = 강)</td><td><a href="https://pat.im/1149">pat.im/1149</a></td></tr>
+<tr><td>신세벌식 2012 (<code>ko_3bul_sin3_2012</code>)</td><td>팥알 (pat.im)</td><td>팥알이 신세벌식 2003 을 다듬어 3-2012 와 비슷하게 맞춘 신세벌식(k f a = 강)</td><td><a href="https://pat.im/978">pat.im/978</a></td></tr>
+<tr><td>신세벌식 2015 (<code>ko_3bul_sin3_2015</code>)</td><td>소인배 (2015)</td><td>소인배가 모음을 아랫글, 받침을 윗글 자리에 두어 새로 짠 신세벌식(k f e = 강). 제작자가 함께 제안한 된소리 추가 조합과 겹받침 역순 조합은 넣지 않았다</td><td><a href="https://pat.im/1104">pat.im/1104</a></td></tr>
+</tbody></table>
+</div>
+<p>배열표에 비어 있는 Shift 자리는 Shift 없이 친 글자가 나온다. 원 자판의 기호 확장 배열과 옛한글, 아래아는 지원하지 않는다. 3-2014 와 3-2015P 에서 같은 글쇠를 거듭 쳐 겹받침을 넣는 방식도 넣지 않았다. 괄호 안의 글쇠는 QWERTY 자리다.</p>
 <blockquote>
 <p>참고: 쿼티형 세벌식(<code>ko_3bul_qwerty</code>)은 빌트인이 아닌 연구 자료로만 보존된다.
 <code>docs/references/keymaps/ko_3bul_qwerty_v2.json</code>을 <code>~/.config/unim/layouts/ko_3bul_qwerty.json</code>으로 복사하면 사용자 프로필로 활성화된다.</p>
@@ -1499,7 +1575,7 @@ systemctl --user start unim-daemon
 <p><strong>🐧 리눅스</strong></p>
 <p><code>~/.config/unim/layouts/&lt;name&gt;.json</code>에 v1 스키마 JSON을 넣으면 데몬이 자동 스캔. <code>inherits: "ko_3bul390"</code> 같이 상속해 일부만 덮어쓸 수도 있음.</p>
 <pre><code class="language-bash"># 검증
-unim-cli config layout validate ~/.config/unim/layouts/my.json
+unim-cli layout validate ~/.config/unim/layouts/my.json
 # 활성화
 unim-cli config set korean-layout my
 </code></pre>

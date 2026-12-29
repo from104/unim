@@ -509,6 +509,13 @@ impl AppState {
             );
             return;
         }
+        if delete_chars == 1 && commit_text.is_empty() && preedit_text.is_empty() {
+            // 키패드 자판의 숫자패드 `-`: 지울 글의 바이트 수를 모르므로 Backspace 글쇠를 보낸다.
+            const KEY_BACKSPACE: u32 = 14;
+            self.forward_key(0, KEY_BACKSPACE, KeyState::Pressed as u32);
+            self.forward_key(0, KEY_BACKSPACE, KeyState::Released as u32);
+            return;
+        }
         if self.has_im() {
             let mut before_bytes = 0;
             if delete_chars > 0 {

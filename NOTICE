@@ -41,6 +41,68 @@ their own licenses. The full license texts are kept in the LICENSES/ directory.
                 metadata.author field. The JSON encoding itself is original
                 to this project (MIT).
 
+3-1. 3-P3, 3-P2 and Sin-Sebeolsik P2 Keyboard Layouts
+   Path:        src/keystroke/keymap/ko_3bul_p3.json, ko_3bul_p2.json,
+                ko_3bul_sin3_p2.json
+   Source:      https://pat.im/1128, https://pat.im/1136
+   Author:      팥알 (pat.im)
+   License:     MIT, by the author's permission given to the UNIM project on
+                2026-12-28 for the layouts and jamo combination rules they
+                created.
+   Notes:       The JSON encoding is original to this project. The symbol
+                extension and old Hangul parts are not included.
+
+3-2. Other Layouts by 팥알
+   Path:        src/keystroke/keymap/
+   Layouts:
+                - 3-2011 (ko_3bul_2011.json)
+                  팥알 (pat.im), https://pat.im/855
+                - 3-2012 (ko_3bul_2012.json)
+                  팥알 (pat.im), https://pat.im/938
+                - 3-2014 (ko_3bul_2014.json)
+                  팥알 (pat.im), https://pat.im/1088
+                - 3-2015P (ko_3bul_2015p.json)
+                  팥알 (pat.im), https://pat.im/1090
+                - Sin-Sebeolsik 2012 (ko_3bul_sin3_2012.json)
+                  팥알 (pat.im), https://pat.im/978
+   License:     MIT, by the same permission as 3-1.
+   Notes:       Typed in from the author's charts. The author notes that
+                3-2011 was not made alone and claims no copyright over it.
+
+3-3. Sebeolsik Layouts by Other Authors
+   Path:        src/keystroke/keymap/
+   Layouts:
+                - 3-87 (ko_3bul_87.json)
+                  공병우 (1980년대), https://pat.im/1145
+                - 3-89 (ko_3bul_89.json)
+                  한글 문화원 (1989), https://pat.im/1363
+                - Ahn Jong-hyeok No-shift (ko_3bul_sun1990.json)
+                  안종혁 (1990), https://pat.im/1365
+                - 3-95 (Kim Chang-yong) (ko_3bul_95.json)
+                  김창용 (1995), https://pat.im/1369
+                - Hangul Munhwawon 314 (ko_3bul_314.json)
+                  한글문화원 (2014), https://pat.im/1372
+                - 3-2015 (ko_3bul_2015.json)
+                  소인배 (2015), https://pat.im/1374
+                - 3-2015M (ko_3bul_2015m.json)
+                  메탈리쟈 (2015), https://pat.im/1374
+                - 3-18Na (ko_3bul_18na.json)
+                  나빌레라 (2018), https://kldp.org/node/160815
+                - Sin-Sebeolsik 1995 (ko_3bul_sin3_1995.json)
+                  신광조 (1995), https://pat.im/1149
+                - Sin-Sebeolsik 2003 (ko_3bul_sin3_2003.json)
+                  박경남 (2003), https://pat.im/1149
+                - Sin-Sebeolsik 2015 (ko_3bul_sin3_2015.json)
+                  소인배 (2015), https://pat.im/1104
+   License:     The sources state no license for these layouts. UNIM uses
+                only the key positions and jamo combination rules and names
+                the author; no file or image by the authors is included.
+   Notes:       Typed in from the charts on the pages above; the JSON
+                encoding is original to this project (MIT). No patent on
+                these layouts was found, but no full patent search was made.
+                If you hold rights to a layout listed here and want it
+                changed or removed, please open an issue.
+
 ────────────────────────────────────────────────────────────────────────────
 
 4. transcribe.cpp speech-recognition runtime (unim-voice package only)

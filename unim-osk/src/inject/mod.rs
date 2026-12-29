@@ -6,13 +6,14 @@ use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use crate::core::{KeyBurst, KeyEvent, up};
+use crate::core::{KeyBurst, KeyEvent, down, up};
 
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(windows)]
 mod windows;
 
+const NUM_LOCK: u16 = 69;
 /// 글쇠 사이 간격. 한꺼번에 밀어 넣으면 놓치는 앱이 있다.
 const GAP: Duration = Duration::from_millis(2);
 
@@ -22,6 +23,10 @@ pub trait KeySink: Send {
     /// 묶음을 다 보냈다.
     fn flush(&mut self) -> Result<(), String> {
         Ok(())
+    }
+    /// `NumLock` 이 켜져 있는가. 알 수 없으면 `None`.
+    fn num_lock(&mut self) -> Option<bool> {
+        None
     }
     /// 묶음을 통째로 넘기는 통로는 간격을 스스로 둔다.
     fn paced(&self) -> bool {
@@ -39,6 +44,8 @@ pub enum Route {
 
 enum Message {
     Burst(KeyBurst),
+    /// 숫자패드 글쇠. `NumLock` 이 꺼져 있으면 먼저 켠다.
+    Numpad(KeyBurst),
     Quit,
 }
 
@@ -61,7 +68,15 @@ impl Injector {
             let Some(mut sink) = sink else { return };
             let mut held: Vec<u16> = Vec::new();
             let mut failed = false;
-            while let Ok(Message::Burst(burst)) = rx.recv() {
+            while let Ok(message) = rx.recv() {
+                let (numpad, mut burst) = match message {
+                    Message::Burst(b) => (false, b),
+                    Message::Numpad(b) => (true, b),
+                    Message::Quit => break,
+                };
+                if numpad && sink.num_lock() == Some(false) {
+                    burst.splice(0..0, [down(NUM_LOCK), up(NUM_LOCK)]);
+                }
                 if let Err(e) = send(sink.as_mut(), &burst, &mut held)
                     && !std::mem::replace(&mut failed, true)
                 {
@@ -77,6 +92,12 @@ impl Injector {
         if !burst.is_empty() {
             let _ = self.tx.send(Message::Burst(burst));
         }
+    }
+
+    /// 숫자패드 글쇠를 숫자로 보낸다. 꺼져 있던 `NumLock` 은 켜진 채로 둔다 — 글쇠마다 되돌리면 조합 중인
+    /// 앱이 글쇠를 하나 더 받고 표시등이 깜박인다.
+    pub fn send_numpad(&self, burst: KeyBurst) {
+        let _ = self.tx.send(Message::Numpad(burst));
     }
 
     /// 남은 묶음을 다 보내고 눌린 글쇠를 떼고 스레드를 끝낸다. 돌아온 뒤에는 프로세스가 끝나도 된다.
@@ -119,7 +140,7 @@ fn open(pipe: bool) -> Result<Box<dyn KeySink>, &'static str> {
 #[cfg(windows)]
 #[allow(clippy::unnecessary_wraps, reason = "Linux 쪽과 모양을 맞춘다")]
 fn open(_pipe: bool) -> Result<Box<dyn KeySink>, &'static str> {
-    Ok(Box::new(windows::SendInputSink))
+    Ok(Box::new(windows::SendInputSink::default()))
 }
 
 #[cfg(windows)]
@@ -128,7 +149,6 @@ pub use windows::foreground_is_elevated;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::down;
 
     #[derive(Default)]
     struct Fake(Vec<KeyEvent>);

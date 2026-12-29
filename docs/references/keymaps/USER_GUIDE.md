@@ -483,6 +483,10 @@ unim-cli config set korean-active-rule-sets default
 
 키맵 스튜디오 「확장」 탭의 「Shift 칸으로 갈마들이 채우기」를 누르면 모음과 받침이 한 글쇠의 위·아래에 있는 자리를 찾아 채운다. 자세한 판정 순서는 `docs/dev/architecture/LAYOUT_PROFILE_V5.md` 에 있다.
 
+### 8.4 키패드 자판 — `type: "keypad"` (v6)
+
+천지인·나랏글처럼 숫자패드의 열두 글쇠로 치는 자판은 형식이 다르다. `layout` 대신 `keypad` 블록에 글쇠마다 거듭 누를 때 나올 자모(`cycle`)나 획(`stroke`), 바꾸기(`op`)를 적는다. `src/keystroke/keymap/ko_pad_cheonjiin.json` 을 복사해 이름을 바꾸는 것이 가장 쉽다. 설정 앱의 「파일에서 자판 추가」로 넣은 뒤 「숫자패드 자판」에서 고른다. 필드 설명은 `docs/dev/architecture/LAYOUT_PROFILE_V6.md` 에 있다.
+
 ---
 
 ## 9. 빌트인 자판 사례

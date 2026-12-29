@@ -1,0 +1,85 @@
+{
+  "schema_version": 5,
+  "language": "korean",
+  "name": "ko_3bul_sin3_1995",
+  "type": "3bul",
+  "metadata": {
+    "display_name": {"ko": "신세벌식 1995", "en": "Sin-Sebeolsik 1995"},
+    "author": "신광조 (1995)",
+    "description": {
+      "ko": "신광조가 1995년에 발표한 신세벌식 원안. 글쇠 하나로 모음과 받침을 치는 갈마들이를 처음 쓴 자판이다(k f a = 강).",
+      "en": "The original Sin-Sebeolsik published by Shin Kwang-jo in 1995, the first layout to put a vowel and a final on one key (k f a = 강)."
+    },
+    "version": "1.0",
+    "source_url": "https://pat.im/1149",
+    "tags": ["korean", "3bul", "galma"]
+  },
+  "layout": {
+    "upper": {
+      "1st": ["~", "!", "@", "#", "$", "%", "^", "&", "*", "(", ")", "_", "+", "|"],
+      "2nd": ["ㅢ", "ㅑ", "ㅕ", "ㅐ", "ㅓ", "ㄹ", "ㄷ", "ㅜ", "ㅜ", "ㅗ", "{", "}"],
+      "3rd": ["ㅒ", "ㅖ", "ㅣ", "ㅏ", "ㅡ", "ㄴ", ";", "'", "ㅈ", ":", "\""],
+      "4th": ["ㅠ", "ㅛ", "ㅔ", "ㅗ", "ㅜ", "ㅅ", "/", "<", ">", "?"]
+    },
+    "lower": {
+      "1st": ["`", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "=", "\\"],
+      "2nd": ["ᆺ", "ᆯ", "ᆸ", "ᆮ", "ᇀ", "ㄹ", "ㄷ", "ㅁ", "ㅊ", "ㅍ", "[", "]"],
+      "3rd": ["ᆼ", "ᆫ", "ᇂ", "ᆽ", "ᇁ", "ㄴ", "ㅇ", "ㄱ", "ㅈ", "ㅂ", "ㅌ"],
+      "4th": ["ᆷ", "ᆨ", "ᆾ", "ᆿ", "ᆻ", "ㅅ", "ㅎ", ",", ".", "ㅋ"]
+    }
+  },
+  "combinations": {
+    "cho": [
+      { "first": "ㄱ", "second": "ㄱ", "result": "ㄲ" },
+      { "first": "ㄷ", "second": "ㄷ", "result": "ㄸ" },
+      { "first": "ㅂ", "second": "ㅂ", "result": "ㅃ" },
+      { "first": "ㅅ", "second": "ㅅ", "result": "ㅆ" },
+      { "first": "ㅈ", "second": "ㅈ", "result": "ㅉ" }
+    ],
+    "jung": [
+      { "first": "ㅗ", "second": "ㅏ", "result": "ㅘ" },
+      { "first": "ㅗ", "second": "ㅐ", "result": "ㅙ" },
+      { "first": "ㅗ", "second": "ㅣ", "result": "ㅚ" },
+      { "first": "ㅜ", "second": "ㅓ", "result": "ㅝ" },
+      { "first": "ㅜ", "second": "ㅔ", "result": "ㅞ" },
+      { "first": "ㅜ", "second": "ㅣ", "result": "ㅟ" },
+      { "first": "ㅡ", "second": "ㅣ", "result": "ㅢ" }
+    ],
+    "jong": [
+      { "first": "ᆨ", "second": "ᆨ", "result": "ᆩ" },
+      { "first": "ᆨ", "second": "ᆺ", "result": "ᆪ" },
+      { "first": "ᆫ", "second": "ᆽ", "result": "ᆬ" },
+      { "first": "ᆫ", "second": "ᇂ", "result": "ᆭ" },
+      { "first": "ᆯ", "second": "ᆨ", "result": "ᆰ" },
+      { "first": "ᆯ", "second": "ᆷ", "result": "ᆱ" },
+      { "first": "ᆯ", "second": "ᆸ", "result": "ᆲ" },
+      { "first": "ᆯ", "second": "ᆺ", "result": "ᆳ" },
+      { "first": "ᆯ", "second": "ᇀ", "result": "ᆴ" },
+      { "first": "ᆯ", "second": "ᇁ", "result": "ᆵ" },
+      { "first": "ᆯ", "second": "ᇂ", "result": "ᆶ" },
+      { "first": "ᆸ", "second": "ᆺ", "result": "ᆹ" },
+      { "first": "ᆺ", "second": "ᆺ", "result": "ᆻ" }
+    ]
+  },
+  "key_meta": {
+    "q": {"galma": {"jung": "ㅢ"}},
+    "w": {"galma": {"jung": "ㅑ"}},
+    "e": {"galma": {"jung": "ㅕ"}},
+    "r": {"galma": {"jung": "ㅐ"}},
+    "t": {"galma": {"jung": "ㅓ"}},
+    "i": {"vowel_combine_head": true, "galma": {"jung": "ㅜ"}},
+    "o": {"vowel_combine_head": true, "galma": {"jung": "ㅜ"}},
+    "p": {"vowel_combine_head": true, "galma": {"jung": "ㅗ"}},
+    "a": {"galma": {"jung": "ㅒ"}},
+    "s": {"galma": {"jung": "ㅖ"}},
+    "d": {"galma": {"jung": "ㅣ"}},
+    "f": {"galma": {"jung": "ㅏ"}},
+    "g": {"galma": {"jung": "ㅡ"}},
+    "z": {"galma": {"jung": "ㅠ"}},
+    "x": {"galma": {"jung": "ㅛ"}},
+    "c": {"galma": {"jung": "ㅔ"}},
+    "v": {"galma": {"jung": "ㅗ"}},
+    "b": {"galma": {"jung": "ㅜ"}},
+    "/": {"vowel_combine_head": true, "galma": {"jung": "ㅗ"}}
+  }
+}

@@ -22,8 +22,8 @@ mod english;
 #[allow(clippy::field_reassign_with_default)]
 mod tests;
 
-pub use mode::{CommitUnit, ContentPurpose, HanjaOutputFormat, InputCategory, ModeSharingMode, UnpackLoneDouble};
-pub use layout::{ENGLISH_LAYOUT_BUILTINS, ENGLISH_LAYOUT_COLEMAK, ENGLISH_LAYOUT_COLEMAK_DH, ENGLISH_LAYOUT_DVORAK, ENGLISH_LAYOUT_QWERTY, ENGLISH_LAYOUT_WORKMAN, EnglishLayout, KOREAN_LAYOUT_BUILTINS, KOREAN_LAYOUT_DUBEOLSIK, KOREAN_LAYOUT_DUBEOLSIK_NOSHIFT, KOREAN_LAYOUT_SEBEOLSIK_390, KOREAN_LAYOUT_SEBEOLSIK_391, KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT, KoreanLayout, english_layout_display_name, english_layout_home_row_labels, english_layout_keymap_name, english_layout_top_row_labels, is_sebeolsik_layout, korean_layout_display_name, normalize_english_layout_name, normalize_korean_layout_name};
+pub use mode::{CommitUnit, ContentPurpose, HanjaOutputFormat, InputCategory, KeypadArrangement, ModeSharingMode, UnpackLoneDouble};
+pub use layout::{ENGLISH_LAYOUT_BUILTINS, ENGLISH_LAYOUT_COLEMAK, ENGLISH_LAYOUT_COLEMAK_DH, ENGLISH_LAYOUT_DVORAK, ENGLISH_LAYOUT_QWERTY, ENGLISH_LAYOUT_WORKMAN, EnglishLayout, KOREAN_LAYOUT_BUILTINS, KOREAN_LAYOUT_3P2, KOREAN_LAYOUT_3P3, KOREAN_LAYOUT_SIN3_P2, KOREAN_LAYOUT_DUBEOLSIK, KOREAN_LAYOUT_DUBEOLSIK_NOSHIFT, KOREAN_LAYOUT_SEBEOLSIK_390, KOREAN_LAYOUT_SEBEOLSIK_391, KOREAN_LAYOUT_SEBEOLSIK_NOSHIFT, KoreanLayout, english_layout_display_name, english_layout_home_row_labels, english_layout_keymap_name, english_layout_top_row_labels, is_sebeolsik_layout, korean_layout_display_name, normalize_english_layout_name, normalize_korean_layout_name};
 pub use auto_typefix::{AUTO_TYPEFIX_ENG_MIN_LENGTH_MAX, AUTO_TYPEFIX_ENG_MIN_LENGTH_MIN, AUTO_TYPEFIX_KOR_THRESHOLD_MAX, AUTO_TYPEFIX_KOR_THRESHOLD_MIN, AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MAX, AUTO_TYPEFIX_OBSERVATION_TIMEOUT_MIN, AUTO_TYPEFIX_TENTATIVE_EXPIRY_MAX, AUTO_TYPEFIX_TENTATIVE_EXPIRY_MIN, AUTO_TYPEFIX_TIME_WINDOW_MAX, AUTO_TYPEFIX_TIME_WINDOW_MIN, AtfSuppress, AtfUserDict, AutoTypeFixConfig};
 pub use notify::{NOTIFY_DURATION_MAX, NOTIFY_DURATION_MIN, NOTIFY_EVENT_NAMES, NotifyConfig, NotifyCorner, NotifyLanguage};
 pub use snippet::SnippetConfig;

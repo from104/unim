@@ -178,3 +178,31 @@ async fn ctrl_z_on_wayland_sends_the_exact_byte_count() {
         .collect();
     assert_eq!(bytes, vec![(7, "thro ".to_string(), String::new())]);
 }
+
+/// 키패드 자판의 `-`: 조합 중이면 마지막 누름을 되돌리고, 조합이 없으면 `(1, "", "")` 로 앱에
+/// Backspace 글쇠를 부탁한다. 앞서 친 영문 글쇠로 자동 교정이 끼어들지 않는다.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn keypad_minus_asks_for_a_backspace_key() {
+    const NUM_MASK: u32 = 1 << 4;
+    let [kp4, kp7, kp8, kp_add, kp_minus] = [75, 71, 72, 78, 74];
+    let mut config = Config::default();
+    config.engine.default_category = InputCategory::Korean;
+    config.engine.korean.keypad_layout = "ko_pad_cheonjiin".into();
+    let p = P2p::new(config, None).await.expect("setup");
+    let mut sig = MessageStream::from(&p.client);
+    let path = p.create_context().await.expect("CreateInputContext");
+    let mut last = (false, String::new(), String::new());
+    for k in [kp4, kp7, kp8] {
+        last = p.process_key_with(&path, k, NUM_MASK).await.expect("pad");
+    }
+    assert_eq!(last, (true, "가".to_string(), String::new()));
+    let r = p.process_key_with(&path, kp_minus, NUM_MASK).await.expect("-");
+    assert_eq!(r, (true, "기".to_string(), String::new()));
+    assert_eq!(p.process_key_with(&path, kp_add, NUM_MASK).await.expect("+").2, "기");
+    assert_eq!(atf_signals(&mut sig).await, [] as [(u32, std::string::String, std::string::String); 0]);
+    let r = p.process_key_with(&path, kp_minus, NUM_MASK).await.expect("-");
+    assert_eq!(r, (true, String::new(), String::new()));
+    assert_eq!(atf_signals(&mut sig).await, vec![(1, String::new(), String::new())]);
+    // NumLock 이 꺼져 있으면 앱의 몫이다.
+    assert!(!p.process_key_with(&path, kp4, 0).await.expect("off").0);
+}

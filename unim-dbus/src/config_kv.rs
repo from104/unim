@@ -97,6 +97,10 @@ fn korean_value(config: &Config, key: &str) -> Option<String> {
         }
         // 홀로 연타 쌍초성 + Space → 낱자음 둘: layout(자판 명세를 따름, 기본)·on·off
         "korean_unpack_lone_double" => config.engine.korean.unpack_lone_double.as_str().to_string(),
+        // 숫자패드용 키패드 자판 이름. 빈 글 = 끔(기본)
+        "korean_keypad_layout" => config.engine.korean.keypad_layout.clone(),
+        "korean_keypad_arrangement" => config.engine.korean.keypad_arrangement.as_str().to_string(),
+        "korean_keypad_repeat_timeout_ms" => config.engine.korean.keypad_repeat_timeout_ms.to_string(),
         _ => return None,
     };
     Some(value)
@@ -312,6 +316,26 @@ fn set_korean(config: &mut Config, key: &str, value: &str) -> Result<()> {
         "korean_unpack_lone_double" => {
             config.engine.korean.unpack_lone_double = unim::config::UnpackLoneDouble::parse(value)
                 .ok_or_else(|| invalid("Invalid value (layout, on, off)"))?;
+        }
+        "korean_keypad_layout" => {
+            let name = if value.eq_ignore_ascii_case("off") { "" } else { value.trim() };
+            if !name.is_empty()
+                && unim::keystroke::profile::ProfileRegistry::new().find_keypad(name).is_none()
+            {
+                return Err(invalid("Unknown keypad layout"));
+            }
+            config.engine.korean.keypad_layout = name.to_string();
+        }
+        "korean_keypad_arrangement" => {
+            config.engine.korean.keypad_arrangement = unim::config::KeypadArrangement::parse(value)
+                .ok_or_else(|| invalid("Invalid value (position, digit)"))?;
+        }
+        "korean_keypad_repeat_timeout_ms" => {
+            let ms: u16 = parse_number(value)?;
+            if !KoreanConfig::is_valid_keypad_timeout(ms) {
+                return Err(invalid("Invalid value (0 or 500-3000)"));
+            }
+            config.engine.korean.keypad_repeat_timeout_ms = ms;
         }
         "korean_chord_window_ms" => {
             if value.is_empty() || value == "default" {

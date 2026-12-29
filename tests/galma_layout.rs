@@ -12,7 +12,7 @@ const KEYS: &[KeyCode] = &[
     KeyCode::A, KeyCode::B, KeyCode::C, KeyCode::D, KeyCode::E, KeyCode::F, KeyCode::G,
     KeyCode::H, KeyCode::I, KeyCode::J, KeyCode::K, KeyCode::L, KeyCode::M, KeyCode::N,
     KeyCode::O, KeyCode::P, KeyCode::Q, KeyCode::R, KeyCode::S, KeyCode::T, KeyCode::U,
-    KeyCode::V, KeyCode::W, KeyCode::X, KeyCode::Y, KeyCode::Z, KeyCode::Num4, KeyCode::Num8,
+    KeyCode::V, KeyCode::W, KeyCode::X, KeyCode::Y, KeyCode::Z, KeyCode::Num4, KeyCode::Num6, KeyCode::Num8,
     KeyCode::Num9, KeyCode::Semicolon, KeyCode::Quote, KeyCode::Slash, KeyCode::Backspace,
 ];
 
@@ -101,9 +101,68 @@ fn galma_layout_types_the_same_everywhere() {
     // 규칙 세트의 galma 는 전역 값을 통째로 바꾼다.
     assert_eq!(run("galma_test", "en_qwerty", Some(&["double_final"]), &to_keys("kvD")), "곫");
 
+    // 내장 갈마들이 자판. 3-P2 와 3-P3 은 한글 배열이 같다.
+    let p3 = [
+        ("hrd", "넣"), ("mfskgw", "한글"), ("jfsv", "앉"), ("pfe", "팥"), ("kkf", "까"),
+        ("k/fs", "관"), ("k/ts", "괜"), ("j9cx", "웩"), ("j8d", "의"), ("kT", "걔"),
+        ("u/d", "되"), ("uvD", "되"), ("uvd", "돟"), ("kfW", "갉"),
+    ];
+    let sin3 = [
+        ("hrd", "넣"), ("mfskgw", "한글"), ("jfsv", "앉"), ("pfr", "팥"), ("kkf", "까"),
+        ("k/fs", "관"), ("k/es", "괜"), ("jocc", "웩"), ("jid", "의"), ("kqs", "걘"),
+        ("u/d", "되"), ("uvd", "돟"), ("kfwc", "갉"), ("ip", "ㅁㅍ"),
+    ];
+    for (layout, cases, double_final) in [
+        ("ko_3bul_p3", &p3, ("mfE", "핥")),
+        ("ko_3bul_p2", &p3, ("mfE", "핥")),
+        ("ko_3bul_sin3_p2", &sin3, ("hrE", "넓")),
+    ] {
+        for (keys, want) in cases {
+            assert_eq!(run(layout, "en_qwerty", None, &to_keys(keys)), *want, "{layout} {keys}");
+            assert_eq!(eng_to_kor(keys, layout, "en_qwerty"), *want, "{layout} 시뮬레이터 {keys}");
+        }
+        let (keys, want) = double_final;
+        assert_eq!(run(layout, "en_qwerty", Some(&["double_final_ext"]), &to_keys(keys)), want, "{layout}");
+        let text = "값없이 되찾은 왜곡 의회 얘기 젖혀 읊다 꽃밭 부엌 쐐기 훑고 몫 뛰어";
+        assert_eq!(eng_to_kor(&kor_to_eng(text, layout, "en_qwerty"), layout, "en_qwerty"), text, "{layout}");
+    }
+
     // 역변환·타자 연습은 Shift 없는 글쇠를 찾는다(390 은 숫자열 `1` 에도 ㅎ 받침이 있다).
     assert_eq!(kor_to_eng("넣팥 되앉", "galma_test", "en_qwerty"), "ht1pfe u/djfsv");
     assert_eq!(syllable_keystrokes("galma_test", "en_qwerty", '팥').as_deref(), Some("pfe"));
+
+    // 그 밖의 내장 세벌식. 표준어 받침과 이중모음을 모두 치고 되돌릴 수 있어야 한다.
+    let text = "값없이 되찾은 왜곡 의회 얘기 젖혀 읊다 꽃밭 부엌 쐐기 훑고 몫 뛰어 앉아 닳은 삶 여덟 외곬 궤도 믿을 있는 싫다 많고 예쁜 교육 귤 야호";
+    for (layout, cases, double_final) in [
+        ("ko_3bul_87", &[("mfsugw", "한글")][..], None),
+        ("ko_3bul_89", &[("mfskgw", "한글")], None),
+        ("ko_3bul_sun1990", &[("mfskgw", "한글"), ("jf/", "앋")], None),
+        ("ko_3bul_95", &[("mfskgw", "한글"), ("kG", "걔")], None),
+        ("ko_3bul_2011", &[("mfskgw", "한글"), ("krs", "건"), ("kT", "걔"), ("kdt", "걔"), ("kdc", "계")], None),
+        ("ko_3bul_2012", &[("mfskgw", "한글"), ("kfV", "갂"), ("kdt", "걔")], None),
+        ("ko_3bul_314", &[("mfskgw", "한글"), ("krR", "갡"), ("kD", "걔"), ("k6d", "걔")], None),
+        ("ko_3bul_2014", &[("kfd", "갇"), ("pff", "팥"), ("jfsd", "안ㅣ"), ("jfse", "앉"), ("kdt", "걔"), ("ktt", "걔"), ("k/fs", "관")], Some(("jfE", "앉"))),
+        ("ko_3bul_2015", &[("kfd", "갛"), ("jfsd", "않"), ("kdt", "걔"), ("ktt", "개ㅐ"), ("k/fs", "관")], Some(("kfR", "갏"))),
+        ("ko_3bul_2015m", &[("kfd", "갛"), ("kttk", "걔ㄱ"), ("krt", "걔"), ("krs", "갠")], Some(("kfR", "갏"))),
+        ("ko_3bul_2015p", &[("kfd", "갛"), ("kdt", "걔"), ("ktt", "걔")], Some(("kfR", "갌"))),
+        ("ko_3bul_18na", &[
+            ("gkhrmn", "한글"), ("rkn", "갈"), ("rknn", "갘"), ("rkhh", "같"), ("rkhi", "갆"), ("rkii", "갛"),
+            ("dmnbb", "읊"), ("rknh", "갍"), ("rk;", "갖"), ("rk;;", "갗"), ("rkJ", "값"), ("rkK", "갉"), ("roo", "걔"), ("rpp", "계"),
+        ], None),
+        ("ko_3bul_sin3_1995", &[("kfa", "강"), ("mfskgw", "한글"), ("k/fs", "관"), ("jocc", "웿"), ("Hf", "나")], None),
+        ("ko_3bul_sin3_2003", &[("kfa", "강"), ("ji", "의"), ("k/fs", "관")], None),
+        ("ko_3bul_sin3_2012", &[("kfa", "강"), ("ji", "의"), ("k/fs", "관"), ("kVF", "과"), ("kGD", "긔")], Some(("kfA", "갅"))),
+        ("ko_3bul_sin3_2015", &[("kfe", "강"), ("kfs", "간"), ("js", "의"), ("k/fs", "관"), ("kvD", "괴")], None),
+    ] {
+        for (keys, want) in cases {
+            assert_eq!(run(layout, "en_qwerty", None, &to_keys(keys)), *want, "{layout} {keys}");
+            assert_eq!(eng_to_kor(keys, layout, "en_qwerty"), *want, "{layout} 시뮬레이터 {keys}");
+        }
+        if let Some((keys, want)) = double_final {
+            assert_eq!(run(layout, "en_qwerty", Some(&["double_final_ext"]), &to_keys(keys)), want, "{layout} {keys}");
+        }
+        assert_eq!(eng_to_kor(&kor_to_eng(text, layout, "en_qwerty"), layout, "en_qwerty"), text, "{layout}");
+    }
 
     // `key_meta` 글쇠 이름은 QWERTY 자리다: 같은 자리를 치면 영문 자판과 상관없이 같은 글이 나온다.
     let mut x: u64 = 0x9E37_79B9_7F4A_7C15;

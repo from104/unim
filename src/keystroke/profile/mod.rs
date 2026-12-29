@@ -19,6 +19,7 @@
 pub mod builder;
 pub mod builtin;
 pub mod inherit;
+pub mod keypad;
 pub mod loader;
 pub mod localized;
 pub mod registry;
@@ -32,6 +33,7 @@ pub use inherit::{
     galma_head_problem, resolve as resolve_inherits, unpack_lone_double_problem, validate_resolved, vowel_pull_problem,
     InheritError,
 };
+pub use keypad::{parse_keypad_str, KeypadProfile, PadPos, BUILTIN_KEYPAD_NAMES};
 pub use loader::{load_builtin_profile, parse_profile_str, LoadError, MAX_SCHEMA_VERSION};
 pub use localized::LocalizedText;
 pub use registry::{user_dir_fingerprint, user_dir_fingerprint_in, ProfileRegistry, ScanReport};

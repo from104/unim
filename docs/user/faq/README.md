@@ -246,7 +246,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup.zip" -DestinationPath
 
 ### Built-in Korean layouts
 
-`ko_2bulstd` (Dubeolsik standard), `ko_2bul_noshift` (Dubeolsik without Shift), `ko_3bul390` (Sebeolsik 390), `ko_3bul391`, `ko_3bul_noshift`, `ko_3bul_anmatae` (Ahnmatae, chord/moachigi).
+`ko_2bulstd` (Dubeolsik standard), `ko_2bul_noshift` (Dubeolsik without Shift), `ko_3bul390` (Sebeolsik 390), `ko_3bul391`, `ko_3bul_noshift`, `ko_3bul_anmatae` (Ahnmatae, chord/moachigi), `ko_3bul_p3` (3-P3), `ko_3bul_p2` (3-P2), `ko_3bul_sin3_p2` (Sin-Sebeolsik P2), `ko_3bul_87` (3-87), `ko_3bul_89` (3-89), `ko_3bul_sun1990` (Ahn Jong-hyeok No-shift), `ko_3bul_95` (3-95 (Kim Chang-yong)), `ko_3bul_2011` (3-2011), `ko_3bul_2012` (3-2012), `ko_3bul_314` (Hangul Munhwawon 314), `ko_3bul_2014` (3-2014), `ko_3bul_2015` (3-2015), `ko_3bul_2015m` (3-2015M), `ko_3bul_2015p` (3-2015P), `ko_3bul_18na` (3-18Na), `ko_3bul_sin3_1995` (Sin-Sebeolsik 1995), `ko_3bul_sin3_2003` (Sin-Sebeolsik 2003), `ko_3bul_sin3_2012` (Sin-Sebeolsik 2012), `ko_3bul_sin3_2015` (Sin-Sebeolsik 2015).
 
 #### Dubeolsik no-shift (`ko_2bul_noshift`)
 
@@ -261,6 +261,43 @@ The 2-set layout without Shift. Keys are where the standard layout has them; onl
 | `ㅎㅏㄱㄱㅛㅛㅛ` | 학교ㅛㅛ | the same vowel three times counts as stretching and undoes the pull. Turn this off with `unim-cli config set korean-vowel-pull-stretch-cancel false` |
 
 In apps connected through IBus, and in legacy fields and IMM32 apps (other than terminals) on Windows, the already committed syllable cannot be rewritten, so nothing is pulled and the text stays as typed. In Windows terminals, moving or clicking the mouse while typing the word also stops the pull.
+
+#### 3-P3, 3-P2 and Sin-Sebeolsik P2 (galma)
+
+Three-set layouts made by [팥알](https://pat.im). One key types a vowel after an initial and a final consonant after a vowel, so you press Shift less. On all three, `h` `r` `d` gives `넣`.
+
+| Layout | Notes | Chart |
+|------|------|------|
+| 3-P3 (`ko_3bul_p3`) | Based on the classic Sebeolsik. Digits are on three right-hand rows with Shift, like a numeric keypad | [pat.im/1128](https://pat.im/1128) |
+| 3-P2 (`ko_3bul_p2`) | Hangul is the same as 3-P3. Digits are on two right-hand rows with Shift | [pat.im/1128](https://pat.im/1128) |
+| Sin-Sebeolsik P2 (`ko_3bul_sin3_p2`) | Hangul needs neither the number row nor Shift | [pat.im/1136](https://pat.im/1136) |
+
+Turn on the double-final option (`double_final_ext`) under Layout Options in the settings app to type a double final in one stroke with Shift after a vowel (`m` `f` `E` = `핥` on 3-P3). The symbol extension and old Hangul of the original layouts are not supported.
+
+#### Other Sebeolsik layouts
+
+Three-set layouts made by various people. They were checked against the charts below, and each layout file names its author and source.
+
+| Layout | Author | Notes | Chart |
+|------|------|------|------|
+| 3-87 (`ko_3bul_87`) | 공병우 (1980년대) | Sebeolsik made by Kong Byung-woo in the 1980s and first distributed by Hangul Munhwawon. Follows the version shipped in early versions of the Hangul word processor | [pat.im/1145](https://pat.im/1145) |
+| 3-89 (`ko_3bul_89`) | 한글 문화원 (1989) | Sebeolsik distributed for the IBM PC by Hangul Munhwawon in 1989, the direct predecessor of Sebeolsik 390 | [pat.im/1363](https://pat.im/1363) |
+| Ahn Jong-hyeok No-shift (`ko_3bul_sun1990`) | 안종혁 (1990) | No-shift layout made by Ahn Jong-hyeok in 1990 from Sebeolsik 390. Every final is typed without Shift | [pat.im/1365](https://pat.im/1365) |
+| 3-95 (Kim Chang-yong) (`ko_3bul_95`) | 김창용 (1995) | Sebeolsik revision proposed by Kim Chang-yong in 1995. Hangul follows Sebeolsik 391, digits follow 390, and symbols follow QWERTY | [pat.im/1369](https://pat.im/1369) |
+| 3-2011 (`ko_3bul_2011`) | 팥알 (pat.im) | Sebeolsik for prose, refined from Sebeolsik 391 by 팥알 (pat.im) | [pat.im/855](https://pat.im/855) |
+| 3-2012 (`ko_3bul_2012`) | 팥알 (pat.im) | Sebeolsik refined from Sebeolsik 390 by 팥알 (pat.im). Digits are on two right-hand rows with Shift; symbols stay close to QWERTY | [pat.im/938](https://pat.im/938) |
+| Hangul Munhwawon 314 (`ko_3bul_314`) | 한글문화원 (2014) | Sebeolsik proposed as a standard by Hangul Munhwawon in 2014 | [pat.im/1372](https://pat.im/1372) |
+| 3-2014 (`ko_3bul_2014`) | 팥알 (pat.im) | Galma three-set layout by 팥알 (pat.im). Every single final is typed without Shift (k f d = 갇) | [pat.im/1088](https://pat.im/1088) |
+| 3-2015 (`ko_3bul_2015`) | 소인배 (2015) | Galma three-set layout by 소인배, with single finals rearranged from 3-2014 (k f d = 갛). The extra tense-consonant and reversed double-final rules proposed with it are not included | [pat.im/1374](https://pat.im/1374) |
+| 3-2015M (`ko_3bul_2015m`) | 메탈리쟈 (2015) | Galma three-set layout by 메탈리쟈: 3-2015 with ㅓ and ㅐ back where Sebeolsik 390 and 391 have them (k f d = 갛) | [pat.im/1374](https://pat.im/1374) |
+| 3-2015P (`ko_3bul_2015p`) | 팥알 (pat.im) | Galma three-set layout by 팥알 (pat.im): 3-2015 with the double finals rearranged (k f d = 갛). 3-P2 is its successor | [pat.im/1090](https://pat.im/1090) |
+| 3-18Na (`ko_3bul_18na`) | 나빌레라 (2018) | Three-set layout by 나빌레라 that keeps the Dubeolsik key positions. After a vowel the right-hand vowel keys type finals, and a second tap gives another final (r k n = 갈, r k n n = 갘) | [kldp.org/node/160815](https://kldp.org/node/160815) |
+| Sin-Sebeolsik 1995 (`ko_3bul_sin3_1995`) | 신광조 (1995) | The original Sin-Sebeolsik published by Shin Kwang-jo in 1995, the first layout to put a vowel and a final on one key (k f a = 강) | [pat.im/1149](https://pat.im/1149) |
+| Sin-Sebeolsik 2003 (`ko_3bul_sin3_2003`) | 박경남 (2003) | Sin-Sebeolsik revised by Park Kyung-nam in 2003, more widely used than the original in the 2000s (k f a = 강) | [pat.im/1149](https://pat.im/1149) |
+| Sin-Sebeolsik 2012 (`ko_3bul_sin3_2012`) | 팥알 (pat.im) | Sin-Sebeolsik refined by 팥알 (pat.im) from the 2003 version to match 3-2012 (k f a = 강) | [pat.im/978](https://pat.im/978) |
+| Sin-Sebeolsik 2015 (`ko_3bul_sin3_2015`) | 소인배 (2015) | Sin-Sebeolsik variant by 소인배 with vowels on the base level and finals on the Shift level (k f e = 강). The extra tense-consonant and reversed double-final rules proposed with it are not included | [pat.im/1104](https://pat.im/1104) |
+
+A Shift position left blank in the chart types the same character as without Shift. The symbol extensions, old Hangul and arae-a of the original layouts are not supported. Typing a double final by tapping the same key twice in 3-2014 and 3-2015P is not included either. Keys in parentheses are QWERTY positions.
 
 > Note: Qwerty Sebeolsik (`ko_3bul_qwerty`) is preserved as a research reference, not as a built-in.
 > Copy `docs/references/keymaps/ko_3bul_qwerty_v2.json` to `~/.config/unim/layouts/ko_3bul_qwerty.json` to activate it as a user profile.
@@ -277,7 +314,7 @@ In apps connected through IBus, and in legacy fields and IMM32 apps (other than 
 Drop a v1 schema JSON into `~/.config/unim/layouts/<name>.json` — daemon scans automatically. Use `inherits: "ko_3bul390"` to override only what you need.
 
 ```bash
-unim-cli config layout validate ~/.config/unim/layouts/my.json
+unim-cli layout validate ~/.config/unim/layouts/my.json
 # activate
 unim-cli config set korean-layout my
 ```
@@ -295,9 +332,9 @@ New-Item -ItemType Directory -Force -Path "$env:APPDATA\unim\layouts"
 explorer "$env:APPDATA\unim\layouts"
 ```
 
-- Since 0.5.1 the `unim-cli` command-line tool ships in the Windows installer (added to PATH at install; use a new terminal). You can validate with `unim-cli config layout validate` and choose with `set` as above.
+- Since 0.5.1 the `unim-cli` command-line tool ships in the Windows installer (added to PATH at install; use a new terminal). You can validate with `unim-cli layout validate` and choose with `set` as above.
 - Pick a layout in **Settings window → Layout page**.
-- Custom layouts are one of the less-exercised areas on the Windows side. If your layout does not appear in the list, a JSON syntax error is the likeliest cause — validating it first with `unim-cli config layout validate` is the surest route.
+- Custom layouts are one of the less-exercised areas on the Windows side. If your layout does not appear in the list, a JSON syntax error is the likeliest cause — validating it first with `unim-cli layout validate` is the surest route.
 <!-- @endplatform -->
 
 Schema details: [`docs/archive/plans/LAYOUT_PROFILE_V1.md`](../../archive/plans/LAYOUT_PROFILE_V1.md).

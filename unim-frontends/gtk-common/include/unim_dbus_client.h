@@ -652,4 +652,21 @@ unim_evdev_for_log(guint evdev, char buf[16])
     return buf;
 }
 
+
+/* 엔진이 소비하지 않은 숫자패드 글쇠가 넣을 글자. 아니면 빈 글을 채우고 FALSE.
+ * GTK 입력 칸은 글자를 IM 모듈의 commit 으로만 받으므로, 이 글쇠를 앱에 넘기기만 하면 사라진다.
+ * mods 는 X11 수정자 비트(Ctrl 1<<2, Alt 1<<3, Super 1<<6). */
+static inline gboolean
+unim_keypad_char(guint keyval, guint mods, char out[2])
+{
+    out[0] = out[1] = '\0';
+    if ((mods & ((1u << 2) | (1u << 3) | (1u << 6))) != 0)
+        return FALSE;
+    if ((keyval < 0xffaa || keyval > 0xffb9) && keyval != 0xffbd)
+        return FALSE;
+    /* XK_KP_0(0xffb0) 등은 ASCII + 0xff80 이다. */
+    out[0] = (char)(keyval - 0xff80);
+    return TRUE;
+}
+
 #endif /* UNIM_DBUS_CLIENT_H */
