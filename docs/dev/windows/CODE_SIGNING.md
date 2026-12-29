@@ -1,7 +1,7 @@
 # UNIM Windows 코드 서명 — SignPath Foundation
 
-> 작성: 2026-09-04. 대상: `unim_tsf.dll` · `unim_tsf32.dll` · `unim-settings.exe` ·
-> `unim-popup-win.exe` · MSI 자체(`unim-<ver>-x64.msi`)의 Authenticode 서명.
+> 작성: 2026-09-04. 대상: MSI 자체(`unim-<ver>-x64.msi`)와 그 안의 우리 실행 파일·DLL
+> 9개(§4 표)의 Authenticode 서명.
 > CI 배선: `.github/workflows/windows-msi.yml`. 아티팩트 구성:
 > `installer/signpath/artifact-configuration.xml`.
 
@@ -156,18 +156,24 @@ flowchart TD
 
 ## 4. 아티팩트 구성 (`installer/signpath/artifact-configuration.xml`)
 
-`unim.wxs` 가 패키징하는 PE(실행 가능 바이너리) 전수를 딥사인한다:
+`unim.wxs`·`unim-voice.wxs` 가 패키징하는 PE 중 우리가 빌드한 것을 모두 딥사인한다:
 
 | wxs Component | File | 서명 |
 |---|---|---|
 | `UnimTsfDll` | `unim_tsf.dll` (x64) | ✅ pe-file |
 | `UnimTsfDll32` | `unim_tsf32.dll` (x86/WOW64) | ✅ pe-file |
 | `UnimTsfSettingsExe` | `unim-settings.exe` | ✅ pe-file |
+| `UnimTypingPracticeExe` | `unim-typing-practice.exe` | ✅ pe-file |
+| `UnimOskExe` | `unim-osk.exe` | ✅ pe-file |
+| `UnimKeymapStudioExe` | `unim-keymap-studio.exe` | ✅ pe-file |
 | `UnimPopupWinExe` | `unim-popup-win.exe` | ✅ pe-file |
+| `UnimCliExe` | `unim-cli.exe` | ✅ pe-file |
+| `UnimVoiceExe` (`unim-voice.wxs`) | `voice\unim-voice.exe` | ✅ pe-file |
+| `Crt*`, 음성 DLL | `vcruntime140.dll` 등, `transcribe.dll`·`ggml-*.dll` | ❌ (남이 만든 파일 — 자기 소스로 만든 것만 서명할 수 있다) |
 | `RegisterScripts` | `register-tsf.bat` / `unregister-tsf.bat` | ❌ (Authenticode 대상 아님 — PE 가 아니다) |
 | 그 외 | `.txt`/`.html` | ❌ (실행 파일 아님) |
 
-내부 4개 PE 를 먼저 서명한 뒤 MSI 를 재패키징하고 MSI 자체도 서명하는
+내부 9개 PE 를 먼저 서명한 뒤 MSI 를 재패키징하고 MSI 자체도 서명하는
 "딥사인"(SignPath 문서: [Deep signing of nested
 files](https://about.signpath.io/documentation/artifact-configuration#deep-signing-of-nested-files))
 1-pass 로 처리된다. 최상위가 `<zip-file>` 인 이유는 `actions/upload-artifact@v4`
