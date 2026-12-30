@@ -3,15 +3,18 @@
 //! 설정에서 키패드 자판을 골랐고 팝업을 켜 두었으면 띄운다. 언제 보일지, 언제 끝날지는 그 프로세스가 스스로
 //! 정한다(설정에서 끄면 끝난다). 이미 떠 있으면 새 프로세스가 바로 끝나므로 여기서는 설정이 바뀔 때만 띄운다.
 
+use std::os::windows::io::AsRawHandle;
 use std::os::windows::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use unim::config::Config;
+use windows::Win32::Foundation::HANDLE;
+use windows::Win32::System::JobObjects::AssignProcessToJobObject;
 
 use crate::logln;
-use crate::voice_proc::msi_running;
+use crate::voice_proc::{kill_on_close_job, msi_running};
 
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const CHECK: Duration = Duration::from_secs(2);
@@ -22,6 +25,8 @@ static CHILD: Mutex<Option<Child>> = Mutex::new(None);
 
 pub fn start() {
     std::thread::spawn(|| {
+        // 허브가 강제로 끝나도 팝업이 함께 끝나야, 다시 뜬 허브가 새 팝업을 자식으로 쥔다.
+        let job = kill_on_close_job();
         let mut seen: Option<Option<SystemTime>> = None;
         let mut again: Option<Instant> = None;
         loop {
@@ -38,7 +43,7 @@ pub fn start() {
                 again = None;
                 let korean = Config::load_from_default_path().engine.korean;
                 if korean.keypad_popup && !korean.keypad_layout.is_empty() {
-                    spawn();
+                    spawn(job);
                 }
             }
             std::thread::sleep(CHECK);
@@ -61,7 +66,7 @@ fn crashed() -> bool {
     !status.success()
 }
 
-fn spawn() {
+fn spawn(job: Option<HANDLE>) {
     let Some(exe) = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("unim-osk.exe"))) else {
         return;
     };
@@ -80,6 +85,12 @@ fn spawn() {
     match started {
         // 먼저 띄운 것이 아직 돌면 새것은 스스로 바로 끝난다. 끝낼 때 필요한 것은 먼저 것이다.
         Ok(new) => {
+            if let Some(job) = job {
+                // SAFETY: 둘 다 살아 있는 핸들이다. job 은 허브가 끝날 때까지 닫지 않는다.
+                unsafe {
+                    let _ = AssignProcessToJobObject(job, HANDLE(new.as_raw_handle().cast()));
+                }
+            }
             let mut child = CHILD.lock().unwrap_or_else(PoisonError::into_inner);
             if !child.as_mut().is_some_and(|c| matches!(c.try_wait(), Ok(None))) {
                 *child = Some(new);

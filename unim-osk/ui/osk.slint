@@ -541,6 +541,16 @@ export component PadWindow inherits Window {
     }
 
     if !root.folded: Rectangle {
+        // 머리 줄은 글쇠처럼 덜 비치게 해, 뒤에 글이 있어도 자판 이름이 읽힌다.
+        if root.blends && !Skin.contrast: Rectangle {
+            x: 6 * root.u;
+            y: 6 * root.u;
+            width: parent.width - 12 * root.u;
+            height: 35 * root.u;
+            border-radius: 9 * root.u;
+            background: Skin.body;
+            opacity: 0.75;
+        }
         for c[i] in root.cells: CellBox {
             x: c.x;
             y: c.y;
