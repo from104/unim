@@ -17,6 +17,7 @@ import { gettext as _ } from 'resource:///org/gnome/shell/extensions/extension.j
 import { unimLog, unimError } from './logging.js';
 import { voiceToggle } from './voice_settings.js';
 import { QuickSelect } from './quick_select.js';
+import { restartAll, restartInfo } from './upgrade.js';
 
 /** 메뉴 색상 모드 판정에 쓰는 GSettings (GNOME 기본 스키마) */
 const DESKTOP_INTERFACE_SCHEMA = 'org.gnome.desktop.interface';
@@ -198,6 +199,15 @@ class UnimIndicator extends PanelMenu.Button {
         helpItem.connect('activate', () => this._openHelp());
         this.menu.addMenuItem(helpItem);
 
+        // === 확장·데몬·팝업·음성을 모두 다시 시작. 새 판이 깔려 있으면 그 판으로 바뀐다 ===
+        this._restartItem = new PopupMenu.PopupMenuItem('');
+        this._restartItem.connect('activate', () =>
+            restartAll(this._extension.uuid).catch(e => {
+                unimError('INDICATOR', ` 다시 시작 실패: ${e.message}`);
+                Main.notifyError('UNIM', _('UNIM 을 다시 시작하지 못했습니다.'));
+            }));
+        this.menu.addMenuItem(this._restartItem);
+
         // === 데몬 다시 연결: 연결이 없을 때만 보인다 ===
         this._reconnectSeparator = new PopupMenu.PopupSeparatorMenuItem();
         this.menu.addMenuItem(this._reconnectSeparator);
@@ -211,8 +221,10 @@ class UnimIndicator extends PanelMenu.Button {
             this._refreshAutoTypeFix();
             this._quickSelect.refresh(this._connected ? this._dbusProxy : null);
             this._refreshAppItems();
+            this._refreshRestartItem();
         });
         this._refreshAppItems();
+        this._refreshRestartItem();
 
         // 초기 메뉴 상태 업데이트
         this._updateMenuItems();
@@ -230,6 +242,14 @@ class UnimIndicator extends PanelMenu.Button {
         this._voiceItem.visible = GLib.find_program_in_path('unim-voice') !== null;
         for (const { item, program } of this._appItems)
             item.visible = GLib.find_program_in_path(program) !== null;
+    }
+
+    /** 새 판이 깔려 있으면 「다시 시작」 이름에 적는다. 적재기 없이 올린 개발용 설치에서는 숨긴다. */
+    _refreshRestartItem() {
+        const info = restartInfo(this._extension.uuid);
+        this._restartItem.visible = info !== null;
+        this._restartItem.label.text = info?.newVersion
+            ? _('UNIM 다시 시작 (새 판으로 바꾸기)') : _('UNIM 다시 시작 (Restart)');
     }
 
     /** 상태 문구·색 클래스·접근성 이름을 현재 상태에서 정한다. */

@@ -6410,6 +6410,7 @@ dependencies = [
  "gtk4",
  "ksni",
  "libadwaita",
+ "nix 0.29.0",
  "rust-i18n",
  "tokio",
  "unim",

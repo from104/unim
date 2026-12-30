@@ -6,6 +6,7 @@
 //!   - popup(한자/특수문자/이모지)은 `unim-popup-service` 별도 프로세스.
 
 mod gtk_ui;
+mod restart;
 
 use std::sync::mpsc;
 use std::sync::{Arc, RwLock};
@@ -111,5 +112,5 @@ fn main() {
         });
     });
 
-    gtk_ui::run_tray_host(popup_rx);
+    gtk_ui::run_tray_host(popup_rx, state);
 }

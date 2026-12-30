@@ -27,6 +27,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 #### Choosing and making layouts
 
 - Quick selection menus. Change the Korean layout, the English layout and the voice model right from the menu of the Linux tray icon, the GNOME panel or the Windows language indicator (`한`/`A`). Layouts you added are listed too, and only voice models you have downloaded are shown. A new voice model is used the next time you turn voice input on
+- "Restart UNIM" in the menu of the Linux tray icon, the GNOME panel and the Windows language indicator. On Linux it starts the daemon, popup and voice service afresh without logging out, and on GNOME it restarts the extension too. If a new version is installed, UNIM switches to it. X11 apps and apps using UNIM's GTK or Qt module must be restarted afterwards. On Windows it starts afresh the program behind the popup, notices and voice input
 - Settings app: the Korean Layout list is grouped into Dubeolsik, Sebeolsik, Sebeolsik galma and Sebeolsik moachigi. The group comes from the structure of the layout file, and with more than 12 layouts only the group of the current layout starts open. Layouts you added are marked "Mine", and the list follows changes in the layouts folder right away
 - Settings app: an Edit button next to Korean Layout opens the chosen layout in Keymap Studio. For a built-in layout, Keymap Studio offers to make a copy. On the command line, use `unim-keymap-studio --edit NAME`. The copy gets a display name of its own (“copy”, or “사본” after a Korean name), so the list tells it apart from the original
 - Settings app: "Add a layout from a file" on the Layout page. Pick a layout file (`.json`) and it appears in the Korean Layout list right away. If the file cannot be used, the reason is shown. If a layout with the same name exists, UNIM asks before replacing it and keeps the old file as `.bak`
@@ -59,6 +60,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 - Windows: the MSI rolled back with error 1603 on PCs without the Visual C++ Redistributable, such as a fresh Windows 11. The installer now carries the runtime it needs, so nothing has to be installed first
 - Linux: a single malformed D-Bus message (sent by any program running as you) could leave the daemon, XIM, pure Wayland, popup or voice process running but no longer answering, so Korean input stopped until you logged in again (zbus advisory RUSTSEC-2026-0724). They now notice the lost connection and restart within a few seconds. X11 apps that were already open may need a restart to type Korean again
+- Linux: when the tray icon started before the daemon was running, the icon never appeared and stayed stuck. The first request that woke the daemon got no reply
 - `install.sh`: updating from 0.5.2 or later on GNOME no longer tells you to log out and back in
 
 #### Settings and user data

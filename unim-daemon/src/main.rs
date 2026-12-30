@@ -421,6 +421,19 @@ fn spawn_popup_service_kickstart(conn: &Connection) {
     });
 }
 
+/// 우리 객체가 호출에 답할 때까지 기다린다. zbus 는 호출을 받는 태스크를 띄우기만 하고 돌아오는데, 그 태스크가
+/// 듣기 전에 온 호출은 답 없이 버려진다. 우리 자신을 불러 보아 확인한다.
+async fn wait_until_serving(connection: &Connection) {
+    let me = connection.unique_name().cloned();
+    for _ in 0..20 {
+        let ping = connection.call_method(me.clone(), INPUT_METHOD_PATH, Some("org.freedesktop.DBus.Peer"), "Ping", &());
+        if let Ok(Ok(_)) = tokio::time::timeout(Duration::from_millis(100), ping).await {
+            return;
+        }
+    }
+    unim_log!("DAEMON", "[DBus] 자기 호출에 답이 없음 — 그대로 시작합니다");
+}
+
 /// `DBus` 서비스를 시작합니다.
 async fn start_dbus_service(
     engine_tx: mpsc::Sender<unim_dbus::service::EngineRequest>,
@@ -434,6 +447,20 @@ async fn start_dbus_service(
 
     // 세션 버스에 먼저 연결
     let connection = Connection::session().await?;
+
+    // 서비스 객체 등록 — 버스 이름보다 먼저 한다. 이름을 얻고 객체가 없는 틈에 온 호출은 zbus 가
+    // 답 없이 버려, D-Bus 활성화로 데몬을 깨운 쪽(트레이 등)이 첫 호출에서 영영 기다린다.
+    // 알림 전담 태스크·프런트엔드 등록자 감시는 서비스가 소유한 등록 목록을 공유해야 하므로 여기서 연결한다.
+    let service = InputMethodService::new(config, engine_tx.clone(), connection.clone())
+        .with_notify(notify_tx, notify_rx);
+    // IBus 호환 레이어의 컨텍스트도 같은 소유자 레지스트리로 회수한다.
+    let context_registry = service.context_registry();
+    connection
+        .object_server()
+        .at(INPUT_METHOD_PATH, service)
+        .await?;
+    unim_log!("DAEMON", "[DBus] 서비스 등록: {}", INPUT_METHOD_PATH);
+    wait_until_serving(&connection).await;
 
     let dbus_proxy = DBusProxy::new(&connection).await?;
     let flags = RequestNameFlags::ReplaceExisting | RequestNameFlags::AllowReplacement;
@@ -477,18 +504,6 @@ async fn start_dbus_service(
             return Err(zbus::Error::Failure("Name already taken".to_string()));
         }
     }
-
-    // 서비스 객체 등록
-    // 알림 전담 태스크·프런트엔드 등록자 감시는 서비스가 소유한 등록 목록을 공유해야 하므로 여기서 연결한다.
-    let service = InputMethodService::new(config, engine_tx.clone(), connection.clone())
-        .with_notify(notify_tx, notify_rx);
-    // IBus 호환 레이어의 컨텍스트도 같은 소유자 레지스트리로 회수한다.
-    let context_registry = service.context_registry();
-    connection
-        .object_server()
-        .at(INPUT_METHOD_PATH, service)
-        .await?;
-    unim_log!("DAEMON", "[DBus] 서비스 등록: {}", INPUT_METHOD_PATH);
 
     // IBus 호환 레이어 시작 (Flatpak/Snap 앱 지원)
     match unim_dbus::ibus_compat::start_ibus_compat(engine_tx, &connection, context_registry).await {

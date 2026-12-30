@@ -223,12 +223,13 @@ const MENU_ID_SET_DEFAULT: u32 = 2;
 const MENU_ID_SETTINGS: u32 = 3;
 const MENU_ID_ABOUT: u32 = 4;
 const MENU_ID_HELP: u32 = 5;
+const MENU_ID_RESTART: u32 = 6;
 
-/// UX-WIN-V04: 언어바/트레이 메뉴 5항목 라벨 — ko/en 분기.
+/// UX-WIN-V04: 언어바/트레이 메뉴 항목 라벨 — ko/en 분기.
 ///
 /// InitMenu(레거시 플로팅 바)와 `show_context_menu`(`Win11` 트레이 우클릭) 두 경로가
-/// 같은 5항목을 각자 그리므로, 라벨을 한 곳에 모아 두 경로가 갈라지지 않게 한다.
-fn menu_labels() -> [(&'static str, u32); 5] {
+/// 같은 항목을 각자 그리므로, 라벨을 한 곳에 모아 두 경로가 갈라지지 않게 한다.
+fn menu_labels() -> [(&'static str, u32); 6] {
     if ui_language_is_korean() {
         [
             ("한/영 전환", MENU_ID_TOGGLE),
@@ -236,6 +237,7 @@ fn menu_labels() -> [(&'static str, u32); 5] {
             ("설정(&S)", MENU_ID_SETTINGS),
             ("도움말(&H)", MENU_ID_HELP),
             ("정보(&I)", MENU_ID_ABOUT),
+            ("UNIM 다시 시작(&R)", MENU_ID_RESTART),
         ]
     } else {
         [
@@ -244,6 +246,7 @@ fn menu_labels() -> [(&'static str, u32); 5] {
             ("&Settings", MENU_ID_SETTINGS),
             ("&Help", MENU_ID_HELP),
             ("&About", MENU_ID_ABOUT),
+            ("&Restart UNIM", MENU_ID_RESTART),
         ]
     }
 }
@@ -309,15 +312,18 @@ unsafe fn add_tf_children(menu: &ITfMenu, nodes: &[Node]) { unsafe {
 fn save_quick_choice(kind: QuickKind, id: &str) {
     let Err(e) = unim::quick_menu::save_choice(kind, id) else { return };
     crate::register::dbg_log(&format!("lang_bar quick select: {} 저장 실패: {e}", kind.config_key()));
-    let (caption, body) = if ui_language_is_korean() {
-        ("UNIM", "설정을 바꾸지 못했습니다. 다른 앱에서 다시 고르거나 UNIM 설정에서 바꿔 주세요.")
-    } else {
-        ("UNIM", "The setting could not be changed. Try again from another app, or use UNIM Settings.")
-    };
+    show_warning(
+        "설정을 바꾸지 못했습니다. 다른 앱에서 다시 고르거나 UNIM 설정에서 바꿔 주세요.",
+        "The setting could not be changed. Try again from another app, or use UNIM Settings.",
+    );
+}
+
+fn show_warning(ko: &str, en: &str) {
+    let body = if ui_language_is_korean() { ko } else { en };
     unsafe {
         let hwnd = GetForegroundWindow();
         let owner = (!hwnd.0.is_null()).then_some(hwnd);
-        MessageBoxW(owner, PCWSTR(wide(body).as_ptr()), PCWSTR(wide(caption).as_ptr()), MB_OK | MB_ICONWARNING);
+        MessageBoxW(owner, PCWSTR(wide(body).as_ptr()), w!("UNIM"), MB_OK | MB_ICONWARNING);
     }
 }
 
@@ -923,6 +929,16 @@ impl UnimLangBarButton_Impl {
             MENU_ID_ABOUT => {
                 let hwnd_parent = unsafe { GetForegroundWindow() };
                 show_about_dialog(hwnd_parent);
+            }
+            MENU_ID_RESTART => {
+                let started = self.popup_ipc.lock().unwrap().restart_renderer();
+                if !started {
+                    crate::register::dbg_log("lang_bar restart: 렌더러를 띄우지 못함");
+                    show_warning(
+                        "UNIM 을 다시 시작하지 못했습니다. 다른 앱에서 다시 해 보거나, 로그아웃했다가 다시 로그인해 주세요.",
+                        "UNIM could not be restarted. Try again from another app, or sign out and back in.",
+                    );
+                }
             }
             _ => {
                 let choice = self.quick_tree.lock().unwrap().choice(wid).cloned();

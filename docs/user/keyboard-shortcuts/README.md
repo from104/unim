@@ -233,7 +233,7 @@ The Korean/English indicator next to the taskbar clock (`한` / `A`) is UNIM's l
 | Action | Result |
 | ------ | ------ |
 | **Left click** | Toggle Korean/English |
-| **Right click** | Menu: `Korean layout` · `English layout` · `Voice model` (when one is downloaded) · `Switch Korean/English` · `Set as Default Input Method` · `Settings` · `Help` · `About` |
+| **Right click** | Menu: `Korean layout` · `English layout` · `Voice model` (when one is downloaded) · `Switch Korean/English` · `Set as Default Input Method` · `Settings` · `Help` · `About` · `Restart UNIM` |
 
 > ⚠️ Left click **toggles Korean/English — it does not open settings**. To open the settings window you must **right click → `Settings`**.
 
