@@ -191,7 +191,7 @@ li { margin: 0.35rem 0; }
 <body>
 <div class="wrap">
 <header class="topbar">
-  <span class="brand">UNIM 도움말 <span class="ver">v0.5.2</span></span>
+  <span class="brand">UNIM 도움말 <span class="ver">v0.5.3</span></span>
   <a class="langswitch" href="unim-help-en.html">English</a>
 </header>
 
@@ -218,6 +218,7 @@ li { margin: 0.35rem 0; }
 </li>
 <li><a href="#keyboard-shortcuts">키보드 단축키 가이드</a>
 <ol>
+<li><a href="#keyboard-shortcuts--화면-키보드와-숫자패드-단축키">화면 키보드와 숫자패드 단축키</a></li>
 <li><a href="#keyboard-shortcuts--gnome-전용--수동-변환-단축키-기본-활성">GNOME 전용 — 수동 변환 단축키 (기본 활성)</a></li>
 <li><a href="#keyboard-shortcuts--이모지-팝업-단축키-직접-등록">이모지 팝업 단축키 (직접 등록)</a></li>
 <li><a href="#keyboard-shortcuts--환경별-등록-방법">환경별 등록 방법</a></li>
@@ -263,7 +264,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#faq--q38-음성-입력은-내-목소리를-어딘가로-보내나요-모델은-왜-따로-받나요">Q38. 음성 입력은 내 목소리를 어딘가로 보내나요? 모델은 왜 따로 받나요?</a></li>
 <li><a href="#faq--q39-음성-입력은-어떻게-설치하나요">Q39. 음성 입력은 어떻게 설치하나요?</a></li>
 <li><a href="#faq--q40-음성-입력-단축키가-다른-프로그램과-겹칩니다">Q40. 음성 입력 단축키가 다른 프로그램과 겹칩니다.</a></li>
-<li><a href="#faq--q41-051-이하에서-052-로-올리면-무엇이-달라지나요">Q41. 0.5.1 이하에서 0.5.2 로 올리면 무엇이 달라지나요?</a></li>
+<li><a href="#faq--q41-053-으로-올리면-무엇이-달라지나요">Q41. 0.5.3 으로 올리면 무엇이 달라지나요?</a></li>
 <li><a href="#faq--더-읽을-거리">더 읽을 거리</a></li>
 </ol>
 </li>
@@ -304,7 +305,7 @@ li { margin: 0.35rem 0; }
 <section class="doc" id="user-guide">
 <h2 id="user-guide--unim-사용자-매뉴얼-한국어">UNIM 사용자 매뉴얼 (한국어)</h2>
 <blockquote>
-<p>UNIM 0.4.0 — Universal Next-generation Input Method
+<p>UNIM 0.5.3 — Universal Next-generation Input Method
 한국어와 영어를 자유롭게 오가며 타이핑하기 위한 Rust 기반 입력기.
 이 문서는 처음 쓰는 사람도 5분 안에 한글 한 글자를 칠 수 있게 만드는 것이 목표다.</p>
 </blockquote>
@@ -329,7 +330,7 @@ li { margin: 0.35rem 0; }
 <pre><code class="language-bash">curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 </code></pre>
 <p>특정 버전을 고정하려면:</p>
-<pre><code class="language-bash">UNIM_VERSION=v0.4.0 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
+<pre><code class="language-bash">UNIM_VERSION=v0.5.3 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 </code></pre>
 <p><code>curl | bash</code> 를 신뢰하지 않는다면 스크립트를 먼저 받아 읽고 실행할 수 있다:</p>
 <pre><code class="language-bash">curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh -o install.sh
@@ -337,7 +338,7 @@ less install.sh &amp;&amp; bash install.sh
 </code></pre>
 <h5 id="user-guide--방법-2--releases-수동-다운로드">방법 2 — Releases 수동 다운로드</h5>
 <p><a href="https://github.com/from104/unim/releases">Releases</a> 에서 <code>unim*_&lt;버전&gt;-1_{amd64,all}.deb</code> 전부와 <code>SHA256SUMS</code> 를 같은 디렉토리에 받아 검증 후 설치한다.</p>
-<pre><code class="language-bash"># 체크섬 검증 (11개 패키지, 선택 설치인 음성 입력 unim-voice 까지 12개)
+<pre><code class="language-bash"># 체크섬 검증 (12개 패키지, 선택 설치인 음성 입력 unim-voice 까지 13개)
 # --ignore-missing: 받지 않은 패키지(예: unim-voice)는 건너뛴다
 sha256sum -c --ignore-missing SHA256SUMS
 
@@ -378,8 +379,8 @@ export XMODIFIERS="@im=unim"
 <p>확장의 <code>enable-ime</code>(확장이 한글 입력을 직접 처리)은 0.5.2 부터 기본으로 켜져 있다. 확장 설정에서 직접 끈 적이 있으면 꺼진 채로 남는다.</p>
 <h5 id="user-guide--gnome-에서-업데이트">GNOME 에서 업데이트</h5>
 <ul>
-<li><strong>0.5.1 이하 → 0.5.2</strong>: 설치한 뒤 한 번 로그아웃했다가 다시 로그인한다.</li>
-<li><strong>0.5.2 이후</strong>: 다시 로그인하지 않아도 된다. 입력을 잠깐 멈추면 확장·데몬·팝업·음성 서비스가 저절로 새 판으로 바뀌고, 쓰던 칸과 한/영 상태는 그대로 이어진다.</li>
+<li><strong>0.5.1 이하에서 올릴 때</strong>: 설치한 뒤 한 번 로그아웃했다가 다시 로그인한다.</li>
+<li><strong>0.5.2 이상에서 올릴 때</strong>: 다시 로그인하지 않아도 된다. 입력을 잠깐 멈추면 확장·데몬·팝업·음성 서비스가 저절로 새 판으로 바뀌고, 쓰던 칸과 한/영 상태는 그대로 이어진다.</li>
 <li>데몬이 바뀌는 업데이트에서 X11 앱이나 UNIM 의 GTK·Qt 모듈을 쓰는 앱이 열려 있으면 저절로 바꾸지 않고 <strong>「지금 바꾸기」</strong> 알림으로 묻는다. 바꾸면 그 앱들은 다시 켤 때까지 한글이 입력되지 않으므로, 하던 일을 마친 뒤에 누른다.</li>
 <li>알림을 놓쳤으면 패널의 UNIM 메뉴에서 <strong>UNIM 다시 시작 (새 판으로 바꾸기)</strong> 를 누른다.</li>
 </ul>
@@ -1094,7 +1095,7 @@ unim-cli config set hanja-output-format hangul-hanja
 <!-- screenshot: settings-voice -->
 <p>음성 입력을 지원하는 빌드에서만 사이드바에 나타나는 마지막 페이지다. 「음성 입력」 카드에서 인식 모델 파일을 받고 고른다. 단축키와 사용법은 <a href="#user-guide--44-자동-오타-교정-autotypefix">4.4</a>의 「음성 입력 토글 단축키 (리눅스)」·「음성 입력 (Windows)」 항목에 있다.</p>
 <h3 id="user-guide--512-자판-도구-keymap-studio--typing-practice">5.12 자판 도구 (Keymap Studio / Typing Practice)</h3>
-<p>설정 GUI와 별개로, 자판을 눈으로 보고·편집하고·연습하는 두 GTK4 도구가 함께 설치된다. 각자
+<p>설정 GUI와 별개로, 자판을 눈으로 보고·편집하고·연습하는 두 도구가 함께 설치된다. 각자
 고유 아이콘으로 앱 목록에 등록된다(<code>io.github.from104.unim.KeymapStudio</code>,
 <code>io.github.from104.unim.TypingPractice</code>).</p>
 <pre><code class="language-bash">unim-keymap-studio &amp;      # 자판 보기·편집
@@ -1308,7 +1309,7 @@ systemctl --user restart unim-daemon
 <li>핵심 동작 명세 → <a href="https://github.com/from104/unim/blob/main/docs/dev/architecture/IME_BEHAVIOR.md"><code>IME_BEHAVIOR.md</code></a>, <a href="https://github.com/from104/unim/blob/main/docs/dev/specs/POPUP_SPEC.md"><code>docs/dev/specs/POPUP_SPEC.md</code></a></li>
 </ul>
 <hr />
-<p>문서 버전: 0.4.0 / 작성일: 2026-08-01 / 라이선스: 본문 라이선스는 프로젝트와 동일.</p>
+<p>문서 버전: 0.5.3 / 작성일: 2026-12-31 / 라이선스: 본문 라이선스는 프로젝트와 동일.</p>
 
 <a class="backtotop" href="#toc">▲ 목차로</a>
 </section>
@@ -1319,6 +1320,14 @@ systemctl --user restart unim-daemon
 <blockquote>
 <p>영문 버전: <a href="unim-help-en.html#keyboard-shortcuts"><code>README.md</code></a></p>
 </blockquote>
+<hr />
+<h3 id="keyboard-shortcuts--화면-키보드와-숫자패드-단축키">화면 키보드와 숫자패드 단축키</h3>
+<div class="tablewrap"><table><thead><tr><th>단축키</th><th>동작</th><th>바꾸는 곳</th></tr></thead><tbody>
+<tr><td><code>Ctrl+Shift+O</code></td><td>화면 키보드를 켜고 끈다</td><td>설정 앱 「화면 키보드 단축키」, <code>unim-cli config set screen-keyboard-keys</code></td></tr>
+<tr><td><code>Ctrl+Shift+K</code></td><td>숫자패드 글자 입력(한글·영문)을 켜고 끈다. 고른 자판이 없으면 천지인으로 켜진다</td><td>설정 앱 「숫자패드 입력 단축키」, <code>unim-cli config set keypad-keys</code></td></tr>
+</tbody></table>
+</div>
+<p>쓰던 앱이 같은 키를 쓰면 UNIM 이 먼저 받는다. 겹치면 다른 조합으로 바꾸거나 비운다. 비우면 그 키는 앱으로 간다. 쓰는 법은 사용자 매뉴얼 <a href="#user-guide--513-화면-키보드-screen-keyboard">§5.13 화면 키보드</a>와 <a href="#user-guide--48-숫자패드로-한글-입력-천지인나랏글스카이">§4.8 숫자패드</a>에 있다.</p>
 <hr />
 <h3 id="keyboard-shortcuts--gnome-전용--수동-변환-단축키-기본-활성">GNOME 전용 — 수동 변환 단축키 (기본 활성)</h3>
 <p>GNOME Shell(<code>unim-gnome-extension</code>)에서는 아래 세 단축키가 <strong>별도 설정 없이 기본으로 켜져 있다.</strong> 다른 데스크톱/컴포지터(KDE, Sway, Hyprland 등)에는 이 단축키가 없다 — GNOME 확장이 <code>Main.wm.addKeybinding</code>으로 Shell 자체에 등록하는 GNOME 전용 기능이기 때문이다.</p>
@@ -1455,28 +1464,30 @@ xbindkeys      # 다시 시작
 <section class="doc" id="faq">
 <h2 id="faq--unim-faq-한국어">UNIM FAQ (한국어)</h2>
 <blockquote>
-<p>UNIM 0.5.2에 대해 사람들이 정말 자주 묻는 질문 모음.
+<p>UNIM 0.5.3에 대해 사람들이 정말 자주 묻는 질문 모음.
 답에는 항상 「왜 그렇게 동작하는지」를 한 줄 이상 곁들여, 단순 사실 전달이 아니라 다음 결정에 도움이 되도록 했다.</p>
 </blockquote>
 <hr />
 <h3 id="faq--q1-다른-한글-ime와-무엇이-다른가">Q1. 다른 한글 IME와 무엇이 다른가?</h3>
-<p><strong>🐧 리눅스</strong> — ibus-hangul, fcitx-hangul, kime, nimf 와 비교</p>
-<div class="tablewrap"><table><thead><tr><th>항목</th><th>UNIM</th><th>ibus-hangul</th><th>fcitx-hangul</th><th>kime</th><th>nimf</th></tr></thead><tbody>
-<tr><td>코어 언어</td><td>Rust</td><td>C</td><td>C</td><td>Rust</td><td>C</td></tr>
+<p><strong>🐧 리눅스</strong> — ibus-hangul, fcitx5-hangul, kime, nimf 와 비교 (2026-12 조사)</p>
+<div class="tablewrap"><table><thead><tr><th>항목</th><th>UNIM</th><th>ibus-hangul</th><th>fcitx5-hangul</th><th>kime</th><th>nimf</th></tr></thead><tbody>
+<tr><td>코어 언어</td><td>Rust</td><td>C</td><td>C++</td><td>Rust</td><td>C</td></tr>
 <tr><td>통신 방식</td><td>DBus 데몬 + IM 모듈</td><td>IBus 데몬</td><td>Fcitx 데몬</td><td>임베디드</td><td>데몬</td></tr>
 <tr><td>GTK3/4 지원</td><td>✅ 네이티브 IM 모듈</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td></tr>
 <tr><td>Qt5/6 지원</td><td>✅ 네이티브 플러그인</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td></tr>
 <tr><td>XIM</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td></tr>
-<tr><td>Wayland (input-method-v2)</td><td>✅</td><td>✅ (IBus)</td><td>✅</td><td>△</td><td>✅</td></tr>
+<tr><td>Wayland (input-method-v2)</td><td>✅</td><td>✅ (IBus)</td><td>✅</td><td>✅ (GNOME 제외)</td><td>✅</td></tr>
 <tr><td>GNOME Shell 직접 통합</td><td>✅ 자체 확장</td><td>✅ (IBus)</td><td>△</td><td>✗</td><td>✗</td></tr>
-<tr><td>자동 한↔영 오타 교정</td><td>✅ AutoTypeFix(forward+reverse+학습)</td><td>✗</td><td>✗</td><td>✗</td><td>✗</td></tr>
+<tr><td>자동 한↔영 오타 교정</td><td>✅ AutoTypeFix(순방향·역방향·학습)</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
 <tr><td>한자 9칸/81칸 그리드</td><td>✅ 통일</td><td>△</td><td>△</td><td>✗</td><td>△</td></tr>
 <tr><td>한자 즐겨찾기</td><td>✅ DBus 시그널로 전체 동기화</td><td>✗</td><td>✗</td><td>✗</td><td>✗</td></tr>
-<tr><td>사용자 자판 v1 JSON</td><td>✅ inherits + rule_sets</td><td>✗</td><td>△</td><td>△</td><td>✗</td></tr>
-<tr><td>라이선스</td><td>(프로젝트 라이선스 참고)</td><td>LGPL/GPL</td><td>GPL</td><td>GPLv3</td><td>LGPL</td></tr>
+<tr><td>사용자 자판</td><td>✅ JSON, 전용 편집기</td><td>✅ libhangul XML</td><td>✅ libhangul XML</td><td>✅ YAML</td><td>✅ XML</td></tr>
+<tr><td>옛한글</td><td>✗</td><td>✅</td><td>✅</td><td>—</td><td>✅</td></tr>
+<tr><td>라이선스</td><td>MIT</td><td>GPL-2.0</td><td>LGPL-2.1 이상</td><td>GPL-3.0</td><td>LGPL-3.0</td></tr>
 </tbody></table>
 </div>
-<p><strong>한 줄 요약</strong>: UNIM은 "Rust 코어 한 개를 모든 환경에 그대로 꽂는다"는 설계 + AutoTypeFix와 학습형 억제 사전 같은 사용자 경험 기능을 다른 IME가 안 가진 영역으로 차별화한다.</p>
+<p><code>—</code> 는 공개된 소스와 문서에서 찾지 못한 항목이다. 없다고 확인한 것은 아니다.</p>
+<p><strong>한 줄 요약</strong>: UNIM은 "Rust 코어 한 개를 모든 환경에 그대로 꽂는다"는 설계에, 되돌리면 기억하는 오타 교정·음성 입력·상용구·화면 키보드를 한 입력기에 모은 것이 특징이다. 자동 교정만 보면 UNIM 만의 기능은 아니다. 전환 키 없이 쓰는 「한영 자동 입력기」(auto-hangul-en, 두벌식·QWERTY 전용)도 있다.</p>
 <hr />
 <h3 id="faq--q2-시스템-ime와-동시에-설치해도-되나">Q2. 시스템 IME와 동시에 설치해도 되나?</h3>
 <p><strong>🐧 리눅스</strong></p>
@@ -1734,7 +1745,7 @@ cargo --version              # 1.95.0 이상
 <p>패키지를 제거하고 다른 형식으로 재설치해도 위 파일들은 건드리지 않는다. 단, <code>unim-gui-qt</code> 패키지는 0.3.0에서 제거됐다 — 트레이 아이콘·설정창·팝업 렌더러는 지금 <code>unim-desktop</code>(인디케이터+레거시 설정창+<code>unim-popup-service</code> 묶음) 과 <code>unim-settings</code>(Slint 설정 앱) 두 패키지가 나눠 담당한다. 현재 배포되는 11개 패키지 전체 목록은 <code>debian/control</code> 또는 <code>dpkg -l 'unim*'</code> 로 확인.</p>
 <hr />
 <h3 id="faq--q19-자판을-눈으로-보거나-편집연습할-도구가-있나">Q19. 자판을 눈으로 보거나 편집·연습할 도구가 있나?</h3>
-<p>두 개의 GTK4 보조 도구가 함께 설치된다.</p>
+<p>두 개의 보조 도구가 함께 설치된다.</p>
 <ul>
 <li><strong><code>unim-keymap-studio</code> (자판 스튜디오)</strong>: 한국어/영문 자판을 시각적으로 보고 편집한다.
 헤더의 3단 드롭다운(언어 &gt; 출처 &gt; 자판)으로 대상을 고르고, 5개 탭(기본 / 자판 / 조합 / 확장 / 시범 입력)으로
@@ -1940,10 +1951,18 @@ sudo apt remove 'unim*'
 <pre><code class="language-bash">unim-cli config set voice-toggle-keys "Ctrl+Shift+Insert,Super+F10"
 </code></pre>
 <hr />
-<h3 id="faq--q41-051-이하에서-052-로-올리면-무엇이-달라지나요">Q41. 0.5.1 이하에서 0.5.2 로 올리면 무엇이 달라지나요?</h3>
+<h3 id="faq--q41-053-으로-올리면-무엇이-달라지나요">Q41. 0.5.3 으로 올리면 무엇이 달라지나요?</h3>
+<p><strong>0.5.2 에서 올릴 때</strong></p>
+<ul>
+<li><strong>단축키 둘이 새로 생긴다.</strong> <code>Ctrl+Shift+O</code> 는 화면 키보드를, <code>Ctrl+Shift+K</code> 는 숫자패드 글자 입력을 켜고 끈다. 쓰던 앱의 단축키와 겹치면 설정 앱에서 바꾸거나 비운다.</li>
+<li><strong>숫자패드 글자 입력은 꺼진 채로 시작한다.</strong> 설정 앱 「자판」에서 고르거나 <code>Ctrl+Shift+K</code> 를 누르기 전에는 숫자패드에서 숫자가 그대로 나온다.</li>
+<li>설정과 사용자 자판·사전은 그대로 이어진다. 0.5.3 에서 만든 갈마들이 자판 파일은 0.5.2 이하에서 읽지 못한다.</li>
+</ul>
+<p><strong>0.5.1 이하에서 올릴 때는 여기에 더해</strong></p>
 <ul>
 <li><strong>설정 파일이 JSON 으로 바뀐다.</strong> 처음 실행할 때 옛 YAML 설정과 사용자 사전을 한 번 옮기고 옛 파일은 남겨 둔다. 0.5.1 로 되돌아가면 옛 설정을 그대로 읽지만, 그사이 바꾼 값은 옛 파일에 없다.</li>
 <li><strong>음성 모델 목록이 바뀐다.</strong> Zipformer Korean·Dolphin small 이 빠지고 Qwen3-ASR 0.6B 가 들어왔다. 이미 받은 옛 모델 파일은 남으므로 필요 없으면 직접 지운다.</li>
+<li><strong>인식 모델 선택을 확인한다.</strong> 0.5.1 의 음성 프로그램은 옛 YAML 설정을, 지금 판은 JSON 설정을 읽는다. 쓰던 모델과 다르면 설정 앱 「음성 입력」에서 다시 고른다.</li>
 <li><strong>한 번 다시 로그인한다.</strong> GNOME 은 이번이 마지막이고, 0.5.2 이후의 업데이트는 다시 로그인하지 않아도 저절로 바뀐다(<a href="#user-guide--gnome-에서-업데이트">사용자 매뉴얼 「GNOME 에서 업데이트」</a>).</li>
 <li><strong>GNOME Wayland 에서는 UNIM 확장이 한글 입력을 맡는 설정(<code>enable-ime</code>)이 기본으로 켜진다.</strong> 직접 끈 적이 있으면 꺼진 채로 남는다.</li>
 </ul>
@@ -1964,7 +1983,7 @@ sudo apt remove 'unim*'
 <section class="doc" id="troubleshooting">
 <h2 id="troubleshooting--unim-트러블슈팅-한국어">UNIM 트러블슈팅 (한국어)</h2>
 <blockquote>
-<p>UNIM 0.4.0 — 증상 → 1차 진단 → 2차 명령 → 해결 순서로 정리.
+<p>UNIM 0.5.3 — 증상 → 1차 진단 → 2차 명령 → 해결 순서로 정리.
 "한 번도 한글이 안 나간다"부터 "특정 앱에서만 깨진다"까지 자주 마주치는 증상들을 다룬다.</p>
 </blockquote>
 <p><strong>🐧 리눅스</strong></p>

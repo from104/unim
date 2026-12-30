@@ -1,6 +1,6 @@
 # UNIM User Manual (English)
 
-> UNIM 0.4.0 — Universal Next-generation Input Method
+> UNIM 0.5.3 — Universal Next-generation Input Method
 > A Rust-based input method engine for fluid Korean/English typing.
 > Goal of this document: get a first-time user to type one Korean syllable within five minutes.
 
@@ -49,7 +49,7 @@ curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 To pin a specific version:
 
 ```bash
-UNIM_VERSION=v0.4.0 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
+UNIM_VERSION=v0.5.3 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 ```
 
 If you don't trust `curl | bash`, download the script first, read it, then run it:
@@ -64,7 +64,7 @@ less install.sh && bash install.sh
 Grab every `unim*_<version>-1_{amd64,all}.deb` plus `SHA256SUMS` from [Releases](https://github.com/from104/unim/releases) into the same directory, verify, and install.
 
 ```bash
-# Verify checksums (11 packages; 12 with the optional voice input package unim-voice)
+# Verify checksums (12 packages; 13 with the optional voice input package unim-voice)
 # --ignore-missing: skip packages you did not download (e.g. unim-voice)
 sha256sum -c --ignore-missing SHA256SUMS
 
@@ -118,7 +118,7 @@ This downloads the latest MSI (`unim-<version>-x64.msi`) from GitHub Releases, *
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/from104/unim/main/install.ps1))) -Check
 
 # Pin a specific version (that release must ship SHA256SUMS-msi)
-$env:UNIM_VERSION='v0.4.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+$env:UNIM_VERSION='v0.5.3'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 ```
 
 #### Method B — run the MSI yourself
@@ -127,7 +127,7 @@ Download `unim-<version>-x64.msi` from [Releases](https://github.com/from104/uni
 
 ```powershell
 # Hash the downloaded MSI (must match the value in SHA256SUMS-msi)
-Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
+Get-FileHash .\unim-0.5.3-x64.msi -Algorithm SHA256
 ```
 
 > **SmartScreen warning**: the MSI is not code-signed yet, so you may see "Windows protected your PC". Choose **More info → Run anyway**.
@@ -141,16 +141,25 @@ Everything lands in `C:\Program Files\UNIM\`:
 | `unim_tsf.dll` | The input method itself, for 64-bit apps (TSF TIP) |
 | `unim_tsf32.dll` | The same, for 32-bit apps — KakaoTalk, Hancom Office, etc. |
 | `unim-settings.exe` | The settings window (see §5) |
+| `unim-osk.exe` | The screen keyboard and the keypad layout window (§5.13, §4.8) |
+| `unim-keymap-studio.exe` | Keymap studio (layout editor) |
+| `unim-typing-practice.exe` | Typing practice |
+| `unim-cli.exe` | Command-line tool |
 | `unim-popup-win.exe` | Renderer for the hanja / special-character / emoji popups (starts at login) |
+| `voice\` | The voice input program and its recognition engines |
+| `vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll` | Visual C++ runtime |
 | `help\unim-help-en.html`, `help\unim-help-ko.html` | This offline manual |
 | `register-tsf.bat`, `unregister-tsf.bat` | Helpers for re-registering the input method by hand |
 | `LICENSE.txt`, `NOTICE.txt`, `LICENSES\` | License notices |
 
 **Reboot (or log out and back in)** once the install finishes — apps that were already running need it to pick up the new input method. On that first login the **first-run wizard (`unim-settings`) opens automatically** and walks you through setting UNIM as your default input method. If you close it early it reappears at the next login; to reopen it by hand, launch **UNIM → UNIM Settings** from the Start menu, or run `"C:\Program Files\UNIM\unim-settings.exe" --first-run`.
 
-The Start menu gains a **UNIM** folder with two entries:
+The Start menu gains a **UNIM** folder with five entries:
 
 - **UNIM Settings** — the settings window
+- **UNIM Keymap Studio** — view and edit layouts
+- **UNIM Typing Practice** — typing practice
+- **UNIM Screen Keyboard** — the screen keyboard
 - **Uninstall UNIM** — removal
 
 #### Updating
@@ -201,8 +210,8 @@ The extension's `enable-ime` option (the extension handles Korean input itself) 
 
 #### Updating on GNOME
 
-- **From 0.5.1 or older to 0.5.2**: log out and back in once after installing.
-- **From 0.5.2 on**: no re-login needed. When you pause typing for a moment, the extension, daemon, popup and voice service switch to the new version by themselves; the focused field and the Korean/English mode carry over.
+- **From 0.5.1 or older**: log out and back in once after installing.
+- **From 0.5.2 or newer**: no re-login needed. When you pause typing for a moment, the extension, daemon, popup and voice service switch to the new version by themselves; the focused field and the Korean/English mode carry over.
 - When an update replaces the daemon and an X11 app, or an app using UNIM's GTK or Qt module, is open, UNIM does not switch by itself but asks with a **"Switch now"** notification. After switching, those apps cannot type Korean until you restart them, so finish what you are doing first.
 - If you missed the notification, choose **Restart UNIM (switch to the new version)** in the UNIM panel menu.
 
@@ -1317,7 +1326,7 @@ The last page; it appears in the sidebar only in builds that support voice input
 <!-- @platform:linux -->
 ## 5.12 Keyboard-layout tools (Keymap Studio / Typing Practice)
 
-Separate from the settings GUI, two GTK4 companion tools ship with UNIM for viewing, editing,
+Separate from the settings GUI, two companion tools ship with UNIM for viewing, editing,
 and practicing layouts. Each registers in the app list with its own icon
 (`io.github.from104.unim.KeymapStudio`, `io.github.from104.unim.TypingPractice`).
 
@@ -1650,4 +1659,4 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 
 ---
 
-Doc version: 0.4.0 / 2026-08-01 / License: same as the project.
+Doc version: 0.5.3 / 2026-12-31 / License: same as the project.

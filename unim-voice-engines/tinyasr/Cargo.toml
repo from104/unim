@@ -4,7 +4,7 @@
 [package]
 name = "unim-voice-engine-tinyasr"
 # 워크스페이스 밖이라 값 상속을 못 쓴다 — 버전은 릴리스 때 함께 올린다.
-version = "0.5.2"
+version = "0.5.3"
 rust-version = "1.95"
 edition = "2024"
 description = "UNIM voice input: TinyASR speech engine as a separate program (INT4, CPU)"

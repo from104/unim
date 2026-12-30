@@ -1,6 +1,6 @@
 # UNIM 트러블슈팅 (한국어)
 
-> UNIM 0.4.0 — 증상 → 1차 진단 → 2차 명령 → 해결 순서로 정리.
+> UNIM 0.5.3 — 증상 → 1차 진단 → 2차 명령 → 해결 순서로 정리.
 > "한 번도 한글이 안 나간다"부터 "특정 앱에서만 깨진다"까지 자주 마주치는 증상들을 다룬다.
 
 <!-- @platform:linux -->
@@ -188,6 +188,14 @@ busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher 
 
 <!-- @platform:windows -->
 **🪟 Windows**
+
+## 1-W. "MSI 설치가 끝나지 않고 되돌려진다 (오류 1603)"
+
+**원인**: 0.5.2 까지의 MSI 는 Microsoft Visual C++ 런타임이 없는 PC(새로 설치한 Windows 11 등)에서 입력기 등록에 실패해 설치를 되돌렸다.
+
+**해결**: 0.5.3 이상을 설치한다. 필요한 런타임이 MSI 에 들어 있어 따로 설치할 것이 없다. 그래도 1603 이 나오면 `msiexec /i unim-<버전>-x64.msi /l*v "%TEMP%\unim-install.log"` 로 남긴 로그를 [GitHub Issues](https://github.com/from104/unim/issues)에 올려 주면 원인을 찾을 수 있다.
+
+---
 
 ## 2-W. "32비트 앱(카카오톡·한컴 등)에서만 UNIM이 안 보임"
 
@@ -1153,9 +1161,9 @@ ls ~/.local/share/dbus-1/services/org.atit.unim.PopupService.service \
 <!-- @platform:windows -->
 **🪟 Windows**
 
-## 16-W. Windows 알려진 제한 (v0.5.2)
+## 16-W. Windows 알려진 제한 (v0.5.3)
 
-Windows 지원은 v0.4.0에서 새로 추가됐다. 아래는 v0.5.2 시점에 알려진 제한이며, **여기에 없는 증상은 아직 확인되지 않은 것**이다 — 겪는다면 제보 대상이다.
+Windows 지원은 v0.4.0에서 새로 추가됐다. 아래는 v0.5.3 시점에 알려진 제한이며, **여기에 없는 증상은 아직 확인되지 않은 것**이다 — 겪는다면 제보 대상이다.
 
 | 항목 | 상태 | 설명 |
 |------|------|------|

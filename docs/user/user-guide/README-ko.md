@@ -1,6 +1,6 @@
 # UNIM 사용자 매뉴얼 (한국어)
 
-> UNIM 0.4.0 — Universal Next-generation Input Method
+> UNIM 0.5.3 — Universal Next-generation Input Method
 > 한국어와 영어를 자유롭게 오가며 타이핑하기 위한 Rust 기반 입력기.
 > 이 문서는 처음 쓰는 사람도 5분 안에 한글 한 글자를 칠 수 있게 만드는 것이 목표다.
 
@@ -49,7 +49,7 @@ curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 특정 버전을 고정하려면:
 
 ```bash
-UNIM_VERSION=v0.4.0 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
+UNIM_VERSION=v0.5.3 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 ```
 
 `curl | bash` 를 신뢰하지 않는다면 스크립트를 먼저 받아 읽고 실행할 수 있다:
@@ -64,7 +64,7 @@ less install.sh && bash install.sh
 [Releases](https://github.com/from104/unim/releases) 에서 `unim*_<버전>-1_{amd64,all}.deb` 전부와 `SHA256SUMS` 를 같은 디렉토리에 받아 검증 후 설치한다.
 
 ```bash
-# 체크섬 검증 (11개 패키지, 선택 설치인 음성 입력 unim-voice 까지 12개)
+# 체크섬 검증 (12개 패키지, 선택 설치인 음성 입력 unim-voice 까지 13개)
 # --ignore-missing: 받지 않은 패키지(예: unim-voice)는 건너뛴다
 sha256sum -c --ignore-missing SHA256SUMS
 
@@ -118,7 +118,7 @@ GitHub Releases 의 최신 MSI(`unim-<버전>-x64.msi`)를 내려받아 **`SHA25
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/from104/unim/main/install.ps1))) -Check
 
 # 특정 버전 고정 (해당 버전 릴리스에 SHA256SUMS-msi 가 첨부돼 있어야 한다)
-$env:UNIM_VERSION='v0.4.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+$env:UNIM_VERSION='v0.5.3'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 ```
 
 #### 방법 B — MSI 직접 실행
@@ -127,7 +127,7 @@ $env:UNIM_VERSION='v0.4.0'; irm https://raw.githubusercontent.com/from104/unim/m
 
 ```powershell
 # 내려받은 MSI 의 해시 확인 (SHA256SUMS-msi 의 값과 같아야 한다)
-Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
+Get-FileHash .\unim-0.5.3-x64.msi -Algorithm SHA256
 ```
 
 > **SmartScreen 경고**: MSI 는 아직 코드 서명이 없어 "Windows에서 PC를 보호했습니다" 경고가 뜰 수 있다. **추가 정보 → 실행**으로 진행한다.
@@ -141,16 +141,25 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 | `unim_tsf.dll` | 64비트 앱용 입력기 본체 (TSF TIP) |
 | `unim_tsf32.dll` | 32비트 앱용 입력기 본체 — 카카오톡·한컴 등 |
 | `unim-settings.exe` | 설정 창 (§5 참고) |
+| `unim-osk.exe` | 화면 키보드와 숫자패드 배열 창 (§5.13, §4.8) |
+| `unim-keymap-studio.exe` | 키맵 스튜디오 (자판 편집) |
+| `unim-typing-practice.exe` | 타자 연습 |
+| `unim-cli.exe` | 명령줄 도구 |
 | `unim-popup-win.exe` | 한자·특수문자·이모지 팝업 렌더러 (로그인 시 자동 시작) |
+| `voice\` | 음성 입력 프로그램과 인식 엔진 |
+| `vcruntime140.dll`, `vcruntime140_1.dll`, `msvcp140.dll` | Visual C++ 런타임 |
 | `help\unim-help-ko.html`, `help\unim-help-en.html` | 지금 읽고 있는 이 오프라인 매뉴얼 |
 | `register-tsf.bat`, `unregister-tsf.bat` | 입력기 등록/해제를 손으로 다시 하기 위한 보조 스크립트 |
 | `LICENSE.txt`, `NOTICE.txt`, `LICENSES\` | 라이선스 고지 |
 
 설치가 끝나면 **재부팅(또는 로그아웃 후 재로그인)** 한다. 그래야 실행 중이던 앱들이 새 입력기를 인식한다. 재로그인 후 **첫 실행 마법사(`unim-settings`)가 자동으로 뜨며** 기본 입력기 지정까지 안내한다. 마법사를 도중에 닫으면 다음 로그인에 다시 나타나고, 수동으로 다시 열려면 시작 메뉴의 **UNIM → UNIM Settings** 를 실행한 뒤 안내에 따르거나 `"C:\Program Files\UNIM\unim-settings.exe" --first-run` 을 실행한다.
 
-시작 메뉴에는 **UNIM** 폴더가 생기고 그 안에 두 항목이 놓인다.
+시작 메뉴에는 **UNIM** 폴더가 생기고 그 안에 다섯 항목이 놓인다.
 
 - **UNIM Settings** — 설정 창
+- **UNIM Keymap Studio** — 자판 보기·편집
+- **UNIM Typing Practice** — 타자 연습
+- **UNIM Screen Keyboard** — 화면 키보드
 - **Uninstall UNIM** — 제거
 
 #### 업데이트
@@ -201,8 +210,8 @@ sudo apt remove ibus
 
 #### GNOME 에서 업데이트
 
-- **0.5.1 이하 → 0.5.2**: 설치한 뒤 한 번 로그아웃했다가 다시 로그인한다.
-- **0.5.2 이후**: 다시 로그인하지 않아도 된다. 입력을 잠깐 멈추면 확장·데몬·팝업·음성 서비스가 저절로 새 판으로 바뀌고, 쓰던 칸과 한/영 상태는 그대로 이어진다.
+- **0.5.1 이하에서 올릴 때**: 설치한 뒤 한 번 로그아웃했다가 다시 로그인한다.
+- **0.5.2 이상에서 올릴 때**: 다시 로그인하지 않아도 된다. 입력을 잠깐 멈추면 확장·데몬·팝업·음성 서비스가 저절로 새 판으로 바뀌고, 쓰던 칸과 한/영 상태는 그대로 이어진다.
 - 데몬이 바뀌는 업데이트에서 X11 앱이나 UNIM 의 GTK·Qt 모듈을 쓰는 앱이 열려 있으면 저절로 바꾸지 않고 **「지금 바꾸기」** 알림으로 묻는다. 바꾸면 그 앱들은 다시 켤 때까지 한글이 입력되지 않으므로, 하던 일을 마친 뒤에 누른다.
 - 알림을 놓쳤으면 패널의 UNIM 메뉴에서 **UNIM 다시 시작 (새 판으로 바꾸기)** 를 누른다.
 
@@ -1315,7 +1324,7 @@ CLI 로도 바꿀 수 있다: `unim-cli config set notify-enabled false`, `notif
 <!-- @platform:linux -->
 ## 5.12 자판 도구 (Keymap Studio / Typing Practice)
 
-설정 GUI와 별개로, 자판을 눈으로 보고·편집하고·연습하는 두 GTK4 도구가 함께 설치된다. 각자
+설정 GUI와 별개로, 자판을 눈으로 보고·편집하고·연습하는 두 도구가 함께 설치된다. 각자
 고유 아이콘으로 앱 목록에 등록된다(`io.github.from104.unim.KeymapStudio`,
 `io.github.from104.unim.TypingPractice`).
 
@@ -1659,4 +1668,4 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 
 ---
 
-문서 버전: 0.4.0 / 작성일: 2026-08-01 / 라이선스: 본문 라이선스는 프로젝트와 동일.
+문서 버전: 0.5.3 / 작성일: 2026-12-31 / 라이선스: 본문 라이선스는 프로젝트와 동일.
