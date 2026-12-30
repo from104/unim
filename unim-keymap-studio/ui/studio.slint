@@ -1780,7 +1780,8 @@ export component StudioWindow inherits Window {
                                     y: min(12px, parent.height - self.height - 12px);
                                     width: parent.width - 28px;
                                     height: self.preferred-height;
-                                    text: root.try-text + root.try-preedit + (try-fs.has-focus ? "|" : "");
+                                    // 커서가 앞 글자에 붙으면 「가」가 「개」처럼 보여 한 칸 띄운다.
+                                    text: root.try-text + root.try-preedit + (try-fs.has-focus ? "\u{a0}|" : "");
                                     wrap: word-wrap;
                                     font-size: 22px;
                                     color: Theme.text;
