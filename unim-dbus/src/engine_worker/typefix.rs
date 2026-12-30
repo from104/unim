@@ -49,6 +49,7 @@ impl WorkerState {
                 self.config.engine.auto_typefix.reverse = !self.config.engine.auto_typefix.reverse;
                 self.config.engine.auto_typefix.reverse
             }
+            AtfToggleKind::Keypad => self.config.engine.toggle_keypad(),
         };
         // persist.
         if let Err(e) = self.config.save_to_default_path() {
@@ -70,6 +71,10 @@ impl WorkerState {
         // 지연 재구성까지 포함해 제대로 처리한다. 저장 실패 시에도 스냅샷을
         // 비워 두는 편이 안전하다(메모리와 파일이 어긋난 채 굳지 않는다).
         self.config.last_modified = None;
+        // 숫자패드 자판은 엔진 안에 들어 있어 다시 만들어야 듣는다. 다음 글쇠에서 바로 하게 한다.
+        if kind == AtfToggleKind::Keypad {
+            super::note_config_saved();
+        }
         unim_log!(
             "ENGINE_WORKER",
             "[Engine Worker] ATF 토글 단축키: {:?} → {}",

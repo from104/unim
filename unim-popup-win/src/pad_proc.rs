@@ -41,8 +41,8 @@ pub fn start() {
             if (due || seen != Some(stamp)) && !msi_running() {
                 seen = Some(stamp);
                 again = None;
-                let korean = Config::load_from_default_path().engine.korean;
-                if korean.keypad_popup && !korean.keypad_layout.is_empty() {
+                let engine = Config::load_from_default_path().engine;
+                if engine.korean.keypad_popup && !engine.keypad_layout().is_empty() {
                     spawn(job);
                 }
             }

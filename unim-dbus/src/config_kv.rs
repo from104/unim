@@ -236,6 +236,8 @@ fn general_value(config: &Config, key: &str) -> Option<String> {
         "toggle_keys" => config.engine.toggle_keys.join(","),
         "hanja_keys" => config.engine.hanja_keys.join(","),
         "screen_keyboard_keys" => config.engine.screen_keyboard_keys.join(","),
+        "keypad_enabled" => config.engine.keypad_enabled.to_string(),
+        "keypad_keys" => config.engine.keypad_keys.join(","),
         "auto_english" => config.engine.auto_english.enabled.to_string(),
         "auto_english_keys" => config.engine.auto_english.trigger_keys.join(","),
         "toggle_announce_beep" => config.engine.toggle_announce_beep.to_string(),
@@ -327,7 +329,7 @@ fn set_korean(config: &mut Config, key: &str, value: &str) -> Result<()> {
             {
                 return Err(invalid("Unknown keypad layout"));
             }
-            config.engine.korean.keypad_layout = name.to_string();
+            config.engine.set_keypad_layout(name);
         }
         "korean_keypad_arrangement" => {
             config.engine.korean.keypad_arrangement = unim::config::KeypadArrangement::parse(value)
@@ -579,6 +581,8 @@ fn set_general(config: &mut Config, key: &str, value: &str) -> Result<()> {
                 InputEngine::parse_switch_key(k).is_some()
             })?;
         }
+        "keypad_enabled" => config.engine.keypad_enabled = parse_bool(value)?,
+        "keypad_keys" => config.engine.keypad_keys = optional_hotkeys(key, value),
         "screen_keyboard_keys" => {
             config.engine.screen_keyboard_keys = optional_hotkeys(key, value);
         }

@@ -93,6 +93,7 @@ export component SettingsWindow inherits Window {
     // 음성 입력 토글 단축키 (voice-supported 일 때만 카드 노출, 비우면 사용 안 함).
     in-out property <string> voice-toggle-keys;
     in-out property <string> screen-keyboard-keys;
+    in-out property <string> keypad-keys;
     in property <bool> voice-supported: false;
     // Windows: 음성 입력 파일(unim-voice.exe)이 없으면 카드의 조작을 막고 안내 문구를 보인다.
     in property <bool> voice-module-missing: false;
@@ -1148,8 +1149,19 @@ export component SettingsWindow inherits Window {
                             UnimField {
                                 min-width: 220px;
                                 text <=> root.screen-keyboard-keys;
-                                placeholder-text: @tr("예: Ctrl+Shift+F10, Super+F10");
+                                placeholder-text: @tr("예: Ctrl+Shift+O");
                                 a11y-label: @tr("화면 키보드 단축키");
+                                edited => { root.auto-save(); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("숫자패드 입력 단축키");
+                            description: @tr("숫자패드로 글자를 치는 기능을 켜거나 끕니다. 비워 두면 쓰지 않습니다. 골라 둔 숫자패드 자판이 없으면 천지인으로 켜집니다.");
+                            UnimField {
+                                min-width: 220px;
+                                text <=> root.keypad-keys;
+                                placeholder-text: @tr("예: Ctrl+Shift+K");
+                                a11y-label: @tr("숫자패드 입력 단축키");
                                 edited => { root.auto-save(); }
                             }
                         }

@@ -403,6 +403,14 @@ impl InputEngine {
         // 도달하지 않는다.
         if let Some(kind) = self.atf_hotkey_kind(keycode, modifier) {
             self.arm_atf_toggle(keycode, kind);
+            // 호스트는 조합이 끝나야 자판을 바꾼다. 곧바로 듣도록 치던 글을 확정한다.
+            if kind == super::types::AtfToggleKind::Keypad {
+                self.finalize_chord_buffer();
+                if self.korean_context.is_composing() {
+                    self.flush_preedit();
+                    return InputResult::committed();
+                }
+            }
             return InputResult::consumed();
         }
 
@@ -604,7 +612,8 @@ impl InputEngine {
                 if last_key == keycode && now.duration_since(last_at) < ATF_HOTKEY_DEBOUNCE
         );
         self.last_atf_hotkey = Some((keycode, now));
-        if !is_repeat {
+        // 첫 자동 반복은 보통 0.5초 뒤에 와서 위 시간 창을 벗어난다. 호스트가 알린 반복도 함께 본다.
+        if !is_repeat && !self.voice.key_repeat {
             self.pending_atf_toggle = Some(kind);
         }
     }

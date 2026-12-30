@@ -139,6 +139,7 @@ fn default_shortcuts_have_no_warnings() {
         (Role::Typefix, &e.auto_typefix.toggle_enabled_keys),
         (Role::Voice, &e.voice.toggle_keys),
         (Role::ScreenKeyboard, &e.screen_keyboard_keys),
+        (Role::Keypad, &e.keypad_keys),
         (Role::SnippetRegister, &e.snippet.register_keys),
         (Role::SnippetUndo, &e.snippet.undo_keys),
     ] {

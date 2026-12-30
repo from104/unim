@@ -145,7 +145,7 @@ pub(crate) fn build_korean_context(
     // 폴백 컨텍스트에도 넣어 둔다 — 레이아웃 스냅샷 경로가 앞 컨텍스트 값을 옮겨 담는다.
     ctx.set_vowel_pull_stretch_cancel(config.engine.korean.vowel_pull.stretch_cancel);
     ctx.set_unpack_lone_double_override(config.engine.korean.unpack_lone_double.as_override());
-    ctx.set_keypad(keypad::load_keypad(registry, &config.engine.korean.keypad_layout), true);
+    ctx.set_keypad(keypad::load_keypad(registry, config.engine.keypad_layout()), true);
     ctx
 }
 

@@ -479,6 +479,7 @@ impl InputContextHandler {
                 AtfToggleKind::Enabled => "auto_typefix",
                 AtfToggleKind::Forward => "auto_typefix_forward",
                 AtfToggleKind::Reverse => "auto_typefix_reverse",
+                AtfToggleKind::Keypad => "keypad_enabled",
             };
             let value = new_value.to_string();
             unim_log!(

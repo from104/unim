@@ -46,7 +46,7 @@ pub(super) fn korean_context_fingerprint(config: &Config) -> String {
         // 홀로 쌍자음 풀어쓰기(layout/on/off) — 컨텍스트 생성 시 주입된다.
         k.unpack_lone_double,
         // 키패드 자판·배치·자동 확정 — 컨텍스트와 엔진 캐시에 주입된다.
-        k.keypad_layout,
+        config.engine.keypad_layout(),
         k.keypad_arrangement.as_str(),
         k.keypad_repeat_timeout_ms,
         // 영어 자판은 한국어 키맵 생성(`create_keyboard_map`)의 짝이므로 함께 본다.

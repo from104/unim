@@ -293,6 +293,7 @@ fn feature_tag(feature: AtfToggleKind) -> &'static str {
         AtfToggleKind::Enabled => "enabled",
         AtfToggleKind::Forward => "forward",
         AtfToggleKind::Reverse => "reverse",
+        AtfToggleKind::Keypad => "keypad",
     }
 }
 
@@ -633,6 +634,12 @@ fn compose(ev: &NotifyEvent, lang: Lang, show_text: bool) -> String {
                 }
                 (AtfToggleKind::Reverse, true) => {
                     format!("자동 교정(한→영) {}", if on { "켜짐" } else { "꺼짐" })
+                }
+                (AtfToggleKind::Keypad, true) => {
+                    format!("숫자패드 글자 입력 {}", if on { "켜짐" } else { "꺼짐" })
+                }
+                (AtfToggleKind::Keypad, false) => {
+                    format!("Numeric keypad typing {}", if on { "on" } else { "off" })
                 }
                 (AtfToggleKind::Enabled, false) => {
                     format!("Auto-fix {}", if on { "on" } else { "off" })

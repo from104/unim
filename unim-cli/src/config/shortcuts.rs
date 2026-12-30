@@ -21,6 +21,7 @@ pub enum Role {
     Typefix,
     Voice,
     ScreenKeyboard,
+    Keypad,
     SnippetRegister,
     SnippetUndo,
 }
@@ -64,6 +65,7 @@ fn hotkeys(config: &Config, role: Role) -> Vec<&String> {
             .collect(),
         Role::Voice => e.voice.toggle_keys.iter().collect(),
         Role::ScreenKeyboard => e.screen_keyboard_keys.iter().collect(),
+        Role::Keypad => e.keypad_keys.iter().collect(),
         Role::SnippetRegister => e.snippet.register_keys.iter().collect(),
         Role::SnippetUndo => e.snippet.undo_keys.iter().collect(),
         Role::Toggle => e.toggle_keys.iter().collect(),
@@ -78,7 +80,7 @@ fn types_text(code: KeyCode) -> bool {
 }
 
 fn hotkey_warnings(role: Role, keys: &[String], config: &Config) -> Vec<String> {
-    let others: Vec<_> = [Role::Typefix, Role::Voice, Role::ScreenKeyboard, Role::SnippetRegister, Role::SnippetUndo]
+    let others: Vec<_> = [Role::Typefix, Role::Voice, Role::ScreenKeyboard, Role::Keypad, Role::SnippetRegister, Role::SnippetUndo]
         .into_iter()
         .filter(|r| *r != role)
         .flat_map(|r| hotkeys(config, r))
@@ -108,7 +110,7 @@ fn switch_warnings(role: Role, keys: &[String], config: &Config) -> Vec<String> 
     let mut taken: Vec<KeyCode> =
         hotkeys(config, opposite).into_iter().filter_map(|k| InputEngine::parse_switch_key(k)).collect();
     taken.extend(
-        [Role::Typefix, Role::Voice, Role::ScreenKeyboard, Role::SnippetRegister, Role::SnippetUndo]
+        [Role::Typefix, Role::Voice, Role::ScreenKeyboard, Role::Keypad, Role::SnippetRegister, Role::SnippetUndo]
             .into_iter()
             .flat_map(|r| hotkeys(config, r))
             .filter_map(|k| InputEngine::parse_atf_hotkey(k))

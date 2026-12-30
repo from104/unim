@@ -878,7 +878,8 @@ appear as an inverted block instead of an underline.</p>
 </tbody></table>
 </div>
 <ul>
-<li>While you type, a small see-through window in the corner shows the layout. Press <code>Num Lock</code> twice quickly, or press "−" in the window, to fold it into a small button; do it again to unfold. Drag the six dots to move it. You can also press its keys. To never show it, turn off "Show the layout in a small window" in the settings app.</li>
+<li><code>Ctrl+Shift+K</code> turns typing on the numeric keypad on and off. The layout you chose is kept while it is off; if you have not chosen one, Cheonjiin is turned on. Change the shortcut under "Numeric keypad typing shortcut" in the settings app, or leave it empty for none.</li>
+<li>While you type, a small see-through window in the corner shows the layout. Press <code>Num Lock</code> twice quickly, or press "−" in the window, to fold it into a small button; do it again to unfold. Drag its top row, except "−", to move it. You can also press its keys. To never show it, turn off "Show the layout in a small window" in the settings app.</li>
 <li>Keys you press on the physical keypad light up in this window, except in password fields. To turn this off, open the screen keyboard's Settings and turn off "Show keys you press on the keyboard". Set how see-through the window is with "Small window opacity" (50 to 100%) in the settings app.</li>
 <li>On Windows the window shows whenever Korean mode and NumLock are on, even outside text fields.</li>
 <li>Works only while NumLock is on and in Korean mode. In password fields the keypad types digits.</li>
@@ -1003,7 +1004,7 @@ appear as an inverted block instead of an underline.</p>
 </ul>
 <hr />
 <h3 id="user-guide--513-screen-keyboard">5.13 Screen Keyboard</h3>
-<p>An on-screen keyboard that types into the app you are using. Open <strong>UNIM Screen Keyboard</strong> from the app list, with [Open] on the Accessibility page of the settings app, or with "On-Screen Keyboard" in the tray or GNOME menu. The command is <code>unim-osk</code> (<code>--show</code>, <code>--hide</code>, <code>--toggle</code>); set a shortcut that opens and closes it under "Screen keyboard shortcut" in the settings app, or with <code>unim-cli config set screen-keyboard-keys "Super+F10"</code>. There is no default shortcut.</p>
+<p>An on-screen keyboard that types into the app you are using. Open <strong>UNIM Screen Keyboard</strong> from the app list, with [Open] on the Accessibility page of the settings app, or with "On-Screen Keyboard" in the tray or GNOME menu. The command is <code>unim-osk</code> (<code>--show</code>, <code>--hide</code>, <code>--toggle</code>); <code>Ctrl+Shift+O</code> opens and closes it. Change that shortcut under "Screen keyboard shortcut" in the settings app, or with <code>unim-cli config set screen-keyboard-keys "Super+F10"</code>; leave it empty for none.</p>
 <p>It sends <strong>keys</strong>, not characters, so Korean composition, Hanja, AutoTypeFix and snippets work exactly as on a physical keyboard. The keys show your current layout, and the app you are typing in stays active.</p>
 <ul>
 <li><strong>Layout</strong>: pick full, compact, one-hand or number pad at the top. On the last two, press "Layout" to step through them. Sebeolsik keys are coloured by initial, vowel and final.</li>
@@ -1015,7 +1016,7 @@ appear as an inverted block instead of an underline.</p>
 </ul>
 <p>Good to know:</p>
 <ul>
-<li>If it overlaps the voice bar, move either one. Press "Move" for the next position, or drag it to put the screen keyboard anywhere.</li>
+<li>If it overlaps the voice bar, move either one. Press "Move" for the next position, or drag "Move" or any part of the toolbar without a button to put the screen keyboard anywhere.</li>
 <li>It is not available on the login and lock screens. Use the operating system's own on-screen keyboard there.</li>
 <li>The screen keyboard cannot tell whether a field is a password field. If someone can see your screen, turn off "Highlight pressed keys".</li>
 <li>Keys do not reach apps running as administrator. The screen keyboard tells you when that happens. Keys you press in those apps do not light up either.</li>

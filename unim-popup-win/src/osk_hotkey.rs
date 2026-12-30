@@ -1,4 +1,4 @@
-//! 화면 키보드를 켜고 끄는 전역 단축키(`engine.screen_keyboard_keys`, 기본은 없음).
+//! 화면 키보드를 켜고 끄는 전역 단축키(`engine.screen_keyboard_keys`, 기본 Ctrl+Shift+O).
 //!
 //! 전용 스레드가 `RegisterHotKey` 로 쥐고, 눌리면 `unim-osk.exe --toggle` 을 띄운다. 화면 키보드가 이미 떠 있으면
 //! 그 프로세스에 전하고 바로 끝난다. 2초마다 설정 파일의 시각을 보고 바뀌었으면 다시 등록한다.

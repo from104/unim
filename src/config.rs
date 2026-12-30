@@ -62,8 +62,12 @@ pub struct EngineConfig {
     pub hanja_keys: Vec<String>,
     /// 앱별 기본 모드 규칙
     pub app_rules: Vec<AppRule>,
-    /// 화면 키보드를 켜고 끄는 단축키. 기본은 비어 있어 쓰지 않는다. 표기는 `voice.toggle_keys` 와 같다.
+    /// 화면 키보드를 켜고 끄는 단축키(기본 `Ctrl+Shift+O`, 비우면 쓰지 않는다). 표기는 `voice.toggle_keys` 와 같다.
     pub screen_keyboard_keys: Vec<String>,
+    /// 숫자패드로 글자를 치는 기능의 켬/끔. 고른 자판(`korean.keypad_layout`)은 꺼도 남는다.
+    pub keypad_enabled: bool,
+    /// 숫자패드 입력을 켜고 끄는 단축키(기본 `Ctrl+Shift+K`, 비우면 쓰지 않는다).
+    pub keypad_keys: Vec<String>,
     /// 자동 오타 교정 (`AutoTypeFix`) 설정
     pub auto_typefix: AutoTypeFixConfig,
     /// 특정 키 입력 시 자동으로 영문 모드로 전환하는 설정
@@ -108,7 +112,9 @@ impl Default for EngineConfig {
             toggle_keys: vec!["Korean".to_string(), "RightAlt".to_string()],
             hanja_keys: vec!["Hanja".to_string(), "F9".to_string()],
             app_rules: Vec::new(),
-            screen_keyboard_keys: Vec::new(),
+            screen_keyboard_keys: vec!["Ctrl+Shift+O".to_string()],
+            keypad_enabled: true,
+            keypad_keys: vec!["Ctrl+Shift+K".to_string()],
             auto_typefix: AutoTypeFixConfig::default(),
             auto_english: AutoEnglishConfig::default(),
             notify: NotifyConfig::default(),
@@ -117,6 +123,33 @@ impl Default for EngineConfig {
             toggle_announce_beep: false,
             ignore_key_repeat: false,
         }
+    }
+}
+
+impl EngineConfig {
+    /// 고른 것이 없을 때 켜면 쓰는 키패드 자판.
+    const FIRST_KEYPAD: &str = "ko_pad_cheonjiin";
+
+    /// 지금 쓰는 키패드 자판 이름. 고르지 않았거나 꺼 두었으면 빈 글.
+    #[must_use]
+    pub fn keypad_layout(&self) -> &str {
+        if self.keypad_enabled { &self.korean.keypad_layout } else { "" }
+    }
+
+    /// 키패드 자판을 고른다(빈 글 = 고르지 않음). 고르면 꺼 두었던 숫자패드 입력도 켜진다.
+    pub fn set_keypad_layout(&mut self, name: &str) {
+        self.korean.keypad_layout = name.to_string();
+        self.keypad_enabled |= !name.is_empty();
+    }
+
+    /// 숫자패드 입력을 켜거나 끄고 새 값을 돌려준다.
+    pub fn toggle_keypad(&mut self) -> bool {
+        if self.korean.keypad_layout.is_empty() {
+            self.set_keypad_layout(Self::FIRST_KEYPAD);
+        } else {
+            self.keypad_enabled = !self.keypad_enabled;
+        }
+        self.keypad_enabled
     }
 }
 

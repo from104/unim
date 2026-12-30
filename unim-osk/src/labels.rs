@@ -141,7 +141,7 @@ impl Keypad {
     pub fn load(config: &Config) -> Self {
         let k = &config.engine.korean;
         Self {
-            profile: ProfileRegistry::new().find_keypad(&k.keypad_layout),
+            profile: ProfileRegistry::new().find_keypad(config.engine.keypad_layout()),
             by_digit: k.keypad_arrangement == KeypadArrangement::Digit,
         }
     }

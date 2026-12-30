@@ -115,7 +115,7 @@ impl Drop for Running {
 
 /// 이 설정이면 팝업 프로세스가 있어야 하는가.
 fn enabled(config: &Config) -> bool {
-    config.engine.korean.keypad_popup && !config.engine.korean.keypad_layout.is_empty()
+    config.engine.korean.keypad_popup && !config.engine.keypad_layout().is_empty()
 }
 
 /// 지금 설정으로 팝업 프로세스가 있어야 하는가.
@@ -531,8 +531,9 @@ impl Pad {
         match kind {
             0 if button == 0 => {
                 self.press = if self.memory.folded { None } else { self.cell_at(at) };
-                let grip = self.press.is_some_and(|i| self.board.cells[i].action == Action::Tool(Tool::Move));
-                // 접힌 단추는 어디를 잡아도 옮겨진다.
+                let unit = self.unit();
+                let grip = self.board.grip(at.0 / unit, at.1 / unit);
+                // 접힌 단추는 어디를 잡아도 옮겨진다. 머리 줄은 숨기기 단추만 빼고 옮겨진다.
                 self.drag = (self.memory.folded || grip).then_some(Drag { from: at, moved: false });
             }
             1 if button == 0 => {
@@ -619,6 +620,9 @@ mod tests {
         assert!(!enabled(&config));
         config.engine.korean.keypad_layout = "ko_pad_sky".into();
         assert!(enabled(&config));
+        config.engine.keypad_enabled = false;
+        assert!(!enabled(&config));
+        config.engine.keypad_enabled = true;
         config.engine.korean.keypad_popup = false;
         assert!(!enabled(&config));
     }

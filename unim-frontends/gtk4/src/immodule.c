@@ -1030,6 +1030,7 @@ unim_load_atf_hotkeys(UnimIMContext *context)
         "auto_typefix_toggle_reverse_keys",
         "voice_toggle_keys",
         "screen_keyboard_keys",
+        "keypad_keys",
         /* 상용구 등록·되돌리기 단축키 — 수정자 조합·기능키 우회에서 빼 데몬에 닿게 한다. */
         "snippet_register_keys",
         "snippet_undo_keys",

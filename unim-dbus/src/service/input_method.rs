@@ -1022,6 +1022,7 @@ impl InputMethodService {
             // 음성 입력 토글 단축키도 빈 목록이 정상 옵트아웃 — 경고만.
             warn_invalid_keys("voice_toggle_keys", &eng.voice.toggle_keys, is_atf);
             warn_invalid_keys("screen_keyboard_keys", &eng.screen_keyboard_keys, is_atf);
+            warn_invalid_keys("keypad_keys", &eng.keypad_keys, is_atf);
             // 상용구: 엔진이 버리는 표기·규칙 밖 트리거는 기본값/무시로 읽히므로 경고만 한다
             // (손으로 고친 값 하나가 다른 설정 저장까지 막지 않게). 단일 키 SetConfig 는 반려한다.
             warn_invalid_keys("snippet_register_keys", &eng.snippet.register_keys, is_atf);

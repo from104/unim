@@ -246,3 +246,31 @@ fn pad_hanja_key_counts_as_the_hanja_key() {
     assert_eq!(a.0.get_hanja_target(), b.0.get_hanja_target());
     assert_eq!(a.0.get_hanja_candidates(), b.0.get_hanja_candidates());
 }
+
+#[test]
+fn the_shortcut_turns_the_keypad_on_and_off() {
+    use crate::input_engine::AtfToggleKind;
+    let combo = ModifierState { control: true, shift: true, ..NUM };
+    let mut t = T::new("ko_pad_cheonjiin");
+    // 치던 글은 확정한다. 그래야 호스트가 곧바로 자판을 바꾼다.
+    t.pad("4");
+    assert!(t.key(KeyCode::K, combo).consumed);
+    assert_eq!(t.shown(), "ㄱ|");
+    assert_eq!(t.0.take_atf_toggle(), Some(AtfToggleKind::Keypad));
+    // 누르고 있어 되풀이된 글쇠는 시간 창을 벗어나도 다시 뒤집지 않는다.
+    t.0.last_atf_hotkey = None;
+    t.0.set_voice_key_repeat(true);
+    assert!(t.key(KeyCode::K, combo).consumed);
+    assert_eq!(t.0.take_atf_toggle(), None);
+    t.0.set_voice_key_repeat(false);
+
+    let e = &mut t.1.engine;
+    assert!(!e.toggle_keypad());
+    assert_eq!((e.keypad_layout(), e.korean.keypad_layout.as_str()), ("", "ko_pad_cheonjiin"));
+    e.set_keypad_layout("ko_pad_sky");
+    assert_eq!(e.keypad_layout(), "ko_pad_sky", "고르면 다시 켜진다");
+    // 고른 적이 없으면 천지인으로 켠다.
+    let mut fresh = Config::default().engine;
+    assert!(fresh.toggle_keypad());
+    assert_eq!(fresh.keypad_layout(), "ko_pad_cheonjiin");
+}

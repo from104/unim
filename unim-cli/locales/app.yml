@@ -368,6 +368,12 @@ key.snippet-undo-keys:
 key.screen-keyboard-keys:
   ko: "화면 키보드를 켜고 끄는 단축키 (쉼표 구분, 빈 값 = 사용 안 함)"
   en: "Shortcuts that show and hide the on-screen keyboard (comma-separated, empty = none)"
+key.keypad-enabled:
+  ko: "숫자패드로 글자 입력 (고른 숫자패드 자판은 꺼도 남음)"
+  en: "Type letters on the numeric keypad (the chosen keypad layout is kept when off)"
+key.keypad-keys:
+  ko: "숫자패드 글자 입력을 켜고 끄는 단축키 (쉼표 구분, 빈 값 = 사용 안 함)"
+  en: "Shortcuts that turn typing on the numeric keypad on and off (comma-separated, empty = none)"
 key.voice-toggle-keys:
   ko: "음성 입력을 켜고 끄는 단축키 (쉼표 구분, 빈 값 = 사용 안 함)"
   en: "Shortcuts that start and stop voice input (comma-separated, empty = none)"
