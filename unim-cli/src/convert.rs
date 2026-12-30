@@ -12,10 +12,11 @@ use std::path::{Path, PathBuf};
 use unim::config::english_layout_keymap_name;
 use unim::hangul::composer_with_2bul::HangulComposer2Bul;
 use unim::hangul::composer_with_3bul::HangulComposer3Bul;
+use unim::hangul::jamo::JamoEnum;
 use unim::keystroke::keyboard_map::KeyboardMap;
 use unim::keystroke::keystrokes_to_korean::keystrokes_to_korean;
 use unim::keystroke::profile::ProfileRegistry;
-use unim::keystroke::{english_layout_doc, get_keymap_json};
+use unim::keystroke::{english_layout_doc, get_keymap_json, resolve_korean_keymap};
 use unim::typefix::{KorToEng, KoreanSimulator};
 
 /// 한 줄을 바꾸는 함수.
@@ -147,10 +148,16 @@ fn converter(korean: &str, english: &str, decompose: bool) -> Converter {
         let mut to_keys = KorToEng::new(korean, english);
         return Box::new(move |line| to_keys.convert(line));
     }
+    let symbols = resolve_korean_keymap(korean, english).symbols;
     let map = |three_set| {
         let english = english_layout_doc(&ProfileRegistry::new(), english);
         let korean = serde_json::from_str(get_keymap_json(korean)).unwrap_or_default();
-        KeyboardMap::create_keyboard_map_from_values(&english, &korean, three_set)
+        let mut map = KeyboardMap::create_keyboard_map_from_values(&english, &korean, three_set);
+        // 자모가 없는 자리는 입력기처럼 QWERTY 자리의 글자를 낸다.
+        for (&typed, &out) in &symbols {
+            map.entry(typed).or_insert(JamoEnum::Special(out));
+        }
+        map
     };
     match korean {
         "ko_2bulstd" => {

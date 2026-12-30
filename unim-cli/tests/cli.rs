@@ -128,6 +128,10 @@ fn conversion_keeps_the_old_interface() {
     // `layout list` 에 나오는 이름도 그대로 받는다.
     let dvorak = stdout(&home.run(&["-d", "-e", "dvorak", "-t", "안녕"]));
     assert_eq!(stdout(&home.run(&["-d", "-e", "en_dvorak", "-t", "안녕"])), dvorak);
+    // Dvorak 의 `v` 는 `.` 자리다. 한글로 칠 때처럼 마침표가 되고, 거꾸로도 같은 글쇠로 돌아간다.
+    let keys = stdout(&home.run(&["-d", "-e", "dvorak", "-t", "안녕."]));
+    assert_eq!(keys.trim(), format!("{}v", dvorak.trim()));
+    assert_eq!(stdout(&home.run(&["-e", "dvorak", "-t", keys.trim()])), "안녕.\n");
     // 직접 만든 영문 자판도 설정과 변환에 쓸 수 있다. `en_` 으로 시작하는 이름도 그대로 둔다.
     let layouts = home.0.join("config/unim/layouts");
     fs::create_dir_all(&layouts).unwrap();

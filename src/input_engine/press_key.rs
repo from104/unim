@@ -533,10 +533,8 @@ impl InputEngine {
         // 문자 키 처리
         // 한국어 모드에서는 CapsLock을 무시하고 Shift만 적용 (쌍자음 입력용)
         // JSON 키맵 기반으로 레이아웃에 따른 문자 변환
-        match self.korean_key_char(keycode, modifier.shift) {
-            Some((c, true)) => return self.korean_char_key(c, modifier),
-            Some((c, false)) => return self.korean_symbol_key(c),
-            None => {}
+        if let Some((c, place)) = self.korean_key_char(keycode, modifier.shift) {
+            return self.korean_char_key(c, place, modifier);
         }
 
         // 조합 중에 문자가 아닌 키(화살표, F키 등) 입력 시 chord flush 후 커밋 후 키 통과
@@ -550,21 +548,18 @@ impl InputEngine {
         InputResult::not_consumed()
     }
 
-    /// 한글 모드에서 이 글쇠를 가리키는 글자와, 그 글자로 `keyboard_map`·`key_meta_map` 을 찾을지.
-    /// `false` 면 자모가 없는 자리라 글자를 그대로 낸다.
+    /// 한글 모드에서 `keyboard_map`·`key_meta_map` 을 찾을 글자와, 자모가 없는 자리일 때 낼 글자.
     ///
     /// 보통은 영문 자판이 내는 글자로 찾는다. 단, 두 글쇠가 같은 글자를 내는 사용자 자판이면 그 글자로는 자리를 알 수 없어
-    /// 한글 맵이 QWERTY 글자로 만들어져 있다(`create_keymaps_with`). 이때 자모가 있는 자리는 QWERTY 글자로
-    /// 찾고, 자모가 없는 자리(두벌식의 숫자·기호)는 영문 자판의 글자를 그대로 낸다.
-    fn korean_key_char(&self, keycode: KeyCode, shift: bool) -> Option<(char, bool)> {
+    /// 한글 맵이 QWERTY 글자로 만들어져 있다(`create_keymaps_with`). 이때는 QWERTY 글자로 찾는다.
+    ///
+    /// 자모가 없는 자리(두벌식의 숫자·기호)는 영문 자판과 상관없이 QWERTY 자리의 글자를 낸다. 한글 자판은 QWERTY
+    /// 자리를 기준으로 짜여 있어, 영문 자판의 글자를 내면 Dvorak 의 `.` 자리에서 `v` 가 나온다. 글자열로 바꾸는 쪽은
+    /// `ResolvedKoreanKeymap::symbols` 로 같은 규칙을 따른다.
+    fn korean_key_char(&self, keycode: KeyCode, shift: bool) -> Option<(char, char)> {
         let typed = self.english_keymap.get_char(keycode, shift)?;
-        if !self.english_keymap.has_shared_chars() {
-            return Some((typed, true));
-        }
         let place = if shift { keycode.to_shifted_char() } else { keycode.to_char() }?;
-        let has_jamo = self.key_meta_map.contains_key(&place)
-            || self.keyboard_map.as_ref().is_some_and(|m| m.contains_key(&place));
-        Some(if has_jamo { (place, true) } else { (typed, false) })
+        Some((if self.english_keymap.has_shared_chars() { place } else { typed }, place))
     }
 
     /// 한/영 전환키 처리. 단축키 조합이면 `None` 을 돌려 아래 경로로 넘긴다.
@@ -800,8 +795,8 @@ impl InputEngine {
         InputResult::committed()
     }
 
-    /// 한국어 모드에서 글자를 내는 키 하나를 처리한다.
-    fn korean_char_key(&mut self, c: char, modifier: ModifierState) -> InputResult {
+    /// 한국어 모드에서 글자를 내는 키 하나를 처리한다. 인자는 [`Self::korean_key_char`] 가 준 두 글자다.
+    fn korean_char_key(&mut self, c: char, place: char, modifier: ModifierState) -> InputResult {
         unim_log!("ENGINE", "문자 키");
 
         // 키패드 자판으로 조합하던 글은 본 자판 글자와 이어 붙이지 않고 확정한다.
@@ -845,7 +840,7 @@ impl InputEngine {
             .and_then(|m| alt_jamo.or_else(|| m.get(&c).copied()));
         match mapped {
             Some(jamo) => self.korean_jamo_key(c, jamo, modifier),
-            None => self.korean_symbol_key(c),
+            None => self.korean_symbol_key(place),
         }
     }
 
@@ -1449,7 +1444,7 @@ impl InputEngine {
     /// 한국어 모드에서 `(keycode, shift)` 가 어떤 char 를 산출할지 계산한다.
     ///
     /// 산출 경로:
-    /// 1. `english_keymap.get_char` 로 영문 자판의 char 를 얻는다 (e.g. `'G'`).
+    /// 1. `korean_key_char` 로 자모를 찾을 char 와 QWERTY 자리의 char 를 얻는다 (e.g. `'G'`).
     /// 2. `key_meta.context_alt` 가 있으면 현재 preedit 상태로 분기 평가.
     ///    - 조건 충족(jamo 경로 활성) → `None` (자모 산출 예정).
     ///    - 조건 불충족(fallback 경로) → `Some(fallback 첫 char)` (e.g. 세벌식390 `/`).
@@ -1457,13 +1452,9 @@ impl InputEngine {
     ///    상태에서 실제로 낼 자모로 본다.
     ///    - `Some(JamoEnum::Special(ch))` 면 그 자판이 의도한 비-자모 char.
     ///    - `Some(JamoEnum::Cho/Jung/Jong)` 면 한글 자모이므로 char 산출 없음 → `None`.
-    ///    - 매핑이 없으면(QWERTY std 에서 기호 등) 영문 char 를 그대로 사용.
-    /// 4. `keyboard_map` 자체가 없으면 영문 char 를 그대로 사용.
+    ///    - 매핑이 없으면(두벌식의 숫자·기호) QWERTY 자리의 char.
     fn produces_char_in_korean(&mut self, keycode: KeyCode, shift: bool) -> Option<char> {
-        let (en_ch, lookup) = self.korean_key_char(keycode, shift)?;
-        if !lookup {
-            return Some(en_ch);
-        }
+        let (en_ch, place) = self.korean_key_char(keycode, shift)?;
 
         // key_meta.context_alt 가 있으면 process_korean_key 의 룰 B 분기와 동일하게 평가.
         // 한글 모드에서 fallback 경로를 타는 키(예: 세벌식390 의 빈 preedit `/`)는
@@ -1490,7 +1481,7 @@ impl InputEngine {
             }
 
         let Some(ref kmap) = self.keyboard_map else {
-            return Some(en_ch);
+            return Some(place);
         };
         let normal = kmap.get(&en_ch).copied();
         let jamo = match self.key_meta_map.get(&en_ch).and_then(|m| m.galma.as_ref()).filter(|g| !g.is_empty()) {
@@ -1500,7 +1491,7 @@ impl InputEngine {
         match jamo {
             Some(JamoEnum::Special(c)) => Some(c),
             Some(_) => None, // 자모로 매핑됨 → char 산출 아님
-            None => Some(en_ch),
+            None => Some(place),
         }
     }
 

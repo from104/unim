@@ -91,6 +91,8 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Choosing or cancelling a symbol with the Hanja key while a word is being composed (word mode) no longer drops the syllables before the initial consonant
 - Windows: with AutoTypeFix (English→Korean) off, non-QWERTY English layouts such as Colemak and Dvorak still typed as QWERTY. Password fields and the UNIM settings app still follow the Windows layout
 - Per-key rules of a Korean layout (`key_meta`) no longer land on the wrong keys when the English layout is not QWERTY. With Sebeolsik 390 and Dvorak, typing `ㅏ` after the `ㅗ` on the `v` position used to join into `과`. Key names now mean QWERTY positions
+- Punctuation typed in Korean mode no longer turns into other characters when the English layout is not QWERTY. With Dubeolsik, the `.` position gave `v` on Dvorak, and the `;` position gave `o` on Colemak and `i` on Workman. Digits and symbols in Korean mode now follow QWERTY positions whatever the English layout is, including layouts you made, and AutoTypeFix and Korean/English text conversion (also in `unim-cli`) follow the same positions
+- Typing `}` (Shift+`]`) on Colemak and Workman no longer enters a space
 - Linux: digits typed on the numeric keypad did not appear in GTK apps that use the UNIM GTK module (mostly X11 sessions)
 - Typing digits on the numeric keypad now stops voice input, like the other character keys
 

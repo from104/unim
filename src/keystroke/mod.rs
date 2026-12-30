@@ -91,6 +91,9 @@ pub struct ResolvedKoreanKeymap {
     pub keyboard_map: std::collections::HashMap<char, crate::hangul::jamo::JamoEnum>,
     pub key_meta: std::collections::HashMap<char, profile::KeyMeta>,
     pub is_three_bul: bool,
+    /// 자모가 없는 자리의 글자: 영문 자판이 내는 글자 → 한글 상태에서 나오는 QWERTY 자리의 글자. 둘이 같으면
+    /// 넣지 않는다. 엔진(`korean_key_char`)과 글자열 변환이 같은 부호를 내게 한다.
+    pub symbols: std::collections::HashMap<char, char>,
     /// 조합 규칙 `(앞, 뒤, 결과)` 전부 — 기본 `combinations` + 모든 규칙세트의 조합·재해석.
     /// 키열 탐색(`typefix::syllable_keystrokes`)의 가지치기용이라 비활성 규칙세트도 포함한다.
     pub combos: Vec<(String, String, String)>,
@@ -225,10 +228,14 @@ pub fn resolve_korean_keymap_with_rules(
     };
     let en_doc = english_layout_doc(registry, english_keymap_name);
 
+    let keyboard_map = KeyboardMap::create_keyboard_map_from_values(&en_doc, &ko_doc, is_three_bul);
+    let key_meta = key_meta_by_position(key_meta, &en_doc);
+    let symbols = symbols_by_position(&en_doc, |c| keyboard_map.contains_key(&c));
     ResolvedKoreanKeymap {
-        keyboard_map: KeyboardMap::create_keyboard_map_from_values(&en_doc, &ko_doc, is_three_bul),
-        key_meta: key_meta_by_position(key_meta, &en_doc),
+        keyboard_map,
+        key_meta,
         is_three_bul,
+        symbols,
         combos,
     }
 }
@@ -236,6 +243,36 @@ pub fn resolve_korean_keymap_with_rules(
 /// 내장 QWERTY 배열 — `key_meta` 글쇠 이름의 기준.
 static QWERTY_DOC: std::sync::LazyLock<serde_json::Value> =
     std::sync::LazyLock::new(|| serde_json::from_str(get_keymap_json("en_qwerty")).unwrap_or_default());
+
+/// 자리마다 (QWERTY 글자, 지금 영문 자판의 글자).
+fn chars_by_position(en_doc: &serde_json::Value) -> Vec<(char, Option<char>)> {
+    let cell = |doc: &serde_json::Value, case: &str, row: &str, i: usize| -> Option<char> {
+        doc["layout"][case][row].get(i)?.as_str()?.chars().next()
+    };
+    let mut out = Vec::new();
+    for case in ["lower", "upper"] {
+        for row in ["1st", "2nd", "3rd", "4th"] {
+            let len = QWERTY_DOC["layout"][case][row].as_array().map_or(0, Vec::len);
+            out.extend((0..len).filter_map(|i| Some((cell(&QWERTY_DOC, case, row, i)?, cell(en_doc, case, row, i)))));
+        }
+    }
+    out
+}
+
+/// [`ResolvedKoreanKeymap::symbols`] 를 만든다. 두 자리에서 나오는 글자는 어느 자리인지 알 수 없어 빼고,
+/// 빈칸은 글의 띄어쓰기라 바꾸지 않는다.
+fn symbols_by_position(
+    en_doc: &serde_json::Value,
+    mapped: impl Fn(char) -> bool,
+) -> std::collections::HashMap<char, char> {
+    let mut places: std::collections::HashMap<char, Option<char>> = std::collections::HashMap::new();
+    for (place, typed) in chars_by_position(en_doc) {
+        if let Some(typed) = typed.filter(|&c| c != ' ' && !mapped(c)) {
+            places.entry(typed).and_modify(|p| *p = None).or_insert(Some(place));
+        }
+    }
+    places.into_iter().filter_map(|(typed, place)| Some((typed, place.filter(|&p| p != typed)?))).collect()
+}
 
 /// `key_meta` 의 글쇠 이름은 QWERTY 자리 이름이다(`LAYOUT_PROFILE_V5.md` §3). 엔진은 영문 자판이 낸
 /// 글자로 키를 찾으므로, 그 자리에서 지금 영문 자판이 내는 글자로 옮긴다. QWERTY 면 그대로다.
@@ -247,20 +284,7 @@ fn key_meta_by_position(
     if meta.is_empty() {
         return meta;
     }
-    let cell = |doc: &serde_json::Value, case: &str, row: &str, i: usize| -> Option<char> {
-        doc["layout"][case][row].get(i)?.as_str()?.chars().next()
-    };
-    let mut to_en: std::collections::HashMap<char, Option<char>> = std::collections::HashMap::new();
-    for case in ["lower", "upper"] {
-        for row in ["1st", "2nd", "3rd", "4th"] {
-            let len = QWERTY_DOC["layout"][case][row].as_array().map_or(0, Vec::len);
-            for i in 0..len {
-                if let Some(q) = cell(&QWERTY_DOC, case, row, i) {
-                    to_en.insert(q, cell(en_doc, case, row, i));
-                }
-            }
-        }
-    }
+    let to_en: std::collections::HashMap<char, Option<char>> = chars_by_position(en_doc).into_iter().collect();
     meta.into_iter()
         .filter_map(|(k, v)| Some((to_en.get(&k).copied().unwrap_or(Some(k))?, v)))
         .collect()
