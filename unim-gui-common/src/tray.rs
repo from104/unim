@@ -496,6 +496,13 @@ impl ksni::Tray for UnimTray {
             .into(),
             ksni::MenuItem::Separator,
             StandardItem {
+                label: t!("tray_menu_restart").into(),
+                icon_name: "view-refresh".into(),
+                activate: Box::new(|_: &mut Self| request_restart()),
+                ..Default::default()
+            }
+            .into(),
+            StandardItem {
                 label: t!("tray_menu_quit").into(),
                 icon_name: "application-exit".into(),
                 activate: Box::new(|_: &mut Self| {
@@ -515,6 +522,15 @@ fn open_settings() {
     if let Ok(tx) = SETTINGS_TX.lock()
         && let Some(tx) = tx.as_ref() {
             let _ = tx.send(GuiAction::OpenSettings);
+        }
+}
+
+/// 다시 시작을 호스트 이벤트 루프에 요청(확인 창을 띄워야 해서 여기서 하지 않는다).
+fn request_restart() {
+    unim_log!("INDICATOR", "메뉴 → 다시 시작 요청");
+    if let Ok(tx) = SETTINGS_TX.lock()
+        && let Some(tx) = tx.as_ref() {
+            let _ = tx.send(GuiAction::Restart);
         }
 }
 

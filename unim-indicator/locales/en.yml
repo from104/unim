@@ -219,3 +219,10 @@ emoji_tab_flags: "Flags"
 # Popup page navigation (shared by hanja/special/emoji popups)
 popup_previous_page: "Previous page"
 popup_next_page: "Next page"
+
+# 트레이 「다시 시작」
+restart_heading: "Restart UNIM?"
+restart_body: "Open apps may not be able to type Hangul until you restart them."
+restart_cancel: "Cancel"
+restart_confirm: "Restart"
+restart_failed: "UNIM could not be restarted"

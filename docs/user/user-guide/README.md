@@ -204,6 +204,13 @@ The extension's `enable-ime` option (the extension handles Korean input itself) 
 - **From 0.5.1 or older to 0.5.2**: log out and back in once after installing.
 - **From 0.5.2 on**: no re-login needed. When you pause typing for a moment, the extension, daemon, popup and voice service switch to the new version by themselves; the focused field and the Korean/English mode carry over.
 - When an update replaces the daemon and an X11 app, or an app using UNIM's GTK or Qt module, is open, UNIM does not switch by itself but asks with a **"Switch now"** notification. After switching, those apps cannot type Korean until you restart them, so finish what you are doing first.
+- If you missed the notification, choose **Restart UNIM (switch to the new version)** in the UNIM panel menu.
+
+#### Restarting UNIM
+
+If Korean stops working, or the popup or voice input seems stuck, choose **Restart UNIM** in the UNIM menu of the panel (GNOME) or the tray (KDE, Xfce and others). The daemon, popup and voice service start afresh without logging out, and on GNOME the extension restarts too. If a new version is installed, that version starts.
+
+Afterwards, X11 apps and apps using UNIM's GTK or Qt module must be restarted before they can type Korean. When such apps may be open, a dialog asks first.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
@@ -222,7 +229,8 @@ Unlike Linux, Windows needs no environment variables. The MSI registers the inpu
 Your current mode is shown as a letter near the clock — **`한`** in Korean mode, **`A`** in English mode.
 
 - **Left-click** → toggle Korean/English
-- **Right-click** → menu: **Korean layout** · **English layout** · **Voice model** (when one is downloaded) · **Switch Korean/English** · **Set as Default Input Method** · **Settings** · **Help** · **About**
+- **Right-click** → menu: **Korean layout** · **English layout** · **Voice model** (when one is downloaded) · **Switch Korean/English** · **Set as Default Input Method** · **Settings** · **Help** · **About** · **Restart UNIM**
+- **Restart UNIM** → starts afresh the program behind the candidate popup, notices, voice input and the screen keyboard shortcut. Use it when the popup does not appear or voice input is stuck. The input method itself runs inside each app and starts afresh only when you restart that app.
 
 > ⚠️ Easy to trip over: the settings window is on **right-click → Settings**. Left-click toggles the mode, it does not open settings.
 

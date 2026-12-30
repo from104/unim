@@ -47,6 +47,8 @@ pub enum GuiAction {
     /// 트레이는 툴킷 무관이라 직접 열지 않고 이 액션만 보낸다 — 실제 열기는
     /// 호스트 이벤트 루프(`unim-indicator/src/gtk_ui.rs`)가 `help::open_help` 로 수행.
     OpenHelp,
+    /// 데몬·팝업·음성·인디케이터를 모두 다시 시작. 묻고 실행하는 일은 호스트가 한다.
+    Restart,
     /// 한자 팝업 표시
     ShowHanjaPopup {
         context_path: String,

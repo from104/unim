@@ -381,7 +381,11 @@ export XMODIFIERS="@im=unim"
 <li><strong>From 0.5.1 or older to 0.5.2</strong>: log out and back in once after installing.</li>
 <li><strong>From 0.5.2 on</strong>: no re-login needed. When you pause typing for a moment, the extension, daemon, popup and voice service switch to the new version by themselves; the focused field and the Korean/English mode carry over.</li>
 <li>When an update replaces the daemon and an X11 app, or an app using UNIM's GTK or Qt module, is open, UNIM does not switch by itself but asks with a <strong>"Switch now"</strong> notification. After switching, those apps cannot type Korean until you restart them, so finish what you are doing first.</li>
+<li>If you missed the notification, choose <strong>Restart UNIM (switch to the new version)</strong> in the UNIM panel menu.</li>
 </ul>
+<h5 id="user-guide--restarting-unim">Restarting UNIM</h5>
+<p>If Korean stops working, or the popup or voice input seems stuck, choose <strong>Restart UNIM</strong> in the UNIM menu of the panel (GNOME) or the tray (KDE, Xfce and others). The daemon, popup and voice service start afresh without logging out, and on GNOME the extension restarts too. If a new version is installed, that version starts.</p>
+<p>Afterwards, X11 apps and apps using UNIM's GTK or Qt module must be restarted before they can type Korean. When such apps may be open, a dialog asks first.</p>
 <h4 id="user-guide--24-first-korean-keystroke-60-seconds">2.4 First Korean keystroke (60 seconds)</h4>
 <ol>
 <li>Open a text editor (e.g. GNOME Text Editor, Kate).</li>
