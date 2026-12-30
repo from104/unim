@@ -8,22 +8,38 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Added
 
-- Support for galma layouts (3-P3, Sin Sebeolsik and others), where one key types a vowel after an initial and a final consonant after a vowel. On 3-P3, `h` `r` `d` now gives `넣`. Layout files describe this with the `galma` field in `key_meta` (schema_version 5), and AutoTypeFix and typing practice follow the same rule. Keymap studio edits it on the Extended tab, and "Fill galma from the Shift row" fills all keys at once. UNIM 0.5.2 and older do not read schema_version 5 files
-- Settings app: "Add a layout from a file" on the Layout page. Pick a layout file (`.json`) and it appears in the Korean Layout list right away. If the file cannot be used, the reason is shown. If a layout with the same name exists, UNIM asks before replacing it and keeps the old file as `.bak`
-- Settings app: the Korean Layout list is grouped into Dubeolsik, Sebeolsik, Sebeolsik galma and Sebeolsik moachigi. The group comes from the structure of the layout file, and with more than 12 layouts only the group of the current layout starts open. Layouts you added are marked "Mine", and the list follows changes in the layouts folder right away
-- Settings app: an Edit button next to Korean Layout opens the chosen layout in Keymap Studio. For a built-in layout, Keymap Studio offers to make a copy. On the command line, use `unim-keymap-studio --edit NAME`. The copy gets a display name of its own (“copy”, or “사본” after a Korean name), so the list tells it apart from the original
-- You can type with an English layout you made yourself. An English layout saved in Keymap Studio, or added with "Add a layout from a file", appears in the English Layout list of the settings app, with an Edit button next to it. AutoTypeFix, Korean typing, the key labels in the symbol and emoji popups, and `unim-cli` (`config set english-layout`, `convert -e`) follow the same layout. Keys left empty type their QWERTY character
-- Type Hangul on the numeric keypad with a phone layout: Cheonjiin, Naratgul or Sky. Choose it in the settings app under Layout, "Numeric keypad layout", or with `unim-cli config set korean-keypad-layout ko_pad_cheonjiin`. It is off by default and works alongside the usual Korean layout while NumLock is on. `+` commits or types a space, `-` deletes, and `/` switches Korean/English. The top phone row can sit on 7 8 9 or on 1 2 3, and a pause can optionally start a new letter. In password fields the keypad types digits. Layout files of this kind use `"type": "keypad"` (schema_version 6), which UNIM 0.5.2 and older do not read
+#### Screen keyboard
+
 - Screen keyboard (`unim-osk`). Keys pressed with a mouse or touch go to the app you are using, and Korean composition, Hanja, AutoTypeFix and snippets work as on a physical keyboard. The keys show your current layout, and a view-only mode shows the layout without typing. It supports dwell click, ignoring repeated presses, scanning with one or two switches, gamepads, high contrast and larger text. Open it from the app list, the Accessibility page of the settings app, or the tray or GNOME menu. It works on X11, KDE, wlroots compositors (Sway, labwc), GNOME (needs the extension) and Windows, but not on login and lock screens
-- Voice input: TinyASR, a small recognition model (about 40 MB to download, around 125 MB of memory, CPU only). Download it under "Recognition model files" in the settings app. It is less accurate than Qwen3-ASR 0.6B, the model recommended for CPUs. Its engine is GPL-3.0-or-later, so it runs as a separate program (`unim-voice-engine-tinyasr`), and it can only compute: it cannot reach your files, the network or other programs
 - Keys you press on the physical keyboard light up on the screen keyboard and in the numeric keypad window. This never happens in password fields, and "Show keys you press on the keyboard" in the screen keyboard's Settings turns it off
-- Keymap Studio: a "Try typing" tab. Type with your edits on your keyboard or the on-screen board without saving. Works for Korean and English layouts and does not change the layout your system uses
 - Opacity of the screen keyboard and the numeric keypad window can be set from 50 to 100%. A shortcut that opens and closes the screen keyboard can be set under "Screen keyboard shortcut" in the settings app or with `unim-cli config set screen-keyboard-keys` (no default)
-- Voice input: voice keywords. Add words that are often misheard, such as names and technical terms, in the settings app under Voice keywords or with `unim-cli voice keyword add`, and the recognition model is told about them in advance. Used by the Qwen3-ASR, Whisper and TinyASR models; the Cohere models cannot take keywords. Turn it off per model with Use keywords under Model options
+
+#### Hangul on the numeric keypad
+
+- Type Hangul on the numeric keypad with a phone layout: Cheonjiin, Naratgul or Sky. Choose it in the settings app under Layout, "Numeric keypad layout", or with `unim-cli config set korean-keypad-layout ko_pad_cheonjiin`. It is off by default and works alongside the usual Korean layout while NumLock is on. `+` commits or types a space, `-` deletes, and `/` switches Korean/English. The top phone row can sit on 7 8 9 or on 1 2 3, and a pause can optionally start a new letter. In password fields the keypad types digits. Layout files of this kind use `"type": "keypad"` (schema_version 6), which UNIM 0.5.2 and older do not read
 - Numeric keypad: while you can type Hangul on the keypad, a see-through window in the corner shows the layout. Press Num Lock twice or "−" to fold it into a small button, drag it anywhere, or press its keys. Turn it off with "Show the layout in a small window" in the settings app or `unim-cli config set korean-keypad-popup false`. It needs the screen keyboard package
+
+#### Built-in layouts
+
 - Built-in 3-P3 (`ko_3bul_p3`), 3-P2 (`ko_3bul_p2`) and Sin-Sebeolsik P2 (`ko_3bul_sin3_p2`) layouts. All three are galma layouts made by [팥알](https://pat.im) and are included with the author's permission. With the double-final option under Layout Options, Shift types a double final in one stroke. If you added a layout with the same name yourself, yours stays in use
 - 16 more built-in Sebeolsik layouts: 3-87, 3-89, Ahn Jong-hyeok No-shift, 3-95, 3-2011, 3-2012, Hangul Munhwawon 314, 3-2014, 3-2015, 3-2015M, 3-2015P, 3-18Na, and Sin-Sebeolsik 1995, 2003, 2012 and 2015. They were checked against published charts; authors and sources are listed in the layout files, `NOTICE` and the FAQ
+
+#### Choosing and making layouts
+
 - Quick selection menus. Change the Korean layout, the English layout and the voice model right from the menu of the Linux tray icon, the GNOME panel or the Windows language indicator (`한`/`A`). Layouts you added are listed too, and only voice models you have downloaded are shown. A new voice model is used the next time you turn voice input on
+- Settings app: the Korean Layout list is grouped into Dubeolsik, Sebeolsik, Sebeolsik galma and Sebeolsik moachigi. The group comes from the structure of the layout file, and with more than 12 layouts only the group of the current layout starts open. Layouts you added are marked "Mine", and the list follows changes in the layouts folder right away
+- Settings app: an Edit button next to Korean Layout opens the chosen layout in Keymap Studio. For a built-in layout, Keymap Studio offers to make a copy. On the command line, use `unim-keymap-studio --edit NAME`. The copy gets a display name of its own (“copy”, or “사본” after a Korean name), so the list tells it apart from the original
+- Settings app: "Add a layout from a file" on the Layout page. Pick a layout file (`.json`) and it appears in the Korean Layout list right away. If the file cannot be used, the reason is shown. If a layout with the same name exists, UNIM asks before replacing it and keeps the old file as `.bak`
+- You can type with an English layout you made yourself. An English layout saved in Keymap Studio, or added with "Add a layout from a file", appears in the English Layout list of the settings app, with an Edit button next to it. AutoTypeFix, Korean typing, the key labels in the symbol and emoji popups, and `unim-cli` (`config set english-layout`, `convert -e`) follow the same layout. Keys left empty type their QWERTY character
+- Keymap Studio: a "Try typing" tab. Type with your edits on your keyboard or the on-screen board without saving. Works for Korean and English layouts and does not change the layout your system uses
+- Support for galma layouts (3-P3, Sin Sebeolsik and others), where one key types a vowel after an initial and a final consonant after a vowel. On 3-P3, `h` `r` `d` now gives `넣`. Layout files describe this with the `galma` field in `key_meta` (schema_version 5), and AutoTypeFix and typing practice follow the same rule. Keymap studio edits it on the Extended tab, and "Fill galma from the Shift row" fills all keys at once. UNIM 0.5.2 and older do not read schema_version 5 files
+
+#### Voice input
+
+- Voice input: voice keywords. Add words that are often misheard, such as names and technical terms, in the settings app under Voice keywords or with `unim-cli voice keyword add`, and the recognition model is told about them in advance. Used by the Qwen3-ASR, Whisper and TinyASR models; the Cohere models cannot take keywords. Turn it off per model with Use keywords under Model options
+- Voice input: TinyASR, a small recognition model (about 40 MB to download, around 125 MB of memory, CPU only). Download it under "Recognition model files" in the settings app. It is less accurate than Qwen3-ASR 0.6B, the model recommended for CPUs. Its engine is GPL-3.0-or-later, so it runs as a separate program (`unim-voice-engine-tinyasr`), and it can only compute: it cannot reach your files, the network or other programs
+
+#### Command line (`unim-cli`)
 
 - `unim-cli --json`: every command prints its result as one JSON object. Failures carry an `error.code` that does not depend on the language, how to fix it and the accepted values, which suits scripts and AI agents
 - New `unim-cli` commands: `config get`, `config unset`, `config keys` (accepted values and default of every key), `layout`, `snippet get`, `daemon status` and `convert --text`. A mistyped name gets a suggestion
@@ -39,31 +55,63 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ### Fixed
 
-- Running several `unim-cli` commands at the same time could lose changes to settings, snippets, word lists and the Hanja dictionary
-- `unim-cli` text conversion emptied the file when input and output were the same file
-- `unim-cli config interactive` crashed when not run in a terminal
+#### Installation and stability
 
-- `unim-cli -k` (text conversion) refused every layout except five, including `anmatae`, which its help text listed. It now takes any built-in or user Korean layout by name, such as `-k ko_3bul_p3`
+- Windows: the MSI rolled back with error 1603 on PCs without the Visual C++ Redistributable, such as a fresh Windows 11. The installer now carries the runtime it needs, so nothing has to be installed first
+- Linux: a single malformed D-Bus message (sent by any program running as you) could leave the daemon, XIM, pure Wayland, popup or voice process running but no longer answering, so Korean input stopped until you logged in again (zbus advisory RUSTSEC-2026-0724). They now notice the lost connection and restart within a few seconds. X11 apps that were already open may need a restart to type Korean again
+- `install.sh`: updating from 0.5.2 or later on GNOME no longer tells you to log out and back in
+
+#### Settings and user data
+
+- Hanja bookmarks (★) no longer disappear when you add them from two apps in turn, or when the bookmark file could not be read once. Each change now updates only that entry in the latest file, and bookmarks added in one app show up the next time the Hanja popup opens in another. If the file cannot be read or written, the star stays as it was. A damaged file is kept as `hanja-bookmarks.json.broken-…` instead of being overwritten
+- Running several `unim-cli` commands at the same time could lose changes to settings, snippets, word lists and the Hanja dictionary
+- Linux: changing one setting could bring back old values of settings changed just before with `unim-cli config`, an AutoTypeFix shortcut or by editing the file
+- Settings: switches, drop-downs, sliders and presets no longer look applied when saving fails. They go back to the saved values and the reason is shown at the bottom. Text you typed in a field is kept and goes in with the next save
+- GNOME extension: if the daemon could not hand over the settings at startup (for example when the settings file was briefly unreadable), shortcuts, automatic English switching and notification settings stayed inactive until a setting was changed. The extension now keeps asking until it gets them
+
+#### AutoTypeFix and Korean/English conversion
+
+- Linux: pressing `Ctrl+Z` right after an automatic correction now restores what you typed. Before, undoing a Korean-to-English correction lost the original text, undoing an English-to-Korean one could also delete the character before the word, and on GNOME Wayland the app's own undo ran instead. If UNIM cannot confirm that the corrected word is right before the cursor, it passes `Ctrl+Z` to the app
+- Windows terminals: when the app stalled for a moment while AutoTypeFix was deleting the original text, keys typed meanwhile went in first and the start of the original stayed (`dkssud ` → `dk안녀`). Those keys now wait until the deletion is done, giving `안녕`
+- Windows: after clearing English-mode text with Esc, Backspace and the like and typing again, AutoTypeFix also counted the keys of the cleared text and doubled characters (`wn` Esc `wnth` → `주주소`)
 - Korean-to-English conversion with Ahnmatae and Sebeolsik 390 no longer drops or changes letters of some syllables, such as `카` and `왜`
 - Korean-to-English conversion, both of selected text and with `unim-cli -d`, no longer deletes letters typed on their own such as `ㅠㅠ` and `ㅋㅋ`
-- Linux: digits typed on the numeric keypad did not appear in GTK apps that use the UNIM GTK module (mostly X11 sessions)
-- Linux: changing one setting could bring back old values of settings changed just before with `unim-cli config`, an AutoTypeFix shortcut or by editing the file
-- Typing digits on the numeric keypad now stops voice input, like the other character keys
-- Choosing or cancelling a symbol with the Hanja key while a word is being composed (word mode) no longer drops the syllables before the initial consonant
-- Windows: the MSI rolled back with error 1603 on PCs without the Visual C++ Redistributable, such as a fresh Windows 11. The installer now carries the runtime it needs, so nothing has to be installed first
-- Per-key rules of a Korean layout (`key_meta`) no longer land on the wrong keys when the English layout is not QWERTY. With Sebeolsik 390 and Dvorak, typing `ㅏ` after the `ㅗ` on the `v` position used to join into `과`. Key names now mean QWERTY positions
-- Settings: switches, drop-downs, sliders and presets no longer look applied when saving fails. They go back to the saved values and the reason is shown at the bottom. Text you typed in a field is kept and goes in with the next save.
-- GNOME extension: if the daemon could not hand over the settings at startup (for example when the settings file was briefly unreadable), shortcuts, automatic English switching and notification settings stayed inactive until a setting was changed. The extension now keeps asking until it gets them.
-- `install.sh`: updating from 0.5.2 or later on GNOME no longer tells you to log out and back in.
-- Typing practice: the close button in the About window is now level with the title.
-- Linux: pressing `Ctrl+Z` right after an automatic typo correction now restores what you typed. Before, undoing a Korean-to-English correction lost the original text, undoing an English-to-Korean one could also delete the character before the word, and on GNOME Wayland the app's own undo ran instead. If UNIM cannot confirm that the corrected word is right before the cursor, it passes `Ctrl+Z` to the app
-- Hanja bookmarks (★) no longer disappear when you add them from two apps in turn, or when the bookmark file could not be read once. Each change now updates only that entry in the latest file, and bookmarks added in one app show up the next time the Hanja popup opens in another. If the file cannot be read or written, the star stays as it was. A damaged file is kept as `hanja-bookmarks.json.broken-…` instead of being overwritten.
-- Windows terminals: when the app stalled for a moment while auto typo correction was deleting the original text, keys typed meanwhile went in first and the start of the original stayed (`dkssud ` → `dk안녀`). Those keys now wait until the deletion is done, giving `안녕`
-- Windows: after clearing English-mode text with Esc, Backspace and the like and typing again, auto typo correction also counted the keys of the cleared text and doubled characters (`wn` Esc `wnth` → `주주소`)
-- Windows: with auto typo correction (English→Korean) off, non-QWERTY English layouts such as Colemak and Dvorak still typed as QWERTY. Password fields and the UNIM settings app still follow the Windows layout
-- Windows: in apps that hide committed text from the input method, such as Notepad, moving the caret with the arrow keys or a click and then converting a Hanja word could join what you type now with syllables typed before the move, and delete a different character before the caret (type `대한민`, erase `민`, press ←, type `국` and press the Hanja key: `대` was lost). Only text typed after the move is converted now
 
-- Linux: a single malformed D-Bus message (sent by any program running as you) could leave the daemon, XIM, pure Wayland, popup or voice process running but no longer answering, so Korean input stopped until you logged in again (zbus advisory RUSTSEC-2026-0724). They now notice the lost connection and restart within a few seconds. X11 apps that were already open may need a restart to type Korean again.
+#### Typing
+
+- Windows: in apps that hide committed text from the input method, such as Notepad, moving the caret with the arrow keys or a click and then converting a Hanja word could join what you type now with syllables typed before the move, and delete a different character before the caret (type `대한민`, erase `민`, press ←, type `국` and press the Hanja key: `대` was lost). Only text typed after the move is converted now
+- Choosing or cancelling a symbol with the Hanja key while a word is being composed (word mode) no longer drops the syllables before the initial consonant
+- Windows: with AutoTypeFix (English→Korean) off, non-QWERTY English layouts such as Colemak and Dvorak still typed as QWERTY. Password fields and the UNIM settings app still follow the Windows layout
+- Per-key rules of a Korean layout (`key_meta`) no longer land on the wrong keys when the English layout is not QWERTY. With Sebeolsik 390 and Dvorak, typing `ㅏ` after the `ㅗ` on the `v` position used to join into `과`. Key names now mean QWERTY positions
+- Linux: digits typed on the numeric keypad did not appear in GTK apps that use the UNIM GTK module (mostly X11 sessions)
+- Typing digits on the numeric keypad now stops voice input, like the other character keys
+
+#### Command line and typing practice
+
+- `unim-cli` text conversion emptied the file when input and output were the same file
+- `unim-cli config interactive` crashed when not run in a terminal
+- `unim-cli -k` (text conversion) refused every layout except five, including `anmatae`, which its help text listed. It now takes any built-in or user Korean layout by name, such as `-k ko_3bul_p3`
+- Typing practice: the close button in the About window is now level with the title
+
+### Known issues
+
+#### Not fixed yet
+
+- Snippets: in Chrome on Windows, a text with several lines loses its line breaks
+- AutoTypeFix: in Telegram on Windows, correcting the first word right after switching between Korean and English can leave the last syllable unfinished (`dkssud` becomes `안녀ㅇ`). This was not rechecked in Telegram with the released build. It does not happen in Windows Terminal or WPF apps
+
+#### Known limits
+
+- Snippets: Windows apps that never show committed text to the input method (IMM32 apps such as KakaoTalk, Hancom Hangul and Telegram) are handled by remembering what you just typed. The two dots of `..` must follow each other within 0.25 seconds, and moving or pressing the mouse while typing the abbreviation cancels it. Texts with line breaks or tabs, or longer than 500 characters, do not expand there. Standard legacy fields (WinForms and others) do not expand at all. When nothing expands, the abbreviation you typed stays as is. KakaoTalk has not been tested yet (Telegram and Hancom Hangul have)
+- Dubeolsik no-shift: where the previous, already committed syllable cannot be rewritten (apps connected through IBus, legacy fields and IMM32 apps other than terminals on Windows), typing the vowel once more does not pull the final consonant and leaves the text as typed. In Windows terminals, moving or clicking the mouse while typing the word also stops the pull
+- Ahnmatae chord input: the chord window is measured from the first key. Slowly overlapped chords of many keys can split into two syllables; widen the window in settings if that happens
+- GNOME 48 and later: opening the overview with the Super key, or another window coming to the front by itself, during composition drops the composing text — upstream mutter bug (mutter#4293). Switching with Alt+Tab, Alt+Esc or Super+Tab keeps it (checked on GNOME 48.7 and 50.1)
+- On `input-method-v2` compositors such as sway and labwc, moving to another window during composition drops the composing text — protocol limitation
+- In an X11 session, Flatpak Qt apps get no automatic setup and cannot type Korean — set a per-app `QT_IM_MODULE=ibus` override (user guide §3.1)
+- XIM: `unim-xim` does not start inside a container that sees only the X server's abstract socket and not its file socket (`/tmp/.X11-unix/X<N>`). Normal desktops are not affected
+- Windows: apps that take input through the legacy IMM32 path, such as KakaoTalk, Hancom Hangul and Telegram, compose one syllable at a time even when the commit unit is "word" (that path handles only one composing character)
+- Screen keyboard: in Windows apps that do not show the text before the caret, such as console windows, snippets typed by clicking on-screen keys may not expand, and AutoTypeFix may not act in terminals
+- Showing keys you press: when a program such as `sudo` asks for a password in a terminal, UNIM cannot tell it is a password, so the keys light up. Turn off "Show keys you press on the keyboard" when others can see your screen
 
 ## [0.5.2] 2026-12-27
 
