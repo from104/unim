@@ -499,18 +499,30 @@ impl UnimTextService_Impl {
         // config_mtime 스냅샷을 갱신해 다음 키에서 '자기 저장'이 스퓨리어스 엔진 재생성
         // (조합 flush + 6.76MB 한자사전 재파싱)을 유발하지 않게 한다(리스크 2 대응).
         let kind = engine.take_atf_toggle()?;
-        let now_on = {
-            let atf = &mut config.engine.auto_typefix;
-            let flag = match kind {
-                AtfToggleKind::Enabled => &mut atf.enabled,
-                AtfToggleKind::Forward => &mut atf.forward,
-                AtfToggleKind::Reverse => &mut atf.reverse,
-            };
-            *flag = !*flag;
-            *flag
+        let atf = &mut config.engine.auto_typefix;
+        let flag = match kind {
+            AtfToggleKind::Enabled => Some(&mut atf.enabled),
+            AtfToggleKind::Forward => Some(&mut atf.forward),
+            AtfToggleKind::Reverse => Some(&mut atf.reverse),
+            AtfToggleKind::Keypad => None,
         };
-        match config.save_to_default_path() {
-            Ok(()) => {
+        let (now_on, saved) = if let Some(flag) = flag {
+            *flag = !*flag;
+            let on = *flag;
+            (on, config.save_to_default_path().map(|()| true))
+        } else {
+            // 키패드 자판은 엔진 안에 들어 있어 다시 만들어야 듣는다. 디스크의 최신 값에 이것만 얹고
+            // 파일 시각은 맞춰 두지 않아, 다음 글쇠에서 설정과 엔진을 다시 읽게 한다.
+            let mut disk = Config::load_from_default_path();
+            let on = disk.engine.toggle_keypad();
+            let saved = disk.save_to_default_path().map(|()| false);
+            // 이 글쇠가 방금 쓴 0.3초 간격 제한을 풀어, 바로 이어 친 글쇠부터 새 상태로 받는다.
+            *self.last_reload_check.lock().unwrap() = None;
+            (on, saved)
+        };
+        match saved {
+            Ok(false) => {}
+            Ok(true) => {
                 // 자기 저장 mtime 재감지 차단 → 다음 키 spurious rebuild 방지.
                 if let Some(path) = Config::default_config_path()
                     && let Ok(mtime) = std::fs::metadata(&path).and_then(|m| m.modified()) {

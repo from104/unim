@@ -400,7 +400,7 @@ impl InputEngine {
             special_char_prefix: String::new(),
             toggle_keys: Self::parse_switch_keys(&config.engine.toggle_keys, "한/영 전환키"),
             hanja_keys: Self::parse_switch_keys(&config.engine.hanja_keys, "한자 키"),
-            atf_hotkeys: Self::parse_atf_toggle_hotkeys(&config.engine.auto_typefix),
+            atf_hotkeys: Self::parse_atf_toggle_hotkeys(&config.engine),
             pending_atf_toggle: None,
             voice: VoiceKeys {
                 key_interrupt: config.engine.voice.key_interrupt
@@ -439,12 +439,14 @@ impl InputEngine {
         engine
     }
 
-    /// 설정의 ATF 토글 단축키 세 목록을 파싱한다.
-    fn parse_atf_toggle_hotkeys(atf: &crate::config::AutoTypeFixConfig) -> AtfHotkeys {
+    /// 설정의 ATF 토글 단축키 세 목록과 숫자패드 입력 단축키를 파싱한다.
+    fn parse_atf_toggle_hotkeys(engine: &crate::config::EngineConfig) -> AtfHotkeys {
+        let atf = &engine.auto_typefix;
         AtfHotkeys {
             enabled: Self::parse_atf_hotkeys(&atf.toggle_enabled_keys, "ATF 토글 단축키(전체)"),
             forward: Self::parse_atf_hotkeys(&atf.toggle_forward_keys, "ATF 토글 단축키(정방향)"),
             reverse: Self::parse_atf_hotkeys(&atf.toggle_reverse_keys, "ATF 토글 단축키(역방향)"),
+            keypad: Self::parse_atf_hotkeys(&engine.keypad_keys, "숫자패드 입력 단축키"),
         }
     }
 
@@ -713,7 +715,7 @@ impl InputEngine {
     /// 덕분에 설정에 없는 조합은 매칭 실패로 통과해 앱 단축키가 보호된다.
     ///
     /// 한 조합이 여러 목록에 중복 지정되면 전체(`Enabled`) → 순방향 → 역방향 순으로
-    /// 우선한다.
+    /// 우선한다. 숫자패드 입력은 맨 뒤다.
     pub(super) fn atf_hotkey_kind(
         &self,
         keycode: KeyCode,
@@ -729,6 +731,8 @@ impl InputEngine {
             Some(AtfToggleKind::Forward)
         } else if matches(&self.atf_hotkeys.reverse) {
             Some(AtfToggleKind::Reverse)
+        } else if matches(&self.atf_hotkeys.keypad) {
+            Some(AtfToggleKind::Keypad)
         } else {
             None
         }
@@ -795,18 +799,7 @@ impl InputEngine {
     /// 즉시 반영하도록 `호출한다(toggle_keys/hanja_keys` 의 live-reload 갭과 달리 ATF
     /// 핫키는 재적용을 보장한다). 파싱 실패(`Unknown`)한 이름은 제외한다.
     pub fn set_atf_hotkeys(&mut self, config: &Config) {
-        self.atf_hotkeys.enabled = Self::parse_atf_hotkeys(
-            &config.engine.auto_typefix.toggle_enabled_keys,
-            "ATF 토글 단축키(전체)",
-        );
-        self.atf_hotkeys.forward = Self::parse_atf_hotkeys(
-            &config.engine.auto_typefix.toggle_forward_keys,
-            "ATF 토글 단축키(정방향)",
-        );
-        self.atf_hotkeys.reverse = Self::parse_atf_hotkeys(
-            &config.engine.auto_typefix.toggle_reverse_keys,
-            "ATF 토글 단축키(역방향)",
-        );
+        self.atf_hotkeys = Self::parse_atf_toggle_hotkeys(&config.engine);
     }
 
     /// 음성 입력 토글 단축키를 config 에서 재파싱해 반영한다.

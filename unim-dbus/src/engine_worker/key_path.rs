@@ -229,7 +229,9 @@ impl WorkerState {
         // 음성 입력 단축키 자동반복 판정 — 홀드 한 번에 Toggle 이 두 번 불리지 않게 엔진에
         // 알린다(반복은 소비만 하고 신호 없음). ignore_key_repeat 설정과 무관하게 항상 동작.
         // aware 프런트(Qt/GNOME/Wayland)는 state 비트, unaware(GTK3/4·XIM)는 시간창 추정.
-        let hotkey = engine.is_voice_hotkey(key, modifier) || engine.is_screen_keyboard_hotkey(key, modifier);
+        let hotkey = engine.is_voice_hotkey(key, modifier)
+            || engine.is_screen_keyboard_hotkey(key, modifier)
+            || engine.is_atf_hotkey(key, modifier);
         let voice_repeat = if hotkey {
             let now = std::time::Instant::now();
             let inferred = infer_repeat_within(

@@ -27,6 +27,7 @@ pub(super) fn keep_typed_text(saved: &mut EngineConfig, tried: &EngineConfig) {
     saved.korean.word_mode_apps.clone_from(&tried.korean.word_mode_apps);
     saved.auto_english.trigger_keys.clone_from(&tried.auto_english.trigger_keys);
     saved.screen_keyboard_keys.clone_from(&tried.screen_keyboard_keys);
+    saved.keypad_keys.clone_from(&tried.keypad_keys);
     saved.voice.toggle_keys.clone_from(&tried.voice.toggle_keys);
     let (s, t) = (&mut saved.auto_typefix, &tried.auto_typefix);
     s.toggle_enabled_keys.clone_from(&t.toggle_enabled_keys);
@@ -163,7 +164,7 @@ fn merge_field<T: Clone + std::fmt::Debug>(dst: &mut T, baseline: Option<&T>, ui
 /// 창이 열려 있는 동안 외부(데몬/CLI)에서 바뀐 값을 저장 시 되돌리지 않게 한다.
 ///
 /// UI-소유 필드(이 설정앱이 실제 편집하는 것):
-///   `engine.{default_category`, `mode_sharing`, `toggle_keys`, `hanja_keys`, `screen_keyboard_keys`, `app_rules`,
+///   `engine.{default_category`, `mode_sharing`, `toggle_keys`, `hanja_keys`, `screen_keyboard_keys`, `keypad_enabled`, `keypad_keys`, `app_rules`,
 ///           `toggle_announce_beep`, `auto_typefix`, `auto_english`, notify,
 ///           snippet.{enabled, trigger, `exclude_apps`, `register_keys`, `undo_keys`}},
 ///   engine.korean.{layout, `active_rule_sets`, `layout_rule_sets`, `bidirectional_combine`,
@@ -189,6 +190,8 @@ pub(super) fn merge_ui_owned(disk: &mut Config, ui: &Config) {
     merge_field(&mut d.default_category, be.map(|e| &e.default_category), &u.default_category);
     merge_field(&mut d.mode_sharing, be.map(|e| &e.mode_sharing), &u.mode_sharing);
     merge_field(&mut d.screen_keyboard_keys, be.map(|e| &e.screen_keyboard_keys), &u.screen_keyboard_keys);
+    merge_field(&mut d.keypad_enabled, be.map(|e| &e.keypad_enabled), &u.keypad_enabled);
+    merge_field(&mut d.keypad_keys, be.map(|e| &e.keypad_keys), &u.keypad_keys);
     merge_field(&mut d.toggle_keys, be.map(|e| &e.toggle_keys), &u.toggle_keys);
     merge_field(&mut d.hanja_keys, be.map(|e| &e.hanja_keys), &u.hanja_keys);
     merge_field(&mut d.app_rules, be.map(|e| &e.app_rules), &u.app_rules);
@@ -249,6 +252,10 @@ pub(super) fn merge_ui_owned(disk: &mut Config, ui: &Config) {
         bk.map(|k| &k.keypad_layout),
         &u.korean.keypad_layout,
     );
+    // 창을 열어 둔 사이 단축키로 껐어도, 여기서 자판을 새로 골랐으면 켠다.
+    if bk.is_some_and(|k| k.keypad_layout != u.korean.keypad_layout) && !u.korean.keypad_layout.is_empty() {
+        d.keypad_enabled = true;
+    }
     merge_field(
         &mut d.korean.keypad_arrangement,
         bk.map(|k| &k.keypad_arrangement),

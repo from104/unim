@@ -1913,8 +1913,17 @@ msgstr "Screen keyboard shortcut"
 msgid "화면 키보드를 켜거나 끕니다. 비워 두면 쓰지 않습니다. 정한 키는 앱으로 전달되지 않습니다."
 msgstr "Opens or closes the screen keyboard. Leave empty for none. The keys you set are not passed on to apps."
 
-msgid "예: Ctrl+Shift+F10, Super+F10"
-msgstr "e.g. Ctrl+Shift+F10, Super+F10"
+msgid "예: Ctrl+Shift+O"
+msgstr "e.g. Ctrl+Shift+O"
+
+msgid "숫자패드 입력 단축키"
+msgstr "Numeric keypad typing shortcut"
+
+msgid "숫자패드로 글자를 치는 기능을 켜거나 끕니다. 비워 두면 쓰지 않습니다. 골라 둔 숫자패드 자판이 없으면 천지인으로 켜집니다."
+msgstr "Turns typing on the numeric keypad on or off. Leave empty for none. If no numeric keypad layout is chosen, Cheonjiin is turned on."
+
+msgid "예: Ctrl+Shift+K"
+msgstr "e.g. Ctrl+Shift+K"
 
 msgid "작은 창의 투명도"
 msgstr "Small window opacity"

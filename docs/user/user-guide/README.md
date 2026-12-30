@@ -1101,7 +1101,8 @@ The 7 8 9 keys act as the top phone row (1 2 3). On Cheonjiin, `한` is `2` `2` 
 | `/` | Switches Korean/English. To type digits, switch to English |
 | `Enter` | New line |
 
-- While you type, a small see-through window in the corner shows the layout. Press `Num Lock` twice quickly, or press "−" in the window, to fold it into a small button; do it again to unfold. Drag the six dots to move it. You can also press its keys. To never show it, turn off "Show the layout in a small window" in the settings app.
+- `Ctrl+Shift+K` turns typing on the numeric keypad on and off. The layout you chose is kept while it is off; if you have not chosen one, Cheonjiin is turned on. Change the shortcut under "Numeric keypad typing shortcut" in the settings app, or leave it empty for none.
+- While you type, a small see-through window in the corner shows the layout. Press `Num Lock` twice quickly, or press "−" in the window, to fold it into a small button; do it again to unfold. Drag its top row, except "−", to move it. You can also press its keys. To never show it, turn off "Show the layout in a small window" in the settings app.
 - Keys you press on the physical keypad light up in this window, except in password fields. To turn this off, open the screen keyboard's Settings and turn off "Show keys you press on the keyboard". Set how see-through the window is with "Small window opacity" (50 to 100%) in the settings app.
 <!-- @platform:linux -->
 - The window comes with the screen keyboard (`unim-osk`) package. On Wayland, pressing `Num Lock` twice works only if the keyboard has a Num Lock light.
@@ -1377,7 +1378,7 @@ when you switch layouts.
 
 ## 5.13 Screen Keyboard
 
-An on-screen keyboard that types into the app you are using. Open **UNIM Screen Keyboard** from the app list, with [Open] on the Accessibility page of the settings app, or with "On-Screen Keyboard" in the tray or GNOME menu. The command is `unim-osk` (`--show`, `--hide`, `--toggle`); set a shortcut that opens and closes it under "Screen keyboard shortcut" in the settings app, or with `unim-cli config set screen-keyboard-keys "Super+F10"`. There is no default shortcut.
+An on-screen keyboard that types into the app you are using. Open **UNIM Screen Keyboard** from the app list, with [Open] on the Accessibility page of the settings app, or with "On-Screen Keyboard" in the tray or GNOME menu. The command is `unim-osk` (`--show`, `--hide`, `--toggle`); `Ctrl+Shift+O` opens and closes it. Change that shortcut under "Screen keyboard shortcut" in the settings app, or with `unim-cli config set screen-keyboard-keys "Super+F10"`; leave it empty for none.
 
 It sends **keys**, not characters, so Korean composition, Hanja, AutoTypeFix and snippets work exactly as on a physical keyboard. The keys show your current layout, and the app you are typing in stays active.
 
@@ -1390,7 +1391,7 @@ It sends **keys**, not characters, so Korean composition, Hanja, AutoTypeFix and
 
 Good to know:
 
-- If it overlaps the voice bar, move either one. Press "Move" for the next position, or drag it to put the screen keyboard anywhere.
+- If it overlaps the voice bar, move either one. Press "Move" for the next position, or drag "Move" or any part of the toolbar without a button to put the screen keyboard anywhere.
 - It is not available on the login and lock screens. Use the operating system's own on-screen keyboard there.
 - The screen keyboard cannot tell whether a field is a password field. If someone can see your screen, turn off "Highlight pressed keys".
 <!-- @platform:linux -->

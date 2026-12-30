@@ -796,10 +796,16 @@ impl App {
         let c = &self.board.cells[cell];
         let rest = c.action == Action::Tool(Tool::RestDwell);
         let switches = matches!(c.action, Action::Key(code) if self.switch_codes.contains(&code));
+        let grip = self.board.grip(x / unit, y / unit);
+        // 도구 줄을 끌다 만 누름이 바로 아래 글쇠로 가지 않게 한다.
+        if grip && c.y >= self.board.bar {
+            return None;
+        }
         Some(Target {
             cell,
-            repeats: c.repeats() && !switches && !self.view_only,
-            on_release: c.action == Action::Tool(Tool::Move),
+            repeats: c.repeats() && !switches && !self.view_only && !grip,
+            // 끌기인지 누름인지는 뗄 때 안다.
+            on_release: grip,
             dwell: !self.resting || rest,
         })
     }
@@ -816,7 +822,8 @@ impl App {
         }
         let fired = match kind {
             0 if button == 0 => {
-                if target.is_some_and(|t| self.board.cells[t.cell].action == Action::Tool(Tool::Move)) {
+                let unit = self.unit();
+                if self.board.grip(x / unit, y / unit) {
                     self.drag = Some(Drag { from: (x, y), moved: false });
                 }
                 self.pointer.pressed(target, now)
@@ -856,8 +863,9 @@ impl App {
         }
     }
 
-    /// 「옮기기」 칸을 끌고 있으면 창을 옮긴다.
+    /// 「옮기기」 칸이나 도구 줄의 빈 곳을 끌고 있으면 창을 옮긴다.
     fn drag_to(&mut self, x: f32, y: f32) -> bool {
+        let now = self.now();
         let Some(drag) = &mut self.drag else {
             return false;
         };
@@ -866,7 +874,8 @@ impl App {
             return false;
         }
         drag.moved = true;
-        self.pointer.cancelled();
+        // 끄는 동안과 놓은 뒤에 포인터 밑의 칸이 머물기로 눌리지 않게 한다.
+        self.pointer.replaced(now);
         let scale = self.scale();
         let Some(ui) = self.ui.upgrade() else {
             return true;

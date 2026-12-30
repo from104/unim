@@ -192,13 +192,11 @@ pub static KEYS: &[Key] = &[
         json!(if name.is_empty() { "off" } else { name })
     }, |c, v| {
         let name = v.trim();
-        c.engine.korean.keypad_layout = if name.is_empty() || name.eq_ignore_ascii_case("off") {
-            String::new()
-        } else if ProfileRegistry::new().find_keypad(name).is_some() {
-            name.to_string()
-        } else {
+        let name = if name.eq_ignore_ascii_case("off") { "" } else { name };
+        if !name.is_empty() && ProfileRegistry::new().find_keypad(name).is_none() {
             return Err(invalid(v, keypad_layouts()));
-        };
+        }
+        c.engine.set_keypad_layout(name);
         Ok(())
     }),
     named!("layout", "korean-keypad-arrangement", korean.keypad_arrangement, KeypadArrangement, &["position", "digit"]),
@@ -224,6 +222,8 @@ pub static KEYS: &[Key] = &[
     list!("mode", "word-mode-apps", korean.word_mode_apps),
     Key::new("mode", "app-rules", "json", Vec::new, app_rules, set_app_rules),
     shortcut!("mode", "screen-keyboard-keys", screen_keyboard_keys, Role::ScreenKeyboard),
+    flag!("mode", "keypad-enabled", keypad_enabled),
+    shortcut!("mode", "keypad-keys", keypad_keys, Role::Keypad),
     flag!("mode", "auto-english", auto_english.enabled),
     shortcut!("mode", "auto-english-keys", auto_english.trigger_keys, Role::AutoEnglish),
     flag!("mode", "toggle-announce-beep", toggle_announce_beep),

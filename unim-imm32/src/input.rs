@@ -334,13 +334,21 @@ pub fn feed_key(ctx: &mut ImeContext, cfg: &mut Config, vkey: u32, key_state: *c
     // 없으므로 mtime 스냅샷 갱신과 차등 비프는 이식하지 않는다(자기 저장을 재감지하는
     // 폴링 자체가 없어 스퓨리어스 엔진 재생성 문제도 발생하지 않는다). 저장 실패는
     // IMM32 로깅 관례대로 로그만 남기고 삼킨다.
-    if let Some(kind) = ctx.engine.take_atf_toggle() {
+    let toggled = ctx.engine.take_atf_toggle();
+    if toggled == Some(AtfToggleKind::Keypad) {
+        // 이 창의 엔진은 설정을 다시 읽지 않는다(키패드 자판도 지원하지 않는다). 다른 앱에 알리기만 한다.
+        let mut disk = Config::load_from_default_path();
+        disk.engine.toggle_keypad();
+        if let Err(e) = disk.save_to_default_path() {
+            crate::register::dbg_log(&format!("숫자패드 입력 토글 저장 실패: {e:?}"));
+        }
+    } else if let Some(kind) = toggled {
         let now_on = {
             let atf = &mut cfg.engine.auto_typefix;
             let flag = match kind {
                 AtfToggleKind::Enabled => &mut atf.enabled,
                 AtfToggleKind::Forward => &mut atf.forward,
-                AtfToggleKind::Reverse => &mut atf.reverse,
+                AtfToggleKind::Reverse | AtfToggleKind::Keypad => &mut atf.reverse,
             };
             *flag = !*flag;
             *flag
@@ -352,7 +360,7 @@ pub fn feed_key(ctx: &mut ImeContext, cfg: &mut Config, vkey: u32, key_state: *c
         match kind {
             AtfToggleKind::Enabled => atf.enabled = now_on,
             AtfToggleKind::Forward => atf.forward = now_on,
-            AtfToggleKind::Reverse => atf.reverse = now_on,
+            AtfToggleKind::Reverse | AtfToggleKind::Keypad => atf.reverse = now_on,
         }
         if let Err(e) = disk.save_to_default_path() {
             crate::register::dbg_log(&format!("ATF 토글 config 저장 실패: {e:?}"));

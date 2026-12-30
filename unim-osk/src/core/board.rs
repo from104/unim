@@ -652,6 +652,17 @@ impl Board {
             .map(|(i, _)| i)
     }
 
+    /// 잡고 끌면 창이 옮겨지는 곳인가: 도구 줄에서 단추가 아닌 곳. 숫자패드 팝업의 자판 이름은 단추이면서
+    /// 제목이라 함께 넣는다. 누름과 달리 가까운 칸으로 치지 않는다.
+    pub fn grip(&self, x: f32, y: f32) -> bool {
+        (0.0..self.bar).contains(&y)
+            && self
+                .cells
+                .iter()
+                .find(|c| (c.x..c.x + c.w).contains(&x) && (c.y..c.y + c.h).contains(&y))
+                .is_none_or(|c| matches!(c.action, Action::Tool(Tool::Move) | Action::PadLayout))
+    }
+
     /// 주사할 순서: 묶음 → 줄 → 칸. `allow` 가 거르는 칸(꺼진 단추 등)은 뺀다.
     pub fn scan_tree(&self, allow: impl Fn(&Cell) -> bool) -> ScanTree {
         [KEYS, NAV, SIDE, TOOLS]
@@ -748,6 +759,22 @@ mod tests {
         assert_eq!(b.hit(c.x + 0.5, c.y + 0.5), Some(up));
         assert_eq!(b.hit(c.x + 1.2, c.y + 0.5), Some(up), "화살표 옆 빈 곳");
         assert_eq!(b.hit(-3.0, 0.5), None);
+    }
+
+    #[test]
+    fn the_bar_outside_its_buttons_drags_the_window() {
+        let b = build(BoardKind::Compact, &bar(&ALL, false));
+        let (x, w, _) = b.title.unwrap();
+        assert!(b.grip(x + w.min(TITLE) / 2.0, b.bar / 2.0), "제목");
+        assert!(!b.grip(x, b.bar + 0.1), "글쇠");
+        let middle = |c: &Cell| (c.x + c.w / 2.0, c.y + c.h / 2.0);
+        for b in [b, numpad_popup()] {
+            for c in &b.cells {
+                let (x, y) = middle(c);
+                let drags = matches!(c.action, Action::Tool(Tool::Move) | Action::PadLayout);
+                assert_eq!(b.grip(x, y), drags, "{c:?}");
+            }
+        }
     }
 
     #[test]

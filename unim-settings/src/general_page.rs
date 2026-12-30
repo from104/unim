@@ -80,7 +80,7 @@ pub(super) fn init_compose_options(ui: &SettingsWindow, e: &EngineConfig) {
             .unwrap_or(0)).unwrap_or(i32::MAX),
     );
 
-    push_keypad_to_ui(ui, &e.korean);
+    push_keypad_to_ui(ui, e);
 }
 
 /// 모드·자동 영문·접근성 콤보와 스위치의 값을 채운다(항목 목록과 글 칸은 빼고).
@@ -146,6 +146,7 @@ pub(super) fn init_engine_values(ui: &SettingsWindow, e: &EngineConfig) {
     ui.set_toggle_keys(e.toggle_keys.join(", ").into());
     ui.set_hanja_keys(e.hanja_keys.join(", ").into());
     ui.set_screen_keyboard_keys(e.screen_keyboard_keys.join(", ").into());
+    ui.set_keypad_keys(e.keypad_keys.join(", ").into());
     // 단어 모드 앱 화이트리스트 (Smart 게이트 정확일치 대상, Windows 전용).
     ui.set_word_mode_apps(e.korean.word_mode_apps.join(", ").into());
     ui.set_auto_english_keys(e.auto_english.trigger_keys.join(", ").into());
@@ -223,7 +224,7 @@ pub(super) fn wire_auto_save(
         let ul_all = UnpackLoneDouble::all();
         let ul_idx = usize::try_from(ui.get_unpack_lone_index()).unwrap_or(0).min(ul_all.len() - 1);
         e.korean.unpack_lone_double = ul_all[ul_idx];
-        pull_keypad_from_ui(&ui, &mut e.korean);
+        pull_keypad_from_ui(&ui, e);
 
         // 한자 출력 형식 (漢字/한글(한자)/한자(한글)) — 콤보 인덱스 = HanjaOutputFormat::all() 순서.
         let hof_all = HanjaOutputFormat::all();
@@ -252,6 +253,7 @@ pub(super) fn wire_auto_save(
         // 조합키 자동반복 억제 (접근성, 지체장애).
         e.ignore_key_repeat = ui.get_ignore_key_repeat();
         e.screen_keyboard_keys = split_keys(&ui.get_screen_keyboard_keys());
+        e.keypad_keys = split_keys(&ui.get_keypad_keys());
         // 음성 입력 토글 단축키 — 빈 목록 허용(비우면 사용 안 함).
         e.voice.toggle_keys = split_keys(&ui.get_voice_toggle_keys());
         e.voice.backend = voice_backend_from_index(ui.get_voice_backend_index());

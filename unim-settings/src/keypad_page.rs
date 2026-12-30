@@ -3,7 +3,7 @@
 use std::cell::RefCell;
 
 use slint::{ComponentHandle, SharedString};
-use unim::config::{KeypadArrangement, KoreanConfig};
+use unim::config::{EngineConfig, KeypadArrangement};
 use unim::keystroke::profile::{PadPos, ProfileRegistry};
 
 use super::{SettingsWindow, Tr, string_model};
@@ -25,14 +25,16 @@ fn pick<T: Clone>(all: &[T], index: i32) -> Option<T> {
 }
 
 /// 카드의 목록과 지금 값을 채운다.
-pub(super) fn push_keypad_to_ui(ui: &SettingsWindow, k: &KoreanConfig) {
+pub(super) fn push_keypad_to_ui(ui: &SettingsWindow, e: &EngineConfig) {
+    // 꺼 두었으면 「사용 안 함」으로 보인다. 골라 둔 자판은 설정에 남는다.
+    let (k, layout) = (&e.korean, e.keypad_layout().to_string());
     let tr = ui.global::<Tr>();
     let reg = ProfileRegistry::new();
     let mut names = vec![String::new()];
     names.extend(reg.keypad_names());
     // 지금 고른 자판의 파일이 없어졌어도 목록에 남겨, 다른 값을 저장할 때 설정이 바뀌지 않게 한다.
-    if !names.contains(&k.keypad_layout) {
-        names.push(k.keypad_layout.clone());
+    if !names.contains(&layout) {
+        names.push(layout.clone());
     }
     let mut times = TIMEOUTS.to_vec();
     if !times.contains(&k.keypad_repeat_timeout_ms) {
@@ -70,20 +72,20 @@ pub(super) fn push_keypad_to_ui(ui: &SettingsWindow, k: &KoreanConfig) {
             })
             .collect(),
     ));
-    ui.set_keypad_index(index_of(&names, &k.keypad_layout));
+    ui.set_keypad_index(index_of(&names, &layout));
     ui.set_keypad_arrangement_index(index_of(KeypadArrangement::all(), &k.keypad_arrangement));
     ui.set_keypad_repeat_index(index_of(&times, &k.keypad_repeat_timeout_ms));
     ui.set_keypad_popup(k.keypad_popup);
     ui.set_keypad_popup_opacity(k.keypad_popup_opacity.into());
     CHOICES.with(|c| *c.borrow_mut() = (names, times));
-    push_figure(ui, &reg, k);
+    push_figure(ui, &reg, e);
 }
 
 /// 숫자패드 그림의 글(위에서 아래로, 왼쪽에서 오른쪽으로 12칸).
-fn push_figure(ui: &SettingsWindow, reg: &ProfileRegistry, k: &KoreanConfig) {
+fn push_figure(ui: &SettingsWindow, reg: &ProfileRegistry, e: &EngineConfig) {
     let labels: Vec<SharedString> = reg
-        .find_keypad(&k.keypad_layout)
-        .map(|p| figure_positions(k.keypad_arrangement).map(|pos| p.label(pos).into()).collect())
+        .find_keypad(e.keypad_layout())
+        .map(|p| figure_positions(e.korean.keypad_arrangement).map(|pos| p.label(pos).into()).collect())
         .unwrap_or_default();
     ui.set_keypad_figure(string_model(labels));
 }
@@ -98,22 +100,23 @@ fn figure_positions(a: KeypadArrangement) -> impl Iterator<Item = PadPos> {
 }
 
 /// 화면에서 고른 값을 설정에 옮긴다.
-pub(super) fn pull_keypad_from_ui(ui: &SettingsWindow, k: &mut KoreanConfig) {
+pub(super) fn pull_keypad_from_ui(ui: &SettingsWindow, e: &mut EngineConfig) {
     CHOICES.with(|c| {
         let (names, times) = &*c.borrow();
-        if let Some(n) = pick(names, ui.get_keypad_index()) {
-            k.keypad_layout = n;
+        if let Some(n) = pick(names, ui.get_keypad_index()).filter(|n| n != e.keypad_layout()) {
+            e.set_keypad_layout(&n);
         }
         if let Some(ms) = pick(times, ui.get_keypad_repeat_index()) {
-            k.keypad_repeat_timeout_ms = ms;
+            e.korean.keypad_repeat_timeout_ms = ms;
         }
     });
+    let k = &mut e.korean;
     if let Some(a) = pick(KeypadArrangement::all(), ui.get_keypad_arrangement_index()) {
         k.keypad_arrangement = a;
     }
     k.keypad_popup = ui.get_keypad_popup();
     k.keypad_popup_opacity = u8::try_from(unim_num::f32_to_i32(ui.get_keypad_popup_opacity().round())).unwrap_or(100).clamp(50, 100);
-    push_figure(ui, &ProfileRegistry::new(), k);
+    push_figure(ui, &ProfileRegistry::new(), e);
 }
 
 #[cfg(test)]

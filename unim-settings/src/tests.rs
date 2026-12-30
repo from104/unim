@@ -351,6 +351,22 @@ fn voice_microphone_index_maps_and_merge_carries_bar_beep_mic() {
     assert_eq!(disk.engine.voice.microphone, "alsa_input.usb-Mic");
 }
 
+/// 창을 열어 둔 사이 단축키로 껐더라도, 창에서 다른 자판을 고르면 켜진다.
+#[test]
+fn picking_a_keypad_layout_turns_it_back_on() {
+    let mut base = Config::default();
+    base.engine.set_keypad_layout("ko_pad_cheonjiin");
+    set_config_baseline(&base);
+    let mut disk = base.clone();
+    disk.engine.toggle_keypad();
+    let mut ui = base.clone();
+    merge_ui_owned(&mut disk, &ui);
+    assert_eq!(disk.engine.keypad_layout(), "", "자판을 바꾸지 않았으면 끈 채로 둔다");
+    ui.engine.set_keypad_layout("ko_pad_sky");
+    merge_ui_owned(&mut disk, &ui);
+    assert_eq!(disk.engine.keypad_layout(), "ko_pad_sky");
+}
+
 #[test]
 fn merge_ui_owned_merges_model_options_per_key() {
     use unim::config::{Punctuation, VoiceModelOptions};

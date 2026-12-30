@@ -163,4 +163,6 @@ pub(super) struct AtfHotkeys {
     pub(super) forward: Vec<AtfHotkey>,
     /// `AutoTypeFix` 역방향(한→영) 교정 토글 단축키 (설정 기반, 옵트인 — 기본 빈 목록).
     pub(super) reverse: Vec<AtfHotkey>,
+    /// 숫자패드 입력을 켜고 끄는 단축키(기본 `Ctrl+Shift+K`).
+    pub(super) keypad: Vec<AtfHotkey>,
 }

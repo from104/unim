@@ -971,7 +971,8 @@ unim-cli config set hanja-output-format hangul-hanja
 </tbody></table>
 </div>
 <ul>
-<li>치는 동안 화면 구석에 배열이 비치는 작은 창으로 뜬다. <code>Num Lock</code> 을 빠르게 두 번 누르거나 창의 「−」를 누르면 작은 단추로 접히고, 다시 하면 펴진다. 점 여섯 개를 끌면 자리가 옮겨진다. 창의 글쇠를 눌러 칠 수도 있다. 띄우지 않으려면 설정 「배열을 작은 창으로 보기」를 끈다.</li>
+<li><code>Ctrl+Shift+K</code> 로 숫자패드 글자 입력을 켜고 끈다. 고른 자판은 꺼도 남고, 고른 자판이 없으면 천지인으로 켜진다. 단축키는 설정 앱 「숫자패드 입력 단축키」에서 바꾸며 비우면 쓰지 않는다.</li>
+<li>치는 동안 화면 구석에 배열이 비치는 작은 창으로 뜬다. <code>Num Lock</code> 을 빠르게 두 번 누르거나 창의 「−」를 누르면 작은 단추로 접히고, 다시 하면 펴진다. 맨 윗줄에서 「−」를 뺀 곳을 끌면 자리가 옮겨진다. 창의 글쇠를 눌러 칠 수도 있다. 띄우지 않으려면 설정 「배열을 작은 창으로 보기」를 끈다.</li>
 <li>실제 숫자패드에서 누른 글쇠가 이 창의 제자리에서 켜진다. 비밀번호 칸에서는 켜지지 않는다. 끄려면 화면 키보드 「설정」의 「실제로 누른 글쇠 비추기」를 끈다. 창이 비치는 정도는 설정 앱의 「작은 창의 투명도」(50~100%)로 정한다.</li>
 <li>이 창은 화면 키보드(<code>unim-osk</code>) 꾸러미에 들어 있다. Wayland 에서 <code>Num Lock</code> 두 번은 키보드에 Num Lock 표시등이 있어야 알아챈다.</li>
 <li>NumLock 이 켜져 있고 한글 모드일 때만 동작한다. 비밀번호 칸에서는 숫자가 들어간다.</li>
@@ -1140,7 +1141,7 @@ unim-typing-practice &amp;    # 타자 연습
 </div>
 <hr />
 <h3 id="user-guide--513-화면-키보드-screen-keyboard">5.13 화면 키보드 (Screen Keyboard)</h3>
-<p>화면에서 글쇠를 눌러 쓰던 앱에 입력하는 키보드다. 앱 목록의 <strong>UNIM 화면 키보드</strong>, 설정 앱 「접근성」의 [열기], 트레이·GNOME 메뉴의 「화면 키보드」로 연다. 명령은 <code>unim-osk</code>(<code>--show</code>·<code>--hide</code>·<code>--toggle</code>)이며, 켜고 끄는 단축키는 설정 앱 「화면 키보드 단축키」나 <code>unim-cli config set screen-keyboard-keys "Super+F10"</code> 으로 정한다. 기본값은 없다.</p>
+<p>화면에서 글쇠를 눌러 쓰던 앱에 입력하는 키보드다. 앱 목록의 <strong>UNIM 화면 키보드</strong>, 설정 앱 「접근성」의 [열기], 트레이·GNOME 메뉴의 「화면 키보드」로 연다. 명령은 <code>unim-osk</code>(<code>--show</code>·<code>--hide</code>·<code>--toggle</code>)이며, 켜고 끄는 단축키는 <code>Ctrl+Shift+O</code> 이고, 설정 앱 「화면 키보드 단축키」나 <code>unim-cli config set screen-keyboard-keys "Super+F10"</code> 으로 바꾼다. 비우면 쓰지 않는다.</p>
 <p>글자가 아니라 <strong>글쇠</strong>를 보내므로 한글 조합, 한자, 자동 오타 교정, 상용구가 실제 키보드와 똑같이 동작한다. 글쇠에는 지금 쓰는 자판이 그려지고, 치는 동안에도 쓰던 앱이 앞에 남는다.</p>
 <ul>
 <li><strong>판</strong>: 위쪽에서 전체·줄임·한 손·숫자 가운데 고른다. 한 손·숫자에서는 「판」을 눌러 차례로 바꾼다. 세벌식 글쇠는 첫소리·가운뎃소리·받침을 색으로 구별한다.</li>
@@ -1152,7 +1153,7 @@ unim-typing-practice &amp;    # 타자 연습
 </ul>
 <p>알아 둘 점:</p>
 <ul>
-<li>음성 막대와 겹치면 둘 중 하나를 옮긴다. 화면 키보드는 「옮기기」를 누르면 다음 자리로 가고, 끌면 원하는 자리에 놓인다.</li>
+<li>음성 막대와 겹치면 둘 중 하나를 옮긴다. 화면 키보드는 「옮기기」를 누르면 다음 자리로 가고, 「옮기기」나 도구 줄에서 단추가 없는 곳을 끌면 원하는 자리에 놓인다.</li>
 <li>로그인 화면과 잠금 화면에서는 쓸 수 없다. 그 화면에서는 운영 체제의 화면 키보드를 쓴다.</li>
 <li>비밀번호 칸인지 화면 키보드는 알지 못한다. 옆에서 보는 사람이 있으면 「누른 글쇠 강조」를 끈다.</li>
 <li>GNOME Wayland 에서는 UNIM GNOME 확장이 켜져 있어야 한다. KDE 에서는 꾸러미로 설치한 <code>unim-osk</code> 만 글쇠를 보낼 수 있다.</li>
