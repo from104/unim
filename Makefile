@@ -533,7 +533,7 @@ clean-rpm:
 #   .github/workflows/windows-msi.yml
 #     · "cargo check (Windows crates, MSVC target)" → -p unim-settings 포함
 #     · "cargo build (release, MSI payloads)"       → unim-settings.exe 산출
-#   PR paths 필터에도 unim-settings/** 가 있어 설정앱 변경은 반드시 이 워크플로를 탄다.
+#   PR 에서는 돌지 않는다. 릴리스 직전이나 설정앱을 크게 고쳤을 때 손으로 돌린다.
 # ⇒ `make check-windows` 통과는 "설정앱까지 검증됨" 을 뜻하지 않는다.
 # unim-popup-win(후보 팝업·토스트 렌더러, 순수 Win32/GDI — mingw GNU 로 빌드된다)도 포함한다:
 # NOTIFY P4 토스트 창이 여기에 생겨 리눅스에서 컴파일 회귀를 잡아야 한다.
@@ -610,7 +610,7 @@ check-wxi-guids:
 msi:
 	@echo "ℹ️  배포용 MSI 는 GitHub Actions (.github/workflows/windows-msi.yml) 에서 빌드."
 	@echo "   - 로컬 Linux 호스트의 wixl 빌드는 폐기되었다 (P0: 토큰 치환 미흡, mingw ABI 불일치)."
-	@echo "   - PR 트리거 또는 workflow_dispatch 로 실행 → Artifact 'unim-<version>-x64-msi' 다운로드."
+	@echo "   - workflow_dispatch(수동)로 실행 → Artifact 'unim-<version>-x64-msi' 다운로드."
 	@echo "   - 로컬 sanity 만 필요하면: make wxi-guids && make check-windows"
 	@exit 0
 

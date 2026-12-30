@@ -41,7 +41,7 @@ EOF
 
 ### PR
 - `gh pr create --base develop --title "..." --body "$(...)"` (HEREDOC body)
-- `gh pr checks <N>` CI 확인
+- CI 는 PR 에서 돌지 않는다(릴리스 직전에만, `docs/dev/release/RELEASE.md` 4.5절)
 - 머지 전 build-validator + reviewer 에이전트 사전 검증 의뢰
 
 ## 릴리스 5지점 동기화
