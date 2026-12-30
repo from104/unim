@@ -53,6 +53,7 @@ pub struct Layouts {
     ko: LayoutProfile,
     en: Option<LayoutProfile>,
     meta: HashMap<char, KeyMeta>,
+    has_finals: bool,
 }
 
 impl Layouts {
@@ -63,7 +64,17 @@ impl Layouts {
 
     fn new(ko: LayoutProfile, en: Option<LayoutProfile>) -> Self {
         let meta = build_key_meta_char_map(&ko);
-        Self { ko, en, meta }
+        let final_key = |label: &str| jamo_display(label).1 == ROLE_JONG;
+        let has_finals = (b'!'..=b'~').filter_map(char_key).any(|k| {
+            let (lower, upper) = profile_labels(&ko, k);
+            final_key(&lower) || final_key(&upper)
+        });
+        Self { ko, en, meta, has_finals }
+    }
+
+    /// 첫소리와 받침 글쇠가 따로인 자판(세벌식). 글자만으로는 둘이 같아 보여 색으로도 가른다.
+    pub fn has_finals(&self) -> bool {
+        self.has_finals || self.uses_galma()
     }
 
     /// 화면 언어로 적은 한글 자판 이름.

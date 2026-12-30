@@ -42,7 +42,6 @@ turn_jung: Vowel
 turn_jong: Final
 status_view_only: View only, no keys are sent
 status_hold: Held keys are released in %{s} s. Press "Keep held" to keep them longer
-status_settings: Changes apply at once
 status_switch_hint: With a switch on, a press anywhere in this window counts as the switch
 status_pad_off: Press "Keypad" to choose Cheonjiin, Naratgul or another layout
 notice_pad: Also applies to your number pad
@@ -57,8 +56,6 @@ notice_elevated: The window in front runs as administrator, so it does not recei
 route_none: Keys cannot be sent in this environment
 route_kde: KDE did not allow sending keys. Please install UNIM from a package
 settings_back: Back
-settings_prev: Previous page
-settings_next: Next page
 settings_about: About
 settings_unim: Open UNIM Settings
 settings_reset: Reset all
@@ -116,3 +113,36 @@ feedback_off: 'None'
 feedback_sound: Sound
 feedback_flash: Flash
 feedback_both: Sound and flash
+space_en: English
+a11y_chosen: selected
+tool_view_short: View
+title_settings: Keyboard settings
+title_view_only: View only
+page_board: Board and text
+page_dwell: Hovering
+page_press: Pressing
+page_switch: Switches
+page_look: Look and feedback
+page_start: Opening
+board_full_short: Full
+board_compact_short: Small
+board_one_hand_short: One hand
+board_numpad_short: Numbers
+board_keypad_short: Keypad
+labels_both_short: Both
+labels_korean_short: Korean
+labels_english_short: English
+theme_system_short: System
+theme_light_short: Light
+theme_dark_short: Dark
+theme_high_contrast_short: Contrast
+switch_off_short: 'None'
+switch_one_short: One
+switch_two_short: Two
+pad_hide: Hide
+pad_twice: "2× hide"
+pad_space: space
+pad_next_short: Next
+pad_toggle: Ko/En
+a11y_pad_num: "Hide, or press Num Lock twice on the keypad"
+a11y_pad_show: 'Show the %{name} number pad'

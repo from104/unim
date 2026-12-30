@@ -15,10 +15,11 @@ use windows::Win32::UI::HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI};
 use windows::Win32::UI::Input::KeyboardAndMouse::{HOT_KEY_MODIFIERS, MOD_NOREPEAT, RegisterHotKey, UnregisterHotKey};
 use windows::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, HWND_TOPMOST, LWA_ALPHA, MA_NOACTIVATE, STYLESTRUCT, SWP_FRAMECHANGED,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetLayeredWindowAttributes, SetWindowLongPtrW, SetWindowPos, WM_HOTKEY,
-    WM_MOUSEACTIVATE, WM_STYLECHANGING, WM_WTSSESSION_CHANGE, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-    WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+    GWL_EXSTYLE, GWL_STYLE, GetWindowLongPtrW, HWND_TOPMOST, LWA_ALPHA, MA_NOACTIVATE, STYLESTRUCT,
+    SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetLayeredWindowAttributes, SetWindowLongPtrW,
+    SetWindowPos, WM_HOTKEY, WM_MOUSEACTIVATE, WM_STYLECHANGING, WM_WTSSESSION_CHANGE, WS_CAPTION, WS_EX_APPWINDOW,
+    WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_MAXIMIZEBOX, WS_MINIMIZEBOX, WS_POPUP,
+    WS_SYSMENU, WS_THICKFRAME, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
 
 use super::Rect;
@@ -26,7 +27,9 @@ use crate::session::{self, Event};
 use crate::settings::SwitchKey;
 
 /// 다른 인스턴스가 이 창을 찾는 이름.
-pub const CLASS_NAME: &str = "UnimScreenKeyboard";
+pub fn class_name() -> &'static str {
+    if crate::is_pad() { "UnimKeypadPopup" } else { "UnimScreenKeyboard" }
+}
 const HOTKEY_ID: i32 = 1;
 
 thread_local! {
@@ -34,7 +37,7 @@ thread_local! {
 }
 
 pub fn attributes(attrs: WindowAttributes) -> WindowAttributes {
-    attrs.with_active(false).with_skip_taskbar(true).with_class_name(CLASS_NAME).with_undecorated_shadow(true)
+    attrs.with_active(false).with_skip_taskbar(true).with_class_name(class_name())
 }
 
 fn hwnd(window: &Window) -> Option<HWND> {
@@ -46,7 +49,10 @@ fn hwnd(window: &Window) -> Option<HWND> {
 
 const KEEP: u32 = WS_EX_NOACTIVATE.0 | WS_EX_TOPMOST.0 | WS_EX_TOOLWINDOW.0;
 
-/// winit 은 창 상태가 바뀔 때마다 확장 스타일을 통째로 다시 쓴다. 그때마다 우리 것을 지킨다.
+/// 제목 줄·테두리 스타일. 남아 있으면 DWM 이 그린 틀과 닫기 단추가 투명한 자리로 비친다.
+const FRAME: u32 = WS_CAPTION.0 | WS_SYSMENU.0 | WS_THICKFRAME.0 | WS_MINIMIZEBOX.0 | WS_MAXIMIZEBOX.0;
+
+/// winit 은 창 상태가 바뀔 때마다 스타일을 통째로 다시 쓴다. 그때마다 우리 것을 지킨다.
 unsafe extern "system" fn subclass(
     hwnd: HWND,
     msg: u32,
@@ -67,6 +73,12 @@ unsafe extern "system" fn subclass(
             if layered != 0 {
                 style.styleNew |= WS_EX_LAYERED.0;
             }
+            return LRESULT(0);
+        }
+        WM_STYLECHANGING if i32::try_from(wparam.0.cast_signed()) == Ok(GWL_STYLE.0) => {
+            // SAFETY: 이 메시지의 lparam 은 STYLESTRUCT 를 가리킨다.
+            let style = unsafe { &mut *(lparam.0 as *mut STYLESTRUCT) };
+            style.styleNew = (style.styleNew & !FRAME) | WS_POPUP.0;
             return LRESULT(0);
         }
         WM_HOTKEY => {
@@ -96,6 +108,7 @@ pub fn created(window: &Window) {
         let _ = SetWindowSubclass(h, Some(subclass), 1, 0);
         // 스타일 값은 위의 WM_STYLECHANGING 이 채운다.
         SetWindowLongPtrW(h, GWL_EXSTYLE, GetWindowLongPtrW(h, GWL_EXSTYLE));
+        SetWindowLongPtrW(h, GWL_STYLE, GetWindowLongPtrW(h, GWL_STYLE));
         let _ = SetWindowPos(
             h,
             Some(HWND_TOPMOST),
@@ -107,6 +120,11 @@ pub fn created(window: &Window) {
         );
         let _ = WTSRegisterSessionNotification(h, NOTIFY_FOR_THIS_SESSION);
     }
+}
+
+/// 창 바깥이 비치게 그릴 수 있는가. DWM 은 늘 합성한다.
+pub fn blends() -> bool {
+    true
 }
 
 /// `pass` 는 누름을 아래 창으로 보내는 중인가 — 그러려면 불투명해도 레이어드 창이어야 하고, 레이어드 창은

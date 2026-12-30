@@ -1,14 +1,14 @@
 //! 설정 파일(`osk.json`)과, 화면 키보드 안에서 바꾸는 설정 줄.
 //!
 //! 엔진 설정(`config.json`)과 섞지 않는다 — 이 앱의 설정이 바뀌어도 데몬·TSF 는 할 일이 없다.
-//! 설정 줄은 모두 "이전 값 / 다음 값" 두 단추로 바꾼다. 글을 치거나 끌어야 하는 항목을 두지 않아
+//! 설정 줄은 모두 단추로 바꾼다(고르기, 켬/끔, 이전 값 / 다음 값). 글을 치거나 끌어야 하는 항목을 두지 않아
 //! 머물기나 스위치만 쓰는 사람도 스스로 바꿀 수 있다.
 
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use crate::core::board::{BOARDS, BoardKind};
+use crate::core::board::{BOARDS, BoardKind, Control};
 use crate::core::pointer::PointerConfig;
 
 macro_rules! choice {
@@ -178,6 +178,10 @@ pub fn pages() -> Vec<Vec<Item>> {
     ]
 }
 
+/// 쪽 이름의 번역 열쇠. [`pages`] 와 차례가 같다.
+pub const PAGE_NAMES: [&str; 6] =
+    ["@page_board", "@page_dwell", "@page_press", "@page_switch", "@page_look", "@page_start"];
+
 /// 일반 글쇠를 스위치로 쓸 수 있는 곳인가 — 전역 등록이 되는 Windows 와 X11 세션뿐이다.
 pub fn switch_key_available() -> bool {
     cfg!(windows) || (std::env::var_os("WAYLAND_DISPLAY").is_none() && std::env::var_os("DISPLAY").is_some())
@@ -199,6 +203,12 @@ fn step_choice<T: Copy + PartialEq>(value: &mut T, dir: i32, list: &[T]) {
     let at = list.iter().position(|v| v == value).unwrap_or(0);
     let len = list.len();
     *value = list[if dir > 0 { (at + 1) % len } else { (at + len - 1) % len }];
+}
+
+fn pick<T: Copy>(value: &mut T, n: usize, list: &[T]) {
+    if let Some(v) = list.get(n) {
+        *value = *v;
+    }
 }
 
 const SCALE: &[u32] = &[75, 90, 100, 115, 130, 150, 175, 200, 250, 300];
@@ -294,6 +304,37 @@ impl Settings {
         }
     }
 
+    /// 이 항목을 바꾸는 단추의 모양.
+    pub fn control(item: Item) -> Control {
+        match item {
+            Item::Board => Control::Segments(BOARDS.len()),
+            Item::Labels => Control::Segments(LabelMode::ALL.len()),
+            Item::Switch => Control::Segments(SwitchMode::ALL.len()),
+            Item::Theme => Control::Segments(Theme::ALL.len()),
+            Item::Dwell
+            | Item::DwellRepeat
+            | Item::OnPress
+            | Item::Repeat
+            | Item::Gamepad
+            | Item::ReduceMotion
+            | Item::Highlight
+            | Item::Autostart
+            | Item::AutoShow => Control::Switch,
+            _ => Control::Stepper,
+        }
+    }
+
+    /// 나란히 고르는 항목의 `n` 째 값을 고른다.
+    pub fn choose(&mut self, item: Item, n: usize) {
+        match item {
+            Item::Board => pick(&mut self.board, n, &BOARDS),
+            Item::Labels => pick(&mut self.labels, n, LabelMode::ALL),
+            Item::Switch => pick(&mut self.switch, n, SwitchMode::ALL),
+            Item::Theme => pick(&mut self.theme, n, Theme::ALL),
+            _ => {}
+        }
+    }
+
     pub fn step(&mut self, item: Item, dir: i32) {
         match item {
             Item::Dwell => self.dwell = !self.dwell,
@@ -329,6 +370,16 @@ impl Settings {
         if self.position.take().is_none() {
             step_choice(&mut self.dock, dir, Dock::ALL);
         }
+    }
+
+    /// 화면에 적을 글자의 배율. `system` 은 시스템의 글자 배율이다.
+    pub fn text_scale(&self, system: f32) -> f32 {
+        (system * unim_num::u32_to_f32(self.text_pct) / 100.0).clamp(0.8, 1.6)
+    }
+
+    /// 고대비로 그릴 것인가. `system` 은 시스템 고대비가 켜졌는가이다.
+    pub fn high_contrast(&self, system: bool) -> bool {
+        self.theme == Theme::HighContrast || (self.theme == Theme::System && system)
     }
 
     pub fn pointer(&self) -> PointerConfig {

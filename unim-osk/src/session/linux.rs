@@ -10,7 +10,18 @@ use super::{Command, Event, post};
 
 const NAME: &str = "org.atit.unim.ScreenKeyboard";
 const PATH: &str = "/org/atit/unim/ScreenKeyboard";
+/// 숫자패드 팝업은 다른 프로세스라 이름도 따로 쓴다.
+const PAD_NAME: &str = "org.atit.unim.KeypadPopup";
+const PAD_PATH: &str = "/org/atit/unim/KeypadPopup";
 const IM_INTERFACE: &str = "org.atit.unim.InputMethod";
+
+fn name() -> &'static str {
+    if crate::is_pad() { PAD_NAME } else { NAME }
+}
+
+fn path() -> &'static str {
+    if crate::is_pad() { PAD_PATH } else { PATH }
+}
 
 struct Service;
 
@@ -37,12 +48,17 @@ fn method(c: Command) -> &'static str {
 }
 
 fn call(conn: &Connection, dest: &str, c: Command) -> bool {
-    conn.call_method(Some(dest), PATH, Some(NAME), method(c), &()).is_ok()
+    conn.call_method(Some(dest), path(), Some(NAME), method(c), &()).is_ok()
 }
 
 /// 이미 떠 있는 화면 키보드에 명령을 넘긴다. 떠 있는 것이 없으면 거짓.
 pub fn send_to_running(c: Command) -> bool {
-    Connection::session().is_ok_and(|conn| has_owner(&conn, NAME) && call(&conn, NAME, c))
+    Connection::session().is_ok_and(|conn| has_owner(&conn, name()) && call(&conn, name(), c))
+}
+
+/// 이미 떠 있는가.
+pub fn is_running() -> bool {
+    Connection::session().is_ok_and(|conn| has_owner(&conn, name()))
 }
 
 fn has_owner(conn: &Connection, name: &str) -> bool {
@@ -60,7 +76,7 @@ pub fn ask_gnome_extension(c: Command) -> bool {
 /// 확장에 숨은 채로 기다려 달라고 부탁한다(로그인할 때 저절로 띄우기).
 pub fn ask_gnome_extension_to_wait() -> bool {
     Connection::session()
-        .is_ok_and(|conn| conn.call_method(Some("org.gnome.Shell"), PATH, Some(NAME), "Wait", &()).is_ok())
+        .is_ok_and(|conn| conn.call_method(Some("org.gnome.Shell"), path(), Some(NAME), "Wait", &()).is_ok())
 }
 
 /// 확장에 창이 보이는지 알린다. 잠금이 풀린 뒤 보이던 창만 다시 띄우는 데 쓴다.
@@ -83,9 +99,9 @@ pub struct Instance {
 
 /// 단일 인스턴스 이름을 얻고 명령을 받기 시작한다. `Err(true)` 는 이미 다른 인스턴스가 있다는 뜻이다.
 pub fn start() -> Result<Instance, bool> {
-    let build = || -> zbus::Result<Connection> { connection::Builder::session()?.serve_at(PATH, Service)?.build() };
+    let build = || -> zbus::Result<Connection> { connection::Builder::session()?.serve_at(path(), Service)?.build() };
     let conn = build().map_err(|_| false)?;
-    match conn.request_name_with_flags(NAME, RequestNameFlags::DoNotQueue.into()) {
+    match conn.request_name_with_flags(name(), RequestNameFlags::DoNotQueue.into()) {
         Ok(_) => Ok(Instance { _conn: conn }),
         Err(zbus::Error::NameTaken) => Err(true),
         Err(_) => Err(false),
@@ -124,6 +140,18 @@ pub fn watch() {
                 Some("ConfigChanged" | "ConfigChangedJson") => post(Event::ConfigChanged),
                 _ => {}
             }
+        }
+    });
+    // 설정 앱과 `unim-cli` 는 설정 파일을 바로 고치고, 데몬은 그때 신호를 보내지 않는다.
+    std::thread::spawn(|| {
+        let mut seen = None;
+        loop {
+            let stamp = super::config_stamp();
+            if seen != Some(stamp) {
+                seen = Some(stamp);
+                post(Event::ConfigChanged);
+            }
+            std::thread::sleep(std::time::Duration::from_secs(1));
         }
     });
     // 데몬이 (다시) 떴을 때 상태를 다시 읽는다.
@@ -228,6 +256,28 @@ pub fn watch_stdin() {
         }
         post(Event::Quit);
     });
+}
+
+/// 켜짐·꺼짐만 읽는 길. X11 은 서버에 묻고, Wayland 는 키보드 표시등을 읽는다(앱에 알려 주는 공통 규약이
+/// 없다). 표시등이 없으면 `None` — 켜진 것으로 치고 `NumLock` 두 번은 쓸 수 없다.
+pub fn num_lock_reader() -> Option<Box<dyn FnMut() -> Option<bool>>> {
+    use x11rb::connection::Connection as _;
+    use x11rb::protocol::xproto::{ConnectionExt as _, KeyButMask};
+
+    if std::env::var_os("WAYLAND_DISPLAY").is_some() {
+        return Some(Box::new(|| {
+            let lights = std::fs::read_dir("/sys/class/leds").ok()?.flatten();
+            let mut seen = None;
+            for light in lights.filter(|l| l.file_name().to_string_lossy().ends_with("::numlock")) {
+                let Ok(value) = std::fs::read_to_string(light.path().join("brightness")) else { continue };
+                seen = Some(seen == Some(true) || value.trim() != "0");
+            }
+            seen
+        }));
+    }
+    let (conn, screen) = x11rb::connect(None).ok()?;
+    let root = conn.setup().roots.get(screen)?.root;
+    Some(Box::new(move || Some(conn.query_pointer(root).ok()?.reply().ok()?.mask.contains(KeyButMask::MOD2))))
 }
 
 /// 숫자패드용 키패드 자판을 바꾼다(빈 글 = 끔). 데몬이 저장하고 모두에게 알린다.

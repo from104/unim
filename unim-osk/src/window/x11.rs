@@ -57,6 +57,16 @@ pub fn created(window: &Window) {
     }
 }
 
+/// 창 바깥이 비치게 그릴 수 있는가 — 창을 합성하는 프로그램이 돌아야 한다. `XWayland` 는 늘 합성된다.
+pub fn blends() -> bool {
+    let compositor = || -> Option<bool> {
+        let (conn, screen) = x11rb::connect(None).ok()?;
+        let name = atom(&conn, &format!("_NET_WM_CM_S{screen}"))?;
+        Some(conn.get_selection_owner(name).ok()?.reply().ok()?.owner != x11rb::NONE)
+    };
+    wayland_session() || compositor().unwrap_or(false)
+}
+
 pub fn set_opacity(window: &Window, percent: u32, _pass: bool) {
     let apply = || -> Option<()> {
         let id = window_id(window)?;

@@ -157,12 +157,12 @@ pub fn foreground_is_elevated() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::board::{Action, BOARDS, build};
+    use crate::core::board::{Action, BOARDS, Bar, build};
 
     /// 판에 있는 글쇠는 모두 보낼 수 있다.
     #[test]
     fn every_board_key_has_a_virtual_key() {
-        for cell in BOARDS.iter().flat_map(|k| build(*k, &[]).cells) {
+        for cell in BOARDS.iter().flat_map(|k| build(*k, &Bar { tools: &[], view_only: false, foot: false, text: &|_| 0.5 }).cells) {
             if let Action::Key(code) = cell.action {
                 assert!(vk_of(code).is_some(), "{code}");
             }

@@ -85,7 +85,7 @@ NumLock 이 켜져 있고 한글 모드일 때만 가져간다. Ctrl·Alt·Super
 
 ## 5. 다른 화면에서 쓰려면
 
-화면 키보드 등은 `ProfileRegistry::keypad_names`·`find_keypad` 로 자판을 찾고 `KeypadProfile::label` 로 글쇠에 적을 글을 얻는다. 입력은 `KeyCode::Kp0`~`Kp9` 등 숫자패드 글쇠를 NumLock 이 켜진 상태로 보내면 된다.
+화면 키보드 등은 `ProfileRegistry::keypad_names`·`find_keypad` 로 자판을 찾고 `KeypadProfile::label` 로 글쇠에 적을 글을 얻는다. 숫자패드로 치는 동안 배열을 보여 주는 창은 `unim-osk --pad` 이고 설정 `korean.keypad_popup`(기본 켜짐)이 켜고 끈다. 입력은 `KeyCode::Kp0`~`Kp9` 등 숫자패드 글쇠를 NumLock 이 켜진 상태로 보내면 된다.
 
 ## 6. 출처
 
