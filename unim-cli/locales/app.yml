@@ -257,6 +257,9 @@ key.korean-keypad-arrangement:
 key.korean-keypad-repeat-timeout-ms:
   ko: "이만큼(ms) 쉬었다 누르면 같은 글쇠도 새 글자로 봄, 0 = 끔"
   en: "After a pause this long (ms) the same key starts a new letter, 0 = off"
+key.korean-keypad-popup:
+  ko: "숫자패드로 한글을 칠 때 배열을 작은 창으로 보여 줌"
+  en: "Show the layout in a small window while the numeric keypad types Hangul"
 key.english-layout:
   ko: "영문 자판"
   en: "English layout"

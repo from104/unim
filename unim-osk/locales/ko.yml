@@ -45,7 +45,6 @@ turn_jong: 받침
 # 상태 줄
 status_view_only: 보기 전용, 글쇠를 보내지 않습니다
 status_hold: '%{s}초 뒤에 누른 글쇠를 뗍니다. 「누른 채 두기」를 누르면 늘어납니다'
-status_settings: 바꾸면 바로 적용됩니다
 status_switch_hint: 스위치를 켜면 창 어디를 눌러도 스위치로 동작합니다
 status_pad_off: 「자판」을 눌러 천지인·나랏글 등을 고르세요
 notice_pad: 실제 숫자패드에도 적용됩니다
@@ -61,8 +60,6 @@ route_none: 이 환경에서는 글쇠를 보낼 수 없습니다
 route_kde: KDE 가 글쇠 보내기를 허용하지 않았습니다. 꾸러미로 설치해 주세요
 # 설정 화면
 settings_back: 돌아가기
-settings_prev: 이전 쪽
-settings_next: 다음 쪽
 settings_about: 프로그램 정보
 settings_unim: UNIM 설정 열기
 settings_reset: 처음 설정으로
@@ -120,3 +117,38 @@ feedback_off: 끔
 feedback_sound: 소리
 feedback_flash: 번쩍임
 feedback_both: 소리와 번쩍임
+# 새 화면
+space_en: 영문
+a11y_chosen: 선택됨
+tool_view_short: 보기
+title_settings: 화면 키보드 설정
+title_view_only: 보기 전용
+page_board: 판과 글자
+page_dwell: 머물기
+page_press: 누르기
+page_switch: 스위치
+page_look: 색과 알림
+page_start: 열기
+board_full_short: 전체
+board_compact_short: 줄임
+board_one_hand_short: 한 손
+board_numpad_short: 숫자
+board_keypad_short: 키패드
+labels_both_short: 둘 다
+labels_korean_short: 한글만
+labels_english_short: 영문만
+theme_system_short: 시스템
+theme_light_short: 밝게
+theme_dark_short: 어둡게
+theme_high_contrast_short: 고대비
+switch_off_short: 끔
+switch_one_short: 1개
+switch_two_short: 2개
+# 숫자패드 팝업
+pad_hide: 숨기기
+pad_twice: "2번 숨김"
+pad_space: 띄어쓰기
+pad_next_short: 다음
+pad_toggle: 한/영
+a11y_pad_num: 숨기기, 숫자패드에서는 Num Lock 을 두 번
+a11y_pad_show: '%{name} 숫자패드 보이기'

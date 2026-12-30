@@ -74,6 +74,7 @@ export default class UnimExtension extends Extension {
         this._preeditOverlay = null;
         this._voiceBar = null;
         this._screenKeyboard = null;
+        this._keypadPopup = null;
         // popup 자체는 unim-popup-service 가 표시한다. 이모지 팝업용 ZWSP preedit 우회책은
         // v3.5 에서 제거됨(GTK4 선택 삭제 원인) — _clearStaleZwspPreedit 만 방어로 남김.
 
@@ -109,6 +110,7 @@ export default class UnimExtension extends Extension {
                 this._voiceBar.enable();
                 // 화면 키보드 — 앱이 보낸 글쇠를 확장이 대신 친다. X11 에서는 앱이 직접 보낸다.
                 this._screenKeyboard = new ScreenKeyboard();
+                this._keypadPopup = new ScreenKeyboard('pad');
             }
 
             // TypeFIX 단축키
@@ -218,6 +220,10 @@ export default class UnimExtension extends Extension {
         if (this._screenKeyboard) {
             this._screenKeyboard.destroy();
             this._screenKeyboard = null;
+        }
+        if (this._keypadPopup) {
+            this._keypadPopup.destroy();
+            this._keypadPopup = null;
         }
 
         // TypeFIX 단축키 해제

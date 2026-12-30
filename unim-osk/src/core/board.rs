@@ -1,5 +1,5 @@
 //! 판(글쇠 배치). 모든 것을 칸 하나하나로 다룬다 — 도구 단추와 설정 줄도 칸이라 누르기·머물기·주사가
-//! 똑같이 통한다. 크기 단위는 글자키 한 칸(1u)이다.
+//! 똑같이 통한다. 크기 단위는 글자키 한 칸(1u)이고, 좌표는 창 왼쪽 위에서 잰다(둘레의 여백 포함).
 
 use serde::{Deserialize, Serialize};
 use unim_keymap_common::board::{ROWS, SPECIAL_HANGUL, SPECIAL_HANJA, char_key};
@@ -9,6 +9,22 @@ use super::scan::ScanTree;
 
 /// 칸 사이의 빈 곳을 눌러도 이만큼 안에 있으면 가까운 칸으로 본다.
 const NEAR_U: f32 = 0.6;
+
+/// 기준 크기(글자키 48px)에서 잰 픽셀을 칸 단위로.
+const fn px(v: f32) -> f32 {
+    v / 48.0
+}
+
+/// 창 둘레의 여백.
+const PAD: f32 = px(10.0);
+/// 넓은 판의 도구 줄. 아이콘 옆에 이름을 적는다.
+const BAR: f32 = px(52.0);
+/// 좁은 판의 도구 줄 하나. 아이콘 아래에 이름을 적는다.
+const NARROW_BAR: f32 = px(56.0);
+/// 아래 상태 줄.
+pub const FOOT: f32 = px(32.0);
+/// 설정 화면 한 줄.
+const SETTING_ROW: f32 = px(52.0);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -60,12 +76,19 @@ pub enum Action {
     HoldModifiers,
     SwitchWindow,
     Tool(Tool),
+    /// 이 판으로 바꾼다(넓은 판의 도구 줄).
+    Board(BoardKind),
     /// 설정 줄의 이름과 값(누를 것이 없다).
     Label(usize),
     Value(usize),
     /// 설정 줄의 −/+ (항목 번호, 방향).
     Step(usize, i32),
-    SettingsPage(i32),
+    /// 설정 줄의 켬/끔 단추.
+    Toggle(usize),
+    /// 설정 줄에서 고르는 단추 (항목 번호, 몇째).
+    Choose(usize, usize),
+    /// 설정의 이 쪽으로.
+    SettingsPage(usize),
     SettingsBack,
     About,
     OpenUnimSettings,
@@ -83,6 +106,7 @@ pub struct Cell {
     pub x: f32,
     pub y: f32,
     pub w: f32,
+    pub h: f32,
     pub action: Action,
     /// 주사 묶음.
     pub group: u8,
@@ -100,11 +124,47 @@ impl Cell {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+/// 칸 뒤에 까는 바탕.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShapeKind {
+    /// 고르는 단추 여럿이 들어앉는 홈.
+    Trough,
+    Card,
+    Line,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Shape {
+    pub kind: ShapeKind,
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Default)]
 pub struct Board {
     pub cells: Vec<Cell>,
+    pub shapes: Vec<Shape>,
     pub width: f32,
     pub height: f32,
+    /// 도구 줄의 높이.
+    pub bar: f32,
+    /// 도구 줄에서 제목을 적을 자리(왼쪽 끝, 폭)와 안내 문구까지 적을 수 있는 폭. 좁은 판에는 없다.
+    pub title: Option<(f32, f32, f32)>,
+    /// 아래에 상태 줄이 있는가.
+    pub foot: bool,
+}
+
+/// 도구 줄에 놓을 것.
+pub struct Bar<'a> {
+    pub tools: &'a [Tool],
+    /// 배열만 보는 중이면 판 고르기 대신 도구를 더 놓고, 상태 줄을 둔다.
+    pub view_only: bool,
+    /// 상태 줄을 둔다. 스위치로 고를 때는 안내 문구가 판 고르개를 가리면 안 된다.
+    pub foot: bool,
+    /// 이름(번역 열쇠)을 도구 줄 글자 크기로 적은 폭.
+    pub text: &'a dyn Fn(&str) -> f32,
 }
 
 /// 키패드 자판의 「다음 글자」가 보내는 숫자패드 `+`.
@@ -144,24 +204,42 @@ pub fn pad_digit(code: u16) -> &'static str {
 const TOOLS: u8 = 0;
 const KEYS: u8 = 1;
 const SIDE: u8 = 2;
+/// 설정의 쪽 이름들. 세로로 놓이지만 주사는 한 줄로 친다.
+const NAV: u8 = 3;
 
 struct Builder {
     cells: Vec<Cell>,
+    shapes: Vec<Shape>,
     y: f32,
+    /// 줄 높이.
+    h: f32,
 }
 
 impl Builder {
-    fn row(&mut self, x0: f32, group: u8, items: &[(Action, f32, Option<u8>, &'static str)]) {
-        self.row_at(x0, self.y, group, items);
-        self.y += 1.0;
+    fn new() -> Self {
+        Self { cells: Vec::new(), shapes: Vec::new(), y: 0.0, h: 1.0 }
     }
 
-    fn row_at(&mut self, x0: f32, y: f32, group: u8, items: &[(Action, f32, Option<u8>, &'static str)]) {
-        let mut x = x0;
+    /// `x0` 은 글쇠 자리의 왼쪽 끝에서 잰다.
+    fn row(&mut self, x0: f32, group: u8, items: &[Item]) {
+        self.row_at(x0, self.y, group, items);
+        self.y += self.h;
+    }
+
+    fn row_at(&mut self, x0: f32, y: f32, group: u8, items: &[Item]) {
+        let mut x = PAD + x0;
         for &(action, w, ascii, name) in items {
-            self.cells.push(Cell { x, y, w, action, group, ascii, name });
+            self.cells.push(Cell { x, y, w, h: self.h, action, group, ascii, name });
             x += w;
         }
+    }
+
+    fn put(&mut self, group: u8, (x, y, w, h): (f32, f32, f32, f32), action: Action, name: &'static str) {
+        self.cells.push(Cell { x, y, w, h, action, group, ascii: None, name });
+    }
+
+    fn shape(&mut self, kind: ShapeKind, (x, y, w, h): (f32, f32, f32, f32)) {
+        self.shapes.push(Shape { kind, x, y, w, h });
     }
 }
 
@@ -213,17 +291,28 @@ fn table_row(r: usize) -> Vec<Item> {
 const HOLD: Action = Action::HoldModifiers;
 const SWITCH: Action = Action::SwitchWindow;
 
-/// 판을 만든다. `tools` 는 맨 위 도구 줄에 놓을 단추들이다.
-pub fn build(kind: BoardKind, tools: &[Tool]) -> Board {
+/// 도구 줄에 이름을 옆으로 적을 만큼 넓지 않은 판인가.
+pub fn is_narrow(kind: BoardKind) -> bool {
+    matches!(kind, BoardKind::OneHand | BoardKind::Numpad | BoardKind::Keypad)
+}
+
+/// 판을 만든다.
+#[allow(clippy::too_many_lines, reason = "판마다의 배열표를 한눈에 본다")]
+pub fn build(kind: BoardKind, bar: &Bar) -> Board {
     use Modifier::{Alt, Ctrl, Shift, Super};
     let width = match kind {
-        BoardKind::Full => 18.0,
+        BoardKind::Full => 18.3,
         BoardKind::Compact => 15.0,
         BoardKind::OneHand => 8.0,
         BoardKind::Numpad | BoardKind::Keypad => 6.0,
     };
-    let mut b = Builder { cells: Vec::new(), y: 0.0 };
-    tool_rows(&mut b, width, tools);
+    let mut b = Builder::new();
+    let title = if is_narrow(kind) {
+        narrow_bar(&mut b, width, bar.tools);
+        None
+    } else {
+        Some(wide_bar(&mut b, width, kind, bar))
+    };
     let top = b.y;
     match kind {
         BoardKind::Full => {
@@ -236,12 +325,12 @@ pub fn build(kind: BoardKind, tools: &[Tool]) -> Board {
                 b.row(0.0, KEYS, &table_row(r));
             }
             let side: [(f32, &[Item]); 6] = [
-                (15.0, &[key(99, 1.0, "PrtSc"), key(70, 1.0, "ScrLk"), key(119, 1.0, "Pause")]),
-                (15.0, &[key(110, 1.0, "Ins"), key(102, 1.0, "Home"), key(104, 1.0, "PgUp")]),
-                (15.0, &[key(111, 1.0, "Del"), key(107, 1.0, "End"), key(109, 1.0, "PgDn")]),
-                (15.0, &[(HOLD, 3.0, None, "@hold")]),
-                (16.0, &[key(103, 1.0, "↑")]),
-                (15.0, &[key(105, 1.0, "←"), key(108, 1.0, "↓"), key(106, 1.0, "→")]),
+                (15.3, &[key(99, 1.0, "PrtSc"), key(70, 1.0, "ScrLk"), key(119, 1.0, "Pause")]),
+                (15.3, &[key(110, 1.0, "Ins"), key(102, 1.0, "Home"), key(104, 1.0, "PgUp")]),
+                (15.3, &[key(111, 1.0, "Del"), key(107, 1.0, "End"), key(109, 1.0, "PgDn")]),
+                (15.3, &[(HOLD, 3.0, None, "@hold")]),
+                (16.3, &[key(103, 1.0, "↑")]),
+                (15.3, &[key(105, 1.0, "←"), key(108, 1.0, "↓"), key(106, 1.0, "→")]),
             ];
             let mut y = top;
             for (x, items) in side {
@@ -292,6 +381,8 @@ pub fn build(kind: BoardKind, tools: &[Tool]) -> Board {
             for row in &left {
                 b.row(0.0, KEYS, row);
             }
+            // 두 절반이 눈에 갈리게 조금 띄운다.
+            b.y += 0.25;
             for row in &right {
                 b.row(0.0, SIDE, row);
             }
@@ -310,40 +401,116 @@ pub fn build(kind: BoardKind, tools: &[Tool]) -> Board {
         }
         BoardKind::Keypad => keypad_rows(&mut b),
     }
-    Board { cells: b.cells, width, height: b.y }
+    let foot = is_narrow(kind) || bar.view_only || bar.foot;
+    Board {
+        cells: b.cells,
+        shapes: b.shapes,
+        width: width + 2.0 * PAD,
+        height: b.y + if foot { FOOT } else { PAD },
+        bar: top,
+        title,
+        foot,
+    }
 }
 
-/// 키패드 자판: 열두 글쇠와 오른쪽 기둥, 아랫줄. 떨리는 손과 머물기에 맞게 한 칸 반 폭으로 놓는다.
+/// 키패드 자판: 열두 글쇠와 오른쪽 기둥, 아랫줄. 떨리는 손과 머물기에 맞게 크게 놓는다.
 fn keypad_rows(b: &mut Builder) {
+    const KEY: f32 = 1.45;
+    const COLUMN: f32 = 6.0 - 3.0 * KEY;
     let side: [Item; 4] = [
-        key(14, 1.5, "@erase"),
-        (Action::PadNext, 1.5, None, ""),
-        key(57, 1.5, "Space"),
-        key(28, 1.5, "Enter"),
+        key(14, COLUMN, "@erase"),
+        (Action::PadNext, COLUMN, None, ""),
+        key(57, COLUMN, "Space"),
+        key(28, COLUMN, "Enter"),
     ];
+    b.h = px(58.0);
     for (row, item) in (0..).zip(side) {
-        let keys: Vec<Item> = (0..3).map(|col| (Action::Pad(row, col), 1.5, None, "")).collect();
-        b.row_at(4.5, b.y, SIDE, &[item]);
+        let keys: Vec<Item> = (0..3).map(|col| (Action::Pad(row, col), KEY, None, "")).collect();
+        b.row_at(3.0 * KEY, b.y, SIDE, &[item]);
         b.row(0.0, KEYS, &keys);
     }
     b.row(0.0, SIDE, &[
-        key(122, 1.5, SPECIAL_HANGUL),
-        (Action::PadLayout, 1.5, None, "@pad_layout"),
-        key(123, 1.0, SPECIAL_HANJA),
+        key(122, KEY, SPECIAL_HANGUL),
+        (Action::PadLayout, KEY, None, "@pad_layout"),
+        key(123, 1.1, SPECIAL_HANJA),
         key(105, 1.0, "←"),
         key(106, 1.0, "→"),
     ]);
 }
 
-/// 도구 줄. 칸이 너무 좁아지지 않게 줄을 나누고, 줄마다 폭을 꽉 채운다.
-fn tool_rows(b: &mut Builder, width: f32, tools: &[Tool]) {
-    let per_row = unim_num::f32_to_usize(width / 1.5).max(1);
-    let rows = tools.len().div_ceil(per_row).max(1);
+/// 좁은 판의 도구 줄. 칸이 너무 좁아지지 않게 줄을 나누고, 줄마다 폭을 꽉 채운다.
+fn narrow_bar(b: &mut Builder, width: f32, tools: &[Tool]) {
+    const PER_ROW: usize = 5;
+    let rows = tools.len().div_ceil(PER_ROW).max(1);
+    b.h = NARROW_BAR;
     for chunk in tools.chunks(tools.len().div_ceil(rows).max(1)) {
         let w = width / unim_num::usize_to_f32(chunk.len());
         let items: Vec<Item> = chunk.iter().map(|t| (Action::Tool(*t), w, None, tool_name(*t))).collect();
         b.row(0.0, TOOLS, &items);
     }
+    b.h = 1.0;
+}
+
+/// 도구 단추의 세로 자리(넓은 판).
+const TOOL_Y: f32 = px(4.0);
+const TOOL_H: f32 = px(46.0);
+const GRIP: f32 = px(40.0);
+/// 아이콘과 둘레를 뺀 단추 폭.
+const TOOL_EXTRA: f32 = px(46.0);
+
+/// 옮기기는 왼쪽 끝에, 나머지는 오른쪽 끝부터 놓는다. 제목 자리를 돌려준다.
+fn bar_buttons(b: &mut Builder, width: f32, buttons: &[(Action, &'static str)], bar: &Bar) -> (f32, f32) {
+    b.put(TOOLS, (PAD, TOOL_Y, GRIP, TOOL_H), Action::Tool(Tool::Move), "@tool_move");
+    let mut right = PAD + width;
+    let at = b.cells.len();
+    for &(action, name) in buttons.iter().rev() {
+        let w = (bar.text)(&name[1..]) + TOOL_EXTRA;
+        right -= w;
+        b.put(TOOLS, (right, TOOL_Y, w, TOOL_H), action, name);
+    }
+    // 주사와 화면 읽기는 왼쪽부터 간다.
+    b.cells[at..].reverse();
+    b.y = BAR;
+    (PAD + GRIP + px(4.0), right)
+}
+
+/// 판 이름을 늘어놓을 때도 제목(한글·영문)에 남겨 두는 폭.
+const TITLE: f32 = px(60.0);
+
+fn wide_bar(b: &mut Builder, width: f32, kind: BoardKind, bar: &Bar) -> (f32, f32, f32) {
+    let buttons = |next: bool| -> Vec<(Action, &'static str)> {
+        let shown = bar.tools.iter().filter(|t| **t != Tool::Move && (next || **t != Tool::NextBoard));
+        shown.map(|t| (Action::Tool(*t), tool_name(*t))).collect()
+    };
+    // 단추가 많거나 글이 길어 판 이름을 늘어놓을 자리가 없으면 차례로 바꾸는 단추 하나로 둔다.
+    let used: f32 = buttons(false).iter().map(|(_, n)| (bar.text)(&n[1..]) + TOOL_EXTRA).sum();
+    let left_over = width - GRIP - px(12.0) - TITLE - used;
+    let width_of = |n: &str| ((bar.text)(&n[1..]) + px(24.0)).max(1.0);
+    let names = [
+        ["@board_full", "@board_compact", "@board_one_hand", "@board_numpad", "@board_keypad"],
+        ["@board_full_short", "@board_compact_short", "@board_one_hand_short", "@board_numpad_short", "@board_keypad_short"],
+    ];
+    let fits = names.into_iter().find(|set| set.iter().map(|n| width_of(n)).sum::<f32>() + px(6.0) <= left_over);
+    let names = fits.filter(|_| !bar.view_only);
+    let (left, right) = bar_buttons(b, width, &buttons(names.is_none()), bar);
+    let room = right - left - px(8.0);
+    let Some(names) = names else { return (left, room, room) };
+    let widths = names.map(width_of);
+    let trough = widths.iter().sum::<f32>() + px(6.0);
+    // 넓은 판에서는 가운데쯤에, 좁으면 단추들 바로 왼쪽에.
+    let x = (PAD + width / 2.0 - trough / 2.0 - px(40.0)).max(left + TITLE).min(right - trough - px(8.0));
+    b.shape(ShapeKind::Trough, (x, px(6.0), trough, px(42.0)));
+    let mut at = x + px(3.0);
+    let first = b.cells.len();
+    for ((board, name), w) in BOARDS.into_iter().zip(names).zip(widths) {
+        b.put(TOOLS, (at, px(5.0), w, px(44.0)), Action::Board(board), name);
+        at += w;
+    }
+    debug_assert!(BOARDS.contains(&kind));
+    // 옮기기 바로 뒤로.
+    let n = b.cells.len() - first;
+    b.cells[1..].rotate_right(n);
+    (left, x - left - px(6.0), room)
 }
 
 fn tool_name(t: Tool) -> &'static str {
@@ -360,37 +527,143 @@ fn tool_name(t: Tool) -> &'static str {
     }
 }
 
+/// 설정 줄을 바꾸는 단추의 모양.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Control {
+    /// 이만큼의 값을 나란히 놓고 고른다.
+    Segments(usize),
+    /// − 값 +
+    Stepper,
+    Switch,
+}
+
 /// 설정 화면 한 쪽의 줄 수.
 pub const SETTINGS_ROWS: usize = 5;
 
-/// 설정 화면: 줄마다 이름 · − · 값 · +. `items` 는 이 쪽에 보일 항목 번호다.
-pub fn settings(items: &[usize], pages: usize) -> Board {
-    let mut b = Builder { cells: Vec::new(), y: 0.0 };
-    b.row(0.0, TOOLS, &[
-        (Action::Tool(Tool::Move), 2.5, None, "@tool_move"),
-        (Action::SettingsBack, 3.5, None, "@settings_back"),
-        (Action::SettingsPage(-1), 3.0, None, "@settings_prev"),
-        (Action::SettingsPage(1), 3.0, None, "@settings_next"),
-        (Action::Tool(Tool::Hide), 2.0, None, "@tool_hide"),
-    ]);
-    if pages <= 1 {
-        b.cells.retain(|c| !matches!(c.action, Action::SettingsPage(_)));
+/// 설정 화면. 왼쪽에 쪽 이름, 오른쪽에 줄마다 이름과 바꾸는 단추. `items` 는 이 쪽에 보일 항목 번호와 모양이다.
+#[allow(clippy::many_single_char_names, reason = "좌표와 폭이다")]
+pub fn settings(items: &[(usize, Control)], pages: &[&'static str], bar: &Bar) -> Board {
+    const WIDTH: f32 = 14.5;
+    const NAV_W: f32 = px(148.0);
+    const STEPPER: f32 = px(216.0);
+    let mut b = Builder::new();
+    let (left, right) = bar_buttons(
+        &mut b,
+        WIDTH,
+        &[(Action::SettingsBack, "@settings_back"), (Action::Tool(Tool::Hide), "@tool_hide")],
+        bar,
+    );
+    let nav_h = SETTING_ROW * unim_num::usize_to_f32(SETTINGS_ROWS) / unim_num::usize_to_f32(pages.len().max(1));
+    for (i, name) in pages.iter().enumerate() {
+        let y = BAR + nav_h * unim_num::usize_to_f32(i);
+        b.put(NAV, (PAD, y, NAV_W, nav_h), Action::SettingsPage(i), name);
     }
-    for &i in items {
-        b.row(0.0, KEYS, &[
-            (Action::Label(i), 7.0, None, ""),
-            (Action::Step(i, -1), 1.5, None, "−"),
-            (Action::Value(i), 4.0, None, ""),
-            (Action::Step(i, 1), 1.5, None, "+"),
-        ]);
+    let card = PAD + NAV_W + px(8.0);
+    let card_w = PAD + WIDTH - card;
+    let end = card + card_w - px(10.0);
+    if !items.is_empty() {
+        b.shape(ShapeKind::Card, (card, BAR, card_w, SETTING_ROW * unim_num::usize_to_f32(SETTINGS_ROWS)));
     }
-    b.y = unim_num::usize_to_f32(SETTINGS_ROWS + 1);
-    b.row(0.0, SIDE, &[
-        (Action::About, 4.0, None, "@settings_about"),
-        (Action::OpenUnimSettings, 5.0, None, "@settings_unim"),
-        (Action::Reset, 5.0, None, "@settings_reset"),
-    ]);
-    Board { cells: b.cells, width: 14.0, height: b.y }
+    for (row, &(i, control)) in items.iter().enumerate() {
+        let y = BAR + SETTING_ROW * unim_num::usize_to_f32(row);
+        if row > 0 {
+            b.shape(ShapeKind::Line, (card + px(16.0), y, card_w - px(32.0), px(1.0)));
+        }
+        let (cy, ch) = (y + px(4.0), px(44.0));
+        let trough = |b: &mut Builder, w: f32| b.shape(ShapeKind::Trough, (end - w, y + px(5.0), w, px(42.0)));
+        let used = match control {
+            Control::Segments(n) => {
+                let count = unim_num::usize_to_f32(n);
+                let w = px(match n {
+                    0..=3 => 78.0,
+                    4 => 70.0,
+                    _ => 66.0,
+                });
+                trough(&mut b, w * count);
+                for k in 0..n {
+                    let x = end - w * (count - unim_num::usize_to_f32(k));
+                    b.put(KEYS, (x, cy, w, ch), Action::Choose(i, k), "");
+                }
+                w * count
+            }
+            Control::Stepper => {
+                trough(&mut b, STEPPER);
+                b.put(KEYS, (end - STEPPER, cy, 1.0, ch), Action::Step(i, -1), "−");
+                b.put(KEYS, (end - STEPPER + 1.0, cy, STEPPER - 2.0, ch), Action::Value(i), "");
+                b.put(KEYS, (end - 1.0, cy, 1.0, ch), Action::Step(i, 1), "+");
+                STEPPER
+            }
+            Control::Switch => {
+                let w = px(112.0);
+                b.put(KEYS, (end - w, cy, w, ch), Action::Toggle(i), "");
+                w
+            }
+        };
+        let label = card + px(16.0);
+        b.put(KEYS, (label, y, end - used - label - px(6.0), SETTING_ROW), Action::Label(i), "");
+    }
+    let y = BAR + SETTING_ROW * unim_num::usize_to_f32(SETTINGS_ROWS) + px(10.0);
+    let foot = [
+        (Action::About, "@settings_about"),
+        (Action::OpenUnimSettings, "@settings_unim"),
+        (Action::Reset, "@settings_reset"),
+    ];
+    let w = card_w / 3.0;
+    let mut x = card;
+    for (action, name) in foot {
+        b.put(SIDE, (x, y, w, px(48.0)), action, name);
+        x += w;
+    }
+    Board {
+        cells: b.cells,
+        shapes: b.shapes,
+        width: WIDTH + 2.0 * PAD,
+        height: y + px(48.0) + PAD,
+        bar: BAR,
+        title: Some((left, right - left - px(8.0), right - left - px(8.0))),
+        foot: false,
+    }
+}
+
+/// 숫자패드 팝업: 실제 숫자패드와 같은 모양. 머리 줄에는 옮기기·자판 이름·숨기기가 있다.
+pub fn numpad_popup() -> Board {
+    const P: f32 = px(8.0);
+    const HEAD: f32 = px(46.0);
+    // 실제 숫자패드의 자리: (글쇠, 칸, 줄, 폭, 높이).
+    const PADS: [(u16, f32, f32, f32, f32); 17] = [
+        (69, 0.0, 0.0, 1.0, 1.0),
+        (98, 1.0, 0.0, 1.0, 1.0),
+        (55, 2.0, 0.0, 1.0, 1.0),
+        (74, 3.0, 0.0, 1.0, 1.0),
+        (71, 0.0, 1.0, 1.0, 1.0),
+        (72, 1.0, 1.0, 1.0, 1.0),
+        (73, 2.0, 1.0, 1.0, 1.0),
+        (78, 3.0, 1.0, 1.0, 2.0),
+        (75, 0.0, 2.0, 1.0, 1.0),
+        (76, 1.0, 2.0, 1.0, 1.0),
+        (77, 2.0, 2.0, 1.0, 1.0),
+        (79, 0.0, 3.0, 1.0, 1.0),
+        (80, 1.0, 3.0, 1.0, 1.0),
+        (81, 2.0, 3.0, 1.0, 1.0),
+        (96, 3.0, 3.0, 1.0, 2.0),
+        (82, 0.0, 4.0, 2.0, 1.0),
+        (83, 2.0, 4.0, 1.0, 1.0),
+    ];
+    let u = px(58.0);
+    let width = 4.0 * u + 2.0 * P;
+    let mut b = Builder::new();
+    b.put(TOOLS, (px(4.0), px(1.0), px(44.0), px(44.0)), Action::Tool(Tool::Move), "@tool_move");
+    b.put(TOOLS, (px(48.0), px(1.0), width - px(98.0), px(44.0)), Action::PadLayout, "@pad_layout");
+    b.put(TOOLS, (width - px(50.0), px(1.0), px(46.0), px(44.0)), Action::Tool(Tool::Hide), "@pad_hide");
+    for (code, x, y, w, h) in PADS {
+        b.put(KEYS, (P + x * u, HEAD + y * u, w * u, h * u), Action::Key(code), "");
+    }
+    Board { cells: b.cells, width, height: HEAD + 5.0 * u + P, bar: HEAD, ..Board::default() }
+}
+
+/// 숫자패드 글쇠가 맡은 키패드 자판의 자리. 자리가 없는 글쇠면 `None`.
+pub fn pad_place(code: u16, by_digit: bool) -> Option<(u8, u8)> {
+    (0..4).flat_map(|r| (0..3).map(move |c| (r, c))).find(|(r, c)| pad_code(*r, *c, by_digit) == code)
 }
 
 impl Board {
@@ -402,7 +675,7 @@ impl Board {
             .filter(|(_, c)| !c.action.is_static())
             .map(|(i, c)| {
                 let dx = (c.x - x).max(x - c.x - c.w).max(0.0);
-                let dy = (c.y - y).max(y - c.y - 1.0).max(0.0);
+                let dy = (c.y - y).max(y - c.y - c.h).max(0.0);
                 (i, dx.hypot(dy))
             })
             .filter(|(_, d)| *d <= NEAR_U)
@@ -412,7 +685,7 @@ impl Board {
 
     /// 주사할 순서: 묶음 → 줄 → 칸. `allow` 가 거르는 칸(꺼진 단추 등)은 뺀다.
     pub fn scan_tree(&self, allow: impl Fn(&Cell) -> bool) -> ScanTree {
-        [KEYS, SIDE, TOOLS]
+        [KEYS, NAV, SIDE, TOOLS]
             .into_iter()
             .map(|g| {
                 let mut rows: Vec<(f32, Vec<usize>)> = Vec::new();
@@ -420,7 +693,7 @@ impl Board {
                     if c.group != g || c.action.is_static() || !allow(c) {
                         continue;
                     }
-                    match rows.iter_mut().find(|(y, _)| (*y - c.y).abs() < 0.01) {
+                    match rows.iter_mut().find(|(y, _)| g == NAV || (*y - c.y).abs() < 0.03) {
                         Some((_, row)) => row.push(i),
                         None => rows.push((c.y, vec![i])),
                     }
@@ -434,6 +707,25 @@ impl Board {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn text(name: &str) -> f32 {
+        unim_num::usize_to_f32(name.len()) * 0.1
+    }
+
+    fn bar(tools: &[Tool], view_only: bool) -> Bar<'_> {
+        Bar { tools, view_only, foot: false, text: &text }
+    }
+
+    fn assert_tiled(b: &Board, what: &str) {
+        for (i, c) in b.cells.iter().enumerate() {
+            let inside = c.x >= 0.0 && c.x + c.w <= b.width + 0.01 && c.y >= 0.0 && c.y + c.h <= b.height + 0.01;
+            assert!(inside && c.w > 0.3, "{what} {c:?}");
+            for d in &b.cells[i + 1..] {
+                let overlap = |a: f32, al: f32, b: f32, bl: f32| a + 0.01 < b + bl && b + 0.01 < a + al;
+                assert!(!(overlap(c.x, c.w, d.x, d.w) && overlap(c.y, c.h, d.y, d.h)), "{what} {c:?} {d:?}");
+            }
+        }
+    }
 
     const ALL: [Tool; 7] = [
         Tool::Move,
@@ -449,20 +741,23 @@ mod tests {
     #[test]
     fn boards_tile_without_overlap_and_keep_every_character() {
         for kind in BOARDS {
-            let b = build(kind, &ALL);
-            for (i, c) in b.cells.iter().enumerate() {
-                assert!(c.x >= 0.0 && c.x + c.w <= b.width + 0.01 && c.y < b.height, "{kind:?} {c:?}");
-                for d in &b.cells[i + 1..] {
-                    let overlap = (c.y - d.y).abs() < 0.5 && c.x + 0.01 < d.x + d.w && d.x + 0.01 < c.x + c.w;
-                    assert!(!overlap, "{kind:?} {c:?} {d:?}");
-                }
-            }
+            let b = build(kind, &bar(&ALL, true));
+            assert_tiled(&b, &format!("{kind:?} 보기"));
+            let b = build(kind, &bar(&ALL[2..6], false));
+            assert_tiled(&b, &format!("{kind:?}"));
+            let short = Bar { tools: &ALL[..6], view_only: false, foot: true, text: &|_| 0.6 };
+            let picked = build(kind, &short);
+            assert_tiled(&picked, &format!("{kind:?} 짧은 이름"));
+            assert_eq!(picked.cells.iter().any(|c| matches!(c.action, Action::Board(_))), !is_narrow(kind));
             let letters = b.cells.iter().filter(|c| c.ascii.is_some()).count();
             assert_eq!(letters, if matches!(kind, BoardKind::Numpad | BoardKind::Keypad) { 0 } else { 47 }, "{kind:?}");
             for wanted in [Action::Tool(Tool::Settings), Action::Tool(Tool::Hide), Action::Key(122)] {
                 assert!(b.cells.iter().any(|c| c.action == wanted), "{kind:?} {wanted:?}");
             }
         }
+        let rows = [(0, Control::Segments(5)), (1, Control::Stepper), (2, Control::Switch)];
+        assert_tiled(&settings(&rows, &["@a", "@b"], &bar(&[], false)), "설정");
+        assert_tiled(&numpad_popup(), "팝업");
     }
 
     /// 자리와 숫자패드 글쇠의 짝이 엔진(`InputEngine::keypad_op`)과 같다.
@@ -473,11 +768,12 @@ mod tests {
         };
         assert_eq!(sent(false).concat(), "789456123*0.");
         assert_eq!(sent(true).concat(), "123456789*0.");
+        assert_eq!((pad_place(71, false), pad_place(71, true), pad_place(96, false)), (Some((0, 0)), Some((2, 0)), None));
     }
 
     #[test]
     fn hit_uses_the_nearest_cell_in_gaps() {
-        let b = build(BoardKind::Full, &ALL);
+        let b = build(BoardKind::Full, &bar(&ALL, false));
         let up = b.cells.iter().position(|c| c.action == Action::Key(103)).unwrap();
         let c = b.cells[up];
         assert_eq!(b.hit(c.x + 0.5, c.y + 0.5), Some(up));
@@ -487,7 +783,7 @@ mod tests {
 
     #[test]
     fn scan_tree_reaches_every_pressable_cell_once() {
-        let b = settings(&[0, 1, 2], 3);
+        let b = settings(&[(0, Control::Segments(3)), (1, Control::Stepper)], &["@a", "@b"], &bar(&[], false));
         let tree = b.scan_tree(|_| true);
         let mut seen: Vec<usize> = tree.concat().concat();
         seen.sort_unstable();

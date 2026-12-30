@@ -944,6 +944,8 @@ unim-cli config set hanja-output-format hangul-hanja
 </tbody></table>
 </div>
 <ul>
+<li>While you type, a small see-through window in the corner shows the layout. Press <code>Num Lock</code> twice quickly, or press "−" in the window, to fold it into a small button; do it again to unfold. Drag the six dots to move it. You can also press its keys. To never show it, turn off "Show the layout in a small window" in the settings app. The window does not show which key you pressed.</li>
+<li>The window comes with the screen keyboard (<code>unim-osk</code>) package. On Wayland, pressing <code>Num Lock</code> twice works only if the keyboard has a Num Lock light.</li>
 <li>Works only while NumLock is on and in Korean mode. In password fields the keypad types digits.</li>
 <li>While Hanja or symbol candidates are open, digits pick a candidate, <code>0</code> goes to the next page and <code>/</code> cancels.</li>
 <li>Set a time under "New letter after a pause" to make the same key start a new letter after that pause.</li>
@@ -969,7 +971,7 @@ unim-cli config set hanja-output-format hangul-hanja
 <tr><td><strong>Layout</strong></td><td>Add a layout from a file</td><td>Pick a layout file (<code>.json</code>) that you downloaded or exported from Keymap Studio, and it appears in the list for its language right away. If a layout with the same name exists, you are asked before it is replaced</td></tr>
 <tr><td><strong>Layout options</strong></td><td>Per-layout rule set</td><td>Shown only when the selected layout has options. Layout-specific dynamic options (e.g. Sebeolsik 390's "sun-arae batchim") appear here</td></tr>
 <tr><td><strong>Splitting double consonants</strong></td><td>Lone double consonant: follow layout / on / off</td><td>When only a double consonant made by tapping the same consonant twice is being composed, Space commits two single consonants (ㄱㄱ). Shown only for layouts with double-initial rules (Sebeolsik, 2-set no-shift). The default "follow layout" uses the layout's value (off in every built-in layout)</td></tr>
-<tr><td><strong>Numeric keypad layout</strong></td><td>Type Hangul on the numeric keypad / Key arrangement / New letter after a pause</td><td>Types Hangul on the numeric keypad with Cheonjiin, Naratgul or Sky (§4.8). Default <code>Off</code></td></tr>
+<tr><td><strong>Numeric keypad layout</strong></td><td>Type Hangul on the numeric keypad / Key arrangement / New letter after a pause / Show the layout in a small window</td><td>Types Hangul on the numeric keypad with Cheonjiin, Naratgul or Sky (§4.8). Default <code>Off</code></td></tr>
 <tr><td><strong>Moachigi (chord input)</strong></td><td>Enable moachigi / Bidirectional jamo combine / chord-window slider</td><td>Shown only for layouts that support moachigi</td></tr>
 </tbody></table>
 </div><h4 id="user-guide--52-page-2--input-behavior">5.2 Page 2 — Input Behavior</h4>
@@ -1111,7 +1113,7 @@ clipboard (Ctrl+Shift+V).</li>
 <p>An on-screen keyboard that types into the app you are using. Open <strong>UNIM Screen Keyboard</strong> from the app list, with [Open] on the Accessibility page of the settings app, or with "On-Screen Keyboard" in the tray or GNOME menu. The command is <code>unim-osk</code> (<code>--show</code>, <code>--hide</code>, <code>--toggle</code>); binding <code>unim-osk --toggle</code> to a shortcut is handy.</p>
 <p>It sends <strong>keys</strong>, not characters, so Korean composition, Hanja, AutoTypeFix and snippets work exactly as on a physical keyboard. The keys show your current layout, and the app you are typing in stays active.</p>
 <ul>
-<li><strong>Layout</strong>: full, compact, one-hand, number pad or Korean keypad. "Position" colours Sebeolsik keys by initial, vowel and final.</li>
+<li><strong>Layout</strong>: pick full, compact, one-hand, number pad or Korean keypad at the top. On the last three, press "Layout" to step through them. Sebeolsik keys are coloured by initial, vowel and final.</li>
 <li><strong>Korean keypad</strong>: type Hangul with twelve keys, as on a phone. Each press of "Keypad" switches between Cheonjiin, Naratgul, Sky and off. This is the same setting as "Numeric keypad layout" in the settings app (§4.8), so it also applies to your physical keypad. Press "Next letter" between two letters on the same key. With dwell click on, staying on a key steps through its letters (<code>ㄱ</code>, <code>ㅋ</code>, <code>ㄲ</code>). If NumLock is off, it is turned on and stays on. Password fields get digits from this board, so switch to the number pad or compact board there.</li>
 <li><strong>Shift, Ctrl, Alt</strong>: press once for the next key only, twice to lock until pressed again. For dragging or games that need a key held down, use "Keep held". Held keys are released by themselves after a set time.</li>
 <li><strong>View only</strong>: shows the layout without sending keys. "See-through" and "Click-through" let you keep it over another window. Opening the screen keyboard again turns click-through off.</li>

@@ -198,6 +198,7 @@ export component SettingsWindow inherits Window {
     in-out property <int> keypad-arrangement-index;
     in-out property <[string]> keypad-repeat-options;
     in-out property <int> keypad-repeat-index;
+    in-out property <bool> keypad-popup;
     // 숫자패드 차례(7·8·9 …)로 늘어놓은 12칸의 글. 꺼져 있으면 빈 목록.
     in-out property <[string]> keypad-figure;
 
@@ -1071,6 +1072,17 @@ export component SettingsWindow inherits Window {
                                 current-index <=> root.keypad-repeat-index;
                                 accessible-label: @tr("쉬었다 치면 새 글자로");
                                 selected => { root.auto-save(); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("배열을 작은 창으로 보기");
+                            description: @tr("숫자패드로 한글을 칠 수 있는 동안 화면 구석에 비치는 배열을 띄웁니다. Num Lock 을 두 번 누르거나 창의 「−」를 누르면 접힙니다.");
+                            row-enabled: root.keypad-index > 0;
+                            UnimSwitch {
+                                enabled: root.keypad-index > 0;
+                                checked <=> root.keypad-popup;
+                                accessible-label: @tr("배열을 작은 창으로 보기");
+                                toggled => { root.auto-save(); }
                             }
                         }
                         if root.keypad-figure.length == 12 && Search.query == "": KeypadFigure {

@@ -286,10 +286,11 @@ fn configure_flatpak_im_env() {
 /// 실제로 죽으면 프론트엔드가 영구 부재로 남는, 원래 증상보다 나쁜 회귀다.
 /// SIGTERM 합류만으로 정리 경로가 정상 실행되므로 이 부분은 생략한다.)
 fn start_module(module: Module) -> Option<(String, Child)> {
-    let path = module.resolve_path();
-    let name = module.binary_name();
+    start_child(module.binary_name(), module.description(), Command::new(module.resolve_path()))
+}
 
-    let mut command = Command::new(&path);
+fn start_child(name: &str, description: &str, mut command: Command) -> Option<(String, Child)> {
+    let path = std::path::PathBuf::from(command.get_program());
     command
         .stdin(Stdio::null())
         .stdout(Stdio::inherit())
@@ -314,19 +315,67 @@ fn start_module(module: Module) -> Option<(String, Child)> {
 
     match command.spawn() {
         Ok(child) => {
-            unim_log!("DAEMON", "{} ({:?}) 시작됨", module.description(), path);
+            unim_log!("DAEMON", "{} ({:?}) 시작됨", description, path);
             Some((name.to_string(), child))
         }
         Err(err) => {
             unim_log!(
                 "DAEMON",
                 "{} ({:?}) 시작 실패: {}",
-                module.description(),
+                description,
                 path,
                 err
             );
             None
         }
+    }
+}
+
+/// 숫자패드 팝업(`unim-osk --pad`)을 띄우는 때를 안다. 언제 보이고 끝날지는 그 프로세스가 스스로 정하고(설정에서
+/// 끄면 끝난다), 이미 떠 있으면 새 프로세스가 바로 끝난다. 그래서 설정 파일이 바뀔 때만 본다.
+#[derive(Default)]
+struct PadPopup {
+    seen: Option<std::time::SystemTime>,
+    /// 이때까지는 설정이 바뀔 때만 띄운다. 꾸러미가 아직 없거나 비정상으로 끝났으면 잠시 뒤 다시 해 본다.
+    again: Option<std::time::Instant>,
+    started: bool,
+}
+
+impl PadPopup {
+    fn start_if_wanted(&mut self) -> Option<(String, Child)> {
+        let stamp = unim::paths::config_dir()
+            .and_then(|d| std::fs::metadata(d.join("unim").join("config.json")).ok())
+            .and_then(|m| m.modified().ok());
+        let due = self.again.is_some_and(|at| std::time::Instant::now() >= at);
+        if self.started && self.seen == stamp && !due {
+            return None;
+        }
+        (self.started, self.seen, self.again) = (true, stamp, None);
+        let korean = unim::config::Config::load_from_default_path().engine.korean;
+        if !korean.keypad_popup || korean.keypad_layout.is_empty() {
+            return None;
+        }
+        // 따로 설치하는 꾸러미라 없을 수 있다.
+        let beside = std::env::current_exe().ok().and_then(|e| Some(e.parent()?.to_path_buf()));
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let found = beside
+            .into_iter()
+            .chain(std::env::split_paths(&path).filter(|d| d.is_absolute()))
+            .map(|d| d.join("unim-osk"))
+            .find(|p| p.is_file());
+        let Some(program) = found else {
+            self.retry_later();
+            return None;
+        };
+        let mut command = Command::new(program);
+        command.arg("--pad");
+        start_child(Self::NAME, "숫자패드 팝업", command)
+    }
+
+    const NAME: &str = "unim-osk";
+
+    fn retry_later(&mut self) {
+        self.again = Some(std::time::Instant::now() + std::time::Duration::from_secs(60));
     }
 }
 
@@ -773,6 +822,8 @@ async fn run(pid_file: PathBuf) {
         r.store(false, Ordering::SeqCst);
     };
 
+    let mut pad_popup = PadPopup::default();
+
     // 프로세스 모니터링 태스크
     let monitor_task = async {
         loop {
@@ -784,6 +835,9 @@ async fn run(pid_file: PathBuf) {
             processes.retain_mut(|(name, process)| match process.try_wait() {
                 Ok(Some(status)) => {
                     unim_log!("DAEMON", "{} 종료: {}", name, status);
+                    if name == PadPopup::NAME && !status.success() {
+                        pad_popup.retry_later();
+                    }
                     false
                 }
                 Ok(None) => true,
@@ -792,6 +846,8 @@ async fn run(pid_file: PathBuf) {
                     false
                 }
             });
+
+            processes.extend(pad_popup.start_if_wanted());
 
             tokio::time::sleep(tokio::time::Duration::from_secs(1)).await;
         }

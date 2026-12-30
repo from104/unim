@@ -1069,6 +1069,13 @@ The 7 8 9 keys act as the top phone row (1 2 3). On Cheonjiin, `한` is `2` `2` 
 | `/` | Switches Korean/English. To type digits, switch to English |
 | `Enter` | New line |
 
+- While you type, a small see-through window in the corner shows the layout. Press `Num Lock` twice quickly, or press "−" in the window, to fold it into a small button; do it again to unfold. Drag the six dots to move it. You can also press its keys. To never show it, turn off "Show the layout in a small window" in the settings app. The window does not show which key you pressed.
+<!-- @platform:linux -->
+- The window comes with the screen keyboard (`unim-osk`) package. On Wayland, pressing `Num Lock` twice works only if the keyboard has a Num Lock light.
+<!-- @endplatform -->
+<!-- @platform:windows -->
+- On Windows the window shows whenever Korean mode and NumLock are on, even outside text fields.
+<!-- @endplatform -->
 - Works only while NumLock is on and in Korean mode. In password fields the keypad types digits.
 - While Hanja or symbol candidates are open, digits pick a candidate, `0` goes to the next page and `/` cancels.
 - Set a time under "New letter after a pause" to make the same key start a new letter after that pause.
@@ -1129,7 +1136,7 @@ Eleven pages (left-hand navigation; "Voice Input" appears only in builds that su
 | **Layout** | Add a layout from a file | Pick a layout file (`.json`) that you downloaded or exported from Keymap Studio, and it appears in the list for its language right away. If a layout with the same name exists, you are asked before it is replaced |
 | **Layout options** | Per-layout rule set | Shown only when the selected layout has options. Layout-specific dynamic options (e.g. Sebeolsik 390's "sun-arae batchim") appear here |
 | **Splitting double consonants** | Lone double consonant: follow layout / on / off | When only a double consonant made by tapping the same consonant twice is being composed, Space commits two single consonants (ㄱㄱ). Shown only for layouts with double-initial rules (Sebeolsik, 2-set no-shift). The default "follow layout" uses the layout's value (off in every built-in layout) |
-| **Numeric keypad layout** | Type Hangul on the numeric keypad / Key arrangement / New letter after a pause | Types Hangul on the numeric keypad with Cheonjiin, Naratgul or Sky (§4.8). Default `Off` |
+| **Numeric keypad layout** | Type Hangul on the numeric keypad / Key arrangement / New letter after a pause / Show the layout in a small window | Types Hangul on the numeric keypad with Cheonjiin, Naratgul or Sky (§4.8). Default `Off` |
 | **Moachigi (chord input)** | Enable moachigi / Bidirectional jamo combine / chord-window slider | Shown only for layouts that support moachigi |
 
 ### 5.2 Page 2 — Input Behavior
@@ -1335,7 +1342,7 @@ An on-screen keyboard that types into the app you are using. Open **UNIM Screen 
 
 It sends **keys**, not characters, so Korean composition, Hanja, AutoTypeFix and snippets work exactly as on a physical keyboard. The keys show your current layout, and the app you are typing in stays active.
 
-- **Layout**: full, compact, one-hand, number pad or Korean keypad. "Position" colours Sebeolsik keys by initial, vowel and final.
+- **Layout**: pick full, compact, one-hand, number pad or Korean keypad at the top. On the last three, press "Layout" to step through them. Sebeolsik keys are coloured by initial, vowel and final.
 - **Korean keypad**: type Hangul with twelve keys, as on a phone. Each press of "Keypad" switches between Cheonjiin, Naratgul, Sky and off. This is the same setting as "Numeric keypad layout" in the settings app (§4.8), so it also applies to your physical keypad. Press "Next letter" between two letters on the same key. With dwell click on, staying on a key steps through its letters (`ㄱ`, `ㅋ`, `ㄲ`). If NumLock is off, it is turned on and stays on. Password fields get digits from this board, so switch to the number pad or compact board there.
 - **Shift, Ctrl, Alt**: press once for the next key only, twice to lock until pressed again. For dragging or games that need a key held down, use "Keep held". Held keys are released by themselves after a set time.
 - **View only**: shows the layout without sending keys. "See-through" and "Click-through" let you keep it over another window. Opening the screen keyboard again turns click-through off.
