@@ -107,6 +107,17 @@ pub struct VoiceConfig {
     /// 시작할 때마다 읽는다 — 바꿔도 서비스를 다시 띄우지 않는다.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub model_options: std::collections::BTreeMap<String, VoiceModelOptions>,
+
+    /// 음성 키워드 — 이름·전문 용어처럼 미리 알려 줄 낱말, 중요한 것부터. 키워드를 받는 모델에만 넘기고,
+    /// 모델마다 `model_options.<모델>.keywords` 로 끈다. 듣기 시작할 때마다 읽는다.
+    /// 목록이 아니거나 문자열이 아닌 값은 버린다(설정 전체를 손상으로 보지 않게).
+    #[serde(default, skip_serializing_if = "Vec::is_empty", deserialize_with = "lenient_strings")]
+    pub keywords: Vec<String>,
+}
+
+fn lenient_strings<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    let v = serde_json::Value::deserialize(d)?;
+    Ok(v.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(str::to_string)).collect())
 }
 
 impl VoiceConfig {
@@ -146,6 +157,7 @@ impl Default for VoiceConfig {
             microphone: String::new(),
             key_interrupt: VoiceKeyInterrupt::default(),
             model_options: std::collections::BTreeMap::new(),
+            keywords: Vec::new(),
         }
     }
 }

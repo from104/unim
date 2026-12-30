@@ -118,7 +118,7 @@ fn answer(id: u64, r: Result<Recognized, AsrError>) -> Reply {
         Err(AsrError::Segment(SegmentError::TooShort)) => ("too_short", String::new()),
         Err(AsrError::Segment(SegmentError::TooLong)) => ("too_long", String::new()),
         Err(AsrError::Segment(SegmentError::NoOutput)) => ("no_output", String::new()),
-        Err(AsrError::Segment(SegmentError::Other(m))) => ("segment", m),
+        Err(AsrError::Segment(SegmentError::Lost(m) | SegmentError::Other(m))) => ("segment", m),
     };
     Reply::Failed {
         id,
@@ -127,6 +127,7 @@ fn answer(id: u64, r: Result<Recognized, AsrError>) -> Reply {
     }
 }
 
+#[allow(clippy::too_many_lines)] // 요청 종류마다 한 갈래
 fn run(engine: &dyn Engine, rx: &Receiver<In>, tokens: &Tokens) -> io::Result<()> {
     send(&Reply::Hello {
         protocol: PROTOCOL,
@@ -183,15 +184,25 @@ fn run(engine: &dyn Engine, rx: &Receiver<In>, tokens: &Tokens) -> io::Result<()
                             itn: c.itn,
                             lang_detect: c.lang_detect,
                             languages: c.languages,
+                            keywords: c.keywords,
                         }
                     }
                     Err(message) => Reply::LoadFailed { message },
                 })?;
             }
-            Request::Prefs { language, itn } => {
+            Request::Prefs {
+                language,
+                itn,
+                keywords,
+            } => {
+                let prefs = RunPrefs {
+                    language,
+                    itn,
+                    keywords,
+                };
                 let ignored = model
                     .as_mut()
-                    .map_or_else(Vec::new, |m| m.set_prefs(&RunPrefs { language, itn }));
+                    .map_or_else(Vec::new, |m| m.set_prefs(&prefs));
                 send(&Reply::Prefs { ignored })?;
             }
             Request::Recognize {
@@ -199,6 +210,7 @@ fn run(engine: &dyn Engine, rx: &Receiver<In>, tokens: &Tokens) -> io::Result<()
                 samples,
                 language,
                 timestamps,
+                no_keywords,
             } => {
                 let audio = std::mem::take(&mut pcm);
                 let cancel = lock(tokens)
@@ -213,6 +225,7 @@ fn run(engine: &dyn Engine, rx: &Receiver<In>, tokens: &Tokens) -> io::Result<()
                         "segment" => Timestamps::Segment,
                         _ => Timestamps::None,
                     },
+                    no_keywords,
                 };
                 let r = match model.as_mut() {
                     _ if audio.len() != samples => {

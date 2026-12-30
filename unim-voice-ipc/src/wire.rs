@@ -39,6 +39,8 @@ pub enum Request {
         language: Option<String>,
         #[serde(default)]
         itn: Option<bool>,
+        #[serde(default)]
+        keywords: Vec<String>,
     },
     Recognize {
         id: u64,
@@ -49,6 +51,8 @@ pub enum Request {
         /// `none`·`segment`·`word`
         #[serde(default)]
         timestamps: String,
+        #[serde(default)]
+        no_keywords: bool,
     },
     Cancel {
         id: u64,
@@ -72,6 +76,8 @@ pub enum Reply {
         lang_detect: bool,
         #[serde(default)]
         languages: Vec<String>,
+        #[serde(default)]
+        keywords: bool,
     },
     LoadFailed {
         message: String,

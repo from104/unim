@@ -4,6 +4,8 @@
 모델 조사는 [../research/2026-11-30-korean-asr-models.md](../research/2026-11-30-korean-asr-models.md)에 있다.
 이 문서에는 그 문서들에 없는 **해 보고 나서 알게 된 것**을 모은다.
 
+> **2026-12-30 정정**: 단어목록 기능을 「음성 키워드」(`engine.voice.keywords`)로 되살렸다. 키워드를 받는 모델에만 넘긴다. 설계는 `voice-model-options.md` 「키워드」.
+>
 > **2026-12-10 정정 (0.5.0)**: 배포하는 인식 모델은 Cohere Transcribe 2.0 / 2.0 Nano(Q4_K_M)뿐이다. whisper·Qwen 계열 모델과 단어목록(vocabulary) 기능은 제품에서 뺐다(Cohere 가 단어목록을 무시한다). 아래는 그 전에 실측한 기록으로, 그대로 둔다. `unim-voice --model <경로>` 로는 다른 GGUF 도 여전히 올린다.
 
 - 기현님 육성 녹음(`~/work/vibevoice-eval/audio/my*.wav`)은 개인정보다.

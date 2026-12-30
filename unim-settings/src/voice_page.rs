@@ -166,6 +166,8 @@ struct VoiceOpts {
     pub(super) map: std::collections::BTreeMap<String, unim::config::VoiceModelOptions>,
     /// 지금 화면에 보이는 모델의 옵션 키와 그 모델이 고를 수 있는 언어(콤보 순서).
     pub(super) shown: Option<(String, Vec<unim::config::VoiceLanguage>)>,
+    /// 음성 키워드(모든 모델이 함께 쓴다)
+    keywords: Vec<String>,
 }
 
 thread_local! {
@@ -234,6 +236,7 @@ fn voice_opts_store(ui: &SettingsWindow) {
                 .and_then(|i| langs.get(i).copied())
                 .unwrap_or_default(),
             itn: if caps.itn { itn_from_index(ui.get_voice_opt_itn_index()) } else { None },
+            keywords: (caps.keywords && !ui.get_voice_opt_keywords()).then_some(false),
         };
         let mut o = o;
         // 설정 파일에 손으로 적은, 이 모델이 고를 수 없는 언어는 화면이 한국어(첫 칸)로 보일 뿐이다 — 사용자가
@@ -261,6 +264,7 @@ fn voice_opts_show(ui: &SettingsWindow) {
         VOICE_OPTS.with(|st| st.borrow_mut().shown = None);
         ui.set_voice_opt_langs(string_model(Vec::new()));
         ui.set_voice_opt_itn_available(false);
+        ui.set_voice_opt_keywords_available(false);
         return;
     };
     let caps = unim::config::VoiceModel::parse(&key)
@@ -282,6 +286,8 @@ fn voice_opts_show(ui: &SettingsWindow) {
     ui.set_voice_opt_punct_index(punct_to_index(o.punctuation));
     ui.set_voice_opt_itn_available(caps.itn);
     ui.set_voice_opt_itn_index(itn_to_index(o.itn));
+    ui.set_voice_opt_keywords_available(caps.keywords);
+    ui.set_voice_opt_keywords(o.keywords_on());
     VOICE_OPTS.with(|st| st.borrow_mut().shown = Some((key, langs)));
 }
 
@@ -311,6 +317,64 @@ pub(super) fn push_voice_opts_models(ui: &SettingsWindow, prefer: &unim::config:
     ui.set_voice_opt_models(string_model(opt_labels));
     ui.set_voice_opt_model_index(i32::try_from(idx).unwrap_or(i32::MAX));
     voice_opts_show(ui);
+    push_keyword_note(ui);
+}
+
+/// 키워드 목록을 화면에 채운다.
+fn push_keywords(ui: &SettingsWindow) {
+    let words = VOICE_OPTS.with(|st| st.borrow().keywords.clone());
+    let items: Vec<slint::StandardListViewItem> =
+        words.iter().map(|k| slint::StandardListViewItem::from(SharedString::from(k.as_str()))).collect();
+    let last = i32::try_from(items.len()).unwrap_or(i32::MAX) - 1;
+    ui.set_voice_keyword_rows(slint::ModelRc::new(slint::VecModel::from(items)));
+    // 지운 자리(또는 마지막 줄)에 선택을 남긴다. 비면 -1.
+    ui.set_voice_keyword_selected(ui.get_voice_keyword_selected().min(last));
+}
+
+/// 지금 받아쓸 모델에 키워드가 들어가지 않으면 그 까닭을 카드에 보인다.
+pub(super) fn push_keyword_note(ui: &SettingsWindow) {
+    let tr = ui.global::<Tr>();
+    let mut m = voice_model_from_ui(ui);
+    if m.is_auto() {
+        #[cfg(any(target_os = "linux", windows))]
+        {
+            m = voice_models_ui::auto_pick_here(ui);
+        }
+        #[cfg(not(any(target_os = "linux", windows)))]
+        {
+            m = unim::voice_models::recommended_for(false, voice_engine_from_index(ui.get_voice_engine_index()));
+        }
+    }
+    let supported = unim::voice_models::option_caps(&m).is_some_and(|c| c.keywords);
+    let name = unim::voice_models::catalog_entry(&m).map_or_else(|| m.as_str().to_string(), |e| e.title.to_string());
+    let on = VOICE_OPTS.with(|st| st.borrow().map.get(m.as_str()).is_none_or(unim::config::VoiceModelOptions::keywords_on));
+    ui.set_voice_keyword_note(match (supported, on) {
+        (false, _) => tr.get_voice_kw_unsupported().replace("{0}", &name).into(),
+        (true, false) => tr.get_voice_kw_off().replace("{0}", &name).into(),
+        (true, true) => SharedString::new(),
+    });
+}
+
+/// 키워드 칸의 글을 목록에 더한다. 저장은 부른 쪽이 한다. 바뀐 것이 없으면 `false`.
+fn add_keyword(ui: &SettingsWindow) -> bool {
+    use unim::voice_models::keywords::{MAX_KEYWORDS, add_keywords, split_keywords};
+    let tr = ui.global::<Tr>();
+    let r = VOICE_OPTS.with(|st| add_keywords(&mut st.borrow_mut().keywords, &ui.get_voice_keyword_new()));
+    ui.set_voice_keyword_error(if r.over > 0 {
+        tr.get_voice_kw_full().replace("{0}", &MAX_KEYWORDS.to_string()).into()
+    } else if !r.rejected.is_empty() {
+        tr.get_voice_kw_rejected().replace("{0}", &r.rejected.join(", ")).into()
+    } else if r.added == 0 && split_keywords(&ui.get_voice_keyword_new()).next().is_some() {
+        tr.get_voice_kw_dup()
+    } else {
+        SharedString::new()
+    });
+    if r.added > 0 {
+        // 못 넣은 낱말만 칸에 남겨 고쳐 쓰게 한다.
+        ui.set_voice_keyword_new(if r.over > 0 { ui.get_voice_keyword_new() } else { r.rejected.join(", ").into() });
+        push_keywords(ui);
+    }
+    r.added > 0
 }
 
 /// 설정 파일의 모델 옵션을 상태로 들이고 화면을 채운다.
@@ -318,8 +382,10 @@ pub(super) fn load_voice_opts(ui: &SettingsWindow, v: &unim::config::VoiceConfig
     VOICE_OPTS.with(|st| {
         let mut st = st.borrow_mut();
         st.map = v.model_options.clone();
+        st.keywords.clone_from(&v.keywords);
         st.shown = None;
     });
+    push_keywords(ui);
     push_voice_opts_models(ui, &v.model);
 }
 
@@ -352,7 +418,12 @@ pub(super) fn revert_voice_to_ui(ui: &SettingsWindow, v: &unim::config::VoiceCon
 /// 화면 값을 상태에 넣고 설정에 옮긴다.
 pub(super) fn save_voice_opts(ui: &SettingsWindow, v: &mut unim::config::VoiceConfig) {
     voice_opts_store(ui);
-    v.model_options = VOICE_OPTS.with(|st| st.borrow().map.clone());
+    VOICE_OPTS.with(|st| {
+        let st = st.borrow();
+        v.model_options = st.map.clone();
+        v.keywords.clone_from(&st.keywords);
+    });
+    push_keyword_note(ui);
 }
 
 /// 마이크 조사 결과 — 목록(이름, 0 번 = 시스템 기본 = 빈 문자열). 콤보 번호 → 저장할 이름 변환에 쓴다.
@@ -447,6 +518,31 @@ pub(super) fn wire_voice(ui: &SettingsWindow) {
             if let Some(ui) = weak.upgrade() {
                 voice_opts_store(&ui);
                 voice_opts_show(&ui);
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_voice_keyword_add(move || {
+            if let Some(ui) = weak.upgrade()
+                && add_keyword(&ui)
+            {
+                ui.invoke_auto_save();
+            }
+        });
+    }
+    {
+        let weak = ui.as_weak();
+        ui.on_voice_keyword_remove(move |i| {
+            let (Some(ui), Ok(i)) = (weak.upgrade(), usize::try_from(i)) else { return };
+            let removed = VOICE_OPTS.with(|st| {
+                let k = &mut st.borrow_mut().keywords;
+                (i < k.len()).then(|| k.remove(i)).is_some()
+            });
+            if removed {
+                ui.set_voice_keyword_error(SharedString::new());
+                push_keywords(&ui);
+                ui.invoke_auto_save();
             }
         });
     }

@@ -247,6 +247,7 @@ impl Spec {
                 itn,
                 lang_detect,
                 languages,
+                keywords,
             } => Ok((
                 conn,
                 clean(&backend, 200),
@@ -254,6 +255,7 @@ impl Spec {
                     itn,
                     lang_detect,
                     languages: languages.iter().take(500).map(|l| clean(l, 50)).collect(),
+                    keywords,
                 },
             )),
             Reply::LoadFailed { message } => Err(clean(&message, 500)),
@@ -439,6 +441,7 @@ impl ProcessSpeech {
         conn.send(&Request::Prefs {
             language: p.language.clone(),
             itn: p.itn,
+            keywords: p.keywords.clone(),
         })
         .ok()?;
         match conn.wait(limits.start) {
@@ -488,7 +491,7 @@ impl ProcessSpeech {
     fn lost(&mut self, why: &str) -> AsrError {
         self.cut();
         self.crashes += 1;
-        AsrError::Segment(SegmentError::Other(why.to_string()))
+        AsrError::Segment(SegmentError::Lost(why.to_string()))
     }
 }
 
@@ -545,6 +548,7 @@ impl SpeechEngine for ProcessSpeech {
                 Timestamps::Word => "word",
             }
             .to_string(),
+            no_keywords: o.no_keywords,
         };
         let conn = self.conn()?;
         conn.send_bytes(audio);

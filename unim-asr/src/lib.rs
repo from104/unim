@@ -9,6 +9,7 @@
 //! (엔진), `vulkan`·`dynamic-backends`(transcribe.cpp 빌드 방식), `download`(받기), `capture`(마이크 목록·녹음 프로그램 넘김, Linux 용).
 
 pub mod catalog;
+pub mod keywords;
 mod types;
 
 pub use types::{Punctuation, VoiceBackend, VoiceEngine, VoiceLanguage, VoiceModel, VoiceModelOptions};

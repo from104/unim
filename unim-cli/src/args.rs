@@ -280,6 +280,29 @@ pub enum VoiceCommand {
         #[command(subcommand)]
         command: VoiceModelCommand,
     },
+    Keyword {
+        #[command(subcommand)]
+        command: VoiceKeywordCommand,
+    },
+}
+
+#[derive(Subcommand, Debug)]
+pub enum VoiceKeywordCommand {
+    List,
+    Add {
+        #[arg(required = true)]
+        words: Vec<String>,
+    },
+    Remove {
+        #[arg(required = true)]
+        words: Vec<String>,
+        #[arg(short, long)]
+        yes: bool,
+    },
+    Clear {
+        #[arg(short, long)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand, Debug)]
@@ -303,6 +326,8 @@ pub enum VoiceModelCommand {
         language: Option<String>,
         #[arg(long)]
         itn: Option<String>,
+        #[arg(long)]
+        keywords: Option<String>,
     },
 }
 

@@ -130,6 +130,11 @@ fn voice_model_options_roundtrip_and_lenient() {
     let back: Config = serde_json::from_str(&serde_json::to_string(&c).unwrap()).unwrap();
     assert_eq!(back.engine.voice.model_options, c.engine.voice.model_options);
     // 기본값으로 되돌리면 항목이 빠지고, 모두 빠지면 설정 파일에 키가 남지 않는다
+    let k: VoiceModelOptions = serde_json::from_str(r#"{"keywords":"off"}"#).unwrap();
+    assert!(!k.keywords_on() && VoiceModelOptions::default().keywords_on());
+    for (json, want) in [(r#"{"keywords":"하나"}"#, 0), (r#"{"keywords":["하나",3]}"#, 1)] {
+        assert_eq!(serde_json::from_str::<VoiceConfig>(json).unwrap().keywords.len(), want);
+    }
     let mut v = VoiceConfig::default();
     v.set_options_for("x", VoiceModelOptions { punctuation: Punctuation::StripAll, ..Default::default() });
     assert_eq!(v.model_options.len(), 1);

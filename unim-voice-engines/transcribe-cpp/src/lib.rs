@@ -69,8 +69,8 @@ fn gpu_devices() -> Vec<GpuDevice> {
 }
 
 struct Asr {
-    // 세션이 쓰는 동안 모델 핸들을 살려 둔다.
-    _model: Model,
+    // 세션이 쓰는 동안 모델 핸들을 살려 둔다. 키워드 길이를 잴 때도 쓴다.
+    model: Model,
     session: Session,
     options: RunOptions,
     /// 실제로 올라간 백엔드 이름(로그용)
@@ -109,6 +109,7 @@ impl Asr {
                     itn: model.supports(Feature::Itn),
                     lang_detect: c.supports_language_detect,
                     languages: c.languages,
+                    keywords: model.supports(Feature::Vocabulary),
                 },
                 match c.max_timestamp_kind {
                     TimestampKind::Word | TimestampKind::Token => Timestamps::Word,
@@ -123,7 +124,7 @@ impl Asr {
         let abort = transcribe_cpp::CancelToken::new();
         session.set_cancel_token(&abort);
         let mut asr = Self {
-            _model: model,
+            model,
             session,
             options,
             backend_name,
@@ -150,6 +151,31 @@ impl Asr {
         }
     }
 
+    /// 키워드를 라이브러리에 넘길 꼴로 바꾼다.
+    ///
+    /// Whisper 는 라이브러리가 낱말을 쉼표로 잇는데, 그러면 모델이 그 문체를 따라 쉬는 곳마다 쉼표를 찍는다
+    /// (2026-11-29 실측). 그래서 띄어쓰기로 이은 한 덩어리로 넘긴다. 자리를 넘는 덩어리는 라이브러리가 통째로
+    /// 버리므로 앞에서부터 들어가는 만큼만 잇는다. 다른 구조는 라이브러리가 알아서 잇고 자른다.
+    fn vocabulary_for(&self, keywords: &[String], ignored: &mut Vec<String>) -> Vec<String> {
+        if keywords.is_empty() {
+            return Vec::new();
+        }
+        if !self.caps.keywords {
+            ignored.push("키워드를 받지 않는 모델".to_string());
+            return Vec::new();
+        }
+        if self.model.arch() != "whisper" {
+            return keywords.to_vec();
+        }
+        let (joined, n) = join_within(keywords, |s| {
+            self.model.tokenize(&format!(" {s}")).is_ok_and(|t| t.len() <= WHISPER_PROMPT_TOKENS)
+        });
+        if n < keywords.len() {
+            ignored.push(format!("키워드가 길어 앞의 {n}개만 쓴다"));
+        }
+        if joined.is_empty() { Vec::new() } else { vec![joined] }
+    }
+
     /// 청한 시각을 모델이 낼 수 있는 만큼으로 줄인다.
     fn timestamps_for(&self, want: Timestamps) -> TimestampKind {
         let rank = |t: Timestamps| match t {
@@ -163,6 +189,22 @@ impl Asr {
             Timestamps::Word => TimestampKind::Word,
         }
     }
+}
+
+/// Whisper 가 앞글로 받는 토큰 수(문맥 448 의 절반 - 1)에 조금 여유를 둔 값.
+const WHISPER_PROMPT_TOKENS: usize = 220;
+
+/// 앞에서부터 띄어쓰기로 이어 `fits` 가 참인 데까지. (이은 글, 들어간 수)
+fn join_within(words: &[String], fits: impl Fn(&str) -> bool) -> (String, usize) {
+    let mut out = String::new();
+    for (i, w) in words.iter().enumerate() {
+        let next = if out.is_empty() { w.clone() } else { format!("{out} {w}") };
+        if !fits(&next) {
+            return (out, i);
+        }
+        out = next;
+    }
+    (out, words.len())
 }
 
 fn ms(t: i64) -> u32 {
@@ -214,6 +256,9 @@ impl SpeechEngine for Asr {
         if let Some(l) = o.language {
             options.language = Some(self.language_for(l));
         }
+        if o.no_keywords {
+            options.vocabulary.clear();
+        }
         options.timestamps = self.timestamps_for(o.timestamps);
         self.abort.reset();
         let hook = o.cancel.map(|c| {
@@ -257,6 +302,7 @@ impl SpeechEngine for Asr {
             }
             None => Itn::Default,
         };
+        self.options.vocabulary = self.vocabulary_for(&prefs.keywords, &mut ignored);
         ignored
     }
 }

@@ -96,4 +96,4 @@ Glasslet Scribe(녹취·회의록) 설계가 요청한 것이다. UNIM 동작은
 
 ## 모델별 옵션 (2026-12-19)
 
-문장부호·받아쓰기 언어·숫자 변환(ITN)을 모델마다 따로 둔다. 설계·실측·배선은 `voice-model-options.md`. 엔진 쪽 계약은 `SpeechEngine::capabilities()`·`set_prefs()`(기본 구현은 아무것도 하지 않는다)이다. 문장부호는 엔진 밖 `pipeline::transcribe_with` 가 처리한다. 새 엔진은 두 메서드를 구현하지 않아도 되지만 구현하지 않으면 언어·ITN 옵션은 효과가 없다.
+문장부호·받아쓰기 언어·숫자 변환(ITN)을 모델마다 따로 둔다. 설계·실측·배선은 `voice-model-options.md`. 엔진 쪽 계약은 `SpeechEngine::capabilities()`·`set_prefs()`(기본 구현은 아무것도 하지 않는다)이다. 문장부호는 엔진 밖 `pipeline::transcribe_with` 가 처리한다. 새 엔진은 두 메서드를 구현하지 않아도 되지만 구현하지 않으면 언어·ITN 옵션은 효과가 없다. 음성 키워드(`RunPrefs.keywords`)도 `set_prefs` 로 받는다. 받을 수 있는 엔진은 `ModelCaps.keywords` 를 참으로 돌려주고, `RecognizeOptions.no_keywords` 가 오면 그 구간만 키워드 없이 푼다.

@@ -159,6 +159,7 @@ pub struct CatalogEntry {
 
 /// 카탈로그 모델이 받는 옵션([`crate::VoiceModelOptions`]). 문장부호 처리는 모든 모델이 받는다.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(clippy::struct_excessive_bools)] // 서로 무관한 지원 여부
 pub struct OptionCaps {
     /// 숫자 변환(ITN) 스위치
     pub itn: bool,
@@ -166,15 +167,19 @@ pub struct OptionCaps {
     pub auto_language: bool,
     /// 영어(`en`)를 보인다.
     pub english: bool,
+    /// 음성 키워드를 받는다(엔진의 낱말 목록·프롬프트).
+    pub keywords: bool,
 }
 
 impl OptionCaps {
     /// 한국어 고정만(언어 옵션을 보이지 않는다).
-    pub const KO_ONLY: OptionCaps = OptionCaps { itn: false, auto_language: false, english: false };
+    pub const KO_ONLY: OptionCaps = OptionCaps { itn: false, auto_language: false, english: false, keywords: false };
+    /// 한국어 고정이고 키워드를 받는다.
+    pub const KO_KEYWORDS: OptionCaps = OptionCaps { keywords: true, ..OptionCaps::KO_ONLY };
     /// 인식 옵션이 없는 모델(언어 판별 모델 등).
-    pub const NONE: OptionCaps = OptionCaps { itn: false, auto_language: false, english: false };
+    pub const NONE: OptionCaps = OptionCaps { itn: false, auto_language: false, english: false, keywords: false };
     /// 카탈로그 밖 파일 — 모델을 모르니 다 보이고, 못 하는 옵션은 엔진이 무시한다.
-    pub const UNKNOWN: OptionCaps = OptionCaps { itn: true, auto_language: true, english: true };
+    pub const UNKNOWN: OptionCaps = OptionCaps { itn: true, auto_language: true, english: true, keywords: true };
 }
 
 /// PL-HFT 모델 공통 고지 끝부분(학습 데이터 출처 + 용도 제한). 고지 문구는 배포처가 정한 그대로다.
@@ -215,7 +220,7 @@ pub const CATALOG: [CatalogEntry; 6] = [
         subdir: None,
         kind: None,
         max_secs: None,
-        options: OptionCaps { itn: false, auto_language: true, english: true },
+        options: OptionCaps { itn: false, auto_language: true, english: true, keywords: false },
     },
     CatalogEntry {
         id: "cohere-transcribe-2.0-nano",
@@ -238,7 +243,7 @@ pub const CATALOG: [CatalogEntry; 6] = [
         subdir: None,
         kind: None,
         max_secs: None,
-        options: OptionCaps { itn: false, auto_language: true, english: true },
+        options: OptionCaps { itn: false, auto_language: true, english: true, keywords: false },
     },
     // 개발자 육성 40문장(2026-12-18): 글자 오류율 3.8%(Cohere 2.0 4.6%, Nano 14.4%). CPU 로 1초 음성에 1.7초.
     // ITN 스위치가 없어 숫자를 한글로 적을 때가 있다(「오 분」).
@@ -264,7 +269,7 @@ pub const CATALOG: [CatalogEntry; 6] = [
         kind: None,
         // 구음장애판과 같은 구조라 같은 길이 제한으로 자른다(말 구간이 29.5초를 넘을 때만 쓰인다).
         max_secs: Some(29.5),
-        options: OptionCaps { itn: false, auto_language: true, english: true },
+        options: OptionCaps { itn: false, auto_language: true, english: true, keywords: true },
     },
     CatalogEntry {
         id: "qwen3-asr-0.6b-ko-dysarthria",
@@ -292,7 +297,7 @@ pub const CATALOG: [CatalogEntry; 6] = [
         subdir: None,
         kind: None,
         max_secs: Some(29.5),
-        options: OptionCaps::KO_ONLY,
+        options: OptionCaps::KO_KEYWORDS,
     },
     CatalogEntry {
         id: "whisper-large-v3-turbo-ko-dysarthria",
@@ -321,7 +326,7 @@ pub const CATALOG: [CatalogEntry; 6] = [
         subdir: None,
         kind: None,
         max_secs: Some(29.5),
-        options: OptionCaps::KO_ONLY,
+        options: OptionCaps::KO_KEYWORDS,
     },
     // 개발자 육성 글자 오류율 11.2%(2026-12-28, 40문장 가운데 하나는 빈칸). 가장 작고(38 MB, 메모리 125 MB 안팎)
     // 빠르다. 자동 순서는 GPU 맨 뒤, CPU 로는 너무 느린 Cohere 2.0 앞. 엔진은 별도 프로그램이다(voice-engine-process.md).
@@ -352,7 +357,7 @@ pub const CATALOG: [CatalogEntry; 6] = [
         kind: None,
         // 엔진 프로그램에 한 번에 보낼 수 있는 소리는 262초다(unim-voice-ipc 의 MAX_AUDIO).
         max_secs: Some(240.0),
-        options: OptionCaps::KO_ONLY,
+        options: OptionCaps::KO_KEYWORDS,
     },
 ];
 

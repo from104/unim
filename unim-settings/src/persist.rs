@@ -281,7 +281,16 @@ pub(super) fn merge_ui_owned(disk: &mut Config, ui: &Config) {
     // 모델별 옵션은 CLI(`unim-cli voice model option`)도 직접 쓰므로 키 단위로 합친다 — 이 창에서 바꾼 모델의
     // 항목만 덮고, 창이 열린 동안 밖에서 바꾼 다른 모델의 항목은 남긴다.
     let disk_opts = d.voice.model_options.clone();
-    merge_field(&mut d.voice, be.map(|e| &e.voice), &u.voice);
+    // 필드마다 합친다 — 키워드 하나를 더해도 창이 열린 동안 CLI 가 바꾼 모델·장치를 되돌리지 않게.
+    let bv = be.map(|e| &e.voice);
+    merge_field(&mut d.voice.toggle_keys, bv.map(|v| &v.toggle_keys), &u.voice.toggle_keys);
+    merge_field(&mut d.voice.backend, bv.map(|v| &v.backend), &u.voice.backend);
+    merge_field(&mut d.voice.engine, bv.map(|v| &v.engine), &u.voice.engine);
+    merge_field(&mut d.voice.model, bv.map(|v| &v.model), &u.voice.model);
+    merge_field(&mut d.voice.bar_visible, bv.map(|v| &v.bar_visible), &u.voice.bar_visible);
+    merge_field(&mut d.voice.beep, bv.map(|v| &v.beep), &u.voice.beep);
+    merge_field(&mut d.voice.microphone, bv.map(|v| &v.microphone), &u.voice.microphone);
+    merge_field(&mut d.voice.key_interrupt, bv.map(|v| &v.key_interrupt), &u.voice.key_interrupt);
     let base_opts = be.map(|e| &e.voice.model_options);
     let mut merged = disk_opts;
     let keys: std::collections::BTreeSet<&String> =
@@ -291,14 +300,28 @@ pub(super) fn merge_ui_owned(disk: &mut Config, ui: &Config) {
         if base_opts.is_some_and(|b| b.get(k) == ui_v) {
             continue; // 이 창에서 안 바꿈 — 디스크 값 유지
         }
-        match ui_v {
-            Some(v) => {
-                merged.insert(k.clone(), v.clone());
-            }
-            None => {
-                merged.remove(k);
-            }
+        // 옵션 하나씩 — 이 창에서 문장부호만 바꿨으면 CLI 가 바꾼 키워드 쓰기는 남긴다.
+        let (base, new) = (base_opts.and_then(|b| b.get(k)).cloned(), ui_v.cloned().unwrap_or_default());
+        let base = base_opts.map(|_| base.unwrap_or_default());
+        let o = merged.entry(k.clone()).or_default();
+        merge_field(&mut o.itn, base.as_ref().map(|b| &b.itn), &new.itn);
+        merge_field(&mut o.punctuation, base.as_ref().map(|b| &b.punctuation), &new.punctuation);
+        merge_field(&mut o.language, base.as_ref().map(|b| &b.language), &new.language);
+        merge_field(&mut o.keywords, base.as_ref().map(|b| &b.keywords), &new.keywords);
+        if o.is_default() {
+            merged.remove(k);
         }
     }
     d.voice.model_options = merged;
+    // 키워드도 CLI(`unim-cli voice keyword`)가 쓴다 — 이 창에서 넣고 뺀 낱말만 옮긴다.
+    let base_kw = be.map(|e| e.voice.keywords.as_slice()).unwrap_or_default();
+    let mut kw = std::mem::take(&mut d.voice.keywords);
+    let has = unim::voice_models::keywords::contains;
+    kw.retain(|k| !has(base_kw, k) || has(&u.voice.keywords, k));
+    for k in u.voice.keywords.iter().filter(|k| !has(base_kw, k)) {
+        if !has(&kw, k) {
+            kw.push(k.clone());
+        }
+    }
+    d.voice.keywords = kw;
 }

@@ -111,6 +111,11 @@ export global Tr {
     out property <string> voice-opt-lang-en: @tr("영어");
     out property <string> voice-opt-lang-auto: @tr("자동 판별");
     out property <string> voice-opt-desc: @tr("고른 모델에만 적용됩니다. 모델이 지원하지 않는 항목은 보이지 않아요. 다음에 음성 입력을 켤 때부터 반영됩니다.");
+    out property <string> voice-kw-unsupported: @tr("지금 쓰는 모델({0})은 키워드를 받지 않아 적용되지 않습니다. Qwen3-ASR, Whisper, TinyASR 모델을 고르면 쓸 수 있어요.", "{0}");
+    out property <string> voice-kw-off: @tr("지금 쓰는 모델({0})은 「모델 옵션」에서 키워드 쓰기를 꺼 두었습니다.", "{0}");
+    out property <string> voice-kw-full: @tr("키워드는 {0}개까지 넣을 수 있어요.", "{0}");
+    out property <string> voice-kw-rejected: @tr("쓸 수 없는 키워드: {0} (40자까지, < > [ ] | 는 넣을 수 없어요)", "{0}");
+    out property <string> voice-kw-dup: @tr("이미 있는 키워드입니다.");
     out property <string> voice-state-missing: @tr("받지 않음");
     out property <string> voice-state-partial: @tr("받다 멈춤 ({0}%)", "{0}");
     out property <string> voice-state-downloading: @tr("{0}% · {1} / {2}", "{0}", "{1}", "{2}");

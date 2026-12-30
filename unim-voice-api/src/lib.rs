@@ -55,6 +55,8 @@ pub struct RecognizeOptions<'a> {
     /// 켜 두면 실행 중에 멈출 수 있다. 멈추면 [`AsrError::Cancelled`].
     pub cancel: Option<&'a CancelToken>,
     pub timestamps: Timestamps,
+    /// 이번 구간만 [`RunPrefs::keywords`] 를 쓰지 않는다.
+    pub no_keywords: bool,
 }
 
 /// 실행 중 인식을 멈추는 표. 복제본끼리 같은 상태를 나눈다.
@@ -158,6 +160,8 @@ pub enum SegmentError {
     TooLong,
     /// 출력이 상한에 닿거나 되풀이로 멈췄는데 살릴 글이 없다.
     NoOutput,
+    /// 별도 프로그램인 엔진이 죽었거나 답하지 않아 끊었다. 다음 구간 때 다시 띄운다. 같은 구간을 다시 풀지 않는다.
+    Lost(String),
     /// 그 밖의 실행 실패.
     Other(String),
 }
@@ -179,7 +183,7 @@ impl std::fmt::Display for AsrError {
             AsrError::Segment(SegmentError::TooShort) => f.write_str("구간이 너무 짧다"),
             AsrError::Segment(SegmentError::TooLong) => f.write_str("구간이 너무 길다"),
             AsrError::Segment(SegmentError::NoOutput) => f.write_str("출력이 멈췄고 살릴 글이 없다"),
-            AsrError::Segment(SegmentError::Other(m)) => write!(f, "인식 실패: {m}"),
+            AsrError::Segment(SegmentError::Lost(m) | SegmentError::Other(m)) => write!(f, "인식 실패: {m}"),
             AsrError::Cancelled => f.write_str("멈춤"),
             AsrError::Fatal(m) => write!(f, "엔진 오류: {m}"),
         }
@@ -231,6 +235,8 @@ pub struct ModelCaps {
     pub lang_detect: bool,
     /// 알아듣는 언어(ISO 639-1). 비어 있으면 모른다.
     pub languages: Vec<String>,
+    /// 키워드([`RunPrefs::keywords`])를 받는다.
+    pub keywords: bool,
 }
 
 /// 실행마다 바꿀 수 있는 인식 옵션. 모델을 다시 올리지 않고 바꾼다.
@@ -240,11 +246,13 @@ pub struct RunPrefs {
     pub language: Option<String>,
     /// 숫자 변환. `None` 은 모델 기본값. 스위치가 없는 모델은 무시한다.
     pub itn: Option<bool>,
+    /// 미리 알려 줄 낱말(이름·전문 용어), 중요한 것부터. 못 받는 모델은 무시한다.
+    pub keywords: Vec<String>,
 }
 
 impl Default for RunPrefs {
     fn default() -> Self {
-        Self { language: Some("ko".to_string()), itn: None }
+        Self { language: Some("ko".to_string()), itn: None, keywords: Vec::new() }
     }
 }
 

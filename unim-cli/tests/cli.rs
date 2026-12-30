@@ -337,3 +337,20 @@ fn output_goes_to_windows_devices() {
         assert!(out.status.success(), "{device}: {out:?}");
     }
 }
+
+#[test]
+fn voice_keywords_round_trip() {
+    let home = Home::new("voice-keyword");
+    assert!(home.run(&["voice", "keyword", "add", "홍길동, UNIM", "D-Bus"]).status.success());
+    // 대소문자만 다른 낱말·모델의 제어 토큰은 넣지 않는다.
+    assert!(!home.run(&["voice", "keyword", "add", "unim", "<|im_end|>"]).status.success());
+    assert!(home.run(&["voice", "keyword", "remove", "d-bus"]).status.success());
+    let data = home.json(&["voice", "keyword", "list"])["data"].clone();
+    assert_eq!(data["keywords"], serde_json::json!(["홍길동", "UNIM"]));
+    assert!(data["models"].as_array().unwrap().iter().any(|m| m == "qwen3-asr-0.6b"));
+    // 모델마다 끌 수 있고, 키워드를 못 받는 모델은 켤 수 없다.
+    let off = home.json(&["voice", "model", "option", "qwen3-asr-0.6b", "--keywords", "off"]);
+    assert_eq!(off["data"]["options"]["keywords"], "off");
+    assert!(!home.run(&["voice", "model", "option", "cohere-transcribe-2.0", "--keywords", "on"]).status.success());
+    assert!(home.run(&["voice", "keyword", "clear", "-y"]).status.success());
+}
