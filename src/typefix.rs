@@ -22,6 +22,7 @@ use std::collections::HashMap;
 pub struct KoreanSimulator {
     keyboard_map: HashMap<char, JamoEnum>,
     key_meta: HashMap<char, crate::keystroke::profile::KeyMeta>,
+    symbols: HashMap<char, char>,
     context: HangulInputContext,
     /// 자판 프로필의 조합 규칙 `(앞, 뒤, 결과)` — 키열 탐색의 가지치기용.
     combos: Vec<(String, String, String)>,
@@ -106,6 +107,7 @@ impl KoreanSimulator {
         };
         let keyboard_map = resolved.keyboard_map;
         let key_meta = resolved.key_meta;
+        let symbols = resolved.symbols;
         let combos = resolved.combos;
 
         let mut context = crate::input_engine::build_korean_context(&registry, config, composer_type);
@@ -115,6 +117,7 @@ impl KoreanSimulator {
         Self {
             keyboard_map,
             key_meta,
+            symbols,
             context,
             combos,
         }
@@ -204,9 +207,9 @@ impl KoreanSimulator {
                     self.context.process_jamo_with_meta(jamo, meta);
                 }
                 None => {
-                    // 자모 매핑이 없는 문자는 그대로 통과
+                    // 자모가 없는 자리는 엔진처럼 QWERTY 자리의 글자를 낸다. 글쇠가 아닌 글자는 그대로 통과한다.
                     self.context.commit();
-                    self.context.append_to_committed(c);
+                    self.context.append_to_committed(self.symbols.get(&c).copied().unwrap_or(c));
                 }
             }
         }
@@ -251,6 +254,8 @@ pub fn kor_to_eng(text: &str, korean_layout: &str, english_layout: &str) -> Stri
 pub struct KorToEng {
     keymap: crate::keystroke::ResolvedKoreanKeymap,
     galma: bool,
+    /// 한글 상태에서 나온 부호 → 그 글쇠의 영문 자판 글자(`symbols` 의 반대).
+    symbol_keys: HashMap<char, char>,
     sim: KoreanSimulator,
     seen: HashMap<char, String>,
 }
@@ -261,7 +266,15 @@ impl KorToEng {
         let en_keymap = crate::config::english_layout_keymap_name(english_layout);
         let keymap = crate::keystroke::resolve_korean_keymap(korean_layout, &en_keymap);
         let galma = keymap.key_meta.values().any(|m| m.galma.as_ref().is_some_and(|g| !g.is_empty()));
-        Self { keymap, galma, sim: KoreanSimulator::from_layouts(korean_layout, english_layout), seen: HashMap::new() }
+        // 자판이 따로 정한 글쇠로 나오는 부호는 배열 표가 먼저다. 세벌식 순아래의 빈 Shift 자리에서는 영문자도
+        // 나오지만, 글에 섞인 영문자는 영문으로 친 것이므로 그대로 둔다.
+        let symbol_keys = keymap
+            .symbols
+            .iter()
+            .filter(|&(_, &out)| !out.is_alphabetic() && !keymap.keyboard_map.values().any(|j| *j == JamoEnum::Special(out)))
+            .map(|(&key, &out)| (out, key))
+            .collect();
+        Self { keymap, galma, symbol_keys, sim: KoreanSimulator::from_layouts(korean_layout, english_layout), seen: HashMap::new() }
     }
 
     pub fn convert(&mut self, text: &str) -> String {
@@ -277,6 +290,9 @@ impl KorToEng {
     }
 
     fn keys_for(&mut self, c: char) -> String {
+        if let Some(key) = self.symbol_keys.get(&c) {
+            return key.to_string();
+        }
         let by_table = korean_to_keystrokes(&c.to_string(), &self.keymap.keyboard_map, self.keymap.is_three_bul);
         if split_syllable(c).is_none() {
             return by_table;

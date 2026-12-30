@@ -7,6 +7,7 @@ use unim::config::{Config, InputCategory, english_layout_home_row_labels, englis
 use unim::input_engine::InputEngine;
 use unim::keycode::{KeyCode as K, ModifierState};
 use unim::keystroke::profile::ProfileRegistry;
+use unim::typefix::{KorToEng, KoreanSimulator};
 use unim::typefix_blacklist::Blacklist;
 use unim::keystroke::{EnglishKeymap, cached_english_keymap, user_english_layouts};
 
@@ -33,6 +34,57 @@ fn type_keys(e: &mut InputEngine, c: &Config, mode: InputCategory, keys: &[(K, b
 fn run(english: &str, korean: &str, mode: InputCategory, keys: &[(K, bool)]) -> String {
     let c = config(english, korean);
     type_keys(&mut InputEngine::new(&c), &c, mode, keys)
+}
+
+/// 내장·사용자 영문 자판의 모든 글쇠가 한글 상태에서 QWERTY 와 같은 글자를 내는지. 사용자 자판을 써 둔 뒤 부른다.
+fn check_korean_positions() {
+    use InputCategory::{English, Korean};
+    // 자모가 없는 자리의 부호·숫자도 영문 자판과 상관없이 QWERTY 자리대로 나온다(Dvorak 의 `.` 자리에서 `v` 가
+    // 나오던 결함). 글자열로 바꾸는 쪽(자동 오타 교정·선택한 글 바꾸기)도 엔진과 같아야 한다.
+    let all: Vec<K> = (1..60).map(K::from_evdev_keycode).filter(|k| k.is_character_key() && *k != K::Space).collect();
+    assert_eq!(all.len(), 47);
+    let strokes: Vec<(K, bool)> = all.iter().flat_map(|&k| [(k, false), (k, true)]).collect();
+    let each_key = |english: &str, korean: &str| -> Vec<String> {
+        let c = config(english, korean);
+        let mut e = InputEngine::new(&c);
+        strokes
+            .iter()
+            .map(|&key| {
+                let out = type_keys(&mut e, &c, Korean, &[key]);
+                e.reset();
+                out
+            })
+            .collect()
+    };
+    for korean in ["ko_2bulstd", "ko_2bul_noshift", "ko_3bul390", "ko_3bul_noshift", "ko_3bul_p3", "ko_3bul_anmatae"] {
+        let expected = each_key("qwerty", korean);
+        for name in ["dvorak", "colemak", "colemak_dh", "workman", "my_swap", "my_dvorak", "my_twice", "my_same"] {
+            assert_eq!(each_key(name, korean), expected, "{name} {korean}");
+            let keymap = EnglishKeymap::for_layout(&ProfileRegistry::new(), name);
+            let mut to_korean = KoreanSimulator::from_layouts(korean, name);
+            let mut to_keys = KorToEng::new(korean, name);
+            // 띄어쓰기와 글에 섞인 영문자는 그대로 둔다.
+            assert_eq!(to_korean.convert(" "), " ", "{name} {korean}");
+            assert_eq!(to_keys.convert("FREE Q"), "FREE Q", "{name} {korean}");
+            for (&(k, shift), out) in strokes.iter().zip(&expected) {
+                let typed = keymap.get_char(k, shift).unwrap();
+                if keymap.is_shared(typed) {
+                    continue;
+                }
+                let typed = typed.to_string();
+                assert_eq!(&to_korean.convert(&typed), out, "{name} {korean} {k:?} {shift}");
+                if korean == "ko_2bulstd" && out.is_ascii() {
+                    assert_eq!(to_keys.convert(out), typed, "{name} {k:?} {shift}");
+                }
+            }
+        }
+    }
+    assert_eq!(run("dvorak", "ko_2bulstd", Korean, &[(K::R, false), (K::K, false), (K::Period, false)]), "가.");
+    // Colemak·Workman 자판 파일의 `}` 앞에 빈칸이 있어 영문 상태에서 빈칸이 나오던 결함.
+    for name in ["colemak", "colemak_dh", "workman"] {
+        assert_eq!(run(name, "ko_2bulstd", English, &[(K::BracketRight, true)]), "}", "{name}");
+    }
+    assert_eq!(run("colemak", "ko_2bulstd", Korean, &[(K::Semicolon, false), (K::Semicolon, true)]), ";:");
 }
 
 #[test]
@@ -82,9 +134,7 @@ fn user_english_layout_is_used_everywhere() {
             assert_eq!(run(name, korean, Korean, keys), run("qwerty", korean, Korean, keys), "{name} {korean}");
         }
     }
-    // 두벌식이 쓰지 않는 자리는 영문 자판의 글자를 낸다.
-    assert_eq!(run("my_dvorak", "ko_2bulstd", Korean, &[(K::Minus, false)]), "[");
-    assert_eq!(run("my_same", "ko_2bulstd", Korean, &[(K::Semicolon, false)]), "s");
+    check_korean_positions();
 
     // 어느 글쇠를 눌렀는지 알 수 없는 글자가 섞이면 교정하지 않는다(ㅂㅈ 자리의 `q` 를 ㅁ 으로 볼 수 있다).
     let forward = |name: &str, keys: &[K]| {
