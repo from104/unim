@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 ## [Unreleased]
 
+## [0.5.3] 2026-12-31
+
 ### Added
 
 #### Screen keyboard
@@ -62,7 +64,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 #### Installation and stability
 
 - Windows: the MSI rolled back with error 1603 on PCs without the Visual C++ Redistributable, such as a fresh Windows 11. The installer now carries the runtime it needs, so nothing has to be installed first
-- Linux: a single malformed D-Bus message (sent by any program running as you) could leave the daemon, XIM, pure Wayland, popup or voice process running but no longer answering, so Korean input stopped until you logged in again (zbus advisory RUSTSEC-2026-0724). They now notice the lost connection and restart within a few seconds. X11 apps that were already open may need a restart to type Korean again
+- Linux: a single malformed D-Bus message (sent by any program running as you) could leave the daemon, XIM, pure Wayland, popup or voice process running but no longer answering, so Korean input stopped until you logged in again (zbus advisory RUSTSEC-2026-0724). Such a message no longer stops them, and if the connection is lost for another reason they restart within a few seconds. X11 apps that were already open may need a restart to type Korean again
 - Linux: when the tray icon started before the daemon was running, the icon never appeared and stayed stuck. The first request that woke the daemon got no reply
 - `install.sh`: updating from 0.5.2 or later on GNOME no longer tells you to log out and back in
 
@@ -72,6 +74,7 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 - Running several `unim-cli` commands at the same time could lose changes to settings, snippets, word lists and the Hanja dictionary
 - Linux: changing one setting could bring back old values of settings changed just before with `unim-cli config`, an AutoTypeFix shortcut or by editing the file
 - Settings: switches, drop-downs, sliders and presets no longer look applied when saving fails. They go back to the saved values and the reason is shown at the bottom. Text you typed in a field is kept and goes in with the next save
+- Windows: saving in the fallback settings dialog no longer replaces a layout you added yourself with a built-in one
 - GNOME extension: if the daemon could not hand over the settings at startup (for example when the settings file was briefly unreadable), shortcuts, automatic English switching and notification settings stayed inactive until a setting was changed. The extension now keeps asking until it gets them
 
 #### AutoTypeFix and Korean/English conversion
@@ -102,11 +105,14 @@ The format is based on [Keep a Changelog] and this project follows [Semantic Ver
 
 #### Not fixed yet
 
+- AutoTypeFix: in English mode, contractions (`didn't`), words with punctuation attached (`work.`) and names missing from the English dictionary (`American`) can be wrongly turned into Korean. Press `Ctrl+Z` right away to undo it, or turn correction off for a while with `Shift+F8` when typing a lot of English
 - Snippets: in Chrome on Windows, a text with several lines loses its line breaks
 - AutoTypeFix: in Telegram on Windows, correcting the first word right after switching between Korean and English can leave the last syllable unfinished (`dkssud` becomes `안녀ㅇ`). This was not rechecked in Telegram with the released build. It does not happen in Windows Terminal or WPF apps
 
 #### Known limits
 
+- The new default shortcuts `Ctrl+Shift+O` (screen keyboard) and `Ctrl+Shift+K` (typing with the numeric keypad) act before anything an app does with the same keys. If they clash, change or clear them in the settings app. On Windows, the screen keyboard shortcut does not work while another program holds `Ctrl+Shift+O` as a global hotkey
+- Voice input: if you upgrade while still using the voice program of 0.5.1, the recognition model may have changed. Version 0.5.1 reads the old settings file (`config.yaml`), and 0.5.2 and later read `config.json`. If it differs, choose your model again under Voice Input in the settings app
 - Snippets: Windows apps that never show committed text to the input method (IMM32 apps such as KakaoTalk, Hancom Hangul and Telegram) are handled by remembering what you just typed. The two dots of `..` must follow each other within 0.25 seconds, and moving or pressing the mouse while typing the abbreviation cancels it. Texts with line breaks or tabs, or longer than 500 characters, do not expand there. Standard legacy fields (WinForms and others) do not expand at all. When nothing expands, the abbreviation you typed stays as is. KakaoTalk has not been tested yet (Telegram and Hancom Hangul have)
 - Dubeolsik no-shift: where the previous, already committed syllable cannot be rewritten (apps connected through IBus, legacy fields and IMM32 apps other than terminals on Windows), typing the vowel once more does not pull the final consonant and leaves the text as typed. In Windows terminals, moving or clicking the mouse while typing the word also stops the pull
 - Ahnmatae chord input: the chord window is measured from the first key. Slowly overlapped chords of many keys can split into two syllables; widen the window in settings if that happens

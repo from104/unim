@@ -191,7 +191,7 @@ li { margin: 0.35rem 0; }
 <body>
 <div class="wrap">
 <header class="topbar">
-  <span class="brand">UNIM 도움말 <span class="ver">v0.5.2</span></span>
+  <span class="brand">UNIM 도움말 <span class="ver">v0.5.3</span></span>
   <a class="langswitch" href="unim-help-en.html">English</a>
 </header>
 
@@ -218,6 +218,7 @@ li { margin: 0.35rem 0; }
 </li>
 <li><a href="#keyboard-shortcuts">키보드 단축키 가이드</a>
 <ol>
+<li><a href="#keyboard-shortcuts--화면-키보드와-숫자패드-단축키">화면 키보드와 숫자패드 단축키</a></li>
 <li><a href="#keyboard-shortcuts--windows--unim이-직접-가로채는-단축키">Windows — UNIM이 직접 가로채는 단축키</a></li>
 <li><a href="#keyboard-shortcuts--windows--언어바트레이-인디케이터-조작">Windows — 언어바(트레이 인디케이터) 조작</a></li>
 <li><a href="#keyboard-shortcuts--windows--설정-창-여는-법">Windows — 설정 창 여는 법</a></li>
@@ -261,13 +262,14 @@ li { margin: 0.35rem 0; }
 <li><a href="#faq--q38-음성-입력은-내-목소리를-어딘가로-보내나요-모델은-왜-따로-받나요">Q38. 음성 입력은 내 목소리를 어딘가로 보내나요? 모델은 왜 따로 받나요?</a></li>
 <li><a href="#faq--q39-음성-입력은-어떻게-설치하나요">Q39. 음성 입력은 어떻게 설치하나요?</a></li>
 <li><a href="#faq--q40-음성-입력-단축키가-다른-프로그램과-겹칩니다">Q40. 음성 입력 단축키가 다른 프로그램과 겹칩니다.</a></li>
-<li><a href="#faq--q41-051-이하에서-052-로-올리면-무엇이-달라지나요">Q41. 0.5.1 이하에서 0.5.2 로 올리면 무엇이 달라지나요?</a></li>
+<li><a href="#faq--q41-053-으로-올리면-무엇이-달라지나요">Q41. 0.5.3 으로 올리면 무엇이 달라지나요?</a></li>
 <li><a href="#faq--더-읽을-거리">더 읽을 거리</a></li>
 </ol>
 </li>
 <li><a href="#troubleshooting">UNIM 트러블슈팅 (한국어)</a>
 <ol>
 <li><a href="#troubleshooting--1-한글이-아예-안-나옴--새로-설치한-직후">1. &quot;한글이 아예 안 나옴&quot; — 새로 설치한 직후</a></li>
+<li><a href="#troubleshooting--1-w-msi-설치가-끝나지-않고-되돌려진다-오류-1603">1-W. &quot;MSI 설치가 끝나지 않고 되돌려진다 (오류 1603)&quot;</a></li>
 <li><a href="#troubleshooting--2-w-32비트-앱카카오톡한컴-등에서만-unim이-안-보임">2-W. &quot;32비트 앱(카카오톡·한컴 등)에서만 UNIM이 안 보임&quot;</a></li>
 <li><a href="#troubleshooting--3-w-특정-앱에서-조합-중인-글자가-끊기거나-앞-글자가-지워짐">3-W. &quot;특정 앱에서 조합 중인 글자가 끊기거나 앞 글자가 지워짐&quot;</a></li>
 <li><a href="#troubleshooting--4-w-windows-defender가-unim_tsfdll을-트로이목마로-격리한다">4-W. &quot;Windows Defender가 unim_tsf.dll을 트로이목마로 격리한다&quot;</a></li>
@@ -285,7 +287,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#troubleshooting--빌드-실패">빌드 실패</a></li>
 <li><a href="#troubleshooting--진단-데이터-수집-이슈-보고-시-필수">진단 데이터 수집 (이슈 보고 시 필수)</a></li>
 <li><a href="#troubleshooting--더-읽을-거리">더 읽을 거리</a></li>
-<li><a href="#troubleshooting--16-w-windows-알려진-제한-v052">16-W. Windows 알려진 제한 (v0.5.2)</a></li>
+<li><a href="#troubleshooting--16-w-windows-알려진-제한-v053">16-W. Windows 알려진 제한 (v0.5.3)</a></li>
 </ol>
 </li>
 </ol>
@@ -295,7 +297,7 @@ li { margin: 0.35rem 0; }
 <section class="doc" id="user-guide">
 <h2 id="user-guide--unim-사용자-매뉴얼-한국어">UNIM 사용자 매뉴얼 (한국어)</h2>
 <blockquote>
-<p>UNIM 0.4.0 — Universal Next-generation Input Method
+<p>UNIM 0.5.3 — Universal Next-generation Input Method
 한국어와 영어를 자유롭게 오가며 타이핑하기 위한 Rust 기반 입력기.
 이 문서는 처음 쓰는 사람도 5분 안에 한글 한 글자를 칠 수 있게 만드는 것이 목표다.</p>
 </blockquote>
@@ -328,12 +330,12 @@ li { margin: 0.35rem 0; }
 &amp; ([scriptblock]::Create((irm https://raw.githubusercontent.com/from104/unim/main/install.ps1))) -Check
 
 # 특정 버전 고정 (해당 버전 릴리스에 SHA256SUMS-msi 가 첨부돼 있어야 한다)
-$env:UNIM_VERSION='v0.4.0'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+$env:UNIM_VERSION='v0.5.3'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 </code></pre>
 <h5 id="user-guide--방법-b--msi-직접-실행">방법 B — MSI 직접 실행</h5>
 <p><a href="https://github.com/from104/unim/releases">Releases</a> 에서 <code>unim-&lt;버전&gt;-x64.msi</code> 를 내려받아 더블클릭한다. 체크섬을 손으로 확인하려면 같은 릴리스의 <code>SHA256SUMS-msi</code> 와 대조한다.</p>
 <pre><code class="language-powershell"># 내려받은 MSI 의 해시 확인 (SHA256SUMS-msi 의 값과 같아야 한다)
-Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
+Get-FileHash .\unim-0.5.3-x64.msi -Algorithm SHA256
 </code></pre>
 <blockquote>
 <p><strong>SmartScreen 경고</strong>: MSI 는 아직 코드 서명이 없어 "Windows에서 PC를 보호했습니다" 경고가 뜰 수 있다. <strong>추가 정보 → 실행</strong>으로 진행한다.</p>
@@ -344,16 +346,25 @@ Get-FileHash .\unim-0.4.0-x64.msi -Algorithm SHA256
 <tr><td><code>unim_tsf.dll</code></td><td>64비트 앱용 입력기 본체 (TSF TIP)</td></tr>
 <tr><td><code>unim_tsf32.dll</code></td><td>32비트 앱용 입력기 본체 — 카카오톡·한컴 등</td></tr>
 <tr><td><code>unim-settings.exe</code></td><td>설정 창 (§5 참고)</td></tr>
+<tr><td><code>unim-osk.exe</code></td><td>화면 키보드와 숫자패드 배열 창 (§5.13, §4.8)</td></tr>
+<tr><td><code>unim-keymap-studio.exe</code></td><td>키맵 스튜디오 (자판 편집)</td></tr>
+<tr><td><code>unim-typing-practice.exe</code></td><td>타자 연습</td></tr>
+<tr><td><code>unim-cli.exe</code></td><td>명령줄 도구</td></tr>
 <tr><td><code>unim-popup-win.exe</code></td><td>한자·특수문자·이모지 팝업 렌더러 (로그인 시 자동 시작)</td></tr>
+<tr><td><code>voice\</code></td><td>음성 입력 프로그램과 인식 엔진</td></tr>
+<tr><td><code>vcruntime140.dll</code>, <code>vcruntime140_1.dll</code>, <code>msvcp140.dll</code></td><td>Visual C++ 런타임</td></tr>
 <tr><td><code>help\unim-help-ko.html</code>, <code>help\unim-help-en.html</code></td><td>지금 읽고 있는 이 오프라인 매뉴얼</td></tr>
 <tr><td><code>register-tsf.bat</code>, <code>unregister-tsf.bat</code></td><td>입력기 등록/해제를 손으로 다시 하기 위한 보조 스크립트</td></tr>
 <tr><td><code>LICENSE.txt</code>, <code>NOTICE.txt</code>, <code>LICENSES\</code></td><td>라이선스 고지</td></tr>
 </tbody></table>
 </div>
 <p>설치가 끝나면 <strong>재부팅(또는 로그아웃 후 재로그인)</strong> 한다. 그래야 실행 중이던 앱들이 새 입력기를 인식한다. 재로그인 후 <strong>첫 실행 마법사(<code>unim-settings</code>)가 자동으로 뜨며</strong> 기본 입력기 지정까지 안내한다. 마법사를 도중에 닫으면 다음 로그인에 다시 나타나고, 수동으로 다시 열려면 시작 메뉴의 <strong>UNIM → UNIM Settings</strong> 를 실행한 뒤 안내에 따르거나 <code>"C:\Program Files\UNIM\unim-settings.exe" --first-run</code> 을 실행한다.</p>
-<p>시작 메뉴에는 <strong>UNIM</strong> 폴더가 생기고 그 안에 두 항목이 놓인다.</p>
+<p>시작 메뉴에는 <strong>UNIM</strong> 폴더가 생기고 그 안에 다섯 항목이 놓인다.</p>
 <ul>
 <li><strong>UNIM Settings</strong> — 설정 창</li>
+<li><strong>UNIM Keymap Studio</strong> — 자판 보기·편집</li>
+<li><strong>UNIM Typing Practice</strong> — 타자 연습</li>
+<li><strong>UNIM Screen Keyboard</strong> — 화면 키보드</li>
 <li><strong>Uninstall UNIM</strong> — 제거</li>
 </ul>
 <h5 id="user-guide--업데이트">업데이트</h5>
@@ -1118,18 +1129,26 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <li>핵심 동작 명세 → <a href="https://github.com/from104/unim/blob/main/docs/dev/architecture/IME_BEHAVIOR.md"><code>IME_BEHAVIOR.md</code></a>, <a href="https://github.com/from104/unim/blob/main/docs/dev/specs/POPUP_SPEC.md"><code>docs/dev/specs/POPUP_SPEC.md</code></a></li>
 </ul>
 <hr />
-<p>문서 버전: 0.4.0 / 작성일: 2026-08-01 / 라이선스: 본문 라이선스는 프로젝트와 동일.</p>
+<p>문서 버전: 0.5.3 / 작성일: 2026-12-31 / 라이선스: 본문 라이선스는 프로젝트와 동일.</p>
 
 <a class="backtotop" href="#toc">▲ 목차로</a>
 </section>
 <section class="doc" id="keyboard-shortcuts">
 <h2 id="keyboard-shortcuts--키보드-단축키-가이드">키보드 단축키 가이드</h2>
 <p><strong>🪟 Windows</strong></p>
-<p>Windows에서 UNIM은 <strong>TSF</strong>(Text Services Framework — 윈도우가 앱에 입력기를 물려 주는 표준 규격) 방식으로 동작합니다. 리눅스처럼 데스크톱 전역 단축키를 등록하는 절차가 없고(음성 입력 단축키만 예외이며 설정 앱에서 바꿀 수 있습니다), 대신 UNIM이 <strong>앱 안에서 직접</strong> 키를 가로채거나 작업표시줄의 언어바로 조작합니다. 이 문서는 그중 <strong>Windows에서만 다른 부분</strong>을 정리합니다.</p>
+<p>Windows에서 UNIM은 <strong>TSF</strong>(Text Services Framework — 윈도우가 앱에 입력기를 물려 주는 표준 규격) 방식으로 동작합니다. 리눅스처럼 데스크톱 전역 단축키를 등록하는 절차가 없고(음성 입력과 화면 키보드 단축키만 예외이며 설정 앱에서 바꿀 수 있습니다), 대신 UNIM이 <strong>앱 안에서 직접</strong> 키를 가로채거나 작업표시줄의 언어바로 조작합니다. 이 문서는 그중 <strong>Windows에서만 다른 부분</strong>을 정리합니다.</p>
 <p>팝업 안 이동·확정·취소, 조합 중 백스페이스처럼 <strong>입력 엔진이 처리하는 키는 리눅스와 완전히 동일</strong>합니다. 그 목록은 <a href="#user-guide--6-키-매핑-치트시트">사용자 매뉴얼 §6 키 매핑 치트시트</a>를 보세요.</p>
 <blockquote>
 <p>영문 버전: <a href="unim-help-en.html#keyboard-shortcuts"><code>README.md</code></a></p>
 </blockquote>
+<hr />
+<h3 id="keyboard-shortcuts--화면-키보드와-숫자패드-단축키">화면 키보드와 숫자패드 단축키</h3>
+<div class="tablewrap"><table><thead><tr><th>단축키</th><th>동작</th><th>바꾸는 곳</th></tr></thead><tbody>
+<tr><td><code>Ctrl+Shift+O</code></td><td>화면 키보드를 켜고 끈다</td><td>설정 앱 「화면 키보드 단축키」, <code>unim-cli config set screen-keyboard-keys</code></td></tr>
+<tr><td><code>Ctrl+Shift+K</code></td><td>숫자패드 글자 입력(한글·영문)을 켜고 끈다. 고른 자판이 없으면 천지인으로 켜진다</td><td>설정 앱 「숫자패드 입력 단축키」, <code>unim-cli config set keypad-keys</code></td></tr>
+</tbody></table>
+</div>
+<p>쓰던 앱이 같은 키를 쓰면 UNIM 이 먼저 받는다. 겹치면 다른 조합으로 바꾸거나 비운다. 비우면 그 키는 앱으로 간다. 쓰는 법은 사용자 매뉴얼 <a href="#user-guide--513-화면-키보드-screen-keyboard">§5.13 화면 키보드</a>와 <a href="#user-guide--48-숫자패드로-한글-입력-천지인나랏글스카이">§4.8 숫자패드</a>에 있다.</p>
 <hr />
 <h3 id="keyboard-shortcuts--windows--unim이-직접-가로채는-단축키">Windows — UNIM이 직접 가로채는 단축키</h3>
 <p>Windows판 UNIM은 백그라운드 데몬 없이 <strong>TSF TIP</strong>(Text Input Processor — TSF 규격에 맞춘 입력기 모듈) 하나로 동작합니다. 그래서 "데스크톱 단축키 시스템에 명령을 등록"하는 절차가 없고, 아래 키는 UNIM이 <strong>입력 중인 앱 안에서 직접</strong> 가로챕니다. 사용자가 따로 등록할 것은 없습니다.</p>
@@ -1143,7 +1162,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <blockquote>
 <p>이 키는 UNIM이 활성화된 앱 안에서만 동작합니다. 다른 입력기가 선택돼 있으면 그 입력기에게 먼저 전달됩니다.</p>
 </blockquote>
-<h4 id="keyboard-shortcuts--음성-입력-단축키-ctrl--shift--insert--유일한-전역-단축키">음성 입력 단축키 (<code>Ctrl + Shift + Insert</code>) — 유일한 전역 단축키</h4>
+<h4 id="keyboard-shortcuts--음성-입력-단축키-ctrl--shift--insert--전역-단축키">음성 입력 단축키 (<code>Ctrl + Shift + Insert</code>) — 전역 단축키</h4>
 <p>설정 앱에서 음성 입력의 인식 모델을 받았다면 <strong><code>Ctrl + Shift + Insert</code></strong> 로 어느 앱에서나 음성 입력을 켜고 끕니다(한글·영문 모드와 무관, 듣는 중 <code>Esc</code> 로도 멈춥니다). 위 키와 달리 이 키는 음성 프로그램이 직접 등록하는 <strong>데스크톱 전역 단축키</strong>(Windows <code>RegisterHotKey</code>)라서 어디서든 동작합니다. 다른 프로그램이 이미 같은 키를 쓰고 있으면 알림이 뜨니, 설정 앱 「음성 입력」 카드의 「음성 입력 토글 단축키」 에서 다른 조합으로 바꾸세요. 자세한 내용은 <a href="#user-guide--음성-입력-windows">사용자 매뉴얼 — 음성 입력 (Windows)</a>을 보세요. (리눅스의 기본값도 같은 <code>Ctrl+Shift+Insert</code> 이며, 엔진이 처리해 이 키는 앱으로 전달되지 않습니다.)</p>
 <hr />
 <h3 id="keyboard-shortcuts--windows--언어바트레이-인디케이터-조작">Windows — 언어바(트레이 인디케이터) 조작</h3>
@@ -1198,7 +1217,7 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <section class="doc" id="faq">
 <h2 id="faq--unim-faq-한국어">UNIM FAQ (한국어)</h2>
 <blockquote>
-<p>UNIM 0.5.2에 대해 사람들이 정말 자주 묻는 질문 모음.
+<p>UNIM 0.5.3에 대해 사람들이 정말 자주 묻는 질문 모음.
 답에는 항상 「왜 그렇게 동작하는지」를 한 줄 이상 곁들여, 단순 사실 전달이 아니라 다음 결정에 도움이 되도록 했다.</p>
 </blockquote>
 <hr />
@@ -1206,19 +1225,22 @@ Expand-Archive -Path "$env:USERPROFILE\Desktop\unim-backup-2026-07-27.zip" `
 <p><strong>🪟 Windows</strong> — Microsoft 한국어 IME, 날개셋, 새나루와 비교</p>
 <div class="tablewrap"><table><thead><tr><th>항목</th><th>UNIM</th><th>Microsoft 한국어 IME</th><th>날개셋 한글 입력기</th><th>새나루</th></tr></thead><tbody>
 <tr><td>배포</td><td>MSI 설치본</td><td>Windows 기본 내장</td><td>MSI 설치본</td><td>설치본</td></tr>
-<tr><td>최근 판</td><td>0.5.2 (2026)</td><td>Windows 와 함께 갱신</td><td>11.01 (2026-10)</td><td>1.1.0-p1 (2010) — 이후 새 판 없음</td></tr>
+<tr><td>최근 판</td><td>0.5.3 (2026-12)</td><td>Windows 와 함께 갱신</td><td>11.01 (2026-10)</td><td>1.3.0 (2026-10)</td></tr>
 <tr><td>소스 공개</td><td>✅ MIT, Rust</td><td>✗</td><td>—</td><td>✅</td></tr>
-<tr><td>입력 규격</td><td>TSF</td><td>—</td><td>TSF</td><td>—</td></tr>
+<tr><td>입력 규격</td><td>TSF</td><td>—</td><td>TSF</td><td>TSF</td></tr>
+<tr><td>자동 한↔영 오타 교정</td><td>✅ 순방향·역방향·학습</td><td>—</td><td>—</td><td>✅ 양방향 (영→한은 두벌식만)</td></tr>
+<tr><td>옛한글</td><td>✗</td><td>✅ 별도 옛한글 입력기</td><td>✅</td><td>✅</td></tr>
 <tr><td>64비트 / 32비트 앱</td><td>✅ / ✅ (<code>unim_tsf32.dll</code>, Q30)</td><td>✅ / ✅ (OS 내장)</td><td>x64·x86·ARM64 설치본</td><td>—</td></tr>
-<tr><td>한국어 자판</td><td>두벌식, 두벌식 순아래, 세벌식 390·391·순아래, 안마태</td><td>두벌식, 세벌식 390·최종</td><td>두벌식·세벌식 등</td><td>두벌식, 세벌식 390·최종·순아래 (+ 설치 시 새두벌·옛두벌 등)</td></tr>
-<tr><td>사용자 자판</td><td>✅ JSON 파일 (리눅스와 같은 형식, Q7)</td><td>—</td><td>✅ 직접 설계</td><td>—</td></tr>
+<tr><td>한국어 자판</td><td>두벌식·세벌식·안마태 등 25종 (Q7)</td><td>두벌식, 세벌식 390·최종</td><td>두벌식·세벌식 등</td><td>두벌식, 세벌식 390·최종·순아래, 안마태 등</td></tr>
+<tr><td>사용자 자판</td><td>✅ JSON 파일 (리눅스와 같은 형식, Q7)</td><td>—</td><td>✅ 직접 설계</td><td>✅</td></tr>
 <tr><td>한자 단어 변환</td><td>✅ TSF 앱. 옛 입력 방식 앱은 방금 친 단어만 (Q37)</td><td>—</td><td>✅ TSF 앱. 그 밖의 앱은 마지막 한 글자</td><td>✅ 단어 단위 편집 모드</td></tr>
 <tr><td>리눅스와 같은 엔진·설정</td><td>✅</td><td>✗</td><td>✗</td><td>✗</td></tr>
 </tbody></table>
 </div>
-<p><code>—</code> 는 공개 자료로 확인하지 못한 항목이다(2026-11 조사). 없다는 뜻이 아니다. 한컴 입력기는 한컴오피스와 함께 깔리는 입력기라 공식 사양을 찾지 못해 표에서 뺐다.</p>
+<p><code>—</code> 는 공개 자료로 확인하지 못한 항목이다(2026-12 조사, 직접 설치해 비교하지는 않았다). 없다는 뜻이 아니다. 한컴 입력기는 한컴오피스와 함께 깔리는 입력기라 공식 사양을 찾지 못해 표에서 뺐다.</p>
 <ul>
-<li><strong>UNIM 쪽 고유 기능</strong>: AutoTypeFix(한↔영 오타 자동 교정, 순방향·역방향·학습), 한자 9칸/81칸 그리드, 특수문자·이모지 팝업. 다른 입력기의 공개 자료에서는 같은 기능을 확인하지 못했다.</li>
+<li><strong>자동 오타 교정은 UNIM 만의 기능이 아니다.</strong> 새나루도 1.3.0 에서 양방향 교정을 넣었다. UNIM 은 교정을 되돌리면 그 낱말을 기억해 다음부터 억제하고, 영→한 교정이 세벌식에서도 된다.</li>
+<li><strong>다른 입력기의 공개 자료에서 찾지 못한 것</strong>: 이 컴퓨터 안에서만 도는 음성 입력, 한자 9칸/81칸 그리드와 즐겨찾기.</li>
 <li><strong>한자 단어 변환의 한계는 입력기가 아니라 앱 쪽 규격에서 온다.</strong> 날개셋도 TSF 를 지원하지 않는 앱에서는 마지막 한 글자만 바꾼다고 밝힌다. UNIM 의 같은 한계는 Q37 에 정리했다.</li>
 <li><strong>오래 쓴 입력기를 지울 필요는 없다.</strong> 여러 입력기를 등록해 두고 골라 쓰는 구조다(Q2).</li>
 <li>그 밖에 TSF 기반 오픈소스 입력기 NavilIME(GPL-3.0)가 있으나 2020년 뒤로 갱신이 없다.</li>
@@ -1475,7 +1497,7 @@ cargo --version              # 1.95.0 이상
 </li>
 <li>
 <p>그때까지 무결성 확인은 <strong>SHA256 대조</strong>로 한다. 릴리스에 함께 올라오는 <code>SHA256SUMS-msi</code> 의 값과 비교하면 된다.</p>
-<pre><code class="language-powershell">Get-FileHash .\unim-0.5.2-x64.msi -Algorithm SHA256
+<pre><code class="language-powershell">Get-FileHash .\unim-0.5.3-x64.msi -Algorithm SHA256
 </code></pre>
 </li>
 <li>
@@ -1500,7 +1522,7 @@ cargo --version              # 1.95.0 이상
 <pre><code class="language-powershell"># 먼저 내려받아 읽어 본 뒤 실행
 &amp; ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
 # 특정 버전 고정
-$env:UNIM_VERSION='v0.5.2'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+$env:UNIM_VERSION='v0.5.3'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
 </code></pre>
 </li>
 </ol>
@@ -1664,10 +1686,18 @@ $env:UNIM_VERSION='v0.5.2'; irm https://raw.githubusercontent.com/from104/unim/m
 <p>기본 단축키 <code>Ctrl+Shift+Insert</code> 는 설정 앱 「음성 입력」의 「음성 입력 토글 단축키」에서 다른 조합으로 바꿀 수 있다.</p>
 <p>Windows 는 다른 프로그램이 이미 같은 키를 잡고 있어 등록에 실패하면 알림이 뜬다. 그때 설정 앱에서 다른 조합으로 바꾼다. 안 될 때의 확인 순서는 <a href="#troubleshooting--15-2-windows--음성-입력이-안-된다">트러블슈팅</a>에 있다.</p>
 <hr />
-<h3 id="faq--q41-051-이하에서-052-로-올리면-무엇이-달라지나요">Q41. 0.5.1 이하에서 0.5.2 로 올리면 무엇이 달라지나요?</h3>
+<h3 id="faq--q41-053-으로-올리면-무엇이-달라지나요">Q41. 0.5.3 으로 올리면 무엇이 달라지나요?</h3>
+<p><strong>0.5.2 에서 올릴 때</strong></p>
+<ul>
+<li><strong>단축키 둘이 새로 생긴다.</strong> <code>Ctrl+Shift+O</code> 는 화면 키보드를, <code>Ctrl+Shift+K</code> 는 숫자패드 글자 입력을 켜고 끈다. 쓰던 앱의 단축키와 겹치면 설정 앱에서 바꾸거나 비운다.</li>
+<li><strong>숫자패드 글자 입력은 꺼진 채로 시작한다.</strong> 설정 앱 「자판」에서 고르거나 <code>Ctrl+Shift+K</code> 를 누르기 전에는 숫자패드에서 숫자가 그대로 나온다.</li>
+<li>설정과 사용자 자판·사전은 그대로 이어진다. 0.5.3 에서 만든 갈마들이 자판 파일은 0.5.2 이하에서 읽지 못한다.</li>
+</ul>
+<p><strong>0.5.1 이하에서 올릴 때는 여기에 더해</strong></p>
 <ul>
 <li><strong>설정 파일이 JSON 으로 바뀐다.</strong> 처음 실행할 때 옛 YAML 설정과 사용자 사전을 한 번 옮기고 옛 파일은 남겨 둔다. 0.5.1 로 되돌아가면 옛 설정을 그대로 읽지만, 그사이 바꾼 값은 옛 파일에 없다.</li>
 <li><strong>음성 모델 목록이 바뀐다.</strong> Zipformer Korean·Dolphin small 이 빠지고 Qwen3-ASR 0.6B 가 들어왔다. 이미 받은 옛 모델 파일은 남으므로 필요 없으면 직접 지운다.</li>
+<li><strong>인식 모델 선택을 확인한다.</strong> 0.5.1 의 음성 프로그램은 옛 YAML 설정을, 지금 판은 JSON 설정을 읽는다. 쓰던 모델과 다르면 설정 앱 「음성 입력」에서 다시 고른다.</li>
 <li><strong>따로 설치했던 「UNIM Voice Input」 은 자동으로 지워진다.</strong> 음성 입력이 UNIM 에 들어왔기 때문이며, 받아 둔 모델과 설정은 남는다.</li>
 <li>설치한 뒤 <strong>재부팅하거나 다시 로그인한다.</strong> 켜 둔 앱은 다시 켜기 전까지 옛 입력기를 쓴다.</li>
 </ul>
@@ -1688,7 +1718,7 @@ $env:UNIM_VERSION='v0.5.2'; irm https://raw.githubusercontent.com/from104/unim/m
 <section class="doc" id="troubleshooting">
 <h2 id="troubleshooting--unim-트러블슈팅-한국어">UNIM 트러블슈팅 (한국어)</h2>
 <blockquote>
-<p>UNIM 0.4.0 — 증상 → 1차 진단 → 2차 명령 → 해결 순서로 정리.
+<p>UNIM 0.5.3 — 증상 → 1차 진단 → 2차 명령 → 해결 순서로 정리.
 "한 번도 한글이 안 나간다"부터 "특정 앱에서만 깨진다"까지 자주 마주치는 증상들을 다룬다.</p>
 </blockquote>
 <p><strong>🪟 Windows</strong></p>
@@ -1740,6 +1770,10 @@ setx UNIM_DEBUG_LOG 1
 </blockquote>
 <hr />
 <p><strong>🪟 Windows</strong></p>
+<h3 id="troubleshooting--1-w-msi-설치가-끝나지-않고-되돌려진다-오류-1603">1-W. "MSI 설치가 끝나지 않고 되돌려진다 (오류 1603)"</h3>
+<p><strong>원인</strong>: 0.5.2 까지의 MSI 는 Microsoft Visual C++ 런타임이 없는 PC(새로 설치한 Windows 11 등)에서 입력기 등록에 실패해 설치를 되돌렸다.</p>
+<p><strong>해결</strong>: 0.5.3 이상을 설치한다. 필요한 런타임이 MSI 에 들어 있어 따로 설치할 것이 없다. 그래도 1603 이 나오면 <code>msiexec /i unim-&lt;버전&gt;-x64.msi /l*v "%TEMP%\unim-install.log"</code> 로 남긴 로그를 <a href="https://github.com/from104/unim/issues">GitHub Issues</a>에 올려 주면 원인을 찾을 수 있다.</p>
+<hr />
 <h3 id="troubleshooting--2-w-32비트-앱카카오톡한컴-등에서만-unim이-안-보임">2-W. "32비트 앱(카카오톡·한컴 등)에서만 UNIM이 안 보임"</h3>
 <h4 id="troubleshooting--원인">원인</h4>
 <p>Windows는 64비트 앱과 32비트 앱이 <strong>서로 다른 레지스트리 뷰</strong>에서 입력기(COM/TSF)를 찾는다. 64비트 앱은 <code>unim_tsf.dll</code>을, 32비트 앱은 <code>unim_tsf32.dll</code>을 각각 자기 뷰에서 찾는다. 둘 중 32비트 쪽 등록만 빠지면 <strong>메모장·Edge에서는 잘 되는데 카카오톡에서만 UNIM이 목록에 안 뜨는</strong> 모양이 된다.</p>
@@ -2050,8 +2084,8 @@ copy "%APPDATA%\unim\config.json" "%USERPROFILE%\Desktop\unim-report-config.json
 </ul>
 <hr />
 <p><strong>🪟 Windows</strong></p>
-<h3 id="troubleshooting--16-w-windows-알려진-제한-v052">16-W. Windows 알려진 제한 (v0.5.2)</h3>
-<p>Windows 지원은 v0.4.0에서 새로 추가됐다. 아래는 v0.5.2 시점에 알려진 제한이며, <strong>여기에 없는 증상은 아직 확인되지 않은 것</strong>이다 — 겪는다면 제보 대상이다.</p>
+<h3 id="troubleshooting--16-w-windows-알려진-제한-v053">16-W. Windows 알려진 제한 (v0.5.3)</h3>
+<p>Windows 지원은 v0.4.0에서 새로 추가됐다. 아래는 v0.5.3 시점에 알려진 제한이며, <strong>여기에 없는 증상은 아직 확인되지 않은 것</strong>이다 — 겪는다면 제보 대상이다.</p>
 <div class="tablewrap"><table><thead><tr><th>항목</th><th>상태</th><th>설명</th></tr></thead><tbody>
 <tr><td>일부 앱에서 조합 끊김·직전 글자 삭제</td><td>⚠️ 알려진 제한</td><td>앱이 조합 문자열을 직접 그리지 않을 때 쓰이는 Windows 호환 계층(CUAS)의 동작 차이. UNIM이 폴백으로 대응하지만 모든 앱에서 완전하지는 않다. §3-W 참고</td></tr>
 <tr><td>Windows Defender가 <code>unim_tsf.dll</code>을 트로이목마로 오판 (<code>*.B!ml</code> ML 휴리스틱)</td><td>⚠️ 알려진 오탐</td><td>바이너리에 후킹·인젝션 API 없음 — 원인은 실제 행위가 아니라 서명 없는 DLL. §4-W 참고</td></tr>

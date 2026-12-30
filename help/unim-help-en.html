@@ -191,7 +191,7 @@ li { margin: 0.35rem 0; }
 <body>
 <div class="wrap">
 <header class="topbar">
-  <span class="brand">UNIM Help <span class="ver">v0.5.2</span></span>
+  <span class="brand">UNIM Help <span class="ver">v0.5.3</span></span>
   <a class="langswitch" href="unim-help-ko.html">한국어</a>
 </header>
 
@@ -218,6 +218,7 @@ li { margin: 0.35rem 0; }
 </li>
 <li><a href="#keyboard-shortcuts">Keyboard Shortcuts Guide</a>
 <ol>
+<li><a href="#keyboard-shortcuts--screen-keyboard-and-numeric-keypad-shortcuts">Screen keyboard and numeric keypad shortcuts</a></li>
 <li><a href="#keyboard-shortcuts--gnome-only--manual-conversion-shortcuts-on-by-default">GNOME only — manual conversion shortcuts (on by default)</a></li>
 <li><a href="#keyboard-shortcuts--emoji-popup-shortcut-register-it-yourself">Emoji popup shortcut (register it yourself)</a></li>
 <li><a href="#keyboard-shortcuts--per-environment-registration">Per-environment registration</a></li>
@@ -263,7 +264,7 @@ li { margin: 0.35rem 0; }
 <li><a href="#faq--q38-does-voice-input-send-my-voice-anywhere-why-is-the-model-downloaded-separately">Q38. Does voice input send my voice anywhere? Why is the model downloaded separately?</a></li>
 <li><a href="#faq--q39-how-do-i-install-voice-input">Q39. How do I install voice input?</a></li>
 <li><a href="#faq--q40-the-voice-input-hotkey-conflicts-with-another-program">Q40. The voice input hotkey conflicts with another program.</a></li>
-<li><a href="#faq--q41-what-changes-when-i-upgrade-from-051-or-older-to-052">Q41. What changes when I upgrade from 0.5.1 or older to 0.5.2?</a></li>
+<li><a href="#faq--q41-what-changes-when-i-upgrade-to-053">Q41. What changes when I upgrade to 0.5.3?</a></li>
 <li><a href="#faq--read-more">Read more</a></li>
 </ol>
 </li>
@@ -304,7 +305,7 @@ li { margin: 0.35rem 0; }
 <section class="doc" id="user-guide">
 <h2 id="user-guide--unim-user-manual-english">UNIM User Manual (English)</h2>
 <blockquote>
-<p>UNIM 0.4.0 — Universal Next-generation Input Method
+<p>UNIM 0.5.3 — Universal Next-generation Input Method
 A Rust-based input method engine for fluid Korean/English typing.
 Goal of this document: get a first-time user to type one Korean syllable within five minutes.</p>
 </blockquote>
@@ -329,7 +330,7 @@ Goal of this document: get a first-time user to type one Korean syllable within 
 <pre><code class="language-bash">curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 </code></pre>
 <p>To pin a specific version:</p>
-<pre><code class="language-bash">UNIM_VERSION=v0.4.0 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
+<pre><code class="language-bash">UNIM_VERSION=v0.5.3 curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh | bash
 </code></pre>
 <p>If you don't trust <code>curl | bash</code>, download the script first, read it, then run it:</p>
 <pre><code class="language-bash">curl -fsSL https://raw.githubusercontent.com/from104/unim/main/install.sh -o install.sh
@@ -337,7 +338,7 @@ less install.sh &amp;&amp; bash install.sh
 </code></pre>
 <h5 id="user-guide--method-2--manual-download-from-releases">Method 2 — manual download from Releases</h5>
 <p>Grab every <code>unim*_&lt;version&gt;-1_{amd64,all}.deb</code> plus <code>SHA256SUMS</code> from <a href="https://github.com/from104/unim/releases">Releases</a> into the same directory, verify, and install.</p>
-<pre><code class="language-bash"># Verify checksums (11 packages; 12 with the optional voice input package unim-voice)
+<pre><code class="language-bash"># Verify checksums (12 packages; 13 with the optional voice input package unim-voice)
 # --ignore-missing: skip packages you did not download (e.g. unim-voice)
 sha256sum -c --ignore-missing SHA256SUMS
 
@@ -378,8 +379,8 @@ export XMODIFIERS="@im=unim"
 <p>The extension's <code>enable-ime</code> option (the extension handles Korean input itself) is on by default since 0.5.2. If you turned it off yourself, it stays off.</p>
 <h5 id="user-guide--updating-on-gnome">Updating on GNOME</h5>
 <ul>
-<li><strong>From 0.5.1 or older to 0.5.2</strong>: log out and back in once after installing.</li>
-<li><strong>From 0.5.2 on</strong>: no re-login needed. When you pause typing for a moment, the extension, daemon, popup and voice service switch to the new version by themselves; the focused field and the Korean/English mode carry over.</li>
+<li><strong>From 0.5.1 or older</strong>: log out and back in once after installing.</li>
+<li><strong>From 0.5.2 or newer</strong>: no re-login needed. When you pause typing for a moment, the extension, daemon, popup and voice service switch to the new version by themselves; the focused field and the Korean/English mode carry over.</li>
 <li>When an update replaces the daemon and an X11 app, or an app using UNIM's GTK or Qt module, is open, UNIM does not switch by itself but asks with a <strong>"Switch now"</strong> notification. After switching, those apps cannot type Korean until you restart them, so finish what you are doing first.</li>
 <li>If you missed the notification, choose <strong>Restart UNIM (switch to the new version)</strong> in the UNIM panel menu.</li>
 </ul>
@@ -1093,7 +1094,7 @@ unim-cli config set hanja-output-format hangul-hanja
 <!-- screenshot: settings-voice -->
 <p>The last page; it appears in the sidebar only in builds that support voice input. Download and pick the recognition model files in the "Voice Input" card. Shortcuts and usage are under "Voice input toggle hotkey (Linux)" and "Voice input (Windows)" in <a href="#user-guide--44-autotypefix">4.4</a>.</p>
 <h3 id="user-guide--512-keyboard-layout-tools-keymap-studio--typing-practice">5.12 Keyboard-layout tools (Keymap Studio / Typing Practice)</h3>
-<p>Separate from the settings GUI, two GTK4 companion tools ship with UNIM for viewing, editing,
+<p>Separate from the settings GUI, two companion tools ship with UNIM for viewing, editing,
 and practicing layouts. Each registers in the app list with its own icon
 (<code>io.github.from104.unim.KeymapStudio</code>, <code>io.github.from104.unim.TypingPractice</code>).</p>
 <pre><code class="language-bash">unim-keymap-studio &amp;      # view / edit layouts
@@ -1297,7 +1298,7 @@ systemctl --user restart unim-daemon
 <li>Behavior spec → <a href="https://github.com/from104/unim/blob/main/docs/dev/architecture/IME_BEHAVIOR.md"><code>IME_BEHAVIOR.md</code></a>, <a href="https://github.com/from104/unim/blob/main/docs/dev/specs/POPUP_SPEC.md"><code>POPUP_SPEC.md</code></a></li>
 </ul>
 <hr />
-<p>Doc version: 0.4.0 / 2026-08-01 / License: same as the project.</p>
+<p>Doc version: 0.5.3 / 2026-12-31 / License: same as the project.</p>
 
 <a class="backtotop" href="#toc">▲ Back to contents</a>
 </section>
@@ -1308,6 +1309,14 @@ systemctl --user restart unim-daemon
 <blockquote>
 <p>Korean original: <a href="unim-help-ko.html#keyboard-shortcuts"><code>README-ko.md</code></a></p>
 </blockquote>
+<hr />
+<h3 id="keyboard-shortcuts--screen-keyboard-and-numeric-keypad-shortcuts">Screen keyboard and numeric keypad shortcuts</h3>
+<div class="tablewrap"><table><thead><tr><th>Shortcut</th><th>Action</th><th>Where to change it</th></tr></thead><tbody>
+<tr><td><code>Ctrl+Shift+O</code></td><td>Show or hide the screen keyboard</td><td>Screen keyboard shortcut in the settings app, <code>unim-cli config set screen-keyboard-keys</code></td></tr>
+<tr><td><code>Ctrl+Shift+K</code></td><td>Turn typing with the numeric keypad (Korean and English) on or off; with no layout chosen it starts with Cheonjiin</td><td>Numeric keypad typing shortcut in the settings app, <code>unim-cli config set keypad-keys</code></td></tr>
+</tbody></table>
+</div>
+<p>When an app uses the same keys, UNIM gets them first. If they clash, choose another combination or clear the field; a cleared shortcut goes to the app. See the user guide, <a href="#user-guide--513-screen-keyboard">§5.13</a> and <a href="#user-guide--48-hangul-on-the-numeric-keypad-cheonjiin-naratgul-sky">§4.8</a>.</p>
 <hr />
 <h3 id="keyboard-shortcuts--gnome-only--manual-conversion-shortcuts-on-by-default">GNOME only — manual conversion shortcuts (on by default)</h3>
 <p>On GNOME Shell (<code>unim-gnome-extension</code>), the three shortcuts below are <strong>on by default with no setup required.</strong> No other desktop/compositor (KDE, Sway, Hyprland, etc.) has them — this is a GNOME-only feature, registered directly with the Shell via <code>Main.wm.addKeybinding</code> by the GNOME extension.</p>
@@ -1445,28 +1454,30 @@ needed). For usage details see
 <section class="doc" id="faq">
 <h2 id="faq--unim-faq-english">UNIM FAQ (English)</h2>
 <blockquote>
-<p>The questions people actually ask about UNIM 0.5.2.
+<p>The questions people actually ask about UNIM 0.5.3.
 Each answer carries at least one line of "why it works that way" so you can use it for your next decision, not just as a fact lookup.</p>
 </blockquote>
 <hr />
 <h3 id="faq--q1-how-is-unim-different-from-other-korean-imes">Q1. How is UNIM different from other Korean IMEs?</h3>
-<p><strong>🐧 Linux</strong> — compared with ibus-hangul, fcitx-hangul, kime, nimf</p>
-<div class="tablewrap"><table><thead><tr><th>Item</th><th>UNIM</th><th>ibus-hangul</th><th>fcitx-hangul</th><th>kime</th><th>nimf</th></tr></thead><tbody>
-<tr><td>Core language</td><td>Rust</td><td>C</td><td>C</td><td>Rust</td><td>C</td></tr>
+<p><strong>🐧 Linux</strong> — compared with ibus-hangul, fcitx5-hangul, kime, nimf (checked 2026-12)</p>
+<div class="tablewrap"><table><thead><tr><th>Item</th><th>UNIM</th><th>ibus-hangul</th><th>fcitx5-hangul</th><th>kime</th><th>nimf</th></tr></thead><tbody>
+<tr><td>Core language</td><td>Rust</td><td>C</td><td>C++</td><td>Rust</td><td>C</td></tr>
 <tr><td>Transport</td><td>DBus daemon + IM module</td><td>IBus daemon</td><td>Fcitx daemon</td><td>Embedded</td><td>Daemon</td></tr>
 <tr><td>GTK3/4</td><td>✅ Native IM module</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td></tr>
 <tr><td>Qt5/6</td><td>✅ Native plugin</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td></tr>
 <tr><td>XIM</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td><td>✅</td></tr>
-<tr><td>Wayland (input-method-v2)</td><td>✅</td><td>✅ (IBus)</td><td>✅</td><td>△</td><td>✅</td></tr>
+<tr><td>Wayland (input-method-v2)</td><td>✅</td><td>✅ (IBus)</td><td>✅</td><td>✅ (not GNOME)</td><td>✅</td></tr>
 <tr><td>GNOME Shell direct integration</td><td>✅ Own extension</td><td>✅ (IBus)</td><td>△</td><td>✗</td><td>✗</td></tr>
-<tr><td>Auto Korean↔English typo fix</td><td>✅ AutoTypeFix (forward + reverse + learning)</td><td>✗</td><td>✗</td><td>✗</td><td>✗</td></tr>
+<tr><td>Auto Korean↔English typo fix</td><td>✅ AutoTypeFix (forward, reverse, learning)</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>
 <tr><td>Hanja 9-cell / 81-cell grid</td><td>✅ unified</td><td>△</td><td>△</td><td>✗</td><td>△</td></tr>
 <tr><td>Hanja bookmarks</td><td>✅ DBus signal sync</td><td>✗</td><td>✗</td><td>✗</td><td>✗</td></tr>
-<tr><td>User layout v1 JSON</td><td>✅ inherits + rule_sets</td><td>✗</td><td>△</td><td>△</td><td>✗</td></tr>
-<tr><td>License</td><td>(see project license)</td><td>LGPL/GPL</td><td>GPL</td><td>GPLv3</td><td>LGPL</td></tr>
+<tr><td>User layouts</td><td>✅ JSON, own editor</td><td>✅ libhangul XML</td><td>✅ libhangul XML</td><td>✅ YAML</td><td>✅ XML</td></tr>
+<tr><td>Old Hangul</td><td>✗</td><td>✅</td><td>✅</td><td>—</td><td>✅</td></tr>
+<tr><td>License</td><td>MIT</td><td>GPL-2.0</td><td>LGPL-2.1 or later</td><td>GPL-3.0</td><td>LGPL-3.0</td></tr>
 </tbody></table>
 </div>
-<p><strong>One-liner</strong>: UNIM's design is "one Rust core plugged into every environment", and it differentiates further on user-experience features (AutoTypeFix, learned suppression dictionary) that other IMEs do not have.</p>
+<p><code>—</code> means we did not find it in the public sources and documentation, not that it is confirmed missing.</p>
+<p><strong>One-liner</strong>: UNIM's design is "one Rust core plugged into every environment", with typo correction that remembers what you undo, voice input, snippets and a screen keyboard in the same input method. Automatic correction alone is not unique to UNIM: auto-hangul-en (Dubeolsik and QWERTY only) works without a toggle key.</p>
 <hr />
 <h3 id="faq--q2-can-unim-coexist-with-another-ime-on-the-same-desktop">Q2. Can UNIM coexist with another IME on the same desktop?</h3>
 <p><strong>🐧 Linux</strong></p>
@@ -1722,10 +1733,10 @@ cargo --version              # 1.95.0+
 <p>Uninstalling one package format and installing the other leaves these files untouched. Note that the <code>unim-gui-qt</code> package was removed in 0.3.0 — the tray icon, settings window, and popup renderer are now split between <code>unim-desktop</code> (indicator + legacy settings dialog + <code>unim-popup-service</code>, bundled together) and <code>unim-settings</code> (the Slint settings app). For the current full list of 11 packages, check <code>debian/control</code> or <code>dpkg -l 'unim*'</code>.</p>
 <hr />
 <h3 id="faq--q19-is-there-a-tool-to-view-edit-or-practice-keyboard-layouts">Q19. Is there a tool to view, edit, or practice keyboard layouts?</h3>
-<p>Two GTK4 companion tools ship alongside UNIM.</p>
+<p>Two companion tools ship alongside UNIM.</p>
 <ul>
 <li><strong><code>unim-keymap-studio</code> (Keymap Studio)</strong>: view and edit Korean/English layouts visually.
-A three-stage header dropdown (language &gt; source &gt; layout) selects the target, and four tabs
+A three-stage header dropdown (language &gt; source &gt; layout) selects the target, and five tabs
 (Basic / Keymap / Combos / Extended / Try typing) show the content. The <strong>Combos</strong> and <strong>Extended</strong> tabs
 appear only for Korean layouts. The header's right side holds [Help] / [Settings] / [Menu].
 <ul>
@@ -1932,10 +1943,18 @@ sudo apt remove 'unim*'
 <pre><code class="language-bash">unim-cli config set voice-toggle-keys "Ctrl+Shift+Insert,Super+F10"
 </code></pre>
 <hr />
-<h3 id="faq--q41-what-changes-when-i-upgrade-from-051-or-older-to-052">Q41. What changes when I upgrade from 0.5.1 or older to 0.5.2?</h3>
+<h3 id="faq--q41-what-changes-when-i-upgrade-to-053">Q41. What changes when I upgrade to 0.5.3?</h3>
+<p><strong>From 0.5.2</strong></p>
+<ul>
+<li><strong>Two new shortcuts.</strong> <code>Ctrl+Shift+O</code> shows and hides the screen keyboard, and <code>Ctrl+Shift+K</code> turns typing with the numeric keypad on and off. If they clash with an app you use, change or clear them in the settings app.</li>
+<li><strong>Typing with the numeric keypad starts off.</strong> Until you choose a keypad layout on the Layout page or press <code>Ctrl+Shift+K</code>, the keypad types digits as before.</li>
+<li>Settings, your own layouts and dictionaries carry over. Galmadeuli layout files made with 0.5.3 cannot be read by 0.5.2 or older.</li>
+</ul>
+<p><strong>From 0.5.1 or older, in addition</strong></p>
 <ul>
 <li><strong>Settings files become JSON.</strong> On the first run UNIM converts the old YAML settings and user dictionaries once and keeps the old files. If you go back to 0.5.1 it reads the old settings, but not values changed in the meantime.</li>
 <li><strong>The voice model list changes.</strong> Zipformer Korean and Dolphin small are gone, and Qwen3-ASR 0.6B is new. Old model files you downloaded stay on disk; delete them yourself if you no longer need them.</li>
+<li><strong>Check the recognition model.</strong> The voice program of 0.5.1 reads the old YAML settings, and this version reads the JSON settings. If the model is not the one you used, choose it again under Voice Input in the settings app.</li>
 <li><strong>Log out and back in once.</strong> On GNOME this is the last time: updates after 0.5.2 switch by themselves without a re-login (see <a href="#user-guide--updating-on-gnome">Updating on GNOME</a>).</li>
 <li><strong>On GNOME Wayland, the UNIM extension handles Korean input by default (<code>enable-ime</code>).</strong> If you turned it off yourself, it stays off.</li>
 </ul>
@@ -1956,7 +1975,7 @@ sudo apt remove 'unim*'
 <section class="doc" id="troubleshooting">
 <h2 id="troubleshooting--unim-troubleshooting-english">UNIM Troubleshooting (English)</h2>
 <blockquote>
-<p>UNIM 0.4.0 — organized as Symptom → first diagnosis → second-level command → fix.
+<p>UNIM 0.5.3 — organized as Symptom → first diagnosis → second-level command → fix.
 Covers 14 commonly seen symptoms, from "Korean never types" to "broken in one specific app".</p>
 </blockquote>
 <p><strong>🐧 Linux</strong></p>

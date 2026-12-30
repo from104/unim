@@ -1,6 +1,6 @@
 # UNIM Troubleshooting (English)
 
-> UNIM 0.4.0 — organized as Symptom → first diagnosis → second-level command → fix.
+> UNIM 0.5.3 — organized as Symptom → first diagnosis → second-level command → fix.
 > Covers 14 commonly seen symptoms, from "Korean never types" to "broken in one specific app".
 
 <!-- @platform:linux -->
@@ -186,6 +186,14 @@ busctl --user get-property org.kde.StatusNotifierWatcher /StatusNotifierWatcher 
 
 <!-- @platform:windows -->
 **🪟 Windows**
+
+## 1-W. "The MSI install rolls back (error 1603)"
+
+**Cause**: up to 0.5.2, the MSI failed to register the input method on a PC without the Microsoft Visual C++ runtime (such as a freshly installed Windows 11), and the install was rolled back.
+
+**Fix**: install 0.5.3 or newer. The runtime is inside the MSI, so there is nothing else to install. If you still get 1603, make a log with `msiexec /i unim-<version>-x64.msi /l*v "%TEMP%\unim-install.log"` and attach it to a report on [GitHub Issues](https://github.com/from104/unim/issues).
+
+---
 
 ## 2-W. "UNIM missing only in 32-bit apps (KakaoTalk, Hancom, …)"
 
@@ -1157,9 +1165,9 @@ Progress is tracked in ROADMAP phase 3, "Sandboxed apps (Flatpak/Snap) input pat
 <!-- @platform:windows -->
 **🪟 Windows**
 
-## 16-W. Known Windows limitations (v0.5.2)
+## 16-W. Known Windows limitations (v0.5.3)
 
-Windows support was newly added in v0.4.0. Below are the limitations known as of v0.5.2. **Anything not listed here has simply not been verified yet** — if you run into it, please report it.
+Windows support was newly added in v0.4.0. Below are the limitations known as of v0.5.3. **Anything not listed here has simply not been verified yet** — if you run into it, please report it.
 
 | Item | Status | Notes |
 |------|--------|-------|

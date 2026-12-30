@@ -225,11 +225,11 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 
 [[package]]
 name = "unim-voice-api"
-version = "0.5.2"
+version = "0.5.3"
 
 [[package]]
 name = "unim-voice-engine-tinyasr"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "flate2",
  "tinyasr",
@@ -239,7 +239,7 @@ dependencies = [
 
 [[package]]
 name = "unim-voice-ipc"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "libc",
  "rustix",

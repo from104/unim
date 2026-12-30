@@ -1,5 +1,5 @@
 Name:           unim
-Version:        0.5.2
+Version:        0.5.3
 Release:        1%{?dist}
 Summary:        Universal Next-generation Input Method Engine (Korean IME)
 Summary(ko):    범용 차세대 한글 입력기 엔진
@@ -505,6 +505,22 @@ fi
 # ─── Changelog ───────────────────────────────────────────────────────────────
 
 %changelog
+* Thu Dec 31 2026 from104 <from104@gmail.com> - 0.5.3-1
+- Screen keyboard (new package unim-osk): mouse, touch, dwell, switch
+  scanning and gamepad; Ctrl+Shift+O shows and hides it.
+- Typing with the numeric keypad: Korean phone layouts (Cheonjiin,
+  Naratgul, Sky) and English; off by default, Ctrl+Shift+K toggles it.
+- 19 more Korean layouts, galmadeuli layouts, user English layouts, adding
+  layout files from the settings app, a try-typing tab in Keymap Studio.
+- Tray and GNOME menus: quick selection of layouts and voice model, and
+  "Restart UNIM".
+- Voice input: keywords, and the small TinyASR model run by a separate
+  GPL-3.0-or-later program.
+- unim-cli rewritten, with --json output; existing commands and keys kept.
+- Fixes: processes staying up but unresponsive after a malformed D-Bus
+  message (RUSTSEC-2026-0724), hanja favorites and settings overwritten by
+  concurrent writers, Ctrl+Z right after an automatic correction.
+
 * Sun Dec 27 2026 from104 <from104@gmail.com> - 0.5.2-1
 - Text snippets: abbreviation + ".." expands to registered text; settings
   page, unim-cli snippet, undo with Shift+Backspace.

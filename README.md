@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg"></a>
-  <img alt="version 0.5.2" src="https://img.shields.io/badge/version-0.5.2-informational">
+  <img alt="version 0.5.3" src="https://img.shields.io/badge/version-0.5.3-informational">
   <img alt="Rust 1.95+" src="https://img.shields.io/badge/rust-1.95%2B-orange">
   <img alt="Linux · Windows" src="https://img.shields.io/badge/platform-Linux%20(deb%2Frpm)%20%C2%B7%20Windows%20(MSI)-success">
   <a href="https://github.com/microsoft/winget-pkgs/tree/master/manifests/f/from104/UNIM"><img alt="WinGet: from104.UNIM" src="https://img.shields.io/winget/v/from104.UNIM"></a>
@@ -45,9 +45,15 @@ Linux (GTK3/4, Qt5/6, XIM, Wayland, GNOME Shell) and Windows 10/11 (TSF).
   and size. On Windows (x64 only) it is part of the UNIM installer and stays out of sight until you
   download a model. On Linux it is a separate package; the one-line install script asks whether to
   install it too, and `--with-voice` / `--no-voice` skip the question.
-- **Text snippets (new in 0.5.2)** — register an abbreviation and type it followed by `..`
+- **Screen keyboard (new in 0.5.3)** — types into the app you are using by mouse, touch, dwell,
+  one or two switches, or a gamepad; Korean composition and typo correction work as on a real keyboard.
+- **Typing on the numeric keypad (new in 0.5.3)** — phone layouts for Korean (Cheonjiin, Naratgul,
+  Sky) and English (abc, def, …). Off by default.
+- **25 built-in Korean layouts (19 new in 0.5.3)**, including galmadeuli layouts such as 3-P3 and
+  Shin Sebeolsik, and your own Korean or English layouts made in Keymap Studio.
+- **Text snippets** — register an abbreviation and type it followed by `..`
   to replace it with your text; `Shift+Backspace` right after undoes it.
-- **Dubeolsik without Shift (new in 0.5.2)** — a 2-set Korean layout that never needs the
+- **Dubeolsik without Shift** — a 2-set Korean layout that never needs the
   Shift key, alongside Sebeolsik 390/391/no-shift and Ahnmatae.
 - Designed around minimizing keystrokes and letting the software fix mistakes
   instead of the user.
@@ -137,8 +143,10 @@ UNIM은 바로 거기에서 출발했습니다. 잘못 친 것을 알아서 되�
 | **자동 반복 무시** | 키를 오래 눌러 생기는 auto-repeat을 무시합니다. 손을 빨리 떼기 어려운 분들을 위한 기능입니다 |
 | **전환 소리 알림** | 모드가 바뀔 때 짧게 울립니다(한글 880Hz 2번·영문 440Hz 1번). 화면을 보지 않아도 현재 모드를 아실 수 있습니다 |
 | **음성 입력 (리눅스는 선택 설치, Windows는 기본 포함)** | `Ctrl+Shift+Insert` 를 누르고 말하면 받아 적어 줍니다. 인식은 **이 컴퓨터 안에서만** 하므로 목소리도 글도 밖으로 나가지 않습니다. 인식 모델(약 40MB~1.4GB)은 처음 한 번 설정 앱(또는 `unim-cli voice model download`)으로 받으시며, 출처·라이선스·크기를 확인하고 동의한 뒤에만 받습니다. [사용자 매뉴얼(리눅스)](docs/user/user-guide/README-ko.md#인식-모델-받기) · [사용자 매뉴얼(Windows)](docs/user/user-guide/README-ko.md#음성-입력-windows)을 참고해 주세요 |
+| **화면 키보드** | 마우스·터치로 글쇠를 눌러 쓰던 앱에 입력합니다. 머물러서 누르기, 스위치 1개·2개 스캔, 게임패드를 지원합니다. `Ctrl+Shift+O` 로 켜고 끕니다. [사용자 매뉴얼 §5.13](docs/user/user-guide/README-ko.md#513-화면-키보드-screen-keyboard) |
+| **숫자패드로 글자 입력** | 숫자패드로 천지인·나랏글·스카이 한글과 휴대폰식 영문을 칩니다. 기본은 꺼져 있고 설정 앱 「자판」에서 켭니다. [사용자 매뉴얼 §4.8](docs/user/user-guide/README-ko.md#48-숫자패드로-한글-입력-천지인나랏글스카이) |
 | **상용구** | 자주 쓰는 글을 약어로 등록해 두고 `약어..` 를 치면 그 글로 바꿉니다. 바로 `Shift+Backspace` 를 누르면 되돌아갑니다 |
-| **자판** | 2벌식, 2벌식 순아래(Shift 없이), 3벌식 390/391/순아래/3-P3/3-P2/신세벌식 P2 등 23종, QWERTY/Dvorak/Colemak/Workman을 지원합니다. 자판 편집기(키맵 스튜디오)와 타자 연습 도구도 함께 드립니다(리눅스·Windows) |
+| **자판** | 2벌식, 2벌식 순아래(Shift 없이), 3벌식 390/391/순아래/3-P3/3-P2/신세벌식 P2 등 한글 자판 25종과 QWERTY/Dvorak/Colemak/Workman을 지원합니다. 직접 만든 한글·영문 자판도 쓰실 수 있습니다. 자판 편집기(키맵 스튜디오)와 타자 연습 도구도 함께 드립니다(리눅스·Windows) |
 
 ## 설치
 
@@ -178,7 +186,7 @@ curl -fsSL .../install.sh | bash -s -- --with-voice
 curl -fsSL .../install.sh | bash -s -- --no-voice
 
 # 버전 고정
-UNIM_VERSION=v0.5.2 curl -fsSL .../install.sh | bash
+UNIM_VERSION=v0.5.3 curl -fsSL .../install.sh | bash
 ```
 
 `curl | bash`가 내키지 않으시면 받아서 읽어 보신 뒤 실행하셔도 됩니다.
@@ -216,7 +224,7 @@ MSI는 SHA256(`SHA256SUMS-msi`)으로 검증하며, 관리자로 승격된 프�
 & ([scriptblock]::Create((irm .../install.ps1))) -Check
 
 # 버전 고정 (해당 릴리스에 SHA256SUMS-msi가 있어야 합니다)
-$env:UNIM_VERSION='v0.5.2'; irm .../install.ps1 | iex
+$env:UNIM_VERSION='v0.5.3'; irm .../install.ps1 | iex
 ```
 
 **음성 입력**: 0.5.2부터 Windows 음성 입력이 UNIM MSI에 들어 있습니다. 설정 앱에서 인식 모델을 받기 전까지는
@@ -261,7 +269,7 @@ msiexec /i unim-<버전>-x64.msi
 로그아웃 후 다시 로그인하시면 첫 세션에서 설정 마법사가 떠서 기본 입력기 지정까지 안내해 드립니다.
 
 GNOME에서는 0.5.2 이후의 업데이트부터 다시 로그인하지 않아도 새 버전으로 저절로 바뀝니다.
-0.5.1 이하에서 0.5.2로 올리실 때는 한 번 다시 로그인해 주세요.
+0.5.1 이하에서 올리실 때는 한 번 다시 로그인해 주세요.
 
 GNOME에서 UNIM 확장을 쓰실 예정이라면 IBus를 먼저 비활성화하거나 지워 주셔야 합니다.
 둘이 같이 있으면 키 이벤트가 유실됩니다. 그 밖의 환경변수 설정(`im-config -n unim`,
@@ -449,7 +457,7 @@ programs built by this repository are signed (`unim-voice.exe` statically links 
 open-source sherpa-onnx library); separate third-party DLLs (Microsoft Visual C++ runtime,
 transcribe.cpp/ggml) are not.
 
-- **개인정보 처리 (Privacy policy)** — 이 프로그램은 사용자나 설치·운영자가 명시적으로 요청하지 않는 한 어떤 정보도 다른 네트워크 시스템으로 전송하지 않습니다. This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. 설치된 UNIM 은 스스로 네트워크에 접속하지 않습니다. 사용자가 설정 앱이나 명령줄에서 음성 인식 모델 내려받기를 요청할 때만 Hugging Face(와 그 다운로드 서버)에 접속하며, 음성 인식은 이 컴퓨터 안에서만 합니다. Installed UNIM never connects to the network on its own; it contacts Hugging Face (and its download servers) only when the user asks, in the settings app or on the command line, to download a speech model. Speech recognition runs locally.
+- **개인정보 처리 (Privacy policy)** — 이 프로그램은 사용자나 설치·운영자가 명시적으로 요청하지 않는 한 어떤 정보도 다른 네트워크 시스템으로 전송하지 않습니다. This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. 설치된 UNIM 은 스스로 네트워크에 접속하지 않습니다. 사용자가 설정 앱이나 명령줄에서 음성 인식 모델 내려받기를 요청할 때만 Hugging Face 나 GitHub(와 그 다운로드 서버)에 접속하며, 음성 인식은 이 컴퓨터 안에서만 합니다. Installed UNIM never connects to the network on its own; it contacts Hugging Face or GitHub (and their download servers) only when the user asks, in the settings app or on the command line, to download a speech model. Speech recognition runs locally.
 - **팀 역할 (Team roles, 서명 도입 시 적용)** — 1인 프로젝트로, 커밋 권한(Committers/Authors)·리뷰(Reviewers)·서명 승인(Approvers) 을 모두 저장소 소유자 [@from104](https://github.com/from104) 가 맡습니다. GitHub 와 SignPath 계정 모두 2단계 인증을 씁니다.
 - **제거 (Uninstall)** — Windows 는 설정 → 앱 → 설치된 앱에서 UNIM 을 제거합니다. On Windows, remove UNIM from Settings → Apps → Installed apps.
 
@@ -530,7 +538,7 @@ KWin 6.6·GNOME Shell 50·sway 1.11·labwc 0.9 는 격리된 헤드리스 세션
 
 **완료** — Rust 코어(2벌식·3벌식 계열), 3계층 아키텍처(Core → D-Bus → Frontend),
 전 프론트엔드(GTK3/4, Qt5/6, XIM, Wayland, GNOME Shell), 배포 채널(deb·rpm·MSI·설치 스크립트),
-자판 프로필 v1, 자동 오타 교정 + 억제 사전, 한자 단어 변환 v1.
+자판 프로필 v1~v6, 화면 키보드, 숫자패드 자판(천지인·나랏글·스카이), 자동 오타 교정 + 억제 사전, 한자 단어 변환 v1.
 
 **진행 중** — Windows 쪽 완성도 다듬기, 단독 Wayland 컴포지터 실측,
 Wayland surrounding-text / content-type 활용, 문서 정비.
@@ -540,7 +548,7 @@ Wayland surrounding-text / content-type 활용, 문서 정비.
 복벌식, 옛한글.
 
 **구상 단계** — macOS(InputMethodKit), 모바일,
-경량 LLM 기반 단어·문장 예측, 한손 자판(천지인·나랏글).
+경량 LLM 기반 단어·문장 예측.
 
 ## 문서
 

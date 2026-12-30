@@ -8,12 +8,23 @@ UNIM shortcuts are captured by different actors depending on your desktop / comp
 <!-- @platform:windows -->
 **🪟 Windows**
 
-On Windows, UNIM runs as a **TSF** (Text Services Framework — the standard Windows mechanism for plugging an input method into applications) input method. There is no step for registering a desktop-wide shortcut the way Linux compositors require (the one exception is the voice input hotkey, which you can change in the settings app). Instead UNIM intercepts keys **inside the application you are typing in**, or you drive it from the language bar in the taskbar. This document covers only the parts that **differ on Windows**.
+On Windows, UNIM runs as a **TSF** (Text Services Framework — the standard Windows mechanism for plugging an input method into applications) input method. There is no step for registering a desktop-wide shortcut the way Linux compositors require (the exceptions are the voice input and screen keyboard shortcuts, which you can change in the settings app). Instead UNIM intercepts keys **inside the application you are typing in**, or you drive it from the language bar in the taskbar. This document covers only the parts that **differ on Windows**.
 
 Keys handled by the input engine itself — popup navigation, commit, cancel, backspace during composition — are **identical to Linux**. See [user manual §6 Key cheat sheet](../user-guide/README.md#6-key-cheat-sheet) for that list.
 <!-- @endplatform -->
 
 > Korean original: [`README-ko.md`](README-ko.md)
+
+---
+
+## Screen keyboard and numeric keypad shortcuts
+
+| Shortcut | Action | Where to change it |
+|----------|--------|--------------------|
+| `Ctrl+Shift+O` | Show or hide the screen keyboard | Screen keyboard shortcut in the settings app, `unim-cli config set screen-keyboard-keys` |
+| `Ctrl+Shift+K` | Turn typing with the numeric keypad (Korean and English) on or off; with no layout chosen it starts with Cheonjiin | Numeric keypad typing shortcut in the settings app, `unim-cli config set keypad-keys` |
+
+When an app uses the same keys, UNIM gets them first. If they clash, choose another combination or clear the field; a cleared shortcut goes to the app. See the user guide, [§5.13](../user-guide/README.md#513-screen-keyboard) and [§4.8](../user-guide/README.md#48-hangul-on-the-numeric-keypad-cheonjiin-naratgul-sky).
 
 ---
 
@@ -220,7 +231,7 @@ UNIM also intercepts these keys, only when they apply: `Ctrl+Z` right after an a
 
 > This key only works inside an app where UNIM is the active input method. If another input method is selected, the key goes to that one first.
 
-### Voice input hotkey (`Ctrl + Shift + Insert`) — the one global hotkey
+### Voice input hotkey (`Ctrl + Shift + Insert`) — a global hotkey
 
 Once you have downloaded a voice recognition model in the settings app, **`Ctrl + Shift + Insert`** turns voice input on and off from any app, in Korean or English mode; while listening, `Esc` also stops it. Unlike the key above, this one is a **desktop-wide hotkey** registered by the voice program itself (Windows `RegisterHotKey`), so it works wherever you are. If another program already uses it, a notice appears; change the combination in the settings app, Voice Input card, "Voice input toggle shortcut". See the [user guide: Voice input (Windows)](../user-guide/README.md#voice-input-windows). (On Linux the default is the same `Ctrl+Shift+Insert`; there the engine handles it and the key is not passed on to the app.)
 

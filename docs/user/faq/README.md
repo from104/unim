@@ -1,6 +1,6 @@
 # UNIM FAQ (English)
 
-> The questions people actually ask about UNIM 0.5.2.
+> The questions people actually ask about UNIM 0.5.3.
 > Each answer carries at least one line of "why it works that way" so you can use it for your next decision, not just as a fact lookup.
 
 ---
@@ -8,24 +8,27 @@
 ## Q1. How is UNIM different from other Korean IMEs?
 
 <!-- @platform:linux -->
-**🐧 Linux** — compared with ibus-hangul, fcitx-hangul, kime, nimf
+**🐧 Linux** — compared with ibus-hangul, fcitx5-hangul, kime, nimf (checked 2026-12)
 
-| Item | UNIM | ibus-hangul | fcitx-hangul | kime | nimf |
+| Item | UNIM | ibus-hangul | fcitx5-hangul | kime | nimf |
 |------|------|-------------|--------------|------|------|
-| Core language | Rust | C | C | Rust | C |
+| Core language | Rust | C | C++ | Rust | C |
 | Transport | DBus daemon + IM module | IBus daemon | Fcitx daemon | Embedded | Daemon |
 | GTK3/4 | ✅ Native IM module | ✅ | ✅ | ✅ | ✅ |
 | Qt5/6 | ✅ Native plugin | ✅ | ✅ | ✅ | ✅ |
 | XIM | ✅ | ✅ | ✅ | ✅ | ✅ |
-| Wayland (input-method-v2) | ✅ | ✅ (IBus) | ✅ | △ | ✅ |
+| Wayland (input-method-v2) | ✅ | ✅ (IBus) | ✅ | ✅ (not GNOME) | ✅ |
 | GNOME Shell direct integration | ✅ Own extension | ✅ (IBus) | △ | ✗ | ✗ |
-| Auto Korean↔English typo fix | ✅ AutoTypeFix (forward + reverse + learning) | ✗ | ✗ | ✗ | ✗ |
+| Auto Korean↔English typo fix | ✅ AutoTypeFix (forward, reverse, learning) | — | — | — | — |
 | Hanja 9-cell / 81-cell grid | ✅ unified | △ | △ | ✗ | △ |
 | Hanja bookmarks | ✅ DBus signal sync | ✗ | ✗ | ✗ | ✗ |
-| User layout v1 JSON | ✅ inherits + rule_sets | ✗ | △ | △ | ✗ |
-| License | (see project license) | LGPL/GPL | GPL | GPLv3 | LGPL |
+| User layouts | ✅ JSON, own editor | ✅ libhangul XML | ✅ libhangul XML | ✅ YAML | ✅ XML |
+| Old Hangul | ✗ | ✅ | ✅ | — | ✅ |
+| License | MIT | GPL-2.0 | LGPL-2.1 or later | GPL-3.0 | LGPL-3.0 |
 
-**One-liner**: UNIM's design is "one Rust core plugged into every environment", and it differentiates further on user-experience features (AutoTypeFix, learned suppression dictionary) that other IMEs do not have.
+`—` means we did not find it in the public sources and documentation, not that it is confirmed missing.
+
+**One-liner**: UNIM's design is "one Rust core plugged into every environment", with typo correction that remembers what you undo, voice input, snippets and a screen keyboard in the same input method. Automatic correction alone is not unique to UNIM: auto-hangul-en (Dubeolsik and QWERTY only) works without a toggle key.
 <!-- @endplatform -->
 
 <!-- @platform:windows -->
@@ -34,18 +37,21 @@
 | Item | UNIM | Microsoft Korean IME | Nalgaeset (날개셋) | Saenaru (새나루) |
 |------|------|----------------------|--------------------|------------------|
 | Distribution | MSI installer | Built into Windows | MSI installer | Installer |
-| Latest release | 0.5.2 (2026) | Updated with Windows | 11.01 (2026-10) | 1.1.0-p1 (2010) — none since |
+| Latest release | 0.5.3 (2026-12) | Updated with Windows | 11.01 (2026-10) | 1.3.0 (2026-10) |
 | Open source | ✅ MIT, Rust | ✗ | — | ✅ |
-| Input framework | TSF | — | TSF | — |
+| Input framework | TSF | — | TSF | TSF |
+| Auto Korean↔English typo fix | ✅ forward, reverse, learning | — | — | ✅ both directions (English→Korean in Dubeolsik only) |
+| Old Hangul | ✗ | ✅ separate Old Hangul IME | ✅ | ✅ |
 | 64-bit / 32-bit apps | ✅ / ✅ (`unim_tsf32.dll`, Q30) | ✅ / ✅ (built in) | x64, x86, ARM64 installers | — |
-| Korean layouts | Dubeolsik, Dubeolsik no-shift, Sebeolsik 390 / 391 / Sunarae, Anmatae | Dubeolsik, Sebeolsik 390 / Final | Dubeolsik, Sebeolsik and more | Dubeolsik, Sebeolsik 390 / Final / Sunarae (+ optional legacy layouts) |
-| User layouts | ✅ JSON file (same format as Linux, Q7) | — | ✅ design your own | — |
+| Korean layouts | 25, including Dubeolsik, Sebeolsik and Anmatae (Q7) | Dubeolsik, Sebeolsik 390 / Final | Dubeolsik, Sebeolsik and more | Dubeolsik, Sebeolsik 390 / Final / Sunarae, Anmatae and more |
+| User layouts | ✅ JSON file (same format as Linux, Q7) | — | ✅ design your own | ✅ |
 | Hanja word conversion | ✅ in TSF apps; legacy-input apps convert only the word just typed (Q37) | — | ✅ in TSF apps; other apps convert only the last character | ✅ word-unit editing mode |
 | Same engine and settings as Linux | ✅ | ✗ | ✗ | ✗ |
 
-`—` means we could not confirm it from public sources (checked 2026-11); it does not mean the feature is missing. The Hancom IME ships with Hancom Office and has no public spec we could find, so it is left out.
+`—` means we could not confirm it from public sources (checked 2026-12, without installing them side by side); it does not mean the feature is missing. The Hancom IME ships with Hancom Office and has no public spec we could find, so it is left out.
 
-- **UNIM-only features**: AutoTypeFix (automatic Korean↔English typo fix: forward, reverse, learning), the 9-cell / 81-cell Hanja grid, and the symbol and emoji popups. We found no equivalent in the other IMEs' public documentation.
+- **Automatic typo correction is not unique to UNIM.** Saenaru added correction in both directions in 1.3.0. UNIM remembers a word when you undo its correction and leaves it alone from then on, and its English→Korean correction also works with Sebeolsik layouts.
+- **Not found in the other IMEs' public documentation**: voice input that runs only on this computer, and the 9-cell / 81-cell Hanja grid with bookmarks.
 - **Hanja word-conversion limits come from the app's input framework, not the IME.** Nalgaeset also states that apps without TSF support convert only the last character. UNIM's version of this limit is in Q37.
 - **You don't need to remove your old IME.** Windows lets you register several and switch between them (Q2).
 - NavilIME (GPL-3.0) is another open-source TSF IME, but it has not been updated since 2020.
@@ -499,10 +505,10 @@ Uninstalling one package format and installing the other leaves these files unto
 <!-- @platform:linux -->
 ## Q19. Is there a tool to view, edit, or practice keyboard layouts?
 
-Two GTK4 companion tools ship alongside UNIM.
+Two companion tools ship alongside UNIM.
 
 - **`unim-keymap-studio` (Keymap Studio)**: view and edit Korean/English layouts visually.
-  A three-stage header dropdown (language > source > layout) selects the target, and four tabs
+  A three-stage header dropdown (language > source > layout) selects the target, and five tabs
   (Basic / Keymap / Combos / Extended / Try typing) show the content. The **Combos** and **Extended** tabs
   appear only for Korean layouts. The header's right side holds [Help] / [Settings] / [Menu].
   - **Built-in layouts** are read-only, so only "Save As" is available; **user layouts** support
@@ -690,7 +696,7 @@ If it is still missing after signing back in, work down this list.
 - Until then, verify integrity by **comparing the SHA256 hash** against `SHA256SUMS-msi`, which is published alongside the MSI in the release.
 
   ```powershell
-  Get-FileHash .\unim-0.5.2-x64.msi -Algorithm SHA256
+  Get-FileHash .\unim-0.5.3-x64.msi -Algorithm SHA256
   ```
 
 - If you install with `install.ps1`, the script does this comparison for you — twice (Q26).
@@ -710,7 +716,7 @@ If it is still missing after signing back in, work down this list.
    # Inspect first, then run
    & ([scriptblock]::Create((Get-Content -Raw -Encoding UTF8 .\install.ps1))) -Check
    # Pin a specific version
-   $env:UNIM_VERSION='v0.5.2'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
+   $env:UNIM_VERSION='v0.5.3'; irm https://raw.githubusercontent.com/from104/unim/main/install.ps1 | iex
    ```
 
 `-Check` (report installed vs latest version, change nothing), `-Update`, and `-Force` are available.
@@ -949,10 +955,19 @@ On Windows, if another program already holds the same key and registration fails
 
 ---
 
-## Q41. What changes when I upgrade from 0.5.1 or older to 0.5.2?
+## Q41. What changes when I upgrade to 0.5.3?
+
+**From 0.5.2**
+
+- **Two new shortcuts.** `Ctrl+Shift+O` shows and hides the screen keyboard, and `Ctrl+Shift+K` turns typing with the numeric keypad on and off. If they clash with an app you use, change or clear them in the settings app.
+- **Typing with the numeric keypad starts off.** Until you choose a keypad layout on the Layout page or press `Ctrl+Shift+K`, the keypad types digits as before.
+- Settings, your own layouts and dictionaries carry over. Galmadeuli layout files made with 0.5.3 cannot be read by 0.5.2 or older.
+
+**From 0.5.1 or older, in addition**
 
 - **Settings files become JSON.** On the first run UNIM converts the old YAML settings and user dictionaries once and keeps the old files. If you go back to 0.5.1 it reads the old settings, but not values changed in the meantime.
 - **The voice model list changes.** Zipformer Korean and Dolphin small are gone, and Qwen3-ASR 0.6B is new. Old model files you downloaded stay on disk; delete them yourself if you no longer need them.
+- **Check the recognition model.** The voice program of 0.5.1 reads the old YAML settings, and this version reads the JSON settings. If the model is not the one you used, choose it again under Voice Input in the settings app.
 <!-- @platform:linux -->
 - **Log out and back in once.** On GNOME this is the last time: updates after 0.5.2 switch by themselves without a re-login (see [Updating on GNOME](../user-guide/README.md#updating-on-gnome)).
 - **On GNOME Wayland, the UNIM extension handles Korean input by default (`enable-ime`).** If you turned it off yourself, it stays off.
