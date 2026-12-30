@@ -601,7 +601,7 @@ fn wire_try_hardware_keys(ui: &StudioWindow, app: &Shared) {
         let ready = {
             let b = a.borrow();
             matches!(b.ctx, Ctx::None)
-                && b.ui().is_some_and(|ui| ui.get_current_tab() == TRY_TAB && ui.get_try_focused())
+                && b.ui().is_some_and(|ui| ui.get_try_ready())
         };
         let key = input.physical_key.to_scancode().and_then(try_typing::key_from_scancode);
         let (true, Some((key, at))) = (ready, key) else { return EventResult::Propagate };

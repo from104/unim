@@ -657,7 +657,9 @@ export component StudioWindow inherits Window {
     in property <bool> try-shift;
     in property <int> try-row: -1;
     in property <int> try-col: -1;
-    out property <bool> try-focused;
+    property <bool> try-focused;
+    // 실제 글쇠를 시범 입력에 넣을 때인가. 탭이 아직 그려지지 않아 창이 포커스를 가진 동안도 받는다.
+    out property <bool> try-ready: root.current-tab == 4 && root.dialog == 0 && (root.try-focused || main-fs.has-focus);
     callback try-open();
     callback try-key(int, int);
     callback try-special(string);
@@ -741,8 +743,15 @@ export component StudioWindow inherits Window {
     }
     // 탭을 바꾸면 포커스를 가진 위젯이 사라지므로 창으로 되돌린다(자판·시범 입력 탭은 스스로 잡는다).
     changed current-tab => {
-        if root.current-tab == 4 { root.try-open(); return; }
-        if root.dialog == 0 && root.current-tab != 1 { main-fs.focus(); }
+        if root.dialog == 0 && root.current-tab != 1 && root.current-tab != 4 { main-fs.focus(); }
+    }
+
+    // 시범 입력 탭을 연다. 탭이 그려지기 전에 친 글쇠도 받도록 엔진과 포커스를 바로 준비한다.
+    function open-try() {
+        if root.dialog != 0 || root.current-tab == 4 { return; }
+        root.current-tab = 4;
+        main-fs.focus();
+        root.try-open();
     }
 
     function shortcut(e: KeyEvent) -> bool {
@@ -760,11 +769,17 @@ export component StudioWindow inherits Window {
         if e.text == "2" { root.current-tab = 1; return true; }
         if e.text == "3" && root.is-korean { root.current-tab = 2; return true; }
         if e.text == "4" && root.is-korean { root.current-tab = 3; return true; }
-        if e.text == "5" { root.current-tab = 4; return true; }
+        if e.text == "5" { root.open-try(); return true; }
         false
     }
 
     main-fs := FocusScope {
+        // Tab 으로는 멈추지 않는다. 시범 입력 탭에서 커서 없이 글자가 들어가는 자리가 된다.
+        focus-on-tab-navigation: false;
+        // 빈 곳(글쇠 사이 등)을 눌러도 시범 입력 칸이 포커스를 잃지 않게 한다.
+        focus-gained(r) => {
+            if r == FocusReason.pointer-click && root.current-tab == 4 && root.dialog == 0 { root.kb-focus-request += 1; }
+        }
         key-pressed(e) => {
             if root.dialog != 0 {
                 if e.text == Key.Escape { root.dialog-cancel(); return accept; }
@@ -1765,7 +1780,7 @@ export component StudioWindow inherits Window {
                                     y: min(12px, parent.height - self.height - 12px);
                                     width: parent.width - 28px;
                                     height: self.preferred-height;
-                                    text: root.try-text + root.try-preedit + (try-fs.has-focus ? "▏" : "");
+                                    text: root.try-text + root.try-preedit + (try-fs.has-focus ? "|" : "");
                                     wrap: word-wrap;
                                     font-size: 22px;
                                     color: Theme.text;
@@ -1872,7 +1887,7 @@ export component StudioWindow inherits Window {
                     HeaderTab { compact: root.width < 900px; text: @tr("tab" => "자판"); selected: root.current-tab == 1; clicked => { root.current-tab = 1; } }
                     if root.is-korean: HeaderTab { compact: root.width < 900px; text: @tr("조합"); selected: root.current-tab == 2; clicked => { root.current-tab = 2; } }
                     if root.is-korean: HeaderTab { compact: root.width < 900px; text: @tr("확장"); selected: root.current-tab == 3; clicked => { root.current-tab = 3; } }
-                    HeaderTab { compact: root.width < 900px; text: @tr("시범 입력"); selected: root.current-tab == 4; clicked => { root.current-tab = 4; } }
+                    HeaderTab { compact: root.width < 900px; text: @tr("시범 입력"); selected: root.current-tab == 4; clicked => { root.open-try(); } }
                 }
             }
             // 오른쪽: 자판 선택, 저장, 도움말, 설정, 메뉴
