@@ -1,6 +1,6 @@
 // UNIM 키맵 스튜디오 — 한글·영문 자판 보기·편집 (Slint).
 //
-// 구조: 머리줄(앱 이름·탭·자판 선택·저장·도움말·설정·메뉴) + 네 탭(기본·자판·조합·확장).
+// 구조: 머리줄(앱 이름·탭·자판 선택·저장·도움말·설정·메뉴) + 다섯 탭(기본·자판·조합·확장·시범 입력).
 // 대화상자는 창 안 모달 덮개(DialogFrame)로 그린다. 한 번에 하나만 열린다(dialog 값).
 // 화면 상태는 전부 Rust(app.rs)가 채우고, 사용자 동작은 콜백으로 Rust 에 넘긴다.
 // 입력 칸은 `text <=> 속성` 양방향 묶음이라 Rust 가 값을 넣어도 edited 콜백이 돌지 않는다.
@@ -647,6 +647,22 @@ export component StudioWindow inherits Window {
     callback galma-fill();
     callback meta-edit(string, string);
     callback meta-remove(string, string);
+    // ── 시범 입력 ──
+    in property <string> try-text;
+    in property <string> try-preedit;
+    // 엔진이 받지 않는 자판이면 그 까닭.
+    in property <string> try-problem;
+    in property <bool> try-can-chord;
+    in property <bool> try-chord;
+    in property <bool> try-shift;
+    in property <int> try-row: -1;
+    in property <int> try-col: -1;
+    out property <bool> try-focused;
+    callback try-open();
+    callback try-key(int, int);
+    callback try-special(string);
+    callback try-clear();
+    callback try-chord-toggled(bool);
     callback dialog-ok();
     callback dialog-cancel();
     callback dialog-extra();
@@ -657,7 +673,7 @@ export component StudioWindow inherits Window {
     // 대화상자를 닫고 단축키가 다시 먹도록 포커스를 창으로 돌린다.
     public function close-dialog() {
         root.dialog = 0;
-        if root.current-tab == 1 {
+        if root.current-tab == 1 || root.current-tab == 4 {
             root.kb-focus-request += 1;
         } else {
             main-fs.focus();
@@ -667,7 +683,7 @@ export component StudioWindow inherits Window {
     // 팝업이 닫힌 뒤 단축키가 먹도록 포커스를 되돌린다(대화상자가 열렸으면 그쪽이 가진다).
     function refocus-if-idle() {
         if root.dialog != 0 { return; }
-        if root.current-tab == 1 { root.kb-focus-request += 1; } else { main-fs.focus(); }
+        if root.current-tab == 1 || root.current-tab == 4 { root.kb-focus-request += 1; } else { main-fs.focus(); }
     }
 
     property <[string]> lang-model: [@tr("한글"), @tr("영문")];
@@ -721,10 +737,11 @@ export component StudioWindow inherits Window {
 
     // 숨겨진 탭(조합·확장)이 선택돼 있으면 기본 탭으로 돌린다.
     changed is-korean => {
-        if !root.is-korean && root.current-tab >= 2 { root.current-tab = 0; }
+        if !root.is-korean && (root.current-tab == 2 || root.current-tab == 3) { root.current-tab = 0; }
     }
-    // 탭을 바꾸면 포커스를 가진 위젯이 사라지므로 창으로 되돌린다(자판 탭은 보드가 직접 잡는다).
+    // 탭을 바꾸면 포커스를 가진 위젯이 사라지므로 창으로 되돌린다(자판·시범 입력 탭은 스스로 잡는다).
     changed current-tab => {
+        if root.current-tab == 4 { root.try-open(); return; }
         if root.dialog == 0 && root.current-tab != 1 { main-fs.focus(); }
     }
 
@@ -743,6 +760,7 @@ export component StudioWindow inherits Window {
         if e.text == "2" { root.current-tab = 1; return true; }
         if e.text == "3" && root.is-korean { root.current-tab = 2; return true; }
         if e.text == "4" && root.is-korean { root.current-tab = 3; return true; }
+        if e.text == "5" { root.current-tab = 4; return true; }
         false
     }
 
@@ -1672,6 +1690,139 @@ export component StudioWindow inherits Window {
                         }
                     }
                 }
+
+                // ── 시범 입력 탭 ──
+                if root.current-tab == 4: ScrollView {
+                    VerticalLayout {
+                        padding-left: 22px;
+                        padding-right: 22px;
+                        padding-top: 4px;
+                        padding-bottom: 22px;
+                        spacing: 16px;
+                        alignment: start;
+                        if root.try-problem != "": Banner {
+                            kind: 1;
+                            text: @tr("이 상태로는 쳐 볼 수 없습니다. 자판을 고친 뒤 다시 여세요");
+                            detail: root.try-problem;
+                        }
+                        if root.is-korean && root.override-active: Banner {
+                            text: @tr("여기서는 자판에 적힌 규칙 세트로 칩니다. 실제 입력은 설정 앱에서 고른 규칙 세트를 따릅니다");
+                        }
+                        Card {
+                            HorizontalLayout {
+                                spacing: 10px;
+                                Text {
+                                    text: @tr("시범 입력");
+                                    vertical-alignment: center;
+                                    font-size: Theme.text-app-title;
+                                    font-weight: 700;
+                                    color: Theme.text;
+                                }
+                                Text {
+                                    text: @tr("고친 자판을 저장하지 않고 쳐 봅니다. 자동 오타 교정과 한자 변환은 되지 않습니다");
+                                    vertical-alignment: center;
+                                    font-size: Theme.text-caption;
+                                    color: Theme.text-dim;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                }
+                                if root.try-preedit != "": VerticalLayout {
+                                    alignment: center;
+                                    Pill { text: @tr("조합 중") + "  " + root.try-preedit; kind: 1; }
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    Btn {
+                                        text: @tr("비우기");
+                                        button-height: Theme.size-button-sm;
+                                        font-size: Theme.text-body-sm;
+                                        enabled: root.try-text != "" || root.try-preedit != "";
+                                        clicked => { root.try-clear(); try-fs.focus(); }
+                                    }
+                                }
+                            }
+                            try-box := Rectangle {
+                                height: max(110px, root.height - root.header-height - 26px - 16px - 299px - 86px
+                                    - (root.try-can-chord ? 62px : 0px)
+                                    - (root.try-problem != "" || (root.is-korean && root.override-active) ? 76px : 0px));
+                                background: Theme.bg;
+                                border-radius: Theme.radius-md;
+                                border-width: try-fs.has-focus ? Theme.focus-width : 1px;
+                                border-color: try-fs.has-focus ? Theme.accent : Theme.line;
+                                clip: true;
+                                accessible-role: text-input;
+                                accessible-label: @tr("시범 입력");
+                                accessible-value: root.try-text + root.try-preedit;
+                                // 실제 글쇠는 Rust(wire_try_hardware_keys)가 글쇠 자리로 먼저 받는다.
+                                try-fs := FocusScope {
+                                    init => { if root.dialog == 0 { self.focus(); } }
+                                    focus-gained(r) => { root.try-focused = true; }
+                                    focus-lost(r) => { root.try-focused = false; }
+                                }
+                                Text {
+                                    x: 14px;
+                                    // 넘치면 마지막 줄이 보이게 올린다.
+                                    y: min(12px, parent.height - self.height - 12px);
+                                    width: parent.width - 28px;
+                                    height: self.preferred-height;
+                                    text: root.try-text + root.try-preedit + (try-fs.has-focus ? "▏" : "");
+                                    wrap: word-wrap;
+                                    font-size: 22px;
+                                    color: Theme.text;
+                                    accessible-role: none;
+                                }
+                                if root.try-text == "" && root.try-preedit == "": Text {
+                                    x: 28px;
+                                    y: 12px;
+                                    width: parent.width - 42px;
+                                    text: @tr("키보드로 치거나 아래 자판의 글쇠를 누르세요");
+                                    font-size: 18px;
+                                    color: Theme.text-dim;
+                                    overflow: elide;
+                                    accessible-role: none;
+                                }
+                                TouchArea {
+                                    mouse-cursor: text;
+                                    clicked => { try-fs.focus(); }
+                                }
+                                changed focus-request => { try-fs.focus(); }
+                                property <int> focus-request: root.kb-focus-request;
+                            }
+                            if root.try-can-chord: LabeledSwitch {
+                                label: @tr("모아치기로 치기");
+                                hint: @tr("여러 글쇠를 함께 눌러 한 글자를 만듭니다. 시범 입력에만 쓰는 스위치입니다");
+                                checked: root.try-chord;
+                                toggled(v) => { root.try-chord-toggled(v); try-fs.focus(); }
+                            }
+                        }
+                        try-board := Rectangle {
+                            height: 299px;
+                            background: Theme.surface;
+                            border-radius: 18px;
+                            border-width: 1px;
+                            border-color: Theme.line;
+                            drop-shadow-color: Theme.shadow-card-color;
+                            drop-shadow-blur: Theme.shadow-card-blur;
+                            drop-shadow-offset-y: Theme.shadow-card-y;
+                            KeyboardView {
+                                x: 13.5px;
+                                y: 12px;
+                                keys: root.keys;
+                                typing: true;
+                                shift-on: root.try-shift;
+                                english-edit: root.english-edit;
+                                base-width: root.board-width;
+                                base-height: root.board-height;
+                                board-width: try-board.width - 27px;
+                                board-height: 275px;
+                                sel-row: root.try-row;
+                                sel-col: root.try-col;
+                                activated(r, c) => { root.try-key(r, c); root.kb-focus-request += 1; }
+                                special(n) => { root.try-special(n); root.kb-focus-request += 1; }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -1721,6 +1872,7 @@ export component StudioWindow inherits Window {
                     HeaderTab { compact: root.width < 900px; text: @tr("tab" => "자판"); selected: root.current-tab == 1; clicked => { root.current-tab = 1; } }
                     if root.is-korean: HeaderTab { compact: root.width < 900px; text: @tr("조합"); selected: root.current-tab == 2; clicked => { root.current-tab = 2; } }
                     if root.is-korean: HeaderTab { compact: root.width < 900px; text: @tr("확장"); selected: root.current-tab == 3; clicked => { root.current-tab = 3; } }
+                    HeaderTab { compact: root.width < 900px; text: @tr("시범 입력"); selected: root.current-tab == 4; clicked => { root.current-tab = 4; } }
                 }
             }
             // 오른쪽: 자판 선택, 저장, 도움말, 설정, 메뉴
@@ -2480,7 +2632,7 @@ export component StudioWindow inherits Window {
                         { k: "Ctrl+Shift+S", v: @tr("다른 이름으로 저장") },
                         { k: "Ctrl+E", v: @tr("JSON 내보내기") },
                         { k: "Ctrl+I", v: @tr("JSON 가져오기") },
-                        { k: "Ctrl+1 … 4", v: @tr("탭 전환 (기본·자판·조합·확장)") },
+                        { k: "Ctrl+1 … 5", v: @tr("탭 전환 (기본·자판·조합·확장·시범 입력)") },
                         { k: "Esc", v: @tr("대화상자 닫기") },
                     ]: HorizontalLayout {
                         spacing: 10px;

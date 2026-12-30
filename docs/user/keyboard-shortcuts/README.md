@@ -178,7 +178,7 @@ needed). For usage details see
 | Ctrl + Shift + S | Save As |
 | Ctrl + E | Export |
 | Ctrl + I | Import |
-| Ctrl + 1 / 2 / 3 / 4 | Switch tab (Basic / Keymap / Combos / Extended) |
+| Ctrl + 1 / 2 / 3 / 4 / 5 | Switch tab (Basic / Keymap / Combos / Extended / Try typing) |
 
 ### unim-typing-practice (typing practice)
 

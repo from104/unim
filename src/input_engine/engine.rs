@@ -323,8 +323,16 @@ impl InputEngine {
     #[must_use]
     pub fn new(config: &Config) -> Self {
         // 사용자 자판 폴더는 엔진 구성 한 번에 한 번만 스캔한다.
-        let registry = crate::keystroke::profile::ProfileRegistry::new();
-        let composer_type = if crate::keystroke::korean_is_three_bul_with(&registry, &config.engine.korean.layout) {
+        Self::with_registry(config, &crate::keystroke::profile::ProfileRegistry::new())
+    }
+
+    /// [`Self::new`] 의 레지스트리 주입 판. 저장하지 않은 자판을 쳐 볼 때 쓴다.
+    ///
+    /// 자판을 바꾸거나 설정을 다시 적용하는 메서드는 기본 레지스트리를 새로 읽으므로, 이렇게 만든
+    /// 엔진은 자판이 바뀌면 새로 만든다.
+    #[must_use]
+    pub fn with_registry(config: &Config, registry: &crate::keystroke::profile::ProfileRegistry) -> Self {
+        let composer_type = if crate::keystroke::korean_is_three_bul_with(registry, &config.engine.korean.layout) {
             ComposerType::ThreeBul
         } else {
             ComposerType::TwoBul
@@ -332,20 +340,20 @@ impl InputEngine {
 
         let (keyboard_map, key_meta_map) =
             Self::create_keymaps_with(
-                &registry,
+                registry,
                 &config.engine.korean.layout,
                 &config.engine.english.layout,
                 config.engine.korean.active_rule_sets.as_deref(),
             );
 
-        let english_keymap = EnglishKeymap::for_layout(&registry, &config.engine.english.layout);
+        let english_keymap = EnglishKeymap::for_layout(registry, &config.engine.english.layout);
 
         let commit_unit = config.engine.korean.commit_unit;
         let word_mode_apps = config.engine.korean.word_mode_apps.clone();
 
         let mut engine = Self {
             input_category: config.engine.default_category,
-            korean_context: build_korean_context(&registry, config, composer_type),
+            korean_context: build_korean_context(registry, config, composer_type),
             commit_buffer: String::new(),
             preedit_cache: String::new(),
             keyboard_map: Some(keyboard_map),
@@ -407,7 +415,7 @@ impl InputEngine {
             ),
             popup_state: None,
             popup_pending_action: None,
-            chord_buffer: ChordBuffer::new(Self::compute_chord_window_ms_with(&registry, config)),
+            chord_buffer: ChordBuffer::new(Self::compute_chord_window_ms_with(registry, config)),
             chord_merge_base: None,
             content_purpose: ContentPurpose::Normal,
             surrounding_text: String::new(),

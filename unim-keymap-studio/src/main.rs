@@ -7,6 +7,7 @@ mod helpers;
 mod keyboard;
 mod logic;
 mod state;
+mod try_typing;
 
 rust_i18n::i18n!("locales", fallback = "en");
 

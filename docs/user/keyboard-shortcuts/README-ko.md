@@ -177,7 +177,7 @@ journalctl --user -u unim-daemon -f
 | Ctrl + Shift + S | 다른 이름으로 저장 |
 | Ctrl + E | 내보내기 |
 | Ctrl + I | 가져오기 |
-| Ctrl + 1 / 2 / 3 / 4 | 탭 전환 (기본 / 자판 / 조합 / 확장) |
+| Ctrl + 1 / 2 / 3 / 4 / 5 | 탭 전환 (기본 / 자판 / 조합 / 확장 / 시범 입력) |
 
 ### unim-typing-practice (타자 연습)
 
