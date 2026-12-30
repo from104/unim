@@ -128,6 +128,16 @@ fn conversion_keeps_the_old_interface() {
     // `layout list` 에 나오는 이름도 그대로 받는다.
     let dvorak = stdout(&home.run(&["-d", "-e", "dvorak", "-t", "안녕"]));
     assert_eq!(stdout(&home.run(&["-d", "-e", "en_dvorak", "-t", "안녕"])), dvorak);
+    // 직접 만든 영문 자판도 설정과 변환에 쓸 수 있다. `en_` 으로 시작하는 이름도 그대로 둔다.
+    let layouts = home.0.join("config/unim/layouts");
+    fs::create_dir_all(&layouts).unwrap();
+    let mine = include_str!("../../src/keystroke/keymap/en_dvorak.json").replacen("\"dvorak\"", "\"en_mine\"", 1);
+    fs::write(layouts.join("en_mine.json"), mine).unwrap();
+    assert_eq!(stdout(&home.run(&["-d", "-e", "en_mine", "-t", "안녕"])), dvorak);
+    assert_eq!(stdout(&home.run(&["-e", "en_mine", "-t", dvorak.trim()])), "안녕\n");
+    assert!(home.run(&["config", "set", "english-layout", "en_mine"]).status.success());
+    assert_eq!(home.json(&["config", "get", "english-layout"])["data"]["value"], "en_mine");
+    assert_eq!(home.json(&["config", "set", "english-layout", "en_mina"])["error"]["code"], "invalid_value");
     // 입력과 출력이 같은 파일이어도 내용이 남는다.
     assert!(home.run(&["keys.txt", "-o", "keys.txt"]).status.success());
     assert_eq!(fs::read_to_string(home.0.join("keys.txt")).unwrap(), "안녕\n한글\n");

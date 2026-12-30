@@ -8,7 +8,7 @@ use unim::typefix_blacklist::{BlacklistEntry, Direction, EntryStatus};
 use super::RELAXED_CHORD_WINDOW_MS;
 use super::atf_page::blacklist_status_counts;
 use super::key_check::{InvalidKeys, collect_invalid_keys, fully_invalid_required_field, invalid_keys_detail};
-use super::layouts::{collect_korean_layouts, layout_rows, load_profile, toggle_category};
+use super::layouts::{collect_korean_layouts, english_layouts, layout_rows, load_profile, toggle_category};
 use super::persist::{CONFIG_BASELINE, keep_typed_text, merge_ui_owned, set_config_baseline};
 use super::presets::{active_atf_preset, apply_atf_preset, atf_strength_is_default, onehand_preset_applied, relaxed_preset_applied};
 use super::voice_page::{voice_backend_from_index, voice_engine_from_index, voice_key_interrupt_from_index, voice_key_interrupt_to_index, voice_microphone_from_index, voice_model_choices};
@@ -146,6 +146,24 @@ fn relaxed_preset_detection() {
     // 감지창 하나만 줄어도 해제.
     cfg.engine.auto_typefix.forward_time_window_ms = AUTO_TYPEFIX_TIME_WINDOW_MAX - 1;
     assert!(!relaxed_preset_applied(&cfg, || false));
+}
+
+/// 영문 자판 목록: 내장 다음에 사용자 자판. 한글 자판은 섞이지 않고, 없어진 자판도 지우지 않는다.
+#[test]
+fn english_layouts_list_user_files() {
+    use unim::keystroke::profile::ProfileRegistry;
+    let dir = std::env::temp_dir().join(format!("unim-english-list-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let english = unim::keystroke::get_keymap_json("en_dvorak");
+    std::fs::write(dir.join("mine.json"), english.replacen("\"dvorak\"", "\"mine\"", 1).replacen("Dvorak", "내 드보락", 1)).unwrap();
+    std::fs::write(dir.join("ko.json"), unim::keystroke::get_keymap_json("ko_3bul390").replacen("\"3bul390\"", "\"ko_mine\"", 1)).unwrap();
+    let reg = ProfileRegistry::with_user_dir(dir.clone());
+    let list = english_layouts("mine", &reg);
+    assert_eq!(list.len(), 6);
+    assert_eq!(list[0].0, "qwerty");
+    assert_eq!((list[5].0.as_str(), list[5].1.as_str()), ("mine", "내 드보락 (mine)"));
+    assert_eq!(english_layouts("gone", &reg)[0].0, "gone");
+    let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// 한글 자판 목록: 분류로 묶이고, 많아지면 지금 자판의 분류만 펼친다. 없는 자판도 지우지 않는다.

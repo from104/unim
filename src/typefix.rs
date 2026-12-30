@@ -64,7 +64,7 @@ impl Drop for CachedSimulator {
 }
 
 /// 지문 재확인 최소 간격.
-const FP_RECHECK: std::time::Duration = std::time::Duration::from_secs(1);
+pub(crate) const FP_RECHECK: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// 사용자 자판 폴더 지문을 최대 1초에 한 번만 다시 계산한다(그 사이엔 직전 값).
 fn throttled_user_fingerprint() -> String {

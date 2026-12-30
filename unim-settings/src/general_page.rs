@@ -14,7 +14,7 @@ use super::voice_models_ui;
 use super::atf_page::{pull_atf_from_ui, push_atf_controls_to_ui, push_atf_to_ui};
 use super::key_check::split_keys;
 use super::keypad_page::{pull_keypad_from_ui, push_keypad_to_ui};
-use super::layouts::{KoreanNames, is_noshift_layout, load_profile, moachigi_is_enabled, push_moachigi_to_ui, rule_set_items_for};
+use super::layouts::{LayoutNames, is_noshift_layout, load_profile, moachigi_is_enabled, push_moachigi_to_ui, rule_set_items_for};
 use super::notify_page::{pull_notify_from_ui, push_notify_to_ui};
 use super::persist::{SaveOutcome, keep_typed_text, persist_and_report};
 use super::voice_page::{load_voice_opts, push_voice_backend_to_ui, push_voice_engine_to_ui, push_voice_microphone_to_ui, push_voice_model_to_ui, revert_voice_to_ui, save_voice_opts, voice_backend_from_index, voice_engine_from_index, voice_key_interrupt_from_index, voice_key_interrupt_to_index, voice_microphone_from_index, voice_model_from_ui};
@@ -180,8 +180,8 @@ pub(super) fn init_engine_values(ui: &SettingsWindow, e: &EngineConfig) {
 pub(super) fn wire_auto_save(
     ui: &SettingsWindow,
     config: &Rc<RefCell<Config>>,
-    kor_canon: &KoreanNames,
-    eng_canon: &Rc<Vec<String>>,
+    kor_canon: &LayoutNames,
+    eng_canon: &LayoutNames,
     rule_model: &Rc<VecModel<RuleSetItem>>,
 ) {
     // ── 자동 저장 (config.json) — 컨트롤 변경 즉시 호출 ──
@@ -210,8 +210,8 @@ pub(super) fn wire_auto_save(
                 .map(|p| p.rule_sets.keys().cloned().collect());
             e.korean.switch_layout(new_kor, valid.as_deref());
         }
-        let ei = usize::try_from(ui.get_english_layout_index()).unwrap_or(0).min(eng_canon.len() - 1);
-        e.english.layout.clone_from(&eng_canon[ei]);
+        let ei = usize::try_from(ui.get_english_layout_index()).unwrap_or(0).min(eng_canon.borrow().len() - 1);
+        e.english.layout.clone_from(&eng_canon.borrow()[ei]);
 
         // 한글 확정 단위 (음절/단어/스마트) — 콤보 인덱스 = CommitUnit::all() 순서.
         let cu_all = CommitUnit::all();
@@ -282,7 +282,7 @@ pub(super) fn wire_auto_save(
         if persist_and_report(&ui, &cfg, "auto_save", tr.get_applied()) == SaveOutcome::Failed {
             keep_typed_text(&mut prev.engine, &cfg.engine);
             *cfg = prev;
-            revert_controls(&ui, &cfg, &kor_canon.borrow(), &eng_canon, &rule_model);
+            revert_controls(&ui, &cfg, &kor_canon.borrow(), &eng_canon.borrow(), &rule_model);
         }
     });
 }

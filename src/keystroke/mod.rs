@@ -1,8 +1,10 @@
+pub mod english;
 pub mod keyboard_map;
 pub mod keystrokes_to_korean;
 pub mod korean_to_keystrokes;
 pub mod profile;
 
+pub use english::{cached_english_keymap, english_layout_doc, resolve_english_layout, user_english_layouts};
 pub use keyboard_map::{EnglishKeymap, Key, KeyboardMap, Keystroke};
 
 const EN_QWERTY: &str = include_str!("keymap/en_qwerty.json");
@@ -190,7 +192,6 @@ pub fn resolve_korean_keymap_with_rules(
         None => profile::build_key_meta_char_map(p),
     };
     let ko_user = resolve_user_profile(registry, korean_layout);
-    let en_user = resolve_user_profile(registry, english_keymap_name);
 
     let (is_three_bul, ko_doc, key_meta, combos) = if let Some(p) = &ko_user { (
         p.is_three_bul(),
@@ -221,10 +222,7 @@ pub fn resolve_korean_keymap_with_rules(
         let combos = parsed.as_ref().map(collect_combos).unwrap_or_default();
         (crate::config::is_sebeolsik_layout(korean_layout), doc, meta, combos)
     };
-    let en_doc = match &en_user {
-        Some(p) => layout_doc(p),
-        None => serde_json::from_str(get_keymap_json(english_keymap_name)).unwrap_or_default(),
-    };
+    let en_doc = english_layout_doc(registry, english_keymap_name);
 
     ResolvedKoreanKeymap {
         keyboard_map: KeyboardMap::create_keyboard_map_from_values(&en_doc, &ko_doc, is_three_bul),

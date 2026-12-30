@@ -515,10 +515,10 @@ impl InputEngine {
         // 문자 키 처리
         // 한국어 모드에서는 CapsLock을 무시하고 Shift만 적용 (쌍자음 입력용)
         // JSON 키맵 기반으로 레이아웃에 따른 문자 변환
-        let ch = self.english_keymap.get_char(keycode, modifier.shift);
-
-        if let Some(c) = ch {
-            return self.korean_char_key(c, modifier);
+        match self.korean_key_char(keycode, modifier.shift) {
+            Some((c, true)) => return self.korean_char_key(c, modifier),
+            Some((c, false)) => return self.korean_symbol_key(c),
+            None => {}
         }
 
         // 조합 중에 문자가 아닌 키(화살표, F키 등) 입력 시 chord flush 후 커밋 후 키 통과
@@ -530,6 +530,23 @@ impl InputEngine {
         }
 
         InputResult::not_consumed()
+    }
+
+    /// 한글 모드에서 이 글쇠를 가리키는 글자와, 그 글자로 `keyboard_map`·`key_meta_map` 을 찾을지.
+    /// `false` 면 자모가 없는 자리라 글자를 그대로 낸다.
+    ///
+    /// 보통은 영문 자판이 내는 글자로 찾는다. 단, 두 글쇠가 같은 글자를 내는 사용자 자판이면 그 글자로는 자리를 알 수 없어
+    /// 한글 맵이 QWERTY 글자로 만들어져 있다(`create_keymaps_with`). 이때 자모가 있는 자리는 QWERTY 글자로
+    /// 찾고, 자모가 없는 자리(두벌식의 숫자·기호)는 영문 자판의 글자를 그대로 낸다.
+    fn korean_key_char(&self, keycode: KeyCode, shift: bool) -> Option<(char, bool)> {
+        let typed = self.english_keymap.get_char(keycode, shift)?;
+        if !self.english_keymap.has_shared_chars() {
+            return Some((typed, true));
+        }
+        let place = if shift { keycode.to_shifted_char() } else { keycode.to_char() }?;
+        let has_jamo = self.key_meta_map.contains_key(&place)
+            || self.keyboard_map.as_ref().is_some_and(|m| m.contains_key(&place));
+        Some(if has_jamo { (place, true) } else { (typed, false) })
     }
 
     /// 한/영 전환키 처리. 단축키 조합이면 `None` 을 돌려 아래 경로로 넘긴다.
@@ -1408,7 +1425,10 @@ impl InputEngine {
     ///    - 매핑이 없으면(QWERTY std 에서 기호 등) 영문 char 를 그대로 사용.
     /// 4. `keyboard_map` 자체가 없으면 영문 char 를 그대로 사용.
     fn produces_char_in_korean(&mut self, keycode: KeyCode, shift: bool) -> Option<char> {
-        let en_ch = self.english_keymap.get_char(keycode, shift)?;
+        let (en_ch, lookup) = self.korean_key_char(keycode, shift)?;
+        if !lookup {
+            return Some(en_ch);
+        }
 
         // key_meta.context_alt 가 있으면 process_korean_key 의 룰 B 분기와 동일하게 평가.
         // 한글 모드에서 fallback 경로를 타는 키(예: 세벌식390 의 빈 preedit `/`)는

@@ -881,8 +881,8 @@ help.convert.korean_keyboard:
   ko: "한글 자판 (2bul, 390, 391, noshift, anmatae 또는 `layout list` 의 이름)"
   en: "Korean layout (2bul, 390, 391, noshift, anmatae or a name from `layout list`)"
 help.convert.english_keyboard:
-  ko: "영문 자판 (qwerty, dvorak, colemak, colemak_dh, workman)"
-  en: "English layout (qwerty, dvorak, colemak, colemak_dh, workman)"
+  ko: "영문 자판 (qwerty, dvorak, colemak, colemak_dh, workman 또는 `layout list` 의 이름)"
+  en: "English layout (qwerty, dvorak, colemak, colemak_dh, workman or a name from `layout list`)"
 help.config:
   ko: "설정 보기와 바꾸기"
   en: "Show and change settings"

@@ -131,6 +131,16 @@ impl KeystrokeBuffer {
         s
     }
 
+    /// 여러 글쇠가 내는 글자가 섞여, [`Self::to_ascii_string`] 만으로는 누른 글쇠를 알 수 없는가.
+    /// 교정은 글자열로 한글을 되짚으므로 이때 고치면 엉뚱한 글이 들어간다.
+    pub(crate) fn has_ambiguous_key(&self, english_layout: &str) -> bool {
+        let keymap = crate::keystroke::cached_english_keymap(english_layout);
+        keymap.has_shared_chars()
+            && self.entries.iter().any(|e| {
+                keymap.get_char(e.keycode, e.modifier.shift).is_some_and(|c| keymap.is_shared(c))
+            })
+    }
+
     /// commit 발생 시 `committed_chars` 업데이트
     pub fn update_on_commit(&mut self, commit_str: &str) {
         self.committed_chars += commit_str.chars().count();

@@ -560,10 +560,11 @@ impl WorkerState {
         // preedit은 cleared(final_preedit=Some(""))되므로,
         // trigger 키가 만든 글자는 화면에 없다.
         // 따라서 trigger 전까지의 키스트로크만 시뮬하여 글자 수 산출.
-        let ascii_before_trigger =
-            &buf_ascii[..buf_ascii.len().saturating_sub(1)];
+        // 사용자 영문 자판은 ASCII 가 아닌 글자도 낼 수 있어 글자 단위로 자른다.
+        let mut ascii_before_trigger = buf_ascii.chars();
+        ascii_before_trigger.next_back();
         let kor_sim = unim::typefix::KoreanSimulator::cached(&self.config)
-            .convert(ascii_before_trigger);
+            .convert(ascii_before_trigger.as_str());
         // trigger 키 제외 시뮬 결과에서 마지막 글자는 preedit(조합 중).
         // trigger 키의 ProcessKeyEvent 응답이 preedit을 clear하므로
         // 그 글자는 화면에서 사라짐 → 추가로 1개 차감.
