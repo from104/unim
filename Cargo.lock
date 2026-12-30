@@ -6590,6 +6590,7 @@ dependencies = [
  "unim-asr",
  "unim-dbus",
  "unim-num",
+ "unim-windows-common",
  "windows",
  "zbus",
 ]

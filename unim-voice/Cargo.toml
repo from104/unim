@@ -41,6 +41,7 @@ zbus = { workspace = true, features = ["tokio"] }
 
 # Windows: 단축키(RegisterHotKey)·WASAPI 캡처·신호음(PlaySoundW)·허브 파이프. popup-win 과 같은 windows 0.62.
 [target.'cfg(windows)'.dependencies]
+unim-windows-common = { path = "../unim-windows-common" }
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Security",

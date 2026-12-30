@@ -204,3 +204,17 @@ fn hint_bypassed_keys_follow_the_same_table() {
     assert!(!hint_interrupts(&cont, true, SURROUNDING_HINT_KEY, 0x63, ctrl_mask));
     assert!(!hint_interrupts(&cont, true, SURROUNDING_HINT_POINTER_APP, 0, 0));
 }
+
+// 화면 키보드를 켜고 끄는 단축키
+
+#[test]
+fn screen_keyboard_key_has_no_default_and_signals_once() {
+    let mut config = Config::default();
+    assert_eq!(config.engine.screen_keyboard_keys, [""; 0]);
+    config.engine.screen_keyboard_keys = vec!["Super+Shift+A".to_string()];
+    let mut engine = InputEngine::new(&config);
+    engine.set_screen_keyboard_hotkeys(&config);
+    assert!(engine.press_key(KeyCode::A, super_shift(), &config).consumed);
+    assert!(engine.take_screen_keyboard_toggle() && !engine.take_screen_keyboard_toggle());
+    assert!(!engine.take_voice_toggle());
+}

@@ -865,6 +865,24 @@ impl InputEngine {
         std::mem::take(&mut self.pending_voice.toggle)
     }
 
+    /// 화면 키보드 토글 단축키를 config 에서 읽는다. 음성 단축키와 같이 부른 호스트에서만 듣는다
+    /// (Windows 는 팝업 허브가 전역 단축키로 받는다).
+    pub fn set_screen_keyboard_hotkeys(&mut self, config: &Config) {
+        self.voice.osk_hotkeys =
+            Self::parse_atf_hotkeys(&config.engine.screen_keyboard_keys, "화면 키보드 단축키");
+    }
+
+    /// 화면 키보드 토글 단축키인가(정확 일치).
+    #[must_use]
+    pub fn is_screen_keyboard_hotkey(&self, keycode: KeyCode, modifier: ModifierState) -> bool {
+        self.voice.osk_hotkeys.iter().any(|h| h.matches(keycode, modifier))
+    }
+
+    /// `press_key` 가 받은 화면 키보드 토글을 꺼낸다(1회성).
+    pub fn take_screen_keyboard_toggle(&mut self) -> bool {
+        std::mem::take(&mut self.pending_voice.osk)
+    }
+
     /// 한자 출력 형식 캐시를 config 에서 반영한다 (비파괴 hot-reload — 조합 유지).
     pub fn set_hanja_output_format(&mut self, config: &Config) {
         self.hanja_output_format = config.engine.korean.hanja_output_format;

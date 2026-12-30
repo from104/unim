@@ -95,6 +95,10 @@ unsafe extern "system" fn subclass(
             session::remote_command(wparam.0);
             return LRESULT(0);
         }
+        _ if msg == session::real_key_message() => {
+            session::real_key(wparam.0);
+            return LRESULT(0);
+        }
         _ => {}
     }
     // SAFETY: 받은 인자를 그대로 넘긴다.

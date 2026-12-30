@@ -52,6 +52,8 @@ mod voice_panel;
 #[cfg(windows)]
 mod voice_proc;
 #[cfg(windows)]
+mod osk_hotkey;
+#[cfg(windows)]
 mod pad_proc;
 
 #[cfg(windows)]
@@ -177,6 +179,7 @@ fn main() {
     // 음성 프로세스 감독(설치돼 있을 때만 띄운다) + 허브 타이머(ack 시간 초과·설정 변경 확인).
     voice_proc::start(Arc::clone(&queue), hwnd.0 as isize);
     pad_proc::start();
+    osk_hotkey::start();
     unsafe {
         SetTimer(Some(hwnd), HUB_TIMER_ID, voice_hub::TICK_MS, None);
         SetTimer(Some(hwnd), HUB_TARGET_TIMER_ID, voice_hub::TARGET_TICK_MS, None);

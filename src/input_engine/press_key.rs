@@ -233,18 +233,22 @@ impl InputEngine {
         }
     }
 
-    /// 음성 입력 토글 단축키 매칭 — 매칭하면 키를 소비하고(`Some`), 아니면 `None`.
+    /// 음성 입력·화면 키보드 토글 단축키 매칭 — 매칭하면 키를 소비하고(`Some`), 아니면 `None`.
     ///
     /// 신호(`pending_voice_toggle`)는 호스트가 `set_voice_key_repeat(false)` 로 알린 **새 눌림**에만
     /// 세운다. 반복(홀드) 눌림은 소비만 하고 신호는 생략한다 — 엔진은 반복 여부를 모르므로
     /// (프런트가 `state` 비트로 알려 주거나 호스트가 추정한다) 시간창 디바운스를 두지 않는다.
     /// 반복 여부를 알리지 않은 호스트의 기본값은 "새 눌림"이다.
-    fn try_voice_hotkey(&mut self, keycode: KeyCode, modifier: ModifierState) -> Option<InputResult> {
-        if !self.is_voice_hotkey(keycode, modifier) {
+    fn try_service_hotkey(&mut self, keycode: KeyCode, modifier: ModifierState) -> Option<InputResult> {
+        let voice = self.is_voice_hotkey(keycode, modifier);
+        // 같은 조합을 둘에 정했으면 음성이 먼저다.
+        let osk = !voice && self.is_screen_keyboard_hotkey(keycode, modifier);
+        if !voice && !osk {
             return None;
         }
         if !self.voice.key_repeat {
-            self.pending_voice.toggle = true;
+            self.pending_voice.toggle |= voice;
+            self.pending_voice.osk |= osk;
         }
         Some(InputResult::consumed())
     }
@@ -290,6 +294,7 @@ impl InputEngine {
             || self.toggle_keys.contains(&keycode)
             || self.hanja_keys.contains(&keycode)
             || self.is_voice_hotkey(keycode, modifier)
+            || self.is_screen_keyboard_hotkey(keycode, modifier)
         {
             return;
         }
@@ -331,7 +336,7 @@ impl InputEngine {
         // 표기는 팝업 키(숫자·방향·Enter 등)와 겹칠 수 있어 종전처럼 팝업이 우선한다 — 조합
         // 표기만 앞세우므로 기존 팝업 키는 영향이 없다. 팝업은 그대로 열려 있고 키만 소비된다.
         if (modifier.control || modifier.alt || modifier.super_key)
-            && let Some(r) = self.try_voice_hotkey(keycode, modifier) {
+            && let Some(r) = self.try_service_hotkey(keycode, modifier) {
                 return r;
             }
 
@@ -402,8 +407,8 @@ impl InputEngine {
         }
 
         // 음성 입력 토글 단축키: 수정자 없는 표기(맨 키)는 여기서 처리한다. 수정자 조합은
-        // 팝업 분기 앞에서 이미 처리돼 도달하지 않는다(`try_voice_hotkey`).
-        if let Some(r) = self.try_voice_hotkey(keycode, modifier) {
+        // 팝업 분기 앞에서 이미 처리돼 도달하지 않는다(`try_service_hotkey`).
+        if let Some(r) = self.try_service_hotkey(keycode, modifier) {
             return r;
         }
 

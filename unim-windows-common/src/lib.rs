@@ -15,7 +15,9 @@ pub mod activation;
 pub mod ime;
 pub mod ime_queue;
 pub mod help;
+pub mod key_echo;
 pub mod mode_share;
 pub mod host;
+pub mod hotkey;
 
 pub use activation::remove_substitute_and_assembly;

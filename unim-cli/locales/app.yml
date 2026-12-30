@@ -260,6 +260,9 @@ key.korean-keypad-repeat-timeout-ms:
 key.korean-keypad-popup:
   ko: "숫자패드로 한글을 칠 때 배열을 작은 창으로 보여 줌"
   en: "Show the layout in a small window while the numeric keypad types Hangul"
+key.korean-keypad-popup-opacity:
+  ko: "그 창이 비치지 않는 정도(%), 100 이면 비치지 않음"
+  en: "Opacity of that window in percent; 100 is solid"
 key.english-layout:
   ko: "영문 자판"
   en: "English layout"
@@ -362,6 +365,9 @@ key.snippet-register-keys:
 key.snippet-undo-keys:
   ko: "방금 바뀐 상용구를 되돌리는 단축키 (쉼표 구분, 빈 값 = 사용 안 함)"
   en: "Shortcuts that undo the last expansion (comma-separated, empty = none)"
+key.screen-keyboard-keys:
+  ko: "화면 키보드를 켜고 끄는 단축키 (쉼표 구분, 빈 값 = 사용 안 함)"
+  en: "Shortcuts that show and hide the on-screen keyboard (comma-separated, empty = none)"
 key.voice-toggle-keys:
   ko: "음성 입력을 켜고 끄는 단축키 (쉼표 구분, 빈 값 = 사용 안 함)"
   en: "Shortcuts that start and stop voice input (comma-separated, empty = none)"

@@ -14,7 +14,7 @@ use unim::input_engine::PopupAction;
 use unim::unim_log;
 use super::defer_gate::DeferGate;
 use super::input_method::InputMethodService;
-use super::popup_trust::{POPUP_RELAY_METHODS, POPUP_SERVICE_BUS_NAME, trusted_popup_service_pid};
+use super::popup_trust::{POPUP_RELAY_METHODS, POPUP_SERVICE_BUS_NAME, is_unim_program};
 use super::types::{DeferOutcome, EmojiShowPayloadTuple, EngineRequest, SelectHanjaOutcome};
 
 /// `InputContext` 인터페이스 구현을 위한 핸들러
@@ -163,23 +163,7 @@ impl InputContextHandler {
 
     /// `sender` 가 `org.atit.unim.PopupService` 를 가진 UNIM 팝업 서비스인가.
     async fn is_unim_popup_service(&self, sender: &zbus::names::UniqueName<'_>) -> bool {
-        let Ok(dbus) = zbus::fdo::DBusProxy::new(&self.connection).await else {
-            return false;
-        };
-        let Ok(name) = zbus::names::BusName::try_from(POPUP_SERVICE_BUS_NAME) else {
-            return false;
-        };
-        match dbus.get_name_owner(name).await {
-            Ok(owner) if owner.as_str() == sender.as_str() => {}
-            _ => return false,
-        }
-        let Ok(pid) = dbus
-            .get_connection_unix_process_id(zbus::names::BusName::from(sender.to_owned()))
-            .await
-        else {
-            return false;
-        };
-        trusted_popup_service_pid(pid)
+        is_unim_program(&self.connection, sender, POPUP_SERVICE_BUS_NAME, "unim-popup-service").await
     }
 }
 

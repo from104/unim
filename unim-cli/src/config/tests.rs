@@ -67,6 +67,8 @@ fn invalid_values_leave_the_config_untouched() {
         ("hanja-keys", "Ctrl+F9"),
         ("auto-english-keys", "key:Ctrl+"),
         ("voice-toggle-keys", "Ctrl+Alt+Return"),
+        ("screen-keyboard-keys", "Ctrl+Nonsense"),
+        ("korean-keypad-popup-opacity", "49"),
         ("snippet-register-keys", "Ctrl+Nonsense"),
         ("korean-active-rule-sets", "nope"),
         ("korean-chord-window-ms", "5"),
@@ -136,6 +138,7 @@ fn default_shortcuts_have_no_warnings() {
         (Role::AutoEnglish, &e.auto_english.trigger_keys),
         (Role::Typefix, &e.auto_typefix.toggle_enabled_keys),
         (Role::Voice, &e.voice.toggle_keys),
+        (Role::ScreenKeyboard, &e.screen_keyboard_keys),
         (Role::SnippetRegister, &e.snippet.register_keys),
         (Role::SnippetUndo, &e.snippet.undo_keys),
     ] {

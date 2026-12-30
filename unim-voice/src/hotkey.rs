@@ -7,21 +7,18 @@
 //! - `--probe-hotkey [조합…]` — 하나씩 등록해 보고 곧 해제한다(S0 탐침, 계획 D4·W0).
 //!
 //! 이미 다른 앱이 쥐고 있으면 `ERROR_HOT_KEY_ALREADY_REGISTERED`(1409) 로 실패한다.
-//! 조합 표기는 엔진의 `InputEngine::parse_atf_hotkey`(Ctrl+Alt+F11 · Super+Shift+A …)를 그대로 쓰고,
-//! `KeyCode` → VK 는 `KeyCode::from_win32_vk` 를 0..=255 로 거꾸로 찾는다(새 표 없음).
+//! 조합 표기는 `unim_windows_common::hotkey` 가 읽는다.
 //! 출력은 조합마다 한 줄: `hotkey\t<조합>\tok` 또는 `hotkey\t<조합>\tfail <win32 오류 코드>`.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
 use std::time::SystemTime;
 
-use unim::input_engine::InputEngine;
-use unim::keycode::KeyCode;
+use unim_windows_common::hotkey::parse_combo;
 use windows::Win32::Foundation::{GetLastError, LPARAM, WPARAM};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    RegisterHotKey, UnregisterHotKey, HOT_KEY_MODIFIERS, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT,
-    MOD_SHIFT, MOD_WIN,
+    RegisterHotKey, UnregisterHotKey,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     GetMessageW, PeekMessageW, PostThreadMessageW, SetTimer, MSG, PM_NOREMOVE, WM_APP, WM_HOTKEY,
@@ -46,35 +43,9 @@ const CANDIDATES: [&str; 8] = [
     "Ctrl+Alt+Space",
 ];
 
-/// `KeyCode` 에 대응하는 가장 낮은 VK. `from_win32_vk` 의 역함수(없으면 None).
-fn vk_for(code: KeyCode) -> Option<u32> {
-    (0u16..=255)
-        .find(|&vk| KeyCode::from_win32_vk(vk) == code)
-        .map(u32::from)
-}
-
-/// 표기를 (수식키, VK) 로. 실패는 `parse`(표기 오류)·`no-vk`(대응하는 VK 없음).
-fn parse_combo(combo: &str) -> Result<(HOT_KEY_MODIFIERS, u32), String> {
-    let hk = InputEngine::parse_atf_hotkey(combo).ok_or_else(|| "parse".to_string())?;
-    let vk = vk_for(hk.code).ok_or_else(|| "no-vk".to_string())?;
-    let mut mods = MOD_NOREPEAT;
-    let table: [(bool, HOT_KEY_MODIFIERS); 4] = [
-        (hk.mods.control, MOD_CONTROL),
-        (hk.mods.alt, MOD_ALT),
-        (hk.mods.shift, MOD_SHIFT),
-        (hk.mods.super_key, MOD_WIN),
-    ];
-    for (on, m) in table {
-        if on {
-            mods |= m;
-        }
-    }
-    Ok((mods, vk))
-}
-
 /// 한 조합을 등록해 보고 해제한다. 성공 `Ok(())`, 실패 `Err(설명)` (`fail …` 뒤에 붙는 문구).
 fn try_register(combo: &str) -> Result<(), String> {
-    let (mods, vk) = parse_combo(combo)?;
+    let (mods, vk) = parse_combo(combo).map_err(str::to_owned)?;
     // hwnd=None: 이 스레드의 메시지 큐로 WM_HOTKEY 를 받는 등록. 탐침은 등록 성공 여부만 본다.
     match unsafe { RegisterHotKey(None, HOTKEY_ID, mods, vk) } {
         Ok(()) => {

@@ -162,6 +162,13 @@ pub struct KoreanConfig {
     /// 숫자패드로 한글을 칠 때 배열을 작은 창으로 보여 준다(기본 켬). 키패드 자판을 고르지 않았으면 뜻이 없다.
     #[serde(default = "default_true")]
     pub keypad_popup: bool,
+    /// 그 창이 비치지 않는 정도(50~100%, 기본 70). 글자는 늘 또렷하다.
+    #[serde(default = "default_popup_opacity")]
+    pub keypad_popup_opacity: u8,
+}
+
+fn default_popup_opacity() -> u8 {
+    70
 }
 
 impl Default for KoreanConfig {
@@ -181,6 +188,7 @@ impl Default for KoreanConfig {
             keypad_arrangement: KeypadArrangement::default(),
             keypad_repeat_timeout_ms: 0,
             keypad_popup: true,
+            keypad_popup_opacity: default_popup_opacity(),
         }
     }
 }
@@ -341,6 +349,8 @@ struct KoreanConfigCompat {
     pub(super) keypad_repeat_timeout_ms: u16,
     #[serde(default = "default_true")]
     pub(super) keypad_popup: bool,
+    #[serde(default = "default_popup_opacity")]
+    pub(super) keypad_popup_opacity: u8,
 }
 
 impl Default for KoreanConfigCompat {
@@ -363,6 +373,7 @@ impl Default for KoreanConfigCompat {
             keypad_arrangement: KeypadArrangement::default(),
             keypad_repeat_timeout_ms: 0,
             keypad_popup: true,
+            keypad_popup_opacity: default_popup_opacity(),
         }
     }
 }
@@ -421,6 +432,7 @@ impl From<KoreanConfigCompat> for KoreanConfig {
                 0
             },
             keypad_popup: c.keypad_popup,
+            keypad_popup_opacity: c.keypad_popup_opacity.clamp(50, 100),
         }
     }
 }

@@ -46,8 +46,6 @@ turn_jong: 받침
 status_view_only: 보기 전용, 글쇠를 보내지 않습니다
 status_hold: '%{s}초 뒤에 누른 글쇠를 뗍니다. 「누른 채 두기」를 누르면 늘어납니다'
 status_switch_hint: 스위치를 켜면 창 어디를 눌러도 스위치로 동작합니다
-status_pad_off: 「자판」을 눌러 천지인·나랏글 등을 고르세요
-notice_pad: 실제 숫자패드에도 적용됩니다
 notice_hold: 먼저 Ctrl, Alt, Shift 가운데 하나를 누르세요
 notice_reset: 처음 설정으로 되돌렸습니다
 notice_pass: 누름이 아래 창으로 갑니다. 화면 키보드를 다시 열면 풀립니다
@@ -85,6 +83,8 @@ set_switch_key: 스위치로 쓸 글쇠
 set_dock: 자리
 set_reduce_motion: 움직임 줄이기
 set_highlight: 누른 글쇠 강조
+set_opacity: 투명도 (100%는 비치지 않음)
+set_real_keys: 실제로 누른 글쇠 비추기
 set_feedback: 누름 알림
 set_autostart: 로그인할 때 열기
 set_auto_show: 입력 칸에서 저절로 열기
@@ -92,7 +92,6 @@ board_full: 전체
 board_compact: 줄임
 board_one_hand: 한 손
 board_numpad: 숫자
-board_keypad: 키패드 한글
 labels_both: 한글과 영문
 labels_korean: 한글만
 labels_english: 영문만
@@ -128,12 +127,11 @@ page_dwell: 머물기
 page_press: 누르기
 page_switch: 스위치
 page_look: 색과 알림
-page_start: 열기
+page_start: 열기와 움직임
 board_full_short: 전체
 board_compact_short: 줄임
 board_one_hand_short: 한 손
 board_numpad_short: 숫자
-board_keypad_short: 키패드
 labels_both_short: 둘 다
 labels_korean_short: 한글만
 labels_english_short: 영문만

@@ -1049,7 +1049,8 @@ export class KeyHandler {
             const voice = cfg && cfg.engine ? cfg.engine.voice : null;
             const snippet = cfg && cfg.engine ? cfg.engine.snippet : null;
             const snippetOn = !!(snippet && snippet.enabled);
-            if (!atf && !voice && !snippetOn) return false;
+            const osk = cfg && cfg.engine ? cfg.engine.screen_keyboard_keys : null;
+            if (!atf && !voice && !snippetOn && !osk) return false;
             const name = EVDEV_TO_KEYNAME.get(evdevKeycode);
             if (!name) return false;
             const ctrl = (state & X11_CONTROL_MASK) !== 0;
@@ -1065,6 +1066,7 @@ export class KeyHandler {
                 atf ? atf.toggle_forward_keys : null,
                 atf ? atf.toggle_reverse_keys : null,
                 voice ? voice.toggle_keys : null,
+                osk,
                 // 상용구 등록(기본 Ctrl+Shift+F8)·되돌리기 단축키 — 엔진이 소비 여부를 정한다.
                 snippetOn ? snippet.register_keys : null,
                 snippetOn ? snippet.undo_keys : null,

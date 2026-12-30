@@ -178,6 +178,19 @@ fn swallow_repeat(
 }
 
 impl UnimTextService_Impl {
+    /// 떠 있는 화면 키보드·숫자패드 팝업에 실제로 누른 글쇠를 알린다. 비밀번호 칸과 입력기를 끈 칸
+    /// (Chromium 의 비밀번호 칸이 그렇다)의 글쇠는 넘기지 않는다. 락을 쥐지 않고 부른다.
+    fn echo_key(&self, context: Option<&ITfContext>, lparam: LPARAM, up: bool) {
+        if !unim_windows_common::key_echo::watched()
+            || context.is_none()
+            || compartment::context_keyboard_disabled(context)
+            || self.engine.lock().unwrap().content_purpose().should_block_hangul()
+        {
+            return;
+        }
+        unim_windows_common::key_echo::send(lparam.0, up);
+    }
+
     /// 합성 삭제가 끝나기 전에 온 사용자 키를 큐 뒤로 보낸다(`synth_input::requeue_user_key`).
     /// 엔진·설정 락을 쥐지 않고 부른다.
     fn requeue_ahead_of_deletes(&self, wparam: WPARAM, lparam: LPARAM) -> UserKey {
@@ -282,6 +295,7 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
                 }
             return Ok(BOOL::from(eaten));
         }
+        self.echo_key(pic.as_ref(), lparam, false);
         if Self::swallow_while_deferred(wparam) {
             return Ok(TRUE);
         }
@@ -338,6 +352,8 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
             Some(crate::synth_input::SynthKeyAction::PassThrough) => return Ok(FALSE),
             None => {}
         }
+        // `OnTestKeyDown` 을 부르지 않는 앱도 있다. 두 번 알려도 비추는 것은 같다.
+        self.echo_key(Some(context), lparam, false);
         // 교정이 보낸 Backspace 보다 먼저 온 키는 순서를 맞추려고 큐 뒤로 다시 보낸다.
         let _scope = RequeuedKeyScope;
         let user_key = self.requeue_ahead_of_deletes(wparam, lparam);
@@ -490,14 +506,16 @@ impl ITfKeyEventSink_Impl for UnimTextService_Impl {
 
     fn OnTestKeyUp(
         &self,
-        _pic: Ref<'_, ITfContext>,
+        pic: Ref<'_, ITfContext>,
         _wparam: WPARAM,
-        _lparam: LPARAM,
+        lparam: LPARAM,
     ) -> Result<BOOL> {
+        self.echo_key(pic.as_ref(), lparam, true);
         Ok(FALSE)
     }
 
-    fn OnKeyUp(&self, _pic: Ref<'_, ITfContext>, _wparam: WPARAM, _lparam: LPARAM) -> Result<BOOL> {
+    fn OnKeyUp(&self, pic: Ref<'_, ITfContext>, _wparam: WPARAM, lparam: LPARAM) -> Result<BOOL> {
+        self.echo_key(pic.as_ref(), lparam, true);
         Ok(FALSE)
     }
 

@@ -1069,7 +1069,8 @@ The 7 8 9 keys act as the top phone row (1 2 3). On Cheonjiin, `한` is `2` `2` 
 | `/` | Switches Korean/English. To type digits, switch to English |
 | `Enter` | New line |
 
-- While you type, a small see-through window in the corner shows the layout. Press `Num Lock` twice quickly, or press "−" in the window, to fold it into a small button; do it again to unfold. Drag the six dots to move it. You can also press its keys. To never show it, turn off "Show the layout in a small window" in the settings app. The window does not show which key you pressed.
+- While you type, a small see-through window in the corner shows the layout. Press `Num Lock` twice quickly, or press "−" in the window, to fold it into a small button; do it again to unfold. Drag the six dots to move it. You can also press its keys. To never show it, turn off "Show the layout in a small window" in the settings app.
+- Keys you press on the physical keypad light up in this window, except in password fields. To turn this off, open the screen keyboard's Settings and turn off "Show keys you press on the keyboard". Set how see-through the window is with "Small window opacity" (50 to 100%) in the settings app.
 <!-- @platform:linux -->
 - The window comes with the screen keyboard (`unim-osk`) package. On Wayland, pressing `Num Lock` twice works only if the keyboard has a Num Lock light.
 <!-- @endplatform -->
@@ -1338,16 +1339,16 @@ when you switch layouts.
 
 ## 5.13 Screen Keyboard
 
-An on-screen keyboard that types into the app you are using. Open **UNIM Screen Keyboard** from the app list, with [Open] on the Accessibility page of the settings app, or with "On-Screen Keyboard" in the tray or GNOME menu. The command is `unim-osk` (`--show`, `--hide`, `--toggle`); binding `unim-osk --toggle` to a shortcut is handy.
+An on-screen keyboard that types into the app you are using. Open **UNIM Screen Keyboard** from the app list, with [Open] on the Accessibility page of the settings app, or with "On-Screen Keyboard" in the tray or GNOME menu. The command is `unim-osk` (`--show`, `--hide`, `--toggle`); set a shortcut that opens and closes it under "Screen keyboard shortcut" in the settings app, or with `unim-cli config set screen-keyboard-keys "Super+F10"`. There is no default shortcut.
 
 It sends **keys**, not characters, so Korean composition, Hanja, AutoTypeFix and snippets work exactly as on a physical keyboard. The keys show your current layout, and the app you are typing in stays active.
 
-- **Layout**: pick full, compact, one-hand, number pad or Korean keypad at the top. On the last three, press "Layout" to step through them. Sebeolsik keys are coloured by initial, vowel and final.
-- **Korean keypad**: type Hangul with twelve keys, as on a phone. Each press of "Keypad" switches between Cheonjiin, Naratgul, Sky and off. This is the same setting as "Numeric keypad layout" in the settings app (§4.8), so it also applies to your physical keypad. Press "Next letter" between two letters on the same key. With dwell click on, staying on a key steps through its letters (`ㄱ`, `ㅋ`, `ㄲ`). If NumLock is off, it is turned on and stays on. Password fields get digits from this board, so switch to the number pad or compact board there.
+- **Layout**: pick full, compact, one-hand or number pad at the top. On the last two, press "Layout" to step through them. Sebeolsik keys are coloured by initial, vowel and final.
+- **Keys you press**: while the screen keyboard is open, keys pressed on your physical keyboard light up in the same place. Only keys that reach UNIM are shown, and none in password fields. UNIM cannot recognize a password prompt in a terminal, such as the one from `sudo`, so if someone can see your screen, turn off "Show keys you press on the keyboard" under Settings.
 - **Shift, Ctrl, Alt**: press once for the next key only, twice to lock until pressed again. For dragging or games that need a key held down, use "Keep held". Held keys are released by themselves after a set time.
 - **View only**: shows the layout without sending keys. "See-through" and "Click-through" let you keep it over another window. Opening the screen keyboard again turns click-through off.
 - **Ways to press** (under Settings): dwell click, type on press instead of release, minimum press time, ignore repeated presses, scanning with one or two switches, gamepad buttons as switches.
-- **Looks**: key size, text size, light, dark or high contrast, reduced motion, sound or flash on press.
+- **Looks**: key size, text size, opacity (50 to 100%), light, dark or high contrast, reduced motion, sound or flash on press.
 
 Good to know:
 
@@ -1360,7 +1361,7 @@ Good to know:
 - "Open in text fields" works only in apps that type through UNIM.
 <!-- @endplatform -->
 <!-- @platform:windows -->
-- Keys do not reach apps running as administrator. The screen keyboard tells you when that happens.
+- Keys do not reach apps running as administrator. The screen keyboard tells you when that happens. Keys you press in those apps do not light up either.
 - In apps whose text UNIM cannot read, such as Command Prompt, terminals and KakaoTalk, snippets typed on the screen keyboard do not expand, because a moving pointer may mean the cursor has moved. Use a physical keyboard there.
 - "Open in text fields" is not available on Windows.
 <!-- @endplatform -->

@@ -131,7 +131,7 @@ pub(super) fn spawn_snippet_register(selection: String) {
         }
         *last = Some(now);
     }
-    let program = snippet_settings_program();
+    let program = installed_program("unim-settings");
     let chars = selection.chars().count();
     thread::spawn(move || {
         let child = Command::new(&program)
@@ -155,13 +155,32 @@ pub(super) fn spawn_snippet_register(selection: String) {
     unim_log!("ENGINE_WORKER", "[snippet] 등록 창 실행: 선택 {}자", chars);
 }
 
-/// 설정 앱 실행 파일: 데몬과 짝인 설치 위치(`$PREFIX/libexec/unim-daemon` ↔
+/// 프로그램을 띄우고 기다리지 않는다. 좀비를 남기지 않게 별도 스레드가 끝을 거둔다.
+pub(super) fn spawn_program(name: &'static str, args: &'static [&'static str]) {
+    use std::process::{Command, Stdio};
+    thread::spawn(move || {
+        let child = Command::new(installed_program(name))
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn();
+        match child {
+            Ok(mut child) => {
+                let _ = child.wait();
+            }
+            Err(e) => unim_log!("ENGINE_WORKER", "[Engine Worker] {} 실행 실패: {}", name, e),
+        }
+    });
+}
+
+/// UNIM 프로그램의 실행 파일: 데몬과 짝인 설치 위치(`$PREFIX/libexec/unim-daemon` ↔
 /// `$PREFIX/bin/unim-settings`, 개발 빌드는 같은 폴더)를 먼저 보고, 없으면 PATH.
-fn snippet_settings_program() -> std::path::PathBuf {
+fn installed_program(name: &str) -> std::path::PathBuf {
     if let Some(dir) = std::env::current_exe().ok().and_then(|e| e.parent().map(std::path::Path::to_path_buf)) {
-        let mut cands = vec![dir.join("unim-settings")];
+        let mut cands = vec![dir.join(name)];
         if let Some(prefix) = dir.parent() {
-            cands.push(prefix.join("bin").join("unim-settings"));
+            cands.push(prefix.join("bin").join(name));
         }
         if let Some(found) = cands.into_iter().find(|p| p.is_file()) {
             return found;

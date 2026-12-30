@@ -168,6 +168,8 @@ class UnimInputMethod extends Clutter.InputMethod {
         this._hasFocus = false;
         /** @type {Function|null} 키 핸들러 콜백 (KeyHandler에서 설정) */
         this._keyHandler = null;
+        /** @type {Function|null} 실제로 누른 글쇠를 화면 키보드에 알리는 콜백 */
+        this._realKeyHandler = null;
         /** @type {Function|null} 포커스 상실 콜백 */
         this._focusOutHandler = null;
         this._replaceCancelHandler = null;
@@ -285,6 +287,14 @@ class UnimInputMethod extends Clutter.InputMethod {
     }
 
     /**
+     * 실제로 누른 글쇠를 받을 콜백. 비밀번호 칸의 글쇠는 넘기지 않는다.
+     * @param {Function|null} handler - (evdevKeycode: number, down: boolean) => void
+     */
+    setRealKeyHandler(handler) {
+        this._realKeyHandler = handler;
+    }
+
+    /**
      * 포커스 상실 콜백 등록
      * @param {Function|null} handler - () => void
      */
@@ -394,6 +404,10 @@ class UnimInputMethod extends Clutter.InputMethod {
                 this._backspaceWaitHandler && !this._backspaceWaitHandler(false))
                 return true;
         }
+
+        // 떠 있는 화면 키보드·숫자패드 팝업이 제자리에 비춘다. 비밀번호 칸의 글쇠는 넘기지 않는다.
+        if (this._realKeyHandler && keycode > 8 && !this.isSensitivePurpose())
+            this._realKeyHandler(keycode - 8, eventType === Clutter.EventType.KEY_PRESS);
 
         // 수정자 키 단독 입력은 IM이 가로채지 않음 (return false)
         // → Mutter가 직접 처리하여 고정키(Sticky Keys) 등 접근성 기능 정상 작동

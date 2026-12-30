@@ -92,6 +92,7 @@ export component SettingsWindow inherits Window {
     in-out property <bool> ignore-key-repeat;
     // 음성 입력 토글 단축키 (voice-supported 일 때만 카드 노출, 비우면 사용 안 함).
     in-out property <string> voice-toggle-keys;
+    in-out property <string> screen-keyboard-keys;
     in property <bool> voice-supported: false;
     // Windows: 음성 입력 파일(unim-voice.exe)이 없으면 카드의 조작을 막고 안내 문구를 보인다.
     in property <bool> voice-module-missing: false;
@@ -199,6 +200,7 @@ export component SettingsWindow inherits Window {
     in-out property <[string]> keypad-repeat-options;
     in-out property <int> keypad-repeat-index;
     in-out property <bool> keypad-popup;
+    in-out property <float> keypad-popup-opacity: 70;
     // 숫자패드 차례(7·8·9 …)로 늘어놓은 12칸의 글. 꺼져 있으면 빈 목록.
     in-out property <[string]> keypad-figure;
 
@@ -1085,6 +1087,21 @@ export component SettingsWindow inherits Window {
                                 toggled => { root.auto-save(); }
                             }
                         }
+                        SettingRow {
+                            title: @tr("작은 창의 투명도");
+                            description: @tr("100%면 비치지 않고, 낮출수록 뒤가 더 비칩니다. 글자는 늘 또렷합니다.");
+                            row-enabled: root.keypad-index > 0 && root.keypad-popup;
+                            NumSlider {
+                                enabled: root.keypad-index > 0 && root.keypad-popup;
+                                minimum: 50;
+                                maximum: 100;
+                                step: 5;
+                                suffix: "%";
+                                a11y: @tr("작은 창의 투명도");
+                                value <=> root.keypad-popup-opacity;
+                                released => { root.auto-save(); }
+                            }
+                        }
                         if root.keypad-figure.length == 12 && Search.query == "": KeypadFigure {
                             labels: root.keypad-figure;
                         }
@@ -1112,6 +1129,17 @@ export component SettingsWindow inherits Window {
                                 text <=> root.hanja-keys;
                                 placeholder-text: @tr("예: Hanja, F9");
                                 a11y-label: @tr("한자 변환 키");
+                                edited => { root.auto-save(); }
+                            }
+                        }
+                        SettingRow {
+                            title: @tr("화면 키보드 단축키");
+                            description: @tr("화면 키보드를 켜거나 끕니다. 비워 두면 쓰지 않습니다. 정한 키는 앱으로 전달되지 않습니다.");
+                            UnimField {
+                                min-width: 220px;
+                                text <=> root.screen-keyboard-keys;
+                                placeholder-text: @tr("예: Ctrl+Shift+F10, Super+F10");
+                                a11y-label: @tr("화면 키보드 단축키");
                                 edited => { root.auto-save(); }
                             }
                         }

@@ -19,6 +19,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 use windows::core::{HSTRING, w};
 
 use super::{Command, Event, post};
+use crate::core::real_keys::Stroke;
 use crate::window::class_name;
 
 /// 다른 인스턴스에 명령을 보내는 창 메시지 번호.
@@ -53,6 +54,22 @@ pub fn send_to_running(c: Command) -> bool {
         PostMessageW(Some(hwnd), command_message(), WPARAM(code), LPARAM(0)).is_ok()
     }
 }
+
+/// 입력기(TSF)가 실제로 누른 글쇠를 알리는 창 메시지. 값은 evdev 번호이고, 뗀 것이면 [`unim_windows_common::key_echo::UP`] 이 붙는다.
+pub fn real_key_message() -> u32 {
+    static ID: OnceLock<u32> = OnceLock::new();
+    *ID.get_or_init(unim_windows_common::key_echo::message)
+}
+
+pub fn real_key(value: usize) {
+    let up = value & unim_windows_common::key_echo::UP != 0;
+    if let Ok(code) = u16::try_from(value & !unim_windows_common::key_echo::UP) {
+        post(Event::RealKey(code, if up { Stroke::Up } else { Stroke::Down }));
+    }
+}
+
+/// 입력기는 창이 보일 때만 알리므로 따로 부탁할 것이 없다.
+pub fn watch_keys(_on: bool) {}
 
 /// 이미 떠 있는가. 창은 숨어 있는 동안 없으므로 뮤텍스로 본다.
 pub fn is_running() -> bool {

@@ -145,6 +145,18 @@ export class ScreenKeyboard {
         });
     }
 
+    /**
+     * 실제로 누른 글쇠를 창에 알린다. 창이 보이는 동안만, 비밀번호 칸이 아닐 때만 부른다(부르는 쪽이 거른다).
+     * 우리가 친 글쇠는 뺀다. 창이 밀려 있으면 누름을 버린다.
+     * @param {number} code - evdev 번호
+     * @param {boolean} down
+     */
+    realKey(code, down) {
+        if (!this._proc || this._state !== 'shown' || this._pressed.has(code)) return;
+        if (down && this._words.length > 32) return;
+        this._command(`key ${code}${down ? '+' : '-'}`);
+    }
+
     _command(word) {
         this._words.push(word);
         this._write();

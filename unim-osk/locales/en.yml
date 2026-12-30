@@ -43,8 +43,6 @@ turn_jong: Final
 status_view_only: View only, no keys are sent
 status_hold: Held keys are released in %{s} s. Press "Keep held" to keep them longer
 status_switch_hint: With a switch on, a press anywhere in this window counts as the switch
-status_pad_off: Press "Keypad" to choose Cheonjiin, Naratgul or another layout
-notice_pad: Also applies to your number pad
 notice_hold: Press Ctrl, Alt or Shift first
 notice_reset: Settings were reset
 notice_pass: Clicks now go to the window below. Open the keyboard again to undo this
@@ -81,6 +79,8 @@ set_switch_key: Key used as a switch
 set_dock: Position
 set_reduce_motion: Reduce motion
 set_highlight: Highlight pressed keys
+set_opacity: Opacity
+set_real_keys: Show keys you press on the keyboard
 set_feedback: Press feedback
 set_autostart: Open at login
 set_auto_show: Open in text fields
@@ -88,7 +88,6 @@ board_full: Full size
 board_compact: Small
 board_one_hand: One hand
 board_numpad: Numbers
-board_keypad: Korean keypad
 labels_both: Korean and English
 labels_korean: Korean only
 labels_english: English only
@@ -123,12 +122,11 @@ page_dwell: Hovering
 page_press: Pressing
 page_switch: Switches
 page_look: Look and feedback
-page_start: Opening
+page_start: Opening & motion
 board_full_short: Full
 board_compact_short: Small
 board_one_hand_short: One hand
 board_numpad_short: Numbers
-board_keypad_short: Keypad
 labels_both_short: Both
 labels_korean_short: Korean
 labels_english_short: English

@@ -16,6 +16,7 @@ pub mod context_registry;
 pub mod engine_worker;
 pub mod ibus_compat;
 pub mod interfaces;
+mod key_echo;
 pub mod notify_task;
 pub mod replace_verify;
 pub mod service;

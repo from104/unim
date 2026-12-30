@@ -53,6 +53,10 @@ pub struct Settings {
     pub theme: Theme,
     pub reduce_motion: bool,
     pub highlight: bool,
+    /// 바탕과 글쇠가 비치지 않는 정도(50~100). 글자는 늘 또렷하다.
+    pub opacity_pct: u32,
+    /// 실제 키보드로 누른 글쇠를 제자리에 비춘다. 숫자패드 팝업도 따른다.
+    pub real_keys: bool,
     pub feedback: Feedback,
     pub dock: Dock,
     /// 끌어 옮긴 자리(물리 픽셀). 있으면 `dock` 대신 쓴다.
@@ -104,6 +108,8 @@ impl Default for Settings {
             theme: Theme::default(),
             reduce_motion: false,
             highlight: true,
+            opacity_pct: 100,
+            real_keys: true,
             feedback: Feedback::default(),
             dock: Dock::default(),
             position: None,
@@ -151,6 +157,8 @@ pub enum Item {
     Dock,
     ReduceMotion,
     Highlight,
+    Opacity,
+    RealKeys,
     Feedback,
     Autostart,
     AutoShow,
@@ -159,7 +167,7 @@ pub enum Item {
 /// 설정 화면의 쪽. 한 쪽은 다섯 줄까지다.
 pub fn pages() -> Vec<Vec<Item>> {
     use Item as I;
-    let mut start = vec![I::Autostart];
+    let mut start = vec![I::ReduceMotion, I::Autostart];
     // 입력 칸에 들어간 때는 데몬이 알려 준다(Linux). Windows 에는 그런 통로가 없다.
     if cfg!(target_os = "linux") {
         start.push(I::AutoShow);
@@ -173,7 +181,7 @@ pub fn pages() -> Vec<Vec<Item>> {
         vec![I::Dwell, I::DwellMs, I::DwellRepeat, I::DwellRepeatMs, I::OnPress],
         vec![I::HoldMs, I::DebounceMs, I::Repeat, I::RepeatDelayMs, I::RepeatIntervalMs],
         switch,
-        vec![I::Theme, I::Feedback, I::Highlight, I::ReduceMotion],
+        vec![I::Theme, I::Opacity, I::RealKeys, I::Highlight, I::Feedback],
         start,
     ]
 }
@@ -212,7 +220,10 @@ fn pick<T: Copy>(value: &mut T, n: usize, list: &[T]) {
 }
 
 const SCALE: &[u32] = &[75, 90, 100, 115, 130, 150, 175, 200, 250, 300];
-const TEXT: &[u32] = &[80, 90, 100, 115, 130, 150];
+const OPACITY: &[u32] = &[50, 60, 70, 80, 90, 100];
+const TEXT: &[u32] = &[80, 90, 100, 115, 130, 150, 175, 200];
+/// 글자 크기 100% 가 그림(`ui/osk.slint`)에 적힌 크기의 몇 배인가.
+const BASE_TEXT: f32 = 0.8;
 const HOLD: &[u32] = &[0, 100, 200, 300, 500, 700, 1000, 1500, 2000];
 const DEBOUNCE: &[u32] = &[0, 100, 200, 300, 400, 500, 700, 1000];
 const REPEAT_DELAY: &[u32] = &[300, 450, 600, 800, 1000, 1500, 2000, 3000];
@@ -246,6 +257,8 @@ impl Item {
             Self::Dock => "set_dock",
             Self::ReduceMotion => "set_reduce_motion",
             Self::Highlight => "set_highlight",
+            Self::Opacity => "set_opacity",
+            Self::RealKeys => "set_real_keys",
             Self::Feedback => "set_feedback",
             Self::Autostart => "set_autostart",
             Self::AutoShow => "set_auto_show",
@@ -298,6 +311,8 @@ impl Settings {
             Item::Dock => word("dock", self.dock),
             Item::ReduceMotion => on_off(self.reduce_motion),
             Item::Highlight => on_off(self.highlight),
+            Item::Opacity => Shown::Percent(self.opacity_pct),
+            Item::RealKeys => on_off(self.real_keys),
             Item::Feedback => word("feedback", self.feedback),
             Item::Autostart => on_off(self.autostart),
             Item::AutoShow => on_off(self.auto_show),
@@ -318,6 +333,7 @@ impl Settings {
             | Item::Gamepad
             | Item::ReduceMotion
             | Item::Highlight
+            | Item::RealKeys
             | Item::Autostart
             | Item::AutoShow => Control::Switch,
             _ => Control::Stepper,
@@ -359,6 +375,8 @@ impl Settings {
             Item::Dock => self.next_dock(dir),
             Item::ReduceMotion => self.reduce_motion = !self.reduce_motion,
             Item::Highlight => self.highlight = !self.highlight,
+            Item::Opacity => step_num(&mut self.opacity_pct, dir, OPACITY),
+            Item::RealKeys => self.real_keys = !self.real_keys,
             Item::Feedback => step_choice(&mut self.feedback, dir, Feedback::ALL),
             Item::Autostart => self.autostart = !self.autostart,
             Item::AutoShow => self.auto_show = !self.auto_show,
@@ -374,7 +392,7 @@ impl Settings {
 
     /// 화면에 적을 글자의 배율. `system` 은 시스템의 글자 배율이다.
     pub fn text_scale(&self, system: f32) -> f32 {
-        (system * unim_num::u32_to_f32(self.text_pct) / 100.0).clamp(0.8, 1.6)
+        (BASE_TEXT * system * unim_num::u32_to_f32(self.text_pct) / 100.0).clamp(0.6, 1.6)
     }
 
     /// 고대비로 그릴 것인가. `system` 은 시스템 고대비가 켜졌는가이다.
@@ -393,7 +411,6 @@ impl Settings {
             dwell: self.dwell,
             dwell_ms: self.dwell_ms.into(),
             dwell_again_ms: self.dwell_repeat.then_some(self.dwell_repeat_ms.into()),
-            cycle_again_ms: self.dwell_repeat_ms.into(),
         }
     }
 
@@ -402,6 +419,7 @@ impl Settings {
         for (v, list) in [
             (&mut self.scale_pct, SCALE),
             (&mut self.text_pct, TEXT),
+            (&mut self.opacity_pct, OPACITY),
             (&mut self.hold_ms, HOLD),
             (&mut self.debounce_ms, DEBOUNCE),
             (&mut self.repeat_delay_ms, REPEAT_DELAY),
@@ -440,6 +458,11 @@ impl Settings {
     }
 }
 
+/// 바탕을 따로 비치게 그릴 수 없을 때 창 전체의 불투명도(%). 화면의 `Skin.key-solid` 와 같은 식이다.
+pub fn whole_opacity(percent: u32) -> u32 {
+    100 - 100u32.saturating_sub(percent) * 47 / 100
+}
+
 fn file() -> Option<PathBuf> {
     unim::paths::config_dir().map(|d| d.join("unim").join("osk.json"))
 }
@@ -463,7 +486,8 @@ mod tests {
     #[test]
     fn every_item_changes_with_the_buttons() {
         for item in pages().concat() {
-            let mut s = Settings::default();
+            // 끝 값에서는 한쪽으로 더 가지 않으므로 가운데 값에서 시작한다.
+            let mut s = Settings { opacity_pct: 80, ..Default::default() };
             let before = s.shown(item);
             s.step(item, 1);
             assert_ne!(s.shown(item), before, "{item:?}");
@@ -480,5 +504,8 @@ mod tests {
         let s: Settings = serde_json::from_str(r#"{"dwell_ms": 1, "scale_pct": 9999, "unknown": 3}"#).unwrap();
         let s = s.clamped();
         assert_eq!((s.dwell_ms, s.scale_pct, s.scan_ms), (300, 300, 1500));
+        // 없앤 판을 골라 둔 파일도 나머지 설정을 잃지 않는다.
+        let s: Settings = serde_json::from_str(r#"{"board": "keypad", "scale_pct": 130}"#).unwrap();
+        assert_eq!((s.board, s.scale_pct), (BoardKind::Numpad, 130));
     }
 }

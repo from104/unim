@@ -66,23 +66,23 @@ fn crashed() -> bool {
     !status.success()
 }
 
-fn spawn(job: Option<HANDLE>) {
-    let Some(exe) = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("unim-osk.exe"))) else {
-        return;
-    };
-    let mut cmd = Command::new(exe);
+/// 화면 키보드 프로그램을 띄운다.
+pub fn osk(arg: &str) -> std::io::Result<Child> {
+    let mut cmd = Command::new(std::env::current_exe()?.with_file_name("unim-osk.exe"));
     // 작업 폴더를 설치 폴더로 두면 제거할 때 폴더가 남는다.
     if let Some(root) = std::env::var_os("SystemRoot") {
         cmd.current_dir(root);
     }
-    let started = cmd
-        .arg("--pad")
+    cmd.arg(arg)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW)
-        .spawn();
-    match started {
+        .spawn()
+}
+
+fn spawn(job: Option<HANDLE>) {
+    match osk("--pad") {
         // 먼저 띄운 것이 아직 돌면 새것은 스스로 바로 끝난다. 끝낼 때 필요한 것은 먼저 것이다.
         Ok(new) => {
             if let Some(job) = job {

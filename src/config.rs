@@ -62,6 +62,8 @@ pub struct EngineConfig {
     pub hanja_keys: Vec<String>,
     /// 앱별 기본 모드 규칙
     pub app_rules: Vec<AppRule>,
+    /// 화면 키보드를 켜고 끄는 단축키. 기본은 비어 있어 쓰지 않는다. 표기는 `voice.toggle_keys` 와 같다.
+    pub screen_keyboard_keys: Vec<String>,
     /// 자동 오타 교정 (`AutoTypeFix`) 설정
     pub auto_typefix: AutoTypeFixConfig,
     /// 특정 키 입력 시 자동으로 영문 모드로 전환하는 설정
@@ -106,6 +108,7 @@ impl Default for EngineConfig {
             toggle_keys: vec!["Korean".to_string(), "RightAlt".to_string()],
             hanja_keys: vec!["Hanja".to_string(), "F9".to_string()],
             app_rules: Vec::new(),
+            screen_keyboard_keys: Vec::new(),
             auto_typefix: AutoTypeFixConfig::default(),
             auto_english: AutoEnglishConfig::default(),
             notify: NotifyConfig::default(),

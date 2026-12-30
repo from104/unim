@@ -19,7 +19,7 @@ mod types;
 mod frontends;
 mod input_method;
 mod defer_gate;
-mod popup_trust;
+pub(crate) mod popup_trust;
 mod popup_emit;
 mod input_context;
 
