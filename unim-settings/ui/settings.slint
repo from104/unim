@@ -116,6 +116,16 @@ export component SettingsWindow inherits Window {
     in-out property <int> voice-opt-lang-index;
     in-out property <bool> voice-opt-itn-available;
     in-out property <int> voice-opt-itn-index;
+    in-out property <bool> voice-opt-keywords-available;
+    in-out property <bool> voice-opt-keywords: true;
+    // 음성 키워드(engine.voice.keywords)
+    in-out property <[StandardListViewItem]> voice-keyword-rows;
+    in-out property <int> voice-keyword-selected: -1;
+    in-out property <string> voice-keyword-new;
+    in-out property <string> voice-keyword-error;
+    in-out property <string> voice-keyword-note;
+    callback voice-keyword-add();
+    callback voice-keyword-remove(int);
     // 옵션을 볼 모델을 바꿨다 / 인식 모델 콤보를 바꿨다(옵션 콤보도 그 모델로 맞춘다).
     callback voice-opt-model-changed();
     callback voice-opt-follow-model();
@@ -1754,6 +1764,63 @@ export component SettingsWindow inherits Window {
                                 current-index <=> root.voice-opt-itn-index;
                                 accessible-label: @tr("숫자 변환");
                                 selected => { root.auto-save(); }
+                            }
+                        }
+                        if root.voice-opt-keywords-available: SettingRow {
+                            title: @tr("키워드 쓰기");
+                            description: @tr("아래 「음성 키워드」를 이 모델에 알려 줍니다.");
+                            UnimSwitch {
+                                enabled: !root.voice-module-missing;
+                                checked <=> root.voice-opt-keywords;
+                                accessible-label: @tr("키워드 쓰기");
+                                toggled => { root.auto-save(); }
+                            }
+                        }
+                    }
+                    // ── 음성 키워드 ──
+                    if ((root.current-page == 10 || Search.query != "") && root.voice-supported): Card {
+                        page: @tr("음성 입력");
+                        title: @tr("음성 키워드");
+                        SettingRow {
+                            title: @tr("키워드 추가");
+                            description: @tr("이름이나 전문 용어처럼 잘못 알아듣는 낱말을 미리 알려 줍니다. 쉼표로 여러 개를 넣을 수 있어요. 다음에 음성 입력을 켤 때부터 반영됩니다.");
+                            HorizontalLayout {
+                                spacing: Theme.space-2;
+                                UnimField {
+                                    min-width: 180px;
+                                    enabled: !root.voice-module-missing;
+                                    text <=> root.voice-keyword-new;
+                                    placeholder-text: @tr("예: 홍길동, UNIM");
+                                    a11y-label: @tr("추가할 키워드");
+                                    accepted => { root.voice-keyword-add(); }
+                                }
+                                UnimButton {
+                                    text: @tr("추가");
+                                    enabled: !root.voice-module-missing && root.voice-keyword-new != "";
+                                    clicked => { root.voice-keyword-add(); }
+                                }
+                            }
+                        }
+                        if root.voice-keyword-error != "": CardNote {
+                            error: true;
+                            text: root.voice-keyword-error;
+                        }
+                        if Search.query == "" && root.voice-keyword-note != "": CardNote {
+                            text: root.voice-keyword-note;
+                        }
+                        if Search.query == "" && root.voice-keyword-rows.length > 0: UnimList {
+                            min-height: 80px;
+                            preferred-height: Math.min(240px, root.voice-keyword-rows.length * Theme.size-table-row + 8px);
+                            model: root.voice-keyword-rows;
+                            current-item <=> root.voice-keyword-selected;
+                            a11y: @tr("음성 키워드");
+                        }
+                        if Search.query == "" && root.voice-keyword-rows.length > 0: ListFoot {
+                            text: root.voice-keyword-selected >= 0 && root.voice-keyword-selected < root.voice-keyword-rows.length ? @tr("1개 선택") : "";
+                            UnimButton {
+                                text: @tr("선택 삭제");
+                                enabled: root.voice-keyword-selected >= 0;
+                                clicked => { root.voice-keyword-remove(root.voice-keyword-selected); }
                             }
                         }
                     }

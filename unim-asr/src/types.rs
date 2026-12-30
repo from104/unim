@@ -321,6 +321,9 @@ pub struct VoiceModelOptions {
     pub itn: Option<bool>,
     pub punctuation: Punctuation,
     pub language: VoiceLanguage,
+    /// 음성 키워드([`crate::keywords`])를 이 모델에 알려 줄까. `None`(기본)은 켬. 키워드를 받는 모델에서만 쓴다.
+    #[serde(skip_serializing_if = "Option::is_none", deserialize_with = "lenient_opt_bool")]
+    pub keywords: Option<bool>,
 }
 
 impl VoiceModelOptions {
@@ -328,6 +331,12 @@ impl VoiceModelOptions {
     #[must_use]
     pub fn is_default(&self) -> bool {
         *self == Self::default()
+    }
+
+    /// 키워드를 이 모델에 알려 주는가.
+    #[must_use]
+    pub fn keywords_on(&self) -> bool {
+        self.keywords.unwrap_or(true)
     }
 }
 

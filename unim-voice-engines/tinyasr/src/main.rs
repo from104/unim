@@ -7,9 +7,9 @@ use std::path::Path;
 use std::process::ExitCode;
 use std::time::Instant;
 
-use tinyasr::{DEFAULT_BEAM, Files, Models, Transcription};
+use tinyasr::{DEFAULT_BEAM, DEFAULT_CONTEXT_SCORE, Files, Models, Transcription};
 use unim_voice_api::{
-    AsrError, CancelToken, Engine, LoadRequest, ModelCaps, RecognizeOptions, Recognized,
+    AsrError, CancelToken, Engine, LoadRequest, ModelCaps, RecognizeOptions, Recognized, RunPrefs,
     SAMPLE_RATE, SegmentError, SpeechEngine, Timestamps, Word,
 };
 
@@ -17,6 +17,9 @@ use unim_voice_api::{
 const MAX_MEMORY: usize = 1 << 30;
 /// 푼 모델 파일의 상한(한국어 42 MB).
 const MAX_FILE: u64 = 256 << 20;
+
+/// TinyASR 이 한 번에 받는 키워드 수(`ContextGraph::from_phrases`).
+const MAX_PHRASES: usize = 64;
 
 struct TinyAsr;
 
@@ -60,6 +63,7 @@ impl Engine for TinyAsr {
         Ok(Box::new(Model {
             models,
             language: r.language.to_string(),
+            keywords: Vec::new(),
         }))
     }
 }
@@ -67,6 +71,7 @@ impl Engine for TinyAsr {
 struct Model {
     models: Models,
     language: String,
+    keywords: Vec<String>,
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)] // f32→u32 는 범위를 넘으면 끝값에 멈춘다
@@ -92,8 +97,19 @@ impl SpeechEngine for Model {
                 .into_iter()
                 .map(str::to_string)
                 .collect(),
+            keywords: true,
             ..ModelCaps::default()
         }
+    }
+
+    /// 언어·숫자 변환은 이 모델에 고를 것이 없다. 키워드만 받는다.
+    fn set_prefs(&mut self, prefs: &RunPrefs) -> Vec<String> {
+        self.keywords.clone_from(&prefs.keywords);
+        if self.keywords.len() > MAX_PHRASES {
+            self.keywords.truncate(MAX_PHRASES);
+            return vec![format!("키워드는 앞의 {MAX_PHRASES}개만 쓴다")];
+        }
+        Vec::new()
     }
 
     fn recognize_with(
@@ -111,6 +127,10 @@ impl SpeechEngine for Model {
             DEFAULT_BEAM,
         )
         .map_err(|e| AsrError::Segment(SegmentError::Other(e)))?;
+        if !o.no_keywords && !self.keywords.is_empty() {
+            let phrases: Vec<&str> = self.keywords.iter().map(String::as_str).collect();
+            t.set_context_phrases(&phrases, DEFAULT_CONTEXT_SCORE);
+        }
         t.push(pcm);
         t.finish();
         let mut out = Recognized::default();

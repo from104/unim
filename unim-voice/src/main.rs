@@ -112,6 +112,9 @@ struct Cli {
     /// (파일 모드) 문장부호: keep · `strip_end` · `strip_all` — 기본: 설정
     #[arg(long, value_parser = |s: &str| unim::config::Punctuation::parse(s).ok_or_else(|| format!("알 수 없는 값 {s:?} (keep, strip_end, strip_all 중 하나)")))]
     punctuation: Option<unim::config::Punctuation>,
+    /// (파일 모드) 키워드(쉼표로 여러 개, 빈 글이면 없이) — 기본: 설정 `engine.voice.keywords`
+    #[arg(long)]
+    keywords: Option<String>,
     /// transcribe.cpp·ggml 진단 로그를 stderr 로 보인다 (기본: 끔)
     #[arg(long)]
     verbose: bool,
@@ -226,6 +229,15 @@ pub(crate) fn configured_options(model: &std::path::Path) -> unim::config::Voice
     Config::default_config_path()
         .and_then(|p| Config::load_from_path(&p).ok())
         .map(|c| c.engine.voice.options_for(&key))
+        .unwrap_or_default()
+}
+
+/// 설정의 키워드 목록(`engine.voice.keywords`). 읽기 전용 — 파일이 없거나 읽지 못하면 비어 있다.
+pub(crate) fn configured_keywords() -> Vec<String> {
+    use unim::config::Config;
+    Config::default_config_path()
+        .and_then(|p| Config::load_from_path(&p).ok())
+        .map(|c| c.engine.voice.keywords)
         .unwrap_or_default()
 }
 
@@ -344,7 +356,20 @@ fn transcribe_files(cli: &Cli, model: &std::path::Path, backend: BackendChoice, 
     if let Some(p) = cli.punctuation {
         opts.punctuation = p;
     }
-    for why in engine::apply_options(asr.as_mut(), &opts) {
+    let keywords = match &cli.keywords {
+        Some(s) => {
+            opts.keywords = None;
+            let mut list = Vec::new();
+            unim_asr::keywords::add_keywords(&mut list, s);
+            list
+        }
+        None => configured_keywords(),
+    };
+    let keywords = engine::active_keywords(asr.as_ref(), &opts, &keywords);
+    if cli.keywords.as_ref().is_some_and(|s| !s.is_empty()) && keywords.is_empty() {
+        eprintln!("unim-voice: 옵션 무시 — 키워드를 받지 않는 모델이거나 쓸 수 있는 키워드가 없다");
+    }
+    for why in engine::apply_options(asr.as_mut(), &opts, &keywords) {
         eprintln!("unim-voice: 옵션 무시 — {why}");
     }
     // 한 번에 넣을 수 있는 길이가 정해진 모델(PL-HFT 29.5초)은 그보다 긴 wav 를 말 구간으로 잘라 넣는다.
@@ -381,7 +406,7 @@ fn transcribe_files(cli: &Cli, model: &std::path::Path, backend: BackendChoice, 
         } else {
             vec![pcm]
         };
-        let (texts, compute) = transcribe_pieces(asr.as_mut(), gate, &pieces, opts.punctuation, &name)?;
+        let (texts, compute) = transcribe_pieces(asr.as_mut(), gate, &pieces, opts.punctuation, &keywords, &name)?;
         if cli.file.segment {
             eprintln!("unim-voice: {name}: 구간 {}개", pieces.len());
         }
@@ -414,12 +439,13 @@ fn transcribe_pieces(
     gate: SpeechGate,
     pieces: &[Vec<f32>],
     punctuation: unim::config::Punctuation,
+    keywords: &[String],
     name: &str,
 ) -> Result<(Vec<String>, f32), String> {
     let mut texts = Vec::new();
     let mut compute = 0.0f32;
     for piece in pieces {
-        let t = pipeline::transcribe_with(asr, &gate, piece, punctuation)?;
+        let t = pipeline::transcribe_keywords(asr, &gate, piece, punctuation, keywords)?;
         if let Some(why) = &t.dropped {
             eprintln!("unim-voice: {name}: {why}");
         }

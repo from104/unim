@@ -131,31 +131,34 @@ pub trait Recording {
 pub trait Recognizer {
     fn transcribe(&mut self, gate: SpeechGate, seg: &[f32]) -> Result<Transcript, String>;
     fn backend_name(&self) -> String;
-    /// 다음 구간부터 쓸 모델 옵션(언어·숫자 변환·문장부호).
-    fn set_options(&mut self, _o: &unim::config::VoiceModelOptions) {}
+    /// 다음 구간부터 쓸 모델 옵션(언어·숫자 변환·문장부호·키워드 켬)과 키워드 목록.
+    fn set_options(&mut self, _o: &unim::config::VoiceModelOptions, _keywords: &[String]) {}
 }
 
 /// 올라간 모델과 그 모델의 문장부호 처리.
 pub struct Loaded {
     engine: Box<dyn SpeechEngine>,
     punct: unim::config::Punctuation,
+    /// 이 모델에 알려 준 키워드(못 받는 모델이면 비어 있다)
+    keywords: Vec<String>,
 }
 
 impl Loaded {
     pub fn new(engine: Box<dyn SpeechEngine>) -> Self {
-        Self { engine, punct: unim::config::Punctuation::Keep }
+        Self { engine, punct: unim::config::Punctuation::Keep, keywords: Vec::new() }
     }
 }
 
 impl Recognizer for Loaded {
     fn transcribe(&mut self, gate: unim_asr::audio::SpeechGate, seg: &[f32]) -> Result<Transcript, String> {
-        pipeline::transcribe_with(self.engine.as_mut(), &gate, seg, self.punct)
+        pipeline::transcribe_keywords(self.engine.as_mut(), &gate, seg, self.punct, &self.keywords)
     }
     fn backend_name(&self) -> String {
         self.engine.backend_name()
     }
-    fn set_options(&mut self, o: &unim::config::VoiceModelOptions) {
-        for why in crate::engine::apply_options(self.engine.as_mut(), o) {
+    fn set_options(&mut self, o: &unim::config::VoiceModelOptions, keywords: &[String]) {
+        self.keywords = crate::engine::active_keywords(self.engine.as_ref(), o, keywords);
+        for why in crate::engine::apply_options(self.engine.as_mut(), o, &self.keywords) {
             eprintln!("unim-voice: 옵션 무시 — {why}");
         }
         self.punct = o.punctuation;
@@ -183,6 +186,10 @@ pub trait Host: Send + Sync {
     /// 모델 파일의 옵션 — 켤 때마다 읽는다(바꿔도 다시 띄우지 않는다).
     fn model_options(&self, _path: &std::path::Path) -> unim::config::VoiceModelOptions {
         unim::config::VoiceModelOptions::default()
+    }
+    /// 설정의 키워드 목록 — 켤 때마다 읽는다.
+    fn keywords(&self) -> Vec<String> {
+        Vec::new()
     }
 }
 
@@ -241,6 +248,9 @@ impl Host for SystemHost {
     }
     fn model_options(&self, path: &std::path::Path) -> unim::config::VoiceModelOptions {
         crate::configured_options(path)
+    }
+    fn keywords(&self) -> Vec<String> {
+        crate::configured_keywords()
     }
 }
 
@@ -660,7 +670,7 @@ impl Worker {
         }
         // 모델 옵션도 켤 때마다 읽는다 — 설정 앱에서 바꾼 값이 다음 켜기부터 들어간다.
         if let Some(path) = &self.loaded {
-            let _ = self.asr.send(AsrIn::Options(self.host.model_options(path)));
+            let _ = self.asr.send(AsrIn::Options(self.host.model_options(path), self.host.keywords()));
         }
         // 시작 신호음(Windows Win+H 처럼) — 마이크를 열기 전에 다 울려야 녹음에 안 섞인다.
         // 설정(마이크·신호음)은 듣기 시작할 때마다 다시 읽는다 — 재시작 없이 바뀐다.
@@ -842,7 +852,7 @@ mod tests {
     /// 늘 같은 글을 내는 인식기. 문장부호 옵션은 실제 후처리로 적용한다.
     struct FakeRecognizer(&'static str, unim::config::Punctuation);
     impl Recognizer for FakeRecognizer {
-        fn set_options(&mut self, o: &unim::config::VoiceModelOptions) {
+        fn set_options(&mut self, o: &unim::config::VoiceModelOptions, _: &[String]) {
             self.1 = o.punctuation;
         }
         fn transcribe(&mut self, _: unim_asr::audio::SpeechGate, _: &[f32]) -> Result<Transcript, String> {
