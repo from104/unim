@@ -28,6 +28,7 @@
 | `special_popup.js` | 특수문자 선택 팝업 UI (9×9 그리드) |
 | `vkbd.js` | 가상 키보드 이벤트 생성 (AutoTypeFix backspace·TypeFIX paste용) |
 | `indicator.js` | 상단 패널 입력 모드 표시기 + 설정/메뉴 항목 |
+| `quick_select.js` | 패널 메뉴의 자판·음성 모델 빠른 선택 |
 | `screen_keyboard.js` | 화면 키보드(`unim-osk`) 실행과 글쇠 대신 보내기 |
 | `prefs.js` | 확장 환경설정 (GNOME Shell 전용 키만 노출, 일반 설정은 GTK GUI 리다이렉트) |
 | `logging.js` | 통합 로깅 (`UNIM_DEVELOP=1` 시 활성) |
@@ -430,6 +431,7 @@ GNOME Wayland 는 밖의 프로세스가 글쇠를 넣는 길을 열어 두지 �
 - 헤더: 데몬 연결 상태 / 입력 대기 / 현재 모드. IME 경로가 꺼져 있으면 "입력 대기"는 쓰지 않고 데몬 연결 상태와 모드만 보인다. 상태는 색 클래스(`unim-state-*`)로도 구분한다.
 - "한국어 모드", "영어 모드" 선택 (체크 오너먼트). 데몬에 연결되기 전에는 체크를 숨기고 항목을 잠근다.
 - "자동 오타 교정 (AutoTypeFix)" 체크 항목: 데몬 `GetConfig`/`SetConfig` 의 `auto_typefix` 가 원본이며 메뉴를 열 때마다 다시 읽는다.
+- "한글 자판", "영문 자판", "음성 모델" 펼침 항목(`quick_select.js`): 목록은 데몬 `GetQuickMenu` 로 메뉴를 열 때마다 받고, 고르면 `SetConfig` 로 저장한다. 데몬에 연결되지 않았으면 숨긴다. 음성 모델은 받아 둔 모델과 `unim-voice` 가 있을 때만 보인다.
 - "UNIM 설정 (Settings)..." → `unim-settings` 실행. 실패하면 `Main.notify`.
 - "GNOME 확장 설정 (Extension)..." → `Extension.openPreferences()` (`prefs.js`)
 - "키맵 스튜디오", "타자 연습" → 실행 파일이 PATH 에 있을 때만 보인다.

@@ -875,6 +875,27 @@ impl InputMethodService {
         crate::config_kv::get(&config, key)
     }
 
+    /// 트레이 메뉴의 자판·음성 모델 빠른 선택 목록을 JSON([`unim::quick_menu::QuickMenu`])으로 조회.
+    ///
+    /// GNOME 확장용이다. 고른 값은 `SetConfig`(`korean_layout`·`english_layout`·`voice_model`)로 쓴다.
+    /// `korean_ui` 는 이름을 한국어로 줄지.
+    async fn get_quick_menu(&self, korean_ui: bool) -> zbus::fdo::Result<String> {
+        use unim::quick_menu::QuickMenuSource;
+        static SOURCES: [std::sync::Mutex<Option<QuickMenuSource>>; 2] =
+            [std::sync::Mutex::new(None), std::sync::Mutex::new(None)];
+        // 처음에는 자판 파일을 모두 읽으므로 글쇠 처리와 같은 스레드에서 하지 않는다.
+        let json = tokio::task::spawn_blocking(move || {
+            let mut source = SOURCES[usize::from(korean_ui)].lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            serde_json::to_string(&source.get_or_insert_with(|| QuickMenuSource::new(korean_ui)).load())
+        })
+        .await;
+        match json {
+            Ok(Ok(json)) => Ok(json),
+            Ok(Err(e)) => Err(zbus::fdo::Error::Failed(e.to_string())),
+            Err(e) => Err(zbus::fdo::Error::Failed(e.to_string())),
+        }
+    }
+
     /// 설정값 변경 및 시그널 브로드캐스트
     async fn set_config(
         &self,

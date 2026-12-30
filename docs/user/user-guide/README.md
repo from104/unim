@@ -222,7 +222,7 @@ Unlike Linux, Windows needs no environment variables. The MSI registers the inpu
 Your current mode is shown as a letter near the clock — **`한`** in Korean mode, **`A`** in English mode.
 
 - **Left-click** → toggle Korean/English
-- **Right-click** → menu: **Switch Korean/English** · **Set as Default Input Method** · **Settings** · **Help** · **About**
+- **Right-click** → menu: **Korean layout** · **English layout** · **Voice model** (when one is downloaded) · **Switch Korean/English** · **Set as Default Input Method** · **Settings** · **Help** · **About**
 
 > ⚠️ Easy to trip over: the settings window is on **right-click → Settings**. Left-click toggles the mode, it does not open settings.
 
@@ -360,6 +360,8 @@ Apps handle input differently, so a problem can show up in just one of them. Nar
 | Hangul key | Toggle mode | Key code varies by keyboard |
 | Right Alt (RightAlt) | Toggle mode | On by default; handy on keyboards with no Hangul key. Works on every environment, including GTK/Qt/GNOME |
 | Tray icon click | Toggle (mouse) | `unim-indicator` lives in the tray |
+
+> **Changing the layout or voice model quickly**: open "Korean layout", "English layout" or "Voice model" in the UNIM menu of the tray icon or the GNOME panel and pick one. It is saved right away. Only downloaded voice models are listed, and a new one is used the next time you turn voice input on.
 <!-- @endplatform -->
 <!-- @platform:windows -->
 | Key | Action | Note |

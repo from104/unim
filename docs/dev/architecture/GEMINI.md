@@ -72,6 +72,7 @@ GNOME Shell 의존 키(예: indicator 토글 등)만 `unim-gnome-extension/prefs
 | --- | -------- | ---- |
 | `GetConfigYaml()` | → `s` | 전체 Config를 YAML로 반환 (파일 포맷과 동일) |
 | `GetConfigJson()` | → `s` | 전체 Config를 JSON으로 반환 (JS 친화) |
+| `GetQuickMenu(korean_ui)` | `b` → `s` | 메뉴용 자판·음성 모델 목록과 현재 값(JSON, `src/quick_menu.rs`) |
 | `SetConfigYaml(yaml)` | `s` → | YAML 파싱 → clamp → 저장 → `ConfigChangedJson` 방출 |
 | `ConfigChangedJson` signal | `s` | 변경 후 전체 Config JSON payload |
 | `GetConfig`/`SetConfig`/`ConfigChanged` (legacy) | key/value | gtk3/4, qt5/6, gnome-ext, tests 호환용으로 **병존 유지** |

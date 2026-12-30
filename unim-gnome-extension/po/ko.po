@@ -419,3 +419,7 @@ msgstr "지금 바꾸면 열려 있는 일부 앱은 다시 켤 때까지 한글
 #: upgrade.js
 msgid "지금 바꾸기"
 msgstr "지금 바꾸기"
+
+#: quick_select.js
+msgid "설정을 바꾸지 못했습니다."
+msgstr "설정을 바꾸지 못했습니다."

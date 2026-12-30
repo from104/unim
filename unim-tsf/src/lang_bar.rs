@@ -22,12 +22,13 @@ use windows::Win32::System::Registry::{
     RegGetValueW, HKEY_CURRENT_USER, RRF_RT_REG_DWORD,
 };
 use windows::Win32::UI::Accessibility::NotifyWinEvent;
-use windows::Win32::UI::TextServices::{ITfLangBarItemSink, ITfThreadMgr, TF_LBI_STATUS, TF_LBI_ICON, TF_LBI_TEXT, ITfLangBarItemButton, ITfLangBarItem, ITfSource, ITfLangBarItem_Impl, TF_LANGBARITEMINFO, GUID_LBI_INPUTMODE, TF_LBI_STYLE_BTN_BUTTON, TF_LBI_STYLE_BTN_MENU, TF_LBI_STYLE_SHOWNINTRAY, ITfLangBarItemButton_Impl, TfLBIClick, TF_LBI_CLK_LEFT, TF_LBI_CLK_RIGHT, ITfMenu, ITfSource_Impl};
+use windows::Win32::UI::TextServices::{ITfLangBarItemSink, ITfThreadMgr, TF_LBI_STATUS, TF_LBI_ICON, TF_LBI_TEXT, ITfLangBarItemButton, ITfLangBarItem, ITfSource, ITfLangBarItem_Impl, TF_LANGBARITEMINFO, GUID_LBI_INPUTMODE, TF_LBI_STYLE_BTN_BUTTON, TF_LBI_STYLE_BTN_MENU, TF_LBI_STYLE_SHOWNINTRAY, ITfLangBarItemButton_Impl, TF_LBMENUF_RADIOCHECKED, TF_LBMENUF_SEPARATOR, TF_LBMENUF_SUBMENU, TfLBIClick, TF_LBI_CLK_LEFT, TF_LBI_CLK_RIGHT, ITfMenu, ITfSource_Impl};
 use windows::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, CS_NOCLOSE,
+    AppendMenuW, CheckMenuRadioItem, CreateIconIndirect, CreatePopupMenu, CreateWindowExW, CS_NOCLOSE,
     DefWindowProcW, DestroyMenu, DestroyWindow, GetForegroundWindow, GetSystemMetrics,
     MessageBoxW, PostMessageW, RegisterClassExW, SetForegroundWindow, HCURSOR, HICON, ICONINFO,
-    EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_STATECHANGE, MB_ICONINFORMATION, MB_OK, MENU_ITEM_FLAGS,
+    EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_STATECHANGE, HMENU, MB_ICONINFORMATION, MB_ICONWARNING, MB_OK, MENU_ITEM_FLAGS,
+    MF_BYCOMMAND, MF_POPUP, MF_SEPARATOR,
     OBJID_CLIENT, SM_CXSMICON, SM_CYSMICON, TPM_LEFTALIGN,
     TPM_NONOTIFY, TPM_RETURNCMD, TPM_TOPALIGN, WINDOW_EX_STYLE, WNDCLASSEXW, WM_NULL,
     WS_POPUP,
@@ -59,9 +60,11 @@ use unim::config::{Config, InputCategory};
 use unim::input_engine::InputEngine;
 
 use unim::notify::NotifyEvent;
+use unim::quick_menu::{QuickKind, QuickMenuSource, QuickSection};
 
 use crate::globals;
 use crate::popup_ipc::PopupClient;
+use crate::quick_select::{Node, QuickTree};
 use crate::toast_bridge::TsfNotify;
 
 /// 작업표시줄/시스템이 다크 테마인지 조회한다.
@@ -242,6 +245,79 @@ fn menu_labels() -> [(&'static str, u32); 5] {
             ("&Help", MENU_ID_HELP),
             ("&About", MENU_ID_ABOUT),
         ]
+    }
+}
+
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(std::iter::once(0)).collect()
+}
+
+/// 빠른 선택 나무를 Win32 메뉴 끝에 붙인다. 하위 메뉴는 바깥 메뉴를 `DestroyMenu` 할 때 함께 없어진다.
+unsafe fn append_nodes(hmenu: HMENU, nodes: &[Node]) { unsafe {
+    for node in nodes {
+        match node {
+            Node::Item { id, label, checked } => {
+                let _ = AppendMenuW(hmenu, MF_STRING, *id as usize, PCWSTR(wide(label).as_ptr()));
+                if *checked {
+                    let _ = CheckMenuRadioItem(hmenu, *id, *id, *id, MF_BYCOMMAND.0);
+                }
+            }
+            Node::Sub { label, children } => {
+                let Ok(sub) = CreatePopupMenu() else { continue };
+                append_nodes(sub, children);
+                if AppendMenuW(hmenu, MF_POPUP, sub.0 as usize, PCWSTR(wide(label).as_ptr())).is_err() {
+                    let _ = DestroyMenu(sub);
+                }
+            }
+        }
+    }
+}}
+
+/// 빠른 선택 나무와 구분선을 플로팅 언어 바 메뉴에 붙인다.
+unsafe fn add_tf_nodes(menu: &ITfMenu, nodes: &[Node]) { unsafe {
+    add_tf_children(menu, nodes);
+    let none = HBITMAP::default();
+    let _ = menu.AddMenuItem(0, TF_LBMENUF_SEPARATOR, none, none, &[], std::ptr::null_mut());
+}}
+
+unsafe fn add_tf_children(menu: &ITfMenu, nodes: &[Node]) { unsafe {
+    let none = HBITMAP::default();
+    for node in nodes {
+        match node {
+            Node::Item { id, label, checked } => {
+                let flags = if *checked { TF_LBMENUF_RADIOCHECKED } else { 0 };
+                let text: Vec<u16> = label.encode_utf16().collect();
+                let _ = menu.AddMenuItem(*id, flags, none, none, &text, std::ptr::null_mut());
+            }
+            Node::Sub { label, children } => {
+                let text: Vec<u16> = label.encode_utf16().collect();
+                let mut sub: Option<ITfMenu> = None;
+                // 하위 메뉴 줄은 고를 수 없으므로 어느 항목과도 겹치지 않는 ID 를 준다.
+                let _ = menu.AddMenuItem(u32::MAX, TF_LBMENUF_SUBMENU, none, none, &text, &raw mut sub);
+                if let Some(sub) = sub {
+                    add_tf_children(&sub, children);
+                }
+            }
+        }
+    }
+}}
+
+/// 고른 자판·음성 모델을 설정 파일에 쓴다. 이 앱과 다른 앱은 파일이 바뀐 것을 보고 다음 글쇠부터
+/// 따르고(`maybe_reload_config`), 음성은 다음에 켤 때 새 모델을 올린다.
+///
+/// 저 무결성 앱(스토어 앱 등) 안에서는 설정 폴더에 쓸 수 없다. 조용히 지나가지 않고 알린다.
+fn save_quick_choice(kind: QuickKind, id: &str) {
+    let Err(e) = unim::quick_menu::save_choice(kind, id) else { return };
+    crate::register::dbg_log(&format!("lang_bar quick select: {} 저장 실패: {e}", kind.config_key()));
+    let (caption, body) = if ui_language_is_korean() {
+        ("UNIM", "설정을 바꾸지 못했습니다. 다른 앱에서 다시 고르거나 UNIM 설정에서 바꿔 주세요.")
+    } else {
+        ("UNIM", "The setting could not be changed. Try again from another app, or use UNIM Settings.")
+    };
+    unsafe {
+        let hwnd = GetForegroundWindow();
+        let owner = (!hwnd.0.is_null()).then_some(hwnd);
+        MessageBoxW(owner, PCWSTR(wide(body).as_ptr()), PCWSTR(wide(caption).as_ptr()), MB_OK | MB_ICONWARNING);
     }
 }
 
@@ -583,6 +659,10 @@ pub struct UnimLangBarButton {
     popup_ipc: Arc<Mutex<PopupClient>>,
     /// `AdviseSink` 쿠키 (`UnadviseSink` 용).
     sink_cookie: Mutex<u32>,
+    /// 자판·음성 모델 빠른 선택 목록을 읽는 곳. 메뉴를 처음 열 때 만든다.
+    quick_source: Mutex<Option<QuickMenuSource>>,
+    /// 마지막에 연 메뉴의 빠른 선택 — 고른 항목 ID 를 설정 값으로 되돌린다.
+    quick_tree: Mutex<Arc<QuickTree>>,
 }
 
 impl UnimLangBarButton {
@@ -601,6 +681,8 @@ impl UnimLangBarButton {
             notify,
             popup_ipc,
             sink_cookie: Mutex::new(0),
+            quick_source: Mutex::new(None),
+            quick_tree: Mutex::default(),
         }
     }
 }
@@ -712,6 +794,7 @@ impl ITfLangBarItemButton_Impl for UnimLangBarButton_Impl {
         let Some(menu) = pmenu.as_ref() else { return Ok(()); };
         unsafe {
             // UX-WIN-V04: 라벨은 menu_labels() 에서 ko/en 분기해 가져온다.
+            add_tf_nodes(menu, &self.reload_quick_tree().nodes);
             for (label, id) in menu_labels() {
                 let text: Vec<u16> = label.encode_utf16().collect();
                 let _ = menu.AddMenuItem(
@@ -841,8 +924,31 @@ impl UnimLangBarButton_Impl {
                 let hwnd_parent = unsafe { GetForegroundWindow() };
                 show_about_dialog(hwnd_parent);
             }
-            _ => {}
+            _ => {
+                let choice = self.quick_tree.lock().unwrap().choice(wid).cloned();
+                if let Some((kind, id)) = choice {
+                    save_quick_choice(kind, &id);
+                }
+            }
         }
+    }
+
+    /// 메뉴를 열 때마다 빠른 선택 목록을 새로 읽는다(바뀐 것이 없으면 파일 시각만 본다).
+    /// 메뉴를 만드는 COM 호출 동안 잠금을 쥐지 않도록 나무를 돌려준다.
+    fn reload_quick_tree(&self) -> Arc<QuickTree> {
+        let mut menu = self
+            .quick_source
+            .lock()
+            .unwrap()
+            .get_or_insert_with(|| QuickMenuSource::new(ui_language_is_korean()))
+            .load();
+        // 모델 파일만 있고 음성 입력이 설치돼 있지 않으면 골라도 쓸 데가 없다.
+        if !crate::popup_ipc::voice_installed() {
+            menu.voice_model = QuickSection::default();
+        }
+        let tree = Arc::new(crate::quick_select::build(&menu));
+        *self.quick_tree.lock().unwrap() = tree.clone();
+        tree
     }
 
     /// 우클릭 컨텍스트 메뉴를 `TrackPopupMenuEx` 로 직접 띄운다 (Win11 트레이용).
@@ -867,6 +973,8 @@ impl UnimLangBarButton_Impl {
                 let _ = AppendMenuW(hmenu, MF_STRING, id as usize, PCWSTR(w.as_ptr()));
             };
             // UX-WIN-V04: 라벨은 menu_labels() 에서 ko/en 분기해 가져온다.
+            append_nodes(hmenu, &self.reload_quick_tree().nodes);
+            let _ = AppendMenuW(hmenu, MF_SEPARATOR, 0, PCWSTR::null());
             for (label, id) in menu_labels() {
                 add(id, label);
             }
