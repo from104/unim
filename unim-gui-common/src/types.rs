@@ -38,6 +38,8 @@ pub enum GuiAction {
     UpdateCategory(InputCategory),
     /// 트레이 → `DBus` watcher: 엔진 모드 변경 요청 (true=한국어, false=영어)
     SetGlobalMode(bool),
+    /// 트레이 → `DBus` watcher: 빠른 선택에서 고른 자판·음성 모델을 설정에 쓴다.
+    SetQuickChoice(unim::quick_menu::QuickKind, String),
     /// 설정 다이얼로그 열기
     OpenSettings,
     /// 오프라인 사용자 매뉴얼(HTML) 열기.

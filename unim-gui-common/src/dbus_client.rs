@@ -488,11 +488,21 @@ async fn watch_mode_signals(
                 handle_popup_signal(&msg, &popup_tx);
             }
             Some(action) = dbus_action_rx.recv() => {
-                if let GuiAction::SetGlobalMode(is_korean) = action {
-                    unim_log!("INDICATOR", "[DBus] set_global_mode 호출: korean={}", is_korean);
-                    if let Err(e) = proxy.set_global_mode(is_korean).await {
-                        unim_log!("INDICATOR", "[DBus] set_global_mode 실패: {}", e);
+                match action {
+                    GuiAction::SetGlobalMode(is_korean) => {
+                        unim_log!("INDICATOR", "[DBus] set_global_mode 호출: korean={}", is_korean);
+                        if let Err(e) = proxy.set_global_mode(is_korean).await {
+                            unim_log!("INDICATOR", "[DBus] set_global_mode 실패: {}", e);
+                        }
                     }
+                    GuiAction::SetQuickChoice(kind, id) => {
+                        if let Err(e) = proxy.set_config(kind.config_key(), &id).await {
+                            unim_log!("INDICATOR", "[DBus] {} 바꾸기 실패: {}", kind.config_key(), e);
+                        }
+                        // 바뀐 값(실패했으면 옛 값)으로 메뉴 표시를 맞춘다.
+                        let _ = tray_update_tx.send(());
+                    }
+                    _ => {}
                 }
             }
             // 트레이 액션 통로가 열려 있으면 `else` 로는 빠지지 못한다. 연결이 끊긴 것을 따로 본다.

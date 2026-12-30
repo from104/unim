@@ -12,8 +12,9 @@ use std::time::Duration;
 use tokio::sync::mpsc::Sender as TokioSender;
 
 use ksni::blocking::TrayMethods;
-use ksni::menu::{RadioGroup, RadioItem, StandardItem};
+use ksni::menu::{RadioGroup, RadioItem, StandardItem, SubMenu};
 use rust_i18n::t;
+use unim::quick_menu::{QuickItem, QuickKind, QuickMenu, QuickMenuSource, QuickSection};
 use unim::status::InputCategory;
 use unim::unim_log;
 
@@ -36,7 +37,13 @@ pub struct TrayController {
     /// 패널(StatusNotifierWatcher)에 등록되지 못한 채 떠 있는 상태.
     /// ksni 의 `watcher_offline`/`watcher_online` 이 켜고 끈다.
     offline: Arc<AtomicBool>,
+    /// 자판·음성 모델 빠른 선택 목록. [`Self::run_update_loop`] 이 새로 읽는다.
+    quick: Arc<RwLock<QuickMenu>>,
 }
+
+/// 빠른 선택 목록이 바뀌었는지 보는 간격. 메뉴를 열 때 알려 주지 않는 패널이 있어(ksni 도 넘겨주지
+/// 않는다) 미리 읽어 둔다. 바뀐 것이 없으면 파일 시각만 본다.
+const QUICK_MENU_INTERVAL: Duration = Duration::from_secs(2);
 
 impl TrayController {
     pub fn new(
@@ -51,6 +58,7 @@ impl TrayController {
             handle: Mutex::new(None),
             suppressed: AtomicBool::new(false),
             offline: Arc::new(AtomicBool::new(false)),
+            quick: Arc::default(),
         }
     }
 
@@ -82,6 +90,7 @@ impl TrayController {
             popup_tx: self.popup_tx.clone(),
             dbus_action_tx: self.dbus_action_tx.clone(),
             offline: self.offline.clone(),
+            quick: self.quick.clone(),
         };
         self.offline.store(false, Ordering::SeqCst);
         // 패널(StatusNotifierWatcher)보다 먼저 떠도 포기하지 않는다. 기본값(false)이면
@@ -210,6 +219,19 @@ impl TrayController {
         }
     }
 
+    /// 빠른 선택 목록을 새로 읽는다. 바뀌었으면 `true`.
+    fn refresh_quick(&self, source: &mut QuickMenuSource) -> bool {
+        let mut menu = source.load();
+        // 모델 파일만 있고 음성 꾸러미가 없으면 골라도 쓸 데가 없다.
+        if crate::voice_devices::voice_exe_path().is_none() {
+            menu.voice_model = QuickSection::default();
+        }
+        let mut quick = self.quick.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let changed = *quick != menu;
+        *quick = menu;
+        changed
+    }
+
     /// 별도 스레드에서 트레이 업데이트 루프 실행.
     ///
     /// `update_rx`: `()` 수신 시 트레이 아이콘 갱신.
@@ -219,8 +241,14 @@ impl TrayController {
         update_rx: std::sync::mpsc::Receiver<()>,
     ) {
         thread::spawn(move || {
+            let mut source = QuickMenuSource::new(crate::help::ui_language_is_korean());
             loop {
-                match update_rx.recv_timeout(Duration::from_millis(100)) {
+                // GNOME 확장이 대신 보이는 동안에는 읽을 까닭이 없다.
+                let changed = !controller.suppressed.load(Ordering::SeqCst) && controller.refresh_quick(&mut source);
+                if changed {
+                    controller.update();
+                }
+                match update_rx.recv_timeout(QUICK_MENU_INTERVAL) {
                     Ok(()) => {
                         controller.update();
                     }
@@ -248,9 +276,53 @@ pub struct UnimTray {
     pub dbus_action_tx: TokioSender<GuiAction>,
     /// 패널에 등록되지 못한 상태 — [`TrayController`] 와 공유.
     pub offline: Arc<AtomicBool>,
+    /// 빠른 선택 목록 — [`TrayController`] 와 공유.
+    pub quick: Arc<RwLock<QuickMenu>>,
+}
+
+/// 메뉴 이름의 `_` 는 단축 글자 표시로 읽히므로 겹쳐 적는다.
+fn menu_text(s: &str) -> String {
+    s.replace('_', "__")
+}
+
+/// 빠른 선택 항목들을 라디오 묶음으로.
+fn quick_radio(kind: QuickKind, items: &[QuickItem], current: &str) -> ksni::MenuItem<UnimTray> {
+    let ids: Vec<String> = items.iter().map(|i| i.id.clone()).collect();
+    RadioGroup {
+        // 이 묶음에 지금 쓰는 항목이 없으면 아무것도 고르지 않은 채로 둔다.
+        selected: ids.iter().position(|id| id == current).unwrap_or(usize::MAX),
+        select: Box::new(move |this: &mut UnimTray, index| {
+            if let Some(id) = ids.get(index)
+                && let Err(e) = this.dbus_action_tx.try_send(GuiAction::SetQuickChoice(kind, id.clone())) {
+                    unim_log!("INDICATOR", "{} 바꾸기 요청 전달 실패: {}", kind.config_key(), e);
+                }
+        }),
+        options: items.iter().map(|i| RadioItem { label: menu_text(&i.label), ..Default::default() }).collect(),
+    }
+    .into()
 }
 
 impl UnimTray {
+    /// 자판·음성 모델 하위 메뉴. 한글 자판은 분류마다 한 단계 더 들어간다.
+    fn quick_items(&self) -> Vec<ksni::MenuItem<Self>> {
+        let quick = self.quick.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        QuickKind::ALL
+            .into_iter()
+            .map(|kind| (kind, quick.section(kind)))
+            .filter(|(_, s)| !s.items.is_empty())
+            .map(|(kind, s)| {
+                let submenu = s.groups().into_iter().map(|(group, items)| {
+                    let radio = quick_radio(kind, items, &s.current);
+                    if group.is_empty() {
+                        return radio;
+                    }
+                    SubMenu { label: menu_text(group), submenu: vec![radio], ..Default::default() }.into()
+                });
+                SubMenu { label: menu_text(&s.heading()), submenu: submenu.collect(), ..Default::default() }.into()
+            })
+            .collect()
+    }
+
     fn request_mode(&self, korean: bool) {
         if let Err(e) = self.dbus_action_tx.try_send(GuiAction::SetGlobalMode(korean)) {
             // 데몬이 다시 뜨는 중이거나 요청이 밀렸다. 모드는 바뀌지 않았고, 메뉴는
@@ -384,6 +456,13 @@ impl ksni::Tray for UnimTray {
             }
             .into(),
             ksni::MenuItem::Separator,
+        ];
+        let quick = self.quick_items();
+        if !quick.is_empty() {
+            items.extend(quick);
+            items.push(ksni::MenuItem::Separator);
+        }
+        items.push(
             StandardItem {
                 label: t!("tray_menu_settings").into(),
                 icon_name: "preferences-system".into(),
@@ -393,7 +472,7 @@ impl ksni::Tray for UnimTray {
                 ..Default::default()
             }
             .into(),
-        ];
+        );
         if let Some(program) = screen_keyboard_program() {
             items.push(
                 StandardItem {
