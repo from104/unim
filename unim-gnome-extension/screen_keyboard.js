@@ -15,7 +15,11 @@ import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { unimLog, unimError } from './logging.js';
 
 const PROGRAM = 'unim-osk';
-const OBJECT_PATH = '/org/atit/unim/ScreenKeyboard';
+/** 화면 키보드와 숫자패드 팝업. 같은 프로그램이지만 프로세스가 따로라 하나씩 만든다. */
+const KINDS = {
+    keyboard: { path: '/org/atit/unim/ScreenKeyboard', args: [] },
+    pad: { path: '/org/atit/unim/KeypadPopup', args: ['--pad'] },
+};
 const INTERFACE = `<node><interface name="org.atit.unim.ScreenKeyboard">
   <method name="Show"/><method name="Wait"/><method name="Hide"/><method name="Toggle"/>
 </interface></node>`;
@@ -25,7 +29,7 @@ const MAX_KEY = 255;
 const NUM_LOCK = 69;
 
 /** 잠금 화면에서는 확장이 꺼진다. 풀린 뒤 다시 켤 때 보이던 것은 보이게, 숨어 기다리던 것은 숨은 채로 되살린다. */
-let afterUnlock = null;
+const afterUnlock = {};
 
 /**
  * 글쇠 묶음 한 줄을 푼다. 모양이 다르면 null.
@@ -42,7 +46,9 @@ export function parseBurst(line) {
 }
 
 export class ScreenKeyboard {
-    constructor() {
+    /** @param {'keyboard'|'pad'} kind */
+    constructor(kind = 'keyboard') {
+        this._kind = kind;
         this._device = null;
         this._proc = null;
         this._stdin = null;
@@ -55,15 +61,16 @@ export class ScreenKeyboard {
         this._writing = false;
         this._a11y = new Gio.Settings({ schema_id: 'org.gnome.desktop.a11y.keyboard' });
         this._dbus = Gio.DBusExportedObject.wrapJSObject(INTERFACE, this);
-        this._dbus.export(Gio.DBus.session, OBJECT_PATH);
-        const last = afterUnlock;
-        afterUnlock = null;
+        this._dbus.export(Gio.DBus.session, KINDS[kind].path);
+        const last = afterUnlock[kind];
+        delete afterUnlock[kind];
         if (last === 'shown') this.Show();
-        else if (last === 'hidden') this.Wait();
+        // 숫자패드 팝업은 확장이 켜질 때마다 띄워 둔다. 설정에서 껐으면 스스로 바로 끝난다.
+        else if (last === 'hidden' || (kind === 'pad' && GLib.find_program_in_path(PROGRAM))) this.Wait();
     }
 
     destroy() {
-        afterUnlock = this._proc && Main.sessionMode.isLocked ? this._state : null;
+        if (this._proc && Main.sessionMode.isLocked) afterUnlock[this._kind] = this._state;
         this._dbus.unexport();
         this._stop();
         this._a11y = null;
@@ -96,7 +103,7 @@ export class ScreenKeyboard {
         try {
             const seat = Clutter.get_default_backend().get_default_seat();
             this._device = seat.create_virtual_device(Clutter.InputDeviceType.KEYBOARD_DEVICE);
-            this._proc = Gio.Subprocess.new([PROGRAM, '--gnome-pipe', ...args],
+            this._proc = Gio.Subprocess.new([PROGRAM, '--gnome-pipe', ...KINDS[this._kind].args, ...args],
                 Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE);
         } catch (e) {
             unimError('OSK', `화면 키보드 실행 실패: ${e.message}`);

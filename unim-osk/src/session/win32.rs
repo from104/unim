@@ -4,21 +4,22 @@ use std::sync::OnceLock;
 use std::time::Duration;
 
 use unim::config::InputCategory;
-use windows::Win32::Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE, LPARAM, WPARAM};
+use windows::Win32::Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, LPARAM, WPARAM};
 use windows::Win32::Media::Audio::{PlaySoundW, SND_ASYNC, SND_MEMORY, SND_NODEFAULT};
 use windows::Win32::System::Registry::{
     HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_DWORD, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
 };
-use windows::Win32::System::Threading::CreateMutexW;
+use windows::Win32::System::Threading::{CreateMutexW, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
 use windows::Win32::UI::Accessibility::{HCF_HIGHCONTRASTON, HIGHCONTRASTW};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VK_NUMLOCK};
 use windows::Win32::UI::WindowsAndMessaging::{
-    FindWindowW, PostMessageW, RegisterWindowMessageW, SPI_GETHIGHCONTRAST, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
+    FindWindowW, MSG, PM_NOREMOVE, PeekMessageW, PostMessageW, RegisterWindowMessageW, SPI_GETHIGHCONTRAST, SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS,
     SystemParametersInfoW,
 };
 use windows::core::{HSTRING, w};
 
 use super::{Command, Event, post};
-use crate::window::CLASS_NAME;
+use crate::window::class_name;
 
 /// 다른 인스턴스에 명령을 보내는 창 메시지 번호.
 pub fn command_message() -> u32 {
@@ -46,11 +47,39 @@ pub fn send_to_running(c: Command) -> bool {
     };
     // SAFETY: 찾은 창에 값만 담은 메시지를 보낸다.
     unsafe {
-        let Ok(hwnd) = FindWindowW(&HSTRING::from(CLASS_NAME), None) else {
+        let Ok(hwnd) = FindWindowW(&HSTRING::from(class_name()), None) else {
             return false;
         };
         PostMessageW(Some(hwnd), command_message(), WPARAM(code), LPARAM(0)).is_ok()
     }
+}
+
+/// 이미 떠 있는가. 창은 숨어 있는 동안 없으므로 뮤텍스로 본다.
+pub fn is_running() -> bool {
+    // SAFETY: 이름만 넘기는 호출. 연 것은 바로 닫는다.
+    unsafe {
+        OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, instance_name()).is_ok_and(|h| {
+            let _ = CloseHandle(h);
+            true
+        })
+    }
+}
+
+fn instance_name() -> windows::core::PCWSTR {
+    if crate::is_pad() { w!("Local\\unim-osk-pad") } else { w!("Local\\unim-osk") }
+}
+
+/// 켜짐·꺼짐만 읽는다.
+#[allow(clippy::unnecessary_wraps, reason = "Linux 쪽과 모양을 맞춘다")]
+pub fn num_lock_reader() -> Option<Box<dyn FnMut() -> Option<bool>>> {
+    Some(Box::new(|| {
+        let mut msg = MSG::default();
+        // SAFETY: 이 스레드의 메시지 줄을 비켜 보고(그래야 글쇠 상태가 새로 읽힌다) 상태를 묻는다.
+        unsafe {
+            let _ = PeekMessageW(&raw mut msg, None, 0, 0, PM_NOREMOVE);
+            Some(GetKeyState(i32::from(VK_NUMLOCK.0)) & 1 != 0)
+        }
+    }))
 }
 
 /// Windows 에는 창을 대신 띄우는 쪽이 없다.
@@ -62,7 +91,7 @@ pub struct Instance(#[allow(dead_code, reason = "쥐고 있기만 한다")] HAND
 pub fn start() -> Result<Instance, bool> {
     // SAFETY: 이름만 넘기는 호출. 바로 뒤에 마지막 오류를 읽는다.
     unsafe {
-        let h = CreateMutexW(None, true, w!("Local\\unim-osk")).map_err(|_| false)?;
+        let h = CreateMutexW(None, true, instance_name()).map_err(|_| false)?;
         if GetLastError() == ERROR_ALREADY_EXISTS { Err(true) } else { Ok(Instance(h)) }
     }
 }
@@ -81,14 +110,12 @@ pub fn watch() {
                 post(Event::Mode(category == InputCategory::Korean));
             }
             // 설정 앱이 자판을 바꾸면 파일 시각이 바뀐다.
-            let stamp = unim::paths::config_dir()
-                .and_then(|d| std::fs::metadata(d.join("unim").join("config.json")).ok())
-                .and_then(|m| m.modified().ok());
-            if stamp != config {
+            let stamp = super::config_stamp();
+            if config != Some(stamp) {
                 if config.is_some() {
                     post(Event::ConfigChanged);
                 }
-                config = stamp;
+                config = Some(stamp);
             }
             std::thread::sleep(Duration::from_millis(250));
         }

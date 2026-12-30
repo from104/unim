@@ -1880,6 +1880,12 @@ msgstr "Key arrangement"
 msgid "휴대폰은 맨 윗줄이 1·2·3 이고 숫자패드는 7·8·9 입니다. 자리를 맞출지 숫자를 맞출지 고릅니다."
 msgstr "The top row is 1 2 3 on a phone but 7 8 9 on a numeric keypad. Choose whether positions or digits should match."
 
+msgid "배열을 작은 창으로 보기"
+msgstr "Show the layout in a small window"
+
+msgid "숫자패드로 한글을 칠 수 있는 동안 화면 구석에 비치는 배열을 띄웁니다. Num Lock 을 두 번 누르거나 창의 「−」를 누르면 접힙니다."
+msgstr "While the numeric keypad can type Hangul, a see-through window in the corner shows the layout. Press Num Lock twice or the window's “−” to fold it."
+
 msgid "쉬었다 치면 새 글자로"
 msgstr "New letter after a pause"
 

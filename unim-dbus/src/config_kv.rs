@@ -100,6 +100,7 @@ fn korean_value(config: &Config, key: &str) -> Option<String> {
         // 숫자패드용 키패드 자판 이름. 빈 글 = 끔(기본)
         "korean_keypad_layout" => config.engine.korean.keypad_layout.clone(),
         "korean_keypad_arrangement" => config.engine.korean.keypad_arrangement.as_str().to_string(),
+        "korean_keypad_popup" => config.engine.korean.keypad_popup.to_string(),
         "korean_keypad_repeat_timeout_ms" => config.engine.korean.keypad_repeat_timeout_ms.to_string(),
         _ => return None,
     };
@@ -330,6 +331,7 @@ fn set_korean(config: &mut Config, key: &str, value: &str) -> Result<()> {
             config.engine.korean.keypad_arrangement = unim::config::KeypadArrangement::parse(value)
                 .ok_or_else(|| invalid("Invalid value (position, digit)"))?;
         }
+        "korean_keypad_popup" => config.engine.korean.keypad_popup = parse_bool(value)?,
         "korean_keypad_repeat_timeout_ms" => {
             let ms: u16 = parse_number(value)?;
             if !KoreanConfig::is_valid_keypad_timeout(ms) {

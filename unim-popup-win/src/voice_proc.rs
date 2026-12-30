@@ -104,7 +104,7 @@ pub fn exe_path() -> Option<PathBuf> {
 }
 
 /// Windows Installer 가 실행 중인가(`Global\_MSIExecute` 뮤텍스가 열리면 참).
-fn msi_running() -> bool {
+pub fn msi_running() -> bool {
     unsafe {
         match OpenMutexW(
             SYNCHRONIZATION_ACCESS_RIGHTS(SYNCHRONIZE.0),

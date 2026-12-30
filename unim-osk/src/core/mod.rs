@@ -2,6 +2,7 @@
 
 pub mod board;
 pub mod modifier;
+pub mod num_lock;
 pub mod pointer;
 pub mod scan;
 

@@ -14,34 +14,34 @@ use unim::config::Config;
 use unim::input_engine::InputEngine;
 use unim::keycode::KeyCode;
 
-use crate::core::board::{self, Action, Board, BoardKind, Cell, SETTINGS_ROWS, Tool};
+use crate::core::board::{self, Action, Bar, Board, BoardKind, Cell, Control, SETTINGS_ROWS, ShapeKind, Tool};
 use crate::core::modifier::{Latch, Modifier, Modifiers};
 use crate::core::pointer::{Dwell, Pointer, Target};
 use crate::core::scan::Scanner;
 use crate::core::{KeyBurst, Ms};
 use crate::inject::{Injector, Route};
-use crate::labels::{Keypad, Layouts, Turn, a11y_name, pad_a11y_name};
+use crate::labels::{Keypad, Layouts, Turn, a11y_name};
+use crate::legend;
 use crate::session::gamepad::Gamepad;
 use crate::session::{self, Command, Event};
-use crate::settings::{Feedback, Item, Settings, Shown, SwitchMode, Theme, pages};
+use crate::settings::{Feedback, Item, PAGE_NAMES, Settings, Shown, SwitchMode, Theme, pages};
 use crate::window::{self, Rect, SwitchKeyGrab};
-use crate::{CellView, OskWindow};
+use crate::{CellView, OskWindow, ShapeView, icons};
 
 const TICK: Duration = Duration::from_millis(33);
 /// 화면의 해상도·배율이 바뀌었는지 보는 간격.
 const SCREEN_CHECK: Duration = Duration::from_secs(1);
 /// 누름을 알리는 강조·번쩍임이 남는 시간.
-const FLASH_MS: Ms = 120;
+pub const FLASH_MS: Ms = 120;
 /// 안내 문구가 남는 시간.
 const NOTICE_MS: Ms = 6000;
 /// 입력 칸을 떠난 뒤 저절로 숨기까지.
 const AUTO_HIDE_MS: Ms = 1500;
 /// 이보다 많이 움직이면 누름이 아니라 끌기다(논리 픽셀).
-const DRAG_START: f32 = 8.0;
-const BASE_KEY: f32 = 48.0;
+pub const DRAG_START: f32 = 8.0;
+pub const BASE_KEY: f32 = 48.0;
 /// 아무리 줄여도 이보다 작아지지 않는다(WCAG 2.5.8).
 const MIN_KEY: f32 = 24.0;
-const STATUS_HEIGHT: f32 = 24.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Page {
@@ -60,6 +60,7 @@ struct Drag {
 struct App {
     ui: slint::Weak<OskWindow>,
     model: Rc<VecModel<CellView>>,
+    shapes: Rc<VecModel<ShapeView>>,
     me: Weak<RefCell<App>>,
     start: Instant,
     timer: Timer,
@@ -126,11 +127,14 @@ pub fn start(ui: &OskWindow, pipe: bool, background: bool) -> Running {
     let view_only = injector.route != Route::Ready;
     let model = Rc::new(VecModel::default());
     ui.set_cells(ModelRc::from(model.clone()));
+    let shapes = Rc::new(VecModel::default());
+    ui.set_shapes(ModelRc::from(shapes.clone()));
 
     let app = Rc::new_cyclic(|me: &Weak<RefCell<App>>| {
         RefCell::new(App {
             ui: ui.as_weak(),
             model,
+            shapes,
             me: me.clone(),
             start: Instant::now(),
             timer: Timer::default(),
@@ -138,7 +142,7 @@ pub fn start(ui: &OskWindow, pipe: bool, background: bool) -> Running {
             pointer: Pointer::new(settings.pointer()),
             settings,
             page: Page::Keys,
-            board: Board { cells: Vec::new(), width: 1.0, height: 1.0 },
+            board: Board { width: 1.0, height: 1.0, ..Board::default() },
             layouts: Layouts::load(),
             keypad: Keypad::default(),
             korean: false,
@@ -223,6 +227,8 @@ impl App {
         self.visible = true;
         self.report_visible();
         self.system = session::system_look();
+        // 창을 만들 때 정해지므로 띄우기 전에 알려야 한다.
+        ui.set_rounded(window::blends());
         if ui.show().is_err() {
             session::post(Event::Quit);
             return;
@@ -331,7 +337,7 @@ impl App {
         let fit = self.area.map_or(wanted, |a| {
             let s = self.scale();
             let w = (unim_num::i32_to_f32(a.w) / s - 16.0) / self.board.width;
-            let h = (unim_num::i32_to_f32(a.h) / s * 0.8 - STATUS_HEIGHT) / self.board.height;
+            let h = (unim_num::i32_to_f32(a.h) / s * 0.8) / self.board.height;
             w.min(h)
         });
         wanted.min(fit).max(MIN_KEY).floor()
@@ -366,15 +372,26 @@ impl App {
 
     /// 판이 바뀌었다: 칸을 다시 놓고 창 크기와 자리를 맞춘다.
     fn rebuild(&mut self) {
+        let tools = self.tools();
+        let text_scale = self.text_scale();
+        let one = |key: &str| text_width(&t!(key), 13.0) * text_scale.min(MAX_BAR_TEXT) / BASE_KEY;
+        let text = |key: &str| match key {
+            // 이름 대신 지금 차례를 적는다.
+            "tool_turn" => ["turn_cho", "turn_jung", "turn_jong"].into_iter().map(one).fold(0.0, f32::max),
+            _ => one(key),
+        };
+        let foot = self.settings.switch != SwitchMode::Off;
+        let bar = Bar { tools: &tools, view_only: self.view_only, foot, text: &text };
         let board = match self.page {
-            Page::Keys => board::build(self.settings.board, &self.tools()),
+            Page::Keys => board::build(self.settings.board, &bar),
             Page::Settings(p) => {
-                let (first, items, count) = settings_page(p);
-                let ids: Vec<usize> = (first..first + items.len()).collect();
-                board::settings(&ids, count)
+                let (first, items, _) = settings_page(p);
+                let rows: Vec<(usize, Control)> =
+                    items.iter().enumerate().map(|(i, item)| (first + i, Settings::control(*item))).collect();
+                board::settings(&rows, &PAGE_NAMES, &bar)
             }
             Page::About => {
-                let mut b = board::settings(&[], 1);
+                let mut b = board::settings(&[], &[], &bar);
                 b.cells.retain(|c| matches!(c.action, Action::SettingsBack | Action::Tool(_)));
                 b
             }
@@ -404,17 +421,21 @@ impl App {
         });
         let Some(ui) = self.ui.upgrade() else { return };
         let unit = self.unit();
-        let height = unit * self.board.height;
-        ui.set_board_height(height);
+        ui.set_unit(unit);
         ui.set_view_width(unit * self.board.width);
-        ui.set_view_height(height + STATUS_HEIGHT);
+        ui.set_view_height(unit * self.board.height);
+        ui.set_bar_height(unit * self.board.bar);
+        let shape = |s: &board::Shape| ShapeView {
+            kind: s.kind as i32,
+            x: s.x * unit,
+            y: s.y * unit,
+            w: s.w * unit,
+            h: if s.kind == ShapeKind::Line { 1.0 } else { s.h * unit },
+        };
+        self.shapes.set_vec(self.board.shapes.iter().map(shape).collect::<Vec<_>>());
         ui.set_about_open(self.page == Page::About);
-        ui.set_labels(self.settings.labels as i32);
-        let (contrast, text) = self.system;
-        ui.set_text_scale((text * unim_num::u32_to_f32(self.settings.text_pct) / 100.0).clamp(0.8, 1.6));
-        ui.set_high_contrast(
-            self.settings.theme == Theme::HighContrast || (self.settings.theme == Theme::System && contrast),
-        );
+        ui.set_text_scale(text_scale);
+        ui.set_high_contrast(self.settings.high_contrast(self.system.0));
         match self.settings.theme {
             Theme::Light => ui.invoke_set_dark(false),
             Theme::Dark => ui.invoke_set_dark(true),
@@ -423,6 +444,10 @@ impl App {
         self.refresh();
         self.place();
         self.update_timer();
+    }
+
+    fn text_scale(&self) -> f32 {
+        self.settings.text_scale(self.system.1)
     }
 
     fn tools(&self) -> Vec<Tool> {
@@ -444,6 +469,7 @@ impl App {
     fn refresh(&mut self) {
         let now = self.now();
         let unit = self.unit();
+        let scale = self.text_scale();
         let lit = self.scanner.as_ref().map(Scanner::highlighted).unwrap_or_default();
         let pressed = if self.settings.highlight {
             self.pointer.pressed_cell().or(self.pressed.filter(|(_, until)| now < *until).map(|(c, _)| c))
@@ -457,7 +483,8 @@ impl App {
             .enumerate()
             .map(|(i, c)| {
                 let mut v = self.view_of(c, now);
-                (v.x, v.y, v.w, v.h) = (c.x * unit, c.y * unit, c.w * unit, unit);
+                legend::fit(&mut v, c.w, scale);
+                (v.x, v.y, v.w, v.h) = (c.x * unit, c.y * unit, c.w * unit, c.h * unit);
                 v.pressed = pressed == Some(i);
                 v.lit = lit.contains(&i);
                 v
@@ -473,13 +500,36 @@ impl App {
             self.model.set_vec(views);
         }
         let Some(ui) = self.ui.upgrade() else { return };
-        ui.set_korean(self.korean);
-        ui.set_shift(self.shift_shown());
-        let (status, warn) = self.status(now);
-        ui.set_status(status.into());
-        ui.set_status_warn(warn);
+        self.refresh_words(&ui, now, unit);
         ui.set_flash(now < self.flash_until);
         self.refresh_ring(&ui, now, unit);
+    }
+
+    /// 도구 줄의 제목과 상태 줄. 상태 줄이 없는 판에서는 안내 문구가 잠시 도구 줄의 판 고르기를 덮는다.
+    fn refresh_words(&self, ui: &OskWindow, now: Ms, unit: f32) {
+        let (status, warn) = self.status(now);
+        let covering = self.notice_covers_bar(now);
+        let (title, bold) = match self.page {
+            _ if covering => (status.clone(), true),
+            Page::Settings(_) | Page::About => (t!("title_settings").into_owned(), true),
+            Page::Keys if self.view_only => (t!("title_view_only").into_owned(), true),
+            Page::Keys => (t!(if self.korean { "mode_ko" } else { "mode_en" }).into_owned(), true),
+        };
+        if let Some((x, w, room)) = self.board.title {
+            ui.set_title_x(x * unit);
+            ui.set_title_width(if covering { room } else { w } * unit);
+        }
+        ui.set_title_text(if self.board.title.is_some() { title } else { String::new() }.into());
+        ui.set_title_bold(bold);
+        ui.set_title_warn(covering);
+        ui.set_status(if self.board.foot { status } else { String::new() }.into());
+        ui.set_status_warn(warn);
+        ui.set_view_only(self.view_only && self.page == Page::Keys);
+    }
+
+    /// 상태 줄이 없는 판에 꼭 읽어야 할 문구가 있는가.
+    fn notice_covers_bar(&self, now: Ms) -> bool {
+        !self.board.foot && self.board.title.is_some() && self.status(now).1
     }
 
     /// 머묾 고리. 움직임 줄이기를 켜면 네 단계로만 바뀐다.
@@ -496,9 +546,9 @@ impl App {
         let (x, y) = (50.0 + 44.0 * angle.sin(), 50.0 - 44.0 * angle.cos());
         let large = i32::from(done > 0.5);
         ui.set_ring_path(format!("M 50 6 A 44 44 0 {large} 1 {x:.1} {y:.1}").into());
-        ui.set_ring_size(unit * 0.86);
+        ui.set_ring_size(cell.w.min(cell.h) * unit * 0.86);
         ui.set_ring_x((cell.x + cell.w / 2.0) * unit);
-        ui.set_ring_y((cell.y + 0.5) * unit);
+        ui.set_ring_y((cell.y + cell.h / 2.0) * unit);
         ui.set_ring_visible(done > 0.0);
     }
 
@@ -506,37 +556,50 @@ impl App {
         self.view_shift || self.mods.get(Modifier::Shift) != Latch::Off
     }
 
+    #[allow(clippy::too_many_lines, reason = "동작마다의 모양을 한눈에 본다")]
     fn view_of(&self, c: &Cell, now: Ms) -> CellView {
         let word = |k: &str| -> String { t!(k).into_owned() };
-        let mut v = CellView::default();
         if let Some(ascii) = c.ascii {
             let f = self.layouts.face(ascii, if self.view_only { self.turn } else { Turn::Cho });
+            let mut v = if self.view_only {
+                legend::all(&f, self.view_shift)
+            } else {
+                legend::typed(&f, self.korean, self.shift_shown(), self.settings.labels)
+            };
+            if !self.layouts.has_finals() {
+                v.role = 0;
+            }
             v.name = a11y_name(&f, self.korean).into();
-            v.ko_upper_role = f.ko_upper_role;
-            v.ko_lower_role = f.ko_lower_role;
-            v.en_upper = f.en_upper.into();
-            v.en_lower = f.en_lower.into();
-            v.ko_upper = f.ko_upper.into();
-            v.ko_lower = f.ko_lower.into();
             return v;
         }
         if let Action::Pad(row, col) = c.action {
             let digit = board::pad_digit(board::pad_code(row, col, self.keypad.by_digit));
-            v.kind = 5;
             // 영문 상태에서는 숫자가 그대로 들어간다.
-            if let Some(label) = self.keypad.label(row, col).filter(|_| self.korean || self.view_only) {
-                v.name = pad_a11y_name(&label, digit).into();
-                v.text = label.into();
-                v.badge = digit.into();
-            } else {
-                (v.name, v.text) = (digit.into(), digit.into());
-            }
-            return v;
+            let label = self.keypad.label(row, col).filter(|_| self.korean || self.view_only);
+            return legend::pad(label, digit, 24.0);
         }
-        v.kind = if matches!(c.action, Action::Key(_) | Action::Modifier(_) | Action::PadNext) { 1 } else { 2 };
-        let mut text = c.name.strip_prefix('@').map_or_else(|| c.name.to_string(), word);
-        let mut badge = String::new();
-        let on = |b: bool| if b { word("on") } else { String::new() };
+        let mut v = CellView {
+            style: match c.action {
+                Action::Key(28 | 96) if !self.view_only => legend::GO,
+                Action::Key(71..=73 | 75..=77 | 79..=83 | 55 | 98 | 74 | 57) => legend::KEY,
+                Action::Tool(_) | Action::SettingsBack if self.board.title.is_none() => legend::TOOL_NARROW,
+                Action::Tool(_) | Action::SettingsBack => legend::TOOL,
+                Action::Board(_) | Action::Choose(..) => legend::SEGMENT,
+                Action::SettingsPage(_) => legend::NAV,
+                Action::Label(_) => legend::LABEL,
+                Action::Value(_) => legend::VALUE,
+                Action::Toggle(_) => legend::SWITCH,
+                Action::Step(..) => legend::STEP,
+                _ => legend::FN,
+            },
+            size: 13.0,
+            weight: 500,
+            ..CellView::default()
+        };
+        // `spoken` 은 화면 읽기 프로그램에, `text` 는 화면에.
+        let mut spoken = c.name.strip_prefix('@').map_or_else(|| c.name.to_string(), word);
+        let mut text = None;
+        let mut state = String::new();
         match c.action {
             Action::Modifier(m) => {
                 let latch = if self.view_only && m == Modifier::Shift && self.view_shift {
@@ -545,25 +608,62 @@ impl App {
                     self.mods.get(m)
                 };
                 v.active = latch != Latch::Off;
-                badge = match latch {
+                state = match latch {
                     Latch::Off => String::new(),
                     Latch::Once => word("latch_once"),
                     Latch::Locked => word("latch_locked"),
                 };
+                v.sub = state.clone().into();
+                v.icon = match m {
+                    Modifier::Shift => icons::SHIFT,
+                    Modifier::Super => icons::WIN,
+                    _ => "",
+                }
+                .into();
             }
-            Action::Key(122) => badge = word(if self.korean { "mode_ko" } else { "mode_en" }),
-            Action::PadNext if self.keypad.on() && self.korean => text = word("pad_next"),
-            Action::PadNext => text = board::pad_digit(board::PAD_NEXT).to_string(),
-            Action::PadLayout => badge = self.keypad.name().unwrap_or_else(|| word("off")),
+            Action::Key(122) => {
+                // 지금 모드의 글자를 굵고 진하게.
+                v.split = if self.korean { 1 } else { 2 };
+                state = word(if self.korean { "mode_ko" } else { "mode_en" });
+            }
+            Action::Key(57) => {
+                v.size = 12.5;
+                v.dim = true;
+                text = (c.w > 2.9).then(|| {
+                    if self.korean || self.view_only { self.layouts.korean_name().to_string() } else { word("space_en") }
+                });
+            }
+            Action::Key(code) => {
+                v.icon = icons::key(code).into();
+                if v.style == legend::KEY {
+                    (v.size, v.weight) = (20.0, 600);
+                }
+                if let Some(k) = key_name(code) {
+                    spoken = word(k);
+                }
+            }
+            Action::PadNext if self.keypad.on() && self.korean => spoken = word("pad_next"),
+            Action::PadNext => spoken = board::pad_digit(board::PAD_NEXT).to_string(),
+            Action::PadLayout => {
+                state = self.keypad.name().unwrap_or_else(|| word("off"));
+                if self.keypad.on() {
+                    (text, v.weight) = (Some(state.clone()), 600);
+                } else {
+                    v.sub = state.clone().into();
+                }
+            }
             Action::HoldModifiers => {
                 v.active = self.mods.holding();
-                badge = match self.mods.hold_warning(now) {
+                state = match self.mods.hold_warning(now) {
                     Some(s) => t!("hold_left", s = s).into_owned(),
-                    None => on(v.active),
+                    None if v.active => word("on"),
+                    None => String::new(),
                 };
+                v.sub = state.clone().into();
             }
             Action::SwitchWindow => v.active = self.mods.switching(),
             Action::Tool(tool) => {
+                v.icon = icons::tool(tool).into();
                 v.active = match tool {
                     Tool::ViewOnly => self.view_only,
                     Tool::Fade => self.faded,
@@ -571,37 +671,60 @@ impl App {
                     Tool::RestDwell => self.resting,
                     _ => false,
                 };
-                badge = on(v.active);
+                state = match tool {
+                    Tool::Turn => word(self.turn.key()),
+                    Tool::NextBoard => self.shown(Item::Board),
+                    _ if v.active => word("on"),
+                    _ => String::new(),
+                };
                 match tool {
-                    Tool::Turn => badge = word(self.turn.key()),
-                    Tool::NextBoard => badge = self.shown(Item::Board),
+                    Tool::Turn => text = Some(state.clone()),
+                    // 옮기기는 넓은 판에서 그림만 둔다.
+                    Tool::Move if v.style == legend::TOOL => text = Some(String::new()),
+                    Tool::ViewOnly if v.style == legend::TOOL_NARROW => text = Some(word("tool_view_short")),
                     _ => {}
                 }
             }
-            Action::Label(i) => {
-                v.kind = 3;
-                text = item(i).map(|i| word(i.key())).unwrap_or_default();
+            Action::SettingsBack => v.icon = icons::KEYS.into(),
+            Action::Board(kind) => {
+                v.active = kind == self.settings.board;
+                if self.notice_covers_bar(now) {
+                    v.style = legend::COVERED;
+                    return v;
+                }
             }
-            Action::Value(i) => {
-                v.kind = 4;
-                text = item(i).map(|i| self.shown(i)).unwrap_or_default();
+            Action::SettingsPage(p) => v.active = self.page == Page::Settings(p),
+            Action::Label(i) => spoken = item(i).map(|i| word(i.key())).unwrap_or_default(),
+            Action::Value(i) => spoken = item(i).map(|i| self.shown(i)).unwrap_or_default(),
+            Action::Toggle(i) => {
+                spoken = item(i).map(|i| word(i.key())).unwrap_or_default();
+                state = item(i).map(|i| self.shown(i)).unwrap_or_default();
+                v.active = item(i).is_some_and(|i| self.settings.shown(i) == Shown::Word("on".to_string()));
+                text = Some(state.clone());
+            }
+            Action::Choose(i, n) => {
+                if let Some(item) = item(i) {
+                    let mut wanted = self.settings.clone();
+                    wanted.choose(item, n);
+                    v.active = wanted.shown(item) == self.settings.shown(item);
+                    if let Shown::Word(k) = wanted.shown(item) {
+                        text = Some(word(&format!("{k}_short")));
+                        spoken = format!("{}, {}", word(item.key()), word(&k));
+                    }
+                }
             }
             Action::Step(i, dir) => {
                 let name = item(i).map(|i| word(i.key())).unwrap_or_default();
-                let key = if dir > 0 { "a11y_next" } else { "a11y_prev" };
-                v.name = t!(key, name = name).into_owned().into();
+                spoken = t!(if dir > 0 { "a11y_next" } else { "a11y_prev" }, name = name).into_owned();
+                v.icon = if dir > 0 { icons::PLUS } else { icons::MINUS }.into();
             }
             _ => {}
         }
-        if v.name.is_empty() {
-            let spoken = match c.action {
-                Action::Key(code) => key_name(code).map_or_else(|| text.clone(), word),
-                _ => text.clone(),
-            };
-            v.name = if badge.is_empty() { spoken } else { format!("{spoken}, {badge}") }.into();
+        if v.active && state.is_empty() && matches!(v.style, legend::SEGMENT | legend::NAV) {
+            state = word("a11y_chosen");
         }
-        v.text = text.into();
-        v.badge = badge.into();
+        v.main = text.unwrap_or_else(|| spoken.clone()).into();
+        v.name = if state.is_empty() { spoken } else { format!("{spoken}, {state}") }.into();
         v
     }
 
@@ -624,9 +747,12 @@ impl App {
         if let Some((text, _)) = self.notice.as_ref().filter(|(_, until)| now < *until) {
             return (text.clone(), true);
         }
-        if let Page::Settings(p) = self.page {
-            let hint = if p == 3 { t!("status_switch_hint") } else { t!("status_settings") };
-            return (format!("{}/{} · {hint}", p + 1, pages().len()), false);
+        if self.page == Page::Settings(3) {
+            // 켜고 나면 단추가 듣지 않으므로 미리 알린다.
+            return (t!("status_switch_hint").into_owned(), true);
+        }
+        if self.page != Page::Keys {
+            return (String::new(), false);
         }
         if self.view_only {
             let why = match self.injector.route {
@@ -776,12 +902,20 @@ impl App {
         }
     }
 
+    #[allow(clippy::too_many_lines, reason = "동작마다 할 일을 한눈에 본다")]
     fn fire(&mut self, index: usize) {
         let Some(cell) = self.board.cells.get(index).copied() else {
             return;
         };
         let now = self.now();
         self.pressed = Some((index, now + FLASH_MS));
+        if matches!(cell.action, Action::Board(_)) && self.notice_covers_bar(now) {
+            // 안내 문구에 가려 보이지 않는 단추다. 문구만 치운다.
+            self.notice = None;
+            self.refresh();
+            self.update_timer();
+            return;
+        }
         // 누름 말고 다른 일을 하는 칸은 창 바꾸기를 끝낸다.
         if !matches!(cell.action, Action::Key(_) | Action::Pad(..) | Action::PadNext | Action::SwitchWindow | Action::HoldModifiers) {
             let burst = self.mods.end_switching();
@@ -828,11 +962,26 @@ impl App {
                 }
                 layout_changed = true;
             }
-            Action::SettingsPage(dir) => {
-                if let Page::Settings(p) = self.page {
-                    let n = pages().len();
-                    self.page = Page::Settings(if dir > 0 { (p + 1) % n } else { (p + n - 1) % n });
+            Action::Toggle(i) => {
+                if let Some(item) = item(i) {
+                    self.change(item, 1);
                 }
+                layout_changed = true;
+            }
+            Action::Choose(i, n) => {
+                if let Some(item) = item(i) {
+                    self.settings.choose(item, n);
+                    self.changed(item);
+                }
+                layout_changed = true;
+            }
+            Action::Board(kind) => {
+                self.settings.board = kind;
+                self.changed(Item::Board);
+                layout_changed = true;
+            }
+            Action::SettingsPage(p) => {
+                self.page = Page::Settings(p);
                 layout_changed = true;
             }
             Action::SettingsBack => {
@@ -959,6 +1108,11 @@ impl App {
 
     fn change(&mut self, item: Item, dir: i32) {
         self.settings.step(item, dir);
+        self.changed(item);
+    }
+
+    /// 설정 하나가 바뀌었다.
+    fn changed(&mut self, item: Item) {
         self.save();
         match item {
             Item::Gamepad => self.apply_inputs(),
@@ -1057,7 +1211,7 @@ impl App {
                     self.hide_at = Some(self.now() + AUTO_HIDE_MS);
                 }
             }
-            Event::Target(_) => {}
+            Event::Target(_) | Event::NumLock(_) => {}
             Event::Lock => {
                 self.clear_input();
                 self.locked = true;
@@ -1155,6 +1309,14 @@ fn codes(names: &[String]) -> Vec<u16> {
     names.iter().filter_map(code).collect()
 }
 
+/// 도구 줄 글자는 이보다 더 키우지 않는다 — 줄의 폭이 정해져 있다.
+const MAX_BAR_TEXT: f32 = 1.15;
+
+/// 글의 대강의 폭(논리 픽셀). 도구 줄의 단추 폭을 정하는 데만 쓴다.
+pub fn text_width(text: &str, size: f32) -> f32 {
+    text.chars().map(|c| if c.is_ascii() { if c == ' ' { 0.3 } else { 0.6 } } else { 0.93 }).sum::<f32>() * size
+}
+
 /// 전체 항목 번호.
 fn item(i: usize) -> Option<Item> {
     pages().concat().get(i).copied()
@@ -1184,6 +1346,13 @@ fn key_name(code: u16) -> Option<&'static str> {
     })
 }
 
+/// 숫자패드 팝업의 글꼴.
+pub fn set_pad_font(ui: &crate::PadWindow) {
+    let korean = unim_keymap_common::fonts::korean_font_family();
+    ui.set_latin_font(unim_keymap_common::fonts::latin_font_family(&korean).into());
+    ui.set_ui_font(korean.into());
+}
+
 /// 화면 글꼴 이름을 넘긴다.
 pub fn set_font(ui: &OskWindow) {
     let korean = unim_keymap_common::fonts::korean_font_family();
@@ -1207,33 +1376,40 @@ mod tests {
     #[test]
     fn every_word_is_translated() {
         let mut keys: Vec<String> = ["on", "off", "seconds", "mode_ko", "mode_en"].map(String::from).to_vec();
+        keys.extend(["title_settings", "title_view_only", "space_en"].map(String::from));
         for i in pages().concat() {
             keys.push(i.key().to_string());
             let mut s = Settings::default();
             for _ in 0..5 {
                 if let Shown::Word(k) = s.shown(i) {
+                    if matches!(Settings::control(i), Control::Segments(_)) {
+                        keys.push(format!("{k}_short"));
+                    }
                     keys.push(k);
                 }
                 s.step(i, 1);
             }
         }
         let boards = board::BOARDS.map(|k| {
-            board::build(
-                k,
-                &[
-                    Tool::Move,
-                    Tool::NextBoard,
-                    Tool::ViewOnly,
-                    Tool::Turn,
-                    Tool::Fade,
-                    Tool::PassThrough,
-                    Tool::RestDwell,
-                    Tool::Settings,
-                    Tool::Hide,
-                ],
-            )
+            let tools = [
+                Tool::Move,
+                Tool::NextBoard,
+                Tool::ViewOnly,
+                Tool::Turn,
+                Tool::Fade,
+                Tool::PassThrough,
+                Tool::RestDwell,
+                Tool::Settings,
+                Tool::Hide,
+            ];
+            let bar = |view_only| Bar { tools: &tools, view_only, foot: false, text: &|_| 0.5 };
+            let mut b = board::build(k, &bar(true));
+            b.cells.extend(board::build(k, &bar(false)).cells);
+            b
         });
-        for c in boards.iter().flat_map(|b| &b.cells).chain(&board::settings(&[0], 2).cells) {
+        let bar = Bar { tools: &[], view_only: false, foot: false, text: &|_| 0.5 };
+        let settings = board::settings(&[(0, Control::Stepper)], &PAGE_NAMES, &bar);
+        for c in boards.iter().flat_map(|b| &b.cells).chain(&settings.cells).chain(&board::numpad_popup().cells) {
             keys.extend(c.name.strip_prefix('@').map(String::from));
         }
         for lang in ["ko", "en"] {

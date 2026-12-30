@@ -26,7 +26,9 @@ use crate::session::{self, Event};
 use crate::settings::SwitchKey;
 
 /// 다른 인스턴스가 이 창을 찾는 이름.
-pub const CLASS_NAME: &str = "UnimScreenKeyboard";
+pub fn class_name() -> &'static str {
+    if crate::is_pad() { "UnimKeypadPopup" } else { "UnimScreenKeyboard" }
+}
 const HOTKEY_ID: i32 = 1;
 
 thread_local! {
@@ -34,7 +36,7 @@ thread_local! {
 }
 
 pub fn attributes(attrs: WindowAttributes) -> WindowAttributes {
-    attrs.with_active(false).with_skip_taskbar(true).with_class_name(CLASS_NAME).with_undecorated_shadow(true)
+    attrs.with_active(false).with_skip_taskbar(true).with_class_name(class_name()).with_undecorated_shadow(true)
 }
 
 fn hwnd(window: &Window) -> Option<HWND> {
@@ -107,6 +109,11 @@ pub fn created(window: &Window) {
         );
         let _ = WTSRegisterSessionNotification(h, NOTIFY_FOR_THIS_SESSION);
     }
+}
+
+/// 창 바깥이 비치게 그릴 수 있는가. DWM 은 늘 합성한다.
+pub fn blends() -> bool {
+    true
 }
 
 /// `pass` 는 누름을 아래 창으로 보내는 중인가 — 그러려면 불투명해도 레이어드 창이어야 하고, 레이어드 창은

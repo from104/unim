@@ -5,6 +5,10 @@ use std::collections::BTreeMap;
 use super::layout::{KOREAN_LAYOUT_DUBEOLSIK, KoreanLayout, normalize_korean_layout_name};
 use super::mode::{CommitUnit, HanjaOutputFormat, KeypadArrangement, UnpackLoneDouble};
 
+fn default_true() -> bool {
+    true
+}
+
 /// `word_mode_apps` 기본값 — Smart 확정 단위 게이트가 이 목록의 프로세스 실행 파일명
 /// (정확일치)만 단어 모드로 켠다. 플랫폼 분기: Windows 는 `winword.exe`(MS Word)만
 /// seed, 그 외(리눅스 등)는 빈 목록이다.
@@ -155,6 +159,9 @@ pub struct KoreanConfig {
     /// 이만큼(밀리초) 쉬었다 누르면 같은 글쇠라도 새 글자로 본다. 0 = 끔(기본), 그 밖에는 500~3000.
     #[serde(default)]
     pub keypad_repeat_timeout_ms: u16,
+    /// 숫자패드로 한글을 칠 때 배열을 작은 창으로 보여 준다(기본 켬). 키패드 자판을 고르지 않았으면 뜻이 없다.
+    #[serde(default = "default_true")]
+    pub keypad_popup: bool,
 }
 
 impl Default for KoreanConfig {
@@ -173,6 +180,7 @@ impl Default for KoreanConfig {
             keypad_layout: String::new(),
             keypad_arrangement: KeypadArrangement::default(),
             keypad_repeat_timeout_ms: 0,
+            keypad_popup: true,
         }
     }
 }
@@ -331,6 +339,8 @@ struct KoreanConfigCompat {
     pub(super) keypad_arrangement: KeypadArrangement,
     #[serde(default)]
     pub(super) keypad_repeat_timeout_ms: u16,
+    #[serde(default = "default_true")]
+    pub(super) keypad_popup: bool,
 }
 
 impl Default for KoreanConfigCompat {
@@ -352,6 +362,7 @@ impl Default for KoreanConfigCompat {
             keypad_layout: String::new(),
             keypad_arrangement: KeypadArrangement::default(),
             keypad_repeat_timeout_ms: 0,
+            keypad_popup: true,
         }
     }
 }
@@ -409,6 +420,7 @@ impl From<KoreanConfigCompat> for KoreanConfig {
             } else {
                 0
             },
+            keypad_popup: c.keypad_popup,
         }
     }
 }

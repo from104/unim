@@ -208,6 +208,7 @@ pub static KEYS: &[Key] = &[
         c.engine.korean.keypad_repeat_timeout_ms = ms.ok_or_else(|| invalid(v, keypad_timeout()))?;
         Ok(())
     }),
+    flag!("layout", "korean-keypad-popup", korean.keypad_popup),
     Key::new("layout", "english-layout", "choice", || words(ENGLISH_LAYOUT_BUILTINS), |c| {
         json!(c.engine.english.layout)
     }, |c, v| {

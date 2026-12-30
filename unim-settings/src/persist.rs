@@ -166,7 +166,7 @@ fn merge_field<T: Clone + std::fmt::Debug>(dst: &mut T, baseline: Option<&T>, ui
 ///           `toggle_announce_beep`, `auto_typefix`, `auto_english`, notify,
 ///           snippet.{enabled, trigger, `exclude_apps`, `register_keys`, `undo_keys`}},
 ///   engine.korean.{layout, `active_rule_sets`, `layout_rule_sets`, `bidirectional_combine`,
-///                  `chord_window_ms`, `vowel_pull.stretch_cancel`, `unpack_lone_double`, `keypad_layout`, `keypad_arrangement`, `keypad_repeat_timeout_ms`, `commit_unit`, `hanja_output_format`, `word_mode_apps`},
+///                  `chord_window_ms`, `vowel_pull.stretch_cancel`, `unpack_lone_double`, `keypad_layout`, `keypad_popup`, `keypad_arrangement`, `keypad_repeat_timeout_ms`, `commit_unit`, `hanja_output_format`, `word_mode_apps`},
 ///   engine.english.layout.
 /// `ignore_key_repeat` 는 양 플랫폼 UI-소유(Windows·Linux 모두 설정에 노출)라 UI 값으로
 ///   덮어쓴다 — Linux 는 데몬 repeat 게이트가 이 값을 집행한다.
@@ -257,6 +257,7 @@ pub(super) fn merge_ui_owned(disk: &mut Config, ui: &Config) {
         bk.map(|k| &k.keypad_repeat_timeout_ms),
         &u.korean.keypad_repeat_timeout_ms,
     );
+    merge_field(&mut d.korean.keypad_popup, bk.map(|k| &k.keypad_popup), &u.korean.keypad_popup);
     merge_field(
         &mut d.korean.chord_window_ms,
         bk.map(|k| &k.chord_window_ms),
